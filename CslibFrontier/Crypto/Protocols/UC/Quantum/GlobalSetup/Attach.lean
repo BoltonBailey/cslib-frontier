@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Authenticated
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Forwarding
-import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
+import CslibFrontier.Crypto.Protocols.UC.Quantum.MachineEquivalence
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
 
 /-!
 # Attaching a scoped simulator
@@ -53,36 +54,31 @@ private theorem below_stamp (S : QMachine OS (Sum.elim LB (Inside P LG))
     ((stampMachine S).passRight.below OA f).runFrom
       (ProbOracleComp.simulate (stamp P) prog) s =
     ProbOracleComp.simulate (stamp P) ((S.passRight.below OA f).runFrom prog s) := by
-  refine (Machine.runFrom_simulate_left ((stampMachine S).passRight.below OA f)
-    (S.passRight.below OA f) id
-    (stamp P) (stamp P) (fun q st => ?_) prog s).trans (id_map _)
-  refine Eq.trans ?_ (id_map _).symm
-  rcases q with op | ⟨j | g, e⟩
-  · erw [Machine.runFrom_query, QMachine.below_handle_inl, QMachine.below_handle_inl,
-      ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
-    rfl
-  · erw [Machine.runFrom_query, QMachine.below_handle_inr, QMachine.below_handle_inr]
-    exact Quantum.GlobalPort.onRight_wireMap (B := Stamped I G) (L := Stamped I LG)
-      (E := netSpec BQ BReply) (K := LB) (install P) (innerWires f e) ((S.handle j).run st)
-  · erw [Machine.runFrom_query, QMachine.below_handle_inr, QMachine.below_handle_inr,
-      QMachine.passRight_handle_inr, QMachine.passRight_handle_inr,
-      ProbOracleComp.simulate_map]
+  refine (runFrom_simulate_onRight (LG := Stamped I LG) (B := Stamped I G) (LJ := LN)
+    (A := netSpec N NReply) (install P) ((stampMachine S).passRight.below OA f)
+    (S.passRight.below OA f) id (stamp P)
+    (fun _ st => (ProbOracleComp.simulate_map_query (stamp P) (.inl _) (·, st)).symm.trans
+      (id_map _).symm)
+    (fun j w st => (Quantum.GlobalPort.onRight_wireMap (B := Stamped I G) (L := Stamped I LG)
+      (E := netSpec BQ BReply) (K := LB) (install P) (innerWires f w)
+      ((S.handle j).run st)).trans (id_map _).symm)
+    (fun g w st => (simulate_wireMap_map_query (innerWires f w) (stamp P)
+      (QMachine.passRight_handle_inr (stampMachine S) (install P g) st)
+      (QMachine.passRight_handle_inr S g st) rfl).trans (id_map _).symm) prog s).trans (id_map _)
 
 private theorem stampMachine_comp
     (A : QMachine OA (Sum.elim LN (Inside P LG)) (netSpec N NReply ⊕ₒ Inside P G) LE (netSpec E ER))
     (S : QMachine OS (Sum.elim LB (Inside P LG))
       (netSpec BQ BReply ⊕ₒ Inside P G) LN (netSpec N NReply)) :
     stampMachine (A.comp S.passRight) = (stampMachine A).comp ((stampMachine S).passRight) := by
-  have step : ∀ q (s : A.State × S.State),
-      ((stampMachine (A.comp S.passRight)).handle q).run s =
-      (((stampMachine A).comp ((stampMachine S).passRight)).handle q).run s := by
-    intro q s
-    change ProbOracleComp.simulate (stamp P) (((A.comp S.passRight).handle q).run s) = _
-    erw [QMachine.comp_handle_run_below, QMachine.comp_handle_run_below,
-      ProbOracleComp.simulate_map, below_stamp]
-    rfl
-  exact congrArg (QMachine.mk (A.State × S.State) (A.comp S.passRight).init)
-    (funext fun q => funext (step q))
+  refine congrArg (QMachine.mk (A.State × S.State) (A.comp S.passRight).init)
+    (funext fun q => funext fun s => ?_)
+  refine (congrArg (ProbOracleComp.simulate (stamp P))
+    (QMachine.comp_handle_run_below A S.passRight q s)).trans
+    (Eq.trans ?_
+      (QMachine.comp_handle_run_below (stampMachine A) (stampMachine S).passRight q s).symm)
+  exact (ProbOracleComp.simulate_map (stamp P) _ _).trans
+    (congrArg _ (below_stamp S _ _ s.2).symm)
 
 end Stamp
 

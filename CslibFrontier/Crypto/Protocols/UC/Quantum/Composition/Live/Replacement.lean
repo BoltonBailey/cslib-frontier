@@ -44,7 +44,7 @@ variable {n : ℕ} {I Q : Type} {B : Q → Type} {LG : ℕ → Q → Type}
   {LP : ℕ → Fin n × In → Type} {LN : ℕ → NetQ → Type} {LS : ℕ → Fin n × SubIn → Type}
   {L₁ : ℕ → NQ₁ → Type} {L₂ : ℕ → NQ₂ → Type} {O O₁ O₂ : ℕ → Type}
 
-open scoped NNReal
+open scoped NNReal Cslib.Crypto.Protocols.UC.Ambient
 attribute [local instance] finiteLendSum
 
 variable {AQ AR : Type} {LA : ℕ → AQ → Type}
@@ -72,16 +72,15 @@ theorem Live.absorbHybrid_polyBounded (hd : Disjoint D E)
   have hj : OracleComp.IsQueryBounded
       (GlobalPort.absorbAdversary A C Z k z) ((absorbPoly pZ pA).eval k) := by
     rw [eval_absorbPoly]
-    have hb := GlobalPort.isBounded_bindRight (Inside (outside (D ∪ E) owner C) (LG k))
-      (Inside (outside (D ∪ E) owner C) B) (accessOutsideMap (D ∪ E) owner C) (ha k C)
-    exact isQueryBounded_host_link
-      ((isBounded_gLiftAdversary (LP k) Out hb).mono (Ambient.forwardBound_le_succ _ _)) (hz k z)
+    exact isQueryBounded_host_link ((isBounded_gLiftAdversary (LP k) Out
+      (GlobalPort.isBounded_bindRight (Inside (outside (D ∪ E) owner C) (LG k))
+        (Inside (outside (D ∪ E) owner C) B) (accessOutsideMap (D ∪ E) owner C) (ha k C))).mono
+      (by grind)) (hz k z)
   rw [eval_absorbPoly]
-  have hw := isBounded_wrap (Sum.elim (LS k) (L₁ k)) NR₁ (Inside (outside D owner C) (LG k))
-    (Inside (outside D owner C) B) (sibling hd owner C) (hρ k C)
-  have hp := isBounded_passRight (QMachine.isBounded_routeCorrupt C hw)
-  rw [Ambient.forwardBound_pos _ (le_max_right _ _)] at hp
-  exact isQueryBounded_host_link (hp.mono (max_le (Nat.le_succ _) (Nat.le_add_left 1 _)))
+  have hp := isBounded_passRight (QMachine.isBounded_routeCorrupt C
+    (isBounded_wrap (Sum.elim (LS k) (L₁ k)) NR₁ (Inside (outside D owner C) (LG k))
+      (Inside (outside D owner C) B) (sibling hd owner C) (hρ k C)))
+  exact isQueryBounded_host_link (hp.mono (by grind))
     (GlobalPort.isQueryBounded_onRight (Inside (outside D owner C) (LG k))
       (Inside (outside D owner C) B)
       (Prod.map (Set.inclusion (outside_union_subset D E owner C)) id) hj)
@@ -109,16 +108,13 @@ theorem GlobalPort.AuthEmulatesWithin.compose (hd : Disjoint D E)
     ?_, simPolyBound_compSim d pA, ?_⟩
   · intro k C
     simp only [d, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one]
-    have hb := isBounded_passRight
-      (isBounded_controller (LP k) (LN k) Out NetR
-        (Inside (access (D ∪ E) owner C) (LG k)) (Inside (access (D ∪ E) owner C) B)
-        (accessUnionMap D E owner C) <|
-        (hs k C).mono (hcost.le_eval_comp k))
-    rw [Ambient.forwardBound_pos _ (le_max_right _ _)] at hb
-    exact (ha k C).comp (hb.mono (max_le (Nat.le_succ _) (Nat.le_add_left 1 _)))
+    have hb := isBounded_passRight (isBounded_controller (LP k) (LN k) Out NetR
+      (Inside (access (D ∪ E) owner C) (LG k)) (Inside (access (D ∪ E) owner C) B)
+      (accessUnionMap D E owner C) ((hs k C).mono (hcost.le_eval_comp k)))
+    exact (ha k C).comp (hb.mono (by grind))
   intro C Z pZ hZ k z
-  have hp := exec_pair_deploy hd G ρ π φ S A C Z k z
-  refine (congrArg (fun v => Game.advantage v.1 v.2) hp).le.trans ?_
-  exact hc C _ _ (Live.absorbHybrid_polyBounded hd hρ ha C hZ) k z
+  exact (congrArg (fun v => Game.advantage v.1 v.2)
+    (exec_pair_deploy hd G ρ π φ S A C Z k z)).le.trans
+      (hc C _ _ (Live.absorbHybrid_polyBounded hd hρ ha C hZ) k z)
 
 end Cslib.Crypto.Protocols.UC.Quantum

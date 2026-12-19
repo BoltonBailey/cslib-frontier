@@ -119,16 +119,14 @@ origin and query. -/
 
 /-- An unowned position cannot be used directly even if every party is corrupt. -/
 theorem no_access_of_unowned {owner : I → Option (Fin n)} {i : I} (h : owner i = none)
-    (D : Set I) (C : Finset (Fin n)) : Caller.component i ∉ access D owner C := by
-  rintro ⟨_, p, _, hp⟩
-  simp [h] at hp
+    (D : Set I) (C : Finset (Fin n)) : Caller.component i ∉ access D owner C :=
+  fun ⟨_, _, _, hp⟩ => by simp [h] at hp
 
 /-- A party position is available precisely when reserved and owned by a corrupt party. -/
-theorem access_iff {owner : I → Option (Fin n)} {i : I} {p : Fin n} (h : owner i = some p)
-    (D : Set I) (C : Finset (Fin n)) :
+theorem access_iff {owner : I → Option (Fin n)} {i : I} {p : Fin n}
+    (h : owner i = some p) (D : Set I) (C : Finset (Fin n)) :
     Caller.component i ∈ access D owner C ↔ i ∈ D ∧ p ∈ C := by
-  change (i ∈ D ∧ ∃ j ∈ C, owner i = some j) ↔ _
-  simp [h]
+  simp [access, h]
 
 /-- Adversaries with direct access to the setup under the current corruption set. As in
 `GlobalAdversary`, the family receives both `κ` and `C`. The query type depends on `C`. -/
@@ -176,14 +174,11 @@ theorem routeAccess_queriesSatisfy (A : ScopedAdv D owner AQ AR NQ NR B)
     (κ : ℕ) (C : Finset (Fin n)) (q : AQ) (s : (A κ C).State) :
     ProbOracleComp.QueriesSatisfy
       (Sum.elim (fun _ => True) (fun r => r.1 ∈ access D owner C))
-      (((routeAccess A κ C).handle q).run s) := by
-  apply ProbOracleComp.QueriesSatisfy.mono
-    (queriesSatisfy_rename (B := Stamped I B) (install (access D owner C))
-      (((A κ C).handle q).run s))
-  rintro (u | r) h
-  · trivial
-  · obtain ⟨⟨c, x⟩, rfl⟩ := h
-    exact c.property
+      (((routeAccess A κ C).handle q).run s) :=
+  (queriesSatisfy_rename (B := Stamped I B) (install (access D owner C))
+    (((A κ C).handle q).run s)).mono fun
+      | .inl _, _ => trivial
+      | .inr _, ⟨⟨c, _⟩, rfl⟩ => c.property
 
 /-- A reserved position is available to the context exactly when it can be delegated
 to the adversary. This includes the case of an unowned functionality position. -/
@@ -250,13 +245,13 @@ theorem AuthEmulatesWithin.application {g : Polynomial ℕ}
           (pZ : Polynomial ℕ), Z.PolyBounded pZ → ∀ (κ : ℕ) (z : List Bool),
             gAdvantage G (bindTarget (inside D) π) (bindTarget (inside D) φ)
               (routeAccess A) (routeAccess S) C
-              (bindEnv (Prod.mk .environment) Z) κ z ≤ ε pA pZ κ := by
-  obtain ⟨S, pS, hs, hg, ha⟩ := h AQ AR A pA hA
-  refine ⟨S, pS, hs, hg, fun C Z pZ hZ κ z => ?_⟩
-  have ht := ha C _ pZ (bindEnv_polyBounded (B := Inside (outside D owner C) B)
-    (Prod.mk ⟨.environment, trivial⟩) hZ) κ z
-  erw [bindEnv_comp] at ht
-  exact ht
+              (bindEnv (Prod.mk .environment) Z) κ z ≤ ε pA pZ κ :=
+  let ⟨S, pS, hs, hg, ha⟩ := h AQ AR A pA hA
+  ⟨S, pS, hs, hg, fun C Z pZ hZ κ z =>
+    bindEnv_comp (B := Stamped I B) (install (outside D owner C))
+      (Prod.mk ⟨.environment, trivial⟩) Z ▸
+      ha C _ pZ (bindEnv_polyBounded (B := Inside (outside D owner C) B)
+        (Prod.mk ⟨.environment, trivial⟩) hZ) κ z⟩
 
 /-- Chain two replacements under the same reservation, reusing the first simulator as the
 adversary in the second step. The middle experiment has the same bindings in both bounds. -/
@@ -267,14 +262,12 @@ theorem AuthEmulatesWithin.trans {ψ : GlobalProtocol n X Y NQ NR (Inside D B)}
       (fun pA pZ κ => ε₁ pA pZ κ + ε₂ (g₁.comp (Polynomial.X + pA)) pZ κ) := by
   intro Aq Ar A pA hA
   obtain ⟨S, pS, hs, hg, ha⟩ := h₁ Aq Ar A pA hA
-  let pMid := g₁.comp (Polynomial.X + pA)
-  obtain ⟨T, pT, ht, hh, hb⟩ :=
-    h₂ Aq Ar S pMid (fun κ C => (hs κ C).mono (hg.le_eval_comp κ))
-  refine ⟨T, pT, ht, SimPolyBound.trans ?_ hh, fun C Z pZ hZ κ z => ?_⟩
-  · intro κ
-    simp only [pMid, Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, le_rfl]
-  · exact (gAdvantage_triangle G _ _ _ _ _ _ C _ κ z).trans
-      (add_le_add (ha C Z pZ hZ κ z) (hb C Z pZ hZ κ z))
+  obtain ⟨T, pT, ht, hh, hb⟩ := h₂ Aq Ar S (g₁.comp (Polynomial.X + pA))
+    (fun κ C => (hs κ C).mono (hg.le_eval_comp κ))
+  exact ⟨T, pT, ht, SimPolyBound.trans (fun κ => by
+      simp only [Polynomial.eval_comp, Polynomial.eval_add, Polynomial.eval_X, le_rfl]) hh,
+    fun C Z pZ hZ κ z => (gAdvantage_triangle G _ _ _ _ _ _ C _ κ z).trans
+      (add_le_add (ha C Z pZ hZ κ z) (hb C Z pZ hZ κ z))⟩
 
 /-- Routing the dummy adversary through `routeAccess` leaves it unchanged, since the relay makes
 no direct global setup calls. -/
@@ -290,24 +283,17 @@ theorem routeAccess_gDummyAdversary (D : Set I) (owner : I → Option (Fin n)) :
 theorem AuthEmulatesWithin.dummy {g : Polynomial ℕ}
     {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0} (h : AuthEmulatesWithin G owner π φ g ε) :
     ∃ pD, SimPolyBound g 1 pD ∧ AuthEmulatesDummyWithin G owner π φ pD (ε 1) := by
-  let A : ScopedAdv D owner (RoutedNetQ n X U) (RoutedNetR Y V)
-      (RoutedNetQ n X U) (RoutedNetR Y V) B :=
-    fun κ C => gDummyAdversary n _ _ (Inside (access D owner C) B) κ C
-  obtain ⟨S, pD, hS, hg, hadv⟩ := h _ _ A 1 (fun κ C =>
-    gDummyAdversary_polyBounded n _ _ (Inside (access D owner C) B) κ C)
-  refine ⟨pD, hg, S, hS, fun C Z pZ hZ κ z => ?_⟩
-  have ht := hadv C Z pZ hZ κ z
-  rw [routeAccess_gDummyAdversary (B := B) D owner] at ht
-  exact ht
+  obtain ⟨S, pD, hS, hg, hadv⟩ := h _ _
+    (fun κ C => gDummyAdversary n _ _ (Inside (access D owner C) B) κ C) 1
+    (fun κ C => gDummyAdversary_polyBounded n _ _ (Inside (access D owner C) B) κ C)
+  exact ⟨pD, hg, S, hS, fun C Z pZ hZ κ z => by
+    simpa only [routeAccess_gDummyAdversary] using hadv C Z pZ hZ κ z⟩
 
 /-- Every origin permitted to the adversary or simulator is also available to the surrounding
 computation. -/
 theorem access_subset_outside (D : Set I) (owner : I → Option (Fin n))
-    (C : Finset (Fin n)) : access D owner C ⊆ outside D owner C := by
-  rintro (_ | _ | i) h
-  · exact False.elim h
-  · trivial
-  · exact fun _ => h.2
+    (C : Finset (Fin n)) : access D owner C ⊆ outside D owner C :=
+  fun | .environment, h => False.elim h | .adversary, _ => trivial | .component _, h => fun _ => h.2
 
 /-- Include an authorized adversary request in the environment's view without changing
 its origin or payload. -/
@@ -318,7 +304,8 @@ its origin or payload. -/
 /-- Installing caller identities commutes with absorbing the adversary into the environment.
 The environment has a larger set of permissions. The inclusion changes only the permission
 proof, even when the adversary calls on behalf of a corrupted party. -/
-theorem gAbsorbAdversary_install (A : ScopedAdv D owner AQ AR U V B) (C : Finset (Fin n))
+theorem gAbsorbAdversary_install (A : ScopedAdv D owner AQ AR U V B)
+    (C : Finset (Fin n))
     (Z : GlobalEnvironment n X Y AQ AR (Inside (outside D owner C) B)) :
     gAbsorbAdversary C (routeAccess.atSet A C)
         (bindEnv (B := Stamped I B) (install (outside D owner C)) Z) =
@@ -326,9 +313,11 @@ theorem gAbsorbAdversary_install (A : ScopedAdv D owner AQ AR U V B) (C : Finset
         (gAbsorbAdversary C
           (bindAdv (B := Inside (outside D owner C) B)
             (accessOutsideMap D owner C)
-            (fun k _ => A k C)) Z) := by
-  erw [← gAbsorbAdversary_bind, bindAdv_comp]
-  rfl
+            (fun k _ => A k C)) Z) :=
+  (congrArg (fun X => gAbsorbAdversary C X _)
+    (bindAdv_comp (D := Stamped I B) (install (outside D owner C))
+      (accessOutsideMap D owner C) (fun k _ => A k C)).symm).trans
+    (gAbsorbAdversary_bind (B := Stamped I B) (install (outside D owner C)) C _ Z)
 
 /-- `routeAccess` commutes with assembling `gCompSim` at a fixed corruption set `C`. -/
 theorem routeAccess_atSet_gCompSim
@@ -349,30 +338,28 @@ private theorem AuthEmulatesDummyWithin.attach {pD p : Polynomial ℕ}
       (fun pA pZ => ε (absorbPoly pZ pA)) := by
   obtain ⟨S, hS, hadv⟩ := h
   intro Aq Ar A pA hA
-  refine ⟨fun κ C => gCompSim (atCorruption S C) (atCorruption A C) κ C,
-    pA * (p + 1) + p, ?_, simPolyBound_compSim p pA, ?_⟩
-  · intro κ C
-    simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one]
-    exact (Ambient.gCompSim_bound (D := atCorruption S C) (A := atCorruption A C)
-      (k := κ) (C := C) (hS κ C) (hA κ C)).mono (Ambient.simBound_le_of_le _ (hp κ C))
-  intro C Z pZ hZ κ z
-  let f := accessOutsideMap (Q := Q) D owner C
-  have ha := bindAdv_polyBounded (B := Inside (outside D owner C) B) f (frozen_bound hA C)
+  refine ⟨fun κ C => gCompSim (atCorruption S C) (atCorruption A C) κ C, pA * (p + 1) + p,
+    fun κ C => by
+      simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one]
+      exact (Ambient.gCompSim_bound (D := atCorruption S C) (A := atCorruption A C)
+        (k := κ) (C := C) (hS κ C) (hA κ C)).mono (Ambient.simBound_le_of_le _ (hp κ C)),
+    simPolyBound_compSim p pA, fun C Z pZ hZ κ z => ?_⟩
   change gAdvantage G _ _ (routeAccess.atSet A C) (routeAccess.atSet (fun k c =>
     gCompSim (fun k' _ => S k' c) (fun k' _ => A k' c) k c) C) C _ κ z ≤ _
   rw [routeAccess_atSet_gCompSim S A C, gAdvantage_gCompSim, gAbsorbAdversary_install]
-  exact hadv C _ _ (gAbsorbAdversary_polyBounded C ha hZ) κ z
+  exact hadv C _ _ (gAbsorbAdversary_polyBounded C (bindAdv_polyBounded
+    (B := Inside (outside D owner C) B) (accessOutsideMap (Q := Q) D owner C)
+    (frozen_bound hA C)) hZ) κ z
 
 /-- Absorption preserves every direct adversary call, including calls as corrupted parties. -/
 theorem AuthEmulatesDummyWithin.emulates {pD : Polynomial ℕ}
     {ε : Polynomial ℕ → ℕ → ℝ≥0} (h : AuthEmulatesDummyWithin G owner π φ pD ε) :
     AuthEmulatesWithin G owner π φ (Polynomial.X * (pD + 2) + (pD + 1))
       (fun pA pZ => ε (absorbPoly pZ pA)) := by
-  have hp : pD + 1 + 1 = pD + 2 := by ring
-  simpa only [compSimPoly, hp] using h.attach (p := pD + 1) (by
-    intro κ C
-    rw [Polynomial.eval_add, Polynomial.eval_one]
-    exact Ambient.forwardBound_le_succ _ _)
+  simpa only [compSimPoly, show pD + 1 + 1 = pD + 2 by ring] using h.attach (p := pD + 1)
+    fun κ C => by
+      rw [Polynomial.eval_add, Polynomial.eval_one]
+      exact Ambient.forwardBound_le_succ _ _
 
 /-- Install each component's view before `gCompose`. Security of the replacement additionally
 requires disjointness, so that the outer component has no access to the child's positions. -/
@@ -391,19 +378,13 @@ requires disjointness, so that the outer component has no access to the child's 
 
 /-- Restricting a reservation from `D ∪ E` to `D` enlarges the surrounding `outside` set. -/
 theorem outside_union_subset (D E : Set I) (owner : I → Option (Fin n)) (C : Finset (Fin n)) :
-    outside (D ∪ E) owner C ⊆ outside D owner C := by
-  rintro (_ | _ | i) h
-  · exact h
-  · exact h
-  · exact fun hd => h (Or.inl hd)
+    outside (D ∪ E) owner C ⊆ outside D owner C :=
+  fun | .environment, h => h | .adversary, h => h | .component _, h => fun hd => h (Or.inl hd)
 
 /-- Expanding a reservation from `D` to `D ∪ E` enlarges the delegated `access` set. -/
 theorem access_subset_union (D E : Set I) (owner : I → Option (Fin n)) (C : Finset (Fin n)) :
-    access D owner C ⊆ access (D ∪ E) owner C := by
-  rintro (_ | _ | i) h
-  · exact h
-  · exact h
-  · exact ⟨Or.inl h.1, h.2⟩
+    access D owner C ⊆ access (D ∪ E) owner C :=
+  fun | .environment, h => h | .adversary, h => h | .component _, h => ⟨Or.inl h.1, h.2⟩
 
 /-- Lift direct calls from `Inside (access D owner C) B` to `Inside (access (D ∪ E) owner C) B`. -/
 @[expose] def accessUnionMap (D E : Set I) (owner : I → Option (Fin n)) (C : Finset (Fin n)) :
@@ -419,40 +400,78 @@ theorem routeAccess_atSet_gHybridSim (D E : Set I) (owner : I → Option (Fin n)
       (fun κ C => gHybridSim (In := In) (Out := Out) (NetQ := NQ) (NetR := NR)
         (bindAdv (B := Inside (access (D ∪ E) owner C) B)
           (accessUnionMap D E owner C) (fun k _ => S k C)) κ C) C =
-      gHybridSim (In := In) (Out := Out) (NetQ := NQ) (NetR := NR) (routeAccess.atSet S C) := by
-  change bindAdv (B := Stamped I B) (install (access (D ∪ E) owner C))
-    (gHybridSim (In := In) (Out := Out) (NetQ := NQ) (NetR := NR)
-      (bindAdv (B := Inside (access (D ∪ E) owner C) B)
-        (accessUnionMap D E owner C) (fun k _ => S k C))) = _
-  erw [bindAdv_gHybridSim, bindAdv_comp]
-  rfl
+      gHybridSim (In := In) (Out := Out) (NetQ := NQ) (NetR := NR) (routeAccess.atSet S C) :=
+  (bindAdv_gHybridSim (B := Stamped I B) (install (access (D ∪ E) owner C)) _).trans
+    (congrArg (gHybridSim (In := In) (Out := Out) (NetQ := NQ) (NetR := NR))
+      (bindAdv_comp (D := Stamped I B) (install (access (D ∪ E) owner C))
+        (accessUnionMap D E owner C) (fun k _ => S k C)))
 
 variable {ρ : GlobalHybridProtocol n In Out NQ NR X Y (Inside E B)}
+
+/-- Advantage reduction for authenticated single-subroutine composition: evaluating
+`GlobalPort.compose ρ π` against `GlobalPort.compose ρ φ` with the lifted child simulator reduces
+to evaluating `π` against `φ` with `ρ` absorbed into the child's environment. -/
+theorem gAdvantage_authCompose (hd : Disjoint D E)
+    (S : ScopedAdv D owner (RoutedNetQ n X U) (RoutedNetR Y V)
+      (RoutedNetQ n X U') (RoutedNetR Y V') B) (C : Finset (Fin n))
+    (Z : GlobalEnvironment n In Out (RoutedNetQ n In (NQ ⊕ RoutedNetQ n X U))
+      (RoutedNetR Out (NR ⊕ RoutedNetR Y V)) (Inside (outside (D ∪ E) owner C) B))
+    (κ : ℕ) (z : List Bool) :
+    gAdvantage G (bindTarget (inside (D ∪ E)) (GlobalPort.compose ρ π))
+      (bindTarget (inside (D ∪ E)) (GlobalPort.compose ρ φ))
+      (gDummyAdversary n _ _ _)
+      (routeAccess (fun κ C => gHybridSim (In := In) (Out := Out) (NetQ := NQ) (NetR := NR)
+        (bindAdv (B := Inside (access (D ∪ E) owner C) B)
+          (accessUnionMap D E owner C) (fun k _ => S k C)) κ C))
+      C (bindEnv (install (outside (D ∪ E) owner C)) Z) κ z =
+    gAdvantage G (bindTarget (inside D) π) (bindTarget (inside D) φ)
+      (gDummyAdversary n _ _ _) (routeAccess S) C
+      (bindEnv (install (outside D owner C))
+        (gAbsorbHybrid C
+          (bindOuter (B := Inside (outside D owner C) B) (sibling hd owner C) ρ)
+          (bindEnv (B := Inside (outside D owner C) B)
+            (Prod.map (Set.inclusion (outside_union_subset D E owner C)) id) Z))) κ z := by
+  have hcomp {U₀ V₀ : Type} (ψ : GlobalProtocol n X Y U₀ V₀ (Inside D B)) :
+      bindTarget (B := Stamped I B) (inside (D ∪ E)) (GlobalPort.compose ρ ψ) =
+        gCompose (bindOuter (B := Stamped I B) (inside E) ρ)
+          (bindTarget (B := Stamped I B) (inside D) ψ) :=
+    (bindTarget_gCompose (B := Stamped I B) (inside (D ∪ E)) _ _).trans
+      (congrArg₂ gCompose
+        (bindOuter_comp (D := Stamped I B) (inside (D ∪ E))
+          (fun r : E × Q => (⟨r.1, Or.inr r.1.property⟩, r.2)) ρ)
+        (bindTarget_comp (B := Stamped I B) (inside (D ∪ E))
+          (fun r : D × Q => (⟨r.1, Or.inl r.1.property⟩, r.2)) ψ))
+  have hZ := (gAbsorbHybrid_bind (B := Stamped I B) (install (outside D owner C)) C
+      (bindOuter (B := Inside (outside D owner C) B) (sibling hd owner C) ρ)
+      (bindEnv (B := Inside (outside D owner C) B)
+        (Prod.map (Set.inclusion (outside_union_subset D E owner C)) id) Z)).symm.trans
+    (congrArg₂ (gAbsorbHybrid C)
+      (bindOuter_comp (D := Stamped I B) (install (outside D owner C)) (sibling hd owner C) ρ)
+      (bindEnv_comp (B := Stamped I B) (install (outside D owner C))
+        (Prod.map (Set.inclusion (outside_union_subset D E owner C)) id) Z))
+  change gAdvantage G _ _ _ (routeAccess.atSet (fun k c => gHybridSim (In := In) (Out := Out)
+    (NetQ := NQ) (NetR := NR) (bindAdv (B := Inside (access (D ∪ E) owner c) B)
+      (accessUnionMap D E owner c) (fun k' _ => S k' c)) k c) C) C _ κ z = _
+  rw [hcomp π, hcomp φ, hZ, routeAccess_atSet_gHybridSim D E owner S C, gAdvantage_gCompose]
+  rfl
 
 /-- Extending the deployment adds no new authority to the child simulator. The outer
 component can be absorbed because its entire reservation lies outside the child's. -/
 theorem AuthEmulatesDummyWithin.compose {pρ pD : Polynomial ℕ} {ε : Polynomial ℕ → ℕ → ℝ≥0}
     (h : AuthEmulatesDummyWithin G owner π φ pD ε) (hρ : ρ.PolyBounded pρ) (hd : Disjoint D E) :
     AuthEmulatesDummyWithin G owner (GlobalPort.compose ρ π) (GlobalPort.compose ρ φ)
-      (pD + 1) (fun pZ => ε (absorbPoly pZ pρ)) := by
-  obtain ⟨S, hS, hadv⟩ := h
-  let T := fun C => bindAdv (B := Inside (access (D ∪ E) owner C) B)
-    (accessUnionMap D E owner C) (atCorruption S C)
-  refine ⟨fun κ C => gHybridSim (T C) κ C, fun κ C =>
-    gHybridSim_polyBounded (bindAdv_polyBounded (accessUnionMap D E owner C) (frozen_bound hS C))
-      κ C, ?_⟩
-  intro C Z pZ hZ κ z
-  have ho := bindOuter_polyBounded (B := Inside (outside D owner C) B) (sibling hd owner C) hρ
-  let w := Prod.map (Set.inclusion (outside_union_subset D E owner C)) (id : Q → Q)
-  have hz := bindEnv_polyBounded (B := Inside (outside D owner C) B) w hZ
-  have ht := hadv C _ _ (gAbsorbHybrid_polyBounded C ho hz) κ z
-  erw [← gAbsorbHybrid_bind, bindOuter_comp, bindEnv_comp] at ht
-  change gAdvantage G _ _ _ (routeAccess.atSet (fun k c => gHybridSim (In := In) (Out := Out)
-    (NetQ := NQ) (NetR := NR) (T c) k c) C) C _ κ z ≤ _
-  unfold GlobalPort.compose
-  erw [bindTarget_gCompose, bindTarget_gCompose, routeAccess_atSet_gHybridSim D E owner S C,
-    gAdvantage_gCompose, bindOuter_comp, bindTarget_comp, bindTarget_comp]
-  exact ht
+      (pD + 1) (fun pZ => ε (absorbPoly pZ pρ)) :=
+  let ⟨S, hS, hadv⟩ := h
+  ⟨fun κ C => gHybridSim (bindAdv (B := Inside (access (D ∪ E) owner C) B)
+      (accessUnionMap D E owner C) (atCorruption S C)) κ C,
+    fun κ C => gHybridSim_polyBounded (bindAdv_polyBounded (accessUnionMap D E owner C)
+      (frozen_bound hS C)) κ C,
+    fun C Z _ hZ κ z => (gAdvantage_authCompose (G := G) (ρ := ρ) (π := π) (φ := φ)
+        hd S C Z κ z).trans_le
+      (hadv C _ _ (gAbsorbHybrid_polyBounded C
+        (bindOuter_polyBounded (B := Inside (outside D owner C) B) (sibling hd owner C) hρ)
+        (bindEnv_polyBounded (B := Inside (outside D owner C) B)
+          (Prod.map (Set.inclusion (outside_union_subset D E owner C)) id) hZ)) κ z)⟩
 
 /-- Static authenticated single-subroutine replacement under a disjoint outer reservation.
 The overhead matches the unscoped `GEmulatesWithin.compose` bound. -/
@@ -465,9 +484,8 @@ theorem AuthEmulatesWithin.compose {pρ g : Polynomial ℕ}
   obtain ⟨pD, hg, S, hS, hadv⟩ := h.dummy
   have hD : AuthEmulatesDummyWithin G owner π φ (g.comp (Polynomial.X + 1)) (ε 1) :=
     ⟨S, fun k C => (hS k C).mono (hg.le_eval_comp k), hadv⟩
-  apply (hD.compose hρ hd).attach
-  intro κ C
-  rw [Polynomial.eval_add, Polynomial.eval_one, Ambient.forwardBound_pos _ (Nat.le_add_left 1 _)]
+  exact (hD.compose hρ hd).attach fun κ C => by
+    rw [Polynomial.eval_add, Polynomial.eval_one, Ambient.forwardBound_pos _ (Nat.le_add_left 1 _)]
 
 /-- Replace a child when both reservations project into different branches of one session
 tree. This preserves the `AuthEmulatesWithin.compose` overhead. Only the assigned positions
@@ -480,8 +498,7 @@ theorem AuthEmulatesWithin.compose_children {Root Label : Type} {p : SessionPath
     (he : Set.MapsTo path E (p.child j).subtree) :
     AuthEmulatesWithin G owner (GlobalPort.compose ρ π) (GlobalPort.compose ρ φ)
       (compSimPoly (g.comp (Polynomial.X + 1) + 1))
-      (fun pA pZ => ε 1 (absorbPoly (absorbPoly pZ pA) pρ)) := by
-  exact h.compose hρ (Set.disjoint_left.mpr fun _ hx hy =>
-    Set.disjoint_left.mp (p.disjoint_children hne) (hd hx) (he hy))
+      (fun pA pZ => ε 1 (absorbPoly (absorbPoly pZ pA) pρ)) :=
+  h.compose hρ (((p.disjoint_children hne).preimage path).mono hd he)
 
 end Cslib.Crypto.Protocols.UC.GlobalPort

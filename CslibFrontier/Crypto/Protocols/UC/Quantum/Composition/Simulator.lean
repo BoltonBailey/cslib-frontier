@@ -72,6 +72,19 @@ variable {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type
         (netSpec (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
           (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂)))) (.inr ⟨.inr (.inr j), e⟩)
 
+/-- `liftChild` leaves local quantum operations unchanged. -/
+@[simp] theorem liftChild_inl {V : Type}
+    (LP : Fin n × In → Type) (LN : NetQ → Type) (Out NetR : Type) (op : QOp V) :
+    liftChild (L₂ := L₂) (SubOut := SubOut) (NR₂ := NR₂) LP LN Out NetR (.inl op) =
+      ProbOracleComp.query (Sum.inl op) := rfl
+
+/-- `liftChild` embeds child network queries on the right-right branch with `subReply`. -/
+@[simp] theorem liftChild_inr {V : Type}
+    (LP : Fin n × In → Type) (LN : NetQ → Type) (Out NetR : Type)
+    (j : RoutedNetQ n SubIn NQ₂) (e : L₂ j ↪ V) :
+    liftChild (L₂ := L₂) (SubOut := SubOut) (NR₂ := NR₂) LP LN Out NetR (.inr ⟨j, e⟩) =
+      subReply <$> ProbOracleComp.query (Sum.inr (Sigma.mk (Sum.inr (Sum.inr j)) e)) := rfl
+
 /-- Forward the outer ports and run the child simulator only on the child network. -/
 @[expose] def qHybridSimMachine (LP : Fin n × In → Type) (LN : NetQ → Type) (Out NetR : Type)
     (S : QMachine D L₂ (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂))
@@ -97,6 +110,32 @@ variable {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type
     | .inr (.inr j) => fun s => (fun x => (Sum.inr (Sum.inr x.1), x.2)) <$>
         ProbOracleComp.simulate (liftChild LP LN Out NetR) ((S.handle j).run s)
 
+variable {S : QMachine D L₂ (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂))
+    L₁ (netSpec (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁))}
+
+/-- `qHybridSimMachine` relays outer party queries with `outerReply`. -/
+theorem qHybridSimMachine_handle_party (p : Fin n × In)
+    (b : (qHybridSimMachine LP LN Out NetR S).State) :
+    ((qHybridSimMachine LP LN Out NetR S).handle (.inl p)).run b =
+      (fun r => (outerReply r, b)) <$> ProbOracleComp.query
+        (Sum.inr (Sigma.mk (Sum.inl p) Function.Embedding.inr)) :=
+  (StateT.run_lift _ _).trans ((bind_pure_comp _ _).trans (Functor.map_map _ _ _))
+
+/-- `qHybridSimMachine` relays outer network queries with `outerReply`. -/
+theorem qHybridSimMachine_handle_net (q : NetQ)
+    (b : (qHybridSimMachine LP LN Out NetR S).State) :
+    ((qHybridSimMachine LP LN Out NetR S).handle (.inr (.inl q))).run b =
+      (fun r => (outerReply r, b)) <$> ProbOracleComp.query
+        (Sum.inr (Sigma.mk (Sum.inr (Sum.inl q)) Function.Embedding.inr)) :=
+  (StateT.run_lift _ _).trans ((bind_pure_comp _ _).trans (Functor.map_map _ _ _))
+
+/-- `qHybridSimMachine` runs the child simulator under `liftChild` on child network queries. -/
+theorem qHybridSimMachine_handle_child (j : RoutedNetQ n SubIn NQ₁)
+    (b : (qHybridSimMachine LP LN Out NetR S).State) :
+    ((qHybridSimMachine LP LN Out NetR S).handle (.inr (.inr j))).run b =
+      (fun x => (Sum.inr (Sum.inr x.1), x.2)) <$>
+        ProbOracleComp.simulate (liftChild LP LN Out NetR) ((S.handle j).run b) := rfl
+
 open OracleComp (IsCostBounded) in
 /-- An outer request makes one imported call. A child request uses the child's bound
 even if its computation makes private samples or device queries. -/
@@ -107,27 +146,16 @@ theorem ImportedBound.qHybridSimMachine
     ImportedBound (qHybridSimMachine LP LN Out NetR S) (max m 1) := by
   rintro (x | q | j) s
   case inr.inr =>
-    erw [OracleComp.isCostBounded_map_iff]
-    refine (portCost_simulate (handler := liftChild LP LN Out NetR) (h j s) ?_ ?_).mono
-      (le_max_left _ _)
-    · intro op
-      rw [liftChild]
-      exact IsCostBounded.query _
-    · intro q e
-      rw [liftChild, OracleComp.isCostBounded_map_iff]
-      exact IsCostBounded.query _
+    rw [qHybridSimMachine_handle_child]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      ((portCost_simulate (handler := liftChild LP LN Out NetR) (h j s)
+        (fun _ => IsCostBounded.query _)
+        (fun _ _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (IsCostBounded.query _))).mono
+        (le_max_left _ _))
   all_goals
-    erw [StateT.run_lift, bind_pure_comp, OracleComp.isCostBounded_map_iff,
-      OracleComp.isCostBounded_map_iff]
-    exact (IsCostBounded.query _).mono (le_max_right _ _)
-
-/-- Relabeling the child network adds no call, even for an activation with private samples. -/
-private theorem liftChild_bound {V : Type} (LP : Fin n × In → Type) (LN : NetQ → Type)
-    (Out NetR SubOut NR₂ : Type) (q : QOp V ⊕ (Σ j, L₂ j ↪ V)) :
-    OracleComp.IsQueryBounded (liftChild (SubOut := SubOut) (NR₂ := NR₂) LP LN Out NetR q) 1 := by
-  rcases q with op | ⟨j, e⟩
-  · exact OracleComp.IsCostBounded.query _
-  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
+    first | rw [qHybridSimMachine_handle_party] | rw [qHybridSimMachine_handle_net]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      ((IsCostBounded.query _).mono (le_max_right _ _))
 
 /-- The two relays need one call. The third branch uses the child simulator's own bound. -/
 private theorem isBounded_qHybridSimMachine (LP : Fin n × In → Type) (LN : NetQ → Type)
@@ -136,14 +164,16 @@ private theorem isBounded_qHybridSimMachine (LP : Fin n × In → Type) (LN : Ne
       L₁ (netSpec (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁))}
     {t : ℕ} (h : S.IsBounded t) :
     (qHybridSimMachine LP LN Out NetR S).IsBounded (t + 1) := by
-  refine ⟨h.1.mono (Nat.le_succ t), fun q s => ?_⟩
-  rcases q with p | q | j
-  · exact (ProbOracleComp.isQueryBounded_run_lift_map_query _ _ s).mono (Nat.le_add_left 1 t)
-  · exact (ProbOracleComp.isQueryBounded_run_lift_map_query _ _ s).mono (Nat.le_add_left 1 t)
-  · dsimp only [qHybridSimMachine, StateT.run]
+  refine ⟨h.1.mono (Nat.le_succ t), ?_⟩
+  rintro (p | q | j) s
+  case inr.inr =>
     exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      ((ProbOracleComp.isQueryBounded_simulate_withSamples
-        (liftChild_bound LP LN Out NetR SubOut NR₂) (h.2 j s)).mono (Nat.le_succ t))
+      ((ProbOracleComp.isQueryBounded_simulate_withSamples (fun
+        | .inl _ => OracleComp.IsCostBounded.query _
+        | .inr ⟨_, _⟩ => (OracleComp.isCostBounded_map_iff _ _ _).mpr
+            (OracleComp.IsCostBounded.query _)) (h.2 j s)).mono (Nat.le_succ t))
+  all_goals
+    exact (ProbOracleComp.isQueryBounded_run_lift_map_query _ _ s).mono (Nat.le_add_left 1 t)
 
 end Machine
 
@@ -179,9 +209,9 @@ variable {AdvQ AdvR : Type} {LA : ℕ → AdvQ → Type} {pA pD pZ pρ : Polynom
 
 /-- The quantum dummy has budget one at every parameter and corruption set. -/
 theorem qDummyAdversary_polyBounded (n : ℕ) (NetQ NetR : Type) (L : ℕ → NetQ → Type) :
-    (qDummyAdversary n NetQ NetR L).PolyBounded 1 := fun k _ => by
-  rw [Polynomial.eval_one]
-  exact ⟨.pure () 1, fun _ s => ProbOracleComp.isQueryBounded_run_lift_query _ s⟩
+    (qDummyAdversary n NetQ NetR L).PolyBounded 1 := fun k _ =>
+  (Polynomial.eval_one (x := k)).symm ▸
+    ⟨.pure () 1, fun _ s => ProbOracleComp.isQueryBounded_run_lift_query _ s⟩
 
 /-- Attach an arbitrary adversary to a bounded simulator. -/
 theorem qCompSim_polyBounded {ι : Type} {I : ι → Type} {LI : ℕ → ι → Type}
@@ -196,9 +226,8 @@ theorem qCompSim_polyBounded {ι : Type} {I : ι → Type} {LI : ℕ → ι → 
 theorem qAbsorbAdversary_polyBounded (C : Finset (Fin n))
     {A : QAdversary n AdvQ AdvR (netSpec NetQ NetR) LN LA}
     {Z : QEnvironment n In Out AdvQ AdvR LP LA} (hA : A.PolyBounded pA) (hZ : Z.PolyBounded pZ) :
-    (qAbsorbAdversary C A Z).PolyBounded (absorbPoly pZ pA) := fun k z => by
-  rw [eval_absorbPoly]
-  exact QMachine.isQueryBounded_host_link
+    (qAbsorbAdversary C A Z).PolyBounded (absorbPoly pZ pA) := fun k z =>
+  (eval_absorbPoly pZ pA k).symm ▸ QMachine.isQueryBounded_host_link
     (QMachine.isBounded_liftRight (LP k) (partySpec n In Out) (hA k C)) (hZ k z)
 
 /-- Lifting the simulator introduces at most one call per activation. -/
@@ -218,9 +247,8 @@ theorem qAbsorbHybrid_polyBounded [∀ k, Wires (O k)] (C : Finset (Fin n))
       (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₁)) LP
       (fun k => Sum.elim (LP k) (Sum.elim (LN k) (Sum.elim (LS k) (L₁ k))))}
     (hρ : ρ.PolyBounded pρ) (hZ : Z.PolyBounded pZ) :
-    (qAbsorbHybrid C ρ Z).PolyBounded (absorbPoly pZ pρ) := fun k z => by
-  rw [eval_absorbPoly]
-  exact QMachine.isQueryBounded_host_link
+    (qAbsorbHybrid C ρ Z).PolyBounded (absorbPoly pZ pρ) := fun k z =>
+  (eval_absorbPoly pZ pρ k).symm ▸ QMachine.isQueryBounded_host_link
     (QMachine.isBounded_routeCorrupt C (QMachine.isBounded_hybridWrap (hρ k C))) (hZ k z)
 
 end Cslib.Crypto.Protocols.UC.Quantum

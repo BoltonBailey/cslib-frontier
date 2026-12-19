@@ -71,15 +71,16 @@ abbrev front
 theorem outer_dummy (κ : ℕ) (C : Finset (Fin n)) :
     outer (dummy D owner LG B LP LN (Out := Out) (NR := NR)) C κ =
       QMachine.forward (Sum.elim (Sum.elim (LP κ) (Sum.elim (LP κ) (LN κ))) (Stamped I (LG κ)))
-        (execSpec n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR) ⊕ₒ Stamped I B) := by
-  refine congrArg (QMachine.mk Unit (pure ())) (funext fun q => ?_)
-  funext s
-  rcases q with (p | j) | g
-  · rfl
-  · simp only [dummy, routeAccess, Quantum.GlobalPort.bindAdv, StateT.run, StateT.lift]
-    erw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query]
-    rfl
-  · rfl
+        (execSpec n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR) ⊕ₒ Stamped I B) :=
+  congrArg (QMachine.mk Unit (pure ())) (funext fun
+    | .inl (.inl _) | .inr _ => rfl
+    | .inl (.inr _) => funext fun _ => by
+      dsimp only [outer, dummy, routeAccess, Quantum.GlobalPort.bindAdv, bindRight, simulatePorts,
+        QMachine.gLiftAdversary, QMachine.forward, StateT.run, StateT.lift]
+      exact (congrArg (ProbOracleComp.simulate _) ((ProbOracleComp.simulate_bind _ _ _).trans
+        (congrArg (· >>= _) (ProbOracleComp.simulate_query _ _)))).trans
+        ((ProbOracleComp.simulate_bind _ _ _).trans
+          (congrArg (· >>= _) (ProbOracleComp.simulate_query _ _))))
 
 /-- The dummy gives the environment direct access to the routed protocol and the setup. -/
 theorem exec_dummy [∀ κ, Wires (O κ)]
@@ -90,13 +91,10 @@ theorem exec_dummy [∀ κ, Wires (O κ)]
       LP (fun κ => Sum.elim (LP κ) (LN κ))) (κ : ℕ) (z : List Bool) :
     exec G π (dummy D owner LG B LP LN) C Z κ z =
       ((front π C κ).comp (G κ)).run
-        (bindEnv (LG := LG) (B := B) (outside D owner C) Z κ z) (Z.init κ z) := by
-  let Y := bindEnv (LG := LG) (B := B) (outside D owner C) Z
-  change (((outer (dummy D owner LG B LP LN) C κ).comp (front π C κ)).comp (G κ)).run
-    (Y κ z) (Y.init κ z) = _
-  refine (QMachine.run_comp_assoc _ _ _ _ _).trans ?_
-  rw [outer_dummy]
-  exact QMachine.forward_run _ _ _
+        (bindEnv (LG := LG) (B := B) (outside D owner C) Z κ z) (Z.init κ z) :=
+  (QMachine.run_comp_assoc (outer (dummy D owner LG B LP LN) C κ) (front π C κ) (G κ) _ _).trans
+    (outer_dummy (D := D) (owner := owner) (LG := LG) (B := B) (LP := LP) (LN := LN)
+      (Out := Out) (NR := NR) κ C ▸ QMachine.forward_run _ _ _)
 
 /-- Running the dummy against the joint environment gives the original real output law. -/
 theorem exec_eq_dummy [∀ κ, Wires (O κ)]
@@ -109,8 +107,8 @@ theorem exec_eq_dummy [∀ κ, Wires (O κ)]
     exec G π A C Z κ z =
       exec G π (dummy D owner LG B LP LN) C (absorbAdversary A C Z) κ z := by
   rw [exec_dummy, bindEnv_absorbAdversary A C Z]
-  change (((outer A C κ).comp (front π C κ)).comp (G κ)).run _ _ = _
-  exact (QMachine.run_comp_assoc _ _ _ _ _).trans (QMachine.run_comp _ _ _ _)
+  exact (QMachine.run_comp_assoc (outer A C κ) (front π C κ) (G κ) _ _).trans
+    (QMachine.run_comp _ _ _ _)
 
 section Attach
 
@@ -129,14 +127,13 @@ private theorem exec_compSim_run [∀ κ, Wires (O κ)]
     exec G φ (compSim A S) C Z κ z =
       ((outer A C κ).comp ((outer S C κ).comp ((front φ C κ).comp (G κ)))).run
         (bindEnv (LG := LG) (B := B) (outside D owner C) Z κ z) (Z.init κ z) := by
-  let Y := bindEnv (LG := LG) (B := B) (outside D owner C) Z
-  change (((outer (compSim A S) C κ).comp (front φ C κ)).comp (G κ)).run (Y κ z) (Y.init κ z) = _
   have hf : outer (compSim A S) C κ = (outer A C κ).comp (outer S C κ) := by
-    unfold outer
-    rw [routeAccess_compSim]
+    rw [outer, routeAccess_compSim]
     exact QMachine.gLiftAdversary_comp ((routeAccess A) κ C) ((routeAccess S) κ C)
-  rw [hf]
-  exact (QMachine.run_comp_assoc _ _ _ _ _).trans (QMachine.run_comp_assoc _ _ _ _ _)
+  exact (congrArg (fun M => ((M.comp (front φ C κ)).comp (G κ)).run
+      (bindEnv (LG := LG) (B := B) (outside D owner C) Z κ z) (Z.init κ z)) hf).trans
+    ((QMachine.run_comp_assoc ((outer A C κ).comp (outer S C κ)) (front φ C κ) (G κ) _ _).trans
+      (QMachine.run_comp_assoc (outer A C κ) (outer S C κ) ((front φ C κ).comp (G κ)) _ _))
 
 /-- The simulator attached to the adversary gives the same output law as the simulator
 alone against the environment that runs the adversary. -/

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Direct environment calls to a shared setup
@@ -31,9 +32,7 @@ variable {n : ℕ} {In Out NQ NR AQ AR Q : Type} {B : Q → Type}
 theorem gExecMachine_handle_setup (q : Q) (s : (gExecMachine G π A k C).State) :
     ((gExecMachine G π A k C).handle (.inr q)).run s =
       (fun x => (x.1, s.1, x.2)) <$> (((G k).handle q).run s.2) := by
-  change Equiv.prodAssoc _ _ _ <$> (G k).runFrom
-    ((fun a => (a, s.1)) <$> ProbOracleComp.query q) s.2 = _
-  erw [Machine.runFrom_map, Machine.runFrom_query, Functor.map_map]
-  rfl
+  uc_norm [gExecMachine, Machine.comp, gLiftAdversary, shareRight, StateT.run, StateT.lift,
+    Equiv.prodAssoc_apply, bind_pure_comp]
 
 end Cslib.Crypto.Protocols.UC

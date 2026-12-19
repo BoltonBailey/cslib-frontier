@@ -36,13 +36,9 @@ private theorem extra_remove (p : ProbOracleComp (I ⊕ₒ OracleSpec.empty) α)
     ProbOracleComp.simulate (extra OracleSpec.empty) (ProbOracleComp.simulate remove p)
       = p := by
   rw [ProbOracleComp.simulate_simulate]
-  refine Eq.trans ?_ (ProbOracleComp.simulate_query_self _)
-  congr 1
-  funext q
-  rcases q with i | e
-  · erw [remove, ProbOracleComp.simulate_query]
-    rfl
-  · exact e.elim
+  exact (congrArg (fun h => ProbOracleComp.simulate h p) (funext fun
+    | .inl _ => ProbOracleComp.simulate_query _ _
+    | .inr e => e.elim)).trans (ProbOracleComp.simulate_query_self p)
 
 private theorem bound_extra (B : Q → Type) (p : ProbOracleComp I α) (m : ℕ) :
     OracleComp.IsQueryBounded (ProbOracleComp.simulate (extra B) p) m ↔
@@ -51,25 +47,18 @@ private theorem bound_extra (B : Q → Type) (p : ProbOracleComp I α) (m : ℕ)
   | pure a => exact iff_of_true (.pure a m) (.pure a m)
   | liftBind q cont ih =>
     rcases q with k | i
-    · have h1 : PFunctor.FreeM.liftBind (Sum.inl k) cont =
-          ProbOracleComp.sample (ProbComp.unifFin k) >>= cont := by
-        rw [ProbOracleComp.sample_unifFin]
-        rfl
-      have hq : ProbOracleComp.simulate (extra B) (PFunctor.FreeM.liftBind (Sum.inl k) cont) =
-          PFunctor.FreeM.liftBind (Sum.inl k) fun a =>
-            ProbOracleComp.simulate (extra B) (cont a) := by
-        rw [h1, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
-          ProbOracleComp.sample_unifFin]
-        rfl
-      rw [hq]
-      simp only [OracleComp.IsQueryBounded, OracleComp.IsCostBounded.liftBind_iff]
-      exact and_congr_right fun _ => forall_congr' fun a => ih a _
-    · have h2 : PFunctor.FreeM.liftBind (Sum.inr i) cont = ProbOracleComp.query i >>= cont := rfl
-      have hq : ProbOracleComp.simulate (extra B) (PFunctor.FreeM.liftBind (Sum.inr i) cont) =
-          PFunctor.FreeM.liftBind (Sum.inr (Sum.inl i)) fun a =>
-            ProbOracleComp.simulate (extra B) (cont a) := by
-        rw [h2, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query]
-        rfl
+    all_goals
+      first
+        | have hq : ProbOracleComp.simulate (extra B) (PFunctor.FreeM.liftBind (Sum.inl k) cont) =
+              PFunctor.FreeM.liftBind (Sum.inl k)
+                (fun a => ProbOracleComp.simulate (extra B) (cont a)) :=
+            (ProbOracleComp.simulate_bind (extra B) (ProbOracleComp.sample (ProbComp.unifFin k))
+              cont).trans (congrArg (· >>= _) (ProbOracleComp.simulate_sample (extra B) _))
+        | have hq : ProbOracleComp.simulate (extra B) (PFunctor.FreeM.liftBind (Sum.inr i) cont) =
+              PFunctor.FreeM.liftBind (Sum.inr (Sum.inl i))
+                (fun a => ProbOracleComp.simulate (extra B) (cont a)) :=
+            (ProbOracleComp.simulate_bind (extra B) (ProbOracleComp.query i) cont).trans
+              (congrArg (· >>= _) (ProbOracleComp.simulate_query (extra B) i))
       rw [hq]
       simp only [OracleComp.IsQueryBounded, OracleComp.IsCostBounded.liftBind_iff]
       exact and_congr_right fun _ => forall_congr' fun a => ih a _
@@ -82,19 +71,17 @@ private def restrict (M : Machine (I ⊕ₒ OracleSpec.empty) (netSpec AQ AR)) :
 
 private theorem adversary_surjective :
     Function.Surjective (adversary (n := n) (NQ := NQ) (NR := NR) (AQ := AQ) (AR := AR)
-      OracleSpec.empty) := by
-  intro A
-  refine ⟨fun κ C => restrict (A κ C), ?_⟩
-  unfold adversary extend restrict
-  simp only [StateT.run, extra_remove]
+      OracleSpec.empty) := fun A =>
+  ⟨fun κ C => restrict (A κ C), by
+    unfold adversary extend restrict
+    simp only [StateT.run, extra_remove]⟩
 
 private theorem environment_surjective :
     Function.Surjective (environment (n := n) (In := In) (Out := Out)
-      (AQ := AQ) (AR := AR) OracleSpec.empty) := by
-  intro Z
-  refine ⟨fun κ z => ProbOracleComp.simulate remove (Z κ z), ?_⟩
-  unfold environment
-  simp only [extra_remove]
+      (AQ := AQ) (AR := AR) OracleSpec.empty) := fun Z =>
+  ⟨fun κ z => ProbOracleComp.simulate remove (Z κ z), by
+    unfold environment
+    simp only [extra_remove]⟩
 
 /-- The injected adversary retains its exact activation bound over any setup interface `B`. -/
 theorem adversary_polyBounded (B : Q → Type) (A : Adversary n AQ AR NQ NR) (p : Polynomial ℕ) :
@@ -122,10 +109,8 @@ simulator budget and error. -/
 theorem gEmulatesDummyWithin_empty_iff {MQ MR : Type} (π : Protocol n In Out NQ NR)
     (φ : Protocol n In Out MQ MR) (pD : Polynomial ℕ) (ε : Polynomial ℕ → ℕ → ℝ≥0) :
     GEmulatesDummyWithin emptySetup π φ pD ε ↔ EmulatesDummyWithin π φ pD ε := by
-  have hdummy : gDummyAdversary n (RoutedNetQ n In NQ) (RoutedNetR Out NR) OracleSpec.empty =
-      adversary OracleSpec.empty (dummyAdversary n (RoutedNetQ n In NQ) (RoutedNetR Out NR)) :=
-    (adversary_dummyAdversary OracleSpec.empty).symm
-  simp only [GEmulatesDummyWithin, EmulatesDummyWithin, hdummy, adversary_surjective.exists,
+  simp only [GEmulatesDummyWithin, EmulatesDummyWithin,
+    ← adversary_dummyAdversary OracleSpec.empty, adversary_surjective.exists,
     environment_surjective.forall, adversary_polyBounded, environment_polyBounded,
     gAdvantage, advantage, globalExec_empty]
 

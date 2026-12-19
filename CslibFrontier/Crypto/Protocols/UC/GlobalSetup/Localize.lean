@@ -166,36 +166,24 @@ theorem localizeAdv_polyBounded {G : GlobalSetup GSpec}
     {S : GlobalAdversary n AdvQ AdvR NetQ NetR GSpec} {pG pS : Polynomial ℕ}
     (hG : G.PolyBounded pG) (hS : S.PolyBounded pS) :
     (localizeAdv G S).PolyBounded (pS * (pG + 1) + pG) := fun κ C => by
-  let P := passLeft (netSpec NetQ NetR) (G κ)
-  have hPinit : OracleComp.IsQueryBounded P.init (pG.eval κ) := (hG κ).1
-  have hPhandler : ∀ (q : ℕ ⊕ (NetQ ⊕ ιG)) (s : P.State),
-      OracleComp.IsQueryBounded ((P.handler q).run s) (pG.eval κ + 1) := by
-    intro q s
-    rcases q with k | nq | g
-    · change OracleComp.IsQueryBounded
-          ((StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k))).run s) _
+  have hP : ∀ (q : ℕ ⊕ (NetQ ⊕ ιG)) (s : (G κ).State),
+      OracleComp.IsQueryBounded (((passLeft (netSpec NetQ NetR) (G κ)).handler q).run s)
+        (pG.eval κ + 1) := by
+    rintro (k | nq | g) s
+    · dsimp only [passLeft, Machine.handler, OracleComp.sumHandler]
       rw [StateT.run_lift, bind_pure_comp]
       exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        ((Machine.isQueryBounded_sample (OracleComp.IsCostBounded.query k)).mono
-          (Nat.le_add_left 1 _))
-    · change OracleComp.IsQueryBounded
-          ((StateT.lift (ProbOracleComp.query (spec := netSpec NetQ NetR) nq)).run s) _
-      exact (ProbOracleComp.isQueryBounded_run_lift_query nq s).mono (Nat.le_add_left 1 _)
-    · change OracleComp.IsQueryBounded
-          (ProbOracleComp.simulate (spec := OracleSpec.empty) (spec' := netSpec NetQ NetR)
-            (fun e => e.elim) (((G κ).handle g).run s)) _
-      exact (ProbOracleComp.isQueryBounded_simulate_withSamples (fun e => e.elim)
+        ((Machine.isQueryBounded_sample (OracleComp.IsCostBounded.query k)).mono (by omega))
+    · exact (ProbOracleComp.isQueryBounded_run_lift_query nq s).mono (by omega)
+    · exact (ProbOracleComp.isQueryBounded_simulate_withSamples (fun e => e.elim)
         ((hG κ).2 g s)).mono (Nat.le_succ _)
   simp only [localizeAdv, Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_one]
-  refine ⟨(hPinit.bind fun _ => (hS κ C).1.bind fun _ => .pure _ 0).mono
-    (by rw [mul_add, mul_one]; omega), fun q ⟨sS, sG⟩ => ?_⟩
-  have hrun : OracleComp.IsQueryBounded (P.runFrom (((S κ C).handle q).run sS) sG)
-      (pS.eval κ * (pG.eval κ + 1)) :=
-    OracleComp.IsCostBounded.run_interpret hPhandler
-      (((hS κ C).2 q sS).isCostBounded_mul_of_forall_le fun _ => le_rfl) sG
-  change OracleComp.IsQueryBounded
-    (Equiv.prodAssoc _ _ _ <$> P.runFrom (((S κ C).handle q).run sS) sG) _
-  exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr hrun).mono (Nat.le_add_right _ _)
+  refine ⟨((hG κ).1.bind fun _ => (hS κ C).1.bind fun _ => .pure _ 0).mono (by
+      rw [mul_add, mul_one]
+      omega), fun q ⟨sS, sG⟩ =>
+    ((OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.run_interpret hP
+      (((hS κ C).2 q sS).isCostBounded_mul_of_forall_le fun _ => le_rfl) sG)).mono
+      (Nat.le_add_right _ _)⟩
 
 /-! ### Real-world and ideal-world execution equalities -/
 
@@ -213,18 +201,11 @@ theorem globalExec_extend (G : GlobalSetup GSpec)
   rw [Machine.run_comp, Machine.link_comp, Ambient.lift, Ambient.share, corruptRouter_comp,
     Machine.run_comp, Machine.run_comp]
 
-private theorem sample_closeProgram_empty (p : ProbOracleComp OracleSpec.empty α) :
-    ProbOracleComp.sample (spec := OracleSpec.empty) (Machine.closeProgram p) = p := by
-  rw [← Machine.simulate_closed (fun e : Empty => e.elim)]
-  have hq : (fun e : Empty => (e.elim : ProbOracleComp OracleSpec.empty (OracleSpec.empty e))) =
-      ProbOracleComp.query := funext fun e => e.elim
-  rw [hq, ProbOracleComp.simulate_query_self]
-
 private theorem runFrom_simulate_empty (M : Machine OracleSpec.empty GSpec)
     (p : ProbOracleComp OracleSpec.empty α) (s : M.State) :
     M.runFrom (ProbOracleComp.simulate (spec := OracleSpec.empty) (spec' := GSpec)
       (fun e => e.elim) p) s = (fun a => (a, s)) <$> p := by
-  rw [Machine.simulate_closed, Machine.runFrom_sample, sample_closeProgram_empty]
+  rw [Machine.simulate_closed, Machine.runFrom_sample, Machine.sample_closeProgram]
 
 private theorem routeCorrupt_toGlobalProtocol_handle (φ : Protocol n In Out NetQ NetR)
     (C : Finset (Fin n)) (κ : ℕ) (q : (Fin n × In) ⊕ RoutedNetQ n In NetQ) (s : (φ κ C).State) :
@@ -232,16 +213,15 @@ private theorem routeCorrupt_toGlobalProtocol_handle (φ : Protocol n In Out Net
       ProbOracleComp.simulate (spec := OracleSpec.empty) (spec' := GSpec) (fun e => e.elim)
         (((corruptRouter C (φ κ C)).handle q).run s) := by
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | b⟩
-  · by_cases hi : i ∈ C <;>
-      simp only [routeCorrupt, corruptRouter, Protocol.toGlobalProtocol, hi, ↓reduceIte,
-        StateT.run_pure, ProbOracleComp.simulate_pure]
-    rfl
-  · by_cases hi : i ∈ C <;>
-      simp only [routeCorrupt, corruptRouter, routeNet, Protocol.toGlobalProtocol, hi, ↓reduceIte,
-        StateT.run_map, StateT.run_pure, ProbOracleComp.simulate_map, ProbOracleComp.simulate_pure]
-    rfl
-  · simp only [routeCorrupt, corruptRouter, routeNet, Protocol.toGlobalProtocol, StateT.run_map,
+  case inr.inr =>
+    simp only [routeCorrupt, corruptRouter, routeNet, Protocol.toGlobalProtocol, StateT.run_map,
       ProbOracleComp.simulate_map]
+    rfl
+  all_goals
+    by_cases hi : i ∈ C <;>
+      simp only [routeCorrupt, corruptRouter, routeNet, Protocol.toGlobalProtocol, hi, ↓reduceIte,
+        StateT.run_map, StateT.run_pure, ProbOracleComp.simulate_map,
+        ProbOracleComp.simulate_pure]
     rfl
 
 /-- Restrict a closed machine exporting `E ⊕ₒ GSpec` to its left export `E`. -/
@@ -253,16 +233,12 @@ private def restrictExecMachine {ιE : Type} {E : ιE → Type}
 
 private theorem run_simulate_extra_eq_restrict {ιE : Type} {E : ιE → Type}
     (M : Machine OracleSpec.empty (E ⊕ₒ GSpec)) (Z : ProbOracleComp E α) :
-    M.run (ProbOracleComp.simulate (Ambient.extra GSpec) Z) = (restrictExecMachine M).run Z := by
-  simp only [Machine.run]
-  congr 1
-  have h := Machine.link_simulate_left M (restrictExecMachine M) _root_.id
-    (Ambient.extra GSpec) ProbOracleComp.query (id_map _).symm
-    (fun q s => by
+    M.run (ProbOracleComp.simulate (Ambient.extra GSpec) Z) = (restrictExecMachine M).run Z :=
+  congrArg Machine.closeProgram ((Machine.link_simulate_left M (restrictExecMachine M) _root_.id
+    (Ambient.extra GSpec) ProbOracleComp.query (id_map _).symm (fun q s => by
       rw [ProbOracleComp.simulate_query_self]
-      refine Eq.trans ?_ (id_map _).symm
-      exact Machine.runFrom_query M (.inl q) s) Z
-  rwa [ProbOracleComp.simulate_query_self] at h
+      exact (Machine.runFrom_query M (.inl q) s).trans (id_map _).symm) Z).trans
+    (ProbOracleComp.simulate_query_self _))
 
 private abbrev restrictNetWithG {NQ NR : Type}
     (R : Machine GSpec (protocolSpec n In Out NQ NR ⊕ₒ GSpec)) :
@@ -278,12 +254,10 @@ private theorem runFrom_liftNetWithG {NQ NR : Type}
     (prog : ProbOracleComp (netSpec NQ NR ⊕ₒ GSpec) α) (s : R.State) :
     R.runFrom (liftNetWithG prog) s = (restrictNetWithG R).runFrom prog s := by
   simp only [Machine.runFrom, liftNetWithG, OracleComp.interpret_interpret]
-  congr 1
-  congr 1
+  congr 2
   funext q
   rcases q with k | nq | g <;>
-    simp only [OracleComp.sumHandler, ProbOracleComp.query, OracleComp.interpret_query] <;>
-    rfl
+    simp only [OracleComp.sumHandler, ProbOracleComp.query, OracleComp.interpret_query] <;> rfl
 
 private abbrev restrictNet {NQ NR : Type}
     (K : Machine OracleSpec.empty (protocolSpec n In Out NQ NR)) :
@@ -297,49 +271,42 @@ private theorem runFrom_liftNet {NQ NR : Type}
     (prog : ProbOracleComp (netSpec NQ NR) α) (s : K.State) :
     K.runFrom (liftNet prog) s = (restrictNet K).runFrom prog s := by
   simp only [Machine.runFrom, liftNet, Machine.liftRightProgram, OracleComp.interpret_interpret]
-  congr 1
-  congr 1
+  congr 2
   funext q
   rcases q with k | nq <;>
-    simp only [OracleComp.sumHandler, ProbOracleComp.query, OracleComp.interpret_query] <;>
-    rfl
+    simp only [OracleComp.sumHandler, ProbOracleComp.query, OracleComp.interpret_query] <;> rfl
 
 private theorem runFrom_comp_swap {NQ NR : Type}
     (R : Machine GSpec (netSpec NQ NR ⊕ₒ GSpec))
     (K : Machine OracleSpec.empty (netSpec NQ NR))
-    (G₀ : Machine OracleSpec.empty GSpec)
-    (P : Machine (netSpec NQ NR) (netSpec NQ NR ⊕ₒ GSpec))
-    (fΦ : K.State → R.State) (fG : P.State → G₀.State) (fG' : G₀.State → P.State)
+    (G₀ : Machine OracleSpec.empty GSpec) (fΦ : K.State → R.State)
     (hR_net : ∀ nq s, (R.handle (.inl nq)).run (fΦ s) =
       Prod.map _root_.id fΦ <$> ProbOracleComp.simulate (spec := OracleSpec.empty)
         (spec' := GSpec) (fun e => e.elim) ((K.handle nq).run s))
     (hR_g : ∀ g s, (R.handle (.inr g)).run s = (·, s) <$> ProbOracleComp.query (spec := GSpec) g)
-    (hP_net : ∀ nq s, (P.handle (.inl nq)).run s =
-      (·, s) <$> ProbOracleComp.query (spec := netSpec NQ NR) nq)
-    (hP_g : ∀ g s, (P.handle (.inr g)).run s =
-      ProbOracleComp.simulate (spec := OracleSpec.empty) (spec' := netSpec NQ NR)
-        (fun e => e.elim) (Prod.map _root_.id fG' <$> (G₀.handle g).run (fG s)))
-    (hfG : ∀ s, fG (fG' s) = s)
-    (prog : ProbOracleComp (netSpec NQ NR ⊕ₒ GSpec) α) (sG : P.State) (sΦ : K.State) :
-    (R.comp G₀).runFrom prog (fΦ sΦ, fG sG) =
-      Prod.map _root_.id (fun (tG, tΦ) => (fΦ tΦ, fG tG)) <$> (P.comp K).runFrom prog (sG, sΦ) := by
-  refine Machine.runFrom_map_state (R.comp G₀) (P.comp K) (fun (tG, tΦ) => (fΦ tΦ, fG tG))
-    ?_ prog (sG, sΦ)
+    (prog : ProbOracleComp (netSpec NQ NR ⊕ₒ GSpec) α) (sG : G₀.State) (sΦ : K.State) :
+    (R.comp G₀).runFrom prog (fΦ sΦ, sG) =
+      Prod.map _root_.id (fun (tG, tΦ) => (fΦ tΦ, tG)) <$>
+        ((passLeft (netSpec NQ NR) G₀).comp K).runFrom prog (sG, sΦ) := by
+  refine Machine.runFrom_map_state (R.comp G₀) ((passLeft (netSpec NQ NR) G₀).comp K)
+    (fun (tG, tΦ) => (fΦ tΦ, tG)) ?_ prog (sG, sΦ)
   rintro (nq | g) ⟨tG, tΦ⟩
-  · change Equiv.prodAssoc _ _ _ <$> G₀.runFrom ((R.handle (.inl nq)).run (fΦ tΦ)) (fG tG) =
-      Prod.map _root_.id _ <$>
-        (Equiv.prodAssoc _ _ _ <$> K.runFrom ((P.handle (.inl nq)).run tG) tΦ)
-    rw [hR_net, hP_net, Machine.runFrom_map G₀, runFrom_simulate_empty,
+  · dsimp only [passLeft] at tG
+    change Equiv.prodAssoc _ _ _ <$> G₀.runFrom ((R.handle (.inl nq)).run (fΦ tΦ)) tG =
+      Prod.map _root_.id _ <$> (Equiv.prodAssoc _ _ _ <$>
+        K.runFrom ((StateT.lift (ProbOracleComp.query (spec := netSpec NQ NR) nq)).run tG) tΦ)
+    rw [hR_net, StateT.run_lift, bind_pure_comp, Machine.runFrom_map G₀, runFrom_simulate_empty,
       Machine.runFrom_map K, Machine.runFrom_query K]
     simp only [OracleSpec.sum, Functor.map_map]
     rfl
-  · change Equiv.prodAssoc _ _ _ <$> G₀.runFrom ((R.handle (.inr g)).run (fΦ tΦ)) (fG tG) =
-      Prod.map _root_.id _ <$> (Equiv.prodAssoc _ _ _ <$> K.runFrom ((P.handle (.inr g)).run tG) tΦ)
-    rw [hR_g, hP_g, Machine.runFrom_map G₀, Machine.runFrom_query G₀, runFrom_simulate_empty]
+  · dsimp only [passLeft] at tG
+    change Equiv.prodAssoc _ _ _ <$> G₀.runFrom ((R.handle (.inr g)).run (fΦ tΦ)) tG =
+      Prod.map _root_.id _ <$> (Equiv.prodAssoc _ _ _ <$>
+        K.runFrom (ProbOracleComp.simulate (spec := OracleSpec.empty) (spec' := netSpec NQ NR)
+          (fun e => e.elim) ((G₀.handle g).run tG)) tΦ)
+    rw [hR_g, Machine.runFrom_map G₀, Machine.runFrom_query G₀, runFrom_simulate_empty]
     simp only [OracleSpec.sum, Functor.map_map]
-    refine congrArg (· <$> _) (funext fun (r, s') => ?_)
-    change (r, fΦ tΦ, s') = (r, fΦ tΦ, fG (fG' s'))
-    rw [hfG]
+    rfl
 
 /-- Exact output-distribution equality (ideal / plain-target world): executing any plain protocol
 `φ.toGlobalProtocol` with global simulator `S` against an embedded plain environment
@@ -357,62 +324,52 @@ theorem eval_globalExec_toGlobalProtocol_extendEnv (G : GlobalSetup GSpec)
   let K := corruptRouter C (φ κ C)
   let P := passLeft (netSpec (RoutedNetQ n In NetQ) (RoutedNetR Out NetR)) (G κ)
   let fΦ : K.State → R.State := _root_.id
-  let fG : P.State → (G κ).State := _root_.id
-  let fG' : (G κ).State → P.State := _root_.id
   let swapState :
       ((S κ C).State × P.State) × K.State → ((S κ C).State × R.State) × (G κ).State :=
-    fun ((sS, sG), sΦ) => ((sS, fΦ sΦ), fG sG)
+    fun ((sS, sG), sΦ) => ((sS, fΦ sΦ), sG)
   refine Machine.eval_run_map_state
     (restrictExecMachine (gExecMachine G (φ.toGlobalProtocol (GSpec := GSpec)) S κ C))
     (execMachine φ (localizeAdv G S) κ C) swapState ?_ ?_ (Z κ z)
   · dsimp only [restrictExecMachine, gExecMachine, execMachine, localizeAdv, passLeft,
       Machine.comp, gLiftAdversary, shareRight, routeCorrupt, Protocol.toGlobalProtocol,
-      liftAdversary, Machine.liftRight, corruptRouter, swapState, fΦ, fG]
+      liftAdversary, Machine.liftRight, corruptRouter, swapState, fΦ]
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, PMF.bind_bind, PMF.pure_bind]
     exact PMF.bind_comm _ _ _
-  · have hR_handle : ∀ q (s : K.State), (R.handle (.inl q)).run (fΦ s) =
-        Prod.map _root_.id fΦ <$> ProbOracleComp.simulate (spec := OracleSpec.empty)
-          (spec' := GSpec) (fun e => e.elim) ((K.handle q).run s) := fun q s => by
-      change ((routeCorrupt C (φ.toGlobalProtocol (GSpec := GSpec) κ C)).handle q).run s =
-        Prod.map _root_.id _root_.id <$> ProbOracleComp.simulate (spec := OracleSpec.empty)
-          (spec' := GSpec) (fun e => e.elim) (((corruptRouter C (φ κ C)).handle q).run s)
-      rw [Prod.map_id, id_map]
-      exact routeCorrupt_toGlobalProtocol_handle (GSpec := GSpec) φ C κ q s
-    rintro (⟨i, x⟩ | a) ⟨⟨sS, sG⟩, sΦ⟩
-    · change Equiv.prodAssoc _ _ _ <$> (G κ).runFrom (Equiv.prodAssoc _ _ _ <$> R.runFrom
+  · rintro (⟨i, x⟩ | a) ⟨⟨sS, sG⟩, sΦ⟩
+    · dsimp only [P, passLeft] at sG
+      change Equiv.prodAssoc _ _ _ <$> (G κ).runFrom (Equiv.prodAssoc _ _ _ <$> R.runFrom
           ((StateT.lift (ProbOracleComp.query (spec := protocolSpec _ _ _ _ _ ⊕ₒ GSpec)
-            (.inl (.inl (i, x))))).run sS) (fΦ sΦ)) (fG sG) =
+            (.inl (.inl (i, x))))).run sS) (fΦ sΦ)) sG =
         Prod.map _root_.id swapState <$> (Equiv.prodAssoc _ _ _ <$> K.runFrom
           ((StateT.lift (ProbOracleComp.query (spec := protocolSpec _ _ _ _ _)
             (.inl (i, x)))).run (sS, sG)) sΦ)
-      rw [StateT.run_lift, bind_pure_comp, Machine.runFrom_map R, Machine.runFrom_query R,
-        hR_handle (.inl (i, x)) sΦ, Functor.map_map, Functor.map_map, Machine.runFrom_map (G κ),
-        runFrom_simulate_empty, StateT.run_lift, bind_pure_comp, Machine.runFrom_map K,
-        Machine.runFrom_query K]
+      rw [StateT.run_lift, bind_pure_comp, Machine.runFrom_map R, Machine.runFrom_query R]
+      have hhi : (R.handle (.inl (.inl (i, x)))).run (fΦ sΦ) =
+          Prod.map _root_.id fΦ <$> ProbOracleComp.simulate (spec := OracleSpec.empty)
+            (spec' := GSpec) (fun e => e.elim) ((K.handle (.inl (i, x))).run sΦ) :=
+        (routeCorrupt_toGlobalProtocol_handle (GSpec := GSpec) φ C κ (.inl (i, x)) sΦ).trans
+          (id_map _).symm
+      rw [hhi, Functor.map_map, Functor.map_map, Machine.runFrom_map (G κ), runFrom_simulate_empty,
+        StateT.run_lift, bind_pure_comp, Machine.runFrom_map K, Machine.runFrom_query K]
       simp only [Functor.map_map]
       rfl
-    · have hswap := runFrom_comp_swap (restrictNetWithG R) (restrictNet K) (G κ) P fΦ fG fG'
-        (fun nq s => hR_handle (.inr nq) s)
+    · dsimp only [P, passLeft] at sG
+      have hswap := runFrom_comp_swap (restrictNetWithG R) (restrictNet K) (G κ) fΦ
+        (fun nq s => (routeCorrupt_toGlobalProtocol_handle (GSpec := GSpec) φ C κ (.inr nq) s).trans
+          (id_map _).symm)
         (fun g s => (StateT.run_lift _ s).trans (bind_pure_comp _ _))
-        (fun nq s => (StateT.run_lift _ s).trans (bind_pure_comp _ _))
-        (fun g s => by
-          change ProbOracleComp.simulate _ (((G κ).handle g).run (fG s)) =
-            ProbOracleComp.simulate _
-              (Prod.map _root_.id _root_.id <$> (((G κ).handle g).run (fG s)))
-          rw [Prod.map_id, id_map])
-        (fun _ => rfl) (((S κ C).handle a).run sS) sG sΦ
-      rw [Machine.runFrom_comp, Machine.runFrom_comp] at hswap
-      have hswap' := congrArg
-        ((fun ((r, sS'), (sΦ', sG')) => (r, (sS', sΦ'), sG')) <$> ·) hswap
+        (((S κ C).handle a).run sS) sG sΦ
+      have hswap' := congrArg ((fun ((r, sS'), (sΦ', sG')) => (r, (sS', sΦ'), sG')) <$> ·)
+        ((Machine.runFrom_comp (restrictNetWithG R) (G κ) _ _ _).symm.trans
+          (hswap.trans (congrArg _ (Machine.runFrom_comp P (restrictNet K) _ _ _))))
       change Equiv.prodAssoc _ _ _ <$> (G κ).runFrom (Equiv.prodAssoc _ _ _ <$>
-          R.runFrom (liftNetWithG (((S κ C).handle a).run sS)) (fΦ sΦ)) (fG sG) =
+          R.runFrom (liftNetWithG (((S κ C).handle a).run sS)) (fΦ sΦ)) sG =
         Prod.map _root_.id swapState <$> (Equiv.prodAssoc _ _ _ <$> K.runFrom
           (liftNet (Equiv.prodAssoc _ _ _ <$> P.runFrom (((S κ C).handle a).run sS) sG)) sΦ)
       rw [Machine.runFrom_map (G κ), runFrom_liftNetWithG, liftNet, Machine.liftRightProgram_map,
         Machine.runFrom_map K, ← liftNet, runFrom_liftNet]
       dsimp only [Machine.comp] at hswap'
-      simp only [Functor.map_map] at hswap' ⊢
-      exact hswap'
+      simpa only [Functor.map_map, Equiv.prodAssoc_apply, Prod.map, id_eq, swapState] using hswap'
 
 /-- Exact output-distribution equality for any ideal functionality `F`: executing
 `F.toGlobalProtocol` with global simulator `S` against `Ambient.environment GSpec Z` has the same
@@ -422,9 +379,9 @@ theorem eval_globalExec_ideal_extendEnv (G : GlobalSetup GSpec)
     (S : GlobalExecAdversary n In Out BackQ BackR AdvQ AdvR GSpec)
     (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool) :
     (GlobalExec G F.toGlobalProtocol S C (Ambient.environment GSpec Z) κ z).eval =
-      (exec F.toProtocol (localizeAdv G S) C Z κ z).eval := by
-  rw [← toGlobalProtocol_ideal (GSpec := GSpec) F]
-  exact eval_globalExec_toGlobalProtocol_extendEnv G F.toProtocol S C Z κ z
+      (exec F.toProtocol (localizeAdv G S) C Z κ z).eval :=
+  toGlobalProtocol_ideal (GSpec := GSpec) F ▸
+    eval_globalExec_toGlobalProtocol_extendEnv G F.toProtocol S C Z κ z
 
 /-- Advantage bridge between global-setup execution with `Ambient.adversary` /
 `Ambient.environment` and localized plain-UC execution with `localizeSetup` / `localizeAdv`. -/
@@ -455,15 +412,14 @@ theorem GEmulatesWithin.localize_toGlobalProtocol {G : GlobalSetup GSpec}
     {π : GlobalProtocol n In Out NetQ₁ NetR₁ GSpec} {φ : Protocol n In Out NetQ₂ NetR₂}
     {pG g : Polynomial ℕ} {ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
     (hG : G.PolyBounded pG) (h : GEmulatesWithin G π (φ.toGlobalProtocol (GSpec := GSpec)) g ε) :
-    EmulatesWithin (localizeSetup G π) φ (g * (pG + 1) + pG) ε := by
-  intro AdvQ AdvR A pA hA
-  obtain ⟨S, pS, hS, hSim, hadv⟩ :=
+    EmulatesWithin (localizeSetup G π) φ (g * (pG + 1) + pG) ε := fun AdvQ AdvR A pA hA =>
+  let ⟨S, pS, hS, hSim, hadv⟩ :=
     h AdvQ AdvR (Ambient.adversary GSpec A) pA ((Ambient.adversary_polyBounded GSpec A pA).mpr hA)
-  refine ⟨localizeAdv G S, pS * (pG + 1) + pG, localizeAdv_polyBounded hG hS,
-    simPolyBound_localizeAdv hSim, fun C Z pZ hZ κ z => ?_⟩
-  rw [← gAdvantage_extend_toGlobalProtocol G π φ A S C Z κ z]
-  exact hadv C (Ambient.environment GSpec Z) pZ
-    ((Ambient.environment_polyBounded GSpec Z pZ).mpr hZ) κ z
+  ⟨localizeAdv G S, pS * (pG + 1) + pG, localizeAdv_polyBounded hG hS,
+    simPolyBound_localizeAdv hSim, fun C Z pZ hZ κ z =>
+      (gAdvantage_extend_toGlobalProtocol G π φ A S C Z κ z).symm ▸
+        hadv C (Ambient.environment GSpec Z) pZ
+          ((Ambient.environment_polyBounded GSpec Z pZ).mpr hZ) κ z⟩
 
 /-- Concrete global-setup dummy-adversary emulation of `φ.toGlobalProtocol` implies plain-UC
 dummy-adversary emulation of `φ` by `localizeSetup G π`, with simulator budget `pD * (pG + 1) + pG`
@@ -473,13 +429,13 @@ theorem GEmulatesDummyWithin.localize_toGlobalProtocol {G : GlobalSetup GSpec}
     {pG pD : Polynomial ℕ} {ε : Polynomial ℕ → ℕ → ℝ≥0}
     (hG : G.PolyBounded pG)
     (h : GEmulatesDummyWithin G π (φ.toGlobalProtocol (GSpec := GSpec)) pD ε) :
-    EmulatesDummyWithin (localizeSetup G π) φ (pD * (pG + 1) + pG) ε := by
-  obtain ⟨S, hS, hadv⟩ := h
-  refine ⟨localizeAdv G S, localizeAdv_polyBounded hG hS, fun C Z pZ hZ κ z => ?_⟩
-  rw [← gAdvantage_extend_toGlobalProtocol G π φ (dummyAdversary n _ _) S C Z κ z,
-    Ambient.adversary_dummyAdversary]
-  exact hadv C (Ambient.environment GSpec Z) pZ
-    ((Ambient.environment_polyBounded GSpec Z pZ).mpr hZ) κ z
+    EmulatesDummyWithin (localizeSetup G π) φ (pD * (pG + 1) + pG) ε :=
+  let ⟨S, hS, hadv⟩ := h
+  ⟨localizeAdv G S, localizeAdv_polyBounded hG hS, fun C Z pZ hZ κ z => by
+    rw [← gAdvantage_extend_toGlobalProtocol G π φ (dummyAdversary n _ _) S C Z κ z,
+      Ambient.adversary_dummyAdversary]
+    exact hadv C (Ambient.environment GSpec Z) pZ
+      ((Ambient.environment_polyBounded GSpec Z pZ).mpr hZ) κ z⟩
 
 /-- Asymptotic global-setup emulation of a plain protocol `φ.toGlobalProtocol` implies plain-UC
 emulation of `φ` by `localizeSetup G π` whenever `G` is polynomially call-bounded, in this
@@ -488,16 +444,14 @@ theorem GEmulates.localize_toGlobalProtocol {G : GlobalSetup GSpec}
     {π : GlobalProtocol n In Out NetQ₁ NetR₁ GSpec} {φ : Protocol n In Out NetQ₂ NetR₂}
     {pG : Polynomial ℕ} (hG : G.PolyBounded pG)
     (h : GEmulates G π (φ.toGlobalProtocol (GSpec := GSpec))) :
-    Emulates (localizeSetup G π) φ := by
-  intro AdvQ AdvR A pA hA
-  obtain ⟨S, pS, hS, hadv⟩ :=
+    Emulates (localizeSetup G π) φ := fun AdvQ AdvR A pA hA =>
+  let ⟨S, pS, hS, hadv⟩ :=
     h AdvQ AdvR (Ambient.adversary GSpec A) pA ((Ambient.adversary_polyBounded GSpec A pA).mpr hA)
-  refine ⟨localizeAdv G S, pS * (pG + 1) + pG, localizeAdv_polyBounded hG hS, fun pZ => ?_⟩
-  obtain ⟨ν, hν, hbound⟩ := hadv pZ
-  refine ⟨ν, hν, fun C Z hZ κ z => ?_⟩
-  rw [← gAdvantage_extend_toGlobalProtocol G π φ A S C Z κ z]
-  exact hbound C (Ambient.environment GSpec Z)
-    ((Ambient.environment_polyBounded GSpec Z pZ).mpr hZ) κ z
+  ⟨localizeAdv G S, pS * (pG + 1) + pG, localizeAdv_polyBounded hG hS, fun pZ =>
+    let ⟨ν, hν, hbound⟩ := hadv pZ
+    ⟨ν, hν, fun C Z hZ κ z => (gAdvantage_extend_toGlobalProtocol G π φ A S C Z κ z).symm ▸
+      hbound C (Ambient.environment GSpec Z)
+        ((Ambient.environment_polyBounded GSpec Z pZ).mpr hZ) κ z⟩⟩
 
 /-- Concrete global-setup realization of an ideal functionality `F` implies plain-UC realization of
 `F` by `localizeSetup G π`, with simulator overhead `g * (pG + 1) + pG` and identical error `ε`,
@@ -524,18 +478,17 @@ theorem GRealizes.localize {G : GlobalSetup GSpec}
 
 /-- The one-bit global coin setup makes at most `1` call at initialization and `0` calls per
 activation. -/
-theorem coinSetup_polyBounded : coinSetup.PolyBounded 1 := fun _ => by
-  rw [Polynomial.eval_one]
-  refine ⟨?_, fun _ _ => OracleComp.IsCostBounded.pure _ 1⟩
-  exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
+theorem coinSetup_polyBounded : coinSetup.PolyBounded 1 := fun _ =>
+  (Polynomial.eval_one (R := ℕ) (x := _)).symm ▸
+    ⟨(OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _),
+      fun _ _ => OracleComp.IsCostBounded.pure _ 1⟩
 
 /-- Localizing `coinReaderProto` against `coinSetup` produces `localCoinProto`. -/
 theorem localizeSetup_coinReaderProto_eq :
-    localizeSetup coinSetup coinReaderProto = localCoinProto := by
-  funext κ C
-  refine congrArg (Machine.comp · (coinSetup κ)) ?_
-  refine congrArg (Machine.mk Unit (pure ())) (funext fun q => funext fun s => ?_)
-  rcases q with ⟨_, _⟩ | _ <;> rfl
+    localizeSetup coinSetup coinReaderProto = localCoinProto :=
+  funext fun κ => funext fun _ => congrArg (Machine.comp · (coinSetup κ))
+    (congrArg (Machine.mk Unit (pure ())) (funext fun
+      | .inl (_, _) | .inr _ => funext fun _ => rfl))
 
 /-- Strict hierarchy between global-setup and local-setup UC realization in this library's
 call-bounded static-corruption port model: every `coinSetup`-global realization localizes to a
@@ -547,9 +500,9 @@ theorem strict_hierarchy_coinSetup :
       {F : IdealFunctionality m X Y BQ BR},
       GRealizes coinSetup π F → Realizes (localizeSetup coinSetup π) F) ∧
       Realizes (localizeSetup coinSetup coinReaderProto) indepCoinFunc ∧
-      ¬ GRealizes coinSetup coinReaderProto indepCoinFunc := by
-  refine ⟨fun h => h.localize coinSetup_polyBounded, ?_, not_gRealizes_coinSetup⟩
-  rw [localizeSetup_coinReaderProto_eq]
-  exact localCoinProto_realizes_indepCoinFunc
+      ¬ GRealizes coinSetup coinReaderProto indepCoinFunc :=
+  ⟨fun h => h.localize coinSetup_polyBounded,
+    localizeSetup_coinReaderProto_eq ▸ localCoinProto_realizes_indepCoinFunc,
+    not_gRealizes_coinSetup⟩
 
 end Cslib.Crypto.Protocols.UC

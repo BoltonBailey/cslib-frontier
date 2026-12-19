@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Live.Deployment
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Live.Exchange
-import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
 
 /-!
 # Paired executions for quantum subroutine replacement
@@ -52,21 +52,17 @@ private theorem link_bindRight {W α : Type} (r : H → G)
         (ProbOracleComp.simulate (GlobalPort.onRight (B := B) (L := LG) LK E r) Z) =
       ProbOracleComp.simulate (GlobalPort.onRight (B := B) (L := LG) LJ A r)
         ((M.passRight.host W).link Z) := by
-  refine Machine.link_simulate_left ((GlobalPort.bindRight LG B r M).passRight.host W)
-    (M.passRight.host W) id (GlobalPort.onRight (B := B) (L := LG) _ _ r)
-    (GlobalPort.onRight (B := B) (L := LG) _ _ r) (id_map _).symm ?_ Z
-  intro q s
-  refine Eq.trans ?_ (id_map _).symm
-  rcases q with op | ⟨j | g, e⟩
-  · erw [GlobalPort.onRight, Machine.runFrom_query, host_handle_inl, host_handle_inl,
-      ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
-    rfl
-  · erw [GlobalPort.onRight, Machine.runFrom_query, host_handle_inr, host_handle_inr,
-      passRight_handle_inl, passRight_handle_inl]
-    exact GlobalPort.onRight_wireMap (B := B) (L := LG) (E := A) (K := LJ) r _ ((M.handle j).run s)
-  · erw [GlobalPort.onRight, Machine.runFrom_query, host_handle_inr, host_handle_inr,
-      passRight_handle_inr, passRight_handle_inr,
-      ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
+  refine GlobalPort.link_simulate_onRight (LG := LG) (B := B) (LJ := LK) (A := E) r
+    (((GlobalPort.bindRight LG B r M).passRight).host W) (M.passRight.host W) id
+    (GlobalPort.onRight (B := B) (L := LG) LJ A r)
+    (fun _ st => (ProbOracleComp.simulate_map_query (GlobalPort.onRight (B := B) (L := LG) LJ A r)
+      (.inl _) (·, st)).symm.trans (id_map _).symm)
+    (fun j w st => (GlobalPort.onRight_wireMap (B := B) (L := LG) (E := A) (K := LJ) r _
+      ((M.handle j).run st)).trans (id_map _).symm)
+    (fun g w st => (simulate_wireMap_map_query (resolve w)
+      (GlobalPort.onRight (B := B) (L := LG) LJ A r)
+      (passRight_handle_inr (GlobalPort.bindRight LG B r M) (r g) st)
+      (passRight_handle_inr M g st) rfl).trans (id_map _).symm) (id_map _).symm Z
 
 end Routing
 
@@ -114,11 +110,15 @@ theorem bindEnv_absorbHybrid (hd : Disjoint D E)
     GlobalPort.bindEnv (LG := LG) (B := B) (outside D owner C) (absorbHybrid hd ρ C Z) k z =
       ((((wrap (Sum.elim (LS k) (L₁ k)) NR₁ (Stamped I (LG k)) (Stamped I B) (inside E)
         (ρ k C)).routeCorrupt C).passRight).host (Z.Reg k)).link
-          (GlobalPort.bindEnv (LG := LG) (B := B) (outside (D ∪ E) owner C) Z k z) := by
-  simp only [GlobalPort.bindEnv, absorbHybrid, GlobalPort.stamp]
-  erw [← link_bindRight, GlobalPort.bindRight, GlobalPort.simulatePorts_routeCorrupt,
-    ← GlobalPort.bindRight, bindRight_wrap, GlobalPort.onRight_onRight]
-  rfl
+          (GlobalPort.bindEnv (LG := LG) (B := B) (outside (D ∪ E) owner C) Z k z) :=
+  (link_bindRight (LG := Stamped I (LG k)) (B := Stamped I B)
+    (install (outside D owner C)) _ _).symm.trans
+    (congrArg₂ (fun M p => ((QMachine.passRight M).host (Z.Reg k)).link p)
+      ((GlobalPort.simulatePorts_routeCorrupt _ _ C).trans
+        (congrArg (QMachine.routeCorrupt C)
+          (bindRight_wrap _ _ (Stamped I (LG k)) (Stamped I B)
+            (install (outside D owner C)) (sibling hd owner C) (ρ k C))))
+      (GlobalPort.onRight_onRight _ _ _))
 
 variable [∀ k, Wires (O₁ k)] [∀ k, Wires (O₂ k)]
 
@@ -136,7 +136,7 @@ theorem exec_deploy_dummy (hd : Disjoint D E)
     GlobalPort.exec G (deploy ρ π) (dummy (D ∪ E) owner LG B LP
       (fun k => Sum.elim (LN k) (Sum.elim (LS k) (L₁ k)))) C Z k z =
     GlobalPort.exec G π (dummy D owner LG B LS L₁) C (absorbHybrid hd ρ C Z) k z := by
-  rw [exec_dummy, exec_dummy, bindEnv_absorbHybrid, front_deploy]
+  simp only [GlobalPort.exec_dummy, front_deploy, bindEnv_absorbHybrid]
   exact (QMachine.run_comp_assoc _ _ _ _ _).trans (QMachine.run_comp _ _ _ _)
 
 /-- Moving the outer protocol into the environment leaves the child simulator in place. -/
@@ -154,20 +154,15 @@ theorem exec_deploy_lifted (hd : Disjoint D E)
     (k : ℕ) (z : List Bool) :
     GlobalPort.exec G (deploy ρ φ) (lifted E LP LN Out NetR S) C Z k z =
     GlobalPort.exec G φ S C (absorbHybrid hd ρ C Z) k z := by
-  let Y := GlobalPort.bindEnv (LG := LG) (B := B) (outside (D ∪ E) owner C) Z
-  let T := GlobalPort.bindEnv (LG := LG) (B := B) (outside D owner C) (absorbHybrid hd ρ C Z)
-  change (((outer (lifted E LP LN Out NetR S) C k).comp (front (deploy ρ φ) C k)).comp
-    (G k)).run (Y k z) (Z.init k z) =
-    (((outer S C k).comp (front φ C k)).comp (G k)).run (T k z) ((absorbHybrid hd ρ C Z).init k z)
-  unfold T outer
-  rw [routeAccess_lifted, front_deploy, bindEnv_absorbHybrid]
-  erw [QMachine.run_comp_assoc, QMachine.run_comp, QMachine.run_comp_assoc,
-    ← QMachine.run_comp, ← QMachine.run_comp_assoc]
-  refine (exchange_run (f := inside E) (g := install (access D owner C))
+  simp only [GlobalPort.exec, qgExec, qgExecMachine, routeAccess_lifted, front_deploy,
+    bindEnv_absorbHybrid]
+  refine (QMachine.run_comp_assoc _ _ _ _ _).trans ((QMachine.run_comp _ _ _ _).trans
+    ((QMachine.run_comp_assoc _ _ _ _ _).trans ((QMachine.run_comp _ _ _ _).symm.trans
+      ((QMachine.run_comp_assoc _ _ _ _ _).symm.trans ?_))))
+  exact (exchange_run (f := inside E) (g := install (access D owner C))
     (LG := Stamped I (LG k)) (B := Stamped I B) C (ρ k C) (S.machine k C)
-    ((front φ C k).comp (G k)) (Y k z) (Z.init k z)).trans ?_
-  erw [QMachine.run_comp_assoc, QMachine.run_comp]
-  exact (run_comp_assoc _ _ _ _ _).symm
+    ((front φ C k).comp (G k)) _ (Z.init k z)).trans ((QMachine.run_comp_assoc _ _ _ _ _).trans
+      ((QMachine.run_comp _ _ _ _).trans (run_comp_assoc _ _ _ _ _).symm))
 
 variable {AQ AR : Type} {LA : ℕ → AQ → Type}
 

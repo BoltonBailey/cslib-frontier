@@ -53,7 +53,7 @@ variable {Root Label : Type} {p q : SessionPath Root Label}
   {q | p.root = q.root ∧ p.labels <+: q.labels}
 
 /-- Reserving a subtree includes its root. -/
-theorem mem_subtree (p : SessionPath Root Label) : p ∈ subtree p :=
+@[simp] theorem mem_subtree (p : SessionPath Root Label) : p ∈ subtree p :=
   ⟨rfl, List.prefix_refl _⟩
 
 /-- A component can pass a descendant's reservation up to its parent. -/
@@ -69,9 +69,8 @@ theorem subtree_child_subset (p : SessionPath Root Label) (i : Label) :
 theorem disjoint_subtree_iff :
     Disjoint (subtree p) (subtree q) ↔ p ∉ subtree q ∧ q ∉ subtree p := by
   refine ⟨fun h => ⟨Set.disjoint_left.mp h (mem_subtree p),
-    Set.disjoint_left.mp h.symm (mem_subtree q)⟩, ?_⟩
-  rintro ⟨hp, hq⟩
-  refine Set.disjoint_left.mpr fun r hr hs => ?_
+    Set.disjoint_left.mp h.symm (mem_subtree q)⟩,
+    fun ⟨hp, hq⟩ => Set.disjoint_left.mpr fun _ hr hs => ?_⟩
   rcases List.prefix_or_prefix_of_prefix hr.2 hs.2 with h | h
   · exact hq ⟨hr.1.trans hs.1.symm, h⟩
   · exact hp ⟨hs.1.trans hr.1.symm, h⟩

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Simulator
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentInterface
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Lowering
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentLiftLower
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -59,8 +60,8 @@ private theorem embed_ppt : ComputableInPolyTime embed encBits encBits := by
   have _ := callDecoder.computableInPolyTime
   polytime [embed]
 
-private theorem project_ppt : ComputableInPolyTime project encBits encBits := by
-  exact ComputableInPolyTime.ite isChild_ppt (by realize_ppt) (.const [])
+private theorem project_ppt : ComputableInPolyTime project encBits encBits :=
+  ComputableInPolyTime.ite isChild_ppt (by realize_ppt) (.const [])
 
 /-- Relay one lowered query to the parent. Device operations retain their wire positions and
 read at most one bit. A child call adds two routing tags inside the request field and preserves
@@ -86,13 +87,15 @@ theorem relay_ppt {α : Type} {input : α ↪ List Bool}
   refine IsOraclePPTOn.finite_cases (input := enc)
     (tagEncoding := encFinite (DeviceOperation ⊕ Unit)) (tag := fun x : X => x.2.1)
     (branch := fun ch (x : X) => relay (cap x.1) (ch, x.2.2))
-    (by unfold enc X; realize_ppt) ?_
+    (by
+      unfold enc X
+      realize_ppt) ?_
   have h := DepLift.importWord_ppt (id : Unit → Unit) hcap
-  have hf : ComputableInPolyTime (fun x : X => x.1) enc input := .fst _ _
   rintro (d | _)
-  · exact h.preprocess (hf.prod ((ComputableInPolyTime.const (.inl d)).prod hw))
-  · exact (h.preprocess
-      (hf.prod ((ComputableInPolyTime.const (.inr ())).prod (embed_ppt.comp hw)))).map project_ppt
+  · exact h.preprocess ((ComputableInPolyTime.fst _ _).prod
+      ((ComputableInPolyTime.const (.inl d)).prod hw))
+  · exact (h.preprocess ((ComputableInPolyTime.fst _ _).prod
+      ((ComputableInPolyTime.const (.inr ())).prod (embed_ppt.comp hw)))).map project_ppt
 
 variable {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
   (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
@@ -106,11 +109,10 @@ private theorem project_decode (hz : child.replyDecoder.decode [] = .inl none) (
     (cap : ℕ) :
     subReply ((party.sum (net.sum child)).replyDecoder.decode (w.take cap)) =
       child.replyDecoder.decode ((project (w.take cap)).take cap) := by
-  have h : (project (w.take cap)).length ≤ cap := by
+  rw [List.take_of_length_le (l := project (w.take cap)) (by
     unfold project
     split <;> simp
-    omega
-  rw [List.take_of_length_le h]
+    omega)]
   generalize w.take cap = v
   rcases v with _ | ⟨_ | _, _ | ⟨_ | _, t⟩⟩ <;> first | rfl | exact hz.symm
 
@@ -127,20 +129,18 @@ theorem lower_child {V α : Type} (lp : ∀ k x, LP k x ≃ Fin (cp k x))
         (ProbOracleComp.simulate (liftChild (LP k) (LN k) Out NetR) prog) =
       ProbOracleComp.simulate (relay cap)
         (qLowerWith (WordInterface.net child) (lc k) pos cap prog) := by
-  simp only [qLowerWith, ProbOracleComp.simulate_simulate]
-  erw [ProbOracleComp.simulate_simulate]
-  apply congrArg (fun handler => ProbOracleComp.simulate handler prog)
-  funext q
+  refine ProbOracleComp.simulate_simulate_congr _ _ _ _ prog fun q => ?_
   rcases q with op | ⟨r, e⟩
-  · simp only [liftChild, qLowerQuery, ProbOracleComp.simulate_query]
+  · simp only [liftChild_inl, qLowerQuery, ProbOracleComp.simulate_query]
     exact (simulate_lowerOp_of_remap (relay cap)
       id (List.take 1) (fun _ _ => rfl) (fun w => by simp) pos pos (fun _ => rfl) op).symm
-  · simp only [liftChild, qLowerQuery, ProbOracleComp.simulate_query,
+  · simp only [liftChild_inr, qLowerQuery, ProbOracleComp.simulate_query,
       ProbOracleComp.simulate_map, Functor.map_map]
-    erw [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
+    refine Eq.trans ?_
+      ((ProbOracleComp.simulate_map (relay cap) _ _).trans
+        (congrArg _ (ProbOracleComp.simulate_query (relay cap) _))).symm
     simp only [relay, DepLift.importWord, embed, Decoder.decode_enc, Functor.map_map]
-    refine congrArg (fun f => f <$> _) (funext fun w => ?_)
-    exact project_decode party net child hz w cap
+    exact congrArg (fun f => f <$> _) (funext fun w => project_decode party net child hz w cap)
 
 end Cslib.Crypto.Protocols.UC.Quantum.ReplacementQPT
 end

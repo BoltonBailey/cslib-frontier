@@ -46,13 +46,10 @@ namespace QMachine
 private theorem shareRight_ofMachine {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
     (LI : ιI → Type) (LE : ιE → Type) [∀ i, IsEmpty (LI i)] (M : Machine I E) :
     (ofMachine LI LE M).shareRight =
-      ofMachine LI (Sum.elim LE LI) (UC.shareRight M) := by
-  change QMachine.mk M.State M.init _ = QMachine.mk M.State M.init _
-  congr 1
-  funext q s
-  rcases q with e | i
-  · rfl
-  · exact (bind_query_eq_liftC _ _ _).trans rfl
+      ofMachine LI (Sum.elim LE LI) (UC.shareRight M) :=
+  congrArg (QMachine.mk M.State M.init) (funext fun
+    | .inl _ => rfl
+    | .inr _ => funext fun _ => bind_query_eq_liftC _ _ _)
 
 /-- The two direct forwarding paths and the adversary's own calls commute with lifting. -/
 private theorem gLiftAdversary_ofMachine (LP : Fin n × In → Type) (LN : NetQ → Type)
@@ -61,21 +58,17 @@ private theorem gLiftAdversary_ofMachine (LP : Fin n × In → Type) (LN : NetQ 
     (A : Machine (netSpec NetQ NetR ⊕ₒ GSpec) (netSpec AdvQ AdvR)) :
     (ofMachine (Sum.elim LN LG) LA A).gLiftAdversary (LP := LP) (Out := Out) =
       ofMachine (Sum.elim (Sum.elim LP LN) LG) (Sum.elim (Sum.elim LP LA) LG)
-        (UC.gLiftAdversary (n := n) (In := In) (Out := Out) A) := by
-  change QMachine.mk A.State A.init _ = QMachine.mk A.State A.init _
-  congr 1
-  funext q s
-  rcases q with (p | a) | g
-  · exact (bind_query_eq_liftC _ _ _).trans rfl
-  · change ProbOracleComp.simulate _ (ProbOracleComp.simulate _ ((A.handle a).run s)) =
-      ProbOracleComp.simulate _ (liftNetWithG (n := n) (In := In) (Out := Out)
-        ((A.handle a).run s))
-    unfold liftNetWithG ProbOracleComp.simulate
-    simp only [OracleComp.substitute_eq_interpret, OracleComp.interpret_interpret]
-    congr 1
-    funext q
-    rcases q with coin | (net | setup) <;> rfl
-  · exact (bind_query_eq_liftC _ _ _).trans rfl
+        (UC.gLiftAdversary (n := n) (In := In) (Out := Out) A) :=
+  congrArg (QMachine.mk A.State A.init) (funext fun
+    | .inl (.inl _) | .inr _ => funext fun _ => bind_query_eq_liftC _ _ _
+    | .inl (.inr a) => funext fun s => by
+      change ProbOracleComp.simulate _ (ProbOracleComp.simulate _ ((A.handle a).run s)) =
+        ProbOracleComp.simulate _ (liftNetWithG (n := n) (In := In) (Out := Out)
+          ((A.handle a).run s))
+      unfold liftNetWithG ProbOracleComp.simulate
+      simp only [OracleComp.substitute_eq_interpret, OracleComp.interpret_interpret]
+      exact congrArg (OracleComp.interpret · ((A.handle a).run s))
+        (funext fun | .inl _ | .inr (.inl _) | .inr (.inr _) => rfl))
 
 end QMachine
 

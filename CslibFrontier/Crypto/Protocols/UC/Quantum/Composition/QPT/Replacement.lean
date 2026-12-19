@@ -164,19 +164,13 @@ private theorem lift_eligible
       ((DepWordInterface.const (WordInterface.net party)).sum (.const (WordInterface.net net)))
       (fun κ => Sum.elim (cp κ) (cn κ)) := hρ.lendCard
   have hc := hL.of_sum_left.netSum (hL.of_sum_right.netSum (show HasLendCard n
-    (.const (WordInterface.net (sub.sum a))) (fun κ => Sum.elim (cs κ) (c₁ κ))
-    from cert.lendCard))
-  let m : QPTCertificate (LI := fun κ => Sum.elim (LS κ) (L₂ κ))
-      (LE := fun κ => Sum.elim (LS κ) (L₁ κ))
-      (fun κ C => D κ κ C) (WordInterface.net (sub.sum b)) (WordInterface.net (sub.sum a))
-      (lendSum ls l₂) (lendSum ls l₁) := cert
-  let t := liftCert party net lp ln m hz hc
-  refine ⟨⟨t⟩, ⟨?_, p + 1, ?_⟩, t, lift_growth party net lp ln m hz hc hg⟩
-  · exact lift_reply party net lp ln (S := fun κ C => D κ κ C)
-      (a := sub.sum a) (b := sub.sum b) (l₂ := lendSum ls l₂) hz hr
-  · intro κ C
-    rw [Polynomial.eval_add, Polynomial.eval_one]
-    exact (hb κ C).qHybridSimMachine.mono (max_le (Nat.le_succ _) (Nat.le_add_left _ _))
+    (.const (WordInterface.net (sub.sum a))) (fun κ => Sum.elim (cs κ) (c₁ κ)) from cert.lendCard))
+  let t := liftCert party net lp ln cert hz hc
+  refine ⟨⟨t⟩, ⟨lift_reply party net lp ln (S := fun κ C => D κ κ C)
+      (a := sub.sum a) (b := sub.sum b) (l₂ := lendSum ls l₂) hz hr, p + 1, fun κ C => ?_⟩,
+    t, lift_growth party net lp ln cert hz hc hg⟩
+  rw [Polynomial.eval_add, Polynomial.eval_one]
+  exact (hb κ C).qHybridSimMachine.mono (max_le (Nat.le_succ _) (Nat.le_add_left _ _))
 
 variable [∀ κ, Wires (O₁ κ)] [∀ κ, Wires (O₂ κ)]
 
@@ -199,24 +193,14 @@ theorem compose_dummy
       (Profile.importBounded (routed (L := L) party lp ctl net ln sub ls b l₂))
       (Family.withControl (L := L) (QProtocol.compose ρ π) party lp ctl)
       (Family.withControl (L := L) (QProtocol.compose ρ φ) party lp ctl) := by
-  have he := lift_eligible (L := L) ctl hz child.eligible hq
-  apply promote (D := fun κ => qHybridSim LP LN Out NetR (D κ)) _
-    (UniformNormalization.const (WordInterface.net party)) (by
-      obtain ⟨hρ⟩ := hq
-      exact HasLendCard.of_sum_left (iE := .const (WordInterface.net net)) (cardE := cn)
-        hρ.lendCard)
-  refine child.transport he (fun _ _ h => h) ?_
-  intro C Z hZ
-  have hc : HasLendCard n (.const (WordInterface.net (sub.sum a)))
-      (fun κ => Sum.elim (cs κ) (c₁ κ)) := by
-    obtain ⟨m⟩ := child.eligible.1
-    exact m.lendCard
-  have ht := qAbsorbHybrid_isQPT (l₁ := l₁) hp hq hr hc C Z hZ.1
-  refine ⟨C, fun κ => qAbsorbHybrid C ρ (Z κ), ⟨ht, trivial⟩, ?_, ?_⟩
-  · funext κ z
-    exact qExec_compose_dummy ρ π C (Z κ) κ z
-  · funext κ z
-    exact qExec_compose_hybridSim ρ φ (D κ) C (Z κ) κ z
+  refine promote (D := fun κ => qHybridSim LP LN Out NetR (D κ))
+    (child.transport (lift_eligible (L := L) ctl hz child.eligible hq) (fun _ _ h => h)
+      fun C Z hZ => ⟨C, fun κ => qAbsorbHybrid C ρ (Z κ),
+        ⟨qAbsorbHybrid_isQPT (l₁ := l₁) hp hq hr child.eligible.1.some.lendCard C Z hZ.1, trivial⟩,
+        funext fun κ => funext fun z => qExec_compose_dummy ρ π C (Z κ) κ z,
+        funext fun κ => funext fun z => qExec_compose_hybridSim ρ φ (D κ) C (Z κ) κ z⟩)
+    (UniformNormalization.const (WordInterface.net party))
+    (HasLendCard.of_sum_left (iE := .const (WordInterface.net net)) (cardE := cn) hq.some.lendCard)
 
 /-- Replace a single child at fixed party and network message types. The external
 control family, private registers and wire loans may grow with security. Computational
@@ -238,9 +222,9 @@ theorem compose
       (Profile.importBounded (routed (L := L) party lp ctl net ln sub ls b l₂))
       (Family.withControl (L := L) (QProtocol.compose ρ π) party lp ctl)
       (Family.withControl (L := L) (QProtocol.compose ρ φ) party lp ctl) := by
-  have hd := eligible_dummy (w := (RoutedPort.const sub (sub.sum a) ls (lendSum ls l₁) a l₁))
-    (UniformNormalization.const (WordInterface.net (sub.sum a))) hc
-  obtain ⟨D, hD⟩ := child _ hd
+  obtain ⟨D, hD⟩ := child _ (eligible_dummy
+    (w := RoutedPort.const sub (sub.sum a) ls (lendSum ls l₁) a l₁)
+    (UniformNormalization.const (WordInterface.net (sub.sum a))) hc)
   exact compose_dummy (L := L) ctl hp hq hr hz hD
 
 omit [∀ κ, Wires (O₁ κ)] in

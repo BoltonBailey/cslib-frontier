@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup
+import CslibFrontier.Crypto.Protocols.UC.Quantum.MachineEquivalence
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Closed
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
 
 /-!
 # Recovering local quantum UC from global execution
@@ -67,10 +69,9 @@ theorem link_share (M : QMachine O LI I LE E) (Z : ProbOracleComp (QPorts W LE E
   refine Eq.trans ?_ (ProbOracleComp.simulate_query_self _)
   refine Machine.link_simulate_left (M.shareRight.host W) (M.host W) id (extra LI I)
     (fun q => ProbOracleComp.query q) (id_map _).symm ?_ Z
-  intro q s
-  rw [ProbOracleComp.simulate_query_self]
-  refine Eq.trans ?_ (id_map _).symm
-  rcases q with op | ⟨q, e⟩ <;> erw [extra, Machine.runFrom_query] <;> rfl
+  rintro (op | ⟨q, e⟩) s <;>
+    exact (Machine.runFrom_query _ _ _).trans
+      ((ProbOracleComp.simulate_query_self _).symm.trans (id_map _).symm)
 
 variable {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type} {LP : Fin n × In → Type}
   {LN : NetQ → Type} {LA : AdvQ → Type}
@@ -88,27 +89,21 @@ theorem link_lift (LR R : ιR → Type)
     (((extend LR R A).gLiftAdversary (LP := LP) (In := In) (Out := Out)).host W)
     ((A.liftRight LP (partySpec n In Out)).host W) id (extra LR R) (extra LR R)
     (id_map _).symm ?_ Z
-  intro q s
-  refine Eq.trans ?_ (id_map _).symm
-  rcases q with op | ⟨p | a, e⟩
-  · erw [extra, Machine.runFrom_query, QMachine.host_handle_inl, QMachine.host_handle_inl,
-      ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
-    rfl
-  · erw [extra, Machine.runFrom_query, QMachine.host_handle_inr, QMachine.host_handle_inr,
-      QMachine.gLiftAdversary_handle_party, QMachine.liftRight_handle_inl,
-      ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, wireMap_inr]
-  · erw [extra, Machine.runFrom_query, QMachine.host_handle_inr, QMachine.host_handle_inr,
-      QMachine.gLiftAdversary_handle_adv, QMachine.liftRight_handle_inr]
-    unfold extend
-    simp only [StateT.run]
-    erw [ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_simulate,
-      ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_simulate]
-    congr 1
-    funext q
-    rcases q with op | ⟨i, f⟩ <;>
-      simp only [extra, liftImports_inl, liftImports_inr, liftNetImportsWithG,
-        wireMap, ProbOracleComp.simulate_query] <;>
-      erw [ProbOracleComp.simulate_query]
+  rintro (op | ⟨p | a, w⟩) s
+  · exact (Machine.runFrom_query _ _ _).trans
+      ((ProbOracleComp.simulate_map_query (extra LR R) (.inl _) (·, s)).symm.trans (id_map _).symm)
+  · exact (Machine.runFrom_query _ _ _).trans
+      ((simulate_wireMap_map_query (resolve w) (extra LR R)
+        (QMachine.gLiftAdversary_handle_party (extend LR R A) p s)
+        (QMachine.liftRight_handle_inl LP _ A p s) rfl).trans (id_map _).symm)
+  · refine (Machine.runFrom_query _ _ _).trans (Eq.trans ?_ (id_map _).symm)
+    refine (ProbOracleComp.simulate_simulate _ _ _).trans
+      (Eq.trans ?_ (ProbOracleComp.simulate_simulate _ _ _).symm)
+    exact ProbOracleComp.simulate_simulate_congr _ _ _ _ ((A.handle a).run s) fun
+      | .inl _ | .inr ⟨_, _⟩ =>
+          (ProbOracleComp.simulate_query _ _).trans
+            ((ProbOracleComp.simulate_query _ _).trans
+              (ProbOracleComp.simulate_query _ _)).symm
 
 end Extra
 
@@ -124,18 +119,14 @@ private theorem empty_link
     (Z : ProbOracleComp (QPorts W (fun _ : Empty => Empty) OracleSpec.empty) α) :
     ((emptySetup κ).host W).link Z =
       ProbOracleComp.simulate (wireMap Function.Embedding.inl) Z := by
-  have h := Machine.link_simulate (α := α) ((emptySetup κ).host W)
+  refine (Machine.link_simulate (α := α) ((emptySetup κ).host W)
     (Machine.id (QPorts W (fun _ : Empty => Empty) OracleSpec.empty))
-    id (wireMap Function.Embedding.inl) (id_map _).symm
-  refine (h ?_ Z).trans ?_
-  · intro q s
-    refine Eq.trans ?_ (id_map _).symm
-    rcases q with op | ⟨g, _⟩
-    · erw [QMachine.host_handle_inl, ← Machine.runFrom_query, Machine.runFrom_id,
-        ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
-      rfl
-    · exact g.elim
-  · rw [Machine.link_id]
+    id (wireMap Function.Embedding.inl) (id_map _).symm ?_ Z).trans
+    (congrArg (ProbOracleComp.simulate (wireMap Function.Embedding.inl)) (Machine.link_id Z))
+  rintro (op | ⟨g, _⟩) s
+  · exact ((ProbOracleComp.simulate_map_query (wireMap Function.Embedding.inl) (.inl op)
+      (·, s)).symm.trans (id_map _).symm)
+  · exact g.elim
 
 /-- Running the empty setup only adds an unused empty register. -/
 theorem empty_run [Wires W] [Fintype Ref] [DecidableEq Ref]
@@ -174,9 +165,11 @@ theorem qgExec_empty [∀ κ, Wires (O κ)] (π : QProtocol n In Out NetQ NetR O
     (A : QExecAdversary n In Out NetQ NetR AdvQ AdvR LP LN LA) (C : Finset (Fin n))
     (Z : QEnvironment n In Out AdvQ AdvR LP LA) (κ : ℕ) (z : List Bool) :
     qgExec emptySetup π (adversary A) C (environment Z) κ z = qExec π A C Z κ z := by
-  unfold qgExec qgExecMachine qExec qExecMachine
-  erw [QMachine.run_comp_assoc, QMachine.run_comp, QMachine.run_comp, QMachine.run_comp]
-  erw [link_lift, link_share, empty_run]
-  rfl
+  dsimp only [qgExec, qgExecMachine, qExec, qExecMachine, adversary, environment]
+  refine (QMachine.run_comp_assoc _ _ _ _ _).trans ?_
+  refine (QMachine.run_comp _ _ _ _).trans ?_
+  refine (QMachine.run_comp _ _ _ _).trans ?_
+  rw [link_lift, link_share, empty_run]
+  exact (QMachine.run_comp _ _ _ _).symm
 
 end Cslib.Crypto.Protocols.UC.Quantum.LocalAmbient

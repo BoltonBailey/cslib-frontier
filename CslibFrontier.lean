@@ -11151,6 +11151,7 @@ public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Foundations.Data.MvPolynomial.CoeffNorm1
 public import CslibFrontier.Foundations.Combinatorics.Sperner.Kuhn
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Polynomial
+public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
 public import CslibFrontier.Crypto.Computational.Paillier.ModulusGeneration
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.EvenShiloach.Repair
 public import CslibFrontier.Computability.Kolmogorov.AverageCase

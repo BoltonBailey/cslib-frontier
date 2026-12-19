@@ -42,11 +42,11 @@ namespace QMachine
 
 /-- Exposing the setup port preserves the private budget whenever it is positive. -/
 theorem isBounded_passRight {M : QMachine O (Sum.elim LJ LG) (A ⊕ₒ B) LK E}
-    (h : M.IsBounded b) : M.passRight.IsBounded (forwardBound G b) := by
-  refine ⟨h.1.mono (le_forwardBound G b), ?_⟩
-  rintro (q | g) s
-  · exact (h.2 q s).mono (le_forwardBound G b)
-  · exact (ProbOracleComp.isQueryBounded_run_lift_query _ s).mono (one_le_forwardBound g b)
+    (h : M.IsBounded b) : M.passRight.IsBounded (forwardBound G b) :=
+  ⟨h.1.mono (le_forwardBound G b), fun
+    | .inl q, s => (h.2 q s).mono (le_forwardBound G b)
+    | .inr g, s =>
+        (ProbOracleComp.isQueryBounded_run_lift_query _ s).mono (one_le_forwardBound g b)⟩
 
 /-- The adversary runs only on the network branch. The other two branches each
 forward one request, if present. -/
@@ -54,15 +54,15 @@ theorem isBounded_gLiftAdversary {n : ℕ} {In NetR AdvR : Type}
     (LP : Fin n × In → Type) (Out : Type)
     {M : QMachine O (Sum.elim LJ LG) (netSpec J NetR ⊕ₒ B) LK (netSpec K AdvR)}
     (h : M.IsBounded b) :
-    (M.gLiftAdversary (LP := LP) (Out := Out)).IsBounded (forwardBound ((Fin n × In) ⊕ G) b) := by
-  refine ⟨h.1.mono (le_forwardBound _ b), ?_⟩
-  rintro ((p | q) | g) s
-  · exact (ProbOracleComp.isQueryBounded_run_lift_query _ s).mono (one_le_forwardBound (.inl p) b)
-  · rw [gLiftAdversary_handle_adv]
-    refine (ProbOracleComp.isQueryBounded_simulate_withSamples ?_ (h.2 q s)).mono
-      (le_forwardBound _ b)
-    rintro (op | ⟨j | u, e⟩) <;> exact OracleComp.IsCostBounded.query _
-  · exact (ProbOracleComp.isQueryBounded_run_lift_query _ s).mono (one_le_forwardBound (.inr g) b)
+    (M.gLiftAdversary (LP := LP) (Out := Out)).IsBounded (forwardBound ((Fin n × In) ⊕ G) b) :=
+  ⟨h.1.mono (le_forwardBound _ b), fun
+    | .inl (.inl p), s =>
+        (ProbOracleComp.isQueryBounded_run_lift_query _ s).mono (one_le_forwardBound (.inl p) b)
+    | .inl (.inr q), s => (ProbOracleComp.isQueryBounded_simulate_withSamples
+        (fun | .inl _ | .inr ⟨.inl _, _⟩ | .inr ⟨.inr _, _⟩ => OracleComp.IsCostBounded.query _)
+        (h.2 q s)).mono (le_forwardBound _ b)
+    | .inr g, s =>
+        (ProbOracleComp.isQueryBounded_run_lift_query _ s).mono (one_le_forwardBound (.inr g) b)⟩
 
 end QMachine
 
@@ -75,9 +75,9 @@ theorem isQueryBounded_onRight (LG B : G → Type) (r : H → G)
     {x : ProbOracleComp (QPorts V (Sum.elim LJ (fun i => LG (r i))) (A ⊕ₒ (fun i => B (r i)))) α}
     (h : OracleComp.IsQueryBounded x b) :
     OracleComp.IsQueryBounded
-      (ProbOracleComp.simulate (onRight (B := B) (L := LG) LJ A r) x) b := by
-  refine ProbOracleComp.isQueryBounded_simulate_withSamples ?_ h
-  rintro (op | ⟨j | u, e⟩) <;> exact OracleComp.IsCostBounded.query _
+      (ProbOracleComp.simulate (onRight (B := B) (L := LG) LJ A r) x) b :=
+  ProbOracleComp.isQueryBounded_simulate_withSamples
+    (fun | .inl _ | .inr ⟨.inl _, _⟩ | .inr ⟨.inr _, _⟩ => OracleComp.IsCostBounded.query _) h
 
 /-- Renaming a machine's setup requests preserves its initialization and activation bounds. -/
 theorem isBounded_bindRight (LG B : G → Type) (r : H → G)

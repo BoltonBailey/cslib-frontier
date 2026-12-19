@@ -59,9 +59,7 @@ theorem qExec_compose_dummy
     (k : ℕ) (z : List Bool) :
     qExec (QProtocol.compose ρ π) (qDummyAdversary n _ _ _) C Z k z =
       qExec π (qDummyAdversary n _ _ _) C (qAbsorbHybrid C ρ Z) k z := by
-  rw [qExec_dummyAdversary, qExec_dummyAdversary]
-  unfold QProtocol.compose
-  rw [QMachine.routeCorrupt_comp]
+  rw [qExec_dummyAdversary, qExec_dummyAdversary, QProtocol.compose, QMachine.routeCorrupt_comp]
   exact QMachine.run_comp _ _ _ _
 
 /-- The ideal execution uses exactly the same absorbed test, independently of the simulator. -/
@@ -76,12 +74,10 @@ theorem qExec_compose_hybridSim
     (k : ℕ) (z : List Bool) :
     qExec (QProtocol.compose ρ φ) (qHybridSim LP LN Out NetR S) C Z k z =
       qExec φ S C (qAbsorbHybrid C ρ Z) k z := by
-  unfold qExec
-  rw [qExecMachine_compose_run]
-  refine (QMachine.hybrid_swap_run C (ρ k C) (S k C) ((φ k C).routeCorrupt C)
-    (Z k z) (Z.init k z)).trans ?_
-  rw [QMachine.run_comp_assoc]
-  exact QMachine.run_comp _ _ _ _
+  rw [qExec, qExecMachine_compose_run]
+  exact (QMachine.hybrid_swap_run C (ρ k C) (S k C) ((φ k C).routeCorrupt C)
+    (Z k z) (Z.init k z)).trans
+    ((QMachine.run_comp_assoc _ _ _ _ _).trans (QMachine.run_comp _ _ _ _))
 
 open scoped NNReal
 
@@ -102,21 +98,17 @@ theorem QEmulatesWithin.compose
     QEmulatesWithin (QProtocol.compose ρ π) (QProtocol.compose ρ φ)
       (compSimPoly (g.comp (Polynomial.X + 1) + 1))
       (fun pA pZ => ε 1 (absorbPoly (absorbPoly pZ pA) pρ)) := by
+  intro AdvQ AdvR LAdv _ A pA hA
   obtain ⟨S, pS, hS, hcost, hchild⟩ :=
     h _ _ _ (qDummyAdversary n _ _ (fun k => Sum.elim (LS k) (L₁ k))) 1
       (qDummyAdversary_polyBounded n _ _ _)
   let d := g.comp (Polynomial.X + 1) + 1
-  have hD : (qHybridSim LP LN Out NetR S).PolyBounded d :=
-    qHybridSim_polyBounded LP LN Out NetR (hS.mono hcost.le_eval_comp)
-  intro AdvQ AdvR LA _ A pA hA
   refine ⟨qCompSim (qHybridSim LP LN Out NetR S) A, pA * (d + 1) + d,
-    qCompSim_polyBounded hD hA, simPolyBound_compSim d pA, ?_⟩
-  intro C Z pZ hZ k z
-  have htest := qAbsorbHybrid_polyBounded C hρ (qAbsorbAdversary_polyBounded C hA hZ)
-  have bound := hchild C _ _ htest k z
-  unfold qAdvantage at bound ⊢
-  rw [qExec_eq_exec_dummy _ A, qExec_compSim, qExec_compose_dummy, qExec_compose_hybridSim]
-  exact bound
+    qCompSim_polyBounded (qHybridSim_polyBounded LP LN Out NetR (hS.mono hcost.le_eval_comp)) hA,
+    simPolyBound_compSim d pA, fun C Z pZ hZ k z => by
+      simpa only [qAdvantage, qExec_eq_exec_dummy _ A, qExec_compSim, qExec_compose_dummy,
+        qExec_compose_hybridSim] using
+        hchild C _ _ (qAbsorbHybrid_polyBounded C hρ (qAbsorbAdversary_polyBounded C hA hZ)) k z⟩
 
 /-- If the child realizes an ideal functionality, the composed protocol emulates
 the parent with that ideal child at the stated call budgets. -/

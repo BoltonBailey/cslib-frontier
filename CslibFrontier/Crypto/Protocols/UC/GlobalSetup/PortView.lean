@@ -53,6 +53,14 @@ variable {Q R : Type} {B : R → Type} {ι : Type} {L : ι → Type}
   | .inl i => ProbOracleComp.query (spec := L ⊕ₒ B) (.inl i)
   | .inr q => ProbOracleComp.query (spec := L ⊕ₒ B) (.inr (f q))
 
+/-- Left-port queries pass through `onRight` unchanged. -/
+@[simp] theorem onRight_inl (L : ι → Type) (f : Q → R) (i : ι) :
+    onRight (B := B) L f (.inl i) = ProbOracleComp.query (spec := L ⊕ₒ B) (.inl i) := rfl
+
+/-- Right-port global queries are translated along `f` by `onRight`. -/
+@[simp] theorem onRight_inr (L : ι → Type) (f : Q → R) (q : Q) :
+    onRight (B := B) L f (.inr q) = ProbOracleComp.query (spec := L ⊕ₒ B) (.inr (f q)) := rfl
+
 /-- Translate the shared-setup calls of a program, preserving its other port and private samples. -/
 @[expose] def rename (L : ι → Type) (f : Q → R) {α : Type}
     (p : ProbOracleComp (L ⊕ₒ (fun x => B (f x))) α) : ProbOracleComp (L ⊕ₒ B) α :=
@@ -81,17 +89,74 @@ variable {n : Nat} {In Out NQ NR X Y U V : Type}
   handle q := fun s => ProbOracleComp.simulate (fun x => ProbOracleComp.query (f x))
     (((π κ C).handle q).run s) }
 
+private theorem simulate_query_pair {ι₁ ι₂ α : Type} {S₁ : ι₁ → Type} {S₂ : ι₂ → Type}
+    (σ : (i : ι₁) → ProbOracleComp S₂ (S₁ i)) (q : ι₁) (s : α) :
+    (σ q >>= fun a => pure (a, s)) =
+      ProbOracleComp.simulate σ (ProbOracleComp.query q >>= fun a => pure (a, s)) := by
+  simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+    ProbOracleComp.simulate_pure]
+
+section OnRightSim
+
+variable {ιE ιI ιI' α : Type} {E : ιE → Type} {I : ιI → Type} {I' : ιI' → Type} (f : Q → R)
+  (big : Machine I' (E ⊕ₒ B)) (small : Machine I (E ⊕ₒ (fun x => B (f x))))
+  (e : small.State → big.State) (τ : (i : ιI) → ProbOracleComp I' (I i))
+  (hinl : ∀ i s, (big.handle (.inl i)).run (e s) =
+    Prod.map id e <$> ProbOracleComp.simulate τ ((small.handle (.inl i)).run s))
+  (hinr : ∀ q s, (big.handle (.inr (f q))).run (e s) =
+    Prod.map id e <$> ProbOracleComp.simulate τ ((small.handle (.inr q)).run s))
+
+include hinl hinr in
+private theorem onRight_step :
+    ∀ q s, big.runFrom (onRight (B := B) E f q) (e s) =
+      Prod.map id e <$> ProbOracleComp.simulate τ ((small.handle q).run s) := by
+  rintro (i | q) s
+  · simpa only [onRight_inl, Machine.runFrom_query] using hinl i s
+  · simpa only [onRight_inr, Machine.runFrom_query] using hinr q s
+
+include hinl hinr in
+private theorem runFrom_simulate_onRight
+    (p : ProbOracleComp (E ⊕ₒ (fun x => B (f x))) α) (s : small.State) :
+    big.runFrom (rename (B := B) E f p) (e s) =
+      Prod.map id e <$> ProbOracleComp.simulate τ (small.runFrom p s) :=
+  Machine.runFrom_simulate_left big small e _ τ (onRight_step f big small e τ hinl hinr) p s
+
+include hinl hinr in
+private theorem link_simulate_onRight (hinit : big.init = e <$> small.init)
+    (z : ProbOracleComp (E ⊕ₒ (fun x => B (f x))) α) :
+    big.link (rename (B := B) E f z) = ProbOracleComp.simulate τ (small.link z) :=
+  Machine.link_simulate_left big small e _ τ hinit (onRight_step f big small e τ hinl hinr) z
+
+end OnRightSim
+
+private theorem rename_interpret_comm {ι₁ ι₂ α : Type} {L₁ : ι₁ → Type} {L₂ : ι₂ → Type}
+    (f : Q → R)
+    (h₁ : (q : ι₁ ⊕ Q) → ProbOracleComp (L₂ ⊕ₒ (fun x => B (f x))) ((L₁ ⊕ₒ (fun x => B (f x))) q))
+    (h₂ : (q : ι₁ ⊕ R) → ProbOracleComp (L₂ ⊕ₒ B) ((L₁ ⊕ₒ B) q))
+    (hinl : ∀ i, rename (B := B) L₂ f (h₁ (.inl i)) = h₂ (.inl i))
+    (hinr₁ : ∀ q, h₁ (.inr q) = ProbOracleComp.query (Sum.inr q))
+    (hinr₂ : ∀ r, h₂ (.inr r) = ProbOracleComp.query (Sum.inr r))
+    (p : ProbOracleComp (L₁ ⊕ₒ (fun x => B (f x))) α) :
+    OracleComp.interpret
+        (OracleComp.sumHandler (fun k => OracleComp.query (Sum.inl k)) h₂)
+        (rename (B := B) L₁ f p) =
+      rename (B := B) L₂ f (OracleComp.interpret
+        (OracleComp.sumHandler (fun k => OracleComp.query (Sum.inl k)) h₁) p) := by
+  simp only [rename, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret,
+    OracleComp.interpret_interpret]
+  refine congrArg (OracleComp.interpret · p)
+    (funext fun | .inl _ | .inr (.inl _) | .inr (.inr _) => ?_)
+  · simp [OracleComp.sumHandler, ProbOracleComp.sample, ProbComp.unifFin]
+  · simpa [OracleComp.sumHandler, onRight, ProbOracleComp.query, rename,
+      ProbOracleComp.simulate, OracleComp.substitute_eq_interpret] using (hinl _).symm
+  · simp [OracleComp.sumHandler, onRight, ProbOracleComp.query, hinr₁, hinr₂]
+
 private theorem lift_rename (f : Q → R) {α : Type}
     (p : ProbOracleComp (partySpec n X Y ⊕ₒ (fun x => B (f x))) α) :
     liftPartyWithG (NetQ := U) (NetR := V) (rename (B := B) _ f p) =
       rename (B := B) _ f (liftPartyWithG (NetQ := U) (NetR := V) p) := by
-  unfold liftPartyWithG rename ProbOracleComp.simulate
-  simp only [OracleComp.substitute_eq_interpret, OracleComp.interpret_interpret]
-  congr 1
-  funext q
-  rcases q with k | (l | q) <;>
-    simp [OracleComp.sumHandler, ProbOracleComp.sample, ProbComp.unifFin, onRight,
-      ProbOracleComp.query]
+  unfold liftPartyWithG
+  apply rename_interpret_comm (B := B) f <;> intro <;> rfl
 
 /-- Absorbing the outer protocol before binding its global port yields exactly the same
 program as binding both its calls and the environment's calls before absorption. -/
@@ -102,61 +167,29 @@ theorem gAbsorbHybrid_bind (f : Q → R) (C : Finset (Fin n))
     gAbsorbHybrid C (bindOuter (B := B) f ρ) (bindEnv (B := B) f Z) =
       bindEnv (B := B) f (gAbsorbHybrid C ρ Z) := by
   funext κ z
-  let small := passRight (routeCorrupt C (gHybridWrap (NQ := RoutedNetQ n X U)
-    (NR := RoutedNetR Y V) (ρ κ C)))
-  let big := passRight (routeCorrupt C (gHybridWrap (NQ := RoutedNetQ n X U)
-    (NR := RoutedNetR Y V) (bindOuter (B := B) f ρ κ C)))
-  have hstep : ∀ q (s : small.State), big.runFrom (onRight (B := B) _ f q) s =
-      Prod.map id id <$>
-        ProbOracleComp.simulate (onRight (B := B) _ f) ((small.handle q).run s) := by
-    intro q s
-    change (ρ κ C).State at s
-    change _ = id <$> _
-    erw [id_map]
-    cases q with
-    | inr q =>
-      erw [onRight, Machine.runFrom_query]
-      change (_ >>= fun a => pure (a, s)) = ProbOracleComp.simulate _ (_ >>= fun a => pure (a, s))
-      simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-        ProbOracleComp.simulate_pure]
+  refine link_simulate_onRight (B := B) f _ _ id (onRight (B := B) _ f)
+    (fun q s => ?_) (fun g s => ?_) (id_map _).symm (Z κ z)
+  · dsimp only [passRight, routeCorrupt, routeNet, gHybridWrap, hybridWrapWith, bindOuter] at s ⊢
+    rw [Prod.map_id, id_map]
+    rcases q with ⟨i, x⟩ | (⟨i, x⟩ | oq | sq)
+    · by_cases h : i ∈ C <;>
+        simp only [h, ↓reduceIte, StateT.run_pure, ProbOracleComp.simulate_pure, id_eq]
+      exact lift_rename (B := B) f _
+    · by_cases h : i ∈ C <;>
+        simp only [h, ↓reduceIte, StateT.run_map, StateT.run_pure, ProbOracleComp.simulate_map,
+          ProbOracleComp.simulate_pure, id_eq]
+      exact congrArg _ (lift_rename (B := B) f _)
+    · simp only [StateT.run_map, ProbOracleComp.simulate_map, id_eq]
+      dsimp only [StateT.run]
+      rw [rename, ← ProbOracleComp.simulate_map]
+      exact congrArg _ (lift_rename (B := B) f _)
+    · simp only [StateT.run_map, StateT.run_lift, ProbOracleComp.simulate_map,
+        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
+        id_eq]
       rfl
-    | inl q =>
-      erw [onRight, Machine.runFrom_query]
-      cases q with
-      | inl p =>
-        rcases p with ⟨i, x⟩
-        by_cases h : i ∈ C
-        · simp only [small, big, passRight, routeCorrupt, h, ite_true]
-          exact (ProbOracleComp.simulate_pure ..).symm
-        · simp only [small, big, passRight, routeCorrupt, h, ite_false]
-          exact lift_rename (B := B) f _
-      | inr q =>
-        rcases q with ⟨i, x⟩ | (oq | sq)
-        · by_cases h : i ∈ C
-          · simp only [small, big, passRight, routeCorrupt, routeNet, h, ite_true]
-            erw [StateT.run_map, StateT.run_map, ProbOracleComp.simulate_map]
-            congr 1
-            exact lift_rename (B := B) f _
-          · simp only [small, big, passRight, routeCorrupt, routeNet, h, ite_false]
-            exact (ProbOracleComp.simulate_pure ..).symm
-        · simp only [small, big, passRight, routeCorrupt, routeNet, gHybridWrap, hybridWrapWith,
-            bindOuter, StateT.run_map]
-          simp only [ProbOracleComp.simulate_map]
-          congr 1
-          dsimp only [StateT.run]
-          rw [show ∀ {α β : Type} (k : α → β)
-              (x : ProbOracleComp (partySpec n X Y ⊕ₒ (fun x => B (f x))) α),
-            k <$> rename (B := B) _ f x = rename (B := B) _ f (k <$> x) from
-              fun k x => (ProbOracleComp.simulate_map ..).symm]
-          exact lift_rename (B := B) f _
-        · simp only [small, big, passRight, routeCorrupt, routeNet, gHybridWrap, hybridWrapWith]
-          erw [StateT.run_map, StateT.run_map, StateT.run_lift, StateT.run_lift,
-            ProbOracleComp.simulate_map, ProbOracleComp.simulate_bind,
-            ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
-          simp only [ProbOracleComp.simulate_pure]
-          rfl
-  exact Machine.link_simulate_left big small id (onRight (B := B) _ f)
-    (onRight (B := B) _ f) (id_map _).symm hstep (Z κ z)
+  · dsimp only [passRight, routeCorrupt, gHybridWrap, hybridWrapWith, bindOuter] at s ⊢
+    rw [Prod.map_id, id_map]
+    exact simulate_query_pair (onRight (B := B) _ f) (.inr g) s
 
 /-- Bind an adversary's or simulator's direct global calls while retaining its network port. -/
 @[expose] def bindAdv {AQ AR BQ BR : Type} (f : Q → R)
@@ -166,18 +199,6 @@ theorem gAbsorbHybrid_bind (f : Q → R) (C : Finset (Fin n))
   init := (A κ C).init
   handle q := fun s => rename (B := B) _ f (((A κ C).handle q).run s) }
 
-private theorem liftNet_rename (f : Q → R) {α : Type}
-    (p : ProbOracleComp (netSpec U V ⊕ₒ (fun q => B (f q))) α) :
-    liftNetWithG (n := n) (In := In) (Out := Out) (rename (B := B) _ f p) =
-      rename (B := B) _ f (liftNetWithG (n := n) (In := In) (Out := Out) p) := by
-  unfold liftNetWithG rename ProbOracleComp.simulate
-  simp only [OracleComp.substitute_eq_interpret, OracleComp.interpret_interpret]
-  congr 1
-  funext q
-  rcases q with k | (l | q) <;>
-    simp [OracleComp.sumHandler, ProbOracleComp.sample, ProbComp.unifFin, onRight,
-      ProbOracleComp.query]
-
 /-- The environment obtained by absorbing a real adversary still has its original global view. -/
 theorem gAbsorbAdversary_bind {AQ AR : Type} (f : Q → R) (C : Finset (Fin n))
     (A : GlobalAdversary n AQ AR U V (fun q => B (f q)))
@@ -185,76 +206,54 @@ theorem gAbsorbAdversary_bind {AQ AR : Type} (f : Q → R) (C : Finset (Fin n))
     gAbsorbAdversary C (bindAdv (B := B) f A) (bindEnv (B := B) f Z) =
       bindEnv (B := B) f (gAbsorbAdversary C A Z) := by
   funext κ z
-  let small := gLiftAdversary (n := n) (In := In) (Out := Out) (A κ C)
-  let big := gLiftAdversary (n := n) (In := In) (Out := Out) (bindAdv (B := B) f A κ C)
-  have hstep : ∀ q (s : small.State), big.runFrom (onRight (B := B) _ f q) s =
-      Prod.map id id <$>
-        ProbOracleComp.simulate (onRight (B := B) _ f) ((small.handle q).run s) := by
-    intro q s
-    change _ = id <$> _
-    erw [id_map]
-    rcases q with (p|q)|q
-    · erw [onRight, Machine.runFrom_query]
-      change (_ >>= fun a => pure (a, s)) = ProbOracleComp.simulate _ (_ >>= fun a => pure (a, s))
-      simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-        ProbOracleComp.simulate_pure]
-      rfl
-    · erw [onRight, Machine.runFrom_query]
-      exact liftNet_rename f _
-    · erw [onRight, Machine.runFrom_query]
-      change (_ >>= fun a => pure (a, s)) = ProbOracleComp.simulate _ (_ >>= fun a => pure (a, s))
-      simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-        ProbOracleComp.simulate_pure]
-      rfl
-  exact Machine.link_simulate_left big small id (onRight (B := B) _ f)
-    (onRight (B := B) _ f) (id_map _).symm hstep (Z κ z)
+  refine link_simulate_onRight (B := B) f _ _ id (onRight (B := B) _ f)
+    (fun q s => ?_) (fun g s => ?_) (id_map _).symm (Z κ z)
+  · dsimp only [gLiftAdversary, bindAdv] at s ⊢
+    rw [Prod.map_id, id_map]
+    rcases q with p | q
+    · exact simulate_query_pair (onRight (B := B) _ f) (Sum.inl (Sum.inl p)) s
+    · apply rename_interpret_comm (B := B) f <;> intro <;> rfl
+  · dsimp only [gLiftAdversary, bindAdv] at s ⊢
+    rw [Prod.map_id, id_map]
+    exact simulate_query_pair (onRight (B := B) _ f) (Sum.inr g) s
 
 private theorem rename_comp {P α : Type} (L : ι → Type) (f : Q → R) (g : P → Q)
     (p : ProbOracleComp (L ⊕ₒ (fun x => B (f (g x)))) α) :
     rename (B := B) L f (rename (B := fun x => B (f x)) L g p) =
       rename (B := B) L (f ∘ g) p := by
   simp only [rename, ProbOracleComp.simulate_simulate]
-  congr 1
-  funext q
-  cases q <;> simp [onRight]
+  exact congrArg (ProbOracleComp.simulate · p) (funext fun | .inl _ | .inr _ => by simp)
 
 /-- Nesting two environment views stamps requests with the composed map. -/
-theorem bindEnv_comp {P AQ AR : Type} (f : Q → R) (g : P → Q)
+@[simp] theorem bindEnv_comp {P AQ AR : Type} (f : Q → R) (g : P → Q)
     (Z : GlobalEnvironment n In Out AQ AR (fun p => B (f (g p)))) :
     bindEnv (B := B) f (bindEnv (B := fun x => B (f x)) g Z) =
-      bindEnv (B := B) (f ∘ g) Z := by
-  funext κ z
-  exact rename_comp (B := B) _ f g (Z κ z)
+      bindEnv (B := B) (f ∘ g) Z :=
+  funext fun κ => funext fun z => rename_comp (B := B) _ f g (Z κ z)
 
 /-- Binding an environment along `id` leaves it unchanged. -/
-theorem bindEnv_id {AQ AR : Type} (Z : GlobalEnvironment n In Out AQ AR B) :
-    bindEnv (B := B) id Z = Z := by
-  funext κ z
-  have hid : onRight (B := B) (execSpec n In Out AQ AR) id =
-      fun q => ProbOracleComp.query (spec := execSpec n In Out AQ AR ⊕ₒ B) q := by
-    funext q
-    cases q <;> rfl
-  simp only [bindEnv, rename, hid, ProbOracleComp.simulate_query_self]
+@[simp] theorem bindEnv_id {AQ AR : Type}
+    (Z : GlobalEnvironment n In Out AQ AR B) :
+    bindEnv (B := B) id Z = Z :=
+  funext fun κ => funext fun z => by
+    have hid : onRight (B := B) (execSpec n In Out AQ AR) id = ProbOracleComp.query :=
+      funext fun | .inl _ | .inr _ => rfl
+    simp only [bindEnv, rename, hid, ProbOracleComp.simulate_query_self]
 
 private theorem rename_isBounded {α : Type} (f : Q → R)
     (p : ProbOracleComp (L ⊕ₒ (fun q => B (f q))) α)
     {k : Nat} (hp : OracleComp.IsQueryBounded p k) :
-    OracleComp.IsQueryBounded (rename (B := B) L f p) k := by
-  unfold rename
-  refine ProbOracleComp.isQueryBounded_simulate_withSamples ?_ hp
-  rintro (i | q) <;> exact .query _
+    OracleComp.IsQueryBounded (rename (B := B) L f p) k :=
+  ProbOracleComp.isQueryBounded_simulate_withSamples (fun | .inl _ | .inr _ => .query _) hp
 
 /-- All global requests produced by the binding lie in the image of the view, even for
 arbitrary client code and replies. Calls on the left port remain unrestricted. -/
 theorem queriesSatisfy_rename {α : Type} (f : Q → R)
     (p : ProbOracleComp (L ⊕ₒ (fun q => B (f q))) α) :
     ProbOracleComp.QueriesSatisfy (Sum.elim (fun _ => True) (fun r => r ∈ Set.range f))
-      (rename (B := B) L f p) := by
-  unfold rename
-  apply ProbOracleComp.queriesSatisfy_simulate
-  rintro (i | q)
-  · exact ProbOracleComp.QueriesSatisfy.query trivial
-  · exact ProbOracleComp.QueriesSatisfy.query ⟨q, rfl⟩
+      (rename (B := B) L f p) :=
+  ProbOracleComp.queriesSatisfy_simulate
+    (fun | .inl _ => .query trivial | .inr q => .query ⟨q, rfl⟩) p
 
 /-- A bound at one input to an environment survives the translation of its global calls. -/
 theorem bindEnv_isQueryBounded {AQ AR : Type} (f : Q → R)
@@ -316,29 +315,24 @@ theorem bindAdv_polyBounded {AQ AR BQ BR : Type} (f : Q → R)
   fun κ C => bindAdv_isBounded f (hA κ C)
 
 /-- Two consecutive adversary bindings act by the composite request map. -/
-theorem bindAdv_comp {AQ AR : Type} {I J K : Type} {D : K → Type} (f : J → K) (g : I → J)
-    (A : GlobalAdversary n AQ AR U V (fun i => D (f (g i)))) :
+@[simp] theorem bindAdv_comp {AQ AR : Type} {I J K : Type} {D : K → Type}
+    (f : J → K) (g : I → J) (A : GlobalAdversary n AQ AR U V (fun i => D (f (g i)))) :
     bindAdv (B := D) f (bindAdv (B := fun j => D (f j)) g A) =
-      bindAdv (B := D) (f ∘ g) A := by
-  funext κ C
-  simp only [bindAdv, StateT.run]
-  congr 1
-  funext q s
-  exact rename_comp (B := D) _ f g (((A κ C).handle q).run s)
+      bindAdv (B := D) (f ∘ g) A :=
+  funext fun κ => funext fun C => congrArg (Machine.mk _ _) (funext fun q => funext fun s =>
+    rename_comp (B := D) _ f g (((A κ C).handle q).run s))
 
 /-- Two consecutive hybrid bindings act by the composite request map. -/
-theorem bindOuter_comp {I J K : Type} {D : K → Type} (f : J → K) (g : I → J)
+@[simp] theorem bindOuter_comp {I J K : Type} {D : K → Type}
+    (f : J → K) (g : I → J)
     (ρ : GlobalHybridProtocol n In Out NQ NR X Y (fun i => D (f (g i)))) :
     bindOuter (B := D) f (bindOuter (B := fun j => D (f j)) g ρ) =
-      bindOuter (B := D) (f ∘ g) ρ := by
-  funext κ C
-  simp only [bindOuter, StateT.run]
-  congr 1
-  funext q s
-  exact rename_comp (B := D) _ f g (((ρ κ C).handle q).run s)
+      bindOuter (B := D) (f ∘ g) ρ :=
+  funext fun κ => funext fun C => congrArg (Machine.mk _ _) (funext fun q => funext fun s =>
+    rename_comp (B := D) _ f g (((ρ κ C).handle q).run s))
 
 /-- A dummy adversary only relays network calls, so any global binding has the same effect. -/
-theorem bindAdv_dummy (f : Q → R) :
+@[simp] theorem bindAdv_dummy (f : Q → R) :
     bindAdv (B := B) f (gDummyAdversary n U V (fun q => B (f q))) =
       gDummyAdversary n U V B := by
   funext κ C
@@ -354,45 +348,18 @@ theorem bindAdv_gCompSim {AQ AR : Type} (f : Q → R)
     bindAdv (B := B) f (gCompSim D A) =
       gCompSim (bindAdv (B := B) f D) (bindAdv (B := B) f A) := by
   funext κ C
-  let small := passRight (D κ C)
-  let big := passRight (bindAdv (B := B) f D κ C)
-  have h : ∀ q (s : small.State), big.runFrom (onRight (B := B) _ f q) s =
-      Prod.map id id <$>
-        ProbOracleComp.simulate (onRight (B := B) _ f) ((small.handle q).run s) := by
-    intro q s
-    change _ = id <$> _
-    erw [id_map]
-    cases q with
-    | inl q => erw [onRight, Machine.runFrom_query]; rfl
-    | inr q =>
-      erw [onRight, Machine.runFrom_query]
-      change (_ >>= fun a => pure (a, s)) = ProbOracleComp.simulate _ (_ >>= fun a => pure (a, s))
-      simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-        ProbOracleComp.simulate_pure]
-      rfl
-  have hr := Machine.runFrom_simulate_left (α := AR × (A κ C).State) big small id
-    (onRight (B := B) _ f) (onRight (B := B) _ f) h
-  unfold bindAdv gCompSim Machine.comp
-  congr 1
-  funext q s
-  dsimp only [StateT.run, rename]
+  refine congrArg (Machine.mk _ _) (funext fun q => funext fun ⟨s₁, s₂⟩ => ?_)
+  dsimp only [bindAdv, gCompSim, Machine.comp, StateT.run, rename]
   rw [ProbOracleComp.simulate_map]
-  have he := hr (((A κ C).handle q).run s.1) s.2
-  change _ = id <$> _ at he
-  erw [id_map] at he
-  exact congrArg (fun p => Equiv.prodAssoc _ _ _ <$> p) he.symm
-
-private theorem liftSubNet_rename (f : Q → R) {α : Type}
-    (p : ProbOracleComp (netSpec (RoutedNetQ n X U) (RoutedNetR Y V) ⊕ₒ (fun q => B (f q))) α) :
-    gLiftSubNet (In := In) (Out := Out) (NetQ := NQ) (NetR := NR) (rename (B := B) _ f p) =
-      rename (B := B) _ f (gLiftSubNet (In := In) (Out := Out) (NetQ := NQ) (NetR := NR) p) := by
-  unfold gLiftSubNet rename ProbOracleComp.simulate
-  simp only [OracleComp.substitute_eq_interpret, OracleComp.interpret_interpret]
-  congr 1
-  funext q
-  rcases q with k | (l | q) <;>
-    simp [OracleComp.sumHandler, ProbOracleComp.sample, ProbComp.unifFin, onRight,
-      ProbOracleComp.query]
+  have he := runFrom_simulate_onRight (B := B) (α := AR × (A κ C).State) f
+    (passRight (bindAdv (B := B) f D κ C)) (passRight (D κ C)) id (onRight (B := B) _ f)
+    (fun _ _ => by
+      dsimp only [passRight, bindAdv]
+      rw [Prod.map_id, id_map]
+      rfl)
+    (fun g s => (simulate_query_pair (onRight (B := B) _ f) (.inr g) s).trans (id_map _).symm)
+    (((A κ C).handle q).run s₁) s₂
+  exact (Functor.map_map _ _ _).symm.trans (congrArg (Equiv.prodAssoc _ _ _ <$> ·) he.symm)
 
 /-- Binding commutes with extending a subroutine simulator to the composite network. -/
 theorem bindAdv_gHybridSim {U' V' : Type} (f : Q → R)
@@ -402,22 +369,23 @@ theorem bindAdv_gHybridSim {U' V' : Type} (f : Q → R)
       gHybridSim (bindAdv (B := B) f D) := by
   funext κ C
   unfold bindAdv gHybridSim gHybridSimMachine
-  congr 1
-  funext q s
-  rcases q with p | (u | q)
-  · simp only [StateT.run_lift, rename, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_pure, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
-    rfl
-  · simp only [StateT.run_lift, rename, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_pure, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
-    rfl
-  · simp only [StateT.run_map]
-    dsimp only [StateT.run]
-    rw [← liftSubNet_rename]
-    simp only [rename, ProbOracleComp.simulate_map]
+  refine congrArg (Machine.mk _ _) (funext fun q => funext fun s => ?_)
+  match q with
+  | .inl _ | .inr (.inl _) =>
+      simp only [StateT.run_lift, rename, ProbOracleComp.simulate_bind,
+        ProbOracleComp.simulate_pure, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
+      rfl
+  | .inr (.inr _) =>
+      simp only [StateT.run_map]
+      dsimp only [StateT.run]
+      refine Eq.trans ?_ (congrArg gLiftSubNet (ProbOracleComp.simulate_map _ _ _))
+      symm
+      unfold gLiftSubNet
+      apply rename_interpret_comm (B := B) f <;>
+        first | exact fun _ => ProbOracleComp.simulate_map .. | exact fun _ => rfl
 
 /-- Restrict a protocol to a view and then install the view in a larger setup. -/
-theorem bindTarget_comp {P : Type} (f : Q → R) (g : P → Q)
+@[simp] theorem bindTarget_comp {P : Type} (f : Q → R) (g : P → Q)
     (π : GlobalProtocol n X Y U V (fun p => B (f (g p)))) :
     bindTarget (B := B) f (bindTarget (B := fun q => B (f q)) g π) =
       bindTarget (B := B) (f ∘ g) π := by
@@ -426,7 +394,7 @@ theorem bindTarget_comp {P : Type} (f : Q → R) (g : P → Q)
     ProbOracleComp.simulate_query, Function.comp_def]
 
 /-- Binding a protocol along `id` leaves it unchanged. -/
-theorem bindTarget_id (π : GlobalProtocol n X Y U V B) :
+@[simp] theorem bindTarget_id (π : GlobalProtocol n X Y U V B) :
     bindTarget (B := B) id π = π := by
   funext κ C
   simp only [bindTarget, id_eq, ProbOracleComp.simulate_query_self]
@@ -434,46 +402,40 @@ theorem bindTarget_id (π : GlobalProtocol n X Y U V B) :
 
 /-- An ideal functionality makes no direct global setup calls, so binding its view leaves
 `IdealFunctionality.toGlobalProtocol` unchanged. -/
-theorem bindTarget_toGlobalProtocol (f : Q → R) (F : IdealFunctionality n X Y U V) :
+@[simp] theorem bindTarget_toGlobalProtocol (f : Q → R)
+    (F : IdealFunctionality n X Y U V) :
     bindTarget (B := B) f (F.toGlobalProtocol (GSpec := fun x => B (f x))) =
       F.toGlobalProtocol (GSpec := B) := by
   funext κ C
   simp only [bindTarget, IdealFunctionality.toGlobalProtocol]
-  congr 1
-  funext q s
+  refine congrArg (Machine.mk _ _) (funext fun q => funext fun s => ?_)
   rcases q with ⟨i, x⟩ | q <;> exact ProbOracleComp.simulate_sample _ _
 
-private theorem routed_step (f : Q → R) (π : GlobalProtocol n X Y U V (fun q => B (f q)))
-    (κ : ℕ) (C : Finset (Fin n)) :
-    let small := shareRight (routeCorrupt C (π κ C))
-    let big := shareRight (routeCorrupt C (bindTarget (B := B) f π κ C))
-    let τ := fun q => ProbOracleComp.query (spec := B) (f q)
-    ∀ q (s : small.State), big.runFrom (onRight (B := B) _ f q) s =
-      Prod.map id id <$> ProbOracleComp.simulate τ ((small.handle q).run s) := by
-  intro small big τ q s
-  change (π κ C).State at s
-  change _ = id <$> _
-  erw [id_map]
-  rcases q with (⟨i, x⟩ | (⟨i, x⟩ | u)) | g
-  · erw [onRight, Machine.runFrom_query]
+private theorem routed_step_inl (f : Q → R) (π : GlobalProtocol n X Y U V (fun q => B (f q)))
+    (κ : ℕ) (C : Finset (Fin n)) (q : (Fin n × X) ⊕ RoutedNetQ n X U)
+    (s : (shareRight (routeCorrupt C (π κ C))).State) :
+    ((shareRight (routeCorrupt C (bindTarget (B := B) f π κ C))).handle (.inl q)).run s =
+      Prod.map id id <$> ProbOracleComp.simulate (fun q => ProbOracleComp.query (spec := B) (f q))
+        (((shareRight (routeCorrupt C (π κ C))).handle (.inl q)).run s) := by
+  dsimp only [shareRight, routeCorrupt, routeNet, bindTarget] at s ⊢
+  rw [Prod.map_id, id_map]
+  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | u)
+  case inr.inr =>
+    simp only [StateT.run_map, ProbOracleComp.simulate_map]
+    rfl
+  all_goals
     by_cases h : i ∈ C <;>
-      simp only [big, small, shareRight, routeCorrupt, h, ↓reduceIte, bindTarget, StateT.run, τ]
+      simp only [h, ↓reduceIte, StateT.run_map, ProbOracleComp.simulate_map, StateT.run_pure,
+        ProbOracleComp.simulate_pure]
     rfl
-  · erw [onRight, Machine.runFrom_query]
-    by_cases h : i ∈ C <;>
-      simp only [big, small, shareRight, routeCorrupt, routeNet, h, ↓reduceIte, bindTarget, τ]
-    · erw [StateT.run_map, StateT.run_map, ProbOracleComp.simulate_map]
-      rfl
-    · exact (ProbOracleComp.simulate_pure ..).symm
-  · erw [onRight, Machine.runFrom_query]
-    simp only [big, small, shareRight, routeCorrupt, routeNet, bindTarget, τ]
-    erw [StateT.run_map, StateT.run_map, ProbOracleComp.simulate_map]
-    rfl
-  · erw [onRight, Machine.runFrom_query]
-    change (_ >>= fun a => pure (a, s)) = ProbOracleComp.simulate _ (_ >>= fun a => pure (a, s))
-    simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-      ProbOracleComp.simulate_pure]
-    rfl
+
+private theorem routed_step_inr (f : Q → R) (π : GlobalProtocol n X Y U V (fun q => B (f q)))
+    (κ : ℕ) (C : Finset (Fin n)) (g : Q)
+    (s : (shareRight (routeCorrupt C (π κ C))).State) :
+    ((shareRight (routeCorrupt C (bindTarget (B := B) f π κ C))).handle (.inr (f g))).run s =
+      Prod.map id id <$> ProbOracleComp.simulate (fun q => ProbOracleComp.query (spec := B) (f q))
+        (((shareRight (routeCorrupt C (π κ C))).handle (.inr g)).run s) :=
+  (simulate_query_pair (fun q => ProbOracleComp.query (spec := B) (f q)) g s).trans (id_map _).symm
 
 /-- Bind the global calls of the routed protocol and of its caller together. Linking before
 the translation preserves the full interaction tree for any static corruption set. -/
@@ -484,10 +446,10 @@ theorem link_bindTarget {α : Type} (f : Q → R)
     (shareRight (routeCorrupt C (bindTarget (B := B) f π κ C))).link (rename (B := B) _ f z) =
       ProbOracleComp.simulate (fun q => ProbOracleComp.query (spec := B) (f q))
         ((shareRight (routeCorrupt C (π κ C))).link z) :=
-  Machine.link_simulate_left (shareRight (routeCorrupt C (bindTarget (B := B) f π κ C)))
-    (shareRight (routeCorrupt C (π κ C))) id (onRight (B := B) _ f)
-    (fun q => ProbOracleComp.query (spec := B) (f q)) (id_map _).symm
-    (routed_step (B := B) f π κ C) z
+  link_simulate_onRight (B := B) f (shareRight (routeCorrupt C (bindTarget (B := B) f π κ C)))
+    (shareRight (routeCorrupt C (π κ C))) id
+    (fun q => ProbOracleComp.query (spec := B) (f q))
+    (routed_step_inl (B := B) f π κ C) (routed_step_inr (B := B) f π κ C) (id_map _).symm z
 
 /-- A common view can be applied to a whole composite or separately to the outer machine
 and the routed subroutine. Both components still access the same setup. -/
@@ -497,11 +459,7 @@ theorem bindTarget_gCompose (f : Q → R)
     bindTarget (B := B) f (gCompose ρ π) =
       gCompose (bindOuter (B := B) f ρ) (bindTarget (B := B) f π) := by
   funext κ C
-  let small := shareRight (routeCorrupt C (π κ C))
-  let big := shareRight (routeCorrupt C (bindTarget (B := B) f π κ C))
-  let τ := fun q => ProbOracleComp.query (spec := B) (f q)
-  have hstep := routed_step (B := B) f π κ C
-  have wrap : ∀ q s,
+  have wrap : ∀ q (s : (ρ κ C).State),
       ((gHybridWrap (NQ := RoutedNetQ n X U) (NR := RoutedNetR Y V)
         (bindOuter (B := B) f ρ κ C)).handle q).run s =
         rename (B := B) _ f (((gHybridWrap (NQ := RoutedNetQ n X U) (NR := RoutedNetR Y V)
@@ -512,23 +470,22 @@ theorem bindTarget_gCompose (f : Q → R)
       dsimp only [StateT.run]
       rw [← lift_rename]
       simp only [rename, ProbOracleComp.simulate_map]
-    · change (_ >>= fun a => pure (a, s)) =
-        ProbOracleComp.simulate _ (_ >>= fun a => pure (a, s))
-      erw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_map,
-        ProbOracleComp.simulate_query]
-      simp only [ProbOracleComp.simulate_pure]
+    · simp only [gHybridWrap, hybridWrapWith, bindOuter, rename, StateT.run_lift,
+        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_map,
+        ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure]
       rfl
   unfold bindTarget gCompose Machine.comp
-  congr 1
-  funext q s
-  have hr := Machine.runFrom_simulate_left big small id (onRight (B := B) _ f) τ hstep
-    (((gHybridWrap (NQ := RoutedNetQ n X U) (NR := RoutedNetR Y V)
-      (ρ κ C)).handle q).run s.1) s.2
+  refine congrArg (Machine.mk _ _) (funext fun q => funext fun ⟨s₁, s₂⟩ => ?_)
   dsimp only [StateT.run]
   rw [ProbOracleComp.simulate_map]
-  have he := (congrArg (fun p => big.runFrom p s.2) (wrap q s.1)).trans hr
-  change _ = id <$> _ at he
-  erw [id_map] at he
-  exact congrArg (fun p => Equiv.prodAssoc _ _ _ <$> p) he.symm
+  have he := (congrArg (fun p => (shareRight (routeCorrupt C
+      (bindTarget (B := B) f π κ C))).runFrom p s₂) (wrap q s₁)).trans
+    (runFrom_simulate_onRight (B := B) f
+      (shareRight (routeCorrupt C (bindTarget (B := B) f π κ C)))
+      (shareRight (routeCorrupt C (π κ C))) id (fun q => ProbOracleComp.query (spec := B) (f q))
+      (routed_step_inl (B := B) f π κ C) (routed_step_inr (B := B) f π κ C)
+      (((gHybridWrap (NQ := RoutedNetQ n X U) (NR := RoutedNetR Y V)
+        (ρ κ C)).handle q).run s₁) s₂)
+  exact (Functor.map_map _ _ _).symm.trans (congrArg (Equiv.prodAssoc _ _ _ <$> ·) he.symm)
 
 end Cslib.Crypto.Protocols.UC.GlobalPort

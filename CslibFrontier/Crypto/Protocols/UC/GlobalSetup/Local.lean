@@ -59,19 +59,11 @@ theorem lift (B : Q → Type) (A : Machine (netSpec NQ NR) (netSpec AQ AR))
     (gLiftAdversary (n := n) (In := In) (Out := Out) (extend B A))
     (liftAdversary (n := n) (In := In) (Out := Out) A) id (extra B) (extra B)
     (id_map _).symm ?_ Z
-  intro q s
-  refine Eq.trans ?_ (id_map _).symm
-  rcases q with p | a <;> erw [extra, Machine.runFrom_query]
-  · change (_ >>= fun x => pure (x, s)) = ProbOracleComp.simulate _ (_ >>= fun x => pure (x, s))
-    simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-      ProbOracleComp.simulate_pure]
-    rfl
-  · change liftNetWithG (n := n) (In := In) (Out := Out)
-        (ProbOracleComp.simulate (extra B) ((A.handle a).run s)) =
-      ProbOracleComp.simulate (extra B)
-        (Machine.liftRightProgram (partySpec n In Out) ((A.handle a).run s))
-    unfold liftNetWithG Machine.liftRightProgram ProbOracleComp.simulate
-    simp only [OracleComp.substitute_eq_interpret, OracleComp.interpret_interpret]
+  rintro (p | a) s
+  · rfl
+  · simp only [Prod.map_id, id_map, extra, Machine.runFrom_query, gLiftAdversary, liftAdversary,
+      Machine.liftRight, extend, StateT.run, liftNetWithG, Machine.liftRightProgram,
+      ProbOracleComp.simulate, OracleComp.substitute_eq_interpret, OracleComp.interpret_interpret]
     congr 1
     funext q
     cases q <;> rfl

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Machine
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Worlds
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
 
 /-!
 # Equality of runs for closed quantum machines
@@ -28,6 +29,8 @@ A caller may make adaptive calls, lend wires, and share an arbitrary state with 
 * `QMachine.place_run` proves that relabeling private wires preserves each run.
 * `QMachine.runEq_of_place` also transports the classical state under a map that respects
   initialization and each handler.
+* `simulate_wireMap_map_query` commutes a `wireMap` substitution over a mapped port query with a
+  matching port substitution.
 -/
 
 public section
@@ -42,6 +45,25 @@ open Cslib.Quantum
       ProbOracleComp (QPorts W L E) ((QPorts U (fun _ : Empty => Empty) OracleSpec.empty) q)
   | .inl op => ProbOracleComp.query (spec := QPorts W L E) (.inl (op.map e))
   | .inr ⟨i, _⟩ => i.elim
+
+/-- Forwarding a mapped `wireMap` port query commutes with a port substitution `τ` whose action
+on the wired query matches the target query. -/
+theorem simulate_wireMap_map_query {ι₁ ι₂ V V' β : Type} {L₁ Q₁ : ι₁ → Type} {L₂ Q₂ : ι₂ → Type}
+    (e : V ↪ V')
+    (τ : (q : QOp V' ⊕ (Σ i, L₂ i ↪ V')) → ProbOracleComp (QPorts V' L₁ Q₁) ((QPorts V' L₂ Q₂) q))
+    {i₁ i₂} {w₁ : L₁ i₁ ↪ V} {w₂ : L₂ i₂ ↪ V} {f₁ : Q₁ i₁ → β} {f₂ : Q₂ i₂ → β}
+    {p₁ : ProbOracleComp (QPorts V L₁ Q₁) β} {p₂ : ProbOracleComp (QPorts V L₂ Q₂) β}
+    (h₁ : p₁ = f₁ <$> ProbOracleComp.query (Sum.inr (Sigma.mk i₁ w₁)))
+    (h₂ : p₂ = f₂ <$> ProbOracleComp.query (Sum.inr (Sigma.mk i₂ w₂)))
+    (h : f₁ <$> ProbOracleComp.query (spec := QPorts V' L₁ Q₁) (.inr ⟨i₁, w₁.trans e⟩) =
+      f₂ <$> τ (.inr ⟨i₂, w₂.trans e⟩)) :
+    ProbOracleComp.simulate (wireMap e) p₁ =
+      ProbOracleComp.simulate τ (ProbOracleComp.simulate (wireMap e) p₂) := by
+  rw [h₁, h₂]
+  exact (ProbOracleComp.simulate_map_query (wireMap e) (.inr ⟨i₁, w₁⟩) f₁).trans
+    (h.trans ((ProbOracleComp.simulate_map_query τ (.inr ⟨i₂, w₂.trans e⟩) f₂).symm.trans
+      (congrArg (ProbOracleComp.simulate τ)
+        (ProbOracleComp.simulate_map_query (wireMap e) (.inr ⟨i₂, w₂⟩) f₂).symm)))
 
 namespace QMachine
 

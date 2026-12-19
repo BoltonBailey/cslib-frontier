@@ -67,12 +67,10 @@ theorem stamp_scoped {α : Type} (P : Set (Caller I))
     ProbOracleComp.QueriesSatisfy (fun q => match q with
       | .inr ⟨.inr r, _⟩ => r.1 ∈ P
       | _ => True)
-      (ProbOracleComp.simulate (stamp (R := R) (B := B) (K := K) (L := L) P) x) := by
-  apply ProbOracleComp.queriesSatisfy_simulate
-  rintro (op | ⟨j | r, e⟩)
-  · exact ProbOracleComp.QueriesSatisfy.query trivial
-  · exact ProbOracleComp.QueriesSatisfy.query trivial
-  · exact ProbOracleComp.QueriesSatisfy.query r.1.property
+      (ProbOracleComp.simulate (stamp (R := R) (B := B) (K := K) (L := L) P) x) :=
+  ProbOracleComp.queriesSatisfy_simulate (fun
+    | .inl _ | .inr ⟨.inl _, _⟩ => .query trivial
+    | .inr ⟨.inr r, _⟩ => .query r.1.property) x
 
 /-- Install a reserved position of the protocol. -/
 @[expose] def component (D : Set I) :

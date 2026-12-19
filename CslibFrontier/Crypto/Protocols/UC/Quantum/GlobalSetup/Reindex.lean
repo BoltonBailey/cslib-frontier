@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
+import CslibFrontier.Crypto.Protocols.UC.Quantum.MachineEquivalence
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
 
 /-!
 # Reindexing a shared quantum setup
@@ -48,6 +50,20 @@ variable {Q R J V W α : Type} {B L : R → Type} {E K : J → Type}
   | .inr ⟨.inr q, e⟩ => ProbOracleComp.query
       (spec := QPorts V (Sum.elim K L) (E ⊕ₒ B)) (.inr ⟨.inr (f q), e⟩)
 
+/-- Local quantum operations pass through `onRight` unchanged. -/
+@[simp] theorem onRight_inl (K E : J → Type) (f : Q → R) (op : QOp V) :
+    onRight (B := B) (L := L) K E f (.inl op) = ProbOracleComp.query (Sum.inl op) := rfl
+
+/-- Left-port calls pass through `onRight` with their wire loan unchanged. -/
+@[simp] theorem onRight_inr_inl (K E : J → Type) (f : Q → R) (j : J)
+    (e : K j ↪ V) : onRight (B := B) (L := L) K E f (.inr ⟨.inl j, e⟩) =
+      ProbOracleComp.query (Sum.inr (Sigma.mk (Sum.inl j) e)) := rfl
+
+/-- Right-port setup calls are reindexed along `f` by `onRight` with the same wire loan. -/
+@[simp] theorem onRight_inr_inr (K E : J → Type) (f : Q → R) (q : Q)
+    (e : L (f q) ↪ V) : onRight (B := B) (L := L) K E f (.inr ⟨.inr q, e⟩) =
+      ProbOracleComp.query (Sum.inr (Sigma.mk (Sum.inr (f q)) e)) := rfl
+
 /-- Stamping and placement commute, including on arbitrary adaptive continuations. -/
 theorem onRight_wireMap (f : Q → R) (g : V ↪ W)
     (p : ProbOracleComp (QPorts V (Sum.elim K (fun a => L (f a)))
@@ -55,11 +71,10 @@ theorem onRight_wireMap (f : Q → R) (g : V ↪ W)
     ProbOracleComp.simulate (wireMap g)
         (ProbOracleComp.simulate (Quantum.GlobalPort.onRight (B := B) (L := L) K E f) p) =
       ProbOracleComp.simulate (Quantum.GlobalPort.onRight (B := B) (L := L) K E f)
-        (ProbOracleComp.simulate (wireMap g) p) := by
-  rw [ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_simulate]
-  refine congrArg (fun h => ProbOracleComp.simulate h p) (funext fun q => ?_)
-  rcases q with op | ⟨i | j, e⟩ <;>
-    exact (ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _).symm
+        (ProbOracleComp.simulate (wireMap g) p) :=
+  ProbOracleComp.simulate_simulate_congr _ _ _ _ p fun
+    | .inl _ | .inr ⟨.inl _, _⟩ | .inr ⟨.inr _, _⟩ =>
+        (ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _).symm
 
 end Routing
 
@@ -73,10 +88,10 @@ theorem onRight_onRight {U W α : Type} (r : H → G) (t : U → H)
     ProbOracleComp.simulate (onRight (B := B) (L := LG) LK E r)
       (ProbOracleComp.simulate (onRight (B := fun i => B (r i))
         (L := fun i => LG (r i)) LK E t) Z) =
-    ProbOracleComp.simulate (onRight (B := B) (L := LG) LK E (r ∘ t)) Z := by
-  rw [ProbOracleComp.simulate_simulate]
-  refine congrArg (fun h => ProbOracleComp.simulate h Z) (funext fun q => ?_)
-  rcases q with op | ⟨j | u, e⟩ <;> exact ProbOracleComp.simulate_query _ _
+    ProbOracleComp.simulate (onRight (B := B) (L := LG) LK E (r ∘ t)) Z :=
+  (ProbOracleComp.simulate_simulate _ _ Z).trans (congrArg (ProbOracleComp.simulate · Z)
+    (funext fun
+      | .inl _ | .inr ⟨.inl _, _⟩ | .inr ⟨.inr _, _⟩ => ProbOracleComp.simulate_query _ _))
 
 /-- Translate each activation, keeping the state type and initialization unchanged. -/
 @[expose] def simulatePorts {K J : Type} {A LK : K → Type} {E LJ : J → Type}
@@ -110,38 +125,77 @@ theorem onRight_onRight {U W α : Type} (r : H → G) (t : U → H)
 theorem bindPort_bindPort {U : Type} (r : H → G) (t : U → H)
     (M : QMachine O (fun i => LG (r (t i))) (fun i => B (r (t i))) LK E) :
     bindPort LG B r (bindPort (fun i => LG (r i)) (fun i => B (r i)) t M) =
-      bindPort LG B (r ∘ t) M := by
-  refine congrArg (QMachine.mk M.State M.init) (funext fun q => funext fun s => ?_)
-  simp only [bindPort, simulatePorts, StateT.run, ProbOracleComp.simulate_simulate]
-  refine congrArg (fun h => ProbOracleComp.simulate h ((M.handle q).run s)) (funext fun i => ?_)
-  rcases i with op | ⟨j, e⟩ <;> exact ProbOracleComp.simulate_query _ _
+      bindPort LG B (r ∘ t) M :=
+  congrArg (QMachine.mk M.State M.init) (funext fun q => funext fun s =>
+    (ProbOracleComp.simulate_simulate _ _ ((M.handle q).run s)).trans
+      (congrArg (ProbOracleComp.simulate · ((M.handle q).run s))
+        (funext fun | .inl _ | .inr ⟨_, _⟩ => ProbOracleComp.simulate_query _ _)))
+
+section OnRightSim
+
+variable {W ιI ιI' α : Type} {I : ιI → Type} {I' : ιI' → Type} (r : H → G)
+  (big : Machine I' (QPorts W (Sum.elim LJ LG) (A ⊕ₒ B)))
+  (small : Machine I (QPorts W (Sum.elim LJ (fun i => LG (r i))) (A ⊕ₒ (fun i => B (r i)))))
+  (e : small.State → big.State) (τ : (i : ιI) → ProbOracleComp I' (I i))
+  (hop : ∀ op s, (big.handle (.inl op)).run (e s) =
+    Prod.map id e <$> ProbOracleComp.simulate τ ((small.handle (.inl op)).run s))
+  (hl : ∀ j (w : LJ j ↪ W) s, (big.handle (.inr ⟨.inl j, w⟩)).run (e s) =
+    Prod.map id e <$> ProbOracleComp.simulate τ ((small.handle (.inr ⟨.inl j, w⟩)).run s))
+  (hr : ∀ g (w : LG (r g) ↪ W) s, (big.handle (.inr ⟨.inr (r g), w⟩)).run (e s) =
+    Prod.map id e <$> ProbOracleComp.simulate τ ((small.handle (.inr ⟨.inr g, w⟩)).run s))
+
+include hop hl hr in
+private theorem onRight_step :
+    ∀ q s, big.runFrom (onRight (L := LG) (B := B) LJ A r q) (e s) =
+      Prod.map id e <$> ProbOracleComp.simulate τ ((small.handle q).run s) := by
+  rintro (op | ⟨j | g, w⟩) st
+  · simpa only [onRight_inl, Machine.runFrom_query] using hop op st
+  · dsimp only [Sum.elim] at w
+    simpa only [onRight_inr_inl, Machine.runFrom_query] using hl j w st
+  · dsimp only [Sum.elim] at w
+    simpa only [onRight_inr_inr, Machine.runFrom_query] using hr g w st
+
+include hop hl hr in
+/-- Simulation bridge for `Machine.runFrom` along `Quantum.GlobalPort.onRight`. -/
+theorem runFrom_simulate_onRight
+    (x : ProbOracleComp (QPorts W (Sum.elim LJ (fun i => LG (r i))) (A ⊕ₒ (fun i => B (r i)))) α)
+    (s : small.State) :
+    big.runFrom (ProbOracleComp.simulate (onRight (L := LG) (B := B) LJ A r) x) (e s) =
+      Prod.map id e <$> ProbOracleComp.simulate τ (small.runFrom x s) :=
+  Machine.runFrom_simulate_left big small e _ τ (onRight_step r big small e τ hop hl hr) x s
+
+include hop hl hr in
+/-- Simulation bridge for `Machine.link` along `Quantum.GlobalPort.onRight`. -/
+theorem link_simulate_onRight (hinit : big.init = e <$> small.init)
+    (x : ProbOracleComp (QPorts W (Sum.elim LJ (fun i => LG (r i))) (A ⊕ₒ (fun i => B (r i)))) α) :
+    big.link (ProbOracleComp.simulate (onRight (L := LG) (B := B) LJ A r) x) =
+      ProbOracleComp.simulate τ (small.link x) :=
+  Machine.link_simulate_left big small e _ τ hinit (onRight_step r big small e τ hop hl hr) x
+
+end OnRightSim
 
 /-- Moving the view through the inner machine preserves adaptive calls and their loans. -/
 private theorem below_bindPort (r : H → G)
-    (M : QMachine P (fun i => LG (r i)) (fun i => B (r i)) LJ A)
-    (f : (O ⊕ P) ⊕ L ↪ V) {α : Type}
+    (M : QMachine P (fun i => LG (r i)) (fun i => B (r i)) LJ A) (f : (O ⊕ P) ⊕ L ↪ V) {α : Type}
     (x : ProbOracleComp (QPorts (O ⊕ L) (Sum.elim LJ (fun i => LG (r i)))
       (A ⊕ₒ (fun i => B (r i)))) α) (s : M.State) :
     ((bindPort LG B r M).shareRight.below O f).runFrom
       (ProbOracleComp.simulate (GlobalPort.onRight (L := LG) (B := B) LJ A r) x) s =
-    ProbOracleComp.simulate (reindex LG B r) ((M.shareRight.below O f).runFrom x s) := by
-  refine (Machine.runFrom_simulate_left ((bindPort LG B r M).shareRight.below O f)
-    (M.shareRight.below O f) id (GlobalPort.onRight (L := LG) (B := B) LJ A r)
-    (reindex LG B r) (fun q st => ?_) x s).trans (id_map _)
-  rcases q with op | ⟨j | g, e⟩
-  · erw [id_map, Machine.runFrom_query, below_handle_inl, below_handle_inl,
-      ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
-    rfl
-  · erw [id_map, Machine.runFrom_query, below_handle_inr, below_handle_inr,
-      shareRight_handle_inl, shareRight_handle_inl]
-    simp only [bindPort, simulatePorts, StateT.run]
-    erw [ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_simulate]
-    refine congrArg (fun h => ProbOracleComp.simulate h ((M.handle j).run st)) ?_
-    funext i
-    rcases i with op | ⟨j, u⟩ <;>
-      exact (ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _).symm
-  · erw [id_map, Machine.runFrom_query, below_handle_inr, below_handle_inr,
-      shareRight_handle_inr, shareRight_handle_inr, ProbOracleComp.simulate_map]
+    ProbOracleComp.simulate (reindex LG B r) ((M.shareRight.below O f).runFrom x s) :=
+  (runFrom_simulate_onRight (LG := LG) (B := B) (LJ := LJ) (A := A) r
+    ((bindPort LG B r M).shareRight.below O f) (M.shareRight.below O f) id (reindex LG B r)
+    (fun _ st =>
+      (ProbOracleComp.simulate_map_query (reindex LG B r) (.inl _) (·, st)).symm.trans
+        (id_map _).symm)
+    (fun j w st => (ProbOracleComp.simulate_simulate_congr (wireMap (innerWires f w))
+      (reindex LG B r) (reindex LG B r) (wireMap (innerWires f w)) ((M.handle j).run st) fun
+        | .inl _ | .inr ⟨_, _⟩ =>
+            (ProbOracleComp.simulate_query _ _).trans
+              (ProbOracleComp.simulate_query _ _).symm).trans (id_map _).symm)
+    (fun g w st => (simulate_wireMap_map_query (innerWires f w) (reindex LG B r)
+      (shareRight_handle_inr (bindPort LG B r M) (r g) st)
+      (shareRight_handle_inr M g st) rfl).trans (id_map _).symm)
+    x s).trans (id_map _)
 
 /-- Reindexing a composite is equivalent to reindexing the two machines separately. -/
 theorem bindPort_comp_shareRight (r : H → G)
@@ -149,16 +203,14 @@ theorem bindPort_comp_shareRight (r : H → G)
     (M : QMachine P (fun i => LG (r i)) (fun i => B (r i)) LJ A) :
     bindPort LG B r (X.comp M.shareRight) =
       (bindRight LG B r X).comp (bindPort LG B r M).shareRight := by
-  have h : ∀ q (s : X.State × M.State),
-      ((bindPort LG B r (X.comp M.shareRight)).handle q).run s =
-      (((bindRight LG B r X).comp (bindPort LG B r M).shareRight).handle q).run s := by
-    intro q s
-    change ProbOracleComp.simulate (reindex LG B r)
-      (((X.comp M.shareRight).handle q).run s) = _
-    erw [comp_handle_run_below, comp_handle_run_below, ProbOracleComp.simulate_map, below_bindPort]
-    rfl
-  exact congrArg (QMachine.mk (X.State × M.State) (X.comp M.shareRight).init)
-    (funext fun q => funext (h q))
+  refine congrArg (QMachine.mk (X.State × M.State) (X.comp M.shareRight).init)
+    (funext fun q => funext fun s => ?_)
+  refine (congrArg (ProbOracleComp.simulate (reindex LG B r))
+    (comp_handle_run_below X M.shareRight q s)).trans
+    (Eq.trans ?_
+      (comp_handle_run_below (bindRight LG B r X) (bindPort LG B r M).shareRight q s).symm)
+  rw [ProbOracleComp.simulate_map]
+  exact congrArg _ (below_bindPort r M _ _ s.2).symm
 
 variable {n : ℕ} {In Out NetQ NetR : Type} {LP : Fin n × In → Type} {LN : NetQ → Type}
 
@@ -170,14 +222,16 @@ theorem simulatePorts_routeCorrupt {K : Type} {A LK : K → Type}
     (C : Finset (Fin n)) :
     simulatePorts σ (M.routeCorrupt C) = (simulatePorts σ M).routeCorrupt C := by
   refine congrArg (QMachine.mk M.State M.init) (funext fun q => funext fun s => ?_)
+  dsimp only [QMachine.routeCorrupt] at s
   rcases q with ⟨i, x⟩ | ⟨i, x⟩ | j
   · by_cases hi : i ∈ C <;> simp only [simulatePorts, QMachine.routeCorrupt, hi, ↓reduceIte] <;> rfl
-  · by_cases hi : i ∈ C <;> simp only [simulatePorts, QMachine.routeCorrupt, hi, ↓reduceIte]
-    · erw [StateT.run_map (m := ProbOracleComp _), ProbOracleComp.simulate_map]
-      exact (StateT.run_map (Sum.inl (β := NetR)) ((simulatePorts σ M).handle (.inl (i, x))) s).symm
-    · rfl
-  · simp only [simulatePorts, QMachine.routeCorrupt]
-    erw [StateT.run_map (m := ProbOracleComp _), ProbOracleComp.simulate_map]
-    exact (StateT.run_map (Sum.inr (α := Option Out)) ((simulatePorts σ M).handle (.inr j)) s).symm
+  · by_cases hi : i ∈ C
+    · simp only [simulatePorts, QMachine.routeCorrupt, hi, ↓reduceIte, Functor.map, StateT.map,
+        StateT.run]
+      exact (ProbOracleComp.simulate_bind σ _ _).trans (congrArg _ (funext fun _ => rfl))
+    · simp only [simulatePorts, QMachine.routeCorrupt, hi, ↓reduceIte]
+      rfl
+  · simp only [simulatePorts, QMachine.routeCorrupt, Functor.map, StateT.map, StateT.run]
+    exact (ProbOracleComp.simulate_bind σ _ _).trans (congrArg _ (funext fun _ => rfl))
 
 end Cslib.Crypto.Protocols.UC.Quantum.GlobalPort

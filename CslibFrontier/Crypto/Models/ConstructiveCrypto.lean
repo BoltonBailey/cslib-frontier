@@ -77,11 +77,6 @@ variable {ιI ιE ιE₁ ιE₂ ιL ιR ιK : Type}
   {I : ιI → Type} {E : ιE → Type} {E₁ : ιE₁ → Type} {E₂ : ιE₂ → Type}
   {L : ιL → Type} {R : ιR → Type} {K : ιK → Type} {α : Type}
 
-private theorem sample_closeProgram_eq_self (p : ProbOracleComp OracleSpec.empty α) :
-    ProbOracleComp.sample (UC.Machine.closeProgram p) = p :=
-  (UC.Machine.simulate_closed ProbOracleComp.query p).symm.trans
-    (ProbOracleComp.simulate_query_self p)
-
 private theorem liftLeftProgram_eq_simulate (R : ιR → Type) (p : ProbOracleComp L α) :
     UC.Machine.liftLeftProgram R p =
       ProbOracleComp.simulate (fun q => ProbOracleComp.query (spec := L ⊕ₒ R) (.inl q)) p := by
@@ -127,7 +122,7 @@ private theorem runFrom_closed_side {S' : Type} (M : UC.Machine OracleSpec.empty
     Equiv.prodAssoc _ _ _ <$> M.runFrom (ProbOracleComp.sample (UC.Machine.closeProgram p)) s =
       (fun x => (x.1, (x.2, s))) <$> p := by
   rw [UC.Machine.runFrom_sample, Functor.map_map]
-  conv_rhs => rw [← sample_closeProgram_eq_self p]
+  conv_rhs => rw [← UC.Machine.sample_closeProgram p]
   rfl
 
 private theorem runFrom_query_lift (M : UC.Machine I E) (q : ιE) (s : M.State)

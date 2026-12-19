@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Authenticated
-import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
+import CslibFrontier.Crypto.Protocols.UC.Quantum.MachineEquivalence
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
 
 /-!
 # Absorbing an adversary with authenticated setup access
@@ -55,33 +56,27 @@ private theorem link_bindAdv (f : Q → R)
       ProbOracleComp.simulate (onRight (B := B) (L := L)
         (Sum.elim LP LN) (protocolSpec n In Out NQ NR) f)
         (((A.gLiftAdversary (LP := LP) (In := In) (Out := Out)).host W).link Z) := by
-  refine Machine.link_simulate_left
+  refine link_simulate_onRight (LG := L) (B := B) (LJ := Sum.elim LP LA)
+    (A := execSpec n In Out AQ AR) f
     (((bindAdv B L f A).gLiftAdversary (LP := LP) (In := In) (Out := Out)).host W)
     ((A.gLiftAdversary (LP := LP) (In := In) (Out := Out)).host W) id
-    (onRight (B := B) (L := L) _ _ f) (onRight (B := B) (L := L) _ _ f) (id_map _).symm ?_ Z
-  intro q s
-  refine Eq.trans ?_ (id_map _).symm
-  rcases q with op | ⟨(p | a) | g, e⟩
-  · erw [onRight, Machine.runFrom_query, QMachine.host_handle_inl, QMachine.host_handle_inl,
-      ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
-    rfl
-  · erw [onRight, Machine.runFrom_query, QMachine.host_handle_inr, QMachine.host_handle_inr,
-      QMachine.gLiftAdversary_handle_party, QMachine.gLiftAdversary_handle_party,
-      ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
-  · erw [onRight, Machine.runFrom_query, QMachine.host_handle_inr, QMachine.host_handle_inr,
-      QMachine.gLiftAdversary_handle_adv, QMachine.gLiftAdversary_handle_adv]
-    unfold bindAdv
-    simp only [StateT.run]
-    erw [← onRight_wireMap]
-    congr 1
-    erw [ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_simulate]
-    congr 1
-    funext q
-    rcases q with op | ⟨i | j, u⟩ <;>
-      exact (ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _).symm
-  · erw [onRight, Machine.runFrom_query, QMachine.host_handle_inr, QMachine.host_handle_inr,
-      QMachine.gLiftAdversary_handle_setup, QMachine.gLiftAdversary_handle_setup,
-      ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
+    (onRight (B := B) (L := L) _ _ f)
+    (fun _ st => (ProbOracleComp.simulate_map_query (onRight (B := B) (L := L) (Sum.elim LP LN)
+      (protocolSpec n In Out NQ NR) f) (.inl _) (·, st)).symm.trans (id_map _).symm)
+    (fun
+      | .inl p, w, st => (simulate_wireMap_map_query (resolve w) (onRight (B := B) (L := L) _ _ f)
+          (QMachine.gLiftAdversary_handle_party (bindAdv B L f A) p st)
+          (QMachine.gLiftAdversary_handle_party A p st) rfl).trans (id_map _).symm
+      | .inr a, w, st => ((congrArg (ProbOracleComp.simulate (wireMap (resolve w)))
+          (ProbOracleComp.simulate_simulate_congr liftNetImportsWithG (onRight _ _ f)
+            (onRight _ _ f) liftNetImportsWithG ((A.handle a).run st) fun
+              | .inl _ | .inr ⟨.inl _, _⟩ | .inr ⟨.inr _, _⟩ =>
+                  (ProbOracleComp.simulate_query _ _).trans
+                    (ProbOracleComp.simulate_query _ _).symm)).trans
+          (onRight_wireMap f (resolve w) _)).trans (id_map _).symm)
+    (fun g w st => (simulate_wireMap_map_query (resolve w) (onRight (B := B) (L := L) _ _ f)
+      (QMachine.gLiftAdversary_handle_setup (bindAdv B L f A) (f g) st)
+      (QMachine.gLiftAdversary_handle_setup A g st) rfl).trans (id_map _).symm) (id_map _).symm Z
 
 end Routing
 

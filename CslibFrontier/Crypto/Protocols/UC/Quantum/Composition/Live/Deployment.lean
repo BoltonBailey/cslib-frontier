@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Live.Machines
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Dummy
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
 
 /-!
 # Composing quantum protocols with authenticated setup calls
@@ -62,16 +63,15 @@ theorem bindRight_wrap (L₂ : RoutedNetQ n SubIn NQ₂ → Type) (NR₂ : Type)
       wrap L₂ NR₂ LG B (r ∘ t) M := by
   refine congrArg (QMachine.mk M.State M.init) (funext fun q => funext fun s => ?_)
   rcases q with x | j | j
-  case inr.inr =>
-    simp only [wrap, StateT.run, StateT.lift, ProbOracleComp.simulate_bind]
-    erw [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
-    rfl
-  all_goals
-    simp only [wrap, StateT.run, ProbOracleComp.simulate_map]
-    erw [ProbOracleComp.simulate_simulate]
-    congr 2
-    funext i
-    rcases i with op | ⟨p | u, e⟩ <;> exact ProbOracleComp.simulate_query _ _
+  · exact (ProbOracleComp.simulate_simulate _ _ _).trans
+      (congrArg (fun h => ProbOracleComp.simulate h _) (funext fun
+        | .inl _ | .inr ⟨.inl _, _⟩ | .inr ⟨.inr _, _⟩ => ProbOracleComp.simulate_query _ _))
+  · exact (ProbOracleComp.simulate_map _ _ _).trans (congrArg _
+      ((ProbOracleComp.simulate_simulate _ _ _).trans
+        (congrArg (fun h => ProbOracleComp.simulate h _) (funext fun
+          | .inl _ | .inr ⟨.inl _, _⟩ | .inr ⟨.inr _, _⟩ => ProbOracleComp.simulate_query _ _))))
+  · exact (ProbOracleComp.simulate_bind _ _ _).trans
+      (congrArg (· >>= _) (ProbOracleComp.simulate_map_query _ _ _))
 
 private theorem bindRight_controller (LP : Fin n × In → Type) (LN : NetQ → Type) (Out NetR : Type)
     (LG B : G → Type) (r : H → G) (t : T → H)
@@ -83,16 +83,14 @@ private theorem bindRight_controller (LP : Fin n × In → Type) (LN : NetQ → 
   refine congrArg (QMachine.mk S.State S.init) (funext fun q => funext fun s => ?_)
   rcases q with x | j | j
   case inr.inr =>
-    simp only [controller, StateT.run, ProbOracleComp.simulate_map]
-    erw [ProbOracleComp.simulate_simulate]
-    congr 2
-    funext i
-    rcases i with op | ⟨p | u, e⟩ <;>
-      simp only [raiseChild, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query] <;> rfl
+    exact (ProbOracleComp.simulate_map _ _ _).trans (congrArg _
+      ((ProbOracleComp.simulate_simulate _ _ _).trans
+        (congrArg (fun h => ProbOracleComp.simulate h _) (funext fun
+          | .inl _ | .inr ⟨.inr _, _⟩ => ProbOracleComp.simulate_query _ _
+          | .inr ⟨.inl _, _⟩ => ProbOracleComp.simulate_map_query _ _ _))))
   all_goals
-    simp only [controller, StateT.run, StateT.lift, ProbOracleComp.simulate_bind]
-    erw [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query]
-    rfl
+    exact (ProbOracleComp.simulate_bind _ _ _).trans
+      (congrArg (· >>= _) (ProbOracleComp.simulate_map_query _ _ _))
 
 private theorem bindPort_routeCorrupt (LG B : G → Type) (r : H → G)
     (M : QMachine O (fun i => LG (r i)) (fun i => B (r i)) (Sum.elim LP LN)
@@ -144,7 +142,8 @@ abbrev Hybrid (E : Set I) (LG : ℕ → Q → Type) (B : Q → Type)
     (Inside (access (D ∪ E) owner C) B) (accessUnionMap D E owner C) (S.machine k C)
 
 /-- Routing the lifted simulator stamps its original requests in the child’s scope. -/
-theorem routeAccess_lifted (E : Set I) (LP : ℕ → Fin n × In → Type) (LN : ℕ → NetQ → Type)
+theorem routeAccess_lifted (E : Set I) (LP : ℕ → Fin n × In → Type)
+    (LN : ℕ → NetQ → Type)
     (Out NetR : Type) (S : ScopedAdv n D owner SubIn SubOut NQ₂ NR₂ (RoutedNetQ n SubIn NQ₁)
       (RoutedNetR SubOut NR₁) LG B LS L₂ (fun k => Sum.elim (LS k) (L₁ k)))
     (k : ℕ) (C : Finset (Fin n)) :
@@ -161,10 +160,18 @@ theorem front_deploy (ρ : Hybrid E LG B LP LN LS O Out NetR SubOut)
     front (deploy ρ π) C k =
       ((wrap (Sum.elim (LS k) (L₁ k)) NR₁ (Stamped I (LG k)) (Stamped I B) (inside E)
         (ρ k C)).routeCorrupt C).passRight.comp (front π C k) := by
-  unfold front Quantum.GlobalPort.bindTarget deploy
-  erw [bindPort_comp_shareRight, bindRight_wrap, bindPort_routeCorrupt, bindPort_bindPort,
-    QMachine.routeCorrupt_comp, shareRight_comp]
-  rfl
+  exact (congrArg (fun M => (QMachine.routeCorrupt C M).shareRight)
+    ((bindPort_comp_shareRight (LG := Stamped I (LG k)) (B := Stamped I B)
+        (inside (D ∪ E)) _ _).trans
+      (congrArg₂ QMachine.comp
+        (bindRight_wrap _ _ (Stamped I (LG k)) (Stamped I B) (inside (D ∪ E))
+          (Prod.map (Set.inclusion Set.subset_union_right) id) (ρ k C))
+        (congrArg QMachine.shareRight
+          ((bindPort_routeCorrupt (Stamped I (LG k)) (Stamped I B) (inside (D ∪ E)) _ C).trans
+            (congrArg (QMachine.routeCorrupt C)
+              (bindPort_bindPort (LG := Stamped I (LG k)) (B := Stamped I B) (inside (D ∪ E))
+                (Prod.map (Set.inclusion Set.subset_union_left) id) (π k C)))))))).trans
+    ((congrArg QMachine.shareRight (QMachine.routeCorrupt_comp C _ _)).trans (shareRight_comp _ _))
 
 end Cslib.Crypto.Protocols.UC.Quantum.Live
 end

@@ -52,19 +52,18 @@ theorem le_forwardBound (Q : Type) (b : ℕ) : b ≤ forwardBound Q b := by
 /-- A request on the forwarded port witnesses the one-call allowance. -/
 theorem one_le_forwardBound (q : Q) (b : ℕ) : 1 ≤ forwardBound Q b := by
   have : Nonempty Q := ⟨q⟩
-  rw [forwardBound_live]
-  exact le_max_right _ _
+  simp
 
 /-- Once the simulator can make a call, forwarding needs no additional allowance. -/
-theorem forwardBound_pos (Q : Type) (hb : 1 ≤ b) : forwardBound Q b = b := by
+@[scoped grind =] theorem forwardBound_pos (Q : Type) (hb : 1 ≤ b) : forwardBound Q b = b := by
   simp [forwardBound, max_eq_left hb]
 
 /-- One extra call always pays for forwarding, even at zero private budget. -/
 theorem forwardBound_le_succ (Q : Type) (b : ℕ) : forwardBound Q b ≤ b + 1 := by
   unfold forwardBound
-  split
-  · exact max_le (Nat.le_succ _) (Nat.le_add_left _ _)
-  · exact Nat.le_succ _
+  split <;> omega
+
+scoped grind_pattern forwardBound_le_succ => forwardBound Q b
 
 /-- Lift any upper bound on the two branches through adversary attachment. -/
 theorem simBound_le_of_le {t : ℕ} (a : ℕ) (h : forwardBound Q b ≤ t) :

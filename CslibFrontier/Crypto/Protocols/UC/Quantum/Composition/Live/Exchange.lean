@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Authenticate
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.MachineEquivalence
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Transport
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.Simulate
 
 /-!
 # Exchanging a child simulator and an outer protocol with a shared setup
@@ -55,25 +56,18 @@ private theorem below_outer (LS : Fin n × SubIn → Type)
       (ProbOracleComp.simulate (feed L₂ NR₂ LG B f) p) := by
   rw [ProbOracleComp.simulate_simulate]
   refine Machine.runFrom_simulate_of_forward _ _ _ _ ?_ p
-  rintro (op | ⟨j | u, e⟩) <;> refine (Machine.runFrom_query _ _ _).trans ?_
-  · erw [below_handle_inl, ProbOracleComp.simulate_query]
-    rfl
-  · erw [below_handle_inr, gLiftAdversary_handle_party, ProbOracleComp.simulate_map,
-      ProbOracleComp.simulate_query]
-  · erw [below_handle_inr, gLiftAdversary_handle_setup, ProbOracleComp.simulate_map,
-      ProbOracleComp.simulate_query]
-
-private theorem routed_child (C : Finset (Fin n))
-    (M : QMachine O (Sum.elim LS (fun u => LG (f u)))
-      (partySpec n SubIn SubOut ⊕ₒ (fun u => B (f u))) (Sum.elim LP LN)
-      (protocolSpec n In Out NetQ NetR))
-    (j : RoutedNetQ n SubIn NQ₂) (a : M.State) :
-    ((((wrap L₂ NR₂ LG B f M).routeCorrupt C).passRight.handle
-      (.inl (.inr (.inr (.inr j))))).run a) =
-    (fun r => (Sum.inr (Sum.inr r), a)) <$> ProbOracleComp.query
-      (spec := QPorts (O ⊕ L₂ j) (Sum.elim (Sum.elim LS L₂) LG)
-        (protocolSpec n SubIn SubOut (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂) ⊕ₒ B))
-      (.inr ⟨.inl (.inr j), Function.Embedding.inr⟩) := rfl
+  rintro (op | ⟨j | u, e⟩)
+  · exact (Machine.runFrom_query _ _ _).trans
+      (congrArg ((·, b) <$> ·)
+        (ProbOracleComp.simulate_query (wireMap compWires) (.inl op))).symm
+  all_goals
+    dsimp only [Sum.elim] at e
+    first | have hS := gLiftAdversary_handle_party (LP := LS) (Out := SubOut) S j b
+          | have hS := gLiftAdversary_handle_setup (LP := LS) (Out := SubOut) S (f u) b
+    refine (Machine.runFrom_query _ _ _).trans
+      ((congrArg (ProbOracleComp.simulate (wireMap (innerWires _ e))) hS).trans ?_)
+    exact (ProbOracleComp.simulate_map _ (·, b) _).trans (congrArg ((·, b) <$> ·)
+      ((ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _).symm))
 
 private theorem below_sim (C : Finset (Fin n))
     (M : QMachine O (Sum.elim LS (fun u => LG (f u)))
@@ -93,70 +87,25 @@ private theorem below_sim (C : Finset (Fin n))
   simp only [ProbOracleComp.simulate_simulate]
   refine Machine.runFrom_simulate_of_forward _ _ _ _ ?_ p
   rintro (op | ⟨j | u, e⟩)
-  · simp only [raiseChild, GlobalPort.onRight, ProbOracleComp.simulate_query]
-    erw [Machine.runFrom_query, below_handle_inl, ProbOracleComp.simulate_query]
-    rfl
-  · simp only [raiseChild, GlobalPort.onRight, ProbOracleComp.simulate_map,
+  · simp only [raiseChild, GlobalPort.onRight_inl, ProbOracleComp.simulate_query]
+    exact (Machine.runFrom_query _ _ _).trans (congrArg ((·, a) <$> ·)
+      ((ProbOracleComp.simulate_query _ _).trans
+        (ProbOracleComp.simulate_query (wireMap compWires) (.inl op)))).symm
+  · dsimp only [Sum.elim] at e
+    simp only [raiseChild, GlobalPort.onRight_inr_inl, ProbOracleComp.simulate_map,
       ProbOracleComp.simulate_query]
-    erw [Machine.runFrom_map, Machine.runFrom_query, below_handle_inr,
-      routed_child, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
-      Functor.map_map]
-  · simp only [raiseChild, GlobalPort.onRight, ProbOracleComp.simulate_query]
-    erw [Machine.runFrom_query, below_handle_inr, passRight_handle_inr, ProbOracleComp.simulate_map,
-      ProbOracleComp.simulate_query]
-
-private theorem sim_party (LP : Fin n × In → Type) (LN : NetQ → Type)
-    (Out NetR : Type)
-    (S : QMachine D (Sum.elim L₂ (fun u => LG (g u)))
-      (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂) ⊕ₒ (fun u => B (g u)))
-      L₁ (netSpec (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)))
-    (p : Fin n × In) (b : S.State) :
-    ((controller LP LN Out NetR LG B g S).handle (.inl p)).run b =
-      (fun r => (outerReply r, b)) <$> ProbOracleComp.query
-        (spec := QPorts (D ⊕ LP p) (Sum.elim (Sum.elim LP (Sum.elim LN L₂)) LG)
-        (netSpec (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
-          (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂)) ⊕ₒ B))
-        (.inr ⟨.inl (.inl p), Function.Embedding.inr⟩) := rfl
-
-private theorem sim_net (LP : Fin n × In → Type) (LN : NetQ → Type)
-    (Out NetR : Type)
-    (S : QMachine D (Sum.elim L₂ (fun u => LG (g u)))
-      (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂) ⊕ₒ (fun u => B (g u)))
-      L₁ (netSpec (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)))
-    (q : NetQ) (b : S.State) :
-    ((controller LP LN Out NetR LG B g S).handle (.inr (.inl q))).run b =
-      (fun r => (outerReply r, b)) <$> ProbOracleComp.query
-        (spec := QPorts (D ⊕ LN q) (Sum.elim (Sum.elim LP (Sum.elim LN L₂)) LG)
-        (netSpec (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
-          (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂)) ⊕ₒ B))
-        (.inr ⟨.inl (.inr (.inl q)), Function.Embedding.inr⟩) := rfl
-
-private theorem sim_child (LP : Fin n × In → Type) (LN : NetQ → Type)
-    (Out NetR : Type)
-    (S : QMachine D (Sum.elim L₂ (fun u => LG (g u)))
-      (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂) ⊕ₒ (fun u => B (g u)))
-      L₁ (netSpec (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)))
-    (j : RoutedNetQ n SubIn NQ₁) (b : S.State) :
-    ((controller LP LN Out NetR LG B g S).handle (.inr (.inr j))).run b =
-      (fun x => (Sum.inr (Sum.inr x.1), x.2)) <$>
-        ProbOracleComp.simulate (raiseChild LP LN Out NetR LG B g) ((S.handle j).run b) := rfl
-
-private theorem outer_net (L₂ : RoutedNetQ n SubIn NQ₂ → Type) (NR₂ : Type)
-    (M : QMachine O (Sum.elim LS (fun u => LG (f u)))
-      (partySpec n SubIn SubOut ⊕ₒ (fun u => B (f u))) (Sum.elim LP LN)
-      (protocolSpec n In Out NetQ NetR))
-    (q : NetQ) (a : M.State) :
-    ((wrap L₂ NR₂ LG B f M).handle (.inr (.inl q))).run a =
-    (fun v => (Sum.inl v.1, v.2)) <$> ProbOracleComp.simulate
-      (feed L₂ NR₂ LG B f) ((M.handle (.inr q)).run a) := rfl
-
-private theorem bindAdv_run (S : QMachine D (Sum.elim L₂ (fun u => LG (g u)))
-      (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂) ⊕ₒ (fun u => B (g u)))
-      L₁ (netSpec (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)))
-    (j : RoutedNetQ n SubIn NQ₁) (s : S.State) :
-    ((GlobalPort.bindAdv B LG g S).handle j).run s =
-    ProbOracleComp.simulate (GlobalPort.onRight (L := LG) (B := B) L₂
-      (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂)) g) ((S.handle j).run s) := rfl
+    exact (Machine.runFrom_map _ _ _ _).trans ((congrArg _ ((Machine.runFrom_query _ _ _).trans
+      ((below_handle_inr _ _ _ _ _ _).trans
+        (ProbOracleComp.simulate_map_query (wireMap (innerWires _ e)) _ _)))).trans
+      ((Functor.map_map _ _ _).trans (congrArg ((·, a) <$> ·)
+        ((ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _))).symm))
+  · dsimp only [Sum.elim] at e
+    simp only [raiseChild, GlobalPort.onRight_inr_inr, ProbOracleComp.simulate_query]
+    exact (Machine.runFrom_query _ _ _).trans
+      (((congrArg (ProbOracleComp.simulate (wireMap (innerWires _ e)))
+        (passRight_handle_inr ((wrap L₂ NR₂ LG B f M).routeCorrupt C) (g u) a)).trans
+      (ProbOracleComp.simulate_map_query (wireMap _) _ (·, a))).trans (congrArg ((·, a) <$> ·)
+        ((ProbOracleComp.simulate_query _ _).trans (ProbOracleComp.simulate_query _ _))).symm)
 
 /-- Equality of the open programs. The only changes are the private register
 permutation and the corresponding permutation of the two private states. -/
@@ -178,66 +127,63 @@ private theorem exchange_handle (C : Finset (Fin n))
       ((GlobalPort.bindAdv B LG g S).gLiftAdversary (LP := LS) (Out := SubOut))).handle q).run
         (a, b) := by
   rw [comp_handle_run_below, comp_handle_run_below]
+  let W₁ := wrap L₁ NR₁ LG B f M
+  let W₂ := wrap L₂ NR₂ LG B f M
+  let P₂ := (W₂.routeCorrupt C).passRight
+  let S' := (GlobalPort.bindAdv B LG g S).gLiftAdversary (LP := LS) (Out := SubOut)
+  have hlift {j₂ : RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂)} :
+      ProbOracleComp.simulate (liftNetImportsWithG (LP := LP) (Out := Out))
+        ((StateT.lift (outerReply (OuterR₁ := RoutedNetR SubOut NR₁) <$> ProbOracleComp.query
+          (spec := QPorts (D ⊕ Sum.elim LP (Sum.elim LN L₂) j₂)
+            (Sum.elim (Sum.elim LP (Sum.elim LN L₂)) LG)
+            (netSpec (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ₂))
+              (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₂)) ⊕ₒ B))
+          (.inr ⟨.inl j₂, Function.Embedding.inr⟩))).run b) =
+      (fun r => (outerReply r, b)) <$> ProbOracleComp.query
+        (Sum.inr (Sigma.mk (Sum.inl (Sum.inr j₂)) Function.Embedding.inr)) :=
+    (congrArg _ ((StateT.run_lift _ _).trans
+        ((bind_pure_comp _ _).trans (Functor.map_map _ _ _)))).trans
+      (ProbOracleComp.simulate_map_query (liftNetImportsWithG (LP := LP) (Out := Out)) _ _)
   rcases q with (⟨i, x⟩ | ⟨i, x⟩ | q | j) | u
-  · -- A party call reaches the outer protocol only for an honest party.
-    erw [gLiftAdversary_handle_party, Machine.runFrom_map, Machine.runFrom_query, below_handle_inr]
-    simp only [passRight_handle_inl]
-    by_cases hi : i ∈ C
-    · rw [routeCorrupt_handle_inl_of_mem _ _ hi, routeCorrupt_handle_inl_of_mem _ _ hi]
-      rfl
-    · rw [routeCorrupt_handle_inl_of_notMem _ _ hi, routeCorrupt_handle_inl_of_notMem _ _ hi]
-      erw [below_outer]
-      erw [ProbOracleComp.simulate_map, ProbOracleComp.simulate_map, simulate_wireMap_wireMap,
-        Functor.map_map, Functor.map_map, Functor.map_map]
-      erw [innerWires_trans_sumComm]
-      rfl
-  · -- A routed party call has the complementary corruption check.
-    erw [gLiftAdversary_handle_adv, sim_party, ProbOracleComp.simulate_map,
-      ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, Machine.runFrom_map,
-      Machine.runFrom_query, below_handle_inr]
-    simp only [passRight_handle_inl]
-    by_cases hi : i ∈ C
-    · erw [routeCorrupt_handle_inr_inl_of_mem _ _ hi, routeCorrupt_handle_inr_inl_of_mem _ _ hi,
-        StateT.run_map (m := ProbOracleComp _),
-        StateT.run_map (m := ProbOracleComp _), Machine.runFrom_map, below_outer]
-      simp only [ProbOracleComp.simulate_map, Functor.map_map]
-      erw [simulate_wireMap_wireMap, innerWires_trans_sumComm,
-        ProbOracleComp.simulate_map, Functor.map_map, Functor.map_map, Functor.map_map]
-      rfl
-    · rw [routeCorrupt_handle_inr_inl_of_notMem _ _ hi,
-        routeCorrupt_handle_inr_inl_of_notMem _ _ hi]
-      rfl
-  · -- The outer network may itself activate the child through its party port.
-    erw [gLiftAdversary_handle_adv, sim_net, ProbOracleComp.simulate_map,
-      ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, Machine.runFrom_map,
-      Machine.runFrom_query, below_handle_inr, passRight_handle_inl, passRight_handle_inl,
-      QMachine.routeCorrupt_handle_inr_inr,
-      QMachine.routeCorrupt_handle_inr_inr, StateT.run_map (m := ProbOracleComp _),
-      StateT.run_map (m := ProbOracleComp _),
-      outer_net, outer_net,
-      Machine.runFrom_map, Machine.runFrom_map, below_outer]
-    simp only [ProbOracleComp.simulate_map, Functor.map_map]
-    erw [simulate_wireMap_wireMap, innerWires_trans_sumComm,
-      ProbOracleComp.simulate_map, Functor.map_map, Functor.map_map, Functor.map_map]
-    erw [ProbOracleComp.simulate_map, Functor.map_map]
-    rfl
-  · -- Only the child network activates the simulator.
-    erw [routed_child, Machine.runFrom_map, Machine.runFrom_query, below_handle_inr,
-      gLiftAdversary_handle_adv, gLiftAdversary_handle_adv, sim_child, bindAdv_run,
-      ProbOracleComp.simulate_map,
-      ProbOracleComp.simulate_map,
-      Machine.runFrom_map, below_sim]
-    erw [ProbOracleComp.simulate_map, ProbOracleComp.simulate_map,
-      simulate_wireMap_wireMap, Functor.map_map, Functor.map_map, Functor.map_map,
-      Functor.map_map, compWires_trans_sumComm]
-    rfl
-  · -- The direct setup call passes both machines without changing either state.
-    erw [gLiftAdversary_handle_setup, Machine.runFrom_map, Machine.runFrom_query,
-      below_handle_inr, passRight_handle_inr, passRight_handle_inr,
-      Machine.runFrom_map, Machine.runFrom_query,
-      below_handle_inr, gLiftAdversary_handle_setup]
-    simp only [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, Functor.map_map]
-    rfl
+  · by_cases hi : i ∈ C
+    · exact swap_forward_pure P₂ S' (.inl (.inl (i, x))) id rfl
+        (routeCorrupt_handle_inl_of_mem_run C W₂ hi x a)
+        (routeCorrupt_handle_inl_of_mem_run C W₁ hi x a)
+    · exact swap_forward_live P₂ S' (.inl (.inl (i, x))) id id rfl
+        ((routeCorrupt_handle_inl_of_notMem_run C W₂ hi x a).trans
+          (id_map (f := ProbOracleComp _) _).symm)
+        (below_outer LS (GlobalPort.bindAdv B LG g S) _ b)
+        ((routeCorrupt_handle_inl_of_notMem_run C W₁ hi x a).trans
+          (id_map (f := ProbOracleComp _) _).symm)
+  · by_cases hi : i ∈ C
+    · exact swap_forward_live P₂ S' (.inl (.inr (.inl (i, x)))) outerReply Sum.inl
+        (hlift (j₂ := .inl (i, x)))
+        (routeCorrupt_handle_inr_inl_of_mem_run C W₂ hi x a)
+        (below_outer LS (GlobalPort.bindAdv B LG g S) _ b)
+        (routeCorrupt_handle_inr_inl_of_mem_run C W₁ hi x a)
+    · exact swap_forward_pure P₂ S' (.inl (.inr (.inl (i, x)))) outerReply
+        (hlift (j₂ := .inl (i, x)))
+        (routeCorrupt_handle_inr_inl_of_notMem_run C W₂ hi x a)
+        (routeCorrupt_handle_inr_inl_of_notMem_run C W₁ hi x a)
+  · exact swap_forward_live P₂ S' (.inl (.inr (.inr (.inl q)))) outerReply (Sum.inr ∘ Sum.inl)
+      (hlift (j₂ := .inr (.inl q)))
+      ((routeCorrupt_handle_inr_inr_run C W₂ (.inl q) a).trans (Functor.map_map _ _ _))
+      (below_outer LS (GlobalPort.bindAdv B LG g S) _ b)
+      ((routeCorrupt_handle_inr_inr_run C W₁ (.inl q) a).trans (Functor.map_map _ _ _))
+  · exact swap_forward_child P₂ S' (.inl (.inr j)) (Sum.inr ∘ Sum.inr)
+      (ProbOracleComp.simulate_map _ (fun x : RoutedNetR SubOut NR₁ × S.State =>
+        (Sum.inr (Sum.inr x.1), x.2)) _) (below_sim C M _ a) rfl
+  · refine swap_forward_live P₂ S' (.inr u) id id rfl
+      ((passRight_handle_inr (W₂.routeCorrupt C) u a).trans (id_map (f := ProbOracleComp _) _).symm)
+      ?_ ((passRight_handle_inr (W₁.routeCorrupt C) u a).trans
+        (id_map (f := ProbOracleComp _) _).symm)
+    exact (Machine.runFrom_map _ _ _ _).trans ((congrArg _ ((Machine.runFrom_query _ _ _).trans
+      ((below_handle_inr _ _ _ _ _ _).trans
+        ((congrArg (ProbOracleComp.simulate (wireMap (innerWires _ _)))
+          (gLiftAdversary_handle_setup (GlobalPort.bindAdv B LG g S) u b)).trans
+          ((ProbOracleComp.simulate_map _ _ _).trans
+            (congrArg _ (ProbOracleComp.simulate_query _ _))))))).trans
+      ((Functor.map_map _ _ _).trans (congrArg _ (ProbOracleComp.simulate_query _ _).symm)))
 
 /-- Placing the simulator above or below the wrapper preserves the output law
 for every backend serving the child protocol and shared setup. -/

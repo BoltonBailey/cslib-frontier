@@ -164,10 +164,9 @@ theorem isBounded_controller (LP : Fin n × In → Type) (LN : NetQ → Type)
   have one {V : Type} (q : QOp V ⊕ (Σ j, Sum.elim L₂ (fun u => LG (g u)) j ↪ V)) :
       OracleComp.IsQueryBounded (raiseChild (L₂ := L₂) (SubOut := SubOut)
         (NR₂ := NR₂) LP LN Out NetR LG B g q) 1 := by
-    rcases q with op | ⟨j | u, e⟩
-    · exact OracleComp.IsCostBounded.query _
-    · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
-    · exact OracleComp.IsCostBounded.query _
+    rcases q with op | ⟨j | u, e⟩ <;>
+      first | exact OracleComp.IsCostBounded.query _
+            | exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
   refine ⟨h.1.mono (le_max_left _ _), ?_⟩
   rintro (p | q | j) s
   · exact (ProbOracleComp.isQueryBounded_run_lift_map_query _ _ s).mono (le_max_right _ _)

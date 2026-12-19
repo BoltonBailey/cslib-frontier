@@ -29,6 +29,8 @@ intertwining from activations to runs and links.
   `Cslib.Crypto.Protocols.UC.Machine.link_simulate`: from activations to links.
 * `Cslib.Crypto.Protocols.UC.Machine.simulate_closed`: a program with no imports, substituted, is
   its private sampling.
+* `Cslib.Crypto.Protocols.UC.Machine.sample_closeProgram`: lifting a closed program back into the
+  empty oracle interface recovers the original program.
 * `Cslib.Crypto.Protocols.UC.Machine.liftRightProgram_eq_simulate`: `liftRightProgram` is a
   substitution.
 -/
@@ -138,6 +140,11 @@ theorem simulate_closed {ι' β : Type} {spec' : ι' → Type}
     simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, closeProgram_bind,
       closeProgram_sample, ProbOracleComp.sample_bind, ih]
   | query_bind q cont ih => exact q.elim
+
+/-- Lifting a closed program back into the empty oracle interface recovers the original program. -/
+theorem sample_closeProgram {β : Type} (p : ProbOracleComp OracleSpec.empty β) :
+    ProbOracleComp.sample (spec := OracleSpec.empty) (closeProgram p) = p :=
+  (simulate_closed ProbOracleComp.query p).symm.trans (ProbOracleComp.simulate_query_self p)
 
 /-- `liftRightProgram` is the substitution sending each call to the right summand. -/
 theorem liftRightProgram_eq_simulate {ιL ιR : Type} {R : ιR → Type} {β : Type} (L : ιL → Type)
