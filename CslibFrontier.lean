@@ -5781,6 +5781,7 @@ public import CslibFrontier.GameTheory.Congestion.InhomogeneousPigou
 public import CslibFrontier.Computability.Complexity.Classes.Space.PolyLog
 public import CslibFrontier.Computability.LogSpaceDerandomization.RootMetric.Slices
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Insert
+public import CslibFrontier.Computability.PropertyTesting.Distribution.ClosenessLowerBound.Poissonization
 public import CslibFrontier.Logics.Propositional.CNF.Planar.Crossover
 public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Simulation
 public import CslibFrontier.GameTheory.FairDivision.Proportional
@@ -12934,6 +12935,7 @@ public import CslibFrontier.Computability.PCP.Power
 public import CslibFrontier.Computability.Complexity.Classes.MIP.Oracularization
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Theorem
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PrimeDescent
+public import CslibFrontier.Computability.PropertyTesting.Distribution.ClosenessLowerBound.SinglePairHellinger
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.Standard
 public import CslibFrontier.Computability.DecisionTree.SimplicialTopologyAndSwitching.Switching
 public import CslibFrontier.Computability.Probabilistic.PPT.Composition
@@ -14451,6 +14453,7 @@ public import CslibFrontier.GameTheory.ResourceAllocation.KellyMechanism
 public import CslibFrontier.Logics.FirstOrder.Operator.Definability
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode.Relabel
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplay
+public import CslibFrontier.Computability.PropertyTesting.Distribution.ClosenessLowerBound.PairedLowerBound
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.OrTest
 public import CslibFrontier.Algorithms.MatrixMultiplication.Strassen.Correctness
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.Classification
