@@ -28,6 +28,8 @@ The value type needs only a partial order. Also bounds the sum of all indices in
 * `Fin.exists_le_lt_adjacent`: a threshold between the first and last entries is crossed
   by an actual adjacent pair, without a monotonicity premise.
 * `Fin.sum_val_le_mul_self`: `(∑ j : Fin n, j.val) ≤ n * n`.
+* `Cslib.ForMathlib.Fin.strictMono_add_le`: any strictly monotone `f : Fin n → ℕ` satisfies
+  `f i + (j.val - i.val) ≤ f j` for `i ≤ j`.
 
 ## References
 
@@ -105,3 +107,16 @@ theorem Fin.exists_le_lt_adjacent {α : Type*} [LinearOrder α] {n : ℕ}
   rcases Nat.eq_zero_or_pos n with rfl | hn0
   · exact (not_le_of_gt hlast) (show f (Fin.last 0) ≤ x from hfirst)
   · exact (not_le_of_gt hlast) (hall (show (0 : Fin (n + 1)) < Fin.last n from hn0) hfirst)
+
+/-- Any strictly monotone `f : Fin n → ℕ` grows by at least the index gap `j.val - i.val`. -/
+theorem Cslib.ForMathlib.Fin.strictMono_add_le {n : ℕ} {f : Fin n → ℕ} (hf : StrictMono f)
+    {i j : Fin n} (hij : i ≤ j) : f i + (j.val - i.val) ≤ f j := by
+  have hgen : ∀ (k : ℕ) (hk : k < n), i.val ≤ k → f i + (k - i.val) ≤ f ⟨k, hk⟩ := fun k hk h => by
+    induction k, h using Nat.le_induction with
+    | base => simp
+    | succ k hle ih =>
+      have hk' : k < n := Nat.lt_of_succ_lt hk
+      have h1 := ih hk'
+      have h2 : f ⟨k, hk'⟩ < f ⟨k + 1, hk⟩ := hf (Nat.lt_succ_self k)
+      omega
+  exact hgen j.val j.isLt hij

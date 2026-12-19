@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.CyclicCodes
 public import Mathlib.GroupTheory.OrderOfElement
 
+import CslibFrontier.Foundations.Data.Fin.Order
 import Mathlib.LinearAlgebra.Matrix.Nondegenerate
 import Mathlib.LinearAlgebra.Vandermonde
 import Mathlib.Tactic.Ring
@@ -119,27 +120,6 @@ theorem IsPrimitiveRootOfOrder.pow_of_coprime {E : Type v} [Monoid E] {α : E} {
   · exact hα.pow_ne_one ((m * k) % n) (Nat.pos_of_ne_zero h0)
       (Nat.mod_lt _ (Nat.zero_lt_of_lt hkn)) hpow
 
-private theorem strictMono_fin_add_le {n : ℕ} {f : Fin n → ℕ} (hf : StrictMono f)
-    {a b : Fin n} (hab : a.val ≤ b.val) :
-    f a + (b.val - a.val) ≤ f b := by
-  induction hd : b.val - a.val generalizing b with
-  | zero =>
-      have hba : a = b := Fin.ext (by omega)
-      rw [hba, add_zero]
-  | succ d ih =>
-      have hb_pos : 0 < b.val := by omega
-      let b' : Fin n := ⟨b.val - 1, by omega⟩
-      have hlt : b' < b := by
-        change b.val - 1 < b.val
-        omega
-      have hstep : f b' + 1 ≤ f b := Nat.succ_le_of_lt (hf hlt)
-      have hprev := ih (b := b') (by
-        dsimp only [b']
-        omega) (by
-        dsimp only [b']
-        omega)
-      omega
-
 section VandermondeAndRoots
 
 variable {E : Type v} [Field E]
@@ -206,13 +186,14 @@ private theorem roos_hole_annihilation_contradiction {w δ s : ℕ} (hδ : 2 ≤
   set m : ℕ := w - (δ - 1)
   have hm_le : m ≤ s := by omega
   have hkm_le : k ⟨m, by omega⟩ ≤ w - 1 := by
-    have hsm := strictMono_fin_add_le hk_mono (a := ⟨m, by omega⟩) (b := ⟨s, Nat.lt_succ_self s⟩)
-      hm_le
+    have hsm := Cslib.ForMathlib.Fin.strictMono_add_le hk_mono (i := ⟨m, by omega⟩)
+      (j := ⟨s, Nat.lt_succ_self s⟩) hm_le
     dsimp only at hsm
     omega
   set K : ℕ := k ⟨m, by omega⟩
   have hK_ge : m ≤ K := by
-    have h0m := strictMono_fin_add_le hk_mono (a := 0) (b := ⟨m, by omega⟩) (Nat.zero_le m)
+    have h0m := Cslib.ForMathlib.Fin.strictMono_add_le hk_mono (i := 0) (j := ⟨m, by omega⟩)
+      (Nat.zero_le m)
     rw [Fin.val_zero, Nat.sub_zero, hk₀, zero_add] at h0m
     exact h0m
   let Jfin : Finset (Fin (s + 1)) := Finset.univ.filter fun j : Fin (s + 1) => j.val ≤ m
