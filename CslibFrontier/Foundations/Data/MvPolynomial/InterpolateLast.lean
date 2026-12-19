@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
+public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.LinearAlgebra.Lagrange
 
 /-!
 # Polynomial interpolation across coordinate slices
@@ -31,6 +31,8 @@ and preserves common degree bounds in all other variables.
 * `MvPolynomial.degreeOf_castSucc_interpolateLast_le`: the other individual degree bounds
   are inherited from the input slices.
 * `MvPolynomial.eq_of_specializeLast_eq`: enough slices uniquely determine the polynomial.
+* `Cslib.ForMathlib.MvPolynomial.lastVariableEquiv_interpolateLast`: isolating the last variable
+  of `interpolateLast` recovers the Lagrange basis sum.
 -/
 
 public section
@@ -103,3 +105,16 @@ theorem eq_of_specializeLast_eq {s : Finset ι} {x : ι → F} (hx : Set.InjOn x
 end Field
 
 end MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
+
+/-- Viewing `interpolateLast s x g` in the last variable recovers the Lagrange basis sum. -/
+theorem lastVariableEquiv_interpolateLast {m : ℕ} {F ι : Type*} [Field F] [DecidableEq ι]
+    (s : Finset ι) (x : ι → F) (g : ι → MvPolynomial (Fin m) F) :
+    lastVariableEquiv F m (interpolateLast s x g) =
+      ∑ j ∈ s, Polynomial.C (g j) * (Lagrange.basis s x j).map C := by
+  rw [interpolateLast, AlgEquiv.apply_symm_apply]
+
+end Cslib.ForMathlib.MvPolynomial

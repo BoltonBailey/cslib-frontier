@@ -40,6 +40,8 @@ and then the outer variable.
 * `MvPolynomial.lastVariableEquiv_rename_castSucc`, `MvPolynomial.coeff_bivarLastCoeff`, and
   `MvPolynomial.bivar_decomp_lastTwo`: prefix renaming and bivariate last-two-variable
   decomposition.
+* `Cslib.ForMathlib.MvPolynomial.coeff_coeff_lastVariableEquiv`: monomial coefficient lookup
+  through `lastVariableEquiv`.
 -/
 
 public section
@@ -270,13 +272,22 @@ theorem totalDegree_coeff_lastVariableEquiv_le (p : MvPolynomial (Fin (m + 1)) R
     ringHom_ext (fun _ => by simp) (fun _ => by simp)
   exact RingHom.congr_fun h p
 
-private theorem coeff_coeff_lastVariableEquiv {k : ℕ} (P : MvPolynomial (Fin (k + 1)) R)
-    (r : ℕ) (t : Fin k →₀ ℕ) :
+end MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
+
+open _root_.MvPolynomial
+
+/-- Monomial coefficient lookup through `lastVariableEquiv`: the `t`-th coefficient of the
+`r`-th outer coefficient of `lastVariableEquiv R k P` equals the `Fin.snoc t r` coefficient of
+`P`. -/
+theorem coeff_coeff_lastVariableEquiv {R : Type*} [CommSemiring R] {k : ℕ}
+    (P : MvPolynomial (Fin (k + 1)) R) (r : ℕ) (t : Fin k →₀ ℕ) :
     ((lastVariableEquiv R k P).coeff r).coeff t =
-      P.coeff (Finsupp.equivFunOnFinite.symm (Fin.lastCases r fun i => t i)) := by
+      P.coeff (Finsupp.equivFunOnFinite.symm (Fin.snoc t r)) := by
   rw [lastVariableEquiv, AlgEquiv.trans_apply, renameEquiv_apply, optionEquivLeft_coeff_coeff]
-  have heq : (Finsupp.equivFunOnFinite.symm (Fin.lastCases r fun i => t i)).mapDomain
-      finSuccEquivLast = t.optionElim r := by
+  have heq : (Finsupp.equivFunOnFinite.symm (Fin.snoc t r)).mapDomain finSuccEquivLast =
+      t.optionElim r := by
     ext j
     cases j with
     | none =>
@@ -287,6 +298,14 @@ private theorem coeff_coeff_lastVariableEquiv {k : ℕ} (P : MvPolynomial (Fin (
         Finsupp.mapDomain_apply_of_injective finSuccEquivLast.injective]
       simp
   rw [← heq, coeff_rename_mapDomain _ finSuccEquivLast.injective]
+
+end Cslib.ForMathlib.MvPolynomial
+
+namespace MvPolynomial
+
+open Finset
+
+variable {R : Type*} {m : ℕ} [CommSemiring R]
 
 /-- Extract the coefficient of `t ^ a * y ^ b` (`t = X (Fin.last m).castSucc`,
 `y = X (Fin.last (m + 1))`) from `H : MvPolynomial (Fin (m + 2)) R`. -/
@@ -299,7 +318,8 @@ theorem coeff_bivarLastCoeff (a b : ℕ) (H : MvPolynomial (Fin (m + 2)) R) (s :
     (bivarLastCoeff a b H).coeff s =
       H.coeff (Finsupp.equivFunOnFinite.symm
         (Fin.lastCases b (Fin.lastCases a fun i => s i))) := by
-  rw [bivarLastCoeff, coeff_coeff_lastVariableEquiv, coeff_coeff_lastVariableEquiv]
+  rw [bivarLastCoeff, Cslib.ForMathlib.MvPolynomial.coeff_coeff_lastVariableEquiv,
+    Cslib.ForMathlib.MvPolynomial.coeff_coeff_lastVariableEquiv]
   refine congrArg H.coeff ?_
   ext k
   refine Fin.lastCases ?_ (Fin.lastCases ?_ fun i => ?_) k <;> simp
