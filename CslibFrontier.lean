@@ -12353,6 +12353,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.LowerBou
 public import CslibFrontier.Foundations.Geometry.ComplementLogarithm
 public import CslibFrontier.Probability.OptimalStopping.FullInfoSecretary.Core
 public import CslibFrontier.Algorithms.Lean.StableMatching.Blocking
+public import CslibFrontier.Logics.SecondOrder.WordMSO.NonElementaryLowerBound.StarFree
 public import CslibFrontier.Computability.CostedIR.Reductions.Basic
 public import CslibFrontier.Algorithms.WordRAM.PushRelabel.Discharge
 public import CslibFrontier.DataStructure.SplayTree.Geometry.SnapshotConflicts
@@ -12827,6 +12828,7 @@ public import CslibFrontier.Algorithms.Lean.GomoryHu.Oracles
 public import CslibFrontier.Crypto.Computational.MLDSA.SharedKeyGame
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.DataStructure.StateTransition.Refinement
+public import CslibFrontier.Logics.SecondOrder.WordMSO.NonElementaryLowerBound.FirstOrder
 public import CslibFrontier.Foundations.GroupTheory.GowersQuasirandom.AlternatingBase
 public import CslibFrontier.Crypto.Computational.HashChainAuth.Concrete
 public import CslibFrontier.Foundations.Probability.Gaussian.NoiseSemigroup
@@ -14688,6 +14690,7 @@ public import CslibFrontier.DataStructure.Dictionary.CuckooPseudoforestAndTabula
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.DjpDispatch
 public import CslibFrontier.Crypto.Primitives.Garbling.Concrete
 public import CslibFrontier.Computability.Interactive.GKR.Summand
+public import CslibFrontier.Logics.SecondOrder.WordMSO.NonElementaryLowerBound.Internal
 public import CslibFrontier.Algorithms.Reachability.Reingold
 public import CslibFrontier.Algorithms.ShortestPaths.Potential
 public import CslibFrontier.Probability.StochasticBlockModel.RandomMatrix
@@ -16360,6 +16363,7 @@ public import CslibFrontier.Computability.Interactive.ProverOracle
 public import CslibFrontier.Computability.Circuit.Boolean.RepeatedSquaring.LogSpace
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.CompParams
 public import CslibFrontier.Computability.PolyTime.PacketPacking
+public import CslibFrontier.Logics.SecondOrder.WordMSO.NonElementaryLowerBound.CounterWord
 public import CslibFrontier.Foundations.Probability.TwoStage
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.List
