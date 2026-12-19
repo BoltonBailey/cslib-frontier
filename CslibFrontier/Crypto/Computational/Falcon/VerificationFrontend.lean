@@ -354,17 +354,6 @@ private theorem eq_replicate_false_of_all_not {bits : List Bool}
       rcases h with ⟨rfl, hrest⟩
       simpa only [List.length_cons, List.replicate_succ, List.cons.injEq, true_and] using ih hrest
 
-private theorem bytesToBitsBE_injective {X Y : ByteString}
-    (h : bytesToBitsBE X = bytesToBitsBE Y) : X = Y := by
-  have hl : X.length = Y.length := by
-    have hlen := congrArg List.length h
-    simp only [length_bytesToBitsBE] at hlen
-    omega
-  rcases lt_trichotomy X Y with hlt | rfl | hgt
-  · exact absurd (h ▸ (bytesToBitsBE_lt_iff_lt hl).mpr hlt) (lt_irrefl _)
-  · rfl
-  · exact absurd (h ▸ (bytesToBitsBE_lt_iff_lt hl.symm).mpr hgt) (lt_irrefl _)
-
 /-- A valid `modq_decode` payload has exact byte length `⌈14n / 8⌉` and yields `n` coefficients
 strictly below `12289`. -/
 theorem decodeModqCoefficients_spec {n : ℕ} {encoded : ByteString} {coeffs : List ℕ}

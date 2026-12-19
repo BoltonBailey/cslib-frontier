@@ -35,12 +35,14 @@ with a different within-byte convention, such as FIPS 202's Keccak, keep that co
 * `Cslib.Crypto.length_bytesToBitsBE`: byte serialization has eight bits per byte.
 * `Cslib.Crypto.byteOfBitsBE_byteBitsBE`, `Cslib.Crypto.byteBitsBE_byteOfBitsBE`: converting one
   byte to bits and back is exact in either direction.
-* `Cslib.Crypto.bytesToBitsBE_bitsToFixedBytesBE`: an exact-length bit string round-trips through
-  typed bytes.
+* `Cslib.Crypto.bytesToBitsBE_bitsToFixedBytesBE`,
+  `Cslib.Crypto.bitsToFixedBytesBE_bytesToBitsBE`: exact-length bit strings and typed fixed-length
+  byte strings round-trip in both directions.
 * `Cslib.Crypto.bytesToBitsBE_natToFixedBytesBE`: natural-number serialization retains exactly
   its low `8n` bits.
-* `Cslib.Crypto.bytesToBitsBE_lt_iff_lt`: equal-length byte strings and their big-endian bit
-  serializations have the same lexicographic order.
+* `Cslib.Crypto.bytesToBitsBE_lt_iff_lt`, `Cslib.Crypto.bytesToBitsBE_injective`: equal-length
+  byte strings and their big-endian bit serializations have the same lexicographic order, so
+  `bytesToBitsBE` is injective.
 -/
 
 public section
@@ -134,6 +136,18 @@ theorem bytesToBitsBE_lt_iff_lt {X Y : List Byte} (hlength : X.length = Y.length
       exact (hpre (byteBitsBE x)).trans ((ih hlength).trans List.lex_cons_iff.symm)
     · exact iff_of_false (not_lt_of_gt (happ hgt _ _)) (not_lt_of_gt (List.Lex.rel hgt))
 
+/-- Big-endian bit serialization `bytesToBitsBE` is injective on byte lists. -/
+theorem bytesToBitsBE_injective : Function.Injective bytesToBitsBE := by
+  intro xs ys h
+  have hlen : xs.length = ys.length := by
+    have hl := congrArg List.length h
+    simp only [length_bytesToBitsBE] at hl
+    omega
+  rcases lt_trichotomy xs ys with hlt | rfl | hgt
+  · exact absurd (h ▸ (bytesToBitsBE_lt_iff_lt hlen).mpr hlt) (lt_irrefl _)
+  · rfl
+  · exact absurd (h ▸ (bytesToBitsBE_lt_iff_lt hlen.symm).mpr hgt) (lt_irrefl _)
+
 /-- Read at most eight big-endian bits as one byte. Missing low-order bits are not added; callers
 that require a full byte should supply an eight-bit chunk. -/
 def byteOfBitsBE (bits : List Bool) : Byte :=
@@ -176,6 +190,14 @@ def bitsToFixedBytesBE (n : ℕ) (bits : List Bool) : FixedBytes n := fun i =>
       simp [bitsToFixedBytesBE, List.drop_drop, Nat.mul_add, Nat.add_comm]
     simp only [hlist, bytesToBitsBE]
     rw [byteBitsBE_byteOfBitsBE _ (by simp [h8]), ih _ hdrop, List.take_append_drop]
+
+/-- Splitting the big-endian bit serialization of `x : FixedBytes n` back into `n` bytes recovers
+`x` identically. -/
+@[simp] theorem bitsToFixedBytesBE_bytesToBitsBE (n : ℕ) (x : FixedBytes n) :
+    bitsToFixedBytesBE n (bytesToBitsBE x.toList) = x := by
+  have hbits := bytesToBitsBE_bitsToFixedBytesBE n (bytesToBitsBE x.toList)
+    (by simp only [length_bytesToBitsBE, FixedBytes.length_toList])
+  exact List.ofFn_injective (bytesToBitsBE_injective hbits)
 
 /-- Encode a natural number as exactly `n` big-endian bytes, retaining its low `8n` bits. -/
 def natToFixedBytesBE (n value : ℕ) : FixedBytes n := fun i =>

@@ -151,16 +151,6 @@ def readForgery (out : List Bool) : Forgery :=
       (bitsToFixedBytesBE (sig.length / 8) sig).toList⟩
   else ⟨[], [], []⟩
 
-private theorem decodeBytes_encode (bytes : List Byte) :
-    (bitsToFixedBytesBE bytes.length (bytesToBitsBE bytes)).toList = bytes := by
-  let out := (bitsToFixedBytesBE bytes.length (bytesToBitsBE bytes)).toList
-  have hl : out.length = bytes.length := FixedBytes.length_toList _
-  have bits := bytesToBitsBE_bitsToFixedBytesBE bytes.length _ (length_bytesToBitsBE bytes)
-  rcases lt_trichotomy out bytes with h | h | h
-  · exact absurd (bits ▸ (bytesToBitsBE_lt_iff_lt hl).2 h) (lt_irrefl _)
-  · exact h
-  · exact absurd (bits ▸ (bytesToBitsBE_lt_iff_lt hl.symm).2 h) (lt_irrefl _)
-
 /-- Every message, context and byte signature is representable by a controller output. -/
 theorem readForgery_encoded (f : Forgery) :
     readForgery (delimit f.message ++ delimit (bytesToBitsBE f.context) ++
@@ -173,7 +163,15 @@ theorem readForgery_encoded (f : Forgery) :
     undelimit_delimit_append, length_bytesToBitsBE, length_bytesToBitsBE]
   have div (n : ℕ) : 8 * n / 8 = n := by omega
   simp only [dvd_mul_right, and_self, ite_true, Forgery.mk.injEq, true_and]
-  constructor <;> rw [div, decodeBytes_encode]
+  constructor
+  · rw [div]
+    simpa only [FixedBytes.toList_ofListExact] using
+      congrArg FixedBytes.toList
+        (bitsToFixedBytesBE_bytesToBitsBE _ (FixedBytes.ofListExact ctx rfl))
+  · rw [div]
+    simpa only [FixedBytes.toList_ofListExact] using
+      congrArg FixedBytes.toList
+        (bitsToFixedBytesBE_bytesToBitsBE _ (FixedBytes.ofListExact sig rfl))
 
 /-- One retained finite classical machine, clock and active device width. Its output is
 interpreted by `readForgery`. Private fair coins and quantum measurements may drive its

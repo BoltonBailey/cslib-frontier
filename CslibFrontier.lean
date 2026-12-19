@@ -1230,6 +1230,7 @@ public import CslibFrontier.Crypto.Computational.GPVIBE.IBEEager
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Occurrences
 public import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RefreshPhysicalSlots
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Bytes
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.Table
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.CoordinateTransform
 public import CslibFrontier.Foundations.Data.BitString.List.ZModTwo
@@ -7569,6 +7570,7 @@ public import CslibFrontier.Computability.Communication.MerlinArthur.Defs
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.B2Core
 public import CslibFrontier.Computability.Kolmogorov.SingleTape
 public import CslibFrontier.Foundations.Data.List.TakeQuantifiers
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitVec
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.SinglePoint
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CoordinateSelection
 public import CslibFrontier.Computability.PCP.Approximation.Hastad.Reduction
