@@ -14,14 +14,12 @@ import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.MapRel
 /-!
 # Core and Pre-Tick Fast-Mode Invariants for `SuccinctWhpModel.State`
 
-This module defines the intermediate fast-mode invariants (`CoreFastInv`, `PreOvermarsBucketInv`,
-`ValidEpochStagePreTick`) shared across `overmarsStep`, `fastDelete`, `fastInsert`, and
-`epochTick`, together with conversion and field-congruence lemmas.
+The fast-mode updates preserve `CoreFastInv` from `SuccinctWhpModel.Valid`. This module
+relaxes the two extra fields of `ValidFastState` at the intermediate steps of `fastDelete`
+and `fastInsert`, before `overmarsStep` and `epochTick` restore the full bounds.
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.SuccinctWhp.CoreFastInv`: all fields of `ValidFastState` except
-  `overmars_valid` and `stage_valid`.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.PreOvermarsBucketInv`: relaxed per-bucket Overmars
   invariant immediately prior to `overmarsStep`.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.ValidEpochStagePreTick`: relaxed epoch-stage
@@ -29,8 +27,7 @@ This module defines the intermediate fast-mode invariants (`CoreFastInv`, `PreOv
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.SuccinctWhp.ValidFastState.toCore`,
-  `CoreFastInv.toValidFastState`, `OvermarsBucketInv.toPre`, `ValidEpochStage.toPreTick`:
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.OvermarsBucketInv.toPre`, `ValidEpochStage.toPreTick`:
   conversions between full and pre-step invariants.
 * `Cslib.DataStructure.Dictionary.SuccinctWhp.keyValAt_eq_of_fields`,
   `fpAt_eq_of_fields`, `rKeyAt_eq_of_fields`, `OvermarsBucketInv.of_eq_on`,
@@ -43,98 +40,6 @@ namespace Cslib.DataStructure.Dictionary.SuccinctWhp
 
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.FeistelQuotient
-open Finset
-open scoped BigOperators
-
-/-- Core fast-state invariant (all fields of `ValidFastState` except `overmars_valid` and
-`stage_valid`), shared across intermediate pre-`overmarsStep` and pre-`epochTick` states. -/
-structure CoreFastInv (c U V n_max : ℕ) (θ : SeedWhp c U n_max)
-    (fs : FastState) (dict : State U) : Prop where
-  hth : whpThreshold c ≤ n_max
-  curEp_or : fs.curEp = 0 ∨ fs.curEp = 1
-  epochClock_lt : fs.epochClock < qEpochWhp n_max
-  rebStage_le : fs.rebStage ≤ 5
-  rebCollision_zero : fs.rebCollision = 0
-  qv_global : ∀ p, fs.quotArr p < 2 ^ quotBitsWhp U n_max ∧ fs.valArr p < max V 1
-  bktCount_le : ∀ b < numBucketsWhp n_max, fs.bktCount b ≤ totalLocalCoordsWhp n_max
-  bktCount_ge_zero : ∀ b, numBucketsWhp n_max ≤ b → fs.bktCount b = 0
-  locState_active : ∀ b < numBucketsWhp n_max, ∀ loc < fs.bktCount b,
-    1 ≤ fs.locState b loc ∧ fs.locState b loc ≤ 3
-  locState_inactive : ∀ b loc, ¬(b < numBucketsWhp n_max ∧ loc < fs.bktCount b) →
-    fs.locState b loc = 0
-  active_item : ∀ b < numBucketsWhp n_max, ∀ loc < fs.bktCount b,
-    let kv := fs.keyValAt c U n_max θ.bkt b loc
-    kv < U ∧
-    feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) kv = b ∧
-    keyQuotient (bWhp n_max) kv = fs.quotArr (fs.physSlot n_max b loc) ∧
-    fs.valArr (fs.physSlot n_max b loc) < V
-  quot_inj : ∀ b < numBucketsWhp n_max, ∀ l₁ < fs.bktCount b, ∀ l₂ < fs.bktCount b,
-    fs.quotArr (fs.physSlot n_max b l₁) = fs.quotArr (fs.physSlot n_max b l₂) → l₁ = l₂
-  dict_map : ∀ u : Fin U,
-    let b := feistelBucket (bWhp n_max) (bktHash c U n_max θ.bkt) u.val
-    let q := keyQuotient (bWhp n_max) u.val
-    (dict u = none ↔ ∀ loc < fs.bktCount b, fs.quotArr (fs.physSlot n_max b loc) ≠ q) ∧
-    (∀ v, dict u = some v ↔
-      ∃ loc < fs.bktCount b,
-        fs.quotArr (fs.physSlot n_max b loc) = q ∧
-        fs.valArr (fs.physSlot n_max b loc) = v)
-  poolFreeTop_le : fs.poolFreeTop ≤ poolSizeWhp n_max
-  backPtr_valid : ∀ b < numBucketsWhp n_max, ∀ k < fs.bktCount b - capFrontWhp n_max,
-    fs.backPtr b k < poolSizeWhp n_max ∧
-    fs.poolOwner (fs.backPtr b k) = b * capBackWhp n_max + k
-  freeStack_lt : ∀ j < fs.poolFreeTop, fs.poolFreeStack j < poolSizeWhp n_max
-  backPtr_inj : ∀ b₁ < numBucketsWhp n_max, ∀ k₁ < fs.bktCount b₁ - capFrontWhp n_max,
-    ∀ b₂ < numBucketsWhp n_max, ∀ k₂ < fs.bktCount b₂ - capFrontWhp n_max,
-      fs.backPtr b₁ k₁ = fs.backPtr b₂ k₂ → b₁ = b₂ ∧ k₁ = k₂
-  freeStack_inj : ∀ j₁ < fs.poolFreeTop, ∀ j₂ < fs.poolFreeTop,
-    fs.poolFreeStack j₁ = fs.poolFreeStack j₂ → j₁ = j₂
-  back_free_disj : ∀ b < numBucketsWhp n_max, ∀ k < fs.bktCount b - capFrontWhp n_max,
-    ∀ j < fs.poolFreeTop, fs.backPtr b k ≠ fs.poolFreeStack j
-  pool_conservation : fs.poolFreeTop +
-    ∑ b ∈ range (numBucketsWhp n_max), (fs.bktCount b - capFrontWhp n_max) = poolSizeWhp n_max
-  roles_valid : ∀ b < numBucketsWhp n_max,
-    fs.liveRole b < 3 ∧ fs.overmarsRole b < 3 ∧ fs.liveRole b ≠ fs.overmarsRole b
-  bktSalt_lt : ∀ b < numBucketsWhp n_max, fs.bktSalt b < sMaxWhp c n_max
-  live_fp_inj : ∀ b < numBucketsWhp n_max, ∀ l₁ < fs.bktCount b, ∀ l₂ < fs.bktCount b,
-    inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) (fs.locState b l₁) = true →
-    inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) (fs.locState b l₂) = true →
-    fs.fpAt c U n_max θ (fs.bktSalt b) b l₁ = fs.fpAt c U n_max θ (fs.bktSalt b) b l₂ →
-    l₁ = l₂
-  live_valid : ∀ b < numBucketsWhp n_max,
-    ∃ liveMap,
-      ValidWhpSlice n_max (fs.liveInsCount b) (fs.slices (fs.liveSliceIdx b)) liveMap ∧
-      SliceMapRel (fs.fpAt c U n_max θ (fs.bktSalt b) b)
-        (fun loc => inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) (fs.locState b loc) = true)
-        (fs.bktCount b) liveMap
-  rKey_buf_inj : ∀ b₁ < numBucketsWhp n_max, ∀ l₁ < fs.bktCount b₁,
-    ∀ b₂ < numBucketsWhp n_max, ∀ l₂ < fs.bktCount b₂,
-      2 ≤ fs.locState b₁ l₁ → 2 ≤ fs.locState b₂ l₂ →
-      fs.rKeyAt c U n_max θ b₁ l₁ = fs.rKeyAt c U n_max θ b₂ l₂ →
-      b₁ = b₂ ∧ l₁ = l₂
-  bufCur_valid :
-    (fs.buf fs.curEp).itemAlloc ≤ 2 * sMaxWhp c n_max ∧
-    (fs.buf fs.curEp).nodeAlloc ≤ 1 + cTabWhp c * (fs.buf fs.curEp).itemAlloc ∧
-    ∃ curMap,
-      ValidBufTrie (cTabWhp c) (bCharWhp n_max) (fs.buf fs.curEp) curMap ∧
-      BufMapRel (numBucketsWhp n_max) (2 + fs.curEp) fs.bktCount fs.locState
-        (fs.rKeyAt c U n_max θ) curMap
-  bufOld_valid :
-    if fs.rebStage ≤ 3 then
-      (fs.buf fs.oldEp).itemAlloc ≤ 2 * sMaxWhp c n_max ∧
-      (fs.buf fs.oldEp).nodeAlloc ≤ 1 + cTabWhp c * (fs.buf fs.oldEp).itemAlloc ∧
-      ∃ oldMap,
-        ValidBufTrie (cTabWhp c) (bCharWhp n_max) (fs.buf fs.oldEp) oldMap ∧
-        BufMapRel (numBucketsWhp n_max) (2 + fs.oldEp) fs.bktCount fs.locState
-          (fs.rKeyAt c U n_max θ) oldMap
-    else if fs.rebStage = 4 then
-      (∀ b < numBucketsWhp n_max, ∀ loc < fs.bktCount b, fs.locState b loc ≠ 2 + fs.oldEp) ∧
-      ClearableBufTrie (fs.buf fs.oldEp) ∧
-      (fs.buf fs.oldEp).nodeAlloc ≤ 1 + cTabWhp c * (2 * sMaxWhp c n_max)
-    else
-      (∀ b < numBucketsWhp n_max, ∀ loc < fs.bktCount b, fs.locState b loc ≠ 2 + fs.oldEp) ∧
-      ValidBufTrie (cTabWhp c) (bCharWhp n_max) (fs.buf fs.oldEp) (fun _ => none) ∧
-      (fs.buf fs.oldEp).nodeAlloc = 1 ∧
-      (fs.buf fs.oldEp).itemAlloc = 0
 
 /-- Relaxed per-bucket Overmars invariant immediately prior to `overmarsStep` on bucket `b`. -/
 @[expose] def PreOvermarsBucketInv (c U n_max : ℕ) (θ : SeedWhp c U n_max)
@@ -222,24 +127,6 @@ theorem CoreFastInv.injOn_keyValAt {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
   intro i hi j hj heq
   exact hc.quot_inj b hb i hi j hj ((hc.active_item b hb i hi).2.2.1.symm.trans
     (heq ▸ (hc.active_item b hb j hj).2.2.1))
-
-theorem ValidFastState.toCore {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
-    {fs : FastState} {dict : State U} (hv : ValidFastState c U V n_max θ fs dict) :
-    CoreFastInv c U V n_max θ fs dict :=
-  let ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19,
-    f20, f21, f22, f23, f24, _, f25, f26, f27, _⟩ := hv
-  ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19,
-    f20, f21, f22, f23, f24, f25, f26, f27⟩
-
-theorem CoreFastInv.toValidFastState {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
-    {fs : FastState} {dict : State U} (hc : CoreFastInv c U V n_max θ fs dict)
-    (hom : ∀ b < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ fs b)
-    (hst : ValidEpochStage c U n_max θ fs) :
-    ValidFastState c U V n_max θ fs dict :=
-  let ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19,
-    f20, f21, f22, f23, f24, f25, f26, f27⟩ := hc
-  ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19,
-    f20, f21, f22, f23, f24, hom, f25, f26, f27, hst⟩
 
 theorem OvermarsBucketInv.toPre {c U n_max : ℕ} {θ : SeedWhp c U n_max}
     {fs : FastState} {b : ℕ} (h : OvermarsBucketInv c U n_max θ fs b) :

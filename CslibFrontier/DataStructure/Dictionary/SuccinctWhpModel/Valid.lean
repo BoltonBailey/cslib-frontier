@@ -16,13 +16,15 @@ import Mathlib.Tactic.Ring
 # Pure Deamortized WHP Succinct Dynamic Dictionary: Invariants and Query Correctness
 
 This module defines the fast-mode and whole-dictionary representation invariants
-(`OvermarsBucketInv`, `ValidFastState`, `ValidWhpState`) and proves initialization validity
-(`whpInitPure_spec`) and exact lookup correctness (`fastFindLoc_spec`, `fastQuery_spec`).
+(`CoreFastInv`, `OvermarsBucketInv`, `ValidFastState`, `ValidWhpState`) and proves initialization
+validity (`whpInitPure_spec`) and exact lookup correctness (`fastFindLoc_spec`, `fastQuery_spec`).
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.SuccinctWhp.OvermarsBucketInv`, `ValidFastState`,
-  `ValidWhpState`: pure representation invariants across `.small`, `.fast`, and `.fallback` modes.
+* `Cslib.DataStructure.Dictionary.SuccinctWhp.CoreFastInv`: the fast-mode representation shared
+  by intermediate and completed states.
+* `OvermarsBucketInv`, `ValidFastState`, `ValidWhpState`: pure representation invariants across
+  `.small`, `.fast`, and `.fallback` modes.
 
 ## Main results
 
@@ -143,8 +145,9 @@ theorem BufMapRel.empty_of_not (M tag : ℕ) (bktCnt : ℕ → ℕ) (locSt rKeyO
         (fun loc => inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) (fs.locState b loc) = true)
         (fs.overmarsCursor b) omMap)
 
-/-- Complete deterministic invariant of `FastState` valid for **every** static seed `θ`. -/
-structure ValidFastState (c U V n_max : ℕ) (θ : SeedWhp c U n_max)
+/-- The dictionary representation, memory layout and live lookups that remain valid even
+between rebuilding a bucket and ticking the epoch clock. -/
+structure CoreFastInv (c U V n_max : ℕ) (θ : SeedWhp c U n_max)
     (fs : FastState) (dict : State U) : Prop where
   hth : whpThreshold c ≤ n_max
   curEp_or : fs.curEp = 0 ∨ fs.curEp = 1
@@ -202,7 +205,6 @@ structure ValidFastState (c U V n_max : ℕ) (θ : SeedWhp c U n_max)
       SliceMapRel (fs.fpAt c U n_max θ (fs.bktSalt b) b)
         (fun loc => inLiveTree fs.rebStage fs.oldEp (fs.rebDoneFlag b) (fs.locState b loc) = true)
         (fs.bktCount b) liveMap
-  overmars_valid : ∀ b < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ fs b
   rKey_buf_inj : ∀ b₁ < numBucketsWhp n_max, ∀ l₁ < fs.bktCount b₁,
     ∀ b₂ < numBucketsWhp n_max, ∀ l₂ < fs.bktCount b₂,
       2 ≤ fs.locState b₁ l₁ → 2 ≤ fs.locState b₂ l₂ →
@@ -232,6 +234,14 @@ structure ValidFastState (c U V n_max : ℕ) (θ : SeedWhp c U n_max)
       ValidBufTrie (cTabWhp c) (bCharWhp n_max) (fs.buf fs.oldEp) (fun _ => none) ∧
       (fs.buf fs.oldEp).nodeAlloc = 1 ∧
       (fs.buf fs.oldEp).itemAlloc = 0
+
+/-- Complete deterministic invariant of `FastState` valid for **every** static seed `θ`. -/
+structure ValidFastState (c U V n_max : ℕ) (θ : SeedWhp c U n_max)
+    (fs : FastState) (dict : State U) : Prop
+    extends toCore : CoreFastInv c U V n_max θ fs dict where
+  /-- Each bucket satisfies the shadow-rebuild invariant after its update. -/
+  overmars_valid : ∀ b < numBucketsWhp n_max, OvermarsBucketInv c U n_max θ fs b
+  /-- The current epoch satisfies its stage-specific cursor and buffer bounds. -/
   stage_valid : ValidEpochStage c U n_max θ fs
 
 /-- Combined representation invariant for `WhpDictState` across all `n_max`. -/

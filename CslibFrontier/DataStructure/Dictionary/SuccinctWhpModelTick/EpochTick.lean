@@ -94,7 +94,7 @@ theorem epochTick_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     have hinL_roll (df : ℕ → ℕ) (b st : ℕ) :
         inLiveTree 0 fs1.curEp (df b) st = inLiveTree 5 fs1.oldEp (df b) st := by
       simp [inLiveTree]
-    refine CoreFastInv.toValidFastState ?_ ?_ ?_
+    refine { toCore := ?_, overmars_valid := ?_, stage_valid := ?_ }
     · exact
         { hc1 with
           curEp_or := FastState.oldEp_or hc1.curEp_or
@@ -124,8 +124,10 @@ theorem epochTick_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
         rw [hold'_eq, hinL_roll, hs5]
     · simp only [ValidEpochStage, ↓reduceIte]
       exact ⟨Nat.zero_le _, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-  · exact CoreFastInv.toValidFastState
-      { hc1 with epochClock_lt := Nat.lt_of_not_le hroll } hom1 hstg1
+  · exact
+      { toCore := { hc1 with epochClock_lt := Nat.lt_of_not_le hroll }
+        overmars_valid := hom1
+        stage_valid := hstg1 }
 
 
 end Cslib.DataStructure.Dictionary.SuccinctWhp
