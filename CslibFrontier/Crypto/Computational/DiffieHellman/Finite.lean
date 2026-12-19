@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -54,6 +55,8 @@ groups are in `CslibFrontier/Crypto/Computational/DiscreteLog.lean` and
   `ZMod q` (that is, `g` has order `q`), CDH advantage is at most the DDH advantage of `cdhToDDH`
   plus `1 / q`. Its two one-sided parts, `ddhRealExperiment_cdhToDDH` and
   `probability_ddhRandomExperiment_cdhToDDH_le`, average over a setup law separately.
+* `Cslib.Crypto.advantage_ddhReal_ddhRandomExact_le`: approximate-sampling bridge for DDH
+  reductions whose distinguisher `D` approximates an exact simulator `D₀` pointwise within `ε`.
 
 ## References
 
@@ -262,5 +265,32 @@ theorem cdhAdvantage_le_ddhAdvantage_cdhToDDH_add
   cast_linarith
 
 end Bounds
+
+/-- Generic approximate-sampling bridge for DDH reductions: if `D₀` matches `realGame` on real DDH
+triples and `D` stays within `ε` of `D₀` pointwise on every triple `(u, v, z)`, then `realGame`
+is within `ddhAdvantage q g D + 2 * ε` of `ddhRandomExperiment q g D₀`. -/
+theorem advantage_ddhReal_ddhRandomExact_le {G : Type} [AddCommGroup G] {q : ℕ} [NeZero q]
+    [Module (ZMod q) G] (g : G) (realGame : Game) (D D₀ : G → G → G → ProbComp Bool) (ε : ℝ≥0)
+    (hrealEq : ProbComp.eval (ddhRealExperiment q g D₀) = realGame)
+    (hclose : ∀ u v z, Game.advantage (ProbComp.eval (D u v z)) (ProbComp.eval (D₀ u v z)) ≤ ε) :
+    Game.advantage realGame (ProbComp.eval (ddhRandomExperiment q g D₀)) ≤
+      ddhAdvantage q g D + 2 * ε := by
+  have hreal : Game.advantage realGame (ProbComp.eval (ddhRealExperiment q g D)) ≤ ε := by
+    rw [Game.advantage_comm, ← hrealEq, eval_ddhRealExperiment, eval_ddhRealExperiment,
+      ← Game.closeTo_iff_advantage_le]
+    peel_binds a b
+    exact Game.closeTo_iff_advantage_le.mpr (hclose _ _ _)
+  have hrand : Game.advantage (ProbComp.eval (ddhRandomExperiment q g D))
+      (ProbComp.eval (ddhRandomExperiment q g D₀)) ≤ ε := by
+    rw [eval_ddhRandomExperiment, eval_ddhRandomExperiment, ← Game.closeTo_iff_advantage_le]
+    peel_binds a b c
+    exact Game.closeTo_iff_advantage_le.mpr (hclose _ _ _)
+  have htri : Game.advantage realGame (ProbComp.eval (ddhRandomExperiment q g D₀)) ≤
+      ε + ddhAdvantage q g D + ε := by
+    simp only [ddhAdvantage, Experiment.advantage]
+    game_trans [ProbComp.eval (ddhRealExperiment q g D),
+      ProbComp.eval (ddhRandomExperiment q g D)]
+      using [hreal, le_rfl, hrand]
+  exact htri.trans_eq (by ring)
 
 end Cslib.Crypto

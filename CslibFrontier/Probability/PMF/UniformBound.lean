@@ -30,6 +30,8 @@ bounds over nonempty finite types into `ℝ≥0∞` expectation and outer-measur
 * `Cslib.Probability.PMF.tsum_uniformOfFintype_le_of_sum_le`: converts
   `(∑ a : α, f a) ≤ C * Fintype.card α` into
   `(∑' a : α, PMF.uniformOfFintype α a * (f a : ℝ≥0∞)) ≤ (C : ℝ≥0∞)`.
+* `Cslib.Probability.PMF.tsum_uniformOfFintype_add`: exact `ℝ≥0∞` uniform-expectation identity
+  `∑' a, PMF.uniformOfFintype α a * ↑(f a + c) = ↑(|α|⁻¹ * ∑ a, f a + c)`.
 * `Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_div`: converts
   `B * (Finset.univ.filter P).card ≤ A * Fintype.card α` into
   `(PMF.uniformOfFintype α).toOuterMeasure {a : α | P a} ≤ (A : ℝ≥0∞) / (B : ℝ≥0∞)`.
@@ -52,7 +54,19 @@ public section
 
 namespace Cslib.Probability.PMF
 
-open scoped BigOperators ENNReal
+open scoped BigOperators ENNReal NNReal
+
+/-- Uniform-expectation sum identity over a nonempty finite type for `CloseTo.bind_right_tsum`. -/
+theorem tsum_uniformOfFintype_add {α : Type*} [Fintype α] [Nonempty α] (f : α → ℝ≥0) (c : ℝ≥0) :
+    (∑' a : α, (PMF.uniformOfFintype α) a * ((f a + c : ℝ≥0) : ℝ≥0∞)) =
+      (((Fintype.card α : ℝ≥0)⁻¹ * ∑ a : α, f a + c : ℝ≥0) : ℝ≥0∞) := by
+  have hcardNe : (Fintype.card α : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  rw [tsum_fintype]
+  simp only [PMF.uniformOfFintype_apply, ← ENNReal.coe_natCast, ← ENNReal.coe_inv hcardNe,
+    ← ENNReal.coe_mul]
+  norm_cast
+  rw [← Finset.mul_sum, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+    mul_add, ← mul_assoc, inv_mul_cancel₀ hcardNe, one_mul]
 
 /-- Convert a natural-number sum bound `(∑ a : α, f a) ≤ C * Fintype.card α` over a nonempty finite
 type `α` into an `ℝ≥0∞` expectation bound under `PMF.uniformOfFintype α`. -/

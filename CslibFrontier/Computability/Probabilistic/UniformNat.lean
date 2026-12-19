@@ -35,6 +35,8 @@ internalization.
 * `Turing.MultiTapeTM.ComputableInPolyTime.sampleBinaryNat`: sample a computed bit width.
 * `Cslib.Probability.isPPTOn_sampleModNat`: approximately uniform residues, for a computed bit width
   and modulus.
+* `Cslib.Probability.computableInPolyTime_natCast_zmod`: reducing a polytime binary natural number
+  modulo a fixed `q` into any `ZMod q` encoding.
 * `Cslib.Probability.isPPTOn_sampleDyadicIndex`: exact uniform sampling in the dyadic range.
 * `Cslib.Probability.isPPTOn_sampleBoundedIndex`: capped sampling with a rejection sentinel.
 * `Cslib.Probability.isPPTOn_sampleDyadicCoin`: exact capped dyadic probabilities.
@@ -137,5 +139,28 @@ theorem isPPTOn_sampleModNat {α : Type} {input : α ↪ List Bool} {width modul
   unfold sampleModNat
   exact (ComputableInPolyTime.sampleBinaryNat hwidth).map_with
     (ComputableInPolyTime.binary_mod' (by fun_prop) (by fun_prop))
+
+/-- Reducing a polynomial-time binary natural number modulo a fixed modulus `q` and encoding in
+`encZ` is computable in polynomial time (binary division modulo `q`, then finite lookup on
+`Fin q`). -/
+@[fun_prop] theorem computableInPolyTime_natCast_zmod {α : Type} {encIn : α ↪ List Bool}
+    {q : ℕ} [NeZero q] (encZ : ZMod q ↪ List Bool) {f : α → ℕ}
+    (hf : ComputableInPolyTime f encIn encNat) :
+    ComputableInPolyTime (fun a => (f a : ZMod q)) encIn encZ := by
+  let encFinNat : Fin q ↪ List Bool :=
+    ⟨fun i => encNat i.val, fun _ _ h => Fin.ext (encNat.injective h)⟩
+  have hmodNat : ComputableInPolyTime (fun a => f a % q) encIn encNat :=
+    ComputableInPolyTime.binary_mod' hf (ComputableInPolyTime.const q)
+  have hmodFin : ComputableInPolyTime
+      (fun a => (⟨f a % q, Nat.mod_lt (f a) (NeZero.pos q)⟩ : Fin q)) encIn encFinNat :=
+    ⟨hmodNat.exists_bounds⟩
+  have hcast : ComputableInPolyTime (fun i : Fin q => (i.val : ZMod q)) encFinNat encZ :=
+    ComputableInPolyTime.of_finite _
+  have hcomp := hcast.comp hmodFin
+  have heq : (fun a => (f a : ZMod q)) =
+      (fun i : Fin q => (i.val : ZMod q)) ∘
+        fun a => (⟨f a % q, Nat.mod_lt (f a) (NeZero.pos q)⟩ : Fin q) :=
+    funext fun a => (ZMod.natCast_mod (f a) q).symm
+  rwa [heq]
 
 end Cslib.Probability

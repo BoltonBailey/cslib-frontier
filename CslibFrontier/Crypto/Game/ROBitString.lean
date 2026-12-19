@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.CloseTo.RandomOracle
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
@@ -47,13 +48,14 @@ helpers shared across concrete ROM protocol security proofs.
 
 * `eval_sampleBits`, `map_ofList_uniformList`, `map_splitBits_uniformList`: exact uniformity of
   `sampleBits` and fixed-width prefix/pair projections of `BitString.uniformList w`.
-* `eval_roHandler`: evaluation equivalence between `roHandler` and `roDistHandler`.
+* `eval_roHandler`, `runWith_roDistHandler_lookup_congr`: evaluation equivalence between `roHandler`
+  and `roDistHandler`, and output-marginal invariance under `List.lookup`-equivalent caches.
 * `coe_nat_div_eq_mul_inv`, `coe_nat_div_pow_eq_mul_inv`: `ℝ≥0` to `ℝ≥0∞` division coercions.
 * `closeTo_drop_cache_entries`, `closeTo_drop_cache_entry`, `closeTo_drop_two_cache_entries`:
   `CloseTo` bounds for dropping secret-keyed initial entries from a lazy-RO cache against a
   `qMax`-query program.
-* `ro_bind_check_le_with_init`: forgery/postprocessing bound in the lazy ROM when verification
-  inspects the final cache after running a `qMax`-query program from secret-keyed initial entries.
+* `ro_bind_check_le_with_init`, `ro_prefix_target_search_le`: forgery/postprocessing bound in the
+  lazy ROM from secret-keyed initial entries, and `(qMax + 1) / 2 ^ m` prefix-target search bound.
 * `computable_ofList`, `computable_bitString_add`, `computable_bitString_append`,
   `isPPTOn_sampleBits`, `isPPTOn_runState_roHandler`: fixed-parameter polynomial-time and
   `IsPPTOn` certificates for `BitString` operations, `sampleBits`, and `roHandler` execution.
@@ -183,6 +185,16 @@ private theorem runWith_roDistHandler_eq_answer (w : ℕ) {α : Type}
       simp only [pure, PMF.pure_map]
   have hfst : Prod.fst ∘ Prod.map (@id α) cacheOfList = Prod.fst := rfl
   simpa only [PMF.map_comp, hfst] using congrArg (PMF.map Prod.fst) hmap
+
+/-- Running `roDistHandler w` from two initial caches with identical `List.lookup` maps produces
+the exact same output marginal. -/
+theorem runWith_roDistHandler_lookup_congr (w : ℕ) {α : Type}
+    (prog : FunctionOracleComp Unit α) {c₁ c₂ : List (List Bool × List Bool)}
+    (h : ∀ x, c₁.lookup x = c₂.lookup x) :
+    (ProbOracleComp.runWith (roDistHandler w) prog c₁).map Prod.fst =
+      (ProbOracleComp.runWith (roDistHandler w) prog c₂).map Prod.fst := by
+  rw [runWith_roDistHandler_eq_answer, runWith_roDistHandler_eq_answer,
+    show cacheOfList c₁ = cacheOfList c₂ from funext fun q => h q.2]
 
 /-- Coercion of `q / d` in `ℝ≥0` to `ℝ≥0∞` as `q * d⁻¹` for nonzero `d : ℕ`. -/
 theorem coe_nat_div_eq_mul_inv {q d : ℕ} (hd : d ≠ 0) :
@@ -384,6 +396,92 @@ theorem ro_bind_check_le_with_init {α β : Type} [Fintype α] [Nonempty α] (w 
   simpa only [roCheckVal, PMF.bind_apply, List.not_mem_nil, false_and, exists_false, ↓reduceIte,
     List.nil_append] using
     ro_bind_check_le_with_init_aux w init check pred hsub hinit hmiss hQ []
+
+private theorem uniformList_hit_target_le {w m : ℕ} (hmw : m ≤ w) (target : BitString m) :
+    ((BitString.uniformList w).map fun raw => decide (BitString.ofList m raw = target)) true ≤
+      (2 ^ m : ℝ≥0∞)⁻¹ := by
+  change ((BitString.uniformList w).map
+    ((fun x => decide (x = target)) ∘ BitString.ofList m)) true ≤ _
+  simp only [← PMF.map_comp, map_ofList_uniformList hmw, PMF.map_decide_eq_apply_true,
+    PMF.uniformOfFintype_apply, BitString.card, Nat.cast_pow, Nat.cast_ofNat, le_rfl]
+
+private theorem tsum_uniformList_hit_target_le {w m : ℕ} (hmw : m ≤ w) (target : BitString m) :
+    (∑' v, (BitString.uniformList w) v *
+      (if BitString.ofList m v = target then (1 : ℝ≥0∞) else 0)) ≤ (2 ^ m : ℝ≥0∞)⁻¹ := by
+  convert uniformList_hit_target_le hmw target using 1
+  simp only [PMF.map_apply]
+  refine tsum_congr fun v => by by_cases hv : BitString.ofList m v = target <;> simp [hv]
+
+/-- **Lazy-ROM Prefix Target Search Bound:** starting from any cache `pre` containing no entry whose
+`m`-bit digest prefix equals `target`, any `qMax`-query ROM algorithm outputs a preimage `xStar`
+whose `m`-bit RO prefix hits `target` with probability at most `(qMax + 1) / 2 ^ m`. -/
+theorem ro_prefix_target_search_le (w m : ℕ) (hmw : m ≤ w) (target : BitString m)
+    {prog : FunctionOracleComp Unit (List Bool)} {qMax : ℕ} (hQ : prog.IsQueryBounded qMax) :
+    ∀ pre : List (List Bool × List Bool),
+      (∀ e ∈ pre, BitString.ofList m e.2 ≠ target) →
+      ((ProbOracleComp.runWith (roDistHandler w) prog pre).bind fun (xStar, cache) =>
+        ((roDistHandler w ((), xStar)).run cache).map fun (raw, _) =>
+          decide (BitString.ofList m raw = target)) true ≤
+        ((qMax + 1 : ℕ) : ℝ≥0∞) * (2 ^ m : ℝ≥0∞)⁻¹ := by
+  induction hQ with
+  | pure x k =>
+    intro pre hpre
+    simp only [ProbOracleComp.runWith_pure, PMF.pure_bind]
+    dsimp only [roDistHandler, StateT.run]
+    cases hlk : pre.lookup x with
+    | some v =>
+      rw [Cslib.memoize_of_some _ _ _ v hlk]
+      simp [hpre (x, v) (List.mem_of_lookup_eq_some hlk)]
+    | none =>
+      rw [Cslib.memoize_of_none _ _ _ hlk]
+      simp only [pmf_norm, PMF.map, Function.comp_def]
+      have hk : (1 : ℝ≥0∞) ≤ ((k + 1 : ℕ) : ℝ≥0∞) := by
+        exact_mod_cast Nat.succ_le_succ (Nat.zero_le k)
+      exact (uniformList_hit_target_le hmw target).trans
+        (by simpa only [one_mul] using mul_le_mul_of_nonneg_right hk zero_le)
+  | liftBind q cont k _ ih =>
+    intro pre hpre
+    rcases q with n | ⟨⟨⟩, xq⟩
+    · simp only [Sum.elim_inl, add_zero]
+      rw [← ProbOracleComp.sample_unifFin, ProbOracleComp.runWith_sample_bind, PMF.bind_bind,
+        PMF.bind_apply]
+      refine (tsum_le_tsum fun i => mul_le_mul_of_nonneg_left (ih i pre hpre) zero_le).trans ?_
+      rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+    · simp only [Sum.elim_inr]
+      change ((ProbOracleComp.runWith (roDistHandler w) (ProbOracleComp.query ((), xq) >>= cont)
+        pre).bind fun (xStar, cache) =>
+          ((roDistHandler w ((), xStar)).run cache).map fun (raw, _) =>
+            decide (BitString.ofList m raw = target)) true ≤ _
+      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.bind_bind]
+      dsimp only [roDistHandler]
+      cases hlk : pre.lookup xq with
+      | some v =>
+        rw [Cslib.memoize_of_some _ _ _ v hlk]
+        simp only [pmf_norm]
+        exact (ih v pre hpre).trans
+          (mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.le_succ (k + 1)) zero_le)
+      | none =>
+        rw [Cslib.memoize_of_none _ _ _ hlk]
+        simp only [pmf_norm, PMF.bind_apply]
+        have hstep : ∀ v, (BitString.uniformList w) v *
+            ((ProbOracleComp.runWith (roDistHandler w) (cont v) ((xq, v) :: pre)).bind
+              fun (xStar, cache) => ((roDistHandler w ((), xStar)).run cache).map
+                fun (raw, _) => decide (BitString.ofList m raw = target)) true ≤
+            (BitString.uniformList w) v * (if BitString.ofList m v = target then 1 else 0) +
+            (BitString.uniformList w) v * (((k + 1 : ℕ) : ℝ≥0∞) * (2 ^ m : ℝ≥0∞)⁻¹) := fun v => by
+          by_cases hv : BitString.ofList m v = target
+          · simp only [hv, ↓reduceIte, mul_one]
+            exact (mul_le_mul_of_nonneg_left (PMF.coe_le_one _ _) zero_le).trans
+              (by simpa only [mul_one] using le_self_add)
+          · simp only [hv, ↓reduceIte, mul_zero, zero_add]
+            exact mul_le_mul_of_nonneg_left (ih v ((xq, v) :: pre) fun e he =>
+              (List.mem_cons.mp he).elim (fun h => h ▸ hv) (hpre e)) zero_le
+        refine (tsum_le_tsum hstep).trans ?_
+        rw [Summable.tsum_add CompleteLattice.summable CompleteLattice.summable,
+          ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+        refine (add_le_add (tsum_uniformList_hit_target_le hmw target) le_rfl).trans_eq ?_
+        push_cast
+        ring
 
 /-! ### Section 4: Fixed-Parameter `ComputableInPolyTime` and `IsPPTOn` Certificates -/
 
