@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Composition.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.OTPrecomputation.Family
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.UniformGuess
 import CslibFrontier.Crypto.Protocols.MPC.RandomOTConcrete
@@ -20,7 +21,7 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UniformRelabel
@@ -140,10 +141,6 @@ section Core
 @[simp] theorem oracleRounds_otPrecompSchedule (k : ℕ) (R : Type) :
     (otPrecompSchedule k R).oracleRounds = 1 := rfl
 
-private theorem oracleCost_otPrecompSchedule (k : ℕ) (R : Type) (cost : Unit → ℕ) :
-    (otPrecompSchedule k R).oracleCost cost = cost () := by
-  simp [Schedule.oracleCost]
-
 /-- `otPrecompProtocol k R` incurs `0` private-coin samples and `cost ()` oracle cost on every
 input `x`. -/
 theorem isCostBounded_otPrecompProtocol_run (k : ℕ) (R : Type) [AddGroup R]
@@ -151,12 +148,12 @@ theorem isCostBounded_otPrecompProtocol_run (k : ℕ) (R : Type) [AddGroup R]
     (x : (i : Fin 2) → (batchOTSpec k R).Query () i) :
     OracleComp.IsCostBounded (Sum.elim coinCost fun r => cost r.1)
       ((otPrecompProtocol k R).run x) (cost ()) := by
-  have hc : ∀ i : Fin 2,
-      OracleComp.IsCostBounded coinCost ((otPrecompProtocol k R).sampleCoins i) 0 := fun i => by
-    rw [otPrecompProtocol_sampleCoins]
-    exact .pure _ 0
-  have h := (otPrecompProtocol k R).isCostBounded_run coinCost hc x cost
-  simpa only [oracleCost_otPrecompSchedule, MulZeroClass.mul_zero, zero_add] using h
+  have h := (otPrecompProtocol k R).isCostBounded_run coinCost
+    (fun i => by
+      rw [otPrecompProtocol_sampleCoins]
+      exact .pure _ 0) x cost
+  simpa only [Schedule.oracleCost, otPrecompSchedule, List.foldl_cons, List.foldl_nil,
+    MulZeroClass.mul_zero, zero_add, add_zero] using h
 
 /-- Closing `(otPrecompProtocol k R).run x` against `randomOTWorld k R` uses at most `2`
 uniform-sampling draws (coming solely from the single offline `randomOTWorld` query). -/
@@ -165,13 +162,9 @@ theorem isQueryBounded_run_otPrecompProtocol (k : ℕ) (R : Type) [AddGroup R]
     (ProbOracleComp.run ((otPrecompProtocol k R).run x)
       fun r => randomOTWorld k R r.1 r.2).IsQueryBounded 2 := by
   have : Nonempty R := ⟨0⟩
-  have hpriv : OracleComp.IsCostBounded (Sum.elim (fun _ => 1) (fun _ => 0))
-      ((otPrecompProtocol k R).run x) 0 :=
-    isCostBounded_otPrecompProtocol_run k R (fun _ => 1) (fun _ => 0) x
-  have hq1 : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (fun _ => 1))
-      ((otPrecompProtocol k R).run x) 1 :=
-    isCostBounded_otPrecompProtocol_run k R (fun _ => 0) (fun _ => 1) x
-  exact isQueryBounded_run_randomOTWorld hpriv hq1
+  exact isQueryBounded_run_randomOTWorld
+    (isCostBounded_otPrecompProtocol_run k R (fun _ => 1) (fun _ => 0) x)
+    (isCostBounded_otPrecompProtocol_run k R (fun _ => 0) (fun _ => 1) x)
 
 /-- Output-correctness failure game for `otPrecompProtocol`: succeeds iff the protocol outputs
 differ from `batchOTAnswer (x n)`. -/
@@ -208,20 +201,18 @@ theorem otPrecompOutputError_succWithin_of_oracleCloseTo {Resource : Type*} (k :
     (Within : ℕ → Resource → Unit → Prop) :
     Game.SuccWithin (otPrecompOutputErrorGame k R W x) Within (fun n _ => δ n) := by
   intro n _ adv _
-  have heval : CloseTo ((otPrecompProtocol (k n) (R n)).evalWith (randomOTWorld (k n) (R n)) (x n))
-      ((otPrecompProtocol (k n) (R n)).evalWith (W n) (x n)) (δ n : ℝ≥0∞) := by
-    simpa [oracleRounds_otPrecompSchedule] using
-      closeTo_evalWith_of_oracle (otPrecompProtocol (k n) (R n))
-        (randomOTWorld (k n) (R n)) (W n) (δ n) (hclose n) (x n)
   have hgame : CloseTo
       (otPrecompOutputErrorGame k R (fun m => randomOTWorld (k m) (R m)) x adv n)
       (otPrecompOutputErrorGame k R W x adv n) (δ n : ℝ≥0∞) := by
     open scoped Classical in
-    exact heval.map fun res => decide (res.2 ≠ batchOTAnswer (x n))
-  have hadv := (Game.closeTo_iff_advantage_le).mp hgame
-  rw [Game.advantage_comm] at hadv
-  have hle := Game.succProbability_le_add_of_advantage_le hadv
-  rwa [succProbability_otPrecompOutputErrorGame_ideal, zero_add] at hle
+    exact ((closeTo_evalWith_of_oracle (otPrecompProtocol (k n) (R n))
+      (randomOTWorld (k n) (R n)) (W n) (δ n) (hclose n) (x n)).mono
+      (by simp [oracleRounds_otPrecompSchedule])).map fun res =>
+        decide (res.2 ≠ batchOTAnswer (x n))
+  have hadv := Game.closeTo_iff_advantage_le.mp hgame
+  rwa [Game.succProbability_eq_zero_iff.mp
+    (succProbability_otPrecompOutputErrorGame_ideal k R x adv n), Game.advantage_pure_false_left]
+    at hadv
 
 /-- Online-view choice guessing game against a corrupted sender (`{0}`): receiver draws a uniform
 `Fin (k n) → Bool` choice string `c`, and the adversary `A n` receives party `0`'s full online
@@ -249,25 +240,23 @@ theorem otPrecompOutputError_succWithin_of_oracleCloseTo {Resource : Type*} (k :
       (Fin.cases (m n) (fun _ => c))).bind fun res =>
       (ProbComp.eval (A n (res.1 0))).map fun b' => decide (b' = c (j n))
 
-private theorem otPrecompSenderOnline_eq_ideal {k : ℕ} {R : Type} [AddGroup R] [Fintype R]
-    {α : Type} (x : (i : Fin 2) → (batchOTSpec k R).Query () i)
-    (f : PartyView ((batchOTSpec k R).Query ()) (fun _ => Unit) (otPrecompSchedule k R) 0 →
+private theorem evalWith_otPrecompProtocol_bind_view {k : ℕ} {R α : Type} [AddGroup R]
+    [Fintype R] (i : Fin 2) (x : (j : Fin 2) → (batchOTSpec k R).Query () j)
+    (f : PartyView ((batchOTSpec k R).Query ()) (fun _ => Unit) (otPrecompSchedule k R) i →
       PMF α) :
-    ((otPrecompProtocol k R).evalWith (randomOTWorld k R) x).bind (fun res => f (res.1 0)) =
-      (PMF.uniformOfFintype (Fin k → Bool → R)).bind fun r =>
-        (PMF.uniformOfFintype (Fin k → Bool)).bind fun d => f (otPrecompView0 (x 0) r d) := by
+    ((otPrecompProtocol k R).evalWith (randomOTWorld k R) x).bind (fun res => f (res.1 i)) =
+      (ProbComp.eval (otPrecompSim k R {i} (({i} : Finset (Fin 2)).restrict x)
+        (({i} : Finset (Fin 2)).restrict (batchOTAnswer x)))).bind fun v =>
+          f (v ⟨i, Finset.mem_singleton_self i⟩) := by
   have hreal : ((otPrecompProtocol k R).evalWith (randomOTWorld k R) x).bind
-        (fun res => f (res.1 0)) =
-      ((otPrecompProtocol k R).realJoint (randomOTWorld k R) {0} x).bind
-        fun res => f (res.1 ⟨0, Finset.mem_singleton_self 0⟩) := by
+        (fun res => f (res.1 i)) =
+      ((otPrecompProtocol k R).realJoint (randomOTWorld k R) {i} x).bind
+        fun res => f (res.1 ⟨i, Finset.mem_singleton_self i⟩) := by
     dsimp only [Protocol.realJoint]
     rw [PMF.bind_map]
     rfl
-  rw [hreal, ← perfectSemiHonestPrivate_otPrecomp k R {0} x, eval_idealJoint]
-  simp only [otPrecompSim, Finset.mem_singleton, Fin.reduceEq, ↓reduceDIte,
-    batchOTFunctionality, Functionality.ofDeterministic, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, PMF.pure_bind,
-    PMF.bind_bind, Finset.restrict]
+  rw [hreal, ← perfectSemiHonestPrivate_otPrecomp k R {i} x, eval_idealJoint]
+  simp [batchOTFunctionality, Functionality.ofDeterministic, pmf_norm]
 
 private theorem succProbability_uniformChoice_senderOnline {k : ℕ} {R β : Type}
     [AddGroup R] [Fintype R] [Fintype β] [Nonempty β] [DecidableEq β]
@@ -292,21 +281,19 @@ private theorem succProbability_uniformChoice_senderOnline {k : ℕ} {R β : Typ
           (PMF.uniformOfFintype (Fin k → Bool)).bind fun d =>
             (ProbComp.eval (A (otPrecompView0 m r d))).map fun b' => decide (b' = proj c)
     · refine congrArg (PMF.bind _) (funext fun c => ?_)
-      exact otPrecompSenderOnline_eq_ideal (Fin.cases m (fun _ => c))
-        fun v => (ProbComp.eval (A v)).map fun b' => decide (b' = proj c)
-    · trans (PMF.uniformOfFintype (Fin k → Bool → R)).bind fun r =>
-          (PMF.uniformOfFintype (Fin k → Bool)).bind fun d =>
-            (PMF.uniformOfFintype (Fin k → Bool)).bind fun c =>
-              (ProbComp.eval (A (otPrecompView0 m r d))).map fun b' => decide (b' = proj c)
-      · pmf_swap
-      · simp_rw [← hproj, PMF.bind_map]
-        rfl
+      have hx0 : (Fin.cases (motive := (batchOTSpec k R).Query ()) m fun _ => c) 0 = m := rfl
+      generalize (Fin.cases (motive := (batchOTSpec k R).Query ()) m fun _ => c) = x at hx0 ⊢
+      rw [evalWith_otPrecompProtocol_bind_view 0 x
+        fun v => (ProbComp.eval (A v)).map fun b' => decide (b' = proj c)]
+      simp only [otPrecompSim, Finset.mem_singleton, Fin.reduceEq, ↓reduceDIte,
+        ProbComp.eval_uniform, pmf_norm, Finset.restrict, hx0]
+    · rw [← hproj]
+      simp only [pmf_norm]
+      pmf_swap
   rw [h1]
-  refine Game.succProbability_bind_eq_of_support _ fun r _ =>
-    Game.succProbability_bind_eq_of_support _ fun d _ => ?_
-  simpa [PMF.pure_bind] using
-    Game.succProbability_bind_uniformOfFintype_decide_eq (PMF.pure ())
-      (fun _ : Unit => ProbComp.eval (A (otPrecompView0 m r d)))
+  exact Game.succProbability_bind_eq_of_support _ fun r _ =>
+    Game.succProbability_bind_uniformOfFintype_decide_eq _
+      fun d => ProbComp.eval (A (otPrecompView0 m r d))
 
 /-- Under `randomOTWorld`, party `0`'s full online view `(m, r, d)` is uniform and independent of
 `c`, so `otPrecompChoiceGuessGame` equals guessing a fresh uniform `Fin (k n) → Bool`. -/
@@ -375,30 +362,6 @@ full online `PartyView` (`c n, (), ((b, rb), u)`) and tries to predict `m (j n) 
       (Fin.cases m (fun _ => c n))).bind fun res =>
       (ProbComp.eval (A n (res.1 1))).map fun v' => decide (v' = m (j n) (!(c n (j n))))
 
-private theorem otPrecompReceiverOnline_eq_ideal {k : ℕ} {R : Type} [AddGroup R] [Fintype R]
-    {α : Type} (x : (i : Fin 2) → (batchOTSpec k R).Query () i)
-    (f : PartyView ((batchOTSpec k R).Query ()) (fun _ => Unit) (otPrecompSchedule k R) 1 →
-      PMF α) :
-    ((otPrecompProtocol k R).evalWith (randomOTWorld k R) x).bind (fun res => f (res.1 1)) =
-      (PMF.uniformOfFintype (Fin k → Bool)).bind fun b =>
-        (PMF.uniformOfFintype (Fin k → R)).bind fun rb =>
-          (PMF.uniformOfFintype (Fin k → R)).bind fun rnot =>
-            f (otPrecompView1 (x 1) b rb fun i bit =>
-              if bit = x 1 i then x 0 i (x 1 i) + rb i else rnot i) := by
-  have hreal : ((otPrecompProtocol k R).evalWith (randomOTWorld k R) x).bind
-        (fun res => f (res.1 1)) =
-      ((otPrecompProtocol k R).realJoint (randomOTWorld k R) {1} x).bind
-        fun res => f (res.1 ⟨1, Finset.mem_singleton_self 1⟩) := by
-    dsimp only [Protocol.realJoint]
-    rw [PMF.bind_map]
-    rfl
-  rw [hreal, ← perfectSemiHonestPrivate_otPrecomp k R {1} x, eval_idealJoint]
-  simp only [otPrecompSim, Finset.mem_singleton, Fin.reduceEq, ↓reduceDIte,
-    batchOTFunctionality, Functionality.ofDeterministic, batchOTAnswer, ProbComp.eval_bind,
-    ProbComp.eval_uniform, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, PMF.pure_bind,
-    PMF.bind_bind, Finset.restrict]
-  rfl
-
 /-- Under `randomOTWorld`, party `1`'s full online view `(c, (b, rb), u)` is completely independent
 of the unselected sender messages `m j (!(c j))`, so every receiver guesses `m (j n) (!(c n (j n)))`
 with exact probability `(|R n|)⁻¹`. -/
@@ -411,27 +374,24 @@ theorem succProbability_otPrecompPayloadCoordGuessGame {k : ℕ → ℕ} {R : �
     Game.succProbability (otPrecompPayloadCoordGuessGame k R c
       (fun l => randomOTWorld (k l) (R l)) j A n) = (Fintype.card (R n) : ℝ≥0)⁻¹ := by
   have : Nonempty (R n) := ⟨0⟩
-  let e : ({p : Fin (k n) × Bool // p ≠ (j n, !(c n (j n)))} → R n) × R n ≃
-      (Fin (k n) → Bool → R n) :=
-    ((Equiv.prodComm _ _).trans (Equiv.funSplitAt (j n, !(c n (j n))) (R n)).symm).trans
+  let p₀ : Fin (k n) × Bool := (j n, !(c n (j n)))
+  let e : ({p : Fin (k n) × Bool // p ≠ p₀} → R n) × R n ≃ (Fin (k n) → Bool → R n) :=
+    ((Equiv.prodComm _ _).trans (Equiv.funSplitAt p₀ (R n)).symm).trans
       (Equiv.curry (Fin (k n)) Bool (R n))
+  have hne (i : Fin (k n)) : (i, c n i) ≠ p₀ := fun h => by
+    have := congrArg Prod.snd h
+    cases c n (j n) <;> simp_all [p₀]
+  let guess (rest : {p : Fin (k n) × Bool // p ≠ p₀} → R n) (b : Fin (k n) → Bool)
+      (rb rnot : Fin (k n) → R n) : PMF (R n) :=
+    ProbComp.eval (A n (otPrecompView1 (c n) b rb fun i bit =>
+      if bit = c n i then rest ⟨(i, c n i), hne i⟩ + rb i else rnot i))
   have heq : otPrecompPayloadCoordGuessGame k R c (fun l => randomOTWorld (k l) (R l)) j A n =
-      (PMF.uniformOfFintype ({p : Fin (k n) × Bool // p ≠ (j n, !(c n (j n)))} → R n)).bind
-        fun rest => (PMF.uniformOfFintype (R n)).bind fun val =>
-          (PMF.uniformOfFintype (Fin (k n) → Bool)).bind fun b =>
-            (PMF.uniformOfFintype (Fin (k n) → R n)).bind fun rb =>
-              (PMF.uniformOfFintype (Fin (k n) → R n)).bind fun rnot =>
-                (ProbComp.eval (A n (otPrecompView1 (c n) b rb fun i bit =>
-                  if bit = c n i then
-                    rest ⟨(i, c n i), fun h => by
-                      have := congrArg Prod.snd h
-                      cases c n (j n) <;> simp_all⟩ + rb i
-                  else rnot i))).map fun v' => decide (v' = val) := by
-    have hrelabel : (PMF.uniformOfFintype (Fin (k n) → Bool → R n)).map id =
-        (PMF.uniformOfFintype ({p : Fin (k n) × Bool // p ≠ (j n, !(c n (j n)))} → R n)).bind
-          fun rest => (PMF.uniformOfFintype (R n)).map fun val => e (rest, val) := by
-      relabel_uniform e.symm
-      exact (e.apply_symm_apply _).symm
+      (PMF.uniformOfFintype ({p : Fin (k n) × Bool // p ≠ p₀} → R n)).bind fun rest =>
+        (PMF.uniformOfFintype (Fin (k n) → Bool)).bind fun b =>
+          (PMF.uniformOfFintype (Fin (k n) → R n)).bind fun rb =>
+            (PMF.uniformOfFintype (Fin (k n) → R n)).bind fun rnot =>
+              (PMF.uniformOfFintype (R n)).bind fun val =>
+                (guess rest b rb rnot).map fun v' => decide (v' = val) := by
     dsimp only [otPrecompPayloadCoordGuessGame]
     trans (PMF.uniformOfFintype (Fin (k n) → Bool → R n)).bind fun m =>
         (PMF.uniformOfFintype (Fin (k n) → Bool)).bind fun b =>
@@ -440,58 +400,31 @@ theorem succProbability_otPrecompPayloadCoordGuessGame {k : ℕ → ℕ} {R : �
               (ProbComp.eval (A n (otPrecompView1 (c n) b rb fun i bit =>
                 if bit = c n i then m i (c n i) + rb i else rnot i))).map fun v' =>
                   decide (v' = m (j n) (!(c n (j n))))
-    · exact congrArg (PMF.bind _) (funext fun m =>
-        otPrecompReceiverOnline_eq_ideal (Fin.cases m fun _ => c n) fun v =>
-          (ProbComp.eval (A n v)).map fun v' => decide (v' = m (j n) (!(c n (j n)))))
-    rw [← PMF.map_id (PMF.uniformOfFintype (Fin (k n) → Bool → R n)), hrelabel, PMF.bind_bind]
-    simp only [PMF.bind_map, Function.comp_def]
-    refine congrArg (PMF.bind _) (funext fun rest => congrArg (PMF.bind _) (funext fun val =>
-      congrArg (PMF.bind _) (funext fun b => congrArg (PMF.bind _) (funext fun rb =>
-        congrArg (PMF.bind _) (funext fun rnot => ?_)))))
-    have hval : e (rest, val) (j n) (!(c n (j n))) = val := by simp [e]
-    have hsel : ∀ i, e (rest, val) i (c n i) =
-        rest ⟨(i, c n i), fun h => by
-          have := congrArg Prod.snd h
-          cases c n (j n) <;> simp_all⟩ := fun i => by
-      have hne : (i, c n i) ≠ (j n, !(c n (j n))) := fun h => by
-        have := congrArg Prod.snd h
-        cases c n (j n) <;> simp_all
-      simp [e, hne]
-    simp only [hval, hsel]
+    · refine congrArg (PMF.bind _) (funext fun m => ?_)
+      have hx0 : (Fin.cases (motive := (batchOTSpec (k n) (R n)).Query ()) m fun _ => c n) 0 = m :=
+        rfl
+      have hx1 : (Fin.cases (motive := (batchOTSpec (k n) (R n)).Query ()) m fun _ => c n) 1 =
+          c n := rfl
+      generalize (Fin.cases (motive := (batchOTSpec (k n) (R n)).Query ()) m fun _ => c n) = x
+        at hx0 hx1 ⊢
+      rw [evalWith_otPrecompProtocol_bind_view 1 x
+        fun v => (ProbComp.eval (A n v)).map fun v' => decide (v' = m (j n) (!(c n (j n))))]
+      simp only [otPrecompSim, Finset.mem_singleton, Fin.reduceEq, ↓reduceDIte,
+        ProbComp.eval_uniform, pmf_norm, Finset.restrict, batchOTAnswer, hx0, hx1]
+      rfl
+    trans (PMF.uniformOfFintype ({p : Fin (k n) × Bool // p ≠ p₀} → R n)).bind fun rest =>
+        (PMF.uniformOfFintype (R n)).bind fun val =>
+          (PMF.uniformOfFintype (Fin (k n) → Bool)).bind fun b =>
+            (PMF.uniformOfFintype (Fin (k n) → R n)).bind fun rb =>
+              (PMF.uniformOfFintype (Fin (k n) → R n)).bind fun rnot =>
+                (guess rest b rb rnot).map fun v' => decide (v' = val)
+    · relabel_uniform e.symm
+    · pmf_swap
   rw [heq]
-  refine Game.succProbability_bind_eq_of_support _ fun rest _ => ?_
-  have hswap : ((PMF.uniformOfFintype (R n)).bind fun val =>
-      (PMF.uniformOfFintype (Fin (k n) → Bool)).bind fun b =>
-        (PMF.uniformOfFintype (Fin (k n) → R n)).bind fun rb =>
-          (PMF.uniformOfFintype (Fin (k n) → R n)).bind fun rnot =>
-            (ProbComp.eval (A n (otPrecompView1 (c n) b rb fun i bit =>
-              if bit = c n i then
-                rest ⟨(i, c n i), fun h => by
-                  have := congrArg Prod.snd h
-                  cases c n (j n) <;> simp_all⟩ + rb i
-              else rnot i))).map fun v' => decide (v' = val)) =
-      (PMF.uniformOfFintype (Fin (k n) → Bool)).bind fun b =>
-        (PMF.uniformOfFintype (Fin (k n) → R n)).bind fun rb =>
-          (PMF.uniformOfFintype (Fin (k n) → R n)).bind fun rnot =>
-            (PMF.uniformOfFintype (R n)).bind fun val =>
-              (ProbComp.eval (A n (otPrecompView1 (c n) b rb fun i bit =>
-                if bit = c n i then
-                  rest ⟨(i, c n i), fun h => by
-                    have := congrArg Prod.snd h
-                    cases c n (j n) <;> simp_all⟩ + rb i
-                else rnot i))).map fun v' => decide (v' = val) := by
-    pmf_swap
-  rw [hswap]
-  refine Game.succProbability_bind_eq_of_support _ fun b _ =>
-    Game.succProbability_bind_eq_of_support _ fun rb _ =>
-      Game.succProbability_bind_eq_of_support _ fun rnot _ => ?_
-  simpa [PMF.pure_bind] using Game.succProbability_bind_uniformOfFintype_decide_eq (PMF.pure ())
-    (fun _ : Unit => ProbComp.eval (A n (otPrecompView1 (c n) b rb fun i bit =>
-      if bit = c n i then
-        rest ⟨(i, c n i), fun h => by
-          have := congrArg Prod.snd h
-          cases c n (j n) <;> simp_all⟩ + rb i
-      else rnot i)))
+  exact Game.succProbability_bind_eq_of_support _ fun rest _ =>
+    Game.succProbability_bind_eq_of_support _ fun b _ =>
+      Game.succProbability_bind_eq_of_support _ fun rb _ =>
+        Game.succProbability_bind_uniformOfFintype_decide_eq _ (guess rest b rb)
 
 /-- **Concrete online-view unselected-payload unpredictability (`Game.SuccWithin`)**: every
 corrupted receiver given `(c, (b, rb), u)` guesses any unselected payload `m (j n) (!(c n (j n)))`
@@ -531,14 +464,12 @@ theorem otPrecomp_indistinguishableWithin_of_oracleCloseTo {Resource : Type*}
       (fun D n => jointIdealGame (batchOTFunctionality (k n) (R n)) I
         (otPrecompSim (k n) (R n) I) (x n) (D n) n)
       (fun D n => jointRealGame (otPrecompProtocol (k n) (R n)) (W n) I (x n) (D n) n)
-      Within (fun n _ => δ n) := by
-  intro n _ D _
-  have hadv := semiHonestAdvantage_le_add_mul_of_oracleCloseTo
-    (otPrecompProtocol (k n) (R n)) (randomOTWorld (k n) (R n)) (W n)
-    (batchOTFunctionality (k n) (R n)) I (otPrecompSim (k n) (R n) I) (x n) (D n) (hclose n)
-  rw [(perfectSemiHonestPrivate_otPrecomp (k n) (R n)).semiHonestAdvantage_eq_zero,
+      Within (fun n _ => δ n) := fun n _ D _ => by
+  have hadv := semiHonestAdvantage_le_add_mul_of_oracleCloseTo (otPrecompProtocol (k n) (R n))
+    (randomOTWorld (k n) (R n)) (W n) (batchOTFunctionality (k n) (R n)) I
+    (otPrecompSim (k n) (R n) I) (x n) (D n) (hclose n)
+  rwa [(perfectSemiHonestPrivate_otPrecomp (k n) (R n)).semiHonestAdvantage_eq_zero,
     zero_add, oracleRounds_otPrecompSchedule, Nat.cast_one, one_mul] at hadv
-  exact hadv
 
 /-- Equal-coalition-input and equal-output input indistinguishability (`0`-error) for
 `otPrecompProtocol` in `randomOTWorld`. -/
@@ -582,14 +513,11 @@ private theorem advantage_uniformBool_uniformFin_decide_lt (a b : ℕ) [NeZero b
         ((PMF.uniformOfFintype (Fin b)).map fun i : Fin b => decide (i.val < a)) =
       ⟨|((min a b : ℕ) : ℝ) / b - 1 / 2|, abs_nonneg _⟩ := by
   apply NNReal.coe_injective
-  rw [Game.coe_advantage]
-  have hfair : (Game.succProbability (PMF.uniformOfFintype Bool) : ℝ) = 1 / 2 := by
-    simp [Game.succProbability, ENNReal.toNNReal_ofNat]
-  have hbias : (Game.succProbability ((PMF.uniformOfFintype (Fin b)).map fun i : Fin b =>
-      decide (i.val < a)) : ℝ) = ((min a b : ℕ) : ℝ) / b := by
-    rw [Game.coe_succProbability, Probability.uniformFin_decide_lt, Nat.min_comm,
-      ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_natCast]
-  rw [hfair, hbias, abs_sub_comm]
+  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
+    Probability.uniformFin_decide_lt, Nat.min_comm, PMF.uniformOfFintype_apply,
+    Fintype.card_bool, abs_sub_comm]
+  ennreal_to_real
+  simp only [one_div]
   rfl
 
 /-- `CloseTo` upper bound `|((min a b : ℕ) : ℝ) / b - 1 / 2|` between `randomOTWorld k R` and
@@ -600,13 +528,13 @@ theorem closeTo_randomOTWorld_biasedChoice (k : ℕ) (R : Type)
     CloseTo (ProbComp.eval (randomOTWorld k R () q))
       (ProbComp.eval (biasedChoiceRandomOTWorld k R j₀ a b () q))
       (ENNReal.ofReal |((min a b : ℕ) : ℝ) / b - 1 / 2|) := by
-  have h1 : ProbComp.eval (randomOTWorld k R () q) =
-      (PMF.uniformOfFintype Bool).bind fun bit =>
-        (PMF.uniformOfFintype (Fin k → Bool → R)).bind fun r =>
-          (PMF.uniformOfFintype ({j : Fin k // j ≠ j₀} → Bool)).map fun bTail =>
-            randomOTAnswer r ((Equiv.funSplitAt j₀ Bool).symm (bit, bTail)) := by
+  let tail (bit : Bool) : PMF ((s : Fin 2) → (randomOTSpec k R).Answer () s) :=
+    (PMF.uniformOfFintype (Fin k → Bool → R)).bind fun r =>
+      (PMF.uniformOfFintype ({j : Fin k // j ≠ j₀} → Bool)).map fun bTail =>
+        randomOTAnswer r ((Equiv.funSplitAt j₀ Bool).symm (bit, bTail))
+  have h1 : ProbComp.eval (randomOTWorld k R () q) = (PMF.uniformOfFintype Bool).bind tail := by
     rw [eval_randomOTWorld, randomOTDist, ← PMF.uniformOfFintype_prod, PMF.map_bind]
-    simp only [PMF.map_comp, Function.comp_def]
+    simp only [tail, pmf_norm]
     trans (PMF.uniformOfFintype (Fin k → Bool → R)).bind fun r =>
         (PMF.uniformOfFintype Bool).bind fun bit =>
           (PMF.uniformOfFintype ({j : Fin k // j ≠ j₀} → Bool)).map fun bTail =>
@@ -615,18 +543,14 @@ theorem closeTo_randomOTWorld_biasedChoice (k : ℕ) (R : Type)
       relabel_uniform ← (Equiv.funSplitAt j₀ Bool).symm
     · pmf_swap
   have h2 : ProbComp.eval (biasedChoiceRandomOTWorld k R j₀ a b () q) =
-      ((PMF.uniformOfFintype (Fin b)).map fun i : Fin b => decide (i.val < a)).bind fun bit =>
-        (PMF.uniformOfFintype (Fin k → Bool → R)).bind fun r =>
-          (PMF.uniformOfFintype ({j : Fin k // j ≠ j₀} → Bool)).map fun bTail =>
-            randomOTAnswer r ((Equiv.funSplitAt j₀ Bool).symm (bit, bTail)) := by
-    dsimp only [biasedChoiceRandomOTWorld]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
+      ((PMF.uniformOfFintype (Fin b)).map fun i : Fin b => decide (i.val < a)).bind tail := by
+    simp only [biasedChoiceRandomOTWorld, tail, ProbComp.eval_uniform, pmf_norm]
     pmf_swap
   rw [h1, h2]
   refine CloseTo.bind_left ?_ _
   rw [Game.closeTo_iff_coe_advantage_le, advantage_uniformBool_uniformFin_decide_lt,
     ENNReal.ofReal_eq_coe_nnreal (abs_nonneg _)]
-  rfl
+  exact le_rfl
 
 /-- Unconditional concrete security of `otPrecompProtocol` over `biasedChoiceRandomOTWorld`:
 distinguishing advantage is at most `|((min (a n) (b n) : ℕ) : ℝ) / b n - 1 / 2|` across all
@@ -644,8 +568,8 @@ theorem otPrecomp_indistinguishableWithin_biasedChoice {Resource : Type*}
         (otPrecompSim (k n) (R n) I) (x n) (D n) n)
       (fun D n => jointRealGame (otPrecompProtocol (k n) (R n))
         (biasedChoiceRandomOTWorld (k n) (R n) (j₀ n) (a n) (b n)) I (x n) (D n) n)
-      Within (fun n _ => ⟨|((min (a n) (b n) : ℕ) : ℝ) / b n - 1 / 2|, abs_nonneg _⟩) := by
-  refine otPrecomp_indistinguishableWithin_of_oracleCloseTo k R
+      Within (fun n _ => ⟨|((min (a n) (b n) : ℕ) : ℝ) / b n - 1 / 2|, abs_nonneg _⟩) :=
+  otPrecomp_indistinguishableWithin_of_oracleCloseTo k R
     (fun n => biasedChoiceRandomOTWorld (k n) (R n) (j₀ n) (a n) (b n)) I x _
     (fun n op q => by
       have : Nonempty (R n) := ⟨0⟩
@@ -666,19 +590,16 @@ theorem otPrecompOutputError_succWithin_biasedChoice {Resource : Type*} (k : ℕ
       Within (fun _ _ => 0) := by
   intro n _ adv _
   have : Nonempty (R n) := ⟨0⟩
-  refine le_of_eq ?_
-  rw [Game.succProbability_eq_zero_iff, otPrecompOutputErrorGame,
-    evalWith_otPrecompProtocol_of_world, Probability.PMF.map_eq_pure_iff]
+  refine le_of_eq (Game.succProbability_eq_zero_iff.mpr ?_)
+  rw [otPrecompOutputErrorGame, evalWith_otPrecompProtocol_of_world,
+    Probability.PMF.map_eq_pure_iff]
   intro res hres
-  supp_cases hres with ⟨ans, hans, rfl⟩
-  simp only [biasedChoiceRandomOTWorld] at hans
-  supp_cases hans with ⟨r, bTail, idx, rfl⟩
-  open scoped Classical in rw [decide_eq_false_iff_not, not_not]
-  funext i
+  simp only [biasedChoiceRandomOTWorld] at hres
+  supp_cases hres with ⟨_, ⟨r, bTail, idx, rfl⟩, rfl⟩
+  open scoped Classical in refine decide_eq_false (not_not.mpr (funext fun i => ?_))
   fin_cases i
   · rfl
-  · exact otPrecompRecover_eq (x n 0) r (x n 1)
-      ((Equiv.funSplitAt (j₀ n) Bool).symm (decide (idx.val < a n), bTail))
+  · exact otPrecompRecover_eq (x n 0) r (x n 1) _
 
 /-- Sender-coalition (`{0}`) online distinguisher reading the masked choice bit `d j₀` from party
 `0`'s `otPrecompSchedule` view. -/
@@ -706,35 +627,23 @@ theorem advantage_otPrecomp_biasedChoice_eq (k : ℕ) (R : Type)
       jointIdealGame (batchOTFunctionality k R) {0} (otPrecompSim k R {0})
         (Fin.cases m fun _ _ => false) (otPrecompChoiceMaskDistinguisher j₀) 0 =
         PMF.uniformOfFintype Bool := by
-    dsimp only [jointIdealGame]
-    rw [ProbComp.eval_bind, eval_idealJoint]
-    simp only [batchOTFunctionality, Functionality.ofDeterministic, ProbComp.eval_pure,
-      PMF.pure_bind, otPrecompSim, Finset.mem_singleton, Fin.reduceEq, ↓reduceDIte,
-      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, pmf_norm,
-      otPrecompChoiceMaskDistinguisher, otPrecompView0, PMF.bind_const]
+    simp only [jointIdealGame, ProbComp.eval_bind, eval_idealJoint, batchOTFunctionality,
+      Functionality.ofDeterministic, otPrecompSim, Finset.mem_singleton, Fin.reduceEq, ↓reduceDIte,
+      ProbComp.eval_uniform, pmf_norm, otPrecompChoiceMaskDistinguisher, otPrecompView0,
+      PMF.bind_const]
     exact Probability.PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin k => Bool) j₀
   have hreal :
       jointRealGame (otPrecompProtocol k R) (biasedChoiceRandomOTWorld k R j₀ a b) {0}
         (Fin.cases m fun _ _ => false) (otPrecompChoiceMaskDistinguisher j₀) 0 =
         ((PMF.uniformOfFintype (Fin b)).map fun idx : Fin b => decide (idx.val < a)) := by
-    dsimp only [jointRealGame, Protocol.realJoint]
-    rw [evalWith_otPrecompProtocol_of_world]
-    dsimp only [biasedChoiceRandomOTWorld]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, pmf_norm,
-      Prod.map, id_eq, Finset.restrict, otPrecompChoiceMaskDistinguisher, otPrecompView0,
-      otPrecompMaskChoice, Round.deliverMessage, randomOTAnswer]
-    trans (PMF.uniformOfFintype (Fin k → Bool → R)).bind fun _ =>
-        (PMF.uniformOfFintype ({j : Fin k // j ≠ j₀} → Bool)).bind fun _ =>
-          (PMF.uniformOfFintype (Fin b)).bind fun a_3 => PMF.pure (decide (a_3.val < a))
-    · refine congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _) (funext fun a_2 =>
-        congrArg (PMF.bind _) (funext fun a_3 => congrArg PMF.pure ?_)))
-      rw [show Fin.cases (motive := (batchOTSpec k R).Query ()) m (fun _ _ => false) 1 j₀ =
-        false from rfl, Bool.false_xor]
-      change ((Equiv.funSplitAt j₀ Bool).symm (decide (a_3.val < a), a_2) j₀) =
-        decide (a_3.val < a)
-      simp
-    · simp only [PMF.bind_const]
-      rfl
+    have hr1 (r : Fin k → Bool → R) (b' : Fin k → Bool) : (randomOTAnswer r b' 1).1 = b' := rfl
+    have hx1 : (Fin.cases (motive := (batchOTSpec k R).Query ()) m (fun _ _ => false)) 1 =
+        fun _ => false := rfl
+    generalize (Fin.cases (motive := (batchOTSpec k R).Query ()) m fun _ _ => false) = x at hx1 ⊢
+    simp only [jointRealGame, Protocol.realJoint, evalWith_otPrecompProtocol_of_world,
+      biasedChoiceRandomOTWorld, ProbComp.eval_uniform, pmf_norm, Prod.map, Finset.restrict,
+      otPrecompChoiceMaskDistinguisher, otPrecompView0, otPrecompMaskChoice, Round.deliverMessage,
+      hr1, hx1, Bool.false_xor, Equiv.funSplitAt_symm_apply, ↓reduceDIte, PMF.bind_const, PMF.map]
   rw [hideal, hreal, advantage_uniformBool_uniformFin_decide_lt]
 
 end Perturbation
@@ -777,22 +686,16 @@ theorem otPrecomp_compose_indistinguishableWithin_of_statistical {Resource : Typ
       (composeRealGame (fun n => otPrecompProtocol (k n) (R n)) W₂ (fun n _ => Sub n)
         (fun _ => I) x)
       Within (fun n _ => εSub n) := by
-  have hOuter : Game.IndistinguishableWithin
-      (composeOuterIdealGame (fun n => batchOTFunctionality (k n) (R n)) (fun _ => I)
-        (fun n => otPrecompSim (k n) (R n) I) x)
-      (composeOuterRealGame (fun n => otPrecompProtocol (k n) (R n))
-        (fun n => randomOTWorld (k n) (R n)) (fun _ => I) x)
-      (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) :=
-    fun n _ D _ =>
-      (perfectSemiHonestPrivate_otPrecomp (k n) (R n)).semiHonestAdvantage_eq_zero I (x n) (D n)
-        |>.le
-  have hcomp := compose_indistinguishableWithin_of_outer_and_sub_le
-    (fun n => otPrecompProtocol (k n) (R n)) (fun n => randomOTWorld (k n) (R n)) W₂
-    (fun n => batchOTFunctionality (k n) (R n)) (fun _ => I)
-    (fun n => otPrecompSim (k n) (R n)) (fun n _ => Sub n) (fun n _ => S₂ n) x
-    (fun (_ : ℕ) (_ : Unit) _ => True) Within (fun _ _ => 0) εSub hOuter
-    (fun n _ J q d => hSub n J q d) (fun _ _ => ()) (fun _ _ _ _ => trivial)
-  simpa only [zero_add, oracleRounds_otPrecompSchedule, Nat.cast_one, one_mul] using hcomp
+  simpa only [zero_add, oracleRounds_otPrecompSchedule, Nat.cast_one, one_mul] using
+    compose_indistinguishableWithin_of_outer_and_sub_le
+      (fun n => otPrecompProtocol (k n) (R n)) (fun n => randomOTWorld (k n) (R n)) W₂
+      (fun n => batchOTFunctionality (k n) (R n)) (fun _ => I)
+      (fun n => otPrecompSim (k n) (R n)) (fun n _ => Sub n) (fun n _ => S₂ n) x
+      (fun (_ : ℕ) (_ : Unit) _ => True) Within (fun _ _ => 0) εSub
+      (fun n _ D _ =>
+        ((perfectSemiHonestPrivate_otPrecomp (k n) (R n)).semiHonestAdvantage_eq_zero
+          I (x n) (D n)).le)
+      (fun n _ J q d => hSub n J q d) (fun _ _ => ()) (fun _ _ _ _ => trivial)
 
 /-- Converse schedule: one call to chosen-input `batchOTSpec k R` along `Function.Embedding.refl`
 realizes `randomOTWorld k R`. -/
@@ -845,55 +748,31 @@ privacy across all four static coalitions `I` in `batchOTWorld k R`. -/
 theorem perfectSemiHonestPrivate_batchOTToRandomOT (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
     PerfectSemiHonestPrivate (batchOTToRandomOTProtocol k R) (batchOTWorld k R)
       (randomOTWorld k R ()) (batchOTToRandomOTSim k R) := by
-  have heval : ∀ x,
-      (batchOTToRandomOTProtocol k R).evalWith (batchOTWorld k R) x =
-        (randomOTDist k R).map fun ans =>
-          ((fun i => match i with
-            | ⟨0, _⟩ =>
-              ({ input := x 0
-                 coins := ans 0
-                 received := (Round.receivedOracleRefl (spec := batchOTSpec k R) (op := ()) 0 (),
-                   ()) } : PartyView ((randomOTSpec k R).Query ()) (batchOTToRandomOTCoins k R)
-                   (batchOTToRandomOTSchedule k R) 0)
-            | ⟨1, _⟩ =>
-              ({ input := x 1
-                 coins := (ans 1).1
-                 received := (Round.receivedOracleRefl (spec := batchOTSpec k R) (op := ()) 1
-                   (ans 1).2, ()) } : PartyView ((randomOTSpec k R).Query ())
-                   (batchOTToRandomOTCoins k R) (batchOTToRandomOTSchedule k R) 1)),
-           ans) := fun x => by
-    rw [Protocol.evalWith_eq]
-    have hpi : ProbComp.eval (OracleComp.pi (batchOTToRandomOTProtocol k R).sampleCoins) =
-        (PMF.uniformOfFintype (Fin k → Bool → R)).bind fun r =>
-          (PMF.uniformOfFintype (Fin k → Bool)).map fun b =>
-            fun i : Fin 2 => match i with | ⟨0, _⟩ => r | ⟨1, _⟩ => b := by
-      rw [OracleComp.pi_succ, OracleComp.pi_succ, OracleComp.pi_zero]
-      have h0 : (batchOTToRandomOTProtocol k R).sampleCoins 0 =
-          ProbComp.uniform (Fin k → Bool → R) := rfl
-      have h1 : (batchOTToRandomOTProtocol k R).sampleCoins (Fin.succ 0) =
-          ProbComp.uniform (Fin k → Bool) := rfl
-      rw [h0, h1]
-      simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, pmf_norm]
-      erw [ProbComp.eval_uniform]
-      refine congrArg (PMF.bind _) (funext fun r => ?_)
-      erw [ProbComp.eval_uniform]
-      refine congrArg (fun x => PMF.map x (PMF.uniformOfFintype (Fin k → Bool))) ?_
-      funext b i
-      rcases i with ⟨_ | _ | v, hv⟩ <;> [rfl; rfl; omega]
-    rw [hpi, PMF.bind_bind, randomOTDist, ← PMF.uniformOfFintype_prod, PMF.map_bind]
-    simp only [PMF.bind_map, batchOTToRandomOTProtocol, Steps.evalWith_oracle,
-      Steps.evalWith_done, batchOTWorld, ProbComp.eval_pure, pmf_norm]
-    refine congrArg (PMF.bind _) (funext fun r => congrArg (PMF.bind _) (funext fun b =>
-      congrArg PMF.pure (Prod.ext (funext fun i => ?_) (funext fun i => ?_))))
-    · fin_cases i <;> refine PartyView.ext rfl rfl ?_ <;>
-        exact Prod.ext (Round.deliverOracle_refl_eq (spec := batchOTSpec k R) (op := ()) _ _) rfl
-    · fin_cases i <;> rfl
   intro I x
-  rw [eval_idealJoint, eval_randomOTWorld, Protocol.realJoint, heval, PMF.map_comp]
-  simp only [batchOTToRandomOTSim, ProbComp.eval_pure, PMF.pure_map]
-  rw [← PMF.bind_pure_comp _ (randomOTDist k R)]
-  exact congrArg (PMF.bind (randomOTDist k R)) (funext fun ans =>
-    congrArg PMF.pure (Prod.ext (funext fun ⟨v, hv⟩ => by fin_cases v <;> rfl) rfl))
+  rw [eval_idealJoint, eval_randomOTWorld, Protocol.realJoint, Protocol.evalWith_eq,
+    randomOTDist, ← PMF.uniformOfFintype_prod]
+  have hpi : ProbComp.eval (OracleComp.pi (batchOTToRandomOTProtocol k R).sampleCoins) =
+      (PMF.uniformOfFintype (Fin k → Bool → R)).bind fun r =>
+        (PMF.uniformOfFintype (Fin k → Bool)).map fun b =>
+          fun i : Fin 2 => match i with | ⟨0, _⟩ => r | ⟨1, _⟩ => b := by
+    rw [OracleComp.pi_succ, OracleComp.pi_succ, OracleComp.pi_zero]
+    dsimp only [batchOTToRandomOTProtocol, batchOTToRandomOTCoins, Fin.succ_zero_eq_one]
+    simp only [ProbComp.eval_uniform, pmf_norm, PMF.map]
+    refine congrArg (PMF.bind _) (funext fun r => congrArg (PMF.bind _) (funext fun b =>
+      congrArg PMF.pure (funext fun i => ?_)))
+    fin_cases i <;> rfl
+  rw [hpi]
+  simp only [batchOTToRandomOTSim, batchOTToRandomOTProtocol, batchOTWorld, Steps.evalWith_oracle,
+    Steps.evalWith_done, pmf_norm, Prod.map, Finset.restrict, randomOTAnswer]
+  refine congrArg (PMF.bind _) (funext fun r => congrArg (PMF.bind _) (funext fun b =>
+    congrArg PMF.pure (Prod.ext (funext fun ⟨i, _⟩ => ?_) (funext fun i => ?_))))
+  · fin_cases i <;>
+      (dsimp only [Finset.restrict]
+       refine PartyView.ext rfl rfl (Prod.ext ?_ rfl)
+       dsimp only
+       rw [Round.deliverOracle_refl_eq]
+       rfl)
+  · fin_cases i <;> rfl
 
 /-- Roundtrip stability of `otPrecompProtocol` composed with `batchOTToRandomOTProtocol` under any
 `δ n`-close perturbation `W₂ n` of `batchOTWorld (k n) (R n)`: total advantage is at most `δ n`. -/
@@ -925,13 +804,12 @@ theorem otPrecompViaBatchOT_indistinguishableWithin_of_oracleCloseTo {Resource :
     (fun n => haveI : Nonempty (R n) := ⟨0⟩; batchOTToRandomOTProtocol (k n) (R n))
     (fun n => batchOTToRandomOTSim (k n) (R n)) I x δ (fun n J q d => ?_) Within
   have : Nonempty (R n) := ⟨0⟩
-  have hadv := semiHonestAdvantage_le_add_mul_of_oracleCloseTo
-    (batchOTToRandomOTProtocol (k n) (R n)) (batchOTWorld (k n) (R n)) (W₂ n)
-    (randomOTWorld (k n) (R n) ()) J (batchOTToRandomOTSim (k n) (R n) J) q d (hclose n)
-  rw [(perfectSemiHonestPrivate_batchOTToRandomOT (k n) (R n)).semiHonestAdvantage_eq_zero,
-    zero_add] at hadv
-  have hor : (batchOTToRandomOTSchedule (k n) (R n)).oracleRounds = 1 := rfl
-  rwa [hor, Nat.cast_one, one_mul] at hadv
+  simpa only [(perfectSemiHonestPrivate_batchOTToRandomOT (k n) (R n)).semiHonestAdvantage_eq_zero,
+    zero_add, show (batchOTToRandomOTSchedule (k n) (R n)).oracleRounds = 1 from rfl,
+    Nat.cast_one, one_mul] using
+    semiHonestAdvantage_le_add_mul_of_oracleCloseTo (batchOTToRandomOTProtocol (k n) (R n))
+      (batchOTWorld (k n) (R n)) (W₂ n) (randomOTWorld (k n) (R n) ()) J
+      (batchOTToRandomOTSim (k n) (R n) J) q d (hclose n)
 
 end Composition
 
@@ -951,16 +829,13 @@ theorem otPrecompFamily_biasedChoice_semiHonestWithin {Resource : Type*}
       (fun n _ => batchOTFunctionality (k n) (BitString (w n))) setup I
       (otPrecompEncoding k w) Within
       (fun n _ => ⟨|((min (a n) (b n) : ℕ) : ℝ) / b n - 1 / 2|, abs_nonneg _⟩) := by
-  refine ⟨fun n _ => otPrecompSim (k n) (BitString (w n)) I, isPPT_otPrecompSim k w I,
-    fun n _ Z _ => ?_⟩
-  simp only [ProtocolFamily.realGame, ProtocolFamily.idealGame, PMF.monad_bind_eq_bind]
-  peel_binds
-  obtain rfl := PUnit.ext d ()
-  rw [Game.advantage_comm]
-  simpa only [jointIdealGame, jointRealGame, ProbComp.eval_bind] using
-    otPrecomp_indistinguishableWithin_biasedChoice (fun _ => k n) (fun _ => BitString (w n))
-      (fun _ => j₀ n) (fun _ => a n) (fun _ => b n) I (fun _ => c.inputs)
-      (fun (_ : ℕ) (_ : Unit) _ => True) n () (fun _ => Z.guess n () c.state) trivial
+  let δ : ℕ → ℝ≥0 := fun n => ⟨|((min (a n) (b n) : ℕ) : ℝ) / b n - 1 / 2|, abs_nonneg _⟩
+  obtain ⟨S, hS, hind⟩ := (otPrecompFamily_semiHonestWithin k w setup I Within).of_oracleCloseTo
+    (fun _ => 1) (fun _ _ => le_rfl) (δ := δ) (fun n _ op q => by
+      obtain rfl := PUnit.ext op ()
+      have hc := closeTo_randomOTWorld_biasedChoice (k n) (BitString (w n)) (j₀ n) (a n) (b n) q
+      rwa [ENNReal.ofReal_eq_coe_nnreal (abs_nonneg _)] at hc)
+  exact ⟨S, hS, hind.mono fun n _ => le_of_eq (by rw [zero_add, Nat.cast_one, one_mul])⟩
 
 end Family
 
@@ -968,54 +843,71 @@ end Family
 
 section Breaks
 
-private theorem advantage_extract_ge_one_sub_inv_card {α : Type} [Fintype α] [Nonempty α]
-    [DecidableEq α] {In Out : Fin 2 → Type} {spec : MultiOracleSpec} {sc : Schedule 2 spec}
-    {Coins : Fin 2 → Type} (P : Protocol 2 spec sc In Coins Out) (W : MultiOracleWorld spec)
-    (f : Functionality 2 In Out) (I : Finset (Fin 2))
-    (S : CoalitionSimulator sc In Coins Out I) (inp : α → (i : Fin 2) → In i)
-    (extract : (((i : I) → PartyView In Coins sc i) × ((i : Fin 2) → Out i)) → α)
-    (simDist : PMF α)
-    (hsim : ∀ a : α, ((ProbComp.eval (idealJoint f I S (inp a))).map extract) = simDist)
-    (hreal : ∀ a : α, ((P.realJoint W I (inp a)).map extract) = PMF.pure a) :
-    ∃ a₀ : α, (1 - (Fintype.card α : ℝ)⁻¹) ≤
-      (Game.advantage
-        (jointIdealGame f I S (inp a₀) (fun r => pure (decide (extract r = a₀))) 0)
-        (jointRealGame P W I (inp a₀) (fun r => pure (decide (extract r = a₀))) 0) : ℝ) := by
-  have hsum : ∑ a : α, (simDist a).toReal = 1 := Probability.PMF.sum_toReal simDist
-  obtain ⟨a₀, ha₀⟩ : ∃ a : α, (simDist a).toReal ≤ (Fintype.card α : ℝ)⁻¹ := by
-    by_contra hnot
-    push Not at hnot
-    have hgt : 1 < ∑ a : α, (simDist a).toReal := by
-      calc (1 : ℝ)
-          = ∑ _ : α, (Fintype.card α : ℝ)⁻¹ := by
-            rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-              mul_inv_cancel₀ ((Nat.cast_ne_zero (R := ℝ)).mpr Fintype.card_ne_zero)]
-        _ < ∑ a : α, (simDist a).toReal :=
-            Finset.sum_lt_sum_of_nonempty Finset.univ_nonempty fun a _ => hnot a
-    linarith [hsum]
-  refine ⟨a₀, ?_⟩
-  have hrg : jointRealGame P W I (inp a₀) (fun r => pure (decide (extract r = a₀))) 0 =
-      PMF.pure true := by
-    dsimp only [jointRealGame]
-    simp only [ProbComp.eval_pure]
-    change (P.realJoint W I (inp a₀)).map ((fun x => decide (x = a₀)) ∘ extract) = _
-    rw [← PMF.map_comp, hreal a₀]
-    simp
-  have hig : (jointIdealGame f I S (inp a₀) (fun r => pure (decide (extract r = a₀))) 0) true =
-      simDist a₀ := by
-    dsimp only [jointIdealGame]
-    rw [ProbComp.eval_bind]
-    simp only [ProbComp.eval_pure]
-    have hmap : (ProbComp.eval (idealJoint f I S (inp a₀))).map
-        (fun r => decide (extract r = a₀)) = ((ProbComp.eval (idealJoint f I S (inp a₀))).map
-        extract).map fun x => decide (x = a₀) := by
-      rw [PMF.map_comp]
-      rfl
-    change ((ProbComp.eval (idealJoint f I S (inp a₀))).map
-      (fun r => decide (extract r = a₀))) true = _
-    rw [hmap, hsim a₀, Probability.PMF.map_decide_eq_apply_true]
-  rw [Game.advantage_comm, hrg, Game.coe_advantage_pure_true_left, hig]
-  exact sub_le_sub_left ha₀ 1
+private theorem not_otPrecomp_indistinguishableWithin_of_extract {Resource : Type*}
+    {α : Type} [Fintype α] [Nonempty α] [DecidableEq α] {k : ℕ → ℕ} {R : ℕ → Type}
+    {p : Fin 2}
+    {P : ∀ n, Protocol 2 (randomOTSpec (k n) (R n)) (otPrecompSchedule (k n) (R n))
+      ((batchOTSpec (k n) (R n)).Query ()) (fun _ => Unit) ((batchOTSpec (k n) (R n)).Answer ())}
+    {W : ∀ n, MultiOracleWorld (randomOTSpec (k n) (R n))}
+    {x : α → ∀ n, (i : Fin 2) → (batchOTSpec (k n) (R n)).Query () i}
+    {Within : ℕ → Resource →
+      (∀ n, JointDistinguisher (otPrecompSchedule (k n) (R n))
+        ((batchOTSpec (k n) (R n)).Query ()) (fun _ => Unit)
+        ((batchOTSpec (k n) (R n)).Answer ()) {p}) → Prop}
+    {ε : ℕ → Resource → ℝ≥0} {n₀ : ℕ} {r₀ : Resource}
+    (D : α → ∀ n, JointDistinguisher (otPrecompSchedule (k n) (R n))
+      ((batchOTSpec (k n) (R n)).Query ()) (fun _ => Unit)
+      ((batchOTSpec (k n) (R n)).Answer ()) {p})
+    (extractV : ((i : ({p} : Finset (Fin 2))) →
+        PartyView ((batchOTSpec (k n₀) (R n₀)).Query ()) (fun _ => Unit)
+          (otPrecompSchedule (k n₀) (R n₀)) i) → α)
+    (hD : ∀ a, D a n₀ = fun r => pure (decide (extractV r.1 = a)))
+    (hadm : ∀ a, Within n₀ r₀ (D a))
+    (hε : (ε n₀ r₀ : ℝ) < 1 - (Fintype.card α : ℝ)⁻¹)
+    (hin : ∀ a b, x a n₀ p = x b n₀ p)
+    (hout : ∀ a b, batchOTAnswer (x a n₀) p = batchOTAnswer (x b n₀) p)
+    (hreal : ∀ a, ((P n₀).realJoint (W n₀) {p} (x a n₀)).map (fun r => extractV r.1) =
+      PMF.pure a) :
+    ¬ ∃ (S : ∀ n, CoalitionSimulator (otPrecompSchedule (k n) (R n))
+        ((batchOTSpec (k n) (R n)).Query ()) (fun _ => Unit)
+        ((batchOTSpec (k n) (R n)).Answer ()) {p}),
+      ∀ a : α, Game.IndistinguishableWithin
+        (fun D' n => jointIdealGame (batchOTFunctionality (k n) (R n)) {p} (S n) (x a n) (D' n) n)
+        (fun D' n => jointRealGame (P n) (W n) {p} (x a n) (D' n) n)
+        Within ε := by
+  rintro ⟨S, hS⟩
+  obtain ⟨a₁⟩ := ‹Nonempty α›
+  let simDist : PMF α :=
+    (ProbComp.eval (S n₀ (({p} : Finset (Fin 2)).restrict (x a₁ n₀))
+      (({p} : Finset (Fin 2)).restrict (batchOTAnswer (x a₁ n₀))))).map extractV
+  obtain ⟨a₀, -, ha₀⟩ := Finset.exists_le_of_sum_le (s := Finset.univ) Finset.univ_nonempty
+    (f := fun a : α => (simDist a).toReal) (g := fun _ => (Fintype.card α : ℝ)⁻¹) <| by
+      rw [Probability.PMF.sum_toReal, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+        mul_inv_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
+  have hrg : jointRealGame (P n₀) (W n₀) {p} (x a₀ n₀) (D a₀ n₀) n₀ = PMF.pure true := by
+    simp only [jointRealGame, hD, ProbComp.eval_pure]
+    change ((P n₀).realJoint (W n₀) {p} (x a₀ n₀)).map
+      ((fun a => decide (a = a₀)) ∘ fun r => extractV r.1) = _
+    rw [← PMF.map_comp, hreal a₀, PMF.pure_map, decide_eq_true rfl]
+  have hig : jointIdealGame (batchOTFunctionality (k n₀) (R n₀)) {p} (S n₀) (x a₀ n₀)
+      (D a₀ n₀) n₀ true = simDist a₀ := by
+    have hresIn : ({p} : Finset (Fin 2)).restrict (x a₀ n₀) =
+        ({p} : Finset (Fin 2)).restrict (x a₁ n₀) :=
+      funext fun ⟨_, hi⟩ => Finset.mem_singleton.mp hi ▸ hin a₀ a₁
+    have hresOut : ({p} : Finset (Fin 2)).restrict (batchOTAnswer (x a₀ n₀)) =
+        ({p} : Finset (Fin 2)).restrict (batchOTAnswer (x a₁ n₀)) :=
+      funext fun ⟨_, hi⟩ => Finset.mem_singleton.mp hi ▸ hout a₀ a₁
+    rw [jointIdealGame, ProbComp.eval_bind, eval_idealJoint, hD]
+    simp only [batchOTFunctionality, Functionality.ofDeterministic, pmf_norm, hresIn, hresOut]
+    change ((ProbComp.eval (S n₀ (({p} : Finset (Fin 2)).restrict (x a₁ n₀))
+      (({p} : Finset (Fin 2)).restrict (batchOTAnswer (x a₁ n₀))))).map
+      ((fun a => decide (a = a₀)) ∘ extractV)) true = _
+    rw [← PMF.map_comp]
+    exact Probability.PMF.map_decide_eq_apply_true simDist a₀
+  have hadv := NNReal.coe_le_coe.mpr (hS a₀ n₀ r₀ (D a₀) (hadm a₀))
+  dsimp only at hadv
+  rw [Game.advantage_comm, hrg, Game.coe_advantage_pure_true_left, hig] at hadv
+  exact not_le_of_gt hε ((sub_le_sub_left ha₀ 1).trans hadv)
 
 /-- Broken OT-precomputation variant in which party `1` sends its choice string `c` directly
 in the clear (`d = c`) instead of masking it with `b`. -/
@@ -1044,75 +936,6 @@ def otPrecompNoChoiceMaskProtocol (k : ℕ) (R : Type) [AddGroup R] :
     match (views ⟨0, Finset.mem_singleton_self 0⟩).received with
     | (_, dRecv, _) => pure (decide (dRecv rfl = c))
 
-private theorem not_otPrecompSender_indistinguishableWithin_of_extract {Resource : Type*}
-    {k : ℕ → ℕ} {R : ℕ → Type}
-    (P : ∀ n, Protocol 2 (randomOTSpec (k n) (R n)) (otPrecompSchedule (k n) (R n))
-      ((batchOTSpec (k n) (R n)).Query ()) (fun _ => Unit) ((batchOTSpec (k n) (R n)).Answer ()))
-    (W : ∀ n, MultiOracleWorld (randomOTSpec (k n) (R n)))
-    (m : ∀ n, Fin (k n) → Bool → R n)
-    (Within : ℕ → Resource →
-      (∀ n, JointDistinguisher (otPrecompSchedule (k n) (R n))
-        ((batchOTSpec (k n) (R n)).Query ()) (fun _ => Unit)
-        ((batchOTSpec (k n) (R n)).Answer ()) {0}) → Prop)
-    {ε : ℕ → Resource → ℝ≥0} {n₀ : ℕ} {r₀ : Resource}
-    (D : (Fin (k n₀) → Bool) → ∀ n, JointDistinguisher (otPrecompSchedule (k n) (R n))
-      ((batchOTSpec (k n) (R n)).Query ()) (fun _ => Unit)
-      ((batchOTSpec (k n) (R n)).Answer ()) {0})
-    (extractV : ((i : ({0} : Finset (Fin 2))) →
-        PartyView ((batchOTSpec (k n₀) (R n₀)).Query ()) (fun _ => Unit)
-          (otPrecompSchedule (k n₀) (R n₀)) i) → Fin (k n₀) → Bool)
-    (hD : ∀ c, D c n₀ = fun r => pure (decide (extractV r.1 = c)))
-    (hadm : ∀ c, Within n₀ r₀ (D c))
-    (hε : (ε n₀ r₀ : ℝ) < 1 - ((2 : ℝ) ^ k n₀)⁻¹)
-    (hreal : ∀ c, ((P n₀).realJoint (W n₀) {0}
-        (fun i => match i with | ⟨0, _⟩ => m n₀ | ⟨1, _⟩ => c :
-          (i : Fin 2) → (batchOTSpec (k n₀) (R n₀)).Query () i)).map (fun r => extractV r.1) =
-        PMF.pure c) :
-    ¬ ∃ (S : ∀ n, CoalitionSimulator (otPrecompSchedule (k n) (R n))
-        ((batchOTSpec (k n) (R n)).Query ()) (fun _ => Unit)
-        ((batchOTSpec (k n) (R n)).Answer ()) {0}),
-      ∀ c : Fin (k n₀) → Bool, Game.IndistinguishableWithin
-        (fun D' n => jointIdealGame (batchOTFunctionality (k n) (R n)) {0} (S n)
-          (Fin.cases (m n) fun _ => if h : n = n₀ then h ▸ c else fun _ => false) (D' n) n)
-        (fun D' n => jointRealGame (P n) (W n) {0}
-          (Fin.cases (m n) fun _ => if h : n = n₀ then h ▸ c else fun _ => false) (D' n) n)
-        Within ε := by
-  rintro ⟨S, hS⟩
-  let inp : (Fin (k n₀) → Bool) → (i : Fin 2) → (batchOTSpec (k n₀) (R n₀)).Query () i :=
-    fun c i => match i with | ⟨0, _⟩ => m n₀ | ⟨1, _⟩ => c
-  let simDist : PMF (Fin (k n₀) → Bool) :=
-    (ProbComp.eval (S n₀ (({0} : Finset (Fin 2)).restrict (inp fun _ => false))
-      (({0} : Finset (Fin 2)).restrict (batchOTAnswer (inp fun _ => false))))).map extractV
-  obtain ⟨c₀, hc₀⟩ := advantage_extract_ge_one_sub_inv_card (P n₀) (W n₀)
-    (batchOTFunctionality (k n₀) (R n₀)) {0} (S n₀) inp (fun r => extractV r.1) simDist
-    (fun c => by
-      have hin : ({0} : Finset (Fin 2)).restrict (inp c) =
-          ({0} : Finset (Fin 2)).restrict (inp fun _ => false) := by
-        ext ⟨i, hi⟩
-        obtain rfl := Finset.mem_singleton.mp hi
-        rfl
-      have hout : ({0} : Finset (Fin 2)).restrict (batchOTAnswer (inp c)) =
-          ({0} : Finset (Fin 2)).restrict (batchOTAnswer (inp fun _ => false)) := by
-        ext ⟨i, hi⟩
-        obtain rfl := Finset.mem_singleton.mp hi
-        rfl
-      rw [eval_idealJoint]
-      simp only [simDist, batchOTFunctionality, Functionality.ofDeterministic, ProbComp.eval_pure,
-        PMF.pure_bind, hin, hout, PMF.map_comp]
-      rfl)
-    hreal
-  simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
-    Nat.cast_ofNat] at hc₀
-  have hadv := hS c₀ n₀ r₀ (D c₀) (hadm c₀)
-  dsimp only at hadv
-  rw [hD c₀] at hadv
-  simp only [↓reduceDIte] at hadv
-  have hq : (Fin.cases (m n₀) fun _ => c₀ :
-      (i : Fin 2) → (batchOTSpec (k n₀) (R n₀)).Query () i) = inp c₀ :=
-    funext fun i => by fin_cases i <;> rfl
-  rw [hq] at hadv
-  exact not_le_of_gt hε (hc₀.trans (NNReal.coe_le_coe.mpr hadv))
-
 /-- **Omitting the choice mask breaks `{0}` security (`otPrecompNoChoiceMaskProtocol`)**: for every
 simulator family `S`, no `Game.IndistinguishableWithin` bound holds uniformly over receiver choice
 inputs `c` at error strictly below `1 - ((2 : ℝ) ^ k n₀)⁻¹` when `Within` admits
@@ -1138,22 +961,19 @@ theorem not_otPrecompNoChoiceMask_indistinguishableWithin {Resource : Type*}
           (randomOTWorld (k n) (R n)) {0}
           (Fin.cases (m n) fun _ => if h : n = n₀ then h ▸ c else fun _ => false) (D n) n)
         Within ε := by
-  let extractV := fun (v : (i : ({0} : Finset (Fin 2))) →
+  let extractV : ((i : ({0} : Finset (Fin 2))) →
       PartyView ((batchOTSpec (k n₀) (R n₀)).Query ()) (fun _ => Unit)
-        (otPrecompSchedule (k n₀) (R n₀)) i) =>
+        (otPrecompSchedule (k n₀) (R n₀)) i) → Fin (k n₀) → Bool := fun v =>
     match (v ⟨0, Finset.mem_singleton_self 0⟩).received with | (_, dRecv, _) => dRecv rfl
-  refine not_otPrecompSender_indistinguishableWithin_of_extract
-    (fun n => otPrecompNoChoiceMaskProtocol (k n) (R n)) (fun n => randomOTWorld (k n) (R n)) m
-    Within (fun c n =>
-      otPrecompSenderMaskEqDistinguisher (if h : n = n₀ then h ▸ c else fun _ => false))
+  refine not_otPrecomp_indistinguishableWithin_of_extract
+    (fun c n => otPrecompSenderMaskEqDistinguisher (if h : n = n₀ then h ▸ c else fun _ => false))
     extractV
-    (fun c => by
-      funext r
-      simp [otPrecompSenderMaskEqDistinguisher, extractV])
-    hadm hε fun c => ?_
+    (fun c => funext fun _ => by simp [otPrecompSenderMaskEqDistinguisher, extractV])
+    hadm (by simpa [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] using hε)
+    (fun _ _ => rfl) (fun _ _ => rfl) fun c => ?_
   dsimp only [Protocol.realJoint, otPrecompNoChoiceMaskProtocol, extractV]
   rw [Protocol.evalWith_eq, ProbComp.eval_pi_pure, PMF.pure_bind, Steps.evalWith_oracle]
-  simp only [Steps.evalWith_message, Steps.evalWith_done, PMF.map_bind, PMF.pure_map]
+  simp only [Steps.evalWith_message, Steps.evalWith_done, PMF.map_bind, PMF.pure_map, ↓reduceDIte]
   exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun _ _ => rfl
 
 /-- Compromised same-pad Random-OT world in which both branches of every coordinate receive the
@@ -1206,66 +1026,37 @@ theorem not_otPrecomp_samePad_indistinguishableWithin {Resource : Type*}
             (haveI : Nonempty (R n) := ⟨0⟩; samePadRandomOTWorld (k n) (R n)) {1}
             (Fin.cases (mFun n) fun _ => c n) (D n) n)
           Within ε := by
-  rintro ⟨S, hS⟩
   have : Nonempty (R n₀) := ⟨0⟩
-  let inp : (Fin (k n₀) → R n₀) → (i : Fin 2) → (batchOTSpec (k n₀) (R n₀)).Query () i :=
-    fun mUnsel i => match i with
-      | ⟨0, _⟩ => fun j bit => if bit = c n₀ j then mSel n₀ j else mUnsel j
-      | ⟨1, _⟩ => c n₀
-  let extract := fun
-      (r : ((i : ({1} : Finset (Fin 2))) → PartyView ((batchOTSpec (k n₀) (R n₀)).Query ())
-        (fun _ => Unit) (otPrecompSchedule (k n₀) (R n₀)) i) ×
-        ((i : Fin 2) → (batchOTSpec (k n₀) (R n₀)).Answer () i)) =>
-    let (oracleRecv, _, uRecv, _) := (r.1 ⟨1, Finset.mem_singleton_self 1⟩).received
-    let (_, rb) := oracleRecv 1 rfl
-    fun j => uRecv rfl j (!(c n₀ j)) - rb j
-  let simDist : PMF (Fin (k n₀) → R n₀) :=
-    (ProbComp.eval (S n₀ (({1} : Finset (Fin 2)).restrict (inp 0))
-      (({1} : Finset (Fin 2)).restrict (batchOTAnswer (inp 0))))).map fun v =>
-      let (oracleRecv, _, uRecv, _) := (v ⟨1, Finset.mem_singleton_self 1⟩).received
-      let (_, rb) := oracleRecv 1 rfl
-      fun j => uRecv rfl j (!(c n₀ j)) - rb j
-  obtain ⟨u₀, hu₀⟩ := advantage_extract_ge_one_sub_inv_card
-    (otPrecompProtocol (k n₀) (R n₀)) (samePadRandomOTWorld (k n₀) (R n₀))
-    (batchOTFunctionality (k n₀) (R n₀)) {1} (S n₀) inp extract simDist
-    (fun mUnsel => by
-      have hin : ({1} : Finset (Fin 2)).restrict (inp mUnsel) =
-          ({1} : Finset (Fin 2)).restrict (inp 0) := by
-        ext ⟨i, hi⟩
-        obtain rfl := Finset.mem_singleton.mp hi
-        rfl
-      have hout : ({1} : Finset (Fin 2)).restrict (batchOTAnswer (inp mUnsel)) =
-          ({1} : Finset (Fin 2)).restrict (batchOTAnswer (inp 0)) := by
-        ext ⟨i, hi⟩
-        obtain rfl := Finset.mem_singleton.mp hi
-        exact funext fun j => by simp [batchOTAnswer, inp]
-      rw [eval_idealJoint]
-      simp only [simDist, batchOTFunctionality, Functionality.ofDeterministic, ProbComp.eval_pure,
-        PMF.pure_bind, hin, hout, PMF.map_comp]
-      rfl)
-    (fun mUnsel => by
-      dsimp only [Protocol.realJoint, extract, inp]
-      rw [evalWith_otPrecompProtocol_of_world, PMF.map_comp]
-      simp only [samePadRandomOTWorld, ProbComp.eval_bind, ProbComp.eval_pure,
-        ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map]
-      refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun s _ =>
-        Probability.PMF.bind_eq_pure_of_forall_mem_support fun b _ =>
-          congrArg PMF.pure (funext fun j => ?_)
-      have hnot : ((!c n₀ j) = c n₀ j) = False := by cases c n₀ j <;> decide
-      dsimp only [Function.comp_def, Prod.map, Finset.restrict, otPrecompViews, otPrecompView1,
-        otPrecompMaskPayload, otPrecompMaskChoice, randomOTAnswer, Round.deliverMessage,
-        Round.receivedOracleRefl]
-      simp only [hnot, ↓reduceIte]
-      exact add_sub_cancel_right _ _)
-  simp only [Fintype.card_fun, Fintype.card_fin, Nat.cast_pow] at hu₀
-  have hadv := hS u₀ n₀ r₀ (fun n => otPrecompReceiverUnselectedEqDistinguisher (c n)
-    (if h : n = n₀ then h ▸ u₀ else 0)) (hadm u₀)
-  simp only [↓reduceDIte] at hadv
-  have hq : (Fin.cases (fun j bit => if bit = c n₀ j then mSel n₀ j else u₀ j)
-      fun _ => c n₀ : (i : Fin 2) → (batchOTSpec (k n₀) (R n₀)).Query () i) =
-      inp u₀ := funext fun i => by fin_cases i <;> rfl
-  rw [hq] at hadv
-  exact not_le_of_gt hε (hu₀.trans (NNReal.coe_le_coe.mpr hadv))
+  let extractV : ((i : ({1} : Finset (Fin 2))) →
+      PartyView ((batchOTSpec (k n₀) (R n₀)).Query ()) (fun _ => Unit)
+        (otPrecompSchedule (k n₀) (R n₀)) i) → Fin (k n₀) → R n₀ := fun v =>
+    match (v ⟨1, Finset.mem_singleton_self 1⟩).received with
+    | (oracleRecv, _, uRecv, _) =>
+      match oracleRecv 1 rfl with
+      | (_, rb) => fun j => uRecv rfl j (!(c n₀ j)) - rb j
+  refine not_otPrecomp_indistinguishableWithin_of_extract
+    (fun mUnsel n => otPrecompReceiverUnselectedEqDistinguisher (c n)
+      (if h : n = n₀ then h ▸ mUnsel else 0))
+    extractV
+    (fun mUnsel => funext fun ⟨v, _⟩ => by
+      obtain ⟨b, rb, h⟩ : ∃ b rb, (v ⟨1, Finset.mem_singleton_self 1⟩).received.1 1 rfl = (b, rb) :=
+        ⟨_, _, rfl⟩
+      simp [otPrecompReceiverUnselectedEqDistinguisher, extractV, h])
+    hadm (by simpa [Fintype.card_fun, Fintype.card_fin] using hε)
+    (fun _ _ => rfl)
+    (fun _ _ => funext fun j => by
+      change (if c n₀ j = c n₀ j then mSel n₀ j else _) =
+        (if c n₀ j = c n₀ j then mSel n₀ j else _)
+      simp)
+    fun mUnsel => ?_
+  dsimp only [Protocol.realJoint, extractV]
+  rw [evalWith_otPrecompProtocol_of_world, PMF.map_comp]
+  simp only [samePadRandomOTWorld, ProbComp.eval_uniform, pmf_norm, ↓reduceDIte]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun s _ =>
+    Probability.PMF.bind_eq_pure_of_forall_mem_support fun b _ =>
+      congrArg PMF.pure (funext fun j => ?_)
+  change ((if (!c n₀ j) = c n₀ j then mSel n₀ j else mUnsel j) + s j) - s j = mUnsel j
+  simp
 
 /-- Compromised fixed-choice Random-OT world in which the receiver's offline choice vector is
 fixed deterministically to `b₀ : Fin k → Bool`. -/
@@ -1309,33 +1100,26 @@ theorem not_otPrecomp_fixedChoice_indistinguishableWithin {Resource : Type*}
           (haveI : Nonempty (R n) := ⟨0⟩; fixedChoiceRandomOTWorld (k n) (R n) (b₀ n)) {0}
           (Fin.cases (m n) fun _ => if h : n = n₀ then h ▸ c else fun _ => false) (D n) n)
         Within ε := by
-  let extractV := fun (v : (i : ({0} : Finset (Fin 2))) →
+  let extractV : ((i : ({0} : Finset (Fin 2))) →
       PartyView ((batchOTSpec (k n₀) (R n₀)).Query ()) (fun _ => Unit)
-        (otPrecompSchedule (k n₀) (R n₀)) i) j =>
+        (otPrecompSchedule (k n₀) (R n₀)) i) → Fin (k n₀) → Bool := fun v j =>
     match (v ⟨0, Finset.mem_singleton_self 0⟩).received with
     | (_, dRecv, _) => dRecv rfl j ^^ b₀ n₀ j
-  refine not_otPrecompSender_indistinguishableWithin_of_extract
-    (fun n => otPrecompProtocol (k n) (R n))
-    (fun n => haveI : Nonempty (R n) := ⟨0⟩; fixedChoiceRandomOTWorld (k n) (R n) (b₀ n))
-    m Within
+  refine not_otPrecomp_indistinguishableWithin_of_extract
     (fun c n => otPrecompFixedChoiceExtractDistinguisher (b₀ n)
       (if h : n = n₀ then h ▸ c else fun _ => false))
     extractV
-    (fun c => by
-      funext r
-      simp [otPrecompFixedChoiceExtractDistinguisher, extractV])
-    hadm hε fun c => ?_
+    (fun c => funext fun _ => by simp [otPrecompFixedChoiceExtractDistinguisher, extractV])
+    hadm (by simpa [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] using hε)
+    (fun _ _ => rfl) (fun _ _ => rfl) fun c => ?_
   have : Nonempty (R n₀) := ⟨0⟩
   dsimp only [Protocol.realJoint, extractV]
   rw [evalWith_otPrecompProtocol_of_world, PMF.map_comp]
-  simp only [fixedChoiceRandomOTWorld, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_uniform, PMF.map_bind, PMF.pure_map]
+  simp only [fixedChoiceRandomOTWorld, ProbComp.eval_uniform, pmf_norm, ↓reduceDIte]
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun r _ =>
     congrArg PMF.pure (funext fun j => ?_)
-  dsimp only [Function.comp_def, Prod.map, Finset.restrict, otPrecompViews, otPrecompView0,
-    otPrecompMaskChoice, randomOTAnswer, Round.deliverMessage]
   change (c j ^^ b₀ n₀ j ^^ b₀ n₀ j) = c j
-  cases c j <;> cases b₀ n₀ j <;> rfl
+  simp
 
 /-- Broken OT-precomputation variant in which the sender omits the `d` swap (`u j bit = m j bit +
 r j bit` instead of `m j bit + r j (bit ^^ d j)`). -/
@@ -1368,127 +1152,6 @@ def otPrecompNoSwapProtocol (k : ℕ) (R : Type) [AddGroup R] :
   ((otPrecompNoSwapProtocol (k n) (R n)).evalWith (W n) (x n)).map fun res =>
     decide (res.2 ≠ batchOTAnswer (x n))
 
-private theorem succProbability_noSwapEvent (R : Type) [Fintype R] [Nonempty R]
-    (c0 : Bool) :
-    open scoped Classical in
-    (Game.succProbability ((PMF.uniformOfFintype Bool).bind fun bit =>
-      (PMF.uniformOfFintype R).bind fun rF => (PMF.uniformOfFintype R).map fun rT =>
-        decide (bit = !c0) && decide (rF ≠ rT)) : ℝ) =
-      (1 - (Fintype.card R : ℝ)⁻¹) / 2 := by
-  classical
-  have hsplit :
-      ((PMF.uniformOfFintype Bool).bind fun bit => (PMF.uniformOfFintype R).bind fun rF =>
-        (PMF.uniformOfFintype R).map fun rT => decide (bit = !c0) && decide (rF ≠ rT)) true =
-      ((PMF.uniformOfFintype Bool).map fun bit => decide (bit = !c0)) true *
-        ((PMF.uniformOfFintype R).bind fun rF =>
-          (PMF.uniformOfFintype R).map fun rT => decide (rF ≠ rT)) true := by
-    cases c0 <;> simp [PMF.bind_apply, PMF.map_apply, tsum_fintype, Finset.mul_sum, mul_left_comm]
-  let q : PMF Bool := (PMF.uniformOfFintype R).bind fun rF =>
-    (PMF.uniformOfFintype R).map fun rT => decide (rF = rT)
-  have hq : q true = (Fintype.card R : ℝ≥0∞)⁻¹ := by
-    simpa [q, PMF.bind_map] using Probability.PMF.bind_apply_of_forall (PMF.uniformOfFintype R)
-      fun rF => Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (α := R) rF
-  have hpq : ((PMF.uniformOfFintype R).bind fun rF =>
-      (PMF.uniformOfFintype R).map fun rT => decide (rF ≠ rT)) true = q false := by
-    simp only [q, PMF.bind_apply, PMF.map_apply]
-    refine tsum_congr fun rF => congrArg _ (tsum_congr fun rT => ?_)
-    by_cases h : rF = rT <;> simp [h]
-  have h1 : (((PMF.uniformOfFintype Bool).map fun bit => decide (bit = !c0)) true).toReal =
-      1 / 2 := by
-    rw [Probability.PMF.map_decide_eq_apply_true]
-    simp [ENNReal.toReal_inv]
-  have h2 : (((PMF.uniformOfFintype R).bind fun rF =>
-      (PMF.uniformOfFintype R).map fun rT => decide (rF ≠ rT)) true).toReal =
-      1 - (Fintype.card R : ℝ)⁻¹ := by
-    rw [hpq, Probability.PMF.toReal_false_eq_one_sub, hq, ENNReal.toReal_inv,
-      ENNReal.toReal_natCast]
-  rw [Game.coe_succProbability, hsplit, ENNReal.toReal_mul, h1, h2]
-  ring
-
-private theorem evalWith_otPrecompNoSwapProtocol {k : ℕ} {R : Type} [AddGroup R]
-    [Fintype R] (x : (i : Fin 2) → (batchOTSpec k R).Query () i) :
-    (otPrecompNoSwapProtocol k R).evalWith (randomOTWorld k R) x =
-      (randomOTDist k R).map fun ans =>
-        (fun i => match i with
-          | ⟨0, _⟩ => otPrecompView0 (x 0) (ans 0) (otPrecompMaskChoice (x 1) (ans 1).1)
-          | ⟨1, _⟩ => otPrecompView1 (x 1) (ans 1).1 (ans 1).2
-              (fun j bit => x 0 j bit + ans 0 j bit),
-         fun i => match i with
-          | ⟨0, _⟩ => ()
-          | ⟨1, _⟩ => otPrecompRecover (fun j bit => x 0 j bit + ans 0 j bit)
-              (x 1) (ans 1).2) := by
-  have : Nonempty R := ⟨0⟩
-  rw [Protocol.evalWith_eq]
-  dsimp only [otPrecompNoSwapProtocol]
-  rw [ProbComp.eval_pi_pure (fun _ => ()), PMF.pure_bind, Steps.evalWith_oracle,
-    eval_randomOTWorld]
-  simp only [Steps.evalWith_message, Steps.evalWith_done, PMF.map_bind, PMF.pure_map]
-  refine congrArg (PMF.bind _) (funext fun ans => congrArg PMF.pure (Prod.ext ?_ ?_))
-  · refine funext fun i => ?_
-    fin_cases i <;> refine PartyView.ext rfl rfl ?_
-    · exact Prod.ext (Round.deliverOracle_refl_eq (spec := randomOTSpec k R) (op := ())
-          ans 0) (Prod.ext rfl (Prod.ext (Round.received_message_eq_of_ne (by decide) _ _) rfl))
-    · exact Prod.ext (Round.deliverOracle_refl_eq (spec := randomOTSpec k R) (op := ())
-          ans 1) (Prod.ext (Round.received_message_eq_of_ne (by decide) _ _) (Prod.ext rfl rfl))
-  · refine funext fun i => ?_
-    fin_cases i <;> rfl
-
-private theorem noSwapEvent_le_outputError {k : ℕ → ℕ} {R : ℕ → Type}
-    [∀ n, AddGroup (R n)] [∀ n, Fintype (R n)]
-    (x : ∀ n, (i : Fin 2) → (batchOTSpec (k n) (R n)).Query () i)
-    {n : ℕ} (j₀ : Fin (k n)) (adv : Unit) :
-    open scoped Classical in
-    (Game.succProbability ((PMF.uniformOfFintype Bool).bind fun bit =>
-      (PMF.uniformOfFintype (R n)).bind fun rF =>
-        (PMF.uniformOfFintype (R n)).map fun rT =>
-          decide (bit = !(x n 1 j₀)) && decide (rF ≠ rT)) : ℝ) ≤
-      (Game.succProbability (otPrecompNoSwapOutputErrorGame k R
-        (fun m => randomOTWorld (k m) (R m)) x adv n) : ℝ) := by
-  classical
-  have : Nonempty (R n) := ⟨0⟩
-  have hevent :
-      ((PMF.uniformOfFintype Bool).bind fun bit => (PMF.uniformOfFintype (R n)).bind fun rF =>
-        (PMF.uniformOfFintype (R n)).map fun rT =>
-          decide (bit = !(x n 1 j₀)) && decide (rF ≠ rT)) =
-      (PMF.uniformOfFintype (Fin (k n) → Bool → R n)).bind fun r =>
-        (PMF.uniformOfFintype (Fin (k n) → Bool)).map fun b =>
-          decide (b j₀ = !(x n 1 j₀)) && decide (r j₀ false ≠ r j₀ true) := by
-    have hr (bit : Bool) :
-        ((PMF.uniformOfFintype (R n)).bind fun rF => (PMF.uniformOfFintype (R n)).map fun rT =>
-          decide (bit = !(x n 1 j₀)) && decide (rF ≠ rT)) =
-        (PMF.uniformOfFintype (Bool → R n)).map fun r₀ =>
-          decide (bit = !(x n 1 j₀)) && decide (r₀ false ≠ r₀ true) := by
-      simp only [← PMF.bind_pure_comp]
-      exact (Probability.PMF.bind_uniformOfFintype_pi_pair (ι := Bool) (α := R n)
-        (by decide : false ≠ true) (fun rF rT =>
-          PMF.pure (decide (bit = !(x n 1 j₀)) && decide (rF ≠ rT)))).symm
-    simp_rw [hr]
-    rw [← Probability.PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin (k n) => Bool) j₀,
-      ← Probability.PMF.uniformOfFintype_pi_map_eval (π := fun _ : Fin (k n) => Bool → R n) j₀]
-    simp only [← PMF.bind_pure_comp, Function.comp_def]
-    pmf_swap
-  have hsplit : otPrecompNoSwapOutputErrorGame k R (fun m => randomOTWorld (k m) (R m)) x adv n =
-      (PMF.uniformOfFintype (Fin (k n) → Bool → R n)).bind fun r =>
-        (PMF.uniformOfFintype (Fin (k n) → Bool)).map fun b =>
-          decide ((fun j => (x n 0 j (x n 1 j) + r j (x n 1 j)) - r j (b j)) ≠
-            fun j => x n 0 j (x n 1 j)) := by
-    simp only [otPrecompNoSwapOutputErrorGame, evalWith_otPrecompNoSwapProtocol, randomOTDist,
-      ← PMF.uniformOfFintype_prod, PMF.map_bind, PMF.map_comp, Function.comp_def, randomOTAnswer]
-    refine congrArg (PMF.bind _) (funext fun r => congrArg (PMF.bind _) (funext fun b =>
-      congrArg PMF.pure ?_))
-    rw [decide_eq_decide, ne_eq, ne_eq, not_iff_not, funext_iff, Fin.forall_fin_two]
-    exact ⟨fun h => h.2, fun h => ⟨rfl, h⟩⟩
-  rw [Game.coe_succProbability, Game.coe_succProbability, hevent, hsplit]
-  refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) (Probability.PMF.bind_apply_mono_on_support _ _
-    fun r _ => Probability.PMF.map_true_mono _ fun b _ hb => ?_)
-  rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff] at hb
-  rw [decide_eq_true_iff]
-  intro heq
-  have hneq := congrFun heq j₀
-  rw [add_sub_assoc, add_eq_left, sub_eq_zero, hb.1] at hneq
-  cases hx : x n 1 j₀ <;> simp only [hx, Bool.not_false, Bool.not_true] at hneq <;>
-    [exact hb.2 hneq; exact hb.2 hneq.symm]
-
 /-- **Omitting the `d` swap breaks output correctness (`otPrecompNoSwapProtocol`)**: for every
 coordinate `j₀ : Fin (k n)` and every input `x n`, `otPrecompNoSwapOutputErrorGame` succeeds with
 probability at least `(1 - (Fintype.card (R n) : ℝ)⁻¹) / 2`. -/
@@ -1499,9 +1162,54 @@ theorem succProbability_otPrecompNoSwapOutputError_ge {k : ℕ → ℕ} {R : ℕ
     (1 - (Fintype.card (R n) : ℝ)⁻¹) / 2 ≤
       (Game.succProbability (otPrecompNoSwapOutputErrorGame k R
         (fun m => randomOTWorld (k m) (R m)) x adv n) : ℝ) := by
+  classical
   have : Nonempty (R n) := ⟨0⟩
-  exact (succProbability_noSwapEvent (R n) (x n 1 j₀)).ge.trans
-    (noSwapEvent_le_outputError x j₀ adv)
+  let c₀ : Bool := x n 1 j₀
+  let ev : (Fin (k n) → Bool → R n) × (Fin (k n) → Bool) → Bool :=
+    fun p => !decide (p.1 j₀ false = p.1 j₀ true) && decide (p.2 j₀ = !c₀)
+  have hle : ((PMF.uniformOfFintype _).map ev) true ≤
+      otPrecompNoSwapOutputErrorGame k R (fun m => randomOTWorld (k m) (R m)) x adv n true := by
+    rw [otPrecompNoSwapOutputErrorGame, Protocol.evalWith_eq]
+    dsimp only [otPrecompNoSwapProtocol]
+    rw [ProbComp.eval_pi_pure (fun _ => ()), PMF.pure_bind, Steps.evalWith_oracle,
+      eval_randomOTWorld, randomOTDist]
+    simp only [Steps.evalWith_message, Steps.evalWith_done, pmf_norm]
+    change ((PMF.uniformOfFintype _).map ev) true ≤ ((PMF.uniformOfFintype _).map _) true
+    refine Probability.PMF.map_true_mono _ fun ⟨r, b⟩ _ h => ?_
+    simp only [ev, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not,
+      decide_eq_true_eq] at h
+    refine decide_eq_true fun heq => ?_
+    have hj := congrFun (congrFun heq 1) j₀
+    change x n 0 j₀ c₀ + r j₀ c₀ - r j₀ (b j₀) = x n 0 j₀ c₀ at hj
+    rw [add_sub_assoc, add_eq_left, sub_eq_zero, h.2] at hj
+    cases hc : c₀ <;> simp only [hc, Bool.not_false, Bool.not_true] at hj <;>
+      [exact h.1 hj; exact h.1 hj.symm]
+  have hev : (((PMF.uniformOfFintype _).map ev) true).toReal =
+      (1 - (Fintype.card (R n) : ℝ)⁻¹) / 2 := by
+    have hr : ((PMF.uniformOfFintype (Fin (k n) → Bool → R n)).map
+        fun r => !decide (r j₀ false = r j₀ true)) true = 1 - (Fintype.card (R n) : ℝ≥0∞)⁻¹ := by
+      rw [Probability.PMF.map_not_true, ← PMF.bind_pure_comp]
+      simp only [Function.comp_def]
+      rw [Probability.PMF.bind_uniformOfFintype_pi_eval j₀
+          fun r₀ : Bool → R n => PMF.pure (decide (r₀ false = r₀ true)),
+        Probability.PMF.eval_uniformOfFintype_pi_eq_pair (by decide : false ≠ true)]
+    have hb : ((PMF.uniformOfFintype (Fin (k n) → Bool)).map fun b => decide (b j₀ = !c₀)) true =
+        (2 : ℝ≥0∞)⁻¹ := by
+      simpa only [← PMF.bind_pure_comp, Function.comp_def, @eq_comm Bool _ (!c₀),
+        Fintype.card_bool, Nat.cast_ofNat] using
+        Probability.PMF.eval_uniformOfFintype_pi_eq_const (ι := Fin (k n)) (α := Bool) j₀ (!c₀)
+    have hcard : (Fintype.card (R n) : ℝ≥0∞)⁻¹ ≤ 1 :=
+      ENNReal.inv_le_one.mpr (Nat.one_le_cast.mpr Fintype.card_pos)
+    rw [← PMF.uniformOfFintype_prod, PMF.map_bind]
+    simp only [ev, pmf_norm, PMF.map]
+    rw [Probability.PMF.bind_and_apply_true _ _
+        (fun r : Fin (k n) → Bool → R n => !decide (r j₀ false = r j₀ true))
+        (fun b : Fin (k n) → Bool => decide (b j₀ = !c₀)),
+      hr, hb]
+    ennreal_to_real
+    ring
+  rw [Game.coe_succProbability, ← hev]
+  exact ENNReal.toReal_mono (PMF.apply_ne_top _ _) hle
 
 /-- Refuting concrete output correctness of `otPrecompNoSwapProtocol` for any `Game.SuccWithin`
 bound strictly below `(1 - (Fintype.card (R n₀) : ℝ)⁻¹) / 2`. -/
@@ -1540,22 +1248,17 @@ theorem succProbability_otPrecomp_shiftedPad_outputError_eq_one {k : ℕ → ℕ
       (fun m => shiftedPadRandomOTWorld (k m) (R m) (Δ m)) x adv n) = 1 := by
   have : Nonempty (R n) := ⟨0⟩
   rw [Game.succProbability_eq_one_iff, otPrecompOutputErrorGame,
-    evalWith_otPrecompProtocol_of_world, PMF.map_comp]
-  dsimp only [shiftedPadRandomOTWorld, Function.comp_def]
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.map_bind,
-    PMF.pure_map]
-  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun r _ =>
-    Probability.PMF.bind_eq_pure_of_forall_mem_support fun b _ => ?_
-  open scoped Classical in refine congrArg PMF.pure (decide_eq_true ?_)
-  intro heq
+    evalWith_otPrecompProtocol_of_world, Probability.PMF.map_eq_pure_iff]
+  intro res hres
+  simp only [shiftedPadRandomOTWorld] at hres
+  supp_cases hres with ⟨_, ⟨r, b, rfl⟩, rfl⟩
+  open scoped Classical in refine decide_eq_true fun heq => hne ?_
   have hj := congrFun (congrFun heq 1) j₀
   change x n 0 j₀ (x n 1 j₀) + r j₀ (x n 1 j₀ ^^ (x n 1 j₀ ^^ b j₀)) -
-      (Δ n j₀ + r j₀ (b j₀)) = x n 0 j₀ (x n 1 j₀) at hj
-  have hxor : (x n 1 j₀ ^^ (x n 1 j₀ ^^ b j₀)) = b j₀ := by
-    cases x n 1 j₀ <;> cases b j₀ <;> rfl
-  rw [hxor, sub_eq_add_neg, neg_add_rev, ← add_assoc, add_assoc (x n 0 j₀ (x n 1 j₀)),
-    add_neg_cancel, add_zero, add_eq_left, neg_eq_zero] at hj
-  exact hne hj
+    (Δ n j₀ + r j₀ (b j₀)) = x n 0 j₀ (x n 1 j₀) at hj
+  rw [← Bool.xor_assoc, Bool.xor_self, Bool.false_xor, sub_eq_add_neg, neg_add_rev, ← add_assoc,
+    add_assoc (x n 0 j₀ (x n 1 j₀)), add_neg_cancel, add_zero, add_eq_left, neg_eq_zero] at hj
+  exact hj
 
 /-- Refuting concrete output correctness of `otPrecompProtocol` in `shiftedPadRandomOTWorld` for
 any `Game.SuccWithin` bound `< 1` whenever `Δ n₀ j₀ ≠ 0`. -/
