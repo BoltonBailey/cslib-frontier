@@ -1499,8 +1499,8 @@ class AncestorHandoffTests(unittest.TestCase):
         self.assertEqual(self.api.calls,
                          [(f"{prefix}workflows/{handoff.WORKFLOW_FILE}", False)] + 2 * lookup)
 
-    def pr_merge(self):
-        self.history(1)
+    def pr_merge(self, change=None):
+        self.history(1, change=change)
         main = self.chain[0]
         self.git("checkout", "-qb", "feature", self.chain[1])
         self.git("commit", "--allow-empty", "-qm", "Feature")
@@ -1542,7 +1542,8 @@ class AncestorHandoffTests(unittest.TestCase):
         def recover(fetch=download):
             handoff.restore_publication(self.root, env, api=api, downloader=fetch)
 
-        for key, value in (("RUNNER_ENVIRONMENT", "self-hosted"), ("CACHE_RECOVERY_GENERATION", "1"),
+        for key, value in (("GITHUB_BASE_REF", "bump/next"), ("GITHUB_BASE_REF", ""),
+                           ("RUNNER_ENVIRONMENT", "self-hosted"), ("CACHE_RECOVERY_GENERATION", "1"),
                            ("DISABLE_PR_BUILD_HANDOFF", "1"), ("DISABLE_CACHE_RESTORE", "1")):
             with patch.dict(env, {key: value}), self.assertRaises(handoff.Rejected):
                 recover(self.fail)
@@ -1587,8 +1588,26 @@ class AncestorHandoffTests(unittest.TestCase):
             recover()
             cache = lake.call_args.kwargs["env"]["LAKE_CACHE_DIR"]
             self.assertEqual(Path(env["GITHUB_ENV"]).read_text(), f"LAKE_CACHE_DIR={cache}\n")
+        # A stack may consume the verified main publication, never an upper or lower PR's.
+        with patch.dict(env, GITHUB_BASE_REF="lower"):
+            with patch.dict(run, event="pull_request"), self.assertRaises(handoff.Rejected):
+                recover(self.fail)
+            with patch.object(handoff, "bounded_run", side_effect=unstage):
+                recover()
         (self.build / "lib/lean/CslibFrontier").mkdir()
         recover(self.fail)
+
+    def test_stack_rejects_a_main_publication_on_different_pins(self):
+        env = dict(self.pr_merge(change="lean-toolchain"), GITHUB_BASE_REF="lower",
+                   RUNNER_ENVIRONMENT="github-hosted")
+
+        def api(url, **kwargs):
+            if "status=success" in url:
+                return {"workflow_runs": [{"head_sha": self.chain[2]}]}
+            return self.api(url, **kwargs)
+
+        with self.assertRaisesRegex(handoff.Rejected, "matching pins"):
+            handoff.restore_publication(self.root, env, api=api, downloader=self.fail)
 
     def test_pr_restores_only_the_checked_out_main_parent_even_in_a_depth_one_checkout(self):
         env = self.pr_merge()

@@ -310,6 +310,14 @@ class MirrorTests(MirrorFixture):
             signal = missing and base_first == "true" and path == "/miss"
             self.assertEqual(output.read_text(), "miss=true\n" if signal else "")
 
+        with patch.object(sys, "argv", ["restore.py", "--missing"]), \
+                patch.dict(os.environ, COMPLEXITYLIB_CACHE_BASE_FIRST="true",
+                           GITHUB_OUTPUT=str(output)), \
+                patch.object(restore, "restore", side_effect=OSError("network")):
+            output.write_text("")
+            self.assertEqual(restore.main(), 0)
+            self.assertEqual(output.read_text(), "miss=true\n")
+
     def test_all_misses_report_source_fallback(self):
         result = self.fetch("/miss", "/other/miss")
         self.assertIn("lake build will compile missing outputs", result.stderr)

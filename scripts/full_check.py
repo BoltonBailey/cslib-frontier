@@ -230,8 +230,12 @@ CI_ONLY = {
         "main-targeting PRs only; restores the merge-group artifact for the checked-out base parent",
     "Recover a cold PR from the main publication":
         "optional GitHub Actions publication on a hosted PR after the remote cache missed",
+    "Fail fast on total PR cache miss":
+        "same-repo hosted PRs only; stops before an unintended cold build when all caches miss",
     "Restore build outputs from the remote cache":
         "CI cache; check.sh runs scripts/cache/ensure.sh",
+    "Stop after an unconfirmed remote-cache shutdown":
+        "CI cache; fails the job when the remote-cache restore step exits 125",
     "Restore validated merge-group build outputs":
         "main pushes only; downloads a merge-group artifact through the GitHub API",
     "Save .lake/build to the Actions cache": "main pushes only; CI cache",

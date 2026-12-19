@@ -4,7 +4,7 @@
 By default the candidates are ancestors of `HEAD` and the origins are the configured ones
 (`origins`). `COMPLEXITYLIB_CACHE_EXTRA_URLS` puts further origins in front of that list; Lean CI
 sets it to the `bump/next` bucket for runs on that branch and pull requests into it.
-`COMPLEXITYLIB_CACHE_BASE_FIRST=true` marks a pull request build whose base branch is `main`; the
+`COMPLEXITYLIB_CACHE_BASE_FIRST=true` marks a main-targeting or stacked pull request; the
 first-parent chain of the merge commit's base parent is asked before the other ancestors
 (`base_revisions`).
 
@@ -578,18 +578,19 @@ def main():
         with interruptible():
             restored = restore(args.checkout, os.environ, args.missing, args.origin,
                                args.from_branch, args.require_pin_change)
-            if (not restored and args.missing and not args.from_branch
-                    and os.environ.get("COMPLEXITYLIB_CACHE_BASE_FIRST") == "true"
-                    and os.environ.get("GITHUB_OUTPUT")):
-                with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-                    print("miss=true", file=output)
     except UnsafeShutdown as error:
         print(f"error: {error}", file=sys.stderr)
         return 125
     except KeyboardInterrupt:
         return 124
     except (OSError, ValueError, subprocess.SubprocessError) as error:
-        print(f"note: cache restoration unavailable; building from source: {error}", file=sys.stderr)
+        print(f"note: cache restoration unavailable: {error}", file=sys.stderr)
+        restored = False
+    if (not restored and args.missing and not args.from_branch
+            and os.environ.get("COMPLEXITYLIB_CACHE_BASE_FIRST") == "true"
+            and os.environ.get("GITHUB_OUTPUT")):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+            print("miss=true", file=output)
     return 0
 
 

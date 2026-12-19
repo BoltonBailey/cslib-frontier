@@ -522,7 +522,10 @@ class AncestorHandoffFailurePolicyTests(unittest.TestCase):
             if step["id"] == "pr-publication":  # Uses gh only, never the ranged build downloader.
                 self.assertIn("steps.remote-cache.outputs.miss == 'true'", step["if"])
                 self.assertIn("runner.environment == 'github-hosted'", step["if"])
-                self.assertIn("github.base_ref == 'main'", step["if"])
+                self.assertIn("github.base_ref != 'bump/next'", step["if"])
+                self.assertIn("github.base_ref == 'main' || "
+                              "github.event.pull_request.head.repo.full_name == github.repository",
+                              step["if"])
                 self.assertNotIn("continue-on-error", step)
             else:
                 self.assertIn("HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}", step["env"])
@@ -597,7 +600,7 @@ class AggregatorTests(unittest.TestCase):
                 with self.subTest(expected=expected, selection=selection, source=source, lean=lean):
                     result = subprocess.run(["bash", "-e", "-c", script], env={
                         **os.environ, "SELECTION_RESULT": selection, "SOURCE_RESULT": source,
-                        "EXPECTED_LEAN": expected, "LEAN_RESULT": lean})
+                        "EXPECTED_LEAN": expected, "LEAN_RESULT": lean}, capture_output=True)
                     self.assertEqual(result.returncode == 0,
                                      selection == source == "success" and lean == expected)
 
@@ -624,6 +627,118 @@ class HandoffOrderingTests(unittest.TestCase):
         self.assertIn("steps.pr-handoff.outputs.restored != 'true'", remote_step["if"])
         self.assertIn("steps.main-handoff.outputs.restored != 'true'", remote_step["if"])
         self.assertNotIn("steps.ancestor-handoff", remote_step["if"])
+
+    def test_draft_prs_gate_lean_checks_and_cold_miss_fails_fast(self):
+        text = WORKFLOW.read_text()
+        trigger = "\n".join(
+            line for line in text.split("jobs:\n", 1)[0].splitlines()
+            if not line.lstrip().startswith("#")
+        )
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review]", trigger)
+        self.assertNotIn("labeled", trigger)
+        self.assertNotIn("edited", trigger)
+
+        # Draft gate (with `run-ci` opt-in) matches across select-checks probe, cold-cache-gate,
+        # and lean-checks, while leaving non-draft stacked PRs enabled.
+        probe = next(s for s in job_steps(text, "select-checks") if s.get("id") == "cold-cache")
+        gate_lines = job_lines(text, "cold-cache-gate")
+        gate_header = " ".join(
+            line.strip() for line in gate_lines[:gate_lines.index("    steps:")]
+            if not line.lstrip().startswith("#")
+        )
+        lean_lines = job_lines(text, "lean-checks")
+        lean_header = " ".join(
+            line.strip() for line in lean_lines[:lean_lines.index("    steps:")]
+            if not line.lstrip().startswith("#")
+        )
+        for clause in (probe["if"], gate_header, lean_header):
+            self.assertIn("!github.event.pull_request.draft", clause)
+            self.assertIn("contains(github.event.pull_request.labels.*.name, 'run-ci')", clause)
+        self.assertIn("github.event_name != 'pull_request'", lean_header)
+        self.assertNotIn("github.base_ref == 'main'", lean_header)
+
+        # `remote-cache` records exit-status, stops on 125 before `pr-publication`, and lets
+        # `pr-publication` recover on non-125 failures before the fail-fast guard runs.
+        steps = job_steps(text, "lean-checks")
+        names = [step.get("name") for step in steps]
+        remote_idx = names.index("Restore build outputs from the remote cache")
+        stop_idx = names.index("Stop after an unconfirmed remote-cache shutdown")
+        pub_idx = names.index("Recover a cold PR from the main publication")
+        guard_idx = names.index("Fail fast on total PR cache miss")
+        build_idx = names.index("lake build")
+        self.assertEqual(stop_idx, remote_idx + 1)
+        self.assertLess(stop_idx, pub_idx)
+        self.assertLess(pub_idx, guard_idx)
+        self.assertLess(guard_idx, build_idx)
+
+        # Only BASE_FIRST emits miss=true, including upper layers with old pins.
+        remote_env = " ".join(steps[remote_idx]["env"])
+        self.assertIn("COMPLEXITYLIB_CACHE_BASE_FIRST", remote_env)
+        self.assertIn("github.base_ref != 'bump/next'", remote_env)
+        self.assertIn("github.base_ref == 'main' || "
+                      "github.event.pull_request.head.repo.full_name == github.repository",
+                      remote_env)
+        self.assertIn('echo "exit-status=$status" >> "$GITHUB_OUTPUT"', steps[remote_idx]["run"])
+        stop = steps[stop_idx]
+        self.assertEqual(set(stop), {"name", "if", "run"})
+        self.assertEqual(stop["if"], "steps.remote-cache.outputs.exit-status == '125'")
+        self.assertIn("exit 125", stop["run"])
+
+        pub_if = steps[pub_idx]["if"]
+        for fragment in (
+            "steps.remote-cache.outputs.miss == 'true'",
+            "steps.remote-cache.outcome == 'failure'",
+            "steps.remote-cache.outputs.exit-status != '125'",
+        ):
+            self.assertIn(fragment, pub_if)
+
+        guard = steps[guard_idx]
+        self.assertNotIn("continue-on-error", guard)
+        for fragment in (
+            "github.event_name == 'pull_request'",
+            "github.base_ref != 'bump/next'",
+            "github.event.pull_request.head.repo.full_name == github.repository",
+            "runner.environment == 'github-hosted'",
+            "(github.base_ref != 'main' || steps.packages-cache.outputs.cache-hit == 'true')",
+            "steps.pr-handoff.outputs.restored != 'true'",
+            "steps.remote-cache.outputs.miss == 'true'",
+            "steps.remote-cache.outcome == 'failure'",
+            "vars.ALLOW_COLD_PR_BUILD != 'true'",
+            "vars.ALLOW_COLD_PR_BUILD != '1'",
+        ):
+            self.assertIn(fragment, guard["if"])
+
+        with tempfile.TemporaryDirectory(prefix="cold-miss-guard-") as tmp:
+            root = Path(tmp)
+            base_env = {k: v for k, v in os.environ.items() if k != "LAKE_CACHE_DIR"}
+
+            def check_guard(**env):
+                return subprocess.run(
+                    ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", guard["run"]],
+                    cwd=root, env={**base_env, **env}, capture_output=True, text=True,
+                )
+
+            miss = check_guard(GITHUB_BASE_REF="lower")
+            self.assertEqual(miss.returncode, 1)
+            self.assertIn("::error title=PR build cache unavailable::", miss.stdout)
+            self.assertIn("Base lower", miss.stdout)
+            pub_dir = root / ".lake/pr-cache-123"
+            pub_dir.mkdir(parents=True)
+            self.assertEqual(check_guard(LAKE_CACHE_DIR=str(pub_dir)).returncode, 0)
+            (root / ".lake/build/lib/lean/CslibFrontier").mkdir(parents=True)
+            self.assertEqual(check_guard().returncode, 0)
+
+        # `ci-checks` stays fail-closed on a skipped draft PR and prints a clear diagnostic.
+        agg_step = job_steps(text, AGGREGATOR_JOB)[0]
+        draft_res = subprocess.run(
+            ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", agg_step["run"]],
+            env={**os.environ, "SELECTION_RESULT": "success", "SOURCE_RESULT": "success",
+                 "EXPECTED_LEAN": "success", "LEAN_RESULT": "skipped", "PR_DRAFT": "true"},
+            capture_output=True, text=True,
+        )
+        self.assertEqual(draft_res.returncode, 1)
+        self.assertIn("::notice title=lean-checks deferred for draft PR::", draft_res.stdout)
+        self.assertIn("run-ci", draft_res.stdout)
 
 
 class SplitLakeRestoreTests(unittest.TestCase):
