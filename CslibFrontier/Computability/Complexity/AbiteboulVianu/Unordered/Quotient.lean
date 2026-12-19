@@ -17,16 +17,14 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Query
 import CslibFrontier.Logics.FirstOrder.Operator.Definability.Finite
 import CslibFrontier.Logics.FirstOrder.Operator.InflationaryFixedPoint
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Fintype.Quotient
 
 /-!
 # Canonical `k`-pebble quotient structure `I_k(M)` and `FO(PFP)` translation
 
-This module implements the core structural quotient engine toward the unordered Abiteboul–Vianu
-theorem (`P = PSPACE ↔ LFP = PFP` on unordered finite structures; wiring with ordered
-`P = PSPACE ↔ LFP = PFP` is tracked in #12319) over any finite relational vocabulary
-`v : Vocabulary L` [AbiteboulVianu1995]:
+This module implements the core structural quotient engine used in
+`CslibFrontier.Computability.Complexity.AbiteboulVianu.Unordered` to prove the unordered
+Abiteboul–Vianu theorem (`P = PSPACE ↔ LFP = PFP` on unordered finite structures) over any finite
+relational vocabulary `v : Vocabulary L` [AbiteboulVianu1995]:
 
 1. **Strict weak orders and finite canonical ranking (`exists_quotRank`):**
    using Mathlib's `IsStrictWeakOrder`, every strict weak order `lt` on a finite type `α`

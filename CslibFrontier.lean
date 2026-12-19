@@ -10336,6 +10336,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.Generator
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.ApproxOrder
 public import CslibFrontier.Foundations.FieldTheory.Finite.LaurentGuesses
 public import CslibFrontier.Crypto.Quantum.QROM.CollisionQrom
+public import CslibFrontier.Computability.Complexity.AbiteboulVianu.Unordered
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Declarations
 public import CslibFrontier.Computability.Catalytic.VertexEqualityNative
 public import CslibFrontier.Crypto.Computational.CMAC.SingleMaskConcrete

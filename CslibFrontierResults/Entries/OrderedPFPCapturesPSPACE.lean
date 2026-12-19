@@ -46,4 +46,5 @@ register_result "ordered-fo-pfp-captures-pspace" where
     Immerman–Vardi (FO(LFP) = P) to obtain the ordered equivalence (∀ L [L.IsRelational] K, \
     LFPDefinable K ↔ PFPDefinable K) ↔ P encBits = PSPACE encBits. The unordered Abiteboul–Vianu \
     theorem (LFP = PFP ↔ P = PSPACE without built-in order, Libkin Theorem 11.26; \
-    AbiteboulVianu1995) is not proved here and remains open."
+    AbiteboulVianu1995) is proved separately in \
+    CslibFrontier.Computability.Complexity.AbiteboulVianu.Unordered."

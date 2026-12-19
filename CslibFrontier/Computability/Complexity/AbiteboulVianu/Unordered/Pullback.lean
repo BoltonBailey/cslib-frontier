@@ -33,8 +33,9 @@ on `k`-tuples up to `rank`, this module:
    structures under both `LFP.interpretation` (`realize_onFormula_lfp`) and `PFP.interpretation`
    (`realize_onFormula_pfp`).
 
-This module provides the quotient-pullback step toward the unordered Abiteboul–Vianu theorem
-(`P = PSPACE ↔ LFP = PFP` on unordered finite structures; tracked in #12319).
+This module provides the quotient-pullback step used in
+`CslibFrontier.Computability.Complexity.AbiteboulVianu.Unordered` to prove the unordered
+Abiteboul–Vianu theorem (`P = PSPACE ↔ LFP = PFP` on unordered finite structures).
 
 ## Main definitions
 
