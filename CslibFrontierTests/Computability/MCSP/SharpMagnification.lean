@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.MCSP.SharpMagnification.ExpanderWalkHash
+import CslibFrontier.Computability.MCSP.SharpMagnification.AsymptoticHash
 import CslibFrontier.Computability.MCSP.SharpMagnification.PolylogSharpHash
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Linarith
@@ -17,7 +17,9 @@ import Mathlib.Tactic.NormNum
 # Concrete Non-Vacuity Witnesses for CLY22 Sharp Hardness Magnification
 
 Verifies concrete admitted parameter regimes with collision / union-bound error strictly less than
-`1` for the fixed-length CLY22 steps, including the polylogarithmic-seed threshold:
+`1` for the fixed-length CLY22 steps, including the polylogarithmic-seed threshold, together with
+executable checks and concrete non-vacuity witnesses for the explicit binary-seeded hash steps
+toward `#14011`:
 
 1. `exists_moderateHashB2` (`HighGirthDetector.lean`) at `n = 210, m = 42, b = 60, d = 10, g = 3,
    r = 10`: output length `m + b = 102 < 210 = n` and collision bound `1 / 201 + exp (-10 / 7) < 1`.
@@ -33,6 +35,10 @@ Verifies concrete admitted parameter regimes with collision / union-bound error 
    (`m = 2 ^ 17`, `s₂ m = 3`, `B = 156`, `ℓ = 15790320`) and linear-size `MCSP[m]`
    (`m = 2 ^ 32`, `s₂ m = 2 ^ 32`, `ℓ = 2 ^ 53`), exercising `GapMCSP.yesSet` slices as valid
    `GapMCSP.noSet`-rejecting separators.
+5. Executable kernel checks (`decide`) for `greedyHighGirthEdges`, `lazyShearWalkVertices`,
+   `expwHashEval`, `feistelWalkPermEval`, and `kwiseBitsCoordEval`, plus concrete and asymptotic
+   non-vacuity checks for `clyFinalHashB2` and `clyFinalHashB2_asymptotic_step` at
+   `n = 2 ^ (2 ^ 15)` (`L = 32768`, `LL = 15`, `ℓ = 55924`).
 -/
 
 set_option linter.privateModule false
@@ -40,7 +46,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Computability.MCSP.SharpMagnification
 
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.MCSP Cslib.MCSP.Restrictions
-open Cslib.MCSP.SharpMagnification Cslib.BitString
+open Cslib.MCSP.SharpMagnification Cslib.BitString Turing.MultiTapeTM
 
 -- 1. Concrete non-vacuity witness for `exists_moderateHashB2`:
 -- genuine shrinkage `m + b = 102 < 210 = n` and collision bound `< 1`.
@@ -343,5 +349,117 @@ example (n : ℕ) (hn : n = 2 ^ 32768) :
       nlinarith only [h]
     norm_num
     exact he.trans_le (Real.exp_le_exp.mpr (by norm_num))
+
+/-! ### Explicit binary-seeded hash steps (`#14011`) -/
+
+-- 7. Executable deterministic greedy high-girth edge list (`m = 10, d = 2, g = 3, E = 5`).
+example :
+    (greedyHighGirthEdges 10 2 3 5).length = 5 ∧
+    (greedyHighGirthEdges 10 2 3 5).all (fun e => decide (e.1 < 10 ∧ e.2 < 10 ∧ e.1 ≠ e.2)) =
+      true := by
+  decide
+
+-- 8. Executable lazy shear-translation walk vertices (`w = 2, t = 2`).
+example :
+    let seed : List Bool := [true, false, false, true, false, false, false, false, true, false,
+      true, false]
+    let verts := lazyShearWalkVertices 2 4 seed (decodePairNat 2 seed) 2
+    verts.length = 3 ∧ verts.all (fun v => decide (v.1 < 4 ∧ v.2 < 4)) = true := by
+  decide
+
+-- 9. Executable expander-walk hash evaluator `expwHashEval` (`n = 4, ℓ = 3`).
+example :
+    let s := expwSeedLen 4 3
+    (expwHashEval 4 3 (List.replicate s false) [true, false, true, true]).length = 3 := by
+  decide
+
+-- 10. Executable expander-walk Feistel permutation evaluator
+-- (`p = 5, rPoly = 2, chunk = 2, t = 1`).
+example :
+    let s := feistelWalkSeedLen 2 2 1
+    let uv := feistelWalkPermEval 5 2 2 1 (List.replicate s true) (2, 3)
+    uv.1 < 5 ∧ uv.2 < 5 := by
+  decide
+
+-- 11. Executable binary-seeded `k`-wise coordinate sampler (`n = 8, q = 11, k = 4, chunk = 4`).
+example :
+    kwiseBitsCoordEval 8 11 4 4 (List.replicate 16 true) 3 < 8 := by
+  decide
+
+-- 12. Concrete non-vacuity witness for `clyFinalHashB2` at `n = 2 ^ (2 ^ 15)`:
+-- `L = 32768`, `LL = 15`, `ℓ = 55924`, collision bound `3 * exp (-ℓ / 20480) < 1`,
+-- explicit `O(ℓ * L ^ 3)` binary seed length, and `B₂` size `≤ 2 * n + n / (32 * LL) + 1`.
+example (n : ℕ) (hn_eq : n = 2 ^ (2 ^ 15)) :
+    let L := Nat.log 2 n
+    let LL := Nat.log 2 L
+    let ℓ := clyPolylogMaxOutputLength n
+    ℓ = 55924 ∧
+    3 * Real.exp (-(ℓ : ℝ) / 20480) < 1 ∧
+    clyFinalSeedLen n ℓ ≤ 7000000 * ℓ * L ^ 3 ∧
+    2 * n + 2 * clyModerateWidth n * ℓ + 1 ≤ 2 * n + n / (32 * LL) + 1 ∧
+    Nonempty (ExplicitHashB2 n ℓ (clyFinalSeedLen n ℓ)
+      (2 * n + 2 * clyModerateWidth n * ℓ + 1)
+      ⟨3 * Real.exp (-(ℓ : ℝ) / 20480), by positivity⟩) := by
+  intro L LL ℓ
+  have hL : L = 2 ^ 15 := by
+    dsimp only [L]
+    rw [hn_eq]
+    exact Nat.log_pow (by decide : 1 < 2) (2 ^ 15)
+  have hLL : LL = 15 := by
+    dsimp only [LL]
+    rw [hL]
+    exact Nat.log_pow (by decide : 1 < 2) 15
+  have hℓ : ℓ = 55924 := by
+    dsimp only [ℓ, clyPolylogMaxOutputLength]
+    change L ^ 2 / (1280 * LL) = 55924
+    rw [hL, hLL]
+    decide
+  have hn128 : 2 ^ 128 ≤ n := by
+    rw [hn_eq]
+    exact Nat.pow_le_pow_right (by decide) (by decide : 128 ≤ 2 ^ 15)
+  have hlt : 3 * Real.exp (-(ℓ : ℝ) / 20480) < 1 := by
+    rw [hℓ, neg_div, Real.exp_neg, ← div_eq_mul_inv, div_lt_one (Real.exp_pos _)]
+    have he : (3 : ℝ) < Real.exp 2 := by
+      have h2 : (2 : ℝ) = 1 + 1 := by norm_num
+      rw [h2, Real.exp_add]
+      nlinarith only [Real.exp_one_gt_d9]
+    have h2le : (2 : ℝ) ≤ (55924 : ℝ) / 20480 := by norm_num
+    exact he.trans_le (Real.exp_le_exp.mpr h2le)
+  have hmul : ℓ * (64 * LL) ≤ L ^ 2 := by
+    rw [hℓ, hL, hLL]; decide
+  have hsize : 2 * n + 2 * clyModerateWidth n * ℓ + 1 ≤ 2 * n + n / (32 * LL) + 1 := by
+    have hdiv := sharp_hash_overhead_le n (by rw [hLL]; decide) hmul
+    exact Nat.add_le_add_right (Nat.add_le_add_left hdiv _) 1
+  refine ⟨hℓ, hlt, clyFinalSeedLen_le hn128 (by omega) le_rfl, hsize,
+    ⟨clyFinalHashB2 n ℓ hn128 (by omega) le_rfl⟩⟩
+
+-- 13. Non-vacuity of `clyFinalHashB2_asymptotic_step` on `clyPolylogMaxOutputLength`.
+example :
+    ComputableInPolyTime
+      (fun q : (ℕ × ℕ) × (List Bool × List Bool) => clyFinalHashEval q.1.1 q.1.2 q.2.1 q.2.2)
+      encExplicitHashInput encBits ∧
+    Asymptotics.IsLittleO Filter.atTop
+      (fun n => (clyFinalSeedLen n (clyPolylogMaxOutputLength n) : ℝ))
+      (fun n => ((Nat.log 2 n : ℝ) ^ 5)) := by
+  have hℓ : ∀ᶠ n in Filter.atTop,
+      1 ≤ clyPolylogMaxOutputLength n ∧
+        clyPolylogMaxOutputLength n ≤ clyPolylogMaxOutputLength n := by
+    let k : ℕ := 16384
+    filter_upwards [Filter.eventually_ge_atTop (2 ^ k)] with n hn
+    refine ⟨?_, le_rfl⟩
+    have hL : k ≤ Nat.log 2 n := Nat.le_log_of_pow_le (by decide) hn
+    clear hn
+    have hL' : 16384 ≤ Nat.log 2 n := hL
+    have hLL : 14 ≤ Nat.log 2 (Nat.log 2 n) :=
+      Nat.le_log_of_pow_le (by decide) (by omega : 2 ^ 14 ≤ Nat.log 2 n)
+    have hpow : 1024 * Nat.log 2 (Nat.log 2 n) ≤ Nat.log 2 n := by
+      have grow (m : ℕ) (hm : 14 ≤ m) : 1024 * m ≤ 2 ^ m := by
+        induction m, hm using Nat.le_induction with
+        | base => decide
+        | succ m _ ih => rw [pow_succ]; omega
+      exact (grow _ hLL).trans (Nat.pow_log_le_self _ (by omega))
+    exact (Nat.le_div_iff_mul_le (by omega)).mpr (by nlinarith only [hL', hLL, hpow])
+  have h := clyFinalHashB2_asymptotic_step hℓ
+  exact ⟨h.1, h.2.1⟩
 
 end CslibFrontierTests.Computability.MCSP.SharpMagnification

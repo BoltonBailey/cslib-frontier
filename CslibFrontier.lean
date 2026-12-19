@@ -6285,6 +6285,7 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Pins
 public import CslibFrontier.Crypto.Computational.KeyExchange.RandomOracle.BMFailBound
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.VariableWidthNetwork
 public import CslibFrontier.Crypto.Protocols.FRI.ProximityWitness
+public import CslibFrontier.Computability.MCSP.SharpMagnification.ExplicitHighGirth
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonal
 public import CslibFrontier.Foundations.Analysis.Lattice.TensorProduct
@@ -8766,6 +8767,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Selector
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.InitFactors
 public import CslibFrontier.GameTheory.Debate.SAT.CrossExamination
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Radix
+public import CslibFrontier.Computability.MCSP.SharpMagnification.ExplicitExpanderWalkHash
 public import CslibFrontier.Crypto.Primitives.MAC.Poly1305
 public import CslibFrontier.DataStructure.HashFamily.Randomized
 public import CslibFrontier.Algorithms.Lean.MaxFlow.AugmentingPath
@@ -9930,6 +9932,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Crypto.Protocols.UC.PPT.DynamicMultiSessionWrap
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Subdivision
+public import CslibFrontier.Computability.MCSP.SharpMagnification.AsymptoticHash
 public import CslibFrontier.DataStructure.SplayTree.Geometry.PatternLinear
 public import CslibFrontier.Crypto.Protocols.AdaptorSig.Concrete
 public import CslibFrontier.Computability.PCP.TwoProverGame.LinearSystem
@@ -12519,6 +12522,7 @@ public import CslibFrontier.Crypto.Protocols.TwistShout.Shout
 public import CslibFrontier.Computability.DecisionTree.Separable
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.RadixFreeTree.Layout
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Monotone
+public import CslibFrontier.Computability.MCSP.SharpMagnification.ExpanderWalkPerm
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract
 public import CslibFrontier.Crypto.Computational.Encryption.EncryptThenMAC.Concrete
 public import CslibFrontier.Logics.FirstOrder.Atom

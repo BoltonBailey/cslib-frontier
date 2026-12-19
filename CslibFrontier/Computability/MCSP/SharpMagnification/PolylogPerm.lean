@@ -29,6 +29,8 @@ namespace Cslib.MCSP.SharpMagnification
 open Cslib.Crypto.LubyRackoff Cslib.Probability Finset
 open scoped Cslib.Probability.PMF
 
+/-- Rewrites an event on the image of a subset `S` under a random permutation family `π` as the
+outer measure of an ordered-tuple event on `Fin S.card ↪ D`. -/
 private theorem tuple_event_prob {D ι : Type} [Fintype ι] [Nonempty ι]
     {n : ℕ} (e : Fin n ≃ D) (S : Finset (Fin n)) (P : Finset (Fin n) → Prop)
     [DecidablePred P] (π : ι → Equiv.Perm D) :
@@ -41,17 +43,37 @@ private theorem tuple_event_prob {D ι : Type} [Fintype ι] [Nonempty ι]
   rw [PMF.toOuterMeasure_map_apply, Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
   congr 3
   ext i
-  have he : univ.image (fun j => e.symm ((x.trans (π i).toEmbedding) j)) =
-      S.image (fun j => e.symm (π i (e j))) := by
-    ext a
-    simp only [mem_image, mem_univ, true_and]
-    refine ⟨fun ⟨j, h⟩ => ⟨_, S.orderEmbOfFin_mem rfl j, h⟩, ?_⟩
-    rintro ⟨j, hj, rfl⟩
-    obtain ⟨k, rfl⟩ := (show j ∈ Set.range (S.orderEmbOfFin rfl) by
-      rw [range_orderEmbOfFin]
-      exact hj)
-    exact ⟨k, rfl⟩
-  simp only [mem_filter, Set.mem_preimage, E, Set.mem_ofPred_eq, he]
+  simp only [mem_filter, mem_univ, true_and, Set.mem_preimage, E, Set.mem_ofPred_eq]
+  change P (univ.image ((fun j => e.symm (π i (e j))) ∘ S.orderEmbOfFin rfl)) ↔ _
+  rw [← Finset.image_image, S.image_orderEmbOfFin_univ rfl]
+
+/-- A uniform `|S_x|`-embedding into `ZMod p × ZMod p` lands in an Eulerian edge set of a high-girth
+graph `G` with probability at most `1 / (p ^ 2 - r_bound + (g - 1) / 2).choose ((g - 1) / 2)`. -/
+theorem uniformTuple_eulerian_prob_le {p m g r_bound : ℕ} [Fact p.Prime]
+    (e : Fin (p ^ 2) ≃ ZMod p × ZMod p) {G : SimpleGraph (Fin m)} (hcyc : (g : ℕ∞) ≤ G.egirth)
+    {edgeMap : Fin (p ^ 2) → Sym2 (Fin m)} (hinj : Function.Injective edgeMap)
+    (hmem : ∀ e', edgeMap e' ∈ G.edgeSet) {S_x : Finset (Fin (p ^ 2))}
+    (hSx_ne : S_x.Nonempty) (hkr : S_x.card ≤ r_bound) :
+    let x := (S_x.orderEmbOfFin rfl).toEmbedding.trans e.toEmbedding
+    let E := {y : Fin S_x.card ↪ ZMod p × ZMod p |
+      IsEulerianEdgeSet edgeMap (Finset.univ.image fun i => e.symm (y i))}
+    let _ : Nonempty (Fin S_x.card ↪ ZMod p × ZMod p) := ⟨x⟩
+    ((PMF.uniformOfFintype (Fin S_x.card ↪ ZMod p × ZMod p)).toOuterMeasure E).toReal ≤
+      1 / (((p ^ 2 - r_bound + (g - 1) / 2).choose ((g - 1) / 2) : ℕ) : ℝ) := by
+  classical
+  intro x E _
+  have hmap : (PMF.uniformOfFintype (Equiv.Perm (ZMod p × ZMod p))).map
+      (fun π => x.trans π.toEmbedding) =
+      PMF.uniformOfFintype (Fin S_x.card ↪ ZMod p × ZMod p) :=
+    uniformPerm_map_embedding_eq_uniform x
+  rw [← hmap]
+  refine (tuple_event_prob e S_x (IsEulerianEdgeSet edgeMap) id).trans_le ?_
+  refine le_trans (le_of_eq ?_) (perm_eulerian_prob_le hcyc hinj hmem hSx_ne hkr)
+  congr 2
+  · exact congrArg Nat.cast (card_equiv (Equiv.permCongr e.symm) fun π => by
+      simp only [mem_filter, mem_univ, true_and, id_eq]
+      rfl)
+  · simp [Fintype.card_perm, sq]
 
 /-- **Iterated Luby–Rackoff Eulerian miss bound:** for a high-girth 1-detector on `Fin (p ^ 2)`
 and any nonempty difference set `S_x` of size at most `r_bound` (`3 * r_bound ≤ rPoly`, `t ≥ 1`),
@@ -79,17 +101,8 @@ theorem feistel3IterPerm_eulerian_prob_le {p m g r_bound rPoly t : ℕ} [Fact p.
     x.trans (feistel3IterPerm rPoly t ks).toEmbedding
   let q := PMF.uniformOfFintype (Fin k ↪ ZMod p × ZMod p)
   have hq : (q.toOuterMeasure E).toReal ≤
-      1 / (((p ^ 2 - r_bound + (g - 1) / 2).choose ((g - 1) / 2) : ℕ) : ℝ) := by
-    have hmap : (PMF.uniformOfFintype (Equiv.Perm (ZMod p × ZMod p))).map
-        (fun π => x.trans π.toEmbedding) = q := uniformPerm_map_embedding_eq_uniform x
-    rw [← hmap]
-    refine (tuple_event_prob e S_x (IsEulerianEdgeSet edgeMap) id).trans_le ?_
-    refine le_trans (le_of_eq ?_) (perm_eulerian_prob_le hcyc hinj hmem hSx_ne hkr)
-    congr 2
-    · exact congrArg Nat.cast (card_equiv (Equiv.permCongr e.symm) fun π => by
-        simp only [mem_filter, mem_univ, true_and, id_eq]
-        rfl)
-    · simp [Fintype.card_perm, sq]
+      1 / (((p ^ 2 - r_bound + (g - 1) / 2).choose ((g - 1) / 2) : ℕ) : ℝ) :=
+    uniformTuple_eulerian_prob_le e hcyc hinj hmem hSx_ne hkr
   have hevent := le_of_abs_le (Probability.PMF.abs_toOuterMeasure_toReal_sub_le_dist μ q E)
   refine (tuple_event_prob e S_x (IsEulerianEdgeSet edgeMap)
     (feistel3IterPerm rPoly t)).symm.trans_le ?_

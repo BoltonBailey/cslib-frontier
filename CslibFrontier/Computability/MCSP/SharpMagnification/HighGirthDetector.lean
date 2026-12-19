@@ -181,11 +181,13 @@ theorem noShortCycle_sup_edge {m g : ℕ} (G : SimpleGraph (Fin m))
     have hcyc : pG.IsCycle := hp.transfer htr
     simpa only [pG, SimpleGraph.Walk.length_transfer] using SimpleGraph.le_egirth.mp hG a pG hcyc
 
-private theorem exists_lowDeg_pair {m d g : ℕ} (G : SimpleGraph (Fin m)) [DecidableRel G.Adj]
+/-- In any simple graph on `Fin m` with maximum degree `≤ 2 * d`, strictly fewer than `d * m / 2`
+edges, and `(g - 2)`-balls of size at most `m / 2`, every vertex `u` has a vertex `v` of degree
+`< 2 * d` outside `closedBall G u (g - 2)`. -/
+theorem exists_lowDeg_outside_ball {m d g : ℕ} (G : SimpleGraph (Fin m)) [DecidableRel G.Adj]
     (hdeg : ∀ v, G.degree v ≤ 2 * d) (hE : G.edgeFinset.card < d * m / 2)
-    (hball : (2 * d + 1) ^ (g - 2) ≤ m / 2) :
-    ∃ u v : Fin m, u ≠ v ∧ G.degree u < 2 * d ∧ G.degree v < 2 * d ∧
-      v ∉ SimpleGraph.closedBall G u (g - 2) := by
+    (hball : (2 * d + 1) ^ (g - 2) ≤ m / 2) (u : Fin m) :
+    ∃ v : Fin m, G.degree v < 2 * d ∧ v ∉ SimpleGraph.closedBall G u (g - 2) := by
   let H : Finset (Fin m) := Finset.univ.filter fun v => G.degree v = 2 * d
   have hsum : 2 * d * H.card ≤ ∑ v ∈ H, G.degree v := by
     rw [show 2 * d * H.card = ∑ _v ∈ H, 2 * d by simp [sum_const, mul_comm]]
@@ -198,13 +200,6 @@ private theorem exists_lowDeg_pair {m d g : ℕ} (G : SimpleGraph (Fin m)) [Deci
       have : 2 * G.edgeFinset.card < d * m := by omega
       omega
     nlinarith
-  have hHu : H.card < m := by omega
-  obtain ⟨u, hu⟩ : ∃ u : Fin m, u ∉ H := by
-    by_contra hall
-    push Not at hall
-    have : H = Finset.univ := Finset.eq_univ_iff_forall.mpr hall
-    rw [this, card_fin] at hHu
-    exact lt_irrefl m hHu
   let ball : Finset (Fin m) := Finset.univ.filter fun v => G.edist u v ≤ ((g - 2 : ℕ) : ℕ∞)
   have hbu : (H ∪ ball).card < m := by
     have hb : ball.card ≤ (2 * d + 1) ^ (g - 2) := by
@@ -221,17 +216,29 @@ private theorem exists_lowDeg_pair {m d g : ℕ} (G : SimpleGraph (Fin m)) [Deci
     rw [this, card_fin] at hbu
     exact lt_irrefl m hbu
   rw [mem_union, not_or] at hv
-  have hv_ball : v ∉ SimpleGraph.closedBall G u (g - 2) := fun hmem =>
-    hv.2 (mem_filter.mpr ⟨mem_univ _, hmem⟩)
-  have hne : u ≠ v := fun he => hv_ball (by subst he; simp [SimpleGraph.closedBall])
-  have hdu : G.degree u < 2 * d :=
-    Nat.lt_of_le_of_ne (hdeg u) fun he => hu (mem_filter.mpr ⟨mem_univ _, he⟩)
-  have hdv : G.degree v < 2 * d :=
-    Nat.lt_of_le_of_ne (hdeg v) fun he => hv.1 (mem_filter.mpr ⟨mem_univ _, he⟩)
-  exact ⟨u, v, hne, hdu, hdv, hv_ball⟩
+  exact ⟨v, Nat.lt_of_le_of_ne (hdeg v) fun he => hv.1 (mem_filter.mpr ⟨mem_univ _, he⟩),
+    fun hmem => hv.2 (mem_filter.mpr ⟨mem_univ _, hmem⟩)⟩
+
+/-- In a sparse graph with small `(g - 2)`-balls, there exist two distinct low-degree vertices
+separated by distance greater than `g - 2`. -/
+theorem exists_lowDeg_pair {m d g : ℕ} (G : SimpleGraph (Fin m)) [DecidableRel G.Adj]
+    (hdeg : ∀ v, G.degree v ≤ 2 * d) (hE : G.edgeFinset.card < d * m / 2)
+    (hball : (2 * d + 1) ^ (g - 2) ≤ m / 2) :
+    ∃ u v : Fin m, u ≠ v ∧ G.degree u < 2 * d ∧ G.degree v < 2 * d ∧
+      v ∉ SimpleGraph.closedBall G u (g - 2) := by
+  have hm : 0 < m := by
+    by_contra h0
+    have hm0 : m = 0 := by omega
+    subst hm0
+    simp at hE
+  obtain ⟨u, hdu, _⟩ := exists_lowDeg_outside_ball G hdeg hE hball ⟨0, hm⟩
+  obtain ⟨v, hdv, hv_ball⟩ := exists_lowDeg_outside_ball G hdeg hE hball u
+  exact ⟨u, v, fun he => hv_ball (by subst he; simp [SimpleGraph.closedBall]), hdu, hdv, hv_ball⟩
 
 open Classical in
-private theorem degree_sup_edge_le {m d : ℕ} (G : SimpleGraph (Fin m)) {u v : Fin m}
+/-- Adding a single edge between two distinct vertices of degree `< 2 * d` preserves the
+maximum-degree bound `≤ 2 * d`. -/
+theorem degree_sup_edge_le {m d : ℕ} (G : SimpleGraph (Fin m)) {u v : Fin m}
     [DecidableRel G.Adj] [DecidableRel (G ⊔ SimpleGraph.edge u v).Adj]
     (hdeg : ∀ w, G.degree w ≤ 2 * d) (huv : u ≠ v)
     (hdu : G.degree u < 2 * d) (hdv : G.degree v < 2 * d) (w : Fin m) :
@@ -317,6 +324,7 @@ section EulerianDoubleCounting
 
 /-- An edge-index subset `T` is Eulerian with respect to edge incidence map `edges` if every
 vertex touches an even number of edges in `T`. -/
+@[expose]
 def IsEulerianEdgeSet {m n : ℕ} (edges : Fin n → Sym2 (Fin m)) (T : Finset (Fin n)) : Prop :=
   ∀ v : Fin m, Even (T.filter fun e => v ∈ edges e).card
 
@@ -800,7 +808,7 @@ private theorem append_parity_coord_eq_iff {n m b : ℕ} (rows : Fin m → Finse
 
 /-- For any injective input labelling, a collision of the incidence detector with
 appended coordinates means the labelled difference is Eulerian and misses the samples. -/
-private theorem incidence_coll_iff {n m b k : ℕ} (edgeMap : Fin k → Sym2 (Fin m))
+theorem incidence_coll_iff {n m b k : ℕ} (edgeMap : Fin k → Sym2 (Fin m))
     {label : Fin n → Fin k} (hinj : Function.Injective label)
     {rows : Fin m → Finset (Fin n)} {C : Circuit (fullSignature 2 Bool) n m}
     (hdet : C.Computes fullInterpretation (fun x v => parityOn (rows v) x))
@@ -879,6 +887,40 @@ theorem perm_eulerian_prob_le {m n g r : ℕ} {G : SimpleGraph (Fin m)}
     rw [div_le_div_iff₀ hS_pos (by exact_mod_cast hchoose_r_pos), one_mul]
     exact_mod_cast hnat
 
+/-- For any edge-labelling `edgeMap : Fin k → Sym2 (Fin m)` into `G.edgeSet` and any seed-indexed
+assignment `label : ι → Fin n → Fin k` with `1 ≤ n`, the incidence-parity rows
+`{i | v ∈ edgeMap (label σ i)}` admit a `B₂` circuit of size at most `2 * n`. -/
+theorem exists_incidence_detCircuit_of_edgeMap {n m k : ℕ} {ι : Type}
+    (hn : 1 ≤ n) {G : SimpleGraph (Fin m)}
+    {edgeMap : Fin k → Sym2 (Fin m)} (hmem : ∀ e, edgeMap e ∈ G.edgeSet)
+    (label : ι → Fin n → Fin k) (σ : ι) :
+    ∃ c : Circuit (fullSignature 2 Bool) n m,
+      c.Computes fullInterpretation
+        (fun x v => parityOn (Finset.univ.filter fun i => v ∈ edgeMap (label σ i)) x) ∧
+      c.size ≤ 2 * n := by
+  classical
+  let detRows : Fin m → Finset (Fin n) := fun v =>
+    Finset.univ.filter fun i => v ∈ edgeMap (label σ i)
+  have hrow_sum : ∑ v : Fin m, (detRows v).card = 2 * n := by
+    simp only [detRows, Finset.card_filter]
+    rw [Finset.sum_comm]
+    have hpt : ∀ i : Fin n, ∑ v : Fin m, (if v ∈ edgeMap (label σ i) then 1 else 0) = 2 := by
+      intro i
+      rw [← Finset.card_filter]
+      have hGe := hmem (label σ i)
+      rcases heq : edgeMap (label σ i) with ⟨a, b⟩
+      rw [heq] at hGe
+      have hpair : (Finset.univ.filter fun v : Fin m => v ∈ s(a, b)) = {a, b} := by
+        ext v
+        simp only [mem_filter, mem_univ, true_and, Sym2.mem_iff, mem_insert, mem_singleton]
+      rw [hpair, card_pair (G.ne_of_adj hGe)]
+    simp [hpt, Nat.mul_comm]
+  have hrow_ne : ∃ v : Fin m, (detRows v).Nonempty := by
+    let i₀ : Fin n := ⟨0, hn⟩
+    rcases heq : edgeMap (label σ i₀) with ⟨a, b⟩
+    exact ⟨a, i₀, mem_filter.mpr ⟨mem_univ _, by simp [heq]⟩⟩
+  exact exists_b2Circuit_multiParity_le_of_sum_le detRows hrow_ne hrow_sum.le
+
 /-- The incidence parity detector costs at most two gates per input, also when a
 seed labels the inputs by a subset of the graph edges. -/
 private theorem exists_incidence_detCircuit {n m k : ℕ} {ι : Type}
@@ -901,30 +943,10 @@ private theorem exists_incidence_detCircuit {n m k : ℕ} {ι : Type}
     SimpleGraph.mem_edgeFinset.mp (edgeEquiv e).prop
   let detRows : ι → Fin m → Finset (Fin n) := fun σ v =>
     Finset.univ.filter fun i => v ∈ edgeMap (label σ i)
-  have hrow_sum : ∀ σ : ι, ∑ v : Fin m, (detRows σ v).card = 2 * n := by
-    intro σ
-    simp only [detRows, Finset.card_filter]
-    rw [Finset.sum_comm]
-    have hpt : ∀ i : Fin n, ∑ v : Fin m, (if v ∈ edgeMap (label σ i) then 1 else 0) = 2 := by
-      intro i
-      rw [← Finset.card_filter]
-      have hGe := hmem (label σ i)
-      rcases heq : edgeMap (label σ i) with ⟨a, b⟩
-      rw [heq] at hGe
-      have hpair : (Finset.univ.filter fun v : Fin m => v ∈ s(a, b)) = {a, b} := by
-        ext v
-        simp only [mem_filter, mem_univ, true_and, Sym2.mem_iff, mem_insert, mem_singleton]
-      rw [hpair, card_pair (G.ne_of_adj hGe)]
-    simp [hpt, Nat.mul_comm]
-  have hrow_ne : ∀ σ : ι, ∃ v : Fin m, (detRows σ v).Nonempty := by
-    intro σ
-    let i₀ : Fin n := ⟨0, hn⟩
-    rcases heq : edgeMap (label σ i₀) with ⟨a, b⟩
-    exact ⟨a, i₀, mem_filter.mpr ⟨mem_univ _, by simp [heq]⟩⟩
   have detExists : ∀ σ : ι,
       ∃ c : Circuit (fullSignature 2 Bool) n m,
         c.Computes fullInterpretation (fun x v => parityOn (detRows σ v) x) ∧ c.size ≤ 2 * n :=
-    fun σ => exists_b2Circuit_multiParity_le_of_sum_le (detRows σ) (hrow_ne σ) (hrow_sum σ).le
+    exists_incidence_detCircuit_of_edgeMap hn hmem label
   refine ⟨edgeMap, detRows, fun σ => Classical.choose (detExists σ), hinj, hmem,
     fun σ v i => by simp [detRows], fun σ => Classical.choose_spec (detExists σ)⟩
 

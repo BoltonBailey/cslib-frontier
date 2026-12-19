@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.MCSP.SharpMagnification
+public import CslibFrontier.Crypto.Protocols.Cipher.LubyRackoff.Polynomial
 public import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import CslibFrontier.Computability.MCSP.SharpMagnification.ExpanderWalkHash
 import CslibFrontier.Computability.MCSP.SharpMagnification.PolylogPerm
@@ -51,7 +52,7 @@ open Cslib.Crypto.LubyRackoff
 section KWiseSampler
 
 /-- Sample `b` coordinates in `Fin n` using a degree-`< k` polynomial hash over `ZMod q`. -/
-private def kwiseSampleCoord {n b q k : ℕ} (hn : 0 < n) [Fact q.Prime] (key : Fin k → ZMod q)
+@[expose] def kwiseSampleCoord {n b q k : ℕ} (hn : 0 < n) [Fact q.Prime] (key : Fin k → ZMod q)
     (j : Fin b) : Fin n :=
   ⟨(polynomialHash key (j.val : ZMod q)).val % n, Nat.mod_lt _ hn⟩
 
@@ -64,7 +65,7 @@ private theorem cast_injective {b q : ℕ} (hbq : b ≤ q) :
 /-- **Randomness-efficient coordinate sampling:** using a `2 * m_ind`-wise independent polynomial
 over `ZMod q` (`b ≤ q`, `n ≤ q ≤ 2 * n`), `b` sampled coordinates miss a weight-`r` string
 (`12 * m_ind * n ≤ b * r`) with probability at most `2 * (1 / 2) ^ m_ind`. -/
-private theorem kwiseSample_miss_prob_le {n b q m_ind r : ℕ} (hn : 0 < n)
+theorem kwiseSample_miss_prob_le {n b q m_ind r : ℕ} (hn : 0 < n)
     [Fact q.Prime] (hbq : b ≤ q) (hnq : n ≤ q) (hq2n : q ≤ 2 * n) {z : BitString n}
     (hr : r ≤ weight z) (hbr : 12 * m_ind * n ≤ b * r) :
     ((Finset.univ.filter fun key : Fin (2 * m_ind) → ZMod q =>

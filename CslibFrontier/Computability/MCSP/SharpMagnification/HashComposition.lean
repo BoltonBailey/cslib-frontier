@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.MCSP.SharpMagnification
 public import CslibFrontier.Foundations.Data.BitString.Parity
-import Cslib.Computability.Circuit.Composition
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -257,7 +256,7 @@ private theorem comp_collision_card_le {n m₁ m₂ s₁ s₂ : ℕ} {ε₁ ε�
 
 /-- Compose two `AlmostUniversalHashB2` families by feeding the circuit outputs of `H₁` into `H₂`
 (CLY22 Proposition 3.7). -/
-def AlmostUniversalHashB2.comp {n m₁ m₂ s₁ s₂ : ℕ} {ε₁ ε₂ : ℝ≥0}
+@[expose] def AlmostUniversalHashB2.comp {n m₁ m₂ s₁ s₂ : ℕ} {ε₁ ε₂ : ℝ≥0}
     (H₂ : AlmostUniversalHashB2 m₁ m₂ s₂ ε₂) (H₁ : AlmostUniversalHashB2 n m₁ s₁ ε₁) :
     AlmostUniversalHashB2 n m₂ (s₁ + s₂) (ε₁ + ε₂) where
   seed := H₁.seed × H₂.seed

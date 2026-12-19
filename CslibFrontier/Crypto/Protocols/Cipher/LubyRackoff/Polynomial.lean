@@ -172,6 +172,59 @@ theorem feistel3_polyHash_tuple_dist_le {F : Type} [Field F] [Fintype F]
   have hadv := feistel3_polyHash_prpAdvantage_le r (isQueryBounded_tupleDistinguisher x S) h3k
   simpa only [div_eq_mul_inv, inv_pow] using hdist.trans hadv
 
+private theorem polynomialHash_neg {R : Type*} [Ring R] {r : ℕ} (c : Fin r → R) :
+    polynomialHash (-c) = fun x => -polynomialHash c x := by
+  funext x
+  simp [polynomialHash, Finset.sum_neg_distrib]
+
+/-- **Single 3-round Feistel inverse `k`-tuple distance bound:** over `F × F`, the inverse
+permutation `(feistel3Cipher polynomialHash keys).symm` satisfies the same `k`-tuple statistical
+distance bound as the forward permutation. -/
+theorem feistel3_polyHash_symm_tuple_dist_le {F : Type} [Field F] [Fintype F]
+    (r k : ℕ) (h3k : 3 * k ≤ r) (x : Fin k ↪ F × F) :
+    let _ : Nonempty (Fin k ↪ F × F) := ⟨x⟩
+    let round := (polynomialHash : (Fin r → F) → F → F)
+    dist ((PMF.uniformOfFintype (Fin 3 → Fin r → F)).map fun keys =>
+        x.trans (feistel3Cipher round keys).symm.toEmbedding)
+      (PMF.uniformOfFintype (Fin k ↪ F × F)) ≤
+      2 * (k.choose 2 : ℝ) / Fintype.card F +
+        (k.choose 2 : ℝ) / Fintype.card F ^ 2 := by
+  classical
+  intro _ round
+  let swapEmb : Equiv.Perm (Fin k ↪ F × F) :=
+    (Equiv.refl (Fin k)).embeddingCongr (Equiv.prodComm F F)
+  let x' : Fin k ↪ F × F := swapEmb x
+  let keyInv : Equiv.Perm (Fin 3 → Fin r → F) :=
+    { toFun := fun keys i => -keys i.rev
+      invFun := fun keys i => -keys i.rev
+      left_inv := fun keys => by
+        funext i
+        simp
+      right_inv := fun keys => by
+        funext i
+        simp }
+  have hrel (keys : Fin 3 → Fin r → F) :
+      x.trans (feistel3Cipher round keys).symm.toEmbedding =
+        swapEmb (x'.trans (feistel3Cipher round (keyInv keys)).toEmbedding) := by
+    have hconj := feistel3_symm_eq_conj (round (keys 0)) (round (keys 1)) (round (keys 2))
+    have hr0 : (fun y => -round (keys 2) y) = round (keyInv keys 0) := (polynomialHash_neg _).symm
+    have hr1 : (fun y => -round (keys 1) y) = round (keyInv keys 1) := (polynomialHash_neg _).symm
+    have hr2 : (fun y => -round (keys 0) y) = round (keyInv keys 2) := (polynomialHash_neg _).symm
+    refine DFunLike.ext _ _ fun i => ?_
+    change (feistel3 (round (keys 0)) (round (keys 1)) (round (keys 2))).symm (x i) = _
+    rw [hconj, hr0, hr1, hr2]
+    rfl
+  have hmap1 :
+      ((PMF.uniformOfFintype (Fin 3 → Fin r → F)).map fun keys =>
+          x.trans (feistel3Cipher round keys).symm.toEmbedding) =
+        ((PMF.uniformOfFintype (Fin 3 → Fin r → F)).map fun keys =>
+          x'.trans (feistel3Cipher round keys).toEmbedding).map swapEmb := by
+    relabel_uniform keyInv with keys
+    exact hrel keys
+  rw [hmap1, ← PMF.uniformOfFintype_map_equiv swapEmb]
+  exact (Probability.PMF.dist_map_le _ _ swapEmb).trans
+    (feistel3_polyHash_tuple_dist_le r k h3k x')
+
 /-- Composing `t` independent 3-round Feistel networks over `R × R`, each driven by
 `3` degree-`< r` polynomials over `R`. -/
 @[expose] def feistel3IterPerm {R : Type} [Ring R] (r : ℕ) :

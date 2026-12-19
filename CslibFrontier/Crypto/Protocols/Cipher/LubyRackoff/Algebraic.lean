@@ -39,6 +39,8 @@ halves (`Equiv.prodComm G G`) conjugates `feistelNetwork fs.reverse` to the inve
 * `Cslib.Crypto.LubyRackoff.prodComm_trans_feistelRoundEquiv_trans_prodComm`,
   `Cslib.Crypto.LubyRackoff.prodComm_trans_feistelNetwork_reverse_trans_prodComm`: swap-reversal
   conjugation identities for Feistel decryption over groups of exponent two.
+* `Cslib.Crypto.LubyRackoff.feistel3_symm_eq_conj`: swap-negation conjugation identity for
+  3-round Feistel decryption over any additive group.
 
 ## Implementation notes
 
@@ -195,6 +197,16 @@ theorem feistel3_symm_apply (f₁ f₂ f₃ : G → G) (vw : G × G) :
     (feistel3 f₁ f₂ f₃).symm vw =
       ((vw.2 - f₃ vw.1) - f₁ (vw.1 - f₂ (vw.2 - f₃ vw.1)),
         vw.1 - f₂ (vw.2 - f₃ vw.1)) := rfl
+
+/-- **3-round Feistel inverse symmetry:** over any additive group `G`, the inverse of
+`feistel3 f₁ f₂ f₃` equals `feistel3 (fun x => -f₃ x) (fun x => -f₂ x) (fun x => -f₁ x)`
+conjugated by `Equiv.prodComm`. -/
+theorem feistel3_symm_eq_conj (f₁ f₂ f₃ : G → G) :
+    (feistel3 f₁ f₂ f₃).symm =
+      (Equiv.prodComm G G).trans
+        ((feistel3 (fun x => -f₃ x) (fun x => -f₂ x) (fun x => -f₁ x)).trans
+          (Equiv.prodComm G G)) := by
+  ext ⟨v, w⟩ <;> simp [feistel3_apply, feistel3_symm_apply, sub_eq_add_neg]
 
 theorem feistel4_apply (f₁ f₂ f₃ f₄ : G → G) (p : G × G) :
     feistel4 f₁ f₂ f₃ f₄ p = feistelRound f₄ (feistel3 f₁ f₂ f₃ p) := rfl
