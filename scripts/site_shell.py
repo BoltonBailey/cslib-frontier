@@ -2809,6 +2809,7 @@ def site_nav_items(docs: Path) -> list[tuple[str, str, str]]:
         ("guide", "Guide", "guide/"),
         ("results", "Results", "viz/results.html"),
         ("textbooks", "Textbooks", "viz/textbooks.html"),
+        ("standards", "Standards", "viz/standards.html"),
         ("crypto-graph", "Crypto Graph", "viz/crypto-graph.html"),
         ("classes", "Classes", "class-inclusions/"),
         ("maps", "Maps", "maps/"),
@@ -2833,6 +2834,8 @@ def active_nav_key(rel_page: str) -> str:
         return "results"
     if rel_page == "viz/textbooks.html":
         return "textbooks"
+    if rel_page == "viz/standards.html":
+        return "standards"
     if rel_page == "viz/crypto-graph.html":
         return "crypto-graph"
     if rel_page.startswith("class-inclusions/"):
@@ -2999,6 +3002,8 @@ DROPIN_KIND_MAP: dict[str, str] = {
     "result": "Result",
     "results": "Result",
     "theorem": "Result",
+    "standard": "Result",
+    "standards": "Result",
     "guide": "Guide",
     "chapter": "Guide",
     "tutorial": "Guide",
@@ -3074,6 +3079,7 @@ def build_search_index(
     nav_items: list[tuple[str, str, str]],
     viz_results_data: dict | None,
     viz_textbooks_data: dict | None,
+    viz_standards_data: dict | None = None,
     class_info: dict[str, object],
     assumptions: list[dict[str, str]],
     guide_items: list[dict[str, str]],
@@ -3150,6 +3156,7 @@ def build_search_index(
     # 4. Drop-in `<subsite>/search-index.json` files (used by `/maps/`, `/playground/`, etc.)
     dropin_class_titles: set[str] = set()
     dropin_assumption_titles: set[str] = set()
+    dropin_standard_urls: set[str] = set()
     for idx_file in sorted(docs.glob("*/search-index.json")):
         try:
             raw_list = json.loads(idx_file.read_text(encoding="utf-8"))
@@ -3187,6 +3194,9 @@ def build_search_index(
                     dropin_class_titles.add(base_class_label(row_title))
                 elif canonical_kind == "Assumption":
                     dropin_assumption_titles.add(row_title)
+                added_url = items[-1]["url"]
+                if added_url.startswith("viz/standards.html#"):
+                    dropin_standard_urls.add(added_url)
 
     # 5. Sibling pages in `maps/` and `playground/` (fallback when no search-index.json entry)
     for sub, kind in (("maps", "Map"), ("playground", "Playground")):
@@ -3269,6 +3279,41 @@ def build_search_index(
                     subtitle,
                     target_url,
                     f"{rid} {' '.join(bib_keys)} {short_thms}",
+                )
+
+    # 8b. Formalized cryptographic standards (`viz/standards.html`)
+    if viz_standards_data and doc_exists(docs, "viz/standards.html"):
+        std_rows = viz_standards_data.get("standards", {}).get("standards", [])
+        if isinstance(std_rows, list):
+            for s in std_rows:
+                if not isinstance(s, dict):
+                    continue
+                sid = str(s.get("id", "")).strip()
+                spec_id = str(s.get("spec_id", "")).strip() or sid
+                prim = str(s.get("primitive", "")).strip()
+                body_lbl = str(s.get("body_label", "") or s.get("body", "")).strip()
+                badges = [str(b) for b in (s.get("badges") or []) if b]
+                mods = [str(m).rsplit(".", 1)[-1] for m in (s.get("modules") or [])[:5] if m]
+                decls = [
+                    str(d[0]) for d in (s.get("decls") or [])[:4]
+                    if isinstance(d, list) and d and d[0]
+                ]
+                if not sid:
+                    continue
+                std_url = f"viz/standards.html#s={quote(sid, safe='')}"
+                if std_url in dropin_standard_urls:
+                    continue
+                title = f"{spec_id} — {prim}" if prim else spec_id
+                sub_parts = [body_lbl, prim]
+                if badges:
+                    sub_parts.append(", ".join(badges[:4]))
+                add(
+                    title,
+                    "Result",
+                    " · ".join(p for p in sub_parts if p),
+                    std_url,
+                    f"standard {s.get('body', '')} {spec_id} {s.get('title', '')} "
+                    f"{' '.join(mods)} {' '.join(decls)} {s.get('assumptions_text', '')}",
                 )
 
     # 9. Textbook audit entries
@@ -3363,6 +3408,7 @@ def collect_site_metrics(
     viz_index_data: dict | None,
     viz_results_data: dict | None,
     viz_textbooks_data: dict | None,
+    viz_standards_data: dict | None = None,
     class_info: dict[str, object],
     assumptions: list[dict[str, str]],
     bib_keys: set[str],
@@ -3439,6 +3485,29 @@ def collect_site_metrics(
                     if cls_val.startswith("Covered"):
                         audited_covered += 1
 
+    standards_count = 0
+    standards_foundations = 0
+    standards_test_vectors = 0
+    standards_security_proofs = 0
+    if viz_standards_data:
+        sp = viz_standards_data.get("standards") or {}
+        if isinstance(sp, dict):
+            slist = sp.get("standards")
+            if isinstance(slist, list):
+                for s in slist:
+                    if not isinstance(s, dict):
+                        continue
+                    bs = s.get("badges") or []
+                    is_foundations = bool(s.get("foundations_only")) or ("Foundations only" in bs)
+                    if is_foundations:
+                        standards_foundations += 1
+                        continue
+                    standards_count += 1
+                    if "Test Vectors" in bs:
+                        standards_test_vectors += 1
+                    if "Security Proof" in bs:
+                        standards_security_proofs += 1
+
     std_assumptions = sum(1 for a in assumptions if a["status"] == "standard")
     return {
         "sha": sha,
@@ -3452,6 +3521,10 @@ def collect_site_metrics(
         "audited_total": audited_total,
         "audited_formalizable": audited_formalizable,
         "audited_covered": audited_covered,
+        "standards_count": standards_count,
+        "standards_foundations": standards_foundations,
+        "standards_test_vectors": standards_test_vectors,
+        "standards_security_proofs": standards_security_proofs,
         "class_count": len(class_info.get("classes", [])),  # type: ignore[arg-type]
         "class_theorems": len(class_info.get("theorems", [])),  # type: ignore[arg-type]
         "assumptions_count": len(assumptions),
@@ -3497,6 +3570,8 @@ def render_homepage(
         ctas.append('<a class="csf-btn csf-btn-primary" href="guide/">Read the Guide</a>')
     if doc_exists(docs, "viz/results.html"):
         ctas.append('<a class="csf-btn" href="viz/results.html">Explore Results</a>')
+    if doc_exists(docs, "viz/standards.html"):
+        ctas.append('<a class="csf-btn" href="viz/standards.html">Crypto Standards</a>')
     if doc_exists(docs, "class-inclusions/"):
         ctas.append('<a class="csf-btn" href="class-inclusions/">Complexity Classes</a>')
     if doc_exists(docs, "maps/"):
@@ -3562,6 +3637,19 @@ def render_homepage(
             sub,
             "viz/results.html",
         )
+    if int(metrics.get("standards_count") or 0):  # type: ignore[arg-type]
+        stv = int(metrics.get("standards_test_vectors") or 0)  # type: ignore[arg-type]
+        ssp = int(metrics.get("standards_security_proofs") or 0)  # type: ignore[arg-type]
+        sfo = int(metrics.get("standards_foundations") or 0)  # type: ignore[arg-type]
+        std_sub = f"{stv} test vectors · {ssp} security proofs"
+        if sfo:
+            std_sub += f" · {sfo} foundations-only"
+        add_metric(
+            fmt_int(int(metrics["standards_count"])),  # type: ignore[arg-type]
+            "Cryptographic standards",
+            std_sub,
+            "viz/standards.html",
+        )
     if int(metrics["class_count"]):  # type: ignore[arg-type]
         ct = int(metrics["class_theorems"])  # type: ignore[arg-type]
         add_metric(
@@ -3600,17 +3688,31 @@ def render_homepage(
             "and fixed-point logic.",
             guide_links,
         ))
-    if doc_exists(docs, "viz/results.html") or doc_exists(docs, "viz/textbooks.html"):
+    if (
+        doc_exists(docs, "viz/results.html")
+        or doc_exists(docs, "viz/textbooks.html")
+        or doc_exists(docs, "viz/standards.html")
+    ):
+        has_standards = doc_exists(docs, "viz/standards.html")
         track_cards.append(card(
             "--csf-s2",
-            "Explore Results & Books",
-            "viz/results.html" if doc_exists(docs, "viz/results.html") else "viz/textbooks.html",
+            "Explore Results, Books & Standards" if has_standards else "Explore Results & Books",
+            (
+                "viz/results.html" if doc_exists(docs, "viz/results.html")
+                else "viz/standards.html" if has_standards
+                else "viz/textbooks.html"
+            ),
             "Inspect registered theorems alongside their source citations, explicit scope notes, "
             "and transitive declaration cones, or track chapter-by-chapter formalization status "
-            "against Arora–Barak and Goldreich.",
+            + (
+                "across textbooks and browse IETF/CFRG, NIST, and C2SP cryptographic standards."
+                if has_standards
+                else "across textbooks."
+            ),
             [
                 ("viz/results.html", "Registered results"),
                 ("viz/textbooks.html", "Textbook coverage"),
+                ("viz/standards.html", "Crypto standards"),
                 ("references.html", "Bibliography"),
             ],
         ))
@@ -3875,6 +3977,7 @@ def build_site_shell(
     viz_index_data = extract_embedded_json(docs / "viz/index.html")
     viz_results_data = extract_embedded_json(docs / "viz/results.html")
     viz_textbooks_data = extract_embedded_json(docs / "viz/textbooks.html")
+    viz_standards_data = extract_embedded_json(docs / "viz/standards.html")
     class_info = parse_class_inclusions(docs)
     assumptions = parse_assumptions_inventory(repo, docs, decl_links, anchor_cache)
     guide_chapters, guide_items = discover_guide_entries(docs)
@@ -3886,6 +3989,7 @@ def build_site_shell(
         viz_index_data=viz_index_data,
         viz_results_data=viz_results_data,
         viz_textbooks_data=viz_textbooks_data,
+        viz_standards_data=viz_standards_data,
         class_info=class_info,
         assumptions=assumptions,
         bib_keys=bib_keys,
@@ -3922,6 +4026,7 @@ def build_site_shell(
         nav_items=nav_items,
         viz_results_data=viz_results_data,
         viz_textbooks_data=viz_textbooks_data,
+        viz_standards_data=viz_standards_data,
         class_info=class_info,
         assumptions=assumptions,
         guide_items=guide_items,

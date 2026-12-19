@@ -83,6 +83,22 @@ items from *Introduction to Modern Cryptography* (3rd ed., `KatzLindell2020`) ci
 and records their formalization status. The list is searchable on the
 [Books page](https://www.cslib.io/cslib-frontier/viz/textbooks.html#book=katz-lindell).
 
+Three curated cryptographic standards catalogs index formalized IETF/IRTF-CFRG, NIST, and C2SP
+specifications on `main` (each pairing pinned spec references, exact Lean modules and headline
+declarations, test vectors/witnesses, security games, reductions, hardness assumptions, and a
+Spec-Author Review Guide), rendered interactively on the
+[Standards page](https://www.cslib.io/cslib-frontier/viz/standards.html):
+
+- [IETF & IRTF-CFRG standards catalog](standards-ietf-cfrg.md) (RFC 9497 OPRF/VOPRF/POPRF,
+  RFC 9591 FROST, CFRG CPace & PQ-PAKE, RFC 9381 DLEQ-VRF, CFRG BBS/BBS+ & BLS, RFC 9180 DH-KEM
+  foundations, RFC 2104/4231 HMAC, RFC 8017 `I2OSP`/`MGF1`, and `VOLE-ACT` anonymous tokens)
+- [NIST standards & PQC portfolio catalog](standards-nist.md) (FIPS 203 ML-KEM, FIPS 204 ML-DSA,
+  FIPS 205 SLH-DSA, Draft FIPS 206 / Falcon v1.2, FIPS 202 SHA-3/SHAKE, FIPS 180-4 SHA-2,
+  FIPS 198-1 HMAC, FIPS 197 AES S-box/Canright, SP 800-38D GHASH, SP 800-38B CMAC, SP 800-38A
+  modes, SP 800-90A CTR_DRBG, HQC, FAEST, UOV, Classic McEliece, and additional PQC signatures)
+- [C2SP specifications & shared foundations catalog](standards-c2sp.md) (verified `main`
+  foundations and open spec layers for `tlog-tiles`/`tlog-checkpoint`, `X-Wing`, `age`, and `CCTV`)
+
 ## Source-pinned coverage audits and notes
 
 In addition to the notes above, `results/` holds source-pinned textbook and monograph coverage

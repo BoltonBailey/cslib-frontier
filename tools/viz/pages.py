@@ -41,6 +41,7 @@ _BODIES = {
 <p class="sub">How the library is growing and what changed lately, rebuilt nightly from <code>main</code>
 together with the API documentation. Every tile links onward: explore
 <a href="results.html">registered results</a>, <a href="textbooks.html">books</a>,
+<a href="standards.html">standards</a>,
 <a href="modules.html">modules</a>, <a href="areas.html">areas</a> and the
 <a href="atlas.html">interactive atlas</a>.</p>
 <div class="tiles" id="tiles"></div>
@@ -98,6 +99,23 @@ per-item rationales. Click any book, kind, or chapter to inspect its items and L
 <div id="citation-indexes"></div>
 <div id="scorecard"></div>
 <div id="books"></div>
+"""),
+    "standards": ("Standards", "Source-pinned cryptographic standards explorer across IETF/IRTF-CFRG, NIST, and C2SP: Lean modules, test vectors, security games, reductions, and hardness assumptions.", """
+<div class="eyebrow">Explore</div>
+<h1>Cryptographic standards</h1>
+<p class="sub">Source-pinned catalogs under <code>results/standards-*.md</code> map IETF/IRTF-CFRG,
+NIST, and C2SP cryptographic specifications directly to verified <code>CslibFrontier</code> modules,
+headline Lean declarations, test vectors, security games, reductions, and audited
+<code>assumptions.md</code> entries. Filter by standards body or assurance badge, or inspect the
+Spec-Author Review Guide below.</p>
+<div class="tiles" id="tiles" style="margin-bottom:16px"></div>
+<div class="controls"><input type="search" id="q" placeholder="Search RFC, FIPS, C2SP, primitive, module, theorem, or assumption, e.g. ML-KEM, RFC 9497, FROST, DecisionModuleLWE…" aria-label="Search cryptographic standards" autofocus>
+<select id="sort" aria-label="Sort by"></select></div>
+<div class="controls"><div class="chips" id="bodies" role="group" aria-label="Filter by standards body"></div></div>
+<div class="controls"><div class="chips" id="badges" role="group" aria-label="Filter by assurance badge"></div></div>
+<p class="small" id="count"></p>
+<div class="explorer"><div class="card list" id="list"></div><div class="card detail" id="detail"></div></div>
+<div id="review-guide" style="margin-top:20px"></div>
 """),
     "areas": ("Areas", "Every top-level area of cslib-frontier: sub-areas, growth, headline results and hub modules.", """
 <div class="eyebrow">Explore</div>
@@ -286,6 +304,13 @@ def build(out: Path, H: h.History, census, charts: list[dict], sections: list[st
         ],
     }
     textbooks = sd.textbooks(H, audit_rows, results, audit_daily, chapter_titles, ctx=ctx)
+    standards_data = sd.standards(H, results, ctx=ctx)
+    std_counts = standards_data["counts"]
+    std_f_badges = std_counts.get("formalized_by_badge") or std_counts["by_badge"]
+    headline["standards"] = std_counts.get("formalized", std_counts["total"])
+    headline["standards_foundations"] = std_counts.get("foundations_only", 0)
+    headline["standards_test_vectors"] = std_f_badges.get("Test Vectors", 0)
+    headline["standards_security_proofs"] = std_f_badges.get("Security Proof", 0)
     payloads = {
         "index": {
             "daily": daily,
@@ -314,6 +339,7 @@ def build(out: Path, H: h.History, census, charts: list[dict], sections: list[st
             },
             "daily": {"dates": daily["dates"]},
         },
+        "standards": {"standards": standards_data},
         "areas": {
             "modules": area_modules,
             "daily": daily,
@@ -342,8 +368,13 @@ def build(out: Path, H: h.History, census, charts: list[dict], sections: list[st
         written.append(p)
     sidx_path = out / "search-index.json"
     sidx_path.write_text(
-        json.dumps(sd.search_index(meta, modules, results, audit_books, textbooks["citation_indexes"]),
-                   separators=(",", ":"))
+        json.dumps(
+            sd.search_index(
+                meta, modules, results, audit_books, textbooks["citation_indexes"],
+                standards_payload=standards_data,
+            ),
+            separators=(",", ":"),
+        )
     )
     written.append(sidx_path)
     return written

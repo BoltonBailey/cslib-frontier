@@ -1238,7 +1238,7 @@ class RepoMetadataAndTrust(unittest.TestCase):
             self.assertEqual(
                 names,
                 {"index.html", "modules.html", "results.html", "textbooks.html",
-                 "areas.html", "atlas.html", "search-index.json"},
+                 "standards.html", "areas.html", "atlas.html", "search-index.json"},
             )
             load_payload = lambda fn: json.loads(
                 re.search(r'<script id="data" type="application/json">(.*?)</script>',
@@ -1249,6 +1249,7 @@ class RepoMetadataAndTrust(unittest.TestCase):
             self.assertEqual(idx_p["tokei"]["totals"]["code"], 13)
             self.assertEqual(idx_p["tokei"]["totals"]["lines"], 25)
             self.assertEqual(idx_p["headline"]["results"], 2)
+            self.assertEqual(idx_p["headline"]["standards"], 0)
 
             # Verify results: signatures (with nested `:=` intact!), api-docs.db docstring,
             # bib, guide, test, review, model, and module-import fallback DAG.
@@ -1749,6 +1750,277 @@ class PlotAndVizHardening(unittest.TestCase):
                 self.assertTrue((out_dir / "lean-history.json").exists())
                 hist = json.loads((out_dir / "lean-history.json").read_text())
                 self.assertEqual(len(hist["entries"]), 1)
+
+
+class StandardsExplorerTests(unittest.TestCase):
+    """Parsing, payload assembly, cross-linking, and search-index checks for `viz/standards.html`."""
+
+    def test_parse_catalog_and_end_to_end_pages_build(self):
+        import json
+        import re
+        import pages
+        import standards
+        import style
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = Path(tmpdir) / "repo"
+            out = Path(tmpdir) / "site"
+            (repo / "CslibFrontier/Crypto/Protocols/OPRF").mkdir(parents=True)
+            (repo / "CslibFrontierTests/Crypto").mkdir(parents=True)
+            (repo / "CslibFrontierResults/Entries").mkdir(parents=True)
+            (repo / "manual/programs-crypto-and-probability").mkdir(parents=True)
+            (repo / "results").mkdir(parents=True)
+
+            (repo / "CslibFrontier/Crypto/Protocols/OPRF/Spec.lean").write_text(
+                "namespace Cslib.Crypto.OPRF\n"
+                "/-- Honest OPRF correctness. -/\n"
+                "theorem oprf_correct : True := trivial\n"
+                "end Cslib.Crypto.OPRF\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontierTests/Crypto/OPRF.lean").write_text(
+                "-- test vectors\n",
+                encoding="utf-8",
+            )
+            (repo / "manual/programs-crypto-and-probability/assumptions.md").write_text(
+                "# Assumptions inventory\n\n"
+                "## Group-based assumptions\n\n"
+                "| Assumption | Status | Source definition | Deviations or relation | Nonvacuity |\n"
+                "|---|---|---|---|---|\n"
+                "| `DecodablePrimeOrderGroupFamily.GapCDH` | standard | [KatzLindell2020] §12.4.4 | Any setup law. | — |\n",
+                encoding="utf-8",
+            )
+            (repo / "results/standards-ietf-cfrg.md").write_text(
+                "# IETF & IRTF-CFRG Standards\n\n"
+                "| Standard & Pinned Spec | Primitive & Coverage | Formalized Modules & Key Declarations | Test Vectors / Witnesses | Security Game & Reduction | Hardness Assumptions | Badges |\n"
+                "|---|---|---|---|---|---|---|\n"
+                "| **RFC 9497** — OPRF (https://www.rfc-editor.org/rfc/rfc9497) | OPRF · Spec & security | [Spec.lean](../CslibFrontier/Crypto/Protocols/OPRF/Spec.lean) (`oprf_correct`) | [OPRF.lean](../CslibFrontierTests/Crypto/OPRF.lean) (RFC KAT) | Honest correctness & `oprf-res` | `DecodablePrimeOrderGroupFamily.GapCDH` (standard) | Test Vectors, Security Proof, Asymptotic PPT, UC |\n\n"
+                "## Spec-Author Review Guide\n\n"
+                "1. **Pinned spec & test vectors:** Check `CslibFrontierTests/` vectors.\n"
+                "2. **Canonical security game:** Inspect the Lean game.\n",
+                encoding="utf-8",
+            )
+            (repo / "results/standards-nist.md").write_text(
+                "# NIST Standards\n\n"
+                "| Standard & Pinned Spec | Primitive & Coverage | Formalized Modules & Key Declarations | Test Vectors / Witnesses | Security Game & Reduction | Hardness Assumptions | Badges |\n"
+                "|---|---|---|---|---|---|---|\n"
+                "| **NIST FIPS 203** — ML-KEM (https://doi.org/10.6028/NIST.FIPS.203) | KEM · K-PKE & FO | [Spec.lean](../CslibFrontier/Crypto/Protocols/OPRF/Spec.lean) (`oprf_correct`) | — | IND-CPA | — | Security Proof, QROM |\n\n"
+                "## Spec-Author Review Guide\n\n"
+                "1. **NIST check:** Check FIPS parameters.\n",
+                encoding="utf-8",
+            )
+            (repo / "results/standards-c2sp.md").write_text(
+                "# C2SP Specifications\n\n"
+                "> [!NOTE]\n"
+                "> **Honest status:** Component primitives only; standalone spec wire formats remain open.\n\n"
+                "| Standard & Pinned Spec | Primitive & Coverage | Formalized Modules & Key Declarations | Test Vectors / Witnesses | Security Game & Reduction | Hardness Assumptions | Badges |\n"
+                "|---|---|---|---|---|---|---|\n"
+                "| **c2sp.org/age** — File Encryption Foundations (https://c2sp.org/age) | File Encryption Foundations · Component primitives | [Spec.lean](../CslibFrontier/Crypto/Protocols/OPRF/Spec.lean) (`oprf_correct`) | — | Component foundation only | — | Foundations only, Concrete Witnesses |\n\n"
+                "## Spec-Author Review Guide\n\n"
+                "1. **C2SP check:** Confirm wire framing is not fabricated.\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontierResults/Entries/OPRF.lean").write_text(
+                'register_result "oprf-res" where\n'
+                '  title := "OPRF correctness"\n'
+                '  topic := "cryptography"\n'
+                '  original := true\n'
+                '  sources := []\n'
+                '  theorems := [Cslib.Crypto.OPRF.oprf_correct]\n'
+                '  scope := "Test."\n',
+                encoding="utf-8",
+            )
+
+            subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+            subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=repo, check=True)
+            subprocess.run(["git", "config", "user.name", "t"], cwd=repo, check=True)
+            subprocess.run(["git", "add", "."], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True)
+
+            H = h.History(repo, "HEAD")
+            reg_rows = [{
+                "id": "oprf-res",
+                "title": "OPRF correctness",
+                "topic": "cryptography",
+                "module": "CslibFrontier.Crypto.Protocols.OPRF.Spec",
+                "theorems": ["Cslib.Crypto.OPRF.oprf_correct"],
+                "corollaries": [],
+                "sources": [],
+                "original": True,
+                "review": "recorded",
+                "review_note": "",
+                "scope": "Test.",
+                "registry_file": "CslibFrontierResults/Entries/OPRF.lean",
+                "registry_line": 1,
+            }]
+            style.setup(style.LIGHT)
+            with mock.patch("lean_census.registered_results", return_value=reg_rows):
+                written = pages.build(out, H, None, [], [], "https://github.com/o/r")
+
+            self.assertIn("standards.html", {p.name for p in written})
+            load_payload = lambda fn: json.loads(
+                re.search(r'<script id="data" type="application/json">(.*?)</script>',
+                          (out / fn).read_text(encoding="utf-8"), re.S).group(1)
+            )
+            idx_p = load_payload("index.html")
+            self.assertEqual(idx_p["headline"]["standards"], 2)
+            self.assertEqual(idx_p["headline"]["standards_foundations"], 1)
+            self.assertEqual(idx_p["headline"]["standards_test_vectors"], 1)
+            self.assertEqual(idx_p["headline"]["standards_security_proofs"], 2)
+
+            std_p = load_payload("standards.html")["standards"]
+            self.assertEqual(std_p["schema_version"], 1)
+            self.assertEqual(std_p["counts"]["total"], 3)
+            self.assertEqual(std_p["counts"]["formalized"], 2)
+            self.assertEqual(std_p["counts"]["foundations_only"], 1)
+            self.assertEqual(std_p["counts"]["by_body"], {"ietf-cfrg": 1, "nist": 1, "c2sp": 1})
+            self.assertEqual(len(std_p["review_guide"]), 2)
+            self.assertEqual(std_p["review_guide"][0]["title"], "Pinned spec & test vectors")
+            self.assertEqual(set(std_p["review_guides"]), {"ietf-cfrg", "nist", "c2sp"})
+            self.assertEqual(std_p["review_guides"]["nist"][0]["title"], "NIST check")
+            self.assertEqual(std_p["review_guides"]["c2sp"][0]["title"], "C2SP check")
+            c2sp_body = next(b for b in std_p["bodies"] if b["key"] == "c2sp")
+            self.assertIn("Component primitives only", c2sp_body["note"])
+
+            by_id = {s["id"]: s for s in std_p["standards"]}
+            self.assertIn("nist-fips-203", by_id)
+            self.assertIn("c2sp-org-age", by_id)
+            self.assertTrue(by_id["c2sp-org-age"]["foundations_only"])
+            self.assertFalse(by_id["nist-fips-203"]["foundations_only"])
+            oprf = by_id["ietf-cfrg-rfc-9497"]
+            self.assertEqual(oprf["spec_urls"], ["https://www.rfc-editor.org/rfc/rfc9497"])
+            self.assertEqual(oprf["primitive"], "OPRF")
+            self.assertEqual(oprf["coverage"], "Spec & security")
+            self.assertEqual(oprf["modules"], ["Crypto.Protocols.OPRF.Spec"])
+            self.assertEqual(oprf["tests"], ["CslibFrontierTests/Crypto/OPRF.lean"])
+            self.assertEqual(
+                oprf["decls"],
+                [["oprf_correct", "CslibFrontier.Crypto.Protocols.OPRF.Spec",
+                  "Cslib.Crypto.OPRF.oprf_correct", 3]],
+            )
+            self.assertEqual(len(oprf["assumptions"]), 1)
+            self.assertEqual(
+                std_p["assumptions"][oprf["assumptions"][0]]["name"],
+                "DecodablePrimeOrderGroupFamily.GapCDH",
+            )
+            self.assertEqual(oprf["results"], [["oprf-res", "OPRF correctness"]])
+            self.assertIn("Test Vectors", oprf["badges"])
+            self.assertIn("UC", oprf["badges"])
+
+            sidx = json.loads((out / "search-index.json").read_text(encoding="utf-8"))
+            by_url = {row["url"]: row for row in sidx}
+            self.assertIn("viz/standards.html", by_url)
+            self.assertEqual(by_url["viz/standards.html"]["kind"], "Page")
+            deep_url = "viz/standards.html#s=ietf-cfrg-rfc-9497"
+            self.assertIn(deep_url, by_url)
+            self.assertEqual(by_url[deep_url]["kind"], "standard")
+            self.assertIn("RFC 9497", by_url[deep_url]["title"])
+
+    def test_paired_module_decl_resolution_beats_global_and_sibling_clashes(self):
+        import repo_meta as rm
+        import standards
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = Path(tmpdir)
+            (repo / "CslibFrontier/Unrelated").mkdir(parents=True)
+            (repo / "CslibFrontier/Crypto/AES").mkdir(parents=True)
+            (repo / "CslibFrontier/Crypto/DRBG").mkdir(parents=True)
+            (repo / "results").mkdir(parents=True)
+
+            # Root-namespace `State` in an unrelated module + `sbox` in two sibling AES modules.
+            (repo / "CslibFrontier/Unrelated/GlobalState.lean").write_text(
+                "structure State where\n  x : Nat\n", encoding="utf-8",
+            )
+            (repo / "CslibFrontier/Crypto/DRBG/Basic.lean").write_text(
+                "namespace Cslib.CtrDrbg\nstructure State where\n  k : Nat\nend Cslib.CtrDrbg\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier/Crypto/AES/SBox.lean").write_text(
+                "namespace Cslib.Crypto.AES\ndef sbox (x : Nat) : Nat := x\nend Cslib.Crypto.AES\n",
+                encoding="utf-8",
+            )
+            (repo / "CslibFrontier/Crypto/AES/Canright.lean").write_text(
+                "namespace Cslib.Crypto.AES.Canright\ndef sbox (x : Nat) : Nat := x\n"
+                "theorem sbox_eq : True := trivial\nend Cslib.Crypto.AES.Canright\n",
+                encoding="utf-8",
+            )
+            (repo / "results/standards-nist.md").write_text(
+                "# NIST Standards\n\n"
+                "| Standard & Pinned Spec | Primitive & Coverage | Formalized Modules & Key Declarations | Test Vectors / Witnesses | Security Game & Reduction | Hardness Assumptions | Badges |\n"
+                "|---|---|---|---|---|---|---|\n"
+                "| **NIST SP 800-90A** — CTR_DRBG | DRBG · State | [Basic.lean](../CslibFrontier/Crypto/DRBG/Basic.lean) (`State`) | — | — | — | Spec & Wire |\n"
+                "| **NIST FIPS 197** — AES | S-Box · Equivalence | [SBox.lean](../CslibFrontier/Crypto/AES/SBox.lean) (`sbox`), [Canright.lean](../CslibFrontier/Crypto/AES/Canright.lean) (`sbox_eq`) | — | — | — | Spec & Wire |\n",
+                encoding="utf-8",
+            )
+            lib_paths = sorted(str(p.relative_to(repo)) for p in (repo / "CslibFrontier").rglob("*.lean"))
+            lib = rm.LibraryIndex(repo, lib_paths)
+            payload = standards.build_payload(repo, ctx={"lib": lib, "assumptions": []})
+            by_id = {s["id"]: s for s in payload["standards"]}
+            drbg_decl = by_id["nist-sp-800-90a"]["decls"][0]
+            self.assertEqual(drbg_decl[:3], ["State", "CslibFrontier.Crypto.DRBG.Basic", "Cslib.CtrDrbg.State"])
+            aes_sbox = by_id["nist-fips-197"]["decls"][0]
+            self.assertEqual(aes_sbox[:3], ["sbox", "CslibFrontier.Crypto.AES.SBox", "Cslib.Crypto.AES.sbox"])
+            # Trailing empty Markdown table cells are preserved (removeprefix/removesuffix).
+            self.assertEqual(standards._md_cells("| a ||"), ["a", ""])
+
+    def test_repository_standards_catalogs_are_valid(self):
+        import repo_meta as rm
+        import standards
+
+        repo = Path(__file__).resolve().parents[2]
+        raw_payload = standards.build_payload(repo)
+        self.assertGreaterEqual(raw_payload["counts"]["total"], 25)
+        self.assertEqual(raw_payload["counts"]["formalized"], 28)
+        self.assertEqual(raw_payload["counts"]["foundations_only"], 4)
+        self.assertEqual(
+            {b["key"] for b in raw_payload["bodies"]},
+            {"ietf-cfrg", "nist", "c2sp"},
+        )
+        # All three per-body Spec-Author Review Guides are preserved and non-empty.
+        self.assertEqual(set(raw_payload["review_guides"]), {"ietf-cfrg", "nist", "c2sp"})
+        for bkey, steps in raw_payload["review_guides"].items():
+            self.assertGreaterEqual(len(steps), 5, f"review guide too short for {bkey}")
+        c2sp_body = next(b for b in raw_payload["bodies"] if b["key"] == "c2sp")
+        self.assertIn("Honest status on main", c2sp_body["note"])
+
+        referenced_paths: set[str] = set()
+        for s in raw_payload["standards"]:
+            self.assertTrue(s["spec_id"], s)
+            self.assertTrue(s["title"], s)
+            self.assertTrue(s["badges"], s)
+            self.assertFalse(
+                s["id"].startswith(f"{s['body']}-{s['body']}-"),
+                f"double-prefixed slug: {s['id']}",
+            )
+            if s["body"] == "c2sp":
+                self.assertTrue(s["foundations_only"], s["id"])
+                for disallowed in ("Security Proof", "Asymptotic PPT", "Test Vectors"):
+                    self.assertNotIn(disallowed, s["badges"], s["id"])
+            if "pqpake" in s["id"]:
+                self.assertNotIn("Asymptotic PPT", s["badges"], s["id"])
+            if s["id"] == "nist-fips-180-4":
+                self.assertNotIn("Security Proof", s["badges"], s["id"])
+                self.assertNotIn("Asymptotic PPT", s["badges"], s["id"])
+            for mod in s["modules"]:
+                rel = Path("CslibFrontier") / (mod.replace(".", "/") + ".lean")
+                self.assertTrue((repo / rel).is_file(), f"{s['id']}: missing {rel}")
+                referenced_paths.add(rel.as_posix())
+            for tp in s["tests"]:
+                self.assertTrue((repo / tp).is_file(), f"{s['id']}: missing {tp}")
+
+        # Verify EVERY listed declaration resolves to one of that row's listed modules!
+        lib = rm.LibraryIndex(repo, sorted(referenced_paths))
+        payload = standards.build_payload(repo, ctx={"lib": lib, "assumptions": rm.parse_assumptions(repo)})
+        for s in payload["standards"]:
+            row_mods = {f"CslibFrontier.{m}" for m in s["modules"]}
+            for raw_decl, full_mod, full_name, line in s["decls"]:
+                self.assertTrue(full_mod, f"{s['id']}: unresolved declaration `{raw_decl}`")
+                self.assertIn(
+                    full_mod,
+                    row_mods,
+                    f"{s['id']}: `{raw_decl}` resolved to `{full_mod}` ({full_name}:{line}), "
+                    f"which is not among this row's modules {sorted(row_mods)}",
+                )
 
 
 if __name__ == "__main__":

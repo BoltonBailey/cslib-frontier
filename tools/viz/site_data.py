@@ -20,6 +20,7 @@ import audits
 import history as h
 import lean_census as lc
 import repo_meta as rm
+import standards as standards_mod
 
 DAY = 86400
 
@@ -1068,15 +1069,33 @@ def textbooks(
     }
 
 
+def standards(H: h.History, results_payload: dict | None = None,
+              ctx: dict | None = None) -> dict:
+    """Source-pinned cryptographic standards payload parsed from `results/standards-*.md`."""
+    return standards_mod.build_payload(H.repo, results_payload=results_payload, ctx=ctx)
+
+
 # --------------------------------------------------------------------------------------------
 # Compact search index (`viz/search-index.json`, consumed by `scripts/site_shell.py`)
 
 
 def search_index(meta: dict, modules_payload: dict, results_payload: dict,
-                 audit_books: list[dict], citation_indexes: list[dict]) -> list[dict]:
+                 audit_books: list[dict], citation_indexes: list[dict],
+                 standards_payload: dict | None = None) -> list[dict]:
     """Build compact root-relative entries (`viz/...`) for site-wide search."""
     n_mods = modules_payload.get("total", 0)
     n_res = len(results_payload.get("results") or [])
+    std_items = (standards_payload or {}).get("standards") or []
+    std_counts = (standards_payload or {}).get("counts") or {}
+    std_formalized = std_counts.get("formalized", len(std_items))
+    std_foundations = std_counts.get("foundations_only", 0)
+    std_sub = (
+        f"{std_formalized:,} formalized IETF/CFRG and NIST standards"
+        + (f" (+ {std_foundations:,} foundations-only)" if std_foundations else "")
+        + " with Lean modules, test vectors, security games, and assumptions"
+        if std_items else
+        "IETF/CFRG, NIST, and C2SP cryptographic standards catalog"
+    )
     items: list[dict] = [
         {
             "title": "Registered Results Explorer",
@@ -1091,6 +1110,13 @@ def search_index(meta: dict, modules_payload: dict, results_payload: dict,
             "subtitle": f"Source-pinned coverage across {len(audit_books)} audited textbooks by kind and chapter",
             "url": "viz/textbooks.html",
             "keywords": "textbooks books audits exercises definitions theorems lemmas coverage",
+        },
+        {
+            "title": "Cryptographic Standards Explorer",
+            "kind": "Page",
+            "subtitle": std_sub,
+            "url": "viz/standards.html",
+            "keywords": "standards rfc fips cfrg nist c2sp ml-kem ml-dsa slh-dsa frost oprf pake test vectors",
         },
         {
             "title": "Module Explorer",
@@ -1186,6 +1212,26 @@ def search_index(meta: dict, modules_payload: dict, results_payload: dict,
             "subtitle": subtitle,
             "url": f"viz/textbooks.html#book={quote(str(b['key']), safe='')}",
             "keywords": f"book textbook {'audit' if sm else 'citation index'} {b['key']} {b.get('short_title', '')} {bib_key}",
+        })
+
+    # Per-standard entries.
+    for s in std_items:
+        sid = str(s.get("id") or "")
+        spec_id = str(s.get("spec_id") or sid)
+        prim = str(s.get("primitive") or "")
+        body_lbl = str(s.get("body_label") or s.get("body") or "")
+        badges = s.get("badges") or []
+        sub_parts = [body_lbl, prim]
+        if badges:
+            sub_parts.append(", ".join(badges[:4]))
+        mods_kw = " ".join(m.rsplit(".", 1)[-1] for m in (s.get("modules") or [])[:5])
+        decls_kw = " ".join(str(d[0]) for d in (s.get("decls") or [])[:4] if isinstance(d, list) and d)
+        items.append({
+            "title": f"{spec_id} — {prim}" if prim else spec_id,
+            "kind": "standard",
+            "subtitle": " · ".join(p for p in sub_parts if p),
+            "url": f"viz/standards.html#s={quote(sid, safe='')}",
+            "keywords": f"standard {s.get('body', '')} {spec_id} {s.get('title', '')} {mods_kw} {decls_kw} {s.get('assumptions_text', '')}",
         })
 
     return items
