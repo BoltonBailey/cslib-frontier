@@ -43,6 +43,8 @@ many bins as any packing of the same items (`length_lt_two_mul_of_isChain`).
   weight bounded on every bin.
 * `Cslib.Algorithms.Lean.BinPacking.IsPacking.count_le_mul_length`: the counting bound for an item
   of which every bin holds a bounded number of copies.
+* `Cslib.Algorithms.Lean.BinPacking.IsPacking.of_replicate`: uniform replicated-bin packing
+  criterion.
 * `Cslib.Algorithms.Lean.BinPacking.exists_isPacking_iff`: a packing exists exactly when every
   item fits into a bin.
 * `Cslib.Algorithms.Lean.BinPacking.length_lt_two_mul_of_isChain`: a packing whose consecutive
@@ -111,6 +113,14 @@ theorem le_of_mem (h : IsPacking C l bins) {a : ℕ} (ha : a ∈ l) : a ≤ C :=
 theorem ne_nil (h : IsPacking C l bins) (hl : l ≠ []) : bins ≠ [] := by
   rintro rfl
   exact hl (List.Perm.nil_eq h.perm).symm
+
+/-- Uniform replicated-bin packing criterion: `n` copies of a feasible bin `bin` pack `l` whenever
+every item's multiplicity in `l` equals `n` times its multiplicity in `bin`. -/
+theorem of_replicate {C n : ℕ} {l bin : List ℕ} (hsum : bin.sum ≤ C)
+    (hcnt : ∀ x, l.count x = n * bin.count x) : IsPacking C l (List.replicate n bin) :=
+  ⟨List.perm_iff_count.2 fun x => by
+    simp [List.count_flatten, List.map_replicate, List.sum_replicate, hcnt x],
+   fun _ hb => List.eq_of_mem_replicate hb ▸ hsum⟩
 
 end IsPacking
 

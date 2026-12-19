@@ -199,15 +199,10 @@ theorem four_thirds_lower_bound (m : ℕ) :
 
 end OnlinePacker
 
-private lemma isPacking_replicate {l bin : List ℕ} {k : ℕ} (hsum : bin.sum ≤ 41)
-    (hcnt : ∀ x, l.count x = k * bin.count x) : IsPacking 41 l (replicate k bin) :=
-  ⟨perm_iff_count.2 fun x => by simp [count_flatten, map_replicate, sum_replicate, hcnt x],
-   fun _ hb => eq_of_mem_replicate hb ▸ hsum⟩
-
 /-- The first phase fits into `m` bins. -/
 theorem isPacking_yao₁ (m : ℕ) :
     IsPacking 41 (replicate (6 * m) 6) (replicate m (replicate 6 6)) := by
-  refine isPacking_replicate (by decide) fun x => ?_
+  refine IsPacking.of_replicate (by decide) fun x => ?_
   simp only [count_replicate]
   split_ifs <;> omega
 
@@ -215,7 +210,7 @@ theorem isPacking_yao₁ (m : ℕ) :
 theorem isPacking_yao₂ (m : ℕ) :
     IsPacking 41 (replicate (6 * m) 6 ++ replicate (6 * m) 14)
       (replicate (3 * m) [6, 6, 14, 14]) := by
-  refine isPacking_replicate (by decide) fun x => ?_
+  refine IsPacking.of_replicate (by decide) fun x => ?_
   simp only [count_append, count_replicate, count_cons, count_nil, beq_iff_eq]
   split_ifs <;> omega
 
@@ -223,7 +218,7 @@ theorem isPacking_yao₂ (m : ℕ) :
 theorem isPacking_yao₃ (m : ℕ) :
     IsPacking 41 (replicate (6 * m) 6 ++ replicate (6 * m) 14 ++ replicate (6 * m) 21)
       (replicate (6 * m) [6, 14, 21]) := by
-  refine isPacking_replicate (by decide) fun x => ?_
+  refine IsPacking.of_replicate (by decide) fun x => ?_
   simp only [count_append, count_replicate, count_cons, count_nil, beq_iff_eq]
   split_ifs <;> omega
 
@@ -258,14 +253,14 @@ theorem le_length_of_isPacking_yao₃ {m : ℕ} {Q : List (List ℕ)}
 /-- The `6 * m` items of size `14` of the two-phase input fit into `3 * m` bins. -/
 theorem isPacking_twoPhase₁ (m : ℕ) :
     IsPacking 41 (replicate (6 * m) 14) (replicate (3 * m) [14, 14]) := by
-  refine isPacking_replicate (by decide) fun x => ?_
+  refine IsPacking.of_replicate (by decide) fun x => ?_
   simp only [count_replicate, count_cons, count_nil, beq_iff_eq]
   split_ifs <;> omega
 
 /-- Both phases of the two-phase input fit into `6 * m` bins. -/
 theorem isPacking_twoPhase₂ (m : ℕ) :
     IsPacking 41 (replicate (6 * m) 14 ++ replicate (6 * m) 21) (replicate (6 * m) [14, 21]) := by
-  refine isPacking_replicate (by decide) fun x => ?_
+  refine IsPacking.of_replicate (by decide) fun x => ?_
   simp only [count_append, count_replicate, count_cons, count_nil, beq_iff_eq]
   split_ifs <;> omega
 

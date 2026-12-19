@@ -2906,6 +2906,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.Sp
 public import CslibFrontier.Computability.WordRAM.SymbolicExec
 public import CslibFrontier.Probability.KLocality.PositiveQuadraticLifts
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCVOPRF.Security
+public import CslibFrontier.Algorithms.Lean.BinPacking.VanVlietLowerBound.Randomized
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazDefs
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.Consistency
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.Derandomization
@@ -5463,6 +5464,7 @@ public import CslibFrontier.Crypto.Protocols.McEliece.FiniteOW
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Program
 public import CslibFrontier.Computability.Communication.LogRankUpperBound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Iteration
+public import CslibFrontier.Algorithms.Lean.BinPacking.VanVlietLowerBound.LPBound
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.BoundedDegree
 public import CslibFrontier.Foundations.AlgebraicGeometry.PluckerEmbeddingAndGrassmannian
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop.Space
@@ -9943,6 +9945,7 @@ public import CslibFrontier.Algorithms.WordRAM.PPZ.Amplify
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalance.HeavyPath
 public import CslibFrontier.Algorithms.WordRAM.ZFunction.ToPrefix
 public import CslibFrontier.Computability.Circuit.Rational.Certificates
+public import CslibFrontier.Algorithms.Lean.BinPacking.VanVlietLowerBound.ProblemBridge
 public import CslibFrontier.Logics.FirstOrder.Raw.FinSat
 public import CslibFrontier.Probability.PMF.FilteredKernel
 public import CslibFrontier.Crypto.Computational.OneTimeSignature.DominationFree
@@ -17724,6 +17727,7 @@ public import CslibFrontier.Computability.WordRAM.Signed.ArrayArithmetic.Exec
 public import CslibFrontier.Computability.Circuit.Boolean.CopyChain.WordGates
 public import CslibFrontier.Foundations.Analysis.Complex.NumericalDiff
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.LineErrs
+public import CslibFrontier.Algorithms.Lean.BinPacking.VanVlietLowerBound.Sylvester
 public import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.Simulators
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.Numbers

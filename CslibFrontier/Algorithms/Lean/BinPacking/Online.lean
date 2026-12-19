@@ -169,7 +169,9 @@ end OnlinePacker
 @[expose] def firstFitPacker (C : ℕ) : OnlinePacker C :=
   ⟨fun _ bins a => bins.findIdx? fun b => b.sum + a ≤ C⟩
 
-private theorem onlineInsert_map_succ (C a : ℕ) (o : Option ℕ) (b : List ℕ)
+/-- Inserting with a shifted bin index `o.map (· + 1)` leaves the head bin `b` untouched and
+inserts into `bs` with `o`. -/
+theorem onlineInsert_map_succ (C a : ℕ) (o : Option ℕ) (b : List ℕ)
     (bs : List (List ℕ)) :
     onlineInsert C a (o.map (· + 1)) (b :: bs) = b :: onlineInsert C a o bs := by
   cases o <;> rfl
