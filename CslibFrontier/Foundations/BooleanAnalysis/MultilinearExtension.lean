@@ -39,9 +39,16 @@ Its total degree is at most the dimension.
   `Cslib.BitString.multilinearExtension_mem_restrictDegree`: multilinear extensions have degree at
   most one in each variable.
 * `Cslib.BitString.eval_eqPoly`, `Cslib.BitString.eval_eqPoly_bitPoint`,
+  `Cslib.BitString.eval_eqPoly_append`, `Cslib.BitString.sum_eval_eqPoly_bitPoint`,
   `Cslib.BitString.degreeOf_eqPoly_le_one`,
-  `Cslib.BitString.degreeOf_multilinearExtension_le_one`: evaluation and degree-1 bounds for
-  `eqPoly` and `multilinearExtension`.
+  `Cslib.BitString.degreeOf_multilinearExtension_le_one`: evaluation, factorization, partition of
+  unity, and degree-1 bounds for `eqPoly` and `multilinearExtension`.
+* `Cslib.BitString.eval_multilinearExtension_eq_sum_eqPoly`,
+  `Cslib.BitString.multilinearExtension_eq_zero_iff`,
+  `Cslib.BitString.eval_multilinearExtension_const`,
+  `Cslib.BitString.eval_multilinearExtension_curry_right`,
+  `Cslib.BitString.eval_multilinearExtension_curry_left`: `eqPoly`-basis expansion, vanishing,
+  constant-function, and two-block currying identities for `multilinearExtension`.
 * `Cslib.BitString.map_multilinearExtension`: mapping the coefficient ring maps cube values.
 * `Cslib.BitString.rename_multilinearExtension`: renaming the coordinates along an equivalence
   gives the multilinear extension of the function read through the equivalence.
@@ -218,5 +225,89 @@ theorem degreeOf_multilinearExtension_le_one {s : ℕ} {R : Type*} [CommRing R]
     (multilinearExtension f).degreeOf v ≤ 1 :=
   MvPolynomial.degreeOf_le_iff.mpr fun m hm =>
     (MvPolynomial.mem_restrictDegree _ _ _).mp (multilinearExtension_mem_restrictDegree f) m hm v
+
+/-- `bitPoint` commutes with `Fin.append`. -/
+@[simp] theorem bitPoint_append {a b : ℕ} {R : Type*} [CommRing R]
+    (x : Fin a → Bool) (y : Fin b → Bool) :
+    bitPoint (R := R) (Fin.append x y) =
+      Fin.append (bitPoint (R := R) x) (bitPoint (R := R) y) := by
+  ext idx
+  refine Fin.addCases (fun i => ?_) (fun j => ?_) idx <;>
+    simp [bitPoint, Fin.append_left, Fin.append_right]
+
+/-- `eqPoly` factors multiplicatively across `Fin.append`. -/
+theorem eval_eqPoly_append {a b : ℕ} {R : Type*} [CommRing R]
+    (u x : Fin a → R) (v y : Fin b → R) :
+    MvPolynomial.eval (Fin.append x y) (eqPoly (Fin.append u v)) =
+      MvPolynomial.eval x (eqPoly u) * MvPolynomial.eval y (eqPoly v) := by
+  simp only [eval_eqPoly, Fin.prod_univ_add, Fin.append_left, Fin.append_right]
+
+/-- Evaluating a multilinear extension in the `eqPoly` basis. -/
+theorem eval_multilinearExtension_eq_sum_eqPoly {s : ℕ} {R : Type*} [CommRing R]
+    (f : (Fin s → Bool) → R) (r : Fin s → R) :
+    MvPolynomial.eval r (multilinearExtension f) =
+      ∑ b : Fin s → Bool, f b * MvPolynomial.eval (bitPoint (R := R) b) (eqPoly r) := by
+  rw [eval_multilinearExtension_eq_sum]
+  refine Finset.sum_congr rfl fun b _ => ?_
+  rw [eval_eqPoly_bitPoint]
+
+/-- A multilinear extension vanishes as a polynomial iff its Boolean-hypercube table is zero. -/
+theorem multilinearExtension_eq_zero_iff {s : ℕ} {R : Type*} [CommRing R]
+    (f : (Fin s → Bool) → R) :
+    multilinearExtension f = 0 ↔ ∀ b : Fin s → Bool, f b = 0 := by
+  constructor
+  · intro h b
+    have hval := congrArg (MvPolynomial.eval (bitPoint (R := R) b)) h
+    simpa only [eval_multilinearExtension, map_zero] using hval
+  · intro h
+    simp only [multilinearExtension, h, map_zero, zero_mul, Finset.sum_const_zero]
+
+/-- The `eqPoly` basis weights sum to `1` over the Boolean hypercube `{0, 1}^s`. -/
+@[simp] theorem sum_eval_eqPoly_bitPoint {s : ℕ} {R : Type*} [CommRing R] (r : Fin s → R) :
+    ∑ b : Fin s → Bool, MvPolynomial.eval (bitPoint (R := R) b) (eqPoly r) = 1 := by
+  have h := Fintype.prod_sum (fun (i : Fin s) (c : Bool) => if c then r i else 1 - r i)
+  have h1 : (∏ i : Fin s, ∑ c : Bool, if c then r i else 1 - r i) = (1 : R) := by
+    refine Finset.prod_eq_one fun i _ => ?_
+    simp
+  calc ∑ b : Fin s → Bool, MvPolynomial.eval (bitPoint (R := R) b) (eqPoly r)
+      = ∑ b : Fin s → Bool, ∏ i : Fin s, if b i then r i else 1 - r i := by
+        refine Finset.sum_congr rfl fun b _ => ?_
+        rw [eval_eqPoly_bitPoint, eval_indicatorPoly_apply]
+    _ = ∏ i : Fin s, ∑ c : Bool, if c then r i else 1 - r i := h.symm
+    _ = 1 := h1
+
+/-- The multilinear extension of a constant function evaluates to that constant everywhere. -/
+@[simp] theorem eval_multilinearExtension_const {s : ℕ} {R : Type*} [CommRing R]
+    (a : R) (r : Fin s → R) :
+    MvPolynomial.eval r (multilinearExtension fun _ : Fin s → Bool => a) = a := by
+  rw [eval_multilinearExtension_eq_sum_eqPoly, ← Finset.mul_sum, sum_eval_eqPoly_bitPoint, mul_one]
+
+/-- Currying a two-block multilinear extension by fixing the second block `ry` first. -/
+theorem eval_multilinearExtension_curry_right {a b : ℕ} {R : Type*} [CommRing R]
+    (f : (Fin (a + b) → Bool) → R) (rx : Fin a → R) (ry : Fin b → R) :
+    MvPolynomial.eval (Fin.append rx ry) (multilinearExtension f) =
+      MvPolynomial.eval rx (multilinearExtension fun x =>
+        MvPolynomial.eval ry (multilinearExtension fun y => f (Fin.append x y))) := by
+  rw [eval_multilinearExtension_eq_sum_eqPoly, ← (Fin.appendEquiv a b).sum_comp,
+    Fintype.sum_prod_type, eval_multilinearExtension_eq_sum_eqPoly]
+  refine Finset.sum_congr rfl fun x _ => ?_
+  rw [eval_multilinearExtension_eq_sum_eqPoly, Finset.sum_mul]
+  refine Finset.sum_congr rfl fun y _ => ?_
+  simp only [Fin.appendEquiv, Equiv.coe_fn_mk, bitPoint_append, eval_eqPoly_append]
+  ac_rfl
+
+/-- Currying a two-block multilinear extension by fixing the first block `rx` first. -/
+theorem eval_multilinearExtension_curry_left {a b : ℕ} {R : Type*} [CommRing R]
+    (f : (Fin (a + b) → Bool) → R) (rx : Fin a → R) (ry : Fin b → R) :
+    MvPolynomial.eval (Fin.append rx ry) (multilinearExtension f) =
+      MvPolynomial.eval ry (multilinearExtension fun y =>
+        MvPolynomial.eval rx (multilinearExtension fun x => f (Fin.append x y))) := by
+  rw [eval_multilinearExtension_eq_sum_eqPoly, ← (Fin.appendEquiv a b).sum_comp,
+    Fintype.sum_prod_type, Finset.sum_comm, eval_multilinearExtension_eq_sum_eqPoly]
+  refine Finset.sum_congr rfl fun y _ => ?_
+  rw [eval_multilinearExtension_eq_sum_eqPoly, Finset.sum_mul]
+  refine Finset.sum_congr rfl fun x _ => ?_
+  simp only [Fin.appendEquiv, Equiv.coe_fn_mk, bitPoint_append, eval_eqPoly_append]
+  rw [mul_assoc]
 
 end Cslib.BitString

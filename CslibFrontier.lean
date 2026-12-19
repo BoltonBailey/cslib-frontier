@@ -4695,6 +4695,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.Enumerate
 public import CslibFrontier.Foundations.NumberTheory.SelbergSieve.TwinPrimes
 public import CslibFrontier.Computability.Circuit.NNF.Negation.Separation
 public import CslibFrontier.Computability.PCP.Amplification.Family
+public import CslibFrontier.Crypto.Protocols.TwistShout.OneHot
 public import CslibFrontier.Computability.Automata.Omega.ParityGameDeterminacy
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.PPoly
 public import CslibFrontier.Foundations.Geometry.Polygonal.SlopeDetour
@@ -12314,6 +12315,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Oracle.FromPPT
 public import CslibFrontier.Computability.Circuit.Arithmetic.SignedHamiltonianTransfer
 public import CslibFrontier.Crypto.Primitives.Garbling.OneHot
 public import CslibFrontier.Crypto.Game.CloseTo.UntilBad
+public import CslibFrontier.Crypto.Protocols.TwistShout.Shout
 public import CslibFrontier.Computability.DecisionTree.Separable
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.RadixFreeTree.Layout
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Monotone
@@ -15649,6 +15651,7 @@ public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Select
 public import CslibFrontier.Crypto.Computational.LWE.Nonuniform
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.SelfCompositionLowerBound
 public import CslibFrontier.Foundations.Combinatorics.Expander.Mixing
+public import CslibFrontier.Computability.Interactive.ProverOracle
 public import CslibFrontier.Computability.Circuit.Boolean.RepeatedSquaring.LogSpace
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.CompParams
 public import CslibFrontier.Computability.PolyTime.PacketPacking

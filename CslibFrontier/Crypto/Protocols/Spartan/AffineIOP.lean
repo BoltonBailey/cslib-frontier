@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
 public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Basic.Real.Basic
 
+import CslibFrontier.Computability.Interactive.ProverOracle
 import CslibFrontier.Computability.Interactive.RbrKnowledge
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.FieldTheory.Finite.Basic -- shake: keep
@@ -249,178 +250,14 @@ private structure WitnessEvalClaim (F : Type) (s : ℕ) where
   point : Fin s → F
   val : F
 
-variable {F : Type} [CommRing F] {s : ℕ} {bodySpec : Spec} {Stmt Aux WitOut : Type}
+private lemma mleRespEq (F : Type) [CommRing F] (s : ℕ)
+    (q : (mleOracleInterface F s).Query) :
+    (mleOracleInterface F s).Response q = F :=
+  rfl
 
-private noncomputable def liftBodyDecision {α : Type}
-    (p : OracleComp (OracleSpec.empty ⊕ₒ msgSpec bodySpec) α) :
-    OracleComp
-      (OracleSpec.empty ⊕ₒ
-        msgSpec (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec)) α :=
-  OracleComp.interpret
-    (OracleComp.sumHandler
-      (fun q => OracleComp.query
-        (spec := OracleSpec.empty ⊕ₒ
-          msgSpec (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec)) (.inl q))
-      (fun q => OracleComp.query
-        (spec := OracleSpec.empty ⊕ₒ
-          msgSpec (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec))
-        (.inr (.inr q))))
-    p
-
-private theorem interpret_liftBodyDecision {α : Type}
-    (w : (Fin s → Bool) → F) (τ : Transcript bodySpec)
-    (p : OracleComp (OracleSpec.empty ⊕ₒ msgSpec bodySpec) α) :
-    OracleComp.interpret (m := Id)
-        (OracleComp.sumHandler (m := Id) (fun e : Empty => e.elim)
-          (Transcript.answer (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec)
-            (w, τ)))
-        (liftBodyDecision (F := F) (s := s) p) =
-      OracleComp.interpret (m := Id)
-        (OracleComp.sumHandler (m := Id) (fun e : Empty => e.elim) (Transcript.answer bodySpec τ))
-        p := by
-  refine (OracleComp.interpret_interpret (m := Id) _ _ _).trans ?_
-  refine congrArg (OracleComp.interpret · p) (funext fun q => ?_)
-  rcases q with e | _
-  · exact e.elim
-  · rfl
-
-private noncomputable def withWitnessOracleVerifier [DecidableEq F]
-    (bodyV : Verifier OracleSpec.empty bodySpec
-      (Σ _ : Stmt, Unit) (Σ _ : WitnessEvalClaim F s, Aux)) :
-    Verifier OracleSpec.empty
-      (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec) Stmt Unit where
-  samplers := bodyV.samplers
-  decide x c := do
-    match ← liftBodyDecision (F := F) (s := s) (bodyV.decide ⟨x, ()⟩ c) with
-    | none => return none
-    | some out =>
-      let evalW : F ← OracleComp.query
-        (spec := OracleSpec.empty ⊕ₒ
-          msgSpec (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec))
-        (.inr (.inl out.1.point))
-      return if evalW = out.1.val then some () else none
-
-private theorem outputOn_withWitnessOracleVerifier [DecidableEq F]
-    (bodyV : Verifier OracleSpec.empty bodySpec
-      (Σ _ : Stmt, Unit) (Σ _ : WitnessEvalClaim F s, Aux))
-    (x : Stmt) (w : (Fin s → Bool) → F) (τ : Transcript bodySpec) :
-    (withWitnessOracleVerifier bodyV).outputOn x (w, τ) =
-      match bodyV.outputOn ⟨x, ()⟩ τ with
-      | none => none
-      | some out =>
-        if MvPolynomial.eval out.1.point (multilinearExtension w) = out.1.val
-          then some () else none := by
-  change OracleComp.interpret (m := Id) _ ((withWitnessOracleVerifier bodyV).decide x _) = _
-  simp only [withWitnessOracleVerifier]
-  refine (OracleComp.interpret_bind (m := Id) _ _ _).trans ?_
-  rw [interpret_liftBodyDecision]
-  have hdef : OracleComp.interpret (m := Id)
-        (OracleComp.sumHandler (m := Id) (fun e : Empty => e.elim) (Transcript.answer bodySpec τ))
-        (bodyV.decide ⟨x, ()⟩ (Transcript.challenges bodySpec τ)) = bodyV.outputOn ⟨x, ()⟩ τ := rfl
-  change OracleComp.interpret (m := Id) _
-      (match OracleComp.interpret (m := Id)
-          (OracleComp.sumHandler (m := Id) (fun e : Empty => e.elim) (Transcript.answer bodySpec τ))
-          (bodyV.decide ⟨x, ()⟩ (Transcript.challenges bodySpec τ)) with
-        | none => pure none
-        | some out => do
-          let evalW : F ← OracleComp.query
-            (spec := OracleSpec.empty ⊕ₒ
-              msgSpec (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec))
-            (.inr (.inl out.1.point))
-          pure (if evalW = out.1.val then some () else none)) = _
-  rw [hdef]
-  cases bodyV.outputOn ⟨x, ()⟩ τ with
-  | none => rfl
-  | some out =>
-    exact (OracleComp.interpret_bind (m := Id) _ _ _).trans rfl
-
-private noncomputable def withWitnessOracle [DecidableEq F]
-    (bodyR : ((Fin s → Bool) → F) →
-      Reduction OracleSpec.empty OracleSpec.empty bodySpec
-        (Σ _ : Stmt, Unit) Unit (Σ _ : WitnessEvalClaim F s, Aux) WitOut)
-    (bodyV : Verifier OracleSpec.empty bodySpec
-      (Σ _ : Stmt, Unit) (Σ _ : WitnessEvalClaim F s, Aux)) :
-    Reduction OracleSpec.empty OracleSpec.empty
-      (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec)
-      Stmt ((Fin s → Bool) → F) Unit Unit where
-  prover x w :=
-    pure (show ProbOracleComp OracleSpec.empty
-        (((Fin s → Bool) → F) ×
-          ProverStrategy (ProbOracleComp OracleSpec.empty) bodySpec (Unit × Unit)) from do
-      let st ← (bodyR w).prover ⟨x, ()⟩ ()
-      let st' ← ProverStrategy.bindLeaf bodySpec st fun _ _ => pure ((), ())
-      return (w, st'))
-  verifier := withWitnessOracleVerifier bodyV
-
-private theorem withWitnessOracle_complete [DecidableEq F]
-    (bodyR : ((Fin s → Bool) → F) →
-      Reduction OracleSpec.empty OracleSpec.empty bodySpec
-        (Σ _ : Stmt, Unit) Unit (Σ _ : WitnessEvalClaim F s, Aux) WitOut)
-    (bodyV : Verifier OracleSpec.empty bodySpec
-      (Σ _ : Stmt, Unit) (Σ _ : WitnessEvalClaim F s, Aux))
-    (hV : ∀ w, (bodyR w).verifier = bodyV)
-    (rel : Stmt → ((Fin s → Bool) → F) → Prop)
-    (hComp : ∀ w, (bodyR w).Complete World.plain (fun x _ => rel x.1 w)
-      (fun out _ => MvPolynomial.eval out.1.point (multilinearExtension w) = out.1.val) 0) :
-    (withWitnessOracle bodyR bodyV).Complete World.plain rel Accept 0 := by
-  intro x w hxw
-  have hlaw :
-      plainLaw ((withWitnessOracle bodyR bodyV).prover x w >>=
-          runStrategy (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec)
-            bodyV.samplers) =
-        (plainLaw ((bodyR w).prover ⟨x, ()⟩ () >>=
-            runStrategy bodySpec (bodyR w).verifier.samplers)).map
-          fun r => ((w, r.1), ((), ())) := by
-    rw [hV w]
-    simp only [withWitnessOracle, runStrategy, plainLaw_bind, plainLaw_pure, PMF.pure_bind,
-      PMF.bind_bind, PMF.map_bind]
-    congr 1
-    funext st
-    rw [← PMF.bind_bind, ← plainLaw_bind, plainLaw_bindLeaf_pure_run]
-    simp only [PMF.map, PMF.bind_bind, Function.comp_apply, PMF.pure_bind]
-    rfl
-  have hbody := hComp w ⟨x, ()⟩ () hxw
-  rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply] at hbody ⊢
-  change (plainLaw ((withWitnessOracle bodyR bodyV).prover x w >>=
-      runStrategy _ bodyV.samplers)).toOuterMeasure _ ≤ 0
-  rw [hlaw, PMF.toOuterMeasure_map_apply]
-  refine le_trans (MeasureTheory.OuterMeasure.mono _ ?_) hbody
-  rintro r hr ⟨hout, heval⟩
-  dsimp only at hout heval
-  rw [hV w] at hout
-  apply hr
-  refine ⟨?_, trivial⟩
-  change (withWitnessOracleVerifier bodyV).outputOn x (w, r.1) = some ()
-  rw [outputOn_withWitnessOracleVerifier, hout]
-  dsimp only
-  rw [ite_eq_left heval]
-
-private theorem withWitnessOracle_rbrKnowledgeSound [DecidableEq F]
-    (bodyV : Verifier OracleSpec.empty bodySpec
-      (Σ _ : Stmt, Unit) (Σ _ : WitnessEvalClaim F s, Aux))
-    (rel : Stmt → ((Fin s → Bool) → F) → Prop)
-    {ε : PerChallenge (fun _ => ℝ≥0∞) bodySpec}
-    (hRbr : ∀ w, bodyV.RbrSound {x | rel x.1 w}
-      {out | MvPolynomial.eval out.1.point (multilinearExtension w) = out.1.val} ε) :
-    (withWitnessOracleVerifier bodyV).RbrKnowledgeSound rel Accept (fun _ τ _ => τ.1) ε := by
-  choose S hinit hround using hRbr
-  unfold Verifier.RbrKnowledgeSound
-  refine ⟨fun x p => match p with
-      | none => False
-      | some (w, pb) => ¬ rel x w ∧ S w ⟨x, ()⟩ pb,
-    fun _ => not_false, fun x => ⟨fun _ w ⟨hnrel, hS⟩ => hinit w ⟨x, ()⟩ hnrel hS, fun w => ?_⟩⟩
-  by_cases hrel : rel x w
-  · refine RbrFrom.congr (fun _ => by simp [hrel]) (fun τ => ?_)
-      (rbrFrom_false bodySpec bodyV.samplers ε)
-    exact ⟨False.elim, fun ⟨_, _, _, _, hnot⟩ => hnot hrel⟩
-  · refine RbrFrom.congr (fun _ => by simp [hrel]) (fun _ => Iff.rfl)
-      (RbrFrom.mono_wins ?_ (hround w ⟨x, ()⟩))
-    rintro τ ⟨_, _, hout, _, _⟩
-    rw [outputOn_withWitnessOracleVerifier] at hout
-    rcases hb : bodyV.outputOn ⟨x, ()⟩ τ with _ | out <;> simp only [hb] at hout
-    · cases hout
-    · split_ifs at hout with heval
-      exact ⟨out, heval, rfl⟩
+private def mkMleQuery {F : Type} [CommRing F] {s : ℕ} (pt : Fin s → F) :
+    (mleOracleInterface F s).Query :=
+  pt
 
 end WitnessOracle
 
@@ -603,6 +440,35 @@ private theorem spartanSparkBody_verifier_eq (k : ℕ) (addrEnc : (Fin (s + 1) �
   simp only [spartanSparkBody, spartanSparkBodyVerifier, Reduction.append, Reduction.bundle,
     spartanCore_verifier_eq, affineEvalSplitStep]
 
+private noncomputable def spartanWitnessCheck
+    (out : Σ _ : WitnessEvalClaim F s, Unit × (Unit × Unit)) :
+    OracleComp (OracleSpec.empty ⊕ₒ
+      msgSpec (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) ::
+        spartanSparkBodySpec F s k)) Bool := do
+  let evalW ← OracleComp.query
+    (spec := OracleSpec.empty ⊕ₒ
+      msgSpec (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) ::
+        spartanSparkBodySpec F s k))
+    (.inr (.inl (mkMleQuery out.1.point)))
+  return decide (cast (mleRespEq F s (mkMleQuery out.1.point)) evalW = out.1.val)
+
+omit [Fintype F] in
+private theorem interpret_spartanWitnessCheck_iff (w : (Fin s → Bool) → F)
+    (τ : Transcript (spartanSparkBodySpec F s k))
+    (out : Σ _ : WitnessEvalClaim F s, Unit × (Unit × Unit)) :
+    (OracleComp.interpret (m := Id)
+        (answerProverOracle (mleOracleInterface F s) w τ)
+        (spartanWitnessCheck (F := F) (s := s) (k := k) out)).run = true ↔
+      MvPolynomial.eval out.1.point (multilinearExtension w) = out.1.val := by
+  unfold spartanWitnessCheck
+  rw [OracleComp.interpret_bind (m := Id), interpret_answerProverOracle_query,
+    Id.run_bind, OracleComp.interpret_pure (m := Id), Id.run_pure]
+  exact decide_eq_true_iff
+
+private def liftAffineStmt {F : Type} {s k : ℕ} (x : SparseAffineInstance F s k) :
+    Σ _ : SparseAffineInstance F s k, Unit :=
+  ⟨x, ()⟩
+
 /-- Sparse affine Spartan+Spark polynomial IOP (motivated by [Setty2020]): prover sends the
 secret witness `w` behind the single-query multilinear oracle `mleOracleInterface F s`, runs the
 bundled 4-stage `spartanCore` on `affineAssign x.io w`, splits the evaluation claim with
@@ -611,7 +477,10 @@ bundled `sparkIOP`, and answers one final witness oracle query at `Fin.tail r_y`
 noncomputable def spartanSparkIOP (k : ℕ) (addrEnc : (Fin (s + 1) → Bool) ↪ F) :
     Reduction OracleSpec.empty OracleSpec.empty (spartanSparkSpec F s k)
       (SparseAffineInstance F s k) ((Fin s → Bool) → F) Unit Unit :=
-  withWitnessOracle (spartanSparkBody k addrEnc) (spartanSparkBodyVerifier k addrEnc)
+  withProverOracle (mleOracleInterface F s) (fun _ w => w)
+    (liftAffineStmt (F := F) (s := s) (k := k))
+    (spartanSparkBody k addrEnc) (spartanSparkBodyVerifier k addrEnc)
+    (spartanWitnessCheck (F := F) (s := s) (k := k))
 
 /-- Universal verifier of `spartanSparkIOP`: accesses the Round-0 witness oracle exclusively via
 a single evaluation query at `Fin.tail r_y`. -/
@@ -649,9 +518,14 @@ witness `w` with `x.Sat w`, the honest prover convinces `spartanSparkVerifier k 
 probability `1` (failure probability `0`). -/
 theorem spartanSparkIOP_complete (k : ℕ) (addrEnc : (Fin (s + 1) → Bool) ↪ F) :
     (spartanSparkIOP k addrEnc).Complete World.plain SparseAffineInstance.Sat Accept 0 := by
-  refine withWitnessOracle_complete (spartanSparkBody k addrEnc)
-    (spartanSparkBodyVerifier k addrEnc) (spartanSparkBody_verifier_eq k addrEnc)
-    SparseAffineInstance.Sat fun w => ?_
+  refine withProverOracle_complete (mleOracleInterface F s) (fun _ w => w)
+    (liftAffineStmt (F := F) (s := s) (k := k))
+    (spartanSparkBody k addrEnc) (spartanSparkBodyVerifier k addrEnc)
+    (spartanSparkBody_verifier_eq k addrEnc) (spartanWitnessCheck (F := F) (s := s) (k := k))
+    (SparseAffineInstance.Sat (F := F) (s := s) (k := k)) (fun w x => x.1.Sat w)
+    (fun w out => MvPolynomial.eval out.1.point (multilinearExtension w) = out.1.val)
+    (fun _ _ h => h) (fun w τ out h => (interpret_spartanWitnessCheck_iff (k := k) w τ out).mpr h)
+    fun w => ?_
   have hCore := Reduction.Complete.bundle
     (fun x : SparseAffineInstance F s k => by rw [spartanCore_verifier_eq])
     (fun x : SparseAffineInstance F s k =>
@@ -681,8 +555,14 @@ theorem spartanSparkIOP_rbrKnowledgeSound (k : ℕ) (addrEnc : (Fin (s + 1) → 
     (hk : 2 ^ k < ringChar F) :
     (spartanSparkVerifier k addrEnc).RbrKnowledgeSound
       SparseAffineInstance.Sat Accept spartanSparkExtractor (spartanSparkRbrError F s k) := by
-  refine withWitnessOracle_rbrKnowledgeSound (spartanSparkBodyVerifier k addrEnc)
-    SparseAffineInstance.Sat fun w => ?_
+  rw [spartanSparkVerifier, spartanSparkIOP, withProverOracle_verifier_eq]
+  refine withProverOracle_rbrKnowledgeSound (mleOracleInterface F s)
+    (liftAffineStmt (F := F) (s := s) (k := k)) (spartanSparkBodyVerifier k addrEnc)
+    (spartanWitnessCheck (F := F) (s := s) (k := k))
+    (SparseAffineInstance.Sat (F := F) (s := s) (k := k)) (fun w x => x.1.Sat w)
+    (fun w out => MvPolynomial.eval out.1.point (multilinearExtension w) = out.1.val) id
+    (fun _ _ h => h) (fun w τ out h => (interpret_spartanWitnessCheck_iff (k := k) w τ out).mp h)
+    fun w => ?_
   have hCore := Verifier.RbrSound.bundle
     (V := fun _ : SparseAffineInstance F s k => spartanCoreVerifier F (s + 1))
     (fun _ => rfl) fun x => spartanCore_rbrSound x.r1cs.toDense (affineAssign x.io w)
