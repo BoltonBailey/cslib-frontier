@@ -46,8 +46,8 @@ guarantee zero underflow) at the end of every pass.
   `CountingStackMachine.next`.
 * `Turing.CountingStackMachine`: abstract stack-augmented counting query machine.
 * `Turing.CountingStackMachine.HaltsIn`, `Turing.CountingStackMachine.countAccept`,
-  `Turing.CountingStackMachine.Reachable`: abstract all-branches halting, exact accepting branch
-  count, and reachable configurations.
+  `Turing.CountingStackMachine.Reachable`, `Turing.CountingStackMachine.ReachFrom`: abstract
+  all-branches halting, exact accepting branch count, and reachable configurations.
 
 ## Main results
 
@@ -122,6 +122,13 @@ theorem stackOpCode_injective : Function.Injective stackOpCode := by
 /-- Canonical binary encoding of `AuxPDA.StackOp BitStackSym`. -/
 @[expose] def encStackOp : AuxPDA.StackOp BitStackSym ↪ List Bool :=
   ⟨fun op => encNat (stackOpCode op), encNat.injective.comp stackOpCode_injective⟩
+
+/-- Every encoded stack operation has bit-length at most `3`. -/
+theorem length_encStackOp_le (op : AuxPDA.StackOp BitStackSym) :
+    (encStackOp op).length ≤ 3 := by
+  cases op with
+  | stay | pop => decide
+  | push s => rcases s with _ | (_ | _) <;> decide
 
 /-- Canonical binary encoding of `Option BitStackSym` (top of stack), using silent option encoding
 (`none` as `[]`, `some x` as `true :: enc x`). -/
@@ -226,6 +233,37 @@ inductive Reachable (start : σ) : σ → List BitStackSym → Prop
       (hbr : M.branches s = true) (b : Bool) :
       Reachable start (M.stepState input s stk b)
         (applySafeStackOp (M.stackOp (M.stepState input s stk b)) stk)
+
+/-- Left-stepped reachability from `(s0, st0)` in a `CountingStackMachine`. -/
+inductive ReachFrom : σ → List BitStackSym → σ → List BitStackSym → Prop
+  | refl (s stk) : ReachFrom s stk s stk
+  | det {s stk s' stk'} (hlive : M.halted s = false) (hdet : M.branches s = false)
+      (hrest : ReachFrom (M.stepState input s stk false)
+        (applySafeStackOp (M.stackOp (M.stepState input s stk false)) stk) s' stk') :
+      ReachFrom s stk s' stk'
+  | branch {s stk s' stk'} (hlive : M.halted s = false) (hbr : M.branches s = true) (b : Bool)
+      (hrest : ReachFrom (M.stepState input s stk b)
+        (applySafeStackOp (M.stackOp (M.stepState input s stk b)) stk) s' stk') :
+      ReachFrom s stk s' stk'
+
+/-- Transitivity of `ReachFrom`. -/
+theorem ReachFrom.trans {M : CountingStackMachine σ} {input : List Bool}
+    {s0 s1 s2 : σ} {st0 st1 st2 : List BitStackSym}
+    (h1 : M.ReachFrom input s0 st0 s1 st1) (h2 : M.ReachFrom input s1 st1 s2 st2) :
+    M.ReachFrom input s0 st0 s2 st2 := by
+  induction h1 with
+  | refl => exact h2
+  | det hlive hdet _ ih => exact .det hlive hdet (ih h2)
+  | branch hlive hbr b _ ih => exact .branch hlive hbr b (ih h2)
+
+/-- Every `CountingStackMachine.Reachable` configuration is `ReachFrom` the initial pair. -/
+theorem Reachable.reachFrom {M : CountingStackMachine σ} {input : List Bool}
+    {start s : σ} {stk : List BitStackSym} (h : M.Reachable input start s stk) :
+    M.ReachFrom input start [] s stk := by
+  induction h with
+  | init => exact .refl _ _
+  | det _ hlive hdet ih => exact ih.trans (.det hlive hdet (.refl _ _))
+  | branch _ hlive hbr b ih => exact ih.trans (.branch hlive hbr b (.refl _ _))
 
 theorem HaltsIn.mono {t t' : ℕ} {s : σ} {stk : List BitStackSym}
     (h : M.HaltsIn input t s stk) (hle : t ≤ t') : M.HaltsIn input t' s stk := by

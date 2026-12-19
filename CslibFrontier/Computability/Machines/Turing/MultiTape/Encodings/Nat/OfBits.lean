@@ -33,6 +33,8 @@ clients depend on it.
 * `Turing.MultiTapeTM.ofBits_lt_two_pow`, `Turing.MultiTapeTM.ofBits_injective_of_length_eq`: a
   word of length `m` reads below `2 ^ m`, and words of one length are determined by their values.
 * `Turing.MultiTapeTM.ofBits_append`: reading a concatenation shifts the second word past the first.
+* `Turing.MultiTapeTM.ofBits_take_le`, `Turing.MultiTapeTM.ofBits_take_succ`: prefix monotonicity
+  and one-bit prefix recurrence for `ofBits`.
 * `Turing.MultiTapeTM.ofBits_lowBits`: the `W` low-order digits (`Cslib.BitString.lowBits`) of
   `x < 2 ^ W` read as `x`.
 * `Turing.MultiTapeTM.ofBits_ofFn_ofList`: padding a word with `false` to a fixed width
@@ -75,6 +77,17 @@ theorem ofBits_injective_of_length_eq {u v : List Bool} (hlen : u.length = v.len
 theorem ofBits_append (u v : List Bool) :
     ofBits (u ++ v) = ofBits u + 2 ^ u.length * ofBits v := by
   simp only [ofBits_eq_lsbValue, Cslib.BitString.lsbValue_append]
+
+/-- Reading a prefix of a word gives a value at most that of the whole word. -/
+theorem ofBits_take_le (w : List Bool) (j : ℕ) : ofBits (w.take j) ≤ ofBits w := by
+  conv_rhs => rw [← List.take_append_drop j w, ofBits_append]
+  exact Nat.le_add_right _ _
+
+/-- Extending a prefix by one bit at index `j` adds `2 ^ j` when `w[j] = true`. -/
+theorem ofBits_take_succ (w : List Bool) {j : ℕ} (hj : j < w.length) :
+    ofBits (w.take (j + 1)) = ofBits (w.take j) + if w[j] then 2 ^ j else 0 := by
+  rw [List.take_succ_eq_append_getElem hj, ofBits_append, List.length_take_of_le hj.le]
+  cases w[j] <;> simp [ofBits]
 
 /-- The `W` low-order digits of `x < 2 ^ W` read as `x`. -/
 theorem ofBits_lowBits {W x : ℕ} (hx : x < 2 ^ W) :

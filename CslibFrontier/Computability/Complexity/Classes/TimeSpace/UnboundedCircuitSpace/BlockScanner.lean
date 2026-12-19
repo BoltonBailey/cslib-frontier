@@ -17,10 +17,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Lookup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
-import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Space
@@ -190,18 +190,6 @@ private theorem QMRuns.loop2 {σ : Type*} {M : QueryMachine σ} {w : List Bool}
 /-- Little-endian binary fold accumulating `bits` into `(acc, pow2)`. -/
 private def bitsFold (acc pow2 : ℕ) (bits : List Bool) : ℕ × ℕ :=
   bits.foldl (fun p b => (if b then p.1 + p.2 else p.1, 2 * p.2)) (acc, pow2)
-
-private theorem ofBits_take_le (bits : List Bool) (k : ℕ) :
-    ofBits (bits.take k) ≤ ofBits bits := by
-  induction bits generalizing k with
-  | nil => simp [ofBits]
-  | cons b rest ih =>
-    cases k with
-    | zero => simp [ofBits]
-    | succ k =>
-      have h := ih k
-      simp only [List.take_succ_cons, ofBits, List.foldr_cons] at h ⊢
-      cases b <;> simp only [Nat.bit_true, Nat.bit_false] <;> omega
 
 private theorem bitsFold_append (acc pow2 : ℕ) (l₁ l₂ : List Bool) :
     bitsFold acc pow2 (l₁ ++ l₂) =

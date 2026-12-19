@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Step
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Split
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Tactic.EncLen
 
@@ -692,40 +693,6 @@ private theorem w_tok_bit_binary (x : FormulaValueInstance) {k : ℕ} {isOr : Bo
   rw [htk]
   cases isOr <;> rfl
 
-/-! #### Little-endian binary decoding helpers (reusing `Turing.MultiTapeTM.ofBits`) -/
-
-private theorem ofBits_take_succ :
-    ∀ (bs : List Bool) (j : ℕ) (hj : j < bs.length),
-      ofBits (bs.take (j + 1)) = ofBits (bs.take j) + (if bs[j] then 2 ^ j else 0)
-  | [], _, hj => absurd hj (by simp)
-  | b :: bs, 0, _ => by
-    simp only [List.take_succ_cons, List.take_zero, ofBits, List.foldr_cons, List.foldr_nil,
-      List.getElem_cons_zero, Nat.bit_val, Nat.mul_zero, Nat.zero_add, pow_zero]
-    cases b <;> simp
-  | b :: bs, j + 1, hj => by
-    have hj' : j < bs.length := Nat.lt_of_succ_lt_succ hj
-    have ih := ofBits_take_succ bs j hj'
-    simp only [List.take_succ_cons, ofBits, List.foldr_cons, List.getElem_cons_succ,
-      Nat.bit_val, pow_succ] at ih ⊢
-    rw [ih]
-    cases bs[j] with
-    | false => simp
-    | true =>
-      simp only [↓reduceIte]
-      omega
-
-private theorem ofBits_take_le (bs : List Bool) (j : ℕ) :
-    ofBits (bs.take j) ≤ ofBits bs := by
-  induction bs generalizing j with
-  | nil => simp [ofBits]
-  | cons b bs ih =>
-    cases j with
-    | zero => simp [ofBits]
-    | succ j =>
-      have h := ih j
-      simp only [List.take_succ_cons, ofBits, List.foldr_cons, Nat.bit_val] at h ⊢
-      omega
-
 /-! #### Reachability proofs for the building blocks -/
 
 private theorem bounded7 {B a₀ a₁ a₂ a₃ a₄ a₅ a₆ : ℕ}
@@ -1167,7 +1134,7 @@ private theorem reaches_readInput_step (x : FormulaValueInstance)
     cp_step [show p + 4 + 2 * j + 2 = p + 4 + 2 * (j + 1) by omega]
   have hb13 := bounded7 hTlenB hpB hr2 hidx_le hpow_le hcur_le hr6
   cp_step [hmark]
-  have hstep := ofBits_take_succ i.val.bits j hjlt
+  have hstep := ofBits_take_succ i.val.bits hjlt
   cases hbj : i.val.bits[j]
   · rw [hbj] at hdata hstep
     simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at hstep
