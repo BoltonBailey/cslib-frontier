@@ -1735,6 +1735,7 @@ public import CslibFrontier.Algorithms.ExactTriangle.PieceBounds
 public import CslibFrontier.Computability.Distributed.LocalGraph.LinialColoring.CoverFree
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.SubgraphIso
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Implements
+public import CslibFrontier.Logics.Propositional.Resolution.ResKHierarchy.BlockRestriction
 public import CslibFrontier.Computability.QueryComplexity.OrBlocks
 public import CslibFrontier.Probability.MaskingAdvantageCheck
 public import CslibFrontier.DataStructure.CellProbe.StateTransition
@@ -8095,6 +8096,7 @@ public import CslibFrontier.Crypto.Computational.HardCore
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM.ThresholdMSF
 public import CslibFrontier.Crypto.Computational.Hybrid.Sequence
 public import CslibFrontier.Logics.FirstOrder.Ordered.Interpretation
+public import CslibFrontier.Logics.Propositional.Resolution.ResKHierarchy.XorLift
 public import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Conversion
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BandBounds
 public import CslibFrontier.Languages.Electrical.LinearCircuit.Semantics
@@ -10946,6 +10948,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.BGKShallowAdvantage.Am
 public import CslibFrontier.Computability.RelationAlgebra.Undecidable
 public import CslibFrontier.Foundations.Data.Fin.NeZero
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Text.Proof
+public import CslibFrontier.Logics.Propositional.Resolution.ResKHierarchy.Internal.Switching
 public import CslibFrontier.Computability.MCSP.NTIME
 public import CslibFrontier.Foundations.Quantum.PauliGroup
 public import CslibFrontier.Crypto.Protocols.StructureAwarePSI.SuccinctBallDIF
@@ -16452,6 +16455,7 @@ public import CslibFrontier.GameTheory.Cooperative.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.SqrtLog.Budget
 public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
+public import CslibFrontier.Logics.Propositional.Resolution.ResKHierarchy.Internal.UpperBound
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Constructions.CoinTossing
 public import CslibFrontier.DataStructure.Stack.Spec
 public import CslibFrontier.Foundations.Combinatorics.ReplacementDesignBridge
