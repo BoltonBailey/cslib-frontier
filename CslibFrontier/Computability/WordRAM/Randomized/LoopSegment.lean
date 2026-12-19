@@ -186,22 +186,18 @@ theorem regs_eq {x : Data r} {m : ProbComp (Data r × ℕ)} {i : Fin r}
     supp_cases hz with ⟨a, ha, b, hb_mem, rfl⟩
     exact (ih a ha hb_mem).trans (hb.regs_eq hi ha)
 
-private theorem bounded_aux {x : Data r} {m : ProbComp (Data r × ℕ)}
-    (h : LoopSegment w cond body x m) (hx : x.Bounded w) :
-    ∀ z : Data r × ℕ, z ∈ m.support → z.1.Bounded w := by
-  induction h with
-  | nil _ => simpa using hx
-  | step _ hb _ ih =>
-    intro z hz
-    supp_cases hz with ⟨a, ha, b, hb_mem, rfl⟩
-    exact ih a ha (hb.bounded hx ha) b hb_mem
-
 /-- `LoopSegment` preserves `Data.Bounded w` on every supported path. -/
 theorem bounded {x : Data r} {m : ProbComp (Data r × ℕ)}
     (h : LoopSegment w cond body x m) (hx : x.Bounded w)
     {z : Data r × ℕ} (hz : z ∈ m.support) :
-    z.1.Bounded w :=
-  bounded_aux h hx z hz
+    z.1.Bounded w := by
+  induction h generalizing z with
+  | nil _ =>
+    supp_cases hz
+    exact hx
+  | step _ hb _ ih =>
+    supp_cases hz with ⟨a, ha, b, hb_mem, rfl⟩
+    exact show b.1.Bounded w from ih a ha (hb.bounded hx ha) hb_mem
 
 end LoopSegment
 

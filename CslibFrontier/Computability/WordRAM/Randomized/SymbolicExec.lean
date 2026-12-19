@@ -168,6 +168,16 @@ theorem ExecCodeDist.of_execRand_le {c : Code B r} {x : Data r}
 
 end Structural
 
+namespace Randomized
+
+attribute [scoped grind =]
+  Data.set_regs_self Data.set_regs_of_ne
+  Data.write_regs_apply Data.set_mem_apply
+  Data.write_mem_self Data.write_mem_of_ne
+  Cond.holds_lt
+
+end Randomized
+
 /-! ## `WP.Rand`: weakest preconditions for `ExecRand` -/
 
 namespace WP

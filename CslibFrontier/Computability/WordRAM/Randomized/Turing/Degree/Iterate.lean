@@ -80,13 +80,11 @@ private theorem stepBitLen_le (w prec : ℕ) (p : Program B r) (cfg : FiniteRand
   | faulted | halted _ _ => simp [stepBitLen]
   | running fs =>
     rw [stepBitLen, randDispatchAt_zero_eq]
-    cases randAt p fs.pc with
-    | none => simp
-    | some ds =>
-      rcases ds with ⟨dst, src⟩
-      by_cases hfit : Fits w (fs.regs src)
-      · have hsz : (fs.regs src).size ≤ w := Nat.size_le.mpr (fits_iff.mp hfit)
-        simp [hfit]
+    rcases randAt p fs.pc with _ | ⟨_, src⟩
+    · simp
+    · by_cases hfit : Fits w (fs.regs src)
+      · have := Nat.size_le.mpr (fits_iff.mp hfit)
+        simp only [hfit, ↓reduceIte]
         omega
       · simp [hfit]
 
@@ -122,18 +120,12 @@ private theorem loopStep_sample_hmSample {kLen : ℕ} {SLen : Type}
   refine (hmLen.comp true (t₂ := 2 * (w + prec) + 12) (fun _ _ _ _ _ hw => by
     supp_cases hw [ProbOracleComp.runWith_pure]
     simpa only [encUnary_apply, List.length_replicate] using
-      (tidySampleList_computesTidily (List.replicate b true)).mono
-        (by simp only [List.length_replicate]; omega))).mono ?_
-  have hpowX : 2 * (w + prec) + 21 ≤ 21 * X ^ D := by
-    have hwx : w + prec + 1 ≤ X := by omega
-    have hxd : X ≤ X ^ D := Nat.le_self_pow (by omega) X
-    omega
-  calc 5 * (cLen * X ^ D) + (2 * (w + prec) + 12) + 9
-      = 5 * (cLen * X ^ D) + (2 * (w + prec) + 21) := by omega
-    _ ≤ 5 * (cLen * X ^ D) + 21 * X ^ D := Nat.add_le_add_left hpowX _
-    _ = (5 * cLen + 21) * (L + w + prec + 1) ^ D := by
-      dsimp only [X]
-      ring
+      (tidySampleList_computesTidily (List.replicate b true)).mono (by
+        simp only [List.length_replicate]
+        omega))).mono ?_
+  have hxd : X ≤ X ^ D := Nat.le_self_pow (by omega) X
+  dsimp only [X] at hxd ⊢
+  nlinarith
 
 private theorem loopStep_sample_phase {kF kLen : ℕ} {SF SLen : Type}
     {tmF : Turing.MultiTapeTM kF Bool SF} {tmLen : Turing.MultiTapeTM kLen Bool SLen}
@@ -213,14 +205,9 @@ private theorem loopStep_round_next_tidy {kNext : ℕ} {SNext : Type}
   have hwl :
       (encProd (loopStateEnc B r) encBits (s, bits)).length + 1 ≤ 2 * (L + w + prec + 1) := by
     enc_len
-  have hdrop : word.drop (delimit (loopStateEnc B r s)).length = bits := by
-    rw [← hbeq]
-    exact List.drop_left
-  rw [hword, hdrop]
+  rw [hword, ← hbeq, List.drop_left]
   refine (ComputesTidily.of_deterministic (Operation := Empty) (hNext (s, bits))).mono ?_
-  have hp : ((encProd (loopStateEnc B r) encBits (s, bits)).length + 1) ^ D ≤
-      (2 * (L + w + prec + 1)) ^ D := Nat.pow_le_pow_left hwl D
-  rw [mul_pow] at hp
+  have hp := (Nat.pow_le_pow_left hwl D).trans_eq (mul_pow _ _ D)
   simpa only [mul_assoc] using Nat.mul_le_mul_left cNext hp
 
 private theorem loopStep_round {kF kLen kNext : ℕ} {SF SLen SNext : Type}
@@ -277,17 +264,14 @@ private theorem loopStep_round {kF kLen kNext : ℕ} {SF SLen SNext : Type}
       simpa only [map_eq_pure_bind, ProbOracleComp.sample_bind, ProbOracleComp.sample_pure,
         bind_assoc, pure_bind, Function.comp_apply, List.drop_left] using hcomp
     refine hstep.mono ?_
-    have h2 : 4 * (2 * L + w + prec + 1) + 9 ≤ 17 * X ^ D := by
-      have : L + w + prec + 1 = X := rfl
-      nlinarith [Nat.le_self_pow (by omega : D ≠ 0) X]
-    nlinarith [hXpos]
+    have hxd := Nat.le_self_pow (by omega : D ≠ 0) X
+    dsimp only [X] at hxd ⊢
+    nlinarith
   rw [wordStep_of_enc]
   by_cases hc : s.remaining = 0
   · simpa [b, hc, nextLoopWord, BitString.sampleList] using hmNext
-  · have hdec : decide (s.remaining = 0) = false := decide_eq_false hc
-    rw [(ite_eq_right_iff).mpr (fun h => absurd h hc), ProbOracleComp.sample_map,
-      map_eq_pure_bind]
-    simpa only [b, hdec, Bool.false_eq_true, ↓reduceIte, nextLoopWord] using hmNext
+  · rw [ite_eq_right (fun h => absurd h hc), ProbOracleComp.sample_map, map_eq_pure_bind]
+    simpa only [b, decide_eq_false hc, Bool.false_eq_true, ↓reduceIte, nextLoopWord] using hmNext
 
 private theorem iterate_wordStep_eq (w prec : ℕ) (p : Program B r) :
     ∀ (T : ℕ) (cfg : FiniteRandCfg B r),
@@ -386,20 +370,11 @@ private theorem runRandSim_iterate_aux {kF kLen kNext : ℕ} {SF SLen SNext : Ty
         runRandSim w prec p T cfg₀)) := by
     simpa only [← iterate_wordStep_eq] using hit
   refine hit'.mono ?_
-  have hXpos : 1 ≤ X := by omega
-  have hXD : 1 ≤ X ^ D := Nat.one_le_pow D X hXpos
-  have h1 : 10 * L + 23 ≤ 23 * X ^ D := by
-    have : L + 1 ≤ X := by omega
-    nlinarith [Nat.le_self_pow (by omega : D ≠ 0) X]
-  have h2 : 8 * L + 17 ≤ 17 * (T + 1) * X ^ D := by
-    have : L + 1 ≤ X := by omega
-    have hLX : L + 1 ≤ X ^ D := (Nat.le_self_pow (by omega : D ≠ 0) X).trans' (by omega)
-    nlinarith [Nat.le_add_left 1 T]
-  calc (T + 1) * (tRound + 10 * L + 23) + 8 * L + 17
-      ≤ (T + 1) * (tRound + 23 * X ^ D) + 17 * (T + 1) * X ^ D := by nlinarith
-    _ = ((cF + 5 * cL + 21 + cN * 2 ^ D + 17) + 40) * (T + 1) * X ^ D := by
-      dsimp only [tRound]
-      ring
+  have hLX : L + 1 ≤ X ^ D := (Nat.le_self_pow (by omega : D ≠ 0) X).trans' (by omega)
+  have h1 : 10 * L + 23 ≤ 23 * X ^ D := by nlinarith
+  have h2 : 8 * L + 17 ≤ 17 * (T + 1) * X ^ D := by nlinarith [Nat.le_add_left 1 T]
+  dsimp only [tRound, X, L] at h1 h2 ⊢
+  nlinarith
 
 /-- Uniformly clocked `T`-step fair-coin `ComputesInTimeOn` realization of `runRandSim` on
 bounded `LoopState` values from step bit-length and one-step transition degree certificates. -/

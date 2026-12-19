@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Randomized.Bounded
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 import CslibFrontier.Computability.WordRAM.Randomized.Rename
-import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -141,7 +139,7 @@ theorem seq_const {μ₂ : Data r → PMF (Data r)} {T₂ : Data r → ℝ≥0�
     (h₂ : ∀ y ∈ μ₁.support, ExecCodeDistBounded w L c₂ y (μ₂ y) (T₂ y))
     (hB₂ : ∀ y ∈ μ₁.support, T₂ y ≤ B₂) :
     ExecCodeDistBounded w L (.seq c₁ c₂) x (μ₁.bind μ₂) (T₁ + B₂) :=
-  (h₁.seq h₂).mono (add_le_add le_rfl (Cslib.Probability.PMF.tsum_mul_le_of_support μ₁ hB₂))
+  ExecCodeDistBy.seq_const h₁ h₂ hB₂
 
 /-- Weaken the memory-access frontier `L₁` to any `L₂ ≥ L₁`. -/
 theorem mono_bound {L₁ L₂ : ℕ} (hL : L₁ ≤ L₂) (h : ExecCodeDistBounded w L₁ c x μ T) :
@@ -162,133 +160,68 @@ theorem mono_bound {L₁ L₂ : ℕ} (hL : L₁ ≤ L₂) (h : ExecCodeDistBound
 /-- Every state in the support of an `ExecCodeDistBounded w L` derivation matches initial memory
 at all addresses `a ≥ L`. -/
 theorem mem_eq_of_ge (h : ExecCodeDistBounded w L c x μ T) :
-    ∀ y ∈ μ.support, ∀ a, L ≤ a → y.mem a = x.mem a := by
-  induction h with
-  | of_execRand hm =>
-    intro y hy a ha
-    rw [ProbComp.support_eval] at hy
-    supp_cases hy with ⟨z, hz, rfl⟩
-    exact execRandBounded_mem_tail hm z hz a ha
-  | mono _ _ ih | branch_pos _ _ ih | branch_neg _ _ ih => exact ih
-  | seq _ _ ih₁ ih₂ | loop_iter _ _ _ ih₁ ih₂ | loopUntil_iter _ _ _ ih₁ ih₂ =>
-    intro z hz a ha
-    supp_cases hz with ⟨y, hy, hzy⟩
-    exact (ih₂ y hy z hzy a ha).trans (ih₁ y hy a ha)
-  | @loop_geometric t _ I Q μ_body _ _ _ x₀ hp _ _ _ hinv hpx hx ihb =>
-    intro y hy a ha
-    let same (u : Data r) : Prop := u.mem a = x₀.mem a
-    have liftS {u} (hs : Probability.PMF.LoopStateInv t.Holds I Q u) (hu : same u) :
-        Probability.PMF.LoopStateInv t.Holds (fun z => I z ∧ same z) (fun z => Q z ∧ same z) u :=
-      hs.imp (fun h => ⟨h.1, h.2, hu⟩) (fun h => ⟨h.1, h.2, hu⟩)
-    exact (Probability.PMF.mem_support_loopExit hp
-      (fun z ⟨hI, hs⟩ hc u hu => liftS (hinv z hI hc u hu) ((ihb z hI hc u hu a ha).trans hs))
-      (fun z ⟨hI, _⟩ => hpx z hI) (liftS hx rfl) hy).1.2.2
+    ∀ y ∈ μ.support, ∀ a, L ≤ a → y.mem a = x.mem a :=
+  fun y hy a ha =>
+    h.support_preserves (R := fun _ => True) (S := fun u => u.mem a = x.mem a)
+      (fun hm _ hu z hz => (execRandBounded_mem_tail hm z hz a ha).trans hu)
+      (fun _ => ⟨trivial, trivial⟩) (fun _ => trivial) (fun _ => trivial) (fun _ => trivial)
+      (fun _ => trivial) trivial rfl y hy
 
 /-- Rename registers in an `ExecCodeDistBounded w L` derivation along an injective embedding `f`. -/
 theorem rename {r' : ℕ} {f : Fin r → Fin r'} (hf : f.Injective) {x : Data r'}
     (h : ExecCodeDistBounded w L c (x.comap f) μ T) :
-    ExecCodeDistBounded w L (c.rename f) x (μ.map fun y => y.extend f x) T := by
-  have stepBind {x' : Data r'} {μ₁ : PMF (Data r)} {μ₂ : Data r → PMF (Data r)} :
-      (μ₁.map fun y => y.extend f x').bind
-        (fun y' => (μ₂ (y'.comap f)).map fun z => z.extend f x') =
-      (μ₁.bind μ₂).map fun z => z.extend f x' := by
-    rw [PMF.map_bind, PMF.bind_map]
-    exact congrArg (μ₁.bind ·) (funext fun _ => by simp [Data.comap_extend hf])
-  generalize hx₀ : x.comap f = x₀ at h
-  induction h generalizing x with
-  | of_execRand hm =>
-    subst hx₀
-    exact (of_execRandBounded (hm.rename hf)).congr_dist
-      (by rw [Functor.map_map, ProbComp.eval_map, ProbComp.eval_map, PMF.map_comp]; rfl)
-      (le_of_eq (ProbComp.expect_map ..))
-  | mono _ hle ih => exact (ih hx₀).mono hle
-  | @seq _ _ _ μ₁ μ₂ _ T₂ _ _ ih₁ ih₂ =>
-    subst hx₀
-    refine ((ih₁ rfl).seq (T₂ := fun y' => T₂ (y'.comap f)) fun y' hy' => by
-      supp_cases hy' with ⟨y₁, hy₁, rfl⟩
-      simpa only [Code.rename, Data.comap_extend hf, Data.extend_extend hf] using
-        ih₂ y₁ hy₁ (Data.comap_extend hf y₁ x)).congr_dist stepBind (le_of_eq ?_)
-    rw [Cslib.Probability.PMF.tsum_map_mul]
-    simp [Data.comap_extend hf]
-  | branch_pos hc _ ih => subst hx₀; exact branch_pos ((Cond.holds_rename _ _).2 hc) (ih rfl)
-  | branch_neg hc _ ih =>
-    subst hx₀; exact branch_neg (mt (Cond.holds_rename _ _).1 hc) (ih rfl)
-  | @loop_iter _ _ _ μb μl _ Tl hc _ _ ihb ihl
-  | @loopUntil_iter _ _ _ μb μl _ Tl hc _ _ ihb ihl =>
-    subst hx₀
-    first
-      | refine (loop_iter ((Cond.holds_rename _ _).2 hc) (ihb rfl)
-          (μl := fun y' => (μl (y'.comap f)).map fun z => z.extend f x)
-          (Tl := fun y' => Tl (y'.comap f)) ?_).congr_dist stepBind (le_of_eq ?_)
-      | refine (loopUntil_iter (mt (Cond.holds_rename _ _).1 hc) (ihb rfl)
-          (μl := fun y' => (μl (y'.comap f)).map fun z => z.extend f x)
-          (Tl := fun y' => Tl (y'.comap f)) ?_).congr_dist stepBind (le_of_eq ?_)
-    · intro y' hy'
-      supp_cases hy' with ⟨y₁, hy₁, rfl⟩
-      simpa only [Code.rename, Code.loop, Code.loopUntil, Cslib.Program.Code.map,
-        Data.comap_extend hf, Data.extend_extend hf] using
-        ihl y₁ hy₁ (Data.comap_extend hf y₁ x)
-    · rw [Cslib.Probability.PMF.tsum_map_mul]
-      simp [Data.comap_extend hf]
-  | loop_geometric _ _ hp hpt _ hB hinv hpx hx ihb =>
-    subst hx₀
-    simpa only [Code.rename, Code.loop, Cslib.Program.Code.map, Data.extend_comap hf x] using
-      ExecCodeDist.loop_geometric_map
-      (leaf' := ExecRandBounded w L) (g := fun y => y.extend f x)
-      (fun u v huv => by simpa only [Data.comap_extend hf] using congrArg (Data.comap f) huv)
-      (fun u => by rw [Cond.holds_rename, Data.comap_extend hf]) hp hpt
-      (fun z hI hc => by
-        simpa only [Code.rename, Data.extend_extend hf] using
-          ihb z hI hc (Data.comap_extend hf z x)) hB hinv hpx hx
+    ExecCodeDistBounded w L (c.rename f) x (μ.map fun y => y.extend f x) T :=
+  ExecCodeDistBy.rename hf (fun hm => hm.rename hf) h
 
 private theorem execRandBounded_of_inv (Inv : Data r → Prop)
     (hOp : ∀ (o : Op B r) x y, Inv x → o.eval w x = some y → o.BoundedAccess L x ∧ Inv y)
     (hRand : ∀ x (dst src : Fin r) v, Inv x → v ≤ x.regs src → Inv (x.set dst v))
     {m : ProbComp (Data r × ℕ)} (hx : Inv x) (h : ExecRand w c x m) :
     ExecRandBounded w L c x m ∧ ∀ z ∈ m.support, Inv z.1 := by
-  have stepPure {a : Data r} {k : ℕ} (ha : Inv a) {z : Data r × ℕ}
-      (hz : z ∈ (pure (a, k) : ProbComp (Data r × ℕ)).support) : Inv z.1 := by
+  have hpure {y : Data r} {n : ℕ} (hy : Inv y) :
+      ∀ z ∈ (pure (y, n) : ProbComp _).support, Inv z.1 := fun _ hz => by
     supp_cases hz
-    exact ha
-  have stepMap {m₁ : ProbComp (Data r × ℕ)} (f : ℕ → ℕ) (hi₁ : ∀ z ∈ m₁.support, Inv z.1)
-      {z : Data r × ℕ} (hz : z ∈ ((fun u => (u.1, f u.2)) <$> m₁).support) : Inv z.1 := by
+    exact hy
+  have hmap {m : ProbComp (Data r × ℕ)} {k : ℕ} (hm : ∀ z ∈ m.support, Inv z.1) :
+      ∀ z ∈ ((fun z => (z.1, z.2 + k)) <$> m).support, Inv z.1 := fun _ hz => by
     supp_cases hz with ⟨u, hu, rfl⟩
-    exact hi₁ u hu
-  have stepBind {m₁ : ProbComp (Data r × ℕ)} {m₂ : Data r → ProbComp (Data r × ℕ)}
-      (f : ℕ → ℕ → ℕ) (hi₂ : ∀ z ∈ m₁.support, ∀ u ∈ (m₂ z.1).support, Inv u.1)
-      {z : Data r × ℕ}
-      (hz : z ∈ (m₁ >>= fun a => m₂ a.1 >>= fun b => pure (b.1, f a.2 b.2)).support) : Inv z.1 := by
+    exact hm u hu
+  have hbind {m₁ : ProbComp (Data r × ℕ)} {m₂ : Data r → ProbComp (Data r × ℕ)}
+      (step : ℕ → ℕ → ℕ)
+      (h₂ : ∀ z ∈ m₁.support, ∀ u ∈ (m₂ z.1).support, Inv u.1) :
+      ∀ z ∈ (m₁ >>= fun a => m₂ a.1 >>= fun b => pure (b.1, step a.2 b.2)).support,
+        Inv z.1 := fun _ hz => by
     supp_cases hz with ⟨a, ha, b, hb, rfl⟩
-    exact hi₂ a ha b hb
+    exact h₂ a ha b hb
   induction h with
-  | skip => exact ⟨Cslib.Program.ExecRand.skip, fun _ => stepPure hx⟩
+  | skip => exact ⟨.skip, hpure hx⟩
   | @op op a y hy =>
     obtain ⟨hb, hyi⟩ := hOp op a y hx hy
-    exact ⟨.op hb hy, fun _ => stepPure hyi⟩
+    exact ⟨.op hb hy, hpure hyi⟩
   | @rand dst src a hfit =>
     refine ⟨.rand hfit, fun z hz => ?_⟩
     supp_cases hz with ⟨k, rfl⟩
     exact hRand a dst src k.val hx (Nat.lt_succ_iff.mp k.isLt)
   | seq _ _ ih₁ ih₂ =>
     obtain ⟨h1, hi1⟩ := ih₁ hx
-    exact ⟨Cslib.Program.ExecRand.seq h1 fun z hz => (ih₂ z hz (hi1 z hz)).1,
-      fun _ => stepBind (· + ·) fun a ha => (ih₂ a ha (hi1 a ha)).2⟩
+    exact ⟨.seq h1 fun z hz => (ih₂ z hz (hi1 z hz)).1,
+      hbind (· + ·) fun z hz => (ih₂ z hz (hi1 z hz)).2⟩
   | branch_pos ht _ ih =>
     obtain ⟨h1, hi1⟩ := ih hx
-    exact ⟨Cslib.Program.ExecRand.branch_pos ht h1, fun _ => stepMap (· + 1) hi1⟩
+    exact ⟨.branch_pos ht h1, hmap hi1⟩
   | branch_neg ht _ ih =>
     obtain ⟨h1, hi1⟩ := ih hx
-    exact ⟨Cslib.Program.ExecRand.branch_neg ht h1, fun _ => stepMap (· + 2) hi1⟩
-  | loop_exit ht => exact ⟨Cslib.Program.ExecRand.loop_exit ht, fun _ => stepPure hx⟩
+    exact ⟨.branch_neg ht h1, hmap hi1⟩
+  | loop_exit ht => exact ⟨.loop_exit ht, hpure hx⟩
   | loop_iter ht _ _ ih₁ ih₂ =>
     obtain ⟨h1, hi1⟩ := ih₁ hx
-    exact ⟨Cslib.Program.ExecRand.loop_iter ht h1 fun z hz => (ih₂ z hz (hi1 z hz)).1,
-      fun _ => stepBind (fun a b => a + b + 2) fun a ha => (ih₂ a ha (hi1 a ha)).2⟩
-  | loopUntil_exit ht => exact ⟨Cslib.Program.ExecRand.loopUntil_exit ht, fun _ => stepPure hx⟩
+    exact ⟨.loop_iter ht h1 fun z hz => (ih₂ z hz (hi1 z hz)).1,
+      hbind (fun a b => a + b + 2) fun z hz => (ih₂ z hz (hi1 z hz)).2⟩
+  | loopUntil_exit ht => exact ⟨.loopUntil_exit ht, hpure hx⟩
   | loopUntil_iter ht _ _ ih₁ ih₂ =>
     obtain ⟨h1, hi1⟩ := ih₁ hx
-    exact ⟨Cslib.Program.ExecRand.loopUntil_iter ht h1 fun z hz => (ih₂ z hz (hi1 z hz)).1,
-      fun _ => stepBind (fun a b => a + b + 2) fun a ha => (ih₂ a ha (hi1 a ha)).2⟩
+    exact ⟨.loopUntil_iter ht h1 fun z hz => (ih₂ z hz (hi1 z hz)).1,
+      hbind (fun a b => a + b + 2) fun z hz => (ih₂ z hz (hi1 z hz)).2⟩
 
 /-- Convert an `ExecCodeDist` derivation preserved by an invariant `Inv` enforcing `BoundedAccess L`
 into `ExecCodeDistBounded w L` (useful unconditionally at `L = 2 ^ w` with `Inv := Data.Bounded w`).
@@ -298,35 +231,37 @@ theorem of_inv (Inv : Data r → Prop)
     (hRand : ∀ x (dst src : Fin r) v, Inv x → v ≤ x.regs src → Inv (x.set dst v))
     (hx : Inv x) (h : ExecCodeDist w c x μ T) :
     ExecCodeDistBounded w L c x μ T ∧ ∀ y ∈ μ.support, Inv y := by
+  have hbind {μ₁ : PMF (Data r)} {μ₂ : Data r → PMF (Data r)}
+      (h₂ : ∀ y ∈ μ₁.support, ∀ z ∈ (μ₂ y).support, Inv z) :
+      ∀ z ∈ (μ₁.bind μ₂).support, Inv z := fun z hz => by
+    supp_cases hz with ⟨y, hy, hzy⟩
+    exact h₂ y hy z hzy
   induction h with
   | of_execRand hm =>
     obtain ⟨hmb, hi⟩ := execRandBounded_of_inv Inv hOp hRand hx hm
-    exact ⟨.of_execRandBounded hmb, fun y hy => by
-      rw [ProbComp.support_eval] at hy
-      supp_cases hy
-      exact hi _ ‹_›⟩
-  | mono _ hle ih => exact let ⟨hb, hi⟩ := ih hx; ⟨.mono hb hle, hi⟩
+    refine ⟨.of_execRandBounded hmb, fun y hy => ?_⟩
+    rw [ProbComp.support_eval] at hy
+    supp_cases hy
+    exact hi _ ‹_›
+  | mono _ hle ih => exact ⟨.mono (ih hx).1 hle, (ih hx).2⟩
   | seq _ _ ih1 ih2 =>
     obtain ⟨h1, hi1⟩ := ih1 hx
-    refine ⟨.seq h1 fun y hy => (ih2 y hy (hi1 y hy)).1, fun z hz => ?_⟩
-    obtain ⟨y, hy, hzy⟩ := (PMF.mem_support_bind_iff ..).mp hz
-    exact (ih2 y hy (hi1 y hy)).2 z hzy
-  | branch_pos hc _ ih => exact let ⟨hb, hi⟩ := ih hx; ⟨.branch_pos hc hb, hi⟩
-  | branch_neg hc _ ih => exact let ⟨hb, hi⟩ := ih hx; ⟨.branch_neg hc hb, hi⟩
+    exact ⟨.seq h1 fun y hy => (ih2 y hy (hi1 y hy)).1,
+      hbind fun y hy => (ih2 y hy (hi1 y hy)).2⟩
+  | branch_pos hc _ ih => exact ⟨.branch_pos hc (ih hx).1, (ih hx).2⟩
+  | branch_neg hc _ ih => exact ⟨.branch_neg hc (ih hx).1, (ih hx).2⟩
   | loop_iter hc _ _ ih1 ih2 =>
     obtain ⟨h1, hi1⟩ := ih1 hx
-    refine ⟨.loop_iter hc h1 fun y hy => (ih2 y hy (hi1 y hy)).1, fun z hz => ?_⟩
-    obtain ⟨y, hy, hzy⟩ := (PMF.mem_support_bind_iff ..).mp hz
-    exact (ih2 y hy (hi1 y hy)).2 z hzy
+    exact ⟨.loop_iter hc h1 fun y hy => (ih2 y hy (hi1 y hy)).1,
+      hbind fun y hy => (ih2 y hy (hi1 y hy)).2⟩
   | loopUntil_iter hc _ _ ih1 ih2 =>
     obtain ⟨h1, hi1⟩ := ih1 hx
-    refine ⟨.loopUntil_iter hc h1 fun y hy => (ih2 y hy (hi1 y hy)).1, fun z hz => ?_⟩
-    obtain ⟨y, hy, hzy⟩ := (PMF.mem_support_bind_iff ..).mp hz
-    exact (ih2 y hy (hi1 y hy)).2 z hzy
+    exact ⟨.loopUntil_iter hc h1 fun y hy => (ih2 y hy (hi1 y hy)).1,
+      hbind fun y hy => (ih2 y hy (hi1 y hy)).2⟩
   | @loop_geometric t _ I Q μ_body _ _ _ a hp hpt _ hB hinv hpx ha ihb =>
     have liftS {z} (hs : Probability.PMF.LoopStateInv t.Holds I Q z) (hi : Inv z) :
         Probability.PMF.LoopStateInv t.Holds (fun u => I u ∧ Inv u) (fun u => Q u ∧ Inv u) z :=
-      hs.elim (fun ⟨h1, h2⟩ => Or.inl ⟨h1, h2, hi⟩) (fun ⟨h1, h2⟩ => Or.inr ⟨h1, h2, hi⟩)
+      hs.imp (fun h => ⟨h.1, h.2, hi⟩) (fun h => ⟨h.1, h.2, hi⟩)
     have hinv' : ∀ z, I z ∧ Inv z → t.Holds z → ∀ y ∈ (μ_body z).support,
         Probability.PMF.LoopStateInv t.Holds (fun u => I u ∧ Inv u) (fun u => Q u ∧ Inv u) y :=
       fun z ⟨hzI, hzInv⟩ hc y hy => liftS (hinv z hzI hc y hy) ((ihb z hzI hc hzInv).2 y hy)

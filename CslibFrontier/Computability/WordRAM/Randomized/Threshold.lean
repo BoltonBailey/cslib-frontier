@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Randomized.Law
 public import CslibFrontier.Computability.WordRAM.Randomized.SampleBits
+import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Probability.UniformNat
 
 /-!
@@ -36,7 +37,7 @@ public section
 namespace Cslib.WordRAM
 
 open Probability
-open scoped ENNReal
+open scoped ENNReal Randomized
 
 variable {B : Basis} {r : ℕ}
 
@@ -62,24 +63,18 @@ theorem thresholdSample_law {w : ℕ} {x : Data r} {bound threshold scratch out 
   have he (k : Fin (x.regs bound + 1)) :
       ExecWithin (B := B) w (.branch (.lt scratch threshold)
         (.op (.const out 1)) (.op (.const out 0))) (x.set scratch k.val) (finish k) 3 := by
-    have hc : (Cond.lt scratch threshold).Holds (x.set scratch k.val) ↔
-        k.val < x.regs threshold := by
-      simp [Cond.holds_lt, Data.set_regs, Function.update_of_ne hs.symm]
     by_cases hk : k.val < x.regs threshold
     · simpa only [finish, ite_eq_left hk] using
-        (ExecWithin.branch_pos (hc.mpr hk) (ExecWithin.const hbit)).mono (by decide : 2 ≤ 3)
+        (ExecWithin.branch_pos (by grind) (ExecWithin.const hbit)).mono (by decide : 2 ≤ 3)
     · simpa only [finish, ite_eq_right hk] using
-        ExecWithin.branch_neg (fun h => hk (hc.mp h)) (ExecWithin.const (fits_zero w))
+        ExecWithin.branch_neg (by grind) (ExecWithin.const (fits_zero w))
   have hP (k : Fin (x.regs bound + 1)) :
       (finish k).mem = x.mem ∧ (finish k).regs out ≤ 1 ∧
         ∀ j, j ≠ scratch → j ≠ out → (finish k).regs j = x.regs j := by
-    refine ⟨rfl, ?_, fun j hjs hjo => ?_⟩
-    · by_cases hk : k.val < x.regs threshold <;> simp [finish, Data.set_regs, hk]
-    · simp [finish, Data.set_regs, Function.update_of_ne hjo, Function.update_of_ne hjs]
-  unfold thresholdSample
+    grind
   refine (ExecRandLaw.rand_seq hbound he hP).congr_law ?_
   congr 1 with k : 1
-  by_cases hk : k.val < x.regs threshold <;> simp [finish, Data.set_regs, hk]
+  grind
 
 /-- As a flat program with a halt instruction, threshold sampling halts within five instructions
 and outputs one with probability equal to the threshold divided by the denominator. -/

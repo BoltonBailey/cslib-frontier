@@ -77,6 +77,16 @@ theorem expect_add (m : ProbComp α) (f g : α → ℝ≥0∞) :
     expect m (fun a => f a + g a) = expect m f + expect m g := by
   simp only [expect, mul_add, tsum_add]
 
+/-- Expectation pulls out an additive constant on the left. -/
+theorem expect_const_add (m : ProbComp α) (c : ℝ≥0∞) (f : α → ℝ≥0∞) :
+    expect m (fun a => c + f a) = c + expect m f := by
+  rw [expect_add, expect_const]
+
+/-- Expectation pulls out an additive constant on the right. -/
+theorem expect_add_const (m : ProbComp α) (f : α → ℝ≥0∞) (c : ℝ≥0∞) :
+    expect m (fun a => f a + c) = expect m f + c := by
+  rw [expect_add, expect_const]
+
 /-- Expectation pulls out a left scalar factor `c : ℝ≥0∞`. -/
 theorem expect_mul_left (m : ProbComp α) (c : ℝ≥0∞) (f : α → ℝ≥0∞) :
     expect m (fun a => c * f a) = c * expect m f := by

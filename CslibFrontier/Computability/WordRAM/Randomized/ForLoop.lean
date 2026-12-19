@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 import CslibFrontier.Probability.PMF.Subsingleton
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Fixed-Count Randomized `Code.loop` Combinator
@@ -88,13 +89,11 @@ theorem execCodeDistBy_loop_for_law {B : Basis} {r : ℕ} {α : Type*}
   induction m with
   | zero =>
     intro i him x hx
-    have hin : i = n := by omega
-    subst hin
-    refine ⟨PMF.pure x, ?_, by simp only [PMF.pure_map, foldStepPMF_zero], ?_⟩
-    · simpa only [Finset.range_zero, Finset.sum_empty, add_zero] using hexit x (hdone x hx)
-    · intro y hy
-      rw [PMF.mem_support_pure_iff] at hy
-      rwa [hy]
+    obtain rfl : i = n := by omega
+    refine ⟨PMF.pure x, ?_, by simp, fun y hy => ?_⟩
+    · simpa using hexit x (hdone x hx)
+    · supp_cases hy
+      exact hx
   | succ m ih =>
     classical
     intro i him x hx
@@ -102,32 +101,25 @@ theorem execCodeDistBy_loop_for_law {B : Basis} {r : ℕ} {α : Type*}
     let T_rem : ℝ≥0∞ := 2 + ∑ t ∈ Finset.range m, (T_step (i + 1 + t) + 2)
     let μ₂ : Data r → PMF (Data r) := fun y =>
       if hy : I (i + 1) y then (ih (i + 1) (by omega) y hy).choose else PMF.pure y
-    have hμ₂_spec : ∀ y ∈ μ₁.support,
+    have hμ₂_spec (y : Data r) (hy : y ∈ μ₁.support) :
         ExecCodeDistBy leaf (.loop cond body) y (μ₂ y) T_rem ∧
         (μ₂ y).map obs = foldStepPMF stepLaw (i + 1) m (obs y) ∧
-        ∀ z ∈ (μ₂ y).support, I n z := fun y hy => by
-      have hI : I (i + 1) y := hsup₁ y hy
-      dsimp only [μ₂]
-      rw [dite_eq_left hI]
-      exact (ih (i + 1) (by omega) y hI).choose_spec
+        ∀ z ∈ (μ₂ y).support, I n z := by
+      simpa only [μ₂, dite_eq_left (hsup₁ y hy)] using
+        (ih (i + 1) (by omega) y (hsup₁ y hy)).choose_spec
     have hcost : T_step i + 2 + ∑' y, μ₁ y * T_rem =
         2 + ∑ t ∈ Finset.range (m + 1), (T_step (i + t) + 2) := by
       rw [ENNReal.tsum_mul_right, μ₁.tsum_coe, one_mul, Finset.sum_range_succ']
       dsimp only [T_rem]
       simp only [Nat.add_zero]
-      have hsum_eq : ∑ t ∈ Finset.range m, (T_step (i + 1 + t) + 2) =
-          ∑ t ∈ Finset.range m, (T_step (i + (t + 1)) + 2) :=
-        Finset.sum_congr rfl fun t _ => by rw [show i + 1 + t = i + (t + 1) by omega]
-      rw [hsum_eq]
+      rw [Finset.sum_congr rfl fun t _ => by rw [show i + 1 + t = i + (t + 1) by omega]]
       ac_rfl
-    refine ⟨μ₁.bind μ₂, ?_, ?_, ?_⟩
-    · exact hcost ▸ ExecCodeDistBy.loop_iter hc hbd₁ (fun y hy => (hμ₂_spec y hy).1)
+    refine ⟨μ₁.bind μ₂,
+      hcost ▸ ExecCodeDistBy.loop_iter hc hbd₁ fun y hy => (hμ₂_spec y hy).1, ?_, fun z hz => ?_⟩
     · rw [PMF.map_bind,
         Cslib.Probability.PMF.bind_congr_on_support μ₁ _ _ fun y hy => (hμ₂_spec y hy).2.1]
       exact (PMF.bind_map μ₁ obs _).symm.trans (by rw [hmap₁, foldStepPMF_succ])
-    · intro z hz
-      rw [PMF.mem_support_bind_iff] at hz
-      obtain ⟨y, hy, hzy⟩ := hz
+    · supp_cases hz with ⟨y, hy, hzy⟩
       exact (hμ₂_spec y hy).2.2 z hzy
 
 /-- Bounded-iteration `ExecCodeDist` induction for any fixed-count randomized `Code.loop cond body`
@@ -212,12 +204,7 @@ private theorem foldStepPMF_updateRange_apply_aux {N : ℕ} {α : Type*}
     intro i him f
     simp only [foldStepPMF_zero, PMF.pure_apply, Finset.univ_eq_empty, Finset.prod_empty,
       add_zero]
-    by_cases hfg : g = f
-    · subst hfg
-      rw [ite_eq_left rfl, ite_eq_left (fun _ _ => rfl)]
-    · have hne : ¬ ∀ j : Fin N, (j.val < base + i ∨ base + i ≤ j.val) → g j = f j := fun h =>
-        hfg (funext fun j => h j (by omega))
-      rw [ite_eq_right hfg, ite_eq_right hne]
+    split_ifs <;> grind
   | succ m ih =>
     intro i him f
     rw [foldStepPMF_succ, dite_eq_left (by omega : base + i < N), PMF.bind_map, PMF.bind_apply]
@@ -225,44 +212,15 @@ private theorem foldStepPMF_updateRange_apply_aux {N : ℕ} {α : Type*}
     simp_rw [ih (i + 1) (by omega)]
     set idx : Fin N := ⟨base + i, by omega⟩
     by_cases hout : ∀ j : Fin N, (j.val < base + i ∨ base + i + (m + 1) ≤ j.val) → g j = f j
-    · rw [ite_eq_left hout, Fin.prod_univ_succ]
-      have honly : ∀ a : α, a ≠ g idx → p idx a *
-          (if ∀ j : Fin N, (j.val < base + (i + 1) ∨ base + (i + 1) + m ≤ j.val) →
-              g j = Function.update f idx a j then
-            ∏ r : Fin m, p ⟨base + (i + 1) + r.val, by omega⟩ (g ⟨base + (i + 1) + r.val, by omega⟩)
-          else 0) = 0 := fun a ha => by
-        have hno : ¬ ∀ j : Fin N, (j.val < base + (i + 1) ∨ base + (i + 1) + m ≤ j.val) →
-            g j = Function.update f idx a j := fun h => by
-          have hidx := h idx (Or.inl (Nat.lt_succ_self (base + i)))
-          rw [Function.update_self] at hidx
-          exact ha hidx.symm
-        rw [ite_eq_right hno, mul_zero]
-      rw [tsum_eq_single (g idx) honly]
-      have hyes : ∀ j : Fin N, (j.val < base + (i + 1) ∨ base + (i + 1) + m ≤ j.val) →
-          g j = Function.update f idx (g idx) j := fun j hj => by
-        by_cases hje : j = idx
-        · subst hje
-          rw [Function.update_self]
-        · rw [Function.update_of_ne hje]
-          have hne : j.val ≠ base + i := fun h => hje (Fin.ext h)
-          exact hout j (by omega)
-      rw [ite_eq_left hyes]
-      congr 1
-      exact Finset.prod_congr rfl fun r _ => by
-        rw [show (⟨base + (i + 1) + r.val, by omega⟩ : Fin N) =
-          ⟨base + i + r.succ.val, by omega⟩ from Fin.ext (by
-            dsimp only [Fin.val_succ]
-            omega)]
+    · rw [ite_eq_left hout, Fin.prod_univ_succ, tsum_eq_single (g idx)]
+      · rw [ite_eq_left (by grind)]
+        exact congrArg _ (Finset.prod_congr rfl fun r _ => by grind)
+      · intro a ha
+        rw [ite_eq_right (fun h => ha (by
+          simpa [idx] using (h idx (Or.inl (Nat.lt_succ_self (base + i)))).symm)), mul_zero]
     · rw [ite_eq_right hout]
       refine (tsum_congr fun a => ?_).trans tsum_zero
-      have hno : ¬ ∀ j : Fin N, (j.val < base + (i + 1) ∨ base + (i + 1) + m ≤ j.val) →
-          g j = Function.update f idx a j := fun h => hout fun j hj => by
-        have hne : j ≠ idx := fun heq => by
-          have := congrArg Fin.val heq
-          dsimp only [idx] at this
-          omega
-        simpa only [Function.update_of_ne hne] using h j (by omega)
-      rw [ite_eq_right hno, mul_zero]
+      rw [ite_eq_right (fun h => hout fun j hj => by grind), mul_zero]
 
 open Classical in
 /-- Sequential update of entries `base + 0, ..., base + k - 1` of a function `f₀ : Fin N → α`

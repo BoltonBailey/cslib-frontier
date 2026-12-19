@@ -10,7 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Randomized.Expected
 public import CslibFrontier.Computability.WordRAM.Randomized.Law
+import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformLoopExit
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
@@ -44,7 +47,7 @@ public section
 
 namespace Cslib.WordRAM
 
-open scoped ENNReal
+open scoped ENNReal Randomized
 
 /-- Lift any `ExecRandLaw w c x P T R f μ` to an `ExecCodeDist w c x ν (T : ℝ≥0∞)` whose support
 is bounded by `P` and `Data.Bounded w`, and whose `f`-image equals `μ`. -/
@@ -60,14 +63,10 @@ theorem execCodeDist_of_execRandLaw {B : Basis} {r w T R : ℕ} {α : Type}
   · exact (ProbComp.expect_mono_on_support fun z hz => Nat.cast_le.mpr (hsup z hz).2).trans_eq
       (ProbComp.expect_const m (T : ℝ≥0∞))
   · intro y hy
-    rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hy
-    obtain ⟨z, hz, rfl⟩ := hy
-    have hzs : z ∈ m.support := by rwa [← ProbComp.support_eval]
-    exact ⟨(hsup z hzs).1, hm.bounded hx hzs⟩
-  · have hm_eq : (Prod.fst <$> m).eval.map f = ((fun z => f z.1) <$> m).eval := by
-      rw [ProbComp.eval_map, ProbComp.eval_map, PMF.map_comp]
-      rfl
-    exact hm_eq.trans hlaw
+    supp_cases hy with ⟨z, hz, rfl⟩
+    rw [ProbComp.support_eval] at hz
+    exact ⟨(hsup z hz).1, hm.bounded hx hz⟩
+  · simpa only [pmf_norm] using hlaw
 
 /-- Wrap a trial `Code B r` (writing a `{0, 1}` exit flag to `flagReg` while preserving constant
 `oneReg = 1`) into a Las Vegas rejection loop initializing `flagReg := 0`, `oneReg := 1`, and
@@ -121,9 +120,8 @@ theorem execCodeDist_rejectionLoop {B : Basis} {r w T_trial : ℕ} {α : Type*}
     ⟨2, le_rfl, (Exec.op (y := x.set flagReg 0) (by
         simp only [Op.eval, Data.put, Fits, Nat.two_pow_pos, ↓reduceIte])).seq
       (Exec.op (y := x1) (by simp only [Op.eval, Data.put, Fits, h1_lt, x1, ↓reduceIte]))⟩
-  have hx1_f : x1.regs flagReg = 0 := by
-    simp only [x1, Data.set, Function.update_of_ne hne, Function.update_self]
-  have hx1_o : x1.regs oneReg = 1 := by simp only [x1, Data.set, Function.update_self]
+  have hx1_f : x1.regs flagReg = 0 := by grind
+  have hx1_o : x1.regs oneReg = 1 := by grind
   let I' : Data r → Prop := fun z => z.Bounded w ∧ I z ∧ z.regs flagReg = 0 ∧ z.regs oneReg = 1
   let Q' : Data r → Prop := fun z => Q z ∧ z.Bounded w ∧ z.regs flagReg = 1 ∧ z.regs oneReg = 1
   let cond : Cond r := .lt flagReg oneReg
@@ -144,16 +142,13 @@ theorem execCodeDist_rejectionLoop {B : Basis} {r w T_trial : ℕ} {α : Type*}
       intro y hy
       obtain ⟨hyb, hyo, hyf, hyiff, hyI, hyQ⟩ := hsup y hy
       rcases hyf with hf0 | hf1
-      · have hch : cond.Holds y := show y.regs flagReg < y.regs oneReg from by omega
-        exact ⟨Or.inl ⟨hch, hyb, hyI hf0, hf0, hyo⟩, ⟨fun hnc => (hnc hch).elim,
-          fun hm => absurd ((hyiff.mpr hm).symm.trans hf0) Nat.one_ne_zero⟩⟩
-      · have hnc : ¬ cond.Holds y := show ¬ y.regs flagReg < y.regs oneReg from by omega
-        exact ⟨Or.inr ⟨hnc, hyQ hf1, hyb, hf1, hyo⟩, ⟨fun _ => hyiff.mp hf1, fun _ => hnc⟩⟩
+      · exact ⟨Or.inl ⟨by grind, hyb, hyI hf0, hf0, hyo⟩, by grind⟩
+      · exact ⟨Or.inr ⟨by grind, hyQ hf1, hyb, hf1, hyo⟩, by grind⟩
     refine ⟨hex, hlaw, hinv_y, (hlaw ▸ hp_half).trans ?_⟩
     exact (PMF.toOuterMeasure_map_apply ..).trans_le
       (ν.toOuterMeasure_mono fun y ⟨hyE, hys⟩ => (hinv_y y hys).2.mpr hyE)
   have hx1_I' : I' x1 := ⟨(hx_b.set (Nat.two_pow_pos w)).set h1_lt, hx_I, hx1_f, hx1_o⟩
-  have hx1_cond : cond.Holds x1 := show x1.regs flagReg < x1.regs oneReg from by omega
+  have hx1_cond : cond.Holds x1 := by grind
   have hloop := ExecCodeDist.loop_geometric (w := w) (cond := cond) (body := trialCode)
     I' Q' (by norm_num) (by norm_num) (μ_body := μ_body) (T_body := fun _ => (T_trial : ℝ≥0∞))
     (B_body := (T_trial : ℝ≥0∞)) (x := x1) (fun z hz _ => (hbody_spec z hz).1) (fun _ _ _ => le_rfl)
@@ -203,19 +198,10 @@ private example : ∃ μ : PMF (Data 2),
             simp only [Function.comp_apply, obs, Data.set, Function.update_self,
               finCongr_apply, Fin.val_cast, Nat.mod_eq_of_lt (k.isLt.trans_eq heq2)])
         rw [hcomp, Probability.PMF.uniformOfFintype_map_equiv]
-      · rw [PMF.mem_support_map_iff] at hy
-        obtain ⟨k, _, rfl⟩ := hy
-        have hk2 : k.val < 2 := by
-          have := k.isLt
-          omega
-        refine ⟨hz.set (hk2.trans (by decide)), by simp only [Data.set,
-          Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0), hz1], ?_, ?_, fun _ => trivial,
-          fun _ => trivial⟩
-        · simp only [Data.set, Function.update_self]
-          omega
-        · simp only [obs, Data.set, Function.update_self, Finset.mem_singleton, Fin.ext_iff,
-            Fin.val_one]
-          omega)
+      · supp_cases hy with ⟨k, -, rfl⟩
+        have hk2 : k.val < 2 := by grind
+        exact ⟨hz.set (hk2.trans (by decide)), by grind, by grind, by grind,
+          fun _ => trivial, fun _ => trivial⟩)
     hhalf (x := x0) ⟨fun _ => Nat.two_pow_pos 2, fun _ => Nat.two_pow_pos 2⟩ trivial
   exact ⟨μ, hex, hmap⟩
 

@@ -46,7 +46,7 @@ public section
 namespace Cslib.WordRAM
 
 open Cslib.GenericRAM Cslib.Probability
-open scoped ENNReal NNReal Cslib.Probability.PMF
+open scoped ENNReal NNReal Cslib.Probability.PMF Randomized
 
 variable {B : Basis} {r : ℕ}
 
@@ -60,25 +60,19 @@ private theorem runRand_eq_iterate_stepRand (w : ℕ) (p : Program B r) (T : ℕ
 
 private theorem isDyadicDraw_iff_two_pow_size (n : ℕ) :
     IsDyadicDraw n ↔ 2 ^ n.size = n + 1 := by
-  constructor
-  · rintro ⟨k, hk⟩
-    rcases k with _ | k
-    · have : n = 0 := by omega
-      subst this
-      rfl
-    · have hbits : n.size = k + 1 := by
-        have hlo : 2 ^ k ≤ n := by
-          rw [Nat.pow_succ] at hk
-          omega
-        have hhi : n < 2 ^ (k + 1) := by omega
-        refine Nat.le_antisymm (Nat.size_le.mpr hhi) ?_
-        by_contra hlt
-        have hle : n.size ≤ k := by omega
-        have := (Nat.lt_size_self n).trans_le (Nat.pow_le_pow_right (by decide) hle)
-        omega
-      rw [hbits, hk]
-  · intro h
-    exact ⟨n.size, h.symm⟩
+  refine ⟨fun ⟨k, hk⟩ => ?_, fun h => ⟨n.size, h.symm⟩⟩
+  rcases k with _ | k
+  · have : n = 0 := by omega
+    subst this
+    rfl
+  · have hbits : n.size = k + 1 := by
+      refine Nat.le_antisymm (Nat.size_le.mpr (by omega)) ?_
+      by_contra hlt
+      have := (Nat.lt_size_self n).trans_le
+        (Nat.pow_le_pow_right (by decide) (by omega : n.size ≤ k))
+      rw [Nat.pow_succ] at hk
+      omega
+    rw [hbits, hk]
 
 /-- Every `unifFin` query encountered along `T` steps of `runRand` has a power-of-two range. -/
 @[expose] def RandDyadicBounds (w : ℕ) (p : Program B r) (s : State r) (T : ℕ) : Prop :=
@@ -125,14 +119,11 @@ private theorem dist_approxFin_unifFin_le (prec n : ℕ) :
     (ZMod.finEquiv (n + 1)).symm.toEquiv
   rw [PMF.uniformOfFintype_map_equiv, map_symm_finEquiv_natCast] at hclose
   refine hclose.mono ?_
-  have hlt : n + 1 ≤ 2 ^ n.size := Nat.succ_le_of_lt (Nat.lt_size_self n)
-  have hpow' : (2 ^ prec : ℝ≥0) ≠ 0 := pow_ne_zero _ two_ne_zero
   have hnn : (((n + 1 : ℕ) : ℝ≥0) / 2 ^ (n.size + prec)) ≤ (1 : ℝ≥0) / 2 ^ prec := by
     rw [pow_add, ← div_div]
-    refine div_le_div_of_nonneg_right ?_ (by positivity)
-    rw [div_le_one (by positivity)]
-    exact_mod_cast hlt
-  simpa only [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_div hpow',
+    refine div_le_div_of_nonneg_right ((div_le_one (by positivity)).mpr ?_) (by positivity)
+    exact_mod_cast Nat.succ_le_of_lt (Nat.lt_size_self n)
+  simpa only [ENNReal.coe_div (pow_ne_zero _ two_ne_zero),
     ENNReal.coe_natCast, ENNReal.coe_pow, ENNReal.coe_ofNat, ENNReal.coe_one] using
     ENNReal.coe_le_coe.mpr hnn
 
@@ -141,20 +132,16 @@ private theorem stepRandSim_eq_interpret_stepRand (w prec : ℕ) (p : Program B 
     FiniteRandCfg.denote <$> stepRandSim w prec p cfg =
       OracleComp.interpret (fun n => approxFin prec n) (stepRand w p cfg.denote) := by
   cases cfg with
-  | faulted => simp [stepRandSim, FiniteRandCfg.denote, stepRand_faulted]
-  | halted v fs => simp [stepRandSim, FiniteRandCfg.denote, stepRand_halted]
+  | faulted | halted _ _ => simp [stepRandSim, stepRand_faulted, stepRand_halted]
   | running fs =>
-    cases hr : randAt p fs.pc with
-    | none =>
-      have hne : ∀ dst src, p[fs.pc]? ≠ some (.rand dst src) := fun dst src hpc => by
+    rcases hr : randAt p fs.pc with _ | ⟨dst, src⟩
+    · have hne : ∀ dst src, p[fs.pc]? ≠ some (.rand dst src) := fun dst src hpc => by
         simp [randAt, hpc] at hr
       simp only [stepRandSim, hr, FiniteRandCfg.denote]
       rw [stepRand_eq_ofOutcome_of_ne_rand (s := finiteToWordState fs) hne,
         OracleComp.interpret_pure, map_pure, denote_detStepFinite]
       rfl
-    | some ds =>
-      rcases ds with ⟨dst, src⟩
-      have hpc := randAt_eq_some_iff.mp hr
+    · have hpc := randAt_eq_some_iff.mp hr
       have hreg : (finiteToWordState fs).data.regs src = fs.regs src := rfl
       by_cases hfit : Fits w (fs.regs src)
       · rw [FiniteRandCfg.denote, stepRand_rand_of_fits hpc (hreg ▸ hfit)]
@@ -166,8 +153,7 @@ private theorem stepRandSim_eq_interpret_stepRand (w prec : ℕ) (p : Program B 
         simp only [Nat.mod_mod]
         rfl
       · rw [FiniteRandCfg.denote, stepRand_rand_of_not_fits hpc (hreg ▸ hfit)]
-        simp only [stepRandSim, hr, hfit, ↓reduceIte, FiniteRandCfg.denote, map_pure,
-          OracleComp.interpret_pure]
+        simp [stepRandSim, hr, hfit]
 
 private theorem runRandSim_eq_interpret_runRand (w prec T : ℕ) (p : Program B r)
     (cfg : FiniteRandCfg B r) :
@@ -234,12 +220,10 @@ theorem closeTo_evalRand_runRandSim {w prec T R : ℕ} {p : Program B r} {cfg : 
       (runRand w p T cfg.denote)).run ()).map Prod.fst = evalRand w p T s := by
     rw [OracleComp.run_interpret_stateless, hden, evalRand, ProbComp.eval,
       OracleComp.evalWith_eq_interpret]
-    have hfst : ∀ q : PMF (RandCfg r), PMF.map Prod.fst ((·, ()) <$> q) = q := fun q => by
-      change PMF.map Prod.fst (PMF.map (·, ()) q) = q
-      rw [PMF.map_comp]
-      exact PMF.map_id q
-    rw [hfst]
-    exact congrArg (OracleComp.interpret · _) (funext fun _ => by simp [ProbComp.unifOracle])
+    change PMF.map Prod.fst (PMF.map (·, ()) _) = _
+    rw [PMF.map_comp]
+    exact (PMF.map_id _).trans
+      (congrArg (OracleComp.interpret · _) (funext fun _ => by simp [ProbComp.unifOracle]))
   have hR : ((PMF.pure ()).bind fun (_ : Unit) =>
       OracleComp.interpret (fun n => ProbComp.eval (approxFin prec n))
         (runRand w p T cfg.denote)) =
