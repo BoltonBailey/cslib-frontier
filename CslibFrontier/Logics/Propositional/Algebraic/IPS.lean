@@ -62,8 +62,9 @@ This module establishes:
 
 * `Cslib.Logic.PL.IPS.Certificate`: an algebraic circuit certificate over `V ⊕ Fin m`, with
   `Certificate.poly`, `Certificate.size`, and `Certificate.degree`.
-* `Cslib.Logic.PL.IPS.substZero`, `Cslib.Logic.PL.IPS.substAxioms`: substituting `0` or `F.get` for
-  the axiom placeholder variables.
+* `Cslib.Logic.PL.IPS.substZero`, `Cslib.Logic.PL.IPS.substAxioms`,
+  `Cslib.Logic.PL.IPS.linearCoeff`: substituting `0`, `F.get`, or a basis vector `Pi.single i 1`
+  for the axiom placeholder variables.
 * `Cslib.Logic.PL.IPS.IsProof`, `Cslib.Logic.PL.IPS.IsRefutation`: `IPS` proofs and refutations.
 * `Cslib.Logic.PL.IPS.RefutableInSize`, `Cslib.Logic.PL.IPS.RefutableInSizeAndDegree`: `IPS`
   refutability within size and formal-degree budgets.
@@ -72,7 +73,11 @@ This module establishes:
 
 * `Cslib.Logic.PL.IPS.exists_certificate_iff_computedWithin`: equivalence between bounded-size
   `IPS.Certificate`s and `Cslib.Circuits.Arithmetic.ComputedWithin`.
-* `Cslib.Logic.PL.IPS.IsProof.eval_eq_zero`,
+* `Cslib.Logic.PL.IPS.eval_aeval_sum`, `Cslib.Logic.PL.IPS.eval_linearCoeff`,
+  `Cslib.Logic.PL.IPS.computedWithin_linearCoeff`: evaluation and affine-projection circuit-size
+  bounds for placeholder substitutions.
+* `Cslib.Logic.PL.IPS.eval_eq_zero_of_substZero_substAxioms`,
+  `Cslib.Logic.PL.IPS.IsProof.eval_eq_zero`,
   `Cslib.Logic.PL.IPS.IsRefutation.not_exists_common_zero`: soundness over commutative semirings.
 * `Cslib.Logic.PL.IPS.IsRefutation.not_isBoolSolution`,
   `Cslib.Logic.PL.CNF.not_satisfiable_of_ips`,
@@ -168,7 +173,9 @@ keeping input variables `Sum.inl v` as `X v`. -/
     substAxioms F (X (Sum.inr i)) = F.get i := by
   simp [substAxioms]
 
-private theorem eval_aeval_sum {ι : Type*} (g : ι → MvPolynomial V R) (x : V → R)
+/-- Evaluating `aeval (Sum.elim X g) P` at `x : V → R` evaluates `P` with `x` on the input
+variables and `i ↦ eval x (g i)` on the placeholder variables. -/
+theorem eval_aeval_sum {ι : Type*} (g : ι → MvPolynomial V R) (x : V → R)
     (P : MvPolynomial (V ⊕ ι) R) :
     MvPolynomial.eval x (MvPolynomial.aeval (Sum.elim MvPolynomial.X g) P) =
       MvPolynomial.eval (Sum.elim x fun i => MvPolynomial.eval x (g i)) P := by
@@ -178,6 +185,42 @@ private theorem eval_aeval_sum {ι : Type*} (g : ι → MvPolynomial V R) (x : V
   | mul_X p u ih =>
     simp only [map_mul, aeval_X, eval_X, ih]
     cases u <;> simp
+
+/-- Extract the `i`-th axiom multiplier `P(x, 0, …, 1, …, 0)` by setting placeholder `i` to `1` and
+all other placeholders to `0` [GrochowPitassi2018]. -/
+@[expose] noncomputable def linearCoeff {m : ℕ} (P : MvPolynomial (V ⊕ Fin m) R) (i : Fin m) :
+    MvPolynomial V R :=
+  aeval (Sum.elim X (Pi.single i 1)) P
+
+/-- Evaluating `linearCoeff P i` at `x : V → R` evaluates `P` with `1` on placeholder `i` and `0`
+on all other placeholders. -/
+theorem eval_linearCoeff {m : ℕ} (x : V → R) (P : MvPolynomial (V ⊕ Fin m) R) (i : Fin m) :
+    MvPolynomial.eval x (linearCoeff P i) =
+      MvPolynomial.eval (Sum.elim x (Pi.single i 1)) P := by
+  rw [linearCoeff, eval_aeval_sum]
+  refine congrArg (fun φ => MvPolynomial.eval φ P) (funext fun u => ?_)
+  cases u with
+  | inl v => rfl
+  | inr j =>
+    simp only [Sum.elim_inr, Pi.single_apply]
+    split_ifs <;> simp
+
+/-- Extracting any single multiplier `linearCoeff P i` from a circuit of size `s` is a projection
+(hence an affine projection) and therefore costs at most `5 * s` nodes [GrochowPitassi2018]. -/
+theorem computedWithin_linearCoeff {m : ℕ} {P : MvPolynomial (V ⊕ Fin m) R} {s : ℕ}
+    (hP : ComputedWithin P s) (i : Fin m) :
+    ComputedWithin (linearCoeff P i) (5 * s) := by
+  refine hP.of_isAffineProjection (IsProjection.isAffineProjection
+    ⟨Sum.elim Sum.inl (fun j => Sum.inr ((Pi.single i (1 : R) : Fin m → R) j)), ?_⟩)
+  change aeval _ P = aeval (Sum.elim X (Pi.single i 1)) P
+  congr 1
+  congr 1
+  funext u
+  cases u with
+  | inl v => rfl
+  | inr j =>
+    simp only [Sum.elim_inr, Pi.single_apply]
+    split_ifs <;> simp
 
 /-- Evaluating `substZero P` at `x : V → R` evaluates `P` with `0` on the placeholder
 coordinates. -/
@@ -235,19 +278,27 @@ theorem RefutableInSizeAndDegree.refutableInSize {F : List (MvPolynomial V R)} {
 
 /-! ### Soundness -/
 
-/-- **Soundness of `IPS`**: every common zero of the input polynomials `F` is a zero of the proved
-polynomial `q`. -/
-theorem IsProof.eval_eq_zero {F : List (MvPolynomial V R)} {C : Certificate V R F.length}
-    {q : MvPolynomial V R} (h : IsProof F C q) {x : V → R}
+/-- **Polynomial-level soundness of `IPS`**: if `substZero P = 0` and `substAxioms F P = q`, then
+every common zero of `F` is a zero of `q`. -/
+theorem eval_eq_zero_of_substZero_substAxioms {F : List (MvPolynomial V R)}
+    {P : MvPolynomial (V ⊕ Fin F.length) R} {q : MvPolynomial V R}
+    (h0 : substZero P = 0) (h1 : substAxioms F P = q) {x : V → R}
     (hx : ∀ f ∈ F, MvPolynomial.eval x f = 0) : MvPolynomial.eval x q = 0 := by
-  rw [← h.2, eval_substAxioms]
+  rw [← h1, eval_substAxioms]
   have hpt : (Sum.elim x fun i : Fin F.length => MvPolynomial.eval x (F.get i)) =
       Sum.elim x 0 := by
     ext u
     cases u with
     | inl v => rfl
     | inr i => exact hx _ (List.get_mem F i)
-  rw [hpt, ← eval_substZero, h.1, map_zero]
+  rw [hpt, ← eval_substZero, h0, map_zero]
+
+/-- **Soundness of `IPS`**: every common zero of the input polynomials `F` is a zero of the proved
+polynomial `q`. -/
+theorem IsProof.eval_eq_zero {F : List (MvPolynomial V R)} {C : Certificate V R F.length}
+    {q : MvPolynomial V R} (h : IsProof F C q) {x : V → R}
+    (hx : ∀ f ∈ F, MvPolynomial.eval x f = 0) : MvPolynomial.eval x q = 0 :=
+  eval_eq_zero_of_substZero_substAxioms h.1 h.2 hx
 
 /-- Over a nontrivial coefficient semiring, an `IPS` refutation leaves no point at which all input
 polynomials vanish: at every `x : V → R`, some `f ∈ F` evaluates to a nonzero value. -/

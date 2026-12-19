@@ -166,12 +166,6 @@ polynomial `∑ i, G i (x) * yᵢ` in `MvPolynomial (V ⊕ Fin m) R` [GrochowPit
     MvPolynomial (V ⊕ Fin m) R :=
   ∑ i : Fin m, rename Sum.inl (G i) * X (Sum.inr i)
 
-/-- Extract the `i`-th axiom multiplier `P(x, 0, …, 1, …, 0)` by setting placeholder `i` to `1` and
-all other placeholders to `0` [GrochowPitassi2018]. -/
-@[expose] noncomputable def linearCoeff {m : ℕ} (P : MvPolynomial (V ⊕ Fin m) R) (i : Fin m) :
-    MvPolynomial V R :=
-  aeval (Sum.elim X (Pi.single i 1)) P
-
 /-- Every `linearLift G` is linear in the axiom placeholders. -/
 theorem isLinearInAxioms_linearLift {m : ℕ} (G : Fin m → MvPolynomial V R) :
     IsLinearInAxioms (linearLift G) := by
@@ -303,23 +297,6 @@ theorem isLinearProof_iff_ns {F : List (MvPolynomial V R)} {C : Certificate V R 
     refine ⟨⟨hlin.substZero_eq_zero, ?_⟩, hlin⟩
     rw [← linearLift_linearCoeff hlin, substAxioms_linearLift]
     exact hns
-
-/-- Extracting any single multiplier `linearCoeff P i` from a circuit of size `s` is a projection
-(hence an affine projection) and therefore costs at most `5 * s` nodes [GrochowPitassi2018]. -/
-theorem computedWithin_linearCoeff {m : ℕ} {P : MvPolynomial (V ⊕ Fin m) R} {s : ℕ}
-    (hP : ComputedWithin P s) (i : Fin m) :
-    ComputedWithin (linearCoeff P i) (5 * s) := by
-  refine hP.of_isAffineProjection (IsProjection.isAffineProjection
-    ⟨Sum.elim Sum.inl (fun j => Sum.inr ((Pi.single i (1 : R) : Fin m → R) j)), ?_⟩)
-  change aeval _ P = aeval (Sum.elim X (Pi.single i 1)) P
-  congr 1
-  congr 1
-  funext u
-  cases u with
-  | inl v => rfl
-  | inr j =>
-    simp only [Sum.elim_inr, Pi.single_apply]
-    split_ifs <;> simp
 
 /-- Lifting `m` multipliers each computed within `s` nodes produces a circuit for `linearLift G`
 within `m * (s + 3) + 1` nodes [GrochowPitassi2018]. -/
