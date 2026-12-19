@@ -140,4 +140,26 @@ theorem payoff_eq_of_evalBehavior_le (hβ : ∀ i, IsBehaviorStrategy (β i))
   have := (sum_eq_zero_iff_of_nonneg hnn).1 h0 z (mem_univ z)
   linarith [(mul_eq_zero.1 this).resolve_left hz]
 
+omit [∀ i h, Fintype (Act i h)] in
+/-- A terminal path of nonzero probability under a profile is reached by each player's
+strategy. -/
+theorem realizationProbBehavior_ne_zero_of_terminalProbBehavior [DecidableEq ι]
+    {T : ExtensiveTree ι H Act} {β : ∀ i, ∀ h : H i, Act i h → ℝ} {z : Terminal T}
+    (hz : terminalProbBehavior β z ≠ 0) (i : ι) :
+    realizationProbBehavior (β i) (z.seq i) ≠ 0 := by
+  induction z with
+  | leaf => simp
+  | chance c sub ih =>
+    rw [terminalProbBehavior_chance] at hz
+    rw [Terminal.seq_chance]
+    exact ih (right_ne_zero_of_mul hz)
+  | @decision j h next a sub ih =>
+    rw [terminalProbBehavior_decision] at hz
+    by_cases hji : j = i
+    · subst hji
+      rw [Terminal.seq_decision_self, realizationProbBehavior_cons]
+      exact mul_ne_zero (left_ne_zero_of_mul hz) (ih (right_ne_zero_of_mul hz))
+    · rw [Terminal.seq_decision_ne hji]
+      exact ih (right_ne_zero_of_mul hz)
+
 end Cslib.GameTheory.Extensive

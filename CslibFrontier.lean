@@ -1666,6 +1666,7 @@ public import CslibFrontier.Algorithms.Lean.Query.Matroid.LowerBound
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpEpochTickProg.Internal.Stage4
 public import CslibFrontier.GameTheory.SocialChoice.SinglePeaked.Basic
 public import CslibFrontier.Computability.Complexity.Parameterized.Distillation
+public import CslibFrontier.GameTheory.Debate.SAT.QuestionAnswer
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulCorrupt0Early
 public import CslibFrontier.Foundations.Probability.FourierFooling
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelAppend
@@ -8542,6 +8543,7 @@ public import CslibFrontier.Computability.Interactive.GKR.PublicCoin
 public import CslibFrontier.Algorithms.WordRAM.OptimalBST
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Selector
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.InitFactors
+public import CslibFrontier.GameTheory.Debate.SAT.CrossExamination
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Radix
 public import CslibFrontier.Crypto.Primitives.MAC.Poly1305
 public import CslibFrontier.DataStructure.HashFamily.Randomized
