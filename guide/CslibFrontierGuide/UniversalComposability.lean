@@ -6,11 +6,18 @@ Authors: Karn Seth
 import VersoManual
 import CslibFrontier.Crypto.Protocols.UC.Adaptive
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Certificates
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityGORO
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityGRO
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.StolenVerifier
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalRO
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ObservableRO
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Realize
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
+import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Authenticated
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.Commitment
 import CslibFrontier.Crypto.Protocols.UC.JointState
+import CslibFrontier.Languages.Probabilistic.SupportEval
 
 open Verso.Genre Manual
 open Verso.Genre.Manual.InlineLean
@@ -32,29 +39,39 @@ and guarantees that once a protocol realizes an ideal specification, substitutin
 that specification inside a larger hybrid protocol preserves security.
 
 In `cslib-frontier`, the UC stack connects the interactive machine algebra to the strict
-polynomial-time Turing-machine layer through two cleanly separated tiers: a statistical,
-call-bounded layer (`Realizes` / `Emulates`, where adversaries, environments, and simulators are
-computationally unbounded) used for algebraic reductions and structural theorems, and a uniform
-strict-PPT computational layer (`Computational.EmulatesOn`) over explicit bit-string word
-interfaces. Neither layer is proved equivalent to Canetti's interactive Turing machine (ITM) model
-in either direction, and neither layer is proved to imply the other.
+polynomial-time Turing-machine layer through three cleanly separated formalized tiers—statistical
+call-bounded UC (`Realizes` / `Emulates`), global-setup GUC (`GlobalSetup` / `GRealizes` /
+`GlobalPort.AuthEmulatesWithin`), and uniform strict-PPT computational UC
+(`Computational.EmulatesOn`) over explicit bit-string word interfaces—set alongside Canetti's
+interactive Turing machine (ITM) model as an external reference. None of the formalized tiers is
+proved equivalent to Canetti's ITM model in either direction, and neither the call-bounded
+statistical/GUC layers nor the strict-PPT layer is proved to imply the other.
 
 ```
 import CslibFrontier.Crypto.Protocols.UC.Adaptive
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.Certificates
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityGORO
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityGRO
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.StolenVerifier
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.GlobalRO
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCGlobalSetup.ObservableRO
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Realize
 import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
+import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Authenticated
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.Commitment
 import CslibFrontier.Crypto.Protocols.UC.JointState
+import CslibFrontier.Languages.Probabilistic.SupportEval
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
+open Cslib.Crypto.Protocols.UC.APAKE Cslib.Crypto.Protocols.UC.PAKEtoAPAKE
 open Turing.MultiTapeTM
 open scoped NNReal
 ```
 
 ```lean -show
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability
+open Cslib.Crypto.Protocols.UC.APAKE Cslib.Crypto.Protocols.UC.PAKEtoAPAKE
 open Turing.MultiTapeTM
 open scoped NNReal
 ```
@@ -217,7 +234,9 @@ signatures), and {name}`froDyadic` (a local programmable random oracle).
 tag := "uc-emulation-and-composition"
 %%%
 
-`cslib-frontier` provides two formal notions of UC security:
+`cslib-frontier` formalizes three UC security tiers—statistical call-bounded UC, global-setup GUC,
+and uniform strict-PPT computational UC—against Canetti's textbook ITM model as the reference
+baseline:
 
 * *Call-bounded statistical UC* ({name}`EmulatesWithin`, {name}`RealizesWithin`, {name}`Emulates`,
   {name}`Realizes`): budgets ({name}`Protocol.PolyBounded`, {name}`Adversary.PolyBounded`,
@@ -228,6 +247,11 @@ tag := "uc-emulation-and-composition"
   than Canetti's Section 4.4 statistical UC (because the simulator is computationally
   unbounded—i.e., more powerful—rather than PPT), and lets us prove structural theorems without
   bit-string Turing-machine encodings.
+* *Global-setup GUC* ({name}`GlobalSetup`, {name}`GlobalExec`, {name}`GRealizes`,
+  {name}`GlobalPort.AuthEmulatesWithin`, {name}`gRO`, {name}`ObservableRO.obsResource`): extends
+  call-bounded UC with a shared non-programmable setup oracle directly queryable by all parties, the
+  adversary/simulator, and the environment `Z` simultaneously (with optional authenticated/observable
+  logging via `ObservableRO.obsResource` or session-authenticated global ports).
 * *Uniform strict-PPT computational UC* ({name}`Computational.EmulatesOn`): the adversary, the
   simulator, and the environment carry explicit multi-tape Turing-machine certificates
   ({name}`Adversary.IsPPT`, {name}`Environment.IsPPT`) over bit-string {name}`WordPort` encodings,
@@ -235,8 +259,308 @@ tag := "uc-emulation-and-composition"
   ({name}`Protocol.IsPPT`) is a separate statement and is not part of
   {name}`Computational.EmulatesOn` (developed in *Computational Strict-PPT UC* below).
 
-With {name}`Realizes` defined, the plain-model commitment impossibility from the opening section is
-a single line:
+## Model-Boundary Table
+%%%
+tag := "uc-model-boundaries"
+%%%
+
+The table below summarizes the exact assumptions, proved composition scope, and open equivalence
+boundaries across all four tiers:
+
+```
++-----------------------+------------------------+----------------------------+
+| Tier / Predicate      | Participant Bounds     | Setup, Corruption & Scope  |
++-----------------------+------------------------+----------------------------+
+| 1. Statistical UC     | PolyBounded call/draw  | Local setups (compose,     |
+| Realizes / Emulates   | counts only; local     | composeHetFamily, multi,   |
+| RealizesWithin        | compute unbounded for  | depth-1 composeDyn);       |
+|                       | A, S, Z; arbitrary z   | static C (+ snapshot       |
+|                       |                        | AdaptiveEmulates); dummy   |
+|                       |                        | equiv & joint-state comp.  |
++-----------------------+------------------------+----------------------------+
+| 2. Global-setup GUC   | PolyBounded call/draw  | Shared non-programmable    |
+| GlobalSetup/GlobalExec| counts; A, S, Z, and   | GlobalSetup (gRO,          |
+| GRealizes             | parties all query G    | ObservableRO.obsResource); |
+| AuthEmulatesWithin    | directly               | static C; GRealizes.compose|
+|                       |                        | & non-prog. separations.   |
++-----------------------+------------------------+----------------------------+
+| 3. Strict-PPT UC      | Uniform multi-tape TM  | Local setups over total    |
+| Computational.        | IsPPT for A, S, Z      | WordPort codecs; static C; |
+| EmulatesOn            | (Protocol.IsPPT sep.); | profile reply caps         |
+| (over WordInterface)  | PPT aux sampler        | (AdversaryCap/ProtocolCap) |
+|                       |                        | & single-child comp.       |
++-----------------------+------------------------+----------------------------+
+| 4. Canetti ITM Model  | PPT push-activated     | Unbounded dynamic ITIs,    |
+| [Canetti2020]         | ITMs (A, S, Z, pi);    | push scheduling, adaptive  |
+| (external reference)  | non-uniform advice z   | worktape corruptions,      |
+|                       |                        | general dummy-adv equiv.   |
++-----------------------+------------------------+----------------------------+
+```
+
+Keep four open equivalence gaps in view when reading theorems across tiers:
+
+1. *Pull vs. push scheduling:* Tiers 1–3 use synchronous pull-based activation (`exec` /
+   `GlobalExec`) rather than push-activated ITMs; no equivalence to Canetti's ITM execution is
+   proved in either direction.
+2. *Call-bounded vs. strict-PPT:* Neither Tier 1/2 (`Realizes` / `GRealizes`) nor Tier 3
+   (`Computational.EmulatesOn`) is proved to imply the other, because Tiers 1–2 give both `Z` and
+   the simulator `S` unbounded local computation.
+3. *Session dynamics & adaptive worktapes:* Dynamic multi-session PPT composition, arbitrary-depth
+   ITI spawning, and Canetti §7.1.1 write-once PPT adaptive worktapes remain open.
+4. *Uniform samplers & profile caps:* Tier 3 models uniform strict-PPT auxiliary-input samplers (not
+   non-uniform advice) and currently requires explicit `AdversaryCap` / `ProtocolCap` profile
+   hypotheses for simulator composition and computational reductions.
+
+## Sanity Check: Catching a Trivial Protocol Break
+%%%
+tag := "uc-negative-sanity-check"
+%%%
+
+Before relying on a security definition, it is worth checking that it is non-vacuous and catches an
+obvious protocol bug with maximum distinguishing advantage. Consider a two-party channel protocol
+`leakyChannelProto` that stores sender `0`'s plaintext and hands it straight back on every network
+query, paired with a two-query environment `leakyEnv` that feeds the auxiliary input `z` to sender
+`0`, queries the dummy adversary, and outputs `true` iff `z` comes back in the clear.
+
+In the real world with `C = ∅`, `leakyEnv` outputs `true` with probability `1`. In the ideal world
+against {name}`fsmt`, every network query sees only the message-free flags of {name}`SmtStatus`
+(`submitted`, `live`, `receiverActive`), so any simulator `S`'s reply distribution is independent of
+`z` and has finite support as a closed `ProbComp`. Because `List Bool` is infinite, every simulator
+`S` and every security parameter `κ` admit an input `z` on which `S` outputs `z` with probability
+`0`, yielding *exact* distinguishing advantage `1` and proving `¬ Realizes leakyChannelProto (fsmt
+(fun _ _ => true))`:
+
+```lean -show
+private def stripSmtMsg (s : SmtState) : SmtState :=
+  { s with msg := s.msg.map fun _ => [] }
+
+private def leakyReplyProg (z : List Bool) :
+    ProbOracleComp
+      (execSpec 2 SmtInput (List Bool)
+        (RoutedNetQ 2 SmtInput Unit)
+        (RoutedNetR (List Bool) (Option (List Bool))))
+      (RoutedNetR (List Bool) (Option (List Bool))) := do
+  let _ ← queryParty 0 (.send z)
+  queryAdv (.inr ())
+
+private theorem stripSmtMsg_net_step (κ : ℕ)
+    (q : RoutedNetQ 2 SmtInput SmtBackdoor) (s : SmtState) :
+    ((corruptRouter (∅ : Finset (Fin 2))
+        ((fsmt (fun _ _ => true)).toProtocol κ ∅)).handle (.inr q)).run
+        (stripSmtMsg s) =
+      Prod.map _root_.id stripSmtMsg <$>
+        ((corruptRouter (∅ : Finset (Fin 2))
+          ((fsmt (fun _ _ => true)).toProtocol κ ∅)).handle (.inr q)).run s :=
+  by
+  rcases q with ⟨i, x⟩ | bq
+  · simp only [corruptRouter, routeNet, Finset.notMem_empty, ↓reduceIte]
+    erw [StateT.run_pure, StateT.run_pure, map_pure]
+    rfl
+  · cases bq <;> (
+      dsimp only [corruptRouter, routeNet, IdealFunctionality.toProtocol,
+        fsmt, SmtState.backdoor, stripSmtMsg]
+      rw [StateT.run_map, StateT.run_map]
+      simp [StateT.run, ProbOracleComp.sample_pure]
+      try split_ifs
+      all_goals simp [stripSmtMsg])
+
+private theorem ideal_leakyReply_indep (κ : ℕ) (z : List Bool)
+    (S : ExecAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus
+      (RoutedNetQ 2 SmtInput Unit)
+      (RoutedNetR (List Bool) (Option (List Bool)))) :
+    ((execMachine (fsmt (fun _ _ => true)).toProtocol S κ ∅).run
+        (leakyReplyProg z)).eval =
+      ((execMachine (fsmt (fun _ _ => true)).toProtocol S κ ∅).run
+        (leakyReplyProg [])).eval := by
+  let M := execMachine (fsmt (fun _ _ => true)).toProtocol S κ ∅
+  let R := corruptRouter (∅ : Finset (Fin 2))
+    ((fsmt (fun _ _ => true)).toProtocol κ ∅)
+  let RNet : Machine OracleSpec.empty
+      (netSpec (RoutedNetQ 2 SmtInput SmtBackdoor)
+        (RoutedNetR (List Bool) SmtStatus)) :=
+    { State := SmtState
+      init := pure { secParam := κ }
+      handle := fun q => R.handle (.inr q) }
+  let mkS : (S κ ∅).State → SmtState → M.State := fun sA sP => (sA, sP)
+  have hstep : ∀ w : List Bool, ∀ sA : (S κ ∅).State,
+      Prod.fst <$> M.runFrom (leakyReplyProg w) (mkS sA { secParam := κ }) =
+      (fun p => p.1.1) <$>
+        R.runFrom (liftNet (((S κ ∅).handle (.inr ())).run sA))
+          { secParam := κ, msg := some w } := by
+    intro w sA
+    have h1 : (M.handle (.inl (0, .send w))).run (mkS sA { secParam := κ }) =
+        pure (none, mkS sA { secParam := κ, msg := some w }) := by
+      have h := execMachine_handle_inl_of_notMem
+        (fsmt (fun _ _ => true)).toProtocol S κ ∅ (Finset.notMem_empty 0)
+        (.send w) (mkS sA { secParam := κ })
+      refine h.trans ?_
+      dsimp only [mkS]
+      simp [IdealFunctionality.toProtocol, fsmt, SmtState.input, StateT.run,
+        ProbOracleComp.sample_pure]
+      rfl
+    change Prod.fst <$> M.runFrom
+      (queryParty 0 (.send w) >>= fun _ => queryAdv (.inr ()))
+      (mkS sA { secParam := κ }) = _
+    rw [Machine.runFrom_bind, Machine.runFrom_query, h1, pure_bind,
+      Machine.runFrom_query]
+    change Prod.fst <$> ((fun (((r, sA'), sP)) => (r, mkS sA' sP)) <$>
+      R.runFrom (liftNet (((S κ ∅).handle (.inr ())).run sA))
+        { secParam := κ, msg := some w }) = _
+    rw [Functor.map_map]
+  rw [Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval]
+  have hinit : M.init.eval =
+      (S κ ∅).init.eval.map (fun sA => mkS sA { secParam := κ }) := by
+    simp [M, execMachine, Machine.comp, liftAdversary, Machine.liftRight,
+      corruptRouter, IdealFunctionality.toProtocol, fsmt, mkS]
+  rw [hinit, PMF.bind_map, PMF.bind_map]
+  congr 1; funext sA
+  dsimp only [Function.comp_def]
+  rw [← Machine.closeEval_map, ← Machine.closeEval_map, hstep z sA, hstep [] sA]
+  have hmap := runFrom_liftNet_map_state R RNet stripSmtMsg
+    (stripSmtMsg_net_step κ) (((S κ ∅).handle (.inr ())).run sA)
+    { secParam := κ, msg := some z }
+  have hstrip : stripSmtMsg { secParam := κ, msg := some z } =
+      { secParam := κ, msg := some [] } := rfl
+  rw [hstrip] at hmap
+  have hnet : RNet.runFrom (((S κ ∅).handle (.inr ())).run sA)
+      { secParam := κ, msg := some z } =
+      R.runFrom (liftNet (((S κ ∅).handle (.inr ())).run sA))
+        { secParam := κ, msg := some z } := by
+    simp only [Machine.runFrom, liftNet, Machine.liftRightProgram,
+      OracleComp.interpret_interpret]
+    congr 2; funext q
+    rcases q with k | q <;> (
+      simp [OracleComp.sumHandler, ProbOracleComp.query, Machine.handler, RNet]
+      rfl)
+  erw [hmap, hnet, Functor.map_map]
+  rfl
+```
+
+```lean
+/-- A trivially leaking channel: sender `0` stores its message, and the
+network port returns the stored plaintext directly. -/
+def leakyChannelProto :
+    Protocol 2 SmtInput (List Bool) Unit (Option (List Bool)) :=
+  fun _ _ =>
+    { State := Option (List Bool)
+      init := pure none
+      handle
+        | .inl (0, .send m) => fun s => pure (none, s.or (some m))
+        | .inl _ => pure none
+        | .inr () => fun s => pure (s, s) }
+
+/-- Two-query distinguishing environment: sender `0` submits `z`, then the
+environment polls the dummy adversary and checks whether `z` leaked. -/
+def leakyEnv :
+    Environment 2 SmtInput (List Bool)
+      (RoutedNetQ 2 SmtInput Unit)
+      (RoutedNetR (List Bool) (Option (List Bool))) :=
+  fun _ z => do
+    let _ ← queryParty 0 (.send z)
+    let r ← queryAdv (.inr ())
+    return decide (r = .inr (some z))
+
+/-- Against `fsmt`, every simulator `S` suffers exact advantage `1` on
+some input `z : List Bool` against `leakyChannelProto`. -/
+theorem leakyChannelProto_advantage_eq_one
+    (S : ExecAdversary 2 SmtInput (List Bool) SmtBackdoor SmtStatus
+      (RoutedNetQ 2 SmtInput Unit)
+      (RoutedNetR (List Bool) (Option (List Bool)))) (κ : ℕ) :
+    ∃ z : List Bool,
+      advantage leakyChannelProto (fsmt (fun _ _ => true)).toProtocol
+        (dummyAdversary 2 _ _) S ∅ leakyEnv κ z = 1 := by
+  let pIdeal :=
+    (execMachine (fsmt (fun _ _ => true)).toProtocol S κ ∅).run
+      (leakyReplyProg [])
+  have hfin := ProbComp.eval_support_finite pIdeal
+  let f : ℕ → RoutedNetR (List Bool) (Option (List Bool)) :=
+    fun n => .inr (some (List.replicate n false))
+  have hinj : Function.Injective f := by
+    intro a b hab
+    have h := congrArg (fun
+      | Sum.inr (some l) => l.length
+      | _ => 0) hab
+    simpa [f] using h
+  have hnot : ¬ Set.range f ⊆ pIdeal.eval.support :=
+    fun hsub => Set.infinite_range_of_injective hinj (hfin.subset hsub)
+  obtain ⟨_, ⟨n, rfl⟩, hn⟩ := Set.not_subset.mp hnot
+  refine ⟨List.replicate n false, ?_⟩
+  have hzero : pIdeal.eval (f n) = 0 := (PMF.apply_eq_zero_iff _ _).mpr hn
+  have hreal :
+      (exec leakyChannelProto (dummyAdversary 2 _ _) ∅ leakyEnv κ
+        (List.replicate n false)).eval = PMF.pure true := by
+    rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
+    let C0 := corruptRouter (∅ : Finset (Fin 2)) (leakyChannelProto κ ∅)
+    let s0 : C0.State := none
+    have hinit : C0.init.eval = PMF.pure s0 := by
+      simp [C0, s0, corruptRouter, leakyChannelProto]
+    change (C0.init.eval.bind fun s =>
+      (Machine.closeEval
+        (C0.runFrom (leakyEnv κ (List.replicate n false)) s)).map Prod.fst) =
+      PMF.pure true
+    rw [hinit, PMF.pure_bind]
+    simp only [C0, s0, leakyEnv, queryParty, queryAdv, Machine.runFrom_bind,
+      Machine.runFrom_query, corruptRouter, routeNet, leakyChannelProto,
+      Finset.notMem_empty, ↓reduceIte, StateT.run_map]
+    simp [StateT.run]
+  have hideal :
+      (exec (fsmt (fun _ _ => true)).toProtocol S ∅ leakyEnv κ
+        (List.replicate n false)).eval true = 0 := by
+    have heq :
+        (exec (fsmt (fun _ _ => true)).toProtocol S ∅ leakyEnv κ
+          (List.replicate n false)).eval =
+        pIdeal.eval.map (fun r => decide (r = f n)) := by
+      have hprog :
+          leakyEnv κ (List.replicate n false) =
+          (fun r => decide (r = f n)) <$>
+            leakyReplyProg (List.replicate n false) := by
+        simp [leakyEnv, leakyReplyProg, f, bind_pure_comp, map_bind]
+      let MI := execMachine (fsmt (fun _ _ => true)).toProtocol S κ ∅
+      change (MI.run (leakyEnv κ (List.replicate n false))).eval = _
+      rw [hprog, Machine.eval_run_eq_bind_closeEval]
+      have hstep :
+          (MI.init.eval.bind fun s =>
+            (Machine.closeEval (MI.runFrom
+              ((fun r => decide (r = f n)) <$>
+                leakyReplyProg (List.replicate n false)) s)).map Prod.fst) =
+          (MI.init.eval.bind fun s =>
+            (Machine.closeEval (MI.runFrom
+              (leakyReplyProg (List.replicate n false)) s)).map Prod.fst).map
+            (fun r => decide (r = f n)) := by
+        rw [PMF.map_bind]
+        congr 1; funext s
+        rw [Machine.runFrom_map, Machine.closeEval_map, PMF.map_comp,
+          PMF.map_comp]
+        rfl
+      rw [hstep, ← Machine.eval_run_eq_bind_closeEval]
+      exact congrArg (PMF.map _) (ideal_leakyReply_indep κ _ S)
+    rw [heq, PMF.map_apply]
+    simp [hzero]
+  rw [advantage, hreal, Game.advantage, Game.succProbability,
+    Game.succProbability, hideal]
+  simp
+
+/-- `leakyChannelProto` fails call-bounded UC realization of `fsmt`. -/
+theorem not_realizes_leakyChannelProto_fsmt :
+    ¬ Realizes leakyChannelProto (fsmt (fun _ _ => true)) := by
+  intro hreal
+  obtain ⟨S, _, _, hsim⟩ := (emulates_iff_emulatesDummy _ _).mp hreal
+  obtain ⟨ν, hν, hadv⟩ := hsim (Polynomial.C 2)
+  have hZ : leakyEnv.PolyBounded (Polynomial.C 2) := fun κ _ => by
+    rw [Polynomial.eval_C]
+    refine ((OracleComp.IsCostBounded.query (cost := fun _ => 1)
+        (Sum.inr _)).bind (m := 1) fun _ => ?_).mono (by omega)
+    exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1)
+        (Sum.inr _)).bind (m := 0) fun _ =>
+      OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  obtain ⟨m, hm⟩ := (negligible_iff ν).mp hν 0 1 zero_lt_one
+  obtain ⟨z, hz⟩ := leakyChannelProto_advantage_eq_one S m
+  have h1 : (1 : ℝ≥0) ≤ ν m := hz ▸ hadv ∅ leakyEnv hZ m z
+  exact not_lt_of_ge h1 (by simpa using hm m le_rfl)
+```
+
+With {name}`Realizes` validated against both trivial leaks and classical impossibility barriers, the
+plain-model commitment impossibility from the opening section is a single line:
 
 ```lean
 example (CommitMsg OpenMsg : Type) [DecidableEq CommitMsg]
@@ -583,6 +907,53 @@ example :
     Realizes localCoinProto indepCoinFunc ∧
       ¬ GRealizes coinSetup coinReaderProto indepCoinFunc :=
   ⟨localCoinProto_realizes_indepCoinFunc, not_gRealizes_coinSetup⟩
+```
+
+## Case Study: PAKE-to-aPAKE and the Global-RO Boundary
+%%%
+tag := "uc-pake-to-apake"
+%%%
+
+The `Constructions.PAKEtoAPAKE` compiler turns a symmetric PAKE functionality ({name}`PAKE.fpake`)
+plus a random oracle into an asymmetric PAKE protocol targeting {name}`fapakeUniform`: at
+registration the client draws a random `salt`, hashes `rw := H(uid, salt, pw)`, and stores
+`(salt, rw)` at the server; at login the server sends `salt`, the client recomputes `rw`, and both
+parties run `fpake(rw)` followed by directional key-confirmation tags. Formalizing this compiler
+in the local-RO, global-RO (`gRO`), and observable global-RO ({name}`ObservableRO.obsResource`)
+models exposes three sharp non-realization boundaries against unmodified {name}`fapakeUniform`:
+
+1. *Stolen-verifier client-to-server separation* (`PAKEtoAPAKE.StolenVerifier`): even with a local
+   programmable random oracle, bare salted-hash `fpake(rw)` without asymmetric client
+   authentication *cannot* realize unmodified {name}`fapakeUniform`
+   ({name}`not_realizes_pakeToApakeLocal_fapake`), because a corrupted client (`C = {1}`) that
+   steals `(salt, rw)` via `compromiseFile` immediately completes an online `fpake(rw)` session
+   with the honest server without ever knowing `pw`.
+2. *Non-programmable `G_RO` impossibility* (`PAKEtoAPAKE.ImpossibilityGRO`): placing the random
+   oracle into the shared non-programmable bitstring global setup {name}`gRO` breaks GUC
+   realization under server compromise (`C = {0}`) ({name}`not_gRealizes_pakeToApakeGRO`), because
+   the simulator must hand the corrupted server a password file before learning `pw` and cannot
+   later program {name}`gRO` at `(uid, salt, pw)`.
+3. *Observable non-programmable `G_oRO` impossibility* (`PAKEtoAPAKE.ImpossibilityGORO`): even
+   equipping the global random oracle with passive query observation via {name}`goroSetup`
+   ({name}`ObservableRO.obsResource`) still fails GUC realization under `C = {0}`
+   ({name}`not_gRealizes_pakeToApakeGORO`), because passive observation alone cannot equivocate an
+   already-delivered password file once `Z` queries the global oracle directly.
+
+```lean
+example {saltLen outLen keyLen kcLen : ℕ → ℕ}
+    (hOut : ∀ᶠ κ in Filter.atTop, 1 ≤ outLen κ)
+    (outBits : ℕ) (hout : 1 ≤ outBits) :
+    ¬ Realizes (pakeToApakeLocalProtocol saltLen outLen keyLen kcLen)
+        (fapakeUniform keyLen) ∧
+      ¬ GRealizes (gRO outLen)
+        (pakeToApakeGROProtocol saltLen keyLen kcLen)
+        (fapakeUniform keyLen) ∧
+      ¬ GRealizes (goroSetup outBits)
+        (pakeToApakeGOROProtocol outBits true saltLen keyLen kcLen)
+        (fapakeUniform keyLen) :=
+  ⟨not_realizes_pakeToApakeLocal_fapake saltLen outLen keyLen kcLen,
+   not_gRealizes_pakeToApakeGRO saltLen outLen keyLen kcLen hOut,
+   not_gRealizes_pakeToApakeGORO outBits hout true saltLen keyLen kcLen⟩
 ```
 
 # Auditing a UC Theorem

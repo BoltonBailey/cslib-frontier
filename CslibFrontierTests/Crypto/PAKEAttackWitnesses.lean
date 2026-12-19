@@ -11,6 +11,9 @@ public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.APAKE
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.PAKE
 import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityGORO
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityGRO
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.StolenVerifier
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
@@ -38,6 +41,11 @@ non-negligible distinguishing advantage against **every** simulator:
   under `C = ∅`, every simulator recovers the password with probability at most `1 / 4`, yielding
   `advantage ≥ 3 / 4` for every simulator `S` and every `κ`, proving
   `¬ Realizes (apakeLeakProto Key) (fapake sampleKey)`.
+* **Salted-hash `PAKE-to-aPAKE` impossibility witnesses (`PAKEtoAPAKE`):** External-`module` checks
+  for exposed prefix-free `PAKEtoAPAKEHashQuery.encode` evaluation/distinctness and concrete
+  `(1 / 2 : ℝ≥0) < ...` distinguishing-advantage witnesses at `κ = 128` (`Polynomial.C 10`,
+  128-bit schedules) for `UC.gRO`, `ObservableRO.obsResource`, and local stolen-verifier
+  impersonation.
 -/
 
 public section
@@ -943,5 +951,92 @@ theorem not_realizes_fapake_apakeLeakProto {Key : Type} (sampleKey : ℕ → Pro
       (hle ∅ (apakeLeakEnv Key) (apakeLeakEnv_polyBounded Key) κ [])
   exact not_negligible_of_eventually_ge (by norm_num : (3 / 4 : ℝ≥0) ≠ 0)
     (Filter.Eventually.of_forall hge) hneg
+
+/-! ### 3. External-`module` `PAKE-to-aPAKE` encoding and concrete `> 1 / 2` witnesses -/
+
+section PAKEtoAPAKEWitnesses
+
+open Cslib.Crypto.Protocols.UC.PAKEtoAPAKE
+
+/-- Any `ℝ≥0` advantage satisfying `1 ≤ a + ε` with `ε < 1 / 2` strictly exceeds `1 / 2`. -/
+private theorem half_lt_of_one_le_add {a ε : ℝ≥0} (hle : (1 : ℝ≥0) ≤ a + ε) (hε : ε < 1 / 2) :
+    (1 / 2 : ℝ≥0) < a := by
+  have hR := NNReal.coe_le_coe.mpr hle
+  have hεR := NNReal.coe_lt_coe.mpr hε
+  rw [← NNReal.coe_lt_coe]
+  push_cast at hR hεR ⊢
+  linarith
+
+/-- `PAKEtoAPAKEHashQuery.encode` reduces cleanly from an external `module` without `import all`. -/
+example :
+    ({ uid := ⟨[true]⟩, salt := [false], pw := [] } : PAKEtoAPAKEHashQuery).encode =
+      [true, true, false, true, false, false, false, true] :=
+  rfl
+
+/-- Two queries with identical raw bitstring concatenation `[true, false]` receive distinct
+prefix-free encodings under `PAKEtoAPAKEHashQuery.encode`. -/
+example :
+    ({ uid := ⟨[true]⟩, salt := [false], pw := [] } : PAKEtoAPAKEHashQuery).encode ≠
+      ({ uid := ⟨[true]⟩, salt := [], pw := [false] } : PAKEtoAPAKEHashQuery).encode :=
+  PAKEtoAPAKEHashQuery.encode_injective.ne (by intro h; cases h)
+
+/-- Concrete `UC.gRO` separation witness: at `κ = 128` and 128-bit RO outputs, any simulator with
+budget `Polynomial.C 10` suffers distinguishing advantage strictly greater than `1/2`. -/
+example
+    (S : GlobalExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
+      (APAKEBackQ (List Bool)) APAKEBackR
+      (RoutedNetQ 2 APAKEInput PAKEtoAPAKEGlobalNetQ)
+      (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKEGlobalNetR)
+      (netSpec (List Bool) (List Bool)))
+    (hS : S.PolyBounded (Polynomial.C 10)) :
+    (1 / 2 : ℝ≥0) <
+      gAdvantage (gRO (fun _ => 128))
+        (pakeToApakeGROProtocol (fun _ => 128) (fun _ => 128) (fun _ => 128))
+        (fapakeUniform (fun _ => 128)).toGlobalProtocol
+        (gDummyAdversary 2 _ _ _) S {0} groOfflineCheckEnv 128 [] := by
+  have h := gAdvantage_pakeToApakeGRO_offlineCheck_ge
+    (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128) S hS 128 []
+  simp only [Polynomial.eval_C, add_assoc] at h
+  exact half_lt_of_one_le_add h (by norm_num)
+
+/-- Concrete `G_oRO` (`ObservableRO.obsResource`) separation witness: at `κ = 128` and 128-bit
+outputs, any simulator with budget `Polynomial.C 10` suffers distinguishing advantage strictly
+greater than `1/2`. -/
+example
+    (S : GlobalExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
+      (APAKEBackQ (List Bool)) APAKEBackR
+      (RoutedNetQ 2 APAKEInput PAKEtoAPAKEGlobalNetQ)
+      (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKEGlobalNetR)
+      (GOROSpec 128))
+    (hS : S.PolyBounded (Polynomial.C 10)) :
+    (1 / 2 : ℝ≥0) <
+      gAdvantage (goroSetup 128)
+        (pakeToApakeGOROProtocol 128 true (fun _ => 128) (fun _ => 128) (fun _ => 128))
+        (fapakeUniform (fun _ => 128)).toGlobalProtocol
+        (gDummyAdversary 2 _ _ _) S {0} (goroOfflineCheckEnv 128) 128 [] := by
+  have h := gAdvantage_pakeToApakeGORO_offlineCheck_ge 128 true
+    (fun _ => 128) (fun _ => 128) (fun _ => 128) S hS 128 []
+  simp only [Polynomial.eval_C, add_assoc] at h
+  exact half_lt_of_one_le_add h (by norm_num)
+
+/-- Concrete stolen-verifier separation witness: at `κ = 128`, any local simulator with budget
+`Polynomial.C 10` suffers distinguishing advantage strictly greater than `1/2` on `C = {1}`. -/
+example
+    (S : ExecAdversary 2 APAKEInput (APAKEOutput (List Bool))
+      (APAKEBackQ (List Bool)) APAKEBackR
+      (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+      (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR))
+    (hS : S.PolyBounded (Polynomial.C 10)) :
+    (1 / 2 : ℝ≥0) <
+      advantage
+        (pakeToApakeLocalProtocol (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128))
+        (fapakeUniform (fun _ => 128)).toProtocol
+        (dummyAdversary 2 _ _) S {1} stolenVerifierImpersonateEnv 128 [] := by
+  have h := advantage_pakeToApakeLocal_stolenVerifier_ge
+    (fun _ => 128) (fun _ => 128) (fun _ => 128) (fun _ => 128) S hS 128 []
+  simp only [Polynomial.eval_C] at h
+  exact half_lt_of_one_le_add h (by norm_num)
+
+end PAKEtoAPAKEWitnesses
 
 end CslibFrontierTests.Crypto.PAKEAttackWitnesses
