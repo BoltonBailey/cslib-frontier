@@ -6012,6 +6012,7 @@ public import CslibFrontier.Foundations.GroupTheory.Perm.InsertAfter
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.GroupProgram.Executions
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryDigits
 public import CslibFrontier.DataStructure.ListUpdate.Basic
+public import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word.Internal.Arithmetic
 public import CslibFrontier.Computability.Complexity.Fagin.Ordered.Verifier
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Reduction
 public import CslibFrontier.Crypto.Protocols.FRI.Concrete
@@ -13569,6 +13570,7 @@ public import CslibFrontier.Computability.Distributed.OrientedCycle.ColeVishkin
 public import CslibFrontier.Computability.Complexity.Problems.SetSplitting
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.IntegrityAndCCA
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
+public import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word.Internal.Bridge
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.TuringRefuter
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.CrossingSequence
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.QDBDHI
@@ -19904,6 +19906,7 @@ public import CslibFrontier.Foundations.Combinatorics.SymmetricFunctions.JacobiT
 public import CslibFrontier.Crypto.Impossibilities.BlackBoxSeparation
 public import CslibFrontier.Crypto.Primitives.PRF.PrefixFreeEncoding
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.PreparationBounds
+public import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word.Basic
 public import CslibFrontier.GameTheory.Mechanism.Vickrey
 public import CslibFrontier.DataStructure.AVLTree.Basic
 public import CslibFrontier.Crypto.Protocols.AKE.BR93
