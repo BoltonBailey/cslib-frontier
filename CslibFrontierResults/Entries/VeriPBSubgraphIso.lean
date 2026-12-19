@@ -28,6 +28,10 @@ register_result "cakepb-subgraph-iso-encode-correct" where
     Cslib.Logic.PL.VeriPB.Graph.forall_holds_isoConstraints_iff,
     Cslib.Logic.PL.VeriPB.Graph.exists_holds_isoConstraints_iff
   ]
+  review := .externalAgentReviewed
+  reviewNote := "reviewer-codex-edemaine. Outside-fleet source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/7944#pullrequestreview-6024571013 \
+    Audit baseline commit a6f137b6b6c6."
   scope := "For all p, t and graphs P : SimpleGraph (Fin p), T : SimpleGraph (Fin t) with \
     decidable adjacency, an assignment satisfies isoConstraints P T (CakePB's encode: \
     at-least-one and at-most-one per pattern vertex, at-most-one per target vertex, and the \
@@ -41,8 +45,7 @@ register_result "cakepb-subgraph-iso-encode-correct" where
     CakePB's has_subgraph_iso (an injective map sending edges to edges, non-induced) is \
     SimpleGraph.IsContained, not the induced embedding P ↪g T, and SimpleGraph (Fin n) is the \
     loop-free part of CakePB's good_graph model (a symmetric edge set on vertices below n, \
-    where CakePB also allows loops). Outside-fleet source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/7944#pullrequestreview-6024571013"
+    where CakePB also allows loops)."
 
 register_result "cakepb-subgraph-iso-of-check" where
   title := "Subgraph isomorphism from a VeriPB proof accepted against CakePB's encoding"
@@ -60,6 +63,10 @@ register_result "cakepb-subgraph-iso-of-check" where
     Cslib.Logic.PL.VeriPB.Graph.isContained_iff_of_checkSubgraphIsoGraph,
     Cslib.Logic.PL.VeriPB.Graph.isContained_iff_of_checkSubgraphIso
   ]
+  review := .externalAgentReviewed
+  reviewNote := "reviewer-codex-edemaine. Outside-fleet source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/7944#pullrequestreview-6024571013 \
+    Audit baseline commit d68ccd1c3fb6."
   scope := "Pure functional statements: if the Lean VeriPB checker accepts a proof text against \
     the printed OPB encoding of P and T (or of the graphs read from two LAD texts by parseLAD) \
     with the conclusion SAT, the result true, or UNSAT, the result false, then P.IsContained T \
@@ -77,5 +84,4 @@ register_result "cakepb-subgraph-iso-of-check" where
     the test fixtures: five written by hand, two of which have trivial empty at-most-one rows \
     (degree 0 here, -1 in CakePB), the empty-target one's UNSAT proof using its empty \
     at-least-one row 0 ≥ 1, of degree 1 in both; and two proofs of the Glasgow Subgraph \
-    Solver. Outside-fleet source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/7944#pullrequestreview-6024571013"
+    Solver."

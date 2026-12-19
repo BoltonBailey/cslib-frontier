@@ -26,6 +26,10 @@ register_result "chistopolskaya-podolskii-majority-multiplicative-complexity" wh
   theorems := [
     Cslib.Circuits.Boolean.Zhegalkin.sub_sum_digits_le_multiplicativeComplexity_majority
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent source check (reviewer-codex-edemaine): \
+    https://github.com/cslib-community/cslib-frontier/pull/7936#pullrequestreview-6022710102 \
+    Audit baseline commit 1b5716921911."
   scope := "This entry covers Corollary 11 only. For every input count n, \
     n - (Nat.digits 2 n).sum ≤ Zhegalkin.multiplicativeComplexity (single (majority n)), the \
     least number of conjunction gates in a circuit over the native basis {⊕, ∧, 1} whose single \
@@ -41,6 +45,4 @@ register_result "chistopolskaya-podolskii-majority-multiplicative-complexity" wh
     (Circuit.exists_fourierCoeff_signVal_eval_eq_intCast_div_two_pow_nonlinearCost). That \
     invariant and its majority form \
     Circuit.sub_sum_digits_le_nonlinearCost_of_eval_eq_majority are a generalization beyond \
-    the source's basis and are not listed here as source statements. Outside-fleet agent source \
-    check (reviewer-codex-edemaine): \
-    https://github.com/cslib-community/cslib-frontier/pull/7936#pullrequestreview-6022710102"
+    the source's basis and are not listed here as source statements."

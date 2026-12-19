@@ -28,6 +28,10 @@ _TOOLS_DIR = str(Path(__file__).resolve().parent.parent)
 if _TOOLS_DIR not in sys.path:
     sys.path.append(_TOOLS_DIR)
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[2] / "scripts")
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.append(_SCRIPTS_DIR)
+import results_registry as registry  # noqa: E402
 from _md_links import search_md_link as _search_md_link_base  # noqa: E402
 from _md_links import strip_md_links as _strip_md_links_base  # noqa: E402
 
@@ -471,298 +475,25 @@ def parse_bib(repo: Path) -> dict[str, dict]:
 # --------------------------------------------------------------------------------------------
 # Registry source scanner (`CslibFrontierResults/`)
 
-_LEAN_REVIEW_NORM = {
-    "recorded": "recorded",
-    ".recorded": "recorded",
-    "agentReviewed": "agent_reviewed",
-    ".agentReviewed": "agent_reviewed",
-    "agent_reviewed": "agent_reviewed",
-    "externalAgentReviewed": "external_agent_reviewed",
-    ".externalAgentReviewed": "external_agent_reviewed",
-    "external_agent_reviewed": "external_agent_reviewed",
-    "humanReviewed": "human_reviewed",
-    ".humanReviewed": "human_reviewed",
-    "human_reviewed": "human_reviewed",
-}
-_REG_HEAD_RE = re.compile(r'^register_result\s+"([^"]+)"\s+where\b', re.MULTILINE)
 _LEAN_IMPORT_RE = re.compile(r"^(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?([\w.']+)", re.M)
 _LEAN_OPEN_RE = re.compile(r"^open\s+([^\n]+)", re.M)
 
 
-def normalize_review_status(raw: str | None) -> str:
-    if not raw:
-        return "recorded"
-    return _LEAN_REVIEW_NORM.get(raw.strip(), "recorded")
-
-
-def _read_lean_str(text: str, pos: int) -> tuple[str, int]:
-    """Decode a Lean string literal starting at `text[pos] == '"'`, including `\\` line gaps."""
-    assert text[pos] == '"'
-    i = pos + 1
-    n = len(text)
-    buf: list[str] = []
-    while i < n:
-        ch = text[i]
-        if ch == '"':
-            return "".join(buf), i + 1
-        if ch == "\\":
-            i += 1
-            if i >= n:
-                break
-            esc = text[i]
-            if esc == "\n":
-                i += 1
-                while i < n and text[i] in " \t\r":
-                    i += 1
-                continue
-            if esc == "\r" and i + 1 < n and text[i + 1] == "\n":
-                i += 2
-                while i < n and text[i] in " \t\r":
-                    i += 1
-                continue
-            # Lean also allows trailing spaces between `\` and newline in line gaps.
-            if esc in " \t":
-                j = i
-                while j < n and text[j] in " \t":
-                    j += 1
-                if j < n and text[j] == "\n":
-                    i = j + 1
-                    while i < n and text[i] in " \t\r":
-                        i += 1
-                    continue
-            mapping = {"n": "\n", "t": "\t", "r": "\r", '"': '"', "\\": "\\", "'": "'"}
-            if esc in mapping:
-                buf.append(mapping[esc])
-                i += 1
-            elif esc == "x" and i + 2 < n:
-                try:
-                    buf.append(chr(int(text[i + 1:i + 3], 16)))
-                    i += 3
-                except ValueError:
-                    buf.append(esc)
-                    i += 1
-            elif esc == "u" and i + 4 < n:
-                try:
-                    buf.append(chr(int(text[i + 1:i + 5], 16)))
-                    i += 5
-                except ValueError:
-                    buf.append(esc)
-                    i += 1
-            else:
-                buf.append(esc)
-                i += 1
-        else:
-            buf.append(ch)
-            i += 1
-    return "".join(buf), i
-
-
-def _skip_ws_and_comments(text: str, i: int) -> int:
-    n = len(text)
-    while i < n:
-        if text[i] in " \t\r\n":
-            i += 1
-        elif text.startswith("--", i):
-            nl = text.find("\n", i)
-            i = n if nl < 0 else nl + 1
-        elif text.startswith("/-", i):
-            depth = 1
-            i += 2
-            while i < n and depth > 0:
-                if text.startswith("/-", i):
-                    depth += 1
-                    i += 2
-                elif text.startswith("-/", i):
-                    depth -= 1
-                    i += 2
-                else:
-                    i += 1
-        else:
-            break
-    return i
-
-
-def _parse_str_field(block: str, field: str) -> str:
-    m = re.search(rf"\b{field}\s*:=\s*", block)
-    if not m:
-        return ""
-    i = _skip_ws_and_comments(block, m.end())
-    if i < len(block) and block[i] == '"':
-        val, _ = _read_lean_str(block, i)
-        return val
-    return ""
-
-
-def _parse_bracket_body(block: str, field: str) -> str:
-    m = re.search(rf"\b{field}\s*:=\s*", block)
-    if not m:
-        return ""
-    i = _skip_ws_and_comments(block, m.end())
-    if i >= len(block) or block[i] != "[":
-        return ""
-    depth = 1
-    i += 1
-    start = i
-    n = len(block)
-    while i < n and depth > 0:
-        if block[i] == '"':
-            _, i = _read_lean_str(block, i)
-            continue
-        if block.startswith("--", i):
-            nl = block.find("\n", i)
-            i = n if nl < 0 else nl + 1
-            continue
-        if block.startswith("/-", i):
-            i = _skip_ws_and_comments(block, i)
-            continue
-        if block[i] == "[":
-            depth += 1
-        elif block[i] == "]":
-            depth -= 1
-            if depth == 0:
-                return block[start:i]
-        i += 1
-    return block[start:i]
-
-
-def _strip_block_comments(text: str) -> str:
-    """Strip non-nested `/- ... -/` spans in O(n) time without quadratic regex backtracking."""
-    if "/-" not in text:
-        return text
-    out: list[str] = []
-    pos = 0
-    n = len(text)
-    while pos < n:
-        start = text.find("/-", pos)
-        if start < 0:
-            out.append(text[pos:])
-            break
-        end = text.find("-/", start + 2)
-        if end < 0:
-            out.append(text[pos:])
-            break
-        out.append(text[pos:start])
-        pos = end + 2
-    return "".join(out)
-
-
-def _parse_ident_list(body: str) -> list[str]:
-    # Strip line/block comments first, then split on commas/whitespace.
-    cleaned = re.sub(r"--[^\n]*", "", body)
-    cleaned = _strip_block_comments(cleaned)
-    out = []
-    for tok in re.split(r"[\s,]+", cleaned.strip()):
-        tok = tok.strip().lstrip("`")
-        if tok:
-            out.append(tok)
-    return out
-
-
-def _parse_sources_list(body: str) -> list[dict]:
-    sources: list[dict] = []
-    i, n = 0, len(body)
-    while i < n:
-        brace = body.find("{", i)
-        if brace < 0:
-            break
-        # Find matching `}` respecting string literals.
-        j = brace + 1
-        depth = 1
-        while j < n and depth > 0:
-            if body[j] == '"':
-                _, j = _read_lean_str(body, j)
-                continue
-            if body[j] == "{":
-                depth += 1
-            elif body[j] == "}":
-                depth -= 1
-            j += 1
-        rec = body[brace + 1:j - 1]
-        pm = re.search(r"\bpaper\s*:=\s*([A-Za-z0-9_.:'-]+)", rec)
-        bib_key = pm.group(1) if pm else ""
-
-        def _opt_info(fname: str) -> str | None:
-            fm = re.search(rf"\b{fname}\s*:=\s*", rec)
-            if not fm:
-                return None
-            k = _skip_ws_and_comments(rec, fm.end())
-            if k < len(rec) and rec[k] == '"':
-                val, _ = _read_lean_str(rec, k)
-                return val.strip() or None
-            return None  # `unverified`
-
-        if bib_key:
-            sources.append({
-                "bib_key": bib_key,
-                "source_theorem": _opt_info("theorem"),
-                "locator": _opt_info("locator"),
-            })
-        i = j
-    return sources
-
-
 def scan_registry_sources(repo: Path) -> dict[str, dict]:
-    """Scan `CslibFrontierResults/` for exact `registry_file`/`registry_line` and source metadata."""
-    res_dir = repo / "CslibFrontierResults"
-    if not res_dir.is_dir():
-        return {}
-    candidates: list[Path] = []
-    main_entries = res_dir / "Entries.lean"
-    if main_entries.is_file():
-        candidates.append(main_entries)
-    entries_sub = res_dir / "Entries"
-    if entries_sub.is_dir():
-        candidates.extend(sorted(entries_sub.rglob("*.lean")))
-
+    """Use the registry reader for metadata, adding file-local name resolution hints."""
     out: dict[str, dict] = {}
-    for fpath in candidates:
-        rel = fpath.relative_to(repo).as_posix()
-        text = fpath.read_text(encoding="utf-8", errors="replace")
-        lib_imports = [m for m in _LEAN_IMPORT_RE.findall(text)
-                       if m.startswith("CslibFrontier.")]
-        opens: list[str] = []
-        for om in _LEAN_OPEN_RE.findall(text):
-            chunk = om.split(" in ")[0].split("(")[0].strip()
-            for ns in chunk.split():
-                if ns and ns[0].isupper() and ns not in ("scoped",):
-                    opens.append(ns)
-        matches = list(_REG_HEAD_RE.finditer(text))
-        line_no = 1
-        prev_pos = 0
-        for idx, m in enumerate(matches):
-            rid = m.group(1)
-            line_no += text.count("\n", prev_pos, m.start())
-            prev_pos = m.start()
-            end_pos = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
-            block = text[m.end():end_pos]
-            title = _parse_str_field(block, "title")
-            topic = _parse_str_field(block, "topic")
-            scope = _parse_str_field(block, "scope")
-            sources = _parse_sources_list(_parse_bracket_body(block, "sources"))
-            theorems = _parse_ident_list(_parse_bracket_body(block, "theorems"))
-            corollaries = _parse_ident_list(_parse_bracket_body(block, "corollaries"))
-            orig_m = re.search(r"\boriginal\s*:=\s*(true|false)\b", block)
-            original = bool(orig_m and orig_m.group(1) == "true")
-            rev_m = re.search(r"\breview\s*:=\s*(\.?[A-Za-z_]+)", block)
-            review_status = normalize_review_status(rev_m.group(1) if rev_m else None)
-            review_note = _parse_str_field(block, "reviewNote") or _parse_str_field(block, "review_note")
-            out[rid] = {
-                "id": rid,
-                "title": title or rid,
-                "topic": topic,
-                "module": lib_imports[0] if len(lib_imports) == 1 else "",
-                "file_imports": lib_imports,
-                "opens": opens,
-                "theorems": theorems,
-                "corollaries": corollaries,
-                "sources": sources,
-                "original": original,
-                "review_status": review_status,
-                "review_note": review_note,
-                "registry_file": rel,
-                "registry_line": line_no,
-                "scope": scope,
-            }
+    by_file: dict[str, list[str]] = {}
+    for entry in registry.parse_source_registry(repo):
+        rel = entry["registry_file"]
+        if rel not in by_file:
+            opens = []
+            for om in _LEAN_OPEN_RE.findall((repo / rel).read_text(encoding="utf-8")):
+                chunk = om.split(" in ")[0].split("(")[0].strip()
+                opens.extend(ns for ns in chunk.split() if ns[0].isupper())
+            by_file[rel] = opens
+        entry["opens"] = by_file[rel]
+        entry["file_imports"] = entry.pop("candidate_modules")
+        out[entry["id"]] = entry
     return out
 
 
@@ -1775,23 +1506,19 @@ def classify_review(entry: dict, sources: list[list]) -> str:
     """Return the honest source-review key for a registry entry (strictly per AGENTS.md)."""
     if entry.get("original"):
         return "original"
-    status = normalize_review_status(
-        entry.get("review_status") or entry.get("source_review")
-    )
+    status = entry.get("source_review") or entry.get("review_status") or "recorded"
+    status = registry.LEAN_REVIEW_MAP.get(status, status)
     if status == "human_reviewed":
         return "human"
     if status == "external_agent_reviewed":
         return "external_agent"
     if status == "agent_reviewed":
         return "agent"
-    # `recorded`: check whether every cited source carries both an explicit theorem identifier
-    # and a page/section locator (neither `unverified`/empty nor marked "not verified").
-    if sources and all(
-        bool(s[1]) and bool(s[2])
-        and "unverified" not in s[1].lower()
-        and "unverified" not in s[2].lower()
-        and "not verified" not in s[2].lower()
-        for s in sources
-    ):
-        return "recorded_located"
-    return "recorded_unverified"
+    return "recorded_located" if sources and locators_complete(sources) else "recorded_unverified"
+
+
+def locators_complete(sources: list[list]) -> bool:
+    """Check the metadata independently of who reviewed the entry."""
+    return registry.locators_verified({"sources": [
+        {"source_theorem": theorem, "locator": locator} for _, theorem, locator in sources
+    ]})

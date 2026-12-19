@@ -696,8 +696,8 @@ def results(H: h.History, census, rows_by_book, ctx: dict | None = None) -> dict
         merged_entry = {
             "original": original,
             "review_status": (
-                r.get("review_status")
-                or r.get("source_review")
+                r.get("source_review")
+                or r.get("review_status")
                 or src_fallback.get("review_status")
                 or "recorded"
             ),
@@ -768,6 +768,7 @@ def results(H: h.History, census, rows_by_book, ctx: dict | None = None) -> dict
             "kernel": kernel,
             "model": model,
             "review": review_key,
+            "locators_verified": rm.locators_complete(sources),
             "original": original,
             "assumptions": ass_ids,
             "guides": sorted(g_hits),

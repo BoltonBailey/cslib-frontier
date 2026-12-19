@@ -28,6 +28,10 @@ register_result "goldreich-fglss-constant-factor-hardness" where
     Cslib.Complexity.GapIndependentSet_npHard,
     Cslib.Complexity.GapClique_npHard
   ]
+  review := .externalAgentReviewed
+  reviewNote := "reviewer-codex-edemaine. Outside-fleet source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/7528#pullrequestreview-6013618269 \
+    Audit baseline commit 5db75bf9508c."
   scope := "For every fixed real constant 0 < s < 1, GapIndependentSet s and GapClique s are \
     NP-hard under native polynomial-time many-one promise reductions (PromiseProblem.NPHard on \
     encIndependentSetInstance and encCliqueInstance: framed binary vertex/edge lists encGraph \
@@ -36,6 +40,4 @@ register_result "goldreich-fglss-constant-factor-hardness" where
     Derived from NP = PCP(log n, 1) (NP_eq_PCP_log), k-fold independent verifier repetition \
     (PCPWith_one), the nonadaptive FGLSS edge-list reduction (fglssToIndependentSet), and graph \
     complementation. Adaptive PCP graph bounds for Exercise 9.18 items 1–4 and size-dependent \
-    subconstant gaps (FGLSS 1996 N^c, Goldreich Theorem 10.5) are not covered. Outside-fleet \
-    source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/7528#pullrequestreview-6013618269"
+    subconstant gaps (FGLSS 1996 N^c, Goldreich Theorem 10.5) are not covered."

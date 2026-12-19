@@ -628,6 +628,10 @@ register_result "goldreich-three-exact-cover" where
       locator := "December 2006 r1.pdf, printed p. 85; PDF p. 110" }
   ]
   theorems := [Cslib.Complexity.ThreeExactCover_npComplete]
+  review := .externalAgentReviewed
+  reviewNote := "codex-coord-20261111-1634. Outside-fleet source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/6302#pullrequestreview-5947915507 \
+    Audit baseline commit 50a70fc3031e."
   scope := "Instances are lists of sets, each a list of three distinct natural numbers, under \
     the Set Cover encoding encNatSetList with binary labels. The universe is the union of the \
     sets, and a yes-instance has a sub-collection drawn from the instance covering every \
@@ -635,8 +639,7 @@ register_result "goldreich-three-exact-cover" where
     polynomial-time Karp reductions. Hardness reduces positive exact-three exact-one SAT with \
     at most three occurrences per variable, padding occurrence sets by windows of consecutive \
     dummy elements, instead of the draft's chain through 3SC and 3XC'. The remark on Exact \
-    Cover with arbitrary set sizes is not covered. Outside-fleet source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6302#pullrequestreview-5947915507"
+    Cover with arbitrary set sizes is not covered."
 
 register_result "goldreich-pc-not-self-reducible" where
   title := "If P ≠ NP ∩ coNP, some PC search problem is not self-reducible"
@@ -646,12 +649,14 @@ register_result "goldreich-pc-not-self-reducible" where
       locator := "December 2006 r1.pdf, printed p. 108; PDF p. 133" }
   ]
   theorems := [Cslib.Complexity.exists_mem_FNP_not_selfReducible]
+  review := .externalAgentReviewed
+  reviewNote := "fri_soundness_6388. Outside-fleet six-point source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/6410#pullrequestreview-5953910279 \
+    Audit baseline commit 4be2ef9b8cc6."
   scope := "Any instance encoding with a polynomial-time Decoder (words: Decoder.bits). The \
     relation is total, in FNP (PC) and not in FPSearch. Self-reducibility \
     (SearchSelfReducible) is a SolvesSearch solver computable in polynomial time relative to \
-    the oracle language enc '' searchDomain R (Definitions 2.9 and 2.14). Outside-fleet \
-    six-point source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6410#pullrequestreview-5953910279"
+    the oracle language enc '' searchDomain R (Definitions 2.9 and 2.14)."
 
 register_result "goldreich-divisor-not-self-reducible" where
   title := "If factoring is hard, the divisor search problem is not self-reducible"
@@ -664,13 +669,15 @@ register_result "goldreich-divisor-not-self-reducible" where
     Cslib.Complexity.divisorSearch_mem_FNP,
     Cslib.Complexity.not_selfReducible_divisorSearch
   ]
+  review := .externalAgentReviewed
+  reviewNote := "fri_soundness_6388. Outside-fleet six-point source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/6410#pullrequestreview-5953910279 \
+    Audit baseline commit 4be2ef9b8cc6."
   scope := "Numbers in canonical binary (encNat); solutions are the binary digits of a \
     non-trivial divisor. The relation is in FNP (PC). Factoring hardness: no polynomial-time \
     function returns a non-trivial divisor of every composite (equivalently divisorSearch is \
     not in FPSearch). Neither the search problem nor its prefix decision problem S'_R \
-    (PolyTimeTuringReducible) reduces to the composite numbers. Outside-fleet six-point source \
-    check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6410#pullrequestreview-5953910279"
+    (PolyTimeTuringReducible) reduces to the composite numbers."
 
 register_result "goldreich-self-reducibility-not-decision-property" where
   title := "Two PC relations with the same domain, one self-reducible and one not"
@@ -680,11 +687,13 @@ register_result "goldreich-self-reducibility-not-decision-property" where
       locator := "December 2006 r1.pdf, printed p. 108; PDF p. 133" }
   ]
   theorems := [Cslib.Complexity.exists_selfReducible_not_selfReducible]
+  review := .externalAgentReviewed
+  reviewNote := "fri_soundness_6388. Outside-fleet six-point source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/6410#pullrequestreview-5953910279 \
+    Audit baseline commit 4be2ef9b8cc6."
   scope := "Under the factoring hardness of Exercise 2.16, the assumption the main text names \
     on printed p. 72. Witnesses: compositeSearch (each composite with itself, in FPSearch) and \
-    divisorSearch, both with the composites as domain; numbers in binary (encNat). \
-    Outside-fleet six-point source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6410#pullrequestreview-5953910279"
+    divisorSearch, both with the composites as domain; numbers in binary (encNat)."
 
 register_result "goldreich-few-oracle-queries-search" where
   title := "Logarithmically many oracle queries do not help to solve PC search problems"
@@ -697,13 +706,16 @@ register_result "goldreich-few-oracle-queries-search" where
     Cslib.Complexity.mem_FPSearch_of_computableInPolyTimeWithOracleQueries_log,
     Cslib.Complexity.mem_FPSearch_of_computableInPolyTimeWithOracleQueries_of_two_pow_le
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by codex-coord-20261111-1634. \
+    https://github.com/cslib-community/cslib-frontier/pull/6358#pullrequestreview-5950244269 \
+    Audit baseline commit b2282b8ad64a."
   scope := "Stated in the equivalent direct form: an FNP relation solved (SolvesSearch) in \
     polynomial time relative to an arbitrary oracle language with at most c log₂ n + c \
     requests, counted against that oracle on instances of encoded length n, is in FPSearch, \
     for every constant c. The first theorem is the exercise; the second is its general form, \
     for any request bound r with 2 ^ r n polynomially bounded. Native multitape oracle \
-    machines (ComputableInPolyTimeWithOracle certificates). Outside-fleet six-point source \
-    check: review 5950244269 on PR #6358."
+    machines (ComputableInPolyTimeWithOracle certificates)."
 
 register_result "goldreich-pf-not-subset-pc" where
   title := "PF contains search problems that are not in PC"
@@ -713,11 +725,14 @@ register_result "goldreich-pf-not-subset-pc" where
       locator := "December 2006 r1.pdf, printed p. 105; PDF p. 130" }
   ]
   theorems := [Cslib.Complexity.exists_polyTimeSolvable_not_mem_FNP]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by review_6193_endpoint. \
+    https://github.com/cslib-community/cslib-frontier/pull/6407#pullrequestreview-5953896605 \
+    Audit baseline commit cfd395763679."
   scope := "Instances and solutions are words (encBits). PF membership is spelled out \
     (polynomial length bound and a polynomial-time SolvesSearch solver with encSilentOption \
     encBits output), since the library's FPSearch is PF ∩ PC; PC is FNP. Witness: the guideline \
-    relation for the undecidable self-halting problem. Outside-fleet six-point source check: \
-    review 5953896605 on PR #6407."
+    relation for the undecidable self-halting problem."
 
 register_result "pcp" where
   title := "The PCP theorem"
@@ -769,9 +784,12 @@ register_result "goldreich-pcp-effective-length-nonadaptive" where
       locator := "r5.pdf; PDF p. 67 / printed p. 449" }
   ]
   theorems := [Cslib.Complexity.IsPCPVerifier.card_toFinset_queryTable_le]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by review_6193_endpoint. \
+    https://github.com/cslib-community/cslib-frontier/pull/6392#pullrequestreview-5953164508 \
+    Audit baseline commit 409e7b917cb2."
   scope := "Bound 2^r(n)·q(n) on the distinct queryTable addresses of the library's \
-    PCPVerifier, n the encoded length. Outside-fleet six-point source check: review \
-    5953164508 on PR #6392."
+    PCPVerifier, n the encoded length."
 
 register_result "gap-two-csp-promise-pcp" where
   title := "Constant-gap gapCSP is in PCP(log, O(1))"
@@ -783,6 +801,10 @@ register_result "gap-two-csp-promise-pcp" where
   theorems := [
     Cslib.Complexity.GapTwoCSP_restrict_mem_PromisePCP
   ]
+  review := .externalAgentReviewed
+  reviewNote := "review_6193_endpoint. Outside-fleet source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/6367#pullrequestreview-5950754049 \
+    Audit baseline commit bb239938510e."
   scope := "For every finite nonempty alphabet α and every constant c > 0, fixed before the \
     input, (GapTwoCSP α (1 - c)).restrict to well-formed graphs is in the promise class \
     PromisePCP (log n + 1) 1 under Graph.encoding encConstraintTable (unary vertex counts \
@@ -797,8 +819,7 @@ register_result "gap-two-csp-promise-pcp" where
     value zero. The library unsatVal of the natural-number interpretation agrees with the \
     minimum over assignments of the declared vertices only under the well-formedness and \
     nonempty-alphabet hypotheses of Graph.unsatVal_toFiniteGraph, which this statement \
-    supplies. Outside-fleet source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6367#pullrequestreview-5950754049"
+    supplies."
 
 register_result "goldreich-fglss-independence-number-nonadaptive" where
   title := "Independence number of the FGLSS graph of a nonadaptive PCP verifier"
@@ -814,6 +835,10 @@ register_result "goldreich-fglss-independence-number-nonadaptive" where
     Cslib.Complexity.IsPCPVerifier.indepNum_fglssGraph_eq_of_mem,
     Cslib.Complexity.IsPCPVerifier.two_mul_indepNum_fglssGraph_le_of_not_mem
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by codex-coord-20261111-1634. \
+    https://github.com/cslib-community/cslib-frontier/pull/6382#pullrequestreview-5951623556 \
+    Audit baseline commit 7172c334ee5a."
   scope := "For the library's nonadaptive PCPVerifier (queries depend only on the instance and \
     the coins; Goldreich allows adaptive queries), with no time certificate needed: the \
     vertices are the accepting views that answer repeated queries consistently, and edges join \
@@ -825,7 +850,7 @@ register_result "goldreich-fglss-independence-number-nonadaptive" where
     no PCP premise; item 3 (equal to 2 ^ r on members) and item 4 (2 α ≤ 2 ^ r on non-members) \
     use completeness and soundness of IsPCPVerifier. Item 1 (computing the graph in time \
     poly(2 ^ (r + q) |x|)) and the every-constant NP-hardness of Independent Set and Clique \
-    are not covered. Outside-fleet six-point source check: review 5951623556 on PR #6382."
+    are not covered."
 
 register_result "fagin" where
   title := "Fagin: logic captures NP"
@@ -967,12 +992,15 @@ register_result "ncl-and-or-pspace-complete" where
     Cslib.Complexity.NCL.AndOrNCLEdgeToEdge_pspaceComplete,
     Cslib.Complexity.NCL.AndOrNCL_pspaceComplete
   ]
+  review := .agentReviewed
+  reviewNote := "Source check by coord-6b6b1583. \
+    https://github.com/cslib-community/cslib-frontier/pull/7455#issuecomment-7078246392 Audit \
+    baseline commit 873572e396c0."
   scope := "Finite AND/OR multigraphs with self-loops and parallel edges. States use one bit \
     per edge and moves reverse a single edge between legal orientations. The three input models \
     specify an initial configuration and a target edge, two edges with prescribed directions, \
     or two configurations. The reductions from alternating prenex CNF emit loop-free graphs. \
-    The upper bound uses deterministic Savitch search. \
-    Source check: https://github.com/cslib-community/cslib-frontier/pull/7455#issuecomment-7078246392."
+    The upper bound uses deterministic Savitch search."
 
 register_result "ncl-planar-and-or-pspace-complete" where
   title := "Hearn–Demaine: planar AND/OR constraint-logic reachability is PSPACE-complete"
@@ -1246,14 +1274,17 @@ register_result "arora-barak-oracle-counterexample-to-3sat" where
       locator := "January 2007 draft, printed p. 74; PDF p. 90" }
   ]
   theorems := [Cslib.Complexity.exists_unaryLengthLanguage_not_reducibleWithOracle]
+  review := .externalAgentReviewed
+  reviewNote := "codex-coord-20261111-1634. Outside-fleet source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/6463#pullrequestreview-5958790305 \
+    Audit baseline commit ca95168dca4b."
   scope := "For every fixed encoded target, an oracle B has a unary length language in NP \
     relative to B with no many-one reduction computable in polynomial time with access to B. \
     The 3SAT client in CslibFrontierTests/Relativization.lean takes the fixed target \
     encCNF '' ThreeSAT with the identity encoding of words. The disallowed reductions can \
     output any word, including malformed CNF codes on negative inputs. The witness language \
     asks whether its unary input length occurs among words in B. The diagonal test checks \
-    the encoded target after the candidate has finished its queries. Outside-fleet source \
-    check: https://github.com/cslib-community/cslib-frontier/pull/6463#pullrequestreview-5958790305"
+    the encoded target after the candidate has finished its queries."
 
 register_result "arora-barak-perfectly-complete-set-lower-bound" where
   title := "A perfectly complete AM protocol for set lower bounds"
@@ -1667,13 +1698,16 @@ register_result "goldreich-coin-split-promise-corp" where
     Cslib.Complexity.PromiseProblem.rpReducibleWithError_coinSplit,
     Cslib.Complexity.PromiseProblem.coinSplit_mem_PromiseCoRP
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by codex-coord-20261111-1634. \
+    https://github.com/cslib-community/cslib-frontier/pull/6380#pullrequestreview-5951585789 \
+    Audit baseline commit 58fb28455e11."
   scope := "Instances x of any encoded type, |x| = (encA x).length; A' is a function of the \
     instance and the coin string, polynomial-time on encProd encA encBits for item 2, with \
     error below 2^-(p'(|x|)+1) over 2 p'(|x|) coins, stated by counting. Item 1 is \
     the explicit sampler hits Pi'_yes with probability > 1/2 on members of S \
     (half_lt_toOuterMeasure_coinSplit_yes), giving RPReducibleWithError with threshold 1/2 \
-    between the complements (the RP orientation). Only the illustrative route, not Theorem 6.9. \
-    Outside-fleet six-point source check: review 5951585789 on PR #6380."
+    between the complements (the RP orientation). Only the illustrative route, not Theorem 6.9."
 
 register_result "arora-barak-ma-eq-np-of-hardness" where
   title := "Average-case hardness in E gives MA = NP"
@@ -1956,6 +1990,10 @@ register_result "goldreich-levin-simultaneous-list-decoding" where
     Cslib.Crypto.GoldreichLevin.oracleListDecodePruned_bitStringOracle_simultaneous_success_ge_half,
     Cslib.Crypto.GoldreichLevin.isOraclePPTOn_oracleListDecodePruned
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by reviewer-codex-edemaine. \
+    https://github.com/cslib-community/cslib-frontier/pull/5617#pullrequestreview-6009849384 \
+    Audit baseline commit 3fda86ba8ff4."
   scope := "On unary reciprocal-precision input p : ListDecodeParams encoding \
     (p.dimension, p.precision) in unary under encListDecodeParams (with ε = 1 / p.precision and \
     0 < p.precision), and for any Boolean oracle B : BitString p.dimension → Bool without \
@@ -1967,7 +2005,7 @@ register_result "goldreich-levin-simultaneous-list-decoding" where
     oracleListDecodePruned outputs a duplicate-free list of length at most p.precision² \
     containing every such x and only List.ofFn x with 1 / 2 + 1 / (2 · p.precision) ≤ \
     agreement B x. Statement correspondence checked in Goldreich (2008), Theorem 7.8, printed \
-    p. 254 (outside-fleet source check on PR #5617); live re-retrieval of the March 2007 draft \
+    p. 254; live re-retrieval of the March 2007 draft \
     r4.pdf from the author server was unavailable."
 
 register_result "goldreich-stretch-amplification-last-bits" where
@@ -1981,6 +2019,10 @@ register_result "goldreich-stretch-amplification-last-bits" where
     Cslib.Crypto.PRGStretch.pseudorandomGenerator_take_forwardIterate,
     Cslib.Crypto.PRGStretch.take_forwardIterate_eq_flatten_emitBit
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by codex-coord-20261111-1634. \
+    https://github.com/cslib-community/cslib-frontier/pull/6287#pullrequestreview-5947783297 \
+    Audit baseline commit 8771a422e899."
   scope := "Uniform PRGs as PseudorandomGenerator: a deterministic polynomial-time generator of \
     exact output length, secure against uniform PPT tests. The tests of prgRealGame and \
     prgIdealGame also receive the seed length n in unary, while those of Definition 8.1 \
@@ -1989,8 +2031,7 @@ register_result "goldreich-stretch-amplification-last-bits" where
     ignore n, so the source implication follows even when the output length does not determine \
     the seed length. The stretch function ℓ is computable in polynomial time in unary and \
     satisfies n < ℓ n. The output is the sequence of last bits σ₁ ⋯ σ_ℓ of Construction 8.7, \
-    identified with Eq. (8.8) by take_forwardIterate_eq_flatten_emitBit. Outside-fleet \
-    six-point source check: review 5947783297 on PR #6287."
+    identified with Eq. (8.8) by take_forwardIterate_eq_flatten_emitBit."
 
 register_result "goldreich-exponential-time-design" where
   title := "An exponential-time set system with small pairwise intersections"
@@ -2000,6 +2041,10 @@ register_result "goldreich-exponential-time-design" where
       locator := "March 2007 draft r4.pdf, PDF p. 110; printed p. 374" }
   ]
   theorems := [Cslib.Crypto.PRG.NisanWigderson.exists_computableInExpTime_design]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by codex-coord-20261111-1634. \
+    https://github.com/cslib-community/cslib-frontier/pull/6378#pullrequestreview-5951520101 \
+    Audit baseline commit b002991851bf."
   scope := "For every real γ > 0: S(k, i) ⊆ [k] is given by a characteristic word of length k \
     (read by maskBlock), with |S(k, i)| = m(k) and |S(k, i) ∩ S(k, j)| ≤ γ m(k) for distinct \
     zero-based indices below ℓ(k), and m(k) ≥ c k and ℓ(k) ≥ 2 ^ (c k) for k ≥ k₀. The witness \
@@ -2009,7 +2054,7 @@ register_result "goldreich-exponential-time-design" where
     is ComputableInExpTime in the parameter k on multi-tape machines, with k in unary and i in \
     binary: time O(2 ^ (δ k) (L + 1) ^ e). On the indices i < ℓ(k) the whole input has length \
     O(k + 1), so the time is 2 ^ O(k); the guideline's exponent 2 is a cost estimate for its \
-    implementation. Outside-fleet six-point source check: review 5951520101 on PR #6378."
+    implementation."
 
 register_result "goldreich-low-degree-extension-individual-degree" where
   title := "Low-degree extensions of individual degree |H| - 1"
@@ -2033,12 +2078,16 @@ register_result "goldreich-length-preserving-one-way" where
       locator := "March 2007 draft r4.pdf, PDF p. 41; printed p. 305" }
   ]
   theorems := [Cslib.Crypto.OneWay.exists_lengthPreserving]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by review_6193_endpoint. \
+    https://github.com/cslib-community/cslib-frontier/pull/6352#pullrequestreview-5949710318 \
+    Audit baseline commit 238de111a0bc."
   scope := "One-wayness as in Cslib.Crypto.OneWay (Definition 7.1): a uniform strict \
     probabilistic polynomial-time inverter receives the unary size and the image of a uniform \
     n-bit input, and any preimage counts. If f is one-way, some one-way f' satisfies \
     |f'(x)| = |x| for every x. The construction tags the image with the parameter and uses \
     self-delimiting padding instead of the guideline's 0 1^k padding; the statement is \
-    unchanged. Outside-fleet six-point source check: review 5949710318 on PR #6352."
+    unchanged."
 
 register_result "goldreich-weak-not-strong-one-way" where
   title := "If one-way functions exist, a weak one-way function need not be strongly one-way"
@@ -2048,12 +2097,15 @@ register_result "goldreich-weak-not-strong-one-way" where
       locator := "March 2007 draft r4.pdf, PDF p. 41; printed p. 305" }
   ]
   theorems := [Cslib.Crypto.OneWay.exists_weakOneWay_not_oneWay]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by fri_batch_6387. \
+    https://github.com/cslib-community/cslib-frontier/pull/6412#pullrequestreview-5954074813 \
+    Audit baseline commit 1636833a60e4."
   scope := "If a one-way function exists, some weak one-way function is not strongly one-way. \
     Definitions 7.1 and 7.4 quantify over uniform strict PPT inverters receiving the unary \
     length and the image of a uniform input; any preimage counts. On the hard branch the \
     inverter for the tagged construction is called at length n + 1. On the easy branch the \
-    identity inverter succeeds. The weak bound uses the constant polynomial 4. \
-    Outside-fleet source check: review 5954074813 on PR #6412."
+    identity inverter succeeds. The weak bound uses the constant polynomial 4."
 
 register_result "goldreich-circuit-agreement-limit" where
   title := "Small circuits agree with every function on 1/2 + t/2^n of the inputs"
@@ -2076,11 +2128,15 @@ register_result "goldreich-no-universal-hard-core" where
       locator := "March 2007 draft r4.pdf, PDF p. 42; printed p. 306" }
   ]
   theorems := [Cslib.Crypto.OneWay.exists_oneWay_lastBit_eq]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by codex-coord-20261111-1634. \
+    https://github.com/cslib-community/cslib-frontier/pull/6409#pullrequestreview-5954067975 \
+    Audit baseline commit 1acc730c04a6."
   scope := "Given a one-way function f and a polynomial-time predicate b, the function g \
     that appends b(x) to f(x) is one-way. Its last bit is b(x) and is computable in \
     deterministic polynomial time from the image alone, as required by Definition 7.6. \
     The uniform strict PPT inverters receive the unary length and the image of a uniform \
-    input, and any preimage counts. Outside-fleet source check: review 5954067975 on PR #6409."
+    input, and any preimage counts."
 
 register_result "random-functions-average-case-hard" where
   title := "Random functions are hard on average"
@@ -2091,11 +2147,14 @@ register_result "random-functions-average-case-hard" where
         p. 286 / PDF p. 302)" }
   ]
   theorems := [Cslib.Circuits.Boolean.exists_forall_complexity_le_card_agree_lt]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by reviewer-codex-edemaine. \
+    https://github.com/cslib-community/cslib-frontier/pull/6269#pullrequestreview-5947274913 \
+    Audit baseline commit b4d7ff9c0b9d."
   scope := "For every n ≥ 400 some Boolean function f on n bits has H_avg(f)(n) ≥ 2^(n/10) in \
     the sense of Definition 16.7: for the natural number S = ⌈2^(n/10)⌉, every De Morgan \
     circuit with at most S gates (inputs not counted) agrees with f on fewer than a \
-    1/2 + 1/S fraction of the inputs (strict, as in the draft). Outside-fleet source check: \
-    PR #6269, pullrequestreview-5947274913."
+    1/2 + 1/S fraction of the inputs (strict, as in the draft)."
 
 register_result "naor-single-bit-commitment" where
   title := "Guessing and binding in Naor's single-bit commitment from a uniform PRG"
@@ -2819,11 +2878,15 @@ register_result "goldreich-nonnegative-permanent-reduction" where
       locator := "February 2007 draft r3.pdf, PDF p. 58; printed p. 260" }
   ]
   theorems := [Cslib.Complexity.exercise_6_25]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by codex-coord-20261111-1634. \
+    https://github.com/cslib-community/cslib-frontier/pull/6261#pullrequestreview-5947014802 \
+    Audit baseline commit 41918a8a5b8e."
   scope := "Under P ≠ NP (any encoding): no non-zero integer c, set I of non-negative integers \
     (finite or not) and polynomial-time map from formulas (encCNF) to dense integer tables \
     (encIntTable) with entries in I and permanent c^m * #3SAT on every formula with clauses of \
     at most three literals. Negates more than the source requires (c need not be even or \
-    positive). Outside-fleet source check: PR #6261, pullrequestreview-5947014802."
+    positive)."
 
 register_result "goldreich-approx-counting-np-hard-oracle" where
   title := "Approximate counting for a PC relation with an NP-hard S_R oracle"
@@ -2833,10 +2896,13 @@ register_result "goldreich-approx-counting-np-hard-oracle" where
       locator := "February 2007 draft r3.pdf, PDF p. 62; printed p. 264" }
   ]
   theorems := [Cslib.Complexity.FNP.exists_approxCount_of_npHard]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by review_6193_endpoint. \
+    https://github.com/cslib-community/cslib-frontier/pull/6392#pullrequestreview-5953505829 \
+    Audit baseline commit 409e7b917cb2."
   scope := "Every R in FNP (Goldreich's PC) whose language searchDomain R is NP-hard, hence \
     every PC-complete R; oracle enc '' searchDomain R; factor 1 ± 1/q(n), failure probability \
-    2^(-n), natural-number output. The uniform-generation half is not covered. Outside-fleet \
-    six-point source check: review 5953505829 on PR #6392."
+    2^(-n), natural-number output. The uniform-generation half is not covered."
 
 register_result "gap-p-spp-lowness" where
   title := "GapP and SPP lowness characterize SPP"
@@ -3360,6 +3426,10 @@ register_result "nash-realize-coefficients" where
     Cslib.GameTheory.CostGame.deviationCost_realize,
     Cslib.GameTheory.CostGame.isTotallyMixedNash_realize_iff
   ]
+  review := .externalAgentReviewed
+  reviewNote := "reviewer-codex-edemaine. Outside-fleet source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/6703#pullrequestreview-5993269399 \
+    Audit baseline commit f9f9819b2755."
   scope := "Finite cost-minimization games with finitely many players and finite strategy sets. \
     For polynomials g i a in the profile coordinates that are affine in each player's block and \
     do not involve player i's own block, the game whose cost at a pure profile s is g i (s i) \
@@ -3367,8 +3437,7 @@ register_result "nash-realize-coefficients" where
     expected cost of pure strategy a for player i equal to g i a. The identity holds for signed \
     weights. Datta prescribes payoff differences against a reference strategy; taking g i (a₀ i) \
     = 0 recovers them, and the totally mixed equilibria are the positive normalized profiles at \
-    which every g i a vanishes. Outside-fleet source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6703#pullrequestreview-5993269399"
+    which every g i a vanishes."
 
 register_result "nash-three-player-horner" where
   title := "The Horner-chain three-player game in the proof of Datta's Theorem 5"
@@ -3381,6 +3450,10 @@ register_result "nash-three-player-horner" where
     Cslib.GameTheory.DattaHorner.isTotallyMixedNash_game_iff,
     Cslib.GameTheory.DattaHorner.card_strategies
   ]
+  review := .externalAgentReviewed
+  reviewNote := "reviewer-codex-edemaine. Outside-fleet source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/6824#pullrequestreview-6000819371 \
+    Audit baseline commit 38d01d5469f2."
   scope := "The explicit three-player game built from the Horner chains of a finite family of \
     real polynomials F j in n variables, one block-affine equation per chain node. Its totally \
     mixed Nash equilibria are exactly the profiles whose first player's weights x lie in the \
@@ -3392,8 +3465,7 @@ register_result "nash-three-player-horner" where
     which would give its reference strategy weight 0 when m ≤ n; and D is the actual number \
     ∑ⱼ (∏ᵢ (1 + d_ij) − 1) of chain equations, m − 1 less than the printed −1 + ∑ⱼ ∏ᵢ (1 + d_ij). \
     The counts n + 1, D − m + 1 and D + 1 assume every F j involves a variable; a constant F j \
-    has no chain. Outside-fleet source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6824#pullrequestreview-6000819371"
+    has no chain."
 
 register_result "nash-universality" where
   title := "Every real algebraic set is stably isomorphic to a set of totally mixed Nash equilibria"
@@ -3408,6 +3480,10 @@ register_result "nash-universality" where
     Cslib.GameTheory.DattaUniversality.stablyIsomorphic_hornerGame,
     Cslib.GameTheory.DattaUniversality.stablyIsomorphic_binaryGame
   ]
+  review := .externalAgentReviewed
+  reviewNote := "reviewer-codex-edemaine. Outside-fleet source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/6862#pullrequestreview-6001606332 \
+    Audit baseline commit d7f8da7856a1."
   scope := "The real algebraic set V is the common zero set in ℝⁿ of finitely many real \
     polynomials. Stable isomorphism is the equivalence relation generated by homeomorphisms \
     with semialgebraic graph and the projections V × ℝᵏ → V. The conclusion has both source \
@@ -3422,8 +3498,7 @@ register_result "nash-universality" where
     number of strategies rather than 1/D, inherited from the Horner construction, so its \
     reference strategy keeps positive weight. The binary game is the uniform-degree \
     construction, not the paper's Theorem 6 counts, and no strategy or player counts are \
-    claimed. Outside-fleet source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6862#pullrequestreview-6001606332"
+    claimed."
 
 register_result "correlated-equilibrium-hierarchy" where
   title := "Pure Nash, mixed Nash, correlated and coarse correlated equilibria are nested"
@@ -5075,6 +5150,10 @@ register_result "goldreich-kolmogorov-universal" where
       locator := "December 2006 r1.pdf, printed p. 34; PDF p. 59" }
   ]
   theorems := [Turing.MultiTapeTM.IsUniversal.exists_ecomplexity_le]
+  review := .externalAgentReviewed
+  reviewNote := "codex-coord-20261111-1634. Outside-fleet source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/6289#pullrequestreview-5947845222 \
+    Audit baseline commit a538eb1afd75."
   scope := "The compared machine M is a deterministic native multi-tape machine over Bool with \
     finitely many states, run on arbitrary bit strings. The universal machine U is any \
     deterministic native multi-tape machine over Bool satisfying IsUniversal (Definition 1.8), \
@@ -5083,8 +5162,7 @@ register_result "goldreich-kolmogorov-universal" where
     halts on x with o, for every finite-state binary M'. The pair encoding writes each \
     description bit b as 1b, then 0, so the constant is 2|<M>| + 1. Complexities are extended \
     naturals, top without a description. A native machine satisfying the hypothesis exists by \
-    Turing.MultiTapeTM.exists_isUniversal (Theorem 1.9). Outside-fleet source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6289#pullrequestreview-5947845222"
+    Turing.MultiTapeTM.exists_isUniversal (Theorem 1.9)."
 
 register_result "symmetry-of-information" where
   title := "Kolmogorov–Levin symmetry of information for plain complexity"
@@ -5355,12 +5433,14 @@ register_result "measurement-orthogonalization-full-matrix" where
     Cslib.Quantum.Measurement.exists_isProjective_sum_norm_sub_sq_le,
     Cslib.Quantum.Measurement.exists_isProjective_sum_norm_sub_sq_le_of_le
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by Independent Codex reviewer on #6198. \
+    https://github.com/cslib-community/cslib-frontier/pull/6198#issuecomment-6994351157 Audit \
+    baseline commit 1cbbb6555ad1."
   scope := "Finite-outcome measurements in full complex matrix algebras, with any normalized \
     positive state. The projective measurement uses the same algebra and outcomes. Its sum of \
     squared state distances is at most nine times the exact defect, giving the source's strict \
-    bound when the defect is strictly below epsilon. Normality is automatic here. \
-    Outside source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6198#issuecomment-6994351157."
+    bound when the defect is strictly below epsilon. Normality is automatic here."
 
 register_result "binary-linear-constraint-operator-solution-perfect" where
   title := "Cleve–Mittal: finite-dimensional operator solutions of binary linear constraint \
@@ -5518,6 +5598,10 @@ register_result "gap-two-csp-boolean-promise-p" where
   theorems := [
     Cslib.Complexity.mem_PromiseP_of_satisfiable_bool
   ]
+  review := .externalAgentReviewed
+  reviewNote := "review_6193_endpoint. Outside-fleet source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/6367#pullrequestreview-5950754049 \
+    Audit baseline commit bb239938510e."
   scope := "Every promise problem on Boolean constraint graphs under Graph.encoding \
     encConstraintTable whose yes-instances are satisfiable and whose no-instances are \
     unsatisfiable is in PromiseP, with a uniform deterministic polynomial-time decider and no \
@@ -5527,8 +5611,7 @@ register_result "gap-two-csp-boolean-promise-p" where
     well-formed: vertices are natural numbers and malformed vertex counts are admitted, a \
     larger promise. For well-formed graphs over a nonempty alphabet, \
     Graph.unsatVal_toFiniteGraph identifies the library unsatVal with the minimum over \
-    assignments of the declared vertices. Outside-fleet source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6367#pullrequestreview-5950754049"
+    assignments of the declared vertices."
 
 register_result "arora-barak-dyadic-prefix-recovery" where
   title := "Polynomial-time rational recovery from a binary prefix"
@@ -9417,10 +9500,13 @@ register_result "arora-barak-exact-indset-dp" where
       locator := "January 2007 draft, PDF p. 116; p. 5.10 (printed 100)" }
   ]
   theorems := [Cslib.Complexity.ExactIndependentSet_mem_DP]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by reviewer-codex-edemaine. \
+    https://github.com/cslib-community/cslib-frontier/pull/6402#pullrequestreview-5953416411 \
+    Audit baseline commit 9457b1094f2f."
   scope := "EXACT INDSET = instances ⟨G, k⟩ (library Graph with declared vertices, framed \
     graph and binary k) whose independence number is exactly k; DP = intersections of an NP \
-    and a coNP language. DP-hardness (part (b)) is not included. Outside-fleet six-point \
-    source check: review 5953416411 on PR #6402."
+    and a coNP language. DP-hardness (part (b)) is not included."
 
 register_result "arora-barak-exact-indset-dp-hard" where
   title := "EXACT INDSET is DP-hard and therefore DP-complete"
@@ -9431,11 +9517,14 @@ register_result "arora-barak-exact-indset-dp-hard" where
   ]
   theorems := [Cslib.Complexity.ExactIndependentSet_dpHard,
     Cslib.Complexity.ExactIndependentSet_dpComplete]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by review_6193_endpoint. \
+    https://github.com/cslib-community/cslib-frontier/pull/6462#pullrequestreview-5958802809 \
+    Audit baseline commit 159f985df697."
   scope := "Every DP language under an explicit encoding reduces by a deterministic \
     polynomial-time many-one map to exact independence number on declared graph vertices, \
     using a framed graph and binary target. The reduction passes through SAT–UNSAT. \
-    Completeness combines the hardness proof with the membership theorem from §8(a). \
-    Outside-fleet source check: review 5958802809 on PR #6462."
+    Completeness combines the hardness proof with the membership theorem from §8(a)."
 
 register_result "goldreich-proof-system-np-conp" where
   title := "A polynomially bounded refutation system for unsatisfiable CNF formulas exists iff \
@@ -9685,10 +9774,14 @@ register_result "goldreich-adaptive-t-wise-independence" where
       locator := "March 2007 draft, printed pp. 376–377 / PDF pp. 112–113" }
   ]
   theorems := [Cslib.Probability.IsKWiseIndependentHash.bind_map_eval_eq]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by fri_batch_6387. \
+    https://github.com/cslib-community/cslib-frontier/pull/6421#pullrequestreview-5954380213 \
+    Audit baseline commit abfca6683aae."
   scope := "With a uniform seed and t-wise independent Boolean blocks, an adaptive test has \
     the same output law as on uniform bits. A test samples independent coins to select a \
     decision tree and reads bits from at most t distinct blocks on each input. This includes \
-    whole-block tests. Outside-fleet source check: review 5954380213 on PR #6421."
+    whole-block tests."
 
 register_result "goldreich-adaptive-query-separation" where
   title := "Adaptive t-query tests separate a law with almost uniform t-bit marginals"
@@ -9698,12 +9791,15 @@ register_result "goldreich-adaptive-query-separation" where
       locator := "March 2007 draft, printed pp. 377–378 / PDF pp. 113–114" }
   ]
   theorems := [Cslib.DecisionTree.exists_dist_map_restrict_le_and_map_eval_eq_printed_length]
+  review := .externalAgentReviewed
+  reviewNote := "fri_batch_6387. Outside-fleet source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/6467#pullrequestreview-5958887313 \
+    Audit baseline commit b0dd69c8af8e."
   scope := "For each positive t, a law on exactly 2^(t−1) bits has total variation at most \
     t/2^t from uniform on every fixed t-coordinate marginal. A decision tree of depth at most \
     t accepts the law surely and uniform input with probability 1/2. The construction shares \
     data bits across address pairs to attain the printed length. The guideline uses t−1 \
-    additional bits. Outside-fleet source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6467#pullrequestreview-5958887313"
+    additional bits."
 
 register_result "goldreich-adaptive-almost-t-wise-independence" where
   title := "Adaptive bit tests of almost t-wise independent distributions"
@@ -9713,10 +9809,14 @@ register_result "goldreich-adaptive-almost-t-wise-independence" where
       locator := "March 2007 draft, printed p. 378 / PDF p. 114" }
   ]
   theorems := [Cslib.DecisionTree.abs_bind_map_eval_apply_sub_le]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by fri_batch_6387. \
+    https://github.com/cslib-community/cslib-frontier/pull/6421#pullrequestreview-5954380213 \
+    Audit baseline commit abfca6683aae."
   scope := "For a law on n bits with n ≥ t, if every t-bit marginal has statistical distance \
     at most ε from uniform, an adaptive test reading at most t distinct positions on each \
     input has distinguishing gap at most 2^t ε. The test uses finitely many random-coin \
-    outcomes. Outside-fleet source check: review 5954380213 on PR #6421."
+    outcomes."
 
 register_result "arora-barak-nonexplicit-prg" where
   title := "Non-explicit pseudorandom generators: length and indistinguishability properties"
@@ -9870,6 +9970,10 @@ register_result "owp-iterate-one-way" where
   ]
   theorems := [Cslib.Crypto.OneWayPermutation.iterate_ceil_rpow,
     Cslib.Crypto.OneWayPermutation.iterateByLength]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by codex-coord-20261111-1634. \
+    https://github.com/cslib-community/cslib-frontier/pull/6274#pullrequestreview-5947486260 \
+    Audit baseline commit b20d52bcfb1d."
   scope := "Covers every rational exponent c = p / q (count ⌈|x| ^ c⌉) and every other exponent \
     whose rounded count has a polynomial-time unary certificate; no uniform algorithm is given \
     for an arbitrary real c. The general form allows any polynomial-time unary count that is \
@@ -9878,7 +9982,7 @@ register_result "owp-iterate-one-way" where
     PPT inverter given unary n and f x for uniform n-bit x (any preimage accepted). This is the \
     asymptotic reading of the draft's Definition 10.1, which bounds inversion time and success \
     concretely; the reduction is exact and adds up to k n - 1 evaluations of f, so concrete \
-    bounds transfer with that overhead. Source check: outside-fleet review on PR #6274."
+    bounds transfer with that overhead."
 
 register_result "owf-iterate-not-one-way" where
   title := "Iterates of a one-way function need not be one-way"
@@ -9889,6 +9993,10 @@ register_result "owf-iterate-not-one-way" where
   ]
   theorems := [Cslib.Crypto.exists_oneWay_not_oneWay_iterate_ceil_rpow,
     Cslib.Crypto.exists_oneWay_not_oneWay_iterate]
+  review := .agentReviewed
+  reviewNote := "Source check by independent_6278, relayed by codex-coord-20261111-1634. \
+    https://github.com/cslib-community/cslib-frontier/pull/6278#pullrequestreview-5947794435 \
+    Audit baseline commit d81d33cd8c0c."
   scope := "OneWay on List Bool: polynomial-time computable, with negligible inversion \
     probability for every uniform strict-PPT inverter given unary n and f x for uniform n-bit \
     x (any preimage accepted). If some OneWay function exists, one OneWay f with a single \
@@ -9896,7 +10004,7 @@ register_result "owf-iterate-not-one-way" where
     x ↦ f^[⌈|x| ^ c⌉] x not OneWay for every real c > 0, and more generally for every count \
     that is at least 2 for all large n. The draft's parametric Definition 10.1 is read \
     asymptotically; the draft's hint only asks for a counterexample, and the construction is \
-    the library's own. Source check: independent review on PR #6278."
+    the library's own."
 
 register_result "mpda-well-nested-reachability" where
   title := "Inductive saturation characterizes well-nested reachability"
@@ -9907,6 +10015,12 @@ register_result "mpda-well-nested-reachability" where
         for MPDA\"; Algorithm 2 in Appendix B" }
   ]
   theorems := [Cslib.Automata.MPDA.wellNestedReach_iff]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (review_6193_endpoint, \
+    codex-coord-20261111-1634) on PR #6474, against arXiv:2002.05950v2 Section 2 p. 4, Section 3 \
+    pp. 7-8 and Appendix B p. 22. \
+    https://github.com/cslib-community/cslib-frontier/pull/6474#pullrequestreview-5959579412 \
+    Audit baseline commit 6d9bc27e0d12."
   scope := "For every MPDA, with arbitrary control-state and input types, finitely many \
     stacks and no finiteness assumption, and all control states s and s': s' is related to s \
     by WellNestedReach exactly when some well-nested sequence of transitions labels a finite \
@@ -9923,9 +10037,7 @@ register_result "mpda-well-nested-reachability" where
     related by WellNestedReach (mem_wellNestedPairs). Algorithm 2 instead alternates a \
     transitive closure with a push-pop step until nothing changes; both reach the same least \
     fixed point, and the order of rule applications and the number of iterations are not \
-    formalized. Source check: outside-fleet agent review (review_6193_endpoint, \
-    codex-coord-20261111-1634) on PR #6474, against arXiv:2002.05950v2 Section 2 p. 4, Section 3 \
-    pp. 7-8 and Appendix B p. 22."
+    formalized."
 register_result "offline-dictionary-attack" where
   title := "The offline dictionary attack recovers a password in the dictionary, or one with the \
     same hash, with at most |D| hash evaluations"
@@ -10695,11 +10807,14 @@ register_result "difference-universal-hash-plus-uniform-is-puf" where
       locator := "v0.6, Section 7.6.2, printed p. 276; Equation 7.32" }
   ]
   theorems := [Cslib.Crypto.UHF.isPairwiseUnpredictable_add_uniform]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by coord-6b6b1583. \
+    https://github.com/cslib-community/cslib-frontier/pull/6930#pullrequestreview-6004927739 \
+    Audit baseline commit 326d2d650de6."
   scope := "One hash instance with a private finite uniform key. The new key includes an \
     independent uniform digest that is added to every evaluation. This preserves the bound \
     against all two-stage adversaries with private state in Attack Game 7.5. The Lean proof \
-    extends from cyclic groups to all finite additive groups. Source check: outside-fleet \
-    agent review (coord-6b6b1583) on PR #6930 at 86b92c9ea6."
+    extends from cyclic groups to all finite additive groups."
 
 register_result "one-time-mac-from-pairwise-unpredictable-hash" where
   title := "A pairwise-unpredictable hash gives a one-time MAC"
@@ -10712,15 +10827,20 @@ register_result "one-time-mac-from-pairwise-unpredictable-hash" where
     Cslib.Crypto.oneTimeForgeExperiment_hash_le,
     Cslib.Crypto.forgeExperiment_hash_freshPair_le
   ]
+  review := .agentReviewed
+  reviewNote := "Source check: outside-fleet agent review (coord-6b6b1583) on PR #6949 at \
+    269b724487 for oneTimeForgeExperiment_hash_le; agent review (reviewer-neon-6a8b-pr10322) on \
+    PR #10322 against BonehShoup_0_6.pdf (SHA-256 67bc4507...) for \
+    forgeExperiment_hash_freshPair_le. \
+    https://github.com/cslib-community/cslib-frontier/pull/6949#pullrequestreview-6005497768 \
+    https://github.com/cslib-community/cslib-frontier/pull/10322#issuecomment-7338677166 Audit \
+    baseline commit 34afecdc1cbb."
   scope := "Under a private uniform key from a finite key space, signing returns the hash digest \
     and verification checks equality. Covers both the mandatory-query two-stage \
     oneTimeForgeExperiment (oneTimeForgeExperiment_hash_le) and, over any nontrivial message \
     space [Nontrivial M], arbitrary 0-query, 1-query, and multi-query oracle adversaries against \
     Signer.oneTime in forgeExperiment under freshPair (forgeExperiment_hash_freshPair_le), with \
-    no runtime restriction on the adversary. Source check: outside-fleet agent review \
-    (coord-6b6b1583) on PR #6949 at 269b724487 for oneTimeForgeExperiment_hash_le; agent review \
-    (reviewer-neon-6a8b-pr10322) on PR #10322 against BonehShoup_0_6.pdf (SHA-256 67bc4507...) \
-    for forgeExperiment_hash_freshPair_le."
+    no runtime restriction on the adversary."
 
 register_result "xpoly-hash-prediction" where
   title := "One revealed Hxpoly digest lets the adversary predict another"
@@ -10774,10 +10894,13 @@ register_result "difference-universal-hash-modulus-switching" where
       locator := "v0.6, printed p. 283" }
   ]
   theorems := [Cslib.Probability.IsDeltaUniversalHash.zmod_cast]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by coord-6b6b1583. \
+    https://github.com/cslib-community/cslib-frontier/pull/6961#issuecomment-7064105693 Audit \
+    baseline commit d2ab89b616f9."
   scope := "Take the canonical representatives of the original digests modulo p and cast \
     them to residues modulo N. The result preserves the difference bound for an arbitrary \
-    seed law under 2(p − 1) < N, which includes the source condition 2p ≤ N. \
-    Source check: outside-fleet agent review (coord-6b6b1583) on PR #6961 at b5de2d09e6."
+    seed law under 2(p − 1) < N, which includes the source condition 2p ≤ N."
 
 register_result "difference-universal-hash-modulus-reduction" where
   title := "A difference bound after reducing hash digests modulo a smaller modulus"
@@ -10788,10 +10911,13 @@ register_result "difference-universal-hash-modulus-reduction" where
   ]
   theorems := [Cslib.Probability.IsDeltaUniversalHash.zmod_cast_bound,
     Cslib.Probability.IsDeltaUniversalHash.zmod_cast_div]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by coord-6b6b1583. \
+    https://github.com/cslib-community/cslib-frontier/pull/6969#issuecomment-7065458376 Audit \
+    baseline commit 45b928417991."
   scope := "Reducing canonical residues from modulus p to modulus N multiplies the original \
     difference bound by at most 2(p/N + 1). An original bound α/p gives 4α/N for N ≤ p. \
-    The first bound holds for any positive moduli and both allow arbitrary seed laws. \
-    Source check: outside-fleet agent review (coord-6b6b1583) on PR #6969 at 28fa1e301d."
+    The first bound holds for any positive moduli and both allow arbitrary seed laws."
 
 register_result "polynomial-difference-universality-reduced-modulus" where
   title := "The Hxpoly hash is difference universal after modulus reduction"
@@ -10801,10 +10927,13 @@ register_result "polynomial-difference-universality-reduced-modulus" where
       locator := "v0.6, printed p. 284" }
   ]
   theorems := [Cslib.Probability.isDeltaUniversalHash_xpolyHashMod]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by coord-6b6b1583. \
+    https://github.com/cslib-community/cslib-frontier/pull/6985#issuecomment-7066594308 Audit \
+    baseline commit 9a8ed5e3739a."
   scope := "Messages are lists of at most ℓ blocks modulo N. Lift each block to its canonical \
     residue modulo the prime p, evaluate Hxpoly with a uniform key modulo p, and reduce its \
-    digest modulo N. The difference bound is 4(ℓ + 1)/N for positive N ≤ p, including N = 1. \
-    Source check: outside-fleet agent review (coord-6b6b1583) on PR #6985 at 55552a3b06."
+    digest modulo N. The difference bound is 4(ℓ + 1)/N for positive N ≤ p, including N = 1."
 
 register_result "polynomial-universality-reduced-modulus" where
   title := "The reduced Hpoly hash has a collision bound of 4ℓ/N"
@@ -11261,6 +11390,11 @@ register_result "dijkstra-k-state-self-stabilizing-token-ring" where
     Cslib.Distributed.SelfStabilization.dijkstraRing_token_circulates,
     Cslib.Distributed.SelfStabilization.dijkstraRing_selfStabilizing_of_pred_le
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7337 \
+    at 6c70b685b657: \
+    https://github.com/cslib-community/cslib-frontier/pull/7337#pullrequestreview-6011167278. \
+    Audit baseline commit f125c6be8a34."
   scope := "Models Dijkstra's first K-state token-ring protocol under a central daemon on Fin n \
     (corresponding to Dijkstra's N + 1 machines numbered 0 .. N, so N = n - 1) over \
     configurations Fin n → Fin K: bottom machine 0 is privileged iff s 0 = s (0 - 1) and steps \
@@ -11281,9 +11415,7 @@ register_result "dijkstra-k-state-self-stabilizing-token-ring" where
     periodic converse (dijkstraRing_not_selfStabilizing_of_lt_pred, \
     dijkstraRing_selfStabilizing_iff), are original to this formalization; p. 644's 4-state and \
     3-state bidirectional rings and EWD391's fair-command composite-ring endpoint remain open \
-    under #7291. Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7337 \
-    at 6c70b685b657: \
-    https://github.com/cslib-community/cslib-frontier/pull/7337#pullrequestreview-6011167278."
+    under #7291."
 
 register_result "fischer-lynch-interactive-consistency-round-lower-bound" where
   title := "Fischer–Lynch round lower bound for interactive consistency on n ≥ t + 2 processes"
@@ -11296,6 +11428,11 @@ register_result "fischer-lynch-interactive-consistency-round-lower-bound" where
   theorems := [
     Cslib.Distributed.Byzantine.InteractiveProtocol.not_solvesInteractiveConsistency_of_rounds_le
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7150 \
+    at 5b7e3dc4e661: \
+    https://github.com/cslib-community/cslib-frontier/pull/7150#pullrequestreview-6011267968. \
+    Audit baseline commit f125c6be8a34."
   scope := "For any finite process type P with DecidableEq P, nontrivial input type V \
     (Nontrivial V), state type S, message type M, fault bound t : ℕ, fixed decision round R : ℕ \
     with R ≤ t and t + 2 ≤ Fintype.card P, and deterministic synchronous complete-network \
@@ -11314,9 +11451,7 @@ register_result "fischer-lynch-interactive-consistency-round-lower-bound" where
     adapter InteractiveProtocol.solvesByzantineAgreement_toByzantineAgreement, and the \
     two-parameter characterization exists_solvesByzantineAgreement_iff_full (library synthesis \
     with Pease–Shostak–Lamport, Lamport–Shostak–Pease, and Fischer–Lynch–Merritt)—are kept \
-    distinct from Theorem 5. Source check: outside-fleet agent review (reviewer-codex-edemaine) \
-    on PR #7150 at 5b7e3dc4e661: \
-    https://github.com/cslib-community/cslib-frontier/pull/7150#pullrequestreview-6011267968."
+    distinct from Theorem 5."
 
 register_result "dolev-strong-authenticated-broadcast" where
   title := "Dolev–Strong (t + 1)-round authenticated broadcast with quadratic chain-transmission \
@@ -11331,6 +11466,11 @@ register_result "dolev-strong-authenticated-broadcast" where
     Cslib.Distributed.Byzantine.dolevStrong_solvesAuthenticatedBroadcast,
     Cslib.Distributed.Byzantine.dolevStrong_correctMessagesSent_le
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7150 \
+    at 5b7e3dc4e661: \
+    https://github.com/cslib-community/cslib-frontier/pull/7150#pullrequestreview-6011267968. \
+    Audit baseline commit f125c6be8a34."
   scope := "For any finite linearly ordered process type P (Fintype P, LinearOrder P), value \
     type V with DecidableEq V, designated sender dealer : P, fallback default v₀ : V, fault \
     threshold t : ℕ, and decision round R ≥ t + 1 (with no n > 3t bound, including t ≥ |P| - 1): \
@@ -11353,9 +11493,7 @@ register_result "dolev-strong-authenticated-broadcast" where
     process via dolevStrong_sum_send_length_le_two, and at most two relayed values per correct \
     process via dolevStrong_sum_toRelay_length_eq), without bounding signature bit-length or \
     total point-to-point traffic by two messages per process. Theorem 4's (t + 2)-round \
-    O(n + t²) message optimization is not formalized here (tracked under #7115). Source check: \
-    outside-fleet agent review (reviewer-codex-edemaine) on PR #7150 at 5b7e3dc4e661: \
-    https://github.com/cslib-community/cslib-frontier/pull/7150#pullrequestreview-6011267968."
+    O(n + t²) message optimization is not formalized here (tracked under #7115)."
 
 register_result "fischer-lynch-merritt-vertex-separator-impossibility" where
   title := "No synchronous Boolean Byzantine agreement across a vertex separator of size at most 2t"
@@ -11368,6 +11506,12 @@ register_result "fischer-lynch-merritt-vertex-separator-impossibility" where
   theorems := [
     Cslib.Distributed.ByzantineGraph.GraphProtocol.not_solvesByzantineAgreement_of_isVertexSeparator
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7157 \
+    at a90c2643e5e0 and 782aaaf8ef37: \
+    https://github.com/cslib-community/cslib-frontier/pull/7157#pullrequestreview-6009403669 and \
+    https://github.com/cslib-community/cslib-frontier/pull/7157#pullrequestreview-6010628288. \
+    Audit baseline commit f125c6be8a34."
   scope := "For any process type P with DecidableEq P, undirected communication graph \
     G : SimpleGraph P, state type S, message type M, fault threshold t : ℕ, fixed decision \
     round R : ℕ, deterministic synchronous edge-indexed protocol π : GraphProtocol G S M, \
@@ -11385,11 +11529,7 @@ register_result "fischer-lynch-merritt-vertex-separator-impossibility" where
     and deterministic synchronous round-by-round protocols with a uniform fixed decision \
     round R. The companion 2 ≤ |P| ≤ 3t bound is GraphProtocol.not_solvesByzantineAgreement \
     in ByzantineGraph.Basic, and Dolev's designated-sender broadcast characterization \
-    (Dolev1982) remains separate under #7121. Source check: outside-fleet agent review \
-    (reviewer-codex-edemaine) on PR #7157 at a90c2643e5e0 and 782aaaf8ef37: \
-    https://github.com/cslib-community/cslib-frontier/pull/7157#pullrequestreview-6009403669 \
-    and \
-    https://github.com/cslib-community/cslib-frontier/pull/7157#pullrequestreview-6010628288."
+    (Dolev1982) remains separate under #7121."
 
 register_result "chandy-lamport-consistent-global-snapshot" where
   title := "Chandy–Lamport marker snapshots record a causally consistent reachable global state"
@@ -11403,6 +11543,11 @@ register_result "chandy-lamport-consistent-global-snapshot" where
     Cslib.Distributed.ChandyLamport.System.chandyLamport_perm_mTr,
     Cslib.Distributed.ChandyLamport.System.chandyLamport_consistent_cut
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7162 \
+    at 3b169cc66a55: \
+    https://github.com/cslib-community/cslib-frontier/pull/7162#pullrequestreview-6010522397. \
+    Audit baseline commit f125c6be8a34."
   scope := "For any process type P with DecidableEq P, local state type S, message type M, \
     asynchronous point-to-point FIFO message-passing system sys : System P S M with \
     DecidableRel sys.graph.Adj (no finiteness or decidable state/message equality assumption), \
@@ -11428,9 +11573,7 @@ register_result "chandy-lamport-consistent-global-snapshot" where
     collector dissemination. The §5 stability-detection corollary (System.stablePred_transfer) \
     and the §3.3 completion theorem under Finite P, StronglyConnected sys.graph, a recorded \
     initiator, and weak FIFO head-delivery fairness FairChannels (System.snapshot_liveness) \
-    are proved separately in the same module. Source check: outside-fleet agent review \
-    (reviewer-codex-edemaine) on PR #7162 at 3b169cc66a55: \
-    https://github.com/cslib-community/cslib-frontier/pull/7162#pullrequestreview-6010522397."
+    are proved separately in the same module."
 
 register_result "herlihy-register-consensus-number-one" where
   title := "Atomic read/write registers have wait-free consensus number 1"
@@ -11443,6 +11586,11 @@ register_result "herlihy-register-consensus-number-one" where
     Cslib.Distributed.SharedMemory.not_waitFreeConsensus_registers,
     Cslib.Distributed.SharedMemory.exists_register_consensus_iff
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7273 \
+    at 8420cad56deb: \
+    https://github.com/cslib-community/cslib-frontier/pull/7273#pullrequestreview-6010529520. \
+    Audit baseline commit f125c6be8a34."
   scope := "Deterministic asynchronous P-process shared-memory Protocol over any finite process \
     type P ([Fintype P] [DecidableEq P]) and indexed family of atomic multi-reader multi-writer \
     read/write registers registerObj (init i) (where RegOp.read returns some s without modifying \
@@ -11451,9 +11599,7 @@ register_result "herlihy-register-consensus-number-one" where
     ∀ inp, Acc π.StepRel (π.initConfig inp)). Proves binary SolvesWaitFreeConsensus is \
     impossible whenever 2 ≤ Fintype.card P (not_waitFreeConsensus_registers) and solvable if \
     and only if Fintype.card P ≤ 1 (exists_register_consensus_iff, paired with 1-step \
-    oneProcProtocol). Source check: outside-fleet agent review (reviewer-codex-edemaine) on \
-    PR #7273 at 8420cad56deb: \
-    https://github.com/cslib-community/cslib-frontier/pull/7273#pullrequestreview-6010529520."
+    oneProcProtocol)."
 
 register_result "herlihy-test-and-set-two-process-consensus" where
   title := "Two-process wait-free consensus from TestAndSet and atomic registers"
@@ -11467,6 +11613,11 @@ register_result "herlihy-test-and-set-two-process-consensus" where
     Cslib.Distributed.SharedMemory.solvesWaitFreeConsensus_testAndSetProtocol,
     Cslib.Distributed.SharedMemory.solvesWaitFreeConsensus_testAndSet_two
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7273 \
+    at 8420cad56deb: \
+    https://github.com/cslib-community/cslib-frontier/pull/7273#pullrequestreview-6010529520. \
+    Audit baseline commit f125c6be8a34."
   scope := "Explicit 3-step wait-free consensus protocol testAndSetProtocol over per-process \
     atomic read/write proposal registers (registerObj) and a single TestAndSet object \
     (testAndSetObj): each process writes its input to its proposal register, invokes TestAndSet, \
@@ -11476,9 +11627,7 @@ register_result "herlihy-test-and-set-two-process-consensus" where
     (solvesWaitFreeConsensus_testAndSet_two). Formalizes the concrete test&set instance of \
     Figure 7; Theorem 3's general two-process lower bound over arbitrary nontrivial \
     read-modify-write functions f (∃ v, f v ≠ v) is not formalized here and remains open in \
-    #7199. Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7273 at \
-    8420cad56deb: \
-    https://github.com/cslib-community/cslib-frontier/pull/7273#pullrequestreview-6010529520."
+    #7199."
 
 register_result "herlihy-commuting-or-overwriting-rmw-impossibility" where
   title := "Three-process wait-free consensus impossibility for commuting-or-overwriting objects"
@@ -11493,6 +11642,11 @@ register_result "herlihy-commuting-or-overwriting-rmw-impossibility" where
   corollaries := [
     Cslib.Distributed.SharedMemory.exists_testAndSet_consensus_iff
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7273 \
+    at 8420cad56deb: \
+    https://github.com/cslib-community/cslib-frontier/pull/7273#pullrequestreview-6010529520. \
+    Audit baseline commit f125c6be8a34."
   scope := "Deterministic asynchronous P-process shared-memory Protocol ([Fintype P] \
     [DecidableEq P]) with Protocol.GloballyTerminating over any indexed family of \
     deterministic shared objects objs i satisfying Herlihy's commuting-or-overwriting \
@@ -11501,9 +11655,7 @@ register_result "herlihy-commuting-or-overwriting-rmw-impossibility" where
     proves binary SolvesWaitFreeConsensus is impossible whenever 3 ≤ Fintype.card P \
     (not_waitFreeConsensus_rmw_of_three_le), and combines with testAndSetProtocol to show binary \
     wait-free consensus from TestAndSet objects and atomic read/write registers is solvable iff \
-    Fintype.card P ≤ 2 (exists_testAndSet_consensus_iff). Source check: outside-fleet agent \
-    review (reviewer-codex-edemaine) on PR #7273 at 8420cad56deb: \
-    https://github.com/cslib-community/cslib-frontier/pull/7273#pullrequestreview-6010529520."
+    Fintype.card P ≤ 2 (exists_testAndSet_consensus_iff)."
 
 register_result "herlihy-compare-and-swap-consensus" where
   title := "CompareAndSwap solves wait-free consensus for every finite number of processes"
@@ -11515,13 +11667,16 @@ register_result "herlihy-compare-and-swap-consensus" where
   theorems := [
     Cslib.Distributed.SharedMemory.solvesWaitFreeConsensus_cas
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7273 \
+    at 8420cad56deb: \
+    https://github.com/cslib-community/cslib-frontier/pull/7273#pullrequestreview-6010529520. \
+    Audit baseline commit f125c6be8a34."
   scope := "1-step protocol casConsensusProtocol over a single value-returning CompareAndSwap \
     object casObj (none : Option V) initialized to sentinel none: each process proposes \
     CAS(none, some (inp p)), deciding inp p on response none and w on response some w. Proves \
     SolvesWaitFreeConsensus for every finite process type P ([Finite P] [DecidableEq P]) and \
-    every decidable value type V ([DecidableEq V]). Source check: outside-fleet agent review \
-    (reviewer-codex-edemaine) on PR #7273 at 8420cad56deb: \
-    https://github.com/cslib-community/cslib-frontier/pull/7273#pullrequestreview-6010529520."
+    every decidable value type V ([DecidableEq V])."
 
 register_result "lamport-bakery-mutual-exclusion" where
   title := "Lamport's Bakery algorithm achieves mutual exclusion and first-come-first-served \
@@ -11538,6 +11693,11 @@ register_result "lamport-bakery-mutual-exclusion" where
     Cslib.Distributed.MutualExclusion.bakery_mutualExclusion,
     Cslib.Distributed.MutualExclusion.bakery_fcfs
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7391 \
+    at 471e81e4cc71: \
+    https://github.com/cslib-community/cslib-frontier/pull/7391#pullrequestreview-6010996984. \
+    Audit baseline commit f125c6be8a34."
   scope := "Over any finite linearly ordered process type P ([Fintype P] [LinearOrder P]), \
     bakeryLTS P models finite asynchronous interleavings of single-writer safe registers \
     choosing : P → Bool and number : P → ℕ with split-phase writes (.writeChoosingTrue, \
@@ -11550,10 +11710,7 @@ register_result "lamport-bakery-mutual-exclusion" where
     (bakery_mutualExclusion), and first-come-first-served entry (bakery_fcfs). Whereas \
     Assertion 1 in Lamport (1974, p. 454) starts before doorway entry and states the numeric \
     inequality number[p] < number[q], bakery_doorway_lt starts before q's doorway ticket scan \
-    (beforeDoorwayScan) and states the induced lexicographic inequality ticket p < ticket q. \
-    Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7391 at \
-    471e81e4cc71: \
-    https://github.com/cslib-community/cslib-frontier/pull/7391#pullrequestreview-6010996984."
+    (beforeDoorwayScan) and states the induced lexicographic inequality ticket p < ticket q."
 
 register_result "lamport-bakery-starvation-freedom" where
   title := "Per-process starvation freedom for Lamport's Bakery algorithm under weak step \
@@ -11567,6 +11724,11 @@ register_result "lamport-bakery-starvation-freedom" where
   theorems := [
     Cslib.Distributed.MutualExclusion.bakery_starvationFree
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7391 \
+    at 471e81e4cc71: \
+    https://github.com/cslib-community/cslib-frontier/pull/7391#pullrequestreview-6010996984. \
+    Audit baseline commit f125c6be8a34."
   scope := "For any infinite execution (bakeryLTS P).OmegaExecution ss μs from a reachable \
     state (ss 0).Reachable over [Fintype P] [LinearOrder P], assuming explicit weak \
     per-process step fairness (BakeryState.WeakFair ss μs, under which enabled doorway/waiting \
@@ -11576,9 +11738,7 @@ register_result "lamport-bakery-starvation-freedom" where
     eventually enters CriticalSection (∃ k, (ss k).inCS p). Whereas Assertion 3 in Lamport \
     (1974, p. 455) states bounded-failure progress for some process in the bakery, \
     bakery_starvationFree formalizes the ensuing per-process lockout-freedom consequence under \
-    explicit weak scheduling fairness and p's no-failure premise. Source check: outside-fleet \
-    agent review (reviewer-codex-edemaine) on PR #7391 at 471e81e4cc71: \
-    https://github.com/cslib-community/cslib-frontier/pull/7391#pullrequestreview-6010996984."
+    explicit weak scheduling fairness and p's no-failure premise."
 
 register_result "peterson-filter-lock-mutual-exclusion" where
   title := "Peterson's (n − 1)-level filter lock achieves n-process mutual exclusion over \
@@ -11592,6 +11752,11 @@ register_result "peterson-filter-lock-mutual-exclusion" where
   theorems := [
     Cslib.Distributed.MutualExclusion.filterLock_mutualExclusion
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7391 \
+    at 471e81e4cc71: \
+    https://github.com/cslib-community/cslib-frontier/pull/7391#pullrequestreview-6010996984. \
+    Audit baseline commit f125c6be8a34."
   scope := "Models Peterson's n-process generalization (Fig. 3, p. 116, whose correctness \
     proof the paper leaves to the reader) as filterLock n over 0-indexed Fin n-valued atomic \
     single-register read/write arrays level : Fin n → Fin n and victim : Fin (n - 1) → Fin n \
@@ -11604,9 +11769,7 @@ register_result "peterson-filter-lock-mutual-exclusion" where
     proof infrastructure. Companion theorem filterLock_exists_cs_execution supplies an enabled \
     finite trying-only execution reaching CriticalSection, while fair-execution progress across \
     infinite runs requires sequencing the room scan and remains open under #7296 alongside the \
-    general Burns–Lynch space lower bound. Source check: outside-fleet agent review \
-    (reviewer-codex-edemaine) on PR #7391 at 471e81e4cc71: \
-    https://github.com/cslib-community/cslib-frontier/pull/7391#pullrequestreview-6010996984."
+    general Burns–Lynch space lower bound."
 
 register_result "dwork-lynch-stockmeyer-omission-partial-synchrony-consensus" where
   title := "Deterministic omission consensus under partial synchrony (basic round model, \
@@ -11624,6 +11787,11 @@ register_result "dwork-lynch-stockmeyer-omission-partial-synchrony-consensus" wh
     Cslib.Distributed.PartialSynchrony.not_solvesOmissionPartialSync,
     Cslib.Distributed.PartialSynchrony.exists_solvesOmissionPartialSync_iff
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7394 \
+    at b118ef3313b5: \
+    https://github.com/cslib-community/cslib-frontier/pull/7394#pullrequestreview-6011300049. \
+    Audit baseline commit f125c6be8a34."
   scope := "Formalized in the Section 3.1 basic round model (PartialSyncProtocol P V S M with \
     adversarial pre-stabilization delivery deliver : ℕ → P → P → Bool and reliable \
     correct-to-correct delivery IsGST deliver F gst from an unknown round gst onward) over any \
@@ -11646,9 +11814,7 @@ register_result "dwork-lynch-stockmeyer-omission-partial-synchrony-consensus" wh
     Table I, p. 291). Models the Section 3.1 basic round model directly; the real-time \
     step-group simulations for synchronous processors with eventual or unknown Δ \
     (Theorems 4.1–4.2, pp. 303–305) and partially synchronous processors \
-    (Sections 5–6, pp. 306–322) are out of scope. Source check: outside-fleet agent review \
-    (reviewer-codex-edemaine) on PR #7394 at b118ef3313b5: \
-    https://github.com/cslib-community/cslib-frontier/pull/7394#pullrequestreview-6011300049."
+    (Sections 5–6, pp. 306–322) are out of scope."
 
 register_result "dwork-lynch-stockmeyer-byzantine-partial-synchrony-consensus" where
   title := "Deterministic unauthenticated Byzantine consensus under partial synchrony \
@@ -11667,6 +11833,11 @@ register_result "dwork-lynch-stockmeyer-byzantine-partial-synchrony-consensus" w
     Cslib.Distributed.PartialSynchrony.not_solvesByzantinePartialSync,
     Cslib.Distributed.PartialSynchrony.exists_solvesByzantinePartialSync_iff
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7394 \
+    at b118ef3313b5: \
+    https://github.com/cslib-community/cslib-frontier/pull/7394#pullrequestreview-6011300049. \
+    Audit baseline commit f125c6be8a34."
   scope := "Formalized in the Section 3.1 basic round model (PartialSyncProtocol P V S M, \
     IsGST deliver F gst) over any finite process type P ([Fintype P] [DecidableEq P]) and value \
     type V: (1) for 3 * t < Fintype.card P and [DecidableEq V], the original six-subround \
@@ -11698,9 +11869,7 @@ register_result "dwork-lynch-stockmeyer-byzantine-partial-synchrony-consensus" w
     step-group simulations for synchronous processors with eventual or unknown Δ \
     (Theorems 4.1–4.2, pp. 303–305), authenticated Byzantine protocols and Theorem 4.4 \
     (§3.2.2, p. 298, and §4.3, p. 306), and partially synchronous processors \
-    (Sections 5–6, pp. 306–322) are out of scope. Source check: outside-fleet agent review \
-    (reviewer-codex-edemaine) on PR #7394 at b118ef3313b5: \
-    https://github.com/cslib-community/cslib-frontier/pull/7394#pullrequestreview-6011300049."
+    (Sections 5–6, pp. 306–322) are out of scope."
 
 register_result "low-individual-degree-projective-self-improvement" where
   title := "Projective self-improvement for symmetric low-individual-degree strategies"
@@ -11710,15 +11879,17 @@ register_result "low-individual-degree-projective-self-improvement" where
       locator := "arXiv:2009.12982v1, §9.3, pp. 80–82" }
   ]
   theorems := [Cslib.PCP.LowIndividualDegree.exists_projectiveSymmetricSelfImprovement]
+  review := .externalAgentReviewed
+  reviewNote := "codex-f4a705f4. Outside source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/6612#issuecomment-7016129909. Audit \
+    baseline commit 0fb38b392c3b."
   scope := "Finite tensor strategies over a finite field with a normalized swap-invariant vector \
     state and identical local projective measurements. Input failure is allowed under the \
     successful agreement premise. The projective output is on the original local space and \
     has an explicit failure outcome. The theorem bounds completeness loss, point mismatch, \
     successful squared-distance consistency and the majorant-weighted failure probability by \
     3000m(ε^(1/32) + δ^(1/32) + (d/|F|)^(1/32)), using the actual axis and point-consistency \
-    losses. The subsequent low-degree induction and soundness remain separate. \
-    Outside source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6612#issuecomment-7016129909."
+    losses. The subsequent low-degree induction and soundness remain separate."
 
 register_result "low-individual-degree-projective-soundness" where
   title := "Quantitative soundness for projective low-individual-degree strategies"
@@ -11731,6 +11902,10 @@ register_result "low-individual-degree-projective-soundness" where
     Cslib.PCP.LowIndividualDegree.exists_projective_polynomial_POVMs,
     Cslib.PCP.LowIndividualDegree.exists_projective_polynomial_POVMs_of_winProb
   ]
+  review := .externalAgentReviewed
+  reviewNote := "codex-f4a705f4. Outside source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/6621#issuecomment-7016634350. Audit \
+    baseline commit 0fb38b392c3b."
   scope := "Quantitative variant of Theorem 3.10 for finite projective tensor strategies over \
     a finite field, with k ≥ md. The original spaces may differ, and no symmetry is assumed. \
     The two projective polynomial POVMs are on the original local spaces. Let r = d/|F| and \
@@ -11739,8 +11914,7 @@ register_result "low-individual-degree-projective-soundness" where
     where δ is the consistency loss. Each opposite-player point disagreement is bounded by \
     σ + √(8ζ + 4√(18ζ)), and full-polynomial disagreement by ζ + 2√(18ζ). The branchwise \
     result allows an independent diagonal cutoff. The full-score result uses the Figure 2 \
-    cutoff and substitutes three times the full loss for each branch loss. Outside source \
-    check: https://github.com/cslib-community/cslib-frontier/pull/6621#issuecomment-7016634350."
+    cutoff and substitutes three times the full loss for each branch loss."
 
 register_result "low-individual-degree-self-improvement-sdp" where
   title := "Strong duality for the low-individual-degree self-improvement SDP"
@@ -11764,14 +11938,16 @@ register_result "low-individual-degree-symmetric-self-improvement" where
       locator := "arXiv:2009.12982v1, pp. 67–68" }
   ]
   theorems := [Cslib.PCP.LowIndividualDegree.exists_symmetricSelfImprovement]
+  review := .externalAgentReviewed
+  reviewNote := "codex-f4a705f4. Outside source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/6609#issuecomment-7014866968. Audit \
+    baseline commit 0fb38b392c3b."
   scope := "Finite tensor strategies over a finite field with a normalized swap-invariant vector \
     state and identical local projective measurements. The input may have a failure outcome if \
     its successful agreement meets the stated premise. One local polynomial submeasurement \
     and a positive common majorant give the completeness, point mismatch, successful \
     self-consistency and dual gap bounds with error 100m(√ε + √δ + √(d/|F|)), using the actual \
-    axis and point-consistency losses. Projective rounding and induction remain separate. \
-    Outside source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6609#issuecomment-7014866968."
+    axis and point-consistency losses. Projective rounding and induction remain separate."
 
 register_result "low-individual-degree-symmetric-soundness" where
   title := "Quantitative symmetric soundness for the low-individual-degree test"
@@ -11781,6 +11957,10 @@ register_result "low-individual-degree-symmetric-soundness" where
       locator := "arXiv:2009.12982v1, p. 51 and the induction in §6.2, pp. 57–61" }
   ]
   theorems := [Cslib.PCP.LowIndividualDegree.exists_polynomial_POVM_of_symmetric]
+  review := .externalAgentReviewed
+  reviewNote := "codex-f4a705f4. Outside source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/6618#issuecomment-7016417669. Audit \
+    baseline commit 0fb38b392c3b."
   scope := "Quantitative variant of Theorem 6.1 with its own explicit error function. The model \
     is a finite tensor strategy over a finite field with a normalized swap-invariant vector \
     state and identical local projective measurements. For dimension m and k ≥ md, a complete \
@@ -11788,8 +11968,7 @@ register_result "low-individual-degree-symmetric-soundness" where
     160000 m² (100000 k² m R + exp(-k/(80000 m²))). Here R sums the 1/128 powers of the three \
     branch losses and the ratio d/|F|. The diagonal cutoff is independent and can be set to md \
     for the Figure 2 verifier. The output can be nonprojective. Nonsymmetric strategies are a \
-    separate result. Outside source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6618#issuecomment-7016417669."
+    separate result."
 
 register_result "mpda-one-hole-is-no-hole" where
   title := "Complete 1-hole-bounded runs of multistack pushdown automata are well-nested"
@@ -11800,15 +11979,18 @@ register_result "mpda-one-hole-is-no-hole" where
         \"Hole Bound\", PDF p. 37; holes as in Definition 1, Section 2.1" }
   ]
   theorems := [Cslib.Automata.MPDA.holeBounded_one_iff_wellNested]
+  review := .agentReviewed
+  reviewNote := "Source check: independent agent review (codex-f4a705f4) on PR #6587, against \
+    arXiv:2002.05950v2 Definition 1, PDF pp. 5-6, and Appendix G.1, Theorem 2, PDF p. 37. \
+    https://github.com/cslib-community/cslib-frontier/pull/6587#pullrequestreview-5971411051 \
+    Audit baseline commit 898a05bf12f9."
   scope := "For every MPDA and every run of its configuration system from a control state with \
     all stacks empty to a control state with all stacks empty, the label sequence of the run is \
     1-hole-bounded exactly when it is well-nested. Open holes are counted through their first \
     pending push that is not closed by a well-nested continuation, consecutive pending pushes \
     of one stack separated by a well-nested factor belonging to the same hole. The paper states \
     the theorem for accepting runs inside its multi-producer consumer example and proves it \
-    informally; the Lean statement is for all complete runs and does not need acceptance. \
-    Source check: independent agent review (codex-f4a705f4) on PR #6587, against \
-    arXiv:2002.05950v2 Definition 1, PDF pp. 5-6, and Appendix G.1, Theorem 2, PDF p. 37."
+    informally; the Lean statement is for all complete runs and does not need acceptance."
 
 register_result "quantum-relative-entropy-nonnegative" where
   title := "Nonnegativity of quantum relative entropy for finite density matrices"
@@ -11888,11 +12070,14 @@ register_result "quantum-pinsker" where
       locator := "arXiv:1509.07466v2, §5.1, printed p. 19" }
   ]
   theorems := [Cslib.Quantum.traceNorm_sub_sq_div_two_le_relativeEntropy]
+  review := .agentReviewed
+  reviewNote := "Source check by codex-f4a705f4. \
+    https://github.com/cslib-community/cslib-frontier/pull/6662#issuecomment-7020765004 Audit \
+    baseline commit 487268b7fa2b."
   scope := "For any two finite complex density matrices, half the squared unhalved trace norm \
     of their difference is at most their relative entropy in nats. Changing the source’s \
     base-two logarithms to natural logarithms gives the coefficient 1/2. The extended \
-    relative entropy is positive infinity on a support mismatch. Outside source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6662#issuecomment-7020765004."
+    relative entropy is positive infinity on a support mismatch."
 
 register_result "quantum-relative-entropy-reference-domination" where
   title := "Quantum relative entropy under reference domination"
@@ -11905,14 +12090,16 @@ register_result "quantum-relative-entropy-reference-domination" where
     Cslib.Quantum.relativeEntropy_le_add_log_of_le_smul,
     Cslib.Quantum.relativeEntropy_le_neg_log_weight
   ]
+  review := .agentReviewed
+  reviewNote := "Source check by codex-f4a705f4. \
+    https://github.com/cslib-community/cslib-frontier/pull/6664#issuecomment-7020792318 Audit \
+    baseline commit 628ad018a74a."
   scope := "The proof of Proposition 5.8 bounds Umegaki relative entropy. Its displayed \
     conclusion uses max-relative entropy. For a finite complex density source and positive \
     semidefinite references with σ ≤ c • τ and c > 0, changing the reference from σ to τ \
     costs at most log c nats. References may be singular or unnormalized. A component of \
     positive weight p has divergence at most −log p from the finite weighted sum, including \
-    when total weight differs from one. Claim 5.13 uses these comparisons and remains open. \
-    Outside source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6664#issuecomment-7020792318."
+    when total weight differs from one. Claim 5.13 uses these comparisons and remains open."
 
 register_result "bvy-checked-answer-marginal-entropy" where
   title := "Marginal domination and entropy cost for checked-answer postselection"
@@ -11927,14 +12114,19 @@ register_result "bvy-checked-answer-marginal-entropy" where
     Cslib.PCP.QuantumStrategy.isDensityMatrix_averagedCheckedMarginalAlice,
     Cslib.PCP.QuantumStrategy.relativeEntropy_normalizedCheckedVector_partialTraceRight_le
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by codex-f4a705f4. \
+    https://github.com/cslib-community/cslib-frontier/pull/6665#issuecomment-7020963630 \
+    Outside-fleet source check by coord-6b6b1583. \
+    https://github.com/cslib-community/cslib-frontier/pull/6665#pullrequestreview-6000554053 Audit \
+    baseline commit 806729b46e40."
   scope := "A checked-answer marginal and postselection step in the proof of Claim 5.13. \
     For finite tensor strategies with local POVMs and independent full-question laws, \
     forgetting Bob’s checked answers leaves the selected Alice marginal. Each branch lies \
     below a common trace-one reference independent of Bob’s question law. At positive actual \
     Born weight w the normalized reduced branch has Umegaki relative entropy at most −log w \
     in nats. The full opposite-question register, win-conditioned and averaged coordinate \
-    information bounds, and local-unitary estimates remain open. Outside source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6665#issuecomment-7020963630."
+    information bounds, and local-unitary estimates remain open."
 
 register_result "bvy-checked-answer-register-entropy-budget" where
   title := "Entropy budget for a retained label and checked-answer event"
@@ -11948,15 +12140,19 @@ register_result "bvy-checked-answer-register-entropy-budget" where
     Cslib.PCP.QuantumStrategy.checkedAnswerRegister_le_card_smul,
     Cslib.PCP.QuantumStrategy.relativeEntropy_normalize_checkedAnswerRegister_le
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by codex-f4a705f4. \
+    https://github.com/cslib-community/cslib-frontier/pull/6666#issuecomment-7021086979 \
+    Outside-fleet source check by coord-6b6b1583. \
+    https://github.com/cslib-community/cslib-frontier/pull/6666#pullrequestreview-6001197550 Audit \
+    baseline commit 0af552a74f63."
   scope := "Event/reference budget in the proof of Claim 5.13. Given a finite retained label, \
     the two local question laws are independent conditional on that label. The restricted \
     Born-law state has trace equal to the label-dependent event probability P. For P > 0 \
     and nonempty full checked-answer alphabet Z, the normalized state has relative entropy \
     at most log |Z| − log P nats against the reference with uniform checked answers and \
     the original label distribution. Both states retain the label. Instantiation with the \
-    anchored sampler and the averaged coordinate-information bound remain open. \
-    Outside source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6666#issuecomment-7021086979."
+    anchored sampler and the averaged coordinate-information bound remain open."
 
 register_result "bvy-alice-information-after-anchored-wins" where
   title := "Alice’s coordinate information after checked wins in an anchored game"
@@ -11966,13 +12162,16 @@ register_result "bvy-alice-information-after-anchored-wins" where
       locator := "arXiv:1509.07466v2, §5.2, printed pp. 23–24" }
   ]
   theorems := [Cslib.PCP.AnchoredDependency.exists_anchored_coordinateInformation_le_after_wins]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6669#pullrequestreview-6002505467. \
+    Audit baseline commit 7a06fbcabadd."
   scope := "For finite tensor-product strategies with local POVMs, sum over the unchecked \
     coordinates and average over the actual winning transcript. The information between Bob’s \
     question and Alice’s normalized reduced state is bounded by log of the checked-answer \
     alphabet size minus log of the checked win probability, in nats. The event must have \
     positive probability, and the state identification is on support. The sum also permits \
-    zero unchecked coordinates. Outside-fleet source check by coord-6b6b1583 at \
-    https://github.com/cslib-community/cslib-frontier/pull/6669#pullrequestreview-6002505467."
+    zero unchecked coordinates."
 
 register_result "bvy-bob-information-after-anchored-wins" where
   title := "Bob’s coordinate information after checked wins in an anchored game"
@@ -11982,13 +12181,16 @@ register_result "bvy-bob-information-after-anchored-wins" where
       locator := "arXiv:1509.07466v2, §5.2, printed pp. 23–24" }
   ]
   theorems := [Cslib.PCP.AnchoredDependency.exists_bob_anchored_coordinateInformation_le_after_wins]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6671#pullrequestreview-6002505516. \
+    Audit baseline commit c48e09b3d069."
   scope := "For finite tensor-product strategies with local POVMs, sum over the unchecked \
     coordinates and average over the actual winning transcript. The information between Alice’s \
     question and Bob’s normalized reduced state is bounded by log of the checked-answer alphabet \
     size minus log of the checked win probability, in nats. The win event must have positive \
     probability, and the identity of the reduced state is on support. The sum permits zero \
-    unchecked coordinates. Outside-fleet source check by coord-6b6b1583 at \
-    https://github.com/cslib-community/cslib-frontier/pull/6671#pullrequestreview-6002505516."
+    unchecked coordinates."
 
 register_result "bvy-conditional-trace-deviation-after-anchored-wins" where
   title := "Squared trace deviations of conditional states after anchored wins"
@@ -12001,13 +12203,15 @@ register_result "bvy-conditional-trace-deviation-after-anchored-wins" where
     Cslib.PCP.AnchoredDependency.exists_alice_sum_conditionalTraceNormSq_le_after_wins,
     Cslib.PCP.AnchoredDependency.exists_bob_sum_conditionalTraceNormSq_le_after_wins
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6673#pullrequestreview-6002693108. \
+    Audit baseline commit 09d8f23f95d5."
   scope := "For finite tensor strategies with local POVMs, sum over the unchecked coordinates \
     and average over the actual winning transcript and the revealed question. The squared full \
     trace norm between the two conditional marginals is bounded by twice the difference of \
     the log checked-answer alphabet size and the log checked win probability. Logs are natural. \
-    The win event must have positive probability, and the state identification is on support. \
-    Outside-fleet source check by coord-6b6b1583 at \
-    https://github.com/cslib-community/cslib-frontier/pull/6673#pullrequestreview-6002693108."
+    The win event must have positive probability, and the state identification is on support."
 
 register_result "bvy-independent-prior-trial-after-anchored-wins" where
   title := "Statistical cost of independently redrawing the selected anchored trial"
@@ -12017,11 +12221,13 @@ register_result "bvy-independent-prior-trial-after-anchored-wins" where
       locator := "arXiv:1509.07466v2, §5.2, printed pp. 25–26" }
   ]
   theorems := [Cslib.PCP.AnchoredDependency.sum_dist_trial_rest_independent_given_wins]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6673#pullrequestreview-6002693108. \
+    Audit baseline commit 09d8f23f95d5."
   scope := "The replacement law draws the tagged message and both questions jointly from their \
     original prior, independently of the winning marginal of the remaining transcript. The \
-    summed statistical distance is weighted by half the squared anchor rate. Outside-fleet \
-    source check by coord-6b6b1583 at \
-    https://github.com/cslib-community/cslib-frontier/pull/6673#pullrequestreview-6002693108."
+    summed statistical distance is weighted by half the squared anchor rate."
 
 register_result "bvy-anchored-trace-deviation-under-prior-redraw" where
   title := "Transfer of conditional trace deviation under a prior trial redraw"
@@ -12031,12 +12237,14 @@ register_result "bvy-anchored-trace-deviation-under-prior-redraw" where
       locator := "arXiv:1509.07466v2, §5.2, printed p. 26" }
   ]
   theorems := [Cslib.PCP.AnchoredDependency.priorConditionalTraceNormSq_le]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6675#pullrequestreview-6002888082. \
+    Audit baseline commit 423343c53f0a."
   scope := "The selected trial is drawn from its original prior independently of the remaining \
     winning transcript. Both density states are held fixed under this law change, including \
     the chosen defaults at null labels. The centered squared full-trace-norm score incurs an \
-    extra four times the summed statistical distance. Outside-fleet source check by \
-    coord-6b6b1583 at \
-    https://github.com/cslib-community/cslib-frontier/pull/6675#pullrequestreview-6002888082."
+    extra four times the summed statistical distance."
 
 register_result "bvy-anchored-tagged-question-trace-comparison" where
   title := "Transfer of trace deviation to the tagged anchored question pair"
@@ -12049,11 +12257,14 @@ register_result "bvy-anchored-tagged-question-trace-comparison" where
     Cslib.PCP.AnchoredDependency.leftTaggedPairConditionalTraceNormSq_le,
     Cslib.PCP.AnchoredDependency.rightTaggedPairConditionalTraceNormSq_le
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6675#pullrequestreview-6002888082. \
+    Audit baseline commit 423343c53f0a."
   scope := "For either chosen player, set that message tag to the corresponding question of an \
     anchored prior pair. The summed squared trace deviation times one quarter of the erasure \
     rate is at most that under the independent prior trial. The product inequality also allows \
-    zero erasure rate. Outside-fleet source check by coord-6b6b1583 at \
-    https://github.com/cslib-community/cslib-frontier/pull/6675#pullrequestreview-6002888082."
+    zero erasure rate."
 
 register_result "bvy-anchored-actual-versus-anchor-trace-deviation" where
   title := "Trace deviation between the actual and anchor questions"
@@ -12066,13 +12277,15 @@ register_result "bvy-anchored-actual-versus-anchor-trace-deviation" where
     Cslib.PCP.AnchoredDependency.leftTaggedPairAnchorTraceNormSq_le,
     Cslib.PCP.AnchoredDependency.rightTaggedPairAnchorTraceNormSq_le
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6676#pullrequestreview-6002888164. \
+    Audit baseline commit 6477940ccb7d."
   scope := "For the fixed winning-law conditional density family, including null-label defaults, \
     sum over unchecked coordinates and draw an anchored pair independently of the remaining \
     winning transcript. Keep the restored checked label fixed when replacing the opposite \
     player's question by its anchor. The squared full-trace-norm loss times the anchor rate is \
-    at most the tagged-question loss times (2α + 2), with α the anchor rate. Outside-fleet source \
-    check by coord-6b6b1583 at \
-    https://github.com/cslib-community/cslib-frontier/pull/6676#pullrequestreview-6002888164."
+    at most the tagged-question loss times (2α + 2), with α the anchor rate."
 
 register_result "anchored-supported-winning-conditional-marginals" where
   title := "Supported conditional marginals of the anchored winning transcript"
@@ -12085,13 +12298,15 @@ register_result "anchored-supported-winning-conditional-marginals" where
     Cslib.PCP.AnchoredDependency.quantumMarginalGivenMap_bobTranscriptProjection,
     Cslib.PCP.AnchoredDependency.quantumMarginalGivenMap_aliceTranscriptProjection
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6677#pullrequestreview-6002899985. \
+    Audit baseline commit 79f4e16652da."
   scope := "For either player, group the actual winning law by a supported observation of \
     the other player's free tuple. The resulting reduced density is the normalized marginal \
     of the checked-answer vector formed with that player's prior question law conditioned on \
     the observation. This covers supported observations before the specialization to the \
-    noisy-anchor vectors and the treatment of null observations under prior redraw. \
-    Outside-fleet source check by coord-6b6b1583 at \
-    https://github.com/cslib-community/cslib-frontier/pull/6677#pullrequestreview-6002899985."
+    noisy-anchor vectors and the treatment of null observations under prior redraw."
 
 register_result "anchored-noisy-question-purifications" where
   title := "Noisy checked-answer purifications for supported selected questions"
@@ -12105,13 +12320,15 @@ register_result "anchored-noisy-question-purifications" where
     Cslib.PCP.AnchoredDependency.checkedVectorGivenBob_purifies_winningMarginal,
     Cslib.PCP.AnchoredDependency.checkedVectorGivenAlice_purifies_winningMarginal
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6678#pullrequestreview-6002931205. \
+    Audit baseline commit 75005cdad162."
   scope := "Fix the winning transcript label with its noisy messages and observe one question \
     of either player at an unchecked coordinate. On support, the unit normalization of \
     the noisy checked-answer vector purifies the other player's reduced conditional state. \
     Each vector places the retained player first. Null observations under the independent \
-    prior redraw and the ensuing averaged local-unitary estimates are outside this result. \
-    Outside-fleet source check by coord-6b6b1583 at \
-    https://github.com/cslib-community/cslib-frontier/pull/6678#pullrequestreview-6002931205."
+    prior redraw and the ensuing averaged local-unitary estimates are outside this result."
 
 register_result "anchored-prior-redraw-missing-winning-support" where
   title := "Missing winning support under the anchored question redraw"
@@ -12125,13 +12342,15 @@ register_result "anchored-prior-redraw-missing-winning-support" where
     Cslib.PCP.AnchoredDependency.leftTaggedPairAnchorMissMass_le,
     Cslib.PCP.AnchoredDependency.rightTaggedPairAnchorMissMass_le
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6681#pullrequestreview-6002931263. \
+    Audit baseline commit 848855fe9d94."
   scope := "For any transcript distribution Q and anchor rate α, with the opposite player's \
     tag fixed, sum the probabilities under the independent prior redraw that the sampled or \
     anchored observation falls outside the joint support of Q's projected transcript law. \
     Scaling by α²/4 bounds this sum by (α + 1) times the summed statistical distance from \
-    the actual selected trials to their independent prior redraw. Outside-fleet source check \
-    by coord-6b6b1583 at \
-    https://github.com/cslib-community/cslib-frontier/pull/6681#pullrequestreview-6002931263."
+    the actual selected trials to their independent prior redraw."
 
 register_result "anchored-averaged-local-unitary-alignment" where
   title := "Averaged local-unitary alignment of noisy checked-answer branches"
@@ -12147,6 +12366,10 @@ register_result "anchored-averaged-local-unitary-alignment" where
     Cslib.PCP.AnchoredDependency.exists_bob_anchorLocalUnitary_le,
     Cslib.PCP.AnchoredDependency.exists_alice_anchorLocalUnitary_le
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6682#pullrequestreview-6002945832. \
+    Audit baseline commit e4ee20795fbe."
   scope := "Assuming positive checked-win support, proves division-free coordinate-summed \
     squared alignment error bounds for the actual anchored tensor experiment with explicit \
     dependence on the checked-win probability and answer alphabet, using scale factors \
@@ -12156,8 +12379,7 @@ register_result "anchored-averaged-local-unitary-alignment" where
     branch to the singly anchored branch with the moving player's sampled question, with \
     Alice's unitary acting on the second factor of the Bob-first branch. This is the \
     averaged step prior to good-coordinate extraction, normalization-weight comparison, \
-    and repetition decay. Outside-fleet source check by coord-6b6b1583 at \
-    https://github.com/cslib-community/cslib-frontier/pull/6682#pullrequestreview-6002945832."
+    and repetition decay."
 
 register_result "anchored-good-local-alignment-coordinates" where
   title := "Common good coordinates for the three anchored local alignments"
@@ -12169,14 +12391,16 @@ register_result "anchored-good-local-alignment-coordinates" where
   theorems := [
     Cslib.PCP.AnchoredDependency.exists_good_alignment_coordinates
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6685#pullrequestreview-6002973255. \
+    Audit baseline commit 3123f7a02a63."
   scope := "For positive anchor rate, threshold and number of unchecked coordinates, choose \
     the three unitary families and one set of coordinates satisfying all three mean vector \
     error bounds. The uniform probability of the complement is bounded explicitly by the \
     summed squared alignment bound divided by the coordinate count, squared threshold and \
     alignment scale, with the fixed-tag and sampled-tag coefficients accounted for. The \
-    normalization-weight comparisons and the repeated-game strategy are subsequent steps. \
-    Outside-fleet source check by coord-6b6b1583 at \
-    https://github.com/cslib-community/cslib-frontier/pull/6685#pullrequestreview-6002973255."
+    normalization-weight comparisons and the repeated-game strategy are subsequent steps."
 
 register_result "anchored-unnormalized-winning-kernel-comparison" where
   title := "Summed unnormalized winning-kernel step toward Claim 5.18"
@@ -12231,11 +12455,13 @@ register_result "anchored-two-anchor-win-probability-deviation" where
   theorems := [
     Cslib.PCP.AnchoredDependency.sum_abs_anchorWinProbability_sub_le
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6691#pullrequestreview-6002973346. \
+    Audit baseline commit 32e49eedc98b."
   scope := "Sum the absolute deviations of the two-anchor conditional win probability from \
     the original checked-win probability over all free coordinates. The prior two-anchor mass \
-    remains a factor on the left, so the estimate covers zero anchor rate and null slices. \
-    Outside-fleet source check by coord-6b6b1583 at \
-    https://github.com/cslib-community/cslib-frontier/pull/6691#pullrequestreview-6002973346."
+    remains a factor on the left, so the estimate covers zero anchor rate and null slices."
 
 register_result "anchored-common-alignment-normalization-coordinates" where
   title := "Common good coordinates for alignment and conditional normalization"
@@ -12248,13 +12474,15 @@ register_result "anchored-common-alignment-normalization-coordinates" where
     Cslib.PCP.AnchoredDependency.exists_good_normalization_coordinates,
     Cslib.PCP.AnchoredDependency.exists_good_alignment_normalization_coordinates
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6691#pullrequestreview-6002973346. \
+    Audit baseline commit 32e49eedc98b."
   scope := "At positive anchor rate and thresholds, the common coordinate set retains three \
     mean alignment estimates and two conditional mean squared norm-ratio estimates. Each \
     two-anchor win probability is at least half the overall win probability. The explicit \
     uniform bound covers the union of alignment and normalization failures. The change to \
-    the anchor-conditioned transcript law and the strategy construction remain separate. \
-    Outside-fleet source check by coord-6b6b1583 at \
-    https://github.com/cslib-community/cslib-frontier/pull/6691#pullrequestreview-6002973346."
+    the anchor-conditioned transcript law and the strategy construction remain separate."
 
 register_result "anchored-two-anchor-remaining-transcript-distance" where
   title := "Summed marginal-distance step leading to equation (68)"
@@ -12265,14 +12493,16 @@ register_result "anchored-two-anchor-remaining-transcript-distance" where
       locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–32" }
   ]
   theorems := [Cslib.PCP.AnchoredDependency.sum_dist_anchorRest_marginal_le]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6003026221 and \
+    BVY v2 source check by reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6318677963. \
+    Audit baseline commit bb88764e8d99."
   scope := "Proof step supplying the weighted sum used before the Markov step in (68): \
     summed statistical distance from the winning remaining-transcript marginal to \
     its two-anchor conditional law over the unchecked coordinates of the repeated tensor game. \
-    The bound retains the prior anchor weight, with the conditional PMF fallback at null pairs. \
-    Outside-fleet source check by coord-6b6b1583 at \
-    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6003026221 \
-    and BVY v2 source check by reviewer-codex-edemaine at \
-    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6318677963."
+    The bound retains the prior anchor weight, with the conditional PMF fallback at null pairs."
 
 register_result "anchored-alignment-under-two-anchor-conditioning" where
   title := "Good-coordinate and change-of-law step for equations (68)–(73)"
@@ -12283,16 +12513,18 @@ register_result "anchored-alignment-under-two-anchor-conditioning" where
       locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–32" }
   ]
   theorems := [Cslib.PCP.AnchoredDependency.exists_good_conditioned_alignment_coordinates]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6003026221 and \
+    BVY v2 source check by reviewer-codex-edemaine at \
+    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6318677963. \
+    Audit baseline commit bb88764e8d99."
   scope := "Finite-threshold good-coordinate and change-of-law step for (68)–(73): \
     for positive anchor rate and thresholds, one explicit uniform failure bound \
     controls the three mean alignment errors and both conditional squared norm-ratio errors. \
     The alignment means use the filtered two-anchor kernel, and each alignment threshold \
     increases by at most twice the selected statistical-distance threshold. This step precedes \
-    constructing the strategy and deriving an exponential decay estimate. \
-    Outside-fleet source check by coord-6b6b1583 at \
-    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6003026221 \
-    and BVY v2 source check by reviewer-codex-edemaine at \
-    https://github.com/cslib-community/cslib-frontier/pull/6692#pullrequestreview-6318677963."
+    constructing the strategy and deriving an exponential decay estimate."
 
 register_result "anchored-normalized-common-state-pointwise" where
   title := "Pointwise common-state comparison for anchored repetition"
@@ -12302,6 +12534,10 @@ register_result "anchored-normalized-common-state-pointwise" where
       locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–33, equations (77)–(81)" }
   ]
   theorems := [Cslib.PCP.AnchoredDependency.norm_sub_normalized_checked_common_le]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6693#pullrequestreview-6003026297. \
+    Audit baseline commit 2b1ad76198a2."
   scope := "For finite tensor strategies at positive anchor rate, the state prepared from \
     the normalized doubly anchored branch by separate local actions `(U, V)` (with `U` and \
     auxiliary `W` unitary, `V` arbitrary) is compared pointwise to the normalized branch at \
@@ -12309,9 +12545,7 @@ register_result "anchored-normalized-common-state-pointwise" where
     the anchor-branch norm `γ` (with separate inverse square root coefficients from the two \
     noisy mixture weights) plus `|‖φ x y‖ / γ - 1|`, covering singular filters and the \
     `γ = 0` fallback (`normalize 0 = 0`, `x / 0 = 0`). Averaging the comparison and \
-    constructing the rounded strategy remain separate steps. \
-    Outside-fleet source check by coord-6b6b1583 at \
-    https://github.com/cslib-community/cslib-frontier/pull/6693#pullrequestreview-6003026297."
+    constructing the rounded strategy remain separate steps."
 
 register_result "anchored-mean-prepared-state" where
   title := "Mean error of the prepared state under two-anchor conditioning"
@@ -12321,13 +12555,15 @@ register_result "anchored-mean-prepared-state" where
       locator := "arXiv:1509.07466v2, §5.4, printed pp. 31–34, equations (74)–(81)" }
   ]
   theorems := [Cslib.PCP.AnchoredDependency.exists_good_prepared_state_coordinates]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coord-6b6b1583 at \
+    https://github.com/cslib-community/cslib-frontier/pull/6694#pullrequestreview-6003026392. \
+    Audit baseline commit f100c0e56e18."
   scope := "An explicit uniform failure bound selects coordinates where separate local \
     unitaries give a bounded mean error from the normalized branch at the selected questions. \
     Each action depends only on the shared transcript and that player's question. The mean \
     uses independent prior questions and the winning two-anchor remaining-transcript law. \
-    The answer measurements and exponential decay are separate steps. \
-    Outside-fleet source check by coord-6b6b1583 at \
-    https://github.com/cslib-community/cslib-frontier/pull/6694#pullrequestreview-6003026392."
+    The answer measurements and exponential decay are separate steps."
 
 register_result "uhlmann-finite-dimensional-local-overlap" where
   title := "Uhlmann’s theorem for finite-dimensional purifications"
@@ -12393,6 +12629,10 @@ register_result "bciks20-correlated-agreement-line-unique" where
     Cslib.Code.exists_uniqueMaximal_correlatedAgreement_unique,
     Cslib.Code.proximityGap_unique
   ]
+  review := .agentReviewed
+  reviewNote := "Source check by reviewer-codex-edemaine. \
+    https://github.com/cslib-community/cslib-frontier/pull/6699#issuecomment-7031504400 Audit \
+    baseline commit 9d60c3b1a578."
   scope := "Over any field F with distinct evaluation points α : ι → F (n = |ι|) and \
     unique-decoding radius 2 * e + k ≤ n, if strictly more than n scalars z ∈ S place \
     u₀ + z • u₁ within Hamming distance e of reedSolomon α k, then there exist a greatest \
@@ -12402,8 +12642,7 @@ register_result "bciks20-correlated-agreement-line-unique" where
     premise takes an agreement witness. Over a finite field F, proximityGap_unique gives the \
     contrapositive dichotomy with at most n exceptional scalars (density n / |F|, eq. (1.2)). \
     Unique-decoding regime only; the Johnson-bound regime, weighted line theorems, and \
-    Section 8 FRI obligations remain open in #5968. Outside source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6699#issuecomment-7031504400."
+    Section 8 FRI obligations remain open in #5968."
 
 register_result "bciks20-correlated-agreement-curve-unique" where
   title := "Correlated agreement and proximity gap on parameterized curves in the unique-decoding \
@@ -12419,6 +12658,10 @@ register_result "bciks20-correlated-agreement-curve-unique" where
     Cslib.Code.exists_uniqueMaximal_correlatedAgreement_curve_unique,
     Cslib.Code.proximityGap_curve_unique
   ]
+  review := .agentReviewed
+  reviewNote := "Source check by reviewer-codex-edemaine. \
+    https://github.com/cslib-community/cslib-frontier/pull/6699#issuecomment-7031504400 Audit \
+    baseline commit 9d60c3b1a578."
   scope := "Over any field F with distinct evaluation points α : ι → F (n = |ι|), \
     unique-decoding radius 2 * e + k ≤ n, and d + 1 words u : Fin (d + 1) → (ι → F), if \
     strictly more than d * n scalars z ∈ S place ∑ j, z ^ j • u j within Hamming distance e \
@@ -12429,8 +12672,7 @@ register_result "bciks20-correlated-agreement-curve-unique" where
     witness. Over a finite field F, proximityGap_curve_unique gives the contrapositive \
     dichotomy with at most d * n exceptional scalars. Unique-decoding regime only; the \
     Johnson-bound curve theorems, weighted curve theorems, and Section 8 FRI obligations \
-    remain open in #5968. Outside source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6699#issuecomment-7031504400."
+    remain open in #5968."
 
 register_result "bciks20-correlated-agreement-affine-unique" where
   title := "Correlated agreement on affine spaces in the unique-decoding regime"
@@ -12441,6 +12683,10 @@ register_result "bciks20-correlated-agreement-affine-unique" where
       locator := "accepted JACM 2023 manuscript, §1 p. 6 (eq. (1.2)); §6.3 pp. 28–31" }
   ]
   theorems := [Cslib.Code.exists_uniqueMaximal_correlatedAgreement_affine_unique]
+  review := .agentReviewed
+  reviewNote := "Source check by reviewer-codex-edemaine. \
+    https://github.com/cslib-community/cslib-frontier/pull/6699#issuecomment-7031504400 Audit \
+    baseline commit 9d60c3b1a578."
   scope := "Over a finite field F with distinct evaluation points α : ι → F (n = |ι|), \
     unique-decoding radius 2 * e + k ≤ n, and any affine space u₀ + ∑ j : Fin ℓ, z j • u j, \
     if n * |F| ^ ℓ < |F| * #T (exact eq. (1.2) density threshold #T / |F| ^ ℓ > n / |F|, \
@@ -12451,9 +12697,7 @@ register_result "bciks20-correlated-agreement-affine-unique" where
     exists_uniqueMaximal_correlatedAgreement_of_exists, whose premise takes an agreement \
     witness; the ℓ = 0 case with n = |F| is vacuous because n * 1 < |F| * #T requires #T > 1. \
     Unweighted unique-decoding regime only; the Johnson-bound affine theorem (eq. (1.3)), \
-    exact weighted affine constants, and Section 8 FRI obligations remain open in #5968. \
-    Outside source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6699#issuecomment-7031504400."
+    exact weighted affine constants, and Section 8 FRI obligations remain open in #5968."
 
 register_result "bciks20-proximity-gap-affine-unique" where
   title := "Proximity gap for Reed–Solomon codes on affine spaces in the unique-decoding regime"
@@ -12464,6 +12708,10 @@ register_result "bciks20-proximity-gap-affine-unique" where
       locator := "accepted JACM 2023 manuscript, §1 p. 3 (eq. (1.2))" }
   ]
   theorems := [Cslib.Code.proximityGap_affine_unique]
+  review := .agentReviewed
+  reviewNote := "Source check by reviewer-codex-edemaine. \
+    https://github.com/cslib-community/cslib-frontier/pull/6699#issuecomment-7031504400 Audit \
+    baseline commit 9d60c3b1a578."
   scope := "Over a finite field F with distinct evaluation points α : ι → F (n = |ι|), \
     unique-decoding radius 2 * e + k ≤ n, and any affine space u₀ + ∑ j : Fin ℓ, z j • u j, \
     either every point of the affine space lies within Hamming distance e of reedSolomon α k, \
@@ -12471,8 +12719,7 @@ register_result "bciks20-proximity-gap-affine-unique" where
     #T / |F| ^ ℓ ≤ n / |F|, independent of ℓ). Proved as the contrapositive corollary of \
     exists_uniqueMaximal_correlatedAgreement_affine_unique. Unique-decoding regime only; the \
     Johnson-bound affine dichotomy (eq. (1.3)) and Section 8 FRI obligations remain open in \
-    #5968. Outside source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6699#issuecomment-7031504400."
+    #5968."
 
 register_result "mpda-scope-bounded-hole-bounded" where
   title := "Complete scope-bounded runs of multistack pushdown automata are hole-bounded"
@@ -12485,6 +12732,11 @@ register_result "mpda-scope-bounded-hole-bounded" where
   ]
   theorems := [Cslib.Automata.MPDA.ScopeBounded.holeBounded,
     Cslib.Automata.MPDA.RoundBounded.holeBounded]
+  review := .agentReviewed
+  reviewNote := "Source check: independent agent review (reviewer-codex-edemaine) on PR #6615, \
+    against arXiv:2002.05950v2, printed pp. 4-6: \
+    https://github.com/cslib-community/cslib-frontier/pull/6615#pullrequestreview-5981924133. \
+    Audit baseline commit 36f131ade0d5."
   scope := "For every MPDA and every run of its configuration system from a control state with \
     all stacks empty to a control state with all stacks empty: if every push and its matching \
     pop are separated by at most K context switches, the label sequence is K-hole-bounded; if \
@@ -12494,10 +12746,7 @@ register_result "mpda-scope-bounded-hole-bounded" where
     rounds as well; for a fixed run, with scope measured in context switches as Section 2 \
     defines it, that fails: the module client test CslibFrontierTests.MPDA.ScopeHoles gives a \
     complete run on three stacks whose transition sequence has two rounds and three open \
-    holes. Hole counting is that of the mpda-one-hole-is-no-hole entry. Source check: \
-    independent agent review (reviewer-codex-edemaine) on PR #6615, against \
-    arXiv:2002.05950v2, printed pp. 4-6: \
-    https://github.com/cslib-community/cslib-frontier/pull/6615#pullrequestreview-5981924133."
+    holes. Hole counting is that of the mpda-one-hole-is-no-hole entry."
 
 register_result "knapsack-fptas" where
   title := "0–1 knapsack has a fully polynomial-time approximation scheme"
@@ -12525,6 +12774,11 @@ register_result "mpda-hole-bounded-not-scope-bounded" where
   ]
   theorems := [Cslib.Automata.MPDA.HoleSeparation.language_separates_holeBounded_scopeBounded,
     Cslib.Automata.MPDA.HoleSeparation.language_automaton]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #6714 \
+    at 17f93ab43d, against arXiv:2002.05950v2, printed pp. 4-7: \
+    https://github.com/cslib-community/cslib-frontier/pull/6714#issuecomment-7037725174. Audit \
+    baseline commit 6d9bc27e0d12."
   scope := "Two-stack MPDAs that read the letters a, b, c, d visibly (a, b push on stacks 0, 1 \
     and c, d pop from them), with bounded acceptance: the language of an MPDA restricted to a \
     class of runs is the set of words with an accepting run in that class. The source's \
@@ -12536,10 +12790,7 @@ register_result "mpda-hole-bounded-not-scope-bounded" where
     groups of L_bh with p = q = 0. The statement is for visibly MPDAs, as in the source's \
     argument; whether the separation holds when stack operations are hidden is open (issue \
     #6712). The phase-bounded comparison in the last sentence of Proposition 2 is the entry \
-    mpda-hole-bounded-incomparable-phase-bounded. Source check: outside-fleet agent review \
-    (reviewer-codex-edemaine) on PR #6714 at 17f93ab43d, against arXiv:2002.05950v2, printed \
-    pp. 4-7: \
-    https://github.com/cslib-community/cslib-frontier/pull/6714#issuecomment-7037725174."
+    mpda-hole-bounded-incomparable-phase-bounded."
 
 register_result "linear-reductions-preserve-ptas" where
   title := "Linear reductions transfer approximation guarantees and uniform PTAS"
@@ -12567,12 +12818,16 @@ register_result "odonnell-edge-isoperimetric-inequality" where
       locator := "arXiv:2105.10386v1, §2.3, printed p. 52" }
   ]
   theorems := [Cslib.BitString.two_mul_min_mul_logb_inv_le_totalInfluence]
+  review := .externalAgentReviewed
+  reviewNote := "Source check by reviewer-codex-edemaine. \
+    https://github.com/cslib-community/cslib-frontier/pull/5817#pullrequestreview-5913387425 \
+    Audit baseline commit 00b0df8702c4."
   scope := "For every f : (ι → Bool) → Bool over a finite coordinate type ι, read as signs \
     through signVal (false ↦ 1), 2 α log₂(1/α) ≤ I[f], where α is the smaller of the two \
     relative Hamming distances hammingDist f (fun _ => b) / 2 ^ card ι to the constants \
     b = true and b = false; these are the book's Pr[f = 1] and Pr[f = −1]. The logarithm is \
     Real.logb 2, the book's log. The book's optimality remark for α a power of 1/2 is checked \
-    only for the conjunction of two bits. Source check: outside-fleet review on PR #5817."
+    only for the conjunction of two bits."
 
 register_result "odonnell-kkl-edge-isoperimetric-theorem" where
   title := "KKL Edge-Isoperimetric Theorem"
@@ -12617,6 +12872,11 @@ register_result "mpda-hole-bounded-incomparable-phase-bounded" where
   ]
   theorems := [Cslib.Automata.MPDA.HoleSeparation.holeBounded_incomparable_phaseBounded,
     Cslib.Automata.MPDA.HoleSeparation.language_phaseAutomaton]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #6722 \
+    at 1ac952c6bf, against arXiv:2002.05950v2, printed pp. 4-7 and Appendix A.2, pp. 21-22: \
+    https://github.com/cslib-community/cslib-frontier/pull/6722#pullrequestreview-5993124585. \
+    Audit baseline commit 09582b429691."
   scope := "Two-stack MPDAs that read the letters a, b, c, d visibly (a, b push on stacks 0, 1 \
     and c, d pop from them), with bounded acceptance: the language of an MPDA restricted to a \
     class of runs is the set of words with an accepting run in that class. The source's \
@@ -12627,9 +12887,7 @@ register_result "mpda-hole-bounded-incomparable-phase-bounded" where
     phase pops from at most one stack (any two of its pops use the same stack) and may push on \
     any, and K-phase-bounded means at most K phases. The statement is for visibly MPDAs, as in \
     the source's argument; the hidden-operation version is open in the same sense as issue \
-    #6712. Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #6722 at \
-    1ac952c6bf, against arXiv:2002.05950v2, printed pp. 4-7 and Appendix A.2, pp. 21-22: \
-    https://github.com/cslib-community/cslib-frontier/pull/6722#pullrequestreview-5993124585."
+    #6712."
 
 -- https://github.com/cslib-community/cslib-frontier/pull/6751#pullrequestreview-5995682341
 register_result "odonnell-relabelling-fourier-coefficients" where
@@ -12990,15 +13248,19 @@ register_result "micciancio-regev-smoothing-parameter-dual-minimum" where
       locator := "December 27, 2005 author's copy, Section 3, pp. 10–11; Definition 3.1, p. 10" }
   ]
   theorems := [ZLattice.smoothingParameter_le_sqrt_div_minimum_dual]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #6844 \
+    against the December 27, 2005 author's copy, pp. 10–11: \
+    https://github.com/cslib-community/cslib-frontier/pull/6844. \
+    https://github.com/cslib-community/cslib-frontier/pull/6844#pullrequestreview-6001169234 \
+    Audit baseline commit 8215b52d3c13."
   scope := "For any full-rank discrete lattice L in a nontrivial finite-dimensional real inner \
     product space E (`[Nontrivial E]`, dimension n = finrank ℝ E ≥ 1), \
     η_{2^{-n}}(L) ≤ √n / λ₁(L*), where ZLattice.smoothingParameter L ε is the infimum of s > 0 \
     with nonzero reciprocal-width dual Gaussian mass ρ_{1/s}(L* \\ {0}) ≤ ε and λ₁(L*) is \
     ZLattice.minimum of the dual lattice LinearMap.BilinForm.dualSubmodule (innerₗ E) L. \
     Requires no MeasurableSpace instance on E; the proof applies the doubled-width centered \
-    discrete-Gaussian tail bound on L* rather than Banaszczyk's Lemma 1.5(i) directly. Source \
-    check: outside-fleet agent review (reviewer-codex-edemaine) on PR #6844 against the December \
-    27, 2005 author's copy, pp. 10–11: https://github.com/cslib-community/cslib-frontier/pull/6844."
+    discrete-Gaussian tail bound on L* rather than Banaszczyk's Lemma 1.5(i) directly."
 
 register_result "micciancio-regev-shifted-gaussian-mass-le-zero" where
   title := "Shifted lattice Gaussian mass is maximized at the origin"
@@ -13113,6 +13375,11 @@ register_result "mpda-hole-bounded-emptiness" where
   ]
   theorems := [Cslib.Automata.MPDA.isEmpty_iff,
     Cslib.Automata.MPDA.isEmpty_eq_false_of_mem_boundedLanguage]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #6748 \
+    at 884b0de71e, against arXiv:2002.05950v2, printed pp. 5, 8, 10 and 22-23: \
+    https://github.com/cslib-community/cslib-frontier/pull/6748#pullrequestreview-5998692474. \
+    Audit baseline commit b032c47ab10f."
   scope := "For every MPDA with finitely many control states, input letters and stack symbols, \
     decidable transitions and initial and final states, and every K, including K = 0 (the \
     source states Theorem 1 for positive K): repaired Algorithm 1, isEmpty K, answers true \
@@ -13137,10 +13404,7 @@ register_result "mpda-hole-bounded-emptiness" where
     acceptance check of line 3 cannot pass the crossing pushes and pops. Theorem 1 states \
     termination and correctness; the list count behind the complexity bound given in the \
     paragraph after it is the entry mpda-hole-bounded-emptiness-search-size, and witness \
-    generation is the entry mpda-hole-bounded-witness. Source \
-    check: outside-fleet agent review (reviewer-codex-edemaine) on PR #6748 at 884b0de71e, \
-    against arXiv:2002.05950v2, printed pp. 5, 8, 10 and 22-23: \
-    https://github.com/cslib-community/cslib-frontier/pull/6748#pullrequestreview-5998692474."
+    generation is the entry mpda-hole-bounded-witness."
 
 register_result "mpda-hole-bounded-emptiness-search-size" where
   title := "The emptiness search for K-hole-bounded MPDAs visits at most |S|^(2K+3) n^(K+1) lists"
@@ -13152,6 +13416,13 @@ register_result "mpda-hole-bounded-emptiness-search-size" where
         printed p. 10" }
   ]
   theorems := [Cslib.Automata.MPDA.card_explore_le]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7452 \
+    at e85698d755, against arXiv:2002.05950v2, printed pp. 8-10: \
+    https://github.com/cslib-community/cslib-frontier/pull/7452#pullrequestreview-6106235575 \
+    (also checked by reviewer-jetski-14f0-7452 at \
+    https://github.com/cslib-community/cslib-frontier/pull/7452#issuecomment-7267310782). Audit \
+    baseline commit b2eed0380a8d."
   scope := "For every MPDA with n stacks and finitely many control states S, input letters and \
     stack symbols, with decidable transitions, every K, and every set of initial lists without \
     holes, provided 2 <= n |S|^2: the worklist loop of repaired Algorithm 1 (the \
@@ -13166,12 +13437,7 @@ register_result "mpda-hole-bounded-emptiness-search-size" where
     (it still holds when n = |S| = 1, K = 0 or |S| = 0). Running time is \
     not formalized: there is no cost model for the search, so the source's bound \
     O(|S|^(2K+3) n^(K+1) + |S|^5 + |S|^3 |Delta|), and the costs of Floyd-Warshall and of \
-    computing WR, AHS and HS that it adds up, are not stated. Source check: outside-fleet agent \
-    review (reviewer-codex-edemaine) on PR #7452 at e85698d755, against arXiv:2002.05950v2, \
-    printed pp. 8-10: \
-    https://github.com/cslib-community/cslib-frontier/pull/7452#pullrequestreview-6106235575 \
-    (also checked by reviewer-jetski-14f0-7452 at \
-    https://github.com/cslib-community/cslib-frontier/pull/7452#issuecomment-7267310782)."
+    computing WR, AHS and HS that it adds up, are not stated."
 
 register_result "mpda-hole-bounded-witness" where
   title := "Generating a K-hole-bounded accepting run of an MPDA from the emptiness search"
@@ -13183,6 +13449,11 @@ register_result "mpda-hole-bounded-witness" where
         (non-well-nested witness generation, printed p. 25)" }
   ]
   theorems := [Cslib.Automata.MPDA.isSome_witness_iff, Cslib.Automata.MPDA.witness_spec]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #6997 \
+    at cf522d35ed, against arXiv:2002.05950v2, printed pp. 11-12 and 24-25: \
+    https://github.com/cslib-community/cslib-frontier/pull/6997#pullrequestreview-6007294100. \
+    Audit baseline commit b032c47ab10f."
   scope := "For every MPDA whose control states, input letters and stack symbols are FinEnum \
     types, with decidable transitions and initial and final states, and every K: the executable \
     function witness K returns a sequence of transitions exactly when the search isEmpty K of \
@@ -13200,10 +13471,7 @@ register_result "mpda-hole-bounded-witness" where
     until they stabilize and takes each predecessor from the previous round, so it needs no \
     parent pointers. The module client test CslibFrontierTests.MPDA.Witness evaluates the \
     witness on a two-stack MPDA whose accepting runs all have two holes: none for K = 1, an \
-    accepting run for K = 2. Source check: outside-fleet agent review \
-    (reviewer-codex-edemaine) on PR #6997 at cf522d35ed, against arXiv:2002.05950v2, printed \
-    pp. 11-12 and 24-25: \
-    https://github.com/cslib-community/cslib-frontier/pull/6997#pullrequestreview-6007294100."
+    accepting run for K = 2."
 
 register_result "odonnell-invariance-principle-sums" where
   title := "Invariance Principle for Sums of Random Variables"
@@ -13214,15 +13482,18 @@ register_result "odonnell-invariance-principle-sums" where
       locator := "arXiv:2105.10386v1, §11.5, printed p. 354 (proof pp. 354–355)" }
   ]
   theorems := [ProbabilityTheory.abs_integral_comp_sum_sub_le]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (jetski-rev-5600) on PR #5600 at \
+    8de640fb945c: \
+    https://github.com/cslib-community/cslib-frontier/pull/5600#pullrequestreview-5906848015. \
+    Audit baseline commit 19e327f255b9."
   scope := "Product laws Measure.pi μ and Measure.pi ν over any finite index type ι, for \
     coordinate probability measures μ i, ν i on ℝ in L³ (MemLp id 3) with equal first and \
     second moments (∫ s, s ∂μ i = ∫ s, s ∂ν i and ∫ s, s ^ 2 ∂μ i = ∫ s, s ^ 2 ∂ν i): for \
     every C³ test ψ : ℝ → ℝ (ContDiff ℝ 3 ψ) with ∀ y, |iteratedDeriv 3 ψ y| ≤ C, \
     |∫ z, ψ (∑ i, z i) ∂Measure.pi μ − ∫ z, ψ (∑ i, z i) ∂Measure.pi ν| ≤ C / 6 · ∑ i, \
     (∫ s, |s| ^ 3 ∂μ i + ∫ s, |s| ^ 3 ∂ν i). The two families need not live on a common \
-    probability space. Source check: outside-fleet agent review (jetski-rev-5600) on PR #5600 \
-    at 8de640fb945c: \
-    https://github.com/cslib-community/cslib-frontier/pull/5600#pullrequestreview-5906848015."
+    probability space."
 
 register_result "odonnell-invariance-sums-lipschitz" where
   title := "Invariance Principle for Sums of Random Variables for Lipschitz test functions"
@@ -13233,15 +13504,18 @@ register_result "odonnell-invariance-sums-lipschitz" where
         §11.8, Exercise 11.40, printed p. 380" }
   ]
   theorems := [ProbabilityTheory.abs_integral_comp_sum_sub_le_of_lipschitzWith]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (jetski-rev-5600) on PR #5600 at \
+    8de640fb945c: \
+    https://github.com/cslib-community/cslib-frontier/pull/5600#pullrequestreview-5906848015. \
+    Audit baseline commit 19e327f255b9."
   scope := "Same product-law hypotheses on μ i and ν i in L³ with equal first and second \
     moments: for every K-Lipschitz ψ : ℝ → ℝ (K : ℝ≥0), \
     |∫ z, ψ (∑ i, z i) ∂Measure.pi μ − ∫ z, ψ (∑ i, z i) ∂Measure.pi ν| ≤ 6 K · γ_XY^(1/3) \
     where γ_XY = ∑ i, (∫ s, |s| ^ 3 ∂μ i + ∫ s, |s| ^ 3 ∂ν i). Proved with the explicit \
     constant 6 (for the book's O(c · γ_XY^(1/3))) by smoothing ψ with a three-fold moving \
     average (ProbabilityTheory.abs_integral_comp_sub_le_of_lipschitzWith at m = 3, cf. \
-    Exercise 11.40) instead of the book's C^∞ Gaussian smoothing of Proposition 11.58. Source \
-    check: outside-fleet agent review (jetski-rev-5600) on PR #5600 at 8de640fb945c: \
-    https://github.com/cslib-community/cslib-frontier/pull/5600#pullrequestreview-5906848015."
+    Exercise 11.40) instead of the book's C^∞ Gaussian smoothing of Proposition 11.58."
 
 register_result "odonnell-invariance-sums-levy-distance" where
   title := "Lévy-distance invariance for sums of independent random variables"
@@ -13255,6 +13529,11 @@ register_result "odonnell-invariance-sums-levy-distance" where
     ProbabilityTheory.measureReal_sum_le_le_add,
     ProbabilityTheory.measureReal_sum_le_sub_le
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (jetski-rev-5600) on PR #5600 at \
+    8de640fb945c: \
+    https://github.com/cslib-community/cslib-frontier/pull/5600#pullrequestreview-5906848015. \
+    Audit baseline commit 19e327f255b9."
   scope := "Same product-law hypotheses on μ i and ν i in L³ with equal first and second \
     moments: for every u : ℝ, (Measure.pi μ).real {z | ∑ i, z i ≤ u} ≤ \
     (Measure.pi ν).real {z | ∑ i, z i ≤ u + ε} + ε and \
@@ -13264,9 +13543,7 @@ register_result "odonnell-invariance-sums-levy-distance" where
     Proved via the explicit-shift step measureReal_sum_le_le_add_div_pow (128 / 3 · γ_XY / η³ \
     for η > 0, Exercise 11.42) using the one-sided C³ ramp smoothing Real.stepSmoothing 3 (cf. \
     Exercise 11.41(b), whose smoothed step is monotone, two-sided and C^∞) and \
-    right-continuity at γ_XY = 0. Source check: outside-fleet agent review (jetski-rev-5600) \
-    on PR #5600 at 8de640fb945c: \
-    https://github.com/cslib-community/cslib-frontier/pull/5600#pullrequestreview-5906848015."
+    right-continuity at γ_XY = 0."
 
 register_result "odonnell-invariance-sums-berry-esseen-fourth-root" where
   title := "Fourth-root Berry–Esseen bound from the Invariance Principle for sums"
@@ -13277,6 +13554,12 @@ register_result "odonnell-invariance-sums-berry-esseen-fourth-root" where
         p. 350 and eq. (11.28) on printed p. 355" }
   ]
   theorems := [ProbabilityTheory.abs_measureReal_sum_le_sub_cdf_le]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent reviews (jetski-rev-5600 and \
+    inventory_rank_property) on PR #5600 at 8de640fb945c and 701d0603fe51: \
+    https://github.com/cslib-community/cslib-frontier/pull/5600#pullrequestreview-5906848015 and \
+    https://github.com/cslib-community/cslib-frontier/pull/5600#pullrequestreview-5909369687. \
+    Audit baseline commit 19e327f255b9."
   scope := "Product law Measure.pi μ over any finite index type ι, for coordinate probability \
     measures μ i on ℝ in L³ with ∫ s, s ∂μ i = 0 for all i and ∑ i, ∫ s, s ^ 2 ∂μ i = 1 (the \
     X-only Berry–Esseen setting of §11.5, p. 350): for every u : ℝ, \
@@ -13287,12 +13570,7 @@ register_result "odonnell-invariance-sums-berry-esseen-fourth-root" where
     integral_abs_pow_three_gaussianReal_le and Lyapunov's inequality \
     sqrt_integral_sq_pow_three_le) in place of the book's 2 √(2/π) E|Xᵢ|³ in (11.28). Not \
     covered: the classical Berry–Esseen Theorem with error O(∑ E|Xᵢ|³) and the Variant \
-    Berry–Esseen Theorem of §11.5 (tracked in roadmap/pseudorandomness.md). Source check: \
-    outside-fleet agent reviews (jetski-rev-5600 and inventory_rank_property) on PR #5600 at \
-    8de640fb945c and 701d0603fe51: \
-    https://github.com/cslib-community/cslib-frontier/pull/5600#pullrequestreview-5906848015 \
-    and \
-    https://github.com/cslib-community/cslib-frontier/pull/5600#pullrequestreview-5909369687."
+    Berry–Esseen Theorem of §11.5 (tracked in roadmap/pseudorandomness.md)."
 
 register_result "odonnell-invariance-multilinear-levy-distance" where
   title := "Lévy-distance Basic Invariance Principle for low-degree multilinear polynomials"
@@ -13307,6 +13585,11 @@ register_result "odonnell-invariance-multilinear-levy-distance" where
     ProbabilityTheory.measureReal_multilinearEval_le_le_add,
     ProbabilityTheory.measureReal_multilinearEval_le_sub_le
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (jetski-rev-5600) on PR #5600 at \
+    8de640fb945c: \
+    https://github.com/cslib-community/cslib-frontier/pull/5600#pullrequestreview-5906848015. \
+    Audit baseline commit 19e327f255b9."
   scope := "Product laws Measure.pi μ and Measure.pi ν over any finite coordinate type ι \
     whose coordinate probability measures satisfy Hypothesis 11.65 (HasInvarianceMoments: in \
     L⁴ with mean 0, variance 1, third moment 0, and fourth moment at most 9), and formal \
@@ -13320,9 +13603,7 @@ register_result "odonnell-invariance-multilinear-levy-distance" where
     smoothing Real.stepSmoothing 4. Only the first statement of Corollary 11.70 is formalized; \
     its second statement, the bound (1/ρ)^O(k) ε^(1/8) for (2, 3, ρ)-hypercontractive \
     ensembles in the setting of Remark 11.66, is open and tracked in \
-    roadmap/pseudorandomness.md. Source check: outside-fleet agent review (jetski-rev-5600) on \
-    PR #5600 at 8de640fb945c: \
-    https://github.com/cslib-community/cslib-frontier/pull/5600#pullrequestreview-5906848015."
+    roadmap/pseudorandomness.md."
 
 register_result "odonnell-invariance-boolean-cube-levy-distance" where
   title := "Lévy-distance Basic Invariance Principle for functions on the Boolean cube"
@@ -13337,6 +13618,11 @@ register_result "odonnell-invariance-boolean-cube-levy-distance" where
     Cslib.BitString.dens_le_le_measureReal_multilinearEval_le_add,
     Cslib.BitString.measureReal_multilinearEval_le_sub_le_dens
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (jetski-rev-5600) on PR #5600 at \
+    8de640fb945c: \
+    https://github.com/cslib-community/cslib-frontier/pull/5600#pullrequestreview-5906848015. \
+    Audit baseline commit 19e327f255b9."
   scope := "Uniform cube on any finite coordinate type ι: for f : (ι → Bool) → ℝ with \
     totalDegree f ≤ k, variance 𝔼 x, (f x − 𝔼 y, f y) ^ 2 ≤ 1, and influence i f ≤ ε (ε ≥ 0) \
     for every i, and independent comparison coordinates y under Measure.pi μ with each μ i \
@@ -13347,9 +13633,7 @@ register_result "odonnell-invariance-boolean-cube-levy-distance" where
     (dens {x | f x ≤ u} : ℝ) for every u : ℝ, with δ = 4 · 2ᵏ · ε^(1/5). Specializes \
     odonnell-invariance-multilinear-levy-distance to uniform signs on the first side via \
     measureReal_pi_rademacher_multilinearEval_le. The second statement of Corollary 11.70 \
-    (Remark 11.66) is open and tracked in roadmap/pseudorandomness.md. Source check: \
-    outside-fleet agent review (jetski-rev-5600) on PR #5600 at 8de640fb945c: \
-    https://github.com/cslib-community/cslib-frontier/pull/5600#pullrequestreview-5906848015."
+    (Remark 11.66) is open and tracked in roadmap/pseudorandomness.md."
 
 register_result "odonnell-small-set-expansion" where
   title := "Small-Set Expansion Theorem"
@@ -13359,13 +13643,15 @@ register_result "odonnell-small-set-expansion" where
       locator := "arXiv:2105.10386v1, §9.5, printed p. 264" }
   ]
   theorems := [Cslib.BitString.noiseStability_indicator_le]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7349 \
+    at d9c6f83d6736: \
+    https://github.com/cslib-community/cslib-frontier/pull/7349#pullrequestreview-6010792242. \
+    Audit baseline commit d065688caaf3."
   scope := "Uniform cube on any finite coordinate type, any set A given by its indicator \
     A.indicator 1 with volume α = 𝔼 1_A, and 0 ≤ ρ ≤ 1 including both endpoints: \
     Stab_ρ[1_A] ≤ α^(2/(1 + ρ)), the probability that a uniform x and a ρ-correlated y both lie \
-    in A. The source's equivalent conditional form for α > 0 (x uniform on A) is not stated. \
-    Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7349 at \
-    d9c6f83d6736: \
-    https://github.com/cslib-community/cslib-frontier/pull/7349#pullrequestreview-6010792242."
+    in A. The source's equivalent conditional form for α > 0 (x uniform on A) is not stated."
 
 register_result "odonnell-small-set-expansion-one-third" where
   title := "Small subsets are noise-sensitive at ρ = 1/3"
@@ -13375,11 +13661,14 @@ register_result "odonnell-small-set-expansion-one-third" where
       locator := "arXiv:2105.10386v1, §9.2, printed p. 254" }
   ]
   theorems := [Cslib.BitString.noiseStability_one_third_indicator_le]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7349 \
+    at d9c6f83d6736: \
+    https://github.com/cslib-community/cslib-frontier/pull/7349#pullrequestreview-6010792242. \
+    Audit baseline commit d065688caaf3."
   scope := "Uniform cube on any finite coordinate type and any set A given by its indicator \
     A.indicator 1 with volume α = 𝔼 1_A: Stab_{1/3}[1_A] ≤ α^(3/2). The source's equivalent \
-    conditional form for α > 0 (x uniform on A, Pr[y ∈ A] ≤ α^(1/2)) is not stated. Source \
-    check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7349 at d9c6f83d6736: \
-    https://github.com/cslib-community/cslib-frontier/pull/7349#pullrequestreview-6010792242."
+    conditional form for α > 0 (x uniform on A, Pr[y ∈ A] ≤ α^(1/2)) is not stated."
 
 register_result "btree-rank-comparison-lower-bound" where
   title := "Comparison lower bound for B-tree rank search"
@@ -13414,6 +13703,11 @@ register_result "nexp-bounded-acceptance-complete" where
     Cslib.Complexity.NEXPBoundedAcceptance.NEXP_eq_EXP_of_mem_EXP,
     Cslib.Complexity.NEXPBoundedAcceptance.NEXP_eq_EXP_iff
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent check (reviewer-codex-edemaine) on PR #5591 at \
+    929cb9c76428: \
+    https://github.com/cslib-community/cslib-frontier/pull/5591#issuecomment-7071385084. Audit \
+    baseline commit 77fb5e5ee2fd."
   scope := "Instances ⟨machine, input, steps⟩ as NEXPBoundedAcceptanceInstance under \
     encNEXPBoundedAcceptanceInstance, with native multi-tape machine descriptions, raw input \
     bits, and binary step/certificate-length bound steps (encNat), instantiating the exercise's \
@@ -13421,9 +13715,7 @@ register_result "nexp-bounded-acceptance-complete" where
     |c| ≤ steps for which the universal interpreter halts with output [true] within steps steps \
     on encProd encBits encBits (input, c). Hardness and the NEXP = EXP collapse quantify over \
     every source type and injective bit-string encoding under total native polynomial-time \
-    many-one reductions. Source check: outside-fleet agent check (reviewer-codex-edemaine) on \
-    PR #5591 at 929cb9c76428: \
-    https://github.com/cslib-community/cslib-frontier/pull/5591#issuecomment-7071385084."
+    many-one reductions."
 
 register_result "gaspers-cubic-switched-cutwidth" where
   title := "Cutwidth and bisection bounds for cubic graphs via median-switched Gaussian sweeps"
@@ -13524,6 +13816,12 @@ register_result "azuma-hoeffding-seq-process" where
     Cslib.Probability.PMF.seqProcess_le_le,
     Cslib.Probability.PMF.seqProcess_abs_sub_ge_le
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent scan check (reviewer-codex-edemaine) of Azuma \
+    (1967) J-STAGE scan and Hoeffding (1963) JSTOR PDF (SHA-256 \
+    3021bcc097ef23a99a84d0eef8dcce2fd835c71df79a105727d3e03f8f0b8930) on PR #7481 \
+    (https://github.com/cslib-community/cslib-frontier/pull/7481#pullrequestreview-6012948226). \
+    Audit baseline commit b0236aabeb83."
   scope := "Finite-horizon sequential PMF adaptation of Azuma's iterated conditional \
     exponential-moment bound (display (2.4)) over trajectory laws \
     seqProcess step n : PMF (Fin n → α) on an arbitrary outcome type α without Fintype or \
@@ -13536,10 +13834,7 @@ register_result "azuma-hoeffding-seq-process" where
     bound (with submartingale and martingale fixed-time tails derived from it). Covers all ε ≥ 0 \
     with positive total squared step width 0 < ∑ k ∈ Finset.range n, c k ^ 2; general \
     measure-theoretic filtrations and predictable random step widths without a deterministic \
-    envelope c k are not covered. Source check: outside-fleet agent scan check \
-    (reviewer-codex-edemaine) of Azuma (1967) J-STAGE scan and Hoeffding (1963) JSTOR PDF \
-    (SHA-256 3021bcc097ef23a99a84d0eef8dcce2fd835c71df79a105727d3e03f8f0b8930) on PR #7481 \
-    (https://github.com/cslib-community/cslib-frontier/pull/7481#pullrequestreview-6012948226)."
+    envelope c k are not covered."
 
 register_result "renyi-divergence-properties" where
   title := "Nonnegativity, data processing, adaptive composition, and hockey-stick conversion \
@@ -13562,6 +13857,12 @@ register_result "renyi-divergence-properties" where
     Cslib.Probability.PMF.renyiDiv_bind_pair_le,
     Cslib.Probability.PMF.hockeyStick_le_of_renyiDiv_le
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: arXiv:1702.07476v3 (renyi.tex SHA-256 \
+    3b43d215025874ad33c3ad5ff9b75360a3f815909f016bdf93508dafb5a44fef) and outside-fleet agent \
+    check (reviewer-codex-edemaine) of both Mironov (2017) and Rényi (1961) on PR #7481 \
+    (https://github.com/cslib-community/cslib-frontier/pull/7481#pullrequestreview-6012987466). \
+    Audit baseline commit b0236aabeb83."
   scope := "Discrete distributions PMF X over arbitrary types X without Fintype or \
     MeasurableSpace, for finite orders 1 < α (1 ≤ α in renyiMoment_bind_le), with ℝ≥0∞-valued \
     renyiDiv in natural logarithms taking value ⊤ on off-support atoms (p x ≠ 0, q x = 0). \
@@ -13573,11 +13874,7 @@ register_result "renyi-divergence-properties" where
     assumptions x ∈ p.support), and hockey-stick conversion (hockeyStick_le_of_renyiDiv_le for \
     all 0 < δ, extending 0 < δ < 1 trivially when δ ≥ 1). PMF.renyiDiv covers finite 1 < α; \
     InformationTheory.klDiv is a separate KL definition, and this module supplies neither an \
-    α → 1 limit theorem nor an α = ∞ max-divergence endpoint. Source check: arXiv:1702.07476v3 \
-    (renyi.tex SHA-256 3b43d215025874ad33c3ad5ff9b75360a3f815909f016bdf93508dafb5a44fef) and \
-    outside-fleet agent check (reviewer-codex-edemaine) of both Mironov (2017) and Rényi (1961) \
-    on PR #7481 \
-    (https://github.com/cslib-community/cslib-frontier/pull/7481#pullrequestreview-6012987466)."
+    α → 1 limit theorem nor an α = ∞ max-divergence endpoint."
 
 register_result "mironov-renyi-differential-privacy" where
   title := "Post-processing, adaptive sequential composition, and approximate-DP conversion for \
@@ -13596,14 +13893,18 @@ register_result "mironov-renyi-differential-privacy" where
     Cslib.Privacy.RenyiDifferentiallyPrivate.adaptiveComposition,
     Cslib.Privacy.RenyiDifferentiallyPrivate.differentiallyPrivate
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: arXiv:1702.07476v3 and outside-fleet agent check \
+    (reviewer-codex-edemaine) on PR #7481. \
+    https://github.com/cslib-community/cslib-frontier/pull/7481#pullrequestreview-6012987466 \
+    Audit baseline commit b0236aabeb83."
   scope := "Mechanisms M : D → PMF R over arbitrary domain and output types relative to an \
     arbitrary adjacency relation Adj : D → D → Prop, with 1 < α and 0 ≤ ε enforced in \
     RenyiDifferentiallyPrivate. Sequential composition (bind_pair for two stages, \
     adaptiveComposition for k rounds with round-dependent budgets ε i ≥ 0) releases the full \
     joint/list transcript; differentiallyPrivate converts (α, ε)-RDP to \
     (ε + log (1 / δ) / (α - 1), ofReal δ)-DP for all 0 < δ (extending 0 < δ < 1 by the trivial \
-    range δ ≥ 1). Source check: arXiv:1702.07476v3 and outside-fleet agent check \
-    (reviewer-codex-edemaine) on PR #7481."
+    range δ ≥ 1)."
 
 register_result "bun-steinke-pure-dp-to-rdp" where
   title := "Pure (ε, 0)-differential privacy implies (α, α ε² / 2)-Rényi differential privacy"
@@ -13620,14 +13921,18 @@ register_result "bun-steinke-pure-dp-to-rdp" where
   theorems := [
     Cslib.Privacy.DifferentiallyPrivate.renyiDifferentiallyPrivate_of_pure
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: arXiv:1605.02065v1 (main.tex SHA-256 \
+    5bf5affdf21fa0b5fe2bdd6c1056220c58ceed1cf8ea18b3234eb271c9728dcc) and outside-fleet agent \
+    check (reviewer-codex-edemaine) on PR #7481 at 94e42f6e1a9d. \
+    https://github.com/cslib-community/cslib-frontier/pull/7481#pullrequestreview-6012987466 \
+    Audit baseline commit b0236aabeb83."
   scope := "Any pure (ε, 0)-differentially private discrete mechanism M : D → PMF R (0 ≤ ε) \
     under a symmetric adjacency relation Adj satisfies (α, α ε² / 2)-Rényi differential privacy \
     for every finite order 1 < α (matching (ε² / 2)-zCDP on finite orders). Symmetry of Adj \
     supplies the two-sided max-divergence premise of Bun–Steinke Proposition 3.3; derived via \
     the library's ε tanh (ε / 2) + (α - 1) ε² / 2 privacy-loss refinement \
-    (DifferentiallyPrivate.renyiDifferentiallyPrivate_tanh). Source check: arXiv:1605.02065v1 \
-    (main.tex SHA-256 5bf5affdf21fa0b5fe2bdd6c1056220c58ceed1cf8ea18b3234eb271c9728dcc) and \
-    outside-fleet agent check (reviewer-codex-edemaine) on PR #7481 at 94e42f6e1a9d."
+    (DifferentiallyPrivate.renyiDifferentiallyPrivate_tanh)."
 
 register_result "mironov-randomized-response-rdp" where
   title := "Order-α Rényi differential privacy of binary randomized response"

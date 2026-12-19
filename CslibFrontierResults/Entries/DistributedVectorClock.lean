@@ -28,6 +28,11 @@ register_result "lamport-scalar-logical-clocks" where
     Cslib.Distributed.VectorClock.Execution.lamportClock_strictMono,
     Cslib.Distributed.VectorClock.Execution.happensBefore_imp_lamportTotalOrder
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7258 \
+    at 3f79747f5389: \
+    https://github.com/cslib-community/cslib-frontier/pull/7258#pullrequestreview-6013805833. \
+    Audit baseline commit 9f663fed2461."
   scope := "Operational finite causally well-formed unicast message-passing executions \
     Execution P over any process type P (Step.internal, Step.send, Step.recv with earlier send \
     index recv_valid and at-most-once delivery recv_injective; Footnote 2's multi-recipient \
@@ -40,9 +45,7 @@ register_result "lamport-scalar-logical-clocks" where
     communication-free counterexample witnessing p. 560's remark that the converse of the Clock \
     Condition fails across concurrent events; the distributed mutual exclusion protocol \
     (pp. 561–562) and physical clock synchronization bound (pp. 562–565) are not formalized \
-    here. Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7258 at \
-    3f79747f5389: \
-    https://github.com/cslib-community/cslib-frontier/pull/7258#pullrequestreview-6013805833."
+    here."
 
 register_result "mattern-consistent-cut-sublattice" where
   title := "Consistent cuts of distributed executions are closed under union and intersection \
@@ -59,15 +62,18 @@ register_result "mattern-consistent-cut-sublattice" where
     Cslib.Distributed.VectorClock.Execution.IsConsistentCut.inter,
     Cslib.Distributed.VectorClock.Execution.IsConsistentCut.send_mem_of_recv_mem
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7258 \
+    at 3f79747f5389: \
+    https://github.com/cslib-community/cslib-frontier/pull/7258#pullrequestreview-6013805833. \
+    Audit baseline commit 9f663fed2461."
   scope := "Downward-closed finite event subsets IsConsistentCut E (C : Finset E.Event) over \
     finite causally well-formed unicast executions Execution P on any process type P (without \
     DecidableEq P), proving closure under Finset union and intersection (alongside ∅ and \
     Finset.univ) and that every receive event in C has its matching earlier send event in C. \
     Checked against Mattern's author-edited reprint PDF (SHA-256 \
     64830b6a039f0e1840e06d1e745b8abe00d2e224b17721e2fff37731116d3bae); the North-Holland book \
-    pagination (pp. 215–226) was not separately inspected. Source check: outside-fleet agent \
-    review (reviewer-codex-edemaine) on PR #7258 at 3f79747f5389: \
-    https://github.com/cslib-community/cslib-frontier/pull/7258#pullrequestreview-6013805833."
+    pagination (pp. 215–226) was not separately inspected."
 
 register_result "mattern-vector-clocks-causality" where
   title := "Vector clocks induce an order-isomorphism with happens-before and characterize \
@@ -86,6 +92,11 @@ register_result "mattern-vector-clocks-causality" where
     Cslib.Distributed.VectorClock.Execution.happensBefore_iff_coord_le,
     Cslib.Distributed.VectorClock.Execution.concurrent_iff_vc_incomparable
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7258 \
+    at 3f79747f5389: \
+    https://github.com/cslib-community/cslib-frontier/pull/7258#pullrequestreview-6013805833. \
+    Audit baseline commit 9f663fed2461."
   scope := "Operational finite causally well-formed unicast executions Execution P over any \
     [DecidableEq P], where Execution.vc updates VectorClock P := P → ℕ by componentwise sup \
     with the received message timestamp (if any) and + 1 on the executing process's coordinate \
@@ -97,9 +108,7 @@ register_result "mattern-vector-clocks-causality" where
     Execution.Concurrent with vector coordinatewise incomparability (agreeing on distinct events \
     with Definition 4's reflexive vector concurrency by vc_injective). Checked against Mattern's \
     author-edited reprint PDF (SHA-256 \
-    64830b6a039f0e1840e06d1e745b8abe00d2e224b17721e2fff37731116d3bae). Source check: \
-    outside-fleet agent review (reviewer-codex-edemaine) on PR #7258 at 3f79747f5389: \
-    https://github.com/cslib-community/cslib-frontier/pull/7258#pullrequestreview-6013805833."
+    64830b6a039f0e1840e06d1e745b8abe00d2e224b17721e2fff37731116d3bae)."
 
 register_result "mattern-consistent-cut-frontier-criterion" where
   title := "Consistent-cut characterization via owner-maximized frontier vector timestamps"
@@ -113,6 +122,11 @@ register_result "mattern-consistent-cut-frontier-criterion" where
   theorems := [
     Cslib.Distributed.VectorClock.Execution.isConsistentCut_cutOfFrontier_iff
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7258 \
+    at 3f79747f5389: \
+    https://github.com/cslib-community/cslib-frontier/pull/7258#pullrequestreview-6013805833. \
+    Audit baseline commit 9f663fed2461."
   scope := "For any finite causally well-formed unicast execution E : Execution P over \
     [DecidableEq P] and per-process frontier frontier : P → E.Event satisfying \
     ∀ p, (frontier p).actor = p (realizing Definition 5's assumption that each process has at \
@@ -120,6 +134,4 @@ register_result "mattern-consistent-cut-frontier-criterion" where
     ∀ p q : P, E.vc (frontier q) p ≤ E.vc (frontier p) p (equivalent to \
     sup_q C(c_q)[p] = C(c_p)[p] for every p). Checked against Mattern's author-edited reprint \
     PDF (SHA-256 64830b6a039f0e1840e06d1e745b8abe00d2e224b17721e2fff37731116d3bae); the \
-    non-FIFO snapshot algorithm (§11, pp. 129–131) is not formalized here. Source check: \
-    outside-fleet agent review (reviewer-codex-edemaine) on PR #7258 at 3f79747f5389: \
-    https://github.com/cslib-community/cslib-frontier/pull/7258#pullrequestreview-6013805833."
+    non-FIFO snapshot algorithm (§11, pp. 129–131) is not formalized here."

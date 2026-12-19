@@ -27,6 +27,10 @@ register_result "cakepb-clique-encode-correct" where
     Cslib.Logic.PL.VeriPB.Graph.forall_holds_cliqueConstraints_iff,
     Cslib.Logic.PL.VeriPB.Graph.eval_cliqueObjective
   ]
+  review := .externalAgentReviewed
+  reviewNote := "reviewer-agy-7675. Outside-fleet source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/7675#pullrequestreview-6015059703 \
+    Audit baseline commit 62ab06197790."
   scope := "For every n and every graph G : SimpleGraph (Fin n) with decidable adjacency, an \
     assignment satisfies the constraints of encodeClique G (~x + ~y ≥ 1 for each non-edge \
     x < y, in CakePB's mk_constraint order) exactly when the vertices it chooses form a \
@@ -35,8 +39,7 @@ register_result "cakepb-clique-encode-correct" where
     normal form as ∑ᵥ -xᵥ + n instead of CakePB's ∑ᵥ ~xᵥ, has value n minus the number of \
     vertices chosen. CakePB's good_graph (v, e) is the type SimpleGraph (Fin n), is_clique is \
     SimpleGraph.IsClique on a Finset, and a listed loop is dropped. The maximal clique \
-    encoding (mencode_correct) is not covered. Outside-fleet source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/7675#pullrequestreview-6015059703"
+    encoding (mencode_correct) is not covered."
 
 register_result "cakepb-clique-bounds-of-check" where
   title := "Clique bounds from a VeriPB proof accepted against CakePB's clique encoding"
@@ -56,6 +59,10 @@ register_result "cakepb-clique-bounds-of-check" where
     Cslib.Logic.PL.VeriPB.Graph.clique_bounds_of_checkClique,
     Cslib.Logic.PL.VeriPB.Graph.cliqueNum_eq_of_checkClique
   ]
+  review := .externalAgentReviewed
+  reviewNote := "reviewer-agy-7675. Outside-fleet source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/7675#pullrequestreview-6015059703 \
+    Audit baseline commit 62ab06197790."
   scope := "Pure functional statements: if the Lean VeriPB checker accepts a proof text \
     against the printed OPB encoding of G (or of the graph read from a DIMACS text) with a \
     BOUNDS conclusion that convConcl (CakePB's conv_concl) turns into (l, u), then every \
@@ -64,5 +71,4 @@ register_result "cakepb-clique-bounds-of-check" where
     Figure 5 (main_semantics) is a theorem about the compiled x64 machine code, its file and \
     command-line I/O and its output strings, none of which is covered. The DIMACS reader \
     accepts some files that CakePB's parse_dimacs rejects (blank lines, comment words \
-    starting with c, digit separators). Outside-fleet source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/7675#pullrequestreview-6015059703"
+    starting with c, digit separators)."

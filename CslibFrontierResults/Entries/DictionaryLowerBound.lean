@@ -37,6 +37,15 @@ register_result "dict-cell-probe-iterlog-redundancy" where
     det_expectedSeqProbes_ge_iterLogStar,
     expectedSeqProbes_ge_iterLogStar
   ]
+  review := .externalAgentReviewed
+  reviewNote := "review_record_sample and co-reviewers. Outside-fleet source checks: \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911577643, \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911560173, \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911573135, \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-6016497849, \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-6016914204, and \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-6028316750. \
+    Audit baseline commit c1db290c84bd."
   scope := "Unconditional cell-probe lower bounds (no cryptographic or oracle assumptions) for \
     dynamic dictionaries over n keys in [U] with values in [V] under exact-history deterministic \
     IndexedScheme and private-coin zero-error (Las Vegas) randomized CellProbe.Randomized.Scheme \
@@ -58,13 +67,7 @@ register_result "dict-cell-probe-iterlog-redundancy" where
     deterministic c = 1 probe cap and Step 6 Markov sub-conditioning for large values V > U ^ 3 \
     without adding hypotheses to the endpoints. Bounded-error Monte Carlo schemes and adaptive \
     sequence adversaries are not covered (see dict-wordram-iterlog-redundancy for the Word-RAM \
-    transfer). Outside-fleet source checks: \
-    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911577643, \
-    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911560173, \
-    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911573135, \
-    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-6016497849, \
-    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-6016914204, \
-    and https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-6028316750."
+    transfer)."
 
 register_result "dict-cell-probe-sublinear-redundancy" where
   title := "Sublinear-redundancy and combined cell-probe lower bounds for dynamic succinct \
@@ -82,6 +85,15 @@ register_result "dict-cell-probe-sublinear-redundancy" where
     det_expectedSeqProbes_ge_iterLogStar_add_log_div,
     expectedSeqProbes_ge_iterLogStar_add_log_div
   ]
+  review := .externalAgentReviewed
+  reviewNote := "review_record_sample and co-reviewers. Outside-fleet source checks: \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911577643, \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911560173, \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911573135, \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-6016497849, \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-6016914204, and \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-6028316750. \
+    Audit baseline commit c1db290c84bd."
   scope := "Unconditional cell-probe lower bounds (no cryptographic or oracle assumptions) for \
     dynamic dictionaries in the exact-history deterministic IndexedScheme and private-coin \
     zero-error (Las Vegas) randomized CellProbe.Randomized.Scheme models over the oblivious \
@@ -97,13 +109,7 @@ register_result "dict-cell-probe-sublinear-redundancy" where
     proved by these endpoints); CslibFrontierTests/DictLowerBoundMultilevel.lean proves that \
     hypothesis for its concrete two-cell fixture scheme. Bounded-error Monte Carlo schemes and \
     adaptive sequence adversaries are not covered (see dict-wordram-sublinear-redundancy for the \
-    Word-RAM transfer). Outside-fleet source checks: \
-    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911577643, \
-    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911560173, \
-    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911573135, \
-    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-6016497849, \
-    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-6016914204, \
-    and https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-6028316750."
+    Word-RAM transfer)."
 
 register_result "dict-cell-probe-update-lower-bound" where
   title := "Update-only cell-probe lower bounds for dynamic succinct dictionaries with large values"
@@ -124,6 +130,15 @@ register_result "dict-cell-probe-update-lower-bound" where
     det_expectedSeqProbes_update_ge_iterLogStar_add_log_div,
     expectedSeqProbes_update_ge_iterLogStar_add_log_div
   ]
+  review := .externalAgentReviewed
+  reviewNote := "review_record_sample and co-reviewers. Outside-fleet source checks: \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911577643, \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911573135, \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911560173, \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-6016497849, \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-6016914204, and \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-6028316750. \
+    Audit baseline commit c1db290c84bd."
   scope := "Unconditional update-only cell-probe lower bounds (no query-time constraint, no \
     cryptographic or oracle assumptions) for dynamic dictionaries under exact-history \
     deterministic IndexedScheme and private-coin zero-error (Las Vegas) randomized \
@@ -147,13 +162,7 @@ register_result "dict-cell-probe-update-lower-bound" where
     proved by these endpoints); CslibFrontierTests/DictLowerBoundMultilevel.lean proves that \
     hypothesis for its concrete two-cell fixture scheme. Bounded-error Monte Carlo schemes and \
     adaptive adversaries are not covered (see dict-wordram-update-lower-bound for the Word-RAM \
-    transfer). Outside-fleet source checks: \
-    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911577643, \
-    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911573135, \
-    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911560173, \
-    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-6016497849, \
-    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-6016914204, \
-    and https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-6028316750."
+    transfer)."
 
 end
 
@@ -173,6 +182,13 @@ register_result "dict-wordram-iterlog-redundancy" where
     expectedFlatTime_ge_of_iterLog_redundancy,
     expectedTotalCost_ge_of_iterLog_redundancy
   ]
+  review := .externalAgentReviewed
+  reviewNote := "review_record_sample and co-reviewers. Outside-fleet source checks: PR #5704 \
+    (reviews 5911577643, 5911560173, 5911573135, 6016497849, 6016914204, 6028316750), \
+    https://github.com/cslib-community/cslib-frontier/pull/7973#pullrequestreview-6031553531, and \
+    https://github.com/cslib-community/cslib-frontier/pull/7973#pullrequestreview-6032172066. \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911560173 \
+    Audit baseline commit c1db290c84bd."
   scope := "Contrapositive Word-RAM transfer (via CslibFrontier.DataStructure.CellProbe.OfWordRAM, \
     unconditional, no cryptographic or oracle assumptions) of dict-cell-probe-iterlog-redundancy \
     over any Word-RAM basis B. For every fixed α > 0, c_R ≥ 0, c_w ≥ 0, and persistent-register \
@@ -201,10 +217,7 @@ register_result "dict-wordram-iterlog-redundancy" where
     the same program or implementation whose running time is bounded (not proved by these \
     endpoints); CslibFrontierTests/DictLowerBoundWordRAM.lean proves those hypotheses for its \
     concrete Basis.standard two-slot fixture programs. Bounded-error Monte Carlo schemes and \
-    adaptive sequence adversaries are not covered. Outside-fleet source checks: PR #5704 \
-    (reviews 5911577643, 5911560173, 5911573135, 6016497849, 6016914204, 6028316750), \
-    https://github.com/cslib-community/cslib-frontier/pull/7973#pullrequestreview-6031553531, \
-    and https://github.com/cslib-community/cslib-frontier/pull/7973#pullrequestreview-6032172066."
+    adaptive sequence adversaries are not covered."
 
 register_result "dict-wordram-sublinear-redundancy" where
   title := "Sublinear-redundancy and combined Word-RAM lower bounds for dynamic succinct \
@@ -223,6 +236,13 @@ register_result "dict-wordram-sublinear-redundancy" where
     expectedTotalCost_ge_of_sublinear_redundancy,
     expectedTotalCost_ge_iterLogStar_add_log_div
   ]
+  review := .externalAgentReviewed
+  reviewNote := "review_record_sample and co-reviewers. Outside-fleet source checks: PR #5704 \
+    (reviews 5911577643, 5911560173, 5911573135, 6016497849, 6016914204, 6028316750), \
+    https://github.com/cslib-community/cslib-frontier/pull/7973#pullrequestreview-6031553531, and \
+    https://github.com/cslib-community/cslib-frontier/pull/7973#pullrequestreview-6032172066. \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911560173 \
+    Audit baseline commit c1db290c84bd."
   scope := "Contrapositive Word-RAM transfer (via OfWordRAM, unconditional with no cryptographic \
     or oracle assumptions) of dict-cell-probe-sublinear-redundancy over any Word-RAM basis B. \
     For every fixed α > 0, c_w ≥ 0, and r_max : ℕ (plus c_R ≥ 0 for the combined bounds), a \
@@ -243,10 +263,7 @@ register_result "dict-wordram-sublinear-redundancy" where
     same program or implementation whose cost is bounded (not proved by these endpoints); \
     CslibFrontierTests/DictLowerBoundWordRAM.lean proves those hypotheses for its concrete \
     Basis.standard two-slot fixture programs. Bounded-error Monte Carlo schemes and adaptive \
-    sequence adversaries are not covered. Outside-fleet source checks: PR #5704 \
-    (reviews 5911577643, 5911560173, 5911573135, 6016497849, 6016914204, 6028316750), \
-    https://github.com/cslib-community/cslib-frontier/pull/7973#pullrequestreview-6031553531, \
-    and https://github.com/cslib-community/cslib-frontier/pull/7973#pullrequestreview-6032172066."
+    sequence adversaries are not covered."
 
 register_result "dict-wordram-update-lower-bound" where
   title := "Update-only Word-RAM lower bounds for dynamic succinct dictionaries with large values"
@@ -265,6 +282,13 @@ register_result "dict-wordram-update-lower-bound" where
     expectedTotalCost_update_ge_sublinear,
     expectedTotalCost_update_ge_iterLogStar_add_log_div
   ]
+  review := .externalAgentReviewed
+  reviewNote := "review_record_sample and co-reviewers. Outside-fleet source checks: PR #5704 \
+    (reviews 5911577643, 5911560173, 5911573135, 6016497849, 6016914204, 6028316750), \
+    https://github.com/cslib-community/cslib-frontier/pull/7973#pullrequestreview-6031553531, and \
+    https://github.com/cslib-community/cslib-frontier/pull/7973#pullrequestreview-6032172066. \
+    https://github.com/cslib-community/cslib-frontier/pull/5704#pullrequestreview-5911560173 \
+    Audit baseline commit c1db290c84bd."
   scope := "Contrapositive update-only Word-RAM transfer (via OfWordRAM, no query-time constraint, \
     unconditional, no cryptographic or oracle assumptions) of dict-cell-probe-update-lower-bound \
     over any Word-RAM basis B on oblivious insertDeleteDist (3 * n charged updates; correctness \
@@ -291,9 +315,6 @@ register_result "dict-wordram-update-lower-bound" where
     implementation whose running time or budget is bounded (not proved by these endpoints); \
     CslibFrontierTests/DictLowerBoundWordRAM.lean proves those hypotheses for its concrete \
     Basis.standard two-slot fixture programs. Bounded-error Monte Carlo schemes and adaptive \
-    adversaries are not covered. Outside-fleet source checks: PR #5704 \
-    (reviews 5911577643, 5911560173, 5911573135, 6016497849, 6016914204, 6028316750), \
-    https://github.com/cslib-community/cslib-frontier/pull/7973#pullrequestreview-6031553531, \
-    and https://github.com/cslib-community/cslib-frontier/pull/7973#pullrequestreview-6032172066."
+    adversaries are not covered."
 
 end

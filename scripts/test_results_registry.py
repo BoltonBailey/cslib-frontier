@@ -106,32 +106,27 @@ class RegistryTests(unittest.TestCase):
         papers_md = registry.markdown([enriched], self.root, papers=True)
         self.assertIn("## Original results (no external source)", papers_md)
 
-    def test_review_provenance_never_upgrades_agent_checks_to_human_reviewed(self):
-        # Legacy outside-fleet prose -> external_agent_reviewed, NEVER human_reviewed.
-        ext = dict(
-            self.entry,
-            scope="Bound holds. Outside-fleet source check: https://example.invalid/pr/1#review-2.",
-        )
-        enriched_ext = registry.enrich_entry(ext)
-        self.assertEqual(enriched_ext["review_status"], "external_agent_reviewed")
-        self.assertIn("Outside-fleet source check:", enriched_ext["review_note"])
-        self.assertNotEqual(enriched_ext["review_status"], "human_reviewed")
+    def test_scope_never_confers_review_credit(self):
+        for scope in (
+            "Source check: not yet performed.",
+            "Source check: incomplete.",
+            "Outside-fleet source check: https://example.invalid/pr/1#review-2.",
+            "Bound holds. Source check: independent agent review (codex-a1b2) on PR #42.",
+            "Bound holds (outside-fleet source check on PR #42).",
+        ):
+            with self.subTest(scope=scope):
+                raw = dict(self.entry, scope=scope)
+                enriched = registry.enrich_entry(raw)
+                self.assertEqual(enriched["review_status"], "recorded")
+                self.assertEqual(enriched["review_note"], "")
+                self.assertEqual(enriched["scope"], scope)
+                registry.validate([enriched], self.root, from_source=True)
+                with self.assertRaisesRegex(ValueError, "must match source_review"):
+                    registry.validate(
+                        [dict(raw, review_status="agent_reviewed", review_note=scope)], self.root
+                    )
 
-        # Legacy general Source check -> agent_reviewed, NEVER human_reviewed.
-        agent = dict(
-            self.entry,
-            scope="Bound holds. Source check: independent agent review (codex-a1b2) on PR #42.",
-        )
-        enriched_agent = registry.enrich_entry(agent)
-        self.assertEqual(enriched_agent["review_status"], "agent_reviewed")
-
-        # Pending/awaiting prose stays `recorded`.
-        pending = dict(
-            self.entry,
-            scope="Bound holds. Awaits outside-fleet source check on the PR.",
-        )
-        self.assertEqual(registry.enrich_entry(pending)["review_status"], "recorded")
-
+    def test_explicit_review_requires_a_note_and_keeps_agent_and_human_separate(self):
         # Every explicit non-recorded tier requires a nonempty review_note.
         for tier in ("agent_reviewed", "external_agent_reviewed", "human_reviewed"):
             with self.subTest(tier=tier), self.assertRaisesRegex(ValueError, "review_note"):
@@ -494,20 +489,6 @@ register_result "no-spoof" where
                 ValueError, "pagination unverified"
             ):
                 registry.validate([entry], self.root)
-
-        # Legacy `Outside-fleet source check:` prose in `scope` also triggers the ratchet
-        # on both raw and enriched entries.
-        inferred_bad = copy.deepcopy(self.entry)
-        inferred_bad["scope"] = "Bound holds. Outside-fleet source check: https://example.invalid/pr/1."
-        inferred_bad["sources"][0]["locator"] = None
-        for label, candidate in (
-            ("raw", inferred_bad),
-            ("enriched", registry.enrich_entry(inferred_bad)),
-        ):
-            with self.subTest(form=label), self.assertRaisesRegex(
-                ValueError, "external_agent_reviewed.*Example2026"
-            ):
-                registry.validate([candidate], self.root)
 
         # Reviewed entry with verified `sources` and paywalled/historical caveats only in
         # `scope` / `review_note` passes cleanly.

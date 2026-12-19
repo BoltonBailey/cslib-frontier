@@ -26,6 +26,11 @@ register_result "herlihy-wing-linearizability-locality" where
     Cslib.Distributed.ConcurrentObjects.IsLinearizable.objSubhistory,
     Cslib.Distributed.ConcurrentObjects.isLinearizable_iff_forall_obj
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7585 \
+    at 00965df04d6a: \
+    https://github.com/cslib-community/cslib-frontier/pull/7585#pullrequestreview-6014437210. \
+    Audit baseline commit 8b96b0d80b89."
   scope := "Over finite concurrent invocation/response histories History P Op Resp for arbitrary \
     decidable process types P ([DecidableEq P]) and typed object families Obj ([DecidableEq Obj], \
     Op Resp : Obj → Type*), per-process sequential WellFormed, response-append completion \
@@ -42,9 +47,7 @@ register_result "herlihy-wing-linearizability-locality" where
     implication IsLinearizable → IsSequentiallyConsistent, while \
     exists_sequentiallyConsistent_not_linearizable and \
     exists_obj_sequentiallyConsistent_not_global are original atomic-register counterparts \
-    witnessing §3.3's single-queue and two-queue separations H_7 and H_8. Source check: \
-    outside-fleet agent review (reviewer-codex-edemaine) on PR #7585 at 00965df04d6a: \
-    https://github.com/cslib-community/cslib-frontier/pull/7585#pullrequestreview-6014437210."
+    witnessing §3.3's single-queue and two-queue separations H_7 and H_8."
 
 register_result "herlihy-wing-linearizability-nonblocking" where
   title := "Nonblocking completion property of linearizability for pending total operations"
@@ -58,6 +61,11 @@ register_result "herlihy-wing-linearizability-nonblocking" where
   theorems := [
     Cslib.Distributed.ConcurrentObjects.exists_linearizable_append_resp_of_total
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Source check: outside-fleet agent review (reviewer-codex-edemaine) on PR #7585 \
+    at 00965df04d6a: \
+    https://github.com/cslib-community/cslib-frontier/pull/7585#pullrequestreview-6014437210. \
+    Audit baseline commit 8b96b0d80b89."
   scope := "For any linearizable history H (IsLinearizable spec H over [DecidableEq P] \
     [DecidableEq Obj], where History.prec H e₀ e₁ sees invocations pending in H and IsLinearizable \
     applies it to operations completed in the extension H' via History.prec_append_resp_iff, \
@@ -67,6 +75,4 @@ register_result "herlihy-wing-linearizability-nonblocking" where
     op satisfying SeqSpec.IsTotalOp (every even-length history in (spec x).allowed extends by \
     [.inv p x op, .resp p x res] for some res : Resp x), there exists res : Resp x such that \
     H ++ [.resp p x res] remains IsLinearizable wrt spec (asserting existence of a legal appended \
-    response without an implementation step or progress bound). Source check: outside-fleet agent \
-    review (reviewer-codex-edemaine) on PR #7585 at 00965df04d6a: \
-    https://github.com/cslib-community/cslib-frontier/pull/7585#pullrequestreview-6014437210."
+    response without an implementation step or progress bound)."

@@ -3812,7 +3812,9 @@ def _parse_registry_entry_from_text(text: str, rel: str, slug: str) -> dict | No
 
 
 def _registry_review_lines(root: Path, entry: dict) -> list[int]:
-    """Return 1-based line numbers of `review`/`reviewNote` (or legacy `Source check:`) lines."""
+    """Return 1-based line numbers of explicit review fields for the audit baseline."""
+    if entry.get("source_review", "recorded") == "recorded":
+        return []
     reg_file = entry.get("registry_file")
     start_line = entry.get("registry_line")
     if not reg_file or not isinstance(start_line, int) or start_line < 1:
@@ -3830,74 +3832,57 @@ def _registry_review_lines(root: Path, entry: dict) -> list[int]:
             break
     block_lines = list(range(start_line, end_line + 1))
 
-    if entry.get("source_review", "recorded") != "recorded":
-        target: list[int] = []
-        in_review_note = False
-        awaiting_review_note_str = False
-        unescaped_quote_re = re.compile(r'(?<!\\)(?:\\\\)*"')
-        field_assign_re = re.compile(r"^\s*[A-Za-z_][A-Za-z0-9_]*\s*:=")
-        for ln in block_lines:
-            line = raw_lines[ln - 1]
-            if not in_review_note and awaiting_review_note_str:
-                stripped = line.strip()
-                if not stripped or stripped.startswith("--"):
-                    continue
-                if field_assign_re.match(line):
-                    awaiting_review_note_str = False
-                else:
-                    target.append(ln)
-                    unescaped = len(unescaped_quote_re.findall(line))
-                    if unescaped > 0:
-                        awaiting_review_note_str = False
-                        if (unescaped % 2) == 1:
-                            in_review_note = True
-                        else:
-                            code_part = line.split("--", 1)[0].rstrip()
-                            if code_part.endswith("++"):
-                                awaiting_review_note_str = True
-                    continue
-            if re.match(r"^\s*review\s*:=", line):
-                target.append(ln)
-                in_review_note = False
+    target: list[int] = []
+    in_review_note = False
+    awaiting_review_note_str = False
+    unescaped_quote_re = re.compile(r'(?<!\\)(?:\\\\)*"')
+    field_assign_re = re.compile(r"^\s*[A-Za-z_][A-Za-z0-9_]*\s*:=")
+    for ln in block_lines:
+        line = raw_lines[ln - 1]
+        if not in_review_note and awaiting_review_note_str:
+            stripped = line.strip()
+            if not stripped or stripped.startswith("--"):
+                continue
+            if field_assign_re.match(line):
                 awaiting_review_note_str = False
-            elif re.match(r"^\s*reviewNote\s*:=", line):
+            else:
                 target.append(ln)
-                # Multi-line string literal if an odd number of unescaped quotes appear,
-                # or next-line string literal if `reviewNote :=` has no opening quote yet.
                 unescaped = len(unescaped_quote_re.findall(line))
-                if unescaped == 0:
-                    in_review_note = False
-                    awaiting_review_note_str = True
-                elif (unescaped % 2) == 1:
-                    in_review_note = True
+                if unescaped > 0:
                     awaiting_review_note_str = False
-                else:
-                    in_review_note = False
-                    code_part = line.split("--", 1)[0].rstrip()
-                    awaiting_review_note_str = code_part.endswith("++")
-            elif in_review_note:
-                target.append(ln)
-                if len(unescaped_quote_re.findall(line)) % 2 == 1:
-                    in_review_note = False
-                    code_part = line.split("--", 1)[0].rstrip()
-                    awaiting_review_note_str = code_part.endswith("++")
-        if target:
-            return target
-
-    # Legacy inferred reviews: find lines inside `scope` mentioning the source check.
-    check_lines = [
-        ln
-        for ln in block_lines
-        if re.search(
-            r"source\s+check|outside-fleet|pullrequestreview-|issuecomment-|review\s+\d",
-            raw_lines[ln - 1],
-            re.I,
-        )
-    ]
-    if check_lines:
-        return check_lines
-    scope_lines = [ln for ln in block_lines if re.match(r"^\s*scope\s*:=", raw_lines[ln - 1])]
-    return scope_lines or [start_line]
+                    if (unescaped % 2) == 1:
+                        in_review_note = True
+                    else:
+                        code_part = line.split("--", 1)[0].rstrip()
+                        if code_part.endswith("++"):
+                            awaiting_review_note_str = True
+                continue
+        if re.match(r"^\s*review\s*:=", line):
+            target.append(ln)
+            in_review_note = False
+            awaiting_review_note_str = False
+        elif re.match(r"^\s*reviewNote\s*:=", line):
+            target.append(ln)
+            # Multi-line string literal if an odd number of unescaped quotes appear,
+            # or next-line string literal if `reviewNote :=` has no opening quote yet.
+            unescaped = len(unescaped_quote_re.findall(line))
+            if unescaped == 0:
+                in_review_note = False
+                awaiting_review_note_str = True
+            elif (unescaped % 2) == 1:
+                in_review_note = True
+                awaiting_review_note_str = False
+            else:
+                in_review_note = False
+                code_part = line.split("--", 1)[0].rstrip()
+                awaiting_review_note_str = code_part.endswith("++")
+        elif in_review_note:
+            target.append(ln)
+            if len(unescaped_quote_re.findall(line)) % 2 == 1:
+                in_review_note = False
+                code_part = line.split("--", 1)[0].rstrip()
+                awaiting_review_note_str = code_part.endswith("++")
+    return target
 
 
 def _find_audit_commit(
@@ -3909,7 +3894,7 @@ def _find_audit_commit(
        (rejecting unmerged PR-branch commits so local checkouts match CI clones) and pick the
        newest matching ancestor commit. Digit-only abbreviations require the `commit <SHA>`
        spelling and a unique matching commit object.
-    2. Otherwise use `git blame` on the entry's `review`/`reviewNote` (or legacy check) lines.
+    2. Otherwise use `git blame` on the entry's `review`/`reviewNote` lines.
     """
     note = entry.get("review_note") or ""
     ancestor_shas: list[str] = []

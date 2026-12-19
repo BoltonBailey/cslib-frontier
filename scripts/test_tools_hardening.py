@@ -323,7 +323,7 @@ class VizParsersHardeningTests(unittest.TestCase):
         self.assertLess(_measure_ms(repo_meta._strip_md_links, "[a](x" * 3200 + " )"), MAX_16K_MS)
         self.assertLess(_measure_ms(repo_meta._find_bracket_keys, "[A" + "1" * 16384 + "!"), MAX_16K_MS)
         self.assertLess(_measure_ms(repo_meta.clean_tex, r"\url{" * 3200), MAX_16K_MS)
-        self.assertLess(_measure_ms(repo_meta._parse_ident_list, "/- " * 5000), MAX_16K_MS)
+        self.assertLess(_measure_ms(repo_meta.registry.mask_comments_and_strings, "/-" * 4000 + "-/" * 4000), MAX_16K_MS)
         self.assertLess(
             _measure_ms(lambda s: repo_meta._extract_signature_at([s], 0), "x" * 16384 + " theorem f : True := trivial"),
             MAX_16K_MS,

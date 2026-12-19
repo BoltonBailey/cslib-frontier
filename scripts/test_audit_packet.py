@@ -199,7 +199,9 @@ register_result "widget-security" where
   ]
   theorems := [Cslib.Crypto.widget_secure]
   corollaries := [Cslib.Crypto.widget_client_cor]
-  scope := "Uniform adversaries on WidgetInput. Outside-fleet source check: https://example.invalid/pr/7#pullrequestreview-9."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent checked Alice2026 at https://example.invalid/pr/7#pullrequestreview-9."
+  scope := "Uniform adversaries on WidgetInput."
 
 register_result "widget-original-note" where
   title := "Positive parameter witness for WidgetHard"

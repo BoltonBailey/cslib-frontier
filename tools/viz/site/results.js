@@ -428,6 +428,9 @@
       return `<span class="tbadge ${cls}" data-tip="${esc(`${a.full} (${a.status}${warn})\n${a.source || ""}`)}">⚿ ${esc(a.name)} <span class="muted">(${esc(tag)})</span></span>`;
     }).join("");
     html += `<div class="trust-row">${kernelBadge(r.kernel)}${modelBadge(r.model)}${reviewBadge(r.review)}${assBadges}</div>`;
+    if (r.locators_verified === false) {
+      html += '<p class="small">At least one cited theorem or source location is unverified.</p>';
+    }
     if (r.review_note) {
       html += `<p class="small muted" style="margin:2px 0 8px">Review note: ${esc(r.review_note)}</p>`;
     }

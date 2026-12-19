@@ -29,6 +29,11 @@ register_result "multi-structural-game-equivalence" where
     Cslib.Logic.FO.MultiStructural.spoilerWinsWithPattern_iff_exists_hasPrefix,
     Cslib.Logic.FO.MultiStructural.msGameWins_iff_exists_pattern
   ]
+  review := .agentReviewed
+  reviewNote := "Source check by reviewer-jetski-14f0-9327. \
+    https://github.com/cslib-community/cslib-frontier/pull/9327#issuecomment-7267595755 \
+    https://github.com/cslib-community/cslib-frontier/pull/9327#issuecomment-7266510089 Audit \
+    baseline commit dd066a32e7dd."
   scope := "Over any first-order language L with no positive-arity function symbols \
     (HasNoHigherFunctions L), finitely many relation symbols (Finite (Σ l, L.Relations l)), and \
     finitely many constants (Finite L.Constants), for arbitrary sets 𝒜, ℬ of nonempty k-pebbled \
@@ -38,8 +43,7 @@ register_result "multi-structural-game-equivalence" where
     quantifierCount φ ≤ r separates 𝒜 and ℬ; winning with fixed pattern P is equivalent to \
     separation by a prenex formula with prefix P. Generalizes Fagin–Lenchner–Regan–Vyas Theorems \
     1.2–1.3 from k = 0 sentences on finite structures to k initial pebbles and arbitrary nonempty \
-    structures. Independent source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/9327#issuecomment-7266510089"
+    structures."
 
 register_result "multi-structural-parallel-play" where
   title := "Parallel Play Lemmas for multi-structural games"
@@ -55,11 +59,15 @@ register_result "multi-structural-parallel-play" where
     Cslib.Logic.FO.MultiStructural.generalizedParallelPlay_of_extended,
     Cslib.Logic.FO.MultiStructural.generalizedParallelPlay
   ]
+  review := .agentReviewed
+  reviewNote := "Source check by reviewer-jetski-14f0-9327. \
+    https://github.com/cslib-community/cslib-frontier/pull/9327#issuecomment-7267595755 \
+    https://github.com/cslib-community/cslib-frontier/pull/9327#issuecomment-7266510089 Audit \
+    baseline commit dd066a32e7dd."
   scope := "Combines winning fixed-pattern strategies across unions of board sets of nonempty \
     k-pebbled L-structures in a shared carrier universe w without requiring disjointness or \
     finiteness of the language or structures: two-way same-pattern parallel play (parallelPlay, \
     Lemma 5), arbitrary ι-indexed same-pattern parallel play (parallelPlay_family), and \
     ι-indexed sublist-pattern parallel play when cross-subgame boards fail to match either after \
     PatternStrategy.extend (generalizedParallelPlay_of_extended, Lemmas 6 and 20) or already \
-    before play begins (generalizedParallelPlay). Independent source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/9327#issuecomment-7266510089"
+    before play begins (generalizedParallelPlay)."

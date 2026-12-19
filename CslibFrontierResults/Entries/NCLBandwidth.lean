@@ -24,13 +24,15 @@ register_result "wrochna-fixed-h-word-pspace-hard" where
   theorems := [
     Cslib.Complexity.NCL.HWord.exists_language_pspaceHard
   ]
+  review := .externalAgentReviewed
+  reviewNote := "reviewer-codex-edemaine. Outside-fleet agent source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/7948#pullrequestreview-6028755848 \
+    Audit baseline commit 800b22a00039."
   scope := "There is one fixed finite directed graph on a nonempty alphabet for which \
     reconfiguration of equal-length words is PSPACE-hard under deterministic multitape \
     polynomial-time many-one reductions. Adjacent letters must form a directed edge, and a \
     move changes one position while preserving legality, including the first and last positions. \
-    The input encoding encInstance contains two framed lists of unary finite-alphabet ranks. \
-    Outside-fleet agent source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/7948#pullrequestreview-6028755848"
+    The input encoding encInstance contains two framed lists of unary finite-alphabet ranks."
 
 register_result "ncl-bounded-bandwidth-planar-and-or-pspace-complete" where
   title := "van der Zanden: bounded-bandwidth planar AND/OR reachability is PSPACE-complete"
@@ -42,6 +44,10 @@ register_result "ncl-bounded-bandwidth-planar-and-or-pspace-complete" where
   theorems := [
     Cslib.Complexity.NCL.exists_BandwidthPlanarAndOrNCL_pspaceComplete
   ]
+  review := .externalAgentReviewed
+  reviewNote := "reviewer-codex-edemaine. Outside-fleet agent source check: \
+    https://github.com/cslib-community/cslib-frontier/pull/7948#pullrequestreview-6028755848 \
+    Audit baseline commit 800b22a00039."
   scope := "For some fixed natural bandwidth bound, configuration-to-configuration reachability \
     on planar AND/OR multigraphs is PSPACE-complete under deterministic multitape \
     polynomial-time many-one reductions. The general encAndOrNCL encoding uses binary edge \
@@ -49,5 +55,4 @@ register_result "ncl-bounded-bandwidth-planar-and-or-pspace-complete" where
     and existence of a vertex order with bounded absolute edge spans. Inputs admit loops and \
     parallel edges; the reduction emits loop-free graphs. A single move reverses one edge \
     between legal configurations. The bandwidth bound depends only on the fixed alphabet \
-    of the source word problem. Outside-fleet agent source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/7948#pullrequestreview-6028755848"
+    of the source word problem."

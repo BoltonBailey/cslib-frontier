@@ -174,6 +174,7 @@ register_result "toy-rfc9497-oprf" where
   theorems := [
     Cslib.Crypto.ToyOPRF.rfc9497_secure
   ]
+  scope := "Synthetic graph fixture."
 """,
     )
 
@@ -583,6 +584,7 @@ register_result "late-theorem-entry" where
     Unrelated.t5, Unrelated.t6, Unrelated.t7,
     Cslib.Crypto.ZeroProto.proves_ddh_conclusion
   ]
+  scope := "Synthetic multi-theorem fixture."
 """,
             )
 
