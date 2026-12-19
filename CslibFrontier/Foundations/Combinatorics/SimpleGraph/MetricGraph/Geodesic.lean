@@ -47,11 +47,11 @@ public section
 
 open scoped unitInterval
 
+universe u
+
 namespace SimpleGraph
 
 namespace MetricGraph
-
-universe u
 
 variable {V : Type u} {W : WeightedGraph V}
 
@@ -142,14 +142,38 @@ private theorem dist_le_sub (h : IsGeodesic x y γ) {L : ℝ} (hL : dist x y = L
   rw [h.dist_eq ⟨hs, hst.trans (ht.trans_eq hL.symm)⟩ ⟨hs.trans hst, ht.trans_eq hL.symm⟩,
     abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hst)]
 
-private theorem dist_left_and_right (h : IsGeodesic x y γ) {s : ℝ}
-    (hs : s ∈ Set.Icc 0 (dist x y)) : dist x (γ s) = s ∧ dist (γ s) y = dist x y - s := by
-  refine ⟨?_, ?_⟩
-  · rw [← h.map_zero, h.dist_eq ⟨le_rfl, dist_nonneg⟩ hs, zero_sub, abs_neg, abs_of_nonneg hs.1]
-  · conv_lhs => rw [← h.map_dist (x := x)]
-    rw [h.dist_eq hs ⟨dist_nonneg, le_rfl⟩, abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hs.2)]
-
 end IsGeodesic
+
+end MetricGraph
+
+end SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph.MetricGraph.IsGeodesic
+
+open _root_.SimpleGraph.MetricGraph
+
+/-- Distance from the start point `x` of a unit-speed geodesic to `γ s`. -/
+theorem dist_left {V : Type u} [Finite V] {W : _root_.SimpleGraph.WeightedGraph V}
+    {x y : _root_.SimpleGraph.MetricGraph W} {γ : ℝ → _root_.SimpleGraph.MetricGraph W}
+    (h : IsGeodesic x y γ) {s : ℝ} (hs : s ∈ Set.Icc 0 (dist x y)) :
+    dist x (γ s) = s := by
+  rw [← h.map_zero, h.dist_eq ⟨le_rfl, dist_nonneg⟩ hs, zero_sub, abs_neg, abs_of_nonneg hs.1]
+
+/-- Distance from `γ s` to the end point `y` of a unit-speed geodesic. -/
+theorem dist_right {V : Type u} [Finite V] {W : _root_.SimpleGraph.WeightedGraph V}
+    {x y : _root_.SimpleGraph.MetricGraph W} {γ : ℝ → _root_.SimpleGraph.MetricGraph W}
+    (h : IsGeodesic x y γ) {s : ℝ} (hs : s ∈ Set.Icc 0 (dist x y)) :
+    dist (γ s) y = dist x y - s := by
+  conv_lhs => rw [← h.map_dist (x := x)]
+  rw [h.dist_eq hs ⟨dist_nonneg, le_rfl⟩, abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr hs.2)]
+
+end Cslib.ForMathlib.SimpleGraph.MetricGraph.IsGeodesic
+
+namespace SimpleGraph
+
+namespace MetricGraph
+
+variable {V : Type u} {W : WeightedGraph V}
 
 /-! ### Construction of geodesics -/
 
@@ -490,9 +514,9 @@ theorem interval_eq_singleton_self [Finite V] (x : MetricGraph W) : interval x x
 theorem IsGeodesic.mem_interval [Finite V] {x y : MetricGraph W} {γ : ℝ → MetricGraph W}
     (h : IsGeodesic x y γ) {s : ℝ} (hs : s ∈ Set.Icc 0 (dist x y)) :
     γ s ∈ interval x y := by
-  obtain ⟨h1, h2⟩ := h.dist_left_and_right hs
-  rw [mem_interval_iff]
-  linarith
+  rw [mem_interval_iff, Cslib.ForMathlib.SimpleGraph.MetricGraph.IsGeodesic.dist_left h hs,
+    Cslib.ForMathlib.SimpleGraph.MetricGraph.IsGeodesic.dist_right h hs]
+  ring
 
 /-- A point `z` lies in the metric interval `interval x y` if and only if some unit-speed geodesic
 from `x` to `y` passes through `z` at some `s ∈ [0, dist x y]`. -/
@@ -512,13 +536,15 @@ theorem exists_isGeodesic_through_of_mem_interval [Finite V] {x y z : MetricGrap
     (hz : z ∈ interval x y) :
     ∃ γ : ℝ → MetricGraph W, IsGeodesic x y γ ∧ γ (dist x z) = z := by
   obtain ⟨γ, hγ, s, hs, rfl⟩ := mem_interval_iff_exists_isGeodesic.mp hz
-  exact ⟨γ, hγ, by rw [(hγ.dist_left_and_right hs).1]⟩
+  exact ⟨γ, hγ, by rw [Cslib.ForMathlib.SimpleGraph.MetricGraph.IsGeodesic.dist_left hγ hs]⟩
 
 theorem exists_mem_interval_dist_eq [Finite V] (x y : MetricGraph W) {r : ℝ}
     (hr : r ∈ Set.Icc 0 (dist x y)) :
     ∃ z ∈ interval x y, dist x z = r ∧ dist z y = dist x y - r := by
   obtain ⟨γ, hγ⟩ := exists_isGeodesic x y
-  exact ⟨γ r, hγ.mem_interval hr, hγ.dist_left_and_right hr⟩
+  exact ⟨γ r, hγ.mem_interval hr,
+    Cslib.ForMathlib.SimpleGraph.MetricGraph.IsGeodesic.dist_left hγ hr,
+    Cslib.ForMathlib.SimpleGraph.MetricGraph.IsGeodesic.dist_right hγ hr⟩
 
 theorem mem_interval_trans_left [Finite V] {x y z w : MetricGraph W}
     (hz : z ∈ interval x y) (hw : w ∈ interval x z) : w ∈ interval x y := by

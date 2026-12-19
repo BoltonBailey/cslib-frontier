@@ -745,12 +745,10 @@ theorem eq_of_mem_interval_dist_eq [Finite V] (hT : W.graph.IsTree) {x y z₁ z�
 /-- Geodesics between two points in a tree metric graph are unique on `[0, dist x y]`. -/
 theorem IsGeodesic.eq_on [Finite V] (hT : W.graph.IsTree) {x y : MetricGraph W}
     {γ₁ γ₂ : ℝ → MetricGraph W} (h₁ : IsGeodesic x y γ₁) (h₂ : IsGeodesic x y γ₂)
-    {t : ℝ} (ht : t ∈ Set.Icc 0 (Dist.dist x y)) : γ₁ t = γ₂ t := by
-  refine eq_of_mem_interval_dist_eq hT (h₁.mem_interval ht) (h₂.mem_interval ht) ?_
-  calc Dist.dist x (γ₁ t) = Dist.dist (γ₁ 0) (γ₁ t) := by rw [h₁.map_zero]
-    _ = |0 - t| := h₁.dist_eq ⟨le_rfl, _root_.dist_nonneg⟩ ht
-    _ = Dist.dist (γ₂ 0) (γ₂ t) := (h₂.dist_eq ⟨le_rfl, _root_.dist_nonneg⟩ ht).symm
-    _ = Dist.dist x (γ₂ t) := by rw [h₂.map_zero]
+    {t : ℝ} (ht : t ∈ Set.Icc 0 (Dist.dist x y)) : γ₁ t = γ₂ t :=
+  eq_of_mem_interval_dist_eq hT (h₁.mem_interval ht) (h₂.mem_interval ht)
+    ((Cslib.ForMathlib.SimpleGraph.MetricGraph.IsGeodesic.dist_left h₁ ht).trans
+      (Cslib.ForMathlib.SimpleGraph.MetricGraph.IsGeodesic.dist_left h₂ ht).symm)
 
 theorem interval_dist_eq_abs [Finite V] (hT : W.graph.IsTree) {x y z₁ z₂ : MetricGraph W}
     (hz₁ : z₁ ∈ interval x y) (hz₂ : z₂ ∈ interval x y) :
