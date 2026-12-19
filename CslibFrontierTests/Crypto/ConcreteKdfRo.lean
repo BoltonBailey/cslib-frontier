@@ -9,17 +9,19 @@ module
 
 import CslibFrontier.Crypto.Computational.KeyDerivation.Concrete
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Crypto.Primitives.KDF.KeySchedule
 import CslibFrontier.Probability.BitString.LinearHash
 
 /-!
-# Checked tests for concrete Leftover Hash Lemma key derivation
+# Checked tests for concrete KDF and key-schedule interfaces
 
 Standalone private regression suite (`0` `public import`s, `0` exported user declarations)
 exercising `KeyDerivation.indistinguishableWithin_extractorKDF` and
 `KeyDerivation.indistinguishableWithin_extractorKDF_of_logb_le` on a concrete growing
 two-universal linear-hash family (`4 * (n + 1) → n + 1` bits via
 `BitString.LinearHash.isTwoUniversal_flat` with `Side := fun _ => ℕ`) in the `< 1` regime and
-its asymptotic bridge.
+its asymptotic bridge, together with an external-`module` usability check for
+`Cslib.Crypto.KDF` (`KeySchedule.lean`).
 -/
 
 set_option linter.privateModule false
@@ -136,5 +138,82 @@ example (n : ℕ) :
       2 ^ (-(4 * (n + 1) : ℕ) : ℝ)) / 2 := by positivity
   rw [Real.coe_toNNReal _ hnn, NNReal.coe_one]
   linarith
+
+example {Out IKM PRK Info : Type}
+    [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    [Fintype IKM] [Nonempty IKM] [DecidableEq IKM]
+    [Fintype PRK] [Nonempty PRK]
+    [Fintype Info] [DecidableEq Info]
+    (kdf : KDF.ExtractAndExpand Out IKM PRK Info Out)
+    (spec : KDF.KeyScheduleSpec Out IKM Info 2 1)
+    (hmode0 : spec.mode 0 = .second) (hmode1 : spec.mode 1 = .first)
+    (hTags : spec.StageTagsInjective)
+    (D : (Fin 2 → Fin 1 → Out) → ProbComp Bool)
+    {εExt₁ εExt₂ εExp : ℝ≥0}
+    (hExt₁ : ∀ A : PRF.Adversary IKM PRK, A.IsQueryBounded 1 →
+      PRF.advantage kdf.extract A ≤ εExt₁)
+    (hExt₂ : ∀ A : PRF.Adversary Out PRK, A.IsQueryBounded 1 →
+      KDF.dualPRFSecondAdv kdf.extract A ≤ εExt₂)
+    (hExp : ∀ A : PRF.Adversary Info Out, A.IsQueryBounded 2 →
+      PRF.advantage kdf.expand A ≤ εExp)
+    (initSalt : Out) (fixedIkm₀ fixedIkm₁ : IKM) (mode0 : KDF.DualPRFMode)
+    (sharedTag stage1Export stage1Chain : Info) :
+    KDF.keyScheduleIdealGame D =
+      ProbComp.eval (do let outs ← ProbComp.uniform (Fin 2 → Fin 1 → Out); D outs) ∧
+    KDF.keyScheduleRealGame kdf spec D =
+      ProbComp.eval (do
+        let ikm₀ ← ProbComp.uniform IKM
+        let prk₀ := kdf.extract spec.initSalt ikm₀
+        let outs₁ := Function.update (fun _ _ => spec.initSalt) 0 fun j =>
+          kdf.expand prk₀ (spec.exportTag 0 j)
+        let prk₁ := kdf.extract (kdf.expand prk₀ (spec.chainTag 0)) (spec.fixedIkm 1)
+        D (Function.update outs₁ 1 fun j => kdf.expand prk₁ (spec.exportTag 1 j))) ∧
+    Game.advantage (KDF.keyScheduleRealGame kdf spec D) (KDF.keyScheduleIdealGame D) ≤
+      εExt₁ + εExt₂ + 2 * εExp ∧
+    ¬ (KDF.collidingScheduleSpec initSalt fixedIkm₀ mode0).StageTagsInjective ∧
+    ¬ (KDF.collidingChainScheduleSpec initSalt fixedIkm₀ fixedIkm₁ mode0
+        sharedTag stage1Export stage1Chain).StageTagsInjective := by
+  have hreal :
+      KDF.keyScheduleRealGame kdf spec D =
+        ProbComp.eval (do
+          let ikm₀ ← ProbComp.uniform IKM
+          let prk₀ := kdf.extract spec.initSalt ikm₀
+          let outs₁ := Function.update (fun _ _ => spec.initSalt) 0 fun j =>
+            kdf.expand prk₀ (spec.exportTag 0 j)
+          let prk₁ := kdf.extract (kdf.expand prk₀ (spec.chainTag 0)) (spec.fixedIkm 1)
+          D (Function.update outs₁ 1 fun j => kdf.expand prk₁ (spec.exportTag 1 j))) := by
+    have h0 : (⟨0, by decide⟩ : Fin 2) = 0 := rfl
+    have h1 : (⟨0 + 1, by decide⟩ : Fin 2) = 1 := rfl
+    simp only [KDF.keyScheduleRealGame, KDF.keyScheduleRealExperiment, KDF.keyScheduleRealOutputs,
+      KDF.KeyScheduleSpec.initSaltComp, KDF.runRealStages, show (0 : ℕ) < 2 by decide,
+      show (1 : ℕ) < 2 by decide, ↓reduceDIte, h0, h1, hmode0, hmode1, pure_bind, bind_assoc]
+  have hF1 : Finset.univ.filter (fun i : Fin 2 => spec.mode i = .first) = {1} := by
+    ext i
+    fin_cases i <;>
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton,
+        Fin.zero_eta, Fin.mk_one, hmode0, hmode1, reduceCtorEq, Fin.reduceEq]
+  have hF2 : Finset.univ.filter (fun i : Fin 2 => spec.mode i = .second) = {0} := by
+    ext i
+    fin_cases i <;>
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton,
+        Fin.zero_eta, Fin.mk_one, hmode0, hmode1, reduceCtorEq, Fin.reduceEq]
+  have hadv :
+      Game.advantage (KDF.keyScheduleRealGame kdf spec D) (KDF.keyScheduleIdealGame D) ≤
+        εExt₁ + εExt₂ + 2 * εExp := by
+    have hbound := KDF.keySchedule_advantage_le_count_mul kdf spec D hTags
+    simp only [hF1, hF2, Finset.card_singleton, Finset.sup_singleton, Nat.cast_one,
+      one_mul] at hbound
+    refine hbound.trans (add_le_add (add_le_add ?_ ?_)
+      (mul_le_mul_of_nonneg_left ?_ (by positivity)))
+    · simp only [KDF.extractStageAdv, hmode1]
+      exact hExt₁ _ (KDF.isQueryBounded_extractFirstReduction kdf spec D 1)
+    · simp only [KDF.extractStageAdv, hmode0]
+      exact hExt₂ _ (KDF.isQueryBounded_extractSecondReduction kdf spec D 0)
+    · exact Finset.sup_le fun i _ => by
+        simp only [KDF.expandStageAdv]
+        exact hExp _ (KDF.isQueryBounded_expandReduction kdf spec D i)
+  exact ⟨rfl, hreal, hadv,
+    fun h => (by decide : (some (0 : Fin 2)) ≠ some 1) (h 0 rfl),
+    fun h => Option.some_ne_none 0 (h 0 rfl)⟩
 
 end CslibFrontierTests.Crypto.ConcreteKdfRo

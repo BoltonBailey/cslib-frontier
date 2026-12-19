@@ -581,9 +581,7 @@ theorem compositeInput_injective {seed₁ mi₁ zi₁ seed₂ mi₂ zi₂ t : Li
   obtain ⟨ps₂, hps₂, pi₂, hpi₂, pp₂, hpp₂, heq⟩ := h₂
   simp only [List.append_assoc] at heq
   obtain ⟨hseed, hrest₁⟩ := lenPrefixed_append_inj hps₂ hps₁ heq
-  have hilen : pi₂.length = pi₁.length := by rw [i2osp_length hpi₂, i2osp_length hpi₁]
-  obtain ⟨hidxBytes, hrest₂⟩ := List.append_inj hrest₁ hilen
-  have hidx : idx₂ = idx₁ := i2osp_injective (hpi₂.trans (congrArg some hidxBytes)) hpi₁
+  obtain ⟨hidx, hrest₂⟩ := i2osp_append_inj hpi₂ hpi₁ hrest₁
   obtain ⟨hpair, _⟩ := frameFields_append_inj hpp₂ hpp₁ rfl hrest₂
   simp only [List.cons.injEq, and_true] at hpair
   exact ⟨hseed.symm, hidx.symm, hpair.1.symm, hpair.2.symm⟩

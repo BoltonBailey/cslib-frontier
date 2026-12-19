@@ -2211,6 +2211,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.SliceSum
 public import CslibFrontier.Computability.PolyTime.CSP.OneHotOrder
 public import CslibFrontier.Crypto.Computational.OneWay.Collision
 public import CslibFrontier.Crypto.Computational.BonehBoyenIBE.Concrete
+public import CslibFrontier.Crypto.Primitives.KDF.KeySchedule
 public import CslibFrontier.Crypto.Primitives.Garbling.Privacy
 public import CslibFrontier.Computability.Distributed.MutualExclusion.FilterLock.Defs
 public import CslibFrontier.Computability.Circuit.Arithmetic.FormulaOps
@@ -16020,6 +16021,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption
 public import CslibFrontier.Computability.PCP.Encoded.CloudRotation
 public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.HierarchyCollapse
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Propagate
+public import CslibFrontier.Crypto.Primitives.ByteString.Bounded
 public import CslibFrontier.Crypto.Quantum.QROM.CompressedOracleRange
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
 public import CslibFrontier.Algorithms.Lean.SuffixAutomaton.Basic

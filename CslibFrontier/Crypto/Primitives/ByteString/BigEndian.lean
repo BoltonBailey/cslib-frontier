@@ -40,8 +40,9 @@ rejects out-of-range inputs (`256 ^ len ≤ n`) with `none` and takes the octet 
   `os2ip`.
 * `Cslib.Crypto.os2ip_i2osp`, `Cslib.Crypto.i2osp_os2ip`: exact two-way round trip between `i2osp`
   and `os2ip`.
-* `Cslib.Crypto.i2osp_injective`, `Cslib.Crypto.os2ip_injective_of_length_eq`: injectivity of
-  `i2osp` on successful outputs and of `os2ip` on equal-length byte lists.
+* `Cslib.Crypto.i2osp_injective`, `Cslib.Crypto.i2osp_append_inj`,
+  `Cslib.Crypto.os2ip_injective_of_length_eq`: injectivity and prefix-freeness of `i2osp` on
+  successful outputs, and injectivity of `os2ip` on equal-length byte lists.
 * `Cslib.Crypto.os2ip_natToFixedBytesBE`, `Cslib.Crypto.i2osp_eq_natToFixedBytesBE`: exact
   agreement between `i2osp` / `os2ip` and `Cslib.Crypto.natToFixedBytesBE`.
 
@@ -198,6 +199,15 @@ theorem os2ip_i2osp {len n : ℕ} {bs : List Byte} (h : i2osp len n = some bs) :
 theorem i2osp_injective {len n₁ n₂ : ℕ} {bs : List Byte}
     (h₁ : i2osp len n₁ = some bs) (h₂ : i2osp len n₂ = some bs) : n₁ = n₂ := by
   rw [← os2ip_i2osp h₁, os2ip_i2osp h₂]
+
+/-- Prefix-freeness of fixed-width `i2osp` encodings: matching prefixes of the same declared width
+determine both the encoded natural number and the trailing suffix. -/
+theorem i2osp_append_inj {len n₁ n₂ : ℕ} {b₁ b₂ r₁ r₂ : List Byte}
+    (h₁ : i2osp len n₁ = some b₁) (h₂ : i2osp len n₂ = some b₂)
+    (heq : b₁ ++ r₁ = b₂ ++ r₂) : n₁ = n₂ ∧ r₁ = r₂ := by
+  obtain ⟨hb, hr⟩ := List.append_inj heq ((i2osp_length h₁).trans (i2osp_length h₂).symm)
+  subst hb
+  exact ⟨i2osp_injective h₁ h₂, hr⟩
 
 /-- `os2ip` is injective on equal-length byte lists. -/
 theorem os2ip_injective_of_length_eq {xs ys : List Byte}
