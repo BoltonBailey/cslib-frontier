@@ -6743,6 +6743,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Anticoncentration
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Singular
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.RunSum
 public import CslibFrontier.Foundations.Quantum.Walk.SzegedyWalk.PhaseGap
+public import CslibFrontier.Crypto.Primitives.Garbling.Switch.Asymptotic.Challenge
 public import CslibFrontier.Languages.Electrical.Mismatch
 public import CslibFrontier.Computability.Complexity.Classes.QuasiP
 public import CslibFrontier.Foundations.Data.Nat.Morton
@@ -15001,6 +15002,7 @@ public import CslibFrontier.GameTheory.Mechanism.SaksYu
 public import CslibFrontier.Foundations.Data.Finset.BigHalf
 public import CslibFrontier.Crypto.Computational.DamgardJurik
 public import CslibFrontier.Foundations.Data.Code.Basic
+public import CslibFrontier.Crypto.Primitives.Garbling.Switch.Asymptotic.Execution
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.HashPair
 public import CslibFrontier.Computability.Complexity.Classes.ParityP.CircuitLowerBound
 public import CslibFrontier.Computability.Communication.ParityDecisionTree
@@ -18462,6 +18464,7 @@ public import CslibFrontier.Foundations.Combinatorics.Young.Durfee
 public import CslibFrontier.Computability.Circuit.Linear.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.Mod6.Internal
 public import CslibFrontier.Logics.SecondOrder.TreeMSO.OfRegular
+public import CslibFrontier.Crypto.Primitives.Garbling.Switch.Asymptotic.Codec
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.PrivateCoinCollapse.Codec
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.ControlledRelativeValue
 public import CslibFrontier.GameTheory.Market.GrossSubstitutes
