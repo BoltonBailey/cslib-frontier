@@ -24,6 +24,9 @@ private-randomness (`programmed_bounds_prob`) programs.
 
 ## Main results
 
+* `Cslib.RandomOracle.runWith_answer_update_map_fst`: pre-seeding an unassigned point in the cache
+  of `RandomOracle.answer dist` yields the same output distribution as lazily programming that point
+  in `dist`.
 * `Cslib.RandomOracle.programmed_bounds`: concrete single-point programming bound for
   `OracleComp` under `RandomOracle.answer`.
 * `Cslib.RandomOracle.programmed_bounds_prob`: concrete single-point programming bound for
@@ -52,56 +55,49 @@ private theorem answer_support {Q V : Type} [DecidableEq Q] {law : Q → PMF V} 
     · simp only [ne_eq, Function.update_self, reduceCtorEq, not_false_eq_true]
     · simpa only [ne_eq, Function.update_of_ne hzq] using hz
 
-/-- The query distribution equal to `PMF.pure key` at `point` and `law` elsewhere. -/
-private noncomputable def programmedLaw {Q V : Type} [DecidableEq Q] (law : PMF V)
-    (point : Q) (key : V) (z : Q) : PMF V :=
-  if z = point then PMF.pure key else law
-
 /-- Record `key` at `point` unless the cache already assigns a value to `point`. -/
 private def programCache {Q V : Type} [DecidableEq Q] (point : Q) (key : V)
     (cache : Cache (fun _ : Q => V)) : Cache (fun _ : Q => V) :=
   if cache point = none then Function.update cache point (some key) else cache
 
-private theorem programCache_step {Q V : Type} [DecidableEq Q] (law : PMF V) (point : Q)
+private theorem programCache_step {Q V : Type} [DecidableEq Q] (dist : Q → PMF V) (point : Q)
     (key : V) (q : Q) (s : Cache (fun _ : Q => V)) :
-    (answer (programmedLaw law point key) q s).map
+    (answer (Function.update dist point (PMF.pure key)) q s).map
         (fun (a, s') => (a, programCache point key s')) =
-      answer (fun _ => law) q (programCache point key s) := by
+      answer dist q (programCache point key s) := by
   by_cases hs : s point = none
   · rw [show programCache point key s = Function.update s point (some key) from by
       simp only [programCache, hs, ↓reduceIte]]
     by_cases hq : q = point
     · subst hq
-      rw [answer_of_none _ s q hs, answer_of_some (fun _ => law) _ q key
+      rw [answer_of_none _ s q hs, answer_of_some dist _ q key
         (by simp only [Function.update_self])]
-      simp only [programmedLaw, ↓reduceIte, programCache, Function.update_self, PMF.pure_map,
-        reduceCtorEq]
-    · cases hsq : s q with
+      simp only [Function.update_self, programCache, PMF.pure_map, reduceCtorEq, ↓reduceIte]
+    · have hsq' : Function.update s point (some key) q = s q := Function.update_of_ne hq _ _
+      cases hsq : s q with
       | some v =>
-        rw [answer_of_some _ s q v hsq,
-          answer_of_some (fun _ => law) _ q v (by rwa [Function.update_of_ne hq]), PMF.pure_map]
+        rw [answer_of_some _ s q v hsq, answer_of_some dist _ q v (hsq'.trans hsq), PMF.pure_map]
         simp only [programCache, hs, ↓reduceIte]
       | none =>
-        rw [answer_of_none _ s q hsq,
-          answer_of_none (fun _ => law) _ q (by rwa [Function.update_of_ne hq]), PMF.map_comp]
-        simp only [programmedLaw, hq, ↓reduceIte]
+        rw [answer_of_none _ s q hsq, answer_of_none dist _ q (hsq'.trans hsq), PMF.map_comp,
+          Function.update_of_ne hq]
         exact congrArg _ (funext fun v => by
           simp only [Function.comp_def, programCache, Function.update_of_ne (Ne.symm hq), hs,
             ↓reduceIte, Function.update_comm hq])
-  · have hans : answer (programmedLaw law point key) q s = answer (fun _ => law) q s := by
+  · have hans : answer (Function.update dist point (PMF.pure key)) q s = answer dist q s := by
       by_cases hq : q = point
       · subst hq
         obtain ⟨v, hv⟩ := Option.ne_none_iff_exists'.mp hs
         rw [answer_of_some _ _ _ v hv, answer_of_some _ _ _ v hv]
-      · simp only [answer, programmedLaw, ite_eq_right hq]
+      · simp only [answer, Function.update_of_ne hq]
     rw [hans, show programCache point key s = s from by simp only [programCache, hs, ↓reduceIte]]
     exact (Probability.PMF.bind_congr_on_support _ _ _ fun r hr => by
       simp only [Function.comp_def, programCache, (answer_support hr).2 point hs, ↓reduceIte,
         id_eq]).trans (PMF.map_id _)
 
-private theorem identicalUntilBad_programmedLaw {Q V : Type} [DecidableEq Q] (law : PMF V)
+private theorem identicalUntilBad_programmedLaw {Q V : Type} [DecidableEq Q] (dist : Q → PMF V)
     (point : Q) (key : V) :
-    IdenticalUntilBad (answer (programmedLaw law point key)) (answer fun _ => law)
+    IdenticalUntilBad (answer (Function.update dist point (PMF.pure key))) (answer dist)
       (fun s => s point ≠ none) where
   agree q s _ a s' hs' := by
     by_cases hq : q = point
@@ -113,7 +109,7 @@ private theorem identicalUntilBad_programmedLaw {Q V : Type} [DecidableEq Q] (la
             rw [hsq]
             exact Option.some_ne_none a)
       rw [hzero, hzero]
-    · simp only [answer, programmedLaw, ite_eq_right hq]
+    · simp only [answer, Function.update_of_ne hq]
   absorb_first _ _ hs _ hr := (answer_support hr).2 _ hs
   absorb_second _ _ hs _ hr := (answer_support hr).2 _ hs
 
@@ -141,6 +137,23 @@ private theorem programmed_bounds_of_identicalUntilBad {ι Q V α : Type} [Decid
   rw [← hU.bad_eq program (fun _ => none)]
   exact hU.bind_apply_le program (fun _ => none) (PMF.pure ∘ Prod.fst) a
 
+/-- For a `ProbOracleComp` program starting from a cache `c` unassigned at `point`, pre-seeding
+`c` with `point ↦ some key` under `RandomOracle.answer dist` yields the same output distribution
+as lazily programming `point ↦ PMF.pure key` in `dist`. -/
+theorem runWith_answer_update_map_fst {Q V α : Type} [DecidableEq Q] (dist : Q → PMF V)
+    (program : ProbOracleComp (fun _ : Q => V) α) (point : Q) (key : V)
+    (c : Cache (fun _ : Q => V)) (hc : c point = none) :
+    (ProbOracleComp.runWith (answer dist) program
+      (Function.update c point (some key))).map Prod.fst =
+    (ProbOracleComp.runWith (answer (Function.update dist point (PMF.pure key)))
+      program c).map Prod.fst := by
+  have hrep := ProbOracleComp.run_interpret_map_state
+    (answer (Function.update dist point (PMF.pure key))) (answer dist)
+    (programCache point key) (programCache_step dist point key) program c
+  simp only [← ProbOracleComp.runWith_eq_run_interpret, programCache, hc, ↓reduceIte] at hrep
+  rw [← hrep, PMF.map_comp]
+  rfl
+
 /-- For an `OracleComp` program, pre-populating `point ↦ key` in `RandomOracle.answer` changes
 the probability of returning `a` by at most the probability that an unprogrammed run queries
 `point`. -/
@@ -154,12 +167,12 @@ theorem programmed_bounds {Q V α : Type} [DecidableEq Q] (law : PMF V)
       fun _ => none).map Prod.fst
     real a ≤ ideal a + bad ∧ ideal a ≤ real a + bad := by
   have hrep := run_interpret_map_state _ _ (programCache point key)
-    (programCache_step law point key) program fun _ => none
+    (programCache_step (fun _ => law) point key) program fun _ => none
   rw [show programCache point key (fun _ => none) =
     Function.update (fun _ => none) point (some key) from by
     simp only [programCache, ↓reduceIte]] at hrep
   exact programmed_bounds_of_identicalUntilBad program point key a hrep
-    (identicalUntilBad_programmedLaw law point key)
+    (identicalUntilBad_programmedLaw (fun _ => law) point key)
 
 /-- For a `ProbOracleComp` program, pre-populating `point ↦ key` in `RandomOracle.answer` changes
 the probability of returning `a` by at most the probability that an unprogrammed run queries
@@ -175,12 +188,12 @@ theorem programmed_bounds_prob {Q V α : Type} [DecidableEq Q] (law : PMF V)
     real a ≤ ideal a + bad ∧ ideal a ≤ real a + bad := by
   simp only [ProbOracleComp.runWith_eq_run_interpret]
   have hrep := ProbOracleComp.run_interpret_map_state
-    (answer (programmedLaw law point key)) (answer fun _ => law) (programCache point key)
-    (programCache_step law point key) program (fun _ => none)
+    (answer (Function.update (fun _ => law) point (PMF.pure key))) (answer fun _ => law)
+    (programCache point key) (programCache_step (fun _ => law) point key) program (fun _ => none)
   rw [show programCache point key (fun _ => none) =
     Function.update (fun _ => none) point (some key) from by
     simp only [programCache, ↓reduceIte]] at hrep
   exact programmed_bounds_of_identicalUntilBad program point key a hrep
-    (identicalUntilBad_programmedLaw law point key).probOracleComp
+    (identicalUntilBad_programmedLaw (fun _ => law) point key).probOracleComp
 
 end Cslib.RandomOracle
