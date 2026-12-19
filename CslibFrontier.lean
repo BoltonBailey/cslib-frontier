@@ -7976,6 +7976,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Crypto.Protocols.SecretSharing.CompartmentConcrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS.Concrete
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwoInputs
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Gamma.StripBounds
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.WordExtraction
 public import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck.PathSampler
 public import CslibFrontier.Foundations.Data.Code.TietavainenPerfectCodesAndGolay.BinaryElimination
@@ -10116,6 +10117,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.GapL
 public import CslibFrontier.Computability.MCSP.NP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.ListOracle
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.UniqueCurve
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.Gamma.CriticalLineDecay
 public import CslibFrontier.Tactic.Fits.Dominance
 public import CslibFrontier.Foundations.Probability.Gaussian.Quotient
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Choose

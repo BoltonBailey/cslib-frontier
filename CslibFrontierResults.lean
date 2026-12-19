@@ -248,6 +248,7 @@ import CslibFrontierResults.Entries.FiniteOutfixHypercodes
 import CslibFrontierResults.Entries.CutRankSubmodularity
 import CslibFrontierResults.Entries.KServerGeneralLowerBound
 import CslibFrontierResults.Entries.SmallDomainPPRF
+import CslibFrontierResults.Entries.ComplexGammaStripBounds
 import CslibFrontierResults.Entries.LocalLightCone
 import CslibFrontierResults.Entries.WordsAvoidability
 import CslibFrontierResults.Entries.Thinning

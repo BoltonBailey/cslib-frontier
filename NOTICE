@@ -166,3 +166,15 @@ https://github.com/AxiomMath/DedekindZetaZeroFree, revision
 15f9d0d31f2336fbc38f8c111e8d3b46e337bfe4, under the Apache License, Version 2.0 (see LICENSE).
 Copyright (c) 2026 Axiom Math.
 Authors: Axiom Math.
+
+The Complex Gamma strip, right-half-plane Stirling, and Deligne archimedean factor bounds in
+CslibFrontier/Foundations/Analysis/SpecialFunctions/Gamma/StripBounds.lean adapt
+`GammaBounds.lean` and `Gamma/{IntegralBounds,GammaStirlingAux,StripBounds}.lean` (all
+Copyright (c) 2026 Matteo Cipollina; Authors: Matteo Cipollina), and
+CslibFrontier/Foundations/Analysis/SpecialFunctions/Gamma/CriticalLineDecay.lean adapts
+`Gamma/CriticalLineDecay.lean` (no per-file header; repository contributors), under
+`PrimeNumberTheoremAnd/Mathlib/Analysis/SpecialFunctions/` in
+https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
+471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2026 Matteo Cipollina, PrimeNumberTheoremAnd contributors.
+Authors: Matteo Cipollina, PrimeNumberTheoremAnd contributors.
