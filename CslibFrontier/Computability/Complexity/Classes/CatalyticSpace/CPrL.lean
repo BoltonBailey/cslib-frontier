@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.CBPL
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL.Basic
 import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.PL
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ChoiceTable
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ChoiceTable
 
 /-!
 # Unbounded-error randomized catalytic space (`CPrSPACE`, `CPrL`)
@@ -376,6 +376,68 @@ private theorem choiceTable_catalyticValid {k : ℕ} {State : Type} [Finite Stat
     · rw [hcfg]
       exact hrest p hp0 hph
 
+/-- Converting a nondeterministic catalytic decider `ntm` into the fair-coin PTM `ntm.choiceTable`
+preserves exact clean space `s` and catalyst length `c`, satisfies `CatalyticPTMValid`, and accepts
+with positive coin count (`0 < catalyticAcceptCoins`) iff `a ∈ A`. -/
+theorem DecidesCatalyticallyNTM.choiceTable_spec {α : Type} {k : ℕ} {State : Type} [Finite State]
+    {ntm : MultiTapeNTM (k + 1) Bool State} {enc : α ↪ List Bool} {A : Set α} {s c : α → ℕ}
+    (hdec : DecidesCatalyticallyNTM ntm enc A s c) (a : α) (τ : List Bool) (hlen : τ.length = c a) :
+    ∃ T : ℕ, CatalyticPTMValid ntm.choiceTable (enc a) τ (s a) (c a) T ∧
+      (a ∈ A ↔ 0 < catalyticAcceptCoins ntm.choiceTable (enc a) τ T) := by
+  classical
+  let B := Nat.card (Action (k + 1) Bool State)
+  obtain ⟨hwin, hns, ⟨T, htime⟩, hrest, hacc⟩ := hdec a τ hlen
+  refine ⟨B * T, choiceTable_catalyticValid ntm hwin hns htime hrest,
+    ⟨fun ha => ?_, fun hpos => ?_⟩⟩
+  · obtain ⟨p, hp0, hpH, hpOut⟩ := hacc.mp ha
+    have hshort : ∃ p' : ntm.RunPath (enc a), p'.head = catalyticInitNTM ntm (enc a) τ ∧
+        p'.length ≤ T ∧ p'.last.Halted ∧ p'.last.output = [true] := by
+      by_cases hle : p.length ≤ T
+      · exact ⟨p, hp0, hle, hpH, hpOut⟩
+      · let i : Fin (p.length + 1) := ⟨T, by omega⟩
+        have hiH : (p i).Halted :=
+          htime (p.take i) ((RelSeries.head_take ..).trans hp0)
+            (show T ≤ (p.take i).length by simp [i])
+        have hlast_eq : p.last = p i := MultiTapeNTM.RunPath.last_eq_of_halted p i hiH
+        exact ⟨p.take i, (RelSeries.head_take ..).trans hp0, by simp [i],
+          by simpa [RelSeries.last_take] using hiH,
+          by simpa [RelSeries.last_take, ← hlast_eq] using hpOut⟩
+    obtain ⟨p', hp'0, hp'len, hp'H, hp'Out⟩ := hshort
+    obtain ⟨cs, hcsLen, hcsEq⟩ := MultiTapeNTM.ChoiceTable.exists_coins_runPath p'
+    have hcs_le : cs.length ≤ B * T := hcsLen.trans (Nat.mul_le_mul_left B hp'len)
+    let pad := cs ++ List.replicate (B * T - cs.length) false
+    have hpadLen : pad.length = B * T := by
+      simp [pad]
+      omega
+    let w0 : Fin (B * T) → Bool := fun i => pad[i.val]'(by omega)
+    have hofFn : List.ofFn w0 = pad :=
+      List.ext_getElem (by simp [hpadLen]) fun i hi _ => by simp [w0]
+    have hsim : MultiTapeNTM.ChoiceTable.simCfg p'.last =
+        MultiTapeNTM.ChoiceTable.haltCfg p'.last := by
+      simp [MultiTapeNTM.ChoiceTable.simCfg, show p'.last.state = none from hp'H]
+    refine Finset.card_pos.mpr ⟨w0, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩⟩
+    rw [hofFn, show pad = cs ++ List.replicate (B * T - cs.length) false from rfl,
+      MultiTapePTM.stepCoins_append]
+    have hinit : catalyticInitNTM ntm.choiceTable.toNTM (enc a) τ =
+        MultiTapeNTM.ChoiceTable.simCfg p'.head := by
+      rw [hp'0]
+      rfl
+    rw [hinit, hcsEq, hsim, MultiTapeNTM.ChoiceTable.stepCoins_haltCfg]
+    simp [Cfg.Halted, MultiTapeNTM.ChoiceTable.haltCfg, hp'Out]
+  · obtain ⟨u, hu⟩ := Finset.card_pos.mp hpos
+    obtain ⟨_, hH, hOut⟩ := Finset.mem_filter.mp hu
+    rcases choiceTable_stepCoins_tracks_runPath ntm hns (List.ofFn u) with
+      ⟨_, _, _, _, _, _, _, hcfg⟩ | ⟨p, hp0, hph, hcfg⟩
+    · rw [hcfg] at hH
+      simp [Cfg.Halted, MultiTapeNTM.ChoiceTable.scanCfg] at hH
+    · rw [hcfg] at hOut
+      simp only [MultiTapeNTM.ChoiceTable.haltCfg, ite_eq_left_iff] at hOut
+      have hpOut : p.last.output = [true] := by
+        by_contra hne
+        have hnil := hOut hne
+        simp at hnil
+      exact hacc.mpr ⟨p, hp0, hph, hpOut⟩
+
 end Cslib.Complexity.CatalyticStep
 
 namespace Cslib.Complexity
@@ -433,69 +495,19 @@ and catalyst length `c` (flip one coin: accept immediately on `false`, or simula
 reject convention: non-members `a ∉ A` are accepted with probability exactly `1/2`. -/
 theorem CNSPACE_subset_CPrSPACE {α : Type} {enc : α ↪ List Bool} {s c : ℕ → ℕ} :
     CNSPACE enc s c ⊆ CPrSPACE enc s c := by
-  classical
   rintro A ⟨haddr, k, State, hFin, ntm, hdec⟩
-  let B := Nat.card (Action (k + 1) Bool State)
   have : Finite OutputSummary := Finite.of_equiv _ OutputSummary.equivFin.symm
   refine ⟨haddr, k, Option (MultiTapeNTM.ChoiceTable.ScanState (k + 1) State), inferInstance,
     biasAcceptPTM ntm.choiceTable, fun a τ hlen => ?_⟩
-  obtain ⟨hwin, hns, ⟨T, htime⟩, hrest, hacc⟩ := hdec a τ hlen
-  have hvalidM := choiceTable_catalyticValid ntm hwin hns htime hrest
-  refine ⟨B * T + 1, valid_biasAcceptPTM hvalidM, fun ha => ?_, fun ha => ?_⟩
-  · rw [catalyticAcceptCoins_biasAcceptPTM]
-    obtain ⟨p, hp0, hpH, hpOut⟩ := hacc.mp ha
-    have hshort : ∃ p' : ntm.RunPath (enc a), p'.head = catalyticInitNTM ntm (enc a) τ ∧
-        p'.length ≤ T ∧ p'.last.Halted ∧ p'.last.output = [true] := by
-      by_cases hle : p.length ≤ T
-      · exact ⟨p, hp0, hle, hpH, hpOut⟩
-      · let i : Fin (p.length + 1) := ⟨T, by omega⟩
-        have hiH : (p i).Halted :=
-          htime (p.take i) ((RelSeries.head_take ..).trans hp0)
-            (show T ≤ (p.take i).length by simp [i])
-        have hlast_eq : p.last = p i := MultiTapeNTM.RunPath.last_eq_of_halted p i hiH
-        exact ⟨p.take i, (RelSeries.head_take ..).trans hp0, by simp [i],
-          by simpa [RelSeries.last_take] using hiH,
-          by simpa [RelSeries.last_take, ← hlast_eq] using hpOut⟩
-    obtain ⟨p', hp'0, hp'len, hp'H, hp'Out⟩ := hshort
-    obtain ⟨cs, hcsLen, hcsEq⟩ := MultiTapeNTM.ChoiceTable.exists_coins_runPath p'
-    have hcs_le : cs.length ≤ B * T := hcsLen.trans (Nat.mul_le_mul_left B hp'len)
-    let pad := cs ++ List.replicate (B * T - cs.length) false
-    have hpadLen : pad.length = B * T := by
-      simp [pad]
-      omega
-    let w0 : Fin (B * T) → Bool := fun i => pad[i.val]'(by omega)
-    have hofFn : List.ofFn w0 = pad :=
-      List.ext_getElem (by simp [hpadLen]) fun i hi _ => by simp [w0]
-    have hsim : MultiTapeNTM.ChoiceTable.simCfg p'.last =
-        MultiTapeNTM.ChoiceTable.haltCfg p'.last := by
-      simp [MultiTapeNTM.ChoiceTable.simCfg, show p'.last.state = none from hp'H]
-    have hpos : 0 < catalyticAcceptCoins ntm.choiceTable (enc a) τ (B * T) := by
-      refine Finset.card_pos.mpr ⟨w0, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩⟩
-      rw [hofFn, show pad = cs ++ List.replicate (B * T - cs.length) false from rfl,
-        MultiTapePTM.stepCoins_append]
-      have hinit : catalyticInitNTM ntm.choiceTable.toNTM (enc a) τ =
-          MultiTapeNTM.ChoiceTable.simCfg p'.head := by
-        rw [hp'0]
-        rfl
-      rw [hinit, hcsEq, hsim, MultiTapeNTM.ChoiceTable.stepCoins_haltCfg]
-      simp [Cfg.Halted, MultiTapeNTM.ChoiceTable.haltCfg, hp'Out]
-    rw [pow_succ]
+  obtain ⟨T, hvalidM, hiff⟩ := DecidesCatalyticallyNTM.choiceTable_spec hdec a τ hlen
+  refine ⟨T + 1, valid_biasAcceptPTM hvalidM, fun ha => ?_, fun ha => ?_⟩
+  · rw [catalyticAcceptCoins_biasAcceptPTM, pow_succ]
+    have := hiff.mp ha
     omega
-  · rw [catalyticAcceptCoins_biasAcceptPTM]
-    have hzero : catalyticAcceptCoins ntm.choiceTable (enc a) τ (B * T) = 0 := by
-      refine Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun u _ ⟨hH, hOut⟩ => ?_)
-      rcases choiceTable_stepCoins_tracks_runPath ntm hns (List.ofFn u) with
-        ⟨_, _, _, _, _, _, _, hcfg⟩ | ⟨p, hp0, hph, hcfg⟩
-      · rw [hcfg] at hH
-        simp [Cfg.Halted, MultiTapeNTM.ChoiceTable.scanCfg] at hH
-      · rw [hcfg] at hOut
-        simp only [MultiTapeNTM.ChoiceTable.haltCfg, ite_eq_left_iff] at hOut
-        have hpOut : p.last.output = [true] := by
-          by_contra hne
-          have hnil := hOut hne
-          simp at hnil
-        exact ha (hacc.mpr ⟨p, hp0, hph, hpOut⟩)
-    rw [hzero, pow_succ]
+  · rw [catalyticAcceptCoins_biasAcceptPTM, pow_succ]
+    have h0 : catalyticAcceptCoins ntm.choiceTable (enc a) τ T = 0 := by
+      by_contra hne
+      exact ha (hiff.mpr (Nat.pos_of_ne_zero hne))
     omega
 
 /-! ### Logspace inclusions into `CPrL` -/

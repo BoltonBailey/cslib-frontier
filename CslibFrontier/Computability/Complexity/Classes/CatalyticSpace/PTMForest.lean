@@ -478,46 +478,56 @@ private def CleanBlankOutside {k : ℕ} {State : Type*} {w : List Bool} (s : ℕ
     (cfg : Cfg (k + 1) Bool State w) : Prop :=
   ∀ (i : Fin k) (z : ℤ), s < z.natAbs → cfg.workTapes i.castSucc z = none
 
+/-- Initial catalytic configurations are blank strictly outside any clean window `[-s, s]`. -/
 private theorem cleanBlankOutside_init {k : ℕ} {State : Type*}
     (ntm : MultiTapeNTM (k + 1) Bool State) (w τ : List Bool) (s : ℕ) :
     CleanBlankOutside s (catalyticInitNTM ntm w τ) := by
   intro i z _
   simp [catalyticInitNTM, Fin.castSucc_ne_last]
 
-private theorem stepCoins_snoc {k : ℕ} {State : Type}
+/-- Replaying one additional coin bit steps `(M.withCoin bit).toTM`. -/
+theorem stepCoins_snoc {k : ℕ} {State : Type}
     (M : MultiTapePTM (k + 1) Bool State) {w : List Bool}
     (coins : List Bool) (bit : Bool) (c : Cfg (k + 1) Bool State w) :
     M.stepCoins (coins ++ [bit]) c = (M.withCoin bit).toTM.step (M.stepCoins coins c) := by
   rw [M.stepCoins_append]
   rfl
 
-private theorem cleanBlankOutside_stepCoins {k : ℕ} {State : Type}
-    (M : MultiTapePTM (k + 1) Bool State) {w τ : List Bool} {s : ℕ}
-    (hwin : ∀ coins : List Bool, CleanInWindow s (M.stepCoins coins (catalyticInitNTM M.toNTM w τ)))
-    (coins : List Bool) :
+/-- Staying inside `CleanInWindow s` along a coin prefix keeps clean work tapes blank outside
+`[-s, s]`. -/
+private theorem cleanBlankOutside_of_prefix {k : ℕ} {State : Type}
+    (M : MultiTapePTM (k + 1) Bool State) {w τ : List Bool} {s : ℕ} {coins : List Bool}
+    (hwin : ∀ j ≤ coins.length,
+      CleanInWindow s (M.stepCoins (coins.take j) (catalyticInitNTM M.toNTM w τ))) :
     CleanBlankOutside s (M.stepCoins coins (catalyticInitNTM M.toNTM w τ)) := by
   induction coins using List.reverseRecOn with
   | nil => exact cleanBlankOutside_init M.toNTM w τ s
   | append_singleton pref bit ih =>
+    have hpre : ∀ j ≤ pref.length,
+        CleanInWindow s (M.stepCoins (pref.take j) (catalyticInitNTM M.toNTM w τ)) := fun j hj => by
+      simpa [List.take_append_of_le_length hj] using hwin j (by simp; omega)
+    have hprefWin : CleanInWindow s (M.stepCoins pref (catalyticInitNTM M.toNTM w τ)) := by
+      simpa using hpre pref.length le_rfl
+    have hih := ih hpre
     rw [stepCoins_snoc]
     set cfg := M.stepCoins pref (catalyticInitNTM M.toNTM w τ)
     intro i z hz
     cases hst : cfg.state with
     | none =>
       rw [MultiTapeTM.step_of_halt hst]
-      exact ih i z hz
+      exact hih i z hz
     | some q =>
       rw [MultiTapeTM.step_of_state hst]
       simp only [Action.apply]
-      have hpos : (cfg.workTapePos i.castSucc).natAbs ≤ s := hwin pref i
+      have hpos : (cfg.workTapePos i.castSucc).natAbs ≤ s := hprefWin i
       have hne : z ≠ cfg.workTapePos i.castSucc := fun heq => by omega
       cases (((M.withCoin bit).toTM.tr q cfg.inputSymbol cfg.workTapeSymbols).workTapes
           i.castSucc).1 with
-      | none => exact ih i z hz
+      | none => exact hih i z hz
       | some sym =>
         dsimp only
         rw [Function.update_of_ne hne]
-        exact ih i z hz
+        exact hih i z hz
 
 /-- Extract the binary catalytic tape on `[0, c)` as `Fin c → Bool`. -/
 @[expose] def encodeCatTape (c : ℕ) (tape : ℤ → Option Bool) : Fin c → Bool :=
@@ -564,27 +574,31 @@ private theorem encodeCleanCfg_stateCode_lt {k : ℕ} {State : Type} [Fintype St
   | none => exact Nat.succ_pos _
   | some q => exact Nat.succ_lt_succ (eS q).isLt
 
-private theorem wState_encodeCleanCfg {k : ℕ} {State : Type} [Fintype State]
+/-- Extract control-state code from `encodeCleanCfg`. -/
+theorem wState_encodeCleanCfg {k : ℕ} {State : Type} [Fintype State]
     (eS : State ≃ Fin (Fintype.card State)) {w : List Bool} (s c : ℕ)
     (cfg : Cfg (k + 1) Bool State w) :
     wState (Fintype.card State) (encodeCleanCfg eS s c cfg) =
       match cfg.state with | none => 0 | some q => (eS q).val + 1 :=
   wState_packW (encodeCleanCfg_stateCode_lt eS cfg)
 
-private theorem wOut_encodeCleanCfg {k : ℕ} {State : Type} [Fintype State]
+/-- Extract `OutputSummary` code from `encodeCleanCfg`. -/
+theorem wOut_encodeCleanCfg {k : ℕ} {State : Type} [Fintype State]
     (eS : State ≃ Fin (Fintype.card State)) {w : List Bool} (s c : ℕ)
     (cfg : Cfg (k + 1) Bool State w) :
     wOut (Fintype.card State) (encodeCleanCfg eS s c cfg) =
       (OutputSummary.equivFin (OutputSummary.ofList cfg.output)).val :=
   wOut_packW (encodeCleanCfg_stateCode_lt eS cfg) (OutputSummary.equivFin _).isLt
 
-private theorem wInPos_encodeCleanCfg {k : ℕ} {State : Type} [Fintype State]
+/-- Extract input head position from `encodeCleanCfg`. -/
+theorem wInPos_encodeCleanCfg {k : ℕ} {State : Type} [Fintype State]
     (eS : State ≃ Fin (Fintype.card State)) {w : List Bool} (s c : ℕ)
     (cfg : Cfg (k + 1) Bool State w) :
     wInPos (Fintype.card State) w.length (encodeCleanCfg eS s c cfg) = cfg.inputPos.val :=
   wInPos_packW (encodeCleanCfg_stateCode_lt eS cfg) (OutputSummary.equivFin _).isLt
     cfg.inputPos.isLt
 
+/-- Extract shifted catalytic head position from `encodeCleanCfg`. -/
 private theorem wCatPos_encodeCleanCfg {k : ℕ} {State : Type} [Fintype State]
     (eS : State ≃ Fin (Fintype.card State)) {w : List Bool} (s : ℕ) {c : ℕ}
     {cfg : Cfg (k + 1) Bool State w}
@@ -806,7 +820,7 @@ private theorem ptmStep_cat_tracks {c : ℕ} {tape : ℤ → Option Bool} {pos :
 
 /-- **Exact one-step tracking**: on any valid non-halted configuration whose `bit`-coin successor
 stays valid, `ptmStepCode` produces the exact encoded successor configuration and catalytic flip. -/
-private theorem ptmStepCode_tracks_stepCoins {k : ℕ} {State : Type} [Fintype State]
+theorem ptmStepCode_tracks_stepCoins {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     {w : List Bool} {s c : ℕ} {cfg : Cfg (k + 1) Bool State w} (forForest bit : Bool)
     (hnh : ¬ cfg.Halted)
@@ -895,7 +909,107 @@ private theorem ptmStepCode_tracks_stepCoins {k : ℕ} {State : Type} [Fintype S
       rw [hupd_eq, hcat_upd]
       simp only [ptmCatCell, hws, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte, hwc]
 
-private theorem ptmForest_catCell_map {k : ℕ} {State : Type} [Fintype State]
+private theorem stepCleanTapes_bounds {s : ℕ} :
+    ∀ {k : ℕ} (z : Fin k → ℤ) (t : Fin k → ℤ → Option Bool)
+      (acts : Fin k → Option (Option Bool) × SignType),
+      (∀ i, (z i).natAbs ≤ s) →
+      (stepCleanTapes s (pow3Window s).size (cleanTapeBase s) k
+        (Nat.ofDigits (cleanTapeBase s) (List.ofFn fun i =>
+          packCleanTape s (z i + s).toNat (encodeTapeContent s (t i)))) acts).isSome = true →
+      ∀ i, (z i + (acts i).2).natAbs ≤ s
+  | 0, _, _, _, _, _, i => i.elim0
+  | k + 1, z, t, acts, hz, hsome, i => by
+    have hlt0 : packCleanTape s (z 0 + s).toNat (encodeTapeContent s (t 0)) < cleanTapeBase s :=
+      packCleanTape_lt (by have := hz 0; omega) (encodeTapeContent_lt s _)
+    unfold stepCleanTapes at hsome
+    simp only [Nat.ofDigits_ofFn_succ, Nat.add_mul_mod_of_lt _ hlt0,
+      Nat.add_mul_div_left_of_lt _ hlt0] at hsome
+    cases h0 : stepOneCleanTape s (pow3Window s).size
+        (packCleanTape s (z 0 + s).toNat (encodeTapeContent s (t 0))) (acts 0) with
+    | none => simp [h0] at hsome
+    | some c0 =>
+      cases hr : stepCleanTapes s (pow3Window s).size (cleanTapeBase s) k
+          (Nat.ofDigits (cleanTapeBase s) (List.ofFn fun i : Fin k =>
+            packCleanTape s (z i.succ + s).toNat (encodeTapeContent s (t i.succ))))
+          (fun i => acts i.succ) with
+      | none => simp [h0, hr] at hsome
+      | some rest =>
+        refine Fin.cases ?_ (fun j => stepCleanTapes_bounds (fun l => z l.succ) (fun l => t l.succ)
+          (fun l => acts l.succ) (fun l => hz l.succ) (by simp [hr]) j) i
+        unfold stepOneCleanTape at h0
+        have hp0 : (z 0 + s).toNat < 2 * s + 1 := by have := hz 0; omega
+        simp only [unpackCleanPos_pack hp0] at h0
+        cases hsh : shiftBounded (z 0 + s).toNat (2 * s) (acts 0).2 with
+        | none => simp [hsh] at h0
+        | some p' =>
+          have hz0 := hz 0
+          cases hd : (acts 0).2 <;> simp [shiftBounded, hd, SignType.cast] at hsh ⊢ <;> omega
+
+/-- **Window-containment converse**: if `ptmStepCode` succeeds (does not return `none`) on an
+active valid configuration `cfg`, then the `bit`-coin successor stays inside `CleanInWindow s`. -/
+theorem cleanInWindow_of_ptmStepCode_isSome {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    {w : List Bool} {s c : ℕ} {cfg : Cfg (k + 1) Bool State w} {forForest bit : Bool}
+    (hnh : ¬ cfg.Halted) (hwin : CleanInWindow s cfg)
+    (hcat : IsBinaryCatalytic c (cfg.workTapes (Fin.last k)) (cfg.workTapePos (Fin.last k)))
+    (hsome : (ptmStepCode M eS w.length s c (pow3Window s) forForest bit
+      (encodeCleanCfg eS s c cfg) cfg.inputSymbol (cfg.workTapeSymbols (Fin.last k))).isSome =
+      true) :
+    CleanInWindow s ((M.withCoin bit).toTM.step cfg) := by
+  cases hq : cfg.state with
+  | none => exact absurd hq hnh
+  | some q =>
+    have hstep_eq : (M.withCoin bit).toTM.step cfg =
+        (Action.emptyOracleEquiv (M.tr q cfg.inputSymbol cfg.workTapeSymbols Empty.elim bit)).apply
+          cfg := by
+      rw [MultiTapeTM.step_of_state hq, withCoin_toTM_tr]
+    set act := Action.emptyOracleEquiv (M.tr q cfg.inputSymbol cfg.workTapeSymbols Empty.elim bit)
+    have hws : wState (Fintype.card State) (encodeCleanCfg eS s c cfg) = (eS q).val + 1 := by
+      rw [wState_encodeCleanCfg, hq]
+    have hwt := wTapes_encodeCleanCfg eS s hcat
+    have hsyms : Fin.lastCases (cfg.workTapeSymbols (Fin.last k))
+        (readCleanSyms s (pow3Window s).size (cleanTapeBase s) k
+          (wTapes (Fintype.card State) w.length c (encodeCleanCfg eS s c cfg))) =
+        cfg.workTapeSymbols := by
+      rw [hwt, readCleanSyms_ofDigits (fun i => (cfg.workTapePos i.castSucc + s).toNat)
+        (fun i => cfg.workTapes i.castSucc) (fun i => by have := hwin i; omega)]
+      funext i
+      induction i using Fin.lastCases with
+      | last => simp
+      | cast j =>
+        have hj := hwin j
+        have hpos : (((cfg.workTapePos j.castSucc + s).toNat : ℕ) : ℤ) - s =
+            cfg.workTapePos j.castSucc := by omega
+        simp only [Fin.lastCases_castSucc, hpos, Cfg.workTapeSymbols]
+    have hact_eq : Action.emptyOracleEquiv
+        (M.tr (eS.symm (eS q)) cfg.inputSymbol (Fin.lastCases (cfg.workTapeSymbols (Fin.last k))
+          (readCleanSyms s (pow3Window s).size (cleanTapeBase s) k
+            (wTapes (Fintype.card State) w.length c (encodeCleanCfg eS s c cfg))))
+          Empty.elim bit) = act := by rw [Equiv.symm_apply_apply, hsyms]
+    unfold ptmStepCode at hsome
+    simp only [hws, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
+      Nat.add_sub_cancel, (eS q).isLt, ↓reduceDIte] at hsome
+    rw [show (2 * s + 1) * pow3Window s = cleanTapeBase s from rfl, hact_eq, hwt] at hsome
+    have htpSome : (stepCleanTapes s (pow3Window s).size (cleanTapeBase s) k
+        (Nat.ofDigits (cleanTapeBase s) (List.ofFn fun i : Fin k =>
+          packCleanTape s (cfg.workTapePos i.castSucc + s).toNat
+            (encodeTapeContent s (cfg.workTapes i.castSucc))))
+        (fun i => act.workTapes i.castSucc)).isSome = true := by
+      cases h3 : stepCleanTapes s (pow3Window s).size (cleanTapeBase s) k
+          (Nat.ofDigits (cleanTapeBase s) (List.ofFn fun i : Fin k =>
+            packCleanTape s (cfg.workTapePos i.castSucc + s).toNat
+              (encodeTapeContent s (cfg.workTapes i.castSucc))))
+          (fun i => act.workTapes i.castSucc) with
+      | none => simp [h3] at hsome
+      | some _ => rfl
+    intro i
+    rw [hstep_eq]
+    exact stepCleanTapes_bounds (fun j => cfg.workTapePos j.castSucc)
+      (fun j => cfg.workTapes j.castSucc) (fun j => act.workTapes j.castSucc) hwin htpSome i
+
+/-- The catalytic cell symbol read via `ptmForest.catCell` matches
+`cfg.workTapeSymbols (Fin.last k)`. -/
+theorem ptmForest_catCell_map {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     {w : List Bool} {s c : ℕ} {cfg : Cfg (k + 1) Bool State w}
     (hnh : ¬ cfg.Halted)
@@ -934,7 +1048,7 @@ private theorem ptmForest_catCell_map {k : ℕ} {State : Type} [Fintype State]
 
 /-- On any valid configuration, the `ptmForest` parent is `some (encodeVertex next)` if active, or
 `some (none, encodeCatTape cfg)` if halted. -/
-private theorem ptmForest_parent_encodeVertex {k : ℕ} {State : Type} [Fintype State]
+theorem ptmForest_parent_encodeVertex {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     {w : List Bool} {s c : ℕ} {cfg : Cfg (k + 1) Bool State w}
     (hwin : CleanInWindow s cfg)
@@ -1032,15 +1146,18 @@ private def CfgEquiv {k : ℕ} {State : Type} {w : List Bool}
   c₁.state = c₂.state ∧ c₁.inputPos = c₂.inputPos ∧
     c₁.workTapes = c₂.workTapes ∧ c₁.workTapePos = c₂.workTapePos
 
+/-- Symmetry of `CfgEquiv`. -/
 private theorem CfgEquiv.symm {k : ℕ} {State : Type} {w : List Bool}
     {c₁ c₂ : Cfg (k + 1) Bool State w} (h : CfgEquiv c₁ c₂) : CfgEquiv c₂ c₁ :=
   ⟨h.1.symm, h.2.1.symm, h.2.2.1.symm, h.2.2.2.symm⟩
 
+/-- Transitivity of `CfgEquiv`. -/
 private theorem CfgEquiv.trans {k : ℕ} {State : Type} {w : List Bool}
     {c₁ c₂ c₃ : Cfg (k + 1) Bool State w} (h₁ : CfgEquiv c₁ c₂) (h₂ : CfgEquiv c₂ c₃) :
     CfgEquiv c₁ c₃ :=
   ⟨h₁.1.trans h₂.1, h₁.2.1.trans h₂.2.1, h₁.2.2.1.trans h₂.2.2.1, h₁.2.2.2.trans h₂.2.2.2⟩
 
+/-- `stepCoins` preserves `CfgEquiv`. -/
 private theorem stepCoins_cfgEquiv {k : ℕ} {State : Type}
     (M : MultiTapePTM (k + 1) Bool State) {w : List Bool}
     {c₁ c₂ : Cfg (k + 1) Bool State w} (h : CfgEquiv c₁ c₂) (coins : List Bool) :
@@ -1066,6 +1183,8 @@ private theorem stepCoins_cfgEquiv {k : ℕ} {State : Type}
       exact ⟨rfl, by simp [Action.apply, hip], by funext i; simp [Action.apply, hwt, hwp],
         by funext i; simp [Action.apply, hwp]⟩
 
+/-- Equal encoded vertices imply `CfgEquiv` when both configurations are blank outside
+`[-s, s]`. -/
 private theorem cfgEquiv_of_encodeVertex_eq {k : ℕ} {State : Type} [Fintype State]
     (eS : State ≃ Fin (Fintype.card State)) {w : List Bool} {s c : ℕ}
     {c₁ c₂ : Cfg (k + 1) Bool State w}
@@ -1124,32 +1243,49 @@ private theorem cfgEquiv_of_encodeVertex_eq {k : ℕ} {State : Type} [Fintype St
       rw [unpackCleanPos_pack (hpos1 j), unpackCleanPos_pack (hpos2 j)] at hp
       have := hwin1 j; have := hwin2 j; omega
 
-/-- **Pigeonhole halting on small trees**: under `CatalyticPTMValid M w τ s c T`, if
-`|(ptmForest M eS w s c).treeFinset (encodeCatTape c (catalyticTape τ))| < K`, then EVERY coin
-sequence of length `≥ K` halts. -/
-private theorem halted_of_small_tree {k : ℕ} {State : Type} [Fintype State]
+/-- **Prefix-local pigeonhole halting on small trees**: if all coin sequences of length `≥ T`
+halt and every prefix of `coins` (with `K ≤ coins.length`) stays in `CleanInWindow s`,
+`IsBinaryCatalytic c`, and `(ptmForest M eS w s c).treeFinset τFn` of cardinality `< K`, then
+`M.stepCoins coins c0` is already halted. -/
+theorem halted_of_small_tree_prefix {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
-    {w τ : List Bool} {s c T K : ℕ}
-    (hval : CatalyticPTMValid M w τ s c T)
+    {w τ : List Bool} {s c T K : ℕ} {coins : List Bool}
+    (hhalt_all : ∀ cs : List Bool, T ≤ cs.length →
+      (M.stepCoins cs (catalyticInitNTM M.toNTM w τ)).Halted)
+    (hwin_pref : ∀ j ≤ coins.length,
+      CleanInWindow s (M.stepCoins (coins.take j) (catalyticInitNTM M.toNTM w τ)))
+    (hcat_pref : ∀ j ≤ coins.length,
+      IsBinaryCatalytic c
+        ((M.stepCoins (coins.take j) (catalyticInitNTM M.toNTM w τ)).workTapes (Fin.last k))
+        ((M.stepCoins (coins.take j) (catalyticInitNTM M.toNTM w τ)).workTapePos (Fin.last k)))
+    (hmem_pref : ∀ j (hj : j ≤ coins.length),
+      encodeVertex eS (M.stepCoins (coins.take j) (catalyticInitNTM M.toNTM w τ))
+        (hwin_pref j hj) (hcat_pref j hj) ∈
+        (ptmForest M eS w s c).treeFinset (encodeCatTape c (catalyticTape τ)))
     (hsmall : ((ptmForest M eS w s c).treeFinset (encodeCatTape c (catalyticTape τ))).card < K)
-    (coins : List Bool) (hK : K ≤ coins.length) :
+    (hK : K ≤ coins.length) :
     (M.stepCoins coins (catalyticInitNTM M.toNTM w τ)).Halted := by
   by_contra hnh
   set c0 := catalyticInitNTM M.toNTM w τ
   set F := ptmForest M eS w s c
   set τFn := encodeCatTape c (catalyticTape τ)
   let f : Fin (K + 1) → F.treeFinset τFn := fun j =>
-    ⟨encodeVertex eS (M.stepCoins (coins.take j.val) c0) (hval.1 _).1 (hval.1 _).2,
-      encodeVertex_mem_treeFinset M eS hval (coins.take j.val)⟩
+    ⟨encodeVertex eS (M.stepCoins (coins.take j.val) c0)
+      (hwin_pref j.val (by omega)) (hcat_pref j.val (by omega)),
+      hmem_pref j.val (by omega)⟩
   obtain ⟨i, j, hij, hfeq⟩ := Fintype.exists_ne_map_eq_of_card_lt f
     (by simp only [Fintype.card_coe, Fintype.card_fin]; omega)
   wlog hlt_ij : i.val < j.val generalizing i j
   · exact this j i hij.symm hfeq.symm (by omega)
+  have hblank (m : ℕ) (hm : m ≤ coins.length) :
+      CleanBlankOutside s (M.stepCoins (coins.take m) c0) :=
+    cleanBlankOutside_of_prefix M fun r hr => by
+      rw [List.take_take, Nat.min_eq_left (by simp at hr; omega)]
+      exact hwin_pref r (by simp at hr; omega)
   have heq_ij : CfgEquiv (M.stepCoins (coins.take i.val) c0) (M.stepCoins (coins.take j.val) c0) :=
-    cfgEquiv_of_encodeVertex_eq eS (hval.1 _).1 (hval.1 _).1
-      (cleanBlankOutside_stepCoins M (fun cs => (hval.1 cs).1) _)
-      (cleanBlankOutside_stepCoins M (fun cs => (hval.1 cs).1) _)
-      (hval.1 _).2 (hval.1 _).2 (congrArg Subtype.val hfeq)
+    cfgEquiv_of_encodeVertex_eq eS (hwin_pref i.val (by omega)) (hwin_pref j.val (by omega))
+      (hblank i.val (by omega)) (hblank j.val (by omega))
+      (hcat_pref i.val (by omega)) (hcat_pref j.val (by omega)) (congrArg Subtype.val hfeq)
   let pref := coins.take i.val
   let loop := (coins.take j.val).drop i.val
   have htake_eq : coins.take j.val = pref ++ loop := by
@@ -1174,7 +1310,7 @@ private theorem halted_of_small_tree {k : ℕ} {State : Type} [Fintype State]
       rw [hloop] at hstep
       exact hstep.trans heq_ij.symm
   have hbig_halt : (M.stepCoins (pref ++ (List.replicate T loop).flatten) c0).Halted := by
-    refine hval.2.1 _ ?_
+    refine hhalt_all _ ?_
     have hloop_pos : 0 < loop.length := by
       simp only [loop, List.length_drop, List.length_take]
       omega
@@ -1184,6 +1320,19 @@ private theorem halted_of_small_tree {k : ℕ} {State : Type} [Fintype State]
   have hi_halt : (M.stepCoins pref c0).Halted := (hiter T).1.symm.trans hbig_halt
   rw [← List.take_append_drop i.val coins, M.stepCoins_append, M.stepCoins_of_halted hi_halt] at hnh
   exact hnh hi_halt
+
+/-- **Pigeonhole halting on small trees**: under `CatalyticPTMValid M w τ s c T`, if
+`|(ptmForest M eS w s c).treeFinset (encodeCatTape c (catalyticTape τ))| < K`, then EVERY coin
+sequence of length `≥ K` halts. -/
+private theorem halted_of_small_tree {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    {w τ : List Bool} {s c T K : ℕ}
+    (hval : CatalyticPTMValid M w τ s c T)
+    (hsmall : ((ptmForest M eS w s c).treeFinset (encodeCatTape c (catalyticTape τ))).card < K)
+    (coins : List Bool) (hK : K ≤ coins.length) :
+    (M.stepCoins coins (catalyticInitNTM M.toNTM w τ)).Halted :=
+  halted_of_small_tree_prefix M eS hval.2.1 (fun _ _ => (hval.1 _).1) (fun _ _ => (hval.1 _).2)
+    (fun _ _ => encodeVertex_mem_treeFinset M eS hval _) hsmall hK
 
 /-! ### Bounded-unwind rank oracle and exact tree-indexed transition matrix -/
 
@@ -1331,7 +1480,8 @@ by Euler-tour pre-order rank `0 .. K - 1` with accepting sink column `K`. -/
                 wOut (Fintype.card State) wCode.val = 1 then 1 else 0
     else 0
 
-private theorem ptmTreeMatrix_le_two {k : ℕ} {State : Type} [Fintype State]
+/-- Every entry of `ptmTreeMatrix` is at most `2`. -/
+theorem ptmTreeMatrix_le_two {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (w : List Bool) (s c : ℕ) (τ : Fin c → Bool) (K : ℕ) (u v : Fin (K + 1)) :
     ptmTreeMatrix M eS w s c τ K u v ≤ 2 := by
@@ -1428,6 +1578,39 @@ private theorem ptmStepHitsRank_exact {k : ℕ} {State : Type} [Fintype State]
     rw [hx'_eq, hbr]
     simp
 
+/-- Exact accepting-indicator evaluation of the last column of `ptmTreeMatrix` at any ranked
+vertex in the Euler tour. -/
+theorem ptmTreeMatrix_last_eq {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    {w τ : List Bool} {s c K : ℕ} {cfg : Cfg (k + 1) Bool State w}
+    (hwin : CleanInWindow s cfg)
+    (hcat : IsBinaryCatalytic c (cfg.workTapes (Fin.last k)) (cfg.workTapePos (Fin.last k)))
+    {u : Fin K} {tu : ℕ}
+    (htu : tu < 2 * ((ptmForest M eS w s c).treeFinset (encodeCatTape c (catalyticTape τ))).card)
+    (hteq : (ptmForest M eS w s c).tourNext^[tu]
+        ((none, encodeCatTape c (catalyticTape τ)), true) =
+      (encodeVertex eS cfg hwin hcat, true))
+    (hcnt : (ptmForest M eS w s c).enterCount
+        ((none, encodeCatTape c (catalyticTape τ)), true) tu = u.val) :
+    ptmTreeMatrix M eS w s c (encodeCatTape c (catalyticTape τ)) K u.castSucc (Fin.last K) =
+      if cfg.Halted ∧ cfg.output = [true] then 1 else 0 := by
+  set F := ptmForest M eS w s c
+  set τFn := encodeCatTape c (catalyticTape τ)
+  have hrv : rankVertex F τFn u.val = some (encodeVertex eS cfg hwin hcat) := by
+    rw [rankVertex_eq_some_of_tourStep F htu (by rw [hteq]) hcnt, hteq]
+  have hst_iff : wState (Fintype.card State) (encodeCleanCfg eS s c cfg) = 0 ↔ cfg.Halted := by
+    rw [wState_encodeCleanCfg]
+    cases hq : cfg.state <;> simp [Cfg.Halted, hq]
+  have hout_iff : wOut (Fintype.card State) (encodeCleanCfg eS s c cfg) = 1 ↔
+      cfg.output = [true] := by
+    rw [wOut_encodeCleanCfg, ← OutputSummary.ofList_eq_accept_iff]
+    cases OutputSummary.ofList cfg.output <;> simp
+  dsimp only [ptmTreeMatrix]
+  simp only [Matrix.of_apply, Fin.val_castSucc, u.isLt, ↓reduceIte, Fin.val_last, lt_self_iff_false]
+  change (match rankVertex F τFn u.val with | _ => _) = _
+  rw [hrv]
+  simp only [encodeVertex, hst_iff, hout_iff]
+
 /-- Helper: inductive step counting accepting `m`-coin strings from any reachable configuration. -/
 private theorem ptmTreeMatrix_mulVec_accept {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
@@ -1451,23 +1634,8 @@ private theorem ptmTreeMatrix_mulVec_accept {k : ℕ} {State : Type} [Fintype St
   induction m with
   | zero =>
     intro coins₀ u tu cfg htu hteq hucnt
-    have hrv : rankVertex F τFn u.val =
-        some (encodeVertex eS cfg (hval.1 coins₀).1 (hval.1 coins₀).2) := by
-      rw [rankVertex_eq_some_of_tourStep F htu (by rw [hteq]) hucnt, hteq]
-    have hst_iff : wState (Fintype.card State) (encodeCleanCfg eS s c cfg) = 0 ↔ cfg.Halted := by
-      rw [wState_encodeCleanCfg]
-      cases hq : cfg.state <;> simp [Cfg.Halted, hq]
-    have hout_iff : wOut (Fintype.card State) (encodeCleanCfg eS s c cfg) = 1 ↔
-        cfg.output = [true] := by
-      rw [wOut_encodeCleanCfg, ← OutputSummary.ofList_eq_accept_iff]
-      cases OutputSummary.ofList cfg.output <;> simp
-    have heu : e u = if cfg.Halted ∧ cfg.output = [true] then 1 else 0 := by
-      dsimp only [e, A, ptmTreeMatrix]
-      simp only [Matrix.of_apply, Fin.val_castSucc, u.isLt, ↓reduceIte, Fin.val_last,
-        lt_self_iff_false]
-      change (match rankVertex F τFn u.val with | _ => _) = _
-      rw [hrv]
-      simp only [encodeVertex, hst_iff, hout_iff]
+    have heu : e u = if cfg.Halted ∧ cfg.output = [true] then 1 else 0 :=
+      ptmTreeMatrix_last_eq M eS (hval.1 coins₀).1 (hval.1 coins₀).2 htu hteq hucnt
     rw [pow_zero, Matrix.one_mulVec, heu]
     unfold MultiTapePTM.acceptCoinsFrom
     split_ifs with h

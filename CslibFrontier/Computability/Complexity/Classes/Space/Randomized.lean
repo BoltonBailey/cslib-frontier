@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL.Basic
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized
 public import CslibFrontier.Computability.Complexity.Classes.Space.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterministic
@@ -26,9 +27,12 @@ encoded inputs of length `n`), generalizing `Cslib.Complexity.RL` and `Cslib.Com
   strings of a halting length `t`, non-members on `0`).
 * `Cslib.Complexity.BPSPACE enc s`: bounded two-sided error (members accepted on at least `2 / 3`
   of coin strings, non-members on at most `1 / 3`).
+* `Cslib.Complexity.PrSPACE enc s`: unbounded two-sided error (members accepted on strictly more
+  than `1 / 2` of coin strings, non-members on at most `1 / 2`), generalizing `Cslib.Complexity.PL`.
 
-At `s = Nat.log2`, these definitions agree definitionally with `RL` and `BPL`
-(`Cslib.Complexity.RPSPACE_log2_eq_RL`, `Cslib.Complexity.BPSPACE_log2_eq_BPL`). Deterministic
+At `s = Nat.log2`, these definitions agree definitionally with `RL`, `BPL`, and `PL`
+(`Cslib.Complexity.RPSPACE_log2_eq_RL`, `Cslib.Complexity.BPSPACE_log2_eq_BPL`,
+`Cslib.Complexity.PrSPACE_log2_eq_PL`). Deterministic
 space embeds into one-sided randomized space (`Cslib.Complexity.DSPACE_subset_RPSPACE`), two-run
 amplification via `Turing.MultiTapePTM.orElse` embeds one-sided into bounded two-sided error
 (`Cslib.Complexity.RPSPACE_subset_BPSPACE`), and one-sided randomized space embeds into
@@ -39,6 +43,7 @@ nondeterministic space (`Cslib.Complexity.RPSPACE_subset_NSPACE`). (Whether
 
 * `Cslib.Complexity.RPSPACE`: parametric one-sided-error randomized space.
 * `Cslib.Complexity.BPSPACE`: parametric bounded two-sided-error randomized space.
+* `Cslib.Complexity.PrSPACE`: parametric unbounded-error probabilistic space.
 
 ## Main results
 
@@ -90,6 +95,18 @@ theorem RPSPACE_log2_eq_RL : RPSPACE enc Nat.log2 = RL enc := rfl
 
 /-- `BPSPACE` at `Nat.log2` coincides with `BPL`. -/
 theorem BPSPACE_log2_eq_BPL : BPSPACE enc Nat.log2 = BPL enc := rfl
+
+/-- **Parametric unbounded-error probabilistic space `PrSPACE enc s`** on native `MultiTapePTM`
+(read-once fair coins, every branch halting in space `c * (s |enc a| + 1)`, strict-majority
+acceptance `2 ^ t < 2 * M.acceptCoins (enc a) t`), generalizing `Cslib.Complexity.PL`. -/
+@[expose] def PrSPACE (enc : α ↪ List Bool) (s : ℕ → ℕ) : Set (Set α) :=
+  {A | ∃ (k : ℕ) (State : Type) (_ : Finite State) (M : MultiTapePTM k Bool State) (c : ℕ),
+    ∀ a, M.toNTM.RunsInSpace (enc a) (c * (s (enc a).length + 1)) ∧
+      ∃ t, M.toNTM.RunsInTime (enc a) t ∧
+        (a ∈ A ↔ 2 ^ t < 2 * M.acceptCoins (enc a) t)}
+
+/-- `PrSPACE` at `Nat.log2` coincides definitionally with `PL`. -/
+@[simp] theorem PrSPACE_log2_eq_PL : PrSPACE enc Nat.log2 = PL enc := rfl
 
 /-- **Deterministic space is contained in one-sided randomized space**: a deterministic decider run
 as a fair-coin machine ignores its coins and accepts members on all coin strings and non-members on

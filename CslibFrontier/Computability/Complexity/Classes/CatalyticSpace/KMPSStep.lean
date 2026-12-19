@@ -351,32 +351,14 @@ private enc_structure ePTMFlatStep : PTMFlatStep where
 
 /-! ### Phase transition functions (`modes 0..56`) -/
 
-/-- Phase 0 startup (`modes 0..4`): measure `n`, compute `s, c, pow3, wCard, b, kThr, mSteps, dPow,
-lPow, bitW, extraBase, initCode`. -/
-@[expose] def kmpsStepInit {k : ℕ} {State : Type} [Fintype State]
+/-- Shared Phase 0 parameter-derivation modes (`modes 2..4`): computes `pow3 = 3 ^ (2 * s + 1)`,
+`wCard`, `initCode`, `b`, `kThr`, `mSteps`, `extraBase`, `dPow`, `lPow`, and (when
+`computeBitW = true`) `bitW = lPow * (dPow + 1) + lPow + 2`, then enters `mode 40`. -/
+@[expose] def kmpsStepInitParams {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
-    (dM : ℕ) (pM : Polynomial ℕ) (x : StepInput KMPSState) : StepAction KMPSState :=
-  let st := x.state
+    (computeBitW : Bool) (st : KMPSState) : StepAction KMPSState :=
   let p := st.params
-  if st.head.mode = 0 then
-    if x.inSym.isSome then
-      .cont { st with
-        head := { st.head with inPos := st.head.inPos + 1 },
-        params := { p with n := p.n + 1 } } .right false .stay
-    else
-      .cont { st with
-        head := { st.head with mode := 1, tgtIn := 1, tgtCat := 0 },
-        params := { p with s := 0, c := pM.eval p.n, pow3 := 1 } } .stay false .stay
-  else if st.head.mode = 1 then
-    if 2 * p.pow3 ≤ p.n then
-      .cont { st with params := { p with s := p.s + 1, pow3 := 2 * p.pow3 } } .stay false .stay
-    else
-      let sVal := dM * (p.s + 1)
-      .cont { st with
-        head := { st.head with mode := 2 },
-        params := { p with s := sVal, pow3 := 1 },
-        tour := { st.tour with steps := 0 } } .stay false .stay
-  else if st.head.mode = 2 then
+  if st.head.mode = 2 then
     if st.tour.steps < 2 * p.s + 1 then
       .cont { st with
         params := { p with pow3 := 3 * p.pow3 },
@@ -406,11 +388,39 @@ lPow, bitW, extraBase, initCode`. -/
       .cont { st with params := { p with dPow := p.dPow + 1, lPow := 2 * p.lPow } }
         .stay false .stay
     else
-      let bw := p.lPow * (p.dPow + 1) + p.lPow + 2
+      let bw := if computeBitW then p.lPow * (p.dPow + 1) + p.lPow + 2 else 0
       .cont { st with
         head := { st.head with mode := 40 },
         params := { p with bitW := bw },
         comp := { st.comp with compT := 0, actOff := 0, inBrute := false } } .stay false .stay
+
+/-- Phase 0 startup (`modes 0..4`): measure `n`, compute `s, c, pow3, wCard, b, kThr, mSteps, dPow,
+lPow, bitW, extraBase, initCode`. -/
+@[expose] def kmpsStepInit {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    (dM : ℕ) (pM : Polynomial ℕ) (x : StepInput KMPSState) : StepAction KMPSState :=
+  let st := x.state
+  let p := st.params
+  if st.head.mode = 0 then
+    if x.inSym.isSome then
+      .cont { st with
+        head := { st.head with inPos := st.head.inPos + 1 },
+        params := { p with n := p.n + 1 } } .right false .stay
+    else
+      .cont { st with
+        head := { st.head with mode := 1, tgtIn := 1, tgtCat := 0 },
+        params := { p with s := 0, c := pM.eval p.n, pow3 := 1 } } .stay false .stay
+  else if st.head.mode = 1 then
+    if 2 * p.pow3 ≤ p.n then
+      .cont { st with params := { p with s := p.s + 1, pow3 := 2 * p.pow3 } } .stay false .stay
+    else
+      let sVal := dM * (p.s + 1)
+      .cont { st with
+        head := { st.head with mode := 2 },
+        params := { p with s := sVal, pow3 := 1 },
+        tour := { st.tour with steps := 0 } } .stay false .stay
+  else
+    kmpsStepInitParams M eS true st
 
 /-- Bounded-loop drivers of the reversible Euler tour (`modes 9..13`). -/
 @[expose] def kmpsStepTourLoops (x : StepInput KMPSState) : StepAction KMPSState :=
@@ -1000,7 +1010,8 @@ lPow, bitW, extraBase, initCode`. -/
 
 /-! ### Linear-space transition certificate (`kmpsStep_inSpace`) -/
 
-private theorem budget_ofDigits_replicate {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
+/-- Compute `Nat.ofDigits base (List.replicate k val)` in linear space for any fixed `k`. -/
+theorem budget_ofDigits_replicate {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
     {base : α → ℕ} (hbase : ComputableInSpaceWithOutput base encIn encNat Bs) :
     ∀ (k : ℕ) {val : α → ℕ}, ComputableInSpaceWithOutput val encIn encNat Bs →
       ComputableInSpaceWithOutput (fun x => Nat.ofDigits (base x) (List.replicate k (val x)))
@@ -1469,7 +1480,7 @@ private theorem kmpsStepInit_inSpace {k : ℕ} {State : Type} [Fintype State]
       packCleanTape x.state.params.s x.state.params.s 0) (encStepInput eKMPSState) encNat Bs)
   have hcont_stay := @kmpsContConst_inSpace .stay false
   have hcont_right := @kmpsContConst_inSpace .right false
-  space [kmpsStepInit, packW, packCleanTape]
+  space [kmpsStepInit, kmpsStepInitParams, packW, packCleanTape]
 
 private theorem pow3_length_le_stepInput :
     (fun x : StepInput KMPSState => (encNat x.state.params.pow3).length) ≼
@@ -1522,7 +1533,8 @@ private theorem budget_optionMap_xor {α : Type} {encIn : α ↪ List Bool} {Bs 
     (fun p : Option Bool × Bool => p.1.map fun b => b ^^ p.2)
     (ComputableInSpaceWithOutput.budget_prod ho hfl)
 
-private theorem kmpsStepTour_inSpace {k : ℕ} {State : Type} [Fintype State]
+/-- Linear-space certificate for the KMPS Euler-tour phase (`modes 5..13`). -/
+theorem kmpsStepTour_inSpace {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State)) :
     ComputableInSpaceWithOutput (kmpsStepTour M eS) (encStepInput eKMPSState)
       (encStepAction eKMPSState) fun x => (encStepInput eKMPSState x).length := by
@@ -1549,7 +1561,8 @@ private theorem kmpsStepTour_inSpace {k : ℕ} {State : Type} [Fintype State]
       (encStepAction eKMPSState) Bs := by space [kmpsStepTourLoops]
   space [kmpsStepTour, wState, wInPos, wCatPos]
 
-private theorem kmpsStepBits_inSpace :
+/-- Linear-space certificate for the KMPS bit-slice read/write phase (`modes 14..17`). -/
+theorem kmpsStepBits_inSpace :
     ComputableInSpaceWithOutput kmpsStepBits (encStepInput eKMPSState)
       (encStepAction eKMPSState) fun x => (encStepInput eKMPSState x).length := by
   have hst := computableInSpace_stepInput_state eKMPSState
@@ -1557,7 +1570,8 @@ private theorem kmpsStepBits_inSpace :
   have hcont_dyn := @kmpsContDyn_inSpace
   space [kmpsStepBits]
 
-private theorem kmpsStepQuery_inSpace {k : ℕ} {State : Type} [Fintype State]
+/-- Linear-space certificate for the KMPS matrix-entry query phase (`modes 18..24`). -/
+theorem kmpsStepQuery_inSpace {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State)) :
     ComputableInSpaceWithOutput (kmpsStepQuery M eS) (encStepInput eKMPSState)
       (encStepAction eKMPSState) fun x => (encStepInput eKMPSState x).length := by
@@ -1603,7 +1617,8 @@ private theorem kmpsStepSolve_inSpace :
   have hcont_stay := @kmpsContConst_inSpace .stay false
   space [kmpsStepSolve, flatMatAddr]
 
-private theorem kmpsStepComp_inSpace :
+/-- Linear-space certificate for the KMPS compress-or-compute outer loop (`modes 40..56`). -/
+theorem kmpsStepComp_inSpace :
     ComputableInSpaceWithOutput kmpsStepComp (encStepInput eKMPSState)
       (encStepAction eKMPSState) fun x => (encStepInput eKMPSState x).length := by
   let Bs : StepInput KMPSState → ℕ := fun x => (encStepInput eKMPSState x).length
