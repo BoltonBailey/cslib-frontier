@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Trace.PackedAddress
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # A fixed native loop writes the physical checker coordinates of the pairs
@@ -67,16 +68,14 @@ private theorem finish_exec (w : ℕ) (z : Data 15) (hone : z.regs one = 1)
     (ht : Fits w (z.regs target + 2)) (hs : Fits w (z.regs source + 1))
     (hr : Fits w (z.regs remaining)) (hpos : 0 < z.regs remaining) :
     Exec w writeCoordinates z (finish z) 6 := by
-  have ht₁ := ht.of_le (show z.regs target + 1 ≤ z.regs target + 2 by omega)
-  have hsub := hr.of_le (Nat.sub_le (z.regs remaining) 1)
   refine WP.Exact.exec ?_
-  wram_exec [writeCoordinates, advance, hone, ht, ht₁, hs, hsub, hpos]
+  wram_exec [writeCoordinates, advance, hone, ht, (by fits : Fits w (z.regs target + 1)), hs,
+    hr.of_le (Nat.sub_le _ 1), hpos]
   rfl
 
 private theorem outside (r : Fin 15) (hr : 10 ≤ r.val) : ∀ j, bank j ≠ r := by
   intro j h
-  have hv := congrArg Fin.val h
-  change j.val = r.val at hv
+  have hv : j.val = r.val := congrArg Fin.val h
   omega
 
 private theorem finish_bank (z : Data 15) (r : Fin 10) :
@@ -110,44 +109,38 @@ private theorem body_exec (w n head : ℕ) (x : Data 15) (hn : 24 ≤ n) (hword 
   let a := (x.comap bank).set AddressReg.raw (x.mem (x.regs source))
   let b := x.set (bank AddressReg.raw) (x.mem (x.regs source))
   have hab : b.comap bank = a := Data.comap_set bank.injective _ _ _
-  have hr₀ : Exec w readRaw x b 1 := Exec.load
-  have hc' : a.regs AddressReg.capacity = n / 24 := by wram_simp [a, Data.comap_regs, hc]
   have hh' : a.regs AddressReg.header = head := by wram_simp [a, Data.comap_regs, hh]
-  have h₃' : a.regs AddressReg.three = 3 := by wram_simp [a, Data.comap_regs, h₃]
-  have h₁₂' : a.regs AddressReg.twelve = 12 := by wram_simp [a, Data.comap_regs, h₁₂]
-  have h₉' : a.regs AddressReg.nine = 9 := by wram_simp [a, Data.comap_regs, h₉]
   have hraw : a.regs AddressReg.raw = x.mem (x.regs source) := by wram_simp [a]
-  obtain ⟨z, hz, hp, hslot, hm⟩ :=
-    endpointCode_exec w n a hc' h₃' h₁₂' h₉' hn (hh' ▸ hhead) (hraw ▸ ha) hword
-  have hz' : Exec w endpointCode (b.comap bank) z 8 := hab.symm ▸ hz
+  obtain ⟨z, hz, hp, hslot, hm⟩ := endpointCode_exec w n a
+    (by wram_simp [a, Data.comap_regs, hc]) (by wram_simp [a, Data.comap_regs, h₃])
+    (by wram_simp [a, Data.comap_regs, h₁₂]) (by wram_simp [a, Data.comap_regs, h₉])
+    hn (hh' ▸ hhead) (hraw ▸ ha) hword
   obtain ⟨pre, he, hbank, hout⟩ :=
-    Exec.rename_post bank.injective (Q := fun y => y = z) ⟨z, hz', rfl⟩
+    Exec.rename_post bank.injective (Q := fun y => y = z) ⟨z, hab.symm ▸ hz, rfl⟩
   have hframe (r : Fin 15) (hr : 10 ≤ r.val) : pre.regs r = x.regs r :=
     (hout r (outside r hr)).trans (Function.update_of_ne (outside r hr _).symm _ _)
-  have hp' (r : Fin 10) : pre.regs (bank r) = z.regs r :=
-    congrArg (fun y => y.regs r) hbank
+  have hp' (r : Fin 10) : pre.regs (bank r) = z.regs r := congrArg (fun y => y.regs r) hbank
   have hmem : pre.mem = x.mem := (congrArg Data.mem hbank).trans hm
-  have keep (r : Fin 10) (hr : r.val < 6) : (finish pre).regs (bank r) = a.regs r :=
-    (finish_bank pre r).trans ((hp' r).trans (hz.regs_eq (endpointCode_preserves r hr)))
+  have keep (r : Fin 10) (hr : 0 < r.val) (hr' : r.val < 6) :
+      (finish pre).regs (bank r) = x.regs (bank r) := by
+    refine (finish_bank pre r).trans ((hp' r).trans
+      ((hz.regs_eq (endpointCode_preserves r hr')).trans ?_))
+    rw [Data.set_regs_of_ne (Fin.ne_of_val_ne (Nat.ne_of_gt hr)), Data.comap_regs]
   have ht' := hframe target (by decide)
   have hs' := hframe source (by decide)
   have hr' := hframe remaining (by decide)
   have h₁ := hframe one (by decide)
   have h₀ := hframe zero (by decide)
-  have hcode := (hr₀.seq (he.seq
-    (finish_exec w pre (h₁.trans hone) (ht' ▸ ht) (hs' ▸ hs) (hr' ▸ hr) (hr' ▸ hpos))))
-  refine ⟨finish pre, hcode, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · wram_simp [finish, hs']
-  · wram_simp [finish, ht']
-  · wram_simp [finish, hr']
-  · exact (keep AddressReg.capacity (by decide)).trans hc'
-  · exact (keep AddressReg.header (by decide)).trans hh'
-  · exact (keep AddressReg.three (by decide)).trans h₃'
-  · exact (keep AddressReg.twelve (by decide)).trans h₁₂'
-  · exact (keep AddressReg.nine (by decide)).trans h₉'
-  · wram_simp [finish, h₁]
-  · wram_simp [finish, h₀]
-  · wram_simp [finish, hp', ht', hmem, hp, hslot, hraw, hh']
+  refine ⟨finish pre, Exec.load.seq (he.seq (finish_exec w pre (h₁.trans hone)
+    (ht' ▸ ht) (hs' ▸ hs) (hr' ▸ hr) (hr' ▸ hpos))),
+    by wram_simp [finish, hs'], by wram_simp [finish, ht'], by wram_simp [finish, hr'],
+    (keep AddressReg.capacity (by decide) (by decide)).trans hc,
+    (keep AddressReg.header (by decide) (by decide)).trans hh,
+    (keep AddressReg.three (by decide) (by decide)).trans h₃,
+    (keep AddressReg.twelve (by decide) (by decide)).trans h₁₂,
+    (keep AddressReg.nine (by decide) (by decide)).trans h₉,
+    by wram_simp [finish, h₁], by wram_simp [finish, h₀],
+    by wram_simp [finish, hp', ht', hmem, hp, hslot, hraw, hh']⟩
 
 /-- Initialize an ordered endpoint tape and a separate output region for its coordinates. -/
 @[expose] def initial (n head src dst count : ℕ) (m : ℕ → ℕ) : Data 15 :=
@@ -189,22 +182,12 @@ private theorem next (w n head src dst count k : ℕ) (m : ℕ → ℕ) (x : Dat
     (by rwa [hs, hread]) (by fits) (by fits) (by fits) (by omega)
   rw [hs, hread, hd] at hm
   refine ⟨y, hy, ⟨by omega, by omega, by omega, by omega, hc, hh, h3, h12, h9,
-    h1.trans hx.one_eq, h0.trans hx.zero_eq, ?_, ?_⟩⟩
-  · intro a ha
-    rw [hm, Function.update_of_ne (by omega : a ≠ dst + 2 * k + 1),
-      Function.update_of_ne (by omega : a ≠ dst + 2 * k)]
-    exact hx.frame a (by omega)
-  · intro j hj
-    obtain earlier | rfl := Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj)
+    h1.trans hx.one_eq, h0.trans hx.zero_eq, fun a ha => ?_, fun j hj => ?_⟩⟩
+  · update_simp [hm] using hx.frame a (by omega)
+  · obtain earlier | rfl := Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj)
     · obtain ⟨hleft, hright⟩ := hx.output j earlier
-      constructor
-      · rw [hm, Function.update_of_ne (by omega : dst + 2 * j ≠ dst + 2 * k + 1),
-          Function.update_of_ne (by omega : dst + 2 * j ≠ dst + 2 * k), hleft]
-      · rw [hm, Function.update_of_ne (by omega : dst + 2 * j + 1 ≠ dst + 2 * k + 1),
-          Function.update_of_ne (by omega : dst + 2 * j + 1 ≠ dst + 2 * k), hright]
-    · rw [hm, Function.update_self, Function.update_of_ne (by omega :
-        dst + 2 * j ≠ dst + 2 * j + 1), Function.update_self]
-      exact ⟨rfl, rfl⟩
+      exact ⟨by update_simp [hm] using hleft, by update_simp [hm] using hright⟩
+    · exact ⟨by update_simp [hm], by update_simp [hm]⟩
 
 /-- The fixed native output loop writes the processor and slot for every raw endpoint,
 preserving all other memory and taking at most seventeen ticks per endpoint and two to stop. -/
@@ -223,24 +206,20 @@ theorem code_exec (w n head src dst count : ℕ) (m : ℕ → ℕ)
     rintro x ⟨k, hx⟩ hcond
     have hr := hx.remaining_eq
     have hpos : 0 < x.regs remaining := by simpa [Cond.Holds, hx.zero_eq] using hcond
-    have hk : k < count := by omega
-    obtain ⟨y, hy, hy'⟩ := next w n head src dst count k m x hx hk hn hword hhead hsep hfit
-      (hraw k hk)
+    obtain ⟨y, hy, hy'⟩ := next w n head src dst count k m x hx (by omega) hn hword hhead hsep hfit
+      (hraw k (by omega))
     refine ⟨y, hy.within, ⟨k + 1, hy'⟩, ?_⟩
-    have hrem := hy'.remaining_eq
+    have := hy'.remaining_eq
     change y.regs remaining < x.regs remaining
     omega
   obtain ⟨y, hy, ⟨k, hk⟩, hend⟩ :=
     ExecWithin.loop_invariant I μ hstep ⟨0, first n head src dst count m⟩
-  have hremain := hk.remaining_eq
-  have hbound := hk.length_le
   have hfinish : k = count := by
-    simp [Cond.Holds, hk.zero_eq, hremain] at hend
+    have := hk.length_le
+    simp [Cond.Holds, hk.zero_eq, hk.remaining_eq] at hend
     omega
   subst k
-  refine ⟨y, hy.mono ?_, hk.output, hk.frame⟩
-  change count * (15 + 2) + 2 ≤ 17 * count + 2
-  omega
+  exact ⟨y, hy.mono (show count * (15 + 2) + 2 ≤ 17 * count + 2 by omega), hk.output, hk.frame⟩
 
 /-- The native coordinate tape keeps the two complete ordered pairs of every consumer together. -/
 theorem code_records (w n head src dst count : ℕ) (m : ℕ → ℕ)
@@ -254,18 +233,13 @@ theorem code_records (w n head src dst count : ℕ) (m : ℕ → ℕ)
         result.mem (dst + 8 * i.val + 2 * j.val) = p.1 ∧
           result.mem (dst + 8 * i.val + 2 * j.val + 1) = p.2 := by
   have hraw' (k : ℕ) (hk : k < 4 * count) : Fits w (m (src + k)) := by
-    let i : Fin count := ⟨k / 4, by omega⟩
-    let j : Fin 4 := ⟨k % 4, by omega⟩
-    have he : src + 4 * i.val + j.val = src + k := by
-      dsimp [i, j]
-      omega
-    exact he ▸ hraw i j
+    have he : src + 4 * (k / 4) + k % 4 = src + k := by omega
+    exact he ▸ hraw ⟨k / 4, by omega⟩ ⟨k % 4, by omega⟩
   obtain ⟨result, hr, hout, hframe⟩ := code_exec w n head src dst (4 * count) m hn hword hhead
     hsep (by fits) hraw'
   refine ⟨result, hr.mono (by omega), fun a ha => hframe a (.inl ha), fun i j => ?_⟩
-  have hk : 4 * i.val + j.val < 4 * count := by omega
-  have haddr : dst + 2 * (4 * i.val + j.val) = dst + 8 * i.val + 2 * j.val := by omega
-  have hsrc : src + (4 * i.val + j.val) = src + 4 * i.val + j.val := by omega
-  simpa only [haddr, hsrc] using hout (4 * i.val + j.val) hk
+  have h := hout (4 * i.val + j.val) (by omega)
+  rwa [show dst + 2 * (4 * i.val + j.val) = dst + 8 * i.val + 2 * j.val by omega,
+    show src + (4 * i.val + j.val) = src + 4 * i.val + j.val by omega] at h
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PackedPairOutput

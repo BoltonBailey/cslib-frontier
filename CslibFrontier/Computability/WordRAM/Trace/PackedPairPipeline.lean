@@ -52,16 +52,13 @@ private theorem initial_raw (L : Layout) (n head target : ℕ) (m : ℕ → ℕ)
     (pipelineInitial L n head target m).comap rawBank = initializedData L m := by
   ext i : 2
   · simp [pipelineInitial, rawBank, Fin.castAddEmb]
-  · exact congrFun (initializedData_mem L m).symm i
+  · simp [pipelineInitial]
 
 private theorem initial_packed (L : Layout) (n head target : ℕ) (m : ℕ → ℕ) :
     (pipelineInitial L n head target m).comap packedBank =
       initial n head L.pairBase target (4 * L.count) m := by
   ext i : 2
-  · change Fin.append (initializedData L m).regs
-      (initial n head L.pairBase target (4 * L.count) m).regs (Fin.natAdd 16 i) =
-        (initial n head L.pairBase target (4 * L.count) m).regs i
-    rw [Fin.append_right]
+  · exact Fin.append_right _ _ i
   · rfl
 
 /-- The fixed native pipeline emits both packed processor coordinates of every pair of the
@@ -95,39 +92,25 @@ theorem pipeline_circuit_terminal (w : ℕ) {inputs outputs : ℕ}
   let y := raw.extend rawBank x
   have hy : y.comap packedBank = initial n head L.pairBase target (4 * L.count) raw.mem := by
     ext j : 2
-    · have hdisj : packedBank j ∉ Set.range rawBank := by
-        rintro ⟨i, hi⟩
-        exact Fin.castAdd_ne_natAdd i j hi
+    · rw [Data.comap_regs]
       change Function.extend rawBank raw.regs x.regs (packedBank j) = _
-      rw [Function.extend_apply' _ _ _ hdisj]
+      rw [Function.extend_apply' _ _ _ (by
+        rintro ⟨i, hi⟩
+        exact Fin.castAdd_ne_natAdd i j hi)]
       exact congrArg (fun a : Data 15 => a.regs j) (initial_packed L n head target m)
     · rfl
   obtain ⟨res, hexec, hpackedFrame, hcoord⟩ :=
     code_records w n head L.pairBase target L.count raw.mem hn hword hhead hp
       (hspace.of_le (le_max_right ..)) (fun i j => (hv i j).1)
-  have hc1 : ExecWithin w (initializedCode.rename rawBank) x y
-      (6 * (inputs + c.size + outputs) + 21 * (2 * c.size + outputs) + 4) :=
-    ExecWithin.rename rawBank.injective (by
-      rw [initial_raw]
-      exact hraw)
-  have hc2 : ExecWithin w (code.rename packedBank) y (res.extend packedBank y)
-      (68 * L.count + 2) :=
-    ExecWithin.rename packedBank.injective (by rwa [hy])
+  have hc1 := ExecWithin.rename rawBank.injective (initial_raw L n head target m ▸ hraw)
+  have hc2 := ExecWithin.rename packedBank.injective (hy.symm ▸ hexec)
   have hcount : L.count ≤ 2 * c.size + outputs := by
-    have h := Fintype.card_congr order
-    rw [Fintype.card_fin] at h
-    exact h ▸ card_circuitConsumer_le c
-  refine ⟨res.extend packedBank y, (hc1.seq hc2).mono (by omega), ?_, ?_, fun i j => ?_⟩
-  · intro a ha
-    change res.mem a = m a
-    have ht := hs.2
-    exact (hpackedFrame a (by omega)).trans (hrawFrame a ha)
-  · intro i
-    have hi := i.isLt
-    have ht := hs.2
-    exact (hpackedFrame (L.tableBase + i.val) (by omega)).trans (htape i)
-  · obtain ⟨h1, h2⟩ := hcoord i j
-    have h := (hv i j).2
-    exact ⟨h1.trans (congrArg Prod.fst h), h2.trans (congrArg Prod.snd h)⟩
+    simpa only [Fintype.card_fin] using
+      (Fintype.card_congr order).trans_le (card_circuitConsumer_le c)
+  refine ⟨res.extend packedBank y, (hc1.seq hc2).mono (by omega),
+    fun a ha => (hpackedFrame a (by grind)).trans (hrawFrame a ha),
+    fun i => (hpackedFrame (L.tableBase + i.val) (by grind)).trans (htape i), fun i j => ?_⟩
+  have h := (hv i j).2
+  exact ⟨(hcoord i j).1.trans (congrArg Prod.fst h), (hcoord i j).2.trans (congrArg Prod.snd h)⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PackedPairOutput

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Trace.PairSweep
 import CslibFrontier.Computability.WordRAM.SymbolicExec
+import Cslib.Foundations.Data.Fin.Tuple
 
 /-!
 # The native graph pair sweep initializes its own indexed table
@@ -78,10 +79,9 @@ private theorem regs_after (base count : ℕ) (m : ℕ → ℕ) (k : ℕ) :
   induction k with
   | zero => simp [afterCells, initial, ptr, slot, left, three, one, zero]
   | succ k ih =>
-    obtain ⟨hp, hs, hl, h₃, h₁, h₀⟩ := step_regs (afterCells k (initial base count m))
-    obtain ⟨hp', hs', hl', h₃', h₁', h₀'⟩ := ih
-    simp only [afterCells, hp, hs, hl, h₃, h₁, h₀, hp', hs', hl', h₃', h₁', h₀']
-    exact ⟨by omega, by omega, by omega, trivial, trivial, trivial⟩
+    have hs := step_regs (afterCells k (initial base count m))
+    simp only [afterCells]
+    grind
 
 /-- The startup table takes exactly six ticks per initialized wire and two ticks to finish. -/
 theorem code_exec (w base count : ℕ) (m : ℕ → ℕ)
@@ -91,10 +91,10 @@ theorem code_exec (w base count : ℕ) (m : ℕ → ℕ)
   rw [Nat.mul_comm 6 count]
   refine Exec.loop (fun k => afterCells k (initial base count m)) count 4 ?_ ?_ ?_
   · intro i hi
-    obtain ⟨_, _, hc, _, _, hz⟩ := regs_after base count m i
-    simp [Cond.Holds, hc, hz, hi]
-  · obtain ⟨_, _, hc, _, _, hz⟩ := regs_after base count m count
-    simp [Cond.Holds, hc, hz]
+    have h := regs_after base count m i
+    simp [Cond.Holds, h, hi]
+  · have h := regs_after base count m count
+    simp [Cond.Holds, h]
   · intro i hi
     obtain ⟨hp, hs, hc, h₃, h₁, _⟩ := regs_after base count m i
     exact body_exec w _ h₁ h₃ (by fits) (by fits) (by fits) (by omega)
@@ -106,16 +106,14 @@ private theorem memory_after (base count : ℕ) (m : ℕ → ℕ) (k a : ℕ) :
   | zero => simp [afterCells, initial]
   | succ k ih =>
     obtain ⟨hp, hs, _, _, _, _⟩ := regs_after base count m k
-    change (step (afterCells k (initial base count m))).mem a = _
-    simp only [step, Data.set_mem, Data.write_mem, hp, hs]
+    simp only [afterCells, step, Data.set_mem, Data.write_mem, hp, hs]
     by_cases h : a = base + k
-    · rw [h, Function.update_self, ite_eq_left (by omega)]
-      omega
+    · simp_all
     · rw [Function.update_of_ne h, ih]
-      have he : (base ≤ a ∧ a < base + k) ↔ (base ≤ a ∧ a < base + (k + 1)) := by omega
-      simp only [he]
+      grind
 
 /-- The native initializer installs every indexed output slot and preserves all other memory. -/
+@[scoped grind =]
 theorem memory (base count : ℕ) (m : ℕ → ℕ) (a : ℕ) :
     (afterCells count (initial base count m)).mem a =
       if base ≤ a ∧ a < base + count then 3 * (a - base) + 2 else m a :=
@@ -124,6 +122,8 @@ theorem memory (base count : ℕ) (m : ℕ → ℕ) (a : ℕ) :
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep.Initialize
 
 namespace Cslib.WordRAM.RegisterTrace.Compiler.PairSweep
+
+open scoped Initialize
 
 /-- The first six registers are used to initialize the wire table. -/
 abbrev initBank : Fin 6 ↪ Fin 16 := Fin.castAddEmb 10
@@ -140,6 +140,7 @@ def initializedData (L : Layout) (m : ℕ → ℕ) : Data 16 :=
   ⟨Fin.append (Initialize.initial L.tableBase L.wireCount m).regs (initial L m).regs, m⟩
 
 /-- Loading the sweep registers leaves the supplied memory unchanged. -/
+@[simp]
 theorem initializedData_mem (L : Layout) (m : ℕ → ℕ) : (initializedData L m).mem = m := by rfl
 
 private theorem initializedData_init (L : Layout) (m : ℕ → ℕ) :
@@ -151,34 +152,21 @@ private theorem initializedData_init (L : Layout) (m : ℕ → ℕ) :
 private theorem initializedData_sweep (L : Layout) (m : ℕ → ℕ) :
     (initializedData L m).comap sweepBank = initial L m := by
   ext i : 2
-  · change Fin.append (Initialize.initial L.tableBase L.wireCount m).regs (initial L m).regs
-      (Fin.natAdd 6 i) = (initial L m).regs i
-    rw [Fin.append_right]
+  · exact Fin.append_right _ _ i
   · rfl
-
-private theorem init_sweep (i : Fin 6) (j : Fin 10) : initBank i ≠ sweepBank j := by
-  intro h
-  have hv := congrArg Fin.val h
-  change i.val = 6 + j.val at hv
-  omega
 
 private theorem upstream_congr (L : Layout) (m m' : ℕ → ℕ) (hsep : L.Separated)
     (hs : ∀ a < L.tableBase, m' a = m a) (wire k : ℕ) (hk : k ≤ L.count) :
     upstream L m' wire k = upstream L m wire k := by
-  have huse := hsep.1
   induction k with
   | zero => rfl
-  | succ k ih =>
-    have he := hs (L.useBase + 2 * k) (by omega)
-    simp only [upstream, he, ih (by omega : k ≤ L.count)]
+  | succ k ih => grind
 
 private theorem pairWords_congr (L : Layout) (m m' : ℕ → ℕ) (hsep : L.Separated)
     (hs : ∀ a < L.tableBase, m' a = m a) (k : ℕ) (hk : k < L.count) (j : Fin 4) :
     pairWords L m' k j = pairWords L m k j := by
-  have huse := hsep.1
-  have hw := hs (L.useBase + 2 * k) (by omega)
-  have ho := hs (L.useBase + 2 * k + 1) (by omega)
-  simp only [pairWords, hw, ho, upstream_congr L m m' hsep hs _ k hk.le]
+  simp only [pairWords, hs (L.useBase + 2 * k) (by grind), hs (L.useBase + 2 * k + 1) (by grind),
+    upstream_congr L m m' hsep hs _ k hk.le]
 
 /-- The final upstream table records one raw endpoint for each original wire. -/
 @[expose] def TerminalTable (L : Layout) (source mem : ℕ → ℕ) : Prop :=
@@ -199,47 +187,36 @@ theorem initializedCode_pairs_terminal (w : ℕ) (L : Layout) (m : ℕ → ℕ) 
   let a := Initialize.afterCells L.wireCount (Initialize.initial L.tableBase L.wireCount m)
   let y := a.extend initBank x
   let b := afterUses L.count (initial L y.mem)
-  let result := b.extend sweepBank y
   have ha : Exec w Initialize.code (x.comap initBank) a (6 * L.wireCount + 2) := by
     rw [initializedData_init]
-    dsimp only [Layout.endBound] at hfit
-    exact Initialize.code_exec w L.tableBase L.wireCount m (by fits [hsep.2]) (by fits)
+    exact Initialize.code_exec w L.tableBase L.wireCount m
+      (hfit.of_le (by grind)) (hfit.of_le (by grind))
   have hy : y.comap sweepBank = initial L y.mem := by
     ext j : 2
-    · have hj : sweepBank j ∉ Set.range initBank := by
-        rintro ⟨i, hi⟩
-        exact init_sweep i j hi
+    · rw [Data.comap_regs]
       change Function.extend initBank a.regs x.regs (sweepBank j) = _
-      rw [Function.extend_apply' _ _ _ hj]
+      rw [Function.extend_apply' _ _ _ fun ⟨i, hi⟩ => Fin.castAdd_ne_natAdd i j hi]
       exact congrArg (fun q : Data 10 => q.regs j) (initializedData_sweep L m)
     · rfl
   have hs (p : ℕ) (hp : p < L.tableBase) : y.mem p = m p := by
     change a.mem p = m p
-    dsimp only [a]
-    rw [Initialize.memory, ite_eq_right (by omega)]
+    grind
   have htab (j : ℕ) (hj : j < L.wireCount) : y.mem (L.tableBase + j) = 3 * j + 2 := by
     change a.mem (L.tableBase + j) = _
-    dsimp only [a]
-    rw [Initialize.memory, ite_eq_left (by omega), Nat.add_sub_cancel_left]
+    grind
   have hwires' (k : ℕ) (hk : k < L.count) : y.mem (L.useBase + 2 * k) < L.wireCount := by
-    have huse := hsep.1
-    rw [hs _ (by omega)]
+    rw [hs _ (by grind)]
     exact hwires k hk
-  have hb : Exec w code (y.comap sweepBank) b (21 * L.count + 2) := by
-    rw [hy]
-    exact code_exec w L y.mem (hsep) (hfit.of_le (Nat.le_add_right ..)) hwires'
-  refine ⟨result, ?_, ?_, ?_, fun i j => ?_⟩
+  have hb : Exec w code (y.comap sweepBank) b (21 * L.count + 2) :=
+    hy.symm ▸ code_exec w L y.mem hsep (by fits) hwires'
+  refine ⟨b.extend sweepBank y, ?_, fun p hp => ?_, fun i => ?_, fun i j => ?_⟩
   · rw [show 6 * L.wireCount + 21 * L.count + 4 =
       (6 * L.wireCount + 2) + (21 * L.count + 2) by omega]
     exact (ha.rename initBank.injective).seq (hb.rename sweepBank.injective)
-  · intro p hp
-    exact (prefix_source L y.mem hsep L.count p hp).trans (hs p hp)
-  · intro i
-    change b.mem (L.tableBase + i.val) = upstream L m i.val L.count
-    exact (prefix_upstream L y.mem hsep htab i.val i.isLt L.count (le_refl _)).trans
-      (upstream_congr L m y.mem hsep hs i.val L.count (le_refl _))
-  · change b.mem _ = _
-    exact (final_pairs L y.mem hsep hwires' htab i j).trans
+  · exact (prefix_source L y.mem hsep L.count p hp).trans (hs p hp)
+  · exact (prefix_upstream L y.mem hsep htab i.val i.isLt L.count le_rfl).trans
+      (upstream_congr L m y.mem hsep hs i.val L.count le_rfl)
+  · exact (final_pairs L y.mem hsep hwires' htab i j).trans
       (pairWords_congr L m y.mem hsep hs _ i.isLt _)
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep

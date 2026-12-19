@@ -50,105 +50,82 @@ theorem upstream_last (L : Layout) (m : ℕ → ℕ) (wire k : ℕ) :
         upstream L m wire k = 3 * (L.wireCount + z) + 2 ∧
         ∀ l, z < l → l < k → m (L.useBase + 2 * l) ≠ wire := by
   induction k with
-  | zero => exact .inl ⟨rfl, fun _ hz => (Nat.not_lt_zero _ hz).elim⟩
+  | zero => exact .inl ⟨rfl, by omega⟩
   | succ k ih =>
     by_cases h : m (L.useBase + 2 * k) = wire
-    · exact .inr ⟨k, by omega, h, by simp [upstream, h], fun _ hl h' => by omega⟩
+    · exact .inr ⟨k, by omega, h, by grind, by omega⟩
     · rcases ih with ⟨he, hnone⟩ | ⟨z, hz, hmatch, he, hlast⟩
-      · left
-        refine ⟨by simpa [upstream, h] using he, fun l hl => ?_⟩
-        obtain hh | rfl := Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hl)
-        · exact hnone l hh
-        · exact h
-      · right
-        refine ⟨z, by omega, hmatch, by simpa [upstream, h] using he, fun l hl hl' => ?_⟩
-        obtain hx | rfl := Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hl')
-        · exact hlast l hl hx
-        · exact h
+      · exact .inl ⟨by grind, fun l hl => by grind⟩
+      · exact .inr ⟨z, by omega, hmatch, by grind, fun l hl hl' => by grind⟩
+
+/-- Any upstream endpoint at prefix `k` lies within the first `wireCount + k` vertices. -/
+theorem upstream_lt (L : Layout) (m : ℕ → ℕ) (wire k : ℕ) (hw : wire < L.wireCount) :
+    upstream L m wire k < 3 * (L.wireCount + k) := by
+  induction k with
+  | zero => grind
+  | succ k ih => grind
+
+scoped grind_pattern upstream_lt => upstream L m wire k
+
+/-- Every upstream endpoint is the third port (`% 3 = 2`) of its vertex. -/
+theorem upstream_mod_three (L : Layout) (m : ℕ → ℕ) (wire k : ℕ) :
+    upstream L m wire k % 3 = 2 := by
+  induction k with
+  | zero => grind
+  | succ k ih => grind
+
+scoped grind_pattern upstream_mod_three => upstream L m wire k
 
 /-- The upstream endpoint is always the output port of an in-range vertex. -/
 theorem upstream_bound (L : Layout) (m : ℕ → ℕ) (wire k : ℕ)
     (hw : wire < L.wireCount) (hk : k ≤ L.count) :
-    upstream L m wire k < 3 * (L.wireCount + L.count) ∧ upstream L m wire k % 3 = 2 := by
-  rcases upstream_last L m wire k with ⟨he, _⟩ | ⟨z, hz, _, he, _⟩
-  · rw [he]
-    omega
-  · rw [he]
-    omega
+    upstream L m wire k < 3 * (L.wireCount + L.count) ∧ upstream L m wire k % 3 = 2 :=
+  ⟨by grind, by grind⟩
 
 private theorem upstream_pair_ne (L : Layout) (m : ℕ → ℕ) (h : ConsumerTable L m)
     (i k : Fin L.count) (hk : i.val < k.val) :
     upstream L m (m (L.useBase + 2 * i.val)) i.val ≠
       upstream L m (m (L.useBase + 2 * k.val)) k.val := by
-  let wi := m (L.useBase + 2 * i.val)
-  let wk := m (L.useBase + 2 * k.val)
   have hwi := h.wire i.val i.isLt
   have hwk := h.wire k.val k.isLt
-  change upstream L m wi i.val ≠ upstream L m wk k.val
-  change wi < L.wireCount at hwi
-  change wk < L.wireCount at hwk
   intro he
-  rcases upstream_last L m wi i.val with ⟨h₁, hn₁⟩ | ⟨j, hj, hm₁, h₁, hn₁⟩ <;>
-    rcases upstream_last L m wk k.val with ⟨h₂, hn₂⟩ | ⟨j', hj', hm₂, h₂, hn₂⟩ <;>
-    rw [h₁, h₂] at he
-  · exact hn₂ i.val hk (by change wi = wk; omega)
+  rcases upstream_last L m (m (L.useBase + 2 * i.val)) i.val with
+      ⟨h₁, _⟩ | ⟨j, hj, hm₁, h₁, _⟩ <;>
+    rcases upstream_last L m (m (L.useBase + 2 * k.val)) k.val with
+      ⟨h₂, hn₂⟩ | ⟨j', hj', hm₂, h₂, hn₂⟩
+  · exact hn₂ i.val hk (by omega)
   · omega
   · omega
   · have hje : j = j' := by omega
     subst j'
-    have hw : wi = wk := hm₁.symm.trans hm₂
-    exact hn₂ i.val hj hk hw
+    exact hn₂ i.val hj hk (hm₁.symm.trans hm₂)
 
 private theorem pairWord_bound (L : Layout) (m : ℕ → ℕ) (h : ConsumerTable L m)
     (i : Fin L.count) (j : Fin 4) : pairWords L m i.val j < 3 * (L.wireCount + L.count) := by
-  have hi := i.isLt
-  have hu := (upstream_bound L m _ i.val (h.wire i.val hi) hi.le).1
-  have ho := h.owner i.val hi
-  fin_cases j
-  · exact hu
-  · change 3 * (L.wireCount + i.val) < _
-    omega
-  · change 3 * (L.wireCount + i.val) + 1 < _
-    omega
-  · change m (L.useBase + 2 * i.val + 1) < _
-    omega
+  have := h.wire i.val i.isLt
+  have := h.owner i.val i.isLt
+  fin_cases j <;> grind
 
 private theorem pairWord_injective (L : Layout) (m : ℕ → ℕ) (h : ConsumerTable L m) :
     Function.Injective (fun p : Fin L.count × Fin 4 => pairWords L m p.1.val p.2) := by
   rintro ⟨i, a⟩ ⟨k, b⟩ he
   dsimp only at he
-  let u (j : Fin L.count) := upstream L m (m (L.useBase + 2 * j.val)) j.val
-  let f (j : Fin L.count) := 3 * (L.wireCount + j.val)
-  let d (j : Fin L.count) := f j + 1
-  let o (j : Fin L.count) := m (L.useBase + 2 * j.val + 1)
-  have ui : u i % 3 = 2 := (upstream_bound L m _ i.val (h.wire i.val i.isLt) i.isLt.le).2
-  have uk : u k % 3 = 2 := (upstream_bound L m _ k.val (h.wire k.val k.isLt) k.isLt.le).2
-  have oi : o i < 3 * L.wireCount := h.owner i.val i.isLt
-  have ok : o k < 3 * L.wireCount := h.owner k.val k.isLt
-  have omi : o i % 3 < 2 := h.inputPort i.val i.isLt
-  have omk : o k % 3 < 2 := h.inputPort k.val k.isLt
-  have fi : f i = 3 * (L.wireCount + i.val) := rfl
-  have fk : f k = 3 * (L.wireCount + k.val) := rfl
-  have di : d i = f i + 1 := rfl
-  have dk : d k = f k + 1 := rfl
-  have coord (j : Fin L.count) (s : Fin 4) :
-      pairWords L m j.val s = if s.val = 0 then u j else if s.val = 1 then f j
-        else if s.val = 2 then d j else o j := by
-    fin_cases s <;> rfl
-  rw [coord, coord] at he
-  fin_cases a <;> fin_cases b <;> norm_num at he
+  have := h.owner i.val i.isLt
+  have := h.owner k.val k.isLt
+  have := h.inputPort i.val i.isLt
+  have := h.inputPort k.val k.isLt
+  fin_cases a <;> fin_cases b <;>
+    simp only [Fin.isValue, Fin.zero_eta, Fin.mk_one, Fin.reduceFinMk,
+      pairWords_zero, pairWords_one, pairWords_two, pairWords_three] at he
   all_goals first
-    | have hval : i.val = k.val := by omega
-      exact Prod.ext (Fin.ext hval) rfl
-    | exfalso
-      omega
+    | exact Prod.ext (Fin.ext (by grind)) rfl
+    | grind
     | exact Prod.ext (h.distinct he) rfl
-    | have hk' : i.val = k.val := by
+    | exact Prod.ext (Fin.ext (by
         by_contra hh
         obtain hlt | hgt := lt_or_gt_of_ne hh
         · exact upstream_pair_ne L m h i k hlt he
-        · exact upstream_pair_ne L m h k i hgt he.symm
-      exact Prod.ext (Fin.ext hk') rfl
+        · exact upstream_pair_ne L m h k i hgt he.symm)) rfl
 
 /-- Every strand endpoint written by the fixed sweep occupies a different raw graph port. -/
 def matchedPorts (L : Layout) (m : ℕ → ℕ) (h : ConsumerTable L m) :
@@ -157,6 +134,7 @@ def matchedPorts (L : Layout) (m : ℕ → ℕ) (h : ConsumerTable L m) :
   inj' _ _ he := pairWord_injective L m h (congrArg Fin.val he)
 
 /-- The matching uses the raw endpoints written by the pair sweep in their original order. -/
+@[simp, scoped grind =]
 theorem matchedPorts_val (L : Layout) (m : ℕ → ℕ) (h : ConsumerTable L m)
     (i : Fin L.count) (j : Fin 4) :
     (matchedPorts L m h (i, j)).val = pairWords L m i.val j := by rfl
@@ -170,12 +148,12 @@ def rawCoordinates (count : ℕ) : Fin (3 * count) ≃ Fin count × Fin 3 :=
 /-- The raw port number is the vertex index times three plus the local port. -/
 theorem rawCoordinates_val (count : ℕ) (a : Fin (3 * count)) :
     3 * (rawCoordinates count a).1.val + (rawCoordinates count a).2.val = a.val := by
-  have h : finProdFinEquiv (rawCoordinates count a) = (finCongr (Nat.mul_comm 3 count)) a :=
-    Equiv.apply_symm_apply finProdFinEquiv ((finCongr (Nat.mul_comm 3 count)) a)
-  have hv := congrArg Fin.val h
-  change (finProdFinEquiv (rawCoordinates count a)).val = a.val at hv
-  rw [finProdFinEquiv_apply_val, Nat.add_comm] at hv
-  exact hv
+  have hv := congrArg Fin.val
+    (Equiv.apply_symm_apply finProdFinEquiv ((finCongr (Nat.mul_comm 3 count)) a))
+  simpa only [rawCoordinates, Equiv.trans_apply, finProdFinEquiv_apply_val, Nat.add_comm,
+    finCongr_apply, Fin.val_cast] using hv
+
+scoped grind_pattern rawCoordinates_val => rawCoordinates count a
 
 open scoped Nat in
 /-- Lower all distinct strand endpoints to their actual packed checker processor positions. -/
@@ -201,18 +179,12 @@ theorem initializedCode_matching_terminal (w : ℕ) (L : Layout) (m : ℕ → �
   obtain ⟨result, hx, hframe, ht, ho⟩ := initializedCode_pairs_terminal w L m hs hw h.wire
   refine ⟨result, hx, hframe, ht, fun i j => ?_⟩
   let a := matchedPorts L m h (i, j)
-  have ha : result.mem (L.pairBase + 4 * i.val + j.val) = a.val :=
-    (ho i j).trans (matchedPorts_val L m h i j).symm
-  have hb : 3 * (L.wireCount + L.count) ≤ L.endBound := le_max_right ..
+  have ha : result.mem (L.pairBase + 4 * i.val + j.val) = a.val := ho i j
   dsimp only
   rw [ha]
-  refine ⟨hw.of_le ?_, ?_⟩
-  · have := a.isLt
-    omega
-  · let v := rawCoordinates (L.wireCount + L.count) a
-    have hv : 3 * v.1.val + v.2.val = a.val := rawCoordinates_val _ a
-    have hm := endpoint_eq_packedIncidenceSlot program n _ hn hfit v.1 v.2
-    rw [hv] at hm
-    exact hm
+  refine ⟨hw.of_le (by grind), ?_⟩
+  let v := rawCoordinates (L.wireCount + L.count) a
+  have hm := endpoint_eq_packedIncidenceSlot program n _ hn hfit v.1 v.2
+  rwa [rawCoordinates_val] at hm
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep

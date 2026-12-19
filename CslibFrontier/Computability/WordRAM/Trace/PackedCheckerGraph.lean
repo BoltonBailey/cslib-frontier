@@ -86,12 +86,8 @@ theorem checkerRecords_iff (base : ℕ) (rest : ℕ → ℕ)
   constructor
   · intro h
     refine ⟨h.pairs, ⟨h.pinned, h.inputUnused, h.gateUnused, h.outputUnused⟩,
-      ⟨⟨⟨h.inputs, h.gates⟩, h.outputCopy⟩, ?_⟩⟩
-    intro i
-    change ((bits (3 * (L.wireCount + i.val)) == bits (3 * (L.wireCount + i.val) + 1)) &&
-      (bits (3 * (L.wireCount + i.val)) == bits (3 * (L.wireCount + i.val) + 2))) = true
-    rw [Bool.and_eq_true, beq_iff_eq, beq_iff_eq]
-    exact h.junctions i
+      ⟨⟨⟨h.inputs, h.gates⟩, h.outputCopy⟩, fun i => ?_⟩⟩
+    simpa [L] using h.junctions i
   · rintro ⟨hp, hpin, ⟨⟨⟨hi, hg⟩, ho⟩, hj⟩⟩
     exact ⟨⟨hp, junctions_of_checker L bits hj, hpin.pinned, hi, hg⟩,
       hpin.inputUnused, hpin.gateUnused, ho, hpin.outputUnused⟩

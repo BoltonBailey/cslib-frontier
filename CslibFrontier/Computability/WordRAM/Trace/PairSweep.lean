@@ -165,9 +165,33 @@ structure Layout where
 @[expose] def Layout.Separated (L : Layout) : Prop :=
   L.useBase + 2 * L.count ≤ L.tableBase ∧ L.tableBase + L.wireCount ≤ L.pairBase
 
+/-- Separation bounds the consumer region below the upstream table. -/
+theorem Layout.Separated.use_le_table {L : Layout} (h : L.Separated) :
+    L.useBase + 2 * L.count ≤ L.tableBase := h.1
+
+scoped grind_pattern Layout.Separated.use_le_table => L.Separated
+
+/-- Separation bounds the upstream table below the emitted pair region. -/
+theorem Layout.Separated.table_le_pair {L : Layout} (h : L.Separated) :
+    L.tableBase + L.wireCount ≤ L.pairBase := h.2
+
+scoped grind_pattern Layout.Separated.table_le_pair => L.Separated
+
 /-- Simultaneously bound the native addresses and all raw incidence slot indices. -/
 @[expose] def Layout.endBound (L : Layout) : ℕ :=
   max (L.pairBase + 4 * L.count) (3 * (L.wireCount + L.count))
+
+/-- The end bound dominates the emitted pair region. -/
+theorem Layout.pairBase_le_endBound (L : Layout) : L.pairBase + 4 * L.count ≤ L.endBound :=
+  le_max_left ..
+
+scoped grind_pattern Layout.pairBase_le_endBound => L.endBound
+
+/-- The end bound dominates all raw graph port indices. -/
+theorem Layout.ports_le_endBound (L : Layout) : 3 * (L.wireCount + L.count) ≤ L.endBound :=
+  le_max_right ..
+
+scoped grind_pattern Layout.ports_le_endBound => L.endBound
 
 /-- Initial cursor values for the raw argument/output consumer sweep. -/
 @[expose] def initial (L : Layout) (m : ℕ → ℕ) : Data 10 :=
@@ -178,21 +202,20 @@ def afterUses : ℕ → Data 10 → Data 10
   | 0, x => x
   | k + 1, x => stepData (afterUses k x)
 
-private theorem prefix_regs (k : ℕ) (x : Data 10) :
-    (afterUses k x).regs uses = x.regs uses + 2 * k ∧
-    (afterUses k x).regs pairs = x.regs pairs + 4 * k ∧
-    (afterUses k x).regs junction = x.regs junction + 3 * k ∧
-    (afterUses k x).regs table = x.regs table ∧
-    (afterUses k x).regs remaining = x.regs remaining - k ∧
-    (afterUses k x).regs one = x.regs one ∧
-    (afterUses k x).regs zero = x.regs zero := by
+private theorem prefix_regs (L : Layout) (m : ℕ → ℕ) (k : ℕ) :
+    (afterUses k (initial L m)).regs uses = L.useBase + 2 * k ∧
+    (afterUses k (initial L m)).regs pairs = L.pairBase + 4 * k ∧
+    (afterUses k (initial L m)).regs junction = 3 * (L.wireCount + k) ∧
+    (afterUses k (initial L m)).regs table = L.tableBase ∧
+    (afterUses k (initial L m)).regs remaining = L.count - k ∧
+    (afterUses k (initial L m)).regs one = 1 ∧
+    (afterUses k (initial L m)).regs zero = 0 := by
   induction k with
-  | zero => simp [afterUses]
+  | zero => simp [afterUses, initial, uses, pairs, junction, table, remaining, one, zero]
   | succ k ih =>
-    obtain ⟨hu, hp, hj, ht, hc, h₁, h₀⟩ := step_regs (afterUses k x)
-    obtain ⟨hu', hp', hj', ht', hc', h₁', h₀'⟩ := ih
-    simp only [afterUses, hu, hp, hj, ht, hc, h₁, h₀, hu', hp', hj', ht', hc', h₁', h₀']
-    exact ⟨by omega, by omega, by omega, trivial, by omega, trivial, trivial⟩
+    have hs := step_regs (afterUses k (initial L m))
+    simp only [afterUses]
+    grind
 
 /-- The sweep leaves the original circuit consumer records untouched at every prefix. -/
 theorem prefix_source (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated) (k a : ℕ)
@@ -201,10 +224,10 @@ theorem prefix_source (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated) (k a :
   induction k with
   | zero => rfl
   | succ k ih =>
-    obtain ⟨_, hp, _, ht, _, _, _⟩ := prefix_regs k (initial L m)
-    change (afterUses k (initial L m)).regs pairs = L.pairBase + 4 * k at hp
-    change (afterUses k (initial L m)).regs table = L.tableBase at ht
+    obtain ⟨_, hp, _, ht, _, _, _⟩ := prefix_regs L m k
     update_simp [afterUses, step_mem] using ih
+
+local grind_pattern prefix_source => (afterUses k (initial L m)).mem a
 
 /-- The single fixed sweep terminates in exactly 21 ticks per consumer and two ticks to stop.
 The source pointer always reads the original record and the per-wire table index fits. -/
@@ -212,34 +235,19 @@ theorem code_exec (w : ℕ) (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated)
     (hfit : Fits w L.endBound)
     (hwires : ∀ k < L.count, m (L.useBase + 2 * k) < L.wireCount) :
     Exec w code (initial L m) (afterUses L.count (initial L m)) (21 * L.count + 2) := by
-  let x := initial L m
-  have hpb : L.pairBase + 4 * L.count ≤ L.endBound := le_max_left ..
-  have hjb : 3 * (L.wireCount + L.count) ≤ L.endBound := le_max_right ..
-  obtain ⟨huse, htable⟩ := hsep
   rw [Nat.mul_comm 21 L.count]
-  refine Exec.loop (afterUses · x) L.count 19 ?_ ?_ ?_
+  refine Exec.loop (afterUses · (initial L m)) L.count 19 ?_ ?_ ?_
   · intro i hi
-    obtain ⟨_, _, _, _, hc, _, hz⟩ := prefix_regs i x
-    change _ = L.count - i at hc
-    change _ = 0 at hz
-    simp [Cond.Holds, hc, hz, hi]
-  · obtain ⟨_, _, _, _, hc, _, hz⟩ := prefix_regs L.count x
-    change _ = L.count - L.count at hc
-    change _ = 0 at hz
-    simp [Cond.Holds, hc, hz]
+    have h := prefix_regs L m i
+    simp [Cond.Holds, h, hi]
+  · have h := prefix_regs L m L.count
+    simp [Cond.Holds, h]
   · intro i hi
-    obtain ⟨hu, hd, hj', ht, hc, h₁, _⟩ := prefix_regs i x
-    change _ = L.useBase + 2 * i at hu
-    change _ = L.pairBase + 4 * i at hd
-    change _ = 3 * L.wireCount + 3 * i at hj'
-    change _ = L.tableBase at ht
-    change _ = L.count - i at hc
-    have he := prefix_source L m ⟨huse, htable⟩ i (L.useBase + 2 * i) (by omega)
+    obtain ⟨_, _, _, _, _, hone, _⟩ := prefix_regs L m i
     have hwire := hwires i hi
-    exact body_exec w (afterUses i x) (h₁.trans rfl)
-      ⟨by fits, by fits, by fits,
-        by simpa only [ht, hu, ← he] using (by fits : Fits w (L.tableBase + m (L.useBase + 2 * i))),
-        by fits, by omega⟩
+    exact body_exec w (afterUses i (initial L m)) hone
+      ⟨hfit.of_le (by grind), hfit.of_le (by grind), hfit.of_le (by grind),
+        hfit.of_le (by grind), hfit.of_le (by grind), by grind⟩
 
 /-- In the ordered consumer graph, this is the raw output incidence of the wire or its
 most recent junction strictly before the given consumer index. -/
@@ -248,13 +256,17 @@ most recent junction strictly before the given consumer index. -/
   | k + 1 =>
     if m (L.useBase + 2 * k) = wire then 3 * (L.wireCount + k) + 2 else upstream L m wire k
 
-private theorem prefix_fields (L : Layout) (m : ℕ → ℕ) (k : ℕ) :
-    (afterUses k (initial L m)).regs uses = L.useBase + 2 * k ∧
-    (afterUses k (initial L m)).regs pairs = L.pairBase + 4 * k ∧
-    (afterUses k (initial L m)).regs junction = 3 * (L.wireCount + k) ∧
-    (afterUses k (initial L m)).regs table = L.tableBase := by
-  obtain ⟨hu, hp, hj, ht, _, _, _⟩ := prefix_regs k (initial L m)
-  exact ⟨hu, hp, by rw [Nat.mul_add]; exact hj, ht⟩
+/-- Before any consumers are processed, each wire's upstream port is its own third port. -/
+@[simp, scoped grind =]
+theorem upstream_zero (L : Layout) (m : ℕ → ℕ) (wire : ℕ) :
+    upstream L m wire 0 = 3 * wire + 2 := rfl
+
+/-- Processing consumer `k` updates the upstream port of the wire it consumes. -/
+@[simp, scoped grind =]
+theorem upstream_succ (L : Layout) (m : ℕ → ℕ) (wire k : ℕ) :
+    upstream L m wire (k + 1) =
+      if m (L.useBase + 2 * k) = wire then 3 * (L.wireCount + k) + 2 else upstream L m wire k :=
+  rfl
 
 /-- At each prefix the upstream table follows the graph's ordered fan-out chains. -/
 theorem prefix_upstream (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated)
@@ -262,13 +274,13 @@ theorem prefix_upstream (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated)
     (wire : ℕ) (hw : wire < L.wireCount) (k : ℕ) (hk : k ≤ L.count) :
     (afterUses k (initial L m)).mem (L.tableBase + wire) = upstream L m wire k := by
   have ht := hsep.2
-  have huse := hsep.1
   induction k with
   | zero => exact hinit wire hw
   | succ k ih =>
-    obtain ⟨hu, hp, hj, hz⟩ := prefix_fields L m k
-    have he := prefix_source L m hsep k (L.useBase + 2 * k) (by omega)
-    simp only [afterUses, step_mem, hu, hp, hj, hz, he, upstream]
+    obtain ⟨hu, hp, hj, hz, _, _, _⟩ := prefix_regs L m k
+    have he : (afterUses k (initial L m)).mem (L.useBase + 2 * k) = m (L.useBase + 2 * k) := by
+      grind
+    simp only [afterUses, step_mem, hu, hp, hj, hz, he, upstream_succ]
     split
     · rename_i h
       rw [h, Function.update_self]
@@ -281,19 +293,39 @@ theorem prefix_upstream (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated)
   ![upstream L m (m (L.useBase + 2 * k)) k, 3 * vertex, 3 * vertex + 1,
     m (L.useBase + 2 * k + 1)]
 
+/-- Entry `0` of `pairWords` is the consumed wire's current upstream port. -/
+@[simp, scoped grind =]
+theorem pairWords_zero (L : Layout) (m : ℕ → ℕ) (k : ℕ) :
+    pairWords L m k 0 = upstream L m (m (L.useBase + 2 * k)) k := rfl
+
+/-- Entry `1` of `pairWords` is the new junction's feed port. -/
+@[simp, scoped grind =]
+theorem pairWords_one (L : Layout) (m : ℕ → ℕ) (k : ℕ) :
+    pairWords L m k 1 = 3 * (L.wireCount + k) := rfl
+
+/-- Entry `2` of `pairWords` is the new junction's delivery port. -/
+@[simp, scoped grind =]
+theorem pairWords_two (L : Layout) (m : ℕ → ℕ) (k : ℕ) :
+    pairWords L m k 2 = 3 * (L.wireCount + k) + 1 := rfl
+
+/-- Entry `3` of `pairWords` is the consumer's receiving port. -/
+@[simp, scoped grind =]
+theorem pairWords_three (L : Layout) (m : ℕ → ℕ) (k : ℕ) :
+    pairWords L m k 3 = m (L.useBase + 2 * k + 1) := rfl
+
 private theorem emits_at (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated)
     (hwires : ∀ k < L.count, m (L.useBase + 2 * k) < L.wireCount)
     (hinit : ∀ wire < L.wireCount, m (L.tableBase + wire) = 3 * wire + 2)
     (k : ℕ) (hk : k < L.count) (j : Fin 4) :
     (afterUses (k + 1) (initial L m)).mem (L.pairBase + 4 * k + j.val) = pairWords L m k j := by
-  have huse := hsep.1
   have ht := hsep.2
   have hw := hwires k hk
-  have hj' := j.isLt
-  obtain ⟨hu, hp, hj, hz⟩ := prefix_fields L m k
-  have hsource := prefix_source L m hsep k (L.useBase + 2 * k) (by omega)
-  have howner := prefix_source L m hsep k (L.useBase + 2 * k + 1) (by omega)
-  have hprev := prefix_upstream L m hsep hinit _ hw k (by omega)
+  obtain ⟨hu, hp, hj, hz, _, _, _⟩ := prefix_regs L m k
+  have hsource : (afterUses k (initial L m)).mem (L.useBase + 2 * k) = m (L.useBase + 2 * k) := by
+    grind
+  have howner : (afterUses k (initial L m)).mem (L.useBase + 2 * k + 1) =
+      m (L.useBase + 2 * k + 1) := by grind
+  have hprev := prefix_upstream L m hsep hinit _ hw k hk.le
   simp only [afterUses, step_mem, hu, hp, hj, hz, hsource, howner, hprev]
   fin_cases j <;> update_simp
 
@@ -302,11 +334,11 @@ private theorem earlier_output (L : Layout) (m : ℕ → ℕ) (hsep : L.Separate
     (k : ℕ) (hk : k < L.count) (a : ℕ) (ha : L.pairBase ≤ a)
     (ha' : a < L.pairBase + 4 * k) :
     (afterUses (k + 1) (initial L m)).mem a = (afterUses k (initial L m)).mem a := by
-  have huse := hsep.1
   have ht := hsep.2
   have hw := hwires k hk
-  obtain ⟨hu, hp, _, hz⟩ := prefix_fields L m k
-  have hsource := prefix_source L m hsep k (L.useBase + 2 * k) (by omega)
+  obtain ⟨hu, hp, _, hz, _, _, _⟩ := prefix_regs L m k
+  have hsource : (afterUses k (initial L m)).mem (L.useBase + 2 * k) = m (L.useBase + 2 * k) := by
+    grind
   simp only [afterUses, step_mem, hu, hp, hz, hsource]
   update_simp
 
@@ -324,11 +356,10 @@ theorem final_pairs (L : Layout) (m : ℕ → ℕ) (hsep : L.Separated)
     induction k with
     | zero => omega
     | succ k ih =>
-      obtain he | he := Nat.lt_or_eq_of_le (show i.val ≤ k by omega)
+      obtain he | rfl := Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hi)
       · rw [earlier_output L m hsep hwires k (by omega) _ (by omega) (by omega)]
         exact ih he (by omega)
-      · rw [← he]
-        exact emits_at L m hsep hwires hinit _ i.isLt j
+      · exact emits_at L m hsep hwires hinit _ i.isLt j
   exact h L.count i.isLt le_rfl
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep

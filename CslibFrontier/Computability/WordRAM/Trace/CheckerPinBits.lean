@@ -95,22 +95,16 @@ private theorem bitCode_exec (w base value count : ℕ) (m : ℕ → ℕ)
   rw [Nat.mul_comm 7 count]
   refine Exec.loop (fun k => afterBits k (initial base value count m)) count 5 ?_ ?_ ?_
   · intro k hk
-    obtain ⟨_, _, hr, _, _, hz⟩ := fields_after base value count m k
-    simp [Cond.Holds, hr, hz, hk]
-  · obtain ⟨_, _, hr, _, _, hz⟩ := fields_after base value count m count
-    simp [Cond.Holds, hr, hz]
+    have h := fields_after base value count m k
+    simp [Cond.Holds, h, hk]
+  · have h := fields_after base value count m count
+    simp [Cond.Holds, h]
   · intro k hk
     obtain ⟨hp, hc, hr, h₁, h₂, _⟩ := fields_after base value count m k
-    refine bitBody_exec w _ h₁ h₂ (ha.of_le ?_) (hv.of_le ?_) (ha.of_le ?_) ?_
-    · rw [hp]
-      omega
-    · rw [hc]
-      exact Nat.div_le_self _ _
-    · rw [hr]
-      omega
-    · rw [hr]
-      omega
+    exact bitBody_exec w _ h₁ h₂ (by fits) (hc ▸ hv.of_le (Nat.div_le_self _ _)) (by fits)
+      (by omega)
 
+@[local grind =]
 private theorem mem_after (base value count : ℕ) (m : ℕ → ℕ) (k a : ℕ) :
     (afterBits k (initial base value count m)).mem a =
       if base ≤ a ∧ a < base + k then (value.testBit (a - base)).toNat else m a := by
@@ -118,17 +112,12 @@ private theorem mem_after (base value count : ℕ) (m : ℕ → ℕ) (k a : ℕ)
   | zero => simp [afterBits, initial]
   | succ k ih =>
     obtain ⟨hp, hc, _, _, _, _⟩ := fields_after base value count m k
-    have he : (afterBits (k + 1) (initial base value count m)).mem =
-        Function.update (afterBits k (initial base value count m)).mem (base + k)
-          (value / 2 ^ k % 2) := by
-      simp only [afterBits, step, Data.set_mem, Data.write_mem, hp, hc]
-    rw [he]
+    simp only [afterBits, step, Data.set_mem, Data.write_mem, hp, hc]
     by_cases hh : a = base + k
     · rw [hh, Function.update_self, ite_eq_left (by omega), Nat.add_sub_cancel_left,
         Nat.toNat_testBit]
     · rw [Function.update_of_ne hh, ih]
-      have hswap : (base ≤ a ∧ a < base + k) ↔ (base ≤ a ∧ a < base + (k + 1)) := by omega
-      simp only [hswap]
+      grind
 
 private abbrev maskBank : Fin 11 ↪ Fin 18 := Fin.castAddEmb 7
 private abbrev bitBank : Fin 7 ↪ Fin 18 := Fin.natAddEmb 11
@@ -150,6 +139,7 @@ def vertexInitial (k : Kind) (base : ℕ) (m : ℕ → ℕ) : Data 18 :=
   ⟨Fin.append (CheckerPins.initial k m).regs (initial base 0 8 m).regs, m⟩
 
 /-- The initial cursor and truth table registers do not change the input memory. -/
+@[simp]
 theorem vertexInitial_mem (k : Kind) (base : ℕ) (m : ℕ → ℕ) :
     (vertexInitial k base m).mem = m := by rfl
 
@@ -169,16 +159,8 @@ private theorem vertexInitial_mask (k : Kind) (base : ℕ) (m : ℕ → ℕ) :
 private theorem vertexInitial_bits (k : Kind) (base : ℕ) (m : ℕ → ℕ) :
     (vertexInitial k base m).comap bitBank = initial base 0 8 m := by
   ext i : 2
-  · change Fin.append (CheckerPins.initial k m).regs
-      (initial base 0 8 m).regs (Fin.natAdd 11 i) = _
-    rw [Fin.append_right]
+  · exact Fin.append_right _ _ i
   · rfl
-
-private theorem disjoint (i : Fin 11) (j : Fin 7) : maskBank i ≠ bitBank j := by
-  intro h
-  have he := congrArg Fin.val h
-  change i.val = 11 + j.val at he
-  omega
 
 private def setup (x : Data 18) (value base : ℕ) : Data 18 :=
   (((x.set (bitBank current) value).write base 1).set (bitBank ptr) (base + 1))
@@ -217,37 +199,28 @@ theorem vertexCode_exec (w : ℕ) (k : Kind) (base : ℕ) (m : ℕ → ℕ)
   let next := setup z k.mask base
   let bits := afterBits 8 (initial (base + 1) k.mask 8 (Function.update m base 1))
   have hz : ExecWithin w (maskCode.rename maskBank) x z 19 :=
-    ExecWithin.rename maskBank.injective (by
-      rw [vertexInitial_mask]
-      exact maskCode_exec w k m hmask)
+    ExecWithin.rename maskBank.injective (vertexInitial_mask k base m ▸ maskCode_exec w k m hmask)
   have hvalue : z.regs (maskBank mask) = k.mask := by
     rw [Data.extend_regs_of_eq maskBank.injective y x mask _ rfl]
     simp [y]
   have hregs : (z.comap bitBank).regs = (initial base 0 8 m).regs := by
     funext j
-    rw [Data.comap_regs, Data.extend_regs_of_forall_ne y x _ (fun i => disjoint i j)]
+    rw [Data.comap_regs,
+      Data.extend_regs_of_forall_ne (f := maskBank) y x (bitBank j)
+        (fun i => Fin.castAdd_ne_natAdd i j)]
     exact congrArg (fun a : Data 7 => a.regs j) (vertexInitial_bits k base m)
-  have hptr : z.regs (bitBank ptr) = base := congrFun hregs ptr
-  have hone : z.regs (bitBank one) = 1 := congrFun hregs one
-  have hp := prepare_exec w z k.mask base hvalue hptr hone (by fits)
-  have hnext : next.comap bitBank =
-      initial (base + 1) k.mask 8 (Function.update m base 1) :=
-    setup_comap z k.mask base hregs
+  have hp := prepare_exec w z k.mask base hvalue (congrFun hregs ptr) (congrFun hregs one) (by fits)
   have hbits : ExecWithin w (bitCode.rename bitBank) next (bits.extend bitBank next) 58 :=
     ExecWithin.rename bitBank.injective (by
-      rw [hnext]
+      rw [setup_comap z k.mask base hregs]
       exact (bitCode_exec w (base + 1) k.mask 8 _ hfit (hmask.of_le k.mask_le)).within)
-  refine ⟨bits.extend bitBank next, hz.seq (hp.within.seq hbits), ?_, ?_, ?_⟩
+  refine ⟨bits.extend bitBank next, hz.seq (hp.within.seq hbits), ?_, fun j => ?_, fun a ha => ?_⟩
   · change bits.mem base = 1
-    dsimp only [bits]
-    rw [mem_after, ite_eq_right (by omega), Function.update_self]
-  · intro j
-    change bits.mem (base + 1 + j.val) = _
-    dsimp only [bits]
-    rw [mem_after, ite_eq_left (by omega), Nat.add_sub_cancel_left, k.mask_pin]
-  · intro a ha
-    change bits.mem a = m a
-    dsimp only [bits]
-    rw [mem_after, ite_eq_right (by omega), Function.update_of_ne (by omega : a ≠ base)]
+    grind
+  · change bits.mem (base + 1 + j.val) = _
+    simp [bits, mem_after, show base + 1 ≤ base + 1 + j.val ∧ base + 1 + j.val < base + 1 + 8 by
+      omega]
+  · change bits.mem a = m a
+    grind
 
 end Cslib.WordRAM.RegisterTrace.Jobs.CheckerPins.Emit

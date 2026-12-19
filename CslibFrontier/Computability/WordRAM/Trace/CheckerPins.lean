@@ -69,6 +69,21 @@ The copy and boundary variants constrain only their named ports. -/
   | .checkTrue, bits => bits 0
   | .unused, _ => true
 
+/-- An input-copy check equates its first and third ports. -/
+@[simp]
+theorem Kind.test_copyOutput (bits : BitString 3) :
+    Kind.copyOutput.test bits = (bits 0 == bits 2) := rfl
+
+/-- A junction check equates its first port with both remaining ports. -/
+@[simp]
+theorem Kind.test_junction (bits : BitString 3) :
+    Kind.junction.test bits = ((bits 0 == bits 1) && (bits 0 == bits 2)) := rfl
+
+/-- An output-boundary check equates its first two ports. -/
+@[simp]
+theorem Kind.test_copyBoundary (bits : BitString 3) :
+    Kind.copyBoundary.test bits = (bits 0 == bits 1) := rfl
+
 /-- Each literal gate truth table tests the actual De Morgan operation. -/
 theorem test_gate (op : Circuits.Boolean.Op) (bits : BitString 3) :
     (Kind.gate op).test bits =
@@ -114,6 +129,7 @@ theorem Kind.mask_eq (k : Kind) : k.mask = (BitString.equivFin 8 (vertexTable k.
 theorem Kind.mask_le (k : Kind) : k.mask ≤ 255 := by cases k <;> decide
 
 /-- Each binary digit of the emitted mask is the corresponding physical truth-table pin. -/
+@[simp]
 theorem Kind.mask_pin (k : Kind) (j : Fin 8) :
     k.mask.testBit j.val = vertexTable k.test j := by
   rw [k.mask_eq, BitString.testBit_equivFin]

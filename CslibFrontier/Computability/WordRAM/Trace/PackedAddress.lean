@@ -87,27 +87,31 @@ theorem endpointCode_preserves : ∀ r : Fin 10, r.val < 6 → endpointCode.Pres
 @[expose] def address (n head v f : ℕ) : ℕ × ℕ :=
   (v / (n / 24), head + 12 * (v % (n / 24)) + f)
 
+/-- The processor ordinal of a packed record address. -/
+@[simp, scoped grind =]
+theorem address_fst (n head v f : ℕ) : (address n head v f).1 = v / (n / 24) := rfl
+
+/-- The bit index within its processor word of a packed record address. -/
+@[simp, scoped grind =]
+theorem address_snd (n head v f : ℕ) :
+    (address n head v f).2 = head + 12 * (v % (n / 24)) + f := rfl
+
 /-- Every field of a packed record lies within the corresponding processor word. -/
 theorem address_slot_lt (n head v f : ℕ) (hn : 24 ≤ n) (hh : 2 * (head + 1) ≤ n)
     (hf : f < 12) : (address n head v f).2 < n := by
-  have hcap : 0 < n / 24 := by omega
-  have hmod := Nat.mod_lt v hcap
-  unfold address
-  omega
+  have hm := Nat.mod_lt v (show 0 < n / 24 by omega)
+  grind
 
 /-- Record ordinal and field can be recovered uniquely from a packed address. -/
 theorem address_injective (n head : ℕ) :
     Function.Injective (fun p : ℕ × Fin 12 => address n head p.1 p.2.val) := by
   rintro ⟨u, f⟩ ⟨v, g⟩ h
-  have hd := congrArg Prod.fst h
-  have he := congrArg Prod.snd h
-  change u / (n / 24) = v / (n / 24) at hd
-  change head + 12 * (u % (n / 24)) + f.val = head + 12 * (v % (n / 24)) + g.val at he
-  have hm : u % (n / 24) = v % (n / 24) := by omega
-  have hrec := Nat.mod_add_div u (n / 24)
-  rw [hm, hd, Nat.mod_add_div] at hrec
-  have hfg : f.val = g.val := by omega
-  exact Prod.ext hrec.symm (Fin.ext hfg)
+  have hd : u / (n / 24) = v / (n / 24) := congrArg Prod.fst h
+  have he : head + 12 * (u % (n / 24)) + f.val = head + 12 * (v % (n / 24)) + g.val :=
+    congrArg Prod.snd h
+  have hu := Nat.div_add_mod u (n / 24)
+  have hv := Nat.div_add_mod v (n / 24)
+  exact Prod.ext (by grind) (Fin.ext (by grind))
 
 /-- Processor ordinal and bit index for an ordered pair endpoint. -/
 @[expose] def endpoint (n head a : ℕ) : ℕ × ℕ := address n head (a / 3) (9 + a % 3)
@@ -170,20 +174,15 @@ theorem endpointCode_exec (w n : ℕ) (x : Data 10) (hc : x.regs capacity = n / 
       y.regs processor = (endpoint n (x.regs header) (x.regs raw)).1 ∧
       y.regs slot = (endpoint n (x.regs header) (x.regs raw)).2 ∧ y.mem = x.mem := by
   let z := decodedData x
-  have hzcap : z.regs capacity = n / 24 := by wram_simp [z, decodedData, hc]
-  have hz12 : z.regs twelve = 12 := by wram_simp [z, decodedData, h12]
-  have hzhead : z.regs header = x.regs header := by wram_simp [z, decodedData]
+  have hzh : z.regs header = x.regs header := by wram_simp [z, decodedData]
   have hzv : z.regs vertex = x.regs raw / 3 := by wram_simp [z, decodedData]
   have hzf : z.regs field = 9 + x.regs raw % 3 := by wram_simp [z, decodedData]
-  have hv : Fits w (z.regs vertex) := hzv ▸ hraw.of_le (Nat.div_le_self _ _)
-  have hf : z.regs field < 12 := by
-    have hm := Nat.mod_lt (x.regs raw) (by decide : 0 < 3)
-    omega
-  obtain ⟨y, he, hp, hr, hm⟩ :=
-    pinCode_exec w n z hzcap hz12 hn (hzhead ▸ hh) hf hv hn'
+  obtain ⟨y, he, hp, hr, hm⟩ := pinCode_exec w n z (by wram_simp [z, decodedData, hc])
+    (by wram_simp [z, decodedData, h12]) hn (hzh ▸ hh)
+    (by omega) (hzv ▸ hraw.of_le (Nat.div_le_self _ _)) hn'
   refine ⟨y, (decode_exec w x h3 h9 hraw (by fits)).seq he, ?_, ?_, hm⟩
-  · simpa only [endpoint, hzhead, hzv, hzf] using hp
-  · simpa only [endpoint, hzhead, hzv, hzf] using hr
+  · simpa only [endpoint, hzh, hzv, hzf] using hp
+  · simpa only [endpoint, hzh, hzv, hzf] using hr
 
 open scoped Nat in
 /-- The native endpoint calculation agrees with the physical slots of the packed checkers. -/
@@ -192,17 +191,6 @@ theorem endpoint_eq_packedIncidenceSlot (program : Desc) (n count : ℕ) (hn : 2
     endpoint n (delimit (eDesc program)).length (3 * v.val + j.val) =
       (((packedIncidenceSlot program n count hn hfit (v, j)).1.val),
         ((packedIncidenceSlot program n count hn hfit (v, j)).2.val)) := by
-  have hd : (3 * v.val + j.val) / 3 = v.val := by
-    have := j.isLt
-    omega
-  have hm : (3 * v.val + j.val) % 3 = j.val := by
-    have := j.isLt
-    omega
-  let headerLength := (delimit (eDesc program)).length
-  unfold endpoint address
-  rw [hd, hm]
-  change (v.val / (n / 24), headerLength + 12 * (v.val % (n / 24)) + (9 + j.val)) =
-    (v.val / (n / 24), headerLength + 12 * (v.val % (n / 24)) + 9 + j.val)
-  simp only [Nat.add_assoc]
+  exact Prod.ext (by grind [endpoint]) (by grind [endpoint])
 
 end Cslib.WordRAM.RegisterTrace.Jobs.PackedAddress

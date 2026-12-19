@@ -64,8 +64,8 @@ theorem labels_complete (hW : L.wireCount = n + c.size + o) :
   gateUnused := labels_gate_unused c order x
   outputCopy := fun j => by
     have h₀ := (labels_check c order rest x hW).output_eq j
-    have h₁ := labels_output_copy c order x j
-    simp_all [Kind.test, circuitOwner]
+    simp only [circuitOwner_inr] at h₀
+    simp [h₀, labels_output_copy]
   outputUnused := labels_output_unused c order x
 
 variable {c order rest x}
@@ -75,10 +75,10 @@ circuit output. -/
 theorem CompleteChecks.outputCopy_eq {bits : ℕ → Bool}
     (h : CompleteChecks c order rest x bits) (j : Fin o) :
     bits (3 * (n + c.size + j.val) + 1) = c.eval interpretation x j := by
-  have he := h.outputCopy j
-  change (bits (3 * (n + c.size + j.val) + 0) ==
-    bits (3 * (n + c.size + j.val) + 1)) = true at he
-  exact (beq_iff_eq.mp he).symm.trans (h.output_eq j)
+  have he : bits (3 * (n + c.size + j.val)) = bits (3 * (n + c.size + j.val) + 1) := by
+    simpa using h.outputCopy j
+  have := h.output_eq j
+  grind
 
 private theorem CompleteChecks.gate_low_eq {bits bits' : ℕ → Bool}
     (h : CompleteChecks c order rest x bits) (h' : CompleteChecks c order rest x bits')
@@ -86,12 +86,11 @@ private theorem CompleteChecks.gate_low_eq {bits bits' : ℕ → Bool}
     bits (3 * (n + g.val) + j.val) = bits' (3 * (n + g.val) + j.val) := by
   by_cases hj : j.val < signature.Arity (c.program.lines g).op
   · let a : CircuitConsumer c := .inl ⟨g, ⟨j.val, hj⟩⟩
-    calc
-      _ = bits (3 * circuitWire c a + 2) :=
-        circuit_receiving_value c L order rest bits h.pairs h.junctions a
-      _ = bits' (3 * circuitWire c a + 2) :=
-        (h.wire_eq _).trans (h'.wire_eq _).symm
-      _ = _ := (circuit_receiving_value c L order rest bits' h'.pairs h'.junctions a).symm
+    have := circuit_receiving_value c L order rest bits h.pairs h.junctions a
+    have := circuit_receiving_value c L order rest bits' h'.pairs h'.junctions a
+    have := h.wire_eq ((c.program.lines g).wires ⟨j.val, hj⟩)
+    have := h'.wire_eq ((c.program.lines g).wires ⟨j.val, hj⟩)
+    grind
   · exact (h.gateUnused g j (Nat.le_of_not_lt hj)).trans
       (h'.gateUnused g j (Nat.le_of_not_lt hj)).symm
 
@@ -100,14 +99,11 @@ private theorem junction_eq {bits bits' : ℕ → Bool}
     (hW : L.wireCount = n + c.size + o) (i : Fin L.count) (j : Fin 3) :
     bits (3 * (L.wireCount + i.val) + j.val) =
       bits' (3 * (L.wireCount + i.val) + j.val) := by
-  have h₀ : bits (3 * (L.wireCount + i.val) + 0) =
-      bits' (3 * (L.wireCount + i.val) + 0) :=
-    (pair_labels_unique c order rest x hW bits h i 1).trans
-      (pair_labels_unique c order rest x hW bits' h' i 1).symm
-  fin_cases j
-  · exact h₀
-  · exact ((h.junctions i).1.symm.trans h₀).trans (h'.junctions i).1
-  · exact ((h.junctions i).2.symm.trans h₀).trans (h'.junctions i).2
+  have := pair_labels_unique c order rest x hW bits h i 1
+  have := pair_labels_unique c order rest x hW bits' h' i 1
+  have := h.junctions i
+  have := h'.junctions i
+  fin_cases j <;> grind
 
 /-- For fixed exterior inputs, any two satisfying labels agree on every checked vertex port.
 This includes output-copy slots and unpaired ports whose values are determined by the checks. -/
@@ -115,7 +111,6 @@ theorem CompleteChecks.port_eq {bits bits' : ℕ → Bool}
     (h : CompleteChecks c order rest x bits) (h' : CompleteChecks c order rest x bits')
     (hW : L.wireCount = n + c.size + o) (v : Fin (n + c.size + o + L.count)) (j : Fin 3) :
     bits (3 * v.val + j.val) = bits' (3 * v.val + j.val) := by
-  have hv := v.isLt
   by_cases hin : v.val < n
   · let i : Fin n := ⟨v.val, hin⟩
     fin_cases j
@@ -124,24 +119,20 @@ theorem CompleteChecks.port_eq {bits bits' : ℕ → Bool}
     · exact (h.wire_eq (.input i)).trans (h'.wire_eq (.input i)).symm
   by_cases hg : v.val < n + c.size
   · let g : Fin c.size := ⟨v.val - n, by omega⟩
-    have he : n + g.val = v.val := by dsimp only [g]; omega
-    rw [← he]
+    rw [show v.val = n + g.val by grind]
     by_cases hj : j.val < 2
     · exact h.gate_low_eq h' g ⟨j.val, hj⟩
-    · have hj' : j.val = 2 := by have := j.isLt; omega
-      rw [hj']
+    · rw [show j.val = 2 by omega]
       exact (h.wire_eq (.gate g)).trans (h'.wire_eq (.gate g)).symm
   by_cases ho : v.val < n + c.size + o
   · let out : Fin o := ⟨v.val - (n + c.size), by omega⟩
-    have he : n + c.size + out.val = v.val := by dsimp only [out]; omega
-    rw [← he]
+    rw [show v.val = n + c.size + out.val by grind]
     fin_cases j
     · exact (h.output_eq out).trans (h'.output_eq out).symm
     · exact (h.outputCopy_eq out).trans (h'.outputCopy_eq out).symm
     · exact (h.outputUnused out).trans (h'.outputUnused out).symm
   · let i : Fin L.count := ⟨v.val - (n + c.size + o), by omega⟩
-    have he : L.wireCount + i.val = v.val := by dsimp only [i]; omega
-    rw [← he]
+    rw [show v.val = L.wireCount + i.val by grind]
     exact junction_eq h.toCircuitChecks h'.toCircuitChecks hW i j
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep

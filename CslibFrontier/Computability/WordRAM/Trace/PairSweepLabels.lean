@@ -88,7 +88,6 @@ private theorem labels_input {L : Layout} (order : Fin L.count ≃ CircuitConsum
 private theorem labels_gate {L : Layout} (order : Fin L.count ≃ CircuitConsumer c)
     (x : BitString n) (g : Fin c.size) :
     labels c order x (3 * (n + g.val) + 2) = c.program.trace interpretation x (.gate g) := by
-  have hg := g.isLt
   rw [labels_port c order x _ _ (by decide), portValue, dite_eq_right (by omega),
     dite_eq_left (by omega)]
   simp only [Nat.add_sub_cancel_left, ite_true]
@@ -104,23 +103,18 @@ private theorem labels_operand {L : Layout} (order : Fin L.count ≃ CircuitCons
     (x : BitString n) (g : Fin c.size) (a : Fin (signature.Arity (c.program.lines g).op)) :
     labels c order x (circuitOwner c (.inl ⟨g, a⟩)) =
       c.program.trace interpretation x ((c.program.lines g).wires a) := by
-  have hg := g.isLt
   have ha := a.isLt.trans_le (arity_le_two (c.program.lines g).op)
-  change labels c order x (3 * (n + g.val) + a.val) = _
-  rw [labels_port c order x _ _ (by omega), portValue, dite_eq_right (by omega),
-    dite_eq_left (by omega)]
+  rw [circuitOwner_inl, labels_port c order x _ _ (by omega), portValue, dite_eq_right (by omega),
+    dite_eq_left (by omega), ite_eq_right (by omega)]
   have he (h : n + g.val - n < c.size) : (⟨n + g.val - n, h⟩ : Fin c.size) = g :=
-    Fin.ext (by
-      change n + g.val - n = g.val
-      omega)
-  simp only [ite_eq_right (by omega : a.val ≠ 2), he]
+    Fin.ext (Nat.add_sub_cancel_left ..)
+  simp only [he]
   rw [operandValue, dite_eq_left a.isLt]
 
 private theorem labels_output_port {L : Layout} (order : Fin L.count ≃ CircuitConsumer c)
     (x : BitString n) (j : Fin o) (p : Fin 3) :
     labels c order x (3 * (n + c.size + j.val) + p.val) =
       if p.val = 2 then false else c.eval interpretation x j := by
-  have hj := j.isLt
   rw [labels_port c order x _ _ p.isLt, portValue, dite_eq_right (by omega),
     dite_eq_right (by omega), dite_eq_left (by omega)]
   simp only [Nat.add_sub_cancel_left]
@@ -141,9 +135,8 @@ theorem labels_gate_unused {L : Layout} (order : Fin L.count ≃ CircuitConsumer
     (x : BitString n) (g : Fin c.size) (j : Fin 2)
     (hj : signature.Arity (c.program.lines g).op ≤ j.val) :
     labels c order x (3 * (n + g.val) + j.val) = false := by
-  have hg := g.isLt
-  rw [labels_port c order x _ _ (j.isLt.trans (by decide)), portValue, dite_eq_right (by omega),
-    dite_eq_left (by omega), ite_eq_right (by have := j.isLt; omega)]
+  rw [labels_port c order x _ _ (by omega), portValue, dite_eq_right (by omega),
+    dite_eq_left (by omega), ite_eq_right (by omega)]
   simp only [Nat.add_sub_cancel_left, operandValue, dite_eq_right (Nat.not_lt_of_ge hj)]
 
 /-- The exterior copy port of an output vertex carries the evaluated output. -/
@@ -168,7 +161,6 @@ private theorem labels_receiver {L : Layout} (order : Fin L.count ≃ CircuitCon
 private theorem labels_junction {L : Layout} (order : Fin L.count ≃ CircuitConsumer c)
     (x : BitString n) (hW : L.wireCount = n + c.size + o) (i : Fin L.count) (j : Fin 3) :
     labels c order x (3 * (L.wireCount + i.val) + j.val) = usageValue c order x i := by
-  have hi := i.isLt
   rw [labels_port c order x _ _ j.isLt, portValue, hW, dite_eq_right (by omega),
     dite_eq_right (by omega), dite_eq_right (by omega), dite_eq_left (by omega)]
   simp only [Nat.add_sub_cancel_left]
@@ -182,20 +174,14 @@ private theorem labels_upstream {L : Layout} (order : Fin L.count ≃ CircuitCon
   induction k with
   | zero => exact labels_wire c order x w
   | succ k ih =>
-    let m := circuitConsumerMemory c L order rest
-    change labels c order x (upstream L m w.toNat (k + 1)) = _
-    by_cases h : m (L.useBase + 2 * k) = w.toNat
-    · rw [upstream, ite_eq_left h]
-      let i : Fin L.count := ⟨k, by omega⟩
-      have hi := labels_junction c order x hW i 2
-      have hi' : consumerWire c (order i) = w := by
-        apply Wire.toNat_injective
-        rw [consumerWire_num, ← (circuitConsumerMemory_pair c L order rest i).1]
-        exact h
-      change labels c order x (3 * (L.wireCount + k) + 2) = _ at hi
-      rw [usageValue, hi'] at hi
-      exact hi
-    · rw [upstream, ite_eq_right h]
+    by_cases h : circuitConsumerMemory c L order rest (L.useBase + 2 * k) = w.toNat
+    · let i : Fin L.count := ⟨k, by omega⟩
+      have hi' : consumerWire c (order i) = w := Wire.toNat_injective (by
+        rw [consumerWire_num, ← circuitConsumerMemory_wire c L order rest i]
+        exact h)
+      simpa only [upstream_succ, h, ite_true, usageValue, hi', Fin.val_two] using
+        labels_junction c order x hW i 2
+    · simp only [upstream_succ, h, ite_false]
       exact ih (by omega)
 
 /-- For every assignment to the original inputs, the actual circuit trace gives labels
@@ -203,38 +189,28 @@ satisfying the emitted pair equalities and all literal truth-table checks. -/
 theorem labels_check {L : Layout} (order : Fin L.count ≃ CircuitConsumer c)
     (rest : ℕ → ℕ) (x : BitString n) (hW : L.wireCount = n + c.size + o) :
     CircuitChecks c L order rest x (labels c order x) := by
-  constructor
-  · intro i
-    let m := circuitConsumerMemory c L order rest
-    obtain ⟨hwire, howner⟩ := circuitConsumerMemory_pair c L order rest i
-    change m (L.useBase + 2 * i.val) = _ at hwire
-    change m (L.useBase + 2 * i.val + 1) = _ at howner
-    constructor
-    · change labels c order x (upstream L m (m (L.useBase + 2 * i.val)) i.val) =
-        labels c order x (3 * (L.wireCount + i.val) + 0)
-      rw [hwire, ← consumerWire_num, labels_upstream c order rest x hW i.val i.isLt.le]
-      exact (labels_junction c order x hW i 0).symm
-    · change labels c order x (3 * (L.wireCount + i.val) + 1) =
-        labels c order x (m (L.useBase + 2 * i.val + 1))
-      rw [howner, labels_receiver]
-      exact labels_junction c order x hW i 1
-  · intro i
-    exact ⟨(labels_junction c order x hW i 0).trans (labels_junction c order x hW i 1).symm,
-      (labels_junction c order x hW i 0).trans (labels_junction c order x hW i 2).symm⟩
-  · intro i
-    exact labels_input c order x i 0 (by decide)
-  · intro i
-    change (labels c order x (3 * i.val + 0) == labels c order x (3 * i.val + 2)) = true
-    have h₀ : labels c order x (3 * i.val + 0) = x i := labels_input c order x i 0 (by decide)
-    have h₂ : labels c order x (3 * i.val + 2) = x i := labels_input c order x i 2 (by decide)
-    rw [h₀, h₂]
-    simp
-  · intro g
-    rw [test_gate, beq_iff_eq]
-    change interpretation (c.program.lines g).op (fun a =>
-        labels c order x (circuitOwner c (.inl ⟨g, a⟩))) =
-      labels c order x (3 * (n + g.val) + 2)
-    rw [labels_gate, c.program.trace_gate]
+  refine ⟨fun i => ⟨?_, ?_⟩, fun i => ?_, fun i => labels_input c order x i 0 (by decide),
+    fun i => ?_, fun g => ?_⟩
+  · have hup := labels_upstream c order rest x hW i.val i.isLt.le (consumerWire c (order i))
+    have hnum := consumerWire_num c (order i)
+    have hj : labels c order x (3 * (L.wireCount + i.val)) = usageValue c order x i :=
+      labels_junction c order x hW i 0
+    grind [usageValue]
+  · have hrec := labels_receiver c order x (order i)
+    have hj : labels c order x (3 * (L.wireCount + i.val) + 1) = usageValue c order x i :=
+      labels_junction c order x hW i 1
+    grind [usageValue]
+  · have h0 : labels c order x (3 * (L.wireCount + i.val)) = usageValue c order x i :=
+      labels_junction c order x hW i 0
+    have h1 : labels c order x (3 * (L.wireCount + i.val) + 1) = usageValue c order x i :=
+      labels_junction c order x hW i 1
+    have h2 : labels c order x (3 * (L.wireCount + i.val) + 2) = usageValue c order x i :=
+      labels_junction c order x hW i 2
+    grind
+  · have h0 : labels c order x (3 * i.val) = x i := labels_input c order x i 0 (by decide)
+    have h2 : labels c order x (3 * i.val + 2) = x i := labels_input c order x i 2 (by decide)
+    simp [h0, h2]
+  · simp only [test_gate, Fin.val_two, beq_iff_eq, labels_gate, c.program.trace_gate]
     congr 1
     funext a
     exact labels_operand c order x g a
@@ -244,23 +220,14 @@ private theorem pair_bit_eq_trace {L : Layout} (order : Fin L.count ≃ CircuitC
     (h : CircuitChecks c L order rest x bits) (i : Fin L.count) (j : Fin 4) :
     bits (pairWords L (circuitConsumerMemory c L order rest) i.val j) =
       usageValue c order x i := by
-  let m := circuitConsumerMemory c L order rest
-  have h₃ : bits (pairWords L m i.val 3) = usageValue c order x i := by
-    change bits (m (L.useBase + 2 * i.val + 1)) = _
-    have he := receiving_value L m bits h.pairs h.junctions i
-    have hwire : m (L.useBase + 2 * i.val) = circuitWire c (order i) :=
-      (circuitConsumerMemory_pair c L order rest i).1
-    rw [hwire, ← consumerWire_num, h.wire_eq] at he
-    exact he
-  have h₂ := (h.pairs i).2.trans h₃
-  have he : bits (pairWords L m i.val 1) = bits (pairWords L m i.val 2) := (h.junctions i).1
-  have h₁ := he.trans h₂
-  have h₀ := (h.pairs i).1.trans h₁
-  fin_cases j
-  · exact h₀
-  · exact h₁
-  · exact h₂
-  · exact h₃
+  have hr := receiving_value L _ bits h.pairs h.junctions i
+  have hw := h.wire_eq (consumerWire c (order i))
+  have hnum := consumerWire_num c (order i)
+  have hp := h.pairs i
+  have hj := h.junctions i
+  fin_cases j <;>
+    simp only [Fin.isValue, Fin.zero_eta, Fin.mk_one, Fin.reduceFinMk] <;>
+    grind [usageValue]
 
 /-- All accepted labellings agree with the canonical evaluation on every emitted pair endpoint.
 In particular, each fixed input admits exactly one assignment to the physical matched bits. -/

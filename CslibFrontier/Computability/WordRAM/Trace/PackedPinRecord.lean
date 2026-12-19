@@ -44,7 +44,7 @@ open PackedAddress
 /-- All nine literal record pins are contiguous starting at the first packed field. -/
 theorem pinAddress_add (base n head vertex j : ℕ) :
     pinAddress base n head vertex j = pinAddress base n head vertex 0 + j := by
-  simp [pinAddress, address, Nat.add_assoc]
+  simp [pinAddress, Nat.add_assoc]
 
 open scoped Nat in
 /-- The end of the literal record lies inside the allocated physical checker words. -/
@@ -52,21 +52,13 @@ theorem pinAddress_fits (w base n head count : ℕ) (v : Fin count)
     (hn : 24 ≤ n) (hh : 2 * (head + 1) ≤ n)
     (hf : Fits w (base + (count ⌈/⌉ (n / 24)) * n)) :
     Fits w (pinAddress base n head v.val 0 + 9) := by
-  let cap := n / 24
-  let q := v.val / cap
-  have hcap : 0 < cap := by
-    dsimp [cap]
-    omega
-  have hq : q < count ⌈/⌉ cap := by
-    apply (Nat.div_lt_iff_lt_mul hcap).mpr
-    have h := le_smul_ceilDiv hcap (b := count)
-    exact v.isLt.trans_le (by simpa [Nat.nsmul_eq_mul, Nat.mul_comm] using h)
+  have hcap : 0 < n / 24 := by omega
+  have hq : v.val / (n / 24) < count ⌈/⌉ (n / 24) :=
+    (Nat.div_lt_iff_lt_mul hcap).mpr (v.isLt.trans_le (by
+      simpa [Nat.nsmul_eq_mul, Nat.mul_comm] using le_smul_ceilDiv hcap (b := count)))
   have hmod := Nat.mod_lt v.val hcap
-  have hs : head + 12 * (v.val % cap) + 9 ≤ n := by
-    dsimp [cap] at *
-    omega
   apply hf.of_le
-  change base + q * n + (head + 12 * (v.val % cap) + 0) + 9 ≤ base + (count ⌈/⌉ cap) * n
+  simp only [pinAddress, address_fst, address_snd, Nat.add_zero]
   stride_omega
 
 private abbrev addrBank : Fin 10 ↪ Fin 31 := Fin.castAddEmb 21
@@ -105,20 +97,14 @@ private theorem initial_emit (k : Kind) (base n head vertex : ℕ) (m : ℕ → 
     (packedVertexInitial k base n head vertex m).comap emitBank =
       Emit.vertexInitial k 0 m := by
   ext i : 2
-  · change Fin.append (addressInitial n head vertex m).regs
-      (Fin.append (Emit.vertexInitial k 0 m).regs ![n, base, 0])
-      (Fin.natAdd 10 (Fin.castAdd 3 i)) = (Emit.vertexInitial k 0 m).regs i
-    rw [Fin.append_right, Fin.append_left]
-  · exact congrFun (Emit.vertexInitial_mem k 0 m).symm i
+  · exact (Fin.append_right _ _ (Fin.castAdd 3 i)).trans (Fin.append_left _ _ i)
+  · simp [packedVertexInitial]
 
 private theorem bank_addr_out (i : Fin 10) (j : Fin 31) (hj : 10 ≤ j.val) :
     addrBank i ≠ j := by
   intro he
-  have hv := congrArg Fin.val he
-  change i.val = j.val at hv
+  have hv : i.val = j.val := congrArg Fin.val he
   omega
-
-private theorem emit_addr_val (j : Fin 18) : (emitBank j).val = 10 + j.val := rfl
 
 private def locateData (x : Data 31) (base n processor slot : ℕ) : Data 31 :=
   ((x.set scratch (processor * n)).set scratch (base + processor * n)).set
@@ -130,10 +116,9 @@ private theorem locate_exec (w : ℕ) (x : Data 31) (base n processor slot : ℕ
     (hs : x.regs (addrBank AddressReg.slot) = slot)
     (hf : Fits w (base + processor * n + slot)) :
     Exec w locate x (locateData x base n processor slot) 3 := by
-  have h₀ : Fits w (processor * n) := by fits
-  have h₁ : Fits w (base + processor * n) := by fits
   refine WP.Exact.exec ?_
-  wram_exec [locate, hb, hn, hp, hs, hf, h₀, h₁]
+  wram_exec [locate, hb, hn, hp, hs, hf, (by fits : Fits w (processor * n)),
+    (by fits : Fits w (base + processor * n))]
   rfl
 
 private theorem locate_comap (x : Data 31) (k : Kind) (base n processor slot : ℕ)
@@ -142,9 +127,7 @@ private theorem locate_comap (x : Data 31) (k : Kind) (base n processor slot : �
       Emit.vertexInitial k (base + processor * n + slot) x.mem := by
   have hdisj (j : Fin 18) : emitBank j ≠ scratch := by
     intro he
-    have hv := congrArg Fin.val he
-    rw [emit_addr_val] at hv
-    change 10 + j.val = 30 at hv
+    have hv : 10 + j.val = 30 := congrArg Fin.val he
     omega
   rw [locateData, Data.comap_set emitBank.injective,
     Data.comap_set_of_forall_ne _ _ _ hdisj, Data.comap_set_of_forall_ne _ _ _ hdisj, h,
@@ -164,7 +147,7 @@ theorem packedVertexCode_exec (w : ℕ) (k : Kind) (base n head vertex : ℕ) (m
   have hv : Fits w vertex := by
     have hmul := Nat.mul_le_mul_right (vertex / (n / 24)) (Nat.div_le_self n 24)
     apply hf.of_le
-    change vertex ≤ base + (vertex / (n / 24)) * n + (head + 12 * (vertex % (n / 24)) + 0) + 9
+    simp only [pinAddress, address_fst, address_snd, Nat.add_zero]
     stride_omega
   let x := packedVertexInitial k base n head vertex m
   let q := (address n head vertex 0).1
@@ -174,37 +157,26 @@ theorem packedVertexCode_exec (w : ℕ) (k : Kind) (base n head vertex : ℕ) (m
     hn hh (show 0 < 12 by decide) hv hw
   let y := u.extend addrBank x
   let z := locateData y base n q s
-  have hframe (r : Fin 31) (hr : 10 ≤ r.val) : y.regs r = x.regs r := by
-    exact Function.extend_apply' _ _ _ (fun ⟨j, he⟩ => bank_addr_out j r hr he)
-  have hywidth : y.regs width = n := (hframe width (by decide)).trans rfl
-  have hystart : y.regs start = base := (hframe start (by decide)).trans rfl
-  have hyq : y.regs (addrBank AddressReg.processor) = q :=
-    (addrBank.injective.extend_apply _ _ _).trans hq
-  have hys : y.regs (addrBank AddressReg.slot) = s :=
-    (addrBank.injective.extend_apply _ _ _).trans hs
+  have hframe (r : Fin 31) (hr : 10 ≤ r.val) : y.regs r = x.regs r :=
+    Function.extend_apply' _ _ _ (fun ⟨j, he⟩ => bank_addr_out j r hr he)
   have hymem : y.mem = m := hm
   have hview : y.comap emitBank = Emit.vertexInitial k 0 y.mem := by
     ext j : 2
-    · rw [Data.comap_regs, hframe _ (by
-        rw [emit_addr_val]
-        omega)]
-      rw [hymem]
+    · rw [Data.comap_regs, hframe _ (show 10 ≤ 10 + j.val by omega), hymem]
       exact congrArg (fun d : Data 18 => d.regs j) (initial_emit k base n head vertex m)
-    · exact congrFun (Emit.vertexInitial_mem k 0 y.mem).symm j
-  have hz : z.comap emitBank = Emit.vertexInitial k p m := by
-    have he := locate_comap y k base n q s hview
-    rwa [hymem] at he
+    · simp [y]
   obtain ⟨result, he, htag, hbits, hout⟩ := Emit.vertexCode_exec w k p m hmask hf
   have h₁ : ExecWithin w (pinCode.rename addrBank) x y 5 :=
-    ExecWithin.rename addrBank.injective (by
-      rw [initial_addr]
-      exact hu.within)
-  have h₂ := (locate_exec w y base n q s hystart hywidth hyq hys
-    (hf.of_le (by
-      change p ≤ p + 9
-      omega))).within
+    ExecWithin.rename addrBank.injective (initial_addr k base n head vertex m ▸ hu.within)
+  have h₂ := (locate_exec w y base n q s ((hframe start (by decide)).trans rfl)
+    ((hframe width (by decide)).trans rfl) ((addrBank.injective.extend_apply _ _ _).trans hq)
+    ((addrBank.injective.extend_apply _ _ _).trans hs)
+    (by fits [show base + q * n + s = pinAddress base n head vertex 0 from rfl])).within
+  have hz : z.comap emitBank = Emit.vertexInitial k p m := by
+    have hloc := locate_comap y k base n q s hview
+    rwa [hymem] at hloc
   have h₃ : ExecWithin w (Emit.vertexCode.rename emitBank) z (result.extend emitBank z) 80 :=
-    ExecWithin.rename emitBank.injective (by rwa [hz])
+    ExecWithin.rename emitBank.injective (hz.symm ▸ he)
   refine ⟨result.extend emitBank z, h₁.seq (h₂.seq h₃), htag, fun j => ?_, hout⟩
   rw [pinAddress_add, ← Nat.add_assoc]
   exact hbits j

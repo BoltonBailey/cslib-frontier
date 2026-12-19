@@ -36,21 +36,13 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.PairSweep
 open Turing.MultiTapeTM Turing.MultiTapeTM.Universal Jobs
 open scoped Nat
 
-private theorem upstream_prefix_lt (L : Layout) (m : ℕ → ℕ) (w k : ℕ)
-    (hw : w < L.wireCount) :
-    upstream L m w k < 3 * (L.wireCount + k) := by
-  rcases upstream_last L m w k with ⟨he, _⟩ | ⟨z, hz, _, he, _⟩ <;> rw [he] <;> omega
-
 private theorem upstream_injective_at (L : Layout) (m : ℕ → ℕ) (k : ℕ) :
     Function.Injective (fun w : Fin L.wireCount => upstream L m w.val k) := by
   intro w v he
-  change upstream L m w.val k = upstream L m v.val k at he
-  have hw := w.isLt
-  have hv := v.isLt
+  dsimp only at he
   apply Fin.ext
   rcases upstream_last L m w.val k with ⟨ha, _⟩ | ⟨i, hi, hwi, ha, _⟩ <;>
-    rcases upstream_last L m v.val k with ⟨hb, _⟩ | ⟨j, hj, hvj, hb, _⟩ <;>
-    rw [ha, hb] at he
+    rcases upstream_last L m v.val k with ⟨hb, _⟩ | ⟨j, hj, hvj, hb, _⟩
   · omega
   · omega
   · omega
@@ -63,41 +55,24 @@ private theorem unmatched_prefix (L : Layout) (m : ℕ → ℕ) (h : ConsumerTab
     (∀ i < k, upstream L m (m (L.useBase + 2 * i)) i ≠ 3 * v + 2) ↔
       ∃ w : Fin L.wireCount, upstream L m w.val k = 3 * v + 2 := by
   induction k generalizing v with
-  | zero =>
-    constructor
-    · intro _
-      exact ⟨⟨v, by omega⟩, rfl⟩
-    · intro _ i hi
-      omega
+  | zero => exact ⟨fun _ => ⟨⟨v, by omega⟩, rfl⟩, fun _ _ hi => by omega⟩
   | succ k ih =>
     let w : Fin L.wireCount := ⟨m (L.useBase + 2 * k), h.wire k (by omega)⟩
     by_cases hnew : v = L.wireCount + k
     · subst v
-      constructor
-      · intro _
-        exact ⟨w, ite_eq_left (rfl : m (L.useBase + 2 * k) = w.val)⟩
-      · intro _ i hi he
-        have hb := upstream_prefix_lt L m (m (L.useBase + 2 * i)) i (h.wire i (by omega))
-        omega
-    · have hprev : v < L.wireCount + k := by omega
-      have hfresh : 3 * (L.wireCount + k) + 2 ≠ 3 * v + 2 := by omega
-      constructor
+      refine ⟨fun _ => ⟨w, by grind⟩, fun _ i hi he => ?_⟩
+      have := h.wire i (by omega)
+      grind
+    · constructor
       · intro hopen
-        obtain ⟨z, hz⟩ := (ih v (by omega) hprev).mp fun i hi => hopen i (by omega)
-        have hdiff : m (L.useBase + 2 * k) ≠ z.val := by
-          intro he
-          apply hopen k (by omega)
-          rwa [he]
-        refine ⟨z, ?_⟩
-        simpa only [upstream, ite_eq_right hdiff] using hz
+        obtain ⟨z, hz⟩ := (ih v (by omega) (by omega)).mp fun i hi => hopen i (by omega)
+        have hdiff : m (L.useBase + 2 * k) ≠ z.val := fun he => hopen k (by omega) (he ▸ hz)
+        exact ⟨z, by grind⟩
       · rintro ⟨z, hz⟩ i hi
-        have hdiff : m (L.useBase + 2 * k) ≠ z.val := by
-          intro he
-          exact hfresh (by simpa only [upstream, ite_eq_left he] using hz)
-        have hp : upstream L m z.val k = 3 * v + 2 := by
-          simpa only [upstream, ite_eq_right hdiff] using hz
+        have hdiff : m (L.useBase + 2 * k) ≠ z.val := by grind
+        have hp : upstream L m z.val k = 3 * v + 2 := by grind
         by_cases hlt : i < k
-        · exact (ih v (by omega) hprev).mpr ⟨z, hp⟩ i hlt
+        · exact (ih v (by omega) (by omega)).mpr ⟨z, hp⟩ i hlt
         · have hei : i = k := by omega
           subst i
           intro he
@@ -107,10 +82,11 @@ private theorem unmatched_prefix (L : Layout) (m : ℕ → ℕ) (h : ConsumerTab
 /-- Read the distinct final upstream ports in their original wire order. -/
 def terminalFanoutPorts (L : Layout) (m : ℕ → ℕ) :
     Fin L.wireCount ↪ Fin (3 * (L.wireCount + L.count)) where
-  toFun w := ⟨upstream L m w.val L.count, upstream_prefix_lt L m w.val L.count w.isLt⟩
+  toFun w := ⟨upstream L m w.val L.count, upstream_lt L m w.val L.count w.isLt⟩
   inj' _ _ he := upstream_injective_at L m L.count (congrArg Fin.val he)
 
 /-- The surviving port of each wire is the corresponding entry of the final upstream table. -/
+@[local grind =]
 theorem terminalFanoutPorts_val (L : Layout) (m : ℕ → ℕ) (w : Fin L.wireCount) :
     (terminalFanoutPorts L m w).val = upstream L m w.val L.count := by rfl
 
@@ -119,33 +95,18 @@ theorem unmatched_third_port_iff (L : Layout) (m : ℕ → ℕ) (h : ConsumerTab
     (v : Fin (L.wireCount + L.count)) :
     (∀ p, (matchedPorts L m h p).val ≠ 3 * v.val + 2) ↔
       ∃ w : Fin L.wireCount, (terminalFanoutPorts L m w).val = 3 * v.val + 2 := by
-  rw [show (∃ w : Fin L.wireCount, (terminalFanoutPorts L m w).val = 3 * v.val + 2) ↔
-      ∃ w : Fin L.wireCount, upstream L m w.val L.count = 3 * v.val + 2 from Iff.rfl]
-  rw [← unmatched_prefix L m h L.count v.val (Nat.le_refl _) v.isLt]
-  constructor
-  · intro hp i hi
-    have ht := hp (⟨i, hi⟩, 0)
-    rw [matchedPorts_val] at ht
-    exact ht
-  · rintro hu ⟨i, j⟩
-    have hi := i.isLt
-    rw [matchedPorts_val]
-    fin_cases j
-    · exact hu i.val hi
-    · change 3 * (L.wireCount + i.val) ≠ 3 * v.val + 2
-      omega
-    · change 3 * (L.wireCount + i.val) + 1 ≠ 3 * v.val + 2
-      omega
-    · have ho := h.inputPort i.val hi
-      change m (L.useBase + 2 * i.val + 1) ≠ 3 * v.val + 2
-      omega
+  simp only [terminalFanoutPorts_val, ← unmatched_prefix L m h L.count v.val le_rfl v.isLt]
+  refine ⟨fun hp i hi => by simpa using hp (⟨i, hi⟩, 0), fun hu ⟨i, j⟩ => ?_⟩
+  have := h.inputPort i.val i.isLt
+  have := hu i.val i.isLt
+  fin_cases j <;> grind
 
 /-- The terminal third port carries its original wire's bit. This uses only the
 emitted pair equations and the junction truth tables, including for unused wires. -/
 theorem terminalFanoutPorts_bit (L : Layout) (m : ℕ → ℕ) (bits : ℕ → Bool)
     (hp : PairRelations L m bits) (hj : JunctionRelations L bits) (w : Fin L.wireCount) :
     bits (terminalFanoutPorts L m w).val = bits (3 * w.val + 2) :=
-  junctions_copy L m bits hp hj w.val L.count (Nat.le_refl _)
+  junctions_copy L m bits hp hj w.val L.count le_rfl
 
 /-- The terminal table's unmatched ports in the native checker rectangle's numbering. -/
 @[expose]
@@ -166,28 +127,19 @@ theorem packed_unmatched_third_port_iff (L : Layout) (m : ℕ → ℕ) (h : Cons
     ∃ w : Fin L.wireCount,
       packedTerminalFanoutPorts L m program n hn hh w =
         packedIncidenceSlot program n _ hn hh (v, 2) := by
-  let place := packedIncidenceSlot program n (L.wireCount + L.count) hn hh
-  let index := rawCoordinates (L.wireCount + L.count)
-  let p := index.symm (v, 2)
-  have hp : p.val = 3 * v.val + 2 := by
-    have h := rawCoordinates_val (L.wireCount + L.count) p
-    change 3 * (index p).1.val + (index p).2.val = p.val at h
-    rw [show index p = (v, 2) from index.apply_symm_apply (v, 2)] at h
-    exact h.symm
+  have hp : ((rawCoordinates (L.wireCount + L.count)).symm (v, 2)).val = 3 * v.val + 2 := by
+    have hval := rawCoordinates_val (L.wireCount + L.count)
+      ((rawCoordinates (L.wireCount + L.count)).symm (v, 2))
+    simpa only [Equiv.apply_symm_apply, Fin.val_two] using hval.symm
   have he (q : Fin (3 * (L.wireCount + L.count))) :
-      place (index q) = place (v, 2) ↔ q.val = 3 * v.val + 2 := by
-    rw [← hp]
-    constructor
-    · intro h
-      apply congrArg Fin.val
-      exact index.injective ((place.injective h).trans (index.apply_symm_apply _).symm)
-    · intro h
-      rw [Fin.ext h]
-      exact congrArg place (index.apply_symm_apply _)
-  exact (show (¬ ∃ p, place (index (matchedPorts L m h p)) = place (v, 2)) ↔
-      ∃ w : Fin L.wireCount, place (index (terminalFanoutPorts L m w)) = place (v, 2) from by
-    simp only [he, not_exists]
-    exact unmatched_third_port_iff L m h v)
+      packedIncidenceSlot program n (L.wireCount + L.count) hn hh
+        (rawCoordinates (L.wireCount + L.count) q) =
+      packedIncidenceSlot program n (L.wireCount + L.count) hn hh (v, 2) ↔
+        q.val = 3 * v.val + 2 := by
+    rw [← hp, (packedIncidenceSlot ..).injective.eq_iff, ← Equiv.eq_symm_apply, Fin.ext_iff]
+  simpa only [Set.mem_range, matchedPackedPorts, packedTerminalFanoutPorts,
+    Function.Embedding.trans_apply, Equiv.coe_toEmbedding, he, not_exists] using
+    unmatched_third_port_iff L m h v
 
 /-- Every terminal table entry occupies the third port of its last vertex. -/
 theorem packedTerminalFanoutPorts_third (L : Layout) (m : ℕ → ℕ) (program : Desc)
@@ -196,21 +148,9 @@ theorem packedTerminalFanoutPorts_third (L : Layout) (m : ℕ → ℕ) (program 
     ∃ v : Fin (L.wireCount + L.count),
       packedTerminalFanoutPorts L m program n hn hh w =
         packedIncidenceSlot program n _ hn hh (v, 2) := by
-  let a := terminalFanoutPorts L m w
-  let q := rawCoordinates (L.wireCount + L.count) a
-  have hval : 3 * q.1.val + q.2.val = a.val := rawCoordinates_val _ _
-  have hmod : a.val % 3 = 2 := by
-    rw [terminalFanoutPorts_val]
-    exact (upstream_bound L m w.val L.count w.isLt le_rfl).2
-  have hthird : q.2 = 2 := by
-    apply Fin.ext
-    have hj := q.2.isLt
-    change q.2.val = 2
-    omega
-  refine ⟨q.1, ?_⟩
-  change packedIncidenceSlot program n _ hn hh q =
-    packedIncidenceSlot program n _ hn hh (q.1, 2)
-  rw [← hthird]
+  let q := rawCoordinates (L.wireCount + L.count) (terminalFanoutPorts L m w)
+  have hthird : q.2 = 2 := Fin.ext (by grind)
+  exact ⟨q.1, congrArg (packedIncidenceSlot program n _ hn hh) (Prod.ext rfl hthird)⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep
 

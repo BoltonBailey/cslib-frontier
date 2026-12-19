@@ -49,10 +49,25 @@ variable {n m : ℕ} (c : Circuit signature n m)
   | .inl ⟨g, a⟩ => ((c.program.lines g).wires a).toNat
   | .inr o => (c.outputs o).toNat
 
+/-- Wire index of a gate-argument consumer. -/
+@[simp, scoped grind =]
+theorem circuitWire_inl (g : Fin c.size) (a : Fin (signature.Arity (c.program.lines g).op)) :
+    circuitWire c (.inl ⟨g, a⟩) = ((c.program.lines g).wires a).toNat := rfl
+
 /-- The raw receiving port of a gate argument or a designated output vertex. -/
 @[expose] def circuitOwner : CircuitConsumer c → ℕ
   | .inl ⟨g, a⟩ => 3 * (n + g.val) + a.val
   | .inr o => 3 * (n + c.size + o.val)
+
+/-- Receiving port of a gate-argument consumer. -/
+@[simp, scoped grind =]
+theorem circuitOwner_inl (g : Fin c.size) (a : Fin (signature.Arity (c.program.lines g).op)) :
+    circuitOwner c (.inl ⟨g, a⟩) = 3 * (n + g.val) + a.val := rfl
+
+/-- Receiving port of a designated-output consumer. -/
+@[simp, scoped grind =]
+theorem circuitOwner_inr (o : Fin m) :
+    circuitOwner c (.inr o) = 3 * (n + c.size + o.val) := rfl
 
 private theorem circuitWire_lt (a : CircuitConsumer c) :
     circuitWire c a < n + c.size + m := by
@@ -63,44 +78,28 @@ private theorem circuitWire_lt (a : CircuitConsumer c) :
 private theorem circuitOwner_lt (a : CircuitConsumer c) :
     circuitOwner c a < 3 * (n + c.size + m) := by
   rcases a with ⟨g, a⟩ | o
-  · have h := a.isLt.trans_le (arity_le_two (c.program.lines g).op)
-    have hg := g.isLt
-    change 3 * (n + g.val) + a.val < _
-    omega
-  · have h := o.isLt
-    change 3 * (n + c.size + o.val) < _
-    omega
+  · have := arity_le_two (c.program.lines g).op
+    grind
+  · grind
 
 private theorem circuitOwner_port (a : CircuitConsumer c) : circuitOwner c a % 3 < 2 := by
   rcases a with ⟨g, a⟩ | o
-  · have h := a.isLt.trans_le (arity_le_two (c.program.lines g).op)
-    change (3 * (n + g.val) + a.val) % 3 < _
-    omega
-  · change (3 * (n + c.size + o.val)) % 3 < _
-    omega
+  · have := arity_le_two (c.program.lines g).op
+    grind
+  · grind
 
 private theorem circuitOwner_injective : Function.Injective (circuitOwner c) := by
   rintro (⟨g, a⟩ | o) (⟨g', a'⟩ | o') he
-  · have ha := a.isLt.trans_le (arity_le_two (c.program.lines g).op)
-    have ha' := a'.isLt.trans_le (arity_le_two (c.program.lines g').op)
-    change 3 * (n + g.val) + a.val = 3 * (n + g'.val) + a'.val at he
-    have hg : g = g' := Fin.ext (by omega)
+  · have := arity_le_two (c.program.lines g).op
+    have := arity_le_two (c.program.lines g').op
+    have hg : g = g' := Fin.ext (by grind)
     subst g'
-    have hv : a.val = a'.val := by omega
-    have h : a = a' := Fin.ext hv
-    subst a'
-    rfl
-  · have ha := a.isLt.trans_le (arity_le_two (c.program.lines g).op)
-    have hg := g.isLt
-    change 3 * (n + g.val) + a.val = 3 * (n + c.size + o'.val) at he
-    omega
-  · have ha' := a'.isLt.trans_le (arity_le_two (c.program.lines g').op)
-    have hg := g'.isLt
-    change 3 * (n + c.size + o.val) = 3 * (n + g'.val) + a'.val at he
-    omega
-  · change 3 * (n + c.size + o.val) = 3 * (n + c.size + o'.val) at he
-    have hv : o.val = o'.val := by omega
-    rw [Fin.ext hv]
+    exact congrArg (Sum.inl ∘ Sigma.mk g) (Fin.ext (by grind))
+  · have := arity_le_two (c.program.lines g).op
+    grind
+  · have := arity_le_two (c.program.lines g').op
+    grind
+  · exact congrArg Sum.inr (Fin.ext (by grind))
 
 /-- The consumer matrix is linear in the checked circuit's number of gates and outputs. -/
 theorem card_circuitConsumer_le : Fintype.card (CircuitConsumer c) ≤ 2 * c.size + m := by
@@ -121,46 +120,48 @@ theorem card_circuitConsumer_le : Fintype.card (CircuitConsumer c) ≤ 2 * c.siz
     if (a - L.useBase) % 2 = 0 then circuitWire c x else circuitOwner c x
   else rest a
 
+/-- The first word of ordered row `i` holds the consumer's source wire. -/
+@[simp, scoped grind =]
+theorem circuitConsumerMemory_wire (L : Layout) (order : Fin L.count ≃ CircuitConsumer c)
+    (rest : ℕ → ℕ) (i : Fin L.count) :
+    circuitConsumerMemory c L order rest (L.useBase + 2 * i.val) = circuitWire c (order i) := by
+  unfold circuitConsumerMemory
+  rw [dite_eq_left (by omega)]
+  have hi : (⟨(L.useBase + 2 * i.val - L.useBase) / 2, by omega⟩ : Fin L.count) = i :=
+    Fin.ext (by grind)
+  simp only [hi, ite_eq_left (by omega : (L.useBase + 2 * i.val - L.useBase) % 2 = 0)]
+
+/-- The second word of ordered row `i` holds the consumer's receiving port. -/
+@[simp, scoped grind =]
+theorem circuitConsumerMemory_owner (L : Layout) (order : Fin L.count ≃ CircuitConsumer c)
+    (rest : ℕ → ℕ) (i : Fin L.count) :
+    circuitConsumerMemory c L order rest (L.useBase + 2 * i.val + 1) =
+      circuitOwner c (order i) := by
+  unfold circuitConsumerMemory
+  rw [dite_eq_left (by omega)]
+  have hi : (⟨(L.useBase + 2 * i.val + 1 - L.useBase) / 2, by omega⟩ : Fin L.count) = i :=
+    Fin.ext (by grind)
+  simp only [hi, ite_eq_right (by omega : ¬(L.useBase + 2 * i.val + 1 - L.useBase) % 2 = 0)]
+
 /-- Each ordered row points to its actual argument or designated output and its receiving port. -/
 theorem circuitConsumerMemory_pair (L : Layout) (order : Fin L.count ≃ CircuitConsumer c)
     (rest : ℕ → ℕ) (i : Fin L.count) :
     circuitConsumerMemory c L order rest (L.useBase + 2 * i.val) = circuitWire c (order i) ∧
       circuitConsumerMemory c L order rest (L.useBase + 2 * i.val + 1) =
-        circuitOwner c (order i) := by
-  have hi := i.isLt
-  have h₀ : L.useBase + 2 * i.val - L.useBase = 2 * i.val := by omega
-  have h₁ : L.useBase + 2 * i.val + 1 - L.useBase = 2 * i.val + 1 := by omega
-  have p₀ : 2 * i.val % 2 = 0 := by omega
-  have v₀ : (2 * i.val) / 2 = i.val := by omega
-  have v₁ : (2 * i.val + 1) / 2 = i.val := by omega
-  constructor
-  · unfold circuitConsumerMemory
-    rw [dite_eq_left (by omega)]
-    dsimp only
-    simp [h₀, p₀, v₀]
-  · unfold circuitConsumerMemory
-    rw [dite_eq_left (by omega)]
-    dsimp only
-    simp [h₁, v₁]
+        circuitOwner c (order i) :=
+  ⟨circuitConsumerMemory_wire c L order rest i, circuitConsumerMemory_owner c L order rest i⟩
 
 /-- A circuit's ordered argument and output records meet the bounded matching contract. -/
 theorem circuitConsumerMemory_valid (L : Layout) (order : Fin L.count ≃ CircuitConsumer c)
     (rest : ℕ → ℕ) (hW : n + c.size + m ≤ L.wireCount) :
     ConsumerTable L (circuitConsumerMemory c L order rest) := by
-  constructor
-  · intro i hi
-    rw [(circuitConsumerMemory_pair c L order rest ⟨i, hi⟩).1]
-    exact (circuitWire_lt c _).trans_le hW
-  · intro i hi
-    rw [(circuitConsumerMemory_pair c L order rest ⟨i, hi⟩).2]
-    exact (circuitOwner_lt c _).trans_le (Nat.mul_le_mul_left 3 hW)
-  · intro i hi
-    rw [(circuitConsumerMemory_pair c L order rest ⟨i, hi⟩).2]
-    exact circuitOwner_port c _
-  · intro i j h
-    dsimp only at h
-    rw [(circuitConsumerMemory_pair c L order rest i).2,
-      (circuitConsumerMemory_pair c L order rest j).2] at h
+  refine ⟨fun i hi => ?_, fun i hi => ?_, fun i hi => ?_, fun i j h => ?_⟩
+  · simpa only [circuitConsumerMemory_wire c L order rest ⟨i, hi⟩] using
+      (circuitWire_lt c _).trans_le hW
+  · simpa only [circuitConsumerMemory_owner c L order rest ⟨i, hi⟩] using
+      (circuitOwner_lt c _).trans_le (Nat.mul_le_mul_left 3 hW)
+  · simpa only [circuitConsumerMemory_owner c L order rest ⟨i, hi⟩] using circuitOwner_port c _
+  · simp only [circuitConsumerMemory_owner] at h
     exact order.injective (circuitOwner_injective c h)
 
 /-- Native pair generation from the circuit's literal ordered argument and output records,
@@ -187,6 +188,6 @@ theorem initializedCode_circuit_terminal (w : ℕ) (L : Layout)
   have hcard : L.count = Fintype.card (CircuitConsumer c) := by
     simpa only [Fintype.card_fin] using Fintype.card_congr order
   have hbound := card_circuitConsumer_le c
-  refine ⟨result, hr.within.mono (by omega), hframe, ht, hmatching⟩
+  exact ⟨result, hr.within.mono (by omega), hframe, ht, hmatching⟩
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep

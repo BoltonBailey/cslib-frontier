@@ -67,27 +67,16 @@ private theorem gateConsumers_gate {g j : Fin c.size}
 
 /-- No consumer occurs twice in the canonical order. -/
 theorem nodup_orderedConsumers : (orderedConsumers c).Nodup := by
-  have hg : ((List.finRange c.size).flatMap (gateConsumers c)).Nodup := by
-    apply List.nodup_flatMap.mpr
-    refine ⟨?_, (List.nodup_finRange _).imp ?_⟩
-    · intro g _
-      exact List.nodup_ofFn_ofInjective (fun a b h => by
-        have hs := Sum.inl.inj h
-        cases hs
-        rfl)
-    · intro a b hab
-      apply List.disjoint_left.mpr
-      intro p ha hb
-      obtain ⟨x, rfl⟩ := List.mem_ofFn.mp ha
-      exact hab (gateConsumers_gate c hb)
-  apply List.nodup_append'.mpr
-  refine ⟨hg, List.nodup_ofFn_ofInjective Sum.inr_injective, ?_⟩
-  apply List.disjoint_left.mpr
-  intro p ha hb
-  obtain ⟨g, _, hg⟩ := List.mem_flatMap.mp ha
-  obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hg
-  obtain ⟨j, hj⟩ := List.mem_ofFn.mp hb
-  cases hj
+  refine List.nodup_append'.mpr ⟨List.nodup_flatMap.mpr ⟨fun g _ =>
+    List.nodup_ofFn_ofInjective (fun _ _ h => eq_of_heq (Sigma.mk.inj (Sum.inl.inj h)).2),
+    (List.nodup_finRange _).imp fun {a b} hab => List.disjoint_left.mpr fun p ha hb => by
+      obtain ⟨_, rfl⟩ := List.mem_ofFn.mp ha
+      exact hab (gateConsumers_gate c hb)⟩,
+    List.nodup_ofFn_ofInjective Sum.inr_injective, List.disjoint_left.mpr fun p ha hb => by
+      obtain ⟨_, _, hg⟩ := List.mem_flatMap.mp ha
+      obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hg
+      obtain ⟨_, hj⟩ := List.mem_ofFn.mp hb
+      cases hj⟩
 
 /-- Every consumer occurs in the canonical order. -/
 theorem mem_orderedConsumers (e : CircuitConsumer c) : e ∈ orderedConsumers c := by
@@ -113,6 +102,11 @@ theorem length_orderedConsumers_le : (orderedConsumers c).length ≤ 2 * c.size 
   let vertices := n + c.size + o
   let table := base + 2 * count
   ⟨base, table, table + vertices, vertices, count⟩
+
+/-- The wire count of `consumerLayout` is the total number of inputs, gates, and outputs. -/
+@[simp]
+theorem consumerLayout_wireCount (base : ℕ) :
+    (consumerLayout c base).wireCount = n + c.size + o := rfl
 
 /-- The packed pair output immediately follows the raw pair tape. -/
 @[expose] def packedPairBase (base : ℕ) : ℕ :=
@@ -142,9 +136,9 @@ the capacity is zero, so the formal quotient is zero and does not describe a pac
 /-- The packed checker region has linear bit volume, including the final partial word. -/
 theorem checkerWordCount_volume (width : ℕ) (h : 24 ≤ width) :
     checkerWordCount c width * width ≤ 47 * (n + 3 * c.size + 2 * o + width) := by
-  apply (Jobs.packed_allocation_le (checkerVertexCount c) width h).trans
-  unfold checkerVertexCount
   have := length_orderedConsumers_le c
-  omega
+  exact (Jobs.packed_allocation_le (checkerVertexCount c) width h).trans (by
+    unfold checkerVertexCount
+    omega)
 
 end Cslib.WordRAM.RegisterTrace.Compiler.PairSweep
