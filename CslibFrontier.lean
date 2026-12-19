@@ -4448,6 +4448,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ClosedSubgroup
 public import CslibFrontier.Foundations.Geometry.Polyhedra.FaceGraph
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.CopyParity
 public import CslibFrontier.Computability.WordRAM.Realization.Loop
+public import CslibFrontier.Crypto.Primitives.BlockCipher.Cryptanalysis.WideTrail
 public import CslibFrontier.Crypto.Computational.PedersenCommitment.Concrete
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridgePolyTime.Core
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.VertexSectors
@@ -7290,6 +7291,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.ChebotarevDFT.TaoUn
 public import CslibFrontier.Computability.Complexity.Problems.SubsetSum.Unary
 public import CslibFrontier.Foundations.BooleanAnalysis.StandardMonomials
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Reindex
+public import CslibFrontier.Crypto.Primitives.BlockCipher.Cryptanalysis.DifferentialLinear
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Deterministic
 public import CslibFrontier.Crypto.Computational.SIS.Hermite.Concrete
 public import CslibFrontier.Logics.Propositional.Pigeonhole
