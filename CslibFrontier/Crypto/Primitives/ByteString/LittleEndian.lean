@@ -26,6 +26,8 @@ derived directly from Mathlib's `finFunctionFinEquiv` at base `2 ^ 8`.
 * `Cslib.Crypto.fixedBytesToNatLE`: decode a `k`-byte little-endian string into `[0, 2 ^ (8 * k))`.
 * `Cslib.Crypto.bytesToNatLE`: decode a variable-length byte list as a little-endian unsigned
   integer (little-endian counterpart of `Cslib.Crypto.os2ip`).
+* `Cslib.Crypto.natToBytesLE`: encode the low `8 * len` bits of a natural number as `len`
+  little-endian bytes in a `List Byte`.
 
 ## Main results
 
@@ -38,6 +40,10 @@ derived directly from Mathlib's `finFunctionFinEquiv` at base `2 ^ 8`.
 * `Cslib.Crypto.bytesToNatLE_lt_pow`, `Cslib.Crypto.bytesToNatLE_append`,
   `Cslib.Crypto.bytesToNatLE_toList`: range bound, concatenation splitting, and agreement with
   `fixedBytesToNatLE` on `FixedBytes.toList`.
+* `Cslib.Crypto.length_natToBytesLE`, `Cslib.Crypto.bytesToNatLE_natToBytesLE`,
+  `Cslib.Crypto.natToBytesLE_bytesToNatLE`, `Cslib.Crypto.bytesToNatLE_injective_of_length_eq`:
+  length, two-sided round-trip, and equal-length injectivity laws for variable-length little-endian
+  byte codecs.
 -/
 
 public section
@@ -146,12 +152,63 @@ scoped grind_pattern bytesToNatLE_lt_pow => bytesToNatLE bs
       rw [Nat.mul_add, Nat.mul_one, Nat.pow_add]
     rw [hpow, ← Nat.mul_assoc, Nat.mul_comm 256, Nat.mul_assoc, Nat.mul_comm (2 ^ (8 * i.val)) 256]
 
+/-- Encode the low `8 * len` bits of a natural number as `len` little-endian bytes. -/
+@[expose] def natToBytesLE : ℕ → ℕ → List Byte
+  | 0, _ => []
+  | k + 1, n => ⟨n % 256, Nat.mod_lt _ (by decide)⟩ :: natToBytesLE k (n / 256)
+
+/-- `natToBytesLE len n` has exact length `len`. -/
+@[simp, scoped grind =] theorem length_natToBytesLE (len n : ℕ) :
+    (natToBytesLE len n).length = len := by
+  induction len generalizing n with
+  | zero => rfl
+  | succ k ih => simp [natToBytesLE, ih]
+
+/-- Decoding `natToBytesLE len n` recovers `n % 256 ^ len`. -/
+@[simp, scoped grind =] theorem bytesToNatLE_natToBytesLE (len n : ℕ) :
+    bytesToNatLE (natToBytesLE len n) = n % 256 ^ len := by
+  induction len generalizing n with
+  | zero => simp [natToBytesLE, Nat.mod_one]
+  | succ k ih =>
+    simp only [natToBytesLE, bytesToNatLE_cons, ih]
+    rw [Nat.pow_succ']
+    have h1 := Nat.div_add_mod (n % (256 * 256 ^ k)) 256
+    have h2 : n % (256 * 256 ^ k) / 256 = n / 256 % 256 ^ k := by
+      rw [Nat.mul_comm]
+      exact Nat.mod_mul_left_div_self n 256 (256 ^ k)
+    have h3 : n % (256 * 256 ^ k) % 256 = n % 256 :=
+      Nat.mod_mod_of_dvd n (dvd_mul_right 256 _)
+    omega
+
+/-- Encoding `bytesToNatLE bs` at width `bs.length` recovers `bs`. -/
+@[simp, scoped grind =] theorem natToBytesLE_bytesToNatLE (bs : List Byte) :
+    natToBytesLE bs.length (bytesToNatLE bs) = bs := by
+  induction bs with
+  | nil => rfl
+  | cons b bs ih =>
+    have hb : b.val < 256 := b.isLt
+    simp only [List.length_cons, bytesToNatLE_cons, natToBytesLE, List.cons.injEq]
+    refine ⟨Fin.ext ?_, ?_⟩
+    · simp only [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hb]
+    · rw [Nat.add_mul_div_left _ _ (by decide : 0 < 256), Nat.div_eq_of_lt hb, Nat.zero_add]
+      exact ih
+
+/-- `bytesToNatLE` is injective on equal-length byte lists. -/
+theorem bytesToNatLE_injective_of_length_eq {xs ys : List Byte}
+    (hlen : xs.length = ys.length) (h : bytesToNatLE xs = bytesToNatLE ys) :
+    xs = ys := by
+  have hx := natToBytesLE_bytesToNatLE xs
+  have hy := natToBytesLE_bytesToNatLE ys
+  rw [hlen, h] at hx
+  exact hx.symm.trans hy
+
 private example :
     natToFixedBytesLE 2 0x1234 ⟨0, by decide⟩ = 0x34 ∧
     natToFixedBytesLE 2 0x1234 ⟨1, by decide⟩ = 0x12 ∧
     fixedBytesToNatLE (natToFixedBytesLE 2 0x1234) = 0x1234 ∧
     natToFixedBytesLE 2 (2 ^ 16) = natToFixedBytesLE 2 0 ∧
-    bytesToNatLE [0x34, 0x12] = 0x1234 := by
+    bytesToNatLE [0x34, 0x12] = 0x1234 ∧
+    natToBytesLE 2 0x1234 = [0x34, 0x12] := by
   decide
 
 end Cslib.Crypto
