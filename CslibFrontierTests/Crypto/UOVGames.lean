@@ -11,7 +11,7 @@ import CslibFrontier.Crypto.Protocols.UOV.Attacks
 import CslibFrontier.Crypto.Protocols.UOV.BlockKey
 import CslibFrontier.Crypto.Protocols.UOV.Field
 import CslibFrontier.Crypto.Protocols.UOV.Games
-import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField.Native
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Native.GF256
 import Mathlib.Algebra.Field.ZMod
 
 set_option linter.privateModule false

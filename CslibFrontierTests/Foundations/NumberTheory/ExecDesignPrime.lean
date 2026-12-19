@@ -8,10 +8,10 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Foundations.NumberTheory.ExecDesignPrime
+import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ExecDesignPrime
 
 /-!
-# Witness tests for `CslibFrontier.Foundations.NumberTheory.ExecDesignPrime`
+# Witness tests for `CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ExecDesignPrime`
 
 Ordinary-`import` `module`-client checks (never `import all`) covering:
 1. Concrete evaluations of `execDesignPrime` at boundary and prime-gap inputs

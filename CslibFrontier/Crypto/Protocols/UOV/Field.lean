@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
-import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField.Native
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Native.GF256
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 
 /-!

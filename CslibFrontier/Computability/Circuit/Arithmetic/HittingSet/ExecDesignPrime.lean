@@ -21,10 +21,8 @@ Provides the executable trial-division search `Cslib.Circuits.Arithmetic.execDes
 exact equality with `Cslib.Circuits.Arithmetic.designPrime`, and its unary polynomial-time
 certificate on multi-tape Turing machines (`Turing.MultiTapeTM.ComputableInPolyTime`).
 
-Hosting this elementary number-theoretic routine in a pure `[R0]` leaf under
-`Foundations/NumberTheory` decouples non-separation consumers (such as uniform `BPP`
-reconstruction and Nisan's `AC⁰` PRG) from the arithmetic circuit-separation import closure of
-`CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.UniformKI`.
+The search imports the design parameters from `NWDesign`. Clients can use the executable
+search and its time bound without importing the circuit separation in `UniformKI`.
 
 ## Main definitions
 

@@ -30,7 +30,7 @@ The standard also lists the S-box as a table (FIPS 197, Table 4), transcribed in
 bytes (`Cslib.Crypto.AES.sbox_eq_sboxTable`), so neither is trusted alone.
 
 **Why not `Cslib.GF256`.** The library's `Cslib.GF256`
-(`CslibFrontier.Foundations.FieldTheory.Finite.BinaryField.Native`) implements the same field,
+(`CslibFrontier.Computability.Machines.Turing.MultiTape.Native.GF256`) implements the same field,
 with refinement theorems to `Cslib.BinaryField 8`, but computes on lists of bits and imports the
 Turing-machine compiler. In the kernel, checking that `Cslib.Crypto.AES.inv` agrees with
 `Cslib.GF256.inv` on the 256 bytes takes about 86 s and 10 GB, and the products of 16 × 256 pairs

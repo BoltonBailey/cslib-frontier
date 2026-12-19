@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
-public import CslibFrontier.Foundations.FieldTheory.Finite.TrinomialWord
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.TrinomialWord
 public import CslibFrontier.Foundations.LinearAlgebra.KernelVector
 public import CslibFrontier.Foundations.Data.Code.RothRuckenstein
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
@@ -35,7 +35,7 @@ Binary (`encNat`) arithmetic, polynomial evaluation, dot products, and Gaussian 
   `Cslib.TrinomialField t`.
 * `Cslib.Kolmogorov.KtNonBlackBox.gfAddWord`, `gfPowWord`, `gfInvWord`: binary arithmetic
   building on `Cslib.clmulWord`, `Cslib.reduceTrinomialWord`, and `Cslib.trinomialMul` from
-  `CslibFrontier.Foundations.FieldTheory.Finite.TrinomialWord`.
+  `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.TrinomialWord`.
 * `Cslib.Kolmogorov.KtNonBlackBox.dotGFWord`, `evalPolyGFWord`, `kernelStepWord`,
   `kernelVecWord`: dot product, Horner evaluation, and linear-kernel elimination on `List ℕ`.
 -/

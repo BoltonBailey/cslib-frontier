@@ -9,13 +9,13 @@ module
 
 import CslibFrontier.Init
 import CslibFrontier.Foundations.FieldTheory.Finite.FiniteType
-import CslibFrontier.Foundations.FieldTheory.Finite.TrinomialWord
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.TrinomialWord
 import Mathlib.RingTheory.Jacobson.Ring
 
 set_option linter.privateModule false
 
 /-!
-# Tests for `CslibFrontier.Foundations.FieldTheory.Finite.TrinomialWord`
+# Polynomial-time arithmetic for trinomial reductions
 
 Exercises `clmulWord`, `reduceTrinomialWord`, `trinomialMul`, `trinomialHornerWord`, and their
 correctness, width-bound, and polynomial-time certificates on concrete trinomial instances.

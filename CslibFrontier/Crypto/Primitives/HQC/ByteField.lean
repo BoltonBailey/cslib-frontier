@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField.Native
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Native.GF256
 
 /-!
 # The HQC byte-field generator
