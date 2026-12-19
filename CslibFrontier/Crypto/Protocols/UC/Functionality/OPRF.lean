@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
-import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -141,7 +139,7 @@ interfaces of `CslibFrontier/Crypto/Protocols/UC/Execution.lean` and
   `serverCorrupt`, and no adversarial tag `(some _, _)` enters `table` across any reachable
   execution state when `0 ∉ C`.
 
-`evalTable_repeat` transports `evalRandomOracle_repeat` across `evalTable` as an interface lemma.
+`evalTable_repeat` transports `evalRandomOracleOn_repeat` across `evalTable` as an interface lemma.
 
 ## References
 
@@ -253,15 +251,14 @@ structure OPRFState (Param : Type) : Type where
 @[expose] def OPRFState.HonestTableInv {Param : Type} (s : OPRFState Param) : Prop :=
   s.serverCorrupt = false → ∀ tag x y, ((tag, x), y) ∈ s.table → tag = none
 
-/-- Evaluate the lazy PRF table of `foprf` at `(tag, x)` by delegating to `evalRandomOracle` with
-`dyadicSample`. `OPRFState` keeps `table` as a flat list field rather than embedding
+/-- Evaluate the lazy PRF table of `foprf` at `(tag, x)` by delegating to `evalRandomOracleOn`
+with `dyadicSample`. `OPRFState` keeps `table` as a flat list field rather than embedding
 `RandomOracleState` so state updates touch `table` directly without nested record wrapping. -/
 @[expose] def evalTable {Param : Type} (outBits : ℕ → ℕ)
     (key : Option (List Bool) × List Bool) (s : OPRFState Param) :
-    ProbComp (ℕ × OPRFState Param) := do
-  let (y, ro') ← (evalRandomOracle (fun κ _ => dyadicSample outBits κ) key).run
-    { secParam := s.secParam, cache := s.table }
-  return (y, { s with table := ro'.cache })
+    ProbComp (ℕ × OPRFState Param) :=
+  evalRandomOracleOn (fun κ _ => dyadicSample outBits κ)
+    OPRFState.secParam OPRFState.table (fun s c => { s with table := c }) key s
 
 /-- Party-port transition of `foprf`. When `0 ∈ C`, party `0` inputs remain callable through
 corrupt-party routing without affecting honest-client deliveries, which use `(some _, _)` and do
@@ -334,16 +331,12 @@ not check tickets. -/
 
 /-! ### Call budgets and invariants -/
 
-private theorem evalTable_isQueryBounded {Param : Type} (outBits : ℕ → ℕ)
-    (key : Option (List Bool) × List Bool) (s : OPRFState Param) :
-    (evalTable outBits key s).IsQueryBounded 1 :=
-  (evalRandomOracle_isQueryBounded (fun κ _ => dyadicSample_isQueryBounded outBits κ)
-    key { secParam := s.secParam, cache := s.table }).bind_pure
-
 /-- `foprf gen outBits` has per-activation call bound `max B 1` when `gen κ` uses `≤ B` calls. -/
 theorem foprf_isBounded {Param : Type} {gen : ℕ → ProbComp Param} {outBits : ℕ → ℕ} {B : ℕ}
     (κ : ℕ) (C : Finset (Fin 2)) (hgen : (gen κ).IsQueryBounded B) :
     ((foprf gen outBits).toProtocol κ C).IsBounded (max B 1) := by
+  have htab : ∀ k (s : OPRFState Param), (evalTable outBits k s).IsQueryBounded 1 := fun k s =>
+    evalRandomOracleOn_isQueryBounded _ _ _ _ k s (dyadicSample_isQueryBounded outBits s.secParam)
   refine ⟨hgen.bind_pure.mono (le_max_left B 1), fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | q
   · refine (Machine.isQueryBounded_sample (program := foprfOnInput outBits i x s) ?_).mono
@@ -351,11 +344,11 @@ theorem foprf_isBounded {Param : Type} {gen : ℕ → ProbComp Param} {outBits :
     by_cases hi : i = 0 <;> simp only [foprfOnInput, hi, ↓reduceIte]
     · cases x
       all_goals
-        first | exact (evalTable_isQueryBounded ..).bind_pure | exact .pure _ 1
+        first | exact (htab ..).bind_pure | exact .pure _ 1
     · cases x
       all_goals try exact .pure _ 1
       dsimp only; split_ifs
-      · exact (evalTable_isQueryBounded ..).bind_pure
+      · exact (htab ..).bind_pure
       · exact .pure _ 1
       · cases s.pending <;> exact .pure _ 1
   · refine (Machine.isQueryBounded_sample (program := foprfOnBackdoor outBits q s) ?_).mono
@@ -369,10 +362,10 @@ theorem foprf_isBounded {Param : Type} {gen : ℕ → ProbComp Param} {outBits :
       | some inp =>
         dsimp only; split_ifs
         all_goals
-          first | exact (evalTable_isQueryBounded ..).bind_pure | exact .pure _ 1
+          first | exact (htab ..).bind_pure | exact .pure _ 1
     | offlineEval tag inp =>
       dsimp only [foprfOnBackdoor]; split_ifs
-      · exact (evalTable_isQueryBounded ..).bind_pure
+      · exact (htab ..).bind_pure
       · exact .pure _ 1
 
 /-- `foprf gen outBits` has polynomial call budget `pGen + 1` when `gen` has budget `pGen`. -/
@@ -383,52 +376,22 @@ theorem foprf_polyBounded {Param : Type} {gen : ℕ → ProbComp Param} {outBits
   exact (foprf_isBounded κ C (hgen κ)).mono (by omega)
 
 /-- Two consecutive evaluations of `evalTable` at the same `(tag, x)` return identical digests and
-sample at most once, derived from `evalRandomOracle_repeat`. -/
+sample at most once, derived from `evalRandomOracleOn_repeat`. -/
 theorem evalTable_repeat {Param : Type} (outBits : ℕ → ℕ)
     (key : Option (List Bool) × List Bool) (s : OPRFState Param) :
     (do let (y₁, s₁) ← evalTable outBits key s; let (y₂, s₂) ← evalTable outBits key s₁
         return ((y₁, y₂), s₂)).eval =
-    (do let (y, s₁) ← evalTable outBits key s; return ((y, y), s₁)).eval := by
-  let sample : ℕ → Option (List Bool) × List Bool → ProbComp ℕ :=
-    fun κ _ => dyadicSample outBits κ
-  let ro₀ : RandomOracleState (Option (List Bool) × List Bool) ℕ :=
-    { secParam := s.secParam, cache := s.table }
-  have hstep :
-      (do let (y₁, s₁) ← evalTable outBits key s; let (y₂, s₂) ← evalTable outBits key s₁
-          return ((y₁, y₂), s₂)).eval =
-      ((do let (y₁, ro₁) ← (evalRandomOracle sample key).run ro₀
-           let (y₂, ro₂) ← (evalRandomOracle sample key).run ro₁
-           return ((y₁, y₂), ro₂)).eval).map
-        fun (p, (ro₂ : RandomOracleState (Option (List Bool) × List Bool) ℕ)) =>
-          (p, { s with table := ro₂.cache }) := by
-    uc_norm [evalTable, sample, ro₀]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨_, ro₁⟩ hmem => ?_
-    have hsec := evalRandomOracle_secParam_eq sample key ro₀ hmem
-    rcases ro₁ with ⟨sec, cache⟩
-    dsimp only at hsec; subst hsec; rfl
-  rw [hstep, evalRandomOracle_repeat sample key ro₀]
-  uc_norm [evalTable, sample, ro₀]
-
-private theorem evalTable_mem_support_entries {Param : Type} (outBits : ℕ → ℕ)
-    (key : Option (List Bool) × List Bool) (s : OPRFState Param) {y : ℕ} {s' : OPRFState Param}
-    (h : (y, s') ∈ (evalTable outBits key s).eval.support) :
-    s' = s ∨ s' = { s with table := (key, y) :: s.table } := by
-  simp only [evalTable, evalRandomOracle, StateT.run, bind_assoc, pure_bind] at h
-  cases hlk : s.table.lookup key with
-  | some v =>
-    supp_cases h [memoize_of_some _ _ _ _ hlk, pure_bind]
-    exact Or.inl rfl
-  | none =>
-    supp_cases h [memoize_of_none _ _ _ hlk, bind_assoc, pure_bind]
-    exact Or.inr rfl
+    (do let (y, s₁) ← evalTable outBits key s; return ((y, y), s₁)).eval :=
+  congrArg ProbComp.eval <|
+    evalRandomOracleOn_repeat _ _ _ _ key s (fun _ => rfl) (fun _ => rfl)
 
 /-- Every outcome in `(evalTable outBits key s).eval.support` changes only `s.table`. -/
 theorem evalTable_mem_support {Param : Type} (outBits : ℕ → ℕ)
     (key : Option (List Bool) × List Bool) (s : OPRFState Param) {y : ℕ} {s' : OPRFState Param}
     (h : (y, s') ∈ (evalTable outBits key s).eval.support) :
     ∃ table', s' = { s with table := table' } :=
-  (evalTable_mem_support_entries outBits key s h).elim
-    (fun heq => ⟨s.table, heq⟩) (fun heq => ⟨(key, y) :: s.table, heq⟩)
+  (evalRandomOracleOn_mem_support _ _ _ _ key s rfl h).elim
+    (fun ⟨_, heq⟩ => ⟨s.table, heq⟩) (fun ⟨_, heq⟩ => ⟨(key, y) :: s.table, heq⟩)
 
 /-- Any predicate `P` on `OPRFState Param` closed under ticket increments, slot updates, and
 `evalTable` evaluation is preserved by `foprfOnInput`. -/
@@ -564,16 +527,11 @@ theorem foprf_honestTable_invariant {Param : Type} (gen : ℕ → ProbComp Param
   foprf_runFrom_inv gen outBits κ C (fun s => s.serverCorrupt = s₀.serverCorrupt ∧ s.HonestTableInv)
     (fun _ ⟨he, hh⟩ => ⟨he, hh⟩) (fun _ ⟨he, hh⟩ _ => ⟨he, hh⟩) (fun _ _ _ ⟨he, hh⟩ => ⟨he, hh⟩)
     (fun s key y s' ⟨he, hh⟩ hkey hm => by
-      rcases evalTable_mem_support_entries outBits key s hm with rfl | rfl
+      rcases evalRandomOracleOn_mem_support _ _ _ _ key s rfl hm with ⟨_, rfl⟩ | ⟨_, rfl⟩
       · exact ⟨he, hh⟩
-      · refine ⟨he, ?_⟩
-        intro hsf tag x v heMem
-        rcases List.mem_cons.mp heMem with hEq | hmem
-        · rcases key with ⟨ktag, kx⟩
-          simp only [Prod.mk.injEq] at hEq
-          rcases hEq with ⟨⟨rfl, rfl⟩, rfl⟩
-          exact hkey hsf
-        · exact hh hsf tag x v hmem)
+      · exact ⟨he, fun hsf tag x v heMem =>
+          (List.mem_cons.mp heMem).elim
+            (fun hEq => (congrArg (Prod.fst ∘ Prod.fst) hEq).trans (hkey hsf)) (hh hsf tag x v)⟩)
     prog s₀ ⟨rfl, hs₀⟩ a s' h
 
 end Cslib.Crypto.Protocols.UC.OPRF

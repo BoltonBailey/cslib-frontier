@@ -90,8 +90,8 @@ example :
       PMF.pure (none, 1, 1) := by
   have h1 : ¬ (0 + 1 < 1) := by decide
   simp only [foprfOnInput, Fin.one_eq_zero_iff, Nat.reduceEqDiff, ↓reduceIte, Bool.not_false,
-    and_self, Nat.zero_lt_one, evalTable, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
-    PMF.pure_bind, h1, and_false]
+    and_self, Nat.zero_lt_one, evalTable, evalRandomOracleOn, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, h1, and_false]
   exact PMF.bind_const _ _
 
 -- Negative boundaries on `foprfOnBackdoor`: exhausted tickets block honest-server `deliver`, and
@@ -114,7 +114,8 @@ example :
   have hlk : ([((some (2 : ℕ).bits, [true]), 42)] :
       List ((Option (List Bool) × List Bool) × ℕ)).lookup (some (2 : ℕ).bits, [true]) =
       some 42 := by decide
-  simp only [foprfOnBackdoor, ↓reduceIte, evalTable, evalRandomOracle, StateT.run]
+  simp only [foprfOnBackdoor, ↓reduceIte, evalTable, evalRandomOracleOn, evalRandomOracle,
+    StateT.run]
   rw [memoize_of_some _ _ _ _ hlk]
   simp
 
@@ -131,7 +132,8 @@ example :
   have hlk : ([((some (2 : ℕ).bits, [true]), 77)] :
       List ((Option (List Bool) × List Bool) × ℕ)).lookup (some (2 : ℕ).bits, [true]) =
       some 77 := by decide
-  simp only [foprfOnBackdoor, ↓reduceIte, Option.getD_some, evalTable, evalRandomOracle, StateT.run]
+  simp only [foprfOnBackdoor, ↓reduceIte, Option.getD_some, evalTable, evalRandomOracleOn,
+    evalRandomOracle, StateT.run]
   rw [memoize_of_some _ _ _ _ hlk]
   simp [OPRFState.toStatus]
 
@@ -145,7 +147,7 @@ example :
   have hlk : ([((none, [true]), 99)] :
       List ((Option (List Bool) × List Bool) × ℕ)).lookup (none, [true]) = some 99 := by decide
   simp only [foprfOnBackdoor, Bool.false_eq_true, ↓reduceIte, Nat.zero_lt_one, evalTable,
-    evalRandomOracle, StateT.run]
+    evalRandomOracleOn, evalRandomOracle, StateT.run]
   rw [memoize_of_some _ _ _ _ hlk]
   simp [OPRFState.toStatus]
 
@@ -320,7 +322,7 @@ example :
       PMF.pure (.inr (.evalResult (some 42)), f0) := by
     dsimp only [testFoprfBack]
     erw [← Machine.runFrom_query, closeEval_ideal_queryNet_inr]
-    simp [foprf, foprfOnBackdoor, f0, evalTable, evalRandomOracle, StateT.run,
+    simp [foprf, foprfOnBackdoor, f0, evalTable, evalRandomOracleOn, evalRandomOracle, StateT.run,
       memoize_of_some _ _ _ _ hlk2, ProbComp.eval_pure, PMF.pure_map]
     rfl
   change ProbOracleComp.runWith (testFoprfBack {0})
@@ -477,8 +479,8 @@ example :
       PMF.pure (.inl (some (.value 77)), { fOk with used := 1 }) := by
     dsimp only [testFoprfBack]
     erw [← Machine.runFrom_query, closeEval_ideal_queryNet_inl]
-    simp [hmem1, foprf, foprfOnInput, fOk, h10, evalTable, evalRandomOracle, StateT.run,
-      memoize_of_some _ _ _ _ hlk, ProbComp.eval_pure, PMF.pure_map]
+    simp [hmem1, foprf, foprfOnInput, fOk, h10, evalTable, evalRandomOracleOn, evalRandomOracle,
+      StateT.run, memoize_of_some _ _ _ _ hlk, ProbComp.eval_pure, PMF.pure_map]
   have hbackEx : testFoprfBack {1} (.inl (1, .eval [true])) fEx = PMF.pure (.inl none, fEx) := by
     dsimp only [testFoprfBack]
     erw [← Machine.runFrom_query, closeEval_ideal_queryNet_inl]
@@ -1065,11 +1067,11 @@ private theorem succProbability_oprfNoTicketAttack_foprfNoTicket {Param : Type}
         corruptRouter_handle_inr_inl_of_mem C _ h1]
       dsimp only [stF, sF₀, corruptRouter]
       simp only [IdealFunctionality.toProtocol, F, foprfNoTicket, foprfNoTicketOnInput,
-        show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte, Bool.not_false, evalTable, evalRandomOracle,
-        StateT.run, StateT.map, Functor.map, memoize_of_none _ _ _ List.lookup_nil,
-        Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_bind,
-        Machine.closeEval_sample, Machine.closeEval_pure, bind_assoc, pure_bind,
-        ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+        show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte, Bool.not_false, evalTable, evalRandomOracleOn,
+        evalRandomOracle, StateT.run, StateT.map, Functor.map,
+        memoize_of_none _ _ _ List.lookup_nil, Machine.liftRightProgram_pure, Machine.runFrom_pure,
+        Machine.closeEval_bind, Machine.closeEval_sample, Machine.closeEval_pure, bind_assoc,
+        pure_bind, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
       rfl
     rw [show ∀ {α : Type} (q : ProbOracleComp OracleSpec.empty α),
       ProbComp.eval (Machine.closeProgram q) = Machine.closeEval q from fun _ => rfl,

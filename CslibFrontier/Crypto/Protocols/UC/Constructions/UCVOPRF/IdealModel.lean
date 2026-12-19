@@ -414,7 +414,7 @@ private theorem evalVTable_map_ofList {Param : Type} (outBits : ℕ → ℕ)
     (hsec : f.secParam = κ) :
     (VOPRF.evalTable outBits key f).eval.map (fun r => (r.1, RandomOracle.ofList r.2.table)) =
       stepTableFn outBits κ key (RandomOracle.ofList f.table) := by
-  uc_norm [VOPRF.evalTable, eval_evalRandomOracle, hsec, stepTableFn,
+  uc_norm [VOPRF.evalTable, evalRandomOracleOn, eval_evalRandomOracle, hsec, stepTableFn,
     ← RandomOracle.memoize_map_ofList _ key f.table]
   have hbeq : (instBEqOfDecidableEq : BEq (List Bool)) = List.instBEq := by
     change ({ beq := fun a b => decide (a = b) } : BEq (List Bool)) = { beq := List.beq }

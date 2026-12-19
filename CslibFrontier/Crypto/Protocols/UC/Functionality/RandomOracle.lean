@@ -91,7 +91,8 @@ across independent sessions leaves this model).
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.RandomOracleState`, `Cslib.Crypto.Protocols.UC.evalRandomOracle`,
-  `Cslib.Crypto.Protocols.UC.fro`: generic ideal local random oracle.
+  `Cslib.Crypto.Protocols.UC.evalRandomOracleOn`, `Cslib.Crypto.Protocols.UC.fro`: generic ideal
+  local random oracle and composite-state table evaluator.
 * `Cslib.Crypto.Protocols.UC.dyadicSample`, `Cslib.Crypto.Protocols.UC.froDyadic`: computable
   single-call uniform `bits κ`-bit sampler and local random oracle over `ℕ`.
 
@@ -102,7 +103,10 @@ across independent sessions leaves this model).
   `Cslib.Crypto.Protocols.UC.toOuterMeasure_dyadicSample_mem_list_le`.
 * `Cslib.Crypto.Protocols.UC.fro_polyBounded`, `Cslib.Crypto.Protocols.UC.froDyadic_polyBounded`.
 * `Cslib.Crypto.Protocols.UC.evalRandomOracle_secParam_eq`,
-  `Cslib.Crypto.Protocols.UC.evalRandomOracle_repeat`.
+  `Cslib.Crypto.Protocols.UC.evalRandomOracle_repeat`,
+  `Cslib.Crypto.Protocols.UC.evalRandomOracleOn_isQueryBounded`,
+  `Cslib.Crypto.Protocols.UC.evalRandomOracleOn_repeat`,
+  `Cslib.Crypto.Protocols.UC.evalRandomOracleOn_mem_support`.
 
 ## References
 
@@ -295,5 +299,68 @@ theorem evalRandomOracle_repeat {Query Value : Type} [BEq Query] [LawfulBEq Quer
     congr 1 with v
     have hhit : ((q, v) :: s.cache).lookup q = some v := by simp [List.lookup]
     simp only [memoize_of_some _ _ _ _ hhit, pure_bind]
+
+/-! ### Embedded random-oracle table helpers -/
+
+/-- Evaluate `evalRandomOracle sample q` against a cache embedded inside a composite state `S`. -/
+def evalRandomOracleOn {S Query Value : Type} [BEq Query] (sample : ℕ → Query → ProbComp Value)
+    (getSec : S → ℕ) (getCache : S → List (Query × Value))
+    (setCache : S → List (Query × Value) → S) (q : Query) (s : S) : ProbComp (Value × S) := do
+  let (v, ro') ← (evalRandomOracle sample q).run { secParam := getSec s, cache := getCache s }
+  return (v, setCache s ro'.cache)
+
+/-- Call bound on one `evalRandomOracleOn` step when `sample (getSec s) q` makes at most `B`
+calls. -/
+theorem evalRandomOracleOn_isQueryBounded {S Query Value : Type} [BEq Query]
+    (sample : ℕ → Query → ProbComp Value) (getSec : S → ℕ)
+    (getCache : S → List (Query × Value)) (setCache : S → List (Query × Value) → S)
+    (q : Query) (s : S) {B : ℕ} (hB : (sample (getSec s) q).IsQueryBounded B) :
+    (evalRandomOracleOn sample getSec getCache setCache q s).IsQueryBounded B :=
+  ((OracleComp.IsCostBounded.memoize (sample (getSec s)) q (getCache s) hB).bind_pure).bind_pure
+
+/-- Two immediate evaluations of `evalRandomOracleOn` at the same query return identical values and
+sample at most once. -/
+theorem evalRandomOracleOn_repeat {S Query Value : Type} [BEq Query] [LawfulBEq Query]
+    (sample : ℕ → Query → ProbComp Value) (getSec : S → ℕ)
+    (getCache : S → List (Query × Value)) (setCache : S → List (Query × Value) → S)
+    (q : Query) (s : S) (hget : ∀ c, getCache (setCache s c) = c)
+    (hput : ∀ c, setCache (setCache s c) c = setCache s c) :
+    (do let (v₁, s₁) ← evalRandomOracleOn sample getSec getCache setCache q s
+        let (v₂, s₂) ← evalRandomOracleOn sample getSec getCache setCache q s₁
+        return ((v₁, v₂), s₂)) =
+    (do let (v, s₁) ← evalRandomOracleOn sample getSec getCache setCache q s
+        return ((v, v), s₁)) := by
+  cases h : (getCache s).lookup q with
+  | some v =>
+    simp only [evalRandomOracleOn, evalRandomOracle, StateT.run, hget,
+      memoize_of_some _ _ _ _ h, hput, bind_pure_comp, map_pure, pure_bind]
+  | none =>
+    simp only [evalRandomOracleOn, evalRandomOracle, StateT.run, hget,
+      memoize_of_none _ _ _ h, bind_assoc, pure_bind]
+    congr 1 with v
+    have hhit : ((q, v) :: getCache s).lookup q = some v := by simp
+    simp only [memoize_of_some _ _ _ _ hhit, hput, pure_bind]
+
+/-- Every supported outcome of `evalRandomOracleOn` is either a cache hit leaving `s` unchanged or
+a cache miss prepending `(q, v)` to the cache via `setCache`. -/
+theorem evalRandomOracleOn_mem_support {S Query Value : Type} [BEq Query]
+    (sample : ℕ → Query → ProbComp Value) (getSec : S → ℕ) (getCache : S → List (Query × Value))
+    (setCache : S → List (Query × Value) → S) (q : Query) (s : S)
+    (hself : setCache s (getCache s) = s) {v : Value} {s' : S}
+    (h : (v, s') ∈ (evalRandomOracleOn sample getSec getCache setCache q s).eval.support) :
+    ((getCache s).lookup q = some v ∧ s' = s) ∨
+      ((getCache s).lookup q = none ∧ s' = setCache s ((q, v) :: getCache s)) := by
+  simp only [evalRandomOracleOn, evalRandomOracle, StateT.run, bind_assoc, pure_bind] at h
+  cases hlk : (getCache s).lookup q with
+  | some v₀ =>
+    simp only [memoize_of_some _ _ _ _ hlk, pure_bind, ProbComp.eval_pure,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at h
+    exact Or.inl ⟨h.1 ▸ rfl, h.2.trans hself⟩
+  | none =>
+    simp only [memoize_of_none _ _ _ hlk, bind_assoc, pure_bind, ProbComp.eval_bind,
+      ProbComp.eval_pure] at h
+    rcases (PMF.mem_support_map_iff (f := fun v₀ => (v₀, setCache s ((q, v₀) :: getCache s)))
+        (p := (sample (getSec s) q).eval) _).mp h with ⟨_, -, heq⟩
+    exact Or.inr ⟨rfl, (Prod.mk.inj heq).1 ▸ (Prod.mk.inj heq).2.symm⟩
 
 end Cslib.Crypto.Protocols.UC

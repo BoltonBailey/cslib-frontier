@@ -443,7 +443,7 @@ private theorem evalTable_map_ofList {Param : Type} (outBits : ℕ → ℕ) (κ 
     (key : Option (List Bool) × List Bool) (f : OPRFState Param) (hsec : f.secParam = κ) :
     (evalTable outBits key f).eval.map (fun r => (r.1, RandomOracle.ofList r.2.table)) =
       stepTableFn outBits κ key (RandomOracle.ofList f.table) := by
-  uc_norm [evalTable, eval_evalRandomOracle, hsec, stepTableFn,
+  uc_norm [evalTable, evalRandomOracleOn, eval_evalRandomOracle, hsec, stepTableFn,
     ← RandomOracle.memoize_map_ofList _ key f.table]
 
 private theorem foprfOnInput_fstate_inv (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)

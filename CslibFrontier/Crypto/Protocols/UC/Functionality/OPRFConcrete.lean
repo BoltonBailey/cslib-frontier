@@ -459,8 +459,8 @@ private theorem evalTable_map_toFunState {Param : Type} (outBits : ℕ → ℕ)
     (evalTable outBits key s).eval.map (fun (y, s') => (y, (toFunState s').table)) =
       RandomOracle.answer (fun _ => (dyadicSample outBits s.secParam).eval) key
         (toFunState s).table := by
-  simp only [evalTable, toFunState, evalRandomOracle, StateT.run, bind_assoc, pure_bind,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
+  simp only [evalTable, evalRandomOracleOn, toFunState, evalRandomOracle, StateT.run, bind_assoc,
+    pure_bind, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
   rw [ProbComp.eval_memoize]
   simpa only [PMF.map, Function.comp_def] using
     RandomOracle.memoize_map_ofList (fun _ => (dyadicSample outBits s.secParam).eval) key s.table
@@ -989,8 +989,9 @@ theorem foprf_freshGuess_succWithin {Param AdvQ AdvR : Type} {Resource : Type*}
   cases hmiss : sF.table.lookup (none, x) with
   | some _ => simp [Game.succProbability]
   | none =>
-    simp only [evalTable, evalRandomOracle, StateT.run, hsec₁, memoize_of_none _ _ _ hmiss,
-      bind_assoc, pure_bind, PFunctor.FreeM.bind_eq_bind, Game.succProbability, pmf_norm]
+    simp only [evalTable, evalRandomOracleOn, evalRandomOracle, StateT.run, hsec₁,
+      memoize_of_none _ _ _ hmiss, bind_assoc, pure_bind, PFunctor.FreeM.bind_eq_bind,
+      Game.succProbability, pmf_norm]
     rw [Probability.PMF.bind_pure_decide_eq_apply_true']
     rw [← ENNReal.coe_le_coe]
     refine ENNReal.coe_toNNReal_le_self.trans ((eval_dyadicSample_le outBits κ y).trans_eq ?_)
@@ -1037,8 +1038,9 @@ theorem succProbability_oprfZeroGuessEnv_foprf {Param AdvQ AdvR : Type}
       refine PMF.bind_congr_on_support _ _ _ fun st₀ hst₀ => ?_
       have ⟨hsec0, _, _, htab0⟩ := mem_support_execMachine_foprf_init gen outBits A κ C hst₀
       simp only [Machine.runFrom_pure, pure_bind, htab0, List.lookup_nil, evalTable,
-        evalRandomOracle, StateT.run, hsec0, memoize_nil, bind_assoc, Machine.closeProgram_bind,
-        Machine.closeProgram_sample, Machine.closeProgram_pure, ProbComp.eval_bind,
+        evalRandomOracleOn, evalRandomOracle, StateT.run, hsec0, memoize_nil, bind_assoc,
+        Machine.closeProgram_bind, Machine.closeProgram_sample, Machine.closeProgram_pure,
+        ProbComp.eval_bind,
         PFunctor.FreeM.bind_eq_bind]
     rw [hinit, PMF.bind_const]
   rw [hgame]

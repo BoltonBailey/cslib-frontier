@@ -114,8 +114,8 @@ example :
     cases hd
     exact ⟨pk1, rfl, hlk⟩
   refine ⟨?_, ?_⟩
-  · simp [s0, sDone, fvoprfOnBackdoor, VOPRF.evalTable, evalRandomOracle, StateT.run, memoize,
-      VOPRFState.toStatus]
+  · simp [s0, sDone, fvoprfOnBackdoor, VOPRF.evalTable, evalRandomOracleOn, evalRandomOracle,
+      StateT.run, memoize, VOPRFState.toStatus]
   · obtain ⟨pk', hpk', _, hoff⟩ := fvoprf_ready_agrees_with_eval out8 hinv (d := ⟨[true], 77⟩) rfl
     cases hpk'
     exact hoff rfl
@@ -162,8 +162,8 @@ example :
       PMF.pure (none, 1, 1) := by
   have h1 : ¬ (0 + 1 < 1) := by decide
   simp only [fvoprfOnInput, Fin.one_eq_zero_iff, Nat.reduceEqDiff, ↓reduceIte, Bool.not_false,
-    and_self, Nat.zero_lt_one, VOPRF.evalTable, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.bind_bind, PMF.pure_bind, h1, and_false]
+    and_self, Nat.zero_lt_one, VOPRF.evalTable, evalRandomOracleOn, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, h1, and_false]
   exact PMF.bind_const _ _
 
 example (a : Unit) (s' : VOPRFState schnorrDecodableGroups.Desc (List Bool))

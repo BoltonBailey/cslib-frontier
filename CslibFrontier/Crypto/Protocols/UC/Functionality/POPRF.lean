@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.RandomOracle
-import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.SuppCases
@@ -308,13 +307,12 @@ structure POPRFState (Param : Type) : Type where
   s.serverCorrupt = false → ∀ k y, (k, y) ∈ s.table → k.keyTag = none
 
 /-- Evaluate the lazy PRF table of `fpoprf` at `key : POPRFTableKey` by delegating to
-`evalRandomOracle` with `dyadicSample`. -/
+`evalRandomOracleOn` with `dyadicSample`. -/
 @[expose] def evalTable {Param : Type} (outBits : ℕ → ℕ)
     (key : POPRFTableKey) (s : POPRFState Param) :
-    ProbComp (ℕ × POPRFState Param) := do
-  let (y, ro') ← (evalRandomOracle (fun κ _ => dyadicSample outBits κ) key).run
-    { secParam := s.secParam, cache := s.table }
-  return (y, { s with table := ro'.cache })
+    ProbComp (ℕ × POPRFState Param) :=
+  evalRandomOracleOn (fun κ _ => dyadicSample outBits κ)
+    POPRFState.secParam POPRFState.table (fun s c => { s with table := c }) key s
 
 /-- Party-port transition of `fpoprf`. -/
 @[expose] def fpoprfOnInput {Param : Type} (outBits : ℕ → ℕ)
@@ -409,29 +407,25 @@ structure POPRFState (Param : Type) : Type where
 
 /-! ### Call budgets -/
 
-private theorem evalTable_isQueryBounded {Param : Type} (outBits : ℕ → ℕ)
-    (key : POPRFTableKey) (s : POPRFState Param) :
-    (evalTable outBits key s).IsQueryBounded 1 :=
-  (evalRandomOracle_isQueryBounded (fun κ _ => dyadicSample_isQueryBounded outBits κ)
-    key { secParam := s.secParam, cache := s.table }).bind_pure
-
 /-- `fpoprf gen outBits` has per-activation call bound `max Bgen 1` when `gen κ` uses
 `≤ Bgen` calls. -/
 theorem fpoprf_isBounded {Param : Type} {gen : ℕ → ProbComp Param} {outBits : ℕ → ℕ} {Bgen : ℕ}
     (κ : ℕ) (C : Finset (Fin 2)) (hgen : (gen κ).IsQueryBounded Bgen) :
     ((fpoprf gen outBits).toProtocol κ C).IsBounded (max Bgen 1) := by
+  have htab : ∀ k (s : POPRFState Param), (evalTable outBits k s).IsQueryBounded 1 := fun k s =>
+    evalRandomOracleOn_isQueryBounded _ _ _ _ k s (dyadicSample_isQueryBounded outBits s.secParam)
   refine ⟨hgen.bind_pure.mono (le_max_left Bgen 1), fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | q
   · refine (Machine.isQueryBounded_sample (program := fpoprfOnInput outBits i x s) ?_).mono
       (le_max_right Bgen 1)
     by_cases hi : i = 0 <;> simp only [fpoprfOnInput, hi, ↓reduceIte]
     · cases x <;>
-        first | exact (evalTable_isQueryBounded ..).bind_pure | exact .pure _ 1
+        first | exact (htab ..).bind_pure | exact .pure _ 1
     · cases x
       all_goals try exact .pure _ 1
       dsimp only
       split_ifs
-      · exact (evalTable_isQueryBounded ..).bind_pure
+      · exact (htab ..).bind_pure
       · exact .pure _ 1
       · cases s.pending <;> exact .pure _ 1
   · refine (Machine.isQueryBounded_sample (program := fpoprfOnBackdoor outBits q s) ?_).mono
@@ -450,20 +444,20 @@ theorem fpoprf_isBounded {Param : Type} {gen : ℕ → ProbComp Param} {outBits 
         split_ifs
         · cases s.committedKey
           · exact .pure _ 1
-          · exact (evalTable_isQueryBounded ..).bind_pure
-        · exact (evalTable_isQueryBounded ..).bind_pure
+          · exact (htab ..).bind_pure
+        · exact (htab ..).bind_pure
         · exact .pure _ 1
     | offlineEval info inp =>
       dsimp only [fpoprfOnBackdoor]
       split_ifs
       · cases s.committedKey
         · exact .pure _ 1
-        · exact (evalTable_isQueryBounded ..).bind_pure
+        · exact (htab ..).bind_pure
       · exact .pure _ 1
     | offlineEvalForKey pk info inp =>
       dsimp only [fpoprfOnBackdoor]
       split_ifs
-      · exact (evalTable_isQueryBounded ..).bind_pure
+      · exact (htab ..).bind_pure
       · exact .pure _ 1
 
 /-- `fpoprf gen outBits` has polynomial call budget `pGen + 1` when `gen` has budget `pGen`. -/
@@ -477,7 +471,7 @@ theorem fpoprf_polyBounded {Param : Type} {gen : ℕ → ProbComp Param} {outBit
 /-! ### Table consistency, domain separation, and execution invariants -/
 
 /-- Two consecutive evaluations of `evalTable` at the same `key` return identical digests and
-sample at most once, derived from `evalRandomOracle_repeat`. -/
+sample at most once, derived from `evalRandomOracleOn_repeat`. -/
 theorem evalTable_repeat {Param : Type} (outBits : ℕ → ℕ)
     (key : POPRFTableKey) (s : POPRFState Param) :
     (do
@@ -486,50 +480,17 @@ theorem evalTable_repeat {Param : Type} (outBits : ℕ → ℕ)
       return ((y₁, y₂), s₂)).eval =
     (do
       let (y, s₁) ← evalTable outBits key s
-      return ((y, y), s₁)).eval := by
-  let sample : ℕ → POPRFTableKey → ProbComp ℕ := fun κ _ => dyadicSample outBits κ
-  let ro₀ : RandomOracleState POPRFTableKey ℕ := { secParam := s.secParam, cache := s.table }
-  have hstep :
-      (do
-        let (y₁, s₁) ← evalTable outBits key s
-        let (y₂, s₂) ← evalTable outBits key s₁
-        return ((y₁, y₂), s₂)).eval =
-      ((do
-        let (y₁, ro₁) ← (evalRandomOracle sample key).run ro₀
-        let (y₂, ro₂) ← (evalRandomOracle sample key).run ro₁
-        return ((y₁, y₂), ro₂)).eval).map
-        fun (p, (ro₂ : RandomOracleState POPRFTableKey ℕ)) =>
-          (p, { s with table := ro₂.cache }) := by
-    uc_norm [evalTable, sample, ro₀]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨_, ro₁⟩ hmem => ?_
-    have hsec := evalRandomOracle_secParam_eq sample key ro₀ hmem
-    rcases ro₁ with ⟨sec, cache⟩
-    dsimp only at hsec
-    subst hsec
-    rfl
-  rw [hstep, evalRandomOracle_repeat sample key ro₀]
-  uc_norm [evalTable, sample, ro₀]
-
-private theorem evalTable_mem_support_entries {Param : Type} (outBits : ℕ → ℕ)
-    (key : POPRFTableKey) (s : POPRFState Param) {y : ℕ} {s' : POPRFState Param}
-    (h : (y, s') ∈ (evalTable outBits key s).eval.support) :
-    s' = s ∨ s' = { s with table := (key, y) :: s.table } := by
-  simp only [evalTable, evalRandomOracle, StateT.run, bind_assoc, pure_bind] at h
-  cases hlk : s.table.lookup key with
-  | some v =>
-    supp_cases h [memoize_of_some _ _ _ _ hlk, pure_bind]
-    exact Or.inl rfl
-  | none =>
-    supp_cases h [memoize_of_none _ _ _ hlk, bind_assoc, pure_bind]
-    exact Or.inr rfl
+      return ((y, y), s₁)).eval :=
+  congrArg ProbComp.eval <|
+    evalRandomOracleOn_repeat _ _ _ _ key s (fun _ => rfl) (fun _ => rfl)
 
 /-- Every outcome in `(evalTable outBits key s).eval.support` changes only `s.table`. -/
 theorem evalTable_mem_support {Param : Type} (outBits : ℕ → ℕ)
     (key : POPRFTableKey) (s : POPRFState Param) {y : ℕ} {s' : POPRFState Param}
     (h : (y, s') ∈ (evalTable outBits key s).eval.support) :
     ∃ table', s' = { s with table := table' } :=
-  (evalTable_mem_support_entries outBits key s h).elim
-    (fun heq => ⟨s.table, heq⟩) (fun heq => ⟨(key, y) :: s.table, heq⟩)
+  (evalRandomOracleOn_mem_support _ _ _ _ key s rfl h).elim
+    (fun ⟨_, heq⟩ => ⟨s.table, heq⟩) (fun ⟨_, heq⟩ => ⟨(key, y) :: s.table, heq⟩)
 
 /-- **Table-level `info` domain separation:** when `info₁ ≠ info₂` and `(keyTag, info₂, x₂)` is
 not yet cached, evaluating `(keyTag, info₁, x₁)` followed by `(keyTag, info₂, x₂)` yields an
@@ -553,13 +514,11 @@ theorem evalTable_info_domain_separation {Param : Type} (outBits : ℕ → ℕ)
   simp only [ProbComp.eval_bind, ProbComp.eval_pure]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨y₁, s₁⟩ hmem => ?_
   have hlk : s₁.table.lookup k₂ = none ∧ s₁.secParam = s.secParam := by
-    rcases evalTable_mem_support_entries outBits k₁ s hmem with rfl | rfl
+    rcases evalRandomOracleOn_mem_support _ _ _ _ k₁ s rfl hmem with ⟨_, rfl⟩ | ⟨_, rfl⟩
     · exact ⟨hfresh, rfl⟩
-    · refine ⟨?_, rfl⟩
-      simp only [List.lookup, hbeq]
-      exact hfresh
+    · exact ⟨by simpa only [List.lookup, hbeq] using hfresh, rfl⟩
   dsimp only [k₂] at hlk
-  simp only [evalTable, evalRandomOracle, StateT.run, bind_assoc, pure_bind]
+  simp only [evalTable, evalRandomOracleOn, evalRandomOracle, StateT.run, bind_assoc, pure_bind]
   rw [memoize_of_none _ _ _ hlk.1, hlk.2]
   simp only [bind_assoc, pure_bind, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
     PMF.pure_bind]
@@ -586,9 +545,9 @@ theorem fpoprf_info_domain_separation {Param : Type} (outBits : ℕ → ℕ)
   have h1 :
       (evalTable outBits { keyTag := none, info := info₁, input := x } s).eval.map Prod.fst =
         (dyadicSample outBits s.secParam).eval := by
-    simp only [evalTable, evalRandomOracle, StateT.run, memoize_of_none _ _ _ hfresh₁,
-      bind_assoc, pure_bind, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
-      PMF.pure_map, PMF.bind_pure]
+    simp only [evalTable, evalRandomOracleOn, evalRandomOracle, StateT.run,
+      memoize_of_none _ _ _ hfresh₁, bind_assoc, pure_bind, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.map_bind, PMF.pure_map, PMF.bind_pure]
   simp only [fpoprfOnInput, ↓reduceIte, bind_assoc, pure_bind, ProbComp.eval_bind,
     ProbComp.eval_pure]
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map, f] at hmap
@@ -787,15 +746,12 @@ theorem fpoprf_honestTable_invariant {Param : Type} (gen : ℕ → ProbComp Para
     (fun _ _ ⟨he, hh⟩ _ => ⟨he, hh⟩)
     (fun _ _ _ ⟨he, hh⟩ => ⟨he, hh⟩)
     (fun s key y s' ⟨he, hh⟩ hkey hm => by
-      rcases evalTable_mem_support_entries outBits key s hm with rfl | rfl
+      rcases evalRandomOracleOn_mem_support _ _ _ _ key s rfl hm with ⟨_, rfl⟩ | ⟨_, rfl⟩
       · exact ⟨he, hh⟩
-      · refine ⟨he, ?_⟩
-        intro hsf k v heMem
-        rcases List.mem_cons.mp heMem with hEq | hmem
-        · simp only [Prod.mk.injEq] at hEq
-          rcases hEq with ⟨rfl, rfl⟩
-          exact hkey hsf
-        · exact hh hsf k v hmem)
+      · exact ⟨he, fun hsf k v heMem =>
+          (List.mem_cons.mp heMem).elim
+            (fun hEq => (congrArg (POPRFTableKey.keyTag ∘ Prod.fst) hEq).trans (hkey hsf))
+            (hh hsf k v)⟩)
     prog s₀ ⟨rfl, hs₀⟩ a s' h
 
 /-- **Write-once public-key commitment invariant:** once `committedKey = some pk` is registered
