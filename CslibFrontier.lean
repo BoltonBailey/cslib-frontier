@@ -2758,6 +2758,7 @@ public import CslibFrontier.Computability.WangTile.Robinson.Carrier.Corners
 public import CslibFrontier.Logics.RealArithmetic.FormulaWordValidation
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Native.Certificate
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Stencil
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.StateTransitionFixed.Confinement
 public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Tree
 public import CslibFrontier.Crypto.Computational.OneWayToSignature
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Extension
@@ -8887,6 +8888,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Query
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.ParametricCut
 public import CslibFrontier.Computability.TreeEval.Reader.Encode
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpSwarBTree
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.StateTransitionFixed.SubroutineWrap
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.SignedProgram
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.LayerReplay
 public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.SparsePolyCounter.Branching
@@ -12415,6 +12417,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.BlueCro
 public import CslibFrontier.Computability.Complexity.Classes.QMA.MA
 public import CslibFrontier.Computability.Interactive.GKR.MatrixPowerIP
 public import CslibFrontier.GameTheory.ResourceAllocation.MarketClearing.FunctionalForm
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.StateTransitionFixed.Elimination
 public import CslibFrontier.Foundations.Combinatorics.CrossDistance
 public import CslibFrontier.Computability.Complexity.Problems.ExactMatching
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ColorRefinement

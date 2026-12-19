@@ -8,7 +8,7 @@ module
 
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.WordRAM.FourRussians.StateTransitionFixed
+public import CslibFrontier.DataStructure.WordRAM.FourRussians.StateTransitionFixed.SubroutineWrap
 public import CslibFrontier.DataStructure.WordRAM.Randomized.ObliviousSequence
 import CslibFrontier.Computability.WordRAM.FourRussians.AlgoCorollaries
 import CslibFrontier.Probability.PMF.Expect
@@ -24,7 +24,8 @@ Compiles fixed-capacity randomized oblivious sequence data structures
 into plain `Basis.standard` implementations with lookup tables hidden in `[base, base + tabW)`,
 assuming mid-operation memory confinement (`OblivInitAvoid`, `OblivStepsAvoid`). All subroutine
 wrapping, lowering contexts, allocation/setup prefix certificates, and bank-environment wiring reuse
-`Common.lean` and `StateTransitionFixed.lean`.
+`Common.lean` and
+`CslibFrontier.DataStructure.WordRAM.FourRussians.StateTransitionFixed.SubroutineWrap`.
 
 ## Main definitions
 
