@@ -15,11 +15,10 @@ import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridPPT.WordMachinery
 import CslibFrontier.Foundations.Data.List.OfFnGetD
-import CslibFrontier.Foundations.Data.List.OfFnZip
+import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Data.Fin.Tuple.Take
 
 /-!
 # PPT security and round-environment reductions for sequential batched OT
@@ -170,7 +169,7 @@ private theorem decode_batchQueryWords_pair (k : ℕ → ℕ)
       List.ofFn fun t : Fin (k n) => (mEnc.enc (mEnc.rep n d (ch.inputs 0 t false)),
         mEnc.enc (mEnc.rep n d (ch.inputs 0 t true)))) ∧
     (((batchQueryEncoding k mEnc).enc 1) ((batchQueryEncoding k mEnc).rep n d 1 (ch.inputs 1)) =
-      List.ofFn (ch.inputs 1 : Fin (k n) → Bool)) := by
+      List.ofFn fun t : Fin (k n) => (ch.inputs 1 t : Bool)) := by
   have hdec := decode_batchQueryWords k mEnc n d ch.inputs
   rwa [decodePi_bits_encAll (batchQueryEncoding k mEnc) n d ch.inputs 0,
     decodePi_bits_encAll (batchQueryEncoding k mEnc) n d ch.inputs 1] at hdec
@@ -186,105 +185,66 @@ private theorem isPPTOn_seqBatchOTSubChoose (k : ℕ → ℕ)
     IsPPTOn (encProd encUnary encDesc) (encProd (encDPi (otInEncoding mEnc).enc) encBits)
       (fun x => (fun c => (fun i => (otInEncoding mEnc).rep x.1 x.2 i (c.inputs i), c.state)) <$>
         seqBatchOTSubChoose k mEnc Z x.1 x.2) := by
+  let PC := (ℕ × Desc) × (((s : Fin 2) → (batchQueryEncoding k mEnc).Rep s) × List Bool)
   let encPair := encProd encUnary encDesc
   let encCh := encProd (encDPi (batchQueryEncoding k mEnc).enc) encBits
   let encPC := encProd encPair encCh
+  let qW (s : Fin 2) (pc : PC) := (batchQueryEncoding k mEnc).enc s (pc.2.1 s)
   let hZChoose : IsPPTOn encPair encCh (fun p => (fun c =>
       (fun i => (batchQueryEncoding k mEnc).rep p.1 p.2 i (c.inputs i), c.state)) <$>
       Z.choose p.1 p.2) := hZ.choose.congr_enc id (fun _ => rfl) (fun _ => rfl)
-  let hWordsPC : ComputableInPolyTime (fun p : (ℕ × Desc) ×
-      (((s : Fin 2) → (batchQueryEncoding k mEnc).Rep s) × List Bool) =>
-      fun s : Fin 2 => (batchQueryEncoding k mEnc).enc s (p.2.1 s)) encPC (encPi encBits) :=
+  let hWordsPC : ComputableInPolyTime (fun (p : PC) (s : Fin 2) => qW s p) encPC (encPi encBits) :=
     ((ComputableInPolyTime.fst (encDPi (batchQueryEncoding k mEnc).enc) encBits).comp
       (ComputableInPolyTime.snd encPair encCh)).of_enc_eq fun _ => rfl
-  let hKLenPC := ((ComputableInPolyTime.pi_apply encBits 1).comp hWordsPC).length_bits_comp
-  let hWords := hWordsPC.comp (ComputableInPolyTime.fst encPC encUnary)
-  let hq0W := (ComputableInPolyTime.pi_apply encBits (0 : Fin 2)).comp hWords
-  let hq1W := (ComputableInPolyTime.pi_apply encBits (1 : Fin 2)).comp hWords
+  let hqW (s : Fin 2) : ComputableInPolyTime (qW s) encPC encBits :=
+    (ComputableInPolyTime.pi_apply encBits s).comp hWordsPC
   have _ := mEnc.default_polyTime
+  have _ := (hqW 0).comp (ComputableInPolyTime.fst encPC encUnary)
+  have _ := (hqW 1).comp (ComputableInPolyTime.fst encPC encUnary)
   have _ := (Decoder.bits.pair Decoder.bits).list.computableInPolyTime
-  let out0Fn (pc : (ℕ × Desc) × (((s : Fin 2) → (batchQueryEncoding k mEnc).Rep s) × List Bool))
-      (idx : ℕ) :=
-    if decide (idx < ((batchQueryEncoding k mEnc).enc 1 (pc.2.1 1)).length) = true then
-      ((Decoder.bits.pair Decoder.bits).list.decode
-        ((batchQueryEncoding k mEnc).enc 0 (pc.2.1 0))).getD idx ([], [])
-    else (mEnc.enc (mEnc.rep pc.1.1 pc.1.2 (mEnc.default pc.1.1 pc.1.2)),
-      mEnc.enc (mEnc.rep pc.1.1 pc.1.2 (mEnc.default pc.1.1 pc.1.2)))
-  let out1Fn (pc : (ℕ × Desc) × (((s : Fin 2) → (batchQueryEncoding k mEnc).Rep s) × List Bool))
-      (idx : ℕ) :=
-    if decide (idx < ((batchQueryEncoding k mEnc).enc 1 (pc.2.1 1)).length) = true then
-      ((batchQueryEncoding k mEnc).enc 1 (pc.2.1 1)).getD idx false else false
-  have hOut0 : ComputableInPolyTime (fun p => out0Fn p.1 p.2)
-      (encProd encPC encUnary) (encProd encBits encBits) := by polytime
-  have hOut1 : ComputableInPolyTime (fun p => out1Fn p.1 p.2)
-      (encProd encPC encUnary) encBool := by polytime
-  let stepVec pc idx : Fin 2 → List Bool :=
-    Fin.cases (encProd encBits encBits (out0Fn pc idx)) fun _ => [out1Fn pc idx]
-  have hVec : ComputableInPolyTime (fun p => stepVec p.1 p.2)
-      (encProd encPC encUnary) (encPi encBits) := ComputableInPolyTime.pi fun s => by
-    fin_cases s
-    · exact hOut0.encoding_comp.of_enc_eq fun _ => rfl
-    · exact hOut1.encoding_comp.of_enc_eq fun _ => rfl
-  let stepSaved (pc : (ℕ × Desc) ×
-      (((s : Fin 2) → (batchQueryEncoding k mEnc).Rep s) × List Bool)) (idx : ℕ) : List Bool :=
-    let v := decide (idx < ((batchQueryEncoding k mEnc).enc 1 (pc.2.1 1)).length)
-    encSeqBatchOTSubSaved ⟨v, idx,
-      if v = true then (batchQueryEncoding k mEnc).enc 0 (pc.2.1 0) else [],
-      if v = true then (batchQueryEncoding k mEnc).enc 1 (pc.2.1 1) else [],
-      if v = true then pc.2.2 else []⟩
-  have hSaved : ComputableInPolyTime (fun p => stepSaved p.1 p.2)
-      (encProd encPC encUnary) encBits := by polytime
-  have hStep : IsPPTOn (encProd encPC encUnary) (encProd (encPi encBits) encBits)
-      (fun p => pure (stepVec p.1 p.2, stepSaved p.1 p.2)) := by
-    have _ := hVec
-    have _ := hSaved
-    realize_ppt
+  let stepVec (pc : PC) (idx : ℕ) : Fin 2 → List Bool :=
+    Fin.cases
+      (encProd encBits encBits
+        (if decide (idx < (qW 1 pc).length) = true then
+          ((Decoder.bits.pair Decoder.bits).list.decode (qW 0 pc)).getD idx ([], [])
+        else (mEnc.enc (mEnc.rep pc.1.1 pc.1.2 (mEnc.default pc.1.1 pc.1.2)),
+          mEnc.enc (mEnc.rep pc.1.1 pc.1.2 (mEnc.default pc.1.1 pc.1.2)))))
+      fun _ => encBool (if decide (idx < (qW 1 pc).length) = true then
+        (qW 1 pc).getD idx false else false)
+  let stepSaved (pc : PC) (idx : ℕ) : List Bool :=
+    let v := decide (idx < (qW 1 pc).length)
+    encSeqBatchOTSubSaved ⟨v, idx, if v = true then qW 0 pc else [],
+      if v = true then qW 1 pc else [], if v = true then pc.2.2 else []⟩
+  have _ : ComputableInPolyTime (fun p => stepVec p.1 p.2) (encProd encPC encUnary)
+      (encPi encBits) := ComputableInPolyTime.pi fun s => by
+    induction s using Fin.cases <;> dsimp only [stepVec, Fin.cases_zero, Fin.cases_succ] <;>
+      exact ComputableInPolyTime.encoding_comp (by polytime)
+  have _ : ComputableInPolyTime (fun p => stepSaved p.1 p.2) (encProd encPC encUnary) encBits := by
+    polytime
   let stepDyadic p1 p2 : ProbComp ((Fin 2 → List Bool) × List Bool) := do
-    let idx ← sampleDyadicIndex ((batchQueryEncoding k mEnc).enc 1 (p2.1 1)).length
+    let idx ← sampleDyadicIndex (qW 1 (p1, p2)).length
     pure (stepVec (p1, p2) idx, stepSaved (p1, p2) idx)
-  have hDyadicStep : IsPPTOn encPC (encProd (encPi encBits) encBits)
-      (fun p => stepDyadic p.1 p.2) := (isPPTOn_sampleDyadicIndex hKLenPC).bind_with hStep
-  have hWordPPT := hZChoose.bind_with hDyadicStep
-  refine isPPTOn_iff_encoded.mpr ((isPPTOn_iff_encoded.mp hWordPPT).congr fun x => ?_)
-  dsimp only [stepDyadic, stepVec, stepSaved, out0Fn, out1Fn]
-  simp only [seqBatchOTSubChoose, ProbComp.eval_map, ProbComp.eval_bind, Functor.map_map,
-    bind_map_left, PMF.map_bind]
-  refine congrArg (Z.choose x.1 x.2).eval.bind (funext fun ch => ?_)
+  refine isPPTOn_iff_encoded.mpr ((isPPTOn_iff_encoded.mp (hZChoose.bind_with (second := stepDyadic)
+    ((isPPTOn_sampleDyadicIndex (hqW 1).length_bits_comp).bind_with (by realize_ppt)))).congr
+      fun x => ?_)
+  dsimp only [stepDyadic, stepVec, stepSaved, qW]
+  simp only [seqBatchOTSubChoose, pmf_norm, Functor.map_map, bind_map_left]
+  refine congrArg _ (funext fun ch => ?_)
   have hdec := decode_batchQueryWords_pair k mEnc x.1 x.2 ch
-  have hkLen : ((batchQueryEncoding k mEnc).enc 1
-      ((batchQueryEncoding k mEnc).rep x.1 x.2 1 (ch.inputs 1))).length = k x.1 := by
-    simpa only [hdec.2] using List.length_ofFn (f := (ch.inputs 1 : Fin (k x.1) → Bool))
-  rw [hkLen]
-  refine congrArg (sampleDyadicIndex (k x.1)).eval.bind (funext fun idx => ?_)
-  have hPureDPi {f : Fin 2 → List Bool} {g : (s : Fin 2) → (otInEncoding mEnc).Rep s}
-      {w : List Bool} (hf : ∀ s, f s = (otInEncoding mEnc).enc s (g s)) :
-      PMF.pure (encProd (encPi encBits) encBits (f, w)) =
-        PMF.pure (encProd (encDPi (otInEncoding mEnc).enc) encBits (g, w)) :=
-    congrArg PMF.pure ((encProd_apply _ _ _).trans ((congrArg (fun a => delimit a ++ w)
-      ((congrArg (encPi encBits) (funext hf)).trans (encDPi_apply _ g).symm)).trans
-      (encProd_apply (encDPi (otInEncoding mEnc).enc) encBits (g, w)).symm))
-  by_cases hidx : idx < k x.1 <;> simp only [hidx, ↓reduceDIte, ProbComp.eval_pure,
-    PMF.pure_map, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte, defaultOTIn]
-  · refine hPureDPi fun s => ?_
+  simp only [hdec.2, List.length_ofFn]
+  refine congrArg _ (funext fun idx => ?_)
+  by_cases hidx : idx < k x.1 <;>
+    simp only [hidx, ↓reduceDIte, ↓reduceIte, decide_true, decide_false, Bool.false_eq_true,
+      pmf_norm, defaultOTIn, Turing.MultiTapeTM.encProd_apply, encDPi_apply,
+      Turing.MultiTapeTM.encBits_apply]
+  · refine congrArg (fun a => PMF.pure (delimit (encPi encBits a) ++ _)) (funext fun s => ?_)
     fin_cases s
-    · change (encProd encBits encBits)
-          (((Decoder.bits.pair Decoder.bits).list.decode
-              ((batchQueryEncoding k mEnc).enc 0
-                ((batchQueryEncoding k mEnc).rep x.1 x.2 0 (ch.inputs 0)))).getD idx ([], [])) =
-        (encProd mEnc.enc mEnc.enc)
-          (mEnc.rep x.1 x.2 (ch.inputs 0 ⟨idx, hidx⟩ false),
-            mEnc.rep x.1 x.2 (ch.inputs 0 ⟨idx, hidx⟩ true))
-      rw [hdec.1, List.getD_ofFn_eq_dite]
-      simp only [hidx, ↓reduceDIte]
+    · simp only [hdec.1, List.getD_ofFn_eq_dite, hidx, ↓reduceDIte]
       rfl
-    · change [((batchQueryEncoding k mEnc).enc 1
-          ((batchQueryEncoding k mEnc).rep x.1 x.2 1 (ch.inputs 1))).getD idx false] =
-        [ch.inputs 1 ⟨idx, hidx⟩]
-      rw [hdec.2]
-      change [(List.ofFn fun t : Fin (k x.1) => (ch.inputs 1 t : Bool)).getD idx false] = _
-      rw [List.getD_ofFn_eq_dite]
-      simp only [hidx, ↓reduceDIte]
-  · exact hPureDPi fun s => by fin_cases s <;> rfl
+    · simp only [List.getD_ofFn_eq_dite, hidx, ↓reduceDIte]
+      rfl
+  · refine congrArg (fun a => PMF.pure (delimit (encPi encBits a) ++ _)) (funext fun s => ?_)
+    fin_cases s <;> rfl
 
 private structure SeqBatchOTSubGuessInput (I : Finset (Fin 2)) where
   secParam : ℕ
@@ -339,16 +299,12 @@ private noncomputable def seqBatchOTSubGuessArg (I : Finset (Fin 2))
 private theorem seqBatchOTSubPrefItems_polyTime :
     ComputableInPolyTime seqBatchOTSubPrefItems encBits
       (encList (encProd (encProd encBits encBits) encBool)) := by
-  have _ := decSeqBatchOTSubSaved.computableInPolyTime
-  have _ := (Decoder.bits.pair Decoder.bits).list.computableInPolyTime
-  polytime [seqBatchOTSubPrefItems]
+  realize_ppt [seqBatchOTSubPrefItems]
 
 private theorem seqBatchOTSubSuffPairs_polyTime :
     ComputableInPolyTime seqBatchOTSubSuffPairs encBits
       (encList (encProd (encProd encBits encBits) encBool)) := by
-  have _ := decSeqBatchOTSubSaved.computableInPolyTime
-  have _ := (Decoder.bits.pair Decoder.bits).list.computableInPolyTime
-  polytime [seqBatchOTSubSuffPairs]
+  realize_ppt [seqBatchOTSubSuffPairs]
 
 private theorem seqBatchOTSubSuffItems_polyTime :
     ComputableInPolyTime seqBatchOTSubSuffItems encBits
@@ -358,69 +314,46 @@ private theorem seqBatchOTSubSuffItems_polyTime :
 
 private theorem seqBatchOTSubGuessArg_polyTime (I : Finset (Fin 2)) :
     ComputableInPolyTime (seqBatchOTSubGuessArg I) (encSeqBatchOTSubGuessInput I) encBits := by
-  let encIn := encSeqBatchOTSubGuessInput I
-  have _ := decSeqBatchOTSubSaved.computableInPolyTime
   have _ := seqBatchOTSubSuffPairs_polyTime
   have _ := encSeqBatchOTSubGuessInput_secParam_polyTime I .id'
   have _ := encSeqBatchOTSubGuessInput_descWord_polyTime I .id'
   have _ := encSeqBatchOTSubGuessInput_state_polyTime I .id'
+  have _ := encSeqBatchOTSubGuessInput_subCoins_polyTime I .id'
+  have _ := encSeqBatchOTSubGuessInput_subRecv_polyTime I .id'
   have _ := encSeqBatchOTSubGuessInput_out1Word_polyTime I .id'
   have _ := encSeqBatchOTSubGuessInput_prefRes_polyTime I .id'
   have _ := encSeqBatchOTSubGuessInput_suffRes_polyTime I .id'
-  have hSeg (fldT : TransferStepResult Finset.univ → ↥(Finset.univ : Finset (Fin 2)) → List Bool)
-      (hfldT : ComputableInPolyTime fldT (encTransferStepResult Finset.univ)
-        (encPi (Index := Finset.univ) encBits))
-      (fldMid : SeqBatchOTSubGuessInput I → ↥I → List Bool)
-      (hfldMid : ComputableInPolyTime fldMid encIn (encPi (Index := I) encBits))
-      (fldS : SimStepResult I → ↥I → List Bool)
-      (hfldS : ComputableInPolyTime fldS (encSimStepResult I) (encPi (Index := I) encBits))
-      (i : ↥I) :
-      ComputableInPolyTime (fun p : SeqBatchOTSubGuessInput I => encList encBits
-        (p.prefRes.map (fun res => fldT res ⟨i.val, Finset.mem_univ _⟩) ++
-          fldMid p i :: p.suffRes.map (fun res => fldS res i))) encIn encBits := by
-    have _ := hfldT
-    have _ := hfldMid
-    have _ := hfldS
-    have _ := ComputableInPolyTime.pi_apply (Index := Finset.univ) encBits
-      ⟨i.val, Finset.mem_univ _⟩
-    have _ := ComputableInPolyTime.pi_apply (Index := I) encBits i
-    refine ComputableInPolyTime.encoding_comp ?_
-    polytime
-  have hViewVec : ComputableInPolyTime (fun (p : SeqBatchOTSubGuessInput I) (i : ↥I) =>
-      let saved := decSeqBatchOTSubSaved.decode p.state
-      encSubViewWords ⟨if i.val = 0 then saved.q0Word else saved.q1Word,
+  have _ : ComputableInPolyTime (fun (p : SeqBatchOTSubGuessInput I) (i : ↥I) =>
+      encSubViewWords ⟨if i.val = 0 then (decSeqBatchOTSubSaved.decode p.state).q0Word
+        else (decSeqBatchOTSubSaved.decode p.state).q1Word,
         encList encBits (p.prefRes.map (fun res => res.coinsJ ⟨i.val, Finset.mem_univ _⟩) ++
           p.subCoins i :: p.suffRes.map (fun res => res.coinsJ i)),
         encList encBits (p.prefRes.map (fun res => res.recvJ ⟨i.val, Finset.mem_univ _⟩) ++
           p.subRecv i :: p.suffRes.map (fun res => res.recvJ i))⟩)
-      encIn (encPi encBits) := ComputableInPolyTime.pi fun i => by
-    have hQWord : ComputableInPolyTime (fun p : SeqBatchOTSubGuessInput I =>
-        if i.val = 0 then (decSeqBatchOTSubSaved.decode p.state).q0Word
-        else (decSeqBatchOTSubSaved.decode p.state).q1Word) encIn encBits := by
-      by_cases hi0 : i.val = 0 <;> simp only [hi0, ↓reduceIte] <;> polytime
-    exact (encSubViewWords_mk_polyTime hQWord
-      (hSeg _ (encTransferStepResult_coinsJ_polyTime Finset.univ .id')
-        _ (encSeqBatchOTSubGuessInput_subCoins_polyTime I .id')
-        _ (encSimStepResult_coinsJ_polyTime I .id') i)
-      (hSeg _ (encTransferStepResult_recvJ_polyTime Finset.univ .id')
-        _ (encSeqBatchOTSubGuessInput_subRecv_polyTime I .id')
-        _ (encSimStepResult_recvJ_polyTime I .id') i)).encoding_comp
-  have hOutVec : ComputableInPolyTime (fun p : SeqBatchOTSubGuessInput I =>
+      (encSeqBatchOTSubGuessInput I) (encPi encBits) :=
+    ComputableInPolyTime.pi fun i => by
+      have _ := encTransferStepResult_coinsJ_polyTime Finset.univ .id'
+      have _ := encTransferStepResult_recvJ_polyTime Finset.univ .id'
+      have _ := encSimStepResult_coinsJ_polyTime I .id'
+      have _ := encSimStepResult_recvJ_polyTime I .id'
+      have _ := ComputableInPolyTime.pi_apply (Index := Finset.univ) encBits
+        ⟨i.val, Finset.mem_univ _⟩
+      have _ := ComputableInPolyTime.pi_apply (Index := I) encBits i
+      by_cases hi0 : i.val = 0 <;> simp only [hi0, ↓reduceIte] <;> realize_ppt
+  have _ : ComputableInPolyTime (fun p : SeqBatchOTSubGuessInput I =>
       (Fin.cases (encUnit ()) (fun _ => encList encBits
         (p.prefRes.map (fun res => res.out1) ++ p.out1Word ::
           (seqBatchOTSubSuffPairs p.state).map fun q => cond q.2 q.1.2 q.1.1)) :
-        Fin 2 → List Bool)) encIn (encPi encBits) :=
+        Fin 2 → List Bool)) (encSeqBatchOTSubGuessInput I) (encPi encBits) :=
     ComputableInPolyTime.pi fun s => by
       fin_cases s
       · exact (ComputableInPolyTime.const (encUnit ())).of_enc_eq fun _ => rfl
       · dsimp only [Fin.cases_succ]
         refine ComputableInPolyTime.encoding_comp ?_
         polytime
-  have _ := hViewVec.encoding_comp
-  have _ := hOutVec.encoding_comp
   unfold seqBatchOTSubGuessArg
-  refine ComputableInPolyTime.encoding_comp ?_
-  polytime
+  dsimp only
+  realize_ppt
 
 private noncomputable def seqBatchOTSubGuess (mEnc : SeqBatchOTMsgEncoding Desc encDesc M)
     {sub : (n : ℕ) → (d : Desc) →
@@ -460,94 +393,58 @@ private theorem isPPTOn_seqBatchOTSubGuess (mEnc : SeqBatchOTMsgEncoding Desc en
         y.secParam y.desc y.state (y.views, y.outputs)) := by
   let E₀ := (otSubEncoding (sub := sub) mEnc coins₂ received₂).toEncoding
   let encG := encGuessInput E₀ (I := I)
+  let G := GuessInput (seqBatchOTSingleFamily M spec₂ sc₂ Coins₂ sub) I
   have _ := encGuessInput_secParam_polyTime E₀ (I := I) .id'
   have _ := encGuessInput_desc_polyTime E₀ (I := I) .id'
   have _ := encGuessInput_state_polyTime E₀ (I := I) .id'
-  have _ := decSeqBatchOTSubSaved.computableInPolyTime
   have _ := isPPTOn_runSingleSubRealWord (encDesc := encDesc) Finset.univ hSubRealExt
   have _ := isPPTOn_runSingleSubSimWord (encDesc := encDesc) I
     (isPPTOn_optSingleSimExt mEnc coins₂ received₂ S₂)
   have _ := seqBatchOTSubPrefItems_polyTime
   have _ := seqBatchOTSubSuffItems_polyTime
-  have _ := seqBatchOTSubGuessArg_polyTime I
-  have _ := hzGuessExt
-  let decVw (y : GuessInput (seqBatchOTSingleFamily M spec₂ sc₂ Coins₂ sub) I) (i : ↥I) :=
-    (Decoder.pi (Index := I) decSubViewWords).decode
-      ((E₀.view.encCoalition y.secParam y.desc I) y.views) i
-  let o1 (y : GuessInput (seqBatchOTSingleFamily M spec₂ sc₂ Coins₂ sub) I) :=
+  let decVw (y : G) (i : ↥I) := (Decoder.pi (Index := I) decSubViewWords).decode
+    ((E₀.view.encCoalition y.secParam y.desc I) y.views) i
+  let o1 (y : G) :=
     (Decoder.bits.pi (Index := Fin 2)).decode ((E₀.output.encAll y.secParam y.desc) y.outputs) 1
   have hVwDec : ComputableInPolyTime decVw encG (encPi (Index := I) encSubViewWords) :=
-    (Decoder.pi (Index := I) decSubViewWords).computableInPolyTime.comp
+    (Decoder.pi decSubViewWords).computableInPolyTime.comp
       (encGuessInput_views_polyTime E₀ (I := I) .id')
-  have ho1Poly : ComputableInPolyTime o1 encG encBits :=
-    (ComputableInPolyTime.pi_apply (Index := Fin 2) encBits (1 : Fin 2)).comp
-      ((Decoder.bits.pi (Index := Fin 2)).computableInPolyTime.comp
-        (encGuessInput_outputs_polyTime E₀ (I := I) .id'))
-  have hSubC : ComputableInPolyTime (fun y => (decVw y · |>.coins)) encG (encPi encBits) :=
-    ComputableInPolyTime.pi fun i => encSubViewWords_coins_polyTime
-      ((ComputableInPolyTime.pi_apply (Index := I) encSubViewWords i).comp hVwDec)
-  have hSubR : ComputableInPolyTime (fun y => (decVw y · |>.received)) encG (encPi encBits) :=
+  have _ : ComputableInPolyTime o1 encG encBits := (ComputableInPolyTime.pi_apply encBits 1).comp
+    (Decoder.bits.pi.computableInPolyTime.comp (encGuessInput_outputs_polyTime E₀ (I := I) .id'))
+  have _ : ComputableInPolyTime (fun y => (decVw y · |>.coins)) encG (encPi encBits) :=
+    ComputableInPolyTime.pi fun i =>
+      encSubViewWords_coins_polyTime ((ComputableInPolyTime.pi_apply encSubViewWords i).comp hVwDec)
+  have _ : ComputableInPolyTime (fun y => (decVw y · |>.received)) encG (encPi encBits) :=
     ComputableInPolyTime.pi fun i => encSubViewWords_received_polyTime
-      ((ComputableInPolyTime.pi_apply (Index := I) encSubViewWords i).comp hVwDec)
-  have hPrefMap : IsPPTOn (encProd encG (encProd (encProd encBits encBits) encBool))
-      (encTransferStepResult Finset.univ)
-      (fun p => runSingleSubRealWord encDesc Finset.univ subRealExt
-        (p.1.secParam, p.1.desc, p.2)) := by realize_ppt
+      ((ComputableInPolyTime.pi_apply encSubViewWords i).comp hVwDec)
+  let suffRun (y : G) := (seqBatchOTSubSuffItems y.state).mapM fun item =>
+    runSingleSubSimWord encDesc I (optSingleSimExt mEnc coins₂ received₂ S₂)
+      (y.secParam, y.desc, item)
+  let mkGuess (y : G) prefRes suffRes := zGuessExt (seqBatchOTSubGuessArg I
+    ⟨y.secParam, encDesc y.desc, y.state, fun i => (decVw y i).coins,
+      fun i => (decVw y i).received, o1 y, prefRes, suffRes⟩)
   have hPrefStep : IsPPTOn encG (encList (encTransferStepResult Finset.univ))
       (fun y => (seqBatchOTSubPrefItems y.state).mapM fun item =>
         runSingleSubRealWord encDesc Finset.univ subRealExt (y.secParam, y.desc, item)) :=
-    hPrefMap.mapMWith (by polytime)
-  have hSimMap : IsPPTOn (encProd (encProd encG (encList (encTransferStepResult Finset.univ)))
-      (encProd (encProd encBits encBits) (encProd encBool encBits)))
-      (encSimStepResult I)
-      (fun p => runSingleSubSimWord encDesc I (optSingleSimExt mEnc coins₂ received₂ S₂)
-        (p.1.1.secParam, p.1.1.desc, p.2)) := by realize_ppt
+    IsPPTOn.mapMWith (by realize_ppt) (by realize_ppt)
   have hSuffStep : IsPPTOn (encProd encG (encList (encTransferStepResult Finset.univ)))
-      (encList (encSimStepResult I))
-      (fun p => (seqBatchOTSubSuffItems p.1.state).mapM fun item =>
-        runSingleSubSimWord encDesc I (optSingleSimExt mEnc coins₂ received₂ S₂)
-          (p.1.secParam, p.1.desc, item)) :=
-    hSimMap.mapMWith (by polytime)
-  have _ := (encGuessInput_desc_polyTime E₀ (I := I) .id').encoding_comp
-  have _ := hSubC
-  have _ := hSubR
-  have _ := ho1Poly
-  have _ : ComputableInPolyTime
-      (fun p : (GuessInput (seqBatchOTSingleFamily M spec₂ sc₂ Coins₂ sub) I ×
-          List (TransferStepResult Finset.univ)) × List (SimStepResult I) =>
-        (⟨p.1.1.secParam, encDesc p.1.1.desc, p.1.1.state, fun i => (decVw p.1.1 i).coins,
-          fun i => (decVw p.1.1 i).received, o1 p.1.1, p.1.2, p.2⟩ : SeqBatchOTSubGuessInput I))
-      (encProd (encProd encG (encList (encTransferStepResult Finset.univ)))
-        (encList (encSimStepResult I)))
-      (encSeqBatchOTSubGuessInput I) :=
-    encSeqBatchOTSubGuessInput_mk_polyTime I (by polytime) (by polytime) (by polytime)
-      (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
-  have hZStep : IsPPTOn (encProd (encProd encG (encList (encTransferStepResult Finset.univ)))
-      (encList (encSimStepResult I))) encBool
-      (fun p => zGuessExt (seqBatchOTSubGuessArg I ⟨p.1.1.secParam, encDesc p.1.1.desc,
-        p.1.1.state, fun i => (decVw p.1.1 i).coins, fun i => (decVw p.1.1 i).received,
-        o1 p.1.1, p.1.2, p.2⟩)) := by realize_ppt
-  have hWord : IsPPTOn encG encBool
-      (fun y => if (decSeqBatchOTSubSaved.decode y.state).valid then do
-        let prefRes ← (seqBatchOTSubPrefItems y.state).mapM fun item =>
-          runSingleSubRealWord encDesc Finset.univ subRealExt (y.secParam, y.desc, item)
-        let suffRes ← (seqBatchOTSubSuffItems y.state).mapM fun item =>
-          runSingleSubSimWord encDesc I (optSingleSimExt mEnc coins₂ received₂ S₂)
-            (y.secParam, y.desc, item)
-        zGuessExt (seqBatchOTSubGuessArg I ⟨y.secParam, encDesc y.desc, y.state,
-          fun i => (decVw y i).coins, fun i => (decVw y i).received, o1 y, prefRes, suffRes⟩)
-      else pure false) :=
-    IsPPTOn.cond (by polytime) (hPrefStep.bind_with (hSuffStep.bind_with hZStep))
-      (by realize_ppt)
-  refine hWord.congr fun y => ?_
-  dsimp only [seqBatchOTSubGuess]
+      (encList (encSimStepResult I)) (fun p => suffRun p.1) :=
+    IsPPTOn.mapMWith (by realize_ppt) (by realize_ppt)
+  refine (IsPPTOn.cond (condition := fun y => (decSeqBatchOTSubSaved.decode y.state).valid)
+    (no := fun _ => pure false) (by realize_ppt)
+    (hPrefStep.bind_with (second := fun y prefRes => suffRun y >>= mkGuess y prefRes)
+      (hSuffStep.bind_with (second := fun p => mkGuess p.1 p.2)
+        (hzGuessExt.preprocess ((seqBatchOTSubGuessArg_polyTime I).comp
+          (encSeqBatchOTSubGuessInput_mk_polyTime I (by realize_ppt) (by realize_ppt)
+            (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+            (by realize_ppt))))))
+    (by realize_ppt)).congr fun y => ?_
+  dsimp only [seqBatchOTSubGuess, suffRun, mkGuess]
   by_cases hv : (decSeqBatchOTSubSaved.decode y.state).valid = true
   · simp only [hv, ↓reduceIte, ProbComp.eval_bind]
-    refine congrArg _ (funext fun prefRes => congrArg _ (funext fun suffRes => ?_))
-    have hDecVw (i : ↥I) : decVw y i = E₀.view.rep y.secParam y.desc i.val (y.views i) := by
-      dsimp only [decVw]
-      rw [decodePi_decSubViewWords_encCoalition (otSubEncoding mEnc coins₂ received₂)]
-      rfl
+    refine congrArg _ (funext fun _ => congrArg _ (funext fun _ => ?_))
+    have hDecVw (i : ↥I) : decVw y i = E₀.view.rep y.secParam y.desc i.val (y.views i) :=
+      decodePi_decSubViewWords_encCoalition (otSubEncoding mEnc coins₂ received₂) _ _ _ _ _
     have ho1 : o1 y = mEnc.enc (mEnc.rep y.secParam y.desc (y.outputs 1)) :=
       decodePi_bits_encAll (otOutEncoding mEnc) y.secParam y.desc y.outputs 1
     simp only [hDecVw, ho1]
@@ -606,10 +503,6 @@ variable {Desc : Type} {encDesc : Desc ↪ List Bool} {M : ℕ → Desc → Type
   {spec₂ : ℕ → Desc → MultiOracleSpec} {sc₂ : (n : ℕ) → (d : Desc) → Schedule 2 (spec₂ n d)}
   {Coins₂ : ℕ → Desc → Fin 2 → Type}
 
-private theorem list_drop_ofFn {α : Type} {k j : ℕ} (f : Fin k → α) :
-    (List.ofFn f).drop j = List.ofFn fun t : Fin (k - j) => f ⟨j + t.val, by omega⟩ :=
-  List.ext_getElem (by simp) fun _ _ _ => by simp
-
 private theorem seqBatchOTSubPrefItems_eq {k : ℕ → ℕ} (mEnc : SeqBatchOTMsgEncoding Desc encDesc M)
     {sub : (n : ℕ) → (d : Desc) →
       Protocol 2 (spec₂ n d) (sc₂ n d) (OTIn (M n d)) (Coins₂ n d) (OTOut (M n d))}
@@ -628,9 +521,8 @@ private theorem seqBatchOTSubPrefItems_eq {k : ℕ → ℕ} (mEnc : SeqBatchOTMs
   dsimp only [seqBatchOTSubPrefItems]
   rw [decSeqBatchOTSubSaved.decode_enc]
   dsimp only [SeqBatchOTSubSaved.idx, SeqBatchOTSubSaved.q0Word, SeqBatchOTSubSaved.q1Word]
-  rw [hdec.1, hdec.2, ← Fin.ofFn_take_eq_take_ofFn hidx.le,
-    ← Fin.ofFn_take_eq_take_ofFn hidx.le (v := (ch.inputs 1 : Fin (k n) → Bool))]
-  exact Cslib.ForMathlib.List.zip_ofFn _ _
+  rw [hdec.1, hdec.2]
+  exact List.ext_getElem (by simp [hidx.le]) fun _ _ _ => by simp
 
 private theorem seqBatchOTSubSuffPairs_eq {k : ℕ → ℕ} (mEnc : SeqBatchOTMsgEncoding Desc encDesc M)
     {sub : (n : ℕ) → (d : Desc) →
@@ -650,9 +542,8 @@ private theorem seqBatchOTSubSuffPairs_eq {k : ℕ → ℕ} (mEnc : SeqBatchOTMs
   dsimp only [seqBatchOTSubSuffPairs]
   rw [decSeqBatchOTSubSaved.decode_enc]
   dsimp only [SeqBatchOTSubSaved.idx, SeqBatchOTSubSaved.q0Word, SeqBatchOTSubSaved.q1Word]
-  rw [hdec.1, hdec.2, list_drop_ofFn (j := idx + 1) _,
-    list_drop_ofFn (j := idx + 1) (f := (ch.inputs 1 : Fin (k n) → Bool))]
-  exact Cslib.ForMathlib.List.zip_ofFn _ _
+  rw [hdec.1, hdec.2]
+  exact List.ext_getElem (by simp) fun _ _ _ => by simp
 
 private theorem seqBatchOTSubSuffItems_eq {k : ℕ → ℕ}
     (mEnc : SeqBatchOTMsgEncoding Desc encDesc M)
@@ -771,13 +662,6 @@ private theorem seqBatchOT_step_F_eq {I : Finset (Fin 2)} {n : ℕ} {d : Desc} {
     (funext fun i => (seqBatchOTReceivedRep_cons received₂ n d k' recv₀ r i).symm))
     List.ofFn_succ
 
-private theorem list_ofFn_congr_idx {α : Type} {m₁ m₂ k : ℕ} (h : m₁ = m₂)
-    (idx₁ : Fin m₁ → Fin k) (idx₂ : Fin m₂ → Fin k)
-    (hidx : ∀ i (hi : i < m₁), idx₁ ⟨i, hi⟩ = idx₂ ⟨i, h ▸ hi⟩) (g : Fin k → α) :
-    List.ofFn (fun t => g (idx₁ t)) = List.ofFn (fun t => g (idx₂ t)) :=
-  List.ext_getElem (by simp [h]) fun i hi _ => by
-    simpa [List.getElem_ofFn] using congrArg g (hidx i (by simpa using hi))
-
 private abbrev seqOTNextSt {M : Type} {State : Fin 2 → Type}
     (st : (i : Fin 2) → State i) (ans₀ : (s : Fin 2) → OTOut M s) (i : Fin 2) :
     State i × OTDeliv M i :=
@@ -817,11 +701,7 @@ private theorem eval_roundEnv_seqOTSteps_eq {I : Finset (Fin 2)}
         (n, d, item))).bind (fun prefRes =>
       (κ I (Fin.cases (q0 ⟨j, hj⟩) (fun _ => q1 ⟨j, hj⟩))).bind (fun r =>
         (ProbComp.eval ((List.ofFn fun t : Fin (k - (j + 1)) =>
-            ((mEnc.enc (mEnc.rep n d (q0 ⟨j + 1 + t.val, by omega⟩).1),
-              mEnc.enc (mEnc.rep n d (q0 ⟨j + 1 + t.val, by omega⟩).2)),
-             q1 ⟨j + 1 + t.val, by omega⟩, cond (q1 ⟨j + 1 + t.val, by omega⟩)
-               (mEnc.enc (mEnc.rep n d (q0 ⟨j + 1 + t.val, by omega⟩).2))
-               (mEnc.enc (mEnc.rep n d (q0 ⟨j + 1 + t.val, by omega⟩).1)))).mapM
+            seqOTSimItem mEnc (q0 ⟨j + 1 + t.val, by omega⟩) (q1 ⟨j + 1 + t.val, by omega⟩)).mapM
             fun item => runSingleSubSimWord encDesc I
               (pptWordExt (hS.map ComputableInPolyTime.id'.encoding_comp)) (n, d, item))).bind
           fun suffRes =>
@@ -832,103 +712,90 @@ private theorem eval_roundEnv_seqOTSteps_eq {I : Finset (Fin 2)}
                   received₂.enc i.val (received₂.rep n d i.val (r.1 i).received) ::
                   suffRes.map (fun s => s.recvJ i))
               (prefRes.map (fun p => p.out1) ++ mEnc.enc (mEnc.rep n d (r.2 1)) ::
-                List.ofFn fun t : Fin (k - (j + 1)) => cond (q1 ⟨j + 1 + t.val, by omega⟩)
-                  (mEnc.enc (mEnc.rep n d (q0 ⟨j + 1 + t.val, by omega⟩).2))
-                  (mEnc.enc (mEnc.rep n d (q0 ⟨j + 1 + t.val, by omega⟩).1))))) =
+                List.ofFn fun t : Fin (k - (j + 1)) =>
+                  (seqOTSimItem mEnc (q0 ⟨j + 1 + t.val, by omega⟩)
+                    (q1 ⟨j + 1 + t.val, by omega⟩)).2.2))) =
     (Composition.roundEnv (otWorld (M n d)) (fun _ J => liftSingleOTSim mEnc sub W₂ S J n d)
         (fun _ J q => (sub n d).realJoint (W₂ n d) J q) I
         (seqOTSteps k qStep output) j st D).bind
       (Composition.roundGame fun _ J q => κ J q) := by
-  induction j generalizing k State q0 q1 st qStep output D F with
+  obtain ⟨m, rfl⟩ : ∃ m, m + j + 1 = k := ⟨k - (j + 1), by omega⟩
+  have hsub {α : Type} (g : Fin (m + j + 1) → α) :
+      (List.ofFn fun t : Fin (m + j + 1 - (j + 1)) =>
+          g ⟨j + 1 + t.val, Nat.add_comm t.val (j + 1) ▸ Nat.add_lt_of_lt_sub t.isLt⟩) =
+        List.ofFn fun t : Fin m => g ⟨t.val + (j + 1), Nat.add_lt_add_right t.isLt (j + 1)⟩ :=
+    List.ext_getElem (by simp) fun _ _ _ => by
+      simp only [List.getElem_ofFn]
+      exact congrArg g (Fin.ext (Nat.add_comm _ _))
+  rw [hsub (fun t => seqOTSimItem mEnc (q0 t) (q1 t)),
+    hsub (fun t => (seqOTSimItem mEnc (q0 t) (q1 t)).2.2)]
+  clear hsub
+  induction j generalizing State st F with
   | zero =>
-    obtain ⟨k', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (show k ≠ 0 by omega)
-    rw [List.ofFn_zero, List.mapM_nil, ProbComp.eval_pure, PMF.pure_bind,
-      seqOTSteps, Composition.roundEnv, Composition.roundGame, PMF.pure_bind]
-    simp only [List.map_nil, List.nil_append, Sum.elim_inr, Composition.roundDistinguisher,
+    rw [List.ofFn_zero, List.mapM_nil, seqOTSteps, Composition.roundEnv, Composition.roundGame]
+    simp only [pmf_norm, List.map_nil, List.nil_append, Sum.elim_inr,
+      Composition.roundDistinguisher,
       show (fun s => qStep 0 s (st (Function.Embedding.refl (Fin 2) s))) =
         Fin.cases (q0 0) (fun _ => q1 0) from funext fun s => hq 0 s]
     refine (bind_subCoalition_refl_apply κ I (Fin.cases (q0 0) (fun _ => q1 0)) _).symm.trans
       (congrArg (PMF.bind _) (funext fun r => ?_))
-    let nextSt := seqOTNextSt st r.2
-    let items := List.ofFn fun t : Fin k' => seqOTSimItem mEnc (q0 t.succ) (q1 t.succ)
-    let ansI := fun (i : I) (t : Fin k') =>
-      otOutputs (Fin.cases (q0 t.succ) (fun _ => q1 t.succ)) i.val
+    have hqSucc (t : Fin m) :
+        (fun s => qStep t.succ s (st s)) = Fin.cases (q0 t.succ) (fun _ => q1 t.succ) :=
+      funext (hq t.succ)
+    let ans (i : Fin 2) (t : Fin m) := otOutputs (fun s => qStep t.succ s (st s)) i
+    have hot1 (t : Fin m) :
+        (seqOTSimItem mEnc (q0 t.succ) (q1 t.succ)).2.2 = mEnc.enc (mEnc.rep n d (ans 1 t)) := by
+      simp only [ans, hqSucc]
+      cases q1 t.succ <;> rfl
     have heval := eval_mapM_seqOTSim encDesc mEnc sub W₂ coins₂ received₂ I S
-      (pptWordExt (hS.map ComputableInPolyTime.id'.encoding_comp)) n d k' (seqOTNextQ qStep)
-      (seqOTNextOut output) (fun i : I => nextSt i.val) ansI items List.length_ofFn (fun t => by
-        simp only [items, Fin.cast, List.get_eq_getElem, List.getElem_ofFn, Fin.eta]
+      (pptWordExt (hS.map ComputableInPolyTime.id'.encoding_comp)) n d m (seqOTNextQ qStep)
+      (seqOTNextOut output) (fun i : I => seqOTNextSt st r.2 i.val) (fun i : I => ans i.val)
+      (List.ofFn fun t : Fin m => seqOTSimItem mEnc (q0 t.succ) (q1 t.succ)) List.length_ofFn
+      (fun t => by
+        simp only [Fin.cast, List.get_eq_getElem, List.getElem_ofFn, Fin.eta]
         exact eval_runSingleSubSimWord mEnc sub coins₂ received₂ S _ n d
           (fun q a => by
             have h := eval_pptWordExt (hS.map ComputableInPolyTime.id'.encoding_comp) ⟨n, d, q, a⟩
-            simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def] at h
+            simp only [pmf_norm] at h
             exact h.trans rfl)
-          (fun s : I => seqOTNextQ qStep t s.val (nextSt s.val)) (fun s : I => ansI s t) _ _ _ _
-          (fun _ => by
-            simp only [seqOTNextQ, nextSt, hq t.succ 0]
-            rfl)
-          (fun _ => by
-            simp only [seqOTNextQ, nextSt, hq t.succ 0]
-            rfl)
-          (fun _ => by
-            simp only [seqOTNextQ, nextSt, hq t.succ 1]
-            rfl)
-          (fun _ => by
-            dsimp only [ansI]
-            cases q1 t.succ <;> rfl))
+          (fun s : I => seqOTNextQ qStep t s.val (seqOTNextSt st r.2 s.val))
+          (fun s : I => ans s.val t) _ _ _ _
+          (fun _ => congrArg (fun x : OTIn (M n d) 0 => mEnc.enc (mEnc.rep n d x.1))
+            (hq t.succ 0).symm)
+          (fun _ => congrArg (fun x : OTIn (M n d) 0 => mEnc.enc (mEnc.rep n d x.2))
+            (hq t.succ 0).symm)
+          (fun _ => (hq t.succ 1).symm) (fun _ => hot1 t))
       (fun cs rs => F
         (fun i => coins₂.enc i.val (coins₂.rep n d i.val (r.1 ⟨i.val,
           Composition.mem_subCoalition.mpr i.property⟩).coins) :: cs i)
         (fun i => received₂.enc i.val (received₂.rep n d i.val (r.1 ⟨i.val,
           Composition.mem_subCoalition.mpr i.property⟩).received) :: rs i)
-        (mEnc.enc (mEnc.rep n d (r.2 1)) :: List.ofFn fun t : Fin k' =>
+        (mEnc.enc (mEnc.rep n d (r.2 1)) :: List.ofFn fun t : Fin m =>
           (seqOTSimItem mEnc (q0 t.succ) (q1 t.succ)).2.2))
-    rw [ProbComp.eval_bind, Composition.eval_kernelProg,
-      ← Composition.evalWith_bind_expandSimSteps_eq_kernelRun, evalWith_seqOTSteps,
-      PMF.bind_bind, PMF.pure_bind, PMF.bind_map]
-    have hans : (fun i : I => seqOTReceived k' i.val (ansI i)) = I.restrict fun i =>
-        seqOTReceived k' i fun j => otOutputs (fun s => qStep j.succ s (st s)) i := funext fun i =>
-      congrArg (seqOTReceived k' i.val) (funext fun t =>
-        congrArg (fun q => otOutputs q i.val) (funext fun s => (hq t.succ s).symm))
-    have hstep := congrArg (fun p => p.bind id) heval
-    simp only [PMF.bind_map, hans] at hstep
-    have hidxSwap {α : Type} (g : Fin k'.succ → α) := list_ofFn_congr_idx (by omega)
-      (fun t : Fin (k'.succ - 1) => (⟨0 + 1 + t.val, by omega⟩ : Fin k'.succ))
-      (fun t : Fin k' => t.succ) (fun _ _ => Fin.ext (by
-        dsimp only [Fin.val_succ]
-        omega)) g
-    rw [hidxSwap (fun t => seqOTSimItem mEnc (q0 t) (q1 t)),
-      hidxSwap (fun t => (seqOTSimItem mEnc (q0 t) (q1 t)).2.2)]
+    rw [Composition.eval_kernelProg, ← Composition.evalWith_bind_expandSimSteps_eq_kernelRun,
+      evalWith_seqOTSteps]
+    simp only [pmf_norm]
+    have hstep := congrArg (·.bind id) heval
+    simp only [PMF.bind_map] at hstep
     refine hstep.trans (congrArg (PMF.bind _) (funext fun res => ?_))
-    have houtAt : (fun i => (seqOTSteps k' (seqOTNextQ qStep) (seqOTNextOut output)).outputAt i
-          (nextSt i) (seqOTReceived k' i fun t =>
-            otOutputs (fun s => seqOTNextQ qStep t s (nextSt s)) i)) =
-        fun i => output i (st i) (Fin.cons (r.2 i) fun t =>
-          otOutputs (Fin.cases (q0 t.succ) (fun _ => q1 t.succ)) i) := funext fun i => by
-      rw [outputAt_seqOTSteps]
-      exact congrArg (output i (st i)) (congrArg (@Fin.cons k' (fun _ => OTOut (M n d) i) _)
-        (funext fun t => congrArg (fun q => otOutputs q i) (funext fun s => hq t.succ s)))
-    dsimp only [Function.comp_apply]
-    rw [houtAt, seqBatchOT_step_F_eq mEnc coins₂ received₂ st output D F hD
+    simp only [Function.comp_apply, id_eq, outputAt_seqOTSteps]
+    dsimp only [Round.deliverOracle]
+    rw [seqBatchOT_step_F_eq mEnc coins₂ received₂ st output D F hD
       (fun s => (r.1 s).coins) (fun s => (r.1 s).received) r.2 (fun i => (res i).1)
       (fun i => (res i).2)]
     exact congrArg (F _ _) (congrArg (mEnc.enc (mEnc.rep n d (r.2 1)) :: ·)
-      (congrArg List.ofFn (funext fun t => by cases q1 t.succ <;> rfl)))
+      (congrArg List.ofFn (funext hot1)))
   | succ j' ih =>
-    obtain ⟨k', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (show k ≠ 0 by omega)
-    have hj' : j' < k' := Nat.succ_lt_succ_iff.mp hj
     rw [List.ofFn_succ, List.mapM_cons]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
-      List.map_cons, List.cons_append, Fin.val_zero]
+    simp only [pmf_norm, List.map_cons, List.cons_append, Fin.val_zero]
     let qFirst : (s : Fin 2) → OTIn (M n d) s :=
-      Fin.cases (q0 ⟨0, Nat.zero_lt_succ k'⟩) (fun _ => q1 ⟨0, Nat.zero_lt_succ k'⟩)
+      Fin.cases (q0 ⟨0, Nat.zero_lt_succ _⟩) (fun _ => q1 ⟨0, Nat.zero_lt_succ _⟩)
     have hqFirst := eval_runSingleSubRealWord mEnc sub W₂ coins₂ received₂ _ n d
-      (fun q => by
-        simpa only [ProbComp.eval_map, Protocol.eval_realJointProg, PMF.map_comp,
-          Function.comp_def] using
-          eval_pptWordExt (hSubReal.map ComputableInPolyTime.id'.encoding_comp) ⟨n, d, q⟩)
+      (fun q => by simpa only [pmf_norm, Protocol.eval_realJointProg] using
+        eval_pptWordExt (hSubReal.map ComputableInPolyTime.id'.encoding_comp) ⟨n, d, q⟩)
       Finset.univ qFirst
-    rw [show qFirst 0 = q0 ⟨0, Nat.zero_lt_succ k'⟩ from rfl,
-      show qFirst 1 = q1 ⟨0, Nat.zero_lt_succ k'⟩ from rfl] at hqFirst
+    rw [show qFirst 0 = q0 ⟨0, Nat.zero_lt_succ _⟩ from rfl,
+      show qFirst 1 = q1 ⟨0, Nat.zero_lt_succ _⟩ from rfl] at hqFirst
     rw [hqFirst, PMF.bind_map]
     conv_rhs =>
       rw [seqOTSteps, Composition.roundEnv, PMF.bind_bind,
@@ -938,31 +805,21 @@ private theorem eval_roundEnv_seqOTSteps_eq {I : Finset (Fin 2)}
           (Composition.subCoalition (Function.Embedding.refl (Fin 2)) I) qFirst, PMF.bind_map]
     refine congrArg (PMF.bind _) (funext fun r₀ => ?_)
     let r₀U := fun s : Fin 2 => r₀.1 ⟨s, Finset.mem_univ s⟩
-    let nextSt := seqOTNextSt st r₀.2
-    let F' (cs rs : I → List (List Bool)) (os : List (List Bool)) : PMF Bool := F
+    exact ih (seqOTNextSt st r₀.2)
+      (fun cs rs os => F
         (fun i => coins₂.enc i.val (coins₂.rep n d i.val (r₀U i.val).coins) :: cs i)
         (fun i => received₂.enc i.val (received₂.rep n d i.val (r₀U i.val).received) :: rs i)
-        (mEnc.enc (mEnc.rep n d (r₀.2 1)) :: os)
-    have hih := ih k' hj' (fun t => q0 t.succ) (fun t => q1 t.succ) nextSt (seqOTNextQ qStep)
-      (fun t s => hq t.succ s) (seqOTNextOut output)
+        (mEnc.enc (mEnc.rep n d (r₀.2 1)) :: os))
+      (Nat.lt_succ_of_le (Nat.le_add_left j' m))
+      (fun t => q0 t.succ) (fun t => q1 t.succ) (seqOTNextQ qStep) (fun t s => hq t.succ s)
+      (seqOTNextOut output)
       (fun res => D (fun i : I => ((Composition.pushTupleRestrict (Function.Embedding.refl (Fin 2))
           I (fun s => (r₀U s.val).coins) i, (res.1 i).1),
         Schedule.Received.append (Composition.pushScheduleReceivedRestrict
           (Function.Embedding.refl (Fin 2)) I (sc₂ n d) (fun s => (r₀U s.val).received) i)
           (res.1 i).2), res.2))
-      F' (fun c r ans => seqBatchOT_step_F_eq mEnc coins₂ received₂ st output D F hD
+      (fun c r ans => seqBatchOT_step_F_eq mEnc coins₂ received₂ st output D F hD
         (fun s => (r₀U s.val).coins) (fun s => (r₀U s.val).received) r₀.2 c r ans)
-    let hsuff {α : Type} (g : Fin k'.succ → α) := list_ofFn_congr_idx (by omega)
-      (fun t : Fin (k' - (j' + 1)) => (⟨j' + 1 + t.val, by omega⟩ : Fin k').succ)
-      (fun t : Fin (k'.succ - (j' + 1 + 1)) => ⟨j' + 1 + 1 + t.val, by omega⟩)
-      (fun _ _ => Fin.ext (by
-        dsimp only [Fin.val_succ]
-        omega)) g
-    dsimp only [Function.comp_apply, F', nextSt, seqOTNextSt, seqOTNextQ, seqOTNextOut] at hih ⊢
-    rw [hsuff (fun t => seqOTSimItem mEnc (q0 t) (q1 t)),
-      hsuff (fun t => (seqOTSimItem mEnc (q0 t) (q1 t)).2.2),
-      show (⟨j', hj'⟩ : Fin k').succ = ⟨j' + 1, hj⟩ from Fin.ext rfl] at hih
-    exact hih
 
 end SeqOTSteps
 
@@ -1040,22 +897,17 @@ private theorem eval_seqBatchOTSubEnv_choose_bind_eq (k : ℕ → ℕ)
         refine congrArg (fun w => delimit (encUnary n) ++
             (delimit (encDesc d) ++ (delimit ch.state ++ w)))
           (congrArg₂ (fun u v : List Bool => delimit u ++ v) ?_ ?_)
-        · refine congrArg (encPi (Index := I) encBits) (funext fun i => ?_)
-          rcases i with ⟨i, _⟩
-          fin_cases i
-          · refine congrArg encSubViewWords (congr (congr (congrArg SubViewWords.mk rfl)
-              (encList_eq_encList_bits_map (coins₂.enc 0) _))
-              (encList_eq_encList_bits_map (received₂.enc 0) _))
-          · refine congrArg encSubViewWords (congr (congr (congrArg SubViewWords.mk rfl)
-              (encList_eq_encList_bits_map (coins₂.enc 1) _))
-              (encList_eq_encList_bits_map (received₂.enc 1) _))
-        · refine congrArg (encPi (Index := Fin 2) encBits) (funext fun s => ?_)
-          fin_cases s
-          · rfl
-          · change encList mEnc.enc (List.ofFn fun t : Fin (k n) =>
-                mEnc.rep n d (batchOTAnswerOfRounds 1 (ans 1) t)) = _
-            rw [encList_eq_encList_bits_map mEnc.enc, List.map_ofFn]
-            rfl)
+        · refine congrArg (encPi (Index := I) encBits) (funext fun ⟨i, _⟩ => by
+            fin_cases i <;>
+              exact congrArg encSubViewWords (congr (congr (congrArg SubViewWords.mk rfl)
+                (encList_eq_encList_bits_map _ _)) (encList_eq_encList_bits_map _ _)))
+        · refine congrArg (encPi (Index := Fin 2) encBits) (funext fun s => by
+            fin_cases s
+            · rfl
+            · change encList mEnc.enc (List.ofFn fun t : Fin (k n) =>
+                  mEnc.rep n d (batchOTAnswerOfRounds 1 (ans 1) t)) = _
+              rw [encList_eq_encList_bits_map mEnc.enc, List.map_ofFn]
+              rfl))
       κ
     rw [composeRoundEnv, seqBatchOT, ProbComp.eval_pi_pure, PMF.pure_bind]
     refine Eq.trans ?_ hsplit
@@ -1063,9 +915,8 @@ private theorem eval_seqBatchOTSubEnv_choose_bind_eq (k : ℕ → ℕ)
     dsimp only [F, seqBatchOTSubGuessArg]
     rw [decSeqBatchOTSubSaved.decode_enc, seqBatchOTSubSuffPairs_eq mEnc n d ch hidx, List.map_ofFn]
     rfl
-  · simp only [hidx, ↓reduceDIte, ↓reduceIte, seqBatchOTSubEnv, seqBatchOTSubGuess]
-    rw [decSeqBatchOTSubSaved.decode_enc]
-    simp only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.bind_const]
+  · simp only [hidx, ↓reduceDIte, ↓reduceIte, seqBatchOTSubEnv, seqBatchOTSubGuess,
+      decSeqBatchOTSubSaved.decode_enc, Bool.false_eq_true, ProbComp.eval_pure, PMF.bind_const]
 
 end PrivateSeqLemmas
 
@@ -1578,10 +1429,10 @@ theorem eval_composeSeqBatchOTRoundEnvToSubEnv_eq {m : ℕ} (S : SeqBatchOTSyste
   rw [show S.composeSeqBatchOTRoundEnvToSubEnv E W₂ (fun J => some (S₂ J)) I hOuterCoins hSubReal
         Z hZ j hj = seqBatchOTSubEnv S.k E.msg S.sub W₂ E.coins₂ E.received₂
         (S.sc₁.nthSubCoalition I j hj) (some (S₂ (S.sc₁.nthSubCoalition I j hj)))
-        hSubReal Zj hZj from rfl]
-  rw [eval_seqBatchOTSubEnv_eq S.k E.msg S.sub W₂ E.coins₂ E.received₂
-    (S.sc₁.nthSubCoalition I j hj) (S₂ (S.sc₁.nthSubCoalition I j hj)) (hS₂ j hj) hSubReal
-    Zj hZj setup n κ]
+        hSubReal Zj hZj from rfl,
+    eval_seqBatchOTSubEnv_eq S.k E.msg S.sub W₂ E.coins₂ E.received₂
+      (S.sc₁.nthSubCoalition I j hj) (S₂ (S.sc₁.nthSubCoalition I j hj)) (hS₂ j hj) hSubReal
+      Zj hZj setup n κ]
   refine congrArg (PMF.uniformOfFintype (Fin (dyadicSize (S.k n)))).bind (funext fun idx => ?_)
   split_ifs with hlt
   · let κOuter (d : S.Desc) (_ : Unit) (J : Finset (Fin 2))
@@ -1593,56 +1444,36 @@ theorem eval_composeSeqBatchOTRoundEnvToSubEnv_eq {m : ℕ} (S : SeqBatchOTSyste
           (fun i : J => (⟨q i.val, ((), (res.1 i).1), (res.1 i).2⟩ :
             PartyView (S.toCompositionSystem.Query n d ()) (S.toCompositionSystem.Coins₂ () n d)
               (S.toCompositionSystem.sc₂ () n d) i.val), res.2)
-    have hWrap (d : S.Desc) (K : Finset (Fin 2))
-        (q' : (s : Fin 2) → S.toCompositionSystem.Query n d () s)
-        (D' : ((i : K) → PartyView (S.toCompositionSystem.Query n d ())
-            (S.toCompositionSystem.Coins₂ () n d) (S.toCompositionSystem.sc₂ () n d) i.val) ×
-          ((i : Fin 2) → (batchOTSpec (S.k n) (S.M n d)).Answer () i) → ProbComp Bool) :
-        (PMF.bind (ProbComp.eval (OracleComp.pi (seqBatchOT (S.k n) (S.M n d)).sampleCoins))
-          fun c₀ => (Composition.roundEnv (otWorld (S.M n d)) (fun _ K => S₂ K n d)
-            (fun _ K q => (S.sub n d).realJoint (W₂ n d) K q) K
-            (seqBatchOT (S.k n) (S.M n d)).steps idx.val (fun i => (q' i, c₀ i))
-            fun res => D' (fun i : K => ⟨q' i.val, (c₀ i.val, (res.1 i).1), (res.1 i).2⟩,
-              res.2)).bind (Composition.roundGame fun _ K q => κ d K q)) =
+    have hWrap d K q' D' :
+        (composeRoundEnv (seqBatchOT (S.k n) (S.M n d)) (otWorld (S.M n d)) (W₂ n d)
+          (fun _ => S.sub n d) (fun _ K => S₂ K n d) K q' D' idx.val).bind
+            (Composition.roundGame fun _ K q => κ d K q) =
           (κOuter d () K q').bind fun r => ProbComp.eval (D' r) := by
-      simp_rw [CompositionSystem.Detail.roundEnv_bind_roundGame_eq_hybridKernelRunAt]
-      change (PMF.bind _ fun _ : Fin 2 → Unit =>
-        (CompositionSystem.Detail.hybridKernelRunAt _ _ _ K (seqBatchOT (S.k n) (S.M n d)).steps
-            idx.val fun i => (q' i, ())).bind
-          fun res => ProbComp.eval (D' (fun i : K => ⟨q' i.val, ((), (res.1 i).1), (res.1 i).2⟩,
-            res.2))) = _
-      rw [PMF.bind_const, PMF.bind_map]
-      rfl
-    have hIn (d : S.Desc) (ch : InputChoice (S.toCompositionSystem.subFamily (S.sc₁.nthOp j hj))
-        n d) : (composeRoundEnv (seqBatchOT (S.k n) (S.M n d)) (otWorld (S.M n d)) (W₂ n d)
-          (fun _ => S.sub n d) (fun _ K => liftSingleOTSim E.msg S.sub W₂
-            (S₂ (S.sc₁.nthSubCoalition I j hj)) K n d) (S.sc₁.nthSubCoalition I j hj) ch.inputs
-          (Zj.guess n d ch.state) idx.val).bind (Composition.roundGame fun _ K q => κ d K q) =
-        (κOuter d (S.sc₁.nthOp j hj) (S.sc₁.nthSubCoalition I j hj) ch.inputs).bind fun r =>
-          ProbComp.eval (Zj.guess n d ch.state r) := by
-      rw [composeRoundEnv, PMF.bind_bind]
-      dsimp only [seqBatchOT]
-      simp_rw [eval_roundEnv_seqOTSteps_lift_eq E.msg S.sub W₂ S₂]
-      exact hWrap d _ ch.inputs (Zj.guess n d ch.state)
-    simp_rw [hIn]
-    rw [S.toCompositionSystem.eval_composeRoundEnvToSubEnv_eq E.toCompositionEncoding W₂
-      (fun _ => S.idealBatchFunc) S₁₂ I hS₁₂ hComp Z hZ j hj setup n κOuter]
-    refine congrArg (setup n).bind (funext fun d => congrArg _ (funext fun ch => ?_))
-    dsimp only [composeSeqBatchOTRoundEnv]
-    rw [Composition.bind_elim_bind_roundGame,
-      show S.toCompositionSystem.idealWorld (fun _ => S.idealBatchFunc) n d =
-        batchOTWorld (S.k n) (S.M n d) from rfl]
-    simp only [composeRoundEnv, PMF.bind_bind]
-    refine congrArg (PMF.bind _) (funext fun _ => ?_)
-    rw [roundEnv_sim_congr (batchOTWorld (S.k n) (S.M n d)) (fun _ J => S₁₂ () J n d)
-      (fun _ J => composeSim (seqBatchOT (S.k n) (S.M n d)) (seqBatchOTSim (S.k n) (S.M n d) J)
-        (fun _ K => S₂ K n d))
-      (fun _ J q => ((seqBatchOT (S.k n) (S.M n d)).compose fun _ => S.sub n d).realJoint
-        (W₂ n d) J q) (κOuter d)
-      (fun _ J q r => eval_composeSim_seqBatchOTComposedSimFamily_eq E.msg S.sub W₂ S.k S₂
-        J n d q r)]
-    refine congrArg (PMF.bind _) (funext fun r => ?_)
-    exact match r with | .inl _ => rfl | .inr c => (hWrap d c.coalition c.query c.guess).symm
+      simp only [composeRoundEnv, seqBatchOT, κOuter, ProbComp.eval_pi_pure, pmf_norm,
+        CompositionSystem.Detail.roundEnv_bind_roundGame_eq_hybridKernelRunAt]
+    refine (congrArg (setup n).bind (funext fun d => congrArg _ (funext fun ch => ?_))).trans
+      ((S.toCompositionSystem.eval_composeRoundEnvToSubEnv_eq E.toCompositionEncoding W₂
+        (fun _ => S.idealBatchFunc) S₁₂ I hS₁₂ hComp Z hZ j hj setup n κOuter).trans ?_)
+    · rw [← hWrap d _ ch.inputs _, composeRoundEnv, composeRoundEnv, PMF.bind_bind, PMF.bind_bind]
+      exact congrArg (PMF.bind _) (funext fun _ =>
+        eval_roundEnv_seqOTSteps_lift_eq E.msg S.sub W₂ S₂ _ _ _ _ _ _ _ _ _ _)
+    · refine congrArg (setup n).bind (funext fun d => congrArg _ (funext fun ch => ?_))
+      dsimp only [composeSeqBatchOTRoundEnv]
+      rw [Composition.bind_elim_bind_roundGame,
+        show S.toCompositionSystem.idealWorld (fun _ => S.idealBatchFunc) n d =
+          batchOTWorld (S.k n) (S.M n d) from rfl,
+        composeRoundEnv, PMF.bind_bind, composeRoundEnv, PMF.bind_bind]
+      refine congrArg (PMF.bind _) (funext fun _ => ?_)
+      rw [roundEnv_sim_congr (batchOTWorld (S.k n) (S.M n d)) (fun _ J => S₁₂ () J n d)
+        (fun _ J => composeSim (seqBatchOT (S.k n) (S.M n d)) (seqBatchOTSim (S.k n) (S.M n d) J)
+          (fun _ K => S₂ K n d))
+        (fun _ J q => ((seqBatchOT (S.k n) (S.M n d)).compose fun _ => S.sub n d).realJoint
+          (W₂ n d) J q) (κOuter d)
+        (fun _ J q r => eval_composeSim_seqBatchOTComposedSimFamily_eq E.msg S.sub W₂ S.k S₂
+          J n d q r)]
+      exact congrArg (PMF.bind _) (funext fun
+        | .inl _ => rfl
+        | .inr c => (hWrap d c.coalition c.query c.guess).symm)
   · rfl
 
 /-- Concrete hybrid advantage bound reducing `SeqBatchOTSystem` to the outer protocol plus
@@ -1715,67 +1546,50 @@ theorem ProtocolFamily.SemiHonestSecure.compose_seqBatchOT_fixedSchedule {m : �
       S.singleOTFamily.SemiHonestSecure W₂ (fun n d => otFunctionality (S.M n d)) setup
         (S.sc₁.nthSubCoalition I j hj) E.singleOTEncoding) :
     S.composedFamily.SemiHonestSecure W₂ f setup I E.composedEncoding := by
-  have hcast (Q : ∀ J : Finset (Fin 2), SimulatorFamily S.singleOTFamily J → Prop)
-      {J₁ J₂ : Finset (Fin 2)} (hJ : J₁ = J₂) (Sim : SimulatorFamily S.singleOTFamily J₁)
-      (hQ : Q J₁ Sim) : Q J₂ (hJ ▸ Sim) := by
-    cases hJ
-    exact hQ
   obtain ⟨S₁, hS₁, hOuterNeg⟩ := hOuter
-  let hEx (l : Fin S.sc₁.oracleRounds) := hSub l.val l.isLt
-  let S₂ : (J : Finset (Fin 2)) → SimulatorFamily S.singleOTFamily J := fun J =>
-    if h : ∃ l : Fin S.sc₁.oracleRounds, S.sc₁.nthSubCoalition I l.val l.isLt = J then
-      (Classical.choose_spec h) ▸ Classical.choose (hEx (Classical.choose h))
-    else fun n d xJ _ => pure fun s =>
-      ⟨xJ s, (Classical.choice (exists_subCoins_and_received E.msg S.sub W₂ n d s.val)).1,
-        (Classical.choice (exists_subCoins_and_received E.msg S.sub W₂ n d s.val)).2⟩
-  have hS₂ : ∀ (j : ℕ) (hj : j < S.sc₁.oracleRounds),
-      (S₂ (S.sc₁.nthSubCoalition I j hj)).IsPPT E.singleOTEncoding := fun j hj => by
-    have h : ∃ l : Fin S.sc₁.oracleRounds,
-        S.sc₁.nthSubCoalition I l.val l.isLt = S.sc₁.nthSubCoalition I j hj := ⟨⟨j, hj⟩, rfl⟩
-    dsimp only [S₂]
-    rw [dite_eq_left_of_eq_true (eq_true h)]
-    exact hcast (fun J Sim => Sim.IsPPT E.singleOTEncoding) (Classical.choose_spec h) _
-      (Classical.choose_spec (hEx (Classical.choose h))).1
-  have hSimPPT : (S.toCompositionSystem.composeSimFamily I S₁
-      (fun _ J => seqBatchOTComposedSimFamily S.k E.msg S.sub W₂ (S₂ J))).IsPPT
-        E.composedEncoding :=
+  have hEx (J : Finset (Fin 2)) :
+      ∃ Sim : SimulatorFamily S.singleOTFamily J,
+        (∃ l : Fin S.sc₁.oracleRounds, S.sc₁.nthSubCoalition I l.val l.isLt = J) →
+          Sim.IsPPT E.singleOTEncoding ∧
+          Game.Indistinguishable (S.singleOTFamily.realGame W₂ setup J)
+            (S.singleOTFamily.idealGame (fun n d => otFunctionality (S.M n d)) setup J Sim)
+            (Environment.IsPPT E.singleOTEncoding) := by
+    by_cases h : ∃ l : Fin S.sc₁.oracleRounds, S.sc₁.nthSubCoalition I l.val l.isLt = J
+    · rcases h with ⟨⟨l, hl⟩, rfl⟩
+      obtain ⟨Sim, hPPT, hNeg⟩ := hSub l hl
+      exact ⟨Sim, fun _ => ⟨hPPT, hNeg⟩⟩
+    · exact ⟨fun n d xJ _ => pure fun s =>
+        let w := Classical.choice (exists_subCoins_and_received E.msg S.sub W₂ n d s.val)
+        ⟨xJ s, w.1, w.2⟩,
+        fun h' => (h h').elim⟩
+  choose S₂ hS₂Spec using hEx
+  have hS₂ (j : ℕ) (hj : j < S.sc₁.oracleRounds) :
+      (S₂ (S.sc₁.nthSubCoalition I j hj)).IsPPT E.singleOTEncoding :=
+    (hS₂Spec _ ⟨⟨j, hj⟩, rfl⟩).1
+  refine ⟨S.toCompositionSystem.composeSimFamily I S₁
+      (fun _ J => seqBatchOTComposedSimFamily S.k E.msg S.sub W₂ (S₂ J)),
     S.toCompositionSystem.isPPT_composeSimFamily E.toCompositionEncoding I hS₁ fun l hl =>
-      isPPT_seqBatchOTComposedSimFamily S.k E.msg S.sub W₂ E.coins₂ E.received₂ (hS₂ l hl)
-  refine ⟨_, hSimPPT, fun Z hZ => ?_⟩
-  have hDyadicPoly : PolynomiallyBounded (fun n => dyadicSize (S.k n)) :=
-    dyadicSize_polynomiallyBounded.comp E.k_polyBounded
-  let hOuterAdv := hOuterNeg
+      isPPT_seqBatchOTComposedSimFamily S.k E.msg S.sub W₂ E.coins₂ E.received₂ (hS₂ l hl),
+    fun Z hZ => ?_⟩
+  have _ := hOuterNeg
     (S.toCompositionSystem.composeEnvToOuterEnv E.toCompositionEncoding I
       (fun _ J => some (seqBatchOTComposedSimFamily S.k E.msg S.sub W₂ (S₂ J))) Z hZ)
     (S.toCompositionSystem.isPPT_composeEnvToOuterEnv E.toCompositionEncoding I _ Z hZ)
   let Zj (j : Fin S.sc₁.oracleRounds) := S.composeSeqBatchOTRoundEnvToSubEnv E W₂
     (fun J => some (S₂ J)) I hOuterCoins hSubReal Z hZ j.val j.isLt
-  have hRoundNeg : ∀ j ∈ (Finset.univ : Finset (Fin S.sc₁.oracleRounds)),
-      Negligible fun n => (dyadicSize (S.k n) : NNReal) * Game.advantage
-        (S.singleOTFamily.realGame W₂ setup (S.sc₁.nthSubCoalition I j.val j.isLt) (Zj j) n)
-        (S.singleOTFamily.idealGame (fun n d => otFunctionality (S.M n d)) setup
-          (S.sc₁.nthSubCoalition I j.val j.isLt) (S₂ (S.sc₁.nthSubCoalition I j.val j.isLt))
-          (Zj j) n) := fun j _ => by
-    have h : ∃ l : Fin S.sc₁.oracleRounds,
-        S.sc₁.nthSubCoalition I l.val l.isLt = S.sc₁.nthSubCoalition I j.val j.isLt := ⟨j, rfl⟩
-    refine Negligible.polynomiallyBounded_mul ?_ hDyadicPoly
-    have h2 := hcast (fun J Sim => ∀ Z', Environment.IsPPT E.singleOTEncoding Z' →
-        Negligible fun n => Game.advantage (S.singleOTFamily.realGame W₂ setup J Z' n)
-          (S.singleOTFamily.idealGame (fun n d => otFunctionality (S.M n d)) setup J Sim Z' n))
-      (Classical.choose_spec h) _ (Classical.choose_spec (hEx (Classical.choose h))).2 (Zj j)
-      (S.isPPT_composeSeqBatchOTRoundEnvToSubEnv E W₂ (fun J => some (S₂ J)) I hOuterCoins
-        hSubReal Z hZ j.val j.isLt)
-    dsimp only [S₂]
-    rwa [dite_eq_left_of_eq_true (eq_true h)]
-  have hSum : Negligible fun n => ∑ j : Fin S.sc₁.oracleRounds,
+  have _ : Negligible fun n => ∑ j : Fin S.sc₁.oracleRounds,
       (dyadicSize (S.k n) : NNReal) * Game.advantage
         (S.singleOTFamily.realGame W₂ setup (S.sc₁.nthSubCoalition I j.val j.isLt) (Zj j) n)
         (S.singleOTFamily.idealGame (fun n d => otFunctionality (S.M n d)) setup
           (S.sc₁.nthSubCoalition I j.val j.isLt) (S₂ (S.sc₁.nthSubCoalition I j.val j.isLt))
-          (Zj j) n) := by
-    convert Negligible.sum Finset.univ hRoundNeg using 1
-    ext n
-    simp only [Finset.sum_apply]
+          (Zj j) n) :=
+    (Negligible.sum (Finset.univ : Finset (Fin S.sc₁.oracleRounds)) fun j _ =>
+      Negligible.polynomiallyBounded_mul
+        ((hS₂Spec _ ⟨j, rfl⟩).2 (Zj j)
+          (S.isPPT_composeSeqBatchOTRoundEnvToSubEnv E W₂ (fun J => some (S₂ J)) I hOuterCoins
+            hSubReal Z hZ j.val j.isLt))
+        (dyadicSize_polynomiallyBounded.comp E.k_polyBounded)).congr'
+      (Filter.Eventually.of_forall fun n => Finset.sum_apply n _ _)
   negligible using fun n =>
     S.advantage_compose_seqBatchOT_le_add_sum_subEnv E W₂ f setup I hOuterCoins hSubReal S₁ S₂ hS₂
       Z hZ n
