@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Border
-public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod
+public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod.HasseDeriv
 public import Mathlib.Algebra.Order.Antidiag.Finsupp
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 import CslibFrontier.Computability.Circuit.Arithmetic.PowerSeriesHensel

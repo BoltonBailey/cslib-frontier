@@ -463,6 +463,7 @@ public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Update
 public import CslibFrontier.Computability.Languages.TestSet
 public import CslibFrontier.DataStructure.Queue.Spec
 public import CslibFrontier.Foundations.Data.List.ZipSum
+public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod.KakeyaAndMergers
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.BadCountPointwise
 public import CslibFrontier.Computability.Complexity.Problems.LinearProgramming
 public import CslibFrontier.DataStructure.SplayTree.PointerMachine.Access
@@ -3088,6 +3089,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.DoublingTrick
 public import CslibFrontier.Probability.PlantedClique.Problem
 public import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 public import CslibFrontier.Foundations.Analysis.RealSInf
+public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod.HasseDeriv
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Carving.DepthOne
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.RegularUB
 public import CslibFrontier.Foundations.Quantum.Algebra.TracialGNS
@@ -15204,6 +15206,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.ImperfectRandomness.Z
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerNorm
 public import CslibFrontier.Languages.Electrical.NetlistScattering
 public import CslibFrontier.Crypto.Protocols.StructureAwarePSI.SpatialHashing
+public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod.Multiplicity
 public import CslibFrontier.Crypto.Computational.AuxiliaryInput
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.PCP.TwoProverGame.LinearitySoundness
@@ -17558,6 +17561,7 @@ public import CslibFrontier.Computability.WordRAM.WordSize.Compile.Limbs
 public import CslibFrontier.Computability.Distributed.ByzantineQuorum.QuorumSystems
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.OracleBatchLowerBound
 public import CslibFrontier.Foundations.Analysis.RieszBernstein
+public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod.WolffHairbrush
 public import CslibFrontier.MachineLearning.OnlineLearning.LowerBounds
 public import CslibFrontier.Algorithms.Lean.HousingMarket.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.LayeredCircuit

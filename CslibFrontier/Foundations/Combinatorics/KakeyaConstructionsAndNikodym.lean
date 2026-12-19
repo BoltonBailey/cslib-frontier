@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod
+public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod.KakeyaAndMergers
 public import CslibFrontier.Init
 public import Mathlib.Algebra.CharP.Basic
 
