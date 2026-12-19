@@ -4037,6 +4037,7 @@ public import CslibFrontier.Computability.CostedIR.WordRAM.Contracts
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Iterates
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingAvoidance
 public import CslibFrontier.Crypto.Computational.GMW.Soundness
+public import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.PHP
 public import CslibFrontier.Logics.Propositional.CSP.BinaryDigits
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.OverflowNoise
 public import CslibFrontier.Computability.Communication.DirectProductDiscrepancy
@@ -13580,6 +13581,7 @@ public import CslibFrontier.Foundations.Data.Finset.Variance
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkBuilder
 public import CslibFrontier.Crypto.Protocols.Plonk.PermutationArgument
 public import CslibFrontier.DataStructure.WordRAM.Resizable.PageUnperm
+public import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.Proof
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.PointerWalk
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CountingHintikka
 public import CslibFrontier.Crypto.Primitives.Curves.Ristretto255
@@ -13611,6 +13613,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.JacobiMinors
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Majority
 public import CslibFrontier.Crypto.Game.Concrete
+public import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.Internal
 public import CslibFrontier.Probability.StochasticDomination.SequentialSupport
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.PathCount
 public import CslibFrontier.Computability.Circuit.Boolean.UpperBounds.SparsePolyShiftFFT.HypercubeEval
@@ -15206,6 +15209,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Whi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.StepMachine.Basic
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Reference
 public import CslibFrontier.Foundations.Data.Code.SyndromeDecoding
+public import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.Formula
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.RestrictedStrategy
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.Soundness
 public import CslibFrontier.Foundations.GroupTheory.GowersQuasirandom.Mixing
