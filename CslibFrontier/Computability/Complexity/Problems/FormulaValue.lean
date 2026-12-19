@@ -16,13 +16,9 @@ import CslibFrontier.Computability.Circuit.Boolean.Formula.Restriction
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Step
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Split
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
-import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Data.Nat.Size
 
 /-!
 # The Boolean formula value problem in logarithmic space
@@ -535,7 +531,9 @@ private theorem tokOff_lt_iff (toks : List FormulaToken) {i j : ℕ}
   · intro hlt
     exact tokOff_strictMono toks hlt hj
 
-private theorem five_mul_length_le_encList (toks : List FormulaToken) :
+/-- Every framed `FormulaToken` occupies at least 5 bits, so
+`5 * toks.length ≤ (encList encFormulaToken toks).length`. -/
+theorem five_mul_length_le_encList (toks : List FormulaToken) :
     5 * toks.length ≤ (encList encFormulaToken toks).length := by
   induction toks with
   | nil => simp
@@ -543,7 +541,8 @@ private theorem five_mul_length_le_encList (toks : List FormulaToken) :
     have := length_frame_encFormulaToken_ge_five t
     enc_len at this ⊢
 
-private theorem formula_tokens_pos {n : ℕ} (F : Formula Boolean.signature n) :
+/-- Every De Morgan Boolean formula has a nonempty prefix token stream. -/
+theorem formula_tokens_pos {n : ℕ} (F : Formula Boolean.signature n) :
     0 < F.tokens.length := by
   cases F with
   | input _ => simp [Formula.tokens]
