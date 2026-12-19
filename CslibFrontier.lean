@@ -9366,6 +9366,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.OPRFConcrete
 public import CslibFrontier.DataStructure.BPlusTree.MinMax
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatrixPowering.Instance
 public import CslibFrontier.Foundations.Analysis.ExtremalLength.Capacity
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingOccurrences
 public import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.NormGraphBounds
@@ -10878,6 +10879,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.Dart
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.FaceColorsRayParity
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.NamedStates
 public import CslibFrontier.Computability.Circuit.Boolean.FullBinaryGateElimination
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatrixPowering.StackDispatch
 public import CslibFrontier.Crypto.Protocols.LogUp
 public import CslibFrontier.DataStructure.WordRAM.FourRussians.AddressSpace.ObliviousReduce
 public import CslibFrontier.Computability.WordRAM.Multiword.Exact
@@ -14508,6 +14510,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Cheeger
 public import CslibFrontier.Algorithms.Lean.MaxFlow.WeightedMatching
 public import CslibFrontier.DataStructure.WordRAM.FourRussians.DualTableCursor
 public import CslibFrontier.Foundations.Data.Matrix.PairChunks
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatrixPowering.ArithBlocks
 public import CslibFrontier.GameTheory.Mechanism.MultiParamRevenueEquivalence
 public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT.LayeredPolyTime
 public import CslibFrontier.Computability.PolyTime.CSP.Gadget.Rotation
@@ -18968,6 +18971,7 @@ public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.In
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Serialized
 public import CslibFrontier.Computability.QueryComplexity.Connectivity
 public import CslibFrontier.Computability.Circuit.Boolean.Metric
+public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatrixPowering.Driver
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingLinearity
 public import CslibFrontier.Crypto.Protocols.Cipher.FeistelNetworks
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.AdjacentIdentification
