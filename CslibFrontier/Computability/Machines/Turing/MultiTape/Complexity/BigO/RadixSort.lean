@@ -12,17 +12,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StreamFold
 public import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Subtraction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.KeyedFlatMap
@@ -1309,7 +1302,8 @@ theorem BigOLe.encList_linearPolyBox {ι α : Type} (enc : α ↪ List Bool)
         have := Nat.succ_pos (W x); nlinarith
       nlinarith⟩ hd)
 
-private theorem linearPolyBox_exp_le {ι : Type*} {E N W : ι → ℕ} {d₁ d₂ : ℕ} (hd : d₁ ≤ d₂) :
+/-- Monotonicity of `linearPolyBox` in its polynomial exponent under `≼`. -/
+theorem linearPolyBox_exp_le {ι : Type*} {E N W : ι → ℕ} {d₁ d₂ : ℕ} (hd : d₁ ≤ d₂) :
     (fun q => linearPolyBox (E q) (N q) (W q) d₁) ≼
       fun q => linearPolyBox (E q) (N q) (W q) d₂ :=
   BigOLe.of_le fun _ => linearPolyBox_mono le_rfl le_rfl le_rfl hd

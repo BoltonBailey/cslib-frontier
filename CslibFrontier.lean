@@ -8232,6 +8232,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Quantum
 public import CslibFrontier.Crypto.Computational.Homomorphic.Basic
 public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.GSP
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.XorConcrete
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.PolyCompile.Streaming
 public import CslibFrontier.Algorithms.Lean.BinPacking.FirstFit
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.PrimStepCoordProg
 public import CslibFrontier.Crypto.Quantum.QROM.TwoChannelStability
@@ -17201,6 +17202,7 @@ public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.FibonacciHeap
 public import CslibFrontier.Computability.Circuit.Boolean.Mod6.ModSixORBarriers
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.SoftHeap.Insert
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.PolyCompile.FrontEnd
 public import CslibFrontier.Foundations.Combinatorics.YoungTableaux.Basic
 public import CslibFrontier.Foundations.NumberTheory.LargeSieve.HilbertInequality
 public import CslibFrontier.Computability.PolyTime.FixedPointExp
