@@ -43,12 +43,15 @@ primality of the factors comes from outside the check:
 
 ## Main definitions
 
-* `Cslib.checkOrder`: the check of the order of `X` modulo a code, given the prime factors.
+* `Cslib.checkElementOrder`: the check of the order of any encoded residue (for example
+  `X + 1`) modulo a code, given the prime factors of the claimed order.
+* `Cslib.checkOrder`: the case of `X`.
 * `Cslib.OrderCert`, `Cslib.OrderCert.check`: order certificates with Pratt certificates.
 
 ## Main results
 
 * `Cslib.irreducible_of_orderOf_root`: order `q ^ n - 1` implies irreducibility.
+* `Cslib.orderOf_mk_of_checkElementOrder`: a certified order for any coded residue.
 * `Cslib.orderOf_root_of_checkOrder`, `Cslib.irreducible_and_orderOf_root_of_checkOrder`.
 * `Cslib.OrderCert.orderOf_root`, `Cslib.OrderCert.irreducible_and_orderOf_root`.
 
@@ -113,25 +116,20 @@ theorem irreducible_of_orderOf_root {K : Type*} [Field K] [Fintype K] {P : K[X]}
 
 /-! ### The order check -/
 
-/-- **The check that `X` has order `N` modulo the code `p`**, of degree at least `1`, given the
-prime factors of `N` with multiplicity: they multiply to `N`, `X ^ N = 1` and `X ^ (N / q) ≠ 1`
-modulo `p` for every factor `q`. The primality of the factors is not checked here; it is a
-hypothesis of `Cslib.orderOf_root_of_checkOrder`. -/
-def checkOrder (factors : List ℕ) (p N : ℕ) : Bool :=
-  decide (1 ≤ p.log2) && factors.prod == N && powModCode 2 N p == 1 &&
-    factors.all fun q => powModCode 2 (N / q) p != 1
+/-- Check the order of residue `b` modulo a positive-degree binary polynomial `p`.
+The supplied factors of `N` include multiplicity. Their primality is a separate premise. -/
+def checkElementOrder (factors : List ℕ) (b p N : ℕ) : Bool :=
+  decide (1 ≤ p.log2) && factors.prod == N && powModCode b N p == 1 &&
+    factors.all fun q => powModCode b (N / q) p != 1
 
-/-- **Soundness of the order check**: if the factors are prime, `X` has order `N` modulo
-`polyOfCode p`. -/
-theorem orderOf_root_of_checkOrder {factors : List ℕ} {p N : ℕ}
-    (hf : ∀ q ∈ factors, q.Prime) (h : checkOrder factors p N = true) :
-    orderOf (AdjoinRoot.root (polyOfCode p)) = N := by
-  simp only [checkOrder, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, beq_iff_eq,
+/-- A successful check with prime factors certifies the exact multiplicative order of
+the residue, even if the polynomial variable itself is not a generator. -/
+theorem orderOf_mk_of_checkElementOrder {factors : List ℕ} {b p N : ℕ}
+    (hf : ∀ q ∈ factors, q.Prime) (h : checkElementOrder factors b p N = true) :
+    orderOf (AdjoinRoot.mk (polyOfCode p) (polyOfCode b)) = N := by
+  simp only [checkElementOrder, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, beq_iff_eq,
     bne_iff_ne, ne_eq] at h
   obtain ⟨⟨⟨hp, hprod⟩, hN⟩, hne⟩ := h
-  have hroot : AdjoinRoot.root (polyOfCode p) = AdjoinRoot.mk (polyOfCode p) (polyOfCode 2) := by
-    rw [polyOfCode_two, AdjoinRoot.mk_X]
-  rw [hroot]
   refine orderOf_eq_of_pow_and_pow_div_prime ((powModCode_eq_one_iff hp _ _).1 hN)
     fun q hq hqd => ?_
   rw [← hprod] at hqd
@@ -142,6 +140,21 @@ theorem orderOf_root_of_checkOrder {factors : List ℕ} {p N : ℕ}
   rw [powModCode_eq_one_iff hp]
   exact h
 
+/-- **The check that `X` has order `N` modulo the code `p`**, of degree at least `1`, given the
+prime factors of `N` with multiplicity: they multiply to `N`, `X ^ N = 1` and `X ^ (N / q) ≠ 1`
+modulo `p` for every factor `q`. The primality of the factors is not checked here; it is a
+hypothesis of `Cslib.orderOf_root_of_checkOrder`. -/
+def checkOrder (factors : List ℕ) (p N : ℕ) : Bool :=
+  checkElementOrder factors 2 p N
+
+/-- **Soundness of the order check**: if the factors are prime, `X` has order `N` modulo
+`polyOfCode p`. -/
+theorem orderOf_root_of_checkOrder {factors : List ℕ} {p N : ℕ}
+    (hf : ∀ q ∈ factors, q.Prime) (h : checkOrder factors p N = true) :
+    orderOf (AdjoinRoot.root (polyOfCode p)) = N := by
+  simpa only [polyOfCode_two, AdjoinRoot.mk_X] using
+    orderOf_mk_of_checkElementOrder (b := 2) (p := p) (N := N) hf h
+
 /-- **Primitivity from the order check**: if the factors are prime, a check of the order
 `2 ^ n - 1` modulo a code `p` of degree `n` certifies that `polyOfCode p` is irreducible and that
 `X` has order `2 ^ n - 1` modulo it. -/
@@ -149,7 +162,7 @@ theorem irreducible_and_orderOf_root_of_checkOrder {factors : List ℕ} {p : ℕ
     (hf : ∀ q ∈ factors, q.Prime) (h : checkOrder factors p (2 ^ p.log2 - 1) = true) :
     Irreducible (polyOfCode p) ∧ orderOf (AdjoinRoot.root (polyOfCode p)) = 2 ^ p.log2 - 1 := by
   have hord := orderOf_root_of_checkOrder hf h
-  have hp : 1 ≤ p.log2 := by simp_all [checkOrder]
+  have hp : 1 ≤ p.log2 := by simp_all [checkOrder, checkElementOrder]
   have hp0 : p ≠ 0 := by rintro rfl; simp at hp
   have hdeg : (polyOfCode p).natDegree = p.log2 := by
     rw [natDegree_polyOfCode hp0, Nat.log2_eq_log_two]

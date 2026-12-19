@@ -44,6 +44,8 @@ there is nothing to encode, so those clauses are proved separately, over `ZMod q
 * `Lagrange.eval_eq_sum_eval_basis_mul_eval`: the identity of Lemma 22.1 of [BonehShoup2023].
 * `Lagrange.eval_smul_eq_sum_eval_basis_smul`: the identity behind Corollary 22.2 of
   [BonehShoup2023], in a module.
+* `Cslib.ForMathlib.Lagrange.eq_nodal_of_monic`: a monic polynomial of degree at most `#s` vanishing
+  at `#s` distinct nodes is their nodal polynomial.
 
 ## References
 
@@ -105,3 +107,24 @@ theorem eval_smul_eq_sum_eval_basis_smul {M : Type*} [AddCommMonoid M] [Module F
   simp [mul_smul]
 
 end Lagrange
+
+namespace Cslib.ForMathlib.Lagrange
+
+open Polynomial Finset _root_.Lagrange
+
+variable {F ι : Type*} [CommRing F] [IsDomain F] {s : Finset ι} {v : ι → F}
+
+/-- A monic polynomial of degree at most `#s` over an integral domain that vanishes at nodes `v`
+injective on `s` is their nodal polynomial. Its degree is then exactly `#s`: a nonzero polynomial
+of smaller degree cannot vanish at `#s` distinct points. -/
+theorem eq_nodal_of_monic (hv : Set.InjOn v s) {g : F[X]} (hg : g.Monic) (hd : g.natDegree ≤ #s)
+    (he : ∀ j ∈ s, g.eval (v j) = 0) : g = nodal s v := by
+  have hle : g.degree ≤ #s := degree_le_of_natDegree_le hd
+  have heq : g.degree = #s := hle.antisymm <| not_lt.mp fun hlt =>
+    hg.ne_zero (eq_zero_of_degree_lt_of_eval_index_eq_zero s hv hlt he)
+  apply eq_of_degree_le_of_eval_index_eq s hv hle (heq.trans degree_nodal.symm)
+    (hg.trans nodal_monic.symm)
+  intro j hj
+  rw [he j hj, eval_nodal_at_node hj]
+
+end Cslib.ForMathlib.Lagrange

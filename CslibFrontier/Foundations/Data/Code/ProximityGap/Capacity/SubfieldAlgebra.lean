@@ -14,6 +14,7 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Basis.Defs
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 
+import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -288,56 +289,25 @@ theorem zmod_smul_eq [Algebra (ZMod p) F] (c : ZMod p) (x : F) :
 /-- Polynomial identity `∏_{c : ZMod p} (X - C (c • β)) = X ^ p - C (β ^ (p - 1)) * X`. -/
 private theorem prod_zmod_X_sub_smul [Algebra (ZMod p) F] (β : F) (hβ : β ≠ 0) :
     ∏ c : ZMod p, (X - C (c • β)) = X ^ p - C (β ^ (p - 1)) * X := by
-  classical
   have hp2 : 2 ≤ p := (Fact.out : p.Prime).two_le
-  let P : F[X] := ∏ c : ZMod p, (X - C (c • β))
-  let Q : F[X] := X ^ p - C (β ^ (p - 1)) * X
-  have hP_mon : P.Monic := Polynomial.monic_prod_of_monic _ _ fun _ _ => Polynomial.monic_X_sub_C _
-  have hP_deg : P.natDegree = p := by
-    rw [Polynomial.natDegree_prod_of_monic _ _ fun _ _ => Polynomial.monic_X_sub_C _]
-    simp [ZMod.card]
-  have hQ_mon : Q.Monic := Polynomial.Monic.sub_of_left (Polynomial.monic_X_pow p) <| by
-    have h1 : (C (β ^ (p - 1)) * X).degree ≤ 1 := calc
-      (C (β ^ (p - 1)) * X).degree ≤ (C (β ^ (p - 1))).degree + X.degree :=
-        Polynomial.degree_mul_le _ _
-      _ ≤ 0 + 1 := add_le_add Polynomial.degree_C_le Polynomial.degree_X_le
-      _ = 1 := zero_add 1
-    exact h1.trans_lt (by rw [Polynomial.degree_X_pow]; exact_mod_cast (by omega : 1 < p))
-  have hQ_deg : Q.natDegree = p := by
-    rw [Polynomial.natDegree_sub_eq_left_of_natDegree_lt]
-    · exact Polynomial.natDegree_X_pow p
-    · have h1 : (C (β ^ (p - 1)) * X).natDegree ≤ 1 :=
-        Polynomial.natDegree_mul_le.trans (by rw [Polynomial.natDegree_C, Polynomial.natDegree_X])
-      rw [Polynomial.natDegree_X_pow]; omega
-  have hinj : Function.Injective fun c : ZMod p => c • β := fun c₁ c₂ h => by
-    dsimp only at h
-    have h' : (c₁ - c₂) • β = 0 := by rw [sub_smul, h, sub_self]
+  have hlt : (C (β ^ (p - 1)) * X : F[X]).degree < (X ^ p : F[X]).degree := by
+    rw [degree_X_pow]
+    exact (degree_C_mul_X_le _).trans_lt (by exact_mod_cast hp2)
+  rw [← Lagrange.nodal_eq]
+  refine (ForMathlib.Lagrange.eq_nodal_of_monic (fun c₁ _ c₂ _ h => ?_)
+    ((monic_X_pow p).sub_of_left hlt) ?_ fun c _ => ?_).symm
+  · have h' : (c₁ - c₂) • β = 0 := by rw [sub_smul, h, sub_self]
     rw [zmod_smul_eq, mul_eq_zero] at h'
     exact sub_eq_zero.1 ((RingHom.injective (ZMod.castHom (dvd_refl p) F))
       (by rw [map_zero]; exact h'.resolve_right hβ))
-  have hdvd : P ∣ Q := Finset.prod_dvd_of_coprime
-    (fun a _ b _ hne => Polynomial.isCoprime_X_sub_C_of_isUnit_sub
-      (isUnit_iff_ne_zero.2 (sub_ne_zero.2 fun h => hne (hinj h))))
-    fun c _ => Polynomial.dvd_iff_isRoot.2 <| by
-      simp only [Q, IsRoot, eval_sub, eval_pow, eval_mul, eval_C, eval_X, zmod_smul_eq, mul_pow]
-      have hcp : (ZMod.castHom (dvd_refl p) F c) ^ p = ZMod.castHom (dvd_refl p) F c := by
-        simpa using zmod_cast_pow_prime_pow (F := F) c 1
-      have hbp : β ^ (p - 1) * β = β ^ p := by
-        rw [← pow_succ, Nat.sub_add_cancel (by omega : 1 ≤ p)]
-      rw [hcp]; linear_combination -ZMod.castHom (dvd_refl p) F c * hbp
-  by_contra hne
-  have hdiff : Q - P ≠ 0 := sub_ne_zero.2 fun h => hne h.symm
-  have hle := Polynomial.natDegree_le_of_dvd (dvd_sub hdvd dvd_rfl) hdiff
-  have hlt : (Q - P).natDegree < p := by
-    by_contra hge; push Not at hge
-    have hdeg_eq : (Q - P).natDegree = p :=
-      le_antisymm ((Polynomial.natDegree_sub_le Q P).trans (max_le hQ_deg.le hP_deg.le)) hge
-    have hlc : (Q - P).coeff p = 0 := by
-      rw [Polynomial.coeff_sub, ← hQ_deg, Polynomial.coeff_natDegree, hQ_mon.leadingCoeff,
-        hQ_deg, ← hP_deg, Polynomial.coeff_natDegree, hP_mon.leadingCoeff, sub_self]
-    exact Polynomial.leadingCoeff_ne_zero.2 hdiff
-      (by rw [Polynomial.leadingCoeff, hdeg_eq]; exact hlc)
-  omega
+  · rw [natDegree_sub_eq_left_of_natDegree_lt (natDegree_lt_natDegree (by simp [hβ]) hlt),
+      natDegree_X_pow, card_univ, ZMod.card]
+  · simp only [eval_sub, eval_pow, eval_mul, eval_C, eval_X, zmod_smul_eq, mul_pow]
+    have hcp : (ZMod.castHom (dvd_refl p) F c) ^ p = ZMod.castHom (dvd_refl p) F c := by
+      simpa using zmod_cast_pow_prime_pow (F := F) c 1
+    have hbp : β ^ (p - 1) * β = β ^ p := by
+      rw [← pow_succ, Nat.sub_add_cancel (by omega : 1 ≤ p)]
+    rw [hcp]; linear_combination -ZMod.castHom (dvd_refl p) F c * hbp
 
 /-- Helper: `p`-linearized polynomial `L = ∑ j, C (a j) * X ^ (p ^ (s - j))` satisfies
 `L(X - C y) = L(X) - C (L.eval y)` in characteristic `p`. -/

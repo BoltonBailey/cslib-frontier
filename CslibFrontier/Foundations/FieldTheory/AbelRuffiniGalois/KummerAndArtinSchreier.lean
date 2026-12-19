@@ -14,6 +14,8 @@ public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.FieldTheory.KummerExtension
 
+import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
+
 /-!
 # Cyclic Hilbert 90, Kummer Extensions, and Artin–Schreier Theory
 
@@ -777,28 +779,14 @@ private theorem artinSchreierPoly_eq_prod {a r : K} (hr : r ^ p - r = a) :
     artinSchreierPoly p a =
       ∏ j ∈ Finset.range p, (Polynomial.X - Polynomial.C (r + (j : K))) := by
   have hp : p.Prime := Fact.out
-  have hmon1 : (artinSchreierPoly p a).Monic := artinSchreierPoly_monic hp.two_le a
-  have hmon2 : (∏ j ∈ Finset.range p, (Polynomial.X - Polynomial.C (r + (j : K)))).Monic :=
-    Polynomial.monic_prod_of_monic _ _ fun _ _ => Polynomial.monic_X_sub_C _
-  have hdeg2 :
-      (∏ j ∈ Finset.range p, (Polynomial.X - Polynomial.C (r + (j : K)))).natDegree = p := by
-    rw [Polynomial.natDegree_prod_of_monic _ _ fun _ _ => Polynomial.monic_X_sub_C _]
-    simp only [Polynomial.natDegree_X_sub_C, Finset.sum_const, Finset.card_range, smul_eq_mul,
-      mul_one]
-  have hroot : ∀ j ∈ Finset.range p, (artinSchreierPoly p a).IsRoot (r + (j : K)) := by
-    intro j _
-    have hj_pow : (j : K) ^ p = (j : K) := map_natCast (frobenius K p) j
-    rw [Polynomial.IsRoot, eval_artinSchreierPoly, add_pow_char, hj_pow, ← hr]
+  rw [← Lagrange.nodal_eq]
+  refine ForMathlib.Lagrange.eq_nodal_of_monic (fun i hi j hj h => CharP.natCast_injOn_Iio K p
+    (Finset.mem_range.mp hi) (Finset.mem_range.mp hj) (add_left_cancel h))
+    (artinSchreierPoly_monic hp.two_le a) ?_ fun j _ => ?_
+  · rw [artinSchreierPoly_natDegree hp.two_le a, Finset.card_range]
+  · have hj_pow : (j : K) ^ p = (j : K) := map_natCast (frobenius K p) j
+    rw [eval_artinSchreierPoly, add_pow_char, hj_pow, ← hr]
     ring
-  have hdvd : (∏ j ∈ Finset.range p, (Polynomial.X - Polynomial.C (r + (j : K)))) ∣
-      artinSchreierPoly p a := by
-    refine Finset.prod_dvd_of_coprime ?_ fun j hj => Polynomial.dvd_iff_isRoot.mpr (hroot j hj)
-    intro i hi j hj hne
-    refine Polynomial.isCoprime_X_sub_C_of_isUnit_sub (IsUnit.mk0 _ fun h0 => ?_)
-    exact hne (CharP.natCast_injOn_Iio K p (Finset.mem_range.mp hi) (Finset.mem_range.mp hj)
-      (add_left_cancel (sub_eq_zero.mp h0)))
-  exact Polynomial.eq_of_monic_of_dvd_of_natDegree_le hmon2 hmon1 hdvd
-    ((artinSchreierPoly_natDegree hp.two_le a).trans hdeg2.symm).le
 
 private theorem exists_root_artinSchreier_splittingField (a : K) :
     ∃ α : (artinSchreierPoly p a).SplittingField,

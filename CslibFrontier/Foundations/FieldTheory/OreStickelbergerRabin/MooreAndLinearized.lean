@@ -15,6 +15,7 @@ public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 
+import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Tactic.Ring
 
@@ -141,41 +142,14 @@ theorem poly_eq_C_mul_prod_of_roots {L : Type v} [Field L] {ι : Type*} [Fintype
     (hroot : ∀ c : ι, P.eval (φ c) = 0)
     (hdeg : P.natDegree = Fintype.card ι) :
     P = Polynomial.C P.leadingCoeff * ∏ c : ι, (Polynomial.X - Polynomial.C (φ c)) := by
-  classical
   rcases eq_or_ne P 0 with rfl | hP0
   · simp
-  -- Step 1: form the monic linear-factor product `Q` and verify `Q ∣ P`.
-  let Q : Polynomial L := ∏ c : ι, (Polynomial.X - Polynomial.C (φ c))
-  have hQ_monic : Q.Monic :=
-    Polynomial.monic_prod_of_monic _ _ fun c _ => Polynomial.monic_X_sub_C (φ c)
-  have hQ_deg : Q.natDegree = Fintype.card ι := by
-    dsimp only [Q]
-    rw [Polynomial.natDegree_prod_of_monic _ _ (fun c _ => Polynomial.monic_X_sub_C (φ c))]
-    simp [Finset.sum_const]
-  have hdvd : Q ∣ P := by
-    refine Finset.prod_dvd_of_coprime ?_ fun c _ => Polynomial.dvd_iff_isRoot.mpr (hroot c)
-    intro c₁ _ c₂ _ hne
-    exact Polynomial.isCoprime_X_sub_C_of_isUnit_sub
-      (isUnit_iff_ne_zero.mpr (sub_ne_zero.mpr fun h => hne (hφ h)))
-  -- Step 2: the quotient `R` has degree `0`, so `R = C P.leadingCoeff`.
-  obtain ⟨R, hR⟩ := hdvd
-  have hR0 : R ≠ 0 := by
-    rintro rfl
-    rw [mul_zero] at hR
-    exact hP0 hR
-  have hRdeg : R.natDegree = 0 := by
-    have hmul_deg := Polynomial.natDegree_mul hQ_monic.ne_zero hR0
-    rw [← hR, hdeg, hQ_deg] at hmul_deg
-    omega
-  have hReq : R = Polynomial.C (R.coeff 0) := Polynomial.eq_C_of_natDegree_eq_zero hRdeg
-  have hlead : P.leadingCoeff = R.coeff 0 := by
-    conv_lhs => rw [hR, hReq]
-    rw [Polynomial.leadingCoeff_mul, hQ_monic.leadingCoeff, one_mul, Polynomial.leadingCoeff_C]
-  calc P = Q * R := hR
-    _ = Q * Polynomial.C (R.coeff 0) := by conv_lhs => rw [hReq]
-    _ = Polynomial.C P.leadingCoeff * Q := by
-      rw [hlead]
-      exact mul_comm Q _
+  have h := ForMathlib.Lagrange.eq_nodal_of_monic (s := Finset.univ) hφ.injOn
+    (Polynomial.monic_mul_leadingCoeff_inv hP0)
+    (by rw [Polynomial.natDegree_mul_leadingCoeff_inv P hP0, hdeg, Finset.card_univ])
+    fun c _ => by rw [Polynomial.eval_mul, hroot c, zero_mul]
+  rw [← Lagrange.nodal_eq, ← h, mul_left_comm, ← Polynomial.C_mul,
+    mul_inv_cancel₀ (Polynomial.leadingCoeff_ne_zero.mpr hP0), Polynomial.C_1, mul_one]
 
 /-! ### 1. E. H. Moore's (1896) general all-`q` determinant and `F`-linear independence -/
 

@@ -16,6 +16,7 @@ public import Mathlib.NumberTheory.Cyclotomic.Basic
 public import Mathlib.NumberTheory.Cyclotomic.PrimitiveRoots
 public import Mathlib.RingTheory.Ideal.Quotient.Operations
 
+import Mathlib.FieldTheory.KummerExtension
 import Mathlib.Algebra.CharP.Algebra
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.RingTheory.IntegralClosure.IntegrallyClosed
@@ -92,29 +93,12 @@ open Finset Polynomial
 
 /-! ### Cyclotomic root factorization over a field -/
 
-private theorem prod_X_sub_C_pow_dvd_X_pow_sub_one {K : Type*} [Field K] {q : ℕ} {ζ : K}
-    (hζ : IsPrimitiveRoot ζ q) :
-    (∏ k ∈ range q, (X - C (ζ ^ k))) ∣ (X ^ q - 1 : K[X]) := by
-  refine Finset.prod_dvd_of_coprime (fun i hi j hj hij => ?_) fun k _ => ?_
-  · refine Polynomial.isCoprime_X_sub_C_of_isUnit_sub ((sub_ne_zero.mpr fun h => hij ?_).isUnit)
-    exact hζ.pow_inj (mem_range.mp hi) (mem_range.mp hj) h
-  · rw [Polynomial.dvd_iff_isRoot, Polynomial.IsRoot.def]
-    simp only [eval_sub, eval_pow, eval_X, eval_one]
-    rw [← pow_mul, mul_comm, pow_mul, hζ.pow_eq_one, one_pow, sub_self]
-
 /-- Over any field `K`, a primitive `q`-th root of unity `ζ` (`q > 0`) factors `X ^ q - 1` as
 `∏ k ∈ range q, (X - C (ζ ^ k))`. -/
 private theorem X_pow_sub_one_eq_prod_roots {K : Type*} [Field K] {q : ℕ} (hq : 0 < q) {ζ : K}
     (hζ : IsPrimitiveRoot ζ q) :
     (X ^ q - 1 : K[X]) = ∏ k ∈ range q, (X - C (ζ ^ k)) := by
-  refine Polynomial.eq_of_monic_of_dvd_of_natDegree_le
-    (Polynomial.monic_prod_of_monic _ _ fun _ _ => Polynomial.monic_X_sub_C _)
-    (by simpa only [map_one] using Polynomial.monic_X_pow_sub_C (1 : K) hq.ne')
-    (prod_X_sub_C_pow_dvd_X_pow_sub_one hζ) ?_
-  rw [Polynomial.natDegree_prod _ _ fun _ _ => Polynomial.X_sub_C_ne_zero _,
-    show (X ^ q - 1 : K[X]).natDegree = q by
-      simpa only [map_one] using Polynomial.natDegree_X_pow_sub_C (n := q) (a := (1 : K))]
-  simp only [Polynomial.natDegree_X_sub_C, sum_const, card_range, smul_eq_mul, mul_one, le_refl]
+  simpa using X_pow_sub_C_eq_prod hζ hq (one_pow q)
 
 /-- Evaluating `(X ^ q - 1) / (X - 1) = ∑ j ∈ range q, X ^ j` at `X = 1` gives
 `∏ k ∈ Ico 1 q, (1 - ζ ^ k) = q` for every primitive `q`-th root of unity `ζ` (`q > 0`). -/

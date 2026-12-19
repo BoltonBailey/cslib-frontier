@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Lagrange
 public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
 
+import Mathlib.FieldTheory.KummerExtension
 import CslibFrontier.Foundations.Data.Polynomial.RingLagrange
 
 /-!
@@ -166,29 +167,9 @@ private theorem nodal_subgroupNodes_sub_isUnit {F : Type*} [Field F] {n : ℕ} {
 theorem nodal_subgroupNodes {F : Type*} [Field F] {n : ℕ} [NeZero n] {ω : F}
     (hω : IsPrimitiveRoot ω n) :
     Lagrange.nodal Finset.univ (subgroupNodes n ω) = X ^ n - 1 := by
-  have hdvd : Lagrange.nodal Finset.univ (subgroupNodes n ω) ∣ X ^ n - 1 := by
-    rw [Lagrange.nodal_dvd_iff_eval_eq_zero (nodal_subgroupNodes_sub_isUnit hω)]
-    intro k _
-    simp only [subgroupNodes, eval_sub, eval_pow, eval_X, eval_one]
-    rw [← pow_mul, mul_comm, pow_mul, hω.pow_eq_one, one_pow, sub_self]
-  obtain ⟨q, hq⟩ := hdvd
-  have hm1 : (Lagrange.nodal Finset.univ (subgroupNodes n ω)).Monic := Lagrange.nodal_monic
-  have hm2 : (X ^ n - (1 : F[X])).Monic := by
-    rw [← C_1]
-    exact monic_X_pow_sub_C 1 (NeZero.ne n)
-  have hq_ne : q ≠ 0 := fun h0 => hm2.ne_zero (by rw [hq, h0, mul_zero])
-  have hq_deg : q.natDegree = 0 := by
-    have hmul := hm1.natDegree_mul' hq_ne
-    have hxn : (X ^ n - (1 : F[X])).natDegree = n := by
-      simpa using natDegree_X_pow_sub_C (n := n) (1 : F)
-    rw [← hq, Lagrange.natDegree_nodal, Finset.card_univ, Fintype.card_fin, hxn] at hmul
-    omega
-  have hq_monic : q.Monic := by
-    have hlc := congrArg leadingCoeff hq
-    rw [hm2.leadingCoeff, leadingCoeff_mul, hm1.leadingCoeff, one_mul] at hlc
-    exact hlc.symm
-  rw [eq_one_of_monic_natDegree_zero hq_monic hq_deg, mul_one] at hq
-  exact hq.symm
+  rw [Lagrange.nodal_eq, ← C_1, X_pow_sub_C_eq_prod hω (NeZero.pos n) (one_pow n),
+    ← Fin.prod_univ_eq_prod_range]
+  simp [subgroupNodes]
 
 /-- A polynomial over `F` is divisible by `X ^ n - 1` iff it vanishes at every
 `subgroupNodes n ω i`. -/

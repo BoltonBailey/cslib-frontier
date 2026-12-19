@@ -6800,6 +6800,7 @@ public import CslibFrontier.Computability.WordRAM.PackedFieldScan
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.ExternalPrefix
 public import CslibFrontier.Computability.Circuit.Boolean.UniformFanIn
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Sparse
+public import CslibFrontier.Crypto.Primitives.HQC.ReedSolomonGenerator
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.ClassicalOracle.QCMALowerBound
 public import CslibFrontier.Probability.BitString.AffineHash
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExplicitBlockNetwork.Table
@@ -8155,6 +8156,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.FixedPrime
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast
 public import CslibFrontier.Probability.Thinning
 public import CslibFrontier.Foundations.NumberTheory.CornacchiaPellPowersHurwitzAndJacobiFourSquares.JacobiFourSquares
+public import CslibFrontier.Foundations.Data.Code.SystematicDistance
 public import CslibFrontier.Crypto.Protocols.HashChainAuth
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.DeleteLast
 public import CslibFrontier.Computability.Distributed.RingElection.Anonymous.Waves
@@ -13844,6 +13846,7 @@ public import CslibFrontier.Algorithms.ExactTriangle.CountPrime.Extraction
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AsmuthBloomConcrete
 public import CslibFrontier.Computability.WordRAM.Procedure.Size
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.WilliamsLowDepth
+public import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
 public import CslibFrontier.Crypto.Computational.PuncturablePRF.Security
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.WithOracle
 public import CslibFrontier.Crypto.Protocols.HashSig.WOTSPlus
@@ -18464,6 +18467,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 public import CslibFrontier.Computability.Languages.LSystem.Families
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryRotateProgram
 public import CslibFrontier.GameTheory.Cooperative.MoulinCostSharing
+public import CslibFrontier.Foundations.Data.Code.SystematicCyclic
 public import CslibFrontier.Foundations.Combinatorics.Incidence.SzemerediTrotter.PlaneSegment
 public import CslibFrontier.Logics.Propositional.Resolution.PigeonholeSpace
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout

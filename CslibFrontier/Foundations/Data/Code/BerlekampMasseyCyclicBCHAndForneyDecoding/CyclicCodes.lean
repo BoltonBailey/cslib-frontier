@@ -134,7 +134,8 @@ private theorem wordToPolyF_smul {n : ℕ} (r : F) (a : Fin n → F) :
     wordToPolyF (r • a) = Polynomial.C r * wordToPolyF a := by
   simp [wordToPolyF, Finset.mul_sum]
 
-private theorem wordToPolyF_degree_lt {n : ℕ} (c : Fin n → F) :
+/-- A word of length `n` gives a polynomial of degree less than `n`. -/
+theorem wordToPolyF_degree_lt {n : ℕ} (c : Fin n → F) :
     (wordToPolyF c).degree < n := by
   rw [Polynomial.degree_lt_iff_coeff_zero]
   intro k hk

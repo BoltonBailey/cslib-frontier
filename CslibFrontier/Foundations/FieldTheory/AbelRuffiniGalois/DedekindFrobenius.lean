@@ -12,6 +12,7 @@ public import Mathlib.RingTheory.Polynomial.Resultant.Basic
 
 import CslibFrontier.Foundations.FieldTheory.AbelRuffiniGalois.KummerAndArtinSchreier
 import CslibFrontier.Foundations.FieldTheory.Finite.ConjugateRoots
+import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import Mathlib.Algebra.Algebra.ZMod
 import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.RingTheory.Polynomial.RationalRoot
@@ -141,19 +142,10 @@ theorem monic_eq_prod_X_sub_C_of_roots {K : Type*} [Field K] {f : Polynomial K}
     (hf : f.Monic) {n : ℕ} (hdeg : f.natDegree = n)
     (α : Fin n → K) (hinj : Function.Injective α) (hroot : ∀ k : Fin n, f.eval (α k) = 0) :
     f = ∏ k : Fin n, (Polynomial.X - Polynomial.C (α k)) := by
-  have hprod_mon : (∏ k : Fin n, (Polynomial.X - Polynomial.C (α k))).Monic :=
-    Polynomial.monic_prod_of_monic _ _ fun _ _ => Polynomial.monic_X_sub_C _
-  have hprod_deg : (∏ k : Fin n, (Polynomial.X - Polynomial.C (α k))).natDegree = n := by
-    rw [Polynomial.natDegree_prod_of_monic _ _ fun _ _ => Polynomial.monic_X_sub_C _,
-      Finset.sum_congr rfl fun _ _ => Polynomial.natDegree_X_sub_C _,
-      Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one]
-  have hdvd : (∏ k : Fin n, (Polynomial.X - Polynomial.C (α k))) ∣ f := by
-    refine Finset.prod_dvd_of_coprime ?_ fun k _ => Polynomial.dvd_iff_isRoot.mpr (hroot k)
-    intro i _ j _ hne
-    exact Polynomial.isCoprime_X_sub_C_of_isUnit_sub
-      (IsUnit.mk0 _ (sub_ne_zero.mpr fun h => hne (hinj h)))
-  exact Polynomial.eq_of_monic_of_dvd_of_natDegree_le hprod_mon hf hdvd
-    (hdeg.trans hprod_deg.symm).le
+  simpa [Lagrange.nodal] using ForMathlib.Lagrange.eq_nodal_of_monic (s := Finset.univ)
+    hinj.injOn hf
+    (by rw [hdeg, Finset.card_univ, Fintype.card_fin])
+    fun k _ => hroot k
 
 /-- Given `n` distinct roots `α : Fin n → L` factoring `f.map (algebraMap K L)`, construct the
 Galois root-permutation homomorphism `ρ : Gal(L / K) →* Equiv.Perm (Fin n)`. -/
