@@ -3170,6 +3170,7 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.InterlacingFamilies
 public import CslibFrontier.Probability.MarkovChain.ObservableEntropy
 public import CslibFrontier.Foundations.Quantum.LiebRobinson
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Prices.Norm
+public import CslibFrontier.Computability.Circuit.Boolean.PippengerFischer.Internal.Synthesis
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ExpectedTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -6640,6 +6641,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TraceExpConcavity
 public import CslibFrontier.Crypto.Computational.WatersIBE.Coupling
 public import CslibFrontier.Computability.Catalytic.NoncommPowering.SylvesterCRT
 public import CslibFrontier.Computability.Complexity.Classes.PP.Closure
+public import CslibFrontier.Computability.Circuit.Boolean.PippengerFischer.Internal.Simulator
 public import CslibFrontier.Computability.DecisionTree.SubcubeSearch
 public import CslibFrontier.Computability.WordRAM.AddressSpace.DataStructure
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Defs
