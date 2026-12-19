@@ -6843,6 +6843,7 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.LagrangeInversion
 public import CslibFrontier.Logics.Propositional.CNF.Planar.DirectedWire
 public import CslibFrontier.Foundations.Data.Int.Order
 public import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer.WindowedInverter.Primitives
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryNetworkNumbering
 public import CslibFrontier.Computability.WordRAM.MemoryWindow.Normalization
 public import CslibFrontier.GameTheory.Mechanism.FirstPrice
 public import CslibFrontier.Foundations.Data.List.SortedCount
