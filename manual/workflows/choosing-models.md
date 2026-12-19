@@ -11,12 +11,19 @@ Module names in this table follow `CslibFrontier.`; open the linked client for i
 | Certify an ordinary function | Native multitape machine; `Tactic.PolyTime` | [PolyTimePlainDriver](../../CslibFrontierTests/PolyTimePlainDriver.lean) | `ComputableInPolyTime`; compose certificates relative to explicit encodings. |
 | Produce a long answer using little workspace | Native transducer; `Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words` | [LogSpaceWords](../../CslibFrontierTests/LogSpaceWords.lean) | `ComputableInLogSpace`; composition replays intermediate output. |
 | Count bounded-word instructions | Word-RAM; `Computability.WordRAM.Turing` | [WordRAMTuring](../../CslibFrontierTests/WordRAMTuring.lean) | Instruction count at a width and basis; supply fitting inputs, an efficient width schedule and native operation certificates to reach Turing polynomial time. |
+| Compute a slice of exact real values | Exact Real RAM; `Computability.GenericRAM.Function` | [GenericRAMFunction](../../CslibFrontierTests/GenericRAMFunction.lean) | Unit instruction count at every fitting width above a logarithmic threshold. |
 | Specify and amortize a data structure | `StateTransitionSpec`; `DataStructure.StateTransition.Refinement` | [StateTransitionRefinement](../../CslibFrontierTests/StateTransitionRefinement.lean) | Backend-operation charge; a native realization must also implement and charge the client's control computation. |
 | Build a uniformly generated circuit family | `Circuit`; `Computability.Complexity.Problems.CircuitValue.Compilation` | [UniformCircuits](../../CslibFrontierTests/UniformCircuits.lean) | Circuit correctness and a polynomial-time code constructor; inspect size/depth separately when those are the target bounds. |
 | Evaluate an ordered finite-model query | FO(LFP); `Computability.Complexity.Classes.P.FirstOrder` | [FOLeastFixedPointPolyTime](../../CslibFrontierTests/FOLeastFixedPointPolyTime.lean) | Native model-checking over encoded structures; distinguish executable raw syntax from well-formed positive formulas used for least-fixed-point semantics. |
 | Reason about random choices or oracle calls | `ProbComp` / `OracleComp`; `Languages.Probabilistic.Simulation` | [Programs](../../CslibFrontierTests/Programs.lean) | Interpretation proves a distributional law; follow the [probabilistic workflow](probabilistic-workflows.md) for native efficiency and oracle charges. |
 
 Adapt the client's contract to your types. A failed bridge usually means a missing implementation, encoding or resource hypothesis.
+
+### Return an encoded slice on the Real RAM
+
+Use `RealComputableInO f T` for a total function or `RealSearchComputableInO valid R T` for search with an input precondition. These predicates infer the standard layout and measure input size in cells. Pass `(size := ...)` to measure another quantity, such as the number of points. Compose the [algebraic value encoders](../../CslibFrontier/Computability/GenericRAM/Algebraic/Encoding.lean) with `UniformComputableInOLogWord` or `UniformSearchComputableInOLogWord` to specify a layout explicitly.
+
+Place the encoded input at address zero using `State.initList`. Products concatenate their field codes, and lists put a count before their element codes. Halt with a natural pointer to the readable encoded answer in final memory. The instruction bound includes halt and applies across all allowed fitting widths. For each valid input, a search certificate chooses its output before quantifying over those widths.
 
 ### Write a recursive Word-RAM procedure
 
