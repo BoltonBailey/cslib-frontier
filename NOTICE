@@ -178,3 +178,13 @@ https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
 471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
 Copyright (c) 2026 Matteo Cipollina, PrimeNumberTheoremAnd contributors.
 Authors: Matteo Cipollina, PrimeNumberTheoremAnd contributors.
+
+The classical `C^n` integrable-derivative function-space definitions in
+CslibFrontier/Foundations/Analysis/Sobolev.lean and the Fourier-transform and
+oscillatory-integral decay bounds in
+CslibFrontier/Foundations/Analysis/Fourier/SobolevDecay.lean adapt
+PrimeNumberTheoremAnd/{Sobolev,Fourier}.lean from "Prime Number Theorem and More"
+(https://github.com/AlexKontorovich/PrimeNumberTheoremAnd), revision
+471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2024–2026 Alex Kontorovich, Terence Tao, and PrimeNumberTheoremAnd Contributors.
+Authors: Alex Kontorovich, Terence Tao, PrimeNumberTheoremAnd Contributors.

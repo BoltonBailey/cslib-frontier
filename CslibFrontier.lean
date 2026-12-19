@@ -4239,6 +4239,7 @@ public import CslibFrontier.Computability.Circuit.Linear.Morgenstern
 public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Conjecture
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.Ports
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Problem
+public import CslibFrontier.Foundations.Analysis.Fourier.SobolevDecay
 public import CslibFrontier.Foundations.NumberTheory.FiniteField.QuadraticChar
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.MarkerParity
 public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.Concrete
@@ -16814,6 +16815,7 @@ public import CslibFrontier.Foundations.Data.Nat.Asymptotics
 public import CslibFrontier.Computability.Complexity.Classes.PH.OracleCollapse
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Components
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.TreeBound
+public import CslibFrontier.Foundations.Analysis.Sobolev
 public import CslibFrontier.Algorithms.WordRAM.ResidualBfs
 public import CslibFrontier.DataStructure.ApproximateMembership.WordRAM.QuotientFilter.Cluster.Find
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepCount
