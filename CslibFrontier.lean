@@ -4412,6 +4412,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Compil
 public import CslibFrontier.Algorithms.Lean.Huffman.Alphabetic.GarsiaWachs.Optimality
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.OccurrenceMaps
 public import CslibFrontier.Computability.Complexity.Problems.CSP.OneHot3.Compiler
+public import CslibFrontier.Computability.Circuit.Linear.BatchedListValue
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Scan
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Kleene
 public import CslibFrontier.Crypto.Computational.Kilian
@@ -7255,6 +7256,7 @@ public import CslibFrontier.Computability.Complexity.Parameterized.ColorCoding.R
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0
 public import CslibFrontier.Computability.Complexity.Problems.BoundedHalting
 public import CslibFrontier.Foundations.Analysis.InteriorEhlichZeller
+public import CslibFrontier.Computability.Circuit.Linear.BatchedTimeExpansion
 public import CslibFrontier.Probability.PMF.UniformPoint
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Decoration
 public import CslibFrontier.Crypto.Computational.ChaumBlindRSA.Concrete
@@ -7652,6 +7654,7 @@ public import CslibFrontier.Crypto.Computational.SIS.MR07Reduction
 public import CslibFrontier.Computability.Probabilistic.Oracle.Replay
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.CrossingParityColors
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Recursion
+public import CslibFrontier.Computability.Circuit.Linear.CharacterSaturation
 public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Balance
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierSector
 public import CslibFrontier.Foundations.GroupTheory.SylowWielandtGroupCohomologyAndSchreierExtensions
@@ -15136,6 +15139,7 @@ public import CslibFrontier.MachineLearning.PACBayes.Inversion
 public import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 public import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
 public import CslibFrontier.Algorithms.Lean.Query.Select.LowerBound
+public import CslibFrontier.Computability.Circuit.Linear.BatchedListLower
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Selections
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonal
 public import CslibFrontier.Foundations.Geometry.BehrendFreeMeanWidth

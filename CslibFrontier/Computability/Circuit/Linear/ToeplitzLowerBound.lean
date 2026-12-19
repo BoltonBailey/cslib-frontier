@@ -8,12 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Linear.BatchedTimeExpansion
+import CslibFrontier.Computability.Circuit.Linear.FourierUpper
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzComplexity
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzIndexing
 public import CslibFrontier.Computability.Circuit.Linear.ToeplitzPadding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 public import CslibFrontier.Foundations.Data.Matrix.Binary
+import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Tactic.PolyTime
+public import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 
 /-!
 # Conditional superlinear circuit lower bound for an explicit binary Toeplitz family
@@ -48,6 +51,11 @@ fan-out, with constants and unary scalings free.
   fan-in-two circuit over `affineSignature (ZMod 2)`.
 * `Cslib.Circuits.ToeplitzLowerBound.binaryToeplitz_additive_innerSize_of_fourierSizeBounds`:
   conditional reduction step for `{0, +}` XOR circuits over `Additive.signature`.
+* `Cslib.Circuits.ToeplitzLowerBound.binaryToeplitz_multiarySize_of_flatCase`,
+  `Cslib.Circuits.ToeplitzLowerBound.binaryToeplitz_additive_innerSize_of_flatCase`: explicit
+  `Ω(m √(log₂ m))` circuit lower bounds discharging `FourierSizeBounds` directly under
+  `TwoCases.FlatCase (AlgebraicClosure (ZMod 2))` via `batchFourier_lower_of_flatCase` and the
+  unconditional radix-3 FFT upper bound on the short axis.
 
 ## References
 
@@ -150,28 +158,38 @@ theorem exists_toeplitz_eq_binaryToeplitz (m : ℕ) :
   rw [binaryToeplitz_eq_interleave]
   exact exists_toeplitz_interleave _ hm.ne'
 
-private theorem binaryToeplitz_linearComplexity_of_fourierSizeBounds {c C : ℝ}
-    (hc : 0 < c) (hC : 0 < C) (hF : ∀ (K : Type) [Field K], FourierSizeBounds K c C) :
+private theorem binaryToeplitz_linearComplexity_of_stage_bounds {c C : ℝ}
+    (hc : 0 < c) (hC : 0 < C)
+    (hlong : ∀ (r : ℕ), 2 ≤ long r →
+      ∀ {J' : ℕ} (B : Fin J' → FourierBlock.{0, 0} (BinaryField (degree r)) (long r)), 1 ≤ J' →
+        c * ((J' : ℝ) * (long r : ℝ)) * Real.sqrt (Real.logb 2 (long r)) ≤
+          (linearComplexity (batchMatrix B) : ℝ))
+    (hshort : ∀ (r : ℕ) (χ : AddChar (ZMod (short r)) (BinaryField (degree r))),
+      IsPrimitiveRoot (χ 1) (short r) →
+      (linearComplexity (shortFourier (n := long r) χ) : ℝ) ≤
+        C * ((long r : ℝ) * short r) * (1 + Real.logb 2 (short r))) :
     ∀ᶠ m : ℕ in atTop, c / 36 * m * Real.sqrt (Real.logb 2 m) ≤
       (linearComplexity (binaryToeplitz m) : ℝ) := by
   filter_upwards [eventually_batch_bound hc hC] with m hm
   let r := stage m
   let J := m / size r
-  obtain ⟨hJ, hfit, hn, hbound⟩ := hm
+  obtain ⟨_, hfit, hn, hbound⟩ := hm
   let hk := (degree_pos r).ne'
   let ρ := axisChar hk (long_dvd r)
   let ψ := axisChar hk (short_dvd r)
-  have hℓ : 2 ≤ short r := le_trans (by decide : 2 ≤ 3) (three_le_short r)
   have hψ := AddChar.zmodChar_primitive_of_primitive_root (short r)
     (isPrimitiveRoot_root hk (NeZero.pos (short r)) (short_dvd r))
   have hℓK : (short r : BinaryField (degree r)) = 1 :=
     natCast_eq_one_of_odd_of_two_eq_zero (odd_short r) (CharP.cast_eq_zero _ 2)
   have hdegree : Module.finrank (ZMod 2) (BinaryField (degree r)) = degree r := by
     simpa only [Fintype.card_fin] using Module.finrank_eq_card_basis (BinaryField.basis hk)
-  have hcost := fourier_le_batchCost_add (hF (BinaryField (degree r))) hn hℓ (degree_pos r) hJ
+  have hψroot : IsPrimitiveRoot (ψ 1) (short r) := axisChar_one hk (short_dvd r)
+  have hcost := fourier_le_batchCost_add_of_bounds (J := J)
     (odd_long r).coprime_two_left ρ ψ (axisChar_one hk (long_dvd r))
-    (axisChar_one hk (short_dvd r)) hψ hℓK hdegree (frobeniusFreq_injective r) _
-    (add_half_succ_eq_one (odd_long r))
+    hψ hℓK hdegree (frobeniusFreq_injective r) _
+    (add_half_succ_eq_one (odd_long r)) (hlong r hn)
+    (hshort r ψ hψroot)
+    (hshort r (-ψ) (by simpa only [AddChar.neg_apply'] using hψroot.inv))
   have hslots : long r * short r * J ≤ m := by rwa [long_mul_short, Nat.mul_comm]
   have hpad := linearComplexity_batch_circulant_le_interleave (coprime_long_short r) hslots
     (stageKernel r)
@@ -179,6 +197,65 @@ private theorem binaryToeplitz_linearComplexity_of_fourierSizeBounds {c C : ℝ}
   rw [binaryToeplitz_eq_interleave]
   apply le_trans ?_ (add_le_add (Nat.cast_le.mpr hpad) (le_refl _))
   simpa only [stageKernel, ρ, ψ, hk, r, Nat.cast_mul, mul_assoc] using hcost
+
+private theorem binaryToeplitz_linearComplexity_of_fourierSizeBounds {c C : ℝ}
+    (hc : 0 < c) (hC : 0 < C) (hF : ∀ (K : Type) [Field K], FourierSizeBounds K c C) :
+    ∀ᶠ m : ℕ in atTop, c / 36 * m * Real.sqrt (Real.logb 2 m) ≤
+      (linearComplexity (binaryToeplitz m) : ℝ) :=
+  binaryToeplitz_linearComplexity_of_stage_bounds hc hC
+    (fun r hn {_} B hJ' => (hF (BinaryField (degree r)) B hJ' hn).left)
+    (fun r χ hχ => linearComplexity_shortFourier_le_of_fourierSizeBounds
+      (hF (BinaryField (degree r))) (le_trans (by decide : 2 ≤ 3) (three_le_short r)) χ hχ)
+
+private theorem shortFourier_three_pow_le {K : Type} [Field K] (r : ℕ)
+    (χ : AddChar (ZMod (short r)) K) (hχ : IsPrimitiveRoot (χ 1) (short r)) :
+    (linearComplexity (shortFourier (n := long r) χ) : ℝ) ≤
+      2 * ((long r : ℝ) * short r) * (1 + Real.logb 2 (short r)) := by
+  let M : Matrix (ZMod (short r)) (ZMod (short r)) K := Matrix.of fun x y => χ (x * y)
+  have he : Matrix.reindex (Equiv.prodComm (ZMod (short r)) (ZMod (long r)))
+      (Equiv.prodComm (ZMod (short r)) (ZMod (long r)))
+      (Matrix.blockDiagonal fun _ : ZMod (long r) => M) = shortFourier χ := by
+    ext ⟨x, i⟩ ⟨y, j⟩
+    rfl
+  let f := (ZMod.finEquiv (short r)).toEquiv
+  have hMdft : Matrix.reindex f.symm f.symm M = dftMatrix (short r) (χ 1) := by
+    ext x y
+    simp only [Matrix.reindex_apply, Matrix.submatrix_apply, Equiv.symm_symm, M, dftMatrix,
+      Matrix.of_apply, f, RingEquiv.toEquiv_eq_coe, RingEquiv.coe_toEquiv]
+    rw [← χ.map_nsmul_eq_pow, nsmul_eq_mul, mul_one, Nat.cast_mul, ZMod.finEquiv_eq_natCast,
+      ZMod.finEquiv_eq_natCast]
+  have hle : linearComplexity (shortFourier (n := long r) χ) ≤
+      long r * linearComplexity (dftMatrix (short r) (χ 1)) := by
+    rw [← he, linearComplexity_reindex]
+    have hbd := linearComplexity_blockDiagonal_le (ZMod (long r)) M
+    rw [ZMod.card, ← linearComplexity_reindex M f.symm f.symm, hMdft] at hbd
+    exact hbd
+  have hpow : (χ 1) ^ (3 ^ (r + 1)) = 1 := hχ.pow_eq_one
+  have hdft : (linearComplexity (dftMatrix (short r) (χ 1)) : ℝ) ≤
+      2 * (short r : ℝ) * Real.logb 2 (short r) :=
+    linearComplexity_dftMatrix_three_pow_real_le (r + 1) hpow
+  have hcast : (linearComplexity (shortFourier (n := long r) χ) : ℝ) ≤
+      (long r : ℝ) * (linearComplexity (dftMatrix (short r) (χ 1)) : ℝ) := by
+    exact_mod_cast hle
+  have hnonneg : (0 : ℝ) ≤ (long r : ℝ) * (short r : ℝ) := by positivity
+  calc (linearComplexity (shortFourier (n := long r) χ) : ℝ)
+      ≤ (long r : ℝ) * (2 * (short r : ℝ) * Real.logb 2 (short r)) :=
+        hcast.trans (mul_le_mul_of_nonneg_left hdft (Nat.cast_nonneg _))
+    _ ≤ 2 * ((long r : ℝ) * short r) * (1 + Real.logb 2 (short r)) := by linarith
+
+private theorem binaryToeplitz_linearComplexity_of_flatCase
+    (hflat : Arithmetic.Separation.TwoCases.FlatCase (AlgebraicClosure (ZMod 2))) :
+    ∀ᶠ m : ℕ in atTop, batchFourierLowerConst / 36 * m * Real.sqrt (Real.logb 2 m) ≤
+      (linearComplexity (binaryToeplitz m) : ℝ) := by
+  refine binaryToeplitz_linearComplexity_of_stage_bounds batchFourierLowerConst_pos
+    (by norm_num : (0 : ℝ) < 2) (fun r hn {_} B _ => ?_)
+    (fun r χ hχ => shortFourier_three_pow_le r χ hχ)
+  have : Algebra.IsAlgebraic (ZMod 2) (BinaryField (degree r)) :=
+    Algebra.IsAlgebraic.of_finite (ZMod 2) (BinaryField (degree r))
+  let f : BinaryField (degree r) →+* AlgebraicClosure (ZMod 2) :=
+    (IsAlgClosed.lift (R := ZMod 2) (S := BinaryField (degree r))
+      (M := AlgebraicClosure (ZMod 2))).toRingHom
+  exact batchFourier_lower_of_flatCase hflat f B hn
 
 /-- **Conditional reduction step** (not an unconditional lower bound in `CslibFrontier`;
 proving `FourierSizeBounds` in this library is tracked in #8463). Assuming the batched Fourier
@@ -208,6 +285,34 @@ theorem binaryToeplitz_additive_innerSize_of_fourierSizeBounds {c C : ℝ} (hc :
       cir.Computes (Additive.interpretation (ZMod 2)) (fun x => binaryToeplitz m *ᵥ x) →
       c / 36 * m * Real.sqrt (Real.logb 2 m) ≤ (cir.innerSize : ℝ) := by
   filter_upwards [binaryToeplitz_linearComplexity_of_fourierSizeBounds hc hC hF] with m hm
+  intro cir hcomp
+  exact hm.trans (Nat.cast_le.mpr (linearComplexity_le_additive_innerSize cir hcomp))
+
+/-- **Explicit `Ω(m √(log₂ m))` fan-in-two linear circuit lower bound under `TwoCases.FlatCase`:**
+assuming `TwoCases.FlatCase (AlgebraicClosure (ZMod 2))`, every fan-in-two circuit
+`cir : Circuit (affineSignature (ZMod 2)) m m` computing `x ↦ binaryToeplitz m *ᵥ x` has multiary
+size at least `(batchFourierLowerConst / 36) * m * √(log₂ m)` for all sufficiently large `m`. -/
+theorem binaryToeplitz_multiarySize_of_flatCase
+    (hflat : Arithmetic.Separation.TwoCases.FlatCase (AlgebraicClosure (ZMod 2))) :
+    ∀ᶠ m : ℕ in atTop, ∀ (cir : Circuit (affineSignature (ZMod 2)) m m),
+      cir.FanInAtMost 2 →
+      cir.Computes (affineInterpretation (ZMod 2)) (fun x => binaryToeplitz m *ᵥ x) →
+      batchFourierLowerConst / 36 * m * Real.sqrt (Real.logb 2 m) ≤ (cir.multiarySize : ℝ) := by
+  filter_upwards [binaryToeplitz_linearComplexity_of_flatCase hflat] with m hm
+  intro cir hfan hcomp
+  exact hm.trans (Nat.cast_le.mpr (linearComplexity_le_multiarySize cir hfan hcomp))
+
+/-- **Explicit `Ω(m √(log₂ m))` `{0, +}` XOR circuit lower bound under `TwoCases.FlatCase`:**
+assuming `TwoCases.FlatCase (AlgebraicClosure (ZMod 2))`, every additive circuit
+`cir : Circuit Additive.signature m m` computing `x ↦ binaryToeplitz m *ᵥ x` over `ZMod 2` has
+inner size at least `(batchFourierLowerConst / 36) * m * √(log₂ m)` for all sufficiently large
+`m`. -/
+theorem binaryToeplitz_additive_innerSize_of_flatCase
+    (hflat : Arithmetic.Separation.TwoCases.FlatCase (AlgebraicClosure (ZMod 2))) :
+    ∀ᶠ m : ℕ in atTop, ∀ (cir : Circuit Additive.signature m m),
+      cir.Computes (Additive.interpretation (ZMod 2)) (fun x => binaryToeplitz m *ᵥ x) →
+      batchFourierLowerConst / 36 * m * Real.sqrt (Real.logb 2 m) ≤ (cir.innerSize : ℝ) := by
+  filter_upwards [binaryToeplitz_linearComplexity_of_flatCase hflat] with m hm
   intro cir hcomp
   exact hm.trans (Nat.cast_le.mpr (linearComplexity_le_additive_innerSize cir hcomp))
 

@@ -21,9 +21,12 @@ over `ZMod 2` for `J` copies of the trace circulant yields a splitting-field cir
 
 ## Main results
 
-* `Cslib.Circuits.ToeplitzPacking.fourier_le_batchCost_add`: conditional gate-count inequality
-  relating batched long Fourier transforms to `J` copies of the binary trace circulant plus two
-  short-axis transforms.
+* `Cslib.Circuits.ToeplitzPacking.linearComplexity_shortFourier_le_of_fourierSizeBounds`:
+  short-axis batched upper bound extracted from `FourierSizeBounds`.
+* `Cslib.Circuits.ToeplitzPacking.fourier_le_batchCost_add_of_bounds`: gate-count inequality
+  parameterized directly by a long-axis batched lower bound and short-axis upper bounds.
+* `Cslib.Circuits.ToeplitzPacking.fourier_le_batchCost_add`: specialization to
+  `FourierSizeBounds`.
 
 ## References
 
@@ -43,16 +46,14 @@ private theorem char_fin_mul (χ : AddChar (ZMod n) K) (x y : Fin n) :
   rw [← χ.map_nsmul_eq_pow, nsmul_eq_mul, mul_one, Nat.cast_mul, ZMod.finEquiv_eq_natCast,
     ZMod.finEquiv_eq_natCast]
 
-private theorem cyclic_batch_bounds {T : Type} [Fintype T] [DecidableEq T]
-    (hF : FourierSizeBounds K c C) (hn : 2 ≤ n) (hT : 1 ≤ Fintype.card T)
+private theorem exists_cyclic_batchBlock {T : Type} [Fintype T] [DecidableEq T]
     (χ : T → AddChar (ZMod n) K) (hχ : ∀ t, IsPrimitiveRoot (χ t 1) n) :
-    let h : ℝ := Fintype.card T * (n : ℝ)
-    let M := Matrix.blockDiagonal fun t => Matrix.of (fun x y : ZMod n => χ t (x * y))
-    c * h * Real.sqrt (Real.logb 2 n) ≤ (linearComplexity M : ℝ) ∧
-      (linearComplexity M : ℝ) ≤ C * h * (1 + Real.logb 2 n) := by
+    ∃ B : Fin (Fintype.card T) → FourierBlock.{0, 0} K n,
+      linearComplexity (Matrix.blockDiagonal fun t => Matrix.of (fun x y : ZMod n => χ t (x * y))) =
+        linearComplexity (batchMatrix B) := by
   let e := (Fintype.equivFin T).symm
   let f := (ZMod.finEquiv n).toEquiv
-  let B (t : Fin (Fintype.card T)) : FourierBlock K n :=
+  let B (t : Fin (Fintype.card T)) : FourierBlock.{0, 0} K n :=
     { G := ZMod n
       admissible := admissible_zmod (hχ (e t))
       points := f
@@ -70,14 +71,13 @@ private theorem cyclic_batch_bounds {T : Type} [Fintype T] [DecidableEq T]
       simpa only [↓reduceIte, hB, dftMatrix, Matrix.of_apply, f, RingEquiv.toEquiv_eq_coe,
         RingEquiv.coe_toEquiv] using char_fin_mul (χ (e t)) x y
     · simp only [ite_eq_right h, ite_eq_right (e.injective.ne h)]
-  have hc : linearComplexity M = linearComplexity (batchMatrix B) := by
-    rw [← hM, linearComplexity_reindex]
-  change _ ≤ (linearComplexity M : ℝ) ∧ (linearComplexity M : ℝ) ≤ _
-  rw [hc]
-  exact hF B hT hn
+  exact ⟨B, by rw [← hM, linearComplexity_reindex]⟩
 
-private theorem short_cost {ℓ : ℕ} [NeZero ℓ] (hF : FourierSizeBounds K c C)
-    (hℓ : 2 ≤ ℓ) (ψ : AddChar (ZMod ℓ) K) (hψ : IsPrimitiveRoot (ψ 1) ℓ) :
+/-- Under `FourierSizeBounds K c C`, the short-axis cyclic transform `shortFourier ψ` has linear
+complexity at most `C * (n * ℓ) * (1 + log₂ ℓ)`. -/
+theorem linearComplexity_shortFourier_le_of_fourierSizeBounds {ℓ : ℕ} [NeZero ℓ]
+    (hF : FourierSizeBounds K c C) (hℓ : 2 ≤ ℓ) (ψ : AddChar (ZMod ℓ) K)
+    (hψ : IsPrimitiveRoot (ψ 1) ℓ) :
     (linearComplexity (shortFourier (n := n) ψ) : ℝ) ≤
       C * ((n : ℝ) * ℓ) * (1 + Real.logb 2 ℓ) := by
   let F := Matrix.blockDiagonal (fun _ : ZMod n => Matrix.of fun x y : ZMod ℓ => ψ (x * y))
@@ -89,8 +89,9 @@ private theorem short_cost {ℓ : ℕ} [NeZero ℓ] (hF : FourierSizeBounds K c 
   have hcard : 1 ≤ Fintype.card (ZMod n) := by
     rw [ZMod.card]
     exact Nat.pos_of_neZero _
-  have hb := (cyclic_batch_bounds hF hℓ hcard (fun _ => ψ) (fun _ => hψ)).2
-  simpa only [F, ZMod.card] using hb
+  obtain ⟨B, hB⟩ := exists_cyclic_batchBlock (fun _ : ZMod n => ψ) (fun _ => hψ)
+  rw [hB]
+  simpa only [ZMod.card] using (hF B hcard hℓ).right
 
 private theorem linearComplexity_encode_le {ℓ k : ℕ} [NeZero ℓ]
     (ρ : AddChar (ZMod n) K) (ψ : AddChar (ZMod ℓ) K)
@@ -135,20 +136,30 @@ private theorem linearComplexity_repeated_blocks {ι T J : Type}
 
 variable {ℓ k J : ℕ} [NeZero ℓ] [Finite K] [Algebra (ZMod 2) K]
 
-/-- Conditional on `FourierSizeBounds`, a circuit over `ZMod 2` for `J` copies of the trace
-convolution gives one splitting-field circuit for all `J * k` long Fourier transforms, incurring
-only the cost of the two short-axis transforms. -/
-theorem fourier_le_batchCost_add (hF : FourierSizeBounds K c C) (hn : 2 ≤ n) (hℓ : 2 ≤ ℓ)
-    (hk : 0 < k) (hJ : 0 < J) (hnOdd : Nat.Coprime 2 n)
+/-- Given any batched long-axis lower bound at order `n` and short-axis upper bounds at `ψ` and
+`-ψ`, a circuit over `ZMod 2` for `J` copies of the trace convolution yields a splitting-field
+circuit for all `J * k` long Fourier transforms, incurring only the cost of the two short-axis
+transforms. -/
+theorem fourier_le_batchCost_add_of_bounds (hnOdd : Nat.Coprime 2 n)
     (ρ : AddChar (ZMod n) K) (ψ : AddChar (ZMod ℓ) K)
-    (hρ : IsPrimitiveRoot (ρ 1) n) (hψroot : IsPrimitiveRoot (ψ 1) ℓ) (hψ : ψ.IsPrimitive)
+    (hρ : IsPrimitiveRoot (ρ 1) n) (hψ : ψ.IsPrimitive)
     (hℓK : (ℓ : K) = 1) (hdegree : Module.finrank (ZMod 2) K = k)
     (hdistinct : Function.Injective fun j : Fin k => (2 : ZMod ℓ) ^ j.val)
-    (u : ZMod n) (hu : u + u = 1) :
+    (u : ZMod n) (hu : u + u = 1)
+    (hlong : ∀ {J' : ℕ} (B : Fin J' → FourierBlock.{0, 0} K n), 1 ≤ J' →
+      c * ((J' : ℝ) * (n : ℝ)) * Real.sqrt (Real.logb 2 n) ≤ (linearComplexity (batchMatrix B) : ℝ))
+    (hshort : (linearComplexity (shortFourier (n := n) ψ) : ℝ) ≤
+      C * ((n : ℝ) * ℓ) * (1 + Real.logb 2 ℓ))
+    (hshortNeg : (linearComplexity (shortFourier (n := n) (-ψ)) : ℝ) ≤
+      C * ((n : ℝ) * ℓ) * (1 + Real.logb 2 ℓ)) :
     c * ((J * k : ℕ) : ℝ) * (n : ℝ) * Real.sqrt (Real.logb 2 n) ≤
       (linearComplexity (Matrix.blockDiagonal fun _ : Fin J =>
           Matrix.circulant (kernel ρ ψ u)) : ℝ) +
         2 * C * (J : ℝ) * n * ℓ * (1 + Real.logb 2 ℓ) := by
+  rcases Nat.eq_zero_or_pos J with rfl | hJ
+  · simp
+  have : Module.Finite (ZMod 2) K := Module.Finite.of_finite
+  have hk : 0 < k := hdegree ▸ Module.finrank_pos
   let A := Matrix.circulant (kernel ρ ψ u)
   let φ := algebraMap (ZMod 2) K
   let E := encode (k := k) ρ ψ u
@@ -198,18 +209,40 @@ theorem fourier_le_batchCost_add (hF : FourierSizeBounds K c C) (hn : 2 ≤ n) (
   have hcount : 1 ≤ Fintype.card (Fin k × Fin J) := by
     rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fin]
     exact Nat.mul_pos hk hJ
-  have hl := (cyclic_batch_bounds hF hn hcount (fun j : Fin k × Fin J => χ j.1) hprim).1
+  obtain ⟨Blk, hBlk⟩ := exists_cyclic_batchBlock (fun j : Fin k × Fin J => χ j.1) hprim
+  have hl : c * ((Fintype.card (Fin k × Fin J) : ℝ) * (n : ℝ)) * Real.sqrt (Real.logb 2 n) ≤
+      (linearComplexity (Matrix.blockDiagonal fun j : Fin k × Fin J => L j.1) : ℝ) := by
+    rw [hBlk]
+    exact hlong Blk hcount
   have hcost' : (linearComplexity (Matrix.blockDiagonal fun j : Fin k × Fin J => L j.1) : ℝ) ≤
       J * (linearComplexity (shortFourier (n := n) (-ψ)) : ℝ) + (linearComplexity B : ℝ) +
         J * (linearComplexity (shortFourier (n := n) ψ) : ℝ) := by
     exact_mod_cast hmul
   have hsize := hl.trans hcost'
   simp only [Fintype.card_prod, Fintype.card_fin, Nat.cast_mul] at hsize ⊢
-  have hminus : IsPrimitiveRoot ((-ψ) 1) ℓ := by
-    simpa only [AddChar.neg_apply'] using hψroot.inv
-  have h1 := mul_le_mul_of_nonneg_left (short_cost (n := n) hF hℓ ψ hψroot) (Nat.cast_nonneg J)
-  have h2 := mul_le_mul_of_nonneg_left (short_cost (n := n) hF hℓ (-ψ) hminus) (Nat.cast_nonneg J)
+  have h1 := mul_le_mul_of_nonneg_left hshort (Nat.cast_nonneg J)
+  have h2 := mul_le_mul_of_nonneg_left hshortNeg (Nat.cast_nonneg J)
   change _ ≤ (linearComplexity B : ℝ) + _
   linarith only [hsize, h1, h2]
+
+/-- Conditional on `FourierSizeBounds`, a circuit over `ZMod 2` for `J` copies of the trace
+convolution gives one splitting-field circuit for all `J * k` long Fourier transforms, incurring
+only the cost of the two short-axis transforms. -/
+theorem fourier_le_batchCost_add (hF : FourierSizeBounds K c C) (hn : 2 ≤ n) (hℓ : 2 ≤ ℓ)
+    (hnOdd : Nat.Coprime 2 n)
+    (ρ : AddChar (ZMod n) K) (ψ : AddChar (ZMod ℓ) K)
+    (hρ : IsPrimitiveRoot (ρ 1) n) (hψroot : IsPrimitiveRoot (ψ 1) ℓ) (hψ : ψ.IsPrimitive)
+    (hℓK : (ℓ : K) = 1) (hdegree : Module.finrank (ZMod 2) K = k)
+    (hdistinct : Function.Injective fun j : Fin k => (2 : ZMod ℓ) ^ j.val)
+    (u : ZMod n) (hu : u + u = 1) :
+    c * ((J * k : ℕ) : ℝ) * (n : ℝ) * Real.sqrt (Real.logb 2 n) ≤
+      (linearComplexity (Matrix.blockDiagonal fun _ : Fin J =>
+          Matrix.circulant (kernel ρ ψ u)) : ℝ) +
+        2 * C * (J : ℝ) * n * ℓ * (1 + Real.logb 2 ℓ) :=
+  fourier_le_batchCost_add_of_bounds hnOdd ρ ψ hρ hψ hℓK hdegree hdistinct u hu
+    (fun B hJ' => (hF B hJ' hn).left)
+    (linearComplexity_shortFourier_le_of_fourierSizeBounds (n := n) hF hℓ ψ hψroot)
+    (linearComplexity_shortFourier_le_of_fourierSizeBounds (n := n) hF hℓ (-ψ)
+      (by simpa only [AddChar.neg_apply'] using hψroot.inv))
 
 end Cslib.Circuits.ToeplitzPacking

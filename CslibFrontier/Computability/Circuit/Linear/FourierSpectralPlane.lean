@@ -55,6 +55,9 @@ derives the Euclidean geometric laws needed for batched Fourier lower bounds dir
   jointly convex Euclidean (and planar) `SpectralSpace`.
 * `Cslib.Circuits.price_add_le_of_homogeneous_convex`,
   `Cslib.Circuits.price_add_const_of_homogeneous_convex`: sublinearity and translation invariance.
+* `Cslib.Circuits.delta_translate_of_homogeneous_convex`,
+  `Cslib.Circuits.delta_add_le_of_homogeneous_convex`: translation invariance and Minkowski
+  subadditivity of `S.delta`.
 * `Cslib.Circuits.delta_triangle_eq_half_perimeter`, `Cslib.Circuits.price_unit_triangle`: exact
   Euclidean triangle half-perimeter formula for `S.delta` and `unit K (Fin 3) q`.
 * `Cslib.Circuits.price_appendLabel_midpoint_le`: zero-cost copying to the origin from opposite
@@ -175,7 +178,9 @@ private theorem image_equivFin_symm (A : Finset (EuclideanSpace ℝ (Fin k))) :
   exact ⟨fun ⟨i, hi⟩ => hi ▸ (A.equivFin.symm i).property,
     fun hx => ⟨A.equivFin ⟨x, hx⟩, by simp⟩⟩
 
-private theorem delta_translate_of_homogeneous_convex
+/-- On a homogeneous, jointly convex Euclidean spectral space, `S.delta` is
+translation-invariant. -/
+theorem delta_translate_of_homogeneous_convex
     (hhom : S.HasHomogeneousPrice (euclideanSiteCone k))
     (hconv : S.HasConvexPrice (euclideanSiteCone k))
     (A : Finset (EuclideanSpace ℝ (Fin k))) (w : EuclideanSpace ℝ (Fin k)) :
@@ -209,11 +214,17 @@ private theorem delta_smul_pos_of_homogeneous
   rw [himg1, image_equivFin_symm A, ← mul_assoc] at h
   exact mul_right_cancel₀ (Real.log_pos one_lt_two).ne' h
 
-private theorem delta_add_le_of_homogeneous_convex
+/-- On a homogeneous, jointly convex Euclidean spectral space, `S.delta` is subadditive under
+Minkowski addition of finite site sets. -/
+theorem delta_add_le_of_homogeneous_convex
     (hhom : S.HasHomogeneousPrice (euclideanSiteCone k))
     (hconv : S.HasConvexPrice (euclideanSiteCone k))
-    {A B : Finset (EuclideanSpace ℝ (Fin k))} (hA : A.Nonempty) (hB : B.Nonempty) :
+    (A B : Finset (EuclideanSpace ℝ (Fin k))) :
     S.delta (A + B) ≤ S.delta A + S.delta B := by
+  rcases A.eq_empty_or_nonempty with rfl | hA
+  · simp [S.delta_empty, S.delta_nonneg]
+  rcases B.eq_empty_or_nonempty with rfl | hB
+  · simp [S.delta_empty, S.delta_nonneg]
   let z₁ : Fin A.card × Fin B.card → EuclideanSpace ℝ (Fin k) :=
     fun p => (A.equivFin.symm p.fst).val
   let z₂ : Fin A.card × Fin B.card → EuclideanSpace ℝ (Fin k) :=
@@ -325,9 +336,9 @@ private noncomputable def symmetrizedWidth [Infinite K]
     have h1 := delta_mono_convexHull_of_infinite S hsub
     have h2 := delta_mono_convexHull_of_infinite S (subset_convexHull_neg hsub)
     linarith
-  add_le A B hA hB := by
-    have h1 := delta_add_le_of_homogeneous_convex S hhom hconv hA hB
-    have h2 := delta_add_le_of_homogeneous_convex S hhom hconv (hA.image (- ·)) (hB.image (- ·))
+  add_le A B _ _ := by
+    have h1 := delta_add_le_of_homogeneous_convex S hhom hconv A B
+    have h2 := delta_add_le_of_homogeneous_convex S hhom hconv (A.image (- ·)) (B.image (- ·))
     rw [image_neg_add]; linarith
   map_pair u v := by
     rw [show ({u, v} : Finset (EuclideanSpace ℝ (Fin k))).image (- ·) = {-u, -v} by simp,
