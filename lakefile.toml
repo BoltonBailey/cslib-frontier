@@ -1,6 +1,6 @@
 name = "cslib-frontier"
 version = "0.2.0"
-defaultTargets = ["CslibFrontier", "CslibFrontierResults"]
+defaultTargets = ["CslibFrontier"]
 testDriver = "CslibFrontierTests"
 lintDriver = "batteries/runLinter"
 # Share build outputs between local checkouts (worktrees, agent sandboxes) through Lake's
@@ -42,8 +42,16 @@ rev = "563b555c8d96cd552e9943adf7bf560801c12603"
 [[lean_lib]]
 name = "CslibFrontier"
 
+# Built from a `.submodules` glob (matching `CslibFrontierTests`) so concurrent PRs adding
+# `CslibFrontierResults/Entries/*.lean` topic files never collide on a checked-in root barrel.
+# Excluded from `defaultTargets` so bare `lake lint` does not expand all declaration-free entry
+# modules sequentially; CI, `scripts/full_check.py`, `daily-lint.yml`, `docs.yml`, `publish.py`,
+# and `mathlib_canary.py` build `CslibFrontierResults` explicitly, and `lake lint` steps plus
+# `scripts/quick_check.py` lint `CslibFrontierResults.Registry` explicitly.
 [[lean_lib]]
 name = "CslibFrontierResults"
+roots = []
+globs = ["CslibFrontierResults.+"]
 leanOptions = {weak.linter.style.header = false}
 allowNonModules = true
 

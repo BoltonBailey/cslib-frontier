@@ -1956,8 +1956,9 @@ class RepositoryLayoutTests(unittest.TestCase):
         # An unsupported library layout in the real lakefile sends every quick check to the full
         # check; #1729's `defaultFacets = []` once did so unnoticed.
         modules, aggregates, roots = quick.source_modules(REPO)
-        self.assertEqual(aggregates, {"CslibFrontier", "CslibFrontierResults"})
+        self.assertEqual(aggregates, {"CslibFrontier"})
         self.assertEqual(roots, {"CslibFrontier", "CslibFrontierResults", "CslibFrontierTests"})
+        self.assertIn("CslibFrontierResults.Registry", modules)
         self.assertIn("CslibFrontierTests.Axioms", modules)
         self.assertIn("CslibFrontier.Languages.SQL.Query", modules)
         # The KiCad exports read with `include_str` live inside `CslibFrontierTests` without
@@ -1967,13 +1968,24 @@ class RepositoryLayoutTests(unittest.TestCase):
 
     def test_repository_lint_driver_is_in_quick_scope(self):
         # Another lint driver or invalid default targets would send every quick check to the full
-        # check; the default libraries' modules are linted and the tests are not, as in CI.
+        # check; default libraries' modules plus `CslibFrontierResults.Registry` are linted, while
+        # declaration-free `CslibFrontierResults.Entries*` and tests are not, as in CI.
         lint = quick.lint_scope(
-            REPO, {"CslibFrontier", "CslibFrontierResults"},
-            {"CslibFrontier.A", "CslibFrontierResults.B", "CslibFrontierTests.C"},
+            REPO, {"CslibFrontier"},
+            {"CslibFrontier.A", "CslibFrontierResults.Registry",
+             "CslibFrontierResults.B", "CslibFrontierTests.C"},
             quick.defaultdict(set))
-        self.assertEqual(lint, {"CslibFrontier.A": ["CslibFrontier.A"],
-                                "CslibFrontierResults.B": ["CslibFrontierResults.B"]})
+        self.assertEqual(lint, {
+            "CslibFrontier.A": ["CslibFrontier.A"],
+            "CslibFrontierResults.Registry": ["CslibFrontierResults.Registry"],
+        })
+        calls: list[list[str]] = []
+        with patch.object(
+            quick.subprocess, "run",
+            side_effect=lambda cmd, **_kw: (calls.append(cmd), subprocess.CompletedProcess(cmd, 0))[1],
+        ):
+            self.assertEqual(quick._run_full_lake_lint(REPO), 0)
+        self.assertEqual(calls, [["lake", "lint"], ["lake", "lint", "--", "CslibFrontierResults.Registry"]])
 
     def test_repository_executables_have_no_unindexed_local_helpers(self):
         # An unindexed local helper in a repository executable disables `--focused` deferral of

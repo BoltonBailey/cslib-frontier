@@ -1,13 +1,12 @@
-# Generated root import aggregators are lists of one-line imports in hash order (#8486), so that
-# branches adding modules to one directory rarely touch neighbouring lines. (The test library has
-# no aggregator: Lake builds it from a glob, see `lakefile.toml`.) `leanagg` names the opt-in local
-# driver of `scripts/resolve_aggregate_conflict.py`, which merges import lines as sets and writes
-# them in that order; enable it once per clone with
+# Generated root import aggregator is a list of one-line imports in hash order (#8486), so that
+# branches adding modules to one directory rarely touch neighbouring lines. (`CslibFrontierTests`
+# and `CslibFrontierResults` have no aggregators: Lake builds them from globs, see `lakefile.toml`.)
+# `leanagg` names the opt-in local driver of `scripts/resolve_aggregate_conflict.py`, which merges
+# import lines as sets and writes them in that order; enable it once per clone with
 # `git config merge.leanagg.driver "python3 scripts/resolve_aggregate_conflict.py %O %A %B"`.
 # GitHub ignores custom drivers (and `merge=union`), and git without the driver configured uses
 # its ordinary text merge. `lake exe mk_all --check` in CI pins the content.
 CslibFrontier.lean merge=leanagg
-CslibFrontierResults.lean merge=leanagg
 # `references.bib` names the opt-in local driver of `scripts/resolve_bib_conflict.py`, which merges
 # entries by key. Where `merge.bibkeys.driver` is not configured, git uses its ordinary text merge.
 references.bib merge=bibkeys

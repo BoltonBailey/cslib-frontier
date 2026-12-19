@@ -295,6 +295,7 @@ class SourceStateTests(unittest.TestCase):
         root.mkdir()
         (root / "lean-toolchain").write_text("leanprover/lean4:v4.36.0-rc2\n")
         (root / ".gitignore").write_text(".lake/\n")
+        (root / "CslibFrontierResults").mkdir()
         (root / "CslibFrontierTests").mkdir()
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
@@ -312,12 +313,16 @@ class SourceStateTests(unittest.TestCase):
             build_output.write_text("ordinary ignored output\n")
             with patch.object(publish, "ROOT", root):
                 publish.require_clean_revision()
-            (root / ".git/info/exclude").write_text("CslibFrontierTests/private-input\n")
-            (root / "CslibFrontierTests" / "private-input").write_text("untracked build input\n")
-            with patch.object(publish, "ROOT", root), patch.object(publish, "run") as run:
-                with self.assertRaisesRegex(ValueError, "ignored entries in compiled source trees"):
-                    publish.stage(Path(temporary) / "publication")
-            run.assert_not_called()
+            for rel in ("CslibFrontierTests/private-input", "CslibFrontierResults/private-input"):
+                with self.subTest(rel=rel):
+                    (root / ".git/info/exclude").write_text(f"{rel}\n")
+                    ignored_file = root / rel
+                    ignored_file.write_text("untracked build input\n")
+                    with patch.object(publish, "ROOT", root), patch.object(publish, "run") as run:
+                        with self.assertRaisesRegex(ValueError, "ignored entries in compiled source trees"):
+                            publish.stage(Path(temporary) / "publication")
+                    run.assert_not_called()
+                    ignored_file.unlink()
 
     def test_source_created_during_build_is_rejected(self):
         with tempfile.TemporaryDirectory(prefix="cache-changing-source-") as temporary:
@@ -377,10 +382,20 @@ platformIndependent = true
 [[lean_lib]]
 name = "CslibFrontier"
 [[lean_lib]]
+name = "CslibFrontierResults"
+roots = []
+globs = ["CslibFrontierResults.+"]
+[[lean_lib]]
 name = "CslibFrontierTests"
 ''')
             (root / "CslibFrontier.lean").write_text("def answer : Nat := 42\n")
-            (root / "CslibFrontierTests.lean").write_text("import CslibFrontier\nexample : answer = 42 := rfl\n")
+            (root / "CslibFrontierResults").mkdir()
+            (root / "CslibFrontierResults/Registry.lean").write_text("def reg : Nat := 1\n")
+            (root / "CslibFrontierResults/Entries.lean").write_text(
+                "import CslibFrontier\nimport CslibFrontierResults.Registry\ndef entry : Nat := answer + reg\n")
+            (root / "CslibFrontierTests.lean").write_text(
+                "import CslibFrontier\nimport CslibFrontierResults.Registry\n"
+                "example : answer + reg = 43 := rfl\n")
             env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
             env.update(LAKE_CACHE_DIR=str(Path(temporary) / "private-cache"),
                        GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
@@ -399,7 +414,8 @@ name = "CslibFrontierTests"
             # The mapping build must pack these warm outputs without recompiling them.
             outputs = {path: (path.stat().st_mtime_ns, publish.digest(path))
                        for path in (root / ".lake/build").rglob("*.olean")}
-            self.assertEqual(len(outputs), 2)
+            self.assertEqual(len(outputs), 4)
+            self.assertIn(root / ".lake/build/lib/lean/CslibFrontierResults/Entries.olean", outputs)
             for path in (root / ".lake/build").rglob("*.ltar"):
                 path.unlink()
             shutil.rmtree(env["LAKE_CACHE_DIR"])
@@ -416,9 +432,9 @@ name = "CslibFrontierTests"
                     publish.stage(target, report)
                 measured = json.loads(report.read_text())
                 reports.append(measured)
-                self.assertEqual(measured["mapping_entries"], 2)
-                self.assertEqual(measured["staged_artifacts"], 2)
-                self.assertEqual(measured["archives_after"]["count"], 2)
+                self.assertEqual(measured["mapping_entries"], 4)
+                self.assertEqual(measured["staged_artifacts"], 4)
+                self.assertEqual(measured["archives_after"]["count"], 4)
                 self.assertTrue(all(phase["status"] == "success"
                                     and phase["wall_seconds"] >= 0 for phase in measured["phases"]))
                 publish.validate(target)  # Diagnostic JSON must never enter the public inventory.
@@ -427,7 +443,7 @@ name = "CslibFrontierTests"
                 self.assertEqual(retained, {path: (path.stat().st_mtime_ns, publish.digest(path))
                                             for path in retained})
             self.assertEqual(reports[0]["archives_before"]["count"], 0)
-            self.assertEqual(reports[1]["archives_before"]["count"], 2)
+            self.assertEqual(reports[1]["archives_before"]["count"], 4)
 
             # Recover the original publication into an empty cache, with no local build.
             handoff = module("cache_handoff", REPO / "scripts/cache_handoff.py")
@@ -436,11 +452,13 @@ name = "CslibFrontierTests"
             handoff.unstage_publication(root, destination, data["revision"],
                                         {**env, "GITHUB_ENV": str(output)})
             cache = Path(output.read_text().strip().removeprefix("LAKE_CACHE_DIR="))
-            self.assertEqual(len(list(cache.rglob("*.ltar"))), 2)
-            build = subprocess.run(["lake", "build", "CslibFrontier", "CslibFrontierTests"],
-                                   cwd=root, env={**env, "LAKE_CACHE_DIR": str(cache)}, check=True,
-                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            self.assertEqual(len(list(cache.rglob("*.ltar"))), 4)
+            build = subprocess.run(
+                ["lake", "build", "CslibFrontier", "CslibFrontierResults", "CslibFrontierTests"],
+                cwd=root, env={**env, "LAKE_CACHE_DIR": str(cache)}, check=True,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             self.assertIn("Unpacked CslibFrontierTests", build.stdout)
+            self.assertIn("Unpacked CslibFrontierResults.Entries", build.stdout)
 
 
 class StagePhaseTests(unittest.TestCase):

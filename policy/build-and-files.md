@@ -27,18 +27,19 @@ See [the module-system guidance](../CONTRIBUTING.md#public-surface-under-the-mod
 ## Validation sequence
 
 ```bash
-lake build --wfail --iofail
+lake build --wfail --iofail @cslib-frontier CslibFrontierResults
 lake exe mk_all --check
 lake test --wfail --iofail
-lake lint
-lake exe lint-style
+lake lint && lake lint -- CslibFrontierResults.Registry
+python3 -B scripts/lint_style.py
 lake exe checkInitImports
 ```
 
 `scripts/check.sh` runs every locally reproducible step of CI's `source-checks` and `lean-checks`
 jobs, whose results feed the required `ci-checks` aggregator (`lean-checks` and `full_check.py`
-pass `CslibFrontierTests`, `lake test`'s library driver, directly to `lake build --wfail --iofail`
-so ready test modules overlap with library compilation). `scripts/full_check.py` lists the
+pass `CslibFrontierResults` and `CslibFrontierTests`, `lake test`'s library driver, directly to
+`lake build --wfail --iofail` alongside `@cslib-frontier` so ready registry and test modules
+overlap with library compilation). `scripts/full_check.py` lists the
 steps and records why the remaining ones stay CI-only. The manual checks catch source and link
 drift in the maintained manual pages.
 For Lean, dependency or build changes, all of these must pass on the final source revision before
@@ -122,9 +123,13 @@ author-review requirement still applies to every accepted format), and the `Guid
 (`scripts/ci/select_guide.py`) skips `.lake` restoration and compilation when a PR touches nothing
 in `CslibFrontierGuide`'s transitive import closure. Merge groups and pushes to `main` run no
 declaration linting; the `Daily lint` workflow (`.github/workflows/daily-lint.yml`) runs
-whole-library `lake lint` on `main` once a day, so non-local linters check the combined library
-environment, and opens an issue when it fails. Manual runs of `Lean Action CI` still run
-whole-library `lake lint`. The whole-library advisory security-premise, reduction-witness and
+whole-library `lake lint` plus `lake lint -- CslibFrontierResults.Registry` on `main` once a day,
+so non-local linters check the combined library environment and `CslibFrontierResults.Registry`
+(declaration-free `CslibFrontierResults/Entries*` modules are excluded from `batteries/runLinter`
+and instead checked by `lake build CslibFrontierResults`, `scripts/results_registry.py --compiled`,
+and `scripts/lint_style.py`), and opens an issue when it fails. Manual runs of `Lean Action CI`
+still run both `lake lint` commands, and PR `scripts/quick_check.py --lint-only` includes
+`CslibFrontierResults.Registry` whenever it is affected or scoped linting falls back. The whole-library advisory security-premise, reduction-witness and
 named-assumption reports run once a day in `Daily lint`, after its lint and without affecting its
 result (PRs check changed modules). Merge groups build the same targets with Lake's
 `--fail-fast`, so the first failed module ends the build and a breaking entry is ejected sooner;
@@ -144,8 +149,9 @@ global axiom test leaf (`CslibFrontierTests.Axioms`) to full CI. It lists deferr
 modes can plan a library edit alongside ordinary prose or additions to the bibliography. Documentation-only
 checks need not invoke quick mode.
 
-`lake exe mk_all` regenerates `CslibFrontier.lean` after adding a file. Lake builds `CslibFrontierTests/`
-from a glob, so there is no aggregator to update; see
+`lake exe mk_all` regenerates `CslibFrontier.lean` after adding a library file. Lake builds
+`CslibFrontierResults/` and `CslibFrontierTests/` from `.submodules` globs (`roots = []`), so
+neither has an aggregator to update; see
 [What belongs in CslibFrontierTests](#what-belongs-in-cslibfrontiertests) for which tests belong
 there.
 Newly added test files under `CslibFrontierTests/` must use
@@ -408,7 +414,7 @@ A separate daily read-only canary (`.github/workflows/mathlib-canary.yml`, logic
 `leanprover-community/mathlib4` `master` on the standard unbilled `ubuntu-24.04` runner (isolated
 from the `main` and merge-group runner pool). It runs in a temporary detached worktree with
 GitHub tokens scrubbed from Lake's environment, restores Mathlib's build cache, builds
-`@cslib-frontier`, and never commits or pushes. Results are tracked in one issue titled
+`@cslib-frontier` and `CslibFrontierResults`, and never commits or pushes. Results are tracked in one issue titled
 "ci: mathlib tip canary" (reporting the failing module count and top failing modules with first
 errors, deduplicated by failure fingerprint and closed automatically when green), giving advance
 notice of Mathlib breaking changes before they reach `cslib`.

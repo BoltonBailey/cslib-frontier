@@ -285,10 +285,10 @@ class WorkflowWiringTests(unittest.TestCase):
             if not line.lstrip().startswith("#")
         )
         for command in (
-            "lake build --wfail --iofail @cslib-frontier CslibFrontierTests",
+            "lake build --wfail --iofail @cslib-frontier CslibFrontierResults CslibFrontierTests",
             "lake lint",
             "lake exe mk_all --check",
-            "lake exe lint-style",
+            "python3 -B scripts/lint_style.py",
             "lake exe checkInitImports",
         ):
             self.assertIn(command, ci)

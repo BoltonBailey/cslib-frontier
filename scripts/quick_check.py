@@ -64,6 +64,9 @@ RATCHET_ROOT = "CslibFrontier/"
 
 # `lake lint` runs this driver; quick mode passes it flags that only Batteries' runLinter accepts.
 LINT_DRIVER = "batteries/runLinter"
+# Non-default modules that define declarations and stay covered by `batteries/runLinter`
+# alongside `defaultTargets` (`lake lint -- CslibFrontierResults.Registry` in CI/full checks).
+EXTRA_LINT_MODULES = ("CslibFrontierResults.Registry",)
 
 # Non-Lean paths under `scripts/` or `.github/` that `batteries/runLinter` reads directly;
 # changes to them must still fall back to whole-library `lake lint`.
@@ -389,7 +392,8 @@ def lint_scope(root: Path, aggregates: set[str], affected: set[str],
     if not isinstance(defaults, list) or any(not isinstance(name, str) for name in defaults):
         raise FullCheck("invalid default targets")
     listed = {module for module in affected - aggregates
-              if any(module.startswith(name + ".") for name in defaults)}
+              if any(module.startswith(name + ".") for name in defaults)
+              or module in EXTRA_LINT_MODULES}
     package = lambda module: module.split(".")[0]
     above = {module: {consumer for consumer in reverse[module]
                       if consumer in listed and package(consumer) == package(module)}
@@ -1061,6 +1065,19 @@ def run_check(root: Path, command: list[str], label: str, *, progress: bool = Fa
     return result.returncode
 
 
+def _run_full_lake_lint(root: Path) -> int:
+    """Run whole-library `lake lint` plus any non-default `EXTRA_LINT_MODULES` present in `root`."""
+    status = subprocess.run(["lake", "lint"], cwd=root).returncode
+    if status:
+        return status
+    for module in EXTRA_LINT_MODULES:
+        if (root / Path(*module.split(".")).with_suffix(".lean")).is_file():
+            status = subprocess.run(["lake", "lint", "--", module], cwd=root).returncode
+            if status:
+                return status
+    return 0
+
+
 def run_lint_only(root: Path, base_ref: str, *,
                   max_targets: int | None = DEFAULT_LINT_MAX_TARGETS,
                   max_modules: int | None = DEFAULT_LINT_MAX_MODULES,
@@ -1074,7 +1091,7 @@ def run_lint_only(root: Path, base_ref: str, *,
             print(f"Scoped lint cannot plan this change: {error}.", flush=True)
             return NO_FALLBACK_STATUS
         print(f"Scoped lint falls back to whole-library `lake lint`: {error}", flush=True)
-        return subprocess.run(["lake", "lint"], cwd=root).returncode
+        return _run_full_lake_lint(root)
     if not plan.lint:
         print(f"Scoped lint against merge base {plan.base}: no affected library modules to lint.",
               flush=True)
@@ -1091,7 +1108,7 @@ def run_lint_only(root: Path, base_ref: str, *,
             print(f"Scoped lint exceeds threshold: {reason}.", flush=True)
             return NO_FALLBACK_STATUS
         print(f"Scoped lint falls back to whole-library `lake lint`: {reason}", flush=True)
-        return subprocess.run(["lake", "lint"], cwd=root).returncode
+        return _run_full_lake_lint(root)
     print(f"Scoped lint against merge base {plan.base}: {module_count} affected library module(s) "
           f"across {target_count} target(s).", flush=True)
     return run_lint(root, plan)

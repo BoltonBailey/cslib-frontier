@@ -15,8 +15,9 @@ REF itself.
    and other syntax that the library declares (`syntax`, `macro`, `elab`,
    `declare_aesop_rule_sets`, `register_simp_attr`) also count, as do the upstream names in
    `UPSTREAM_SYNTAX`. Backquoted text that is not an identifier, such as notation or a pattern
-   like `foo_*`, is not checked. Declarations come from the `.ilean` files of `lake build`
-   (and `lake test`); stale outputs are refused unless `--no-build-check` is given.
+   like `foo_*`, is not checked. Declarations come from the `.ilean` files of
+   `lake build CslibFrontier CslibFrontierTests` (`lake build` and `lake test`); stale outputs are
+   refused unless `--no-build-check` is given.
    This is a post-build audit; the default freshness probe invokes Lake and may materialize
    dependencies.
 2. Test files. A new file under `CslibFrontierTests/` (or another test library in

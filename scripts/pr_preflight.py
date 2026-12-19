@@ -1053,10 +1053,7 @@ def check_scope_coherence(
             "consider squashing noisy WIP commits."
         )
 
-    non_agg = [
-        p for p in snap.all_changed
-        if p not in ("CslibFrontier.lean", "CslibFrontierResults.lean")
-    ]
+    non_agg = [p for p in snap.all_changed if p != "CslibFrontier.lean"]
     if len(non_agg) > LARGE_FILE_COUNT_WARN:
         has_warn = True
         details.append(

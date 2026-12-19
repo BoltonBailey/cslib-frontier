@@ -82,9 +82,12 @@ jobs:
       # lean_action_ci.yml, so this build does not pass `--wfail`.
       - name: "lake build"
         id: build
-        run: lake build @cslib-frontier
+        run: lake build @cslib-frontier CslibFrontierResults
       - name: "lake lint"
-        run: lake lint
+        run: |
+          set -e
+          lake lint
+          lake lint -- CslibFrontierResults.Registry
       # Report-only: each step needs the build, runs even when `lake lint` failed, and never fails
       # the job, so it never opens the issue below.
       - name: "Security premise report"

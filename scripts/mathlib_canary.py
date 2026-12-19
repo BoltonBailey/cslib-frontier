@@ -6,8 +6,9 @@ Usage: scripts/mathlib_canary.py [--dry-run] [--repo OWNER/NAME] [--run-url URL]
 
 Runs in a temporary detached worktree so the invoking checkout is untouched, never commits or
 pushes, strips every GitHub token from Lake's environment, restores Mathlib's build cache, builds
-`@cslib-frontier` (Lake builds all independent targets by default without `--fail-fast` so one run
-reports every failing module), and maintains a single tracking issue titled `ISSUE_TITLE`.
+`@cslib-frontier` and `CslibFrontierResults` (Lake builds all independent targets by default without
+`--fail-fast` so one run reports every failing module), and maintains a single tracking issue titled
+`ISSUE_TITLE`.
 
 Exit status: 0 when the canary finished and updated (or would update) the tracking issue; 1 on an
 internal script error.
@@ -94,7 +95,7 @@ class CanaryOutcome:
             lines.append(f"Workflow run: {run_url}")
         if self.status == "success":
             lines.append("")
-            lines.append("`lake build @cslib-frontier` succeeded with 0 failing modules.")
+            lines.append("`lake build @cslib-frontier CslibFrontierResults` succeeded with 0 failing modules.")
         elif self.status == "setup_failure":
             lines.append("")
             lines.append("Canary setup failed before the build could complete:")
@@ -200,7 +201,7 @@ def fetch_mathlib_tip(cwd: Path) -> tuple[str, str]:
 
 def run_build(tree: Path, *, env: dict, timeout: int = DEFAULT_BUILD_TIMEOUT,
               max_bytes: int = bump_next.MAX_LOG_BYTES) -> tuple[int, str, bool, bool]:
-    """Run `lake build --no-ansi @cslib-frontier` with bounded log capture and timeout.
+    """Run `lake build --no-ansi @cslib-frontier CslibFrontierResults` with bounded log capture.
 
     Lake builds all independent targets by default (without `--fail-fast`), reporting every
     failing module in a single pass. Uses `terminate_on_truncate=False` so verbose builds keep
@@ -209,7 +210,7 @@ def run_build(tree: Path, *, env: dict, timeout: int = DEFAULT_BUILD_TIMEOUT,
     Returns `(returncode, redacted_log, truncated, timed_out)`.
     """
     proc = subprocess.Popen(
-        ["lake", "build", "--no-ansi", "@cslib-frontier"],
+        ["lake", "build", "--no-ansi", "@cslib-frontier", "CslibFrontierResults"],
         cwd=tree, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         start_new_session=True,
     )

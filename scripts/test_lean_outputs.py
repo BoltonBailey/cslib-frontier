@@ -235,8 +235,8 @@ class InventoryTests(unittest.TestCase):
              mock.patch.object(lo.subprocess, "run", side_effect=AssertionError("Lake ran")):
             self.assertFalse(lo.lake_outputs_current())
 
-    def test_default_inventory_covers_results_aggregate_and_sources(self) -> None:
-        modules = ("CslibFrontier", "CslibFrontierTests.Client", "CslibFrontierResults",
+    def test_default_inventory_covers_results_registry_and_explicit_results_glob(self) -> None:
+        modules = ("CslibFrontier", "CslibFrontierTests.Client",
                    "CslibFrontierResults.Registry", "CslibFrontierResults.Entries")
         for module in modules:
             source = self.root / (module.replace(".", "/") + ".lean")
@@ -246,17 +246,29 @@ class InventoryTests(unittest.TestCase):
         with mock.patch.object(lo, "ROOT", self.root):
             self.assertTrue(lo.output_inventory_complete(self.build))
             self.assertTrue(lo.output_inventory_complete(self.build, ("CslibFrontierTests",)))
+            self.assertTrue(lo.output_inventory_complete(
+                self.build, ("CslibFrontier", "CslibFrontierResults")))
             (self.build / "CslibFrontier.olean").unlink()
             self.assertFalse(lo.output_inventory_complete(self.build, ("CslibFrontierTests",)))
             self.artifacts("CslibFrontier")
-            for module in modules[2:]:
-                output = self.build / (module.replace(".", "/") + ".olean")
-                output.unlink()
-                self.assertFalse(lo.output_inventory_complete(self.build))
-                self.assertTrue(lo.output_inventory_complete(self.build, ("CslibFrontier",)))
-                self.artifacts(module)
-            (self.root / "CslibFrontierResults/New.lean").write_text("-- newly imported result\n")
+            # `CslibFrontierTests/ResultsRegistry.lean` imports `CslibFrontierResults.Registry`,
+            # so default and test-only probes require it while library-only probes do not.
+            (self.build / "CslibFrontierResults/Registry.olean").unlink()
             self.assertFalse(lo.output_inventory_complete(self.build))
+            self.assertFalse(lo.output_inventory_complete(self.build, ("CslibFrontierTests",)))
+            self.assertTrue(lo.output_inventory_complete(self.build, ("CslibFrontier",)))
+            self.artifacts("CslibFrontierResults.Registry")
+            # Unimported result entry modules are not prerequisites of `lake build CslibFrontier
+            # CslibFrontierTests`, but are required whenever `CslibFrontierResults` is requested.
+            (self.build / "CslibFrontierResults/Entries.olean").unlink()
+            self.assertTrue(lo.output_inventory_complete(self.build))
+            self.assertFalse(lo.output_inventory_complete(
+                self.build, ("CslibFrontier", "CslibFrontierResults")))
+            self.artifacts("CslibFrontierResults.Entries")
+            (self.root / "CslibFrontierResults/New.lean").write_text("-- newly added result\n")
+            self.assertTrue(lo.output_inventory_complete(self.build))
+            self.assertFalse(lo.output_inventory_complete(
+                self.build, ("CslibFrontier", "CslibFrontierResults")))
 
 
 class InventoryLakeTests(cache_tests.IsolatedLakeFixture):
@@ -267,18 +279,21 @@ class InventoryLakeTests(cache_tests.IsolatedLakeFixture):
         self.write("Demo/Module.lean", "module\npublic def moduleValue : Nat := 2\n")
         self.write("Demo.lean", "import Demo.Base\nimport Demo.Module\n")
         with (self.root / "lakefile.toml").open("a") as config:
-            config.write('\n[[lean_lib]]\nname = "DemoResults"\n')
-        self.write("DemoResults.lean", "import DemoResults.Registry\nimport DemoResults.Entries\n")
+            config.write(
+                '\n[[lean_lib]]\nname = "DemoResults"\nroots = []\nglobs = ["DemoResults.+"]\n'
+            )
         self.write("DemoResults/Registry.lean", "def registryValue : Nat := 4\n")
-        self.write("DemoResults/Entries.lean", "def entryValue : Nat := 5\n")
-        self.write("DemoTests/Client.lean", "import Demo.Base\nimport DemoResults\n"
+        self.write("DemoResults/Entries.lean", "import DemoResults.Registry\ndef entryValue : Nat := 5\n")
+        self.write("DemoTests/Client.lean", "import Demo.Base\nimport DemoResults.Registry\n"
                    "example : value = 1 := rfl\n")
-        result = self.lake("build", "--wfail", "--iofail", "Demo", "DemoTests")
+        result = self.lake("build", "--wfail", "--iofail", "Demo", "DemoResults", "DemoTests")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.build = self.root / ".lake/build/lib/lean"
-        patch = mock.patch.multiple(lo, ROOT=self.root, ROOTS=("Demo", "DemoTests"),
-                                    GLOB_ROOTS=("DemoTests",), DEFAULT_BUILD_DIR=self.build,
-                                    ROOT_OUTPUT_DEPENDENCIES={"DemoTests": ("Demo", "DemoResults")})
+        patch = mock.patch.multiple(
+            lo, ROOT=self.root, ROOTS=("Demo", "DemoTests"),
+            GLOB_ROOTS=("DemoTests", "DemoResults"), DEFAULT_BUILD_DIR=self.build,
+            ROOT_OUTPUT_DEPENDENCIES={"DemoTests": ("Demo", "DemoResults.Registry")},
+        )
         patch.start()
         self.addCleanup(patch.stop)
         self.assertTrue(lo.lake_outputs_current())
@@ -332,7 +347,7 @@ class InventoryLakeTests(cache_tests.IsolatedLakeFixture):
         self.assert_refused_without_restore(self.build / "DemoTests/Client.ilean")
 
     def test_library_only_probe_does_not_require_or_restore_tests(self) -> None:
-        omitted = [self.build / p for p in ("DemoTests/Client.ilean", "DemoResults.olean",
+        omitted = [self.build / p for p in ("DemoTests/Client.ilean", "DemoResults/Registry.olean",
                                             "DemoResults/Entries.olean")]
         for output in omitted:
             output.unlink()
@@ -340,17 +355,23 @@ class InventoryLakeTests(cache_tests.IsolatedLakeFixture):
         self.assertFalse(any(output.exists() for output in omitted))
         self.assert_refused_without_restore(self.build / "Demo/Module.olean", ("Demo",))
 
-    def test_missing_results_aggregate_and_modules_are_refused(self) -> None:
-        for path in ("DemoResults.olean", "DemoResults/Registry.olean", "DemoResults/Entries.olean"):
-            with self.subTest(path=path):
-                output = self.build / path
-                self.assert_refused_without_restore(output)
-                result = self.lake("build", "--no-build", "DemoTests")
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertTrue(output.exists())
+    def test_missing_results_registry_and_explicit_results_glob_modules_are_refused(self) -> None:
+        registry = self.build / "DemoResults/Registry.olean"
+        self.assert_refused_without_restore(registry)
+        result = self.lake("build", "--no-build", "DemoTests")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(registry.exists())
+        entries = self.build / "DemoResults/Entries.olean"
+        entries.unlink()
+        self.assertTrue(lo.lake_outputs_current())
+        self.assertFalse(entries.exists())
+        result = self.lake("build", "--no-build", "DemoResults")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(entries.exists())
+        self.assert_refused_without_restore(entries, ("Demo", "DemoResults"))
 
     def test_tests_only_probe_covers_both_imported_libraries(self) -> None:
-        for path in ("Demo/Base.olean", "DemoResults.olean"):
+        for path in ("Demo/Base.olean", "DemoResults/Registry.olean"):
             with self.subTest(path=path):
                 output = self.build / path
                 self.assert_refused_without_restore(output, ("DemoTests",))
@@ -358,13 +379,12 @@ class InventoryLakeTests(cache_tests.IsolatedLakeFixture):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertTrue(output.exists())
 
-    def test_newly_imported_results_source_is_refused(self) -> None:
+    def test_newly_added_results_source_is_refused_for_results_root(self) -> None:
         self.write("DemoResults/New.lean", "def newResult : Nat := 6\n")
-        with (self.root / "DemoResults.lean").open("a") as aggregate:
-            aggregate.write("import DemoResults.New\n")
         cache = pathlib.Path(os.environ["LAKE_CACHE_DIR"])
         before = self.snapshot(self.root / ".lake/build"), self.snapshot(cache)
-        self.assertFalse(lo.lake_outputs_current())
+        self.assertTrue(lo.lake_outputs_current())
+        self.assertFalse(lo.lake_outputs_current(("Demo", "DemoResults")))
         self.assertEqual(before, (self.snapshot(self.root / ".lake/build"), self.snapshot(cache)))
 
     def test_complete_stale_sources_still_fail_lake_freshness(self) -> None:

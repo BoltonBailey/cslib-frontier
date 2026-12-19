@@ -94,14 +94,14 @@ class CheckVmMapCountTests(unittest.TestCase):
             fake_maps.write_text("", encoding="utf-8")
             out_ok = io.StringIO()
             self.assertEqual(
-                vma.run_measure(["CslibFrontierResults"], root=root, out=out_ok,
+                vma.run_measure(["CslibFrontierResults.Entries"], root=root, out=out_ok,
                                 max_map_count=100_000, maps_path=fake_maps),
                 0,
             )
             self.assertIn("Child `lean` VMAs (`/proc/self/maps`): 8", out_ok.getvalue())
             out_low = io.StringIO()
             self.assertEqual(
-                vma.run_measure(["CslibFrontierResults"], root=root, out=out_low,
+                vma.run_measure(["CslibFrontierResults.Entries"], root=root, out=out_low,
                                 max_map_count=10, maps_path=fake_maps),
                 1,
             )

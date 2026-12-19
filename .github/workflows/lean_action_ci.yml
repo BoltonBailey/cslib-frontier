@@ -714,7 +714,7 @@ jobs:
       - name: "lake build"
         id: build
         if: github.event_name != 'merge_group'
-        run: lake build --wfail --iofail @cslib-frontier CslibFrontierTests @/mk_all @/checkInitImports @/frontier_lint @mathlib/lint-style
+        run: lake build --wfail --iofail @cslib-frontier CslibFrontierResults CslibFrontierTests @/mk_all @/checkInitImports @/frontier_lint @mathlib/lint-style
       # A merge group builds the same targets with `--fail-fast`: after the first failed module
       # (an error, or a warning under `--wfail`), Lake lets running jobs finish but schedules no
       # new ones, and the step fails. Any failure ejects the group's entry, so building the rest
@@ -723,7 +723,7 @@ jobs:
       - name: "lake build (merge group, fail fast)"
         id: build-fail-fast
         if: github.event_name == 'merge_group'
-        run: lake build --wfail --iofail --fail-fast @cslib-frontier CslibFrontierTests @/mk_all @/checkInitImports @/frontier_lint @mathlib/lint-style
+        run: lake build --wfail --iofail --fail-fast @cslib-frontier CslibFrontierResults CslibFrontierTests @/mk_all @/checkInitImports @/frontier_lint @mathlib/lint-style
       # On pull requests, lint only the affected library modules and their local importing clients
       # (#5163), falling back to whole-library `lake lint` on deletions/renames, config/linter edits,
       # ambiguous imports, or wide changes above quick_check.py's thresholds. Merge groups and pushes
@@ -744,7 +744,10 @@ jobs:
           python3 -B scripts/quick_check.py --lint-only --base "$BASE"
       - name: "lake lint"
         if: github.event_name == 'workflow_dispatch'
-        run: lake lint
+        run: |
+          set -e
+          lake lint
+          lake lint -- CslibFrontierResults.Registry
       # Advisory only: public definitions that a pull request adds or changes and that share a
       # large anonymized subterm with an existing definition, or only rename one (AGENTS.md, "New
       # statements and definitions"), and theorems it adds or changes whose statement the library
@@ -883,6 +886,7 @@ jobs:
           python3 -B -m unittest scripts/test_parallel_defs.py
           python3 -B -m unittest scripts/test_check_init_imports.py
           python3 -B -m unittest scripts/test_frontier_lint.py
+          python3 -B -m unittest scripts/test_lint_style.py
       # Source hygiene that needs the build outputs: each module's count of public statements that
       # mention tidy computability (#862) must equal its baseline; proofs may use it. See
       # scripts/check_tidy_surface.py.
@@ -1014,10 +1018,10 @@ jobs:
         run: |
           test -x .lake/build/bin/mk_all
           python3 -B -m unittest discover -s scripts -p 'test_mk_all.py'
-      - name: "lake exe lint-style"
+      - name: "lint-style"
         run: |
           set -e
-          lake exe lint-style
+          python3 -B scripts/lint_style.py --no-build
       - name: "checkInitImports"
         run: |
           set -e

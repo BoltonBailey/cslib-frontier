@@ -140,7 +140,7 @@ class BumpNextPullRequestTests(unittest.TestCase):
                 self.assertFalse(check_pin.repair_path(path))
                 self.assertIn(path, check_pin.check_bump_next_pr(["CslibFrontier/A.lean", path])[0])
         for path in ("CslibFrontier/A.lean", "CslibFrontierTests/KiCad/Netlist.lean",
-                     "CslibFrontierResults.lean"):
+                     "CslibFrontierResults/Entries/Example.lean"):
             self.assertTrue(check_pin.repair_path(path), path)
 
     def test_pins_are_refused(self) -> None:

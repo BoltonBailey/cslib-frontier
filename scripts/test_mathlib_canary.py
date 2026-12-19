@@ -328,6 +328,10 @@ class ExecuteCanaryTests(unittest.TestCase):
                 ROOT, env={"PATH": os.environ.get("PATH", "")}, timeout=60, max_bytes=128
             )
         self.assertEqual((rc, text, truncated, timed_out), (0, "ok\n", True, False))
+        self.assertEqual(
+            popen_mock.call_args.args[0],
+            ["lake", "build", "--no-ansi", "@cslib-frontier", "CslibFrontierResults"],
+        )
         self.assertTrue(popen_mock.call_args.kwargs["start_new_session"])
         self.assertFalse(read_mock.call_args.kwargs["terminate_on_truncate"])
         self.assertTrue(read_mock.call_args.kwargs["kill_process_group"])

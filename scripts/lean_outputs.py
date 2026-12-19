@@ -24,12 +24,13 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from proof_lengths import masks  # noqa: E402
 
 ROOTS = ("CslibFrontier", "CslibFrontierTests")
-# The test targets also import this root-package library. It is an inventory prerequisite,
-# not an additional declaration-analysis root. Keep library-only probes independent of it.
-ROOT_OUTPUT_DEPENDENCIES = {"CslibFrontierTests": ("CslibFrontier", "CslibFrontierResults")}
+# The test targets also import `CslibFrontier` and `CslibFrontierResults.Registry` (the only
+# `CslibFrontierResults` module imported by `CslibFrontierTests`). They are inventory
+# prerequisites, not additional declaration-analysis roots; keep library-only probes independent.
+ROOT_OUTPUT_DEPENDENCIES = {"CslibFrontierTests": ("CslibFrontier", "CslibFrontierResults.Registry")}
 # Libraries that Lake builds from a glob (`lakefile.toml`) have no root aggregator file: their
 # modules are exactly the source files under their directory.
-GLOB_ROOTS = ("CslibFrontierTests",)
+GLOB_ROOTS = ("CslibFrontierTests", "CslibFrontierResults")
 # The test library.
 TEST_ROOTS = ("CslibFrontierTests",)
 DEFAULT_BUILD_DIR = ROOT / ".lake/build/lib/lean"
@@ -131,7 +132,7 @@ def output_inventory_complete(build_dir: Path, roots: tuple[str, ...] | None = N
                          for dependency in ROOT_OUTPUT_DEPENDENCIES.get(root, ()))
     inventory_roots = tuple(dict.fromkeys((*roots, *dependencies)))
     modules = set(root_modules(glob_modules, inventory_roots))
-    modules.update(m for root in inventory_roots for m in glob_modules(root))
+    modules.update(m for root in inventory_roots if "." not in root for m in glob_modules(root))
     return all(module_outputs_present(build_dir, module) for module in sorted(modules))
 
 

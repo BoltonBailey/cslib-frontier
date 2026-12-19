@@ -648,9 +648,14 @@ class HandoffTests(unittest.TestCase):
             'restoreAllArtifacts = true\n'
             'platformIndependent = true\n'
             '[[lean_lib]]\nname = "CslibFrontier"\n'
+            '[[lean_lib]]\nname = "CslibFrontierResults"\nroots = []\n'
+            'globs = ["CslibFrontierResults.+"]\nallowNonModules = true\n'
             '[[lean_lib]]\nname = "CslibFrontierTests"\nallowNonModules = true\n')
         (repo / "CslibFrontier.lean").write_text(
             "module\npublic section\npublic def baseVal : Nat := 10\nend\n")
+        (repo / "CslibFrontierResults").mkdir()
+        (repo / "CslibFrontierResults/Entry.lean").write_text(
+            "import CslibFrontier\ndef entryVal : Nat := baseVal + 3\n")
         (repo / "CslibFrontierTests").mkdir()
         (repo / "CslibFrontierTests.lean").write_text(
             "import CslibFrontier\ndef checkVal : Nat := baseVal + 1\n")
@@ -670,7 +675,7 @@ class HandoffTests(unittest.TestCase):
         c0_cache = stage_base / "c0-cache"
         run_lake(c0_cache, "git", "init", "-q")
         run_lake(c0_cache, "lake", "update")
-        run_lake(c0_cache, "lake", "build", "CslibFrontier", "CslibFrontierTests")
+        run_lake(c0_cache, "lake", "build", "CslibFrontier", "CslibFrontierResults", "CslibFrontierTests")
         run_lake(c0_cache, "git", "add", ".")
         run_lake(c0_cache, "git", "-c", "commit.gpgsign=false", "-c", "user.name=Test",
                  "-c", "user.email=test@example.invalid", "commit", "-qm", "Initial modules")
@@ -690,7 +695,7 @@ class HandoffTests(unittest.TestCase):
         mg_cache = stage_base / "mg-cache"
         (repo / "CslibFrontierTests.lean").write_text(
             "import CslibFrontier\ndef checkVal : Nat := baseVal + 2\n")
-        run_lake(mg_cache, "lake", "build", "CslibFrontier", "CslibFrontierTests")
+        run_lake(mg_cache, "lake", "build", "CslibFrontier", "CslibFrontierResults", "CslibFrontierTests")
         run_lake(mg_cache, "git", "add", "CslibFrontierTests.lean")
         run_lake(mg_cache, "git", "-c", "commit.gpgsign=false", "-c", "user.name=Test",
                  "-c", "user.email=test@example.invalid", "commit", "-qm", "Update tests module")
@@ -715,19 +720,20 @@ class HandoffTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             handoff.restore(repo, push_env, api=api, downloader=download_mg)
         self.assertTrue((repo_build / "ir/CslibFrontier.ltar").is_file())
+        self.assertTrue((repo_build / "ir/CslibFrontierResults/Entry.ltar").is_file())
         self.assertFalse((repo_build / "ir/CslibFrontierTests.ltar").exists())
 
         main_cache = stage_base / "main-cache"
-        run_lake(main_cache, "lake", "build", "CslibFrontier", "CslibFrontierTests")
+        run_lake(main_cache, "lake", "build", "CslibFrontier", "CslibFrontierResults", "CslibFrontierTests")
         pub1, rep1 = stage_base / "pub1", stage_base / "rep1.json"
         with patch.object(publish, "ROOT", repo), \
                 patch.dict(os.environ, {**clean_env, "LAKE_CACHE_DIR": str(main_cache)}, clear=True), \
                 contextlib.redirect_stdout(io.StringIO()):
             publish.stage(pub1, rep1)
         metrics = json.loads(rep1.read_text())
-        self.assertEqual(metrics["archives_before"]["count"], 1)
-        self.assertEqual(metrics["archives_after"]["count"], 2)
-        self.assertEqual(metrics["staged_artifacts"], 2)
+        self.assertEqual(metrics["archives_before"]["count"], 2)
+        self.assertEqual(metrics["archives_after"]["count"], 3)
+        self.assertEqual(metrics["staged_artifacts"], 3)
         publish.validate(pub1)
         kept = repo_build / "ir/CslibFrontier.ltar"
         rebuilt = repo_build / "ir/CslibFrontierTests.ltar"

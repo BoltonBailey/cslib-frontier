@@ -58,8 +58,9 @@ The test-inclusive output-based audits (`audit_queries.py`, `check_changed_files
 or results outputs. Their shared [`lean_outputs.py`](../../scripts/lean_outputs.py) preflight
 checks the physical output inventory before invoking Lake: current source modules for the
 requested roots, including the root aggregate and any glob-built tests, must have their recorded
-module artifacts. The test-inclusive inventory also includes its root-package
-`CslibFrontierResults` dependency, its aggregate and current result source modules. Ordinary
+module artifacts. The test-inclusive inventory also includes `CslibFrontierResults.Registry` (the root-package module
+imported by `CslibFrontierTests/ResultsRegistry.lean`), while `check_hardness_assumptions.py`
+requests `CslibFrontierResults` directly and covers every glob-built result source module. Ordinary
 single-part modules and split module-system outputs are distinguished by their traces. A cache
 entry or local `.ltar` archive does not count as an unpacked artifact. A cold or partial tree is
 refused as missing or stale without asking Lake to restore its missing outputs. Run `scripts/check.sh` explicitly when the checkout and
@@ -122,13 +123,13 @@ evidence that cleanup passed.
 
 On Linux hosts and containers with the stock kernel default `vm.max_map_count = 65530`, focused module builds and `lake build CslibFrontier` can succeed while whole-library importers (`CslibFrontierTests/Axioms.lean`, `lake lint`, and `lake exe checkInitImports`) fail with bare errors such as `uncaught exception: failed to read file … .olean` or `.olean.private`, even though the named file is intact, readable, has a matching toolchain header, and imports cleanly in isolation ([#5012](https://github.com/cslib-community/cslib-frontier/issues/5012)).
 
-Under the `module` system, importing a compiled module maps up to five files into the `lean` process (`.olean`, `.olean.server`, `.olean.private`, `.ir`, and `.ir.sig`). Importing `CslibFrontierResults` alone creates about 46,400 virtual memory areas (VMAs) across ~9,267 transitive modules, and importing `CslibFrontier` (as `Axioms.lean`, `lake lint`, and `checkInitImports` do) creates about 70,800 VMAs across ~14,133 transitive modules in one process. When a single `lean` process reaches `/proc/sys/vm/max_map_count`, `mmap` fails with `ENOMEM`; Lean's `src/library/module.cpp` heap-copy fallback then calls `malloc` and passes an unchecked `NULL` buffer to `read` (`EFAULT`), hiding VMA exhaustion behind a file-read exception. Inspecting `/proc/<pid>/maps` on the parent `lake` launcher (~6,000 mappings) misses this limit because the mappings belong to the child `lean`, `runLinter`, or `checkInitImports` executable. Keep this failure mode distinct from host-wide file-handle exhaustion (`fs.file-max`, below) and from `setImportedIREntries` segmentation faults on hosts that already have a large `vm.max_map_count` ([#4122](https://github.com/cslib-community/cslib-frontier/issues/4122)).
+Under the `module` system, importing a compiled module maps up to five files into the `lean` process (`.olean`, `.olean.server`, `.olean.private`, `.ir`, and `.ir.sig`). Importing a wide module such as `CslibFrontierResults.Entries` maps tens of thousands of virtual memory areas (VMAs), and importing `CslibFrontier` (as `Axioms.lean`, `lake lint`, and `checkInitImports` do) creates over 70,800 VMAs across >14,100 transitive modules in one process. When a single `lean` process reaches `/proc/sys/vm/max_map_count`, `mmap` fails with `ENOMEM`; Lean's `src/library/module.cpp` heap-copy fallback then calls `malloc` and passes an unchecked `NULL` buffer to `read` (`EFAULT`), hiding VMA exhaustion behind a file-read exception. Inspecting `/proc/<pid>/maps` on the parent `lake` launcher (~6,000 mappings) misses this limit because the mappings belong to the child `lean`, `runLinter`, or `checkInitImports` executable. Keep this failure mode distinct from host-wide file-handle exhaustion (`fs.file-max`, below) and from `setImportedIREntries` segmentation faults on hosts that already have a large `vm.max_map_count` ([#4122](https://github.com/cslib-community/cslib-frontier/issues/4122)).
 
 Full `scripts/check.sh` and `scripts/full_check.py` run [`scripts/check_vm_map_count.py`](../../scripts/check_vm_map_count.py) before whole-library steps; ordinary quick mode can also need it because the affected tests include `Axioms`. For a leaf edit on such a host, `scripts/check.sh --focused` defers `Axioms` to CI when it is an unedited leaf. Other selected clients still need enough mappings for their own imports. To check the host limit or measure the live VMA breakdown inside a child `lean` importer process:
 
 ```bash
 python3 scripts/check_vm_map_count.py
-python3 scripts/check_vm_map_count.py --measure CslibFrontierResults
+python3 scripts/check_vm_map_count.py --measure CslibFrontierResults.Entries
 python3 scripts/check_vm_map_count.py --measure CslibFrontier
 ```
 

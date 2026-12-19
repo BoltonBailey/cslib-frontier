@@ -6,7 +6,7 @@ Usage: python3 scripts/restack_mechanical.py PR --approved-head SHA [--approved-
 
 GitHub ignores the local `leanagg`, `bibkeys`, `sourcesmd`, `assumptionsmd` and `witnessesjson`
 merge drivers (`.gitattributes`), so the merge queue ejects a PR when `main` adds lines next to
-the PR's in the `mk_all` aggregates (`CslibFrontier.lean`, `CslibFrontierResults.lean`), in
+the PR's in the `mk_all` aggregate (`CslibFrontier.lean`), in
 `references.bib`, in `manual/sources.md`, in
 `manual/programs-crypto-and-probability/assumptions.md`, or in
 `scripts/reduction_witnesses_baseline.json`. This script makes that restack one command. It runs

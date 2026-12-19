@@ -53,10 +53,10 @@ CSLIB_REPO = "leanprover/cslib"
 PIN_FILES = tuple(f"{project}{name}" for project in ("", "docbuild/", "guide/")
                   for name in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"))
 # What a repair pull request into `bump/next` may change: Lean sources of the library, its tests
-# and results, their import aggregates and the Guide's chapters.
+# and results, its import aggregate and the Guide's chapters.
 REPAIR_ROOTS = ("CslibFrontier/", "CslibFrontierTests/",
                 "CslibFrontierResults/", "guide/CslibFrontierGuide/")
-REPAIR_FILES = frozenset({"CslibFrontier.lean", "CslibFrontierResults.lean"})
+REPAIR_FILES = frozenset({"CslibFrontier.lean"})
 SHA = re.compile(r"[0-9a-f]{40}")
 
 

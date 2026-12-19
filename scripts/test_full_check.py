@@ -284,7 +284,8 @@ class WorkflowParityTests(unittest.TestCase):
         self.assertEqual(lean["lake lint"]["if"], "github.event_name == 'workflow_dispatch'")
         self.assertIn("python3 -B scripts/quick_check.py --lint-only --base \"$BASE\"",
                       lean["lake lint (affected modules)"]["run"])
-        self.assertEqual(lean["lake lint"]["run"], "lake lint")
+        self.assertEqual(script_lines(lean["lake lint"]["run"]),
+                         ("lake lint", "lake lint -- CslibFrontierResults.Registry"))
 
     def test_documentation_pins_stays_strict_outside_bump_next(self):
         source = {step["name"]: step for step in self.named_by_job["source-checks"]}
@@ -310,8 +311,9 @@ class WorkflowParityTests(unittest.TestCase):
         text = (REPO / ".github/workflows/daily-lint.yml").read_text()
         self.assertRegex(text, r'(?m)^  schedule:\n    - cron: "\d+ \d+ \* \* \*"$')
         steps = {step["name"]: step for step in job_steps(text, "lint") if "name" in step}
-        self.assertEqual(steps["lake build"]["run"], "lake build @cslib-frontier")
-        self.assertEqual(steps["lake lint"]["run"], "lake lint")
+        self.assertEqual(steps["lake build"]["run"], "lake build @cslib-frontier CslibFrontierResults")
+        self.assertEqual(script_lines(steps["lake lint"]["run"]),
+                         ("lake lint", "lake lint -- CslibFrontierResults.Registry"))
         names = list(steps)
         self.assertLess(names.index("lake build"), names.index("lake lint"))
         report = steps["Open or update the failure issue"]

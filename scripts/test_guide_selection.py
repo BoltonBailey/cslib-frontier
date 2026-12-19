@@ -140,7 +140,6 @@ class GuideSelectionTests(unittest.TestCase):
                 ),
                 "CslibFrontierTests/Test.lean": "module\n",
                 "CslibFrontierResults/Entry.lean": "def entry := 1\n",
-                "CslibFrontierResults.lean": "import CslibFrontierResults.Entry\n",
                 "ROADMAP.md": "updated\n",
             },
         )
@@ -191,7 +190,7 @@ class GuideSelectionTests(unittest.TestCase):
                 base_files["guide/UsesExtra.lean"] = f"import {imp}\n"
                 checkout, base, _ = self.make_repo(
                     base_files,
-                    head_writes={"CslibFrontierResults.lean": "def entry := 2\n"},
+                    head_writes={"CslibFrontierResults/Entry.lean": "def entry := 2\n"},
                     name=f"guide_imports_{imp.replace('.', '_')}",
                 )
                 result, output = self.run_selector(checkout, base)

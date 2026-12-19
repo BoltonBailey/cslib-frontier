@@ -34,8 +34,8 @@ ROOT = Path(__file__).resolve().parent.parent
 PROC_MAX_MAP_COUNT = Path("/proc/sys/vm/max_map_count")
 PROC_SELF_MAPS = Path("/proc/self/maps")
 
-# Measured baseline: at ~7,035 root modules (`CslibFrontier.lean`), `CslibFrontierResults` alone
-# maps ~46,400 VMAs (~9,267 transitive modules * 5 files) and `CslibFrontier` maps >75,000 VMAs.
+# Measured baseline: at ~7,035 root modules (`CslibFrontier.lean`), wide importers such as
+# `CslibFrontierResults.Entries` map tens of thousands of VMAs and `CslibFrontier` maps >75,000 VMAs.
 # Require headroom above both the current whole-library footprint and growth of `CslibFrontier`.
 BASELINE_NON_ROOT_VMAS = 40_000
 SAFETY_HEADROOM_VMAS = 20_000

@@ -283,21 +283,20 @@ Full text: [policy/build-and-files.md](policy/build-and-files.md). Bootstrap col
 ## Validation sequence
 
 ```bash
-lake build --wfail --iofail
+lake build --wfail --iofail @cslib-frontier CslibFrontierResults
 lake exe mk_all --check
 lake test --wfail --iofail
-lake lint
-lake exe lint-style
+lake lint && lake lint -- CslibFrontierResults.Registry
+python3 -B scripts/lint_style.py
 lake exe checkInitImports
 ```
 
-Must pass before Lean/dep/build integration (hosted CI counts; run `scripts/check.sh` locally
-only when asked or CI unavailable). Iterate via `scripts/check.sh --focused` or
-`--quick --no-full-fallback` (exit 3 → focused + CI). Doc-only PRs run link/consistency checks.
-Run `lake exe mk_all` for new files
-([details](policy/build-and-files.md#validation-sequence)). `CslibFrontierTests/` keeps permanent tactic/macro, `Axioms.lean`/axiom, `decide`, encoding,
-assumption, and manual-example tests—do not add 1-to-1 module test files or `#check`/`rfl`
-mirrors; prefer downstream theorems, inline `private example`s, or existing subsystem test files
+Required for Lean/dep/build PRs (CI counts; run `scripts/check.sh` only if asked or CI is down).
+Iterate via `scripts/check.sh --focused` or `--quick --no-full-fallback` (exit 3 → focused + CI).
+Doc-only PRs check links/consistency. Run `lake exe mk_all` for new `CslibFrontier/` files
+([details](policy/build-and-files.md#validation-sequence)). `CslibFrontierTests/` holds tactic,
+`Axioms`, `decide`, encoding, assumption, and manual tests—no 1-to-1/`#check`/`rfl` mirrors; use
+downstream theorems, inline `private example`s, or subsystem tests
 ([rules](policy/build-and-files.md#what-belongs-in-cslibfrontiertests)).
 
 ## File rules

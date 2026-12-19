@@ -58,7 +58,7 @@ def require_clean_revision(expected=None):
         raise ValueError("Refusing to stage outputs from modified or untracked sources")
     ignored = subprocess.check_output([
         "git", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--",
-        "CslibFrontier", "CslibFrontierTests",
+        "CslibFrontier", "CslibFrontierResults", "CslibFrontierTests",
     ], cwd=ROOT)
     if any(ignored.split(b"\0")):
         raise ValueError("Refusing to stage outputs with ignored entries in compiled source trees")
@@ -113,7 +113,10 @@ def stage(destination, report=None):
         print(f"Cache staging: {metrics['archives_before']['count']} root archives present "
               f"({metrics['archives_before']['bytes']} bytes)", flush=True)
         with stage_phase("mapping and archive build", metrics["phases"]):
-            run(["lake", "build", "CslibFrontier", "CslibFrontierTests", "-o", str(mapping)])
+            run([
+                "lake", "build", "CslibFrontier", "CslibFrontierResults", "CslibFrontierTests",
+                "-o", str(mapping),
+            ])
         metrics["archives_after"] = archive_snapshot()
         metrics["mapping_entries"] = sum(line.startswith("[") for line in mapping.read_text().splitlines())
         print(f"Cache staging: {metrics['archives_after']['count']} root archives now present; "
