@@ -37,6 +37,9 @@ its value at a point is the distance from that value (`toReal_toOuterMeasure_set
   along `PMF.map`.
 * `Cslib.Probability.PMF.toReal_toOuterMeasure_setOf_ne`: the probability of disagreeing with the
   value at a point, as a distance.
+* `Cslib.Probability.PMF.bind_and_apply_true`, `Cslib.Probability.PMF.bind_bind_and_apply`:
+  product probability of two independent Boolean predicates (optionally conjoined with a fixed
+  Boolean condition).
 -/
 
 public section
@@ -167,5 +170,28 @@ theorem toReal_toOuterMeasure_setOf_ne (p : PMF α) (f : α → Bool) (w : α) :
     exact (abs_of_nonneg ENNReal.toReal_nonneg).symm
   · simp only [Bool.not_true, ↓reduceIte]
     rw [toReal_true_eq_one_sub, sub_sub_cancel_left, abs_neg, abs_of_nonneg ENNReal.toReal_nonneg]
+
+/-- Two independent Boolean outcomes are both true with the product of their `true`-masses. -/
+theorem bind_and_apply_true {α β : Type} (p : PMF α) (q : PMF β)
+    (f : α → Bool) (g : β → Bool) :
+    (p.bind fun a => q.bind fun b => PMF.pure (f a && g b)) true =
+      (p.map f) true * (q.map g) true := by
+  have hmap : (p.bind fun a => q.bind fun b => PMF.pure (f a && g b)) =
+      (p.map f).bind fun u => (q.map g).bind fun v => PMF.pure (u && v) := by
+    simp only [PMF.bind_map, Function.comp_def]
+  rw [hmap]
+  simp only [PMF.bind_apply, tsum_bool, PMF.pure_apply, Bool.and_false, Bool.and_true,
+    Bool.true_eq_false, ite_false, ite_true, mul_zero, zero_add, mul_one]
+
+/-- Two independent Boolean outcomes are both true, together with a fixed Boolean condition `d`,
+with the product of their `true`-masses when `d = true` and `0` otherwise. -/
+theorem bind_bind_and_apply {α β : Type} (p : PMF α) (q : PMF β)
+    (f : α → Bool) (g : β → Bool) (d : Bool) :
+    (p.bind fun a => q.bind fun b => PMF.pure (f a && g b && d)) true =
+      if d then (p.map f) true * (q.map g) true else 0 := by
+  cases d
+  · simp only [Bool.and_false, PMF.bind_const, PMF.pure_apply, Bool.true_eq_false,
+      Bool.false_eq_true, ite_false]
+  · simpa only [Bool.and_true, ite_true] using bind_and_apply_true p q f g
 
 end Cslib.Probability.PMF

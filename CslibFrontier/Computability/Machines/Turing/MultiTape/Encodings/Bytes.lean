@@ -96,10 +96,6 @@ private theorem bytesToBitsBE_eq_flatMap (xs : List Byte) :
   | nil => rfl
   | cons b xs ih => simp only [bytesToBitsBE, List.flatMap_cons, ih]
 
-private theorem bytesToBitsBE_append (xs ys : List Byte) :
-    bytesToBitsBE (xs ++ ys) = bytesToBitsBE xs ++ bytesToBitsBE ys := by
-  simp only [bytesToBitsBE_eq_flatMap, List.flatMap_append]
-
 private theorem byteBitsBE_length (b : Byte) : (byteBitsBE b).length = 8 :=
   Cslib.BitString.length_binaryWord b.isLt
 

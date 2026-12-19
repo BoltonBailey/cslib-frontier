@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Cslib.Probability.PMF
 public import Mathlib.Analysis.Real.Sqrt
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
@@ -91,21 +91,6 @@ noncomputable def twice [DecidableEq T] (first : PMF S) (challenge : S → PMF T
   return (ok s t a && ok s t' a' && t != t')
 
 /-! ### Proof of the rewinding lemma -/
-
-/-- Two independent Boolean outcomes are both true, together with a fixed condition, with the
-product probability. -/
-private theorem bind_bind_and_apply (X Y : PMF A) (f g : A → Bool) (d : Bool) :
-    (X.bind fun a => Y.bind fun a' => PMF.pure (f a && g a' && d)) true =
-      if d then X.map f true * Y.map g true else 0 := by
-  have hmap : (X.bind fun a => Y.bind fun a' => PMF.pure (f a && g a' && d)) =
-      (X.map f).bind fun b => (Y.map g).bind fun b' => PMF.pure (b && b' && d) := by
-    simp only [PMF.bind_map, Function.comp_def]
-  rw [hmap]
-  cases d
-  · simp only [Bool.and_false, PMF.bind_const, PMF.pure_apply, Bool.true_eq_false,
-      Bool.false_eq_true, ite_false]
-  · simp only [Bool.and_true, PMF.bind_apply, tsum_bool, PMF.pure_apply, Bool.and_false,
-      Bool.true_eq_false, ite_false, ite_true, mul_zero, zero_add, mul_one]
 
 /-- The success probability of the second stage at the challenge `t`. -/
 private noncomputable def pass (answer : S → T → PMF A) (ok : S → T → A → Bool) (s : S) (t : T) :
@@ -190,7 +175,7 @@ private theorem toReal_twice [DecidableEq T] (first : PMF S) (challenge : S → 
   refine Finset.sum_congr rfl fun t _ => ?_
   rw [Probability.PMF.bind_apply_toReal]
   refine congrArg _ (Finset.sum_congr rfl fun t' _ => ?_)
-  rw [bind_bind_and_apply]
+  rw [Probability.PMF.bind_bind_and_apply]
   by_cases h : t = t' <;> simp [h, pass, ENNReal.toReal_mul]
 
 /-! ### Challenges with bounded atoms -/
