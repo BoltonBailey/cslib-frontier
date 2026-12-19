@@ -82,14 +82,9 @@ def classify(event: str, paths: list[str]) -> tuple[bool, bool, bool]:
     lean_unaffected = all(prose_path(path) or web_only_path(path) for path in paths)
     origin_unaffected = all(
         prose_path(path) or web_only_path(path) or path == "references.bib"
-        or LEAN_SOURCE.fullmatch(path)
+        or manual_markdown_path(path) or LEAN_SOURCE.fullmatch(path)
         for path in paths)
-    tooling_unaffected = all(
-        prose_path(path) or web_only_path(path) or path == "references.bib"
-        or manual_markdown_path(path)
-        or (path != "CslibFrontierResults/Registry.lean"
-            and LEAN_SOURCE.fullmatch(path) is not None)
-        for path in paths)
+    tooling_unaffected = origin_unaffected and "CslibFrontierResults/Registry.lean" not in paths
     return (event != "pull_request" or not lean_unaffected,
             not origin_unaffected,
             not tooling_unaffected)

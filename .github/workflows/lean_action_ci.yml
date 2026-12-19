@@ -866,6 +866,16 @@ jobs:
           python3 -B -m unittest scripts/test_check_init_imports.py
           python3 -B -m unittest scripts/test_frontier_lint.py
           python3 -B -m unittest scripts/test_lint_style.py
+          python3 -B -m unittest scripts/test_lean_outputs.py
+          TIDY_USAGE_NATIVE=1 python3 -B -m unittest scripts/test_tidy_usage.py
+      # The source-only job skips live tests without binaries. Require all five before unittest.
+      - name: Test command-line tools
+        if: needs.select-checks.outputs.tooling == 'true'
+        run: |
+          set -e
+          lake build --wfail --iofail @/cdcl @/lrat_check @/sql_eval @/pb_graph @/veripb_elab
+          for tool in cdcl lrat_check sql_eval pb_graph veripb_elab; do test -f ".lake/build/bin/$tool"; done
+          python3 -B -m unittest -v scripts/test_diff_test_sat.py scripts/test_diff_test_sql.py scripts/test_pb_cli.py
       # Independent read-only post-build audits over the compiled `.olean`/`.ilean` outputs:
       # tidy statement ratchet (#862), security premise advisory report (#5293), reduction witness
       # ratchet (#5293, #9550), named assumptions whole-library check (#5578), result registry

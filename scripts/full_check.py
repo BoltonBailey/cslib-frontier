@@ -4,28 +4,14 @@
 Usage: python3 scripts/full_check.py [--base REF] [--advisories | --advisory-only]
            [--pr-body FILE | --pr N]
 
-`ci-checks` in `.github/workflows/lean_action_ci.yml` is the repository's only required status
-check. It requires source checks and the selected Lean validation. `STEPS` repeats
-each step of those jobs that can run on a contributor's machine, preserving each job's order and
-using CI's commands, so that a local full check fails where pull-request CI would. Steps that
-compare a change with its base use the merge base of REF (default `origin/main`) with `HEAD`, and
-the working tree, where pull-request CI uses the first parent of its merge commit. Every step runs
-even after a failure, and each is reported as `ok` or `FAIL` with its log.
+`STEPS` mirrors source-checks and lean-checks in job order, always running gated steps.
+Use the working tree and the merge base of REF (default `origin/main`) with `HEAD` where CI
+compares its merge commit with its first parent. Report every step and log, even after failure.
 
-`PREFLIGHT` lists the steps that `scripts/check.sh` runs itself, before the cache bootstrap.
-`CI_ONLY` lists the remaining steps with the reason each does not run here: advisory notices that
-never fail the job, cache and runner plumbing (`scripts/cache/ensure.sh` restores caches locally),
-and steps that need GitHub context, tokens or secrets. `scripts/test_full_check.py` fails when a
-source or Lean step is in none of the three; when a mirrored or preflight step's `run` script has a
-line that is neither one of its commands here nor the listed `BASE` plumbing; when such a step sets
-something the local run does not reproduce (another working directory or environment, `shell`,
-`continue-on-error`, a timeout); or when the mirrored steps are out of order within their CI job.
-It separately tests the required aggregator's dependencies, publication output and failure
-semantics.
-
-`LOCAL_STEPS` run after the mirrored steps and have no CI counterpart yet: post-build
-Lean-dependent Python tooling suites not yet mirrored in `.github/workflows/lean_action_ci.yml`
-and local-only checks for failures that only a local machine can produce.
+`scripts/check.sh` runs `PREFLIGHT` before cache bootstrap. `LOCAL_STEPS` check local artifact
+restores after `STEPS`. `CI_ONLY` records exceptions such as hosted cache and GitHub operations.
+`scripts/test_full_check.py` checks step coverage, commands, conditions, environment, order,
+and the required `ci-checks` aggregator's dependencies, publication output and failure behavior.
 """
 
 from __future__ import annotations
@@ -112,7 +98,13 @@ STEPS = (
           "python3 -B -m unittest scripts/test_parallel_defs.py",
           "python3 -B -m unittest scripts/test_check_init_imports.py",
           "python3 -B -m unittest scripts/test_frontier_lint.py",
-          "python3 -B -m unittest scripts/test_lint_style.py")),
+          "python3 -B -m unittest scripts/test_lint_style.py",
+          "python3 -B -m unittest scripts/test_lean_outputs.py",
+          "TIDY_USAGE_NATIVE=1 python3 -B -m unittest scripts/test_tidy_usage.py")),
+    Step("Test command-line tools",
+         ("lake build --wfail --iofail @/cdcl @/lrat_check @/sql_eval @/pb_graph @/veripb_elab",
+          'for tool in cdcl lrat_check sql_eval pb_graph veripb_elab; do test -f ".lake/build/bin/$tool"; done',
+          "python3 -B -m unittest -v scripts/test_diff_test_sat.py scripts/test_diff_test_sql.py scripts/test_pb_cli.py")),
     Step("Post-build audits",
          ('python3 -B scripts/ci/run_post_build.py --base "$BASE"',)),
     Step("lake exe mk_all --check", ("lake exe mk_all --check",)),
@@ -124,20 +116,6 @@ STEPS = (
 
 # Run after `STEPS`; not CI steps, so `scripts/test_full_check.py` keeps their names apart from CI's.
 LOCAL_STEPS = (
-    # Post-build Lean-dependent Python tooling suites not yet mirrored in
-    # `.github/workflows/lean_action_ci.yml` (kept in `LOCAL_STEPS` until draft #11267 lands or
-    # closes so this change does not collide with the workflow file).
-    Step("Test post-build lean_outputs tooling",
-         ("command -v lake",
-          "command -v lean",
-          "test -d .lake/packages",
-          "python3 -B -m unittest scripts/test_lean_outputs.py")),
-    Step("Test native tidy-usage metadata fixtures",
-         ("command -v lake",
-          "command -v lean",
-          "test -d .lake/packages",
-          "python3 -B -m unittest scripts/test_tidy_usage.py"),
-         env={"TIDY_USAGE_NATIVE": "1"}),
     # The local artifact cache restores outputs without their warnings, which `--wfail` and
     # `--iofail` then miss (#4523). CI's remote cache is published only from `main`.
     Step("Re-elaborate root-package files restored from the artifact cache",
