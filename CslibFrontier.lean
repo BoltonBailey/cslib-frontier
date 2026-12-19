@@ -7621,6 +7621,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Vars
 public import CslibFrontier.Computability.Circuit.Rational.BlockDivision
 public import CslibFrontier.Foundations.Data.Finset.Update
 public import CslibFrontier.Algorithms.WordRAM.HopcroftKarp
+public import CslibFrontier.Foundations.Analysis.Convex.Logconcave
 public import CslibFrontier.Foundations.Data.Matrix.Permanent.Grid
 public import CslibFrontier.Computability.PropertyTesting.Monotonicity.LowerBound
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.FoldedWronskian
