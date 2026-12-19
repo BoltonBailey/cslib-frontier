@@ -29,11 +29,13 @@ theorem is claimed as a cited headline.
 
 ## Main results
 
-* **Tight execution budget & zero-query invariance:**
+* **Tight execution budget, query-predicate lifting & zero-query invariance:**
   `Cslib.Crypto.Protocols.UC.isBounded_execMachine` (`max (tP + tA) (tA * max 1 tP)`, dropping
   the `liftRight`, `+ tP`, and per-call `+ 1` slack),
   `Cslib.Crypto.Protocols.UC.isQueryBounded_exec` (total-call budget for `exec` under
-  `ucWithinCalls`), and
+  `ucWithinCalls`),
+  `Cslib.Crypto.Protocols.UC.queriesSatisfy_liftNet` (lifting a `netSpec` query predicate through
+  `liftNet`), and
   `Cslib.Crypto.Protocols.UC.eval_exec_eq_of_isExtQueryBounded_zero` (external-query `0`
   invariance with arbitrary private coins).
 * **Statistical closeness & exact simulation:** per-port activation closeness
@@ -114,6 +116,18 @@ theorem isQueryBounded_exec {π : Protocol n In Out NetQ NetR}
   dsimp only [ucWithinCalls] at hZ
   exact Machine.isQueryBounded_closeProgram
     (Machine.isQueryBounded_link (isBounded_execMachine hπ hA) hZ)
+
+/-- Lifting a `netSpec` program satisfying `PNet` via `liftNet` satisfies `Sum.elim PIn PNet`. -/
+theorem queriesSatisfy_liftNet {PIn : Fin n × In → Prop} {PNet : NetQ → Prop}
+    {netProg : ProbOracleComp (netSpec NetQ NetR) α}
+    (hnet : ProbOracleComp.QueriesSatisfy PNet netProg) :
+    ProbOracleComp.QueriesSatisfy (Sum.elim PIn PNet)
+      (liftNet (n := n) (In := In) (Out := Out) netProg) :=
+  OracleComp.IsCostBounded.interpret (fun
+    | .inl k => (OracleComp.IsCostBounded.query (Sum.inl k)).mono (by simp)
+    | .inr q => by
+        by_cases hq : PNet q <;>
+          exact (OracleComp.IsCostBounded.query (Sum.inr (Sum.inr q))).mono (by simp [hq])) hnet
 
 /-- Zero-external-query invariance: if `Z κ z` makes `0` external queries (with arbitrarily many
 private coins), then `(exec π₁ A₁ C₁ Z κ z).eval = (exec π₂ A₂ C₂ Z κ z).eval` for any protocols,

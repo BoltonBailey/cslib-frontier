@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.NIZK
+import CslibFrontier.Crypto.Game.ZeroError
+import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -92,11 +94,9 @@ theorem fnizk_permuteEnv_indistinguishableWithin {n : ℕ}
           (permuteEnv σ Z) κ z).eval)
       (fun Z κ =>
         (exec (fnizk n R stmtBound witBound proofBound).toProtocol A C Z κ z).eval)
-      Within (fun _ _ => 0) := by
-  intro κ _ Z _
-  dsimp only
-  rw [exec_fnizk_permuteEnv_eq R stmtBound witBound proofBound A C σ hC Z κ z,
-    Game.advantage_self]
+      Within (fun _ _ => 0) :=
+  Game.indistinguishableWithin_zero_of_eq fun κ _ Z _ =>
+    congrArg ProbComp.eval (exec_fnizk_permuteEnv_eq R stmtBound witBound proofBound A C σ hC Z κ z)
 
 /-! ### Unconditional concrete ideal soundness in `Game.SuccWithin` -/
 
@@ -146,84 +146,6 @@ private def SoundTraceInv {n : ℕ} (R : ℕ → List Bool → List Bool → Boo
     (κ : ℕ) (i₀ : Fin (n + 1)) (h : ℕ) (stmt : List Bool) (s : NIZKState n) : Prop :=
   s.Inv R witBound ∧ s.secParam = κ ∧ s.VerifyEntryOK R witBound κ i₀ h stmt
 
-private theorem soundTraceInv_onInput {n : ℕ} {R : ℕ → List Bool → List Bool → Bool}
-    {stmtBound witBound proofBound : ℕ → ℕ} {κ : ℕ} {i₀ : Fin (n + 1)} {h : ℕ}
-    {stmt : List Bool} (j : Fin (n + 1)) (x : NIZKInput) (s : NIZKState n)
-    (hs : SoundTraceInv R witBound κ i₀ h stmt s) :
-    SoundTraceInv R witBound κ i₀ h stmt
-      (fnizkOnInput R stmtBound witBound proofBound j x s).2 :=
-  ⟨hs.1.onInput j x, (fnizkOnInput_secParam _ _ _ _ j x s).trans hs.2.1, hs.2.2.onInput j x⟩
-
-private theorem soundTraceInv_onBackdoor {n : ℕ} {R : ℕ → List Bool → List Bool → Bool}
-    {witBound proofBound : ℕ → ℕ} {κ : ℕ} {i₀ : Fin (n + 1)} {h : ℕ} {stmt : List Bool}
-    (q : NIZKBackQ) (s : NIZKState n) (hs : SoundTraceInv R witBound κ i₀ h stmt s) :
-    SoundTraceInv R witBound κ i₀ h stmt (fnizkOnBackdoor R witBound proofBound q s).2 :=
-  ⟨hs.1.onBackdoor q, (fnizkOnBackdoor_secParam _ _ _ q s).trans hs.2.1,
-    hs.2.2.onBackdoor hs.1 hs.2.1 q⟩
-
-private theorem mem_support_execMachine_fnizk_preserves {n : ℕ}
-    (R : ℕ → List Bool → List Bool → Bool) (stmtBound witBound proofBound : ℕ → ℕ)
-    {AdvQ AdvR α : Type}
-    (A : ExecAdversary (n + 1) NIZKInput NIZKOutput NIZKBackQ NIZKBackR AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin (n + 1))) (Q : NIZKState n → Prop)
-    (hIn : ∀ j x s, Q s → Q (fnizkOnInput R stmtBound witBound proofBound j x s).2)
-    (hBack : ∀ q s, Q s → Q (fnizkOnBackdoor R witBound proofBound q s).2)
-    (prog : ProbOracleComp (execSpec (n + 1) NIZKInput NIZKOutput AdvQ AdvR) α)
-    {st₀ : (execMachine (fnizk n R stmtBound witBound proofBound).toProtocol A κ C).State}
-    (hs : Q st₀.2)
-    {x : α × (execMachine (fnizk n R stmtBound witBound proofBound).toProtocol A κ C).State}
-    (hx : x ∈ (Machine.closeEval
-      ((execMachine (fnizk n R stmtBound witBound proofBound).toProtocol A κ C).runFrom prog
-        st₀)).support) :
-    Q x.2.2 := by
-  let F := fnizk n R stmtBound witBound proofBound
-  rcases x with ⟨a, st₁⟩
-  refine execMachine_invariant_of_mem_support_runFrom F.toProtocol A κ C (fun a b => Q a → Q b)
-    (fun _ h => h) (fun h₁ h₂ h => h₂ (h₁ h)) (fun q₀ s₀ r₀ hr₀ => ?_) prog st₀ hx hs
-  rcases q₀ with ⟨j, x₀⟩ | q₀
-  · supp_cases hr₀ [F, IdealFunctionality.toProtocol, fnizk, StateT.run,
-      ProbOracleComp.sample_pure, Machine.closeEval_pure]
-    exact fun h => hIn j x₀ s₀ h
-  · supp_cases hr₀ [F, IdealFunctionality.toProtocol, fnizk, StateT.run,
-      ProbOracleComp.sample_pure, Machine.closeEval_pure]
-    exact fun h => hBack q₀ s₀ h
-
-private theorem runFrom_queryParty_mem {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
-    {π : Protocol n In Out NetQ NetR} {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR}
-    {κ : ℕ} {C : Finset (Fin n)} {i₀ : Fin n} (hi₀ : i₀ ∈ C) (x : In)
-    (st : (execMachine π A κ C).State) :
-    (execMachine π A κ C).runFrom (queryParty i₀ x) st = pure (none, st) := by
-  erw [Machine.runFrom_query, execMachine_handle_inl_of_mem π A κ C hi₀, StateT.run_pure]
-
-private theorem runFrom_queryParty_fnizk {n : ℕ}
-    {R : ℕ → List Bool → List Bool → Bool} {stmtBound witBound proofBound : ℕ → ℕ}
-    {AdvQ AdvR : Type}
-    {A : ExecAdversary (n + 1) NIZKInput NIZKOutput NIZKBackQ NIZKBackR AdvQ AdvR}
-    {κ : ℕ} {C : Finset (Fin (n + 1))} {i₀ : Fin (n + 1)} (hi₀ : i₀ ∉ C) (x : NIZKInput)
-    (st : (execMachine (fnizk n R stmtBound witBound proofBound).toProtocol A κ C).State) :
-    (execMachine (fnizk n R stmtBound witBound proofBound).toProtocol A κ C).runFrom
-        (queryParty i₀ x) st =
-      pure ((fnizkOnInput R stmtBound witBound proofBound i₀ x st.2).1,
-        (st.1, (fnizkOnInput R stmtBound witBound proofBound i₀ x st.2).2)) := by
-  erw [Machine.runFrom_query, execMachine_handle_inl_of_notMem _ A κ C hi₀]
-  dsimp only [IdealFunctionality.toProtocol, fnizk, StateT.run]
-  simp only [ProbOracleComp.sample_pure, map_pure]
-  rfl
-
-private theorem execMachine_fnizk_init_inv {n : ℕ}
-    {R : ℕ → List Bool → List Bool → Bool} (stmtBound : ℕ → ℕ) (witBound proofBound : ℕ → ℕ)
-    {AdvQ AdvR : Type}
-    {A : ExecAdversary (n + 1) NIZKInput NIZKOutput NIZKBackQ NIZKBackR AdvQ AdvR}
-    {C : Finset (Fin (n + 1))} {κ : ℕ}
-    {st₀ : (execMachine (fnizk n R stmtBound witBound proofBound).toProtocol A κ C).State}
-    (hst₀ : st₀ ∈ ((execMachine (fnizk n R stmtBound witBound proofBound).toProtocol
-      A κ C).init).eval.support) :
-    st₀.2.Inv R witBound ∧ st₀.2.secParam = κ := by
-  have hP := (mem_support_execMachine_init hst₀).2
-  supp_cases hP [IdealFunctionality.toProtocol, fnizk] with hP
-  rw [hP]
-  exact ⟨NIZKState.inv_init R witBound κ, rfl⟩
-
 /-- Every supported output of `nizkSoundnessProgram` against `fnizk` and any verifier `i₀`
 is `false`. -/
 theorem fnizk_soundnessProgram_support_false {n : ℕ}
@@ -235,59 +157,60 @@ theorem fnizk_soundnessProgram_support_false {n : ℕ}
     (hb : b ∈ (nizkSoundnessGame (fnizk n R stmtBound witBound proofBound).toProtocol
       R witBound A C i₀ z adv κ).support) :
     b = false := by
-  change b ∈ (Machine.closeEval ((execMachine _ A κ C).link _)).support at hb
-  supp_cases hb [Machine.link, Machine.closeEval_bind, Machine.closeEval_map,
-    Machine.closeEval_sample, nizkSoundnessProgram, Machine.runFrom_bind]
-    with ⟨st₀, hst₀, ⟨b', stFin⟩, ⟨⟨⟨stmt, pf⟩, st₁⟩, hsub, ⟨out, st₂⟩, hver, hafter⟩, rfl⟩
-  have hInv₁ := mem_support_execMachine_fnizk_preserves R stmtBound witBound proofBound A κ C
-    (fun s => s.Inv R witBound ∧ s.secParam = κ)
-    (fun j x s ⟨hI, hs⟩ => ⟨hI.onInput j x, (fnizkOnInput_secParam _ _ _ _ j x s).trans hs⟩)
-    (fun q s ⟨hI, hs⟩ => ⟨hI.onBackdoor q, (fnizkOnBackdoor_secParam _ _ _ q s).trans hs⟩)
-    (adv.submit κ z) (execMachine_fnizk_init_inv stmtBound witBound proofBound hst₀) hsub
-  dsimp only at hInv₁ hver hafter
+  let F := fnizk n R stmtBound witBound proofBound
+  obtain ⟨st₀, stFin, hs₀, _, hrun⟩ := mem_support_execMachine_run_ideal_of_init_pure rfl hb
+  supp_cases hrun [nizkSoundnessProgram, Machine.runFrom_bind, Machine.closeEval_bind]
+    with ⟨⟨⟨stmt, pf⟩, st₁⟩, hsub, ⟨out, st₂⟩, hver, hafter⟩
+  have hInv₁ : st₁.2.Inv R witBound ∧ st₁.2.secParam = κ :=
+    execMachine_ideal_inv_of_pure F A κ C (fun _ _ _ => rfl) (fun _ _ => rfl)
+      (fun s => s.Inv R witBound ∧ s.secParam = κ)
+      (fun j x s ⟨hI, hs⟩ => ⟨hI.onInput j x, (fnizkOnInput_secParam _ _ _ _ j x s).trans hs⟩)
+      (fun q s ⟨hI, hs⟩ => ⟨hI.onBackdoor q, (fnizkOnBackdoor_secParam _ _ _ q s).trans hs⟩)
+      (adv.submit κ z) (hs₀ ▸ ⟨NIZKState.inv_init R witBound κ, rfl⟩) hsub
   by_cases hi₀ : i₀ ∈ C
-  · supp_cases hver [runFrom_queryParty_mem hi₀ (.verify stmt pf) st₁, Machine.closeEval_pure]
+  · obtain ⟨rfl, _⟩ := mem_support_execMachine_queryParty_of_mem hi₀ hver
     supp_cases hafter [Machine.runFrom_pure, Machine.closeEval_pure]
     rfl
-  · erw [runFrom_queryParty_fnizk hi₀ (.verify stmt pf) st₁, Machine.closeEval_pure] at hver
-    supp_cases hver
-    dsimp only [fnizkOnInput] at hafter
-    split_ifs at hafter with hlen
-    · erw [Machine.runFrom_bind, Machine.closeEval_bind] at hafter
-      supp_cases hafter with ⟨⟨_, st₃⟩, hsettle, hpoll⟩
+  · obtain ⟨rfl, _, hst₂⟩ := mem_support_execMachine_ideal_queryParty_of_pure hi₀
+      (r := (fnizkOnInput R stmtBound witBound proofBound i₀ (.verify stmt pf) st₁.2).1)
+      (s' := (fnizkOnInput R stmtBound witBound proofBound i₀ (.verify stmt pf) st₁.2).2) rfl hver
+    by_cases hlen : (decide (stmt.length ≤ stmtBound st₁.2.secParam) &&
+        decide (pf.length ≤ proofBound st₁.2.secParam)) = true
+    · simp only [fnizkOnInput, hlen, ↓reduceIte] at hst₂ hafter
+      supp_cases hafter [Machine.runFrom_bind, Machine.closeEval_bind]
+        with ⟨⟨_, st₃⟩, hsettle, ⟨ver, st₄⟩, hpollEq, hfin⟩
       have hi := hInv₁.1.onInput (stmtBound := stmtBound) (proofBound := proofBound)
         i₀ (.verify stmt pf)
       simp only [fnizkOnInput, hlen, ↓reduceIte] at hi
-      have hSound₃ := mem_support_execMachine_fnizk_preserves R stmtBound witBound proofBound A κ C
-        (SoundTraceInv R witBound κ i₀ st₁.2.verifyEntries.length stmt)
-        soundTraceInv_onInput soundTraceInv_onBackdoor
-        (adv.settle κ z st₁.2.verifyEntries.length) (st₀ := (st₁.1, _))
-        ⟨hi, hInv₁.2, { owner := i₀, phase := .pending stmt pf },
-          List.getElem?_concat_length, rfl, rfl⟩ hsettle
-      supp_cases hpoll [Machine.runFrom_bind, Machine.closeEval_bind]
-        with ⟨⟨ver, st₄⟩, hpollEq, hfin⟩
-      erw [runFrom_queryParty_fnizk hi₀ (.pollVerify st₁.2.verifyEntries.length) st₃,
-        Machine.closeEval_pure] at hpollEq
-      supp_cases hpollEq
+      have hSound₃ : SoundTraceInv R witBound κ i₀ st₁.2.verifyEntries.length stmt st₃.2 :=
+        execMachine_ideal_inv_of_pure F A κ C (fun _ _ _ => rfl) (fun _ _ => rfl)
+          (SoundTraceInv R witBound κ i₀ st₁.2.verifyEntries.length stmt)
+          (fun j x s hs => ⟨hs.1.onInput j x, (fnizkOnInput_secParam _ _ _ _ j x s).trans hs.2.1,
+            hs.2.2.onInput j x⟩)
+          (fun q s hs => ⟨hs.1.onBackdoor q, (fnizkOnBackdoor_secParam _ _ _ q s).trans hs.2.1,
+            hs.2.2.onBackdoor hs.1 hs.2.1 q⟩)
+          (adv.settle κ z st₁.2.verifyEntries.length)
+          (hst₂ ▸ ⟨hi, hInv₁.2, { owner := i₀, phase := .pending stmt pf },
+            List.getElem?_concat_length, rfl, rfl⟩) hsettle
       rcases hSound₃ with ⟨_, _, e, he, hown, hph⟩
-      dsimp only [fnizkOnInput] at hfin
-      simp only [he, hown, beq_self_eq_true, ↓reduceIte] at hfin
+      obtain ⟨rfl, _⟩ := mem_support_execMachine_ideal_queryParty_of_pure hi₀
+        (r := (fnizkOnInput R stmtBound witBound proofBound i₀
+          (.pollVerify st₁.2.verifyEntries.length) st₃.2).1)
+        (s' := (fnizkOnInput R stmtBound witBound proofBound i₀
+          (.pollVerify st₁.2.verifyEntries.length) st₃.2).2) rfl hpollEq
+      simp only [fnizkOnInput, he, hown, beq_self_eq_true, ↓reduceIte] at hfin
       cases hpe : e.phase with
       | pending _ _ =>
         simp only [hpe] at hfin
-        erw [Machine.runFrom_pure, Machine.closeEval_pure] at hfin
-        supp_cases hfin
+        supp_cases hfin [Machine.runFrom_pure, Machine.closeEval_pure]
         rfl
       | settled ok =>
-        cases ok <;> simp only [hpe] at hfin hph
-        · erw [Machine.runFrom_pure, Machine.closeEval_pure] at hfin
-          supp_cases hfin
-          rfl
-        · erw [Machine.runFrom_pure, Machine.closeEval_pure] at hfin
-          supp_cases hfin
-          exact @decide_eq_false _ (Classical.propDecidable _) (not_not.mpr hph)
-    · erw [Machine.runFrom_pure, Machine.closeEval_pure] at hafter
-      supp_cases hafter
+        simp only [hpe] at hfin hph
+        cases ok <;> supp_cases hfin [Machine.runFrom_pure, Machine.closeEval_pure]
+        · rfl
+        · exact @decide_eq_false _ (Classical.propDecidable _) (not_not.mpr hph)
+    · simp only [fnizkOnInput, hlen, Bool.false_eq_true, ↓reduceIte] at hafter
+      supp_cases hafter [Machine.runFrom_pure, Machine.closeEval_pure]
       rfl
 
 /-- Unconditional zero ideal soundness error for `fnizk` in `Game.SuccWithin` over arbitrary
@@ -301,14 +224,8 @@ theorem fnizk_soundness_succWithin {n : ℕ}
     (Within : ℕ → Resource → NIZKSoundnessAdv n AdvQ AdvR → Prop) :
     Game.SuccWithin
       (nizkSoundnessGame (fnizk n R stmtBound witBound proofBound).toProtocol R witBound A C i₀ z)
-      Within (fun _ _ => 0) := by
-  intro κ _ adv _
-  have hzero :
-      (nizkSoundnessGame (fnizk n R stmtBound witBound proofBound).toProtocol
-        R witBound A C i₀ z adv κ) true = 0 :=
-    (PMF.apply_eq_zero_iff _ true).mpr fun hmem =>
-      Bool.false_ne_true (fnizk_soundnessProgram_support_false R stmtBound witBound proofBound A C
-        i₀ z adv κ hmem).symm
-  simp only [Game.succProbability, hzero, ENNReal.toNNReal_zero, le_refl]
+      Within (fun _ _ => 0) :=
+  Game.succWithin_zero_of_support_false fun κ _ adv _ _ hb =>
+    fnizk_soundnessProgram_support_false R stmtBound witBound proofBound A C i₀ z adv κ hb
 
 end Cslib.Crypto.Protocols.UC

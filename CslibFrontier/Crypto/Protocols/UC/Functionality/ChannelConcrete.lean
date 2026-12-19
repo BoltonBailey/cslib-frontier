@@ -12,9 +12,10 @@ public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.ZeroError
+import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.SuppCases
@@ -193,23 +194,6 @@ private theorem smt_backdoor_inv (dom : ℕ → List Bool → Bool) (f : List Bo
   · by_cases hl : s.live <;> exact ⟨by simp [SmtState.backdoor, mapSmtState, hl],
       by simpa [SmtState.backdoor, SmtInv, hl] using hs⟩
 
-private def smtInvMachine (dom : ℕ → List Bool → Bool) (κ : ℕ) :
-    Machine OracleSpec.empty
-      (execSpec 2 SmtInput (List Bool) (RoutedNetQ 2 SmtInput SmtBackdoor)
-        (RoutedNetR (List Bool) SmtStatus)) where
-  State := { s : SmtState // SmtInv dom κ s }
-  init := pure ⟨{ secParam := κ }, rfl, fun _ h => by cases h⟩
-  handle
-    | .inl (i, x) => fun t =>
-        pure ((SmtState.input dom i x t.val).1, ⟨(SmtState.input dom i x t.val).2, by
-          obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> [left; right] <;> rfl
-          · exact (smt_onInput_0 dom id κ (fun _ => rfl) x t.val t.property).2.2
-          · simpa [SmtState.input, SmtInv, show (1 : Fin 2) ≠ 0 by decide] using t.property⟩)
-    | .inr (.inl _) => fun t => pure (.inl none, t)
-    | .inr (.inr bq) => fun t =>
-        pure (.inr (SmtState.backdoor bq t.val).1,
-          ⟨(SmtState.backdoor bq t.val).2, (smt_backdoor_inv dom id κ bq t.val t.property).2⟩)
-
 /-- When both sender `0` and receiver `1` are honest (`0 ∉ C ∧ 1 ∉ C`), any domain-preserving
 sender map `f` paired with a domain-valid left-inverse `g` on receiver `1` leaves `fsmt`'s UC
 execution distribution unchanged for every adversary `A`, environment `Z`, security parameter `κ`,
@@ -227,65 +211,57 @@ theorem exec_fsmt_mapSmtEnv_eq {AdvQ AdvR : Type} (dom : ℕ → List Bool → B
     exec_eq_exec_dummy (fsmt dom).toProtocol A C Z, exec_dummyAdversary, exec_dummyAdversary]
   unfold mapSmtEnv
   rw [absorbAdversary_mapChannelQuery]
-  let R := corruptRouter C ((fsmt dom).toProtocol κ C)
-  let M := smtInvMachine dom κ
   let σ := mapChannelQuery (AdvQ := RoutedNetQ 2 SmtInput SmtBackdoor)
     (AdvR := RoutedNetR (List Bool) SmtStatus)
-    (fun | SmtInput.send w => SmtInput.send (f w) | .recv => .recv) (Option.map g)
-  let φL : M.State → R.State := fun t => mapSmtState f t.val
-  let t₀ : M.State := ⟨{ secParam := κ }, rfl, fun _ h => by cases h⟩
+    (fun (x : SmtInput) => match x with | .send w => .send (f w) | .recv => .recv) (Option.map g)
   have notC : ∀ i : Fin 2, i ∉ C := fun i => by fin_cases i <;> assumption
-  have hL := Machine.runFrom_simulate_left R M φL σ (fun i => i.elim)
-    (fun q t => by
-      rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | bq⟩ <;>
-        dsimp only [M, smtInvMachine, σ, mapChannelQuery] at t ⊢
+  have hinter := Machine.runFrom_interpret_intertwine
+    (corruptRouter C ((fsmt dom).toProtocol κ C)) (corruptRouter C ((fsmt dom).toProtocol κ C))
+    σ ProbOracleComp.query (fun _ => True)
+    (fun s₁ s₂ => SmtInv dom κ s₂ ∧ s₁ = mapSmtState f s₂)
+    (absorbAdversary C A Z κ z) (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) _)
+    { secParam := κ } { secParam := κ } ⟨⟨rfl, fun _ h => by cases h⟩, rfl⟩
+    (fun p => pure p.1) (fun p => pure p.1) (fun _ _ _ _ => rfl)
+    fun q s₁ s₂ k₁ k₂ _ ⟨hs₂, heq⟩ hk => by
+      rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | bq⟩ <;> dsimp only [σ, mapChannelQuery]
       · obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> [left; right] <;> rfl
-        · obtain ⟨h0out, h0eq, _⟩ := smt_onInput_0 dom f κ hdom x t.val t.property
-          simp only [↓reduceIte]
-          rw [Machine.runFrom_query]
-          simp [R, φL, corruptRouter_handle_inl_of_notMem C _ h0, IdealFunctionality.toProtocol,
-            fsmt, StateT.run, ProbOracleComp.sample_pure, ProbOracleComp.simulate_pure, h0eq, h0out]
-          rfl
-        · have hout : Option.map g (if t.val.delivered = true then Option.map f t.val.msg else
-              none) = if t.val.delivered = true then t.val.msg else none := by
-            cases hm : t.val.msg <;> [simp; simp [hinv _ (t.property.2 _ hm)]]
-          simp only [show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte]
-          rw [Machine.runFrom_map, Machine.runFrom_query]
-          simp only [R, φL, corruptRouter_handle_inl_of_notMem C _ h1,
-            IdealFunctionality.toProtocol, fsmt, StateT.run, ProbOracleComp.sample_pure,
-            ProbOracleComp.simulate_pure]
-          uc_norm
-          exact congrArg pure (Prod.ext hout rfl)
-      · rw [Machine.runFrom_query]
-        simp [R, φL, corruptRouter_handle_inr_inl_of_notMem C _ (notC i), StateT.run,
-          ProbOracleComp.simulate_pure]
-        rfl
-      · rw [Machine.runFrom_query]
-        simp only [R, φL, corruptRouter_handle_inr_inr, IdealFunctionality.toProtocol, fsmt,
-          StateT.run, ProbOracleComp.sample_pure, ProbOracleComp.simulate_pure]
-        change StateT.run (Sum.inr <$> fun s => pure (SmtState.backdoor bq s)) _ = _
-        uc_norm
-        simp [StateT.run, (smt_backdoor_inv dom f κ bq t.val t.property).1]; rfl)
-    (absorbAdversary C A Z κ z) t₀
-  have hR := Machine.link_simulate R M Subtype.val (fun i => i.elim) rfl
-    (fun q t => by
-      dsimp only [M, smtInvMachine] at t ⊢
-      rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | bq⟩
-      · simp [R, corruptRouter_handle_inl_of_notMem C _ (notC i), IdealFunctionality.toProtocol,
-          fsmt, StateT.run, ProbOracleComp.sample_pure, ProbOracleComp.simulate_pure]; rfl
-      · simp [R, corruptRouter_handle_inr_inl_of_notMem C _ (notC i), StateT.run,
-          ProbOracleComp.simulate_pure]; rfl
-      · simp only [R, corruptRouter_handle_inr_inr, IdealFunctionality.toProtocol, fsmt, StateT.run,
-          ProbOracleComp.sample_pure, ProbOracleComp.simulate_pure]
-        change StateT.run (Sum.inr <$> fun s => pure (SmtState.backdoor bq s)) t.val = _
-        uc_norm)
-    (absorbAdversary C A Z κ z)
+        · obtain ⟨h0out, h0eq, h0inv⟩ := smt_onInput_0 dom f κ hdom x s₂ hs₂
+          uc_norm [↓reduceIte]
+          simp only [corruptRouter_handle_inl_of_notMem C _ h0]
+          subst heq
+          uc_norm [IdealFunctionality.toProtocol, fsmt, StateT.run]
+          rw [h0eq, show SmtState.input dom 0 x s₂ = (none, (SmtState.input dom 0 x s₂).2) from
+            Prod.ext h0out rfl]
+          exact hk none _ _ ⟨h0inv, rfl⟩
+        · have hout : Option.map g (if s₂.delivered = true then Option.map f s₂.msg else none) =
+              if s₂.delivered = true then s₂.msg else none := by
+            cases hm : s₂.msg <;> [simp; simp [hinv _ (hs₂.2 _ hm)]]
+          uc_norm [show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte]
+          simp only [corruptRouter_handle_inl_of_notMem C _ h1]
+          subst heq
+          uc_norm [IdealFunctionality.toProtocol, fsmt, StateT.run, SmtState.input, mapSmtState,
+            show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte, hout]
+          exact hk _ _ { s₂ with receiverActive := true } ⟨hs₂, rfl⟩
+      · uc_norm [corruptRouter_handle_inr_inl_of_notMem C _ (notC i)]
+        exact hk (.inl none) s₁ s₂ ⟨hs₂, heq⟩
+      · obtain ⟨hbEq, hbInv⟩ := smt_backdoor_inv dom f κ bq s₂ hs₂
+        uc_norm [corruptRouter_handle_inr_inr]
+        subst heq
+        uc_norm [IdealFunctionality.toProtocol, fsmt, StateT.run, hbEq]
+        exact hk _ _ _ ⟨hbInv, rfl⟩
+  have hsumL : OracleComp.sumHandler (fun k => ProbOracleComp.sample (ProbComp.unifFin k)) σ =
+      OracleComp.sumHandler (fun k => OracleComp.query (.inl k)) σ :=
+    funext fun q => by cases q <;> rfl
+  have hsumR : OracleComp.sumHandler (fun k => OracleComp.query (.inl k))
+      (ProbOracleComp.query (spec := protocolSpec 2 SmtInput (List Bool)
+        (RoutedNetQ 2 SmtInput SmtBackdoor) (RoutedNetR (List Bool) SmtStatus))) =
+      OracleComp.query := funext fun q => by cases q <;> rfl
+  rw [hsumR, OracleComp.interpret_query_eq_self, ← hsumL] at hinter
   refine congrArg Machine.closeProgram ?_
-  change (ProbOracleComp.sample (pure (φL t₀)) >>= fun s =>
-    Prod.fst <$> R.runFrom (ProbOracleComp.simulate σ (absorbAdversary C A Z κ z)) s) = _
-  rw [ProbOracleComp.sample_pure, pure_bind, hL, hR]
-  simp only [M, smtInvMachine, Machine.link, ProbOracleComp.sample_pure, pure_bind,
-    ProbOracleComp.simulate_map, Functor.map_map, Prod.map, id_eq, t₀]
+  uc_norm [Machine.link, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret,
+    show (corruptRouter C ((fsmt dom).toProtocol κ C)).init = pure { secParam := κ } from rfl,
+    ← bind_pure_comp]
+  exact hinter
 
 /-- Unconditional `0`-error confidentiality of `fsmt` against arbitrary environments, adversaries,
 and `{Resource}` predicates when both `0 ∉ C` and `1 ∉ C`. -/
@@ -300,11 +276,9 @@ theorem fsmt_confidentiality_indistinguishableWithin {AdvQ AdvR : Type} {Resourc
     Game.IndistinguishableWithin
       (fun Z κ => (exec (fsmt dom).toProtocol A C (mapSmtEnv f g Z) κ z).eval)
       (fun Z κ => (exec (fsmt dom).toProtocol A C Z κ z).eval)
-      Within (fun _ _ => 0) := by
-  intro κ _ Z _
-  dsimp only
-  rw [exec_fsmt_mapSmtEnv_eq dom f g A C h0 h1 Z κ z (hdom κ) (hinv κ)]
-  exact (Game.advantage_self _).le
+      Within (fun _ _ => 0) :=
+  Game.indistinguishableWithin_zero_of_eq fun κ _ Z _ =>
+    congrArg ProbComp.eval (exec_fsmt_mapSmtEnv_eq dom f g A C h0 h1 Z κ z (hdom κ) (hinv κ))
 
 /-! ### Shared single-slot forge monitor and `0`-error authenticity for `fauth` and `fsmt` -/
 
@@ -356,31 +330,6 @@ when `dom κ w = false`, `0 ∈ C`, or the slot is already populated). -/
   (M.init.eval.bind fun st₀ =>
     closeEval (M.runFrom (Z κ z) st₀)).map fun (_, st) => st.forged
 
-private theorem corruptRouter_slot_invariant {In BackQ BackR α : Type}
-    (F : IdealFunctionality 2 In (List Bool) BackQ BackR)
-    (slotMsg : F.State → Option (List Bool)) (κ : ℕ) (C : Finset (Fin 2))
-    (h0 : 0 ∉ C) (h1 : 1 ∉ C)
-    (hBack : ∀ bq s r, r ∈ ((F.onBackdoor bq).run s).eval.support →
-      ∀ w, slotMsg r.2 = some w → slotMsg s = some w)
-    (prog : ProbOracleComp (netSpec (RoutedNetQ 2 In BackQ) (RoutedNetR (List Bool) BackR)) α)
-    (s : F.State) {x : α × F.State}
-    (hx : x ∈ (closeEval ((corruptRouter C (F.toProtocol κ C)).runFrom (liftNet prog) s)).support) :
-    ∀ w, slotMsg x.2 = some w → slotMsg s = some w := by
-  erw [closeEval_runFrom_liftNet] at hx
-  refine ProbOracleComp.runWith_invariant
-    (fun q t => closeEval (((corruptRouter C (F.toProtocol κ C)).handle (.inr q)).run t))
-    (fun t => ∀ w, slotMsg t = some w → slotMsg s = some w) (fun q t ht a s' hy => ?_)
-    prog s (fun _ hw => hw) x.1 x.2 hx
-  rcases q with ⟨i, inp⟩ | bq
-  · have hi : i ∉ C := by fin_cases i <;> assumption
-    erw [closeEval_corruptRouter_inr_inl_notMem C _ hi] at hy
-    supp_cases hy
-    exact ht
-  · erw [closeEval_corruptRouter_inr_inr] at hy
-    supp_cases hy with ⟨r, hr, -, rfl⟩
-    erw [closeEval_sample] at hr
-    exact fun w hw => ht w (hBack bq t r hr w hw)
-
 private theorem channelForgeMonitor_step_inv {In BackQ BackR AdvQ AdvR : Type}
     (F : IdealFunctionality 2 In (List Bool) BackQ BackR)
     (isSend : In → Option (List Bool)) (slotMsg : F.State → Option (List Bool))
@@ -405,26 +354,26 @@ private theorem channelForgeMonitor_step_inv {In BackQ BackR AdvQ AdvR : Type}
       ⟨⟨r, mach'⟩, hmach', hpair⟩
      cases hpair)
   · obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> [left; right] <;> rfl
-    · erw [execMachine_handle_inl_of_notMem F.toProtocol A κ C h0, closeEval_map] at hmach'
-      supp_cases hmach' with ⟨res, hr, hmk⟩
-      cases hmk
-      erw [closeEval_sample] at hr
+    · obtain ⟨sF', hr, _, hst'⟩ := mem_support_execMachine_ideal_handle_inl_of_notMem h0 hmach'
+      rw [hst']
       refine ⟨by cases isSend x <;> simp [hforged], fun w hw => ?_⟩
-      rcases hIn0 x st.mach.2 res hr w hw with hsend | hold
+      rcases hIn0 x st.mach.2 (r, sF') hr w hw with hsend | hold
       · simp [hsend]
       · cases isSend x <;> [exact hsent w hold; exact List.mem_cons_of_mem _ (hsent w hold)]
-    · erw [execMachine_handle_inl_of_notMem F.toProtocol A κ C h1, closeEval_map] at hmach'
-      supp_cases hmach' with ⟨res, hr, hmk⟩
-      cases hmk
-      erw [closeEval_sample] at hr
-      obtain ⟨h1a, h1b⟩ := hIn1 x st.mach.2 res hr
-      exact ⟨by cases hout : res.1 <;> [simp [hforged]; simp [hforged, hsent _ (h1a _ hout)]],
+    · obtain ⟨sF', hr, _, hst'⟩ := mem_support_execMachine_ideal_handle_inl_of_notMem h1 hmach'
+      rw [hst']
+      obtain ⟨h1a, h1b⟩ := hIn1 x st.mach.2 (r, sF') hr
+      exact ⟨by cases hout : r <;> [simp [hforged]; simp [hforged, hsent _ (h1a _ hout)]],
         fun w hw => hsent w (h1b w hw)⟩
-  · erw [execMachine_handle_inr, closeEval_map] at hmach'
+  · rw [execMachine_handle_inr, closeEval_map] at hmach'
     supp_cases hmach' with ⟨⟨⟨_, _⟩, sF'⟩, hz, hmk⟩
     cases hmk
-    exact ⟨hforged, fun w hw => hsent w (corruptRouter_slot_invariant F slotMsg κ C h0 h1 hBack _
-      st.mach.2 hz w hw)⟩
+    have hslot := corruptRouter_ideal_liftNet_invariant_of_mem_support_runFrom F κ C
+      (fun t => ∀ w, slotMsg t = some w → slotMsg st.mach.2 = some w)
+      (fun i _ _ hi => absurd hi (by fin_cases i <;> assumption))
+      (fun bq t ht r hr w hw => ht w (hBack bq t r hr w hw))
+      _ (fun _ hw => hw) hz
+    exact ⟨hforged, fun w hw => hsent w (hslot w hw)⟩
 
 /-- Shared single-slot invariant theorem: any `2`-party functionality whose initial slot is empty
 and whose honest sender `0` input, honest receiver `1` output/state, and backdoor steps respect
@@ -452,7 +401,7 @@ theorem channelForgeGame_eq_pure_false {In BackQ BackR AdvQ AdvR : Type}
     ⟨mach₀, hmach₀, rfl⟩
   refine (Machine.mem_support_closeEval_runFrom_invariant M (fun _ => True)
     (fun st₁ st₂ => Inv st₁ → Inv st₂) (fun _ h => h) (fun h₁ h₂ h => h₂ (h₁ h)) (Z κ z)
-    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _)
+    (ProbOracleComp.QueriesSatisfy.of_forall (fun _ => trivial) (Z κ z))
     { mach := mach₀ } hrun (fun q st y _ hy hst => channelForgeMonitor_step_inv F isSend slotMsg A
       κ C h0 h1 hIn0 hIn1 hBack q st y hy hst.1 hst.2)
     ⟨rfl, fun w hw => absurd hw (by simp [hinit _ (mem_support_execMachine_init hmach₀).2])⟩).1
@@ -469,8 +418,7 @@ theorem fauth_authenticity_succWithin {AdvQ AdvR : Type} {Resource : Type*}
       (fun Z κ =>
         channelForgeGame (fauth dom) (fun | .send w => some w | .recv => none) A C Z κ z)
       Within (fun _ _ => 0) := by
-  intro κ _ Z _
-  refine (Game.succProbability_eq_zero_iff.mpr ?_).le
+  refine Game.succWithin_zero_of_eq_pure_false fun κ _ Z _ => ?_
   refine channelForgeGame_eq_pure_false (fauth dom) _ (fun s => s.slot.msg) A C h0 h1 Z κ z
     (fun s hs => by supp_cases hs [fauth]; rfl) ?_ ?_ ?_
   · intro x s r hr w hw
@@ -518,8 +466,7 @@ theorem fsmt_authenticity_succWithin {AdvQ AdvR : Type} {Resource : Type*}
       (fun Z κ =>
         channelForgeGame (fsmt dom) (fun | .send m => some m | .recv => none) A C Z κ z)
       Within (fun _ _ => 0) := by
-  intro κ _ Z _
-  refine (Game.succProbability_eq_zero_iff.mpr ?_).le
+  refine Game.succWithin_zero_of_eq_pure_false fun κ _ Z _ => ?_
   refine channelForgeGame_eq_pure_false (fsmt dom) _ (fun s => s.msg) A C h0 h1 Z κ z
     (fun s hs => by supp_cases hs [fsmt]; rfl) (fsmt_in0_inv dom) ?_ ?_
   · intro x s r hr
@@ -540,55 +487,52 @@ theorem fsmt_authenticity_succWithin {AdvQ AdvR : Type} {Resource : Type*}
 private theorem fauth_mapChannelQuery_step {AdvQ AdvR : Type}
     (dom : ℕ → List Bool → Bool) (f g : List Bool → List Bool)
     (A : ExecAdversary 2 AuthInput (List Bool) AuthBackdoor (Option (List Bool)) AdvQ AdvR)
-    (C : Finset (Fin 2)) (κ : ℕ) (sA₀ : (A κ C).State)
+    (C : Finset (Fin 2)) (κ : ℕ)
+    (s₀ : (execMachine (fauth dom).toProtocol A κ C).State) (hs₀ : s₀.2 = { secParam := κ })
     (q : (Fin 2 × AuthInput) ⊕ AdvQ)
     (cont : execSpec 2 AuthInput (List Bool) AdvQ AdvR q →
       ProbOracleComp (execSpec 2 AuthInput (List Bool) AdvQ AdvR) Bool)
     (hrem : ∀ a, (cont a).IsQueryBounded 0) :
-    let M := execMachine (fauth dom).toProtocol A κ C
-    let s₀ : M.State := (sA₀, { secParam := κ })
-    Prod.fst <$> M.runFrom
+    Prod.fst <$> (execMachine (fauth dom).toProtocol A κ C).runFrom
       (ProbOracleComp.simulate
         (mapChannelQuery
           (fun x : AuthInput => match x with | .send w => .send (f w) | .recv => .recv)
           (Option.map g))
         (ProbOracleComp.query q >>= cont)) s₀ =
-      Prod.fst <$> M.runFrom (ProbOracleComp.query q >>= cont) s₀ := by
-  intro M s₀
+      Prod.fst <$> (execMachine (fauth dom).toProtocol A κ C).runFrom
+        (ProbOracleComp.query q >>= cont) s₀ := by
+  let M := execMachine (fauth dom).toProtocol A κ C
   have hzero {α : Type} (σ : (q : _) → ProbOracleComp (execSpec 2 AuthInput (List Bool) AdvQ AdvR)
       (execSpec 2 AuthInput (List Bool) AdvQ AdvR q)) (p : ProbOracleComp _ α)
       (hp : p.IsQueryBounded 0) : ProbOracleComp.simulate σ p = p := by
     conv_rhs => rw [← ProbOracleComp.simulate_query_self p]
     simp only [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-    exact hp.queriesSatisfy_false.interpret_congr (m := ProbOracleComp
-      (execSpec 2 AuthInput (List Bool) AdvQ AdvR)) fun | .inl _, _ => rfl | .inr _, h => h.elim
+    exact hp.queriesSatisfy_false.interpret_congr (m := ProbOracleComp _)
+      fun | .inl _, _ => rfl | .inr _, h => h.elim
   rw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query]
   rcases q with ⟨i, x⟩ | a
   · obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> [left; right] <;> rfl
     · simp only [mapChannelQuery, ↓reduceIte]
       uc_norm
       by_cases h0 : (0 : Fin 2) ∈ C
-      · rw [execMachine_handle_inl_of_mem (fauth dom).toProtocol A κ C h0,
-          execMachine_handle_inl_of_mem (fauth dom).toProtocol A κ C h0]
-        uc_norm [StateT.run_pure, hzero _ _ (hrem none)]
-      · erw [execMachine_handle_inl_of_notMem (fauth dom).toProtocol A κ C h0 _ s₀,
-          execMachine_handle_inl_of_notMem (fauth dom).toProtocol A κ C h0 x s₀]
-        cases x <;> uc_norm [IdealFunctionality.toProtocol, fauth, AuthState.input, StateT.run,
-          show (0 : Fin 2) ≠ 1 by decide, ↓reduceIte, hzero _ _ (hrem none)]
+      · uc_norm [execMachine_handle_inl_of_mem _ A κ C h0, hzero _ _ (hrem none)]
+      · have hs (y : AuthInput) := execMachine_ideal_handle_inl_of_pure (fauth dom) A κ C h0 y s₀
+          (r := none) (s' := (AuthState.input dom 0 y s₀.2).2) (by cases y <;> rfl)
+        uc_norm [hs, hzero _ _ (hrem none)]
         simpa only [bind_pure_comp] using Machine.runFrom_intertwine M M (fun _ => False)
           (fun _ _ => True) (cont none) (hrem none).queriesSatisfy_false _ _ trivial
           (fun x => pure x.1) (fun x => pure x.1) (fun _ _ _ _ => rfl) fun _ _ _ _ _ h => h.elim
     · simp only [mapChannelQuery, show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte]
       uc_norm
       by_cases h1 : (1 : Fin 2) ∈ C
-      · rw [execMachine_handle_inl_of_mem (fauth dom).toProtocol A κ C h1]
-        uc_norm [StateT.run_pure, Option.map_none, hzero _ _ (hrem none)]
-      · erw [execMachine_handle_inl_of_notMem (fauth dom).toProtocol A κ C h1 x s₀]
-        cases x <;> uc_norm [IdealFunctionality.toProtocol, fauth, AuthState.input, AuthSlot.read,
-          StateT.run, s₀, Bool.false_eq_true, ↓reduceIte, Option.map_none, hzero _ _ (hrem none)]
+      · uc_norm [execMachine_handle_inl_of_mem _ A κ C h1, Option.map_none, hzero _ _ (hrem none)]
+      · have hs := execMachine_ideal_handle_inl_of_pure (fauth dom) A κ C h1 x s₀
+          (r := none) (s' := s₀.2)
+          (by cases x <;> simp [fauth, AuthState.input, AuthSlot.read, StateT.run, hs₀])
+        uc_norm [hs, Option.map_none, hzero _ _ (hrem none)]
   · dsimp only [mapChannelQuery]
-    erw [Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_query, map_bind, map_bind]
-    exact bind_congr fun ⟨r, st'⟩ => by rw [hzero _ (cont r) (hrem r)]
+    uc_norm
+    exact bind_congr fun ⟨r, _⟩ => by rw [hzero _ (cont r) (hrem r)]
 
 /-- Any environment making at most `1` external query has identical `fauth` execution under
 `mapAuthEnv f g Z` and `Z`, hence `0` advantage. -/
@@ -600,18 +544,15 @@ theorem exec_fauth_mapAuthEnv_within_one_eq {AdvQ AdvR : Type}
     exec (fauth dom).toProtocol A C (mapAuthEnv f g Z) κ z =
       exec (fauth dom).toProtocol A C Z κ z := by
   let M := execMachine (fauth dom).toProtocol A κ C
-  let gInit : (A κ C).State → M.State := fun sA => (sA, { secParam := κ })
-  have hinit : M.init = gInit <$> (A κ C).init := by
-    simp [M, gInit, execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-      IdealFunctionality.toProtocol, fauth, bind_pure_comp]
+  have hinit := execMachine_ideal_init_of_pure (fauth dom) A κ C (sF := { secParam := κ }) rfl
   refine congrArg Machine.closeProgram ?_
-  dsimp only [Machine.link]
-  rw [hinit, ProbOracleComp.sample_map, bind_map_left, bind_map_left]
+  uc_norm [Machine.link, hinit]
   refine bind_congr fun sA₀ => ?_
+  let s₀ : M.State := (sA₀, { secParam := κ })
   have haux : ∀ (prog : ProbOracleComp _ Bool) {r : ℕ}, r ≤ 1 → prog.IsQueryBounded r →
       Prod.fst <$> M.runFrom (ProbOracleComp.simulate (mapChannelQuery
-        (fun | .send w => .send (f w) | .recv => .recv) (Option.map g)) prog) (gInit sA₀) =
-      Prod.fst <$> M.runFrom prog (gInit sA₀) := by
+        (fun | .send w => .send (f w) | .recv => .recv) (Option.map g)) prog) s₀ =
+      Prod.fst <$> M.runFrom prog s₀ := by
     intro prog r hr hq
     induction hq with
     | pure b _ => rfl
@@ -621,7 +562,7 @@ theorem exec_fauth_mapAuthEnv_within_one_eq {AdvQ AdvR : Type}
           ProbOracleComp.simulate_sample]
         uc_norm
         exact bind_congr fun a => ih a (by simpa using hr)
-      · exact fauth_mapChannelQuery_step dom f g A C κ sA₀ q cont
+      · exact fauth_mapChannelQuery_step dom f g A C κ s₀ rfl q cont
           (Nat.eq_zero_of_le_zero (Nat.succ_le_succ_iff.mp (by simpa using hr)) ▸ hrem)
   exact haux (Z κ z) le_rfl hZ
 
@@ -656,36 +597,31 @@ theorem advantage_authLeakAttack_eq_one (dom : ℕ → List Bool → Bool) (f g 
         (authLeakAttack w₀) κ z).eval = 1 := by
   rw [exec_dummyAdversary, exec_dummyAdversary,
     Machine.eval_run_of_init_pure _ _ rfl, Machine.eval_run_of_init_pure _ _ rfl]
-  have hL :
-      (closeEval ((corruptRouter ∅ ((fauth dom).toProtocol κ ∅)).runFrom
-        (mapAuthEnv f g (authLeakAttack w₀) κ z) { secParam := κ })).map Prod.fst =
-        PMF.pure false := by
-    have hinter : mapAuthEnv f g (authLeakAttack w₀) κ z = (do
-        let _ ← queryParty 0 (.send (f w₀))
+  have heval (w : List Bool) :
+      (closeEval ((corruptRouter ∅ ((fauth dom).toProtocol κ ∅)).runFrom (do
+        let _ ← queryParty 0 (.send w)
         let leaked ← queryAdv (.inr AuthBackdoor.leak)
         return match leaked with
-          | .inr (some w) => decide (w = w₀)
-          | _ => false) := by
-      simp only [mapAuthEnv, authLeakAttack, queryParty, queryAdv, mapChannelQuery,
-        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
-        ↓reduceIte]
-      congr 1
-    rw [hinter]
+          | .inr (some v) => decide (v = w₀)
+          | _ => false) { secParam := κ })).map Prod.fst =
+        PMF.pure (if dom κ w then decide (w = w₀) else false) := by
     uc_norm [queryParty, queryAdv, corruptRouter, routeNet, IdealFunctionality.toProtocol, fauth,
       AuthState.input, AuthState.backdoor, AuthSlot.submit, Finset.notMem_empty, ↓reduceIte,
       StateT.run]
-    by_cases hdomf : dom κ (f w₀)
-    · simp [hdomf, decide_eq_false hf]
-    · simp [hdomf]
-  have hR :
-      (closeEval ((corruptRouter ∅ ((fauth dom).toProtocol κ ∅)).runFrom
-        (authLeakAttack w₀ κ z) { secParam := κ })).map Prod.fst =
-        PMF.pure true := by
-    uc_norm [authLeakAttack, queryParty, queryAdv, corruptRouter, routeNet,
-      IdealFunctionality.toProtocol, fauth, AuthState.input, AuthState.backdoor, AuthSlot.submit,
-      Finset.notMem_empty, ↓reduceIte, StateT.run]
-    simp [hdom]
-  rw [hL, hR]
+    cases dom κ w <;> simp
+  have hL : mapAuthEnv f g (authLeakAttack w₀) κ z = (do
+      let _ ← queryParty 0 (.send (f w₀))
+      let leaked ← queryAdv (.inr AuthBackdoor.leak)
+      return match leaked with
+        | .inr (some v) => decide (v = w₀)
+        | _ => false) := by
+    simp only [mapAuthEnv, authLeakAttack, queryParty, queryAdv, mapChannelQuery,
+      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure,
+      ↓reduceIte]
+    rfl
+  rw [hL, heval (f w₀), show (closeEval ((corruptRouter ∅ ((fauth dom).toProtocol κ ∅)).runFrom
+      (authLeakAttack w₀ κ z) { secParam := κ })).map Prod.fst = _ from heval w₀, hdom]
+  simp only [↓reduceIte, decide_true, decide_eq_false hf, Bool.ite_false_right, Bool.and_false]
   exact Game.advantage_pure_of_ne (by decide)
 
 /-- Minimal insecure backdoor allowing the adversary to inject a released word directly into the
@@ -707,74 +643,68 @@ authenticity at `2` queries while remaining unforgeable at `q = 1`. -/
   onBackdoor
     | .inject w => StateT.mk fun _ => pure ((), { msg := some w, released := true })
 
+private abbrev spoofMonitor {AdvQ AdvR : Type}
+    (A : ExecAdversary 2 AuthInput (List Bool) SpoofBackdoor Unit AdvQ AdvR)
+    (κ : ℕ) (C : Finset (Fin 2)) :=
+  channelForgeMonitor (execMachine spoofableAuth.toProtocol A κ C)
+    (fun | .send w => some w | .recv => none)
+
 private theorem spoofableAuth_within_one_step {AdvQ AdvR : Type}
     (A : ExecAdversary 2 AuthInput (List Bool) SpoofBackdoor Unit AdvQ AdvR)
-    (C : Finset (Fin 2)) (κ : ℕ) (sA₀ : (A κ C).State)
-    (q : (Fin 2 × AuthInput) ⊕ AdvQ)
-    (reply : execSpec 2 AuthInput (List Bool) AdvQ AdvR q)
-    (st₁ : ChannelForgeState (execMachine spoofableAuth.toProtocol A κ C).State)
-    (hst₁ : (reply, st₁) ∈ (closeEval
-      (((channelForgeMonitor (execMachine spoofableAuth.toProtocol A κ C)
-        (fun | .send w => some w | .recv => none)).handle q).run
-        { mach := (sA₀, ({} : AuthSlot)) })).support) :
+    (C : Finset (Fin 2)) (κ : ℕ) {st₀ st₁ : (spoofMonitor A κ C).State}
+    (hmach₀ : st₀.mach.2 = {}) (hforged₀ : st₀.forged = false)
+    {q : (Fin 2 × AuthInput) ⊕ AdvQ} {reply : execSpec 2 AuthInput (List Bool) AdvQ AdvR q}
+    (hst₁ : (reply, st₁) ∈ (closeEval (((spoofMonitor A κ C).handle q).run st₀)).support) :
     st₁.forged = false := by
+  rcases st₀ with ⟨mach₀, sent₀, forged₀⟩
+  dsimp only at hmach₀ hforged₀
   rcases q with ⟨i, x⟩ | a <;>
-    (supp_cases hst₁ [channelForgeMonitor, StateT.run_mk, closeEval_bind, closeEval_pure] with
-      ⟨⟨out, mach'⟩, hmach', hpair⟩
+    (supp_cases hst₁ [spoofMonitor, channelForgeMonitor, StateT.run_mk, closeEval_bind,
+        closeEval_pure] with ⟨⟨out, mach'⟩, hmach', hpair⟩
      cases hpair)
   · obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> [left; right] <;> rfl
-    · simp
+    · simp [hforged₀]
     · by_cases h1 : (1 : Fin 2) ∈ C
-      · rw [execMachine_handle_inl_of_mem spoofableAuth.toProtocol A κ C h1] at hmach'
-        change (out, mach') ∈ (closeEval (pure (none, (sA₀, ({} : AuthSlot))))).support at hmach'
-        supp_cases hmach' [closeEval_pure]
-        simp
-      · erw [execMachine_handle_inl_of_notMem spoofableAuth.toProtocol A κ C h1 x
-          (sA₀, ({} : AuthSlot)), closeEval_map] at hmach'
-        supp_cases hmach' with ⟨⟨out', _⟩, hout', hmk⟩
-        have hout0 : out = out' := (congrArg Prod.fst hmk).symm
+      · supp_cases hmach' [execMachine_handle_inl_of_mem spoofableAuth.toProtocol A κ C h1,
+          StateT.run_pure, closeEval_pure]
+        simp [hforged₀]
+      · obtain ⟨_, hout', _, _⟩ := mem_support_execMachine_ideal_handle_inl_of_notMem h1 hmach'
         cases x <;>
-          supp_cases hout' [IdealFunctionality.toProtocol, spoofableAuth, AuthSlot.read,
-            StateT.run, StateT.mk, show (1 : Fin 2) ≠ 0 by decide, Bool.false_eq_true,
-            ↓reduceIte, ProbOracleComp.sample_pure, closeEval_pure]
-        all_goals simp [hout0]
-  · rfl
+          supp_cases hout' [spoofableAuth, StateT.run_mk, AuthSlot.read, hmach₀,
+            show (1 : Fin 2) ≠ 0 by decide, Bool.false_eq_true, ↓reduceIte]
+        all_goals simp [hforged₀]
+  · exact hforged₀
 
 private theorem spoofableAuth_within_one_prog {AdvQ AdvR : Type}
     (A : ExecAdversary 2 AuthInput (List Bool) SpoofBackdoor Unit AdvQ AdvR)
-    (C : Finset (Fin 2)) (κ : ℕ) (sA₀ : (A κ C).State)
+    (C : Finset (Fin 2)) (κ : ℕ) {st₀ st' : (spoofMonitor A κ C).State}
+    (hmach₀ : st₀.mach.2 = {}) (hforged₀ : st₀.forged = false)
     (prog : ProbOracleComp (execSpec 2 AuthInput (List Bool) AdvQ AdvR) Bool)
-    {r : ℕ} (hr : r ≤ 1) (hq : prog.IsQueryBounded r)
-    {res : Bool}
-    {st' : ChannelForgeState (execMachine spoofableAuth.toProtocol A κ C).State}
-    (hx : (res, st') ∈ (closeEval
-      ((channelForgeMonitor (execMachine spoofableAuth.toProtocol A κ C)
-        (fun | .send w => some w | .recv => none)).runFrom prog
-        { mach := (sA₀, ({} : AuthSlot)) })).support) :
+    {r : ℕ} (hr : r ≤ 1) (hq : prog.IsQueryBounded r) {res : Bool}
+    (hx : (res, st') ∈ (closeEval ((spoofMonitor A κ C).runFrom prog st₀)).support) :
     st'.forged = false := by
-  let M := channelForgeMonitor (execMachine spoofableAuth.toProtocol A κ C)
-    (fun | .send w => some w | .recv => none)
   induction hq with
   | pure a _ =>
-    erw [Machine.runFrom_pure, closeEval_pure, PMF.mem_support_pure_iff] at hx
-    rcases hx with ⟨rfl, rfl⟩
-    rfl
+    supp_cases hx [Machine.runFrom_pure, closeEval_pure]
+    exact hforged₀
   | liftBind q cont rem hrem ih =>
     rcases q with k | q
-    · erw [Machine.runFrom_bind, Machine.runFrom_query_inl, bind_map_left, closeEval_bind] at hx
+    · rw [Machine.runFrom_bind, Machine.runFrom_query_inl, bind_map_left, closeEval_bind] at hx
       supp_cases hx with ⟨a, -, hx'⟩
-      exact ih a (by simp only [Sum.elim_inl] at hr; exact hr) hx'
+      exact ih a (by simpa using hr) hx'
     · have hrem0 : rem = 0 := by
         simp only [Sum.elim_inr] at hr
         omega
-      erw [Machine.runFrom_bind, Machine.runFrom_query, closeEval_bind] at hx
-      supp_cases hx with ⟨⟨reply, st₁⟩, hst₁, hcont⟩
+      rw [Machine.runFrom_bind, closeEval_bind] at hx
+      change _ ∈ (closeEval ((spoofMonitor A κ C).runFrom (ProbOracleComp.query q) st₀) >>=
+        _).support at hx
+      supp_cases hx [Machine.runFrom_query] with ⟨⟨reply, st₁⟩, hst₁, hcont⟩
       have hst : st₁ = st' :=
-        Machine.mem_support_closeEval_runFrom_invariant M (fun _ => False) Eq
+        Machine.mem_support_closeEval_runFrom_invariant (spoofMonitor A κ C) (fun _ => False) Eq
           (fun _ => rfl) (fun h1 h2 => h1.trans h2) (cont reply)
           (ProbOracleComp.IsQueryBounded.queriesSatisfy_false (hrem0 ▸ hrem reply))
           st₁ hcont fun _ _ _ h => h.elim
-      exact hst ▸ spoofableAuth_within_one_step A C κ sA₀ q reply st₁ hst₁
+      exact hst ▸ spoofableAuth_within_one_step A C κ hmach₀ hforged₀ hst₁
 
 /-- Every `1`-query environment against `spoofableAuth` achieves forgery probability `0` for every
 adversary `A` and corruption set `C`. -/
@@ -784,14 +714,12 @@ theorem succProbability_spoofableAuth_within_one_eq_zero {AdvQ AdvR : Type}
     (κ : ℕ) (z : List Bool) (hZ : (Z κ z).IsQueryBounded 1) :
     Game.succProbability
       (channelForgeGame spoofableAuth (fun | .send w => some w | .recv => none) A C Z κ z) = 0 := by
-  refine Game.succProbability_eq_zero_iff.mpr ?_
-  refine PMF.map_eq_pure_iff.mpr fun ⟨res, st'⟩ hx => ?_
+  refine Game.succProbability_eq_zero_iff.mpr (PMF.map_eq_pure_iff.mpr fun ⟨_, _⟩ hx => ?_)
   supp_cases hx [channelForgeGame] with ⟨st₀, hst₀, hx'⟩
   supp_cases hst₀ [channelForgeMonitor, ProbComp.eval_bind, ProbComp.eval_pure] with
-    ⟨⟨sA₀, sF₀⟩, hmach₀, rfl⟩
-  have hF₀ := (mem_support_execMachine_init hmach₀).2
-  supp_cases hF₀ [IdealFunctionality.toProtocol, spoofableAuth]
-  exact spoofableAuth_within_one_prog A C κ sA₀ (Z κ z) le_rfl hZ hx'
+    ⟨_, hmach₀, rfl⟩
+  exact spoofableAuth_within_one_prog A C κ (mem_support_execMachine_ideal_init_of_pure rfl hmach₀)
+    rfl (Z κ z) le_rfl hZ hx'
 
 /-- Minimal `2`-query forgery attack against `spoofableAuth`: injects `[true]` via
 `SpoofBackdoor.inject` and polls receiver `1` with `.recv`. -/
@@ -818,36 +746,28 @@ theorem succProbability_authSpoofAttack_eq_one (κ : ℕ) (z : List Bool) :
   refine Game.succProbability_eq_one_iff.mpr ?_
   let M := channelForgeMonitor (execMachine spoofableAuth.toProtocol (dummyAdversary 2 _ _) κ ∅)
     (fun | .send w => some w | .recv => none)
+  let s0 : M.State := { mach := (PUnit.unit, ({} : AuthSlot)) }
   let finalSlot : AuthSlot := { msg := some [true], released := true }
-  have hinit : M.init = pure { mach := (PUnit.unit, ({} : AuthSlot)) } := by
-    dsimp only [M, channelForgeMonitor, execMachine, liftAdversary, Machine.liftRight,
-      corruptRouter, dummyAdversary, spoofableAuth, Machine.comp, Machine.id,
-      IdealFunctionality.toProtocol]
-    simp only [pure_bind]
-  have h1 : (M.handle (.inr (.inr (SpoofBackdoor.inject [true])))).run
-      { mach := (PUnit.unit, ({} : AuthSlot)) } =
+  have hinit : M.init = pure s0 := by
+    uc_norm [M, s0, channelForgeMonitor,
+      execMachine_ideal_init_of_pure_pair spoofableAuth (dummyAdversary 2 _ _) κ ∅
+        (sA := PUnit.unit) (sF := ({} : AuthSlot)) rfl rfl]
+  have h1 : (M.handle (.inr (.inr (SpoofBackdoor.inject [true])))).run s0 =
       pure (.inr (), { mach := (PUnit.unit, finalSlot), sent := [], forged := false }) := by
-    dsimp only [M, channelForgeMonitor, StateT.run_mk]
-    erw [execMachine_handle_inr]
-    uc_norm [dummyAdversary, Machine.id, StateT.run_lift, liftNet, Machine.liftRightProgram,
-      OracleComp.interpret_map, OracleComp.interpret_query, OracleComp.sumHandler,
-      corruptRouter_handle_inr_inr, IdealFunctionality.toProtocol, spoofableAuth]
+    uc_norm [M, s0, channelForgeMonitor, StateT.run_mk,
+      execMachine_dummy_handle_inr_inr_of_pure spoofableAuth κ ∅ (.inject [true])
+        (PUnit.unit, ({} : AuthSlot)) (r := ()) (s' := finalSlot) rfl]
   have h2 : (M.handle (.inl (1, .recv))).run
       { mach := (PUnit.unit, finalSlot), sent := [], forged := false } =
       pure (some [true], { mach := (PUnit.unit, finalSlot), sent := [], forged := true }) := by
-    dsimp only [M, channelForgeMonitor, StateT.run_mk]
-    erw [execMachine_handle_inl_of_notMem spoofableAuth.toProtocol (dummyAdversary 2 _ _) κ ∅
-      (Finset.notMem_empty 1) .recv (PUnit.unit, finalSlot)]
-    uc_norm [IdealFunctionality.toProtocol, spoofableAuth, AuthSlot.read, finalSlot]
+    uc_norm [M, channelForgeMonitor, StateT.run_mk,
+      execMachine_ideal_handle_inl_of_pure spoofableAuth (dummyAdversary 2 _ _) κ ∅
+        (Finset.notMem_empty 1) .recv (PUnit.unit, finalSlot)
+        (r := some [true]) (s' := finalSlot) rfl]
   dsimp only [channelForgeGame]
   change (M.init.eval.bind fun st₀ =>
     closeEval (M.runFrom (authSpoofAttack κ z) st₀)).map (fun (_, st) => st.forged) =
     PMF.pure true
-  rw [hinit]
-  uc_norm [authSpoofAttack, queryParty, queryAdv]
-  erw [h1]
-  uc_norm
-  erw [h2]
-  uc_norm
+  uc_norm [authSpoofAttack, queryParty, queryAdv, hinit, h1, h2]
 
 end Cslib.Crypto.Protocols.UC

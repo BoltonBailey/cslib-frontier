@@ -60,22 +60,6 @@ open scoped NNReal ENNReal
 
 /-! ### Exact `1×` TV transfer across CRS samplers -/
 
-private theorem execMachine_fcrs_handle_eq {n : ℕ} {CRS AdvQ AdvR : Type}
-    (sample₁ sample₂ : ℕ → ProbComp CRS)
-    (A : ExecAdversary n Unit CRS Unit CRS AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin n)) (q : (Fin n × Unit) ⊕ AdvQ)
-    (st : (liftAdversary (A κ C)).State × CRS) :
-    Machine.closeEval (((execMachine (fcrs n sample₁).toProtocol A κ C).handle q).run st) =
-      Machine.closeEval (((execMachine (fcrs n sample₂).toProtocol A κ C).handle q).run st) := by
-  rcases q with ⟨i, ⟨⟩⟩ | aq
-  · by_cases hi : i ∈ C
-    · rw [execMachine_handle_inl_of_mem (fcrs n sample₁).toProtocol A κ C hi,
-        execMachine_handle_inl_of_mem (fcrs n sample₂).toProtocol A κ C hi]
-      rfl
-    · erw [execMachine_handle_inl_of_notMem _ _ κ C hi]
-      rfl
-  · erw [execMachine_handle_inr, Machine.closeEval_map]
-
 /-- Exact `1×` total-variation transfer: replacing `sample₁` by `sample₂` within `CloseTo`
 distance `ε` changes the execution distinguishing advantage by at most `ε` for every adversary,
 corruption set, environment, and auxiliary word. -/
@@ -86,29 +70,21 @@ theorem advantage_fcrs_le_of_closeTo {n : ℕ} {CRS AdvQ AdvR : Type}
     (hclose : CloseTo (sample₁ κ).eval (sample₂ κ).eval ε) :
     Game.advantage (exec (fcrs n sample₁).toProtocol A C Z κ z).eval
       (exec (fcrs n sample₂).toProtocol A C Z κ z).eval ≤ ε := by
-  refine Game.closeTo_iff_advantage_le.mp ?_
-  refine Machine.closeTo_eval_run
+  refine Game.closeTo_iff_advantage_le.mp <| Machine.closeTo_eval_run
     (execMachine (fcrs n sample₁).toProtocol A κ C)
     (execMachine (fcrs n sample₂).toProtocol A κ C)
-    Eq (fun _ => 0) (ε : ℝ≥0∞) (Z κ z) ?_ ?_
+    Eq (fun _ => 0) (ε : ℝ≥0∞) (Z κ z) ?_ fun q s₁ s₂ k₁ k₂ hR hk => ?_
   · intro k₁ k₂ hk
-    have hk' : ∀ (u : (liftAdversary (A κ C)).State) (crs : CRS),
-        CloseTo (k₁ (u, crs)) (k₂ (u, crs)) 0 :=
-      fun u crs => hk (u, crs) (u, crs) rfl
-    have hinit : ∀ (s : ℕ → ProbComp CRS)
-        (k : (liftAdversary (A κ C)).State × CRS → PMF Bool),
+    have hinit (s : ℕ → ProbComp CRS) (k : (liftAdversary (A κ C)).State × CRS → PMF Bool) :
         (execMachine (fcrs n s).toProtocol A κ C).init.eval.bind k =
           (s κ).eval.bind fun crs => ((liftAdversary (A κ C)).init).eval.bind fun u =>
             k (u, crs) := by
-      intro s k
       uc_norm [execMachine, Machine.comp, corruptRouter, IdealFunctionality.toProtocol, fcrs]
     rw [hinit sample₁ k₁, hinit sample₂ k₂]
-    exact (hclose.bind (ν := (sample₂ κ).eval)
-      fun crs _ => CloseTo.bind_right ((liftAdversary (A κ C)).init).eval
-        fun u _ => hk' u crs).mono (by simp)
-  · intro q s₁ s₂ k₁ k₂ hR hk
-    subst hR
-    rw [execMachine_fcrs_handle_eq sample₁ sample₂ A κ C q s₁]
+    exact (hclose.bind (ν := (sample₂ κ).eval) fun crs _ =>
+      CloseTo.bind_right ((liftAdversary (A κ C)).init).eval fun u _ =>
+        hk (u, crs) (u, crs) rfl).mono (by simp)
+  · subst hR
     exact CloseTo.bind_right _ fun ⟨r, st'⟩ _ => hk r st' st' rfl
 
 /-- Asymptotic `UC.Computational.Close` transfer across `fcrs` samplers within negligible total
@@ -120,14 +96,12 @@ theorem fcrs_close_of_closeTo {n : ℕ} {CRS AdvQ AdvR : Type}
     (A : ExecAdversary n Unit CRS Unit CRS AdvQ AdvR) (C : Finset (Fin n))
     (Z : Environment n Unit CRS AdvQ AdvR) :
     Computational.Close (exec (fcrs n sample₁).toProtocol A C Z)
-      (exec (fcrs n sample₂).toProtocol A C Z) := by
-  intro draw _
-  refine negligible_of_le hneg fun κ => ?_
-  dsimp only [Computational.sampled]
-  exact Game.advantage_bind_le_nnreal (draw κ).eval
-    (fun z => (exec (fcrs n sample₁).toProtocol A C Z κ z).eval)
-    (fun z => (exec (fcrs n sample₂).toProtocol A C Z κ z).eval)
-    (fun z => advantage_fcrs_le_of_closeTo A C Z κ z (hclose κ))
+      (exec (fcrs n sample₂).toProtocol A C Z) :=
+  fun draw _ => negligible_of_le hneg fun κ =>
+    Game.advantage_bind_le_nnreal (draw κ).eval
+      (fun z => (exec (fcrs n sample₁).toProtocol A C Z κ z).eval)
+      (fun z => (exec (fcrs n sample₂).toProtocol A C Z κ z).eval)
+      (fun z => advantage_fcrs_le_of_closeTo A C Z κ z (hclose κ))
 
 /-! ### `1`-query backdoor distinguisher and evaluation -/
 
@@ -143,15 +117,9 @@ theorem fcrs_close_of_closeTo {n : ℕ} {CRS AdvQ AdvR : Type}
 /-- `crsDistinguishEnv` makes at most `1` oracle query per execution for any word `z`. -/
 theorem crsDistinguishEnv_isQueryBounded {n : ℕ} {CRS : Type}
     (pred : ℕ → CRS → Bool) (κ : ℕ) (z : List Bool) :
-    (crsDistinguishEnv (n := n) pred κ z).IsQueryBounded 1 := by
-  dsimp only [crsDistinguishEnv, queryAdv]
-  have hq : (ProbOracleComp.query (spec := execSpec n Unit CRS (RoutedNetQ n Unit Unit)
-      (RoutedNetR CRS CRS))
-      (.inr (.inr () : RoutedNetQ n Unit Unit))).IsQueryBounded 1 :=
-    OracleComp.IsCostBounded.query _
-  have hb : (crsDistinguishEnv (n := n) pred κ z).IsQueryBounded (1 + 0) :=
-    hq.bind fun r => by rcases r with _ | _ <;> exact OracleComp.IsCostBounded.pure _ 0
-  exact hb.mono (by decide)
+    (crsDistinguishEnv (n := n) pred κ z).IsQueryBounded 1 :=
+  (OracleComp.IsCostBounded.query (spec := probOracleSpec _) _).bind (m := 0) fun r => by
+    rcases r with _ | _ <;> exact .pure _ 0
 
 /-- Executing `crsDistinguishEnv pred` against `fcrs n sample` and `dummyAdversary` reduces
 directly via `exec_dummyAdversary` to mapping `pred κ` over `(sample κ).eval`. -/

@@ -1378,6 +1378,7 @@ public import CslibFrontier.Algorithms.ExactTriangle.Weights
 public import CslibFrontier.Algorithms.LinearAlgebra.DescriptorCertificate
 public import CslibFrontier.Computability.Kolmogorov.ChaitinOmega.Randomness
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.VOPRF
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 public import CslibFrontier.Computability.WordRAM.Turing.UniformStep
 public import CslibFrontier.Foundations.Algebra.Homological.SnakeFiveNineLongExactSchanuelAndHilbertSyzygy.Schanuel
 public import CslibFrontier.Foundations.Combinatorics.Additive.BalogSzemerediGowers
@@ -4350,6 +4351,7 @@ public import CslibFrontier.Computability.WordRAM.Randomized.Threshold
 public import CslibFrontier.Foundations.Algebra.Covering.Gauge
 public import CslibFrontier.Crypto.Computational.ZeroKnowledge
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+public import CslibFrontier.Crypto.Game.ZeroError
 public import CslibFrontier.Foundations.LinearAlgebra.UnitarySpectrum
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.Bounded
 public import CslibFrontier.Computability.Distributed.ByzantineGraph.PurifiedOM

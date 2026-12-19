@@ -10,7 +10,10 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousChannel
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.ZeroError
+import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete UC security and deanonymization breaks for anonymous channels
@@ -89,34 +92,6 @@ structure AnonExecInstance (n : ℕ) (AdvQ AdvR α : Type) where
   /-- Auxiliary input string supplied to the environment. -/
   aux : List Bool
 
-private def anonNetMachine {n : ℕ} {reqDom repDom : ℕ → List Bool → Bool} (κ : ℕ)
-    (C : Finset (Fin (n + 1))) :
-    Machine OracleSpec.empty
-      (netSpec (RoutedNetQ (n + 1) AnonInput AnonBackQ) (RoutedNetR AnonOutput AnonBackR)) where
-  State := AnonState n
-  init := pure { secParam := κ }
-  handle q s :=
-    ((corruptRouter C ((fanon n reqDom repDom).toProtocol κ C)).handle (.inr q)).run s
-
-private theorem corruptRouter_fanon_runFrom_liftNet {n : ℕ}
-    {reqDom repDom : ℕ → List Bool → Bool} {α : Type} (κ : ℕ) (C : Finset (Fin (n + 1)))
-    (prog : ProbOracleComp
-      (netSpec (RoutedNetQ (n + 1) AnonInput AnonBackQ) (RoutedNetR AnonOutput AnonBackR)) α)
-    (s : AnonState n) :
-    (corruptRouter C ((fanon n reqDom repDom).toProtocol κ C)).runFrom (liftNet prog) s =
-      (anonNetMachine (reqDom := reqDom) (repDom := repDom) κ C).runFrom prog s := by
-  let P := corruptRouter C ((fanon n reqDom repDom).toProtocol κ C)
-  let N := anonNetMachine (reqDom := reqDom) (repDom := repDom) κ C
-  have hid : ∀ q s', (P.handle (.inr q)).run s' =
-      Prod.map _root_.id _root_.id <$> (N.handle q).run s' := fun q s' => by
-    dsimp only [N, anonNetMachine]
-    rw [Prod.map_id]
-    exact (id_map' _).symm
-  have hlift := runFrom_liftNet_map_state P N _root_.id hid prog s
-  change P.runFrom (liftNet prog) s = _root_.id <$> N.runFrom prog s at hlift
-  erw [id_map'] at hlift
-  exact hlift
-
 /-! ### Client-permutation games and sender anonymity for `fanon` -/
 
 section SenderAnonymity
@@ -157,29 +132,6 @@ theorem exec_fanon_anonPermuteEnv_eq
   · dsimp only [fanon, StateT.run]
     rw [fanonOnBackdoor_mapClients σ q s, map_pure]
 
-private theorem fanon_toProtocol_handle_inl
-    {reqDom repDom : ℕ → List Bool → Bool} (κ : ℕ) (C : Finset (Fin (n + 1)))
-    (i : Fin (n + 1)) (x : AnonInput) (s : AnonState n) :
-    (((fanon n reqDom repDom).toProtocol κ C).handle (.inl (i, x))).run s =
-      pure (fanonOnInput reqDom repDom i x s) :=
-  ProbOracleComp.sample_pure _
-
-private theorem fanon_toProtocol_handle_inr
-    {reqDom repDom : ℕ → List Bool → Bool} (κ : ℕ) (C : Finset (Fin (n + 1)))
-    (bq : AnonBackQ) (s : AnonState n) :
-    (((fanon n reqDom repDom).toProtocol κ C).handle (.inr bq)).run s =
-      pure (fanonOnBackdoor bq s) :=
-  ProbOracleComp.sample_pure _
-
-private theorem execMachine_fanon_init
-    (reqDom repDom : ℕ → List Bool → Bool)
-    (A : ExecAdversary (n + 1) AnonInput AnonOutput AnonBackQ AnonBackR AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin (n + 1))) :
-    (execMachine (fanon n reqDom repDom).toProtocol A κ C).init =
-      (fun sA => (sA, ({ secParam := κ } : AnonState n))) <$> (A κ C).init := by
-  simp [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-    IdealFunctionality.toProtocol, fanon, bind_pure_comp]
-
 /-- Concrete UC sender-anonymity bound for `fanon`: for any client permutation `σ` fixing the
 issuer `0` and all corrupted parties `C`, permuting client queries has distinguishing advantage `0`
 under arbitrary concrete resource predicates `Within`. -/
@@ -192,10 +144,10 @@ theorem fanon_senderAnonymity_indistinguishableWithin
     IndistinguishableWithin
       (anonPermutedExecGame (fanon n reqDom repDom) σ C)
       (anonExecGame (fanon n reqDom repDom) C)
-      Within (fun _ _ => 0) := by
-  intro κ _ cfg _
-  simp [anonPermutedExecGame, anonExecGame,
-    exec_fanon_anonPermuteEnv_eq reqDom repDom cfg.adv C σ h0 hfix cfg.env κ cfg.aux]
+      Within (fun _ _ => 0) :=
+  Game.indistinguishableWithin_zero_of_eq fun κ _ cfg _ =>
+    congrArg ProbComp.eval
+      (exec_fanon_anonPermuteEnv_eq reqDom repDom cfg.adv C σ h0 hfix cfg.env κ cfg.aux)
 
 /-- Concrete UC sender-unlinkability specialization for any two honest clients `c₁ ≠ 0` and
 `c₂ ≠ 0` (`c₁ ∉ C`, `c₂ ∉ C`): swapping `c₁` and `c₂` yields exact distinguishing advantage `0`. -/
@@ -207,14 +159,11 @@ theorem fanon_honestClientSwap_indistinguishableWithin
     IndistinguishableWithin
       (anonPermutedExecGame (fanon n reqDom repDom) (Equiv.swap c₁ c₂) C)
       (anonExecGame (fanon n reqDom repDom) C)
-      Within (fun _ _ => 0) := by
-  refine fanon_senderAnonymity_indistinguishableWithin reqDom repDom C (Equiv.swap c₁ c₂) ?_ ?_
+      Within (fun _ _ => 0) :=
+  fanon_senderAnonymity_indistinguishableWithin reqDom repDom C (Equiv.swap c₁ c₂)
+    (Equiv.swap_apply_of_ne_of_ne hc₁0.symm hc₂0.symm)
+    (fun _ hi => Equiv.swap_apply_of_ne_of_ne (fun h => hc₁C (h ▸ hi)) (fun h => hc₂C (h ▸ hi)))
     Within
-  · exact Equiv.swap_apply_of_ne_of_ne hc₁0.symm hc₂0.symm
-  · intro i hi
-    have h1 : i ≠ c₁ := fun h => hc₁C (h ▸ hi)
-    have h2 : i ≠ c₂ := fun h => hc₂C (h ▸ hi)
-    exact Equiv.swap_apply_of_ne_of_ne h1 h2
 
 end SenderAnonymity
 
@@ -224,212 +173,37 @@ section Integrity
 
 variable {n : ℕ} {AdvQ AdvR : Type}
 
-private theorem mem_support_corruptRouter_fanon_inr
-    {reqDom repDom : ℕ → List Bool → Bool}
-    (κ : ℕ) (C : Finset (Fin (n + 1))) (P : AnonState n → Prop)
-    (hcorrupt : ∀ i x s, i ∈ C → P s → P (fanonOnInput reqDom repDom i x s).2)
-    (hback : ∀ bq s, P s → P (fanonOnBackdoor bq s).2)
-    (q : RoutedNetQ (n + 1) AnonInput AnonBackQ) (s' : AnonState n) (hps' : P s')
-    {y : RoutedNetR AnonOutput AnonBackR × AnonState n}
-    (hy : y ∈ (Machine.closeEval (((corruptRouter C
-      ((fanon n reqDom repDom).toProtocol κ C)).handle (.inr q)).run s')).support) :
-    P y.2 := by
-  rcases q with ⟨j, yj⟩ | bq
-  · by_cases hj : j ∈ C
-    · erw [corruptRouter_handle_inr_inl_of_mem C _ hj, StateT.run_map,
-        Machine.mem_support_closeEval_map] at hy
-      obtain ⟨z, hz, rfl⟩ := hy
-      erw [fanon_toProtocol_handle_inl, Machine.mem_support_closeEval_pure] at hz
-      subst hz
-      exact hcorrupt j yj s' hj hps'
-    · erw [corruptRouter_handle_inr_inl_of_notMem C _ hj, StateT.run_pure,
-        Machine.mem_support_closeEval_pure] at hy
-      subst hy
-      exact hps'
-  · erw [corruptRouter_handle_inr_inr, StateT.run_map, Machine.mem_support_closeEval_map] at hy
-    obtain ⟨z, hz, rfl⟩ := hy
-    erw [fanon_toProtocol_handle_inr, Machine.mem_support_closeEval_pure] at hz
-    subst hz
-    exact hback bq s' hps'
-
-private theorem anon_corruptRouter_liftNet_preserves
-    {reqDom repDom : ℕ → List Bool → Bool} {α : Type}
-    (κ : ℕ) (C : Finset (Fin (n + 1))) (P : AnonState n → Prop)
-    (hcorrupt : ∀ i x s, i ∈ C → P s → P (fanonOnInput reqDom repDom i x s).2)
-    (hback : ∀ bq s, P s → P (fanonOnBackdoor bq s).2)
-    (prog : ProbOracleComp
-      (netSpec (RoutedNetQ (n + 1) AnonInput AnonBackQ) (RoutedNetR AnonOutput AnonBackR)) α)
-    (s : AnonState n) (hs : P s)
-    {x : α × AnonState n}
-    (hx : x ∈ (Machine.closeEval
-      ((corruptRouter C ((fanon n reqDom repDom).toProtocol κ C)).runFrom
-        (liftNet prog) s)).support) :
-    P x.2 := by
-  rw [corruptRouter_fanon_runFrom_liftNet] at hx
-  let N := anonNetMachine (reqDom := reqDom) (repDom := repDom) κ C
-  let R : AnonState n → AnonState n → Prop := fun a b => P a → P b
-  have hrun := Machine.mem_support_closeEval_runFrom_invariant N (fun _ => True) R
-    (fun _ h => h) (fun h₁ h₂ hp => h₂ (h₁ hp)) prog
-    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) _) s hx
-    (fun q s' y _ hy hps' =>
-      mem_support_corruptRouter_fanon_inr κ C P hcorrupt hback q s' hps' hy)
-  exact hrun hs
-
-private theorem anon_execMachine_runFrom_preserves
-    {reqDom repDom : ℕ → List Bool → Bool} {α : Type}
-    (A : ExecAdversary (n + 1) AnonInput AnonOutput AnonBackQ AnonBackR AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin (n + 1)))
-    (Inv : (Fin (n + 1) × AnonInput) ⊕ AdvQ → Prop) (P : AnonState n → Prop)
-    (hstepIn : ∀ i x s, Inv (.inl (i, x)) → i ∉ C → P s →
-      P (fanonOnInput reqDom repDom i x s).2)
-    (hcorrupt : ∀ i x s, i ∈ C → P s → P (fanonOnInput reqDom repDom i x s).2)
-    (hback : ∀ bq s, P s → P (fanonOnBackdoor bq s).2)
-    (prog : ProbOracleComp (execSpec (n + 1) AnonInput AnonOutput AdvQ AdvR) α)
-    (hinv : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) Inv) prog)
-    (sA : (A κ C).State) (sF : AnonState n) (hs : P sF)
-    {x : α × (execMachine (fanon n reqDom repDom).toProtocol A κ C).State}
-    (hx : x ∈ (Machine.closeEval
-      ((execMachine (fanon n reqDom repDom).toProtocol A κ C).runFrom prog (sA, sF))).support) :
-    P x.2.2 := by
-  let M := execMachine (fanon n reqDom repDom).toProtocol A κ C
-  let R : M.State → M.State → Prop := fun a b => P a.2 → P b.2
-  have hrun := Machine.mem_support_closeEval_runFrom_invariant M Inv R
-    (fun _ h => h) (fun h₁ h₂ hp => h₂ (h₁ hp)) prog hinv (sA, sF) hx ?_
-  · exact hrun hs
-  · intro q ⟨sA', sF'⟩ y hq hy hps'
-    rcases q with ⟨i, xi⟩ | a
-    · by_cases hi : i ∈ C
-      · simp only [M, execMachine_handle_inl_of_mem _ A κ C hi] at hy
-        erw [StateT.run_pure, Machine.mem_support_closeEval_pure] at hy
-        subst hy
-        exact hps'
-      · erw [execMachine_handle_inl_of_notMem _ A κ C hi, fanon_toProtocol_handle_inl,
-          map_pure, Machine.mem_support_closeEval_pure] at hy
-        subst hy
-        exact hstepIn i xi sF' hq hi hps'
-    · erw [execMachine_handle_inr] at hy
-      rw [Machine.mem_support_closeEval_map] at hy
-      obtain ⟨z, hz, hzy⟩ := hy
-      have hz' := anon_corruptRouter_liftNet_preserves κ C P hcorrupt hback _ sF' hps' hz
-      rw [← hzy]
-      exact hz'
-
-private theorem anon_exec_succ_zero_of_support
-    {reqDom repDom : ℕ → List Bool → Bool}
-    (A : ExecAdversary (n + 1) AnonInput AnonOutput AnonBackQ AnonBackR AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin (n + 1)))
-    (prog : ProbOracleComp (execSpec (n + 1) AnonInput AnonOutput AdvQ AdvR) Bool)
-    (hsupp : ∀ sA : (A κ C).State, ∀ b,
-      b ∈ (Machine.closeEval (Prod.fst <$>
-        (execMachine (fanon n reqDom repDom).toProtocol A κ C).runFrom
-          prog (sA, { secParam := κ }))).support →
-        b = false) :
-    succProbability (exec (fanon n reqDom repDom).toProtocol A C (fun _ _ => prog) κ []).eval =
-      0 := by
-  let M := execMachine (fanon n reqDom repDom).toProtocol A κ C
-  rw [Game.succProbability_eq_iff_apply_true_eq, ENNReal.coe_zero]
-  by_contra hne
-  have hmem : true ∈ (Machine.closeEval (ProbOracleComp.sample M.init >>= fun st =>
-      Prod.fst <$> M.runFrom prog st)).support := by
-    rw [PMF.mem_support_iff]
-    exact hne
-  erw [show M.init = (fun sA => (sA, ({ secParam := κ } : AnonState n))) <$> (A κ C).init from
-    execMachine_fanon_init reqDom repDom A κ C] at hmem
-  erw [ProbOracleComp.sample_map, bind_map_left, Machine.mem_support_closeEval_bind] at hmem
-  obtain ⟨sA, _, hb⟩ := hmem
-  have hfalse := hsupp sA true hb
-  cases hfalse
-
-private theorem anon_bind_pollReply_support
-    {reqDom repDom : ℕ → List Bool → Bool} {α : Type}
-    (A : ExecAdversary (n + 1) AnonInput AnonOutput AnonBackQ AnonBackR AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin (n + 1)))
-    (prog₁ : ProbOracleComp (execSpec (n + 1) AnonInput AnonOutput AdvQ AdvR) α)
-    (target : α → Fin (n + 1) × ℕ) (pred : Option AnonOutput → Bool)
-    (sA : (A κ C).State) (sF : AnonState n) {b : Bool}
-    (hb : b ∈ (Machine.closeEval (Prod.fst <$>
-      (execMachine (fanon n reqDom repDom).toProtocol A κ C).runFrom (do
-        let a ← prog₁
-        let out ← queryParty (target a).1 (.pollReply (target a).2)
-        pure (pred out)) (sA, sF))).support) :
-    ∃ (a : α) (st₁ : (execMachine (fanon n reqDom repDom).toProtocol A κ C).State),
-      (a, st₁) ∈ (Machine.closeEval
-        ((execMachine (fanon n reqDom repDom).toProtocol A κ C).runFrom prog₁ (sA, sF))).support ∧
-      ((target a).1 ∈ C ∧ b = pred none ∨
-        (target a).1 ∉ C ∧ b = pred (fanonOnInput reqDom repDom (target a).1
-          (.pollReply (target a).2) st₁.2).1) := by
-  let M := execMachine (fanon n reqDom repDom).toProtocol A κ C
-  rw [Machine.mem_support_closeEval_map] at hb
-  obtain ⟨⟨res, st⟩, hst, rfl⟩ := hb
-  erw [Machine.runFrom_bind] at hst
-  rw [Machine.mem_support_closeEval_bind] at hst
-  obtain ⟨⟨a, st₁⟩, h₁, h₂⟩ := hst
-  erw [Machine.runFrom_bind] at h₂
-  rw [Machine.mem_support_closeEval_bind] at h₂
-  obtain ⟨⟨out, st₂⟩, hout, hfin⟩ := h₂
-  erw [Machine.runFrom_pure] at hfin
-  rw [Machine.mem_support_closeEval_pure] at hfin
-  obtain ⟨rfl, _⟩ := Prod.mk.inj hfin
-  refine ⟨a, st₁, h₁, ?_⟩
-  by_cases hcC : (target a).1 ∈ C
-  · left
-    refine ⟨hcC, ?_⟩
-    simp only [queryParty, Machine.runFrom_query, execMachine_handle_inl_of_mem _ A κ C hcC]
-      at hout
-    erw [StateT.run_pure, Machine.mem_support_closeEval_pure] at hout
-    exact congrArg pred (congrArg Prod.fst hout)
-  · right
-    refine ⟨hcC, ?_⟩
-    erw [Machine.runFrom_query, execMachine_handle_inl_of_notMem _ A κ C hcC,
-      fanon_toProtocol_handle_inl, map_pure, Machine.mem_support_closeEval_pure] at hout
-    exact congrArg pred (congrArg Prod.fst hout)
-
 private def AnonRepliesSatisfy {n : ℕ} (Allowed : ℕ → List Bool → Prop) (s : AnonState n) :
     Prop :=
   ∀ h e, s.entries[h]? = some e → ∀ rep, e.reply = some rep → Allowed h rep
 
 private theorem anonRepliesSatisfy_set_at {Allowed : ℕ → List Bool → Prop}
     {s : AnonState n} {h : ℕ} {e₀ upd : AnonEntry n}
-    (hget : s.entries[h]? = some e₀) (hrep_upd : upd.reply = e₀.reply)
+    (hget : s.entries[h]? = some e₀) (hupd : ∀ rep, upd.reply = some rep → Allowed h rep)
     (hs : AnonRepliesSatisfy Allowed s) :
     AnonRepliesSatisfy Allowed { s with entries := s.entries.set h upd } := by
   intro h' e he rep hrep
   by_cases hh : h = h'
   · subst hh
     rw [List.getElem?_set_self (List.getElem?_eq_some_iff.mp hget).1] at he
-    cases he
-    exact hs h e₀ hget rep (hrep_upd ▸ hrep)
+    exact hupd rep ((Option.some.inj he) ▸ hrep)
   · rw [List.getElem?_set_ne (by omega)] at he
     exact hs h' e he rep hrep
-
-private theorem anonRepliesSatisfy_deliver_flag {Allowed : ℕ → List Bool → Prop}
-    {s : AnonState n} (h : ℕ) (cond : AnonEntry n → Bool) (upd : AnonEntry n → AnonEntry n)
-    (hrep_upd : ∀ e₀, (upd e₀).reply = e₀.reply)
-    (hs : AnonRepliesSatisfy Allowed s) :
-    AnonRepliesSatisfy Allowed
-      (match s.entries[h]? with
-        | some e₀ => if cond e₀ then (AnonBackR.ack, { s with entries := s.entries.set h (upd e₀) })
-          else (AnonBackR.ack, s)
-        | none => (AnonBackR.ack, s)).2 := by
-  cases hget : s.entries[h]? with
-  | none => exact hs
-  | some e₀ =>
-    dsimp only
-    split_ifs
-    · exact anonRepliesSatisfy_set_at hget (hrep_upd e₀) hs
-    · exact hs
 
 private theorem anonRepliesSatisfy_of_onBackdoor {Allowed : ℕ → List Bool → Prop}
     {bq : AnonBackQ} {s : AnonState n} (hs : AnonRepliesSatisfy Allowed s) :
     AnonRepliesSatisfy Allowed (fanonOnBackdoor bq s).2 := by
   cases bq with
   | poll => exact hs
-  | deliverReq h =>
-    exact anonRepliesSatisfy_deliver_flag h (fun e => !e.reqDelivered)
-      (fun e => { e with reqDelivered := true }) (fun _ => rfl) hs
-  | deliverReply h =>
-    exact anonRepliesSatisfy_deliver_flag h (fun e => e.reply.isSome && !e.replyDelivered)
-      (fun e => { e with replyDelivered := true }) (fun _ => rfl) hs
+  | deliverReq h | deliverReply h =>
+    dsimp only [fanonOnBackdoor]
+    cases hget : s.entries[h]? with
+    | none => exact hs
+    | some e₀ =>
+      dsimp only
+      split_ifs
+      · exact anonRepliesSatisfy_set_at hget (hs h e₀ hget) hs
+      · exact hs
 
 private theorem anonRepliesSatisfy_of_onInput {Allowed : ℕ → List Bool → Prop}
     {reqDom repDom : ℕ → List Bool → Bool} {i : Fin (n + 1)} {x : AnonInput} {s : AnonState n}
@@ -444,33 +218,24 @@ private theorem anonRepliesSatisfy_of_onInput {Allowed : ℕ → List Bool → P
       dsimp only [fanonOnInput]
       cases s.nextDeliveredReq <;> exact hs
     | sendReply h rep' =>
-      intro h' e he rep hrep
-      dsimp only [fanonOnInput] at he
-      by_cases hdom : repDom s.secParam rep' = true
-      · simp only [hdom, ↓reduceIte] at he
-        cases hget : s.entries[h]? with
-        | none => exact hs h' e (by simpa [hget] using he) rep hrep
+      dsimp only [fanonOnInput]
+      simp only [↓reduceIte]
+      split_ifs
+      · cases hget : s.entries[h]? with
+        | none => exact hs
         | some e₀ =>
-          simp only [hget] at he
-          by_cases hcond : (e₀.reqDelivered && !e₀.reply.isSome) = true
-          · simp only [hcond, ↓reduceIte] at he
-            by_cases hh : h = h'
-            · subst hh
-              rw [List.getElem?_set_self (List.getElem?_eq_some_iff.mp hget).1] at he
-              cases he
-              exact (Option.some.inj hrep).symm ▸ hallow rfl h rep' rfl
-            · rw [List.getElem?_set_ne (by omega)] at he
-              exact hs h' e he rep hrep
-          · simp only [hcond, Bool.false_eq_true, ↓reduceIte] at he
-            exact hs h' e he rep hrep
-      · exact hs h' e (by simpa [hdom] using he) rep hrep
+          dsimp only
+          split_ifs
+          · exact anonRepliesSatisfy_set_at hget
+              (fun _ hrep => (Option.some.inj hrep).symm ▸ hallow rfl h rep' rfl) hs
+          · exact hs
+      · exact hs
   · cases x with
     | sendReq payload =>
-      intro h' e he rep hrep
-      dsimp only [fanonOnInput] at he
-      simp only [hi0, ↓reduceIte] at he
-      by_cases hdom : reqDom s.secParam payload = true
-      · simp only [hdom, ↓reduceIte] at he
+      dsimp only [fanonOnInput]
+      simp only [hi0, ↓reduceIte]
+      split_ifs
+      · intro h' e he rep hrep
         rcases Nat.lt_trichotomy h' s.entries.length with hlt | rfl | hgt
         · rw [List.getElem?_append_left hlt] at he
           exact hs h' e he rep hrep
@@ -480,35 +245,13 @@ private theorem anonRepliesSatisfy_of_onInput {Allowed : ℕ → List Bool → P
         · rw [List.getElem?_append_right (Nat.le_of_lt hgt),
             List.getElem?_eq_none (by simp; omega)] at he
           cases he
-      · exact hs h' e (by simpa [hdom] using he) rep hrep
+      · exact hs
     | pollReply h'' =>
       dsimp only [fanonOnInput]
       simp only [hi0, ↓reduceIte]
       cases s.entries[h'']? <;> dsimp only <;> try split_ifs
       all_goals exact hs
-    | pollReq => simpa [fanonOnInput, hi0] using hs
-    | sendReply _ _ => simpa [fanonOnInput, hi0] using hs
-
-private theorem anon_exec_runFrom_repliesSatisfy
-    {reqDom repDom : ℕ → List Bool → Bool} {α : Type}
-    (A : ExecAdversary (n + 1) AnonInput AnonOutput AnonBackQ AnonBackR AdvQ AdvR)
-    (κ : ℕ) (C : Finset (Fin (n + 1))) (h0C : 0 ∉ C)
-    (Inv : (Fin (n + 1) × AnonInput) ⊕ AdvQ → Prop) (Allowed : ℕ → List Bool → Prop)
-    (hallow : ∀ x h rep, Inv (.inl (0, x)) → x = .sendReply h rep → Allowed h rep)
-    (prog : ProbOracleComp (execSpec (n + 1) AnonInput AnonOutput AdvQ AdvR) α)
-    (hinv : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) Inv) prog)
-    (sA : (A κ C).State)
-    {x : α × (execMachine (fanon n reqDom repDom).toProtocol A κ C).State}
-    (hx : x ∈ (Machine.closeEval
-      ((execMachine (fanon n reqDom repDom).toProtocol A κ C).runFrom prog
-        (sA, { secParam := κ }))).support) :
-    AnonRepliesSatisfy Allowed x.2.2 :=
-  anon_execMachine_runFrom_preserves A κ C Inv (AnonRepliesSatisfy Allowed)
-    (fun i x _ hq _ hs => anonRepliesSatisfy_of_onInput (fun hi h rep hx' => by
-      subst hi; exact hallow x h rep hq hx') hs)
-    (fun i x _ hi hs => anonRepliesSatisfy_of_onInput (fun h0 _ _ _ => absurd (h0 ▸ hi) h0C) hs)
-    (fun _ _ hs => anonRepliesSatisfy_of_onBackdoor hs) prog hinv sA { secParam := κ }
-    (fun _ _ he => absurd he (by simp)) hx
+    | pollReq | sendReply _ _ => simpa [fanonOnInput, hi0] using hs
 
 private theorem fanonOnInput_pollReply_eq_reply
     {reqDom repDom : ℕ → List Bool → Bool} {i : Fin (n + 1)} {h : ℕ}
@@ -522,15 +265,65 @@ private theorem fanonOnInput_pollReply_eq_reply
     | none => simp [hget] at hrep
     | some e =>
       simp only [hget] at hrep
-      by_cases hcond : (e.client == i && e.replyDelivered) = true
-      · simp only [hcond, ↓reduceIte] at hrep
-        cases hre : e.reply with
-        | none => simp [hre] at hrep
-        | some r =>
-          simp only [hre, Option.map_some, Option.some.injEq, AnonOutput.reply.injEq] at hrep
-          subst hrep
-          exact ⟨e, by simp, hre⟩
-      · simp [hcond] at hrep
+      split_ifs at hrep
+      cases hre : e.reply with
+      | none => simp [hre] at hrep
+      | some r =>
+        simp only [hre, Option.map_some, Option.some.injEq, AnonOutput.reply.injEq] at hrep
+        exact ⟨e, rfl, hrep ▸ hre⟩
+
+private theorem fanon_pollReply_succWithin_of_allowed {α : Type} {Resource : Type*}
+    {reqDom repDom : ℕ → List Bool → Bool} {C : Finset (Fin (n + 1))} (h0C : 0 ∉ C)
+    (Inv : (Fin (n + 1) × AnonInput) ⊕ AdvQ → Prop) (Allowed : ℕ → List Bool → Prop)
+    (target : α → Fin (n + 1) × ℕ) (pred : Option AnonOutput → Bool)
+    (hpred_none : pred none = false)
+    (hpred_nonreply : ∀ o, (∀ rep, o ≠ .reply rep) → pred (some o) = false)
+    (hpred_allowed : ∀ a rep, Allowed (target a).2 rep → pred (some (.reply rep)) = false)
+    (hallow : ∀ x h rep, Inv (.inl (0, x)) → x = .sendReply h rep → Allowed h rep)
+    {Within : ℕ → Resource → AnonExecInstance n AdvQ AdvR α → Prop}
+    (hinvW : ∀ κ r cfg, Within κ r cfg →
+      OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) Inv) (cfg.env κ cfg.aux)) :
+    SuccWithin (fun cfg κ =>
+      (exec (fanon n reqDom repDom).toProtocol cfg.adv C (fun κ' z' => do
+        let a ← cfg.env κ' z'
+        let out ← queryParty (target a).1 (.pollReply (target a).2)
+        pure (pred out)) κ cfg.aux).eval) Within (fun _ _ => 0) := by
+  refine Game.succWithin_zero_of_support_false fun κ r cfg hw b hb => ?_
+  obtain ⟨st₀, stFin, hst₀, _, hrun⟩ := mem_support_execMachine_run_ideal_of_init_pure rfl hb
+  supp_cases hrun [Machine.runFrom_bind, Machine.closeEval_bind, Machine.runFrom_pure,
+    Machine.closeEval_pure] with ⟨⟨a, st₁⟩, h₁, ⟨out, st₂⟩, hout, rfl, rfl⟩
+  have hrepInv : AnonRepliesSatisfy Allowed st₁.2 :=
+    execMachine_ideal_invariant_of_mem_support_runFrom (fanon n reqDom repDom) cfg.adv κ C Inv
+      (AnonRepliesSatisfy Allowed)
+      (fun i x _ hq _ hs _ hr => by
+        supp_cases hr [fanon, StateT.run]
+        exact anonRepliesSatisfy_of_onInput
+          (fun hi h rep hx => hallow x h rep (hi ▸ hq) hx) hs)
+      (fun i x _ hi hs _ hr => by
+        supp_cases hr [fanon, StateT.run]
+        exact anonRepliesSatisfy_of_onInput (fun h0 _ _ _ => absurd (h0 ▸ hi) h0C) hs)
+      (fun _ _ hs _ hr => by
+        supp_cases hr [fanon, StateT.run]
+        exact anonRepliesSatisfy_of_onBackdoor hs)
+      (cfg.env κ cfg.aux) (hinvW κ r cfg hw)
+      (fun _ _ he => absurd (hst₀ ▸ he) (by simp)) h₁
+  by_cases hcC : (target a).1 ∈ C
+  · obtain ⟨rfl, _⟩ := mem_support_execMachine_queryParty_of_mem hcC hout
+    exact hpred_none
+  · obtain ⟨rfl, _⟩ := mem_support_execMachine_ideal_queryParty_of_pure hcC
+      (r := (fanonOnInput reqDom repDom (target a).1 (.pollReply (target a).2) st₁.2).1)
+      (s' := (fanonOnInput reqDom repDom (target a).1 (.pollReply (target a).2) st₁.2).2)
+      rfl hout
+    change pred (fanonOnInput reqDom repDom (target a).1 (.pollReply (target a).2) st₁.2).1 = false
+    cases hres : (fanonOnInput reqDom repDom (target a).1 (.pollReply (target a).2) st₁.2).1 with
+    | none => exact hpred_none
+    | some o =>
+      cases o with
+      | handle _ => exact hpred_nonreply _ (by simp)
+      | req _ _ => exact hpred_nonreply _ (by simp)
+      | reply rep =>
+        obtain ⟨e, hget, hre⟩ := fanonOnInput_pollReply_eq_reply hres
+        exact hpred_allowed a rep (hrepInv _ e hget rep hre)
 
 /-- Query predicate prohibiting issuer `0` from sending any reply via `.sendReply`. -/
 @[expose] def AnonNoSendReply {n : ℕ} {AdvQ : Type} :
@@ -558,29 +351,11 @@ theorem fanon_unauthReply_succWithin
     (Within : ℕ → Resource → AnonExecInstance n AdvQ AdvR (Fin (n + 1) × ℕ) → Prop)
     (hnoSend : ∀ κ r cfg, Within κ r cfg →
       OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) AnonNoSendReply) (cfg.env κ cfg.aux)) :
-    SuccWithin (anonUnauthReplyGame (fanon n reqDom repDom) C) Within (fun _ _ => 0) := by
-  intro κ r cfg hw
-  have hinv := hnoSend κ r cfg hw
-  refine le_of_eq (anon_exec_succ_zero_of_support cfg.adv κ C _ fun sA b hb => ?_)
-  obtain ⟨⟨c, h⟩, st₁, h₁, hc⟩ := anon_bind_pollReply_support cfg.adv κ C (cfg.env κ cfg.aux)
-    _root_.id (fun out => match out with | some (.reply _) => true | _ => false) sA
-    { secParam := κ } hb
-  have hempty₁ : AnonRepliesSatisfy (fun _ _ => False) st₁.2 :=
-    anon_exec_runFrom_repliesSatisfy cfg.adv κ C h0C AnonNoSendReply (fun _ _ => False)
-      (fun _ _ _ hq hx => by subst hx; exact absurd rfl hq) (cfg.env κ cfg.aux) hinv sA h₁
-  rcases hc with ⟨_, hb'⟩ | ⟨_, hb'⟩
-  · exact hb'
-  · dsimp only [_root_.id] at hb'
-    rw [hb']
-    cases hres : (fanonOnInput reqDom repDom c (.pollReply h) st₁.2).1 with
-    | none => rfl
-    | some o =>
-      cases o with
-      | handle _ => rfl
-      | req _ _ => rfl
-      | reply rep =>
-        obtain ⟨e, hget, hre⟩ := fanonOnInput_pollReply_eq_reply hres
-        exact False.elim (hempty₁ h e hget rep hre)
+    SuccWithin (anonUnauthReplyGame (fanon n reqDom repDom) C) Within (fun _ _ => 0) :=
+  fanon_pollReply_succWithin_of_allowed h0C AnonNoSendReply (fun _ _ => False) _root_.id
+    (fun out => match out with | some (.reply _) => true | _ => false)
+    rfl (fun o ho => by cases o <;> [rfl; rfl; exact (ho _ rfl).elim])
+    (fun _ _ h => h.elim) (fun _ _ _ hq hx => absurd rfl (hx ▸ hq)) hnoSend
 
 /-- Query predicate allowing arbitrary anonymous-channel interactions except that any issuer `0`
 reply at handle `h₀` must equal `rep₀`. -/
@@ -613,30 +388,12 @@ theorem fanon_replyIntegrity_succWithin
       OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) (AnonOnlyReplyAt h₀ rep₀))
         (cfg.env κ cfg.aux)) :
     SuccWithin (anonReplyIntegrityGame (fanon n reqDom repDom) C h₀ rep₀) Within
-      (fun _ _ => 0) := by
-  intro κ r cfg hw
-  have hinv := honly κ r cfg hw
-  refine le_of_eq (anon_exec_succ_zero_of_support cfg.adv κ C _ fun sA b hb => ?_)
-  obtain ⟨c, st₁, h₁, hc⟩ := anon_bind_pollReply_support cfg.adv κ C (cfg.env κ cfg.aux)
-    (fun c' => (c', h₀))
+      (fun _ _ => 0) :=
+  fanon_pollReply_succWithin_of_allowed h0C (AnonOnlyReplyAt h₀ rep₀)
+    (fun h rep => h = h₀ → rep = rep₀) (fun c => (c, h₀))
     (fun out => match out with | some (.reply rep) => decide (rep ≠ rep₀) | _ => false)
-    sA { secParam := κ } hb
-  have hrepInv : AnonRepliesSatisfy (fun h rep => h = h₀ → rep = rep₀) st₁.2 :=
-    anon_exec_runFrom_repliesSatisfy cfg.adv κ C h0C (AnonOnlyReplyAt h₀ rep₀)
-      (fun h rep => h = h₀ → rep = rep₀)
-      (fun _ _ _ hq hx hh => by subst hx; exact hq hh) (cfg.env κ cfg.aux) hinv sA h₁
-  rcases hc with ⟨_, hb'⟩ | ⟨_, hb'⟩
-  · exact hb'
-  · rw [hb']
-    cases hres : (fanonOnInput reqDom repDom c (.pollReply h₀) st₁.2).1 with
-    | none => rfl
-    | some o =>
-      cases o with
-      | handle _ => rfl
-      | req _ _ => rfl
-      | reply rep =>
-        obtain ⟨e, hget, hre⟩ := fanonOnInput_pollReply_eq_reply hres
-        simp [hrepInv h₀ e hget rep hre rfl]
+    rfl (fun o ho => by cases o <;> [rfl; rfl; exact (ho _ rfl).elim])
+    (fun _ _ hall => by simp [hall rfl]) (fun _ _ _ hq hx hh => (hx ▸ hq) hh) honly
 
 end Integrity
 
@@ -686,58 +443,24 @@ private theorem eval_leakyAnon_exec
           let _ ← queryParty c (.sendReq [])
           queryAdv ()) κ z).eval =
       PMF.pure (c == 1) := by
-  let M := execMachine (leakyAnon 2 reqDom repDom).toProtocol leakyAnonAdv κ ∅
-  have h1 : M.runFrom (queryParty c (.sendReq [])) (PUnit.unit, { secParam := κ }) =
-      pure (some (.handle 0),
-        (PUnit.unit, { secParam := κ, entries := [{ client := c, req := [] }] })) := by
-    have hcC : c ∉ (∅ : Finset (Fin 3)) := Finset.notMem_empty c
-    rw [queryParty]
-    erw [Machine.runFrom_query, execMachine_handle_inl_of_notMem _ leakyAnonAdv κ ∅ hcC]
-    have hp : (((leakyAnon 2 reqDom repDom).toProtocol κ ∅).handle (.inl (c, .sendReq []))).run
-        { secParam := κ } = pure (fanonOnInput reqDom repDom c (.sendReq []) { secParam := κ }) :=
-      ProbOracleComp.sample_pure _
-    rw [hp]
-    dsimp only [fanonOnInput]
-    simp only [hc0, ↓reduceIte, hdom]
-    erw [map_pure]
-    rfl
-  have h2 : M.runFrom (queryAdv ())
-        (PUnit.unit, { secParam := κ, entries := [{ client := c, req := [] }] }) =
-      pure (c == 1, (PUnit.unit, { secParam := κ, entries := [{ client := c, req := [] }] })) := by
-    let s₁ : AnonState 2 := { secParam := κ, entries := [{ client := c, req := [] }] }
-    have hnet : (corruptRouter ∅ ((leakyAnon 2 reqDom repDom).toProtocol κ ∅)).runFrom
-        (liftNet (queryNet (NetQ := RoutedNetQ 3 AnonInput AnonBackQ)
-          (NetR := RoutedNetR AnonOutput AnonBackR) (.inr .poll))) s₁ =
-        pure (.inr (.snapshot [(c.val, [])] []), s₁) := by
-      uc_norm [queryNet, corruptRouter_handle_inr_inr]
-    rw [queryAdv]
-    erw [Machine.runFrom_query, execMachine_handle_inr]
-    change Equiv.prodAssoc _ _ _ <$>
-        (corruptRouter ∅ ((leakyAnon 2 reqDom repDom).toProtocol κ ∅)).runFrom
-          (liftNet (do
-            let r ← queryNet (.inr .poll)
-            let b ← match r with
-              | .inr (.snapshot reqs _) => pure (reqs.head?.map (·.1) == some 1)
-              | _ => pure false
-            pure (b, PUnit.unit))) s₁ = _
-    erw [runFrom_liftNet_bind_of_pure _ _ hnet]
-    uc_norm [Equiv.prodAssoc, List.head?_cons, Option.map_some, Option.some_beq_some,
-      bind_pure_comp]
-  have hinit : M.init = pure (PUnit.unit, ({ secParam := κ } : AnonState 2)) := by
-    simp [M, execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-      IdealFunctionality.toProtocol, leakyAnon, leakyAnonAdv]
-  change (Machine.closeEval (ProbOracleComp.sample M.init >>= fun st =>
-    Prod.fst <$> M.runFrom (do
-      let _ ← queryParty c (.sendReq [])
-      queryAdv ()) st)) = PMF.pure (c == 1)
-  erw [hinit, ProbOracleComp.sample_pure, pure_bind, Machine.runFrom_bind, h1, pure_bind, h2]
-  uc_norm
-
-private theorem eval_leakyAnon_real (reqDom repDom : ℕ → List Bool → Bool) (κ : ℕ) (z : List Bool)
-    (hdom : reqDom κ [] = true) :
-    (exec (leakyAnon 2 reqDom repDom).toProtocol leakyAnonAdv ∅ leakyAnonEnv κ z).eval =
-      PMF.pure true := by
-  exact eval_leakyAnon_exec reqDom repDom κ z hdom 1 (by decide)
+  let F := leakyAnon 2 reqDom repDom
+  let M := execMachine F.toProtocol leakyAnonAdv κ ∅
+  let s₁ : AnonState 2 := { secParam := κ, entries := [{ client := c, req := [] }] }
+  have h1 : (M.handle (.inl (c, .sendReq []))).run ((PUnit.unit, { secParam := κ }) : M.State) =
+      pure (some (.handle 0), ((PUnit.unit, s₁) : M.State)) := by
+    refine execMachine_ideal_handle_inl_of_pure F leakyAnonAdv κ ∅ (Finset.notMem_empty c)
+      (.sendReq []) (PUnit.unit, { secParam := κ }) ?_
+    simp [F, leakyAnon, fanonOnInput, hc0, hdom, s₁, StateT.run]
+  have h2 : (M.handle (.inr ())).run ((PUnit.unit, s₁) : M.State) =
+      pure (c == 1, ((PUnit.unit, s₁) : M.State)) := by
+    refine (execMachine_handle_inr F.toProtocol leakyAnonAdv κ ∅ () (PUnit.unit, s₁)).trans ?_
+    uc_norm [leakyAnonAdv, liftNet, queryNet, corruptRouter_handle_inr_inr,
+      IdealFunctionality.toProtocol, F, leakyAnon, s₁, StateT.run, List.head?_cons,
+      Option.map_some, Option.some_beq_some, bind_pure_comp]
+  have hinit : M.init = pure ((PUnit.unit, { secParam := κ }) : M.State) :=
+    execMachine_ideal_init_of_pure_pair F leakyAnonAdv κ ∅ rfl rfl
+  dsimp only [M, F] at hinit h1 h2
+  uc_norm [exec, Machine.run, Machine.link, queryParty, queryAdv, hinit, h1, h2]
 
 private theorem eval_leakyAnon_swapped (reqDom repDom : ℕ → List Bool → Bool) (κ : ℕ)
     (z : List Bool) (hdom : reqDom κ [] = true) :
@@ -767,7 +490,9 @@ theorem advantage_leakyAnon_senderSwap_eq_one (reqDom repDom : ℕ → List Bool
         (anonExecGame (leakyAnon 2 reqDom repDom) ∅
           (AdvQ := Unit) (AdvR := Bool) ⟨leakyAnonAdv, leakyAnonEnv, z⟩ κ) = 1 := by
   rw [anonPermutedExecGame, anonExecGame, eval_leakyAnon_swapped reqDom repDom κ z hdom,
-    eval_leakyAnon_real reqDom repDom κ z hdom, Game.advantage_pure_of_ne Bool.false_ne_true]
+    show (exec (leakyAnon 2 reqDom repDom).toProtocol leakyAnonAdv ∅ leakyAnonEnv κ z).eval =
+      PMF.pure true from eval_leakyAnon_exec reqDom repDom κ z hdom 1 (by decide),
+    Game.advantage_pure_of_ne Bool.false_ne_true]
 
 /-- Sender-swap `Game.IndistinguishableWithin` fails for `leakyAnon` against any resource class
 `Within` admitting `⟨leakyAnonAdv, leakyAnonEnv, z⟩` whenever `ε κ r < 1`. -/
@@ -782,11 +507,9 @@ theorem not_leakyAnon_senderSwap_indistinguishableWithin_lt
         (anonPermutedExecGame (leakyAnon 2 reqDom repDom) (Equiv.swap 1 2) ∅
           (AdvQ := Unit) (AdvR := Bool))
         (anonExecGame (leakyAnon 2 reqDom repDom) ∅)
-        Within ε := by
-  intro hind
-  have hadv := hind κ r ⟨leakyAnonAdv, leakyAnonEnv, z⟩ hw
-  rw [advantage_leakyAnon_senderSwap_eq_one reqDom repDom κ z hdom] at hadv
-  exact not_lt_of_ge hadv hε
+        Within ε :=
+  IndistinguishableWithin.not_of_lt κ r ⟨leakyAnonAdv, leakyAnonEnv, z⟩ hw <| by
+    rwa [advantage_leakyAnon_senderSwap_eq_one reqDom repDom κ z hdom]
 
 end DeanonymizationBreak
 

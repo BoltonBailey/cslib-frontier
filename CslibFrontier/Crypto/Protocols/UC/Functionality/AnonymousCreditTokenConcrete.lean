@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousCreditToken.Core
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.ZeroError
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -229,16 +230,6 @@ private theorem runFrom_queryParty_pure_ideal {n : ℕ} {In Out BackQ BackR AdvQ
     ProbOracleComp.sample (F.onInput i x st.2)) = _
   rw [hStep i x st.2]
   uc_norm
-
-private theorem succWithin_false_of_support {D : Type} {Resource : Type*}
-    {game : D → ℕ → Game} {Within : ℕ → Resource → D → Prop}
-    (hfalse : ∀ κ r d, Within κ r d → ∀ b, b ∈ (game d κ).support → b = false) :
-    Game.SuccWithin game Within (fun _ _ => 0) := by
-  intro κ r d hw
-  have hzero : (game d κ) true = 0 :=
-    (PMF.apply_eq_zero_iff _ true).mpr fun hmem =>
-      Bool.false_ne_true (hfalse κ r d hw true hmem).symm
-  simp only [Game.succProbability, hzero, ENNReal.toNNReal_zero, le_refl]
 
 private structure ACTCoreStepInv {n : ℕ} (s s' : ACTState n) : Prop where
   secParam_eq : s'.secParam = s.secParam
@@ -1075,7 +1066,7 @@ theorem fact_doubleSpend_succWithin {n : ℕ} (maxCredit ctxBound : ℕ → ℕ)
     (Within : ℕ → Resource → ACTDoubleSpendAdv n AdvQ AdvR → Prop) :
     Game.SuccWithin (actDoubleSpendGame (fact n maxCredit ctxBound).toProtocol A C c z)
       Within (fun _ _ => 0) :=
-  succWithin_false_of_support fun _ _ adv _ _ hb =>
+  Game.succWithin_zero_of_support_false fun _ _ adv _ _ hb =>
     fact_doubleSpend_support_false maxCredit ctxBound A C c z adv _ hb
 
 /-! ### Issuer-authorized credit origin -/
@@ -1260,7 +1251,7 @@ theorem fact_unauthSpend_succWithin {n : ℕ} (maxCredit ctxBound : ℕ → ℕ)
     (hWithin : ∀ κ r adv, Within κ r adv → ACTProgNoIssueAccept (adv.prep κ z)) :
     Game.SuccWithin (actUnauthSpendGame (fact n maxCredit ctxBound).toProtocol A C c z)
       Within (fun _ _ => 0) :=
-  succWithin_false_of_support fun κ r adv hw _ hb =>
+  Game.succWithin_zero_of_support_false fun κ r adv hw _ hb =>
     fact_unauthSpend_support_false maxCredit ctxBound A C c z adv κ h0 (hWithin κ r adv hw) hb
 
 end Cslib.Crypto.Protocols.UC

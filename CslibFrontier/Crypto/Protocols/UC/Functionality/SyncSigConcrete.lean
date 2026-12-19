@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSig
+import CslibFrontier.Crypto.Game.ZeroError
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
-import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Crypto.Protocols.UC.Functionality.ConcreteNorm
 
 /-!
 # Concrete zero-error bounds for the ideal synchronous PKI hybrid `fsyncSig`
@@ -276,19 +277,19 @@ private theorem readInbox_flags_false {n : ℕ} {M : Type} [DecidableEq M]
       · simp [hlt],
     fun hc1 => band (hs.forged_false hc1) fun hr ch hm => by
       simp [SyncSigChain.sender_signed_of_isValid (hdeliv hr ch hm) (hs.corrupt_sender hc1)], ?_⟩
-  · rw [hs.round_false, Bool.false_or]
-    simp only [Bool.or_eq_false_iff]
-    refine ⟨⟨⟨by simpa using hs.rounds_le, by by_cases hr0 : r = 0 <;> simp [hr0, prev]⟩, ?_⟩, ?_⟩
-    · rw [Bool.eq_false_iff]
-      intro h
-      simp only [List.any_eq_true, Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at h
-      obtain ⟨⟨_, _, _⟩, hm, ⟨rfl, rfl⟩, hne⟩ := h
-      exact hne (hs.seen_eq hm).2
-    · by_cases hr : 0 < r
-      · simpa [hr] using fun ch (hcm : ch ∈ s.honestSent (r - 1)) => by
-          simpa [prev, Nat.pos_iff_ne_zero.mp hr] using
-            hs.honestSent_deliv (Nat.sub_lt hr Nat.zero_lt_one) hcm (j := i)
-      · simp [hr]
+  rw [hs.round_false, Bool.false_or]
+  simp only [Bool.or_eq_false_iff]
+  refine ⟨⟨⟨by simpa using hs.rounds_le, by by_cases hr0 : r = 0 <;> simp [hr0, prev]⟩, ?_⟩, ?_⟩
+  · rw [Bool.eq_false_iff]
+    intro h
+    simp only [List.any_eq_true, Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at h
+    obtain ⟨⟨_, _, _⟩, hm, ⟨rfl, rfl⟩, hne⟩ := h
+    exact hne (hs.seen_eq hm).2
+  · by_cases hr : 0 < r
+    · simpa [hr] using fun ch (hcm : ch ∈ s.honestSent (r - 1)) => by
+        simpa [prev, Nat.pos_iff_ne_zero.mp hr] using
+          hs.honestSent_deliv (Nat.sub_lt hr Nat.zero_lt_one) hcm (j := i)
+    · simp [hr]
 
 private theorem syncSigMonitorInv_onInput {n : ℕ} {M : Type} [DecidableEq M]
     {sender : Fin n} {rounds : ℕ} {checkSender : Bool} (i : Fin n) (x : SyncSigIn n M)
@@ -419,33 +420,20 @@ theorem syncSigEventGame_eq_pure_false {n : ℕ} {M : Type} [DecidableEq M] {Adv
       (SyncSigBackQ n M) (SyncSigBackR n M) AdvQ AdvR)
     {C : Finset (Fin n)} (hev : ev = .senderForgery → sender ∉ C)
     (z : List Bool) (Z : Environment n (SyncSigIn n M) (SyncSigOut n M) AdvQ AdvR) (κ : ℕ) :
-    syncSigEventGame sender rounds ev A C z Z κ = PMF.pure false := by
-  dsimp only [syncSigEventGame]
-  refine PMF.bind_eq_pure_of_forall_mem_support fun st₀ hst₀ => PMF.map_eq_pure_iff.2 ?_
-  rintro ⟨_, ⟨_, s₁⟩⟩ hrun
-  have hP₀ := (mem_support_execMachine_init hst₀).2
-  erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hP₀
-  have hInitInv : SyncSigMonitorInv sender rounds (decide (ev = .senderForgery)) st₀.2 :=
-    hP₀ ▸ ⟨Nat.zero_le _, fun hc => hev (of_decide_eq_true hc), fun _ _ => rfl,
-      (fun _ _ _ h => absurd h (Nat.not_lt_zero _)), (fun _ _ _ h => by cases h),
-      (fun _ _ h => by cases h), (fun _ _ _ h => by cases h), (fun _ h => by cases h),
-      (fun _ _ _ h => absurd h (Nat.not_lt_zero _)), (fun _ _ => rfl),
-      rfl, rfl, fun _ => rfl, rfl⟩
-  have hFinInv := execMachine_invariant_of_mem_support_runFrom
-    (fsyncSigMonitor n sender rounds M).toProtocol A κ C
-    (fun a b => SyncSigMonitorInv sender rounds _ a → SyncSigMonitorInv sender rounds _ b)
-    (fun _ h => h) (fun hab hbc h => hbc (hab h))
-    (fun q₀ s₀ r' hr => by
-      rcases q₀ with ⟨i, x⟩ | q₀ <;>
-        dsimp only [IdealFunctionality.toProtocol, fsyncSigMonitor, StateT.run,
-          ProbOracleComp.sample_pure] at hr <;>
-        erw [Machine.mem_support_closeEval_pure] at hr <;>
-        subst hr
-      · exact syncSigMonitorInv_onInput i x
-      · exact syncSigMonitorInv_onBackdoor q₀)
-    (Z κ z) st₀ hrun hInitInv
-  cases ev <;> first | exact hFinInv.invalid_false | exact hFinInv.missing_false |
-    exact hFinInv.forged_false rfl | exact hFinInv.round_false
+    syncSigEventGame sender rounds ev A C z Z κ = PMF.pure false :=
+  execMachine_ideal_obs_eq_pure_false_of_inv (fsyncSigMonitor n sender rounds M) A κ C (Z κ z)
+    (fun s => s.event ev) (fun _ _ _ => rfl) (fun _ _ => rfl)
+    (SyncSigMonitorInv sender rounds (decide (ev = .senderForgery)))
+    (fun st₀ hst₀ => mem_support_execMachine_ideal_init_of_pure rfl hst₀ ▸
+      ⟨Nat.zero_le _, fun hc => hev (of_decide_eq_true hc), fun _ _ => rfl,
+        (fun _ _ _ h => absurd h (Nat.not_lt_zero _)), (fun _ _ _ h => by cases h),
+        (fun _ _ h => by cases h), (fun _ _ _ h => by cases h), (fun _ h => by cases h),
+        (fun _ _ _ h => absurd h (Nat.not_lt_zero _)), (fun _ _ => rfl),
+        rfl, rfl, fun _ => rfl, rfl⟩)
+    (fun i x _ => syncSigMonitorInv_onInput i x) (fun q _ => syncSigMonitorInv_onBackdoor q)
+    fun _ hFinInv => by
+      cases ev <;> first | exact hFinInv.invalid_false | exact hFinInv.missing_false |
+        exact hFinInv.forged_false rfl | exact hFinInv.round_false
 
 /-- **Concrete `0`-error valid-chain delivery of `fsyncSig`.** Every chain delivered to a party via
 `readInbox` satisfies `SyncSigChain.isValid` for its round, across arbitrary `A`, `C`, `z`, `Z`,
@@ -458,9 +446,8 @@ theorem fsyncSig_validChain_succWithin {n : ℕ} {M : Type} [DecidableEq M] {Adv
     (Within : ℕ → Resource → Environment n (SyncSigIn n M) (SyncSigOut n M) AdvQ AdvR → Prop) :
     Game.SuccWithin (syncSigEventGame sender rounds .invalidChain A C z) Within
       (fun _ _ => 0) :=
-  fun κ _ Z _ => by
-    simp [syncSigEventGame_eq_pure_false sender rounds .invalidChain A (fun h => by cases h) z Z κ,
-      Game.succProbability]
+  Game.succWithin_zero_of_eq_pure_false fun κ _ Z _ =>
+    syncSigEventGame_eq_pure_false sender rounds .invalidChain A (fun h => by cases h) z Z κ
 
 /-- **Concrete `0`-error threshold honest-signer authenticity of `fsyncSig`.** Every delivered chain
 with length exceeding `C.card` carries at least one authentic signature from an honest `p ∉ C`,
@@ -473,9 +460,8 @@ theorem fsyncSig_honestSigner_succWithin {n : ℕ} {M : Type} [DecidableEq M] {A
     (Within : ℕ → Resource → Environment n (SyncSigIn n M) (SyncSigOut n M) AdvQ AdvR → Prop) :
     Game.SuccWithin (syncSigEventGame sender rounds .missingHonestSigner A C z) Within
       (fun _ _ => 0) :=
-  fun κ _ Z _ => by
-    simp [syncSigEventGame_eq_pure_false sender rounds .missingHonestSigner A (fun h => by cases h)
-      z Z κ, Game.succProbability]
+  Game.succWithin_zero_of_eq_pure_false fun κ _ Z _ =>
+    syncSigEventGame_eq_pure_false sender rounds .missingHonestSigner A (fun h => by cases h) z Z κ
 
 /-- **Concrete `0`-error sender unforgeability of `fsyncSig`.** Whenever `sender ∉ C`, no party ever
 receives a chain carrying a message that `sender` did not authentically sign, across arbitrary `A`,
@@ -488,9 +474,8 @@ theorem fsyncSig_unforgeable_succWithin {n : ℕ} {M : Type} [DecidableEq M] {Ad
     (Within : ℕ → Resource → Environment n (SyncSigIn n M) (SyncSigOut n M) AdvQ AdvR → Prop) :
     Game.SuccWithin (syncSigEventGame sender rounds .senderForgery A C z) Within
       (fun _ _ => 0) :=
-  fun κ _ Z _ => by
-    simp [syncSigEventGame_eq_pure_false sender rounds .senderForgery A (fun _ => hs) z Z κ,
-      Game.succProbability]
+  Game.succWithin_zero_of_eq_pure_false fun κ _ Z _ =>
+    syncSigEventGame_eq_pure_false sender rounds .senderForgery A (fun _ => hs) z Z κ
 
 /-- **Concrete `0`-error round and inbox consistency of `fsyncSig`.** Round indices remain bounded
 by `rounds`, round-`0` inboxes stay empty, repeated `readInbox` calls in the same round agree, and
@@ -504,8 +489,7 @@ theorem fsyncSig_roundConsistent_succWithin {n : ℕ} {M : Type} [DecidableEq M]
     (Within : ℕ → Resource → Environment n (SyncSigIn n M) (SyncSigOut n M) AdvQ AdvR → Prop) :
     Game.SuccWithin (syncSigEventGame sender rounds .roundInconsistency A C z) Within
       (fun _ _ => 0) :=
-  fun κ _ Z _ => by
-    simp [syncSigEventGame_eq_pure_false sender rounds .roundInconsistency A
-      (fun h => by cases h) z Z κ, Game.succProbability]
+  Game.succWithin_zero_of_eq_pure_false fun κ _ Z _ =>
+    syncSigEventGame_eq_pure_false sender rounds .roundInconsistency A (fun h => by cases h) z Z κ
 
 end Cslib.Crypto.Protocols.UC
