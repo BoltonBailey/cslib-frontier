@@ -16,9 +16,6 @@ import CslibFrontier.Init
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Code.SudanInterpolant
 import CslibFrontier.Tactic.NatDegree
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.LinearAlgebra.Matrix.ToLin
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -148,7 +145,8 @@ private theorem xVal_le_natTrailingDegree {Q : F[X][Y]} {j : ℕ} (hj : Q.coeff 
   rw [xVal, dite_eq_left hne]
   exact Finset.min'_le _ _ (Finset.mem_image_of_mem _ hmem)
 
-private theorem coeff_coeff_eq_zero_of_lt_xVal {Q : F[X][Y]} (j : ℕ) {i : ℕ} (hi : i < xVal Q) :
+/-- Every `X`-coefficient of `Q` strictly below `xVal Q` vanishes in every `Y`-coefficient. -/
+theorem coeff_coeff_eq_zero_of_lt_xVal {Q : F[X][Y]} (j : ℕ) {i : ℕ} (hi : i < xVal Q) :
     (Q.coeff j).coeff i = 0 := by
   by_cases hj : Q.coeff j = 0
   · simp [hj]
@@ -183,7 +181,9 @@ private theorem coeff_stripX (Q : F[X][Y]) (j : ℕ) :
     ext i
     simp [coeff_divXPow]
 
-private theorem coeff_coeff_stripX (Q : F[X][Y]) (j i : ℕ) :
+/-- Dividing `Q` by `X ^ xVal Q` shifts the `X`-coefficients of each `Y`-coefficient down by
+`xVal Q`. -/
+theorem coeff_coeff_stripX (Q : F[X][Y]) (j i : ℕ) :
     ((stripX Q).coeff j).coeff i = (Q.coeff j).coeff (i + xVal Q) := by
   rw [coeff_stripX, coeff_divXPow]
 

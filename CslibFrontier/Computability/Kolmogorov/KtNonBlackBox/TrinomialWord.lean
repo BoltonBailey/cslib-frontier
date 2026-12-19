@@ -445,6 +445,16 @@ theorem computableInPolyTime_evalPolyGFWord :
       simpa [encNat_apply, Nat.size_eq_bits_len] using hsz)).1
   exact hfold.of_enc_eq fun _ => rfl
 
+/-- Composition rule registering `evalPolyGFWord` for `polytime` (`fun_prop`). -/
+@[fun_prop]
+theorem polyTime_evalPolyGFWord' {γ : Type} {enc : γ ↪ List Bool}
+    {r α : γ → ℕ} {cs : γ → List ℕ}
+    (hr : ComputableInPolyTime r enc encUnary)
+    (hcs : ComputableInPolyTime cs enc (encList encNat))
+    (hα : ComputableInPolyTime α enc encNat) :
+    ComputableInPolyTime (fun x => evalPolyGFWord (r x) (cs x) (α x)) enc encNat :=
+  computableInPolyTime_evalPolyGFWord.comp (g := fun x => ((r x, α x), cs x)) (by polytime)
+
 /-- Initial identity basis for `kernelVecWord` of dimension `cols × cols`. -/
 def identityBasisWord (r_tr cols : ℕ) : List (List ℕ) :=
   (List.range cols).map fun i =>

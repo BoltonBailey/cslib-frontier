@@ -25,6 +25,8 @@ blocks `f 0, …, f (n - 1)`, in increasing or decreasing order.
 * `List.head?_flatMap_range`, `List.getLast?_flatMap_range`,
   `List.head?_flatMap_reverse_range`, `List.getLast?_flatMap_reverse_range`: the first and last
   entries come from the first and last nonempty end blocks.
+* `Cslib.ForMathlib.List.foldl_snoc_ite`, `Cslib.ForMathlib.List.foldl_range_mul_eq`: filtering
+  append-folds over a list or flattened `n * k` div/mod range.
 -/
 
 public section
@@ -91,3 +93,46 @@ theorem length_flatMap_range {T : ℕ → List α} {K : ℕ} (hT : ∀ i, (T i).
   simp [length_flatMap, hT, Nat.mul_comm]
 
 end List
+
+namespace Cslib.ForMathlib.List
+
+/-- Filtering append-fold over a list equals `init ++ (l.filter p).map f`. -/
+theorem foldl_snoc_ite {α β : Type*} (l : List α) (p : α → Bool) (f : α → β) (init : List β) :
+    l.foldl (fun acc x => if p x then acc ++ [f x] else acc) init =
+      init ++ (l.filter p).map f := by
+  induction l generalizing init with
+  | nil => simp
+  | cons a l ih =>
+    simp only [List.foldl_cons, List.filter_cons]
+    cases p a
+    · simp [ih]
+    · simp [ih, List.append_assoc]
+
+/-- Flattened `n * k` div/mod filtering fold equals a nested `flatMap`/`filter`/`map`. -/
+theorem foldl_range_mul_eq {γ : Type*} (n k : ℕ) (p : ℕ → ℕ → Bool)
+    (f : ℕ → ℕ → γ) (init : List γ) :
+    (List.range (n * k)).foldl
+        (fun acc idx => if p (idx / k) (idx % k) then acc ++ [f (idx / k) (idx % k)] else acc)
+        init =
+      init ++ (List.range n).flatMap (fun i =>
+        ((List.range k).filter fun j => p i j).map fun j => f i j) := by
+  rw [foldl_snoc_ite]
+  congr 1
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [Nat.succ_mul, List.range_add, List.filter_append, List.map_append, ih,
+      List.range_succ, List.flatMap_append, List.flatMap_singleton, List.filter_map, List.map_map]
+    congr 1
+    have hdiv (j : ℕ) (hj : j < k) : (n * k + j) / k = n := by
+      rw [Nat.mul_comm, Nat.mul_add_div (Nat.zero_lt_of_lt hj), Nat.div_eq_of_lt hj, Nat.add_zero]
+    have hmod (j : ℕ) (hj : j < k) : (n * k + j) % k = j := by
+      rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt hj]
+    rw [List.filter_congr (q := p n) fun j hj => by
+          have hj := List.mem_range.mp hj
+          simp only [Function.comp_def, hdiv j hj, hmod j hj]]
+    refine List.map_congr_left fun j hj => ?_
+    have hj := List.mem_range.mp (List.mem_filter.mp hj).1
+    simp only [Function.comp_def, hdiv j hj, hmod j hj]
+
+end Cslib.ForMathlib.List

@@ -4102,6 +4102,7 @@ public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Bound
 public import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Division.BitSize
 public import CslibFrontier.Logics.FirstOrder.Interpretation.Unit
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryHiding
+public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.TrinomialRothRuckenstein.Codec
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordCheck
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.BerlekampMassey
 public import CslibFrontier.DataStructure.WordRAM.FourRussians.AddressSpace.StateTransitionFriendly
@@ -7384,6 +7385,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Bin
 public import CslibFrontier.Crypto.Computational.ModulusGeneration
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.Templates
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TimeLayer
+public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.TrinomialRothRuckenstein.Internal.BivSolver
 public import CslibFrontier.Algorithms.Lean.BestFirstPrefixSearch
 public import CslibFrontier.Computability.MCSP.PolynomialRestriction
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ClauseNetwork
@@ -8342,6 +8344,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CSPNetw
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Blossom.Size
 public import CslibFrontier.Logics.Propositional.Resolution.SemanticDerivation
 public import CslibFrontier.Foundations.Data.Code.LowDegreeExtension
+public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.TrinomialRothRuckenstein.BivWord
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.DegreeBound
 public import CslibFrontier.Computability.Distributed.ChandyLamport.Basic
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
@@ -13375,6 +13378,7 @@ public import CslibFrontier.Computability.Machines.Turing.SingleTape.CrossingSeq
 public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.QDBDHI
 public import CslibFrontier.Crypto.Protocols.AKE.BR93.Forge
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser.Operations
+public import CslibFrontier.Computability.Kolmogorov.KtNonBlackBox.TrinomialRothRuckenstein.SudanBox
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.EvalThm
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.FlattenScope
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.EdgeScores
