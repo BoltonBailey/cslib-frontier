@@ -74,6 +74,22 @@ enc_structure encWriteInfo : WriteInfo where
 /-- Default non-faulted, non-halted dummy CPU state with empty registers. -/
 @[expose] def TMCPU.defaultCPU : TMCPU := ⟨false, false, 0, []⟩
 
+/-- `TMCPU.defaultCPU` is not halted. -/
+@[simp]
+theorem TMCPU.defaultCPU_halted : TMCPU.defaultCPU.halted = false := rfl
+
+/-- `TMCPU.defaultCPU` is not faulted. -/
+@[simp]
+theorem TMCPU.defaultCPU_faulted : TMCPU.defaultCPU.faulted = false := rfl
+
+/-- `TMCPU.defaultCPU` has program counter `0`. -/
+@[simp]
+theorem TMCPU.defaultCPU_pc : TMCPU.defaultCPU.pc = 0 := rfl
+
+/-- `TMCPU.defaultCPU` has an empty register list. -/
+@[simp]
+theorem TMCPU.defaultCPU_regs : TMCPU.defaultCPU.regs = [] := rfl
+
 /-- Convert a `TMCPU` back to `CPUState r`. -/
 @[expose] def TMCPU.toCPU (r : ℕ) (s : TMCPU) : CPUState r :=
   if s.faulted then .faulted
@@ -98,6 +114,8 @@ enc_structure encWriteInfo : WriteInfo where
 @[expose] def WriteInfo.WordsLt (w : ℕ) (wr : WriteInfo) : Prop :=
   wr.addr < 2 ^ w ∧ wr.val < 2 ^ w
 
+/-- Round-trip conversion from `CPUState r` to `TMCPU` and back. -/
+@[simp]
 theorem TMCPU.toCPU_toTM {r : ℕ} (σ : CPUState r) : σ.toTM.toCPU r = σ := by
   cases σ with
   | faulted => rfl
@@ -108,6 +126,16 @@ theorem TMCPU.toCPU_toTM {r : ℕ} (σ : CPUState r) : σ.toTM.toCPU r = σ := b
     funext i
     simp [List.getD_eq_getElem?_getD, i.isLt]
 
+/-- Converting a `TMCPU` to `CPUState r` preserves the `faulted` flag. -/
+@[simp]
+theorem TMCPU.isFaulted_toCPU {r : ℕ} (s : TMCPU) : (s.toCPU r).isFaulted = s.faulted := by
+  unfold TMCPU.toCPU
+  cases s.faulted
+  · cases s.halted <;> rfl
+  · rfl
+
+/-- `CPUState.toTM` always produces a `TMCPU` with valid register length. -/
+@[simp]
 theorem CPUState.toTM_validRegs {r : ℕ} (σ : CPUState r) : σ.toTM.ValidRegs r := by
   cases σ with
   | faulted =>
@@ -120,6 +148,13 @@ theorem CPUState.toTM_validRegs {r : ℕ} (σ : CPUState r) : σ.toTM.ValidRegs 
     intro _ _
     simp [CPUState.toTM]
 
+/-- `TMCPU.defaultCPU` satisfies `WordsLt w pcBound`. -/
+@[simp]
+theorem TMCPU.defaultCPU_wordsLt {w pcBound : ℕ} : TMCPU.defaultCPU.WordsLt w pcBound :=
+  ⟨Nat.zero_le _, fun _ h => nomatch h⟩
+
+/-- `(initCPU r).toTM` satisfies `WordsLt w pcBound`. -/
+@[simp]
 theorem CPUState.initCPU_wordsLt {r w pcBound : ℕ} :
     (initCPU r).toTM.WordsLt w pcBound := by
   refine ⟨by simp [initCPU, CPUState.toTM], fun v hv => ?_⟩
@@ -127,6 +162,8 @@ theorem CPUState.initCPU_wordsLt {r w pcBound : ℕ} :
   obtain ⟨_, rfl⟩ := hv
   exact Nat.two_pow_pos w
 
+/-- `WriteInfo.none` satisfies `WordsLt w`. -/
+@[simp]
 theorem WriteInfo.none_wordsLt (w : ℕ) : WriteInfo.none.WordsLt w :=
   ⟨Nat.two_pow_pos w, Nat.two_pow_pos w⟩
 

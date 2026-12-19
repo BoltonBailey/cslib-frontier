@@ -52,6 +52,22 @@ structure EvalRet (r : ℕ) where
 /-- Canonical failing return value. -/
 @[expose] def EvalRet.fail {r : ℕ} : EvalRet r := ⟨false, false, 0, .faulted⟩
 
+/-- `EvalRet.fail` has `ok = false`. -/
+@[simp]
+theorem EvalRet.fail_ok {r : ℕ} : (EvalRet.fail (r := r)).ok = false := rfl
+
+/-- `EvalRet.fail` has `wrote = false`. -/
+@[simp]
+theorem EvalRet.fail_wrote {r : ℕ} : (EvalRet.fail (r := r)).wrote = false := rfl
+
+/-- `EvalRet.fail` has `val = 0`. -/
+@[simp]
+theorem EvalRet.fail_val {r : ℕ} : (EvalRet.fail (r := r)).val = 0 := rfl
+
+/-- `EvalRet.fail` has `endCPU = .faulted`. -/
+@[simp]
+theorem EvalRet.fail_endCPU {r : ℕ} : (EvalRet.fail (r := r)).endCPU = .faulted := rfl
+
 /-- An ancestor oracle layer stored on the call stack (`C1` table or `C2` split). -/
 inductive OracleLayer (r : ℕ) where
   | c1 (hi V M code : ℕ) (midWrite : WriteInfo)
@@ -63,6 +79,22 @@ inductive OracleLayer (r : ℕ) where
   | .c1 _ _ _ _ _ :: rest => ancFree rest
   | .c2 _ _ B1 _ _ :: rest => B1 + ancFree rest
 
+/-- `ancFree` on the empty oracle stack is `0`. -/
+@[simp]
+theorem ancFree_nil {r : ℕ} : ancFree ([] : List (OracleLayer r)) = 0 := rfl
+
+/-- `ancFree` ignores a Case 1 cross-load table layer. -/
+@[simp]
+theorem ancFree_cons_c1 {r : ℕ} (hi V M code : ℕ) (mw : WriteInfo)
+    (rest : List (OracleLayer r)) :
+    ancFree (.c1 hi V M code mw :: rest) = ancFree rest := rfl
+
+/-- `ancFree` adds `B1` for a Case 2 split layer. -/
+@[simp]
+theorem ancFree_cons_c2 {r : ℕ} (L tMid B1 : ℕ) (σL : CPUState r) (mw : WriteInfo)
+    (rest : List (OracleLayer r)) :
+    ancFree (.c2 L tMid B1 σL mw :: rest) = B1 + ancFree rest := rfl
+
 /-- Signature of a recursive interval sub-evaluator over `r` registers. -/
 abbrev EvalFn (r : ℕ) := List (OracleLayer r) → ℕ → ℕ → ℕ → ℕ → CPUState r → EvalRet r
 
@@ -70,6 +102,10 @@ abbrev EvalFn (r : ℕ) := List (OracleLayer r) → ℕ → ℕ → ℕ → ℕ 
 @[expose] def firstOk {r : ℕ} : ℕ → (ℕ → EvalRet r) → EvalRet r
   | 0, _ => EvalRet.fail
   | n + 1, f => let res := firstOk n f; if res.ok then res else f n
+
+/-- `firstOk 0 f` is `EvalRet.fail`. -/
+@[simp]
+theorem firstOk_zero {r : ℕ} (f : ℕ → EvalRet r) : firstOk 0 f = EvalRet.fail := rfl
 
 private theorem firstOk_congr {r n : ℕ} {f g : ℕ → EvalRet r} (h : ∀ i < n, f i = g i) :
     firstOk n f = firstOk n g := by
@@ -122,6 +158,14 @@ private lemma ok_option_elim_fail {r : ℕ} {α : Type*} {o : Option α} {f : α
 @[expose] def allOk : ℕ → (ℕ → Bool) → Bool
   | 0, _ => true
   | n + 1, f => allOk n f && f n
+
+/-- `allOk 0 f` is `true`. -/
+@[simp]
+theorem allOk_zero (f : ℕ → Bool) : allOk 0 f = true := rfl
+
+/-- Step unfolding of `allOk (n + 1) f`. -/
+@[simp]
+theorem allOk_succ (n : ℕ) (f : ℕ → Bool) : allOk (n + 1) f = (allOk n f && f n) := rfl
 
 private theorem allOk_congr {n : ℕ} {f g : ℕ → Bool} (h : ∀ i < n, f i = g i) :
     allOk n f = allOk n g := by
@@ -680,6 +724,7 @@ theorem evalHPV_eq (p : Program B r) (w : ℕ) (x : List Bool) (env : List (Orac
   rfl
 
 /-- Base unfolding equation for `oracleHPV` on the empty ancestor stack. -/
+@[simp]
 theorem oracleHPV_nil (p : Program B r) (w : ℕ) (x : List Bool) (tau addr : ℕ) :
     oracleHPV p w x [] tau addr = initMem x addr := by
   rfl
