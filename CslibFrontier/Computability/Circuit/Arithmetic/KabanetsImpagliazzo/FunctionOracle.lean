@@ -11,11 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 public import CslibFrontier.Computability.Circuit.Arithmetic.IntBitSize
 public import CslibFrontier.Computability.Circuit.Arithmetic.IntPIT
-public import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Division
+public import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Division.BitSize
 public import CslibFrontier.Computability.Circuit.Arithmetic.PIT.ModPIT
 public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.FunctionOracle
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.FunctionOracle
+import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Division.Verification
 import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Unrestricted
 import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.Verification
 

@@ -7,11 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Circuit.Arithmetic.Determinant
 import CslibFrontier.Computability.Circuit.Arithmetic.Homogenization
 import CslibFrontier.Computability.Circuit.Arithmetic.JetAnalyticCircuit
-import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Division
+import CslibFrontier.Computability.Circuit.Arithmetic.KabanetsImpagliazzo.Division.BitSize
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import Mathlib.Algebra.Field.ZMod -- shake: keep
+import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.Rat.Defs
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
