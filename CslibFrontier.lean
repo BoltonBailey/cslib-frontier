@@ -6231,6 +6231,7 @@ public import CslibFrontier.DataStructure.AVLTree.Impl
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeCentroid
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolSteps.Frame
 public import CslibFrontier.GameTheory.Graphical.Basic
+public import CslibFrontier.Crypto.Protocols.PIR.Computational.OfflineOnline.HintlessPIR.Protocol
 public import CslibFrontier.Computability.Complexity.AffineDisperser.Li.Berlekamp
 public import CslibFrontier.Crypto.Computational.HQC.DQCSD
 public import CslibFrontier.GameTheory.Bimatrix.NashHardness
@@ -18413,6 +18414,7 @@ public import CslibFrontier.Computability.PCP.VanishingReedSolomonCheck
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QueryCoupling
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Security
 public import CslibFrontier.Crypto.Computational.Encryption.CompositionCounterexamples
+public import CslibFrontier.Crypto.Protocols.PIR.Computational.OfflineOnline.HintlessPIR.WordCodecs
 public import CslibFrontier.Computability.QueryComplexity.AndOrTree
 public import CslibFrontier.Foundations.RelationAlgebra.Finite
 public import CslibFrontier.Computability.Complexity.FineGrained.BoundedTreewidthCircuitLB.PackedLayout
@@ -18422,6 +18424,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.Computational.HintlessPIR.Basic
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.Parameters
 public import CslibFrontier.Crypto.Computational.LinkableRingSig.Anonymity.Defs
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.CompiledNet
+public import CslibFrontier.Crypto.Protocols.PIR.Computational.OfflineOnline.HintlessPIR.Privacy
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Z2Conc
 public import CslibFrontier.Computability.WordRAM.WordSize.Oversample.Gadget
 public import CslibFrontier.Crypto.Computational.Encryption.KEMFromPKE.CCA
