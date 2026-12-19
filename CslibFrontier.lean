@@ -5046,6 +5046,7 @@ public import CslibFrontier.Algorithms.CommunityDetection.PowerAnalysis
 public import CslibFrontier.Computability.Communication.MultiplexorHalfDuplexXORKRW
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditToken.Invariant
+public import CslibFrontier.Foundations.GroupTheory.SylowWielandtGroupCohomologyAndSchreierExtensions.CyclicAndSchurH2
 public import CslibFrontier.Crypto.Computational.NybergRueppelSig.Concrete
 public import CslibFrontier.Crypto.Protocols.VOLE.KOSLinearHash
 public import CslibFrontier.Crypto.Computational.Encryption.NonceBased.Basic
@@ -9230,6 +9231,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.KeyExchange
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Noise
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Bounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
+public import CslibFrontier.Foundations.GroupTheory.SylowWielandtGroupCohomologyAndSchreierExtensions.SchreierExtensions
 public import CslibFrontier.Computability.PCP.ReedSolomonEncodedStep
 public import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.Bitmask
 public import CslibFrontier.Computability.Complexity.Problems.CSP.IncidenceAppendIndex
@@ -15830,6 +15832,7 @@ public import CslibFrontier.Foundations.Analysis.ODE.LinearLyapunov
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.RE
 public import CslibFrontier.Foundations.NumberTheory.PrimeWindowBounds
 public import CslibFrontier.Computability.WordRAM.Oracle
+public import CslibFrontier.Foundations.GroupTheory.SylowWielandtGroupCohomologyAndSchreierExtensions.CohomologyH1
 public import CslibFrontier.Foundations.Analysis.ODE.AcyclicStability
 public import CslibFrontier.Crypto.Primitives.ChameleonHashConcrete
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.CAT0
@@ -15903,6 +15906,7 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Traversals
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.Asymptotics
 public import CslibFrontier.Foundations.Algebra.Covering.Certificate
 public import CslibFrontier.Computability.Machines.Turing.TM2.Computable
+public import CslibFrontier.Foundations.GroupTheory.SylowWielandtGroupCohomologyAndSchreierExtensions.WielandtSylow
 public import CslibFrontier.GameTheory.PerfectInformation
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.ConnectedEuler
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeContraction
