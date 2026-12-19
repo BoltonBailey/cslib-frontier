@@ -241,28 +241,19 @@ theorem length_encOption_simCommit_sanitize_le {q : ℕ} (hq : 0 < q) (B : ℕ)
 /-- Encoded length bound for a sanitized simulator receiver record `sanitizeRec B r`. -/
 theorem length_encCRSSimRec_sanitize_le (B : ℕ) (r : CRSSimRec) :
     (encCRSSimRec (sanitizeRec B r)).length ≤ 3 * B + 3 := by
-  rcases r with _ | (_ | c) | _ <;> simp only [sanitizeRec]
-  · simp only [length_encCRSSimRec]
-    omega
-  · simp only [length_encCRSSimRec]
-    omega
-  · split_ifs with h
-    · simp only [length_encCRSSimRec, length_encCRSCommitMsg]
-      omega
-    · simp only [length_encCRSSimRec]
-      omega
-  · simp only [length_encCRSSimRec]
-    omega
+  rcases r with _ | (_ | c) | _ <;> simp only [sanitizeRec, length_encCRSSimRec]
+  · omega
+  · omega
+  · split_ifs with h <;> grind
+  · omega
 
 /-- Encoded length bound for opening randomness `if b then (r + q - s) % q else r` when `r < q`.
 -/
 theorem length_encNat_openRand_le {q : ℕ} (b : Bool) {r : ℕ} (hr : r < q) (s : ℕ) :
     (encNat (if b then (r + q - s) % q else r)).length ≤ (encNat q).length := by
   cases b
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    exact length_encNat_mono hr.le
-  · simp only [↓reduceIte]
-    exact length_encNat_mono (Nat.mod_lt _ (Nat.zero_lt_of_lt hr)).le
+  · exact length_encNat_mono hr.le
+  · exact length_encNat_mono (Nat.mod_lt _ (Nat.zero_lt_of_lt hr)).le
 
 /-- The constructor of a query of the real CRS commitment network port. -/
 inductive QShape : Type
@@ -354,6 +345,17 @@ abbrev realReplyEnc : RoutedNetR CommitmentOutput CRSCommitFullNetR ↪ List Boo
   encSum fcomPartyPort.reply
     (encSum crsCommitRawNetPort.reply (encSum (encSilentOption encCRSTriple) encCRSTriple))
 
+/-- Unfolded record form of `sanitizeSimState` expressing `recState` via `sanitizeRec`. -/
+theorem sanitizeSimState_eq (B q : ℕ) (st : CRSSimState) :
+    sanitizeSimState B q st =
+      { x := st.x % q, s := st.s % q, wh := clampWord B st.wh, wu := clampWord B st.wu,
+        wv := clampWord B st.wv, wDelta := clampWord B st.wDelta,
+        simCommit := st.simCommit.map fun sc =>
+          { msg := { c₁ := clampWord B sc.msg.c₁, c₂ := clampWord B sc.msg.c₂ },
+            rand := sc.rand % q }
+        recState := sanitizeRec B st.recState, extracted := st.extracted } := by
+  rcases st with ⟨_, _, _, _, _, _, _, _ | (_ | _) | _, _⟩ <;> rfl
+
 end CRSCommitmentInternal
 
 open CRSCommitmentInternal
@@ -374,16 +376,6 @@ private abbrev idealI : WordInterface (netSpec IdealQ IdealR) :=
 
 attribute [local fun_prop] ComputableInPolyTime.binary_mod'
 
-private theorem sanitizeSimState_eq (B q : ℕ) (st : CRSSimState) :
-    sanitizeSimState B q st =
-      { x := st.x % q, s := st.s % q, wh := clampWord B st.wh, wu := clampWord B st.wu,
-        wv := clampWord B st.wv, wDelta := clampWord B st.wDelta,
-        simCommit := st.simCommit.map fun sc =>
-          { msg := { c₁ := clampWord B sc.msg.c₁, c₂ := clampWord B sc.msg.c₂ },
-            rand := sc.rand % q }
-        recState := sanitizeRec B st.recState, extracted := st.extracted } := by
-  rcases st with ⟨_, _, _, _, _, _, _, _ | (_ | _) | _, _⟩ <;> rfl
-
 @[local fun_prop] private theorem computableInPolyTime_sanitizeSimState {α : Type}
     {enc : α ↪ List Bool} {B q : α → ℕ} {st : α → CRSSimState}
     (hB : ComputableInPolyTime B enc encUnary) (hq : ComputableInPolyTime q enc encNat)
@@ -395,28 +387,16 @@ private theorem sanitizeSimState_eq (B q : ℕ) (st : CRSSimState) :
 /-! ### Shapes of a query and of a state -/
 
 private def qShape : RealQ → QShape :=
-  Sum.elim (fun _ => .party) (Sum.elim (fun q => match q with
-    | .readCommit => .readCommit
-    | .readOpen => .readOpen
-    | .deliverCommit _ => .deliverCommit
-    | .deliverOpen _ => .deliverOpen)
-    (Sum.elim (fun p => .crsParty p.1) (fun _ => .crsBack)))
+  realNetQElim .party .readCommit .readOpen (fun _ => .deliverCommit) (fun _ => .deliverOpen)
+    QShape.crsParty .crsBack
 
 private def queryCommit : RealQ → CRSCommitMsg :=
-  Sum.elim (fun _ => { c₁ := [], c₂ := [] }) (Sum.elim (fun q => match q with
-    | .readCommit => { c₁ := [], c₂ := [] }
-    | .readOpen => { c₁ := [], c₂ := [] }
-    | .deliverCommit c => c
-    | .deliverOpen _ => { c₁ := [], c₂ := [] })
-    (Sum.elim (fun _ => { c₁ := [], c₂ := [] }) (fun _ => { c₁ := [], c₂ := [] })))
+  realNetQElim ⟨[], []⟩ ⟨[], []⟩ ⟨[], []⟩ (fun c => c) (fun _ => ⟨[], []⟩)
+    (fun _ => ⟨[], []⟩) ⟨[], []⟩
 
 private def queryOpen : RealQ → CRSOpenMsg :=
-  Sum.elim (fun _ => { bit := false, rand := 0 }) (Sum.elim (fun q => match q with
-    | .readCommit => { bit := false, rand := 0 }
-    | .readOpen => { bit := false, rand := 0 }
-    | .deliverCommit _ => { bit := false, rand := 0 }
-    | .deliverOpen o => o)
-    (Sum.elim (fun _ => { bit := false, rand := 0 }) (fun _ => { bit := false, rand := 0 })))
+  realNetQElim ⟨false, 0⟩ ⟨false, 0⟩ ⟨false, 0⟩ (fun _ => ⟨false, 0⟩) (fun o => o)
+    (fun _ => ⟨false, 0⟩) ⟨false, 0⟩
 
 /-- A query of the shape `kq` with the payloads `c` and `o`. -/
 private def mkQ : QShape → CRSCommitMsg → CRSOpenMsg → RealQ
@@ -451,17 +431,6 @@ private def fixRec (B : ℕ) : RecShape → CRSSimState → CRSSimRec
   | .committedNone, _ => .committed none
   | .committedSome, st => .committed (some (recMsgOf B st))
   | .opened, _ => .opened
-
-private theorem fixRec_waiting (B : ℕ) (st : CRSSimState) :
-    fixRec B .waiting st = .waiting := rfl
-
-private theorem fixRec_committedNone (B : ℕ) (st : CRSSimState) :
-    fixRec B .committedNone st = .committed none := rfl
-
-private theorem fixRec_committedSome (B : ℕ) (st : CRSSimState) :
-    fixRec B .committedSome st = .committed (some (recMsgOf B st)) := rfl
-
-private theorem fixRec_opened (B : ℕ) (st : CRSSimState) : fixRec B .opened st = .opened := rfl
 
 /-- The state `st` with its two optional parts forced into the shapes `b` and `k`. -/
 private def fixSt (B : ℕ) (b : Bool) (k : RecShape) (st : CRSSimState) : CRSSimState :=
@@ -576,76 +545,44 @@ private abbrev LowBranch (F : PrimeOrderGroupFamily) (C : Finset (Fin 2)) (kq : 
 
 /-- Unfold one activation on forced shapes to its straight-line program. -/
 local macro "sim_unfold" : tactic => `(tactic|
-  simp only [LowBranch, simBranch, crsCommitSimWith, StateT.run, mkQ, fixRec_waiting,
-    fixRec_committedNone, fixRec_committedSome, fixRec_opened, simCommit_sanitize_fixSt_true,
-    simCommit_sanitize_fixSt_false, recState_sanitize_fixSt])
-
-private theorem lowBranch_party (F : PrimeOrderGroupFamily) (C : Finset (Fin 2)) (b : Bool)
-    (k : RecShape) : LowBranch F C .party b k := by
-  sim_unfold
-  low_steps
-
-private theorem lowBranch_crsParty (F : PrimeOrderGroupFamily) (C : Finset (Fin 2)) (i : Fin 2)
-    (b : Bool) (k : RecShape) : LowBranch F C (.crsParty i) b k := by
-  sim_unfold
-  low_steps
-
-private theorem lowBranch_crsBack (F : PrimeOrderGroupFamily) (C : Finset (Fin 2)) (b : Bool)
-    (k : RecShape) : LowBranch F C .crsBack b k := by
-  sim_unfold
-  low_steps
-
-private theorem lowBranch_readCommit (F : PrimeOrderGroupFamily) (C : Finset (Fin 2)) (b : Bool)
-    (k : RecShape) : LowBranch F C .readCommit b k := by
-  cases b <;> sim_unfold <;> low_steps
-
-private theorem lowBranch_readOpen (F : PrimeOrderGroupFamily) (C : Finset (Fin 2)) (b : Bool)
-    (k : RecShape) : LowBranch F C .readOpen b k := by
-  cases b <;> sim_unfold <;> low_steps
-
-private theorem lowBranch_deliverCommit (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
-    (b : Bool) (k : RecShape) : LowBranch F C .deliverCommit b k := by
-  cases b <;> cases k <;> sim_unfold <;> low_steps
-
-private theorem lowBranch_deliverOpen (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
-    (b : Bool) (k : RecShape) : LowBranch F C .deliverOpen b k := by
-  cases b <;> cases k <;> sim_unfold <;> low_steps
+  simp only [LowBranch, simBranch, crsCommitSimWith, StateT.run, mkQ,
+    fixRec.eq_1, fixRec.eq_2, fixRec.eq_3, fixRec.eq_4,
+    simCommit_sanitize_fixSt_true, simCommit_sanitize_fixSt_false, recState_sanitize_fixSt])
 
 private theorem lowBranch (F : PrimeOrderGroupFamily) (C : Finset (Fin 2)) (kq : QShape)
     (b : Bool) (k : RecShape) : LowBranch F C kq b k := by
   cases kq
-  exacts [lowBranch_party F C b k, lowBranch_readCommit F C b k, lowBranch_readOpen F C b k,
-    lowBranch_deliverCommit F C b k, lowBranch_deliverOpen F C b k, lowBranch_crsParty F C _ b k,
-    lowBranch_crsBack F C b k]
+  · sim_unfold
+    low_steps
+  · cases b <;> sim_unfold <;> low_steps
+  · cases b <;> sim_unfold <;> low_steps
+  · cases b <;> cases k <;> sim_unfold <;> low_steps
+  · cases b <;> cases k <;> sim_unfold <;> low_steps
+  · sim_unfold
+    low_steps
+  · sim_unfold
+    low_steps
 
 /-! ### Dispatch on the shapes of the request and of the state -/
 
 @[local fun_prop] private theorem computableInPolyTime_qShape {α : Type} {enc : α ↪ List Bool}
     {q : α → RealQ} (hq : ComputableInPolyTime q enc crsCommitRealNetPort.query) :
     ComputableInPolyTime (fun a => qShape (q a)) enc (encFinite QShape) :=
-  (computableInPolyTime_crsCommitRealNetPort_query_elim (out := encFinite QShape)
-    (.const QShape.party)
-    (computableInPolyTime_crsCommitRawNetPort_query_elim QShape.readCommit QShape.readOpen
-      (.const QShape.deliverCommit) (.const QShape.deliverOpen))
-    (.of_finite fun p : Fin 2 × Unit => QShape.crsParty p.1) (.const QShape.crsBack)).comp hq
+  (computableInPolyTime_realNetQElim QShape.party QShape.readCommit QShape.readOpen
+    QShape.crsParty QShape.crsBack (.const QShape.deliverCommit)
+    (.const QShape.deliverOpen)).comp hq
 
 @[local fun_prop] private theorem computableInPolyTime_queryCommit {α : Type}
     {enc : α ↪ List Bool} {q : α → RealQ}
     (hq : ComputableInPolyTime q enc crsCommitRealNetPort.query) :
     ComputableInPolyTime (fun a => queryCommit (q a)) enc encCRSCommitMsg :=
-  let d : CRSCommitMsg := { c₁ := [], c₂ := [] }
-  (computableInPolyTime_crsCommitRealNetPort_query_elim (.const d)
-    (computableInPolyTime_crsCommitRawNetPort_query_elim d d .id' (.const d))
-    (.const d) (.const d)).comp hq
+  (computableInPolyTime_realNetQElim (⟨[], []⟩ : CRSCommitMsg) _ _ _ _ .id' (.const _)).comp hq
 
 @[local fun_prop] private theorem computableInPolyTime_queryOpen {α : Type}
     {enc : α ↪ List Bool} {q : α → RealQ}
     (hq : ComputableInPolyTime q enc crsCommitRealNetPort.query) :
     ComputableInPolyTime (fun a => queryOpen (q a)) enc encCRSOpenMsg :=
-  let d : CRSOpenMsg := { bit := false, rand := 0 }
-  (computableInPolyTime_crsCommitRealNetPort_query_elim (.const d)
-    (computableInPolyTime_crsCommitRawNetPort_query_elim d d (.const d) .id')
-    (.const d) (.const d)).comp hq
+  (computableInPolyTime_realNetQElim (⟨false, 0⟩ : CRSOpenMsg) _ _ _ _ (.const _) .id').comp hq
 
 private def simTag (F : PrimeOrderGroupFamily) (fr : SimFrame F) : SimTag :=
   ⟨fr.corrupted, fr.shape, fr.st.simCommit.isSome,

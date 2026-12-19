@@ -43,35 +43,6 @@ open scoped NNReal
 
 /-! ### Unconditional corrupt-committer UC bound -/
 
-private theorem crsCommit_advantage_eq_dummy {F : PrimeOrderGroupFamily} (d : ℕ → F.Desc)
-    {AdvQ AdvR : Type}
-    (A : ExecAdversary 2 CommitmentInput CommitmentOutput CRSCommitFullNetQ CRSCommitFullNetR
-      AdvQ AdvR)
-    (C : Finset (Fin 2)) (Z : Environment 2 CommitmentInput CommitmentOutput AdvQ AdvR)
-    (draw : Computational.Sampler) (κ : ℕ) :
-    Game.advantage
-        (Computational.sampled (exec (crsCommitProtocol F d) A C Z) draw κ)
-        (Computational.sampled (exec fcom.toProtocol (compSim (crsCommitSim F d) A) C Z)
-          draw κ) =
-      Game.advantage
-        (Computational.sampled
-          (exec (crsCommitProtocol F d) (dummyAdversary 2 _ _) C (absorbAdversary C A Z)) draw κ)
-        (Computational.sampled
-          (exec fcom.toProtocol (crsCommitSim F d) C (absorbAdversary C A Z)) draw κ) := by
-  have hreal : Computational.sampled (exec (crsCommitProtocol F d) A C Z) draw κ =
-      Computational.sampled
-        (exec (crsCommitProtocol F d) (dummyAdversary 2 _ _) C (absorbAdversary C A Z))
-        draw κ :=
-    congrArg ((draw κ).eval.bind ·) (funext fun z =>
-      congrArg ProbComp.eval (exec_eq_exec_dummy (crsCommitProtocol F d) A C Z κ z))
-  have hideal : Computational.sampled
-        (exec fcom.toProtocol (compSim (crsCommitSim F d) A) C Z) draw κ =
-      Computational.sampled
-        (exec fcom.toProtocol (crsCommitSim F d) C (absorbAdversary C A Z)) draw κ :=
-    congrArg ((draw κ).eval.bind ·) (funext fun z =>
-      congrArg ProbComp.eval (exec_compSim fcom.toProtocol (crsCommitSim F d) A C Z κ z))
-  rw [hreal, hideal]
-
 /-- Unconditional concrete `Game.IndistinguishableWithin` bound whenever committer `0 ∈ C` over
 an arbitrary resource predicate `Within`: `0` for `C = {0, 1}` and statistical
 `(F.order (d κ))⁻¹ + 1 / 2 ^ κ` for `C = {0}`. -/
@@ -91,9 +62,10 @@ theorem crsCommit_corrupt_indistinguishableWithin {F : PrimeOrderGroupFamily} (d
       (fun κ _ =>
         if (1 : Fin 2) ∈ C then 0 else (F.order (d κ) : ℝ≥0)⁻¹ + 1 / (2 : ℝ≥0) ^ κ) := by
   intro κ _ tester _
-  dsimp only
-  rw [crsCommit_advantage_eq_dummy d A C tester.1 tester.2 κ]
-  simpa only [h0, ↓reduceIte, Computational.sampled] using
+  simp only [Computational.sampled]
+  have hreal (z) := exec_eq_exec_dummy (crsCommitProtocol F d) A C tester.1 κ z
+  have hideal (z) := exec_compSim fcom.toProtocol (crsCommitSim F d) A C tester.1 κ z
+  simpa only [hreal, hideal, h0, ↓reduceIte] using
     advantage_crsCommit_dummy_le F d C (absorbAdversary C A tester.1) tester.2 κ
 
 end Cslib.Crypto.Protocols.UC

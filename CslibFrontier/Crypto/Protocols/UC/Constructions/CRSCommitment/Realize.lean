@@ -121,7 +121,7 @@ private enc_structure encFixedCRSFlat : FixedCRSFlat where
   got : encBool, done : encBool, recMsg : encCRSCommitMsg, bit : encBool
 
 /-- The encoded length of a flat record in terms of its three messages. -/
-private theorem length_encFixedCRSFlat (g : FixedCRSFlat) :
+@[local grind =] private theorem length_encFixedCRSFlat (g : FixedCRSFlat) :
     (encFixedCRSFlat g).length = 2 * (encCRSCommitMsg g.msg).length +
       2 * (encCRSOpenMsg g.opening).length + 2 * (encCRSCommitMsg g.recMsg).length + 16 := by
   simp only [encFixedCRSFlat_apply, encFixedCRSFlatFields, length_encProd, encBool_apply,
@@ -203,36 +203,24 @@ private theorem map_fixedCRSStep_party (F : PrimeOrderGroupFamily) (desc : F.Des
       rcases x with b | _ | _ <;> rcases cs with _ | _ | _ <;> simp [*]
     · rcases x with b | _ | _ <;> rcases rs with _ | _ | _ <;> simp [*]
 
-/-- Case analysis on a request to the routed network port of the execution: a routed party
-request, a read of the commitment (`rdC`) or of the opening (`rdO`), a delivery of a commitment or
-of an opening, a CRS request of a party, and the CRS backdoor. -/
-private def netQElim {β : Type} (party rdC rdO : β) (fc : CRSCommitMsg → β)
-    (fo : CRSOpenMsg → β) (crsP : Fin 2 → β) (crsB : β) :
-    RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ → β :=
-  Sum.elim (fun _ => party) (Sum.elim (fun q => match q with
-    | .readCommit => rdC
-    | .readOpen => rdO
-    | .deliverCommit c => fc c
-    | .deliverOpen o => fo o)
-    (Sum.elim (fun p => crsP p.1) (fun _ => crsB)))
-
-/-- Kind of a network request, in the order of the cases of `netQElim` (`1` reads the commitment
-and `2` the opening). -/
+/-- Kind of a network request, in the order of the cases of `realNetQElim` (`1` reads the
+commitment and `2` the opening). -/
 private def netKind : RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ → Fin 7 :=
-  netQElim 0 1 2 (fun _ => 3) (fun _ => 4) (fun _ => 5) 6
+  realNetQElim 0 1 2 (fun _ => 3) (fun _ => 4) (fun _ => 5) 6
 
 /-- The commitment that a network request delivers (a fixed default for other requests). -/
 private def netCommit : RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ → CRSCommitMsg :=
-  netQElim ⟨[], []⟩ ⟨[], []⟩ ⟨[], []⟩ id (fun _ => ⟨[], []⟩) (fun _ => ⟨[], []⟩) ⟨[], []⟩
+  realNetQElim ⟨[], []⟩ ⟨[], []⟩ ⟨[], []⟩ (fun c => c) (fun _ => ⟨[], []⟩) (fun _ => ⟨[], []⟩)
+    ⟨[], []⟩
 
 /-- The opening that a network request delivers (a fixed default for other requests). -/
 private def netOpen : RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ → CRSOpenMsg :=
-  netQElim ⟨false, 0⟩ ⟨false, 0⟩ ⟨false, 0⟩ (fun _ => ⟨false, 0⟩) id (fun _ => ⟨false, 0⟩)
-    ⟨false, 0⟩
+  realNetQElim ⟨false, 0⟩ ⟨false, 0⟩ ⟨false, 0⟩ (fun _ => ⟨false, 0⟩) (fun o => o)
+    (fun _ => ⟨false, 0⟩) ⟨false, 0⟩
 
 /-- The party of a CRS request (`0` for other requests). -/
 private def netParty : RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ → Fin 2 :=
-  netQElim 0 0 0 (fun _ => 0) (fun _ => 0) id 0
+  realNetQElim 0 0 0 (fun _ => 0) (fun _ => 0) id 0
 
 /-- Typed reply to a network request of kind `k` (CRS requests come from party `i`). -/
 private noncomputable def netReplyOf (F : PrimeOrderGroupFamily) (desc : F.Desc)
@@ -283,7 +271,7 @@ private noncomputable def netStep (F : PrimeOrderGroupFamily) (desc : F.Desc) (c
       bit := if deliverOpenNow F desc crs C (netKind nq) g (netOpen nq) then (netOpen nq).bit
         else g.bit })
 
-attribute [local simp] fixedCRSStepWithPMF netStep netKind netCommit netOpen netParty netQElim
+attribute [local simp] fixedCRSStepWithPMF netStep netKind netCommit netOpen netParty realNetQElim
   Sum.elim_inl Sum.elim_inr netReplyOf deliverCommitNow deliverOpenNow FixedCRSFlat.ofState
   PMF.pure_map beq_eq_decide in
 /-- On flat records, an activation of `fixedCRSStepWithPMF` on the network port is `netStep`. -/
@@ -304,24 +292,19 @@ private theorem map_fixedCRSStep_net (F : PrimeOrderGroupFamily) (desc : F.Desc)
     · rcases rs with _ | _ | _
       · by_cases h0 : (0 : Fin 2) ∈ C
         · simp [*]
-        · rcases cs with _ | ⟨c₀, o₀⟩ | ⟨c₀, o₀⟩
+        · rcases cs with _ | ⟨c₀, _⟩ | ⟨c₀, _⟩
           · simp [*]
-          · by_cases hc : c = c₀ <;> simp [*]
-          · by_cases hc : c = c₀ <;> simp [*]
-      · simp [*]
-      · simp [*]
+          all_goals by_cases hc : c = c₀ <;> simp [*]
+      all_goals simp [*]
   · by_cases h1 : (1 : Fin 2) ∈ C
     · simp [*]
     · rcases rs with _ | c' | _
       · simp [*]
       · cases hv : dualModeVerify F desc (clampCRS (F.elemLenBound desc) crs) c' o <;>
-          by_cases h0 : (0 : Fin 2) ∈ C <;> rcases cs with _ | ⟨c₀, o₀⟩ | ⟨c₀, o₀⟩ <;>
+          by_cases h0 : (0 : Fin 2) ∈ C <;> rcases cs with _ | ⟨_, o₀⟩ | ⟨_, o₀⟩ <;>
           solve
           | simp [*]
-          | by_cases ho : o = o₀
-            · subst ho
-              simp [*]
-            · simp [*]
+          | rcases eq_or_ne o o₀ with rfl | ho <;> simp [*]
       · simp [*]
   · by_cases hi : i ∈ C <;> simp [*]
   · simp
@@ -349,18 +332,6 @@ private theorem map_fixedCRSStep (F : PrimeOrderGroupFamily) (desc : F.Desc) (cr
   · exact (map_fixedCRSStep_net F desc crs C dR nq st).trans (PMF.map_const dR _).symm
 
 /-! ### Polynomial-time computation of the pure activation -/
-
-/-- A case analysis `netQElim` on the request of the routed network port is computable in
-polynomial time once its two payload branches are. -/
-private theorem computable_netQElim {β : Type} {encOut : β ↪ List Bool} (party rdC rdO : β)
-    {fc : CRSCommitMsg → β} {fo : CRSOpenMsg → β} (crsP : Fin 2 → β) (crsB : β)
-    (hc : ComputableInPolyTime fc encCRSCommitMsg encOut)
-    (ho : ComputableInPolyTime fo encCRSOpenMsg encOut) :
-    ComputableInPolyTime (netQElim party rdC rdO fc fo crsP crsB)
-      crsCommitRealNetPort.query encOut :=
-  computableInPolyTime_crsCommitRealNetPort_query_elim (.const party)
-    (computableInPolyTime_crsCommitRawNetPort_query_elim rdC rdO hc ho)
-    (.of_finite fun p : Fin 2 × Unit => crsP p.1) (.const crsB)
 
 attribute [local fun_prop] ComputableInPolyTime.binary_mod'
 
@@ -442,13 +413,13 @@ private theorem computable_netStep (F : PrimeOrderGroupFamily) (C : Finset (Fin 
     ComputableInPolyTime (fun a => netStep F (desc a) (crs a) C (nq a) (g a))
       enc (encProd encBits encFixedCRSFlat) := by
   have hk : ComputableInPolyTime (fun a => netKind (nq a)) enc (encFinite (Fin 7)) :=
-    (computable_netQElim (0 : Fin 7) 1 2 _ 6 (.const 3) (.const 4)).comp hnq
+    (computableInPolyTime_realNetQElim (0 : Fin 7) 1 2 _ 6 (.const 3) (.const 4)).comp hnq
   have hc : ComputableInPolyTime (fun a => netCommit (nq a)) enc encCRSCommitMsg :=
-    (computable_netQElim (⟨[], []⟩ : CRSCommitMsg) _ _ _ _ .id' (.const _)).comp hnq
+    (computableInPolyTime_realNetQElim (⟨[], []⟩ : CRSCommitMsg) _ _ _ _ .id' (.const _)).comp hnq
   have ho : ComputableInPolyTime (fun a => netOpen (nq a)) enc encCRSOpenMsg :=
-    (computable_netQElim (⟨false, 0⟩ : CRSOpenMsg) _ _ _ _ (.const _) .id').comp hnq
+    (computableInPolyTime_realNetQElim (⟨false, 0⟩ : CRSOpenMsg) _ _ _ _ (.const _) .id').comp hnq
   have hi : ComputableInPolyTime (fun a => netParty (nq a)) enc (encFinite (Fin 2)) :=
-    (computable_netQElim (0 : Fin 2) 0 0 _ 0 (.const 0) (.const 0)).comp hnq
+    (computableInPolyTime_realNetQElim (0 : Fin 2) 0 0 _ 0 (.const 0) (.const 0)).comp hnq
   have hk3 : ComputableInPolyTime (fun a => decide (netKind (nq a) = 3)) enc encBool :=
     (ComputableInPolyTime.of_finite (fun k : Fin 7 => decide (k = 3))).comp hk
   have hk4 : ComputableInPolyTime (fun a => decide (netKind (nq a) = 4)) enc encBool :=
@@ -472,7 +443,7 @@ private theorem crsCommitReplyFits_netReplyOf (F : PrimeOrderGroupFamily) (desc 
       (netReplyOf F desc crs C g i k) := by
   have hcrs := length_clampCRS_le (F.elemLenBound desc) crs
   match k with
-  | 0 => trivial
+  | 0 | 3 | 4 => trivial
   | 1 =>
     simp only [netReplyOf]
     split_ifs
@@ -483,8 +454,6 @@ private theorem crsCommitReplyFits_netReplyOf (F : PrimeOrderGroupFamily) (desc 
     split_ifs
     · exact length_encNat_mono (Nat.mod_lt _ (F.prime_order desc).pos).le
     · trivial
-  | 3 => trivial
-  | 4 => trivial
   | 5 =>
     simp only [netReplyOf]
     split_ifs
@@ -521,13 +490,10 @@ private theorem length_enc_flatStep_snd_le (F : PrimeOrderGroupFamily) (desc : F
   rcases q with iq | nq
   · have hr := length_encNat_mono (Nat.mod_lt r (F.prime_order desc).pos).le
     have hk := hK (commitBit iq.2)
-    simp only [flatStep, partyStep, length_encFixedCRSFlat]
-    split_ifs
-    · simp only [length_encCRSOpenMsg]
-      omega
-    · omega
-  · simp only [flatStep, netStep, execCommit, length_encFixedCRSFlat]
-    split_ifs <;> simp only [length_encCRSCommitMsg, List.length_nil] <;> omega
+    simp only [flatStep, partyStep]
+    split_ifs <;> grind
+  · simp only [flatStep, netStep, execCommit]
+    split_ifs <;> grind
 
 /-- The commitment delivered by a decoded request is at most one bit longer than the request
 word. -/
@@ -535,16 +501,15 @@ private theorem length_execCommit_decodeQuery_le (c : crsExecWire.Channel) (req 
     (encCRSCommitMsg (execCommit (crsExecWire.decodeQuery c req))).length ≤ req.length + 1 := by
   rcases c with ⟨⟨⟩⟩ | ⟨⟨⟩⟩
   · change (encCRSCommitMsg ⟨[], []⟩).length ≤ _
-    simp only [length_encCRSCommitMsg, List.length_nil]
-    omega
+    grind
   · change (encCRSCommitMsg (netCommit (crsCommitRealNetPort.queryDecoder.decode req))).length ≤ _
     generalize hq : crsCommitRealNetPort.queryDecoder.decode req = nq
-    rcases nq with _ | (_ | _ | c | _) | _ | _ <;>
-      first
-      | exact (length_deliverCommit_le_of_decode_crsCommitRealNetPort req _ hq).trans
-          (Nat.le_succ _)
-      | (simp only [netCommit, netQElim, Sum.elim_inl, Sum.elim_inr, length_encCRSCommitMsg,
-          List.length_nil]; omega)
+    rcases nq with _ | (_ | _ | c | _) | _ | _
+    case inr.inl.deliverCommit =>
+      exact (length_deliverCommit_le_of_decode_crsCommitRealNetPort req _ hq).trans (Nat.le_succ _)
+    all_goals
+      simp only [netCommit, realNetQElim, Sum.elim_inl, Sum.elim_inr]
+      grind
 
 /-! ### The strict-PPT certificate of the distinguisher -/
 
@@ -557,17 +522,18 @@ private theorem length_encCRSCommitMsg_dualModeCommit_ddhCRS_le (F : PrimeOrderG
       3 * F.elemLenBound x.groupParameters + 1 := by
   have hcl : clampCRS (F.elemLenBound x.groupParameters) (ddhCRS F x) = ddhCRS F x := by
     simp only [clampCRS, ddhCRS, clampWord_of_le (F.length_encode_le_elemLenBound _ _)]
-  rw [hcl]
-  have h1 : (dualModeCommit F x.groupParameters (ddhCRS F x) b r).c₁.length ≤
-      F.elemLenBound x.groupParameters := by
-    cases b <;> simp only [dualModeCommit, ddhCRS, Bool.false_eq_true, ↓reduceIte,
-      F.smul_encode, F.add_encode] <;> exact F.length_encode_le_elemLenBound _ _
-  have h2 : (dualModeCommit F x.groupParameters (ddhCRS F x) b r).c₂.length ≤
-      F.elemLenBound x.groupParameters := by
-    cases b <;> simp only [dualModeCommit, ddhCRS, Bool.false_eq_true, ↓reduceIte,
-      F.smul_encode, F.add_encode] <;> exact F.length_encode_le_elemLenBound _ _
-  rw [length_encCRSCommitMsg]
-  omega
+  rw [hcl, length_encCRSCommitMsg]
+  have hle (g₁ g₂ : F.Carrier x.groupParameters) :
+      2 * (F.encode x.groupParameters g₁).length +
+        (F.encode x.groupParameters g₂).length + 1 ≤
+        3 * F.elemLenBound x.groupParameters + 1 := by
+    have h1 := F.length_encode_le_elemLenBound x.groupParameters g₁
+    have h2 := F.length_encode_le_elemLenBound x.groupParameters g₂
+    omega
+  cases b <;>
+    simp only [dualModeCommit, ddhCRS, Bool.false_eq_true, ↓reduceIte,
+      F.smul_encode, F.add_encode] <;>
+    exact hle _ _
 
 /-- Reply-length bound for `fixedCRSOracle` at a DDH input `x`. -/
 private noncomputable def ddhReplyBound (F : PrimeOrderGroupFamily) (x : F.DDHInput) : ℕ :=
@@ -588,29 +554,28 @@ private noncomputable def fixedCRSOracle (F : PrimeOrderGroupFamily) (C : Finset
       (crsExecWire.decodeQuery req.1 req.2) g (r % F.order a.1.groupParameters)) <$>
     F.sampleExp a.1.secParam a.1.groupParameters
 
+private abbrev OracleCall (F : PrimeOrderGroupFamily) : Type :=
+  (F.DDHInput × List Bool) × (crsExecWire.Channel × List Bool) × FixedCRSFlat
+
 /-- `fixedCRSOracle` is uniform strict PPT in the caller, request, and flat state. -/
 private theorem isPPTOn_fixedCRSOracle (F : PrimeOrderGroupFamily) (C : Finset (Fin 2)) :
     IsPPTOn
       (encHandlerCall (encProd F.encDDHInput encBits) (encFinite crsExecWire.Channel)
         encFixedCRSFlat)
       (encProd encBits encFixedCRSFlat)
-      (fun p : (F.DDHInput × List Bool) × (crsExecWire.Channel × List Bool) × FixedCRSFlat =>
-        fixedCRSOracle F C p.1 p.2.1 p.2.2) := by
+      (fun p : OracleCall F => fixedCRSOracle F C p.1 p.2.1 p.2.2) := by
   let eH := encHandlerCall (encProd F.encDDHInput encBits) (encFinite crsExecWire.Channel)
     encFixedCRSFlat
-  have hx : ComputableInPolyTime
-      (fun p : (F.DDHInput × List Bool) × (crsExecWire.Channel × List Bool) × FixedCRSFlat =>
-        p.1.1) eH F.encDDHInput := by polytime [eH, encHandlerCall]
+  have hx : ComputableInPolyTime (fun p : OracleCall F => p.1.1) eH F.encDDHInput := by
+    polytime [eH, encHandlerCall]
   have hstep : ComputableInPolyTime
-      (fun z : ((F.DDHInput × List Bool) × (crsExecWire.Channel × List Bool) ×
-          FixedCRSFlat) × ℕ =>
+      (fun z : OracleCall F × ℕ =>
         flatStep F z.1.1.1.groupParameters (ddhCRS F z.1.1.1) C
           (crsExecWire.decodeQuery z.1.2.1.1 z.1.2.1.2) z.1.2.2
           (z.2 % F.order z.1.1.1.groupParameters))
       (encProd eH encNat) (encProd encBits encFixedCRSFlat) := by
-    have hx' : ComputableInPolyTime
-        (fun z : ((F.DDHInput × List Bool) × (crsExecWire.Channel × List Bool) ×
-            FixedCRSFlat) × ℕ => z.1.1.1) (encProd eH encNat) F.encDDHInput := by
+    have hx' : ComputableInPolyTime (fun z : OracleCall F × ℕ => z.1.1.1)
+        (encProd eH encNat) F.encDDHInput := by
       polytime [eH, encHandlerCall]
     have hdesc := F.encDDHInput_groupParameters_polyTime hx'
     have hcrs := computableInPolyTime_ddhCRS F hx'
@@ -618,8 +583,7 @@ private theorem isPPTOn_fixedCRSOracle (F : PrimeOrderGroupFamily) (C : Finset (
     have _ := crsCommitRealNetPort.queryDecoder.computableInPolyTime
     have _ := PrimeOrderGroupFamily.computableInPolyTime_order_comp hdesc
     refine ComputableInPolyTime.finite_cases
-      (tag := fun z : ((F.DDHInput × List Bool) × (crsExecWire.Channel × List Bool) ×
-          FixedCRSFlat) × ℕ => z.1.2.1.1)
+      (tag := fun z : OracleCall F × ℕ => z.1.2.1.1)
       (branch := fun c z => flatStep F z.1.1.1.groupParameters (ddhCRS F z.1.1.1) C
         (crsExecWire.decodeQuery c z.1.2.1.2) z.1.2.2 (z.2 % F.order z.1.1.1.groupParameters))
       (by polytime [eH, encHandlerCall]) fun c => ?_
@@ -645,13 +609,13 @@ private theorem runWith_fixedCRSOracle_lowerQuery (F : PrimeOrderGroupFamily)
         (Prod.map id (FixedCRSFlat.ofState :
           (fixedCRSMachine F x.groupParameters (ddhCRS F x) x.secParam C).State →
             FixedCRSFlat)) := by
-  let M := fixedCRSMachine F x.groupParameters (ddhCRS F x) x.secParam C
-  let toFlat : M.State → FixedCRSFlat := FixedCRSFlat.ofState
   rw [WordInterface.lowerQuery, ProbOracleComp.runWith_map, ProbOracleComp.runWith_map,
     ProbOracleComp.runWith_query, fixedCRSOracle, ProbComp.eval_map,
-    crsExecWire.decodeQuery_request]
-  have hstep : (Machine.closeEval ((M.handle q).run s)).map
-        (fun y => (crsExecWire.reply q y.1, toFlat y.2)) =
+    crsExecWire.decodeQuery_request, PMF.map_comp, PMF.map_comp]
+  dsimp only
+  have hstep : (Machine.closeEval (((fixedCRSMachine F x.groupParameters (ddhCRS F x) x.secParam
+        C).handle q).run s)).map
+        (fun y => (crsExecWire.reply q y.1, FixedCRSFlat.ofState y.2)) =
       (F.sampleExp x.secParam x.groupParameters).eval.map
         (fun r => flatStep F x.groupParameters (ddhCRS F x) C q (.ofState s)
           (r % F.order x.groupParameters)) := by
@@ -661,23 +625,20 @@ private theorem runWith_fixedCRSOracle_lowerQuery (F : PrimeOrderGroupFamily)
     rw [← closeEval_fixedCRSMachine_eq_stepWithPMF, PMF.map_comp] at h
     simp only [Function.comp_def, ZMod.val_natCast] at h
     exact h
-  rw [← hstep]
-  simp only [PMF.map_comp]
-  refine Probability.PMF.map_congr_on_support _ _ _ fun y hy => ?_
-  have hmem : (crsExecWire.reply q y.1, toFlat y.2) ∈
-      ((F.sampleExp x.secParam x.groupParameters).eval.map fun r =>
-        flatStep F x.groupParameters (ddhCRS F x) C q (.ofState s)
-          (r % F.order x.groupParameters)).support := by
-    rw [← hstep]
-    exact (PMF.mem_support_map_iff _ _ _).mpr ⟨y, hy, rfl⟩
-  obtain ⟨r, -, hr⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-  have hfit : (crsExecWire.reply q y.1).length ≤ ddhReplyBound F x := by
-    have h := length_flatStep_fst_le F x.groupParameters (ddhCRS F x) C q (.ofState s)
-      (r % F.order x.groupParameters)
-    rw [hr] at h
-    exact h
-  simp only [Function.comp_def, Prod.map_apply, id_eq, List.take_of_length_le hfit,
-    crsExecWire.decodeReply_reply]
+  have htake :
+      ((Prod.map (crsExecWire.decodeReply q) id ∘ Prod.map (List.take (ddhReplyBound F x)) id) ∘
+        fun r => flatStep F x.groupParameters (ddhCRS F x) C q (.ofState s)
+          (r % F.order x.groupParameters)) =
+      (Prod.map (crsExecWire.decodeReply q) id ∘
+        fun r => flatStep F x.groupParameters (ddhCRS F x) C q (.ofState s)
+          (r % F.order x.groupParameters)) :=
+    funext fun r => by
+      simp only [Function.comp_def, Prod.map, id_eq, List.take_of_length_le
+        (show (flatStep F x.groupParameters (ddhCRS F x) C q (.ofState s)
+          (r % F.order x.groupParameters)).1.length ≤ ddhReplyBound F x from
+          length_flatStep_fst_le F x.groupParameters (ddhCRS F x) C q (.ofState s) _)]
+  rw [htake, ← PMF.map_comp, ← hstep, PMF.map_comp]
+  simp only [Function.comp_def, Prod.map_apply, id_eq, crsExecWire.decodeReply_reply]
   rfl
 
 /-- The DDH distinguisher `fixedCRSRun F C Z draw` is uniform strict PPT (#8377, #5293) for every
@@ -729,7 +690,8 @@ theorem isPPT_fixedCRSRun (F : PrimeOrderGroupFamily) (C : Finset (Fin 2))
         (crsExecWire.decodeQuery req.1 req.2) g r
         (fun b => length_encCRSCommitMsg_dualModeCommit_ddhCRS_le F a.1 b _)
       have h3 := length_execCommit_decodeQuery_le req.1 req.2
-      refine ⟨trivial, ?_, ?_⟩ <;> (unfold ddhResources; omega))
+      unfold ddhResources
+      exact ⟨trivial, by omega, by omega⟩)
   have hclosed : IsPPTOn pairEnc encBool (fun a : F.DDHInput × List Bool =>
       (fixedCRSMachine F a.1.groupParameters (ddhCRS F a.1) a.1.secParam C).run
         (Z a.1.secParam a.2)) :=
@@ -792,9 +754,6 @@ theorem crsCommitSource_tests_dummy (C : Finset (Fin 2))
 
 /-! ### Closeness for every corruption set and the designated witnesses -/
 
-private theorem negligible_seven_div_two_pow : Negligible (fun κ : ℕ => (7 / 2 ^ κ : ℝ≥0)) :=
-  negligible_const_div_two_pow 7
-
 /-- Closeness against the dummy adversary and `crsCommitSim` for every corruption set, from DDH
 (which also yields negligibility of `(F.order (d κ))⁻¹` via
 `PrimeOrderGroupFamily.DDH.negligible_expected_inv_order`) and a strict-PPT certificate of the
@@ -818,7 +777,7 @@ private theorem crsCommit_close_dummy (F : PrimeOrderGroupFamily) (d : ℕ → F
       have := hddh.negligible_inv_order
       negligible using hle
   · simp only [h0, ↓reduceIte] at hle
-    exact negligible_of_le ((hddh _ (hD draw hdraw)).add negligible_seven_div_two_pow) hle
+    exact negligible_of_le ((hddh _ (hD draw hdraw)).add (negligible_const_div_two_pow 7)) hle
 
 /-- **Designated computational UC witness for the dummy adversary** (original to this library,
 #8377, #5293): pairs the dummy adversary directly with the simulator `crsCommitSim F d` (no

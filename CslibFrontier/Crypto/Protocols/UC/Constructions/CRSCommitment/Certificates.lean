@@ -59,25 +59,16 @@ open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM CRSCommitmentInternal
 private theorem length_encCRSSimState_sanitizeSimState_le {q : ℕ} (hq : 0 < q) (B : ℕ)
     (st : CRSSimState) :
     (encCRSSimState (sanitizeSimState B q st)).length ≤ 26 * B + 6 * (encNat q).length + 24 := by
-  have hx : (encNat (sanitizeSimState B q st).x).length ≤ (encNat q).length :=
-    length_encNat_mono (Nat.mod_lt st.x hq).le
-  have hs : (encNat (sanitizeSimState B q st).s).length ≤ (encNat q).length :=
-    length_encNat_mono (Nat.mod_lt st.s hq).le
-  have h₁ : (sanitizeSimState B q st).wh.length ≤ B := length_clampWord_le B st.wh
-  have h₂ : (sanitizeSimState B q st).wu.length ≤ B := length_clampWord_le B st.wu
-  have h₃ : (sanitizeSimState B q st).wv.length ≤ B := length_clampWord_le B st.wv
-  have h₄ : (sanitizeSimState B q st).wDelta.length ≤ B := length_clampWord_le B st.wDelta
-  have hsc :
-      (encSilentOption encCRSSimCommit (sanitizeSimState B q st).simCommit).length ≤
-        6 * B + (encNat q).length + 4 :=
-    length_encOption_simCommit_sanitize_le hq B st.simCommit
-  have hrec : (encCRSSimRec (sanitizeSimState B q st).recState).length ≤ 3 * B + 3 :=
-    length_encCRSSimRec_sanitize_le B st.recState
-  have hex : (encSilentOption encBool (sanitizeSimState B q st).extracted).length ≤ 2 := by
-    change (encSilentOption encBool st.extracted).length ≤ 2
+  have hx := length_encNat_mono (Nat.mod_lt st.x hq).le
+  have hs := length_encNat_mono (Nat.mod_lt st.s hq).le
+  have hsc := length_encOption_simCommit_sanitize_le hq B st.simCommit
+  have hex : (encSilentOption encBool st.extracted).length ≤ 2 := by
     cases st.extracted <;> simp
-  simp only [encCRSSimState_apply, encCRSSimStateFields, length_encProd, encBits_apply]
-  omega
+  simp only [sanitizeSimState_eq, encCRSSimState_apply, encCRSSimStateFields, length_encProd,
+    encBits_apply]
+  grind [length_clampWord_le B st.wh, length_clampWord_le B st.wu,
+    length_clampWord_le B st.wv, length_clampWord_le B st.wDelta,
+    length_encCRSSimRec_sanitize_le B st.recState]
 
 /-! ### Replies and states of one activation -/
 
@@ -185,20 +176,6 @@ theorem crsCommitSim_isPPT (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
     (crsCommitSim F d).IsPPT fcomIdealNetPort crsCommitRealNetPort :=
   ⟨crsCommitSimCertificate F hd⟩
 
-/-- Every state that `crsCommitSim F d` reaches by one activation, from any state, is encoded by
-the codec of `crsCommitSimCertificate` in at most `B p` bits, for a bound `B` polynomial in the
-activation parameter: `26 * F.elemLenBound (d κ) + 6 * (encNat (F.order (d κ))).length + 24`
-(#8377, #5293; static-corruption, pull-based word model, not ITM UC [Canetti2020]). -/
-private theorem crsCommitSim_boundedState (F : PrimeOrderGroupFamily) {d : ℕ → F.Desc}
-    (hd : ComputableInPolyTime d encUnary F.encDesc) :
-    ∃ B : PPTParam 2 → ℕ, PolyBounded (fun p => (encPPTParam 2 p).length) B ∧
-      ∀ (p : PPTParam 2) q s y,
-        y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net fcomIdealNetPort)
-          p.replyBound (((crsCommitSim F d p.secParam p.corrupted).handle q).run s)) →
-        (((crsCommitSimCertificate F hd).codec p.secParam p.corrupted).enc y.2).length ≤ B p :=
-  ⟨stateBound F d, polyBounded_stateBound F hd, fun p q s y hy =>
-    length_encCRSSimState_handle_le F d p q s y hy⟩
-
 /-- Composing `crsCommitSim F d` with any uniform strict-PPT real adversary `A` yields a uniform
 strict-PPT ideal adversary `compSim (crsCommitSim F d) A`, with no admissibility condition on `A`,
 via `PPTCertificate.isPPT_comp_of_replyBounded_boundedState` (#8377, #5293; static-corruption,
@@ -209,9 +186,8 @@ theorem isPPT_compSim_crsCommitSim (F : PrimeOrderGroupFamily) {d : ℕ → F.De
     (hA : A.IsPPT crsCommitRealNetPort ctl) :
     (compSim (crsCommitSim F d) A).IsPPT fcomIdealNetPort ctl := by
   obtain ⟨certA⟩ := hA
-  obtain ⟨B, hB, hstate⟩ := crsCommitSim_boundedState F hd
   exact certA.isPPT_comp_of_replyBounded_boundedState (crsCommitSimCertificate F hd)
-    (crsCommitSim_isReplyBounded F hd) B hB
-    fun p q s y hy => (hstate p q s y hy).trans (le_max_left _ _)
+    (crsCommitSim_isReplyBounded F hd) (stateBound F d) (polyBounded_stateBound F hd)
+    fun p q s y hy => (length_encCRSSimState_handle_le F d p q s y hy).trans (le_max_left _ _)
 
 end Cslib.Crypto.Protocols.UC

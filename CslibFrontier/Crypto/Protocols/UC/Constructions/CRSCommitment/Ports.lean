@@ -11,13 +11,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DualModeCRS
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Core
 public import CslibFrontier.Crypto.Protocols.UC.WordInterface
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -252,13 +247,13 @@ into `crsCommitRawNetPort.reply`. -/
 /-! ### Lengths of encoded records and replies -/
 
 /-- The encoded length of a `CRSCommitMsg` in terms of its two words. -/
-theorem length_encCRSCommitMsg (c : CRSCommitMsg) :
+@[scoped grind =] theorem length_encCRSCommitMsg (c : CRSCommitMsg) :
     (encCRSCommitMsg c).length = 2 * c.c₁.length + c.c₂.length + 1 := by
   enc_len [encCRSCommitMsg_apply, encCRSCommitMsgFields]
 
 /-- The encoded length of a `CRSOpenMsg`: three bits for the framed bit and the binary word of the
 exponent. -/
-theorem length_encCRSOpenMsg (o : CRSOpenMsg) :
+@[scoped grind =] theorem length_encCRSOpenMsg (o : CRSOpenMsg) :
     (encCRSOpenMsg o).length = (encNat o.rand).length + 3 := by
   enc_len [encCRSOpenMsg_apply, encCRSOpenMsgFields]
 
@@ -302,12 +297,9 @@ theorem length_deliverCommit_le_of_decode_crsCommitRealNetPort (req : List Bool)
     (c : CRSCommitMsg)
     (h : crsCommitRealNetPort.queryDecoder.decode req = .inr (.inl (.deliverCommit c))) :
     (encCRSCommitMsg c).length ≤ req.length := by
-  rcases req with _ | ⟨_ | _, _ | ⟨_ | _, _ | ⟨_ | _, _ | ⟨_ | _, w⟩⟩⟩⟩ <;>
-    try (cases h; done)
-  · cases h
-    exact (length_encCRSCommitMsg_decode_le _).trans (by decide)
-  · cases h
-    refine (length_encCRSCommitMsg_decode_le _).trans ?_
+  rcases req with _ | ⟨_ | _, _ | ⟨_ | _, _ | ⟨_ | _, _ | ⟨_ | _, w⟩⟩⟩⟩ <;> cases h
+  · exact (length_encCRSCommitMsg_decode_le _).trans (by decide)
+  · refine (length_encCRSCommitMsg_decode_le _).trans ?_
     simp only [List.tail_cons, List.length_cons]
     omega
 
@@ -359,5 +351,37 @@ and commitment is computable in polynomial time. -/
   exact (hc₂.beq hxC).ite' (.const (some false))
     ((hc₂.beq (PrimeOrderGroupFamily.computableInPolyTime_add_comp hd hxC hw)).ite'
       (.const (some true)) (.const none))
+
+/-! ### Shared real-network query eliminator -/
+
+namespace CRSCommitmentInternal
+
+/-- Seven-way case analysis on a request to the routed real network port of `crsCommitProtocol`:
+a routed party request, commitment/opening read, commitment/opening delivery, a party CRS request,
+and the CRS backdoor. -/
+@[expose] def realNetQElim {β : Type} (party rdC rdO : β) (fc : CRSCommitMsg → β)
+    (fo : CRSOpenMsg → β) (crsP : Fin 2 → β) (crsB : β) :
+    RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ → β :=
+  Sum.elim (fun _ => party) (Sum.elim (fun q => match q with
+    | .readCommit => rdC
+    | .readOpen => rdO
+    | .deliverCommit c => fc c
+    | .deliverOpen o => fo o)
+    (Sum.elim (fun p => crsP p.1) (fun _ => crsB)))
+
+/-- `realNetQElim` is computable in polynomial time on `crsCommitRealNetPort.query` once its
+commitment and opening delivery branches are. -/
+theorem computableInPolyTime_realNetQElim {β : Type} {encOut : β ↪ List Bool}
+    (party rdC rdO : β) {fc : CRSCommitMsg → β} {fo : CRSOpenMsg → β}
+    (crsP : Fin 2 → β) (crsB : β)
+    (hc : ComputableInPolyTime fc encCRSCommitMsg encOut)
+    (ho : ComputableInPolyTime fo encCRSOpenMsg encOut) :
+    ComputableInPolyTime (realNetQElim party rdC rdO fc fo crsP crsB)
+      crsCommitRealNetPort.query encOut :=
+  computableInPolyTime_crsCommitRealNetPort_query_elim (.const party)
+    (computableInPolyTime_crsCommitRawNetPort_query_elim rdC rdO hc ho)
+    (.of_finite fun p : Fin 2 × Unit => crsP p.1) (.const crsB)
+
+end CRSCommitmentInternal
 
 end Cslib.Crypto.Protocols.UC
