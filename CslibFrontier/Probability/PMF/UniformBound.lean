@@ -12,11 +12,9 @@ public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.Finset.Density
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Data.List.Dedup
 import Mathlib.Tactic.Positivity
-import Mathlib.Topology.Instances.ENNReal.Lemmas
 
 /-!
 # Natural-Number Sum, Density, and Conditional Bounds for `PMF.uniformOfFintype`
@@ -35,9 +33,11 @@ bounds over nonempty finite types into `ℝ≥0∞` expectation and outer-measur
 * `Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_div`: converts
   `B * (Finset.univ.filter P).card ≤ A * Fintype.card α` into
   `(PMF.uniformOfFintype α).toOuterMeasure {a : α | P a} ≤ (A : ℝ≥0∞) / (B : ℝ≥0∞)`.
-* `Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_mem_list_le`: bounds
-  `(PMF.uniformOfFintype α).toOuterMeasure {a : α | a ∈ targets}` by
-  `(targets.length : ℝ≥0∞) * ((1 : ℝ≥0∞) / Fintype.card α)`.
+* `Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_mem_list_le`,
+  `Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_of_filterMap`,
+  `Cslib.Probability.PMF.bind_uniformOfFintype_map_true_le`: target-list union bounds for
+  `PMF.uniformOfFintype`, `List.filterMap` target extraction with query-cost bounds, and
+  expectation-swap bounds against an independent sample distribution.
 * `Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_le_of_dens_le`: converts `E ⊆ ↑F` and
   `(F.dens : ℝ) ≤ B` into `(PMF.uniformOfFintype α).toOuterMeasure E ≤ ENNReal.ofReal B`.
 * `Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_fst`,
@@ -102,6 +102,61 @@ theorem toOuterMeasure_uniformOfFintype_mem_list_le {α : Type*} [Fintype α] [N
   gcongr
   exact_mod_cast (Finset.card_le_card fun a ha =>
     List.mem_toFinset.mpr (Finset.mem_filter.mp ha).2).trans (List.toFinset_card_le targets)
+
+/-- **Cost-bounded `List.filterMap` target-hitting bound**: if every element of `E` is extracted by
+`extract : ι → Option α` from some entry of `xs`, every extracted entry has `cost e ≥ 1`, and
+`(xs.map cost).sum ≤ q`, then a uniform sample from `α` lands in `E` with probability at most
+`q * |α|⁻¹`. -/
+theorem toOuterMeasure_uniformOfFintype_le_of_filterMap {α ι : Type*} [Fintype α] [Nonempty α]
+    (xs : List ι) (extract : ι → Option α) (cost : ι → ℕ) (E : Set α) (q : ℕ)
+    (hsub : ∀ a ∈ E, ∃ e ∈ xs, extract e = some a)
+    (hcost : ∀ e ∈ xs, ∀ a, extract e = some a → 1 ≤ cost e)
+    (hsum : (xs.map cost).sum ≤ q) :
+    (PMF.uniformOfFintype α).toOuterMeasure E ≤
+      (q : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ := by
+  have hlen : (xs.filterMap extract).length ≤ (xs.map cost).sum := by
+    clear hsub hsum
+    induction xs with
+    | nil => simp
+    | cons e rest ih =>
+      have ih' := ih fun x hx => hcost x (List.mem_cons_of_mem _ hx)
+      cases he : extract e with
+      | none =>
+        simp only [List.filterMap_cons_none he, List.map_cons, List.sum_cons]
+        omega
+      | some a =>
+        have h1 := hcost e List.mem_cons_self a he
+        simp only [List.filterMap_cons_some he, List.length_cons, List.map_cons, List.sum_cons]
+        omega
+  calc (PMF.uniformOfFintype α).toOuterMeasure E
+      ≤ (PMF.uniformOfFintype α).toOuterMeasure {a | a ∈ xs.filterMap extract} :=
+        MeasureTheory.measure_mono fun a ha => List.mem_filterMap.mpr (hsub a ha)
+    _ ≤ ((xs.filterMap extract).length : ℝ≥0∞) * ((1 : ℝ≥0∞) / Fintype.card α) :=
+        toOuterMeasure_uniformOfFintype_mem_list_le (xs.filterMap extract)
+    _ ≤ (q : ℝ≥0∞) * (Fintype.card α : ℝ≥0∞)⁻¹ := by
+        rw [one_div]
+        gcongr
+        exact_mod_cast hlen.trans hsum
+
+/-- **Uniform expectation-swap hit bound**: when a uniform secret `a ← uniformOfFintype α` is tested
+by `hit a` against an independent sample `x ← μ` and every supported `x` has hit probability at most
+`bound` over uniform `a`, the average hit probability is at most `bound`. -/
+theorem bind_uniformOfFintype_map_true_le {α γ : Type*} [Fintype α] [Nonempty α]
+    (μ : PMF γ) (hit : α → γ → Bool) (bound : ℝ≥0∞)
+    (hbound : ∀ x ∈ μ.support,
+      (PMF.uniformOfFintype α).toOuterMeasure {a | hit a x = true} ≤ bound) :
+    ((PMF.uniformOfFintype α).bind fun a => μ.map (hit a)) true ≤ bound := by
+  rw [PMF.bind_apply]
+  have hswap :
+      (∑' a : α, PMF.uniformOfFintype α a * (μ.map (hit a)) true) =
+        ∑' x, μ x * (PMF.uniformOfFintype α).toOuterMeasure {a | hit a x = true} := by
+    simp only [PMF.map_apply, PMF.toOuterMeasure_apply]
+    simp_rw [← ENNReal.tsum_mul_left]
+    rw [tsum_comm]
+    refine tsum_congr fun x => tsum_congr fun a => ?_
+    by_cases h : hit a x = true <;> simp [h, mul_comm]
+  rw [hswap]
+  exact tsum_mul_le_of_support μ hbound
 
 /-- Convert a `Finset.dens` real upper bound on `F` covering `E ⊆ ↑F` into an `ENNReal`
 `toOuterMeasure` bound under `PMF.uniformOfFintype`, without comparing `DecidablePred` instances. -/

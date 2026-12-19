@@ -5866,6 +5866,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedS
 public import CslibFrontier.GameTheory.Mechanism.Online.ExpiringItems
 public import CslibFrontier.DataStructure.FenwickTree.WordRAM
 public import CslibFrontier.Computability.QueryComplexity.AdjacentPair.Local
+public import CslibFrontier.Crypto.Models.Indifferentiability
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.DartSequenceReplacement
 public import CslibFrontier.Crypto.Protocols.MAC.VariableLength
 public import CslibFrontier.Computability.WordRAM.Randomized.ForLoop
@@ -6265,6 +6266,7 @@ public import CslibFrontier.DataStructure.Online.SkiRental
 public import CslibFrontier.Computability.Circuit.Fusion.Boolean
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeLayoutScore
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.Bridges
+public import CslibFrontier.Crypto.Models.Indifferentiability.SingleStage
 public import CslibFrontier.Probability.KWiseIndependent.Restriction
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.Counting
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Space
