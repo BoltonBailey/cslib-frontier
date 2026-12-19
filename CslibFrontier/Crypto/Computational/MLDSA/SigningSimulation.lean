@@ -56,7 +56,8 @@ private theorem mem_intervalVectors {lo hi : ℤ} {r : Fin P.ℓ → Fin P.n →
     r ∈ intervalVectors P lo hi ↔ ∀ i j, ∃ x : ℤ, (lo ≤ x ∧ x ≤ hi) ∧ (x : ZMod P.q) = r i j := by
   simp only [intervalVectors, Fintype.mem_piFinset, Finset.mem_image, Finset.mem_Icc]
 
-private theorem intervalVectors_card [NeZero P.q] {lo hi : ℤ}
+/-- Cardinality of `intervalVectors P lo hi` when `[lo, hi]` injects into `ZMod P.q`. -/
+theorem intervalVectors_card [NeZero P.q] {lo hi : ℤ}
     (hlo : -(P.q : ℤ) < 2 * lo) (hhi : 2 * hi ≤ P.q) :
     (intervalVectors P lo hi).card = (hi + 1 - lo).toNat ^ (P.ℓ * P.n) := by
   have hinj : Set.InjOn (Int.cast : ℤ → ZMod P.q) (Finset.Icc lo hi) := by
@@ -85,7 +86,8 @@ theorem signingMaskSet_nonempty (hγ : 0 < P.γ₁) : (signingMaskSet P).Nonempt
 theorem simulatedResponseSet_nonempty (hβ : P.β < P.γ₁) : (simulatedResponseSet P).Nonempty :=
   ⟨0, (mem_intervalVectors P).2 fun _ _ => ⟨0, ⟨by lia, by lia⟩, by simp⟩⟩
 
-private theorem mem_response_iff [NeZero P.q] (hq : 2 * P.γ₁ < P.q)
+/-- Membership in `simulatedResponseSet P` is equivalent to `ResponseShort P` when `2 * γ₁ < q`. -/
+theorem mem_response_iff [NeZero P.q] (hq : 2 * P.γ₁ < P.q)
     (z : Fin P.ℓ → Fin P.n → ZMod P.q) : z ∈ simulatedResponseSet P ↔ ResponseShort P z := by
   rw [mem_intervalVectors]
   constructor

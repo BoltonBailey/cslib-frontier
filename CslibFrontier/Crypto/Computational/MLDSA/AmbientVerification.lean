@@ -48,7 +48,9 @@ private theorem TerminalSigningWrite.History.matrix {s : Level} {base G : Xofs} 
   | initial => rfl
   | append previous q w d r x address ih => exact ih
 
-private theorem TerminalSigningWrite.History.challenge {s : Level} {base G : Xofs} {tr writes}
+/-- Programming terminal signing commitment writes leaves `Xofs.sampleInBall` unchanged on every
+fixed-size digest `d`. -/
+theorem TerminalSigningWrite.History.challenge {s : Level} {base G : Xofs} {tr writes}
     (history : History s base tr writes G) (d : FixedBytes (digestBytes s)) :
     G.sampleInBall s d.toList = base.sampleInBall s d.toList := by
   induction history with

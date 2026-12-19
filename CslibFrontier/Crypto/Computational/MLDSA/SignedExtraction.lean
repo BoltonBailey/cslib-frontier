@@ -35,7 +35,7 @@ namespace QuantumSigningForger
 /-- Run the simulator on a supplied full lattice pair and parse its final classical output
 once using the original XOFs. The retained forger receives the rounded public bytes and
 keeps coherent access throughout the signing interaction. -/
-noncomputable def publicPairWitness (C : QuantumSigningForger) (s : Level) (H : Xofs)
+@[expose] noncomputable def publicPairWitness (C : QuantumSigningForger) (s : Level) (H : Xofs)
     (rho : FixedBytes 32) (pk : MLDSA.PublicKey s.params) :
     PMF (Option (SelfTargetCandidate s.params)) :=
   (C.publicPairSigning s H rho pk).map fun r => H.extractFull s rho pk.A pk.t r.trial.forgery

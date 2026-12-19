@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Sperner
 import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Fin
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import Mathlib.Data.FinEnum
 import Mathlib.Tactic.FinCases
@@ -1001,19 +1001,13 @@ private theorem outputColor_colorToBits (c : Fin 3) :
     Sperner2D.outputColor (colorToBits c) = c := by
   fin_cases c <;> decide
 
-private theorem computableInPolyTime_lsbValue {α : Type} {enc : α ↪ List Bool}
-    {bits : α → List Bool} (hbits : ComputableInPolyTime bits enc encBits) :
-    ComputableInPolyTime (fun a => lsbValue (bits a)) enc encNat :=
-  (ComputableInPolyTime.bitsToNat.comp hbits).of_enc_eq fun _ => by
-    simp only [Function.comp_apply, ofBits_eq_lsbValue]
-
 private theorem computableInPolyTime_evalNat {α : Type} {enc : α ↪ List Bool}
     {n : α → ℕ} {code : α → CircuitCode} {u : α → ℕ}
     (hn : ComputableInPolyTime n enc encUnary)
     (hcode : ComputableInPolyTime code enc encCode)
     (hu : ComputableInPolyTime u enc encNat) :
     ComputableInPolyTime (fun a => evalNat (n a) (code a) (u a)) enc encNat :=
-  computableInPolyTime_lsbValue (computableInPolyTime_evalCircuitCode hn hcode
+  ComputableInPolyTime.bitsLsbValue (computableInPolyTime_evalCircuitCode hn hcode
     (ComputableInPolyTime.bitsLow hn hu))
 
 private theorem computableInPolyTime_div16 {α : Type} {enc : α ↪ List Bool}
@@ -1040,7 +1034,7 @@ attribute [local fun_prop]
   ComputableInPolyTime.bool_and' ComputableInPolyTime.bool_or'
   ComputableInPolyTime.binary_add' ComputableInPolyTime.binary_sub'
   ComputableInPolyTime.binary_mul' ComputableInPolyTime.binary_pow'
-  computableInPolyTime_lsbValue computableInPolyTime_evalNat computableInPolyTime_div16
+  computableInPolyTime_evalNat computableInPolyTime_div16
 
 private theorem computableInPolyTime_activeNbr {α : Type} {enc : α ↪ List Bool}
     {n : α → ℕ} {fCode gCode : α → CircuitCode} {u nz : α → ℕ}

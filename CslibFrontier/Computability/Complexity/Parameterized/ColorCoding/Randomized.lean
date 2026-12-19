@@ -15,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Data.Nat.Factorial.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.DescFactorialExp
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
@@ -515,11 +516,6 @@ private theorem computableInPolyTime_randCoinLengthPad :
     polytime
   exact hcond.ite (const 0) (unary_mul' (by polytime) (unary_mul' (by polytime) hclog))
 
-private theorem computableInPolyTime_lsbValue :
-    ComputableInPolyTime BitString.lsbValue encBits encNat := by
-  simpa only [Function.comp_def, ← BitString.lsbValue_eq_binaryValue_reverse] using
-    bitsBinaryValue.comp bitsReverse
-
 /-- `ColorCoding.anyMaskOfCard` is polynomial-time when `numSets` (`N`) and the target cardinality
 `k` are encoded in unary. -/
 theorem computableInPolyTime_anyMaskOfCard :
@@ -574,7 +570,7 @@ private theorem computableInPolyTime_randDeciderPad :
         (fun q : ((LongPathInstance × List Bool) × ℕ) × List Bool =>
           decodeColors q.1.1.1.graph.vertices.length (Nat.clog 2 (kOf q.1)) q.2)
         encRow (encList encNat) :=
-      (map computableInPolyTime_lsbValue).comp
+      (map (ComputableInPolyTime.bitsLsbValue .id')).comp
         (bitsRowsWithInput (by polytime) (hclog.comp (fst enc encBits)) (snd enc encBits))
     have hti : ComputableInPolyTime
         (fun q : ((LongPathInstance × List Bool) × ℕ) × List Bool =>

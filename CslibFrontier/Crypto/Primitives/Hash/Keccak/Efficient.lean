@@ -9,10 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Hash.Keccak
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
 import CslibFrontier.Crypto.Primitives.Hash.Keccak.Circuit
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.RealizePPT
@@ -36,12 +38,16 @@ concrete bound for the whole sponge.
 ## Main definitions
 
 * `Cslib.Crypto.Keccak.encByteLE`: the exact eight-bit, least-significant-bit-first byte encoding.
-* `Cslib.Crypto.Keccak.encByteStringLE`: framed lists of encoded bytes.
+* `Cslib.Crypto.Keccak.encByteStringLE`, `Cslib.Crypto.Keccak.decByteStringLE`: framed lists of
+  encoded bytes and their strict partial decoder.
+* `Cslib.Crypto.Keccak.bitsToBytesLE`: decode a fixed number of little-endian bytes from raw bits.
 * `Cslib.Crypto.Keccak.encByteXofInput`: a byte string followed by a unary output-byte count.
 * `Cslib.Crypto.Keccak.encSpongeView`: framed rate bits followed by framed capacity bits.
 
 ## Main results
 
+* `Cslib.Crypto.Keccak.computableInPolyTime_bytesToBitsLE`,
+  `Cslib.Crypto.Keccak.computableInPolyTime_bitsToBytesLE`: polynomial-time LE byte/bit conversion.
 * `Cslib.Crypto.Keccak.computableInPolyTime_byteSponge`: every fixed lane-aligned layout and
   suffix has a uniform polynomial-time byte-sponge implementation.
 * `Cslib.Crypto.Keccak.computableInPolyTime_sha3512`: uniform polynomial time for SHA3-512.
@@ -76,10 +82,69 @@ abbrev encSpongeView (layout : SpongeLayout) : SpongeView layout ↪ List Bool :
   encProd (encBitString (64 * layout.rateLanes))
     (encBitString (64 * layout.capacityLanes))
 
-@[local fun_prop] private theorem computableInPolyTime_bytesToBitsLE :
+/-- Expand a framed LE byte string into raw little-endian bits (`bytesToBitsLE`) in polynomial
+time. -/
+@[fun_prop] theorem computableInPolyTime_bytesToBitsLE :
     ComputableInPolyTime bytesToBitsLE encByteStringLE encBits :=
   ComputableInPolyTime.flatMapToBitsWithInput .id'
     ((ComputableInPolyTime.snd encByteStringLE encByteLE).of_enc_eq fun _ => rfl)
+
+@[local fun_prop]
+private theorem cpt_bitsToByteLE {α : Type} {input : α ↪ List Bool}
+    {w : α → List Bool} (hw : ComputableInPolyTime w input encBits) :
+    ComputableInPolyTime (fun x => bitsToByteLE (w x)) input encByteLE := by
+  have hval : ComputableInPolyTime (fun x => BitString.lsbValue ((w x).take 8)) input encNat :=
+    ComputableInPolyTime.bitsLsbValue (by realize_ppt)
+  exact (ComputableInPolyTime.bitsLow (ComputableInPolyTime.const 8) hval).of_enc_eq fun x => by
+    simp only [encByteLE, Function.Embedding.coeFn_mk, byteBitsLE, bitsToByteLE, encBits_apply]
+
+/-- Strict partial decoder for `encByteLE`: accepts exactly 8-bit words. -/
+private def decByteLE : PartialDecoder encByteLE :=
+  PartialDecoder.checked
+    (fun bits => if bits.length == 8 then some (bitsToByteLE bits) else none)
+    (fun b => by
+      simp only [encByteLE, Function.Embedding.coeFn_mk, byteBitsLE,
+        BitString.length_lowBits, beq_self_eq_true, ↓reduceIte, Option.some.injEq]
+      exact bitsToByteLE_byteBitsLE b)
+    (by realize_ppt)
+
+/-- Strict partial decoder for `encByteStringLE`. -/
+def decByteStringLE : PartialDecoder encByteStringLE :=
+  PartialDecoder.list decByteLE
+
+/-- Decode `n` consecutive little-endian bytes from a raw bit string (zero-padding short tails). -/
+@[expose] def bitsToBytesLE (n : ℕ) (bits : List Bool) : List (Fin 256) :=
+  (List.range n).map fun i => bitsToByteLE ((bits.drop (8 * i)).take 8)
+
+/-- `bitsToBytesLE` always returns exactly `n` bytes. -/
+@[simp] theorem length_bitsToBytesLE (n : ℕ) (bits : List Bool) :
+    (bitsToBytesLE n bits).length = n := by
+  simp [bitsToBytesLE]
+
+/-- `bitsToBytesLE` recovers any byte list of length `n` from `bytesToBitsLE`. -/
+theorem bitsToBytesLE_bytesToBitsLE {n : ℕ} {bs : List (Fin 256)} (hlen : bs.length = n) :
+    bitsToBytesLE n (bytesToBitsLE bs) = bs := by
+  refine List.ext_getElem (by simp [hlen]) fun i hi _ => ?_
+  have hi' : i < bs.length := hlen.symm ▸ (by simpa using hi)
+  have hslice : ((bytesToBitsLE bs).drop (8 * i)).take 8 = byteBitsLE bs[i] := by
+    have hsplit : bs = bs.take i ++ bs[i] :: bs.drop (i + 1) := by
+      rw [← List.drop_eq_getElem_cons hi', List.take_append_drop]
+    conv_lhs => rw [hsplit]
+    simp only [bytesToBitsLE, List.flatMap_append, List.flatMap_cons]
+    have hpre : ((bs.take i).flatMap byteBitsLE).length = 8 * i := by
+      change (bytesToBitsLE (bs.take i)).length = 8 * i
+      rw [length_bytesToBitsLE, List.length_take, Nat.min_eq_left hi'.le]
+    rw [List.drop_left' hpre, List.take_left' (by simp [byteBitsLE])]
+  simp only [bitsToBytesLE, List.getElem_map, List.getElem_range, hslice, bitsToByteLE_byteBitsLE]
+
+/-- Decoding `n` little-endian bytes from raw bits is polynomial-time when `n` is given in unary. -/
+@[fun_prop]
+theorem computableInPolyTime_bitsToBytesLE {α : Type} {input : α ↪ List Bool}
+    {n : α → ℕ} {bits : α → List Bool}
+    (hn : ComputableInPolyTime n input encUnary)
+    (hbits : ComputableInPolyTime bits input encBits) :
+    ComputableInPolyTime (fun x => bitsToBytesLE (n x) (bits x)) input encByteStringLE := by
+  realize_ppt [bitsToBytesLE]
 
 @[local fun_prop] private theorem computableInPolyTime_toBlocks (rate : ℕ) :
     ComputableInPolyTime (BitString.toBlocks rate) encBits

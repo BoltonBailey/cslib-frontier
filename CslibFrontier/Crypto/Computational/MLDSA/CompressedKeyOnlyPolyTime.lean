@@ -86,10 +86,6 @@ open scoped NNReal
 
 /-! ### Compressed-forgery encodings and interface -/
 
-/-- Framed list of matrix rows, each a polynomial vector in `encPolyVecResidues`. -/
-private abbrev encCompressedMatrixResidues : List (List (List ℕ)) ↪ List Bool :=
-  encList encPolyVecResidues
-
 /-- Framed list of Boolean hint-bit polynomial lists. -/
 abbrev encCompressedHintVec : List (List Bool) ↪ List Bool :=
   encList (encList encBool)
@@ -147,7 +143,7 @@ abbrev CompressedForger (P : ℕ → Params) : Type :=
 /-! ### Total residue-list algorithms for compressed keys and hints -/
 
 /-- Native `Power2Round` on a canonical residue `r : ℕ` at width `d`. -/
-private def power2RoundResidue (d r : ℕ) : ℤ × ℤ :=
+def power2RoundResidue (d r : ℕ) : ℤ × ℤ :=
   let r₀ := valMinAbsResidue (2 ^ d) r
   (((r : ℤ) - r₀) / ((2 ^ d : ℕ) : ℤ), r₀)
 
@@ -157,7 +153,7 @@ private def publicKeyHighTermResidues (q d : ℕ) (t : List (List ℕ)) : List (
     (((power2RoundResidue d r).1 * ((2 ^ d : ℕ) : ℤ)) % (q : ℤ)).toNat
 
 /-- Native `publicKeyLowPart` (`t₀ mod q`) on a vector of residue lists. -/
-private def publicKeyLowPartResidues (q d : ℕ) (t : List (List ℕ)) : List (List ℕ) :=
+def publicKeyLowPartResidues (q d : ℕ) (t : List (List ℕ)) : List (List ℕ) :=
   t.map fun poly => poly.map fun r => ((power2RoundResidue d r).2 % (q : ℤ)).toNat
 
 /-- Native `UseHint` on a hint bit `h` and canonical residue `r : ℕ`. -/
@@ -201,7 +197,7 @@ private def compressedForgeryLowPartResidues (P : Params) (d : ℕ) (A : List (L
 
 /-- Native word-level `SelfTargetCandidate.ofCompressedForgery` encoded with
 `encSelfTargetCandidateWords`. -/
-private def ofCompressedForgeryWord (P : Params) (d : ℕ) (A : List (List (List ℕ)))
+def ofCompressedForgeryWord (P : Params) (d : ℕ) (A : List (List (List ℕ)))
     (t : List (List ℕ)) (f : CompressedForgeryResidues) : List Bool :=
   encSelfTargetCandidateWords (f.msg, (compressedForgeryLowPartResidues P d A t f, (f.z, f.c)))
 
@@ -210,7 +206,7 @@ private def ofCompressedForgeryWord (P : Params) (d : ℕ) (A : List (List (List
 section Agreement
 
 /-- `power2RoundResidue` agrees with `power2Round` on canonical residues. -/
-private theorem power2RoundResidue_val {q : ℕ} (d : ℕ) (x : ZMod q) :
+theorem power2RoundResidue_val {q : ℕ} (d : ℕ) (x : ZMod q) :
     power2RoundResidue d x.val = power2Round q d x := by
   simp only [power2RoundResidue, power2Round, valMinAbsResidue_eq]
 
@@ -226,7 +222,7 @@ private theorem publicKeyHighTermResidues_eq (P : Params) [NeZero P.q] (d : ℕ)
     ZMod.toNat_emod_eq_val]
 
 /-- `publicKeyLowPartResidues` computes `publicKeyLowPart`. -/
-private theorem publicKeyLowPartResidues_eq (P : Params) [NeZero P.q] (d : ℕ) (pk : PublicKey P) :
+theorem publicKeyLowPartResidues_eq (P : Params) [NeZero P.q] (d : ℕ) (pk : PublicKey P) :
     publicKeyLowPartResidues P.q d (polyVecResidues pk.t) =
       polyVecResidues (publicKeyLowPart P d pk) := by
   refine List.ext_getElem (by simp [publicKeyLowPartResidues, polyVecResidues]) fun i _ _ =>
@@ -300,8 +296,8 @@ private theorem ofIntVecList_useHintVecResidues_eq (P : Params) [NeZero P.q] (d 
 /-- `compressedForgeryLowPartResidues` computes `compressedForgeryLowPart`. -/
 private theorem compressedForgeryLowPartResidues_eq (P : Params) [NeZero P.q] (d : ℕ)
     (pk : PublicKey P) (msg : List Bool) (σ : CompressedSignature P) :
-    compressedForgeryLowPartResidues P d (compressedMatrixResidues pk.A) (polyVecResidues pk.t)
-        (CompressedForgeryResidues.ofTyped (msg, σ)) =
+    compressedForgeryLowPartResidues P d (List.ofFn fun i => polyVecResidues (pk.A i))
+        (polyVecResidues pk.t) (CompressedForgeryResidues.ofTyped (msg, σ)) =
       polyVecResidues (compressedForgeryLowPart P d pk σ) := by
   rw [compressedForgeryLowPartResidues, CompressedForgeryResidues.ofTyped,
     compressedVerifierCommitmentResidues_eq, publicKeyLowPartResidues_eq]
@@ -331,9 +327,9 @@ private theorem compressedForgeryLowPartResidues_eq (P : Params) [NeZero P.q] (d
 
 /-- `ofCompressedForgeryWord` computes `encodeSelfTargetCandidate` of
 `SelfTargetCandidate.ofCompressedForgery`. -/
-private theorem ofCompressedForgeryWord_eq (P : Params) [NeZero P.q] (d : ℕ) (pk : PublicKey P)
+theorem ofCompressedForgeryWord_eq (P : Params) [NeZero P.q] (d : ℕ) (pk : PublicKey P)
     (msg : List Bool) (σ : CompressedSignature P) :
-    ofCompressedForgeryWord P d (compressedMatrixResidues pk.A) (polyVecResidues pk.t)
+    ofCompressedForgeryWord P d (List.ofFn fun i => polyVecResidues (pk.A i)) (polyVecResidues pk.t)
         (CompressedForgeryResidues.ofTyped (msg, σ)) =
       encodeSelfTargetCandidate P
         (SelfTargetCandidate.ofCompressedForgery P d pk msg σ) := by
@@ -348,8 +344,9 @@ section PolyTimeHelpers
 
 variable {α : Type} {input : α ↪ List Bool}
 
-@[local fun_prop]
-private theorem computable_power2RoundResidue {d r : α → ℕ}
+/-- Computing `power2RoundResidue` on canonical residues is polynomial-time. -/
+@[fun_prop]
+theorem computableInPolyTime_power2RoundResidue {d r : α → ℕ}
     (hd : ComputableInPolyTime d input encUnary) (hr : ComputableInPolyTime r input encNat) :
     ComputableInPolyTime (fun x => power2RoundResidue (d x) (r x)) input
       (encProd encIntBin encIntBin) := by
@@ -365,8 +362,9 @@ private theorem computable_publicKeyHighTermResidues {q d : α → ℕ} {t : α 
       encPolyVecResidues := by
   polytime [publicKeyHighTermResidues]
 
-@[local fun_prop]
-private theorem computable_publicKeyLowPartResidues {q d : α → ℕ} {t : α → List (List ℕ)}
+/-- Computing `publicKeyLowPartResidues` on residue lists is polynomial-time. -/
+@[fun_prop]
+theorem computableInPolyTime_publicKeyLowPartResidues {q d : α → ℕ} {t : α → List (List ℕ)}
     (hq : ComputableInPolyTime q input encNat) (hd : ComputableInPolyTime d input encUnary)
     (ht : ComputableInPolyTime t input encPolyVecResidues) :
     ComputableInPolyTime (fun x => publicKeyLowPartResidues (q x) (d x) (t x)) input
@@ -392,7 +390,7 @@ private theorem computable_compressedVerifierCommitmentResidues {P : α → Para
     {A : α → List (List (List ℕ))} {t z : α → List (List ℕ)} {c : α → List ℕ}
     (hP : ComputableInPolyTime P input encParams)
     (hd : ComputableInPolyTime d input encUnary)
-    (hA : ComputableInPolyTime A input encCompressedMatrixResidues)
+    (hA : ComputableInPolyTime A input encMatrixResidues)
     (ht : ComputableInPolyTime t input encPolyVecResidues)
     (hz : ComputableInPolyTime z input encPolyVecResidues)
     (hc : ComputableInPolyTime c input (encList encNat)) :
@@ -407,7 +405,7 @@ private theorem computable_useHintVecResidues {P : α → Params} {d : α → �
     {f : α → CompressedForgeryResidues}
     (hP : ComputableInPolyTime P input encParams)
     (hd : ComputableInPolyTime d input encUnary)
-    (hA : ComputableInPolyTime A input encCompressedMatrixResidues)
+    (hA : ComputableInPolyTime A input encMatrixResidues)
     (ht : ComputableInPolyTime t input encPolyVecResidues)
     (hf : ComputableInPolyTime f input encCompressedForgeryResidues) :
     ComputableInPolyTime
@@ -415,13 +413,14 @@ private theorem computable_useHintVecResidues {P : α → Params} {d : α → �
       input encIntVecLists := by
   polytime [useHintVecResidues]
 
-@[local fun_prop]
-private theorem computable_ofCompressedForgeryWord {P : α → Params} {d : α → ℕ}
+/-- Computing `ofCompressedForgeryWord` on residue lists is polynomial-time. -/
+@[fun_prop]
+theorem computableInPolyTime_ofCompressedForgeryWord {P : α → Params} {d : α → ℕ}
     {A : α → List (List (List ℕ))} {t : α → List (List ℕ)}
     {f : α → CompressedForgeryResidues}
     (hP : ComputableInPolyTime P input encParams)
     (hd : ComputableInPolyTime d input encUnary)
-    (hA : ComputableInPolyTime A input encCompressedMatrixResidues)
+    (hA : ComputableInPolyTime A input encMatrixResidues)
     (ht : ComputableInPolyTime t input encPolyVecResidues)
     (hf : ComputableInPolyTime f input encCompressedForgeryResidues) :
     ComputableInPolyTime
@@ -439,7 +438,6 @@ variable {P : ℕ → Params} [∀ κ, NeZero (P κ).q]
 
 attribute [local fun_prop]
   computable_useHintVecResidues
-  computable_ofCompressedForgeryWord
 
 private def compressedVerifyPost (d : ℕ → ℕ) (H : (κ : ℕ) → Hash (P κ))
     (x : ModuleLWE.Input (fun κ => (P κ).k) (fun κ => (P κ).ℓ) (fun κ => (P κ).n)
@@ -540,7 +538,7 @@ theorem isPPT_compressedSelfTargetReduction {d : ℕ → ℕ} {adv : CompressedF
       (compressedMatrixResidues x.matrix) (polyVecResidues x.target) f
   have hpost : ComputableInPolyTime (fun p : In × CompressedForgeryResidues => post p.1 p.2)
       (encProd encIn encCompressedForgeryResidues) encBits :=
-    computable_ofCompressedForgeryWord (by polytime) (by polytime)
+    computableInPolyTime_ofCompressedForgeryWord (by polytime) (by polytime)
       (ModuleLWE.Input.computableInPolyTime_matrixResidues
         (ComputableInPolyTime.fst encIn encCompressedForgeryResidues)
         (by polytime) (by polytime) (by polytime))

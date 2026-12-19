@@ -5235,6 +5235,7 @@ public import CslibFrontier.Computability.WordRAM.AddressSpace.ClockedDist
 public import CslibFrontier.Logics.SecondOrder.WordMSO.Separation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram
 public import CslibFrontier.Computability.QueryComplexity.Randomized.Nisan
+public import CslibFrontier.Crypto.Computational.MLDSA.PublicPairSigningPolyTime
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.ChengHoza
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.GoldenRatio
 public import CslibFrontier.Languages.Electrical.DeviceModels
@@ -7168,6 +7169,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.WeakSecretSharing.Verification
 public import CslibFrontier.Computability.Complexity.FineGrained.RandomizedSatisfiabilityHypothesis
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CharacteristicCoefficients
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity.SubfieldObstruction
+public import CslibFrontier.Crypto.Computational.MLDSA.FIPS204.PolyTime
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.RegularContacts
 public import CslibFrontier.Foundations.BooleanAnalysis.FriedgutKalaiNaor
 public import CslibFrontier.Crypto.Protocols.TreeSpecialSound.Probability
@@ -15398,6 +15400,7 @@ public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.R
 public import CslibFrontier.Computability.WordRAM.Trace.AugmentedWriterTrace
 public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.Loop
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.FsPresample
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.DeterministicCall
 public import CslibFrontier.Computability.Circuit.Boolean.LucasSmolenskyMartingale
 public import CslibFrontier.GameTheory.Reputation.RepeatedPD
