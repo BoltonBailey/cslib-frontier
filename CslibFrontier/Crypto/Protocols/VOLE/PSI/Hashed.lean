@@ -12,13 +12,13 @@ public import CslibFrontier.Crypto.Protocols.VOLE.PSI
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Probability.Uniform.Shuffle
 import CslibFrontier.Crypto.Game.CloseTo.RandomOracle
-import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.StatisticalDistance.BindBad
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -529,16 +529,12 @@ private theorem hashedVolePSI_closeTo_idealOut {View : Type} (O : LinearOKVS K F
         ((proj e, (e.out, PUnit.unit)), e.cache))
       ((((nY * X.length : ℕ) : ℝ≥0) / Fintype.card Digest : ℝ≥0) : ℝ≥0∞) := by
   intro idealOut
-  let μ := hashedVolePSIRealJoint (Digest := Digest) O H encode Y X
-  have hct := Interactive.CloseTo.bind_of_eq_on μ
-    (PMF.pure ∘ fun e => ((proj e, idealOut), e.cache))
-    (PMF.pure ∘ fun e => ((proj e, (e.out, PUnit.unit)), e.cache))
-    {e | e.out ≠ X.toFinset ∩ Finset.univ.image Y}
-    (fun e _ he => by simp_all [idealOut])
-  simp only [PMF.bind_pure_comp] at hct
-  exact hct.mono (by
-    simpa [μ, ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)] using
-      hashedVolePSI_correct_le (Digest := Digest) O H encode Y X hEnc)
+  rhl_prob_le
+  refine Game.PRHL.approx_mono (Game.PRHL.approxCoupled_map_of_up_to_bad _ _
+    (fun e => e.out ≠ X.toFinset ∩ Finset.univ.image Y)
+    (Game.PRHL.rhl_refl _ fun e _ he => by simp [idealOut, not_not.mp he])) ?_
+  simpa [ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)] using
+    hashedVolePSI_correct_le (Digest := Digest) O H encode Y X hEnc
 
 end Correctness
 

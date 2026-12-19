@@ -11,10 +11,9 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 public import CslibFrontier.Languages.Probabilistic.Retry
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.PRHL
 
 /-!
 # Exact success probability of the DL and CDH self-reductions in a fixed group
@@ -145,19 +144,13 @@ of `A`, whatever `α`: substituting `a = α + σ`, a bijection of `ZMod q`, turn
 hypothesis on `G`, `q` or `g` is needed. -/
 theorem eval_dlRerandomize_smul_apply (A : G → ProbComp (ZMod q)) (α : ZMod q) :
     ProbComp.eval (dlRerandomize q g A (α • g)) α = ProbComp.eval (dlExperiment q g A) true := by
-  have hlaw : ProbComp.eval (dlRerandomize q g A (α • g)) =
-      (PMF.uniformOfFintype (ZMod q)).bind fun a =>
-        (ProbComp.eval (A (a • g))).bind fun α₁ => PMF.pure (α₁ - (a - α)) := by
-    rw [← PMF.uniformOfFintype_bind_equiv (Equiv.addLeft α)]
-    simp only [dlRerandomize, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-      Equiv.coe_addLeft, add_smul, add_sub_cancel_left]
-  simp only [hlaw, dlExperiment, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-    PMF.bind_apply, PMF.pure_apply]
-  refine tsum_congr fun a => congrArg (_ * ·) (tsum_congr fun x => congrArg (_ * ·) ?_)
-  congr 1
-  rw [eq_comm (a := true), decide_eq_true_iff]
-  exact propext ⟨fun h => by linear_combination -h,
-    fun h => by linear_combination -h⟩
+  dsimp only [dlRerandomize, dlExperiment, dlChallenge]
+  rhl_prob_le
+  rhl_rnd using (Equiv.addLeft α)
+  rw [← add_smul]
+  rhl_step
+  rhl_pure
+  rw [decide_eq_true_eq, sub_eq_iff_eq_add', add_comm]
 
 /-- **Soundness of the discrete-logarithm self-reduction.** Every answer `some x` that
 `dlSelfReduce` can return is a discrete logarithm of its input: `x • g = u`. This is the claim of
@@ -310,26 +303,14 @@ takes `G` cyclic of prime order `q` with generator `g`; this needs neither hypot
 theorem eval_cdhSelfReduce_smul_apply [DecidableEq G] (A : G → G → ProbComp G) (α β : ZMod q) :
     ProbComp.eval (cdhSelfReduce q g A (α • g) (β • g)) ((α * β) • g) =
       ProbComp.eval (cdhExperiment q g A) true := by
-  -- Substitute `a = α + ρ` and `b = β + τ` in the experiment.
-  have hexp : ProbComp.eval (cdhExperiment q g A) =
-      (PMF.uniformOfFintype (ZMod q)).bind fun ρ => (PMF.uniformOfFintype (ZMod q)).bind fun τ =>
-        (ProbComp.eval (A ((α + ρ) • g) ((β + τ) • g))).bind fun w =>
-          PMF.pure (decide (w = ((α + ρ) * (β + τ)) • g)) := by
-    simp only [cdhExperiment, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform]
-    rw [← PMF.uniformOfFintype_bind_equiv (Equiv.addLeft α)]
-    exact congrArg (PMF.bind _) (funext fun ρ =>
-      (PMF.uniformOfFintype_bind_equiv (Equiv.addLeft β) _).symm)
-  simp only [hexp, cdhSelfReduce, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-    PMF.bind_apply, PMF.pure_apply, add_smul]
-  refine tsum_congr fun ρ => congrArg (_ * ·) (tsum_congr fun τ =>
-    congrArg (_ * ·) (tsum_congr fun w => congrArg (_ * ·) ?_))
-  congr 1
-  rw [eq_comm (a := true), decide_eq_true_iff]
-  refine propext ⟨fun h => ?_, fun h => ?_⟩
-  · rw [eq_sub_iff_add_eq, eq_sub_iff_add_eq, eq_sub_iff_add_eq] at h
-    rw [← h]
-    module
-  · rw [h]
-    module
+  rw [cdhSelfReduce, cdhExperiment]
+  rhl_prob_le
+  rhl_rnd using (Equiv.addLeft α)
+  rhl_rnd using (Equiv.addLeft β)
+  rw [← add_smul, ← add_smul]
+  rhl_step
+  rhl_pure
+  rw [decide_eq_true_eq, sub_eq_iff_eq_add, sub_eq_iff_eq_add, sub_eq_iff_eq_add]
+  exact ⟨fun h => by rw [h]; module, fun h => by rw [h]; module⟩
 
 end Cslib.Crypto

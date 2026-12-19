@@ -14,11 +14,10 @@ public import CslibFrontier.Crypto.Computational.Pairing
 public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 public import CslibFrontier.Crypto.Game
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.PolyTime.Init
 
 /-!
@@ -185,15 +184,15 @@ theorem coCdhAdvantage_le_cbdhAdvantage_coCdhToCBDH (e : G₀ → G₁ → GT)
     (he : ∀ x y : ZMod q, e (x • g₀) (y • g₁) = (x * y) • gT)
     [DecidableEq G₀] (A : G₀ → G₁ → G₀ → ProbComp G₀) :
     coCdhAdvantage q g₀ g₁ A ≤ cbdhAdvantage q g₀ g₁ gT (coCdhToCBDH e A) := by
-  refine Game.succProbability_mono ?_
-  simp only [coCdhExperiment, cbdhExperiment, coCdhToCBDH, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind]
-  refine PMF.bind_apply_mono_on_support _ _ fun a _ => ?_
-  refine PMF.bind_apply_mono_on_support _ _ fun b _ => ?_
-  rw [← PMF.bind_const (PMF.uniformOfFintype (ZMod q)) (PMF.bind _ _)]
-  refine PMF.bind_apply_mono_on_support _ _ fun c _ => ?_
-  refine PMF.bind_apply_mono_on_support _ _ fun w _ => ?_
-  by_cases hw : w = (a * b) • g₀ <;> simp [hw, he]
+  dsimp only [coCdhAdvantage, cbdhAdvantage, Experiment.succProbability, coCdhExperiment,
+    cbdhExperiment, coCdhToCBDH]
+  rhl_prob_le
+  rhl_step
+  rhl_step
+  rhl_bind right with c
+  rhl_step
+  rhl_pure
+  simpa only [decide_eq_true_eq] using fun h => h ▸ he (a * b) c
 
 /-- Fixed-group reduction from CDH in `G₁` to CBDH via a pairing `e`: solve CDH on `(u₁, w₁)` and
 pair `v₀` with the output. -/
@@ -208,18 +207,15 @@ theorem cdhAdvantage_le_cbdhAdvantage_cdhOneToCBDH (e : G₀ → G₁ → GT)
     (he : ∀ x y : ZMod q, e (x • g₀) (y • g₁) = (x * y) • gT)
     [DecidableEq G₁] (A : G₁ → G₁ → ProbComp G₁) :
     cdhAdvantage q g₁ A ≤ cbdhAdvantage q g₀ g₁ gT (cdhOneToCBDH e A) := by
-  refine Game.succProbability_mono ?_
-  simp only [cdhExperiment, cbdhExperiment, cdhOneToCBDH, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind]
-  refine PMF.bind_apply_mono_on_support _ _ fun a _ => ?_
-  conv_rhs => rw [PMF.bind_comm]
-  refine PMF.bind_apply_mono_on_support _ _ fun c _ => ?_
-  rw [← PMF.bind_const (PMF.uniformOfFintype (ZMod q)) (PMF.bind _ _)]
-  refine PMF.bind_apply_mono_on_support _ _ fun b _ => ?_
-  refine PMF.bind_apply_mono_on_support _ _ fun w _ => ?_
-  by_cases hw : w = (a * c) • g₁
-  · simp [hw, he, mul_left_comm b a c, mul_assoc]
-  · simp [hw]
+  dsimp only [cdhAdvantage, cbdhAdvantage, Experiment.succProbability, cdhExperiment,
+    cbdhExperiment, cdhOneToCBDH]
+  rhl_prob_le
+  rhl_step
+  rhl_bind right with r
+  rhl_step
+  rhl_step
+  rhl_pure
+  simpa only [decide_eq_true_eq] using fun h => by rw [h, he, mul_left_comm r a b, mul_assoc]
 
 end FixedCBDH
 

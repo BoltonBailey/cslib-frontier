@@ -4772,6 +4772,7 @@ public import CslibFrontier.Crypto.Protocols.VOLE.KOSLinearHash
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.Basic
 public import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 public import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
+public import CslibFrontier.Tactic.PRHL
 public import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.Restriction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.FramedCallback
 public import CslibFrontier.Logics.Propositional.Resolution.LRATLog
@@ -10750,6 +10751,7 @@ public import CslibFrontier.Computability.Complexity.Classes.FunctionTime.Decide
 public import CslibFrontier.Computability.Complexity.Classes.Promise.CoinSplit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.PrepareReplay
 public import CslibFrontier.Probability.MarkovChain.EdgeLaw
+public import CslibFrontier.Crypto.Game.PRHL
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Parameters
 public import CslibFrontier.Foundations.MeasureTheory.Integral.Pi
 public import CslibFrontier.Algorithms.Lean.Arborescence.Table

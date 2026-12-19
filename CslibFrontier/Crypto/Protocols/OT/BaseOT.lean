@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Crypto.Game.CloseTo.UntilBad
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Tactic.PRHL
 
 /-!
 # Abstract Batched 1-out-of-2 Base-OT Interface
@@ -95,16 +94,14 @@ theorem BaseOTScheme.advantage_replace_chosen_le {d : ℕ} {Msg TrS TrR α : Typ
       (ProbComp.eval (ot.exec m γ >>= fun res => D (proj res.chosen res)))
       (ProbComp.eval (ot.exec m γ >>= fun res => D (proj (fun i => m i (γ i)) res))) ≤
       ot.failProb := by
-  have hct : CloseTo
-      ((ProbComp.eval (ot.exec m γ)).bind fun res => ProbComp.eval (D (proj res.chosen res)))
-      ((ProbComp.eval (ot.exec m γ)).bind fun res =>
-        ProbComp.eval (D (proj (fun i => m i (γ i)) res)))
-      (ot.failProb : ℝ≥0∞) :=
-    (Interactive.CloseTo.bind_of_eq_on (ProbComp.eval (ot.exec m γ)) _ _
-      {res | res.chosen ≠ fun i => m i (γ i)} fun res _ hgood => by
-        simp only [Set.mem_ofPred_eq, not_not] at hgood
-        rw [hgood]).mono (ot.toOuterMeasure_chosen_ne_le m γ)
-  exact Game.closeTo_iff_advantage_le.mp (by simpa only [ProbComp.eval_bind] using hct)
+  simp only [ProbComp.eval_bind]
+  rhl_prob_le
+  refine Game.PRHL.approx_mono (Game.PRHL.approxCoupled_bind_up_to_bad
+    (fun res => res.chosen ≠ fun i => m i (γ i)) (Game.PRHL.rhl_rnd_eq _) ?_)
+    (ot.toOuterMeasure_chosen_ne_le m γ)
+  rintro res _ rfl hgood
+  rw [not_not.mp hgood]
+  rhl_step
 
 /-- Declared-transcript semi-honest distinguishing advantage against a corrupted OT-Sender (`m`
 known, hiding `γ`) relative to the caller-supplied `senderTranscript` type `TrS` (so an abstract

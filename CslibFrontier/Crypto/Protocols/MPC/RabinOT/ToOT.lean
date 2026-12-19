@@ -12,16 +12,10 @@ public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT.Sequential
 public import CslibFrontier.Crypto.Protocols.MPC.RabinOT
 
-import CslibFrontier.Crypto.Game.CloseTo.UntilBad
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Probability.Concentration
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Algebra.Ring.BooleanRing
 import CslibFrontier.Probability.PMF.Marginal
 
 /-!
@@ -44,8 +38,8 @@ witness):
 3. **Security** (`semiHonestAdvantage_crepeauOT_le`, `crepeauOT_receiverPrivacy_exact`,
    `crepeauOT_output_error_le`): statistical semi-honest advantage at most `2 * exp (-k / 6)` for
    all `k : ℕ` (trivial at `k = 0` since advantage `≤ 1 ≤ 2`; via Hoeffding [Hoeffding1963] and
-   `CloseTo.bind_of_eq_on` couplings for `0 < k`), exact zero-error receiver choice-bit privacy
-   against a corrupted sender, and statistical output error at most `2 * exp (-k / 6)`.
+   `PRHL.approxCoupled_bind_up_to_bad` couplings for `0 < k`), exact zero-error receiver choice-bit
+   privacy against a corrupted sender, and statistical output error at most `2 * exp (-k / 6)`.
 
 The reverse direction (`otWorld` to `rabinOTFunctionality`) is in
 `CslibFrontier.Crypto.Protocols.MPC.RabinOT.FromOT`.
@@ -538,21 +532,19 @@ private theorem crepeauSelectSubsets_crepeauSwap (k : ℕ)
       crepeauSelectSubsets k false p.2 p.1 := by
   simp only [crepeauSelectSubsets, crepeauPair_crepeauSwap, ↓reduceIte, Bool.false_eq_true]
 
-/-! ### Distinguishing advantage under a coupling (via `CloseTo.bind_of_eq_on`) -/
+/-! ### Distinguishing advantage under a coupling (via `PRHL.approxCoupled_bind_up_to_bad`) -/
 
 private theorem advantage_map_le_of_coupling {Ω β : Type} [Fintype Ω] [Nonempty Ω] (F G : Ω → β)
     (σ : Ω ≃ Ω) (bad : Set Ω) (h : ∀ ω, ω ∉ bad → F ω = G (σ ω)) (D : β → PMF Bool) :
     (Crypto.Game.advantage (((PMF.uniformOfFintype Ω).map F).bind D)
       (((PMF.uniformOfFintype Ω).map G).bind D) : ℝ) ≤
       ((PMF.uniformOfFintype Ω).toOuterMeasure bad).toReal := by
-  have hG : (PMF.uniformOfFintype Ω).map G = (PMF.uniformOfFintype Ω).map (G ∘ σ) := by
-    relabel_uniform σ.symm with ω
-    simp
-  rw [hG, PMF.bind_map, PMF.bind_map]
-  have hclose := Cslib.Interactive.CloseTo.bind_of_eq_on (PMF.uniformOfFintype Ω)
-    (D ∘ F) (D ∘ G ∘ σ) bad fun ω _ hω => by simp only [Function.comp_apply, h ω hω]
-  have hle := Crypto.Game.closeTo_iff_coe_advantage_le.mp hclose
-  exact_mod_cast ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _) hle
+  rw [PMF.bind_map, PMF.bind_map]
+  rhl_prob_le
+  refine Crypto.Game.PRHL.approxCoupled_bind_up_to_bad (· ∈ bad) (Crypto.Game.PRHL.rhl_rnd σ) ?_
+  rintro ω _ rfl hω
+  rw [Function.comp_apply, Function.comp_apply, h ω hω]
+  rhl_step
 
 private theorem crepeauOmega_bad_le (k : ℕ) :
     ((PMF.uniformOfFintype (CrepeauOmega k)).toOuterMeasure

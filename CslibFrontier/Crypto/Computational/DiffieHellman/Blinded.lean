@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.Module
 
@@ -299,18 +298,14 @@ theorem eval_blindedCDHPairExperiment_true_le [Fact q.Prime]
     ProbComp.eval (blindedCDHPairExperiment q g A) true ≤
       ((PMF.uniformOfFintype (ZMod q)).bind fun μ =>
         ProbComp.eval (cdhExperiment q g (blindedCDHPairToCDHWith q g A μ))) true := by
-  simp only [cdhExperiment, blindedCDHPairExperiment, blindedCDHPairToCDHWith,
-    ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind]
-  refine PMF.bind_apply_mono_on_support _ _ fun μ _ => ?_
-  refine PMF.bind_apply_mono_on_support _ _ fun β _ => ?_
-  refine PMF.bind_apply_mono_on_support _ _ fun x _ => ?_
-  refine PMF.bind_apply_mono_on_support _ _ fun out _ => ?_
-  by_cases h : out.exponent₁ ≠ out.exponent₂ ∧
-      out.value₁ = blindedDH μ x out.exponent₁ (β • g) out.right ∧
-      out.value₂ = blindedDH μ x out.exponent₂ (β • g) out.right
-  · refine le_of_le_of_eq (PMF.coe_le_one _ _) ?_
-    simp [out.solve_eq g μ β x h.1 h.2.1 h.2.2]
-  · simp [h]
+  dsimp only [cdhExperiment, blindedCDHPairExperiment, blindedCDHPairToCDHWith]
+  rhl_prob_le
+  rhl_step
+  rhl_step
+  rhl_step
+  rhl_step
+  rhl_pure
+  simpa only [decide_eq_true_eq] using fun ⟨h1, h2, h3⟩ => out.solve_eq g α β x h1 h2 h3
 
 /-- **[BonehShoup2023], Lemma 21.8, in one group of prime order, with exactly uniform
 blinding**: whenever the adversary wins `blindedCDHPairExperiment`, the reduction solves its CDH

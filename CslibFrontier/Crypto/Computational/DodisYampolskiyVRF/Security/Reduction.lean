@@ -15,6 +15,7 @@ import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -353,17 +354,16 @@ private lemma dyVrfGuessDesc_qDbdhiAtDesc_advantage_le (P : PairingGroupFamily) 
       Game.advantage (dyVrfGuessDesc P B A n d isReal)
         (qDbdhiAtDescUnifR P degree B A n d isReal) ≤ (P.G₀.order d : ℝ≥0)⁻¹ := by
     dsimp only [dyVrfGuessDesc, qDbdhiAtDescUnifR]
-    by_cases hcond : (0 < B n && B n ≤ P.G₀.order d) = true
-    · obtain ⟨_, hBq⟩ : 0 < B n ∧ B n ≤ P.G₀.order d := by
-        simpa [Bool.and_eq_true] using hcond
-      simp only [hcond, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      peel_binds xGuess
-      by_cases hx : xGuess < B n
-      · simp only [hx, decide_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-        rw [Game.advantage_comm]
-        exact qDbdhiSlice_advantage_le P A n d isReal hBq hdeg hx
-      · simp [hx]
-    · simp [hcond]
+    rhl_prob_le
+    rhl_cond
+    · rhl_pure
+    · have hBq : B n ≤ P.G₀.order d := (by simpa [Bool.and_eq_true] using hp : _ ∧ _).2
+      rhl_step
+      rhl_cond
+      · rhl_pure
+      · exact Game.PRHL.approxCoupled_eq_iff_closeTo.mpr (Game.closeTo_iff_advantage_le.mpr (by
+          rw [Game.advantage_comm]
+          exact qDbdhiSlice_advantage_le P A n d isReal hBq hdeg (by simpa using hp)))
   game_trans using [h1, qDbdhiAtDesc_sampleExp_advantage_le P degree B A n d isReal]
 
 private lemma ite_pure_false_bind {α : Type} (b : Bool) (p : PMF α) (f : α → Game) :

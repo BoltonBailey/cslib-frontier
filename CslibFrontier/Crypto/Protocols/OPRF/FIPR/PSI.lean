@@ -10,19 +10,12 @@ module
 public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.DDHOT
 public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.PRF
 
-import CslibFrontier.Crypto.Computational.DiffieHellman.Order
-import CslibFrontier.Crypto.Game.CloseTo.UntilBad
-import CslibFrontier.Crypto.Game.Mixture
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.NoZeroSMulDivisors.Basic
+import CslibFrontier.Tactic.PRHL
 
 /-!
 # OPRF-Based Private Set Intersection (FIPR '05)
@@ -169,15 +162,14 @@ private theorem advantage_map_le_of_eq_of_not_bad {α β : Type} (p : PMF α) (f
     Game.advantage ((p.map f).bind fun r => ProbComp.eval (D r))
         ((p.map g).bind fun r => ProbComp.eval (D r)) ≤
       Game.succProbability (p.bind fun a => PMF.pure (bad a)) := by
-  have hclose := Cslib.Interactive.CloseTo.bind_of_eq_on p (fun a => PMF.pure (f a))
-    (fun a => PMF.pure (g a)) {a | bad a = true} fun a _ hnb => by
-      rw [h a (Bool.eq_false_iff.mpr hnb)]
-  have hprob : p.toOuterMeasure {a | bad a = true} =
-      (Game.succProbability (p.bind fun a => PMF.pure (bad a)) : ℝ≥0∞) := by
-    rw [Game.coe_succProbability_ennreal, ← PMF.bind_pure_decide_apply_true]
+  rw [PMF.bind_map, PMF.bind_map]
+  rhl_prob_le
+  refine Game.PRHL.approx_mono (Game.PRHL.approxCoupled_bind_up_to_bad (fun a => bad a = true)
+    (Game.PRHL.rhl_rnd_eq p) fun a _ heq hnb => ?_) ?_
+  · rw [← heq, Function.comp_apply, Function.comp_apply, h a (Bool.eq_false_iff.mpr hnb)]
+    rhl_step
+  · rw [Game.coe_succProbability_ennreal, ← PMF.bind_pure_decide_apply_true]
     simp
-  simpa only [PMF.map, Function.comp_def] using
-    Game.advantage_bind_le_of_closeTo (hprob ▸ hclose) (fun r => ProbComp.eval (D r))
 
 /-! ### Batched OPRF oracle and sequential realization -/
 

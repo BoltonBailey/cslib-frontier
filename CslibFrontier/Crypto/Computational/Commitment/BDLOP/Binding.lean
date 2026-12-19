@@ -17,8 +17,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.RowMajor
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -674,22 +673,15 @@ theorem bdlop_binding_succProbability_le_hermiteExperiment
       Game.succProbability (ProbComp.eval (bdlopBindingExperiment (β_f κ) (β_r κ) (𝒜 κ))) ≤
       Game.succProbability ((PMF.uniformOfFintype _).bind fun A₁ =>
         (PMF.uniformOfFintype _).bind fun A₂ => test A₁ A₂) := by
-    apply Game.succProbability_mono
-    unfold bdlopBindingExperiment
-    simp only [test, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun A₁ _ =>
-      Probability.PMF.bind_apply_mono_on_support _ _ fun A₂ _ =>
-      Probability.PMF.bind_apply_mono_on_support _ _ fun out _ => ?_
-    simp only [PMF.pure_apply]
-    split_ifs with hw hs
-    · exact le_rfl
-    · exfalso
-      rw [eq_comm] at hw hs
-      simp only [decide_eq_true_eq] at hw hs
-      obtain ⟨hm, ho₁, ho₂⟩ := hw
-      exact hs (bdlop_binding_of_moduleSIS (bdlopSystematicKey A₁ A₂) out.com ho₁ ho₂ hm)
-    · exact zero_le
-    · exact le_rfl
+    dsimp only [bdlopBindingExperiment, test]
+    rhl_prob_le
+    rhl_bind with A₁
+    rhl_bind with A₂
+    rhl_step
+    rhl_pure
+    simp only [decide_eq_true_eq]
+    exact fun ⟨hm, ho₁, ho₂⟩ =>
+      bdlop_binding_of_moduleSIS (bdlopSystematicKey A₁ A₂) out.com ho₁ ho₂ hm
   -- Step 2: bridge the uniform `A₂` to the modularly sampled `A₂` in `bdlopBindingToHermiteSIS`.
   have hp := (bdlop_binding_closeTo_hermite n_b l k_s d q β_f β_r prec hq 𝒜 κ test
       fun _ _ => rfl).abs_toReal_sub_le (by positivity) {true}

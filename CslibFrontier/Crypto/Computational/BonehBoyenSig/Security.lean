@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -640,15 +641,17 @@ private theorem qsdhIdeal_none_case_le (P : DecodablePairingGroupFamily) (deg : 
     rcases h0 with ⟨m, hm, hzm⟩
     exact hnone m hm hzm
   let prodUnit : (ZMod q)ˣ := Units.mk0 prodVal hprod0
-  rw [← Cslib.Probability.PMF.uniformOfFintype_bind_equiv (Equiv.mulRight prodUnit)]
-  refine Cslib.Probability.PMF.bind_apply_mono_on_support _ true fun β _ => ?_
-  let α : (ZMod q)ˣ := β * prodUnit
+  rhl_prob_le
+  rhl_rnd using (Equiv.mulRight prodUnit).symm with α
+  let β : (ZMod q)ˣ := (Equiv.mulRight prodUnit).symm α
+  have hα : β * prodUnit = α := Equiv.apply_symm_apply (Equiv.mulRight prodUnit) α
   let powers := P.G₀.powerTable d (deg n) x
   let cap := P.G₀.elemLenBound d
   let f := polyProd q (β : ZMod q).val msgs
   have hf_len : f.length ≤ deg n + 1 := (polyProd_length_le q _ msgs).trans (Nat.succ_le_succ hle)
   have hf_eval : Polynomial.evalCoeffList x (f.map Nat.cast) = (α : ZMod q) := by
-    dsimp [f, α, prodUnit, prodVal]
+    rw [← hα]
+    dsimp [f, prodUnit, prodVal]
     rw [evalCoeffList_polyProd hpos, ZMod.natCast_zmod_val]
   have hg₀_eq : P.G₀.evalPowers cap d f powers =
       P.G₀.encode d ((α : ZMod q) • P.G₀.generator d) := by
@@ -659,14 +662,10 @@ private theorem qsdhIdeal_none_case_le (P : DecodablePairingGroupFamily) (deg : 
     qsdhSimSignatures_eq P.toPairingGroupFamily d (deg n) x msgs hle hnone β α hf_eval
   dsimp only [weakCmaIdealInner]
   rw [hg₀_eq, hsigs_eq]
-  refine Cslib.Probability.PMF.bind_apply_mono_on_support _ true fun ⟨mStar, σWord⟩ _ => ?_
-  simp only [PMF.pure_apply, @eq_comm Bool true, decide_eq_true_eq]
-  split_ifs with hwin hqsdh
-  · exact le_rfl
-  · exact absurd (qsdhFinish_win_eq P d (deg n) x msgs hle β α hf_eval mStar σWord
-      hwin.1 (by simpa [α] using hwin.2)) hqsdh
-  · exact zero_le
-  · exact le_rfl
+  rhl_bind with res
+  rhl_pure
+  simp only [decide_eq_true_eq]
+  exact fun ⟨h1, h2⟩ => qsdhFinish_win_eq P d (deg n) x msgs hle β α hf_eval res.1 res.2 h1 h2
 
 private theorem succProbability_weakCmaIdealGame_le_qsdhIdealGame
     (P : DecodablePairingGroupFamily) (deg : ℕ → ℕ) (setup : ℕ → PMF P.G₀.Desc)
