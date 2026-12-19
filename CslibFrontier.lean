@@ -10546,6 +10546,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.WordEncoding.Equiv
 public import CslibFrontier.Foundations.Data.BitString.WordsOfLength
 public import CslibFrontier.Computability.PolyTime.CNF.SparseCNFLeafCounter.DeclaredCertificate
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulReal
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Local
 public import CslibFrontier.Foundations.Data.Nat.CeilQuarter
 public import CslibFrontier.Computability.PointerMachine.Structured
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
@@ -15657,6 +15658,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Dept
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.CyclicConvolution.Exec
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Diamond.Soundness
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Rename
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Classical
 public import CslibFrontier.Foundations.Data.BitString.List.Rows
 public import CslibFrontier.Logics.ScopedVar
 public import CslibFrontier.Foundations.BooleanAnalysis.LightPatterns

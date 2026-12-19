@@ -7,7 +7,9 @@ Authors: Phillipp Schoppmann, Peter Rindal
 module
 -- upstream: local-only (test)
 
-import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup
+import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Local
+import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Classical
+import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Local
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalDummyCertificate
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalTester
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalCounters
@@ -1371,5 +1373,24 @@ example (a p s : ℕ) :
   rfl
 
 end Cslib.Crypto.Protocols.UC.Quantum.SharedTest
+
+namespace Cslib.Crypto.Protocols.UC.Quantum
+
+variable {n : ℕ} {In Out NQ NR AQ AR : Type}
+
+-- Both orders of adding an empty setup and lifting a classical execution agree.
+example (π : Protocol n In Out NQ NR)
+    (A : ExecAdversary n In Out NQ NR AQ AR) (C : Finset (Fin n))
+    (Z : Environment n In Out AQ AR) (κ : ℕ) (z : List Bool) :
+    qgExec UC.Ambient.emptySetup.toQ (GlobalProtocol.toQ π)
+      (GlobalExecAdversary.toQ (UC.Ambient.adversary OracleSpec.empty A)) C
+      (UC.Ambient.environment OracleSpec.empty Z).toQ κ z =
+    qgExec LocalAmbient.emptySetup
+      (π.toQ (LP := fun _ _ => Empty) (LN := fun _ _ => Empty))
+      (LocalAmbient.adversary (A.toQ (LAdv := fun _ _ => Empty))) C
+      (LocalAmbient.environment Z.toQ) κ z := by
+  rw [qgExec_ofMachine, UC.Ambient.globalExec_empty, LocalAmbient.qgExec_empty, qExec_ofMachine]
+
+end Cslib.Crypto.Protocols.UC.Quantum
 
 end
