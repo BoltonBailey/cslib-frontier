@@ -61,6 +61,22 @@ open Cslib.Crypto Turing.MultiTapeTM
 abbrev encByteCollisionOption : Option (List UInt8 × List UInt8) ↪ List Bool :=
   encSilentOption (encProd encUInt8List encUInt8List)
 
+/-- Serialize an optional extracted byte-string hash collision `(u, v)` into a bit-string pair for
+`Cslib.Crypto.collisionGameFor` (`none ↦ ([], [])`). -/
+@[expose] def unwrapCollisionPair (opt : Option (List UInt8 × List UInt8)) :
+    List Bool × List Bool :=
+  opt.elim ([], []) fun uv => (encUInt8List uv.1, encUInt8List uv.2)
+
+/-- `unwrapCollisionPair` is computable in polynomial time from `encByteCollisionOption` to
+`encProd encBits encBits`. -/
+@[program_certificate]
+theorem computableInPolyTime_unwrapCollisionPair :
+    ComputableInPolyTime unwrapCollisionPair
+      encByteCollisionOption (encProd encBits encBits) := by
+  have _ : ComputableInPolyTime (fun xs : List UInt8 => encUInt8List xs) encUInt8List encBits :=
+    ComputableInPolyTime.encoding_comp .id'
+  realize_ppt [unwrapCollisionPair]
+
 /-- Byte-string hash induced by a parameterized bit-string hash family `H` via
 `Turing.MultiTapeTM.encUInt8List`. -/
 @[expose] def byteHash {Param D : Type*} (H : Param → List Bool → D) (d : Param)
@@ -155,7 +171,9 @@ private theorem computableInPolyTime_isPowerOfTwo :
     realize_ppt
   exact hcomp.of_enc_eq fun n => by rw [heq]
 
-private theorem computableInPolyTime_halveIterate (P : ℕ → Bool)
+/-- Iterated simultaneous halving of a unary pair `(fn, sn)` while predicate `P fn` holds is
+computable in polynomial time whenever `P` is. -/
+theorem computableInPolyTime_halveIterate (P : ℕ → Bool)
     (hP : ComputableInPolyTime P encUnary encBool) :
     ComputableInPolyTime
       (fun p : ℕ × ℕ =>
@@ -176,7 +194,8 @@ private theorem computableInPolyTime_halveIterate (P : ℕ → Bool)
       simp only [length_encProd, encUnary_apply, List.length_replicate]
       omega)).1
 
-private theorem halve_fst_snd_le (P : ℕ → Bool) (k fn sn : ℕ) :
+/-- Iterated conditional halving never increases either coordinate of `(fn, sn)`. -/
+theorem halve_fst_snd_le (P : ℕ → Bool) (k fn sn : ℕ) :
     ((fun x : ℕ × ℕ => if P x.1 then (x.1 / 2, x.2 / 2) else x)^[k] (fn, sn)).1 ≤ fn ∧
       ((fun x : ℕ × ℕ => if P x.1 then (x.1 / 2, x.2 / 2) else x)^[k] (fn, sn)).2 ≤ sn := by
   induction k with
@@ -186,6 +205,17 @@ private theorem halve_fst_snd_le (P : ℕ → Bool) (k fn sn : ℕ) :
     split_ifs
     · exact ⟨(Nat.div_le_self _ _).trans ih.1, (Nat.div_le_self _ _).trans ih.2⟩
     · exact ih
+
+/-- Iterated simultaneous right-shifting of `(fn, sn)` while `fn` is positive and even is
+computable in polynomial time. -/
+theorem computableInPolyTime_shiftRightWhileEven :
+    ComputableInPolyTime
+      (fun p : ℕ × ℕ =>
+        (fun x : ℕ × ℕ =>
+          if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[p.1] (p.1, p.2))
+      (encProd encUnary encUnary) (encProd encUnary encUnary) :=
+  (computableInPolyTime_halveIterate (fun n => n != 0 && n % 2 == 0) (by realize_ppt)).of_enc_eq
+    fun _ => by simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq]
 
 /-! ### Iterative adjacent-pair certificate for unpadded RFC 6962 `mth` -/
 
@@ -520,13 +550,7 @@ private theorem computableInPolyTime_consFoldStep {Param D : Type}
         consFoldStep (byteHash H q.1.1) toBytes q.1.2 q.2)
       (encProd (encProd encParam (encSilentOption (encConsFoldState D encD))) encD)
       (encSilentOption (encConsFoldState D encD)) := by
-  have hshift : ComputableInPolyTime
-      (fun p : ℕ × ℕ =>
-        (fun x : ℕ × ℕ =>
-          if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[p.1] (p.1, p.2))
-      (encProd encUnary encUnary) (encProd encUnary encUnary) :=
-    (computableInPolyTime_halveIterate (fun n => n != 0 && n % 2 == 0) (by realize_ppt)).of_enc_eq
-      fun p => by simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq]
+  have hshift := computableInPolyTime_shiftRightWhileEven
   have hnodeL1 : ComputableInPolyTime
       (fun q : ConsFoldStepIn Param D × ConsFoldState D =>
         nodeHash (byteHash H q.1.param) toBytes q.1.elem q.2.fr)

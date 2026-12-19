@@ -145,18 +145,9 @@ open scoped NNReal
 
 /-! ### Shared option-to-collision-pair helper -/
 
-private def unwrapCollisionPair (opt : Option (List UInt8 × List UInt8)) :
-    List Bool × List Bool :=
-  opt.elim ([], []) fun uv => (encUInt8List uv.1, encUInt8List uv.2)
-
-private theorem computableInPolyTime_unwrapCollisionPair :
-    ComputableInPolyTime unwrapCollisionPair
-      encByteCollisionOption (encProd encBits encBits) := by
-  have _ : ComputableInPolyTime (fun xs : List UInt8 => encUInt8List xs) encUInt8List encBits :=
-    ComputableInPolyTime.encoding_comp .id'
-  realize_ppt [unwrapCollisionPair]
-
-private theorem isCollisionFor_unwrapCollisionPair {Param D : Type} [DecidableEq D]
+/-- Any extracted valid byte-string collision `(u, v)` (`u ≠ v ∧ byteHash H d u = byteHash H d v`)
+passes `isCollisionFor H valid n d` after serialization via `unwrapCollisionPair`. -/
+theorem isCollisionFor_unwrapCollisionPair {Param D : Type} [DecidableEq D]
     {H : Param → List Bool → D} {valid : ℕ → Param → List Bool → Bool}
     {n : ℕ} {d : Param} {opt : Option (List UInt8 × List UInt8)}
     (hvalid : ∀ xs : List UInt8, valid n d (encUInt8List xs) = true)
