@@ -588,7 +588,7 @@ private theorem IsDirectedPath.take {G : Digraph V} {d d' : ℕ} {p : Fin d → 
   fun i hi => hp i (by omega)
 
 /-- Any directed path yields reachability from `p i` to `p j` whenever `i ≤ j`. -/
-private theorem IsDirectedPath.reflTransGen_of_le {G : Digraph V} {d : ℕ} {p : Fin d → V}
+theorem IsDirectedPath.reflTransGen_of_le {G : Digraph V} {d : ℕ} {p : Fin d → V}
     (hp : IsDirectedPath G p) {i j : Fin d} (hij : i ≤ j) :
     Relation.ReflTransGen G.Adj (p i) (p j) := by
   obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le (Fin.le_iff_val_le_val.mp hij)

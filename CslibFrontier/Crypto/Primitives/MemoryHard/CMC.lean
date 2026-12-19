@@ -51,8 +51,12 @@ fail depth-robustness at `d ≥ 2` and have linear CMC.
 
 * `Cslib.Crypto.MemoryHard.IsDepthRobust.add_le_card`: parameter feasibility bound `e + d ≤ |V|`
   on finite DAGs.
+* `Cslib.Crypto.MemoryHard.isDepthRobust_one_of_directedPath`: any `d`-vertex directed path in an
+  acyclic digraph witnesses `(1, d / 2)`-depth-robustness.
 * `Cslib.Crypto.MemoryHard.reachesTarget_sinks_of_wellFounded`: on any finite DAG, every vertex
   reaches a sink.
+* `Cslib.Crypto.MemoryHard.card_le_pebblingCMC_of_reaches`: every valid parallel pebbling visiting
+  a target set reachable from all vertices has CMC at least `|V|`.
 * `Cslib.Crypto.MemoryHard.pebblingCMC_ge_of_depthRobust`,
   `Cslib.Crypto.MemoryHard.graphCMC_ge_of_depthRobust`,
   `Cslib.Crypto.MemoryHard.graphCMC_sinks_ge_of_depthRobust`: every valid parallel pebbling of an
@@ -113,6 +117,33 @@ theorem IsDepthRobust.add_le_card [Fintype V] {G : Digraph V} (hG : WellFounded 
       _ ≤ Fintype.card V := Finset.card_le_univ _
   · obtain ⟨p, -, hnot⟩ := h Finset.univ (by rw [Finset.card_univ]; omega)
     exact absurd (Finset.mem_univ (p ⟨0, by omega⟩)) (hnot ⟨0, by omega⟩)
+
+/-- Any `d`-vertex directed path in an acyclic digraph `G` witnesses `(1, d / 2)`-depth-robustness:
+deleting at most one vertex leaves either a prefix or a suffix of length at least `d / 2`. -/
+theorem isDepthRobust_one_of_directedPath {G : Digraph V} (hG : WellFounded G.Adj)
+    {d : ℕ} {p : Fin d → V} (hp : IsDirectedPath G p) :
+    IsDepthRobust G 1 (d / 2) := by
+  intro S hS
+  have hinj := hp.injective_of_wellFounded hG
+  by_cases hex : ∃ i : Fin d, p i ∈ S
+  · obtain ⟨k, hkS⟩ := hex
+    have hSeq : S = {p k} :=
+      (Finset.eq_of_subset_of_card_le (Finset.singleton_subset_iff.mpr hkS)
+        (by simpa using hS)).symm
+    by_cases hleft : d / 2 ≤ k.val
+    · refine ⟨fun i => p ⟨i.val, by omega⟩, fun i hi => hp i (by omega), fun i hi => ?_⟩
+      rw [hSeq, Finset.mem_singleton] at hi
+      have hval := congrArg Fin.val (hinj hi)
+      dsimp only at hval
+      omega
+    · refine ⟨fun i => p ⟨k.val + 1 + i.val, by omega⟩, fun i hi => ?_, fun i hi => ?_⟩
+      · simpa only [Nat.add_assoc] using hp (k.val + 1 + i) (by omega)
+      · rw [hSeq, Finset.mem_singleton] at hi
+        have hval := congrArg Fin.val (hinj hi)
+        dsimp only at hval
+        omega
+  · exact ⟨fun i => p ⟨i.val, by omega⟩, fun i hi => hp i (by omega),
+      fun i hi => hex ⟨⟨i.val, by omega⟩, hi⟩⟩
 
 end DepthRobust
 
@@ -198,6 +229,22 @@ private theorem covers_all_of_reachesTarget {G : Digraph V} {T : Finset V}
   obtain ⟨t, ht1, ht2, hwt⟩ := hP.2 w hwT
   obtain ⟨t', ht'1, ht'2, hvt'⟩ := exists_pebbled_of_reflTransGen hP.1 hvw ht1 ht2 hwt
   exact ⟨t', ht'1, ht'2.trans ht2, hvt'⟩
+
+/-- Every valid parallel pebbling visiting a target set `T` reachable from all vertices of a finite
+graph `G` has cumulative memory complexity at least `Fintype.card V`. -/
+theorem card_le_pebblingCMC_of_reaches [Fintype V] {G : Digraph V} {T : Finset V}
+    (hreach : ReachesTarget G T) {P : ParallelPebbleSeq V} (hP : VisitsTargets G T P) :
+    Fintype.card V ≤ pebblingCMC P := by
+  classical
+  rw [pebblingCMC_eq_sum_Icc]
+  have hsub : (Finset.univ : Finset V) ⊆ (Finset.Icc 1 P.length).biUnion (pebbleConfig P) := by
+    intro v _
+    obtain ⟨t, ht1, ht2, hvt⟩ := covers_all_of_reachesTarget hP hreach v
+    exact Finset.mem_biUnion.mpr ⟨t, Finset.mem_Icc.mpr ⟨ht1, ht2⟩, hvt⟩
+  calc Fintype.card V
+      = (Finset.univ : Finset V).card := Finset.card_univ.symm
+    _ ≤ ((Finset.Icc 1 P.length).biUnion (pebbleConfig P)).card := Finset.card_le_card hsub
+    _ ≤ ∑ t ∈ Finset.Icc 1 P.length, (pebbleConfig P t).card := Finset.card_biUnion_le
 
 end Sinks
 

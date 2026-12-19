@@ -6539,6 +6539,7 @@ public import CslibFrontier.Foundations.Data.List.SortBy
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.CoreBound
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.InductionBase
 public import CslibFrontier.Computability.Complexity.Classes.Sparse
+public import CslibFrontier.Crypto.Protocols.Argon2.PebblingCMC
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Reachability
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.ZeroThreshold
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
@@ -7047,6 +7048,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.LRUPLowerBound
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.RealUnified
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Blowup
 public import CslibFrontier.Logics.Propositional.CNF.TruthTable
+public import CslibFrontier.Crypto.Protocols.Argon2.BLAKE2b
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree
 public import CslibFrontier.DataStructure.PrefixSums.CellProbe.InformationTransfer
 public import CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly
@@ -17802,6 +17804,7 @@ public import CslibFrontier.Computability.Complexity.Classes.P.Complement
 public import CslibFrontier.Logics.FirstOrder.Ordered.DomainInterpretation.Composition
 public import CslibFrontier.Languages.Probabilistic.QueryCount.DomPartial
 public import CslibFrontier.Computability.Distributed.ApproxAgreement.Model
+public import CslibFrontier.Crypto.Protocols.Argon2.Spec
 public import CslibFrontier.Probability.Divergence.FisherBrown
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.RequestSharp
 public import CslibFrontier.Computability.Distributed.VectorClock.LowerBound
