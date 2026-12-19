@@ -2510,6 +2510,7 @@ public import CslibFrontier.DataStructure.KServer.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.PushdownPassCompiler
 public import CslibFrontier.Computability.Complexity.Problems.STCON.Header
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.DifferenceAttachment
+public import CslibFrontier.Foundations.Data.Code.HypergraphProduct.TillichZemor
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.UpperHull
 public import CslibFrontier.Computability.Circuit.Monotone.DepthHierarchy
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.SignatureConcrete
@@ -6543,6 +6544,7 @@ public import CslibFrontier.Computability.DecisionTree.SubcubeSearch
 public import CslibFrontier.Computability.WordRAM.AddressSpace.DataStructure
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Defs
 public import CslibFrontier.Logics.Propositional.QBF.QResolution.Strategy
+public import CslibFrontier.Foundations.Data.Code.HypergraphProduct.KunnethDistance
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Count
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Handlers
 public import CslibFrontier.Computability.Distributed.OrientedCycle.Linial
@@ -14709,6 +14711,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Probability.Guessing
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LinearNondeterministicTime.FrameCheck
 public import CslibFrontier.Crypto.Computational.PietrzakVDF.Scheme
+public import CslibFrontier.Foundations.Data.Code.HypergraphProduct.Basic
 public import CslibFrontier.Crypto.Computational.AggregateMAC.Security
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.Extract
 public import CslibFrontier.Crypto.Game.Distributional
@@ -16496,6 +16499,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Model
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeRadix
 public import CslibFrontier.Foundations.Data.Nat.SqrtLog
 public import CslibFrontier.Crypto.Protocols.SSP.Basic
+public import CslibFrontier.Foundations.Data.Code.HypergraphProduct.Internal
 public import CslibFrontier.Computability.WordRAM.Realization.Wire
 public import CslibFrontier.Computability.WordRAM.Realization.BackendFrame
 public import CslibFrontier.Algorithms.GraphIsomorphism.TwinAffineCoset.Resolved
