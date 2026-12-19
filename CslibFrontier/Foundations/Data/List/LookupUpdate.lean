@@ -35,10 +35,11 @@ import CslibFrontier.Foundations.Data.List.Lookup
   `(k, v)` or already in `xs`.
 * `Cslib.ForMathlib.List.upsertAssoc_eq_idx`: non-recursive `zipIdx` characterization of
   `upsertAssoc`.
-* `Cslib.ForMathlib.List.map_fst_upsertAssoc_of_mem`,
+* `Cslib.ForMathlib.List.upsertAssoc_eq_append_of_notMem`,
+  `Cslib.ForMathlib.List.map_fst_upsertAssoc_of_mem`,
   `Cslib.ForMathlib.List.map_fst_upsertAssoc_of_notMem`,
-  `Cslib.ForMathlib.List.nodup_map_fst_upsertAssoc`: key-list evolution and `Nodup` preservation
-  for `upsertAssoc`.
+  `Cslib.ForMathlib.List.nodup_map_fst_upsertAssoc`: fresh-key append, key-list evolution, and
+  `Nodup` preservation for `upsertAssoc`.
 -/
 
 public section
@@ -200,18 +201,25 @@ theorem Cslib.ForMathlib.List.map_fst_upsertAssoc_of_mem {α β : Type*} [Decida
         exact h.resolve_left (Ne.symm hk)
       exact congrArg (k' :: ·) (ih htl)
 
-/-- Inserting a fresh key via `upsertAssoc` appends that key to `l.map Prod.fst`. -/
-theorem Cslib.ForMathlib.List.map_fst_upsertAssoc_of_notMem {α β : Type*} [DecidableEq α]
+/-- Inserting a fresh key via `upsertAssoc` appends `(k, v)` to the end of `l`. -/
+theorem Cslib.ForMathlib.List.upsertAssoc_eq_append_of_notMem {α β : Type*} [DecidableEq α]
     (k : α) (v : β) (l : List (α × β)) (h : k ∉ l.map Prod.fst) :
-    (Cslib.ForMathlib.List.upsertAssoc k v l).map Prod.fst = l.map Prod.fst ++ [k] := by
+    Cslib.ForMathlib.List.upsertAssoc k v l = l ++ [(k, v)] := by
   induction l with
   | nil => rfl
   | cons hd tl ih =>
     rcases hd with ⟨k', v'⟩
     have hne : k' ≠ k := fun heq => h (by simp [heq])
     have htl : k ∉ tl.map Prod.fst := fun hm => h (by simp [hm])
-    simp only [Cslib.ForMathlib.List.upsertAssoc, hne, ↓reduceIte, List.map_cons, List.cons_append]
-    exact congrArg (k' :: ·) (ih htl)
+    simp only [Cslib.ForMathlib.List.upsertAssoc, hne, ↓reduceIte, List.cons_append]
+    exact congrArg ((k', v') :: ·) (ih htl)
+
+/-- Inserting a fresh key via `upsertAssoc` appends that key to `l.map Prod.fst`. -/
+theorem Cslib.ForMathlib.List.map_fst_upsertAssoc_of_notMem {α β : Type*} [DecidableEq α]
+    (k : α) (v : β) (l : List (α × β)) (h : k ∉ l.map Prod.fst) :
+    (Cslib.ForMathlib.List.upsertAssoc k v l).map Prod.fst = l.map Prod.fst ++ [k] := by
+  rw [Cslib.ForMathlib.List.upsertAssoc_eq_append_of_notMem k v l h, List.map_append]
+  rfl
 
 /-- `upsertAssoc` preserves uniqueness of keys `(l.map Prod.fst).Nodup`. -/
 theorem Cslib.ForMathlib.List.nodup_map_fst_upsertAssoc {α β : Type*} [DecidableEq α]

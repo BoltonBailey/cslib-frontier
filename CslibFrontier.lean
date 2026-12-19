@@ -459,6 +459,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Inciden
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.SizeDegree
 public import CslibFrontier.Probability.CorrelatedSampling
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.CutMultiplicity
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealEagerBase
 public import CslibFrontier.Computability.Circuit.Rational.SmallExpansion
 public import CslibFrontier.Probability.SmallBias.Modular
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Program
@@ -7585,6 +7586,7 @@ public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.Param
 public import CslibFrontier.GameTheory.SocialChoice.GibbardSatterthwaiteReduction
 public import CslibFrontier.Crypto.Protocols.StructureAwarePSI.TwoStage
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.ProcessNodes
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealEagerSteps
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Correctness
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorPayloadRead
 public import CslibFrontier.Foundations.TermRewriting.TermGraph.Unrestricted
@@ -13114,6 +13116,7 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Probability.StochasticDomination.SequentialSupport
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.PathCount
 public import CslibFrontier.Computability.Circuit.Boolean.UpperBounds.SparsePolyShiftFFT.HypercubeEval
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealEager
 public import CslibFrontier.Algorithms.Lean.Palindrome.Manacher
 public import CslibFrontier.Crypto.Protocols.Threshold.Decryption
 public import CslibFrontier.Algorithms.WordRAM.HamiltonianCount

@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.PAKE
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityGORO
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityGRO
+import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealEager
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalStep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.StolenVerifier
 import CslibFrontier.Crypto.Protocols.UC.Norm
@@ -1136,5 +1137,66 @@ example :
   simp [findHashPreimage]
 
 end APAKEBoundaryWitnesses
+
+/-! ### 5. External-`module` `LocalIdealEager` (`EagerIdealState` / Hop 1) witnesses -/
+
+section LocalIdealEagerWitnesses
+
+open Cslib.Crypto.Protocols.UC.PAKEtoAPAKE
+
+/-- `eagerIdealInit`, `applyAbort`, `applyTestPwd`, and `applyImpersonate` reduce cleanly on
+concrete states from an external `module` without `import all`. -/
+example :
+    let uid : APAKEUserId := ⟨[true]⟩
+    let sid : PAKESessionId := ⟨[false]⟩
+    let pw : List Bool := [true, false]
+    let e0 : EagerIdealState := eagerIdealInit
+    let e1 : EagerIdealState :=
+      { e0 with
+        files := Function.update e0.files uid (some (pw, { salt := [false], rw := [true] }))
+        fSessions := Function.update e0.fSessions { party := 1, sid := sid }
+          (some { uid := uid, password := some pw }) }
+    e0.pakeViewOf { party := 0, sid := sid } = { status := .fresh, completed := false } ∧
+      (e1.applyTestPwd sid 1 pw).1 = true ∧
+      (e1.applyImpersonate {0} sid uid).1 = true ∧
+      (e1.applyAbort sid 1).fSessions { party := 1, sid := sid } =
+        some { uid := uid, password := some pw, outcome := some .abort } := by
+  refine ⟨rfl, ?_, ?_, ?_⟩
+  · simp [EagerIdealState.applyTestPwd, EagerIdealState.sessionPassword]
+  · simp [EagerIdealState.applyImpersonate]
+  · simp [EagerIdealState.applyAbort]
+
+/-- Concrete 2-query non-vacuity check under `C = {0}` at `κ = 128`: honest client `1` stores a
+password file for `uid`, then the network reads it via `readPwdFile uid` and checks that a
+non-empty `(salt, rw)` pair is returned. `eval_idealLocal_eq_idealEager` equates the lazy
+`idealLocalStep false` draw at `readPwdFile` with the eager `idealEagerStep` draw at `storePwdFile`,
+and both yield `PMF.pure true`. -/
+example :
+    let uid : APAKEUserId := ⟨[true]⟩
+    let Z : Environment 2 APAKEInput (APAKEOutput (List Bool))
+        (RoutedNetQ 2 APAKEInput PAKEtoAPAKELocalNetQ)
+        (RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR) :=
+      fun _ _ => do
+        let _ : Option (APAKEOutput (List Bool)) ←
+          ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
+            (.inl (1, .storePwdFile uid [false]))
+        let r : RoutedNetR (APAKEOutput (List Bool)) PAKEtoAPAKELocalNetR ←
+          ProbOracleComp.query (spec := PAKEtoAPAKELocalExecSpec)
+            (.inr (.inr (.outer (.readPwdFile uid))))
+        pure (match r with | .inr (.inl (.pwdFile (some _))) => true | _ => false)
+    (ProbOracleComp.runWith (idealLocalStep false (fun _ => 128) (fun _ => 128) (fun _ => 128)
+        (fun _ => 128) 128 {0}) (Z 128 []) (idealLocalInit 128 {0})).map Prod.fst = PMF.pure true ∧
+      (ProbOracleComp.runWith (idealEagerStep (fun _ => 128) (fun _ => 128) (fun _ => 128)
+        (fun _ => 128) 128 {0}) (Z 128 []) eagerIdealInit).map Prod.fst = PMF.pure true := by
+  intro uid Z
+  have hEq := eval_idealLocal_eq_idealEager (fun _ => 128) (fun _ => 128) (fun _ => 128)
+    (fun _ => 128) {0} Z 128 []
+  have hEag : (ProbOracleComp.runWith (idealEagerStep (fun _ => 128) (fun _ => 128) (fun _ => 128)
+      (fun _ => 128) 128 {0}) (Z 128 []) eagerIdealInit).map Prod.fst = PMF.pure true := by
+    simp [Z, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, idealEagerStep,
+      eagerIdealInit, PMF.map_bind, PMF.bind_map, PMF.pure_map, PMF.bind_const]
+  exact ⟨hEq.trans hEag, hEag⟩
+
+end LocalIdealEagerWitnesses
 
 end CslibFrontierTests.Crypto.PAKEAttackWitnesses
