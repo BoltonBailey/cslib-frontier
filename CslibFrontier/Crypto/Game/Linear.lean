@@ -47,6 +47,13 @@ avoiding repeated `ENNReal.toNNReal_mono` / `PMF.apply_ne_top` / `PMF.bind_apply
   `μ.support` average into an affine expected-error bound.
 * `Cslib.Crypto.Game.advantage_bind_split_bad`: bad-event and `good`-filter decomposition for two
   two-stage games agreeing outside `bad ∨ good`.
+* `Cslib.Crypto.Game.advantage_bind_le_mul_add_of_gap`: pointwise signed gap bounds over
+  `μ.support` average into `advantage (μ.bind g₀) (μ.bind g₁) ≤`
+  `c * advantage (μ.bind h₀) (μ.bind h₁) + ε`.
+* `Cslib.Crypto.Game.advantage_map_fst_eq_mask_bad`: masking a Boolean game pair by `!bad`
+  preserves `Game.advantage` when both games agree on accepting while `bad` holds.
+* `Cslib.Crypto.Game.advantage_bind_le_succProbability_bind_on_support`: pointwise bounds
+  `advantage (g₁ x) (g₂ x) ≤ succProbability (e x)` over `μ.support` lift across `PMF.bind`.
 -/
 
 public section
@@ -171,5 +178,91 @@ theorem advantage_bind_split_bad {α : Type*} (μ : PMF α) (bad good : α → B
         succProbability_bind_gap μ m g (fun a => if good a then f a else PMF.pure false)
           (fun a => if good a then g a else PMF.pure false) 1 fun a _ => by
             cases hg : good a <;> simp [m, hg])
+
+/-- Pointwise signed success-probability gap bounds
+`|(g₀ r - g₁ r) - c * (h₀ r - h₁ r)| ≤ ε` over `μ.support` average into an `ℝ≥0` advantage bound
+`advantage (μ.bind g₀) (μ.bind g₁) ≤ c * advantage (μ.bind h₀) (μ.bind h₁) + ε`. -/
+theorem advantage_bind_le_mul_add_of_gap {ι : Type*} (μ : PMF ι) (g₀ g₁ h₀ h₁ : ι → Game)
+    (c ε : ℝ≥0)
+    (h : ∀ r ∈ μ.support,
+      |(succProbability (g₀ r) : ℝ) - succProbability (g₁ r) -
+        (c : ℝ) * ((succProbability (h₀ r) : ℝ) - succProbability (h₁ r))| ≤ ε) :
+    advantage (μ.bind g₀) (μ.bind g₁) ≤ c * advantage (μ.bind h₀) (μ.bind h₁) + ε := by
+  have hsum (g : ι → Game) : Summable fun r => (μ r).toReal * (g r true).toReal :=
+    (Probability.PMF.summable_toReal μ).of_nonneg_of_le (fun _ => by positivity) fun r =>
+      mul_le_of_le_one_right ENNReal.toReal_nonneg (Probability.PMF.toReal_apply_le_one _ _)
+  have hdiff :
+      (succProbability (μ.bind g₀) : ℝ) - succProbability (μ.bind g₁) -
+        (c : ℝ) * ((succProbability (μ.bind h₀) : ℝ) - succProbability (μ.bind h₁)) =
+      ∑' r, (μ r).toReal *
+        ((succProbability (g₀ r) : ℝ) - succProbability (g₁ r) -
+          (c : ℝ) * ((succProbability (h₀ r) : ℝ) - succProbability (h₁ r))) := by
+    simp only [coe_succProbability, Probability.PMF.bind_apply_toReal_tsum]
+    rw [← (hsum g₀).tsum_sub (hsum g₁), ← (hsum h₀).tsum_sub (hsum h₁), ← tsum_mul_left,
+      ← ((hsum g₀).sub (hsum g₁)).tsum_sub (((hsum h₀).sub (hsum h₁)).mul_left _)]
+    exact tsum_congr fun _ => by ring
+  have hterm (r : ι) :
+      ‖(μ r).toReal *
+        ((succProbability (g₀ r) : ℝ) - succProbability (g₁ r) -
+          (c : ℝ) * ((succProbability (h₀ r) : ℝ) - succProbability (h₁ r)))‖ ≤
+        (μ r).toReal * (ε : ℝ) := by
+    rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
+    by_cases hr : μ r = 0
+    · simp [hr]
+    · exact mul_le_mul_of_nonneg_left (h r ((PMF.mem_support_iff μ r).mpr hr))
+        ENNReal.toReal_nonneg
+  have hsn : Summable fun r =>
+      ‖(μ r).toReal *
+        ((succProbability (g₀ r) : ℝ) - succProbability (g₁ r) -
+          (c : ℝ) * ((succProbability (h₀ r) : ℝ) - succProbability (h₁ r)))‖ :=
+    ((Probability.PMF.summable_toReal μ).mul_right (ε : ℝ)).of_nonneg_of_le
+      (fun _ => norm_nonneg _) hterm
+  have hbound :
+      |(succProbability (μ.bind g₀) : ℝ) - succProbability (μ.bind g₁) -
+        (c : ℝ) * ((succProbability (μ.bind h₀) : ℝ) - succProbability (μ.bind h₁))| ≤ ε := by
+    rw [hdiff, ← Real.norm_eq_abs]
+    calc ‖∑' r, _‖
+      _ ≤ ∑' r, ‖_‖ := norm_tsum_le_tsum_norm hsn
+      _ ≤ ∑' r, (μ r).toReal * (ε : ℝ) :=
+          hsn.tsum_le_tsum hterm ((Probability.PMF.summable_toReal μ).mul_right _)
+      _ = ε := by rw [tsum_mul_right, Probability.PMF.tsum_toReal, one_mul]
+  have htri := abs_sub_abs_le_abs_sub
+    ((succProbability (μ.bind g₀) : ℝ) - succProbability (μ.bind g₁))
+    ((c : ℝ) * ((succProbability (μ.bind h₀) : ℝ) - succProbability (μ.bind h₁)))
+  rw [abs_mul, abs_of_nonneg c.coe_nonneg] at htri
+  rw [← NNReal.coe_le_coe, NNReal.coe_add, NNReal.coe_mul, coe_advantage, coe_advantage]
+  linarith
+
+/-- Masking a Boolean game pair by `!bad` preserves `Game.advantage` whenever the two
+distributions assign the same probability to accepting while `bad` holds. -/
+theorem advantage_map_fst_eq_mask_bad {S : Type*} (μ₁ μ₂ : PMF (Bool × S)) (bad : S → Bool)
+    (hbad : (μ₁.map fun p => p.1 && bad p.2) true = (μ₂.map fun p => p.1 && bad p.2) true) :
+    advantage (μ₁.map Prod.fst) (μ₂.map Prod.fst) =
+      advantage (μ₁.map fun p => p.1 && !bad p.2) (μ₂.map fun p => p.1 && !bad p.2) := by
+  have hsplit (μ : PMF (Bool × S)) :
+      (μ.map Prod.fst) true =
+        (μ.map fun p => p.1 && !bad p.2) true + (μ.map fun p => p.1 && bad p.2) true := by
+    rw [PMF.map_apply, PMF.map_apply, PMF.map_apply, ← tsum_add]
+    refine tsum_congr fun ⟨b, s⟩ => ?_
+    cases b <;> cases bad s <;> simp
+  apply NNReal.eq
+  rw [coe_advantage, coe_advantage, coe_succProbability, coe_succProbability,
+    coe_succProbability, coe_succProbability, hsplit μ₁, hsplit μ₂,
+    ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
+    ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _), hbad]
+  ring_nf
+
+/-- Pointwise bounds `advantage (g₁ x) (g₂ x) ≤ succProbability (e x)` over `μ.support` average
+into `advantage (μ.bind g₁) (μ.bind g₂) ≤ succProbability (μ.bind e)`. -/
+theorem advantage_bind_le_succProbability_bind_on_support {α : Type*} (μ : PMF α)
+    (g₁ g₂ e : α → Game)
+    (hle : ∀ x ∈ μ.support, advantage (g₁ x) (g₂ x) ≤ succProbability (e x)) :
+    advantage (μ.bind g₁) (μ.bind g₂) ≤ succProbability (μ.bind e) := by
+  rw [← ENNReal.coe_le_coe, coe_succProbability_ennreal, PMF.bind_apply]
+  simpa only [zero_add, one_mul, coe_succProbability_ennreal] using
+    coe_advantage_bind_le_affine_tsum μ g₁ g₂ (b := 0) (c := 1) (err := fun x => e x true)
+      fun x hx => by
+        simpa only [zero_add, one_mul, coe_succProbability_ennreal] using
+          ENNReal.coe_le_coe.mpr (hle x hx)
 
 end Cslib.Crypto.Game

@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Control.Monad.Memoize
 import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Append
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith

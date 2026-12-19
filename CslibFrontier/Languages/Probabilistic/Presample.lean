@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -42,6 +44,8 @@ case `ProbOracleComp.IsQueryBounded.eval_presample`.
 * `Cslib.ProbOracleComp.IsQueryBounded.runWith_withSampleList_eq_online_suffix`: presampling
   retaining the full tape as `used ++ rem` splits into an online run followed by an independent
   unused suffix.
+* `Cslib.ProbOracleComp.runWith_presample_once`: presampling a one-shot draw outside `runWith`
+  once a monotone `done` predicate is triggered.
 * `Cslib.ProbOracleComp.IsQueryBounded.eval_presample`: the same for closed probabilistic handlers.
 * `Cslib.OracleComp.IsQueryBounded.run_interpret_presample`: the same without private coins.
 
@@ -288,6 +292,41 @@ theorem IsQueryBounded.runWith_withSampleList_eq_online_suffix {program : ProbOr
       rw [hlen] at hih
       simpa only [ProbOracleComp.runWith_eq_run_interpret, List.append_assoc,
         List.singleton_append, pmf_norm] using hih
+
+/-- Presampling a one-shot draw outside `ProbOracleComp.runWith` once a monotone `done` predicate
+is triggered yields the same distribution. -/
+theorem runWith_presample_once {R : Type}
+    (h : PMF R → (q : Query) → StateT State PMF (spec q)) (dR : PMF R) (done : State → Prop)
+    (hdone_eq : ∀ d₁ d₂ q s, done s → h d₁ q s = h d₂ q s)
+    (hdone_pres : ∀ d q s, done s → ∀ a s', (a, s') ∈ (h d q s).support → done s')
+    (hstep : ∀ q s, ¬ done s →
+      ((∀ d₁ d₂, h d₁ q s = h d₂ q s) ∧ ∀ a s', (a, s') ∈ (h dR q s).support → ¬ done s') ∨
+      (h dR q s = dR.bind (fun r => h (PMF.pure r) q s) ∧
+        ∀ r a s', (a, s') ∈ (h (PMF.pure r) q s).support → done s'))
+    (prog : ProbOracleComp spec α) (s : State) (hs : ¬ done s) :
+    ProbOracleComp.runWith (h dR) prog s =
+      dR.bind fun r => ProbOracleComp.runWith (h (PMF.pure r)) prog s := by
+  induction prog using ProbOracleComp.induction generalizing s with
+  | pure a => simp only [ProbOracleComp.runWith_pure, PMF.bind_const]
+  | sample_bind k cont ih =>
+    simp only [ProbOracleComp.runWith_sample_bind]
+    simp_rw [ih _ s hs]
+    pmf_swap
+  | query_bind req cont ih =>
+    simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
+    rcases hstep req s hs with ⟨heq, hnot⟩ | ⟨hbind, hdone⟩
+    · simp_rw [heq (PMF.pure _) dR]
+      rw [PMF.bind_comm]
+      exact PMF.bind_congr_on_support _ _ _ fun ⟨a, s'⟩ hm => ih a s' (hnot a s' hm)
+    · rw [hbind, PMF.bind_bind]
+      refine congrArg dR.bind (funext fun x =>
+        PMF.bind_congr_on_support _ _ _ fun ⟨a, s'⟩ hm => ?_)
+      have hid {β : Type} : (fun p : β × State => (p.1, p.2)) = id := funext fun ⟨_, _⟩ => rfl
+      have hinv := ProbOracleComp.runWith_map_state_of_invariant (h dR) (h (PMF.pure x)) id done
+        (hdone_pres dR) (fun q st hst => by
+          simpa only [id_eq, hid, PMF.map_id] using hdone_eq dR (PMF.pure x) q st hst)
+        (cont a) s' (hdone x a s' hm)
+      simpa only [id_eq, hid, PMF.map_id] using hinv
 
 end ProbOracleComp
 

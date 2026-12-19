@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Basic
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Append
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -402,7 +403,7 @@ theorem isOraclePPTOn_romTargetForgerWord {sigBound : ℕ → ℕ → ℕ} {dige
         (hr : AnonymousToken.Conservation.wordRequestDecoder.decode reqWord = r) :
         (AnonymousToken.Conservation.encRequestLog (st ++ [r])).length ≤
           (AnonymousToken.Conservation.encRequestLog st).length + growth (n, pk, ck) reqWord := by
-      have hlen := AnonymousToken.length_encList_append_singleton
+      have hlen := Turing.MultiTapeTM.length_encList_append_singleton
         AnonymousToken.Conservation.encWordRequest st r
       have hbd : (AnonymousToken.Conservation.encWordRequest r).length ≤
           c * (reqWord.length + 1) ^ d := by

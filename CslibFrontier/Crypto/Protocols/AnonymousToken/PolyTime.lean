@@ -19,6 +19,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.Signature.Bridge
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.Conservation
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Append
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -111,14 +112,6 @@ abbrev encPayloadLogEntryOf {Message : Type} (encM : Message ↪ List Bool) :
 abbrev encPayloadLogOf {Message : Type} (encM : Message ↪ List Bool) :
     List (Payload Message (List Bool) × List Bool) ↪ List Bool :=
   encList (encPayloadLogEntryOf encM)
-
-/-- Appending one element to a framed list adds `2 * (enc x).length + 1` bits to its encoding
-length. -/
-theorem length_encList_append_singleton {α : Type} (enc : α ↪ List Bool)
-    (l : List α) (x : α) :
-    (encList enc (l ++ [x])).length = (encList enc l).length + (2 * (enc x).length + 1) := by
-  rw [encList_append, encList_cons, encList_nil, List.append_nil]
-  enc_len
 
 section ExecutionEncoding
 
