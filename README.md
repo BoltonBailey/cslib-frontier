@@ -20,14 +20,14 @@ or [browse the guide](https://www.cslib.io/cslib-frontier/guide/). From the
 ## Use the library
 
 Choose a [published tag](https://github.com/cslib-community/cslib-frontier/releases) matching
-your Lean toolchain. For example, once `v4.37.0` is published, a project using Lean 4.37.0 can
-add this dependency to `lakefile.toml`.
+your Lean toolchain. If there is no matching release, [pin a full commit SHA](manual/workflows/getting-started.md#use-cslib-frontier-from-your-own-project)
+and copy that revision’s `lean-toolchain`. For Lean 4.37.0, add this pin to `lakefile.toml`.
 
 ```toml
 [[require]]
 name = "cslib-frontier"
 git = "https://github.com/cslib-community/cslib-frontier"
-rev = "v4.37.0"
+rev = "e5c2a10fc1444b1e0d6d04e232f612daf816df52"
 ```
 
 Run `lake update cslib-frontier` and commit your `lake-manifest.json` to reproduce the build.

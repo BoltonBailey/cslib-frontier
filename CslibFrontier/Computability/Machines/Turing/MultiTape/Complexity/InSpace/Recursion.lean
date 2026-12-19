@@ -25,16 +25,17 @@ space is
 that of the frames saved along one chain of calls, of the body and of a position counter, with a
 constant that does not depend on the depth of the recursion. It is the case of
 `Turing.MultiTapeTM.ComputableInSpaceWithOutput.recWithRuns` without a shared state, in which the
-body does
-not read the waiting frames. Composition by recomputation, by contrast, multiplies the bound by a
-constant for every level.
+body cannot inspect the waiting frames. Composition by recomputation multiplies the bound by
+a constant for every level.
 
-Nothing is inferred about the recursion. The caller gives the value `val` that every reachable
-frame returns, a rank that decreases from a frame to its callee and to its own resumption, and a
-potential `need`: a frame needs at least the budget of the body on it, and a frame that calls
-needs its saved frame, one more unit and the need of the callee. With frames of `F` bits and
-depth `D` the potential `(depth + 1) * F` gives space `O(D * F)`; a potential that sums frame
-sizes decreasing along a chain gives the sum, which may be far smaller.
+The caller gives the value `val` of each reachable frame and a rank that decreases both on
+a call and on resumption. The space potential `need` must cover the body budget at every
+reachable frame. A call requires the saved encoding, one separator and the child's need.
+The resumption must fit within the caller's original potential.
+
+For example, let `F` bound the body budget and each saved encoding's length plus one. If
+depth decreases on calls and never increases on resumption, `(depth + 1) * F` covers these
+costs. A sum over shrinking frames can give a smaller bound.
 
 ## Main results
 
