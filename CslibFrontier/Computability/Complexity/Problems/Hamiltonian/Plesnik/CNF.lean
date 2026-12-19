@@ -574,12 +574,20 @@ theorem computableInPolyTime_reduce : ComputableInPolyTime reduce encCNF encGrap
   · rw [ite_eq_left (test.mpr h), dite_eq_left h, numericGraph_eq pad h]
   · rw [ite_eq_right (mt test.mp h), dite_eq_right h]
 
-/-- The CNF reduction always emits a routed fixed-width graph, including on rejection. -/
+/-- The CNF reduction emits a routed fixed-width graph with linearly many layout clauses
+and variable names. The fixed rejection formula has two clauses and one variable. -/
 theorem reduce_eq_directedGraph (φ : CNF ℕ) : ∃ (n : Nat) (F : Formula n),
-    reduce φ = Layout.directedGraph F := by
+    reduce φ = Layout.directedGraph F ∧ F.length ≤ max φ.length 2 ∧
+      n ≤ max (3 * φ.length) 1 := by
   unfold reduce
   dsimp only
-  split_ifs <;> exact ⟨_, _, rfl⟩
+  split_ifs with h
+  · have length : (toExactThreeSAT φ).length = φ.length := by simp [toExactThreeSAT]
+    have vars := CNF.length_vars_le_mul_length (fun c hc => (h c hc).le)
+    rw [length] at vars
+    refine ⟨_, _, rfl, ?_, vars.trans (Nat.le_max_left _ _)⟩
+    simp [indexedFormula, length]
+  · exact ⟨1, reject, rfl, Nat.le_max_right _ _, Nat.le_max_right _ _⟩
 
 /-- The directed routing preserves the answer of the native width-three SAT language. -/
 theorem reduce_mem_iff (φ : CNF ℕ) : reduce φ ∈ DirHamCycle ↔ φ ∈ ThreeSAT := by

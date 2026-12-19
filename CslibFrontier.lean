@@ -14436,6 +14436,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Time.SampleVerify
 public import CslibFrontier.Logics.Propositional.CNF.GraphCountingEncodings
 public import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.Invariants
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Products
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.PowerTransfer
 public import CslibFrontier.Computability.Complexity.Classes.BQP.ConstantGap
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixHybrid.Independent
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Realize
@@ -17424,6 +17425,7 @@ public import CslibFrontier.Crypto.Protocols.Labrador.GenericRing
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.SmallThreshold
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteSecurity
 public import CslibFrontier.Computability.PCP.GenericComposition
+public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridTransfer
 public import CslibFrontier.Crypto.Computational.RLWE.InspiRING.Concrete
 public import CslibFrontier.Foundations.Analysis.InnerProductSpace.Basic
 public import CslibFrontier.Probability.PMF.Union

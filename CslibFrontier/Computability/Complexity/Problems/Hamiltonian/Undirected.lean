@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian
 public import CslibFrontier.Computability.Complexity.Reduction
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Directed
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -98,6 +99,42 @@ theorem splitVertex_eq_splitVertex_iff_of_mem {G : Graph} {u v r r' : ℕ} (hv :
     G.splitVertex u r = G.splitVertex v r' ↔ u = v ∧ r = r' := by
   rw [splitVertex_eq_splitVertex_iff]
   exact ⟨fun h => ⟨eq_of_idxOf_eq hv h.1, h.2⟩, fun h => ⟨h.1 ▸ rfl, h.2⟩⟩
+
+/-- Splitting a vertex adds one incident gadget edge to each of its in and out copies.
+The middle copy has two gadget edges and no external edges. -/
+theorem split_count_incident (G : Graph) (nodup : G.vertices.Nodup)
+    (v : ℕ) (hv : v ∈ G.vertices) (r : ℕ) (hr : r < 3) :
+    G.split.edges.countP (fun e => e.1 == G.splitVertex v r || e.2 == G.splitVertex v r) =
+      (if r = 1 then 2 else 1) +
+      (if r = 0 then G.edges.countP (fun e => e.2 == v)
+        else if r = 2 then G.edges.countP (fun e => e.1 == v) else 0) := by
+  let block (w : ℕ) :=
+    [(G.splitVertex w 0, G.splitVertex w 1), (G.splitVertex w 1, G.splitVertex w 2)]
+  let incident (e : ℕ × ℕ) := e.1 == G.splitVertex v r || e.2 == G.splitVertex v r
+  have beq_of_split (u s : ℕ) :
+      (G.splitVertex u s == G.splitVertex v r) = ((u == v) && (s == r)) := by
+    rw [Bool.eq_iff_iff, Bool.and_eq_true, beq_iff_eq, beq_iff_eq, beq_iff_eq]
+    exact splitVertex_eq_splitVertex_iff_of_mem hv
+  have blockCount : ∀ xs : List ℕ,
+      (xs.flatMap block).countP incident = (if r = 1 then 2 else 1) * xs.countP (· == v) := by
+    intro xs
+    induction xs with
+    | nil => simp
+    | cons w rest ih =>
+      rw [List.flatMap_cons, List.countP_append, ih, List.countP_cons]
+      have rCases : r = 0 ∨ r = 1 ∨ r = 2 := by omega
+      dsimp only [block, incident]
+      rcases rCases with rfl | rfl | rfl <;> by_cases eq : w = v <;>
+        simp [beq_of_split, eq, Nat.mul_add, Nat.add_comm]
+  have one : G.vertices.countP (· == v) = 1 :=
+    List.countP_eq_one_of_unique nodup hv (beq_iff_eq.mpr rfl)
+      (fun _ _ h => beq_iff_eq.mp h)
+  change ((G.vertices.flatMap block) ++
+    G.edges.map (fun e => (G.splitVertex e.1 2, G.splitVertex e.2 0))).countP incident = _
+  rw [List.countP_append, blockCount, one, Nat.mul_one, List.countP_map]
+  have rCases : r = 0 ∨ r = 1 ∨ r = 2 := by omega
+  rcases rCases with rfl | rfl | rfl <;>
+    simp [incident, beq_of_split, Function.comp_def]
 
 private theorem mem_triple {G : Graph} {v x : ℕ} :
     x ∈ [G.splitVertex v 0, G.splitVertex v 1, G.splitVertex v 2] ↔
