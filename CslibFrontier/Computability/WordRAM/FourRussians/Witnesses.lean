@@ -405,12 +405,7 @@ theorem popcountBitOp_nonAdaptiveFriendly : NonAdaptiveFriendly popcountBitOp :=
     ⟨0, by omega⟩, ⟨1, by omega⟩, ⟨2, by omega⟩, qK, qX, qAns,
     pcSplitCode r, pcCombineAux r r le_rfl, Fin.ne_of_val_ne Nat.zero_ne_one,
     fun j₁ j₂ h => Fin.ext (by simpa [qAns, Fin.ext_iff] using h),
-    fun j₁ j₂ => ⟨Fin.ne_of_val_ne <| by
-        dsimp [qAns, qK]
-        omega,
-      Fin.ne_of_val_ne <| by
-        dsimp [qAns, qX]
-        omega⟩,
+    fun j₁ j₂ => ⟨Fin.ne_of_val_ne (by grind), Fin.ne_of_val_ne (by grind)⟩,
     (pcSplitCode_reg_nw r).1, (pcSplitCode_reg_nw r).2,
     (pcCombineAux_reg_nw r r le_rfl).1, (pcCombineAux_reg_nw r r le_rfl).2,
     fun L w x d hw _ hL hX => ?_⟩

@@ -139,10 +139,7 @@ theorem elimMixed_prefix_bounds' {F : MixedOpFamily} {ε : ℝ}
   let B := mixedBankSpec L
   obtain ⟨_, hw0, _, hprog_all⟩ := mixedWMin_bounds L ((le_max_right _ _).trans haw)
   have hcap_all : ∀ t, B.cMax * (B.cap Lc Lf t + 1) ≤ w := fun t =>
-    (B.cMax_mul_cap_add_one_lt_of_fits_scr
-      (hfit.of_le ((Nat.le_add_left _ _).trans (Nat.le_add_left _ _))) t).le
-  have hfit_tb : Fits w (M + B.tableWords Lc Lf) :=
-    (Nat.add_le_add_left (Nat.le_add_right _ _) M).trans_lt hfit
-  exact ⟨hw0, hprog_all, B.bank_ok M w Lc Lf hfit_tb hcap_all, Nat.lt_two_pow_self⟩
+    (B.cMax_mul_cap_add_one_lt_of_fits_scr (by grind [Fits]) t).le
+  exact ⟨hw0, hprog_all, B.bank_ok M w Lc Lf (by grind [Fits]) hcap_all, Nat.lt_two_pow_self⟩
 
 end Cslib.WordRAM.FourRussians

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 import CslibFrontier.Computability.WordRAM.BoundedAllocation
 public import CslibFrontier.Computability.WordRAM.FourRussians.Expand
+import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -45,6 +46,8 @@ public section
 namespace Cslib.WordRAM.FourRussians
 
 open Cslib.WordRAM
+
+attribute [local grind =] Data.set_regs_of_eq Data.set_regs_of_ne
 
 /-- Relocate `.load` and `.store` operations of `ofProgramCode p` by adding register `rScrBase`
 (`r_p + 3`), using `rAddr` (`r_p + 4`, kept `0` on entry and exit) as scratch address register. -/
@@ -124,6 +127,12 @@ private def relocEvalEmb {r_p : ℕ} (scrBase len : ℕ) (baseMem : ℕ → ℕ)
   { embedData ![scrBase, 0] u with
     mem := fun a => if scrBase ≤ a ∧ a < scrBase + len then u.mem (a - scrBase) else baseMem a }
 
+@[local grind =]
+private theorem relocEvalEmb_mem {r_p : ℕ} (scrBase len : ℕ) (baseMem : ℕ → ℕ)
+    (u : Data (r_p + 3)) (a : ℕ) :
+    (relocEvalEmb scrBase len baseMem u).mem a =
+      if scrBase ≤ a ∧ a < scrBase + len then u.mem (a - scrBase) else baseMem a := rfl
+
 private theorem relocEvalEmb_set_regs {r_p : ℕ} (scrBase len : ℕ) (baseMem : ℕ → ℕ)
     (u : Data (r_p + 3)) (d : Fin (r_p + 3)) (v : ℕ) :
     (relocEvalEmb scrBase len baseMem u).set (Fin.castAdd 2 d) v =
@@ -135,10 +144,10 @@ private theorem relocEvalEmb_reset_addr {r_p scrBase len addr : ℕ} {baseMem : 
     let rAddr : Fin (r_p + 5) := Fin.natAdd (r_p + 3) (1 : Fin 2)
     ((relocEvalEmb scrBase len baseMem u).set rAddr addr).set rAddr 0 =
       relocEvalEmb scrBase len baseMem u := by
+  refine Data.ext (funext fun reg => ?_) rfl
   have hr0 : (relocEvalEmb scrBase len baseMem u).regs (Fin.natAdd (r_p + 3) (1 : Fin 2)) = 0 := by
     simp [relocEvalEmb]
-  dsimp only
-  rw [Data.set_set, ← hr0, Data.set_eq_self]
+  grind
 
 private theorem relocEval_const0_seq {r_p w L : ℕ} (c₁ : Code .standard (r_p + 5))
     {x₀ s₁ y : Data (r_p + 5)} (h12 : ExecBounded w L c₁ x₀ s₁ 2)
@@ -156,14 +165,9 @@ private theorem relocEvalEmb_store_eq {r_p scrBase len : ℕ} {baseMem : ℕ →
       relocEvalEmb scrBase len baseMem (u.write (u.regs a) (u.regs s)) := by
   intro x₀ rAddr
   refine Data.ext (show ((x₀.set rAddr (scrBase + u.regs a)).set rAddr 0).regs = x₀.regs from
-    congrArg Data.regs relocEvalEmb_reset_addr) (funext fun b => ?_)
-  by_cases hb' : b = scrBase + u.regs a
-  · subst hb'
-    simp [x₀, Data.write, relocEvalEmb, ha]
-  · simp only [Data.write, Data.set, x₀, relocEvalEmb, Function.update_of_ne hb']
-    split_ifs
-    · simp [Function.update_of_ne (fun h : b - scrBase = u.regs a => hb' (by omega))]
-    · rfl
+      congrArg Data.regs relocEvalEmb_reset_addr) (funext fun b => ?_)
+  simp only [x₀, relocEvalEmb_mem, Data.set_mem, Data.write_mem, Function.update_apply]
+  grind
 
 private theorem relocEvalOp_execBounded {r_p w L scrBase len : ℕ} (baseMem : ℕ → ℕ)
     (hbound : len = 0 ∨ scrBase + len ≤ L) (htop : len = 0 ∨ scrBase + len ≤ 2 ^ w)
@@ -174,23 +178,13 @@ private theorem relocEvalOp_execBounded {r_p w L scrBase len : ℕ} (baseMem : �
   let rScrBase : Fin (r_p + 5) := Fin.natAdd (r_p + 3) (0 : Fin 2)
   let rAddr : Fin (r_p + 5) := Fin.natAdd (r_p + 3) (1 : Fin 2)
   let x₀ := relocEvalEmb scrBase len baseMem u
+  have hrAddr_ne (j : Fin (r_p + 3)) : Fin.castAdd 2 j ≠ rAddr :=
+    Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_succ_of_lt j.isLt))
   have hx₀_reg (i : Fin (r_p + 3)) : x₀.regs (Fin.castAdd 2 i) = u.regs i :=
     embedData_regs_castAdd ![scrBase, 0] u i
-  have hne (i : Fin (r_p + 3)) : Fin.castAdd 2 i ≠ rAddr :=
-    Fin.ne_of_val_ne (Nat.ne_of_lt (Nat.lt_of_lt_of_le i.isLt (Nat.le_add_right (r_p + 3) 1)))
   have hsum (a : Fin (r_p + 3)) :
       x₀.regs rScrBase + x₀.regs (Fin.castAdd 2 a) = scrBase + u.regs a := by
     simp [x₀, rScrBase, relocEvalEmb]
-  have hlt (a : Fin (r_p + 3)) (ha : u.regs a < len) :
-      x₀.regs rScrBase + x₀.regs (Fin.castAdd 2 a) < L := by
-    rcases hbound with rfl | hbound
-    · exact absurd ha (Nat.not_lt_zero _)
-    · rw [hsum a]
-      omega
-  have htop_lt (a : Fin (r_p + 3)) (ha : u.regs a < len) : scrBase + u.regs a < 2 ^ w := by
-    rcases htop with rfl | htop
-    · exact absurd ha (Nat.not_lt_zero _)
-    · omega
   cases o with
   | load d a =>
     obtain rfl := Option.some.inj ho
@@ -198,14 +192,13 @@ private theorem relocEvalOp_execBounded {r_p w L scrBase len : ℕ} (baseMem : �
     dsimp only [relocateEvalOp]
     refine relocEval_const0_seq _ (hsum a ▸ readAt_execBounded (w := w) (L := L)
       (tmp := rAddr) (dst := Fin.castAdd 2 d) (ptr := rScrBase) (idx := Fin.castAdd 2 a)
-      (x := x₀) (hlt a hha) (hsum a ▸ htop_lt a hha)) ?_
+      (x := x₀) (by grind) (by grind [hsum a, Fits])) ?_
     have hcomm : (((x₀.set rAddr (scrBase + u.regs a)).set (Fin.castAdd 2 d)
         (x₀.mem (scrBase + u.regs a))).set rAddr 0) =
         ((x₀.set rAddr (scrBase + u.regs a)).set rAddr 0).set (Fin.castAdd 2 d)
           (x₀.mem (scrBase + u.regs a)) :=
-      Data.ext (Function.update_comm (hne d) _ _ _) rfl
-    have hrst : (x₀.set rAddr (scrBase + u.regs a)).set rAddr 0 = x₀ := relocEvalEmb_reset_addr
-    rw [hcomm, hrst, relocEvalEmb_set_regs]
+      Data.ext (Function.update_comm (hrAddr_ne d) _ _ _) rfl
+    rw [hcomm, relocEvalEmb_reset_addr, relocEvalEmb_set_regs]
     simp [x₀, relocEvalEmb, hha]
   | store a s =>
     obtain rfl := Option.some.inj ho
@@ -213,8 +206,8 @@ private theorem relocEvalOp_execBounded {r_p w L scrBase len : ℕ} (baseMem : �
     dsimp only [relocateEvalOp]
     exact relocEval_const0_seq _ (hsum a ▸ hx₀_reg s ▸ writeAt_execBounded (w := w) (L := L)
       (tmp := rAddr) (ptr := rScrBase) (idx := Fin.castAdd 2 a) (src := Fin.castAdd 2 s)
-      (x := x₀) (hne s) (hlt a hha) (hsum a ▸ htop_lt a hha))
-      (relocEvalEmb_store_eq hha)
+      (x := x₀) (hrAddr_ne s) (by grind)
+      (by grind [hsum a, Fits])) (relocEvalEmb_store_eq hha)
   | const d v =>
     obtain ⟨hv, rfl⟩ := Data.put_eq_some.mp ho
     exact (relocEvalEmb_set_regs scrBase len baseMem u d v ▸
@@ -241,10 +234,8 @@ private theorem relocEvalEmb_init {r_p : ℕ} (scrBase len pc halt out : ℕ) (b
     relocEvalEmb scrBase len baseMem (embedData ![pc, halt, out] d) =
       { embedData ![scrBase, 0] (embedData ![pc, halt, out] d) with mem := baseMem } := by
   refine Data.ext rfl (funext fun a => ?_)
-  dsimp only [relocEvalEmb]
-  split_ifs with ha
-  · exact (hmem (a - scrBase) (by omega)).symm.trans (congrArg baseMem (Nat.add_sub_cancel' ha.1))
-  · rfl
+  have := hmem (a - scrBase)
+  grind
 
 /-- Run `relocateEvalCode p` on caller memory `baseMem` with `[scrBase, scrBase + 2 ^ w₀)`
 initialized to `d.mem` within `3 * ((2 * p.length + 6) * t)` instructions. Only addresses inside
@@ -271,25 +262,19 @@ theorem relocateEvalCode_execBounded {r_p w₀ w L scrBase v t : ℕ} {p : Progr
     (relocEvalOp_execBounded baseMem (Or.inr hbound) (Or.inr htop)) hex
   rw [relocEvalEmb_init scrBase (2 ^ w₀) 0 0 0 baseMem d hmem] at hy
   have hr2 : (relocEvalEmb scrBase (2 ^ w₀) baseMem u).regs ⟨r_p + 2, by omega⟩ = v := by
-    change (embedData ![scrBase, 0] u).regs (Fin.castAdd 2 ⟨r_p + 2, by omega⟩) = v
-    rw [embedData_regs_castAdd]
-    exact hv
-  have hr3 : (relocEvalEmb scrBase (2 ^ w₀) baseMem u).regs ⟨r_p + 3, by omega⟩ = scrBase := by
-    change (embedData ![scrBase, 0] u).regs (Fin.natAdd (r_p + 3) (0 : Fin 2)) = scrBase
-    simp
-  have hr4 : (relocEvalEmb scrBase (2 ^ w₀) baseMem u).regs ⟨r_p + 4, by omega⟩ = 0 := by
-    change (embedData ![scrBase, 0] u).regs (Fin.natAdd (r_p + 3) (1 : Fin 2)) = 0
-    simp
-  refine ⟨relocEvalEmb scrBase (2 ^ w₀) baseMem u, hy, fun a ha => ?_, hr2, hr3, hr4, fun j => ?_⟩
-  · have hna : ¬(scrBase ≤ a ∧ a < scrBase + 2 ^ w₀) := by omega
-    simp [relocEvalEmb, hna]
-  · by_cases hj3 : j.val < 3
-    · change Fits w ((embedData ![scrBase, 0] u).regs (Fin.castAdd 2 ⟨r_p + j.val, by omega⟩))
-      rw [embedData_regs_castAdd]
-      exact hufit ⟨j.val, hj3⟩
-    · rcases (by omega : j.val = 3 ∨ j.val = 4) with hj | hj
-      · simpa [hj, hr3] using hfitBase
-      · simp [hj, hr4, fits_zero]
+    simpa [relocEvalEmb] using (embedData_regs_castAdd ![scrBase, 0] u ⟨r_p + 2, by omega⟩).trans hv
+  have hr3 : (relocEvalEmb scrBase (2 ^ w₀) baseMem u).regs ⟨r_p + 3, by omega⟩ = scrBase :=
+    embedData_regs_natAdd ![scrBase, 0] u (0 : Fin 2)
+  have hr4 : (relocEvalEmb scrBase (2 ^ w₀) baseMem u).regs ⟨r_p + 4, by omega⟩ = 0 :=
+    embedData_regs_natAdd ![scrBase, 0] u (1 : Fin 2)
+  refine ⟨relocEvalEmb scrBase (2 ^ w₀) baseMem u, hy, fun a ha => by grind, hr2, hr3, hr4,
+    fun j => ?_⟩
+  by_cases hj3 : j.val < 3
+  · simpa [relocEvalEmb] using (embedData_regs_castAdd ![scrBase, 0] u ⟨r_p + j.val, by omega⟩) ▸
+      hufit ⟨j.val, hj3⟩
+  · rcases (by omega : j.val = 3 ∨ j.val = 4) with hj | hj
+    · simpa [hj, hr3] using hfitBase
+    · simp [hj, hr4, fits_zero]
 
 /-- Execute one non-halting step of `p` via relocated `dispatchList 0 p` within
 `3 * (2 * p.length + 3)` instructions, preserving memory outside `[scrBase, scrBase + 2 ^ w₀)`. -/
@@ -317,10 +302,7 @@ theorem relocateDispatchStep_next_execBounded {r_p w₀ w L scrBase pc out : ℕ
     (relocEvalOp_execBounded baseMem (Or.inr hbound) (Or.inr htop)) hbody
   rw [relocEvalEmb_init scrBase (2 ^ w₀) pc 0 out baseMem d hmem] at hy
   refine ⟨out', (relocEvalEmb scrBase (2 ^ w₀) baseMem (embedData ![s'.pc, 0, out'] s'.data)).mem,
-    hy, hd0', fun a ha => ?_, fun a ha => ?_⟩
-  · simp only [relocEvalEmb, Nat.le_add_right, Nat.add_lt_add_left ha, and_self, ↓reduceIte,
-      Nat.add_sub_cancel_left, embedData]
-  · exact ite_eq_right_iff.mpr fun h => absurd h (by omega)
+    hy, hd0', fun a ha => by simp [relocEvalEmb, ha], fun a ha => by grind⟩
 
 /-- Execute one halting step of `p` via relocated `dispatchList 0 p` within
 `3 * (2 * p.length + 3)` instructions, leaving memory unchanged and setting `[0, 1, v]`. -/

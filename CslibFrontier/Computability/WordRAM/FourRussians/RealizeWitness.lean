@@ -82,18 +82,12 @@ theorem LookupTableCompatible.of_realizes {f : BitOp}
   refine ⟨c', by omega, r, prog, hnw, fun k x => ?_⟩
   let w := c * (k + 1)
   have h2w : 2 ≤ w := hc.trans (Nat.le_mul_of_pos_right c (Nat.succ_pos k))
-  have hkw : k ≤ w := (Nat.le_succ k).trans (Nat.le_mul_of_pos_left _ (by omega))
   have h4 : 4 ≤ 2 ^ w := by
     simpa only [show (2 : ℕ) ^ 2 = 4 from rfl] using Nat.pow_le_pow_right two_pos h2w
   have hfit3 : Fits w ([k, x.val].length + 1) := by
     change 3 < 2 ^ w
     omega
-  have hin : InputFits w [k, x.val] := by
-    refine ⟨Nat.lt_of_lt_of_le (by decide : 2 < 4) h4, fun v hv => ?_⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
-    rcases hv with rfl | rfl
-    · exact Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos hkw)
-    · exact x.isLt.trans_le (Nat.pow_le_pow_right two_pos hkw)
+  have hin : InputFits w [k, x.val] := inputFits_pair_of_le hc x
   have hlayout : ∀ j : Fin 2, [k, x.val].getD j.val 0 = WordEncoding.encode (k, x.val) j := by
     intro j
     fin_cases j <;> rfl
@@ -452,13 +446,9 @@ private theorem oneRoundCode_exec {q t nScr nS CS w kMax : ℕ} {σ : Type}
       exact Fin.append_right (enc st') (WordEncoding.encode (k, qx)) 1
   have hinterp : (extendBitOps .standard ops (fun _ => some kMax)).interp w (.inr opIdx)
       (y₂.regs ∘ ![tmp (Fin.castAdd (nS + 1) (Fin.natAdd t 0)),
-        tmp (Fin.castAdd (nS + 1) (Fin.natAdd t 1))]) = some (ops opIdx k ⟨qx, hqx⟩) := by
-    dsimp only [extendBitOps]
-    rw [hargs]
-    have hcond : ((some kMax).all fun m => decide ((![k, qx] : Fin 2 → ℕ) 0 ≤ m)) = true ∧
-        (![k, qx] : Fin 2 → ℕ) 1 < 2 ^ (![k, qx] : Fin 2 → ℕ) 0 :=
-      ⟨decide_eq_true hcap, hqx⟩
-    exact dite_eq_left_of_eq_true (eq_true hcond)
+        tmp (Fin.castAdd (nS + 1) (Fin.natAdd t 1))]) = some (ops opIdx k ⟨qx, hqx⟩) :=
+    (congrArg ((extendBitOps .standard ops (fun _ => some kMax)).interp w (.inr opIdx))
+      hargs).trans (extendBitOps_interp_inr_eq (fun _ hm => Option.some.inj hm ▸ hcap) hqx)
   have hy₃ : ExecWithin w
       (capBitOps kMax (.op (.alu (.inr opIdx) lay.ansReg
         ![tmp (Fin.castAdd (nS + 1) (Fin.natAdd t 0)),

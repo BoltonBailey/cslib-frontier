@@ -90,6 +90,32 @@ operations reads the word size. -/
     | inl g => exact B.interp_mono_of_not_readsWidth g hf hw h hv
     | inr _ => exact h
 
+/-- Exact characterization of `extendBitOps` evaluation on an appended `BitOp` `.inr i`. -/
+theorem extendBitOps_interp_inr_eq_some {B : Basis} {q w : ℕ} {ops : Fin q → BitOp}
+    {caps? : Fin q → Option ℕ} {i : Fin q} {args : Fin 2 → ℕ} {v : ℕ} :
+    (extendBitOps B ops caps?).interp w (.inr i) args = some v ↔
+      (∀ cap, caps? i = some cap → args 0 ≤ cap) ∧
+        ∃ hx : args 1 < 2 ^ args 0, ops i (args 0) ⟨args 1, hx⟩ = v := by
+  dsimp only [extendBitOps]
+  constructor
+  · intro h
+    split_ifs at h with hc
+    exact ⟨fun cap hcap => of_decide_eq_true (by simpa [hcap] using hc.1), hc.2, Option.some.inj h⟩
+  · rintro ⟨hcap, hx, rfl⟩
+    have hall : ((caps? i).all fun m => decide (args 0 ≤ m)) = true := by
+      cases hc : caps? i with
+      | none => rfl
+      | some kMax => exact decide_eq_true (hcap kMax hc)
+    exact dite_eq_left_of_eq_true (eq_true ⟨hall, hx⟩)
+
+/-- Forward evaluation of an appended `BitOp` `.inr i` on `![k, x]` when `k` obeys `caps? i` and
+`x < 2 ^ k`. -/
+theorem extendBitOps_interp_inr_eq {B : Basis} {q w k x : ℕ}
+    {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ} {i : Fin q}
+    (hcap : ∀ kMax, caps? i = some kMax → k ≤ kMax) (hx : x < 2 ^ k) :
+    (extendBitOps B ops caps?).interp w (.inr i) ![k, x] = some (ops i k ⟨x, hx⟩) :=
+  extendBitOps_interp_inr_eq_some.mpr ⟨hcap, hx, rfl⟩
+
 /-- Canonical inclusion homomorphism from `B` into `extendBitOps B ops caps?`. -/
 @[expose] def baseHomExtendBitOps (B : Basis) {q : ℕ} (ops : Fin q → BitOp)
     (caps? : Fin q → Option ℕ := fun _ => none) : B.Hom (extendBitOps B ops caps?) where
@@ -159,6 +185,10 @@ theorem capBitOps_readsWidth {B : Basis} {q r : ℕ} {ops : Fin q → BitOp} (kM
   | branch _ _ _ ih₁ ih₂ => exact or_congr ih₁ ih₂
   | loop _ _ ih | loopUntil _ _ ih => exact ih
 
+private theorem capBitOps_seq {B : Basis} {q r : ℕ} {ops : Fin q → BitOp} (kMax : ℕ)
+    (c₁ c₂ : Code (extendBitOps B ops (fun _ => none)) r) :
+    capBitOps kMax (.seq c₁ c₂) = .seq (capBitOps kMax c₁) (capBitOps kMax c₂) := rfl
+
 /-! ## Single-exponent lookup-table compatibility -/
 
 /-- `f` is lookup-table compatible at exponent `c` (`2 ≤ c`) if a fixed width-blind standard
@@ -169,7 +199,8 @@ steps on `.init [k, x.val]`. -/
     ∀ k (x : Fin (2 ^ k)), ∃ t ≤ 2 ^ (c * (k + 1)),
       Executes (c * (k + 1)) p (.init [k, x.val]) (f k x) t
 
-private theorem inputFits_pair_of_le {c k : ℕ} (hc : 2 ≤ c) (x : Fin (2 ^ k)) :
+/-- The pair input `[k, x.val]` satisfies `InputFits` at width `c * (k + 1)` whenever `2 ≤ c`. -/
+theorem inputFits_pair_of_le {c k : ℕ} (hc : 2 ≤ c) (x : Fin (2 ^ k)) :
     InputFits (c * (k + 1)) [k, x.val] := by
   have h2le : 2 ≤ c * (k + 1) := by nlinarith
   have hlen : [k, x.val].length < 2 ^ (c * (k + 1)) := by
@@ -307,8 +338,8 @@ private theorem cap_querySeq {q m nReg : ℕ} (ops : Fin q → BitOp) (which : F
         querySeq ops which qK qX qAns kMax t ht
   | 0, _ => rfl
   | t + 1, ht => by
-    simp only [querySeqUncapped, querySeq, capBitOps, Cslib.Program.Code.map, Sum.map]
-    rw [← cap_querySeq ops which qK qX qAns kMax t (Nat.le_of_lt ht)]
+    simp only [querySeqUncapped, querySeq, capBitOps_seq,
+      cap_querySeq ops which qK qX qAns kMax t (Nat.le_of_lt ht)]
     rfl
 
 private theorem querySeq_reg_nw {q m nReg : ℕ} (ops : Fin q → BitOp) (which : Fin m → Fin q)
@@ -350,34 +381,20 @@ private theorem querySeq_exec {q m nReg L s r w : ℕ} (ops : Fin q → BitOp)
     let dnext := dprev.set (qAns j) v
     have hfn : dprev.regs ∘ ![qK j, qX j] = ![y₁.regs (qK j), y₁.regs (qX j)] := by
       funext t
-      fin_cases t
-      · exact hk_eq
-      · exact hx_eq
+      fin_cases t <;> assumption
     have hinterp : (extendBitOps .standard ops (fun _ => some (L / r + s))).interp w
-        (.inr (which j)) (dprev.regs ∘ ![qK j, qX j]) = some v := by
-      dsimp only [extendBitOps]
-      rw [hfn]
-      have hcond : ((some (L / r + s)).all fun x =>
-          decide ((![y₁.regs (qK j), y₁.regs (qX j)]) 0 ≤ x)) = true ∧
-          (![y₁.regs (qK j), y₁.regs (qX j)]) 1 <
-            2 ^ (![y₁.regs (qK j), y₁.regs (qX j)]) 0 := by
-        simp only [Matrix.cons_val_zero, Matrix.cons_val_one]
-        exact ⟨decide_eq_true hcap, hxlt⟩
-      rw [dite_eq_left_of_eq_true (eq_true hcond)]
-      rfl
+        (.inr (which j)) (dprev.regs ∘ ![qK j, qX j]) = some v :=
+      (congrArg ((extendBitOps .standard ops (fun _ => some (L / r + s))).interp w
+          (.inr (which j))) hfn).trans
+        (extendBitOps_interp_inr_eq (fun _ hm => Option.some.inj hm ▸ hcap) hxlt)
     refine ⟨dnext, hprev.seq (ExecWithin.alu hinterp hfit), hmem,
       fun i hi => ?_, fun j' hj' hx' => ?_⟩
-    · have hne : qAns j ≠ i := hi j (Nat.lt_succ_self t)
-      simp only [dnext, Data.set, Function.update_of_ne hne.symm]
+    · simp only [dnext, Data.set, Function.update_of_ne (hi j (Nat.lt_succ_self t)).symm]
       exact hrest i fun j₀ hj₀ => hi j₀ (Nat.lt_succ_of_lt hj₀)
     · rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hj') with heq | hlt
-      · have hj_eq : j' = j := Fin.ext heq
-        subst hj_eq
+      · obtain rfl : j' = j := Fin.ext heq
         simp [dnext, Data.set, v]
-      · have hne : qAns j' ≠ qAns j := fun h => by
-          have hjj' : j' = j := hinj h
-          subst hjj'
-          exact lt_irrefl _ hlt
+      · have hne : qAns j' ≠ qAns j := hinj.ne (Fin.ne_of_val_ne hlt.ne)
         simp only [dnext, Data.set, Function.update_of_ne hne]
         exact hvals j' hlt hx'
 
@@ -426,16 +443,7 @@ theorem NonAdaptiveFriendly.toLookupTableFriendly {g : BitOp} :
   obtain ⟨y₂, hy₂, hdst⟩ := hcomb d₂ hmem (fun i hi => hkeep i fun j _ => hi j)
     (fun j hx => hvals j j.isLt hx)
   refine ⟨y₂, ?_, hdst⟩
-  have heq : capBitOps (L / r + s) code =
-      Code.seq (splitCode.mapOp (baseHomExtendBitOps .standard ops (fun _ => some (L / r + s))))
-        (Code.seq (querySeq ops which qK qX qAns (L / r + s) m le_rfl)
-          (combineCode.mapOp
-            (baseHomExtendBitOps .standard ops (fun _ => some (L / r + s))))) := by
-    simp only [code, capBitOps, Cslib.Program.Code.map]
-    rw [← cap_mapOp_eq ops (L / r + s) splitCode, ← cap_mapOp_eq ops (L / r + s) combineCode,
-      ← cap_querySeq ops which qK qX qAns (L / r + s) m le_rfl]
-    rfl
-  rw [heq]
+  simp only [code, h0, capBitOps_seq, cap_mapOp_eq, cap_querySeq]
   exact ((hy₁.mapOp _).seq (hd₂.seq (hy₂.mapOp _))).mono (by omega)
 
 end Cslib.WordRAM.FourRussians

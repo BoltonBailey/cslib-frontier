@@ -122,19 +122,6 @@ from the bounded entry state. -/
   (∀ kMax, cap? = some kMax → p.1 ≤ kMax) ∧
     ∃ hx : p.2 < 2 ^ p.1, Fits w (f p.1 ⟨p.2, hx⟩)
 
-private theorem extendBitOps_interp_inr_eq {B : Basis} {q w k x : ℕ}
-    {ops : Fin q → BitOp} {caps? : Fin q → Option ℕ} {i : Fin q}
-    (hcap : ∀ kMax, caps? i = some kMax → k ≤ kMax) (hx : x < 2 ^ k) :
-    (extendBitOps B ops caps?).interp w (.inr i) ![k, x] = some (ops i k ⟨x, hx⟩) := by
-  have hall : ((caps? i).all fun m => decide (k ≤ m)) = true := by
-    cases hc : caps? i with
-    | none => rfl
-    | some kMax => exact decide_eq_true (hcap kMax hc)
-  dsimp only [extendBitOps]
-  have hcond : ((caps? i).all fun m => decide ((![k, x] : Fin 2 → ℕ) 0 ≤ m)) = true ∧
-      (![k, x] : Fin 2 → ℕ) 1 < 2 ^ (![k, x] : Fin 2 → ℕ) 0 := ⟨hall, hx⟩
-  exact dite_eq_left_of_eq_true (eq_true hcond)
-
 private theorem realizesBounded_bitOp_of_interp {B : Basis} (op : B.Op)
     (har : B.Arity op = 2) (hnw : ¬B.ReadsWidth op)
     (f : BitOp) (cap? : ℕ → Option ℕ)
@@ -152,26 +139,19 @@ private theorem realizesBounded_bitOp_of_interp {B : Basis} (op : B.Op)
   have hargs : (x.regs ∘ fun j => src (Fin.cast har j)) =
       fun j => (![k, v] : Fin 2 → ℕ) (Fin.cast har j) := by
     funext j
-    have hj : x.regs (src (Fin.cast har j)) =
-        WordEncoding.encode (k, v) (Fin.cast har j) := congrFun hin (Fin.cast har j)
-    refine hj.trans ?_
-    generalize Fin.cast har j = u
-    fin_cases u <;> rfl
-  have heval : B.interp w op (x.regs ∘ fun j => src (Fin.cast har j)) = some (f k ⟨v, hv⟩) := by
-    rw [hargs]
-    exact hinterp w k v hcap hv
+    have hj := congrFun hin (Fin.cast har j)
+    simp only [Function.comp_apply] at hj ⊢
+    generalize Fin.cast har j = u at hj ⊢
+    fin_cases u <;> exact hj
   let y := x.set (tmp 0) (f k ⟨v, hv⟩)
   have he : ExecBounded w (y.regs frontier)
       (.op (.alu op (tmp 0) fun j => src (Fin.cast har j))) x y 1 :=
-    ExecBounded.alu heval hfit
-  have hbound : 1 ≤ 1 * (memoryCost (bitOpProg f (k, v)) (memoryState frontier x) + 0 + 1) := by
-    rw [memoryCost_bitOpProg]
-  refine ⟨y, he.mono hbound, ?_, ?_, fun j _ htmp => Function.update_of_ne (htmp 0).symm _ _⟩
+    ExecBounded.alu (hargs.symm ▸ hinterp w k v hcap hv) hfit
+  refine ⟨y, he.mono (by simp), ?_, ?_, fun j _ htmp => Function.update_of_ne (htmp 0).symm _ _⟩
   · rw [clientState_bitOpProg]
     exact Memory.State.ext rfl (Function.update_of_ne (hf 0).symm _ _)
   · intro j
     rw [Fin.eq_zero j, clientResult_bitOpProg, dite_eq_left_of_eq_true (eq_true hv)]
-    change Function.update x.regs (tmp 0) (f k ⟨v, hv⟩) (tmp 0) = f k ⟨v, hv⟩
     exact Function.update_self _ _ _
 
 /-- Width-blind frontier-bounded realization (`work = 0`) of `bitOpProg (ops i)` in
@@ -219,19 +199,6 @@ theorem realizesBounded_friendly (F : MixedOpFamily) (j : Fin F.qFriendly)
 
 /-! ## Monotone width-indexed cap basis for uniform lowering -/
 
-private theorem mixedCap_all_mono {qC qF : ℕ} {Lc Lf : ℕ → ℕ}
-    (hLc : Monotone Lc) (hLf : Monotone Lf) {w w' k : ℕ} (hw : w ≤ w')
-    (i : Fin (qC + qF)) :
-    (Fin.addCases (fun _ => some (Lc w)) (fun _ => some (Lf w)) i : Option ℕ).all
-        (fun m => decide (k ≤ m)) = true →
-      (Fin.addCases (fun _ => some (Lc w')) (fun _ => some (Lf w')) i : Option ℕ).all
-        (fun m => decide (k ≤ m)) = true := by
-  refine Fin.addCases (fun j h => ?_) (fun j h => ?_) i
-  · simp only [Fin.addCases_left, Option.all_some, decide_eq_true_eq] at h ⊢
-    exact h.trans (hLc hw)
-  · simp only [Fin.addCases_right, Option.all_some, decide_eq_true_eq] at h ⊢
-    exact h.trans (hLf hw)
-
 /-- Basis extending `B` with `F`'s compatible and friendly operations capped at `(Lc w, Lf w)` at
 each word width `w`. Monotonicity of `Lc` and `Lf` preserves `Basis.interp_mono_of_not_readsWidth`,
 so a single `RealizesBounded` certificate over `toWidthBasis` fixes one emitter before `w` (for
@@ -249,13 +216,13 @@ example `Lc = fun _ => 0`, `Lf = id` for full-word friendly lowering). Constant 
     cases f with
     | inl g => exact B.interp_mono_of_not_readsWidth g hf hw h hv
     | inr i =>
-      dsimp only [MixedOpFamily.toBasis, extendBitOps] at args h ⊢
-      split_ifs at h with hc
-      have hc' : (Fin.addCases (fun _ => some (Lc w')) (fun _ => some (Lf w')) i : Option ℕ).all
-            (fun m => decide (args 0 ≤ m)) = true ∧ args 1 < 2 ^ args 0 :=
-        ⟨mixedCap_all_mono hLc hLf hw i hc.1, hc.2⟩
-      rw [dite_eq_left_of_eq_true (eq_true hc')]
-      exact h
+      obtain ⟨hcap, hx, rfl⟩ := extendBitOps_interp_inr_eq_some.mp h
+      refine extendBitOps_interp_inr_eq_some.mpr ⟨fun kMax hk => ?_, hx, rfl⟩
+      cases i using Fin.addCases with
+      | left _ =>
+        exact (hcap (Lc w) (by simp)).trans (Option.some.inj (by simpa using hk) ▸ hLc hw)
+      | right _ =>
+        exact (hcap (Lf w) (by simp)).trans (Option.some.inj (by simpa using hk) ▸ hLf hw)
 
 /-- Canonical inclusion homomorphism from `B` into `F.toWidthBasis Lc Lf hLc hLf B`. -/
 @[expose] def baseHomWidth (F : MixedOpFamily) (Lc Lf : ℕ → ℕ)
@@ -314,21 +281,10 @@ theorem realizesBounded_widthFriendly (F : MixedOpFamily) (j : Fin F.qFriendly)
     cases f with
     | inl _ => exact h
     | inr i =>
-      have hgoal : (F.toBasis B none none).interp w (.inr i) args = some v := by
-        dsimp only [toWidthBasis, MixedOpFamily.toBasis, extendBitOps] at args h ⊢
-        split_ifs at h with hc
-        have hnone : (Fin.addCases (fun _ : Fin F.qCompat => (none : Option ℕ))
-            (fun _ : Fin F.qFriendly => none) i : Option ℕ) = none :=
-          Fin.addCases (fun _ => Fin.addCases_left _) (fun _ => Fin.addCases_right _) i
-        have hc' : (Fin.addCases (fun _ : Fin F.qCompat => (none : Option ℕ))
-              (fun _ : Fin F.qFriendly => none) i : Option ℕ).all
-                (fun m => decide (args 0 ≤ m)) = true ∧
-            args 1 < 2 ^ args 0 := by
-          rw [hnone]
-          exact ⟨rfl, hc.2⟩
-        rw [dite_eq_left_of_eq_true (eq_true hc')]
-        exact h
-      exact hgoal
+      dsimp only [toWidthBasis, MixedOpFamily.toBasis] at h ⊢
+      obtain ⟨_, hx, rfl⟩ := extendBitOps_interp_inr_eq_some.mp h
+      exact extendBitOps_interp_inr_eq_some.mpr
+        ⟨fun _ hc => by cases i using Fin.addCases <;> simp at hc, hx, rfl⟩
   readsWidth_of_map _ h := h
 
 /-- A frontier-bounded execution at width `w` in `F.toWidthBasis Lc Lf hLc hLf B` transfers with

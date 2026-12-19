@@ -40,6 +40,10 @@ public section
 
 namespace Cslib.WordRAM.FourRussians
 
+attribute [local grind =] Cslib.WordRAM.Data.set_regs_of_eq Cslib.WordRAM.Data.set_regs_of_ne
+  Cslib.WordRAM.Data.set_mem_apply Cslib.WordRAM.Data.write_regs_apply
+  Cslib.WordRAM.Data.write_mem_of_eq Cslib.WordRAM.Data.write_mem_of_ne
+
 /-! ## Single-Table Construction (`buildPrefixTableCode`) -/
 
 private abbrev rOut (r_p : ℕ) : Fin (r_p + 16) := Fin.natAdd r_p 2
@@ -140,6 +144,7 @@ theorem buildPrefixTableCode_not_readsWidth {r_p : ℕ} {p : Program .standard r
     Op.ReadsWidth, Op.bin, not_or]
   simp [hb]
 
+@[local grind =]
 private def decodeKXState {r_p : ℕ} (idx i : ℕ) (x : Data (r_p + 16)) : Data (r_p + 16) :=
   (((x.set (rIdxPlus r_p) (idx + 1)).set (rK r_p) i).set
     (rPow r_p) (2 ^ i)).set (rNext r_p) (2 ^ (i + 1))
@@ -167,9 +172,7 @@ private theorem decodeKXLoop_step {r_p w L idx kMax i : ℕ}
       (decodeKXState idx i x) y 3 ∧ y = decodeKXState idx (i + 1) x := by
     dsimp only [decodeKXStepCode]
     wram_exec [decodeKXState_regs, hxOne, hxTwo, pow_succ]
-    refine Data.ext (funext fun reg => ?_) rfl
-    simp only [Data.set, decodeKXState, Function.update_apply, Fin.ext_iff, Fin.val_natAdd]
-    split_ifs <;> rfl
+    exact Data.ext (funext fun reg => by grind) rfl
   obtain ⟨y, hy, rfl⟩ := hstep
   exact ExecBounded.of_execWithin_regOnly
     (by simp [decodeKXStepCode, IsRegOnlyCode, IsRegOnlyOp, Op.bin]) hy
@@ -199,9 +202,7 @@ private theorem decodeKXCode_execBounded {r_p w L idx kMax : ℕ}
   have hpre : ∃ s0, ExecWithin w (decodeKXInitCode r_p) x s0 4 ∧ s0 = decodeKXState idx 0 x := by
     dsimp only [decodeKXInitCode]
     wram_exec [hxIdx, hxOne]
-    refine Data.ext (funext fun reg => ?_) rfl
-    simp only [Data.set, decodeKXState, Function.update_apply, Fin.ext_iff, Fin.val_natAdd]
-    split_ifs <;> first | rfl | omega
+    exact Data.ext (funext fun reg => by grind) rfl
   obtain ⟨s0, hs0, rfl⟩ := hpre
   have hloop := ExecBounded.loop (L := L) (xs := fun i => decodeKXState idx i x) (k := k) (T := 3)
     (cond := .lt (rNext r_p) (rIdxPlus r_p))
@@ -223,15 +224,7 @@ private theorem decodeKXCode_execBounded {r_p w L idx kMax : ℕ}
       (hloop.seq hs5)).mono (by omega)
   have hlt_2k1' : idx < 2 ^ k + 2 ^ k := two_mul (2 ^ k) ▸ pow_succ' 2 k ▸ hlt_2k1
   dsimp only [k] at h2k_le hlt_2k1'
-  refine ⟨_, hseq, hk_le, by omega, by omega,
-    by wram_simp [decodeKXState_regs]; rfl, by wram_simp; rfl, rfl, fun reg hreg => ?_⟩
-  have hne : ∀ a : Fin 16, a = 10 ∨ a = 11 ∨ a = 12 ∨ a = 14 → reg ≠ Fin.natAdd r_p a :=
-    fun a ha h => by
-      have hv := congrArg Fin.val h
-      simp only [Fin.val_natAdd] at hv
-      omega
-  wram_simp [decodeKXState, hne 10 (by decide), hne 11 (by decide), hne 12 (by decide),
-    hne 14 (by decide)]
+  refine ⟨_, hseq, hk_le, by omega, by omega, by grind, by grind, rfl, fun reg hreg => by grind⟩
 
 private structure PrefixEntryInv {r_p : ℕ} (tabBase scrBase kMax cMax : ℕ) (f : BitOp)
     (initMem : ℕ → ℕ) (idx : ℕ) (x : Data (r_p + 16)) : Prop where
@@ -277,7 +270,7 @@ private theorem writeInitCode_execBounded {r_p w L scrBase cMax kMax k xVal : �
     (by decide : 4 = 2 ^ 2) ▸ Nat.pow_le_pow_right two_pos (by nlinarith)
   have hs0 : ExecBounded (B := .standard) w L (.op (.store (rScrBase r_p) (rTwo r_p)))
       y₁ (y₁.write scrBase 2) 1 :=
-    hy3 ▸ hy15 ▸ .store (by rw [hy3]; omega)
+    hy3 ▸ hy15 ▸ .store (by grind)
   let s1 := y₁.write scrBase 2
   have hs12 : ExecBounded w L (writeAt (rAddr r_p) (rScrBase r_p) (rOne r_p) (rK r_p)) s1
       ((s1.set (rAddr r_p) (scrBase + 1)).write (scrBase + 1) k) 2 :=
@@ -291,10 +284,9 @@ private theorem writeInitCode_execBounded {r_p w L scrBase cMax kMax k xVal : �
       (by wram_simp [s2, s1, hy11]) (by omega)
       ((by omega : scrBase + 2 < scrBase + 2 ^ (cMax * (kMax + 1))).trans_le htop_scr)
   let s5 := ((s2.set (rAddr r_p) (scrBase + 2)).write (scrBase + 2) xVal).set (rAddr r_p) 0
-  have hs5_regs : s5.regs = y₁.regs := by
-    change (((y₁.set (rAddr r_p) (scrBase + 1)).set (rAddr r_p)
-      (scrBase + 2)).set (rAddr r_p) 0).regs = y₁.regs
-    rw [Data.set_set, Data.set_set, ← hy4, Data.set_eq_self]
+  have hs5_regs : s5.regs = y₁.regs := funext fun reg => by
+    dsimp only [s5, s2, s1]
+    grind
   obtain ⟨z, hz, hzm, hz_pres, hz_zero⟩ :=
     clearRangeCode_execBounded (B := .standard) (w := w) (L := L) 0 (r_p + 3) (by omega) s5
   have hmem5 : z.mem = Function.update (Function.update (Function.update y₁.mem scrBase 2)
@@ -306,9 +298,8 @@ private theorem writeInitCode_execBounded {r_p w L scrBase cMax kMax k xVal : �
       (by omega), fun a ha => hinit a (by omega), fun a ha => hout a ha,
     fun i => hz_zero (Fin.castAdd 13 i) (Nat.zero_le _) (by simp),
     (hz_pres (rScrBase r_p) (Or.inr (by simp))).trans (hs5_regs ▸ hy3),
-    (hz_pres (rAddr r_p) (Or.inr (by simp))).trans (hs5_regs ▸ hy4), fun j hj =>
-    (hz_pres (Fin.natAdd r_p j) (Or.inr (by simp only [Fin.val_natAdd]; omega))).trans
-      (hs5_regs ▸ rfl)⟩
+    (hz_pres (rAddr r_p) (Or.inr (by simp))).trans (hs5_regs ▸ hy4),
+    fun j hj => (hz_pres (Fin.natAdd r_p j) (Or.inr (by grind))).trans (hs5_regs ▸ rfl)⟩
 
 private theorem buildPrefixEntry_eval_zIn {r_p scrBase k x : ℕ} {z : Data (r_p + 16)}
     (hz_low : ∀ i : Fin (r_p + 3), z.regs (Fin.castAdd 13 i) = 0)
@@ -355,7 +346,8 @@ private theorem buildPrefixEntry_eval {r_p w L scrBase cMax kMax idx : ℕ}
       (∀ a, a < scrBase ∨ scrBase + 2 ^ (cMax * (kMax + 1)) ≤ a → w1.mem a = s1.mem a) ∧
       (∀ j : Fin 16, (5 ≤ j.val ∧ j.val ≤ 9) ∨ j.val = 13 ∨ j.val = 15 →
         w1.regs (Fin.natAdd r_p j) = s1.regs (Fin.natAdd r_p j)) := by
-  have hw1 : 1 ≤ w := Nat.pos_of_ne_zero fun h => by subst h; simp [Fits] at hfit_num
+  have hw1 : 1 ≤ w := Nat.pos_of_ne_zero fun h => by
+    simp [h, Fits] at hfit_num
   obtain ⟨y1, hy1, hk_le, hx_lt, _, hy1_k, hy1_x, hy1_mem, hy1_pres⟩ :=
     decodeKXCode_execBounded (L := L) hfit_num hidx1 hidx_lt hs9 hs13 hs15
   let k := Nat.log 2 idx
@@ -393,14 +385,9 @@ private theorem buildPrefixEntry_eval {r_p w L scrBase cMax kMax idx : ℕ}
     (congrFun hw1_regs ⟨r_p + 2, by omega⟩).trans hu_val,
     (congrFun hw1_regs ⟨r_p + 3, by omega⟩).trans hu_scr,
     (congrFun hw1_regs ⟨r_p + 4, by omega⟩).trans hu_addr,
-    fun a ha => by rw [hw1_mem, hu_out a (by omega), hz_out a ha, hy1_mem], fun j hj => ?_⟩
-  have hw1_pres : ∀ reg, (∀ i, Fin.castAdd 11 i ≠ reg) → w1.regs reg = z.regs reg :=
-    Data.extend_regs_of_forall_ne uRel z
-  have hpres := hw1_pres (Fin.natAdd r_p j) fun i =>
-    Fin.ne_of_lt (Nat.lt_of_lt_of_le i.isLt (Nat.add_le_add_left (by omega : 5 ≤ j.val) r_p))
-  refine hpres.trans ((hz_high j (by omega)).trans (hy1_pres _ ?_))
-  simp only [Fin.val_natAdd]
-  omega
+    fun a ha => by rw [hw1_mem, hu_out a (by omega), hz_out a ha, hy1_mem],
+    fun j hj => (Data.extend_regs_of_forall_ne uRel z _ fun i => Fin.ne_of_val_ne (by grind)).trans
+      ((hz_high j (by omega)).trans (hy1_pres _ (by grind)))⟩
 
 private theorem storeZeroIncCode_execBounded {r_p w L tabBase scrBase kMax cMax idx val : ℕ}
     (hw1 : 1 ≤ w) (hw0_le : cMax * (kMax + 1) < w) (hfit_num : Fits w (2 ^ (kMax + 1)))
@@ -429,9 +416,7 @@ private theorem storeZeroIncCode_execBounded {r_p w L tabBase scrBase kMax cMax 
   let s3 := w1.write (tabBase + idx) val
   have hs2_eq : ((w1.set (rAddr r_p) (tabBase + idx)).write (tabBase + idx) val).set
       (rAddr r_p) 0 = s3 :=
-    Data.ext (by
-      change ((w1.set (rAddr r_p) (tabBase + idx)).set (rAddr r_p) 0).regs = w1.regs
-      rw [Data.set_set, ← hw_addr, Data.set_eq_self]) rfl
+    Data.ext (funext fun reg => by grind) rfl
   have hs2 : ExecBounded (B := .standard) w L (.op (.const (rAddr r_p) 0))
       ((w1.set (rAddr r_p) (tabBase + idx)).write (tabBase + idx) val) s3 1 :=
     hs2_eq ▸ .const (fits_zero w)
@@ -479,9 +464,8 @@ private theorem storeZeroIncCode_execBounded {r_p w L tabBase scrBase kMax cMax 
 private theorem log_prefixIndex {k x : ℕ} (hx : x < 2 ^ k) :
     Nat.log 2 (prefixIndex k x) = k :=
   le_antisymm
-    (Nat.lt_succ_iff.mp (Nat.log_lt_of_lt_pow (by simp [prefixIndex])
-      (by rw [prefixIndex, pow_succ']; omega)))
-    (Nat.le_log_of_pow_le one_lt_two (by rw [prefixIndex]; exact Nat.le_add_right _ _))
+    (Nat.lt_succ_iff.mp (Nat.log_lt_of_lt_pow (by grind) (by grind)))
+    (Nat.le_log_of_pow_le one_lt_two (by grind))
 
 private theorem buildPrefixEntry_pos {r_p w L tabBase scrBase kMax cMax idx : ℕ}
     {p : Program .standard r_p} {f : BitOp} {initMem : ℕ → ℕ}
@@ -528,11 +512,13 @@ private theorem buildPrefixEntry_pos {r_p w L tabBase scrBase kMax cMax idx : �
     fun k₀ x₀ hk₀ hlt => ?_, hy_zero, fun a ha1 ha2 => ?_⟩
   · rcases eq_or_lt_of_le (Nat.lt_succ_iff.mp hlt) with h_eq | h_lt
     · have hlog : Nat.log 2 idx = k₀ := h_eq ▸ log_prefixIndex x₀.isLt
-      have hx_sub : idx - 2 ^ k₀ = x₀.val := by rw [← h_eq, prefixIndex]; omega
+      have hx_sub : idx - 2 ^ k₀ = x₀.val := by grind
       rw [h_eq, hy_tab]
-      exact (by rintro k₁ _ a b rfl h; congr 1; exact Fin.ext h :
-        ∀ {k₁ k₂ : ℕ} {a : Fin (2 ^ k₁)} {b : Fin (2 ^ k₂)},
-          k₁ = k₂ → a.val = b.val → f k₁ a = f k₂ b) hlog (hlog ▸ hx_sub)
+      have hcongr : ∀ {k₁ k₂ : ℕ} {a : Fin (2 ^ k₁)} {b : Fin (2 ^ k₂)},
+          k₁ = k₂ → a.val = b.val → f k₁ a = f k₂ b := by
+        rintro k₁ _ a b rfl h
+        exact congrArg (f k₁) (Fin.ext h)
+      exact hcongr hlog (hlog ▸ hx_sub)
     · have hlt_n := prefixIndex_lt hk₀ x₀.isLt
       rw [hy_mem _ (by omega) (by omega), hw1_mem _ (by omega)]
       exact hx.pref k₀ x₀ hk₀ h_lt
@@ -542,7 +528,6 @@ private theorem buildPrefixEntry_pos {r_p w L tabBase scrBase kMax cMax idx : �
 private theorem buildPrefixTable_setup {r_p w L tabBase scrBase kMax cMax : ℕ}
     {f : BitOp} (hc2 : 2 ≤ cMax) (hw0_le : cMax * (kMax + 1) < w)
     (hle_tab : tabBase + 2 ^ (kMax + 1) ≤ L)
-    (hdis : tabBase + 2 ^ (kMax + 1) ≤ scrBase ∨ scrBase + 2 ^ (cMax * (kMax + 1)) ≤ tabBase)
     {x : Data (r_p + 16)} (hx3 : x.regs (rScrBase r_p) = scrBase)
     (hx5 : x.regs (rTabBase r_p) = tabBase) (hx6 : x.regs (rKMax r_p) = kMax)
     (hzero : ∀ a, scrBase ≤ a → a < scrBase + 2 ^ (cMax * (kMax + 1)) → x.mem a = 0) :
@@ -582,15 +567,7 @@ private theorem buildPrefixTable_setup {r_p w L tabBase scrBase kMax cMax : ℕ}
     ((ExecBounded.of_execWithin_regOnly (L := L)
       (by simp [setupRegsCode, IsRegOnlyCode, IsRegOnlyOp, Op.bin]) hs0).seq
       (hs_store.seq hs_idx)).mono (by omega), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    by simp, fun _ _ _ hlt => absurd hlt (by
-      rw [prefixIndex]
-      exact Nat.not_lt_of_ge (Nat.le_trans Nat.one_le_two_pow (Nat.le_add_right _ _))),
-    fun a ha1 ha2 => by
-      simp only [Data.set, Data.write, hm, Function.update_of_ne (by omega : a ≠ tabBase)]
-      exact hzero a ha1 ha2,
-    fun a ha1 ha2 => by
-      dsimp only [Data.set, Data.write]
-      rw [hm, Function.update_of_ne (fun h => ha1 ⟨by omega, by omega⟩)]⟩
+    by simp, fun _ _ _ hlt => by grind, fun a ha1 ha2 => by grind, fun a ha1 _ => by grind⟩
   all_goals wram_simp [h3, h4, h5, h6, h7, h8, h13, h15]
 
 /-- Run the entry-construction loop for indices `[idx, 2 ^ (kMax + 1))` starting at `idx ≥ 1`. -/
@@ -660,7 +637,7 @@ theorem buildPrefixTableCode_execBounded {r_p w L tabBase scrBase kMax cMax : �
       rcases hdis with h | h <;> omega
     exact (Nat.pow_lt_pow_iff_right one_lt_two).mp h2w0_lt
   obtain ⟨s0, hs0, hI0⟩ := buildPrefixTable_setup (L := L) (f := f) hc2 hw0_le hle_tab
-    hdis hx3 hx5 hx6 hzero
+    hx3 hx5 hx6 hzero
   let n := 2 ^ (kMax + 1)
   have h1n : 1 ≤ n := Nat.one_le_two_pow
   obtain ⟨y, hy, hIy⟩ := buildPrefixTable_loop_execBounded hp hc2 hw0_le hlen htop_tab hle_tab

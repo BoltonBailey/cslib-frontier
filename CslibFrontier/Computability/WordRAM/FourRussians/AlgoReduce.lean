@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.FourRussians.Lowering
 public import CslibFrontier.Computability.WordRAM.Function
 import CslibFrontier.Computability.WordRAM.FourRussians.BankLowering
 import CslibFrontier.Computability.WordRAM.InputArray
+import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Probability.PMF.Map
 
 /-!
@@ -54,6 +55,9 @@ open Cslib.WordRAM
 open Cslib.DataStructure Cslib.Probability
 open scoped ENNReal
 
+attribute [local grind =] Data.set_regs_of_eq Data.set_regs_of_ne
+  Data.write_mem_of_eq Data.write_mem_of_ne
+
 /-! ## §1. Layout-B Embedding & Mixed-Step Bridge -/
 
 /-- Project lowered Layout-B data back to caller registers `0..r-1` and `[0, M)` memory. -/
@@ -61,24 +65,31 @@ open scoped ENNReal
   regs i := z.regs (Fin.castAdd (4 + rAux) i)
   mem a := if a < M then z.mem a else 0
 
+/-- `projMixed` reads caller register `i` via `Fin.castAdd`. -/
+@[scoped grind =]
+theorem projMixed_regs {r rAux : ℕ} (M : ℕ) (z : Data (r + (4 + rAux))) (i : Fin r) :
+    (projMixed M z).regs i = z.regs (Fin.castAdd (4 + rAux) i) := rfl
+
+/-- `projMixed` preserves memory below `M` and zeroes addresses at or above `M`. -/
+@[scoped grind =]
+theorem projMixed_mem {r rAux : ℕ} (M : ℕ) (z : Data (r + (4 + rAux))) (a : ℕ) :
+    (projMixed M z).mem a = if a < M then z.mem a else 0 := rfl
+
 /-- Zero caller memory at all addresses `M` and above. -/
 @[expose] def clipData {r : ℕ} (M : ℕ) (x : Data r) : Data r where
   regs := x.regs
   mem a := if a < M then x.mem a else 0
 
-private theorem clipData_mem_lt {r M : ℕ} (x : Data r) {a : ℕ} (ha : a < M) :
-    (clipData M x).mem a = x.mem a := by
-  dsimp only [clipData]
-  split_ifs
-  rfl
+/-- `clipData` preserves all registers. -/
+@[scoped grind =]
+theorem clipData_regs {r : ℕ} (M : ℕ) (x : Data r) : (clipData M x).regs = x.regs := rfl
 
-private theorem clipData_mem_ge {r M : ℕ} (x : Data r) {a : ℕ} (ha : M ≤ a) :
-    (clipData M x).mem a = 0 := by
-  dsimp only [clipData]
-  split_ifs
-  · omega
-  · rfl
+/-- `clipData` preserves memory below `M` and zeroes addresses at or above `M`. -/
+@[scoped grind =]
+theorem clipData_mem {r : ℕ} (M : ℕ) (x : Data r) (a : ℕ) :
+    (clipData M x).mem a = if a < M then x.mem a else 0 := rfl
 
+@[local grind =]
 private theorem clipData_set {r M : ℕ} (x : Data r) (i : Fin r) (v : ℕ) :
     clipData M (x.set i v) = (clipData M x).set i v := rfl
 
@@ -97,24 +108,16 @@ private theorem clipData_op_eval {B : Basis} {r w M : ℕ} {o : Op B r} {x y : D
     obtain rfl := Option.some.inj ho
     exact congrArg some (clipData_set x d (x.regs s)).symm
   | alu f d args =>
-    rcases Option.bind_eq_some_iff.mp ho with ⟨v, hv, hput⟩
-    dsimp only [Data.put] at hput
-    split_ifs at hput with hf
-    obtain rfl := Option.some.inj hput
-    dsimp only [Op.eval]
-    rw [show (clipData M x).regs = x.regs from rfl, hv]
-    simp only [Bind.bind, Option.bind, Data.put, hf, ↓reduceIte, clipData_set]
+    obtain ⟨v, hv, hf, rfl⟩ := Op.eval_alu_eq_some.mp ho
+    exact Op.eval_alu_eq_some.mpr ⟨v, hv, hf, rfl⟩
   | load d a =>
     have ha : x.regs a < M := hb
     obtain rfl := Option.some.inj ho
-    simp only [Op.eval, clipData, ha, ↓reduceIte]
-    rfl
+    exact congrArg some (Data.ext (funext fun i => by grind) (funext fun b => by grind))
   | store a s =>
     have ha : x.regs a < M := hb
     obtain rfl := Option.some.inj ho
-    refine congrArg some (Data.ext rfl (funext fun b => ?_))
-    by_cases hbM : b < M <;> by_cases hb_eq : b = x.regs a <;>
-      simp only [clipData, Data.write, ha, hbM, hb_eq, ↓reduceIte, Function.update_apply]
+    exact congrArg some (Data.ext rfl (funext fun b => by grind))
 
 private theorem clipData_evalBounded {B : Basis} {r w M : ℕ} {o : Op B r} {a b : Data r}
     (he : (boundedInstructionSet w M B r).eval (Sum.inl o) a = some b) :
@@ -171,19 +174,23 @@ private def mixedScrReg {r qTab mScr n : ℕ} (hn : n ≤ mScr) (j : Fin n) :
     Fin (r + (4 + ((4 * qTab + 1) + mScr))) :=
   Fin.natAdd r (Fin.natAdd 4 (Fin.natAdd (4 * qTab + 1) (Fin.castLE hn j)))
 
+@[local grind =]
+private theorem mixedEnvReg_val {r qTab mScr : ℕ} (u : Fin (4 * qTab + 1)) :
+    (mixedEnvReg (r := r) (qTab := qTab) (mScr := mScr) u).val = r + 4 + u.val := by
+  simp [mixedEnvReg, Nat.add_assoc]
+
+@[local grind =]
+private theorem mixedScrReg_val {r qTab mScr n : ℕ} (hn : n ≤ mScr) (j : Fin n) :
+    (mixedScrReg (r := r) (qTab := qTab) hn j).val = r + 4 + (4 * qTab + 1) + j.val := by
+  simp [mixedScrReg, Nat.add_assoc]
+
 private theorem mixedEnvReg_inj {r qTab mScr : ℕ} :
     Function.Injective (mixedEnvReg (r := r) (qTab := qTab) (mScr := mScr)) :=
-  fun _ _ h => Fin.ext (by
-    have hv := congrArg Fin.val h
-    simp only [mixedEnvReg, Fin.val_natAdd, Fin.val_castAdd] at hv
-    omega)
+  fun _ _ h => Fin.ext (by grind [congrArg Fin.val h])
 
 private theorem mixedScrReg_inj {r qTab mScr n : ℕ} (hn : n ≤ mScr) :
     Function.Injective (mixedScrReg (r := r) (qTab := qTab) hn) :=
-  fun _ _ h => Fin.ext (by
-    have hv := congrArg Fin.val h
-    simp only [mixedScrReg, Fin.val_natAdd, Fin.val_castLE] at hv
-    omega)
+  fun _ _ h => Fin.ext (by grind [congrArg Fin.val h])
 
 private abbrev mixedArg0 {F : MixedOpFamily} {capC? capF? : Option ℕ}
     (i : Fin (F.qCompat + F.qFriendly)) :
@@ -275,6 +282,13 @@ private theorem mixedEmb_injective {qTab r : ℕ} (B : BankSpec qTab) (mScr M Lc
       congrArg (fun d => d.regs (Fin.castAdd (4 + ((4 * qTab + 1) + mScr)) i)) h
   · exact congrArg Data.mem h
 
+@[local grind =]
+private theorem mixedEmb_mem {qTab r : ℕ} (B : BankSpec qTab) (mScr M Lc Lf w : ℕ)
+    (tabMem : ℕ → ℕ) (x : Data r) (a : ℕ) :
+    (mixedEmb B mScr M Lc Lf w tabMem x).mem a =
+      memInsert M (B.extraWords Lc Lf) tabMem x.mem a := rfl
+
+@[local grind =]
 private theorem mixedEmb_regs_caller {qTab r : ℕ} (B : BankSpec qTab) (mScr M Lc Lf w : ℕ)
     (tabMem : ℕ → ℕ) (x : Data r) (i : Fin r) :
     (mixedEmb B mScr M Lc Lf w tabMem x).regs (Fin.castAdd _ i) = x.regs i :=
@@ -294,10 +308,8 @@ private theorem mixedEmb_cond {qTab r : ℕ} (B : BankSpec qTab) (mScr M Lc Lf w
 
 private theorem projMixed_mixedEmb {qTab r : ℕ} (B : BankSpec qTab) (mScr M Lc Lf w : ℕ)
     (tabMem : ℕ → ℕ) (x : Data r) :
-    projMixed M (mixedEmb B mScr M Lc Lf w tabMem x) = clipData M x := by
-  refine Data.ext (funext fun i => mixedEmb_regs_caller B mScr M Lc Lf w tabMem x i) ?_
-  ext a
-  by_cases ha : a < M <;> simp only [projMixed, clipData, mixedEmb, memInsert, ha, ↓reduceIte]
+    projMixed M (mixedEmb B mScr M Lc Lf w tabMem x) = clipData M x :=
+  Data.ext (funext fun i => by grind) (funext fun a => by grind)
 
 /-- Machine data invariant: every register/memory cell fits in `w` bits and memory above `M`
 is zeroed. -/
@@ -308,35 +320,24 @@ private theorem clipData_inv_of_d {r rAux w M : ℕ} {x : Data r} {d : Data (r +
     (hd_bd : d.Bounded w) (hd_x : ∀ i : Fin r, d.regs (Fin.castAdd (4 + rAux) i) = x.regs i)
     (hd_mlt : ∀ a < M, d.mem a = x.mem a) : MixedInv M w (clipData M x) :=
   ⟨⟨fun i => hd_x i ▸ hd_bd.1 _, fun a => by
-      dsimp only [clipData]
-      split_ifs with ha
-      · exact hd_mlt a ha ▸ hd_bd.2 a
-      · exact fits_zero w⟩, fun _ => clipData_mem_ge x⟩
+      have := hd_mlt a
+      have := hd_bd.2 a
+      grind [Fits, fits_zero]⟩, fun a ha => by grind⟩
 
 private theorem mixedInv_set {M w r : ℕ} {x : Data r} (dst src : Fin r) {v : ℕ}
-    (hx : MixedInv M w x) (hv : v ≤ x.regs src) : MixedInv M w (x.set dst v) := by
-  obtain ⟨⟨hreg, hmem⟩, hzero⟩ := hx
-  exact ⟨⟨fun i => by
-      by_cases hi : i = dst
-      · subst hi
-        simp only [Data.set_regs, Function.update_self]
-        exact hv.trans_lt (hreg src)
-      · simp only [Data.set_regs, Function.update_of_ne hi, hreg i],
-    hmem⟩, hzero⟩
+    (hx : MixedInv M w x) (hv : v ≤ x.regs src) : MixedInv M w (x.set dst v) :=
+  ⟨⟨fun i => by
+      have := hx.1.1 src
+      have := hx.1.1 i
+      grind [Fits], hx.1.2⟩, hx.2⟩
 
 private theorem memInsert_tabMem_rep {qTab : ℕ} {B : BankSpec qTab} {M w Lc Lf : ℕ}
     {tabMem mem : ℕ → ℕ} (hrep : (B.bank M w Lc Lf).Rep tabMem) :
-    (B.bank M w Lc Lf).Rep (memInsert M (B.extraWords Lc Lf) tabMem mem) := by
-  intro t k x hx
-  have ha1 : M ≤ M + B.tableOffset Lc Lf t + prefixIndex k x.val := by omega
-  have ha2 : M + B.tableOffset Lc Lf t + prefixIndex k x.val < M + B.extraWords Lc Lf := by
-    dsimp only [BankSpec.bank] at hx
-    have hlt := prefixIndex_lt hx x.isLt
-    have hoff := B.tableOffset_add_le Lc Lf t
-    have hext : B.tableWords Lc Lf ≤ B.extraWords Lc Lf := Nat.le_add_right _ _
-    omega
-  simpa only [BankSpec.bank, StorageBackend.wordAligned_read,
-    memInsert_tab tabMem mem ha1 ha2] using hrep t k x hx
+    (B.bank M w Lc Lf).Rep (memInsert M (B.extraWords Lc Lf) tabMem mem) := fun t k x hx => by
+  have hlt := prefixIndex_lt (kMax := B.cap Lc Lf t) hx x.isLt
+  have h := hrep t k x hx
+  simp only [BankSpec.bank_layouts, StorageBackend.wordAligned_read] at h ⊢
+  grind
 
 private theorem mixedEmb_bounded {qTab r : ℕ} {B : BankSpec qTab} {mScr M Lc Lf w : ℕ}
     {tabMem : ℕ → ℕ} (hok : (B.bank M w Lc Lf).Ok w)
@@ -350,24 +351,19 @@ private theorem mixedEmb_bounded {qTab r : ℕ} {B : BankSpec qTab} {mScr M Lc L
           (B.bank M w Lc Lf).env_bounded hok u)
         fun _ => by simpa only [mixedExtra, Fin.append_right] using fits_zero w)) hx).1,
     fun a => by
-      dsimp only [mixedEmb, memInsert]
-      split_ifs with ha1 ha2
-      · exact hx.2 a
-      · exact htab a (by omega) ha2
-      · exact hx.2 (a - B.extraWords Lc Lf)⟩
+      have := hx.2 a
+      have := hx.2 (a - B.extraWords Lc Lf)
+      have := htab a
+      grind⟩
 
 private theorem mixedScrReg_ne_castAdd {r qTab mScr n : ℕ} (hn : n ≤ mScr)
     (j : Fin n) (k : Fin r) : mixedScrReg (qTab := qTab) hn j ≠ Fin.castAdd _ k :=
-  ne_of_apply_ne Fin.val (by
-    simp only [mixedScrReg, Fin.val_natAdd, Fin.val_castLE, Fin.val_castAdd]
-    omega)
+  Fin.ne_of_val_ne (by grind)
 
 private theorem mixedScrReg_ne_env {r qTab mScr n : ℕ} (hn : n ≤ mScr)
     (j : Fin n) (u : Fin (4 * qTab + 1)) :
     mixedScrReg (r := r) hn j ≠ mixedEnvReg u :=
-  ne_of_apply_ne Fin.val (by
-    simp only [mixedScrReg, mixedEnvReg, Fin.val_natAdd, Fin.val_castLE, Fin.val_castAdd]
-    omega)
+  Fin.ne_of_val_ne (by grind)
 
 private theorem mixedStep_alu_inr {F : MixedOpFamily} {ε : ℝ} {r w Lc Lf M : ℕ}
     (L : MixedLowering F StorageBackend.wordAligned ε)
@@ -409,25 +405,22 @@ private theorem mixedStep_alu_inr {F : MixedOpFamily} {ε : ℝ} {r w Lc Lf M : 
       (r + 4 + (4 * L.qTab + 1)) L.nScr (by omega) y1
   rw [← show y2 = mixedEmb (mixedBankSpec L) mScr M Lc Lf w tabMem (x.set d v) from
       Data.ext (funext fun reg => ?_) (hy2m.trans hy1m)]
-  · exact (hy1.mono_bound (Nat.add_le_add_left (Nat.le_add_right _ _) M)).seq hy2
+  · exact (hy1.mono_bound (by grind)).seq hy2
   rw [mixedEmb_set]
   let base := r + 4 + (4 * L.qTab + 1)
   by_cases hscr_r : base ≤ reg.val ∧ reg.val < base + L.nScr
-  · have hne : reg ≠ Fin.castAdd _ d := ne_of_apply_ne Fin.val (by
-      simp only [Fin.val_castAdd]
-      omega)
-    have hreg : reg = mixedScrReg hm ⟨reg.val - base, by omega⟩ := Fin.ext (by
-      simp only [mixedScrReg, Fin.val_natAdd, Fin.val_castLE, base]
-      omega)
-    rw [hy2z reg hscr_r.1 hscr_r.2, Data.set_regs, Function.update_of_ne hne, hreg]
-    simp only [mixedEmb, mixedExtra, mixedScrReg, embedData_regs_natAdd, Fin.append_right]
-  · rw [hy2p reg (by omega), Data.set_regs]
-    by_cases hd_r : reg = Fin.castAdd _ d
-    · simp only [hd_r, Function.update_self, hy1d]
-    · rw [Function.update_of_ne hd_r]
-      exact hy1r reg hd_r fun j => ne_of_apply_ne Fin.val (by
-        simp only [mixedScrReg, Fin.val_natAdd, Fin.val_castLE]
-        omega)
+  · have hreg : reg = mixedScrReg hm ⟨reg.val - base, by omega⟩ := Fin.ext (by grind)
+    have h0 : (emb x).regs reg = 0 := by
+      rw [hreg]
+      simp only [emb, mixedEmb, mixedExtra, mixedScrReg, embedData_regs_natAdd, Fin.append_right]
+    have hz := hy2z reg hscr_r.1 hscr_r.2
+    grind
+  · rw [hy2p reg (by omega)]
+    by_cases hreg_d : reg = Fin.castAdd (4 + ((4 * L.qTab + 1) + mScr)) d
+    · subst hreg_d
+      grind
+    · have := hy1r reg hreg_d (fun j => Fin.ne_of_val_ne (by grind))
+      grind
 
 private theorem mixedStep_execBounded {F : MixedOpFamily} {ε : ℝ} {r w Lc Lf M : ℕ}
     (L : MixedLowering F StorageBackend.wordAligned ε) (mScr : ℕ) (hm : L.nScr ≤ mScr)
@@ -510,39 +503,24 @@ private theorem mixedPrefix_eq_emb_regs {qTab r : ℕ} (B : BankSpec qTab) (mScr
   refine funext fun reg => ?_
   cases reg using Fin.addCases with
   | left i =>
-    have hy2 := hy2p (Fin.castAdd _ i) (Or.inl (by
-      dsimp only [Fin.val_castAdd]
-      omega))
-    have hy1 := hpres1 (Fin.castAdd _ i)
-      (fun u => ne_of_apply_ne Fin.val (by
-        simp only [mixedEnvReg, Fin.val_natAdd, Fin.val_castAdd]
-        omega))
-      (mixedScrReg_ne_castAdd hm · i)
-    simpa only [mixedEmb, embedData_regs_castAdd] using hy2.trans (hy1.trans (hd_x i))
+    simpa only [mixedEmb, embedData_regs_castAdd] using (hy2p _ (Or.inl (by grind))).trans
+      ((hpres1 _ (fun u => Fin.ne_of_val_ne (by grind))
+        (mixedScrReg_ne_castAdd hm · i)).trans (hd_x i))
   | right k =>
     cases k using Fin.addCases with
     | left j =>
-      have hy2 := hy2p (Fin.natAdd r (Fin.castAdd _ j)) (Or.inl (by
-        dsimp only [Fin.val_natAdd, Fin.val_castAdd]
-        omega))
+      have hy2 := hy2p (Fin.natAdd r (Fin.castAdd _ j)) (Or.inl (by grind))
       simp only [mixedEmb, mixedExtra, embedData_regs_natAdd, Fin.append_left]
       fin_cases j <;> simpa only [Fin.natAdd, Fin.castAdd, Fin.mk_zero] using
         hy2.trans (by first | exact hlc1 | exact hlf1 | exact hm1 | exact hw1)
     | right k' =>
       cases k' using Fin.addCases with
       | left u =>
-        have hy2 := hy2p (mixedEnvReg u) (Or.inl (by
-          simp only [mixedEnvReg, Fin.val_natAdd, Fin.val_castAdd]
-          omega))
         simpa only [mixedEmb, mixedExtra, mixedEnvReg, embedData_regs_natAdd, Fin.append_right,
-          Fin.append_left] using hy2.trans (congrFun henv1 u)
+          Fin.append_left] using (hy2p (mixedEnvReg u) (Or.inl (by grind))).trans (congrFun henv1 u)
       | right s =>
-        have hz := hy2z (Fin.natAdd r (Fin.natAdd 4 (Fin.natAdd (4 * qTab + 1) s))) (by
-          dsimp only [Fin.val_natAdd]
-          omega) (by
-          dsimp only [Fin.val_natAdd]
-          omega)
-        simpa only [mixedEmb, mixedExtra, embedData_regs_natAdd, Fin.append_right] using hz
+        simpa only [mixedEmb, mixedExtra, embedData_regs_natAdd, Fin.append_right] using
+          hy2z (Fin.natAdd r (Fin.natAdd 4 (Fin.natAdd (4 * qTab + 1) s))) (by grind) (by grind)
 
 private theorem mixedPrefix_eq_emb_mem {qTab r : ℕ} (B : BankSpec qTab) (mScr : ℕ)
     {w M Lc Lf : ℕ} {x : Data r}
@@ -553,15 +531,11 @@ private theorem mixedPrefix_eq_emb_mem {qTab r : ℕ} (B : BankSpec qTab) (mScr 
     (hy2m : y2.mem = y1.mem) :
     y2.mem = (mixedEmb B mScr M Lc Lf w y2.mem x).mem := by
   ext a
-  rw [hy2m]
-  by_cases ha1 : a < M
-  · simp only [mixedEmb, memInsert, ha1, ↓reduceIte, hout1 a (Or.inl ha1), hd_mlt a ha1]
-  · by_cases ha2 : a < M + B.extraWords Lc Lf
-    · simp only [mixedEmb, memInsert, ha1, ha2, ↓reduceIte]
-    · have hle : M ≤ a := Nat.not_lt.mp ha1
-      have hle2 : M + B.extraWords Lc Lf ≤ a := Nat.not_lt.mp ha2
-      simp only [mixedEmb, memInsert, ha1, ha2, ↓reduceIte, hout1 a (Or.inr hle2), hd_mge a hle,
-        hx_mge (a - B.extraWords Lc Lf) (by omega)]
+  have := hd_mlt a
+  have := hd_mge a
+  have := hx_mge (a - B.extraWords Lc Lf)
+  have := hout1 a
+  grind
 
 private theorem mixedPrefix_execBounded {qTab r : ℕ} (B : BankSpec qTab) (mScr : ℕ)
     (hm : B.buildScr ≤ mScr) {w M Lc Lf : ℕ} (hw0 : B.w₀ ≤ w)
@@ -586,14 +560,10 @@ private theorem mixedPrefix_execBounded {qTab r : ℕ} (B : BankSpec qTab) (mScr
       ⟨r + 3, by omega⟩ (mixedScrReg hm) hw0 hfit hprog mixedEnvReg_inj
       (mixedScrReg_inj hm)
       (fun u j => (mixedScrReg_ne_env hm j u).symm)
-      (fun u => by
-        refine ⟨?_, ?_, ?_, ?_⟩ <;> exact ne_of_apply_ne Fin.val (by
-          simp only [mixedEnvReg, Fin.val_natAdd, Fin.val_castAdd]
-          omega))
-      (fun j => by
-        refine ⟨?_, ?_, ?_, ?_⟩ <;> exact ne_of_apply_ne Fin.val (by
-          simp only [mixedScrReg, Fin.val_natAdd, Fin.val_castLE]
-          omega))
+      (fun u => ⟨Fin.ne_of_val_ne (by grind), Fin.ne_of_val_ne (by grind),
+        Fin.ne_of_val_ne (by grind), Fin.ne_of_val_ne (by grind)⟩)
+      (fun j => ⟨Fin.ne_of_val_ne (by grind), Fin.ne_of_val_ne (by grind),
+        Fin.ne_of_val_ne (by grind), Fin.ne_of_val_ne (by grind)⟩)
       hd_m hd_lc hd_lf hd_w (fun a ha1 _ => hd_mge a ((Nat.le_add_right _ _).trans ha1))
   obtain ⟨y2, hy2, hy2m, hy2p, hy2z⟩ :=
     clearRangeCode_execBounded (B := .standard) (w := w) (L := M + B.extraWords Lc Lf)
@@ -656,8 +626,8 @@ private theorem elimMixed_run_core {F : MixedOpFamily} {ε : ℝ} {r : ℕ}
   let x0 := clipData M x
   obtain ⟨y0, hy0, hy0_eq, hrep, htab⟩ :=
     mixedPrefix_execBounded B mScr hmB hw0 hfit hprog_all (x := x0) hd_bd hd_x
-      hd_lc hd_lf hd_m hd_w (fun a ha => (hd_mlt a ha).trans (clipData_mem_lt x ha).symm)
-      hd_mge (fun _ => clipData_mem_ge x)
+      hd_lc hd_lf hd_m hd_w (fun a ha => by grind [hd_mlt a ha])
+      hd_mge (fun a ha => by grind)
   have hinv0 : MixedInv M w x0 := clipData_inv_of_d hd_bd hd_x hd_mlt
   obtain ⟨hy', _⟩ := expandCode_execBounded_inv (mixedEmb B mScr M Lc Lf w y0.mem)
     (MixedInv M w) (fun _ => True) (L.one_le_K.trans (Nat.le_add_right _ _))
@@ -739,12 +709,9 @@ private theorem pmf_map_projMixed_eq_self {qTab r : ℕ} (B : BankSpec qTab)
     (μ.map (mixedEmb B mScr M Lc Lf w tabMem)).map (projMixed M) = μ := by
   rw [PMF.map_comp]
   refine (Cslib.Probability.PMF.map_congr_on_support μ _ id fun z hz => ?_).trans (PMF.map_id μ)
-  refine Data.ext (funext fun i => mixedEmb_regs_caller B mScr M Lc Lf w tabMem z i) ?_
-  ext b
-  by_cases hb : b < M
-  · simp only [Function.comp_apply, id_eq, projMixed, mixedEmb, memInsert, hb, ↓reduceIte]
-  · simp only [Function.comp_apply, id_eq, projMixed, hb, ↓reduceIte,
-      (hzero z hz).2 b (Nat.not_lt.mp hb)]
+  exact Data.ext (funext fun i => by grind) (funext fun b => by
+    have := (hzero z hz).2 b
+    grind)
 
 private theorem elimMixed_rand_core {F : MixedOpFamily} {ε : ℝ} {r : ℕ}
     (L : MixedLowering F StorageBackend.wordAligned ε)
@@ -771,8 +738,8 @@ private theorem elimMixed_rand_core {F : MixedOpFamily} {ε : ℝ} {r : ℕ}
   obtain ⟨y0, ⟨n0, hn0, he0⟩, hy0_eq, hrep, htab⟩ :=
     mixedPrefix_execBounded B mScr hmB hw0 hfit hprog_all (x := clipData M x)
       hd_bd hd_x hd_lc hd_lf
-      hd_m hd_w (fun a ha => (hd_mlt a ha).trans (clipData_mem_lt x ha).symm)
-      hd_mge (fun _ => clipData_mem_ge x)
+      hd_m hd_w (fun a ha => by grind [hd_mlt a ha])
+      hd_mge (fun a ha => by grind)
   have hinv0 : MixedInv M w (clipData M x) := clipData_inv_of_d hd_bd hd_x hd_mlt
   obtain ⟨m2, hm2, hev2, hexp2, _⟩ := expandCode_execRandBounded_inv
     (mixedEmb B mScr M Lc Lf w y0.mem) (MixedInv M w) (fun _ => True)
@@ -798,9 +765,7 @@ private theorem elimMixed_rand_core {F : MixedOpFamily} {ε : ℝ} {r : ℕ}
       simp only [m', ProbComp.eval_map, PMF.map_comp, Function.comp_def]
     rw [hpmf, hev2]
     simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def, projMixed_mixedEmb]
-    refine congrArg (PMF.map · m.eval) (funext fun z => Data.ext rfl (funext fun a => ?_))
-    dsimp only [clipData]
-    split_ifs <;> rfl
+    exact congrArg (PMF.map · m.eval) (funext fun z => Data.ext rfl (funext fun a => by grind))
   · simp only [m', ProbComp.expect_map, Nat.cast_add, ProbComp.expect_add, ProbComp.expect_const]
     have hexp_clip : ProbComp.expect ((fun z : Data r × ℕ => (clipData M z.1, z.2)) <$> m)
         (fun z => (z.2 : ℝ≥0∞)) = ProbComp.expect m (fun z => (z.2 : ℝ≥0∞)) := by
@@ -889,11 +854,7 @@ theorem elimMixed_execCodeDist_of_lowering (F : MixedOpFamily) {r : ℕ}
   intro Inv w Lc Lf M x d μ T haw hfit hd_bd hd_x hd_lc hd_lf hd_m hd_w
     hd_mlt hd_mge hx_mge hInv_x hInv_set opOk hCode hInv_op hdist
   obtain ⟨hw0, hprog_all, hok, hfw⟩ := elimMixed_prefix_bounds' L haw hfit
-  have hclip : clipData M x = x := Data.ext rfl (funext fun a => by
-    dsimp only [clipData]
-    split_ifs with ha
-    · rfl
-    · exact (hx_mge a (Nat.not_lt.mp ha)).symm)
+  have hclip : clipData M x = x := Data.ext rfl (funext fun a => by grind [hx_mge a])
   obtain ⟨y0, ⟨n0, hn0, he0⟩, hy0_eq, hrep, htab⟩ :=
     mixedPrefix_execBounded B mScr (le_max_left _ _) hw0 hfit hprog_all
       hd_bd hd_x hd_lc hd_lf hd_m hd_w hd_mlt hd_mge hx_mge
@@ -973,6 +934,10 @@ theorem elimMixed_execCodeDist (F : MixedOpFamily) {r : ℕ}
 @[expose] def liftParamsReg (r rAux : ℕ) (i : Fin (r + 4)) : Fin (r + (4 + rAux)) :=
   Fin.castLE (by omega) i
 
+@[local grind =]
+private theorem liftParamsReg_val (r rAux : ℕ) (i : Fin (r + 4)) :
+    (liftParamsReg r rAux i).val = i.val := rfl
+
 private theorem liftParamsReg_inj (r rAux : ℕ) :
     Function.Injective (liftParamsReg r rAux) :=
   Fin.castLE_injective (by omega)
@@ -994,27 +959,19 @@ theorem liftParamsReg_width_post {r rAux w Lc Lf M : ℕ} {input : List ℕ}
     d.mem = (Data.init input : Data r).mem := by
   let d1 := y0.extend (liftParamsReg r rAux) (.init input)
   let d := d1.set ⟨r + 3, by omega⟩ w
-  have hinj := liftParamsReg_inj r rAux
   have hex_lt : ∀ i : Fin (r + 4), i.val ≠ r + 3 →
       d.regs (liftParamsReg r rAux i) = y0.regs i := fun i hne => by
-    have hne' : liftParamsReg r rAux i ≠ ⟨r + 3, by omega⟩ :=
-      ne_of_apply_ne Fin.val (by
-        simp only [liftParamsReg, Fin.val_castLE]
-        omega)
-    rw [Data.set_regs, Function.update_of_ne hne']
-    exact hinj.extend_apply y0.regs (Data.init input : Data (r + (4 + rAux))).regs i
+    have h1 : d1.regs (liftParamsReg r rAux i) = y0.regs i :=
+      (liftParamsReg_inj r rAux).extend_apply y0.regs _ i
+    grind
   refine ⟨⟨fun reg => by
-      by_cases hr : reg = ⟨r + 3, by omega⟩
-      · subst hr
-        simp only [Data.set_regs, Function.update_self, fits_iff, Nat.lt_two_pow_self]
-      · simp only [Data.set_regs, Function.update_of_ne hr, hbd1.1 reg], hbd1.2⟩,
-    fun i => (hex_lt (Fin.castAdd 4 i) (by
-      dsimp only [Fin.val_castAdd]
-      omega)).trans (hp_regs i),
-    (hex_lt ⟨r, by omega⟩ (show r ≠ r + 3 by omega)).trans hp_lc,
-    (hex_lt ⟨r + 1, by omega⟩ (show r + 1 ≠ r + 3 by omega)).trans hp_lf,
-    (hex_lt ⟨r + 2, by omega⟩ (show r + 2 ≠ r + 3 by omega)).trans hp_m,
-    by simp only [Data.set_regs, Function.update_self], hp_mem⟩
+      have := hbd1.1 reg
+      have : Fits w w := Nat.lt_two_pow_self
+      grind, hbd1.2⟩,
+    fun i => (hex_lt (Fin.castAdd 4 i) (by grind)).trans (hp_regs i),
+    (hex_lt ⟨r, by omega⟩ (by grind)).trans hp_lc,
+    (hex_lt ⟨r + 1, by omega⟩ (by grind)).trans hp_lf,
+    (hex_lt ⟨r + 2, by omega⟩ (by grind)).trans hp_m, by grind, hp_mem⟩
 
 private theorem paramsPrefix_execWithin {r rAux : ℕ}
     (paramsCode : Code .standard (r + 4)) {w : ℕ} {input : List ℕ}
