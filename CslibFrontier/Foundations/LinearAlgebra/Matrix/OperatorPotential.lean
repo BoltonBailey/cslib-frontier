@@ -15,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.LinearAlgebra.Matrix.Vec
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyInterlacing
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.IsotropicPosition
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Order
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosDefCalculus
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
@@ -82,6 +83,7 @@ public section
 
 namespace Matrix
 
+open Cslib.ForMathlib.Matrix (continuousOn_spectrum_matrix inv_le_inv_of_le)
 open Finset Real
 open scoped BigOperators InnerProductSpace MatrixOrder Matrix.Norms.L2Operator
 
@@ -113,11 +115,6 @@ private theorem trace_mul_mono_right {A B C : Matrix ι ι ℝ} (hA : A.PosSemid
   rw [Matrix.mul_sub, Matrix.trace_sub] at h
   linarith
 
-private theorem continuousOn_spectrum_matrix (A : Matrix ι ι ℝ) (f : ℝ → ℝ) :
-    ContinuousOn f (spectrum ℝ A) := by
-  rw [continuousOn_iff_continuous_domRestrict]
-  fun_prop
-
 omit [DecidableEq ι] [Fintype κ] [DecidableEq κ] in
 private theorem conj_le_conj_of_le {A B : Matrix ι ι ℝ} (hAB : A ≤ B) (X : Matrix κ ι ℝ) :
     X * A * Xᵀ ≤ X * B * Xᵀ := by
@@ -137,43 +134,6 @@ private theorem sqrt_facts {A : Matrix ι ι ℝ} (hA : A.PosDef) :
   have hRinvT : R⁻¹ᵀ = R⁻¹ := by rw [Matrix.transpose_nonsing_inv, hRT]
   have hu : IsUnit R.det := hRpd.det_pos.ne'.isUnit
   exact ⟨R, rfl, hRpd, hRsq, hRT, hRinvT, Matrix.nonsing_inv_mul R hu, Matrix.mul_nonsing_inv R hu⟩
-
-private theorem inv_le_inv_of_le {A B : Matrix ι ι ℝ} (hA : A.PosDef) (hAB : A ≤ B) :
-    B⁻¹ ≤ A⁻¹ := by
-  obtain ⟨R, -, -, hRsq, -, hRinvT, hRinv, hRmul⟩ := sqrt_facts hA
-  have hRinv_inv : R⁻¹⁻¹ = R := Matrix.inv_eq_right_inv hRinv
-  set M : Matrix ι ι ℝ := R⁻¹ * B * R⁻¹
-  have hMge : (1 : Matrix ι ι ℝ) ≤ M := by
-    have h1 := conj_le_conj_of_le hAB R⁻¹
-    have hA1 : R⁻¹ * A * R⁻¹ᵀ = 1 := by
-      rw [hRinvT, ← hRsq, ← Matrix.mul_assoc, hRinv, Matrix.one_mul, hRmul]
-    rw [hA1, hRinvT] at h1
-    exact h1
-  have hMpd : M.PosDef := posDef_of_one_le hMge
-  have hMeig : ∀ i : ι, 1 ≤ hMpd.isHermitian.eigenvalues i := fun i => by
-    have hc : cfc (fun _ : ℝ => (1 : ℝ)) M ≤ cfc (fun x : ℝ => x) M := by
-      rw [cfc_const_one ℝ M (ha := hMpd.isHermitian.isSelfAdjoint),
-        cfc_id' ℝ M (ha := hMpd.isHermitian.isSelfAdjoint)]
-      exact hMge
-    exact (hMpd.isHermitian.cfc_le_cfc_iff.mp hc) i
-  have hMinv_le : M⁻¹ ≤ 1 := by
-    have hinv : M⁻¹ = cfc (fun x : ℝ => x⁻¹) M := by
-      have hid := hMpd.isHermitian.inv_cfc (f := fun x : ℝ => x)
-        fun i => (hMpd.eigenvalues_pos i).ne'
-      rwa [cfc_id' ℝ M (ha := hMpd.isHermitian.isSelfAdjoint)] at hid
-    rw [hinv, ← cfc_const_one ℝ M (ha := hMpd.isHermitian.isSelfAdjoint),
-      hMpd.isHermitian.cfc_le_cfc_iff]
-    exact fun i => inv_le_one_of_one_le₀ (hMeig i)
-  have hconj := conj_le_conj_of_le hMinv_le R⁻¹
-  have hMinv_eq : R⁻¹ * M⁻¹ * R⁻¹ᵀ = B⁻¹ := by
-    rw [hRinvT]
-    have hM_inv : M⁻¹ = R * B⁻¹ * R := by
-      simp only [M, Matrix.mul_inv_rev, hRinv_inv, Matrix.mul_assoc]
-    rw [hM_inv, ← Matrix.mul_assoc, ← Matrix.mul_assoc, hRinv, Matrix.one_mul, Matrix.mul_assoc,
-      hRmul, Matrix.mul_one]
-  have hAinv_eq : R⁻¹ * 1 * R⁻¹ᵀ = A⁻¹ := by
-    rw [Matrix.mul_one, hRinvT, ← hRsq, Matrix.mul_inv_rev]
-  rwa [hMinv_eq, hAinv_eq] at hconj
 
 private theorem det_le_trace_div_card_pow [Nonempty ι] {A : Matrix ι ι ℝ} (hA : A.PosDef) :
     A.det ≤ (A.trace / (Fintype.card ι : ℝ)) ^ Fintype.card ι := by

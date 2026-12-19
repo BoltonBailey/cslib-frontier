@@ -14,7 +14,8 @@ public import Mathlib.Data.Matrix.Block
 /-!
 # Loewner order on block-diagonal matrices
 
-Positivity of each block implies positivity of the block diagonal. Consequently
+Positivity (semidefinite or definite) of each block over any `RCLike` field implies positivity of
+the block diagonal. Consequently
 block diagonalization is monotone for the pointwise Loewner order.
 -/
 
@@ -65,10 +66,10 @@ theorem fromBlocks_posDef_diagonal {R ι κ : Type*} [CommRing R] [PartialOrder 
     · exact add_pos_of_pos_of_nonneg (hX.dotProduct_mulVec_pos hl)
         (hY.posSemidef.dotProduct_mulVec_nonneg (v ∘ Sum.inr))
 
-variable {ι α : Type*} [Finite ι] [Finite α] [DecidableEq α]
+variable {ι α 𝕜 : Type*} [Finite ι] [Finite α] [DecidableEq α] [RCLike 𝕜]
 
 /-- A block diagonal of positive semidefinite matrices is positive semidefinite. -/
-theorem posSemidef_blockDiagonal {A : α → Matrix ι ι ℂ} (hA : ∀ a, (A a).PosSemidef) :
+theorem posSemidef_blockDiagonal {A : α → Matrix ι ι 𝕜} (hA : ∀ a, (A a).PosSemidef) :
     (blockDiagonal A).PosSemidef := by
   classical
   let := Fintype.ofFinite ι
@@ -81,9 +82,27 @@ theorem posSemidef_blockDiagonal {A : α → Matrix ι ι ℂ} (hA : ∀ a, (A a
   exact posSemidef_conjTranspose_mul_self _
 
 /-- A comparison in each block implies a comparison of the full matrices. -/
-theorem blockDiagonal_mono {A B : α → Matrix ι ι ℂ} (h : ∀ a, A a ≤ B a) :
+theorem blockDiagonal_mono {A B : α → Matrix ι ι 𝕜} (h : ∀ a, A a ≤ B a) :
     blockDiagonal A ≤ blockDiagonal B := by
   rw [Matrix.le_iff, ← blockDiagonal_sub]
   exact posSemidef_blockDiagonal fun a => Matrix.le_iff.mp (h a)
 
 end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open scoped ComplexOrder MatrixOrder
+
+/-- A block diagonal of positive definite matrices is positive definite. -/
+theorem posDef_blockDiagonal {ι α 𝕜 : Type*} [Finite ι] [Finite α] [DecidableEq α] [RCLike 𝕜]
+    {A : α → _root_.Matrix ι ι 𝕜} (hA : ∀ a, (A a).PosDef) :
+    (_root_.Matrix.blockDiagonal A).PosDef := by
+  classical
+  let := Fintype.ofFinite ι
+  let := Fintype.ofFinite α
+  refine (_root_.Matrix.posSemidef_blockDiagonal fun a =>
+    (hA a).posSemidef).posDef_iff_isUnit.mpr ?_
+  rw [_root_.Matrix.isUnit_iff_isUnit_det, _root_.Matrix.det_blockDiagonal, isUnit_iff_ne_zero]
+  exact Finset.prod_ne_zero_iff.mpr fun a _ => (hA a).det_pos.ne'
+
+end Cslib.ForMathlib.Matrix

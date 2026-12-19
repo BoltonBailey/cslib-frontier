@@ -13,6 +13,7 @@ public import Mathlib.Analysis.Matrix.HermitianFunctionalCalculus
 public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Order
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyConvexity
@@ -53,6 +54,7 @@ public section
 
 namespace Cslib.Probability
 
+open Cslib.ForMathlib.Matrix (continuousOn_spectrum_matrix inv_le_inv_of_le)
 open Cslib.Quantum Finset Matrix MeasureTheory
 open scoped BigOperators ComplexOrder MatrixOrder
 
@@ -142,11 +144,6 @@ theorem matExp_eq_cfc (A : Matrix ι ι ℂ) : matExp A = cfc Real.exp A := by r
 theorem matLog_eq_cfc (A : Matrix ι ι ℂ) : matLog A = cfc Real.log A := by rfl
 
 /-! ### Spectral calculus lemmas for `matExp` and `matLog` -/
-
-private theorem continuousOn_spectrum_matrix (A : Matrix ι ι ℂ) (f : ℝ → ℝ) :
-    ContinuousOn f (spectrum ℝ A) := by
-  rw [continuousOn_iff_continuous_domRestrict]
-  fun_prop
 
 private theorem quadForm_cfc_re {A : Matrix ι ι ℂ} (hA : A.IsHermitian) (f : ℝ → ℝ) (v : ι → ℂ) :
     (star v ⬝ᵥ cfc f A *ᵥ v).re =
@@ -379,65 +376,6 @@ theorem trace_matExp_mono {H₁ H₂ : Matrix ι ι ℂ} (hH₁ : H₁.IsHermiti
 
 /-! ### Operator monotonicity of `matLog` -/
 
-/-- Matrix inverse reverses the Loewner order on positive definite matrices:
-`0 ≺ A ⪯ B → B⁻¹ ⪯ A⁻¹`. -/
-theorem posDef_inv_anti {A B : Matrix ι ι ℂ} (hA : A.PosDef) (hB : B.PosDef)
-    (hAB : (B - A).PosSemidef) : (A⁻¹ - B⁻¹).PosSemidef := by
-  set Bmh : Matrix ι ι ℂ := cfc (fun x ↦ (Real.sqrt x)⁻¹) B
-  set Bph : Matrix ι ι ℂ := cfc Real.sqrt B
-  have hBmh_h : Bmh.IsHermitian := cfc_predicate _ B
-  have hBmh_inv : Bmh * Bph = 1 := by
-    rw [← cfc_mul _ Real.sqrt B (continuousOn_spectrum_matrix B _)
-      (continuousOn_spectrum_matrix B _)]
-    refine (cfc_congr fun x hx ↦ ?_).trans (cfc_one ℝ B (ha := hB.isHermitian.isSelfAdjoint))
-    obtain ⟨i, rfl⟩ := hB.isHermitian.spectrum_real_eq_range_eigenvalues ▸ hx
-    exact inv_mul_cancel₀ (Real.sqrt_pos.mpr (hB.eigenvalues_pos i)).ne'
-  have hBph_inv : Bph * Bmh = 1 := mul_eq_one_comm.mp hBmh_inv
-  have hB_eq : B = Bph * Bph := by
-    rw [← cfc_mul Real.sqrt Real.sqrt B (continuousOn_spectrum_matrix B _)
-      (continuousOn_spectrum_matrix B _)]
-    refine (cfc_id' ℝ B (ha := hB.isHermitian.isSelfAdjoint)).symm.trans (cfc_congr fun x hx ↦ ?_)
-    obtain ⟨i, rfl⟩ := hB.isHermitian.spectrum_real_eq_range_eigenvalues ▸ hx
-    exact (Real.mul_self_sqrt (hB.eigenvalues_pos i).le).symm
-  have hBB : Bmh * B * Bmh = 1 := by
-    calc Bmh * B * Bmh = (Bmh * Bph) * (Bph * Bmh) := by
-          simp only [hB_eq, Matrix.mul_assoc]
-      _ = 1 := by rw [hBmh_inv, hBph_inv, Matrix.mul_one]
-  set M := Bmh * A * Bmh
-  have hM_pd : M.PosDef := by
-    rw [show M = Bmhᴴ * A * Bmh by rw [hBmh_h.eq]]
-    exact hA.conjTranspose_mul_mul_same fun v₁ v₂ hv ↦ by
-      simpa only [Matrix.mulVec_mulVec, hBph_inv, Matrix.one_mulVec] using congrArg (Bph *ᵥ ·) hv
-  have hM_le_one : (1 - M).PosSemidef := by
-    rw [show 1 - M = Bmhᴴ * (B - A) * Bmh by rw [hBmh_h.eq, Matrix.mul_sub, Matrix.sub_mul, hBB]]
-    exact hAB.conjTranspose_mul_mul_same Bmh
-  have hM_eig_le : ∀ i, hM_pd.isHermitian.eigenvalues i ≤ 1 := fun i ↦
-    hM_pd.isHermitian.le_smul_one_iff_eigenvalues_le.mp
-      (by simpa only [one_smul, Matrix.le_iff] using hM_le_one) i
-  have hMinv : M⁻¹ = cfc (fun x : ℝ ↦ x⁻¹) M := by
-    conv_lhs => rw [← cfc_id' ℝ M (ha := hM_pd.isHermitian.isSelfAdjoint)]
-    exact hM_pd.isHermitian.inv_cfc fun i ↦ (hM_pd.eigenvalues_pos i).ne'
-  have hMinv_ge_one : (M⁻¹ - 1).PosSemidef := by
-    rw [hMinv, ← cfc_const_one ℝ M (ha := hM_pd.isHermitian.isSelfAdjoint)]
-    exact Matrix.le_iff.mp (hM_pd.isHermitian.cfc_le_cfc_iff.mpr fun i ↦
-      (one_le_inv₀ (hM_pd.eigenvalues_pos i)).mpr (hM_eig_le i))
-  have hAinv : Bmh * M⁻¹ * Bmh = A⁻¹ := by
-    refine (Matrix.inv_eq_right_inv ?_).symm
-    have hM_mul : M * M⁻¹ = 1 :=
-      Matrix.mul_nonsing_inv M (isUnit_iff_ne_zero.mpr hM_pd.det_pos.ne')
-    calc A * (Bmh * M⁻¹ * Bmh) = (Bph * Bmh) * A * (Bmh * M⁻¹ * Bmh) := by
-          rw [hBph_inv, Matrix.one_mul]
-      _ = Bph * (M * M⁻¹) * Bmh := by simp only [M, Matrix.mul_assoc]
-      _ = 1 := by rw [hM_mul, Matrix.mul_one, hBph_inv]
-  have hBinv : Bmh * Bmh = B⁻¹ := by
-    refine (Matrix.inv_eq_right_inv ?_).symm
-    calc B * (Bmh * Bmh) = Bph * (Bph * Bmh) * Bmh := by
-          simp only [hB_eq, Matrix.mul_assoc]
-      _ = 1 := by rw [hBph_inv, Matrix.mul_one, hBph_inv]
-  rw [show A⁻¹ - B⁻¹ = Bmhᴴ * (M⁻¹ - 1) * Bmh by
-    rw [hBmh_h.eq, Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_one, hAinv, hBinv]]
-  exact hMinv_ge_one.conjTranspose_mul_mul_same Bmh
-
 /-- Spectral quadratic form of `(t + 1)⁻¹ I - (t I + X)⁻¹` for positive definite `X` and `t ≥ 0`. -/
 private theorem quadForm_resolvent_eq {X : Matrix ι ι ℂ} (hX : X.PosDef) (v : ι → ℂ)
     {t : ℝ} (ht : 0 ≤ t) :
@@ -564,11 +502,10 @@ theorem matLog_mono {A B : Matrix ι ι ℂ} (hA : A.PosDef) (hB : B.PosDef)
       rw [Set.uIcc_of_le hR] at ht
       have htA : (t • (1 : Matrix ι ι ℂ) + A).PosDef :=
         add_comm (t • (1 : Matrix ι ι ℂ)) A ▸ hA.add_posSemidef (Matrix.PosSemidef.one.smul ht.1)
-      have htB : (t • (1 : Matrix ι ι ℂ) + B).PosDef :=
-        add_comm (t • (1 : Matrix ι ι ℂ)) B ▸ hB.add_posSemidef (Matrix.PosSemidef.one.smul ht.1)
       have htAB : ((t • (1 : Matrix ι ι ℂ) + B) - (t • (1 : Matrix ι ι ℂ) + A)).PosSemidef := by
         simpa [add_sub_add_left_eq_sub] using hAB
-      have hanti := (posDef_inv_anti htA htB htAB).re_dotProduct_nonneg v
+      have hanti := (Matrix.le_iff.mp (inv_le_inv_of_le htA
+        (Matrix.le_iff.mpr htAB))).re_dotProduct_nonneg v
       simp only [RCLike.re_to_complex, Matrix.sub_mulVec, dotProduct_sub, Complex.sub_re]
         at hanti ⊢
       linarith
