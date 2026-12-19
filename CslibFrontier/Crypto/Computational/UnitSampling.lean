@@ -17,11 +17,8 @@ public import Mathlib.Data.Nat.Totient
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
-import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
-import Mathlib.Data.Nat.Size
 
 /-!
 # Sampling units modulo a product of two primes
@@ -45,8 +42,10 @@ is always a unit, and the replacement is computable in polynomial time.
 * `Cslib.Crypto.coprime_unitOrOne`, `Cslib.Crypto.computableInPolyTime_unitOrOne`: the result is
   a unit modulo `N`, computed in polynomial time.
 
-* `Cslib.Crypto.dist_uniformOfFintype_zmod_units`: the statistical distance between a uniform
-  residue modulo `N` and the image of a uniform unit is the fraction `(N - φ(N)) / N` of non-units.
+* `Cslib.Crypto.dist_uniformOfFintype_zmod_units`,
+  `Cslib.Crypto.closeTo_uniformOfFintype_zmod_units`: the statistical distance between a uniform
+  residue modulo `N` and the image of a uniform unit is `(N - φ(N)) / N` (and `q⁻¹` in `CloseTo`
+  for prime `q`).
 * `Cslib.Crypto.Game.advantage_bind_units_le`: restricting a uniform residue modulo `N` to the
   units changes the advantage of any continuation by at most `(N - φ(N)) / N`.
 * `Cslib.Crypto.sub_totient_div_lt`: for distinct `n`-bit primes `p` and `q`, the non-units modulo
@@ -103,6 +102,18 @@ theorem dist_uniformOfFintype_zmod_units (N : ℕ) [NeZero N] :
     omega
   rw [hmap, ← hfilter, Probability.PMF.dist_filter,
     Probability.PMF.toOuterMeasure_uniformOfFintype_toReal, hcount, ZMod.card]
+
+/-- For prime `q`, a uniform residue in `ZMod q` and the image of a uniform unit in `(ZMod q)ˣ`
+are within statistical distance `q⁻¹` in `CloseTo`. -/
+theorem closeTo_uniformOfFintype_zmod_units (q : ℕ) [Fact q.Prime] :
+    CloseTo (PMF.uniformOfFintype (ZMod q))
+      ((PMF.uniformOfFintype (ZMod q)ˣ).map (Units.val : (ZMod q)ˣ → ZMod q))
+      ((q : ℝ≥0∞)⁻¹) := by
+  have hq : q.Prime := Fact.out
+  have : NeZero q := ⟨hq.ne_zero⟩
+  rw [closeTo_iff_ofReal_dist_le, dist_uniformOfFintype_zmod_units q, Nat.totient_prime hq,
+    show q - (q - 1) = 1 by have := hq.two_le; omega, Nat.cast_one, one_div,
+    ENNReal.ofReal_inv_of_pos (by exact_mod_cast hq.pos), ENNReal.ofReal_natCast]
 
 /-- Restricting a uniform residue modulo `N` to the units changes the advantage of any
 continuation by at most the fraction `(N - φ(N)) / N` of non-units. -/

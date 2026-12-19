@@ -3287,6 +3287,14 @@ Lijie Chen, Ce Jin and R. Ryan Williams.
 *Proceedings of the 52nd Annual ACM SIGACT Symposium on Theory of Computing (STOC 2020)*, 1335–1348, 2020; full version ECCC TR20-065 (bibliography key `ChenJinWilliams2020`). https://doi.org/10.1145/3357713.3384283 . Bibliographic metadata and abstract summary (sharp thresholds for explicit obstructions against De Morgan formulas at `n ^ (2 + ε)` and their equivalence to polynomial-size explicit obstructions and `E ⊄ SIZE[2 ^ o(n)]`) were checked via secondary search records on 2026-12-07 UTC; the full PDF text was not inspected locally in this pass, so no internal theorem or page locators are attributed here.
 Cited in [ExplicitObstructions.lean](../CslibFrontier/Computability/Complexity/ExplicitObstructions.lean).
 
+<a id="chenpansanina2026"></a>
+## chenpansanina2026
+
+Shan Chen, Kaige Pan and Olga Sanina.
+*Provable Security and Privacy Analysis of WPA3's SAE and SAE-PK Protocols*.
+Cryptology ePrint Archive, Paper 2026/348 (EUROCRYPT 2026) (bibliography key `ChenPanSanina2026`). https://eprint.iacr.org/2026/348 . Abstract and bibliographic metadata checked locally against the IACR ePrint HTML record (SHA-256 `fa60f29ab86d0bfde0c337129526aa3c28f52063c44b94efe806b07077de26d7`) on 2026-12-19 UTC; the full PDF text was not locally inspected, so no internal theorem, section, or page locators are attributed here.
+Cited in [Dragonfly.lean](../CslibFrontier/Crypto/Protocols/PAKE/WPA3SAE/Dragonfly.lean), [Protocol.lean](../CslibFrontier/Crypto/Protocols/PAKE/WPA3SAE/Protocol.lean), and [Security.lean](../CslibFrontier/Crypto/Protocols/PAKE/WPA3SAE/Security.lean) for the security analysis of WPA3 SAE, the authentication attack motivating `SAEv2` and `SAEv3`, and the SAE-PK / SAE-PK+ security framework.
+
 <a id="chentalwang2026"></a>
 ## chentalwang2026
 
@@ -5905,6 +5913,15 @@ Godfrey Harold Hardy and Edward Maitland Wright.
 Bibliographic metadata only (`references.bib`).
 The full text was not inspected locally in this pass, so no internal theorem, section, or page locators are claimed.
 Cited at topic level in [Mertens.lean](../CslibFrontier/Foundations/NumberTheory/Mertens.lean) as supporting background (unregistered supporting steps toward `#18008`, not yet registered cited endpoints; including explicit constants `1, 2, 4, 5, exp (-9), 3`, coarse product corollary `mertens_third_bounds`, and `ℕ`-indexed asymptotic forms).
+
+<a id="harkins2015"></a>
+## harkins2015
+
+Dan Harkins.
+*Dragonfly Key Exchange*.
+Internet Research Task Force (IRTF), RFC 7664, November 2015 (bibliography key `Harkins2015`). https://doi.org/10.17487/RFC7664 ; https://www.rfc-editor.org/rfc/rfc7664.txt . Checked firsthand against RFC 7664 plain text (SHA-256 `d5ea0bb5c877ab94db01098cd781d355560658b775c0223d29d6173b34d47895`) on 2026-12-19 UTC: §1.2.1 defines canonical lexicographic address ordering `(max, min)`; §1.2.2 states resistance to passive offline dictionary attacks; §§2.1–2.2 specify finite-field and elliptic-curve group operations and shared-secret projection `F(K)`; §3.2 defines hunting-and-pecking password-element derivation; §3.3 specifies Commit message generation `(scalar, element) = (rand + mask, -(mask • PWE))`, shared-secret derivation `K = rand • (peer.element + peer.scalar • PWE)`, and reflection/scalar-range checks; §3.4 specifies Confirm tag computation; and §4 analyzes online single-guess dictionary attacks.
+Also cross-checked firsthand against `hostap` reference implementation sources `src/common/sae.c` (SHA-256 `f3f0eaf610e1d880306a46328f22001100672f6fe238923f46c316c8ea6fe398`) and `src/common/sae_pk.c` (SHA-256 `ab35069ce0cc52a05dfa92dcd0f02afda78b0c21ea80fa6506f486df30b29f6e`) for IEEE 802.11 H2E (`PT` -> `val • PT`), `"SAE KCK and PMK"` / `"SAE-PK keys"` key derivation, and SAE-PK fingerprint and signature framing.
+Cited in [Dragonfly.lean](../CslibFrontier/Crypto/Protocols/PAKE/WPA3SAE/Dragonfly.lean), [Protocol.lean](../CslibFrontier/Crypto/Protocols/PAKE/WPA3SAE/Protocol.lean), and [Security.lean](../CslibFrontier/Crypto/Protocols/PAKE/WPA3SAE/Security.lean).
 
 <a id="harpeledindykmotwani12"></a>
 ## harpeledindykmotwani12

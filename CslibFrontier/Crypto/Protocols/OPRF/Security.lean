@@ -27,7 +27,6 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
 import CslibFrontier.Languages.Probabilistic.UniformNat.LowerBound
-import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -500,16 +499,6 @@ private theorem closeTo_answer_of_closeTo {Query Value : Type} [DecidableEq Quer
   | none =>
     rw [RandomOracle.answer_of_none _ _ _ hc, RandomOracle.answer_of_none _ _ _ hc]
     exact h.map _
-
-private theorem closeTo_uniform_zmod_units (q : ℕ) [Fact q.Prime] :
-    CloseTo (PMF.uniformOfFintype (ZMod q))
-      ((PMF.uniformOfFintype (ZMod q)ˣ).map (Units.val : (ZMod q)ˣ → ZMod q))
-      ((q : ℝ≥0∞)⁻¹) := by
-  have hq : q.Prime := Fact.out
-  have : NeZero q := ⟨hq.ne_zero⟩
-  rw [closeTo_iff_ofReal_dist_le, dist_uniformOfFintype_zmod_units q, Nat.totient_prime hq,
-    show q - (q - 1) = 1 by have := hq.two_le; omega, Nat.cast_one, one_div,
-    ENNReal.ofReal_inv_of_pos (by exact_mod_cast hq.pos), ENNReal.ofReal_natCast]
 
 private def oprfSplitPair? (q : List Bool) : Option (List Bool × List Bool) :=
   let p := (undelimit q, dropDelimited q)
@@ -1454,7 +1443,7 @@ private theorem closeTo_oprfElemUnif_cdhDist (F : PrimeOrderGroupFamily) (n : �
       ((F.order d : ℝ≥0∞)⁻¹) := by
     rw [← heq]
     simpa only [oprfElemUnifDist, PMF.map_comp, Function.comp_def] using
-      (closeTo_uniform_zmod_units (F.order d)).map (fun e => e • F.generator d)
+      (closeTo_uniformOfFintype_zmod_units (F.order d)).map (fun e => e • F.generator d)
   have h2 : CloseTo
       ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).map
         (fun ρ : (ZMod (F.order d))ˣ => ((ρ : ZMod (F.order d)) * b) • F.generator d))

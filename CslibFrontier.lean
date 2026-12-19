@@ -3650,6 +3650,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 public import CslibFrontier.Foundations.Probability.Gaussian.Projection
 public import CslibFrontier.Crypto.Protocols.HashSig.LMOTS
 public import CslibFrontier.Computability.Distributed.LocalGraph.LubyMIS
+public import CslibFrontier.Crypto.Protocols.PAKE.WPA3SAE.Protocol
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingUnits
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochTrySaltBaseProg
 public import CslibFrontier.Foundations.RingTheory.PowerSeries.FurstenbergDiagonal
@@ -7843,6 +7844,7 @@ public import CslibFrontier.Foundations.RingTheory.ChristolFurstenberg.Furstenbe
 public import CslibFrontier.Computability.BlumComplexity.Fuel
 public import CslibFrontier.DataStructure.BTree.MinMax
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.PowChoose
+public import CslibFrontier.Crypto.Protocols.PAKE.WPA3SAE.Dragonfly
 public import CslibFrontier.DataStructure.BTree.WordRAM.Insert
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
 public import CslibFrontier.Foundations.Data.Code.RandomLinear
@@ -13731,6 +13733,7 @@ public import CslibFrontier.Foundations.Data.MvPolynomial.PDerivDegree
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 public import CslibFrontier.Computability.Distributed.PartialSynchrony.OmissionSafety
 public import CslibFrontier.Tactic.RealizePPT
+public import CslibFrontier.Crypto.Protocols.PAKE.WPA3SAE.Security
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.LogarithmicPetals
 public import CslibFrontier.Computability.Communication.Lifting.GeneralDiscrepancyLifting
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalization.Twist
