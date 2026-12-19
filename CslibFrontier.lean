@@ -73,6 +73,7 @@ public import CslibFrontier.Computability.Distributed.RingElection.ChangRoberts.
 public import CslibFrontier.Probability.FDivergence.Limits
 public import CslibFrontier.Probability.PMF.Coupling
 public import CslibFrontier.Computability.WordRAM.Realization.WhileAbsorb
+public import CslibFrontier.Logics.Propositional.Algebraic.LovaszSchrijver.HalfCube
 public import CslibFrontier.Foundations.BooleanAnalysis.InvarianceNoise
 public import CslibFrontier.Probability.EntropyExtraction
 public import CslibFrontier.Computability.PointerMachine.SimpAttr
@@ -983,6 +984,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrSAT
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.GeometricBorderRank
 public import CslibFrontier.Logics.FirstOrder.ZeroOneLaw.Infinitary
 public import CslibFrontier.Computability.Pebbling.Descending
+public import CslibFrontier.Logics.Propositional.Algebraic.LovaszSchrijver.DynamicPsatz
 public import CslibFrontier.Foundations.Probability.Gaussian.NoiseSmooth
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePayloadEnergy
 public import CslibFrontier.Probability.BitString.List
@@ -1311,6 +1313,7 @@ public import CslibFrontier.Foundations.Algebra.EngelLieCartanAndSl2Representati
 public import CslibFrontier.Logics.Propositional.QBF.Arithmetization
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.IntegerKernel
 public import CslibFrontier.Crypto.Protocols.ProxySignature
+public import CslibFrontier.Logics.Propositional.Algebraic.LovaszSchrijver.Internal
 public import CslibFrontier.Logics.Propositional.QBF.QResolution.KBKF
 public import CslibFrontier.Foundations.Quantum.Algebra.CharacterFamily
 public import CslibFrontier.Logics.Propositional.ResS
@@ -7668,6 +7671,7 @@ public import CslibFrontier.Crypto.Protocols.StructureAwarePSI.TwoStage
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.IndependentSet.ProcessNodes
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealEagerSteps
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Correctness
+public import CslibFrontier.Logics.Propositional.Algebraic.LovaszSchrijver.Pigeonhole
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorPayloadRead
 public import CslibFrontier.Foundations.TermRewriting.TermGraph.Unrestricted
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.PatersonZwick.OneStep
@@ -8147,6 +8151,7 @@ public import CslibFrontier.Crypto.Computational.MLDSA.RepresentativeOverlap
 public import CslibFrontier.Computability.Languages.VarietyExamples
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MatrixTree
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.CopyLabels
+public import CslibFrontier.Logics.Propositional.Algebraic.LovaszSchrijver.Basic
 public import CslibFrontier.Probability.StatisticalDistance.Product
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevSignCoherent
 public import CslibFrontier.Computability.Circuit.Fusion.Certificate
@@ -15600,6 +15605,7 @@ public import CslibFrontier.Computability.Distributed.SelfStabilization.Dijkstra
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.SimStep
 public import CslibFrontier.MachineLearning.OnlineLearning.AdaGrad
 public import CslibFrontier.Computability.Machines.ReadMachine.Tidy
+public import CslibFrontier.Logics.Propositional.Algebraic.LovaszSchrijver.Resolution
 public import CslibFrontier.Probability.MarkovChain.Matthews
 public import CslibFrontier.MachineLearning.LossMinimization.Hinge
 public import CslibFrontier.Computability.Circuit.Rational.Determinant
