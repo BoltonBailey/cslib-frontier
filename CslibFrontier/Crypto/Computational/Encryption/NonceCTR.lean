@@ -637,11 +637,7 @@ private theorem lazyRandomFunctionOracle_of_none {n : ℕ} {query : List Bool} (
       (PMF.uniformOfFintype (BitString n)).map fun y =>
         (List.ofFn y, Function.update cache (BitString.ofList n query) (some y)) := by
   classical
-  change (OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-        (RandomOracle.answer (fun _ => PMF.uniformOfFintype (BitString n))))
-      (randomFunctionQuery n query)).run cache = _
-  rw [← ProbOracleComp.runWith_eq_run_interpret, randomFunctionQuery, ite_eq_left hq,
+  simp only [lazyRandomFunctionOracle, randomFunctionQuery, ite_eq_left hq,
     ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
     RandomOracle.answer_of_none _ _ _ hnone, PMF.map_comp]
   rfl

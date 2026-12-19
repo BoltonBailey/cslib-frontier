@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Signature
+public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Tactic.RealizePPT
@@ -80,7 +81,7 @@ any security parameter:
 namespace Cslib.Crypto
 
 open Probability Turing.MultiTapeTM
-open scoped NNReal ENNReal
+open scoped NNReal
 
 /-- A uniform stateless digital signature scheme on arbitrary bit strings (`List Bool`), with
 strict polynomial-time key generation and signing, deterministic polynomial-time verification, and
@@ -162,9 +163,7 @@ theorem isPPTOn_run_signingOracle (S : WordSignatureScheme) {adversary : Forger}
     IsPPTOn (encProd encUnary (encProd encBits encBits))
       (encProd (encProd encBits encBits) (encList encBits))
       (fun ⟨n, pk, sk⟩ =>
-        (OracleComp.interpret
-          (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-            (S.signingOracle sk)) (adversary n pk)).run []) :=
+        ((adversary n pk).runState (S.signingOracle sk)).run []) :=
   SignatureScheme.isPPTOn_run_signingOracleOf S.sign_ppt hadversary
 
 /-- Run the complete unrestricted-message EUF-CMA experiment on its unary security parameter for
@@ -174,7 +173,8 @@ theorem isPPTOn_eufCmaGame (S : WordSignatureScheme) {adversary : Forger}
     (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPTOn encUnary encBool (S.eufCmaGame adversary) := by
   have _ := S.keyGen_ppt
-  have _ := S.isPPTOn_run_signingOracle hadversary
+  have hrun := S.isPPTOn_run_signingOracle hadversary
+  dsimp only [ProbOracleComp.runState] at hrun
   realize_ppt [eufCmaGame]
 
 /-- The unrestricted-message EUF-CMA experiment is uniformly strict PPT, independently of unused

@@ -1373,16 +1373,21 @@ theorem dyWordAdaptive_advantage_le (P : PairingGroupFamily) {B degree : ℕ →
           advantage_le_of_not_le_order (P.G₀.prime_order d) hBq le_self_add _ _
   have hLink2 : Game.advantage ((setup n).bind (gT false)) ((setup n).bind (gT true)) =
       (B n : ℝ≥0) * Game.advantage ((setup n).bind (gA false)) ((setup n).bind (gA true)) :=
-    advantage_bind_eq_mul_of_true_eq (setup n) fun b d => by
-      by_cases hBq : B n ≤ P.G₀.order d
-      · let _ := P.fintypeGT d
-        let _ : Nonempty (dyDomain (P.G₀.order d) (B n)) :=
-          Finset.nonempty_coe_sort.mpr (dyDomain_nonempty hpos)
-        simpa only [gT, gA, dyAdaptiveTruncDesc, dyAdaptiveAvgDesc, hBq, ↓reduceIte,
-          ENNReal.coe_natCast, Fintype.card_coe, card_dyDomain hBq] using
-          VRF.adaptiveGame_eq_card_mul_avg_selectiveGame
-            (dyVRFOn P d (dyDomain (P.G₀.order d) (B n))) b _
-      · simp [gT, gA, dyAdaptiveTruncDesc, dyAdaptiveAvgDesc, hBq]
+    Game.advantage_eq_mul_of_sub_eq <| Game.succProbability_bind_gap (setup n) _ _ _ _ (B n : ℝ)
+      fun d _ => by
+        by_cases hBq : B n ≤ P.G₀.order d
+        · let _ := P.fintypeGT d
+          let _ : Nonempty (dyDomain (P.G₀.order d) (B n)) :=
+            Finset.nonempty_coe_sort.mpr (dyDomain_nonempty hpos)
+          have hprob (b : Bool) : Game.succProbability (gT b d) =
+              (B n : ℝ≥0) * Game.succProbability (gA b d) := by
+            simpa only [gT, gA, dyAdaptiveTruncDesc, dyAdaptiveAvgDesc, hBq, ↓reduceIte,
+              Fintype.card_coe, card_dyDomain hBq] using
+              VRF.adaptiveGame_eq_card_mul_avg_selectiveGame
+                (dyVRFOn P d (dyDomain (P.G₀.order d) (B n))) b _
+          rw [hprob false, hprob true, NNReal.coe_mul, NNReal.coe_mul, NNReal.coe_natCast,
+            ← mul_sub]
+        · simp [gT, gA, dyAdaptiveTruncDesc, dyAdaptiveAvgDesc, hBq]
   have hLink3 (b : Bool) : Game.advantage ((setup n).bind (gA b)) ((setup n).bind (gQ b)) ≤
       1 / 2 ^ n + (B n : ℝ≥0) * invOrd :=
     P.G₀.advantage_bind_le_add_mul_expected_inv_order (setup n) _ _ _ _ fun d _ => by

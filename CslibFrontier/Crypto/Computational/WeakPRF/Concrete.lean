@@ -220,28 +220,18 @@ theorem eval_prfIdealGame_zeroPatch_distinguisher_true (n : ℕ) :
       ((1 : ℝ≥0) / 2 ^ n : ℝ≥0∞) := by
   rw [prfIdealGame_eq_lazy]
   have hrw :
-      ((OracleComp.interpret
-        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-          (fun request => lazyRandomFunctionOracle (id n) (id n) request.2))
-            (zeroPatchPrfDistinguisher n [])).run (fun _ => none)).map Prod.fst =
+      (ProbOracleComp.runWith
+        (fun request => lazyRandomFunctionOracle (id n) (id n) request.2)
+        (zeroPatchPrfDistinguisher n []) (fun _ => none)).map Prod.fst =
         (PMF.uniformOfFintype (BitString n)).map
           (fun w => decide (List.ofFn w = List.replicate n false)) := by
-    simp only [id_eq, zeroPatchPrfDistinguisher, OracleComp.interpret_bind,
-      OracleComp.interpret_map, ProbOracleComp.interpret_query, lazyRandomFunctionOracle,
-      randomFunctionQuery, List.length_replicate, ↓reduceIte, StateT.run_bind, StateT.run_map,
-      pmf_norm]
-    dsimp only [StateT.run]
-    rw [RandomOracle.answer_of_none (fun _ : BitString n => PMF.uniformOfFintype (BitString n))
-      (fun _ => none) (BitString.ofList n (List.replicate n false)) rfl]
-    simp only [OracleComp.interpret_pure, List.take_of_length_le (List.length_ofFn.le),
-      PMF.bind_map]
-    change ((PMF.uniformOfFintype (BitString n)).bind fun x =>
-        PMF.map Prod.fst (PMF.pure (decide (List.ofFn x = List.replicate n false),
-          Function.update (fun _ => none)
-            (BitString.ofList n (List.replicate n false)) (some x)))) =
-      ((PMF.uniformOfFintype (BitString n)).bind fun w =>
-        PMF.pure (decide (List.ofFn w = List.replicate n false)))
-    simp only [PMF.pure_map]
+    simp only [id_eq, zeroPatchPrfDistinguisher, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+      lazyRandomFunctionOracle, randomFunctionQuery, List.length_replicate, ↓reduceIte,
+      List.take_of_length_le (List.length_ofFn.le), PMF.bind_map, PMF.map_bind, PMF.pure_map,
+      PMF.map_comp, Function.comp_def, Prod.map]
+    rw [RandomOracle.answer_of_none _ _ _ rfl, PMF.bind_map]
+    rfl
   rw [hrw, PMF.map_apply, tsum_eq_single (fun (_ : Fin n) => false) fun w hw => ?_]
   · simp only [List.ofFn_const, decide_true, ↓reduceIte, PMF.uniformOfFintype_apply,
       Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat,

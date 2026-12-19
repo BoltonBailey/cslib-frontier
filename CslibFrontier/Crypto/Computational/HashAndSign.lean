@@ -269,7 +269,8 @@ theorem isPPT_collisionFinder
     (hadversary : IsOraclePPT (encProd encBits encBits) adversary) :
     IsPPT (encProd encBits encBits) (collisionFinder S H hH hlen adversary) := by
   have := S.keyGen_ppt
-  have := (scheme S H hH hlen).isPPTOn_run_signingOracle hadversary
+  have hrun := (scheme S H hH hlen).isPPTOn_run_signingOracle hadversary
+  dsimp only [ProbOracleComp.runState] at hrun
   have := computableInPolyTime_collisionOf H hH
   realize_ppt [collisionFinder]
 

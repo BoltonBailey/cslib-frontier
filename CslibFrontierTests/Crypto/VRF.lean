@@ -331,8 +331,11 @@ private lemma selectiveAdvantage_winTwoStage :
         (VRF.adaptiveToSelective x2 winTwoStageAdv) true =
       (dyVRFOn primePairing d23 D3).adaptiveGame b winTwoStageAdv true := by
     intro b
-    have havg := VRF.adaptiveGame_eq_card_mul_avg_selectiveGame (dyVRFOn primePairing d23 D3) b
-      winTwoStageAdv
+    have havg := congrArg (fun x : ℝ≥0 => (x : ℝ≥0∞))
+      (VRF.adaptiveGame_eq_card_mul_avg_selectiveGame (dyVRFOn primePairing d23 D3) b
+        winTwoStageAdv)
+    simp only [Game.succProbability, ENNReal.coe_mul, ENNReal.coe_natCast,
+      ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] at havg
     have hother : ∀ x : D3, x ≠ x2 →
         (dyVRFOn primePairing d23 D3).selectiveGame b x
           (VRF.adaptiveToSelective x winTwoStageAdv) true = 0 := by

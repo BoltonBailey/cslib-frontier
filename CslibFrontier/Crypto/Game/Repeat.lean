@@ -49,7 +49,7 @@ public section
 namespace Cslib.Crypto.Game
 
 open Probability
-open scoped ENNReal NNReal
+open scoped NNReal
 
 /-- Sequential replication of an approximate sampler `prog` against `μ` scales a uniform
 post-processing advantage bound linearly in `count`. -/
@@ -111,7 +111,7 @@ theorem succProbability_seqMultiRun_le {σ : Type}
       simp [seqMultiRun, ProbComp.eval_pure, succProbability]
   | succ k ih =>
       refine Game.succProbability_le_iff_apply_true_le.mpr <|
-        (le_trans (b := (ProbComp.eval (Prod.fst <$> step st)) true * (p : ℝ≥0∞) ^ k) ?_ ?_)
+        (le_trans (b := (ProbComp.eval (Prod.fst <$> step st)) true * (p : ENNReal) ^ k) ?_ ?_)
       · simp only [seqMultiRun, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_apply]
         conv_rhs => rw [← PMF.bind_pure_comp, PMF.bind_apply, ← ENNReal.tsum_mul_right]
         refine tsum_le_tsum fun r => ?_
@@ -136,14 +136,14 @@ theorem succProbability_seqMultiRun_ge {σ : Type}
   induction k generalizing st with
   | zero => simp [seqMultiRun, ProbComp.eval_pure]
   | succ k ih =>
-      have hpst : (p : ℝ≥0∞) ≤ (ProbComp.eval (Prod.fst <$> step st)) true :=
+      have hpst : (p : ENNReal) ≤ (ProbComp.eval (Prod.fst <$> step st)) true :=
         le_succProbability_iff_le_apply_true.mp (hstep st)
       rw [ENNReal.coe_pow, pow_succ']
-      calc (p : ℝ≥0∞) * (p : ℝ≥0∞) ^ k
-          ≤ (ProbComp.eval (Prod.fst <$> step st)) true * (p : ℝ≥0∞) ^ k :=
+      calc (p : ENNReal) * (p : ENNReal) ^ k
+          ≤ (ProbComp.eval (Prod.fst <$> step st)) true * (p : ENNReal) ^ k :=
             mul_le_mul_of_nonneg_right hpst zero_le
         _ = ∑' r : Bool × σ, (ProbComp.eval (step st)) r *
-              (if r.1 = true then (p : ℝ≥0∞) ^ k else 0) := by
+              (if r.1 = true then (p : ENNReal) ^ k else 0) := by
             simp only [ProbComp.eval_map, ← PMF.bind_pure_comp, PMF.bind_apply,
               ← ENNReal.tsum_mul_right]
             refine tsum_congr fun r => ?_

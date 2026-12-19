@@ -147,10 +147,9 @@ open Classical in
 finite-domain answers already used. -/
 noncomputable def lazyRandomFunctionOracle (n w : ℕ) (query : List Bool) :
     StateT (RandomOracle.Cache (fun _ : BitString n => BitString w)) PMF (List Bool) :=
-  OracleComp.interpret
-    (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-      (RandomOracle.answer (fun _ => PMF.uniformOfFintype (BitString w))))
-        (randomFunctionQuery n query)
+  ProbOracleComp.runWith
+    (RandomOracle.answer (fun _ => PMF.uniformOfFintype (BitString w)))
+    (randomFunctionQuery n query)
 
 open Classical in
 /-- `OracleCodec.bitStrings n w` lifts `RandomOracle.answer` to `lazyRandomFunctionOracle n w` on
@@ -159,10 +158,15 @@ theorem functionOracle_bitStrings_answer (n w : ℕ) :
     (OracleCodec.bitStrings n w).functionOracle
         (RandomOracle.answer (fun _ : BitString n => PMF.uniformOfFintype (BitString w))) =
       fun request => lazyRandomFunctionOracle n w request.2 := by
-  funext ⟨⟨⟩, query⟩
-  by_cases h : query.length = n <;>
-    simp [OracleCodec.functionOracle, OracleCodec.bitStrings, lazyRandomFunctionOracle,
-      randomFunctionQuery, h]
+  funext ⟨⟨⟩, query⟩ s
+  by_cases h : query.length = n
+  · simp only [OracleCodec.functionOracle, OracleCodec.bitStrings, lazyRandomFunctionOracle,
+      randomFunctionQuery, h, ↓reduceIte, Functor.map, StateT.map, PMF.monad_bind_eq_bind,
+      PMF.monad_pure_eq_pure]
+    rfl
+  · simp only [OracleCodec.functionOracle, OracleCodec.bitStrings, lazyRandomFunctionOracle,
+      randomFunctionQuery, h, ↓reduceIte, ProbOracleComp.runWith_pure]
+    rfl
 
 /-- The real experiment of a keyed family with `inLen n`-bit inputs: sample one `n`-bit key and
 answer every query of `inLen n` bits with the family under that key, and any other query with the
@@ -184,10 +188,9 @@ noncomputable def prfIdealGame (inLen outLen : ℕ → ℕ) (adversary : OracleD
 independent of the table and the same rejection convention for malformed inputs. -/
 theorem prfIdealGame_eq_lazy (inLen outLen : ℕ → ℕ) (adversary : OracleDistinguisher) (n : ℕ) :
     ProbComp.eval (prfIdealGame inLen outLen adversary n) =
-      ((OracleComp.interpret
-        (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-          (fun request => lazyRandomFunctionOracle (inLen n) (outLen n) request.2))
-            (adversary n [])).run (fun _ => none)).map Prod.fst := by
+      (ProbOracleComp.runWith
+        (fun request => lazyRandomFunctionOracle (inLen n) (outLen n) request.2)
+        (adversary n []) (fun _ => none)).map Prod.fst := by
   classical
   have h := RandomOracle.uniform_interpret_prob_eq_lazy
     ((OracleCodec.bitStrings (inLen n) (outLen n)).adapt (adversary n []))
@@ -196,8 +199,8 @@ theorem prfIdealGame_eq_lazy (inLen outLen : ℕ → ℕ) (adversary : OracleDis
         (fun bits => (pure (table bits) : PMF (BitString (outLen n)))) := rfl
   simpa only [prfIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform, ProbOracleComp.eval_run,
     ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, OracleCodec.interpret_adapt,
-    OracleCodec.runWith_adapt, ProbOracleComp.runWith_eq_run_interpret,
-    hpure, functionOracle_bitStrings, functionOracle_bitStrings_answer] using h
+    OracleCodec.runWith_adapt, hpure, functionOracle_bitStrings, functionOracle_bitStrings_answer]
+    using h
 
 /-- A keyed family with `n`-bit keys, `inLen n`-bit inputs and `outLen n`-bit outputs, evaluated in
 plain polynomial time and secure against every uniform adaptive oracle test: [BonehShoup2023],

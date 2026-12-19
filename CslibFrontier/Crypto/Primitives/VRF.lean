@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
@@ -68,7 +67,7 @@ public section
 namespace Cslib.Crypto
 
 open Cslib Cslib.Probability
-open scoped ENNReal NNReal
+open scoped NNReal
 
 /-- A Verifiable Random Function (VRF) scheme (Micali–Rabin–Vadhan, FOCS 1999; [BonehShoup2023],
 Exercise 13.20) with public keys `PK`, secret keys `SK`, domain `X`, range `Y`, and proofs
@@ -315,7 +314,7 @@ queries `x*` in either `phase1` or `phase2`, the experiment returns `false`. -/
 
 /-! ### Exact adaptive-to-selective guessing reduction -/
 
-private theorem mul_bind_apply_eq {α β : Type} (c : ℝ≥0∞) (p : PMF α)
+private theorem mul_bind_apply_eq {α β : Type} (c : ENNReal) (p : PMF α)
     (f g : α → PMF β) (b : β) (h : ∀ a, c * f a b = g a b) :
     c * (p.bind f) b = (p.bind g) b := by
   simp only [PMF.bind_apply, ← ENNReal.tsum_mul_left, mul_left_comm c, h]
@@ -407,12 +406,16 @@ equals `|X|` times the acceptance probability of the uniform-target selective ga
 theorem adaptiveGame_eq_card_mul_avg_selectiveGame [DecidableEq X] [Fintype X] [Nonempty X]
     [Fintype Y] [Nonempty Y] (vrf : VRF PK SK X Y Proof) (isRandom : Bool)
     (A : AdaptiveAdversary PK X Y Proof) :
-    (vrf.adaptiveGame isRandom A) true =
-      (Fintype.card X : ℝ≥0∞) *
-        ((PMF.uniformOfFintype X).bind fun xStar =>
-          vrf.selectiveGame isRandom xStar (adaptiveToSelective xStar A)) true := by
-  have hcard_ne : (Fintype.card X : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hcard_top : (Fintype.card X : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
+    Game.succProbability (vrf.adaptiveGame isRandom A) =
+      (Fintype.card X : ℝ≥0) *
+        Game.succProbability
+          ((PMF.uniformOfFintype X).bind fun xStar =>
+            vrf.selectiveGame isRandom xStar (adaptiveToSelective xStar A)) := by
+  apply ENNReal.coe_injective
+  simp only [Game.succProbability, ENNReal.coe_mul, ENNReal.coe_natCast,
+    ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
+  have hcard_ne : (Fintype.card X : ENNReal) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  have hcard_top : (Fintype.card X : ENNReal) ≠ ⊤ := ENNReal.natCast_ne_top _
   symm
   unfold selectiveGame selectiveExperiment adaptiveGame adaptiveExperiment
   simp only [ProbComp.eval_bind]
@@ -465,13 +468,10 @@ theorem adaptiveAdvantage_eq_card_mul_avg_selective [DecidableEq X] [Fintype X] 
           ((PMF.uniformOfFintype X).bind fun xStar =>
             vrf.selectiveGame true xStar (adaptiveToSelective xStar A)) := by
   apply NNReal.coe_injective
-  rw [NNReal.coe_mul, NNReal.coe_natCast, adaptiveAdvantage, Game.coe_advantage, Game.coe_advantage,
-    Game.coe_succProbability, Game.coe_succProbability, Game.coe_succProbability,
-    Game.coe_succProbability,
+  rw [NNReal.coe_mul, adaptiveAdvantage, Game.coe_advantage, Game.coe_advantage,
     adaptiveGame_eq_card_mul_avg_selectiveGame vrf false A,
-    adaptiveGame_eq_card_mul_avg_selectiveGame vrf true A]
-  ennreal_to_real
-  rw [← mul_sub, abs_mul, abs_of_nonneg (Nat.cast_nonneg _)]
+    adaptiveGame_eq_card_mul_avg_selectiveGame vrf true A,
+    NNReal.coe_mul, NNReal.coe_mul, ← mul_sub, abs_mul, abs_of_nonneg (NNReal.coe_nonneg _)]
 
 end VRF
 

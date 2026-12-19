@@ -161,16 +161,15 @@ private theorem eval_prfReal_xorMask_eq_lazy (n : ℕ) {α : Type}
               (fun w => (List.ofFn w,
                 Function.update (fun _ : BitString n => (none : Option (BitString n)))
                   (BitString.ofList n query) (some w))) := by
-          simp only [lazyRandomFunctionOracle, randomFunctionQuery, hlen, ↓reduceIte,
-            ProbOracleComp.query, OracleComp.interpret_map, OracleComp.interpret_query]
-          dsimp [OracleComp.sumHandler, Functor.map, StateT.map, StateT.run]
-          rw [RandomOracle.answer_of_none _ _ _ rfl, PMF.bind_map]
+          simp only [StateT.run, lazyRandomFunctionOracle, randomFunctionQuery, hlen, ↓reduceIte,
+            ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
+          rw [RandomOracle.answer_of_none _ _ _ rfl, PMF.map_comp]
           rfl
         rw [hlhsXor, hlazy, PMF.bind_map, BitString.uniformList, PMF.bind_map]
         rfl
-      · simp only [prfOracle, hlen, ↓reduceIte, PMF.bind_const, lazyRandomFunctionOracle,
-          randomFunctionQuery, OracleComp.interpret_pure, StateT.run_pure,
-          PMF.monad_pure_eq_pure, PMF.pure_bind]
+      · simp only [prfOracle, hlen, ↓reduceIte, PMF.bind_const, StateT.run,
+          lazyRandomFunctionOracle, randomFunctionQuery, ProbOracleComp.runWith_pure,
+          PMF.pure_bind]
 
 private theorem xorMaskPRF_withinQueries :
     Game.IndistinguishableWithin
@@ -183,7 +182,7 @@ private theorem xorMaskPRF_withinQueries :
     have heq : ProbComp.eval (prfRealGame id xorMaskPRF adversary n) =
         ProbComp.eval (prfIdealGame id id adversary n) := by
       simp only [prfRealGame, ProbComp.eval_bind, BitString.eval_sampleList, prfIdealGame_eq_lazy,
-        ← ProbOracleComp.interpret_pure_eq_eval_run]
+        ProbOracleComp.runWith_eq_run_interpret, ← ProbOracleComp.interpret_pure_eq_eval_run]
       exact eval_prfReal_xorMask_eq_lazy n (adversary n []) hq1 hq
     rw [heq, Game.advantage_self]
   · simp only [hq1, ↓reduceIte]
