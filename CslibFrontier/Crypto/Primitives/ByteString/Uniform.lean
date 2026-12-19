@@ -23,6 +23,10 @@ namespace Cslib.Crypto.FixedBytes
 open Cslib.Probability
 open scoped ENNReal
 
+/-- `FixedBytes.toList` is injective. -/
+theorem toList_injective {n : ℕ} : Function.Injective (toList (n := n)) := fun _ _ h =>
+  List.ofFn_injective h
+
 /-- There are `2^(8n)` strings of exactly `n` bytes. -/
 theorem card (n : ℕ) : Fintype.card (FixedBytes n) = 2 ^ (8 * n) := by
   rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_fin, ← pow_mul]

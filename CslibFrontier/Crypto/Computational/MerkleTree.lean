@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.CollisionResistant
+public import CslibFrontier.Crypto.Primitives.MerkleIndex
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.Log
@@ -120,10 +121,6 @@ def merkleLevel (leaves : List (List Bool)) (j : ℕ) : List (List Bool) :=
 /-- The root of the Merkle tree over `leaves` ([BonehShoup2023], Section 8.9). -/
 def merkleRoot (leaves : List (List Bool)) : List Bool :=
   (merkleLevel H k leaves (Nat.clog 2 leaves.length)).headD []
-
-/-- The position of the sibling of node `p` within its level. -/
-def merkleSibling (p : ℕ) : ℕ :=
-  if p % 2 = 0 then p + 1 else p - 1
 
 /-- One step of `merklePath`: record the sibling of the current node, then move to the parent
 level and position. -/
