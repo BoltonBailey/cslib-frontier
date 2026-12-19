@@ -705,6 +705,7 @@ public import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Or
 public import CslibFrontier.Languages.Electrical.PortWiring
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.TableSearch
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwoHierarchy.Collapse
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition.Space
 public import CslibFrontier.Foundations.Combinatorics.InclusionExclusion
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Hardness
@@ -14850,6 +14851,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Params
 public import CslibFrontier.Computability.Complexity.Problems.ModularSquareRoot
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealStable
 public import CslibFrontier.Probability.SmallBias.Random
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwoHierarchy.DlEq
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Basic
 public import CslibFrontier.Logics.SecondOrder.Basic
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.HypersurfaceImage
@@ -14879,6 +14881,7 @@ public import CslibFrontier.Foundations.Data.Nat.FloorMul
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpProb
 public import CslibFrontier.Probability.HashIsolation
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwoHierarchy.BeigelOmb
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Cases
 public import CslibFrontier.Computability.Distributed.ByzantineGraph.Connectivity
 public import CslibFrontier.Foundations.Analysis.Convex.BrunnMinkowski
@@ -18673,6 +18676,7 @@ public import CslibFrontier.Foundations.Data.Int.LogBounds
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Poincare.Poincare
 public import CslibFrontier.Foundations.BooleanAnalysis.ParityPTF
 public import CslibFrontier.Foundations.Combinatorics.Multigraph
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.DepthTwoHierarchy.PatternMatrix
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.Profiles
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.CompressionBlocks
 public import CslibFrontier.Computability.PCP.WrappedDeBruijnCopyChainPorts
