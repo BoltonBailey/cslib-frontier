@@ -33,6 +33,14 @@ without requiring a `DecidableEq` instance or exposing intermediate `List.toFins
   sum of `f` over any finite set with the same elements.
 * `Finset.card_le_length_of_subset`: a finite set whose elements all appear in `l` has
   cardinality at most `l.length` (no `Nodup` hypothesis needed).
+* `Cslib.ForMathlib.Finset.disjoint_foldr_union`: a finite set disjoint from every member of `l` is
+  disjoint from their folded union `l.foldr (· ∪ ·) ∅`.
+* `Cslib.ForMathlib.Finset.card_foldr_union_of_pairwise`: the cardinality of a folded union of
+  pairwise-disjoint finite sets equals the sum of their cardinalities.
+* `Cslib.ForMathlib.Finset.foldr_union_subset`: a folded union of subsets of `U` stays contained in
+  `U`.
+* `Cslib.ForMathlib.Finset.mem_foldr_union_of_mem`: any element of a member set `s ∈ l` belongs to
+  `l.foldr (· ∪ ·) ∅`.
 -/
 
 public section
@@ -90,3 +98,44 @@ theorem card_le_length_of_subset {α : Type*} {s : Finset α} {l : List α}
   (Finset.card_le_card fun x hx => List.mem_toFinset.mpr (h x hx)).trans l.toFinset_card_le
 
 end Finset
+
+namespace Cslib.ForMathlib.Finset
+
+/-- A finite set disjoint from every member of `l` is disjoint from their folded union. -/
+theorem disjoint_foldr_union {α : Type*} [DecidableEq α] {s : Finset α} :
+    ∀ {l : List (Finset α)}, (∀ t ∈ l, Disjoint s t) → Disjoint s (l.foldr (· ∪ ·) ∅)
+  | [], _ => Finset.disjoint_empty_right _
+  | x :: _, h =>
+      Finset.disjoint_union_right.mpr ⟨h x List.mem_cons_self,
+        disjoint_foldr_union fun y hy => h y (List.mem_cons_of_mem _ hy)⟩
+
+/-- Cardinality of a folded union of pairwise-disjoint finite sets equals the sum of their
+cardinalities. -/
+theorem card_foldr_union_of_pairwise {α : Type*} [DecidableEq α] :
+    ∀ {l : List (Finset α)}, l.Pairwise Disjoint →
+      (l.foldr (· ∪ ·) (∅ : Finset α)).card = (l.map Finset.card).sum
+  | [], _ => by simp
+  | x :: xs, hpw => by
+      obtain ⟨hrel, htl⟩ := List.pairwise_cons.mp hpw
+      simp only [List.foldr_cons, List.map_cons, List.sum_cons,
+        Finset.card_union_of_disjoint (disjoint_foldr_union hrel),
+        card_foldr_union_of_pairwise htl]
+
+/-- A folded union of subsets of `U` stays contained in `U`. -/
+theorem foldr_union_subset {α : Type*} [DecidableEq α] {U : Finset α} :
+    ∀ {l : List (Finset α)}, (∀ s ∈ l, s ⊆ U) → l.foldr (· ∪ ·) ∅ ⊆ U
+  | [], _ => Finset.empty_subset _
+  | x :: _, h =>
+      Finset.union_subset (h x List.mem_cons_self)
+        (foldr_union_subset fun y hy => h y (List.mem_cons_of_mem _ hy))
+
+/-- Any element of a member set `s ∈ l` belongs to the folded union `l.foldr (· ∪ ·) ∅`. -/
+theorem mem_foldr_union_of_mem {α : Type*} [DecidableEq α] {s : Finset α} {a : α}
+    (ha : a ∈ s) : ∀ {l : List (Finset α)}, s ∈ l → a ∈ l.foldr (· ∪ ·) ∅
+  | [], h => by cases h
+  | _ :: _, h => by
+      rcases List.mem_cons.mp h with rfl | ht
+      · exact Finset.mem_union_left _ ha
+      · exact Finset.mem_union_right _ (mem_foldr_union_of_mem ha ht)
+
+end Cslib.ForMathlib.Finset
