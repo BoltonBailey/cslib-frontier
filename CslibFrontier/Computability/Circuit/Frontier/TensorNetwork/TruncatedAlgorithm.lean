@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedResources
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ModulusGrowth
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionPolyTime
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ModulusGrowth
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Envelope
@@ -384,45 +383,51 @@ private theorem ofCore_direct_bound {entry : T → List Bool → List ℕ}
         (2 ^ (C * s₀) * (Ef * 2 ^ (Ke * s₀) + 1)) := Nat.le_mul_of_pos_right _ h1
     _ = _ := by ring
 
-private theorem ofCore_bound_polynomial {entry : T → List Bool → List ℕ}
-    {Adm : ℕ → ℕ → ℕ × DescribedNetwork T → Prop}
-    {CoreAdm : ℕ → ℕ → ℕ × DescribedNetwork (SpecDesc T) → Prop}
-    (cc : NativeCertificate core (encCore encT) (encList encNat))
-    (hval : ∀ (P r : ℕ) (G' : DescribedNetwork (SpecDesc T)),
-      val P (FastContraction.modulus G'.numEdges) (core (P, FastContraction.modulus G'.numEdges,
-        r, G')) =
-        G'.contraction fun d bs =>
-          val P (FastContraction.modulus G'.numEdges) (specEntry entry d bs))
-    (hcore : ∀ C D : ℕ, ∃ K : ℕ, ∀ (s P r : ℕ) (G' : DescribedNetwork (SpecDesc T)), 2 ≤ s →
-      1 ≤ P → P ≤ D * s * (Nat.log 2 s + 1) → CoreAdm C s (r, G') →
-        cc.time (P, FastContraction.modulus G'.numEdges, r, G') ≤
-            K * ((encCore encT (P, FastContraction.modulus G'.numEdges, r, G')).length + 1) ^ K *
-              2 ^ (K * s / Nat.sqrt (Nat.log 2 s)) ∧
-          cc.space (P, FastContraction.modulus G'.numEdges, r, G') ≤
-            K * ((encCore encT (P, FastContraction.modulus G'.numEdges, r, G')).length + 1) ^ K)
-    (htransfer : ∀ C D d : ℕ, ∃ C' : ℕ, ∀ (s P ℓ r k : ℕ) (G : DescribedNetwork T), 2 ≤ s →
-      1 ≤ P → P ≤ D * s * (Nat.log 2 s + 1) →
-      1 ≤ ℓ → ℓ ≤ D * (s + 1) ^ d → Adm C s (r, G) →
-        CoreAdm C' s (r, DescribedNetwork.specNet P ℓ (FastContraction.modulus G.numEdges)
-          (FastContraction.digits (FastContraction.modulus G.numEdges).length k) G))
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
-      (encList encNat))
-    (hentry : ∀ C : ℕ, ∃ K : ℕ, ∀ (s r : ℕ) (G : DescribedNetwork T), Adm C s (r, G) →
-      ∀ v ∈ G.vertices, ∀ bs : List Bool, bs.length = v.1.length →
-        ce.time (v.2, bs) ≤
-            K * ((DescribedNetwork.encDescribed encT G).length + 1) ^ K * 2 ^ (K * s) ∧
-          ce.space (v.2, bs) ≤ K * ((DescribedNetwork.encDescribed encT G).length + 1) ^ K)
-    (hshape : ∀ C s r G, Adm C s (r, G) →
-      s ≤ G.numEdges ∧ G.numEdges ≤ C * s ∧ G.vertices.length ≤ C * s)
-    (C D dℓ : ℕ) :
-    let cert : NativeCertificate
-        (fun ((P, ℓ, _, G) : ℕ × ℕ × ℕ × DescribedNetwork T) => G.truncContraction entry P ℓ)
-        (encTrunc encT) (encList encNat) :=
-      (NativeCertificate.branch (NativeCertificate.ofPolyTime truncGuard_polyTime)
-        (fastTruncCertificate cc) (truncDirectCertificate entry ce)).congr fun ⟨P, ℓ, r, G⟩ => by
-          split
-          · next h => exact fastTruncCertificate_correct hval P ℓ r G h
-          · rfl
+section Assembly
+
+variable {entry : T → List Bool → List ℕ}
+  {Adm : ℕ → ℕ → ℕ × DescribedNetwork T → Prop}
+  {CoreAdm : ℕ → ℕ → ℕ × DescribedNetwork (SpecDesc T) → Prop}
+  (cc : NativeCertificate core (encCore encT) (encList encNat))
+  (hval : ∀ (P r : ℕ) (G' : DescribedNetwork (SpecDesc T)),
+    val P (FastContraction.modulus G'.numEdges) (core (P, FastContraction.modulus G'.numEdges,
+      r, G')) =
+      G'.contraction fun d bs =>
+        val P (FastContraction.modulus G'.numEdges) (specEntry entry d bs))
+  (hcore : ∀ C D : ℕ, ∃ K : ℕ, ∀ (s P r : ℕ) (G' : DescribedNetwork (SpecDesc T)), 2 ≤ s →
+    1 ≤ P → P ≤ D * s * (Nat.log 2 s + 1) → CoreAdm C s (r, G') →
+      cc.time (P, FastContraction.modulus G'.numEdges, r, G') ≤
+          K * ((encCore encT (P, FastContraction.modulus G'.numEdges, r, G')).length + 1) ^ K *
+            2 ^ (K * s / Nat.sqrt (Nat.log 2 s)) ∧
+        cc.space (P, FastContraction.modulus G'.numEdges, r, G') ≤
+          K * ((encCore encT (P, FastContraction.modulus G'.numEdges, r, G')).length + 1) ^ K)
+  (htransfer : ∀ C D d : ℕ, ∃ C' : ℕ, ∀ (s P ℓ r k : ℕ) (G : DescribedNetwork T), 2 ≤ s →
+    1 ≤ P → P ≤ D * s * (Nat.log 2 s + 1) →
+    1 ≤ ℓ → ℓ ≤ D * (s + 1) ^ d → Adm C s (r, G) →
+      CoreAdm C' s (r, DescribedNetwork.specNet P ℓ (FastContraction.modulus G.numEdges)
+        (FastContraction.digits (FastContraction.modulus G.numEdges).length k) G))
+  (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
+    (encList encNat))
+  (hentry : ∀ C : ℕ, ∃ K : ℕ, ∀ (s r : ℕ) (G : DescribedNetwork T), Adm C s (r, G) →
+    ∀ v ∈ G.vertices, ∀ bs : List Bool, bs.length = v.1.length →
+      ce.time (v.2, bs) ≤
+          K * ((DescribedNetwork.encDescribed encT G).length + 1) ^ K * 2 ^ (K * s) ∧
+        ce.space (v.2, bs) ≤ K * ((DescribedNetwork.encDescribed encT G).length + 1) ^ K)
+  (hshape : ∀ C s r G, Adm C s (r, G) →
+    s ≤ G.numEdges ∧ G.numEdges ≤ C * s ∧ G.vertices.length ≤ C * s)
+
+private noncomputable def guardedTruncCertificate : NativeCertificate
+    (fun ((P, ℓ, _, G) : ℕ × ℕ × ℕ × DescribedNetwork T) => G.truncContraction entry P ℓ)
+    (encTrunc encT) (encList encNat) :=
+  (NativeCertificate.branch (NativeCertificate.ofPolyTime truncGuard_polyTime)
+    (fastTruncCertificate cc) (truncDirectCertificate entry ce)).congr fun ⟨P, ℓ, r, G⟩ => by
+      split
+      · next h => exact fastTruncCertificate_correct hval P ℓ r G h
+      · rfl
+
+include hcore htransfer hentry hshape in
+private theorem ofCore_bound_polynomial (C D dℓ : ℕ) :
+    let cert := guardedTruncCertificate cc hval ce
     ∃ K : ℕ, ∀ (s P ℓ r : ℕ) (G : DescribedNetwork T), 2 ≤ s → 1 ≤ P →
       P ≤ D * s * (Nat.log 2 s + 1) → 1 ≤ ℓ → ℓ ≤ D * (s + 1) ^ dℓ → Adm C s (r, G) →
         cert.time (P, ℓ, r, G) ≤
@@ -472,17 +477,16 @@ private theorem ofCore_bound_polynomial {entry : T → List Bool → List ℕ}
         (truncDirectCertificate entry ce).space (P, ℓ, r, G) ≤ F2 n := fun hg =>
     ofCore_direct_bound ce (hKe s r G hA) (hKd P ℓ r G) hsm hmC hkC hℓD hg
   refine ⟨?_, ?_⟩
-  · simp only [NativeCertificate.congr, NativeCertificate.branch_time]
+  · simp only [guardedTruncCertificate, NativeCertificate.congr, NativeCertificate.branch_time]
     have hF : pg n + Xs * F1 n + F2 n ≤ Xs * F n := by
       have h1 : pg n ≤ Xs * pg n := Nat.le_mul_of_pos_left _ hXs1
       have h2 : F2 n ≤ Xs * F2 n := Nat.le_mul_of_pos_left _ hXs1
       have e : Xs * F n = Xs * pg n + Xs * F1 n + Xs * F2 n := by
-        simp only [F]
-        ring
+        simp only [F, Nat.mul_add]
       omega
     have hFX : Xs * F n ≤ (KF + K₀) * (n + 1) ^ (KF + K₀) * Xs := by
-      calc Xs * F n ≤ Xs * ((KF + K₀) * (n + 1) ^ (KF + K₀)) := Nat.mul_le_mul_left _ hFn
-        _ = (KF + K₀) * (n + 1) ^ (KF + K₀) * Xs := by ring
+      rw [Nat.mul_comm Xs]
+      exact Nat.mul_le_mul_right _ hFn
     split
     · next hg =>
       have := (hfast hg).1
@@ -490,7 +494,7 @@ private theorem ofCore_bound_polynomial {entry : T → List Bool → List ℕ}
     · next hg =>
       have := (hdirect (by simpa using hg)).1
       omega
-  · simp only [NativeCertificate.congr, NativeCertificate.branch_space]
+  · simp only [guardedTruncCertificate, NativeCertificate.congr, NativeCertificate.branch_space]
     have hF : pg n + F1 n + F2 n ≤ F n := le_rfl
     split
     · next hg =>
@@ -500,7 +504,7 @@ private theorem ofCore_bound_polynomial {entry : T → List Bool → List ℕ}
       have := (hdirect (by simpa using hg)).2
       omega
 
-/-- **Theorem D.1 at truncation order `ℓ`, from a contraction over `A_P`.** Let `cc` be a native
+/-- **Reduction of truncation order `ℓ` to contraction over `A_P`.** Let `cc` be a native
 contraction over `A_P` of specialized networks that is correct on every network at the modulus
 `FastContraction.modulus m` of its number `m` of edges (`hval`) and meets the interface's bound on
 the networks admissible for it (`hcore`, for an admissibility `CoreAdm`). Suppose that the networks
@@ -509,43 +513,11 @@ admissible networks have between `s` and `C s` edges and at most `C s` vertices 
 that the entries take time `K (L + 1) ^ K 2 ^ (K s)` and space `K (L + 1) ^ K` on admissible
 networks of encoded length `L` (`hentry`). Then branching on `truncGuard` to the reduction around
 `cc` or to direct summation is a truncated contraction algorithm. -/
-noncomputable def TruncatedContractionAlgorithm.ofCore {entry : T → List Bool → List ℕ}
-    {Adm : ℕ → ℕ → ℕ × DescribedNetwork T → Prop}
-    {CoreAdm : ℕ → ℕ → ℕ × DescribedNetwork (SpecDesc T) → Prop}
-    (cc : NativeCertificate core (encCore encT) (encList encNat))
-    (hval : ∀ (P r : ℕ) (G' : DescribedNetwork (SpecDesc T)),
-      val P (FastContraction.modulus G'.numEdges) (core (P, FastContraction.modulus G'.numEdges,
-        r, G')) =
-        G'.contraction fun d bs =>
-          val P (FastContraction.modulus G'.numEdges) (specEntry entry d bs))
-    (hcore : ∀ C D : ℕ, ∃ K : ℕ, ∀ (s P r : ℕ) (G' : DescribedNetwork (SpecDesc T)), 2 ≤ s →
-      1 ≤ P → P ≤ D * s * (Nat.log 2 s + 1) → CoreAdm C s (r, G') →
-        cc.time (P, FastContraction.modulus G'.numEdges, r, G') ≤
-            K * ((encCore encT (P, FastContraction.modulus G'.numEdges, r, G')).length + 1) ^ K *
-              2 ^ (K * s / Nat.sqrt (Nat.log 2 s)) ∧
-          cc.space (P, FastContraction.modulus G'.numEdges, r, G') ≤
-            K * ((encCore encT (P, FastContraction.modulus G'.numEdges, r, G')).length + 1) ^ K)
-    (htransfer : ∀ C D d : ℕ, ∃ C' : ℕ, ∀ (s P ℓ r k : ℕ) (G : DescribedNetwork T), 2 ≤ s →
-      1 ≤ P → P ≤ D * s * (Nat.log 2 s + 1) →
-      1 ≤ ℓ → ℓ ≤ D * (s + 1) ^ d → Adm C s (r, G) →
-        CoreAdm C' s (r, DescribedNetwork.specNet P ℓ (FastContraction.modulus G.numEdges)
-          (FastContraction.digits (FastContraction.modulus G.numEdges).length k) G))
-    (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
-      (encList encNat))
-    (hentry : ∀ C : ℕ, ∃ K : ℕ, ∀ (s r : ℕ) (G : DescribedNetwork T), Adm C s (r, G) →
-      ∀ v ∈ G.vertices, ∀ bs : List Bool, bs.length = v.1.length →
-        ce.time (v.2, bs) ≤
-            K * ((DescribedNetwork.encDescribed encT G).length + 1) ^ K * 2 ^ (K * s) ∧
-          ce.space (v.2, bs) ≤ K * ((DescribedNetwork.encDescribed encT G).length + 1) ^ K)
-    (hshape : ∀ C s r G, Adm C s (r, G) →
-      s ≤ G.numEdges ∧ G.numEdges ≤ C * s ∧ G.vertices.length ≤ C * s) :
+noncomputable def TruncatedContractionAlgorithm.ofCore :
     TruncatedContractionAlgorithm encT entry Adm where
-  certificate :=
-    (NativeCertificate.branch (NativeCertificate.ofPolyTime truncGuard_polyTime)
-      (fastTruncCertificate cc) (truncDirectCertificate entry ce)).congr fun ⟨P, ℓ, r, G⟩ => by
-        split
-        · next h => exact fastTruncCertificate_correct hval P ℓ r G h
-        · rfl
+  certificate := guardedTruncCertificate cc hval ce
   bound_polynomial := ofCore_bound_polynomial cc hval hcore htransfer ce hentry hshape
+
+end Assembly
 
 end Cslib.Circuits.Frontier
