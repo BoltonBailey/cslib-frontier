@@ -135,31 +135,21 @@ open scoped NNReal
 theorem dsSim_polyBounded (n : ℕ) (sender : Fin n) (t : ℕ) (M : Type) [DecidableEq M] :
     (dsSim n sender t M).PolyBounded 2 := fun κ C => by
   rw [Polynomial.eval_ofNat]
-  refine ⟨OracleComp.IsCostBounded.pure _ 2, fun q st => ?_⟩
-  rcases q with p | qNet | subQ
-  · exact OracleComp.IsCostBounded.pure _ 2
-  · cases qNet with
-    | stepParty i =>
-      dsimp only [dsSim, StateT.run]
-      split_ifs
-      · exact OracleComp.IsCostBounded.pure _ 2
-      · refine OracleComp.IsCostBounded.liftBind (cost := fun _ => 1) _ _ 1 fun rPoll => ?_
-        cases rPoll with
-        | inl _ => exact OracleComp.IsCostBounded.pure _ 1
-        | inr br =>
-          cases br with
-          | ack => exact OracleComp.IsCostBounded.pure _ 1
-          | status sub _ _ =>
-            cases sub with
-            | none => exact OracleComp.IsCostBounded.pure _ 1
-            | some _ =>
-              exact OracleComp.IsCostBounded.liftBind (cost := fun _ => 1) _ _ 0 fun _ =>
-                OracleComp.IsCostBounded.pure _ 0
-      · exact OracleComp.IsCostBounded.liftBind (cost := fun _ => 1) _ _ 1 fun _ =>
-          OracleComp.IsCostBounded.liftBind (cost := fun _ => 1) _ _ 0 fun _ =>
-            OracleComp.IsCostBounded.pure _ 0
-      · exact OracleComp.IsCostBounded.pure _ 2
-  · exact OracleComp.IsCostBounded.pure _ 2
+  refine ⟨.pure _ 2, fun q st => ?_⟩
+  rcases q with _ | ⟨⟨i⟩⟩ | _
+  · exact .pure _ 2
+  · dsimp only [dsSim, StateT.run]
+    split_ifs
+    · exact .pure _ 2
+    · refine .liftBind (cost := fun _ => 1) _ _ 1 fun rPoll => ?_
+      match rPoll with
+      | .inr (.status (some _) _ _) =>
+        exact .liftBind (cost := fun _ => 1) _ _ 0 fun _ => .pure _ 0
+      | .inl _ | .inr (.status none _ _) | .inr .ack => exact .pure _ 1
+    · exact .liftBind (cost := fun _ => 1) _ _ 1 fun _ =>
+        .liftBind (cost := fun _ => 1) _ _ 0 fun _ => .pure _ 0
+    · exact .pure _ 2
+  · exact .pure _ 2
 
 /-! ### Exact 0-error UC simulation via `KernelIntertwine` -/
 
@@ -199,16 +189,25 @@ private theorem eval_run_eq_of_det_map {ιE α : Type} {E : ιE → Type}
     (fun q s hs => ?_) (fun q s hs y hy => ?_) ?_ ?_ program
   · obtain ⟨r, s₂', h1', h2', _⟩ := hstep q s hs
     rw [PMF.pure_bind, h1', h2', PMF.pure_bind, PMF.pure_map]
-  · obtain ⟨r, s₂', _, h2', hinv'⟩ := hstep q s hs
-    rw [h2', PMF.mem_support_pure_iff] at hy; rw [hy]; exact hinv'
+  · obtain ⟨_, _, _, h2', hinv'⟩ := hstep q s hs
+    exact (PMF.mem_support_pure_iff _ _).mp (h2' ▸ hy) ▸ hinv'
   · rw [h1, h2, PMF.pure_bind]
-  · intro s hs; rw [h2, PMF.mem_support_pure_iff] at hs; rw [hs]; exact hinv0
+  · intro s hs
+    exact (PMF.mem_support_pure_iff _ _).mp (h2 ▸ hs) ▸ hinv0
+
+attribute [local simp] BroadcastState.onBackdoor_submitted_eq
+  BroadcastState.onBackdoor_senderCorrupt_eq
 
 /-- Unconditional state map from ideal states `(stSim, stF)` to real states `(stH, stS)`:
 `fbc`'s `submitted` slot always equals the real protocol's `senderInput`. -/
 private def realOfIdeal (s : DSSimState n M × BroadcastState n M) :
     DSHybridState n M × SyncSigState n M :=
   ({ s.1.hybrid with senderInput := s.2.submitted }, s.1.syncSig)
+
+omit [DecidableEq M] in
+@[local grind =]
+private theorem realOfIdeal_snd (s : DSSimState n M × BroadcastState n M) :
+    (realOfIdeal s).2 = s.1.syncSig := rfl
 
 /-- Coupling invariant between ideal-world states `(stSim, stF)` and `realOfIdeal (stSim, stF)`. -/
 private structure IdealInv (sender : Fin n) (t : ℕ) (C : Finset (Fin n))
@@ -245,12 +244,44 @@ private theorem stepHonestParty_with_senderInput (sender i : Fin n) (t : ℕ) (s
       ({ (stepHonestParty sender t i stH stS).1 with senderInput := sub },
         (stepHonestParty sender t i stH stS).2) := by
   dsimp only [stepHonestParty, dsRoundCompute]
-  split_ifs with h1 h2 h3
-  · rfl
-  · exact absurd ⟨h2, by omega, h3⟩ hnot0
-  · rfl
-  · rfl
-  · rfl
+  split_ifs <;> first | rfl | omega
+
+private theorem closeEval_real_party_ideal (sender : Fin n) (t κ : ℕ) (C : Finset (Fin n))
+    (i : Fin n) (x : BroadcastInput M) (s s' : DSSimState n M × BroadcastState n M)
+    (r : Option (BroadcastOutput M))
+    (h : (if i ∈ C then (none, realOfIdeal s)
+      else match x with
+        | .broadcast m => (none, ((realOfIdeal s).1.recordSenderInput sender i m, s.1.syncSig))
+        | .poll => ((s.1.hybrid.decided t i).map .delivered, realOfIdeal s)) =
+      (r, realOfIdeal s')) :
+    Machine.closeEval (((corruptRouter C (dsProtocol n sender t M κ C)).handle
+      (.inl (i, x))).run (realOfIdeal s)) = PMF.pure (r, realOfIdeal s') := by
+  refine (closeEval_real_party sender t κ C i x (realOfIdeal s).1 s.1.syncSig).trans ?_
+  by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte] at h ⊢ <;> exact congrArg PMF.pure h
+
+private theorem closeEval_real_stepParty_ideal (sender : Fin n) (t κ : ℕ) (C : Finset (Fin n))
+    (i : Fin n) (s s' : DSSimState n M × BroadcastState n M)
+    (h : (if i ∈ C then realOfIdeal s
+      else stepHonestParty sender t i (realOfIdeal s).1 s.1.syncSig) = realOfIdeal s') :
+    Machine.closeEval (((corruptRouter C (dsProtocol n sender t M κ C)).handle
+      (.inr (.inr (.inl (.stepParty i))))).run (realOfIdeal s)) =
+      PMF.pure (.inr (.inl .ack), realOfIdeal s') :=
+  (closeEval_real_stepParty sender t κ C i (realOfIdeal s).1 s.1.syncSig).trans
+    (congrArg (fun st => PMF.pure ((Sum.inr (Sum.inl DSNetR.ack) :
+      RoutedNetR (BroadcastOutput M) (DSFullNetR n M)), st)) h)
+
+private theorem closeEval_sim_of_runFrom (sender : Fin n) (t κ : ℕ) (C : Finset (Fin n))
+    (q : RoutedNetQ n (BroadcastInput M) (DSFullNetQ n M))
+    (s : DSSimState n M × BroadcastState n M)
+    (r : RoutedNetR (BroadcastOutput M) (DSFullNetR n M)) (s' : DSSimState n M × BroadcastState n M)
+    (h : (corruptRouter C ((fbc n sender M).toProtocol κ C)).runFrom
+      (liftNet (((dsSim n sender t M κ C).handle q).run s.1)) s.2 = pure ((r, s'.1), s'.2)) :
+    Machine.closeEval
+      (((execMachine (fbc n sender M).toProtocol (dsSim n sender t M) κ C).handle
+        (.inr q)).run s) = PMF.pure (r, s') :=
+  (congrArg Machine.closeEval (execMachine_handle_inr (fbc n sender M).toProtocol
+    (dsSim n sender t M) κ C q s)).trans
+    ((congrArg Machine.closeEval (congrArg (_ <$> ·) h)).trans (by uc_norm))
 
 private theorem closeEval_sim_pure (sender : Fin n) (t κ : ℕ) (C : Finset (Fin n))
     (q : RoutedNetQ n (BroadcastInput M) (DSFullNetQ n M))
@@ -259,23 +290,10 @@ private theorem closeEval_sim_pure (sender : Fin n) (t κ : ℕ) (C : Finset (Fi
     (h : ((dsSim n sender t M κ C).handle q).run s.1 = pure (r, stSim')) :
     Machine.closeEval
       (((execMachine (fbc n sender M).toProtocol (dsSim n sender t M) κ C).handle
-        (.inr q)).run s) = PMF.pure (r, (stSim', s.2)) := by
-  erw [execMachine_handle_inr, h, liftNet, Machine.liftRightProgram_pure, Machine.runFrom_pure,
-    map_pure, Machine.closeEval_pure]; rfl
-
-private theorem closeEval_sim_backdoor2 (sender : Fin n) (t κ : ℕ) (C : Finset (Fin n))
-    (q : RoutedNetQ n (BroadcastInput M) (DSFullNetQ n M)) (bq₁ bq₂ : BroadcastBackQ n M)
-    (s : DSSimState n M × BroadcastState n M)
-    (r : RoutedNetR (BroadcastOutput M) (DSFullNetR n M)) (stSim' : DSSimState n M)
-    (h : ((dsSim n sender t M κ C).handle q).run s.1 =
-      (queryNet (.inr bq₁) >>= fun _ => queryNet (.inr bq₂) >>= fun _ => pure (r, stSim'))) :
-    Machine.closeEval
-      (((execMachine (fbc n sender M).toProtocol (dsSim n sender t M) κ C).handle
-        (.inr q)).run s) =
-      PMF.pure (r, (stSim', ((s.2.onBackdoor bq₁).2.onBackdoor bq₂).2)) := by
-  erw [execMachine_handle_inr, h, runFrom_fbc_backdoor_bind sender κ C bq₁,
-    runFrom_fbc_backdoor_bind sender κ C bq₂, liftNet, Machine.liftRightProgram_pure,
-    Machine.runFrom_pure, map_pure, Machine.closeEval_pure]; rfl
+        (.inr q)).run s) = PMF.pure (r, (stSim', s.2)) :=
+  closeEval_sim_of_runFrom sender t κ C q s r (stSim', s.2) (by
+    rw [h]
+    uc_norm [liftNet])
 
 private theorem closeEval_ideal_party (sender : Fin n) (t κ : ℕ) (C : Finset (Fin n)) {i : Fin n}
     (hi : i ∉ C) (x : BroadcastInput M) (s : DSSimState n M × BroadcastState n M) :
@@ -283,7 +301,8 @@ private theorem closeEval_ideal_party (sender : Fin n) (t κ : ℕ) (C : Finset 
       (((execMachine (fbc n sender M).toProtocol (dsSim n sender t M) κ C).handle
         (.inl (i, x))).run s) =
       PMF.pure ((s.2.onInput sender i x).1, (s.1, (s.2.onInput sender i x).2)) := by
-  erw [execMachine_handle_inl_of_notMem _ _ _ _ hi]
+  refine (congrArg Machine.closeEval (execMachine_handle_inl_of_notMem (fbc n sender M).toProtocol
+    (dsSim n sender t M) κ C hi x s)).trans ?_
   uc_norm [fbc, IdealFunctionality.toProtocol, StateT.run]
 
 private theorem ideal_step_party_broadcast (sender : Fin n) (t κ : ℕ) (C : Finset (Fin n))
@@ -292,113 +311,49 @@ private theorem ideal_step_party_broadcast (sender : Fin n) (t κ : ℕ) (C : Fi
   by_cases hc : i = sender ∧ s.2.submitted.isNone = true
   · obtain ⟨rfl, hnone⟩ := hc
     have hsub : s.2.submitted = none := Option.isNone_iff_eq_none.mp hnone
-    have hout : s.2.outcome = none := by
-      cases ho : s.2.outcome with
-      | none => rfl
-      | some v => obtain ⟨_, hm, _⟩ := hs.honest_outcome hi v ho; rw [hsub] at hm; cases hm
+    have hout : s.2.outcome = none := Option.eq_none_iff_forall_ne_some.mpr fun v ho => by
+      obtain ⟨_, _, _⟩ := hs.honest_outcome hi v ho
+      grind
     set stF' : BroadcastState n M := { s.2 with submitted := some m }
     have hrec : (realOfIdeal s).1.recordSenderInput i i m = (realOfIdeal (s.1, stF')).1 := by
       simp [realOfIdeal, DSHybridState.recordSenderInput, hsub, stF']
-    have hon : s.2.onInput i i (.broadcast m) = (none, stF') := by
-      simp [BroadcastState.onInput, hsub, hout, stF']
-    refine ⟨none, (s.1, stF'), ?_, ?_, ?_⟩
-    · erw [closeEval_real_party i t κ C i (.broadcast m)]
-      simp only [hi, ↓reduceIte]; dsimp only [realOfIdeal] at hrec ⊢; rw [hrec]
-    · rw [closeEval_ideal_party i t κ C hi, hon]
-    · refine { hs with
-        ds := by rw [← hrec]; exact hs.ds.recordSenderInput m
-        honest_outcome := fun _ _ h2 => by dsimp only [stF'] at h2; rw [hout] at h2; cases h2
+    refine ⟨none, (s.1, stF'),
+      closeEval_real_party_ideal i t κ C i (.broadcast m) s (s.1, stF') none
+        ((ite_eq_right_iff.mpr fun h => absurd h hi).trans (Prod.ext rfl (Prod.ext hrec rfl))),
+      by rw [closeEval_ideal_party i t κ C hi,
+        show s.2.onInput i i (.broadcast m) = (none, stF') by
+          simp [BroadcastState.onInput, hsub, hout, stF']],
+      { hs with
+        ds := hrec ▸ hs.ds.recordSenderInput m
+        honest_outcome := fun _ _ h2 => absurd h2 (by simp [stF', hout])
         honest_started := fun h1 h2 => by
-          obtain ⟨_, hm', _⟩ := hs.honest_started h1 h2; rw [hsub] at hm'; cases hm'
-        corrupt_outcome := fun hc => absurd hc hi }
+          obtain ⟨_, _, _⟩ := hs.honest_started h1 h2
+          grind
+        corrupt_outcome := fun hc => absurd hc hi }⟩
   · have hrec : (realOfIdeal s).1.recordSenderInput sender i m = (realOfIdeal s).1 := by
-      dsimp only [realOfIdeal, DSHybridState.recordSenderInput]; simp only [hc, ↓reduceIte]
-    have hon : s.2.onInput sender i (.broadcast m) = (none, s.2) := by
-      have hnc : ¬ (i = sender ∧ s.2.submitted.isNone = true ∧ s.2.outcome.isNone = true) :=
-        fun h => hc ⟨h.1, h.2.1⟩
-      dsimp only [BroadcastState.onInput]; simp only [hnc, ↓reduceIte]
-    refine ⟨none, s, ?_, ?_, hs⟩
-    · erw [closeEval_real_party sender t κ C i (.broadcast m)]
-      simp only [hi, ↓reduceIte]; dsimp only [realOfIdeal] at hrec ⊢; rw [hrec]
-    · rw [closeEval_ideal_party sender t κ C hi, hon]
+      simp only [DSHybridState.recordSenderInput, realOfIdeal, hc, ↓reduceIte]
+    have hnc : ¬ (i = sender ∧ s.2.submitted.isNone = true ∧ s.2.outcome.isNone = true) :=
+      fun h => hc ⟨h.1, h.2.1⟩
+    exact ⟨none, s,
+      closeEval_real_party_ideal sender t κ C i (.broadcast m) s s none
+        ((ite_eq_right_iff.mpr fun h => absurd h hi).trans (Prod.ext rfl (Prod.ext hrec rfl))),
+      by rw [closeEval_ideal_party sender t κ C hi,
+        show s.2.onInput sender i (.broadcast m) = (none, s.2) by
+          simp only [BroadcastState.onInput, hnc, ↓reduceIte]], hs⟩
 
 private theorem ideal_step_party_poll (sender : Fin n) (t κ : ℕ) (C : Finset (Fin n)) {i : Fin n}
     (hi : i ∉ C) (s : DSSimState n M × BroadcastState n M) (hs : IdealInv sender t C s) :
     StepCoupled sender t κ C (.inl (i, .poll)) s := by
-  have houtEq :
-      ((realOfIdeal s).1.decided t i).map .delivered = (s.2.onInput sender i .poll).1 := by
-    dsimp only [realOfIdeal, DSHybridState.decided, BroadcastState.onInput]
+  have houtEq : (s.1.hybrid.decided t i).map .delivered = (s.2.onInput sender i .poll).1 := by
+    dsimp only [BroadcastState.onInput]
     cases hd : s.1.hybrid.decided t i with
-    | none =>
-      have hnot : i ∉ s.2.delivered := fun hm => by
-        have := (hs.delivered_iff i hi).mp hm; rw [hd] at this; cases this
-      simpa [DSHybridState.decided, hnot] using hd
-    | some out =>
-      have hmem : i ∈ s.2.delivered := (hs.delivered_iff i hi).mpr (by rw [hd]; rfl)
-      have hd' : (if s.1.hybrid.nextRound i = t + 2 then
-          some (decideSingleton (s.1.hybrid.extracted i)) else none) = some out := hd
-      simp only [hmem, ↓reduceIte, hs.decided_eq i hi out hd, Option.map_some, hd']
-  refine ⟨(s.2.onInput sender i .poll).1, s, ?_, ?_, hs⟩
-  · rw [← houtEq]; erw [closeEval_real_party sender t κ C i .poll]
-    simp only [hi, ↓reduceIte]; rfl
-  · rw [closeEval_ideal_party sender t κ C hi]
-    dsimp only [BroadcastState.onInput]; split_ifs <;> rfl
-
-private theorem ideal_step_party (sender : Fin n) (t κ : ℕ) (C : Finset (Fin n)) {i : Fin n}
-    (hi : i ∉ C) (x : BroadcastInput M) (s : DSSimState n M × BroadcastState n M)
-    (hs : IdealInv sender t C s) : StepCoupled sender t κ C (.inl (i, x)) s :=
-  match x with
-  | .broadcast m => ideal_step_party_broadcast sender t κ C hi m s hs
-  | .poll => ideal_step_party_poll sender t κ C hi s hs
-
-private theorem ideal_step_sender_round0_some (sender : Fin n) (t κ : ℕ) (C : Finset (Fin n))
-    (hsC : sender ∉ C) (s : DSSimState n M × BroadcastState n M) (hs : IdealInv sender t C s)
-    (hr0 : s.1.syncSig.currentRound = 0) (hnr : s.1.hybrid.nextRound sender = 0)
-    {m : M} (hsub : s.2.submitted = some m) :
-    StepCoupled sender t κ C (.inr (.inr (.inl (.stepParty sender)))) s := by
-  set stH₀ : DSHybridState n M := { s.1.hybrid with senderInput := some m }
-  set res := stepHonestParty sender t sender stH₀ s.1.syncSig
-  have hreal0 : realOfIdeal s = (stH₀, s.1.syncSig) := by simp [realOfIdeal, stH₀, hsub]
-  have hds' : DSInv sender t C res.1 res.2 := (hreal0 ▸ hs.ds).stepHonestParty hsC
-  have hcorF : s.2.senderCorrupt = false := by rw [hs.corrupt]; simp [hsC]
-  set stF' : BroadcastState n M := (s.2.onBackdoor .finalize).2
-  obtain ⟨hsub', hdel', hcor', hout'⟩ : stF'.submitted = some m ∧ stF'.delivered = s.2.delivered ∧
-      stF'.senderCorrupt = s.2.senderCorrupt ∧ stF'.outcome = some (some m) := by
-    dsimp only [stF', BroadcastState.onBackdoor]; rw [hsub]
-    cases ho : s.2.outcome with
-    | none => simp [hcorF]
-    | some v =>
-      obtain ⟨m', hm', rfl⟩ := hs.honest_outcome hsC v ho
-      have := Option.some.inj (hm'.symm.trans hsub); subst this
-      simp [hcorF, ho, hsub]
-  obtain ⟨hresSub, hresDec⟩ :
-      res.1.senderInput = some m ∧ ∀ p, res.1.decided t p = s.1.hybrid.decided t p := by
-    refine ⟨by dsimp only [res, stepHonestParty, dsRoundCompute, stH₀]; simp [hr0, hnr],
-      fun p => ?_⟩
-    dsimp only [res, stepHonestParty, dsRoundCompute, stH₀, DSHybridState.decided]
-    simp only [hr0, hnr, ne_eq, not_true_eq_false, Nat.not_lt_zero, or_self, ↓reduceIte]
-    rcases eq_or_ne p sender with rfl | hps <;> [simp [hnr]; simp [hps]]
-  have hreal' : realOfIdeal ({ hybrid := res.1, syncSig := res.2 }, stF') = res := by
-    dsimp only [realOfIdeal]; rw [hsub', ← hresSub]
-  refine ⟨.inr (.inl .ack), ({ hybrid := res.1, syncSig := res.2 }, stF'), ?_, ?_, ?_⟩
-  · rw [hreal0, hreal']; erw [closeEval_real_stepParty sender t κ C sender]
-    simp only [hsC, ↓reduceIte]; rfl
-  · erw [execMachine_handle_inr]; dsimp only [dsSim, StateT.run]
-    simp only [hsC, hr0, hnr, ↓reduceIte, and_self]
-    erw [runFrom_fbc_backdoor_bind sender κ C .poll]
-    simp only [BroadcastState.onBackdoor, hsub]
-    uc_norm [runFrom_fbc_backdoor_bind sender κ C .finalize]
-  · refine {
-      ds := by rw [hreal']; exact hds'
-      corrupt := hcor'.trans hs.corrupt
-      honest_outcome := fun _ v hv => ⟨m, hsub', Option.some.inj (hv.symm.trans hout')⟩
-      honest_started := fun _ _ => ⟨m, hsub', hout'⟩
-      corrupt_outcome := fun hc => absurd hc hsC
-      delivered_iff := fun p hp => by rw [hdel', hresDec p]; exact hs.delivered_iff p hp
-      decided_eq := fun p hp out hdec => by
-        rw [hresDec p] at hdec
-        obtain ⟨m', hm', rfl⟩ := hs.honest_outcome hsC out (hs.decided_eq p hp out hdec)
-        rw [hout', Option.some.inj (hm'.symm.trans hsub)] }
+    | none => simp [hs.delivered_iff i hi, hd]
+    | some out => simp [hs.delivered_iff i hi, hd, hs.decided_eq i hi out hd]
+  refine ⟨(s.2.onInput sender i .poll).1, s,
+    closeEval_real_party_ideal sender t κ C i .poll s s _ (by simp [hi, houtEq]), ?_, hs⟩
+  rw [closeEval_ideal_party sender t κ C hi]
+  dsimp only [BroadcastState.onInput]
+  split_ifs <;> rfl
 
 private theorem ideal_step_sender_round0 (sender : Fin n) (t κ : ℕ) (C : Finset (Fin n))
     (hsC : sender ∉ C) (s : DSSimState n M × BroadcastState n M) (hs : IdealInv sender t C s)
@@ -406,19 +361,54 @@ private theorem ideal_step_sender_round0 (sender : Fin n) (t κ : ℕ) (C : Fins
     StepCoupled sender t κ C (.inr (.inr (.inl (.stepParty sender)))) s := by
   cases hsub : s.2.submitted with
   | none =>
-    have hnoop : stepHonestParty sender t sender (realOfIdeal s).1 (realOfIdeal s).2 =
-        realOfIdeal s := by
-      unfold stepHonestParty dsRoundCompute
-      simp only [realOfIdeal, hr0, hnr, hsub, ne_eq, not_true_eq_false, Nat.not_lt_zero, or_self,
-        ↓reduceIte]
-    refine ⟨.inr (.inl .ack), s, ?_, ?_, hs⟩
-    · erw [closeEval_real_stepParty sender t κ C sender, hnoop]; simp only [hsC, ↓reduceIte]; rfl
-    · erw [execMachine_handle_inr]; dsimp only [dsSim, StateT.run]
-      simp only [hsC, hr0, hnr, ↓reduceIte, and_self]
-      erw [runFrom_fbc_backdoor_bind sender κ C .poll]
-      simp only [BroadcastState.onBackdoor, hsub]
-      uc_norm
-  | some m => exact ideal_step_sender_round0_some sender t κ C hsC s hs hr0 hnr hsub
+    have hnoop := stepHonestParty_sender_round0_none sender t (realOfIdeal s).1 s.1.syncSig
+      hr0 hsub
+    exact ⟨.inr (.inl .ack), s,
+      closeEval_real_stepParty_ideal sender t κ C sender s s
+        ((ite_eq_right_iff.mpr fun h => absurd h hsC).trans hnoop),
+      closeEval_sim_of_runFrom sender t κ C (.inr (.inl (.stepParty sender))) s _ _ (by
+        simp only [dsSim, StateT.run, hsC, hr0, hnr, ↓reduceIte, and_self]
+        refine (runFrom_fbc_backdoor_bind sender κ C .poll _ s.2).trans ?_
+        simp only [BroadcastState.onBackdoor, hsub]
+        uc_norm [liftNet]), hs⟩
+  | some m =>
+    set stH₀ : DSHybridState n M := { s.1.hybrid with senderInput := some m }
+    set res := stepHonestParty sender t sender stH₀ s.1.syncSig
+    have hreal0 : realOfIdeal s = (stH₀, s.1.syncSig) := by simp [realOfIdeal, stH₀, hsub]
+    have hds' : DSInv sender t C res.1 res.2 := (hreal0 ▸ hs.ds).stepHonestParty hsC
+    have hcorF : s.2.senderCorrupt = false := by simp [hs.corrupt, hsC]
+    set stF' : BroadcastState n M := (s.2.onBackdoor .finalize).2
+    obtain ⟨hdel', hout'⟩ : stF'.delivered = s.2.delivered ∧ stF'.outcome = some (some m) := by
+      dsimp only [stF', BroadcastState.onBackdoor]
+      rw [hsub]
+      cases ho : s.2.outcome with
+      | none => simp [hcorF]
+      | some v =>
+        obtain ⟨_, _, _⟩ := hs.honest_outcome hsC v ho
+        simp_all
+    have hresDec : ∀ p, res.1.decided t p = s.1.hybrid.decided t p := fun p => by
+      rcases eq_or_ne p sender with rfl | hps <;> grind
+    have hreal' : realOfIdeal ({ hybrid := res.1, syncSig := res.2 }, stF') = res := by
+      have hsubRes : res.1.senderInput = some m := stepHonestParty_senderInput ..
+      rw [realOfIdeal, BroadcastState.onBackdoor_submitted_eq, hsub, ← hsubRes]
+    exact ⟨.inr (.inl .ack), ({ hybrid := res.1, syncSig := res.2 }, stF'),
+      closeEval_real_stepParty_ideal sender t κ C sender s _
+        (by simp only [hsC, ↓reduceIte, hreal', hreal0, res]),
+      closeEval_sim_of_runFrom sender t κ C (.inr (.inl (.stepParty sender))) s _ _ (by
+        simp only [dsSim, StateT.run, hsC, hr0, hnr, ↓reduceIte, and_self]
+        refine (runFrom_fbc_backdoor_bind sender κ C .poll _ s.2).trans ?_
+        simp only [BroadcastState.onBackdoor, hsub]
+        exact (runFrom_fbc_backdoor_bind sender κ C .finalize _ _).trans (by uc_norm [liftNet])),
+      { ds := hreal' ▸ hds'
+        corrupt := by simp [stF', hs.corrupt]
+        honest_outcome := fun _ v hv =>
+          ⟨m, by simp [stF', hsub], Option.some.inj (hv.symm.trans hout')⟩
+        honest_started := fun _ _ => ⟨m, by simp [stF', hsub], hout'⟩
+        corrupt_outcome := fun hc => absurd hc hsC
+        delivered_iff := fun p hp => (hdel' ▸ hs.delivered_iff p hp).trans (by rw [hresDec p])
+        decided_eq := fun p hp out hdec => by
+          obtain ⟨_, _, _⟩ := hs.honest_outcome hsC out (hs.decided_eq p hp out (hresDec p ▸ hdec))
+          grind }⟩
 
 private theorem final_corruptBroadcast_outcome {sender i : Fin n} {t : ℕ} {C : Finset (Fin n)}
     (hCcard : C.card ≤ t) (hi : i ∉ C) {s : DSSimState n M × BroadcastState n M}
@@ -430,25 +420,20 @@ private theorem final_corruptBroadcast_outcome {sender i : Fin n} {t : ℕ} {C :
     (hother : ∀ p, p ≠ i →
       (stepHonestParty sender t i s.1.hybrid s.1.syncSig).1.decided t p = s.1.hybrid.decided t p) :
     (s.2.onBackdoor (.corruptBroadcast out)).2.outcome = some out := by
+  dsimp only [BroadcastState.onBackdoor]
   by_cases hsC : sender ∈ C
-  · have hcorT : s.2.senderCorrupt = true := by rw [hs.corrupt]; simp [hsC]
-    dsimp only [BroadcastState.onBackdoor]
-    cases ho : s.2.outcome with
-    | none => simp [hcorT]
+  · cases ho : s.2.outcome with
+    | none => simp [hs.corrupt, hsC]
     | some out₀ =>
-      simp only [hcorT, ho, Option.isNone_some, Bool.false_eq_true, and_false, ↓reduceIte]
+      simp only [hs.corrupt, hsC, ho, decide_true, Option.isNone_some, Bool.false_eq_true,
+        and_false, ↓reduceIte]
       obtain ⟨j, hjC, hjDec⟩ := hs.corrupt_outcome hsC out₀ ho
-      have hji : j ≠ i := fun heq => by
-        subst heq; dsimp only [DSHybridState.decided] at hjDec; simp [hnr] at hjDec
-      rw [hds'.agreement hCcard hi hjC hout ((hother j hji).trans hjDec)]
-  · have hcorF : s.2.senderCorrupt = false := by rw [hs.corrupt]; simp [hsC]
-    have hnoop : (s.2.onBackdoor (.corruptBroadcast out)).2 = s.2 := by
-      dsimp only [BroadcastState.onBackdoor]; simp [hcorF]
-    rw [hnoop]
+      exact hds'.agreement hCcard hi hjC hout ((hother j (by grind)).trans hjDec) ▸ rfl
+  · simp only [hs.corrupt, hsC, decide_false, Bool.false_eq_true, false_and, ↓reduceIte]
     obtain ⟨m, hm, houtEq⟩ := hds'.validity_exists hsC hi hout
-    obtain ⟨m', hm', ho'⟩ := hs.honest_started hsC (by
-      have hge := (hs.ds.party sender hsC).nextRound_ge
-      dsimp only [realOfIdeal] at hge; omega)
+    have hge := (hs.ds.party sender hsC).nextRound_ge
+    dsimp only [realOfIdeal] at hge
+    obtain ⟨m', hm', ho'⟩ := hs.honest_started hsC (by omega)
     rw [ho', houtEq, Option.some.inj (hm'.symm.trans hm)]
 
 /-- Unified step equivalence on honest-party finalization at round `t + 1` (covers both
@@ -460,68 +445,58 @@ private theorem ideal_step_final (sender : Fin n) (t κ : ℕ) (C : Finset (Fin 
     StepCoupled sender t κ C (.inr (.inr (.inl (.stepParty i)))) s := by
   have hCcard : C.card ≤ t := hC.resolve_right fun hu => hi (hu ▸ Finset.mem_univ i)
   set res := stepHonestParty sender t i s.1.hybrid s.1.syncSig
-  have hcomm : stepHonestParty sender t i (realOfIdeal s).1 (realOfIdeal s).2 =
+  have hcomm : stepHonestParty sender t i (realOfIdeal s).1 s.1.syncSig =
       ({ res.1 with senderInput := s.2.submitted }, res.2) :=
     stepHonestParty_with_senderInput sender i t s.2.submitted s.1.hybrid s.1.syncSig (by omega)
   have hds' : DSInv sender t C ({ res.1 with senderInput := s.2.submitted }) res.2 := by
-    have := hs.ds.stepHonestParty hi; rwa [hcomm] at this
-  obtain ⟨hnr', hother⟩ : res.1.nextRound i = t + 2 ∧
-      ∀ p, p ≠ i → res.1.decided t p = s.1.hybrid.decided t p := by
-    dsimp only [res, stepHonestParty, dsRoundCompute]
-    simp only [hr, hnr, ne_eq, not_true_eq_false, Nat.lt_irrefl, or_self, Nat.add_eq_zero_iff,
-      one_ne_zero, and_false, ↓reduceIte]
-    exact ⟨Function.update_self .., fun p hp => by simp [DSHybridState.decided, hp]⟩
+    have := hs.ds.stepHonestParty hi
+    rwa [realOfIdeal_snd, hcomm] at this
+  have hother : ∀ p, p ≠ i → res.1.decided t p = s.1.hybrid.decided t p := by grind
   let out : Option M := decideSingleton (res.1.extracted i)
-  have hout : res.1.decided t i = some out := by simp [DSHybridState.decided, hnr', out]
+  have hout : res.1.decided t i = some out := by grind
   set stF₁ := (s.2.onBackdoor (.corruptBroadcast out)).2
   set stF₂ := (stF₁.onBackdoor (.deliver i)).2
-  obtain ⟨hsub₁, hdel₁, hcor₁⟩ : stF₁.submitted = s.2.submitted ∧ stF₁.delivered = s.2.delivered ∧
-      stF₁.senderCorrupt = s.2.senderCorrupt := by
-    dsimp only [stF₁, BroadcastState.onBackdoor]; split_ifs <;> exact ⟨rfl, rfl, rfl⟩
+  have hdel₁ : stF₁.delivered = s.2.delivered := by
+    dsimp only [stF₁, BroadcastState.onBackdoor]
+    split_ifs <;> rfl
   have houtF₁ : stF₁.outcome = some out :=
     final_corruptBroadcast_outcome hCcard hi hs hr hnr hds' hout hother
-  obtain ⟨hsub₂, hcor₂, hout₂, hdel₂⟩ : stF₂.submitted = s.2.submitted ∧
-      stF₂.senderCorrupt = s.2.senderCorrupt ∧ stF₂.outcome = some out ∧
-      stF₂.delivered = insert i s.2.delivered := by
-    dsimp only [stF₂, BroadcastState.onBackdoor]
-    simp only [houtF₁, Option.isSome_some, ↓reduceIte]
-    exact ⟨hsub₁, hcor₁, trivial, by rw [hdel₁]⟩
+  obtain ⟨hout₂, hdel₂⟩ : stF₂.outcome = some out ∧ stF₂.delivered = insert i s.2.delivered := by
+    simp only [stF₂, BroadcastState.onBackdoor, houtF₁, Option.isSome_some, ↓reduceIte, hdel₁,
+      and_self]
   have hreal' : realOfIdeal ({ hybrid := res.1, syncSig := res.2 }, stF₂) =
       ({ res.1 with senderInput := s.2.submitted }, res.2) := by
-    dsimp only [realOfIdeal]; rw [hsub₂]
-  have hval : sender ∉ C → ∃ m, stF₂.submitted = some m ∧ out = some m := fun hsC => by
-    obtain ⟨m, hm, houtEq⟩ := hds'.validity_exists hsC hi hout
-    exact ⟨m, hsub₂.trans hm, houtEq⟩
-  refine ⟨.inr (.inl .ack), ({ hybrid := res.1, syncSig := res.2 }, stF₂), ?_, ?_, ?_⟩
-  · erw [closeEval_real_stepParty sender t κ C i, hcomm, hreal']
-    simp only [hi, ↓reduceIte]; rfl
-  · refine closeEval_sim_backdoor2 sender t κ C (.inr (.inl (.stepParty i)))
-      (.corruptBroadcast out) (.deliver i) s (.inr (.inl .ack))
-      { hybrid := res.1, syncSig := res.2 } ?_
-    dsimp only [dsSim, StateT.run]
-    simp only [hi, hr, hnr, Nat.add_eq_zero_iff, one_ne_zero, and_false, false_and, ↓reduceIte,
-      and_self]
-    rw [show ((stepHonestParty sender t i s.1.hybrid s.1.syncSig).1.decided t i).getD none = out by
-      rw [hout]; rfl]
-  · refine {
-      ds := by rw [hreal']; exact hds'
-      corrupt := hcor₂.trans hs.corrupt
-      honest_outcome := fun hsC v hv => by
-        obtain ⟨m, hm, houtEq⟩ := hval hsC
-        exact ⟨m, hm, (Option.some.inj (hv.symm.trans hout₂)).trans houtEq⟩
-      honest_started := fun hsC _ => by
-        obtain ⟨m, hm, houtEq⟩ := hval hsC; exact ⟨m, hm, houtEq ▸ hout₂⟩
+    simp [realOfIdeal, stF₂, stF₁]
+  have hval : sender ∉ C → ∃ m, stF₂.submitted = some m ∧ out = some m := fun hsC =>
+    let ⟨m, hm, houtEq⟩ := hds'.validity_exists hsC hi hout
+    ⟨m, by simpa [stF₂, stF₁] using hm, houtEq⟩
+  exact ⟨.inr (.inl .ack), ({ hybrid := res.1, syncSig := res.2 }, stF₂),
+    closeEval_real_stepParty_ideal sender t κ C i s _
+      (by simp only [hi, ↓reduceIte, hcomm, hreal']),
+    closeEval_sim_of_runFrom sender t κ C (.inr (.inl (.stepParty i))) s _ _ (by
+      simp only [dsSim, StateT.run, hi, hr, hnr, Nat.add_eq_zero_iff, one_ne_zero, and_false,
+        false_and, ↓reduceIte, and_self]
+      rw [show (res.1.decided t i).getD none = out by simp [hout]]
+      exact (runFrom_fbc_backdoor_bind sender κ C (.corruptBroadcast out) _ s.2).trans
+        ((runFrom_fbc_backdoor_bind sender κ C (.deliver i) _ _).trans (by uc_norm [liftNet]))),
+    { ds := hreal' ▸ hds'
+      corrupt := by simp [stF₂, stF₁, hs.corrupt]
+      honest_outcome := fun hsC v hv =>
+        let ⟨m, hm, houtEq⟩ := hval hsC
+        ⟨m, hm, (Option.some.inj (hv.symm.trans hout₂)).trans houtEq⟩
+      honest_started := fun hsC _ =>
+        let ⟨m, hm, houtEq⟩ := hval hsC
+        ⟨m, hm, houtEq ▸ hout₂⟩
       corrupt_outcome := fun _ out' ho' =>
         ⟨i, hi, Option.some.inj (hout₂.symm.trans ho') ▸ hout⟩
       delivered_iff := fun p hp => by
-        rw [hdel₂]
-        rcases eq_or_ne p i with rfl | hpi <;>
-          [simp [hout]; (rw [hother p hpi]; simp [hpi, hs.delivered_iff p hp])]
+        rcases eq_or_ne p i with rfl | hpi
+        · simp [hdel₂, hout]
+        · simp [hdel₂, hpi, hother p hpi, hs.delivered_iff p hp]
       decided_eq := fun p hp out' hdec' => by
-        rw [hout₂]
-        rcases eq_or_ne p i with rfl | hpi <;>
-          [exact congrArg some (Option.some.inj (hout.symm.trans hdec'));
-            rw [hds'.agreement hCcard hi hp hout hdec']] }
+        rcases eq_or_ne p i with rfl | hpi
+        · exact hout₂.trans (congrArg some (Option.some.inj (hout.symm.trans hdec')))
+        · rw [hout₂, hds'.agreement hCcard hi hp hout hdec'] }⟩
 
 private theorem ideal_step_other (sender : Fin n) (t κ : ℕ) (C : Finset (Fin n)) {i : Fin n}
     (hi : i ∉ C) (s : DSSimState n M × BroadcastState n M) (hs : IdealInv sender t C s)
@@ -529,48 +504,38 @@ private theorem ideal_step_other (sender : Fin n) (t κ : ℕ) (C : Finset (Fin 
     (hnotF : ¬ (s.1.syncSig.currentRound = t + 1 ∧ s.1.hybrid.nextRound i = t + 1)) :
     StepCoupled sender t κ C (.inr (.inr (.inl (.stepParty i)))) s := by
   set res := stepHonestParty sender t i s.1.hybrid s.1.syncSig
-  have hcomm : stepHonestParty sender t i (realOfIdeal s).1 (realOfIdeal s).2 =
+  have hcomm : stepHonestParty sender t i (realOfIdeal s).1 s.1.syncSig =
       realOfIdeal ({ hybrid := res.1, syncSig := res.2 }, s.2) :=
     stepHonestParty_with_senderInput sender i t s.2.submitted s.1.hybrid s.1.syncSig hnot0
-  have hkeep : (∀ p, res.1.decided t p = s.1.hybrid.decided t p) ∧
-      (1 ≤ res.1.nextRound sender → 1 ≤ s.1.hybrid.nextRound sender) := by
-    have hle := hs.ds.round_le
-    dsimp only [res, stepHonestParty, dsRoundCompute, DSHybridState.decided]
-    split_ifs with h1 h2 h3 h4
-    · exact ⟨fun _ => rfl, id⟩
-    · exact absurd ⟨h2, by omega, h3⟩ hnot0
-    · refine ⟨fun p => ?_, fun h => by simpa [Ne.symm h3] using h⟩
-      rcases eq_or_ne p i with rfl | hpi
-      · simp [show s.1.hybrid.nextRound p ≠ t + 2 by omega]
-      · simp [hpi]
-    · refine ⟨fun p => ?_, fun h => ?_⟩
-      · rcases eq_or_ne p i with rfl | hpi
-        · simp [show s.1.syncSig.currentRound ≠ t + 1 by omega,
-            show s.1.hybrid.nextRound p ≠ t + 2 by omega]
-        · simp [hpi]
-      · rcases eq_or_ne sender i with rfl | hsi
-        · omega
-        · simpa [hsi] using h
-    · exact absurd ⟨by omega, by omega⟩ hnotF
-  refine ⟨.inr (.inl .ack), ({ hybrid := res.1, syncSig := res.2 }, s.2), ?_, ?_, ?_⟩
-  · erw [closeEval_real_stepParty sender t κ C i, hcomm]; simp only [hi, ↓reduceIte]; rfl
-  · refine closeEval_sim_pure sender t κ C (.inr (.inl (.stepParty i))) s _ _ ?_
-    dsimp only [dsSim, StateT.run]; simp only [hi, hnot0, hnotF, ↓reduceIte]; rfl
-  · refine { hs with
-      ds := by rw [← hcomm]; exact hs.ds.stepHonestParty hi
-      honest_started := fun h1 h2 => hs.honest_started h1 (hkeep.2 h2)
-      corrupt_outcome := fun h1 out₀ h2 => by
-        obtain ⟨j, hjC, hj⟩ := hs.corrupt_outcome h1 out₀ h2
-        exact ⟨j, hjC, (hkeep.1 j).trans hj⟩
-      delivered_iff := fun p hp => by rw [hkeep.1 p]; exact hs.delivered_iff p hp
-      decided_eq := fun p hp out h2 => hs.decided_eq p hp out ((hkeep.1 p).symm.trans h2) }
+  have hds := hs.ds
+  have hdec : ∀ p, res.1.decided t p = s.1.hybrid.decided t p := fun p => by
+    rcases eq_or_ne p i with rfl | hpi
+    · by_cases hfin : s.1.hybrid.nextRound p = t + 2
+      · rw [show res = (s.1.hybrid, s.1.syncSig) from
+          stepHonestParty_of_noop sender p t s.1.hybrid s.1.syncSig (by grind)]
+      · grind
+    · grind
+  have hstarted : 1 ≤ res.1.nextRound sender → 1 ≤ s.1.hybrid.nextRound sender := by
+    rcases eq_or_ne sender i with rfl | hsi <;> grind
+  exact ⟨.inr (.inl .ack), ({ hybrid := res.1, syncSig := res.2 }, s.2),
+    closeEval_real_stepParty_ideal sender t κ C i s _ (by simp [hi, hcomm]),
+    closeEval_sim_pure sender t κ C (.inr (.inl (.stepParty i))) s _ _ (by
+      simp [dsSim, StateT.run, hi, hnot0, hnotF, res]),
+    { hs with
+      ds := hcomm ▸ hs.ds.stepHonestParty hi
+      honest_started := fun h1 h2 => hs.honest_started h1 (hstarted h2)
+      corrupt_outcome := fun h1 out₀ h2 =>
+        let ⟨j, hjC, hj⟩ := hs.corrupt_outcome h1 out₀ h2
+        ⟨j, hjC, (hdec j).trans hj⟩
+      delivered_iff := fun p hp => (hs.delivered_iff p hp).trans (by rw [hdec p])
+      decided_eq := fun p hp out h2 => hs.decided_eq p hp out ((hdec p).symm.trans h2) }⟩
 
 private theorem ideal_step_syncSig (sender : Fin n) (t κ : ℕ) (C : Finset (Fin n))
     (subQ : RoutedNetQ n (SyncSigIn n M) (SyncSigBackQ n M))
     (s : DSSimState n M × BroadcastState n M) (hs : IdealInv sender t C s) :
     StepCoupled sender t κ C (.inr (.inr (.inr subQ))) s := by
   set res := s.1.syncSig.stepRouted sender (t + 1) C subQ
-  refine ⟨.inr (.inr res.1), ({ s.1 with syncSig := res.2 }, s.2),
+  exact ⟨.inr (.inr res.1), ({ s.1 with syncSig := res.2 }, s.2),
     closeEval_real_syncSig sender t κ C subQ (realOfIdeal s).1 s.1.syncSig,
     closeEval_sim_pure sender t κ C (.inr (.inr subQ)) s _ _ rfl,
     { hs with ds := hs.ds.stepRouted subQ }⟩
@@ -593,42 +558,40 @@ theorem eval_exec_dolevStrong_eq_ideal (sender : Fin n) (t : ℕ) (C : Finset (F
   refine eval_run_eq_of_det_map (corruptRouter C (dsProtocol n sender t M κ C))
     (execMachine (fbc n sender M).toProtocol (dsSim n sender t M) κ C)
     (IdealInv sender t C) realOfIdeal ?_ ?_ (Z κ z)
-  · refine ⟨({ syncSig := { corrupt := C } }, { senderCorrupt := decide (sender ∈ C) }),
-      ?_, ?_, ?_⟩
-    · simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, dsSim, fbc,
-        corruptRouter, IdealFunctionality.toProtocol, pure_bind, ProbComp.eval_pure]
-    · simp only [corruptRouter, dsProtocol, compose, Machine.comp, hybridWrap, dsHybrid, fsyncSig,
-        IdealFunctionality.toProtocol, pure_bind, ProbComp.eval_pure, realOfIdeal]
-    · refine {
-        ds := DSInv.init sender t C
-        corrupt := rfl
-        honest_outcome := fun _ _ h => by cases h
-        honest_started := fun _ h => by dsimp only at h; omega
-        corrupt_outcome := fun _ _ h => by cases h
-        delivered_iff := fun _ _ => by simp [DSHybridState.decided]
-        decided_eq := fun _ _ _ h => by simp [DSHybridState.decided] at h }
+  · exact ⟨({ syncSig := { corrupt := C } }, { senderCorrupt := decide (sender ∈ C) }),
+      by simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, dsSim, fbc,
+        corruptRouter, IdealFunctionality.toProtocol, pure_bind, ProbComp.eval_pure],
+      by simp only [corruptRouter, dsProtocol, compose, Machine.comp, hybridWrap, dsHybrid,
+        fsyncSig, IdealFunctionality.toProtocol, pure_bind, ProbComp.eval_pure, realOfIdeal],
+      { ds := DSInv.init sender t C, corrupt := rfl
+        honest_outcome := fun _ _ h => nomatch h
+        honest_started := fun _ h => absurd h (Nat.not_succ_le_zero _)
+        corrupt_outcome := fun _ _ h => nomatch h
+        delivered_iff := fun _ _ => by grind
+        decided_eq := fun _ _ _ _ => by grind }⟩
   · intro q s hs
     rcases q with ⟨i, x⟩ | ⟨i, x⟩ | qNet | subQ
     · by_cases hi : i ∈ C
-      · refine ⟨none, s, ?_, ?_, hs⟩
-        · erw [closeEval_real_party sender t κ C i x]; simp only [hi, ↓reduceIte]; rfl
-        · erw [execMachine_handle_inl_of_mem _ _ _ _ hi]; exact Machine.closeEval_pure _
-      · exact ideal_step_party sender t κ C hi x s hs
+      · exact ⟨none, s,
+          closeEval_real_party_ideal sender t κ C i x s s none (by simp [hi]),
+          by uc_norm [execMachine_handle_inl_of_mem _ _ _ _ hi], hs⟩
+      · cases x with
+        | broadcast m => exact ideal_step_party_broadcast sender t κ C hi m s hs
+        | poll => exact ideal_step_party_poll sender t κ C hi s hs
     · exact ⟨.inl none, s, closeEval_real_routed_party sender t κ C i x _ _,
         closeEval_sim_pure sender t κ C (.inl (i, x)) s _ _ rfl, hs⟩
-    · cases qNet with
-      | stepParty i =>
-        by_cases hi : i ∈ C
-        · refine ⟨.inr (.inl .ack), s, ?_,
-            closeEval_sim_pure sender t κ C (.inr (.inl (.stepParty i))) s _ _ ?_, hs⟩
-          · erw [closeEval_real_stepParty sender t κ C i]; simp only [hi, ↓reduceIte]; rfl
-          · dsimp only [dsSim, StateT.run]; simp only [hi, ↓reduceIte]
-        · by_cases h0 : s.1.syncSig.currentRound = 0 ∧ s.1.hybrid.nextRound i = 0 ∧ i = sender
-          · obtain ⟨hr0, hnr, his⟩ := h0; subst his
-            exact ideal_step_sender_round0 i t κ C hi s hs hr0 hnr
-          · by_cases hF : s.1.syncSig.currentRound = t + 1 ∧ s.1.hybrid.nextRound i = t + 1
-            · exact ideal_step_final sender t κ C hC hi s hs hF.1 hF.2
-            · exact ideal_step_other sender t κ C hi s hs h0 hF
+    · rcases qNet with ⟨i⟩
+      by_cases hi : i ∈ C
+      · exact ⟨.inr (.inl .ack), s,
+          closeEval_real_stepParty_ideal sender t κ C i s s (by simp [hi]),
+          closeEval_sim_pure sender t κ C (.inr (.inl (.stepParty i))) s _ _
+            (by simp [dsSim, StateT.run, hi]), hs⟩
+      · by_cases h0 : s.1.syncSig.currentRound = 0 ∧ s.1.hybrid.nextRound i = 0 ∧ i = sender
+        · obtain ⟨hr0, hnr, rfl⟩ := h0
+          exact ideal_step_sender_round0 i t κ C hi s hs hr0 hnr
+        · by_cases hF : s.1.syncSig.currentRound = t + 1 ∧ s.1.hybrid.nextRound i = t + 1
+          · exact ideal_step_final sender t κ C hC hi s hs hF.1 hF.2
+          · exact ideal_step_other sender t κ C hi s hs h0 hF
     · exact ideal_step_syncSig sender t κ C subQ s hs
 
 /-- Every subset of `Fin n` either has cardinality at most `n - 1` or equals `Finset.univ`. -/
@@ -636,10 +599,9 @@ theorem card_le_pred_or_eq_univ (C : Finset (Fin n)) :
     C.card ≤ n - 1 ∨ C = Finset.univ := by
   by_cases hu : C = Finset.univ
   · exact Or.inr hu
-  · left
-    have hlt : C.card < (Finset.univ : Finset (Fin n)).card :=
-      Finset.card_lt_card (Finset.ssubset_iff_subset_ne.mpr ⟨Finset.subset_univ C, hu⟩)
-    rw [Finset.card_univ, Fintype.card_fin] at hlt; omega
+  · have hlt := Finset.card_lt_card (Finset.ssubset_iff_subset_ne.mpr ⟨Finset.subset_univ C, hu⟩)
+    rw [Finset.card_univ, Fintype.card_fin] at hlt
+    exact Or.inl (Nat.le_sub_one_of_lt hlt)
 
 /-- Unrestricted dishonest-majority dummy-adversary emulation (`t = n - 1`) for the uncapped
 `fsyncSig`-hybrid UC adaptation after `[DolevStrong1983]` §4, Theorem 3 (`#8377`, `#6043`):
