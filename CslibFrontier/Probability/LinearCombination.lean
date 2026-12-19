@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Probability.Uniform
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.TotalProbability
 
 /-!
 # Uniform random linear combinations over finite fields
@@ -25,6 +27,8 @@ supports polynomial-evaluation batching, Ligero row consistency and VOLE constra
 
 * `uniformOfFintype_map_linearComb`: a nonzero functional maps the uniform law to the uniform law.
 * `toOuterMeasure_uniform_linearComb_eq`: each field element has probability exactly `1 / |F|`.
+* `toOuterMeasure_uniform_linearBatch_le`: independent-weight batch soundness split
+  `|F|⁻¹ + (1 - |F|⁻¹) * ε` for any kernel bounded by `ε` on non-canceling weights.
 -/
 
 public section
@@ -85,6 +89,29 @@ theorem toOuterMeasure_uniform_linearComb_eq_zero [Field F] [Fintype F] {d : ι 
     (PMF.uniformOfFintype (ι → F)).toOuterMeasure {r | ∑ i, r i * d i = 0} =
       1 / (Fintype.card F : ℝ≥0∞) :=
   toOuterMeasure_uniform_linearComb_eq hd 0
+
+/-- **Independent-weight linear-combination batch soundness split**: if some coordinate of `coeff`
+is nonzero and `kernel r` reaches `event` with probability at most `ε` whenever
+`∑ i, r i * coeff i ≠ 0`, then under uniform `r : ι → F` the event occurs with probability at
+most `|F|⁻¹ + (1 - |F|⁻¹) * ε`. -/
+theorem toOuterMeasure_uniform_linearBatch_le [Field F] [Fintype F] {β : Type*}
+    (coeff : ι → F) (hfalse : ∃ i₀, coeff i₀ ≠ 0)
+    (kernel : (ι → F) → PMF β) (event : Set β) {ε : ℝ≥0∞}
+    (hnoncancel : ∀ r : ι → F, ∑ i, r i * coeff i ≠ 0 →
+      (kernel r).toOuterMeasure event ≤ ε) :
+    ((PMF.uniformOfFintype (ι → F)).bind kernel).toOuterMeasure event ≤
+      (Fintype.card F : ℝ≥0∞)⁻¹ + (1 - (Fintype.card F : ℝ≥0∞)⁻¹) * ε := by
+  obtain ⟨i₀, hi₀⟩ := hfalse
+  let cancel : Set (ι → F) := {r | ∑ i, r i * coeff i = 0}
+  have hcancel : (PMF.uniformOfFintype (ι → F)).toOuterMeasure cancel =
+      (Fintype.card F : ℝ≥0∞)⁻¹ := by
+    simpa only [cancel, one_div] using toOuterMeasure_uniform_linearComb_eq_zero (d := coeff) hi₀
+  have hcompl := PMF.toOuterMeasure_compl_le_one_sub
+    (PMF.uniformOfFintype (ι → F)) cancel hcancel.ge
+  refine (PMF.toOuterMeasure_bind_le_mul_add_mul (PMF.uniformOfFintype (ι → F)) kernel cancel event
+    (fun r _ _ => PMF.toOuterMeasure_le_one _ _) (fun r _ hr => hnoncancel r hr)).trans ?_
+  rw [hcancel, mul_one]
+  gcongr
 
 end LinearComb
 

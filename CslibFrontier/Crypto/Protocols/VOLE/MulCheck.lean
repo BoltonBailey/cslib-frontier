@@ -12,11 +12,8 @@ import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Probability.LinearCombination
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.PolynomialAgreement
-import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Algebra.Polynomial.Degree.SmallDegree
 import Mathlib.Algebra.Polynomial.OfFn
 
 /-!
@@ -233,38 +230,11 @@ theorem toOuterMeasure_voleMulCheck_batch_le
       return decide (∑ i, r i * ((x i * delta + v_x i) * (y i * delta + v_y i) -
         (z i * delta + v_z i) * delta) = ab.1 * delta + ab.2)).toOuterMeasure {true} ≤
       (Fintype.card F : ℝ≥0∞)⁻¹ +
-        (1 - (Fintype.card F : ℝ≥0∞)⁻¹) * (2 / (Fintype.card F : ℝ≥0∞)) := by
-  classical
-  let cancel : Set (ι → F) := {r | ∑ i, r i * (x i * y i - z i) = 0}
-  let kernel (r : ι → F) : PMF Bool := do
-    let ab ← reply r
-    let delta ← PMF.uniformOfFintype F
-    return decide (∑ i, r i * ((x i * delta + v_x i) * (y i * delta + v_y i) -
-      (z i * delta + v_z i) * delta) = ab.1 * delta + ab.2)
-  obtain ⟨i, hi⟩ := hfalse
-  have hcancel : (PMF.uniformOfFintype (ι → F)).toOuterMeasure cancel =
-      (Fintype.card F : ℝ≥0∞)⁻¹ := by
-    simpa only [one_div] using toOuterMeasure_uniform_linearComb_eq_zero
-      (d := fun j => x j * y j - z j) (i₀ := i) (sub_ne_zero.mpr hi)
-  have hcompl := PMF.toOuterMeasure_compl_le_one_sub _ cancel hcancel.ge
-  change ((PMF.uniformOfFintype (ι → F)).bind kernel).toOuterMeasure {true} ≤ _
-  rw [PMF.toOuterMeasure_bind_apply]
-  calc
-    ∑' r, PMF.uniformOfFintype (ι → F) r * (kernel r).toOuterMeasure {true}
-      ≤ ∑' r, PMF.uniformOfFintype (ι → F) r *
-          (if r ∈ cancel then 1 else 2 / (Fintype.card F : ℝ≥0∞)) := by
-        refine tsum_le_tsum fun r => mul_le_mul_of_nonneg_left ?_ zero_le
-        split_ifs with hr
-        · exact PMF.toOuterMeasure_le_one _ _
-        · exact reply_key_le r x y z v_x v_y v_z (reply r) hr
-    _ = (PMF.uniformOfFintype (ι → F)).toOuterMeasure cancel +
-        (PMF.uniformOfFintype (ι → F)).toOuterMeasure cancelᶜ *
-          (2 / (Fintype.card F : ℝ≥0∞)) := by
-        simp only [PMF.toOuterMeasure_apply, ← ENNReal.tsum_mul_right, ← tsum_add]
-        exact tsum_congr fun r => by by_cases hr : r ∈ cancel <;> simp [hr]
-    _ ≤ _ := by
-      rw [hcancel]
-      gcongr
+        (1 - (Fintype.card F : ℝ≥0∞)⁻¹) * (2 / (Fintype.card F : ℝ≥0∞)) :=
+  let ⟨i, hi⟩ := hfalse
+  toOuterMeasure_uniform_linearBatch_le (fun j => x j * y j - z j)
+    ⟨i, sub_ne_zero.mpr hi⟩ _ {true} fun r hr =>
+      reply_key_le r x y z v_x v_y v_z (reply r) hr
 
 /-- An arbitrary randomized sender fixes all wire values and masks before the public weights.
 Its randomized reply may depend on the entire sender state and those weights, but the hidden

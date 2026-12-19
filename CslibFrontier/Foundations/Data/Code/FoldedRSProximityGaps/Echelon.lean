@@ -61,33 +61,6 @@ theorem isCoprime_X_sub_C_of_ne {F : Type*} [Field F] {a b : F} (h : a ≠ b) :
         simp only [map_neg, map_sub]; ring
     _ = 1 := by rw [← map_mul, inv_mul_cancel₀ hba, map_one]
 
-/-- Product degree and top-coefficient formula when each factor has `natDegree ≤ e i`. -/
-theorem natDegree_prod_le_and_coeff_sum {F ι : Type*} [CommRing F]
-    (s : Finset ι) (p : ι → F[X]) (e : ι → ℕ) (hdeg : ∀ i ∈ s, (p i).natDegree ≤ e i) :
-    (∏ i ∈ s, p i).natDegree ≤ ∑ i ∈ s, e i ∧
-      (∏ i ∈ s, p i).coeff (∑ i ∈ s, e i) = ∏ i ∈ s, (p i).coeff (e i) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | @insert a s ha ih =>
-    have hdeg_a : (p a).natDegree ≤ e a := hdeg a (mem_insert_self a s)
-    obtain ⟨ih_deg, ih_coeff⟩ := ih fun i hi => hdeg i (mem_insert_of_mem hi)
-    rw [prod_insert ha, sum_insert ha, prod_insert ha]
-    refine ⟨Polynomial.natDegree_mul_le.trans (Nat.add_le_add hdeg_a ih_deg), ?_⟩
-    rw [Polynomial.coeff_mul, Finset.sum_eq_single (e a, ∑ i ∈ s, e i)]
-    · rw [ih_coeff]
-    · intro x hx hne
-      rw [Finset.HasAntidiagonal.mem_antidiagonal] at hx
-      by_cases h1 : e a < x.fst
-      · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_le_of_lt hdeg_a h1), zero_mul]
-      · have h2 : ∑ i ∈ s, e i < x.snd := by
-          rcases x with ⟨x1, x2⟩
-          simp only [ne_eq, Prod.mk.injEq] at hne hx h1 ⊢
-          omega
-        rw [Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_le_of_lt ih_deg h2), mul_zero]
-    · intro hnot
-      exact False.elim (hnot (Finset.HasAntidiagonal.mem_antidiagonal.mpr rfl))
-
 /-- A product of `n` linear factors `X - C (f t)` is monic of `natDegree = n`. -/
 theorem monic_and_natDegree_prod_X_sub_C {R : Type*} [CommRing R] [Nontrivial R]
     (n : ℕ) (f : ℕ → R) :

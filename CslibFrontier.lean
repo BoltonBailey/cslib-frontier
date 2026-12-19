@@ -5631,6 +5631,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Hones
 public import CslibFrontier.Algorithms.Lean.Query.SumQuery
 public import CslibFrontier.Computability.Complexity.Problems.TMSAT
 public import CslibFrontier.Crypto.Computational.SIS.MR07Asymptotic
+public import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeCheck.Check
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TimeCutoff
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.Protocol
 public import CslibFrontier.Crypto.Computational.WatersIBE.Partition
@@ -7713,6 +7714,7 @@ public import CslibFrontier.Algorithms.Lean.Karger.Memory.Contract
 public import CslibFrontier.Crypto.Computational.RLWE.InspiRING.Pack
 public import CslibFrontier.Languages.Electrical.NetlistDecomposition.Facts
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.DegreeGap
+public import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeCheck.Grinding
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cuts.FinalTables
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Hardwire
 public import CslibFrontier.Crypto.Protocols.MPC.PSM.Concrete
@@ -12016,6 +12018,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.RandomOT
 public import CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Slowdown
 public import CslibFrontier.Crypto.Computational.PartiallyBlindSig.Security
+public import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeCheck.Algebra
 public import CslibFrontier.Algorithms.Lean.TSP.Christofides
 public import CslibFrontier.Crypto.Protocols.ObliviousRoutingPSI
 public import CslibFrontier.GameTheory.SocialChoice.RandomSocialChoice
@@ -12676,6 +12679,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWh
 public import CslibFrontier.Crypto.Computational.LWE.Module
 public import CslibFrontier.Computability.Probabilistic.DiscreteGaussian1D
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Simulation
+public import CslibFrontier.Crypto.Protocols.VOLE.HigherDegreeCheck.ACTV1RLC
 public import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.TFHEVariance
 public import CslibFrontier.Algorithms.Recursion.StackScheme
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.ZeroKnowledgeConcrete

@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
 public import Mathlib.Algebra.CharP.Defs
 public import Mathlib.Data.Nat.Prime.Defs
 
+import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Echelon
 import Mathlib.Algebra.CharP.Basic
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
@@ -206,7 +207,7 @@ theorem hasse_wronskian_nullity_bound {F : Type*} [Field F] {s k d : ℕ}
         simp only [hasseWronskianMat, Matrix.of_apply, Polynomial.hasseDeriv_coeff]
         have hgt : (v u).natDegree < m + (π u : ℕ) := by rw [hv_deg u]; omega
         rw [Polynomial.coeff_eq_zero_of_natDegree_lt hgt, mul_zero]
-      have hprod := natDegree_prod_le_and_coeff_sum Finset.univ
+      have hprod := Cslib.ForMathlib.Polynomial.natDegree_prod_le_and_coeff_sum Finset.univ
         (fun u : Fin d => hasseWronskianMat v (π u) u) (fun u => e u - (π u : ℕ)) hdeg_entry
       rw [hsum_sub] at hprod
       refine ⟨hprod.left, ?_⟩
