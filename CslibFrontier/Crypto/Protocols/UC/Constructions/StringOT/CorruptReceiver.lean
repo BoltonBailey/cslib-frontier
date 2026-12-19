@@ -39,7 +39,7 @@ namespace Cslib.Crypto.Protocols.UC.StringOT
 open Cslib.BitString
 open Cslib.BitString.LinearHash
 open Cslib.Probability
-open scoped ENNReal
+open scoped ENNReal Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.StringOT
 
 private structure InvCorruptRecv (l M : ℕ)
     (sS : StringOTSimState (2 * l + M)) (sF : FixedLenOTState) : Prop where
@@ -94,22 +94,20 @@ private def realStateCR {N : ℕ} (sS : StringOTSimState N) (sF : FixedLenOTStat
        { sS.sub sid with senderMsgs := masks.map fun p => ⟨p.1 ⟨sid, h⟩, p.2 ⟨sid, h⟩⟩ }
      else sS.sub sid)
 
+private noncomputable def fibLawCR (l M : ℕ) (b : Bool) (msgs : OTMessages (List Bool))
+    (c : StringOTCipher) (sS : StringOTSimState (2 * l + M)) : PMF (BitString (2 * l + M)) :=
+  let F := fibSet (branchMat b l M (block (ofList (l * M) (c.seed b))))
+    (sS.rev b) (sS.val b) (ofList l (c.ct b) + ofList l (msgs.select b))
+  if hF : F.Nonempty then PMF.uniformOfFinset F hF else PMF.pure 0
+
 private noncomputable def branchLawCR (l M : ℕ) (b : Bool) (msgs : OTMessages (List Bool))
     (sS : StringOTSimState (2 * l + M)) : PMF (BitString (2 * l + M)) :=
   match sS.sentCipher with
   | none => PMF.uniformOfFinset (affSet (sS.rev b) (sS.val b)) (affSet_nonempty _ _)
   | some c =>
     match sS.extracted with
-    | some (b0, r_ext) =>
-      if b = b0 then PMF.pure r_ext
-      else
-        let F := fibSet (branchMat b l M (block (ofList (l * M) (c.seed b))))
-          (sS.rev b) (sS.val b) (ofList l (c.ct b) + ofList l (msgs.select b))
-        if hF : F.Nonempty then PMF.uniformOfFinset F hF else PMF.pure 0
-    | none =>
-      let F := fibSet (branchMat b l M (block (ofList (l * M) (c.seed b))))
-        (sS.rev b) (sS.val b) (ofList l (c.ct b) + ofList l (msgs.select b))
-      if hF : F.Nonempty then PMF.uniformOfFinset F hF else PMF.pure 0
+    | some (b0, r_ext) => if b = b0 then PMF.pure r_ext else fibLawCR l M b msgs c sS
+    | none => fibLawCR l M b msgs c sS
 
 private noncomputable def maskLawCR (l M : ℕ) (msgs : OTMessages (List Bool))
     (sS : StringOTSimState (2 * l + M)) : PMF (BitString (2 * l + M) × BitString (2 * l + M)) :=
@@ -134,20 +132,35 @@ private def setBitCR {N : ℕ} (sS : StringOTSimState N) (b : Bool) (sid : ℕ) 
     { st1.sub sid with senderMsgs := some ⟨bit, bit⟩, delivered := true }
   { st1 with sub := Function.update st1.sub sid prev' }
 
-private theorem setBitCR_sentCipher {N : ℕ} (sS : StringOTSimState N) (b : Bool)
-    (sid : ℕ) (hlt : sid < N) (bit : Bool) :
+@[local simp, local grind =] private theorem setBitCR_sentCipher {N : ℕ} (sS : StringOTSimState N)
+    (b : Bool) (sid : ℕ) (hlt : sid < N) (bit : Bool) :
     (setBitCR sS b sid hlt bit).sentCipher = sS.sentCipher := by
-  cases b <;> rfl
+  simp [setBitCR]
 
-private theorem setBitCR_extracted {N : ℕ} (sS : StringOTSimState N) (b : Bool)
-    (sid : ℕ) (hlt : sid < N) (bit : Bool) :
+@[local simp, local grind =] private theorem setBitCR_extracted {N : ℕ} (sS : StringOTSimState N)
+    (b : Bool) (sid : ℕ) (hlt : sid < N) (bit : Bool) :
     (setBitCR sS b sid hlt bit).extracted = sS.extracted := by
+  simp [setBitCR]
+
+@[local simp, local grind =] private theorem setBitCR_rev_self {N : ℕ} (sS : StringOTSimState N)
+    (b : Bool) (sid : ℕ) (hlt : sid < N) (bit : Bool) :
+    (setBitCR sS b sid hlt bit).rev b = insert ⟨sid, hlt⟩ (sS.rev b) := by
   cases b <;> rfl
 
-private theorem setBitCR_with_extracted {N : ℕ} (sS : StringOTSimState N) (b : Bool)
+@[local simp, local grind =] private theorem setBitCR_val_self {N : ℕ} (sS : StringOTSimState N)
+    (b : Bool) (sid : ℕ) (hlt : sid < N) (bit : Bool) :
+    (setBitCR sS b sid hlt bit).val b = Function.update (sS.val b) ⟨sid, hlt⟩ bit := by
+  cases b <;> rfl
+
+@[local simp] private theorem setBitCR_with_extracted {N : ℕ} (sS : StringOTSimState N) (b : Bool)
     (sid : ℕ) (hlt : sid < N) (bit : Bool) :
     { setBitCR sS b sid hlt bit with extracted := sS.extracted } = setBitCR sS b sid hlt bit := by
   cases b <;> cases sS <;> rfl
+
+private theorem branchLawCR_other_setBitCR {l M : ℕ} {msgs : OTMessages (List Bool)}
+    (sS : StringOTSimState (2 * l + M)) (b : Bool) (sid : ℕ) (hlt : sid < 2 * l + M) (bit : Bool) :
+    branchLawCR l M (!b) msgs (setBitCR sS b sid hlt bit) = branchLawCR l M (!b) msgs sS := by
+  cases b <;> rfl
 
 private def StepCR (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (q : StringOTExecQ)
     (sS : StringOTSimState (stringOTCount len κ)) (sF : FixedLenOTState) : Prop :=
@@ -177,8 +190,7 @@ private theorem stepCR_pure {len : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} 
     StepCR len κ C q sS sF := by
   refine ⟨?_, fun r' sS'' sF'' hy => ?_⟩
   · rw [hideal, PMF.pure_bind]
-    unfold kernelCR
-    dsimp only
+    dsimp only [kernelCR]
     rw [hsm]
     cases h : sF.ot.senderMsgs with
     | none =>
@@ -188,10 +200,8 @@ private theorem stepCR_pure {len : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} 
       dsimp only
       rw [hlaw msgs h, PMF.bind_map, PMF.map_comp]
       exact Probability.PMF.bind_congr_on_support _ _ _ fun p hp => hsome msgs p h hp
-  · rw [hideal, PMF.mem_support_pure_iff] at hy
-    rcases Prod.mk.inj hy with ⟨_, hs⟩
-    rcases Prod.mk.inj hs with ⟨hss, hsf⟩
-    rw [hss, hsf]
+  · simp only [hideal, PMF.mem_support_pure_iff, Prod.mk.injEq] at hy
+    obtain ⟨_, rfl, rfl⟩ := hy
     exact ⟨hI', hbud⟩
 
 private theorem stepCR_pure_all {len : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {q : StringOTExecQ}
@@ -214,7 +224,7 @@ private theorem branchLawCR_none {l M : ℕ} {b : Bool} {msgs : OTMessages (List
     {sS : StringOTSimState (2 * l + M)} (hsc : sS.sentCipher = none) :
     branchLawCR l M b msgs sS =
       PMF.uniformOfFinset (affSet (sS.rev b) (sS.val b)) (affSet_nonempty _ _) := by
-  unfold branchLawCR
+  dsimp only [branchLawCR]
   rw [hsc]
 
 private theorem branchLawCR_eq_fibSet_of_surj {l M : ℕ} {b : Bool} {msgs : OTMessages (List Bool)}
@@ -227,17 +237,14 @@ private theorem branchLawCR_eq_fibSet_of_surj {l M : ℕ} {b : Bool} {msgs : OTM
         (fibSet (branchMat b l M (block (ofList (l * M) (c.seed b))))
           (sS.rev b) (sS.val b) (ofList l (c.ct b) + ofList l (msgs.select b)))
         (fibSet_nonempty hsurj _ _) := by
-  unfold branchLawCR
+  dsimp only [branchLawCR]
   rw [hsc]
   cases hext : sS.extracted with
-  | none =>
-    dsimp only
-    rw [dite_eq_left (fibSet_nonempty hsurj _ _)]
+  | none => exact dite_eq_left (fibSet_nonempty hsurj _ _)
   | some p =>
     rcases p with ⟨b0, r_ext⟩
     have hne : b ≠ b0 := fun h => hnoExt r_ext (h ▸ hext)
-    simp only [hne, ↓reduceIte]
-    rw [dite_eq_left (fibSet_nonempty hsurj _ _)]
+    simp only [hne, ↓reduceIte, fibLawCR, dite_eq_left (fibSet_nonempty hsurj _ _)]
 
 private theorem maskLawCR_bind_symm {l M : ℕ} {msgs : OTMessages (List Bool)}
     {sS : StringOTSimState (2 * l + M)} (b : Bool) {β : Type}
@@ -269,12 +276,10 @@ private theorem mem_support_branchLawCR_agree {l M : ℕ} {b : Bool}
     | none =>
       rw [hext] at hsurj
       have hsb : IsSurjOn (branchMat b l M (block (ofList (l * M) (c.seed b)))) (sS.rev b) := by
-        cases b
-        · exact hsurj.1
-        · exact hsurj.2
+        cases b <;> [exact hsurj.1; exact hsurj.2]
       rw [branchLawCR_eq_fibSet_of_surj hsc (fun _ h => by simp [hext] at h) hsb,
         PMF.mem_support_uniformOfFinset_iff] at hr
-      exact (Finset.mem_filter.mp (Finset.mem_filter.mp hr).1).2 i hi
+      exact (mem_fibSet.mp hr).1 i hi
     | some p =>
       rcases p with ⟨b0, r_ext⟩
       rw [hext] at hsurj
@@ -285,14 +290,14 @@ private theorem mem_support_branchLawCR_agree {l M : ℕ} {b : Bool}
           simp [branchLawCR, hsc, hext]
         rw [hpure, PMF.mem_support_pure_iff] at hr
         subst hr
-        exact (Finset.mem_filter.mp (Finset.mem_filter.mp hmem).1).2 i hi
+        exact (mem_fibSet.mp hmem).1 i hi
       · have hnot : b = !b0 := by cases b <;> cases b0 <;> simp_all
         rw [hnot] at hr hi ⊢
         rw [branchLawCR_eq_fibSet_of_surj (b := !b0) hsc
           (fun _ h => (by cases b0 <;> decide : b0 ≠ !b0)
             (congrArg Prod.fst (Option.some.inj (hext.symm.trans h)))) hso,
           PMF.mem_support_uniformOfFinset_iff] at hr
-        exact (Finset.mem_filter.mp (Finset.mem_filter.mp hr).1).2 i hi
+        exact (mem_fibSet.mp hr).1 i hi
 
 private theorem step_corruptRecv_party0 (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (x : OTInput (List Bool))
@@ -332,8 +337,8 @@ private theorem step_corruptRecv_sub_in (len : ℕ → ℕ) (κ : ℕ) {C : Fins
     StepCR len κ C (.inr (.inr (.sub sid (.inl (i, x))))) sS sF := by
   rcases (show i = 0 ∨ i = 1 by fin_cases i <;> simp) with rfl | rfl
   · exact stepCR_pure_all (.inr (.inr (.inl none))) sS sF
-      (by simp [idealStep_inr, stringOTSim, h0, ProbOracleComp.runWith_pure])
-      (fun _ => by simp [realStep_sub, routedPure_inl, h0, Function.update_eq_self]) hI
+      (idealStep_sub_in_of_notMem len κ sid h0 x sS sF)
+      (fun _ => realStep_sub_in_of_notMem len κ sid h0 x _) hI
   · let sub' := Function.update sS.sub sid (fotBoolInput 1 x (sS.sub sid)).2
     have hsmEq := update_sub_field_eq OTState.senderMsgs sS.sub sid _
       (fotBoolInput_senderMsgs_of_one x _)
@@ -387,8 +392,7 @@ private theorem step_corruptRecv_sub_in (len : ℕ → ℕ) (κ : ℕ) {C : Fins
                 have hmem : ⟨sid, hlt⟩ ∈ sS.rev b := (hI.rev_mem b ⟨sid, hlt⟩).mpr ⟨hdel, hb⟩
                 have hval := hI.rev_val b ⟨sid, hlt⟩ hmem
                 simp only [maskLawCR, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hp
-                obtain ⟨r0, hr0, r1, hr1, heq⟩ := hp
-                rcases Prod.mk.inj heq with ⟨rfl, rfl⟩
+                obtain ⟨r0, hr0, r1, hr1, rfl, rfl⟩ := hp
                 cases b <;>
                   simp [hb, hval, OTMessages.select,
                     mem_support_branchLawCR_agree hI hsm (by assumption) hmem]
@@ -398,30 +402,22 @@ private theorem step_corruptRecv_sub_in (len : ℕ → ℕ) (κ : ℕ) {C : Fins
       · simp only [realStateCR, hlt, ↓reduceDIte]
         congr 1
         refine Prod.ext rfl (Prod.ext rfl (funext fun j => ?_))
-        by_cases hj : j = sid
-        · subst hj
-          simp [hlt, sub']
-        · by_cases hltj : j < stringOTCount len κ <;> simp [hltj, sub', Function.update_of_ne hj]
+        by_cases hj : j = sid <;> by_cases hltj : j < stringOTCount len κ <;>
+          simp [hj, hlt, hltj, sub', Function.update_of_ne]
     exact stepCR_pure (.inr (.inr (.inl (fotBoolInput 1 x (sS.sub sid)).1)))
-      { sS with sub := sub' } sF
-      (by simp [idealStep_inr, stringOTSim, h1, ProbOracleComp.runWith_pure, sub'])
+      { sS with sub := sub' } sF (idealStep_sub_in_of_mem len κ sid h1 x sS sF)
       (fun h => hreal none (by simp only [h]))
-      (fun msgs p h hp => hreal (some p) (by
-        simp only [h]
-        exact ⟨p, rfl, hp⟩))
+      (fun msgs p h hp => hreal (some p) (by simpa only [h] using ⟨p, rfl, hp⟩))
       { hI with
         sub_ge_sm_none := fun j hj => by
           simpa only [sub', hsmEq, hdelEq] using hI.sub_ge_sm_none j hj
-        sub_not_both := fun j => by
-          simpa only [sub', hdelEq, habEq] using hI.sub_not_both j
+        sub_not_both := fun j => by simpa only [sub', hdelEq, habEq] using hI.sub_not_both j
         sub_del_imp := fun j hj => by
-          rw [show (sub' j.val).delivered = (sS.sub j.val).delivered from hdelEq j.val] at hj
-          obtain ⟨h1', h2'⟩ := hI.sub_del_imp j hj
+          obtain ⟨h1', h2'⟩ := hI.sub_del_imp j ((hdelEq j.val).symm.trans hj)
           exact ⟨h1', by rwa [hrcMono j.val h2']⟩
         rev_mem := fun b j => by
           have hrev : ({ sS with sub := sub' }).rev b = sS.rev b := by cases b <;> rfl
-          rw [hrev, hI.rev_mem,
-            show (sub' j.val).delivered = (sS.sub j.val).delivered from hdelEq j.val]
+          rw [hrev, hI.rev_mem, show (sub' j.val).delivered = _ from hdelEq j.val]
           exact ⟨fun ⟨hd, hc⟩ => ⟨hd, (hrcMono j.val (by simp [hc])).trans hc⟩,
             fun ⟨hd, hc⟩ => ⟨hd, (hrcMono j.val (hI.sub_del_imp j hd).2).symm.trans hc⟩⟩
         rev_val := fun b j hj => (hsmEq j.val).trans (hI.rev_val b j hj)
@@ -450,6 +446,22 @@ private theorem realStep_cr_deliver_active (len : ℕ → ℕ) (κ : ℕ) (C : F
         by_cases hltj : j < stringOTCount len κ <;> cases b <;>
           simp [realStateCR, setBitCR, StringOTSimState.recordRev, hltj, Function.update_of_ne hj]
 
+private theorem realStep_cr_deliver_symm (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (sid : ℕ) (hlt : sid < stringOTCount len κ)
+    {sS : StringOTSimState (stringOTCount len κ)} {sF sF' : FixedLenOTState}
+    (hna : (sS.sub sid).aborted = false) {b : Bool} (hrc : (sS.sub sid).receiverChoice = some b)
+    (hsm' : sF'.ot.senderMsgs = sF.ot.senderMsgs)
+    (ext' : Option (Bool × BitString (stringOTCount len κ)))
+    (rb ro : BitString (stringOTCount len κ)) :
+    realStep len κ C (.inr (.inr (.sub sid (.inr .deliver))))
+        (realStateCR sS sF (some (if b then (ro, rb) else (rb, ro)))) =
+      PMF.pure (.inr (.inr (.inr .ack)),
+        realStateCR { setBitCR sS b sid hlt (rb ⟨sid, hlt⟩) with extracted := ext' } sF'
+          (some (if b then (ro, rb) else (rb, ro)))) := by
+  have h := realStep_cr_deliver_active len κ C sid hlt hna hrc hsm' ext'
+    (if b then (ro, rb) else (rb, ro))
+  cases b <;> exact h
+
 private theorem invCorruptRecv_recordRev {l M : ℕ}
     {sS : StringOTSimState (2 * l + M)} {sF : FixedLenOTState}
     (hI : InvCorruptRecv l M sS sF) (sid : ℕ) (hlt : sid < 2 * l + M)
@@ -473,28 +485,21 @@ private theorem invCorruptRecv_recordRev {l M : ℕ}
         r_ext ∈ fibSet (branchMat b0 l M (block (ofList (l * M) (c.seed b0))))
           (st1.rev b0) (st1.val b0) (ofList l (c.ct b0) + ofList l (msgs.select b0))) :
     InvCorruptRecv l M { setBitCR sS b sid hlt bit with extracted := ext' } sF' := by
-  have hsubEq : (sS.recordRev b ⟨sid, hlt⟩ bit).sub = sS.sub := by cases b <;> rfl
-  have hscEq : (sS.recordRev b ⟨sid, hlt⟩ bit).sentCipher = sS.sentCipher := by cases b <;> rfl
-  have hidx0 : ⟨sid, hlt⟩ ∉ sS.rev0 := by
-    rw [show sS.rev0 = sS.rev false from rfl, hI.rev_mem]
-    simp [hnd]
-  have hidx1 : ⟨sid, hlt⟩ ∉ sS.rev1 := by
-    rw [show sS.rev1 = sS.rev true from rfl, hI.rev_mem]
-    simp [hnd]
+  have hidx (b' : Bool) : ⟨sid, hlt⟩ ∉ sS.rev b' := by simp [hI.rev_mem, hnd]
   refine
     { msgLen_eq := hml, idealAb_false := habF
       sub_ge_sm_none := fun j hj => by
         have hne : j ≠ sid := by omega
-        simp only [setBitCR, hsubEq]
+        simp only [setBitCR, StringOTSimState.recordRev_sub]
         update_simp using hI.sub_ge_sm_none j hj
       sub_not_both := fun j => by
-        simp only [setBitCR, hsubEq]
+        simp only [setBitCR, StringOTSimState.recordRev_sub]
         by_cases hj : j.val = sid
         · update_simp
           simp [hna]
         · update_simp using hI.sub_not_both j
       sub_del_imp := fun j hj => by
-        simp only [setBitCR, hsubEq] at hj ⊢
+        simp only [setBitCR, StringOTSimState.recordRev_sub] at hj ⊢
         by_cases heq : j.val = sid
         · update_simp
           simp [hsm', hrc]
@@ -502,52 +507,42 @@ private theorem invCorruptRecv_recordRev {l M : ℕ}
           exact ⟨by simp [hsm'], (hI.sub_del_imp j hj).2⟩
       rev_mem := fun b' j => by
         by_cases heq : j.val = sid
-        · have hj : j = ⟨sid, hlt⟩ := Fin.ext heq
-          subst hj
-          cases b <;> cases b' <;>
-            simp [setBitCR, StringOTSimState.recordRev, StringOTSimState.rev, hrc, hidx0, hidx1]
+        · obtain rfl : j = ⟨sid, hlt⟩ := Fin.ext heq
+          have h0 : ⟨sid, hlt⟩ ∉ sS.rev0 := by simpa using hidx false
+          have h1 : ⟨sid, hlt⟩ ∉ sS.rev1 := by simpa using hidx true
+          cases b <;> cases b' <;> simp [setBitCR, StringOTSimState.recordRev, hrc, h0, h1]
         · have hne : j ≠ ⟨sid, hlt⟩ := fun h => heq (congrArg Fin.val h)
-          have hmem0 := hI.rev_mem false j
-          have hmem1 := hI.rev_mem true j
-          simp only [StringOTSimState.rev, Bool.false_eq_true, ↓reduceIte] at hmem0 hmem1
+          have hm := hI.rev_mem b' j
           cases b <;> cases b' <;>
-            (simp only [setBitCR, StringOTSimState.recordRev, StringOTSimState.rev,
-              Bool.false_eq_true, ↓reduceIte, Finset.mem_insert, hne, false_or, hmem0, hmem1]
-             update_simp
-             exact Iff.rfl)
+            simpa [setBitCR, StringOTSimState.recordRev, hne, Function.update_of_ne heq] using hm
       rev_val := fun b' j hj => by
         by_cases heq : j.val = sid
-        · have hj' : j = ⟨sid, hlt⟩ := Fin.ext heq
-          subst hj'
-          cases b <;> cases b' <;>
-            simp_all [setBitCR, StringOTSimState.recordRev, StringOTSimState.rev,
-              StringOTSimState.val]
+        · obtain rfl : j = ⟨sid, hlt⟩ := Fin.ext heq
+          have h0 : ⟨sid, hlt⟩ ∉ sS.rev0 := by simpa using hidx false
+          have h1 : ⟨sid, hlt⟩ ∉ sS.rev1 := by simpa using hidx true
+          cases b <;> cases b' <;> simp_all [setBitCR, StringOTSimState.recordRev]
         · have hne : j ≠ ⟨sid, hlt⟩ := fun h => heq (congrArg Fin.val h)
+          have hv := hI.rev_val b' j
           cases b <;> cases b' <;>
-            simp only [setBitCR, StringOTSimState.recordRev, StringOTSimState.rev,
-              StringOTSimState.val, Bool.false_eq_true, ↓reduceIte, Finset.mem_insert, hne,
-              false_or] at hj ⊢
-          · update_simp using hI.rev_val false j hj
-          · update_simp using hI.rev_val true j hj
-          · update_simp using hI.rev_val false j hj
-          · update_simp using hI.rev_val true j hj
+            (simp only [setBitCR, StringOTSimState.recordRev, StringOTSimState.rev_false,
+              StringOTSimState.rev_true, StringOTSimState.val_false, StringOTSimState.val_true,
+              Bool.false_eq_true, ↓reduceIte, Finset.mem_insert, hne, false_or] at hj hv ⊢
+             update_simp using hv hj)
       sub_not_del_sm_none := fun j hj => by
-        simp only [setBitCR, hsubEq] at hj ⊢
+        simp only [setBitCR, StringOTSimState.recordRev_sub] at hj ⊢
         by_cases heq : j.val = sid
         · update_simp at hj
           simp at hj
         · update_simp at hj ⊢
           exact hI.sub_not_del_sm_none j hj
       cipher_imp := fun _ => by simp [hsm']
-      no_cipher_ext := fun hc => hnoC (hscEq.symm.trans hc)
+      no_cipher_ext := fun hc => hnoC (by simpa [setBitCR] using hc)
       ext_none_rc := hextRc
-      cipher_good := fun c hc => hI.cipher_good c (hscEq.symm.trans hc)
+      cipher_good := fun c hc => hI.cipher_good c (by simpa [setBitCR] using hc)
       cipher_surj := fun c m hc hm => by
         cases Option.some.inj (hsm'.symm.trans hm)
-        have hs := hsurj' c (hscEq.symm.trans hc)
-        cases ext' with
-        | none => exact hs
-        | some p => exact hs }
+        have hs := hsurj' c (by simpa [setBitCR] using hc)
+        cases ext' <;> exact hs }
 
 private theorem step_corruptRecv_deliver_active_none (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∈ C) (sid : ℕ) (hlt : sid < stringOTCount len κ)
@@ -561,62 +556,44 @@ private theorem step_corruptRecv_deliver_active_none (len : ℕ → ℕ) (κ : �
   let l := len κ
   let M := stringOTHashInput len κ
   let idx : Fin (2 * l + M) := ⟨sid, hlt⟩
-  have hidx : idx ∉ sS.rev b := by
-    rw [hI.rev_mem]
-    simp [idx, hnd]
+  have hidx : idx ∉ sS.rev b := by simp [hI.rev_mem, idx, hnd]
   have hda : ((sS.sub sid).delivered || (sS.sub sid).aborted) = false := by simp [hnd, hna]
   have hideal : idealStep len κ C (.inr (.inr (.sub sid (.inr .deliver)))) (sS, sF) =
       (PMF.uniformOfFintype Bool).map fun bit =>
         (.inr (.inr (.inr .ack)), (setBitCR sS b sid hlt bit, sF)) := by
     rw [idealStep_inr]
     simp only [stringOTSim, simDeliverSub, hda, Bool.false_eq_true, ↓reduceIte,
-      hlt, ↓reduceDIte, h0, h1, simDeliverSubCorruptRecv, hrc, ProbOracleComp.runWith_bind,
-      runWith_queryIdealStatus, PMF.pure_bind, OTState.status, hsm, Option.isSome_some,
-      Bool.not_true, hsc, ProbOracleComp.runWith_sample, ProbComp.eval_uniform,
-      ProbOracleComp.runWith_pure, PMF.bind_bind, PMF.map, Function.comp_def, setBitCR]
+      hlt, ↓reduceDIte, h0, h1, simDeliverSubCorruptRecv, hrc, stringot_simps, OTState.status, hsm,
+      Option.isSome_some, Bool.not_true, hsc, PMF.map, setBitCR]
   refine ⟨?_, fun r sS' sF' hy => ?_⟩
   · rw [hideal]
-    unfold kernelCR
+    dsimp only [kernelCR]
     rw [hsm, PMF.bind_map, PMF.bind_map]
     simp only [Function.comp_def, hsm]
     rw [maskLawCR_bind_symm b, branchLawCR_none (l := l) (M := M) hsc,
       uniform_affSet_eq_bind_insert hidx (sS.val b), PMF.bind_bind]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun bit _ => ?_
-    rw [PMF.map_comp, PMF.map, maskLawCR_bind_symm b]
-    have hscB : (setBitCR sS b sid hlt bit).sentCipher = none := (setBitCR_sentCipher ..).trans hsc
-    rw [branchLawCR_none (l := l) (M := M) hscB]
-    have hrevB : (setBitCR sS b sid hlt bit).rev b = insert idx (sS.rev b) := by cases b <;> rfl
-    have hvalB : (setBitCR sS b sid hlt bit).val b = Function.update (sS.val b) idx bit := by
-      cases b <;> rfl
-    have hlawO : branchLawCR l M (!b) msgs (setBitCR sS b sid hlt bit) =
-        branchLawCR l M (!b) msgs sS := by
-      rw [branchLawCR_none hscB, branchLawCR_none hsc]
-      cases b <;> rfl
-    rw [hlawO]
-    simp only [hrevB, hvalB, Function.comp_def]
+    rw [PMF.map_comp, PMF.map, maskLawCR_bind_symm b, branchLawCR_other_setBitCR,
+      branchLawCR_none (l := l) (M := M) (sS := setBitCR sS b sid hlt bit) (by simp [hsc]),
+      branchLawCR_none (l := l) (M := M) (sS := sS) hsc]
+    simp only [setBitCR_rev_self, setBitCR_val_self, Function.comp_def]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun rb hrb => ?_
-    have hbit : rb idx = bit := by
-      rw [PMF.mem_support_uniformOfFinset_iff] at hrb
-      simpa [idx] using (Finset.mem_filter.mp hrb).2 idx (Finset.mem_insert_self idx _)
+    have hbit : rb ⟨sid, hlt⟩ = bit := by
+      simp only [PMF.mem_support_uniformOfFinset_iff, affSet, Finset.mem_filter,
+        Finset.mem_univ, true_and] at hrb
+      simpa [idx] using hrb idx (Finset.mem_insert_self idx _)
     refine Probability.PMF.bind_congr_on_support _ _ _ fun ro _ => ?_
-    have hreal := realStep_cr_deliver_active len κ C sid hlt (sF := sF) (sF' := sF) hna hrc rfl
-      sS.extracted (if b then (ro, rb) else (rb, ro))
-    have hsel : (if b then (if b then (ro, rb) else (rb, ro)).2 idx
-        else (if b then (ro, rb) else (rb, ro)).1 idx) = bit := by
-      cases b <;> simpa using hbit
-    rw [hsel, setBitCR_with_extracted] at hreal
-    exact hreal
-  · rw [hideal, PMF.mem_support_map_iff] at hy
-    obtain ⟨bit, _, heq⟩ := hy
-    rcases Prod.mk.inj heq with ⟨_, hs⟩
-    rcases Prod.mk.inj hs with ⟨hss, hsf⟩
-    rw [← hss, ← hsf]
+    simpa only [hbit, setBitCR_with_extracted] using
+      realStep_cr_deliver_symm len κ C sid hlt (sF := sF) (sF' := sF) hna hrc rfl sS.extracted
+        rb ro
+  · simp only [hideal, PMF.mem_support_map_iff, Prod.mk.injEq] at hy
+    obtain ⟨bit, _, _, rfl, rfl⟩ := hy
     have hnoC := hI.no_cipher_ext hsc
     have hpres := invCorruptRecv_recordRev hI sid hlt hnd hna hrc bit none sF
       hI.msgLen_eq hI.idealAb_false hsm (fun _ => ⟨rfl, hnoC.2⟩) (fun _ => hnoC.2)
       (fun c hc => by simp [hsc] at hc)
     rw [← hnoC.1, setBitCR_with_extracted] at hpres
-    exact ⟨hpres, by simp [budgetCR, hsc, setBitCR_sentCipher]⟩
+    exact ⟨hpres, by simp [budgetCR, hsc]⟩
 
 private theorem maskLawCR_fib_disintegrate {l M : ℕ} {b : Bool} {msgs : OTMessages (List Bool)}
     {sS : StringOTSimState (2 * l + M)} {c : StringOTCipher} {sid : ℕ} (hlt : sid < 2 * l + M)
@@ -635,44 +612,30 @@ private theorem maskLawCR_fib_disintegrate {l M : ℕ} {b : Bool} {msgs : OTMess
   have hlawB' (bit : Bool) : branchLawCR l M b msgs (setBitCR sS b sid hlt bit) =
       PMF.uniformOfFinset (fibSet A (insert idx (sS.rev b)) (Function.update (sS.val b) idx bit) y)
         (fibSet_nonempty hsurjIns _ _) := by
-    have hrev' : (setBitCR sS b sid hlt bit).rev b = insert idx (sS.rev b) := by cases b <;> rfl
-    have hval' : (setBitCR sS b sid hlt bit).val b = Function.update (sS.val b) idx bit := by
-      cases b <;> rfl
-    rw [branchLawCR_eq_fibSet_of_surj ((setBitCR_sentCipher ..).trans hsc)
-      (fun r => (setBitCR_extracted ..).symm ▸ hnoExt r) (hrev'.symm ▸ hsurjIns)]
-    simp only [hrev', hval', A, y]
-  have hlawO (bit : Bool) : branchLawCR l M (!b) msgs (setBitCR sS b sid hlt bit) =
-      branchLawCR l M (!b) msgs sS := by cases b <;> rfl
+    rw [branchLawCR_eq_fibSet_of_surj (c := c) (by simp [hsc]) (fun r => by simpa using hnoExt r)
+      (by simpa [A] using hsurjIns)]
+    simp only [setBitCR_rev_self, setBitCR_val_self, A, y]
+    rfl
   rw [maskLawCR_bind_symm b, branchLawCR_eq_fibSet_of_surj hsc hnoExt hsurj,
     uniform_fibSet_eq_bind_insert hidx hsurjIns (sS.val b) y, PMF.bind_bind]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun bit _ => ?_
-  rw [maskLawCR_bind_symm b, hlawB' bit, hlawO bit]
+  rw [maskLawCR_bind_symm b, hlawB' bit, branchLawCR_other_setBitCR]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun rb hrb => ?_
-  rw [PMF.mem_support_uniformOfFinset_iff] at hrb
-  have hbit : rb idx = bit := by
-    simpa [idx] using (Finset.mem_filter.mp (Finset.mem_filter.mp hrb).1).2 idx
-      (Finset.mem_insert_self ..)
+  rw [PMF.mem_support_uniformOfFinset_iff, mem_fibSet] at hrb
+  have hbit : rb idx = bit := by simpa [idx] using hrb.1 idx (Finset.mem_insert_self ..)
   refine Probability.PMF.bind_congr_on_support _ _ _ fun ro _ => ?_
   cases b <;> simp only [↓reduceIte, Bool.false_eq_true] <;> rw [hbit]
-
-private theorem recordRev_rev_val {N : ℕ} (sS : StringOTSimState N) (b : Bool)
-    (idx : Fin N) (bit : Bool) :
-    (sS.recordRev b idx bit).rev b = insert idx (sS.rev b) ∧
-      (sS.recordRev b idx bit).val b = Function.update (sS.val b) idx bit ∧
-      (sS.recordRev b idx bit).rev (!b) = sS.rev (!b) ∧
-      (sS.recordRev b idx bit).val (!b) = sS.val (!b) := by
-  cases b <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
 private theorem fibSet_mem_insert_self {l N : ℕ} {A : Fin l → BitString N}
     {S : Finset (Fin N)} {k : BitString N} {y : BitString l} {r : BitString N} {idx : Fin N}
     (hidx : idx ∉ S) (hr : r ∈ fibSet A S k y) :
     r ∈ fibSet A (insert idx S) (Function.update k idx (r idx)) y := by
-  refine Finset.mem_filter.mpr
-    ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun j hj => ?_⟩, (Finset.mem_filter.mp hr).2⟩
+  rw [mem_fibSet] at hr ⊢
+  refine ⟨fun j hj => ?_, hr.2⟩
   rcases Finset.mem_insert.mp hj with rfl | hj'
   · simp
   · rw [Function.update_of_ne (fun h : j = idx => hidx (h ▸ hj'))]
-    exact (Finset.mem_filter.mp (Finset.mem_filter.mp hr).1).2 j hj'
+    exact hr.1 j hj'
 
 private theorem step_corruptRecv_deliver_surj_bit (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (sid : ℕ) (hlt : sid < stringOTCount len κ)
@@ -692,7 +655,7 @@ private theorem step_corruptRecv_deliver_surj_bit (len : ℕ → ℕ) (κ : ℕ)
     StepCR len κ C (.inr (.inr (.sub sid (.inr .deliver)))) sS sF := by
   refine ⟨?_, fun r sS' sF' hy => ?_⟩
   · rw [hideal]
-    unfold kernelCR
+    dsimp only [kernelCR]
     rw [hsm, PMF.bind_map, PMF.bind_map]
     simp only [Function.comp_def, hsm, PMF.map, PMF.bind_bind, PMF.pure_bind]
     have hreal (p : BitString (stringOTCount len κ) × BitString (stringOTCount len κ)) :=
@@ -703,12 +666,9 @@ private theorem step_corruptRecv_deliver_surj_bit (len : ℕ → ℕ) (κ : ℕ)
     exact maskLawCR_fib_disintegrate (b := b) hlt hsc hnoExt hidx hsurjIns fun bit p =>
       PMF.pure ((.inr (.inr (.inr .ack)) : RoutedNetR (OTOutput (List Bool)) StringOTCompNetR),
         realStateCR (setBitCR sS b sid hlt bit) sF (some p))
-  · rw [hideal, PMF.mem_support_map_iff] at hy
-    obtain ⟨bit, _, heq⟩ := hy
-    rcases Prod.mk.inj heq with ⟨_, hs⟩
-    rcases Prod.mk.inj hs with ⟨hss, hsf⟩
-    rw [← hss, ← hsf]
-    exact ⟨hpres bit, by simp [budgetCR, hsc, setBitCR_sentCipher]⟩
+  · simp only [hideal, PMF.mem_support_map_iff, Prod.mk.injEq] at hy
+    obtain ⟨bit, _, _, rfl, rfl⟩ := hy
+    exact ⟨hpres bit, by simp [budgetCR, hsc]⟩
 
 private theorem step_corruptRecv_deliver_extracted (len : ℕ → ℕ) (κ : ℕ) {C : Finset (Fin 2)}
     (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∈ C) (sid : ℕ) (hlt : sid < stringOTCount len κ)
@@ -724,9 +684,7 @@ private theorem step_corruptRecv_deliver_extracted (len : ℕ → ℕ) (κ : ℕ
   let l := len κ
   let M := stringOTHashInput len κ
   let idx : Fin (2 * l + M) := ⟨sid, hlt⟩
-  have hidx : idx ∉ sS.rev b := by
-    rw [hI.rev_mem]
-    simp [idx, hnd]
+  have hidx : idx ∉ sS.rev b := by simp [hI.rev_mem, idx, hnd]
   have hsurj := hI.cipher_surj c msgs hsc hsm
   rw [hext] at hsurj
   obtain ⟨hns0, hs1, hmem0⟩ := hsurj
@@ -737,49 +695,37 @@ private theorem step_corruptRecv_deliver_extracted (len : ℕ → ℕ) (κ : ℕ
         PMF.pure (.inr (.inr (.inr .ack)), (setBitCR sS b sid hlt (r_ext idx), sF)) := by
       rw [idealStep_inr]
       simp only [stringOTSim, simDeliverSub, hda, Bool.false_eq_true, ↓reduceIte,
-        hlt, ↓reduceDIte, h0, h1, simDeliverSubCorruptRecv, hrc, ProbOracleComp.runWith_bind,
-        runWith_queryIdealStatus, PMF.pure_bind, OTState.status, hsm, Option.isSome_some,
-        Bool.not_true, hsc, hext, ProbOracleComp.runWith_pure, PMF.pure_map, setBitCR, idx]
+        hlt, ↓reduceDIte, h0, h1, simDeliverSubCorruptRecv, hrc, stringot_simps, OTState.status,
+        hsm, Option.isSome_some, Bool.not_true, hsc, hext, setBitCR, idx]
     refine ⟨?_, fun r sS' sF' hy => ?_⟩
     · rw [hideal, PMF.pure_bind]
-      unfold kernelCR
-      dsimp only
+      dsimp only [kernelCR]
       rw [hsm, PMF.bind_map, PMF.map_comp, PMF.map, maskLawCR_bind_symm b, maskLawCR_bind_symm b]
       have hlaw0 : branchLawCR l M b msgs sS = PMF.pure r_ext := by simp [branchLawCR, hsc, hext]
       have hlaw0' :
           branchLawCR l M b msgs (setBitCR sS b sid hlt (r_ext idx)) = PMF.pure r_ext := by
-        simp [branchLawCR, setBitCR_sentCipher, hsc, setBitCR_extracted, hext]
-      have hlaw1 : branchLawCR l M (!b) msgs (setBitCR sS b sid hlt (r_ext idx)) =
-          branchLawCR l M (!b) msgs sS := by cases b <;> rfl
-      rw [hlaw0, hlaw0', hlaw1, PMF.pure_bind, PMF.pure_bind]
+        simp [branchLawCR, hsc, hext]
+      rw [hlaw0, hlaw0', branchLawCR_other_setBitCR, PMF.pure_bind, PMF.pure_bind]
       refine Probability.PMF.bind_congr_on_support _ _ _ fun ro _ => ?_
-      have hreal := realStep_cr_deliver_active len κ C sid hlt (sF := sF) (sF' := sF) hna hrc rfl
-        sS.extracted (if b then (ro, r_ext) else (r_ext, ro))
-      have hsel : (if b then (if b then (ro, r_ext) else (r_ext, ro)).2 idx
-          else (if b then (ro, r_ext) else (r_ext, ro)).1 idx) = r_ext idx := by cases b <;> rfl
-      rw [hsel, setBitCR_with_extracted] at hreal
-      simpa only [Function.comp_def] using hreal
-    · rw [hideal, PMF.mem_support_pure_iff] at hy
-      rcases Prod.mk.inj hy with ⟨_, hs⟩
-      rcases Prod.mk.inj hs with ⟨hss, hsf⟩
+      simpa only [Function.comp_def, setBitCR_with_extracted] using
+        realStep_cr_deliver_symm len κ C sid hlt (sF' := sF) hna hrc rfl sS.extracted r_ext ro
+    · simp only [hideal, PMF.mem_support_pure_iff, Prod.mk.injEq] at hy
+      obtain ⟨_, hss, hsf⟩ := hy
       rw [hss, hsf]
       have hpres := invCorruptRecv_recordRev hI sid hlt hnd hna hrc (r_ext idx)
         (some (b, r_ext)) sF hI.msgLen_eq hI.idealAb_false hsm (fun hc => by simp [hsc] at hc)
         (fun h => by simp at h) fun c' hc' => by
           cases Option.some.inj (hsc.symm.trans hc')
-          obtain ⟨hrevB, hvalB, hrevO, _⟩ := recordRev_rev_val sS b idx (r_ext idx)
-          dsimp only
-          rw [hrevB, hvalB, hrevO]
+          simp only [StringOTSimState.recordRev_rev_self, StringOTSimState.recordRev_val_self,
+            StringOTSimState.recordRev_rev_not]
           exact ⟨fun h => hns0 (isSurjOn_antitone (Finset.subset_insert idx _) h), hs1,
             fibSet_mem_insert_self hidx hmem0⟩
       rw [← hext, setBitCR_with_extracted] at hpres
-      exact ⟨hpres, by simp [budgetCR, hsc, setBitCR_sentCipher]⟩
+      exact ⟨hpres, by simp [budgetCR, hsc]⟩
   · have hnot : b = !b0 := by cases b <;> cases b0 <;> simp_all
     subst hnot
     have hne : (!b0) ≠ b0 := by cases b0 <;> decide
-    have hidx0 : idx ∉ sS.rev b0 := by
-      rw [hI.rev_mem]
-      simp [idx, hnd]
+    have hidx0 : idx ∉ sS.rev b0 := by simp [hI.rev_mem, idx, hnd]
     have hdisjIns : Disjoint (sS.rev b0) (insert idx (sS.rev (!b0))) := by
       refine Finset.disjoint_insert_right.mpr ⟨hidx0, ?_⟩
       cases b0
@@ -795,18 +741,17 @@ private theorem step_corruptRecv_deliver_extracted (len : ℕ → ℕ) (κ : ℕ
       hidx hsurjIns ?_ fun bit => ?_
     · rw [idealStep_inr]
       simp only [stringOTSim, simDeliverSub, hda, Bool.false_eq_true, ↓reduceIte,
-        hlt, ↓reduceDIte, h0, h1, simDeliverSubCorruptRecv, hrc, ProbOracleComp.runWith_bind,
-        runWith_queryIdealStatus, PMF.pure_bind, OTState.status, hsm, Option.isSome_some,
-        Bool.not_true, hsc, hext, hne, ProbOracleComp.runWith_sample, ProbComp.eval_uniform,
-        ProbOracleComp.runWith_pure, PMF.bind_bind, PMF.map, Function.comp_def, setBitCR]
+        hlt, ↓reduceDIte, h0, h1, simDeliverSubCorruptRecv, hrc, stringot_simps, OTState.status,
+        hsm, Option.isSome_some, Bool.not_true, hsc, hext, hne, PMF.map, setBitCR]
     · have hpres := invCorruptRecv_recordRev hI sid hlt hnd hna hrc bit (some (b0, r_ext)) sF
         hI.msgLen_eq hI.idealAb_false hsm (fun hc => by simp [hsc] at hc)
         (fun h => by simp at h) fun c' hc' => by
           cases Option.some.inj (hsc.symm.trans hc')
-          obtain ⟨hrevO, _, hrevB0, hvalB0⟩ := recordRev_rev_val sS (!b0) idx bit
-          simp only [Bool.not_not] at hrevB0 hvalB0
-          dsimp only
-          rw [hrevB0, hvalB0, hrevO]
+          have hrevB0 : (sS.recordRev (!b0) ⟨sid, hlt⟩ bit).rev b0 = sS.rev b0 := by
+            simpa only [Bool.not_not] using sS.recordRev_rev_not (!b0) ⟨sid, hlt⟩ bit
+          have hvalB0 : (sS.recordRev (!b0) ⟨sid, hlt⟩ bit).val b0 = sS.val b0 := by
+            simpa only [Bool.not_not] using sS.recordRev_val_not (!b0) ⟨sid, hlt⟩ bit
+          simp only [StringOTSimState.recordRev_rev_self, hrevB0, hvalB0]
           exact ⟨hns0, hsurjIns, hmem0⟩
       rw [← hext, setBitCR_with_extracted] at hpres
       exact hpres
@@ -839,10 +784,8 @@ private theorem step_corruptRecv_deliver_unextracted (len : ℕ → ℕ) (κ : �
     · rw [idealStep_inr]
       dsimp only [A, l, M, idx] at hsurjIns
       simp only [stringOTSim, simDeliverSub, hda, Bool.false_eq_true, ↓reduceIte,
-        hlt, ↓reduceDIte, h0, h1, simDeliverSubCorruptRecv, hrc, ProbOracleComp.runWith_bind,
-        runWith_queryIdealStatus, PMF.pure_bind, OTState.status, hsm, Option.isSome_some,
-        Bool.not_true, hsc, hext, hsurjIns, ProbOracleComp.runWith_sample, ProbComp.eval_uniform,
-        ProbOracleComp.runWith_pure, PMF.bind_bind, PMF.map, Function.comp_def, setBitCR]
+        hlt, ↓reduceDIte, h0, h1, simDeliverSubCorruptRecv, hrc, stringot_simps, OTState.status,
+        hsm, Option.isSome_some, Bool.not_true, hsc, hext, hsurjIns, PMF.map, setBitCR]
     · have hpres := invCorruptRecv_recordRev hI sid hlt hnd hna hrc bit none sF
         hI.msgLen_eq hI.idealAb_false hsm (fun hc => by simp [hsc] at hc)
         (fun _ => hI.ext_none_rc hext) fun c' hc' => by
@@ -864,15 +807,13 @@ private theorem step_corruptRecv_deliver_unextracted (len : ℕ → ℕ) (κ : �
       rw [idealStep_inr]
       dsimp only [A, l, M, idx] at hsurjIns
       simp only [stringOTSim, simDeliverSub, hda, Bool.false_eq_true, ↓reduceIte,
-        hlt, ↓reduceDIte, h0, h1, simDeliverSubCorruptRecv, hrc, ProbOracleComp.runWith_bind,
-        runWith_queryIdealStatus, PMF.pure_bind, OTState.status, hsm, Option.isSome_some,
-        Bool.not_true, hsc, hext, hsurjIns,
+        hlt, ↓reduceDIte, h0, h1, simDeliverSubCorruptRecv, hrc, stringot_simps, OTState.status,
+        hsm, Option.isSome_some, Bool.not_true, hsc, hext, hsurjIns,
         runWith_extractIdealMsg len h1 b hsm (hI.ext_none_rc hext) hI.idealAb_false, hFne,
-        ProbOracleComp.runWith_sample, ProbComp.eval_sampleFinset, ProbOracleComp.runWith_pure,
-        PMF.bind_bind, PMF.map, Function.comp_def, setBitCR, sF', A, l, M, idx]
+        PMF.map, setBitCR, sF', A, l, M, idx]
     refine ⟨?_, fun r sS' sF'' hy => ?_⟩
     · rw [hideal]
-      unfold kernelCR
+      dsimp only [kernelCR]
       rw [hsm, PMF.bind_map, PMF.bind_map]
       simp only [Function.comp_def, sF', hsm]
       rw [maskLawCR_bind_symm b,
@@ -882,7 +823,7 @@ private theorem step_corruptRecv_deliver_unextracted (len : ℕ → ℕ) (κ : �
       rw [maskLawCR_bind_symm b]
       have hlawB' : branchLawCR l M b msgs
           { setBitCR sS b sid hlt (rb idx) with extracted := some (b, rb) } = PMF.pure rb := by
-        simp [branchLawCR, setBitCR_sentCipher, hsc]
+        simp [branchLawCR, hsc]
       have hlawO' : branchLawCR l M (!b) msgs
           { setBitCR sS b sid hlt (rb idx) with extracted := some (b, rb) } =
           branchLawCR l M (!b) msgs sS := by
@@ -892,29 +833,24 @@ private theorem step_corruptRecv_deliver_unextracted (len : ℕ → ℕ) (κ : �
             sS.val (!b) := by cases b <;> rfl
         rw [branchLawCR_eq_fibSet_of_surj
           (sS := { setBitCR sS b sid hlt (rb idx) with extracted := some (b, rb) })
-          ((setBitCR_sentCipher ..).trans hsc)
-          (fun _ h => by cases b <;> cases h) (hrev'.symm ▸ hsurjO),
+          (by simp [hsc]) (fun _ h => by cases b <;> cases h) (hrev'.symm ▸ hsurjO),
           branchLawCR_eq_fibSet_of_surj hsc (fun _ h => by simp [hext] at h) hsurjO]
         simp only [hrev', hval']
       rw [hlawB', hlawO', PMF.pure_bind, PMF.bind_bind]
       refine Probability.PMF.bind_congr_on_support _ _ _ fun ro _ => ?_
       rw [PMF.pure_bind]
-      have hreal := realStep_cr_deliver_active len κ C sid hlt (sF := sF) (sF' := sF') hna hrc
-        rfl (some (b, rb)) (if b then (ro, rb) else (rb, ro))
-      have hsel : (if b then (if b then (ro, rb) else (rb, ro)).2 idx
-          else (if b then (ro, rb) else (rb, ro)).1 idx) = rb idx := by cases b <;> rfl
-      rw [hsel] at hreal
-      simpa only [sF', hsm] using hreal
+      simpa only [sF', hsm] using
+        realStep_cr_deliver_symm len κ C sid hlt (sF := sF) (sF' := sF') hna hrc rfl
+          (some (b, rb)) rb ro
     · simp only [hideal, PMF.mem_support_map_iff, Prod.mk.injEq] at hy
       obtain ⟨rb, hrb, _, rfl, rfl⟩ := hy
       rw [PMF.mem_support_uniformOfFinset_iff] at hrb
       refine ⟨invCorruptRecv_recordRev hI sid hlt hnd hna hrc (rb idx) (some (b, rb)) sF'
         hI.msgLen_eq hI.idealAb_false hsm (fun hc => by simp [hsc] at hc)
-        (fun h => by simp at h) fun c' hc' => ?_, by simp [budgetCR, hsc, setBitCR_sentCipher]⟩
+        (fun h => by simp at h) fun c' hc' => ?_, by simp [budgetCR, hsc]⟩
       cases Option.some.inj (hsc.symm.trans hc')
-      obtain ⟨hrevB, hvalB, hrevO, _⟩ := recordRev_rev_val sS b idx (rb idx)
-      dsimp only
-      rw [hrevB, hvalB, hrevO]
+      simp only [StringOTSimState.recordRev_rev_self, StringOTSimState.recordRev_val_self,
+        StringOTSimState.recordRev_rev_not]
       exact ⟨hsurjIns, hsurjO, fibSet_mem_insert_self hidx hrb⟩
 
 private theorem step_corruptRecv_deliverCipher_extract (len : ℕ → ℕ) (κ : ℕ)
@@ -984,39 +920,20 @@ private theorem step_corruptRecv_deliverCipher_extract (len : ℕ → ℕ) (κ :
         k₁ (.inr (.inl (.cipher (some c))),
           realStateCR { sS with sentCipher := some c } sF
             (some (if b then (ro, rb) else (rb, ro)))))
-    have heq :
-        ((PMF.uniformOfFinset (affSet (sS.rev (!b)) (sS.val (!b))) (affSet_nonempty _ _)).bind
-        fun ro =>
-          let p := if b then (ro, rb) else (rb, ro)
-          let c : StringOTCipher :=
-            { seed0, seed1
-              ct0 := maskMsg false l M msgs.m₀ seed0 (List.ofFn p.1)
-              ct1 := maskMsg true l M msgs.m₁ seed1 (List.ofFn p.2) }
-          k₁ (.inr (.inl (.cipher (some c))),
-            realStateCR { sS with sentCipher := some c } sF (some p))) =
-        (uniformList l).bind fun ctO =>
-          (PMF.uniformOfFinset
-            (fibSet (branchMat (!b) l M (block (ofList (l * M) (if b then seed0 else seed1))))
-              (sS.rev (!b)) (sS.val (!b)) (ofList l ctO + ofList l (msgs.select (!b))))
-            (fibSet_nonempty hso _ _)).bind fun ro =>
-            let c := mkC rb ctO
-            k₁ (.inr (.inl (.cipher (some c))),
-              realStateCR { sS with sentCipher := some c } sF
-                (some (if b then (ro, rb) else (rb, ro)))) := by
-      cases b <;> exact hdis
-    rw [heq]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun ctO _ => ?_
+    refine Eq.trans ?_
+      (hdis.trans (Probability.PMF.bind_congr_on_support _ _ _ fun ctO _ => ?_))
+    · cases b <;> rfl
     let c := mkC rb ctO
-    have hlawB : branchLawCR l M b msgs
-        { sS with sentCipher := some c, extracted := some (b, rb) } = PMF.pure rb := by
-      simp [branchLawCR]
     have hseedO : c.seed (!b) = if b then seed0 else seed1 := by cases b <;> rfl
     have hctO : c.ct (!b) = ctO := by cases b <;> rfl
-    have hlawO := branchLawCR_eq_fibSet_of_surj (l := l) (M := M) (b := !b) (msgs := msgs)
-      (sS := { sS with sentCipher := some c, extracted := some (b, rb) }) (c := c) rfl
-      (fun _ h => by cases b <;> cases h) (hseedO.symm ▸ hso)
     simp only [kernelCR, sF', hsm, PMF.bind_map, Function.comp_def]
-    rw [maskLawCR_bind_symm b, hlawB, hlawO, PMF.pure_bind]
+    rw [maskLawCR_bind_symm b,
+      show branchLawCR l M b msgs { sS with sentCipher := some c, extracted := some (b, rb) } =
+        PMF.pure rb by simp [branchLawCR],
+      branchLawCR_eq_fibSet_of_surj (l := l) (M := M) (b := !b) (msgs := msgs)
+        (sS := { sS with sentCipher := some c, extracted := some (b, rb) }) (c := c) rfl
+        (fun _ h => by cases b <;> cases h) (hseedO.symm ▸ hso),
+      PMF.pure_bind]
     simp only [hseedO, hctO, realStateCR, hsm, StringOTSimState.rev, StringOTSimState.val]
     rfl
   rw [hlhs]
@@ -1029,17 +946,13 @@ private theorem step_corruptRecv_deliverCipher_extract (len : ℕ → ℕ) (κ :
       cipher_imp := fun _ => by simp [sF', hsm]
       no_cipher_ext := fun h => by simp at h
       ext_none_rc := fun h => by simp at h
-      cipher_good := fun c' hc' => by
-        cases Option.some.inj hc'
-        cases b <;> exact hgood
+      cipher_good := fun c' hc' => by cases Option.some.inj hc'; cases b <;> exact hgood
       cipher_surj := fun c' m hc' hm => by
-        cases Option.some.inj hc'
-        cases Option.some.inj (hsm.symm.trans hm)
+        cases Option.some.inj hc'; cases Option.some.inj (hsm.symm.trans hm)
         dsimp only
-        have hseedB : c.seed b = if b then seed1 else seed0 := by cases b <;> rfl
-        have hseedO : c.seed (!b) = if b then seed0 else seed1 := by cases b <;> rfl
-        rw [hseedB, hseedO]
-        refine ⟨hnsb, hso, Finset.mem_filter.mpr ⟨hrb, ?_⟩⟩
+        rw [show c.seed b = if b then seed1 else seed0 by cases b <;> rfl,
+          show c.seed (!b) = if b then seed0 else seed1 by cases b <;> rfl]
+        refine ⟨hnsb, hso, mem_fibSet.mpr ⟨(Finset.mem_filter.mp hrb).2, ?_⟩⟩
         cases b <;> simp only [c, mkC, StringOTCipher.ct, OTMessages.select, Bool.false_eq_true,
           ↓reduceIte, maskMsg_ofFn, ofList_ofFn, add_comm (ofList l _), add_assoc,
           BitString.add_self, add_zero] }
@@ -1089,10 +1002,7 @@ private theorem step_corruptRecv_deliverCipher_good (len : ℕ → ℕ) (κ : �
             ({ sS with sentCipher := some c, extracted := none }, sF)) := by
         dsimp only [rhs, simDeliverCipherCorruptRecv]
         dsimp only [A0, A1, l, M] at hs0 hs1
-        simp only [hs0, hs1, and_self, ↓reduceIte, ProbOracleComp.runWith_bind,
-          ProbOracleComp.runWith_sample, eval_uniformBits, ProbOracleComp.runWith_pure,
-          PMF.map_bind, PMF.pure_map, PMF.bind_bind, PMF.bind_map, PMF.pure_bind,
-          Function.comp_def]
+        simp only [hs0, hs1, and_self, ↓reduceIte, stringot_simps]
         rfl
       have hlhs : lhs = (uniformList l).bind fun ct0 => (uniformList l).bind fun ct1 =>
           let c : StringOTCipher := { seed0, seed1, ct0, ct1 }
@@ -1101,8 +1011,9 @@ private theorem step_corruptRecv_deliverCipher_good (len : ℕ → ℕ) (κ : �
         dsimp only [lhs]
         rw [maskLawCR_bind_symm false, branchLawCR_none (l := l) (M := M) hsc,
           branchLawCR_none (l := l) (M := M) hsc]
-        simp only [StringOTSimState.rev, StringOTSimState.val, Bool.not_false, Bool.false_eq_true,
-          ↓reduceIte]
+        simp only [StringOTSimState.rev_false, StringOTSimState.rev_true,
+          StringOTSimState.val_false, StringOTSimState.val_true, Bool.not_false,
+          Bool.false_eq_true, ↓reduceIte]
         rw [uniform_mask_disintegrate_pair msgs.m₀ msgs.m₁ seed0 seed1 hs0 hs1
           (f := fun ct0 ct1 r0 r1 =>
             let c : StringOTCipher := { seed0, seed1, ct0, ct1 }
@@ -1111,50 +1022,41 @@ private theorem step_corruptRecv_deliverCipher_good (len : ℕ → ℕ) (κ : �
         refine Probability.PMF.bind_congr_on_support _ _ _ fun ct0 _ =>
           Probability.PMF.bind_congr_on_support _ _ _ fun ct1 _ => ?_
         let c : StringOTCipher := { seed0, seed1, ct0, ct1 }
-        have h0' := branchLawCR_eq_fibSet_of_surj (l := l) (M := M) (b := false) (msgs := msgs)
-          (sS := { sS with sentCipher := some c, extracted := none }) (c := c) rfl
-          (fun _ h => by simp at h) hs0
-        have h1' := branchLawCR_eq_fibSet_of_surj (l := l) (M := M) (b := true) (msgs := msgs)
-          (sS := { sS with sentCipher := some c, extracted := none }) (c := c) rfl
-          (fun _ h => by simp at h) hs1
         simp only [kernelCR, hsm, PMF.bind_map, maskLawCR, PMF.bind_bind, Function.comp_def]
-        rw [h0', h1']
+        rw [branchLawCR_eq_fibSet_of_surj (l := l) (M := M) (b := false) (msgs := msgs)
+            (sS := { sS with sentCipher := some c, extracted := none }) (c := c) rfl
+            (fun _ h => by simp at h) hs0,
+          branchLawCR_eq_fibSet_of_surj (l := l) (M := M) (b := true) (msgs := msgs)
+            (sS := { sS with sentCipher := some c, extracted := none }) (c := c) rfl
+            (fun _ h => by simp at h) hs1]
         rfl
       rw [hlhs, hid]
       refine CloseTo.bind_right _ fun ct0 _ => CloseTo.bind_right _ fun ct1 _ => ?_
       let c : StringOTCipher := { seed0, seed1, ct0, ct1 }
-      have hInv' : InvCorruptRecv l M { sS with sentCipher := some c, extracted := none } sF :=
-        { hI with
-          cipher_imp := fun _ => by simp [hsm]
-          no_cipher_ext := fun h => by simp at h
-          ext_none_rc := fun _ => hrcNone
-          cipher_good := fun c' hc' => by
-            cases Option.some.inj hc'
-            exact hgood
-          cipher_surj := fun c' m hc' hm => by
-            cases Option.some.inj hc'
-            cases Option.some.inj (hsm.symm.trans hm)
-            exact ⟨hs0, hs1⟩ }
       simpa only [budgetCR, Option.isSome_some, ↓reduceIte] using
         hk (.inr (.inl (.cipher (some c))))
-          ({ sS with sentCipher := some c, extracted := none }, sF) hInv'
+          ({ sS with sentCipher := some c, extracted := none }, sF)
+          { hI with
+            cipher_imp := fun _ => by simp [hsm]
+            no_cipher_ext := fun h => by simp at h
+            ext_none_rc := fun _ => hrcNone
+            cipher_good := fun _ hc' => by cases Option.some.inj hc'; exact hgood
+            cipher_surj := fun _ _ hc' hm => by
+              cases Option.some.inj hc'; cases Option.some.inj (hsm.symm.trans hm)
+              exact ⟨hs0, hs1⟩ }
     · dsimp only [rhs, simDeliverCipherCorruptRecv]
       dsimp only [A0, A1, l, M] at hs0 hs1
       simp only [hs0, hs1, and_false, not_false_eq_true, not_true_eq_false, and_self, ↓reduceIte,
-        ProbOracleComp.runWith_bind, runWith_extractIdealMsg len h1 true hsm hrcNone
-          hI.idealAb_false, PMF.pure_bind, ProbOracleComp.runWith_sample,
-        ProbComp.eval_sampleFinset, eval_uniformBits, ProbOracleComp.runWith_pure, PMF.map_bind,
-        PMF.pure_map, PMF.bind_bind, PMF.bind_map, Function.comp_def, OTMessages.select]
+        runWith_extractIdealMsg len h1 true hsm hrcNone hI.idealAb_false, stringot_simps,
+        OTMessages.select]
       exact step_corruptRecv_deliverCipher_extract len κ hI hsc hsm seed0 seed1 hgood true
         hs1 hs0 k₁ k₂ hk
   · have hs1 : IsSurjOn A1 sS.rev1 := hor.resolve_left hs0
     dsimp only [rhs, simDeliverCipherCorruptRecv]
     dsimp only [A0, A1, l, M] at hs0 hs1
     simp only [hs0, hs1, false_and, not_false_eq_true, and_self, Bool.false_eq_true, ↓reduceIte,
-      ProbOracleComp.runWith_bind, runWith_extractIdealMsg len h1 false hsm hrcNone
-        hI.idealAb_false, PMF.pure_bind, ProbOracleComp.runWith_sample,
-      ProbComp.eval_sampleFinset, eval_uniformBits, ProbOracleComp.runWith_pure, PMF.map_bind,
-      PMF.pure_map, PMF.bind_bind, PMF.bind_map, Function.comp_def, OTMessages.select]
+      runWith_extractIdealMsg len h1 false hsm hrcNone hI.idealAb_false, stringot_simps,
+      OTMessages.select]
     exact step_corruptRecv_deliverCipher_extract len κ hI hsc hsm seed0 seed1 hgood false
       hs0 hs1 k₁ k₂ hk
 
@@ -1192,7 +1094,7 @@ private theorem step_corruptRecv_deliverCipher_active (len : ℕ → ℕ) (κ : 
             ct1 := maskMsg true l M msgs.m₁ sp.2 (List.ofFn p.2) }
         k₁ (.inr (.inl (.cipher (some c))),
           realStateCR { sS with sentCipher := some c } sF (some p)) := by
-    unfold kernelCR
+    dsimp only [kernelCR]
     rw [hsm, PMF.bind_map]
     have hreal (p : BitString (2 * l + M) × BitString (2 * l + M)) :
         realStep len κ C (.inr (.inr (.outer .deliverCipher))) (realStateCR sS sF (some p)) =
@@ -1216,10 +1118,8 @@ private theorem step_corruptRecv_deliverCipher_active (len : ℕ → ℕ) (κ : 
           fun ((r, sS'), sF') => (r, (sS', sF'))).bind k₂ := by
     rw [idealStep_inr]
     simp only [stringOTSim, simDeliverCipher, h0, decide_false, hsc, Option.isSome_none,
-      Bool.or_false, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
-      runWith_queryIdealStatus, PMF.pure_bind, OTState.status, hsm, Option.isSome_some,
-      Bool.not_true, h1, not_true_eq_false, ProbOracleComp.runWith_sample, eval_uniformBits,
-      PMF.map_bind, PMF.bind_bind, seedLaw, PMF.bind_map, Function.comp_def]
+      Bool.or_false, Bool.false_eq_true, ↓reduceIte, stringot_simps, OTState.status, hsm,
+      Option.isSome_some, Bool.not_true, h1, not_true_eq_false, seedLaw]
     rfl
   rw [hlhs, hrhs]
   refine (CloseTo.bind_right_tsum (err := Goodᶜ.indicator 1) seedLaw fun sp _ => ?_).mono ?_
@@ -1252,7 +1152,7 @@ private theorem step_corruptRecv_sub_deliver (len : ℕ → ℕ) (κ : ℕ) {C :
       | none =>
         exact stepCR_pure_all (.inr (.inr (.inr .ack))) sS sF
           (by simp [idealStep_inr, stringOTSim, simDeliverSub, hda, hlt, h0, h1,
-            simDeliverSubCorruptRecv, hrc, ProbOracleComp.runWith_pure])
+            simDeliverSubCorruptRecv, hrc, stringot_simps])
           (fun om => realStep_sub_deliver_noop len κ C sid
             (Or.inr (Or.inr (by simp [realStateCR, hlt, hrc])))) hI
       | some b =>
@@ -1264,9 +1164,8 @@ private theorem step_corruptRecv_sub_deliver (len : ℕ → ℕ) (κ : ℕ) {C :
             (fun _ _ h _ => by simp [hsm] at h) hI
           rw [idealStep_inr]
           simp only [stringOTSim, simDeliverSub, hda, Bool.false_eq_true, ↓reduceIte, hlt,
-            ↓reduceDIte, h0, h1, simDeliverSubCorruptRecv, hrc, ProbOracleComp.runWith_bind,
-            runWith_queryIdealStatus, PMF.pure_bind, OTState.status, hsm, Option.isSome_none,
-            Bool.not_false, ProbOracleComp.runWith_pure, PMF.pure_map]
+            ↓reduceDIte, h0, h1, simDeliverSubCorruptRecv, hrc, stringot_simps, OTState.status,
+            hsm, Option.isSome_none, Bool.not_false]
         | some msgs =>
           cases hsc : sS.sentCipher with
           | none =>
@@ -1280,8 +1179,7 @@ private theorem step_corruptRecv_sub_deliver (len : ℕ → ℕ) (κ : ℕ) {C :
               exact step_corruptRecv_deliver_extracted len κ h0 h1 sid hlt hI hnd hna hrc hsm
                 hsc hext
     · exact stepCR_pure_all (.inr (.inr (.inr .ack))) sS sF
-        (by simp [idealStep_inr, stringOTSim, simDeliverSub, hda, hlt, h0,
-          ProbOracleComp.runWith_pure])
+        (by simp [idealStep_inr, stringOTSim, simDeliverSub, hda, hlt, h0, stringot_simps])
         (fun om => realStep_sub_deliver_noop len κ C sid (Or.inr (Or.inl <| by
           have hge : 2 * len κ + stringOTHashInput len κ ≤ sid := by
             dsimp only [stringOTCount] at hlt
@@ -1308,7 +1206,7 @@ private theorem step_corruptRecv_sub_abort (len : ℕ → ℕ) (κ : ℕ) {C : F
     have hrcEq := update_sub_field_eq OTState.receiverChoice sS.sub sid
       { sS.sub sid with aborted := true } rfl
     refine stepCR_pure_all (.inr (.inr (.inr .ack))) s1 sF
-      (by simp [idealStep_inr, stringOTSim, h1, hnd, ProbOracleComp.runWith_pure, s1])
+      (by simp [idealStep_inr, stringOTSim, h1, hnd, stringot_simps, s1])
       (fun om => realStep_sub_backdoor_of_proj len κ C sid .abort
         (v := { (realStateCR sS sF om).2 sid with aborted := true }) rfl
         (by
@@ -1321,21 +1219,16 @@ private theorem step_corruptRecv_sub_abort (len : ℕ → ℕ) (κ : ℕ) {C : F
             by_cases hlt : j < stringOTCount len κ <;>
               simp [realStateCR, s1, hlt, Function.update_of_ne hj])
       { hs with
-        sub_ge_sm_none := fun j hj => by
-          simpa only [s1, hsmEq, hdelEq] using hs.sub_ge_sm_none j hj
+        sub_ge_sm_none := fun j hj => by simpa only [s1, hsmEq, hdelEq] using hs.sub_ge_sm_none j hj
         sub_not_both := fun j => by
           by_cases hj : j.val = sid
-          · update_simp
-            simp [hnd]
+          · update_simp; simp [hnd]
           · update_simp using hs.sub_not_both j
         sub_del_imp := fun j hj => by
-          rw [show (s1.sub j.val).delivered = (sS.sub j.val).delivered from hdelEq j.val] at hj
-          rw [show (s1.sub j.val).receiverChoice = (sS.sub j.val).receiverChoice from hrcEq j.val]
-          exact hs.sub_del_imp j hj
+          simpa only [s1, hrcEq] using hs.sub_del_imp j ((hdelEq j.val).symm.trans hj)
         rev_mem := fun b j => by
-          rw [show (s1.sub j.val).delivered = (sS.sub j.val).delivered from hdelEq j.val,
-            show (s1.sub j.val).receiverChoice = (sS.sub j.val).receiverChoice from hrcEq j.val]
-          exact hs.rev_mem b j
+          have hrev : s1.rev b = sS.rev b := by cases b <;> rfl
+          simpa only [hrev, s1, hdelEq, hrcEq] using hs.rev_mem b j
         rev_val := fun b j hj => (hsmEq j.val).trans (hs.rev_val b j hj)
         sub_not_del_sm_none := fun j hj =>
           (hsmEq j.val).trans (hs.sub_not_del_sm_none j ((hdelEq j.val).symm.trans hj)) }
@@ -1401,61 +1294,52 @@ theorem closeTo_exec_corruptReceiver (len : ℕ → ℕ) {C : Finset (Fin 2)}
           (idealStep_inl_of_mem len κ h1 x sS sF)
           (fun _ => by simp [realStep_inl, h1]) hs) hk
     · exact closeTo_step_cr_exact (stepCR_pure_all (.inl none) sS sF
-        (by simp [idealStep_inr, stringOTSim, ProbOracleComp.runWith_pure])
+        (idealStep_inr_inl len κ C i x sS sF)
         (fun _ => realStep_inr_inl len κ C i x _) hs) hk
     · cases nq with
       | deliverCipher =>
         cases hsc : sS.sentCipher with
         | some c =>
           exact closeTo_step_cr_exact (stepCR_pure_all (.inr (.inl (.cipher none))) sS sF
-            (by simp [idealStep_inr, stringOTSim, simDeliverCipher, hsc,
-              ProbOracleComp.runWith_pure])
+            (idealStep_outer_deliverCipher_noop len κ C (Or.inl (by simp [hsc])))
             (fun _ => realStep_outer_deliverCipher_noop len κ C
               (Or.inl (by simp [realStateCR, hsc]))) hs) hk
         | none =>
           cases hsm : sF.ot.senderMsgs with
           | none =>
-            refine closeTo_step_cr_exact (stepCR_pure (.inr (.inl (.cipher none))) sS sF ?_
+            exact closeTo_step_cr_exact (stepCR_pure (.inr (.inl (.cipher none))) sS sF
+              (idealStep_outer_deliverCipher_noop len κ C (Or.inr hsm))
               (fun _ => realStep_outer_deliverCipher_noop len κ C
                 (Or.inr (by simp [realStateCR, hsm])))
               (fun _ _ h _ => by simp [hsm] at h) hs) hk
-            rw [idealStep_inr]
-            simp only [stringOTSim, simDeliverCipher, h0, decide_false, hsc, Option.isSome_none,
-              Bool.or_false, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_bind,
-              runWith_queryIdealStatus, PMF.pure_bind, OTState.status, hsm, Bool.not_false,
-              ProbOracleComp.runWith_pure, PMF.pure_map]
           | some msgs =>
             exact step_corruptRecv_deliverCipher_active len κ h0 h1 hs hsc hsm k₁ k₂
               (fun r s'' h => hk r s''.1 s''.2 h)
       | corruptCipher c =>
         exact closeTo_step_cr_exact (stepCR_pure_all (.inr (.inl .ack)) sS sF
-          (by simp [idealStep_inr, stringOTSim, h0, ProbOracleComp.runWith_pure])
+          (idealStep_outer_corruptCipher_noop len κ h0 c sS sF)
           (fun _ => realStep_outer_corruptCipher_noop len κ h0 c _) hs) hk
       | abort =>
         exact closeTo_step_cr_exact (stepCR_pure_all (.inr (.inl .ack)) sS sF
-          (by simp [idealStep_inr, stringOTSim, h1, ProbOracleComp.runWith_pure])
+          (idealStep_outer_abort_noop len κ C sF (by simp [h1]))
           (fun _ => realStep_outer_abort_noop len κ C (by simp [h1])) hs) hk
     · rcases sq with ⟨i, x⟩ | bq
       · exact closeTo_step_cr_exact (step_corruptRecv_sub_in len κ h0 h1 sid i x hs) hk
       · cases bq with
         | query =>
           by_cases hlt : sid < stringOTCount len κ
-          · refine closeTo_step_cr_exact (stepCR_pure
+          · exact closeTo_step_cr_exact (stepCR_pure
               (.inr (.inr (.inr (.status
                 { (sS.sub sid).status with senderReady := sF.ot.senderMsgs.isSome }))))
-              sS sF ?_
+              sS sF
+              (by simpa [h0, h1] using idealStep_sub_query_of_lt len κ sid hlt (Or.inl h0) sS sF)
               (fun h => by simpa [realStateCR, hlt, h, OTState.status] using
                 realStep_sub_query_eq len κ C sid (realStateCR sS sF none))
               (fun _ p h _ => by simpa [realStateCR, hlt, h, OTState.status] using
                 realStep_sub_query_eq len κ C sid (realStateCR sS sF (some p))) hs) hk
-            rw [idealStep_inr]
-            simp only [stringOTSim, h0, h1, not_false_eq_true, not_true_eq_false, decide_true,
-              decide_false, Bool.true_or, hlt, Bool.and_true, ↓reduceIte,
-              ProbOracleComp.runWith_bind, runWith_queryIdealStatus, PMF.pure_bind, OTState.status,
-              ProbOracleComp.runWith_pure, PMF.pure_map]
           · exact closeTo_step_cr_exact (stepCR_pure_all
               (.inr (.inr (.inr (.status (sS.sub sid).status)))) sS sF
-              (by simp [idealStep_inr, stringOTSim, h0, h1, hlt, ProbOracleComp.runWith_pure])
+              (idealStep_sub_query_of_ge len κ C sid hlt sS sF)
               (fun om => by simpa [realStateCR, hlt] using
                 realStep_sub_query_eq len κ C sid (realStateCR sS sF om)) hs) hk
         | abort => exact closeTo_step_cr_exact (step_corruptRecv_sub_abort len κ h1 sid hs) hk

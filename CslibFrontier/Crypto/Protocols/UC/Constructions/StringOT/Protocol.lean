@@ -94,14 +94,40 @@ open Cslib.BitString.LinearHash
 @[expose] def stringOTHashInput (len : ℕ → ℕ) (κ : ℕ) : ℕ :=
   6 * len κ + 3 * (κ + 1)
 
+/-- Linear defining equation for `stringOTHashInput`, exposed to `grind` without `simp`
+unfolding. -/
+@[scoped grind =] theorem stringOTHashInput_eq (len : ℕ → ℕ) (κ : ℕ) :
+    stringOTHashInput len κ = 6 * len κ + 3 * (κ + 1) := rfl
+
+/-- `stringOTHashInput len κ` is always at least `3`. -/
+theorem three_le_stringOTHashInput (len : ℕ → ℕ) (κ : ℕ) :
+    3 ≤ stringOTHashInput len κ := by
+  dsimp only [stringOTHashInput]
+  omega
+
+scoped grind_pattern three_le_stringOTHashInput => stringOTHashInput len κ
+
 /-- Number of dynamic `fot Bool` sessions `N(κ) = 2 * len κ + M(κ) = 8 * len κ + 3 * (κ + 1)`. -/
 abbrev stringOTCount (len : ℕ → ℕ) (κ : ℕ) : ℕ :=
   2 * len κ + stringOTHashInput len κ
+
+/-- `stringOTCount len κ` is always strictly positive (`≥ 3`). -/
+theorem stringOTCount_pos (len : ℕ → ℕ) (κ : ℕ) :
+    0 < stringOTCount len κ := by
+  grind
 
 /-- Systematic `l`-bit block for branch `b`: prefix `[0, l)` for `false`, suffix `[l + M, 2l + M)`
 for `true`. -/
 @[expose] def branchHead (b : Bool) (l M : ℕ) (r : List Bool) : List Bool :=
   if b then (r.drop (l + M)).take l else r.take l
+
+/-- Branch-`false` systematic block is the prefix `r.take l`. -/
+@[simp, scoped grind =] theorem branchHead_false (l M : ℕ) (r : List Bool) :
+    branchHead false l M r = r.take l := rfl
+
+/-- Branch-`true` systematic block is the suffix `(r.drop (l + M)).take l`. -/
+@[simp, scoped grind =] theorem branchHead_true (l M : ℕ) (r : List Bool) :
+    branchHead true l M r = (r.drop (l + M)).take l := rfl
 
 /-- Shared `M`-bit middle block `[l, l + M)` hashed by `LinearHash.wordHash`. -/
 @[expose] def branchMid (l M : ℕ) (r : List Bool) : List Bool :=
@@ -115,12 +141,13 @@ for `true`. -/
 @[expose] def maskMsg (b : Bool) (l M : ℕ) (m seed r : List Bool) : List Bool :=
   listXor l [m, branchMask b l M seed r]
 
-@[simp] theorem length_maskMsg (b : Bool) (l M : ℕ) (m seed r : List Bool) :
+/-- `maskMsg` always outputs a bit list of width `l`. -/
+@[simp, scoped grind =] theorem length_maskMsg (b : Bool) (l M : ℕ) (m seed r : List Bool) :
     (maskMsg b l M m seed r).length = l :=
   length_listXor l _
 
 /-- Unmasking a masked message recovers its width-`l` normalization `List.ofFn (ofList l m)`. -/
-theorem maskMsg_maskMsg (b : Bool) (l M : ℕ) (m seed r : List Bool) :
+@[simp, scoped grind =] theorem maskMsg_maskMsg (b : Bool) (l M : ℕ) (m seed r : List Bool) :
     maskMsg b l M (maskMsg b l M m seed r) seed r = List.ofFn (ofList l m) := by
   dsimp only [maskMsg]
   rw [listXor_pair_comm l (listXor l [m, branchMask b l M seed r]),
@@ -144,9 +171,25 @@ structure StringOTCipher : Type where
 @[expose] def StringOTCipher.seed (c : StringOTCipher) (b : Bool) : List Bool :=
   if b then c.seed1 else c.seed0
 
+/-- Branch-`false` seed selector projects `seed0`. -/
+@[simp, scoped grind =] theorem StringOTCipher.seed_false (c : StringOTCipher) :
+    c.seed false = c.seed0 := rfl
+
+/-- Branch-`true` seed selector projects `seed1`. -/
+@[simp, scoped grind =] theorem StringOTCipher.seed_true (c : StringOTCipher) :
+    c.seed true = c.seed1 := rfl
+
 /-- Select the masked ciphertext for branch `b`. -/
 @[expose] def StringOTCipher.ct (c : StringOTCipher) (b : Bool) : List Bool :=
   if b then c.ct1 else c.ct0
+
+/-- Branch-`false` ciphertext selector projects `ct0`. -/
+@[simp, scoped grind =] theorem StringOTCipher.ct_false (c : StringOTCipher) :
+    c.ct false = c.ct0 := rfl
+
+/-- Branch-`true` ciphertext selector projects `ct1`. -/
+@[simp, scoped grind =] theorem StringOTCipher.ct_true (c : StringOTCipher) :
+    c.ct true = c.ct1 := rfl
 
 /-- Outer network queries of `stringOTHybrid`. -/
 inductive StringOTNetQ : Type
@@ -239,6 +282,18 @@ abbrev BitOTDynSpec : DynSessionCall ℕ 2 (OTInput Bool) → Type :=
       | _, some .aborted => .aborted
       | .ready bits, some (.delivered bit) => .ready (bits ++ [bit])
       | _, _ => .pending
+
+/-- Zero-iteration `sendBitOTLoop` is `pure ()`. -/
+@[simp, scoped grind =] theorem sendBitOTLoop_zero (r₀ r₁ : List Bool) :
+    sendBitOTLoop r₀ r₁ 0 = pure () := rfl
+
+/-- Zero-iteration `chooseBitOTLoop` is `pure ()`. -/
+@[simp, scoped grind =] theorem chooseBitOTLoop_zero (b : Bool) :
+    chooseBitOTLoop b 0 = pure () := rfl
+
+/-- Zero-iteration `pollBitOTLoop` returns `.ready []`. -/
+@[simp, scoped grind =] theorem pollBitOTLoop_zero :
+    pollBitOTLoop 0 = pure (.ready []) := rfl
 
 private theorem sendBitOTLoop_isQueryBounded (r₀ r₁ : List Bool) :
     ∀ k, OracleComp.IsQueryBounded (sendBitOTLoop r₀ r₁ k) k
@@ -337,43 +392,39 @@ length schedule `len : ℕ → ℕ`. Honest sender and receiver states are stric
 abbrev stringOTProtocol (len : ℕ → ℕ) :=
   composeDyn (stringOTHybrid len) (fot Bool).toProtocol
 
+private theorem isQueryBounded_sample_uniformBits (m : ℕ) :
+    OracleComp.IsQueryBounded (ProbOracleComp.sample (spec := BitOTDynSpec) (uniformBits m)) 1 :=
+  Machine.isQueryBounded_sample (uniformBits_isQueryBounded m)
+
 private theorem stringOTHybrid_input_isQueryBounded (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) (x : OTInput (List Bool)) (s : StringOTState) :
     OracleComp.IsQueryBounded (((stringOTHybrid len κ C).handle (.inl (i, x))).run s)
       (stringOTCount len κ + 2) := by
-  have hbits (m : ℕ) :
-      OracleComp.IsQueryBounded (ProbOracleComp.sample (spec := BitOTDynSpec) (uniformBits m)) 1 :=
-    Machine.isQueryBounded_sample (uniformBits_isQueryBounded m)
   dsimp only [stringOTHybrid, StateT.run]
   by_cases hi : i = 0
   · simp only [hi, ↓reduceIte]
     by_cases h0 : (0 : Fin 2) ∈ C
-    · simp only [h0, ↓reduceIte]
-      exact OracleComp.IsCostBounded.pure _ _
+    · simp only [h0, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
     · simp only [h0, ↓reduceIte]
       rcases x with msgs | _ | _ <;> rcases s.sender.msgs with _ | _
-      · exact ((hbits _).bind fun _ => (hbits _).bind fun _ =>
-          (sendBitOTLoop_isQueryBounded _ _ _).bind_pure).mono (by omega)
+      · exact ((isQueryBounded_sample_uniformBits _).bind fun _ =>
+          (isQueryBounded_sample_uniformBits _).bind fun _ =>
+            (sendBitOTLoop_isQueryBounded _ _ _).bind_pure).mono (by omega)
       all_goals exact OracleComp.IsCostBounded.pure _ _
   · simp only [hi, ↓reduceIte]
     by_cases h1 : (1 : Fin 2) ∈ C
+    · simp only [h1, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
     · simp only [h1, ↓reduceIte]
-      exact OracleComp.IsCostBounded.pure _ _
-    · simp only [h1, ↓reduceIte]
-      rcases x with _ | b | _
+      rcases x with _ | b | _ <;> dsimp only
       · exact OracleComp.IsCostBounded.pure _ _
-      · by_cases hc : s.receiver.choice.isNone
-        · simp only [hc, ↓reduceIte]
-          exact ((chooseBitOTLoop_isQueryBounded b _).bind_pure).mono (by omega)
-        · simp only [hc]
-          exact OracleComp.IsCostBounded.pure _ _
-      · by_cases ha : s.receiver.aborted
-        · simp only [ha, ↓reduceIte]
-          exact OracleComp.IsCostBounded.pure _ _
-        · simp only [ha]
-          refine ((pollBitOTLoop_isQueryBounded _).bind_zero_right fun r => ?_).mono (by omega)
+      · split_ifs
+        · exact ((chooseBitOTLoop_isQueryBounded b _).bind_pure).mono (by omega)
+        · exact OracleComp.IsCostBounded.pure _ _
+      · split_ifs
+        · exact OracleComp.IsCostBounded.pure _ _
+        · refine ((pollBitOTLoop_isQueryBounded _).bind_zero_right fun r => ?_).mono (by omega)
           cases r with
-          | ready bits => cases s.receiver.choice <;> cases s.receiver.recvCipher <;>
+          | ready _ => cases s.receiver.choice <;> cases s.receiver.recvCipher <;>
               exact OracleComp.IsCostBounded.pure _ 0
           | aborted | pending => exact OracleComp.IsCostBounded.pure _ 0
 
@@ -381,39 +432,28 @@ private theorem stringOTHybrid_net_isQueryBounded (len : ℕ → ℕ) (κ : ℕ)
     (nq : StringOTNetQ) (s : StringOTState) :
     OracleComp.IsQueryBounded (((stringOTHybrid len κ C).handle (.inr nq)).run s)
       (stringOTCount len κ + 2) := by
-  have hbits (m : ℕ) :
-      OracleComp.IsQueryBounded (ProbOracleComp.sample (spec := BitOTDynSpec) (uniformBits m)) 1 :=
-    Machine.isQueryBounded_sample (uniformBits_isQueryBounded m)
-  dsimp only [stringOTHybrid, StateT.run]
   cases nq with
   | deliverCipher =>
+    dsimp only [stringOTHybrid, StateT.run]
     by_cases hd : ((0 : Fin 2) ∈ C || s.sender.sentCipher.isSome) = true
-    · simp only [hd, ↓reduceIte]
-      exact OracleComp.IsCostBounded.pure _ _
-    · simp only [hd]
+    · simp only [hd, ↓reduceIte]; exact OracleComp.IsCostBounded.pure _ _
+    · simp only [hd, Bool.false_eq_true, ↓reduceIte]
       rcases s.sender.msgs with _ | _ <;> rcases s.sender.masks with _ | ⟨_, _⟩
       all_goals first
         | exact OracleComp.IsCostBounded.pure _ _
-        | exact ((hbits _).bind fun _ => (hbits _).bind fun _ =>
-            OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+        | exact ((isQueryBounded_sample_uniformBits _).bind fun _ =>
+            (isQueryBounded_sample_uniformBits _).bind fun _ =>
+              OracleComp.IsCostBounded.pure _ 0).mono (by omega)
   | corruptCipher _ =>
-    by_cases hc : ((0 : Fin 2) ∈ C && (1 : Fin 2) ∉ C && !s.receiver.aborted &&
-        s.receiver.recvCipher.isNone) = true
-    · simp only [hc, ↓reduceIte]
-      exact OracleComp.IsCostBounded.pure _ _
-    · simp only [hc]
-      exact OracleComp.IsCostBounded.pure _ _
+    dsimp only [stringOTHybrid, StateT.run]
+    split_ifs <;> exact OracleComp.IsCostBounded.pure _ _
   | abort =>
-    by_cases ha : ((1 : Fin 2) ∈ C || s.receiver.aborted) = true
-    · simp only [ha, ↓reduceIte]
-      exact OracleComp.IsCostBounded.pure _ _
-    · simp only [ha]
-      by_cases hr : (s.receiver.choice.isSome && s.receiver.recvCipher.isSome) = true
-      · simp only [hr, ↓reduceIte]
-        refine ((pollBitOTLoop_isQueryBounded _).bind_zero_right fun r => ?_).mono (by omega)
-        cases r <;> exact OracleComp.IsCostBounded.pure _ 0
-      · simp only [hr]
-        exact OracleComp.IsCostBounded.pure _ _
+    dsimp only [stringOTHybrid, StateT.run]
+    split_ifs
+    · exact OracleComp.IsCostBounded.pure _ _
+    · refine ((pollBitOTLoop_isQueryBounded _).bind_zero_right fun r => ?_).mono (by omega)
+      cases r <;> exact OracleComp.IsCostBounded.pure _ 0
+    · exact OracleComp.IsCostBounded.pure _ _
 
 /-- Call-budget bound for `stringOTHybrid len` when `len κ ≤ pLen.eval κ`. -/
 theorem stringOTHybrid_polyBounded {len : ℕ → ℕ} {pLen : Polynomial ℕ}
@@ -422,9 +462,8 @@ theorem stringOTHybrid_polyBounded {len : ℕ → ℕ} {pLen : Polynomial ℕ}
   intro κ C
   have hN : stringOTCount len κ + 2 ≤ (8 * pLen + 3 * Polynomial.X + 5).eval κ := by
     have hl := hlen κ
-    simp only [stringOTCount, stringOTHashInput, Polynomial.eval_add, Polynomial.eval_mul,
-      Polynomial.eval_X, Polynomial.eval_ofNat]
-    omega
+    simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_ofNat]
+    grind
   refine Machine.IsBounded.mono ⟨OracleComp.IsCostBounded.pure _ _, fun q s => ?_⟩ hN
   rcases q with ⟨i, x⟩ | nq
   · exact stringOTHybrid_input_isQueryBounded len κ C i x s
@@ -440,3 +479,15 @@ theorem stringOTProtocol_polyBounded {len : ℕ → ℕ} {pLen : Polynomial ℕ}
     omega
 
 end Cslib.Crypto.Protocols.UC
+
+end
+
+public meta section
+
+/-- Domain simp set for `StringOT` protocol, simulator, and eager-machine stepping equations.
+Combined with `uc_norm` (`uc_norm [stringot_simps]`) or `simp only [stringot_simps]`, it normalizes
+`StringOT` bit-OT loops, eager router transitions, and ideal-oracle `runWith` steps without
+polluting global `@[simp]` or `@[grind]` sets. -/
+register_simp_attr stringot_simps
+
+end

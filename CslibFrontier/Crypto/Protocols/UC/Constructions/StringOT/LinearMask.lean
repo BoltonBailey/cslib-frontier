@@ -64,29 +64,37 @@ open scoped Matrix NNReal ENNReal
   else
     if b then decide (j.val = i.val - (l + M)) else false
 
-private theorem branchMat_mid (b : Bool) (l M : ℕ) (H : Fin l → BitString M)
+/-- Left systematic block `[0, l)` of `branchMat b l M H`. -/
+@[scoped grind =] theorem branchMat_left (b : Bool) (l M : ℕ) (H : Fin l → BitString M)
+    (j : Fin l) (i : Fin (2 * l + M)) (hi : i.val < l) :
+    branchMat b l M H j i = if !b then decide (j.val = i.val) else false := by
+  simp [branchMat, hi]
+
+/-- Middle linear-hash block `[l, l + M)` of `branchMat b l M H`. -/
+@[scoped grind =] theorem branchMat_mid (b : Bool) (l M : ℕ) (H : Fin l → BitString M)
     (j : Fin l) (t : Fin M) :
     branchMat b l M H j ⟨l + t.val, by omega⟩ = H j t := by
-  have h1 : ¬ (l + t.val < l) := by omega
-  have h2 : l + t.val < l + M := by omega
-  simp only [branchMat, h1, h2, ↓reduceDIte]
+  simp only [branchMat, show ¬ (l + t.val < l) by omega, show l + t.val < l + M by omega,
+    ↓reduceDIte]
   congr 1
   ext
   simp
+
+/-- Right systematic block `[l + M, 2 * l + M)` of `branchMat b l M H`. -/
+@[scoped grind =] theorem branchMat_right (b : Bool) (l M : ℕ) (H : Fin l → BitString M)
+    (j : Fin l) (i : Fin l) :
+    branchMat b l M H j ⟨l + M + i.val, by omega⟩ =
+      if b then decide (j.val = i.val) else false := by
+  simp only [branchMat, show ¬ (l + M + i.val < l) by omega,
+    show ¬ (l + M + i.val < l + M) by omega, ↓reduceDIte, Nat.add_sub_cancel_left]
 
 private theorem ofList_branchHead_ofFn (b : Bool) (l M : ℕ) (r : BitString (2 * l + M)) :
     ofList l (branchHead b l M (List.ofFn r)) =
       fun j : Fin l => if b then r ⟨l + M + j.val, by omega⟩ else r ⟨j.val, by omega⟩ := by
   funext j
   cases b
-  · have hlt : j.val < 2 * l + M := by omega
-    simp [branchHead, ofList, List.getD_eq_getElem?_getD, j.isLt, hlt]
-  · have hlt : j.val < (((List.ofFn r).drop (l + M)).take l).length := by
-      simp
-      omega
-    simp only [branchHead, ↓reduceIte, ofList, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem hlt, Option.getD_some, List.getElem_take, List.getElem_drop,
-      List.getElem_ofFn]
+  · simp [ofList, List.getD_eq_getElem?_getD, j.isLt, show j.val < 2 * l + M by omega]
+  · simp [ofList, List.getD_eq_getElem?_getD, show l + M + j.val < 2 * l + M by omega]
 
 private theorem branchMid_ofFn (l M : ℕ) (r : BitString (2 * l + M)) :
     branchMid l M (List.ofFn r) = List.ofFn (fun t : Fin M => r ⟨l + t.val, by omega⟩) := by
@@ -116,50 +124,24 @@ theorem branchMat_dotProduct (b : Bool) (l M : ℕ) (H : Fin l → BitString M)
       (if b then r ⟨l + M + j.val, by omega⟩ else r ⟨j.val, by omega⟩) +
         H j ⬝ᵥ (fun t : Fin M => r ⟨l + t.val, by omega⟩) := by
   rw [branchMat_dotProduct_split]
-  have hleft : (∑ i : Fin l, branchMat b l M H j ⟨i.val, by omega⟩ * r ⟨i.val, by omega⟩) =
-      if !b then r ⟨j.val, by omega⟩ else false := by
-    cases b
-    · rw [Finset.sum_eq_single j]
-      · simp [branchMat, j.isLt, Bool.mul_eq_and]
-      · intro i _ hij
-        have hne : j.val ≠ i.val := fun h => hij (Fin.ext h.symm)
-        simp [branchMat, i.isLt, hne, Bool.mul_eq_and, Bool.zero_eq_false]
-      · intro hj
-        exact absurd (Finset.mem_univ j) hj
-    · simp [branchMat, Bool.mul_eq_and]
-  have hright : (∑ i : Fin l, branchMat b l M H j ⟨l + M + i.val, by omega⟩ *
-      r ⟨l + M + i.val, by omega⟩) = if b then r ⟨l + M + j.val, by omega⟩ else false := by
-    cases b
-    · refine Finset.sum_eq_zero fun i _ => ?_
-      have h1 : ¬ (l + M + i.val < l) := by omega
-      have h2 : ¬ (l + M + i.val < l + M) := by omega
-      simp [branchMat, h1, h2, Bool.mul_eq_and, Bool.zero_eq_false]
-    · rw [Finset.sum_eq_single j]
-      · have h1 : ¬ (l + M + j.val < l) := by omega
-        have h2 : ¬ (l + M + j.val < l + M) := by omega
-        have hsub : l + M + j.val - (l + M) = j.val := by omega
-        simp [branchMat, h1, h2, hsub, Bool.mul_eq_and]
-      · intro i _ hij
-        have h1 : ¬ (l + M + i.val < l) := by omega
-        have h2 : ¬ (l + M + i.val < l + M) := by omega
-        have hne : j.val ≠ i.val := fun h => hij (Fin.ext h.symm)
-        simp [branchMat, h1, h2, hne, Bool.mul_eq_and, Bool.zero_eq_false]
-      · intro hj
-        exact absurd (Finset.mem_univ j) hj
-  rw [hleft, hright]
+  have hdiag (f : Fin l → Bool) :
+      (∑ i : Fin l, (decide (j.val = i.val) && f i)) = f j := by
+    rw [Finset.sum_eq_single j]
+    · simp
+    · intro i _ hij
+      simp [show j.val ≠ i.val from fun h => hij (Fin.ext h.symm), Bool.zero_eq_false]
+    · exact fun hj => absurd (Finset.mem_univ j) hj
   cases b
-  · simp only [dotProduct, Bool.add_eq_xor, Bool.not_false, ↓reduceIte, Bool.false_eq_true,
-      Bool.xor_false]
-  · simp only [dotProduct, Bool.add_eq_xor, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-      Bool.false_xor]
-    exact Bool.xor_comm _ _
+  · simp [branchMat_left, branchMat_right, Bool.mul_eq_and, hdiag, dotProduct, Bool.add_eq_xor]
+  · simp [branchMat_left, branchMat_right, Bool.mul_eq_and, hdiag, dotProduct, Bool.add_eq_xor,
+      Bool.xor_comm]
 
 /-- `branchMask` on `List.ofFn r` equals `LinearHash.hash` of `branchMat`. -/
 private theorem branchMask_ofFn (b : Bool) (l M : ℕ) (seed : List Bool)
     (r : BitString (2 * l + M)) :
     branchMask b l M seed (List.ofFn r) =
       List.ofFn (LinearHash.hash (branchMat b l M (block (ofList (l * M) seed))) r) := by
-  unfold branchMask
+  dsimp only [branchMask]
   rw [branchMid_ofFn, wordHash_eq_ofFn, listXor_pair, ofList_ofFn, ofList_branchHead_ofFn]
   congr 1
   funext j
@@ -171,7 +153,7 @@ theorem maskMsg_ofFn (b : Bool) (l M : ℕ) (m seed : List Bool)
     maskMsg b l M m seed (List.ofFn r) =
       List.ofFn (ofList l m +
         LinearHash.hash (branchMat b l M (block (ofList (l * M) seed))) r) := by
-  unfold maskMsg
+  dsimp only [maskMsg]
   rw [branchMask_ofFn, listXor_pair, ofList_ofFn]
 
 /-! ### Full-row-rank surjectivity on unrevealed coordinates -/
@@ -180,22 +162,26 @@ theorem maskMsg_ofFn (b : Bool) (l M : ℕ) (m seed : List Bool)
 @[expose] def maskAt {N : ℕ} (S : Finset (Fin N)) (x : BitString N) : BitString N :=
   fun i => if i ∈ S then false else x i
 
+/-- Pointwise evaluation of `maskAt S x`. -/
+@[simp, scoped grind =] theorem maskAt_apply {N : ℕ} (S : Finset (Fin N)) (x : BitString N)
+    (i : Fin N) : maskAt S x i = if i ∈ S then false else x i := rfl
+
+/-- Zeroing out the empty revealed set leaves `x` unchanged. -/
+@[simp, scoped grind =] theorem maskAt_empty {N : ℕ} (x : BitString N) :
+    maskAt ∅ x = x := by
+  funext i; simp
+
 /-- `A` is surjective when restricted to the unrevealed coordinates `Sᶜ`. -/
 @[expose] def IsSurjOn {l N : ℕ} (A : Fin l → BitString N) (S : Finset (Fin N)) : Prop :=
   Function.Surjective fun x : BitString N => LinearHash.hash A (maskAt S x)
 
+/-- Surjectivity on unrevealed coordinates is antitone in the revealed set `S`. -/
 theorem isSurjOn_antitone {l N : ℕ} {A : Fin l → BitString N} {S T : Finset (Fin N)}
     (hST : S ⊆ T) (hT : IsSurjOn A T) : IsSurjOn A S := fun y => by
   obtain ⟨x, hx⟩ := hT y
   refine ⟨maskAt T x, ?_⟩
-  dsimp only at hx ⊢
-  have hmask : maskAt S (maskAt T x) = maskAt T x := by
-    funext i
-    by_cases hiT : i ∈ T
-    · simp [maskAt, hiT]
-    · have hiS : i ∉ S := fun h => hiT (hST h)
-      simp [maskAt, hiS, hiT]
-  rw [hmask, hx]
+  have hmask : maskAt S (maskAt T x) = maskAt T x := funext fun i => by grind
+  simpa only [hmask] using hx
 
 /-- On `S = ∅`, both systematic branch matrices are surjective for every hash key `H`. -/
 theorem isSurjOn_branchMat_empty (b : Bool) (l M : ℕ) (H : Fin l → BitString M) :
@@ -206,19 +192,15 @@ theorem isSurjOn_branchMat_empty (b : Bool) (l M : ℕ) (H : Fin l → BitString
     else if b then y ⟨i.val - (l + M), by omega⟩ else false
   refine ⟨x, funext fun j => ?_⟩
   dsimp only
-  have hmask : maskAt (∅ : Finset (Fin (2 * l + M))) x = x := funext fun i => by simp [maskAt]
-  rw [hmask, LinearHash.hash, branchMat_dotProduct]
-  have hmid : H j ⬝ᵥ (fun t : Fin M => x ⟨l + t.val, by omega⟩) = false := by
-    refine Finset.sum_eq_zero fun t _ => ?_
-    have h1 : ¬ (l + t.val < l) := by omega
-    have h2 : l + t.val < l + M := by omega
-    simp [x, h1, h2, Bool.mul_eq_and, Bool.zero_eq_false]
+  rw [maskAt_empty, LinearHash.hash, branchMat_dotProduct]
+  have hmid : H j ⬝ᵥ (fun t : Fin M => x ⟨l + t.val, by omega⟩) = false :=
+    Finset.sum_eq_zero fun t _ => by
+      simp [x, show ¬ (l + t.val < l) by omega, show l + t.val < l + M by omega,
+        Bool.mul_eq_and, Bool.zero_eq_false]
   rw [hmid, Bool.zero_eq_false.symm, add_zero]
   cases b
   · simp [x, j.isLt]
-  · have h1 : ¬ (l + M + j.val < l) := by omega
-    have h2 : ¬ (l + M + j.val < l + M) := by omega
-    simp [x, h1, h2]
+  · simp [x, show ¬ (l + M + j.val < l) by omega, show ¬ (l + M + j.val < l + M) by omega]
 
 /-- Rank criterion over `GF(2)`: `A` is surjective outside `S` iff every nonzero row combination
 has a `true` entry outside `S`. -/
@@ -244,29 +226,24 @@ private theorem isSurjOn_iff_forall_ne_zero {l N : ℕ}
   have horth : orthogonal (LinearMap.range H.mulVecLin) = LinearMap.ker H.transpose.mulVecLin := by
     simpa [Matrix.transpose_transpose] using orthogonal_range_transpose_mulVecLin H.transpose
   rw [IsSurjOn, hmul, ← LinearMap.range_eq_top, htop_iff, horth, Submodule.eq_bot_iff]
+  have hval (u : BitString l) {i : Fin N} (hiS : i ∉ S) :
+      H.transpose.mulVec u i = ∑ j, u j * A j i := by
+    simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, H, Matrix.of_apply, hiS,
+      ↓reduceIte]
+    exact Finset.sum_congr rfl fun j _ => mul_comm _ _
   constructor
   · intro hker u hu
-    have hne : H.transpose.mulVec u ≠ 0 := fun h => hu (hker u h)
     obtain ⟨i, hi⟩ : ∃ i : Fin N, H.transpose.mulVec u i ≠ false := by
       by_contra! hall
-      exact hne (funext hall)
+      exact hu (hker u (funext hall))
     have hiS : i ∉ S := fun hmem =>
       hi (by simp [Matrix.mulVec, dotProduct, H, hmem, Bool.mul_eq_and])
-    refine ⟨i, hiS, ?_⟩
-    have hval : H.transpose.mulVec u i = ∑ j, u j * A j i := by
-      simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, H, Matrix.of_apply, hiS,
-        ↓reduceIte]
-      exact Finset.sum_congr rfl fun j _ => mul_comm _ _
-    exact Bool.eq_true_of_not_eq_false (hval ▸ hi)
+    exact ⟨i, hiS, Bool.eq_true_of_not_eq_false (hval u hiS ▸ hi)⟩
   · intro h u hu
     by_contra hu0
     obtain ⟨i, hiS, hi1⟩ := h u hu0
     have hvi : H.transpose.mulVec u i = false := congrFun hu i
-    have hval : H.transpose.mulVec u i = ∑ j, u j * A j i := by
-      simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, H, Matrix.of_apply, hiS,
-        ↓reduceIte]
-      exact Finset.sum_congr rfl fun j _ => mul_comm _ _
-    simp [hi1, hval] at hvi
+    simp [hi1, hval u hiS] at hvi
 
 /-! ### Disjoint-support non-collapsing matrices and `2^{-(κ + 1)}` failure bound -/
 
@@ -288,21 +265,13 @@ theorem goodMatrices_implies_surj {l M : ℕ} {H₀ H₁ : Fin l → BitString M
   obtain ⟨⟨u, hu, huS⟩, ⟨v, hv, hvS⟩⟩ := hnot
   obtain ⟨t, ht0, ht1⟩ := hgood u v hu hv
   let idx : Fin (2 * l + M) := ⟨l + t.val, by omega⟩
-  have h0 : idx ∈ S₀ := by
-    by_contra hmem
-    have hfalse := huS idx hmem
-    have heq : (∑ j, u j * branchMat false l M H₀ j idx) = ∑ j, u j * H₀ j t :=
-      Finset.sum_congr rfl fun j _ => by rw [branchMat_mid]
-    rw [heq, ht0] at hfalse
-    exact hfalse rfl
-  have h1 : idx ∈ S₁ := by
-    by_contra hmem
-    have hfalse := hvS idx hmem
-    have heq : (∑ j, v j * branchMat true l M H₁ j idx) = ∑ j, v j * H₁ j t :=
-      Finset.sum_congr rfl fun j _ => by rw [branchMat_mid]
-    rw [heq, ht1] at hfalse
-    exact hfalse rfl
-  exact Finset.disjoint_left.mp hdisj h0 h1
+  have hmem (b : Bool) (H' : Fin l → BitString M) (w : BitString l)
+      {S' : Finset (Fin (2 * l + M))}
+      (hw : ∀ i ∉ S', (∑ j, w j * branchMat b l M H' j i) ≠ true)
+      (ht : (∑ j, w j * H' j t) = true) : idx ∈ S' := by
+    by_contra hnotMem
+    exact hw idx hnotMem ((Finset.sum_congr rfl fun j _ => by rw [branchMat_mid]).trans ht)
+  exact Finset.disjoint_left.mp hdisj (hmem false H₀ u huS ht0) (hmem true H₁ v hvS ht1)
 
 /-- Exactly `3 ^ M` pairs in `BitString M × BitString M` are pointwise disjoint. -/
 theorem card_disjoint_bitPair (M : ℕ) :
@@ -370,7 +339,7 @@ private theorem prob_not_goodMatrices_fintype_le (l κ : ℕ) :
     {p | ∀ t : Fin M, ¬ ((∑ j, q.val.1 j * p.1 j t) = true ∧ (∑ j, q.val.2 j * p.2 j t) = true)}
   have hsub : {p : (Fin l → BitString M) × (Fin l → BitString M) | ¬ GoodMatrices p.1 p.2} ⊆
       ⋃ q : Q, E q := fun p hp => by
-    unfold GoodMatrices at hp
+    dsimp only [GoodMatrices] at hp
     push Not at hp
     obtain ⟨u, v, hu, hv, h⟩ := hp
     exact Set.mem_iUnion.mpr ⟨⟨(u, v), hu, hv⟩, fun t ⟨h1, h2⟩ => h t h1 h2⟩
@@ -415,7 +384,7 @@ theorem prob_not_goodMatrices_le (l κ : ℕ) :
   have h1 : uniformList (l * M) =
       (PMF.uniformOfFintype (Fin l → BitString M)).map
         (fun H => List.ofFn (blocksEquiv.symm H)) := by
-    unfold uniformList
+    dsimp only [uniformList]
     rw [← PMF.uniformOfFintype_map_equiv blocksEquiv.symm, PMF.map_comp]
     rfl
   have hlaw : (uniformList (l * M)).bind (fun s0 => (uniformList (l * M)).map fun s1 => (s0, s1)) =
@@ -438,11 +407,14 @@ theorem prob_not_goodMatrices_le (l κ : ℕ) :
 @[expose] def affSet {N : ℕ} (S : Finset (Fin N)) (k : BitString N) : Finset (BitString N) :=
   Finset.univ.filter fun r => ∀ i ∈ S, r i = k i
 
+/-- `affSet S k` is always nonempty (witnessed by `k`). -/
 theorem affSet_nonempty {N : ℕ} (S : Finset (Fin N)) (k : BitString N) :
     (affSet S k).Nonempty :=
-  ⟨k, Finset.mem_filter.mpr ⟨Finset.mem_univ k, fun _ _ => rfl⟩⟩
+  ⟨k, by simp [affSet]⟩
 
-theorem affSet_empty {N : ℕ} (k : BitString N) : affSet ∅ k = Finset.univ := by
+/-- `affSet ∅ k` is the full space `Finset.univ`. -/
+@[scoped grind =] theorem affSet_empty {N : ℕ} (k : BitString N) :
+    affSet ∅ k = Finset.univ := by
   ext r
   simp [affSet]
 
@@ -451,16 +423,21 @@ theorem affSet_empty {N : ℕ} (k : BitString N) : affSet ∅ k = Finset.univ :=
     (y : BitString l) : Finset (BitString N) :=
   (affSet S k).filter fun r => LinearHash.hash A r = y
 
+/-- Membership in `fibSet A S k y`: agreement with `k` on `S` and `A`-hash equal to `y`. -/
+@[simp, scoped grind =] theorem mem_fibSet {l N : ℕ} {A : Fin l → BitString N}
+    {S : Finset (Fin N)} {k : BitString N} {y : BitString l} {r : BitString N} :
+    r ∈ fibSet A S k y ↔ (∀ i ∈ S, r i = k i) ∧ LinearHash.hash A r = y := by
+  simp [fibSet, affSet]
+
 private def kerSet {l N : ℕ} (A : Fin l → BitString N) (S : Finset (Fin N)) :
     Finset (BitString N) :=
   fibSet A S 0 0
 
 private theorem kerSet_nonempty {l N : ℕ} (A : Fin l → BitString N) (S : Finset (Fin N)) :
-    (kerSet A S).Nonempty := by
-  refine ⟨0, Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ 0, fun _ _ => rfl⟩, ?_⟩⟩
-  funext j
-  simp [LinearHash.hash, dotProduct]
+    (kerSet A S).Nonempty :=
+  ⟨0, mem_fibSet.mpr ⟨fun _ _ => rfl, funext fun j => by simp [LinearHash.hash, dotProduct]⟩⟩
 
+@[local simp, local grind =]
 private theorem hash_add {l N : ℕ} (A : Fin l → BitString N) (x y : BitString N) :
     LinearHash.hash A (x + y) = LinearHash.hash A x + LinearHash.hash A y := by
   funext j
@@ -472,28 +449,21 @@ private theorem card_fibSet_eq_card_kerSet {l N : ℕ} {A : Fin l → BitString 
   obtain ⟨x₀, hx₀⟩ := hsurj (y + LinearHash.hash A k)
   dsimp only at hx₀
   let r₀ : BitString N := k + maskAt S x₀
-  have hr₀_aff : r₀ ∈ affSet S k := by
-    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun i hi => ?_⟩
-    simp [r₀, maskAt, hi, Bool.add_eq_xor]
+  have hr₀_aff : ∀ i ∈ S, r₀ i = k i := fun i hi => by simp [r₀, hi, Bool.add_eq_xor]
   have hr₀_hash : LinearHash.hash A r₀ = y := by
     rw [show r₀ = k + maskAt S x₀ from rfl, hash_add, hx₀, add_comm y, BitString.add_cancel_left]
   refine Finset.card_bij (fun r _ => r + r₀) (fun r hr => ?_) (fun r₁ _ r₂ _ h => ?_)
     (fun z hz => ?_)
-  · simp only [fibSet, affSet, kerSet, Finset.mem_filter, Finset.mem_univ, true_and] at hr ⊢
-    refine ⟨fun i hi => ?_, ?_⟩
-    · have h1 := hr.1 i hi
-      have h2 := (Finset.mem_filter.mp hr₀_aff).2 i hi
-      simp [Pi.add_apply, h1, h2, Bool.add_eq_xor, Bool.zero_eq_false]
-    · rw [hash_add, hr.2, hr₀_hash, BitString.add_self]
+  · simp only [kerSet, mem_fibSet] at hr ⊢
+    refine ⟨fun i hi => ?_, by simp [hr.2, hr₀_hash, BitString.add_self]⟩
+    simp [Pi.add_apply, hr.1 i hi, hr₀_aff i hi, Bool.add_eq_xor, Bool.zero_eq_false]
   · simpa only [BitString.add_cancel_right] using congrArg (· + r₀) h
   · refine ⟨z + r₀, ?_, BitString.add_cancel_right z r₀⟩
-    simp only [fibSet, affSet, kerSet, Finset.mem_filter, Finset.mem_univ, true_and] at hz ⊢
-    refine ⟨fun i hi => ?_, ?_⟩
-    · have h1 := hz.1 i hi
-      have h2 := (Finset.mem_filter.mp hr₀_aff).2 i hi
-      simp [Pi.add_apply, h1, h2]
-    · rw [hash_add, hz.2, hr₀_hash, zero_add]
+    simp only [kerSet, mem_fibSet] at hz ⊢
+    exact ⟨fun i hi => by simp [Pi.add_apply, hz.1 i hi, hr₀_aff i hi],
+      by simp [hz.2, hr₀_hash]⟩
 
+/-- When `A` is surjective outside `S`, every fiber `fibSet A S k y` is nonempty. -/
 theorem fibSet_nonempty {l N : ℕ} {A : Fin l → BitString N} {S : Finset (Fin N)}
     (hsurj : IsSurjOn A S) (k : BitString N) (y : BitString l) :
     (fibSet A S k y).Nonempty :=
@@ -518,13 +488,9 @@ theorem uniformOfFinset_bind_fibers {α β : Type*} [DecidableEq β]
   · rw [PMF.uniformOfFintype_apply, PMF.uniformOfFinset_apply, hfib, hcard, Nat.cast_mul,
       ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
         (Or.inl (ENNReal.natCast_ne_top _))]
-    by_cases ha : a ∈ A
-    · simp [ha]
-    · simp [ha]
+    by_cases ha : a ∈ A <;> simp [ha]
   · intro b hb
-    have hnot : a ∉ A.filter (fun x => f x = b) := by
-      simp [Ne.symm hb]
-    simp [PMF.uniformOfFinset_apply, hnot]
+    simp [PMF.uniformOfFinset_apply, Ne.symm hb]
 
 /-- Disintegration of `uniformOfFinset (affSet S k)` by `LinearHash.hash A`. -/
 private theorem uniform_affSet_eq_bind_fibSet {l N : ℕ} {A : Fin l → BitString N}
@@ -540,19 +506,8 @@ private theorem filter_fibSet_eq_insert {l N : ℕ} (A : Fin l → BitString N) 
     (fibSet A S k y).filter (fun r => r idx = bit) =
       fibSet A (insert idx S) (Function.update k idx bit) y := by
   ext r
-  simp only [fibSet, affSet, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert]
-  constructor
-  · rintro ⟨⟨hk, hh⟩, hbit⟩
-    refine ⟨fun i hi => ?_, hh⟩
-    rcases hi with rfl | hi
-    · simpa using hbit
-    · have hne : i ≠ idx := fun h => hidx (h ▸ hi)
-      simp [Function.update_of_ne hne, hk i hi]
-  · rintro ⟨hk, hh⟩
-    refine ⟨⟨fun i hi => ?_, hh⟩, ?_⟩
-    · have hne : i ≠ idx := fun h => hidx (h ▸ hi)
-      simpa [Function.update_of_ne hne] using hk i (Or.inr hi)
-    · simpa using hk idx (Or.inl rfl)
+  simp only [Finset.mem_filter, mem_fibSet, Finset.mem_insert]
+  grind [Function.update_self, Function.update_of_ne]
 
 /-- Disintegration of `uniformOfFinset (fibSet A S k y)` by revealing one coordinate `idx ∉ S`. -/
 theorem uniform_fibSet_eq_bind_insert {l N : ℕ} {A : Fin l → BitString N}
@@ -612,7 +567,7 @@ theorem uniform_mask_disintegrate {l M : ℕ} (b : Bool) (m seed : List Bool)
     refine Probability.PMF.bind_congr_on_support _ _ _ fun y _ =>
       Probability.PMF.bind_congr_on_support _ _ _ fun r hr => ?_
     have hr' : r ∈ fibSet A S k y := (PMF.mem_support_uniformOfFinset_iff _ _).mp hr
-    rw [maskMsg_ofFn, (Finset.mem_filter.mp hr').2]
+    rw [maskMsg_ofFn, (mem_fibSet.mp hr').2]
   rw [h1, ← Probability.PMF.uniformOfFintype_bind_add_left (ofList l m), uniformList, PMF.bind_map]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun ct _ => ?_
   dsimp only [Function.comp_apply]
