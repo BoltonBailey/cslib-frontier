@@ -85,6 +85,18 @@ def addLayer (P : LabelledBP L n) : {m : ℕ} → (Fin m → List (L × Fin n)) 
     (P.addLayer (edges ∘ Fin.castSucc)).node
       ((edges (Fin.last m)).map (Prod.map id (Fin.castAdd m)))
 
+/-- Adding `m` nodes of out-degree at most `a` adds at most `m * a` edges. -/
+theorem edgeCount_addLayer_le (P : LabelledBP L n) {m a : ℕ}
+    (edges : Fin m → List (L × Fin n)) (h : ∀ i, (edges i).length ≤ a) :
+    (P.addLayer edges).edgeCount ≤ P.edgeCount + m * a := by
+  induction m with
+  | zero => simp [addLayer]
+  | succ m ih =>
+    have h1 := ih (edges ∘ Fin.castSucc) fun i => h i.castSucc
+    have h2 := h (Fin.last m)
+    simp only [addLayer, edgeCount, List.length_map, Nat.succ_mul]
+    omega
+
 /-! ### Path sums -/
 
 section Sums

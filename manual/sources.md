@@ -10191,6 +10191,18 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 The infinite-bias limits and the identification of the derivative with threshold ranks remain part of [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [Recovering price from threshold rank](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/exterior.tex#L11-L56).
 
+<a id="openai-valiant-hierarchy26"></a>
+## openai-valiant-hierarchy26
+
+OpenAI.
+*Paths, Trees, and Grids Separate Valiant's Hierarchy*.
+AI-authored, unrefereed preprint dated 24 November 2026, together with the Apache-2.0 Lean 4 formalization in `openai/math` (`lean/docs/379.md` and `lean/OAI/Hierarchy/`, checked at source revision `d8a83e95f2784780115951f4e26343f0de305676`).
+Bibliography key `OpenAI2026ValiantHierarchy`.
+[Classes.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Hierarchy/Classes.lean) defines `VF` and `VBP` on canonical `Cslib.Circuits.Formula`, `Cslib.BranchingPrograms.LabelledBP`, and `Cslib.Circuits.Arithmetic.PolynomialFamily`, proving unconditional `VF ⊆ VBP ⊆ VP ⊆ VNP` over every commutative semiring and `VF ⊆ VBP ⊆ VP ⊂ VNP` over every field via `Cslib.Circuits.Arithmetic.VP_ssubset_VNP`.
+[GraphContractions.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Hierarchy/GraphContractions.lean) and [BinaryTreeWitness.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Hierarchy/BinaryTreeWitness.lean) formalize `IncidenceGraph` vertex-table contractions, proving unconditional `pathContractionFamily_mem_VBP`, `path_component_unbounded`, `path_cutwidth`, `completeBinaryTreesContractionFamily_mem_VP`, `BinaryTree.treewidth_one`, and `BinaryTree.log_cutwidth_unbounded`.
+[Separation.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Hierarchy/Separation.lean) formalizes the Zariski degree-component border closure over `AlgebraicClosure F`, proves exact-to-border reductions (`polynomialBorderFormula_of_mem_VF`, `polynomialBorderABP_of_mem_VBP`, `polynomialBorderCircuit_of_mem_VP`), and proves the conditional full strict chain `VF F ⊂ VBP F ⊂ VP F ⊂ VNP F` (`valiant_hierarchy_strict_of_graphBorderNecessity`) under `GraphBorderNecessity F`.
+Discharging `GraphBorderNecessity F` from Euclidean spectral flats (`AllHomogeneousFlats`) remains open under [#18394](https://github.com/cslib-community/cslib-frontier/issues/18394) and [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+
 <a id="openaich26"></a>
 ## openaich26
 
