@@ -572,6 +572,70 @@ example (w : ℕ) (x y : Data 4) (a v : ℕ) (hx : x.mem a = v)
     y.mem a = v := by
   mem_frame
 
+/-- Reducible `match` abbreviation used to guard against loose-`bvar` `whnfR` panics when
+`isOmegaArithProp` inspects a negated dependent universal quantifier. -/
+private abbrev ReducMatch (n : ℕ) : Prop :=
+  match n with
+  | 0 => True
+  | _ + 1 => True
+
+/-- A negated dependent `∀` over a reducible `match` abbreviation must not trigger a loose-`bvar`
+panic in `isOmegaArithProp` during `omega` premise discharge. -/
+example (x y : Data 4) (a c v : ℕ) (hx : x.mem a = v) (hac : a < c)
+    (_hneg : ¬ (∀ n : ℕ, ReducMatch n))
+    (hy : ∀ p, p ≠ c → y.mem p = x.mem p) :
+    y.mem a = v := by
+  mem_frame
+
+/-! ## Failed open-metavariable search leaves no assignments behind -/
+
+open Lean Meta Elab Command in
+run_cmd liftTermElabM do
+  let data4 := mkApp (mkConst ``Data) (mkNatLit 4)
+  let nat := mkConst ``Nat
+  withLocalDeclD `x data4 fun x =>
+  withLocalDeclD `y data4 fun y =>
+  withLocalDeclD `a nat fun a =>
+  withLocalDeclD `b nat fun b => do
+    -- 1. Failed `solveNatEq?` Pass 1 / Pass 2 against `(?s : Data 4).mem b` leaves `?s` unassigned.
+    let sMVar ← mkFreshExprMVar data4
+    let goal1 ← mkEq (mkApp (mkApp2 (mkConst ``Data.mem) (mkNatLit 4) x) a)
+      (mkApp (mkApp2 (mkConst ``Data.mem) (mkNatLit 4) sMVar) b)
+    let m1 ← mkFreshExprSyntheticOpaqueMVar goal1
+    let res1 ← MemFrame.closeAtomic {} #[] m1.mvarId!
+    unless res1.isSome do
+      throwError "expected `closeAtomic` to fail on unmatched addresses"
+    if ← sMVar.mvarId!.isAssigned then
+      throwError "mem_frame leaked metavariable assignment for `?s` on failed read unification"
+    -- 2. Failed `meetValues` against an open-metavariable cell value `Nat.succ ?u` leaves `?u`
+    --    unassigned (without short-circuiting, `isDefEq 1 (Nat.succ ?u)` would assign `?u := 0`).
+    let uMVar ← mkFreshExprMVar nat
+    let hxTy ← mkEq (mkApp (mkApp2 (mkConst ``Data.mem) (mkNatLit 4) x) a) (mkNatLit 1)
+    let hy0Ty ← mkEq (mkApp (mkApp2 (mkConst ``Data.mem) (mkNatLit 4) y) b)
+      (mkApp (mkConst ``Nat.succ) uMVar)
+    let hy1Ty ← mkEq (mkApp (mkApp2 (mkConst ``Data.mem) (mkNatLit 4) y) b) (mkNatLit 2)
+    withLocalDeclD `hx hxTy fun _ =>
+    withLocalDeclD `hy0 hy0Ty fun _ =>
+    withLocalDeclD `hy1 hy1Ty fun _ => do
+      let goal2 ← mkEq (mkApp (mkApp2 (mkConst ``Data.mem) (mkNatLit 4) x) a)
+        (mkApp (mkApp2 (mkConst ``Data.mem) (mkNatLit 4) y) b)
+      let m2 ← mkFreshExprSyntheticOpaqueMVar goal2
+      let res2 ← MemFrame.closeAtomic {} #[] m2.mvarId!
+      unless res2.isSome do
+        throwError "expected `closeAtomic` to fail on open-metavariable value pair"
+      if ← uMVar.mvarId!.isAssigned then
+        throwError "mem_frame leaked metavariable assignment for `?u` in `meetValues`"
+    -- 3. Failed `findWholeMemEq?` against an open `ℕ → ℕ` metavariable `?m` leaves `?m` unassigned.
+    let memTy := mkForall `k .default nat nat
+    let mMVar ← mkFreshExprMVar memTy
+    let xMem := mkApp2 (mkConst ``Data.mem) (mkNatLit 4) x
+    let m3 ← mkFreshExprSyntheticOpaqueMVar (← mkEq xMem mMVar)
+    let res3 ← MemFrame.closeAtomic {} #[] m3.mvarId!
+    unless res3.isSome do
+      throwError "expected `closeAtomic` to fail on bare `ℕ → ℕ` metavariable equality"
+    if ← mMVar.mvarId!.isAssigned then
+      throwError "mem_frame leaked metavariable assignment for `?m` in `findWholeMemEq?`"
+
 /-! ## Nothing is left behind
 
 Checking `Code.StoreFree` in the kernel creates an auxiliary lemma and restores the environment on
