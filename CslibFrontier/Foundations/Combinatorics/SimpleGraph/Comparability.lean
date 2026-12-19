@@ -13,6 +13,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
 public import Mathlib.Order.Antichain
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepNum
 import CslibFrontier.Foundations.Order.Mirsky
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Perfect graphs and comparability graphs
@@ -48,6 +49,9 @@ graph `(comparabilityGraph α)ᶜ` is perfect, via Dilworth's theorem—lives in
 * `Cslib.ForMathlib.SimpleGraph.IsPerfect.chromaticNumber_eq_cliqueNum`,
   `Cslib.ForMathlib.SimpleGraph.IsPerfect.induce`: global `χ = ω` on finite perfect graphs and
   hereditary closure under induced subgraphs.
+* `Cslib.ForMathlib.SimpleGraph.induce_compl`,
+  `Cslib.ForMathlib.SimpleGraph.card_le_indepNum_mul_of_colorable`: complement commutes with
+  induced subgraphs, and `|V| ≤ α(G) * k` for any `k`-colorable finite graph.
 * `SimpleGraph.isClique_comparabilityGraph_iff`, `SimpleGraph.isIndepSet_comparabilityGraph_iff`:
   cliques are chains and independent sets are antichains.
 * `SimpleGraph.colorable_comparabilityGraph_iff`,
@@ -116,6 +120,26 @@ theorem IsPerfect.induce (hG : IsPerfect G) (s : Set V) : IsPerfect (G.induce s)
   rw [chromaticNumber_congr e, e.cliqueNum_eq]
   exact hG S
 
+/-- Inducing the complement `Gᶜ` on `s` gives the complement of the induced subgraph
+`G.induce s`. -/
+theorem induce_compl (G : SimpleGraph V) (s : Set V) :
+    Gᶜ.induce s = (G.induce s)ᶜ := by
+  ext ⟨a, ha⟩ ⟨b, hb⟩
+  simp only [induce_adj, compl_adj, ne_eq, Subtype.mk.injEq]
+
+/-- Every `k`-colorable finite graph satisfies `|V| ≤ α(G) * k`, since each color class is an
+independent set of size at most `α(G)`. -/
+theorem card_le_indepNum_mul_of_colorable [Fintype V] {k : ℕ} (hc : G.Colorable k) :
+    Fintype.card V ≤ G.indepNum * k := by
+  classical
+  obtain ⟨c⟩ := hc
+  have hfib (i : Fin k) : (Finset.univ.filter (c · = i)).card ≤ G.indepNum :=
+    IsIndepSet.card_le_indepNum fun _ hu _ hv _ hadj =>
+      c.valid hadj ((Finset.mem_filter.1 hu).2.trans (Finset.mem_filter.1 hv).2.symm)
+  simpa only [Finset.card_univ, Fintype.card_fin, smul_eq_mul, Nat.mul_comm] using
+    (Finset.card_eq_sum_card_fiberwise (f := c) fun _ _ => Finset.mem_univ _).trans_le
+      (Finset.sum_le_card_nsmul Finset.univ _ G.indepNum fun i _ => hfib i)
+
 end Perfect
 
 end Cslib.ForMathlib.SimpleGraph
@@ -164,8 +188,7 @@ theorem induce_comparabilityGraph (s : Set α) :
 @[simp]
 theorem induce_compl_comparabilityGraph (s : Set α) :
     (comparabilityGraph α)ᶜ.induce s = (comparabilityGraph s)ᶜ := by
-  ext ⟨a, ha⟩ ⟨b, hb⟩
-  simp [comparabilityGraph_adj]
+  rw [induce_compl, induce_comparabilityGraph]
 
 /-- Cliques of the comparability graph are chains of the partial order. -/
 theorem isClique_comparabilityGraph_iff {s : Set α} :

@@ -1926,6 +1926,7 @@ public import CslibFrontier.Foundations.Combinatorics.FiniteCover
 public import CslibFrontier.Probability.BitString.LazyRandomWalk
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryTrace
 public import CslibFrontier.Computability.Complexity.AffineDisperser.Li.PolyTime
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ChordalDiracGavrilAndLovaszPerfectGraphs.PerfectClasses
 public import CslibFrontier.Probability.FDivergence.Perspective
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Lift
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Faces
@@ -4278,6 +4279,7 @@ public import CslibFrontier.Foundations.Combinatorics.KovariSosTuran
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.PopBack
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.CliqueColoring
 public import CslibFrontier.Computability.Circuit.Boolean.TC0.DeMorganCompiler
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ChordalDiracGavrilAndLovaszPerfectGraphs.Dirac
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.DecrementalSSSPAndMatching.EvenShiloach.InitAndScan
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula.Defs
 public import CslibFrontier.Computability.Streaming.GraphStream
@@ -10614,6 +10616,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Spread.S
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Delete
 public import CslibFrontier.Computability.PolyTime.BitString.InitialTestsSearch.SmallBias
 public import CslibFrontier.Foundations.Geometry.CAT0.Exchange
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ChordalDiracGavrilAndLovaszPerfectGraphs.Gavril
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.ChvatalRankCompleteness
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.Learning
 public import CslibFrontier.Foundations.BooleanAnalysis.Convolution
@@ -19283,6 +19286,7 @@ public import CslibFrontier.Foundations.RingTheory.LaurentSeries.CartierRow
 public import CslibFrontier.Computability.Automata.Tree.TopDown
 public import CslibFrontier.Computability.Kolmogorov.MKtP
 public import CslibFrontier.Foundations.Algebra.Polynomial.HilbertPoly
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ChordalDiracGavrilAndLovaszPerfectGraphs.LovaszPerfect
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.HolmConnectivity.EulerTourAVL.Rebalance
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.LinearWidth
 public import CslibFrontier.Algorithms.Lean.OnlineMatching.AdWords
