@@ -8085,6 +8085,7 @@ public import CslibFrontier.Algorithms.WordRAM.Refuter4n.TimeBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateVectorCorrect
 public import CslibFrontier.Computability.Circuit.Boolean.Continuity
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingFiniteCSP
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorPrivateMachine
 public import CslibFrontier.Crypto.Computational.BBSPlusSig.Security
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.SetMultilinear
 public import CslibFrontier.Foundations.FieldTheory.Finite.GF2Pow64
