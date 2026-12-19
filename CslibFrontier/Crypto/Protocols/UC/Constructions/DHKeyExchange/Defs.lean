@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Init
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.DuplexChannel
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.KeyExchange
 
@@ -75,6 +76,11 @@ source. Key conventions:
 
 namespace Cslib.Crypto.Protocols.UC
 
+attribute [dhke_simps]
+  DuplexState.get_zero DuplexState.get_one DuplexState.set_zero DuplexState.set_one
+  DuplexState.get_set_self DuplexState.get_set_of_ne DuplexState.secParam_set
+  DuplexState.set_get_self AuthSlot.release_msg
+
 /-! ### Group-word helpers -/
 
 /-- Sample an exact uniform element of `F.Carrier d` encoded as a bit-string via `F.encode d`. -/
@@ -99,7 +105,8 @@ theorem shareWord_eq_encode (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (x
   F.smul_encode d x (F.generator d)
 
 /-- Reducing an exponent modulo `F.order d` does not change `shareWord`. -/
-@[simp] theorem shareWord_mod (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (x : ℕ) :
+@[simp, dhke_simps]
+theorem shareWord_mod (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (x : ℕ) :
     shareWord F d (x % F.order d) = shareWord F d x := by
   simp only [shareWord_eq_encode, ZMod.natCast_mod]
 
@@ -118,7 +125,8 @@ theorem deriveKey_eq_decode (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (e
     simp only [deriveKey, F.isElem_encode, ↓reduceIte, F.smul_encode, Option.map_some]
 
 /-- Reducing an exponent modulo `F.order d` does not change `deriveKey`. -/
-@[simp] theorem deriveKey_mod (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (e : ℕ)
+@[simp, dhke_simps]
+theorem deriveKey_mod (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (e : ℕ)
     (w : List Bool) : deriveKey F d (e % F.order d) w = deriveKey F d e w := by
   simp only [deriveKey_eq_decode, ZMod.natCast_mod]
 
@@ -131,6 +139,7 @@ theorem isElem_of_deriveKey_eq_some (F : DecodablePrimeOrderGroupFamily) (d : F.
 
 /-- Deriving a key with exponent `e₁` from the peer's public share for `e₂` encodes
 `((e₁ : ZMod q) * e₂) • g`. -/
+@[dhke_simps]
 theorem deriveKey_shareWord (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (e₁ e₂ : ℕ) :
     deriveKey F d e₁ (shareWord F d e₂) =
       some (F.encode d (((e₁ : ZMod (F.order d)) * (e₂ : ZMod (F.order d))) • F.generator d)) := by
@@ -162,6 +171,16 @@ def KeGroupStatus.req {F : DecodablePrimeOrderGroupFamily} (st : KeGroupStatus F
     Bool :=
   if i = 0 then st.req0 else st.req1
 
+/-- Party `0` request flag projection on `KeGroupStatus`. -/
+@[simp, dhke_simps]
+theorem KeGroupStatus.req_zero {F : DecodablePrimeOrderGroupFamily} (st : KeGroupStatus F) :
+    st.req 0 = st.req0 := rfl
+
+/-- Party `1` request flag projection on `KeGroupStatus`. -/
+@[simp, dhke_simps]
+theorem KeGroupStatus.req_one {F : DecodablePrimeOrderGroupFamily} (st : KeGroupStatus F) :
+    st.req 1 = st.req1 := rfl
+
 /-- State of the sampled-setup ideal key exchange `fkeGroup`: the sampled group description `desc`
 paired with the reusable session state `ke : KeState` from
 `CslibFrontier/Crypto/Protocols/UC/Functionality/KeyExchange.lean`. -/
@@ -176,10 +195,31 @@ def KeGroupState.req {F : DecodablePrimeOrderGroupFamily} (s : KeGroupState F) (
     Bool :=
   if i = 0 then s.ke.req0 else s.ke.req1
 
+/-- Party `0` request flag projection on `KeGroupState`. -/
+@[simp, dhke_simps]
+theorem KeGroupState.req_zero {F : DecodablePrimeOrderGroupFamily} (s : KeGroupState F) :
+    s.req 0 = s.ke.req0 := rfl
+
+/-- Party `1` request flag projection on `KeGroupState`. -/
+@[simp, dhke_simps]
+theorem KeGroupState.req_one {F : DecodablePrimeOrderGroupFamily} (s : KeGroupState F) :
+    s.req 1 = s.ke.req1 := rfl
+
 /-- The status summary returned on every backdoor query of `fkeGroup`. -/
 def KeGroupState.toStatus {F : DecodablePrimeOrderGroupFamily} (s : KeGroupState F) :
     KeGroupStatus F :=
   { desc := s.desc, req0 := s.ke.req0, req1 := s.ke.req1 }
+
+/-- `toStatus` preserves `desc`. -/
+@[simp, dhke_simps]
+theorem KeGroupState.toStatus_desc {F : DecodablePrimeOrderGroupFamily} (s : KeGroupState F) :
+    s.toStatus.desc = s.desc := rfl
+
+/-- `toStatus.req` agrees with `KeGroupState.req`. -/
+@[simp, dhke_simps]
+theorem KeGroupState.toStatus_req {F : DecodablePrimeOrderGroupFamily} (s : KeGroupState F)
+    (i : Fin 2) : s.toStatus.req i = s.req i := by
+  fin_cases i <;> rfl
 
 /-- Pure step of `fkeGroup` on input `x` of party `i`, delegating `KeGroupInput.key` to
 `KeState.input`. -/
@@ -190,6 +230,11 @@ def KeGroupState.input {F : DecodablePrimeOrderGroupFamily} (i : Fin 2) (x : KeG
   | .key =>
     let (out, ke₁) := KeState.input i s.ke
     (Sum.inr <$> out, { s with ke := ke₁ })
+
+/-- `KeGroupState.input` on `.key` preserves `desc`. -/
+@[simp, dhke_simps]
+theorem KeGroupState.input_key_desc {F : DecodablePrimeOrderGroupFamily} (i : Fin 2)
+    (s : KeGroupState F) : (KeGroupState.input i .key s).2.desc = s.desc := rfl
 
 /-- Any already-set key-request flag remains set after a `KeGroupInput.key` step by either
 party. -/
@@ -205,6 +250,42 @@ def KeGroupState.backdoor (F : DecodablePrimeOrderGroupFamily) (q : KeBackdoor)
     (s : KeGroupState F) : KeGroupStatus F × KeGroupState F :=
   let ((req0, req1), ke₁) := KeState.backdoor (fun _ k => F.isElem (s.desc, k)) q s.ke
   ({ desc := s.desc, req0, req1 }, { s with ke := ke₁ })
+
+private theorem KeGroupState.backdoor_preserves (F : DecodablePrimeOrderGroupFamily)
+    (q : KeBackdoor) (s : KeGroupState F) :
+    let ke' := (KeGroupState.backdoor F q s).2.ke
+    ke'.external = s.ke.external ∧ ke'.req0 = s.ke.req0 ∧ ke'.req1 = s.ke.req1 := by
+  cases q with
+  | status => exact ⟨rfl, rfl, rfl⟩
+  | deliver i =>
+    dsimp only [KeGroupState.backdoor, KeState.backdoor]
+    split_ifs <;> fin_cases i <;> exact ⟨rfl, rfl, rfl⟩
+  | setKey _ =>
+    dsimp only [KeGroupState.backdoor, KeState.backdoor]
+    split_ifs <;> exact ⟨rfl, rfl, rfl⟩
+
+/-- `KeGroupState.backdoor` preserves `desc`. -/
+@[simp, dhke_simps]
+theorem KeGroupState.backdoor_desc (F : DecodablePrimeOrderGroupFamily) (q : KeBackdoor)
+    (s : KeGroupState F) : (KeGroupState.backdoor F q s).2.desc = s.desc := rfl
+
+/-- `KeGroupState.backdoor` preserves `ke.external`. -/
+@[simp, dhke_simps]
+theorem KeGroupState.backdoor_external (F : DecodablePrimeOrderGroupFamily) (q : KeBackdoor)
+    (s : KeGroupState F) : (KeGroupState.backdoor F q s).2.ke.external = s.ke.external :=
+  (KeGroupState.backdoor_preserves F q s).1
+
+/-- `KeGroupState.backdoor` preserves `ke.req0`. -/
+@[simp, dhke_simps]
+theorem KeGroupState.backdoor_req0 (F : DecodablePrimeOrderGroupFamily) (q : KeBackdoor)
+    (s : KeGroupState F) : (KeGroupState.backdoor F q s).2.ke.req0 = s.ke.req0 :=
+  (KeGroupState.backdoor_preserves F q s).2.1
+
+/-- `KeGroupState.backdoor` preserves `ke.req1`. -/
+@[simp, dhke_simps]
+theorem KeGroupState.backdoor_req1 (F : DecodablePrimeOrderGroupFamily) (q : KeBackdoor)
+    (s : KeGroupState F) : (KeGroupState.backdoor F q s).2.ke.req1 = s.ke.req1 :=
+  (KeGroupState.backdoor_preserves F q s).2.2
 
 /-- Two-party ideal key exchange with sampled group parameters `gen : ℕ → ProbComp F.Desc`. At
 initialization it draws `d ← gen κ`; if `C = ∅` it also draws an exact uniform group element via
@@ -264,6 +345,14 @@ structure DhExps : Type where
 def DhExps.get (e : DhExps) (i : Fin 2) : ℕ :=
   if i = 0 then e.exp0 else e.exp1
 
+/-- Party `0` exponent projection on `DhExps`. -/
+@[simp, dhke_simps]
+theorem DhExps.get_zero (e : DhExps) : e.get 0 = e.exp0 := rfl
+
+/-- Party `1` exponent projection on `DhExps`. -/
+@[simp, dhke_simps]
+theorem DhExps.get_one (e : DhExps) : e.get 1 = e.exp1 := rfl
+
 /-- State of the Diffie–Hellman hybrid protocol `dhProtocol`. -/
 structure DhState (F : DecodablePrimeOrderGroupFamily) : Type where
   /-- The group description sampled at session initialization. -/
@@ -278,6 +367,16 @@ structure DhState (F : DecodablePrimeOrderGroupFamily) : Type where
 /-- Whether party `i` has already submitted its public share. -/
 def DhState.started {F : DecodablePrimeOrderGroupFamily} (s : DhState F) (i : Fin 2) : Bool :=
   if i = 0 then s.started0 else s.started1
+
+/-- Party `0` started flag projection on `DhState`. -/
+@[simp, dhke_simps]
+theorem DhState.started_zero {F : DecodablePrimeOrderGroupFamily} (s : DhState F) :
+    s.started 0 = s.started0 := rfl
+
+/-- Party `1` started flag projection on `DhState`. -/
+@[simp, dhke_simps]
+theorem DhState.started_one {F : DecodablePrimeOrderGroupFamily} (s : DhState F) :
+    s.started 1 = s.started1 := rfl
 
 /-- Mark party `i` as having submitted its public share. -/
 def DhState.setStarted {F : DecodablePrimeOrderGroupFamily} (s : DhState F) (i : Fin 2) :
@@ -358,6 +457,25 @@ def dhSyncAuth (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2)) (st : K
       a.set i ((a.get i).submit (fun _ => true) (shareWord F st.desc (e.get i)))
     else a
   syncOne 1 (syncOne 0 auth)
+
+/-- `dhSyncAuth` preserves the security parameter `secParam`. -/
+@[simp, dhke_simps]
+theorem dhSyncAuth_secParam (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
+    (st : KeGroupStatus F) (e : DhExps) (auth : DuplexState) :
+    (dhSyncAuth F C st e auth).secParam = auth.secParam := by
+  dsimp only [dhSyncAuth]
+  split_ifs <;> simp
+
+/-- Reading slot `i` after `dhSyncAuth`: corrupted slots are unchanged, while honest slots with
+`st.req i = true` submit `shareWord F st.desc (e.get i)`. -/
+theorem dhSyncAuth_get (F : DecodablePrimeOrderGroupFamily) (C : Finset (Fin 2))
+    (st : KeGroupStatus F) (e : DhExps) (auth : DuplexState) (i : Fin 2) :
+    (dhSyncAuth F C st e auth).get i =
+      if i ∉ C ∧ st.req i then
+        (auth.get i).submit (fun _ => true) (shareWord F st.desc (e.get i))
+      else auth.get i := by
+  dsimp only [dhSyncAuth]
+  fin_cases i <;> split_ifs <;> simp_all
 
 /-- Backdoor calls that synchronize `fkeGroup` with `auth`: for each honest party `j` whose peer's
 slot `1 - j` is released, either set the derived key (when `1 - j ∈ C` submitted a valid group

@@ -68,37 +68,41 @@ that `assocGet` sees `v` and re-updates never accumulate stale duplicates. -/
     (v : V) : List (SID × V) :=
   (sid, v) :: tbl.filter (fun p => !decide (p.1 = sid))
 
-@[simp] theorem assocGet_nil {SID V : Type} [DecidableEq SID] (sid : SID) :
+/-- Lookup in an empty association list returns `none`. -/
+@[simp, dhke_simps]
+theorem assocGet_nil {SID V : Type} [DecidableEq SID] (sid : SID) :
     assocGet ([] : List (SID × V)) sid = none := rfl
 
-@[simp] theorem assocGet_assocSet_self {SID V : Type} [DecidableEq SID]
+/-- Looking up `sid` immediately after `assocSet tbl sid v` returns `some v`. -/
+@[simp, dhke_simps]
+theorem assocGet_assocSet_self {SID V : Type} [DecidableEq SID]
     (tbl : List (SID × V)) (sid : SID) (v : V) :
     assocGet (assocSet tbl sid v) sid = some v := by
   simp [assocGet, assocSet]
 
-@[simp] theorem assocGet_assocSet_ne {SID V : Type} [DecidableEq SID]
+/-- Looking up a distinct key `sid' ≠ sid` is unaffected by `assocSet tbl sid v`. -/
+@[simp, dhke_simps]
+theorem assocGet_assocSet_ne {SID V : Type} [DecidableEq SID]
     (tbl : List (SID × V)) {sid sid' : SID} (hne : sid' ≠ sid) (v : V) :
     assocGet (assocSet tbl sid v) sid' = assocGet tbl sid' := by
-  have hneq : (sid == sid') = false := beq_false_of_ne (Ne.symm hne)
-  simp only [assocGet, assocSet, List.find?_cons, List.find?_filter, decide_eq_true_eq]
-  have hfl : decide (sid = sid') = false := decide_eq_false (Ne.symm hne)
-  rw [hfl]
-  simp only [Option.map]
-  congr 1
-  congr 1
+  simp only [assocGet, assocSet, List.find?_cons, List.find?_filter,
+    decide_eq_false (Ne.symm hne)]
+  congr 2
   funext p
-  by_cases hp : p.1 = sid'
-  · simp [hp, hne]
-  · simp [hp]
+  by_cases hp : p.1 = sid' <;> simp [hp, hne]
 
+/-- Conditional lookup equation for `assocGet (assocSet tbl sid v) sid'`. -/
 theorem assocGet_assocSet {SID V : Type} [DecidableEq SID]
     (tbl : List (SID × V)) (sid sid' : SID) (v : V) :
     assocGet (assocSet tbl sid v) sid' = if sid' = sid then some v else assocGet tbl sid' := by
   by_cases h : sid' = sid
-  · subst h; simp
+  · subst h
+    simp
   · simp [h]
 
-@[simp] theorem assocSet_assocSet_self {SID V : Type} [DecidableEq SID]
+/-- Overwriting `sid` twice keeps only the later value `v₂`. -/
+@[simp, dhke_simps]
+theorem assocSet_assocSet_self {SID V : Type} [DecidableEq SID]
     (tbl : List (SID × V)) (sid : SID) (v₁ v₂ : V) :
     assocSet (assocSet tbl sid v₁) sid v₂ = assocSet tbl sid v₂ := by
   simp only [assocSet, List.filter_cons, decide_true, Bool.not_true, Bool.false_eq_true,
@@ -124,9 +128,39 @@ structure DhSessionState : Type where
 @[expose] def DhSessionState.started (s : DhSessionState) (i : Fin 2) : Bool :=
   if i = 0 then s.started0 else s.started1
 
+/-- Party `0` started flag projection on `DhSessionState`. -/
+@[simp, dhke_simps]
+theorem DhSessionState.started_zero (s : DhSessionState) : s.started 0 = s.started0 := rfl
+
+/-- Party `1` started flag projection on `DhSessionState`. -/
+@[simp, dhke_simps]
+theorem DhSessionState.started_one (s : DhSessionState) : s.started 1 = s.started1 := rfl
+
 /-- Mark party `i` as having submitted its public share in session state `s`. -/
 @[expose] def DhSessionState.setStarted (s : DhSessionState) (i : Fin 2) : DhSessionState :=
   if i = 0 then { s with started0 := true } else { s with started1 := true }
+
+/-- Marking party `0` started updates `started0`. -/
+@[simp, dhke_simps]
+theorem DhSessionState.setStarted_zero (s : DhSessionState) :
+    s.setStarted 0 = { s with started0 := true } := rfl
+
+/-- Marking party `1` started updates `started1`. -/
+@[simp, dhke_simps]
+theorem DhSessionState.setStarted_one (s : DhSessionState) :
+    s.setStarted 1 = { s with started1 := true } := rfl
+
+/-- Marking party `i` started sets its started flag to `true`. -/
+@[simp, dhke_simps]
+theorem DhSessionState.started_setStarted_self (s : DhSessionState) (i : Fin 2) :
+    (s.setStarted i).started i = true := by
+  fin_cases i <;> rfl
+
+/-- Marking party `i` started preserves `exps`. -/
+@[simp, dhke_simps]
+theorem DhSessionState.setStarted_exps (s : DhSessionState) (i : Fin 2) :
+    (s.setStarted i).exps = s.exps := by
+  fin_cases i <;> rfl
 
 /-- State of `dhMultiProtocol`: the shared security parameter, the shared sampled group description
 `desc`, and a lazy association list of initialized sessions. -/
@@ -291,12 +325,34 @@ abbrev KeMultiGroupNetQ (SID : Type) : Type :=
   | .inl (_, req) => req.ssid
   | .inr req => req.ssid
 
+/-- `routedNetSID` on a routed party query returns the sub-session identifier. -/
+@[simp, dhke_simps]
+theorem routedNetSID_inl {n : ℕ} {SID In BackQ : Type} (i : Fin n)
+    (req : SubSessionInput SID In) :
+    routedNetSID (BackQ := BackQ) (.inl (i, req)) = req.ssid := rfl
+
+/-- `routedNetSID` on a routed backdoor query returns the sub-session identifier. -/
+@[simp, dhke_simps]
+theorem routedNetSID_inr {n : ℕ} {SID In BackQ : Type} (req : SubSessionBackdoor SID BackQ) :
+    routedNetSID (n := n) (In := In) (.inr req) = req.ssid := rfl
+
 /-- Drop the session identifier from a multi-session routed duplex query to obtain the
 corresponding single-session query. -/
 @[expose] def routedNetToSingle {n : ℕ} {SID In BackQ : Type} :
     RoutedNetQ n (SubSessionInput SID In) (SubSessionBackdoor SID BackQ) → RoutedNetQ n In BackQ
   | .inl (i, req) => .inl (i, req.input)
   | .inr req => .inr req.query
+
+/-- `routedNetToSingle` on a routed party query unwraps the sub-session input. -/
+@[simp, dhke_simps]
+theorem routedNetToSingle_inl {n : ℕ} {SID In BackQ : Type} (i : Fin n)
+    (req : SubSessionInput SID In) :
+    routedNetToSingle (BackQ := BackQ) (.inl (i, req)) = .inl (i, req.input) := rfl
+
+/-- `routedNetToSingle` on a routed backdoor query unwraps the sub-session backdoor query. -/
+@[simp, dhke_simps]
+theorem routedNetToSingle_inr {n : ℕ} {SID In BackQ : Type} (req : SubSessionBackdoor SID BackQ) :
+    routedNetToSingle (n := n) (In := In) (.inr req) = .inr req.query := rfl
 
 /-- Issue a list of `KeBackdoor` queries for session `sid` on `fkeGroupMulti`, discarding
 replies. -/

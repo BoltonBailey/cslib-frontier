@@ -112,22 +112,47 @@ structure DuplexState : Type where
 def DuplexState.get (s : DuplexState) (i : Fin 2) : AuthSlot :=
   if i = 0 then s.slot0 else s.slot1
 
+/-- Reading sender `0`'s outgoing slot returns `slot0`. -/
+@[simp] theorem DuplexState.get_zero (s : DuplexState) : s.get 0 = s.slot0 := rfl
+
+/-- Reading sender `1`'s outgoing slot returns `slot1`. -/
+@[simp] theorem DuplexState.get_one (s : DuplexState) : s.get 1 = s.slot1 := rfl
+
 /-- Replace the outgoing slot of sender `i` with `t`. -/
 def DuplexState.set (s : DuplexState) (i : Fin 2) (t : AuthSlot) : DuplexState :=
   if i = 0 then { s with slot0 := t } else { s with slot1 := t }
 
+/-- Updating sender `0`'s outgoing slot replaces `slot0`. -/
+@[simp] theorem DuplexState.set_zero (s : DuplexState) (t : AuthSlot) :
+    s.set 0 t = { s with slot0 := t } := rfl
+
+/-- Updating sender `1`'s outgoing slot replaces `slot1`. -/
+@[simp] theorem DuplexState.set_one (s : DuplexState) (t : AuthSlot) :
+    s.set 1 t = { s with slot1 := t } := rfl
+
+/-- Two `DuplexState`s are equal if their `secParam` and both slots agree. -/
+theorem DuplexState.ext {x y : DuplexState} (hsp : x.secParam = y.secParam)
+    (h0 : x.slot0 = y.slot0) (h1 : x.slot1 = y.slot1) : x = y := by
+  rcases x with ⟨_, _, _⟩
+  rcases y with ⟨_, _, _⟩
+  subst hsp h0 h1
+  rfl
+
 /-- Updating sender `i`'s slot and reading it back yields the new slot. -/
-@[simp] theorem DuplexState.get_set_self (s : DuplexState) (i : Fin 2) (t : AuthSlot) :
+@[simp, scoped grind =]
+theorem DuplexState.get_set_self (s : DuplexState) (i : Fin 2) (t : AuthSlot) :
     (s.set i t).get i = t := by
   fin_cases i <;> rfl
 
 /-- Updating sender `i`'s slot leaves any other sender `j`'s slot unchanged. -/
-@[simp] theorem DuplexState.get_set_of_ne (s : DuplexState) {i j : Fin 2} (h : j ≠ i)
+@[simp, scoped grind =]
+theorem DuplexState.get_set_of_ne (s : DuplexState) {i j : Fin 2} (h : j ≠ i)
     (t : AuthSlot) : (s.set i t).get j = s.get j := by
   fin_cases i <;> fin_cases j <;> simp_all [DuplexState.get, DuplexState.set]
 
 /-- Updating sender `i`'s slot preserves `secParam`. -/
-@[simp] theorem DuplexState.secParam_set (s : DuplexState) (i : Fin 2) (t : AuthSlot) :
+@[simp, scoped grind =]
+theorem DuplexState.secParam_set (s : DuplexState) (i : Fin 2) (t : AuthSlot) :
     (s.set i t).secParam = s.secParam := by
   fin_cases i <;> rfl
 

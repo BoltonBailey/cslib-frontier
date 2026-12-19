@@ -413,102 +413,6 @@ private theorem slotLen_assocGet_le {SID : Type} [DecidableEq SID] (encSID : SID
     simp only [Option.getD_some]
     exact (max_le (hslot 0) (hslot 1)).trans (hmemEnc.trans (Nat.le_add_right _ _))
 
-private theorem dhMultiSim_falseBranch_party_bounds (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) (B : DhSimBounds F descDecoder) (p : PPTParam 2) (mw : ℕ)
-    (k : Fin 2) (inp : AuthInput)
-    (ha : match inp with | .send w => w.length ≤ mw | _ => True)
-    (sess0 : DhSimState) :
-    let d0 : DuplexState := { sess0.auth with secParam := p.secParam }
-    let step := DuplexState.routed (fun _ _ => true) p.corrupted (.inl (k, inp)) d0
-    DhSimRel B p mw sess0 { sess0 with auth := step.2 } ∧
-      (duplexNetPort.reply step.1).length ≤
-        max (encSilentOption encBits sess0.auth.slot0.msg).length
-          (encSilentOption encBits sess0.auth.slot1.msg).length + 2 := by
-  dsimp only
-  let d0 : DuplexState := { sess0.auth with secParam := p.secParam }
-  have hdget (j : Fin 2) : d0.get j = sess0.auth.get j := by fin_cases j <;> rfl
-  have hmax (j : Fin 2) : (encSilentOption encBits (sess0.auth.get j).msg).length ≤
-      max (encSilentOption encBits sess0.auth.slot0.msg).length
-        (encSilentOption encBits sess0.auth.slot1.msg).length := by
-    fin_cases j <;> [exact le_max_left _ _; exact le_max_right _ _]
-  by_cases hk : k ∈ p.corrupted
-  · cases inp with
-    | send w =>
-      have hw : w.length ≤ mw := ha
-      have hs : DuplexState.routed (fun _ _ => true) p.corrupted (.inl (k, .send w)) d0 =
-          (.inl none, d0.set k ((d0.get k).submit (fun _ => true) w)) := by
-        simp only [DuplexState.routed, routedPure, routeNet, hk, ↓reduceIte]
-        rfl
-      rw [hs]
-      refine ⟨⟨.inl rfl, .inr (DuplexState.secParam_set _ _ _), fun i => ?_⟩, ?_⟩
-      · by_cases hik : i = k
-        · subst hik
-          rw [DuplexState.get_set_self, hdget]
-          cases hm : (sess0.auth.get i).msg <;> simp [AuthSlot.submit, hm, hw]
-        · rw [DuplexState.get_set_of_ne _ hik, hdget]
-          exact .inl rfl
-      · simp [duplexNetPort, WordPort.sum, duplexPartyPort_reply, encSilentOption_none]
-    | recv =>
-      have hs : DuplexState.routed (fun _ _ => true) p.corrupted (.inl (k, .recv)) d0 =
-          (.inl (d0.get (1 - k)).read, d0) := by
-        simp only [DuplexState.routed, routedPure, routeNet, hk, ↓reduceIte]
-        rfl
-      rw [hs]
-      refine ⟨⟨.inl rfl, .inr rfl, fun i => by rw [hdget]; exact .inl rfl⟩, ?_⟩
-      have hlen : (encSilentOption encBits (d0.get (1 - k)).read).length ≤
-          (encSilentOption encBits (sess0.auth.get (1 - k)).msg).length := by
-        rw [hdget]
-        simp only [AuthSlot.read]
-        split_ifs
-        · exact le_rfl
-        · simp [encSilentOption_none]
-      have := hmax (1 - k)
-      enc_len [duplexNetPort, WordPort.sum, duplexPartyPort_reply]
-  · have hs : DuplexState.routed (fun _ _ => true) p.corrupted (.inl (k, inp)) d0 =
-        (.inl none, d0) := by
-      simp only [DuplexState.routed, routedPure, routeNet, hk, ↓reduceIte]
-      rfl
-    rw [hs]
-    refine ⟨⟨.inl rfl, .inr rfl, fun i => by rw [hdget]; exact .inl rfl⟩, ?_⟩
-    simp [duplexNetPort, WordPort.sum, duplexPartyPort_reply, encSilentOption_none]
-
-private theorem dhMultiSim_falseBranch_backdoor_bounds (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) (B : DhSimBounds F descDecoder) (p : PPTParam 2) (mw : ℕ)
-    (b : DuplexBackdoor) (sess0 : DhSimState) :
-    let d0 : DuplexState := { sess0.auth with secParam := p.secParam }
-    let step := DuplexState.routed (fun _ _ => true) p.corrupted (.inr b) d0
-    DhSimRel B p mw sess0 { sess0 with auth := step.2 } ∧
-      (duplexNetPort.reply step.1).length ≤
-        max (encSilentOption encBits sess0.auth.slot0.msg).length
-          (encSilentOption encBits sess0.auth.slot1.msg).length + 2 := by
-  dsimp only
-  let d0 : DuplexState := { sess0.auth with secParam := p.secParam }
-  have hdget (j : Fin 2) : d0.get j = sess0.auth.get j := by fin_cases j <;> rfl
-  cases b with
-  | leak k =>
-    have hs : DuplexState.routed (fun _ _ => true) p.corrupted (.inr (.leak k)) d0 =
-        (.inr (d0.get k).msg, d0) := rfl
-    have hmax : (encSilentOption encBits (sess0.auth.get k).msg).length ≤
-        max (encSilentOption encBits sess0.auth.slot0.msg).length
-          (encSilentOption encBits sess0.auth.slot1.msg).length := by
-      fin_cases k <;> [exact le_max_left _ _; exact le_max_right _ _]
-    rw [hs, hdget]
-    refine ⟨⟨.inl rfl, .inr rfl, fun i => by rw [hdget]; exact .inl rfl⟩, ?_⟩
-    enc_len [duplexNetPort, WordPort.sum, duplexBackdoorPort_reply]
-  | release k =>
-    have hs : DuplexState.routed (fun _ _ => true) p.corrupted (.inr (.release k)) d0 =
-        (.inr none, d0.set k ((d0.get k).release)) := rfl
-    rw [hs]
-    refine ⟨⟨.inl rfl, .inr (DuplexState.secParam_set _ _ _), fun i => ?_⟩, ?_⟩
-    · by_cases hik : i = k
-      · subst hik
-        rw [DuplexState.get_set_self, hdget]
-        simp only [AuthSlot.release]
-        split_ifs <;> exact .inl rfl
-      · rw [DuplexState.get_set_of_ne _ hik, hdget]
-        exact .inl rfl
-    · simp [duplexNetPort, WordPort.sum, duplexBackdoorPort_reply, encSilentOption_none]
-
 private theorem dhMultiSim_falseBranch_step_bounds (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) {SID : Type} {encSID : SID ↪ List Bool}
     (sidDecoder : Decoder encSID) (B : DhSimBounds F descDecoder) (p : PPTParam 2) (mw : ℕ)
@@ -522,15 +426,17 @@ private theorem dhMultiSim_falseBranch_step_bounds (F : DecodablePrimeOrderGroup
         max (encSilentOption encBits sess0.auth.slot0.msg).length
           (encSilentOption encBits sess0.auth.slot1.msg).length + 2 := by
   dsimp only
-  rw [duplexMultiNetPort_reply]
-  generalize routedNetToSingle a = s at ha ⊢
-  cases s with
-  | inl ka =>
-    rcases ka with ⟨k, inp⟩
-    exact dhMultiSim_falseBranch_party_bounds F descDecoder B p mw k inp
-      (by cases inp <;> exact ha) sess0
-  | inr b =>
-    exact dhMultiSim_falseBranch_backdoor_bounds F descDecoder B p mw b sess0
+  obtain ⟨hsp, hmsg, hrep⟩ := duplexRouted_step_bounds p.corrupted mw (routedNetToSingle a)
+    (fun k w h => by simpa [h] using ha) { sess0.auth with secParam := p.secParam }
+  have hdget (j : Fin 2) :
+      ({ sess0.auth with secParam := p.secParam } : DuplexState).get j = sess0.auth.get j := by
+    fin_cases j <;> rfl
+  refine ⟨⟨.inl rfl, .inr hsp, fun i => ?_⟩, ?_⟩
+  · rcases hmsg i with heq | ⟨m, heq, hm⟩
+    · exact .inl (heq.trans (congrArg AuthSlot.msg (hdget i)))
+    · exact .inr ⟨m, heq, hm.trans (le_max_right _ _)⟩
+  · rw [duplexMultiNetPort_reply]
+    exact hrep.trans (Nat.le_succ _)
 
 private theorem mem_support_dhCallBackdoors_nil (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (limit : ℕ) (qs : List KeBackdoor) :

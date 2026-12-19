@@ -16,6 +16,7 @@ import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # DHKE simulator call budgets, corrupted bounds, DDH transfer helpers, and `7`-query separation
@@ -539,6 +540,21 @@ theorem dhKeyCheckEnv_withinCalls (F : DecodablePrimeOrderGroupFamily)
         | none => OracleComp.IsCostBounded.pure _ 0
         | some (.inl _) | some (.inr _) => OracleComp.IsCostBounded.pure _ 0
 
+private theorem dhRealMachine_empty_handle_params (F : DecodablePrimeOrderGroupFamily)
+    (gen : ℕ → ProbComp F.Desc) (κ : ℕ) (i : Fin 2) (p : DhState F) (d : DuplexState) :
+    ((dhRealMachine F gen κ ∅).handle (.inl (i, .params))).run (p, d) =
+      pure (some (Sum.inl p.desc), (p, d)) :=
+  dhRealMachine_handle_params F gen κ ∅ (Finset.notMem_empty i) p d
+
+private theorem dhRealMachine_empty_handle_key (F : DecodablePrimeOrderGroupFamily)
+    (gen : ℕ → ProbComp F.Desc) (κ : ℕ) (i : Fin 2) (p : DhState F) (d : DuplexState) :
+    ((dhRealMachine F gen κ ∅).handle (.inl (i, .key))).run (p, d) =
+      pure (dhRealKeyStep F i p d) :=
+  dhRealMachine_handle_key F gen κ ∅ (Finset.notMem_empty i) p d
+
+attribute [local uc_norm]
+  dhRealMachine_empty_handle_params dhRealMachine_empty_handle_key dhRealMachine_handle_net_duplex
+
 private theorem dhRealMachine_fst_runFrom_keyCheckEnv (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (check : F.Desc → List Bool → List Bool → List Bool → Bool)
     (aux : List Bool) (κ : ℕ) (hreal : ∀ d ∈ (gen κ).eval.support, ∀ a b : ZMod (F.order d),
@@ -557,36 +573,26 @@ private theorem dhRealMachine_fst_runFrom_keyCheckEnv (F : DecodablePrimeOrderGr
   let d2 : DuplexState := { d1 with slot1 := { msg := some (shareWord F d x1) } }
   let d3 : DuplexState := { d1 with slot1 := { msg := some (shareWord F d x1), released := true } }
   have hs2 : dhRealKeyStep F 0 p0 d0 = (none, (p1, d1)) := by
-    simp [dhRealKeyStep, DhState.started, DhState.setStarted, DhExps.get, DuplexState.get,
-      DuplexState.set, AuthSlot.submit, AuthSlot.read, shareWord_mod, p0, d0, p1, d1]
+    simp [dhRealKeyStep, dhke_simps, DhState.setStarted, DuplexState.get, DuplexState.set,
+      AuthSlot.submit, AuthSlot.read, p0, d0, p1, d1]
   have hs3 : dhRealKeyStep F 1 p1 d1 = (none, (p2, d2)) := by
-    simp [dhRealKeyStep, DhState.started, DhState.setStarted, DhExps.get, DuplexState.get,
-      DuplexState.set, AuthSlot.submit, AuthSlot.read, shareWord_mod, p1, d1, p2, d2, p0]
+    simp [dhRealKeyStep, dhke_simps, DhState.setStarted, DuplexState.get, DuplexState.set,
+      AuthSlot.submit, AuthSlot.read, p1, d1, p2, d2, p0]
   have hs7 : dhRealKeyStep F 0 p2 d3 =
       (some (.inr (F.encode d
         (((x0 : ZMod (F.order d)) * (x1 : ZMod (F.order d))) • F.generator d))), (p2, d3)) := by
-    simp [dhRealKeyStep, DhState.started, DhExps.get, DuplexState.get, AuthSlot.read,
-      deriveKey_shareWord, p2, d3, p1, p0]
+    simp [dhRealKeyStep, dhke_simps, DuplexState.get, AuthSlot.read, p2, d3, p1, p0]
   have hck : check d (shareWord F d x0) (shareWord F d x1)
       (F.encode d (((x0 : ZMod (F.order d)) * (x1 : ZMod (F.order d))) • F.generator d)) =
       true := by rw [shareWord_eq_encode, shareWord_eq_encode]; exact hreal d hd x0 x1
-  dsimp only [dhKeyCheckEnv, queryParty, queryAdv]
-  erw [Machine.runFrom_bind, Machine.runFrom_query,
-    dhRealMachine_handle_params F gen κ ∅ (Finset.notMem_empty 0) p0 d0, pure_bind,
-    Machine.runFrom_bind, Machine.runFrom_query,
-    dhRealMachine_handle_key F gen κ ∅ (Finset.notMem_empty 0) p0 d0, hs2, pure_bind,
-    Machine.runFrom_bind, Machine.runFrom_query,
-    dhRealMachine_handle_key F gen κ ∅ (Finset.notMem_empty 1) p1 d1, hs3, pure_bind,
-    Machine.runFrom_bind, Machine.runFrom_query,
-    dhRealMachine_handle_net_duplex F gen κ ∅ (.inr (.leak 0)) p2 d2, pure_bind,
-    Machine.runFrom_bind, Machine.runFrom_query,
-    dhRealMachine_handle_net_duplex F gen κ ∅ (.inr (.leak 1)) p2 d2, pure_bind,
-    Machine.runFrom_bind, Machine.runFrom_query,
-    dhRealMachine_handle_net_duplex F gen κ ∅ (.inr (.release 1)) p2 d2, pure_bind,
-    Machine.runFrom_bind, Machine.runFrom_query,
-    dhRealMachine_handle_key F gen κ ∅ (Finset.notMem_empty 0) p2 d3, hs7, pure_bind,
-    Machine.runFrom_pure]
-  simp [p0, hck]
+  have hlk0 : DuplexState.routed (fun _ _ => true) ∅ (.inr (.leak 0)) d2 =
+      (.inr (some (shareWord F d x0)), d2) := rfl
+  have hlk1 : DuplexState.routed (fun _ _ => true) ∅ (.inr (.leak 1)) d2 =
+      (.inr (some (shareWord F d x1)), d2) := rfl
+  have hrl1 : DuplexState.routed (fun _ _ => true) ∅ (.inr (.release 1)) d2 =
+      (.inr none, d3) := rfl
+  change Prod.fst <$> (dhRealMachine F gen κ ∅).runFrom (dhKeyCheckEnv F check κ aux) (p0, d0) = _
+  uc_norm [dhKeyCheckEnv, queryParty, queryAdv, hs2, hs3, hlk0, hlk1, hrl1, hs7, p0, hck]
 
 private theorem dhRealMachine_init_bind {F : DecodablePrimeOrderGroupFamily}
     (gen : ℕ → ProbComp F.Desc) (κ : ℕ) {γ : Type}
@@ -705,14 +711,15 @@ private theorem corruptRouter_fkeGroup_liftNet_support
     (fun _ ha => ⟨ha, rfl⟩)
     (fun h1 h2 ha => let h := h1 ha; ⟨(h2 h.1).1, (h2 h.1).2.trans h.2⟩)
     (fun q₀ s r hr ha => by
-      rcases q₀ with ⟨i, x⟩ | b <;>
-        · simp only [fkeGroup, IdealFunctionality.toProtocol, StateT.run] at hr
-          erw [ProbOracleComp.sample_pure, Machine.closeEval_pure, PMF.mem_support_pure_iff] at hr
-          subst hr
-          first
-          | (cases x; · exact ⟨ha, rfl⟩
-             · fin_cases i <;> simp [KeGroupState.input, KeState.input, KeState.setReq, ha])
-          | exact ⟨(keGroupState_backdoor_mask b s ha).1, (keGroupState_backdoor_mask b s ha).2.1⟩)
+      rcases q₀ with ⟨i, x⟩ | b
+      · uc_norm [fkeGroup, IdealFunctionality.toProtocol, StateT.run] at hr
+        supp_cases hr
+        cases x
+        · exact ⟨ha, rfl⟩
+        · fin_cases i <;> simp [KeGroupState.input, KeState.input, KeState.setReq, ha]
+      · uc_norm [fkeGroup, IdealFunctionality.toProtocol, StateT.run] at hr
+        supp_cases hr
+        exact ⟨(keGroupState_backdoor_mask b s ha).1, (keGroupState_backdoor_mask b s ha).2.1⟩)
     (liftNet prog) ke hy hext
 
 private theorem execMachine_fkeGroup_inr_mask (F : DecodablePrimeOrderGroupFamily)
@@ -726,13 +733,20 @@ private theorem execMachine_fkeGroup_inr_mask (F : DecodablePrimeOrderGroupFamil
       ∀ y, y ∈ (Machine.closeEval (((execMachine (fkeGroup F gen).toProtocol S κ ∅).handle
           (.inr q)).run (sS, ke))).support →
         y.2.2.ke.external = false ∧ y.2.2.ke.key = ke.ke.key := by
+  let M := execMachine (fkeGroup F gen).toProtocol S κ ∅
+  have h1 := execMachine_handle_inr (fkeGroup F gen).toProtocol S κ ∅ q (sS, maskKeGroupState ke)
+  have h2 := execMachine_handle_inr (fkeGroup F gen).toProtocol S κ ∅ q (sS, ke)
   refine ⟨?_, fun y hy => ?_⟩
   · have hsub := corruptRouter_fkeGroup_liftNet_runFrom_mask F gen κ (((S κ ∅).handle q).run sS)
       ke hext
-    erw [execMachine_handle_inr, hsub, Functor.map_map, Functor.map_map]
-    congr 1
-  · erw [execMachine_handle_inr, Machine.mem_support_closeEval_map] at hy
-    rcases hy with ⟨z, hz, rfl⟩
+    refine h1.trans ((congrArg (Equiv.prodAssoc _ _ _ <$> ·) hsub).trans ?_)
+    rw [h2]
+    uc_norm
+  · have hy1 : y ∈ (Machine.closeEval (Equiv.prodAssoc _ _ _ <$>
+        (corruptRouter ∅ ((fkeGroup F gen).toProtocol κ ∅)).runFrom
+          (liftNet (((S κ ∅).handle q).run sS)) ke)).support :=
+      (congrArg Machine.closeEval h2) ▸ hy
+    supp_cases hy1 [Machine.closeEval_map] with ⟨z, hz, rfl⟩
     exact corruptRouter_fkeGroup_liftNet_support F gen κ (((S κ ∅).handle q).run sS) ke hext z hz
 
 private theorem closeEval_fkeGroup_bind_inr_mask
@@ -753,11 +767,10 @@ private theorem closeEval_fkeGroup_bind_inr_mask
           (sS, maskKeGroupState ke)) =
         PMF.map (Prod.map _root_.id (Prod.map _root_.id maskKeGroupState))
           (Machine.closeEval
-            (((execMachine (fkeGroup F gen).toProtocol S κ ∅).handle (.inr q)).run (sS, ke))) := by
-    erw [← Machine.closeEval_map]
-    exact congrArg Machine.closeEval h.1
+            (((execMachine (fkeGroup F gen).toProtocol S κ ∅).handle (.inr q)).run (sS, ke))) :=
+    (congrArg Machine.closeEval h.1).trans (Machine.closeEval_map _ _)
   rw [hm]
-  erw [PMF.bind_map]
+  uc_norm
   exact Probability.PMF.bind_congr_on_support _ _ _ fun y hy =>
     hfg y.1 y.2.1 y.2.2 (h.2 y hy).1 (h.2 y hy).2
 
@@ -787,9 +800,16 @@ private theorem closeEval_fkeGroup_queryParty_bind (F : DecodablePrimeOrderGroup
         (queryParty i req >>= k) (sS, ke)) =
       Machine.closeEval (Prod.fst <$> (execMachine (fkeGroup F gen).toProtocol S κ ∅).runFrom
         (k (KeGroupState.input i req ke).1) (sS, (KeGroupState.input i req ke).2)) := by
-  dsimp only [queryParty]
-  erw [Machine.runFrom_bind, Machine.runFrom_query,
-    execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty i)]
+  let M := execMachine (fkeGroup F gen).toProtocol S κ ∅
+  let st : M.State := (sS, ke)
+  have h : (M.handle (.inl (i, req))).run st =
+      pure ((KeGroupState.input i req ke).1, (sS, (KeGroupState.input i req ke).2)) :=
+    (execMachine_handle_inl_of_notMem (fkeGroup F gen).toProtocol S κ ∅
+      (Finset.notMem_empty i) req (sS, ke)).trans rfl
+  change Machine.closeEval (Prod.fst <$> M.runFrom
+      (ProbOracleComp.query (.inl (i, req)) >>= k) st) = _
+  rw [closeEval_fst_runFrom_query_bind, h]
+  uc_norm
 
 private theorem execMachine_fkeGroup_key0_runFrom (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc)
@@ -807,28 +827,17 @@ private theorem execMachine_fkeGroup_key0_runFrom (F : DecodablePrimeOrderGroupF
          | _, _ => pure false)
         (sS', ke')) =
       PMF.pure (keyCheckMaskEval check d r0 r1 (maskKeGroupState ke') ke'.ke.key) := by
-  have hpure (b : Bool) : Machine.closeEval (Prod.fst <$>
-      (execMachine (fkeGroup F gen).toProtocol S κ ∅).runFrom (pure b) (sS', ke')) =
-      PMF.pure b := by erw [Machine.runFrom_pure]; simp [map_pure, Machine.closeEval_pure]
-  rcases r0 with _ | _ | _ | (_ | u) <;> try exact hpure false
-  rcases r1 with _ | _ | _ | (_ | v) <;> try exact hpure false
-  rw [closeEval_fkeGroup_queryParty_bind]
-  cases hout : ke'.ke.out0
-  · erw [show KeGroupState.input 0 .key ke' = (none, { ke' with ke := ke'.ke.setReq 0 }) by
-      simp [KeGroupState.input, KeState.input, KeState.setReq, KeState.out, hout], hpure false]
-    simp [keyCheckMaskEval, maskKeGroupState, KeState.out, hout]
-  · cases hkey : ke'.ke.key with
-    | none =>
-      erw [show KeGroupState.input 0 .key ke' = (none, { ke' with ke := ke'.ke.setReq 0 }) by
-        simp [KeGroupState.input, KeState.input, KeState.setReq, KeState.out, hout, hkey],
-        hpure false]
-      simp [keyCheckMaskEval, maskKeGroupState, KeState.out, hkey]
-    | some w =>
-      erw [show KeGroupState.input 0 .key ke' =
-          (some (.inr w), { ke' with ke := ke'.ke.setReq 0 }) by
-        simp [KeGroupState.input, KeState.input, KeState.setReq, KeState.out, hout, hkey],
-        hpure (check d u v w)]
-      simp [keyCheckMaskEval, maskKeGroupState, KeState.out, hout, hkey]
+  match r0, r1 with
+  | .inr (.inr (.inr (some u))), .inr (.inr (.inr (some v))) =>
+    rw [closeEval_fkeGroup_queryParty_bind]
+    cases hout : ke'.ke.out0 <;> cases hkey : ke'.ke.key <;>
+      · simp only [KeGroupState.input, KeState.input, KeState.setReq, KeState.out,
+          keyCheckMaskEval, maskKeGroupState, hout, hkey, ↓reduceIte, Bool.false_eq_true,
+          Functor.map, Option.map]
+        uc_norm
+  | .inl _, _ | .inr (.inl _), _ | .inr (.inr (.inl _)), _ | .inr (.inr (.inr none)), _
+  | _, .inl _ | _, .inr (.inl _) | _, .inr (.inr (.inl _)) | _, .inr (.inr (.inr none)) =>
+    uc_norm [keyCheckMaskEval]
 
 private noncomputable def dhKeyCheckMaskedRun (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc)
@@ -870,7 +879,7 @@ private theorem closeEval_fkeGroup_keyCheckEnv_eq (F : DecodablePrimeOrderGroupF
     show KeGroupState.input 0 .key (ke false false) = (none, ke true false) from rfl,
     closeEval_fkeGroup_queryParty_bind,
     show KeGroupState.input 1 .key (ke true false) = (none, ke true true) from rfl]
-  erw [closeEval_fst_runFrom_query_bind M]
+  refine (closeEval_fst_runFrom_query_bind M _ _ (sS, ke true true)).trans ?_
   dsimp only [dhKeyCheckMaskedRun]
   simp only [PMF.bind_bind, PMF.pure_bind]
   refine closeEval_fkeGroup_bind_inr_mask F gen S κ (.inr (.inr (.inr (.leak 0)))) sS
@@ -880,13 +889,13 @@ private theorem closeEval_fkeGroup_keyCheckEnv_eq (F : DecodablePrimeOrderGroupF
         PMF.pure (keyCheckMaskEval check d y0.1 y1.1 y2.2.2 w)) ?_
   intro r0 sS1 ke3 he3 hkey3
   rw [← hkey3]
-  erw [closeEval_fst_runFrom_query_bind M]
+  refine (closeEval_fst_runFrom_query_bind M _ _ (sS1, ke3)).trans ?_
   refine closeEval_fkeGroup_bind_inr_mask F gen S κ (.inr (.inr (.inr (.leak 1)))) sS1 ke3 he3 _
     (fun y1 w => (Machine.closeEval (rel1.run y1.2)).bind fun y2 =>
       PMF.pure (keyCheckMaskEval check d r0 y1.1 y2.2.2 w)) ?_
   intro r1 sS2 ke4 he4 hkey4
   rw [← hkey4]
-  erw [closeEval_fst_runFrom_query_bind M]
+  refine (closeEval_fst_runFrom_query_bind M _ _ (sS2, ke4)).trans ?_
   refine closeEval_fkeGroup_bind_inr_mask F gen S κ (.inr (.inr (.inr (.release 1)))) sS2 ke4 he4 _
     (fun y2 w => PMF.pure (keyCheckMaskEval check d r0 r1 y2.2.2 w)) ?_
   intro _ sS3 ke5 _ hkey5
@@ -948,19 +957,12 @@ theorem succProbability_ucGame_fkeGroup_keyCheck_le (F : DecodablePrimeOrderGrou
     · refine mul_le_mul_of_nonneg_left ?_ zero_le
       have : NeZero (F.order d) := ⟨(F.prime_order d).ne_zero⟩
       simp only [uniformKey, ProbComp.eval_uniform, pmf_norm]
-      have hk : ∀ c : ZMod (F.order d),
-          ((S κ ∅).init.eval.bind fun sS =>
-            Machine.closeEval (Prod.fst <$> (execMachine (fkeGroup F gen).toProtocol S κ ∅).runFrom
-              (dhKeyCheckEnv F check κ aux)
-              (sS, let k := F.encode d (c • F.generator d)
-                { desc := d, ke := { secParam := κ, external := false, key := some k } }))) =
-          ((S κ ∅).init.eval.bind fun sS =>
-            (dhKeyCheckMaskedRun F gen S κ d sS).bind fun y =>
-              PMF.pure (keyCheckMaskEval check d y.1 y.2.1 y.2.2
-                (some (F.encode d (c • F.generator d))))) := fun c =>
-        Probability.PMF.bind_congr_on_support _ _ _ fun sS _ =>
-          closeEval_fkeGroup_keyCheckEnv_eq F gen S check aux κ d _ sS
-      erw [Probability.PMF.bind_congr_on_support _ _ _ fun c _ => hk c]
+      have hbind := Probability.PMF.bind_congr_on_support
+        (PMF.uniformOfFintype (ZMod (F.order d))) _ _ fun c _ =>
+          Probability.PMF.bind_congr_on_support (S κ ∅).init.eval _ _ fun sS _ =>
+            closeEval_fkeGroup_keyCheckEnv_eq F gen S check aux κ d
+              (F.encode d (c • F.generator d)) sS
+      refine le_of_eq_of_le (congrArg (fun p : PMF Bool => p true) hbind) ?_
       rw [PMF.bind_comm]
       refine Probability.PMF.bind_apply_le_on_support _ fun sS _ => ?_
       rw [PMF.bind_comm]

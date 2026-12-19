@@ -109,6 +109,10 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal
 
+attribute [local uc_norm]
+  ProbOracleComp.runWith_bind ProbOracleComp.runWith_query ProbOracleComp.runWith_pure
+  closeEval_runFrom_liftNet Machine.runFrom_comp Machine.runFrom_liftRight_liftRightProgram
+
 /-! ### 1. Runtime-Aware Concrete UC Security (`RuntimeBudget`) -/
 
 /-- Wire reply bit-length cap `max (descBits + 3) (elemBits + 4)` sufficient for every honest
@@ -257,12 +261,10 @@ theorem dhMultiNetReplyBounded_dummy (F : DecodablePrimeOrderGroupFamily)
   intro q sA σ netOracle inv hnet sP hsP r sA' sP' hz
   dsimp only [dummyAdversary, Machine.id, StateT.run, StateT.lift, bind_pure_comp, Functor.map]
     at hz
-  erw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.mem_support_bind_iff] at hz
-  obtain ⟨y, hy, hz'⟩ := hz
-  erw [ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff] at hz'
-  rcases Prod.mk.inj hz' with ⟨hr, rfl⟩
-  rcases Prod.mk.inj hr with ⟨rfl, rfl⟩
-  exact (hnet q sP hsP y hy).1
+  uc_norm at hz
+  supp_cases hz with ⟨⟨r', sP''⟩, hy, h1, _⟩
+  obtain ⟨rfl, -⟩ := Prod.mk.inj h1
+  exact (hnet q sP hsP (r, sP'') hy).1
 
 /-- Any control port whose encoded replies are globally bounded by `advCap` satisfies
 `DhMultiNetReplyBounded` for every adversary `A`. -/
@@ -374,8 +376,8 @@ private theorem eval_tupleMachine_comp_eq_of_runEq (F : DecodablePrimeOrderGroup
         (ProbOracleComp.runWith (fun nq t => Machine.closeEval ((m.handle (.inr nq)).run t))
           (((A κ ∅).handle q).run sA) sm).map (Equiv.prodAssoc _ _ _) := by
       dsimp only [M, Machine.comp, liftAdversary, Machine.liftRight, StateT.run]
-      erw [Machine.closeEval_map, closeEval_runFrom_liftNet]
-      rfl
+      rw [Machine.closeEval_map]
+      exact congrArg (PMF.map (Equiv.prodAssoc _ _ _)) (closeEval_runFrom_liftNet m _ sm)
     rw [hrun] at hy
     supp_cases hy with ⟨⟨⟨r1, sA1⟩, sm1⟩, hz, rfl, rfl, rfl⟩
     have hnet : ∀ nq sm0, (∀ sid t, sm0.2 sid = some t → DhTripleValid F d t) →
@@ -609,58 +611,55 @@ theorem succProbability_ucDummyGame_dhMultiReal_keyCheck_eq_one
       PMF.pure true := fun d hd => by
     let m := (dhMultiTupleOracle F SID d).comp
       (SSP.parFinLazy fun _ : SID => dhUnitResource (dhRealTriple F κ d))
-    rw [← Machine.run_comp, SSP.eval_run_eq_runWith]
-    have ⟨hinit, hq1⟩ : m.init.eval = PMF.pure ([], fun _ => none) ∧
-        Machine.closeEval ((m.handle (.inl (0, ⟨sid₀, .params⟩))).run ([], fun _ => none)) =
-          PMF.pure (some (.inl d), ([], fun _ => none)) :=
-      ⟨by uc_norm [m, Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, SSP.parFinLazy],
-       by uc_norm [m, Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run,
+    let s0 : m.State := ([], fun _ => none)
+    rw [← Machine.run_comp]
+    change (m.run (dhMultiKeyCheckEnv F SID sid₀ check κ aux)).eval = PMF.pure true
+    rw [SSP.eval_run_eq_runWith]
+    have ⟨hinit, hq1⟩ : m.init.eval = PMF.pure s0 ∧
+        Machine.closeEval ((m.handle (.inl (0, ⟨sid₀, .params⟩))).run s0) =
+          PMF.pure (some (.inl d), s0) :=
+      ⟨by uc_norm [m, s0, Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, SSP.parFinLazy],
+       by uc_norm [m, s0, Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, StateT.run,
             Equiv.prodAssoc_apply]⟩
-    erw [hinit, PMF.pure_bind]
-    dsimp only [dhMultiKeyCheckEnv, queryParty, queryAdv]
-    have hq2 : Machine.closeEval ((m.handle (.inl (0, ⟨sid₀, .key⟩))).run ([], fun _ => none)) =
+    have hq2 : Machine.closeEval ((m.handle (.inl (0, ⟨sid₀, .key⟩))).run s0) =
         (dhRealTriple F κ d).eval.map fun t => (none, ((assocSet [] sid₀ { started0 := true },
           Function.update (fun _ => none) sid₀ (some t)) : m.State)) := by
-      uc_norm [m, Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, SSP.parFinLazy,
+      uc_norm [m, s0, Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle, SSP.parFinLazy,
         dhUnitResource, StateT.run, Equiv.prodAssoc_apply, assocGet, DhFlags.setStarted,
         DhFlags.released, Machine.closeEval_map, Machine.closeEval_sample, PMF.map_comp,
         Function.comp_def]
-    erw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hq1, PMF.pure_bind,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hq2, PMF.bind_map, PMF.map_bind]
+    rw [hinit, PMF.pure_bind]
+    uc_norm [dhMultiKeyCheckEnv, queryParty, queryAdv, hq1, hq2]
     refine (Probability.PMF.bind_congr_on_support _ _ _ fun t ht => ?_).trans (PMF.bind_const _ _)
-    let s2 : SID → Option DhTriple := Function.update (fun _ => none) sid₀ (some t)
-    let st1 := assocSet [] sid₀ ({ started0 := true } : DhFlags)
-    let st2 := assocSet st1 sid₀ ({ started0 := true, started1 := true } : DhFlags)
-    let st3 := assocSet st2 sid₀ ({ started0 := true, started1 := true, released0 := true } :
-      DhFlags)
+    let st1 : m.State :=
+      (assocSet [] sid₀ ({ started0 := true } : DhFlags),
+        Function.update (fun _ => none) sid₀ (some t))
+    let st2 : m.State :=
+      (assocSet st1.1 sid₀ ({ started0 := true, started1 := true } : DhFlags), st1.2)
+    let st3 : m.State :=
+      (assocSet st2.1 sid₀ ({ started0 := true, started1 := true, released0 := true } : DhFlags),
+        st1.2)
     have ⟨hs3, hs4, hs5, hs6, hs7⟩ :
-        Machine.closeEval ((m.handle (.inl (1, ⟨sid₀, .key⟩))).run (st1, s2)) =
-          PMF.pure (none, (st2, s2)) ∧
-        Machine.closeEval ((m.handle (.inr (.inr (.inr (.inr ⟨sid₀, .leak 0⟩))))).run (st2, s2)) =
-          PMF.pure (.inr (.inr (.inr (some t.share0))), (st2, s2)) ∧
-        Machine.closeEval ((m.handle (.inr (.inr (.inr (.inr ⟨sid₀, .leak 1⟩))))).run (st2, s2)) =
-          PMF.pure (.inr (.inr (.inr (some t.share1))), (st2, s2)) ∧
-        Machine.closeEval ((m.handle (.inr (.inr (.inr (.inr ⟨sid₀, .release 0⟩))))).run
-            (st2, s2)) =
-          PMF.pure (.inr (.inr (.inr none)), (st3, s2)) ∧
-        Machine.closeEval ((m.handle (.inl (1, ⟨sid₀, .key⟩))).run (st3, s2)) =
-          PMF.pure (some (.inr t.key), (assocSet st3 sid₀
-            { started0 := true, started1 := true, released0 := true }, s2)) := by
+        Machine.closeEval ((m.handle (.inl (1, ⟨sid₀, .key⟩))).run st1) =
+          PMF.pure (none, st2) ∧
+        Machine.closeEval ((m.handle (.inr (.inr (.inr (.inr ⟨sid₀, .leak 0⟩))))).run st2) =
+          PMF.pure (.inr (.inr (.inr (some t.share0))), st2) ∧
+        Machine.closeEval ((m.handle (.inr (.inr (.inr (.inr ⟨sid₀, .leak 1⟩))))).run st2) =
+          PMF.pure (.inr (.inr (.inr (some t.share1))), st2) ∧
+        Machine.closeEval ((m.handle (.inr (.inr (.inr (.inr ⟨sid₀, .release 0⟩))))).run st2) =
+          PMF.pure (.inr (.inr (.inr none)), st3) ∧
+        Machine.closeEval ((m.handle (.inl (1, ⟨sid₀, .key⟩))).run st3) =
+          PMF.pure (some (.inr t.key), ((assocSet st3.1 sid₀
+            { started0 := true, started1 := true, released0 := true }, st1.2) : m.State)) := by
       refine ⟨?_, ?_, ?_, ?_, ?_⟩
       all_goals
         refine (congrArg Machine.closeEval ?_).trans (Machine.closeEval_pure _)
-        uc_norm [m, s2, st1, st2, st3, Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle,
-          SSP.parFinLazy, dhUnitResource, StateT.run, Equiv.prodAssoc_apply,
-          assocGet_assocSet_self, DhFlags.started, DhFlags.setStarted, DhFlags.released,
-          DhFlags.setReleased, DhTriple.share, Function.update_self, Function.update_idem,
-          Option.getD_some, show ((1 : Fin 2) = 0) = False by decide, ite_false, ite_true]
-    change (ProbOracleComp.runWith _ _ (st1, s2)).map Prod.fst = _
-    erw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hs3, PMF.pure_bind,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hs4, PMF.pure_bind,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hs5, PMF.pure_bind,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hs6, PMF.pure_bind,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hs7, PMF.pure_bind,
-      ProbOracleComp.runWith_pure, PMF.pure_map]
+        uc_norm [m, st1, st2, st3, Machine.comp, dhMultiTupleOracle, dhMultiMappedOracle,
+          SSP.parFinLazy, dhUnitResource, StateT.run, Equiv.prodAssoc_apply, dhke_simps,
+          Function.update_self, Function.update_idem, Option.getD_some,
+          show ((1 : Fin 2) = 0) = False by decide, ite_false, ite_true]
+    change ((Machine.closeEval ((m.handle (.inl (1, ⟨sid₀, .key⟩))).run st1)).bind _) = _
+    uc_norm [hs3, hs4, hs5, hs6, hs7]
     supp_cases ht [dhRealTriple] with ⟨x0, -, x1, -, rfl⟩
     simpa [shareWord, F.smul_encode, ZMod.natCast_zmod_val] using
       congrArg PMF.pure (hreal d hd (x0 : ZMod (F.order d)) (x1 : ZMod (F.order d)))
@@ -782,9 +781,7 @@ private theorem execMachine_fkeGroupMulti_runFrom_liftNet_setSidKey
   have hfac (s : KeGroupMultiState F SID) :
       (execMachine (fkeGroupMulti F gen SID).toProtocol S κ ∅).runFrom (liftNet prog) (sS, s) =
         Equiv.prodAssoc _ _ _ <$> P.runFrom (liftNet pS) s := by
-    dsimp only [execMachine, liftAdversary, liftNet, P, pS]
-    erw [Machine.runFrom_comp, Machine.runFrom_liftRight_liftRightProgram]
-    rfl
+    uc_norm [execMachine, liftAdversary, liftNet, P, pS]
   have hsat : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True)
       (Sum.elim (fun _ => False) (fun _ => True)))
       (liftNet (n := 2) (In := SubSessionInput SID KeGroupInput) (Out := F.Desc ⊕ List Bool) pS) :=
@@ -814,13 +811,12 @@ private theorem execMachine_fkeGroupMulti_runFrom_liftNet_setSidKey
           exact hcont _ _ _ ⟨rfl, hinv'⟩)).trans (bind_pure_comp _ _))
   refine ⟨?_, fun ⟨a, sA, sKe⟩ hx => ?_⟩
   · rw [hfac, hfac, hinter]
-    erw [Functor.map_map, Machine.closeEval_map, Machine.closeEval_map, PMF.map_comp]
-    rfl
+    uc_norm
   · rw [hfac] at hx
-    erw [Machine.closeEval_map] at hx
-    change (a, sA, sKe) ∈
-      ((Machine.closeEval (P.runFrom (liftNet pS) ke)).map (Equiv.prodAssoc _ _ _)).support at hx
-    supp_cases hx with ⟨⟨⟨a', sA'⟩, sKe'⟩, hz, rfl, rfl, rfl⟩
+    have hx' : (a, sA, sKe) ∈
+        ((Machine.closeEval (P.runFrom (liftNet pS) ke)).map (Equiv.prodAssoc _ _ _)).support :=
+      (Machine.closeEval_map (Equiv.prodAssoc _ _ _) _) ▸ hx
+    supp_cases hx' with ⟨⟨⟨a', sA'⟩, sKe'⟩, hz, rfl, rfl, rfl⟩
     refine Machine.mem_support_closeEval_runFrom_invariant P
       (Sum.elim (fun _ => False) (fun _ => True))
       (fun a b => DhKeStageInv F d sid₀ a → DhKeStageInv F d sid₀ b)
@@ -831,12 +827,14 @@ private theorem execMachine_fkeGroupMulti_runFrom_liftNet_setSidKey
     · rw [corruptRouter_handle_inr_inl_of_notMem _ _ (Finset.notMem_empty i), StateT.run_pure,
         Machine.mem_support_closeEval_pure] at hy
       exact hy ▸ ha
-    · erw [corruptRouter_handle_inr_inr, StateT.run_map, Machine.mem_support_closeEval_map] at hy
-      rcases hy with ⟨r, hr, rfl⟩
-      simp only [fkeGroupMulti, IdealFunctionality.toProtocol, StateT.run,
-        ProbOracleComp.sample_pure] at hr
-      erw [Machine.mem_support_closeEval_pure] at hr
-      exact hr ▸ (keGroupMultiState_backdoor_setSidKey F d sid₀ k b s ha).1
+    · have hstep : Machine.closeEval ((P.handle (.inr (.inr b))).run s) =
+          PMF.pure (.inr (KeGroupMultiState.backdoor F b s).1,
+            (KeGroupMultiState.backdoor F b s).2) := by
+        uc_norm [P, corruptRouter_handle_inr_inr, fkeGroupMulti, IdealFunctionality.toProtocol,
+          StateT.run]
+      rw [hstep] at hy
+      supp_cases hy
+      exact (keGroupMultiState_backdoor_setSidKey F d sid₀ k b s ha).1
 
 private theorem dhMultiIdeal_keyCheck_stage_le (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) {SID : Type} [DecidableEq SID] (sid₀ : SID)
@@ -860,11 +858,14 @@ private theorem dhMultiIdeal_keyCheck_stage_le (F : DecodablePrimeOrderGroupFami
           (s3A, setSidKey F sid₀ (F.encode d (c • F.generator d)) s3ke))).map (fun (rk, _) =>
             dhCheckMatch check d (.inr (.inr (.inr (some u)))) (.inr (.inr (.inr (some v)))) rk) =
           PMF.pure (if st3.out1 then check d u v (F.encode d (c • F.generator d)) else false) := by
-      erw [execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty 1), Machine.closeEval_map]
-      simp only [fkeGroupMulti, IdealFunctionality.toProtocol, KeGroupMultiState.input,
+      refine (congrArg (fun p => (Machine.closeEval p).map _)
+        (execMachine_handle_inl_of_notMem (fkeGroupMulti F gen SID).toProtocol S κ ∅
+          (Finset.notMem_empty 1) ⟨sid₀, .key⟩
+          (s3A, setSidKey F sid₀ (F.encode d (c • F.generator d)) s3ke))).trans ?_
+      uc_norm [fkeGroupMulti, IdealFunctionality.toProtocol, KeGroupMultiState.input,
         KeGroupMultiState.resolveKey, setSidKey, hext, ↓reduceIte, StateT.run,
         assocGet_map_setSidKey, hst3, Option.map_some, Option.getD_some, hst3_ext, hk3, hdesc,
-        KeState.input, KeState.setReq, KeState.out, ProbOracleComp.sample_pure]
+        KeState.input, KeState.setReq, KeState.out]
       by_cases hout : st3.out1 <;> simp [hout, dhCheckMatch]
     simp only [hstep]
     by_cases hout : st3.out1
@@ -927,36 +928,42 @@ private theorem dhMultiIdeal_keyCheck_eval_d_le (F : DecodablePrimeOrderGroupFam
             rcases rk with _ | (_ | k) <;> rfl))))))
   have h1 : Machine.closeEval ((M.handle (.inl (0, ⟨sid₀, .params⟩))).run (mkS ke0)) =
       PMF.pure (some (.inl d), mkS ke0) := by
-    erw [execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty 0), Machine.closeEval_map,
-      show Machine.closeEval (((fkeGroupMulti F gen SID).toProtocol κ ∅).handle
-        (.inl (0, ⟨sid₀, .params⟩)) |>.run ke0) = PMF.pure (some (.inl d), ke0) by
-        simp [fkeGroupMulti, IdealFunctionality.toProtocol, KeGroupMultiState.input, ke0,
-          StateT.run, ProbOracleComp.sample_pure, Machine.closeEval_pure], PMF.pure_map]
+    refine (congrArg Machine.closeEval (execMachine_handle_inl_of_notMem
+      (fkeGroupMulti F gen SID).toProtocol S κ ∅
+      (Finset.notMem_empty 0) ⟨sid₀, .params⟩ (mkS ke0))).trans ?_
+    uc_norm [fkeGroupMulti, IdealFunctionality.toProtocol, KeGroupMultiState.input, ke0, mkS,
+      StateT.run]
   have h3 (k : List Bool) : Machine.closeEval
       ((M.handle (.inl (1, ⟨sid₀, .key⟩))).run (mkS (setSidKey F sid₀ k ke1))) =
       PMF.pure (none, mkS (setSidKey F sid₀ k ke2)) := by
-    erw [execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty 1), Machine.closeEval_map,
-      show Machine.closeEval (((fkeGroupMulti F gen SID).toProtocol κ ∅).handle
-        (.inl (1, ⟨sid₀, .key⟩)) |>.run (setSidKey F sid₀ k ke1)) =
+    refine (congrArg Machine.closeEval (execMachine_handle_inl_of_notMem
+      (fkeGroupMulti F gen SID).toProtocol S κ ∅
+      (Finset.notMem_empty 1) ⟨sid₀, .key⟩ (mkS (setSidKey F sid₀ k ke1)))).trans ?_
+    rw [Machine.closeEval_map]
+    refine (congrArg (PMF.map _) (show Machine.closeEval (((fkeGroupMulti F gen SID).toProtocol κ
+        ∅).handle (.inl (1, ⟨sid₀, .key⟩)) |>.run (setSidKey F sid₀ k ke1)) =
         PMF.pure (none, setSidKey F sid₀ k ke2) by
-        simp [fkeGroupMulti, IdealFunctionality.toProtocol, KeGroupMultiState.input,
-          KeGroupMultiState.resolveKey, ke0, ke1, ke2, setSidKey, assocGet, assocSet,
-          KeState.input, KeState.setReq, KeState.out, StateT.run, ProbOracleComp.sample_pure,
-          Machine.closeEval_pure], PMF.pure_map]
+      simp [fkeGroupMulti, IdealFunctionality.toProtocol, KeGroupMultiState.input,
+        KeGroupMultiState.resolveKey, ke0, ke1, ke2, setSidKey, assocGet, assocSet,
+        KeState.input, KeState.setReq, KeState.out, StateT.run, ProbOracleComp.sample_pure,
+        Machine.closeEval_pure])).trans (PMF.pure_map _ _)
   have h2 : Machine.closeEval ((M.handle (.inl (0, ⟨sid₀, .key⟩))).run (mkS ke0)) =
       (PMF.uniformOfFintype (ZMod (F.order d))).map fun c =>
         (none, mkS (setSidKey F sid₀ (F.encode d (c • F.generator d)) ke1)) := by
-    erw [execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty 0), Machine.closeEval_map,
-      show Machine.closeEval (((fkeGroupMulti F gen SID).toProtocol κ ∅).handle
-        (.inl (0, ⟨sid₀, .key⟩)) |>.run ke0) =
+    refine (congrArg Machine.closeEval (execMachine_handle_inl_of_notMem
+      (fkeGroupMulti F gen SID).toProtocol S κ ∅
+      (Finset.notMem_empty 0) ⟨sid₀, .key⟩ (mkS ke0))).trans ?_
+    rw [Machine.closeEval_map]
+    refine (congrArg (PMF.map _) (show Machine.closeEval (((fkeGroupMulti F gen SID).toProtocol κ
+        ∅).handle (.inl (0, ⟨sid₀, .key⟩)) |>.run ke0) =
         (PMF.uniformOfFintype (ZMod (F.order d))).map fun c =>
           (none, setSidKey F sid₀ (F.encode d (c • F.generator d)) ke1) by
-        dsimp only [fkeGroupMulti, IdealFunctionality.toProtocol, StateT.run]
-        erw [Machine.closeEval_sample]
-        simp [KeGroupMultiState.input, KeGroupMultiState.resolveKey, uniformKey,
-          ProbComp.eval_uniform, assocGet, KeGroupMultiState.emptySession, KeState.input,
-          KeState.setReq, KeState.out, setSidKey, ke0, st1, ke1, assocSet], PMF.map_comp]
-    rfl
+      dsimp only [fkeGroupMulti, IdealFunctionality.toProtocol, StateT.run]
+      rw [Machine.closeEval_sample]
+      simp [KeGroupMultiState.input, KeGroupMultiState.resolveKey, uniformKey,
+        ProbComp.eval_uniform, assocGet, KeGroupMultiState.emptySession, KeState.input,
+        KeState.setReq, KeState.out, setSidKey, ke0, st1, ke1, assocSet])).trans ?_
+    exact PMF.map_comp _ _ _
   refine le_of_eq_of_le (congrArg (fun p : PMF Bool => p true) (show
       (Machine.closeEval (M.runFrom (dhMultiKeyCheckEnv F SID sid₀ check κ aux) (mkS ke0))).map
         Prod.fst =
@@ -965,27 +972,18 @@ private theorem dhMultiIdeal_keyCheck_eval_d_le (F : DecodablePrimeOrderGroupFam
           ((s3A, setSidKey F sid₀ (F.encode d (c • F.generator d)) s3ke) : M.State))).map
           fun (rk, _) => dhCheckMatch check d ru rv rk by
     rw [hprog]
-    dsimp only [dhMultiKeyCheckEnvStage, queryParty]
-    erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, h1, PMF.pure_bind,
-      Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, h2, PMF.bind_map,
-      PMF.map_bind]
+    uc_norm [dhMultiKeyCheckEnvStage, queryParty, h1, h2]
     refine (congrArg (PMF.bind _) (funext fun c => ?_)).trans
-      (show (PMF.uniformOfFintype (ZMod (F.order d))).bind (fun c => μ.bind fun x =>
+      (show (PMF.uniformOfFintype (ZMod (F.order d))).bind
+        (fun c => μ.bind fun ((ru, rv), (s3A, s3ke)) =>
           (Machine.closeEval ((M.handle (.inl (1, ⟨sid₀, .key⟩))).run
-            ((x.2.1, setSidKey F sid₀ (F.encode d (c • F.generator d)) x.2.2) : M.State))).map
-            fun (rk, _) => dhCheckMatch check d x.1.1 x.1.2 rk) = _ by pmf_swap)
-    dsimp only [Function.comp_def]
-    erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, h3, PMF.pure_bind,
-      Machine.runFrom_bind, Machine.closeEval_bind,
-      (execMachine_fkeGroupMulti_runFrom_liftNet_setSidKey F gen d sid₀ _ κ S _ sS ke2 hinv2).1,
-      PMF.bind_map, PMF.map_bind]
-    refine congrArg (PMF.bind μ) (funext fun ⟨⟨ru, rv⟩, s3A, s3ke⟩ => ?_)
-    change (Machine.closeEval (M.runFrom _
-      ((s3A, setSidKey F sid₀ (F.encode d (c • F.generator d)) s3ke) : M.State))).map Prod.fst = _
-    erw [Machine.runFrom_bind, Machine.runFrom_query, Machine.closeEval_bind, PMF.map_bind]
-    conv_rhs => erw [← PMF.bind_pure_comp]
-    refine congrArg (PMF.bind _) (funext fun ⟨rk, _⟩ => ?_)
-    simp [Machine.runFrom_pure, Machine.closeEval_pure])) ?_
+            ((s3A, setSidKey F sid₀ (F.encode d (c • F.generator d)) s3ke) : M.State))).map
+            fun (rk, _) => dhCheckMatch check d ru rv rk) = _ by pmf_swap)
+    rw [h3, PMF.pure_bind, ← closeEval_runFrom_liftNet M,
+      (execMachine_fkeGroupMulti_runFrom_liftNet_setSidKey F gen d sid₀ _ κ S _ sS ke2 hinv2).1]
+    refine (PMF.bind_map _ _ _).trans
+      (congrArg (PMF.bind μ) (funext fun ⟨⟨ru, rv⟩, s3A, s3ke⟩ => ?_))
+    exact (PMF.bind_pure_comp _ _).symm)) ?_
   rw [PMF.bind_apply]
   refine (tsum_le_tsum (g := fun x => μ x * (F.order d : ℝ≥0∞)⁻¹) fun x => ?_).trans_eq
     (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
@@ -1011,13 +1009,13 @@ theorem succProbability_ucGame_fkeGroupMulti_keyCheck_le
       { corrupted := ∅, env := dhMultiKeyCheckEnv F SID sid₀ check, aux } κ).succProbability ≤
       (∑' d : F.Desc, (gen κ).eval d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
   let M := execMachine (fkeGroupMulti F gen SID).toProtocol S κ ∅
+  let mkInit (d : F.Desc) (sS : (liftAdversary (S κ ∅)).State) : M.State :=
+    (sS, { secParam := κ, external := false, desc := d })
   have hinit : M.init.eval =
       (gen κ).eval.bind fun d => (ProbComp.eval (liftAdversary (S κ ∅)).init).bind fun sS =>
-        PMF.pure (α := M.State) (sS, (({ secParam := κ, external := false, desc := d } :
-          KeGroupMultiState F SID) :
-            (corruptRouter ∅ ((fkeGroupMulti F gen SID).toProtocol κ ∅)).State)) := by
-    dsimp only [M, execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-      IdealFunctionality.toProtocol, fkeGroupMulti]
+        PMF.pure (mkInit d sS) := by
+    dsimp only [M, mkInit, execMachine, Machine.comp, liftAdversary, Machine.liftRight,
+      corruptRouter, IdealFunctionality.toProtocol, fkeGroupMulti]
     simp only [ProbComp.eval_bind, PMF.bind_bind, ProbComp.eval_pure, PMF.pure_bind]
     rfl
   dsimp only [ucGame, exec]
@@ -1033,8 +1031,8 @@ theorem succProbability_ucGame_fkeGroupMulti_keyCheck_le
   · rw [PMF.bind_bind, PMF.bind_apply]
     refine (mul_le_mul_of_nonneg_left (tsum_le_tsum fun sS => mul_le_mul_of_nonneg_left ?_ bot_le)
       bot_le).trans_eq (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
-    erw [PMF.pure_bind]
-    dsimp only [M]
+    rw [PMF.pure_bind]
+    dsimp only [mkInit, M]
     exact dhMultiIdeal_keyCheck_eval_d_le F gen sid₀ S check aux κ d (huniq d hd) sS
   · simp [(PMF.apply_eq_zero_iff (gen κ).eval d).mpr hd]
 

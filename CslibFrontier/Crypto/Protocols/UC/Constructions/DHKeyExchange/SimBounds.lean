@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimStep
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
 
@@ -234,7 +233,10 @@ private theorem dhSim_step_bounds_pure_small {F : DecodablePrimeOrderGroupFamily
   supp_cases hy
   exact ⟨DhSimRel.refl B p mw s, by dsimp only; omega⟩
 
-private theorem duplexRouted_step_bounds (C : Finset (Fin 2)) (mw : ℕ)
+/-- Single-step invariant and reply-length bound for `DuplexState.routed`: preserves `secParam`,
+adds only messages of length at most `mw`, and bounds the encoded duplex reply by the maximum slot
+message encoding length plus `1`. -/
+theorem duplexRouted_step_bounds (C : Finset (Fin 2)) (mw : ℕ)
     (a : RoutedNetQ 2 AuthInput DuplexBackdoor)
     (ha : ∀ k w, a = .inl (k, .send w) → w.length ≤ mw) (d : DuplexState) :
     let step := DuplexState.routed (fun _ _ => true) C a d
@@ -377,9 +379,7 @@ theorem dhSim_step_bounds {F : DecodablePrimeOrderGroupFamily}
           · change (encSilentOption encBits s.auth.slot0.msg).length ≤ _; omega
           · change (encSilentOption encBits s.auth.slot1.msg).length ≤ _; omega
         · enc_len [heq]
-      have hauth1_sp : auth₁.secParam = p.secParam := by
-        dsimp only [auth₁, dhSyncAuth]
-        split_ifs <;> simp
+      have hauth1_sp : auth₁.secParam = p.secParam := dhSyncAuth_secParam ..
       have ha : ∀ k m, a = .inl (k, .send m) → m.length ≤ mw := fun k m h => by
         subst h; exact hq
       obtain ⟨hsp, hmsg, hrep⟩ := duplexRouted_step_bounds p.corrupted mw a ha auth₁
