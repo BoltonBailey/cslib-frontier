@@ -3302,6 +3302,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embeddi
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.OneMoreGapDHReduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendCursor
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.PricedSources
+public import CslibFrontier.Computability.Circuit.Boolean.Threshold.IteratedArithmetic.Addition
 public import CslibFrontier.GameTheory.PredictionMarket.DynamicParimutuel
 public import CslibFrontier.Foundations.Combinatorics.Additive.MatchingCut
 public import CslibFrontier.Foundations.Data.BitString.KLimit
@@ -3942,6 +3943,7 @@ public import CslibFrontier.Probability.PMF.CoinMajority
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Choose
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin.ClockedTable
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.RecoveryInvariants
+public import CslibFrontier.Computability.Circuit.Boolean.Threshold.IteratedArithmetic.Modular
 public import CslibFrontier.Probability.SaksZhou.Walk
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.AndWordState
 public import CslibFrontier.DataStructure.WordRAM.WordSizeRegisterReduce
@@ -6901,6 +6903,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
 public import CslibFrontier.Foundations.Data.Code.ZeroSumSubsets
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Accounts
 public import CslibFrontier.Probability.TalagrandConvexDistance
+public import CslibFrontier.Computability.Circuit.Boolean.Threshold.IteratedArithmetic.Gates
 public import CslibFrontier.Logics.Propositional.Resolution.Regular
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordBoxProduct
 public import CslibFrontier.Languages.Probabilistic.Oracle.Norm.Init
@@ -14944,6 +14947,7 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.CuttingPlanes
 public import CslibFrontier.Crypto.Protocols.ChaumBlindRSA.Concrete
 public import CslibFrontier.Algorithms.Lean.CombinatorialAuction.SingleMindedProcurement
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
+public import CslibFrontier.Computability.Circuit.Boolean.Threshold.IteratedArithmetic.Multiplication
 public import CslibFrontier.Logics.Propositional.Frege.Resolution
 public import CslibFrontier.Crypto.Computational.NaorYungUOWHF.Concrete
 public import CslibFrontier.Computability.WordRAM.Admission

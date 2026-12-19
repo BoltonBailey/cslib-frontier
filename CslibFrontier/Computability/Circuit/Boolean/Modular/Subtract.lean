@@ -65,12 +65,6 @@ private theorem depth_subtractInputs_le (w : ℕ) : (subtractInputs w).depth ≤
   (Circuit.wiring signature (fun i : Fin w => i.castSucc)).comp
     ((carryLookahead w).comp (subtractInputs w))
 
-private theorem val_not (b : BitString w) :
-    (BitString.equivFin w (fun i => !b i) : ℕ) = 2 ^ w - 1 - (BitString.equivFin w b : ℕ) := by
-  have h : (fun i => !b i) = bᶜ := funext fun i => by rw [Pi.compl_apply]; cases b i <;> rfl
-  rw [h, ← toNat_equivBitVec_eq_equivFin, equivBitVec_compl, BitVec.toNat_not,
-    toNat_equivBitVec_eq_equivFin]
-
 /-- Modular subtraction, expressed without a truncated natural subtraction of the inputs. -/
 theorem val_eval_subtract (a b : BitString w) :
     (BitString.equivFin w ((subtract w).eval interpretation (Fin.append a b)) : ℕ) =
@@ -86,7 +80,7 @@ theorem val_eval_subtract (a b : BitString w) :
     rfl
   rw [he]
   have hb := (BitString.equivFin w b).isLt
-  rw [val_not, Bool.toNat_true] at hm
+  rw [val_equivFin_not, Bool.toNat_true] at hm
   have hv : (BitString.equivFin w a : ℕ) +
       (2 ^ w - 1 - (BitString.equivFin w b : ℕ)) + 1 =
         2 ^ w - (BitString.equivFin w b : ℕ) + (BitString.equivFin w a : ℕ) := by omega

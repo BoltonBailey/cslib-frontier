@@ -18,9 +18,9 @@ Both `Cslib.BitString w` (`Fin w → Bool`, numbered via `Cslib.BitString.equivF
 `BitVec w` index bits from the least significant position `0`. The computable equivalence
 `Cslib.BitString.equivBitVec` identifies the two representations (`getLsbD_equivBitVec`,
 `getElem_equivBitVec`, `equivBitVec_symm_apply`, `equivBitVec_getLsbD`), preserves unsigned natural
-values (`toNat_equivBitVec_eq_equivFin`), and relates the `BooleanRing` zero and complement on
+values (`toNat_equivBitVec_eq_equivFin`), relates the `BooleanRing` zero and complement on
 `BitString w` to `0#w` and bitwise complement `~~~` (`equivBitVec_zero`, `equivBitVec_symm_zero`,
-`equivBitVec_compl`).
+`equivBitVec_compl`), and gives the unsigned value of bitwise negation (`val_equivFin_not`).
 
 ## Main definitions
 
@@ -114,5 +114,13 @@ theorem toNat_equivBitVec_eq_equivFin {w : ℕ} (x : BitString w) :
   BitVec.eq_of_getElem_eq fun i hi => by
     simp only [getElem_equivBitVec, BitVec.getElem_not, Pi.compl_apply]
     cases x ⟨i, hi⟩ <;> rfl
+
+/-- Bitwise negation `fun i => !x i` complements the unsigned value `(equivFin w x : ℕ)` inside
+`2 ^ w - 1`. -/
+theorem val_equivFin_not (x : BitString w) :
+    (equivFin w (fun i => !x i) : ℕ) = 2 ^ w - 1 - (equivFin w x : ℕ) := by
+  change (equivFin w xᶜ : ℕ) = _
+  rw [← toNat_equivBitVec_eq_equivFin, equivBitVec_compl, BitVec.toNat_not,
+    toNat_equivBitVec_eq_equivFin]
 
 end Cslib.BitString
