@@ -3927,6 +3927,7 @@ public import CslibFrontier.Crypto.Protocols.BulletproofIPA.Concrete
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.AffineSubspaceHelpers
 public import CslibFrontier.Computability.Circuit.Boolean.MarkovFischer.WindowedInverter.Batcher
 public import CslibFrontier.Computability.Catalytic.PrefixSemimeasureCoding
+public import CslibFrontier.Computability.Circuit.Arithmetic.PoweringCircuit.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.DescriptionRealization
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Additive
 public import CslibFrontier.Foundations.Probability.Gaussian.CarberyWright.GaussianDecoupling
@@ -11020,6 +11021,7 @@ public import CslibFrontier.Tactic.WramOmega.Arith
 public import CslibFrontier.Crypto.Computational.Pairing.CBDH
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.DeleteFinish
 public import CslibFrontier.DataStructure.PriorityQueue.BinaryHeap.Model
+public import CslibFrontier.Computability.Circuit.Arithmetic.PoweringCircuit.Structure
 public import CslibFrontier.Logics.Propositional.CSP.Table
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 public import CslibFrontier.Computability.Complexity.Polyhedra.QuasiPolynomial
@@ -13489,6 +13491,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.FairnessAndAbort.SPDZBridge
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.IssuerBridge
 public import CslibFrontier.Crypto.Computational.RLWE.TFHE.Concrete
 public import CslibFrontier.Computability.PCP.TwoProverGame.NaimarkAgreement
+public import CslibFrontier.Computability.Circuit.Arithmetic.PoweringCircuit.Acyclic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.IndexedReplay
 public import CslibFrontier.Crypto.Computational.MerkleDamgard
 public import CslibFrontier.Tactic.ENNRealToNNReal
@@ -19602,6 +19605,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.B
 public import CslibFrontier.Logics.BooleanClone.Affine
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSign.Conservation
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.PaillierTwoParam
+public import CslibFrontier.Computability.Circuit.Arithmetic.PoweringCircuit.SPCircuit
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAttestation
 public import CslibFrontier.Foundations.Data.Code.Duality
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Ports
