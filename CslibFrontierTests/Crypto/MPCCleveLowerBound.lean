@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.MPC.CleveComputational.Concrete
+import CslibFrontier.Crypto.Protocols.MPC.FairnessAndAbort.CleveBridge
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.FinCases
@@ -122,6 +123,23 @@ example :
     norm_num
   · rw [hbias]
     norm_num
+
+/-- Sharp Cleve fairness & GOD impossibility witness on `seqXorCoinFlip`: no non-aborting
+`StatisticallyMaliciousSecure .fair 1 ε` or `.delivery 1 ε` protocol exists for `ε < 1 / 10`. -/
+example (ε : NNReal) (hε : (ε : ℝ) < 1 / 10) :
+    ¬ Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyMaliciousSecure .fair 1 ε
+        (Cslib.Crypto.Protocols.MPC.FairnessAndAbort.twoPartyFailStopRealModel seqXorCoinFlip)
+        (Cslib.Crypto.Protocols.MPC.FairnessAndAbort.coinFlipFunctionality 2) ∧
+      ¬ Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyMaliciousSecure .delivery 1 ε
+        (Cslib.Crypto.Protocols.MPC.FairnessAndAbort.twoPartyFailStopRealModel seqXorCoinFlip)
+        (Cslib.Crypto.Protocols.MPC.FairnessAndAbort.coinFlipFunctionality 2) := by
+  have hdis : seqXorCoinFlip.disagreeProb = 0 :=
+    seqXorCoinFlip.disagreeProb_eq_zero_of_agreement fun _ _ _ _ => rfl
+  have hlt : (ε : ℝ) < (1 / 2 - seqXorCoinFlip.disagreeProb) / (2 * 2 + 1 : ℝ) := by
+    rw [hdis]; norm_num; exact hε
+  exact ⟨Cslib.Crypto.Protocols.MPC.FairnessAndAbort.not_nonAbortingFair_twoPartyCoinFlip
+      seqXorCoinFlip hlt,
+    Cslib.Crypto.Protocols.MPC.FairnessAndAbort.not_god_twoPartyCoinFlip seqXorCoinFlip hlt⟩
 
 private noncomputable def andCoinFlip : TwoPartyCoinFlip 2 where
   Coins₀ := Bool

@@ -7,7 +7,10 @@ Authors: Abdulrahman Diaa, Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Protocols.MPC.FairnessAndAbort.SPDZBridge
 import CslibFrontier.Crypto.Protocols.MPC.SPDZCircuit.Active
+import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -160,5 +163,83 @@ example (keyShares : Fin 3 → ZMod 7) (weights : Fin (circuitBatchLen C7) → Z
   · simp [sampleCircuitTriples]
   · simp only [spdzOnlineSim, spdzOnlineTraceSimWith, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.map_bind, PMF.pure_map]
+
+/-! ### 4. Unauthenticated-opening forgery negative witness & SPDZ/per-party MAC `grind` bounds -/
+
+section UnauthOpeningAndBridgeWitness
+
+open Cslib.Crypto Cslib.Crypto.Protocols.MPC.Malicious Cslib.Crypto.Protocols.MPC.FairnessAndAbort
+open scoped NNReal Cslib.Crypto.Protocols.MPC.FairnessAndAbort
+
+private instance : Fact (Nat.Prime 7) := ⟨by decide⟩
+
+/-- Live `grind` witness exercising `spdz_error_lt_one` and `perPartyMac_error_lt_one` together
+with the `ZMod 7` circuit `C7` unanimous-abort (`2 / 7 < 1`) and standalone per-party MAC
+output-opening identifiable-abort (`1 / 7 < 1`) bridges. -/
+example (q : ℕ) (hq : 3 ≤ q) (owner : Fin 3 → Fin 3)
+    (fOut : ((i : Fin 3) → Option (SPDZPartyInput 7 owner i)) → Fin 1 → ZMod 7) :
+    ((2 : ℝ≥0) / q) < 1 ∧ ((1 : ℝ≥0) / q) < 1 ∧
+      UnanimousAbort 2 ((2 : ℝ≥0) / 7)
+        (spdzStaticShiftSingleBatchRealModel C7 owner) (spdzCircuitFunctionality C7 owner) ∧
+      IdentifiableAbort 2 ((1 : ℝ≥0) / 7)
+        (perPartyMacOpeningRealModel (q := 7) fOut)
+        (OptFunctionality.ofDeterministic fun x _ => fOut x) :=
+  ⟨by grind, by grind, spdzStaticShiftSingleBatch_unanimousAbort C7 owner,
+    perPartyMacOpeningGadget_identifiableAbort 2 fOut⟩
+
+/-- Negative witness (`adv = 1`): omitting MAC verification over `ZMod 7` allows corrupt party `0`
+to shift honest party `1`'s input wire by `+1`, breaking both `IdentifiableAbort 1 ε` and
+`StatisticallyMaliciousSecure .withAbort 1 ε` for every `ε < 1`. -/
+example :
+    let idC : Circuit (arithSignature (ZMod 7)) 1 1 :=
+      { program := Program.empty, outputs := ![Wire.input 0] }
+    let owner : Fin 1 → Fin 2 := fun _ => 1
+    let unauthModel :
+        DetectableFairModel.{0, 0} (Fin 2) (SPDZPartyInput 7 owner) (fun _ => Fin 1 → ZMod 7) :=
+      { Adv _ := ZMod 7, baseline _ := 0, AdvOut _ := PUnit
+        exec {C} shift t :=
+          let d : ZMod 7 := if C.Nonempty then shift else 0
+          PMF.pure ⟨⟨fun _ _ => some (fun _ => assembleSPDZInputs owner t 0 + d), ()⟩, none⟩ }
+    ∀ ε : ℝ≥0, ε < 1 →
+      ¬ IdentifiableAbort 1 ε unauthModel (spdzCircuitFunctionality idC owner) ∧
+        ¬ StatisticallyMaliciousSecure .withAbort 1 ε unauthModel.toRealModel
+          (spdzCircuitFunctionality idC owner) := by
+  intro idC owner unauthModel ε hε
+  have hnotSel : ¬ StatisticallyMaliciousSecure .withAbort 1 ε unauthModel.toRealModel
+      (spdzCircuitFunctionality idC owner) := by
+    intro hsec
+    let A1 : unauthModel.toRealModel.Adv {0} := (1 : ZMod 7)
+    obtain ⟨S, hS⟩ := hsec {0} (by simp) A1
+    let t0 : ∀ i, SPDZPartyInput 7 owner i := fun _ _ => 0
+    let E : Set (ExecutionOutcome (Fin 2) (fun _ => Fin 1 → ZMod 7) {0} PUnit) :=
+      {o | o.honestOut 1 (by decide) = some (fun _ => (1 : ZMod 7))}
+    have hclose := hS t0 E
+    have hreal : (unauthModel.toRealModel.exec A1 t0).toOuterMeasure E = 1 := by
+      let o1 : ExecutionOutcome (Fin 2) (fun _ => Fin 1 → ZMod 7) {0} PUnit :=
+        ⟨fun _ _ => some (fun _ => 1), ()⟩
+      have hto : (PMF.pure o1).toOuterMeasure E = 1 := by
+        rw [PMF.toOuterMeasure_pure_apply]; simp [E, o1]
+      have hexec : (unauthModel.toRealModel.exec A1 t0 :
+          PMF (ExecutionOutcome (Fin 2) (fun _ => Fin 1 → ZMod 7) {0} PUnit)) = PMF.pure o1 := by
+        simp [DetectableFairModel.toRealModel_exec, unauthModel, A1, t0, o1]
+        rfl
+      exact (congrArg (fun p => p.toOuterMeasure E) hexec).trans hto
+    have hideal : (idealExec .withAbort (spdzCircuitFunctionality idC owner) {0} S
+        t0).toOuterMeasure E = 0 := by
+      refine Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
+        fun o ho hE => ?_
+      supp_cases ho [idealExec, idealWithAbort, spdzCircuitFunctionality,
+        OptFunctionality.ofDeterministic] with ⟨⟨t'C, st⟩, -, ⟨deliv, a⟩, -, rfl⟩
+      change (if deliv 1 (by decide) = true then some _ else none) = some (fun _ => (1 : ZMod 7))
+        at hE
+      split_ifs at hE
+      have h01 := congrFun (Option.some.inj hE) 0
+      simp only [idC, Circuit.eval, arithInterpretation, owner, patchOptInput, t0] at h01
+      exact (by decide : (0 : ZMod 7) ≠ 1) h01
+    rw [hreal, hideal, zero_add] at hclose
+    exact not_le_of_gt (show (ε : ENNReal) < 1 from ENNReal.coe_lt_one_iff.mpr hε) hclose
+  exact ⟨fun hid => hnotSel hid.toUnanimousAbort.toWithAbort, hnotSel⟩
+
+end UnauthOpeningAndBridgeWitness
 
 end CslibFrontierTests.Crypto.MPCSPDZCircuit

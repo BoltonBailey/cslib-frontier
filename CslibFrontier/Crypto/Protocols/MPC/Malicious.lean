@@ -11,8 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.StatisticalDistance.BindBad
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.SuppCases
 
@@ -737,16 +736,6 @@ theorem StatisticallyMaliciousSecure.computationallySecure {g : OutputGuarantee}
   exact negligible_of_le hneg fun lam =>
     Game.closeTo_iff_advantage_le.mp ((hS lam (t lam)).bind_left (D lam))
 
-/-- If `μ` is `ε`-close to `ν` and every point in `ν.support` satisfies `P`, then the `μ`-mass of
-`{x | ¬ P x}` is at most `ε`. -/
-private theorem toOuterMeasure_not_le_of_closeTo_support {α : Type u} {μ ν : PMF α} {ε : ℝ≥0∞}
-    {P : α → Prop} (hclose : CloseTo μ ν ε) (hsupp : ∀ x ∈ ν.support, P x) :
-    μ.toOuterMeasure {x | ¬ P x} ≤ ε := by
-  have hzero : ν.toOuterMeasure {x | ¬ P x} = 0 :=
-    Cslib.Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support ν fun x hx hmem =>
-      hmem (hsupp x hx)
-  simpa [hzero] using hclose {x | ¬ P x}
-
 /-- Under statistical output-delivery security with error `ε`, the real execution fails to deliver
 all honest outputs with probability at most `ε`. -/
 theorem StatisticallyMaliciousSecure.prob_not_delivered_le {k : ℕ} {ε : ℝ≥0∞}
@@ -755,7 +744,7 @@ theorem StatisticallyMaliciousSecure.prob_not_delivered_le {k : ℕ} {ε : ℝ�
     {C : Finset ι} (hC : C.card ≤ k) (A : real.Adv C) (t : ∀ i, In i) :
     (real.exec A t).toOuterMeasure {o | ¬ o.Delivered} ≤ ε :=
   let ⟨_, hS⟩ := h C hC A
-  toOuterMeasure_not_le_of_closeTo_support (hS t) fun _ => delivered_of_mem_support_idealDelivery
+  (hS t).toOuterMeasure_not_le_of_support fun _ => delivered_of_mem_support_idealDelivery
 
 /-- Under perfect output-delivery security, every outcome in the support of the real execution
 delivers outputs to all honest parties. -/
@@ -777,8 +766,7 @@ theorem StatisticallyMaliciousSecure.prob_not_delivered_empty_le {g : OutputGuar
     (h : StatisticallyMaliciousSecure g k ε real f) (A : real.Adv ∅) (t : ∀ i, In i) :
     (real.exec A t).toOuterMeasure {o | ¬ o.Delivered} ≤ ε :=
   let ⟨_, hS⟩ := h ∅ (Nat.zero_le k) A
-  toOuterMeasure_not_le_of_closeTo_support (hS t) fun _ =>
-    delivered_of_mem_support_idealExec_empty
+  (hS t).toOuterMeasure_not_le_of_support fun _ => delivered_of_mem_support_idealExec_empty
 
 /-- Under perfect malicious security (for any output guarantee `g` and threshold `k`), every
 outcome in the support of an all-honest execution (`C = ∅`) delivers outputs to all parties. -/
@@ -799,7 +787,7 @@ theorem StatisticallyMaliciousSecure.prob_unfair_le {k : ℕ} {ε : ℝ≥0∞}
     {C : Finset ι} (hC : C.card ≤ k) (A : real.Adv C) (t : ∀ i, In i) :
     (real.exec A t).toOuterMeasure {o | ¬ o.IsFair} ≤ ε :=
   let ⟨_, hS⟩ := h C hC A
-  toOuterMeasure_not_le_of_closeTo_support (hS t) fun _ => isFair_of_mem_support_idealFair
+  (hS t).toOuterMeasure_not_le_of_support fun _ => isFair_of_mem_support_idealFair
 
 /-- Under perfect fair security, every outcome in the support of the real execution satisfies
 all-or-nothing fairness (`o.IsFair`). -/
@@ -847,7 +835,7 @@ the protocol aborts without output (`none` on delivery). -/
 /-- Real-world execution model for a fair MPC protocol with **detectable abort**. -/
 structure DetectableFairModel (ι : Type u) (In Out : ι → Type u) where
   /-- Admitted real-world adversaries controlling coalition `C`. -/
-  Adv : Finset ι → Type u
+  Adv : Finset ι → Type v
   /-- A baseline execution for every coalition, including the all-honest case. -/
   baseline : ∀ C, Adv C
   /-- Output type of adversary `A`. -/
@@ -857,12 +845,18 @@ structure DetectableFairModel (ι : Type u) (In Out : ι → Type u) where
     PMF (DetectableOutcome ι Out C (AdvOut A))
 
 /-- Forget the `blame` field to view a `DetectableFairModel` as an ordinary `RealModel`. -/
-noncomputable def DetectableFairModel.toRealModel {ι : Type u} {In Out : ι → Type u}
-    (real : DetectableFairModel ι In Out) : RealModel.{u, u} ι In Out where
+@[expose] noncomputable def DetectableFairModel.toRealModel {ι : Type u} {In Out : ι → Type u}
+    (real : DetectableFairModel.{u, v} ι In Out) : RealModel.{u, v} ι In Out where
   Adv := real.Adv
   baseline := real.baseline
   AdvOut := real.AdvOut
   exec A t := (real.exec A t).map DetectableOutcome.outcome
+
+/-- Projection lemma for `DetectableFairModel.toRealModel.exec`. -/
+@[simp, scoped grind =]
+theorem DetectableFairModel.toRealModel_exec {ι : Type u} {In Out : ι → Type u}
+    (real : DetectableFairModel.{u, v} ι In Out) {C : Finset ι} (A : real.Adv C) (t : ∀ i, In i) :
+    real.toRealModel.exec A t = (real.exec A t).map DetectableOutcome.outcome := rfl
 
 /-- Ideal-world simulator for **detectable-abort fair MPC**: on early abort, the simulator must
 designate a blamed cheater `p : C` (necessarily inside the corrupted coalition `C`, so no honest

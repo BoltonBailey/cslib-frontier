@@ -392,7 +392,7 @@ theorem not_computationallyMaliciousSecure_leaky :
 
 /-- Leaky detectable-abort model handing honest party `1`'s private input `t 1` to `{0}`. -/
 noncomputable abbrev leakyDetectableModel :
-    DetectableFairModel (Fin 2) (fun _ => Bool) (fun _ => Bool) where
+    DetectableFairModel.{0, 0} (Fin 2) (fun _ => Bool) (fun _ => Bool) where
   Adv _ := PUnit
   baseline _ := default
   AdvOut _ := Bool
