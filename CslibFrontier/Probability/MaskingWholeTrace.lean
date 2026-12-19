@@ -71,6 +71,12 @@ The statements and proofs are ours.
   `Cslib.Probability.pairwiseClose_pi_gaussianMixture_residual`: `N` traces.
 * `Cslib.Probability.pairwiseClose_pi_gaussianMixture_components_wholeTrace`: finite component
   hypotheses with the whole-trace cost.
+* `Cslib.Probability.abs_measureReal_pi_gaussianMixture_residual_sub_le`: the distinguishing
+  advantage of `N` traces, at most `√(exp (N · residualCost R ε σsq) - 1) / 2` (χ² of the record,
+  then `Cslib.Privacy.abs_measureReal_sub_le_of_lintegral_sq_le`).
+* `Cslib.Probability.abs_measureReal_pi_gaussianMixture_components_sub_le`: the same for leakage
+  components that are exact (secret-independent marginals) or quantified (marginals within total
+  variation `τ i`), with `R ≥ ∑ i, |A i|` and mean shift `ε ≥ ∑ i, 2 |Z i| τ i`.
 -/
 
 public section
@@ -575,6 +581,135 @@ theorem pairwiseClose_pi_gaussianMixture_components_wholeTrace {S ι : Type*} [F
     (fun s j x => by
       simpa only [Finset.sum_apply, sum_sub_distrib] using sum_sq_sum_le univ
         (fun i k => ℓ j i (x i) k - ∑ u, ν i u * ℓ j i u k) A fun i => hA j i (x i)) hδ
+
+/-! ### Distinguishing advantage -/
+
+section Advantage
+
+variable {S W : Type*} [Fintype W] [MeasurableSpace W] [MeasurableSingletonClass W] {d : ℕ}
+
+/-- **Advantage of `N` masked traces with a residual mean leakage.** In the setting of
+`pairwiseClose_pi_gaussianMixture_residual` (randomness of law `μ s` drawn afresh for each of `N`
+independent traces, centres within `R` of their mean, means of two secrets within `ε`, noise
+variance `v ≥ σsq > 0`), every test (any set) on the record of `N` traces has advantage at most
+`√(exp (N c) - 1) / 2` with `c = residualCost R ε σsq`: the record's χ² divergence is at most
+`exp (N c) - 1` (`Cslib.Privacy.exists_withDensity_pi_eq_withDensity_lintegral_sq_le`), and
+total variation is at most half its square root
+(`Cslib.Privacy.abs_measureReal_sub_le_of_lintegral_sq_le`). -/
+theorem abs_measureReal_pi_gaussianMixture_residual_sub_le (μ : S → Measure W)
+    [∀ s, IsProbabilityMeasure (μ s)] {N : ℕ} (L : S → Fin N → W → Fin d → ℝ) {R ε σsq : ℝ}
+    {v : ℝ≥0} (hR0 : 0 ≤ R) (hε0 : 0 ≤ ε) (hσ : 0 < σsq) (hv : σsq ≤ v)
+    (hR : ∀ s j w, ∑ k, (L s j w k - mixMean (fun x => (μ s).real {x}) (L s j) k) ^ 2 ≤ R ^ 2)
+    (hε : ∀ s s' j, ∑ k, (mixMean (fun x => (μ s).real {x}) (L s j) k -
+      mixMean (fun x => (μ s').real {x}) (L s' j) k) ^ 2 ≤ ε ^ 2)
+    (s s' : S) (B : Set (Fin N → Fin d → ℝ)) :
+    |(Measure.pi fun j => gaussianMixture (μ s) (L s j) v).real B -
+        (Measure.pi fun j => gaussianMixture (μ s') (L s' j) v).real B| ≤
+      √(exp (N * residualCost R ε σsq) - 1) / 2 := by
+  have hv0 : v ≠ 0 := (NNReal.coe_pos.mp (hσ.trans_le hv)).ne'
+  have h1 (s : S) : ∑ x, (μ s).real {x} = 1 := by
+    rw [sum_measureReal_singleton, Finset.coe_univ, probReal_univ]
+  have hpos (s : S) (j : Fin N) (y : Fin d → ℝ) :
+      0 < mixDensity (fun x => (μ s).real {x}) (L s j) v y :=
+    mixDensity_pos (fun _ => measureReal_nonneg) (h1 s) (hR s j) hv0 y
+  obtain ⟨f, -, hEq, hD⟩ := Cslib.Privacy.exists_withDensity_pi_eq_withDensity_lintegral_sq_le
+    (ρ := volume) (fun j y => (hpos s j y).le) (hpos s') (fun j => measurable_mixDensity _ _ _)
+    (fun j => measurable_mixDensity _ _ _)
+    (fun j => lintegral_sq_div_mixDensity_le (fun _ => measureReal_nonneg)
+      (fun _ => measureReal_nonneg) (h1 s) (h1 s') hR0 hε0 hσ hv (hR s j) (hR s' j)
+      (hε s s' j))
+  have e (s : S) := pi_gaussianMixture_eq_withDensity (μ s) (L s) hv0
+  rw [volume_pi] at e
+  rw [Fintype.card_fin] at hD
+  exact Cslib.Privacy.abs_measureReal_sub_le_of_lintegral_sq_le (by rw [e, e]; exact hEq)
+    (by rw [e]; exact hD) B
+
+end Advantage
+
+/-- **Advantage of masked traces whose components are exact or quantified.** A trace has finitely
+many leakage components indexed by `ι` whose views `x i` have the joint law `μ s` under secret
+`s`, with single marginal `ν s i`; sample `k` of trace `j` is `∑ i, ℓ j i (x i) k` plus Gaussian
+noise of variance `v ≥ σsq > 0`, and the `N` traces are independent. Each component stays within
+`A i` (Euclidean norm) of its mean under every secret and within `Z i` of a fixed centre
+`z j i`, and its marginals under any two secrets are within total variation `τ i`
+(`∑ u, |ν s i u - ν s' i u| ≤ 2 τ i`; an *exact* component has `τ i = 0`). Then the trace stays
+within `R ≥ ∑ i, |A i|` of its mean (Minkowski), the means of two secrets are within
+`ε ≥ ∑ i, 2 |Z i| τ i` of each other, and every test (any set) on the record has advantage at
+most `√(exp (N · residualCost R ε σsq) - 1) / 2`
+(`abs_measureReal_pi_gaussianMixture_residual_sub_le`). A component within `a` of a fixed centre
+has `A i = 2 a` and `Z i = a`; the mean under any one secret is also a valid centre, with
+`Z i = A i`. -/
+theorem abs_measureReal_pi_gaussianMixture_components_sub_le {S ι : Type*} [Fintype ι]
+    [DecidableEq ι] {U : ι → Type*} [∀ i, Fintype (U i)] [∀ i, MeasurableSpace (U i)]
+    [∀ i, MeasurableSingletonClass (U i)] (μ : S → Measure (∀ i, U i))
+    [∀ s, IsProbabilityMeasure (μ s)] (ν : S → ∀ i, U i → ℝ)
+    (hμ : ∀ s i (h : U i → ℝ), ∑ x, (μ s).real {x} * h (x i) = ∑ u, ν s i u * h u)
+    {N d : ℕ} {ℓ : Fin N → ∀ i, U i → Fin d → ℝ} {A τ : ι → ℝ} {R ε σsq : ℝ} {v : ℝ≥0}
+    (hσ : 0 < σsq) (hv : σsq ≤ v)
+    (hA : ∀ s j i u, ∑ k, (ℓ j i u k - ∑ u', ν s i u' * ℓ j i u' k) ^ 2 ≤ A i ^ 2)
+    {Z : ι → ℝ} {z : Fin N → ι → Fin d → ℝ} (hZ : ∀ j i u, ∑ k, (ℓ j i u k - z j i k) ^ 2 ≤ Z i ^ 2)
+    (hτ : ∀ s s' i, ∑ u, |ν s i u - ν s' i u| ≤ 2 * τ i) (hR : ∑ i, |A i| ≤ R)
+    (hε : ∑ i, 2 * |Z i| * τ i ≤ ε) (s s' : S)
+    (B : Set (Fin N → Fin d → ℝ)) :
+    |(Measure.pi fun j => gaussianMixture (μ s) (fun x => ∑ i, ℓ j i (x i)) v).real B -
+        (Measure.pi fun j => gaussianMixture (μ s') (fun x => ∑ i, ℓ j i (x i)) v).real B| ≤
+      √(exp (N * residualCost R ε σsq) - 1) / 2 := by
+  have hA0 : 0 ≤ ∑ i, |A i| := sum_nonneg fun i _ => abs_nonneg _
+  have hτ0 (i : ι) : 0 ≤ τ i := by simpa using hτ s s i
+  have hε0' : 0 ≤ ∑ i, 2 * |Z i| * τ i :=
+    sum_nonneg fun i _ => mul_nonneg (mul_nonneg (by norm_num) (abs_nonneg _)) (hτ0 i)
+  have hν1 (s : S) (i : ι) : ∑ u, ν s i u = 1 := by
+    have h := hμ s i fun _ => 1
+    simp only [mul_one] at h
+    rw [← h, sum_measureReal_singleton, Finset.coe_univ, probReal_univ]
+  -- the mean of trace `j` under secret `s`
+  have hmean (s : S) (j : Fin N) (k : Fin d) :
+      mixMean (fun x => (μ s).real {x}) (fun x => ∑ i, ℓ j i (x i)) k =
+        ∑ i, ∑ u, ν s i u * ℓ j i u k := by
+    simp only [mixMean, Finset.sum_apply, mul_sum]
+    rw [Finset.sum_comm (β := ℝ) (γ := ∀ i, U i)]
+    exact Finset.sum_congr rfl fun i _ => hμ s i fun u => ℓ j i u k
+  refine abs_measureReal_pi_gaussianMixture_residual_sub_le μ (fun _ j x => ∑ i, ℓ j i (x i))
+    (hA0.trans hR) (hε0'.trans hε) hσ hv (fun s j x => ?_) (fun s s' j => ?_) s s' B
+  · simp only [hmean]
+    refine le_trans ?_ (pow_le_pow_left₀ hA0 hR 2)
+    simpa only [Finset.sum_apply, sum_sub_distrib] using sum_sq_sum_le univ
+      (fun i k => ℓ j i (x i) k - ∑ u, ν s i u * ℓ j i u k) A fun i => hA s j i (x i)
+  · simp only [hmean]
+    refine le_trans ?_ (pow_le_pow_left₀ hε0' hε 2)
+    -- the mean shift of component `i`, centred at `z j i`
+    set c : ι → Fin d → ℝ := z j
+    have hdiff (k : Fin d) : ∑ i, ∑ u, ν s i u * ℓ j i u k - ∑ i, ∑ u, ν s' i u * ℓ j i u k =
+        ∑ i, ∑ u, (ν s i u - ν s' i u) * (ℓ j i u k - c i k) := by
+      rw [← sum_sub_distrib]
+      refine Finset.sum_congr rfl fun i _ => ?_
+      have h0 : ∑ u, ν s i u * c i k - ∑ u, ν s' i u * c i k = 0 := by
+        rw [← sum_mul, ← sum_mul, hν1, hν1, sub_self]
+      simp only [mul_sub, sub_mul, sum_sub_distrib]
+      linarith
+    simp only [hdiff]
+    have hcomp (i : ι) : ∑ k, (∑ u, (ν s i u - ν s' i u) * (ℓ j i u k - c i k)) ^ 2 ≤
+        (2 * |Z i| * τ i) ^ 2 := by
+      refine (sum_sq_sum_le univ (fun u k => (ν s i u - ν s' i u) * (ℓ j i u k - c i k))
+        (fun u => |ν s i u - ν s' i u| * |Z i|) fun u => ?_).trans ?_
+      · calc ∑ k, ((ν s i u - ν s' i u) * (ℓ j i u k - c i k)) ^ 2
+            = (ν s i u - ν s' i u) ^ 2 * ∑ k, (ℓ j i u k - c i k) ^ 2 := by
+              rw [mul_sum]
+              exact Finset.sum_congr rfl fun k _ => by ring
+          _ ≤ (ν s i u - ν s' i u) ^ 2 * Z i ^ 2 :=
+              mul_le_mul_of_nonneg_left (hZ j i u) (sq_nonneg _)
+          _ = (|ν s i u - ν s' i u| * |Z i|) ^ 2 := by rw [mul_pow, sq_abs, sq_abs]
+      · refine pow_le_pow_left₀ (sum_nonneg fun _ _ => abs_nonneg _) ?_ 2
+        simp only [abs_mul, abs_abs, ← sum_mul]
+        nlinarith [hτ s s' i, abs_nonneg (Z i), sum_nonneg fun u (_ : u ∈ univ) =>
+          abs_nonneg (ν s i u - ν s' i u)]
+    have h := sum_sq_sum_le univ
+      (fun i k => ∑ u, (ν s i u - ν s' i u) * (ℓ j i u k - c i k))
+      (fun i => 2 * |Z i| * τ i) hcomp
+    refine h.trans_eq ?_
+    congr 1
+    exact Finset.sum_congr rfl fun i _ =>
+      abs_of_nonneg (mul_nonneg (mul_nonneg (by norm_num) (abs_nonneg _)) (hτ0 i))
 
 /-! ### A witness: a masked bit as two components -/
 

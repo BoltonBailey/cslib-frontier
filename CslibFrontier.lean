@@ -1705,6 +1705,7 @@ public import CslibFrontier.Computability.Distributed.LocalGraph.LinialColoring.
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.SubgraphIso
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Implements
 public import CslibFrontier.Computability.QueryComplexity.OrBlocks
+public import CslibFrontier.Probability.MaskingAdvantageCheck
 public import CslibFrontier.DataStructure.CellProbe.StateTransition
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import CslibFrontier.Computability.Distributed.Paxos.Basic
