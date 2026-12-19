@@ -4960,6 +4960,7 @@ public import CslibFrontier.MachineLearning.StatisticalQuery.LowDegree
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg
 public import CslibFrontier.DataStructure.SplayTree.WilberFirst
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.Separation
+public import CslibFrontier.GameTheory.RationalCrypto.SecretSharing.Basic
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FalseOverflow
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PageArenaTickProg
 public import CslibFrontier.Computability.LogSpaceDerandomization.PilotDetectorTransport
@@ -10645,6 +10646,7 @@ public import CslibFrontier.Foundations.NumberTheory.CRTSign
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.NonAdaptive
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.PigeonholeSeparation
 public import CslibFrontier.Foundations.RingTheory.Specialization
+public import CslibFrontier.GameTheory.RationalCrypto.SecretSharing.Reconstruction
 public import CslibFrontier.Foundations.Logic.IntuitionisticHeytingGlivenkoKripkeAndModalS4.IPC
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Feldman.Asymptotic
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.LowerBound
@@ -11521,6 +11523,7 @@ public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Succi
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrLowerBounds
 public import CslibFrontier.Algorithms.Lean.SuffixAutomaton.SizeBounds
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Duality
+public import CslibFrontier.GameTheory.RationalCrypto.SecretSharing.GeometricProtocol
 public import CslibFrontier.Foundations.Computability.SpectorExactPair
 public import CslibFrontier.Computability.Communication.Nondeterministic.LocalCover
 public import CslibFrontier.Algorithms.Reachability.ShortestWalk
