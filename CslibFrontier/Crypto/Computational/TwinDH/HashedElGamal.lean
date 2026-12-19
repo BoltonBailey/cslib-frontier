@@ -11,10 +11,12 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.TwinDH.Strong
 public import Mathlib.Data.FinEnum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
@@ -24,7 +26,7 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
-import CslibFrontier.Tactic.RealizeOraclePPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -298,9 +300,8 @@ theorem twinDHKEMDecapsWord_of_not_isElem (d : F.Desc) {m : ℕ}
     (H : TwinDH.TwinQuery (F.Carrier d) → BitString m) (x₁ x₂ : ZMod (F.order d))
     {ciphertext : List Bool} (hc : F.isElem (d, ciphertext) = false) :
     F.twinDHKEMDecapsWord d H x₁ x₂ ciphertext = none := by
-  have hnone : F.decode d ciphertext = none :=
-    F.decode_eq_none_iff.mpr ((F.isElem_eq_false_iff d ciphertext).mp hc)
-  simp only [twinDHKEMDecapsWord, hnone, Option.map_none]
+  simp only [twinDHKEMDecapsWord,
+    F.decode_eq_none_iff.mpr ((F.isElem_eq_false_iff d ciphertext).mp hc), Option.map_none]
 
 /-- Fair-coin Twin-DH KEM key generation at `(n, d)`: samples `x₁, x₂ ← F.sampleExp n d`. -/
 @[expose] noncomputable def twinDHKEMKeyGenWordProb (n : ℕ) (d : F.Desc) :
@@ -352,9 +353,8 @@ theorem twinDHKEMROAnswer_encTwinOracleQuery (d : F.Desc) {m : ℕ}
     F.twinDHKEMROAnswer d H
         (encTwinOracleQuery ⟨F.encode d Y, F.encode d Z₁, F.encode d Z₂⟩) =
       List.ofFn (H ⟨Y, Z₁, Z₂⟩) := by
-  unfold twinDHKEMROAnswer
-  rw [twinOracleQueryDecoder.decode_enc]
-  simp only [beq_self_eq_true, ↓reduceIte, F.decode_encode]
+  simp only [twinDHKEMROAnswer, twinOracleQueryDecoder.decode_enc, beq_self_eq_true, ↓reduceIte,
+    F.decode_encode]
 
 /-- Unframed words failing the `twinOracleQueryDecoder` round-trip check receive `[]`. -/
 theorem twinDHKEMROAnswer_of_ne (d : F.Desc) {m : ℕ}
@@ -370,15 +370,7 @@ theorem twinDHKEMROAnswer_of_decode_eq_none (d : F.Desc) {m : ℕ}
       F.decode d (twinOracleQueryDecoder.decode w).first = none ∨
       F.decode d (twinOracleQueryDecoder.decode w).second = none) :
     F.twinDHKEMROAnswer d H w = [] := by
-  unfold twinDHKEMROAnswer
-  dsimp only
-  split_ifs
-  · rcases hw with h | h | h
-    · simp only [h]
-    · cases F.decode d (twinOracleQueryDecoder.decode w).base <;> simp only [h]
-    · cases F.decode d (twinOracleQueryDecoder.decode w).base <;>
-        cases F.decode d (twinOracleQueryDecoder.decode w).first <;> simp only [h]
-  · rfl
+  rcases hw with h | h | h <;> simp [twinDHKEMROAnswer, h]
 
 /-- `twinDHKEMEncapsWordProb` against `twinDHKEMROAnswer d H` evaluates `twinDHKEMEncapsWord`. -/
 theorem run_twinDHKEMEncapsWordProb (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
@@ -390,10 +382,9 @@ theorem run_twinDHKEMEncapsWordProb (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc
         F.toPrimeOrderGroupFamily.sampleExp n d := by
   simp only [twinDHKEMEncapsWordProb, twinDHKEMEncapsWord, ProbOracleComp.run_bind,
     ProbOracleComp.run_sample, ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure,
-    bind_pure_comp, F.smul_encode, twinDHKEMROAnswer_encTwinOracleQuery]
-  refine congrArg (· <$> _) (funext fun y => ?_)
-  simp only [List.take_of_length_le (by simp only [List.length_ofFn, le_refl] :
-    (List.ofFn (H _)).length ≤ keyLen n)]
+    bind_pure_comp, F.smul_encode, twinDHKEMROAnswer_encTwinOracleQuery,
+    List.take_of_length_le (by simp only [List.length_ofFn, le_refl] :
+      (List.ofFn (H _)).length ≤ keyLen n)]
 
 /-- `twinDHKEMDecapsFunctionOracle` under `twinDHKEMROAnswer` computes `twinDHKEMDecapsWord`. -/
 @[simp] theorem run_twinDHKEMDecapsFunctionOracle (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
@@ -405,13 +396,10 @@ theorem run_twinDHKEMEncapsWordProb (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc
         (leftSecret : ZMod (F.order d)) (rightSecret : ZMod (F.order d)) ciphertext) := by
   cases hdec : F.decode d ciphertext with
   | none =>
-    have his : F.isElem (d, ciphertext) = false := by
-      simp only [isElem, hdec, Option.isSome_none]
-    simp only [twinDHKEMDecapsFunctionOracle, his, Bool.false_eq_true, ↓reduceIte,
-      ProbOracleComp.run_pure, twinDHKEMDecapsWord, hdec, Option.map_none]
+    simp only [twinDHKEMDecapsFunctionOracle, isElem, hdec, Option.isSome_none, Bool.false_eq_true,
+      ↓reduceIte, ProbOracleComp.run_pure, twinDHKEMDecapsWord, Option.map_none]
   | some Y =>
-    have hw : ciphertext = F.encode d Y := F.encode_eq_of_decode_eq_some hdec
-    subst hw
+    obtain rfl := F.encode_eq_of_decode_eq_some hdec
     simp only [twinDHKEMDecapsFunctionOracle, F.isElem_encode, ↓reduceIte,
       ProbOracleComp.run_bind, ProbOracleComp.run_map, ProbOracleComp.run_query, map_pure,
       F.smul_encode, twinDHKEMROAnswer_encTwinOracleQuery, ProbOracleComp.run_pure, pure_bind,
@@ -564,7 +552,6 @@ of `twinDHKEMCCAWordGame`. -/
 /-! ### Strong Twin-DH reduction and efficiency / query certificates -/
 
 private structure TwinDHKEMSimEntry where
-  isDecaps : Bool
   isTwin : Bool
   base : List Bool
   first : List Bool
@@ -573,54 +560,84 @@ private structure TwinDHKEMSimEntry where
   deriving DecidableEq
 
 private enc_structure encTwinDHKEMSimEntry : TwinDHKEMSimEntry where
-  isDecaps : encBool, isTwin : encBool, base : encBits, first : encBits,
-  second : encBits, key : encBits
+  isTwin : encBool, base : encBits, first : encBits, second : encBits, key : encBits
 
-private noncomputable def simHashStep (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
-    (w : List Bool) (table : List TwinDHKEMSimEntry) :
-    FunctionOracleComp Unit (List Bool × List TwinDHKEMSimEntry) :=
+private def entryMatch (isTwin : Bool) (base first second : List Bool)
+    (e : TwinDHKEMSimEntry) : Bool :=
+  e.isTwin == isTwin && e.base == base && (isTwin || (e.first == first && e.second == second))
+
+private noncomputable def simLookup (m : ℕ) (pred : TwinDHKEMSimEntry → Bool)
+    (mkEntry : List Bool → TwinDHKEMSimEntry) (wrap : List Bool → List Bool)
+    (table : List TwinDHKEMSimEntry) : ProbComp (List Bool × List TwinDHKEMSimEntry) :=
+  (table.find? pred).elim
+    (do
+      let key ← BitString.sampleList m
+      return (wrap key, mkEntry key :: table))
+    fun e => pure (wrap e.key, table)
+
+private def decodeTwinQuery (d : F.Desc) (w : List Bool) :
+    Option (TwinDH.TwinQuery (F.Carrier d)) :=
   let q := twinOracleQueryDecoder.decode w
-  if (encTwinOracleQuery q == w) && F.isElem (d, q.base) &&
-      F.isElem (d, q.first) && F.isElem (d, q.second) then
-    match table.find? fun e =>
-        !e.isDecaps && e.base == q.base && e.first == q.first && e.second == q.second with
-    | some e => pure (e.key, table)
-    | none => do
-      let isTwin ← queryTwinDHWord q.base q.first q.second
-      if isTwin then
-        match table.find? fun e => e.isTwin && e.base == q.base with
-        | some e => pure (e.key, table)
-        | none => do
-          let key ← ProbOracleComp.sample (BitString.sampleList (keyLen n))
-          return (key, ⟨false, true, q.base, q.first, q.second, key⟩ :: table)
-      else do
-        let key ← ProbOracleComp.sample (BitString.sampleList (keyLen n))
-        return (key, ⟨false, false, q.base, q.first, q.second, key⟩ :: table)
-  else
-    pure ([], table)
+  if encTwinOracleQuery q == w then
+    match F.decode d q.base, F.decode d q.first, F.decode d q.second with
+    | some Y, some Z₁, some Z₂ => some ⟨Y, Z₁, Z₂⟩
+    | _, _, _ => none
+  else none
 
-private noncomputable def simDecapsStep (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
-    (yStar c : List Bool) (table : List TwinDHKEMSimEntry) :
-    FunctionOracleComp Unit (List Bool × List TwinDHKEMSimEntry) :=
-  if !F.isElem (d, c) || c == yStar then
-    pure ([], table)
-  else
-    match table.find? fun e => e.isTwin && e.base == c with
-    | some e => pure (encSilentOption encBits (some e.key), table)
-    | none => do
-      let key ← ProbOracleComp.sample (BitString.sampleList (keyLen n))
-      return (encSilentOption encBits (some key), ⟨true, true, c, [], [], key⟩ :: table)
+private theorem decodeTwinQuery_isSome (d : F.Desc) (w : List Bool) :
+    (F.decodeTwinQuery d w).isSome =
+      ((encTwinOracleQuery (twinOracleQueryDecoder.decode w) == w) &&
+        F.isElem (d, (twinOracleQueryDecoder.decode w).base) &&
+        F.isElem (d, (twinOracleQueryDecoder.decode w).first) &&
+        F.isElem (d, (twinOracleQueryDecoder.decode w).second)) := by
+  dsimp only [decodeTwinQuery, isElem]
+  cases (encTwinOracleQuery (twinOracleQueryDecoder.decode w) == w)
+  · rfl
+  · cases F.decode d (twinOracleQueryDecoder.decode w).base <;>
+      cases F.decode d (twinOracleQueryDecoder.decode w).first <;>
+      cases F.decode d (twinOracleQueryDecoder.decode w).second <;> rfl
+
+private theorem decodeTwinQuery_eq_some {d : F.Desc} {w : List Bool}
+    {q : TwinDH.TwinQuery (F.Carrier d)} (h : F.decodeTwinQuery d w = some q) :
+    let u := twinOracleQueryDecoder.decode w
+    encTwinOracleQuery u = w ∧
+      u.base = F.encode d q.Y ∧ u.first = F.encode d q.Z₁ ∧ u.second = F.encode d q.Z₂ := by
+  dsimp only [decodeTwinQuery] at h
+  split_ifs at h with hfr
+  cases hb : F.decode d (twinOracleQueryDecoder.decode w).base <;>
+    cases hf : F.decode d (twinOracleQueryDecoder.decode w).first <;>
+    cases hs : F.decode d (twinOracleQueryDecoder.decode w).second <;>
+    simp_all only [Option.some.injEq, reduceCtorEq]
+  subst h
+  exact ⟨beq_iff_eq.mp hfr, F.encode_eq_of_decode_eq_some hb,
+    F.encode_eq_of_decode_eq_some hf, F.encode_eq_of_decode_eq_some hs⟩
 
 private noncomputable def simWordHandler (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
     (yStar : List Bool) (req : TwinDHKEMOp × List Bool) (table : List TwinDHKEMSimEntry) :
     FunctionOracleComp Unit (List Bool × List TwinDHKEMSimEntry) :=
   match req with
-  | (.hash, w) => F.simHashStep keyLen n d w table
-  | (.decaps, c) => F.simDecapsStep keyLen n d yStar c table
+  | (.hash, w) =>
+    let q := twinOracleQueryDecoder.decode w
+    if (encTwinOracleQuery q == w) && F.isElem (d, q.base) &&
+        F.isElem (d, q.first) && F.isElem (d, q.second) then do
+      let isTwin ← queryTwinDHWord q.base q.first q.second
+      ProbOracleComp.sample <| simLookup (keyLen n)
+        (entryMatch isTwin q.base q.first q.second)
+        (fun key => ⟨isTwin, q.base, q.first, q.second, key⟩) id table
+    else
+      pure ([], table)
+  | (.decaps, c) =>
+    if !F.isElem (d, c) || c == yStar then
+      pure ([], table)
+    else
+      ProbOracleComp.sample <| simLookup (keyLen n)
+        (entryMatch true c [] [])
+        (fun key => ⟨true, c, [], [], key⟩)
+        (fun key => encSilentOption encBits (some key)) table
 
 private def extractTwinDHWord (d : F.Desc) (yStar : List Bool)
     (table : List TwinDHKEMSimEntry) : List Bool :=
-  match table.find? fun e => !e.isDecaps && e.isTwin && e.base == yStar with
+  match table.find? (entryMatch true yStar [] []) with
   | some e => encTwinDHResponse ⟨e.first, e.second⟩
   | none => encTwinDHResponse ⟨F.encode d 0, F.encode d 0⟩
 
@@ -653,61 +670,40 @@ private enc_structure encSimCall (G : DecodablePrimeOrderGroupFamily) : SimCall 
   input : (encStrongTwinDHInput G.toPrimeOrderGroupFamily), op : (encFinEnum TwinDHKEMOp),
   arg : encBits, table : (encList encTwinDHKEMSimEntry)
 
-private theorem computableInPolyTime_twinOracleQuery_decode_and_enc
-    {γ : Type} {enc : γ ↪ List Bool} {w : γ → List Bool}
-    (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun a => (twinOracleQueryDecoder.decode (w a)).base) enc encBits ∧
-    ComputableInPolyTime (fun a => (twinOracleQueryDecoder.decode (w a)).first) enc encBits ∧
-    ComputableInPolyTime (fun a => (twinOracleQueryDecoder.decode (w a)).second) enc encBits ∧
-    ComputableInPolyTime
-      (fun a => encTwinOracleQuery (twinOracleQueryDecoder.decode (w a))) enc encBits := by
-  have hdec := twinOracleQueryDecoder.computableInPolyTime.comp hw
-  have henc : ComputableInPolyTime encTwinOracleQuery (dec_enc% twinOracleQueryDecoder) encBits :=
-    ComputableInPolyTime.id'.encoding_comp
-  refine ⟨by polytime, by polytime, by polytime, henc.comp hdec⟩
-
-private theorem isOraclePPTOn_simHashStep {keyLen : ℕ → ℕ}
-    (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
-    IsOraclePPTOn (encSimCall F) (encProd encBits (encList encTwinDHKEMSimEntry))
-      (fun call => F.simHashStep keyLen call.input.secParam
-        call.input.groupParameters call.arg call.table) := by
-  obtain ⟨hbase, hfirst, hsecond, henc⟩ := computableInPolyTime_twinOracleQuery_decode_and_enc
-    (enc := encSimCall F) (w := fun call => call.arg) (by polytime)
-  have hgrp : ComputableInPolyTime (fun call : SimCall F => call.input.groupParameters)
-      (encSimCall F) F.encDesc := by polytime
-  have _ := F.computableInPolyTime_isElem_app hgrp hbase
-  have _ := F.computableInPolyTime_isElem_app hgrp hfirst
-  have _ := F.computableInPolyTime_isElem_app hgrp hsecond
-  realize_ppt [simHashStep]
-
 private theorem isOraclePPTOn_simWordHandler {keyLen : ℕ → ℕ}
     (hkeyLen : ComputableInPolyTime keyLen encUnary encUnary) :
     IsOraclePPTOn (encSimCall F) (encProd encBits (encList encTwinDHKEMSimEntry))
       (fun call => F.simWordHandler keyLen call.input.secParam
         call.input.groupParameters call.input.challengePublic (call.op, call.arg) call.table) := by
-  have _ := F.isOraclePPTOn_simHashStep hkeyLen
-  have _ := F.computableInPolyTime_isElem_app
-    (by polytime : ComputableInPolyTime (fun call : SimCall F => call.input.groupParameters)
-      (encSimCall F) F.encDesc)
-    (by polytime : ComputableInPolyTime (fun call : SimCall F => call.arg)
-      (encSimCall F) encBits)
-  realize_oracle_ppt [simWordHandler, simDecapsStep]
+  have _ : ComputableInPolyTime
+      (fun call : SimCall F => encTwinOracleQuery (twinOracleQueryDecoder.decode call.arg))
+      (encSimCall F) encBits :=
+    (ComputableInPolyTime.id'.encoding_comp (output := encTwinOracleQuery)).comp
+      (twinOracleQueryDecoder.computableInPolyTime.comp
+        (by polytime : ComputableInPolyTime (fun call : SimCall F => call.arg)
+          (encSimCall F) encBits))
+  refine IsOraclePPTOn.finite_cases (tag := fun call : SimCall F => call.op)
+    (tagEncoding := encFinEnum TwinDHKEMOp)
+    (branch := fun op call => F.simWordHandler keyLen call.input.secParam
+      call.input.groupParameters call.input.challengePublic (op, call.arg) call.table)
+    (by polytime) ?_
+  rintro (_ | _) <;> realize_ppt [simWordHandler, simLookup, entryMatch]
 
-private theorem simSampleInsert_length_le {m bound : ℕ}
-    {mkEntry : List Bool → TwinDHKEMSimEntry} {mkResp : List Bool → List Bool}
+private theorem mem_support_simLookup {m : ℕ} {pred : TwinDHKEMSimEntry → Bool}
+    {mkEntry : List Bool → TwinDHKEMSimEntry} {wrap : List Bool → List Bool}
     {table : List TwinDHKEMSimEntry} {res : List Bool × List TwinDHKEMSimEntry}
-    (hmem : res ∈ OracleComp.support (do
-      let key ← ProbOracleComp.sample (BitString.sampleList m)
-      return (mkResp key, mkEntry key :: table) :
-      FunctionOracleComp Unit (List Bool × List TwinDHKEMSimEntry)))
-    (hle : ∀ key : List Bool, key.length = m →
-      (encTwinDHKEMSimEntry (mkEntry key)).length ≤ bound) :
-    res.2 = table ∨ ∃ e, res.2 = e :: table ∧ (encTwinDHKEMSimEntry e).length ≤ bound := by
-  supp_cases hmem with ⟨k, hk, _, rfl⟩
-  have hklen : k.length = m := by
-    simpa only [ProbOracleComp.support_sample, BitString.eval_sampleList,
-      BitString.mem_support_uniformList_iff] using hk
-  exact Or.inr ⟨_, rfl, hle k hklen⟩
+    (h : res ∈ (ProbComp.eval (simLookup m pred mkEntry wrap table)).support) :
+    res.2 = table ∨ ∃ k : List Bool, k.length = m ∧ res.2 = mkEntry k :: table := by
+  dsimp only [simLookup] at h
+  cases hf : table.find? pred with
+  | some e =>
+    simp only [hf, Option.elim_some, ProbComp.eval_pure, PMF.mem_support_pure_iff] at h
+    exact Or.inl (congrArg Prod.snd h)
+  | none =>
+    simp only [hf, Option.elim_none] at h
+    supp_cases h [BitString.eval_sampleList, BitString.mem_support_uniformList_iff] with
+      ⟨k, hk, rfl⟩
+    exact Or.inr ⟨k, hk, rfl⟩
 
 private theorem simWordHandler_step_length_le {keyLen : ℕ → ℕ} {n : ℕ} {d : F.Desc}
     {yStar : List Bool} {req : TwinDHKEMOp × List Bool} {table : List TwinDHKEMSimEntry}
@@ -715,56 +711,30 @@ private theorem simWordHandler_step_length_le {keyLen : ℕ → ℕ} {n : ℕ} {
     (hmem : res ∈ OracleComp.support (F.simWordHandler keyLen n d yStar req table)) :
     res.2 = table ∨ ∃ e, res.2 = e :: table ∧
       (encTwinDHKEMSimEntry e).length ≤ 6 * req.2.length + keyLen n + 14 := by
-  rcases req with ⟨op, w⟩
-  cases op with
-  | hash =>
-    dsimp only [simWordHandler, simHashStep] at hmem
-    split_ifs at hmem with hvalid
-    · have hweq : encTwinOracleQuery (twinOracleQueryDecoder.decode w) = w := by
-        simp only [Bool.and_eq_true, beq_iff_eq] at hvalid
-        exact hvalid.1.1.1
-      have hlen_w : (twinOracleQueryDecoder.decode w).base.length +
+  rcases req with ⟨_ | _, w⟩ <;> dsimp only [simWordHandler] at hmem
+  · rw [← F.decodeTwinQuery_isSome d w] at hmem
+    cases hq : F.decodeTwinQuery d w with
+    | none =>
+      simp only [hq, Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at hmem
+      exact Or.inl (congrArg Prod.snd hmem)
+    | some qry =>
+      have hlen_q : (twinOracleQueryDecoder.decode w).base.length +
           (twinOracleQueryDecoder.decode w).first.length +
-          (twinOracleQueryDecoder.decode w).second.length ≤
-          (encTwinOracleQuery (twinOracleQueryDecoder.decode w)).length := by
-        enc_len [encTwinOracleQuery_apply]
-      have hlen_q := hlen_w.trans_eq (congrArg List.length hweq)
-      cases hfind : table.find? (fun e => !e.isDecaps &&
-          e.base == (twinOracleQueryDecoder.decode w).base &&
-          e.first == (twinOracleQueryDecoder.decode w).first &&
-          e.second == (twinOracleQueryDecoder.decode w).second) with
-      | some e => exact Or.inl (congrArg Prod.snd (hfind ▸ hmem))
-      | none =>
-        simp only [hfind] at hmem
-        rcases OracleComp.mem_supportWith_bind_iff.mp hmem with ⟨b, _, hb⟩
-        have hlen_entry : ∀ {isTwin} {k : List Bool}, k.length = keyLen n →
-            (encTwinDHKEMSimEntry ⟨false, isTwin, (twinOracleQueryDecoder.decode w).base,
-              (twinOracleQueryDecoder.decode w).first, (twinOracleQueryDecoder.decode w).second,
-              k⟩).length ≤ 6 * w.length + keyLen n + 14 := fun hk => by
-          enc_len [encTwinDHKEMSimEntry_apply, hk]
-        cases b with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hb
-          exact simSampleInsert_length_le hb fun _ hk => hlen_entry hk
-        | true =>
-          simp only [↓reduceIte] at hb
-          cases hfind2 : table.find?
-              (fun e => e.isTwin && e.base == (twinOracleQueryDecoder.decode w).base) with
-          | some e => exact Or.inl (congrArg Prod.snd (hfind2 ▸ hb))
-          | none =>
-            simp only [hfind2] at hb
-            exact simSampleInsert_length_le hb fun _ hk => hlen_entry hk
+          (twinOracleQueryDecoder.decode w).second.length ≤ w.length :=
+        (by enc_len [encTwinOracleQuery_apply] :
+          _ ≤ (encTwinOracleQuery (twinOracleQueryDecoder.decode w)).length).trans_eq
+          (congrArg List.length (F.decodeTwinQuery_eq_some hq).1)
+      simp only [hq, Option.isSome_some, ↓reduceIte] at hmem
+      rcases OracleComp.mem_supportWith_bind_iff.mp hmem with ⟨_, _, hb⟩
+      change res ∈ OracleComp.support _ at hb
+      rw [ProbOracleComp.support_sample] at hb
+      exact (mem_support_simLookup hb).imp id fun ⟨k, hk, htab⟩ =>
+        ⟨_, htab, by enc_len [encTwinDHKEMSimEntry_apply, hk]⟩
+  · split_ifs at hmem
     · exact Or.inl (congrArg Prod.snd hmem)
-  | decaps =>
-    dsimp only [simWordHandler, simDecapsStep] at hmem
-    split_ifs at hmem
-    · exact Or.inl (congrArg Prod.snd hmem)
-    · cases hfind : table.find? (fun e => e.isTwin && e.base == w) with
-      | some e => exact Or.inl (congrArg Prod.snd (hfind ▸ hmem))
-      | none =>
-        simp only [hfind] at hmem
-        exact simSampleInsert_length_le hmem fun k hk => by
-          enc_len [encTwinDHKEMSimEntry_apply, hk]
+    · rw [ProbOracleComp.support_sample] at hmem
+      exact (mem_support_simLookup hmem).imp id fun ⟨k, hk, htab⟩ =>
+        ⟨_, htab, by enc_len [encTwinDHKEMSimEntry_apply, hk]⟩
 
 /-- Uniform strict oracle-PPT certificate for `twinDHKEMToStrongTwinDHWord`. -/
 theorem isOraclePPTOn_twinDHKEMToStrongTwinDHWord {keyLen : ℕ → ℕ}
@@ -796,7 +766,7 @@ theorem isOraclePPTOn_twinDHKEMToStrongTwinDHWord {keyLen : ℕ → ℕ}
     (enc := encProd (encProd (encStrongTwinDHInput F.toPrimeOrderGroupFamily) encBits)
       (encProd encBool (encList encTwinDHKEMSimEntry)))
     (d := fun p => p.1.1.groupParameters) (by fun_prop)
-  realize_ppt [twinDHKEMToStrongTwinDHWord, extractTwinDHWord]
+  realize_ppt [twinDHKEMToStrongTwinDHWord, extractTwinDHWord, entryMatch]
 
 /-- Query preservation for `twinDHKEMToStrongTwinDHWord` (`≤ Q` Twin-DH queries). -/
 theorem isQueryBounded_twinDHKEMToStrongTwinDHWord (keyLen : ℕ → ℕ)
@@ -810,47 +780,20 @@ theorem isQueryBounded_twinDHKEMToStrongTwinDHWord (keyLen : ℕ → ℕ)
   have hhandler : ∀ req table,
       (F.simWordHandler keyLen input.secParam input.groupParameters input.challengePublic req
         table).IsQueryBounded 1 := by
-    rintro ⟨op, w⟩ table
-    cases op with
-    | hash =>
-      dsimp only [simWordHandler, simHashStep]
-      split_ifs
-      · cases table.find? _
-        case some e => exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
-        case none =>
-          refine (OracleComp.IsCostBounded.bind
-            ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
-              fun isTwin => ?_).mono (Nat.le_of_eq (Nat.add_zero 1))
-          cases isTwin
-          · simp only [Bool.false_eq_true, ↓reduceIte]
-            exact (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-              OracleComp.IsCostBounded.pure _ 0
-          · simp only [↓reduceIte]
-            cases table.find? _
-            case some e => exact OracleComp.IsCostBounded.pure _ 0
-            case none =>
-              exact (ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-                OracleComp.IsCostBounded.pure _ 0
-      · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
-    | decaps =>
-      dsimp only [simWordHandler, simDecapsStep]
-      split_ifs
-      · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
-      · cases table.find? _
-        case some e => exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
-        case none =>
-          exact ((ProbOracleComp.IsQueryBounded.sample _).bind fun _ =>
-            OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
+    rintro ⟨_ | _, w⟩ table <;> dsimp only [simWordHandler] <;> split_ifs
+    · exact ProbOracleComp.isCostBounded_query_map_bind fun _ =>
+        ProbOracleComp.IsQueryBounded.sample _
+    · exact .pure _ 1
+    · exact .pure _ 1
+    · exact (ProbOracleComp.IsQueryBounded.sample _).mono (Nat.zero_le 1)
   refine (OracleComp.IsCostBounded.bind_on_support
     (ProbOracleComp.IsQueryBounded.sample (BitString.sampleList (keyLen input.secParam)))
     fun key hkey => ?_).mono (Nat.le_of_eq (Nat.zero_add Q))
   rw [ProbOracleComp.support_sample, BitString.eval_sampleList,
     BitString.mem_support_uniformList_iff] at hkey
-  have hrun := ProbOracleComp.IsCostBounded.run_interpret
+  exact (ProbOracleComp.IsCostBounded.run_interpret
     (handler := F.simWordHandler keyLen input.secParam input.groupParameters input.challengePublic)
-    (cost := fun _ => 1) (cost' := fun _ => 1) hhandler (hQ key hkey) []
-  exact (hrun.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono
-    (Nat.le_of_eq (Nat.add_zero Q))
+    (cost := fun _ => 1) (cost' := fun _ => 1) hhandler (hQ key hkey) []).bind_pure
 
 /-! ### Lazy random oracle, programming hop, and table representation -/
 
@@ -859,12 +802,9 @@ private noncomputable def routeToTwinRO (d : F.Desc) {m : ℕ}
     TwinDHKEMOp × List Bool →
       ProbOracleComp (fun _ : TwinDH.TwinQuery (F.Carrier d) => BitString m) (List Bool)
   | (.hash, w) =>
-    let q := twinOracleQueryDecoder.decode w
-    if encTwinOracleQuery q == w then
-      match F.decode d q.base, F.decode d q.first, F.decode d q.second with
-      | some Y, some Z₁, some Z₂ => List.ofFn <$> ProbOracleComp.query ⟨Y, Z₁, Z₂⟩
-      | _, _, _ => pure []
-    else pure []
+    match F.decodeTwinQuery d w with
+    | some q => List.ofFn <$> ProbOracleComp.query q
+    | none => pure []
   | (.decaps, c) =>
     match F.decode d c with
     | some C =>
@@ -879,7 +819,7 @@ private theorem run_routeToTwinRO (d : F.Desc) {m : ℕ}
     (F.routeToTwinRO d x₁ x₂ cStar req).run (fun q => pure (H q)) =
       pure (F.twinDHKEMCCAWordAnswer d H x₁ x₂ (F.encode d cStar) req) := by
   rcases req with ⟨_ | _, w⟩
-  · dsimp only [routeToTwinRO, twinDHKEMCCAWordAnswer, twinDHKEMROAnswer]
+  · dsimp only [routeToTwinRO, twinDHKEMCCAWordAnswer, twinDHKEMROAnswer, decodeTwinQuery]
     split_ifs
     · cases F.decode d (twinOracleQueryDecoder.decode w).base <;>
         cases F.decode d (twinOracleQueryDecoder.decode w).first <;>
@@ -890,19 +830,13 @@ private theorem run_routeToTwinRO (d : F.Desc) {m : ℕ}
   · dsimp only [routeToTwinRO, twinDHKEMCCAWordAnswer, twinDHKEMDecapsWord]
     cases hdec : F.decode d w with
     | none =>
-      have hne : w ≠ F.encode d cStar := by
-        rintro rfl
-        simp only [F.decode_encode, reduceCtorEq] at hdec
-      simp only [ProbOracleComp.run_pure, hne, ↓reduceIte, Option.map_none]
-      rfl
+      have hne : w ≠ F.encode d cStar := fun h => by
+        simp only [h, F.decode_encode, reduceCtorEq] at hdec
+      simp only [ProbOracleComp.run_pure, hne, ↓reduceIte, Option.map_none, encSilentOption_none]
     | some C =>
-      obtain rfl : w = F.encode d C := F.encode_eq_of_decode_eq_some hdec
-      by_cases hc : C = cStar
-      · subst hc
-        simp only [ProbOracleComp.run_pure, ↓reduceIte]
-      · have hne : F.encode d C ≠ F.encode d cStar := fun h => hc (F.encode_injective d h)
-        simp only [hc, hne, ↓reduceIte, ProbOracleComp.run_map, ProbOracleComp.run_query,
-          map_pure, Option.map_some]
+      obtain rfl := F.encode_eq_of_decode_eq_some hdec
+      by_cases hc : C = cStar <;>
+        simp [hc, (F.encode_injective d).eq_iff]
 
 private noncomputable def roAdversary (d : F.Desc) (keyLen : ℕ → ℕ)
     (adversary : ℕ → List Bool → FunctionOracleComp TwinDHKEMOp Bool)
@@ -929,94 +863,20 @@ private noncomputable def twinDHKEMCCAWordGameGivenExps (keyLen : ℕ → ℕ)
       ProbComp.eval ((adversary n challenge).run
         fun req => pure (F.twinDHKEMCCAWordAnswer d H x₁ x₂ cStar req))
 
-private noncomputable def twinDHKEMCCAWordIdealGameAt (keyLen : ℕ → ℕ)
-    (adversary : ℕ → List Bool → FunctionOracleComp TwinDHKEMOp Bool) (bit : Bool) (n : ℕ)
-    (d : F.Desc) : Game :=
-  (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x₁ =>
-    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x₂ =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun y =>
-        F.twinDHKEMCCAWordGameGivenExps keyLen adversary bit n d x₁ x₂ y
-
 private noncomputable def twinDHKEMCCAWordIdealGame (setup : ℕ → PMF F.Desc) (keyLen : ℕ → ℕ)
     (adversary : ℕ → List Bool → FunctionOracleComp TwinDHKEMOp Bool) (bit : Bool) (n : ℕ) :
     Game :=
-  (setup n).bind (F.twinDHKEMCCAWordIdealGameAt keyLen adversary bit n)
-
-private theorem real_eq_lazy (keyLen : ℕ → ℕ)
-    (adversary : ℕ → List Bool → FunctionOracleComp TwinDHKEMOp Bool)
-    (n : ℕ) (d : F.Desc) (x₁ x₂ y : ZMod (F.order d)) :
-    F.twinDHKEMCCAWordGameGivenExps keyLen adversary true n d x₁ x₂ y =
-      (ProbComp.eval (ProbComp.uniform (BitString (keyLen n)))).bind fun key =>
-        (ProbOracleComp.runWith
-          (RandomOracle.answer fun _ => ProbComp.eval (ProbComp.uniform (BitString (keyLen n))))
-          (F.roAdversary d keyLen adversary n x₁ x₂ y key)
-          (Function.update (fun _ => none)
-            ⟨y • F.generator d, x₁ • (y • F.generator d), x₂ • (y • F.generator d)⟩
-            (some key))).map Prod.fst := by
-  let _ : Fintype (F.Carrier d) := F.fintypeCarrier d
-  let _ : Fintype (TwinDH.TwinQuery (F.Carrier d)) := F.fintypeTwinQuery d
-  let law := ProbComp.eval (ProbComp.uniform (BitString (keyLen n)))
-  let g := F.generator d
-  let point : TwinDH.TwinQuery (F.Carrier d) := ⟨y • g, x₁ • (y • g), x₂ • (y • g)⟩
-  let prog := ProbOracleComp.query
-    (spec := fun _ : TwinDH.TwinQuery (F.Carrier d) => BitString (keyLen n)) point >>=
-    F.roAdversary d keyLen adversary n x₁ x₂ y
-  have hrun (H : TwinDH.TwinQuery (F.Carrier d) → BitString (keyLen n)) :
-      ProbComp.eval ((adversary n (encTwinDHKEMChallenge F.toPrimeOrderGroupFamily
-        ⟨d, F.encode d (x₁ • g), F.encode d (x₂ • g), F.encode d (y • g),
-          List.ofFn (H ⟨y • g, y • (x₁ • g), y • (x₂ • g)⟩)⟩)).run
-        fun req => pure (F.twinDHKEMCCAWordAnswer d H x₁ x₂ (F.encode d (y • g)) req)) =
-      OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifOracle fun q => PMF.pure (H q)) prog := by
-    rw [ProbOracleComp.interpret_pure_eq_eval_run]
-    simp only [prog, ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.pure_bind, roAdversary, ProbOracleComp.run_simulate,
-      F.run_routeToTwinRO, smul_smul, mul_comm y x₁, mul_comm y x₂, point, g]
-  have hlazy := RandomOracle.interpret_prob_eq_lazy (fun _ => law) prog
-  simp only [Probability.PMF.monad_bind_eq_bind, law] at hlazy
-  simp only [twinDHKEMCCAWordGameGivenExps, twinDHKEMEncapsWord, ↓reduceIte, PMF.bind_const,
-    g, hrun]
-  rw [hlazy]
-  simp only [prog, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-    RandomOracle.answer_of_none _ (fun _ => none) point rfl, PMF.map_bind, PMF.bind_map]
-  rfl
-
-private theorem ideal_eq_lazy (keyLen : ℕ → ℕ)
-    (adversary : ℕ → List Bool → FunctionOracleComp TwinDHKEMOp Bool)
-    (n : ℕ) (d : F.Desc) (x₁ x₂ y : ZMod (F.order d)) :
-    F.twinDHKEMCCAWordGameGivenExps keyLen adversary false n d x₁ x₂ y =
-      (ProbComp.eval (ProbComp.uniform (BitString (keyLen n)))).bind fun key =>
-        (ProbOracleComp.runWith
-          (RandomOracle.answer fun _ => ProbComp.eval (ProbComp.uniform (BitString (keyLen n))))
-          (F.roAdversary d keyLen adversary n x₁ x₂ y key) (fun _ => none)).map Prod.fst := by
-  let _ : Fintype (F.Carrier d) := F.fintypeCarrier d
-  let _ : Fintype (TwinDH.TwinQuery (F.Carrier d)) := F.fintypeTwinQuery d
-  let law := ProbComp.eval (ProbComp.uniform (BitString (keyLen n)))
-  let g := F.generator d
-  simp only [twinDHKEMCCAWordGameGivenExps, twinDHKEMEncapsWord, Bool.false_eq_true, ↓reduceIte]
-  rw [PMF.bind_comm]
-  refine congrArg law.bind (funext fun key => ?_)
-  have hrun (H : TwinDH.TwinQuery (F.Carrier d) → BitString (keyLen n)) :
-      ProbComp.eval ((adversary n (encTwinDHKEMChallenge F.toPrimeOrderGroupFamily
-        ⟨d, F.encode d (x₁ • g), F.encode d (x₂ • g), F.encode d (y • g),
-          List.ofFn key⟩)).run
-        fun req => pure (F.twinDHKEMCCAWordAnswer d H x₁ x₂ (F.encode d (y • g)) req)) =
-      OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifOracle fun q => PMF.pure (H q))
-        (F.roAdversary d keyLen adversary n x₁ x₂ y key) := by
-    rw [ProbOracleComp.interpret_pure_eq_eval_run]
-    simp only [roAdversary, ProbOracleComp.run_simulate, F.run_routeToTwinRO, g]
-  have hlazy := RandomOracle.interpret_prob_eq_lazy (fun _ => law)
-    (F.roAdversary d keyLen adversary n x₁ x₂ y key)
-  simp only [Probability.PMF.monad_bind_eq_bind, law] at hlazy
-  simp only [g, hrun]
-  exact hlazy
+  (setup n).bind fun d =>
+    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x₁ =>
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x₂ =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun y =>
+          F.twinDHKEMCCAWordGameGivenExps keyLen adversary bit n d x₁ x₂ y
 
 /-! ### Table representation invariant and `bad_le_extract` -/
 
 private noncomputable def entryPoint (d : F.Desc) (x₁ x₂ : ZMod (F.order d))
     (e : TwinDHKEMSimEntry) : Option (TwinDH.TwinQuery (F.Carrier d)) :=
-  if e.isDecaps then
+  if e.isTwin then
     (F.decode d e.base).map fun C => ⟨C, x₁ • C, x₂ • C⟩
   else
     match F.decode d e.base, F.decode d e.first, F.decode d e.second with
@@ -1029,19 +889,17 @@ private noncomputable def tableCache (d : F.Desc) (m : ℕ) (x₁ x₂ : ZMod (F
   (table.find? fun e => decide (F.entryPoint d x₁ x₂ e = some q)).map
     fun e => BitString.ofList m e.key
 
-private def TableInv (d : F.Desc) (m : ℕ) (x₁ x₂ : ZMod (F.order d)) (cStar : F.Carrier d)
-    (table : List TwinDHKEMSimEntry) : Prop :=
-  (∀ e ∈ table,
-    e.key.length = m ∧
-    (if e.isDecaps then
-      e.isTwin = true ∧ ∃ C : F.Carrier d, e.base = F.encode d C ∧ C ≠ cStar
-    else
-      ∃ Y Z₁ Z₂ : F.Carrier d,
-        e.base = F.encode d Y ∧ e.first = F.encode d Z₁ ∧ e.second = F.encode d Z₂ ∧
-        e.isTwin = TwinDH.realTwinDHOracle (F.order d) (F.generator d)
-          (x₁ • F.generator d) (x₂ • F.generator d) ⟨Y, Z₁, Z₂⟩)) ∧
-  (∀ e ∈ table, e.isDecaps = false → e.isTwin = true →
-    ∀ e' ∈ table, e'.isDecaps = true → e'.base ≠ e.base)
+private def EntryInv (d : F.Desc) (m : ℕ) (x₁ x₂ : ZMod (F.order d)) (cStar : F.Carrier d)
+    (e : TwinDHKEMSimEntry) : Prop :=
+  e.key.length = m ∧
+  if e.isTwin then
+    ∃ Y : F.Carrier d, e.base = F.encode d Y ∧
+      (Y = cStar → e.first = F.encode d (x₁ • Y) ∧ e.second = F.encode d (x₂ • Y))
+  else
+    ∃ Y Z₁ Z₂ : F.Carrier d,
+      e.base = F.encode d Y ∧ e.first = F.encode d Z₁ ∧ e.second = F.encode d Z₂ ∧
+      ¬ TwinDH.isTwinDH (F.order d) (F.generator d)
+        (x₁ • F.generator d) (x₂ • F.generator d) ⟨Y, Z₁, Z₂⟩
 
 private theorem isTwinDH_iff_smul (d : F.Desc) (x₁ x₂ : ZMod (F.order d))
     (qry : TwinDH.TwinQuery (F.Carrier d)) :
@@ -1055,619 +913,240 @@ private theorem isTwinDH_iff_smul (d : F.Desc) (x₁ x₂ : ZMod (F.order d))
     refine ⟨y, hy.symm, by rw [hz₁, ← hy, smul_smul, smul_smul, mul_comm],
       by rw [hz₂, ← hy, smul_smul, smul_smul, mul_comm]⟩
 
-private theorem entryPoint_eq_some_iff (d : F.Desc) (m : ℕ) (x₁ x₂ : ZMod (F.order d))
+private theorem find?_entryMatch_eq (d : F.Desc) (m : ℕ) (x₁ x₂ : ZMod (F.order d))
     (cStar : F.Carrier d) (table : List TwinDHKEMSimEntry)
-    (hinv : F.TableInv d m x₁ x₂ cStar table)
-    (e : TwinDHKEMSimEntry) (he : e ∈ table) (q : TwinDH.TwinQuery (F.Carrier d)) :
-    F.entryPoint d x₁ x₂ e = some q ↔
-      if e.isDecaps then
-        e.base = F.encode d q.Y ∧ q.Z₁ = x₁ • q.Y ∧ q.Z₂ = x₂ • q.Y
-      else
-        e.base = F.encode d q.Y ∧ e.first = F.encode d q.Z₁ ∧ e.second = F.encode d q.Z₂ := by
-  have hent := (hinv.1 e he).2
-  dsimp only [entryPoint]
-  cases hdec : e.isDecaps with
-  | true =>
-    simp only [hdec, ↓reduceIte] at hent ⊢
-    rcases hent with ⟨_, C, hbase, _⟩
-    rw [hbase, F.decode_encode, Option.map_some, Option.some.injEq]
-    refine ⟨?_, fun ⟨hb, hz₁, hz₂⟩ => ?_⟩
-    · rintro rfl
-      simp only [and_self]
-    obtain rfl := F.encode_injective d hb
-    cases q
-    simp only at hz₁ hz₂
-    simp only [hz₁, hz₂]
-  | false =>
-    simp only [hdec, Bool.false_eq_true, ↓reduceIte] at hent ⊢
-    rcases hent with ⟨Y, Z₁, Z₂, hb, hf, hs, _⟩
-    rw [hb, hf, hs, F.decode_encode, F.decode_encode, F.decode_encode]
-    cases q
-    simp only [Option.some.injEq, TwinDH.TwinQuery.mk.injEq, (F.encode_injective d).eq_iff]
-
-private theorem find?_hash_eq (d : F.Desc) (m : ℕ) (x₁ x₂ : ZMod (F.order d))
-    (cStar : F.Carrier d) (table : List TwinDHKEMSimEntry)
-    (hinv : F.TableInv d m x₁ x₂ cStar table) (q : TwinDH.TwinQuery (F.Carrier d)) :
-    table.find? (fun e => !e.isDecaps && e.base == F.encode d q.Y &&
-        e.first == F.encode d q.Z₁ && e.second == F.encode d q.Z₂) =
-      if ∃ e ∈ table, e.isDecaps = false ∧
-          e.base = F.encode d q.Y ∧ e.first = F.encode d q.Z₁ ∧ e.second = F.encode d q.Z₂ then
-        table.find? (fun e => decide (F.entryPoint d x₁ x₂ e = some q))
-      else none := by
-  split_ifs with hex
-  · refine List.find?_congr rfl fun e he => ?_
-    rw [Bool.eq_iff_iff, decide_eq_true_eq,
-      F.entryPoint_eq_some_iff d m x₁ x₂ cStar table hinv e he]
-    cases hdec : e.isDecaps with
-    | false =>
-      simp only [Bool.not_false, Bool.true_and, Bool.and_eq_true, beq_iff_eq,
-        Bool.false_eq_true, ↓reduceIte, and_assoc]
-    | true =>
-      simp only [Bool.not_true, Bool.false_and, ↓reduceIte, Bool.false_eq_true, false_iff]
-      rintro ⟨hbase, hz₁, hz₂⟩
-      obtain ⟨e₀, he₀, hdec₀, hb₀, hf₀, hs₀⟩ := hex
-      have hent₀ := (hinv.1 e₀ he₀).2
-      simp only [hdec₀, Bool.false_eq_true, ↓reduceIte] at hent₀
-      obtain ⟨Y₀, Z₁₀, Z₂₀, hb', hf', hs', htw'⟩ := hent₀
-      have htwin₀ : e₀.isTwin = true := by
-        rw [htw', TwinDH.realTwinDHOracle_eq_true_iff, F.encode_injective d (hb'.symm.trans hb₀),
-          F.encode_injective d (hf'.symm.trans hf₀), F.encode_injective d (hs'.symm.trans hs₀)]
-        exact (F.isTwinDH_iff_smul d x₁ x₂ q).mpr ⟨hz₁, hz₂⟩
-      exact hinv.2 e₀ he₀ hdec₀ htwin₀ e he hdec (hbase.trans hb₀.symm)
-  · rw [List.find?_eq_none]
-    intro e he
-    simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq]
-    rintro ⟨⟨⟨hdec, hb⟩, hf⟩, hs⟩
-    exact hex ⟨e, he, hdec, hb, hf, hs⟩
-
-private theorem find?_twin_eq (d : F.Desc) (m : ℕ) (x₁ x₂ : ZMod (F.order d))
-    (cStar : F.Carrier d) (table : List TwinDHKEMSimEntry)
-    (hinv : F.TableInv d m x₁ x₂ cStar table) (Y : F.Carrier d) :
-    table.find? (fun e => e.isTwin && e.base == F.encode d Y) =
-      table.find? (fun e =>
-        decide (F.entryPoint d x₁ x₂ e = some ⟨Y, x₁ • Y, x₂ • Y⟩)) := by
+    (hinv : ∀ e ∈ table, F.EntryInv d m x₁ x₂ cStar e)
+    (q : TwinDH.TwinQuery (F.Carrier d)) (isTwin : Bool) (first second : List Bool)
+    (his : TwinDH.realTwinDHOracle (F.order d) (F.generator d)
+      (x₁ • F.generator d) (x₂ • F.generator d) q = isTwin)
+    (hfs : isTwin = false → first = F.encode d q.Z₁ ∧ second = F.encode d q.Z₂) :
+    table.find? (entryMatch isTwin (F.encode d q.Y) first second) =
+      table.find? (fun e => decide (F.entryPoint d x₁ x₂ e = some q)) := by
   refine List.find?_congr rfl fun e he => ?_
-  rw [Bool.eq_iff_iff, decide_eq_true_eq, F.entryPoint_eq_some_iff d m x₁ x₂ cStar table hinv e he]
-  have hent := (hinv.1 e he).2
-  cases hdec : e.isDecaps with
-  | true =>
-    simp only [hdec, ↓reduceIte] at hent ⊢
-    simp only [hent.1, Bool.true_and, beq_iff_eq, and_true]
-  | false =>
-    simp only [hdec, Bool.false_eq_true, ↓reduceIte] at hent ⊢
-    obtain ⟨Y', Z₁', Z₂', hb, hf, hs, htw⟩ := hent
-    simp only [Bool.and_eq_true, beq_iff_eq]
-    constructor
-    · rintro ⟨ht, hby⟩
-      have hY : Y' = Y := F.encode_injective d (hb.symm.trans hby)
-      subst hY
-      rw [htw, TwinDH.realTwinDHOracle_eq_true_iff, F.isTwinDH_iff_smul] at ht
-      dsimp only at ht
-      exact ⟨hby, by rw [hf, ht.1], by rw [hs, ht.2]⟩
-    · rintro ⟨hby, hfz₁, hsz₂⟩
-      have hY : Y' = Y := F.encode_injective d (hb.symm.trans hby)
-      have hZ₁ : Z₁' = x₁ • Y := F.encode_injective d (hf.symm.trans hfz₁)
-      have hZ₂ : Z₂' = x₂ • Y := F.encode_injective d (hs.symm.trans hsz₂)
-      subst hY hZ₁ hZ₂
-      refine ⟨?_, hby⟩
-      rw [htw, TwinDH.realTwinDHOracle_eq_true_iff, F.isTwinDH_iff_smul]
-      exact ⟨rfl, rfl⟩
-
-private theorem tableCache_cons (d : F.Desc) (m : ℕ) (x₁ x₂ : ZMod (F.order d))
-    (e : TwinDHKEMSimEntry) (table : List TwinDHKEMSimEntry)
-    (q₀ : TwinDH.TwinQuery (F.Carrier d)) (k : BitString m)
-    (heq_pt : F.entryPoint d x₁ x₂ e = some q₀) (hek : e.key = List.ofFn k) :
-    F.tableCache d m x₁ x₂ (e :: table) =
-      Function.update (F.tableCache d m x₁ x₂ table) q₀ (some k) := by
-  funext q
-  by_cases hq : q = q₀
-  · subst hq
-    simp only [tableCache, List.find?_cons, heq_pt, decide_true, Option.map_some, hek,
-      BitString.ofList_ofFn, Function.update_self]
-  · simp only [tableCache, List.find?_cons, heq_pt, Option.some.injEq,
-      decide_eq_false (Ne.symm hq), Function.update_of_ne hq]
-
-private theorem mem_support_simSampleInsert {α : Type} {m : ℕ}
-    {mk : List Bool → α × List TwinDHKEMSimEntry} {a : α} {table' : List TwinDHKEMSimEntry}
-    {oracle : Unit × List Bool → ProbComp (List Bool)}
-    (hmem : (a, table') ∈ (ProbComp.eval ((do
-        let key ← ProbOracleComp.sample (BitString.sampleList m)
-        return mk key :
-      FunctionOracleComp Unit (α × List TwinDHKEMSimEntry)).run oracle)).support) :
-    ∃ k : List Bool, k.length = m ∧ mk k = (a, table') := by
-  supp_cases hmem [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_pure,
-    BitString.eval_sampleList, BitString.mem_support_uniformList_iff] with ⟨k, hk, h⟩
-  exact ⟨k, hk, h.symm⟩
-
-private theorem tableInv_cons_hash (d : F.Desc) (m : ℕ) (x₁ x₂ : ZMod (F.order d))
-    (cStar : F.Carrier d) (table : List TwinDHKEMSimEntry)
-    (hinv : F.TableInv d m x₁ x₂ cStar table) (Y Z₁ Z₂ : F.Carrier d)
-    (isTwin : Bool) (htw : TwinDH.realTwinDHOracle (F.order d) (F.generator d)
-      (x₁ • F.generator d) (x₂ • F.generator d) ⟨Y, Z₁, Z₂⟩ = isTwin)
-    (hnone : isTwin = true →
-      table.find? (fun e => e.isTwin && e.base == F.encode d Y) = none)
-    {k : List Bool} (hklen : k.length = m) :
-    F.TableInv d m x₁ x₂ cStar
-      (⟨false, isTwin, F.encode d Y, F.encode d Z₁, F.encode d Z₂, k⟩ :: table) := by
-  refine ⟨fun e he => ?_, fun e he hdec htw' e' he' hdec' hbe => ?_⟩
-  · rcases List.mem_cons.mp he with rfl | he
-    · exact ⟨hklen, ⟨Y, Z₁, Z₂, rfl, rfl, rfl, htw.symm⟩⟩
-    · exact hinv.1 e he
-  · rcases List.mem_cons.mp he with rfl | he <;> rcases List.mem_cons.mp he' with rfl | he'
-    · exact absurd hdec' (by simp only [Bool.false_eq_true, not_false_eq_true])
-    · have he'_tw : e'.isTwin = true := by
-        have h' := (hinv.1 e' he').2
-        simp only [hdec', ↓reduceIte] at h'
-        exact h'.1
-      exact absurd (by simp only [he'_tw, hbe, beq_self_eq_true, Bool.true_and])
-        (List.find?_eq_none.mp (hnone htw') e' he')
-    · exact absurd hdec' (by simp only [Bool.false_eq_true, not_false_eq_true])
-    · exact hinv.2 e he hdec htw' e' he' hdec' hbe
-
-private theorem simHashStep_invariant (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
-    (x₁ x₂ y : ZMod (F.order d)) (w : List Bool) (table : List TwinDHKEMSimEntry)
-    (hinv : F.TableInv d (keyLen n) x₁ x₂ (y • F.generator d) table)
-    (a : List Bool) (table' : List TwinDHKEMSimEntry)
-    (hmem : (a, table') ∈ (ProbComp.eval ((F.simHashStep keyLen n d w table).run
-      fun r => pure (F.twinDHFunctionOracle d
-        (x₁ • F.generator d) (x₂ • F.generator d) r.2))).support) :
-    F.TableInv d (keyLen n) x₁ x₂ (y • F.generator d) table' := by
-  dsimp only [simHashStep] at hmem
-  by_cases hvalid :
-      ((encTwinOracleQuery (twinOracleQueryDecoder.decode w) == w) &&
-        F.isElem (d, (twinOracleQueryDecoder.decode w).base) &&
-        F.isElem (d, (twinOracleQueryDecoder.decode w).first) &&
-        F.isElem (d, (twinOracleQueryDecoder.decode w).second)) = true
-  · simp only [hvalid, ↓reduceIte] at hmem
-    simp only [Bool.and_eq_true] at hvalid
-    obtain ⟨Y, _, hYe⟩ := F.exists_decode_eq_some_of_isElem hvalid.1.1.2
-    obtain ⟨Z₁, _, hZ₁e⟩ := F.exists_decode_eq_some_of_isElem hvalid.1.2
-    obtain ⟨Z₂, _, hZ₂e⟩ := F.exists_decode_eq_some_of_isElem hvalid.2
-    rw [← hYe, ← hZ₁e, ← hZ₂e] at hmem
-    cases hfind : table.find? (fun e => !e.isDecaps && e.base == F.encode d Y &&
-        e.first == F.encode d Z₁ && e.second == F.encode d Z₂) with
-    | some e =>
-      simp only [hfind, ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-        Prod.mk.injEq] at hmem
-      exact hmem.2 ▸ hinv
-    | none =>
-      simp only [hfind, ProbOracleComp.run_bind, run_queryTwinDHWord_real,
-        twinDHOraclePred_encode, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] at hmem
-      by_cases htw : TwinDH.realTwinDHOracle (F.order d) (F.generator d)
-          (x₁ • F.generator d) (x₂ • F.generator d) ⟨Y, Z₁, Z₂⟩ = true
-      · simp only [htw, ↓reduceIte] at hmem
-        cases hfind2 : table.find? (fun e => e.isTwin && e.base == F.encode d Y) with
-        | some e =>
-          simp only [hfind2, ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-            Prod.mk.injEq] at hmem
-          exact hmem.2 ▸ hinv
-        | none =>
-          simp only [hfind2] at hmem
-          obtain ⟨k, hklen, hmk⟩ := mem_support_simSampleInsert hmem
-          exact (Prod.mk.inj hmk).2 ▸ F.tableInv_cons_hash d (keyLen n) x₁ x₂ _ table hinv
-            Y Z₁ Z₂ true htw (fun _ => hfind2) hklen
-      · simp only [htw, Bool.false_eq_true, ↓reduceIte] at hmem
-        obtain ⟨k, hklen, hmk⟩ := mem_support_simSampleInsert hmem
-        exact (Prod.mk.inj hmk).2 ▸ F.tableInv_cons_hash d (keyLen n) x₁ x₂ _ table hinv
-          Y Z₁ Z₂ false (Bool.eq_false_iff.mpr htw) (fun h => absurd h Bool.false_ne_true) hklen
-  · simp only [hvalid, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_pure,
-      ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    exact hmem.2 ▸ hinv
-
-private theorem simDecapsStep_invariant (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
-    (x₁ x₂ y : ZMod (F.order d)) (w : List Bool) (table : List TwinDHKEMSimEntry)
-    (hinv : F.TableInv d (keyLen n) x₁ x₂ (y • F.generator d) table)
-    (a : List Bool) (table' : List TwinDHKEMSimEntry)
-    (hmem : (a, table') ∈ (ProbComp.eval ((F.simDecapsStep keyLen n d
-      (F.encode d (y • F.generator d)) w table).run
-        fun r => pure (F.twinDHFunctionOracle d
-          (x₁ • F.generator d) (x₂ • F.generator d) r.2))).support) :
-    F.TableInv d (keyLen n) x₁ x₂ (y • F.generator d) table' := by
-  dsimp only [simDecapsStep] at hmem
-  by_cases hbad : (!F.isElem (d, w) || w == F.encode d (y • F.generator d)) = true
-  · simp only [hbad, ↓reduceIte, ProbOracleComp.run_pure, ProbComp.eval_pure,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    exact hmem.2 ▸ hinv
-  · have hbad' : (!F.isElem (d, w) || w == F.encode d (y • F.generator d)) = false :=
-      Bool.eq_false_iff.mpr hbad
-    simp only [hbad', Bool.false_eq_true, ↓reduceIte] at hmem
-    simp only [Bool.or_eq_false_iff, Bool.not_eq_false'] at hbad'
-    obtain ⟨C, _, rfl⟩ := F.exists_decode_eq_some_of_isElem hbad'.1
-    have hCne : C ≠ y • F.generator d := fun h => by
-      simp only [h, beq_self_eq_true, Bool.true_eq_false] at hbad'
-      exact hbad'.2
-    cases hfind : table.find? (fun e => e.isTwin && e.base == F.encode d C) with
-    | some e =>
-      simp only [hfind, ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-        Prod.mk.injEq] at hmem
-      exact hmem.2 ▸ hinv
-    | none =>
-      simp only [hfind] at hmem
-      obtain ⟨k, hklen, hmk⟩ := mem_support_simSampleInsert hmem
-      rw [← (Prod.mk.inj hmk).2]
-      refine ⟨fun e he => ?_, fun e he hdec htw e' he' hdec' hbe => ?_⟩
-      · rcases List.mem_cons.mp he with rfl | he
-        · simp only [hklen, ↓reduceIte, true_and]
-          exact ⟨C, rfl, hCne⟩
-        · exact hinv.1 e he
-      rcases List.mem_cons.mp he with rfl | he <;> rcases List.mem_cons.mp he' with rfl | he'
-      · exact absurd hdec (by simp only [Bool.true_eq_false, not_false_eq_true])
-      · exact absurd hdec (by simp only [Bool.true_eq_false, not_false_eq_true])
-      · exact absurd (by simp only [htw, ← hbe, beq_self_eq_true, Bool.and_self])
-          (List.find?_eq_none.mp hfind e he)
-      · exact hinv.2 e he hdec htw e' he' hdec' hbe
+  have hent := (hinv e he).2
+  cases isTwin <;> cases ht : e.isTwin <;>
+    simp only [ht, Bool.false_eq_true, ↓reduceIte] at hent
+  · obtain ⟨Y', Z₁', Z₂', hb, hf, hs, -⟩ := hent
+    obtain ⟨rfl, rfl⟩ := hfs rfl
+    cases q
+    rw [Bool.eq_iff_iff]
+    simp [entryMatch, entryPoint, ht, hb, hf, hs, F.decode_encode, (F.encode_injective d).eq_iff]
+  · obtain ⟨Y', hb, -⟩ := hent
+    have hne : (⟨Y', x₁ • Y', x₂ • Y'⟩ : TwinDH.TwinQuery (F.Carrier d)) ≠ q := by
+      rintro rfl
+      have htr := (TwinDH.realTwinDHOracle_eq_true_iff _ _ _ _).mpr
+        ((F.isTwinDH_iff_smul d x₁ x₂ ⟨Y', x₁ • Y', x₂ • Y'⟩).mpr ⟨rfl, rfl⟩)
+      simp only [htr, Bool.true_eq_false] at his
+    simp [entryMatch, entryPoint, ht, hb, F.decode_encode, hne]
+  · obtain ⟨Y', Z₁', Z₂', hb, hf, hs, hnt⟩ := hent
+    have hne : (⟨Y', Z₁', Z₂'⟩ : TwinDH.TwinQuery (F.Carrier d)) ≠ q :=
+      fun h => hnt (h ▸ (TwinDH.realTwinDHOracle_eq_true_iff _ _ _ _).mp his)
+    simp [entryMatch, entryPoint, ht, hb, hf, hs, F.decode_encode, hne]
+  · obtain ⟨Y', hb, -⟩ := hent
+    have hqsmul := (F.isTwinDH_iff_smul d x₁ x₂ q).mp
+      ((TwinDH.realTwinDHOracle_eq_true_iff _ _ _ _).mp his)
+    cases q
+    simp only at hqsmul
+    rw [Bool.eq_iff_iff]
+    simp only [entryMatch, entryPoint, ht, hb, F.decode_encode, ↓reduceIte, Option.map_some,
+      Option.some.injEq, TwinDH.TwinQuery.mk.injEq, Bool.and_eq_true, beq_iff_eq, Bool.true_or,
+      and_true, true_and, (F.encode_injective d).eq_iff, hqsmul.1, hqsmul.2, decide_eq_true_eq]
+    exact ⟨fun h => h ▸ ⟨rfl, rfl, rfl⟩, And.left⟩
 
 private theorem simWordHandler_invariant (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
     (x₁ x₂ y : ZMod (F.order d)) (req : TwinDHKEMOp × List Bool)
     (table : List TwinDHKEMSimEntry)
-    (hinv : F.TableInv d (keyLen n) x₁ x₂ (y • F.generator d) table)
+    (hinv : ∀ e ∈ table, F.EntryInv d (keyLen n) x₁ x₂ (y • F.generator d) e)
     (a : List Bool) (table' : List TwinDHKEMSimEntry)
     (hmem : (a, table') ∈ (ProbComp.eval ((F.simWordHandler keyLen n d
       (F.encode d (y • F.generator d)) req table).run
         fun r => pure (F.twinDHFunctionOracle d
           (x₁ • F.generator d) (x₂ • F.generator d) r.2))).support) :
-    F.TableInv d (keyLen n) x₁ x₂ (y • F.generator d) table' := by
-  rcases req with ⟨op, w⟩
-  cases op with
-  | hash => exact F.simHashStep_invariant keyLen n d x₁ x₂ y w table hinv a table' hmem
-  | decaps => exact F.simDecapsStep_invariant keyLen n d x₁ x₂ y w table hinv a table' hmem
-
-private theorem simCacheHit_step (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
-    (x₁ x₂ y : ZMod (F.order d)) (table : List TwinDHKEMSimEntry)
-    (hinv : F.TableInv d (keyLen n) x₁ x₂ (y • F.generator d) table)
-    (q : TwinDH.TwinQuery (F.Carrier d)) (e : TwinDHKEMSimEntry)
-    (hfind : table.find? (fun e => decide (F.entryPoint d x₁ x₂ e = some q)) = some e)
-    (wrap : List Bool → List Bool) :
-    (ProbComp.eval ((pure (wrap e.key, table) :
-      FunctionOracleComp Unit (List Bool × List TwinDHKEMSimEntry)).run
-        fun r => pure
-          (F.twinDHFunctionOracle d (x₁ • F.generator d) (x₂ • F.generator d) r.2))).map
-      (fun p => (p.1, F.tableCache d (keyLen n) x₁ x₂ p.2)) =
-    (RandomOracle.answer (fun _ => ProbComp.eval (ProbComp.uniform (BitString (keyLen n)))) q
-      (F.tableCache d (keyLen n) x₁ x₂ table)).map fun p => (wrap (List.ofFn p.1), p.2) := by
-  simp only [ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.pure_map,
-    RandomOracle.answer_of_some _ _ _ _ (show F.tableCache d (keyLen n) x₁ x₂ table q =
-      some (BitString.ofList (keyLen n) e.key) by simp only [tableCache, hfind, Option.map_some]),
-    BitString.ofFn_ofList (hinv.1 e (List.mem_of_find?_eq_some hfind)).1]
-
-private theorem simSampleInsert_step (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
-    (x₁ x₂ : ZMod (F.order d)) (table : List TwinDHKEMSimEntry)
-    (q : TwinDH.TwinQuery (F.Carrier d))
-    (hcache : F.tableCache d (keyLen n) x₁ x₂ table q = none)
-    (mkEntry : List Bool → TwinDHKEMSimEntry)
-    (hpt : ∀ k : BitString (keyLen n), F.entryPoint d x₁ x₂ (mkEntry (List.ofFn k)) = some q)
-    (hkey : ∀ k : BitString (keyLen n), (mkEntry (List.ofFn k)).key = List.ofFn k)
-    (wrap : List Bool → List Bool) :
-    (ProbComp.eval (((do
-        let key ← ProbOracleComp.sample (BitString.sampleList (keyLen n))
-        return (wrap key, mkEntry key :: table) :
-      FunctionOracleComp Unit (List Bool × List TwinDHKEMSimEntry))).run
-        fun r => pure (F.twinDHFunctionOracle d (x₁ • F.generator d) (x₂ • F.generator d) r.2))).map
-      (fun p => (p.1, F.tableCache d (keyLen n) x₁ x₂ p.2)) =
-    (RandomOracle.answer (fun _ => ProbComp.eval (ProbComp.uniform (BitString (keyLen n)))) q
-      (F.tableCache d (keyLen n) x₁ x₂ table)).map fun p => (wrap (List.ofFn p.1), p.2) := by
-  rw [RandomOracle.answer_of_none _ _ _ hcache]
-  simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_pure,
-    ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure, BitString.uniformList,
-    BitString, ProbComp.eval_uniform, PMF.map, PMF.bind_bind, PMF.pure_bind,
-    Function.comp_def]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun k _ => ?_
-  exact congrArg (fun tc => PMF.pure (wrap (List.ofFn k), tc))
-    (F.tableCache_cons d (keyLen n) x₁ x₂ _ table q k (hpt k) (hkey k))
-
-private theorem simHashStep_step_invalid (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
-    (x₁ x₂ y : ZMod (F.order d)) (w : List Bool) (table : List TwinDHKEMSimEntry)
-    (hvalid : ¬((encTwinOracleQuery (twinOracleQueryDecoder.decode w) == w) &&
-        F.isElem (d, (twinOracleQueryDecoder.decode w).base) &&
-        F.isElem (d, (twinOracleQueryDecoder.decode w).first) &&
-        F.isElem (d, (twinOracleQueryDecoder.decode w).second)) = true) :
-    (ProbComp.eval ((F.simHashStep keyLen n d w table).run
-      fun r => pure (F.twinDHFunctionOracle d (x₁ • F.generator d) (x₂ • F.generator d) r.2))).map
-        (fun p => (p.1, F.tableCache d (keyLen n) x₁ x₂ p.2)) =
-      ProbOracleComp.runWith
-        (RandomOracle.answer fun _ => ProbComp.eval (ProbComp.uniform (BitString (keyLen n))))
-        (F.routeToTwinRO d x₁ x₂ (y • F.generator d) (.hash, w))
-        (F.tableCache d (keyLen n) x₁ x₂ table) := by
-  dsimp only [simHashStep, routeToTwinRO]
-  simp only [hvalid, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_pure, ProbComp.eval_pure,
-    PMF.pure_map]
-  simp only [Bool.and_eq_true, beq_iff_eq, F.isElem_eq_true_iff, not_and] at hvalid
-  by_cases h1 : encTwinOracleQuery (twinOracleQueryDecoder.decode w) = w
-  · simp only [h1, beq_self_eq_true, ↓reduceIte]
-    cases h2 : F.decode d (twinOracleQueryDecoder.decode w).base
-    · simp only [ProbOracleComp.runWith_pure]
-    · cases h3 : F.decode d (twinOracleQueryDecoder.decode w).first
-      · simp only [ProbOracleComp.runWith_pure]
-      · have h4 : F.decode d (twinOracleQueryDecoder.decode w).second = none :=
-          F.decode_eq_none_iff.mpr fun hmem =>
-            hvalid ⟨⟨h1, ⟨_, (F.encode_eq_of_decode_eq_some h2).symm⟩⟩,
-              ⟨_, (F.encode_eq_of_decode_eq_some h3).symm⟩⟩
-              (by simpa only [Set.mem_range] using hmem)
-        simp only [h4, ProbOracleComp.runWith_pure]
-  · simp only [beq_false_of_ne h1, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure]
-
-private theorem simHashInsert_step (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
-    (x₁ x₂ : ZMod (F.order d)) (table : List TwinDHKEMSimEntry) (Y Z₁ Z₂ : F.Carrier d)
-    (isTwin : Bool)
-    (hcache : F.tableCache d (keyLen n) x₁ x₂ table ⟨Y, Z₁, Z₂⟩ = none) :
-    (ProbComp.eval (((do
-        let key ← ProbOracleComp.sample (BitString.sampleList (keyLen n))
-        return (key, ⟨false, isTwin, F.encode d Y, F.encode d Z₁, F.encode d Z₂, key⟩ :: table) :
-      FunctionOracleComp Unit (List Bool × List TwinDHKEMSimEntry))).run
-        fun r => pure (F.twinDHFunctionOracle d (x₁ • F.generator d) (x₂ • F.generator d) r.2))).map
-      (fun p => (p.1, F.tableCache d (keyLen n) x₁ x₂ p.2)) =
-    (RandomOracle.answer (fun _ => ProbComp.eval (ProbComp.uniform (BitString (keyLen n))))
-      ⟨Y, Z₁, Z₂⟩ (F.tableCache d (keyLen n) x₁ x₂ table)).map fun p => (List.ofFn p.1, p.2) :=
-  F.simSampleInsert_step keyLen n d x₁ x₂ table ⟨Y, Z₁, Z₂⟩ hcache
-    (fun key => ⟨false, isTwin, F.encode d Y, F.encode d Z₁, F.encode d Z₂, key⟩)
-    (fun _ => by simp only [entryPoint, Bool.false_eq_true, ↓reduceIte, F.decode_encode])
-    (fun _ => rfl) id
-
-private theorem simHashStep_step (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
-    (x₁ x₂ y : ZMod (F.order d)) (w : List Bool) (table : List TwinDHKEMSimEntry)
-    (hinv : F.TableInv d (keyLen n) x₁ x₂ (y • F.generator d) table) :
-    (ProbComp.eval ((F.simHashStep keyLen n d w table).run
-      fun r => pure (F.twinDHFunctionOracle d (x₁ • F.generator d) (x₂ • F.generator d) r.2))).map
-        (fun p => (p.1, F.tableCache d (keyLen n) x₁ x₂ p.2)) =
-      ProbOracleComp.runWith
-        (RandomOracle.answer fun _ => ProbComp.eval (ProbComp.uniform (BitString (keyLen n))))
-        (F.routeToTwinRO d x₁ x₂ (y • F.generator d) (.hash, w))
-        (F.tableCache d (keyLen n) x₁ x₂ table) := by
-  by_cases hvalid :
-      ((encTwinOracleQuery (twinOracleQueryDecoder.decode w) == w) &&
-        F.isElem (d, (twinOracleQueryDecoder.decode w).base) &&
-        F.isElem (d, (twinOracleQueryDecoder.decode w).first) &&
-        F.isElem (d, (twinOracleQueryDecoder.decode w).second)) = true
-  · simp only [simHashStep, routeToTwinRO, hvalid, ↓reduceIte]
-    simp only [Bool.and_eq_true, beq_iff_eq] at hvalid
-    obtain ⟨⟨⟨hf, hby⟩, hfz₁⟩, hsz₂⟩ := hvalid
-    obtain ⟨Y, _, hYe⟩ := F.exists_decode_eq_some_of_isElem hby
-    obtain ⟨Z₁, _, hZ₁e⟩ := F.exists_decode_eq_some_of_isElem hfz₁
-    obtain ⟨Z₂, _, hZ₂e⟩ := F.exists_decode_eq_some_of_isElem hsz₂
-    rw [← hYe, ← hZ₁e, ← hZ₂e, hf]
-    simp only [beq_self_eq_true, ↓reduceIte, F.decode_encode, ProbOracleComp.runWith_map,
-      ProbOracleComp.runWith_query,
-      F.find?_hash_eq d (keyLen n) x₁ x₂ (y • F.generator d) table hinv ⟨Y, Z₁, Z₂⟩]
-    by_cases hex : ∃ e ∈ table, e.isDecaps = false ∧
-        e.base = F.encode d Y ∧ e.first = F.encode d Z₁ ∧ e.second = F.encode d Z₂
-    · have ⟨e₀, he₀, hdec₀, hb₀, hf₀, hs₀⟩ := hex
-      have hfind₀ : (table.find? fun e => decide (F.entryPoint d x₁ x₂ e = some ⟨Y, Z₁, Z₂⟩)) ≠
-          none := List.find?_eq_none.not.mpr fun hno =>
-        absurd ((F.entryPoint_eq_some_iff d (keyLen n) x₁ x₂ (y • F.generator d) table hinv e₀
-          he₀ ⟨Y, Z₁, Z₂⟩).mpr (by simp only [hdec₀, Bool.false_eq_true, ↓reduceIte, hb₀, hf₀,
-            hs₀, and_self])) (by simpa only [decide_eq_true_eq] using hno e₀ he₀)
-      obtain ⟨e, hefind⟩ := Option.ne_none_iff_exists'.mp hfind₀
-      simp only [hex, ↓reduceIte, hefind]
-      exact F.simCacheHit_step keyLen n d x₁ x₂ y table hinv ⟨Y, Z₁, Z₂⟩ e hefind id
-    · simp only [hex, ↓reduceIte, ProbOracleComp.run_bind, run_queryTwinDHWord_real,
-        twinDHOraclePred_encode, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-      by_cases htw : TwinDH.realTwinDHOracle (F.order d) (F.generator d)
-          (x₁ • F.generator d) (x₂ • F.generator d) ⟨Y, Z₁, Z₂⟩ = true
-      · have hsmul := (F.isTwinDH_iff_smul d x₁ x₂ ⟨Y, Z₁, Z₂⟩).mp
-          ((TwinDH.realTwinDHOracle_eq_true_iff _ _ _ _).mp htw)
-        rw [F.find?_twin_eq d (keyLen n) x₁ x₂ (y • F.generator d) table hinv Y]
-        simp only [htw, ↓reduceIte]
-        dsimp only at hsmul
-        rw [show (⟨Y, x₁ • Y, x₂ • Y⟩ : TwinDH.TwinQuery (F.Carrier d)) = ⟨Y, Z₁, Z₂⟩ from
-          by simp only [hsmul.1, hsmul.2]]
-        cases hfind : table.find? (fun e => decide (F.entryPoint d x₁ x₂ e = some ⟨Y, Z₁, Z₂⟩)) with
-        | some e =>
-          exact F.simCacheHit_step keyLen n d x₁ x₂ y table hinv ⟨Y, Z₁, Z₂⟩ e hfind id
-        | none =>
-          exact F.simHashInsert_step keyLen n d x₁ x₂ table Y Z₁ Z₂ true
-            (by simp only [tableCache, hfind, Option.map_none])
-      · have hnone : F.tableCache d (keyLen n) x₁ x₂ table ⟨Y, Z₁, Z₂⟩ = none := by
-          simp only [tableCache, Option.map_eq_none_iff, List.find?_eq_none, decide_eq_true_eq]
-          intro e he heq
-          rw [F.entryPoint_eq_some_iff d (keyLen n) x₁ x₂ (y • F.generator d) table hinv e he]
-            at heq
-          cases hdec : e.isDecaps with
-          | false =>
-            simp only [hdec, Bool.false_eq_true, ↓reduceIte] at heq
-            exact hex ⟨e, he, hdec, heq⟩
-          | true =>
-            simp only [hdec, ↓reduceIte] at heq
-            exact absurd ((TwinDH.realTwinDHOracle_eq_true_iff _ _ _ _).mpr
-              ((F.isTwinDH_iff_smul d x₁ x₂ ⟨Y, Z₁, Z₂⟩).mpr heq.2)) htw
-        simp only [htw, Bool.false_eq_true, ↓reduceIte]
-        exact F.simHashInsert_step keyLen n d x₁ x₂ table Y Z₁ Z₂ false hnone
-  · exact F.simHashStep_step_invalid keyLen n d x₁ x₂ y w table hvalid
-
-private theorem simDecapsStep_step (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
-    (x₁ x₂ y : ZMod (F.order d)) (w : List Bool) (table : List TwinDHKEMSimEntry)
-    (hinv : F.TableInv d (keyLen n) x₁ x₂ (y • F.generator d) table) :
-    (ProbComp.eval ((F.simDecapsStep keyLen n d (F.encode d (y • F.generator d)) w table).run
-      fun r => pure (F.twinDHFunctionOracle d (x₁ • F.generator d) (x₂ • F.generator d) r.2))).map
-        (fun p => (p.1, F.tableCache d (keyLen n) x₁ x₂ p.2)) =
-      ProbOracleComp.runWith
-        (RandomOracle.answer fun _ => ProbComp.eval (ProbComp.uniform (BitString (keyLen n))))
-        (F.routeToTwinRO d x₁ x₂ (y • F.generator d) (.decaps, w))
-        (F.tableCache d (keyLen n) x₁ x₂ table) := by
-  dsimp only [simDecapsStep, routeToTwinRO]
-  cases hdec : F.decode d w with
-  | none =>
-    simp only [show F.isElem (d, w) = false by simp only [isElem, hdec, Option.isSome_none],
-      Bool.not_false, Bool.true_or, ↓reduceIte, ProbOracleComp.run_pure, ProbComp.eval_pure,
-      PMF.pure_map, ProbOracleComp.runWith_pure]
-  | some C =>
-    obtain rfl : w = F.encode d C := F.encode_eq_of_decode_eq_some hdec
-    simp only [F.isElem_encode, Bool.not_true, Bool.false_or, beq_iff_eq,
-      (F.encode_injective d).eq_iff]
-    by_cases hc : C = y • F.generator d
-    · subst hc
-      simp only [↓reduceIte, ProbOracleComp.run_pure, ProbComp.eval_pure, PMF.pure_map,
-        ProbOracleComp.runWith_pure]
-    · simp only [hc, ↓reduceIte, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-        F.find?_twin_eq d (keyLen n) x₁ x₂ (y • F.generator d) table hinv C]
-      cases hfind : table.find?
-          (fun e => decide (F.entryPoint d x₁ x₂ e = some ⟨C, x₁ • C, x₂ • C⟩)) with
-      | some e =>
-        exact F.simCacheHit_step keyLen n d x₁ x₂ y table hinv ⟨C, x₁ • C, x₂ • C⟩ e hfind
-          (fun k => encSilentOption encBits (some k))
-      | none =>
-        exact F.simSampleInsert_step keyLen n d x₁ x₂ table ⟨C, x₁ • C, x₂ • C⟩
-          (by simp only [tableCache, hfind, Option.map_none])
-          (fun key => ⟨true, true, F.encode d C, [], [], key⟩)
-          (fun _ => by simp only [entryPoint, ↓reduceIte, F.decode_encode, Option.map_some])
-          (fun _ => rfl) (fun k => encSilentOption encBits (some k))
+    ∀ e ∈ table', F.EntryInv d (keyLen n) x₁ x₂ (y • F.generator d) e := by
+  rcases req with ⟨_ | _, w⟩ <;> dsimp only [simWordHandler] at hmem
+  · rw [← F.decodeTwinQuery_isSome d w] at hmem
+    cases hq : F.decodeTwinQuery d w with
+    | none =>
+      exact (by simpa [hq] using hmem : a = [] ∧ table' = table).2 ▸ hinv
+    | some q =>
+      obtain ⟨-, hb, hf, hs⟩ := F.decodeTwinQuery_eq_some hq
+      simp only [hq, Option.isSome_some, ↓reduceIte, hb, hf, hs, ProbOracleComp.run_bind,
+        run_queryTwinDHWord_real, twinDHOraclePred_encode, ProbOracleComp.run_sample,
+        ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] at hmem
+      rcases mem_support_simLookup hmem with rfl | ⟨k, hk, rfl⟩
+      · exact hinv
+      · refine List.forall_mem_cons.mpr ⟨⟨hk, ?_⟩, hinv⟩
+        cases hro : TwinDH.realTwinDHOracle (F.order d) (F.generator d)
+            (x₁ • F.generator d) (x₂ • F.generator d) q with
+        | true =>
+          have hsmul := (F.isTwinDH_iff_smul d x₁ x₂ q).mp
+            ((TwinDH.realTwinDHOracle_eq_true_iff _ _ _ _).mp hro)
+          exact ⟨q.Y, rfl, fun _ => ⟨congrArg (F.encode d) hsmul.1, congrArg (F.encode d) hsmul.2⟩⟩
+        | false =>
+          exact ⟨q.Y, q.Z₁, q.Z₂, rfl, rfl, rfl, fun h => by
+            simp only [(TwinDH.realTwinDHOracle_eq_true_iff _ _ _ _).mpr h,
+              Bool.true_eq_false] at hro⟩
+  · cases hdec : F.decode d w with
+    | none =>
+      exact (by simpa [isElem, hdec] using hmem : a = [] ∧ table' = table).2 ▸ hinv
+    | some C =>
+      obtain rfl := F.encode_eq_of_decode_eq_some hdec
+      by_cases hc : C = y • F.generator d
+      · exact (by simpa [hc] using hmem : a = [] ∧ table' = table).2 ▸ hinv
+      · simp only [F.isElem_encode, Bool.not_true, Bool.false_or, beq_iff_eq,
+          (F.encode_injective d).eq_iff, hc, ↓reduceIte, ProbOracleComp.run_sample] at hmem
+        rcases mem_support_simLookup hmem with rfl | ⟨k, hk, rfl⟩
+        · exact hinv
+        · exact List.forall_mem_cons.mpr ⟨⟨hk, ⟨C, rfl, fun h => absurd h hc⟩⟩, hinv⟩
 
 private theorem simWordHandler_step (keyLen : ℕ → ℕ) (n : ℕ) (d : F.Desc)
     (x₁ x₂ y : ZMod (F.order d)) (req : TwinDHKEMOp × List Bool)
     (table : List TwinDHKEMSimEntry)
-    (hinv : F.TableInv d (keyLen n) x₁ x₂ (y • F.generator d) table) :
+    (hinv : ∀ e ∈ table, F.EntryInv d (keyLen n) x₁ x₂ (y • F.generator d) e) :
     (ProbComp.eval ((F.simWordHandler keyLen n d (F.encode d (y • F.generator d)) req table).run
       fun r => pure (F.twinDHFunctionOracle d (x₁ • F.generator d) (x₂ • F.generator d) r.2))).map
         (fun p => (p.1, F.tableCache d (keyLen n) x₁ x₂ p.2)) =
       ProbOracleComp.runWith
-        (RandomOracle.answer fun _ => ProbComp.eval (ProbComp.uniform (BitString (keyLen n))))
+        (RandomOracle.answer fun _ => PMF.uniformOfFintype (BitString (keyLen n)))
         (F.routeToTwinRO d x₁ x₂ (y • F.generator d) req)
         (F.tableCache d (keyLen n) x₁ x₂ table) := by
-  rcases req with ⟨op, w⟩
-  cases op with
-  | hash => exact F.simHashStep_step keyLen n d x₁ x₂ y w table hinv
-  | decaps => exact F.simDecapsStep_step keyLen n d x₁ x₂ y w table hinv
+  have hlookup {isTwin : Bool} {first second : List Bool} {wrap : List Bool → List Bool}
+      {q : TwinDH.TwinQuery (F.Carrier d)}
+      (his : TwinDH.realTwinDHOracle (F.order d) (F.generator d)
+        (x₁ • F.generator d) (x₂ • F.generator d) q = isTwin)
+      (hfs : isTwin = false → first = F.encode d q.Z₁ ∧ second = F.encode d q.Z₂)
+      (hpt : ∀ k, F.entryPoint d x₁ x₂ ⟨isTwin, F.encode d q.Y, first, second, k⟩ = some q) :
+      (ProbComp.eval (simLookup (keyLen n) (entryMatch isTwin (F.encode d q.Y) first second)
+          (fun k => ⟨isTwin, F.encode d q.Y, first, second, k⟩) wrap table)).map
+          (fun p => (p.1, F.tableCache d (keyLen n) x₁ x₂ p.2)) =
+        (RandomOracle.answer (fun _ => PMF.uniformOfFintype (BitString (keyLen n))) q
+          (F.tableCache d (keyLen n) x₁ x₂ table)).map fun p => (wrap (List.ofFn p.1), p.2) := by
+    dsimp only [simLookup]
+    rw [F.find?_entryMatch_eq d (keyLen n) x₁ x₂ _ table hinv q isTwin first second his hfs]
+    cases hf : table.find? (fun e => decide (F.entryPoint d x₁ x₂ e = some q)) with
+    | some e =>
+      rw [RandomOracle.answer_of_some _ (F.tableCache d (keyLen n) x₁ x₂ table) q
+        (BitString.ofList (keyLen n) e.key) (by simp only [tableCache, hf, Option.map_some])]
+      simp only [Option.elim_some, ProbComp.eval_pure, PMF.pure_map,
+        BitString.ofFn_ofList (hinv e (List.mem_of_find?_eq_some hf)).1]
+    | none =>
+      rw [RandomOracle.answer_of_none _ _ _ (by simp only [tableCache, hf, Option.map_none])]
+      simp only [Option.elim_none, BitString.eval_sampleList, BitString.uniformList, BitString,
+        pmf_norm]
+      refine Probability.PMF.bind_congr_on_support _ _ _ fun k _ => congrArg (PMF.pure ∘ _) ?_
+      funext q'
+      by_cases hq : q' = q <;> simp [tableCache, hpt, hq, Ne.symm]
+  rcases req with ⟨_ | _, w⟩ <;> dsimp only [simWordHandler, routeToTwinRO]
+  · rw [← F.decodeTwinQuery_isSome d w]
+    cases hq : F.decodeTwinQuery d w with
+    | none => simp [ProbOracleComp.runWith_pure]
+    | some q =>
+      obtain ⟨-, hb, hf, hs⟩ := F.decodeTwinQuery_eq_some hq
+      simp only [Option.isSome_some, ↓reduceIte, hb, hf, hs, ProbOracleComp.run_bind,
+        run_queryTwinDHWord_real, twinDHOraclePred_encode, ProbOracleComp.run_sample,
+        ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_map,
+        ProbOracleComp.runWith_query]
+      refine hlookup rfl (fun _ => ⟨rfl, rfl⟩) fun _ => ?_
+      cases hro : TwinDH.realTwinDHOracle (F.order d) (F.generator d)
+          (x₁ • F.generator d) (x₂ • F.generator d) q with
+      | true =>
+        have hsmul := (F.isTwinDH_iff_smul d x₁ x₂ q).mp
+          ((TwinDH.realTwinDHOracle_eq_true_iff _ _ _ _).mp hro)
+        simp [entryPoint, F.decode_encode, ← hsmul.1, ← hsmul.2]
+      | false => simp [entryPoint, F.decode_encode]
+  · cases hdec : F.decode d w with
+    | none => simp [isElem, hdec, ProbOracleComp.runWith_pure]
+    | some C =>
+      obtain rfl := F.encode_eq_of_decode_eq_some hdec
+      by_cases hc : C = y • F.generator d
+      · simp [hc, ProbOracleComp.runWith_pure]
+      · simp only [F.isElem_encode, Bool.not_true, Bool.false_or, beq_iff_eq,
+          (F.encode_injective d).eq_iff, hc, ↓reduceIte, ProbOracleComp.run_sample,
+          ProbOracleComp.runWith_map, ProbOracleComp.runWith_query]
+        exact hlookup (q := ⟨C, x₁ • C, x₂ • C⟩)
+          ((TwinDH.realTwinDHOracle_eq_true_iff _ _ _ _).mpr
+            ((F.isTwinDH_iff_smul d x₁ x₂ _).mpr ⟨rfl, rfl⟩))
+          nofun (fun _ => by simp [entryPoint, F.decode_encode])
 
 private theorem extractTwinDHWord_eq_of_bad (d : F.Desc) (m : ℕ) (x₁ x₂ y : ZMod (F.order d))
     (finalTable : List TwinDHKEMSimEntry)
-    (hinv : F.TableInv d m x₁ x₂ (y • F.generator d) finalTable)
+    (hinv : ∀ e ∈ finalTable, F.EntryInv d m x₁ x₂ (y • F.generator d) e)
     (hbad : F.tableCache d m x₁ x₂ finalTable
       ⟨y • F.generator d, x₁ • (y • F.generator d), x₂ • (y • F.generator d)⟩ ≠ none) :
     F.extractTwinDHWord d (F.encode d (y • F.generator d)) finalTable =
       encTwinDHResponse ⟨F.encode d ((x₁ * y) • F.generator d),
         F.encode d ((x₂ * y) • F.generator d)⟩ := by
   let g := F.generator d
-  let point : TwinDH.TwinQuery (F.Carrier d) := ⟨y • g, x₁ • (y • g), x₂ • (y • g)⟩
-  have hex_entry : ∃ e ∈ finalTable, !e.isDecaps && e.isTwin && e.base == F.encode d (y • g) := by
-    simp only [tableCache, ne_eq, Option.map_eq_none_iff, List.find?_eq_none,
-      decide_eq_true_eq, not_forall, not_not] at hbad
-    obtain ⟨e, hemem, heq⟩ := hbad
-    rw [F.entryPoint_eq_some_iff d m x₁ x₂ (y • g) finalTable hinv e hemem point] at heq
-    cases hdec : e.isDecaps with
-    | true =>
-      have hc := (hinv.1 e hemem).2
-      simp only [hdec, ↓reduceIte] at hc heq
-      obtain ⟨_, C, hbase, hne⟩ := hc
-      exact absurd (F.encode_injective d (hbase.symm.trans heq.1)) hne
-    | false =>
-      have hc := (hinv.1 e hemem).2
-      simp only [hdec, Bool.false_eq_true, ↓reduceIte] at hc heq
-      obtain ⟨Y, Z₁, Z₂, hb, hf, hs, htw⟩ := hc
-      have hY : Y = y • g := F.encode_injective d (hb.symm.trans heq.1)
-      have hZ₁ : Z₁ = x₁ • (y • g) := F.encode_injective d (hf.symm.trans heq.2.1)
-      have hZ₂ : Z₂ = x₂ • (y • g) := F.encode_injective d (hs.symm.trans heq.2.2)
-      subst hY hZ₁ hZ₂
-      have htrue : TwinDH.isTwinDH (F.order d) g (x₁ • g) (x₂ • g)
-          ⟨y • g, x₁ • (y • g), x₂ • (y • g)⟩ :=
-        (F.isTwinDH_iff_smul d x₁ x₂ _).mpr ⟨rfl, rfl⟩
-      dsimp only [g, point] at heq htw htrue ⊢
-      rw [← TwinDH.realTwinDHOracle_eq_true_iff] at htrue
-      exact ⟨e, hemem, by
-        simp only [hdec, Bool.not_false, Bool.true_and, htw, htrue, heq.1, beq_self_eq_true]⟩
-  have hnotnone : (finalTable.find? fun e =>
-      !e.isDecaps && e.isTwin && e.base == F.encode d (y • g)) ≠ none :=
-    List.find?_eq_none.not.mpr fun hno =>
-      let ⟨e, hemem, hp⟩ := hex_entry
-      absurd hp (by simp only [hno e hemem, Bool.false_eq_true, not_false_eq_true])
-  obtain ⟨e₀, he₀⟩ := Option.ne_none_iff_exists'.mp hnotnone
-  have he₀_pred := List.find?_some he₀
-  simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at he₀_pred
-  have hc₀ := (hinv.1 e₀ (List.mem_of_find?_eq_some he₀)).2
-  simp only [he₀_pred.1.1, Bool.false_eq_true, ↓reduceIte] at hc₀
-  obtain ⟨Y₀, Z₁₀, Z₂₀, hb₀, hf₀, hs₀, htw_eq⟩ := hc₀
-  obtain rfl := F.encode_injective d (hb₀.symm.trans he₀_pred.2)
-  have hsmul₀ := (F.isTwinDH_iff_smul d x₁ x₂ ⟨y • g, Z₁₀, Z₂₀⟩).mp
-    ((TwinDH.realTwinDHOracle_eq_true_iff _ _ _ _).mp (htw_eq.symm.trans he₀_pred.1.2))
-  dsimp only [g] at he₀ hf₀ hs₀ hsmul₀
-  simp only [extractTwinDHWord, he₀, hf₀, hs₀, hsmul₀.1, hsmul₀.2, smul_smul]
+  have hfind := F.find?_entryMatch_eq d m x₁ x₂ (y • g) finalTable hinv
+    ⟨y • g, x₁ • (y • g), x₂ • (y • g)⟩ true [] []
+    ((TwinDH.realTwinDHOracle_eq_true_iff _ _ _ _).mpr
+      ((F.isTwinDH_iff_smul d x₁ x₂ _).mpr ⟨rfl, rfl⟩)) nofun
+  have hne : finalTable.find? (entryMatch true (F.encode d (y • g)) [] []) ≠ none := by
+    rw [hfind]
+    simpa only [tableCache, ne_eq, Option.map_eq_none_iff] using hbad
+  obtain ⟨e₀, he₀⟩ := Option.ne_none_iff_exists'.mp hne
+  have hp := List.find?_some he₀
+  simp only [entryMatch, Bool.and_eq_true, beq_iff_eq, Bool.true_or, and_true] at hp
+  have hent := (hinv e₀ (List.mem_of_find?_eq_some he₀)).2
+  simp only [hp.1, ↓reduceIte] at hent
+  obtain ⟨Y, hYb, hstar⟩ := hent
+  obtain rfl : Y = y • g := F.encode_injective d (hYb.symm.trans hp.2)
+  obtain ⟨hf, hs⟩ := hstar rfl
+  simp only [extractTwinDHWord, he₀, hf, hs, smul_smul, g]
 
 private theorem bad_le_extract (keyLen : ℕ → ℕ)
     (adversary : ℕ → List Bool → FunctionOracleComp TwinDHKEMOp Bool)
     (n : ℕ) (d : F.Desc) (x₁ x₂ y : ZMod (F.order d)) (key : BitString (keyLen n)) :
     let g := F.generator d
-    let point : TwinDH.TwinQuery (F.Carrier d) := ⟨y • g, x₁ • (y • g), x₂ • (y • g)⟩
     let challenge := encTwinDHKEMChallenge F.toPrimeOrderGroupFamily
       ⟨d, F.encode d (x₁ • g), F.encode d (x₂ • g), F.encode d (y • g), List.ofFn key⟩
     ((ProbOracleComp.runWith
-      (RandomOracle.answer fun _ => ProbComp.eval (ProbComp.uniform (BitString (keyLen n))))
+      (RandomOracle.answer fun _ => PMF.uniformOfFintype (BitString (keyLen n)))
       (F.roAdversary d keyLen adversary n x₁ x₂ y key) (fun _ => none)).toOuterMeasure
-        {r | r.2 point ≠ none}) ≤
-      (ProbComp.eval (((OracleComp.interpret (OracleComp.sumHandler
+        {r | r.2 ⟨y • g, x₁ • (y • g), x₂ • (y • g)⟩ ≠ none}) ≤
+      ((ProbComp.eval (((OracleComp.interpret (OracleComp.sumHandler
         (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
         (F.simWordHandler keyLen n d (F.encode d (y • g)))) (adversary n challenge)).run []).run
           fun req => pure (F.twinDHFunctionOracle d (x₁ • g) (x₂ • g) req.2))).bind
-        (fun res => PMF.pure (decide (F.extractTwinDHWord d (F.encode d (y • g)) res.2 =
+        fun res => PMF.pure (decide (F.extractTwinDHWord d (F.encode d (y • g)) res.2 =
           encTwinDHResponse ⟨F.encode d ((x₁ * y) • g), F.encode d ((x₂ * y) • g)⟩))) true := by
-  intro g point challenge
+  intro g challenge
   let hSim := fun req table => ProbComp.eval
-    (((F.simWordHandler keyLen n d (F.encode d (y • g)) req table).run
-      fun r => pure (F.twinDHFunctionOracle d (x₁ • g) (x₂ • g) r.2)))
-  have hinv0 : F.TableInv d (keyLen n) x₁ x₂ (y • g) [] := by
-    simp only [TableInv, List.not_mem_nil, IsEmpty.forall_iff, implies_true, and_self]
+    ((F.simWordHandler keyLen n d (F.encode d (y • g)) req table).run
+      fun r => pure (F.twinDHFunctionOracle d (x₁ • g) (x₂ • g) r.2))
+  let inv := fun tab : List TwinDHKEMSimEntry =>
+    ∀ e ∈ tab, F.EntryInv d (keyLen n) x₁ x₂ (y • g) e
+  have hinv0 : inv [] := by simp [inv]
   have hmap := ProbOracleComp.runWith_map_state_of_invariant hSim
     (fun req => ProbOracleComp.runWith
-      (RandomOracle.answer fun _ => ProbComp.eval (ProbComp.uniform (BitString (keyLen n))))
+      (RandomOracle.answer fun _ => PMF.uniformOfFintype (BitString (keyLen n)))
       (F.routeToTwinRO d x₁ x₂ (y • g) req))
-    (F.tableCache d (keyLen n) x₁ x₂) (F.TableInv d (keyLen n) x₁ x₂ (y • g))
+    (F.tableCache d (keyLen n) x₁ x₂) inv
     (fun req s hs a s' => F.simWordHandler_invariant keyLen n d x₁ x₂ y req s hs a s')
     (fun req s hs => F.simWordHandler_step keyLen n d x₁ x₂ y req s hs)
     (adversary n challenge) [] hinv0
-  have hro :
-      ProbOracleComp.runWith
-        (RandomOracle.answer fun _ => ProbComp.eval (ProbComp.uniform (BitString (keyLen n))))
-        (F.roAdversary d keyLen adversary n x₁ x₂ y key) (fun _ => none) =
-      (ProbOracleComp.runWith hSim (adversary n challenge) []).map
-        (fun p => (p.1, F.tableCache d (keyLen n) x₁ x₂ p.2)) := by
-    dsimp only [g, challenge] at hmap
-    rw [roAdversary, ProbOracleComp.runWith_simulate,
-      ← show F.tableCache d (keyLen n) x₁ x₂ [] = fun _ => none from rfl, ← hmap]
-  have heval :
-      ProbComp.eval (((OracleComp.interpret (OracleComp.sumHandler
-        (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-        (F.simWordHandler keyLen n d (F.encode d (y • g)))) (adversary n challenge)).run []).run
-          fun req => pure (F.twinDHFunctionOracle d (x₁ • g) (x₂ • g) req.2)) =
-        ProbOracleComp.runWith hSim (adversary n challenge) [] := by
+  rw [roAdversary, ProbOracleComp.runWith_simulate,
+    ← show F.tableCache d (keyLen n) x₁ x₂ [] = fun _ => none from rfl, ← hmap,
+    PMF.toOuterMeasure_map_apply]
+  rw [show ProbComp.eval (((OracleComp.interpret (OracleComp.sumHandler
+      (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+      (F.simWordHandler keyLen n d (F.encode d (y • g)))) (adversary n challenge)).run []).run
+        fun req => pure (F.twinDHFunctionOracle d (x₁ • g) (x₂ • g) req.2)) =
+      ProbOracleComp.runWith hSim (adversary n challenge) [] from by
     simp only [hSim, ProbOracleComp.eval_run_eq_evalWith, ProbComp.eval_pure,
       ProbOracleComp.evalWith_run_interpret]
-    rfl
-  rw [hro, PMF.toOuterMeasure_map_apply, heval, ← PMF.toOuterMeasure_apply_singleton]
+    rfl, ← PMF.toOuterMeasure_apply_singleton]
   refine (le_of_eq (mul_one _).symm).trans
     (Probability.PMF.toOuterMeasure_bind_ge_mul_ennreal _ _ _ _ le_rfl
       fun ⟨a, finalTable⟩ hmem hbad => ?_)
-  rw [PMF.toOuterMeasure_apply_singleton]
-  have hinv := ProbOracleComp.runWith_invariant hSim (F.TableInv d (keyLen n) x₁ x₂ (y • g))
+  have hinv := ProbOracleComp.runWith_invariant hSim inv
     (fun req s hs a' s' => F.simWordHandler_invariant keyLen n d x₁ x₂ y req s hs a' s')
     (adversary n challenge) [] hinv0 a finalTable hmem
-  dsimp only [g]
-  simp only [F.extractTwinDHWord_eq_of_bad d (keyLen n) x₁ x₂ y finalTable hinv hbad, decide_true,
+  simp only [g, PMF.toOuterMeasure_apply_singleton,
+    F.extractTwinDHWord_eq_of_bad d (keyLen n) x₁ x₂ y finalTable hinv hbad, decide_true,
     PMF.pure_apply, ↓reduceIte, le_rfl]
 
 /-! ### Concrete and asymptotic ROM IND-CCA security theorems -/
-
-private noncomputable def strongTwinDHWordAt (keyLen : ℕ → ℕ)
-    (adversary : ℕ → List Bool → FunctionOracleComp TwinDHKEMOp Bool)
-    (n : ℕ) (d : F.Desc) (x₁ x₂ y : ZMod (F.order d)) : Game :=
-  let g := F.generator d
-  (ProbComp.eval (ProbComp.uniform (BitString (keyLen n)))).bind fun key =>
-    let challenge := encTwinDHKEMChallenge F.toPrimeOrderGroupFamily
-      ⟨d, F.encode d (x₁ • g), F.encode d (x₂ • g), F.encode d (y • g), List.ofFn key⟩
-    (ProbComp.eval (((OracleComp.interpret (OracleComp.sumHandler
-      (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-      (F.simWordHandler keyLen n d (F.encode d (y • g)))) (adversary n challenge)).run []).run
-        fun req => pure (F.twinDHFunctionOracle d (x₁ • g) (x₂ • g) req.2))).bind
-      fun res => PMF.pure (decide (F.extractTwinDHWord d (F.encode d (y • g)) res.2 =
-        encTwinDHResponse ⟨F.encode d ((x₁ * y) • g), F.encode d ((x₂ * y) • g)⟩))
-
-private theorem strongTwinDHWordExperiment_eq_bind (keyLen : ℕ → ℕ)
-    (adversary : ℕ → List Bool → FunctionOracleComp TwinDHKEMOp Bool)
-    (n : ℕ) (d : F.Desc) :
-    F.strongTwinDHWordExperiment n d (F.twinDHKEMToStrongTwinDHWord keyLen adversary) =
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x₁ =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x₂ =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun y =>
-            F.strongTwinDHWordAt keyLen adversary n d x₁ x₂ y := by
-  simp only [strongTwinDHWordExperiment, twinDHKEMToStrongTwinDHWord, strongTwinDHWordAt,
-    ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_pure,
-    BitString.eval_sampleList, ProbComp.eval_uniform, BitString.uniformList, BitString, pmf_norm]
 
 private theorem advantage_twinDHKEMCCAWordIdealGame_le (setup : ℕ → PMF F.Desc) (keyLen : ℕ → ℕ)
     (adversary : ℕ → List Bool → FunctionOracleComp TwinDHKEMOp Bool) (n : ℕ) :
@@ -1675,19 +1154,61 @@ private theorem advantage_twinDHKEMCCAWordIdealGame_le (setup : ℕ → PMF F.De
         (F.twinDHKEMCCAWordIdealGame setup keyLen adversary false n) ≤
       Game.succProbability
         (F.strongTwinDHWordGame setup (F.twinDHKEMToStrongTwinDHWord keyLen adversary) n) := by
-  simp only [twinDHKEMCCAWordIdealGame, strongTwinDHWordGame,
-    strongTwinDHWordExperiment_eq_bind]
+  simp only [twinDHKEMCCAWordIdealGame, strongTwinDHWordGame, strongTwinDHWordExperiment,
+    twinDHKEMToStrongTwinDHWord, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+    ProbOracleComp.run_pure, BitString.eval_sampleList, ProbComp.eval_uniform,
+    BitString.uniformList, pmf_norm]
   refine Game.advantage_bind_le_succProbability_bind (setup n) _ _ _ fun d =>
     Game.bind_apply_le_add_bind_apply _ _ _ _ true fun x₁ =>
       Game.bind_apply_le_add_bind_apply _ _ _ _ true fun x₂ =>
         Game.bind_apply_le_add_bind_apply _ _ _ _ true fun y => ?_
-  rw [F.real_eq_lazy keyLen adversary n d x₁ x₂ y,
-    F.ideal_eq_lazy keyLen adversary n d x₁ x₂ y]
+  let _ : Fintype (F.Carrier d) := F.fintypeCarrier d
+  let _ : Fintype (TwinDH.TwinQuery (F.Carrier d)) := F.fintypeTwinQuery d
+  let law := PMF.uniformOfFintype (BitString (keyLen n))
+  let g := F.generator d
+  let point : TwinDH.TwinQuery (F.Carrier d) := ⟨y • g, x₁ • (y • g), x₂ • (y • g)⟩
+  have hrun (H : TwinDH.TwinQuery (F.Carrier d) → BitString (keyLen n))
+      (key : BitString (keyLen n)) :
+      ProbComp.eval ((adversary n (encTwinDHKEMChallenge F.toPrimeOrderGroupFamily
+        ⟨d, F.encode d (x₁ • g), F.encode d (x₂ • g), F.encode d (y • g), List.ofFn key⟩)).run
+        fun req => pure (F.twinDHKEMCCAWordAnswer d H x₁ x₂ (F.encode d (y • g)) req)) =
+      OracleComp.interpret
+        (OracleComp.sumHandler ProbComp.unifOracle fun q => PMF.pure (H q))
+        (F.roAdversary d keyLen adversary n x₁ x₂ y key) := by
+    rw [ProbOracleComp.interpret_pure_eq_eval_run]
+    simp only [roAdversary, ProbOracleComp.run_simulate, F.run_routeToTwinRO, g]
+  have hgame (bit : Bool) : F.twinDHKEMCCAWordGameGivenExps keyLen adversary bit n d x₁ x₂ y =
+      law.bind fun key => (ProbOracleComp.runWith (RandomOracle.answer fun _ => law)
+        (F.roAdversary d keyLen adversary n x₁ x₂ y key)
+        (if bit then Function.update (fun _ => none) point (some key) else fun _ => none)).map
+          Prod.fst := by
+    cases bit with
+    | false =>
+      simp only [twinDHKEMCCAWordGameGivenExps, twinDHKEMEncapsWord, Bool.false_eq_true,
+        ↓reduceIte, g, hrun, ProbComp.eval_uniform]
+      rw [PMF.bind_comm]
+      exact congrArg law.bind (funext fun key => by
+        simpa only [Probability.PMF.monad_bind_eq_bind, law] using
+          RandomOracle.interpret_prob_eq_lazy (fun _ => law)
+            (F.roAdversary d keyLen adversary n x₁ x₂ y key))
+    | true =>
+      let prog := ProbOracleComp.query
+        (spec := fun _ : TwinDH.TwinQuery (F.Carrier d) => BitString (keyLen n)) point >>=
+        F.roAdversary d keyLen adversary n x₁ x₂ y
+      have hpt : (⟨y • g, y • (x₁ • g), y • (x₂ • g)⟩ : TwinDH.TwinQuery (F.Carrier d)) = point :=
+        by simp only [point, smul_smul, mul_comm y x₁, mul_comm y x₂]
+      simp only [twinDHKEMCCAWordGameGivenExps, twinDHKEMEncapsWord, ↓reduceIte, PMF.bind_const, g,
+        hpt, hrun, ProbComp.eval_uniform]
+      simpa only [Probability.PMF.monad_bind_eq_bind, law, prog, OracleComp.interpret_bind,
+        ProbOracleComp.interpret_query, PMF.pure_bind, ProbOracleComp.runWith_bind,
+        ProbOracleComp.runWith_query, RandomOracle.answer_of_none _ (fun _ => none) point rfl,
+        PMF.map_bind, PMF.bind_map, Function.comp_def] using
+        RandomOracle.interpret_prob_eq_lazy (fun _ => law) prog
+  rw [hgame true, hgame false]
+  simp only [↓reduceIte, Bool.false_eq_true]
   refine Game.bind_apply_le_add_bind_apply _ _ _ _ true fun key => ?_
-  obtain ⟨h1, h2⟩ := RandomOracle.programmed_bounds_prob
-    (ProbComp.eval (ProbComp.uniform (BitString (keyLen n))))
-    (F.roAdversary d keyLen adversary n x₁ x₂ y key)
-    ⟨y • F.generator d, x₁ • (y • F.generator d), x₂ • (y • F.generator d)⟩ key true
+  obtain ⟨h1, h2⟩ := RandomOracle.programmed_bounds_prob law
+    (F.roAdversary d keyLen adversary n x₁ x₂ y key) point key true
   have hbad := F.bad_le_extract keyLen adversary n d x₁ x₂ y key
   exact ⟨h1.trans (add_le_add le_rfl hbad), h2.trans (add_le_add le_rfl hbad)⟩
 
