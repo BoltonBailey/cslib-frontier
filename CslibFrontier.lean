@@ -305,6 +305,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtom
 public import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.Exact
 public import CslibFrontier.Computability.Complexity.Classes.Counting.GapSubring
 public import CslibFrontier.Crypto.Primitives.PRG.WeightedRichardson.CayleyTower
+public import CslibFrontier.Computability.Complexity.Problems.InfluenceMaximization.SharpThreshold
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeLifts
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Prefix
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.ClassicalOracle.OracleTask
@@ -3918,6 +3919,7 @@ public import CslibFrontier.Foundations.TermRewriting.InfiniteTerm
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TrivalentVolume
 public import CslibFrontier.Probability.MarkovChain.PathLaw
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.BucketRouterProg
+public import CslibFrontier.Computability.Complexity.Problems.InfluenceMaximization.IndependentCascade
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.FinEnumBridges
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.GraphOps.DedupTheory
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingIntermediates
@@ -9458,6 +9460,7 @@ public import CslibFrontier.Foundations.Quantum.Algebra.FourierMeasurement
 public import CslibFrontier.Computability.Automata.Weighted.Derandomization
 public import CslibFrontier.Probability.HockeyStick
 public import CslibFrontier.Crypto.Protocols.ThresholdRSA
+public import CslibFrontier.Computability.Complexity.Problems.InfluenceMaximization.Internal.BipartiteGadget
 public import CslibFrontier.Crypto.Computational.LWE.SearchToDecision
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredLoop
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ImportedClock
@@ -17928,6 +17931,7 @@ public import CslibFrontier.Computability.ExternalMemory.Oracle
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Static
 public import CslibFrontier.Foundations.Data.Nat.InverseAckermann
 public import CslibFrontier.Foundations.Analysis.Kakutani
+public import CslibFrontier.Computability.Complexity.Problems.InfluenceMaximization.GapInapprox
 public import CslibFrontier.Computability.BlumComplexity.Speedup
 public import CslibFrontier.Crypto.Computational.Lattice.GapSVPHard
 public import CslibFrontier.Computability.Complexity.Classes.PolyBalanced
