@@ -258,10 +258,16 @@ structure ROMDraftServerState
   /-- Accepted public queries recorded in order. -/
   accepted : List (ROMConservationQuery Nullifier Context Commitment)
 
-private structure ROMDraftShadowState (Nullifier Context Commitment : Type) where
+/-- Shadow bookkeeping state maintained by `extractedDraftAdversaryOfROM` in lockstep with the
+public fields of `ROMDraftServerState` (`pending`, `consumed`, and `accepted`). -/
+structure ROMDraftShadowState (Nullifier Context Commitment : Type) where
+  /-- Agreed issuance tickets indexed by allocation order. -/
   pending : List (AgreedTicket Context)
+  /-- Ticket indices already redeemed by an accepted `.issue` call. -/
   consumed : List ℕ
+  /-- Accepted public queries recorded in order. -/
   accepted : List (ROMConservationQuery Nullifier Context Commitment)
+  deriving DecidableEq
 
 section DraftOracle
 
@@ -441,7 +447,9 @@ variable {d sdLen comLen rowLen : ℕ}
     (Fin d → BitString rowLen) → BitString rowLen → PreMsg → Chal → Bool)
   (bound : ℕ)
 
-private noncomputable def consDraftToExtractedInner (pk : PK) :
+/-- Stateful oracle handler implementing straight-line VOLEitH witness extraction for
+`extractedDraftAdversaryOfROM`. -/
+@[expose] noncomputable def consDraftToExtractedInner (pk : PK) :
     (q : ROMDraftQuery Nullifier Context Commitment d comLen rowLen Seed IV PreMsg IssueHint ⊕
       (LeafQuery d Seed IV ⊕
         FSQuery d comLen rowLen (ROMDraftStmt PK Nullifier Context Commitment) IV PreMsg)) →
@@ -514,7 +522,7 @@ private noncomputable def consDraftToExtractedInner (pk : PK) :
 draft-issuer adversary `A`: simulates `VOLEITHROSpec` locally, tracks agreed tickets/consumed
 indices/spent nullifiers in sync with `draftIssuerOracle`, and on valid VOLEitH verification
 extracts the witness without rewinding and forwards the reconstructed draft query. -/
-noncomputable def extractedDraftAdversaryOfROM
+@[expose] noncomputable def extractedDraftAdversaryOfROM
     (A : PK → ProbOracleComp (ROMDraftConservationSpec Nullifier Context Commitment
       d sdLen comLen rowLen PK Seed IV PreMsg Chal Sig IssueHint) Context) :
     DraftAdversary Nullifier Context Opening Commitment PK Sig IssueHint := fun pk =>

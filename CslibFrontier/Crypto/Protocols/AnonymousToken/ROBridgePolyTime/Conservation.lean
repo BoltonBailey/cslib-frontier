@@ -16,7 +16,6 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -1254,19 +1253,16 @@ theorem romUnextractedConservationWordGame_succProbability_le_negligible_add_of_
       hsigBound A hA
   have hcb := isCostBounded_romConsAdversaryToTypedBounded d sdLen comLen rowLen chalLen pkBound
     hm hleaf hfs
-  let numPoly : ℕ → ℕ := fun n =>
-    (Q_leaf n + m n * (2 ^ d - 1)) *
-      (Q_leaf n + m n * (2 ^ d - 1) + 2 ^ d * (Q_FS n + m n))
-  let comSlack : ℕ → ℝ≥0 := fun n => (numPoly n : ℝ≥0) / (2 : ℝ≥0) ^ comLen n
   have hExtNeg :
       Negligible (fun n => Game.succProbability
         (ProbComp.eval (Conservation.extractedConservationWordGame S H Aext n))) :=
     Conservation.negligible_extractedConservationWordGame S hS H hH hHCR Aext hAext
   refine ⟨fun n =>
       Game.succProbability (Conservation.extractedConservationWordGame S H Aext n).eval +
-        comSlack n,
-    by negligible [comSlack, numPoly], fun n => ?_⟩
+        voleithComSlack d comLen Q_leaf Q_FS m n,
+    hExtNeg.add_fun (negligible_voleithComSlack d hcomNeg hmPoly hQleafPoly hQFSPoly), fun n => ?_⟩
   refine succProbability_le_add_of_ennreal (PMF.apply_ne_top _ _) ?_
+  dsimp only [voleithComSlack]
   rw [← voleithKSBound_eq_slack_add d (comLen n) (Q_leaf n) (Q_FS n) (m n) (ε_rel n)]
   dsimp only [romUnextractedConservationWordGame, Conservation.extractedConservationWordGame]
   simp only [ProbComp.eval_bind, ProbComp.eval_pure]

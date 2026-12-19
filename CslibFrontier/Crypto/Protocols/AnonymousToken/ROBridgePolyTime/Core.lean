@@ -28,11 +28,13 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.C
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Algebra.BigOperators.Pi
@@ -1077,8 +1079,9 @@ private theorem eval_memoizeLeafWord_eq (d : ℕ) (sdLen comLen : ℕ → ℕ) (
     (q : Protocols.VOLE.LeafQuery d (List Bool) (List Bool)) (tr₁ : WordLeafTrace d) :
     PMF.map
         (fun x : (List Bool × List Bool) × WordLeafTrace d =>
-          (⟨BitString.ofList (sdLen n) x.1.1, BitString.ofList (comLen n) x.1.2⟩,
-            repWordLeafTrace d (sdLen n) (comLen n) x.2))
+          let (out, tr') := x
+          (⟨BitString.ofList (sdLen n) out.1, BitString.ofList (comLen n) out.2⟩,
+            repWordLeafTrace d (sdLen n) (comLen n) tr'))
         (memoizeLeafWord d sdLen comLen n q tr₁).eval =
       (Cslib.memoize (fun _ => ProbComp.uniform (Protocols.VOLE.LeafOutput (sdLen n) (comLen n))) q
         (repWordLeafTrace d (sdLen n) (comLen n) tr₁)).eval := by
@@ -1393,6 +1396,76 @@ theorem extractWitnessBitsFromTrace_eq {Wit : Type} (d : ℕ)
     exact BitString.ofList_ofFn _
 
 
+/-- Encoding of `WordVOLETraceState d` paired with an extra handler shadow state `σ`. -/
+abbrev encWordVOLEWithState (d : ℕ) {σ : Type} (encσ : σ ↪ List Bool) :
+    (WordVOLETraceState d × σ) ↪ List Bool :=
+  encProd (encWordVOLETraceState d) encσ
+
+/-- Shared word-level handler dispatching `.sign` to a caller-supplied signature branch on
+`WordVOLETraceState d × σ` and `.leaf` / `.fs` to `memoizeLeafWord` / `memoizeFSWord` while
+preserving the extra shadow state `σ`. -/
+noncomputable def romVOLEHandlerWordWith {σ : Type} (d : ℕ)
+    (sdLen comLen rowLen chalLen : ℕ → ℕ) (normStmt : List Bool → List Bool)
+    (signBranch : (ℕ × List Bool) → List Bool → WordVOLETraceState d × σ →
+      FunctionOracleComp Unit (List Bool × (WordVOLETraceState d × σ)))
+    (caller : ℕ × List Bool) (req : ROMWordOp × List Bool) (st : WordVOLETraceState d × σ) :
+    FunctionOracleComp Unit (List Bool × (WordVOLETraceState d × σ)) :=
+  let ((leafTr, fsTr), sh) := st
+  match req.1 with
+  | .sign => signBranch caller req.2 ((leafTr, fsTr), sh)
+  | .leaf => do
+      let outSt ← ProbOracleComp.sample
+        (memoizeLeafWord d sdLen comLen caller.1 ((wordLeafQueryDecoder d).decode req.2) leafTr)
+      pure (encProd encBits encBits outSt.1, ((outSt.2, fsTr), sh))
+  | .fs => do
+      let outSt ← ProbOracleComp.sample
+        (memoizeFSWord d comLen rowLen chalLen normStmt caller.1
+          (wordFSQueryDecoder.decode req.2) fsTr)
+      pure (outSt.1, ((leafTr, outSt.2), sh))
+
+private theorem isOraclePPTOn_romVOLEHandlerWordWith {σ : Type} {encσ : σ ↪ List Bool}
+    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+    (hsdLen : ComputableInPolyTime sdLen encUnary encUnary)
+    (hcomLen : ComputableInPolyTime comLen encUnary encUnary)
+    (hrowLen : ComputableInPolyTime rowLen encUnary encUnary)
+    (hchalLen : ComputableInPolyTime chalLen encUnary encUnary)
+    {normStmt : List Bool → List Bool}
+    (hnormStmt : ComputableInPolyTime normStmt encBits encBits)
+    {signBranch : (ℕ × List Bool) → List Bool → WordVOLETraceState d × σ →
+      FunctionOracleComp Unit (List Bool × (WordVOLETraceState d × σ))}
+    (hsign :
+      IsOraclePPTOn
+        (encProd encParamInput (encProd encBits (encWordVOLEWithState d encσ)))
+        (encProd encBits (encWordVOLEWithState d encσ))
+        fun ⟨caller, arg, st⟩ => signBranch caller arg st) :
+    IsOraclePPTOn
+      (Probability.encHandlerCall encParamInput encROMWordOp (encWordVOLEWithState d encσ))
+      (encProd encBits (encWordVOLEWithState d encσ))
+      fun ⟨caller, req, st⟩ =>
+        romVOLEHandlerWordWith d sdLen comLen rowLen chalLen normStmt signBranch
+          caller req st := by
+  have _ := isPPTOn_memoizeLeafWord d hsdLen hcomLen
+  have _ := isPPTOn_memoizeFSWord d hcomLen hrowLen hchalLen hnormStmt
+  refine (IsOraclePPTOn.finite_cases (tagEncoding := encROMWordOp)
+    (tag := fun x : (ℕ × List Bool) × (ROMWordOp × List Bool) × (WordVOLETraceState d × σ) =>
+      x.2.1.1)
+    (by realize_ppt)
+    (branch := fun choice x => match choice with
+      | .sign => signBranch x.1 x.2.1.2 x.2.2
+      | .leaf => do
+          let outSt ← ProbOracleComp.sample
+            (memoizeLeafWord d sdLen comLen x.1.1 ((wordLeafQueryDecoder d).decode x.2.1.2)
+              x.2.2.1.1)
+          pure (encProd encBits encBits outSt.1, ((outSt.2, x.2.2.1.2), x.2.2.2))
+      | .fs => do
+          let outSt ← ProbOracleComp.sample
+            (memoizeFSWord d comLen rowLen chalLen normStmt x.1.1
+              (wordFSQueryDecoder.decode x.2.1.2) x.2.2.1.2)
+          pure (outSt.1, ((x.2.2.1.1, outSt.2), x.2.2.2)))
+    fun choice => by cases choice <;> dsimp only <;> realize_ppt).congr fun x _ _ _ => by
+      rcases x with ⟨c, ⟨op, arg⟩, st⟩
+      cases op <;> rfl
+
 /-- Shared word-level handler dispatching `.sign` to a caller-supplied signature branch and
 `.leaf` / `.fs` to `memoizeLeafWord` / `memoizeFSWord` on `WordVOLETraceState d`. -/
 noncomputable def romVOLEHandlerWord (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
@@ -1542,6 +1615,211 @@ theorem isOraclePPT_run_romVOLEHandlerWord {β : Type} {encOut : β ↪ List Boo
           enc_len [encWordVOLETraceState, length_encProd, growth, fsGrowth])
   realize_ppt
 
+/-- Budget-indexed `IsOraclePPT` preservation for `romVOLEHandlerWordWith`: handles `.leaf` and
+`.fs` polynomial state growth and `WordTraceLenInv` preservation once for any extra shadow state
+`σ` and query-budgeted `ROMWordOp` adversary `A`. -/
+theorem isOraclePPT_run_romVOLEHandlerWordWith_of_budget {β σ : Type}
+    {encOut : β ↪ List Bool} {encσ : σ ↪ List Bool}
+    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ)
+    (hsdLen : ComputableInPolyTime sdLen encUnary encUnary)
+    (hcomLen : ComputableInPolyTime comLen encUnary encUnary)
+    (hrowLen : ComputableInPolyTime rowLen encUnary encUnary)
+    (hchalLen : ComputableInPolyTime chalLen encUnary encUnary)
+    {normStmt : List Bool → List Bool}
+    (hnormStmt : ComputableInPolyTime normStmt encBits encBits)
+    (hcanonIdem : ∀ w, normStmt (normStmt w) = normStmt w)
+    (initσ : σ)
+    {signBranch : (ℕ × List Bool) → List Bool → WordVOLETraceState d × σ →
+      FunctionOracleComp Unit (List Bool × (WordVOLETraceState d × σ))}
+    (hsign :
+      IsOraclePPTOn
+        (encProd encParamInput (encProd encBits (encWordVOLEWithState d encσ)))
+        (encProd encBits (encWordVOLEWithState d encσ))
+        fun ⟨caller, arg, st⟩ => signBranch caller arg st)
+    {A : ℕ → List Bool → Probability.FunctionOracleComp ROMWordOp β}
+    (hA : Probability.IsOraclePPT encOut A)
+    (budget : (ℕ × List Bool) → ℕ)
+    (hbudgetComp : ComputableInPolyTime budget encParamInput encUnary)
+    (hAqb : ∀ a, (A a.1 a.2).IsQueryBounded (budget a))
+    (hAql : ∀ a, (A a.1 a.2).QueriesSatisfy (fun q => q.2.length ≤ budget a))
+    (shInv : (ℕ × List Bool) → ℕ → σ → Prop)
+    (hshInit : ∀ a, shInv a 0 initσ)
+    (hshMono : ∀ a k s, shInv a k s → shInv a (k + 1) s)
+    (signGrowth : (ℕ × List Bool) → ℕ)
+    (hsignGrowthPoly : PolyBounded (fun a => (encParamInput a).length) signGrowth)
+    (hsignPreserve :
+      ∀ a k arg roSt sh, k < budget a → arg.length ≤ budget a →
+        WordTraceLenInv d sdLen comLen rowLen chalLen normStmt a.1 roSt → shInv a k sh →
+        ∀ out roSt' sh', (out, (roSt', sh')) ∈ OracleComp.support (signBranch a arg (roSt, sh)) →
+          (WordTraceLenInv d sdLen comLen rowLen chalLen normStmt a.1 roSt' ∧
+            shInv a (k + 1) sh') ∧
+          (encWordVOLEWithState d encσ (roSt', sh')).length ≤
+            (encWordVOLEWithState d encσ (roSt, sh)).length + signGrowth a) :
+    Probability.IsOraclePPT encOut (fun n inp =>
+      Prod.fst <$>
+        (OracleComp.interpret
+          (OracleComp.sumHandler (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+            (romVOLEHandlerWordWith d sdLen comLen rowLen chalLen normStmt signBranch (n, inp)))
+          (A n inp)).run (([], []), initσ)) := by
+  obtain ⟨sdC, sdD, hsdB⟩ := hsdLen.polyBounded_length.exists_le
+  obtain ⟨comC, comD, hcomB⟩ := hcomLen.polyBounded_length.exists_le
+  obtain ⟨chC, chD, hchB⟩ := hchalLen.polyBounded_length.exists_le
+  obtain ⟨lfC, lfD, hlfB⟩ :=
+    (wordLeafQueryDecoder d).computableInPolyTime.polyBounded_length.exists_le
+  obtain ⟨fsqC, fsqD, hfsqB⟩ := wordFSQueryDecoder.computableInPolyTime.polyBounded_length.exists_le
+  have hcanonFS : ComputableInPolyTime
+      (fun p : ℕ × WordFSQuery => canonicalizeFSQuery d (comLen p.1) (rowLen p.1) normStmt p.2)
+      (encProd encUnary encWordFSQuery) encWordFSQuery :=
+    computableInPolyTime_canonicalizeFSQuery (d := d) (by realize_ppt) (by realize_ppt)
+      hnormStmt (by realize_ppt)
+  obtain ⟨fsC, fsD, hfsB⟩ := hcanonFS.polyBounded_length.exists_le
+  let sdMax (a : ℕ × List Bool) : ℕ := sdC * ((encParamInput a).length + 1) ^ sdD
+  let comMax (a : ℕ × List Bool) : ℕ := comC * ((encParamInput a).length + 1) ^ comD
+  let chMax (a : ℕ × List Bool) : ℕ := chC * ((encParamInput a).length + 1) ^ chD
+  let lfMax (a : ℕ × List Bool) : ℕ := lfC * (budget a + 1) ^ lfD
+  let fsqMax (a : ℕ × List Bool) : ℕ := fsqC * (budget a + 1) ^ fsqD
+  let fsOutMax (a : ℕ × List Bool) : ℕ :=
+    fsC * (2 * (encParamInput a).length + fsqMax a + 2) ^ fsD
+  let leafStep (a : ℕ × List Bool) : ℕ :=
+    2 * (2 * (2 * lfMax a + 2 * (2 * sdMax a + 2 * comMax a + 2) + 2) + 1)
+  let fsStep (a : ℕ × List Bool) : ℕ := 2 * (2 * fsOutMax a + 2 * chMax a + 2) + 1
+  let growth (a : ℕ × List Bool) : ℕ := signGrowth a + 2 * (leafStep a + fsStep a)
+  have hbudgetPoly : PolyBounded (fun a => (encParamInput a).length) budget := by
+    simpa only [encUnary_apply, List.length_replicate] using hbudgetComp.polyBounded_length
+  have hHandler := isOraclePPTOn_romVOLEHandlerWordWith (encσ := encσ) d sdLen comLen rowLen
+    chalLen hsdLen hcomLen hrowLen hchalLen hnormStmt hsign
+  have hrun := hA.on.run_interpret_preprocess_open_of_budget (input := encParamInput)
+    (operationEncoding := encROMWordOp) (stateEncoding := encWordVOLEWithState d encσ)
+    (handler := romVOLEHandlerWordWith d sdLen comLen rowLen chalLen normStmt signBranch)
+    (prepare := id) (initial := fun _ => (([], []), initσ))
+    (budget := budget) (growth := growth) ComputableInPolyTime.id' hHandler
+    (ComputableInPolyTime.const (([], []), initσ)) hbudgetComp hAqb hAql
+    (fun a k st => WordTraceLenInv d sdLen comLen rowLen chalLen normStmt a.1 st.1 ∧ shInv a k st.2)
+    (fun a => ⟨by simp [WordTraceLenInv], hshInit a⟩)
+    (by
+      dsimp only [growth, leafStep, fsStep, fsOutMax, fsqMax, lfMax, chMax, comMax, sdMax]
+      growth_poly [hbudgetPoly, hsignGrowthPoly])
+    (fun a k ⟨op, arg⟩ ⟨roSt, sh⟩ hk harg ⟨hroInv, hsh⟩ res hres => by
+      dsimp only at harg hroInv hsh
+      have haLen : a.1 ≤ (encParamInput a).length := by
+        dsimp only [encParamInput]
+        enc_len [encUnary_apply]
+      cases op with
+      | sign =>
+        obtain ⟨hInv', hlen'⟩ :=
+          hsignPreserve a k arg roSt sh hk harg hroInv hsh res.1 res.2.1 res.2.2 hres
+        refine ⟨hInv', hlen'.trans ?_⟩
+        dsimp only [growth]
+        omega
+      | leaf =>
+        supp_cases hres [romVOLEHandlerWordWith, OracleComp.support, ProbOracleComp.support_sample]
+          with ⟨outSt, houtSt, rfl⟩
+        obtain ⟨hLeafInv', _, _, hLeafLen⟩ := memoizeLeafWord_support d sdLen comLen a.1
+          ((wordLeafQueryDecoder d).decode arg) roSt.1 hroInv.1 houtSt
+        have hsdA : sdLen a.1 ≤ sdMax a :=
+          (by simpa [encUnary_apply] using hsdB a.1 : sdLen a.1 ≤ _).trans (by
+            dsimp only [sdMax]
+            gcongr)
+        have hcomA : comLen a.1 ≤ comMax a :=
+          (by simpa [encUnary_apply] using hcomB a.1 : comLen a.1 ≤ _).trans (by
+            dsimp only [comMax]
+            gcongr)
+        have hlfA : (encWordLeafQuery d ((wordLeafQueryDecoder d).decode arg)).length ≤ lfMax a :=
+          (hlfB arg).trans (by
+            dsimp only [lfMax]
+            gcongr lfC * ?_ ^ lfD
+            enc_len [encBits_apply])
+        refine ⟨⟨⟨hLeafInv', hroInv.2⟩, hshMono a k sh hsh⟩, ?_⟩
+        dsimp only [encWordVOLEWithState, encWordVOLETraceState, growth, leafStep]
+        enc_len [length_encProd]
+      | fs =>
+        supp_cases hres [romVOLEHandlerWordWith, OracleComp.support, ProbOracleComp.support_sample]
+          with ⟨outSt, houtSt, rfl⟩
+        obtain ⟨hFSInv', _, hFSLen⟩ := memoizeFSWord_support d comLen rowLen chalLen normStmt
+          hcanonIdem a.1 (wordFSQueryDecoder.decode arg) roSt.2 hroInv.2 houtSt
+        have hchA : chalLen a.1 ≤ chMax a :=
+          (by simpa [encUnary_apply] using hchB a.1 : chalLen a.1 ≤ _).trans (by
+            dsimp only [chMax]
+            gcongr)
+        have hfsqA : (encWordFSQuery (wordFSQueryDecoder.decode arg)).length ≤ fsqMax a :=
+          (hfsqB arg).trans (by
+            dsimp only [fsqMax]
+            gcongr fsqC * ?_ ^ fsqD
+            enc_len [encBits_apply])
+        have hfsA : (encWordFSQuery (canonicalizeFSQuery d (comLen a.1) (rowLen a.1) normStmt
+            (wordFSQueryDecoder.decode arg))).length ≤ fsOutMax a :=
+          (hfsB (a.1, wordFSQueryDecoder.decode arg)).trans (by
+            dsimp only [fsOutMax]
+            gcongr fsC * ?_ ^ fsD
+            enc_len [encUnary_apply])
+        refine ⟨⟨⟨hroInv.1, hFSInv'⟩, hshMono a k sh hsh⟩, ?_⟩
+        dsimp only [encWordVOLEWithState, encWordVOLETraceState, growth, fsStep]
+        enc_len [length_encProd])
+  rw [IsOraclePPT]
+  realize_ppt
+
+private theorem romVOLEWord_leaf_step {Stmt : Type} {encStmt : Stmt ↪ List Bool}
+    (D : Decoder encStmt) (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ) (n : ℕ)
+    [BEq (Protocols.VOLE.FSQuery d (comLen n) (rowLen n) Stmt (List Bool) (List Bool))]
+    (arg : List Bool) (roSt : WordVOLETraceState d)
+    (hs : WordTraceLenInv d sdLen comLen rowLen chalLen (fun w => encStmt (D.decode w)) n roSt)
+    {β : Type} (f : List Bool →
+      Protocols.VOLE.VOLEITHTraceState d (sdLen n) (comLen n) (rowLen n)
+        Stmt (List Bool) (List Bool) (List Bool) (BitString (chalLen n)) → β) :
+    PMF.map (fun outSt =>
+        f (encProd encBits encBits outSt.1)
+          (repWordVOLETraceState d sdLen comLen rowLen chalLen D.decode n (outSt.2, roSt.2)))
+      (memoizeLeafWord d sdLen comLen n ((wordLeafQueryDecoder d).decode arg) roSt.1).eval =
+    PMF.map (fun outSt :
+          Protocols.VOLE.LeafOutput (sdLen n) (comLen n) ×
+            Protocols.VOLE.VOLEITHTraceState d (sdLen n) (comLen n) (rowLen n)
+              Stmt (List Bool) (List Bool) (List Bool) (BitString (chalLen n)) =>
+        f (encProd encBits encBits
+            (encBitString (sdLen n) outSt.1.seedOut, encBitString (comLen n) outSt.1.com))
+          outSt.2)
+      ((Protocols.VOLE.voleithMemoizeProg (Stmt := Stmt) (Chal := BitString (chalLen n))
+        (Sum.inl ((wordLeafQueryDecoder d).decode arg))).run
+        (repWordVOLETraceState d sdLen comLen rowLen chalLen D.decode n roSt)).eval := by
+  simp only [Protocols.VOLE.voleithMemoizeProg, StateT.run, OracleComp.sumHandler,
+    RandomOracle.zoomStateT, repWordVOLETraceState, ProbComp.eval_bind, ProbComp.eval_pure]
+  rw [← eval_memoizeLeafWord_eq d sdLen comLen n ((wordLeafQueryDecoder d).decode arg) roSt.1]
+  simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  refine PMF.bind_congr_on_support _ _ _ fun outSt houtSt => ?_
+  have hlen := memoizeLeafWord_support d sdLen comLen n
+    ((wordLeafQueryDecoder d).decode arg) roSt.1 hs.1 houtSt
+  simp only [encBitString_apply, BitString.ofFn_ofList hlen.2.1,
+    BitString.ofFn_ofList hlen.2.2.1]
+
+private theorem romVOLEWord_fs_step {Stmt : Type} {encStmt : Stmt ↪ List Bool}
+    (D : Decoder encStmt) (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ) (n : ℕ)
+    [BEq (Protocols.VOLE.FSQuery d (comLen n) (rowLen n) Stmt (List Bool) (List Bool))]
+    [LawfulBEq (Protocols.VOLE.FSQuery d (comLen n) (rowLen n) Stmt (List Bool) (List Bool))]
+    (arg : List Bool) (roSt : WordVOLETraceState d)
+    (hs : WordTraceLenInv d sdLen comLen rowLen chalLen (fun w => encStmt (D.decode w)) n roSt)
+    {β : Type} (f : List Bool →
+      Protocols.VOLE.VOLEITHTraceState d (sdLen n) (comLen n) (rowLen n)
+        Stmt (List Bool) (List Bool) (List Bool) (BitString (chalLen n)) → β) :
+    PMF.map (fun outSt =>
+        f outSt.1
+          (repWordVOLETraceState d sdLen comLen rowLen chalLen D.decode n (roSt.1, outSt.2)))
+      (memoizeFSWord d comLen rowLen chalLen (fun w => encStmt (D.decode w)) n
+        (wordFSQueryDecoder.decode arg) roSt.2).eval =
+    PMF.map (fun outSt => f (encBitString (chalLen n) outSt.1) outSt.2)
+      ((Protocols.VOLE.voleithMemoizeProg (Stmt := Stmt) (Chal := BitString (chalLen n))
+        (Sum.inr (wordFSQueryToTyped d (comLen n) (rowLen n) D.decode
+          (wordFSQueryDecoder.decode arg)))).run
+        (repWordVOLETraceState d sdLen comLen rowLen chalLen D.decode n roSt)).eval := by
+  simp only [Protocols.VOLE.voleithMemoizeProg, StateT.run, OracleComp.sumHandler,
+    RandomOracle.zoomStateT, repWordVOLETraceState, ProbComp.eval_bind, ProbComp.eval_pure]
+  rw [← eval_memoizeFSWord_eq D d comLen rowLen chalLen n
+    (wordFSQueryDecoder.decode arg) roSt.2 fun q0 d0 hmem => (hs.2 q0 d0 hmem).1]
+  simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+  refine PMF.bind_congr_on_support _ _ _ fun outSt houtSt => ?_
+  have hlen := memoizeFSWord_support d comLen rowLen chalLen
+    (fun w => encStmt (D.decode w)) (fun w => congrArg encStmt (D.decode_enc _))
+    n (wordFSQueryDecoder.decode arg) roSt.2 hs.2 houtSt
+  simp only [encBitString_apply, BitString.ofFn_ofList hlen.2.1]
+
 /-- Shared word-to-typed bisimulation over `WordVOLETraceState d × State`: reduces `runWith`
 equivalence between any word-level handler `lhsHandler` and typed handler `rhsHandler` to their
 `.sign` branches whenever `.leaf` and `.fs` implement `memoizeLeafWord`/`memoizeFSWord` on the
@@ -1621,32 +1899,116 @@ theorem runWith_romVOLEWord_bisim
       | sign => exact hSignSim arg roSt st hs
       | leaf =>
         rw [hLeafLhs, hLeafRhs]
-        simp only [Protocols.VOLE.voleithMemoizeProg, StateT.run, OracleComp.sumHandler,
-          RandomOracle.zoomStateT, represent, repWordVOLETraceState, ProbComp.eval_bind,
-          ProbComp.eval_pure]
-        rw [← eval_memoizeLeafWord_eq d sdLen comLen n ((wordLeafQueryDecoder d).decode arg) roSt.1]
-        simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-        refine PMF.bind_congr_on_support _ _ _ fun outSt houtSt => ?_
-        have hlen := memoizeLeafWord_support d sdLen comLen n
-          ((wordLeafQueryDecoder d).decode arg) roSt.1 hs.1 houtSt
-        simp only [encBitString_apply, BitString.ofFn_ofList hlen.2.1,
-          BitString.ofFn_ofList hlen.2.2.1]
+        simpa only [represent, PMF.map_comp, Function.comp_def, Prod.map, id_eq] using
+          romVOLEWord_leaf_step D d sdLen comLen rowLen chalLen n arg roSt hs
+            (fun y ro' => (y, ro', st))
       | fs =>
         rw [hFsLhs, hFsRhs]
-        simp only [Protocols.VOLE.voleithMemoizeProg, StateT.run, OracleComp.sumHandler,
-          RandomOracle.zoomStateT, represent, repWordVOLETraceState, ProbComp.eval_bind,
-          ProbComp.eval_pure]
-        rw [← eval_memoizeFSWord_eq D d comLen rowLen chalLen n
-          (wordFSQueryDecoder.decode arg) roSt.2 fun q0 d0 hmem => (hs.2 q0 d0 hmem).1]
-        simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-        refine PMF.bind_congr_on_support _ _ _ fun outSt houtSt => ?_
-        have hlen := memoizeFSWord_support d comLen rowLen chalLen
-          (fun w => encStmt (D.decode w)) (fun w => congrArg encStmt (D.decode_enc _))
-          n (wordFSQueryDecoder.decode arg) roSt.2 hs.2 houtSt
-        simp only [encBitString_apply, BitString.ofFn_ofList hlen.2.1])
+        simpa only [represent, PMF.map_comp, Function.comp_def, Prod.map, id_eq] using
+          romVOLEWord_fs_step D d sdLen comLen rowLen chalLen n arg roSt hs
+            (fun y ro' => (y, ro', st)))
     prog (([], []), s0) (by simp [inv, WordTraceLenInv])
   have hRep0 : represent (([], []), s0) = (([], []), s0) := by
     simp [represent, repWordVOLETraceState, repWordLeafTrace, repWordFSTrace]
+  rwa [hRep0] at hBisim
+
+/-- Budget- and query-length-indexed word-to-typed bisimulation over
+`(WordVOLETraceState d × σ) × State`: handles `.leaf` and `.fs` once for any shadow state `σ` and
+budget-invariant external oracle state `State`. -/
+theorem runWith_romVOLEWord_bisim_of_budget
+    {Stmt σ State α : Type} {encStmt : Stmt ↪ List Bool} (D : Decoder encStmt)
+    (d : ℕ) (sdLen comLen rowLen chalLen : ℕ → ℕ) (n Q : ℕ)
+    [BEq (Protocols.VOLE.FSQuery d (comLen n) (rowLen n) Stmt (List Bool) (List Bool))]
+    [LawfulBEq (Protocols.VOLE.FSQuery d (comLen n) (rowLen n) Stmt (List Bool) (List Bool))]
+    (lhsHandler :
+      ROMWordOp × List Bool → StateT ((WordVOLETraceState d × σ) × State) PMF (List Bool))
+    (rhsHandler :
+      ROMWordOp × List Bool →
+        StateT ((Protocols.VOLE.VOLEITHTraceState d (sdLen n) (comLen n) (rowLen n)
+          Stmt (List Bool) (List Bool) (List Bool) (BitString (chalLen n)) × σ) × State)
+          PMF (List Bool))
+    (extInv : ℕ → State → Prop) (hExtMono : ∀ k s, extInv k s → extInv (k + 1) s)
+    (hSign : ∀ k arg roSt sh st, k < Q → arg.length ≤ Q →
+      WordTraceLenInv d sdLen comLen rowLen chalLen (fun w => encStmt (D.decode w)) n roSt →
+      extInv k st →
+      PMF.map (Prod.map id
+          (Prod.map (Prod.map (repWordVOLETraceState d sdLen comLen rowLen chalLen D.decode n) id)
+            id))
+        (lhsHandler (.sign, arg) ((roSt, sh), st)) =
+      rhsHandler (.sign, arg)
+        ((repWordVOLETraceState d sdLen comLen rowLen chalLen D.decode n roSt, sh), st) ∧
+      ∀ a roSt' sh' s', (a, (roSt', sh'), s') ∈ (lhsHandler (.sign, arg) ((roSt, sh), st)).support →
+        WordTraceLenInv d sdLen comLen rowLen chalLen (fun w => encStmt (D.decode w)) n roSt' ∧
+          extInv (k + 1) s')
+    (hLeafLhs : ∀ arg roSt sh st,
+      lhsHandler (.leaf, arg) ((roSt, sh), st) =
+      PMF.map (fun outSt => (encProd encBits encBits outSt.1, (((outSt.2, roSt.2), sh), st)))
+        (memoizeLeafWord d sdLen comLen n ((wordLeafQueryDecoder d).decode arg) roSt.1).eval)
+    (hFsLhs : ∀ arg roSt sh st,
+      lhsHandler (.fs, arg) ((roSt, sh), st) =
+      PMF.map (fun outSt => (outSt.1, (((roSt.1, outSt.2), sh), st)))
+        (memoizeFSWord d comLen rowLen chalLen (fun w => encStmt (D.decode w)) n
+          (wordFSQueryDecoder.decode arg) roSt.2).eval)
+    (hLeafRhs : ∀ arg roSt sh st,
+      rhsHandler (.leaf, arg) ((roSt, sh), st) =
+      PMF.map (fun outSt =>
+        (encProd encBits encBits
+          (encBitString (sdLen n) outSt.1.seedOut, encBitString (comLen n) outSt.1.com),
+          ((outSt.2, sh), st)))
+        ((Protocols.VOLE.voleithMemoizeProg (Stmt := Stmt) (Chal := BitString (chalLen n))
+          (Sum.inl ((wordLeafQueryDecoder d).decode arg))).run roSt).eval)
+    (hFsRhs : ∀ arg roSt sh st,
+      rhsHandler (.fs, arg) ((roSt, sh), st) =
+      PMF.map (fun outSt => (encBitString (chalLen n) outSt.1, ((outSt.2, sh), st)))
+        ((Protocols.VOLE.voleithMemoizeProg (Stmt := Stmt) (Chal := BitString (chalLen n))
+          (Sum.inr (wordFSQueryToTyped d (comLen n) (rowLen n) D.decode
+            (wordFSQueryDecoder.decode arg)))).run roSt).eval)
+    {prog : FunctionOracleComp ROMWordOp α}
+    (hqb : prog.IsQueryBounded Q)
+    (hql : prog.QueriesSatisfy (fun q => q.2.length ≤ Q))
+    (sh0 : σ) (s0 : State) (hs0 : extInv 0 s0) :
+    PMF.map (Prod.map id
+        (Prod.map (Prod.map (repWordVOLETraceState d sdLen comLen rowLen chalLen D.decode n) id)
+          id))
+      (ProbOracleComp.runWith lhsHandler prog ((([], []), sh0), s0)) =
+    ProbOracleComp.runWith rhsHandler prog ((([], []), sh0), s0) := by
+  let rep := fun s : (WordVOLETraceState d × σ) × State =>
+    ((repWordVOLETraceState d sdLen comLen rowLen chalLen D.decode n s.1.1, s.1.2), s.2)
+  have hBisim := ProbOracleComp.runWith_map_state_of_budget_invariant lhsHandler rhsHandler rep
+    (fun k s => WordTraceLenInv d sdLen comLen rowLen chalLen (fun w => encStmt (D.decode w)) n
+      s.1.1 ∧ extInv k s.2)
+    (fun q => q.2.length ≤ Q) Q
+    (fun k ⟨op, arg⟩ ⟨⟨roSt, sh⟩, st⟩ hk harg ⟨hroInv, hstInv⟩ => by
+      cases op with
+      | sign =>
+        obtain ⟨hEq, hSup⟩ := hSign k arg roSt sh st hk harg hroInv hstInv
+        exact ⟨hEq, fun a ⟨⟨roSt', sh'⟩, s'⟩ ha => hSup a roSt' sh' s' ha⟩
+      | leaf =>
+        rw [hLeafLhs, hLeafRhs]
+        refine ⟨?_, fun a s' ha => ?_⟩
+        · simpa only [rep, PMF.map_comp, Function.comp_def, Prod.map, id_eq] using
+            romVOLEWord_leaf_step D d sdLen comLen rowLen chalLen n arg roSt hroInv
+              (fun y ro' => (y, (ro', sh), st))
+        · supp_cases ha with ⟨outSt, houtSt, h1⟩
+          rcases h1 with ⟨rfl, rfl⟩
+          exact ⟨⟨(memoizeLeafWord_support d sdLen comLen n
+            ((wordLeafQueryDecoder d).decode arg) roSt.1 hroInv.1 houtSt).1, hroInv.2⟩,
+            hExtMono k st hstInv⟩
+      | fs =>
+        rw [hFsLhs, hFsRhs]
+        refine ⟨?_, fun a s' ha => ?_⟩
+        · simpa only [rep, PMF.map_comp, Function.comp_def, Prod.map, id_eq] using
+            romVOLEWord_fs_step D d sdLen comLen rowLen chalLen n arg roSt hroInv
+              (fun y ro' => (y, (ro', sh), st))
+        · supp_cases ha with ⟨outSt, houtSt, h1⟩
+          rcases h1 with ⟨rfl, rfl⟩
+          exact ⟨⟨hroInv.1, (memoizeFSWord_support d comLen rowLen chalLen
+            (fun w => encStmt (D.decode w)) (fun w => congrArg encStmt (D.decode_enc _))
+            n (wordFSQueryDecoder.decode arg) roSt.2 hroInv.2 houtSt).1⟩,
+            hExtMono k st hstInv⟩)
+    hqb hql (k := 0) (by omega) (s := ((([], []), sh0), s0)) ⟨by simp [WordTraceLenInv], hs0⟩
+  have hRep0 : rep ((([], []), sh0), s0) = ((([], []), sh0), s0) := by
+    simp [rep, repWordVOLETraceState, repWordLeafTrace, repWordFSTrace]
   rwa [hRep0] at hBisim
 
 /-- Evaluation of `runWith` over the `.leaf` channel of `romVOLEHandlerWord` delegates directly to
@@ -1765,6 +2127,25 @@ theorem accept_le_of_soundnessError {d rowLen : ℕ} {Stmt PreMsg Chal Wit : Typ
     _ ≤ ∑ _i : Fin (2 ^ d), (ε : ℝ≥0∞) :=
         Finset.sum_le_sum fun i _ => hSound stmt (rows' i) dCorr preMsg (hu i ▸ hy)
     _ = (2 ^ d : ℝ≥0∞) * (ε : ℝ≥0∞) := by simp
+
+/-- Commitment-collision / Fiat–Shamir binding slack term in `voleithKSBound`. -/
+noncomputable def voleithComSlack (d : ℕ) (comLen Q_leaf Q_FS m : ℕ → ℕ) (n : ℕ) : ℝ≥0 :=
+  (((Q_leaf n + m n * (2 ^ d - 1)) *
+    ((Q_leaf n + m n * (2 ^ d - 1)) + 2 ^ d * (Q_FS n + m n)) : ℕ) : ℝ≥0) /
+    (2 : ℝ≥0) ^ comLen n
+
+/-- The commitment-collision slack `voleithComSlack` is negligible whenever `m`, `Q_leaf`, and
+`Q_FS` are polynomially bounded and `fun n => (2 ^ comLen n)⁻¹` is negligible. -/
+theorem negligible_voleithComSlack (d : ℕ) {comLen Q_leaf Q_FS m : ℕ → ℕ}
+    (hcomNeg : Negligible fun n => (2 ^ comLen n)⁻¹)
+    (hmPoly : PolynomiallyBounded m) (hQleafPoly : PolynomiallyBounded Q_leaf)
+    (hQFSPoly : PolynomiallyBounded Q_FS) :
+    Negligible (voleithComSlack d comLen Q_leaf Q_FS m) := by
+  let numPoly : ℕ → ℕ := fun n =>
+    (Q_leaf n + m n * (2 ^ d - 1)) *
+      (Q_leaf n + m n * (2 ^ d - 1) + 2 ^ d * (Q_FS n + m n))
+  change Negligible fun n => (numPoly n : ℝ≥0) / (2 : ℝ≥0) ^ comLen n
+  negligible [numPoly]
 
 /-- Decompose `voleithKSBound d comLen (Q_leaf + m * (2 ^ d - 1)) (Q_FS + m) ε` into its
 commitment-collision/FS-binding polynomial-over-`2^comLen` slack and `(Q_FS + m) * ε`. -/

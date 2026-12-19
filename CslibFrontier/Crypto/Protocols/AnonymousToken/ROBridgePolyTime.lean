@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Core
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Token
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Conservation
+public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Draft
 
 /-!
 # Polynomial-time reduction witnesses for straight-line VOLEitH ROM bridges
@@ -32,4 +33,8 @@ VOLE-ACT security theorems; multi-repetition soundness remains open under #7068)
   extraction for `AnonymousToken.Conservation` (`extractedAdversaryWordOfROM`,
   `isOraclePPT_extractedAdversaryWordOfROM`,
   `romUnextractedConservationWordGame_succProbability_le_negligible_add_of_soundnessError`).
+* `Cslib.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Draft`: strict oracle-PPT extraction
+  for `AnonymousToken.DraftROBridge` (`extractedDraftAdversaryWordOfROM`,
+  `isOraclePPT_extractedDraftAdversaryWordOfROM`,
+  `romUnextractedDraftConservationWordGame_succProbability_le_negligible_add_of_soundnessError`).
 -/

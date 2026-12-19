@@ -262,6 +262,23 @@ def acceptDraftIssue [DecidableEq Commitment]
       else
         none
 
+/-- An accepted draft issue request corresponds to a pending agreed ticket whose commitment
+matches `req.commitment`, forwarding the assembled `Conservation.Request.issue`. -/
+theorem exists_of_acceptDraftIssue_eq_some [DecidableEq Commitment]
+    {com : Nullifier → Context → ℕ → Opening → Commitment} {bound : ℕ}
+    {req : DraftIssueRequest Nullifier Opening Commitment}
+    {st : IssuerState Nullifier Context Opening Commitment Sig PolicyState}
+    {creq : Conservation.Request Nullifier Context Opening Commitment Sig}
+    (hacc : acceptDraftIssue com bound req st = some creq) :
+    ∃ agreed ∈ st.pending,
+      com req.nullifier agreed.ctx agreed.amount req.opening = req.commitment ∧
+      creq = .issue ⟨agreed.ctx, agreed.amount, req.commitment, req.nullifier, req.opening⟩ := by
+  simp only [acceptDraftIssue] at hacc
+  rcases hlkp : st.pending[req.ticket]? with _ | agreed <;> simp only [hlkp] at hacc
+  · nomatch hacc
+  · split_ifs at hacc with hcond
+    exact ⟨agreed, List.mem_of_getElem? hlkp, hcond.2.2.2, (Option.some.inj hacc).symm⟩
+
 /-- Pre-refund validity check for `.spend`, called by `draftIssuerOracle` and `bridgeAdversary`
 (via internal `bridgeHandler`) before `policy.chooseRefund`: enforces `(V4)` `< bound` on
 `d, t, x, t'`, `(V1)`–`(V3)`, and spent-nullifier uniqueness against `st.accepted`. -/

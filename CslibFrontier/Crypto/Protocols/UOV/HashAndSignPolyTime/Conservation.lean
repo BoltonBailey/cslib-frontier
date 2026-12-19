@@ -1511,7 +1511,8 @@ private theorem romSignature_query_pure_support {Q D Out : Type} [DecidableEq Q]
   rcases h with ⟨⟨y, _⟩, _, rfl, _⟩
   exact ⟨y, rfl⟩
 
-private theorem exists_wordDetScheme_sigBound (sys : WordTrapdoorPreimageSystem) :
+/-- Extract a polynomial-time signature length bound `sigBound` for `wordDetScheme sys`. -/
+theorem exists_wordDetScheme_sigBound (sys : WordTrapdoorPreimageSystem) :
     ∃ sigBound : ℕ → ℕ → ℕ,
       ComputableInPolyTime (fun p : ℕ × ℕ => sigBound p.1 p.2)
         AnonymousToken.encNatPair encUnary ∧
@@ -1532,7 +1533,9 @@ private theorem exists_wordDetScheme_sigBound (sys : WordTrapdoorPreimageSystem)
   simpa only [encBitString_apply, BitString.ofList_ofFn] using
     wordInvTable_support_length_le sys hoptLe hkeysSupp htblSupp y
 
-private theorem exists_wordSaltedScheme_sigBound (sys : WordTrapdoorPreimageSystem)
+/-- Extract a polynomial-time signature length bound `sigBound` for
+`wordSaltedScheme sys saltLen`. -/
+theorem exists_wordSaltedScheme_sigBound (sys : WordTrapdoorPreimageSystem)
     {saltLen : ℕ → ℕ} (hsalt : ComputableInPolyTime saltLen encUnary encUnary) :
     ∃ sigBound : ℕ → ℕ → ℕ,
       ComputableInPolyTime (fun p : ℕ × ℕ => sigBound p.1 p.2)
