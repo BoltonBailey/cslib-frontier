@@ -1666,6 +1666,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.Ba
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.LinearCode
 public import CslibFrontier.Foundations.Combinatorics.Expander.MatchingPaths
 public import CslibFrontier.Computability.Probabilistic.Sampling.SubsetUnranking
+public import CslibFrontier.Foundations.NumberTheory.ZetaFiniteOrder
 public import CslibFrontier.Computability.BranchingProgram.ForbesKelleyPRG.Generator
 public import CslibFrontier.Probability.KLocality.Blocks
 public import CslibFrontier.Algorithms.Lean.EditDistance.Hirschberg
