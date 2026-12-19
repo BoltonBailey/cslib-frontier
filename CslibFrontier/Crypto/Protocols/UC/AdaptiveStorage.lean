@@ -54,8 +54,9 @@ worktapes from [Canetti2020] §7.1.1:
 * `Cslib.Crypto.Protocols.UC.PartyActivationRecord`, `WriteOnceState`, `WriteOnceView`,
   `firstLoggedCoin`, `AdaptiveProtocol.withWriteOnce`: write-once per-party tape, coin extraction,
   and coin-exposure protocol wrapper.
-* `Cslib.Crypto.Protocols.UC.WriteOnceState.TapePrefix`, `WriteOnceRouterRel`: per-party prefix
-  ordering on tapes and router state projection relation.
+* `Cslib.Crypto.Protocols.UC.WriteOnceState.TapePrefix`, `WriteOnceRouterRel`, `RouterSim`,
+  `CorruptSim`: per-party prefix ordering on tapes, router state projection relation, and
+  router/corruption simulation interfaces for `mapNetRAdversary`.
 * `Cslib.Crypto.Protocols.UC.mapNetRAdversary`, `projectWriteOnceReport`, `projectWriteOnceNetR`,
   `projectWriteOnceProgram`, `dropWriteOnceTapeReport`, `dropWriteOnceTapeNetR`,
   `liftWriteOnceErasingReport`, `liftWriteOnceErasingNetR`: adversary and program wrappers
@@ -72,11 +73,12 @@ worktapes from [Canetti2020] §7.1.1:
   per-party write-once tapes across party calls, network calls, corruptions, and router runs.
 * `Cslib.Crypto.Protocols.UC.AdaptiveProtocol.PolyBounded.withWriteOnce`,
   `mapNetRAdversary_machine_isBounded`, `AdaptiveAdversary.PolyBounded.mapNetR`,
-  `mapNetRAdversary_comp`,
+  `mapNetRAdversary_comp`, `runFrom_adaptiveExecMachine_mapNetR`,
   `runFrom_adaptiveRouter_withWriteOnce_noCorrupt`, `adaptiveExec_withWriteOnce_project`,
-  `adaptiveExec_withWriteOnce_erasing`, `adaptiveExec_withWriteOnce_erasing_eq`: call-budget
-  preservation, compositionality, and exact execution equivalence under honest/uncorrupted runs,
-  report projection, erasure, and `.erasing` lifting.
+  `adaptiveExec_withWriteOnce_erasing`, `adaptiveExec_withWriteOnce_erasing_eq`,
+  `adaptiveEmulatesWithin_of_exec_mapNetR`, `adaptiveEmulates_of_exec_mapNetR`: call-budget
+  preservation, compositionality, router simulation intertwining, and exact execution equivalence
+  under honest/uncorrupted runs, report projection, erasure, and `.erasing` lifting.
 * `Cslib.Crypto.Protocols.UC.AdaptiveEmulatesWithin.of_writeOnce`,
   `AdaptiveEmulates.of_writeOnce`, `AdaptiveEmulatesWithin.erasing_of_writeOnce`,
   `AdaptiveEmulates.erasing_of_writeOnce`, `AdaptiveEmulatesWithin.withWriteOnce_erasing_iff`,
@@ -603,7 +605,7 @@ private theorem liftAdaptiveNet_mapNetR
 state relation `R` and a network reply map `ρ`: related states have equal corrupted sets, inner
 activations from related states give equal results and related snapshot-recorded states, and `ρ`
 fixes party and network replies. -/
-private structure RouterSim (P₁ : AdaptiveProtocol n In Out NetQ NetR View₁)
+structure RouterSim (P₁ : AdaptiveProtocol n In Out NetQ NetR View₁)
     (P₂ : AdaptiveProtocol n In Out NetQ NetR View₂) (κ : ℕ)
     (ρ : AdaptiveNetR Out NetR View₁ → AdaptiveNetR Out NetR View₂)
     (R : AdaptiveRouterState (P₁.machine κ).State View₁ n →
@@ -629,7 +631,7 @@ private structure RouterSim (P₁ : AdaptiveProtocol n In Out NetQ NetR View₁)
 /-- Compatibility of the `.corrupt` handling of the routers of `P₁` and `P₂` under `R` and `ρ`:
 `ρ` fixes the empty report and maps corruption reports of related states to each other, and
 corrupting a party preserves `R`. -/
-private structure CorruptSim (P₁ : AdaptiveProtocol n In Out NetQ NetR View₁)
+structure CorruptSim (P₁ : AdaptiveProtocol n In Out NetQ NetR View₁)
     (P₂ : AdaptiveProtocol n In Out NetQ NetR View₂) (κ : ℕ)
     (ρ : AdaptiveNetR Out NetR View₁ → AdaptiveNetR Out NetR View₂)
     (R : AdaptiveRouterState (P₁.machine κ).State View₁ n →
@@ -711,7 +713,10 @@ private theorem RouterSim.net_step {β : Type} (hsim : RouterSim P₁ P₂ κ ρ
       (fun p => k₂ (AdaptiveNetR.net p.fst, p.snd)) hR fun r rs₁' rs₂' hR' => by
         rw [Prod.map, hsim.net_eq]; exact hcont _ _ _ hR'
 
-private theorem runFrom_adaptiveExecMachine_mapNetR {α : Type} (mode : CorruptionMode)
+/-- Intertwining execution equivalence for `adaptiveExecMachine` under `mapNetRAdversary ρ`:
+given `RouterSim` and `CorruptSim` relating `P₁` and `P₂` via `R` and `ρ`, running any program
+from related router states produces identical `ProbOracleComp` computations. -/
+theorem runFrom_adaptiveExecMachine_mapNetR {α : Type} (mode : CorruptionMode)
     (hsim : RouterSim P₁ P₂ κ ρ R) (hcor : CorruptSim P₁ P₂ κ ρ R)
     (A : AdaptiveAdversary n In Out NetQ NetR View₂ AdvQ AdvR)
     (program : ProbOracleComp (adaptiveExecSpec n In Out AdvQ AdvR) α)
@@ -930,7 +935,9 @@ theorem adaptiveExec_withWriteOnce_erasing_eq (mode : CorruptionMode)
   exact adaptiveExec_withWriteOnce_project mode P .nonErasing (fun _ => rfl)
     (mapNetRAdversary liftWriteOnceErasingNetR A) Z κ z
 
-private theorem adaptiveEmulatesWithin_of_exec_mapNetR {mode : CorruptionMode}
+/-- Transfer concrete adaptive emulation from `P₁` to `P₂` whenever adapting adversaries via
+`mapNetRAdversary f` reproduces `adaptiveExec mode P₂ A` identically. -/
+theorem adaptiveEmulatesWithin_of_exec_mapNetR {mode : CorruptionMode}
     {P₁ : AdaptiveProtocol n In Out NetQ NetR View₁}
     {P₂ : AdaptiveProtocol n In Out NetQ NetR View₂}
     {Q : AdaptiveProtocol n In Out NetQ₂ NetR₂ View₃}
@@ -948,7 +955,9 @@ private theorem adaptiveEmulatesWithin_of_exec_mapNetR {mode : CorruptionMode}
   rw [adaptiveAdvantage, ← hexec AdvQ AdvR A Z κ z, ← adaptiveAdvantage]
   exact hadv Z pZ hZ κ z
 
-private theorem adaptiveEmulates_of_exec_mapNetR {mode : CorruptionMode}
+/-- Transfer asymptotic adaptive emulation from `P₁` to `P₂` whenever adapting adversaries via
+`mapNetRAdversary f` reproduces `adaptiveExec mode P₂ A` identically. -/
+theorem adaptiveEmulates_of_exec_mapNetR {mode : CorruptionMode}
     {P₁ : AdaptiveProtocol n In Out NetQ NetR View₁}
     {P₂ : AdaptiveProtocol n In Out NetQ NetR View₂}
     {Q : AdaptiveProtocol n In Out NetQ₂ NetR₂ View₃}

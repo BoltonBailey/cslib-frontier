@@ -9332,6 +9332,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ShiftedPartial.Kaya
 public import CslibFrontier.Foundations.FieldTheory.AbelRuffiniGaloisSolvabilityKummerAndArtinSchreier
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Interactive.Concrete
 public import CslibFrontier.Algorithms.LinearAlgebra.MarginCertificate
+public import CslibFrontier.Crypto.Protocols.UC.DistributedWriteOnce
 public import CslibFrontier.Probability.PMF.Variance
 public import CslibFrontier.Computability.WordRAM.Multiword.Exact.ShiftLeft
 public import CslibFrontier.Crypto.Primitives.LanguageTheoretic.MorphismCode

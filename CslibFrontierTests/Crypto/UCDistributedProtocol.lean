@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.DistributedConcrete
+import CslibFrontier.Crypto.Protocols.UC.DistributedWriteOnce
 import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
 import CslibFrontier.Crypto.Protocols.UC.Norm
@@ -2159,3 +2160,485 @@ example (κ : ℕ) :
 end CslibFrontierTests.Crypto.ConcreteUcLinking
 
 end
+
+/-!
+## Per-party write-once activation histories (`DistributedWriteOnce`)
+
+External `module`-client witnesses for `CslibFrontier.Crypto.Protocols.UC.DistributedWriteOnce`:
+
+1. **Boundary and tight heterogeneous budgets:** `0`-party / `0`-call protocol (`n = 0`, `p = 0`)
+   and tight heterogeneous `1 < 2` bound on `P_msg` (`toWriteOnceAdaptive_isBounded`,
+   `toWriteOnceAdaptive_polyBounded`, `withInitRecord_polyBounded`), plus `recordInitCoins`
+   sequencing (`recordInitCoins_pure`, `recordInitCoins_unifFin`, `recordInitCoins_bind`,
+   `fst_map_recordInitCoins`, `isQueryBounded_recordInitCoins`).
+2. **Per-party `initParty` coin capture and erasure resistance:**
+   `mem_support_toWriteOnceAdaptive_init_iff` and a concrete protocol whose `onCorrupt` erases
+   local state while `toWriteOnceAdaptive .nonErasing` preserves `initRecord` (`initState` and
+   `initCoins`) and `toWriteOnceAdaptive .erasing` hides it.
+3. **Concrete separation vs `DistributedProtocol.toAdaptive .nonErasing`:** under
+   `toAdaptive .nonErasing`, activating party `1` and querying `.net` changes party `0`'s
+   corruption report history length (`1 ≠ 3`, leaking cross-party/network activation count),
+   whereas under `toWriteOnceAdaptive .nonErasing`, party `0`'s full `CorruptionReport` (`current`,
+   `initRecord`, `tape = some []`, `history = none`) is strictly invariant while party `0`'s own
+   activations append to `tapes 0` only (`mem_support_toWriteOnceAdaptive_handle_input`,
+   `mem_support_toWriteOnceAdaptive_handle_net`,
+   `adaptiveRouter_toWriteOnceAdaptive_monotone`,
+   `adaptiveRouter_toWriteOnceAdaptive_party_eq`).
+4. **Execution equivalence, static compatibility, and emulation bridges:** exercises
+   `projectDistributedWriteOnceNetR`, `dropDistributedWriteOnceNetR`,
+   `liftDistributedWriteOnceErasingNetR`, `adaptiveExec_toWriteOnceAdaptive_project`,
+   `adaptiveExec_toWriteOnceAdaptive_erasing`, `adaptiveExec_toWriteOnceAdaptive_erasing_eq`,
+   `exec_toWriteOnceAdaptive_toStatic`, `exec_toWriteOnceAdaptive_toStatic_of_onCorrupt_eq`,
+   `AdaptiveEmulatesWithin.of_distributedWriteOnce`, `AdaptiveEmulates.of_distributedWriteOnce`,
+   `AdaptiveEmulatesWithin.toWriteOnceAdaptive_erasing_iff`, and
+   `AdaptiveEmulates.toWriteOnceAdaptive_erasing_iff`.
+-/
+
+namespace CslibFrontierTests.Crypto.UCDistributedWriteOnce
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC
+open CslibFrontierTests.Crypto.UCDistributedProtocol (MsgIn P_msg P_msg_polyBounded P_corruptMark)
+
+private def zeroPartyProto : DistributedProtocol 0 Unit Unit Unit Unit where
+  PartyState := Unit
+  NetState := Unit
+  initParty _ i := i.elim0
+  initNet _ := pure ()
+  onInput _ i _ := i.elim0
+  onNet _ _ := fun s => pure ((), s)
+
+private def eraseInitCoinProto : DistributedProtocol 2 Bool Bool Unit Bool where
+  PartyState := Option Bool
+  NetState := Bool
+  initParty _ i :=
+    if i = 0 then do
+      let c ← ProbComp.unifFin 1
+      pure (some (decide (c = 0)))
+    else pure (some false)
+  initNet _ := pure false
+  onInput _ i x := fun (ps, ns) =>
+    if i = 0 then do
+      let c ← ProbComp.unifFin 1
+      let b := xor x (decide (c = 0))
+      pure (some b, (some b, ns))
+    else pure (ps, (some x, x))
+  onNet _ _ := fun ns => pure (ns, !ns)
+  onCorrupt _ _ _ := none
+
+/-! ### 1. Boundary budgets (`n = 0`, `p = 0`), tight `1 < 2` bound, and `recordInitCoins` -/
+
+example (κ : ℕ) (mem : PartyMemory) :
+    ((zeroPartyProto.toWriteOnceAdaptive mem).machine κ).IsBounded 0 ∧
+      (zeroPartyProto.toWriteOnceAdaptive mem).PolyBounded (Polynomial.C 0 * 0 + 0 + 0 + 0) ∧
+      ((P_msg.toWriteOnceAdaptive mem).machine κ).IsBounded 1 ∧
+      P_msg.withInitRecord.PolyBounded 1 0 0 0 ∧
+      (P_msg.toWriteOnceAdaptive mem).PolyBounded (Polynomial.C 2 * 1 + 0 + 0 + 0) ∧
+      recordInitCoins (pure true) = pure (true, []) ∧
+      recordInitCoins (ProbComp.unifFin 1) =
+        (fun r => (r, [⟨1, r⟩])) <$> ProbComp.unifFin 1 ∧
+      recordInitCoins (P_msg.initParty κ 0) =
+        (ProbComp.unifFin 1 >>= fun c => pure (some (decide (c = 0)), [⟨1, c⟩])) ∧
+      Prod.fst <$> recordInitCoins (P_msg.initParty κ 0) = P_msg.initParty κ 0 ∧
+      (recordInitCoins (P_msg.initParty κ 0)).IsQueryBounded 1 := by
+  have hZeroPB : zeroPartyProto.PolyBounded 0 0 0 0 :=
+    { initParty := fun _ i => i.elim0
+      initNet := fun _ => by simpa [zeroPartyProto] using OracleComp.IsCostBounded.pure () 0
+      onInput := fun _ i => i.elim0
+      onNet := fun _ _ _ => by simpa [zeroPartyProto, StateT.run] using
+        OracleComp.IsCostBounded.pure _ 0 }
+  have hZeroB : ((zeroPartyProto.toWriteOnceAdaptive mem).machine κ).IsBounded 0 := by
+    simpa using zeroPartyProto.toWriteOnceAdaptive_isBounded mem
+      (bInitP := fun i => i.elim0) (bInitN := 0) (bIn := 0) (bNet := 0)
+      (fun i => i.elim0) (OracleComp.IsCostBounded.pure () 0)
+      (fun i => i.elim0) (fun _ _ => OracleComp.IsCostBounded.pure _ 0)
+  have hMsgTight : ((P_msg.toWriteOnceAdaptive mem).machine κ).IsBounded 1 := by
+    have h := P_msg.toWriteOnceAdaptive_isBounded mem (κ := κ)
+      (bInitP := fun i : Fin 2 => if i = 0 then 1 else 0) (bInitN := 0) (bIn := 0) (bNet := 0)
+      (fun i => by
+        by_cases hi : i = 0
+        · simp only [P_msg, hi, ↓reduceIte]
+          exact (OracleComp.IsCostBounded.query 1).bind fun _ => OracleComp.IsCostBounded.pure _ 0
+        · simp only [P_msg, hi, ↓reduceIte]
+          exact OracleComp.IsCostBounded.pure _ 0)
+      (OracleComp.IsCostBounded.pure _ 0)
+      (fun _ inp _ _ => by cases inp <;> exact OracleComp.IsCostBounded.pure _ 0)
+      (fun _ _ => OracleComp.IsCostBounded.pure _ 0)
+    have hbound : max ((∑ i : Fin 2, if i = (0 : Fin 2) then 1 else 0) + 0) (max 0 0) = 1 := by
+      decide
+    rwa [hbound] at h
+  have hRec0 : recordInitCoins (P_msg.initParty κ 0) =
+      (ProbComp.unifFin 1 >>= fun c => pure (some (decide (c = 0)), [⟨1, c⟩])) := by
+    dsimp only [P_msg]
+    simp only [↓reduceIte, recordInitCoins_bind, recordInitCoins_unifFin, recordInitCoins_pure,
+      bind_map_left, pure_bind, List.append_nil]
+  refine ⟨hZeroB, DistributedProtocol.toWriteOnceAdaptive_polyBounded hZeroPB mem, hMsgTight,
+    DistributedProtocol.withInitRecord_polyBounded P_msg_polyBounded,
+    DistributedProtocol.toWriteOnceAdaptive_polyBounded P_msg_polyBounded mem,
+    recordInitCoins_pure true, recordInitCoins_unifFin 1, hRec0,
+    fst_map_recordInitCoins (P_msg.initParty κ 0),
+    isQueryBounded_recordInitCoins (by simpa using P_msg_polyBounded.initParty κ 0)⟩
+
+/-! ### 2. Per-party `initParty` coin capture and erasure resistance -/
+
+example (κ : ℕ) (mem : PartyMemory)
+    (s : WriteOnceState (DistributedState 2 (InitLoggedState (Option Bool)) (Option Bool))
+      MsgIn Bool (Option Bool) 2)
+    (hs : s ∈ (ProbComp.eval ((P_msg.toWriteOnceAdaptive mem).machine κ).init).support) :
+    (∃ c : Fin 2,
+      s.inner.parties 0 =
+        { state := some (decide (c = 0))
+          initRecord := { initState := some (decide (c = 0)), initCoins := [⟨1, c⟩] } }) ∧
+      s.inner.parties 1 = { state := none, initRecord := { initState := none, initCoins := [] } } ∧
+      s.inner.net = none ∧ s.tapes = fun _ => [] := by
+  rw [P_msg.mem_support_toWriteOnceAdaptive_init_iff] at hs
+  obtain ⟨hparties, hnet, htapes⟩ := hs
+  have h0 := hparties 0
+  have h1 := hparties 1
+  have hRec0 : recordInitCoins (P_msg.initParty κ 0) =
+      (ProbComp.unifFin 1 >>= fun c => pure (some (decide (c = 0)), [⟨1, c⟩])) := by
+    dsimp only [P_msg]
+    simp only [↓reduceIte, recordInitCoins_bind, recordInitCoins_unifFin, recordInitCoins_pure,
+      bind_map_left, pure_bind, List.append_nil]
+  rw [hRec0, ProbComp.eval_bind, PMF.mem_support_bind_iff] at h0
+  obtain ⟨c, _, hc⟩ := h0.1
+  rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hc
+  rcases hpi0 : s.inner.parties 0 with ⟨st0, ⟨ist0, ic0⟩⟩
+  rw [hpi0] at hc h0
+  dsimp only at hc h0
+  rcases Prod.mk.inj hc with ⟨hst0, hic0⟩
+  have hist0 : ist0 = st0 := h0.2
+  have hne : (1 : Fin 2) ≠ 0 := by decide
+  simp only [P_msg, hne, ↓reduceIte, recordInitCoins_pure, ProbComp.eval_pure,
+    PMF.mem_support_pure_iff] at h1 hnet
+  rcases hpi1 : s.inner.parties 1 with ⟨st1, ⟨ist1, ic1⟩⟩
+  rw [hpi1] at h1
+  dsimp only at h1
+  rcases h1 with ⟨hc1, hist1⟩
+  rcases Prod.mk.inj hc1 with ⟨hst1, hic1⟩
+  refine ⟨⟨c, ?_⟩, ?_, hnet, htapes⟩
+  · rw [hist0, hst0, hic0]
+  · rw [hist1, hst1, hic1]
+
+/-! ### 3. Concrete separation: `toAdaptive .nonErasing` vs `toWriteOnceAdaptive .nonErasing` -/
+
+private def sepAdaptiveInitRS (c : Fin 2) :
+    (adaptiveRouter .adaptive (eraseInitCoinProto.toAdaptive .nonErasing) 0 ∅).State :=
+  let s₀ : DistributedState 2 (Option Bool) Bool :=
+    { parties := fun i => if i = 0 then some (decide (c = 0)) else some false, net := false }
+  { inner := s₀, corrupted := ∅, trace := fun i => [s₀.parties i] }
+
+private def sepWriteOnceInitRS (mem : PartyMemory) (κ : ℕ) (c : Fin 2) :
+    (adaptiveRouter .adaptive (eraseInitCoinProto.toWriteOnceAdaptive mem) κ ∅).State :=
+  let rec0 : PartyInitRecord (Option Bool) :=
+    { initState := some (decide (c = 0)), initCoins := [⟨1, c⟩] }
+  let rec1 : PartyInitRecord (Option Bool) :=
+    { initState := some false, initCoins := [] }
+  let s₀ : WriteOnceState (DistributedState 2 (InitLoggedState (Option Bool)) Bool)
+      Bool Bool (Option Bool) 2 :=
+    { inner :=
+        { parties := fun i =>
+            if i = 0 then { state := some (decide (c = 0)), initRecord := rec0 }
+            else { state := some false, initRecord := rec1 }
+          net := false }
+      tapes := fun _ => [] }
+  { inner := s₀
+    corrupted := ∅
+    trace := fun i => [(eraseInitCoinProto.toWriteOnceAdaptive mem).view κ i s₀] }
+
+/-- `sepWriteOnceInitRS mem κ c` is a genuine supported initial state of
+`eraseInitCoinProto.toWriteOnceAdaptive mem` (exercising `mem_support_toWriteOnceAdaptive_init_iff`
+in the `.mpr` direction). -/
+example (mem : PartyMemory) (κ : ℕ) (c : Fin 2) :
+    (sepWriteOnceInitRS mem κ c).inner ∈
+      (ProbComp.eval ((eraseInitCoinProto.toWriteOnceAdaptive mem).machine κ).init).support := by
+  refine (eraseInitCoinProto.mem_support_toWriteOnceAdaptive_init_iff mem κ _).mpr ⟨fun i => ?_, ?_,
+    rfl⟩
+  · by_cases hi : i = 0
+    · subst hi
+      refine ⟨?_, ?_⟩
+      · have hRec : recordInitCoins (eraseInitCoinProto.initParty κ 0) =
+            (ProbComp.unifFin 1 >>= fun c' => pure (some (decide (c' = 0)), [⟨1, c'⟩])) := by
+          dsimp only [eraseInitCoinProto]
+          simp only [↓reduceIte, recordInitCoins_bind, recordInitCoins_unifFin,
+            recordInitCoins_pure, bind_map_left, pure_bind, List.append_nil]
+        have hmem : ((some (decide (c = 0)), [⟨1, c⟩]) :
+              Option Bool × OracleComp.Transcript unifSpec) ∈
+            (ProbComp.eval (ProbComp.unifFin 1 >>= fun c' =>
+              pure (some (decide (c' = 0)), [⟨1, c'⟩]))).support := by
+          rw [ProbComp.eval_bind, PMF.mem_support_bind_iff]
+          refine ⟨c, ?_, ?_⟩
+          · rw [ProbComp.eval_unifFin, PMF.mem_support_iff,
+              Probability.PMF.uniformOfFintype_apply, ne_eq, ENNReal.inv_eq_zero]
+            exact ENNReal.natCast_ne_top _
+          · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff]
+        exact hRec.symm ▸ hmem
+      · simp only [sepWriteOnceInitRS, ↓reduceIte]
+        rfl
+    · refine ⟨?_, ?_⟩
+      · simp only [sepWriteOnceInitRS, hi, ↓reduceIte]
+        have hRec : recordInitCoins (eraseInitCoinProto.initParty κ i) =
+            pure ((some false, []) : Option Bool × OracleComp.Transcript unifSpec) := by
+          dsimp only [eraseInitCoinProto]
+          simp only [hi, ↓reduceIte, recordInitCoins_pure]
+        have hmem : ((some false, []) : Option Bool × OracleComp.Transcript unifSpec) ∈
+            (ProbComp.eval (pure ((some false, []) :
+              Option Bool × OracleComp.Transcript unifSpec))).support := by
+          simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff]
+        exact hRec.symm ▸ hmem
+      · simp only [sepWriteOnceInitRS, hi, ↓reduceIte]
+        rfl
+  · have hmem : false ∈ (ProbComp.eval (pure false)).support := by
+      simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff]
+    exact hmem
+
+private def progOtherAndNet {View : Type} :
+    ProbOracleComp (adaptiveProtocolSpec 2 Bool Bool Unit Bool View) Unit := do
+  let _ ← ProbOracleComp.query (.inl (.party (1 : Fin 2) true))
+  let _ ← ProbOracleComp.query (.inr (.net ()))
+  pure ()
+
+private theorem progOtherAndNet_queriesSatisfy {View : Type} :
+    OracleComp.QueriesSatisfy
+      (Sum.elim (fun _ => True) fun q =>
+        (∀ x : Bool, q ≠ .inl (.party (0 : Fin 2) x)) ∧ q ≠ .inr (.corrupt (0 : Fin 2)))
+      (progOtherAndNet (View := View)) := by
+  refine OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query ?_) fun _ =>
+    OracleComp.QueriesSatisfy.bind (OracleComp.QueriesSatisfy.query ?_) fun _ =>
+      OracleComp.QueriesSatisfy.pure _
+  · exact ⟨(fun _ h => by simp at h), by simp⟩
+  · exact ⟨(fun _ h => by simp at h), by simp⟩
+
+private theorem sepWriteOnce_progOtherAndNet (mem : PartyMemory) (c : Fin 2) :
+    Prod.fst <$> (adaptiveRouter .adaptive (eraseInitCoinProto.toWriteOnceAdaptive mem) 0 ∅).runFrom
+        (progOtherAndNet >>= fun _ => ProbOracleComp.query (Sum.inr (.corrupt 0)))
+        (sepWriteOnceInitRS mem 0 c) =
+      pure (.corrupt (some
+        { current :=
+            { current := none
+              initRecord :=
+                if mem = .nonErasing then
+                  some { initState := some (decide (c = 0)), initCoins := [⟨1, c⟩] }
+                else none
+              tape := if mem = .nonErasing then some [] else none }
+          history := none })) := by
+  have h10 : (1 : Fin 2) ≠ 0 := by decide
+  have h01 : (0 : Fin 2) ≠ 1 := by decide
+  dsimp only [progOtherAndNet]
+  simp only [bind_assoc, Machine.runFrom_bind, Machine.runFrom_query, pure_bind]
+  dsimp only [adaptiveRouter, eraseInitCoinProto, DistributedProtocol.toWriteOnceAdaptive,
+    DistributedProtocol.withInitRecord, DistributedProtocol.toAdaptive,
+    DistributedProtocol.toMachine, AdaptiveProtocol.withWriteOnce,
+    AdaptiveProtocol.recordSnapshot, AdaptiveProtocol.corruptionReport,
+    sepWriteOnceInitRS, recordCoins, StateT.run]
+  simp only [Finset.notMem_empty, h10, h01, reduceCtorEq, ↓reduceIte, ProbOracleComp.sample_pure,
+    recordCoinsFrom_pure, pure_bind, Function.update_self, map_pure]
+  rfl
+
+/-- Concrete two-party separation witness:
+1. Under `eraseInitCoinProto.toAdaptive .nonErasing`, corrupting party `0` directly gives snapshot
+   history length `1`, while activating party `1` and querying `.net` before corrupting party `0`
+   gives snapshot history length `3` (`3 ≠ 1`, leaking cross-party and network activation counts).
+2. Under `eraseInitCoinProto.toWriteOnceAdaptive .nonErasing`, activating party `1` and querying
+   `.net` leaves party `0`'s full `CorruptionReport` strictly invariant (`history = none`,
+   `tape = some []`, `initRecord = some { initState := some (decide (c = 0)), initCoins := ... }`
+   surviving `onCorrupt`'s state erasure `current = none`), and under `.erasing` hides both
+   `initRecord` and `tape`. -/
+example (c : Fin 2) :
+    let PA := eraseInitCoinProto.toAdaptive .nonErasing
+    let RA := adaptiveRouter .adaptive PA 0 ∅
+    let PWO := eraseInitCoinProto.toWriteOnceAdaptive .nonErasing
+    let RWO := adaptiveRouter .adaptive PWO 0 ∅
+    let PWOE := eraseInitCoinProto.toWriteOnceAdaptive .erasing
+    let RWOE := adaptiveRouter .adaptive PWOE 0 ∅
+    (Prod.fst <$> RA.runFrom (ProbOracleComp.query (Sum.inr (.corrupt 0))) (sepAdaptiveInitRS c) =
+      pure (.corrupt (some { current := none, history := some [some (decide (c = 0))] }))) ∧
+    (Prod.fst <$> RA.runFrom (progOtherAndNet >>= fun _ =>
+          ProbOracleComp.query (Sum.inr (.corrupt 0))) (sepAdaptiveInitRS c) =
+      pure (.corrupt (some
+        { current := none
+          history := some
+            [some (decide (c = 0)), some (decide (c = 0)), some (decide (c = 0))] }))) ∧
+    (Prod.fst <$> RWO.runFrom (ProbOracleComp.query (Sum.inr (.corrupt 0)))
+        (sepWriteOnceInitRS .nonErasing 0 c) =
+      Prod.fst <$> RWO.runFrom
+        (progOtherAndNet >>= fun _ => ProbOracleComp.query (Sum.inr (.corrupt 0)))
+        (sepWriteOnceInitRS .nonErasing 0 c)) ∧
+    (Prod.fst <$> RWO.runFrom
+        (progOtherAndNet >>= fun _ => ProbOracleComp.query (Sum.inr (.corrupt 0)))
+        (sepWriteOnceInitRS .nonErasing 0 c) =
+      pure (.corrupt (some
+        { current :=
+            { current := none
+              initRecord := some { initState := some (decide (c = 0)), initCoins := [⟨1, c⟩] }
+              tape := some [] }
+          history := none }))) ∧
+    (Prod.fst <$> RWOE.runFrom
+        (progOtherAndNet >>= fun _ => ProbOracleComp.query (Sum.inr (.corrupt 0)))
+        (sepWriteOnceInitRS .erasing 0 c) =
+      pure (.corrupt (some
+        { current := { current := none, initRecord := none, tape := none }
+          history := none }))) := by
+  dsimp only
+  have h10 : (1 : Fin 2) ≠ 0 := by decide
+  have hwo0 : Prod.fst <$> (adaptiveRouter .adaptive
+        (eraseInitCoinProto.toWriteOnceAdaptive .nonErasing) 0 ∅).runFrom
+        (ProbOracleComp.query (Sum.inr (.corrupt 0))) (sepWriteOnceInitRS .nonErasing 0 c) =
+      pure (.corrupt (some
+        { current :=
+            { current := none
+              initRecord := some { initState := some (decide (c = 0)), initCoins := [⟨1, c⟩] }
+              tape := some [] }
+          history := none })) := by
+    rw [Machine.runFrom_query]
+    dsimp only [adaptiveRouter, eraseInitCoinProto, DistributedProtocol.toWriteOnceAdaptive,
+      DistributedProtocol.withInitRecord, DistributedProtocol.toAdaptive,
+      AdaptiveProtocol.withWriteOnce, AdaptiveProtocol.corruptionReport,
+      sepWriteOnceInitRS, StateT.run]
+    simp only [Finset.notMem_empty, reduceCtorEq, ↓reduceIte, Function.update_self, map_pure]
+  have hwo1 := sepWriteOnce_progOtherAndNet .nonErasing c
+  simp only [↓reduceIte] at hwo1
+  have hwoe := sepWriteOnce_progOtherAndNet .erasing c
+  simp only [reduceCtorEq, ↓reduceIte] at hwoe
+  refine ⟨?_, ?_, hwo0.trans hwo1.symm, hwo1, hwoe⟩
+  · rw [Machine.runFrom_query]
+    dsimp only [adaptiveRouter, eraseInitCoinProto, DistributedProtocol.toAdaptive,
+      AdaptiveProtocol.corruptionReport, sepAdaptiveInitRS, StateT.run]
+    simp only [Finset.notMem_empty, ↓reduceIte, Function.update_self, map_pure]
+  · dsimp only [progOtherAndNet]
+    simp only [bind_assoc, Machine.runFrom_bind, Machine.runFrom_query, pure_bind]
+    dsimp only [adaptiveRouter, eraseInitCoinProto, DistributedProtocol.toAdaptive,
+      DistributedProtocol.toMachine, AdaptiveProtocol.recordSnapshot,
+      AdaptiveProtocol.corruptionReport, sepAdaptiveInitRS, StateT.run]
+    simp only [Finset.notMem_empty, h10, ↓reduceIte, ProbOracleComp.sample_pure, pure_bind,
+      Function.update_self, map_pure]
+    rfl
+
+/-- Exercises the generic single-step, monotonicity, and isolation theorems of
+`DistributedWriteOnce` on `eraseInitCoinProto`, including party `0`'s own coin-drawing activation
+appending to `tapes 0` only and leaving `tapes 1` and `initRecord` untouched. -/
+example (mem : PartyMemory) (κ : ℕ) (c : Fin 2)
+    {out₀ : Option Bool}
+    {s₁ : WriteOnceState (DistributedState 2 (InitLoggedState (Option Bool)) Bool)
+      Bool Bool (Option Bool) 2}
+    (hstep0 : (out₀, s₁) ∈ (Machine.closeEval
+      ((((eraseInitCoinProto.toWriteOnceAdaptive mem).machine κ).handle (.inl (0, true))).run
+        (sepWriteOnceInitRS mem κ c).inner)).support)
+    {netR : Bool}
+    {s₂ : WriteOnceState (DistributedState 2 (InitLoggedState (Option Bool)) Bool)
+      Bool Bool (Option Bool) 2}
+    (hnet : (netR, s₂) ∈ (Machine.closeEval
+      ((((eraseInitCoinProto.toWriteOnceAdaptive mem).machine κ).handle (.inr ())).run s₁)).support)
+    {u : Unit}
+    {rs' : AdaptiveRouterState
+      (WriteOnceState (DistributedState 2 (InitLoggedState (Option Bool)) Bool)
+        Bool Bool (Option Bool) 2)
+      (DistributedWriteOnceView Bool Bool (Option Bool)) 2}
+    (hrun : (u, rs') ∈ (Machine.closeEval
+      ((adaptiveRouter .adaptive (eraseInitCoinProto.toWriteOnceAdaptive mem) κ ∅).runFrom
+        progOtherAndNet (sepWriteOnceInitRS mem κ c))).support) :
+    ((sepWriteOnceInitRS mem κ c).inner.TapePrefix s₁ ∧
+      (∃ r, s₁.tapes 0 = [r] ∧ r.input = true ∧ r.output = out₀ ∧
+        r.postView = (s₁.inner.parties 0).state) ∧
+      s₁.tapes 1 = [] ∧
+      (s₁.inner.parties 0).initRecord =
+        { initState := some (decide (c = 0)), initCoins := [⟨1, c⟩] }) ∧
+    (s₂.tapes = s₁.tapes ∧ s₂.inner.parties = s₁.inner.parties) ∧
+    ((sepWriteOnceInitRS mem κ c).inner.TapePrefix rs'.inner ∧
+      (rs'.inner.inner.parties 0).initRecord =
+        { initState := some (decide (c = 0)), initCoins := [⟨1, c⟩] } ∧
+      (0 : Fin 2) ∉ rs'.corrupted ∧
+      rs'.inner.tapes 0 = [] ∧
+      (eraseInitCoinProto.toWriteOnceAdaptive mem).corruptionReport κ 0 rs' =
+        (eraseInitCoinProto.toWriteOnceAdaptive mem).corruptionReport κ 0
+          (sepWriteOnceInitRS mem κ c)) := by
+  have hi0 := eraseInitCoinProto.mem_support_toWriteOnceAdaptive_handle_input mem κ 0
+    true (sepWriteOnceInitRS mem κ c).inner hstep0
+  have hn := eraseInitCoinProto.mem_support_toWriteOnceAdaptive_handle_net mem κ () s₁ hnet
+  have hm := eraseInitCoinProto.adaptiveRouter_toWriteOnceAdaptive_monotone
+    .adaptive mem κ ∅ progOtherAndNet (sepWriteOnceInitRS mem κ c) hrun
+  have hiso := eraseInitCoinProto.adaptiveRouter_toWriteOnceAdaptive_party_eq
+    .adaptive mem κ ∅ 0 progOtherAndNet progOtherAndNet_queriesSatisfy
+    (sepWriteOnceInitRS mem κ c)
+    (by simp only [sepWriteOnceInitRS, Finset.notMem_empty, not_false_eq_true]) hrun
+  obtain ⟨r, hr1, hr2, hr3, hr4⟩ := hi0.2.1
+  have hrec0 : ((sepWriteOnceInitRS mem κ c).inner.inner.parties 0).initRecord =
+      ({ initState := some (decide (c = 0)), initCoins := [⟨1, c⟩] } :
+        PartyInitRecord (Option Bool)) := by
+    simp only [sepWriteOnceInitRS, ↓reduceIte]
+    rfl
+  exact ⟨⟨hi0.1, ⟨r, hr1, hr2, hr3, hr4⟩,
+      (hi0.2.2.1 1 (by decide)).1, (hi0.2.2.2 0).trans hrec0⟩,
+    hn, ⟨hm.1, (hm.2.1 0).trans hrec0, hiso.1, hiso.2.2.1, hiso.2.2.2⟩⟩
+
+/-! ### 4. Execution equivalence, static compatibility, and adaptive emulation bridges -/
+
+example (mode : CorruptionMode) (mem : PartyMemory)
+    (A_base : AdaptiveAdversary 2 MsgIn Bool Unit (Option Bool) (Option Bool) Unit Unit)
+    (A_wo : AdaptiveAdversary 2 MsgIn Bool Unit (Option Bool)
+      (DistributedWriteOnceView MsgIn Bool (Option Bool)) Unit Unit)
+    (A_stat : ExecAdversary 2 MsgIn Bool Unit (Option Bool) Unit Unit)
+    (A_mark : ExecAdversary 2 MsgIn Bool Unit Bool Unit Unit)
+    (C : Finset (Fin 2)) (Z_a : AdaptiveEnvironment 2 MsgIn Bool Unit Unit)
+    (Z_s : Environment 2 MsgIn Bool Unit Unit) (κ : ℕ) (z : List Bool) :
+    adaptiveExec mode (P_msg.toWriteOnceAdaptive mem)
+        (mapNetRAdversary projectDistributedWriteOnceNetR A_base) Z_a κ z =
+      adaptiveExec mode (P_msg.toAdaptive .erasing) A_base Z_a κ z ∧
+    adaptiveExec mode (P_msg.toWriteOnceAdaptive .nonErasing)
+        (mapNetRAdversary dropDistributedWriteOnceNetR A_wo) Z_a κ z =
+      adaptiveExec mode (P_msg.toWriteOnceAdaptive .erasing) A_wo Z_a κ z ∧
+    adaptiveExec mode (P_msg.toWriteOnceAdaptive .erasing) A_wo Z_a κ z =
+      adaptiveExec mode (P_msg.toAdaptive .erasing)
+        (mapNetRAdversary liftDistributedWriteOnceErasingNetR A_wo) Z_a κ z ∧
+    exec (P_corruptMark.toWriteOnceAdaptive mem).toStatic A_mark C Z_s κ z =
+      exec (P_corruptMark.toAdaptive .erasing).toStatic A_mark C Z_s κ z ∧
+    exec (P_corruptMark.toWriteOnceAdaptive mem).toStatic A_mark ∅ Z_s κ z =
+      exec P_corruptMark.toProtocol A_mark ∅ Z_s κ z ∧
+    exec (P_msg.toWriteOnceAdaptive mem).toStatic A_stat C Z_s κ z =
+      exec P_msg.toProtocol A_stat C Z_s κ z ∧
+    AdaptiveEmulatesWithin mode (P_msg.toWriteOnceAdaptive .erasing) (P_msg.toAdaptive .erasing)
+      Polynomial.X (fun _ _ _ => 0) ∧
+    AdaptiveEmulates mode (P_msg.toWriteOnceAdaptive .erasing) (P_msg.toAdaptive .erasing) ∧
+    AdaptiveEmulatesWithin mode (P_msg.toAdaptive .erasing) (P_msg.toWriteOnceAdaptive .nonErasing)
+      Polynomial.X (fun _ _ _ => 0) ∧
+    AdaptiveEmulates mode (P_msg.toAdaptive .erasing) (P_msg.toWriteOnceAdaptive .nonErasing) ∧
+    ((P_msg.toWriteOnceAdaptive mem).corruptionReport κ 0
+        { inner :=
+            { inner :=
+                { parties := fun _ =>
+                    { state := none, initRecord := { initState := none, initCoins := [] } }
+                  net := none }
+              tapes := fun _ => [] }
+          corrupted := ∅, trace := fun _ => [] }).history = none ∧
+    ((P_msg.toWriteOnceAdaptive .nonErasing).corruptionReport κ 0
+        { inner :=
+            { inner :=
+                { parties := fun _ =>
+                    { state := some true
+                      initRecord := { initState := some true, initCoins := [] } }
+                  net := none }
+              tapes := fun _ => [] }
+          corrupted := ∅, trace := fun _ => [] }).current =
+      { current := some true
+        initRecord := some { initState := some true, initCoins := [] }
+        tape := some [] } :=
+  ⟨adaptiveExec_toWriteOnceAdaptive_project mode P_msg mem A_base Z_a κ z,
+   adaptiveExec_toWriteOnceAdaptive_erasing mode P_msg A_wo Z_a κ z,
+   adaptiveExec_toWriteOnceAdaptive_erasing_eq mode P_msg A_wo Z_a κ z,
+   P_corruptMark.exec_toWriteOnceAdaptive_toStatic mem A_mark C Z_s κ z,
+   P_corruptMark.exec_toWriteOnceAdaptive_toStatic_of_onCorrupt_eq mem A_mark ∅ Z_s κ z
+     (fun _ hi _ => absurd hi (Finset.notMem_empty _)),
+   P_msg.exec_toWriteOnceAdaptive_toStatic_of_onCorrupt_eq mem A_stat C Z_s κ z
+     (fun _ _ _ => rfl),
+   AdaptiveEmulatesWithin.toWriteOnceAdaptive_erasing_iff.mpr
+     (AdaptiveEmulatesWithin.refl mode (P_msg.toAdaptive .erasing)),
+   AdaptiveEmulates.toWriteOnceAdaptive_erasing_iff.mpr
+     (AdaptiveEmulates.refl mode (P_msg.toAdaptive .erasing)),
+   AdaptiveEmulatesWithin.of_distributedWriteOnce
+     (AdaptiveEmulatesWithin.refl mode (P_msg.toWriteOnceAdaptive .nonErasing)),
+   AdaptiveEmulates.of_distributedWriteOnce
+     (AdaptiveEmulates.refl mode (P_msg.toWriteOnceAdaptive .nonErasing)),
+   P_msg.toWriteOnceAdaptive_corruptionReport_history mem κ 0 _,
+   (P_msg.toWriteOnceAdaptive_corruptionReport_current .nonErasing κ 0 _).trans
+     (by simp only [↓reduceIte])⟩
+
+end CslibFrontierTests.Crypto.UCDistributedWriteOnce
