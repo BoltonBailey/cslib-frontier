@@ -37,9 +37,7 @@ public section
 namespace Cslib.WordRAM.Multiword.Exact
 
 open Workspace
-
-attribute [local simp] total_ne_carry carry_ne_total total_ne_base base_ne_total
-  total_ne_zero zero_ne_total carry_ne_base base_ne_carry carry_ne_zero zero_ne_carry base_ne_zero
+open scoped Schoolbook
 
 section CmpBitwise
 
@@ -130,7 +128,7 @@ private theorem exec_ltAux {w : ℕ} (out : Fin (r + 4))
   induction as generalizing bs x with
   | nil =>
     obtain rfl := List.eq_nil_of_length_eq_zero hlen.symm
-    exact ⟨x, Cslib.Program.ExecWithin.skip, ho, by simp [value], rfl, fun _ _ => rfl⟩
+    exact ⟨x, Cslib.Program.ExecWithin.skip, ho, by simp, rfl, fun _ _ => rfl⟩
   | cons a as ih =>
     obtain ⟨b, bs, rfl⟩ := List.exists_cons_of_length_eq_add_one hlen.symm
     have hnot : out ∉ as ++ bs := fun h =>
@@ -245,8 +243,7 @@ private theorem exec_bitwiseAux {w : ℕ} {f : BinOp} (hf : Bitwise.Supported f)
     obtain rfl := List.eq_nil_of_length_eq_zero hab
     obtain rfl := List.eq_nil_of_length_eq_zero hbb
     rcases hf with rfl | rfl | rfl <;>
-      exact ⟨x, Cslib.Program.ExecWithin.skip, by simp [Bounded], by simp [value, BinOp.eval], rfl,
-        fun _ _ => rfl⟩
+      exact ⟨x, Cslib.Program.ExecWithin.skip, by simp, by simp [BinOp.eval], rfl, fun _ _ => rfl⟩
   | cons d ds ih =>
     obtain ⟨a, as, rfl⟩ := List.exists_cons_of_length_eq_add_one hab
     obtain ⟨b, bs, rfl⟩ := List.exists_cons_of_length_eq_add_one hbb
@@ -260,26 +257,21 @@ private theorem exec_bitwiseAux {w : ℕ} {f : BinOp} (hf : Bitwise.Supported f)
         rw [Op.eval_exactBin, evalExact_of_supported hf]
         exact Data.put_of_fits hfit)
     have hza : ∀ i ∈ as, z.regs i = x.regs i := fun i hi => by
-      have hne : i ≠ d := fun h => hdis (h ▸ List.mem_cons_self)
-        (List.mem_append_left _ (List.mem_cons_of_mem a hi))
-      simp [z, hne]
+      have : i ≠ d := by
+        rintro rfl
+        exact hdis List.mem_cons_self (by grind)
+      grind
     have hzb : ∀ i ∈ bs, z.regs i = x.regs i := fun i hi => by
-      have hne : i ≠ d := fun h => hdis (h ▸ List.mem_cons_self)
-        (List.mem_append_right _ (List.mem_cons_of_mem b hi))
-      simp [z, hne]
-    have hdis' : List.Disjoint ds (as ++ bs) := fun i hi hj =>
-      hdis (List.mem_cons_of_mem d hi)
-        (by simp only [List.mem_append, List.mem_cons] at hj ⊢; tauto)
+      have : i ≠ d := by
+        rintro rfl
+        exact hdis List.mem_cons_self (by grind)
+      grind
     obtain ⟨y, hy, hyb, hyv, hym, hyf⟩ := ih as bs (by simpa using hab) (by simpa using hbb)
-      hnd' hdis' z (fun i hi => hza i hi ▸ ha i (List.mem_cons_of_mem a hi))
-      (fun i hi => hzb i hi ▸ hb i (List.mem_cons_of_mem b hi))
-    have hyd : y.regs d = f.eval (x.regs a) (x.regs b) := (hyf d hdnot).trans (by simp [z])
-    refine ⟨y, (hz.seq hy).mono (by simp only [List.length_cons]; omega),
-      fun i hi => by
-        rcases List.mem_cons.mp hi with rfl | hi
-        exacts [hyd ▸ hlt, hyb i hi],
-      ?_, hym, fun i hi => (hyf i (List.not_mem_of_not_mem_cons hi)).trans
-        (by simp [z, List.ne_of_not_mem_cons hi])⟩
+      hnd' (fun i hi hj => hdis (List.mem_cons_of_mem d hi) (by grind)) z
+      (fun i hi => hza i hi ▸ ha i (by grind)) (fun i hi => hzb i hi ▸ hb i (by grind))
+    have hyd : y.regs d = f.eval (x.regs a) (x.regs b) := (hyf d hdnot).trans (by grind)
+    refine ⟨y, (hz.seq hy).mono (by simp; omega), (bounded_cons ..).mpr ⟨hyd ▸ hlt, hyb⟩, ?_, hym,
+      fun i hi => (hyf i (by grind)).trans (by grind)⟩
     rw [value_cons, value_cons, value_cons, hyd, hyv, value_congr hza, value_congr hzb]
     exact (Bitwise.eval_cons hf (ha a List.mem_cons_self) (hb b List.mem_cons_self) _ _).symm
 
@@ -312,22 +304,14 @@ theorem isZeroCode_exec {w : ℕ} (hw : 1 ≤ w) (d : ℕ) (x : Data (d + 5)) :
   have hz : ExecWithin (B := .exact) w
       (.seq (.op (.const zero 0)) (.op (.const (isZeroOut d) 1))) x z 2 :=
     (ExecWithin.const (fits_zero w)).seq (ExecWithin.const (fits_one (by omega)))
-  have hnot : isZeroOut d ∉ isZeroIn d := slice_not_mem_slot (Or.inr (by omega))
-  have hzd : ∀ i ∈ isZeroIn d, z.regs i = x.regs i := fun i hi => by
-    simp [z, show i ≠ isZeroOut d from fun h => hnot (h ▸ hi),
-      (digit_ne (slice_isDigit _ i hi)).2.2.2]
-  have hzo_ne : isZeroOut d ≠ zero := (digit_ne (by dsimp [IsDigit, isZeroOut]; omega)).2.2.2
-  have hnot_all : isZeroOut d ∉ isZeroIn d ++ List.replicate d zero := by
-    simp [hnot, hzo_ne]
-  have hzz : z.regs zero = 0 := by
-    rw [Data.set_regs, Function.update_of_ne hzo_ne.symm, Data.set_regs, Function.update_self]
+  have hzd : ∀ i ∈ isZeroIn d, z.regs i = x.regs i := fun _ _ => by grind
   obtain ⟨y, hy, hyo, hyiff, hym, hyf⟩ := exec_eqAux (w := w) (isZeroOut d) (isZeroIn d)
-    (List.replicate d zero) (by simp [Schoolbook.registers]) hnot_all z (by simp [z])
-  refine ⟨y, (hz.seq hy).mono (by simp [Schoolbook.registers]; omega), hyo, ?_, hym,
-    fun i hi => (hyf i fun h => hnot (h ▸ hi)).trans (hzd i hi)⟩
-  rw [hyiff, List.map_congr_left hzd, List.map_replicate, hzz, List.eq_replicate_iff,
-    value_eq_zero_iff (show 0 < radix w from Nat.two_pow_pos _)]
-  simp [z, Schoolbook.registers]
+    (List.replicate d zero) (by simp) (by simp; grind) z (by grind)
+  refine ⟨y, (hz.seq hy).mono (by simp; omega), hyo, ?_, hym,
+    fun i hi => (hyf i (by grind)).trans (hzd i hi)⟩
+  rw [hyiff, List.map_congr_left hzd, List.map_replicate, show z.regs zero = 0 by grind,
+    List.eq_replicate_iff, value_eq_zero_iff (radix_pos w)]
+  simp [show z.regs (isZeroOut d) = 1 by grind]
 
 /-- First `d`-limb operand of `eqCode d` and `ltCode d` (preserved). -/
 abbrev cmpLeft (d : ℕ) : List (Fin (2 * d + 5)) :=
@@ -348,11 +332,6 @@ abbrev cmpOut (d : ℕ) : Fin (2 * d + 5) := ⟨4 + 2 * d, by omega⟩
 theorem eqCode_isRegOnlyCode (d : ℕ) : IsRegOnlyCode (eqCode d) :=
   ⟨trivial, isRegOnly_eqAux _ _ _⟩
 
-private theorem cmpOut_not_mem (d : ℕ) : cmpOut d ∉ cmpLeft d ++ cmpRight d := by
-  rw [List.mem_append, not_or]
-  exact ⟨slice_not_mem_slot (r := 2 * d + 1) (s := 0) (l := d) (p := 2 * d) (Or.inr (by omega)),
-    slice_not_mem_slot (r := 2 * d + 1) (s := d) (l := d) (p := 2 * d) (Or.inr (by omega))⟩
-
 /-- Execute `eqCode d` in at most `3 * d + 1` exact instructions for any `1 ≤ w`. -/
 theorem eqCode_exec {w : ℕ} (hw : 1 ≤ w) (d : ℕ) (x : Data (2 * d + 5))
     (ha : Bounded (radix w) x (cmpLeft d)) (hb : Bounded (radix w) x (cmpRight d)) :
@@ -360,29 +339,28 @@ theorem eqCode_exec {w : ℕ} (hw : 1 ≤ w) (d : ℕ) (x : Data (2 * d + 5))
       y.regs (cmpOut d) ≤ 1 ∧
       (y.regs (cmpOut d) = 1 ↔ value (radix w) x (cmpLeft d) = value (radix w) x (cmpRight d)) ∧
       y.mem = x.mem ∧ ∀ i ∈ cmpLeft d ++ cmpRight d, y.regs i = x.regs i := by
-  have hnot : cmpOut d ∉ cmpLeft d ++ cmpRight d := cmpOut_not_mem d
-  have hzd : ∀ i ∈ cmpLeft d ++ cmpRight d, (x.set (cmpOut d) 1).regs i = x.regs i := fun i hi => by
-    simp [show i ≠ cmpOut d from fun h => hnot (h ▸ hi)]
+  have hzd : ∀ i ∈ cmpLeft d ++ cmpRight d, (x.set (cmpOut d) 1).regs i = x.regs i :=
+    fun _ _ => by grind
   obtain ⟨y, hy, hyo, hyiff, hym, hyf⟩ := exec_eqAux (w := w) (cmpOut d) (cmpLeft d) (cmpRight d)
-    (by simp [Schoolbook.registers]) hnot (x.set (cmpOut d) 1) (by simp)
-  refine ⟨y, ((ExecWithin.const (fits_one (by omega))).seq hy).mono
-      (by simp [Schoolbook.registers]; omega),
-    hyo, ?_, hym, fun i hi => (hyf i fun h => hnot (h ▸ hi)).trans (hzd i hi)⟩
-  rw [hyiff, List.map_congr_left fun i hi => hzd i (List.mem_append_left _ hi),
-    List.map_congr_left fun i hi => hzd i (List.mem_append_right _ hi)]
-  simp only [Data.set_regs, Function.update_self, true_and]
+    (by simp) (by grind) (x.set (cmpOut d) 1) (by grind)
+  refine ⟨y, ((ExecWithin.const (fits_one (by omega))).seq hy).mono (by simp; omega),
+    hyo, ?_, hym, fun i hi => (hyf i (by grind)).trans (hzd i hi)⟩
+  rw [hyiff, List.map_congr_left fun i hi => hzd i (by grind),
+    List.map_congr_left fun i hi => hzd i (by grind)]
+  simp only [show (x.set (cmpOut d) 1).regs (cmpOut d) = 1 by grind, true_and]
   constructor
   · intro h
     simp [value, h]
   · intro h
     rcases eq_or_lt_of_le hw with rfl | hw2
-    · refine List.ext_getElem (by simp [Schoolbook.registers]) fun i hi1 hi2 => ?_
+    · refine List.ext_getElem (by simp) fun i hi1 hi2 => ?_
       have h1 := ha _ (List.getElem_mem (by simpa using hi1))
       have h2 := hb _ (List.getElem_mem (by simpa using hi2))
       have h1z : x.regs _ = 0 := Nat.lt_one_iff.mp h1
       have h2z : x.regs _ = 0 := Nat.lt_one_iff.mp h2
-      simp [h1z, h2z]
-    · exact Nat.ofDigits_inj_of_len_eq (one_lt_radix hw2) (by simp [Schoolbook.registers])
+      simp only [List.getElem_map]
+      rw [h1z, h2z]
+    · exact Nat.ofDigits_inj_of_len_eq (one_lt_radix hw2) (by simp)
         (List.forall_mem_map.mpr ha) (List.forall_mem_map.mpr hb) h
 
 /-- Uniform `d`-limb strict less-than comparison returning `1` iff `value a < value b`. -/
@@ -400,12 +378,9 @@ theorem ltCode_exec {w : ℕ} (d : ℕ) (x : Data (2 * d + 5))
       y.regs (cmpOut d) ≤ 1 ∧
       (y.regs (cmpOut d) = 1 ↔ value (radix w) x (cmpLeft d) < value (radix w) x (cmpRight d)) ∧
       y.mem = x.mem ∧ ∀ i ∈ cmpLeft d ++ cmpRight d, y.regs i = x.regs i := by
-  have hnot : cmpOut d ∉ cmpLeft d ++ cmpRight d := cmpOut_not_mem d
   obtain ⟨y, hy, hyo, hyiff, hym, hyf⟩ := exec_cmpLtCode (cmpLeft d) (cmpRight d) (cmpOut d)
-    (by simp [Schoolbook.registers]) hnot x ha hb
-  refine ⟨y, ?_, hyo, hyiff, hym, fun i hi => hyf i fun h => hnot (h ▸ hi)⟩
-  unfold ltCode
-  simpa [Schoolbook.registers] using hy
+    (by simp) (by grind) x ha hb
+  exact ⟨y, by simpa [ltCode] using hy, hyo, hyiff, hym, fun i hi => hyf i (by grind)⟩
 
 
 /-! ### Limbwise bitwise operations (`3 * d + 4` registers) -/
@@ -439,15 +414,10 @@ theorem bitwiseCode_exec {w : ℕ} {f : BinOp} (hf : Bitwise.Supported f) (d : �
       value (radix w) y (bitwiseOut d) =
         f.eval (value (radix w) x (bitwiseLeft d)) (value (radix w) x (bitwiseRight d)) ∧
       y.mem = x.mem ∧ ∀ i ∈ bitwiseLeft d ++ bitwiseRight d, y.regs i = x.regs i := by
-  have hdis : List.Disjoint (bitwiseOut d) (bitwiseLeft d ++ bitwiseRight d) :=
-    List.disjoint_append_right.mpr
-      ⟨slice_disjoint (Or.inr (by omega)), slice_disjoint (Or.inr (by omega))⟩
   obtain ⟨y, hy, hyb, hyv, hym, hyf⟩ := exec_bitwiseAux (w := w) hf (bitwiseLeft d) (bitwiseRight d)
-    (bitwiseOut d) (by simp [Schoolbook.registers]) (by simp [Schoolbook.registers])
-    (Schoolbook.nodup_registers _ _ _) hdis x ha hb
-  refine ⟨y, ?_, hyb, hyv, hym, fun i hi => hyf i fun h => hdis h hi⟩
-  unfold bitwiseCode
-  simpa [Schoolbook.registers] using hy
+    (bitwiseOut d) (by simp) (by simp) (by simp) (List.disjoint_left.mpr fun _ _ _ => by grind)
+    x ha hb
+  exact ⟨y, by simpa [bitwiseCode] using hy, hyb, hyv, hym, fun i hi => hyf i (by grind)⟩
 
 
 end CmpBitwise

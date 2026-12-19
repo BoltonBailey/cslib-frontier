@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Multiword.Digits
+public import CslibFrontier.Computability.WordRAM.SymbolicExec
 public import CslibFrontier.Tactic.WramOmega.Init
-import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Tactic.FinIndex
 
 /-!
@@ -59,8 +59,10 @@ abbrev base : Fin (r + 4) := ⟨2, by omega⟩
 abbrev zero : Fin (r + 4) := ⟨3, by omega⟩
 
 /-- Registers outside the four reserved workspace registers. -/
-@[expose, wram_arith]
+@[expose, wram_arith, scoped grind =]
 def IsDigit (i : Fin (r + 4)) : Prop := 4 ≤ i.val
+
+attribute [scoped grind =] Data.set_regs_self Data.set_regs_of_ne Data.set_mem
 
 /-- Digit registers are disjoint from the four reserved workspace registers. -/
 theorem digit_ne {i : Fin (r + 4)} (hi : IsDigit i) :
@@ -70,6 +72,24 @@ theorem digit_ne {i : Fin (r + 4)} (hi : IsDigit i) :
 /-- A routine changes only its destination digits and the total and carry workspace. -/
 @[expose] def Frame (x y : Data (r + 4)) (ds : List (Fin (r + 4))) : Prop :=
   y.mem = x.mem ∧ ∀ i, i ∉ ds → i ≠ total → i ≠ carry → y.regs i = x.regs i
+
+/-- A routine frame preserves memory. -/
+theorem Frame.mem_eq {x y : Data (r + 4)} {ds : List (Fin (r + 4))}
+    (hf : Frame x y ds) : y.mem = x.mem :=
+  hf.1
+
+/-- A routine frame preserves any register outside its destination list and `total`/`carry`. -/
+theorem Frame.regs_eq {x y : Data (r + 4)} {ds : List (Fin (r + 4))}
+    (hf : Frame x y ds) {i : Fin (r + 4)} (hi : i ∉ ds) (ht : i ≠ total) (hc : i ≠ carry) :
+    y.regs i = x.regs i :=
+  hf.2 i hi ht hc
+
+scoped grind_pattern Frame.mem_eq => Frame x y ds
+scoped grind_pattern Frame.regs_eq => Frame x y ds, y.regs i
+
+/-- Leaving the machine state unchanged satisfies any routine frame. -/
+theorem Frame.refl (x : Data (r + 4)) (ds : List (Fin (r + 4))) : Frame x x ds :=
+  ⟨rfl, fun _ _ _ _ => rfl⟩
 
 /-- Enlarging the destination set weakens the preservation requirement. -/
 theorem frame_mono {x y : Data (r + 4)} {ds es : List (Fin (r + 4))}

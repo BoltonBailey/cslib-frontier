@@ -32,9 +32,7 @@ public section
 namespace Cslib.WordRAM.Multiword.Exact
 
 open Workspace
-
-attribute [local simp] total_ne_carry carry_ne_total total_ne_base base_ne_total
-  total_ne_zero zero_ne_total carry_ne_base base_ne_carry carry_ne_zero zero_ne_carry base_ne_zero
+open scoped Schoolbook
 
 section DivMod
 
@@ -42,13 +40,13 @@ section DivMod
 @[expose] def divDispatchCode (m n : ℕ) : (k : ℕ) → k ≤ n → Code .exact (divModRegs m n)
   | 0, _ => .skip
   | 1, h1 =>
-    let v0 := (divModDivisor m n)[0]'(by simp [divModDivisor, Schoolbook.registers]; omega)
-    let r0 := (divModRem m n)[0]'(by simp [divModRem, Schoolbook.registers]; omega)
+    let v0 := (divModDivisor m n)[0]'(by simp; omega)
+    let r0 := (divModRem m n)[0]'(by simp; omega)
     .seq (.op (.copy zero v0))
       (.seq (divScalarDigits (divModDividend m n) (divModQuot m n))
         (.seq (clearCode (divModRem m n)) (.op (.copy r0 carry))))
   | k + 2, hkn =>
-    let vTop := (divModDivisor m n)[k + 1]'(by simp [divModDivisor, Schoolbook.registers]; omega)
+    let vTop := (divModDivisor m n)[k + 1]'(by simp; omega)
     let body :=
       if k + 2 ≤ m then
         divNormCode m n (k + 2) (by omega) hkn
@@ -85,55 +83,41 @@ private theorem exec_divByOne {w m n : ℕ} (h1 : 1 ≤ n) (x : Data (divModRegs
       value (radix w) y (divModRem m n) =
         value (radix w) x (divModDividend m n) % value (radix w) x (divModDivisor m n) ∧
       y.mem = x.mem ∧ ∀ i ∈ divModDividend m n ++ divModDivisor m n, y.regs i = x.regs i := by
-  have hv_pos_len : 0 < (divModDivisor m n).length := by
-    simp [divModDivisor, Schoolbook.registers]
-    omega
+  have hv_pos_len : 0 < (divModDivisor m n).length := by simp; omega
   set v0 := (divModDivisor m n)[0]'hv_pos_len
-  have hr_pos_len : 0 < (divModRem m n).length := by
-    simp [divModRem, Schoolbook.registers]
-    omega
+  have hr_pos_len : 0 < (divModRem m n).length := by simp; omega
   set r0 := (divModRem m n)[0]'hr_pos_len
   have hv0_eq : value (radix w) x (divModDivisor m n) = x.regs v0 := by
     have ht1 : (divModDivisor m n).take 1 = [v0] := by
-      simpa using List.take_succ_eq_append_getElem hv_pos_len
+      simpa only [List.take_zero, List.nil_append] using List.take_succ_eq_append_getElem hv_pos_len
     rw [← hv_eq, ht1, value_singleton]
   have hv0_pos : 0 < x.regs v0 := hv0_eq ▸ hv_pos
   have hv0_lt : x.regs v0 < radix w := hv v0 (List.getElem_mem _)
-  have hxz_d {i : Fin (divModRegs m n)} (hi : IsDigit i) :
-      (x.set zero (x.regs v0)).regs i = x.regs i :=
-    Function.update_of_ne (digit_ne hi).2.2.2 _ _
   obtain ⟨z, hz, hzq, hzc, hzeq, hzf⟩ := exec_divScalarDigits (w := w) (divModDividend m n)
-    (divModQuot m n) (by simp [divModDividend, divModQuot, Schoolbook.registers])
-    (slice_isDigit _) (slice_isDigit _) (Schoolbook.nodup_registers _ _ _)
-    (slice_disjoint (Or.inr (by omega))) (x.set zero (x.regs v0))
-    (by rw [Data.set_regs, Function.update_of_ne base_ne_zero, hbase])
-    hv0_pos hv0_lt.le (fun i hi => by
-      rw [hxz_d (slice_isDigit _ i hi)]
-      exact hu i hi)
+    (divModQuot m n) (by simp) (fun _ _ => by grind) (fun _ _ => by grind) (by simp)
+    (List.disjoint_left.mpr fun _ _ _ => by grind) (x.set zero (x.regs v0)) (by grind)
+    hv0_pos hv0_lt.le (fun i hi => (show (x.set zero (x.regs v0)).regs i = x.regs i by grind) ▸
+      hu i hi)
   obtain ⟨u, hu_c, hu0, hmu, huf⟩ := exec_clearCode (w := w) (divModRem m n) z
   let y := u.set r0 (u.regs carry)
-  have huc : u.regs carry = z.regs carry :=
-    huf carry fun h => (digit_ne (slice_isDigit _ carry h)).2.1 rfl
+  have huc : u.regs carry = z.regs carry := huf carry (by grind)
   have hr_split : r0 :: (divModRem m n).tail = divModRem m n := by
     simpa [r0, List.head_eq_getElem_zero] using
       List.cons_head_tail (List.ne_nil_of_length_pos hr_pos_len)
-  have hnd_rem : (r0 :: (divModRem m n).tail).Nodup := by
-    rw [hr_split]
-    exact Schoolbook.nodup_registers (r := 3 * m + 4 * n + 6) (2 * m + n) n (by omega)
+  have hnd_rem : (r0 :: (divModRem m n).tail).Nodup :=
+    hr_split ▸ (by simp : (divModRem m n).Nodup)
   have hy_rem_val : value (radix w) y (divModRem m n) = z.regs carry := by
     rw [← hr_split, value_cons]
     have htail : ∀ i ∈ (divModRem m n).tail, y.regs i = 0 := fun i hi => by
-      have hne : i ≠ r0 := fun h => (List.nodup_cons.mp hnd_rem).1 (h ▸ hi)
-      simp [y, hne, hu0 i (List.mem_of_mem_tail hi)]
-    rw [value_eq_zero_of_forall htail, mul_zero, add_zero, Data.set_regs, Function.update_self, huc]
-  have hdis_qr : List.Disjoint (divModQuot m n) (divModRem m n) :=
-    slice_disjoint (r := 3 * m + 4 * n + 6) (Or.inl (by omega))
-  have hy_q : ∀ i ∈ divModQuot m n, y.regs i = z.regs i := fun i hi => by
-    have hne : i ≠ r0 := fun h => hdis_qr hi (h ▸ List.getElem_mem _)
-    simp [y, hne, huf i fun hm => hdis_qr hi hm]
-  have hxzz : (x.set zero (x.regs v0)).regs zero = x.regs v0 := rfl
+      have : i ≠ r0 := fun h => (List.nodup_cons.mp hnd_rem).1 (h ▸ hi)
+      have := hu0 i (List.mem_of_mem_tail hi)
+      grind
+    rw [value_eq_zero_of_forall htail, mul_zero, add_zero, show y.regs r0 = z.regs carry by grind]
+  have hy_q : ∀ i ∈ divModQuot m n, y.regs i = z.regs i := fun i _ =>
+    (show y.regs i = u.regs i by grind).trans (huf i (by grind))
+  have hxzz : (x.set zero (x.regs v0)).regs zero = x.regs v0 := by grind
   rw [hxzz] at hzc hzeq
-  rw [value_congr fun i hi => hxz_d (slice_isDigit _ i hi)] at hzeq
+  rw [value_congr (x := x.set zero (x.regs v0)) (y := x) fun _ _ => by grind] at hzeq
   have hrem_lt' : value (radix w) y (divModRem m n) < value (radix w) x (divModDivisor m n) :=
     hy_rem_val ▸ hv0_eq ▸ hzc
   have ⟨hq_res, hrem_res⟩ :
@@ -142,39 +126,23 @@ private theorem exec_divByOne {w m n : ℕ} (h1 : 1 ≤ n) (x : Data (divModRegs
       value (radix w) x (divModDividend m n) % value (radix w) x (divModDivisor m n) =
         value (radix w) y (divModRem m n) :=
     (Nat.div_mod_unique (Nat.zero_lt_of_lt hrem_lt')).mpr
-    ⟨by
-      rw [hy_rem_val, value_congr hy_q, hv0_eq, Nat.mul_comm (x.regs v0), add_comm]
-      exact hzeq,
-      hrem_lt'⟩
+      ⟨by
+        rw [hy_rem_val, value_congr hy_q, hv0_eq, Nat.mul_comm (x.regs v0), add_comm]
+        exact hzeq,
+        hrem_lt'⟩
   refine ⟨y, (ExecWithin.copy.seq (hz.seq (hu_c.seq ExecWithin.copy))).mono
-      (by simp [divModDividend, divModQuot, divModRem, Schoolbook.registers]; nlinarith),
+      (by simp; nlinarith),
     fun i hi => hy_q i hi ▸ hzq i hi, fun i hi => by
-      by_cases he : i = r0
-      · subst he
-        rw [Data.set_regs, Function.update_self, huc]
-        exact hzc.trans hv0_lt
-      · rw [Data.set_regs, Function.update_of_ne he, hu0 i hi]
-        exact Nat.two_pow_pos _,
-    hq_res.symm, hrem_res.symm, hmu.trans hzf.1, fun i hi => ?_⟩
-  have bi := dm_in_bounds hi
-  have hnr : i ∉ divModRem m n := fun h => by
-    have := Schoolbook.registers_bounds h
-    omega
-  have hnq : i ∉ divModQuot m n := fun h => by
-    have := Schoolbook.registers_bounds h
-    omega
-  have hnr0 : i ≠ r0 := fun h => hnr (by
-    rw [h]
-    exact List.getElem_mem _)
-  rw [Data.set_regs, Function.update_of_ne hnr0, huf i hnr, hzf.digit_regs bi.1 hnq,
-    Data.set_regs, Function.update_of_ne (digit_ne bi.1).2.2.2]
+      have := hu0 i hi
+      grind,
+    hq_res.symm, hrem_res.symm, by grind, fun i hi =>
+      (show y.regs i = u.regs i by grind).trans ((huf i (by grind)).trans (by grind))⟩
 
 private theorem exec_divSmall {w m n k : ℕ} (hk : k + 2 ≤ n) (hkm : ¬ k + 2 ≤ m)
     (x₀ : Data (divModRegs m n)) (hu : Bounded (radix w) x₀ (divModDividend m n))
     (hv_eq : value (radix w) x₀ ((divModDivisor m n).take (k + 2)) =
       value (radix w) x₀ (divModDivisor m n))
-    (h0 : x₀.regs ((divModDivisor m n)[k + 1]'(by
-      simp [divModDivisor, Schoolbook.registers]; omega)) ≠ 0) :
+    (h0 : x₀.regs ((divModDivisor m n)[k + 1]'(by simp; omega)) ≠ 0) :
     ∃ y, ExecWithin w (.seq (clearCode (divModQuot m n))
           (copyPadCode (divModDividend m n) (divModRem m n))) x₀ y (m + n) ∧
       Bounded (radix w) y (divModQuot m n) ∧ Bounded (radix w) y (divModRem m n) ∧
@@ -184,32 +152,22 @@ private theorem exec_divSmall {w m n k : ℕ} (hk : k + 2 ≤ n) (hkm : ¬ k + 2
         value (radix w) x₀ (divModDividend m n) % value (radix w) x₀ (divModDivisor m n) ∧
       y.mem = x₀.mem ∧ ∀ i ∈ divModDividend m n ++ divModDivisor m n, y.regs i = x₀.regs i := by
   obtain ⟨z, hz, hz0, hmz, hzf⟩ := exec_clearCode (w := w) (divModQuot m n) x₀
-  have hzu : ∀ i ∈ divModDividend m n, z.regs i = x₀.regs i := fun i hi =>
-    hzf i fun h => slice_disjoint (Or.inr (by omega)) h hi
+  have hzu : ∀ i ∈ divModDividend m n, z.regs i = x₀.regs i := fun i _ => hzf i (by grind)
   obtain ⟨y, hy, hyr, hyrv, hmy, hyf⟩ := exec_copyPadCode (w := w) (divModDividend m n)
-    (divModRem m n) (by simp [divModDividend, divModRem, Schoolbook.registers]; omega)
-    (Schoolbook.nodup_registers _ _ _) (slice_disjoint (Or.inr (by omega))) z
-    (fun i hi => hzu i hi ▸ hu i hi)
+    (divModRem m n) (by simp; omega) (by simp)
+    (List.disjoint_left.mpr fun _ _ _ => by grind) z (fun i hi => hzu i hi ▸ hu i hi)
   have hult : value (radix w) x₀ (divModDividend m n) < value (radix w) x₀ (divModDivisor m n) := by
     have hu_b := divModDividend_lt_pow hu
     have hge : radix w ^ (k + 1) ≤ value (radix w) x₀ (divModDivisor m n) :=
       divModDivisor_ge_pow (by omega : 1 ≤ k + 2) hk hv_eq h0
     have hpow_le : radix w ^ m ≤ radix w ^ (k + 1) :=
-      Nat.pow_le_pow_right (Nat.two_pow_pos _) (by omega)
+      Nat.pow_le_pow_right (radix_pos w) (by omega)
     omega
-  have hyq0 : ∀ i ∈ divModQuot m n, y.regs i = 0 := fun i hi =>
-    (hyf i fun h => slice_disjoint (Or.inl (by omega)) hi h).trans (hz0 i hi)
-  refine ⟨y, (hz.seq hy).mono (by simp [divModQuot, divModRem, Schoolbook.registers]),
-    bounded_zero_of_forall (β := radix w) (Nat.two_pow_pos _) hyq0, hyr,
+  have hyq0 : ∀ i ∈ divModQuot m n, y.regs i = 0 := fun i hi => (hyf i (by grind)).trans (hz0 i hi)
+  exact ⟨y, (hz.seq hy).mono (by simp), bounded_zero_of_forall (radix_pos w) hyq0, hyr,
     (value_eq_zero_of_forall hyq0).trans (Nat.div_eq_of_lt hult).symm,
-    by rw [hyrv, value_congr hzu, Nat.mod_eq_of_lt hult], hmy.trans hmz, fun i hi => by
-      have bi := dm_in_bounds hi
-      rw [hyf i fun h => by
-          have := Schoolbook.registers_bounds h
-          omega,
-        hzf i fun h => by
-          have := Schoolbook.registers_bounds h
-          omega]⟩
+    by rw [hyrv, value_congr hzu, Nat.mod_eq_of_lt hult], hmy.trans hmz,
+    fun i _ => (hyf i (by grind)).trans (hzf i (by grind))⟩
 
 private theorem exec_divDispatch {w m n k : ℕ} (hw : 2 ≤ w) (hk : k ≤ n)
     (x : Data (divModRegs m n)) (hbase : x.regs base = radix w) (hone : x.regs (dmOne m n) = 1)
@@ -237,44 +195,33 @@ private theorem exec_divDispatch {w m n k : ℕ} (hw : 2 ≤ w) (hk : k ≤ n)
     cases k with
     | zero => exact exec_divByOne hk x hbase hu hv hv_pos hv_eq
     | succ k =>
-      set vTop := (divModDivisor m n)[k + 1]'(by simp [divModDivisor, Schoolbook.registers]; omega)
+      set vTop := (divModDivisor m n)[k + 1]'(by simp; omega)
       let x₀ := x.set zero 0
-      have hx₀_d : ∀ i, IsDigit i → x₀.regs i = x.regs i := fun i hi => by
-        simp [x₀, (digit_ne hi).2.2.2]
-      have hx₀_top : x₀.regs vTop = x.regs vTop :=
-        hx₀_d vTop (slice_isDigit _ vTop (List.getElem_mem _))
-      have hx₀_u : ∀ i ∈ divModDividend m n, x₀.regs i = x.regs i := fun i hi =>
-        hx₀_d i (slice_isDigit _ i hi)
-      have hx₀_v : ∀ i ∈ divModDivisor m n, x₀.regs i = x.regs i := fun i hi =>
-        hx₀_d i (slice_isDigit _ i hi)
+      have hx₀_top : x₀.regs vTop = x.regs vTop := by grind
+      have hx₀_u : ∀ i ∈ divModDividend m n, x₀.regs i = x.regs i := fun _ _ => by grind
+      have hx₀_v : ∀ i ∈ divModDivisor m n, x₀.regs i = x.regs i := fun _ _ => by grind
       by_cases h0 : x.regs vTop = 0
       · have htake_eq : value (radix w) x ((divModDivisor m n).take (k + 1)) =
             value (radix w) x (divModDivisor m n) := by
           have := value_take_eq_of_getLast_zero (β := radix w) (x := x)
-            (ds := (divModDivisor m n).take (k + 2)) (k := k + 1)
-            (by simp [divModDivisor, Schoolbook.registers, hk]) (by simpa [vTop] using h0)
+            (ds := (divModDivisor m n).take (k + 2)) (k := k + 1) (by simp [hk])
+            (by simpa [vTop] using h0)
           simpa [List.take_take, hv_eq] using this
-        obtain ⟨y, hy, hyq, hyr, hqv, hrv, hym, hyf⟩ := ih (by omega) x₀ (by simp [x₀, hbase])
-          (by rw [hx₀_d _ (by dsimp [IsDigit, dmOne]; omega), hone])
+        obtain ⟨y, hy, hyq, hyr, hqv, hrv, hym, hyf⟩ := ih (by omega) x₀ (by grind) (by grind)
           (fun i hi => hx₀_u i hi ▸ hu i hi) (fun i hi => hx₀_v i hi ▸ hv i hi)
           (by rwa [value_congr hx₀_v])
-          (by
-            rw [value_congr fun i hi => hx₀_v i (List.mem_of_mem_take hi),
-              value_congr hx₀_v, htake_eq])
+          (by rw [value_congr fun i hi => hx₀_v i (by grind), value_congr hx₀_v, htake_eq])
         rw [value_congr hx₀_u, value_congr hx₀_v] at hqv hrv
         refine ⟨y, ((ExecWithin.const (fits_zero w)).seq
-            (ExecWithin.branch_pos (by
-              simp only [Cond.holds_eq, Data.set_regs, Function.update_self]
-              exact (show x₀.regs vTop = x.regs vTop from hx₀_top).trans h0)
-              hy)).mono (by omega),
-          hyq, hyr, hqv, hrv, hym, fun i hi => (hyf i hi).trans (hx₀_d i (dm_in_bounds hi).1)⟩
+            (ExecWithin.branch_pos (by simp only [Cond.holds_eq]; grind) hy)).mono (by omega),
+          hyq, hyr, hqv, hrv, hym, fun i hi => (hyf i hi).trans (by grind)⟩
       · have hu₀ : Bounded (radix w) x₀ (divModDividend m n) :=
           fun i hi => hx₀_u i hi ▸ hu i hi
         have hv₀ : Bounded (radix w) x₀ (divModDivisor m n) :=
           fun i hi => hx₀_v i hi ▸ hv i hi
         have hv₀_eq : value (radix w) x₀ ((divModDivisor m n).take (k + 2)) =
             value (radix w) x₀ (divModDivisor m n) := by
-          rw [value_congr fun i hi => hx₀_v i (List.mem_of_mem_take hi), value_congr hx₀_v, hv_eq]
+          rw [value_congr fun i hi => hx₀_v i (by grind), value_congr hx₀_v, hv_eq]
         have hbody : ∃ y, ExecWithin w
               (if k + 2 ≤ m then divNormCode m n (k + 2) (by omega) hk
                 else .seq (clearCode (divModQuot m n))
@@ -289,8 +236,7 @@ private theorem exec_divDispatch {w m n k : ℕ} (hw : 2 ≤ w) (hk : k ≤ n)
             ∀ i ∈ divModDividend m n ++ divModDivisor m n, y.regs i = x₀.regs i := by
           by_cases hkm : k + 2 ≤ m
           · simp only [hkm, ↓reduceIte]
-            exact exec_divNormCode hw (by omega) hk hkm x₀ (by simp [x₀, hbase])
-              (by rw [hx₀_d _ (by dsimp [IsDigit, dmOne]; omega), hone])
+            exact exec_divNormCode hw (by omega) hk hkm x₀ (by grind) (by grind)
               hu₀ hv₀ hv₀_eq (hx₀_top ▸ h0)
           · simp only [hkm, ↓reduceIte]
             obtain ⟨y, hy, hyq, hyr, hqv, hrv, hym, hyf⟩ :=
@@ -298,14 +244,10 @@ private theorem exec_divDispatch {w m n k : ℕ} (hw : 2 ≤ w) (hk : k ≤ n)
             exact ⟨y, hy.mono (by nlinarith), hyq, hyr, hqv, hrv, hym, hyf⟩
         obtain ⟨y, hy, hyq, hyr, hqv, hrv, hym, hyf⟩ := hbody
         rw [value_congr hx₀_u, value_congr hx₀_v] at hqv hrv
-        refine ⟨y, ?_, hyq, hyr, hqv, hrv, hym, fun i hi =>
-          (hyf i hi).trans (hx₀_d i (dm_in_bounds hi).1)⟩
+        refine ⟨y, ?_, hyq, hyr, hqv, hrv, hym, fun i hi => (hyf i hi).trans (by grind)⟩
         dsimp only [divDispatchCode]
         exact ((ExecWithin.const (fits_zero w)).seq
-          (ExecWithin.branch_neg (by
-            simp only [Cond.holds_eq, Data.set_regs, Function.update_self]
-            change x₀.regs vTop ≠ 0
-            rwa [hx₀_top]) hy)).mono (by omega)
+          (ExecWithin.branch_neg (by simp only [Cond.holds_eq]; grind) hy)).mono (by omega)
 
 
 /-! ### Normalized multiword division and remainder -/
@@ -333,30 +275,15 @@ theorem divModCode_exec {w : ℕ} (hw : 2 ≤ w) (m n : ℕ) (x : Data (divModRe
       y.mem = x.mem ∧ ∀ i ∈ divModDividend m n ++ divModDivisor m n, y.regs i = x.regs i := by
   obtain ⟨u, hu_e, hub, _, huc, hum, huf⟩ := exec_setupCode hw x
   let z := u.set (dmOne m n) (u.regs carry)
-  have hzd : ∀ i ∈ divModDividend m n ++ divModDivisor m n, z.regs i = x.regs i := by
-    intro i hi
-    have bi := dm_in_bounds hi
-    have hne : i ≠ dmOne m n := by
-      intro h
-      have := congrArg Fin.val h
-      dsimp [dmOne] at this
-      omega
-    simp [z, hne, huf i bi.1]
-  have hzu : ∀ i ∈ divModDividend m n, z.regs i = x.regs i := fun i hi =>
-    hzd i (List.mem_append_left _ hi)
-  have hzv : ∀ i ∈ divModDivisor m n, z.regs i = x.regs i := fun i hi =>
-    hzd i (List.mem_append_right _ hi)
-  have htake : (divModDivisor m n).take n = divModDivisor m n := by
-    simp [divModDivisor, Schoolbook.registers]
+  have hzd : ∀ i ∈ divModDividend m n ++ divModDivisor m n, z.regs i = x.regs i := fun i _ =>
+    (show z.regs i = u.regs i by grind).trans (huf i (by grind))
+  have hzu : ∀ i ∈ divModDividend m n, z.regs i = x.regs i := fun i _ => hzd i (by grind)
+  have hzv : ∀ i ∈ divModDivisor m n, z.regs i = x.regs i := fun i _ => hzd i (by grind)
   obtain ⟨y, hy, hyq, hyr, hqv, hrv, hym, hyf⟩ := exec_divDispatch hw le_rfl z
-    (by
-      simp [z, (digit_ne (show IsDigit (dmOne m n) by dsimp [IsDigit, dmOne]; omega)).2.2.1.symm,
-        hub])
-    (by rw [Data.set_regs, Function.update_self, huc])
-    (fun i hi => hzu i hi ▸ hu i hi) (fun i hi => hzv i hi ▸ hv i hi)
-    (by rwa [value_congr hzv]) (by rw [htake])
+    (by grind) (by grind) (fun i hi => hzu i hi ▸ hu i hi) (fun i hi => hzv i hi ▸ hv i hi)
+    (by rwa [value_congr hzv]) (by rw [List.take_of_length_le (by simp)])
   rw [value_congr hzu, value_congr hzv] at hqv hrv
-  refine ⟨y, (hu_e.seq (ExecWithin.copy.seq hy)).mono (by dsimp only [divModSteps]; omega),
+  exact ⟨y, (hu_e.seq (ExecWithin.copy.seq hy)).mono (by dsimp only [divModSteps]; omega),
     hyq, hyr, hqv, hrv, hym.trans hum, fun i hi => (hyf i hi).trans (hzd i hi)⟩
 
 

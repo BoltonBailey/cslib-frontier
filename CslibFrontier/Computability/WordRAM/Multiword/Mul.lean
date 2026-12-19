@@ -133,7 +133,7 @@ private theorem exec_row {w : ℕ} (I : Set (Fin (r + 4)))
     | nil =>
       refine WP.Exact.exists_exec ?_
       wram_exec [row, List.length_nil]
-      exact ⟨by simp [Bounded], by wram_simp [hc], by simp [value], frame_set_carry _ _ []⟩
+      exact ⟨by simp, by wram_simp [hc], by simp, frame_set_carry _ _ []⟩
     | cons => simp_all
   | cons b bs ih =>
     cases ds with
@@ -248,7 +248,7 @@ private theorem exec_rows {w : ℕ} (hw : 2 ≤ w) (I : Set (Fin (r + 4)))
     refine WP.Exact.exists_exec ?_
     wram_exec [rows, List.length_nil, rowCost]
     exact ⟨by simpa only [List.append_nil] using hf.bounded_of_digits hds_d (by simp) hd,
-      by rw [List.append_nil, hf.value_eq_of_digits hds_d (by simp)]; simp [value],
+      by rw [List.append_nil, hf.value_eq_of_digits hds_d (by simp)]; simp,
       by simpa only [List.append_nil] using frame_mono hf (by simp)⟩
   | cons a as ih =>
     cases os with
@@ -463,20 +463,74 @@ theorem exec {w : ℕ} (hw : 2 ≤ w) (as bs ds os : List (Fin (r + 4)))
 @[expose] def registers (start len : ℕ) (h : start + len ≤ r) : List (Fin (r + 4)) :=
   List.ofFn fun i : Fin len => ⟨4 + start + i.val, by omega⟩
 
+/-- The length of a contiguous register slice is `len`. -/
+@[simp, scoped grind =] theorem length_registers (start len : ℕ) (h : start + len ≤ r) :
+    (registers start len h).length = len :=
+  List.length_ofFn
+
+/-- The `k`-th register of `registers start len h` has physical index `4 + start + k`. -/
+@[simp, scoped grind =] theorem getElem_registers (start len : ℕ) (h : start + len ≤ r)
+    (k : ℕ) (hk : k < (registers start len h).length) :
+    (registers start len h)[k] = ⟨4 + start + k, by rw [length_registers] at hk; omega⟩ := by
+  simp [registers]
+
+/-- Exact membership characterization for a contiguous register slice. -/
+@[scoped grind =] theorem mem_registers_iff {start len : ℕ} {h : start + len ≤ r}
+    {i : Fin (r + 4)} :
+    i ∈ registers start len h ↔ 4 + start ≤ i.val ∧ i.val < 4 + start + len := by
+  constructor
+  · intro hi
+    obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hi
+    dsimp
+    omega
+  · intro ⟨hlo, hhi⟩
+    exact List.mem_ofFn.mpr ⟨⟨i.val - (4 + start), by omega⟩, Fin.ext (by dsimp; omega)⟩
+
+/-- Exact membership characterization for a prefix of a contiguous register slice. -/
+@[scoped grind =] theorem mem_take_registers_iff {start len t : ℕ} {h : start + len ≤ r}
+    {i : Fin (r + 4)} :
+    i ∈ (registers start len h).take t ↔ 4 + start ≤ i.val ∧ i.val < 4 + start + min len t := by
+  rw [List.mem_iff_getElem]
+  constructor
+  · rintro ⟨k, hk, rfl⟩
+    simp only [List.length_take, length_registers, List.getElem_take, getElem_registers] at hk ⊢
+    omega
+  · intro ⟨hlo, hhi⟩
+    refine ⟨i.val - (4 + start), by simp; omega, Fin.ext ?_⟩
+    simp only [List.getElem_take, getElem_registers]
+    omega
+
+/-- Exact membership characterization for a suffix of a contiguous register slice. -/
+@[scoped grind =] theorem mem_drop_registers_iff {start len t : ℕ} {h : start + len ≤ r}
+    {i : Fin (r + 4)} :
+    i ∈ (registers start len h).drop t ↔ 4 + start + t ≤ i.val ∧ i.val < 4 + start + len := by
+  rw [List.mem_iff_getElem]
+  constructor
+  · rintro ⟨k, hk, rfl⟩
+    simp only [List.length_drop, length_registers, List.getElem_drop, getElem_registers] at hk ⊢
+    omega
+  · intro ⟨hlo, hhi⟩
+    refine ⟨i.val - (4 + start + t), by simp; omega, Fin.ext ?_⟩
+    simp only [List.getElem_drop, getElem_registers]
+    omega
+
 /-- Every register in `registers start len h` has physical index in
 `[4 + start, 4 + start + len)`. -/
 theorem registers_bounds {start len : ℕ} {h : start + len ≤ r}
     {i : Fin (r + 4)} (hi : i ∈ registers start len h) :
-    4 + start ≤ i.val ∧ i.val < 4 + start + len := by
-  obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hi
-  dsimp
-  omega
+    4 + start ≤ i.val ∧ i.val < 4 + start + len :=
+  mem_registers_iff.mp hi
 
 /-- The contiguous register slice `registers start len h` has no duplicate registers. -/
-theorem nodup_registers (start len : ℕ) (h : start + len ≤ r) :
+@[simp, scoped grind .] theorem nodup_registers (start len : ℕ) (h : start + len ≤ r) :
     (registers start len h).Nodup :=
   List.nodup_ofFn_ofInjective fun _ _ hij =>
     Fin.ext (by simpa using congrArg Fin.val hij)
+
+/-- Any prefix of a contiguous register slice has no duplicate registers. -/
+@[simp, scoped grind .] theorem nodup_take_registers (start len t : ℕ) (h : start + len ≤ r) :
+    ((registers start len h).take t).Nodup :=
+  (nodup_registers start len h).sublist (List.take_sublist t _)
 
 /-- The first operand occupies the first `m` digit registers. -/
 @[expose] def leftRegs (m n : ℕ) : List (Fin (2 * (m + n) + 4)) :=
@@ -498,32 +552,60 @@ theorem nodup_registers (start len : ℕ) (h : start + len ≤ r) :
 @[expose] def highRegs (m n : ℕ) : List (Fin (2 * (m + n) + 4)) :=
   (outputRegs m n).drop n
 
-private theorem lengths (m n : ℕ) :
-    (leftRegs m n).length = m ∧ (rightRegs m n).length = n ∧
-      (lowRegs m n).length = n ∧ (highRegs m n).length = m := by
-  simp [leftRegs, rightRegs, lowRegs, highRegs, outputRegs, registers]
+/-- The left operand slice has `m` registers. -/
+@[simp, scoped grind =] theorem length_leftRegs (m n : ℕ) : (leftRegs m n).length = m :=
+  length_registers _ _ _
 
-private theorem output_split (m n : ℕ) :
-    lowRegs m n ++ highRegs m n = outputRegs m n := List.take_append_drop _ _
+/-- The right operand slice has `n` registers. -/
+@[simp, scoped grind =] theorem length_rightRegs (m n : ℕ) : (rightRegs m n).length = n :=
+  length_registers _ _ _
+
+/-- The output slice has `n + m` registers. -/
+@[simp, scoped grind =] theorem length_outputRegs (m n : ℕ) : (outputRegs m n).length = n + m :=
+  length_registers _ _ _
+
+/-- The low output slice has `n` registers. -/
+@[simp, scoped grind =] theorem length_lowRegs (m n : ℕ) : (lowRegs m n).length = n := by
+  simp [lowRegs]
+
+/-- The high output slice has `m` registers. -/
+@[simp, scoped grind =] theorem length_highRegs (m n : ℕ) : (highRegs m n).length = m := by
+  simp [highRegs]
+
+/-- Concatenating the low and high output slices recovers `outputRegs m n`. -/
+@[simp, scoped grind =] theorem lowRegs_append_highRegs (m n : ℕ) :
+    lowRegs m n ++ highRegs m n = outputRegs m n :=
+  List.take_append_drop _ _
+
+/-- Membership in `leftRegs m n` corresponds to physical indices `[4, 4 + m)`. -/
+@[scoped grind =] theorem mem_leftRegs_iff {m n : ℕ} {i : Fin (2 * (m + n) + 4)} :
+    i ∈ leftRegs m n ↔ 4 ≤ i.val ∧ i.val < 4 + m :=
+  mem_registers_iff
+
+/-- Membership in `rightRegs m n` corresponds to physical indices `[4 + m, 4 + m + n)`. -/
+@[scoped grind =] theorem mem_rightRegs_iff {m n : ℕ} {i : Fin (2 * (m + n) + 4)} :
+    i ∈ rightRegs m n ↔ 4 + m ≤ i.val ∧ i.val < 4 + m + n :=
+  mem_registers_iff
+
+/-- Membership in `outputRegs m n` corresponds to physical indices
+`[4 + (m + n), 4 + (m + n) + (n + m))`. -/
+@[scoped grind =] theorem mem_outputRegs_iff {m n : ℕ} {i : Fin (2 * (m + n) + 4)} :
+    i ∈ outputRegs m n ↔ 4 + (m + n) ≤ i.val ∧ i.val < 4 + (m + n) + (n + m) :=
+  mem_registers_iff
+
+/-- Membership in `lowRegs m n` corresponds to physical indices `[4 + (m + n), 4 + m + 2 * n)`. -/
+@[scoped grind =] theorem mem_lowRegs_iff {m n : ℕ} {i : Fin (2 * (m + n) + 4)} :
+    i ∈ lowRegs m n ↔ 4 + (m + n) ≤ i.val ∧ i.val < 4 + (m + n) + n := by
+  simp only [lowRegs, outputRegs, mem_take_registers_iff]
+  omega
 
 private theorem layout (m n : ℕ) :
     (∀ i ∈ leftRegs m n ++ rightRegs m n, IsDigit i) ∧
       (∀ i ∈ lowRegs m n ++ highRegs m n, IsDigit i) ∧
       (lowRegs m n ++ highRegs m n).Nodup ∧
-      List.Disjoint (lowRegs m n ++ highRegs m n) (leftRegs m n ++ rightRegs m n) := by
-  have hin (i : Fin (2 * (m + n) + 4)) (hi : i ∈ leftRegs m n ++ rightRegs m n) :
-      4 ≤ i.val ∧ i.val < 4 + m + n := by
-    rcases List.mem_append.mp hi with hi | hi <;> have := registers_bounds hi <;> omega
-  have hout (i : Fin (2 * (m + n) + 4)) (hi : i ∈ lowRegs m n ++ highRegs m n) :
-      4 + m + n ≤ i.val := by
-    rw [output_split] at hi
-    have := registers_bounds hi
-    omega
-  refine ⟨fun i hi => (hin i hi).1, fun i hi => le_trans (by omega) (hout i hi),
-    output_split m n ▸ nodup_registers _ _ _, List.disjoint_left.mpr fun i ho hi => ?_⟩
-  have := hin i hi
-  have := hout i ho
-  omega
+      List.Disjoint (lowRegs m n ++ highRegs m n) (leftRegs m n ++ rightRegs m n) :=
+  ⟨fun _ _ => by grind, fun _ _ => by grind, by simp [outputRegs],
+    List.disjoint_left.mpr fun _ _ _ => by grind⟩
 
 /-- A concrete schoolbook program with `2 * (m + n) + 4` registers and no address words.
 The code and register count depend only on the limb counts, not on the physical word width. -/
@@ -533,10 +615,8 @@ The code and register count depend only on the limb counts, not on the physical 
 /-- Exact code size of the fixed-register schoolbook multiplication program. -/
 theorem size_fixedProgram (m n : ℕ) :
     (fixedProgram m n).size = 7 + n + rowCost m n := by
-  obtain ⟨hl, hr, hd, ho⟩ := lengths m n
-  simpa only [fixedProgram, hl, hr] using size_program
-    (leftRegs m n) (rightRegs m n) (lowRegs m n) (highRegs m n)
-    (hr.trans hd.symm) (ho.trans hl.symm)
+  simpa only [fixedProgram, length_leftRegs, length_rightRegs] using size_program
+    (leftRegs m n) (rightRegs m n) (lowRegs m n) (highRegs m n) (by simp) (by simp)
 
 /-- Closed form of the exact instruction count, including setup and initialization. -/
 theorem size_fixedProgram_eq (m n : ℕ) :
@@ -565,11 +645,10 @@ theorem exec_fixedProgram {w : ℕ} (hw : 2 ≤ w) (m n : ℕ)
       value (radix w) y (outputRegs m n) =
         value (radix w) x (leftRegs m n) * value (radix w) x (rightRegs m n) ∧
       y.mem = x.mem ∧ ∀ i ∈ leftRegs m n ++ rightRegs m n, y.regs i = x.regs i := by
-  obtain ⟨hl, hr, hd, ho⟩ := lengths m n
   obtain ⟨hi, hout, hnd, hdis⟩ := layout m n
-  simpa only [fixedProgram, output_split, hl, hr] using exec hw
-    (leftRegs m n) (rightRegs m n) (lowRegs m n) (highRegs m n)
-    (hr.trans hd.symm) (ho.trans hl.symm) hi hout hnd hdis x ha hb
+  simpa only [fixedProgram, lowRegs_append_highRegs, length_leftRegs, length_rightRegs] using
+    exec hw (leftRegs m n) (rightRegs m n) (lowRegs m n) (highRegs m n)
+      (by simp) (by simp) hi hout hnd hdis x ha hb
 
 /-- Eighteen digits per operand give a fixed 76-register, 2465-instruction program.
 This accommodates six physical words per operand even at odd widths, including width three. -/

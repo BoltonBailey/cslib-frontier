@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Multiword.Exact.Core
 import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -36,9 +35,7 @@ public section
 namespace Cslib.WordRAM.Multiword.Exact
 
 open Workspace
-
-attribute [local simp] total_ne_carry carry_ne_total total_ne_base base_ne_total
-  total_ne_zero zero_ne_total carry_ne_base base_ne_carry carry_ne_zero zero_ne_carry base_ne_zero
+open scoped Schoolbook
 
 section AddSub
 
@@ -105,33 +102,31 @@ private theorem exec_addDigits {w : ℕ} (hw : 2 ≤ w) (as bs ds : List (Fin (r
   | nil =>
     obtain rfl := List.eq_nil_of_length_eq_zero hab
     obtain rfl := List.eq_nil_of_length_eq_zero hbb
-    exact ⟨x, Cslib.Program.ExecWithin.skip, by simp [Bounded], hc, by simp [value],
-      ⟨rfl, fun _ _ _ _ => rfl⟩⟩
+    exact ⟨x, Cslib.Program.ExecWithin.skip, by simp, hc, by simp, Frame.refl x []⟩
   | cons d ds ih =>
     obtain ⟨a, as, rfl⟩ := List.exists_cons_of_length_eq_add_one hab
     obtain ⟨b, bs, rfl⟩ := List.exists_cons_of_length_eq_add_one hbb
     obtain ⟨hdnot, hnd'⟩ := List.nodup_cons.mp hnd
     have hd0 : IsDigit d := hds d List.mem_cons_self
     have hds' : ∀ i ∈ ds, IsDigit i := fun i hi => hds i (List.mem_cons_of_mem d hi)
-    have hsub {i : Fin (r + 4)} (hi : i ∈ as ++ bs) : i ∈ a :: as ++ b :: bs := by
-      simp only [List.mem_append, List.mem_cons] at hi ⊢
-      tauto
-    have hdis_d : ∀ i ∈ as ++ bs, i ∉ [d] := fun i hi hm =>
-      hdis (List.mem_singleton.mp hm ▸ List.mem_cons_self) (hsub hi)
     obtain ⟨z, hz, hzd, hzc, hzeq, hzf⟩ := exec_addCell hw x a b d hd0 hbase
       (ha a List.mem_cons_self) (hb b List.mem_cons_self) hc
-    have hza : ∀ i ∈ as, z.regs i = x.regs i := fun i hi =>
-      hzf.digit_regs (hin i (hsub (List.mem_append_left _ hi)))
-        (hdis_d i (List.mem_append_left _ hi))
-    have hzb : ∀ i ∈ bs, z.regs i = x.regs i := fun i hi =>
-      hzf.digit_regs (hin i (hsub (List.mem_append_right _ hi)))
-        (hdis_d i (List.mem_append_right _ hi))
+    have hza : ∀ i ∈ as, z.regs i = x.regs i := fun i hi => by
+      have : i ≠ d := by
+        rintro rfl
+        exact hdis List.mem_cons_self (by grind)
+      have : IsDigit i := hin i (by grind)
+      grind
+    have hzb : ∀ i ∈ bs, z.regs i = x.regs i := fun i hi => by
+      have : i ≠ d := by
+        rintro rfl
+        exact hdis List.mem_cons_self (by grind)
+      have : IsDigit i := hin i (by grind)
+      grind
     obtain ⟨y, hy, hyb, hyc, hyeq, hyf⟩ := ih as bs (by simpa using hab) (by simpa using hbb)
-      (fun i hi => hin i (hsub hi)) hds' hnd'
-      (fun i hi hj => hdis (List.mem_cons_of_mem d hi) (hsub hj)) z
-      ((hzf.base_regs (by simpa using hd0)).trans hbase)
-      (fun i hi => hza i hi ▸ ha i (List.mem_cons_of_mem a hi))
-      (fun i hi => hzb i hi ▸ hb i (List.mem_cons_of_mem b hi)) hzc
+      (fun i hi => hin i (by grind)) hds' hnd'
+      (fun i hi hj => hdis (List.mem_cons_of_mem d hi) (by grind)) z (by grind)
+      (fun i hi => hza i hi ▸ ha i (by grind)) (fun i hi => hzb i hi ▸ hb i (by grind)) hzc
     obtain ⟨hyd0, _, hybd, hyframe⟩ := hzf.cons_step hyf hd0 hds' hdnot hzd hyb
     rw [value_congr hza, value_congr hzb] at hyeq
     refine ⟨y, (hz.seq hy).mono (by simp; omega), hybd, hyc, ?_, hyframe⟩
@@ -215,8 +210,7 @@ theorem exec_subDigits {w : ℕ} (hw : 2 ≤ w) (as bs ds : List (Fin (r + 4)))
   | nil =>
     obtain rfl := List.eq_nil_of_length_eq_zero hab
     obtain rfl := List.eq_nil_of_length_eq_zero hbb
-    exact ⟨x, Cslib.Program.ExecWithin.skip, by simp [Bounded], hc, by simp [value],
-      ⟨rfl, fun _ _ _ _ => rfl⟩⟩
+    exact ⟨x, Cslib.Program.ExecWithin.skip, by simp, hc, by simp, Frame.refl x []⟩
   | cons d ds ih =>
     obtain ⟨a, as, rfl⟩ := List.exists_cons_of_length_eq_add_one hab
     obtain ⟨b, bs, rfl⟩ := List.exists_cons_of_length_eq_add_one hbb
@@ -225,28 +219,26 @@ theorem exec_subDigits {w : ℕ} (hw : 2 ≤ w) (as bs ds : List (Fin (r + 4)))
     have hds' : ∀ i ∈ ds, IsDigit i := fun i hi => hds i (List.mem_cons_of_mem d hi)
     have hself' : as = ds ∨ List.Disjoint ds as := hself.imp (fun h => (List.cons.inj h).2)
       fun h i hi hj => h (List.mem_cons_of_mem d hi) (List.mem_cons_of_mem a hj)
-    have hd_not_as : ∀ i ∈ as, i ∉ [d] := fun i hi hm => by
-      obtain rfl := List.mem_singleton.mp hm
-      rcases hself with h | h
-      · exact hdnot ((List.cons.inj h).2 ▸ hi)
-      · exact h List.mem_cons_self (List.mem_cons_of_mem a hi)
-    have hd_not_bs : ∀ i ∈ bs, i ∉ [d] := fun i hi hm =>
-      hdisb (List.mem_singleton.mp hm ▸ List.mem_cons_self) (List.mem_cons_of_mem b hi)
     obtain ⟨z, hz, hzd, hzc, hzeq, hzf⟩ := exec_subCell hw x a b d
       (hbs b List.mem_cons_self) hd0 hbase hone
       (ha a List.mem_cons_self) (hb b List.mem_cons_self) hc
-    have hza : ∀ i ∈ as, z.regs i = x.regs i := fun i hi =>
-      hzf.digit_regs (has i (List.mem_cons_of_mem a hi)) (hd_not_as i hi)
-    have hzb : ∀ i ∈ bs, z.regs i = x.regs i := fun i hi =>
-      hzf.digit_regs (hbs i (List.mem_cons_of_mem b hi)) (hd_not_bs i hi)
+    have hza : ∀ i ∈ as, z.regs i = x.regs i := fun i hi => by
+      have : i ≠ d := fun h => by
+        subst h
+        rcases hself with h | h
+        · exact hdnot ((List.cons.inj h).2 ▸ hi)
+        · exact h List.mem_cons_self (List.mem_cons_of_mem a hi)
+      have : IsDigit i := has i (by grind)
+      grind
+    have hzb : ∀ i ∈ bs, z.regs i = x.regs i := fun i hi => by
+      have : i ≠ d := fun h => hdisb (h ▸ List.mem_cons_self) (List.mem_cons_of_mem b hi)
+      have : IsDigit i := hbs i (by grind)
+      grind
     obtain ⟨y, hy, hyb, hyc, hyeq, hyf⟩ := ih as bs (by simpa using hab) (by simpa using hbb)
-      (fun i hi => has i (List.mem_cons_of_mem a hi))
-      (fun i hi => hbs i (List.mem_cons_of_mem b hi)) hds' hnd'
+      (fun i hi => has i (by grind)) (fun i hi => hbs i (by grind)) hds' hnd'
       (fun i hi hj => hdisb (List.mem_cons_of_mem d hi) (List.mem_cons_of_mem b hj)) hself' z
-      ((hzf.base_regs (by simpa using hd0)).trans hbase)
-      ((hzf.zero_regs (by simpa using hd0)).trans hone)
-      (fun i hi => hza i hi ▸ ha i (List.mem_cons_of_mem a hi))
-      (fun i hi => hzb i hi ▸ hb i (List.mem_cons_of_mem b hi)) hzc
+      (by grind) (by grind)
+      (fun i hi => hza i hi ▸ ha i (by grind)) (fun i hi => hzb i hi ▸ hb i (by grind)) hzc
     obtain ⟨hyd0, _, hybd, hyframe⟩ := hzf.cons_step hyf hd0 hds' hdnot hzd hyb
     rw [value_congr hza, value_congr hzb] at hyeq
     refine ⟨y, (hz.seq hy).mono (by simp; omega), hybd, hyc, ?_, hyframe⟩
@@ -284,14 +276,6 @@ abbrev binFlagOut (d : ℕ) : List (Fin (3 * d + 5)) :=
 /-- Carry/borrow output register (`0` or `1`) of `addCode`, `subCode`, and `truncSubCode`. -/
 abbrev binFlagBit (d : ℕ) : Fin (3 * d + 5) := ⟨4 + 3 * d, by omega⟩
 
-private theorem binFlagBit_not_mem_out (d : ℕ) : binFlagBit d ∉ binFlagOut d :=
-  slice_not_mem_slot (Or.inr (by omega))
-
-private theorem binFlagBit_not_mem_in (d : ℕ) :
-    binFlagBit d ∉ binFlagLeft d ++ binFlagRight d := fun h => by
-  rcases List.mem_append.mp h with h | h <;>
-    exact slice_not_mem_slot (Or.inr (by omega)) h
-
 /-- Uniform runtime-width `d`-limb addition with outgoing carry bit. -/
 @[expose] def addCode (d : ℕ) : Code .exact (3 * d + 5) :=
   .seq setupCode
@@ -312,44 +296,25 @@ theorem addCode_exec {w : ℕ} (hw : 2 ≤ w) (d : ℕ) (x : Data (3 * d + 5))
         value (radix w) x (binFlagLeft d) + value (radix w) x (binFlagRight d) ∧
       y.mem = x.mem ∧ ∀ i ∈ binFlagLeft d ++ binFlagRight d, y.regs i = x.regs i := by
   obtain ⟨u, hu, hub, _, _, hum, huf⟩ := exec_setupCode hw x
-  have hdis : List.Disjoint (binFlagOut d) (binFlagLeft d ++ binFlagRight d) :=
-    List.disjoint_append_right.mpr
-      ⟨slice_disjoint (Or.inr (by omega)), slice_disjoint (Or.inr (by omega))⟩
-  have hin : ∀ i ∈ binFlagLeft d ++ binFlagRight d, IsDigit i := fun i hi => by
-    rcases List.mem_append.mp hi with hi | hi <;> exact slice_isDigit _ i hi
+  have hu_in : ∀ i ∈ binFlagLeft d ++ binFlagRight d, (u.set carry 0).regs i = x.regs i :=
+    fun i hi => (show (u.set carry 0).regs i = u.regs i by grind).trans (huf i (by grind))
   obtain ⟨z, hz, hzb, hzc, hzeq, hzf⟩ := exec_addDigits hw (binFlagLeft d) (binFlagRight d)
-    (binFlagOut d) (by simp [Schoolbook.registers]) (by simp [Schoolbook.registers])
-    hin (slice_isDigit _) (Schoolbook.nodup_registers _ _ _) hdis (u.set carry 0)
-    (by simp [hub])
-    (fun i hi => by
-      rw [Data.set_regs, Function.update_of_ne (digit_ne (slice_isDigit _ i hi)).2.1,
-        huf i (slice_isDigit _ i hi)]
-      exact ha i hi)
-    (fun i hi => by
-      rw [Data.set_regs, Function.update_of_ne (digit_ne (slice_isDigit _ i hi)).2.1,
-        huf i (slice_isDigit _ i hi)]
-      exact hb i hi)
-    (by simp)
+    (binFlagOut d) (by simp) (by simp) (fun _ _ => by grind) (fun _ _ => by grind)
+    (by simp) (List.disjoint_left.mpr fun _ _ _ => by grind) (u.set carry 0) (by grind)
+    (fun i hi => hu_in i (by grind) ▸ ha i hi)
+    (fun i hi => hu_in i (by grind) ▸ hb i hi) (by grind)
   let y := z.set (binFlagBit d) (z.regs carry)
-  have hyo : ∀ i ∈ binFlagOut d, y.regs i = z.regs i := fun i hi => by
-    simp [y, show i ≠ binFlagBit d from fun h => binFlagBit_not_mem_out d (h ▸ hi)]
-  have huc_d {i : Fin (3 * d + 5)} (hi : IsDigit i) : (u.set carry 0).regs i = x.regs i := by
-    rw [Data.set_regs, Function.update_of_ne (digit_ne hi).2.1, huf i hi]
-  rw [value_congr fun i hi => huc_d (slice_isDigit _ i hi),
-    value_congr fun i hi => huc_d (slice_isDigit _ i hi)] at hzeq
-  have huc0 : (u.set carry 0).regs carry = 0 := rfl
-  rw [huc0, add_zero] at hzeq
+  have hyo : ∀ i ∈ binFlagOut d, y.regs i = z.regs i := fun _ _ => by grind
+  rw [value_congr (x := u.set carry 0) (y := x) fun i hi => hu_in i (by grind),
+    value_congr (x := u.set carry 0) (y := x) fun i hi => hu_in i (by grind)] at hzeq
+  simp only [Schoolbook.length_registers, show (u.set carry 0).regs carry = 0 by grind,
+    add_zero] at hzeq
   refine ⟨y, (hu.seq ((ExecWithin.const (fits_zero w)).seq (hz.seq ExecWithin.copy))).mono
-      (by simp [Schoolbook.registers]; omega),
-    fun i hi => hyo i hi ▸ hzb i hi, by simpa [y] using hzc, ?_, hzf.1.trans hum, fun i hi => ?_⟩
-  · rw [value_congr hyo]
-    simp only [y, Data.set_regs, Function.update_self]
-    have hlen_o : (binFlagOut d).length = d := by simp [binFlagOut, Schoolbook.registers]
-    rwa [hlen_o] at hzeq
-  · have hne : i ≠ binFlagBit d := fun h => binFlagBit_not_mem_in d (h ▸ hi)
-    simp only [y, Data.set_regs, Function.update_of_ne hne]
-    rw [hzf.digit_regs (hin i hi) fun hm => hdis hm hi]
-    exact huc_d (hin i hi)
+      (by simp; omega),
+    fun i hi => hyo i hi ▸ hzb i hi, by grind, ?_, by grind,
+    fun i hi => (show y.regs i = (u.set carry 0).regs i by grind).trans (hu_in i hi)⟩
+  rw [value_congr hyo]
+  simpa [y] using hzeq
 
 /-- Uniform runtime-width `d`-limb subtraction with outgoing borrow bit (`0` iff `b ≤ a`). -/
 @[expose] def subCode (d : ℕ) : Code .exact (3 * d + 5) :=
@@ -375,53 +340,30 @@ private theorem subCode_exec_aux {w : ℕ} (hw : 2 ≤ w) (d : ℕ) (x : Data (3
   let u₁ := (u.set zero 1).set carry 0
   have hu₁ : ExecWithin (B := .exact) w (ram_exact[ zero ← #1; carry ← #0 ]) u u₁ 2 :=
     (ExecWithin.const (fits_one (by omega))).seq (ExecWithin.const (fits_zero w))
-  have hda : List.Disjoint (binFlagOut d) (binFlagLeft d) := slice_disjoint (Or.inr (by omega))
-  have hdb : List.Disjoint (binFlagOut d) (binFlagRight d) := slice_disjoint (Or.inr (by omega))
-  have hu₁d : ∀ i, IsDigit i → u₁.regs i = x.regs i := fun i hi => by
-    rw [Data.set_regs, Function.update_of_ne (digit_ne hi).2.1, Data.set_regs,
-      Function.update_of_ne (digit_ne hi).2.2.2, huf i hi]
+  have hu₁_in : ∀ i ∈ binFlagLeft d ++ binFlagRight d, u₁.regs i = x.regs i :=
+    fun i hi => (show u₁.regs i = u.regs i by grind).trans (huf i (by grind))
   obtain ⟨z, hz, hzb, hzc, hzeq, hzf⟩ := exec_subDigits hw (binFlagLeft d) (binFlagRight d)
-    (binFlagOut d) (by simp [Schoolbook.registers]) (by simp [Schoolbook.registers])
-    (slice_isDigit _) (slice_isDigit _) (slice_isDigit _) (Schoolbook.nodup_registers _ _ _)
-    hdb (Or.inr hda) u₁ (by simp [u₁, hub]) (by simp [u₁])
-    (fun i hi => hu₁d i (slice_isDigit _ i hi) ▸ ha i hi)
-    (fun i hi => hu₁d i (slice_isDigit _ i hi) ▸ hb i hi) (by simp [u₁])
+    (binFlagOut d) (by simp) (by simp)
+    (fun _ _ => by grind) (fun _ _ => by grind) (fun _ _ => by grind) (by simp)
+    (List.disjoint_left.mpr fun _ _ _ => by grind)
+    (Or.inr (List.disjoint_left.mpr fun _ _ _ => by grind))
+    u₁ (by grind) (by grind)
+    (fun i hi => hu₁_in i (by grind) ▸ ha i hi)
+    (fun i hi => hu₁_in i (by grind) ▸ hb i hi) (by grind)
   let y := z.set (binFlagBit d) (z.regs carry)
-  have hyo : ∀ i ∈ binFlagOut d, y.regs i = z.regs i := fun i hi => by
-    simp [y, show i ≠ binFlagBit d from fun h => binFlagBit_not_mem_out d (h ▸ hi)]
-  rw [value_congr fun i hi => hu₁d i (slice_isDigit _ i hi),
-    value_congr fun i hi => hu₁d i (slice_isDigit _ i hi)] at hzeq
+  have hyo : ∀ i ∈ binFlagOut d, y.regs i = z.regs i := fun _ _ => by grind
+  rw [value_congr (x := u₁) (y := x) fun i hi => hu₁_in i (by grind),
+    value_congr (x := u₁) (y := x) fun i hi => hu₁_in i (by grind)] at hzeq
   have hzb_lt : value (radix w) z (binFlagOut d) < radix w ^ d := by
-    have hlt := value_lt_pow hzb
-    rwa [show (binFlagOut d).length = d by simp [binFlagOut, Schoolbook.registers]] at hlt
-  have hu₁c0 : u₁.regs carry = 0 := rfl
-  have hzeq' : value (radix w) z (binFlagOut d) + value (radix w) x (binFlagRight d) =
-      value (radix w) x (binFlagLeft d) + z.regs carry * radix w ^ d := by
-    have hlen_o : (binFlagOut d).length = d := by simp [binFlagOut, Schoolbook.registers]
-    rw [hu₁c0, add_zero, hlen_o] at hzeq
-    exact hzeq
-  have hiff := borrow_eq_zero_iff hzb_lt hzc hzeq'
-  refine ⟨y, (hu.seq (hu₁.seq (hz.seq ExecWithin.copy))).mono
-      (by simp [Schoolbook.registers]; omega),
-    fun i hi => hyo i hi ▸ hzb i hi, by simpa [y] using hzc,
-    by
-      rw [Data.set_regs,
-        Function.update_of_ne (digit_ne (by dsimp [IsDigit, binFlagBit]; omega)).2.2.2.symm,
-      hzf.zero_regs (slice_isDigit _), Data.set_regs, Function.update_of_ne zero_ne_carry,
-      Data.set_regs, Function.update_self],
-    by simpa [y] using hiff,
-    by
-      rw [value_congr hyo]
-      simpa [y] using hzeq',
-    hzf.1.trans hum, fun i hi => ?_⟩
-  · have hd : IsDigit i := by
-      rcases List.mem_append.mp hi with hi | hi <;> exact slice_isDigit _ i hi
-    have hne : i ≠ binFlagBit d := fun h => binFlagBit_not_mem_in d (h ▸ hi)
-    have hno : i ∉ binFlagOut d := fun h => by
-      rcases List.mem_append.mp hi with hi | hi
-      exacts [hda h hi, hdb h hi]
-    simp only [y, Data.set_regs, Function.update_of_ne hne]
-    exact (hzf.digit_regs hd hno).trans (hu₁d i hd)
+    simpa using value_lt_pow hzb
+  simp only [Schoolbook.length_registers, show u₁.regs carry = 0 by grind, add_zero] at hzeq
+  have hiff := borrow_eq_zero_iff hzb_lt hzc hzeq
+  refine ⟨y, (hu.seq (hu₁.seq (hz.seq ExecWithin.copy))).mono (by simp; omega),
+    fun i hi => hyo i hi ▸ hzb i hi, by grind, by grind,
+    by simpa [y] using hiff, ?_, by grind,
+    fun i hi => (show y.regs i = u₁.regs i by grind).trans (hu₁_in i hi)⟩
+  rw [value_congr hyo]
+  simpa [y] using hzeq
 
 /-- Execute `d`-limb subtraction with borrow in at most `6 * d + 8` instructions (`2 ≤ w`),
 returning both the borrow-bit equivalence (`0` iff `right ≤ left`) and the unconditional
@@ -467,22 +409,14 @@ theorem truncSubCode_exec {w : ℕ} (hw : 2 ≤ w) (d : ℕ) (x : Data (3 * d + 
       hzm, hzf⟩
   · have hb1 : z.regs (binFlagBit d) = 1 := by omega
     obtain ⟨y, hy, hy0, hym, hyf⟩ := exec_clearCode (w := w) (binFlagOut d) z
-    have hbit : y.regs (binFlagBit d) = 1 :=
-      (hyf _ (slice_not_mem_slot (r := 3 * d + 1) (s := 2 * d) (l := d) (p := 3 * d)
-        (Or.inr (by omega)))).trans hb1
+    have hbit : y.regs (binFlagBit d) = 1 := (hyf _ (by grind)).trans hb1
     have hgt : value (radix w) x (binFlagLeft d) < value (radix w) x (binFlagRight d) := by
       have := mt hiff.mpr hb0
       omega
-    refine ⟨y, (hz.seq (ExecWithin.branch_pos (by simp [hb1, hz1]) hy)).mono
-        (by simp [Schoolbook.registers]; omega),
-      bounded_zero_of_forall (β := radix w) (Nat.two_pow_pos _) hy0, by omega,
-      by simpa [hbit] using hgt,
+    exact ⟨y, (hz.seq (ExecWithin.branch_pos (by simp [hb1, hz1]) hy)).mono (by simp; omega),
+      bounded_zero_of_forall (radix_pos w) hy0, by omega, by simpa [hbit] using hgt,
       (value_eq_zero_of_forall hy0).trans (Nat.sub_eq_zero_of_le hgt.le).symm,
-      hym.trans hzm, fun i hi => ?_⟩
-    have hno : i ∉ binFlagOut d := fun h => by
-      rcases List.mem_append.mp hi with hi | hi
-      exacts [slice_disjoint (Or.inr (by omega)) h hi, slice_disjoint (Or.inr (by omega)) h hi]
-    exact (hyf i hno).trans (hzf i hi)
+      hym.trans hzm, fun i hi => (hyf i (by grind)).trans (hzf i hi)⟩
 
 
 end AddSub

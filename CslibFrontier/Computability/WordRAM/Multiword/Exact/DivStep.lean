@@ -34,9 +34,7 @@ public section
 namespace Cslib.WordRAM.Multiword.Exact
 
 open Workspace
-
-attribute [local simp] total_ne_carry carry_ne_total total_ne_base base_ne_total
-  total_ne_zero zero_ne_total carry_ne_base base_ne_carry carry_ne_zero zero_ne_carry base_ne_zero
+open scoped Schoolbook
 
 section DivStep
 
@@ -192,32 +190,23 @@ private structure DivStepDisj {r k : ℕ} (L : DivStepLayout r k) : Prop where
   flag_ne_oneR : L.flag ≠ L.oneR
 
 private theorem DivStepLayout.written_disj {k : ℕ} (L : DivStepLayout r k) : DivStepDisj L := by
-  have h1 := List.nodup_append.mp L.hall_nodup
-  have h2 := List.nodup_append.mp h1.1
-  have h3 := List.nodup_append.mp h2.1
-  have h4 := h1.2.1
-  simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at h4
-  have ctrl_not_v {c : Fin (r + 4)} (hc : c ∈ [L.qHat, L.flag, L.oneR]) : c ∉ L.v' := fun hm =>
-    h1.2.2 _ (List.mem_append_left _ (List.mem_append_right _ hm)) _ hc rfl
-  have ctrl_not_wp {c : Fin (r + 4)} (hc : c ∈ [L.qHat, L.flag, L.oneR]) :
-      c ∉ L.win ++ (L.prodLo ++ [L.prodHi]) := fun hm => by
-    rcases List.mem_append.mp hm with hm | hm
-    · exact h1.2.2 _ (List.mem_append_left _ (List.mem_append_left _ hm)) _ hc rfl
-    · exact h1.2.2 _ (List.mem_append_right _ hm) _ hc rfl
+  have hnd := L.hall_nodup
+  simp only [List.nodup_append, List.nodup_cons, List.nodup_nil, List.mem_append, List.mem_cons,
+    List.not_mem_nil, or_false, not_or, and_true] at hnd
   exact
-    { win_nodup := h3.1
-      prod_nodup := h2.2.1
-      disj_pv := fun i hi hj => h2.2.2 i (List.mem_append_right _ hj) i hi rfl
-      disj_wp := fun i hi hj => h2.2.2 i (List.mem_append_left _ hi) i hj rfl
-      qHat_not_prod := fun hm => ctrl_not_wp (by simp) (List.mem_append_right _ hm)
-      qHat_not_win := fun hm => ctrl_not_wp (by simp) (List.mem_append_left _ hm)
-      qHat_not_v := ctrl_not_v (by simp)
-      flag_not_v := ctrl_not_v (by simp)
-      flag_not_wp := ctrl_not_wp (by simp)
-      oneR_not_wp := ctrl_not_wp (by simp)
-      qHat_ne_flag := h4.1.1
-      qHat_ne_oneR := h4.1.2
-      flag_ne_oneR := h4.2.1 }
+    { win_nodup := hnd.1.1.1
+      prod_nodup := (List.nodup_append.mp (List.nodup_append.mp L.hall_nodup).1).2.1
+      disj_pv := fun _ _ _ => by grind
+      disj_wp := fun _ _ _ => by grind
+      qHat_not_prod := by grind
+      qHat_not_win := by grind
+      qHat_not_v := by grind
+      flag_not_v := by grind
+      flag_not_wp := by grind
+      oneR_not_wp := by grind
+      qHat_ne_flag := hnd.2.1.1.1
+      qHat_ne_oneR := hnd.2.1.1.2
+      flag_ne_oneR := hnd.2.1.2.1 }
 
 private theorem exec_divAdjust {w k : ℕ} (hw : 2 ≤ w) (L : DivStepLayout r k) (x : Data (r + 4))
     (hbase : x.regs base = radix w) (hone : x.regs L.oneR = 1)
@@ -256,54 +245,41 @@ private theorem exec_divAdjust {w k : ℕ} (hw : 2 ≤ w) (L : DivStepLayout r k
       wram_exec [hu_q, hu_one, hq_pos, hq_sub_fit]
     have hfu₁ : Frame u u₁ [L.qHat] := frame_set_mem u _
     have hv_u₁ : ∀ i ∈ L.v', u₁.regs i = x.regs i := fun i hi => by
-      have hne1 : i ≠ L.qHat := fun h => hd.qHat_not_v (h ▸ hi)
-      have hne2 : i ≠ L.flag := fun h => hd.flag_not_v (h ▸ hi)
-      simp [u₁, hne1, huf i hne2]
+      have : i ≠ L.qHat := fun h => hd.qHat_not_v (h ▸ hi)
+      have : i ≠ L.flag := fun h => hd.flag_not_v (h ▸ hi)
+      have := huf i (by assumption)
+      grind
     have hq_d : IsDigit L.qHat := hdig L.qHat (by simp)
-    have hp_d : ∀ i ∈ prod, IsDigit i := fun i hi =>
-    hdig i (List.mem_append_left _ (List.mem_append_right _ hi))
-    have hv_d : ∀ i ∈ L.v', IsDigit i := fun i hi => hdig i (by simp [hi])
+    have hf_d : IsDigit L.flag := hdig L.flag (by simp)
     obtain ⟨y, hy, hyb, hyv, hyf⟩ := exec_mulScalarCode (w := w) L.qHat L.v' L.prodLo L.prodHi
-      (L.hv_len.trans L.hp_len.symm) hq_d hv_d hp_d hd.prod_nodup hd.qHat_not_prod hd.disj_pv u₁
-      (by
-        rw [Data.set_regs, Function.update_of_ne (digit_ne hq_d).2.2.1.symm]
-        exact (hfu.base_regs (by simp [hdig L.flag])).trans hbase)
-      (by simp [u₁]; omega) (fun i hi => hv_u₁ i hi ▸ hv i hi)
+      (L.hv_len.trans L.hp_len.symm) hq_d (fun i hi => hdig i (by simp [hi]))
+      (fun i hi => hdig i (by grind)) hd.prod_nodup hd.qHat_not_prod hd.disj_pv u₁
+      (by grind) (by grind) (fun i hi => hv_u₁ i hi ▸ hv i hi)
     have hyq : y.regs L.qHat = x.regs L.qHat - 1 :=
-      (hyf.digit_regs hq_d hd.qHat_not_prod).trans (by simp [u₁])
+      (hyf.digit_regs hq_d hd.qHat_not_prod).trans (by grind)
     rw [value_congr hv_u₁] at hyv
     refine ⟨y,
-      (hu.seq (ExecWithin.branch_pos (by simp [hu_flag, hu_one]) (hdec.seq hy))).mono
-        (by
-          rw [L.hwin_len, L.hp_len]
-          omega),
+      (hu.seq (ExecWithin.branch_pos (by simp [hu_flag, hu_one]) (hdec.seq hy))).mono ?_,
       by simpa [q', hlt] using hyq, by omega, hyb, by simpa [q', hlt, u₁] using hyv,
-      frame_trans (frame_mono hfu fun _ h =>
-          List.mem_singleton.mp h ▸ List.mem_cons_of_mem _ List.mem_cons_self)
-        (frame_trans (frame_mono hfu₁ fun _ h => List.mem_singleton.mp h ▸ List.mem_cons_self)
-          (frame_mono hyf fun _ h => List.mem_cons_of_mem _ (List.mem_cons_of_mem _ h)))⟩
+      frame_trans (frame_mono hfu (by simp))
+        (frame_trans (frame_mono hfu₁ (by simp))
+          (frame_mono hyf fun _ h => by simp [prod, h]))⟩
+    rw [L.hwin_len, L.hp_len]
+    omega
   · have hu_flag : u.regs L.flag ≠ 1 := mt huiff.mp hlt
     have hu_one : u.regs L.oneR = 1 := (huf L.oneR hd.flag_ne_oneR.symm).trans hone
+    have hu_prod : ∀ i ∈ prod, u.regs i = x.regs i := fun i hi =>
+      huf i fun h => hd.flag_not_wp (List.mem_append_right _ (h ▸ hi))
     refine ⟨u,
       (hu.seq (ExecWithin.branch_neg (by simp [hu_flag, hu_one])
-        (Cslib.Program.ExecWithin.skip (T := 0)))).mono
-        (by
-          rw [L.hwin_len]
-          omega),
+        (Cslib.Program.ExecWithin.skip (T := 0)))).mono ?_,
       by simp [q', hlt, huf L.qHat hd.qHat_ne_flag],
-      by
-        rw [huf L.qHat hd.qHat_ne_flag]
-        exact hq_lt,
-      fun i hi => by
-        rw [huf i (fun h => hd.flag_not_wp (List.mem_append_right _ (h ▸ hi)))]
-        exact hprod i hi,
-      by
-        rw [value_congr fun i hi =>
-          huf i fun h => hd.flag_not_wp (List.mem_append_right _ (h ▸ hi)), hpeq]
-        simp [q', hlt],
-      frame_mono hfu (fun i hi => by
-        obtain rfl := List.mem_singleton.mp hi
-        exact List.mem_cons_of_mem _ List.mem_cons_self)⟩
+      huf L.qHat hd.qHat_ne_flag ▸ hq_lt,
+      fun i hi => hu_prod i hi ▸ hprod i hi, ?_, frame_mono hfu (by simp)⟩
+    · rw [L.hwin_len]
+      omega
+    · rw [value_congr hu_prod, hpeq]
+      simp [q', hlt]
 
 private theorem value_split_top2 {β k : ℕ} (hk : 2 ≤ k) {x : Data (r + 4)}
     {win : List (Fin (r + 4))} (hlen : win.length = k + 1) (hb : Bounded β x win) :
@@ -417,39 +393,34 @@ private theorem DivStepLayout.frame_keep {w k : ℕ} (L : DivStepLayout r k)
       Bounded (radix w) s L.win ∧ Bounded (radix w) s L.v' ∧
       value (radix w) s L.win = value (radix w) x L.win ∧
       value (radix w) s L.v' = value (radix w) x L.v' := by
-  set prod := L.prodLo ++ [L.prodHi]
   have hd := L.written_disj
   have hdig := L.hall_digit
-  have hw_d : ∀ i ∈ L.win, IsDigit i := fun i hi => hdig i (by simp [hi])
-  have hv_d : ∀ i ∈ L.v', IsDigit i := fun i hi => hdig i (by simp [hi])
-  have hd_all : ∀ i ∈ L.qHat :: L.flag :: prod, IsDigit i := fun i hi => by
-    simp only [List.mem_cons] at hi
-    rcases hi with rfl | rfl | hi
-    · exact hdig L.qHat (by simp)
-    · exact hdig L.flag (by simp)
-    · exact hdig i (List.mem_append_left _ (List.mem_append_right _ hi))
-  have hnw : ∀ i ∈ L.win, i ∉ L.qHat :: L.flag :: prod := fun i hi hm => by
-    simp only [List.mem_cons] at hm
-    rcases hm with rfl | rfl | hm
-    · exact hd.qHat_not_win hi
-    · exact hd.flag_not_wp (List.mem_append_left _ hi)
-    · exact hd.disj_wp hi hm
-  have hnv : ∀ i ∈ L.v', i ∉ L.qHat :: L.flag :: prod := fun i hi hm => by
-    simp only [List.mem_cons] at hm
-    rcases hm with rfl | rfl | hm
-    · exact hd.qHat_not_v hi
-    · exact hd.flag_not_v hi
-    · exact hd.disj_pv hm hi
-  have hno : L.oneR ∉ L.qHat :: L.flag :: prod := fun hm => by
-    simp only [List.mem_cons] at hm
-    rcases hm with h | h | h
-    · exact hd.qHat_ne_oneR h.symm
-    · exact hd.flag_ne_oneR h.symm
-    · exact hd.oneR_not_wp (List.mem_append_right _ h)
-  have ho_d : IsDigit L.oneR := hdig L.oneR (by simp)
-  exact ⟨(hf.base_regs hd_all).trans hbase, (hf.digit_regs ho_d hno).trans hone,
-    hf.bounded_of_digits hw_d hnw hwin, hf.bounded_of_digits hv_d hnv hv,
-    hf.value_eq_of_digits hw_d hnw, hf.value_eq_of_digits hv_d hnv⟩
+  have hsw : ∀ i ∈ L.win, s.regs i = x.regs i := fun i hi => by
+    have := hdig i (by simp [hi])
+    have : i ∉ L.qHat :: L.flag :: (L.prodLo ++ [L.prodHi]) := by
+      simp only [List.mem_cons, not_or]
+      exact ⟨fun h => hd.qHat_not_win (h ▸ hi), fun h => hd.flag_not_wp (by simp [← h, hi]),
+        fun h => hd.disj_wp hi h⟩
+    grind
+  have hsv : ∀ i ∈ L.v', s.regs i = x.regs i := fun i hi => by
+    have := hdig i (by simp [hi])
+    have : i ∉ L.qHat :: L.flag :: (L.prodLo ++ [L.prodHi]) := by
+      simp only [List.mem_cons, not_or]
+      exact ⟨fun h => hd.qHat_not_v (h ▸ hi), fun h => hd.flag_not_v (h ▸ hi),
+        fun h => hd.disj_pv h hi⟩
+    grind
+  have hsb : s.regs base = radix w :=
+    (hf.base_regs fun i hi =>
+      hdig i (by simp only [List.mem_append, List.mem_cons] at hi ⊢; tauto)).trans hbase
+  have hso : s.regs L.oneR = 1 := by
+    have := hdig L.oneR (by simp)
+    have : L.oneR ∉ L.qHat :: L.flag :: (L.prodLo ++ [L.prodHi]) := by
+      simp only [List.mem_cons, not_or]
+      exact ⟨hd.qHat_ne_oneR.symm, hd.flag_ne_oneR.symm,
+        fun h => hd.oneR_not_wp (List.mem_append_right _ h)⟩
+    grind
+  exact ⟨hsb, hso, fun i hi => hsw i hi ▸ hwin i hi, fun i hi => hsv i hi ▸ hv i hi,
+    value_congr hsw, value_congr hsv⟩
 
 private theorem top_limb_zero_of_lt {β k : ℕ} {ds : List (Fin (r + 4))} {x : Data (r + 4)}
     (hlen : ds.length = k + 1) (hb : Bounded β x ds) (hlt : value β x ds < β ^ k) :

@@ -41,6 +41,9 @@ variable {r : ℕ}
 @[expose] def value (β : ℕ) (x : Data r) (ds : List (Fin r)) : ℕ :=
   Nat.ofDigits β (ds.map x.regs)
 
+/-- An empty digit list has value zero. -/
+@[simp, scoped grind =] theorem value_nil (β : ℕ) (x : Data r) : value β x [] = 0 := rfl
+
 /-- Prepending a register adjoins its digit as the low digit. -/
 theorem value_cons (β : ℕ) (x : Data r) (d : Fin r) (ds : List (Fin r)) :
     value β x (d :: ds) = x.regs d + β * value β x ds := rfl
@@ -59,6 +62,27 @@ theorem value_eq_zero_of_forall {β : ℕ} {x : Data r} {ds : List (Fin r)}
 /-- Every register in a digit list contains a radix digit. -/
 @[expose] def Bounded (β : ℕ) (x : Data r) (ds : List (Fin r)) : Prop :=
   ∀ i ∈ ds, x.regs i < β
+
+/-- An empty digit list is vacuously bounded. -/
+@[simp] theorem bounded_nil (β : ℕ) (x : Data r) : Bounded β x [] :=
+  fun _ h => nomatch h
+
+/-- A non-empty digit list is bounded iff its head digit and tail are bounded. -/
+@[simp, scoped grind =] theorem bounded_cons (β : ℕ) (x : Data r) (d : Fin r) (ds : List (Fin r)) :
+    Bounded β x (d :: ds) ↔ x.regs d < β ∧ Bounded β x ds := by
+  simp [Bounded]
+
+/-- Concatenating two digit lists is bounded iff both parts are bounded. -/
+@[simp, scoped grind =] theorem bounded_append (β : ℕ) (x : Data r) (as bs : List (Fin r)) :
+    Bounded β x (as ++ bs) ↔ Bounded β x as ∧ Bounded β x bs := by
+  simp only [Bounded, List.mem_append, or_imp, forall_and]
+
+/-- Extract the digit bound of any member of a bounded register list. -/
+theorem Bounded.lt_of_mem {β : ℕ} {x : Data r} {ds : List (Fin r)}
+    (h : Bounded β x ds) {i : Fin r} (hi : i ∈ ds) : x.regs i < β :=
+  h i hi
+
+scoped grind_pattern Bounded.lt_of_mem => Bounded β x ds, i ∈ ds
 
 /-- A bounded digit list reconstructs a value strictly below `β ^ ds.length`. -/
 theorem value_lt_pow {β : ℕ} {x : Data r} {ds : List (Fin r)}
@@ -80,7 +104,7 @@ theorem value_singleton (β : ℕ) (x : Data r) (d : Fin r) :
 theorem value_eq_zero_iff {β : ℕ} (hβ : 0 < β) {x : Data r} {ds : List (Fin r)} :
     value β x ds = 0 ↔ ∀ d ∈ ds, x.regs d = 0 := by
   induction ds with
-  | nil => simp [value]
+  | nil => simp
   | cons d ds ih =>
     rw [value_cons, Nat.add_eq_zero_iff, mul_eq_zero, ih]
     simp [hβ.ne']

@@ -32,9 +32,7 @@ public section
 namespace Cslib.WordRAM.Multiword.Exact
 
 open Workspace
-
-attribute [local simp] total_ne_carry carry_ne_total total_ne_base base_ne_total
-  total_ne_zero zero_ne_total carry_ne_base base_ne_carry carry_ne_zero zero_ne_carry base_ne_zero
+open scoped Schoolbook
 
 section ShiftLeft
 
@@ -106,7 +104,7 @@ private theorem exec_shlDigits {w : ℕ} (as ds : List (Fin (r + 4)))
   induction ds generalizing as x with
   | nil =>
     obtain rfl := List.eq_nil_of_length_eq_zero hlen
-    exact ⟨x, Cslib.Program.ExecWithin.skip, by simp [Bounded], hc, by simp [value], rfl,
+    exact ⟨x, Cslib.Program.ExecWithin.skip, by simp, hc, by simp, rfl,
       fun _ _ _ => rfl⟩
   | cons d ds ih =>
     obtain ⟨a, as, rfl⟩ := List.exists_cons_of_length_eq_add_one hlen
@@ -318,7 +316,7 @@ private theorem exec_shlDispatch {w : ℕ} (hw : 2 ≤ w) (ov : Fin (r + 4))
       (hyf ov (by simpa using hov_not)).symm ▸ hov,
       by
         rw [hyf ov (by simpa using hov_not)]
-        simp [value],
+        simp,
       fun _ => by simpa [value] using value_eq_zero_of_forall hy0, hym,
       fun i _ hni _ => hyf i (by simpa using hni)⟩
   | cons hi inLoRev ih =>
@@ -442,55 +440,25 @@ theorem shiftLeftCode_exec {w : ℕ} (hw : 2 ≤ w) (d : ℕ) (x : Data (2 * d +
       ∀ i ∈ shlIn d, y.regs i = x.regs i := by
   obtain ⟨u, hu, hub, huz, _, hum, huf⟩ := exec_setupCode hw x
   let z := (u.set total (u.regs (shlAmt d))).set (shlOverflow d) 0
-  have hov_d : IsDigit (shlOverflow d) := by dsimp [IsDigit, shlOverflow]; omega
-  have hsh : u.regs (shlAmt d) = x.regs (shlAmt d) := huf _ (by simp [IsDigit])
-  have hzd : ∀ i, IsDigit i → i ≠ shlOverflow d → z.regs i = x.regs i := fun i hi hne => by
-    rw [Data.set_regs, Function.update_of_ne hne, Data.set_regs,
-      Function.update_of_ne (digit_ne hi).1, huf i hi]
-  have hov_in : shlOverflow d ∉ (shlIn d).reverse := by
-    rw [List.mem_reverse]
-    exact slice_not_mem_slot (r := 2 * d + 2) (s := 0) (l := d) (p := 2 * d + 1) (Or.inr (by omega))
-  have hov_out : shlOverflow d ∉ shlOut d :=
-    slice_not_mem_slot (r := 2 * d + 2) (s := d + 1) (l := d) (p := 2 * d + 1) (by omega)
+  have hsh : u.regs (shlAmt d) = x.regs (shlAmt d) := huf _ (by grind)
+  have hzd : ∀ i, IsDigit i → i ≠ shlOverflow d → z.regs i = x.regs i := fun i hi hne =>
+    (show z.regs i = u.regs i by grind).trans (huf i hi)
   obtain ⟨y, hy, hyb, hyov, hyiff, hyval, hym, hyf⟩ := exec_shlDispatch hw (shlOverflow d)
-    (shlIn d).reverse [] (shlOut d) (by simp [Schoolbook.registers])
-    (fun i hi => slice_isDigit _ i (List.mem_reverse.mp hi)) (by simpa using slice_isDigit _)
-    hov_d (by simpa using Schoolbook.nodup_registers _ _ _) (by simpa using hov_out) hov_in
-    (by simpa using slice_disjoint (Or.inr (by omega))) z
-    (by simp [z, (digit_ne hov_d).2.2.1.symm, hub])
-    (by simp [z, (digit_ne hov_d).2.2.2.symm, huz])
-    (by simp [z, hsh, hs])
-    (fun i hi => hzd i (slice_isDigit _ i (List.mem_reverse.mp hi))
-      (fun h => hov_in (h ▸ hi)) ▸ ha i (List.mem_reverse.mp hi)) (by simp [z])
+    (shlIn d).reverse [] (shlOut d) (by simp) (fun _ _ => by grind) (fun _ _ => by grind)
+    (by grind) (by simp) (by grind) (by grind)
+    (List.disjoint_left.mpr fun _ _ _ => by grind) z (by grind) (by grind)
+    ((show z.regs total = x.regs (shlAmt d) by grind).symm ▸ hs)
+    (fun i hi => hzd i (by grind) (by grind) ▸ ha i (List.mem_reverse.mp hi)) (by grind)
   have hzval : value (radix w) z (shlIn d) = value (radix w) x (shlIn d) :=
-    value_congr fun i hi => hzd i (slice_isDigit _ i hi)
-      fun h => hov_in (List.mem_reverse.mpr (h ▸ hi))
+    value_congr fun i hi => hzd i (by grind) (by grind)
   simp only [List.reverse_nil, List.nil_append, List.reverse_reverse, List.length_nil, pow_zero,
-    one_mul] at hyb hyiff hyval
-  rw [hzval] at hyiff hyval
-  simp only [Schoolbook.registers, List.length_ofFn, z, Data.set_regs, Function.update_self,
-    Function.update_of_ne (digit_ne hov_d).1.symm, hsh, true_and] at hyiff hyval
-  refine ⟨y, (hu.seq ((ExecWithin.copy.seq (ExecWithin.const (fits_zero w))).seq hy)).mono
-      (by simp [Schoolbook.registers]; omega),
+    one_mul, Schoolbook.length_registers, show z.regs (shlOverflow d) = 0 by grind,
+    show z.regs total = x.regs (shlAmt d) by grind, true_and, hzval] at hyb hyiff hyval
+  exact ⟨y, (hu.seq ((ExecWithin.copy.seq (ExecWithin.const (fits_zero w))).seq hy)).mono
+      (by simp; omega),
     hyb, hyov, hyiff, hyval, hym.trans hum,
-    (hyf _ (by dsimp [IsDigit, shlAmt]; omega)
-      (slice_not_mem_slot (r := 2 * d + 2) (s := d + 1) (l := d) (p := d) (hs := by omega)
-        (Or.inl (by omega)))
-      (by
-        intro h
-        have := congrArg Fin.val h
-        dsimp [shlAmt, shlOverflow] at this
-        omega)).trans
-      (hzd _ (by dsimp [IsDigit, shlAmt]; omega)
-        (by
-        intro h
-        have := congrArg Fin.val h
-        dsimp [shlAmt, shlOverflow] at this
-        omega)),
-    fun i hi => (hyf i (slice_isDigit _ i hi)
-      (fun h => slice_disjoint (r := 2 * d + 2) (h₁ := by omega) (Or.inr (by omega)) h hi)
-      (fun h => hov_in (List.mem_reverse.mpr (h ▸ hi)))).trans
-      (hzd i (slice_isDigit _ i hi) (fun h => hov_in (List.mem_reverse.mpr (h ▸ hi))))⟩
+    (hyf _ (by grind) (by grind) (by grind)).trans (hzd _ (by grind) (by grind)),
+    fun i hi => (hyf i (by grind) (by grind) (by grind)).trans (hzd i (by grind) (by grind))⟩
 
 
 end ShiftLeft

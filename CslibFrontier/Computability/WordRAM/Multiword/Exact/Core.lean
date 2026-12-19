@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.BoundedExec
 public import CslibFrontier.Computability.WordRAM.Multiword.Mul
 import CslibFrontier.Computability.WordRAM.ExactNotation
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 
 /-!
 # Shared core primitives for runtime-width exact multiword arithmetic
@@ -40,6 +39,7 @@ public section
 namespace Cslib.WordRAM.Multiword.Exact
 
 open Workspace
+open scoped Schoolbook
 
 section Core
 
@@ -73,61 +73,55 @@ theorem value_take_eq_of_getLast_zero {β : ℕ} {x : Data r} {ds : List (Fin r)
 /-- Every register in a `Schoolbook.registers` slice is a non-workspace digit register. -/
 theorem slice_isDigit {start len : ℕ} (h : start + len ≤ r) :
     ∀ i ∈ Schoolbook.registers start len h, IsDigit i :=
-  fun _ hi => Nat.le_trans (Nat.le_add_right 4 start) (Schoolbook.registers_bounds hi).1
+  fun _ _ => by grind
 
 /-- Non-overlapping `Schoolbook.registers` slices are disjoint. -/
 theorem slice_disjoint {s₁ l₁ s₂ l₂ : ℕ} {h₁ : s₁ + l₁ ≤ r} {h₂ : s₂ + l₂ ≤ r}
     (hsep : s₁ + l₁ ≤ s₂ ∨ s₂ + l₂ ≤ s₁) :
-    List.Disjoint (Schoolbook.registers s₁ l₁ h₁) (Schoolbook.registers s₂ l₂ h₂) := by
-  refine List.disjoint_left.mpr fun i hi₁ hi₂ => ?_
-  have b₁ := Schoolbook.registers_bounds hi₁
-  have b₂ := Schoolbook.registers_bounds hi₂
-  omega
+    List.Disjoint (Schoolbook.registers s₁ l₁ h₁) (Schoolbook.registers s₂ l₂ h₂) :=
+  List.disjoint_left.mpr fun _ _ _ => by grind
 
 /-- A physical register outside the index range of a `Schoolbook.registers` slice
 is not a member. -/
 theorem slice_not_mem_slot {s l p : ℕ} {hs : s + l ≤ r} {hp : 4 + p < r + 4}
     (hsep : p < s ∨ s + l ≤ p) :
     (⟨4 + p, hp⟩ : Fin (r + 4)) ∉ Schoolbook.registers s l hs := by
-  intro hi
-  have b := Schoolbook.registers_bounds hi
-  dsimp only at b
-  omega
+  grind
 
 /-- Index bounds for members of a prefix of a `Schoolbook.registers` slice. -/
 theorem mem_take_slice {s l t : ℕ} {h : s + l ≤ r} {i : Fin (r + 4)}
-    (hi : i ∈ (Schoolbook.registers s l h).take t) : 4 + s ≤ i.val ∧ i.val < 4 + s + l :=
-  Schoolbook.registers_bounds (List.mem_of_mem_take hi)
+    (hi : i ∈ (Schoolbook.registers s l h).take t) : 4 + s ≤ i.val ∧ i.val < 4 + s + l := by
+  grind
 
 /-- Index bounds for members of a suffix of a `Schoolbook.registers` slice. -/
 theorem mem_drop_slice {s l t : ℕ} {h : s + l ≤ r} {i : Fin (r + 4)}
-    (hi : i ∈ (Schoolbook.registers s l h).drop t) : 4 + s ≤ i.val ∧ i.val < 4 + s + l :=
-  Schoolbook.registers_bounds (List.mem_of_mem_drop hi)
+    (hi : i ∈ (Schoolbook.registers s l h).drop t) : 4 + s ≤ i.val ∧ i.val < 4 + s + l := by
+  grind
 
 /-! ### Shared private exact-basis building blocks -/
 
 /-- Workspace `total` is distinct from `carry`. -/
-@[local simp] theorem total_ne_carry : (total : Fin (r + 4)) ≠ carry := by simp
+@[wram_simps] theorem total_ne_carry : (total : Fin (r + 4)) ≠ carry := by simp
 /-- Workspace `carry` is distinct from `total`. -/
-@[local simp] theorem carry_ne_total : (carry : Fin (r + 4)) ≠ total := total_ne_carry.symm
+@[wram_simps] theorem carry_ne_total : (carry : Fin (r + 4)) ≠ total := total_ne_carry.symm
 /-- Workspace `total` is distinct from `base`. -/
-@[local simp] theorem total_ne_base : (total : Fin (r + 4)) ≠ base := by simp
+@[wram_simps] theorem total_ne_base : (total : Fin (r + 4)) ≠ base := by simp
 /-- Workspace `base` is distinct from `total`. -/
-@[local simp] theorem base_ne_total : (base : Fin (r + 4)) ≠ total := total_ne_base.symm
+@[wram_simps] theorem base_ne_total : (base : Fin (r + 4)) ≠ total := total_ne_base.symm
 /-- Workspace `total` is distinct from `zero`. -/
-@[local simp] theorem total_ne_zero : (total : Fin (r + 4)) ≠ zero := by simp
+@[wram_simps] theorem total_ne_zero : (total : Fin (r + 4)) ≠ zero := by simp
 /-- Workspace `zero` is distinct from `total`. -/
-@[local simp] theorem zero_ne_total : (zero : Fin (r + 4)) ≠ total := total_ne_zero.symm
+@[wram_simps] theorem zero_ne_total : (zero : Fin (r + 4)) ≠ total := total_ne_zero.symm
 /-- Workspace `carry` is distinct from `base`. -/
-@[local simp] theorem carry_ne_base : (carry : Fin (r + 4)) ≠ base := by simp
+@[wram_simps] theorem carry_ne_base : (carry : Fin (r + 4)) ≠ base := by simp
 /-- Workspace `base` is distinct from `carry`. -/
-@[local simp] theorem base_ne_carry : (base : Fin (r + 4)) ≠ carry := carry_ne_base.symm
+@[wram_simps] theorem base_ne_carry : (base : Fin (r + 4)) ≠ carry := carry_ne_base.symm
 /-- Workspace `carry` is distinct from `zero`. -/
-@[local simp] theorem carry_ne_zero : (carry : Fin (r + 4)) ≠ zero := by simp
+@[wram_simps] theorem carry_ne_zero : (carry : Fin (r + 4)) ≠ zero := by simp
 /-- Workspace `zero` is distinct from `carry`. -/
-@[local simp] theorem zero_ne_carry : (zero : Fin (r + 4)) ≠ carry := carry_ne_zero.symm
+@[wram_simps] theorem zero_ne_carry : (zero : Fin (r + 4)) ≠ carry := carry_ne_zero.symm
 /-- Workspace `base` is distinct from `zero`. -/
-@[local simp] theorem base_ne_zero : (base : Fin (r + 4)) ≠ zero := by simp
+@[wram_simps] theorem base_ne_zero : (base : Fin (r + 4)) ≠ zero := by simp
 
 /-- Initialize workspace `zero := w / 2`, `carry := 1`, and `base := radix w` at runtime. -/
 @[expose] def setupCode : Code .exact (r + 4) := ram_exact[
@@ -193,7 +187,8 @@ theorem exec_clearCode {n w : ℕ} (ds : List (Fin n)) (x : Data n) :
   | _, _ => .skip
 
 /-- `copyCode` uses only register instructions. -/
-theorem isRegOnly_copyCode {n : ℕ} (as ds : List (Fin n)) : IsRegOnlyCode (copyCode as ds) := by
+theorem isRegOnly_copyCode {n : ℕ} (as ds : List (Fin n)) :
+    IsRegOnlyCode (copyCode as ds) := by
   induction as generalizing ds with
   | nil => trivial
   | cons _ _ ih =>
@@ -346,7 +341,7 @@ theorem exec_divScalarDigits {w : ℕ} (as ds : List (Fin (r + 4)))
   | nil =>
     obtain rfl := List.eq_nil_of_length_eq_zero (Nat.le_zero.mp hlen)
     exact ⟨x.set carry 0, ExecWithin.const (fits_zero w), by simp [Bounded], by simp [hs_pos],
-      by simp [value], frame_set_carry x 0 []⟩
+      by simp, frame_set_carry x 0 []⟩
   | cons d ds ih =>
     obtain ⟨hdnot, hnd'⟩ := List.nodup_cons.mp hnd
     have hds : ∀ i ∈ ds, IsDigit i := fun i hi => hout i (List.mem_cons_of_mem d hi)
@@ -368,7 +363,7 @@ theorem exec_divScalarDigits {w : ℕ} (as ds : List (Fin (r + 4)))
       have hz0 : value (radix w) z ds = 0 ∧ z.regs carry = 0 := by
         simpa [value, hs_pos.ne'] using hzv
       rw [Data.set_regs, Function.update_self, Function.update_of_ne hne_c, hz0.1, hz0.2]
-      simp [value]
+      simp
     | cons a as =>
       have hdis' : List.Disjoint ds as := fun i hi hj =>
         hdis (List.mem_cons_of_mem d hi) (List.mem_cons_of_mem a hj)

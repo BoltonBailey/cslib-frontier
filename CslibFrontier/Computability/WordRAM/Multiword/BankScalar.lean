@@ -53,7 +53,7 @@ abbrev scalarResult : Fin (capacity n + 4) := ⟨6, by dsimp [capacity]; omega�
 private theorem value_preserved {w : ℕ} {x y : Data (capacity n + 4)} (j : Fin n)
     (hp : ∀ i, 44 ≤ i.val → y.regs i = x.regs i) :
     value (radix w) y (regs j) = value (radix w) x (regs j) :=
-  value_congr fun i hi => hp i (by have := mem_regs hi; omega)
+  value_congr fun i _ => hp i (by grind)
 
 private theorem exec_assemble_bank {w : ℕ} (hw : 2 ≤ w) (j : Fin n)
     (s : Fin (capacity n + 4)) (hs : s.val < 44)
@@ -65,8 +65,8 @@ private theorem exec_assemble_bank {w : ℕ} (hw : 2 ≤ w) (j : Fin n)
       (∀ i, 44 ≤ i.val → u.regs i = x.regs i) := by
   obtain ⟨u, heu, hus, huf, hup⟩ := Transfer.exec_assemble hw (regs j) s
     (digit_regs j) x (hval.symm ▸ hf)
-  refine ⟨u, by simpa only [length_regs] using heu, hus.trans hval, huf.1, hup, fun i hi =>
-    hup i (by dsimp [IsDigit]; omega) fun h => by have := congrArg Fin.val h; omega⟩
+  exact ⟨u, by simpa only [length_regs] using heu, hus.trans hval, huf.1, hup,
+    fun i _ => hup i (by grind) (by grind)⟩
 
 /-- Assemble into physical registers four and five, compute in register six, and split the
 checked result into the destination. Both inputs are read before any bank entry is written. -/
@@ -91,26 +91,17 @@ theorem exec_scalar {w : ℕ} (hw : 2 ≤ w) (f : BinOp) (a b d : Fin n)
     (hx a).2 hfa
   obtain ⟨t, het, htb, htm, htp_d, htp⟩ := exec_assemble_bank hw b scalarRight (by simp) u
     ((value_preserved b hup).trans (hx b).2) hfb
-  have hta : t.regs scalarLeft = v a :=
-    (htp_d scalarLeft (by simp [IsDigit]) (by simp [Fin.ext_iff])).trans hua
+  have hta : t.regs scalarLeft = v a := (htp_d scalarLeft (by grind) (by grind)).trans hua
   let z := t.set scalarResult (f.eval (t.regs scalarLeft) (t.regs scalarRight))
-  have hzv : z.regs scalarResult = f.eval (v a) (v b) := by
-    simp only [z, Data.set_regs, Function.update_self, hta, htb]
+  have hzv : z.regs scalarResult = f.eval (v a) (v b) := by grind
   have hez : Exec w (.op (.bin f scalarResult scalarLeft scalarRight)) t z 1 :=
     Exec.bin (by rwa [hta, htb])
   obtain ⟨y, hey, hyb, hyv, hyf, hyp⟩ := Transfer.exec_split_eighteen hw scalarResult
-    (regs d) (length_regs d) (by simp [IsDigit]) (digit_regs d) (nodup_regs d) z
-    (by rwa [hzv])
-  refine ⟨y, heu.seq (het.seq (hez.seq hey)), encodes_update hx d _ hyb (hyv.trans hzv) ?_,
+    (regs d) (length_regs d) (by grind) (digit_regs d) (nodup_regs d) z (by rwa [hzv])
+  refine ⟨y, heu.seq (het.seq (hez.seq hey)),
+    encodes_update hx d _ hyb (hyv.trans hzv) fun i hi hid => by
+      rw [hyp i (by grind) hid, show z.regs i = t.regs i by grind, htp i hi, hup i hi],
     hyf.1.trans (htm.trans hum)⟩
-  intro i hi hid
-  have hs : i ≠ scalarResult := fun h => by
-    have := congrArg Fin.val h
-    dsimp at this
-    omega
-  rw [hyp i (by dsimp [IsDigit]; omega) hid,
-    show z.regs i = t.regs i from Function.update_of_ne hs _ _,
-    htp i hi, hup i hi]
 
 /-- Assemble the scalar shift amount in physical register four, then shift the multiword input.
 The destination must be distinct from the input, but may contain the original shift amount. -/
@@ -130,19 +121,14 @@ theorem exec_shift {w : ℕ} (hw : 2 ≤ w) (a b d : Fin n) (hda : d ≠ a)
       Encodes w y (Function.update v d (v a >>> v b)) ∧ y.mem = x.mem := by
   obtain ⟨u, heu, hub, hum, _, hup⟩ := exec_assemble_bank hw b scalarLeft (by simp) x
     (hx b).2 hfb
-  have hua : Bounded (radix w) u (regs a) := fun i hi =>
-    hup i (by have := mem_regs hi; omega) ▸ (hx a).1 i hi
-  have hnot : scalarLeft ∉ regs d := fun h => by
-    have := mem_regs h
-    dsimp at this
-    omega
+  have hua : Bounded (radix w) u (regs a) := fun i hi => hup i (by grind) ▸ (hx a).1 i hi
   obtain ⟨y, hey, hyb, hyv, hyf, hyp⟩ := Shift.exec_eighteen hw (regs a) (regs d)
     scalarLeft (length_regs a) (length_regs d) (digit_regs a) (digit_regs d)
-    (by simp [IsDigit]) (nodup_regs d) (disjoint_regs hda) hnot u hua (hub ▸ hfb)
+    (by grind) (nodup_regs d) (disjoint_regs hda) (by grind) u hua (hub ▸ hfb)
   rw [value_preserved a hup, (hx a).2, hub] at hyv
-  refine ⟨y, heu.within.seq hey, encodes_update hx d _ hyb hyv fun i hi hid => ?_,
+  exact ⟨y, heu.within.seq hey,
+    encodes_update hx d _ hyb hyv fun i hi hid => (hyp i (by grind) hid).trans (hup i hi),
     hyf.1.trans hum⟩
-  rw [hyp i (by dsimp [IsDigit]; omega) hid, hup i hi]
 
 end Cslib.WordRAM.Multiword.Bank
 

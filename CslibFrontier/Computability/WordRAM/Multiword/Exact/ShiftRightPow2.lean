@@ -35,9 +35,7 @@ public section
 namespace Cslib.WordRAM.Multiword.Exact
 
 open Workspace
-
-attribute [local simp] total_ne_carry carry_ne_total total_ne_base base_ne_total
-  total_ne_zero zero_ne_total carry_ne_base base_ne_carry carry_ne_zero zero_ne_carry base_ne_zero
+open scoped Schoolbook
 
 section ShiftRightPow2
 
@@ -105,7 +103,7 @@ private theorem exec_shrDispatch {w : ℕ} (as ds : List (Fin (r + 4)))
     refine ⟨y, hy.mono (by omega), bounded_zero_of_forall (β := radix w) (Nat.two_pow_pos _) hy0,
       by
         rw [value_eq_zero_of_forall hy0]
-        simp [value],
+        simp,
       hym, fun i _ hni => hyf i hni⟩
   | cons a as ih =>
     by_cases hlt : x.regs total < w / 2
@@ -179,7 +177,7 @@ private theorem exec_pow2Aux {w : ℕ} (hw : 2 ≤ w) (ds : List (Fin (r + 4)))
       · have := (hk h0).1
         simp at this
       · exact h1
-    exact ⟨x, Cslib.Program.ExecWithin.skip, by simp [Bounded], by simp [value, hb1], rfl,
+    exact ⟨x, Cslib.Program.ExecWithin.skip, by simp, by simp [hb1], rfl,
       fun _ _ _ => rfl⟩
   | cons dst ds ih =>
     obtain ⟨hdnot, hnd'⟩ := List.nodup_cons.mp hnd
@@ -264,22 +262,19 @@ theorem shiftRightCode_exec {w : ℕ} (hw : 2 ≤ w) (d : ℕ) (x : Data (2 * d 
       ∀ i ∈ shrIn d, y.regs i = x.regs i := by
   obtain ⟨u, hu, hub, huz, _, hum, huf⟩ := exec_setupCode hw x
   let z := u.set total (u.regs (shrAmt d))
-  have hsh : u.regs (shrAmt d) = x.regs (shrAmt d) := huf _ (by simp [IsDigit])
-  have hzd : ∀ i, IsDigit i → z.regs i = x.regs i := fun i hi => by
-    rw [Data.set_regs, Function.update_of_ne (digit_ne hi).1, huf i hi]
-  obtain ⟨y, hy, hyb, hyv, hym, hyf⟩ := exec_shrDispatch (shrIn d) (shrOut d)
-    (by simp [Schoolbook.registers]) (slice_isDigit _) (slice_isDigit _)
-    (Schoolbook.nodup_registers _ _ _) (slice_disjoint (Or.inr (by omega))) z
-    (by simp [z, hub]) (by simp [z, huz]) (by simp [z, hsh, hs])
-    (fun i hi => hzd i (slice_isDigit _ i hi) ▸ ha i hi)
-  rw [value_congr fun i hi => hzd i (slice_isDigit _ i hi)] at hyv
-  refine ⟨y, (hu.seq (ExecWithin.copy.seq hy)).mono (by simp [Schoolbook.registers]; omega),
-    hyb, by simpa [z, hsh] using hyv,
-    hym.trans hum, (hyf _ (by simp [IsDigit]) (slice_not_mem_slot (Or.inl (by omega)))).trans
-      (hzd _ (by simp [IsDigit])),
-    fun i hi => (hyf i (slice_isDigit _ i hi)
-      fun h => slice_disjoint (Or.inr (by omega)) h hi).trans
-      (hzd i (slice_isDigit _ i hi))⟩
+  have hsh : u.regs (shrAmt d) = x.regs (shrAmt d) := huf _ (by grind)
+  have hzd : ∀ i, IsDigit i → z.regs i = x.regs i := fun i hi =>
+    (show z.regs i = u.regs i by grind).trans (huf i hi)
+  obtain ⟨y, hy, hyb, hyv, hym, hyf⟩ := exec_shrDispatch (shrIn d) (shrOut d) (by simp)
+    (fun _ _ => by grind) (fun _ _ => by grind) (by simp)
+    (List.disjoint_left.mpr fun _ _ _ => by grind) z (by grind) (by grind)
+    ((show z.regs total = x.regs (shrAmt d) by grind).symm ▸ hs)
+    (fun i hi => hzd i (by grind) ▸ ha i hi)
+  rw [value_congr fun i hi => hzd i (by grind), show z.regs total = x.regs (shrAmt d) by grind]
+    at hyv
+  exact ⟨y, (hu.seq (ExecWithin.copy.seq hy)).mono (by simp; omega), hyb, hyv, hym.trans hum,
+    (hyf _ (by grind) (by grind)).trans (hzd _ (by grind)),
+    fun i hi => (hyf i (by grind) (by grind)).trans (hzd i (by grind))⟩
 
 
 /-! ### Runtime power of two (`d + 6` registers) -/
@@ -310,28 +305,18 @@ theorem pow2Code_exec {w : ℕ} (hw : 2 ≤ w) (d : ℕ) (x : Data (d + 6))
       y.mem = x.mem ∧ y.regs (pow2Exp d) = x.regs (pow2Exp d) := by
   obtain ⟨u, hu, _, huz, huc, hum, huf⟩ := exec_setupCode hw x
   let z := (u.set total (u.regs (pow2Exp d))).set base 0
-  have hkd : IsDigit (pow2Exp d) := by simp [IsDigit]
-  have huk : u.regs (pow2Exp d) = x.regs (pow2Exp d) := huf _ hkd
-  obtain ⟨y, hy, hyb, hyv, hym, hyf⟩ := exec_pow2Aux hw (pow2Out d) (slice_isDigit _)
-    (Schoolbook.nodup_registers _ _ _) z
-    (by rw [Data.set_regs, Function.update_of_ne base_ne_carry.symm, Data.set_regs,
-      Function.update_of_ne carry_ne_total, huc])
-    (by rw [Data.set_regs, Function.update_of_ne base_ne_zero.symm, Data.set_regs,
-      Function.update_of_ne zero_ne_total, huz])
-    (Or.inl rfl)
+  have huk : u.regs (pow2Exp d) = x.regs (pow2Exp d) := huf _ (by grind)
+  obtain ⟨y, hy, hyb, hyv, hym, hyf⟩ := exec_pow2Aux hw (pow2Out d) (fun _ _ => by grind)
+    (by simp) z (by grind) (by grind) (Or.inl (by grind))
     (fun _ => by
-      have hzt : z.regs total = x.regs (pow2Exp d) := by
-        rw [Data.set_regs, Function.update_of_ne base_ne_total.symm, Data.set_regs,
-          Function.update_self, huk]
-      rw [hzt]
-      exact ⟨by simpa [pow2Out, Schoolbook.registers] using hk, hfit⟩)
-  refine ⟨y, (hu.seq ((ExecWithin.copy.seq (ExecWithin.const (fits_zero w))).seq hy)).mono
-      (by simp [Schoolbook.registers]; omega),
-    hyb, by simpa [z, huk] using hyv, hym.trans hum,
-    (hyf _ hkd (slice_not_mem_slot (r := d + 2) (s := 1) (l := d + 1) (p := 0)
-      (Or.inl (by omega)))).trans
-      (by rw [Data.set_regs, Function.update_of_ne (digit_ne hkd).2.2.1, Data.set_regs,
-        Function.update_of_ne (digit_ne hkd).1, huk])⟩
+      rw [show z.regs total = x.regs (pow2Exp d) by grind]
+      exact ⟨by simpa using hk, hfit⟩)
+  exact ⟨y, (hu.seq ((ExecWithin.copy.seq (ExecWithin.const (fits_zero w))).seq hy)).mono
+      (by simp; omega),
+    hyb, by
+      simpa only [show z.regs base = 0 by grind, show z.regs total = x.regs (pow2Exp d) by grind,
+        Nat.zero_ne_one, ↓reduceIte] using hyv,
+    hym.trans hum, (hyf _ (by grind) (by grind)).trans (by grind)⟩
 
 
 end ShiftRightPow2

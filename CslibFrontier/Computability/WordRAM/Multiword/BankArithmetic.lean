@@ -42,7 +42,8 @@ public section
 namespace Cslib.WordRAM.Multiword.Bank
 
 open Workspace
-open Schoolbook (registers registers_bounds nodup_registers rowCost)
+open Schoolbook (registers nodup_registers rowCost)
+open scoped Schoolbook
 
 variable {n : ℕ}
 
@@ -54,38 +55,6 @@ private def productLow (n : ℕ) : List (Fin (capacity n + 4)) :=
 private def productHigh (n : ℕ) : List (Fin (capacity n + 4)) :=
   registers 22 18 (by dsimp [capacity]; omega)
 
-private theorem length_productLow (n : ℕ) : (productLow n).length = 18 := by
-  simp [productLow, registers]
-
-private theorem length_productHigh (n : ℕ) : (productHigh n).length = 18 := by
-  simp [productHigh, registers]
-
-private theorem product_bounds {i : Fin (capacity n + 4)}
-    (hi : i ∈ productLow n ++ productHigh n) : 8 ≤ i.val ∧ i.val < 44 := by
-  rcases List.mem_append.mp hi with hi | hi <;>
-    (have := registers_bounds hi; omega)
-
-private theorem product_digits : ∀ i ∈ productLow n ++ productHigh n, IsDigit i := by
-  intro i hi
-  exact le_trans (by decide) (product_bounds hi).1
-
-private theorem product_nodup : (productLow n ++ productHigh n).Nodup := by
-  apply List.nodup_append.mpr
-  refine ⟨nodup_registers _ _ _, nodup_registers _ _ _, ?_⟩
-  intro i hl j hh he
-  subst j
-  have := registers_bounds hl
-  have := registers_bounds hh
-  omega
-
-private theorem product_disjoint (j : Fin n) :
-    List.Disjoint (productLow n ++ productHigh n) (regs j) := by
-  apply List.disjoint_left.mpr
-  intro i hs hj
-  have := product_bounds hs
-  have := mem_regs hj
-  omega
-
 /-- Compute the full scratch product, then copy its low eighteen digits to a bank entry.
 The destination may coincide with either source. -/
 def multiply (a b d : Fin n) : Code .standard (capacity n + 4) :=
@@ -95,11 +64,10 @@ def multiply (a b d : Fin n) : Code .standard (capacity n + 4) :=
 /-- Bank multiplication compiles to `2484` instructions. -/
 theorem size_multiply (a b d : Fin n) : (multiply a b d).size = 2484 := by
   have hm := Schoolbook.size_program (regs a) (regs b) (productLow n) (productHigh n)
-    ((length_regs b).trans (length_productLow n).symm)
-    ((length_productHigh n).trans (length_regs a).symm)
+    (by simp [productLow]) (by simp [productHigh])
   simp only [length_regs, rowCost] at hm
   simp only [multiply, Program.Code.size, hm,
-    Transfer.size_copy _ _ ((length_productLow n).trans (length_regs d).symm), length_regs]
+    Transfer.size_copy (productLow n) (regs d) (by simp [productLow]), length_regs]
 
 /-- Uniform static code-size bound for multiplication. -/
 theorem size_multiply_le (a b d : Fin n) : (multiply a b d).size ≤ 4000 := by
@@ -113,39 +81,32 @@ theorem exec_multiply {w : ℕ} (hw : 2 ≤ w) (a b d : Fin n)
     (hprod : v a * v b < 2 ^ (6 * w)) :
     ∃ y, Exec w (multiply a b d) x y 2484 ∧
       Encodes w y (Function.update v d (v a * v b)) ∧ y.mem = x.mem := by
-  have hdis : List.Disjoint (productLow n ++ productHigh n) (regs a ++ regs b) :=
-    List.disjoint_append_right.mpr ⟨product_disjoint a, product_disjoint b⟩
   obtain ⟨z, hez, hz, hzval, hzf⟩ := Schoolbook.exec_eighteen_framed hw
     (regs a) (regs b) (productLow n) (productHigh n)
-    (length_regs a) (length_regs b) (length_productLow n) (length_productHigh n)
-    (fun i hi => (List.mem_append.mp hi).elim (digit_regs a i) (digit_regs b i))
-    product_digits product_nodup hdis x (hx a).1 (hx b).1
+    (length_regs a) (length_regs b) (by simp [productLow]) (by simp [productHigh])
+    (fun _ _ => by grind)
+    (fun _ _ => by dsimp [productLow, productHigh] at *; grind)
+    (List.nodup_append.mpr ⟨nodup_registers _ _ _, nodup_registers _ _ _,
+      fun _ _ _ _ => by dsimp [productLow, productHigh] at *; grind⟩)
+    (List.disjoint_left.mpr fun _ _ _ => by dsimp [productLow, productHigh] at *; grind)
+    x (hx a).1 (hx b).1
   rw [(hx a).2, (hx b).2] at hzval
   have hlow : value (radix w) z (productLow n) = v a * v b := by
-    have hmod := Nat.ofDigits_mod_pow_eq_ofDigits_take 18
-      (by have := one_lt_radix hw; omega : 0 < radix w)
+    have hmod := Nat.ofDigits_mod_pow_eq_ofDigits_take 18 (radix_pos w)
       ((productLow n ++ productHigh n).map z.regs) (List.forall_mem_map.mpr hz)
-    have htake : ((productLow n ++ productHigh n).map z.regs).take 18 =
-        (productLow n).map z.regs := by
-      rw [List.map_append, List.take_left' (by simp [length_productLow])]
-    rw [htake] at hmod
+    rw [List.map_append, List.take_left' (by simp [productLow])] at hmod
     change value (radix w) z (productLow n ++ productHigh n) % radix w ^ 18 =
       value (radix w) z (productLow n) at hmod
     rw [hzval, Nat.mod_eq_of_lt (hprod.trans_le (six_word_capacity hw))] at hmod
     exact hmod.symm
-  have hcopydis : List.Disjoint (regs d) (productLow n) :=
-    (List.disjoint_append_left.mp (product_disjoint d)).1.symm
   obtain ⟨y, hey, hym, hyf, hyp⟩ := Transfer.exec_copy (w := w) (productLow n) (regs d)
-    ((length_productLow n).trans (length_regs d).symm) (nodup_regs d) hcopydis z
-  have hy : Bounded (radix w) y (regs d) := Transfer.bounded_copy hym
-    (fun i hi => hz i (by simp [hi]))
-  have hyval : value (radix w) y (regs d) = v a * v b :=
-    (Transfer.value_copy hym).trans hlow
-  have hp (i : Fin (capacity n + 4)) (hi : 44 ≤ i.val) (hid : i ∉ regs d) :
-      y.regs i = x.regs i :=
-    (hyp i hid).trans (hzf.2 i (by omega) fun hs => by have := product_bounds hs; omega)
-  refine ⟨y, ?_, encodes_update hx d _ hy hyval hp, hyf.1.trans hzf.1⟩
-  simpa only [multiply, length_regs] using hez.seq hey
+    (by simp [productLow]) (nodup_regs d)
+    (List.disjoint_left.mpr fun _ _ _ => by dsimp [productLow] at *; grind) z
+  refine ⟨y, by simpa only [multiply, length_regs] using hez.seq hey,
+    encodes_update hx d _ (Transfer.bounded_copy hym fun i hi => hz i (by simp [hi]))
+      ((Transfer.value_copy hym).trans hlow) fun i hi hid =>
+        (hyp i hid).trans (hzf.2 i (by omega) (by dsimp [productLow, productHigh]; grind)),
+    hyf.1.trans hzf.1⟩
 
 /-- Copy the minuend to a fresh destination, then subtract with underflow cleared to zero. -/
 def subtract (w : ℕ) (a b d : Fin n) : Code .standard (capacity n + 4) :=
@@ -175,7 +136,7 @@ theorem exec_subtract {w : ℕ} (hw : 2 ≤ w) (a b d : Fin n)
   obtain ⟨z, hez, hzm, hzf, hzp⟩ := Transfer.exec_copy (w := w) (regs a) (regs d)
     ((length_regs a).trans (length_regs d).symm) (nodup_regs d) (disjoint_regs hda) x
   have hzb (i : Fin (capacity n + 4)) (hi : i ∈ regs b) : z.regs i = x.regs i :=
-    hzp i (fun hd => List.disjoint_left.mp (disjoint_regs hdb) hd hi)
+    hzp i (by grind)
   have hzbval : Multiword.value (radix w) z (regs b) = v b := (value_congr hzb).trans (hx b).2
   have hzdval : Multiword.value (radix w) z (regs d) = v a :=
     (Transfer.value_copy hzm).trans (hx a).2
