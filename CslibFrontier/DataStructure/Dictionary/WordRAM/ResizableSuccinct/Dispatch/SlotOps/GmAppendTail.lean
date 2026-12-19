@@ -51,11 +51,12 @@ open Cslib.DataStructure.HashFamily.WordRAM
 attribute [local valid_prog] validProg_pure validProg_bind
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure
+attribute [local simp] StateTransitionSpec.clientState_pure StateTransitionSpec.clientResult_map
+  StateTransitionSpec.clientState_map
+attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_clientState_read
+attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_clientState_write
 attribute [local simp] prog_memoryCost_write
 
 private def compAppendTailReadGMProg : (CompParams × ℕ) × ℕ → Memory.Prog (ℕ × ℕ)
@@ -69,7 +70,7 @@ private theorem clientState_compAppendTailReadGMProg (d : (CompParams × ℕ) ×
     (s : Memory.State) :
     (Memory.spec 0).clientState s (compAppendTailReadGMProg d) = s := by
   rcases d with ⟨⟨cp, metaBase⟩, b⟩
-  unfold StateTransitionSpec.clientState; simp [compAppendTailReadGMProg]
+  simp [compAppendTailReadGMProg]
 
 private theorem clientResult_compAppendTailReadGMProg {U V w N metaBase b : ℕ}
     (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N) (s : Memory.State) :
@@ -80,7 +81,7 @@ private theorem clientResult_compAppendTailReadGMProg {U V w N metaBase b : ℕ}
   have hr_eq : 4 + (b + b + b) + 1 = gmRIdx b := by wram_omega
   have h1_lt : 1 < globalMetaLen N := by wram_omega
   dsimp only [compAppendTailReadGMProg]
-  simp only [client_simps, StateTransitionSpec.clientState, runClient_state_readCompGMGenProg,
+  simp only [client_simps, clientState_readCompGMGenProg,
     hr_eq, clientResult_readCompGMGenProg hr_idx_lt, clientResult_readCompGMGenProg h1_lt]
 
 private def compAppendTailWrite1Prog :
@@ -130,8 +131,8 @@ private theorem realizesBounded_compAppendTailWrite1 :
     obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hb, hr_lt, ht_cap⟩ := h
     have hptr_lt := gmTailPtrIdx_lt hb_pos hb hr_lt
     have hown_lt := gmTailOwnerIdx_lt hb_pos ht_cap
-    simp only [succinct_param_simps, StateTransitionSpec.clientState,
-      runClient_state_writeCompGMGenProg] at *)
+    simp only [succinct_param_simps,
+      clientState_writeCompGMGenProg] at *)
   all_goals try (
     refine ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, ?_⟩
     simp only [cpN_mk]; wram_omega)
@@ -152,7 +153,7 @@ private theorem realizesBounded_compAppendTailWrite2 :
     have hr_idx_lt : gmRIdx b < globalMetaLen N := gmRIdx_lt hb_pos hb
     have h1_lt : 1 < globalMetaLen N := by wram_omega
     have hmax_le : maxTailItems N ≤ N := maxTailItems_le N
-    try simp only [StateTransitionSpec.clientState, runClient_state_writeCompGMGenProg] at *)
+    try simp only [clientState_writeCompGMGenProg] at *)
   all_goals try (
     refine ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, ?_⟩
     simp only [cpN_mk]; wram_omega)
@@ -173,8 +174,8 @@ private theorem realizesBounded_compAppendTailWriteGM :
   · rcases d with ⟨⟨⟨cp, metaBase⟩, b⟩, ⟨r_b, t_new⟩⟩
     obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hb, hr_lt, ht_cap⟩ := h
     refine ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, ?_, hb_pos, hb, hr_lt, ht_cap⟩
-    dsimp only [compAppendTailWrite1Prog, StateTransitionSpec.clientState]
-    simp [runClient_state_writeCompGMGenProg, hfr]
+    dsimp only [compAppendTailWrite1Prog]
+    simp [clientState_writeCompGMGenProg, hfr]
 
 /-- Append one tail descriptor to bucket `b` in compacted `GlobalMeta` (`gmAppendTail`), returning
 `t_new = gm 1` (`¬ReadsWidth`). -/
@@ -266,7 +267,7 @@ private theorem realizesBounded_compAppendTailReadGM :
     have hr_idx_lt : gmRIdx b < globalMetaLen N := gmRIdx_lt hb_pos hb
     have hr_eq : 4 + (b + b + b) + 1 = gmRIdx b := by wram_omega
     have h1_lt : 1 < globalMetaLen N := by wram_omega
-    simp only [hr_eq, StateTransitionSpec.clientState, runClient_state_readCompGMGenProg] at *)
+    simp only [hr_eq, clientState_readCompGMGenProg] at *)
   all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, by simp only [cpN_mk]; omega⟩
   all_goals exact fits_of_le_globalMetaLen_comp hb_pos hw hnU hU (by wram_omega)
 

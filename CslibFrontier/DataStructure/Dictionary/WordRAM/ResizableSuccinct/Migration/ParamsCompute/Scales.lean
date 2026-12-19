@@ -35,9 +35,11 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure
+attribute [local simp] StateTransitionSpec.clientState_pure prog_clientResult_read
+  prog_clientState_read
+attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_clientState_write
 attribute [local simp] prog_memoryCost_write
 
 /-! ## Root Header Copy (`writeRootHdrSubProg`) -/
@@ -322,13 +324,9 @@ private def minEffCapProg : ℕ × ℕ → Memory.Prog ℕ
   · exact (Nat.min_eq_left (by omega)).symm
   · exact (Nat.min_eq_right (by omega)).symm
 
-private theorem clientState_minEffCapProg (p : ℕ × ℕ) (s : Memory.State) :
+@[simp] private theorem clientState_minEffCapProg (p : ℕ × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (minEffCapProg p) = s := by
   rcases p with ⟨N, m⟩; dsimp only [minEffCapProg]; split_ifs <;> rfl
-
-@[simp] private theorem runClient_state_minEffCapProg (p : ℕ × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (minEffCapProg p))) = s :=
-  clientState_minEffCapProg p s
 
 @[simp] private theorem memoryCost_minEffCapProg (p : ℕ × ℕ) (s : Memory.State) :
     memoryCost (minEffCapProg p) s = 0 := by
@@ -367,13 +365,9 @@ private def dirSlabsProg : ℕ × ℕ → Memory.Prog ℕ
   split_ifs with hb0 <;> simp only [prog_clientResult_pure, Nat.shiftLeft_eq, one_mul]
   ring
 
-private theorem clientState_dirSlabsProg (p : ℕ × ℕ) (s : Memory.State) :
+@[simp] private theorem clientState_dirSlabsProg (p : ℕ × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (dirSlabsProg p) = s := by
   rcases p with ⟨b, l⟩; dsimp only [dirSlabsProg]; simp only [pure_bind]; split_ifs <;> rfl
-
-@[simp] private theorem runClient_state_dirSlabsProg (p : ℕ × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (dirSlabsProg p))) = s :=
-  clientState_dirSlabsProg p s
 
 @[simp] private theorem memoryCost_dirSlabsProg (p : ℕ × ℕ) (s : Memory.State) :
     memoryCost (dirSlabsProg p) s = 0 := by

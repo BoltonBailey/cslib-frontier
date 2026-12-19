@@ -262,7 +262,7 @@ theorem realizesBounded_fastBTreeReset :
     obtain ⟨fl, rfl, hr, hb, hrole⟩ := h
     obtain ⟨hl_res, hl_st⟩ :=
       client_of_load_framedTriple (loadBTreeSliceRefProg_framedTriple hr hb hrole)
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hl_res,
+    simp only [StateTransitionSpec.clientResult, hl_res,
       hl_st] at *
     first | exact ⟨fl, rfl, hr⟩
           | exact ⟨fl.btL.toPoolBounds, (hr.1.w_eq ▸ hr.1.bt_valid).toSliceRefValid hb hrole⟩
@@ -315,7 +315,7 @@ theorem realizesBounded_fastBTreeLookup :
     obtain ⟨fl, insCount, sl, mapFn, rfl, hr, hb, hrole, hins, hrep, hv_sl, hfp⟩ := h
     obtain ⟨hl_res, hl_st⟩ :=
       client_of_load_framedTriple (loadBTreeSliceRefProg_framedTriple hr hb hrole)
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hl_res,
+    simp only [StateTransitionSpec.clientResult, hl_res,
       hl_st] at *
     first | exact ⟨fl, rfl, hr⟩
           | exact fastBTreeKey_layoutPre hr hb hrole hins hrep hv_sl hfp
@@ -375,7 +375,7 @@ theorem realizesBounded_fastBTreeDelete :
     obtain ⟨fl, insCount, sl, mapFn, rfl, hr, hb, hrole, hins, hrep, hv_sl, hfp⟩ := h
     obtain ⟨hl_res, hl_st⟩ :=
       client_of_load_framedTriple (loadBTreeSliceRefProg_framedTriple hr hb hrole)
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hl_res,
+    simp only [StateTransitionSpec.clientResult, hl_res,
       hl_st] at *
     first | exact ⟨fl, rfl, hr⟩
           | exact fastBTreeKey_layoutPre hr hb hrole hins hrep hv_sl hfp
@@ -450,7 +450,7 @@ theorem realizesBounded_fastBTreeUpdate :
     obtain ⟨fl, insCount, sl, mapFn, rfl, hr, hb, hrole, hins, hrep, hv_sl, hfp, hval⟩ := h
     obtain ⟨hl_res, hl_st⟩ :=
       client_of_load_framedTriple (loadBTreeSliceRefProg_framedTriple hr hb hrole)
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hl_res,
+    simp only [StateTransitionSpec.clientResult, hl_res,
       hl_st] at *
     first
     | exact ⟨fl, rfl, hr⟩
@@ -516,7 +516,7 @@ theorem realizesBounded_fastBTreeInsert :
     obtain ⟨fl, insCount, sl, mapFn, rfl, hr, hb, hrole, hins, hrep, hv_sl, hfp, hval⟩ := h
     obtain ⟨hl_res, hl_st⟩ :=
       client_of_load_framedTriple (loadBTreeSliceRefProg_framedTriple hr hb hrole)
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hl_res,
+    simp only [StateTransitionSpec.clientResult, hl_res,
       hl_st] at *
     first
     | exact ⟨fl, rfl, hr⟩

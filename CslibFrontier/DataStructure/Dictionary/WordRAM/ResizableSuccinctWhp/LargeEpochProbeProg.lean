@@ -202,7 +202,7 @@ private theorem realizesBounded_fastProbeMissCur :
     have hq_lt : qEpochWhp fl.N < 2 ^ w :=
       (by omega : qEpochWhp fl.N < fl.N).trans (hv.N_le_U.trans_lt hv.fits_U)
     have hrole_lt := hinv.role_lt
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
+    simp only [StateTransitionSpec.clientResult,
       hrm_st, hrm_res, h23, hsub, Nat.shiftRight_one] at *
     first
     | exact ⟨fl, rfl, hr⟩
@@ -225,7 +225,7 @@ private theorem realizesBounded_fastProbeMissCur :
        | (obtain ⟨_, _, _, hct_st, _⟩ := framedTriple_iff_realization.mp
             (fastCheckTrieRoleProg_framedTriple (role := 1 - (extractFastMeta fl s.mem).curBufRole)
               hv hinv htiers.old_mem_rep hv_old hsnd_old ⟨u_val, hu⟩)
-          simp only [StateTransitionSpec.clientState, hct_st] at *
+          simp only [hct_st] at *
           exact ⟨fl, bp, slack, θ_bkt, θ_fp, s_abs, rfl, hv, hinv⟩))
 
 private theorem fastProbeBTreeTail_ft {slackCur : ℕ} {fl : FastEpochLayout}
@@ -535,7 +535,7 @@ theorem realizesBounded_fastProbe :
     have hr := hinv.ready hv rfl
     have h46 : s.mem (fl.pBase + 46) = fl.U - 1 := hinv.param_table 46 (by decide)
     have hU_pos : 0 < fl.U := (whpThreshold_pos fl.c).trans_le (hv.thresh_le.trans hv.N_le_U)
-    simp only [StateTransitionSpec.clientResult, StateTransitionSpec.clientState, h46] at *
+    simp only [StateTransitionSpec.clientResult, h46] at *
     first
     | exact ⟨fl, rfl, hr⟩
     | exact hmem.fits_of_lt_frontier

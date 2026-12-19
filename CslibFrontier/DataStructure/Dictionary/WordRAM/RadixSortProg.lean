@@ -1376,7 +1376,7 @@ private theorem rad_digit_lt (base k w : ℕ) (mem : ℕ → ℕ) (i sh radBits 
   exact Nat.and_two_pow_sub_one_lt _ _
 
 private theorem rad_readPacked_cs (s : Memory.State) (base off k len idx : ℕ) :
-    ((Memory.spec 0).runClient s (readPackedProg base off k len idx)).2.1 = s := rfl
+    (Memory.spec 0).clientState s (readPackedProg base off k len idx) = s := rfl
 
 private theorem rad_read_key_safe {w i : ℕ} {e : RadixSortEnv} {s : Memory.State}
     (hv : RadixSortValid w e s) (hi : i < e.len) (hf : Fits w s.frontier) :

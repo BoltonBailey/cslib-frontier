@@ -55,8 +55,8 @@ random tuple leaves its average unchanged (`Fintype.expect_expect_update`).
 * `Fintype.expect_prod_type`, `Fin.expect_univ_cons`, `Fin.sum_univ_cons_bool`,
   `Fin.expect_univ_cons_bool`: the average or sum over a product or non-empty tuple type is the
   iterated average or sum.
-* `Fintype.expect_comp_fst`, `Fintype.expect_comp_snd`, `Fintype.expect_comp_fst_snd_fst`: a
-  function of some of the coordinates has the same average on the product.
+* `Fintype.expect_comp_fst`, `Fintype.expect_comp_snd`: a
+  function of one coordinate has the same average on the product.
 * `Fintype.expect_unique`, `Fintype.expect_bool`, `Fintype.expect_unique_bool`: averages on
   `Unique` types and `Bool`.
 * `Fintype.expect_add_left`, `Fintype.expect_comp_not`, `Fintype.expect_expect_update`,
@@ -159,12 +159,6 @@ theorem expect_comp_fst [Nonempty β] (f : α → M) : 𝔼 p : α × β, f p.1 
 /-- A function of the second coordinate has the same average on the product. -/
 theorem expect_comp_snd [Nonempty α] (f : β → M) : 𝔼 p : α × β, f p.2 = 𝔼 b, f b := by
   simp only [expect_prod_type, Fintype.expect_const]
-
-/-- A function of the first two coordinates has the same average on the product of three. -/
-theorem expect_comp_fst_snd_fst [Nonempty γ] (f : α × β → M) :
-    𝔼 p : α × β × γ, f (p.1, p.2.1) = 𝔼 q, f q := by
-  rw [expect_prod_type, expect_prod_type f]
-  exact expect_congr rfl fun a _ ↦ expect_comp_fst fun b ↦ f (a, b)
 
 /-- **Translation invariance**: adding a fixed element permutes a finite additive group, so the
 uniform average is unchanged. -/

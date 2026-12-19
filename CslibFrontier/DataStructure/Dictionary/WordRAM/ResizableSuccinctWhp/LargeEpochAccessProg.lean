@@ -604,7 +604,7 @@ theorem realizesBounded_fastFeistelSplit :
       framedTriple_iff_realization.mp (loadHashStaticCtxProg_framedTriple (isFp := 0) hr)
     dsimp only at *
     try rw [param_eq hr 46 (fl.U - 1)] at *
-    simp only [StateTransitionSpec.clientState, hl_st, ↓reduceIte] at *
+    simp only [hl_st, ↓reduceIte] at *
     simp only [StateTransitionSpec.clientResult, hl_res] at *
     first
     | exact fastPre_param_fits_addr hr hmem (by decide : 46 < 64)
@@ -693,7 +693,7 @@ theorem realizesBounded_fastFeistelRecon :
     obtain ⟨fl, rfl, hr⟩ := h
     obtain ⟨_, _, _, hl_res, hl_st⟩ :=
       framedTriple_iff_realization.mp (loadHashStaticCtxProg_framedTriple (isFp := 0) hr)
-    simp only [StateTransitionSpec.clientState, hl_st] at *
+    simp only [hl_st] at *
     simp only [StateTransitionSpec.clientResult, hl_res, ↓reduceIte,
       FastEpochLayout.bktHashLayout, FastEpochLayout.fpHashLayout] at *
     have hw_eq := hr.1.w_eq
@@ -851,7 +851,7 @@ theorem realizesBounded_fastRKey :
     try rw [param_eq hr 62 fl.fpHashBase] at *
     try rw [param_eq hr 3 (w0Whp fl.U)] at *
     try rw [param_eq hr 4 (rRedWhp fl.c fl.N)] at *
-    simp only [StateTransitionSpec.clientState, hmk_st] at *
+    simp only [hmk_st] at *
     simp only [StateTransitionSpec.clientResult, hmk_res] at *
     first
     | exact fastPre_param_fits_addr hr hmem (by decide)
@@ -931,7 +931,7 @@ theorem realizesBounded_fastFpHash :
     dsimp only [Fits] at *
     try rw [param_eq hr 46 (fl.U - 1)] at *
     try rw [param_eq hr 24 (sMaxWhp fl.c fl.N)] at *
-    simp only [StateTransitionSpec.clientState, hl_st] at *
+    simp only [hl_st] at *
     simp only [StateTransitionSpec.clientResult, hl_res, Nat.one_ne_zero] at *
     first
     | exact fastPre_param_fits_addr hr hmem (by decide)
@@ -1399,7 +1399,7 @@ theorem realizesBounded_fastBpReadAt :
     obtain ⟨fl, bp, rfl, hr, hrep, hcv, hb, hloc⟩ := h
     obtain ⟨_, _, _, hl_res, hl_st⟩ :=
       framedTriple_iff_realization.mp (loadBlockPoolSysCtxProg_framedTriple hr)
-    simp only [StateTransitionSpec.clientState, hl_st] at *
+    simp only [hl_st] at *
     simp only [StateTransitionSpec.clientResult, hl_res] at *
     first
     | exact ⟨fl, rfl, hr⟩

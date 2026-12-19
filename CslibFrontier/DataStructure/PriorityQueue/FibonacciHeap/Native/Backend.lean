@@ -118,6 +118,7 @@ theorem implements {w n K base : ℕ} (hn : Fits w n) (hK : Fits w K)
           (DataStructure.link (E := Memory.spec 0) ((layout n base).methods 0) (extractRaw n)))
       rw [runClient_extractRaw, link_width (w := w)]
       simp only [Prod.map, id_eq, backend, observe_erasure]
+      rfl
   entry o hw hs hv := by
     have hbf : Fits w base := by fits
     cases o with

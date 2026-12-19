@@ -33,11 +33,6 @@ open Cslib.WordRAM
 open Cslib.WordRAM.Realization
 open Cslib.WordRAM.Realization.Signed
 
-attribute [local client_simps] StateTransitionSpec.clientState
-  StateTransitionSpec.runClient_pure'
-  runClient_read runClient_write runClient_allocDirty runClient_ite
-  prog_clientState_ite
-
 /-! ### Correctness, admissibility, and `O(n³)` memory-cost specifications -/
 
 private theorem foldl_take_finRange_succ {α : Type*} {n k : ℕ} (hk : k < n)
@@ -382,8 +377,7 @@ public theorem selectParentsProg_spec {w n ws k : ℕ} (r : Fin n)
         dsimp only [sa]
         by_cases hmr : m = r.val
         · simp [hmr, client_simps, hfr]
-        · rw [StateTransitionSpec.clientState] at harg_s hrow_fr
-          simp only [hmr, ↓reduceIte, client_simps]
+        · simp only [hmr, ↓reduceIte, client_simps]
           split_ifs <;> simp [client_simps, harg_s, hrow_fr, hfr]
       · intro x hx
         unfold selectOuterStep
@@ -396,7 +390,6 @@ public theorem selectParentsProg_spec {w n ws k : ℕ} (r : Fin n)
           rw [hmr] at hx_p
           exact Function.update_of_ne hx_p _ _
         · have hs1_x := hrow_mod x (fun hcand => hx (Or.inl hcand))
-          rw [StateTransitionSpec.clientState] at harg_s hs1_x
           simp only [hmr, ↓reduceIte, client_simps]
           split_ifs <;> simp [client_simps, harg_s, Function.update_of_ne hx_p, hs1_x]
       · rw [foldl_take_finRange_succ hm]
@@ -548,8 +541,8 @@ public theorem findCycleProg_spec {w n parentBase : ℕ} (r : Fin n) (f : Parent
       subst vIdx s
       set vFin : Fin n := ⟨m, hm⟩
       have hcyc := hasCycleFromProg_spec vFin f s₀ h1 hfit_p hfit_n hp_f hf_mem
-      have hc_s : ((Memory.spec 0).runClient s₀
-          (hasCycleFromProg ⟨n, parentBase, m⟩)).2.1 = s₀ := hcyc.2.2.2.1
+      have hc_s : (Memory.spec 0).clientState s₀
+          (hasCycleFromProg ⟨n, parentBase, m⟩) = s₀ := hcyc.2.2.2.1
       have hst : (Memory.spec 0).clientState s₀
           (findCycleOuterStep (⟨n, r.val, parentBase⟩, ⟨m, foundIdx⟩)) = s₀ := by
         unfold findCycleOuterStep
@@ -587,9 +580,9 @@ public theorem findCycleProg_spec {w n parentBase : ℕ} (r : Fin n) (f : Parent
             simp only [hmr, hvr, Bool.false_eq_true, ↓reduceIte, hc_r]
             cases hh : hasCycleFrom ⟨m, hm⟩ f
             · simp only [Bool.false_eq_true, Nat.zero_ne_one, ↓reduceIte, client_simps, optFinIdx]
-              exact ⟨trivial, trivial, by split_ifs <;> exact hc_s⟩
+              exact ⟨trivial, trivial, hc_s⟩
             · simp only [↓reduceIte, client_simps, optFinIdx]
-              exact ⟨trivial, trivial, by split_ifs <;> exact hc_s⟩)
+              exact ⟨trivial, trivial, hc_s⟩)
     ⟨0, n⟩ s₀ ⟨rfl, rfl, rfl⟩
   have htake : (List.finRange n).take n = List.finRange n := List.take_of_length_le (by simp)
   obtain ⟨hsafe, hvh, hmc, _, _, _, hfd_n, hs_n⟩ := h

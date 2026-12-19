@@ -104,9 +104,10 @@ public theorem realizes_program : Realizes .exact program
     try simp only [show (Memory.spec 0).clientResult s (Stack.Memory.allocLayout 1) =
         ⟨⟨s.frontier, 1⟩, ⟨s.frontier + 1, 1⟩⟩ from rfl,
       show (Memory.spec 0).clientState s (Stack.Memory.allocLayout 1) =
-        ⟨clear s.mem s.frontier 1, s.frontier + 1 + 1⟩ from rfl,
+        ⟨clear s.mem s.frontier 1, s.frontier + 1 + 1⟩ from rfl]
+    try simp only [
       clear_of_owns (show (Block.mk s.frontier 1).Owns s.frontier from ⟨le_rfl, by simp⟩),
-      StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
+      StateTransitionSpec.clientState,
       Stack.Memory.runClient_push, Stack.Memory.runClient_pop_of_pos, Nat.zero_add,
       Nat.add_zero, Nat.sub_self, ne_eq, Nat.one_ne_zero, not_false_eq_true,
       Function.update_self]

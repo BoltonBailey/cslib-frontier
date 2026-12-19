@@ -254,7 +254,7 @@ theorem realizesBounded_fastBpOwnerOfZero :
     have hv := hr.1
     obtain ⟨hl_res, hl_st⟩ :=
       client_of_load_framedTriple (loadBlockPoolSysCtxProg_framedTriple hr)
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
+    simp only [StateTransitionSpec.clientResult,
       hl_res, hl_st] at *
     first | exact ⟨fl, rfl, hr⟩
           | exact ⟨bp, hv.mp_valid, hv.sys_inFrontier.1, hrep, hcv, hpos⟩
@@ -299,7 +299,7 @@ theorem realizesBounded_fastReadBktCnt :
     have hv := hr.1
     obtain ⟨hl_res, hl_st⟩ :=
       client_of_load_framedTriple (loadBlockPoolSysCtxProg_framedTriple hr)
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
+    simp only [StateTransitionSpec.clientResult,
       hl_res, hl_st] at *
     first | exact ⟨fl, rfl, hr⟩
           | exact ⟨bp, hv.mp_valid, hv.sys_inFrontier.1, hrep, hcv, hb⟩
@@ -359,7 +359,7 @@ theorem realizesBounded_fastBpWriteAt :
     have hv := hr.1
     obtain ⟨hl_res, hl_st⟩ :=
       client_of_load_framedTriple (loadBlockPoolSysCtxProg_framedTriple hr)
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
+    simp only [StateTransitionSpec.clientResult,
       hl_res, hl_st] at *
     first | exact ⟨fl, rfl, hr⟩
           | exact ⟨bp, hv.sys_valid, hv.sys_inFrontier, hrep, hcv, hb, hloc⟩
@@ -433,7 +433,7 @@ theorem realizesBounded_fastBpAppend :
     obtain ⟨_, hn_max, hn_fit⟩ := append_nside_bounds hv hinv hcap_io
     obtain ⟨hl_res, hl_st⟩ :=
       client_of_load_framedTriple (loadBlockPoolSysCtxProg_framedTriple hr)
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
+    simp only [StateTransitionSpec.clientResult,
       hl_res, hl_st] at *
     first | exact ⟨fl, rfl, hr⟩
           | exact ⟨bp, hv.sys_valid, hv.sys_inFrontier, hinv, hcap_io, hb, hcap_bkt,
@@ -497,7 +497,7 @@ theorem realizesBounded_fastBpPopBktBack :
     have hv := hr.1
     obtain ⟨hl_res, hl_st⟩ :=
       client_of_load_framedTriple (loadBlockPoolSysCtxProg_framedTriple hr)
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
+    simp only [StateTransitionSpec.clientResult,
       hl_res, hl_st] at *
     first | exact ⟨fl, rfl, hr⟩
           | exact ⟨bp, hv.sys_valid, hv.sys_inFrontier, hinv, hb, hcnt⟩

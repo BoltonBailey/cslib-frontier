@@ -38,6 +38,7 @@ private theorem runClient_result (w : ℕ) (p : Memory.Prog α) (f : α → β) 
         (Memory.spec w).clientHistory s p) := by
   rw [StateTransitionSpec.runClient_bind]
   simp only [StateTransitionSpec.runClient_pure, List.append_nil]
+  rfl
 
 namespace Realizes
 

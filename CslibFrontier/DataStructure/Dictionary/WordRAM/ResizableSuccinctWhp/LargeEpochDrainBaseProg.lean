@@ -122,8 +122,7 @@ theorem realizesBounded_fastBufItemAlloc :
     have h2_fit : Fits w 2 := hv.fits_of_lt_2048 (by decide)
     obtain ⟨hl_res, hl_st⟩ :=
       client_of_load_framedTriple (loadTrieRtProg_framedTriple (role := role) hr)
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hl_res,
-      hl_st] at *
+    simp only [StateTransitionSpec.clientResult, hl_res, hl_st] at *
     first
     | exact h2_fit
     | exact ⟨fl, rfl, hr⟩
@@ -628,7 +627,7 @@ theorem realizesBounded_drainOldShadowMaint :
     have h14_eq : (Memory.spec 0).clientResult s (fastReadBktLaneProg (fl.pBase, (b, 14))) =
         (extractFastMeta fl s.mem).shadowIns b := by
       simpa only [extractFastMeta, hb, ↓reduceIte] using h14_r
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, h15_s, h15_eq,
+    simp only [StateTransitionSpec.clientResult, h15_s, h15_eq,
       h12_s, h12_eq, hsr_s, hsr_r, h14_s, h14_eq, h0, h0'] at *
     first
     | exact hv.fits_of_lt_2048 (by decide)
@@ -645,14 +644,11 @@ theorem realizesBounded_drainOldShadowMaint :
         exact ⟨fl, (extractFastMeta fl s.mem).shadowIns b, slSh, shMap, rfl, hr, hb, hshRole_lt,
           hsi_le, hrep_sh, hv_sh, hfp_lt, hloc_val⟩)
     | (obtain ⟨hpR, hpW⟩ := drainOldShadow_reset_ready hmem hr hb hshRole_lt
-       simp only [StateTransitionSpec.clientState] at hpR hpW
        first | exact hpR | exact hpW)
     | (obtain ⟨slSh, shMap, hsi_le, hrep_sh, hv_sh, hfp_lt, hloc_val⟩ :=
         hsh_valid (by assumption) (by assumption) (by assumption)
-       have hpI := drainOldShadow_insert_ready hmem hr hb hshRole_lt hsi_le hrep_sh
-         hv_sh hfp_lt hloc_val
-       simp only [StateTransitionSpec.clientState] at hpI
-       exact hpI)
+       exact drainOldShadow_insert_ready hmem hr hb hshRole_lt hsi_le hrep_sh
+         hv_sh hfp_lt hloc_val)
 
 /-! ## Section 4: Unconditional Non-Vacuity & Execution Witness -/
 

@@ -59,10 +59,9 @@ open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
 
 attribute [local simp] StateTransitionSpec.clientResult_bind
-  StateTransitionSpec.fst_snd_runClient_bind StateTransitionSpec.clientResult_pure
-  StateTransitionSpec.fst_snd_runClient_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map Realization.runClient_read Realization.runClient_write
-  Realization.memoryCost_bind' Realization.memoryCost_map
+  StateTransitionSpec.clientState_bind StateTransitionSpec.clientResult_pure
+  StateTransitionSpec.clientState_pure StateTransitionSpec.clientResult_map
+  StateTransitionSpec.clientState_map Realization.memoryCost_bind' Realization.memoryCost_map
 
 /-! ## Section 1: Overflow-Free Bit-Slice `Memory.Prog` Primitives -/
 
@@ -79,15 +78,11 @@ private def minWidthProg : ℕ × ℕ → Memory.Prog ℕ
   · rw [ite_eq_right h, Nat.min_eq_right (Nat.le_of_not_lt h)]
     rfl
 
-private theorem clientState_minWidthProg (p : ℕ × ℕ) (s : Memory.State) :
+@[simp] private theorem clientState_minWidthProg (p : ℕ × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (minWidthProg p) = s := by
   rcases p with ⟨a, b⟩
   dsimp only [minWidthProg]
   split_ifs <;> rfl
-
-@[simp] private theorem fst_snd_runClient_minWidthProg (p : ℕ × ℕ) (s : Memory.State) :
-    ((Memory.spec 0).runClient s (minWidthProg p)).2.1 = s :=
-  clientState_minWidthProg p s
 
 @[simp] private theorem memoryCost_minWidthProg (p : ℕ × ℕ) (s : Memory.State) :
     memoryCost (minWidthProg p) s = 0 := by
@@ -120,14 +115,10 @@ private def maskOfWidthProg (k₀ : ℕ) : Memory.Prog ℕ :=
   · rw [ite_eq_right hk]
     exact Nat.two_pow_pred_add_sub_one (Nat.pos_of_ne_zero hk)
 
-private theorem clientState_maskOfWidthProg (k₀ : ℕ) (s : Memory.State) :
+@[simp] private theorem clientState_maskOfWidthProg (k₀ : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (maskOfWidthProg k₀) = s := by
   dsimp only [maskOfWidthProg]
   split_ifs <;> rfl
-
-@[simp] private theorem fst_snd_runClient_maskOfWidthProg (k₀ : ℕ) (s : Memory.State) :
-    ((Memory.spec 0).runClient s (maskOfWidthProg k₀)).2.1 = s :=
-  clientState_maskOfWidthProg k₀ s
 
 @[simp] private theorem memoryCost_maskOfWidthProg (k₀ : ℕ) (s : Memory.State) :
     memoryCost (maskOfWidthProg k₀) s = 0 := by
@@ -166,13 +157,13 @@ def readBitSliceGenProg : (ℕ × (ℕ × ℕ)) × (ℕ × ℕ) → Memory.Prog 
 @[simp] theorem clientResult_readBitSliceGenProg (base wOff bOff k w : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (readBitSliceGenProg ((base, (wOff, bOff)), (k, w))) =
       readBitSlice base wOff bOff k w s.mem := by
-  simp [readBitSliceGenProg, readBitSlice, Nat.shiftLeft_eq, StateTransitionSpec.clientState]
+  simp [readBitSliceGenProg, readBitSlice, Nat.shiftLeft_eq]
 
 /-- `readBitSliceGenProg` leaves the memory state unchanged. -/
-theorem clientState_readBitSliceGenProg (d : (ℕ × (ℕ × ℕ)) × (ℕ × ℕ)) (s : Memory.State) :
+@[simp] theorem clientState_readBitSliceGenProg (d : (ℕ × (ℕ × ℕ)) × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (readBitSliceGenProg d) = s := by
   rcases d with ⟨⟨base, ⟨wOff, bOff⟩⟩, ⟨k, wVal⟩⟩
-  simp [readBitSliceGenProg, StateTransitionSpec.clientState]
+  simp [readBitSliceGenProg]
 
 /-- `readBitSliceGenProg` issues exactly `2` memory operations. -/
 @[simp] theorem memoryCost_readBitSliceGenProg (d : (ℕ × (ℕ × ℕ)) × (ℕ × ℕ)) (s : Memory.State) :
@@ -197,9 +188,8 @@ theorem realizesBounded_readBitSliceGen :
     rcases d with ⟨⟨base, ⟨wOff, bOff⟩⟩, ⟨k, wVal⟩⟩
     obtain ⟨hw, hwVal, hkw, hbOff, hfr⟩ := h
     subst hwVal
-    simp only [StateTransitionSpec.clientState, clientResult_minWidthProg,
-      fst_snd_runClient_minWidthProg, clientResult_maskOfWidthProg,
-      fst_snd_runClient_maskOfWidthProg] at *
+    simp only [clientResult_minWidthProg, clientState_minWidthProg,
+      clientResult_maskOfWidthProg, clientState_maskOfWidthProg] at *
     have hk0_le : min k (w - bOff) ≤ k := Nat.min_le_left _ _
     have hk0_le_w : min k (w - bOff) ≤ w := hk0_le.trans hkw
     have hk1_lt : k - min k (w - bOff) < w := by
@@ -284,12 +274,12 @@ def writeBitSliceGenProg : ((ℕ × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ → Me
   simp [writeBitSliceGenProg, writeBitSliceLowProg, writeBitSliceHighProg]
 
 /-- `writeBitSliceGenProg` updates memory via `writeBitSlice` and preserves `s.frontier`. -/
-theorem clientState_writeBitSliceGenProg
+@[simp] theorem clientState_writeBitSliceGenProg
     (base wOff bOff k w val : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (writeBitSliceGenProg (((base, (wOff, bOff)), (k, w)), val)) =
       { mem := writeBitSlice base wOff bOff k w s.mem val, frontier := s.frontier } := by
   simp [writeBitSliceGenProg, writeBitSliceLowProg, writeBitSliceHighProg, writeBitSlice,
-    Nat.shiftLeft_eq, StateTransitionSpec.clientState]
+    Nat.shiftLeft_eq]
 
 /-- `writeBitSliceGenProg` issues exactly `4` memory operations. -/
 @[simp] theorem memoryCost_writeBitSliceGenProg
@@ -317,11 +307,9 @@ theorem realizesBounded_writeBitSliceGen :
     rcases d with ⟨⟨⟨base, ⟨wOff, bOff⟩⟩, ⟨k, wVal⟩⟩, val⟩
     obtain ⟨hw, hwVal, hkw, hbOff, hfr⟩ := h
     subst hwVal
-    simp only [StateTransitionSpec.clientState, clientResult_minWidthProg,
-      fst_snd_runClient_minWidthProg, clientResult_maskOfWidthProg,
-      fst_snd_runClient_maskOfWidthProg, writeBitSliceLowProg,
-      StateTransitionSpec.fst_snd_runClient_bind, Realization.runClient_read,
-      Realization.runClient_write] at *
+    simp only [clientResult_minWidthProg, clientState_minWidthProg,
+      clientResult_maskOfWidthProg, clientState_maskOfWidthProg, writeBitSliceLowProg,
+      StateTransitionSpec.clientState_bind, clientState_read, clientState_write] at *
     have hk0_le : min k (w - bOff) ≤ k := Nat.min_le_left _ _
     have hk0_le_w : min k (w - bOff) ≤ w := hk0_le.trans hkw
     have hbk0 : bOff + min k (w - bOff) ≤ w := by

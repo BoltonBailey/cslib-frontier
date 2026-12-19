@@ -7,7 +7,6 @@ CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/Comp.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/Ite.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/IterateWhile.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/MultiPass.lean
-CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/Reverse.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/StepMachine.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/StreamFold.lean
 CslibFrontier/Computability/Machines/Turing/MultiTape/Combinators/TidyNormalForm.lean

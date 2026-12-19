@@ -54,11 +54,12 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure
+attribute [local simp] StateTransitionSpec.clientState_pure StateTransitionSpec.clientResult_map
+  StateTransitionSpec.clientState_map
+attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_clientState_read
+attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_clientState_write
 attribute [local simp] prog_memoryCost_write
 
 /-! ## Section 1: Item Copy/Clear and Metadata Array Accessors -/
@@ -87,7 +88,7 @@ theorem clientState_copyCompItemGenProg {U V w N m_items itemBase src dst : ℕ}
           (writeCompQuot itemBase U V w N s.mem dst (compQuotAt itemBase U V w N m_items s.mem src))
           dst (compValAt itemBase U V w N m_items s.mem src),
         frontier := s.frontier } := by
-  simp [StateTransitionSpec.clientState, copyCompItemGenProg,
+  simp [copyCompItemGenProg,
     clientResult_readCompQuotGenProg hsrc, clientResult_readCompValGenProg hsrc]
 
 /-- `copyCompItemGenProg` issues `12` memory operations. -/
@@ -114,8 +115,8 @@ theorem realizesBounded_copyCompItemGen :
   all_goals (
     rcases d with ⟨⟨cp, itemBase⟩, ⟨src, dst⟩⟩
     obtain ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hsrc, hdst⟩ := h
-    simp only [StateTransitionSpec.clientState, runClient_state_readCompQuotGenProg,
-      runClient_state_readCompValGenProg, runClient_state_writeCompQuotGenProg] at *)
+    simp only [clientState_readCompQuotGenProg,
+      clientState_readCompValGenProg, clientState_writeCompQuotGenProg] at *)
   all_goals exact ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, by assumption⟩
 
 /-- Clear `(quot, val)` to `(0, 0)` at dense index `d` before shrinking trailing words. -/
@@ -137,7 +138,7 @@ theorem clientState_clearCompItemGenProg (U V w N itemBase d : ℕ) (s : Memory.
         (clearCompItemGenProg ((mkCompParams U V w N, itemBase), d)) =
       { mem := writeCompVal itemBase U V w N (writeCompQuot itemBase U V w N s.mem d 0) d 0,
         frontier := s.frontier } := by
-  simp [StateTransitionSpec.clientState, clearCompItemGenProg]
+  simp [clearCompItemGenProg]
 
 /-- `clearCompItemGenProg` issues `8` memory operations. -/
 @[simp] theorem memoryCost_clearCompItemGenProg
@@ -156,7 +157,7 @@ theorem realizesBounded_clearCompItemGen :
   all_goals (
     rcases d with ⟨⟨cp, itemBase⟩, idx⟩
     obtain ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hidx⟩ := h
-    simp only [StateTransitionSpec.clientState, runClient_state_writeCompQuotGenProg] at *)
+    simp only [clientState_writeCompQuotGenProg] at *)
   all_goals exact ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hidx⟩
 
 /-- Read `LocalMeta[c, idx]` at `metaBase` in `Memory.Prog`. -/
@@ -176,18 +177,12 @@ def readCompLMGenProg (c : Fin 9) : (CompParams × ℕ) × ℕ → Memory.Prog �
   simp [readCompLMGenProg, readPackedGenProg, cpOffLMSub_mk, compLmAt, c.isLt, hidx]
 
 /-- `readCompLMGenProg` leaves the memory state unchanged. -/
-theorem clientState_readCompLMGenProg (c : Fin 9) (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
+@[simp] theorem clientState_readCompLMGenProg
+    (c : Fin 9) (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (readCompLMGenProg c d) = s := by
   rcases d with ⟨⟨cp, metaBase⟩, idx⟩
   simp only [readCompLMGenProg, readPackedGenProg, pure_bind]
   rfl
-
-/-- `simp`-indexed projection form of `clientState_readCompLMGenProg` (`clientState` unfolds to a
-`match` that `simp` cannot index directly). -/
-@[simp] theorem runClient_state_readCompLMGenProg
-    (c : Fin 9) (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (readCompLMGenProg c d)) = s :=
-  clientState_readCompLMGenProg c d s
 
 /-- `readCompLMGenProg` issues `2` memory operations. -/
 @[simp] theorem memoryCost_readCompLMGenProg
@@ -246,7 +241,7 @@ def writeCompLMGenProg (c : Fin 9) : ((CompParams × ℕ) × ℕ) × ℕ → Mem
   simp only [writeCompLMGenProg, writePackedGenProg, pure_bind, clientResult_writePackedProg]
 
 /-- Writing `val` to `LocalMeta[c, idx]` updates that packed slot and preserves `s.frontier`. -/
-theorem clientState_writeCompLMGenProg
+@[simp] theorem clientState_writeCompLMGenProg
     (c : Fin 9) (U V w N metaBase idx val : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s
         (writeCompLMGenProg c (((mkCompParams U V w N, metaBase), idx), val)) =
@@ -256,16 +251,6 @@ theorem clientState_writeCompLMGenProg
   simp only [writeCompLMGenProg, writePackedGenProg, pure_bind, cpOffLMSub_mk, cpLmBits_mk,
     cpW_mk]
   rfl
-
-/-- `simp`-indexed projection form of `clientState_writeCompLMGenProg`. -/
-@[simp] theorem runClient_state_writeCompLMGenProg
-    (c : Fin 9) (U V w N metaBase idx val : ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s
-        (writeCompLMGenProg c (((mkCompParams U V w N, metaBase), idx), val))) =
-      { mem := writePacked (metaBase + offCompLMSub U w N c.val)
-          (effBucketPosBits N) w s.mem idx val,
-        frontier := s.frontier } :=
-  clientState_writeCompLMGenProg c U V w N metaBase idx val s
 
 /-- `writeCompLMGenProg` preserves `s.frontier`. -/
 theorem frontier_writeCompLMGenProg (c : Fin 9) (d : ((CompParams × ℕ) × ℕ) × ℕ)
@@ -317,16 +302,11 @@ def readCompGMGenProg : (CompParams × ℕ) × ℕ → Memory.Prog ℕ
   simp [readCompGMGenProg, readPackedGenProg, compGmAt, hidx]
 
 /-- `readCompGMGenProg` leaves the memory state unchanged. -/
-theorem clientState_readCompGMGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
+@[simp] theorem clientState_readCompGMGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (readCompGMGenProg d) = s := by
   rcases d with ⟨⟨cp, metaBase⟩, idx⟩
   simp only [readCompGMGenProg, readPackedGenProg, pure_bind]
   rfl
-
-/-- `simp`-indexed projection form of `clientState_readCompGMGenProg`. -/
-@[simp] theorem runClient_state_readCompGMGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (readCompGMGenProg d)) = s :=
-  clientState_readCompGMGenProg d s
 
 /-- `readCompGMGenProg` issues `2` memory operations. -/
 @[simp] theorem memoryCost_readCompGMGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
@@ -366,22 +346,13 @@ def writeCompGMGenProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog Uni
   simp only [writeCompGMGenProg, writePackedGenProg, pure_bind, clientResult_writePackedProg]
 
 /-- Writing `val` to `GlobalMeta[idx]` updates that packed slot and preserves `s.frontier`. -/
-theorem clientState_writeCompGMGenProg (U V w N metaBase idx val : ℕ) (s : Memory.State) :
+@[simp] theorem clientState_writeCompGMGenProg (U V w N metaBase idx val : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s
         (writeCompGMGenProg (((mkCompParams U V w N, metaBase), idx), val)) =
       { mem := writePacked (metaBase + offCompGM U w N) (globalPtrBits N) w s.mem idx val,
         frontier := s.frontier } := by
   simp only [writeCompGMGenProg, writePackedGenProg, pure_bind, cpOffGM_mk, cpGmBits_mk, cpW_mk]
   rfl
-
-/-- `simp`-indexed projection form of `clientState_writeCompGMGenProg`. -/
-@[simp] theorem runClient_state_writeCompGMGenProg
-    (U V w N metaBase idx val : ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s
-        (writeCompGMGenProg (((mkCompParams U V w N, metaBase), idx), val))) =
-      { mem := writePacked (metaBase + offCompGM U w N) (globalPtrBits N) w s.mem idx val,
-        frontier := s.frontier } :=
-  clientState_writeCompGMGenProg U V w N metaBase idx val s
 
 /-- `writeCompGMGenProg` issues `4` memory operations. -/
 @[simp] theorem memoryCost_writeCompGMGenProg
@@ -424,16 +395,11 @@ def readCompTDGenProg : (CompParams × ℕ) × ℕ → Memory.Prog ℕ
   simp [readCompTDGenProg, readPackedGenProg, compTDAt, ht]
 
 /-- `readCompTDGenProg` leaves the memory state unchanged. -/
-theorem clientState_readCompTDGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
+@[simp] theorem clientState_readCompTDGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (readCompTDGenProg d) = s := by
   rcases d with ⟨⟨cp, metaBase⟩, t⟩
   simp only [readCompTDGenProg, readPackedGenProg, pure_bind]
   rfl
-
-/-- `simp`-indexed projection form of `clientState_readCompTDGenProg`. -/
-@[simp] theorem runClient_state_readCompTDGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (readCompTDGenProg d)) = s :=
-  clientState_readCompTDGenProg d s
 
 /-- `readCompTDGenProg` issues `2` memory operations. -/
 @[simp] theorem memoryCost_readCompTDGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
@@ -471,22 +437,13 @@ def writeCompTDGenProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog Uni
   simp only [writeCompTDGenProg, writePackedGenProg, pure_bind, clientResult_writePackedProg]
 
 /-- Writing `val` to `TailToDense[t]` updates that packed slot and preserves `s.frontier`. -/
-theorem clientState_writeCompTDGenProg (U V w N metaBase t val : ℕ) (s : Memory.State) :
+@[simp] theorem clientState_writeCompTDGenProg (U V w N metaBase t val : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s
         (writeCompTDGenProg (((mkCompParams U V w N, metaBase), t), val)) =
       { mem := writePacked (metaBase + offTailToDense U w N) (globalPtrBits N) w s.mem t val,
         frontier := s.frontier } := by
   simp only [writeCompTDGenProg, writePackedGenProg, pure_bind, cpOffTD_mk, cpGmBits_mk, cpW_mk]
   rfl
-
-/-- `simp`-indexed projection form of `clientState_writeCompTDGenProg`. -/
-@[simp] theorem runClient_state_writeCompTDGenProg
-    (U V w N metaBase t val : ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s
-        (writeCompTDGenProg (((mkCompParams U V w N, metaBase), t), val))) =
-      { mem := writePacked (metaBase + offTailToDense U w N) (globalPtrBits N) w s.mem t val,
-        frontier := s.frontier } :=
-  clientState_writeCompTDGenProg U V w N metaBase t val s
 
 /-- `writeCompTDGenProg` issues `4` memory operations. -/
 @[simp] theorem memoryCost_writeCompTDGenProg
@@ -526,16 +483,11 @@ def readCompDTGenProg : (CompParams × ℕ) × ℕ → Memory.Prog ℕ
   simp [readCompDTGenProg, readPackedGenProg, compDTAt, hr]
 
 /-- `readCompDTGenProg` leaves the memory state unchanged. -/
-theorem clientState_readCompDTGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
+@[simp] theorem clientState_readCompDTGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (readCompDTGenProg d) = s := by
   rcases d with ⟨⟨cp, metaBase⟩, r⟩
   simp only [readCompDTGenProg, readPackedGenProg, pure_bind]
   rfl
-
-/-- `simp`-indexed projection form of `clientState_readCompDTGenProg`. -/
-@[simp] theorem runClient_state_readCompDTGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (readCompDTGenProg d)) = s :=
-  clientState_readCompDTGenProg d s
 
 /-- `readCompDTGenProg` issues `2` memory operations. -/
 @[simp] theorem memoryCost_readCompDTGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
@@ -569,22 +521,13 @@ def writeCompDTGenProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog Uni
   simp only [writeCompDTGenProg, writePackedGenProg, pure_bind, clientResult_writePackedProg]
 
 /-- Writing `val` to `DenseToTail[r]` updates that packed slot and preserves `s.frontier`. -/
-theorem clientState_writeCompDTGenProg (U V w N metaBase r val : ℕ) (s : Memory.State) :
+@[simp] theorem clientState_writeCompDTGenProg (U V w N metaBase r val : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s
         (writeCompDTGenProg (((mkCompParams U V w N, metaBase), r), val)) =
       { mem := writePacked (metaBase + offDenseToTail U w N) (globalPtrBits N) w s.mem r val,
         frontier := s.frontier } := by
   simp only [writeCompDTGenProg, writePackedGenProg, pure_bind, cpOffDT_mk, cpGmBits_mk, cpW_mk]
   rfl
-
-/-- `simp`-indexed projection form of `clientState_writeCompDTGenProg`. -/
-@[simp] theorem runClient_state_writeCompDTGenProg
-    (U V w N metaBase r val : ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s
-        (writeCompDTGenProg (((mkCompParams U V w N, metaBase), r), val))) =
-      { mem := writePacked (metaBase + offDenseToTail U w N) (globalPtrBits N) w s.mem r val,
-        frontier := s.frontier } :=
-  clientState_writeCompDTGenProg U V w N metaBase r val s
 
 /-- `writeCompDTGenProg` issues `4` memory operations. -/
 @[simp] theorem memoryCost_writeCompDTGenProg
@@ -655,17 +598,11 @@ theorem clientResult_denseOfCircGenProg {U V w N b_win c : ℕ}
   split_ifs <;> rfl
 
 /-- `denseOfCircGenProg` leaves the memory state unchanged. -/
-theorem clientState_denseOfCircGenProg (d : CompParams × (ℕ × ℕ)) (s : Memory.State) :
+@[simp] theorem clientState_denseOfCircGenProg (d : CompParams × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (denseOfCircGenProg d) = s := by
   rcases d with ⟨cp, ⟨b_win, c⟩⟩
-  unfold StateTransitionSpec.clientState; dsimp only [denseOfCircGenProg]
+  dsimp only [denseOfCircGenProg]
   simp only [pure_bind]; split_ifs <;> rfl
-
-/-- `simp`-indexed projection form of `clientState_denseOfCircGenProg`. -/
-@[simp] theorem runClient_state_denseOfCircGenProg
-    (d : CompParams × (ℕ × ℕ)) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (denseOfCircGenProg d)) = s :=
-  clientState_denseOfCircGenProg d s
 
 /-- `denseOfCircGenProg` issues `0` memory operations. -/
 @[simp] theorem memoryCost_denseOfCircGenProg (d : CompParams × (ℕ × ℕ)) (s : Memory.State) :
@@ -739,19 +676,13 @@ theorem clientResult_denseOfPhysGenProg {U V w N metaBase g : ℕ} {s : Memory.S
       simp [hg_lt, ht1, clientResult_denseOfCircGenProg (fun _ => ht2)]
 
 /-- `denseOfPhysGenProg` leaves the memory state unchanged. -/
-theorem clientState_denseOfPhysGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
+@[simp] theorem clientState_denseOfPhysGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (denseOfPhysGenProg d) = s := by
   rcases d with ⟨⟨cp, metaBase⟩, g⟩
-  simp only [StateTransitionSpec.clientState, denseOfPhysGenProg, pure_bind]
-  split_ifs <;> simp only [prog_runClient_state_bind, prog_runClient_state_pure,
-    runClient_state_readCompGMGenProg]
+  simp only [denseOfPhysGenProg, pure_bind]
+  split_ifs <;> simp only [StateTransitionSpec.clientState_bind,
+    StateTransitionSpec.clientState_pure, clientState_readCompGMGenProg]
   split_ifs <;> simp
-
-/-- `simp`-indexed projection form of `clientState_denseOfPhysGenProg`. -/
-@[simp] theorem runClient_state_denseOfPhysGenProg
-    (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (denseOfPhysGenProg d)) = s :=
-  clientState_denseOfPhysGenProg d s
 
 /-- `denseOfPhysGenProg` issues at most `4` memory operations (`2` for `GlobalMeta[0]` and `2` for
 `TailToDense[t]`). -/
@@ -762,11 +693,11 @@ theorem memoryCost_denseOfPhysGenProg_le (d : (CompParams × ℕ) × ℕ) (s : M
   split_ifs
   · simp
   · simp only [Realization.memoryCost_bind', memoryCost_readCompGMGenProg,
-      runClient_state_readCompGMGenProg]
+      clientState_readCompGMGenProg]
     split_ifs
     · simp
     · simp only [Realization.memoryCost_bind', memoryCost_readCompTDGenProg,
-        runClient_state_readCompTDGenProg, memoryCost_denseOfCircGenProg]
+        clientState_readCompTDGenProg, memoryCost_denseOfCircGenProg]
       omega
 
 /-- Precondition for mapping physical slot index to dense index `denseOfPhys`. -/
@@ -800,15 +731,15 @@ theorem realizesBounded_denseOfPhysGen :
     have hb_pos : 0 < bucketBits N := by omega
     have h0_lt : 0 < globalMetaLen N := by wram_omega
     obtain ⟨hb_tail_le, htail_cond⟩ := hb_cond hb_pos
-    try simp only [StateTransitionSpec.clientState, clientResult_readCompGMGenProg h0_lt,
-      runClient_state_readCompGMGenProg] at *)
+    try simp only [clientResult_readCompGMGenProg h0_lt,
+      clientState_readCompGMGenProg] at *)
   all_goals try (dsimp only [CompGMPre]; exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, h0_lt⟩)
   all_goals try exact lt_of_le_of_lt (by omega) hU
   all_goals try omega
   all_goals (
     have hg_ge : ¬(g < compGmAt metaBase U w N s.mem 0 * slabSize N) := by omega
     obtain ⟨ht_lt, hc_lt, hd_le⟩ := htail_cond hg_ge
-    try simp only [clientResult_readCompTDGenProg ht_lt, runClient_state_readCompTDGenProg] at *)
+    try simp only [clientResult_readCompTDGenProg ht_lt, clientState_readCompTDGenProg] at *)
   · exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, ht_lt⟩
   · exact ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hb_tail_le, fun _ => ⟨hc_lt, hd_le⟩⟩
 
@@ -841,8 +772,8 @@ theorem realizesBounded_winGrowRightGen :
   all_goals (
     rcases d with ⟨⟨cp, metaBase⟩, ⟨b_win, n_win⟩⟩
     obtain ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hn_lt, hbn_le⟩ := h
-    simp only [succinct_param_simps, StateTransitionSpec.clientState,
-      runClient_state_writeCompTDGenProg] at *
+    simp only [succinct_param_simps,
+      clientState_writeCompTDGenProg] at *
     have hM_pos : 0 < maxTailItems N := by omega)
   all_goals try omega
   all_goals try exact lt_of_le_of_lt (by omega) hU
@@ -859,7 +790,7 @@ theorem clientState_winGrowRightGenProg (U V w N metaBase b_win n_win : ℕ) (s 
             ((b_win + n_win) % maxTailItems N))
           ((b_win + n_win) % maxTailItems N) n_win,
         frontier := s.frontier } := by
-  unfold StateTransitionSpec.clientState; simp [winGrowRightGenProg]
+  simp [winGrowRightGenProg]
 
 /-- Grow circular window `[b_win + 1, b_win + 1 + n_win)` on the left by 1 (`winGrowLeft`). -/
 def winGrowLeftGenProg : (CompParams × ℕ) × (ℕ × ℕ) → Memory.Prog Unit
@@ -890,8 +821,8 @@ theorem realizesBounded_winGrowLeftGen :
   all_goals (
     rcases d with ⟨⟨cp, metaBase⟩, ⟨b_win, n_win⟩⟩
     obtain ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hn_lt, hb_le⟩ := h
-    simp only [succinct_param_simps, StateTransitionSpec.clientState,
-      runClient_state_writeCompTDGenProg] at *
+    simp only [succinct_param_simps,
+      clientState_writeCompTDGenProg] at *
     have hM_pos : 0 < maxTailItems N := by omega)
   all_goals try omega
   all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hn_lt⟩
@@ -907,7 +838,7 @@ theorem clientState_winGrowLeftGenProg (U V w N metaBase b_win n_win : ℕ) (s :
             (b_win % maxTailItems N))
           (b_win % maxTailItems N) n_win,
         frontier := s.frontier } := by
-  unfold StateTransitionSpec.clientState; simp [winGrowLeftGenProg]
+  simp [winGrowLeftGenProg]
 
 /-- Shrink circular window `[b_win, b_win + n_win + 1)` on the right by 1 (`winShrinkRight`). -/
 def winShrinkRightGenProg : (CompParams × ℕ) × (ℕ × ℕ) → Memory.Prog Unit
@@ -950,10 +881,10 @@ theorem realizesBounded_winShrinkRightGen :
     obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hn_lt, hbn_le, hdt_lt, htd_lt⟩ := h
     have hM_pos : 0 < maxTailItems N := by omega
     have hcrem_lt : (b_win + n_win) % maxTailItems N < maxTailItems N := Nat.mod_lt _ hM_pos
-    simp only [cpMaxTail_mk, StateTransitionSpec.clientState,
-      clientResult_readCompDTGenProg hcrem_lt, runClient_state_readCompDTGenProg,
-      clientResult_readCompTDGenProg hn_lt, runClient_state_readCompTDGenProg,
-      runClient_state_writeCompTDGenProg] at *)
+    simp only [cpMaxTail_mk,
+      clientResult_readCompDTGenProg hcrem_lt, clientState_readCompDTGenProg,
+      clientResult_readCompTDGenProg hn_lt, clientState_readCompTDGenProg,
+      clientState_writeCompTDGenProg] at *)
   all_goals try omega
   all_goals try exact lt_of_le_of_lt (by omega) hU
   all_goals exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, by assumption⟩
@@ -999,10 +930,10 @@ theorem realizesBounded_winShrinkLeftGen :
     obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hn_lt, hb_le, hdt_lt, htd_lt⟩ := h
     have hM_pos : 0 < maxTailItems N := by omega
     have hcrem_lt : b_win % maxTailItems N < maxTailItems N := Nat.mod_lt _ hM_pos
-    simp only [cpMaxTail_mk, StateTransitionSpec.clientState,
-      clientResult_readCompDTGenProg hcrem_lt, runClient_state_readCompDTGenProg,
-      clientResult_readCompTDGenProg hn_lt, runClient_state_readCompTDGenProg,
-      runClient_state_writeCompTDGenProg] at *)
+    simp only [cpMaxTail_mk,
+      clientResult_readCompDTGenProg hcrem_lt, clientState_readCompDTGenProg,
+      clientResult_readCompTDGenProg hn_lt, clientState_readCompTDGenProg,
+      clientState_writeCompTDGenProg] at *)
   all_goals try omega
   all_goals exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, by assumption⟩
 
@@ -1019,7 +950,7 @@ theorem clientState_winShrinkRightGenProg {U V w N metaBase b_win n_win : ℕ} {
           (compTDAt metaBase U w N s.mem n_win)
           (compDTAt metaBase U w N s.mem ((b_win + n_win) % maxTailItems N)),
         frontier := s.frontier } := by
-  simp [StateTransitionSpec.clientState, winShrinkRightGenProg, hc, hn]
+  simp [winShrinkRightGenProg, hc, hn]
 
 /-- Final memory state of `winShrinkLeftGenProg`, linking `DenseToTail[c_rem]` with
 `TailToDense[n_win]` for `c_rem = b_win % maxTailItems N` and preserving `s.frontier`. -/
@@ -1034,7 +965,7 @@ theorem clientState_winShrinkLeftGenProg {U V w N metaBase b_win n_win : ℕ} {s
           (compTDAt metaBase U w N s.mem n_win)
           (compDTAt metaBase U w N s.mem (b_win % maxTailItems N)),
         frontier := s.frontier } := by
-  simp [StateTransitionSpec.clientState, winShrinkLeftGenProg, hc, hn]
+  simp [winShrinkLeftGenProg, hc, hn]
 
 /-! ## Section 3: `Memory.ValidHistory` Admissibility for Metadata and Window Accessors -/
 

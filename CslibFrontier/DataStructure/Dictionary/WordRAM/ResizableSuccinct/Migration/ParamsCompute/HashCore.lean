@@ -35,8 +35,10 @@ open Cslib.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
 open Cslib.Probability
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure prog_clientResult_read prog_runClient_state_read
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure
+attribute [local simp] StateTransitionSpec.clientState_pure prog_clientResult_read
+  prog_clientState_read
 attribute [local simp] prog_memoryCost_read
 
 /-! ## Bounded `trinomialStepAux` and `3 ^ e` Loops -/

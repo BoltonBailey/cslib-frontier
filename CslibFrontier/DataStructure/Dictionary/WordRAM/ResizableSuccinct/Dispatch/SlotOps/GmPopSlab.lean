@@ -50,11 +50,12 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure
+attribute [local simp] StateTransitionSpec.clientState_pure StateTransitionSpec.clientResult_map
+  StateTransitionSpec.clientState_map
+attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_clientState_read
+attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_clientState_write
 attribute [local simp] prog_memoryCost_write
 attribute [local irreducible] ValidProg
 attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
@@ -162,8 +163,8 @@ private theorem realizesBounded_compGmUnlinkTopSlab :
     obtain ⟨hq_idx_lt, hq_eq, htop_idx_lt, hbel_idx_lt, hbel_eq⟩ :=
       unlinkTopSlab_indices hb_pos hb hslab hq_pos
     have htop_eq : gmQIdx b + 2 = gmSlabTopIdx b := rfl
-    simp only [cpGmSlabMetaBase_mk, hq_eq, htop_eq, StateTransitionSpec.clientState,
-      runClient_state_readCompGMGenProg] at *
+    simp only [cpGmSlabMetaBase_mk, hq_eq, htop_eq,
+      clientState_readCompGMGenProg] at *
     try rw [clientResult_readCompGMGenProg htop_idx_lt] at *
     rw [hbel_eq] at *
     try rw [clientResult_readCompGMGenProg hq_idx_lt] at *
@@ -295,8 +296,8 @@ private theorem realizesBounded_compGmCompactSlab :
     rcases d with ⟨⟨cp, metaBase⟩, p_del⟩
     obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, h0_pos, h0_le, hp_lt, hcond⟩ := h
     have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
-    simp only [StateTransitionSpec.clientState, clientResult_readCompGMGenProg h0_lt,
-      runClient_state_readCompGMGenProg] at *)
+    simp only [clientResult_readCompGMGenProg h0_lt,
+      clientState_readCompGMGenProg] at *)
   all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, h0_lt⟩
   all_goals try exact h0_pos
   exact ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hcond⟩

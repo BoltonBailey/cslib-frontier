@@ -148,12 +148,6 @@ theorem StoerWagnerInput.expectedOutput_spec (I : StoerWagnerInput) (hn : 2 ≤ 
 
 end
 
-/-! ### Local `Memory.Prog` simplification -/
-
--- Local `simp`-indexed forms matching `StateTransitionSpec.fst_snd_runClient_bind`.
-attribute [local client_simps] StateTransitionSpec.clientState
-  runClient_read runClient_write runClient_allocDirty runClient_ite
-
 /-! ### Pure combinatorics and `maSearch` / `run` bridges -/
 
 private theorem cell_lt_mul {m str x y : ℕ} (hstr : m ≤ str) (hx : x < m) (hy : y < m) :

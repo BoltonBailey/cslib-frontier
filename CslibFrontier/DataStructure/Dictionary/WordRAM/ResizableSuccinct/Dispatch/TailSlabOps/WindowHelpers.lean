@@ -542,7 +542,7 @@ theorem realizesBounded_writeCompItemGen :
   all_goals (
     rcases d with ⟨⟨⟨cp, itemBase⟩, dst⟩, ⟨q_val, v_val⟩⟩
     obtain ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hdst⟩ := h
-    simp only [StateTransitionSpec.clientState, runClient_state_writeCompQuotGenProg] at *)
+    simp only [clientState_writeCompQuotGenProg] at *)
   all_goals exact ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hdst⟩
 
 theorem validProg_writeCompItemGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × (ℕ × ℕ)}

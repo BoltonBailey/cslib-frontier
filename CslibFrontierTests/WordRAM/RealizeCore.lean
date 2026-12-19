@@ -168,8 +168,8 @@ theorem roundTrip_realizes : Realizes .exact roundTrip pairWords optionWords
     try simp only [show (Memory.spec 0).clientResult s (Stack.Memory.allocLayout d.1) =
         ⟨⟨s.frontier, 1⟩, ⟨s.frontier + 1, d.1⟩⟩ from rfl,
       show (Memory.spec 0).clientState s (Stack.Memory.allocLayout d.1) =
-        ⟨clear s.mem s.frontier 1, s.frontier + 1 + d.1⟩ from rfl,
-      StateTransitionSpec.clientState, Stack.Memory.runClient_push,
+        ⟨clear s.mem s.frontier 1, s.frontier + 1 + d.1⟩ from rfl] at *
+    try simp only [StateTransitionSpec.clientState, Stack.Memory.runClient_push,
       clear_of_owns (show (Block.mk s.frontier 1).Owns s.frontier from ⟨le_rfl, by simp⟩),
       Function.update_self] at *
   all_goals first | exact h.of_le (by omega) | omega
@@ -286,7 +286,8 @@ example : Realizes .exact controller (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedd
     try simp only [show (Memory.spec 0).clientResult s (Stack.Memory.allocLayout 1) =
         ⟨⟨s.frontier, 1⟩, ⟨s.frontier + 1, 1⟩⟩ from rfl,
       show (Memory.spec 0).clientState s (Stack.Memory.allocLayout 1) =
-        ⟨clear s.mem s.frontier 1, s.frontier + 1 + 1⟩ from rfl,
+        ⟨clear s.mem s.frontier 1, s.frontier + 1 + 1⟩ from rfl] at *
+    try simp only [
       clear_of_owns (show (Block.mk s.frontier 1).Owns s.frontier from ⟨le_rfl, by simp⟩),
       StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
       Stack.Memory.runClient_push, Stack.Memory.runClient_pop_of_pos, Nat.zero_add,

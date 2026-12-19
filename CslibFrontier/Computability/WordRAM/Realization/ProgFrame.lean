@@ -67,13 +67,13 @@ open Cslib.DataStructure
 
 /-! ## Primitive client state, result, and cost equations -/
 
-theorem clientState_read (w : ℕ) (s : Memory.State) (a : ℕ) :
+@[simp, client_simps] theorem clientState_read (w : ℕ) (s : Memory.State) (a : ℕ) :
     (Memory.spec w).clientState s (Memory.read a) = s := rfl
 
 @[simp, client_simps] theorem clientResult_read (w : ℕ) (s : Memory.State) (a : ℕ) :
     (Memory.spec w).clientResult s (Memory.read a) = s.mem a := Eq.trans rfl rfl
 
-theorem clientState_write (w : ℕ) (s : Memory.State) (a v : ℕ) :
+@[simp, client_simps] theorem clientState_write (w : ℕ) (s : Memory.State) (a v : ℕ) :
     (Memory.spec w).clientState s (Memory.write a v) =
       ⟨Function.update s.mem a v, s.frontier⟩ :=
   Eq.trans rfl rfl
@@ -82,7 +82,7 @@ theorem clientState_write (w : ℕ) (s : Memory.State) (a v : ℕ) :
     (Memory.spec w).clientResult s (Memory.write a v) = () :=
   Eq.trans rfl rfl
 
-theorem clientState_allocDirty (w : ℕ) (s : Memory.State) (k : ℕ) :
+@[simp, client_simps] theorem clientState_allocDirty (w : ℕ) (s : Memory.State) (k : ℕ) :
     (Memory.spec w).clientState s (Memory.allocDirty k) = ⟨s.mem, s.frontier + k⟩ :=
   Eq.trans rfl rfl
 
@@ -102,7 +102,7 @@ theorem runClient_ite {α : Type} (w : ℕ) (c : Prop) [Decidable c]
       if c then (Memory.spec w).runClient s p₁ else (Memory.spec w).runClient s p₂ := by
   split_ifs <;> rfl
 
-theorem prog_clientState_ite {α : Type} (w : ℕ)
+@[simp, client_simps] theorem prog_clientState_ite {α : Type} (w : ℕ)
     (c : Prop) [Decidable c] (p₁ p₂ : Memory.Prog α) (s : Memory.State) :
     (Memory.spec w).clientState s (if c then p₁ else p₂ : Memory.Prog α) =
       if c then (Memory.spec w).clientState s p₁ else (Memory.spec w).clientState s p₂ := by

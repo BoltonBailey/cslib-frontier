@@ -37,11 +37,12 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure
+attribute [local simp] StateTransitionSpec.clientState_pure StateTransitionSpec.clientResult_map
+  StateTransitionSpec.clientState_map
+attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_clientState_read
+attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_clientState_write
 attribute [local simp] prog_memoryCost_write
 
 /-- Dictionary-level specification of two-phase compacted deletion (`compDeletePrepWithHashGenProg`
@@ -179,7 +180,7 @@ theorem compDeleteWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items :
     hq_last_lt, hpre_fin, hfr_fin, ⟨_, ?_, hcpl_fin⟩, ?_⟩
   · by_cases hf1 : found = 1
     all_goals
-      simp only [hf1, ↓reduceIte, prog_runClient_state_pure] at hinv_fix' ⊢
+      simp only [hf1, ↓reduceIte, StateTransitionSpec.clientState_pure] at hinv_fix' ⊢
       exact hinv_fix'
   · dsimp only [s', prog_fin, d_fin, gm', gm₀, h_q, h_q_last, q] at hcost_fin ⊢
     omega

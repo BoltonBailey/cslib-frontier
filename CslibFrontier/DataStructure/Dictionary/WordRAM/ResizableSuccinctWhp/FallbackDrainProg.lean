@@ -165,7 +165,7 @@ private theorem realizesBounded_fbPopTailAt :
     obtain ⟨hv, hfr⟩ := h
     obtain ⟨hhb, hfrW, hnsW, h2w, hK, hdivLe, hwIo⟩ := sys_hdr_word_bounds hv hfr hmem
     have hpW : p < 2 ^ w := hwords 27
-    dsimp only [Fits, StateTransitionSpec.clientState] at *
+    dsimp only [Fits] at *
     first
     | exact hv
     | exact hfr
@@ -357,7 +357,7 @@ private theorem realizesBounded_fbDemotePopRun :
     rcases d with ⟨⟨L, blk⟩, off⟩
     obtain ⟨hv, hfr, hoff⟩ := h
     obtain ⟨hhb, hfrW, hnsW, h2w, hK, hdivLe, hwIo⟩ := sys_hdr_word_bounds hv hfr hmem
-    dsimp only [Fits, StateTransitionSpec.clientState] at *
+    dsimp only [Fits] at *
     first
     | exact hv
     | exact hfr
@@ -414,7 +414,7 @@ theorem realizesBounded_fbDeleteSlot :
     have hdivLe : hitP / L.mp.K ≤ hitP := Nat.div_le_self _ _
     have hmodLt : hitP % L.mp.K < L.mp.K := Nat.mod_lt hitP hK
     have hwIo : 0 < L.io.pgL.w := hv.io_valid.hwEq ▸ hv.io_valid.hw
-    dsimp only [Fits, StateTransitionSpec.clientState] at *
+    dsimp only [Fits] at *
     first
     | exact hv
     | exact ⟨hmpFr, hioFr⟩
@@ -647,7 +647,7 @@ theorem realizesBounded_fbUndoTopSwap :
   all_goals
     obtain ⟨hv, hfr⟩ := h
     obtain ⟨hhb, hfrW, hnsW, h2w, hK, hdivLe, _⟩ := sys_hdr_word_bounds hv hfr hmem
-    dsimp only [Fits, StateTransitionSpec.clientState] at *
+    dsimp only [Fits] at *
     first | exact hv | exact hfr | exact hK.ne' | stride_omega
 
 private theorem blockPoolRep_clear_topSwap {w : ℕ} {mp : BlockPoolLayout} {bp : BlockPoolState}

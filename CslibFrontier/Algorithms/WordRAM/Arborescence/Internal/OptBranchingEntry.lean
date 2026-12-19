@@ -34,10 +34,6 @@ open Cslib.WordRAM
 open Cslib.WordRAM.Realization
 open Cslib.WordRAM.Realization.Signed
 
-attribute [local client_simps] StateTransitionSpec.clientState
-  StateTransitionSpec.runClient_pure'
-  runClient_read runClient_write runClient_allocDirty runClient_ite
-  prog_clientState_ite
 attribute [local wram_arith] wsSize curAdjBase curCostBase
 
 private theorem init_mem_encode_branching_adj (I : BranchingInput) (u v : Fin I.n) :

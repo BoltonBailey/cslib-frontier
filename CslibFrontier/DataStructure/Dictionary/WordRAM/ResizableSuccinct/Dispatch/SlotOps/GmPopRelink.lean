@@ -36,11 +36,12 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure
+attribute [local simp] StateTransitionSpec.clientState_pure StateTransitionSpec.clientResult_map
+  StateTransitionSpec.clientState_map
+attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_clientState_read
+attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_clientState_write
 attribute [local simp] prog_memoryCost_write
 attribute [local irreducible] ValidProg
 attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
@@ -139,7 +140,7 @@ theorem compGmUnlinkTopSlabGenProg_effect {metaBase itemBase U V w N m_items b :
       (compGmUnlinkTopSlabGenProg ((mkCompParams U V w N, metaBase), b)) =
       gm (gmSlabTopIdx b) := by
     dsimp only [compGmUnlinkTopSlabGenProg, compGmUnlinkWriteProg, cpGmSlabMetaBase_mk, gm]
-    simp only [client_simps, StateTransitionSpec.clientState, runClient_state_readCompGMGenProg,
+    simp only [client_simps, clientState_readCompGMGenProg,
       hq_eq, htop_eq, clientResult_readCompGMGenProg htop_idx_lt]
   have hst : s' = (Memory.spec 0).clientState
       ((Memory.spec 0).clientState s
@@ -189,7 +190,7 @@ theorem realizesBounded_compGmUnlinkWrite :
     have hfit_meta : Fits w (metaBase + offCompItems U w N) := lt_of_le_of_lt hfr hmem.frontier_fits
     have hq_idx_lt : gmQIdx b < globalMetaLen N := gmQIdx_lt hb_pos hb
     have htop_idx_lt : gmSlabTopIdx b < globalMetaLen N := gmSlabTopIdx_lt hb_pos hb
-    simp only [StateTransitionSpec.clientState, runClient_state_writeCompGMGenProg] at *)
+    simp only [clientState_writeCompGMGenProg] at *)
   all_goals try exact hq_pos
   all_goals try (
     refine ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, ?_⟩
@@ -284,7 +285,7 @@ private theorem realizesBounded_compGmRelinkWrite :
     have hfit_meta : Fits w (metaBase + offCompItems U w N) := lt_of_le_of_lt hfr hmem.frontier_fits
     have hq_lt := gmQIdx_lt hb_pos hb_last
     have htop_lt := gmSlabTopIdx_lt hb_pos hb_last
-    simp only [succinct_param_simps, StateTransitionSpec.clientState] at *)
+    simp only [succinct_param_simps] at *)
   all_goals try exact lt_of_le_of_lt (by omega) hU
   all_goals try (
     have hc_dir : s_last < dirSlabsPerBucket N := by assumption
@@ -296,7 +297,7 @@ private theorem realizesBounded_compGmRelinkWrite :
   all_goals try (
     refine ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, ?_⟩, ?_⟩
     · by_cases hc : s_last < dirSlabsPerBucket N
-      · simp [hc, runClient_state_writeCompGMGenProg, hfr]
+      · simp [hc, clientState_writeCompGMGenProg, hfr]
       · simp [hc, hfr]
     · simp only [cpN_mk]; wram_omega)
   exact fits_of_le_globalMetaLen_comp hb_pos hw hnU hU (by wram_omega)
@@ -314,8 +315,8 @@ theorem realizesBounded_compGmRelinkMovedSlab :
       hp_del_cap, hp_last_cap, hb_last, hs_le, _, _, hb_pos⟩ := h
     obtain ⟨hownB_lt, hownS_lt, hpl4, hq_lt, hq_eq⟩ :=
       compGmRelinkRead_idx hb_pos hp_last_cap hb_last
-    simp only [cpGmSlabMetaBase_mk, hpl4, StateTransitionSpec.clientState,
-      runClient_state_readCompGMGenProg] at *
+    simp only [cpGmSlabMetaBase_mk, hpl4,
+      clientState_readCompGMGenProg] at *
     try rw [clientResult_readCompGMGenProg hownB_lt] at *
     try rw [clientResult_readCompGMGenProg hownS_lt] at *
     rw [hq_eq] at *

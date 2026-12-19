@@ -35,8 +35,10 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure prog_clientResult_write prog_runClient_state_write
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure
+attribute [local simp] StateTransitionSpec.clientState_pure prog_clientResult_write
+  prog_clientState_write
 attribute [local simp] prog_memoryCost_write
 
 private abbrev Tup3 := ℕ × (ℕ × ℕ)
@@ -72,15 +74,11 @@ private def compPackedWordsProg : (ℕ × ℕ) × ℕ → Memory.Prog ℕ
   simp only [pure_bind, Nat.mod_mul_mod]
   split_ifs <;> simp only [prog_clientResult_pure]
 
-private theorem clientState_compPackedWordsProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
+@[simp] private theorem clientState_compPackedWordsProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (compPackedWordsProg d) = s := by
   rcases d with ⟨⟨len, k⟩, wVal⟩
   simp only [compPackedWordsProg, pure_bind]
   split_ifs <;> rfl
-
-@[simp] private theorem runClient_state_compPackedWordsProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (compPackedWordsProg d))) = s :=
-  clientState_compPackedWordsProg d s
 
 @[simp] private theorem memoryCost_compPackedWordsProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (compPackedWordsProg d) s = 0 := by
@@ -121,14 +119,10 @@ private def maxSlabsProg : ℕ × (ℕ × ℕ) → Memory.Prog ℕ
   dsimp only [maxSlabsProg, maxFullSlabs]; simp only [pure_bind]
   split_ifs <;> simp only [prog_clientResult_pure]
 
-private theorem clientState_maxSlabsProg (p : ℕ × (ℕ × ℕ)) (s : Memory.State) :
+@[simp] private theorem clientState_maxSlabsProg (p : ℕ × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (maxSlabsProg p) = s := by
   rcases p with ⟨b, ⟨N, sz⟩⟩; dsimp only [maxSlabsProg]; simp only [pure_bind]
   split_ifs <;> rfl
-
-@[simp] private theorem runClient_state_maxSlabsProg (p : ℕ × (ℕ × ℕ)) (s : Memory.State) :
-    Prod.fst (Prod.snd ((Memory.spec 0).runClient s (maxSlabsProg p))) = s :=
-  clientState_maxSlabsProg p s
 
 @[simp] private theorem memoryCost_maxSlabsProg (p : ℕ × (ℕ × ℕ)) (s : Memory.State) :
     memoryCost (maxSlabsProg p) s = 0 := by
@@ -200,8 +194,9 @@ private theorem computeMetaWordsProg_spec {w U dstMetaBase N : ℕ} {s : Memory.
     repeat rw [validHistory_bind', clientState_compPackedWordsProg]
     exact ⟨validHistory_maxSlabsProg _ _, validHistory_ifEqZeroProg _ _,
       hv_pw _ s, hv_pw _ s, hv_pw _ s, trivial⟩
-  · simpa only [d, computeMetaWordsProg, prog_runClient_state_bind, runClient_state_maxSlabsProg,
-      runClient_state_compPackedWordsProg, prog_runClient_state_pure] using
+  · simpa only [d, computeMetaWordsProg, StateTransitionSpec.clientState_bind,
+      clientState_maxSlabsProg,
+      clientState_compPackedWordsProg, StateTransitionSpec.clientState_pure] using
       clientState_ifEqZeroProg _ _
   all_goals simp only [d, computeMetaWordsProg, prog_clientResult_bind,
     Realization.memoryCost_bind', clientResult_maxSlabsProg, memoryCost_maxSlabsProg,
@@ -327,8 +322,8 @@ private theorem realizesBounded_writeCompSubA :
     first
     | stride_omega
     | (refine ⟨?_, by fits⟩
-       try dsimp only [StateTransitionSpec.clientState, writeBlock4Prog]
-       try simp only [prog_runClient_state_bind, prog_runClient_state_write]
+       try dsimp only [writeBlock4Prog]
+       try simp only [StateTransitionSpec.clientState_bind, prog_clientState_write]
        omega))
 
 private def writeCompSubBProg : Tup4 → Memory.Prog ℕ
@@ -399,8 +394,8 @@ private theorem realizesBounded_writeCompSubB :
     first
     | stride_omega
     | (refine ⟨?_, by fits⟩
-       try dsimp only [StateTransitionSpec.clientState, writeBlock4Prog]
-       try simp only [prog_runClient_state_bind, prog_runClient_state_write]
+       try dsimp only [writeBlock4Prog]
+       try simp only [StateTransitionSpec.clientState_bind, prog_clientState_write]
        omega))
 
 private def writeCompSubCProg : Tup4 × Tup4 → Memory.Prog ℕ
@@ -482,8 +477,8 @@ private theorem realizesBounded_writeCompSubC :
        fits)
     | stride_omega
     | (refine ⟨?_, by fits⟩
-       try dsimp only [StateTransitionSpec.clientState, writeBlock4Prog]
-       try simp only [prog_runClient_state_bind, prog_runClient_state_write]
+       try dsimp only [writeBlock4Prog]
+       try simp only [StateTransitionSpec.clientState_bind, prog_clientState_write]
        omega))
 
 private def writeCompSubDProg : Tup4 × Tup4 → Memory.Prog Unit
@@ -557,8 +552,8 @@ private theorem realizesBounded_writeCompSubD :
   all_goals (
     first
     | (refine ⟨?_, by fits⟩
-       try dsimp only [StateTransitionSpec.clientState, writeBlock4Prog]
-       try simp only [prog_runClient_state_bind, prog_runClient_state_write]
+       try dsimp only [writeBlock4Prog]
+       try simp only [StateTransitionSpec.clientState_bind, prog_clientState_write]
        omega))
 
 private def writeCompSubEProg : ℕ × Tup4 → Memory.Prog Unit

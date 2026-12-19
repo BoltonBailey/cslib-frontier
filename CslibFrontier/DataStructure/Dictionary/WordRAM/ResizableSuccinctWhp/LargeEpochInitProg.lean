@@ -191,7 +191,7 @@ theorem realizesBounded_fastEnterFallback :
     obtain ⟨fl, rfl, hr⟩ := h
     have hv := hr.1
     obtain ⟨hl_res, hl_st⟩ := client_of_load_framedTriple (loadBlockPoolSysCtxProg_framedTriple hr)
-    simp only [StateTransitionSpec.clientState, hl_st] at *
+    simp only [hl_st] at *
     simp only [StateTransitionSpec.clientResult, hl_res] at *
     have hp_fr := hv.pBase_lt_meta.trans (le_trans (Nat.le_add_right _ _) hv.meta_frontier)
     have hm2 := meta_add_le_frontier hv (by omega : 2 ≤ 36)

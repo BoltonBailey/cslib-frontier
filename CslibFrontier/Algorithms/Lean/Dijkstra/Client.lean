@@ -222,16 +222,6 @@ private theorem weight_cons (o : (spec n K V).Op) (xs : List (spec n K V).Op) :
 
 private theorem weight_nil : weight rate ([] : List (spec n K V).Op) = 0 := rfl
 
-private theorem runClient_bind' {α β : Type} (s : (spec n K V).State) (p : (spec n K V).Client α)
-    (k : α → (spec n K V).Client β) :
-    (spec n K V).runClient s (p >>= k) =
-      ((spec n K V).clientResult ((spec n K V).clientState s p) (k ((spec n K V).clientResult s p)),
-        (spec n K V).clientState ((spec n K V).clientState s p) (k ((spec n K V).clientResult s p)),
-        (spec n K V).clientHistory s p ++
-          (spec n K V).clientHistory ((spec n K V).clientState s p)
-            (k ((spec n K V).clientResult s p))) :=
-  StateTransitionSpec.runClient_bind p k s
-
 /-! One call of each kind, followed by a continuation. Their answer types are the declared ones
 (`Option ℕ`, `Fin n × ℕ`, …), so these equations apply where the generic
 `StateTransitionSpec.runClient_lift_bind'` would have to unfold `Sum.elim` in the answer types of
@@ -276,11 +266,10 @@ private theorem Runs.bind {s s₁ s₂ : (spec n K V).State} {p q : (spec n K V)
   obtain ⟨hv₁, rfl, hw₁⟩ := h₁
   obtain ⟨hv₂, rfl, hw₂⟩ := h₂
   refine ⟨?_, ?_, ?_⟩
-  · simp only [StateTransitionSpec.clientHistory, runClient_bind',
-      StateTransitionSpec.validHistory_append, StateTransitionSpec.run_runClient]
+  · simp only [client_simps]
     exact ⟨hv₁, hv₂⟩
-  · simp only [StateTransitionSpec.clientState, runClient_bind']
-  · rw [StateTransitionSpec.clientHistory, runClient_bind', weight_append]; omega
+  · simp only [client_simps]
+  · rw [StateTransitionSpec.clientHistory_bind, weight_append]; omega
 
 private theorem Runs.pure (s : (spec n K V).State) : Runs rate pU pQ s (pure ()) s 0 :=
   ⟨trivial, rfl, le_rfl⟩

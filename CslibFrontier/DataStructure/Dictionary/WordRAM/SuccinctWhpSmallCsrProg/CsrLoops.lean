@@ -439,7 +439,7 @@ theorem csrScanLoop_spec {c U V w n_max base lo q_val : ℕ}
     · have := (csrScanRange_lt_of_ne_zero _ h0).2
       omega
   have hread_st : ∀ x t,
-      ((Memory.spec 0).runClient t (readPackedGenProg x)).2.1 = t := fun _ _ => rfl
+      (Memory.spec 0).clientState t (readPackedGenProg x) = t := fun _ _ => rfl
   obtain ⟨hsafe, hvp, hst, hres⟩ := validProg_forRangeFold_readOnly (body := csrScanBodyProg)
     (safe := CsrScanBodyPre) (w := w) (F := base + largeSpaceWhp c U V w n_max)
     (env := ⟨crt, lo, q_val⟩) (n := m) (s := s) (csrScanRange qMem lo q_val) fun k hk => by
@@ -449,7 +449,7 @@ theorem csrScanLoop_spec {c U V w n_max base lo q_val : ℕ}
       simp only [pure_bind]
       valid_prog [validProg_readPacked hw hpos (hseg.base_quot_le base)]
     · unfold csrScanBodyProg
-      simp only [pure_bind, StateTransitionSpec.fst_snd_runClient_bind, hread_st]
+      simp only [pure_bind, StateTransitionSpec.clientState_bind, hread_st]
       split_ifs <;> rfl
     · unfold csrScanBodyProg
       simp only [pure_bind, clientResult_bind, hread_st]

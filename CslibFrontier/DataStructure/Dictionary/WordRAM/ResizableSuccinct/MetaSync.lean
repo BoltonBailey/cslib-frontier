@@ -61,11 +61,12 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure
+attribute [local simp] StateTransitionSpec.clientState_pure StateTransitionSpec.clientResult_map
+  StateTransitionSpec.clientState_map
+attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_clientState_read
+attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_clientState_write
 attribute [local simp] prog_memoryCost_write
 
 /-! ## Section 1: Cross-Region Congruence and Pure `Function.update` Frame Laws -/
@@ -569,8 +570,8 @@ private theorem realizesBounded_recoverOwnerTail :
     have hidx_lt := gmTailOwnerIdx_lt hb_pos ht_M
     have hlen_le := globalMetaLen_le_of_bucketBits_pos hb_pos
     simp only [cpMaxTail_mk, cpGmTailOwnerBase_mk, cpTailCap_mk,
-      StateTransitionSpec.clientState, clientResult_readCompDTGenProg hr_lt,
-      runClient_state_readCompDTGenProg] at *)
+      clientResult_readCompDTGenProg hr_lt,
+      clientState_readCompDTGenProg] at *)
   all_goals try omega
   all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hr_lt⟩
   all_goals try (unfold gmTailOwnerIdx at hidx_lt
@@ -652,12 +653,11 @@ theorem clientResult_recoverOwnerBucketGenProg {U V w N metaBase d : ℕ} {s : M
 theorem clientState_recoverOwnerBucketGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (recoverOwnerBucketGenProg d) = s := by
   rcases d with ⟨⟨cp, metaBase⟩, idx_d⟩
-  unfold StateTransitionSpec.clientState
   dsimp only [recoverOwnerBucketGenProg, recoverOwnerTailProg]
   simp only [pure_bind]
   split_ifs
   · rfl
-  · simp only [prog_runClient_state_bind, runClient_state_readCompGMGenProg]
+  · simp only [StateTransitionSpec.clientState_bind, clientState_readCompGMGenProg]
     split_ifs <;> simp
 
 theorem memoryCost_recoverOwnerBucketGenProg_le (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
@@ -695,8 +695,8 @@ theorem realizesBounded_recoverOwnerBucketGen :
     have h0_lt : 0 < globalMetaLen N := by wram_omega
     have hSN := hslot.multi_total_le hb_pos
     have hlen_le := globalMetaLen_le_of_bucketBits_pos hb_pos
-    try simp only [StateTransitionSpec.clientState, clientResult_readCompGMGenProg h0_lt,
-      runClient_state_readCompGMGenProg] at *)
+    try simp only [clientResult_readCompGMGenProg h0_lt,
+      clientState_readCompGMGenProg] at *)
   all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, h0_lt⟩
   all_goals try exact (slabSize_pos N).ne'
   all_goals try exact lt_of_le_of_lt (by omega) hU

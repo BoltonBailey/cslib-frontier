@@ -250,7 +250,7 @@ private theorem realizesBounded_fastShadowBodyTail :
        have h14_eq : (Memory.spec 0).clientResult s (fastReadBktLaneProg (fl.pBase, (b, 14))) =
            (extractFastMeta fl s.mem).shadowIns b := by
          simpa only [extractFastMeta, hb, ↓reduceIte] using h14_r
-       simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hcRole_st,
+       simp only [StateTransitionSpec.clientResult, hcRole_st,
          hcRole_eq, hlk_st, hsR_st, hsR_r, h14_st, h14_eq, h0] at *
        first
        | exact ⟨fl, rfl, hr⟩
@@ -259,7 +259,6 @@ private theorem realizesBounded_fastShadowBodyTail :
        | exact Nat.lt_of_le_of_lt hshIns_N (hv.fits_U.of_le hv.N_le_U)
        | (obtain ⟨hp1, hp2, hp3⟩ := fastShadowBodyTail_steps_ready hmem hr hb hshRole_lt hshIns_le
             hrep_sh hv_sh hfp hval_lt hshIns_N
-          simp only [StateTransitionSpec.clientState] at hp1 hp2 hp3
           first | exact hp1 | exact hp2 | exact hp3))
 
 private theorem bktMeta_mod_preserves_btree {fl : FastEpochLayout} {w b' role' fr : ℕ}
@@ -990,7 +989,7 @@ private theorem realizesBounded_fastShadowStep :
     have h11 : s.mem (fl.pBase + 11) = numBucketsWhp fl.N := hinv.param_table 11 (by decide)
     have h0 : s.mem fl.pBase = fl.N := by
       simpa only [Nat.add_zero, FastEpochLayout.paramWord] using hinv.param_table 0 (by decide)
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, h11] at *
+    simp only [StateTransitionSpec.clientResult, h11] at *
     first
     | exact hmem.fits_of_lt_frontier (lt_of_lt_of_le (by omega)
         (FastProgPre.pBase_bound ⟨fl, rfl, hr⟩).2)
@@ -1002,8 +1001,7 @@ private theorem realizesBounded_fastShadowStep :
            (extractFastMeta fl s.mem).shadowCode b := by
          simpa only [extractFastMeta, hb, ↓reduceIte] using hl_r
        obtain ⟨hbp_rep, hbp_bal, -⟩ := hinv.bp_inv
-       simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hl_st, h15]
-         at *
+       simp only [StateTransitionSpec.clientResult, hl_st, h15] at *
        first
        | exact ⟨fl, bp, rfl, hr, hbp_rep, hbp_bal.core, hb⟩
        | (have hsc : (extractFastMeta fl s.mem).shadowCode b ≠ 0 := by assumption
@@ -1013,7 +1011,7 @@ private theorem realizesBounded_fastShadowStep :
           have hsh_lt := (htiers.shadow b hb hsc).shPos_lt
           obtain ⟨u, _, _, hr1, hs1, hr2, hs2, hr3, hs3, hr4, hs4⟩ :=
             fastShadowBody_eval_setup hv hinv hb hsh_lt
-          simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hcnt_s',
+          simp only [StateTransitionSpec.clientResult, hcnt_s',
             hcnt_r', h0, hr1, hs1, hr2, hs2, hr3, hs3, hr4, hs4] at *
           first
           | omega

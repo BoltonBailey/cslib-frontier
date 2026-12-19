@@ -33,11 +33,12 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure
+attribute [local simp] StateTransitionSpec.clientState_pure StateTransitionSpec.clientResult_map
+  StateTransitionSpec.clientState_map
+attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_clientState_read
+attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_clientState_write
 attribute [local simp] prog_memoryCost_write
 attribute [local irreducible] ValidProg
 attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
@@ -73,8 +74,8 @@ private theorem realizesBounded_compDemoteReadGM :
     have h1_lt : 1 < globalMetaLen N := by stride_omega
     have hfit_meta : Fits w (metaBase + offCompItems U w N) :=
       lt_of_le_of_lt henv.meta_le_frontier hmem.frontier_fits
-    simp only [succinct_param_simps, htop_eq, StateTransitionSpec.clientState,
-      runClient_state_readCompGMGenProg] at *
+    simp only [succinct_param_simps, htop_eq,
+      clientState_readCompGMGenProg] at *
     try rw [clientResult_readCompGMGenProg htop_lt] at *
     try rw [clientResult_readCompGMGenProg h0_lt] at *)
   all_goals try exact ⟨henv.compMetaEnv, by simp only [cpN_mk]; omega⟩
@@ -99,8 +100,8 @@ private theorem realizesBounded_compDemoteReadItems :
   all_goals (
     rcases d with ⟨⟨cp, itemBase⟩, ⟨g_del, g_last⟩⟩
     obtain ⟨m_cap, hitem_env, hg_del, hg_last⟩ := h
-    simp only [StateTransitionSpec.clientState, runClient_state_readCompQuotGenProg,
-      runClient_state_readCompValGenProg] at *)
+    simp only [clientState_readCompQuotGenProg,
+      clientState_readCompValGenProg] at *)
   · exact ⟨m_cap, hitem_env, hg_del⟩
   · exact ⟨m_cap, hitem_env, hg_del⟩
   · exact ⟨m_cap, hitem_env, hg_last⟩
@@ -220,7 +221,7 @@ private theorem clientState_compDemoteReadItemsProg
     (cp : CompParams) (itemBase g_del g_last : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (compDemoteReadItemsProg ((cp, itemBase), (g_del, g_last))) =
       s := by
-  unfold StateTransitionSpec.clientState; simp [compDemoteReadItemsProg]
+  simp [compDemoteReadItemsProg]
 
 private theorem compDemoteStep_sub_pre
     {metaBase itemBase U V w N m_cap b k : ℕ} {s_fix s : Memory.State}

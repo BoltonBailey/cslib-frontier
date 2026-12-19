@@ -417,7 +417,7 @@ private theorem realizesBounded_resetTryBucket :
       (fastReadBktLaneProg_framedTriple hr hb_lt (by decide : 12 < 16))
     have htr_c := client_of_load_framedTriple (tryRoleProg_ft (w := w)
       (r := (Memory.spec 0).clientResult s (fastReadBktLaneProg (fl.pBase, (b, 12)))) (s := s))
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult] at hrl_c htr_c
+    simp only [StateTransitionSpec.clientResult] at hrl_c htr_c
     simp only [hrl_c.1] at htr_c
     simp only [hrl_c.1, hrl_c.2, htr_c.1, htr_c.2] at *
     first

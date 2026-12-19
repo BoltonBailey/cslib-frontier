@@ -31,11 +31,12 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure
+attribute [local simp] StateTransitionSpec.clientState_pure StateTransitionSpec.clientResult_map
+  StateTransitionSpec.clientState_map
+attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_clientState_read
+attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_clientState_write
 attribute [local simp] prog_memoryCost_write
 attribute [local irreducible] ValidProg
 attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
@@ -103,7 +104,7 @@ private theorem realizesBounded_compPromoteReadPtrs :
         (b * tailCapPerBucket N + (slabSize N + ((slabSize N - 1) - k))) <
         globalMetaLen N := gmTailPtrIdx_lt hb_pos hb hr_top_cap
     simp only [cpSlabSizeSubOne_mk, cpSlabSize_mk, cpGmTailPtrBase_mk, cpTailCap_mk,
-      StateTransitionSpec.clientState, runClient_state_readCompGMGenProg] at *)
+      clientState_readCompGMGenProg] at *)
   all_goals try exact ⟨henv.compMetaEnv, by simp only [cpN_mk]; omega⟩
   all_goals try {
     change Fits w _
@@ -135,8 +136,8 @@ private theorem realizesBounded_compPromoteReadCounts :
     have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
     have h1_lt : 1 < globalMetaLen N := by unfold globalMetaLen; omega
     have hfit_meta : Fits w (metaBase + offCompItems U w N) := lt_of_le_of_lt hfr hmem.frontier_fits
-    try simp only [cpSlabSize_mk, StateTransitionSpec.clientState,
-      runClient_state_readCompGMGenProg] at *
+    try simp only [cpSlabSize_mk,
+      clientState_readCompGMGenProg] at *
     try rw [clientResult_readCompGMGenProg h0_lt] at *
     try rw [clientResult_readCompGMGenProg h1_lt] at *)
   all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, by simp only [cpN_mk]; omega⟩
@@ -174,7 +175,7 @@ private theorem realizesBounded_compPromoteReadGM :
       rw [hgm_eq]; exact htot_fix
     have hst_pt : (Memory.spec 0).clientState s
         (compPromoteReadPtrsProg (((mkCompParams U V w N, metaBase), b), k)) = s := by
-      unfold StateTransitionSpec.clientState; simp [compPromoteReadPtrsProg]
+      simp [compPromoteReadPtrsProg]
     rw [hst_pt]
     exact ⟨U, V, N, henv.pos_w, henv.pos_N, henv.le_U, henv.lt_pow_U, henv.le_pow_V, rfl,
       henv.meta_le_frontier, by omega, by omega⟩
@@ -195,7 +196,7 @@ private theorem realizesBounded_compPromoteReadTD :
     rcases d with ⟨⟨cp, metaBase⟩, ⟨n', ⟨t_u, t_top⟩⟩⟩
     dsimp only at *
     obtain ⟨hmeta, htu, httop, hn'⟩ := h
-    try simp only [StateTransitionSpec.clientState, runClient_state_readCompTDGenProg] at *)
+    try simp only [clientState_readCompTDGenProg] at *)
   · exact ⟨hmeta, htu⟩
   · exact ⟨hmeta, httop⟩
   · exact ⟨hmeta, hn'⟩

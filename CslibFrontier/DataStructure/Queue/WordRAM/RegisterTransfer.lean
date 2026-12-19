@@ -113,9 +113,7 @@ private theorem transfer_summary (d : Input) (F n : ℕ) {w : ℕ} {s : Memory.S
         (boundedWhile (fun _ m => 0 < m.rear) transferBody d (n + 1) ⟨F, n + 1⟩) =
         (Memory.spec 0).clientState t₁ (rest ⟨F + 1, n⟩) := by
       change (Memory.spec 0).clientState s (b.bind rest) = _
-      simp only [StateTransitionSpec.clientState, StateTransitionSpec.runClient_bind]
-      change (Memory.spec 0).clientState t₁ (rest ((Memory.spec 0).clientResult s b)) = _
-      rw [hresult]
+      rw [PFunctor.FreeM.bind_eq_bind, StateTransitionSpec.clientState_bind, hresult]
     refine ⟨?_, hstate ▸ hwt, ?_, hstate ▸ hft.trans hfrontier, ?_, ?_⟩
     · refine (validHistory_bind w b rest s).mpr ⟨hvb, ?_⟩
       rw [clientState_width w, clientResult_width w, hresult]

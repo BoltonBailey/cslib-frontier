@@ -27,9 +27,11 @@ open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure
+attribute [local simp] StateTransitionSpec.clientState_pure prog_clientResult_read
+  prog_clientState_read
+attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_clientState_write
 attribute [local simp] prog_memoryCost_write
 
 /-! ## Word-Width `Fits` and Ceiling-Logarithm Helpers -/
@@ -121,7 +123,7 @@ private theorem validHistory_log2StepProg {w hdrAddr rem acc : ℕ} {s : Memory.
       ((Memory.spec w).clientHistory s (log2StepProg (hdrAddr, (rem, acc)))) := by
   dsimp only [log2StepProg]
   rw [validHistory_bind']; refine ⟨⟨hfr, trivial⟩, ?_⟩
-  simp only [StateTransitionSpec.clientState, prog_runClient_state_read]
+  simp only [prog_clientState_read]
   split_ifs <;> trivial
 
 private def Log2StepPre (w : ℕ) : ℕ × (ℕ × ℕ) → Memory.State → Prop
@@ -144,8 +146,8 @@ private theorem memoryCost_log2Step_le_one (x : ℕ × (ℕ × ℕ)) (s : Memory
     memoryCost (log2StepProg x) s ≤ 1 := by
   rcases x with ⟨hdrAddr, ⟨rem, acc⟩⟩
   dsimp only [log2StepProg]
-  simp only [Realization.memoryCost_bind', prog_memoryCost_read, StateTransitionSpec.clientState,
-    prog_runClient_state_read]
+  simp only [Realization.memoryCost_bind', prog_memoryCost_read,
+    prog_clientState_read]
   split_ifs <;> exact le_rfl
 
 private theorem log2Loop_spec {w hdrAddr K x₀ : ℕ} {s₀ : Memory.State}
@@ -170,8 +172,8 @@ private theorem log2Loop_spec {w hdrAddr K x₀ : ℕ} {s₀ : Memory.State}
         have hres : (Memory.spec 0).clientResult s (log2StepProg (hdrAddr, (rem, acc))) =
             if 1 < rem then (rem / 2, acc + 1) else (rem, acc) := by
           dsimp only [log2StepProg]
-          simp only [prog_clientResult_bind, StateTransitionSpec.clientState,
-            prog_runClient_state_read]
+          simp only [prog_clientResult_bind,
+            prog_clientState_read]
           split_ifs <;> simp only [prog_clientResult_pure, Nat.shiftRight_eq_div_pow, pow_one]
         refine ⟨⟨hfr, (by fits), (by fits)⟩, validHistory_log2StepProg hfr,
           memoryCost_log2Step_le_one _ _,
@@ -400,8 +402,8 @@ theorem writeBlock3Prog_spec {w : ℕ} (base v0 v1 v2 : ℕ) {s : Memory.State}
     dsimp only [prog, d, writeBlock3Prog] at hfr ⊢
     exact validHistory_write_step (by omega) hv0 <|
       validHistory_write_step (by omega) hv1 ⟨⟨show base + 2 < fr by omega, hv2⟩, trivial⟩
-  · dsimp only [s', prog, d, writeBlock3Prog, StateTransitionSpec.clientState]
-    simp (disch := omega) only [prog_runClient_state_bind, prog_runClient_state_write,
+  · dsimp only [s', prog, d, writeBlock3Prog]
+    simp (disch := omega) only [StateTransitionSpec.clientState_bind, prog_clientState_write,
       Realization.memoryCost_bind', prog_memoryCost_write, Function.update_of_ne,
       Function.update_self, true_and, and_true]
     intro a ha
@@ -450,8 +452,8 @@ theorem writeBlock4Prog_spec {w : ℕ} (base v0 v1 v2 v3 : ℕ) {s : Memory.Stat
     exact validHistory_write_step (by omega) hv0 <|
       validHistory_write_step (by omega) hv1 <|
       validHistory_write_step (by omega) hv2 ⟨⟨show base + 3 < fr by omega, hv3⟩, trivial⟩
-  · dsimp only [s', prog, d, writeBlock4Prog, StateTransitionSpec.clientState]
-    simp (disch := omega) only [prog_runClient_state_bind, prog_runClient_state_write,
+  · dsimp only [s', prog, d, writeBlock4Prog]
+    simp (disch := omega) only [StateTransitionSpec.clientState_bind, prog_clientState_write,
       Realization.memoryCost_bind', prog_memoryCost_write, Function.update_of_ne,
       Function.update_self, true_and, and_true]
     intro a ha

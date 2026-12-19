@@ -94,7 +94,6 @@ private theorem clientResult_arrayFoldStep {Env Acc : Type}
     (Memory.spec 0).clientResult s (arrayFoldStep step (env, (cur, acc))) =
       (cur + 1, (Memory.spec 0).clientResult s (step ((env, acc), s.mem cur))) := by
   simp only [arrayFoldStep, client_simps]
-  rfl
 
 @[local grind =]
 private theorem clientState_arrayFoldStep {Env Acc : Type}
@@ -103,7 +102,6 @@ private theorem clientState_arrayFoldStep {Env Acc : Type}
     (Memory.spec 0).clientState s (arrayFoldStep step (env, (cur, acc))) =
       (Memory.spec 0).clientState s (step ((env, acc), s.mem cur)) := by
   simp only [arrayFoldStep, client_simps]
-  rfl
 
 /-- Read-only left fold over the `len` consecutive words `[base, base + len)`, starting from
 accumulator `init` and updating it at each word via `step ((env, acc), v)`. -/

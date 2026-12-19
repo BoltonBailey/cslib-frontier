@@ -62,7 +62,7 @@ theorem runClient_alloc (w : ℕ) (s : Memory.State) (k : ℕ) :
   rfl
 
 /-- `Memory.alloc k` clears `k` cells at the frontier and advances it by `k`. -/
-theorem clientState_alloc (w : ℕ) (s : Memory.State) (k : ℕ) :
+@[simp, client_simps] theorem clientState_alloc (w : ℕ) (s : Memory.State) (k : ℕ) :
     (Memory.spec w).clientState s (Memory.alloc k) =
       ⟨clear s.mem s.frontier k, s.frontier + k⟩ :=
   rfl

@@ -231,9 +231,9 @@ theorem realizesBounded_readPairGen :
     obtain ⟨hw, hwVal, hq, hv, hfr⟩ := h
     subst hwVal
     dsimp only at *
-    try simp only [StateTransitionSpec.clientState, clientResult_compQOffsetProg,
-      runClient_state_compQOffsetProg, clientResult_advanceBitOffsetProg,
-      runClient_state_advanceBitOffsetProg, runClient_state_readBitSliceGenProg] at *
+    try simp only [clientResult_compQOffsetProg,
+      clientState_compQOffsetProg, clientResult_advanceBitOffsetProg,
+      clientState_advanceBitOffsetProg, clientState_readBitSliceGenProg] at *
     obtain ⟨hco, hadvPre, hbQ, hbV, hfrQ⟩ :=
       pairSlice_bounds hw hq hv hmem.frontier_fits hfr)
   · exact hco
@@ -307,9 +307,9 @@ theorem realizesBounded_writePairGen :
     obtain ⟨hw, hwVal, hq, hv, hfr⟩ := h
     subst hwVal
     dsimp only at *
-    try simp only [StateTransitionSpec.clientState, clientResult_compQOffsetProg,
-      runClient_state_compQOffsetProg, clientResult_advanceBitOffsetProg,
-      runClient_state_advanceBitOffsetProg, runClient_state_writeBitSliceGenProg] at *
+    try simp only [clientResult_compQOffsetProg,
+      clientState_compQOffsetProg, clientResult_advanceBitOffsetProg,
+      clientState_advanceBitOffsetProg, clientState_writeBitSliceGenProg] at *
     obtain ⟨hco, hadvPre, hbQ, hbV, hfrQ⟩ :=
       pairSlice_bounds hw hq hv hmem.frontier_fits hfr)
   · exact hco
@@ -365,17 +365,6 @@ theorem wellFormed_writePair {cfg : PairStreamCfg} {d q v : ℕ} {s : Memory.Sta
       ⟨writePair cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem d q v, s.frontier⟩ :=
   ⟨hwf.frontier_fits, fun addr =>
     writeBitSlice_lt_two_pow hv (writeBitSlice_lt_two_pow hq hwf.mem_fits q) v addr⟩
-
-private theorem runClient_state_readPairGenProg (x : PairStreamCfg × ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (readPairGenProg x)) = s :=
-  clientState_readPairGenProg x s
-
-private theorem runClient_state_writePairGenProg (cfg : PairStreamCfg) (d q v : ℕ)
-    (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (writePairGenProg ((cfg, d), (q, v)))) =
-      { mem := writePair cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem d q v,
-        frontier := s.frontier } :=
-  clientState_writePairGenProg cfg d q v s
 
 private theorem rwConfined_pairWord {cfg : PairStreamCfg} {n wOff : ℕ} {R : Set ℕ}
     (hlt : wOff + 1 < packedWords n (cfg.qBits + cfg.vBits) cfg.w)
@@ -468,8 +457,8 @@ theorem realizesBounded_swapPairGen :
     obtain ⟨hw, hwVal, hq, hv, hfr₁, hfr₂⟩ := h
     subst hwVal
     dsimp only at *
-    try simp only [StateTransitionSpec.clientState, clientResult_readPairGenProg,
-      runClient_state_readPairGenProg, runClient_state_writePairGenProg] at *)
+    try simp only [clientResult_readPairGenProg,
+      clientState_readPairGenProg, clientState_writePairGenProg] at *)
   all_goals try exact ⟨hw, rfl, hq, hv, hfr₁⟩
   all_goals exact ⟨hw, rfl, hq, hv, hfr₂⟩
 

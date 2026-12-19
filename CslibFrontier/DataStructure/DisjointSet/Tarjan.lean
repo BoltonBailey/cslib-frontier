@@ -935,7 +935,8 @@ theorem tarjan_run_two_param {n : ℕ} {β : Type} (client : (spec n).Client β)
   dsimp only at hrun
   refine ⟨hrun.1, hrun.2.1, ?_⟩
   rcases Nat.lt_or_ge m n with hlt | hle
-  · simpa only [m, Nat.inverseAckermannTwo_of_lt hlt] using hrun.2.2.2
+  · dsimp only [m, StateTransitionSpec.clientHistory] at hlt
+    simpa only [Nat.inverseAckermannTwo_of_lt hlt] using hrun.2.2.2
   · let d := m / n + 1
     have hrep0 : (impl n).rep (Partition.discrete n) (init n) := by rw [impl_rep]; exact rep_init n
     have hv := (spec n).validHistory_of_forall_valid (fun _ _ => trivial)

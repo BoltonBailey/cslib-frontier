@@ -348,7 +348,7 @@ private theorem realizesBounded_compRemoveTailReadGM1 :
     obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hb_pos, hb⟩ := h
     have h0_lt : 0 < globalMetaLen N := by wram_omega [globalMetaLen]
     have hr_idx_lt : gmRIdx b < globalMetaLen N := gmRIdx_lt hb_pos hb
-    try simp only [StateTransitionSpec.clientState, runClient_state_readCompGMGenProg] at *)
+    try simp only [clientState_readCompGMGenProg] at *)
   all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, by
     simp only [cpN_mk]
     wram_omega [gmRIdx]⟩
@@ -384,7 +384,7 @@ private theorem realizesBounded_compRemoveTailReadGM2 :
       gmTailPtrIdx_lt hb_pos hb (by omega)
     have hfit_meta : Fits w (metaBase + offCompItems U w N) := lt_of_le_of_lt hfr hmem.frontier_fits
     try simp only [cpGmTailPtrBase_mk, cpTailCap_mk, cpSlabSize_mk,
-      StateTransitionSpec.clientState, runClient_state_readCompGMGenProg] at *
+      clientState_readCompGMGenProg] at *
     try rw [clientResult_readCompGMGenProg h1_lt] at *)
   all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, by simp only [cpN_mk]; omega⟩
   all_goals try assumption
@@ -408,7 +408,7 @@ private theorem realizesBounded_compRemoveTailReadTD :
     rcases d with ⟨⟨cp, metaBase⟩, ⟨t_del, n'⟩⟩
     dsimp only at *
     obtain ⟨hmeta, ht, hn'⟩ := h
-    try simp only [StateTransitionSpec.clientState, runClient_state_readCompTDGenProg] at *)
+    try simp only [clientState_readCompTDGenProg] at *)
   · exact ⟨hmeta, ht⟩
   · exact ⟨hmeta, hn'⟩
 

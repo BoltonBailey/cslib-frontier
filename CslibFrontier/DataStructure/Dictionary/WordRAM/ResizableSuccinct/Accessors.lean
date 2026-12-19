@@ -65,60 +65,34 @@ open Cslib.DataStructure.HashFamily.WordRAM
 
 /-! ## Section 1: `Memory.Prog` Simp Lemmas -/
 
-/-- Final memory state component `r.2.1` of a `Memory.spec` `runClient` triple
-`(result, state, history)`. Unlike `StateTransitionSpec.clientState`, which unfolds to a `match`
-that `simp` cannot index directly, this reducible projection accessor lets `simp` index
-`runClient_state_*` lemmas directly under `Prod.fst (Prod.snd …)`. -/
-abbrev runClientState {α : Type} (r : α × Memory.State × List Memory.Op) : Memory.State := r.2.1
-
 theorem prog_clientResult_bind {α β : Type} (p : Memory.Prog α)
     (k : α → Memory.Prog β) (s : Memory.State) :
     (Memory.spec 0).clientResult s (p >>= k) =
       (Memory.spec 0).clientResult ((Memory.spec 0).clientState s p)
         (k ((Memory.spec 0).clientResult s p)) := (Memory.spec 0).clientResult_bind p k s
-theorem prog_runClient_state_bind {α β : Type} (p : Memory.Prog α)
-    (k : α → Memory.Prog β) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (p >>= k)) =
-      (Memory.spec 0).clientState ((Memory.spec 0).clientState s p)
-        (k ((Memory.spec 0).clientResult s p)) := (Memory.spec 0).fst_snd_runClient_bind p k s
 attribute [local simp] Realization.memoryCost_bind'
 
 theorem prog_clientResult_pure {α : Type} (x : α) (s : Memory.State) :
     (Memory.spec 0).clientResult s (pure x : Memory.Prog α) = x := rfl
-theorem prog_runClient_state_pure {α : Type} (x : α) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (pure x : Memory.Prog α)) = s := rfl
 theorem prog_clientResult_read (a : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (Memory.read a) = s.mem a := rfl
-theorem prog_runClient_state_read (a : ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (Memory.read a)) = s := rfl
+theorem prog_clientState_read (a : ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (Memory.read a) = s := rfl
 theorem prog_memoryCost_read (a : ℕ) (s : Memory.State) :
     memoryCost (Memory.read a) s = 1 := rfl
 theorem prog_clientResult_write (a v : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (Memory.write a v) = () := rfl
-theorem prog_runClient_state_write (a v : ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (Memory.write a v)) =
+theorem prog_clientState_write (a v : ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (Memory.write a v) =
       { mem := Function.update s.mem a v, frontier := s.frontier } := rfl
 theorem prog_memoryCost_write (a v : ℕ) (s : Memory.State) :
     memoryCost (Memory.write a v) s = 1 := rfl
 
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
-attribute [local simp] prog_memoryCost_write
-
-@[simp] theorem runClient_state_readBitSliceGenProg
-    (d : (ℕ × (ℕ × ℕ)) × (ℕ × ℕ)) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (readBitSliceGenProg d)) = s :=
-  clientState_readBitSliceGenProg d s
-
-@[simp] theorem runClient_state_writeBitSliceGenProg
-    (base wOff bOff k w val : ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s
-        (writeBitSliceGenProg (((base, (wOff, bOff)), (k, w)), val))) =
-      { mem := writeBitSlice base wOff bOff k w s.mem val, frontier := s.frontier } :=
-  clientState_writeBitSliceGenProg base wOff bOff k w val s
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure StateTransitionSpec.clientState_pure StateTransitionSpec.clientResult_map
+  StateTransitionSpec.clientState_map Realization.memoryCost_map prog_clientResult_read
+  prog_clientState_read prog_memoryCost_read prog_clientResult_write prog_clientState_write
+  prog_memoryCost_write
 
 /-! ## Section 2: Overflow-Free Packed-Offset Helper -/
 
@@ -138,13 +112,9 @@ theorem packedOffsetProg_eq_pure (k wVal idx : ℕ) :
     (Memory.spec 0).clientResult s (packedOffsetProg ((k, w), idx)) =
       (wordOffset k w idx, bitOffset k w idx) := by rfl
 
-theorem clientState_packedOffsetProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
+@[simp] theorem clientState_packedOffsetProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (packedOffsetProg d) = s := by
   rcases d with ⟨⟨k, wVal⟩, idx⟩; rfl
-
-@[simp] theorem runClient_state_packedOffsetProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (packedOffsetProg d)) = s :=
-  clientState_packedOffsetProg d s
 
 @[simp] theorem memoryCost_packedOffsetProg (d : (ℕ × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (packedOffsetProg d) s = 0 := by
@@ -191,16 +161,10 @@ theorem compQOffsetProg_eq_pure (q_bits v_bits w d : ℕ) :
       (wOffQ q_bits v_bits w d, bOffQ q_bits v_bits w d) := by
   simp [compQOffsetProg, wOffQ, bOffQ]
 
-theorem clientState_compQOffsetProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
+@[simp] theorem clientState_compQOffsetProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (compQOffsetProg d) = s := by
   rcases d with ⟨⟨⟨q_bits, v_bits⟩, wVal⟩, idx⟩
-  unfold StateTransitionSpec.clientState
   simp [compQOffsetProg]
-
-@[simp] theorem runClient_state_compQOffsetProg
-    (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (compQOffsetProg d)) = s :=
-  clientState_compQOffsetProg d s
 
 @[simp] theorem memoryCost_compQOffsetProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (compQOffsetProg d) s = 0 := by
@@ -223,8 +187,7 @@ theorem realizesBounded_compQOffset :
     obtain ⟨hw, hwVal, hq, hv, hwo⟩ := h
     subst hwVal
     dsimp only at *
-    try simp only [StateTransitionSpec.clientState, clientResult_packedOffsetProg,
-      runClient_state_packedOffsetProg] at *
+    try simp only [clientResult_packedOffsetProg, clientState_packedOffsetProg] at *
     have hwo_def : wordOffset q_bits w idx + wordOffset v_bits w idx +
         (bitOffset q_bits w idx + bitOffset v_bits w idx) / w < 2 ^ w := hwo
     have hdiv_ge := Nat.zero_le ((bitOffset q_bits w idx + bitOffset v_bits w idx) / w)
@@ -256,16 +219,10 @@ theorem advanceBitOffsetProg_eq_pure (wOff bOff delta wVal : ℕ) :
       (wOff + (bOff + delta) / wVal, (bOff + delta) % wVal) := by
   simp [advanceBitOffsetProg]
 
-theorem clientState_advanceBitOffsetProg (d : (ℕ × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
+@[simp] theorem clientState_advanceBitOffsetProg (d : (ℕ × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (advanceBitOffsetProg d) = s := by
   rcases d with ⟨⟨wOff, bOff⟩, ⟨delta, wVal⟩⟩
-  unfold StateTransitionSpec.clientState
   simp [advanceBitOffsetProg]
-
-@[simp] theorem runClient_state_advanceBitOffsetProg
-    (d : (ℕ × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (advanceBitOffsetProg d)) = s :=
-  clientState_advanceBitOffsetProg d s
 
 @[simp] theorem memoryCost_advanceBitOffsetProg (d : (ℕ × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
     memoryCost (advanceBitOffsetProg d) s = 0 := by
@@ -310,16 +267,10 @@ theorem compVOffsetProg_eq_pure (q_bits v_bits w d : ℕ) :
       (wOffV q_bits v_bits w d, bOffV q_bits v_bits w d) := by
   simp [compVOffsetProg, wOffV, bOffV]
 
-theorem clientState_compVOffsetProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
+@[simp] theorem clientState_compVOffsetProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (compVOffsetProg d) = s := by
   rcases d with ⟨⟨⟨q_bits, v_bits⟩, wVal⟩, idx⟩
-  unfold StateTransitionSpec.clientState
   simp [compVOffsetProg]
-
-@[simp] theorem runClient_state_compVOffsetProg
-    (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (compVOffsetProg d)) = s :=
-  clientState_compVOffsetProg d s
 
 @[simp] theorem memoryCost_compVOffsetProg (d : ((ℕ × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (compVOffsetProg d) s = 0 := by
@@ -343,8 +294,7 @@ private theorem realizesBounded_compVOffset :
     obtain ⟨hw, hwVal, hq, hv, hwo⟩ := h
     subst hwVal
     dsimp only at *
-    try simp only [StateTransitionSpec.clientState, clientResult_compQOffsetProg,
-      runClient_state_compQOffsetProg] at *)
+    try simp only [clientResult_compQOffsetProg, clientState_compQOffsetProg] at *)
   · have hle : wOffQ q_bits v_bits w idx ≤ wOffV q_bits v_bits w idx := Nat.le_add_right _ _
     exact ⟨hw, rfl, hq, hv, lt_of_le_of_lt (hle.trans_lt hwo).le hmem.frontier_fits⟩
   · exact ⟨hw, rfl, bOffQ_lt hw, hq, hwo.trans hmem.frontier_fits⟩
@@ -379,13 +329,10 @@ theorem clientResult_readCompQuotGenProg {U V w N m_items itemBase d : ℕ}
         (readCompQuotGenProg ((mkCompParams U V w N, itemBase), d)) =
       compQuotAt itemBase U V w N m_items s.mem d := by
   simp [readCompQuotGenProg, compQuotAt, hd]
-theorem clientState_readCompQuotGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
+@[simp] theorem clientState_readCompQuotGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (readCompQuotGenProg d) = s := by
-  rcases d with ⟨⟨cp, itemBase⟩, idx⟩; unfold StateTransitionSpec.clientState
+  rcases d with ⟨⟨cp, itemBase⟩, idx⟩
   simp [readCompQuotGenProg]
-@[simp] theorem runClient_state_readCompQuotGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (readCompQuotGenProg d)) = s :=
-  clientState_readCompQuotGenProg d s
 @[simp] theorem memoryCost_readCompQuotGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (readCompQuotGenProg d) s = 2 := by
   rcases d with ⟨⟨cp, itemBase⟩, idx⟩; simp [readCompQuotGenProg]
@@ -403,8 +350,8 @@ theorem realizesBounded_readCompQuotGen :
   all_goals (
     rcases d with ⟨⟨cp, itemBase⟩, idx⟩
     obtain ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hidx⟩ := h
-    simp only [cpQuotBits_mk, cpValBits_mk, cpW_mk, StateTransitionSpec.clientState,
-      clientResult_compQOffsetProg, runClient_state_compQOffsetProg] at *
+    simp only [cpQuotBits_mk, cpValBits_mk, cpW_mk, clientResult_compQOffsetProg,
+      clientState_compQOffsetProg] at *
     have hq : quotientBits U N ≤ w := quotientBits_le_of_le_pow hU.le
     have hv : valBits V ≤ w := Nat.clog_le_of_le_pow hV
     have hlt : wOffQ (quotientBits U N) (valBits V) w idx + 1 <
@@ -425,17 +372,11 @@ theorem realizesBounded_readCompQuotGen :
     (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (writeCompQuotGenProg d) = () := by
   rcases d with ⟨⟨⟨cp, itemBase⟩, idx⟩, q⟩; simp [writeCompQuotGenProg]
-theorem clientState_writeCompQuotGenProg (U V w N itemBase d q : ℕ) (s : Memory.State) :
+@[simp] theorem clientState_writeCompQuotGenProg (U V w N itemBase d q : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s
         (writeCompQuotGenProg (((mkCompParams U V w N, itemBase), d), q)) =
       { mem := writeCompQuot itemBase U V w N s.mem d q, frontier := s.frontier } := by
-  unfold StateTransitionSpec.clientState; simp [writeCompQuotGenProg, writeCompQuot]
-@[simp] theorem runClient_state_writeCompQuotGenProg
-    (U V w N itemBase d q : ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s
-        (writeCompQuotGenProg (((mkCompParams U V w N, itemBase), d), q))) =
-      { mem := writeCompQuot itemBase U V w N s.mem d q, frontier := s.frontier } :=
-  clientState_writeCompQuotGenProg U V w N itemBase d q s
+  simp [writeCompQuotGenProg, writeCompQuot]
 @[simp] theorem memoryCost_writeCompQuotGenProg
     (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (writeCompQuotGenProg d) s = 4 := by
@@ -455,8 +396,8 @@ theorem realizesBounded_writeCompQuotGen :
   all_goals (
     rcases d with ⟨⟨⟨cp, itemBase⟩, idx⟩, q⟩
     obtain ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hidx⟩ := h
-    simp only [cpQuotBits_mk, cpValBits_mk, cpW_mk, StateTransitionSpec.clientState,
-      clientResult_compQOffsetProg, runClient_state_compQOffsetProg] at *
+    simp only [cpQuotBits_mk, cpValBits_mk, cpW_mk, clientResult_compQOffsetProg,
+      clientState_compQOffsetProg] at *
     have hq : quotientBits U N ≤ w := quotientBits_le_of_le_pow hU.le
     have hv : valBits V ≤ w := Nat.clog_le_of_le_pow hV
     have hlt : wOffQ (quotientBits U N) (valBits V) w idx + 1 <
@@ -480,13 +421,10 @@ theorem clientResult_readCompValGenProg {U V w N m_items itemBase d : ℕ}
       compValAt itemBase U V w N m_items s.mem d := by
   simp [readCompValGenProg, compValAt, hd]
 
-theorem clientState_readCompValGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
+@[simp] theorem clientState_readCompValGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (readCompValGenProg d) = s := by
-  rcases d with ⟨⟨cp, itemBase⟩, idx⟩; unfold StateTransitionSpec.clientState
+  rcases d with ⟨⟨cp, itemBase⟩, idx⟩
   simp [readCompValGenProg]
-@[simp] theorem runClient_state_readCompValGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (readCompValGenProg d)) = s :=
-  clientState_readCompValGenProg d s
 @[simp] theorem memoryCost_readCompValGenProg (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (readCompValGenProg d) s = 2 := by
   rcases d with ⟨⟨cp, itemBase⟩, idx⟩; simp [readCompValGenProg]
@@ -505,8 +443,8 @@ theorem realizesBounded_readCompValGen :
   all_goals (
     rcases d with ⟨⟨cp, itemBase⟩, idx⟩
     obtain ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hidx⟩ := h
-    simp only [cpQuotBits_mk, cpValBits_mk, cpW_mk, StateTransitionSpec.clientState,
-      clientResult_compVOffsetProg, runClient_state_compVOffsetProg] at *
+    simp only [cpQuotBits_mk, cpValBits_mk, cpW_mk, clientResult_compVOffsetProg,
+      clientState_compVOffsetProg] at *
     have hq : quotientBits U N ≤ w := quotientBits_le_of_le_pow hU.le
     have hv : valBits V ≤ w := Nat.clog_le_of_le_pow hV
     have hlt : wOffV (quotientBits U N) (valBits V) w idx + 1 <
@@ -527,17 +465,11 @@ theorem realizesBounded_readCompValGen :
     (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientResult s (writeCompValGenProg d) = () := by
   rcases d with ⟨⟨⟨cp, itemBase⟩, idx⟩, v⟩; simp [writeCompValGenProg]
-theorem clientState_writeCompValGenProg (U V w N itemBase d v : ℕ) (s : Memory.State) :
+@[simp] theorem clientState_writeCompValGenProg (U V w N itemBase d v : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s
         (writeCompValGenProg (((mkCompParams U V w N, itemBase), d), v)) =
       { mem := writeCompVal itemBase U V w N s.mem d v, frontier := s.frontier } := by
-  unfold StateTransitionSpec.clientState; simp [writeCompValGenProg, writeCompVal]
-@[simp] theorem runClient_state_writeCompValGenProg
-    (U V w N itemBase d v : ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s
-        (writeCompValGenProg (((mkCompParams U V w N, itemBase), d), v))) =
-      { mem := writeCompVal itemBase U V w N s.mem d v, frontier := s.frontier } :=
-  clientState_writeCompValGenProg U V w N itemBase d v s
+  simp [writeCompValGenProg, writeCompVal]
 @[simp] theorem memoryCost_writeCompValGenProg
     (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (writeCompValGenProg d) s = 4 := by
@@ -557,8 +489,8 @@ theorem realizesBounded_writeCompValGen :
   all_goals (
     rcases d with ⟨⟨⟨cp, itemBase⟩, idx⟩, v⟩
     obtain ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hidx⟩ := h
-    simp only [cpQuotBits_mk, cpValBits_mk, cpW_mk, StateTransitionSpec.clientState,
-      clientResult_compVOffsetProg, runClient_state_compVOffsetProg] at *
+    simp only [cpQuotBits_mk, cpValBits_mk, cpW_mk, clientResult_compVOffsetProg,
+      clientState_compVOffsetProg] at *
     have hq : quotientBits U N ≤ w := quotientBits_le_of_le_pow hU.le
     have hv : valBits V ≤ w := Nat.clog_le_of_le_pow hV
     have hlt : wOffV (quotientBits U N) (valBits V) w idx + 1 <

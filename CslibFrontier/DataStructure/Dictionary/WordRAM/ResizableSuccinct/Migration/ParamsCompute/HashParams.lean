@@ -36,8 +36,10 @@ open Cslib.DataStructure.HashFamily.WordRAM.RuntimeReducedKWise
 open Cslib.Probability
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure prog_clientResult_write prog_runClient_state_write
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure
+attribute [local simp] StateTransitionSpec.clientState_pure prog_clientResult_write
+  prog_clientState_write
 attribute [local simp] prog_memoryCost_write
 
 private def writeHashParamsLoProg : ((ℕ × ℕ) × (ℕ × ℕ)) × (ℕ × ℕ) → Memory.Prog ℕ
@@ -192,8 +194,8 @@ private theorem realizesBounded_writeHashParamsLo :
            2 ^ (2 * reducedChunkBits t - reducedPackShift t w))) at hfit_hash
        fits)
     | (refine ⟨?_, by fits⟩
-       try dsimp only [StateTransitionSpec.clientState, writeBlock4Prog]
-       try simp only [prog_runClient_state_bind, prog_runClient_state_write]
+       try dsimp only [writeBlock4Prog]
+       try simp only [StateTransitionSpec.clientState_bind, prog_clientState_write]
        omega))
 
 private def writeHashParamsHiProg : (ℕ × ℕ) × (ℕ × (ℕ × ℕ)) → Memory.Prog Unit
@@ -285,8 +287,8 @@ private theorem realizesBounded_writeHashParamsHi :
     first
     | fits [reducedPackShift_le t w]
     | (refine ⟨?_, by fits⟩
-       try dsimp only [StateTransitionSpec.clientState, writeBlock4Prog]
-       try simp only [prog_runClient_state_bind, prog_runClient_state_write]
+       try dsimp only [writeBlock4Prog]
+       try simp only [StateTransitionSpec.clientState_bind, prog_clientState_write]
        omega))
 
 /-- Compute and write the 19-word `mkHashParams` block at `[dstMetaBase + 8, +19)`, returning

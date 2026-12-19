@@ -31,7 +31,6 @@ namespace Cslib.Algorithms.WordRAM.EdmondsKarp.Internal
 open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
 
 attribute [local client_simps] runClient_read runClient_write runClient_ite
-  StateTransitionSpec.clientState
 
 /-! ### Internal addresses and subroutines -/
 
@@ -398,7 +397,6 @@ private theorem bfsInnerStep_rel (d : ((Ctx × ℕ) × ℕ) × ℕ) (t : Memory.
   rcases d with ⟨⟨⟨c, layer⟩, u⟩, v⟩
   intro x hx
   have hrc := readResCap_state ((c, u), v) t
-  simp only [StateTransitionSpec.clientState] at hrc
   simp only [bfsInnerStep, ResidualBfs.visitNeighbor, client_simps, hrc]
   split_ifs with hc
   · simp only [client_simps, Function.update_apply]

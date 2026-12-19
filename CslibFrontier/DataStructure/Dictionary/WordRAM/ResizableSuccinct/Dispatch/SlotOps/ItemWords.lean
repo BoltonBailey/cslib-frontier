@@ -54,11 +54,12 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure
+attribute [local simp] StateTransitionSpec.clientState_pure StateTransitionSpec.clientResult_map
+  StateTransitionSpec.clientState_map
+attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_clientState_read
+attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_clientState_write
 attribute [local simp] prog_memoryCost_write
 
 /-- Exact overflow-free decomposition of `compactedItemWords U V w N m` in terms of `wOffQ` and
@@ -100,17 +101,12 @@ def compItemWordsGenProg : CompParams × ℕ → Memory.Prog ℕ
   simp only [pure_bind, prog_clientResult_bind, clientResult_compQOffsetProg]
   split_ifs <;> rfl
 
-theorem clientState_compItemWordsGenProg (d : CompParams × ℕ) (s : Memory.State) :
+@[simp] theorem clientState_compItemWordsGenProg (d : CompParams × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (compItemWordsGenProg d) = s := by
   rcases d with ⟨cp, m⟩
-  unfold StateTransitionSpec.clientState
-  dsimp only [compItemWordsGenProg]; simp only [pure_bind, prog_runClient_state_bind,
-    StateTransitionSpec.clientState, runClient_state_compQOffsetProg]
+  dsimp only [compItemWordsGenProg]; simp only [pure_bind, StateTransitionSpec.clientState_bind,
+    clientState_compQOffsetProg]
   split_ifs <;> rfl
-
-@[simp] theorem runClient_state_compItemWordsGenProg (d : CompParams × ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (compItemWordsGenProg d)) = s :=
-  clientState_compItemWordsGenProg d s
 
 @[simp] theorem memoryCost_compItemWordsGenProg (d : CompParams × ℕ) (s : Memory.State) :
     memoryCost (compItemWordsGenProg d) s = 0 := by
@@ -158,13 +154,9 @@ in `Memory.Prog` (`¬ReadsWidth`). -/
       keyQuotient (bucketBits N) u := by
   simp [compExtractQuotGenProg, keyQuotient, Nat.shiftRight_eq_div_pow]
 
-theorem clientState_compExtractQuotGenProg (d : CompParams × ℕ) (s : Memory.State) :
+@[simp] theorem clientState_compExtractQuotGenProg (d : CompParams × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (compExtractQuotGenProg d) = s := by
   rcases d with ⟨cp, u⟩; rfl
-
-@[simp] theorem runClient_state_compExtractQuotGenProg (d : CompParams × ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (compExtractQuotGenProg d)) = s :=
-  clientState_compExtractQuotGenProg d s
 
 @[simp] theorem memoryCost_compExtractQuotGenProg (d : CompParams × ℕ) (s : Memory.State) :
     memoryCost (compExtractQuotGenProg d) s = 0 := by

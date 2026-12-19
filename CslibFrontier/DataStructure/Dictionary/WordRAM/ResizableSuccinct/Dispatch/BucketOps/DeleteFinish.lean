@@ -39,11 +39,12 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure
+attribute [local simp] StateTransitionSpec.clientState_pure StateTransitionSpec.clientResult_map
+  StateTransitionSpec.clientState_map
+attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_clientState_read
+attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_clientState_write
 attribute [local simp] prog_memoryCost_write
 attribute [local irreducible] ValidProg
 attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
@@ -550,7 +551,7 @@ theorem compDeleteFinishWithHashGenProg_effect
     rw [← hphys_eq] at hfr_fd hcpl_fd hcost_fd
     simp only [hf1, ↓reduceIte, pure_bind] at hcost_fd ⊢
     exact ⟨hfr_fd, hcpl_fd, hcost_fd⟩
-  · simp only [hf1, ↓reduceIte, pure_bind, prog_runClient_state_pure, memoryCost_pure]
+  · simp only [hf1, ↓reduceIte, pure_bind, StateTransitionSpec.clientState_pure, memoryCost_pure]
     exact ⟨CompOpFrame.refl s, hcpl, by omega⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

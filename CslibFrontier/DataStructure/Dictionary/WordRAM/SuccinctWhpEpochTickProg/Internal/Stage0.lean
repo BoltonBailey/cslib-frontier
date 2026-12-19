@@ -275,7 +275,8 @@ theorem epochTickStage0GenProg_fastStep {c U V w n_max base : ℕ}
     have htail := stage0Tail_fastStep (fs := fs) (fsMid := fs) henv
       (henv.fits_of_le_n_max (by omega)) hseed hrep (s := s)
     rw [epochTickStage0, ite_eq_left hlt, hchk]
-    simpa [zero_ne_one] using ⟨by have := htail.1; omega, htail.2.1, htail.2.2⟩
+    simpa [zero_ne_one, -prog_clientState_ite] using
+      ⟨by have := htail.1; omega, htail.2.1, htail.2.2⟩
   · intro hge
     obtain ⟨ht1_mc, ht1_vp, ht1_step⟩ :=
       tickToStage1Prog_fastStep (fs := fs) henv hseed hrep (s := s)

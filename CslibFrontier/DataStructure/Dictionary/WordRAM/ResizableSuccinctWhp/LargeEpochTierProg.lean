@@ -771,7 +771,7 @@ theorem realizesBounded_fastCheckTrieRole :
       (fastBufLookupRawProg_framedTriple (args := ⟨fl.pBase, role, rk⟩) hr rfl hrep_tr hvb)
     have hlu_eq : bufLookup (cTabWhp fl.c) (bCharWhp fl.N) tr rk = mapFn rk := hvb.lookup_eq hrk
     dsimp only at hlu_res
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult,
+    simp only [StateTransitionSpec.clientResult,
       hlu_st, hlu_res, hlu_eq] at *
     first
     | omega
@@ -1058,7 +1058,7 @@ theorem realizesBounded_fastCheckBTree :
     have h9 : s.mem (fl.pBase + 9) = fpBitsWhp fl.N := hinv.param_table 9 (by decide)
     have h2 : s.mem (fl.pBase + 2) = fl.w := hinv.param_table 2 (by decide)
     have hfp_lt_w : fpBitsWhp fl.N < w := hv.hash_bounds.2.2.2.2.1
-    simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult] at *
+    simp only [StateTransitionSpec.clientResult] at *
     first
     | exact hmem.fits_of_lt_frontier (lt_of_lt_of_le (by omega) hp)
     | wram_omega
@@ -1081,7 +1081,7 @@ theorem realizesBounded_fastCheckBTree :
          simp only [extractFastMeta, hb_lt, ↓reduceIte]
        obtain ⟨_, _, _, _, hfp_st⟩ := framedTriple_iff_realization.mp
          (fastFpHashProg_framedTriple hr hinv.seed_fp ⟨_, hbm.bktSalt_lt⟩ ⟨uVal, hu_lt⟩)
-       simp only [StateTransitionSpec.clientState, StateTransitionSpec.clientResult, hrl5_st,
+       simp only [StateTransitionSpec.clientResult, hrl5_st,
          hrl5_res, hrl12_st, hrl12_res, hs5, hs12, hfp_st, h9, h2] at *
        first
        | exact ⟨fl, rfl, hr⟩

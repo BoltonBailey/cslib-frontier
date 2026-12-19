@@ -45,11 +45,12 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure
+attribute [local simp] StateTransitionSpec.clientState_pure StateTransitionSpec.clientResult_map
+  StateTransitionSpec.clientState_map
+attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_clientState_read
+attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_clientState_write
 attribute [local simp] prog_memoryCost_write
 attribute [local irreducible] ValidProg
 attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
@@ -84,14 +85,14 @@ def compGrowDeltaGenProg : CompParams × ℕ → Memory.Prog ℕ
     (Memory.spec 0).clientResult s (compGrowDeltaGenProg (mkCompParams U V w N, n)) =
       compactedItemWords U V w N (n + 1) - compactedItemWords U V w N n := by
   dsimp only [compGrowDeltaGenProg]
-  simp only [client_simps, StateTransitionSpec.clientState, clientResult_compItemWordsGenProg hw,
-    runClient_state_compItemWordsGenProg]
+  simp only [client_simps, clientResult_compItemWordsGenProg hw,
+    clientState_compItemWordsGenProg]
 
 theorem clientState_compGrowDeltaGenProg (d : CompParams × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (compGrowDeltaGenProg d) = s := by
   rcases d with ⟨cp, n⟩
-  simp [StateTransitionSpec.clientState, compGrowDeltaGenProg,
-    runClient_state_compItemWordsGenProg]
+  simp [compGrowDeltaGenProg,
+    clientState_compItemWordsGenProg]
 
 @[simp] theorem memoryCost_compGrowDeltaGenProg (d : CompParams × ℕ) (s : Memory.State) :
     memoryCost (compGrowDeltaGenProg d) s = 0 := by
@@ -145,14 +146,14 @@ def compShrinkDeltaGenProg : CompParams × ℕ → Memory.Prog ℕ
     (Memory.spec 0).clientResult s (compShrinkDeltaGenProg (mkCompParams U V w N, n)) =
       compactedItemWords U V w N n - compactedItemWords U V w N (n - 1) := by
   dsimp only [compShrinkDeltaGenProg]
-  simp only [client_simps, StateTransitionSpec.clientState, clientResult_compItemWordsGenProg hw,
-    runClient_state_compItemWordsGenProg]
+  simp only [client_simps, clientResult_compItemWordsGenProg hw,
+    clientState_compItemWordsGenProg]
 
 theorem clientState_compShrinkDeltaGenProg (d : CompParams × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (compShrinkDeltaGenProg d) = s := by
   rcases d with ⟨cp, n⟩
-  simp [StateTransitionSpec.clientState, compShrinkDeltaGenProg,
-    runClient_state_compItemWordsGenProg]
+  simp [compShrinkDeltaGenProg,
+    clientState_compItemWordsGenProg]
 
 @[simp] theorem memoryCost_compShrinkDeltaGenProg (d : CompParams × ℕ) (s : Memory.State) :
     memoryCost (compShrinkDeltaGenProg d) s = 0 := by
@@ -215,7 +216,7 @@ theorem clientResult_compFeistelCoordsProg (U V w N u h_q : ℕ) (s : Memory.Sta
   rw [and_mask_xor_eq_feistelBucket (bucketBits N) u h_q, Nat.shiftRight_eq_div_pow]
   rfl
 
-theorem clientState_compFeistelCoordsProg (d : CompParams × (ℕ × ℕ)) (s : Memory.State) :
+@[simp] theorem clientState_compFeistelCoordsProg (d : CompParams × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (compFeistelCoordsProg d) = s := by
   rcases d with ⟨cp, ⟨u, h_q⟩⟩; rfl
 

@@ -27,11 +27,6 @@ open Cslib.DataStructure
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
 
-attribute [local client_simps] StateTransitionSpec.clientState
-  StateTransitionSpec.runClient_pure'
-  runClient_read runClient_write runClient_allocDirty runClient_ite
-  prog_clientState_ite
-
 attribute [local wram_arith] curParentBase nextParentBase frameBase frameParentBase
   frameMaskBase frameBEntryBase frameBExitBase frameRepAddr wsSize WsFits
 

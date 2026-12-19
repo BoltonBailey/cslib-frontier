@@ -287,7 +287,7 @@ theorem realizesBounded_readPackedGen :
         base + offset + wordOffset k w idx + 1 < x.regs frontier ∧ True := by
       simpa [readPackedGenProg, readPackedProg, ← heq, StateTransitionSpec.ValidHistory,
         StateTransitionSpec.clientHistory, StateTransitionSpec.runClient,
-        StateTransitionSpec.snd_snd_runClient_map, Memory.spec, Memory.valid, Memory.read,
+        StateTransitionSpec.runClient_map, Memory.spec, Memory.valid, Memory.read,
         memoryState] using hv
     have hprep_w : ∃ x₄, ExecWithin w (prep src tmp) x x₄ 4 ∧ x₄.mem = x.mem ∧
         x₄.regs (tmp 2) = base + offset ∧ x₄.regs (tmp 1) = idx ∧ x₄.regs (tmp 8) = w' ∧

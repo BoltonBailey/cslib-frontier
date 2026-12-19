@@ -309,8 +309,8 @@ private theorem realizesBounded_compPushBackReadWin :
     have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
     have h1_lt : 1 < globalMetaLen N := by unfold globalMetaLen; omega
     have hfit_meta : Fits w (metaBase + offCompItems U w N) := lt_of_le_of_lt hfr hmem.frontier_fits
-    try simp only [cpSlabSize_mk, StateTransitionSpec.clientState,
-      runClient_state_readCompGMGenProg] at *
+    try simp only [cpSlabSize_mk,
+      clientState_readCompGMGenProg] at *
     try rw [clientResult_readCompGMGenProg h0_lt] at *)
   all_goals try exact ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, by simp only [cpN_mk]; omega⟩
   all_goals try exact fits_const_of_offCompItems hfit_meta (by omega)

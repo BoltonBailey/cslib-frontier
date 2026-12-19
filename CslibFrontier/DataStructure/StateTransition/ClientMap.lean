@@ -15,17 +15,14 @@ public import CslibFrontier.DataStructure.StateTransition
 A result map `g <$> p` runs `p` and applies `g` to its answer. `StateTransitionSpec.runClient_map`
 evaluates the map over the entire run, including the final state and the operation history, and
 `StateTransitionSpec.clientResult_map`, `StateTransitionSpec.clientState_map` and
-`StateTransitionSpec.clientHistory_map` are its answer, state and history. The run, the answer,
-the state and the history (as `StateTransitionSpec.fst_snd_runClient_map` and
-`StateTransitionSpec.snd_snd_runClient_map`, the forms `simp` indexes) are in `client_simps`,
-together with `PFunctor.FreeM.map_eq_map`, so
-`simp only [client_simps]` handles both spellings `g <$> p` and `p.map g`.
+`StateTransitionSpec.clientHistory_map` are its answer, state and history. All four are in
+`client_simps`, together with `PFunctor.FreeM.map_eq_map`, so `simp only [client_simps]` handles
+both spellings `g <$> p` and `p.map g`.
 
 ## Main results
 
 * `StateTransitionSpec.runClient_map`, `StateTransitionSpec.clientResult_map`,
-  `StateTransitionSpec.clientState_map`, `StateTransitionSpec.clientHistory_map`,
-  `StateTransitionSpec.fst_snd_runClient_map`, `StateTransitionSpec.snd_snd_runClient_map`:
+  `StateTransitionSpec.clientState_map`, `StateTransitionSpec.clientHistory_map`:
   running a mapped client.
 * `StateTransitionSpec.validHistory_map`: a mapped client is admissible when the client is.
 -/
@@ -46,6 +43,7 @@ variable {D : StateTransitionSpec.{u, v, w}}
       (g (D.clientResult s p), D.clientState s p, D.clientHistory s p) := by
   rw [← bind_pure_comp, ← PFunctor.FreeM.bind_eq_bind, runClient_bind]
   simp only [runClient_pure', List.append_nil]
+  rfl
 
 /-- A mapped client answers with the function applied to the client's answer. -/
 @[client_simps] theorem clientResult_map (p : D.Client α) (g : α → β) (s : D.State) :
@@ -53,24 +51,14 @@ variable {D : StateTransitionSpec.{u, v, w}}
   rw [clientResult, runClient_map]
 
 /-- A mapped client stops where the client stops. -/
-theorem clientState_map (p : D.Client α) (g : α → β) (s : D.State) :
+@[client_simps] theorem clientState_map (p : D.Client α) (g : α → β) (s : D.State) :
     D.clientState s (g <$> p) = D.clientState s p := by
   rw [clientState, runClient_map]
 
-/-- `clientState_map`, stated in the form that `simp` indexes (see `fst_snd_runClient_bind`). -/
-@[client_simps] theorem fst_snd_runClient_map (p : D.Client α) (g : α → β) (s : D.State) :
-    Prod.fst (Prod.snd (D.runClient s (g <$> p))) = D.clientState s p :=
-  clientState_map p g s
-
 /-- A mapped client issues the client's operations. -/
-theorem clientHistory_map (p : D.Client α) (g : α → β) (s : D.State) :
+@[client_simps] theorem clientHistory_map (p : D.Client α) (g : α → β) (s : D.State) :
     D.clientHistory s (g <$> p) = D.clientHistory s p := by
   rw [clientHistory, runClient_map]
-
-/-- `clientHistory_map`, stated in the form that `simp` indexes (see `snd_snd_runClient_bind`). -/
-@[client_simps] theorem snd_snd_runClient_map (p : D.Client α) (g : α → β) (s : D.State) :
-    Prod.snd (Prod.snd (D.runClient s (g <$> p))) = D.clientHistory s p :=
-  clientHistory_map p g s
 
 /-- A mapped client is admissible when the client is. -/
 theorem validHistory_map {p : D.Client α} {g : α → β} {s : D.State}

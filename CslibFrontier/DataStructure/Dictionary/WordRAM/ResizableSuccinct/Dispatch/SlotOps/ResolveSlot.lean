@@ -44,11 +44,12 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
 attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
+attribute [local simp] prog_clientResult_bind StateTransitionSpec.clientState_bind
+  prog_clientResult_pure
+attribute [local simp] StateTransitionSpec.clientState_pure StateTransitionSpec.clientResult_map
+  StateTransitionSpec.clientState_map
+attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_clientState_read
+attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_clientState_write
 attribute [local simp] prog_memoryCost_write
 attribute [local irreducible] ValidProg
 attribute [local valid_prog] validProg_pure validProg_bind validProg_ite
@@ -76,20 +77,14 @@ def compResolveIndexedSlotGenProg : ((CompParams × ℕ) × ℕ) × ℕ → Memo
     else
       compResolveMultiSlotGenProg (((cp, metaBase), b), j)
 
-theorem clientState_compResolveIndexedSlotGenProg
+@[simp] theorem clientState_compResolveIndexedSlotGenProg
     (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (compResolveIndexedSlotGenProg d) = s := by
   rcases d with ⟨⟨⟨cp, metaBase⟩, b⟩, j⟩
-  dsimp only [StateTransitionSpec.clientState, compResolveIndexedSlotGenProg,
-    compResolveMultiSlotGenProg]
-  split_ifs <;> simp only [prog_runClient_state_pure, prog_runClient_state_bind,
-    runClient_state_readCompGMGenProg]
+  dsimp only [compResolveIndexedSlotGenProg, compResolveMultiSlotGenProg]
+  split_ifs <;> simp only [StateTransitionSpec.clientState_pure,
+    StateTransitionSpec.clientState_bind, clientState_readCompGMGenProg]
   split_ifs <;> simp
-
-@[simp] theorem runClient_state_compResolveIndexedSlotGenProg
-    (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (compResolveIndexedSlotGenProg d)) = s :=
-  clientState_compResolveIndexedSlotGenProg d s
 
 theorem memoryCost_compResolveIndexedSlotGenProg_le
     (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
@@ -175,8 +170,8 @@ private theorem realizesBounded_compResolveMultiSlotGen :
     obtain ⟨-, hdir_lt⟩ := slabDir_read_bounds hb_pos hb hj_cap
     have hbc_le : bCount N (compGmAt metaBase U w N s.mem) b ≤ N := bCount_le_n_max hslot b
     unfold bCount at hbc_le; simp only [hb_ne, ↓reduceIte, hb] at hbc_le
-    simp only [succinct_param_simps, hq_eq, StateTransitionSpec.clientState,
-      clientResult_readCompGMGenProg hq_idx_lt, runClient_state_readCompGMGenProg] at *)
+    simp only [succinct_param_simps, hq_eq,
+      clientResult_readCompGMGenProg hq_idx_lt, clientState_readCompGMGenProg] at *)
   all_goals try exact hK.ne'
   all_goals try exact ⟨henv, hq_idx_lt⟩
   all_goals try exact ⟨henv, by simp only [cpN_mk]; omega⟩

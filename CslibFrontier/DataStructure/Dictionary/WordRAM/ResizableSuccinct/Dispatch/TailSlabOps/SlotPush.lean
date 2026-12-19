@@ -359,7 +359,7 @@ private theorem realizesBounded_compPushBackSingleGen :
     dsimp only at *
     obtain ⟨U, V, N, m_cap, rfl, henv, hc_lt_N, hc_lt_cap⟩ := h
     have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
-    try simp only [StateTransitionSpec.clientState, runClient_state_readCompGMGenProg] at *
+    try simp only [clientState_readCompGMGenProg] at *
     try rw [clientResult_readCompGMGenProg h0_lt] at *)
   · exact ⟨henv.compMetaEnv, by simp only [cpN_mk]; exact h0_lt⟩
   all_goals try {
@@ -368,7 +368,6 @@ private theorem realizesBounded_compPushBackSingleGen :
   }
   · exact ⟨m_cap, henv.compItemEnv, hc_lt_cap⟩
   · refine ⟨(henv.of_mem_eq ?_).compMetaEnv, by simp only [cpN_mk]; exact h0_lt⟩
-    change s.frontier ≤ ((Memory.spec 0).clientState s _).frontier
     dsimp only [writeCompItemGenProg]
     rw [StateTransitionSpec.clientState_bind, clientState_writeCompValGenProg,
       clientState_writeCompQuotGenProg]

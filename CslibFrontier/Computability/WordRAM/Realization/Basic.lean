@@ -98,8 +98,7 @@ theorem validHistory_bind (w : ℕ) {α β : Type} (p : Memory.Prog α)
       (Memory.spec w).ValidHistory ((Memory.spec w).clientState s p)
         ((Memory.spec w).clientHistory ((Memory.spec w).clientState s p)
           (q ((Memory.spec w).clientResult s p))) := by
-  simp only [StateTransitionSpec.clientHistory, StateTransitionSpec.runClient_bind]
-  rw [StateTransitionSpec.validHistory_append, StateTransitionSpec.run_runClient]
+  simp only [client_simps]
 
 /-- Faithfully append a returned word vector to the original input environment.
 This is static register wiring; it performs no native computation or copies. -/
@@ -116,9 +115,7 @@ theorem memoryCost_bind {β : Type} (p : Memory.Prog α) (q : α → Memory.Prog
     (s : Memory.State) :
     memoryCost (p.bind q) s = memoryCost p s +
       memoryCost (q ((Memory.spec 0).clientResult s p)) ((Memory.spec 0).clientState s p) := by
-  unfold memoryCost
-  simp only [StateTransitionSpec.clientHistory, StateTransitionSpec.runClient_bind]
-  rw [StateTransitionSpec.totalCost_append, StateTransitionSpec.run_runClient]
+  simp only [memoryCost, client_simps]
 
 /-- `memoryCost_bind` stated with `>>=`, the form `do` blocks elaborate to. -/
 @[client_simps] theorem memoryCost_bind' {β : Type} (p : Memory.Prog α) (q : α → Memory.Prog β)

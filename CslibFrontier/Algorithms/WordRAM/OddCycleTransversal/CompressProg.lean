@@ -874,7 +874,7 @@ private theorem compressProg_realizes :
       unfold guessStep
       dsimp only [GuessStepArgs.n, GuessStepArgs.L, GuessStepArgs.found, t₁]
       simp only [client_simps]
-      split_ifs <;> simp only [client_simps] <;> exact ⟨rfl, rfl⟩
+      split_ifs <;> simp only [client_simps, and_self]
     have hpres :
         base3At t₁.mem (digitBase d.1.1.1) d.2 = base3At t.mem (digitBase d.1.1.1) d.2 := by
       dsimp only [t₁]

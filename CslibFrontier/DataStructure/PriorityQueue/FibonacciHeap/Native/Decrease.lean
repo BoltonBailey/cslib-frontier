@@ -165,9 +165,8 @@ private theorem cutCascade_domains {n K w base : ℕ} {mem : Memory.State}
       (hc''.minRoot : _ = m.val + 1)
   refine ⟨⟨hsafe, hcas⟩, ?_⟩
   simpa only [cutCascade, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two,
-    Matrix.cons_val_three, Matrix.head_cons, Matrix.tail_cons, StateTransitionSpec.clientState,
-    ← PFunctor.FreeM.bind_eq_bind, StateTransitionSpec.runClient_bind, hmin] using
-    Nat.le_add_left 1 m.val
+    Matrix.cons_val_three, Matrix.head_cons, Matrix.tail_cons, StateTransitionSpec.clientState_bind,
+    hmin] using Nat.le_add_left 1 m.val
 
 /-- The conventional valid indexed decrease-key domain over the existing allocated record
 heap. The key and layout are runtime data; the existing source validity keeps its old bounds. -/

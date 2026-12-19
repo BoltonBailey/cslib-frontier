@@ -65,16 +65,3 @@ operations in `SuccinctBucketOps.lean`, `SuccinctDeleteOps.lean`, and `SuccinctH
 * [M. A. Bender, M. Farach-Colton, J. Kuszmaul, and W. Kuszmaul, *Modern Hashing Made Simple*,
   Sections 3–4][BenderFarachColtonKuszmaulKuszmaul2024]
 -/
-
-public section
-
-namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
-
-open Cslib.DataStructure
-
-@[simp] theorem runClient_state_compFeistelCoordsProg
-    (d : CompParams × (ℕ × ℕ)) (s : Memory.State) :
-    runClientState ((Memory.spec 0).runClient s (compFeistelCoordsProg d)) = s :=
-  clientState_compFeistelCoordsProg d s
-
-end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
