@@ -7590,6 +7590,7 @@ public import CslibFrontier.Computability.WordRAM.NondetTuring.MemoryScan
 public import CslibFrontier.Computability.Complexity.Classes.PP.Characterization
 public import CslibFrontier.Foundations.AlgebraicGeometry.AlgebraicSard
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.PlanarGeometry
+public import CslibFrontier.Foundations.Analysis.Complex.EntireZeroCounting
 public import CslibFrontier.Crypto.Computational.Lattice.RandomIntegerLattices
 public import CslibFrontier.GameTheory.Congestion.Pricing.Examples
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InPlace
