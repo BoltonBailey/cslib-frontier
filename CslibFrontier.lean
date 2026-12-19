@@ -17708,6 +17708,7 @@ public import CslibFrontier.Computability.Circuit.Iteration
 public import CslibFrontier.Tactic.Realize.Core
 public import CslibFrontier.Algorithms.WordRAM.Quicksort.PointerPivot
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.TalSubcubicSharpSAT.PolyCompile
+public import CslibFrontier.Crypto.Computational.BBSPlusSig.Credential
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingSparsifyContext
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.MidpointCertificates
 public import CslibFrontier.Computability.Circuit.Boolean.BarringtonAperiodic

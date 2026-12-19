@@ -124,7 +124,8 @@ private theorem commitRealizedBy_bbsSDSampleCommit [NeZero q] [DecidableEq GT]
   intro w stmt
   simp [bbsSDSampleCommit, sigmaProtocol, ProbComp.eval_uniform]
 
-private theorem eval_bbsSDSimComp [NeZero q] [Fintype G₁] (params : Params G₁ G₂ GT q r)
+/-- `bbsSDSimComp` evaluates to `SelectiveDisclosure.simulate`. -/
+theorem eval_bbsSDSimComp [NeZero q] [Fintype G₁] (params : Params G₁ G₂ GT q r)
     (D : Finset (Fin r)) (ι : C ↪ ZMod q) (stmt : Statement G₂ q D) (c : C) :
     (bbsSDSimComp params D ι stmt c).eval = simulate params D ι stmt c := by
   simp only [bbsSDSimComp, simulate, ProbComp.eval_bind, ProbComp.eval_uniform,
