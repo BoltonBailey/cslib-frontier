@@ -14498,6 +14498,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalStack
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.OccurrenceTransport
 public import CslibFrontier.DataStructure.Dictionary.PerfectHashing.WordRAM.Layout
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Moments
+public import CslibFrontier.Crypto.Protocols.WHIR.Protocol
 public import CslibFrontier.Computability.Complexity.Classes.AuxPDASpace.DetPdaCompiler
 public import CslibFrontier.Computability.WordRAM.Randomized.Turing
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination.CopyFilter
@@ -18489,6 +18490,7 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.DynamicProgrammin
 public import CslibFrontier.Computability.Complexity.Classes.Time.SigmaTwo
 public import CslibFrontier.Algorithms.Lean.GraphIsomorphism.Nonuniform
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sampling
+public import CslibFrontier.Crypto.Protocols.WHIR.Soundness
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SlotDecodeProg
 public import CslibFrontier.Computability.MCSP.PartialHardness.Knowledge
 public import CslibFrontier.Computability.Complexity.Classes.PH.Image
