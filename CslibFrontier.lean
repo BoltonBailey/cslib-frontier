@@ -6647,6 +6647,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.FourthRootHier
 public import CslibFrontier.Foundations.BooleanAnalysis.Anticoncentration
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.Singular
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Tape.RunSum
+public import CslibFrontier.Foundations.Quantum.Walk.SzegedyWalk.PhaseGap
 public import CslibFrontier.Languages.Electrical.Mismatch
 public import CslibFrontier.Computability.Complexity.Classes.QuasiP
 public import CslibFrontier.Foundations.Data.Nat.Morton
@@ -13108,6 +13109,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Quantified
 public import CslibFrontier.Tactic.NatDegree
 public import CslibFrontier.MachineLearning.PACLearning.Compression.Order
 public import CslibFrontier.Computability.Circuit.Boolean.SeedFixing
+public import CslibFrontier.Foundations.Quantum.Walk.SzegedyWalk.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Signed
 public import CslibFrontier.GameTheory.Market.Welfare
 public import CslibFrontier.Foundations.FieldTheory.Finite.PrimitivePolynomial
@@ -14041,6 +14043,7 @@ public import CslibFrontier.Probability.LampChart.Typical
 public import CslibFrontier.Foundations.Data.MvPolynomial.RestrictedHessianRank
 public import CslibFrontier.Computability.Circuit.Boolean.BalancedLookup
 public import CslibFrontier.Crypto.Protocols.SSP.Concrete
+public import CslibFrontier.Foundations.Quantum.Walk.SzegedyWalk.Swap
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.VariableCycleColors
 public import CslibFrontier.Computability.Complexity.Reduction.Guard
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.BoundaryBlocks
