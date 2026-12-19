@@ -475,6 +475,21 @@ class AncestorHandoffFailurePolicyTests(unittest.TestCase):
             return (result, dict(line.split("=", 1) for line in output.read_text().splitlines()),
                     arguments.read_text().strip() if arguments.exists() else None)
 
+    def test_mathlib_miss_allows_build_but_unsafe_shutdown_blocks_later_writers(self):
+        index = next(i for i, step in enumerate(self.steps) if step.get("id") == "mathlib-cache")
+        step = self.steps[index]
+        self.assertNotIn("continue-on-error", step)
+        self.assertLess(index, self.index)
+        for status in (0, 125):
+            result, _, _ = self.run_script(step["run"], status)
+            self.assertEqual(result.returncode, status)
+        # Actions skips later steps on failure unless a status function overrides success().
+        for later in self.steps[index + 1:]:
+            condition = later.get("if", "")
+            if re.search(r"always\(\)|cancelled\(\)|failure\(\)", condition):
+                if "steps.build.outcome == 'success'" not in condition:
+                    self.assertIn("steps.mathlib-cache.outcome != 'failure'", condition)
+
     def test_optional_step_records_the_handoff_exit_status(self):
         self.assertEqual(self.restore.get("id"), "ancestor-handoff")
         self.assertEqual(self.restore.get("continue-on-error"), "true")

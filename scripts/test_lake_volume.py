@@ -235,7 +235,10 @@ class WorkflowTests(unittest.TestCase):
             "steps.build.outcome == 'success' &&"))
         detach = self.step("Detach .lake from the cache volume")
         self.assertEqual(detach["if"],
-                         "always() && steps.ancestor-handoff.outputs.exit-status != '125' && "
+                         "always() && steps.mathlib-cache.outcome != 'failure' && "
+                         "steps.ancestor-handoff.outputs.exit-status != '125' && "
+                         "steps.remote-cache.outputs.exit-status != '125' && "
+                         "steps.bump-cache.outputs.exit-status != '125' && "
                          "steps.lake-volume.outputs.attached == 'true'")
         self.assertEqual(self.names.index("Detach .lake from the cache volume"),
                          self.names.index("Mark .lake on the cache volume complete") + 1)

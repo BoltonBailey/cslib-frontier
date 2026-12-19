@@ -436,7 +436,6 @@ jobs:
           steps.lake-volume.outputs.hit != 'true' &&
           !(steps.packages-cache.outcome == 'success' &&
             steps.packages-cache.outputs.cache-hit == 'true')
-        continue-on-error: true
         timeout-minutes: 10
         run: python3 -B scripts/cache/get_mathlib.py --lean-action
       # The source-check runner has no Lean installation and skips these real build tests.
@@ -1018,13 +1017,17 @@ jobs:
       # Last use of `.lake`: unmount it so that nothing holds the volume when the runner commits it.
       - name: Detach .lake from the cache volume
         if: >-
-          always() && steps.ancestor-handoff.outputs.exit-status != '125' &&
+          always() && steps.mathlib-cache.outcome != 'failure' &&
+          steps.ancestor-handoff.outputs.exit-status != '125' &&
+          steps.remote-cache.outputs.exit-status != '125' && steps.bump-cache.outputs.exit-status != '125' &&
           steps.lake-volume.outputs.attached == 'true'
         continue-on-error: true
         run: python3 -B scripts/ci/lake_volume.py detach
       - name: Report runner disk use
         if: >-
-          !cancelled() && steps.ancestor-handoff.outputs.exit-status != '125' &&
+          !cancelled() && steps.mathlib-cache.outcome != 'failure' &&
+          steps.ancestor-handoff.outputs.exit-status != '125' &&
+          steps.remote-cache.outputs.exit-status != '125' && steps.bump-cache.outputs.exit-status != '125' &&
           steps.disk-sample.outcome == 'success'
         continue-on-error: true
         run: python3 -B scripts/ci/runner_disk.py report

@@ -123,8 +123,8 @@ handling that lean-action had: unset `MATHLIB_CACHE_GET_URL` selects
 explicit URL is retained. Local `get.sh` and the Guide workflow use the same retries while retaining
 their existing client-default/environment behavior. API docs also use the existing missing-only
 cslib-frontier restore before generation. The Guide workflow restores Lean CI's `.lake` entries from
-the Actions cache and then uses the same missing-only restore. Cache failures remain optional;
-installation and validation failures remain strict.
+the Actions cache and then uses the same missing-only restore. The restore helpers return zero on ordinary
+misses. Workflows propagate unconfirmed shutdowns before starting another writer or the build.
 
 Lean CI skips this helper when the `.lake/packages` restore was an exact hit
 ([#12389](https://github.com/cslib-community/cslib-frontier/issues/12389)). That entry already

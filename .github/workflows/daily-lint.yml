@@ -70,12 +70,10 @@ jobs:
       - uses: ./.github/actions/install-lean
       - name: Restore Mathlib cache with retries
         if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
-        continue-on-error: true
         timeout-minutes: 10
         run: python3 -B scripts/cache/get_mathlib.py --lean-action
       - name: Restore build outputs from the remote cache
         if: vars.DISABLE_CACHE_RESTORE != 'true' && vars.DISABLE_CACHE_RESTORE != '1'
-        continue-on-error: true
         timeout-minutes: 10
         run: scripts/cache/get-missing.sh
       # The linter reads the compiled default targets. Warnings are the business of

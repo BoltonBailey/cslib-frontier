@@ -79,13 +79,11 @@ jobs:
       # Without `--lean-action`, as scripts/cache/get.sh ran it before.
       - name: Restore Mathlib cache with retries
         if: steps.changes.outputs.check == 'true'
-        continue-on-error: true
         timeout-minutes: 10
         run: python3 -B scripts/cache/get_mathlib.py
       # Download only the outputs that the restored `.lake` lacks (scripts/cache/README.md).
       - name: Restore missing cslib-frontier build outputs
         if: steps.changes.outputs.check == 'true'
-        continue-on-error: true
         timeout-minutes: 10
         env:
           COMPLEXITYLIB_CACHE_BASE_FIRST: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' }}
