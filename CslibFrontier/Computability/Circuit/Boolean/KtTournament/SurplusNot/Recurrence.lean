@@ -54,7 +54,7 @@ circuit complexity appears in [Markov1958], [Fischer1975], and [BealsNishinoTana
   `Cslib.Circuits.Boolean.KtTournament.eval1D_le_insertionSort`: sorting a degree list in
   nondecreasing order never decreases `eval1D`.
 * `Cslib.Circuits.Boolean.KtTournament.one_add_trChain_le_of_maxInDeg`: sharp maximum direct
-  in-degree upper bound `(C.notCount - k + 1) * 2 ^ k`.
+  in-degree upper bound `(p.notCount - k + 1) * 2 ^ k`.
 
 ## Implementation notes
 
@@ -594,42 +594,42 @@ private theorem sum_two_pow_fin_lt {t : ℕ} (k : ℕ) (hk : k ≤ t) :
     rw [pow_succ]
     omega
 
-/-- If every negation gate of `C` has direct in-degree at most `k` (`k ≤ C.notCount`), then
-`1 + trChain C X ≤ (C.notCount - k + 1) * 2 ^ k`. -/
-theorem one_add_trChain_le_of_maxInDeg {n size m k : ℕ} (C : NotCircuit n size)
-    (hk : k ≤ C.notCount) (hdeg : ∀ i : Fin C.notCount, C.directNotDAG.inDeg i ≤ k)
+/-- If every negation gate of `p` has direct in-degree at most `k` (`k ≤ p.notCount`), then
+`1 + trChain p X ≤ (p.notCount - k + 1) * 2 ^ k`. -/
+theorem one_add_trChain_le_of_maxInDeg {n g m k : ℕ} (p : Program Boolean.signature n g)
+    (hk : k ≤ p.notCount) (hdeg : ∀ i : Fin p.notCount, (directNotDAG p).inDeg i ≤ k)
     (X : MonoChain n m) :
-    1 + C.trChain X ≤ (C.notCount - k + 1) * 2 ^ k := by
-  have hle : 1 + C.trChain X ≤ C.directNotDAG.phiDeg :=
-    le_trans (C.one_add_trChain_le_phiCap X) C.directNotDAG.phiCap_le_phiDeg
+    1 + trChain p X ≤ (p.notCount - k + 1) * 2 ^ k := by
+  have hle : 1 + trChain p X ≤ (directNotDAG p).phiDeg :=
+    le_trans (one_add_trChain_le_phiCap p X) (directNotDAG p).phiCap_le_phiDeg
   rw [TopoDAG.phiDeg_eq_one_add_sum] at hle
   -- Split vertices into the first `k` indices (≤ `2 ^ i`) and the rest (≤ `2 ^ k`).
   have hsplit := (Finset.sum_filter_add_sum_filter_not Finset.univ
-    (fun i : Fin C.notCount => i.val < k) (fun i => 2 ^ C.directNotDAG.inDeg i)).symm
-  have hhead : 1 + ∑ i ∈ Finset.univ.filter (fun i : Fin C.notCount => i.val < k),
-      2 ^ C.directNotDAG.inDeg i ≤ 2 ^ k := by
-    calc 1 + ∑ i ∈ Finset.univ.filter (fun i : Fin C.notCount => i.val < k),
-            2 ^ C.directNotDAG.inDeg i
-        ≤ 1 + ∑ i ∈ Finset.univ.filter (fun i : Fin C.notCount => i.val < k), 2 ^ i.val :=
+    (fun i : Fin p.notCount => i.val < k) (fun i => 2 ^ (directNotDAG p).inDeg i)).symm
+  have hhead : 1 + ∑ i ∈ Finset.univ.filter (fun i : Fin p.notCount => i.val < k),
+      2 ^ (directNotDAG p).inDeg i ≤ 2 ^ k := by
+    calc 1 + ∑ i ∈ Finset.univ.filter (fun i : Fin p.notCount => i.val < k),
+            2 ^ (directNotDAG p).inDeg i
+        ≤ 1 + ∑ i ∈ Finset.univ.filter (fun i : Fin p.notCount => i.val < k), 2 ^ i.val :=
           Nat.add_le_add_left (Finset.sum_le_sum fun i _ =>
-            Nat.pow_le_pow_right (by omega) (C.directNotDAG.inDeg_le i)) 1
+            Nat.pow_le_pow_right (by omega) ((directNotDAG p).inDeg_le i)) 1
       _ = 2 ^ k := sum_two_pow_fin_lt k hk
-  have hcard_lt : (Finset.univ.filter (fun i : Fin C.notCount => i.val < k)).card = k :=
+  have hcard_lt : (Finset.univ.filter (fun i : Fin p.notCount => i.val < k)).card = k :=
     Fin.card_filter_val_lt_of_le hk
-  have hcard_ge : (Finset.univ.filter (fun i : Fin C.notCount => ¬(i.val < k))).card =
-      C.notCount - k := by
+  have hcard_ge : (Finset.univ.filter (fun i : Fin p.notCount => ¬(i.val < k))).card =
+      p.notCount - k := by
     have hadd := Finset.sum_filter_add_sum_filter_not
-      (Finset.univ : Finset (Fin C.notCount)) (fun i : Fin C.notCount => i.val < k) (fun _ =>
+      (Finset.univ : Finset (Fin p.notCount)) (fun i : Fin p.notCount => i.val < k) (fun _ =>
           (1 : ℕ))
     simp only [Finset.sum_const, smul_eq_mul, mul_one, Finset.card_fin, hcard_lt] at hadd
     omega
-  have htail : ∑ i ∈ Finset.univ.filter (fun i : Fin C.notCount => ¬(i.val < k)),
-      2 ^ C.directNotDAG.inDeg i ≤ (C.notCount - k) * 2 ^ k := by
-    calc ∑ i ∈ Finset.univ.filter (fun i : Fin C.notCount => ¬(i.val < k)),
-            2 ^ C.directNotDAG.inDeg i
-        ≤ ∑ _i ∈ Finset.univ.filter (fun i : Fin C.notCount => ¬(i.val < k)), 2 ^ k :=
+  have htail : ∑ i ∈ Finset.univ.filter (fun i : Fin p.notCount => ¬(i.val < k)),
+      2 ^ (directNotDAG p).inDeg i ≤ (p.notCount - k) * 2 ^ k := by
+    calc ∑ i ∈ Finset.univ.filter (fun i : Fin p.notCount => ¬(i.val < k)),
+            2 ^ (directNotDAG p).inDeg i
+        ≤ ∑ _i ∈ Finset.univ.filter (fun i : Fin p.notCount => ¬(i.val < k)), 2 ^ k :=
           Finset.sum_le_sum fun i _ => Nat.pow_le_pow_right (by omega) (hdeg i)
-      _ = (C.notCount - k) * 2 ^ k := by rw [Finset.sum_const, smul_eq_mul, hcard_ge]
+      _ = (p.notCount - k) * 2 ^ k := by rw [Finset.sum_const, smul_eq_mul, hcard_ge]
   rw [Nat.add_mul, one_mul]
   omega
 

@@ -8,147 +8,124 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.KtTournament.KwProtocol
+import Mathlib.Tactic.FinCases
 
 /-!
 # Checked tests for `KtTournament.KwProtocol`
 
 Exercises concrete boundary behavior in both directions of the paired-polarity circuit/protocol
-correspondence:
-* `circuitToKw` followed by `kwToCircuit` on a multi-output circuit whose selected wire `out = 3`
-  has a parent computing the same function and differs from `outputs = [0, 4]`, verifying the
-  recovered root/output list, canonical portal label, negation wire, rectangle membership, and
-  concrete evaluation on both input fibers;
+correspondence over canonical `Cslib.Circuits.Program Boolean.signature`:
+* `circuitToKw` followed by `kwToCircuit` on a `4`-gate canonical program whose selected non-sink
+  wire `.gate 2` has a parent (`.gate 3`) computing the same function, verifying the recovered
+  root/output, canonical portal label, negation gate, rectangle membership, and concrete evaluation
+  on both input fibers;
 * a custom sparse-portal `ConsistentKwProtocol` with portal label `2 : Fin 3` assigned to its
-  unique negation gate at wire `2` over `{.input, .and, .not}`, verifying concrete negation count,
-  negation wire, portal label, and synthesized circuit outputs on both input fibers.
+  unique negation gate at `.gate 0` over `{.and, .not}`, verifying concrete negation count,
+  negation gate, portal label, and synthesized circuit outputs on both input fibers.
 -/
 
 set_option linter.privateModule false
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.KtTournament.KwProtocol
 
-open Cslib.Circuits.Boolean.KtTournament
+open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Boolean.KtTournament
 
-/-- Concrete 1-input 1-NOT circuit with two designated outputs `[0, 4]` and a selected non-output
-wire `3` that has a parent (`wire 4`) computing the same function `!x 0`:
-wire 0 is `.input 0`, wire 1 is `.const false`, wire 2 is `.or 0 1`, wire 3 is `.not 2`, and
-wire 4 is `.or 3 1`. -/
-private def negConstCircuit : NotCircuit 1 5 where
-  gates
-    | ⟨0, _⟩ => .input 0
-    | ⟨1, _⟩ => .const false
-    | ⟨2, _⟩ => .or ⟨0, Nat.zero_lt_succ 1⟩ ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ 0)⟩
-    | ⟨3, _⟩ => .not ⟨2, Nat.lt_succ_self 2⟩
-    | ⟨4, _⟩ => .or ⟨3, Nat.lt_succ_self 3⟩ ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ 2)⟩
-  outputs := [⟨0, by decide⟩, ⟨4, by decide⟩]
+/-- Concrete `1`-input, `4`-gate, `1`-NOT canonical De Morgan program:
+gate 0 is `.const false`, gate 1 is `.or (.input 0) (.gate 0)`, gate 2 is `.not (.gate 1)`, and
+gate 3 is `.or (.gate 2) (.gate 0)`. -/
+private def negConstProgram : Program Boolean.signature 1 4 :=
+  (Program.empty : Program Boolean.signature 1 0)
+    |>.gate ⟨.const false, Fin.elim0⟩
+    |>.gate ⟨.or, ![.input 0, .gate 0]⟩
+    |>.gate ⟨.not, ![.gate 1]⟩
+    |>.gate ⟨.or, ![.gate 2, .gate 0]⟩
 
 private def negConstFn (x : Fin 1 → Bool) : Bool :=
   !x 0
 
-private theorem negConstCircuit_computes (x : Fin 1 → Bool) :
-    negConstCircuit.evalWire x ⟨3, by decide⟩ = negConstFn x := by
-  rw [NotCircuit.evalWire_eq_match]
-  change (!negConstCircuit.evalWire x ⟨2, by decide⟩) = !x 0
-  rw [NotCircuit.evalWire_eq_match]
-  change (!(negConstCircuit.evalWire x ⟨0, by decide⟩ ||
-      negConstCircuit.evalWire x ⟨1, by decide⟩)) = !x 0
-  rw [NotCircuit.evalWire_eq_match]
-  have h1 : negConstCircuit.evalWire x ⟨1, by decide⟩ = false := by
-    rw [NotCircuit.evalWire_eq_match]
-    rfl
-  rw [h1, Bool.or_false]
-  rfl
+private theorem negConstProgram_computes (x : Fin 1 → Bool) :
+    negConstProgram.trace Boolean.interpretation x (.gate 2) = negConstFn x := by
+  have hx : x = fun _ => x 0 := funext fun i => by fin_cases i; rfl
+  rw [hx]
+  cases x 0 <;> decide
 
-private noncomputable def negConstProto : ConsistentKwProtocol 1 1 5 negConstFn :=
-  circuitToKw negConstCircuit ⟨3, by decide⟩ negConstFn negConstCircuit_computes
+private def negConstProto : ConsistentKwProtocol 1 1 4 negConstFn :=
+  circuitToKw negConstProgram (.gate 2) negConstFn negConstProgram_computes
 
-private theorem negConstProto_gates :
-    (kwToCircuit negConstProto).gates = negConstCircuit.gates :=
-  funext (kwToCircuit_circuitToKw_gates negConstCircuit ⟨3, by decide⟩ negConstFn
-    negConstCircuit_computes)
+private theorem negConstProto_program :
+    (kwToCircuit negConstProto).program = negConstProgram :=
+  kwToCircuit_circuitToKw_program ..
 
 private theorem negConstProto_notCount :
     (kwToCircuit negConstProto).notCount = 1 := by
-  have h : (kwToCircuit negConstProto).notCount = negConstCircuit.notCount := by
-    simp only [NotCircuit.notCount, NotCircuit.notList, NotCircuit.isNotGate, negConstProto_gates]
-  exact h.trans rfl
+  have h : (kwToCircuit negConstProto).notCount = negConstProgram.notCount := by
+    have hp : negConstProto.dag.program = negConstProgram := negConstProto_program
+    simp [kwToCircuit, hp]
+  exact h.trans (by decide)
+
+/-- Synthesizing from `circuitToKw` recovers the chosen wire `.gate 2` as its sole output and
+preserves `negConstProgram` identically. -/
+example :
+    negConstProto.dag.root = .gate 2 ∧
+    (kwToCircuit negConstProto).outputs 0 = negConstProto.dag.root ∧
+    (kwToCircuit negConstProto).program = negConstProgram ∧
+    (kwToCircuit negConstProto).notCount = 1 :=
+  ⟨by simp [negConstProto], by simp [kwToCircuit]; rfl, negConstProto_program,
+    negConstProto_notCount⟩
 
 private theorem negConstProto_zero_lt_notCount :
-    0 < (kwToCircuit negConstProto).notCount := by
+    0 < negConstProto.dag.program.notCount := by
+  change 0 < (kwToCircuit negConstProto).notCount
   rw [negConstProto_notCount]
   exact Nat.zero_lt_one
 
-/-- Synthesizing from `circuitToKw` recovers the chosen wire `3` as its sole output, distinct from
-the original circuit's designated output list `[0, 4]`. -/
+/-- Canonical portal assignment of `circuitToKw` maps the unique negation position `0` (gate `2`)
+to portal `0` in `Fin 1`, and the synthesized circuit evaluates to `negConstFn` on both input
+fibers. -/
 example :
-    negConstProto.dag.root = ⟨3, by decide⟩ ∧
-    (kwToCircuit negConstProto).outputs = [⟨3, by decide⟩] ∧
-    (kwToCircuit negConstProto).outputs ≠ negConstCircuit.outputs := by
-  have hroot : negConstProto.dag.root = ⟨3, by decide⟩ :=
-    circuitToKw_root negConstCircuit ⟨3, by decide⟩ negConstFn negConstCircuit_computes
-  refine ⟨hroot, ?_, ?_⟩
-  · change [negConstProto.dag.root] = [⟨3, by decide⟩]
-    rw [hroot]
-  · change [negConstProto.dag.root] ≠ [⟨0, by decide⟩, ⟨4, by decide⟩]
-    rw [hroot]
-    decide
-
-/-- Canonical portal assignment of `circuitToKw` maps the unique negation position `0` (wire `3`)
-to portal `0` in `Fin 1`, and the synthesized circuit evaluates to `negConstFn` on both input fibers
-at wire `3`. -/
-example :
-    (kwToCircuit negConstProto).notGate ⟨0, negConstProto_zero_lt_notCount⟩ = ⟨3, by decide⟩ ∧
+    negConstProto.dag.program.notGate ⟨0, negConstProto_zero_lt_notCount⟩ = ⟨2, by decide⟩ ∧
     (negConstProto.dag.portalOf ⟨0, negConstProto_zero_lt_notCount⟩).val = 0 ∧
-    (kwToCircuit negConstProto).evalWire (fun _ => false) ⟨3, by decide⟩ = true ∧
-    (kwToCircuit negConstProto).evalWire (fun _ => true) ⟨3, by decide⟩ = false := by
-  have hroot : negConstProto.dag.root = ⟨3, by decide⟩ :=
-    circuitToKw_root negConstCircuit ⟨3, by decide⟩ negConstFn negConstCircuit_computes
+    (kwToCircuit negConstProto).eval Boolean.interpretation (fun _ => false) 0 = true ∧
+    (kwToCircuit negConstProto).eval Boolean.interpretation (fun _ => true) 0 = false := by
   refine ⟨?_, ?_, ?_, ?_⟩
-  · have hlist : (kwToCircuit negConstProto).notList = negConstCircuit.notList := by
-      simp only [NotCircuit.notList, NotCircuit.isNotGate, negConstProto_gates]
-    have hget : (kwToCircuit negConstProto).notGate ⟨0, negConstProto_zero_lt_notCount⟩ =
-        (kwToCircuit negConstProto).notList[0]'negConstProto_zero_lt_notCount :=
-      List.get_eq_getElem
-    rw [hget]
-    simp only [hlist]
+  · have hprog : negConstProto.dag.program = negConstProgram := negConstProto_program
+    generalize negConstProto_zero_lt_notCount = h0
+    revert h0
+    rw [hprog]
+    intro _
     rfl
-  · exact circuitToKw_portalOf_val negConstCircuit ⟨3, by decide⟩ negConstFn
-      negConstCircuit_computes ⟨0, negConstProto_zero_lt_notCount⟩
-  · rw [← hroot, kwToCircuit_computes]
-    rfl
-  · rw [← hroot, kwToCircuit_computes]
-    rfl
+  · simp [negConstProto]
+  · exact (kwToCircuit_computes negConstProto (fun _ => false)).trans rfl
+  · exact (kwToCircuit_computes negConstProto (fun _ => true)).trans rfl
 
 /-- Concrete rectangle boundary check via `circuitToKw_rectA_iff`: `x = false` enters the positive
-rectangle at wire `3` and is excluded from the positive rectangle at the `.const false` wire `1`. -/
+rectangle at `.gate 2` and is excluded from the positive rectangle at the `.const false` gate `0`.
+-/
 example :
-    negConstProto.rectA ⟨3, by decide⟩ .pos (fun _ => false) ∧
-    ¬negConstProto.rectA ⟨1, by decide⟩ .pos (fun _ => false) := by
+    negConstProto.rectA (.gate 2) .pos (fun _ => false) ∧
+    ¬negConstProto.rectA (.gate 0) .pos (fun _ => false) := by
   refine ⟨?_, ?_⟩
-  · exact (circuitToKw_rectA_iff negConstCircuit ⟨3, by decide⟩ negConstFn
-      negConstCircuit_computes ⟨3, by decide⟩ .pos (fun _ => false)).mpr
-      ⟨rfl, negConstCircuit_computes (fun _ => false)⟩
+  · exact (circuitToKw_rectA_iff negConstProgram (.gate 2) negConstFn
+      negConstProgram_computes (.gate 2) .pos (fun _ => false)).mpr
+      ⟨rfl, negConstProgram_computes (fun _ => false)⟩
   · intro h
-    have hval := ((circuitToKw_rectA_iff negConstCircuit ⟨3, by decide⟩ negConstFn
-      negConstCircuit_computes ⟨1, by decide⟩ .pos (fun _ => false)).mp h).2
-    rw [NotCircuit.evalWire_eq_match] at hval
+    have hval := ((circuitToKw_rectA_iff negConstProgram (.gate 2) negConstFn
+      negConstProgram_computes (.gate 0) .pos (fun _ => false)).mp h).2
     exact Bool.noConfusion hval
 
 /-- Target function `x 0 && !x 1` for a sparse-portal custom protocol with `t = 3` portals
-(`portalOf` assigns the single negation gate at wire `2` to portal `2 : Fin 3`). -/
+(`portalOf` assigns the single negation gate at gate `0` to portal `2 : Fin 3`). -/
 private def andNotFn (x : Fin 2 → Bool) : Bool :=
   x 0 && !x 1
 
-private def sparseGates : (k : Fin 4) → Gate 2 k.val
-  | ⟨0, _⟩ => .input 0
-  | ⟨1, _⟩ => .input 1
-  | ⟨2, _⟩ => .not ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ 0)⟩
-  | ⟨3, _⟩ => .and ⟨0, Nat.zero_lt_succ 2⟩
-      ⟨2, Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.zero_lt_succ 0))⟩
+private def sparseProgram : Program Boolean.signature 2 2 :=
+  (Program.empty : Program Boolean.signature 2 0)
+    |>.gate ⟨.not, ![.input 1]⟩
+    |>.gate ⟨.and, ![.input 0, .gate 0]⟩
 
-private def sparseNotDAG : UnpolDAG 2 3 4 where
-  gates := sparseGates
-  root := ⟨3, by decide⟩
+private def sparseNotDAG : UnpolDAG 2 3 2 where
+  program := sparseProgram
+  root := .gate 1
   portalOf :=
     ⟨fun _ => ⟨2, by decide⟩,
      fun a b _ => by
@@ -156,33 +133,31 @@ private def sparseNotDAG : UnpolDAG 2 3 4 where
        have hb : b.val < 1 := b.isLt
        exact Fin.ext (by omega)⟩
 
-private def sparseExpectedA (u : Fin 4) (σ : Polarity) (x : Fin 2 → Bool) : Prop :=
+private def sparseExpectedA (w : Wire 2 2) (σ : Polarity) (x : Fin 2 → Bool) : Prop :=
   andNotFn x = true ∧
-    match u.val, σ with
-    | 0, .pos => x 0 = true
-    | 0, .neg => x 0 = false
-    | 1, .pos => x 1 = true
-    | 1, .neg => x 1 = false
-    | 2, .pos => x 1 = false
-    | 2, .neg => x 1 = true
-    | 3, .pos => True
-    | 3, .neg => False
-    | _, _ => False
+    match w, σ with
+    | .input ⟨0, _⟩, .pos => x 0 = true
+    | .input ⟨0, _⟩, .neg => x 0 = false
+    | .input ⟨1, _⟩, .pos => x 1 = true
+    | .input ⟨1, _⟩, .neg => x 1 = false
+    | .gate ⟨0, _⟩, .pos => x 1 = false
+    | .gate ⟨0, _⟩, .neg => x 1 = true
+    | .gate ⟨1, _⟩, .pos => True
+    | .gate ⟨1, _⟩, .neg => False
 
-private def sparseExpectedB (u : Fin 4) (σ : Polarity) (y : Fin 2 → Bool) : Prop :=
+private def sparseExpectedB (w : Wire 2 2) (σ : Polarity) (y : Fin 2 → Bool) : Prop :=
   andNotFn y = false ∧
-    match u.val, σ with
-    | 0, .pos => y 0 = false
-    | 0, .neg => y 0 = true
-    | 1, .pos => y 1 = false
-    | 1, .neg => y 1 = true
-    | 2, .pos => y 1 = true
-    | 2, .neg => y 1 = false
-    | 3, .pos => True
-    | 3, .neg => False
-    | _, _ => False
+    match w, σ with
+    | .input ⟨0, _⟩, .pos => y 0 = false
+    | .input ⟨0, _⟩, .neg => y 0 = true
+    | .input ⟨1, _⟩, .pos => y 1 = false
+    | .input ⟨1, _⟩, .neg => y 1 = true
+    | .gate ⟨0, _⟩, .pos => y 1 = true
+    | .gate ⟨0, _⟩, .neg => y 1 = false
+    | .gate ⟨1, _⟩, .pos => True
+    | .gate ⟨1, _⟩, .neg => False
 
-private def sparseProto : ConsistentKwProtocol 2 3 4 andNotFn where
+private def sparseProto : ConsistentKwProtocol 2 3 2 andNotFn where
   dag := sparseNotDAG
   rectA := sparseExpectedA
   rectB := sparseExpectedB
@@ -190,69 +165,52 @@ private def sparseProto : ConsistentKwProtocol 2 3 4 andNotFn where
   rectB_sub _ _ _ h := h.1
   root_cover_A x hx := ⟨hx, trivial⟩
   root_cover_B y hy := ⟨hy, trivial⟩
-  input_valid u i hg := by
-    rcases u with ⟨u, hu⟩
-    match u with
-    | 0 =>
-      have hi : i = 0 := Gate.input.inj hg.symm
-      subst hi
-      exact ⟨fun x hx => hx.2, fun y hy => hy.2, fun x hx => hx.2, fun y hy => hy.2⟩
-    | 1 =>
-      have hi : i = 1 := Gate.input.inj hg.symm
-      subst hi
-      exact ⟨fun x hx => hx.2, fun y hy => hy.2, fun x hx => hx.2, fun y hy => hy.2⟩
-    | 2 => cases hg
-    | 3 => cases hg
-    | n + 4 => omega
+  input_valid i := by
+    fin_cases i <;>
+      exact ⟨fun _ hx => hx.2, fun _ hy => hy.2, fun _ hx => hx.2, fun _ hy => hy.2⟩
   const_valid u c hg := by
-    rcases u with ⟨u, hu⟩
-    match u with
-    | 0 | 1 | 2 | 3 => cases hg
-    | n + 4 => omega
-  or_valid u c₁ c₂ hg := by
-    rcases u with ⟨u, hu⟩
-    match u with
-    | 0 | 1 | 2 | 3 => cases hg
-    | n + 4 => omega
-  and_valid u c₁ c₂ hg := by
-    rcases u with ⟨u, hu⟩
-    match u with
-    | 0 | 1 | 2 => cases hg
-    | 3 =>
-      injection hg with hc₁ hc₂
-      subst hc₁
-      subst hc₂
-      refine ⟨fun x hx => ?_, fun y hy => ?_, fun x hx => ?_, fun y hy => ?_⟩
+    fin_cases u <;> cases hg
+  or_valid u ws hg := by
+    fin_cases u <;> cases hg
+  and_valid u ws hg := by
+    fin_cases u
+    · cases hg
+    · have h0 : ws 0 = .input 0 := by
+        have := congrArg (fun l : Line Boolean.signature 2 2 =>
+          match l with | ⟨.and, w⟩ => w 0 | _ => .input 0) hg
+        exact this.symm
+      have h1 : ws 1 = .gate 0 := by
+        have := congrArg (fun l : Line Boolean.signature 2 2 =>
+          match l with | ⟨.and, w⟩ => w 1 | _ => .input 0) hg
+        exact this.symm
+      rw [h0, h1]
+      refine ⟨fun x hx => ?_, fun y hy => ?_, fun x hx => False.elim hx.2,
+        fun y hy => False.elim hy.2⟩
       · have h01 := Bool.and_eq_true_iff.mp hx.1
         exact ⟨⟨hx.1, h01.1⟩, ⟨hx.1, by simpa using h01.2⟩⟩
       · have h01 := Bool.and_eq_false_iff.mp hy.1
         cases h01 with
-        | inl h0 => exact Or.inl ⟨hy.1, h0⟩
-        | inr h1 => exact Or.inr ⟨hy.1, by simpa using h1⟩
-      · exact False.elim hx.2
-      · exact False.elim hy.2
-    | n + 4 => omega
-  not_valid u h hg σ := by
-    rcases u with ⟨u, hu⟩
-    match u with
-    | 0 | 1 | 3 => cases hg
-    | 2 =>
-      injection hg with hh
-      subst hh
-      cases σ
-      · exact ⟨fun _ => Iff.rfl, fun _ => Iff.rfl⟩
-      · exact ⟨fun _ => Iff.rfl, fun _ => Iff.rfl⟩
-    | n + 4 => omega
+        | inl h => exact Or.inl ⟨hy.1, h⟩
+        | inr h => exact Or.inr ⟨hy.1, by simpa using h⟩
+  not_valid u ws hg σ := by
+    fin_cases u
+    · have h0 : ws 0 = .input 1 := by
+        have := congrArg (fun l : Line Boolean.signature 2 2 =>
+          match l with | ⟨.not, w⟩ => w 0 | _ => .input 0) hg
+        exact this.symm
+      rw [h0]
+      cases σ <;> exact ⟨fun _ => Iff.rfl, fun _ => Iff.rfl⟩
+    · cases hg
 
 /-- Sparse-portal boundary witness: exactly `1` negation gate (strictly below `t = 3`), located at
-concrete wire `2`, mapped to sparse portal label `2 : Fin 3`, and synthesized to compute `andNotFn`
-on both input fibers. -/
+gate `0`, mapped to sparse portal label `2 : Fin 3`, and synthesized to compute `andNotFn` on both
+input fibers. -/
 example :
     (kwToCircuit sparseProto).notCount = 1 ∧
-    (kwToCircuit sparseProto).notGate ⟨0, by decide⟩ = ⟨2, by decide⟩ ∧
+    (kwToCircuit sparseProto).program.notGate ⟨0, by decide⟩ = ⟨0, by decide⟩ ∧
     sparseProto.dag.portalOf ⟨0, by decide⟩ = ⟨2, by decide⟩ ∧
-    (kwToCircuit sparseProto).evalWire (fun i => decide (i.val = 0)) ⟨3, by decide⟩ = true ∧
-    (kwToCircuit sparseProto).evalWire (fun _ => true) ⟨3, by decide⟩ = false := by
+    (kwToCircuit sparseProto).eval Boolean.interpretation (fun i => decide (i.val = 0)) 0 = true ∧
+    (kwToCircuit sparseProto).eval Boolean.interpretation (fun _ => true) 0 = false := by
   refine ⟨rfl, rfl, rfl, ?_, ?_⟩
   · exact (kwToCircuit_computes sparseProto (fun i => decide (i.val = 0))).trans rfl
   · exact (kwToCircuit_computes sparseProto (fun _ => true)).trans rfl

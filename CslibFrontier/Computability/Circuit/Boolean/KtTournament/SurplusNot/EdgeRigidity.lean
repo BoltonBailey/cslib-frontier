@@ -42,11 +42,11 @@ circuit complexity appears in [Markov1958], [Fischer1975], and [BealsNishinoTana
   `tStar`.
 * `Cslib.Circuits.Boolean.KtTournament.tStar_strictMono`: `tStar` is strictly increasing on `ℕ`.
 * `Cslib.Circuits.Boolean.KtTournament.tStar_le_of_eval1D`,
-  `Cslib.Circuits.Boolean.KtTournament.tStar_le_of_circuit`: `|E_dir(C)| ≤ choose t₀ 2 - M` and
-  `2 ^ t₀ ≤ 1 + trChain C X` force `t₀ ≤ C.notCount` and `tStar M ≤ C.notCount - t₀`.
+  `Cslib.Circuits.Boolean.KtTournament.tStar_le_of_circuit`: `|E_dir(p)| ≤ choose t₀ 2 - M` and
+  `2 ^ t₀ ≤ 1 + trChain p X` force `t₀ ≤ p.notCount` and `tStar M ≤ p.notCount - t₀`.
 * `Cslib.Circuits.Boolean.KtTournament.mMax_spec`,
   `Cslib.Circuits.Boolean.KtTournament.edgeCount_ge_of_circuit`: binary-search inversion and the
-  equivalent edge lower bound `|E_dir(C)| ≥ choose t₀ 2 - mMax (C.notCount - t₀)`.
+  equivalent edge lower bound `|E_dir(p)| ≥ choose t₀ 2 - mMax (p.notCount - t₀)`.
 * `Cslib.Circuits.Boolean.KtTournament.exists_seq_eval1D_eq_pow`: exact 1-D attainment of
   `tStar M`.
 * `Cslib.Circuits.Boolean.KtTournament.phiCap_lt_pow_of_delta_one`,
@@ -543,18 +543,19 @@ theorem tStar_le_of_eval1D {t₀ M : ℕ} (ds : List ℕ)
     (le_trans heval (eval1D_le_insertionSort 1 ds)) hM_bd hsum_sorted
   rwa [hperm.length_eq] at h
 
-/-- **Circuit surplus-`NOT` edge-rigidity.** Any circuit `C` achieving
-`1 + trChain C X ≥ 2 ^ t₀` with `|E_dir(C)| ≤ choose t₀ 2 - M` must have at least `t₀ + tStar M`
+/-- **Circuit surplus-`NOT` edge-rigidity.** Any De Morgan program `p` achieving
+`1 + trChain p X ≥ 2 ^ t₀` with `|E_dir(p)| ≤ choose t₀ 2 - M` must have at least `t₀ + tStar M`
 negation gates. -/
-theorem tStar_le_of_circuit {n size m t₀ M : ℕ} (C : NotCircuit n size)
-    (X : MonoChain n m) (hphi : 2 ^ t₀ ≤ 1 + C.trChain X) (hM_bd : M ≤ Nat.choose t₀ 2)
-    (hE : C.directNotDAG.edgeCount ≤ Nat.choose t₀ 2 - M) :
-    t₀ ≤ C.notCount ∧ tStar M ≤ C.notCount - t₀ := by
-  let ds := (List.finRange C.notCount).map C.directNotDAG.inDeg
+theorem tStar_le_of_circuit {n g m t₀ M : ℕ} (p : Program Boolean.signature n g)
+    (X : MonoChain n m) (hphi : 2 ^ t₀ ≤ 1 + trChain p X) (hM_bd : M ≤ Nat.choose t₀ 2)
+    (hE : (directNotDAG p).edgeCount ≤ Nat.choose t₀ 2 - M) :
+    t₀ ≤ p.notCount ∧ tStar M ≤ p.notCount - t₀ := by
+  let ds := (List.finRange p.notCount).map (directNotDAG p).inDeg
   have heval : 2 ^ t₀ ≤ eval1D 1 ds :=
-    le_trans hphi (le_trans (C.one_add_trChain_le_phiCap X) C.directNotDAG.phiCap_le_eval1D_inDegs)
-  have hsum : ds.sum = C.directNotDAG.edgeCount := rfl
-  have hlen : ds.length = C.notCount := by
+    le_trans hphi
+      (le_trans (one_add_trChain_le_phiCap p X) (directNotDAG p).phiCap_le_eval1D_inDegs)
+  have hsum : ds.sum = (directNotDAG p).edgeCount := rfl
+  have hlen : ds.length = p.notCount := by
     simp only [ds, List.length_map, List.length_finRange]
   have h := tStar_le_of_eval1D ds heval hM_bd (hsum ▸ hE)
   rwa [hlen] at h
@@ -639,22 +640,22 @@ theorem mMax_eq_of_bounds {delta m : ℕ} (hle : tStar m ≤ delta) (hlt : delta
     omega
 
 /-- Edge lower bound form of surplus-`NOT` rigidity:
-`|E_dir(C)| ≥ choose t₀ 2 - mMax (C.notCount - t₀)`. -/
-theorem edgeCount_ge_of_circuit {n size m t₀ : ℕ} (C : NotCircuit n size)
-    (X : MonoChain n m) (hphi : 2 ^ t₀ ≤ 1 + C.trChain X) :
-    t₀ ≤ C.notCount ∧ Nat.choose t₀ 2 - mMax (C.notCount - t₀) ≤ C.directNotDAG.edgeCount := by
-  have ht₀_le : t₀ ≤ C.notCount := by
-    have hpow := le_trans hphi (le_trans (C.one_add_trChain_le_phiCap X)
-      C.directNotDAG.phiCap_le_two_pow)
+`|E_dir(p)| ≥ choose t₀ 2 - mMax (p.notCount - t₀)`. -/
+theorem edgeCount_ge_of_circuit {n g m t₀ : ℕ} (p : Program Boolean.signature n g)
+    (X : MonoChain n m) (hphi : 2 ^ t₀ ≤ 1 + trChain p X) :
+    t₀ ≤ p.notCount ∧ Nat.choose t₀ 2 - mMax (p.notCount - t₀) ≤ (directNotDAG p).edgeCount := by
+  have ht₀_le : t₀ ≤ p.notCount := by
+    have hpow := le_trans hphi (le_trans (one_add_trChain_le_phiCap p X)
+      (directNotDAG p).phiCap_le_two_pow)
     by_contra hlt
     have := Nat.pow_lt_pow_right (by omega : 1 < 2) (Nat.lt_of_not_ge hlt)
     omega
   refine ⟨ht₀_le, ?_⟩
   by_contra hlt
-  set Δ := C.notCount - t₀
+  set Δ := p.notCount - t₀
   have hM_bd : mMax Δ + 1 ≤ Nat.choose t₀ 2 := by omega
-  have hE : C.directNotDAG.edgeCount ≤ Nat.choose t₀ 2 - (mMax Δ + 1) := by omega
-  have hts := (tStar_le_of_circuit C X hphi hM_bd hE).2
+  have hE : (directNotDAG p).edgeCount ≤ Nat.choose t₀ 2 - (mMax Δ + 1) := by omega
+  have hts := (tStar_le_of_circuit p X hphi hM_bd hE).2
   have hspec := (mMax_spec Δ).2
   omega
 
@@ -909,27 +910,28 @@ theorem phiCap_lt_pow_of_delta_one {t₀ : ℕ} (ht₀ : 3 ≤ t₀) (G : TopoDA
                 change G.prefixSum (m + 3) < 2 ^ (m + 2) at hih
                 omega
 
-/-- Circuit corollary of `Δ = 1` rigidity: for all `t₀ ≥ 3`, any circuit with at most `t₀ + 1`
-negation gates and `2 ^ t₀ ≤ 1 + trChain C X` needs at least `Nat.choose t₀ 2` direct edges. -/
-theorem edgeCount_ge_choose_of_delta_one {n size m t₀ : ℕ} (ht₀ : 3 ≤ t₀)
-    (C : NotCircuit n size) (hnot : C.notCount ≤ t₀ + 1) (X : MonoChain n m)
-    (hphi : 2 ^ t₀ ≤ 1 + C.trChain X) : Nat.choose t₀ 2 ≤ C.directNotDAG.edgeCount := by
+/-- Circuit corollary of `Δ = 1` rigidity: for all `t₀ ≥ 3`, any De Morgan program with at most
+`t₀ + 1` negation gates and `2 ^ t₀ ≤ 1 + trChain p X` needs at least `Nat.choose t₀ 2` direct
+edges. -/
+theorem edgeCount_ge_choose_of_delta_one {n g m t₀ : ℕ} (ht₀ : 3 ≤ t₀)
+    (p : Program Boolean.signature n g) (hnot : p.notCount ≤ t₀ + 1) (X : MonoChain n m)
+    (hphi : 2 ^ t₀ ≤ 1 + trChain p X) : Nat.choose t₀ 2 ≤ (directNotDAG p).edgeCount := by
   by_contra hlt
-  have h1 := C.one_add_trChain_le_phiCap X
-  by_cases hlt_t₀ : C.notCount < t₀
-  · have h2 := C.directNotDAG.phiCap_le_two_pow
+  have h1 := one_add_trChain_le_phiCap p X
+  by_cases hlt_t₀ : p.notCount < t₀
+  · have h2 := (directNotDAG p).phiCap_le_two_pow
     have hpow := Nat.pow_lt_pow_right (by omega : 1 < 2) hlt_t₀
     omega
-  · by_cases heq_t₀ : C.notCount = t₀
-    · rcases TopoDAG.cast_phiCap_edgeCount heq_t₀ C.directNotDAG with ⟨hcap_eq, hedge_eq⟩
-      have h2 := (heq_t₀ ▸ C.directNotDAG).phiCap_le_three_mul_pow_of_edgeCount_lt
+  · by_cases heq_t₀ : p.notCount = t₀
+    · rcases TopoDAG.cast_phiCap_edgeCount heq_t₀ (directNotDAG p) with ⟨hcap_eq, hedge_eq⟩
+      have h2 := (heq_t₀ ▸ directNotDAG p).phiCap_le_three_mul_pow_of_edgeCount_lt
         (by omega) (by omega)
       have hpow := (pow_mul_pow_sub (2 : ℕ) (by omega : 2 ≤ t₀)).symm
       have hpos : 1 ≤ 2 ^ (t₀ - 2) := Nat.one_le_two_pow
       omega
-    · have heq_succ : C.notCount = t₀ + 1 := by omega
-      rcases TopoDAG.cast_phiCap_edgeCount heq_succ C.directNotDAG with ⟨hcap_eq, hedge_eq⟩
-      have h2 := phiCap_lt_pow_of_delta_one ht₀ (heq_succ ▸ C.directNotDAG) (by omega)
+    · have heq_succ : p.notCount = t₀ + 1 := by omega
+      rcases TopoDAG.cast_phiCap_edgeCount heq_succ (directNotDAG p) with ⟨hcap_eq, hedge_eq⟩
+      have h2 := phiCap_lt_pow_of_delta_one ht₀ (heq_succ ▸ directNotDAG p) (by omega)
       omega
 
 end Cslib.Circuits.Boolean.KtTournament

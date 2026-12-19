@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.KtTournament.SurplusNot.Recurrence
 public import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.List.GetD
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.IntervalCases
 
@@ -19,8 +18,8 @@ import Mathlib.Tactic.IntervalCases
 # `(6, 5)` joint-monotonicity ceiling and 4-level separation `14 < 16 < 17 < 38`
 
 This module proves the unconditional `(6, 5)` joint-monotonicity ceiling
-(`1 + trChain C X ≤ 14` for every circuit with at most `6` negation gates and at most `5` direct
-edges), the resulting `Δ = 2` zero-edge-savings rigidity at `t₀ = 4`
+(`1 + trChain p X ≤ 14` for every De Morgan program with at most `6` negation gates and at most `5`
+direct edges), the resulting `Δ = 2` zero-edge-savings rigidity at `t₀ = 4`
 (`edgeCount_ge_choose_of_t0_four_delta_two`), the exact DAG ceiling `phiCap G ≤ 16` at `(6, 5)`,
 and the kernel-checked witnesses establishing the strict 4-level separation `14 < 16 < 17 < 38`
 between circuit transitions, DAG capacity `phiCap`, 1-D DP bound `phi1DStar`, and degree-only
@@ -42,7 +41,8 @@ negation-limited Boolean circuit complexity appears in [Markov1958], [Fischer197
 * `Cslib.Circuits.Boolean.KtTournament.phiCap_le_sixteen_of_six_five`: exact DAG upper bound
   `phiCap G ≤ 16` at `(6, 5)`.
 * `Cslib.Circuits.Boolean.KtTournament.one_add_trChain_le_fourteen_of_six_five`: unconditional
-  `1 + trChain C X ≤ 14` for all circuits with at most `6` negation gates and `≤ 5` direct edges.
+  `1 + trChain p X ≤ 14` for all De Morgan programs with at most `6` negation gates and `≤ 5`
+  direct edges.
 * `Cslib.Circuits.Boolean.KtTournament.edgeCount_ge_choose_of_t0_four_delta_two`: `Δ = 2` saves
   `0` direct edges at `t₀ = 4` (for all circuits with at most `6` negation gates).
 * `Cslib.Circuits.Boolean.KtTournament.four_level_separation_six_five`: exact 4-level separation
@@ -57,8 +57,8 @@ negation-limited Boolean circuit complexity appears in [Markov1958], [Fischer197
      count `≥ 6`, then `inNbrs v = {b, c, w}` with `inNbrs c = {b}` and `inDeg w = 0`.
   3. `card_minFlipSteps_le_six_of_chain` applies a 3-case pigeonhole argument on `(b, c)` across
      the `w = true` and `w = false` fibers to force `|minFlipSteps X v| ≤ 6`.
-* To kernel-check `witnessSixFive` without exposing internal fuel helpers of `NotCircuit.evalWire`,
-  the bottom-up `gateTable` evaluator constructs wire and reachability tables in linear time.
+* To kernel-check `witnessSixFive`, `Program.evalVector` and `reachMonPass` evaluate wires and
+  monotone reachability in a single linear pass over the 27-gate canonical program.
 
 ## References
 
@@ -291,33 +291,33 @@ private structure ChainTriple {t : ℕ} (G : TopoDAG t) (v b c w : Fin t) : Prop
   inDeg_w : G.inDeg w = 0
 
 /-- Key 3-case pigeonhole lemma: if `v` sits atop a `ChainTriple`, then
-`|minFlipSteps X v| ≤ 6`. -/
-private theorem card_minFlipSteps_le_six_of_chain {n size m : ℕ} (C : NotCircuit n size)
-    (X : MonoChain n m) {v b c w : Fin C.notCount}
-    (htriple : ChainTriple C.directNotDAG v b c w) :
-    (C.minFlipSteps X v).card ≤ 6 := by
+`|minFlipSteps p X v| ≤ 6`. -/
+private theorem card_minFlipSteps_le_six_of_chain {n g m : ℕ} (p : Program Boolean.signature n g)
+    (X : MonoChain n m) {v b c w : Fin p.notCount}
+    (htriple : ChainTriple (directNotDAG p) v b c w) :
+    (minFlipSteps p X v).card ≤ 6 := by
   classical
   -- Phase 1: `b → c` antitone coupling on `X`.
   have hc_anti : ∀ {r₁ r₂ : Fin m}, r₁.val ≤ r₂.val →
-      C.evalNot (X.pts r₁.castSucc) b ≤ C.evalNot (X.pts r₂.castSucc) b →
-      C.evalNot (X.pts r₂.castSucc) c ≤ C.evalNot (X.pts r₁.castSucc) c := fun {r₁ r₂} hle hb =>
-    C.evalNot_anti_of_inNbrs (X.mono_le (a := r₁.castSucc) (b := r₂.castSucc) hle) fun u hu =>
+      evalNot p (X.pts r₁.castSucc) b ≤ evalNot p (X.pts r₂.castSucc) b →
+      evalNot p (X.pts r₂.castSucc) c ≤ evalNot p (X.pts r₁.castSucc) c := fun {r₁ r₂} hle hb =>
+    evalNot_anti_of_inNbrs p (X.mono_le (a := r₁.castSucc) (b := r₂.castSucc) hle) fun u hu =>
       (Finset.mem_singleton.mp (show u ∈ ({b} : Finset _) from
         htriple.inNbrs_c ▸ TopoDAG.mem_inNbrs.mpr hu) : u = b) ▸ hb
-  -- Phase 2: partition `minFlipSteps X v` by `w`; all `w = true` steps precede `w = false`.
-  let S := C.minFlipSteps X v
-  let fiber (val : Bool) := S.filter (fun r => C.evalNot (X.pts r.castSucc) w = val)
-  have hcard_split : (C.minFlipSteps X v).card = (fiber true).card + (fiber false).card := by
+  -- Phase 2: partition `minFlipSteps p X v` by `w`; all `w = true` steps precede `w = false`.
+  let S := minFlipSteps p X v
+  let fiber (val : Bool) := S.filter (fun r => evalNot p (X.pts r.castSucc) w = val)
+  have hcard_split : (minFlipSteps p X v).card = (fiber true).card + (fiber false).card := by
     simpa only [fiber, Bool.not_eq_true] using
       (Finset.card_filter_add_card_filter_not (s := S)
-        (p := fun r => C.evalNot (X.pts r.castSucc) w = true)).symm
+        (p := fun r => evalNot p (X.pts r.castSucc) w = true)).symm
   have hlt_tf : ∀ r₁ ∈ fiber true, ∀ r₂ ∈ fiber false, r₁.val < r₂.val := by
     intro r₁ hr₁ r₂ hr₂
     by_contra hge
     have hle_step : r₂.castSucc.val ≤ r₁.castSucc.val := by
       simp only [Fin.val_castSucc]
       omega
-    have hle := C.evalNot_anti_of_inNbrs (X.mono_le hle_step) fun u hu => by
+    have hle := evalNot_anti_of_inNbrs p (X.mono_le hle_step) fun u hu => by
       have hNw := htriple.inDeg_w
       rw [TopoDAG.inDeg_eq_card_inNbrs, Finset.card_eq_zero] at hNw
       exact absurd (hNw ▸ TopoDAG.mem_inNbrs.mpr hu) (Finset.notMem_empty u)
@@ -325,7 +325,7 @@ private theorem card_minFlipSteps_le_six_of_chain {n size m : ℕ} (C : NotCircu
     exact absurd (hle rfl) Bool.noConfusion
   -- Phase 3: `(b, c)` is injective on each `w`-fiber, yielding fiber cardinality bounds.
   let bc (r : Fin m) : Bool × Bool :=
-    (C.evalNot (X.pts r.castSucc) b, C.evalNot (X.pts r.castSucc) c)
+    (evalNot p (X.pts r.castSucc) b, evalNot p (X.pts r.castSucc) c)
   have hinj_fiber (val : Bool) : Set.InjOn bc (fiber val : Set (Fin m)) := by
     intro r₁ hr₁ r₂ hr₂ heq
     wlog hlt : r₁.val < r₂.val generalizing r₁ r₂
@@ -333,24 +333,24 @@ private theorem card_minFlipSteps_le_six_of_chain {n size m : ℕ} (C : NotCircu
       · exact Fin.ext h.symm
       · exact (this hr₂ hr₁ heq.symm h).symm
     exact absurd (fun u hu => by
-      have hum : u ∈ ({b, c, w} : Finset (Fin C.notCount)) :=
+      have hum : u ∈ ({b, c, w} : Finset (Fin p.notCount)) :=
         htriple.inNbrs_v ▸ TopoDAG.mem_inNbrs.mpr hu
       simp only [Finset.mem_insert, Finset.mem_singleton] at hum
       rcases hum with rfl | rfl | rfl
       · exact le_of_eq (congrArg Prod.fst heq)
       · exact le_of_eq (congrArg Prod.snd heq)
       · exact le_of_eq ((Finset.mem_filter.mp hr₁).2.trans (Finset.mem_filter.mp hr₂).2.symm))
-      (C.not_inNbrs_le_of_minFlipSteps_lt X v (Finset.mem_filter.mp hr₁).1
+      (not_inNbrs_le_of_minFlipSteps_lt p X v (Finset.mem_filter.mp hr₁).1
         (Finset.mem_filter.mp hr₂).1 hlt)
   have hfiber_le (val : Bool) (T : Finset (Bool × Bool))
       (hsub : (fiber val).image bc ⊆ T) : (fiber val).card ≤ T.card :=
     (Finset.card_image_of_injOn (hinj_fiber val)).symm.trans_le (Finset.card_le_card hsub)
   have hfiber_le2 (val cval : Bool)
-      (hc : ∀ r ∈ fiber val, C.evalNot (X.pts r.castSucc) c = cval) : (fiber val).card ≤ 2 :=
-    (hfiber_le val {(false, cval), (true, cval)} fun p hp => by
-      obtain ⟨r, hr, rfl⟩ := Finset.mem_image.mp hp
+      (hc : ∀ r ∈ fiber val, evalNot p (X.pts r.castSucc) c = cval) : (fiber val).card ≤ 2 :=
+    (hfiber_le val {(false, cval), (true, cval)} fun q hq => by
+      obtain ⟨r, hr, rfl⟩ := Finset.mem_image.mp hq
       simp only [bc, hc r hr, Finset.mem_insert, Finset.mem_singleton, Prod.mk.injEq, and_true]
-      cases C.evalNot (X.pts r.castSucc) b <;> simp).trans_eq
+      cases evalNot p (X.pts r.castSucc) b <;> simp).trans_eq
       (by cases cval <;> decide)
   have hle4 (val : Bool) : (fiber val).card ≤ 4 :=
     (hfiber_le val Finset.univ (Finset.subset_univ _)).trans_eq (by decide)
@@ -370,11 +370,11 @@ private theorem card_minFlipSteps_le_six_of_chain {n size m : ℕ} (C : NotCircu
         (hcr₀ ▸ hc_anti (Nat.le_of_lt (hlt_tf r hr r₀ hr₀)) (hbr₀ ▸ Bool.le_true _)) rfl
       have hfalse_le4 := hle4 false
       omega
-    · have hle3 (val : Bool) (p : Bool × Bool) (hp : p ∉ (fiber val).image bc) :
+    · have hle3 (val : Bool) (q : Bool × Bool) (hq : q ∉ (fiber val).image bc) :
           (fiber val).card ≤ 3 := by
-        refine (hfiber_le val (Finset.univ.erase p)
-          (Finset.subset_erase.mpr ⟨Finset.subset_univ _, hp⟩)).trans_eq ?_
-        rw [Finset.card_erase_of_mem (Finset.mem_univ p)]
+        refine (hfiber_le val (Finset.univ.erase q)
+          (Finset.subset_erase.mpr ⟨Finset.subset_univ _, hq⟩)).trans_eq ?_
+        rw [Finset.card_erase_of_mem (Finset.mem_univ q)]
         decide
       have htrue_le3 := hle3 true (false, false) hff
       have hfalse_le3 := hle3 false (true, true) htt
@@ -382,19 +382,20 @@ private theorem card_minFlipSteps_le_six_of_chain {n size m : ℕ} (C : NotCircu
 
 /-- Forced-structure lemma: if `v` is a `DegThreeSplit` vertex whose three direct predecessors
 accumulate at least `6` drop steps along `X`, then `v` sits atop a `ChainTriple`. -/
-private theorem exists_chainTriple_of_drop_sum_ge_six {n size m : ℕ} (C : NotCircuit n size)
-    (X : MonoChain n m) {v : Fin C.notCount} (hsplit : DegThreeSplit C.directNotDAG v)
-    (hdrop_ge : 6 ≤ ∑ u ∈ C.directNotDAG.inNbrs v, (C.dropSteps X u).card) :
-    ∃ b c w : Fin C.notCount, ChainTriple C.directNotDAG v b c w := by
-  let G := C.directNotDAG
-  let drop (u : Fin C.notCount) := (C.dropSteps X u).card
+private theorem exists_chainTriple_of_drop_sum_ge_six {n g m : ℕ}
+    (p : Program Boolean.signature n g) (X : MonoChain n m) {v : Fin p.notCount}
+    (hsplit : DegThreeSplit (directNotDAG p) v)
+    (hdrop_ge : 6 ≤ ∑ u ∈ (directNotDAG p).inNbrs v, (dropSteps p X u).card) :
+    ∃ b c w : Fin p.notCount, ChainTriple (directNotDAG p) v b c w := by
+  let G := directNotDAG p
+  let drop (u : Fin p.notCount) := (dropSteps p X u).card
   change 6 ≤ ∑ u ∈ G.inNbrs v, drop u at hdrop_ge
-  have hdrop_rec (u : Fin C.notCount) : drop u ≤ 1 + ∑ p ∈ G.inNbrs u, drop p :=
-    C.card_dropSteps_le_inNbrs X u
-  have hdrop0 (u : Fin C.notCount) (hu0 : G.inDeg u = 0) : drop u ≤ 1 := by
+  have hdrop_rec (u : Fin p.notCount) : drop u ≤ 1 + ∑ q ∈ G.inNbrs u, drop q :=
+    card_dropSteps_le_inNbrs p X u
+  have hdrop0 (u : Fin p.notCount) (hu0 : G.inDeg u = 0) : drop u ≤ 1 := by
     rw [TopoDAG.inDeg_eq_card_inNbrs, Finset.card_eq_zero] at hu0
     simpa only [hu0, Finset.sum_empty, add_zero] using hdrop_rec u
-  have hsum_zero (T : Finset (Fin C.notCount)) (h0 : ∀ z ∈ T, G.inDeg z = 0) :
+  have hsum_zero (T : Finset (Fin p.notCount)) (h0 : ∀ z ∈ T, G.inDeg z = 0) :
       ∑ z ∈ T, drop z ≤ T.card :=
     (Finset.sum_le_card_nsmul T drop 1 fun z hz => hdrop0 z (h0 z hz)).trans_eq
       (by rw [smul_eq_mul, mul_one])
@@ -405,17 +406,17 @@ private theorem exists_chainTriple_of_drop_sum_ge_six {n size m : ℕ} (C : NotC
   -- Phase 1: find a 2-step chain `b → c → v` with `drop b ≥ 2`.
   have hsum2 := hsplit.sum_erase_inDeg
   have hex_cb : ∃ c ∈ G.inNbrs v, ∃ b ∈ G.inNbrs c, 2 ≤ drop b := by
-    have h3 : 3 ≤ ∑ u ∈ G.inNbrs v, ∑ p ∈ G.inNbrs u, drop p := by
+    have h3 : 3 ≤ ∑ u ∈ G.inNbrs v, ∑ q ∈ G.inNbrs u, drop q := by
       have h := Finset.sum_le_sum fun u (_ : u ∈ G.inNbrs v) => hdrop_rec u
       rw [Finset.sum_add_distrib, Finset.sum_const, smul_eq_mul, mul_one, hNv_card] at h
       omega
-    have h2 : ∑ u ∈ G.inNbrs v, ∑ _p ∈ G.inNbrs u, (1 : ℕ) ≤ 2 := by
+    have h2 : ∑ u ∈ G.inNbrs v, ∑ _q ∈ G.inNbrs u, (1 : ℕ) ≤ 2 := by
       simpa only [Finset.sum_const, smul_eq_mul, mul_one, ← TopoDAG.inDeg_eq_card_inNbrs]
         using (Finset.sum_le_sum_of_subset (f := G.inDeg) hNv_sub).trans_eq hsum2
     by_contra hall
     push Not at hall
     have hbound := Finset.sum_le_sum fun u hu =>
-      Finset.sum_le_sum fun p hp => Nat.le_of_lt_succ (hall u hu p hp)
+      Finset.sum_le_sum fun q hq => Nat.le_of_lt_succ (hall u hu q hq)
     omega
   obtain ⟨c, hc_mem, b, hb_mem, hb_drop2⟩ := hex_cb
   have hbc_lt := G.edge_lt _ _ (TopoDAG.mem_inNbrs.mp hb_mem)
@@ -429,7 +430,7 @@ private theorem exists_chainTriple_of_drop_sum_ge_six {n size m : ℕ} (C : NotC
     ← Finset.add_sum_erase _ G.inDeg
       (Finset.mem_erase.mpr ⟨Fin.ne_of_val_ne (ne_of_lt hbc_lt),
         Finset.mem_erase.mpr ⟨Fin.ne_of_val_ne (by omega), Finset.mem_univ b⟩⟩)] at hsum2
-  have hother0 (u : Fin C.notCount) (huv : u ≠ v) (huc : u ≠ c) (hub : u ≠ b) :
+  have hother0 (u : Fin p.notCount) (huv : u ≠ v) (huc : u ≠ c) (hub : u ≠ b) :
       G.inDeg u = 0 := by
     have := Finset.single_le_sum (f := G.inDeg) (fun _ _ => Nat.zero_le _)
       (Finset.mem_erase.mpr
@@ -444,9 +445,9 @@ private theorem exists_chainTriple_of_drop_sum_ge_six {n size m : ℕ} (C : NotC
   have hdc_le3 : drop c ≤ 3 := by
     have hb1 : G.inDeg b = 1 := by omega
     have hdb_le2 : drop b ≤ 2 :=
-      (hdrop_rec b).trans (Nat.add_le_add_left ((hsum_zero (G.inNbrs b) fun p hp => by
-        have hpb := G.edge_lt _ _ (TopoDAG.mem_inNbrs.mp hp)
-        exact hother0 p (Fin.ne_of_val_ne (by omega)) (Fin.ne_of_val_ne (by omega))
+      (hdrop_rec b).trans (Nat.add_le_add_left ((hsum_zero (G.inNbrs b) fun q hq => by
+        have hqb := G.edge_lt _ _ (TopoDAG.mem_inNbrs.mp hq)
+        exact hother0 q (Fin.ne_of_val_ne (by omega)) (Fin.ne_of_val_ne (by omega))
           (Fin.ne_of_val_ne (by omega))).trans
         (by rw [← TopoDAG.inDeg_eq_card_inNbrs, hb1])) 1)
     have h := hdrop_rec c
@@ -470,234 +471,120 @@ private theorem exists_chainTriple_of_drop_sum_ge_six {n size m : ℕ} (C : NotC
   refine ⟨b, c, w, ?_, hb_eq, hother0 w (Finset.mem_erase.mp (hNv_sub hw_Nv)).1 hw_nc hw_nb⟩
   rw [Finset.insert_comm, ← hw_eq, Finset.insert_erase hbc_mem, Finset.insert_erase hc_mem]
 
-/-- **Unconditional `(6, 5)` joint-monotonicity ceiling.** Every circuit `C` (on
+/-- **Unconditional `(6, 5)` joint-monotonicity ceiling.** Every De Morgan program `p` (on
 any number of inputs and of arbitrary size) with at most `6` negation gates and at most `5` direct
-edges satisfies `1 + trChain C X ≤ 14` on every monotone chain `X`. -/
-theorem one_add_trChain_le_fourteen_of_six_five {n size m : ℕ} (C : NotCircuit n size)
-    (hnot : C.notCount ≤ 6) (hE : C.directNotDAG.edgeCount ≤ 5) (X : MonoChain n m) :
-    1 + C.trChain X ≤ 14 := by
-  by_cases hnot6 : C.notCount = 6
-  · rcases phiCap_le_fourteen_or_deg_three hnot6 C.directNotDAG hE with h14 | ⟨v, hsplit⟩
-    · exact le_trans (C.one_add_trChain_le_phiCap X) h14
-    · have hrest_flip : ∑ u ∈ Finset.univ.erase v, (C.minFlipSteps X u).card ≤ 7 :=
-        le_trans (Finset.sum_le_sum fun u _ => C.card_minFlipSteps_le_capAt X u)
+edges satisfies `1 + trChain p X ≤ 14` on every monotone chain `X`. -/
+theorem one_add_trChain_le_fourteen_of_six_five {n g m : ℕ} (p : Program Boolean.signature n g)
+    (hnot : p.notCount ≤ 6) (hE : (directNotDAG p).edgeCount ≤ 5) (X : MonoChain n m) :
+    1 + trChain p X ≤ 14 := by
+  by_cases hnot6 : p.notCount = 6
+  · rcases phiCap_le_fourteen_or_deg_three hnot6 (directNotDAG p) hE with h14 | ⟨v, hsplit⟩
+    · exact le_trans (one_add_trChain_le_phiCap p X) h14
+    · have hrest_flip : ∑ u ∈ Finset.univ.erase v, (minFlipSteps p X u).card ≤ 7 :=
+        le_trans (Finset.sum_le_sum fun u _ => card_minFlipSteps_le_capAt p X u)
           hsplit.sum_erase_capAt
-      suffices hv_flip : (C.minFlipSteps X v).card ≤ 6 by
-        have htr := C.trChain_le_sum_minFlipSteps X
-        have hsumv := Finset.add_sum_erase Finset.univ (fun i => (C.minFlipSteps X i).card)
+      suffices hv_flip : (minFlipSteps p X v).card ≤ 6 by
+        have htr := trChain_le_sum_minFlipSteps p X
+        have hsumv := Finset.add_sum_erase Finset.univ (fun i => (minFlipSteps p X i).card)
           (Finset.mem_univ v)
         omega
-      by_cases hdrop5 : ∑ u ∈ C.directNotDAG.inNbrs v, (C.dropSteps X u).card ≤ 5
-      · exact (C.card_minFlipSteps_le_dropSteps X v).trans
-          ((C.card_dropSteps_le_inNbrs X v).trans (by omega))
+      by_cases hdrop5 : ∑ u ∈ (directNotDAG p).inNbrs v, (dropSteps p X u).card ≤ 5
+      · exact (card_minFlipSteps_le_dropSteps p X v).trans
+          ((card_dropSteps_le_inNbrs p X v).trans (by omega))
       · obtain ⟨b, c, w, htriple⟩ :=
-          exists_chainTriple_of_drop_sum_ge_six C X hsplit (by omega)
-        exact card_minFlipSteps_le_six_of_chain C X htriple
-  · exact (C.one_add_trChain_le_phiCap X).trans
-      (phiCap_le_fourteen_of_le_five (by omega) C.directNotDAG hE)
+          exists_chainTriple_of_drop_sum_ge_six p X hsplit (by omega)
+        exact card_minFlipSteps_le_six_of_chain p X htriple
+  · exact (one_add_trChain_le_phiCap p X).trans
+      (phiCap_le_fourteen_of_le_five (by omega) (directNotDAG p) hE)
 
 /-- Corollary: `Δ = 2` saves `0` direct edges at `t₀ = 4` (`2 ^ 4 = 16`). -/
-theorem edgeCount_ge_choose_of_t0_four_delta_two {n size m : ℕ} (C : NotCircuit n size)
-    (hnot : C.notCount ≤ 6) (X : MonoChain n m) (hphi : 16 ≤ 1 + C.trChain X) :
-    Nat.choose 4 2 ≤ C.directNotDAG.edgeCount := by
+theorem edgeCount_ge_choose_of_t0_four_delta_two {n g m : ℕ} (p : Program Boolean.signature n g)
+    (hnot : p.notCount ≤ 6) (X : MonoChain n m) (hphi : 16 ≤ 1 + trChain p X) :
+    Nat.choose 4 2 ≤ (directNotDAG p).edgeCount := by
   by_contra hlt
   have hc : Nat.choose 4 2 = 6 := by decide
-  have h14 := one_add_trChain_le_fourteen_of_six_five C hnot (by omega) X
+  have h14 := one_add_trChain_le_fourteen_of_six_five p hnot (by omega) X
   omega
 
 /-! ### Explicit kernel-checked witnesses for `14 < 16 < 17 < 38` at `(6, 5)` -/
 
-/-- Explicit `13`-input, `6`-NOT, `5`-edge bottom-heavy circuit (`K_3` + `2`-LSB + `2` isolated
-`NOT`s) achieving `1 + trChain = 14` on `canonicalChain 13`. -/
-@[expose] def witnessSixFive : NotCircuit 13 40 where
-  gates k :=
-    match k.val, k.isLt with
-    | 0, _ => .input ⟨0, by decide⟩
-    | 1, _ => .input ⟨1, by decide⟩
-    | 2, _ => .input ⟨2, by decide⟩
-    | 3, _ => .input ⟨3, by decide⟩
-    | 4, _ => .input ⟨4, by decide⟩
-    | 5, _ => .input ⟨5, by decide⟩
-    | 6, _ => .input ⟨6, by decide⟩
-    | 7, _ => .input ⟨7, by decide⟩
-    | 8, _ => .input ⟨8, by decide⟩
-    | 9, _ => .input ⟨9, by decide⟩
-    | 10, _ => .input ⟨10, by decide⟩
-    | 11, _ => .input ⟨11, by decide⟩
-    | 12, _ => .input ⟨12, by decide⟩
-    | 13, _ => .not ⟨7, by decide⟩
-    | 14, _ => .and ⟨3, by decide⟩ ⟨13, by decide⟩
-    | 15, _ => .or ⟨14, by decide⟩ ⟨9, by decide⟩
-    | 16, _ => .not ⟨15, by decide⟩
-    | 17, _ => .and ⟨1, by decide⟩ ⟨13, by decide⟩
-    | 18, _ => .and ⟨17, by decide⟩ ⟨16, by decide⟩
-    | 19, _ => .and ⟨5, by decide⟩ ⟨13, by decide⟩
-    | 20, _ => .and ⟨8, by decide⟩ ⟨16, by decide⟩
-    | 21, _ => .or ⟨18, by decide⟩ ⟨19, by decide⟩
-    | 22, _ => .or ⟨21, by decide⟩ ⟨20, by decide⟩
-    | 23, _ => .or ⟨22, by decide⟩ ⟨10, by decide⟩
-    | 24, _ => .not ⟨23, by decide⟩
-    | 25, _ => .and ⟨0, by decide⟩ ⟨16, by decide⟩
-    | 26, _ => .and ⟨25, by decide⟩ ⟨24, by decide⟩
-    | 27, _ => .and ⟨2, by decide⟩ ⟨16, by decide⟩
-    | 28, _ => .and ⟨4, by decide⟩ ⟨24, by decide⟩
-    | 29, _ => .or ⟨26, by decide⟩ ⟨27, by decide⟩
-    | 30, _ => .or ⟨29, by decide⟩ ⟨28, by decide⟩
-    | 31, _ => .or ⟨30, by decide⟩ ⟨6, by decide⟩
-    | 32, _ => .not ⟨31, by decide⟩
-    | 33, _ => .not ⟨11, by decide⟩
-    | 34, _ => .not ⟨12, by decide⟩
-    | 35, _ => .or ⟨13, by decide⟩ ⟨16, by decide⟩
-    | 36, _ => .or ⟨35, by decide⟩ ⟨24, by decide⟩
-    | 37, _ => .or ⟨36, by decide⟩ ⟨32, by decide⟩
-    | 38, _ => .or ⟨37, by decide⟩ ⟨33, by decide⟩
-    | 39, _ => .or ⟨38, by decide⟩ ⟨34, by decide⟩
-    | _ + 40, hk => absurd hk (by omega)
-  outputs := [⟨39, by decide⟩]
+/-- Explicit `13`-input, `27`-gate, `6`-NOT, `5`-edge bottom-heavy canonical De Morgan program
+(`K_3` + `2`-LSB + `2` isolated `NOT`s) achieving `1 + trChain = 14` on `canonicalChain 13`. -/
+@[expose] def witnessSixFive : Program Boolean.signature 13 27 :=
+  (Program.empty : Program Boolean.signature 13 0)
+    |>.gate ⟨.not, ![.input 7]⟩
+    |>.gate ⟨.and, ![.input 3, .gate 0]⟩
+    |>.gate ⟨.or, ![.gate 1, .input 9]⟩
+    |>.gate ⟨.not, ![.gate 2]⟩
+    |>.gate ⟨.and, ![.input 1, .gate 0]⟩
+    |>.gate ⟨.and, ![.gate 4, .gate 3]⟩
+    |>.gate ⟨.and, ![.input 5, .gate 0]⟩
+    |>.gate ⟨.and, ![.input 8, .gate 3]⟩
+    |>.gate ⟨.or, ![.gate 5, .gate 6]⟩
+    |>.gate ⟨.or, ![.gate 8, .gate 7]⟩
+    |>.gate ⟨.or, ![.gate 9, .input 10]⟩
+    |>.gate ⟨.not, ![.gate 10]⟩
+    |>.gate ⟨.and, ![.input 0, .gate 3]⟩
+    |>.gate ⟨.and, ![.gate 12, .gate 11]⟩
+    |>.gate ⟨.and, ![.input 2, .gate 3]⟩
+    |>.gate ⟨.and, ![.input 4, .gate 11]⟩
+    |>.gate ⟨.or, ![.gate 13, .gate 14]⟩
+    |>.gate ⟨.or, ![.gate 16, .gate 15]⟩
+    |>.gate ⟨.or, ![.gate 17, .input 6]⟩
+    |>.gate ⟨.not, ![.gate 18]⟩
+    |>.gate ⟨.not, ![.input 11]⟩
+    |>.gate ⟨.not, ![.input 12]⟩
+    |>.gate ⟨.or, ![.gate 0, .gate 3]⟩
+    |>.gate ⟨.or, ![.gate 22, .gate 11]⟩
+    |>.gate ⟨.or, ![.gate 23, .gate 19]⟩
+    |>.gate ⟨.or, ![.gate 24, .gate 20]⟩
+    |>.gate ⟨.or, ![.gate 25, .gate 21]⟩
 
-/-- Generic bottom-up table builder over `0, ..., m - 1` (`m ≤ size`). -/
-private def gateTable {size : ℕ} (step : (m : ℕ) → m < size → List Bool → Bool) :
-    (m : ℕ) → m ≤ size → List Bool
-  | 0, _ => []
-  | m + 1, hm =>
-    let prev := gateTable step m (Nat.le_of_succ_le hm)
-    prev ++ [step m hm prev]
-
-private theorem gateTable_spec {size : ℕ} (step : (m : ℕ) → m < size → List Bool → Bool)
-    (target : Fin size → Bool)
-    (hstep : ∀ (m : ℕ) (hm : m < size) (prev : List Bool),
-      prev.length = m →
-      (∀ w : Fin m, prev.getD w.val false = target ⟨w.val, Nat.lt_trans w.isLt hm⟩) →
-      step m hm prev = target ⟨m, hm⟩) :
-    ∀ (m : ℕ) (hm : m ≤ size),
-      (gateTable step m hm).length = m ∧
-      ∀ (w : Fin m), (gateTable step m hm).getD w.val false =
-        target ⟨w.val, Nat.lt_of_lt_of_le w.isLt hm⟩
-  | 0, _ => ⟨rfl, fun w => Fin.elim0 w⟩
-  | m + 1, hm => by
-    obtain ⟨hlen, hget⟩ := gateTable_spec step target hstep m (Nat.le_of_succ_le hm)
-    refine ⟨by simp [gateTable, hlen], fun w => ?_⟩
-    by_cases hw : w.val < m
-    · have hlt : w.val < (gateTable step m (Nat.le_of_succ_le hm)).length := by omega
-      simpa only [gateTable, List.getD_append _ _ _ _ hlt] using hget ⟨w.val, hw⟩
-    · have hwm : w.val = m := by omega
-      have hfin : (⟨w.val, Nat.lt_of_lt_of_le w.isLt hm⟩ : Fin size) = ⟨m, hm⟩ := Fin.ext hwm
-      rw [hfin, hwm, gateTable, List.getD_append_right _ _ _ _ (le_of_eq hlen), hlen, Nat.sub_self]
-      exact hstep m hm _ hlen hget
-
-section FastEval
-
-variable {n size : ℕ} (C : NotCircuit n size)
-
-/-- Local bottom-up wire evaluator used only to kernel-check `witnessSixFive` without exposing
-`NotCircuit.evalWire`'s internal fuel helper. -/
-private def evalTable (x : Fin n → Bool) : (m : ℕ) → m ≤ size → List Bool :=
-  gateTable fun m hm prev =>
-    match C.gates ⟨m, hm⟩ with
-    | .input i => x i
-    | .const b => b
-    | .and a b => prev.getD a.val false && prev.getD b.val false
-    | .or a b => prev.getD a.val false || prev.getD b.val false
-    | .not a => !prev.getD a.val false
-
-private theorem evalTable_spec (x : Fin n → Bool) (m : ℕ) (hm : m ≤ size) :
-    (evalTable C x m hm).length = m ∧
-    ∀ (w : Fin m), (evalTable C x m hm).getD w.val false =
-      C.evalWire x ⟨w.val, Nat.lt_of_lt_of_le w.isLt hm⟩ :=
-  gateTable_spec _ (C.evalWire x) (fun m hm prev _ hget => by
-    rw [NotCircuit.evalWire_eq_match]
-    cases C.gates ⟨m, hm⟩ with
-    | input _ | const _ => rfl
-    | and a b | or a b =>
-      dsimp only
-      rw [hget a, hget b]
-    | not a =>
-      dsimp only
-      rw [hget a]) m hm
-
-/-- Local bottom-up monotone-reachability evaluator for `witnessSixFive_edgeCount`. -/
-private def reachTable (p : Fin C.notCount) : (m : ℕ) → m ≤ size → List Bool :=
-  gateTable fun m hm prev =>
-    match C.gates ⟨m, hm⟩ with
-    | .input _ | .const _ => false
-    | .and a b | .or a b => prev.getD a.val false || prev.getD b.val false
-    | .not _ => decide (C.notGate p = ⟨m, hm⟩)
-
-private theorem reachTable_spec (p : Fin C.notCount) (m : ℕ) (hm : m ≤ size) :
-    (reachTable C p m hm).length = m ∧
-    ∀ (w : Fin m), (reachTable C p m hm).getD w.val false =
-      C.reachMonBool ⟨w.val, Nat.lt_of_lt_of_le w.isLt hm⟩ p :=
-  gateTable_spec _ (fun w => C.reachMonBool w p) (fun m hm prev _ hget => by
-    rw [NotCircuit.reachMonBool_eq_match]
-    cases C.gates ⟨m, hm⟩ with
-    | input _ | const _ | not _ => rfl
-    | and a b | or a b =>
-      dsimp only
-      rw [hget a, hget b]) m hm
-
-private def directEdgeFast (j i : Fin C.notCount) : Bool :=
-  match C.gates (C.notGate i) with
-  | .not a => (reachTable C j size le_rfl).getD a.val false
-  | _ => false
-
-private theorem directEdgeFast_eq (j i : Fin C.notCount) :
-    directEdgeFast C j i = C.directNotDAG.edge j i := by
-  unfold directEdgeFast NotCircuit.directNotDAG
-  dsimp only
-  cases C.gates (C.notGate i) with
-  | input _ | const _ | and _ _ | or _ _ => rfl
-  | not a =>
-    exact (reachTable_spec C j size le_rfl).2 ⟨a.val, Nat.lt_trans a.isLt (C.notGate i).isLt⟩
-
-/-- Computable step transition count along `canonicalChain n` for fast kernel checking. -/
-private def trCanonicalList : ℕ :=
+/-- Computable step transition count along `canonicalChain n` using `Program.evalVector`. -/
+private def trCanonicalList {n g : ℕ} (p : Program Boolean.signature n g) : ℕ :=
   ((List.finRange n).map fun r : Fin n =>
-    let t0 := evalTable C ((canonicalChain n).pts r.castSucc) size le_rfl
-    let t1 := evalTable C ((canonicalChain n).pts r.succ) size le_rfl
-    if (List.finRange C.notCount).any (fun p =>
-      t0.getD (C.notGate p).val false != t1.getD (C.notGate p).val false) then 1 else 0).sum
+    let v0 := p.evalVector Boolean.interpretation ((canonicalChain n).pts r.castSucc)
+    let v1 := p.evalVector Boolean.interpretation ((canonicalChain n).pts r.succ)
+    if p.notList.any (fun k => v0[k] != v1[k]) then 1 else 0).sum
 
-private theorem trCanonicalList_eq_trChain :
-    trCanonicalList C = C.trChain (canonicalChain n).toMonoChain := by
+private theorem trCanonicalList_eq_trChain {n g : ℕ} (p : Program Boolean.signature n g) :
+    trCanonicalList p = trChain p (canonicalChain n).toMonoChain := by
   unfold trCanonicalList
-  have hrew : ∀ (r : Fin n) (p : Fin C.notCount),
-      ((evalTable C ((canonicalChain n).pts r.castSucc) size le_rfl).getD (C.notGate p).val false !=
-        (evalTable C ((canonicalChain n).pts r.succ) size le_rfl).getD (C.notGate p).val false) =
-      (C.evalNot ((canonicalChain n).pts r.castSucc) p !=
-        C.evalNot ((canonicalChain n).pts r.succ) p) := fun r p => by
-    rw [(evalTable_spec C _ size le_rfl).2 (C.notGate p),
-      (evalTable_spec C _ size le_rfl).2 (C.notGate p)]
-    rfl
-  have hiff : ∀ r : Fin n, (List.finRange C.notCount).any (fun p =>
-      C.evalNot ((canonicalChain n).pts r.castSucc) p !=
-        C.evalNot ((canonicalChain n).pts r.succ) p) = true ↔
-      C.nu ((canonicalChain n).pts r.castSucc) ≠ C.nu ((canonicalChain n).pts r.succ) := by
+  have hiff : ∀ r : Fin n,
+      p.notList.any (fun k =>
+        (p.evalVector Boolean.interpretation ((canonicalChain n).pts r.castSucc))[k] !=
+          (p.evalVector Boolean.interpretation ((canonicalChain n).pts r.succ))[k]) = true ↔
+      nu p ((canonicalChain n).pts r.castSucc) ≠ nu p ((canonicalChain n).pts r.succ) := by
     intro r
-    simp only [List.any_eq_true, List.mem_finRange, true_and, bne_iff_ne]
-    exact ⟨fun ⟨p, hp⟩ heq => hp (congrFun heq p), fun hne => by
+    simp only [List.any_eq_true, bne_iff_ne]
+    constructor
+    · rintro ⟨k, hk, hne⟩ heq
+      obtain ⟨i, rfl⟩ := p.exists_notGate_of_op_eq_not ((p.mem_notList_iff k).mp hk)
+      exact hne (congrFun heq i)
+    · intro hne
       by_contra hall
       push Not at hall
-      exact hne (funext hall)⟩
-  simp only [hrew]
-  rw [NotCircuit.trChain_eq, Finset.card_filter, Fin.sum_univ_def]
+      exact hne (funext fun i => hall (p.notGate i) (List.getElem_mem _))
+  rw [trChain_eq, Finset.card_filter, Fin.sum_univ_def]
   change ((List.finRange n).map _).sum = ((List.finRange n).map _).sum
   congr 1
   refine List.map_congr_left fun r _ => ?_
-  by_cases h : C.nu ((canonicalChain n).pts r.castSucc) ≠ C.nu ((canonicalChain n).pts r.succ)
-  · simp [h, (hiff r).mpr h]
-  · simp [h, Bool.eq_false_iff.mpr fun ht => h ((hiff r).mp ht)]
-
-end FastEval
+  change (if p.notList.any (fun k =>
+      (p.evalVector Boolean.interpretation ((canonicalChain n).pts r.castSucc))[k] !=
+        (p.evalVector Boolean.interpretation ((canonicalChain n).pts r.succ))[k]) = true
+    then 1 else 0) = _
+  split_ifs with h1 h2 h2
+  · rfl
+  · exact absurd ((hiff r).mp h1) h2
+  · exact absurd ((hiff r).mpr h2) h1
+  · rfl
 
 theorem witnessSixFive_notCount : witnessSixFive.notCount = 6 := by decide
 
-theorem witnessSixFive_edgeCount : witnessSixFive.directNotDAG.edgeCount = 5 := by
-  unfold TopoDAG.edgeCount TopoDAG.inDeg
-  simp only [← directEdgeFast_eq]
-  decide
+theorem witnessSixFive_edgeCount : (directNotDAG witnessSixFive).edgeCount = 5 := by decide
 
 theorem witnessSixFive_phi :
-    1 + witnessSixFive.trChain (canonicalChain 13).toMonoChain = 14 := by
+    1 + trChain witnessSixFive (canonicalChain 13).toMonoChain = 14 := by
   rw [← trCanonicalList_eq_trChain]
   decide
 
@@ -785,7 +672,7 @@ private theorem phiDegStar_six_five : phiDegStar 6 5 = 38 := by
 
 /-- **Exact 4-level strict separation at `(t, E) = (6, 5)`: `14 < 16 < 17 < 38`.** -/
 theorem four_level_separation_six_five :
-    (1 + witnessSixFive.trChain (canonicalChain 13).toMonoChain = 14) ∧
+    (1 + trChain witnessSixFive (canonicalChain 13).toMonoChain = 14) ∧
     (grayCodeDAG.phiCap = 16) ∧
     (phi1DStar 6 5 = 17) ∧
     (phiDegStar 6 5 = 38) ∧

@@ -17,12 +17,10 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Choose.Basic
+import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Finset.Order
 import Mathlib.Data.Finset.Sort
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -31,8 +29,9 @@ import Mathlib.Tactic.Ring
 
 This module defines topologically ordered directed acyclic graphs (`TopoDAG`), the coupled
 ancestor-upset saturation capacity `TopoDAG.phiCap`, the degree-only extremal bound `phiDegStar`,
-and fan-in-2 `{∧, ∨}`, fan-in-1 `{¬}` Boolean circuits (`NotCircuit`) together with their direct
-monotone-only negation-dependency DAG (`NotCircuit.directNotDAG`).
+and the direct monotone-only negation-dependency DAG (`directNotDAG`) for canonical De Morgan
+programs (`Cslib.Circuits.Program Boolean.signature n g`) and circuits
+(`Cslib.Circuits.Circuit Boolean.signature n m`).
 
 ## Main definitions
 
@@ -51,10 +50,8 @@ monotone-only negation-dependency DAG (`NotCircuit.directNotDAG`).
 * `Cslib.Circuits.Boolean.KtTournament.TopoDAG.phiDeg`: degree-only upset bound `1 + ∑ 2 ^ dᵢ`.
 * `Cslib.Circuits.Boolean.KtTournament.phiDegStar`: exact greedy top-heavy maximum of
   `1 + ∑ 2 ^ dᵢ`.
-* `Cslib.Circuits.Boolean.KtTournament.Gate`, `Cslib.Circuits.Boolean.KtTournament.NotCircuit`:
-  topologically indexed fan-in-2 `{∧, ∨}`, fan-in-1 `{¬}` Boolean circuits.
-* `Cslib.Circuits.Boolean.KtTournament.NotCircuit.directNotDAG`: direct monotone-only
-  negation-dependency DAG `G_dir(C)`.
+* `Cslib.Circuits.Boolean.KtTournament.directNotDAG`: direct monotone-only negation-dependency DAG
+  `G_dir(p)` of a canonical De Morgan program `p : Program Boolean.signature n g`.
 * `Cslib.Circuits.Boolean.KtTournament.MonoChain`,
   `Cslib.Circuits.Boolean.KtTournament.StrictMonoChain`: monotone and strictly increasing chains
   in the Boolean hypercube `{0, 1} ^ n`.
@@ -70,18 +67,14 @@ monotone-only negation-dependency DAG (`NotCircuit.directNotDAG`).
 * `Cslib.Circuits.Boolean.KtTournament.sum_two_pow_le_phiDegStar`: exact upper bound for degree
   sequences.
 * `Cslib.Circuits.Boolean.KtTournament.exists_degSeq_phiDegStar`: exact attainment of `phiDegStar`.
-* `Cslib.Circuits.Boolean.KtTournament.NotCircuit.one_add_trChain_le_phiCap`: universal circuit
-  transition upper bound `1 + trChain C X ≤ phiCap (directNotDAG C)`.
-* `Cslib.Circuits.Boolean.KtTournament.NotCircuit.card_dropSteps_le_inNbrs`: direct-predecessor
-  drop bound for `1 → 0` transitions of each negation gate.
-* `Cslib.Circuits.Boolean.KtTournament.NotCircuit.directNotDAG_eq_completeDAG_of_decrease`: any
-  `t`-NOT circuit (`t ≥ 2`) computing a single-output function with decrease `≥ 3 * 2 ^ (t - 2)`
-  forces `directNotDAG C = completeDAG t`.
-* `Cslib.Circuits.Boolean.KtTournament.NotCircuit.ofCircuit`,
-  `Cslib.Circuits.Boolean.KtTournament.NotCircuit.toCircuit`,
-  `Cslib.Circuits.Boolean.KtTournament.circuit_directNotDAG_eq_completeDAG_of_decrease`: exact
-  semantics-, gate-count-, monotone-gate-count-, and `NOT`-count-preserving bidirectional bridge
-  with canonical `Cslib.Circuits.Circuit Boolean.signature`, lifting single-output `K_t` necessity.
+* `Cslib.Circuits.Boolean.KtTournament.one_add_trChain_le_phiCap`: universal circuit transition
+  upper bound `1 + trChain p X ≤ (directNotDAG p).phiCap`.
+* `Cslib.Circuits.Boolean.KtTournament.card_dropSteps_le_inNbrs`: direct-predecessor drop bound
+  for `1 → 0` transitions of each negation gate.
+* `Cslib.Circuits.Boolean.KtTournament.directNotDAG_eq_completeDAG_of_decrease`,
+  `Cslib.Circuits.Boolean.KtTournament.circuit_directNotDAG_eq_completeDAG_of_decrease`: any
+  `t`-NOT canonical De Morgan program or circuit (`t ≥ 2`) computing a single-output function with
+  decrease `≥ 3 * 2 ^ (t - 2)` forces `directNotDAG p = completeDAG t`.
 
 ## References
 
@@ -1553,28 +1546,7 @@ theorem TopoDAG.phiDeg_le_phiDegStar {t : ℕ} (G : TopoDAG t) :
   rw [phiDeg_eq_one_add_sum, edgeCount_eq_sum_inDeg]
   exact sum_two_pow_le_phiDegStar G.inDeg G.inDeg_le
 
-/-! ### Fan-in-2 `{∧, ∨}`, fan-in-1 `{¬}` Boolean circuits -/
-
-/-- Gate operation at topological index `k` in an `n`-input Boolean circuit. -/
-inductive Gate (n k : ℕ) where
-  /-- Primary input wire `xᵢ`. -/
-  | input (i : Fin n)
-  /-- Constant Boolean value. -/
-  | const (b : Bool)
-  /-- Binary conjunction of earlier wires. -/
-  | and (a b : Fin k)
-  /-- Binary disjunction of earlier wires. -/
-  | or (a b : Fin k)
-  /-- Unary negation of an earlier wire. -/
-  | not (a : Fin k)
-  deriving DecidableEq
-
-/-- A topologically indexed fan-in-2 `{∧, ∨}`, fan-in-1 `{¬}` circuit DAG on `n` Boolean inputs. -/
-structure NotCircuit (n size : ℕ) where
-  /-- Gate specification at each topological index `k : Fin size`. -/
-  gates : (k : Fin size) → Gate n k.val
-  /-- List of designated output wire indices. -/
-  outputs : List (Fin size)
+/-! ### Monotone chains and negation-dependency DAGs of canonical De Morgan programs -/
 
 /-- A monotone chain `x₀ ≤ x₁ ≤ ⋯ ≤ xₘ` in `{0, 1} ^ n`. -/
 structure MonoChain (n m : ℕ) where
@@ -1625,262 +1597,178 @@ theorem MonoChain.mono_le {n m : ℕ} (X : MonoChain n m) {a b : Fin (m + 1)} (h
       rw [hsucc] at h2
       exact le_trans h1 h2
 
-namespace NotCircuit
+variable {n g : ℕ}
 
-variable {n size : ℕ}
-
-/-- Structural-fuel evaluation of gate `w` on input `x`. -/
-private def evalWireFuel (C : NotCircuit n size) (x : Fin n → Bool) : ℕ → Fin size → Bool
-  | 0, w =>
-    match C.gates w with
-    | .input i => x i
-    | .const b => b
-    | _ => false
-  | fuel + 1, w =>
-    match C.gates w with
-    | .input i => x i
-    | .const b => b
-    | .and a b =>
-      evalWireFuel C x fuel ⟨a.val, Nat.lt_trans a.isLt w.isLt⟩ &&
-        evalWireFuel C x fuel ⟨b.val, Nat.lt_trans b.isLt w.isLt⟩
-    | .or a b =>
-      evalWireFuel C x fuel ⟨a.val, Nat.lt_trans a.isLt w.isLt⟩ ||
-        evalWireFuel C x fuel ⟨b.val, Nat.lt_trans b.isLt w.isLt⟩
-    | .not a => !evalWireFuel C x fuel ⟨a.val, Nat.lt_trans a.isLt w.isLt⟩
-
-private theorem evalWireFuel_eq_of_ge (C : NotCircuit n size) (x : Fin n → Bool) :
-    ∀ (f₁ f₂ : ℕ) (w : Fin size), w.val ≤ f₁ → w.val ≤ f₂ →
-      evalWireFuel C x f₁ w = evalWireFuel C x f₂ w
-  | 0, 0, _, _, _ => rfl
-  | 0, _ + 1, w, h1, _ => by
-    cases hg : C.gates w with
-    | input _ | const _ => simp only [evalWireFuel, hg]
-    | and a _ | or a _ | not a => exact absurd a.isLt (by omega)
-  | _ + 1, 0, w, _, h2 => by
-    cases hg : C.gates w with
-    | input _ | const _ => simp only [evalWireFuel, hg]
-    | and a _ | or a _ | not a => exact absurd a.isLt (by omega)
-  | f₁ + 1, f₂ + 1, w, h1, h2 => by
-    simp only [evalWireFuel]
-    cases C.gates w with
-    | input _ | const _ => rfl
-    | and a b | or a b =>
-      dsimp only
-      rw [evalWireFuel_eq_of_ge C x f₁ f₂ ⟨a.val, Nat.lt_trans a.isLt w.isLt⟩
-          (Nat.le_of_lt_succ (Nat.lt_of_lt_of_le a.isLt h1))
-          (Nat.le_of_lt_succ (Nat.lt_of_lt_of_le a.isLt h2)),
-        evalWireFuel_eq_of_ge C x f₁ f₂ ⟨b.val, Nat.lt_trans b.isLt w.isLt⟩
-          (Nat.le_of_lt_succ (Nat.lt_of_lt_of_le b.isLt h1))
-          (Nat.le_of_lt_succ (Nat.lt_of_lt_of_le b.isLt h2))]
-    | not a =>
-      dsimp only
-      rw [evalWireFuel_eq_of_ge C x f₁ f₂ ⟨a.val, Nat.lt_trans a.isLt w.isLt⟩
-        (Nat.le_of_lt_succ (Nat.lt_of_lt_of_le a.isLt h1))
-        (Nat.le_of_lt_succ (Nat.lt_of_lt_of_le a.isLt h2))]
-
-/-- Evaluate wire `w` of circuit `C` on input `x`. -/
-def evalWire (C : NotCircuit n size) (x : Fin n → Bool) (w : Fin size) : Bool :=
-  evalWireFuel C x w.val w
-
-theorem evalWire_eq_match (C : NotCircuit n size) (x : Fin n → Bool) (w : Fin size) :
-    C.evalWire x w =
-      match C.gates w with
-      | .input i => x i
-      | .const b => b
-      | .and a b => C.evalWire x ⟨a.val, Nat.lt_trans a.isLt w.isLt⟩ &&
-          C.evalWire x ⟨b.val, Nat.lt_trans b.isLt w.isLt⟩
-      | .or a b => C.evalWire x ⟨a.val, Nat.lt_trans a.isLt w.isLt⟩ ||
-          C.evalWire x ⟨b.val, Nat.lt_trans b.isLt w.isLt⟩
-      | .not a => !C.evalWire x ⟨a.val, Nat.lt_trans a.isLt w.isLt⟩ := by
-  unfold evalWire
-  rw [evalWireFuel_eq_of_ge C x w.val (w.val + 1) w le_rfl (Nat.le_succ _)]
-  simp only [evalWireFuel]
-  cases C.gates w with
-  | input _ | const _ => rfl
-  | and a b | or a b =>
-    dsimp only
-    rw [evalWireFuel_eq_of_ge C x w.val a.val ⟨a.val,
-        Nat.lt_trans a.isLt w.isLt⟩ (Nat.le_of_lt a.isLt) le_rfl,
-      evalWireFuel_eq_of_ge C x w.val b.val ⟨b.val,
-          Nat.lt_trans b.isLt w.isLt⟩ (Nat.le_of_lt b.isLt) le_rfl]
-  | not a =>
-    dsimp only
-    rw [evalWireFuel_eq_of_ge C x w.val a.val ⟨a.val,
-        Nat.lt_trans a.isLt w.isLt⟩ (Nat.le_of_lt a.isLt) le_rfl]
-
-/-- Evaluate all designated outputs of `C` on input `x`. -/
-@[expose] def evalOutputs (C : NotCircuit n size) (x : Fin n → Bool) : List Bool :=
-  C.outputs.map (C.evalWire x)
-
-/-- Whether gate `w` is a negation gate. -/
-@[expose] def isNotGate (C : NotCircuit n size) (w : Fin size) : Bool :=
-  match C.gates w with
-  | .not _ => true
-  | _ => false
-
-/-- Whether gate `w` is a binary monotone (`and` or `or`) gate. -/
-@[expose] def isMonGate (C : NotCircuit n size) (w : Fin size) : Bool :=
-  match C.gates w with
-  | .and _ _ | .or _ _ => true
-  | _ => false
-
-/-- Strictly increasing list of negation-gate wire indices in `C`. -/
-@[expose] def notList (C : NotCircuit n size) : List (Fin size) :=
-  (List.finRange size).filter (fun w => C.isNotGate w)
-
-/-- Number of negation gates in `C`. -/
-@[expose] def notCount (C : NotCircuit n size) : ℕ :=
-  C.notList.length
-
-/-- Number of binary monotone (`and` / `or`) gates in `C`. -/
-@[expose] def monCount (C : NotCircuit n size) : ℕ :=
-  ((List.finRange size).filter (fun w => C.isMonGate w)).length
-
-/-- Wire index of the `p`-th negation gate in topological order. -/
-@[expose] def notGate (C : NotCircuit n size) (p : Fin C.notCount) : Fin size :=
-  C.notList.get p
-
-theorem notList_pairwise_lt (C : NotCircuit n size) :
-    C.notList.Pairwise (fun a b => a.val < b.val) := by
-  refine List.Pairwise.filter _ ?_
-  exact List.pairwise_iff_getElem.mpr fun i j hi hj hij => by
-    simp only [List.getElem_finRange]
-    exact hij
-
-theorem notGate_strictMono (C : NotCircuit n size) {p q : Fin C.notCount} (hpq : p.val < q.val) :
-    (C.notGate p).val < (C.notGate q).val := by
-  have hp : C.notGate p = C.notList[p.val]'p.isLt := List.get_eq_getElem
-  have hq : C.notGate q = C.notList[q.val]'q.isLt := List.get_eq_getElem
-  rw [hp, hq]
-  exact (List.pairwise_iff_getElem.mp C.notList_pairwise_lt) p.val q.val p.isLt q.isLt hpq
-
-theorem notGate_inj (C : NotCircuit n size) {p q : Fin C.notCount} (h : C.notGate p = C.notGate q) :
-    p = q := by
-  by_contra hne
-  rcases lt_or_gt_of_ne (fun hv => hne (Fin.ext hv)) with hlt | hgt
-  · exact lt_irrefl _ (h ▸ C.notGate_strictMono hlt)
-  · exact lt_irrefl _ (h ▸ C.notGate_strictMono hgt)
-
-theorem isNotGate_notGate (C : NotCircuit n size) (p : Fin C.notCount) :
-    C.isNotGate (C.notGate p) = true := by
-  have hmem : C.notGate p ∈ C.notList := List.get_mem _ _
-  exact (List.mem_filter.mp hmem).2
-
-theorem exists_notGate_of_isNotGate (C : NotCircuit n size) {w : Fin size}
-    (h : C.isNotGate w = true) : ∃ p : Fin C.notCount, C.notGate p = w := by
-  have hmem : w ∈ C.notList := List.mem_filter.mpr ⟨List.mem_finRange w, h⟩
-  obtain ⟨p, hp⟩ := List.mem_iff_get.mp hmem
-  exact ⟨p, hp⟩
-
-/-- Value of the `p`-th negation gate of `C` on input `x`. -/
-@[expose] def evalNot (C : NotCircuit n size) (x : Fin n → Bool) (p : Fin C.notCount) : Bool :=
-  C.evalWire x (C.notGate p)
+/-- Value of the `i`-th negation gate of `p` on input `x`. -/
+@[expose] def evalNot (p : Program Boolean.signature n g) (x : BitString n)
+    (i : Fin p.notCount) : Bool :=
+  p.eval Boolean.interpretation x (p.notGate i)
 
 /-- Negation-gate output profile `ν(x) ∈ {0, 1} ^ t`. -/
-@[expose] def nu (C : NotCircuit n size) (x : Fin n → Bool) : Fin C.notCount → Bool :=
-  C.evalNot x
+@[expose] def nu (p : Program Boolean.signature n g) (x : BitString n) : Fin p.notCount → Bool :=
+  evalNot p x
 
-/-- Structural-fuel helper deciding whether negation gate `p` reaches wire `w` via a
-monotone-only path (including the zero-length path when `w = notGate p`). -/
-private def reachMonFuel (C : NotCircuit n size) (p : Fin C.notCount) : ℕ → Fin size → Bool
-  | 0, w =>
-    match C.gates w with
-    | .not _ => decide (C.notGate p = w)
-    | _ => false
-  | fuel + 1, w =>
-    match C.gates w with
-    | .input _ | .const _ => false
-    | .and a b | .or a b =>
-      reachMonFuel C p fuel ⟨a.val, Nat.lt_trans a.isLt w.isLt⟩ ||
-        reachMonFuel C p fuel ⟨b.val, Nat.lt_trans b.isLt w.isLt⟩
-    | .not _ => decide (C.notGate p = w)
+/-- Single-pass bottom-up pass for `(p, target)`: returns `(wireReach, notArgReach)` where
+`wireReach : Vector Bool g` records monotone reachability from gate `target` to every gate of `p`,
+and `notArgReach : List Bool` records monotone reachability from `target` to the input wire of
+each `.not` gate of `p` in topological order. -/
+@[expose] def reachMonPass {n : ℕ} :
+    {g : ℕ} → Program Boolean.signature n g → ℕ → Vector Bool g × List Bool
+  | _, .empty, _ => (#v[], [])
+  | g + 1, .gate p line, target =>
+    let res := reachMonPass p target
+    let prior := res.1
+    let wireVal : Wire n g → Bool := Wire.elim (fun _ => false) (fun j => prior[j])
+    match line.op, line.wires with
+    | .const _, _ => (prior.push false, res.2)
+    | .not, ws => (prior.push (decide (g = target)), res.2 ++ [wireVal (ws 0)])
+    | .and, ws => (prior.push (wireVal (ws 0) || wireVal (ws 1)), res.2)
+    | .or, ws => (prior.push (wireVal (ws 0) || wireVal (ws 1)), res.2)
 
-private theorem reachMonFuel_eq_of_ge (C : NotCircuit n size) (p : Fin C.notCount) :
-    ∀ (f₁ f₂ : ℕ) (w : Fin size), w.val ≤ f₁ → w.val ≤ f₂ →
-      reachMonFuel C p f₁ w = reachMonFuel C p f₂ w
-  | 0, 0, _, _, _ => rfl
-  | 0, _ + 1, w, h1, _ => by
-    cases hg : C.gates w with
-    | input _ | const _ | not _ => simp only [reachMonFuel, hg]
-    | and a _ | or a _ => exact absurd a.isLt (by omega)
-  | _ + 1, 0, w, _, h2 => by
-    cases hg : C.gates w with
-    | input _ | const _ | not _ => simp only [reachMonFuel, hg]
-    | and a _ | or a _ => exact absurd a.isLt (by omega)
-  | f₁ + 1, f₂ + 1, w, h1, h2 => by
-    simp only [reachMonFuel]
-    cases C.gates w with
-    | input _ | const _ | not _ => rfl
-    | and a b | or a b =>
-      dsimp only
-      rw [reachMonFuel_eq_of_ge C p f₁ f₂ ⟨a.val, Nat.lt_trans a.isLt w.isLt⟩
-          (Nat.le_of_lt_succ (Nat.lt_of_lt_of_le a.isLt h1))
-          (Nat.le_of_lt_succ (Nat.lt_of_lt_of_le a.isLt h2)),
-        reachMonFuel_eq_of_ge C p f₁ f₂ ⟨b.val, Nat.lt_trans b.isLt w.isLt⟩
-          (Nat.le_of_lt_succ (Nat.lt_of_lt_of_le b.isLt h1))
-          (Nat.le_of_lt_succ (Nat.lt_of_lt_of_le b.isLt h2))]
+/-- Length of the `.not`-argument reachability list returned by `reachMonPass` equals `p.notCount`.
+-/
+@[simp, scoped grind =] theorem length_reachMonPass_snd (p : Program Boolean.signature n g)
+    (target : ℕ) : (reachMonPass p target).2.length = p.notCount := by
+  induction p with
+  | empty => rfl
+  | gate p line ih =>
+    rcases line with ⟨op, ws⟩
+    cases op <;> simp [reachMonPass, ih]
 
-/-- Whether negation gate `p` reaches wire `w` along a monotone-only path. -/
-def reachMonBool (C : NotCircuit n size) (w : Fin size) (p : Fin C.notCount) : Bool :=
-  reachMonFuel C p w.val w
+/-- Whether gate index `target` reaches wire `w` of `p` along a monotone-only path. -/
+private def reachMonWire (p : Program Boolean.signature n g) (target : ℕ) : Wire n g → Bool :=
+  Wire.elim (fun _ => false) (fun k => (reachMonPass p target).1[k])
 
-theorem reachMonBool_eq_match (C : NotCircuit n size) (w : Fin size) (p : Fin C.notCount) :
-    C.reachMonBool w p =
-      match C.gates w with
-      | .input _ | .const _ => false
-      | .and a b | .or a b =>
-        C.reachMonBool ⟨a.val, Nat.lt_trans a.isLt w.isLt⟩ p ||
-          C.reachMonBool ⟨b.val, Nat.lt_trans b.isLt w.isLt⟩ p
-      | .not _ => decide (C.notGate p = w) := by
-  unfold reachMonBool
-  rw [reachMonFuel_eq_of_ge C p w.val (w.val + 1) w le_rfl (Nat.le_succ _)]
-  simp only [reachMonFuel]
-  cases C.gates w with
-  | input _ | const _ | not _ => rfl
-  | and a b | or a b =>
-    dsimp only
-    rw [reachMonFuel_eq_of_ge C p w.val a.val ⟨a.val,
-        Nat.lt_trans a.isLt w.isLt⟩ (Nat.le_of_lt a.isLt) le_rfl,
-      reachMonFuel_eq_of_ge C p w.val b.val ⟨b.val,
-          Nat.lt_trans b.isLt w.isLt⟩ (Nat.le_of_lt b.isLt) le_rfl]
+/-- No negation gate reaches a primary input wire along a monotone-only path. -/
+@[local simp] private theorem reachMonWire_input (p : Program Boolean.signature n g)
+    (target : ℕ) (i : Fin n) : reachMonWire p target (.input i) = false := rfl
 
-theorem reachMonBool_le (C : NotCircuit n size) {w : Fin size} {p : Fin C.notCount} :
-    C.reachMonBool w p = true → (C.notGate p).val ≤ w.val := by
-  induction hk : w.val using Nat.strong_induction_on generalizing w with
-  | _ k ih =>
-    subst hk
-    intro h
-    rw [reachMonBool_eq_match] at h
-    cases hg : C.gates w with
-    | input _ | const _ => simp only [hg, Bool.false_eq_true] at h
-    | and a b | or a b =>
-      simp only [hg, Bool.or_eq_true] at h
-      rcases h with ha | hb
-      · exact le_trans (ih a.val a.isLt (w := ⟨a.val,
-          Nat.lt_trans a.isLt w.isLt⟩) rfl ha) (Nat.le_of_lt a.isLt)
-      · exact le_trans (ih b.val b.isLt (w := ⟨b.val,
-          Nat.lt_trans b.isLt w.isLt⟩) rfl hb) (Nat.le_of_lt b.isLt)
-    | not a =>
-      simp only [hg, decide_eq_true_eq] at h
-      rw [h]
+/-- Appending a gate preserves monotone reachability on all prior wires. -/
+@[local simp] private theorem reachMonWire_gate_castSucc (p : Program Boolean.signature n g)
+    (line : Line Boolean.signature n g) (target : ℕ) (w : Wire n g) :
+    reachMonWire (p.gate line) target w.castSucc = reachMonWire p target w := by
+  cases w with
+  | input _ => rfl
+  | gate j =>
+    rcases line with ⟨op, ws⟩
+    cases op <;> simp [reachMonWire, reachMonPass]
 
-/-- Direct monotone-only negation-dependency DAG `G_dir(C)`. -/
-@[expose] def directNotDAG (C : NotCircuit n size) : TopoDAG C.notCount where
+/-- Monotone reachability at the newly appended last gate. -/
+@[local simp] private theorem reachMonWire_gate_last (p : Program Boolean.signature n g)
+    (line : Line Boolean.signature n g) (target : ℕ) :
+    reachMonWire (p.gate line) target (.gate (Fin.last g)) =
+      match line.op, line.wires with
+      | .const _, _ => false
+      | .not, _ => decide (g = target)
+      | .and, ws => reachMonWire p target (ws 0) || reachMonWire p target (ws 1)
+      | .or, ws => reachMonWire p target (ws 0) || reachMonWire p target (ws 1) := by
+  rcases line with ⟨op, ws⟩
+  cases op <;> simp [reachMonWire, reachMonPass]
+
+/-- If gate `target` reaches gate `k` along a monotone-only path, then `target ≤ k`. -/
+private theorem reachMonWire_le (p : Program Boolean.signature n g) {target : ℕ} {k : Fin g} :
+    reachMonWire p target (.gate k) = true → target ≤ k.val := by
+  induction p with
+  | empty => exact Fin.elim0 k
+  | @gate g p line ih =>
+    refine Fin.lastCases ?_ (fun k' => ?_) k
+    · rcases line with ⟨op, ws⟩
+      cases op with
+      | const _ => simp
+      | not => simp only [reachMonWire_gate_last, decide_eq_true_eq, Fin.val_last]; omega
+      | and | or =>
+        simp only [reachMonWire_gate_last, Bool.or_eq_true, Fin.val_last]
+        rintro (h | h)
+        · cases hw : ws 0 with
+          | input _ => simp [hw] at h
+          | gate j => rw [hw] at h; exact le_trans (ih h) (Nat.le_of_lt j.isLt)
+        · cases hw : ws 1 with
+          | input _ => simp [hw] at h
+          | gate j => rw [hw] at h; exact le_trans (ih h) (Nat.le_of_lt j.isLt)
+    · intro h
+      have h' : reachMonWire p target (.gate k') = true := by
+        simpa only [← Wire.castSucc_gate, reachMonWire_gate_castSucc] using h
+      exact ih h'
+
+private theorem mapWires_castSucc_eq_not {n g : ℕ} {l : Line Boolean.signature n g}
+    {ws : Fin 1 → Wire n (g + 1)} (hl : l.mapWires Wire.Renaming.castSucc = ⟨.not, ws⟩) :
+    ∃ ws₀ : Fin 1 → Wire n g, l = ⟨.not, ws₀⟩ ∧ ws 0 = (ws₀ 0).castSucc := by
+  rcases l with ⟨op₀, ws₀⟩
+  have hop₀ : op₀ = .not := by simpa [Line.mapWires] using congrArg Line.op hl
+  subst hop₀
+  refine ⟨ws₀, rfl, ?_⟩
+  have := congrArg (fun l : Line Boolean.signature n (g + 1) =>
+    match l with | ⟨.not, w⟩ => w 0 | _ => .gate (Fin.last g)) hl
+  simpa [Line.mapWires] using this.symm
+
+private theorem getElem_reachMonPass_snd (p : Program Boolean.signature n g) (target : ℕ)
+    (i : Fin p.notCount) {ws : Fin 1 → Wire n g} (hl : p.lines (p.notGate i) = ⟨.not, ws⟩) :
+    (reachMonPass p target).2[i.val]'(by rw [length_reachMonPass_snd]; exact i.isLt) =
+      reachMonWire p target (ws 0) := by
+  induction p with
+  | empty => exact Fin.elim0 i
+  | @gate g p line ih =>
+    rcases line with ⟨op, ws'⟩
+    cases op with
+    | const c | and | or =>
+      have hgate : (p.gate ⟨_, ws'⟩).notGate i = (p.notGate i).castSucc := by
+        simp [Program.notGate, Program.notList]
+      rw [hgate, Program.lines_gate_castSucc] at hl
+      obtain ⟨ws₀, hl₀, hw0⟩ := mapWires_castSucc_eq_not hl
+      rw [hw0, reachMonWire_gate_castSucc]
+      exact ih i hl₀
+    | not =>
+      by_cases hlt : i.val < p.notCount
+      · let i' : Fin p.notCount := ⟨i.val, hlt⟩
+        have hgate : (p.gate ⟨.not, ws'⟩).notGate i = (p.notGate i').castSucc := by
+          simp only [Program.notGate, Program.notList]
+          rw [List.getElem_append_left (by simp [hlt]), List.getElem_map]
+        rw [hgate, Program.lines_gate_castSucc] at hl
+        obtain ⟨ws₀, hl₀, hw0⟩ := mapWires_castSucc_eq_not hl
+        rw [hw0, reachMonWire_gate_castSucc]
+        simp only [reachMonPass]
+        rw [List.getElem_append_left (by rw [length_reachMonPass_snd]; exact hlt)]
+        exact ih i' hl₀
+      · have hi_eq : i.val = p.notCount := by
+          have := i.isLt
+          simp only [Program.notCount_gate, Boolean.notCost_not] at this
+          omega
+        have hgate : (p.gate ⟨.not, ws'⟩).notGate i = Fin.last g := by
+          simp only [Program.notGate, Program.notList]
+          rw [List.getElem_append_right (by simp [hi_eq])]
+          simp [hi_eq]
+        rw [hgate, Program.lines_gate_last] at hl
+        obtain ⟨_, hl₀, hw0⟩ := mapWires_castSucc_eq_not hl
+        cases hl₀
+        rw [hw0, reachMonWire_gate_castSucc]
+        simp only [reachMonPass]
+        rw [List.getElem_append_right (by rw [length_reachMonPass_snd]; omega)]
+        simp [hi_eq, reachMonWire]
+
+/-- Direct monotone-only negation-dependency DAG `G_dir(p)` of a De Morgan program `p`. -/
+@[expose] def directNotDAG (p : Program Boolean.signature n g) : TopoDAG p.notCount where
   edge j i :=
-    match C.gates (C.notGate i) with
-    | .not a => C.reachMonBool ⟨a.val, Nat.lt_trans a.isLt (C.notGate i).isLt⟩ j
-    | _ => false
+    (reachMonPass p (p.notGate j).val).2[i.val]'(by rw [length_reachMonPass_snd]; exact i.isLt)
   edge_lt j i h := by
-    cases hg : C.gates (C.notGate i) with
-    | input _ | const _ | and _ _ | or _ _ => simp only [hg, Bool.false_eq_true] at h
-    | not a =>
-      simp only [hg] at h
-      have hle := C.reachMonBool_le h
-      have hlt : (C.notGate j).val < (C.notGate i).val := Nat.lt_of_le_of_lt hle a.isLt
+    have his := p.op_lines_notGate i
+    rcases hline : p.lines (p.notGate i) with ⟨op, ws⟩
+    rw [hline] at his
+    cases his
+    rw [getElem_reachMonPass_snd p (p.notGate j).val i hline] at h
+    cases hw : ws 0 with
+    | input _ => simp [hw] at h
+    | gate k =>
+      rw [hw] at h
+      have hle : (p.notGate j).val ≤ k.val := reachMonWire_le p h
+      have hlt_k : k.val < (p.notGate i).val := by
+        have hlt' := p.lt_of_lines_wires_eq_gate (p.notGate i)
+        rw [hline] at hlt'
+        exact hlt' 0 k hw
+      have hlt : (p.notGate j).val < (p.notGate i).val := Nat.lt_of_le_of_lt hle hlt_k
       by_contra hge
       rcases eq_or_lt_of_le (Nat.le_of_not_lt hge) with heq | hgt
       · have : i = j := Fin.ext heq; subst this; exact lt_irrefl _ hlt
-      · exact lt_irrefl _ (Nat.lt_trans hlt (C.notGate_strictMono hgt))
+      · exact lt_irrefl _ (Nat.lt_trans hlt (p.notGate_strictMono hgt))
 
 private theorem bool_and_le_and {a b c d : Bool} (hac : a ≤ c) (hbd : b ≤ d) :
     (a && b) ≤ (c && d) := by
@@ -1893,141 +1781,170 @@ private theorem bool_or_le_or {a b c d : Bool} (hac : a ≤ c) (hbd : b ≤ d) :
 private theorem bool_not_le_not {a b : Bool} (hab : a ≤ b) : (!b) ≤ (!a) := by
   revert hab; cases a <;> cases b <;> decide
 
-/-- Monotone-cone lemma: if `x ≤ y` and `ν_p(x) ≤ ν_p(y)` for every negation gate `p` directly
-reaching `w`, then `evalWire C x w ≤ evalWire C y w`. -/
-theorem evalWire_mono_of_reachMon (C : NotCircuit n size) {x y : Fin n → Bool}
-    (hxy : ∀ k : Fin n, x k ≤ y k) {w : Fin size}
-    (hnu : ∀ p : Fin C.notCount, C.reachMonBool w p = true → C.evalNot x p ≤ C.evalNot y p) :
-    C.evalWire x w ≤ C.evalWire y w := by
-  induction hk : w.val using Nat.strong_induction_on generalizing w with
-  | _ k ih =>
-    subst hk
-    rw [evalWire_eq_match, evalWire_eq_match]
-    cases hg : C.gates w with
+private theorem trace_mono_of_reachMon_aux (p : Program Boolean.signature n g)
+    {x y : BitString n} (hxy : ∀ k : Fin n, x k ≤ y k) {w : Wire n g}
+    (hnu : ∀ k : Fin g, (p.lines k).op = .not → reachMonWire p k.val w = true →
+      p.eval Boolean.interpretation x k ≤ p.eval Boolean.interpretation y k) :
+    p.trace Boolean.interpretation x w ≤ p.trace Boolean.interpretation y w := by
+  induction p with
+  | empty =>
+    cases w with
     | input i => exact hxy i
-    | const b => exact Bool.le_refl b
-    | and a b | or a b =>
-      have ha : C.evalWire x ⟨a.val, Nat.lt_trans a.isLt w.isLt⟩ ≤
-          C.evalWire y ⟨a.val, Nat.lt_trans a.isLt w.isLt⟩ := by
-        refine ih a.val a.isLt (w := ⟨a.val, Nat.lt_trans a.isLt w.isLt⟩) (fun p hp => hnu p ?_) rfl
-        rw [reachMonBool_eq_match]; simp only [hg, hp, Bool.true_or]
-      have hb : C.evalWire x ⟨b.val, Nat.lt_trans b.isLt w.isLt⟩ ≤
-          C.evalWire y ⟨b.val, Nat.lt_trans b.isLt w.isLt⟩ := by
-        refine ih b.val b.isLt (w := ⟨b.val, Nat.lt_trans b.isLt w.isLt⟩) (fun p hp => hnu p ?_) rfl
-        rw [reachMonBool_eq_match]; simp only [hg, hp, Bool.or_true]
-      first | exact bool_and_le_and ha hb | exact bool_or_le_or ha hb
-    | not a =>
-      have his : C.isNotGate w = true := by simp only [isNotGate, hg]
-      obtain ⟨p, hp⟩ := C.exists_notGate_of_isNotGate his
-      have hreach : C.reachMonBool w p = true := by
-        rw [reachMonBool_eq_match]; simp only [hg, hp, decide_true]
-      have hle := hnu p hreach
-      unfold evalNot at hle
-      rw [hp, evalWire_eq_match, evalWire_eq_match] at hle
-      simpa only [hg] using hle
+    | gate j => exact Fin.elim0 j
+  | @gate g p line ih =>
+    induction w using Wire.lastCases with
+    | castSucc w' =>
+      rw [Program.trace_gate_castSucc, Program.trace_gate_castSucc]
+      refine ih fun k hk hreach => ?_
+      have h := hnu k.castSucc
+        (by simpa only [Program.lines_gate_castSucc, Line.mapWires_op] using hk)
+        (by simpa only [reachMonWire_gate_castSucc, Fin.val_castSucc] using hreach)
+      simpa only [Program.eval_gate_castSucc] using h
+    | last =>
+      change (p.gate line).eval Boolean.interpretation x (Fin.last g) ≤
+        (p.gate line).eval Boolean.interpretation y (Fin.last g)
+      rcases line with ⟨op, ws⟩
+      cases op with
+      | const b =>
+        simp only [Program.eval_gate_last, Line.eval, Boolean.interpretation, Bool.le_refl]
+      | not =>
+        exact hnu (Fin.last g) (by simp) (by simp)
+      | and | or =>
+        have harg (w' : Wire n g) (hw' : w' = ws 0 ∨ w' = ws 1) :
+            p.trace Boolean.interpretation x w' ≤ p.trace Boolean.interpretation y w' :=
+          ih fun k hk hr => by
+            have h := hnu k.castSucc
+              (by simpa only [Program.lines_gate_castSucc, Line.mapWires_op] using hk)
+              (by rcases hw' with rfl | rfl <;> simp [hr])
+            simpa only [Program.eval_gate_castSucc] using h
+        first
+          | simpa only [Program.eval_gate_last, Line.eval, Boolean.interpretation,
+              Function.comp_apply, Program.trace] using
+              bool_and_le_and (harg _ (Or.inl rfl)) (harg _ (Or.inr rfl))
+          | simpa only [Program.eval_gate_last, Line.eval, Boolean.interpretation,
+              Function.comp_apply, Program.trace] using
+              bool_or_le_or (harg _ (Or.inl rfl)) (harg _ (Or.inr rfl))
+
+private theorem trace_mono_of_reachMon (p : Program Boolean.signature n g) {x y : BitString n}
+    (hxy : ∀ k : Fin n, x k ≤ y k) {w : Wire n g}
+    (hnu : ∀ q : Fin p.notCount, reachMonWire p (p.notGate q).val w = true →
+      evalNot p x q ≤ evalNot p y q) :
+    p.trace Boolean.interpretation x w ≤ p.trace Boolean.interpretation y w :=
+  trace_mono_of_reachMon_aux p hxy fun k hk hreach => by
+    obtain ⟨q, rfl⟩ := p.exists_notGate_of_op_eq_not hk
+    exact hnu q hreach
 
 /-- Joint anti-monotonicity of each negation gate in `(x, bᵢ(x))`. -/
-theorem evalNot_anti_of_inNbrs (C : NotCircuit n size) {x y : Fin n → Bool}
-    (hxy : ∀ k : Fin n, x k ≤ y k) {i : Fin C.notCount}
-    (hb : ∀ u : Fin C.notCount, C.directNotDAG.edge u i = true → C.evalNot x u ≤ C.evalNot y u) :
-    C.evalNot y i ≤ C.evalNot x i := by
-  have his := C.isNotGate_notGate i
-  cases hg : C.gates (C.notGate i) with
-  | input _ | const _ | and _ _ | or _ _ => simp only [isNotGate, hg, Bool.false_eq_true] at his
-  | not a =>
-    have hchild : C.evalWire x ⟨a.val, Nat.lt_trans a.isLt (C.notGate i).isLt⟩ ≤
-        C.evalWire y ⟨a.val, Nat.lt_trans a.isLt (C.notGate i).isLt⟩ := by
-      refine C.evalWire_mono_of_reachMon hxy fun u hu => hb u ?_
-      simp only [directNotDAG, hg, hu]
-    unfold evalNot
-    rw [evalWire_eq_match, evalWire_eq_match]
-    simp only [hg]
-    exact bool_not_le_not hchild
+theorem evalNot_anti_of_inNbrs (p : Program Boolean.signature n g) {x y : BitString n}
+    (hxy : ∀ k : Fin n, x k ≤ y k) {i : Fin p.notCount}
+    (hb : ∀ u : Fin p.notCount, (directNotDAG p).edge u i = true →
+      evalNot p x u ≤ evalNot p y u) :
+    evalNot p y i ≤ evalNot p x i := by
+  have his := p.op_lines_notGate i
+  rcases hl : p.lines (p.notGate i) with ⟨op, ws⟩
+  rw [hl] at his
+  cases his
+  have hchild : p.trace Boolean.interpretation x (ws 0) ≤
+      p.trace Boolean.interpretation y (ws 0) :=
+    trace_mono_of_reachMon p hxy fun u hu => hb u (by
+      change (reachMonPass p (p.notGate u).val).2[i.val]'(by
+        rw [length_reachMonPass_snd]; exact i.isLt) = true
+      rw [getElem_reachMonPass_snd p (p.notGate u).val i hl, hu])
+  unfold evalNot
+  rw [p.eval_of_lines_not hl x, p.eval_of_lines_not hl y]
+  exact bool_not_le_not hchild
 
-/-- Number of `ν`-transitions of `C` along a monotone chain `X`. -/
-def trChain (C : NotCircuit n size) {m : ℕ} (X : MonoChain n m) : ℕ :=
-  (Finset.univ.filter (fun r : Fin m => C.nu (X.pts r.castSucc) ≠ C.nu (X.pts r.succ))).card
+/-- Number of `ν`-transitions of `p` along a monotone chain `X`. -/
+def trChain (p : Program Boolean.signature n g) {m : ℕ} (X : MonoChain n m) : ℕ :=
+  (Finset.univ.filter (fun r : Fin m => nu p (X.pts r.castSucc) ≠ nu p (X.pts r.succ))).card
 
-theorem trChain_eq (C : NotCircuit n size) {m : ℕ} (X : MonoChain n m) :
-    C.trChain X =
+/-- Unfolding lemma for `trChain`. -/
+theorem trChain_eq (p : Program Boolean.signature n g) {m : ℕ} (X : MonoChain n m) :
+    trChain p X =
       (Finset.univ.filter (fun r : Fin m =>
-        C.nu (X.pts r.castSucc) ≠ C.nu (X.pts r.succ))).card := by
+        nu p (X.pts r.castSucc) ≠ nu p (X.pts r.succ))).card := by
   unfold trChain
   rfl
 
 /-- Steps `r` where `vᵢ` flips while all strict transitive ancestors of `vᵢ` stay constant. -/
-def minFlipSteps (C : NotCircuit n size) {m : ℕ} (X : MonoChain n m) (i : Fin C.notCount) :
-    Finset (Fin m) :=
+def minFlipSteps (p : Program Boolean.signature n g) {m : ℕ} (X : MonoChain n m)
+    (i : Fin p.notCount) : Finset (Fin m) :=
   Finset.univ.filter (fun r : Fin m =>
-    C.evalNot (X.pts r.castSucc) i ≠ C.evalNot (X.pts r.succ) i ∧
-    ∀ u : Fin C.notCount, C.directNotDAG.anc u i = true →
-      C.evalNot (X.pts r.castSucc) u = C.evalNot (X.pts r.succ) u)
+    evalNot p (X.pts r.castSucc) i ≠ evalNot p (X.pts r.succ) i ∧
+    ∀ u : Fin p.notCount, (directNotDAG p).anc u i = true →
+      evalNot p (X.pts r.castSucc) u = evalNot p (X.pts r.succ) u)
 
-@[simp]
-theorem mem_minFlipSteps {C : NotCircuit n size} {m : ℕ} {X : MonoChain n m}
-    {i : Fin C.notCount} {r : Fin m} :
-    r ∈ C.minFlipSteps X i ↔
-      C.evalNot (X.pts r.castSucc) i ≠ C.evalNot (X.pts r.succ) i ∧
-      ∀ u : Fin C.notCount, C.directNotDAG.anc u i = true →
-        C.evalNot (X.pts r.castSucc) u = C.evalNot (X.pts r.succ) u := by
+/-- Membership characterization for `minFlipSteps`. -/
+@[simp, scoped grind =]
+theorem mem_minFlipSteps {p : Program Boolean.signature n g} {m : ℕ} {X : MonoChain n m}
+    {i : Fin p.notCount} {r : Fin m} :
+    r ∈ minFlipSteps p X i ↔
+      evalNot p (X.pts r.castSucc) i ≠ evalNot p (X.pts r.succ) i ∧
+      ∀ u : Fin p.notCount, (directNotDAG p).anc u i = true →
+        evalNot p (X.pts r.castSucc) u = evalNot p (X.pts r.succ) u := by
   simp only [minFlipSteps, Finset.mem_filter, Finset.mem_univ, true_and]
 
 /-- Steps `r` where `vᵢ` drops from `true` to `false`. -/
-def dropSteps (C : NotCircuit n size) {m : ℕ} (X : MonoChain n m) (i : Fin C.notCount) :
-    Finset (Fin m) :=
+def dropSteps (p : Program Boolean.signature n g) {m : ℕ} (X : MonoChain n m)
+    (i : Fin p.notCount) : Finset (Fin m) :=
   Finset.univ.filter (fun r : Fin m =>
-    C.evalNot (X.pts r.castSucc) i = true ∧ C.evalNot (X.pts r.succ) i = false)
+    evalNot p (X.pts r.castSucc) i = true ∧ evalNot p (X.pts r.succ) i = false)
 
-@[simp]
-theorem mem_dropSteps {C : NotCircuit n size} {m : ℕ} {X : MonoChain n m}
-    {i : Fin C.notCount} {r : Fin m} :
-    r ∈ C.dropSteps X i ↔
-      C.evalNot (X.pts r.castSucc) i = true ∧ C.evalNot (X.pts r.succ) i = false := by
+/-- Membership characterization for `dropSteps`. -/
+@[simp, scoped grind =]
+theorem mem_dropSteps {p : Program Boolean.signature n g} {m : ℕ} {X : MonoChain n m}
+    {i : Fin p.notCount} {r : Fin m} :
+    r ∈ dropSteps p X i ↔
+      evalNot p (X.pts r.castSucc) i = true ∧ evalNot p (X.pts r.succ) i = false := by
   simp only [dropSteps, Finset.mem_filter, Finset.mem_univ, true_and]
 
-theorem minFlipSteps_subset_dropSteps (C : NotCircuit n size) {m : ℕ} (X : MonoChain n m)
-    (i : Fin C.notCount) : C.minFlipSteps X i ⊆ C.dropSteps X i := by
+/-- Every minimal flip step of negation gate `i` is a `true → false` drop step. -/
+theorem minFlipSteps_subset_dropSteps (p : Program Boolean.signature n g) {m : ℕ}
+    (X : MonoChain n m) (i : Fin p.notCount) : minFlipSteps p X i ⊆ dropSteps p X i := by
   intro r hr
   rcases (Finset.mem_filter.mp hr).2 with ⟨hne, hanc⟩
-  have hanti : C.evalNot (X.pts r.succ) i ≤ C.evalNot (X.pts r.castSucc) i :=
-    C.evalNot_anti_of_inNbrs (X.mono r) fun u hu => by
+  have hanti : evalNot p (X.pts r.succ) i ≤ evalNot p (X.pts r.castSucc) i :=
+    evalNot_anti_of_inNbrs p (X.mono r) fun u hu => by
       rw [hanc u (TopoDAG.anc_of_edge hu)]
   refine Finset.mem_filter.mpr ⟨Finset.mem_univ r, ?_⟩
-  cases h1 : C.evalNot (X.pts r.castSucc) i <;> cases h2 : C.evalNot (X.pts r.succ) i <;>
+  cases h1 : evalNot p (X.pts r.castSucc) i <;> cases h2 : evalNot p (X.pts r.succ) i <;>
     rw [h1, h2] at hne hanti
   · exact absurd rfl hne
   · exact absurd (hanti rfl) Bool.noConfusion
   · exact ⟨rfl, rfl⟩
   · exact absurd rfl hne
 
-theorem card_minFlipSteps_le_dropSteps (C : NotCircuit n size) {m : ℕ} (X : MonoChain n m)
-    (i : Fin C.notCount) : (C.minFlipSteps X i).card ≤ (C.dropSteps X i).card :=
-  Finset.card_le_card (C.minFlipSteps_subset_dropSteps X i)
+/-- The number of minimal flip steps of `i` is at most its number of drop steps. -/
+theorem card_minFlipSteps_le_dropSteps (p : Program Boolean.signature n g) {m : ℕ}
+    (X : MonoChain n m) (i : Fin p.notCount) :
+    (minFlipSteps p X i).card ≤ (dropSteps p X i).card :=
+  Finset.card_le_card (minFlipSteps_subset_dropSteps p X i)
 
-theorem trChain_le_sum_minFlipSteps (C : NotCircuit n size) {m : ℕ} (X : MonoChain n m) :
-    C.trChain X ≤ ∑ i : Fin C.notCount, (C.minFlipSteps X i).card := by
-  have hsub : Finset.univ.filter (fun r : Fin m => C.nu (X.pts r.castSucc) ≠ C.nu (X.pts r.succ)) ⊆
-      Finset.univ.biUnion (C.minFlipSteps X) := by
+/-- Every `ν`-transition belongs to `minFlipSteps` of its least flipping negation gate. -/
+theorem trChain_le_sum_minFlipSteps (p : Program Boolean.signature n g) {m : ℕ}
+    (X : MonoChain n m) :
+    trChain p X ≤ ∑ i : Fin p.notCount, (minFlipSteps p X i).card := by
+  have hsub : Finset.univ.filter (fun r : Fin m => nu p (X.pts r.castSucc) ≠ nu p (X.pts r.succ)) ⊆
+      Finset.univ.biUnion (minFlipSteps p X) := by
     intro r hr
-    have hne : C.nu (X.pts r.castSucc) ≠ C.nu (X.pts r.succ) := (Finset.mem_filter.mp hr).2
-    have hex : ∃ k : ℕ, ∃ hk : k < C.notCount,
-        C.evalNot (X.pts r.castSucc) ⟨k, hk⟩ ≠ C.evalNot (X.pts r.succ) ⟨k, hk⟩ := by
+    have hne : nu p (X.pts r.castSucc) ≠ nu p (X.pts r.succ) := (Finset.mem_filter.mp hr).2
+    have hex : ∃ k : ℕ, ∃ hk : k < p.notCount,
+        evalNot p (X.pts r.castSucc) ⟨k, hk⟩ ≠ evalNot p (X.pts r.succ) ⟨k, hk⟩ := by
       by_contra hall
       push Not at hall
-      exact hne (funext fun p => hall p.val p.isLt)
+      exact hne (funext fun q => hall q.val q.isLt)
     classical
     let k₀ := Nat.find hex
-    have hk₀_spec := Nat.find_spec hex
-    obtain ⟨hk₀, hflip⟩ := hk₀_spec
+    obtain ⟨hk₀, hflip⟩ := Nat.find_spec hex
     refine Finset.mem_biUnion.mpr ⟨⟨k₀, hk₀⟩, Finset.mem_univ _, ?_⟩
     refine Finset.mem_filter.mpr ⟨Finset.mem_univ r, hflip, fun u hu => ?_⟩
     have hult : u.val < k₀ := TopoDAG.anc_lt hu
     have hmin := Nat.find_min hex hult
     push Not at hmin
     exact hmin u.isLt
-  calc C.trChain X
-      ≤ (Finset.univ.biUnion (C.minFlipSteps X)).card := Finset.card_le_card hsub
-    _ ≤ ∑ i : Fin C.notCount, (C.minFlipSteps X i).card := Finset.card_biUnion_le
+  calc trChain p X
+      ≤ (Finset.univ.biUnion (minFlipSteps p X)).card := Finset.card_le_card hsub
+    _ ≤ ∑ i : Fin p.notCount, (minFlipSteps p X i).card := Finset.card_biUnion_le
 
 /-- Helper counting bound: if every consecutive pair `a < b` in `S : Finset (Fin m)` admits an
 element `s ∈ T` with `a < s < b`, then `S.card ≤ 1 + T.card`. -/
@@ -2077,13 +1994,13 @@ private theorem card_le_one_add_of_between {m : ℕ} (S T : Finset (Fin m))
 
 /-- Between any `r₁ < r₂` with `evalNot (r₁ + 1) i = false` and `evalNot r₂ i = true`, some step
 `s` with `r₁ < s < r₂` sees a `0 → 1` rise of `vᵢ`. -/
-theorem exists_rise_between (C : NotCircuit n size) {m : ℕ} (X : MonoChain n m)
-    (i : Fin C.notCount) {r₁ r₂ : Fin m} (hlt : r₁.val < r₂.val)
-    (hf : C.evalNot (X.pts r₁.succ) i = false) (ht : C.evalNot (X.pts r₂.castSucc) i = true) :
+theorem exists_rise_between (p : Program Boolean.signature n g) {m : ℕ} (X : MonoChain n m)
+    (i : Fin p.notCount) {r₁ r₂ : Fin m} (hlt : r₁.val < r₂.val)
+    (hf : evalNot p (X.pts r₁.succ) i = false) (ht : evalNot p (X.pts r₂.castSucc) i = true) :
     ∃ s : Fin m, r₁.val < s.val ∧ s.val < r₂.val ∧
-      C.evalNot (X.pts s.castSucc) i = false ∧ C.evalNot (X.pts s.succ) i = true := by
+      evalNot p (X.pts s.castSucc) i = false ∧ evalNot p (X.pts s.succ) i = true := by
   have hex : ∃ d : ℕ, ∃ hd : r₁.val + 1 + d < m + 1,
-      C.evalNot (X.pts ⟨r₁.val + 1 + d, hd⟩) i = true :=
+      evalNot p (X.pts ⟨r₁.val + 1 + d, hd⟩) i = true :=
     ⟨r₂.val - (r₁.val + 1), by omega, by
       have heq : (⟨r₁.val + 1 + (r₂.val - (r₁.val + 1)), by omega⟩ : Fin (m + 1)) = r₂.castSucc :=
         Fin.ext (by simp only [Fin.val_castSucc]; omega)
@@ -2108,29 +2025,30 @@ theorem exists_rise_between (C : NotCircuit n size) {m : ℕ} (X : MonoChain n m
   let s : Fin m := ⟨r₁.val + d₀, by omega⟩
   have hprev := Nat.find_min hex (show d₀ - 1 < d₀ by omega)
   push Not at hprev
-  have hfalse : C.evalNot (X.pts s.castSucc) i = false := by
+  have hfalse : evalNot p (X.pts s.castSucc) i = false := by
     have heq : (⟨r₁.val + 1 + (d₀ - 1), by omega⟩ : Fin (m + 1)) = s.castSucc :=
       Fin.ext (by simp only [Fin.val_castSucc, s]; omega)
     exact Bool.eq_false_iff.mpr (heq ▸ hprev (by omega))
   have hsucc : s.succ = ⟨r₁.val + 1 + d₀, hd₀⟩ := Fin.ext (by simp only [Fin.val_succ, s]; omega)
   exact ⟨s, by simp only [s]; omega, by simp only [s]; omega, hfalse, hsucc ▸ htrue⟩
 
-theorem card_minFlipSteps_le_anc (C : NotCircuit n size) {m : ℕ} (X : MonoChain n m)
-    (i : Fin C.notCount) :
-    (C.minFlipSteps X i).card ≤
-      1 + ∑ u ∈ C.directNotDAG.ancFinset i, (C.minFlipSteps X u).card := by
-  calc (C.minFlipSteps X i).card
-      ≤ 1 + ((C.directNotDAG.ancFinset i).biUnion (C.minFlipSteps X)).card := by
+/-- Each minimal flip of `i` is separated from the next by a minimal flip of a strict ancestor. -/
+theorem card_minFlipSteps_le_anc (p : Program Boolean.signature n g) {m : ℕ} (X : MonoChain n m)
+    (i : Fin p.notCount) :
+    (minFlipSteps p X i).card ≤
+      1 + ∑ u ∈ (directNotDAG p).ancFinset i, (minFlipSteps p X u).card := by
+  calc (minFlipSteps p X i).card
+      ≤ 1 + (((directNotDAG p).ancFinset i).biUnion (minFlipSteps p X)).card := by
         refine card_le_one_add_of_between _ _ fun r₁ hr₁ r₂ hr₂ hlt => ?_
-        have hd₁ := (Finset.mem_filter.mp (C.minFlipSteps_subset_dropSteps X i hr₁)).2.2
-        have hd₂ := (Finset.mem_filter.mp (C.minFlipSteps_subset_dropSteps X i hr₂)).2.1
-        obtain ⟨s, hs1, hs2, hsf, hst⟩ := C.exists_rise_between X i hlt hd₁ hd₂
-        have hex : ∃ k : ℕ, ∃ hk : k < C.notCount,
-            C.directNotDAG.anc ⟨k, hk⟩ i = true ∧
-            C.evalNot (X.pts s.castSucc) ⟨k, hk⟩ ≠ C.evalNot (X.pts s.succ) ⟨k, hk⟩ := by
+        have hd₁ := (Finset.mem_filter.mp (minFlipSteps_subset_dropSteps p X i hr₁)).2.2
+        have hd₂ := (Finset.mem_filter.mp (minFlipSteps_subset_dropSteps p X i hr₂)).2.1
+        obtain ⟨s, hs1, hs2, hsf, hst⟩ := exists_rise_between p X i hlt hd₁ hd₂
+        have hex : ∃ k : ℕ, ∃ hk : k < p.notCount,
+            (directNotDAG p).anc ⟨k, hk⟩ i = true ∧
+            evalNot p (X.pts s.castSucc) ⟨k, hk⟩ ≠ evalNot p (X.pts s.succ) ⟨k, hk⟩ := by
           by_contra hall
           push Not at hall
-          have hanti := C.evalNot_anti_of_inNbrs (X.mono s) (i := i) fun u hu => by
+          have hanti := evalNot_anti_of_inNbrs p (X.mono s) (i := i) fun u hu => by
             rw [hall u.val u.isLt (TopoDAG.anc_of_edge hu)]
           rw [hst, hsf] at hanti
           exact absurd (hanti rfl) Bool.noConfusion
@@ -2144,27 +2062,27 @@ theorem card_minFlipSteps_le_anc (C : NotCircuit n size) {m : ℕ} (X : MonoChai
         have hmin := Nat.find_min hex hult
         push Not at hmin
         exact hmin u.isLt (TopoDAG.anc_trans hu hanc_k₀)
-    _ ≤ 1 + ∑ u ∈ C.directNotDAG.ancFinset i, (C.minFlipSteps X u).card :=
+    _ ≤ 1 + ∑ u ∈ (directNotDAG p).ancFinset i, (minFlipSteps p X u).card :=
         Nat.add_le_add_left Finset.card_biUnion_le 1
 
 /-- **Direct-predecessor drop bound.** Every `0 → 1` rise of `vᵢ` forces at least one direct
 predecessor `u ∈ N_dir(vᵢ)` to drop `1 → 0`, yielding `|D_X(vᵢ)| ≤ 1 + ∑_{u ∈ N_dir(vᵢ)} |D_X(u)|`.
 -/
-theorem card_dropSteps_le_inNbrs (C : NotCircuit n size) {m : ℕ} (X : MonoChain n m)
-    (i : Fin C.notCount) :
-    (C.dropSteps X i).card ≤ 1 + ∑ u ∈ C.directNotDAG.inNbrs i, (C.dropSteps X u).card := by
-  calc (C.dropSteps X i).card
-      ≤ 1 + ((C.directNotDAG.inNbrs i).biUnion (C.dropSteps X)).card := by
+theorem card_dropSteps_le_inNbrs (p : Program Boolean.signature n g) {m : ℕ} (X : MonoChain n m)
+    (i : Fin p.notCount) :
+    (dropSteps p X i).card ≤ 1 + ∑ u ∈ (directNotDAG p).inNbrs i, (dropSteps p X u).card := by
+  calc (dropSteps p X i).card
+      ≤ 1 + (((directNotDAG p).inNbrs i).biUnion (dropSteps p X)).card := by
         refine card_le_one_add_of_between _ _ fun r₁ hr₁ r₂ hr₂ hlt => ?_
         have hd₁ := (Finset.mem_filter.mp hr₁).2.2
         have hd₂ := (Finset.mem_filter.mp hr₂).2.1
-        obtain ⟨s, hs1, hs2, hsf, hst⟩ := C.exists_rise_between X i hlt hd₁ hd₂
-        have hex : ∃ u ∈ C.directNotDAG.inNbrs i,
-            C.evalNot (X.pts s.castSucc) u = true ∧ C.evalNot (X.pts s.succ) u = false := by
+        obtain ⟨s, hs1, hs2, hsf, hst⟩ := exists_rise_between p X i hlt hd₁ hd₂
+        have hex : ∃ u ∈ (directNotDAG p).inNbrs i,
+            evalNot p (X.pts s.castSucc) u = true ∧ evalNot p (X.pts s.succ) u = false := by
           by_contra hall
           push Not at hall
-          have hanti := C.evalNot_anti_of_inNbrs (X.mono s) (i := i) fun u hu => by
-            cases h1 : C.evalNot (X.pts s.castSucc) u with
+          have hanti := evalNot_anti_of_inNbrs p (X.mono s) (i := i) fun u hu => by
+            cases h1 : evalNot p (X.pts s.castSucc) u with
             | false => exact Bool.false_le _
             | true =>
               have h2 := hall u (TopoDAG.mem_inNbrs.mpr hu) h1
@@ -2174,580 +2092,121 @@ theorem card_dropSteps_le_inNbrs (C : NotCircuit n size) {m : ℕ} (X : MonoChai
         obtain ⟨u, hu, hdrop⟩ := hex
         exact ⟨s, Finset.mem_biUnion.mpr ⟨u, hu, Finset.mem_filter.mpr ⟨Finset.mem_univ s, hdrop⟩⟩,
           hs1, hs2⟩
-    _ ≤ 1 + ∑ u ∈ C.directNotDAG.inNbrs i, (C.dropSteps X u).card :=
+    _ ≤ 1 + ∑ u ∈ (directNotDAG p).inNbrs i, (dropSteps p X u).card :=
         Nat.add_le_add_left Finset.card_biUnion_le 1
 
-/-- Joint `(x, b)` anti-monotonicity separates any two steps `r₁ < r₂` in `minFlipSteps X i`: we
+/-- Joint `(x, b)` anti-monotonicity separates any two steps `r₁ < r₂` in `minFlipSteps p X i`: we
 cannot have `bᵢ(x_{r₁}) ≤ bᵢ(x_{r₂})` coordinatewise. -/
-theorem not_inNbrs_le_of_minFlipSteps_lt (C : NotCircuit n size) {m : ℕ} (X : MonoChain n m)
-    (i : Fin C.notCount) {r₁ r₂ : Fin m}
-    (hr₁ : r₁ ∈ C.minFlipSteps X i) (hr₂ : r₂ ∈ C.minFlipSteps X i) (hlt : r₁.val < r₂.val) :
-    ¬(∀ u : Fin C.notCount, C.directNotDAG.edge u i = true →
-      C.evalNot (X.pts r₁.castSucc) u ≤ C.evalNot (X.pts r₂.castSucc) u) := by
+theorem not_inNbrs_le_of_minFlipSteps_lt (p : Program Boolean.signature n g) {m : ℕ}
+    (X : MonoChain n m) (i : Fin p.notCount) {r₁ r₂ : Fin m}
+    (hr₁ : r₁ ∈ minFlipSteps p X i) (hr₂ : r₂ ∈ minFlipSteps p X i) (hlt : r₁.val < r₂.val) :
+    ¬(∀ u : Fin p.notCount, (directNotDAG p).edge u i = true →
+      evalNot p (X.pts r₁.castSucc) u ≤ evalNot p (X.pts r₂.castSucc) u) := by
   intro hble
   have hanc₁ := (Finset.mem_filter.mp hr₁).2.2
-  have hd₁ := (Finset.mem_filter.mp (C.minFlipSteps_subset_dropSteps X i hr₁)).2.2
-  have hd₂ := (Finset.mem_filter.mp (C.minFlipSteps_subset_dropSteps X i hr₂)).2.1
-  have hanti : C.evalNot (X.pts r₂.castSucc) i ≤ C.evalNot (X.pts r₁.succ) i :=
-    C.evalNot_anti_of_inNbrs (X.mono_le (by simp only [Fin.val_succ, Fin.val_castSucc]; omega))
+  have hd₁ := (Finset.mem_filter.mp (minFlipSteps_subset_dropSteps p X i hr₁)).2.2
+  have hd₂ := (Finset.mem_filter.mp (minFlipSteps_subset_dropSteps p X i hr₂)).2.1
+  have hanti : evalNot p (X.pts r₂.castSucc) i ≤ evalNot p (X.pts r₁.succ) i :=
+    evalNot_anti_of_inNbrs p (X.mono_le (Nat.succ_le_of_lt hlt))
       fun u hu => by
         rw [← hanc₁ u (TopoDAG.anc_of_edge hu)]
         exact hble u hu
   rw [hd₂, hd₁] at hanti
   exact absurd (hanti rfl) Bool.noConfusion
 
-theorem card_minFlipSteps_le_two_pow (C : NotCircuit n size) {m : ℕ} (X : MonoChain n m)
-    (i : Fin C.notCount) : (C.minFlipSteps X i).card ≤ 2 ^ (C.directNotDAG.inDeg i) := by
+/-- Each negation gate has at most `2 ^ inDeg i` minimal flip steps. -/
+theorem card_minFlipSteps_le_two_pow (p : Program Boolean.signature n g) {m : ℕ}
+    (X : MonoChain n m) (i : Fin p.notCount) :
+    (minFlipSteps p X i).card ≤ 2 ^ ((directNotDAG p).inDeg i) := by
   classical
-  let code : Fin m → ({u : Fin C.notCount // u ∈ C.directNotDAG.inNbrs i} → Bool) :=
-    fun r u => C.evalNot (X.pts r.castSucc) u.val
-  have hinj : Set.InjOn code (C.minFlipSteps X i : Set (Fin m)) := by
+  let code : Fin m → ({u : Fin p.notCount // u ∈ (directNotDAG p).inNbrs i} → Bool) :=
+    fun r u => evalNot p (X.pts r.castSucc) u.val
+  have hinj : Set.InjOn code (minFlipSteps p X i : Set (Fin m)) := by
     intro r₁ hr₁ r₂ hr₂ heq
     by_contra hne
     rcases lt_or_gt_of_ne (fun hv => hne (Fin.ext hv)) with hlt | hgt
-    · exact C.not_inNbrs_le_of_minFlipSteps_lt X i hr₁ hr₂ hlt fun u hu => by
+    · exact not_inNbrs_le_of_minFlipSteps_lt p X i hr₁ hr₂ hlt fun u hu => by
         have := congrFun heq ⟨u, TopoDAG.mem_inNbrs.mpr hu⟩
         simp only [code] at this
         rw [this]
-    · exact C.not_inNbrs_le_of_minFlipSteps_lt X i hr₂ hr₁ hgt fun u hu => by
+    · exact not_inNbrs_le_of_minFlipSteps_lt p X i hr₂ hr₁ hgt fun u hu => by
         have := congrFun heq ⟨u, TopoDAG.mem_inNbrs.mpr hu⟩
         simp only [code] at this
         rw [this]
-  calc (C.minFlipSteps X i).card
-      = ((C.minFlipSteps X i).image code).card := (Finset.card_image_of_injOn hinj).symm
-    _ ≤ Fintype.card ({u : Fin C.notCount // u ∈ C.directNotDAG.inNbrs i} → Bool) :=
+  calc (minFlipSteps p X i).card
+      = ((minFlipSteps p X i).image code).card := (Finset.card_image_of_injOn hinj).symm
+    _ ≤ Fintype.card ({u : Fin p.notCount // u ∈ (directNotDAG p).inNbrs i} → Bool) :=
         Finset.card_le_univ _
-    _ = 2 ^ (C.directNotDAG.inNbrs i).card := by
+    _ = 2 ^ ((directNotDAG p).inNbrs i).card := by
         simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_coe]
-    _ = 2 ^ (C.directNotDAG.inDeg i) := by rw [TopoDAG.inDeg_eq_card_inNbrs]
+    _ = 2 ^ ((directNotDAG p).inDeg i) := by rw [TopoDAG.inDeg_eq_card_inNbrs]
 
-theorem card_minFlipSteps_le_capAt (C : NotCircuit n size) {m : ℕ} (X : MonoChain n m)
-    (i : Fin C.notCount) : (C.minFlipSteps X i).card ≤ C.directNotDAG.capAt i := by
+/-- Minimal flip steps at gate `i` are bounded by `(directNotDAG p).capAt i`. -/
+theorem card_minFlipSteps_le_capAt (p : Program Boolean.signature n g) {m : ℕ}
+    (X : MonoChain n m) (i : Fin p.notCount) :
+    (minFlipSteps p X i).card ≤ (directNotDAG p).capAt i := by
   induction hk : i.val using Nat.strong_induction_on generalizing i with
   | _ k ih =>
     subst hk
     rw [TopoDAG.capAt_eq]
-    refine le_min (C.card_minFlipSteps_le_two_pow X i) ?_
-    refine le_trans (C.card_minFlipSteps_le_anc X i) (Nat.add_le_add_left ?_ 1)
+    refine le_min (card_minFlipSteps_le_two_pow p X i) ?_
+    refine le_trans (card_minFlipSteps_le_anc p X i) (Nat.add_le_add_left ?_ 1)
     exact Finset.sum_le_sum fun u hu =>
-        ih u.val (TopoDAG.anc_lt (TopoDAG.mem_ancFinset.mp hu)) u rfl
+      ih u.val (TopoDAG.anc_lt (TopoDAG.mem_ancFinset.mp hu)) u rfl
 
-/-- **Universal coupled ancestor-upset saturation bound.** For every circuit `C`
-and every monotone chain `X`, `1 + trChain C X ≤ phiCap (directNotDAG C)`. -/
-theorem one_add_trChain_le_phiCap (C : NotCircuit n size) {m : ℕ} (X : MonoChain n m) :
-    1 + C.trChain X ≤ C.directNotDAG.phiCap := by
+/-- **Universal coupled ancestor-upset saturation bound.** For every De Morgan program `p`
+and every monotone chain `X`, `1 + trChain p X ≤ (directNotDAG p).phiCap`. -/
+theorem one_add_trChain_le_phiCap (p : Program Boolean.signature n g) {m : ℕ}
+    (X : MonoChain n m) :
+    1 + trChain p X ≤ (directNotDAG p).phiCap := by
   rw [TopoDAG.phiCap_eq_one_add_sum]
   exact Nat.add_le_add_left
-    (le_trans (C.trChain_le_sum_minFlipSteps X)
-      (Finset.sum_le_sum fun i _ => C.card_minFlipSteps_le_capAt X i)) 1
+    (le_trans (trChain_le_sum_minFlipSteps p X)
+      (Finset.sum_le_sum fun i _ => card_minFlipSteps_le_capAt p X i)) 1
 
 /-! ### Decrease and single-output `K_t` necessity -/
 
 /-- Number of `true → false` drops of a Boolean function `f` along a monotone chain `X`. -/
-def decreaseOn (f : (Fin n → Bool) → Bool) {m : ℕ} (X : MonoChain n m) : ℕ :=
+def decreaseOn (f : BitString n → Bool) {m : ℕ} (X : MonoChain n m) : ℕ :=
   (Finset.univ.filter (fun r : Fin m =>
     f (X.pts r.castSucc) = true ∧ f (X.pts r.succ) = false)).card
 
-theorem decreaseOn_le_trChain (C : NotCircuit n size) {out : Fin size}
-    {f : (Fin n → Bool) → Bool} (hcomp : ∀ x, C.evalWire x out = f x)
-    {m : ℕ} (X : MonoChain n m) : decreaseOn f X ≤ C.trChain X := by
+/-- Any function computed at wire `out` of `p` has at most `trChain p X` decreases along `X`. -/
+theorem decreaseOn_le_trChain (p : Program Boolean.signature n g) {out : Wire n g}
+    {f : BitString n → Bool} (hcomp : ∀ x, p.trace Boolean.interpretation x out = f x)
+    {m : ℕ} (X : MonoChain n m) : decreaseOn f X ≤ trChain p X := by
   refine Finset.card_le_card fun r hr => ?_
   rcases (Finset.mem_filter.mp hr).2 with ⟨ht, hf⟩
   refine Finset.mem_filter.mpr ⟨Finset.mem_univ r, fun heq => ?_⟩
-  have hmono := C.evalWire_mono_of_reachMon (X.mono r) (w := out) fun p _ => by
-    have := congrFun heq p
+  have hmono := trace_mono_of_reachMon p (X.mono r) (w := out) fun q _ => by
+    have := congrFun heq q
     simp only [nu] at this
     rw [this]
   rw [hcomp, hcomp, ht, hf] at hmono
   exact absurd (hmono rfl) Bool.noConfusion
 
-/-- **Single-output `K_t` necessity.** Any `t`-NOT circuit (`t ≥ 2`, arbitrary size)
-computing a single-output Boolean function `f` whose decrease along some monotone chain is at least
-`3 * 2 ^ (t - 2)` must satisfy `directNotDAG C = completeDAG t`. -/
-theorem directNotDAG_eq_completeDAG_of_decrease (C : NotCircuit n size) (ht : 2 ≤ C.notCount)
-    {out : Fin size} {f : (Fin n → Bool) → Bool} (hcomp : ∀ x, C.evalWire x out = f x)
-    {m : ℕ} (X : MonoChain n m) (hdec : 3 * 2 ^ (C.notCount - 2) ≤ decreaseOn f X) :
-    C.directNotDAG = completeDAG C.notCount := by
-  have h1 := decreaseOn_le_trChain C hcomp X
-  have h2 := C.one_add_trChain_le_phiCap X
-  exact TopoDAG.eq_completeDAG_of_phiCap_gt ht C.directNotDAG (by omega)
-
-/-- Whether gate `w` is a non-input operation gate (`.const`, `.and`, `.or`, or `.not`). -/
-@[expose] def isOpGate (C : NotCircuit n size) (w : Fin size) : Bool :=
-  match C.gates w with
-  | .input _ => false
-  | _ => true
-
-/-- Number of non-input operation gates (`.const`, `.and`, `.or`, `.not`) in `C`. -/
-@[expose] def gateCount (C : NotCircuit n size) : ℕ :=
-  ((List.finRange size).filter fun w => C.isOpGate w).length
-
-end NotCircuit
-
-/-! ### Shared canonical `Cslib.Circuits.Circuit Boolean.signature` bridge
-
-`NotCircuit` provides a single negation-DAG representation bridged bidirectionally to canonical
-`Cslib.Circuits.Circuit Boolean.signature n m` (`ofCircuit` and `toCircuit`), preserving evaluation,
-operation-gate count, binary monotone gate count, and `NOT`-gate count (`Circuit.notCount`)
-exactly. -/
-
-/-- Number of binary monotone (`.and` or `.or`) gates in a canonical De Morgan program. -/
-def programMonCount {n : ℕ} : {g : ℕ} → Program Boolean.signature n g → ℕ
-  | _, .empty => 0
-  | _, .gate p line => programMonCount p + match line.op with | .and | .or => 1 | _ => 0
-
-/-- Number of binary monotone (`.and` or `.or`) gates in a canonical De Morgan circuit. -/
-def circuitMonCount {n m : ℕ} (c : Circuit Boolean.signature n m) : ℕ :=
-  programMonCount c.program
-
-private def wireToIdx {n k : ℕ} : Wire n k → Fin (n + k)
-  | .input i => Fin.castAdd k i
-  | .gate j => Fin.natAdd n j
-
-private def lineToGate {n k : ℕ} (line : Line Boolean.signature n k) : Gate n (n + k) :=
-  match line.op, line.wires with
-  | .const b, _ => .const b
-  | .not, ws => .not (wireToIdx (ws 0))
-  | .and, ws => .and (wireToIdx (ws 0)) (wireToIdx (ws 1))
-  | .or, ws => .or (wireToIdx (ws 0)) (wireToIdx (ws 1))
-
-private def programGate {n : ℕ} :
-    {g : ℕ} → Program Boolean.signature n g → (j : Fin g) → Gate n (n + j.val)
-  | _, .empty, j => Fin.elim0 j
-  | _, @Program.gate _ _ g p line, j =>
-    Fin.lastCases (motive := fun j : Fin (g + 1) => Gate n (n + j.val))
-      (lineToGate line) (fun j' => programGate p j') j
-
-private def ofProgram {n g : ℕ} (p : Program Boolean.signature n g) : NotCircuit n (n + g) where
-  gates k :=
-    Fin.addCases (motive := fun k : Fin (n + g) => Gate n k.val)
-      (fun i => .input i) (fun j => programGate p j) k
-  outputs := []
-
-private theorem ofProgram_evalWire_prefix {n g : ℕ} (p : Program Boolean.signature n g)
-    (line : Line Boolean.signature n g) (x : BitString n) (w : Fin (n + g)) :
-    (ofProgram (p.gate line)).evalWire x w.castSucc = (ofProgram p).evalWire x w := by
-  induction hk : w.val using Nat.strong_induction_on generalizing w with
-  | _ k ih =>
-    subst hk
-    rw [NotCircuit.evalWire_eq_match, NotCircuit.evalWire_eq_match]
-    have hgate : (ofProgram (p.gate line)).gates w.castSucc = (ofProgram p).gates w := by
-      refine Fin.addCases (motive := fun w : Fin (n + g) =>
-          (ofProgram (p.gate line)).gates w.castSucc = (ofProgram p).gates w)
-        (fun i => ?_) (fun j => ?_) w
-      · exact (Fin.addCases_left (motive := fun k : Fin (n + (g + 1)) => Gate n k.val)
-          (left := fun i => Gate.input i) (right := fun j => programGate (p.gate line) j) i).trans
-          (Fin.addCases_left (motive := fun k : Fin (n + g) => Gate n k.val)
-            (left := fun i => Gate.input i) (right := fun j => programGate p j) i).symm
-      · exact (Fin.addCases_right (motive := fun k : Fin (n + (g + 1)) => Gate n k.val)
-          (left := fun i => Gate.input i) (right := fun j => programGate (p.gate line) j)
-          j.castSucc).trans
-          ((@Fin.lastCases_castSucc g (fun j : Fin (g + 1) => Gate n (n + j.val))
-            (lineToGate line) (fun j' => programGate p j') j).trans
-          (Fin.addCases_right (motive := fun k : Fin (n + g) => Gate n k.val)
-            (left := fun i => Gate.input i) (right := fun j => programGate p j) j).symm)
-    rw [hgate]
-    cases (ofProgram p).gates w with
-    | input _ | const _ => rfl
-    | and a b | or a b =>
-      dsimp only
-      have ha : (⟨a.val, Nat.lt_trans a.isLt w.castSucc.isLt⟩ : Fin (n + (g + 1))) =
-          (⟨a.val, Nat.lt_trans a.isLt w.isLt⟩ : Fin (n + g)).castSucc := rfl
-      have hb : (⟨b.val, Nat.lt_trans b.isLt w.castSucc.isLt⟩ : Fin (n + (g + 1))) =
-          (⟨b.val, Nat.lt_trans b.isLt w.isLt⟩ : Fin (n + g)).castSucc := rfl
-      rw [ha, hb, ih a.val a.isLt ⟨a.val, Nat.lt_trans a.isLt w.isLt⟩ rfl,
-        ih b.val b.isLt ⟨b.val, Nat.lt_trans b.isLt w.isLt⟩ rfl]
-    | not a =>
-      dsimp only
-      have ha : (⟨a.val, Nat.lt_trans a.isLt w.castSucc.isLt⟩ : Fin (n + (g + 1))) =
-          (⟨a.val, Nat.lt_trans a.isLt w.isLt⟩ : Fin (n + g)).castSucc := rfl
-      rw [ha, ih a.val a.isLt ⟨a.val, Nat.lt_trans a.isLt w.isLt⟩ rfl]
-
-private theorem ofProgram_evalWire_input {n g : ℕ} (p : Program Boolean.signature n g)
-    (x : BitString n) (i : Fin n) :
-    (ofProgram p).evalWire x (Fin.castAdd g i) = x i := by
-  rw [NotCircuit.evalWire_eq_match]
-  simp only [ofProgram, Fin.addCases_left]
-
-private theorem ofProgram_evalWire_gate {n g : ℕ} (p : Program Boolean.signature n g)
-    (x : BitString n) (j : Fin g) :
-    (ofProgram p).evalWire x (Fin.natAdd n j) = p.eval Boolean.interpretation x j := by
-  induction p with
-  | empty => exact Fin.elim0 j
-  | @gate g p line ih =>
-    have hwire : ∀ u : Wire n g,
-        (ofProgram (p.gate line)).evalWire x
-          ⟨(wireToIdx u).val, Nat.lt_succ_of_lt (wireToIdx u).isLt⟩ =
-          Wire.elim x (p.eval Boolean.interpretation x) u := by
-      intro u
-      have hcs : (⟨(wireToIdx u).val, Nat.lt_succ_of_lt (wireToIdx u).isLt⟩ : Fin (n + (g + 1))) =
-          (wireToIdx u).castSucc := rfl
-      rw [hcs, ofProgram_evalWire_prefix]
-      cases u with
-      | input i => exact ofProgram_evalWire_input p x i
-      | gate j' => exact ih j'
-    refine Fin.lastCases ?_ (fun j' => ?_) j
-    · rw [Program.eval_gate_last, NotCircuit.evalWire_eq_match]
-      have hgl : (ofProgram (p.gate line)).gates (Fin.natAdd n (Fin.last g)) =
-          lineToGate line := by
-        simp only [ofProgram, Fin.addCases_right, programGate, Fin.lastCases_last]
-      rw [hgl]
-      rcases line with ⟨op, ws⟩
-      cases op with
-      | const b => rfl
-      | not =>
-        simpa only [lineToGate, Line.eval, Boolean.interpretation, Function.comp_apply] using
-          congrArg (fun b => !b) (hwire (ws 0))
-      | and =>
-        simp only [lineToGate, Line.eval, Boolean.interpretation, Function.comp_apply]
-        rw [hwire (ws 0), hwire (ws 1)]
-      | or =>
-        simp only [lineToGate, Line.eval, Boolean.interpretation, Function.comp_apply]
-        rw [hwire (ws 0), hwire (ws 1)]
-    · rw [Program.eval_gate_castSucc, ← ih j']
-      exact ofProgram_evalWire_prefix p line x (Fin.natAdd n j')
-
-private theorem filter_finRange_add {n g : ℕ} (P : Fin (n + g) → Bool) :
-    ((List.finRange (n + g)).filter P).length =
-      ((List.finRange n).filter (fun i => P (Fin.castAdd g i))).length +
-      ((List.finRange g).filter (fun j => P (Fin.natAdd n j))).length := by
-  induction g with
-  | zero =>
-    simp only [Nat.add_zero, List.finRange_zero, List.filter_nil, List.length_nil, add_zero]
-    rfl
-  | succ g ih =>
-    have hL : ((List.finRange (n + (g + 1))).filter P).length =
-        ((List.finRange (n + g)).filter (fun w => P w.castSucc)).length +
-        ([Fin.last (n + g)].filter P).length := by
-      change ((List.finRange (n + g + 1)).filter P).length = _
-      rw [List.finRange_succ_last, List.filter_append, List.length_append, List.filter_map,
-        List.length_map]
-      rfl
-    have hR : ((List.finRange (g + 1)).filter (fun j => P (Fin.natAdd n j))).length =
-        ((List.finRange g).filter (fun j => P (Fin.natAdd n j.castSucc))).length +
-        ([Fin.last g].filter (fun j => P (Fin.natAdd n j))).length := by
-      rw [List.finRange_succ_last, List.filter_append, List.length_append, List.filter_map,
-        List.length_map]
-      rfl
-    have hlast : (Fin.last (n + g) : Fin (n + (g + 1))) = Fin.natAdd n (Fin.last g) :=
-      Fin.ext (by simp only [Fin.val_last, Fin.val_natAdd])
-    have h1 : (fun i : Fin n => P (Fin.castAdd g i).castSucc) =
-        (fun i : Fin n => P (Fin.castAdd (g + 1) i)) :=
-      funext fun i => congrArg P (Fin.ext rfl)
-    have h2 : (fun j : Fin g => P (Fin.natAdd n j).castSucc) =
-        (fun j : Fin g => P (Fin.natAdd n j.castSucc)) :=
-      funext fun j => congrArg P (Fin.ext rfl)
-    rw [hL, hR, ih (fun w => P w.castSucc), h1, h2]
-    have hl : ([Fin.last (n + g)].filter P).length =
-        ([Fin.last g].filter (fun j => P (Fin.natAdd n j))).length := by
-      simp only [List.filter_cons, List.filter_nil, hlast]
-      split_ifs <;> rfl
-    omega
-
-private theorem ofProgram_count_eq {n g : ℕ} (p : Program Boolean.signature n g)
-    (P : ∀ {k}, Gate n k → Bool) (Q : Boolean.Op → ℕ)
-    (hinput : ∀ {k} (i : Fin n), P (k := k) (.input i) = false)
-    (hline : ∀ {k} (line : Line Boolean.signature n k),
-      (if P (lineToGate line) = true then 1 else 0) = Q line.op) :
-    ((List.finRange (n + g)).filter fun w => P ((ofProgram p).gates w)).length =
-      p.foldl (fun acc line => acc + Q line.op) 0 := by
-  rw [filter_finRange_add]
-  have hzero : ((List.finRange n).filter
-      fun i => P ((ofProgram p).gates (Fin.castAdd g i))).length = 0 := by
-    have : (List.finRange n).filter (fun i => P ((ofProgram p).gates (Fin.castAdd g i))) = [] := by
-      refine List.filter_eq_nil_iff.mpr fun i _ => ?_
-      change P (Fin.addCases (motive := fun k : Fin (n + g) => Gate n k.val)
-        (fun i => .input i) (fun j => programGate p j) (Fin.castAdd g i)) ≠ true
-      rw [Fin.addCases_left, hinput]
-      decide
-    rw [this]; rfl
-  rw [hzero, zero_add]
-  clear hzero
-  induction p with
-  | empty => rfl
-  | @gate g p line ih =>
-    rw [List.finRange_succ_last, List.filter_append, List.length_append, List.filter_map,
-      List.length_map, Program.foldl_gate]
-    have hpref : (fun j : Fin g => P ((ofProgram (p.gate line)).gates (Fin.natAdd n j.castSucc))) =
-        (fun j : Fin g => P ((ofProgram p).gates (Fin.natAdd n j))) := by
-      funext j
-      simp only [ofProgram, Fin.addCases_right, programGate, Fin.lastCases_castSucc]
-    have hlast : ([Fin.last g].filter
-        fun j => P ((ofProgram (p.gate line)).gates (Fin.natAdd n j))).length = Q line.op := by
-      simp only [ofProgram, Fin.addCases_right, programGate, Fin.lastCases_last,
-        List.filter_cons, List.filter_nil]
-      split_ifs with h <;> simp only [List.length_singleton, List.length_nil] <;>
-        simpa only [h, ↓reduceIte, Bool.false_eq_true] using hline line
-    rw [show (Function.comp (fun j => P ((ofProgram (p.gate line)).gates (Fin.natAdd n j)))
-        Fin.castSucc) = _ from hpref, ih, hlast]
-
-private def opMonWeight : Boolean.Op → ℕ
-  | .and | .or => 1
-  | _ => 0
-
-private theorem programMonCount_eq_foldl {n g : ℕ} (p : Program Boolean.signature n g) :
-    programMonCount p = p.foldl (fun acc l => acc + opMonWeight l.op) 0 := by
-  induction p with
-  | empty => rfl
-  | gate p l ih =>
-    simp only [programMonCount, Program.foldl_gate, ih]
-    cases l.op <;> rfl
-
-private theorem program_size_eq_foldl {n g : ℕ} (p : Program Boolean.signature n g) :
-    g = p.foldl (fun acc _ => acc + 1) 0 := by
-  induction p with
-  | empty => rfl
-  | gate p _ ih => rw [Program.foldl_gate, ← ih]
-
-namespace NotCircuit
-
-/-- Embed a canonical `Cslib.Circuits.Circuit Boolean.signature n m` as a `NotCircuit` with `n`
-leading input nodes followed by the `c.size` operation gates of `c.program` in topological order. -/
-def ofCircuit {n m : ℕ} (c : Circuit Boolean.signature n m) : NotCircuit n (n + c.size) where
-  gates := (ofProgram c.program).gates
-  outputs := (List.finRange m).map fun j => wireToIdx (c.outputs j)
-
-/-- Designated output wire index of `j : Fin m` inside `ofCircuit c`. -/
-def ofCircuitOutput {n m : ℕ} (c : Circuit Boolean.signature n m) (j : Fin m) : Fin (n + c.size) :=
-  wireToIdx (c.outputs j)
-
-private theorem ofCircuit_evalWire_eq_ofProgram {n m : ℕ} (c : Circuit Boolean.signature n m)
-    (x : BitString n) (w : Fin (n + c.size)) :
-    (ofCircuit c).evalWire x w = (ofProgram c.program).evalWire x w := by
-  induction hk : w.val using Nat.strong_induction_on generalizing w with
-  | _ k ih =>
-    subst hk
-    rw [evalWire_eq_match, evalWire_eq_match]
-    have hgates : (ofCircuit c).gates w = (ofProgram c.program).gates w := rfl
-    rw [hgates]
-    cases (ofProgram c.program).gates w with
-    | input _ | const _ => rfl
-    | and a b | or a b =>
-      dsimp only
-      rw [ih a.val a.isLt ⟨a.val, Nat.lt_trans a.isLt w.isLt⟩ rfl,
-        ih b.val b.isLt ⟨b.val, Nat.lt_trans b.isLt w.isLt⟩ rfl]
-    | not a =>
-      dsimp only
-      rw [ih a.val a.isLt ⟨a.val, Nat.lt_trans a.isLt w.isLt⟩ rfl]
-
-/-- Input node `i` of `ofCircuit c` evaluates to `x i`. -/
-theorem ofCircuit_evalWire_input {n m : ℕ} (c : Circuit Boolean.signature n m) (x : BitString n)
-    (i : Fin n) : (ofCircuit c).evalWire x (Fin.castAdd c.size i) = x i := by
-  rw [ofCircuit_evalWire_eq_ofProgram, ofProgram_evalWire_input]
-
-/-- Operation gate `j` of `ofCircuit c` evaluates to `c.program.eval Boolean.interpretation x j`. -/
-theorem ofCircuit_evalWire_gate {n m : ℕ} (c : Circuit Boolean.signature n m) (x : BitString n)
-    (j : Fin c.size) :
-    (ofCircuit c).evalWire x (Fin.natAdd n j) = c.program.eval Boolean.interpretation x j := by
-  rw [ofCircuit_evalWire_eq_ofProgram, ofProgram_evalWire_gate]
-
-/-- Output wire `j` of `ofCircuit c` evaluates identically to `c.eval` at `j`. -/
-theorem ofCircuit_evalWire_output {n m : ℕ} (c : Circuit Boolean.signature n m) (x : BitString n)
-    (j : Fin m) :
-    (ofCircuit c).evalWire x (ofCircuitOutput c j) = c.eval Boolean.interpretation x j := by
-  unfold ofCircuitOutput Circuit.eval
-  dsimp only [Function.comp_apply, Program.trace]
-  cases c.outputs j with
-  | input i => exact ofCircuit_evalWire_input c x i
-  | gate g => exact ofCircuit_evalWire_gate c x g
-
-/-- `ofCircuit` preserves the full list of output evaluations. -/
-theorem ofCircuit_evalOutputs {n m : ℕ} (c : Circuit Boolean.signature n m) (x : BitString n) :
-    (ofCircuit c).evalOutputs x = (List.finRange m).map (c.eval Boolean.interpretation x) := by
-  simp only [evalOutputs, ofCircuit, List.map_map]
-  exact List.map_congr_left fun j _ => ofCircuit_evalWire_output c x j
-
-/-- `ofCircuit` preserves the exact `NOT`-gate count. -/
-theorem ofCircuit_notCount {n m : ℕ} (c : Circuit Boolean.signature n m) :
-    (ofCircuit c).notCount = c.notCount := by
-  have h := ofProgram_count_eq c.program
-    (fun g => match g with | .not _ => true | _ => false)
-    Boolean.notCost (fun _ => rfl)
-    (fun l => by rcases l with ⟨op, ws⟩; cases op <;> rfl)
-  have hcost : ∀ {g : ℕ} (p : Program Boolean.signature n g),
-      p.cost Boolean.notCost = p.foldl (fun acc l => acc + Boolean.notCost l.op) 0 := by
-    intro g p
-    induction p with
-    | empty => simp only [Program.cost_empty]; rfl
-    | gate p l ih => rw [Program.cost_gate, Program.foldl_gate, ih]
-  rw [Circuit.notCount, hcost c.program, ← h]
-  exact congrArg List.length (List.filter_congr fun w _ => by
-    unfold isNotGate ofCircuit; dsimp only; cases (ofProgram c.program).gates w <;> rfl)
-
-/-- `ofCircuit` preserves the exact binary monotone (`and`/`or`) gate count. -/
-theorem ofCircuit_monCount {n m : ℕ} (c : Circuit Boolean.signature n m) :
-    (ofCircuit c).monCount = circuitMonCount c := by
-  have h := ofProgram_count_eq c.program
-    (fun g => match g with | .and _ _ | .or _ _ => true | _ => false)
-    opMonWeight (fun _ => rfl)
-    (fun l => by rcases l with ⟨op, ws⟩; cases op <;> rfl)
-  rw [circuitMonCount, programMonCount_eq_foldl, ← h]
-  exact congrArg List.length (List.filter_congr fun w _ => by
-    unfold isMonGate ofCircuit; dsimp only; cases (ofProgram c.program).gates w <;> rfl)
-
-/-- `ofCircuit` preserves the exact non-input operation-gate count `c.size`. -/
-theorem ofCircuit_gateCount {n m : ℕ} (c : Circuit Boolean.signature n m) :
-    (ofCircuit c).gateCount = c.size := by
-  have h := (ofProgram_count_eq c.program
-    (fun g => match g with | .input _ => false | _ => true)
-    (fun _ => 1)
-    (fun _ => rfl)
-    (fun l => by rcases l with ⟨op, ws⟩; cases op <;> rfl)).trans
-    (program_size_eq_foldl c.program).symm
-  refine Eq.trans ?_ h
-  exact congrArg List.length (List.filter_congr fun w _ => by
-    unfold isOpGate ofCircuit; dsimp only; cases (ofProgram c.program).gates w <;> rfl)
-
-private structure PrefixProg (n m : ℕ) where
-  g : ℕ
-  prog : Program Boolean.signature n g
-  wireOf : Fin m → Wire n g
-
-private def extWire {n m g : ℕ} (f : Fin m → Wire n g) (v : Wire n g) : Fin (m + 1) → Wire n g :=
-  Fin.lastCases v f
-
-private def buildPrefix {n size : ℕ} (C : NotCircuit n size) :
-    (m : ℕ) → m ≤ size → PrefixProg n m
-  | 0, _ => ⟨0, .empty, Fin.elim0⟩
-  | m + 1, hm =>
-    let st := buildPrefix C m (Nat.le_of_succ_le hm)
-    let appendLine (line : Line Boolean.signature n st.g) : PrefixProg n (m + 1) :=
-      ⟨st.g + 1, st.prog.gate line,
-        extWire (Wire.castSucc ∘ st.wireOf) (.gate (Fin.last st.g))⟩
-    match C.gates ⟨m, hm⟩ with
-    | .input i => ⟨st.g, st.prog, extWire st.wireOf (.input i)⟩
-    | .const b => appendLine ⟨.const b, Fin.elim0⟩
-    | .not a => appendLine ⟨.not, fun _ => st.wireOf a⟩
-    | .and a b => appendLine ⟨.and, fun k => if k.val = 0 then st.wireOf a else st.wireOf b⟩
-    | .or a b => appendLine ⟨.or, fun k => if k.val = 0 then st.wireOf a else st.wireOf b⟩
-
-private theorem buildPrefix_eval {n size : ℕ} (C : NotCircuit n size) (x : BitString n) :
-    ∀ (m : ℕ) (hm : m ≤ size) (w : Fin m),
-      (buildPrefix C m hm).prog.trace Boolean.interpretation x
-          ((buildPrefix C m hm).wireOf w) =
-        C.evalWire x ⟨w.val, Nat.lt_of_lt_of_le w.isLt hm⟩
-  | 0, _, w => Fin.elim0 w
-  | m + 1, hm, w => by
-    have ih := buildPrefix_eval C x m (Nat.le_of_succ_le hm)
-    dsimp only [buildPrefix]
-    set st := buildPrefix C m (Nat.le_of_succ_le hm)
-    cases hg : C.gates ⟨m, hm⟩ with
-    | input i =>
-      refine Fin.lastCases ?_ (fun w' => ?_) w
-      · rw [NotCircuit.evalWire_eq_match]
-        simp only [extWire, Fin.lastCases_last, Program.trace_input, Fin.val_last, hg]
-      · simpa only [extWire, Fin.lastCases_castSucc, Fin.val_castSucc] using ih w'
-    | const b =>
-      refine Fin.lastCases ?_ (fun w' => ?_) w
-      · rw [NotCircuit.evalWire_eq_match]
-        simp only [extWire, Fin.lastCases_last, Program.trace, Wire.elim_gate,
-          Program.eval_gate_last, Line.eval, Boolean.interpretation, Fin.val_last, hg]
-      · simp only [extWire, Fin.lastCases_castSucc, Function.comp_apply,
-          Program.trace_gate_castSucc, Fin.val_castSucc]
-        exact ih w'
-    | not a =>
-      refine Fin.lastCases ?_ (fun w' => ?_) w
-      · rw [NotCircuit.evalWire_eq_match]
-        simp only [extWire, Fin.lastCases_last, Program.trace, Wire.elim_gate,
-          Program.eval_gate_last, Line.eval, Boolean.interpretation, Function.comp_apply,
-          Fin.val_last, hg]
-        exact congrArg (fun b => !b) (ih a)
-      · simp only [extWire, Fin.lastCases_castSucc, Function.comp_apply,
-          Program.trace_gate_castSucc, Fin.val_castSucc]
-        exact ih w'
-    | and a b =>
-      refine Fin.lastCases ?_ (fun w' => ?_) w
-      · rw [NotCircuit.evalWire_eq_match]
-        simp only [extWire, Fin.lastCases_last, Program.trace, Wire.elim_gate,
-          Program.eval_gate_last, Line.eval, Boolean.interpretation, Function.comp_apply,
-          Fin.val_zero, ↓reduceIte, Fin.val_one, one_ne_zero, Fin.val_last, hg]
-        exact congrArg₂ (· && ·) (ih a) (ih b)
-      · simp only [extWire, Fin.lastCases_castSucc, Function.comp_apply,
-          Program.trace_gate_castSucc, Fin.val_castSucc]
-        exact ih w'
-    | or a b =>
-      refine Fin.lastCases ?_ (fun w' => ?_) w
-      · rw [NotCircuit.evalWire_eq_match]
-        simp only [extWire, Fin.lastCases_last, Program.trace, Wire.elim_gate,
-          Program.eval_gate_last, Line.eval, Boolean.interpretation, Function.comp_apply,
-          Fin.val_zero, ↓reduceIte, Fin.val_one, one_ne_zero, Fin.val_last, hg]
-        exact congrArg₂ (· || ·) (ih a) (ih b)
-      · simp only [extWire, Fin.lastCases_castSucc, Function.comp_apply,
-          Program.trace_gate_castSucc, Fin.val_castSucc]
-        exact ih w'
-
-private theorem buildPrefix_counts {n size : ℕ} (C : NotCircuit n size) :
-    ∀ (m : ℕ) (hm : m ≤ size),
-      let st := buildPrefix C m hm
-      st.g = ((List.finRange m).filter fun w =>
-        C.isOpGate ⟨w.val, Nat.lt_of_lt_of_le w.isLt hm⟩).length ∧
-      st.prog.cost Boolean.notCost = ((List.finRange m).filter fun w =>
-        C.isNotGate ⟨w.val, Nat.lt_of_lt_of_le w.isLt hm⟩).length ∧
-      programMonCount st.prog = ((List.finRange m).filter fun w =>
-        C.isMonGate ⟨w.val, Nat.lt_of_lt_of_le w.isLt hm⟩).length
-  | 0, _ => ⟨rfl, Program.cost_empty _, rfl⟩
-  | m + 1, hm => by
-    obtain ⟨hg, hn, hmon⟩ := buildPrefix_counts C m (Nat.le_of_succ_le hm)
-    dsimp only [buildPrefix]
-    rw [List.finRange_succ_last, List.filter_append, List.length_append, List.filter_map,
-      List.length_map, List.filter_append, List.length_append, List.filter_map, List.length_map,
-      List.filter_append, List.length_append, List.filter_map, List.length_map]
-    cases hgate : C.gates ⟨m, hm⟩ <;>
-      simp only [hg, hn, hmon, Function.comp_def, Fin.val_castSucc, Fin.val_last,
-        Program.cost_gate, Boolean.notCost_const, Boolean.notCost_not,
-        Boolean.notCost_and, Boolean.notCost_or, programMonCount, isOpGate, isNotGate, isMonGate,
-        hgate, List.filter_cons, List.filter_nil, List.length_singleton, List.length_nil,
-        ↓reduceIte, Bool.false_eq_true, add_zero, and_self]
-
-/-- Compile a `NotCircuit` into a canonical `Cslib.Circuits.Circuit Boolean.signature`, omitting
-input nodes (which are free `Wire.input` references) and keeping every operation gate. -/
-def toCircuit {n size : ℕ} (C : NotCircuit n size) :
-    Circuit Boolean.signature n C.outputs.length :=
-  let st := buildPrefix C size le_rfl
-  ⟨st.prog, fun j => st.wireOf (C.outputs.get j)⟩
-
-/-- `toCircuit` evaluates identically to `C` on every designated output. -/
-theorem toCircuit_eval {n size : ℕ} (C : NotCircuit n size) (x : BitString n)
-    (j : Fin C.outputs.length) :
-    C.toCircuit.eval Boolean.interpretation x j = C.evalWire x (C.outputs.get j) :=
-  buildPrefix_eval C x size le_rfl (C.outputs.get j)
-
-/-- `toCircuit` has size equal to the exact number of non-input gates of `C`. -/
-theorem toCircuit_size {n size : ℕ} (C : NotCircuit n size) :
-    C.toCircuit.size = C.gateCount :=
-  (buildPrefix_counts C size le_rfl).1
-
-/-- `toCircuit` has size at most `size`. -/
-theorem toCircuit_size_le {n size : ℕ} (C : NotCircuit n size) :
-    C.toCircuit.size ≤ size := by
-  rw [toCircuit_size, gateCount]
-  exact le_trans (List.length_filter_le _ _) (by rw [List.length_finRange])
-
-/-- `toCircuit` preserves the exact `NOT`-gate count. -/
-theorem toCircuit_notCount {n size : ℕ} (C : NotCircuit n size) :
-    C.toCircuit.notCount = C.notCount :=
-  (buildPrefix_counts C size le_rfl).2.1
-
-/-- `toCircuit` preserves the exact binary monotone (`and`/`or`) gate count. -/
-theorem toCircuit_monCount {n size : ℕ} (C : NotCircuit n size) :
-    circuitMonCount C.toCircuit = C.monCount :=
-  (buildPrefix_counts C size le_rfl).2.2
-
-end NotCircuit
+/-- **Single-output `K_t` necessity.** Any `t`-NOT De Morgan program (`t ≥ 2`, arbitrary size)
+computing a single-output Boolean function `f` on wire `out` whose decrease along some monotone
+chain is at least `3 * 2 ^ (t - 2)` must satisfy `directNotDAG p = completeDAG t`. -/
+theorem directNotDAG_eq_completeDAG_of_decrease (p : Program Boolean.signature n g)
+    (ht : 2 ≤ p.notCount) {out : Wire n g} {f : BitString n → Bool}
+    (hcomp : ∀ x, p.trace Boolean.interpretation x out = f x)
+    {m : ℕ} (X : MonoChain n m) (hdec : 3 * 2 ^ (p.notCount - 2) ≤ decreaseOn f X) :
+    directNotDAG p = completeDAG p.notCount := by
+  have h1 := decreaseOn_le_trChain p hcomp X
+  have h2 := one_add_trChain_le_phiCap p X
+  exact TopoDAG.eq_completeDAG_of_phiCap_gt ht (directNotDAG p) (by omega)
 
 /-- **Single-output `K_t` necessity for canonical `Cslib.Circuits.Circuit Boolean.signature`.**
 Any canonical De Morgan circuit `c` with `t = c.notCount ≥ 2` computing a single-output
 Boolean function `f` whose decrease along some monotone chain `X` is at least `3 * 2 ^ (t - 2)`
-forces `(NotCircuit.ofCircuit c).directNotDAG = completeDAG (NotCircuit.ofCircuit c).notCount`. -/
+forces `directNotDAG c.program = completeDAG c.notCount`. -/
 theorem circuit_directNotDAG_eq_completeDAG_of_decrease {n m : ℕ}
     (c : Circuit Boolean.signature n 1) (ht : 2 ≤ c.notCount)
     {f : BitString n → Bool} (hcomp : c.Computes Boolean.interpretation (single f))
-    (X : MonoChain n m) (hdec : 3 * 2 ^ (c.notCount - 2) ≤ NotCircuit.decreaseOn f X) :
-    (NotCircuit.ofCircuit c).directNotDAG = completeDAG (NotCircuit.ofCircuit c).notCount := by
-  have hnc := NotCircuit.ofCircuit_notCount c
-  refine NotCircuit.directNotDAG_eq_completeDAG_of_decrease (NotCircuit.ofCircuit c)
-    (hnc ▸ ht) (out := NotCircuit.ofCircuitOutput c ⟨0, Nat.zero_lt_one⟩) (fun x => ?_) X
-    (hnc ▸ hdec)
-  rw [NotCircuit.ofCircuit_evalWire_output, hcomp x, single_apply]
+    (X : MonoChain n m) (hdec : 3 * 2 ^ (c.notCount - 2) ≤ decreaseOn f X) :
+    directNotDAG c.program = completeDAG c.notCount :=
+  directNotDAG_eq_completeDAG_of_decrease c.program ht (out := c.outputs 0)
+    (fun x => by simpa [Circuit.eval] using congrFun (hcomp x) 0) X hdec
 
 end Cslib.Circuits.Boolean.KtTournament

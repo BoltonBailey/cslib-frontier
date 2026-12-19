@@ -13,8 +13,9 @@ import CslibFrontier.Computability.Circuit.Boolean.KtTournament.Basic
 # Tests for `CslibFrontier.Computability.Circuit.Boolean.KtTournament.Basic`
 
 Concrete witnesses exercising `TopoDAG`, coupled ancestor-upset saturation `phiCap`, the `25%`
-single-edge cliff on `K_4`, the star trap (`phiCap = phiChain = 8 < phiDeg = 12`), and the
-canonical `ofCircuit` / `toCircuit` round-trip and transition bound on `negCircuit`.
+single-edge cliff on `K_4`, the star trap (`phiCap = phiChain = 8 < phiDeg = 12`), and direct
+canonical `Circuit Boolean.signature` evaluation, negation count, and transition bound on
+`negCircuit`.
 -/
 
 set_option linter.privateModule false
@@ -46,25 +47,13 @@ private def negCircuit : Circuit Boolean.signature 1 1 where
     |>.gate ⟨Boolean.Op.not, fun _ => .input 0⟩
   outputs _ := .gate 0
 
-/-- `ofCircuit` preserves `NOT` count, gate count, and evaluation on `negCircuit`. -/
+/-- Direct canonical negation count, size, evaluation, and transition bound on `negCircuit`. -/
 example :
-    (NotCircuit.ofCircuit negCircuit).notCount = 1 ∧
-    (NotCircuit.ofCircuit negCircuit).gateCount = 1 ∧
-    (NotCircuit.ofCircuit negCircuit).evalWire (fun _ => true)
-      (NotCircuit.ofCircuitOutput negCircuit ⟨0, by decide⟩) = false := by
-  refine ⟨?_, ?_, ?_⟩
-  · rw [NotCircuit.ofCircuit_notCount]; rfl
-  · rw [NotCircuit.ofCircuit_gateCount]; rfl
-  · rw [NotCircuit.ofCircuit_evalWire_output]; rfl
-
-/-- `toCircuit` round-trips the `NOT` count, size, and transition bound for `ofCircuit`. -/
-example :
-    (NotCircuit.ofCircuit negCircuit).toCircuit.notCount = 1 ∧
-    (NotCircuit.ofCircuit negCircuit).toCircuit.size = 1 ∧
-    1 + (NotCircuit.ofCircuit negCircuit).trChain (canonicalChain 1).toMonoChain ≤
-      (NotCircuit.ofCircuit negCircuit).directNotDAG.phiCap := by
-  refine ⟨?_, ?_, NotCircuit.one_add_trChain_le_phiCap _ _⟩
-  · rw [NotCircuit.toCircuit_notCount, NotCircuit.ofCircuit_notCount]; rfl
-  · rw [NotCircuit.toCircuit_size, NotCircuit.ofCircuit_gateCount]; rfl
+    negCircuit.notCount = 1 ∧
+    negCircuit.size = 1 ∧
+    negCircuit.eval Boolean.interpretation (fun _ => true) 0 = false ∧
+    1 + trChain negCircuit.program (canonicalChain 1).toMonoChain ≤
+      (directNotDAG negCircuit.program).phiCap :=
+  ⟨by simp [negCircuit], rfl, rfl, one_add_trChain_le_phiCap _ _⟩
 
 end CslibFrontierTests.Computability.Circuit.Boolean.KtTournament.Basic
