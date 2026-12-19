@@ -94,18 +94,19 @@ theorem branch_pos (ht : I.Holds t x) (h : WP I pos x fun y n => Q y (n + 1)) :
   ⟨y, n + 1, .branch_pos ht he, hq⟩
 
 /-- A conditional whose test fails. -/
-theorem branch_neg (ht : ¬I.Holds t x) (h : WP I neg x fun y n => Q y (n + 2)) :
+theorem branch_neg (ht : I.Rejects t x) (h : WP I neg x fun y n => Q y (n + 2)) :
     WP I (.branch t pos neg) x Q :=
   let ⟨y, n, he, hq⟩ := h
   ⟨y, n + 2, .branch_neg ht he, hq⟩
 
 /-- A conditional, by cases on its test. -/
 theorem branch (hpos : I.Holds t x → WP I pos x fun y n => Q y (n + 1))
-    (hneg : ¬I.Holds t x → WP I neg x fun y n => Q y (n + 2)) :
+    (hneg : I.Rejects t x → WP I neg x fun y n => Q y (n + 2))
+    (htotal : ¬I.Holds t x → I.Rejects t x := by intro h; exact h) :
     WP I (.branch t pos neg) x Q := by
   by_cases ht : I.Holds t x
   · exact branch_pos ht (hpos ht)
-  · exact branch_neg ht (hneg ht)
+  · exact branch_neg (htotal ht) (hneg (htotal ht))
 
 /-- A subprogram, by its specification: continue from any data and count it allows. -/
 theorem call {R : I.Data → Prop} (spec : ∃ y, ExecWithin I c x y T ∧ R y)
@@ -119,14 +120,14 @@ theorem loopUntil_exit (ht : I.Holds t x) (h : Q x 1) : WP I (.loopUntil t body)
 
 /-- One iteration of a loop that runs until its test holds, then the loop again. The count of
 the body is added last, as in `WP.seq`. -/
-theorem loopUntil_iter (ht : ¬I.Holds t x)
+theorem loopUntil_iter (ht : I.Rejects t x)
     (h : WP I body x fun y m => WP I (.loopUntil t body) y fun z n => Q z (n + m + 2)) :
     WP I (.loopUntil t body) x Q :=
   let ⟨_, m, he₁, _, n, he₂, hq⟩ := h
   ⟨_, m + n + 2, .loopUntil_iter ht he₁ he₂, Nat.add_comm m n ▸ hq⟩
 
 /-- Leaving a loop that runs while its test holds. -/
-theorem loop_exit (ht : ¬I.Holds t x) (h : Q x 2) : WP I (.loop t body) x Q :=
+theorem loop_exit (ht : I.Rejects t x) (h : Q x 2) : WP I (.loop t body) x Q :=
   ⟨x, 2, .loop_exit ht, h⟩
 
 /-- One iteration of a loop that runs while its test holds, then the loop again. The count of
@@ -140,11 +141,13 @@ theorem loop_iter (ht : I.Holds t x)
 /-- **Until rule.** A loop that runs until its test holds, by an invariant `P` and a measure `μ`
 that every iteration of at most `T` instructions decreases. -/
 theorem loopUntil (P : I.Data → Prop) (μ : I.Data → ℕ) (T : ℕ)
-    (hbody : ∀ x, P x → ¬I.Holds t x → WP I body x fun y n => n ≤ T ∧ P y ∧ μ y < μ x)
-    (hx : P x) (h : ∀ y, P y → I.Holds t y → ∀ n ≤ μ x * (T + 2) + 1, Q y n) :
+    (hbody : ∀ x, P x → I.Rejects t x → WP I body x fun y n => n ≤ T ∧ P y ∧ μ y < μ x)
+    (hx : P x) (h : ∀ y, P y → I.Holds t y → ∀ n ≤ μ x * (T + 2) + 1, Q y n)
+    (htotal : ∀ x, P x → ¬I.Holds t x → I.Rejects t x := by intro _ _ h; exact h) :
     WP I (.loopUntil t body) x Q :=
   call (R := fun y => P y ∧ I.Holds t y)
-    (ExecWithin.loopUntil_invariant P μ (fun x hx ht => exists_execWithin (hbody x hx ht)) hx)
+    (ExecWithin.loopUntil_invariant P μ (fun x hx ht => exists_execWithin (hbody x hx ht))
+      hx htotal)
     fun y hy => h y hy.1 hy.2
 
 /-- **Until rule, with a ghost variant.** A loop that runs until its test holds, by an invariant
@@ -152,15 +155,18 @@ theorem loopUntil (P : I.Data → Prop) (μ : I.Data → ℕ) (T : ℕ)
 need not be a function of the data: it may count proof data, such as the ancestors still to
 visit. -/
 theorem loopUntil_indexed (P : ℕ → I.Data → Prop) (T : ℕ)
-    (hbody : ∀ k x, P k x → ¬I.Holds t x → WP I body x fun y n => n ≤ T ∧ ∃ j < k, P j y)
+    (hbody : ∀ k x, P k x → I.Rejects t x → WP I body x fun y n => n ≤ T ∧ ∃ j < k, P j y)
     {k : ℕ} (hx : P k x)
-    (h : ∀ j y, j ≤ k → P j y → I.Holds t y → ∀ n ≤ k * (T + 2) + 1, Q y n) :
+    (h : ∀ j y, j ≤ k → P j y → I.Holds t y → ∀ n ≤ k * (T + 2) + 1, Q y n)
+    (htotal : ∀ k x, P k x → ¬I.Holds t x → I.Rejects t x :=
+      by intro _ _ _ hn; exact hn) :
     WP I (.loopUntil t body) x Q := by
   induction k using Nat.strong_induction_on generalizing x Q with
   | _ k ih =>
     by_cases ht : I.Holds t x
     · exact loopUntil_exit ht (h k x le_rfl hx ht 1 (by omega))
-    · refine loopUntil_iter ht ((hbody k x hx ht).mono ?_)
+    · have hf := htotal k x hx ht
+      refine loopUntil_iter hf ((hbody k x hx hf).mono ?_)
       rintro y m ⟨hm, j, hj, hy⟩
       refine ih j hj hy fun i z hi hz htz n hn => h i z (by omega) hz htz _ ?_
       have := Nat.mul_le_mul_right (T + 2) (Nat.succ_le_of_lt hj)
@@ -171,10 +177,11 @@ theorem loopUntil_indexed (P : ℕ → I.Data → Prop) (T : ℕ)
 that every iteration of at most `T` instructions decreases. -/
 theorem loop (P : I.Data → Prop) (μ : I.Data → ℕ) (T : ℕ)
     (hbody : ∀ x, P x → I.Holds t x → WP I body x fun y n => n ≤ T ∧ P y ∧ μ y < μ x)
-    (hx : P x) (h : ∀ y, P y → ¬I.Holds t y → ∀ n ≤ μ x * (T + 2) + 2, Q y n) :
+    (hx : P x) (h : ∀ y, P y → I.Rejects t y → ∀ n ≤ μ x * (T + 2) + 2, Q y n)
+    (htotal : ∀ x, P x → ¬I.Holds t x → I.Rejects t x := by intro _ _ h; exact h) :
     WP I (.loop t body) x Q :=
-  call (R := fun y => P y ∧ ¬I.Holds t y)
-    (ExecWithin.loop_invariant P μ (fun x hx ht => exists_execWithin (hbody x hx ht)) hx)
+  call (R := fun y => P y ∧ I.Rejects t y)
+    (ExecWithin.loop_invariant P μ (fun x hx ht => exists_execWithin (hbody x hx ht)) hx htotal)
     fun y hy => h y hy.1 hy.2
 
 end WP

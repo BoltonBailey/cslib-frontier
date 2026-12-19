@@ -310,7 +310,12 @@ namespace Code
 `Cslib.Program.Code.assemble`, using a syntax-only `Cslib.Program.FlatMachine`. -/
 @[expose] def assemble (c : Code σ B r) (pc : ℕ) : Program σ B r :=
   Cslib.Program.Code.assemble
-    (I := ⟨Unit, Atom σ B r, Cond r, fun _ _ => none, fun _ _ => False⟩)
+    (I := {
+      Data := Unit
+      Op := Atom σ B r
+      Test := Cond r
+      eval := fun _ _ => none
+      Holds := fun _ _ => False })
     ⟨Instr σ B r, Atom.toInstr, .jump, .branch, fun _ _ _ => True,
       fun _ _ => trivial, fun _ => trivial, fun _ _ => trivial, fun _ _ => trivial⟩
     c pc

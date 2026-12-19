@@ -25,6 +25,8 @@ Use `RealComputableInO f T` for a total function or `RealSearchComputableInO val
 
 Place the encoded input at address zero using `State.initList`. Products concatenate their field codes, and lists put a count before their element codes. Halt with a natural pointer to the readable encoded answer in final memory. The instruction bound includes halt and applies across all allowed fitting widths. For each valid input, a search certificate chooses its output before quantifying over those widths.
 
+For structured code, use [GenericRAM.Algebraic.Structured](../../CslibFrontier/Computability/GenericRAM/Algebraic/Structured.lean). Build sequences, branches and loops with the shared `Code` constructors. In a loop proof, use `ExecWithin.loop_potential_state` or its fixed-cost specialization `loop_invariant_state`. Show that every loop test on an invariant state returns a Boolean, since an undefined test faults. Use `exec_loadAt` and `exec_storeAt` for indexed access. The [exact-real sum client](../../CslibFrontierTests/GenericRAMStructured.lean) keeps the input memory fixed throughout its loop and uses `executesSlice_program` to charge the final halt.
+
 ### Write a recursive Word-RAM procedure
 
 Import `CslibFrontier.Computability.WordRAM.Procedure.Notation` and

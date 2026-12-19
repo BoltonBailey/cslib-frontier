@@ -248,7 +248,8 @@ private theorem localStep_refines {n w vlo vhi vpiv : ℕ} {mem₀ : ℕ → ℕ
     unfold partStep swapCells
     wram_exec [hI.piv_eq, hI.one_eq, hfit, hltp, s]
     rfl
-  · have hneg : ¬(Local.instructionSet partModel n 16 16).Holds (.scalar () val piv) x₁ := by
+  · have hneg : (Local.instructionSet partModel n 16 16).Rejects (.scalar () val piv) x₁ := by
+      change ¬(Local.instructionSet partModel n 16 16).Holds (.scalar () val piv) x₁
       rw [view_lt x₁ (by decide) (by decide), hv₁']
       simpa [s, hI.piv_eq] using hltp
     by_cases hgtp : vpiv < s.mem (s.regs cur)
@@ -274,7 +275,8 @@ private theorem localStep_refines {n w vlo vhi vpiv : ℕ} {mem₀ : ℕ → ℕ
       rfl
     · let z := (Local.Op.move .next cur cur).eval x₁
       have hsz := view_next x₁ (r := cur) (by decide) (by rw [hv₁']; simpa using hcur')
-      have hneg' : ¬(Local.instructionSet partModel n 16 16).Holds (.scalar () piv val) x₁ := by
+      have hneg' : (Local.instructionSet partModel n 16 16).Rejects (.scalar () piv val) x₁ := by
+        change ¬(Local.instructionSet partModel n 16 16).Holds (.scalar () piv val) x₁
         rw [view_lt x₁ (by decide) (by decide), hv₁']
         simpa [s, hI.piv_eq] using hgtp
       refine ⟨z, 6, .seq hload (.branch_neg hneg (.branch_neg hneg' (.op rfl))), ?_⟩

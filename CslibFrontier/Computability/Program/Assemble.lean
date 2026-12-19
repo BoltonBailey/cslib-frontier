@@ -67,9 +67,9 @@ structure FlatMachine (I : InstructionSet.{u, v, w}) where
   /-- A test that holds continues at its label. -/
   step_jumpIf_pos {p : List Instr} {pc label : ℕ} {t : I.Test} {x : I.Data} :
     p[pc]? = some (jumpIf t label) → I.Holds t x → Step p (pc, x) (label, x)
-  /-- A test that fails continues at the next label. -/
+  /-- A test that returns false continues at the next label. -/
   step_jumpIf_neg {p : List Instr} {pc label : ℕ} {t : I.Test} {x : I.Data} :
-    p[pc]? = some (jumpIf t label) → ¬I.Holds t x → Step p (pc, x) (pc + 1, x)
+    p[pc]? = some (jumpIf t label) → I.Rejects t x → Step p (pc, x) (pc + 1, x)
 
 variable {I : InstructionSet.{u, v, w}} (F : FlatMachine.{u, v, w, i} I)
 

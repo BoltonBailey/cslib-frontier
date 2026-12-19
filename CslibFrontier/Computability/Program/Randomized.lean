@@ -72,10 +72,10 @@ inductive ExecRand : Code I.Op I.Test → I.Data → ProbComp (I.Data × ℕ) �
       ExecRand (.branch c pos neg) x ((fun z => (z.1, z.2 + 1)) <$> m)
   /-- Taking the negative branch adds `2` instructions (branch test and jump past `pos`). -/
   | branch_neg {c : I.Test} {pos neg : Code I.Op I.Test} {x : I.Data} {m : ProbComp (I.Data × ℕ)}
-      (hc : ¬I.Holds c x) (h : ExecRand neg x m) :
+      (hc : I.Rejects c x) (h : ExecRand neg x m) :
       ExecRand (.branch c pos neg) x ((fun z => (z.1, z.2 + 2)) <$> m)
-  /-- Exiting a loop when the condition fails takes `2` instructions (branch test and exit jump). -/
-  | loop_exit {c : I.Test} {body : Code I.Op I.Test} {x : I.Data} (hc : ¬I.Holds c x) :
+  /-- Exiting a loop when the test returns false takes `2` instructions (test and exit jump). -/
+  | loop_exit {c : I.Test} {body : Code I.Op I.Test} {x : I.Data} (hc : I.Rejects c x) :
       ExecRand (.loop c body) x (pure (x, 2))
   /-- Entering a loop executes `body`, jumps back to the header, and continues the loop, adding `2`
   instructions for the branch test and back-jump. -/
@@ -91,10 +91,10 @@ inductive ExecRand : Code I.Op I.Test → I.Data → ProbComp (I.Data × ℕ) �
   /-- Exiting a repeat-until loop takes its successful test. -/
   | loopUntil_exit {c : I.Test} {body : Code I.Op I.Test} {x : I.Data} (hc : I.Holds c x) :
       ExecRand (.loopUntil c body) x (pure (x, 1))
-  /-- A failed test, body execution and back-jump continue the repeat-until loop. -/
+  /-- A false test, body execution and back-jump continue the repeat-until loop. -/
   | loopUntil_iter {c : I.Test} {body : Code I.Op I.Test} {x : I.Data}
       {mb : ProbComp (I.Data × ℕ)} {ml : I.Data → ProbComp (I.Data × ℕ)}
-      (hc : ¬I.Holds c x) (hb : ExecRand body x mb)
+      (hc : I.Rejects c x) (hb : ExecRand body x mb)
       (hl : ∀ z ∈ mb.support, ExecRand (.loopUntil c body) z.1 (ml z.1)) :
       ExecRand (.loopUntil c body) x (do
         let z₁ ← mb
@@ -129,10 +129,15 @@ theorem ExecRand.unique {evalRand} {c : Code I.Op I.Test} {x : I.Data}
     | seq h₁' h₂' =>
       obtain rfl := ih₁ h₁'
       exact OracleComp.bind_congr_on_support fun z hz => by rw [ih₂ z hz (h₂' z hz)]
-  | branch_pos _ _ ih | branch_neg _ _ ih => cases h' <;> first | contradiction | rw [ih ‹_›]
-  | loop_exit _ | loopUntil_exit _ => cases h' <;> first | rfl | contradiction
+  | branch_pos ht _ ih | branch_neg hf _ ih =>
+    cases h' <;> first
+      | exact (I.rejects_not_holds _ _ ‹I.Rejects _ _› ‹I.Holds _ _›).elim
+      | rw [ih ‹_›]
+  | loop_exit hf | loopUntil_exit ht =>
+    cases h' <;> first | rfl | exact (I.rejects_not_holds _ _ ‹I.Rejects _ _› ‹I.Holds _ _›).elim
   | loop_iter _ _ _ ihb ihl | loopUntil_iter _ _ _ ihb ihl =>
-    cases h' <;> try contradiction
+    cases h' <;>
+      try exact (I.rejects_not_holds _ _ ‹I.Rejects _ _› ‹I.Holds _ _›).elim
     rename_i hl' _ hb'
     obtain rfl := ihb hb'
     exact OracleComp.bind_congr_on_support fun z hz => by rw [ihl z hz (hl' z hz)]
@@ -186,7 +191,11 @@ theorem ExecRand.map {I J : InstructionSet} {op : I.Op → J.Op} {test : I.Test 
     (hop : ∀ o x m, evalI o x = some m → evalJ (op o) (state x) = some (state <$> m))
     (htest : ∀ t x, J.Holds (test t) (state x) ↔ I.Holds t x)
     {c : Code I.Op I.Test} {x : I.Data} {m : ProbComp (I.Data × ℕ)}
-    (h : ExecRand (I := I) evalI c x m) :
+    (h : ExecRand (I := I) evalI c x m)
+    (hrejects : (∀ t x, J.Holds (test t) (state x) ↔ I.Holds t x) →
+        ∀ t x, I.Rejects t x → J.Rejects (test t) (state x) := by
+      intro ht t x h hf
+      exact h ((ht t x).1 hf)) :
     ExecRand (I := J) evalJ (c.map op test) (state x) ((fun z => (state z.1, z.2)) <$> m) := by
   induction h with
   | skip =>
@@ -202,10 +211,10 @@ theorem ExecRand.map {I J : InstructionSet} {op : I.Op → J.Op} {test : I.Test 
       ExecRand.branch_pos (neg := Code.map op test _) ((htest _ _).mpr hc) ih
   | branch_neg hc _ ih =>
     simpa only [Code.map, Functor.map_map] using
-      ExecRand.branch_neg (pos := Code.map op test _) (fun ht => hc ((htest _ _).mp ht)) ih
+      ExecRand.branch_neg (pos := Code.map op test _) (hrejects htest _ _ hc) ih
   | loop_exit hc =>
     simpa only [Code.map, map_pure] using
-      ExecRand.loop_exit (body := Code.map op test _) (fun ht => hc ((htest _ _).mp ht))
+      ExecRand.loop_exit (body := Code.map op test _) (hrejects htest _ _ hc)
   | loopUntil_exit hc =>
     simpa only [Code.map, map_pure] using
       ExecRand.loopUntil_exit (body := Code.map op test _) ((htest _ _).mpr hc)
@@ -215,7 +224,7 @@ theorem ExecRand.map {I J : InstructionSet} {op : I.Op → J.Op} {test : I.Test 
   | loopUntil_iter hc _ _ ihb ihl =>
     obtain ⟨hcont, he⟩ := map_bind 2 ihl
     simpa only [Code.map, he] using
-      ExecRand.loopUntil_iter (fun ht => hc ((htest _ _).mp ht)) ihb hcont
+      ExecRand.loopUntil_iter (hrejects htest _ _ hc) ihb hcont
 
 namespace ExecRand
 
@@ -235,7 +244,7 @@ theorem exists_branch_pos (h : ExecRand evalRand (.branch t c₁ c₂) x m) (ht 
     ∃ arm, ExecRand evalRand c₁ x arm := by
   cases h with
   | branch_pos _ h => exact ⟨_, h⟩
-  | branch_neg hn _ => contradiction
+  | branch_neg hn _ => exact (I.rejects_not_holds _ _ hn ht).elim
 
 /-- A successful branch executes its negative arm when the test fails. -/
 theorem exists_branch_neg (h : ExecRand evalRand (.branch t c₁ c₂) x m) (ht : ¬I.Holds t x) :
@@ -249,7 +258,7 @@ theorem loop_continuation (h : ExecRand evalRand (.loop t body) x m) (ht : I.Hol
     (hb : ExecRand evalRand body x first) {z} (hz : z ∈ first.support) :
     ∃ next, ExecRand evalRand (.loop t body) z.1 next := by
   cases h with
-  | loop_exit hn => contradiction
+  | loop_exit hn => exact (I.rejects_not_holds _ _ hn ht).elim
   | loop_iter _ hb' hl => obtain rfl := hb.unique hb'; exact ⟨_, hl z hz⟩
 
 end ExecRand
@@ -277,8 +286,9 @@ theorem Exec.execRand {evalRand} {c : Code I.Op I.Test} {x y : I.Data} {n : ℕ}
     simpa only [pure_bind] using ExecRand.loop_iter hc ihb (ml := fun _ => pure (z, n))
       fun _ hz' => (OracleComp.eq_of_mem_supportWith_pure hz').symm ▸ ihl
   | @loopUntil_iter c body x y z m n hc _ _ ihb ihl =>
-    simpa only [pure_bind] using ExecRand.loopUntil_iter hc ihb (ml := fun _ => pure (z, n))
-      fun _ hz' => (OracleComp.eq_of_mem_supportWith_pure hz').symm ▸ ihl
+    simpa only [pure_bind] using
+      ExecRand.loopUntil_iter hc ihb (ml := fun _ => pure (z, n))
+        fun _ hz' => (OracleComp.eq_of_mem_supportWith_pure hz').symm ▸ ihl
 
 /-- A randomized interpretation of a flat machine. The running configurations use the
 flat program counter and data. A machine may also have halted or faulted configurations. -/
@@ -300,9 +310,9 @@ structure RandomizedFlatMachine (F : FlatMachine.{u, v, w, i} I) where
   step_jumpIf_pos {p : List F.Instr} {pc label : ℕ} {t : I.Test} {x : I.Data} :
     p[pc]? = some (F.jumpIf t label) → I.Holds t x →
       step p (running pc x) = pure (running label x)
-  /-- A failed test falls through. -/
+  /-- A test that returns false falls through. -/
   step_jumpIf_neg {p : List F.Instr} {pc label : ℕ} {t : I.Test} {x : I.Data} :
-    p[pc]? = some (F.jumpIf t label) → ¬I.Holds t x →
+    p[pc]? = some (F.jumpIf t label) → I.Rejects t x →
       step p (running pc x) = pure (running (pc + 1) x)
 
 namespace RandomizedFlatMachine
@@ -336,7 +346,7 @@ private theorem runRand_step_jumpIf_pos (hp : p[pc]? = some (F.jumpIf t label))
   rw [run, R.step_jumpIf_pos hp ht, pure_bind]
 
 private theorem runRand_step_jumpIf_neg (hp : p[pc]? = some (F.jumpIf t label))
-    (ht : ¬I.Holds t x) :
+    (ht : I.Rejects t x) :
     R.run p (k + 1) (R.running pc x) = R.run p k (R.running (pc + 1) x) := by
   rw [run, R.step_jumpIf_neg hp ht, pure_bind]
 

@@ -41,18 +41,22 @@ theorem Exec.map {I J : InstructionSet} {op : I.Op → J.Op} {test : I.Test → 
     {state : I.Data → J.Data}
     (hop : ∀ o x y, I.eval o x = some y → J.eval (op o) (state x) = some (state y))
     (htest : ∀ t x, J.Holds (test t) (state x) ↔ I.Holds t x)
-    {c : Code I.Op I.Test} {x y : I.Data} {n : ℕ} (h : Exec I c x y n) :
+    {c : Code I.Op I.Test} {x y : I.Data} {n : ℕ} (h : Exec I c x y n)
+    (hrejects : (∀ t x, J.Holds (test t) (state x) ↔ I.Holds t x) →
+        ∀ t x, I.Rejects t x → J.Rejects (test t) (state x) := by
+      intro ht t x h hf
+      exact h ((ht t x).1 hf)) :
     Exec J (c.map op test) (state x) (state y) n := by
   induction h with
   | skip => exact .skip
   | op h => exact .op (hop _ _ _ h)
   | seq _ _ ih₁ ih₂ => exact .seq ih₁ ih₂
   | branch_pos h _ ih => exact .branch_pos ((htest _ _).2 h) ih
-  | branch_neg h _ ih => exact .branch_neg (fun ht => h ((htest _ _).1 ht)) ih
-  | loop_exit h => exact .loop_exit (fun ht => h ((htest _ _).1 ht))
+  | branch_neg h _ ih => exact .branch_neg (hrejects htest _ _ h) ih
+  | loop_exit h => exact .loop_exit (hrejects htest _ _ h)
   | loop_iter h _ _ ih₁ ih₂ => exact .loop_iter ((htest _ _).2 h) ih₁ ih₂
   | loopUntil_exit h => exact .loopUntil_exit ((htest _ _).2 h)
-  | loopUntil_iter h _ _ ih₁ ih₂ => exact .loopUntil_iter (fun ht => h ((htest _ _).1 ht)) ih₁ ih₂
+  | loopUntil_iter h _ _ ih₁ ih₂ => exact .loopUntil_iter (hrejects htest _ _ h) ih₁ ih₂
 
 /-- The identity maps on operations and tests leave a program unchanged. -/
 @[simp] theorem Code.map_id {Op Test : Type*} (c : Code Op Test) : c.map id id = c := by
