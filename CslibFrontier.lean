@@ -16446,6 +16446,7 @@ public import CslibFrontier.Computability.Languages.ContextPumping
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Perimeter
 public import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
 public import CslibFrontier.Crypto.Protocols.Cipher.LubyRackoff.Coupling
+public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.FormulaWitness.Internal.ParseTree
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Rotation
 public import CslibFrontier.Crypto.Computational.CramerShoup
 public import CslibFrontier.Computability.PolyTime.FieldOps.Algebra
@@ -16919,6 +16920,7 @@ public import CslibFrontier.Crypto.Computational.ChouOrlandiOT.Concrete
 public import CslibFrontier.Probability.PMF.MultiplyHigh
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Normalization
 public import CslibFrontier.Crypto.Protocols.HessIBS.Concrete
+public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.FormulaWitness.Internal.TreeEncoding
 public import CslibFrontier.Computability.Circuit.Quantum.QueryEnergy
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Sort.Words
 public import CslibFrontier.Probability.StatisticalDistance.DistinguishingStatistic
@@ -18705,6 +18707,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.StreamMalleability
 public import CslibFrontier.Probability.PMF.ExactCoupling
 public import CslibFrontier.Computability.PropertyTesting.Monotonicity.Basic
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Sampling
+public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.FormulaWitness.Internal.DegreeFormula
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FloydWarshall
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.SmallEpochProg
 public import CslibFrontier.Computability.Circuit.CastLE
