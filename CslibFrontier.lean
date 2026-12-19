@@ -8748,6 +8748,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Advice
 public import CslibFrontier.Computability.Circuit.Bird
 public import CslibFrontier.Computability.Communication.OneOut
 public import CslibFrontier.Logics.Propositional.Algebraic.IPS.LiftedIMM
+public import CslibFrontier.Foundations.Combinatorics.Analytic.SaddlePoint
 public import CslibFrontier.Computability.PCP.Encoded.Count
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ACTMQPolyTime.ClawReduction
 public import CslibFrontier.Computability.Complexity.Classes.Measure.Basic
@@ -9347,6 +9348,7 @@ public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Linear
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Len
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Text.Formula
 public import CslibFrontier.Foundations.Algebra.Polynomial.Lorentzian
+public import CslibFrontier.Foundations.Combinatorics.Analytic.SaddlePoint.PolarIntegral
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.Relays
 public import CslibFrontier.Computability.WordRAM.Trace.PackedVertex
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Lowering
@@ -15435,6 +15437,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.Vars
 public import CslibFrontier.Computability.LogSpaceDerandomization.CopyStage
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.OracleBatchLowerBound.QueryTree
 public import CslibFrontier.GameTheory.Strategic.Stability
+public import CslibFrontier.Foundations.Combinatorics.Analytic.SaddlePointApplications
 public import CslibFrontier.Foundations.LinearAlgebra.ImageSparsification
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecordLeafCheck
 public import CslibFrontier.Foundations.BooleanAnalysis.HammingFourier
