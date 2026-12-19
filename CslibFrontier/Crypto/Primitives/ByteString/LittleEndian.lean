@@ -24,6 +24,8 @@ derived directly from Mathlib's `finFunctionFinEquiv` at base `2 ^ 8`.
 * `Cslib.Crypto.natToFixedBytesLE`: encode the low `8 * k` bits of a natural number as `k`
   little-endian bytes.
 * `Cslib.Crypto.fixedBytesToNatLE`: decode a `k`-byte little-endian string into `[0, 2 ^ (8 * k))`.
+* `Cslib.Crypto.bytesToNatLE`: decode a variable-length byte list as a little-endian unsigned
+  integer (little-endian counterpart of `Cslib.Crypto.os2ip`).
 
 ## Main results
 
@@ -33,6 +35,9 @@ derived directly from Mathlib's `finFunctionFinEquiv` at base `2 ^ 8`.
 * `Cslib.Crypto.fixedBytesToNatLE_lt`: `fixedBytesToNatLE b < 2 ^ (8 * k)`.
 * `Cslib.Crypto.natToFixedBytesLE_injOn`: `natToFixedBytesLE k` is injective on
   `Set.Iio (2 ^ (8 * k))`.
+* `Cslib.Crypto.bytesToNatLE_lt_pow`, `Cslib.Crypto.bytesToNatLE_append`,
+  `Cslib.Crypto.bytesToNatLE_toList`: range bound, concatenation splitting, and agreement with
+  `fixedBytesToNatLE` on `FixedBytes.toList`.
 -/
 
 public section
@@ -84,11 +89,69 @@ theorem natToFixedBytesLE_injOn (k : ℕ) :
     Set.InjOn (natToFixedBytesLE k) (Set.Iio (2 ^ (8 * k))) := fun _ hx _ hy hxy => by
   rw [← fixedBytesToNatLE_natToFixedBytesLE hx, ← fixedBytesToNatLE_natToFixedBytesLE hy, hxy]
 
+/-- Decode a byte list as a little-endian unsigned integer. -/
+@[expose] def bytesToNatLE : List Byte → ℕ
+  | [] => 0
+  | b :: bs => b.val + 256 * bytesToNatLE bs
+
+/-- The empty byte list decodes to `0`. -/
+@[simp, scoped grind =] theorem bytesToNatLE_nil : bytesToNatLE [] = 0 := rfl
+
+/-- Prepending a least-significant byte shifts the tail by `256`. -/
+@[simp, scoped grind =] theorem bytesToNatLE_cons (b : Byte) (bs : List Byte) :
+    bytesToNatLE (b :: bs) = b.val + 256 * bytesToNatLE bs := rfl
+
+/-- Any `k`-byte list decodes strictly below `256 ^ k`. -/
+theorem bytesToNatLE_lt_pow (bs : List Byte) : bytesToNatLE bs < 256 ^ bs.length := by
+  induction bs with
+  | nil => decide
+  | cons b bs ih =>
+    have hb : b.val < 256 := b.isLt
+    have hpow : 256 ^ (bs.length + 1) = 256 * 256 ^ bs.length := by
+      rw [Nat.pow_succ, Nat.mul_comm]
+    rw [bytesToNatLE_cons, List.length_cons, hpow]
+    have hmul : 256 * (bytesToNatLE bs + 1) ≤ 256 * 256 ^ bs.length :=
+      Nat.mul_le_mul_left 256 ih
+    omega
+
+scoped grind_pattern bytesToNatLE_lt_pow => bytesToNatLE bs
+
+/-- Little-endian decoding splits across list concatenation. -/
+@[scoped grind =] theorem bytesToNatLE_append (xs ys : List Byte) :
+    bytesToNatLE (xs ++ ys) = bytesToNatLE xs + 256 ^ xs.length * bytesToNatLE ys := by
+  induction xs with
+  | nil => simp
+  | cons b bs ih =>
+    have hpow : 256 ^ (bs.length + 1) = 256 * 256 ^ bs.length := by
+      rw [Nat.pow_succ, Nat.mul_comm]
+    simp only [List.cons_append, bytesToNatLE_cons, ih, List.length_cons, hpow]
+    rw [Nat.mul_add, ← Nat.mul_assoc]
+    omega
+
+/-- `bytesToNatLE` on `b.toList` agrees with `Cslib.Crypto.fixedBytesToNatLE b`. -/
+@[simp, scoped grind =] theorem bytesToNatLE_toList {k : ℕ} (b : FixedBytes k) :
+    bytesToNatLE b.toList = fixedBytesToNatLE b := by
+  induction k with
+  | zero => simp [FixedBytes.toList, fixedBytesToNatLE]
+  | succ k ih =>
+    rw [FixedBytes.toList, List.ofFn_succ, bytesToNatLE_cons]
+    have htail : bytesToNatLE (List.ofFn fun i : Fin k => b i.succ) =
+        fixedBytesToNatLE (fun i : Fin k => b i.succ) := ih (fun i => b i.succ)
+    rw [htail, fixedBytesToNatLE, fixedBytesToNatLE, Fin.sum_univ_succ]
+    simp only [Fin.val_zero, Nat.mul_zero, Nat.pow_zero, Nat.mul_one, Fin.val_succ,
+      Finset.mul_sum]
+    congr 1
+    refine Finset.sum_congr rfl fun i _ => ?_
+    have hpow : 2 ^ (8 * (i.val + 1)) = 2 ^ (8 * i.val) * 256 := by
+      rw [Nat.mul_add, Nat.mul_one, Nat.pow_add]
+    rw [hpow, ← Nat.mul_assoc, Nat.mul_comm 256, Nat.mul_assoc, Nat.mul_comm (2 ^ (8 * i.val)) 256]
+
 private example :
     natToFixedBytesLE 2 0x1234 ⟨0, by decide⟩ = 0x34 ∧
     natToFixedBytesLE 2 0x1234 ⟨1, by decide⟩ = 0x12 ∧
     fixedBytesToNatLE (natToFixedBytesLE 2 0x1234) = 0x1234 ∧
-    natToFixedBytesLE 2 (2 ^ 16) = natToFixedBytesLE 2 0 := by
+    natToFixedBytesLE 2 (2 ^ 16) = natToFixedBytesLE 2 0 ∧
+    bytesToNatLE [0x34, 0x12] = 0x1234 := by
   decide
 
 end Cslib.Crypto
