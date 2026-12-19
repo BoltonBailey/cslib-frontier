@@ -119,6 +119,12 @@ theorem isLeast_correspondenceClosure (R : ℕ → ℕ → Prop) :
     have le : G.Aligned x y ≤ T := (G.isLeast_aligned x y).2 ⟨sub x y h, step⟩
     exact le u v a
 
+/-- A correspondence is a fixed point of propagation along common argument slots. -/
+theorem correspondenceClosure_eq_iff (R : ℕ → ℕ → Prop) :
+    G.correspondenceClosure R = R ↔ G.IsCorrespondence R := by
+  have least := G.isLeast_correspondenceClosure R
+  exact ⟨fun e => e ▸ least.1.2, fun corr => le_antisymm (least.2 ⟨le_rfl, corr⟩) least.1.1⟩
+
 variable {G} {x y u v : ℕ}
 
 /-- Following corresponding arguments visits descendants on each side. -/
