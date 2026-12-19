@@ -133,6 +133,7 @@ theorem actNIZKRel_issue_iff (cfg : VOLEACTRelConfig) (κ : ℕ) (ck ctx c nf r 
 
 /-- Exact characterization of `actNIZKRel` on an encoded spend statement and witness
 (`(V1)`–`(V4)`). -/
+@[scoped grind =]
 theorem actNIZKRel_spend_iff (cfg : VOLEACTRelConfig) (κ : ℕ)
     (ck pk ctx nf cPrime : List Bool) (debit : ℕ)
     (w : SpendWit (List Bool) (List Bool) (List Bool)) :
