@@ -2416,6 +2416,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.ParallelCode
 public import CslibFrontier.Foundations.NumberTheory.ContinuedFractionsLegendreLagrangeAndNegativePell
 public import CslibFrontier.Logics.Propositional.Resolution.GraphIsomorphism
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.Size
+public import CslibFrontier.Crypto.Protocols.OPPRF.RindalSchoppmann.Realization
 public import CslibFrontier.Computability.Circuit.Continuity
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AdjMatrix
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.FastSATSimulation
@@ -8816,6 +8817,7 @@ public import CslibFrontier.Computability.Communication.GapHamming.GapOrth
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.PolyTime
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Coord
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Security
+public import CslibFrontier.Crypto.Protocols.CircuitPSI.Realization
 public import CslibFrontier.Logics.FirstOrder.Tuple
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ACT
 public import CslibFrontier.Foundations.Algebra.Polynomial.BivariateSwap

@@ -59,6 +59,32 @@ section CleanHybrid
 variable {K F SeedBase SeedProg : Type} [DecidableEq K] [CommRing F] [Fintype F] [DecidableEq F]
   {C nS nR mBase mProg : ℕ}
 
+/-- Fixed-seed, fixed-VOLE clean hybrid over `RandomOracle.Cache` with independent uniform OPRF,
+table, and fresh output randomness. -/
+@[expose] noncomputable def rsOpprfCleanHybridPoint
+    (baseOkvs : SeededLinearOKVS K F SeedBase nR mBase)
+    (progOkvs : SeededLinearOKVS K F SeedProg nS mProg)
+    (sIn : RsOpprfSenderInput K F C nS) (rIn : Fin nR → K)
+    (seedBase : SeedBase) (seedProg : SeedProg) (u v : Fin mBase → F) (delta : F) :
+    PMF ((RsOpprfReceiverView K F SeedBase SeedProg C nR mBase mProg ×
+        (PUnit.{1} × (Fin nR → Fin C → F))) ×
+      RandomOracle.Cache fun _ : RsOpprfQuery K F => F) :=
+  (PMF.uniformOfFintype (Fin nR → F)).bind fun hValR =>
+    (PMF.uniformOfFintype (RsOpprfUnmS sIn rIn → F)).bind fun hValS_unm =>
+      (PMF.uniformOfFintype (Fin nR → F)).bind fun oprfR =>
+        (PMF.uniformOfFintype (RsOpprfUnmS sIn rIn → F)).bind fun oprfS_unm =>
+          (PMF.uniformOfFintype (Fin C → Fin mProg → F)).bind fun T =>
+            (PMF.uniformOfFintype (Fin nR → Fin C → F)).map fun fresh =>
+              let outR := rsOpprfIdealOut sIn rIn fresh
+              let patch := rsOpprfReceiverPatch C baseOkvs progOkvs rIn outR v
+                seedBase seedProg T oprfR
+              let uf := rsOpprfUnmFinList C baseOkvs progOkvs sIn rIn v delta seedBase
+                seedProg hValR hValS_unm oprfS_unm T
+              let up := rsOpprfUnmPrgList C progOkvs sIn rIn seedProg oprfS_unm T
+              let okv := rsOpprfOkvsValList sIn rIn hValR hValS_unm
+              ((⟨rIn, (u, v), seedBase, seedProg, some T⟩, (PUnit.unit, outR)),
+                RandomOracle.ofList (patch ++ uf ++ up ++ okv))
+
 /-- Fixed-seed clean hybrid over `RandomOracle.Cache` with independent uniform VOLE, OPRF, table,
 and fresh output randomness. -/
 @[expose] noncomputable def rsOpprfCleanHybridFixed
@@ -72,21 +98,7 @@ and fresh output randomness. -/
   (PMF.uniformOfFintype (Fin mBase → F)).bind fun u =>
     (PMF.uniformOfFintype (Fin mBase → F)).bind fun v =>
       (PMF.uniformOfFintype F).bind fun delta =>
-        (PMF.uniformOfFintype (Fin nR → F)).bind fun hValR =>
-          (PMF.uniformOfFintype (RsOpprfUnmS sIn rIn → F)).bind fun hValS_unm =>
-            (PMF.uniformOfFintype (Fin nR → F)).bind fun oprfR =>
-              (PMF.uniformOfFintype (RsOpprfUnmS sIn rIn → F)).bind fun oprfS_unm =>
-                (PMF.uniformOfFintype (Fin C → Fin mProg → F)).bind fun T =>
-                  (PMF.uniformOfFintype (Fin nR → Fin C → F)).map fun fresh =>
-                    let outR := rsOpprfIdealOut sIn rIn fresh
-                    let patch := rsOpprfReceiverPatch C baseOkvs progOkvs rIn outR v
-                      seedBase seedProg T oprfR
-                    let uf := rsOpprfUnmFinList C baseOkvs progOkvs sIn rIn v delta seedBase
-                      seedProg hValR hValS_unm oprfS_unm T
-                    let up := rsOpprfUnmPrgList C progOkvs sIn rIn seedProg oprfS_unm T
-                    let okv := rsOpprfOkvsValList sIn rIn hValR hValS_unm
-                    ((⟨rIn, (u, v), seedBase, seedProg, some T⟩, (PUnit.unit, outR)),
-                      RandomOracle.ofList (patch ++ uf ++ up ++ okv))
+        rsOpprfCleanHybridPoint baseOkvs progOkvs sIn rIn seedBase seedProg u v delta
 
 /-- Clean hybrid over `RandomOracle.Cache` sampling `(seedBase, seedProg)` from the OKVS seed
 distributions. -/
@@ -100,6 +112,20 @@ distributions. -/
   baseOkvs.seedDist.bind fun seedBase =>
     progOkvs.seedDist.bind fun seedProg =>
       rsOpprfCleanHybridFixed baseOkvs progOkvs sIn rIn seedBase seedProg
+
+/-- Fixed-VOLE clean hybrid over `RandomOracle.Cache` sampling `(seedBase, seedProg)` from the OKVS
+seed distributions for fixed VOLE sender vectors `(u, v)` and receiver key `delta`. -/
+@[expose] noncomputable def rsOpprfCleanHybridOfVole
+    (baseOkvs : SeededLinearOKVS K F SeedBase nR mBase)
+    (progOkvs : SeededLinearOKVS K F SeedProg nS mProg)
+    (sIn : RsOpprfSenderInput K F C nS) (rIn : Fin nR → K)
+    (u v : Fin mBase → F) (delta : F) :
+    PMF ((RsOpprfReceiverView K F SeedBase SeedProg C nR mBase mProg ×
+        (PUnit.{1} × (Fin nR → Fin C → F))) ×
+      RandomOracle.Cache fun _ : RsOpprfQuery K F => F) :=
+  baseOkvs.seedDist.bind fun seedBase =>
+    progOkvs.seedDist.bind fun seedProg =>
+      rsOpprfCleanHybridPoint baseOkvs progOkvs sIn rIn seedBase seedProg u v delta
 
 omit [DecidableEq K] [DecidableEq F] in
 private noncomputable def stage2RecvProg
@@ -1138,31 +1164,6 @@ private theorem real_coreProg_stage1_split
     ProbOracleComp.runWith_sample, ProbOracleComp.runWith_pure, pmf_norm, Function.comp_def]
   rfl
 
-private theorem realReceiver_to_answer
-    (baseOkvs : SeededLinearOKVS K F SeedBase nR mBase)
-    (progOkvs : SeededLinearOKVS K F SeedProg nS mProg)
-    (sIn : RsOpprfSenderInput K F C nS) (rIn : Fin nR → K) :
-    let dist := fun _ : RsOpprfQuery K F => PMF.uniformOfFintype F
-    ((rsOpprfRealReceiver C baseOkvs progOkvs sIn rIn).map fun r =>
-      (r.1, (RandomOracle.ofList r.2 : RandomOracle.Cache fun _ : RsOpprfQuery K F => F))) =
-    baseOkvs.seedDist.bind fun seedBase =>
-      progOkvs.seedDist.bind fun seedProg =>
-        (voleIdealDist F mBase).bind fun c =>
-          (ProbOracleComp.runWith (RandomOracle.answer dist)
-            (rsOpprfCoreProg C baseOkvs progOkvs sIn rIn c seedBase seedProg)
-            (fun _ => none)).map fun r =>
-              ((RsOpprfReceiverView.mk rIn r.1.vole.senderView r.1.seedBase r.1.seedProg
-                r.1.progTable, (PUnit.unit, r.1.outR)), r.2) := by
-  intro dist
-  simp only [rsOpprfRealReceiver, rsOpprfRealJoint, PMF.map_bind]
-  pmf_swap with seedBase seedProg c
-  rw [PMF.map_comp, ← PMF.bind_pure_comp]
-  have hba := RandomOracle.runWith_memoize_bind_answer dist
-    (rsOpprfCoreProg C baseOkvs progOkvs sIn rIn c seedBase seedProg) []
-    (fun a ca => PMF.pure ((RsOpprfReceiverView.mk rIn a.vole.senderView a.seedBase a.seedProg
-      a.progTable, (PUnit.unit, a.outR)), ca))
-  simpa only [RandomOracle.ofList_nil, ← PMF.bind_pure_comp, Function.comp_def] using hba
-
 omit [CommRing F] [DecidableEq F] in
 private theorem stage2_gt_one_not_inj_bound [Nonempty F]
     (sIn : RsOpprfSenderInput K F C nS) (rIn : Fin nR → K) :
@@ -1257,27 +1258,50 @@ private theorem realReceiver_stage2_gt_one_closeTo
     hC u v delta seedBase seedProg hokP hValR hValS_unm p.1 p.2 (not_not.mp hp)]
   exact CloseTo.refl _
 
-/-- `rsOpprfRealReceiver` (with association-list cache viewed via `RandomOracle.ofList`) is
-`rsOpprfCorrectBound`-close to `rsOpprfCleanHybrid`. -/
-theorem rsOpprf_realReceiver_answer_closeTo_clean
+/-- Fixed-VOLE clean-hybrid coupling: for arbitrary fixed `(u, v, delta)`, running
+`rsOpprfCoreProg` on `voleSample u v delta` with list cache viewed via `RandomOracle.ofList` is
+`rsOpprfCorrectBound`-close to `rsOpprfCleanHybridOfVole`. -/
+theorem rsOpprf_realReceiver_ofVole_closeTo_clean
     (baseOkvs : SeededLinearOKVS K F SeedBase nR mBase)
     (progOkvs : SeededLinearOKVS K F SeedProg nS mProg)
     (sIn : RsOpprfSenderInput K F C nS) (rIn : Fin nR → K)
-    (hsInj : Function.Injective sIn.keys) (hrInj : Function.Injective rIn) :
+    (hsInj : Function.Injective sIn.keys) (hrInj : Function.Injective rIn)
+    (u v : Fin mBase → F) (delta : F) :
+    let dist := fun _ : RsOpprfQuery K F => PMF.uniformOfFintype F
     CloseTo
-      ((rsOpprfRealReceiver C baseOkvs progOkvs sIn rIn).map
-        fun r => (r.1, RandomOracle.ofList r.2))
-      (rsOpprfCleanHybrid baseOkvs progOkvs sIn rIn)
+      (baseOkvs.seedDist.bind fun seedBase =>
+        progOkvs.seedDist.bind fun seedProg =>
+          (ProbOracleComp.runWith (Cslib.memoize dist)
+            (rsOpprfCoreProg C baseOkvs progOkvs sIn rIn (voleSample u v delta)
+              seedBase seedProg) []).map fun r =>
+            ((⟨rIn, r.1.vole.senderView, r.1.seedBase, r.1.seedProg, r.1.progTable⟩,
+              (PUnit.unit, r.1.outR)), RandomOracle.ofList r.2))
+      (rsOpprfCleanHybridOfVole baseOkvs progOkvs sIn rIn u v delta)
       (rsOpprfCorrectBound C baseOkvs progOkvs) := by
-  rw [realReceiver_to_answer baseOkvs progOkvs sIn rIn, rsOpprfCleanHybrid, rsOpprfCorrectBound,
-    add_assoc]
+  intro dist
+  rw [rsOpprfCleanHybridOfVole, rsOpprfCorrectBound, add_assoc]
   refine baseOkvs.closeTo_seedDist_bind_le_failBound rIn hrInj _ _ _ fun seedBase hokB => ?_
   refine progOkvs.closeTo_seedDist_bind_le_failBound sIn.keys hsInj _ _ _ fun seedProg hokP => ?_
-  simp only [voleIdealDist, rsOpprfCleanHybridFixed, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.bind_bind, PMF.pure_bind]
-  peel_binds u v delta
-  rw [real_coreProg_stage1_split baseOkvs progOkvs sIn rIn hsInj hrInj u v delta seedBase seedProg
-    hokB]
+  rw [rsOpprfCleanHybridPoint]
+  have hba :
+      ((ProbOracleComp.runWith (Cslib.memoize dist)
+        (rsOpprfCoreProg C baseOkvs progOkvs sIn rIn (voleSample u v delta) seedBase seedProg)
+        []).map fun r =>
+          ((RsOpprfReceiverView.mk rIn r.1.vole.senderView r.1.seedBase r.1.seedProg
+            r.1.progTable, (PUnit.unit, r.1.outR)), RandomOracle.ofList r.2)) =
+      (ProbOracleComp.runWith (RandomOracle.answer dist)
+        (rsOpprfCoreProg C baseOkvs progOkvs sIn rIn (voleSample u v delta) seedBase seedProg)
+        (fun _ => none)).map fun r =>
+          ((RsOpprfReceiverView.mk rIn r.1.vole.senderView r.1.seedBase r.1.seedProg
+            r.1.progTable, (PUnit.unit, r.1.outR)), r.2) := by
+    rw [← PMF.bind_pure_comp]
+    simpa only [RandomOracle.ofList_nil, ← PMF.bind_pure_comp, Function.comp_def] using
+      RandomOracle.runWith_memoize_bind_answer dist
+        (rsOpprfCoreProg C baseOkvs progOkvs sIn rIn (voleSample u v delta) seedBase seedProg) []
+        (fun a ca => PMF.pure ((RsOpprfReceiverView.mk rIn a.vole.senderView a.seedBase a.seedProg
+          a.progTable, (PUnit.unit, a.outR)), ca))
+  rw [hba, real_coreProg_stage1_split baseOkvs progOkvs sIn rIn hsInj hrInj u v delta seedBase
+    seedProg hokB]
   peel_binds hValR hValS_unm
   by_cases hC : C ≤ 1
   · simp only [hC, ↓reduceIte, Nat.cast_zero, ENNReal.zero_div]
@@ -1292,6 +1316,43 @@ theorem rsOpprf_realReceiver_answer_closeTo_clean
   · simp only [hC, ↓reduceIte]
     exact realReceiver_stage2_gt_one_closeTo baseOkvs progOkvs sIn rIn hsInj hrInj hC u v delta
       seedBase seedProg hokP hValR hValS_unm
+
+/-- `rsOpprfRealReceiver` (with association-list cache viewed via `RandomOracle.ofList`) is
+`rsOpprfCorrectBound`-close to `rsOpprfCleanHybrid`. -/
+theorem rsOpprf_realReceiver_answer_closeTo_clean
+    (baseOkvs : SeededLinearOKVS K F SeedBase nR mBase)
+    (progOkvs : SeededLinearOKVS K F SeedProg nS mProg)
+    (sIn : RsOpprfSenderInput K F C nS) (rIn : Fin nR → K)
+    (hsInj : Function.Injective sIn.keys) (hrInj : Function.Injective rIn) :
+    CloseTo
+      ((rsOpprfRealReceiver C baseOkvs progOkvs sIn rIn).map
+        fun r => (r.1, RandomOracle.ofList r.2))
+      (rsOpprfCleanHybrid baseOkvs progOkvs sIn rIn)
+      (rsOpprfCorrectBound C baseOkvs progOkvs) := by
+  have hlhs : ((rsOpprfRealReceiver C baseOkvs progOkvs sIn rIn).map
+      fun r => (r.1, RandomOracle.ofList r.2)) =
+      (PMF.uniformOfFintype (Fin mBase → F)).bind fun u =>
+        (PMF.uniformOfFintype (Fin mBase → F)).bind fun v =>
+          (PMF.uniformOfFintype F).bind fun delta =>
+            baseOkvs.seedDist.bind fun seedBase =>
+              progOkvs.seedDist.bind fun seedProg =>
+                (ProbOracleComp.runWith
+                  (Cslib.memoize fun _ : RsOpprfQuery K F => PMF.uniformOfFintype F)
+                  (rsOpprfCoreProg C baseOkvs progOkvs sIn rIn (voleSample u v delta)
+                    seedBase seedProg) []).map fun r =>
+                  ((⟨rIn, r.1.vole.senderView, r.1.seedBase, r.1.seedProg, r.1.progTable⟩,
+                    (PUnit.unit, r.1.outR)), RandomOracle.ofList r.2) := by
+    simp only [rsOpprfRealReceiver, rsOpprfRealJoint, voleIdealDist, pmf_norm, Function.comp_def]
+  have hrhs : rsOpprfCleanHybrid baseOkvs progOkvs sIn rIn =
+      (PMF.uniformOfFintype (Fin mBase → F)).bind fun u =>
+        (PMF.uniformOfFintype (Fin mBase → F)).bind fun v =>
+          (PMF.uniformOfFintype F).bind fun delta =>
+            rsOpprfCleanHybridOfVole baseOkvs progOkvs sIn rIn u v delta := by
+    simp only [rsOpprfCleanHybrid, rsOpprfCleanHybridFixed, rsOpprfCleanHybridOfVole]
+    pmf_swap
+  rw [hlhs, hrhs]
+  peel_binds u v delta
+  exact rsOpprf_realReceiver_ofVole_closeTo_clean baseOkvs progOkvs sIn rIn hsInj hrInj u v delta
 
 /-- Pure statistical TV output correctness of two-stage RS-OPPRF: over any finite commutative ring
 `F`, for injective `sIn.keys` and `rIn`, the real protocol outputs `(PUnit.unit, outR)` are
@@ -1313,9 +1374,9 @@ theorem rsOpprf_correct_closeTo
     simp [rsOpprfRealReceiver, rsOpprfRealOutputs, PMF.map_comp, Function.comp_def]
   have hrhs : (rsOpprfCleanHybrid baseOkvs progOkvs sIn rIn).map (fun r => r.1.2) =
       (ProbComp.eval (rsOpprfFunctionality C nS nR sIn rIn)).map fun r => (r.out₀, r.out₁) := by
-    simp only [rsOpprfCleanHybrid, rsOpprfCleanHybridFixed, rsOpprfFunctionality,
-      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.map_bind,
-      PMF.map_comp, PMF.pure_map, Function.comp_def, PMF.bind_const]
+    simp only [rsOpprfCleanHybrid, rsOpprfCleanHybridFixed, rsOpprfCleanHybridPoint,
+      rsOpprfFunctionality, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+      PMF.map_bind, PMF.map_comp, PMF.pure_map, Function.comp_def, PMF.bind_const]
     rw [← PMF.bind_pure_comp]
     rfl
   rwa [hlhs, hrhs] at hclean

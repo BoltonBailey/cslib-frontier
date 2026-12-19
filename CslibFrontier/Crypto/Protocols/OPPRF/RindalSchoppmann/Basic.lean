@@ -436,7 +436,10 @@ section ReceiverPrivacy
 variable {K F SeedBase SeedProg : Type} [DecidableEq K] [CommRing F] [Fintype F] [DecidableEq F]
   {C nS nR mBase mProg : ℕ}
 
-private noncomputable def rsOpprfSenderRunProg
+/-- Sender-view lazy-RO run of two-stage RS-OPPRF for fixed `(c, seedBase, seedProg)`: returns
+`st.maskedBase` when `useActual = true`, and `some (voleReceiverMessage c (st.encBase.getD 0))`
+when `useActual = false`. -/
+@[expose] noncomputable def rsOpprfSenderRunProg
     (baseOkvs : SeededLinearOKVS K F SeedBase nR mBase)
     (sIn : RsOpprfSenderInput K F C nS) (rIn : Fin nR → K)
     (c : VOLECorrelation F mBase) (seedBase : SeedBase) (seedProg : SeedProg)
@@ -453,7 +456,9 @@ private noncomputable def rsOpprfSenderRunProg
     if useActual then st.maskedBase else some (voleReceiverMessage c (st.encBase.getD 0))
   return ⟨sIn, c.receiverView, seedBase, seedProg, retMask, cosetMask⟩
 
-private theorem runWith_memoize_rsOpprfSenderRunProg_false_eq
+/-- Discards all unused post-Stage-1 RO queries in `rsOpprfSenderRunProg ... false`, leaving only
+the receiver's initial `okvsVal` queries and an independent uniform `cosetMask`. -/
+theorem runWith_memoize_rsOpprfSenderRunProg_false_eq
     (dist : RsOpprfQuery K F → PMF F)
     (baseOkvs : SeededLinearOKVS K F SeedBase nR mBase)
     (sIn : RsOpprfSenderInput K F C nS) (rIn : Fin nR → K)
