@@ -73,8 +73,10 @@ The Shout PIOP (`shoutPIOP`) proceeds in three components:
 * `ShoutVirtParam`, `shoutReadSpec`, `ShoutReadEnd`, `shoutReadTarget`,
   `shoutReadCoreVerifier`, `shoutReadCore`, `shoutReadCoreRbrError`: 4-stage read-checking and
   tensor virtualization core reduction.
-* `shoutBodySpec`, `shoutSpec`, `ShoutBodyEnd`, `shoutVerifier`, `shoutPIOP`, `shoutExtractor`,
-  `shoutRbrError` (with `shoutPIOP_verifier_eq`): end-to-end `d`-dimensional Shout PIOP,
+* `shoutBodySpec`, `shoutSpec`, `ShoutBodyEnd`, `ShoutBodyRel`, `shoutBodyTarget`,
+  `shoutBodyVerifier`, `shoutBody`, `shoutVerifier`, `shoutPIOP`, `shoutExtractor`,
+  `shoutRbrError` (with `shoutPIOP_verifier_eq`): Shout body interface and end-to-end
+  `d`-dimensional Shout PIOP,
   witness-independent verifier, straight-line extractor, and per-challenge soundness profile.
 
 ## Main results
@@ -84,10 +86,11 @@ The Shout PIOP (`shoutPIOP`) proceeds in three components:
 * `shoutReadCore_verifier_eq`, `sum_shoutReadCoreRbrError`, `shoutReadCore_complete`,
   `shoutReadCore_rbrSound`: witness independence, completeness, and `(2 * (d * c) + (d + 2) * t) /
   |F|` round-by-round soundness of `shoutReadCore`.
-* `sum_shoutRbrError`, `shoutPIOP_complete`, `shoutPIOP_rbrKnowledgeSound`,
-  `shoutPIOP_knowledgeSound`, `shoutPIOP_knowledgeSound_le`, `shoutPIOP_rbrSound`,
-  `shoutPIOP_sound_le`: perfect completeness, straight-line round-by-round knowledge soundness,
-  and real-valued soundness bound `(2 * (d * c) + 5 * c + (d + 7) * t + 2 : ℝ) / Fintype.card F`
+* `shoutBody_verifier_eq`, `shoutBody_complete`, `shoutBody_rbrSound`, `sum_shoutRbrError`,
+  `shoutPIOP_complete`, `shoutPIOP_rbrKnowledgeSound`, `shoutPIOP_knowledgeSound`,
+  `shoutPIOP_knowledgeSound_le`, `shoutPIOP_rbrSound`, `shoutPIOP_sound_le`: Shout body reduction
+  interface, perfect completeness, straight-line round-by-round knowledge soundness, and
+  real-valued soundness bound `(2 * (d * c) + 5 * c + (d + 7) * t + 2 : ℝ) / Fintype.card F`
   whenever `2 ^ c ≤ ringChar F`.
 
 ## References
@@ -564,56 +567,34 @@ virtualization evaluation target. -/
 abbrev ShoutBodyEnd (F : Type) (d c t : ℕ) : Type :=
   OneHotCheckEnd F d c t × ShoutReadEnd F d c t
 
-private def ShoutBodyRel (chunks : ChunkTable F d c t) (inst : ShoutInstance F d c t) : Prop :=
+/-- Combined algebraic invariant checked by the Shout body on `(chunks, inst)`. -/
+@[expose] def ShoutBodyRel (chunks : ChunkTable F d c t) (inst : ShoutInstance F d c t) : Prop :=
   AllChunksOneHot chunks ∧ ShoutReadConsistent inst chunks
 
-private noncomputable def shoutBodyTarget (chunks : ChunkTable F d c t)
+/-- Combined final evaluation target verified against the Round-0 chunk multilinear oracle or
+committed-witness PCS openings. -/
+@[expose] noncomputable def shoutBodyTarget (chunks : ChunkTable F d c t)
     (out : ShoutBodyEnd F d c t) : Prop :=
   oneHotCheckTarget chunks out.1 ∧ shoutReadTarget chunks out.2
 
-private def shoutPairUnitStep (F : Type) (d c t : ℕ) :
-    Reduction OracleSpec.empty OracleSpec.empty []
-      (ShoutInstance F d c t) Unit ((Unit × Unit) × ShoutInstance F d c t)
-      ((Unit × Unit) × Unit) where
-  prover inst _ := pure ((((), ()), inst), (((), ()), ()))
-  verifier :=
-    { samplers := ()
-      decide := fun inst _ => pure (some (((), ()), inst)) }
-
-omit [Field F] [Fintype F] [DecidableEq F] in
-private theorem shoutPairUnitStep_complete (P : Prop) (Q : ShoutInstance F d c t → Prop) :
-    (shoutPairUnitStep F d c t).Complete World.plain
-      (fun inst _ => P ∧ Q inst)
-      (relProd (fun (_ : Unit × Unit) (_ : Unit × Unit) => P)
-        (fun (inst : ShoutInstance F d c t) (_ : Unit) => Q inst)) 0 := by
-  intro inst _ ⟨hP, hQ⟩
-  rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
-  simp only [shoutPairUnitStep, runStrategy, plainLaw_bind, plainLaw_pure, PMF.pure_bind]
-  exact le_of_eq <| (PMF.toOuterMeasure_pure_apply _ _).trans <|
-    ite_eq_right fun h => h ⟨rfl, ⟨hP, hQ⟩⟩
-
-omit [Field F] [Fintype F] [DecidableEq F] in
-private theorem shoutPairUnitStep_rbrSound (P : Prop) (Q : ShoutInstance F d c t → Prop) :
-    (shoutPairUnitStep F d c t).verifier.RbrSound
-      {inst | P ∧ Q inst}
-      ({_u : Unit × Unit | P} ×ˢ {inst | Q inst}) () := by
-  refine ⟨fun inst _ => P ∧ Q inst, fun _ hx h => hx h, fun inst hS ⟨y, hy, hout⟩ => ?_⟩
-  obtain rfl := Option.some.inj hout
-  exact hS hy
-
-private noncomputable def shoutBodyVerifier (F : Type) [Field F] [Fintype F] [DecidableEq F]
+/-- Witness-independent verifier for the Shout body (shared with committed-witness PCS
+compilation). -/
+noncomputable def shoutBodyVerifier (F : Type) [Field F] [Fintype F] [DecidableEq F]
     (d c t : ℕ) :
     Verifier OracleSpec.empty (shoutBodySpec F d c t)
       (ShoutInstance F d c t) (ShoutBodyEnd F d c t) :=
-  (shoutPairUnitStep F d c t).verifier.append
+  (pairOneHotUnitStep (ShoutInstance F d c t)).verifier.append
     ((oneHotCheckCoreVerifier F d c t).seqProd (shoutReadCoreVerifier F d c t))
 
-private noncomputable def shoutBody (chunks : ChunkTable F d c t) :
+/-- Shout body reduction parameterized by `chunks : ChunkTable F d c t`. -/
+noncomputable def shoutBody (chunks : ChunkTable F d c t) :
     Reduction OracleSpec.empty OracleSpec.empty (shoutBodySpec F d c t)
       (ShoutInstance F d c t) Unit (ShoutBodyEnd F d c t) ((Unit × Unit) × Unit) :=
-  (shoutPairUnitStep F d c t).append ((oneHotCheckCore chunks).seqProd (shoutReadCore chunks))
+  (pairOneHotUnitStep (ShoutInstance F d c t)).append
+    ((oneHotCheckCore chunks).seqProd (shoutReadCore chunks))
 
-private theorem shoutBody_verifier_eq (chunks : ChunkTable F d c t) :
+/-- The verifier of `shoutBody chunks` is identically `shoutBodyVerifier F d c t`. -/
+theorem shoutBody_verifier_eq (chunks : ChunkTable F d c t) :
     (shoutBody chunks).verifier = shoutBodyVerifier F d c t := by
   simp only [shoutBody, shoutBodyVerifier, Reduction.append, Reduction.seqProd, Verifier.seqProd,
     Reduction.liftFirst, Reduction.liftSecond,
@@ -728,37 +709,24 @@ theorem sum_shoutRbrError :
   simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, div_eq_mul_inv]
   ring
 
-/-- **Perfect completeness of `shoutPIOP`**: every valid lookup address sequence convinces
-`shoutVerifier` with probability `1` (failure probability `0`). -/
-theorem shoutPIOP_complete :
-    (shoutPIOP F d c t).Complete World.plain ShoutInstance.Valid Accept 0 := by
-  refine withProverOracle_complete (chunkMleOracleInterface F d c t)
-    (fun _ addr => honestChunkTable addr) id shoutBody (shoutBodyVerifier F d c t)
-    shoutBody_verifier_eq shoutOracleCheck ShoutInstance.Valid ShoutBodyRel shoutBodyTarget
-    (fun _ _ hval =>
-      ⟨allChunksOneHot_honestChunkTable _, shoutReadConsistent_honestChunkTable hval⟩)
-    (fun chunks τ out htgt => (interpret_shoutOracleCheck_iff chunks τ out).mpr htgt)
-    (fun chunks => ?_)
-  have h1 := shoutPairUnitStep_complete (F := F) (d := d) (c := c) (t := t)
+/-- Perfect completeness of the Shout body reduction `shoutBody chunks`. -/
+theorem shoutBody_complete (chunks : ChunkTable F d c t) :
+    (shoutBody chunks).Complete World.plain
+      (fun inst _ => ShoutBodyRel chunks inst)
+      (fun out _ => shoutBodyTarget chunks out) 0 := by
+  have h1 := pairOneHotUnitStep_complete (Stmt := ShoutInstance F d c t)
     (AllChunksOneHot chunks) (fun inst => ShoutReadConsistent inst chunks)
   have h2 := (oneHotCheckCore_complete chunks).seqProd (shoutReadCore_complete chunks)
   have h12 := h1.append h2
   simp only [add_zero] at h12
   exact h12
 
-/-- **Straight-line round-by-round knowledge soundness of `shoutVerifier`**: whenever
-`2 ^ c ≤ ringChar F`, `shoutExtractor` extracts a valid lookup address sequence for every
-accepting execution outside the per-challenge error profile `shoutRbrError`. -/
-theorem shoutPIOP_rbrKnowledgeSound (hchar : 2 ^ c ≤ ringChar F) :
-    (shoutVerifier F d c t).RbrKnowledgeSound ShoutInstance.Valid Accept
-      (shoutExtractor F d c t) (shoutRbrError F d c t) := by
-  refine withProverOracle_rbrKnowledgeSound (chunkMleOracleInterface F d c t) id
-    (shoutBodyVerifier F d c t) shoutOracleCheck ShoutInstance.Valid ShoutBodyRel shoutBodyTarget
-    extractTensorAddr
-    (fun _ _ hrel => shout_valid_of_invariants hrel.1 hrel.2)
-    (fun chunks τ out hchk => (interpret_shoutOracleCheck_iff chunks τ out).mp hchk)
-    (fun chunks => ?_)
-  have h1 := shoutPairUnitStep_rbrSound (F := F) (d := d) (c := c) (t := t)
+/-- Round-by-round soundness of `shoutBodyVerifier F d c t` whenever `2 ^ c ≤ ringChar F`. -/
+theorem shoutBody_rbrSound (hchar : 2 ^ c ≤ ringChar F) (chunks : ChunkTable F d c t) :
+    (shoutBodyVerifier F d c t).RbrSound
+      {inst | ShoutBodyRel chunks inst} {out | shoutBodyTarget chunks out}
+      (shoutRbrError F d c t) := by
+  have h1 := pairOneHotUnitStep_rbrSound (Stmt := ShoutInstance F d c t)
     (AllChunksOneHot chunks) (fun inst => ShoutReadConsistent inst chunks)
   have h2 := (oneHotCheckCore_rbrSound hchar chunks).seqProd (shoutReadCore_rbrSound chunks)
   have hout : ({out : OneHotCheckEnd F d c t | oneHotCheckTarget chunks out} ×ˢ
@@ -768,6 +736,31 @@ theorem shoutPIOP_rbrKnowledgeSound (hchar : 2 ^ c ≤ ringChar F) :
     rfl
   unfold shoutBodyVerifier shoutRbrError
   simpa only [ShoutBodyRel, hout, PerChallenge.append] using h1.append h2
+
+/-- **Perfect completeness of `shoutPIOP`**: every valid lookup address sequence convinces
+`shoutVerifier` with probability `1` (failure probability `0`). -/
+theorem shoutPIOP_complete :
+    (shoutPIOP F d c t).Complete World.plain ShoutInstance.Valid Accept 0 :=
+  withProverOracle_complete (chunkMleOracleInterface F d c t)
+    (fun _ addr => honestChunkTable addr) id shoutBody (shoutBodyVerifier F d c t)
+    shoutBody_verifier_eq shoutOracleCheck ShoutInstance.Valid ShoutBodyRel shoutBodyTarget
+    (fun _ _ hval =>
+      ⟨allChunksOneHot_honestChunkTable _, shoutReadConsistent_honestChunkTable hval⟩)
+    (fun chunks τ out htgt => (interpret_shoutOracleCheck_iff chunks τ out).mpr htgt)
+    shoutBody_complete
+
+/-- **Straight-line round-by-round knowledge soundness of `shoutVerifier`**: whenever
+`2 ^ c ≤ ringChar F`, `shoutExtractor` extracts a valid lookup address sequence for every
+accepting execution outside the per-challenge error profile `shoutRbrError`. -/
+theorem shoutPIOP_rbrKnowledgeSound (hchar : 2 ^ c ≤ ringChar F) :
+    (shoutVerifier F d c t).RbrKnowledgeSound ShoutInstance.Valid Accept
+      (shoutExtractor F d c t) (shoutRbrError F d c t) :=
+  withProverOracle_rbrKnowledgeSound (chunkMleOracleInterface F d c t) id
+    (shoutBodyVerifier F d c t) shoutOracleCheck ShoutInstance.Valid ShoutBodyRel shoutBodyTarget
+    extractTensorAddr
+    (fun _ _ hrel => shout_valid_of_invariants hrel.1 hrel.2)
+    (fun chunks τ out hchk => (interpret_shoutOracleCheck_iff chunks τ out).mp hchk)
+    (shoutBody_rbrSound hchar)
 
 /-- `ℝ≥0∞` straight-line knowledge soundness of `shoutVerifier`. -/
 theorem shoutPIOP_knowledgeSound (hchar : 2 ^ c ≤ ringChar F) :

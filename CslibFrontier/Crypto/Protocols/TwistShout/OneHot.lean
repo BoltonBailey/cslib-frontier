@@ -62,8 +62,9 @@ It builds directly on `Cslib.BitString.multilinearExtension`, `Cslib.BitString.e
 * `BoolBatchParam`, `boolBatchSpec`, `BoolCheckEnd`, `boolCheckSpec`, `boolCheckTarget`,
   `HammingBatchParam`, `hammingBatchSpec`, `HammingCheckEnd`, `hammingCheckSpec`,
   `hammingCheckTarget`, `oneHotCheckSpec`, `OneHotCheckEnd`, `oneHotCheckTarget`,
-  `oneHotCheckCoreVerifier`, `oneHotCheckCore`, `oneHotCheckCoreRbrError`: polymorphic `m`-chunk
-  batched one-hot checking core reduction (reused at `m = d` for Shout and `m = 2 * d` for Twist).
+  `oneHotCheckCoreVerifier`, `oneHotCheckCore`, `oneHotCheckCoreRbrError`,
+  `pairOneHotUnitStep`: polymorphic `m`-chunk batched one-hot checking core reduction (reused at
+  `m = d` for Shout and `m = 2 * d` for Twist) and its zero-round statement-pairing adapter.
 
 ## Main results
 
@@ -76,9 +77,10 @@ It builds directly on `Cslib.BitString.multilinearExtension`, `Cslib.BitString.e
   `eval_mle_tensorAddr_at_cycle`, `eval_mle_tensorAddr_eq_sum_cycle`: tensor addressing soundness,
   fixed-cycle MLE factorization, and the Shout/Twist virtualization identity.
 * `oneHotCheckCore_verifier_eq`, `sum_oneHotCheckCoreRbrError`, `oneHotCheckCore_complete`,
-  `oneHotCheckCore_rbrSound`: witness independence, perfect completeness, and round-by-round
-  soundness of `oneHotCheckCore` with total error `(5 * c + 5 * t + 2) / |F|` whenever
-  `2 ^ c ≤ ringChar F`.
+  `oneHotCheckCore_rbrSound`, `pairOneHotUnitStep_complete`, `pairOneHotUnitStep_rbrSound`:
+  witness independence, perfect completeness, and round-by-round soundness of `oneHotCheckCore`
+  (with total error `(5 * c + 5 * t + 2) / |F|` whenever `2 ^ c ≤ ringChar F`) and of its
+  statement-pairing adapter.
 
 ## References
 
@@ -111,7 +113,8 @@ abbrev CycleIdx (t : ℕ) : Type := Fin t → Bool
 cycle. -/
 abbrev ChunkTable (F : Type*) (m c t : ℕ) : Type _ := Fin m → ChunkIdx c → CycleIdx t → F
 
-private lemma bitPoint_blocksEquiv_symm {R : Type*} [CommRing R] {d c : ℕ} (k : AddrIdx d c) :
+/-- `bitPoint` commutes with `blocksEquiv.symm` on `d`-chunk hypercube addresses. -/
+theorem bitPoint_blocksEquiv_symm {R : Type*} [CommRing R] {d c : ℕ} (k : AddrIdx d c) :
     bitPoint (R := R) (blocksEquiv.symm k) =
       blocksEquiv.symm (fun i => bitPoint (R := R) (k i)) := by
   ext idx
@@ -989,6 +992,36 @@ theorem oneHotCheckCore_rbrSound (hchar : 2 ^ c ≤ ringChar F)
     rfl
   unfold oneHotCheckCoreVerifier oneHotCheckCoreRbrError
   simpa only [hin, hout] using hprod
+
+/-- Zero-round adapter pairing an arbitrary statement `x : Stmt` with `((), ())` so
+`oneHotCheckCore` can be composed in parallel with a `Stmt`-indexed reduction via `seqProd`. -/
+def pairOneHotUnitStep (Stmt : Type) :
+    Reduction OracleSpec.empty OracleSpec.empty []
+      Stmt Unit ((Unit × Unit) × Stmt) ((Unit × Unit) × Unit) where
+  prover x _ := pure ((((), ()), x), (((), ()), ()))
+  verifier :=
+    { samplers := ()
+      decide := fun x _ => pure (some (((), ()), x)) }
+
+omit [Field F] [Fintype F] [DecidableEq F] in
+/-- Perfect completeness of `pairOneHotUnitStep`. -/
+theorem pairOneHotUnitStep_complete {Stmt : Type} (P : Prop) (Q : Stmt → Prop) :
+    (pairOneHotUnitStep Stmt).Complete World.plain
+      (fun x _ => P ∧ Q x) (fun y _ => P ∧ Q y.2) 0 := by
+  intro x _ ⟨hP, hQ⟩
+  rw [Reduction.run, World.plain_eval_execute, PMF.toOuterMeasure_map_apply]
+  simp only [pairOneHotUnitStep, runStrategy, plainLaw_bind, plainLaw_pure, PMF.pure_bind]
+  exact le_of_eq <| (PMF.toOuterMeasure_pure_apply _ _).trans <|
+    ite_eq_right fun h => h ⟨rfl, ⟨hP, hQ⟩⟩
+
+omit [Field F] [Fintype F] [DecidableEq F] in
+/-- Zero-error round-by-round soundness of `(pairOneHotUnitStep Stmt).verifier`. -/
+theorem pairOneHotUnitStep_rbrSound {Stmt : Type} (P : Prop) (Q : Stmt → Prop) :
+    (pairOneHotUnitStep Stmt).verifier.RbrSound
+      {x | P ∧ Q x} ({_u : Unit × Unit | P} ×ˢ {x | Q x}) () := by
+  refine ⟨fun x _ => P ∧ Q x, fun _ hx h => hx h, fun _ hS ⟨_, hy, hout⟩ => ?_⟩
+  obtain rfl := Option.some.inj hout
+  exact hS hy
 
 end OneHotCheck
 
