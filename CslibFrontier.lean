@@ -14395,6 +14395,7 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Hierarchical.Polya
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ChaikenMatrixTreeAndPrufer.Scoins
 public import CslibFrontier.Algorithms.WordRAM.ROABP.SparseRazShpilka.Echelon
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrEval.BoxStage1
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPOPRF.Model
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Base
 public import CslibFrontier.Logics.Propositional.Resolution.Pigeonhole
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript
@@ -15642,6 +15643,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MetricGraph.Co
 public import CslibFrontier.Foundations.LinearAlgebra.PivotSpace
 public import CslibFrontier.Foundations.Data.Finset.KthLargest.Stability
 public import CslibFrontier.Computability.Complexity.Problems.Graph.VertexColors
+public import CslibFrontier.Crypto.Protocols.UC.FROFunctionTable
 public import CslibFrontier.Computability.BSS.Machine
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.Positive
 public import CslibFrontier.Crypto.Protocols.Ligero.ColBound
@@ -17009,6 +17011,7 @@ public import CslibFrontier.Logics.FirstOrder.QuantifierRank
 public import CslibFrontier.Foundations.Data.List.IsChain
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Proactive
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPOPRF.Sim
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyZeroSpace
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeSide
 public import CslibFrontier.Probability.BitString.ZModPow2

@@ -156,7 +156,8 @@ Diffie–Hellman inversion (`OM-Gap-SDHI`) are not proved here** and remain trac
   `Cslib.Crypto.Protocols.UC.POPRF.poprfHybridHandle_reject_none_challenge`: invalid-DLEQ-proof
   and missing/mismatched-challenge (`cOpt ≠ some (.scalar π.challenge)`) rejection on
   `deliverToClient`.
-* `Cslib.Crypto.Protocols.UC.POPRF.poprfRO_polyBounded`,
+* `Cslib.Crypto.Protocols.UC.POPRF.poprfROSample_isQueryBounded`,
+  `Cslib.Crypto.Protocols.UC.POPRF.poprfRO_polyBounded`,
   `Cslib.Crypto.Protocols.UC.POPRF.poprfHybrid_polyBounded`,
   `Cslib.Crypto.Protocols.UC.POPRF.poprfReal_polyBounded`: constant-polynomial call budgets.
 
@@ -353,17 +354,19 @@ noncomputable abbrev poprfRO (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ
     IdealFunctionality 2 (POPRFROQuery F) POPRFROValue (POPRFROQuery F) POPRFROValue :=
   fro 2 (poprfROSample F outBits)
 
+/-- Every single `poprfROSample` query consumes at most `1` private coin draw. -/
+theorem poprfROSample_isQueryBounded (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
+    (κ : ℕ) (q : POPRFROQuery F) : (poprfROSample F outBits κ q).IsQueryBounded 1 := by
+  cases q with
+  | hashGroup d _ => exact (sampleUnitElem_isQueryBounded F d).bind_pure
+  | hashInfo d _ => exact (ProbComp.isQueryBounded_uniform (ZMod (F.order d))).bind_pure
+  | hashOut _ _ _ => exact (dyadicSample_isQueryBounded outBits κ).bind_pure
+  | hashChal d _ _ _ _ _ => exact (ProbComp.isQueryBounded_uniform (ZMod (F.order d))).bind_pure
+
 /-- `poprfRO F outBits` has polynomial call budget `1`. -/
 theorem poprfRO_polyBounded (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ) :
     (poprfRO F outBits).toProtocol.PolyBounded 1 := by
-  have hb : ∀ κ q, (poprfROSample F outBits κ q).IsQueryBounded 1 := by
-    intro κ q
-    cases q with
-    | hashGroup d _ => exact (sampleUnitElem_isQueryBounded F d).bind_pure
-    | hashInfo d _ => exact (ProbComp.isQueryBounded_uniform (ZMod (F.order d))).bind_pure
-    | hashOut _ _ _ => exact (dyadicSample_isQueryBounded outBits κ).bind_pure
-    | hashChal d _ _ _ _ _ => exact (ProbComp.isQueryBounded_uniform (ZMod (F.order d))).bind_pure
-  simpa only [Polynomial.C_1] using fro_polyBounded 2 hb
+  simpa only [Polynomial.C_1] using fro_polyBounded 2 (poprfROSample_isQueryBounded F outBits)
 
 /-- Extract the encoded group word from a `poprfRO` reply to `hashGroup`. -/
 @[expose] def extractPOPRFGroupElem : Option POPRFROValue → List Bool
