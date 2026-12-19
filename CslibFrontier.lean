@@ -2830,6 +2830,7 @@ public import CslibFrontier.Computability.Languages.StarHeight
 public import CslibFrontier.Crypto.Protocols.DistanceAwareOT.DIF
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePreparedRecord
 public import CslibFrontier.Foundations.Probability.Gaussian.Real
+public import CslibFrontier.Crypto.Protocols.VDAF.Basic
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyConvexity
 public import CslibFrontier.Foundations.MeasureTheory.Integral.SignedRiesz
 public import CslibFrontier.Algorithms.WordRAM.NatClog
@@ -9209,6 +9210,7 @@ public import CslibFrontier.Crypto.Computational.GoldwasserMicali.Nonuniform
 public import CslibFrontier.MachineLearning.LossMinimization.StochasticGradientDescent
 public import CslibFrontier.Foundations.BooleanAnalysis.HastadTest
 public import CslibFrontier.Computability.WordRAM.RepeatEach
+public import CslibFrontier.Crypto.Protocols.VDAF.Prio3
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Representation
 public import CslibFrontier.Foundations.GroupTheory.SLTower.UT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
@@ -16774,6 +16776,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Concrete
 public import CslibFrontier.Computability.Complexity.Classes.Space.Basic
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawControllerSpace
 public import CslibFrontier.Algorithms.WordRAM.EditDistance.Subquadratic.Params
+public import CslibFrontier.Crypto.Protocols.VDAF.FLP
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Space
 public import CslibFrontier.Foundations.Quantum.PauliCompression
 public import CslibFrontier.Crypto.Computational.GenericGroup.DiscreteLog
