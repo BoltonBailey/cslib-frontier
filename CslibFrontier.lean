@@ -3380,6 +3380,7 @@ public import CslibFrontier.Computability.Complexity.Classes.UP
 public import CslibFrontier.Computability.QueryComplexity.Quantum.AmbainisAdversary.WeightLayers
 public import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSearch
 public import CslibFrontier.Computability.Complexity.Classes.PCP.ProofWord
+public import CslibFrontier.Crypto.Protocols.Handshake.ECH.Games
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.Query
 public import CslibFrontier.Foundations.Data.Finset.OrderGlue
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedStep
@@ -7515,6 +7516,7 @@ public import CslibFrontier.Foundations.Data.BitString.CyclicDifference.Boundary
 public import CslibFrontier.Computability.Circuit.Quantum.CircuitSizeLowerBound.CircuitCovering
 public import CslibFrontier.Foundations.Combinatorics.Additive.ErdosGinzburgZivAndReiherKemnitz
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.InputFromTape
+public import CslibFrontier.Crypto.Protocols.Handshake.ECH.Downgrade
 public import CslibFrontier.Crypto.Protocols.Commitment.World
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.IndirectStorageLowerBounds
 public import CslibFrontier.Computability.QueryComplexity.Quantum.NayakWuConsequences.KthSmallest
@@ -14208,6 +14210,7 @@ public import CslibFrontier.DataStructure.SplayTree.PointerMachine.Splay
 public import CslibFrontier.Languages.Imp.Semantics
 public import CslibFrontier.Crypto.Computational.RSASignatureAttacks
 public import CslibFrontier.DataStructure.PrefixSums.CellProbe.FredmanSaksRandomized
+public import CslibFrontier.Crypto.Protocols.Handshake.ECH.SNIPrivacy
 public import CslibFrontier.Crypto.Protocols.OPRF.FIPR.PRF
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Closure.Positive
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Code
@@ -14434,6 +14437,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
 public import CslibFrontier.Computability.Complexity.Problems.CSP.Incidence
 public import CslibFrontier.Foundations.NumberTheory.SelbergSieve.UpperBound
 public import CslibFrontier.Computability.Circuit.NNF.DeterministicPartition
+public import CslibFrontier.Crypto.Protocols.Handshake.ECH.Spec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Fold
 public import CslibFrontier.Probability.Spread.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.MachineSimulation

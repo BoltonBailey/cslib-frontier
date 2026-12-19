@@ -62,16 +62,7 @@ namespace Cslib.Crypto.Protocols.Handshake
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 
-/-! ### 1. Structure/inductive encodings and word-oracle query helper -/
-
-private theorem isOraclePPTOn_queryWord_const {Op Q R : Type} [DecidableEq Op] [Finite Op]
-    (c : OracleCodec Op Q fun _ => R) {opEncoding : Op ↪ List Bool}
-    {encQ : Q ↪ List Bool} {encR : R ↪ List Bool}
-    (hEncQ : ComputableInPolyTime c.encodeQuery encQ (encProd opEncoding encBits))
-    {decR : List Bool → R} (hDecR : ComputableInPolyTime decR encBits encR) (maxReply : ℕ) :
-    IsOraclePPTOn encQ encR (c.queryWord (fun _ => maxReply) (fun _ => decR)) :=
-  IsOraclePPTOn.queryWord c (opEncoding := opEncoding) hEncQ
-    (ComputableInPolyTime.const maxReply) (by realize_ppt)
+/-! ### 1. Structure/inductive encodings -/
 
 section Encodings
 
@@ -536,7 +527,7 @@ theorem isOraclePPTOn_tls13ToHsExpandPRF
   have := computable_tls13Smul ctx
   have := ctx.hHsHash
   have := ctx.hExpand
-  have := isOraclePPTOn_queryWord_const c hEncQ hDecK maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
   have hStage := isPPTOn_tls13RunMatchedStage ctx M hP1 hP2 cont hCont
   have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
         (S.tls13ToHsExpandPRF sampleExp M cont)) = (fun _ => do
@@ -631,7 +622,7 @@ theorem isOraclePPTOn_tls13FSToApExpandPRF
   have := ctx.hFinHash
   have := ctx.hApHash
   have := ctx.hMac
-  have := isOraclePPTOn_queryWord_const c hEncQ hDecK maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecK maxReply
   have := isPPTOn_tls13RunMatchedInput ctx A.toTLS13Mitm hP1 hP2
   have heq : (fun _ : Unit => c.toWord (fun _ => maxReply) (fun _ => decK)
         (S.tls13FSToApExpandPRF sampleExp A)) = (fun _ => do
@@ -696,7 +687,7 @@ theorem isOraclePPTOn_tls13ToSigForger
   have := ctx.hCVSignMsg
   have := ctx.hFinHash
   have := ctx.hMac
-  have := isOraclePPTOn_queryWord_const c hEncQ hDecSig maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecSig maxReply
   have heq : (fun pk : PK =>
         c.toWord (fun _ => maxReply) (fun _ => decSig) (S.tls13ToSigForger sampleExp M pk)) =
       (fun pk => do
@@ -1207,7 +1198,7 @@ theorem isOraclePPTOn_noiseXXFSToEsPRF
   have := computable_noiseSmul ctx
   have := ctx.hSmul2
   have := computable_buildFromES ctx
-  have := isOraclePPTOn_queryWord_const c hEncQ hDecKK maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecKK maxReply
   cases ideal
   · have heq : (fun _ : Unit =>
           c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXFSToEsPRF sampleExp A false)) =
@@ -1261,7 +1252,7 @@ theorem isOraclePPTOn_noiseXXFSToSePRF
   have := computable_noiseSmul ctx
   have := ctx.hSmul2
   have := computable_buildFromSE ctx
-  have := isOraclePPTOn_queryWord_const c hEncQ hDecKK maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecKK maxReply
   cases ideal
   · have heq : (fun _ : Unit =>
           c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXFSToSePRF sampleExp A false)) =
@@ -1349,7 +1340,7 @@ theorem isOraclePPTOn_noiseXXKCIToDualPRF [DecidableEq G]
   have := ctx.hDecStatic
   have := ctx.hDecEmpty
   have := computable_resp1FromScalar ctx
-  have := isOraclePPTOn_queryWord_const c hEncQ hDecKK maxReply
+  have := IsOraclePPTOn.queryWord_const c hEncQ hDecKK maxReply
   have heq : (fun _ : Unit =>
         c.toWord (fun _ => maxReply) (fun _ => decKK) (S.noiseXXKCIToDualPRF sampleExp A)) =
       (fun _ => do
