@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Tactic.BindChain
-public meta import Lean.Elab.Tactic.Location
 
 /-!
 # Reordering independent samples

@@ -9,12 +9,10 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Crypto.Game
-public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
-public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
-public import CslibFrontier.Languages.Probabilistic.UntilBad
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Game hops that are identical until bad
@@ -124,12 +122,14 @@ noncomputable def runStatelessOracle {α : Type} (o : List Bool → List Bool)
   (ProbComp.eval ((prog.runState fun req (s : Unit) => pure (o req.2, s)).run ())).bind
     fun out => next out.1
 
+/-- Running a pure value against a stateless oracle immediately invokes `next`. -/
 @[simp]
 theorem runStatelessOracle_pure {α : Type} (o : List Bool → List Bool)
     (a : α) (next : α → Game) :
     runStatelessOracle o (pure a) next = next a := by
   simp [runStatelessOracle]
 
+/-- A private coin sample in `runStatelessOracle` averages over a uniform `Fin (m + 1)` draw. -/
 theorem runStatelessOracle_query_inl {α : Type} (o : List Bool → List Bool)
     (m : ℕ)
     (k : probOracleSpec (fun _ : Unit × List Bool => List Bool) (Sum.inl m) →
@@ -141,6 +141,7 @@ theorem runStatelessOracle_query_inl {α : Type} (o : List Bool → List Bool)
   simp [runStatelessOracle, ProbOracleComp.runState, OracleComp.sumHandler, StateT.run_bind,
     ProbComp.eval_bind, PMF.bind_bind]
 
+/-- An external query in `runStatelessOracle` feeds `o req.2` directly to the continuation. -/
 theorem runStatelessOracle_query_inr {α : Type} (o : List Bool → List Bool)
     (req : Unit × List Bool)
     (k : probOracleSpec (fun _ : Unit × List Bool => List Bool) (Sum.inr req) →
@@ -183,40 +184,26 @@ theorem run_bind_le_of_stateless {Query R T α : Type} (μ : PMF T)
           (μ.bind fun τ =>
             (ProbComp.eval (ProbOracleComp.run (OracleComp.query (Sum.inl m) >>= k)
               fun req => pure (o τ req))).bind (next τ)) =
-          (PMF.uniformOfFintype (Fin (m + 1))).bind
-            (fun x => μ.bind fun τ =>
-              (ProbComp.eval (ProbOracleComp.run (k x)
-                fun req => pure (o τ req))).bind (next τ)) := by
-        have hstep (τ : T) :
-            (ProbComp.eval (ProbOracleComp.run (OracleComp.query (Sum.inl m) >>= k)
-              fun req => pure (o τ req))).bind (next τ) =
-            (PMF.uniformOfFintype (Fin (m + 1))).bind
-              (fun x => (ProbComp.eval (ProbOracleComp.run (k x)
-                fun req => pure (o τ req))).bind (next τ)) := by
-          simp [ProbOracleComp.run, OracleComp.sumHandler, ProbComp.eval_bind, PMF.bind_bind]
-        simp_rw [hstep]
+          (PMF.uniformOfFintype (Fin (m + 1))).bind fun x => μ.bind fun τ =>
+            (ProbComp.eval (ProbOracleComp.run (k x) fun req => pure (o τ req))).bind (next τ) := by
+        simp only [ProbOracleComp.run, OracleComp.interpret_bind, OracleComp.interpret_query,
+          OracleComp.sumHandler, ProbComp.eval_bind, ProbComp.eval_unifFin, PMF.bind_bind]
         exact PMF.bind_comm μ (PMF.uniformOfFintype (Fin (m + 1))) _
       rw [hinl o₁, hinl (fun _ => o₂)]
       exact ⟨PMF.bind_apply_le_add_const_on_support _ _ fun x _ => (ih x).1,
         PMF.bind_apply_le_add_const_on_support _ _ fun x _ => (ih x).2⟩
-    · simp only [Sum.elim_inr]
-      have hinr (o : Query → R) (τ : T) :
-          (ProbComp.eval (ProbOracleComp.run (OracleComp.query (Sum.inr req) >>= k)
-            fun q => pure (o q))).bind (next τ) =
-          (ProbComp.eval (ProbOracleComp.run (k (o req)) fun q => pure (o q))).bind (next τ) := by
-        simp [ProbOracleComp.run, OracleComp.sumHandler]
-      simp_rw [fun τ => hinr (o₁ τ) τ, fun τ => hinr o₂ τ]
-      have hstep (f g : T → Game)
-          (hfg : ∀ τ, isBad τ req = false → f τ = g τ) :
+    · simp only [Sum.elim_inr, ProbOracleComp.run, OracleComp.interpret_bind,
+        OracleComp.interpret_query, OracleComp.sumHandler, pure_bind]
+      have hstep (f g : T → Game) (hfg : ∀ τ, isBad τ req = false → f τ = g τ) :
           (μ.bind f) b ≤ (μ.bind g) b + δ := by
         simp only [PMF.bind_apply]
         calc ∑' τ, μ τ * f τ b
-            ≤ ∑' τ, (μ τ * g τ b + μ τ * if isBad τ req then 1 else 0) := by
-              refine tsum_le_tsum fun τ => ?_
-              cases hb : isBad τ req
-              · simp [hfg τ hb]
-              · simp only [↓reduceIte, mul_one]
-                exact le_add_of_le_right (mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _))
+            ≤ ∑' τ, (μ τ * g τ b + μ τ * if isBad τ req then 1 else 0) :=
+              tsum_le_tsum fun τ => by
+                cases hb : isBad τ req
+                · simp [hfg τ hb]
+                · simp only [↓reduceIte, mul_one]
+                  exact le_add_of_le_right (mul_le_of_le_one_right zero_le (PMF.coe_le_one _ _))
           _ = (∑' τ, μ τ * g τ b) + ∑' τ, μ τ * if isBad τ req then 1 else 0 := tsum_add
           _ ≤ (∑' τ, μ τ * g τ b) + δ := add_le_add le_rfl (hbad req)
       let run (τ : T) (x : R) :=
@@ -225,9 +212,8 @@ theorem run_bind_le_of_stateless {Query R T α : Type} (μ : PMF T)
         fun τ hb => congrArg (run τ) (hagree τ req hb)
       have hstep2 := hstep (fun τ => run τ (o₂ req)) (fun τ => run τ (o₁ τ req))
         fun τ hb => congrArg (run τ) (hagree τ req hb).symm
-      have hcast : ((Q + 1 : ℕ) : ℝ≥0∞) * δ = (Q : ℝ≥0∞) * δ + δ := by
-        rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul]
-      rw [hcast]
+      rw [show ((Q + 1 : ℕ) : ℝ≥0∞) * δ = (Q : ℝ≥0∞) * δ + δ by
+        rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul]]
       exact ⟨(hstep1.trans (add_le_add (ih (o₂ req)).1 le_rfl)).trans_eq (add_assoc _ _ _),
         ((ih (o₂ req)).2.trans (add_le_add hstep2 le_rfl)).trans_eq (by ac_rfl)⟩
 
@@ -248,8 +234,8 @@ theorem advantage_run_bind_le_of_stateless {Query R T α : Type} (μ : PMF T)
     ENNReal.mul_ne_top (ENNReal.natCast_ne_top Q)
       (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (NeZero.ne q)))
   have hadv := Game.advantage_le_of_apply_le hne h.1 h.2
-  rw [ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-    ← div_eq_mul_inv] at hadv
+  ennreal_to_real at hadv
+  rw [← div_eq_mul_inv] at hadv
   exact NNReal.coe_le_coe.mp (by simpa only [NNReal.coe_div, NNReal.coe_natCast] using hadv)
 
 private theorem runStatelessOracle_eq_run {α : Type} (o : List Bool → List Bool)
@@ -309,7 +295,8 @@ theorem bind_runStatelessOracle_comm {α β : Type} (μ : PMF β)
     (o : List Bool → List Bool) (prog : FunctionOracleComp Unit α) (next : β → α → Game) :
     (μ.bind fun b => runStatelessOracle o prog (next b)) =
       runStatelessOracle o prog (fun a => μ.bind fun b => next b a) := by
-  unfold runStatelessOracle; exact PMF.bind_comm μ _ _
+  unfold runStatelessOracle
+  exact PMF.bind_comm μ _ _
 
 /-- Support-restricted continuation bound for `runStatelessOracle`. -/
 theorem advantage_runStatelessOracle_le_of_support {α : Type}
@@ -335,7 +322,8 @@ theorem advantage_uniform_bind_of_eq_of_ne {q : ℕ} [NeZero q] (x₀ : ZMod q)
       · simp only [err, hx, decide_true, PMF.pure_apply, ↓reduceIte]
         exact ⟨le_add_of_le_right (PMF.coe_le_one _ _),
           le_add_of_le_right (PMF.coe_le_one _ _)⟩
-      · rw [heq x hx]; exact ⟨le_self_add, le_self_add⟩
+      · rw [heq x hx]
+        exact ⟨le_self_add, le_self_add⟩
   refine hadv.trans_eq ?_
   simp only [Game.succProbability, err, PMF.bind_apply, PMF.pure_apply, true_eq_decide_iff,
     mul_ite, mul_one, mul_zero, tsum_ite_eq, PMF.uniformOfFintype_apply, ZMod.card,
@@ -357,6 +345,8 @@ noncomputable def runFinderOracle {α : Type} (o₂ : List Bool → List Bool)
   (ProbComp.eval ((prog.runState (finderPhase2Oracle o₂ isBad extract)).run s)).bind
     fun out => PMF.pure (out.2.elim false isGood)
 
+/-- Running a pure value against `finderPhase2Oracle` returns whether the initial state `s`
+satisfies `isGood`. -/
 @[simp]
 theorem runFinderOracle_pure {α : Type} (o₂ : List Bool → List Bool)
     (isBad : List Bool → Bool) (extract : List Bool → List Bool)
@@ -364,6 +354,7 @@ theorem runFinderOracle_pure {α : Type} (o₂ : List Bool → List Bool)
     runFinderOracle o₂ isBad extract (pure a) s isGood = PMF.pure (s.elim false isGood) := by
   simp [runFinderOracle]
 
+/-- A private coin sample in `runFinderOracle` averages over a uniform `Fin (m + 1)` draw. -/
 theorem runFinderOracle_query_inl {α : Type} (o₂ : List Bool → List Bool)
     (isBad : List Bool → Bool) (extract : List Bool → List Bool)
     (m : ℕ)
@@ -376,6 +367,8 @@ theorem runFinderOracle_query_inl {α : Type} (o₂ : List Bool → List Bool)
   simp [runFinderOracle, ProbOracleComp.runState, OracleComp.sumHandler, StateT.run_bind,
     ProbComp.eval_bind, PMF.bind_bind]
 
+/-- An external query in `runFinderOracle` replies with `o₂ req.2` and latches `extract req.2` when
+`isBad req.2` holds. -/
 theorem runFinderOracle_query_inr {α : Type} (o₂ : List Bool → List Bool)
     (isBad : List Bool → Bool) (extract : List Bool → List Bool)
     (req : Unit × List Bool)

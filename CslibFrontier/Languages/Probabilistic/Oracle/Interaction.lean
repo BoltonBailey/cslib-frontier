@@ -222,10 +222,9 @@ final oracle state. -/
 @[simp] theorem runWith_sample {Query : Type u} {spec : Query → Type} {State : Type s}
     {α : Type w} (oracle : (q : Query) → State → PMF (spec q × State))
     (program : ProbComp α) (s : State) :
-    runWith oracle (sample (spec := spec) program) s = (ProbComp.eval program).map (·, s) :=
-  by
-    rw [runWith, sample_eq_liftLeft, OracleComp.runWith_sumHandler_liftLeft]
-    exact OracleComp.runWith_memoryless _ _ _
+    runWith oracle (sample (spec := spec) program) s = (ProbComp.eval program).map (·, s) := by
+  rw [runWith, sample_eq_liftLeft, OracleComp.runWith_sumHandler_liftLeft]
+  exact OracleComp.runWith_memoryless _ _ _
 
 /-- A private sample followed by a continuation averages the continuation's run over the sample,
 from the same oracle state. -/
@@ -255,12 +254,8 @@ theorem runWith_sample_bind_comm {Query : Type u} {spec : Query → Type} {State
     (other : ProbOracleComp spec β) (next : α → β → ProbOracleComp spec γ) (s : State) :
     runWith oracle (sample program >>= fun a => other >>= fun b => next a b) s =
       runWith oracle (other >>= fun b => sample program >>= fun a => next a b) s := by
-  rw [runWith_sample_bind]
-  conv_lhs => arg 2; ext a; rw [runWith_bind]
-  rw [PMF.bind_comm, runWith_bind]
-  congr 1
-  funext b
-  rw [← runWith_sample_bind]
+  simp only [runWith_bind, runWith_sample, PMF.bind_map, Function.comp_def]
+  exact PMF.bind_comm _ _ _
 
 /-- Running a program whose calls a handler answers with `ProbOracleComp spec` programs is a
 stateful run of the original program, each call answered by running its handler program. -/

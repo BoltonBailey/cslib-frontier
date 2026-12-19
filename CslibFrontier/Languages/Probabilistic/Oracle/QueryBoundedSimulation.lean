@@ -11,7 +11,6 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
-import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Probability.PMF.Coupling
 import CslibFrontier.Probability.PMF.Support
 
@@ -73,18 +72,16 @@ theorem IsQueryBounded.run_interpret_bind_comm_of_invariant {σ₁ σ₂ γ : Ty
     ∀ res s', (res, s') ∈ ((OracleComp.interpret
       (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) h₁)
       program).run s).support → inv 0 s' := by
-  have hzero : ∀ r s, inv r s → inv 0 s := by
-    intro r
+  have hzero : ∀ r s, inv r s → inv 0 s := fun r => by
     induction r with
     | zero => exact fun _ h => h
     | succ r ih => exact fun s h => ih s (hweaken r s h)
   induction hq generalizing s with
   | pure a rem =>
-    refine ⟨?_, fun res s' hm => ?_⟩
-    · simp only [interp_norm, pmf_norm, PMF.map]
-    · simp only [OracleComp.run_interpret_pure, Probability.PMF.monad_pure_eq_pure] at hm
-      obtain ⟨_, rfl⟩ := Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp hm)
-      exact hzero rem _ hinv
+    refine ⟨by simp only [interp_norm, pmf_norm, PMF.map], fun res s' hm => ?_⟩
+    simp only [OracleComp.run_interpret_pure, Probability.PMF.monad_pure_eq_pure,
+      PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
+    exact hm.2 ▸ hzero rem _ hinv
   | liftBind q cont rem _ ih =>
     have hcall : Probability.PMF.HiddenCoupling
         (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) h₁ q s) (exp s)
@@ -95,14 +92,12 @@ theorem IsQueryBounded.run_interpret_bind_comm_of_invariant {σ₁ σ₂ γ : Ty
       cases q with
       | inl n =>
         simp only [Sum.elim_inl, Nat.add_zero] at hinv
-        refine ⟨?_, fun ⟨ans, s'⟩ hm => ?_⟩
-        · change ((ProbComp.unifOracle n).map (·, s)).bind _ =
-            (exp s).bind fun k => ((ProbComp.unifOracle n).map (·, rep s)).map _
-          simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
-          exact PMF.bind_comm _ _ _
-        · change (ans, s') ∈ ((ProbComp.unifOracle n).map (·, s)).support at hm
-          have heq : s' = s := Probability.PMF.snd_eq_of_mem_support_map_pair hm
-          exact heq.symm ▸ hinv
+        refine ⟨?_, fun ⟨ans, s'⟩ hm =>
+          (Probability.PMF.snd_eq_of_mem_support_map_pair hm).symm ▸ hinv⟩
+        change ((ProbComp.unifOracle n).map (·, s)).bind _ =
+          (exp s).bind fun k => ((ProbComp.unifOracle n).map (·, rep s)).map _
+        simp only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+        exact PMF.bind_comm _ _ _
       | inr q =>
         simp only [Sum.elim_inr] at hinv
         exact ⟨(hstep rem q s hinv).1, fun x hx => (hstep rem q s hinv).2 x.1 x.2 hx⟩

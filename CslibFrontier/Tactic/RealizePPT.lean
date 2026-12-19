@@ -12,21 +12,12 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Computability.Probabilistic.PPT.Cases
 public import CslibFrontier.Computability.Probabilistic.Repeat
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
 public import CslibFrontier.Tactic.OptionMatch
 public import CslibFrontier.Tactic.PPT
-public import CslibFrontier.Tactic.PolyTime
 public import CslibFrontier.Tactic.SumMatch
-public meta import Lean.Elab.Tactic
 
 /-!
 # Syntax-directed PPT realization

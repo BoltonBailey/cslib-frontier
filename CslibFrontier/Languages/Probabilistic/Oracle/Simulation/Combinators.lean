@@ -198,13 +198,9 @@ theorem runWith_mask_eq_map_of_invariant {β : Type}
           | none => PMF.pure none
           | some (r, s') => (runWith oracle (cont r) (g s')).map mask := by
     rw [runWith_bind, runWith_query, PMF.map_bind, PMF.bind_map]
-    refine PMF.ext fun y => ?_
-    simp only [PMF.bind_apply]
-    refine tsum_congr fun ⟨r, s'⟩ => ?_
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨r, s'⟩ _ => ?_
     by_cases hds' : done s'
-    · simp only [Function.comp_def, hds', ↓reduceIte]
-      dsimp only [mask]
-      rw [hmask_done (cont r) s' hds']
+    · simp only [Function.comp_def, hds', ↓reduceIte, mask, hmask_done (cont r) s' hds']
     · simp only [Function.comp_def, hds', Bool.false_eq_true, ↓reduceIte, hgg]
   induction prog using ProbOracleComp.induction generalizing s with
   | pure a =>
@@ -215,26 +211,18 @@ theorem runWith_mask_eq_map_of_invariant {β : Type}
   | query_bind q next ih =>
     rw [hwrap q next s _root_.id (fun _ => rfl), hwrap q next (flip s) flip hflip,
       ← hstep q s hd hs, PMF.map_bind]
-    refine PMF.ext fun y => ?_
-    simp only [PMF.bind_apply]
-    refine tsum_congr fun x => ?_
-    by_cases hx : x ∈ ((oracle q s).map fun p => if done p.2 then none else some p).support
-    · cases x with
-      | none => simp
-      | some rs =>
-        rcases rs with ⟨r, s'⟩
-        rw [PMF.mem_support_map_iff] at hx
-        rcases hx with ⟨⟨r', s''⟩, hsupp, hmk⟩
-        cases hds'' : done s''
-        · simp only [hds'', Bool.false_eq_true, ↓reduceIte, Option.some.injEq,
-            Prod.mk.injEq] at hmk
-          rcases hmk with ⟨rfl, rfl⟩
-          have hrfl := ih r' s'' hds'' (hinv_step q s r' s'' hd hs hsupp hds'')
-          dsimp only [mask, _root_.id_eq] at hrfl ⊢
-          rw [hrfl]
-        · simp [hds''] at hmk
-    · rw [PMF.mem_support_iff, not_not] at hx
-      simp [hx]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun x hx => ?_
+    cases x with
+    | none => simp
+    | some rs =>
+      rcases rs with ⟨r, s'⟩
+      obtain ⟨⟨r', s''⟩, hsupp, hmk⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
+      cases hds'' : done s''
+      · simp only [hds'', Bool.false_eq_true, ↓reduceIte, Option.some.injEq,
+          Prod.mk.injEq] at hmk
+        rcases hmk with ⟨rfl, rfl⟩
+        exact ih r' s'' hds'' (hinv_step q s r' s'' hd hs hsupp hds'')
+      · simp [hds''] at hmk
 
 /-- A probabilistic state simulation that holds on invariant states for every query satisfying
 `queryInv` extends to `runWith` for programs whose external queries all satisfy `queryInv`. -/

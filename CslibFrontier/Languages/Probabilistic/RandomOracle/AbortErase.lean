@@ -13,7 +13,7 @@ public import CslibFrontier.Languages.Probabilistic.Sum
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
+import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.SuppCases
@@ -121,9 +121,7 @@ theorem closeTo_twoChannel_rom {Req Q V Ans α : Type} [DecidableEq Q]
         (((interpret hProg prog).run cs).map Prod.fst)
         ((qp * (cs.length + μ * qp + qro) : ℕ) * δ) := by
   induction prog with
-  | pure _ =>
-    intro _ _ _ _ _
-    exact (CloseTo.refl _).mono zero_le
+  | pure _ => exact fun _ _ _ => (CloseTo.refl _).mono zero_le
   | liftBind q cont ih =>
     intro qp qro hqp hqro cs
     obtain ⟨hple, hpcont⟩ := IsCostBounded.liftBind_iff.mp hqp
@@ -134,27 +132,22 @@ theorem closeTo_twoChannel_rom {Req Q V Ans α : Type} [DecidableEq Q]
       PMF.map_bind]
     rcases q with req | xq
     · simp only [Sum.elim_inl, Nat.sub_zero] at hple hpcont hhcont
+      obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le' hple
       have h1 : CloseTo
           ((hReal (.inl req) cs).bind fun r => ((interpret hReal (cont r.1)).run r.2).map Prod.fst)
           ((hReal (.inl req) cs).bind fun r => ((interpret hProg (cont r.1)).run r.2).map Prod.fst)
-          (((qp - 1) * (cs.length + μ * qp + qro) : ℕ) * δ) :=
+          ((k * (cs.length + μ * (k + 1) + qro) : ℕ) * δ) :=
         CloseTo.bind_right _ fun r hr =>
-          (ih r.1 (hpcont r.1) (hhcont r.1) r.2).mono (mul_le_mul_of_nonneg_right
-            (Nat.cast_le.mpr (Nat.mul_le_mul_left _ (by
+          (ih r.1 (by simpa using hpcont r.1) (hhcont r.1) r.2).mono <|
+            mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (Nat.mul_le_mul_left _ (by
               have := hLen req cs r hr
-              cases qp with
-              | zero => omega
-              | succ k =>
-                simp only [Nat.add_sub_cancel, Nat.mul_succ]
-                omega))) zero_le)
+              rw [Nat.mul_succ]
+              omega))) zero_le
       refine (h1.trans (hStep req cs cont qro hhcont)).mono ?_
       rw [← add_mul, ← Nat.cast_add]
-      exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (by
-        cases qp with
-        | zero => omega
-        | succ k =>
-          simp only [Nat.add_sub_cancel, Nat.succ_mul]
-          exact Nat.add_le_add_left (by omega) _)) zero_le
+      refine mul_le_mul_of_nonneg_right (Nat.cast_le.mpr ?_) zero_le
+      rw [Nat.succ_mul]
+      exact Nat.add_le_add_left (by omega) _
     · simp only [Sum.elim_inr, Nat.sub_zero] at hhle hpcont hhcont
       rw [hInrR, hInrP]
       exact CloseTo.bind_right _ fun r hr =>
@@ -242,7 +235,7 @@ private theorem drop_avg_rom_erase {Req Q V Ans Key α : Type} [DecidableEq Q]
                     rw [memoize_of_none _ _ _ (hlk.trans hl), memoize_of_none _ _ _ hl]
                     simp only [pmf_norm, List.cons_append, runC, StateT.run, Option.elim_none,
                       le_refl]
-              · rw [(nu.apply_eq_zero_iff ke).mpr hmem, zero_mul, zero_mul, zero_mul, add_zero]
+              · simp [(nu.apply_eq_zero_iff ke).mpr hmem]
         _ ≤ δ + (k : ℝ≥0∞) * δ := by
             rw [tsum_add]
             exact add_le_add hhit htail

@@ -7,10 +7,11 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: candidate
 
-public import CslibFrontier.Languages.Probabilistic.RandomPermutation
+public import CslibFrontier.Languages.Probabilistic.RandomPermutation.Basic
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.RandomPermutation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
@@ -129,8 +130,7 @@ private theorem lazyHitOracle_hit_le (H : α × β → γ) (target : α)
     rcases q with ⟨x, ch⟩
     intro t ht cache hbij hmiss
     rcases OracleComp.IsCostBounded.liftBind_iff.mp ht with ⟨h1t, hcont⟩
-    dsimp only [Sum.elim_inr] at h1t
-    obtain ⟨t', rfl⟩ := Nat.exists_eq_add_of_le' h1t
+    obtain ⟨t', rfl⟩ := Nat.exists_eq_add_of_le' (by simpa using h1t)
     have ht' : ∀ d, ProbOracleComp.IsQueryBounded (cont d) t' := by simpa using hcont
     rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
     cases hlook : cache.lookup x with
@@ -145,28 +145,26 @@ private theorem lazyHitOracle_hit_le (H : α × β → γ) (target : α)
       have hi : target ∈ rem := mem_unusedRange_iff.mpr (invLookup_eq_none_iff.mpr hmiss)
       simp only [lazyHitOracle, answer_of_cachedAnswer_eq_none (q := .forward x) hlook
         (hbij.unusedRange_nonempty hlook), PMF.map_comp, Function.comp_def, PMF.bind_map,
-        Bool.false_or]
-      rw [PMF.toOuterMeasure_bind_apply, tsum_fintype]
-      simp only [freshAnswers, PMF.uniformOfFinset_apply, ite_mul, zero_mul,
-        ← Finset.sum_filter, Finset.filter_mem_eq_inter, Finset.univ_inter, ← Finset.mul_sum]
+        Bool.false_or, PMF.toOuterMeasure_bind_apply, tsum_fintype, freshAnswers,
+        PMF.uniformOfFinset_apply, ite_mul, zero_mul, ← Finset.sum_filter,
+        Finset.filter_mem_eq_inter, Finset.univ_inter, ← Finset.mul_sum]
       rw [← Finset.add_sum_erase rem _ hi]
       refine le_trans (mul_le_mul_of_nonneg_left (add_le_add (PMF.toOuterMeasure_le_one _ _)
         (Finset.sum_le_sum (g := fun _ => (t' : ℝ≥0∞) / ((rem.card - 1 : ℕ) : ℝ≥0∞))
-          fun y hy => ?_)) zero_le) ?_
-      · rw [show (rem.card - 1 : ℕ) = (unusedRange ((x, y) :: cache)).card by
-          rw [unusedRange_cons, Finset.card_erase_of_mem (Finset.mem_of_mem_erase hy)]]
-        simpa [Finset.ne_of_mem_erase hy] using ih (H (y, ch)) t' (ht' _) ((x, y) :: cache)
-          (hbij.cons_of_lookup_eq_none hlook
-            (mem_unusedRange_iff.mp (Finset.mem_of_mem_erase hy)))
-          (List.forall_mem_cons.mpr ⟨Finset.ne_of_mem_erase hy, hmiss⟩)
-      · rw [Finset.sum_const, Finset.card_erase_of_mem hi, nsmul_eq_mul,
-          ENNReal.div_eq_inv_mul (a := ((t' + 1 : ℕ) : ℝ≥0∞)), add_comm 1 _]
-        refine mul_le_mul_of_nonneg_left
-          (le_trans ?_ (by simp : (t' : ℝ≥0∞) + 1 ≤ ((t' + 1 : ℕ) : ℝ≥0∞))) zero_le
-        refine add_le_add_left ?_ 1
-        by_cases h0 : rem.card - 1 = 0
-        · simp [h0]
-        · rw [mul_comm, ENNReal.div_mul_cancel (Nat.cast_ne_zero.mpr h0) (ENNReal.natCast_ne_top _)]
+          fun y hy => by
+            rw [show (rem.card - 1 : ℕ) = (unusedRange ((x, y) :: cache)).card by
+              rw [unusedRange_cons, Finset.card_erase_of_mem (Finset.mem_of_mem_erase hy)]]
+            simpa [Finset.ne_of_mem_erase hy] using ih (H (y, ch)) t' (ht' _) ((x, y) :: cache)
+              (hbij.cons_of_lookup_eq_none hlook
+                (mem_unusedRange_iff.mp (Finset.mem_of_mem_erase hy)))
+              (List.forall_mem_cons.mpr ⟨Finset.ne_of_mem_erase hy, hmiss⟩))) zero_le) ?_
+      rw [Finset.sum_const, Finset.card_erase_of_mem hi, nsmul_eq_mul,
+        ENNReal.div_eq_inv_mul (a := ((t' + 1 : ℕ) : ℝ≥0∞)), add_comm 1 _]
+      refine mul_le_mul_of_nonneg_left (le_trans (add_le_add_left ?_ 1)
+        (by simp : (t' : ℝ≥0∞) + 1 ≤ ((t' + 1 : ℕ) : ℝ≥0∞))) zero_le
+      by_cases h0 : rem.card - 1 = 0
+      · simp [h0]
+      · rw [mul_comm, ENNReal.div_mul_cancel (Nat.cast_ne_zero.mpr h0) (ENNReal.natCast_ne_top _)]
 
 /-- Averaged over a uniformly random permutation `π` of `α`, a program making at most `t` queries
 to `permHitOracle H π target` raises its bad flag with probability at most `t / Fintype.card α`. -/

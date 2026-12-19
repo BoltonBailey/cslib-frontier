@@ -16,6 +16,7 @@ import CslibFrontier.Languages.Probabilistic.UniformNat.LowerBound
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Forgery experiments with verification queries
@@ -635,21 +636,15 @@ private theorem run_vqToForgerHandler_eq_plantedHandler {PK SK M Sig : Type} [In
       ProbOracleComp.PlantedOracleState (M × Sig) (ValidVqLog verify pk sk) →
         ProbOracleComp.PlantedOracleState (M × Sig) (List (M × Sig)) × List (M × Sig) :=
     fun st => (⟨st.planted, st.oracleState.val⟩, st.oracleState.val)
-  have hinit :
-      (ProbOracleComp.PlantedOracleState.init j (default : M × Sig) ([] : List (M × Sig)),
-        ([] : List (M × Sig))) =
-      represent (ProbOracleComp.PlantedOracleState.init j default ⟨[], by simp⟩) := rfl
   have hsim := ProbOracleComp.runWith_map_state
-    (oracle := ProbOracleComp.plantedHandler
-      (vqPlantedSim signer verify pk sk)
+    (ProbOracleComp.plantedHandler (vqPlantedSim signer verify pk sk)
       Sum.isRight vqExtract default vqDummyReply)
-    (oracle' := coupleHandlerOracle (vqToForgerHandler admit)
-      (fun m l => ProbComp.eval (ProbOracleComp.logOracle (signer sk) m l)))
-    (represent := represent)
-    (step := fun q st => by
+    (coupleHandlerOracle (vqToForgerHandler admit)
+      fun m l => ProbComp.eval (ProbOracleComp.logOracle (signer sk) m l))
+    represent (fun q st => by
       dsimp only [ProbOracleComp.plantedHandler, vqToForgerHandler, coupleHandlerOracle,
         represent, StateT.run]
-      cases hcap : st.planted.hasCaptured
+      cases st.planted.hasCaptured
       · cases q with
         | inl m =>
           simp only [Bool.false_eq_true, ↓reduceIte, Sum.isRight_inl, StateLens.zoom,
@@ -669,6 +664,10 @@ private theorem run_vqToForgerHandler_eq_plantedHandler {PK SK M Sig : Type} [In
           cases st.planted.rem == 0 <;> simp
       · cases q <;> simp [vqDummyReply])
     prog (ProbOracleComp.PlantedOracleState.init j default ⟨[], by simp⟩)
+  have hinit :
+      (ProbOracleComp.PlantedOracleState.init j (default : M × Sig) ([] : List (M × Sig)),
+        ([] : List (M × Sig))) =
+      represent (ProbOracleComp.PlantedOracleState.init j default ⟨[], by simp⟩) := rfl
   rw [hinit, ← hsim, PMF.map_comp]
   rfl
 
@@ -728,52 +727,34 @@ theorem eval_vqForgeExperiment_le_mul_add_of_index {PK SK M Sig : Type} [Inhabit
   refine PMF.bind_apply_le_mul_bind_apply_add_on_support (ProbComp.eval keyGen) ?_
   rintro ⟨pk, sk⟩ hkeys
   have hsign' := hsign (pk, sk) hkeys
-  let W : ℕ → ℝ≥0∞ := fun j =>
+  let sim := vqPlantedSim signer verify pk sk
+  let win (cand : M × Sig) (s : ValidVqLog verify pk sk) :=
+    verify pk sk cand.1 cand.2 && freshPair cand.1 cand.2 s.val
+  let W (j : ℕ) : ℝ≥0∞ :=
     (ProbOracleComp.runWith
-      (ProbOracleComp.plantedHandler
-        (vqPlantedSim signer verify pk sk)
-        Sum.isRight vqExtract default vqDummyReply)
-      (A pk)
-      (ProbOracleComp.PlantedOracleState.init j default ⟨[], by simp⟩)).bind
-      (fun x => PMF.pure
-        (verify pk sk x.2.planted.candidate.1 x.2.planted.candidate.2 &&
-          freshPair x.2.planted.candidate.1 x.2.planted.candidate.2 x.2.oracleState.val))
-      true
+      (ProbOracleComp.plantedHandler sim Sum.isRight vqExtract default vqDummyReply)
+      (A pk) (ProbOracleComp.PlantedOracleState.init j default ⟨[], by simp⟩)).bind
+      (fun x => PMF.pure (win x.2.planted.candidate x.2.oracleState)) true
   have hlhs_eq :
-      (((ProbComp.eval (((A pk).runState
-          (vqOracle signer verify pk sk)).run ⟨[], false⟩)).bind
-          fun x => PMF.pure x.2.won) true) =
-        (ProbOracleComp.runWith
-          (fun q st => ProbComp.eval (vqOracle signer verify pk sk q st))
+      ((ProbComp.eval (((A pk).runState (vqOracle signer verify pk sk)).run ⟨[], false⟩)).bind
+          fun x => PMF.pure x.2.won) true =
+        (ProbOracleComp.runWith (fun q st => ProbComp.eval (vqOracle signer verify pk sk q st))
           (A pk) ⟨[], false⟩).toOuterMeasure {x | x.2.won = true} := by
-    rw [ProbOracleComp.eval_runState]
-    change (PMF.map (fun x : Unit × VqOracleState M Sig => x.2.won) _) true = _
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    rfl
-  have hunion :=
-    ProbOracleComp.toOuterMeasure_bad_le_sum_planted_candidate_of_cost
-      (badHandler := fun q st => ProbComp.eval (vqOracle signer verify pk sk q st))
-      (bad := fun st => st.won = true)
-      (embed := fun s : ValidVqLog verify pk sk => ⟨s.val, false⟩)
-      (fun _ => Bool.false_ne_true)
-      (vqPlantedSim signer verify pk sk)
-      Sum.isRight
-      (fun q s => match q with
-        | .inl _ => false
-        | .inr (m, σ) => verify pk sk m σ && freshPair m σ s.val)
-      vqExtract default vqDummyReply
-      (fun cand s => verify pk sk cand.1 cand.2 && freshPair cand.1 cand.2 s.val)
-      (eval_vqOracle_good_eq_sim signer verify pk sk hsign')
-      (fun q s ht hb => by cases q with
-        | inl _ => simp at ht
-        | inr p => exact hb)
-      (hA pk)
-      ⟨[], by simp⟩
+    rw [ProbOracleComp.eval_runState, ← PMF.toOuterMeasure_apply_singleton]
+    exact (PMF.toOuterMeasure_map_apply _ _ _).trans rfl
+  have hunion := ProbOracleComp.toOuterMeasure_bad_le_sum_planted_candidate_of_cost
+    (badHandler := fun q st => ProbComp.eval (vqOracle signer verify pk sk q st))
+    (bad := fun st => st.won = true)
+    (fun s : ValidVqLog verify pk sk => ⟨s.val, false⟩) (fun _ => Bool.false_ne_true)
+    sim Sum.isRight (fun q s => match q with | .inl _ => false | .inr (m, σ) => win (m, σ) s)
+    vqExtract default vqDummyReply win
+    (eval_vqOracle_good_eq_sim signer verify pk sk hsign')
+    (fun q _ ht hb => by cases q with | inl _ => simp at ht | inr _ => exact hb)
+    (hA pk) ⟨[], by simp⟩
   have hrhs_ge :
       ∑ j ∈ Finset.range Q_v, ProbComp.eval index j * W j ≤
         ((ProbComp.eval ((vqToForgerOn admit index A pk).runLogWith (signer sk))).bind
-          fun x => PMF.pure
-            (verify pk sk x.1.1 x.1.2 && freshPair x.1.1 x.1.2 x.2)) true := by
+          fun x => PMF.pure (verify pk sk x.1.1 x.1.2 && freshPair x.1.1 x.1.2 x.2)) true := by
     refine (Summable.sum_le_tsum (Finset.range Q_v) (fun _ _ => zero_le)
       CompleteLattice.summable).trans_eq ?_
     symm
@@ -781,12 +762,11 @@ theorem eval_vqForgeExperiment_le_mul_add_of_index {PK SK M Sig : Type} [Inhabit
     dsimp only [vqToForgerOn]
     rw [ProbOracleComp.runWith_sample_bind, PMF.bind_bind, PMF.bind_apply]
     refine tsum_congr fun j => congrArg (ProbComp.eval index j * ·) ?_
-    rw [ProbOracleComp.runWith_bind]
     have hstep := run_vqToForgerHandler_eq_plantedHandler admit signer verify pk sk
       (hadmit (pk, sk) hkeys) hsign' (A pk) j
     rw [ProbOracleComp.runLogWith, ProbOracleComp.eval_runState] at hstep
-    rw [hstep, PMF.bind_map, PMF.bind_bind]
-    simp only [ProbOracleComp.runWith_pure, PMF.pure_bind, Function.comp_def, W]
+    rw [ProbOracleComp.runWith_bind, hstep, PMF.bind_map, PMF.bind_bind]
+    simp only [ProbOracleComp.runWith_pure, PMF.pure_bind, Function.comp_def, W, sim, win]
   rw [hlhs_eq]
   exact le_mul_add_of_le_sum (PMF.toOuterMeasure_le_one _ _) hunion hrhs_ge hindex
 
@@ -1112,26 +1092,18 @@ private theorem lookup_ne_none_mem_of_runWith_recordQueriesHandler {D R α : Typ
     (fun s : List D × List (D × R) => ∀ x, s.2.lookup x ≠ none → x ∈ s.1)
     (fun q ⟨ql, c⟩ hs a ⟨ql', c'⟩ hstep x hx => ?_)
     prog ([], []) (by simp) a (queried, cache) hsupp
-  dsimp only [recordQueriesHandler, coupleHandlerOracle, StateT.run] at hstep
-  simp only [ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.map_comp,
-    Function.comp_def, PMF.mem_support_map_iff] at hstep
-  obtain ⟨⟨r, nextCache⟩, hmem_step, hpair⟩ := hstep
-  rcases Prod.mk.inj hpair with ⟨-, rfl, rfl⟩
+  supp_cases hstep [recordQueriesHandler, coupleHandlerOracle, StateT.run,
+    ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.map_comp, Function.comp_def]
+    with ⟨⟨r, nextCache⟩, hmem_step, -, rfl, rfl⟩
   cases hlook : c.lookup q with
   | some v =>
-    rw [memoize_of_some _ _ _ _ hlook] at hmem_step
-    simp only [PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem_step
-    rcases hmem_step with ⟨_, rfl⟩
+    supp_cases hmem_step [memoize_of_some _ _ _ _ hlook] with ⟨_, rfl⟩
     exact List.mem_cons_of_mem _ (hs x hx)
   | none =>
-    rw [memoize_of_none _ _ _ hlook] at hmem_step
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
-      PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem_step
-    obtain ⟨v, -, -, rfl⟩ := hmem_step
+    supp_cases hmem_step [memoize_of_none _ _ _ hlook] with ⟨v, -, -, rfl⟩
     by_cases hxq : x = q
     · exact List.mem_cons.mpr (.inl hxq)
-    · dsimp only [Prod.map, id] at hx
-      simp only [List.lookup_cons, beq_eq_false_iff_ne.mpr hxq] at hx
+    · simp only [Prod.map, id, List.lookup_cons, beq_eq_false_iff_ne.mpr hxq] at hx
       exact List.mem_cons_of_mem _ (hs x hx)
 
 private theorem succProbability_forgeExperiment_uniformFunction_le {D R : Type} [Fintype D]

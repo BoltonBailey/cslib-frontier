@@ -8,13 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
-public import CslibFrontier.Crypto.Game.CloseTo
-public import CslibFrontier.Crypto.Game.Order
+public import CslibFrontier.Crypto.Game.CloseTo -- shake: keep
+public import CslibFrontier.Crypto.Game.Order -- shake: keep
 public import CslibFrontier.Crypto.Game.UntilBad
-public import CslibFrontier.Languages.Probabilistic.Norm
-public import CslibFrontier.Probability.PMF.Bind
+public import CslibFrontier.Probability.PMF.Bind -- shake: keep
 public import CslibFrontier.Tactic.BindChain
-public meta import Lean.Elab.Tactic
 
 /-!
 # Tactics for cryptographic game hops and shared random draws

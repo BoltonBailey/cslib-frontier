@@ -201,9 +201,9 @@ theorem toOuterMeasure_bad_le_sum_planted_of_cost
   simp only [runWith_eq_run_interpret]
   induction hq generalizing s with
   | pure a Q =>
-    have hnot : (a, embed s) ∉ {x : α × BadS | bad x.2} := hembed s
     simp only [OracleComp.run_interpret_pure, PMF.monad_pure_eq_pure,
-      PMF.toOuterMeasure_pure_apply, ite_eq_right hnot, zero_le]
+      PMF.toOuterMeasure_pure_apply, ite_eq_right (show (a, embed s) ∉ {x : α × BadS | bad x.2}
+        from hembed s), zero_le]
   | liftBind q cont Q _ ih =>
     cases q with
     | inl m =>
@@ -211,32 +211,26 @@ theorem toOuterMeasure_bad_le_sum_planted_of_cost
         OracleComp.run_interpret_query, OracleComp.sumHandler, StateT.lift, pmf_norm,
         PMF.toOuterMeasure_bind_apply, PMF.bind_apply]
       exact (tsum_mul_le_sum_tsum_mul _ _ fun a => ih a s).trans_eq
-        (Finset.sum_congr rfl fun j _ => by simp only [PMF.bind_apply])
+        (Finset.sum_congr rfl fun _ _ => by simp only [PMF.bind_apply])
     | inr q =>
       simp only [Sum.elim_inr, OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
         OracleComp.sumHandler]
       cases ht : isTarget q
-      · -- Passive (`isTarget q = false`) query: budget stays `Q` and `sim q` steps both sides.
-        have hgd : (isTarget q && isBad q s) = false := by simp [ht]
-        simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero, hgood q s hgd,
-          plantedHandler, PlantedOracleState.init, PlantedState.init, ht, StateLens.zoom,
-          PlantedOracleState.oracleStateLens, pmf_norm, PMF.toOuterMeasure_bind_apply,
-          PMF.bind_apply]
+      · simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero,
+          hgood q s (by simp [ht]), plantedHandler, PlantedOracleState.init, PlantedState.init, ht,
+          StateLens.zoom, PlantedOracleState.oracleStateLens, pmf_norm,
+          PMF.toOuterMeasure_bind_apply, PMF.bind_apply]
         exact tsum_mul_le_sum_tsum_mul _ _ fun x : spec q × State => ih x.1 x.2
-      · -- Target (`isTarget q = true`) query: budget is `Q + 1`; index `0` captures `q`.
-        simp only [↓reduceIte]
+      · simp only [↓reduceIte]
         rw [Finset.sum_range_succ']
         cases hb : isBad q s
-        · -- Not bad: `badHandler` steps `sim q`, matching `j + 1` in `plantedHandler`.
-          have hgd : (isTarget q && isBad q s) = false := by simp [ht, hb]
-          simp only [hgood q s hgd, plantedHandler, PlantedOracleState.init,
+        · simp only [hgood q s (by simp [ht, hb]), plantedHandler, PlantedOracleState.init,
             PlantedState.init, Bool.false_eq_true, ↓reduceIte, ht,
             beq_eq_false_iff_ne.mpr (Nat.add_one_ne_zero _), Nat.add_sub_cancel, pmf_norm,
             PMF.toOuterMeasure_bind_apply, PMF.bind_apply]
           exact (tsum_mul_le_sum_tsum_mul _ _ fun x : spec q × State => ih x.1 x.2).trans
             le_self_add
-        · -- Bad target query: the `j = 0` term captures `extract q` and wins with probability `1`.
-          refine (PMF.toOuterMeasure_le_one _ _).trans
+        · refine (PMF.toOuterMeasure_le_one _ _).trans
             (le_trans (le_of_eq (Eq.symm ?_)) le_add_self)
           simp only [plantedHandler, PlantedOracleState.init, PlantedState.init,
             Bool.false_eq_true, ↓reduceIte, ht, beq_self_eq_true, pmf_norm,

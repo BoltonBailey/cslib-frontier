@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.UntilBad
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-public import Mathlib.Data.Nat.Choose.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.UntilBad.ChooseTwo
 import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
@@ -493,8 +492,7 @@ theorem toOuterMeasure_bad_choose_two_cost_le {handler : (q : Query) → StateT 
     (runWith handler program s).toOuterMeasure {x | bad x.2} ≤
       (k₁ * size s + k₁ * k₂ + k₁.choose 2 : ℕ) * δ := by
   rw [runWith_eq_run_interpret]
-  exact
-  OracleComp.toOuterMeasure_bad_choose_two_cost_le
+  exact OracleComp.toOuterMeasure_bad_choose_two_cost_le
     (handler := sumHandler (fun m => StateT.lift (ProbComp.unifOracle m)) handler)
     (Sum.elim (fun _ => 0) cost₁) (Sum.elim (fun _ => 0) cost₂) size δ
     (fun
@@ -709,32 +707,31 @@ theorem runWith_bisim_bind {σ₁ σ₂ : Type}
     have h0 := hmono_le 0 m s₁ s₂ (Nat.zero_le m) hs
     simp only [runWith_pure, PMF.pure_bind]
     cases hb1 : bad₁ s₁
-    · exact hk_eq a s₁ s₂ h0 hb1 (by rw [← hbad_eq 0 s₁ s₂ h0, hb1])
-    · rw [hk₁_bad a s₁ hb1, hk₂_bad a s₂ (by rw [← hbad_eq 0 s₁ s₂ h0, hb1])]
+    · exact hk_eq a s₁ s₂ h0 hb1 ((hbad_eq 0 s₁ s₂ h0).symm.trans hb1)
+    · rw [hk₁_bad a s₁ hb1, hk₂_bad a s₂ ((hbad_eq 0 s₁ s₂ h0).symm.trans hb1)]
   | liftBind q cont rem hsub ih =>
     intro s₁ s₂ hs
     rcases q with m | req
     · rw [runWith_sumInl_bind, runWith_sumInl_bind]
       exact PMF.bind_congr_on_support _ _ _ fun a _ => ih a hs
     · cases hb1 : bad₁ s₁
-      · have hb2 : bad₂ s₂ = false := by rw [← hbad_eq (rem + 1) s₁ s₂ hs, hb1]
-        rcases hstep rem req s₁ s₂ hs hb1 hb2 with ⟨μ, hμ1, hμ2, hμR⟩
+      · rcases hstep rem req s₁ s₂ hs hb1 ((hbad_eq (rem + 1) s₁ s₂ hs).symm.trans hb1) with
+          ⟨μ, hμ1, hμ2, hμR⟩
         rw [runWith_sumInr_bind, runWith_sumInr_bind, ← hμ1, ← hμ2, PMF.bind_map, PMF.bind_map]
-        refine PMF.bind_congr_on_support μ _ _ fun x hx => ?_
-        rcases x with ⟨⟨a₁, s₁'⟩, ⟨a₂, s₂'⟩⟩
-        rcases hμR a₁ s₁' a₂ s₂' hx with ⟨hR, hans⟩
+        refine PMF.bind_congr_on_support μ _ _ fun ⟨⟨a₁, s₁'⟩, ⟨a₂, s₂'⟩⟩ hx => ?_
+        obtain ⟨hR, hans⟩ := hμR a₁ s₁' a₂ s₂' hx
         simp only [Function.comp_def]
         cases hbx : bad₁ s₁'
         · rw [hans hbx]
           exact ih a₂ hR
-        · have hbx2 : bad₂ s₂' = true := by rw [← hbad_eq rem s₁' s₂' hR, hbx]
-          rw [runWith_bad_const h₁ bad₁ hbad₁_pres hk₁_bad (hsub a₁) hbx,
-            runWith_bad_const h₂ bad₂ hbad₂_pres hk₂_bad (hsub a₂) hbx2]
-      · have hb2 : bad₂ s₂ = true := by rw [← hbad_eq (rem + 1) s₁ s₂ hs, hb1]
-        have hbd : IsQueryBounded (OracleComp.query (Sum.inr req) >>= cont) (rem + 1) :=
+        · rw [runWith_bad_const h₁ bad₁ hbad₁_pres hk₁_bad (hsub a₁) hbx,
+            runWith_bad_const h₂ bad₂ hbad₂_pres hk₂_bad (hsub a₂)
+              ((hbad_eq rem s₁' s₂' hR).symm.trans hbx)]
+      · have hbd : IsQueryBounded (OracleComp.query (Sum.inr req) >>= cont) (rem + 1) :=
           @OracleComp.IsCostBounded.liftBind _ _ _ (Sum.elim (fun _ => 0) (fun _ => 1))
             (Sum.inr req) cont rem hsub
         rw [runWith_bad_const h₁ bad₁ hbad₁_pres hk₁_bad hbd hb1,
-          runWith_bad_const h₂ bad₂ hbad₂_pres hk₂_bad hbd hb2]
+          runWith_bad_const h₂ bad₂ hbad₂_pres hk₂_bad hbd
+            ((hbad_eq (rem + 1) s₁ s₂ hs).symm.trans hb1)]
 
 end Cslib.ProbOracleComp

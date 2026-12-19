@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.QueryCount
-public import Mathlib.Probability.ProbabilityMassFunction.Monad
 import CslibFrontier.Probability.PMF.BindFailure
 
 /-!
@@ -63,26 +62,20 @@ theorem toOuterMeasure_bad_le_two_budgets {ι σ β : Type} {spec : ι → Type}
   induction hk₁ generalizing s k₂ with
   | pure a k₁ =>
     simp only [run_interpret_pure, Probability.PMF.monad_pure_eq_pure,
-      PMF.toOuterMeasure_pure_apply, ite_eq_right (show (a, s) ∉ {x : β × σ | bad x.2} from hs)]
-    exact zero_le
+      PMF.toOuterMeasure_pure_apply, ite_eq_right (show (a, s) ∉ {x : β × σ | bad x.2} from hs),
+      zero_le]
   | liftBind q cont k₁ _ ih =>
     obtain ⟨hle₂, hcont₂⟩ := IsCostBounded.liftBind_iff.mp hk₂
-    -- One budget step: the growth bound for `q` and the remaining `(k₁, k₂ - cost₂ q)` calls add
-    -- up to the budget for `(k₁ + cost₁ q, k₂)` calls. Shared by both channels below.
     have hbudget (b : σ → ℝ≥0∞) (δ δ' : ℝ≥0∞) (t : σ)
         (hb : b t ≤ b s + (cost₁ q : ℝ≥0∞) * δ + (cost₂ q : ℝ≥0∞) * δ') :
         b t + (k₁ : ℝ≥0∞) * δ + ((k₂ - cost₂ q : ℕ) : ℝ≥0∞) * δ' ≤
-          b s + ((k₁ + cost₁ q : ℕ) : ℝ≥0∞) * δ + (k₂ : ℝ≥0∞) * δ' :=
-      calc b t + (k₁ : ℝ≥0∞) * δ + ((k₂ - cost₂ q : ℕ) : ℝ≥0∞) * δ'
-          ≤ b s + (cost₁ q : ℝ≥0∞) * δ + (cost₂ q : ℝ≥0∞) * δ' +
-              (k₁ : ℝ≥0∞) * δ + ((k₂ - cost₂ q : ℕ) : ℝ≥0∞) * δ' :=
-            add_le_add (add_le_add hb le_rfl) le_rfl
-        _ = b s + ((k₁ + cost₁ q : ℕ) : ℝ≥0∞) * δ +
-              (((k₂ - cost₂ q) + cost₂ q : ℕ) : ℝ≥0∞) * δ' := by
-            simp only [Nat.cast_add]
-            ring
-        _ = b s + ((k₁ + cost₁ q : ℕ) : ℝ≥0∞) * δ + (k₂ : ℝ≥0∞) * δ' := by
-            rw [Nat.sub_add_cancel hle₂]
+          b s + ((k₁ + cost₁ q : ℕ) : ℝ≥0∞) * δ + (k₂ : ℝ≥0∞) * δ' := by
+      refine (add_le_add (add_le_add hb le_rfl) le_rfl).trans_eq ?_
+      have hk₂ : ((k₂ - cost₂ q : ℕ) : ℝ≥0∞) + (cost₂ q : ℝ≥0∞) = (k₂ : ℝ≥0∞) := by
+        exact_mod_cast Nat.sub_add_cancel hle₂
+      simp only [Nat.cast_add]
+      conv_rhs => rw [← hk₂]
+      ring
     simp only [run_interpret_bind, run_interpret_query, Probability.PMF.monad_bind_eq_bind]
     set B₁ : ℝ≥0∞ := budget₁ s + ((k₁ + cost₁ q : ℕ) : ℝ≥0∞) * δ₁₁ + (k₂ : ℝ≥0∞) * δ₁₂
     set B₂ : ℝ≥0∞ := budget₂ s + ((k₁ + cost₁ q : ℕ) : ℝ≥0∞) * δ₂₁ + (k₂ : ℝ≥0∞) * δ₂₂
@@ -94,21 +87,16 @@ theorem toOuterMeasure_bad_le_two_budgets {ι σ β : Type} {spec : ι → Type}
                 (hbudget budget₁ δ₁₁ δ₁₂ y.2 (hgrow₁ q s hs y hmem hy)) zero_le)
               (mul_le_mul_of_nonneg_left
                 (hbudget budget₂ δ₂₁ δ₂₂ y.2 (hgrow₂ q s hs y hmem hy)) zero_le)
-      _ ≤ ((cost₁ q : ℝ≥0∞) * B₁ + (cost₂ q : ℝ≥0∞) * B₂) + K := by
-          refine add_le_add ((hstep q s hs).trans (add_le_add ?_ ?_)) le_rfl
-          · gcongr
-            exact le_self_add.trans le_self_add
-          · gcongr
-            exact le_self_add.trans le_self_add
+      _ ≤ ((cost₁ q : ℝ≥0∞) * B₁ + (cost₂ q : ℝ≥0∞) * B₂) + K :=
+          add_le_add ((hstep q s hs).trans (add_le_add
+            (mul_le_mul_of_nonneg_left (le_self_add.trans le_self_add) zero_le)
+            (mul_le_mul_of_nonneg_left (le_self_add.trans le_self_add) zero_le))) le_rfl
       _ = ((k₁ + cost₁ q : ℕ) : ℝ≥0∞) * B₁ + (k₂ : ℝ≥0∞) * B₂ := by
-          simp only [K]
-          have hring : (cost₁ q : ℝ≥0∞) * B₁ + (cost₂ q : ℝ≥0∞) * B₂ +
-                ((k₁ : ℝ≥0∞) * B₁ + ((k₂ - cost₂ q : ℕ) : ℝ≥0∞) * B₂) =
-              ((cost₁ q : ℝ≥0∞) * B₁ + (k₁ : ℝ≥0∞) * B₁) +
-                ((cost₂ q : ℝ≥0∞) * B₂ + ((k₂ - cost₂ q : ℕ) : ℝ≥0∞) * B₂) := by
-            ring
-          rw [hring, ← add_mul, add_comm (cost₁ q : ℝ≥0∞), ← Nat.cast_add, ← add_mul,
-            ← Nat.cast_add, Nat.add_sub_cancel' hle₂]
+          have hk₂ : ((k₂ - cost₂ q : ℕ) : ℝ≥0∞) + (cost₂ q : ℝ≥0∞) = (k₂ : ℝ≥0∞) := by
+            exact_mod_cast Nat.sub_add_cancel hle₂
+          simp only [K, Nat.cast_add]
+          conv_rhs => rw [← hk₂]
+          ring
 
 /-- **Two-channel accumulated bad-state probability**: let each call `q` from a good state `¬bad s`
 turn bad with probability at most `cost₁ q * budget s + cost₂ q * ε`, and raise `budget` by at most

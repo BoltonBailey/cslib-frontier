@@ -15,6 +15,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Probability.PMF.Marginal
+import CslibFrontier.Tactic.UpdateSimp
 
 /-!
 # The Domain Separation Lemma for the ideal cipher
@@ -142,13 +143,13 @@ private theorem domainOverlap_insert_iff {f : U → V} {dom : QueryDomains U X} 
   constructor
   · rintro ⟨μ₁, μ₂, hne, hf, hov⟩
     rcases eq_or_ne μ₁ μ₀ with rfl | h1
-    · rw [Function.update_self, Function.update_of_ne hne.symm] at hov
+    · update_simp at hov
       exact hpair hne.symm hf.symm hov
     · rcases eq_or_ne μ₂ μ₀ with rfl | h2
-      · rw [Function.update_self, Function.update_of_ne h1, Finset.inter_comm (dom μ₁).1,
-          Finset.inter_comm (dom μ₁).2] at hov
+      · update_simp at hov
+        rw [Finset.inter_comm (dom μ₁).1, Finset.inter_comm (dom μ₁).2] at hov
         exact hpair h1 hf hov
-      · rw [Function.update_of_ne h1, Function.update_of_ne h2] at hov
+      · update_simp at hov
         exact Or.inl ⟨μ₁, μ₂, hne, hf, hov⟩
   · rintro (h | ⟨μ', hne, hf, hx | hy⟩)
     · exact h.mono fun μ => by
@@ -347,26 +348,15 @@ private lemma mem_fiberCache_update_iff {f : U → V} {uCache : U → Cache X} {
     {e e' : X × X} {ν : V} :
     e' ∈ fiberCache f (Function.update uCache μ (e :: uCache μ)) ν ↔
       e' ∈ Function.update (fiberCache f uCache) (f μ) (e :: fiberCache f uCache (f μ)) ν := by
-  rw [mem_fiberCache_iff]
+  have hupd (μ' : U) : e' ∈ Function.update uCache μ (e :: uCache μ) μ' ↔
+      (μ' = μ ∧ e' = e) ∨ e' ∈ uCache μ' := by
+    by_cases h : μ' = μ <;> simp [h]
   by_cases hν : ν = f μ
   · subst hν
-    rw [Function.update_self, List.mem_cons, mem_fiberCache_iff]
-    constructor
-    · rintro ⟨μ', hμ', he'⟩
-      by_cases h : μ' = μ
-      · rw [h, Function.update_self, List.mem_cons] at he'
-        exact he'.imp_right fun he' => ⟨μ, rfl, he'⟩
-      · exact Or.inr ⟨μ', hμ', by rwa [Function.update_of_ne h] at he'⟩
-    · rintro (rfl | ⟨μ', hμ', he'⟩)
-      · exact ⟨μ, rfl, by simp⟩
-      · refine ⟨μ', hμ', ?_⟩
-        by_cases h : μ' = μ
-        · rw [h, Function.update_self]
-          exact List.mem_cons_of_mem _ (h ▸ he')
-        · rwa [Function.update_of_ne h]
-  · rw [Function.update_of_ne hν, mem_fiberCache_iff]
-    refine exists_congr fun μ' => and_congr_right fun hμ' => ?_
-    rw [Function.update_of_ne fun h => hν (hμ'.symm.trans (congrArg f h))]
+    simp only [mem_fiberCache_iff, Function.update_self, List.mem_cons, hupd]
+    grind
+  · simp only [mem_fiberCache_iff, Function.update_of_ne hν, hupd]
+    grind
 
 omit [Fintype V] [Nonempty X] in
 private lemma isPartialBijection_fiber_update {f : U → V} {uCache : U → Cache X}

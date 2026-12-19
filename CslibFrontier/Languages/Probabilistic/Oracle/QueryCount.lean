@@ -210,23 +210,14 @@ theorem isCostBounded_of_transcript_cost_le [hne : ∀ q, Nonempty (spec q)] {co
   induction program generalizing n with
   | pure a => exact .pure a n
   | liftBind q cont ih =>
-    have hrun (State : Type) (oracle : (q : Query) → StateT State PMF (spec q)) (s : State) :
-        ProbOracleComp.runWith (withTranscript oracle) (PFunctor.FreeM.liftBind q cont) (s, []) =
-          ((sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) (withTranscript oracle) q).run
-            (s, [])).bind fun first =>
-              ProbOracleComp.runWith (withTranscript oracle) (cont first.1) first.2 := rfl
     cases q with
     | inl k =>
       refine IsCostBounded.liftBind_iff.mpr ⟨Nat.zero_le n, fun a => ?_⟩
       rw [Sum.elim_inl, Nat.sub_zero]
-      refine ih a fun State oracle s s' result transcript hmem => h State oracle s s' result
-        transcript ?_
-      rw [hrun, PMF.mem_support_bind_iff]
-      refine ⟨(a, s, []), ?_, hmem⟩
-      simp [sumHandler, ProbComp.unifOracle]
+      exact ih a fun State oracle s s' result transcript hmem =>
+        h State oracle s s' result transcript <| (PMF.mem_support_bind_iff _ _ _).mpr
+          ⟨(a, s, []), by simp [sumHandler, ProbComp.unifOracle], hmem⟩
     | inr q =>
-      -- Every supported run of a continuation, with the first call answered as chosen, is part
-      -- of a supported run of the whole program.
       have key (a : spec q) (State : Type) (oracle : (q : Query) → StateT State PMF (spec q))
           (s s' : State) (result : α) (transcript : Transcript spec)
           (hmem : (result, s', transcript) ∈ (ProbOracleComp.runWith (withTranscript oracle)
@@ -240,17 +231,16 @@ theorem isCostBounded_of_transcript_cost_le [hne : ∀ q, Nonempty (spec q)] {co
         have hlift := runWith_map_state (withTranscript oracle) (withTranscript oracle')
           (fun state => (some state.1, state.2)) (fun q' state => by
             simp [withTranscript, oracle', PMF.map_comp, Function.comp_def]) (cont a) (s, [])
-        have hwhole := h (Option State) oracle' none (some s') result
-          (transcript ++ [⟨q, a⟩]) (by
-            rw [hrun, PMF.mem_support_bind_iff]
-            refine ⟨(a, some s, [⟨q, a⟩]), ?_, ?_⟩
-            · change (a, some s, [⟨q, a⟩]) ∈ ((withTranscript oracle' q) (none, [])).support
-              simp only [withTranscript, PMF.mem_support_map_iff]
-              exact ⟨(a, some s), by simp [oracle', first], rfl⟩
-            · rw [run_interpret_withTranscript_append, PMF.mem_support_map_iff]
-              refine ⟨(result, some s', transcript), ?_, rfl⟩
-              rw [← hlift, PMF.mem_support_map_iff]
-              exact ⟨(result, s', transcript), hmem, rfl⟩)
+        have hwhole := h (Option State) oracle' none (some s') result (transcript ++ [⟨q, a⟩]) (by
+          change _ ∈ (((withTranscript oracle' q) (none, [])).bind fun first =>
+            ProbOracleComp.runWith (withTranscript oracle') (cont first.1) first.2).support
+          rw [PMF.mem_support_bind_iff]
+          refine ⟨(a, some s, [⟨q, a⟩]), ?_, ?_⟩
+          · simp [withTranscript, oracle', first]
+          · rw [run_interpret_withTranscript_append, PMF.mem_support_map_iff]
+            exact ⟨(result, some s', transcript),
+              hlift ▸ (PMF.mem_support_map_iff _ _ _).mpr ⟨(result, s', transcript), hmem, rfl⟩,
+              rfl⟩)
         simpa [List.map_append, List.sum_append] using hwhole
       let default (q' : Query) : StateT Unit PMF (spec q') := fun _ =>
         PMF.pure (Classical.choice (hne q'), ())
@@ -259,8 +249,8 @@ theorem isCostBounded_of_transcript_cost_le [hne : ∀ q, Nonempty (spec q)] {co
       have hle : cost q ≤ n := by
         have := key _ Unit _ () s' result transcript hmem
         omega
-      refine IsCostBounded.liftBind_iff.mpr ⟨hle, fun a => ?_⟩
-      refine ih a fun State oracle s s' result transcript hmem => ?_
+      refine IsCostBounded.liftBind_iff.mpr ⟨hle, fun a =>
+        ih a fun State oracle s s' result transcript hmem => ?_⟩
       have := key a State oracle s s' result transcript hmem
       simp only [Sum.elim_inr]
       omega
