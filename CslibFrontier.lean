@@ -12201,6 +12201,7 @@ public import CslibFrontier.Computability.PropertyTesting.Boolean.JuntaAndDictat
 public import CslibFrontier.Computability.Circuit.Arithmetic.ClauseSum
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.IndexedPowerProduct
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SelfImprovementCollision
+public import CslibFrontier.Foundations.Combinatorics.SymmetricFunctions.BenderKnuthPieriRulesAndKostkaSchurBasis.BenderKnuth
 public import CslibFrontier.Crypto.Computational.DiscreteLog.GroupHashConcrete
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.Arithmetic
 public import CslibFrontier.Crypto.Computational.OneWay.WeakNotStrong
@@ -12831,6 +12832,7 @@ public import CslibFrontier.Computability.PCP.AffineConstraintComposition
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Internal.BadCases
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpPermHealProg.Permute
 public import CslibFrontier.Computability.Communication.Lifting.DiscrepancyOracle
+public import CslibFrontier.Foundations.Combinatorics.SymmetricFunctions.BenderKnuthPieriRulesAndKostkaSchurBasis.KostkaSchurBasis
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Realize
 public import CslibFrontier.Computability.Probabilistic.Sampling
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT.SequentialProg
@@ -15560,6 +15562,7 @@ public import CslibFrontier.Foundations.Algebra.PBWGrassmann.GrassmannPlucker
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concrete
 public import CslibFrontier.Foundations.Analysis.Brouwer.Simplex
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.WeightDimensions
+public import CslibFrontier.Foundations.Combinatorics.SymmetricFunctions.BenderKnuthPieriRulesAndKostkaSchurBasis.Pieri
 public import CslibFrontier.DataStructure.DisjointSet.UnionFind
 public import CslibFrontier.Foundations.Data.Code.NearestDecoding
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogbSqrt
