@@ -1073,6 +1073,34 @@
     else if (cls) selectClass(tabId, cls, true);
   }
 
+  window.__csfCiteContext = () => {
+    const tab = has(TABS, state.tab) ? TABS[state.tab] : null;
+    const tabTitle = (tab && tab.title) || "Complexity class inclusions";
+    if (state.cell && state.cell.includes(":")) {
+      const [a, b] = state.cell.split(":", 2);
+      return {
+        label: "This relation",
+        title: `${a} vs ${b} — ${tabTitle}`,
+        keySuffix: `class_${a}_vs_${b}`,
+      };
+    }
+    if (state.cls) {
+      return {
+        label: "This class",
+        title: `${state.cls} — ${tabTitle}`,
+        keySuffix: `class_${state.cls}`,
+      };
+    }
+    if (tab && state.tab && state.tab !== "uniform") {
+      return {
+        label: "This view",
+        title: `${tabTitle} — Complexity class inclusions`,
+        keySuffix: `class_inclusions_${state.tab}`,
+      };
+    }
+    return null;
+  };
+
   window.addEventListener("hashchange", applyHash);
   applyHash();
 })();

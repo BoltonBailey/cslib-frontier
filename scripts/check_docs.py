@@ -188,6 +188,17 @@ COMPACT_CSS_BLOCK = (
     ".dh{text-indent:-8ex;padding-left:8ex;font-size:92%;font-family:'JuliaMono',monospace}\n"
     ".dt{margin-top:2px;margin-left:4ex}\n"
     ".nl{overflow-wrap:break-word}.internal_nav .nl{text-indent:-2ex;padding-left:2ex}\n"
+    ".csf-docgen-cite-nav{margin:0.4em 0 0.7em}\n"
+    ".csf-docgen-cite-btn{appearance:none;border:1px solid currentColor;border-radius:5px;"
+    "background:transparent;color:var(--link-color);font:inherit;font-size:88%;padding:2px 8px;"
+    "cursor:pointer;line-height:1.35}\n"
+    ".csf-docgen-cite-btn:hover{background:var(--code-bg)}\n"
+    ".csf-docgen-cite-hdr{display:none;margin-right:0.6em;white-space:nowrap}\n"
+    "body:not(:has(.internal_nav)) .csf-docgen-cite-hdr{display:inline-block}\n"
+    "@media screen and (max-width:1000px){.csf-docgen-cite-hdr{display:inline-block}}\n"
+    ".csf-decl-cite{appearance:none;border:0;background:transparent;color:var(--link-color);"
+    "font:inherit;padding:0;margin-left:0.65em;cursor:pointer}\n"
+    ".csf-decl-cite:hover{text-decoration:underline}\n"
 )
 DECLARATION_NAV = '<nav class="internal_nav">'
 DECLARATION_NAME_LINK = r'<a class=bw href=(?:"#[^"]+"|#[^\s>]+)>(?:[^<]|<x-n>[^<]*</x-n>)*</a>'
@@ -206,15 +217,98 @@ COMPACT_JS_BLOCK = (
     '  for (const a of document.querySelectorAll("a[data-m]")) {\n'
     f'    a.href = "{MATHLIB_DOCS_URL}" + a.dataset.m;\n'
     "  }\n"
-    '  const nav = document.querySelector(".internal_nav[data-decl-nav]");\n'
-    "  if (nav) {\n"
+    '  const declNav = document.querySelector(".internal_nav[data-decl-nav]");\n'
+    "  if (declNav) {\n"
     '    for (const link of document.querySelectorAll("main .dn > a.bw")) {\n'
     '      const item = document.createElement("div");\n'
     '      item.className = "nl";\n'
     "      item.append(link.cloneNode(true));\n"
-    "      nav.append(item);\n"
+    "      declNav.append(item);\n"
     "    }\n"
     "  }\n"
+    '  if (document.getElementById("csf-topbar")) return;\n'
+    "  const docRoot = (() => {\n"
+    '    try { if (typeof SITE_ROOT === "string" && SITE_ROOT) return SITE_ROOT; } catch (_) {}\n'
+    '    const sc = document.querySelector(\'script[src*="jump-src.js"]\');\n'
+    '    if (sc && sc.src) return new URL("./", sc.src).href;\n'
+    '    return "./";\n'
+    "  })();\n"
+    '  const nav = document.querySelector(".internal_nav");\n'
+    '  if (nav && !nav.querySelector("[data-csf-open-cite]")) {\n'
+    '    const p = document.createElement("p");\n'
+    '    p.className = "csf-docgen-cite-nav";\n'
+    '    const btn = document.createElement("button");\n'
+    '    btn.type = "button";\n'
+    '    btn.className = "csf-docgen-cite-btn";\n'
+    '    btn.setAttribute("data-csf-open-cite", "");\n'
+    '    btn.textContent = "Cite page (.bib)";\n'
+    "    p.appendChild(btn);\n"
+    '    const ghNav = nav.querySelector(".gh_nav_link");\n'
+    "    if (ghNav && ghNav.parentNode === nav) ghNav.after(p);\n"
+    "    else nav.prepend(p);\n"
+    "  }\n"
+    '  const hdr = document.querySelector("body > header");\n'
+    '  if (hdr && !hdr.querySelector("[data-csf-open-cite]")) {\n'
+    '    const btn = document.createElement("button");\n'
+    '    btn.type = "button";\n'
+    '    btn.className = "csf-docgen-cite-btn csf-docgen-cite-hdr";\n'
+    '    btn.setAttribute("data-csf-open-cite", "");\n'
+    '    btn.setAttribute("aria-label", "Cite this page (BibTeX)");\n'
+    '    btn.title = "Cite this page (BibTeX)";\n'
+    '    btn.textContent = "Cite";\n'
+    '    const form = hdr.querySelector("#search_form");\n'
+    "    if (form && form.parentNode === hdr) hdr.insertBefore(btn, form);\n"
+    "    else hdr.appendChild(btn);\n"
+    "  }\n"
+    '  for (const decl of document.querySelectorAll(".decl[id]")) {\n'
+    '    const linkBox = decl.querySelector(".gh_link");\n'
+    '    if (!linkBox || linkBox.querySelector("[data-csf-cite-decl]")) continue;\n'
+    '    const btn = document.createElement("button");\n'
+    '    btn.type = "button";\n'
+    '    btn.className = "csf-decl-cite";\n'
+    '    btn.setAttribute("data-csf-cite-decl", decl.id);\n'
+    '    btn.setAttribute("aria-label", "Cite " + decl.id + " (BibTeX)");\n'
+    '    btn.title = "Cite this declaration (BibTeX)";\n'
+    '    btn.textContent = "cite";\n'
+    "    linkBox.appendChild(btn);\n"
+    "  }\n"
+    "  let citeLoader = null;\n"
+    "  const openCite = (opts) => {\n"
+    '    if (window.__csfCite && typeof window.__csfCite.open === "function") {\n'
+    "      window.__csfCite.open(opts);\n"
+    "      return;\n"
+    "    }\n"
+    "    if (!citeLoader) {\n"
+    "      citeLoader = new Promise((resolve, reject) => {\n"
+    '        const sc = document.createElement("script");\n'
+    '        sc.src = new URL("site-cite.js", new URL(docRoot, document.baseURI)).href;\n'
+    "        sc.onload = () => resolve();\n"
+    '        sc.onerror = () => { citeLoader = null; reject(new Error("site-cite.js unavailable")); };\n'
+    "        (document.head || document.documentElement).appendChild(sc);\n"
+    "      });\n"
+    "    }\n"
+    "    citeLoader.then(() => {\n"
+    '      if (window.__csfCite && typeof window.__csfCite.open === "function") {\n'
+    "        window.__csfCite.open(opts);\n"
+    "      }\n"
+    "    }).catch(() => {});\n"
+    "  };\n"
+    '  document.addEventListener("click", (ev) => {\n'
+    '    if (document.getElementById("csf-topbar")) return;\n'
+    '    const declBtn = ev.target && ev.target.closest && ev.target.closest("[data-csf-cite-decl]");\n'
+    "    if (declBtn) {\n"
+    "      ev.preventDefault();\n"
+    '      const declId = declBtn.getAttribute("data-csf-cite-decl") || "";\n'
+    '      const srcA = declBtn.closest(".gh_link")?.querySelector("a[href]");\n'
+    "      openCite({ root: docRoot, declId, declSourceUrl: srcA ? srcA.href : \"\", triggerEl: declBtn });\n"
+    "      return;\n"
+    "    }\n"
+    '    const pageBtn = ev.target && ev.target.closest && ev.target.closest("[data-csf-open-cite]");\n'
+    "    if (pageBtn) {\n"
+    "      ev.preventDefault();\n"
+    "      openCite({ root: docRoot, triggerEl: pageBtn });\n"
+    "    }\n"
+    "  });\n"
     "})();\n"
 )
 API_CONTENT_LOADER = Path(__file__).resolve().parents[1] / "docbuild/api-content.js"
@@ -373,8 +467,128 @@ def check_config(*, allow_toolchain_lag=False):
     require((ROOT / "docbuild/docs/references.bib").read_bytes()
             == (ROOT / "references.bib").read_bytes(),
             "Documentation bibliography differs from references.bib")
+    check_citation_cff(ROOT)
     # scripts/check_hygiene.py checks the bibliography's keys.
     return lagging
+
+
+CFF_REQUIRED_KEYS = (
+    "cff-version",
+    "title",
+    "message",
+    "type",
+    "authors",
+    "repository-code",
+    "url",
+    "license",
+    "references",
+)
+CFF_EXPECTED_SCALARS = {
+    "cff-version": "1.2.0",
+    "type": "software",
+    "repository-code": "https://github.com/cslib-community/cslib-frontier",
+    "url": "https://www.cslib.io/cslib-frontier/",
+    "license": "Apache-2.0",
+}
+CFF_UPSTREAM_CSLIB_REPO = "https://github.com/leanprover/cslib"
+
+
+def check_citation_cff(root=None):
+    """Validate the root `CITATION.cff` file against CFF 1.2.0 expectations (stdlib-safe)."""
+    base = ROOT if root is None else Path(root)
+    cff_path = base / "CITATION.cff"
+    require(cff_path.is_file(), "Missing CITATION.cff at repository root")
+    text = cff_path.read_text(encoding="utf-8")
+    require(bool(text.strip()), "CITATION.cff is empty")
+    for lineno, line in enumerate(text.splitlines(), 1):
+        require(not line.startswith("\t"),
+                f"CITATION.cff line {lineno} uses tab indentation (disallowed in YAML)")
+
+    top_scalars = {}
+    top_blocks = {}
+    current_key = None
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line[0].isspace():
+            match = re.match(r"^([a-z][a-z0-9-]*):(?:\s*(.*))?$", line)
+            require(match is not None, f"CITATION.cff has malformed top-level line: {line!r}")
+            current_key = match.group(1)
+            val = (match.group(2) or "").strip()
+            if (len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"')):
+                val = val[1:-1]
+            top_scalars[current_key] = val
+            top_blocks[current_key] = []
+        elif current_key is not None:
+            top_blocks[current_key].append(line)
+
+    def has_nonempty_scalar(key):
+        val = top_scalars.get(key, "")
+        if val and not re.fullmatch(r"[|>](?:[+-]\d*|\d+[+-]?)?", val):
+            return True
+        return any(l.strip() for l in top_blocks.get(key, ()))
+
+    for key in CFF_REQUIRED_KEYS:
+        require(key in top_scalars, f"CITATION.cff is missing required key: {key}")
+    require(has_nonempty_scalar("title"), "CITATION.cff title must be non-empty")
+    require(has_nonempty_scalar("message"), "CITATION.cff message must be non-empty")
+    for key, expected in CFF_EXPECTED_SCALARS.items():
+        require(
+            top_scalars.get(key) == expected,
+            f"CITATION.cff {key} must be {expected!r} (got {top_scalars.get(key)!r})",
+        )
+    require(
+        any(re.match(r"^\s*-\s+(?:name|family-names):\s+\S", l) for l in top_blocks["authors"]),
+        "CITATION.cff authors must list at least one author with name or family-names",
+    )
+    require(
+        any(CFF_UPSTREAM_CSLIB_REPO in l for l in top_blocks["references"]),
+        f"CITATION.cff references must cite upstream CSLib ({CFF_UPSTREAM_CSLIB_REPO})",
+    )
+
+    try:
+        import yaml  # type: ignore[import-not-found]
+    except ImportError:
+        return
+    try:
+        parsed = yaml.safe_load(text)
+    except Exception as exc:  # pragma: no cover - defensive YAML syntax guard
+        raise ValueError(f"CITATION.cff failed YAML parsing: {exc}") from exc
+    require(isinstance(parsed, dict), "CITATION.cff must parse to a YAML mapping")
+    for key in ("title", "message"):
+        val = parsed.get(key)
+        require(
+            isinstance(val, str) and bool(val.strip()),
+            f"CITATION.cff {key} must parse to a non-empty string",
+        )
+    for key, expected in CFF_EXPECTED_SCALARS.items():
+        require(
+            str(parsed.get(key, "")) == expected,
+            f"CITATION.cff {key} must parse to {expected!r}",
+        )
+    authors = parsed.get("authors")
+    require(isinstance(authors, list) and len(authors) >= 1,
+            "CITATION.cff authors must be a non-empty list")
+    for idx, author in enumerate(authors):
+        require(
+            isinstance(author, dict)
+            and (
+                (isinstance(author.get("name"), str) and bool(author["name"].strip()))
+                or (isinstance(author.get("family-names"), str) and bool(author["family-names"].strip()))
+            ),
+            f"CITATION.cff authors[{idx}] must be an object with non-empty name or family-names",
+        )
+    refs = parsed.get("references")
+    require(isinstance(refs, list) and len(refs) >= 1,
+            "CITATION.cff references must be a non-empty list")
+    has_cslib = False
+    for idx, ref in enumerate(refs):
+        require(isinstance(ref, dict), f"CITATION.cff references[{idx}] must be an object")
+        for req in ("type", "title", "authors"):
+            require(bool(ref.get(req)), f"CITATION.cff references[{idx}] is missing {req}")
+        if ref.get("repository-code") == CFF_UPSTREAM_CSLIB_REPO:
+            has_cslib = True
+    require(has_cslib, f"CITATION.cff references must include {CFF_UPSTREAM_CSLIB_REPO}")
 
 
 def local_modules(names):
@@ -1084,8 +1298,9 @@ def ensure_compact_css(docs):
     if not style_path.is_file():
         return False
     css = style_path.read_text()
-    if COMPACT_CSS_MARKER not in css:
-        style_path.write_text(css.rstrip("\n") + COMPACT_CSS_BLOCK)
+    if not css.endswith(COMPACT_CSS_BLOCK):
+        upstream = css.partition(COMPACT_CSS_MARKER)[0].rstrip("\n")
+        style_path.write_text(upstream + COMPACT_CSS_BLOCK)
     return True
 
 

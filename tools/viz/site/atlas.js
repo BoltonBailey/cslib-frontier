@@ -930,6 +930,20 @@
   });
   window.addEventListener("hashchange", () => applyHash(false));
 
+  window.__csfCiteContext = () => {
+    if (state.sel == null || !mods[state.sel]) return null;
+    const m = mods[state.sel];
+    const fullMod = meta.libRoot ? `${meta.libRoot}.${m.name}` : m.name;
+    const src = V.source(V.modPath(m.name) + ".lean");
+    return {
+      label: "This module",
+      title: fullMod,
+      keySuffix: fullMod,
+      hash: "m=" + encodeURIComponent(m.name),
+      sourceUrl: src && /^https?:\/\//i.test(src) ? src : "",
+    };
+  };
+
   refreshPalette();
   resizeCanvas(true);
   applyHash(true);

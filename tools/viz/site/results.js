@@ -633,6 +633,22 @@
     }
   }
 
+  window.__csfCiteContext = () => {
+    if (state.sel == null || !R[state.sel]) return null;
+    const r = R[state.sel];
+    const src = r.module
+      ? V.source(V.modPath(r.module) + ".lean")
+      : (r.registry_file ? V.source(r.registry_file, r.registry_line || undefined) : "");
+    return {
+      label: "This formalization",
+      title: r.title,
+      keySuffix: r.id || r.title,
+      hash: "r=" + encodeURIComponent(r.id),
+      sourceUrl: src && /^https?:\/\//i.test(src) ? src : "",
+      disclaimer: "Cites the Lean formalization in cslib-frontier (see Cited sources below for primary papers).",
+    };
+  };
+
   applyHash(true);
   window.addEventListener("hashchange", () => applyHash(false));
 })();

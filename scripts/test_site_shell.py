@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -1062,6 +1063,138 @@ class SiteShellTests(unittest.TestCase):
         rebuild = site_shell.build_site_shell(self.docs, repo=self.root, sha=sha)
         self.assertEqual(rebuild["textbook_search_entries"], 0)
         self.assertFalse((self.docs / "site-search-textbooks.json").exists())
+
+    def test_citation_metadata_topbar_button_and_bibtex_exporter(self):
+        sha = "7c6e4e4f6b551cf61d54bfb2d9222c161e7fe30e"
+        self.write(
+            self.root / "CITATION.cff",
+            (REPO_ROOT / "CITATION.cff").read_text(encoding="utf-8"),
+        )
+        self.write(self.docs / "index.html", "<html><head><title>Index</title></head><body></body></html>")
+        self.write(self.docs / "search.html", "<html><head><title>Search</title></head><body></body></html>")
+        self.write(
+            self.docs / "viz/index.html",
+            '<!doctype html><html><head><title>Viz</title></head><body>'
+            '<script id="data" type="application/json">'
+            + json.dumps({
+                "meta": {"sha": sha, "time": 1795921600, "repoUrl": site_shell.DEFAULT_REPO_URL},
+                "headline": {"theorems": 100, "definitions": 50},
+            })
+            + "</script></body></html>",
+        )
+        self.write(self.docs / "guide/SQL/index.html", "<html><head><title>SQL</title></head><body><main><h1>SQL Query Semantics</h1></main></body></html>")
+
+        site_shell.build_site_shell(self.docs, repo=self.root, sha=sha)
+
+        meta = json.loads((self.docs / "site-meta.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta["title"], "cslib-frontier")
+        self.assertEqual(meta["author"], "The cslib-frontier contributors")
+        self.assertEqual(meta["siteUrl"], "https://www.cslib.io/cslib-frontier/")
+        self.assertEqual(meta["repoUrl"], "https://github.com/cslib-community/cslib-frontier")
+        self.assertEqual(meta["sha"], sha)
+        self.assertRegex(meta["buildDate"], r"^\d{4}-\d{2}-\d{2}$")
+
+        home = (self.docs / "index.html").read_text(encoding="utf-8")
+        self.assertIn("data-csf-open-cite", home)
+        self.assertIn(f'data-csf-sha="{sha}"', home)
+        self.assertIn(f'data-csf-date="{meta["buildDate"]}"', home)
+        self.assertIn(f'/blob/{sha}/CITATION.cff">CITATION.cff</a>', home)
+
+        guide = (self.docs / "guide/SQL/index.html").read_text(encoding="utf-8")
+        self.assertIn("data-csf-open-cite", guide)
+        self.assertIn(f'data-csf-sha="{sha}"', guide)
+
+        css = (self.docs / "site-shell.css").read_text(encoding="utf-8")
+        self.assertIn(".csf-cite-btn", css)
+        self.assertIn(".csf-cite-label", css)
+
+        shell_js = (self.docs / "site-shell.js").read_text(encoding="utf-8")
+        self.assertIn("site-cite.js", shell_js)
+        self.assertIn("data-csf-open-cite", shell_js)
+
+        cite_js = (self.docs / "site-cite.js").read_text(encoding="utf-8")
+        self.assertIn("window.__csfCite =", cite_js)
+        self.assertIn("application/x-bibtex;charset=utf-8", cite_js)
+        self.assertIn("author       = {{", cite_js)
+        self.assertIn('"_": "\\\\_"', cite_js)
+        self.assertIn(r'"\u2286": "\\subseteq "', cite_js)
+        self.assertIn("window.__csfCiteContext", cite_js)
+
+        # Re-running build_site_shell is byte-for-byte idempotent.
+        before = {
+            p.relative_to(self.docs).as_posix(): p.read_bytes()
+            for p in sorted(self.docs.rglob("*")) if p.is_file()
+        }
+        site_shell.build_site_shell(self.docs, repo=self.root, sha=sha)
+        after = {
+            p.relative_to(self.docs).as_posix(): p.read_bytes()
+            for p in sorted(self.docs.rglob("*")) if p.is_file()
+        }
+        self.assertEqual(after, before)
+
+    def test_site_cite_js_bibtex_escaping_and_key_distinctness(self):
+        node = shutil.which("node")
+        gjs = shutil.which("gjs")
+        if not node and not gjs:
+            self.skipTest("neither node nor gjs is installed")
+
+        zoo_classes = sorted(load_class_inclusions_builder().CLASS_META.keys())
+        harness = (
+            "const window = {};\n"
+            "const document = { addEventListener() {} };\n"
+            + site_shell.SITE_CITE_JS
+            + "\nconst { escapeBibTeX, makeKey, buildBibTeX } = window.__csfCite;\n"
+            "function eq(actual, expected, label) {\n"
+            "  if (actual !== expected) {\n"
+            "    throw new Error(label + ': expected ' + JSON.stringify(expected) + ', got ' + JSON.stringify(actual));\n"
+            "  }\n"
+            "}\n"
+            'eq(escapeBibTeX("fourierCoeff\\u2097"), "fourierCoeff$_l$", "subscript l");\n'
+            'eq(escapeBibTeX("inner\\u2097_nondegenerate"), "inner$_l$\\\\_nondegenerate", "subscript l + underscore");\n'
+            'eq(escapeBibTeX("\\u03a3\\u2096\\u1d56"), "$\\\\Sigma_k^p$", "Sigma_k^p");\n'
+            'eq(escapeBibTeX("permanent_toBlocks\\u2082\\u2082_rootedMul"), "permanent\\\\_toBlocks$_{22}$\\\\_rootedMul", "multi-digit sub");\n'
+            'eq(escapeBibTeX("blk\\u2081\\u2082"), "blk$_{12}$", "blk12");\n'
+            'eq(escapeBibTeX("x\\u2084\\u2089"), "x$_{49}$", "x49");\n'
+            'eq(escapeBibTeX("x\\u00b9\\u00b2"), "x$^{12}$", "multi-digit sup");\n'
+            'eq(escapeBibTeX("x\\u2081\\u00b9\\u2082"), "x$_1^1{}_2$", "alternating sub sup sub");\n'
+            'eq(escapeBibTeX("VP\\u0304"), "V\\\\={P}", "VP bar");\n'
+            'eq(escapeBibTeX("\\u2203\\u211d"), "$\\\\exists \\\\mathbb{R}$", "exists R");\n'
+            'eq(escapeBibTeX("\\u03a3\\u2082\\u1d56 \\u2286 \\u03a0\\u2082\\u1d56"), "$\\\\Sigma_2^p$ $\\\\subseteq$ $\\\\Pi_2^p$", "relation");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u03a3\\u2082\\u1d56"), "cslib_frontier_class_sigma_2p", "Sigma2p key");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u03a0\\u2082\\u1d56"), "cslib_frontier_class_pi_2p", "Pi2p key");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u0394\\u2082\\u1d56"), "cslib_frontier_class_delta_2p", "Delta2p key");\n'
+            'eq(makeKey("cslib_frontier", "class_P"), "cslib_frontier_class_p", "P key");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u2295P"), "cslib_frontier_class_parity_p", "ParityP key");\n'
+            'eq(makeKey("cslib_frontier", "class_VP"), "cslib_frontier_class_vp", "VP key");\n'
+            'eq(makeKey("cslib_frontier", "class_VP\\u0304"), "cslib_frontier_class_vp_bar", "VP bar key");\n'
+            'eq(makeKey("cslib_frontier", "class_SO"), "cslib_frontier_class_so", "SO key");\n'
+            'eq(makeKey("cslib_frontier", "class_SO\\u2203"), "cslib_frontier_class_so_exists", "SO exists key");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u03a3\\u2082\\u00b9"), "cslib_frontier_class_sigma_21", "Sigma21 key");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u03a0\\u2082\\u00b9"), "cslib_frontier_class_pi_21", "Pi21 key");\n'
+            'eq(makeKey("cslib_frontier", "class_\\u03a3\\u2082\\u1d56_vs_\\u03a0\\u2082\\u1d56"), "cslib_frontier_class_sigma_2p_vs_pi_2p", "relation key");\n'
+            'eq(makeKey("cslib_frontier", "class_P_vs_\\u2295P"), "cslib_frontier_class_p_vs_parity_p", "P vs ParityP key");\n'
+            'if (makeKey("cslib_frontier", "fourierCoeff\\u2097") === makeKey("cslib_frontier", "fourierCoeff\\u2096")) {\n'
+            '  throw new Error("fourierCoeff_l collided with fourierCoeff_k");\n'
+            "}\n"
+            f"const zooClasses = {json.dumps(zoo_classes)};\n"
+            "const seen = new Map();\n"
+            "for (const cls of zooClasses) {\n"
+            '  const k = makeKey("cslib_frontier", "class_" + cls);\n'
+            '  if (seen.has(k)) throw new Error("zoo citekey collision: " + cls + " vs " + seen.get(k) + " -> " + k);\n'
+            "  seen.set(k, cls);\n"
+            "}\n"
+            'const bib = buildBibTeX({ key: makeKey("cslib_frontier", "permanent_toBlocks\\u2082\\u2082_rootedMul"), title: "permanent_toBlocks\\u2082\\u2082_rootedMul (cslib-frontier)", url: "https://www.cslib.io/cslib-frontier/" }, {});\n'
+            'if (!bib.includes("permanent\\\\_toBlocks$_{22}$\\\\_rootedMul")) throw new Error("bad bib: " + bib);\n'
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8", delete=True) as tf:
+            tf.write(harness)
+            tf.flush()
+            if node:
+                proc = subprocess.run([node, tf.name], capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
+            if gjs:
+                proc = subprocess.run([gjs, tf.name], capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+title: cslib-frontier
+message: >-
+  If you cite cslib-frontier as a whole, please cite this software using the
+  metadata below (ideally noting the commit hash or release tag). For
+  individual modules, also check the file's Authors header and NOTICE for
+  module-specific and ported-work attribution.
+type: software
+authors:
+  - name: The cslib-frontier contributors
+repository-code: https://github.com/cslib-community/cslib-frontier
+url: https://www.cslib.io/cslib-frontier/
+abstract: >-
+  A frontier formalization of theoretical computer science in Lean 4, built
+  atop CSLib.
+keywords:
+  - lean4
+  - formal-verification
+  - theoretical-computer-science
+  - computer-science
+  - cslib
+license: Apache-2.0
+references:
+  - type: software
+    title: CSLib
+    authors:
+      - name: The CSLib contributors
+    repository-code: https://github.com/leanprover/cslib
+    url: https://www.cslib.io/
+    license: Apache-2.0

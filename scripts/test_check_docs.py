@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 import subprocess
 import sys
@@ -1623,6 +1624,12 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         js_once = (self.docs / "jump-src.js").read_text()
         self.assertEqual(js_once.count(check_docs.COMPACT_JS_MARKER), 1)
         self.assertIn("\n;(() => {", js_once)
+        self.assertIn("site-cite.js", js_once)
+        self.assertIn("data-csf-cite-decl", js_once)
+        self.assertNotIn("data-csf-cite-decl", compacted)
+        css_once = (self.docs / "style.css").read_text()
+        self.assertIn(".csf-docgen-cite-btn", css_once)
+        self.assertIn(".csf-decl-cite", css_once)
         check_docs.check_internal_links(self.docs)
 
         # Missing external targets encoded via data-m are still caught by the link checker.
@@ -1637,6 +1644,83 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
         self.assertEqual((self.docs / "CslibFrontier/A/Mod.html").read_text(), compacted)
         self.assertEqual((self.docs / "CslibFrontier/A/EmptyNav.html").read_text(), empty_nav)
         self.assertEqual((self.docs / "jump-src.js").read_text(), js_once)
+
+    def test_packed_compacted_page_preserves_decl_nav_hydration_and_citation_controls(self):
+        # Cached style.css with an older compact CSS block is upgraded in place.
+        self.write(
+            self.docs / "style.css",
+            ":root { --header-height: 3em; }\n"
+            f"{check_docs.COMPACT_CSS_MARKER}\n.old{{color:red}}\n",
+        )
+        self.write(
+            self.docs / "jump-src.js",
+            'document.addEventListener("DOMContentLoaded", () => {});\n',
+        )
+        self.write(self.docs / "instances.js", "// doc-gen4 instance rendering\n")
+        gh_file = (
+            "https://github.com/cslib-community/cslib-frontier/"
+            "blob/0123456789abcdef/CslibFrontier/A/Mod.lean"
+        )
+        decls = [f"My.thm{i}" for i in range(30)]
+        nav_items = "".join(
+            f'<div class="nav_link"><a class="break_within" href="../../CslibFrontier/A/Mod.html#{name}">'
+            f'<span class="name">{name}</span></a></div>'
+            for name in decls
+        )
+        decl_blocks = "".join(
+            f'<div class="decl" id="{name}"><div class="theorem">'
+            f'<div class="gh_link"><a href="{gh_file}#L{10 + i}-L{15 + i}">source</a></div>'
+            f'<div class="decl_header"><span class="decl_kind">theorem</span> '
+            f'<span class="decl_name"> <a class="break_within" href="../../CslibFrontier/A/Mod.html#{name}">'
+            f'<span class="name">{name}</span></a> </span></div>'
+            f'<p>{"Formalized statement text. " * 25}</p></div></div>'
+            for i, name in enumerate(decls)
+        )
+        page = self.docs / "CslibFrontier/A/Mod.html"
+        self.write(
+            page,
+            '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Mod</title>'
+            '<link rel="stylesheet" href="../../style.css">'
+            '<script type="module" src="../../jump-src.js"></script>'
+            '<script type="module" src="../../instances.js"></script></head>'
+            '<body><header><h1 class="header_filename break_within">CslibFrontier.A.Mod</h1></header>'
+            '<nav class="internal_nav"><p><a href="#top">return to top</a></p>'
+            f'<p class="gh_nav_link"><a href="{gh_file}">source</a></p>{nav_items}</nav>'
+            f'<main><div class="mod_doc"><p>Intro</p></div>{decl_blocks}</main></body></html>',
+        )
+
+        with redirect_stdout(io.StringIO()):
+            check_docs.compact_docgen_site(self.docs)
+            check_docs.pack_api_pages(self.docs)
+
+        packed = page.read_text(encoding="utf-8")
+        self.assertIn(check_docs.PACKED_API_MAIN_START, packed)
+        self.assertIn('data-decl-nav', packed)
+        self.assertIn('src="../../packed-jump-src.js"', packed)
+        unpacked = check_docs.read_api_page(page)
+        self.assertIn('<div class="gh_link"><a data-l=L10-L15>source</a></div>', unpacked)
+
+        packed_js = (self.docs / "packed-jump-src.js").read_text(encoding="utf-8")
+        self.assertTrue(packed_js.startswith('import "./api-content.js";\n'))
+        self.assertIn("queueMicrotask(", packed_js)
+        # Source-link and declaration-nav hydration must both run before the topbar early return
+        # and before citation controls wire up `.decl[id]` buttons.
+        idx_gh = packed_js.index('.gh_link a[data-l]')
+        idx_decl_nav = packed_js.index('.internal_nav[data-decl-nav]')
+        idx_topbar = packed_js.index('if (document.getElementById("csf-topbar")) return;')
+        idx_cite_decl = packed_js.index('data-csf-cite-decl')
+        idx_cite_src = packed_js.index('declBtn.closest(".gh_link")?.querySelector("a[href]")')
+        self.assertLess(idx_gh, idx_decl_nav)
+        self.assertLess(idx_decl_nav, idx_topbar)
+        self.assertLess(idx_topbar, idx_cite_decl)
+        self.assertLess(idx_cite_decl, idx_cite_src)
+        self.assertEqual(check_docs.COMPACT_JS_BLOCK.count("const nav ="), 1)
+
+        css = (self.docs / "style.css").read_text(encoding="utf-8")
+        self.assertEqual(css.count(check_docs.COMPACT_CSS_MARKER), 1)
+        self.assertIn(".csf-docgen-cite-btn", css)
+        self.assertNotIn(".old{color:red}", css)
+        check_docs.check_internal_links(self.docs)
 
 
 class CheckConfigTests(unittest.TestCase):
@@ -1655,6 +1739,10 @@ class CheckConfigTests(unittest.TestCase):
         (self.root / "references.bib").write_text(bibliography)
         (self.root / "docbuild/docs").mkdir(parents=True)
         (self.root / "docbuild/docs/references.bib").write_text(bibliography)
+        (self.root / "CITATION.cff").write_text(
+            (Path(__file__).resolve().parents[1] / "CITATION.cff").read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
         (self.root / "guide").mkdir()
         self.manifests = {
             "": [self.package("cslib", "a")],
@@ -1779,6 +1867,56 @@ class CheckConfigTests(unittest.TestCase):
                 redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
             check_docs.main()
         self.assertEqual(raised.exception.code, 2)
+
+    def test_citation_cff_validation(self):
+        repo_root = Path(__file__).resolve().parents[1]
+        check_docs.check_citation_cff(repo_root)
+
+        # Stdlib-only path (when PyYAML is absent) validates the real file cleanly.
+        with patch.dict(sys.modules, {"yaml": None}):
+            check_docs.check_citation_cff(repo_root)
+
+        # Missing CITATION.cff fails check_config.
+        cff = self.root / "CITATION.cff"
+        valid_text = cff.read_text(encoding="utf-8")
+        cff.unlink()
+        self.assert_failure("Missing CITATION.cff at repository root")
+
+        # Tab indentation is rejected.
+        cff.write_text(valid_text.replace("  - name:", "\t- name:"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "tab indentation"):
+            self.check()
+
+        # Wrong cff-version is rejected.
+        cff.write_text(valid_text.replace("cff-version: 1.2.0", "cff-version: 1.1.0"), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "cff-version"):
+            self.check()
+
+        # Missing upstream CSLib reference is rejected.
+        cff.write_text(
+            valid_text.replace("https://github.com/leanprover/cslib", "https://example.org/other"),
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "leanprover/cslib"):
+            self.check()
+
+        # Empty folded block scalar (`message: >-` with no indented lines) is rejected in both paths.
+        empty_msg = re.sub(
+            r"(?ms)^message: >-\n(?:  [^\n]*\n)+",
+            "message: >-\n",
+            valid_text,
+        )
+        self.assertNotEqual(empty_msg, valid_text)
+        cff.write_text(empty_msg, encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "message"):
+            self.check()
+        with patch.dict(sys.modules, {"yaml": None}):
+            with self.assertRaisesRegex(ValueError, "message"):
+                self.check()
+
+        # Restoring valid CFF passes again.
+        cff.write_text(valid_text, encoding="utf-8")
+        self.check()
 
 
 class DocsCachePreparationTests(unittest.TestCase):

@@ -408,6 +408,20 @@
       else detail.innerHTML = `<p class="empty">Choose a module from the list, or search for one.</p>`;
     }
   }
+  window.__csfCiteContext = () => {
+    if (state.sel == null || !rows[state.sel]) return null;
+    const m = rows[state.sel][F.name];
+    const fullMod = meta.libRoot ? `${meta.libRoot}.${m}` : m;
+    const src = V.source(V.modPath(m) + ".lean");
+    return {
+      label: "This module",
+      title: fullMod,
+      keySuffix: fullMod,
+      hash: "m=" + encodeURIComponent(m),
+      sourceUrl: src && /^https?:\/\//i.test(src) ? src : "",
+    };
+  };
+
   applyHash(true);
   window.addEventListener("hashchange", () => applyHash(false));
 })();
