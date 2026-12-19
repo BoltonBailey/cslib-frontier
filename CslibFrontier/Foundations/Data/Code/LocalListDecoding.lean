@@ -50,6 +50,8 @@ advice `p(z)`, correct at all but
 
 * `Cslib.Code.card_filter_lineAgree_le_mul_sq_le`: random lines sample a set well.
 * `Cslib.Code.lineListDecode_eq`: the decoder is correct on good lines and hint positions.
+* `Cslib.Code.sum_card_filter_bad_le_of_hint_bound`: line-averaging bound from a per-line bad-hint
+  bound.
 * `Cslib.Code.exists_card_lineListDecode_ne_le`: **local list decoding of Reed–Muller codes**.
 
 ## References
@@ -258,78 +260,6 @@ private theorem card_normDirs_mul_le :
       exact Prod.ext (smul_right_injective _ hvc.2 heq) rfl)
   simpa [card_erase_of_mem] using h
 
-/-- For a fixed `x`, at most `#(normDirs m F) * (D - d)` points `z ≠ x` lie on a line through `x`
-with more than `D` agreements yet make `lineListDecode` fail at `x`. -/
-private theorem card_filter_lineListDecode_ne_of_lt_lineAgree_le {d D : ℕ} (hd : 1 ≤ d)
-    (hn : Fintype.card F < #(Sudan.monomials d D)) (hDq : D < Fintype.card F)
-    {p : (Fin m → F) → F} (hp : p ∈ reedMuller F m d) (g : (Fin m → F) → F) (x : Fin m → F) :
-    #{z | z ≠ x ∧ D < lineAgree {y | g y = p y} x (z - x) ∧
-      lineListDecode g d D z (p z) x ≠ p x} ≤ #(normDirs m F) * (D - d) := by
-  set A : Finset (Fin m → F) := {y | g y = p y}
-  let bad (v : Fin m → F) : Finset F :=
-    {τ | hintDecode id (fun t : F => g (x + t • v)) d D τ (p (x + τ • v)) ≠ p x}
-  calc #{z | z ≠ x ∧ D < lineAgree A x (z - x) ∧ lineListDecode g d D z (p z) x ≠ p x}
-      ≤ #(((normDirs m F).filter (fun v => D < lineAgree A x v)).sigma bad) := by
-        refine card_le_card_of_injOn
-          (fun z => ⟨(firstNonzero (z - x))⁻¹ • (z - x), firstNonzero (z - x)⟩)
-          (fun z hz => ?_) (fun z hz z' hz' heq => ?_)
-        · simp only [coe_filter, mem_univ, true_and, Set.mem_ofPred_eq] at hz
-          obtain ⟨hne, hD, hdec⟩ := hz
-          have hl : firstNonzero (z - x) ≠ 0 := firstNonzero_eq_zero_iff.not.2 (sub_ne_zero.2 hne)
-          simp only [coe_sigma, Set.mem_sigma_iff, mem_coe, mem_filter, normDirs, mem_univ,
-            true_and, bad]
-          rw [lineListDecode_eq g p d D] at hdec
-          exact ⟨⟨by rw [firstNonzero_smul, inv_mul_cancel₀ hl],
-            by rwa [lineAgree_smul A _ _ (inv_ne_zero hl)]⟩, hdec⟩
-        · simp only [Sigma.mk.inj_iff, heq_eq_eq] at heq
-          rw [← sub_left_inj (a := x), ← firstNonzero_smul_inv_smul (u := z - x), heq.1, heq.2,
-            firstNonzero_smul_inv_smul]
-    _ = ∑ v ∈ (normDirs m F).filter (fun v => D < lineAgree A x v), #(bad v) := card_sigma _ _
-    _ ≤ ∑ v ∈ (normDirs m F).filter (fun v => D < lineAgree A x v), (D - d) :=
-        sum_le_sum fun v hv => card_hintDecode_line_ne_le hd hn hDq hp g x v (mem_filter.1 hv).2
-    _ ≤ #(normDirs m F) * (D - d) := by
-        rw [sum_const, smul_eq_mul]; exact Nat.mul_le_mul_right _ (card_filter_le _ _)
-
-/-- Over all pairs `(x, z)`, the number of pairs where `lineListDecode` fails is at most the
-diagonal (`q ^ m`), plus the pairs on lines with at most `D` agreements, plus at most
-`q ^ m * #(normDirs m F) * (D - d)` pairs on good lines with a bad hint position. -/
-private theorem sum_card_filter_lineListDecode_ne_le {d D : ℕ} (hd : 1 ≤ d)
-    (hn : Fintype.card F < #(Sudan.monomials d D)) (hDq : D < Fintype.card F)
-    {p : (Fin m → F) → F} (hp : p ∈ reedMuller F m d) (g : (Fin m → F) → F) :
-    ∑ z : Fin m → F, #{x | lineListDecode g d D z (p z) x ≠ p x} ≤
-      Fintype.card F ^ m +
-        #{xu : (Fin m → F) × (Fin m → F) |
-          xu.2 ≠ 0 ∧ (lineAgree {y | g y = p y} xu.1 xu.2 : ℝ) ≤ (D : ℝ)} +
-        Fintype.card F ^ m * (#(normDirs m F) * (D - d)) := by
-  set A : Finset (Fin m → F) := {y | g y = p y}
-  have hswap : (∑ z : Fin m → F, #{x | lineListDecode g d D z (p z) x ≠ p x}) =
-      ∑ x : Fin m → F, #{z | lineListDecode g d D z (p z) x ≠ p x} := by
-    simp only [card_eq_sum_ones, sum_filter]; exact sum_comm
-  have hpt (x : Fin m → F) : #{z | lineListDecode g d D z (p z) x ≠ p x} ≤
-      1 + #{u : Fin m → F | u ≠ 0 ∧ (lineAgree A x u : ℝ) ≤ (D : ℝ)} +
-        #(normDirs m F) * (D - d) := by
-    have hsub : ({z | lineListDecode g d D z (p z) x ≠ p x} : Finset _) ⊆
-        ({x} : Finset _) ∪ ({z | z ≠ x ∧ lineAgree A x (z - x) ≤ D} : Finset _) ∪
-          ({z | z ≠ x ∧ D < lineAgree A x (z - x) ∧
-            lineListDecode g d D z (p z) x ≠ p x} : Finset _) := by
-      intro z hz
-      simp only [mem_filter, mem_univ, true_and, mem_union, mem_singleton, ← not_le] at hz ⊢
-      tauto
-    have hshift : #{z | z ≠ x ∧ lineAgree A x (z - x) ≤ D} =
-        #{u : Fin m → F | u ≠ 0 ∧ (lineAgree A x u : ℝ) ≤ (D : ℝ)} := by
-      simp only [card_eq_sum_ones, sum_filter]
-      exact Fintype.sum_equiv (Equiv.subRight x) _ _ fun z => by
-        simp [Equiv.subRight_apply, sub_ne_zero]
-    refine (card_le_card hsub).trans ((card_union_le _ _).trans (add_le_add
-      ((card_union_le _ _).trans_eq (by rw [card_singleton, hshift]))
-      (card_filter_lineListDecode_ne_of_lt_lineAgree_le hd hn hDq hp g x)))
-  have hS₂ : (∑ x : Fin m → F, #{u : Fin m → F | u ≠ 0 ∧ (lineAgree A x u : ℝ) ≤ (D : ℝ)}) =
-      #{xu : (Fin m → F) × (Fin m → F) | xu.2 ≠ 0 ∧ (lineAgree A xu.1 xu.2 : ℝ) ≤ (D : ℝ)} := by
-    simp only [card_eq_sum_ones, sum_filter, Fintype.sum_prod_type]
-  rw [hswap]; refine (sum_le_sum fun x _ => hpt x).trans ?_
-  simp only [sum_add_distrib, sum_const, card_univ, Fintype.card_fun, Fintype.card_fin, smul_eq_mul,
-    mul_one, hS₂, le_rfl]
-
 /-- In `ℝ`, the number of normalized directions is at most `(q ^ m - 1) / (q - 1)`. -/
 private theorem card_normDirs_le_real :
     (#(normDirs m F) : ℝ) ≤ ((Fintype.card F : ℝ) ^ m - 1) / (Fintype.card F - 1) := by
@@ -337,6 +267,82 @@ private theorem card_normDirs_le_real :
   have h := Nat.cast_le (α := ℝ).2 (card_normDirs_mul_le (m := m) (F := F))
   rwa [Nat.cast_mul, Nat.cast_sub Fintype.card_pos,
     Nat.cast_sub (Nat.one_le_pow _ _ Fintype.card_pos), Nat.cast_pow, Nat.cast_one] at h
+
+/-- **Line-averaging bound from a per-line bad-hint bound**: over all pairs `(x, z)` in `F^m`,
+if every error `bad x z` with `z ≠ x` maps `firstNonzero (z - x)` into a set `badHint x v`
+(where `v = (firstNonzero (z - x))⁻¹ • (z - x)` is normalized) of size at most `B` whenever the
+line through `x` in direction `v` has more than `D` points in `A`, then the total number of
+failing pairs is at most `q ^ m` (diagonal) plus the pairs on lines with at most `D` points in `A`
+plus `q ^ m * ((q ^ m - 1) / (q - 1) * B)` (good lines with a bad hint). -/
+theorem sum_card_filter_bad_le_of_hint_bound {D B : ℕ} (A : Finset (Fin m → F))
+    (bad : (Fin m → F) → (Fin m → F) → Prop) [∀ z, DecidablePred (fun x => bad x z)]
+    (badHint : (Fin m → F) → (Fin m → F) → Finset F)
+    (hmap : ∀ x z, z ≠ x → bad x z →
+      firstNonzero (z - x) ∈ badHint x ((firstNonzero (z - x))⁻¹ • (z - x)))
+    (hcard : ∀ x v, firstNonzero v = 1 → D < lineAgree A x v → #(badHint x v) ≤ B) :
+    (∑ z : Fin m → F, (#{x : Fin m → F | bad x z} : ℝ)) ≤
+      (Fintype.card F : ℝ) ^ m +
+        #{xu : (Fin m → F) × (Fin m → F) |
+          xu.2 ≠ 0 ∧ (lineAgree A xu.1 xu.2 : ℝ) ≤ (D : ℝ)} +
+        (Fintype.card F : ℝ) ^ m *
+          (((Fintype.card F : ℝ) ^ m - 1) / ((Fintype.card F : ℝ) - 1) * B) := by
+  classical
+  have hgood (x : Fin m → F) :
+      #{z : Fin m → F | z ≠ x ∧ D < lineAgree A x (z - x) ∧ bad x z} ≤ #(normDirs m F) * B :=
+    calc _ ≤ #(((normDirs m F).filter fun v => D < lineAgree A x v).sigma (badHint x)) := by
+          refine card_le_card_of_injOn
+            (fun z => ⟨(firstNonzero (z - x))⁻¹ • (z - x), firstNonzero (z - x)⟩)
+            (fun z hz => ?_) (fun z _ z' _ heq => ?_)
+          · simp only [coe_filter, mem_univ, true_and, Set.mem_ofPred_eq] at hz
+            obtain ⟨hne, hD, hdec⟩ := hz
+            have hl : firstNonzero (z - x) ≠ 0 :=
+              firstNonzero_eq_zero_iff.not.2 (sub_ne_zero.2 hne)
+            simp only [coe_sigma, Set.mem_sigma_iff, mem_coe, mem_filter, normDirs, mem_univ,
+              true_and]
+            exact ⟨⟨by rw [firstNonzero_smul, inv_mul_cancel₀ hl],
+              by rwa [lineAgree_smul A _ _ (inv_ne_zero hl)]⟩, hmap x z hne hdec⟩
+          · simp only [Sigma.mk.inj_iff, heq_eq_eq] at heq
+            rw [← sub_left_inj (a := x), ← firstNonzero_smul_inv_smul (u := z - x),
+              heq.1, heq.2, firstNonzero_smul_inv_smul]
+      _ = ∑ v ∈ (normDirs m F).filter fun v => D < lineAgree A x v, #(badHint x v) := card_sigma _ _
+      _ ≤ ∑ _v ∈ (normDirs m F).filter fun v => D < lineAgree A x v, B :=
+          sum_le_sum fun v hv => hcard x v (mem_filter.1 (mem_filter.1 hv).1).2 (mem_filter.1 hv).2
+      _ ≤ #(normDirs m F) * B :=
+          (sum_const _).trans_le (Nat.mul_le_mul_right _ (card_filter_le _ _))
+  have hpt (x : Fin m → F) : #{z : Fin m → F | bad x z} ≤
+      1 + #{u : Fin m → F | u ≠ 0 ∧ (lineAgree A x u : ℝ) ≤ (D : ℝ)} + #(normDirs m F) * B := by
+    have hshift : #{z : Fin m → F | z ≠ x ∧ lineAgree A x (z - x) ≤ D} =
+        #{u : Fin m → F | u ≠ 0 ∧ (lineAgree A x u : ℝ) ≤ (D : ℝ)} := by
+      simp only [card_eq_sum_ones, sum_filter]
+      exact Fintype.sum_equiv (Equiv.subRight x) _ _ fun z => by
+        simp [Equiv.subRight_apply, sub_ne_zero]
+    refine (card_le_card (t := ({x} : Finset _) ∪
+      ({z | z ≠ x ∧ lineAgree A x (z - x) ≤ D} : Finset _) ∪
+      ({z | z ≠ x ∧ D < lineAgree A x (z - x) ∧ bad x z} : Finset _)) fun z hz => by
+        simp only [mem_filter, mem_univ, true_and, mem_union, mem_singleton, ← not_le] at hz ⊢
+        tauto).trans ((card_union_le _ _).trans (add_le_add
+      ((card_union_le _ _).trans_eq (by rw [card_singleton, hshift])) (hgood x)))
+  have hS₂ : (∑ x : Fin m → F, #{u : Fin m → F | u ≠ 0 ∧ (lineAgree A x u : ℝ) ≤ (D : ℝ)}) =
+      #{xu : (Fin m → F) × (Fin m → F) | xu.2 ≠ 0 ∧ (lineAgree A xu.1 xu.2 : ℝ) ≤ (D : ℝ)} := by
+    simp only [card_eq_sum_ones, sum_filter, Fintype.sum_prod_type]
+  have htot : (∑ z : Fin m → F, #{x : Fin m → F | bad x z}) ≤
+      Fintype.card F ^ m + #{xu : (Fin m → F) × (Fin m → F) |
+        xu.2 ≠ 0 ∧ (lineAgree A xu.1 xu.2 : ℝ) ≤ (D : ℝ)} +
+      Fintype.card F ^ m * (#(normDirs m F) * B) :=
+    calc ∑ z : Fin m → F, #{x : Fin m → F | bad x z}
+        = ∑ x : Fin m → F, #{z : Fin m → F | bad x z} := by
+          simp only [card_eq_sum_ones, sum_filter]
+          exact sum_comm
+      _ ≤ _ := (sum_le_sum fun x _ => hpt x).trans_eq (by
+          simp only [sum_add_distrib, sum_const, card_univ, Fintype.card_fun, Fintype.card_fin,
+            smul_eq_mul, mul_one, hS₂])
+  have htotR : (∑ z : Fin m → F, (#{x : Fin m → F | bad x z} : ℝ)) ≤
+      (Fintype.card F : ℝ) ^ m +
+        #{xu : (Fin m → F) × (Fin m → F) | xu.2 ≠ 0 ∧ (lineAgree A xu.1 xu.2 : ℝ) ≤ (D : ℝ)} +
+        (Fintype.card F : ℝ) ^ m * ((#(normDirs m F) : ℝ) * B) := by exact_mod_cast htot
+  refine htotR.trans ?_
+  have := card_normDirs_le_real (m := m) (F := F)
+  gcongr
 
 /-- **Local list decoding of Reed–Muller codes**, a variant of [SudanTrevisanVadhan2001]. Let
 `p` be a codeword of the Reed–Muller code of degree `d ≥ 1` in `m` variables over a field with `q`
@@ -356,16 +362,20 @@ theorem exists_card_lineListDecode_ne_le {d D : ℕ} (hd : 1 ≤ d)
           Fintype.card F ^ m := by
   have hlow := (le_div_iff₀ (pow_pos (sub_pos.2 hμ) 2)).2
     (card_filter_lineAgree_le_mul_sq_le _ hμ)
-  have hbad : (Fintype.card F ^ m : ℝ) * (#(normDirs m F) * (D - d : ℕ)) ≤
-      Fintype.card F ^ m * (Fintype.card F ^ m - 1) * (D - d : ℕ) / (Fintype.card F - 1) := by
-    rw [mul_assoc, mul_div_assoc, mul_div_right_comm]
-    gcongr
-    exact card_normDirs_le_real
-  have htot := Nat.cast_le (α := ℝ).2 (sum_card_filter_lineListDecode_ne_le hd hn hDq hp g)
-  simp only [Nat.cast_sum, Nat.cast_add, Nat.cast_mul, Nat.cast_pow] at htot
+  have htot := sum_card_filter_bad_le_of_hint_bound (B := D - d) {y | g y = p y}
+    (fun x z => lineListDecode g d D z (p z) x ≠ p x)
+    (fun x v => {τ | hintDecode id (fun t : F => g (x + t • v)) d D τ (p (x + τ • v)) ≠ p x})
+    (fun x z _ h => by
+      simp only [mem_filter, mem_univ, true_and]
+      rwa [lineListDecode_eq g p d D] at h)
+    fun x v _ hv => card_hintDecode_line_ne_le hd hn hDq hp g x v hv
   refine (exists_le_of_sum_le univ_nonempty ?_).imp fun _ => And.right
   rw [sum_const, card_univ, nsmul_eq_mul, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow,
     mul_add, mul_one, mul_div_cancel₀ _ (by positivity)]
+  have hdiv : (Fintype.card F : ℝ) ^ m *
+      (((Fintype.card F : ℝ) ^ m - 1) / (Fintype.card F - 1) * (D - d : ℕ)) =
+      Fintype.card F ^ m * (Fintype.card F ^ m - 1) * (D - d : ℕ) / (Fintype.card F - 1) := by
+    ring
   linarith
 
 end Cslib.Code

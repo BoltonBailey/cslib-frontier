@@ -9,7 +9,8 @@ module
 
 -- Narrowly scoped `import all` solely to verify bit-for-bit encoding invariance
 -- of private `enc_structure` declarations against their former tuple layouts.
-import all CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding
+import all CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding.Kernel
+import all CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding.HintDecode
 import all CslibFrontier.Computability.Complexity.Classes.FPAUS.FPRAS
 import all CslibFrontier.Computability.Complexity.Classes.RangeAvoidance.HardTruthTable
 import all CslibFrontier.Computability.Complexity.Classes.TFNP.PropositionQ.FewValues

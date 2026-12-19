@@ -85,6 +85,16 @@ theorem firstFlags_of_eq_zero {b : Fin n → F} (hb : b = 0) : firstFlags b = 0 
   funext i
   simp [firstFlags, hb]
 
+/-- If `j` is the least index where `b` is nonzero, then `firstFlags b = Pi.single j 1`. -/
+theorem firstFlags_eq_single_of_min_ne_zero {b : Fin n → F} {j : Fin n} (hj : b j ≠ 0)
+    (hmin : ∀ i < j, b i = 0) : firstFlags b = Pi.single j 1 := by
+  funext i
+  rcases eq_or_ne i j with rfl | hij
+  · rw [Pi.single_eq_same, firstFlags, ite_eq_left ⟨hj, hmin⟩]
+  · rw [Pi.single_eq_of_ne hij, firstFlags, ite_eq_right]
+    exact fun ⟨hi, h⟩ => hij (le_antisymm (not_lt.1 fun h' => hj (h j h'))
+      (not_lt.1 fun h' => hi (hmin i h')))
+
 /-- For `b ≠ 0`, `firstFlags b` is the indicator of the first index `j` with `b j ≠ 0`. -/
 theorem exists_firstFlags_eq_single {b : Fin n → F} (hb : b ≠ 0) :
     ∃ j, b j ≠ 0 ∧ (∀ i < j, b i = 0) ∧ firstFlags b = Pi.single j 1 := by
@@ -95,13 +105,7 @@ theorem exists_firstFlags_eq_single {b : Fin n → F} (hb : b ≠ 0) :
   have hj : b j ≠ 0 := (mem_filter.1 (min'_mem _ hne)).2
   have hlt : ∀ i < j, b i = 0 := fun i hi =>
     by_contra fun h => (min'_le _ i (mem_filter.2 ⟨mem_univ i, h⟩)).not_gt hi
-  refine ⟨j, hj, hlt, funext fun i => ?_⟩
-  rcases eq_or_ne i j with rfl | hij
-  · simp only [firstFlags, Pi.single_eq_same]
-    rw [ite_eq_left ⟨hj, hlt⟩]
-  · rw [Pi.single_eq_of_ne hij, firstFlags, ite_eq_right]
-    exact fun ⟨hi, h⟩ => hij (le_antisymm (not_lt.1 fun h' => hj (h j h'))
-      (not_lt.1 fun h' => hi (hlt i h')))
+  exact ⟨j, hj, hlt, firstFlags_eq_single_of_min_ne_zero hj hlt⟩
 
 /-- Weighting a family by `firstFlags b` selects its member at the first nonzero entry of `b`,
 or gives zero when `b = 0`. -/
