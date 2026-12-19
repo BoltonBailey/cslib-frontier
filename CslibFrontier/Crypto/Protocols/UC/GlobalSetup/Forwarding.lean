@@ -44,6 +44,17 @@ variable {Q : Type} {b : ℕ}
 @[simp] theorem forwardBound_live (Q : Type) [Nonempty Q] (b : ℕ) :
     forwardBound Q b = max b 1 := by simp [forwardBound]
 
+/-- The private branch always has its original budget. -/
+theorem le_forwardBound (Q : Type) (b : ℕ) : b ≤ forwardBound Q b := by
+  unfold forwardBound
+  split <;> simp
+
+/-- A request on the forwarded port witnesses the one-call allowance. -/
+theorem one_le_forwardBound (q : Q) (b : ℕ) : 1 ≤ forwardBound Q b := by
+  have : Nonempty Q := ⟨q⟩
+  rw [forwardBound_live]
+  exact le_max_right _ _
+
 /-- Once the simulator can make a call, forwarding needs no additional allowance. -/
 theorem forwardBound_pos (Q : Type) (hb : 1 ≤ b) : forwardBound Q b = b := by
   simp [forwardBound, max_eq_left hb]
@@ -69,17 +80,11 @@ theorem simBound_le (Q : Type) (b a : ℕ) :
 theorem passRight_bound {J K : Type} {I : J → Type} {E : K → Type} {B : Q → Type}
     {D : Machine (I ⊕ₒ B) E} (hD : D.IsBounded b) :
     (passRight D).IsBounded (forwardBound Q b) := by
-  have h : b ≤ forwardBound Q b := by
-    unfold forwardBound
-    split
-    · exact le_max_left _ _
-    · exact le_rfl
-  refine ⟨hD.1.mono h, ?_⟩
+  refine ⟨hD.1.mono (le_forwardBound Q b), ?_⟩
   rintro (e | q) s
-  · exact (hD.2 e s).mono h
-  · have : Nonempty Q := ⟨q⟩
-    rw [forwardBound_live]
-    exact (ProbOracleComp.isQueryBounded_run_lift_query (Sum.inr q) s).mono (le_max_right _ _)
+  · exact (hD.2 e s).mono (le_forwardBound Q b)
+  · exact (ProbOracleComp.isQueryBounded_run_lift_query (Sum.inr q) s).mono
+      (one_le_forwardBound q b)
 
 /-- The setup branch of the attached simulator forwards without activating its private
 network. This also covers zero private budget at the empty setup. -/
