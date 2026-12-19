@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.PMF
+public import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Marginal
+import Mathlib.Tactic.Linarith
 
 /-!
 # Conditioning discrete distributions on events
@@ -41,13 +43,15 @@ conditioning to the other operations on discrete distributions.
 * `Cslib.Probability.PMF.toOuterMeasure_bind_pair_prod`,
   `Cslib.Probability.PMF.filter_bind_pair_prod`,
   `Cslib.Probability.PMF.map_snd_filter_bind_pair_prod`: rectangles under independent pairs.
+* `Cslib.Probability.PMF.eq_coin_bind_filter`: law of total probability decomposing a distribution
+  into a `PMF.coin` mixture of its conditionings on `s` and `sᶜ`.
 -/
 
 public section
 
 namespace Cslib.Probability.PMF
 
-open scoped ENNReal
+open scoped ENNReal unitInterval
 
 variable {α β : Type*}
 
@@ -177,5 +181,37 @@ theorem map_snd_filter_bind_pair_prod (μ : PMF α) (ν : PMF β) (s : Set α) (
   have hs : ∃ a ∈ s, a ∈ μ.support := ⟨a, hab.1, (PMF.mem_support_iff _ _).mpr
     (left_ne_zero_of_mul (by rwa [← bind_map_prodMk_apply _ _ (a, b), ← PMF.mem_support_iff]))⟩
   rw [filter_bind_pair_prod μ ν s t ⟨(a, b), hab, hJ⟩ hs ht, map_snd_bind_pair_const]
+
+/-- **Law of total probability as a `PMF.coin` mixture.** Any distribution `p` equals drawing a
+Bernoulli coin of bias `Pr[sᶜ]` and sampling from `p` conditioned on `sᶜ` (on `true`) or on `s`
+(on `false`). Any fallback distribution `pBad` may be supplied when `sᶜ` has zero probability. -/
+theorem eq_coin_bind_filter (p : PMF α) (s : Set α) (hs : ∃ a ∈ s, a ∈ p.support)
+    (pBad : PMF α) (hpBad : ∀ hb : ∃ a ∈ sᶜ, a ∈ p.support, pBad = p.filter sᶜ hb)
+    {q : I} (hq : (q : ℝ) = (p.toOuterMeasure sᶜ).toReal) :
+    p = (coin q).bind fun flag => if flag then pBad else p.filter s hs := by
+  have hS : ENNReal.ofReal (1 - (q : ℝ)) = p.toOuterMeasure s := by
+    have hadd := toOuterMeasure_toReal_add_compl p s
+    rw [show 1 - (q : ℝ) = (p.toOuterMeasure s).toReal by linarith,
+      ENNReal.ofReal_toReal (toOuterMeasure_ne_top p s)]
+  have hC : ENNReal.ofReal (q : ℝ) = p.toOuterMeasure sᶜ := by
+    rw [hq, ENNReal.ofReal_toReal (toOuterMeasure_ne_top p sᶜ)]
+  have hmul (t : Set α) (ht : ∃ a ∈ t, a ∈ p.support) (a : α) :
+      p.toOuterMeasure t * p.filter t ht a = t.indicator p a := by
+    rw [filter_apply_eq, ← mul_assoc, mul_comm (p.toOuterMeasure t), mul_assoc,
+      ENNReal.mul_inv_cancel (toOuterMeasure_ne_zero p t ht) (toOuterMeasure_ne_top p t), mul_one]
+  ext a
+  rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
+  simp only [coin_apply, Bool.false_eq_true, ↓reduceIte, hS, hC, hmul s hs]
+  by_cases hb : ∃ x ∈ sᶜ, x ∈ p.support
+  · rw [hpBad hb, hmul sᶜ hb]
+    by_cases ha : a ∈ s <;> simp [ha]
+  · have hC0 : p.toOuterMeasure sᶜ = 0 := by
+      rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
+      exact fun x hx hxC => hb ⟨x, hxC, hx⟩
+    rw [hC0, zero_mul, zero_add]
+    by_cases ha : a ∈ s
+    · rw [Set.indicator_of_mem ha]
+    · rw [Set.indicator_of_notMem ha]
+      exact (PMF.apply_eq_zero_iff p a).mpr fun hsupp => hb ⟨a, ha, hsupp⟩
 
 end Cslib.Probability.PMF

@@ -30,6 +30,8 @@ coordinates but one in coordinate-wise averaging arguments.
   replaces only that coordinate’s marginal.
 * `Cslib.Probability.PMF.bind_map_pi_eq_map_eval`: a fresh draw from coordinate `j`'s law may be
   replaced by coordinate `j` of the product draw when the map ignores that coordinate.
+* `Cslib.Probability.PMF.bind_pi_const_update_swap`: single-point involutive swap between an i.i.d.
+  product table `pi (fun _ => d)` and an independent draw `v ← d`.
 * `Cslib.Probability.PMF.uniformOfFintype_bind_entry`: exchanging a single `(i₀, j₀)` coordinate
   of a uniform two-dimensional table with an independent uniform draw when the continuation ignores
   updates at `(i₀, j₀)`.
@@ -126,6 +128,28 @@ theorem bind_map_pi_eq_map_eval [∀ i, Finite (α i)] {γ : Type*} (p : ∀ i, 
   have hbind := bind_pi_function_update p j (p j) fun z => PMF.pure (g (z j) z)
   rw [Function.update_eq_self] at hbind
   simpa [PMF.map, Function.comp_def, hfn] using hbind
+
+/-- Single-point involutive swap between an i.i.d. product table `f ← pi (fun _ => d)` and an
+independent draw `v ← d`: swapping `f x₀` with `v` preserves the joint law. -/
+theorem bind_pi_const_update_swap {α γ : Type*} [Finite α]
+    (d : PMF α) (x₀ : ι) (F : (ι → α) → α → PMF γ) :
+    (pi (fun _ : ι => d)).bind (fun f => d.bind fun v => F f v) =
+      (pi (fun _ : ι => d)).bind fun f => d.bind fun v =>
+        F (Function.update f x₀ v) (f x₀) := by
+  have step (G : α → (ι → α) → PMF γ) :
+      (pi (fun _ : ι => d)).bind (fun f => G (f x₀) f) =
+        d.bind fun w => (pi (fun _ : ι => d)).bind fun f => G w (Function.update f x₀ w) := by
+    rw [← bind_pi_update (fun _ : ι => d) x₀ G]
+    congr 1 with w : 1
+    rw [pi_update_pure, PMF.bind_map]
+    rfl
+  rw [step (fun w f => d.bind fun v => F f v),
+    step (fun w f => d.bind fun v => F (Function.update f x₀ v) w)]
+  conv_lhs => enter [2, w]; rw [PMF.bind_comm]
+  rw [PMF.bind_comm]
+  refine congrArg d.bind (funext fun v => ?_)
+  conv_rhs => enter [2, f]; simp only [Function.update_idem]
+  exact PMF.bind_comm _ _ _
 
 /-- Exchanging a single `(i₀, j₀)` coordinate of a uniform table `ι → κ → α` with an independent
 uniform draw `a : α` when the continuation ignores updates at `(i₀, j₀)`. -/

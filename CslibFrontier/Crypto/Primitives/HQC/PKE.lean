@@ -139,6 +139,46 @@ structure PKECiphertext (P : PKEParams) where
   v : Codeword P
   deriving DecidableEq
 
+/-- Equivalence between `PKEPublicKey P` and `RingWord P × RingWord P`. -/
+@[expose] def pkePublicKeyEquiv (P : PKEParams) : PKEPublicKey P ≃ RingWord P × RingWord P where
+  toFun pk := (pk.h, pk.s)
+  invFun p := ⟨p.1, p.2⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+/-- Equivalence between `PKECoins P` and `RingWord P × RingWord P × RingWord P`. -/
+@[expose] def pkeCoinsEquiv (P : PKEParams) :
+    PKECoins P ≃ RingWord P × RingWord P × RingWord P where
+  toFun c := (c.r2, c.e, c.r1)
+  invFun
+    | (r2, e, r1) => ⟨r2, e, r1⟩
+  left_inv _ := rfl
+  right_inv
+    | (_, _, _) => rfl
+
+/-- Equivalence between `PKECiphertext P` and `RingWord P × Codeword P`. -/
+@[expose] def pkeCiphertextEquiv (P : PKEParams) : PKECiphertext P ≃ RingWord P × Codeword P where
+  toFun ct := (ct.u, ct.v)
+  invFun p := ⟨p.1, p.2⟩
+  left_inv _ := rfl
+  right_inv _ := rfl
+
+namespace FiniteInstances
+
+/-- Scoped `Fintype` instance for `PKEPublicKey P` via `pkePublicKeyEquiv`. -/
+scoped instance (P : PKEParams) : Fintype (PKEPublicKey P) :=
+  Fintype.ofEquiv _ (pkePublicKeyEquiv P).symm
+
+/-- Scoped `Fintype` instance for `PKECoins P` via `pkeCoinsEquiv`. -/
+scoped instance (P : PKEParams) : Fintype (PKECoins P) :=
+  Fintype.ofEquiv _ (pkeCoinsEquiv P).symm
+
+/-- Scoped `Fintype` instance for `PKECiphertext P` via `pkeCiphertextEquiv`. -/
+scoped instance (P : PKEParams) : Fintype (PKECiphertext P) :=
+  Fintype.ofEquiv _ (pkeCiphertextEquiv P).symm
+
+end FiniteInstances
+
 /-- Remove the last `ℓ` coordinates of a ring word, retaining the prefix of length `n - ℓ`. -/
 @[expose] def truncate (P : PKEParams) (x : RingWord P) : Codeword P :=
   x ∘ Fin.castLEEmb (show P.codeLen ≤ P.n by

@@ -11,6 +11,7 @@ import CslibFrontier.Crypto.Computational.Falcon.VerificationFrontend
 import CslibFrontier.Crypto.Computational.Falcon.BerExp
 import CslibFrontier.Crypto.Computational.Falcon.BerExpLazy
 import CslibFrontier.Crypto.Computational.Falcon.Concrete
+import CslibFrontier.Crypto.Computational.Falcon.NTRUTrapdoorQROM
 
 meta import CslibFrontier.Crypto.Computational.Falcon.BerExpLazy
 
@@ -425,5 +426,253 @@ example (setupZ : (κ : ℕ) → PMF (Polynomial normBallBreakParams)) :
       (by norm_num)⟩
 
 end CslibFrontierTests.Crypto.FalconConcrete
+
+namespace CslibFrontierTests.Crypto.FalconNTRUTrapdoorQROM
+
+open Cslib Cslib.Crypto Cslib.Crypto.Falcon Cslib.Crypto.QROM Cslib.Quantum
+open scoped ENNReal NNReal
+
+private abbrev falconNonTrivParams : VerificationParams where
+  n := 4
+  q := 7
+  squaredNormBound := 20
+  q_pos := by decide
+
+private def falcon7Pair (u : ZMod 7 × Bool) : ℤ × ℤ :=
+  match u.1.val, u.2 with
+  | 0, false => (0, 0)
+  | 0, true => (1, -1)
+  | 1, false => (1, 0)
+  | 1, true => (0, 1)
+  | 2, false => (1, 1)
+  | 2, true => (2, 0)
+  | 3, false => (2, 1)
+  | 3, true => (1, 2)
+  | 4, false => (-2, -1)
+  | 4, true => (-1, -2)
+  | 5, false => (-1, -1)
+  | 5, true => (-2, 0)
+  | _, false => (-1, 0)
+  | _, true => (0, -1)
+
+private theorem falcon7Pair_norm (u : ZMod 7 × Bool) :
+    (falcon7Pair u).1.natAbs ^ 2 + (falcon7Pair u).2.natAbs ^ 2 ≤ 5 := by
+  rcases u with ⟨x, b⟩
+  fin_cases x <;> cases b <;> decide
+
+private theorem falcon7Pair_sum (u : ZMod 7 × Bool) :
+    ((falcon7Pair u).1 : ZMod 7) + ((falcon7Pair u).2 : ZMod 7) = u.1 := by
+  rcases u with ⟨x, b⟩
+  fin_cases x <;> cases b <;> decide
+
+private theorem falcon7Pair_snd_ne (x : ZMod 7) :
+    (falcon7Pair (x, false)).2 ≠ (falcon7Pair (x, true)).2 := by
+  fin_cases x <;> decide
+
+private def falconNonTrivPair (u : Fin 4 → ZMod 7 × Bool) :
+    IntegerPolynomial falconNonTrivParams × IntegerPolynomial falconNonTrivParams :=
+  (fun i => (falcon7Pair (u i)).1, fun i => (falcon7Pair (u i)).2)
+
+private theorem falconNonTrivPair_short (u : Fin 4 → ZMod 7 × Bool) :
+    pairSquaredNorm falconNonTrivParams (falconNonTrivPair u).1 (falconNonTrivPair u).2 ≤
+      falconNonTrivParams.squaredNormBound := by
+  unfold pairSquaredNorm falconNonTrivPair
+  rw [← Finset.sum_add_distrib]
+  calc ∑ i : Fin 4, ((falcon7Pair (u i)).1.natAbs ^ 2 + (falcon7Pair (u i)).2.natAbs ^ 2)
+      ≤ ∑ _i : Fin 4, 5 := Finset.sum_le_sum fun i _ => falcon7Pair_norm (u i)
+    _ = 20 := by decide
+
+private theorem falconNonTrivPair_syndrome (u : Fin 4 → ZMod 7 × Bool) :
+    falconSyndrome falconNonTrivParams 1 (falconNonTrivPair u) =
+      Negacyclic.ofCoeffs (fun i => (u i).1) := by
+  rw [falconSyndrome, mul_one]
+  ext i
+  simp only [reduce, falconNonTrivPair, Negacyclic.coeffs_add, Pi.add_apply]
+  exact falcon7Pair_sum (u i)
+
+private theorem card_falconNonTriv_poly :
+    Fintype.card (Polynomial falconNonTrivParams) = 7 ^ 4 := by
+  rw [Fintype.card_congr Negacyclic.coeffsEquiv]
+  change Fintype.card (Fin 4 → ZMod 7) = 7 ^ 4
+  simp
+
+private theorem falconNonTrivPair_syndrome_uniform :
+    (Cslib.Probability.PMF.uniformOfFintype (Fin 4 → ZMod 7 × Bool)).map
+        (falconSyndrome falconNonTrivParams 1 ∘ falconNonTrivPair) =
+      Cslib.Probability.PMF.uniformOfFintype (Polynomial falconNonTrivParams) := by
+  classical
+  ext c
+  rw [PMF.map_apply, tsum_fintype]
+  simp_rw [Function.comp_apply, falconNonTrivPair_syndrome,
+    Cslib.Probability.PMF.uniformOfFintype_apply]
+  have hbij :
+      (Finset.univ.filter fun u : Fin 4 → ZMod 7 × Bool =>
+        c = Negacyclic.ofCoeffs (fun i => (u i).1)).card =
+        (Finset.univ : Finset (Fin 4 → Bool)).card :=
+    Finset.card_bij (fun u _ i => (u i).2) (fun _ _ => Finset.mem_univ _)
+      (fun u₁ h₁ u₂ h₂ heq => funext fun i => by
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at h₁ h₂
+        exact Prod.ext
+          ((congrFun (congrArg Negacyclic.coeffs h₁) i).symm.trans
+            (congrFun (congrArg Negacyclic.coeffs h₂) i))
+          (congrFun heq i))
+      (fun b _ => ⟨fun i => (c.coeffs i, b i), by
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and], rfl⟩)
+  have h1 : Fintype.card (Fin 4 → ZMod 7 × Bool) = 16 * 7 ^ 4 := by simp [Fintype.card_prod]
+  rw [← Finset.sum_filter, Finset.sum_const, hbij, Finset.card_univ, Fintype.card_fun,
+    Fintype.card_bool, Fintype.card_fin, nsmul_eq_mul, h1, card_falconNonTriv_poly,
+    Nat.cast_mul, ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)),
+    show (2 ^ 4 : ℕ) = 16 by decide, ← mul_assoc,
+    ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul]
+
+private theorem falconNonTrivPair_coll (c : Polynomial falconNonTrivParams)
+    (z : IntegerPolynomial falconNonTrivParams) :
+    (∑ u : Fin 4 → ZMod 7 × Bool,
+        if falconSyndrome falconNonTrivParams 1 (falconNonTrivPair u) = c ∧
+            (falconNonTrivPair u).2 = z
+        then ((Cslib.Probability.PMF.uniformOfFintype (Fin 4 → ZMod 7 × Bool)) u).toReal
+        else 0) ≤
+      (1 / 16 : ℝ) *
+        (((Cslib.Probability.PMF.uniformOfFintype (Fin 4 → ZMod 7 × Bool)).map
+          (falconSyndrome falconNonTrivParams 1 ∘ falconNonTrivPair)) c).toReal := by
+  rw [falconNonTrivPair_syndrome_uniform]
+  have hcard2 : Fintype.card (Fin 4 → ZMod 7 × Bool) = 16 * 7 ^ 4 := by simp [Fintype.card_prod]
+  simp only [Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
+    ENNReal.toReal_natCast, card_falconNonTriv_poly, hcard2]
+  have hsub :
+      (Finset.univ.filter fun u : Fin 4 → ZMod 7 × Bool =>
+        falconSyndrome falconNonTrivParams 1 (falconNonTrivPair u) = c ∧
+          (falconNonTrivPair u).2 = z).card ≤ 1 := by
+    rw [Finset.card_le_one]
+    intro u₁ h₁ u₂ h₂
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, falconNonTrivPair_syndrome] at h₁ h₂
+    funext i
+    have hx : (u₁ i).1 = (u₂ i).1 :=
+      congrFun (congrArg Negacyclic.coeffs (h₁.1.trans h₂.1.symm)) i
+    have hsnd : (falcon7Pair (u₁ i)).2 = (falcon7Pair (u₂ i)).2 :=
+      congrFun (h₁.2.trans h₂.2.symm) i
+    rcases h1eq : u₁ i with ⟨x₁, b₁⟩
+    rcases h2eq : u₂ i with ⟨x₂, b₂⟩
+    rw [h1eq, h2eq] at hx hsnd
+    dsimp only at hx
+    subst hx
+    cases b₁ <;> cases b₂
+    · rfl
+    · exact absurd hsnd (falcon7Pair_snd_ne x₁)
+    · exact absurd hsnd.symm (falcon7Pair_snd_ne x₁)
+    · rfl
+  rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
+  have hle : ((Finset.univ.filter fun u : Fin 4 → ZMod 7 × Bool =>
+      falconSyndrome falconNonTrivParams 1 (falconNonTrivPair u) = c ∧
+        (falconNonTrivPair u).2 = z).card : ℝ) ≤ (1 : ℝ) := by
+    simpa using (Nat.cast_le (α := ℝ)).mpr hsub
+  calc _ ≤ (1 : ℝ) * ((16 * 7 ^ 4 : ℕ) : ℝ)⁻¹ :=
+        mul_le_mul_of_nonneg_right hle (by positivity)
+    _ = 1 / 16 * ((7 ^ 4 : ℕ) : ℝ)⁻¹ := by norm_num
+
+private theorem falconNonTriv_not_isEll2_of_const100
+    (u : Fin 4 → ZMod 7 × Bool) (s₁ : IntegerPolynomial falconNonTrivParams) :
+    ¬ SIS.IsEll2Solution (falconVerificationMatrix falconNonTrivParams 1)
+        (2 * Real.sqrt falconNonTrivParams.squaredNormBound)
+        (falconPairVec falconNonTrivParams s₁
+          ((fun _ => (100 : ℤ)) - (falconNonTrivPair u).2)) := by
+  rintro ⟨_, hnorm, _⟩
+  have hsq : ‖(WithLp.toLp 2 fun k =>
+      ((falconPairVec falconNonTrivParams s₁
+        ((fun _ => (100 : ℤ)) - (falconNonTrivPair u).2) k : ℤ) : ℝ))‖ ^ 2 ≤ 80 := by
+    have h1 := pow_le_pow_left₀ (norm_nonneg _) hnorm 2
+    rw [mul_pow, Real.sq_sqrt (by norm_num)] at h1
+    norm_num [falconNonTrivParams] at h1
+    exact h1
+  rw [EuclideanSpace.norm_sq_eq] at hsq
+  have hterm := (Finset.single_le_sum (fun _ _ => sq_nonneg _)
+    (Finset.mem_univ (finProdFinEquiv
+      ((1 : Fin 2), (0 : Fin falconNonTrivParams.n))))).trans hsq
+  rw [WithLp.ofLp_toLp, falconPairVec, flattenPolyVec_apply] at hterm
+  simp only [Matrix.cons_val_one, Matrix.cons_val_zero, Pi.sub_apply, falconNonTrivPair,
+    Real.norm_eq_abs, sq_abs] at hterm
+  have hle5 := falcon7Pair_norm (u 0)
+  have hbound : (falcon7Pair (u 0)).2.natAbs ≤ 2 := by nlinarith
+  have hge98 : (98 : ℝ) ≤ ((100 - (falcon7Pair (u 0)).2 : ℤ) : ℝ) := by
+    exact_mod_cast (show (98 : ℤ) ≤ 100 - (falcon7Pair (u 0)).2 by omega)
+  nlinarith
+
+/-- Genuine `q = 1` `addStep` non-vacuity witness for `falcon_salted_qrom_forgery_to_ell2SIS_le`
+strictly outside the trivial-forgery regime (`squaredNormBound = 20 < 36 = 4 * (7 / 2)²`) with
+`Salt = Fin 64`: proves the inequality, `2 * 1 / √64 = 1 / 4 < 1`, and `RHS = 13 / 16 < 1`. -/
+example :
+    let msgs : Fin 1 ↪ Bool := ⟨fun _ => false, fun i j _ => Subsingleton.elim i j⟩
+    let A : (Fin 1 → Polynomial falconNonTrivParams) →
+        QuantumOracleAlg (Fin 64 × Bool) (Polynomial falconNonTrivParams) Unit :=
+      fun _ =>
+        { queries := 1
+          init := ket (((0 : Fin 64), true), (0 : Polynomial falconNonTrivParams), ())
+          unitary := fun _ => LinearIsometry.id }
+    let preLaw := Cslib.Probability.PMF.uniformOfFintype (Fin 4 → ZMod 7 × Bool)
+    let outZ : (Fin 64 × Bool) × Polynomial falconNonTrivParams × Unit →
+        IntegerPolynomial falconNonTrivParams := fun _ => fun _ => (100 : ℤ)
+    let rhs :=
+      2 * (1 : ℝ) / Real.sqrt (Fintype.card (Fin 64)) +
+        ((2 * 1 + 1 : ℕ) : ℝ) ^ 2 *
+          ((Game.advantage
+              (falconSaltedMrSisGame falconNonTrivParams 1 preLaw falconNonTrivPair addStep A
+                (fun _ => (norm_ket _).le) (fun p => p.1) outZ)
+              (PMF.pure false) : ℝ) +
+            (1 / 16 : ℝ) + 0)
+    falconNonTrivParams.squaredNormBound <
+        falconNonTrivParams.n * (falconNonTrivParams.q / 2) ^ 2 ∧
+      (Game.advantage
+        (falconSaltedQromForgeGame falconNonTrivParams 1 msgs addStep A
+          (fun _ => (norm_ket _).le) (fun p => p.1) outZ)
+        (PMF.pure false) : ℝ) ≤ rhs ∧
+      rhs = 13 / 16 ∧ rhs < 1 := by
+  intro msgs A preLaw outZ rhs
+  have hsyn : (1 / 2 : ℝ) * ∑ c : Polynomial falconNonTrivParams,
+      |((preLaw.map (falconSyndrome falconNonTrivParams 1 ∘ falconNonTrivPair)) c).toReal -
+        ((Cslib.Probability.PMF.uniformOfFintype (Polynomial falconNonTrivParams)) c).toReal| ≤
+      0 := by
+    rw [falconNonTrivPair_syndrome_uniform]
+    simp
+  have hle := falcon_salted_qrom_forgery_to_ell2SIS_le falconNonTrivParams 1 msgs preLaw
+    falconNonTrivPair (fun u _ => falconNonTrivPair_short u) hsyn falconNonTrivPair_coll
+    addStep A 1 (fun _ => le_rfl) (fun _ => (norm_ket _).le) (fun p => p.1) outZ
+  have hsis0 :
+      (Game.advantage
+        (falconSaltedMrSisGame falconNonTrivParams 1 preLaw falconNonTrivPair addStep A
+          (fun _ => (norm_ket _).le) (fun p => p.1) outZ)
+        (PMF.pure false) : ℝ) = 0 := by
+    have hprob0 (y : Fin 1 → Polynomial falconNonTrivParams)
+        (H : Fin 64 × Bool → Polynomial falconNonTrivParams) (u : Fin 4 → ZMod 7 × Bool) :
+        falconMrSisProbAt falconNonTrivParams 1 addStep (A y) (fun p => p.1) outZ H
+          (falconNonTrivPair u) = 0 := by
+      classical
+      unfold falconMrSisProbAt
+      refine Finset.sum_eq_zero fun x₀ _ => ?_
+      have hacc_empty : ∀ Θ, mrAcc (fun p => p.1) outZ
+          (fun _ c' z => decide (SIS.IsEll2Solution (falconVerificationMatrix falconNonTrivParams 1)
+            (2 * Real.sqrt falconNonTrivParams.squaredNormBound)
+            (falconPairVec falconNonTrivParams
+              (reconstructFirst falconNonTrivParams 1 c' z -
+                reconstructFirst falconNonTrivParams 1 c' (falconNonTrivPair u).2)
+              (z - (falconNonTrivPair u).2))))
+          x₀ Θ = ∅ := fun Θ => by
+        ext p
+        simp only [mrAcc, outZ, Finset.mem_filter, Finset.mem_univ, true_and, decide_eq_true_eq,
+          Finset.notMem_empty, iff_false, not_and]
+        exact fun _ => falconNonTriv_not_isEll2_of_const100 u _
+      rw [mrSimProb, hacc_empty]
+      simp [measureProb]
+    rw [Game.advantage_pure_false, Game.coe_succProbability]
+    simp only [falconSaltedMrSisGame, falconMrSisGame,
+      Cslib.Probability.PMF.bind_apply_toReal, Cslib.Probability.PMF.coin_apply_toReal,
+      ↓reduceIte, hprob0, mul_zero, Finset.sum_const_zero]
+  have hsqrt64 : Real.sqrt (64 : ℝ) = 8 := by
+    rw [show (64 : ℝ) = 8 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+  have hrhs : rhs = 13 / 16 := by
+    simp only [rhs, hsis0, Fintype.card_fin, Nat.cast_ofNat, hsqrt64]
+    norm_num
+  exact ⟨by decide, by simpa [rhs] using hle, hrhs, by linarith⟩
+
+end CslibFrontierTests.Crypto.FalconNTRUTrapdoorQROM
 
 end

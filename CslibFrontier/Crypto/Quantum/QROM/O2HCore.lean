@@ -60,8 +60,10 @@ firsthand PDF inspection.
   `Cslib.Crypto.QROM.o2h_semiclassical_norm`, `Cslib.Crypto.QROM.o2h_semiclassical_prob`,
   `Cslib.Crypto.QROM.o2h_semiclassical_sqrt`: deterministic semi-classical O2H bounds.
 * `Cslib.Crypto.QROM.o2h_semiclassical_standard`,
-  `Cslib.Crypto.QROM.o2h_semiclassical_standard_sqrt`: general probabilistic semi-classical O2H
-  ([AHU2019]) in linear and outer-square-root forms.
+  `Cslib.Crypto.QROM.o2h_semiclassical_standard_sqrt`,
+  `Cslib.Crypto.QROM.norm_sq_runAt_sub_runPunctured_add_sum`,
+  `Cslib.Crypto.QROM.semiClassicalFindProb_le_four_mul_extractProb`: general probabilistic
+  semi-classical O2H ([AHU2019]) and Pythagorean comparison to unpunctured extraction.
 
 ## References
 
@@ -605,6 +607,78 @@ theorem o2h_semiclassical_standard_sqrt [Fintype Ω]
   congr 2
   rw [mul_sum]
   refine sum_congr rfl fun ω _ => by ring
+
+/-- Coordinatewise orthogonality between `setQueryProj S u` and `complQueryProj S v`. -/
+private theorem norm_sq_setQueryProj_add_complQueryProj_pair
+    (S : Finset ι) (u v : ValueState ι V W) :
+    ‖setQueryProj S u + complQueryProj S v‖ ^ 2 =
+      ‖setQueryProj S u‖ ^ 2 + ‖complQueryProj S v‖ ^ 2 := by
+  simp only [EuclideanSpace.norm_sq_eq, ← sum_add_distrib]
+  refine sum_congr rfl fun p _ => ?_
+  by_cases hp : p.1 ∈ S <;> simp [setQueryProj_apply, complQueryProj_apply, hp]
+
+/-- Exact Pythagorean telescoping identity for the punctured-vs-unpunctured state difference
+`Δ_t = A.runAt step H t - runPunctured step A H S t`. -/
+theorem norm_sq_runAt_sub_runPunctured_add_sum
+    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (A : QuantumOracleAlg ι V W) (H : ι → α) (S : Finset ι) (t : ℕ) :
+    ‖A.runAt step H t - runPunctured step A H S t‖ ^ 2 +
+      ∑ k ∈ range t, ‖setQueryProj S (A.runAt step H k - runPunctured step A H S k)‖ ^ 2 =
+      ∑ k ∈ range t, ‖setQueryProj S (A.runAt step H k)‖ ^ 2 := by
+  induction t with
+  | zero => simp [QuantumOracleAlg.runAt, runValue, runPunctured]
+  | succ t ih =>
+    set ψ := A.runAt step H t
+    set φ := runPunctured step A H S t
+    have hsplit : ψ - complQueryProj S φ = setQueryProj S ψ + complQueryProj S (ψ - φ) := by
+      rw [map_sub, ← add_sub_assoc, setQueryProj_add_complQueryProj]
+    have hstep :
+        ‖A.runAt step H (t + 1) - runPunctured step A H S (t + 1)‖ ^ 2 =
+          ‖setQueryProj S ψ‖ ^ 2 + ‖complQueryProj S (ψ - φ)‖ ^ 2 := by
+      change ‖A.unitary (t + 1) (valueOracle step H ψ) -
+          A.unitary (t + 1) (valueOracle step H (complQueryProj S φ))‖ ^ 2 = _
+      rw [← map_sub, LinearIsometry.norm_map, ← map_sub, LinearIsometryEquiv.norm_map, hsplit,
+        norm_sq_setQueryProj_add_complQueryProj_pair]
+    have hpyth := norm_sq_setQueryProj_add_complQueryProj S (ψ - φ)
+    rw [sum_range_succ, sum_range_succ]
+    linarith
+
+/-- **Exact Pythagorean bound relating semi-classical detection to unpunctured extraction**:
+`semiClassicalFindProb step A H S ≤ 4 * A.queries * extractProb step A H S`. -/
+theorem semiClassicalFindProb_le_four_mul_extractProb
+    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (A : QuantumOracleAlg ι V W) (H : ι → α) (S : Finset ι) :
+    semiClassicalFindProb step A H S ≤
+      4 * (A.queries : ℝ) * extractProb step A H S := by
+  by_cases hq : A.queries = 0
+  · simp [semiClassicalFindProb, extractProb, hq]
+  · have hqne : (A.queries : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hq
+    have htele := norm_sq_runAt_sub_runPunctured_add_sum step A H S A.queries
+    have hterm (k : ℕ) :
+        ‖setQueryProj S (runPunctured step A H S k)‖ ^ 2 ≤
+          2 * ‖setQueryProj S (A.runAt step H k)‖ ^ 2 +
+            2 * ‖setQueryProj S (A.runAt step H k - runPunctured step A H S k)‖ ^ 2 := by
+      have heq : setQueryProj S (runPunctured step A H S k) =
+          setQueryProj S (A.runAt step H k) -
+            setQueryProj S (A.runAt step H k - runPunctured step A H S k) := by
+        rw [map_sub, sub_sub_cancel]
+      have htri : ‖setQueryProj S (runPunctured step A H S k)‖ ≤
+          ‖setQueryProj S (A.runAt step H k)‖ +
+            ‖setQueryProj S (A.runAt step H k - runPunctured step A H S k)‖ :=
+        heq ▸ norm_sub_le _ _
+      nlinarith [sq_nonneg (‖setQueryProj S (A.runAt step H k)‖ -
+        ‖setQueryProj S (A.runAt step H k - runPunctured step A H S k)‖),
+        norm_nonneg (setQueryProj S (runPunctured step A H S k))]
+    have hsum :
+        semiClassicalFindProb step A H S ≤
+          4 * ∑ k ∈ range A.queries, ‖setQueryProj S (A.runAt step H k)‖ ^ 2 := by
+      have h1 := sum_le_sum fun k (_ : k ∈ range A.queries) => hterm k
+      rw [sum_add_distrib, ← mul_sum, ← mul_sum] at h1
+      change ∑ k ∈ range A.queries, ‖setQueryProj S (runPunctured step A H S k)‖ ^ 2 ≤ _
+      linarith [sq_nonneg ‖A.runAt step H A.queries - runPunctured step A H S A.queries‖]
+    refine hsum.trans_eq ?_
+    simp only [extractProb, hq, ↓reduceIte]
+    rw [mul_assoc 4, ← mul_assoc (A.queries : ℝ), mul_inv_cancel₀ hqne, one_mul]
 
 end SemiClassicalO2H
 

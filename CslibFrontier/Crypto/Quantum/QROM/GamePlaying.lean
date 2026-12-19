@@ -273,6 +273,16 @@ noncomputable abbrev fixedOracleGame {ι V W α : Type*} [Fintype ι] [Fintype V
     (H : ι → α) (acc : Finset (ι × V × W)) : Game :=
   stateQromGame (A.run step H) ((A.norm_run step H).le.trans hinit) acc
 
+/-- A `0`-query quantum oracle algorithm yields the same `fixedOracleGame` on any oracle table. -/
+theorem fixedOracleGame_eq_of_queries_zero {ι V W α : Type*} [Fintype ι] [Fintype V] [Fintype W]
+    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ ≤ 1) (hq : A.queries = 0)
+    (G H : ι → α) (acc : Finset (ι × V × W)) :
+    fixedOracleGame step A hinit G acc = fixedOracleGame step A hinit H acc := by
+  refine game_ext_of_coe_succProbability ?_
+  simp only [stateQromGame, coe_succProbability_coinGame, QuantumOracleAlg.run,
+    QuantumOracleAlg.runAt, hq, runValue]
+
 /-- Joint-distribution QROM game: sample `ω ← μ`, run `A (z ω)` against oracle `H ω`, and test
 acceptance in `acc (z ω)`. -/
 noncomputable def jointQromGame {Ω Z ι V W α : Type*}
@@ -299,6 +309,19 @@ theorem succProbability_jointQromGame {Ω Z ι V W α : Type*}
       Real.toNNReal
         (∑ ω : Ω, (μ ω).toReal * measureProb ((A (z ω)).run step (H ω)) (acc (z ω))) :=
   succProbability_coinGame ..
+
+/-- Binding `fixedOracleGame` over a finite distribution `μ` equals `jointQromGame`. -/
+theorem bind_fixedOracleGame_eq_jointQromGame {Ω Z ι V W α : Type*}
+    [Fintype Ω] [Fintype ι] [Fintype V] [Fintype W]
+    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (μ : PMF Ω) (H : Ω → ι → α) (z : Ω → Z)
+    (A : Z → QuantumOracleAlg ι V W) (acc : Z → Finset (ι × V × W))
+    (hinit : ∀ ω, ‖(A (z ω)).init‖ ≤ 1) :
+    (μ.bind fun ω => fixedOracleGame step (A (z ω)) (hinit ω) (H ω) (acc (z ω))) =
+      jointQromGame step μ H z A acc (fun ω _ => hinit ω) := by
+  refine game_ext_of_coe_succProbability ?_
+  rw [Game.coe_succProbability, Cslib.Probability.PMF.bind_apply_toReal]
+  simp only [jointQromGame, stateQromGame, coe_succProbability_coinGame, ← Game.coe_succProbability]
 
 /-- **Exact joint-distribution hop**: oracles agreeing on `μ.support` define the same `Game`. -/
 theorem jointQromGame_eq_of_support {Ω Z ι V W α : Type*}

@@ -284,26 +284,31 @@ theorem o2h_salted_embedded_hiding
   refine hbound.trans_eq ?_
   rw [Real.sqrt_inv, div_eq_mul_inv]
 
-private noncomputable def reprogSaltedOracle {τ : ℕ} {ι₀ : Type*}
+/-- Reprogram oracle `H` at the `τ` embedded salted inputs `emb (j, s j)` to values `y j`. -/
+@[expose] noncomputable def reprogSaltedOracle {τ : ℕ} {ι₀ : Type*}
     (emb : Fin τ × ι₀ ↪ ι) (s : Fin τ → ι₀) (H : ι → α) (y : Fin τ → α) : ι → α :=
   Function.extend (fun j : Fin τ => emb (j, s j)) y H
 
 omit [Fintype ι] [DecidableEq ι] in
-private theorem reprogSaltedOracle_at {τ : ℕ} {ι₀ : Type*}
+/-- Evaluating `reprogSaltedOracle` at the `j`-th embedded salted input returns `y j`. -/
+theorem reprogSaltedOracle_at {τ : ℕ} {ι₀ : Type*}
     (emb : Fin τ × ι₀ ↪ ι) (s : Fin τ → ι₀) (H : ι → α) (y : Fin τ → α) (j : Fin τ) :
     reprogSaltedOracle emb s H y (emb (j, s j)) = y j :=
   Function.Injective.extend_apply
     (fun _ _ h => congrArg Prod.fst (emb.injective h)) y H j
 
 omit [Fintype ι] [DecidableEq ι] in
-private theorem reprogSaltedOracle_of_ne {τ : ℕ} {ι₀ : Type*}
+/-- Outside the `τ` embedded salted inputs, `reprogSaltedOracle` agrees with `H`. -/
+theorem reprogSaltedOracle_of_ne {τ : ℕ} {ι₀ : Type*}
     (emb : Fin τ × ι₀ ↪ ι) (s : Fin τ → ι₀) (H : ι → α) (y : Fin τ → α) {i : ι}
     (hne : ∀ j : Fin τ, emb (j, s j) ≠ i) :
     reprogSaltedOracle emb s H y i = H i :=
   Function.extend_apply' y H i (fun ⟨j, hj⟩ => hne j hj)
 
 omit [Fintype ι] [DecidableEq ι] in
-private theorem reprogSalted_involutive {τ : ℕ} {ι₀ : Type*}
+/-- Simultaneous salted reprogramming and reading back the original `τ` values is an involution on
+`(ι → α) × (Fin τ → α)`. -/
+theorem reprogSalted_involutive {τ : ℕ} {ι₀ : Type*}
     (emb : Fin τ × ι₀ ↪ ι) (s : Fin τ → ι₀) :
     Function.Involutive
       (fun p : (ι → α) × (Fin τ → α) =>
