@@ -7,11 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.Probability.Gaussian.Measure
 public import CslibFrontier.Foundations.Probability.Gaussian.Smoothing
 public import CslibFrontier.Foundations.MeasureTheory.Group.QuotientDensity
 
 public import Mathlib.MeasureTheory.Measure.TotalVariation.Basic
+
+import CslibFrontier.Foundations.Probability.Gaussian.Measure
 
 /-!
 # Adding a continuous Gaussian to a coset discrete Gaussian
@@ -58,7 +59,8 @@ variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 variable [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
 
 omit [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E] in
-private theorem gaussianWeight_mul_complete_square (r s t : ℝ)
+/-- Completing the square for the product of two Gaussian weights. -/
+theorem _root_.Cslib.ForMathlib.ZLattice.gaussianWeight_mul_complete_square (r s t : ℝ)
     (hr : 0 < r) (hs : 0 < s) (ht : 0 < t) (ht2 : t ^ 2 = r ^ 2 + s ^ 2) (x y : E) :
     gaussianWeight r y * gaussianWeight s (x - y) =
       gaussianWeight t x * gaussianWeight (r * s / t) (y - (r / t) ^ 2 • x) := by
@@ -97,7 +99,8 @@ private theorem lintegral_gaussianWeight_discreteGaussian (r s t : ℝ)
     discreteGaussian_apply, ← ENNReal.ofReal_div_of_pos hmass,
     ← ENNReal.ofReal_mul (div_nonneg (gaussianWeight_pos _ _).le hp.le)]
   congr 1
-  have hsq := gaussianWeight_mul_complete_square r s t hr hs ht ht2 x ((z : E) + u)
+  have hsq :=
+    Cslib.ForMathlib.ZLattice.gaussianWeight_mul_complete_square r s t hr hs ht ht2 x ((z : E) + u)
   have hsub1 : (z : E) + u - (r / t) ^ 2 • x = (z : E) - ((r / t) ^ 2 • x - u) := by abel
   have hsub2 : -((z : E) + u) + x = x - ((z : E) + u) := by abel
   rw [hsub1] at hsq

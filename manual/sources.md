@@ -2466,6 +2466,15 @@ Gabriel Bracha and Sam Toueg.
 *Journal of the ACM* 32(4), 824–840, 1985. https://doi.org/10.1145/4221.214134 . Bibliographic metadata checked via secondary indexes on 2026-11-21 UTC; the full journal text was not inspected, so no numbered section or theorem locator is asserted.
 Cited by [AsyncByzantine/Basic.lean](../CslibFrontier/Computability/Distributed/AsyncByzantine/Basic.lean), [AsyncByzantine/Impossibility.lean](../CslibFrontier/Computability/Distributed/AsyncByzantine/Impossibility.lean) and [AsyncByzantine/Bracha.lean](../CslibFrontier/Computability/Distributed/AsyncByzantine/Bracha.lean) for the asynchronous authenticated Byzantine message-passing model and the `n > 3t` resilience threshold.
 
+<a id="brakerskilangloispeikertregevstehle2013"></a>
+## brakerskilangloispeikertregevstehle2013
+
+Zvika Brakerski, Adeline Langlois, Chris Peikert, Oded Regev, and Damien Stehlé.
+"Classical Hardness of Learning with Errors."
+*Proceedings of the 45th Annual ACM Symposium on Theory of Computing (STOC 2013)*, 575–584, ACM, 2013 (bibliography key `BrakerskiLangloisPeikertRegevStehle2013`). https://doi.org/10.1145/2488608.2488680 ; locators follow arXiv:1306.0281v1 (23 pp., SHA-256 `1d2b27f2969f59610257cb2498a73a66b2a8ee142780ac6200a45ca9f86dbf9d`, https://arxiv.org/abs/1306.0281).
+Checked firsthand against the arXiv:1306.0281v1 PDF on 2026-12-18 UTC: Section 2.2 Definition 2.4 (smoothing parameter, p. 6), Lemma 2.5 (smoothing parameter upper bound attributed to [gentrypeikertvaikuntanathan2008](#gentrypeikertvaikuntanathan2008) Lemma 3.1, p. 7), and Lemma 2.10 (continuous-plus-discrete Gaussian coupling attributed to Peikert 2010 Theorem 3.1, p. 7); and Section 2.3 Definition 2.11 (decision LWE, p. 7), Lemma 2.12 (composite-modulus LWE normal form, pp. 7–8), and Claim 2.13 (greedy invertible `n × n` submatrix extraction modulo `q ≥ 25`, pp. 8–9, including the Euler totient bound `ϕ(q)/q ≥ (4 ln ln q)^{-1}` cited to Bach–Shallit Theorem 8.8.7 and the `ζ(2)^{-1}` coprime-pair lower bound).
+Cited in [TotientPrimeFactors.lean](../CslibFrontier/Foundations/NumberTheory/TotientPrimeFactors.lean), [PeikertCoupling.lean](../CslibFrontier/Foundations/Probability/Gaussian/PeikertCoupling.lean), [CompositeNormalForm/Submatrix.lean](../CslibFrontier/Crypto/Computational/LWE/CompositeNormalForm/Submatrix.lean), and [CompositeNormalForm.lean](../CslibFrontier/Crypto/Computational/LWE/CompositeNormalForm.lean) for the unconditional Euler totient lower bound (`ϕ(q)/q ≥ (4 ln ln q)^{-1}`), the Peikert coupling TV bound (`4 * ε` full-L1 / `2 * ε` half-L1, sharper by a factor of `4` than the paper's `16 * ε` / `8 * ε`), the greedy `ZMod q` invertible-submatrix extractor with `2 * exp (-1) ≤ 3 / 4` failure bound, and unregistered exact distributional and information-theoretic normal-form steps toward `#16720` (`(|advNormal| - 2 * ε) / 4 ≤ |advReduced|`).
+
 <a id="brandstadtdragannicolai97"></a>
 ## brandstadtdragannicolai97
 

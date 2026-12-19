@@ -8,6 +8,7 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/MeasureTheory/Measure/Prod.lean`)
 
 public import CslibFrontier.Init
+public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.MeasureTheory.Measure.GiryMonad
 public import Mathlib.MeasureTheory.Measure.Prod
 
@@ -21,6 +22,8 @@ public import Mathlib.MeasureTheory.Measure.Prod
 * `MeasureTheory.Measure.map_prod_eq_bind`: rewrite `(μ.prod ν).map f` as a Giry bind over `μ`.
 * `MeasureTheory.Measure.map_prod_eq_of_ae`: a pushforward of `μ.prod ν` equals `τ` whenever
   almost every fiber pushforward along `ν` equals `τ`.
+* `Cslib.ForMathlib.MeasureTheory.map_proj_injective_pi`: projecting a product probability measure
+  along an injective index map `idx : Fin n → Fin m₀` recovers the `Fin n`-indexed product.
 -/
 
 public section
@@ -67,3 +70,39 @@ theorem map_prod_eq_of_ae (μ : Measure α) [SFinite μ] (ν : Measure β) [IsPr
   rw [Measure.bind_congr_right h, Measure.bind_const, measure_univ, one_smul]
 
 end MeasureTheory.Measure
+
+open MeasureTheory
+
+namespace Cslib.ForMathlib.MeasureTheory
+
+/-- Projecting an `m₀`-fold product probability measure along an injective index map
+`idx : Fin n → Fin m₀` produces the `n`-fold product measure. -/
+theorem map_proj_injective_pi {m₀ n : ℕ} {β : Type*} [MeasurableSpace β]
+    (ν : Measure β) [IsProbabilityMeasure ν]
+    {idx : Fin n → Fin m₀} (hidx : Function.Injective idx) :
+    (Measure.pi fun _ : Fin m₀ ↦ ν).map (fun f : Fin m₀ → β ↦ fun i : Fin n ↦ f (idx i)) =
+      Measure.pi fun _ : Fin n ↦ ν := by
+  classical
+  symm
+  refine Measure.pi_eq fun s hs ↦ ?_
+  rw [Measure.map_apply (measurable_pi_iff.mpr fun i ↦ measurable_pi_apply (idx i))
+    (MeasurableSet.univ_pi hs)]
+  let t : Fin m₀ → Set β := Function.extend idx s fun _ ↦ Set.univ
+  have hpre : (fun f : Fin m₀ → β ↦ fun i : Fin n ↦ f (idx i)) ⁻¹' Set.univ.pi s =
+      Set.univ.pi t := by
+    ext f
+    simp only [Set.mem_preimage, Set.mem_pi, Set.mem_univ, forall_true_left, t]
+    refine ⟨fun hf k ↦ ?_, fun hf i ↦ by simpa [hidx.extend_apply] using hf (idx i)⟩
+    by_cases hk : ∃ i, idx i = k
+    · obtain ⟨i, rfl⟩ := hk
+      simpa [hidx.extend_apply] using hf i
+    · simp [Function.extend_apply' _ _ _ hk]
+  rw [hpre, Measure.pi_pi,
+    ← Finset.prod_subset (Finset.subset_univ (Finset.univ.image idx)) fun k _ hk ↦ ?_,
+    Finset.prod_image fun _ _ _ _ h ↦ hidx h]
+  · exact Finset.prod_congr rfl fun i _ ↦ by simp [t, hidx.extend_apply]
+  · have hnot : ¬ ∃ i, idx i = k := fun ⟨i, hi⟩ ↦
+      hk (Finset.mem_image.mpr ⟨i, Finset.mem_univ _, hi⟩)
+    simp [t, Function.extend_apply' _ _ _ hnot]
+
+end Cslib.ForMathlib.MeasureTheory
