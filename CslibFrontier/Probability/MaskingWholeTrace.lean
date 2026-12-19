@@ -227,7 +227,7 @@ private theorem integral_mixDensity_mul_div (p : W → ℝ) (q : W' → ℝ) (L 
 
 /-- The weighted mean square distance to a point is the square distance to the mean plus the
 weighted variance. -/
-private theorem sum_mul_sq_sub {p : W → ℝ} (hp1 : ∑ w, p w = 1) (a : W → ℝ) (x : ℝ) :
+theorem sum_mul_sq_sub {p : W → ℝ} (hp1 : ∑ w, p w = 1) (a : W → ℝ) (x : ℝ) :
     ∑ w, p w * (x - a w) ^ 2 =
       (x - ∑ w, p w * a w) ^ 2 + ∑ w, p w * (a w - ∑ w', p w' * a w') ^ 2 := by
   set m := ∑ w, p w * a w

@@ -29,6 +29,7 @@ and the variances added (`Cslib.Probability.map_add_prod_pi_gaussianReal`).
 
 * `Cslib.Probability.pi_gaussianReal_eq_withDensity`, `Cslib.Probability.integral_gaussProd`,
   `Cslib.Probability.gaussProd_eq`, `Cslib.Probability.gaussProd_mul_div`,
+  `Cslib.Probability.integral_gaussProd_mul_div`, `Cslib.Probability.integral_sq_sub_div_gaussProd`,
   `Cslib.Probability.map_add_prod_pi_gaussianReal`.
 -/
 
@@ -101,6 +102,34 @@ theorem integral_gaussProd (c : ι → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
     ∫ x, gaussProd c v x = 1 := by
   simp only [gaussProd, integral_fintype_prod_volume_eq_prod,
     integral_gaussianPDFReal_eq_one _ hv, Finset.prod_const_one]
+
+/-- `∫ φ_a φ_b / φ_c = exp (⟨a - c, b - c⟩ / w)` for Gaussian vector densities of variance `w`
+(`gaussProd_mul_div`, then `integral_gaussProd`). -/
+theorem integral_gaussProd_mul_div (a b c : ι → ℝ) {w : ℝ≥0} (hw : w ≠ 0) :
+    ∫ y, gaussProd a w y * gaussProd b w y / gaussProd c w y =
+      Real.exp ((∑ k, (a k - c k) * (b k - c k)) / w) := by
+  simp only [gaussProd_mul_div a b c hw, integral_const_mul, integral_gaussProd _ hw, mul_one]
+
+/-- **The χ² divergence of two Gaussian vectors** of variance `w`: `(φ_a - φ_c)² / φ_c` is
+integrable, with integral `exp (‖a - c‖² / w) - 1`. -/
+theorem integral_sq_sub_div_gaussProd (a c : ι → ℝ) {w : ℝ≥0} (hw : w ≠ 0) :
+    Integrable (fun y => (gaussProd a w y - gaussProd c w y) ^ 2 / gaussProd c w y) ∧
+      ∫ y, (gaussProd a w y - gaussProd c w y) ^ 2 / gaussProd c w y =
+        Real.exp ((∑ k, (a k - c k) ^ 2) / w) - 1 := by
+  have e (y : ι → ℝ) : (gaussProd a w y - gaussProd c w y) ^ 2 / gaussProd c w y =
+      gaussProd a w y * gaussProd a w y / gaussProd c w y - 2 * gaussProd a w y +
+        gaussProd c w y := by
+    field_simp [(gaussProd_pos c hw y).ne']; ring
+  have h1 : Integrable fun y => gaussProd a w y * gaussProd a w y / gaussProd c w y := by
+    simp only [gaussProd_mul_div a a c hw]; exact (integrable_gaussProd _ _).const_mul _
+  have h2 : Integrable fun y => gaussProd a w y * gaussProd a w y / gaussProd c w y -
+      2 * gaussProd a w y := h1.sub ((integrable_gaussProd a w).const_mul 2)
+  simp only [e]
+  refine ⟨h2.add (integrable_gaussProd c w), ?_⟩
+  rw [integral_add h2 (integrable_gaussProd c w), integral_sub h1
+      ((integrable_gaussProd a w).const_mul 2), integral_const_mul,
+    integral_gaussProd_mul_div _ _ _ hw, integral_gaussProd _ hw, integral_gaussProd _ hw]
+  simp only [sq]; ring
 
 /-- A product of Gaussians has the product density `gaussProd`. -/
 theorem pi_gaussianReal_eq_withDensity (c : ι → ℝ) {v : ℝ≥0} (hv : v ≠ 0) :
