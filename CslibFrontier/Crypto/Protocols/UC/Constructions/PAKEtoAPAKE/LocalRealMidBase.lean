@@ -85,7 +85,7 @@ structure MidClientRec : Type where
   deriving DecidableEq
 
 /-- State shared by `G₀` (`midStep true`) and `G₁` (`midStep false`). -/
-structure MidState : Type where
+@[ext] structure MidState : Type where
   /-- Registered password files `(pw, { salt, rw })`. -/
   files : APAKEUserId → Option (List Bool × SimFileRec)
   /-- Adversary-queried RO entries (in cons order, matching `PAKEtoAPAKESimState.roCache`). -/
