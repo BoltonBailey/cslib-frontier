@@ -35,7 +35,7 @@ public section
 namespace Cslib.Complexity.Plesnik.Layout
 
 open Orthogonal
-open Graph.OrthogonalDrawing (sourceRoute sourceRoute_reverse_spec)
+open Graph.OrthogonalDrawing (sourceRoute sourceRoute_reverse_spec SharedRouteEndpoint)
 
 variable {n : ℕ}
 
@@ -147,10 +147,6 @@ private theorem ComplementTileSourceRoute.eastOfClauseWall {F : Formula n} {v : 
   | station positive =>
     exact eastOfClauseWall_of_bounds (complementStationRoute_valid F v positive true).2.2
 
-private abbrev ConnectorContact (t r : Route) (p : ℝ × ℝ) : Prop :=
-  ∃ q : Point, p = realPoint q ∧ (r.head? = some q ∨ r.getLast? = some q) ∧
-    (t.head? = some q ∨ t.getLast? = some q)
-
 private theorem capRoute_supporting_route (c : ℕ) (i : Fin ThreeOr.capGraph.edges.length) :
     ∃ r ∈ (placedClause c).routes,
       support (sourceRoute ThreeOr.capGraph (placedClause c) i.val).reverse = support r := by
@@ -162,8 +158,8 @@ private theorem capRoute_supporting_route (c : ℕ) (i : Fin ThreeOr.capGraph.ed
 private theorem clauseBridge_capRoute_contact (a c : ℕ) (i : Fin ThreeOr.capGraph.edges.length)
     {p : ℝ × ℝ} (hp : p ∈ support (clauseBridge a))
     (hq : p ∈ support (sourceRoute ThreeOr.capGraph (placedClause c) i.val).reverse) :
-    ConnectorContact (clauseBridge a)
-      (sourceRoute ThreeOr.capGraph (placedClause c) i.val).reverse p := by
+    SharedRouteEndpoint (sourceRoute ThreeOr.capGraph (placedClause c) i.val).reverse
+      (clauseBridge a) p := by
   obtain ⟨q, listed, trace⟩ := capRoute_supporting_route c i
   rcases clauseBridge_cap_contact listed hp (trace ▸ hq) with
     ⟨hc, eq⟩ | ⟨hc, eq⟩
@@ -176,7 +172,7 @@ private theorem clauseBridge_clauseSource_contact {F : Formula n} (a : Fin F.len
     (next : a.val + 1 < F.length) {c : Fin F.length} {u : Fin 24} {r : Route}
     (kind : ClauseSourceRoute F c u r) (distinct : r ≠ clauseBridge a.val)
     {p : ℝ × ℝ} (hp : p ∈ support (clauseBridge a.val)) (hq : p ∈ support r) :
-    ConnectorContact (clauseBridge a.val) r p := by
+    SharedRouteEndpoint r (clauseBridge a.val) p := by
   cases kind with
   | cap _ i _ => exact clauseBridge_capRoute_contact a.val c.val i hp hq
   | bridge _ =>
@@ -203,7 +199,7 @@ private theorem clauseBridge_columnSource_contact {F : Formula n} (a : ℕ)
     {u : Fin (Numbering.added (columnPatch F j i).instruction)} {r : Route}
     (kind : ColumnTileSourceRoute F j i u r)
     {p : ℝ × ℝ} (hp : p ∈ support (clauseBridge a)) (hq : p ∈ support r) :
-    ConnectorContact (clauseBridge a) r p := by
+    SharedRouteEndpoint r (clauseBridge a) p := by
   have tile := placedTile_fits F j i
   cases kind with
   | internal _ _ arc =>
@@ -232,8 +228,7 @@ theorem GridSourceRoute.clauseBridge_contact {F : Formula n} (a : Fin F.length)
     (next : a.val + 1 < F.length) {u : ℕ} {r : Route}
     (kind : GridSourceRoute F u r) (distinct : r ≠ clauseBridge a.val)
     {p : ℝ × ℝ} (hp : p ∈ support (clauseBridge a.val)) (hq : p ∈ support r) :
-    ∃ q : Point, p = realPoint q ∧ (r.head? = some q ∨ r.getLast? = some q) ∧
-      ((clauseBridge a.val).head? = some q ∨ (clauseBridge a.val).getLast? = some q) := by
+    SharedRouteEndpoint r (clauseBridge a.val) p := by
   cases kind with
   | clause _ _ route => exact clauseBridge_clauseSource_contact a next route distinct hp hq
   | relay _ _ route =>
@@ -353,8 +348,8 @@ private theorem clauseTurn_startD (a : ℕ) :
 private theorem clauseTurn_capRoute_contact (a c : ℕ) (i : Fin ThreeOr.capGraph.edges.length)
     {p : ℝ × ℝ} (hp : p ∈ support (clauseTurn a))
     (hq : p ∈ support (sourceRoute ThreeOr.capGraph (placedClause c) i.val).reverse) :
-    ConnectorContact (clauseTurn a)
-      (sourceRoute ThreeOr.capGraph (placedClause c) i.val).reverse p := by
+    SharedRouteEndpoint (sourceRoute ThreeOr.capGraph (placedClause c) i.val).reverse
+      (clauseTurn a) p := by
   obtain ⟨q, listed, trace⟩ := capRoute_supporting_route c i
   obtain ⟨hc, eq⟩ := clauseTurn_cap_contact listed hp (trace ▸ hq)
   subst c
@@ -366,7 +361,7 @@ private theorem clauseTurn_clauseSource_contact {F : Formula n} (a : Fin F.lengt
     (last : a.val + 1 = F.length) {c : Fin F.length} {u : Fin 24} {r : Route}
     (kind : ClauseSourceRoute F c u r) (distinct : r ≠ clauseTurn a.val)
     {p : ℝ × ℝ} (hp : p ∈ support (clauseTurn a.val)) (hq : p ∈ support r) :
-    ConnectorContact (clauseTurn a.val) r p := by
+    SharedRouteEndpoint r (clauseTurn a.val) p := by
   cases kind with
   | cap _ i _ => exact clauseTurn_capRoute_contact a.val c.val i hp hq
   | bridge next =>
@@ -406,7 +401,7 @@ private theorem clauseTurn_relaySource_contact {F : Formula n} (a : Fin F.length
     (last : a.val + 1 = F.length) {station : Fin (relayNames F).length} {exit : Bool} {r : Route}
     (kind : RelaySourceRoute F station exit r) {p : ℝ × ℝ}
     (hp : p ∈ support (clauseTurn a.val)) (hq : p ∈ support r) :
-    ConnectorContact (clauseTurn a.val) r p := by
+    SharedRouteEndpoint r (clauseTurn a.val) p := by
   cases kind with
   | columnArm j k east _ i lane port _ trace =>
     rw [trace] at hq
@@ -440,7 +435,7 @@ private theorem clauseTurn_columnSource_contact {F : Formula n} (a : Fin F.lengt
     {u : Fin (Numbering.added (columnPatch F j i).instruction)} {r : Route}
     (kind : ColumnTileSourceRoute F j i u r) {p : ℝ × ℝ}
     (hp : p ∈ support (clauseTurn a.val)) (hq : p ∈ support r) :
-    ConnectorContact (clauseTurn a.val) r p := by
+    SharedRouteEndpoint r (clauseTurn a.val) p := by
   have apart {x y : ℕ} (arc : (columnPatch F j i).Arc x y) :=
     clauseTurn_disjoint_columnArc F a last j i arc
   cases kind with
@@ -491,8 +486,7 @@ theorem GridSourceRoute.clauseTurn_contact {F : Formula n} (a : Fin F.length)
     (last : a.val + 1 = F.length) {u : ℕ} {r : Route}
     (kind : GridSourceRoute F u r) (distinct : r ≠ clauseTurn a.val)
     {p : ℝ × ℝ} (hp : p ∈ support (clauseTurn a.val)) (hq : p ∈ support r) :
-    ∃ q : Point, p = realPoint q ∧ (r.head? = some q ∨ r.getLast? = some q) ∧
-      ((clauseTurn a.val).head? = some q ∨ (clauseTurn a.val).getLast? = some q) := by
+    SharedRouteEndpoint r (clauseTurn a.val) p := by
   cases kind with
   | clause _ _ route => exact clauseTurn_clauseSource_contact a last route distinct hp hq
   | relay _ _ route => exact clauseTurn_relaySource_contact a last route hp hq
@@ -531,8 +525,8 @@ private theorem capRoute_capRoute_contact (a c : ℕ) (i j : Fin ThreeOr.capGrap
     (ne : a ≠ c ∨ i ≠ j) {p : ℝ × ℝ}
     (hp : p ∈ support (sourceRoute ThreeOr.capGraph (placedClause a) i.val).reverse)
     (hq : p ∈ support (sourceRoute ThreeOr.capGraph (placedClause c) j.val).reverse) :
-    ConnectorContact (sourceRoute ThreeOr.capGraph (placedClause a) i.val).reverse
-      (sourceRoute ThreeOr.capGraph (placedClause c) j.val).reverse p := by
+    SharedRouteEndpoint (sourceRoute ThreeOr.capGraph (placedClause c) j.val).reverse
+      (sourceRoute ThreeOr.capGraph (placedClause a) i.val).reverse p := by
   by_cases hc : a = c
   · subst c
     have apart : i.val ≠ j.val := fun same => ne.elim (fun h => h rfl) (fun h => h (Fin.ext same))
@@ -573,7 +567,7 @@ private theorem capRoute_clauseSource_contact {F : Formula n} (a : Fin F.length)
     (ne : r ≠ (sourceRoute ThreeOr.capGraph (placedClause a.val) i.val).reverse)
     {p : ℝ × ℝ} (hp : p ∈ support (sourceRoute ThreeOr.capGraph (placedClause a.val) i.val).reverse)
     (hq : p ∈ support r) :
-    ConnectorContact (sourceRoute ThreeOr.capGraph (placedClause a.val) i.val).reverse r p := by
+    SharedRouteEndpoint r (sourceRoute ThreeOr.capGraph (placedClause a.val) i.val).reverse p := by
   cases kind with
   | cap _ j _ =>
     have apart : a.val ≠ c.val ∨ i ≠ j := by
@@ -600,7 +594,7 @@ private theorem capRoute_columnSource_contact {F : Formula n} (a : Fin F.length)
     (kind : ColumnTileSourceRoute F j k u r) {p : ℝ × ℝ}
     (hp : p ∈ support (sourceRoute ThreeOr.capGraph (placedClause a.val) i.val).reverse)
     (hq : p ∈ support r) :
-    ConnectorContact (sourceRoute ThreeOr.capGraph (placedClause a.val) i.val).reverse r p := by
+    SharedRouteEndpoint r (sourceRoute ThreeOr.capGraph (placedClause a.val) i.val).reverse p := by
   have apart {x y : ℕ} (arc : (columnPatch F j k).Arc x y) :=
     capRoute_disjoint_east a.val i (arc.eastOfClauseWall (placedTile_fits F j k))
   cases kind with

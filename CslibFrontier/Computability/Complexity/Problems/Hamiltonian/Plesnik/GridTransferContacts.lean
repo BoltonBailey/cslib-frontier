@@ -24,7 +24,7 @@ public section
 namespace Cslib.Complexity.Plesnik.Layout
 
 open Orthogonal
-open Graph.OrthogonalDrawing (sourceRoute sourceRoute_reverse_spec)
+open Graph.OrthogonalDrawing (sourceRoute sourceRoute_reverse_spec SharedRouteEndpoint)
 
 variable {n : ℕ}
 
@@ -224,8 +224,7 @@ The transfer is used in layouts with at least one clause. -/
 theorem GridSourceRoute.relayToStations_contact {F : Formula n} (nonempty : F.isEmpty = false)
     {u : ℕ} {r : Route} (kind : GridSourceRoute F u r) (ne : r ≠ relayToStations F)
     {p : ℝ × ℝ} (hp : p ∈ support (relayToStations F)) (hq : p ∈ support r) :
-    ∃ a : Point, p = realPoint a ∧ (r.head? = some a ∨ r.getLast? = some a) ∧
-      ((relayToStations F).head? = some a ∨ (relayToStations F).getLast? = some a) := by
+    SharedRouteEndpoint r (relayToStations F) p := by
   have ⟨start, finish⟩ := relayToStations_endpoints F
   cases kind with
   | clause _ _ route =>
