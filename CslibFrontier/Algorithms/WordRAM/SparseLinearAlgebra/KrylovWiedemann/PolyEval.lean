@@ -46,6 +46,7 @@ public section
 namespace Cslib.Algorithms.WordRAM.SparseLinearAlgebra.Internal
 
 open Cslib.WordRAM Matrix Polynomial
+open Cslib.LinearRecurringSeq (revPoly revPoly_coeff revPoly_monic revPoly_succ)
 open Cslib.Algorithms.WordRAM.SparseLinearAlgebra
 
 /-! ## 1. Reversed polynomial copy (`revCopyCode`) -/
@@ -630,12 +631,7 @@ theorem hornerRevCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulus.Prim
   wram_loop_count P limit (K + 1) cost (13 * CSR.m S.dim S.rows + 21 * S.dim + 25)
   · refine ⟨fun i => ?_, Modifies.mono Finset.subset_union_left hmod0⟩
     rw [hcop i.val i.isLt, hv₀ i]
-    have hr0 : revPoly 0 C = 1 := by
-      ext k
-      cases k with
-      | zero => simp [revPoly_coeff, hC0]
-      | succ _ => simp [revPoly_coeff, Polynomial.coeff_one]
-    simp [hr0]
+    simp [hC0]
   · intro j hj_lt r m hj ⟨hj_lo, hv_out, hzm⟩
     have hj_le_K : j ≤ K := by omega
     have hcsr_z : HoldsCSR S m := holdsCSR_frame hcsr hF_csr hzm
@@ -673,7 +669,7 @@ theorem hornerRevCode_exec {w : ℕ} (S : SparseModPSystem) [Fact S.modulus.Prim
     dsimp only [tmpV, inV]
     simp only [i.isLt, ↓reduceDIte, Fin.eta]
     have hj' : j = (j - 1) + 1 := by omega
-    conv_rhs => rw [hj', revPoly_step C (j - 1), ← hj']
+    conv_rhs => rw [hj', revPoly_succ C (j - 1), ← hj']
     congr 1
     rw [map_add, map_mul, Polynomial.aeval_X, Polynomial.aeval_C, add_mulVec, ← mulVec_mulVec,
       Algebra.algebraMap_eq_smul_one, smul_mulVec, one_mulVec]

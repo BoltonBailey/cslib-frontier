@@ -81,6 +81,7 @@ public section
 namespace Cslib.Algorithms.WordRAM.SparseLinearAlgebra
 
 open Cslib.WordRAM Matrix Polynomial
+open Cslib.LinearRecurringSeq (revPoly revPoly_coeff revPoly_pred_revPoly)
 open Cslib.Algorithms.WordRAM.SparseLinearAlgebra.Internal
 
 /-! ## Output specification and decoding theorems -/
@@ -710,7 +711,7 @@ private theorem wiedemannPostBM_exec {w : ℕ} (S : SparseModPSystem) [Fact S.mo
     wram_exec * [wiedemannPostBM, show x.regs 17 ≠ 0 by omega]
     wram_call (hornerRevCode_exec S (inBase := dbase) (outBase := dbase + 2 * S.dim)
       (tmpBase := dbase + 3 * S.dim) (cBase := dbase + 7 * S.dim) (K := h.natDegree - 1)
-      (by simpa [revPoly_coeff] using hmon.leadingCoeff) hmod hb_f hx_f
+      (by simp [hmon.leadingCoeff]) hmod hb_f hx_f
       (hspace.of_le (by omega)) (hspace.of_le (by omega))
       (by omega) (by omega) (Or.inr (by omega)) (Or.inr (by omega)) (Or.inl (by omega))
       (Or.inl (by omega)) (Or.inl (by omega)) hcsr hb (fun j hj => hC.coeff_mem j (by omega))

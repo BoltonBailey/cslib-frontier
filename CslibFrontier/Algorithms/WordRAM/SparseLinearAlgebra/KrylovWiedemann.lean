@@ -145,6 +145,7 @@ public section
 namespace Cslib.Algorithms.WordRAM.SparseLinearAlgebra
 
 open Cslib.WordRAM Matrix Polynomial
+open Cslib.LinearRecurringSeq (revPoly_pred_revPoly)
 open Cslib.Algorithms.WordRAM.SparseLinearAlgebra.Internal
 
 /-! ## Algebraic Krylov headlines -/
@@ -785,7 +786,7 @@ private theorem adaptivePostLoop_exec {w : ℕ} (S : SparseModPSystem) [Fact S.m
     wram_exec * [h7n1_eq]
     wram_call (hornerRevCode_exec S (inBase := dbase) (outBase := dbase + 2 * S.dim)
       (tmpBase := dbase + 3 * S.dim) (cBase := dbase + 7 * S.dim + 1) (K := f.natDegree - 1)
-      (by simpa [revPoly_coeff] using hf_mon.leadingCoeff) hmod
+      (by simp [hf_mon.leadingCoeff]) hmod
       (hspace.of_le (by omega)) (hspace.of_le (by omega)) (hspace.of_le (by omega))
       (hspace.of_le (by omega)) (by omega) (by omega)
       (Or.inr (by omega)) (Or.inr (by omega)) (Or.inl (by omega)) (Or.inl (by omega))

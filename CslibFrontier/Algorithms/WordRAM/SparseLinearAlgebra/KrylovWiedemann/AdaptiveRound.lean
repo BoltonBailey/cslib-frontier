@@ -51,6 +51,7 @@ public section
 namespace Cslib.Algorithms.WordRAM.SparseLinearAlgebra.Internal
 
 open Cslib.WordRAM Matrix Polynomial
+open Cslib.LinearRecurringSeq (revPoly revPoly_revPoly)
 open Cslib.Algorithms.WordRAM.SparseLinearAlgebra
 
 /-! ## Round code components -/
@@ -415,12 +416,10 @@ private theorem adaptiveRoundHorner_exec {w : ℕ} (S : SparseModPSystem) [Fact 
   obtain ⟨hf_1n, hf_2n, hf_3n, hf_4n, hf_5n, hf_6n, hf_7n, hf_7n1, -, -, -, -,
     h2n_eq, h3n_eq, h4n_eq, h6n_eq, h7n1_eq, -, -⟩ :=
     layout_fits_10n dbase S.dim (hspace.of_le (by omega))
-  have hC0 : (revPoly h.natDegree h).coeff 0 = 1 := by
-    rw [revPoly_coeff]
-    simp [hh_mon.leadingCoeff]
   wram_exec * [adaptiveRoundHorner, h7n1_eq]
   wram_call (hornerRevCode_exec S (inBase := dbase + S.dim) (outBase := dbase + 2 * S.dim)
-    (tmpBase := dbase + 3 * S.dim) (cBase := dbase + 7 * S.dim + 1) (K := h.natDegree) hC0
+    (tmpBase := dbase + 3 * S.dim) (cBase := dbase + 7 * S.dim + 1) (K := h.natDegree)
+    (by simp [hh_mon.leadingCoeff])
     hmod (hspace.of_le (by omega)) (hspace.of_le (by omega)) (hspace.of_le (by omega))
     (hspace.of_le (by omega)) (by omega) (by omega)
     (Or.inr (by omega)) (Or.inr (by omega)) (Or.inl (by omega)) (Or.inl (by omega))
@@ -476,9 +475,6 @@ private theorem adaptiveRoundUpdate_exec {w : ℕ} (S : SparseModPSystem) [Fact 
   have hfit_1 : Fits w 1 := hmod.of_le (by omega)
   have hfh_deg : (f * h).natDegree = f.natDegree + h.natDegree :=
     Polynomial.natDegree_mul hf_mon.ne_zero hh_mon.ne_zero
-  have hC0 : (revPoly h.natDegree h).coeff 0 = 1 := by
-    rw [revPoly_coeff]
-    simp [hh_mon.leadingCoeff]
   obtain ⟨-, -, -, -, -, -, hf_7n, hf_7n1, hf_8n1, hf_8n2, hf_9n2, hf_9n3,
     -, -, -, -, h7n1_eq, h8n2_eq, h9n3_eq⟩ := layout_fits_10n dbase S.dim (hspace.of_le (by omega))
   wram_exec * [adaptiveRoundUpdate, h7n1_eq, h8n2_eq, h9n3_eq]
@@ -486,8 +482,9 @@ private theorem adaptiveRoundUpdate_exec {w : ℕ} (S : SparseModPSystem) [Fact 
     (r := h.natDegree) (fBase := dbase + 6 * S.dim) (cBase := dbase + 7 * S.dim + 1)
     (tBase := dbase + 9 * S.dim + 3) hmod (hspace.of_le (by omega)) (hspace.of_le (by omega))
     (hspace.of_le (by omega)) (Or.inr (by omega)) (Or.inr (by omega)) (Or.inl (by omega))
-    hF hC hC0 (c11 11 (by wram_simp)) (c11 12 (by wram_simp)) (c11 13 (by wram_simp))
-    (c11 14 (by wram_simp)) (c11 15 (by wram_simp)) (c11 16 (by wram_simp))))
+    hF hC (by simp [hh_mon.leadingCoeff]) (c11 11 (by wram_simp)) (c11 12 (by wram_simp))
+    (c11 13 (by wram_simp)) (c11 14 (by wram_simp)) (c11 15 (by wram_simp))
+    (c11 16 (by wram_simp))))
     with z6 ⟨⟨h6_F, hmod6⟩, hfr6⟩
   wram_simp at h6_F hmod6
   rw [revPoly_revPoly le_rfl, ← hfh_deg] at h6_F
