@@ -10772,6 +10772,14 @@ Nathan Ross.
 This survey does not prove the general unbounded non-identically-distributed third-moment Kolmogorov-metric Berry–Esseen theorem.
 Cited in [BerryEsseen.lean](../CslibFrontier/Foundations/Probability/BerryEsseen.lean) for the Kolmogorov-metric Stein-equation, leave-one-out, increment-bound, and clipped-ramp proof techniques.
 
+<a id="rosserschoenfeld1962"></a>
+## rosserschoenfeld1962
+
+J. Barkley Rosser and Lowell Schoenfeld.
+"Approximate formulas for some functions of prime numbers."
+*Illinois Journal of Mathematics* 6(1), 64–94, 1962 (bibliography key `RosserSchoenfeld1962`). https://doi.org/10.1215/ijm/1255631807 . Checked firsthand on 2026-12-18 UTC against the published PDF (Project Euclid open access, SHA-256 `d0ab909c9cf6b0a93a231080ba48ceb8a6cfaf2aa020dbec8280c934bc45b803`): Section 3, Theorem 2, Corollary 3, eqs. (3.8)–(3.9) (journal p. 69 / PDF p. 6), and Section 5, Theorem 25, eq. (5.3) (journal p. 77 / PDF p. 14).
+Formalized unconditionally and elementarily in [RosserSchoenfeld.lean](../CslibFrontier/Foundations/NumberTheory/RosserSchoenfeld.lean) (`three_fifths_div_log_lt_primeCounting_two_mul_sub` and `primeCounting_two_mul_sub_pos`/`primeCounting_two_mul_sub_lt_seven_fifths_div_log` matching eqs. (3.8)–(3.9); and `chebyshevPsi_le_chebyshev30` proving `ψ(x) ≤ 6/5 * A * x + 3/4 * (log x)^2 + 5/2 * log x + 3` by rounding up `(5/(4 log 6), 5/4 + 2/log 6, 5/16 log 6 + 2)` in our 6-adic 30-identity proof, strictly below eq. (5.3)'s `(3 log x + 5)(log x + 1) = 3 (log x)^2 + 8 log x + 5`), replacing the paper's external Lehmer table and Riemann zeta-zero computations with Chebyshev's 30-identity and a kernel-verified finite prime tree up to `6400`.
+
 <a id="roth1982"></a>
 ## roth1982
 

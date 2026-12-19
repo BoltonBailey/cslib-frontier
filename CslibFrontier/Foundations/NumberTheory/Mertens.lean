@@ -131,15 +131,6 @@ private lemma psi_le_mul_log_four_sub_log_two {N : ℕ} (hN : 1 ≤ N) :
   rw [log_mul two_ne_zero hlcm.ne', log_pow, ← Chebyshev.psi_eq_log_lcmUpto] at hlog
   linarith
 
-private lemma log_factorial_le_stirling_real {N : ℕ} (hN : 1 ≤ N) :
-    log (N ! : ℝ) ≤ (N : ℝ) * log N - N + log N / 2 + 1 := by
-  have hN0 : (0 : ℝ) < N := by exact_mod_cast hN
-  have hlog := log_le_log (Nat.cast_pos.mpr (Nat.factorial_pos N))
-    (Stirling.factorial_le_stirling hN)
-  rw [log_mul (by positivity) (by positivity), log_mul (exp_pos _).ne' (by positivity),
-    log_exp, sqrt_eq_rpow, log_rpow hN0, log_pow, log_div hN0.ne' (exp_pos _).ne', log_exp] at hlog
-  linarith
-
 private lemma sum_vonMangoldt_mul_div_sub_bounds (N : ℕ) :
     0 ≤ (N : ℝ) * (∑ n ∈ Icc 1 N, Λ n / (n : ℝ)) - log (N ! : ℝ) ∧
       (N : ℝ) * (∑ n ∈ Icc 1 N, Λ n / (n : ℝ)) - log (N ! : ℝ) ≤ Chebyshev.psi (N : ℝ) := by
@@ -171,7 +162,7 @@ theorem abs_sum_vonMangoldt_div_sub_log_le {N : ℕ} (hN : 1 ≤ N) :
   have hN0 : (0 : ℝ) < N := by exact_mod_cast hN
   obtain ⟨hlow, hupp⟩ := sum_vonMangoldt_mul_div_sub_bounds N
   have hfac_low := Stirling.le_log_factorial_stirling (by omega : N ≠ 0)
-  have hfac_upp := log_factorial_le_stirling_real hN
+  have hfac_upp := Cslib.ForMathlib.Stirling.log_factorial_le_stirling hN
   have hpsi := psi_le_mul_log_four_sub_log_two hN
   have hlogN_le : log (N : ℝ) ≤ (N : ℝ) - 1 := log_le_sub_one_of_pos hN0
   have hlogN_nn : 0 ≤ log (N : ℝ) := log_nonneg (by exact_mod_cast hN)
