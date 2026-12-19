@@ -9273,6 +9273,7 @@ public import CslibFrontier.Foundations.Data.ZMod.TwoSum
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node.Registers
 public import CslibFrontier.Foundations.Relation.Layered
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Placed
+public import CslibFrontier.Foundations.BooleanAnalysis.EdgeSlicing
 public import CslibFrontier.Computability.Automata.NA.Trim
 public import CslibFrontier.Computability.Circuit.Arithmetic.PIT.ModPIT
 public import CslibFrontier.Computability.Complexity.Problems.GeneralIntegerProgramming.Hardness
