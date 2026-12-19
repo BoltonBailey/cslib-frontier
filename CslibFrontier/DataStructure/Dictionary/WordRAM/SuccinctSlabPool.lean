@@ -303,7 +303,7 @@ theorem realizesBounded_gmPushSlab :
     obtain ⟨hq, h0, htop, hownB, hownS, hbel, habv, hdir, hq_le, hp_le⟩ :=
       gmPushSlab_bounds hb_pos hb hslab hp_lt
     simp only [succinct_param_simps] at *
-    gmSide
+    gmSide hw hN
 
 theorem validProg_gmPushSlab {w N off base b : ℕ} {s : Memory.State}
     (hw : 0 < w) (hN : N < 2 ^ w) (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)

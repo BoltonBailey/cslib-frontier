@@ -515,7 +515,6 @@ bucket `b = dictWriteIdx d` at `base = dictWriteBase d`. -/
     resolveIndexedSlotGenProg (mkDictParams U V w n_max h_space, d) =
       resolveIndexedSlotProg U V w n_max h_space d := rfl
 
-set_option hygiene false in
 /-- Helper tactic that simplifies all `DictParams` field accessors and primitive `Memory.Prog`
 projections after `dp = mkDictParams U V w₀ n_max h_space` has been substituted. -/
 scoped macro "simpDictParamsWith" "[" extra:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
@@ -550,7 +549,6 @@ runs `realize` and unpacks `d = (dp, d)` and `DictEnvGen` (`h.1`) in every resul
 Optional `using [certificates]` supplies local method certificates. -/
 scoped syntax "realizeDict" (" using " "[" term,* "]")? : tactic
 
-set_option hygiene false in
 macro_rules
   | `(tactic| realizeDict $[using [$certificates,*]]?) => do
     let certificates := certificates.map (·.getElems) |>.getD #[]
@@ -704,7 +702,6 @@ theorem fits_of_le_max_n_one {U V w₀ n_max h_space w base x : ℕ}
   rcases h.env with ⟨rfl, _⟩
   exact (max_n_one_lt_two_pow_w hw hnU hU).of_le hx
 
-set_option hygiene false in
 /-- Closes a routine side goal left by `realizeDict`/`realizeDictWith` over `GlobalMeta`: the entry
 envelope or an index bound from the context (possibly under the branch condition), or a `Fits`
 goal for a small constant, a `GlobalMeta` index or a value at most `n_max`. It matches hypotheses

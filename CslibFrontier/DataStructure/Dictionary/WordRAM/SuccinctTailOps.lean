@@ -812,7 +812,7 @@ private theorem realizesBounded_gmRemoveTailRead :
     repeat rw [clientState_readGmSliceProg] at *
     try rw [clientResult_readGmSliceProg s hr_idx] at *
     try rw [clientResult_readGmSliceProg s h1_lt] at *
-    gmSide
+    gmSide hw hN
 
 theorem validProg_gmRemoveTailRead {w N off base b : ℕ} {s : Memory.State}
     (hw : 0 < w) (hb_pos : 0 < bucketBits N) (hb : b < numBuckets N)
@@ -896,7 +896,7 @@ private theorem realizesBounded_gmRemoveTailWrite :
     have hr_idx : 4 + 3 * b + 1 < globalMetaLen N := gmRIdx_lt hb_pos hb
     have h1_lt : 1 < globalMetaLen N := by wram_omega
     simp only [succinct_param_simps] at *
-    gmSide
+    gmSide hw hN
 
 theorem validProg_gmRemoveTailWrite {w N off base b : ℕ} {info : GmTailRemoveInfo}
     {s : Memory.State} (hw : 0 < w) (hN : N < 2 ^ w) (hb_pos : 0 < bucketBits N)
