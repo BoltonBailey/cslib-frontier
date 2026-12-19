@@ -104,11 +104,14 @@ round-environment bound lifts asymptotically under `F.DDH setup`.
   `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_maskedOTToDDHProbDistinguisher`: the bound and
   uniform strict-PPT certificate for a corrupted receiver of the masked transfer over
   `ddhOTProbProtocol`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_roundGame_ddhOTProb_le`,
+* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_roundGame_ddhOTProb_ideal_le`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_roundGame_ddhOTProb_real_le`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.ddhRealGame_roundEnvToDDHDistinguisher_eq_ddhRandomGame`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_roundGame_ddhOTProb_le`,
   `Cslib.Crypto.PrimeOrderGroupFamily.isPPT_roundEnvToDDHDistinguisher`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_bind_roundGame_ddhOTProb`: the bound,
-  uniform strict-PPT certificate, and asymptotic negligibility under `F.DDH setup` for a sampled
-  environment of a challenged transfer.
+  `Cslib.Crypto.PrimeOrderGroupFamily.DDH.negligible_bind_roundGame_ddhOTProb`: the per-world and
+  combined round-game bounds, non-receiver invariance, uniform strict-PPT certificate, and
+  asymptotic negligibility under `F.DDH setup` for a sampled environment of a challenged transfer.
 -/
 
 public section
@@ -155,9 +158,9 @@ private theorem advantage_ddhOTReductionOf_ddhOTProbReduction_le (n : ℕ) (d : 
       ((i : Fin 2) → OTOut (F.Carrier d) i) → ProbComp Bool)
     (u v w : F.Carrier d) :
     Game.advantage
-        (ProbComp.eval (ddhOTReductionOf (C₀ := DDHOTSenderBitCoins) (F.generator d) (F.order d)
+        (ProbComp.eval ((ddhOTReductionOf (C₀ := DDHOTSenderBitCoins) (F.generator d) (F.order d)
           (F.sampleExpBits n d)
-          (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d))) x D u v w))
+          (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d))) x D) u v w))
         (ProbComp.eval (F.ddhOTProbReduction n d x D u v w)) ≤ 2 / 2 ^ n := by
   simp only [ddhOTReductionOf, ddhOTProbReduction, ProbComp.eval_bind, ProbComp.eval_uniform]
   peel_binds bBits
@@ -423,6 +426,84 @@ efficiency hypothesis is required here; when `E = R.toRoundEnv` for a two-stage 
             (fun s => r.1 ⟨s.val, h ▸ s.property⟩, r.2)) u v w
       else pure false
 
+/-- Ideal-side concrete bound for a challenged fair-coin DDH transfer against a sampled receiver
+environment: the ideal round game is within `7 / 2 ^ n` of `F.ddhRandomGame`. -/
+theorem advantage_bind_roundGame_ddhOTProb_ideal_le (setup : ℕ → PMF F.Desc) (n : ℕ)
+    (S₂ : (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator (ddhOTSchedule (F.Carrier d))
+      (OTIn (F.Carrier d)) (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
+    (hS₂ : ∀ d, S₂ d {1} = F.ddhOTReceiverSimProb n d)
+    (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (F.Carrier d))
+      (fun _ => ddhOTSchedule (F.Carrier d))
+      (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))))
+    (hE : ∀ d c, Sum.inr c ∈ (ProbComp.eval (E n d)).support → c.coalition = {1}) :
+    Game.advantage
+        ((setup n).bind fun d => (ProbComp.eval (E n d)).bind
+          (roundGame fun op J q =>
+            ProbComp.eval (idealJoint (otWorld (F.Carrier d) op) J (S₂ d J) q)))
+        (F.ddhRandomGame setup (F.roundEnvToDDHDistinguisher E) n) ≤ 7 / 2 ^ n := by
+  simp only [ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment, roundEnvToDDHDistinguisher,
+    ProbComp.eval_bind]
+  peel_binds d e
+  cases e with
+  | inl b =>
+    simp only [roundGame, Sum.elim_inl, ProbComp.eval_pure, PMF.bind_const,
+      Game.advantage_self, zero_le]
+  | inr c =>
+    obtain ⟨op, J, x, g⟩ := c
+    obtain rfl : J = {1} := hE d _ e_mem
+    have h := F.advantage_idealJoint_ddhRandomExperiment_ddhOTProbReduction_le n d x g
+    rw [ProbComp.eval_bind, eval_ddhRandomExperiment, ← hS₂ d] at h
+    simp only [↓reduceDIte]
+    exact h
+
+/-- Real-side concrete bound for a challenged fair-coin DDH transfer against a sampled receiver
+environment: `F.ddhRealGame` is within `7 / 2 ^ n` of the real round game. -/
+theorem advantage_bind_roundGame_ddhOTProb_real_le (setup : ℕ → PMF F.Desc) (n : ℕ)
+    (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (F.Carrier d))
+      (fun _ => ddhOTSchedule (F.Carrier d))
+      (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))))
+    (hE : ∀ d c, Sum.inr c ∈ (ProbComp.eval (E n d)).support → c.coalition = {1}) :
+    Game.advantage (F.ddhRealGame setup (F.roundEnvToDDHDistinguisher E) n)
+        ((setup n).bind fun d => (ProbComp.eval (E n d)).bind
+          (roundGame fun _ J q => (F.ddhOTProbProtocol n d).realJoint noOracleWorld J q)) ≤
+      7 / 2 ^ n := by
+  simp only [ddhRealGame, Game.withSetup, eval_ddhRealExperiment, roundEnvToDDHDistinguisher,
+    ProbComp.eval_bind]
+  peel_binds d e
+  cases e with
+  | inl b =>
+    simp only [roundGame, Sum.elim_inl, ProbComp.eval_pure, PMF.bind_const,
+      Game.advantage_self, zero_le]
+  | inr c =>
+    obtain ⟨op, J, x, g⟩ := c
+    obtain rfl : J = {1} := hE d _ e_mem
+    have h := F.advantage_ddhRealExperiment_ddhOTProbReduction_realJoint_le n d x g
+    rw [eval_ddhRealExperiment] at h
+    simp only [↓reduceDIte]
+    exact h
+
+/-- On a round environment whose challenges never have corrupted coalition `{1}`,
+`F.roundEnvToDDHDistinguisher E` ignores the DDH triple, so its real and random DDH games are
+identical. -/
+theorem ddhRealGame_roundEnvToDDHDistinguisher_eq_ddhRandomGame (setup : ℕ → PMF F.Desc) (n : ℕ)
+    (E : (n : ℕ) → (d : F.Desc) → ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (F.Carrier d))
+      (fun _ => ddhOTSchedule (F.Carrier d))
+      (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))))
+    (hne : ∀ d c, Sum.inr c ∈ (ProbComp.eval (E n d)).support → c.coalition ≠ {1}) :
+    F.ddhRealGame setup (F.roundEnvToDDHDistinguisher E) n =
+      F.ddhRandomGame setup (F.roundEnvToDDHDistinguisher E) n := by
+  have hconst (d : F.Desc) (u v w : F.Carrier d) :
+      ProbComp.eval (F.roundEnvToDDHDistinguisher E n d u v w) =
+        (ProbComp.eval (E n d)).bind fun e =>
+          match e with | .inl bit => PMF.pure bit | .inr _ => PMF.pure false := by
+    simp only [roundEnvToDDHDistinguisher, ProbComp.eval_bind]
+    refine PMF.bind_congr_on_support _ _ _ fun e he => ?_
+    cases e with
+    | inl bit => exact ProbComp.eval_pure bit
+    | inr c => simp only [hne d c he, ↓reduceDIte, ProbComp.eval_pure]
+  simp only [ddhRealGame, ddhRandomGame, Game.withSetup, eval_ddhRealExperiment,
+    eval_ddhRandomExperiment, hconst, PMF.bind_const]
+
 /-- **The challenged fair-coin DDH transfer against a sampled environment, corrupted receiver,
 under a setup law.** Step towards #6045, not a cited result: original bookkeeping, a concrete bound
 at a fixed security parameter with no asymptotic statement and no efficiency hypothesis on `E` here
@@ -455,44 +536,9 @@ theorem advantage_bind_roundGame_ddhOTProb_le (setup : ℕ → PMF F.Desc) (n : 
           (roundGame fun _ J q => (F.ddhOTProbProtocol n d).realJoint noOracleWorld J q)) ≤
       Game.advantage (F.ddhRealGame setup (F.roundEnvToDDHDistinguisher E) n)
         (F.ddhRandomGame setup (F.roundEnvToDDHDistinguisher E) n) + 14 / 2 ^ n := by
-  have hI : Game.advantage
-      ((setup n).bind fun d => (ProbComp.eval (E n d)).bind
-        (roundGame fun op J q =>
-          ProbComp.eval (idealJoint (otWorld (F.Carrier d) op) J (S₂ d J) q)))
-      (F.ddhRandomGame setup (F.roundEnvToDDHDistinguisher E) n) ≤ 7 / 2 ^ n := by
-    simp only [ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment, roundEnvToDDHDistinguisher,
-      ProbComp.eval_bind]
-    peel_binds d e
-    cases e with
-    | inl b =>
-      simp only [roundGame, Sum.elim_inl, ProbComp.eval_pure, PMF.bind_const,
-        Game.advantage_self, zero_le]
-    | inr c =>
-      obtain ⟨op, J, x, g⟩ := c
-      obtain rfl : J = {1} := hE d _ e_mem
-      have h := F.advantage_idealJoint_ddhRandomExperiment_ddhOTProbReduction_le n d x g
-      rw [ProbComp.eval_bind, eval_ddhRandomExperiment, ← hS₂ d] at h
-      simp only [↓reduceDIte]
-      exact h
-  have hR : Game.advantage (F.ddhRealGame setup (F.roundEnvToDDHDistinguisher E) n)
-      ((setup n).bind fun d => (ProbComp.eval (E n d)).bind
-        (roundGame fun _ J q => (F.ddhOTProbProtocol n d).realJoint noOracleWorld J q)) ≤
-      7 / 2 ^ n := by
-    simp only [ddhRealGame, Game.withSetup, eval_ddhRealExperiment, roundEnvToDDHDistinguisher,
-      ProbComp.eval_bind]
-    peel_binds d e
-    cases e with
-    | inl b =>
-      simp only [roundGame, Sum.elim_inl, ProbComp.eval_pure, PMF.bind_const,
-        Game.advantage_self, zero_le]
-    | inr c =>
-      obtain ⟨op, J, x, g⟩ := c
-      obtain rfl : J = {1} := hE d _ e_mem
-      have h := F.advantage_ddhRealExperiment_ddhOTProbReduction_realJoint_le n d x g
-      rw [eval_ddhRealExperiment] at h
-      simp only [↓reduceDIte]
-      exact h
-  game_trans using [hI, le_rfl, hR]
+  game_trans using
+    [F.advantage_bind_roundGame_ddhOTProb_ideal_le setup n S₂ hS₂ E hE, le_rfl,
+      F.advantage_bind_roundGame_ddhOTProb_real_le setup n E hE]
 
 /-! ### Uniform strict-PPT certificates -/
 

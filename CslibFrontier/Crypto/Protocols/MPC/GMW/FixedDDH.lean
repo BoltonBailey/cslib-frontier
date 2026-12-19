@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridProg
 public import CslibFrontier.Crypto.Protocols.MPC.DDHOT
 public import CslibFrontier.Crypto.Protocols.MPC.GMW.OTBridge
 
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 
@@ -57,7 +56,7 @@ asymptotic `F.DDH` / `ProtocolFamily.SemiHonestSecure` theorems follow in subseq
 
 * `Cslib.Crypto.Protocols.MPC.nthOracleSubCoalition`,
   `Cslib.Crypto.Protocols.MPC.receiverOracleRounds`
-* `Cslib.Crypto.Protocols.MPC.ddhOTSimAll`
+* `Cslib.Crypto.Protocols.MPC.ddhOTSimAllWith`, `Cslib.Crypto.Protocols.MPC.ddhOTSimAll`
 * `Cslib.Crypto.Protocols.MPC.roundEnvToFixedDDHDistinguisher`,
   `Cslib.Crypto.Protocols.MPC.fixedDDHOTRoundEnvProg`,
   `Cslib.Crypto.Protocols.MPC.fixedDDHOTHybridDistinguisher`
@@ -173,14 +172,40 @@ private theorem fin2_eq_empty_of_ne {J : Finset (Fin 2)}
   revert J
   decide
 
+/-- Full-coalition simulator parameterized by exponent sampler `sampleExp`. -/
+private noncomputable def ddhOTFullSimWith {G : Type} [AddCommGroup G] (g : G) (q : ℕ)
+    [Module (ZMod q) G] (sampleExp : ProbComp (ZMod q)) :
+    CoalitionSimulator (ddhOTSchedule G) (OTIn G) (DDHOTCoins q) (OTOut G) Finset.univ :=
+  fun xI _ => do
+    let raw₀ ← sampleDDHOTSenderCoinsWith sampleExp
+    let raw₁ ← sampleExp
+    return Finset.univ.restrict
+      (ddhOTViewsWith g id id (fun i => xI ⟨i, Finset.mem_univ i⟩) raw₀ raw₁)
+
 private noncomputable def ddhOTFullSim {G : Type} [AddCommGroup G] (g : G) (q : ℕ) [NeZero q]
     [Module (ZMod q) G] :
     CoalitionSimulator (ddhOTSchedule G) (OTIn G) (DDHOTCoins q) (OTOut G) Finset.univ :=
+  ddhOTFullSimWith g q (ProbComp.uniform (ZMod q))
+
+private noncomputable def ddhOTSenderSimWith {G : Type} [AddCommGroup G] (g : G) (q : ℕ)
+    [Module (ZMod q) G] (sampleExp : ProbComp (ZMod q)) :
+    CoalitionSimulator (ddhOTSchedule G) (OTIn G) (DDHOTCoins q) (OTOut G) {0} :=
   fun xI _ => do
-    let raw₀ ← sampleDDHOTSenderCoins q
-    let raw₁ ← ProbComp.uniform (ZMod q)
-    return Finset.univ.restrict
-      (ddhOTViewsWith g id id (fun i => xI ⟨i, Finset.mem_univ i⟩) raw₀ raw₁)
+    let c₀ ← sampleDDHOTSenderCoinsWith sampleExp
+    let b ← sampleExp
+    return ddhOTSenderSimWithCoins g c₀ b xI
+
+private noncomputable def ddhOTReceiverSimWith {G : Type} [AddCommGroup G] (g : G) (q : ℕ)
+    [Module (ZMod q) G] (sampleExp : ProbComp (ZMod q)) :
+    CoalitionSimulator (ddhOTSchedule G) (OTIn G) (DDHOTCoins q) (OTOut G) {1} :=
+  fun xI yI => do
+    let a ← sampleExp
+    let b ← sampleExp
+    let r ← sampleExp
+    let s ← sampleExp
+    let k ← sampleExp
+    let c ← sampleExp
+    return ddhOTReceiverSimWithCoins g a b r s k c xI yI
 
 private def ddhOTEmptySim {G : Type} {q : ℕ} :
     CoalitionSimulator (ddhOTSchedule G) (OTIn G) (DDHOTCoins q) (OTOut G) ∅ :=
@@ -204,27 +229,83 @@ private theorem idealJoint_ddhOT_univ {G : Type} [AddCommGroup G] [DecidableEq G
     ProbComp.eval (idealJoint (otFunctionality G) Finset.univ (ddhOTFullSim g q) x) =
       (ddhOTProtocol g q).realJoint noOracleWorld Finset.univ x := by
   rw [eval_idealJoint, Protocol.realJoint, ddhOTProtocol, evalWith_ddhOTProtocolWith]
-  simp only [otFunctionality, Functionality.ofDeterministic, ddhOTFullSim, pmf_norm]
+  simp only [otFunctionality, Functionality.ofDeterministic, ddhOTFullSim, ddhOTFullSimWith,
+    sampleDDHOTSenderCoins, sampleDDHOTSenderCoinsWith, pmf_norm]
+  rfl
+
+/-- All-4-coalition simulator dispatcher for fixed-group DDH-OT drawing exponents from
+`sampleExp`. -/
+noncomputable def ddhOTSimAllWith {G : Type} [AddCommGroup G] (g : G) (q : ℕ)
+    [Module (ZMod q) G] (sampleExp : ProbComp (ZMod q)) (J : Finset (Fin 2)) :
+    CoalitionSimulator (ddhOTSchedule G) (OTIn G) (DDHOTCoins q) (OTOut G) J :=
+  if h1 : J = {1} then h1 ▸ ddhOTReceiverSimWith g q sampleExp
+  else if h0 : J = {0} then h0 ▸ ddhOTSenderSimWith g q sampleExp
+  else if hu : J = Finset.univ then hu ▸ ddhOTFullSimWith g q sampleExp
+  else (fin2_eq_empty_of_ne h1 h0 hu) ▸ ddhOTEmptySim
+
+/-- Receiver-coalition branch of `ddhOTSimAllWith`. -/
+@[simp] theorem ddhOTSimAllWith_receiver {G : Type} [AddCommGroup G] (g : G) (q : ℕ)
+    [Module (ZMod q) G] (sampleExp : ProbComp (ZMod q)) :
+    ddhOTSimAllWith g q sampleExp {1} = fun xI yI => do
+      let a ← sampleExp
+      let b ← sampleExp
+      let r ← sampleExp
+      let s ← sampleExp
+      let k ← sampleExp
+      let c ← sampleExp
+      return ddhOTReceiverSimWithCoins g a b r s k c xI yI := by
+  simp only [ddhOTSimAllWith, ↓reduceDIte]
+  rfl
+
+/-- Sender-coalition branch of `ddhOTSimAllWith`. -/
+@[simp] theorem ddhOTSimAllWith_sender {G : Type} [AddCommGroup G] (g : G) (q : ℕ)
+    [Module (ZMod q) G] (sampleExp : ProbComp (ZMod q)) :
+    ddhOTSimAllWith g q sampleExp {0} = fun xI _ => do
+      let c₀ ← sampleDDHOTSenderCoinsWith sampleExp
+      let b ← sampleExp
+      return ddhOTSenderSimWithCoins g c₀ b xI := by
+  simp only [ddhOTSimAllWith, show ({0} : Finset (Fin 2)) ≠ {1} by decide, ↓reduceDIte]
+  rfl
+
+/-- Full-coalition branch of `ddhOTSimAllWith`. -/
+@[simp] theorem ddhOTSimAllWith_univ {G : Type} [AddCommGroup G] (g : G) (q : ℕ)
+    [Module (ZMod q) G] (sampleExp : ProbComp (ZMod q)) :
+    ddhOTSimAllWith g q sampleExp Finset.univ = fun xI _ => do
+      let raw₀ ← sampleDDHOTSenderCoinsWith sampleExp
+      let raw₁ ← sampleExp
+      return Finset.univ.restrict
+        (ddhOTViewsWith g id id (fun i => xI ⟨i, Finset.mem_univ i⟩) raw₀ raw₁) := by
+  simp only [ddhOTSimAllWith, show (Finset.univ : Finset (Fin 2)) ≠ {1} by decide,
+    show (Finset.univ : Finset (Fin 2)) ≠ {0} by decide, ↓reduceDIte]
+  rfl
+
+/-- Empty-coalition branch of `ddhOTSimAllWith`. -/
+@[simp] theorem ddhOTSimAllWith_empty {G : Type} [AddCommGroup G] (g : G) (q : ℕ)
+    [Module (ZMod q) G] (sampleExp : ProbComp (ZMod q)) :
+    ddhOTSimAllWith g q sampleExp ∅ =
+      fun _ _ => pure fun i => False.elim (Finset.notMem_empty i.val i.property) := by
+  simp only [ddhOTSimAllWith, show (∅ : Finset (Fin 2)) ≠ {1} by decide,
+    show (∅ : Finset (Fin 2)) ≠ {0} by decide,
+    show (∅ : Finset (Fin 2)) ≠ Finset.univ by decide, ↓reduceDIte]
   rfl
 
 /-- All-4-coalition simulator dispatcher for fixed-group `ddhOTProtocol g q`. -/
 noncomputable def ddhOTSimAll {G : Type} [AddCommGroup G] (g : G) (q : ℕ) [NeZero q]
     [Module (ZMod q) G] (J : Finset (Fin 2)) :
     CoalitionSimulator (ddhOTSchedule G) (OTIn G) (DDHOTCoins q) (OTOut G) J :=
-  if h1 : J = {1} then h1 ▸ ddhOTReceiverSim g q
-  else if h0 : J = {0} then h0 ▸ ddhOTSenderSim g q
-  else if hu : J = Finset.univ then hu ▸ ddhOTFullSim g q
-  else (fin2_eq_empty_of_ne h1 h0 hu) ▸ ddhOTEmptySim
+  ddhOTSimAllWith g q (ProbComp.uniform (ZMod q)) J
 
 /-- Receiver-coalition branch of `ddhOTSimAll`. -/
 @[simp] theorem ddhOTSimAll_receiver {G : Type} [AddCommGroup G] (g : G) (q : ℕ) [NeZero q]
     [Module (ZMod q) G] : ddhOTSimAll g q {1} = ddhOTReceiverSim g q := by
-  simp [ddhOTSimAll]
+  simp only [ddhOTSimAll, ddhOTSimAllWith_receiver]
+  rfl
 
 /-- Sender-coalition branch of `ddhOTSimAll`. -/
 @[simp] theorem ddhOTSimAll_sender {G : Type} [AddCommGroup G] (g : G) (q : ℕ) [NeZero q]
     [Module (ZMod q) G] : ddhOTSimAll g q {0} = ddhOTSenderSim g q := by
-  simp [ddhOTSimAll, show ({0} : Finset (Fin 2)) ≠ {1} by decide]
+  simp only [ddhOTSimAll, ddhOTSimAllWith_sender]
+  rfl
 
 /-- Full-coalition branch of `ddhOTSimAll`. -/
 @[simp] theorem ddhOTSimAll_univ {G : Type} [AddCommGroup G] (g : G) (q : ℕ) [NeZero q]
@@ -234,8 +315,7 @@ noncomputable def ddhOTSimAll {G : Type} [AddCommGroup G] (g : G) (q : ℕ) [NeZ
       let raw₁ ← ProbComp.uniform (ZMod q)
       return Finset.univ.restrict
         (ddhOTViewsWith g id id (fun i => xI ⟨i, Finset.mem_univ i⟩) raw₀ raw₁) := by
-  simp only [ddhOTSimAll, show (Finset.univ : Finset (Fin 2)) ≠ {1} by decide,
-    show (Finset.univ : Finset (Fin 2)) ≠ {0} by decide, ↓reduceDIte]
+  simp only [ddhOTSimAll, ddhOTSimAllWith_univ]
   rfl
 
 /-- Empty-coalition branch of `ddhOTSimAll`. -/
@@ -243,10 +323,7 @@ noncomputable def ddhOTSimAll {G : Type} [AddCommGroup G] (g : G) (q : ℕ) [NeZ
     [Module (ZMod q) G] :
     ddhOTSimAll g q ∅ =
       fun _ _ => pure fun i => False.elim (Finset.notMem_empty i.val i.property) := by
-  simp only [ddhOTSimAll, show (∅ : Finset (Fin 2)) ≠ {1} by decide,
-    show (∅ : Finset (Fin 2)) ≠ {0} by decide,
-    show (∅ : Finset (Fin 2)) ≠ Finset.univ by decide, ↓reduceDIte]
-  rfl
+  simp only [ddhOTSimAll, ddhOTSimAllWith_empty]
 
 /-- For every non-receiver coalition `J ≠ {1}`, `ddhOTSimAll g q J` reproduces the real joint
 distribution of `ddhOTProtocol g q` identically. -/
@@ -274,17 +351,19 @@ section FixedDDH
 
 variable {G : Type} [AddCommGroup G] [DecidableEq G] (g : G) (q : ℕ) [NeZero q] [Module (ZMod q) G]
 
-/-- Turn a round environment `E` for `ddhOTProtocol g q` into a fixed-group DDH distinguisher. -/
+/-- Turn a round environment `E` for `ddhOTProtocol g q` into a fixed-group DDH distinguisher,
+parameterized by exponent sampler `sampleExp` (defaulting to exact uniform on `ZMod q`). -/
 @[expose] noncomputable def roundEnvToFixedDDHDistinguisher
     (E : ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec G)
-      (fun _ => ddhOTSchedule G) (fun _ => DDHOTCoins q))) : G → G → G → ProbComp Bool :=
+      (fun _ => ddhOTSchedule G) (fun _ => DDHOTCoins q)))
+    (sampleExp : ProbComp (ZMod q) := ProbComp.uniform (ZMod q)) : G → G → G → ProbComp Bool :=
   fun u v w => do
     match ← E with
     | .inl b => pure b
     | .inr c =>
       if h : c.coalition = {1} then
         ddhOTReduction g q c.query (fun r => c.guess (fun s => r.1 ⟨s.val, h ▸ s.property⟩, r.2))
-          u v w
+          sampleExp u v w
       else pure false
 
 omit [DecidableEq G] in
@@ -295,19 +374,19 @@ private theorem eval_bind_triple_roundEnvToFixed (μ : PMF (G × G × G))
       (((s : ({1} : Finset (Fin 2))) → PartyView (OTIn G) (DDHOTCoins q) (ddhOTSchedule G) s) ×
         ((s : Fin 2) → OTOut G s) → ProbComp Bool) → PMF Bool)
     (hf : ∀ query guess, μ.bind (fun t => ProbComp.eval
-        (ddhOTReduction g q query guess t.1 t.2.1 t.2.2)) = f query guess) :
-    μ.bind (fun t => ProbComp.eval (roundEnvToFixedDDHDistinguisher g q E t.1 t.2.1 t.2.2)) =
+        ((ddhOTReduction g q query guess) t.1 t.2.1 t.2.2)) = f query guess) :
+    μ.bind (fun t => ProbComp.eval ((roundEnvToFixedDDHDistinguisher g q E) t.1 t.2.1 t.2.2)) =
       (ProbComp.eval E).bind fun r => match r with
         | .inl b => PMF.pure b
         | .inr c => if h : c.coalition = {1} then
             f c.query fun res => c.guess (fun s => res.1 ⟨s.val, h ▸ s.property⟩, res.2)
           else PMF.pure false := by
   have hswap : μ.bind (fun t => ProbComp.eval
-        (roundEnvToFixedDDHDistinguisher g q E t.1 t.2.1 t.2.2)) =
+        ((roundEnvToFixedDDHDistinguisher g q E) t.1 t.2.1 t.2.2)) =
       (ProbComp.eval E).bind fun r => μ.bind fun t => ProbComp.eval (match r with
         | .inl b => pure b
-        | .inr c => if h : c.coalition = {1} then ddhOTReduction g q c.query
-            (fun res => c.guess (fun s => res.1 ⟨s.val, h ▸ s.property⟩, res.2)) t.1 t.2.1 t.2.2
+        | .inr c => if h : c.coalition = {1} then (ddhOTReduction g q c.query
+            (fun res => c.guess (fun s => res.1 ⟨s.val, h ▸ s.property⟩, res.2))) t.1 t.2.1 t.2.2
           else pure false) := by
     simp only [roundEnvToFixedDDHDistinguisher, ProbComp.eval_bind]
     pmf_swap
@@ -450,33 +529,39 @@ theorem advantage_roundGame_ddhOT_receiver_eq (hgen : ∀ y : G, ∃ k : ZMod q,
   rfl
 
 /-- Programmatic `j`-th round environment for composing an `otSpec G`-hybrid protocol `P` with
-`ddhOTProtocol g q`. -/
+fixed-group DDH-OT, parameterized by exponent sampler `sampleExp` (defaulting to exact uniform
+`ProbComp.uniform (ZMod q)`). -/
 @[expose] noncomputable def fixedDDHOTRoundEnvProg {m : ℕ} {sc₁ : Schedule m (otSpec G)}
     {In Coins₁ Out : Fin m → Type} (P : Protocol m (otSpec G) sc₁ In Coins₁ Out)
     (I : Finset (Fin m)) (x : (i : Fin m) → In i)
     (D : ((i : I) → PartyView In (Schedule.ComposedCoins (fun _ => DDHOTCoins q) Coins₁ sc₁)
         (Schedule.compose (fun _ => ddhOTSchedule G) sc₁) i) × ((i : Fin m) → Out i) →
       ProbComp Bool)
-    (j : ℕ) :
+    (j : ℕ)
+    (sampleExp : ProbComp (ZMod q) := ProbComp.uniform (ZMod q)) :
     ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec G)
       (fun _ => ddhOTSchedule G) (fun _ => DDHOTCoins q)) :=
   composeRoundEnvProg P (otWorld G)
-    (fun _ J q' => (ddhOTProtocol g q).realJointProg noOracleWorld J q')
-    (fun _ => ddhOTSimAll g q) I x D j
+    (fun _ J q' => (ddhOTProtocolWith g q (sampleDDHOTSenderCoinsWith sampleExp) sampleExp id id
+      ).realJointProg noOracleWorld J q')
+    (fun _ => ddhOTSimAllWith g q sampleExp) I x D j
 
-/-- Single uniform-hop hybrid DDH distinguisher for composing `P` with `ddhOTProtocol g q`. -/
+/-- Single uniform-hop hybrid DDH distinguisher for composing `P` with fixed-group DDH-OT,
+parameterized by exponent sampler `sampleExp` (defaulting to exact uniform on `ZMod q`). -/
 @[expose] noncomputable def fixedDDHOTHybridDistinguisher {m : ℕ} {sc₁ : Schedule m (otSpec G)}
     {In Coins₁ Out : Fin m → Type} (P : Protocol m (otSpec G) sc₁ In Coins₁ Out)
     (I : Finset (Fin m)) (x : (i : Fin m) → In i)
     (D : ((i : I) → PartyView In (Schedule.ComposedCoins (fun _ => DDHOTCoins q) Coins₁ sc₁)
         (Schedule.compose (fun _ => ddhOTSchedule G) sc₁) i) × ((i : Fin m) → Out i) →
-      ProbComp Bool) :
+      ProbComp Bool)
+    (sampleExp : ProbComp (ZMod q) := ProbComp.uniform (ZMod q)) :
     G → G → G → ProbComp Bool :=
   fun u v w =>
     if hR : 0 < sc₁.oracleRounds then
       haveI : NeZero sc₁.oracleRounds := ⟨Nat.ne_of_gt hR⟩
       do let j ← ProbComp.uniform (Fin sc₁.oracleRounds)
-         roundEnvToFixedDDHDistinguisher g q (fixedDDHOTRoundEnvProg g q P I x D j.val) u v w
+         roundEnvToFixedDDHDistinguisher g q
+           (fixedDDHOTRoundEnvProg g q P I x D j.val sampleExp) sampleExp u v w
     else pure false
 
 private theorem eval_fixedDDHOTRoundEnvProg {m : ℕ} {sc₁ : Schedule m (otSpec G)}
@@ -657,7 +742,7 @@ theorem semiHonestAdvantage_compose_ddhOT_eq_mul_ddhAdvantage {m : ℕ}
   · have : NeZero sc₁.oracleRounds := ⟨Nat.ne_of_gt hR⟩
     have hHyb (μ : PMF (G × G × G)) :
         μ.bind (fun t => ProbComp.eval
-            (fixedDDHOTHybridDistinguisher g q P I x D t.1 t.2.1 t.2.2)) =
+            ((fixedDDHOTHybridDistinguisher g q P I x D) t.1 t.2.1 t.2.2)) =
           (PMF.uniformOfFintype (Fin sc₁.oracleRounds)).bind fun j =>
             μ.bind fun t => ProbComp.eval (dist j.val t.1 t.2.1 t.2.2) := by
       simp only [fixedDDHOTHybridDistinguisher, hR, ↓reduceDIte, ProbComp.eval_bind,

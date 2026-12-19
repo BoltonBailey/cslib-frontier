@@ -174,7 +174,7 @@ theorem advantage_bind_ddhOTReceiverSimProb_le (n : ℕ) (d : F.Desc)
   peel_binds bBits
   rw [Game.advantage_comm]
   simpa only [sampleDDHOTSenderBitCoins, DDHOTSenderBitCoins.toSenderCoins, sampleDDHOTSenderCoins,
-    ProbComp.eval_uniform, pmf_norm] using
+    sampleDDHOTSenderCoinsWith, ProbComp.eval_uniform, pmf_norm] using
     F.advantage_bind_sampleDDHOTSenderBitCoins_le n d fun ⟨a, r, s, k', c⟩ =>
       k (ddhOTReceiverSimWithCoinsOf (C₀ := DDHOTSenderBitCoins) (F.generator d)
         (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d)))

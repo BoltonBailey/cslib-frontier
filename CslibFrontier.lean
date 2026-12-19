@@ -1287,6 +1287,7 @@ public import CslibFrontier.Tactic.SuppCases.Init
 public import CslibFrontier.Computability.Complexity.Classes.IP.AdviceProver
 public import CslibFrontier.Computability.BranchingProgram.PermutationIndependentSet
 public import CslibFrontier.Crypto.Protocols.ORAM.PathORAM.PostProcess
+public import CslibFrontier.Crypto.Protocols.MPC.GMW.FixedDDHBridge
 public import CslibFrontier.Computability.LogSpaceDerandomization.NormalizedAtomRows.ClippedTail
 public import CslibFrontier.Probability.MarkovChain.RotationSmoothing
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Symbols
@@ -1948,6 +1949,7 @@ public import CslibFrontier.Foundations.Data.List.CollisionReplace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
 public import CslibFrontier.Computability.Complexity.Problems.BipartitePerfectMatching
 public import CslibFrontier.Foundations.Data.Finset.Submodular
+public import CslibFrontier.Crypto.Game.DyadicHybrid
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceDrawing
 public import CslibFrontier.Computability.WordRAM.Multiword.Bank
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ForneyDecoding
