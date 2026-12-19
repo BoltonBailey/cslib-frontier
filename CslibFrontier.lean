@@ -2338,6 +2338,7 @@ public import CslibFrontier.Crypto.Quantum.QROM.ExtractAmplifyMeasure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 public import CslibFrontier.Computability.Catalytic.ThresholdLayer.Circuit
 public import CslibFrontier.Foundations.Data.BitString.SubcubePartition.VariableBound
+public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.MultiSwitchingHastadTal.Internal.LeafPartition
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.EisensteinCollision
 public import CslibFrontier.Crypto.Computational.ModulusGeneration.Concrete
 public import CslibFrontier.DataStructure.NearNeighbor.LSH
@@ -14631,6 +14632,7 @@ public import CslibFrontier.Computability.CostedIR.WordRAM.PersistentMap.Realize
 public import CslibFrontier.Algorithms.Lean.TSP.MSTTour
 public import CslibFrontier.DataStructure.DynamicGraph.WordRAM.HolmConnectivity.EulerTourAVL.Spec
 public import CslibFrontier.Crypto.Protocols.Threshold.DKG
+public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.MultiSwitchingHastadTal.Internal.WholeTermCode
 public import CslibFrontier.Computability.Complexity.Classes.S2P.SearchToDecision
 public import CslibFrontier.Computability.CostedIR.Reductions.Compose
 public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.FormulaWitness
@@ -17780,6 +17782,7 @@ public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Data
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.BitonicFormula
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputationProgram
+public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.MultiSwitchingHastadTal.Internal.AC0Collapse
 public import CslibFrontier.Foundations.Data.BitString.LinearEquiv
 public import CslibFrontier.Computability.Machines.RISCV.RV64I.Register
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.TreewidthLB
