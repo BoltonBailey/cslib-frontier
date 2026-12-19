@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.MerkleDamgard
-import CslibFrontier.Crypto.Computational.MerkleTree.Binding
 import CslibFrontier.Crypto.Computational.MerkleTree.ROMExtract
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Tactic.PPT
@@ -22,7 +21,8 @@ set_option linter.privateModule false
 Consolidates concrete witnesses for `MerkleTree`, `MerkleTree.Binding`, and
 `MerkleTree.ROMExtract`:
 1. Verification under `polyHash` (accept honest openings; reject wrong leaf, short path,
-   out-of-range position, non-digest label, and pair-as-leaf depth confusion).
+   out-of-range position, non-digest label, and pair-as-leaf depth confusion; plus trailing
+   empty-leaf root ambiguity on non-power-of-two leaf lists).
 2. Leaf-level and internal-node collision extraction (`xorHash`, `truncHash`), leaf-space and
    `merkleHashDomain` boundaries, `encMerkleBindingOutput` encoding-layout guard, and non-vacuity
    of `MerklePositionBinding` (`not_merklePositionBinding_constHash`).
@@ -62,7 +62,9 @@ example :
     merkleVerify idHash key 2 (merkleRoot idHash key leaves3) 1 [false, true]
       ((merklePath idHash key leaves3 1).set 0 []) = false ∧
     merkleRootOfPath idHash key pairLeaf 0 [] = merkleRoot idHash key [[true], [false]] ∧
-    merkleVerify idHash key 1 (merkleRoot idHash key [[true], [false]]) 0 pairLeaf [] = false := by
+    merkleVerify idHash key 1 (merkleRoot idHash key [[true], [false]]) 0 pairLeaf [] = false ∧
+    leaves3 ≠ leaves3 ++ [[]] ∧
+    merkleRoot idHash key leaves3 = merkleRoot idHash key (leaves3 ++ [[]]) := by
   decide +kernel
 
 /-! ### 2. Binding breaks, collision extraction, domain checks, and non-vacuity -/
