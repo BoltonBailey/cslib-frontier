@@ -516,6 +516,24 @@ Omar Alrabiah, Jesse Goodman, Jonathan Mosheiff and João Ribeiro.
 APPROX/RANDOM 2025. https://doi.org/10.4230/LIPIcs.APPROX/RANDOM.2025.38 . Locators follow ECCC TR24-093, revision 1, https://eccc.weizmann.ac.il/report/2024/093/revision/1/download/ . Checked directly on 2026-11-22: Theorem 2 (printed p. 8) gives random degree-`d` sumset extractors for `k ≥ C d (n / ε²)^(1/⌊d/2⌋)`; for `d = 4` and `ε = n^(-β)`, `β < 1/2`, its threshold is sublinear.
 Cited in `PolynomialWitness.lean` for prior existence; that module proves coordinate-rectangle estimates and frontier applications, not the full sumset theorem or a uniform construction.
 
+<a id="alwencorettidodis2019"></a>
+## alwencorettidodis2019
+
+Joël Alwen, Sandro Coretti and Yevgeniy Dodis.
+"The Double Ratchet: Security Notions, Proofs, and Modularization for the Signal Protocol."
+*Advances in Cryptology – EUROCRYPT 2019*, Lecture Notes in Computer Science, Springer, 2019 (bibliography key `AlwenCorettiDodis2019`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited for continuous key agreement (`CKA`) and Double Ratchet forward secrecy and post-compromise healing in `CslibFrontier/Crypto/Protocols/Messaging/DoubleRatchet.lean`.
+
+<a id="alwencorettidodistse2020"></a>
+## alwencorettidodistse2020
+
+Joël Alwen, Sandro Coretti, Yevgeniy Dodis and Yiannis Tselekounis.
+"Security Analysis and Improvements for the IETF MLS Standard for Group Messaging."
+*Advances in Cryptology – CRYPTO 2020*, Lecture Notes in Computer Science, Springer, 2020 (bibliography key `AlwenCorettiDodisTse2020`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Cited for continuous group key agreement (`CGKA`), TreeKEM ratchet-tree invariants, and MLS epoch key-schedule security in `CslibFrontier/Crypto/Protocols/Messaging/TreeKEM.lean` and `CslibFrontier/Crypto/Protocols/Messaging/MLS.lean`.
+
 <a id="amanomaruoka2005"></a>
 ## amanomaruoka2005
 
@@ -10750,6 +10768,13 @@ Kathleen Moriarty, Burt Kaliski, Jakob Jonsson and Andreas Rusch.
 `CslibFrontier.Crypto.Primitives.Hash.MGF1` instantiates this algorithm with SHA-256 and SHA-512 as total functions of the seed and the requested length, which agree with the source up to its output-length bound and reduce the counter modulo `2^32` beyond it, and proves that a shorter mask is a prefix of every longer mask from the same seed.
 `CslibFrontierTests/Crypto/HMACMGF1.lean` evaluates both functions on both sides of the digest-length boundary against values computed outside Lean; the RFC has no MGF1 test vectors.
 The module does not claim pseudorandomness, constant-time execution, RSA functionality or validation.
+
+<a id="rfc9420"></a>
+## rfc9420
+
+Richard Barnes, Benjamin Beurdouche, Raphael Robert, Jon Millican, Emad Omara and Katriel Cohn-Gordon.
+*The Messaging Layer Security (MLS) Protocol*, RFC 9420, July 2023 (bibliography key `RFC9420`). https://doi.org/10.17487/RFC9420 . Bibliographic metadata only (`references.bib`); the RFC text was not inspected locally in this pass, so high-level protocol references record design correspondence rather than verified section locators.
+Cited in `CslibFrontier/Crypto/Protocols/Messaging/TreeKEM.lean` and `CslibFrontier/Crypto/Protocols/Messaging/MLS.lean`.
 
 <a id="richardsonrosulekxu2024"></a>
 ## richardsonrosulekxu2024
