@@ -171,22 +171,6 @@ theorem commitLeakEnv_polyBounded (n : ℕ) (dealer : Fin n) (F G : Type)
   rw [Polynomial.eval_C]
   exact isCostBounded_commitLeakEnv _ (fun x => by cases x <;> decide) dealer g κ z
 
-private theorem commitBcast_sendSharesNet {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n)
-    (codec : ShareCodec F) (σ : Fin n → F) (ps : List (Fin n)) (stN : VSSNetState n F G t) :
-    (sendSharesNet dealer codec σ ps stN).commitBcast = stN.commitBcast := by
-  induction ps generalizing stN with
-  | nil => rfl
-  | cons p ps ih =>
-    simp only [sendSharesNet, List.foldl_cons] at ih ⊢
-    exact (ih _).trans (by simp [VSSNetState.onInput])
-
-private theorem stepRouted_commitB_poll {n : ℕ} {F G : Type} {t : ℕ} (dealer : Fin n)
-    (codec : ShareCodec F) (C : Finset (Fin n)) (stN : VSSNetState n F G t) :
-    VSSNetState.stepRouted dealer codec C (.inr (.commitB .poll)) stN =
-      (.inr (.commitR (.status stN.commitBcast.submitted stN.commitBcast.outcome
-        stN.commitBcast.delivered)), stN) := by
-  simp [VSSNetState.stepRouted, routedPure, VSSNetState.onBackdoor, BroadcastState.onBackdoor]
-
 private theorem eval_vssProtocol_commitLeakTest (n : ℕ) (dealer : Fin n) (F G : Type)
     [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
     (params : Shamir.Params F (Fin n)) {g : G} (hg : g ≠ 0) (codec : ShareCodec F) (κ : ℕ) :
@@ -221,14 +205,14 @@ private theorem eval_vssProtocol_commitLeakTest (n : ℕ) (dealer : Fin n) (F G 
   have hp3 (r : Shamir.Randomness params) :
       Machine.closeEval ((P.handle (.inr (.inr (.inr (.inr (.commitB .poll)))))).run (st₂ r)) =
       PMF.pure (.inr (.inr (.inr (.commitR
-        (.status (some (Shamir.Feldman.commit params g r s)) none ∅)))), st₂ r) := by
-    refine (closeEval_real_subNet dealer params g codec κ ∅ (.inr (.commitB .poll))
-      (st₂ r).1 (st₂ r).2).trans ?_
-    dsimp only [st₂, stepDealerWithRand]
-    rw [stepRouted_commitB_poll, commitBcast_sendSharesNet]
-    simp only [VSSNetState.onInput, BroadcastState.onInput, VSSNetState.init, stN₀,
-      Option.isNone_none, and_self, ↓reduceIte]
-    rfl
+        (.status (some (Shamir.Feldman.commit params g r s)) none ∅)))), st₂ r) :=
+    (closeEval_real_subNet dealer params g codec κ ∅ (.inr (.commitB .poll))
+      (st₂ r).1 (st₂ r).2).trans (by
+      change PMF.pure (Sum.inr (Sum.inr (Sum.inr (VSSNetBackR.commitR
+        (.status (st₂ r).2.commitBcast.submitted (st₂ r).2.commitBcast.outcome
+          (st₂ r).2.commitBcast.delivered)))), st₂ r) = _
+      simp [st₂, stepDealerWithRand, stN₀, VSSNetState.init, VSSNetState.onInput,
+        BroadcastState.onInput])
   have hres (r : Shamir.Randomness params) :
       decide (decide (Shamir.Feldman.commit params g r s 0 = g) = b) = true := by
     change decide (decide ((s • g) = g) = b) = true
@@ -337,16 +321,21 @@ theorem succProbability_fvssHiding_commitLeakTest (n : ℕ) (dealer : Fin n) (F 
   simp only [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   norm_num
 
+section FixedParams
+
+variable (n : ℕ) (dealer : Fin n) (F G : Type) [Field F] [Fintype F] [AddCommGroup G]
+  [Module F G] [DecidableEq G] (params : Shamir.Params F (Fin n)) {g : G} (hg : g ≠ 0)
+  (codec : ShareCodec F)
+
+include hg
+
 /-- `commitLeakTest` achieves distinguishing advantage `1 / 2` between `vssProtocol` and
 `(fvssHiding, S)` for EVERY simulator `S` when `g ≠ 0`. -/
-theorem advantage_vssProtocol_fvssHiding_commitLeakTest (n : ℕ) (dealer : Fin n) (F G : Type)
-    [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
-    (params : Shamir.Params F (Fin n)) {g : G} (hg : g ≠ 0) (codec : ShareCodec F)
+theorem advantage_vssProtocol_fvssHiding_commitLeakTest
     (S : Adversary n (RoutedNetQ n (VSSInput F) (VSSFullNetQ n F G params.threshold))
       (RoutedNetR (VSSOutput F) (VSSFullNetR n F G params.threshold))
       (RoutedNetQ n (VSSInput F) (VSSBackQ n F))
-      (RoutedNetR (VSSOutput F) (VSSBackR n F Unit)))
-    (κ : ℕ) :
+      (RoutedNetR (VSSOutput F) (VSSBackR n F Unit))) (κ : ℕ) :
     Game.advantage
         (ucDummyGame (vssProtocol n dealer F G params g codec)
           (commitLeakTest n dealer F G params.threshold g) κ)
@@ -359,9 +348,7 @@ theorem advantage_vssProtocol_fvssHiding_commitLeakTest (n : ℕ) (dealer : Fin 
 
 /-- `vssProtocol` is not concretely indistinguishable from `(fvssHiding, S)` under `ucWithinCalls`
 for any error bound `< 1 / 2` at `qZ = 4` (for ANY simulator `S`, even without query bounds). -/
-theorem not_vssProtocol_indistinguishableWithin_fvssHiding (n : ℕ) (dealer : Fin n)
-    (F G : Type) [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
-    (params : Shamir.Params F (Fin n)) {g : G} (hg : g ≠ 0) (codec : ShareCodec F)
+theorem not_vssProtocol_indistinguishableWithin_fvssHiding
     (S : Adversary n (RoutedNetQ n (VSSInput F) (VSSFullNetQ n F G params.threshold))
       (RoutedNetR (VSSOutput F) (VSSFullNetR n F G params.threshold))
       (RoutedNetQ n (VSSInput F) (VSSBackQ n F))
@@ -377,11 +364,8 @@ theorem not_vssProtocol_indistinguishableWithin_fvssHiding (n : ℕ) (dealer : F
 
 /-- Concrete impossibility against the dummy adversary: `vssProtocol` does not emulate
 `fvssHiding` within any `(pD, ε)` with `ε (Polynomial.C 4) κ < 1 / 2`. -/
-theorem not_vssProtocol_emulatesDummyWithin_fvssHiding (n : ℕ) (dealer : Fin n)
-    (F G : Type) [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
-    (params : Shamir.Params F (Fin n)) {g : G} (hg : g ≠ 0) (codec : ShareCodec F)
-    (pD : Polynomial ℕ) (ε : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
-    (hgap : ε (Polynomial.C 4) κ < 1 / 2) :
+theorem not_vssProtocol_emulatesDummyWithin_fvssHiding (pD : Polynomial ℕ)
+    (ε : Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ) (hgap : ε (Polynomial.C 4) κ < 1 / 2) :
     ¬ EmulatesDummyWithin (vssProtocol n dealer F G params g codec)
         (fvssHiding n dealer F).toProtocol pD ε := fun h =>
   let ⟨S, _, hInd⟩ := emulatesDummyWithin_to_game h
@@ -390,10 +374,8 @@ theorem not_vssProtocol_emulatesDummyWithin_fvssHiding (n : ℕ) (dealer : Fin n
 
 /-- Concrete impossibility of realizing `fvssHiding`: `vssProtocol` does not UC-realize
 `fvssHiding` within any `(gBound, ε)` having `ε 1 (Polynomial.C 4) κ < 1 / 2`. -/
-theorem not_vssProtocol_realizesWithin_fvssHiding (n : ℕ) (dealer : Fin n)
-    (F G : Type) [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
-    (params : Shamir.Params F (Fin n)) {g : G} (hg : g ≠ 0) (codec : ShareCodec F)
-    (gBound : Polynomial ℕ) (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
+theorem not_vssProtocol_realizesWithin_fvssHiding (gBound : Polynomial ℕ)
+    (ε : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0) (κ : ℕ)
     (hgap : ε 1 (Polynomial.C 4) κ < 1 / 2) :
     ¬ RealizesWithin (vssProtocol n dealer F G params g codec) (fvssHiding n dealer F) gBound ε :=
   fun h => h.emulatesDummyWithin.elim fun pD ⟨_, hd⟩ =>
@@ -401,9 +383,7 @@ theorem not_vssProtocol_realizesWithin_fvssHiding (n : ℕ) (dealer : Fin n)
 
 /-- Asymptotic impossibility of realizing `fvssHiding` (for every `n ≥ 1`, `dealer : Fin n`, and
 nonzero `g ≠ 0`). -/
-theorem not_vssProtocol_realizes_fvssHiding (n : ℕ) (dealer : Fin n)
-    (F G : Type) [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
-    (params : Shamir.Params F (Fin n)) {g : G} (hg : g ≠ 0) (codec : ShareCodec F) :
+theorem not_vssProtocol_realizes_fvssHiding :
     ¬ Realizes (vssProtocol n dealer F G params g codec) (fvssHiding n dealer F) := by
   intro hreal
   obtain ⟨S, _, _, hsim⟩ := (emulates_iff_emulatesDummy _ _).mp hreal
@@ -421,9 +401,17 @@ theorem not_vssProtocol_realizes_fvssHiding (n : ℕ) (dealer : Fin n)
   rw [heq] at hle
   exact not_lt_of_ge hle hκ
 
+end FixedParams
+
 end HidingImpossibility
 
 section CommittedRealization
+
+variable (n : ℕ) (dealer : Fin n) (F G : Type) [Field F] [Fintype F] [AddCommGroup G]
+  [Module F G] [DecidableEq G] (params : Shamir.Params F (Fin n)) {g : G} (hg : g ≠ 0)
+  (codec : ShareCodec F)
+
+include hg
 
 /-! ### 2. Concrete UC realization and composition for `fvssCommitted` -/
 
@@ -436,10 +424,7 @@ unlocks `openedSecret` on the first single honest `.openReq` after `.deliverDeal
 threshold privacy (no leakage beyond `s • g`, which uniquely determines `s` when `g ≠ 0`) during
 dealing and at `test.corrupted.card = params.threshold` while being weaker on partial openings
 when `test.corrupted.card < params.threshold`. -/
-theorem vssProtocol_dummy_indistinguishableWithin (n : ℕ) (dealer : Fin n) (F G : Type)
-    [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
-    (params : Shamir.Params F (Fin n)) {g : G} (hg : g ≠ 0) (codec : ShareCodec F)
-    {Resource : Type*} :
+theorem vssProtocol_dummy_indistinguishableWithin {Resource : Type*} :
     Game.IndistinguishableWithin
       (ucDummyGame (vssProtocol n dealer F G params g codec))
       (ucGame (fvssCommitted n dealer F G g).toProtocol (vssSim n dealer F G params g codec))
@@ -463,10 +448,7 @@ every environment whenever `dealer ∉ test.corrupted → test.corrupted.card �
 unlocks `openedSecret` on the first single honest `.openReq` after `.deliverDeal` (tight during
 dealing and at `test.corrupted.card = params.threshold`, weaker when
 `test.corrupted.card < params.threshold`). -/
-theorem vssProtocol_compSim_indistinguishableWithin (n : ℕ) (dealer : Fin n) (F G : Type)
-    [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
-    (params : Shamir.Params F (Fin n)) {g : G} (hg : g ≠ 0) (codec : ShareCodec F)
-    {AdvQ AdvR : Type}
+theorem vssProtocol_compSim_indistinguishableWithin {AdvQ AdvR : Type}
     (A : ExecAdversary n (VSSInput F) (VSSOutput F)
       (VSSFullNetQ n F G params.threshold) (VSSFullNetR n F G params.threshold) AdvQ AdvR)
     {Resource : Type*} :
@@ -488,10 +470,7 @@ error against every adversary `A` and environment whenever `test.corrupted` sati
 honest/corrupt dealer admissibility bounds (note `fvssCommitted` unlocks `openedSecret` on the
 first single honest `.openReq` after `.deliverDeal`: tight during dealing and at
 `test.corrupted.card = params.threshold`, weaker when `test.corrupted.card < params.threshold`). -/
-theorem vssProtocol_compose_indistinguishableWithin (n : ℕ) (dealer : Fin n) (F G : Type)
-    [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
-    (params : Shamir.Params F (Fin n)) {g : G} (hg : g ≠ 0) (codec : ShareCodec F)
-    {In Out NetQ NetR AdvQ AdvR : Type}
+theorem vssProtocol_compose_indistinguishableWithin {In Out NetQ NetR AdvQ AdvR : Type}
     (ρ : HybridProtocol n In Out NetQ NetR (VSSInput F) (VSSOutput F))
     (A : ExecAdversary n In Out
       (NetQ ⊕ RoutedNetQ n (VSSInput F) (VSSFullNetQ n F G params.threshold))
@@ -514,10 +493,8 @@ every static corruption set with `test.corrupted.card ≤ params.threshold` is a
 of whether `dealer ∈ test.corrupted` (note `fvssCommitted` unlocks `openedSecret` on the first
 single honest `.openReq` after `.deliverDeal`: tight during dealing and at
 `test.corrupted.card = params.threshold`, weaker when `test.corrupted.card < params.threshold`). -/
-theorem vssProtocol_threshold_indistinguishableWithin (n : ℕ) (dealer : Fin n) (F G : Type)
-    [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq G]
-    (params : Shamir.Params F (Fin n)) {g : G} (hg : g ≠ 0) (codec : ShareCodec F)
-    (h2t : 2 * params.threshold < n) {AdvQ AdvR : Type}
+theorem vssProtocol_threshold_indistinguishableWithin (h2t : 2 * params.threshold < n)
+    {AdvQ AdvR : Type}
     (A : ExecAdversary n (VSSInput F) (VSSOutput F) (VSSFullNetQ n F G params.threshold)
       (VSSFullNetR n F G params.threshold) AdvQ AdvR)
     {Resource : Type*} :
