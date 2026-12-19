@@ -1516,6 +1516,7 @@ public import CslibFrontier.Foundations.Data.BitString.Block.Cons
 public import CslibFrontier.Computability.PCP.TwoProverGame.Anchoring
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.PartitionRound
 public import CslibFrontier.Logics.FirstOrder.Problems.Coloring
+public import CslibFrontier.Computability.Circuit.Boolean.Threshold.DepthTwoParityWires
 public import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.VirtualWord
 public import CslibFrontier.Computability.Automata.MPDA.EmptinessSound
 public import CslibFrontier.Foundations.RingTheory.OstrowskiRatValuationsChevalleyAndNewtonPolygon

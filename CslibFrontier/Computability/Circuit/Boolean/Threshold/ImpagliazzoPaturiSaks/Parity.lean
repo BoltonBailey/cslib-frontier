@@ -151,7 +151,7 @@ private theorem le_one_of_parity_eq_apply (i : Fin n) (h : ∀ x : BitString n, 
   simp at h1
 
 /-- A circuit whose output is an input wire computes parity on at most one bit. -/
-private theorem le_one_of_computes_parity_of_input (c : Circuit signature n 1)
+theorem le_one_of_computes_parity_of_input (c : Circuit signature n 1)
     (hc : c.Computes interpretation (single (parity n))) {i : Fin n}
     (ho : c.outputs 0 = .input i) : n ≤ 1 := by
   have hpar : ∀ x, c.program.trace interpretation x (c.outputs 0) = parity n x :=
@@ -161,7 +161,7 @@ private theorem le_one_of_computes_parity_of_input (c : Circuit signature n 1)
 
 /-- A circuit of depth at most `d` whose output is the gate `j` and computes parity gives a leveled
 circuit with all levels at most `d` whose gate `j` computes parity. -/
-private theorem leveled_of_computes_parity {d : ℕ} (c : Circuit signature n 1)
+theorem leveled_of_computes_parity {d : ℕ} (c : Circuit signature n 1)
     (hc : c.Computes interpretation (single (parity n))) (hd : c.depth ≤ d) {j : Fin _}
     (ho : c.outputs 0 = .gate j) :
     (∀ i, (toLeveled c.program d).level i ≤ d) ∧
