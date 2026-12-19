@@ -7,60 +7,36 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.GameTheory.Market.EisenbergGale
-public import CslibFrontier.Algorithms.Lean.MaxFlow.RealFlow
-public import Cslib.Algorithms.Lean.Query.FreeM
+public import CslibFrontier.GameTheory.Market.BalancedFlow.BipartiteNetwork
+public import CslibFrontier.GameTheory.Market.BalancedFlow.Balanced
+public import CslibFrontier.GameTheory.Market.BalancedFlow.DivideAndConquer
+public import CslibFrontier.GameTheory.Market.BalancedFlow.TightSetSearch
+public import CslibFrontier.GameTheory.Market.BalancedFlow.Rationality
 import CslibFrontier.Algorithms.Lean.MaxFlow.Basic
-import CslibFrontier.Foundations.Data.Rat.Basic
-import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
 # Equality networks, tight sets, balanced flows, and rational equilibria in linear Fisher markets
 
-This module formalizes the combinatorial network-flow infrastructure of the Devanur–Papadimitriou–
-Saberi–Vazirani (DPSV) algorithm for linear Fisher markets ([Vazirani2007], Chapter 5):
+Umbrella module re-exporting the combinatorial network-flow infrastructure of the Devanur–
+Papadimitriou–Saberi–Vazirani (DPSV) algorithm ([Vazirani2007], Chapter 5) and proving the main
+balanced-flow characterization and divide-and-conquer correctness theorems:
 
-* **Equality subgraph and money-flow network `N(p)`** ([Vazirani2007], Section 5.3, pp. 108–109):
-  `IsEqualityEdge`, `FlowVertex`, `equalityNetwork` (instantiating
-  `Cslib.Algorithms.Lean.MaxFlow.RealFlow` with a finite non-binding big-`M` capacity on equality
-  arcs), and **Lemma 5.2** (`exists_isEquilibrium_iff_minCut`, `isEquilibrium_of_isMaxRealFlow`,
-  and `isEquilibrium_moneyFlowToAlloc` for any money flow saturating goods and buyers).
-* **Tight sets and the Invariant** ([Vazirani2007], Section 5.6, p. 111; Section 5.8, p. 115):
-  `buyerNeighborhood`, `goodValue`, `budgetSum`, `SatisfiesInvariant`, `IsTightSet`,
-  **Lemma 5.3** (`satisfiesInvariant_iff`), submodular closure of tight sets under union and
-  intersection (`isTightSet_union_and_inter`), and the unique maximal tight set `maximalTightSet`.
-* **Balanced flows** ([Vazirani2007], Section 5.7, pp. 111–113): `surplus`, `surplusSqNorm`,
-  `IsBalancedFlow`, existence (`exists_isBalancedFlow`), max-flow property
-  (`IsBalancedFlow.isMaxEqualityFlow`), **Lemma 5.4** (`surplus_eq_of_isBalancedFlow`: uniqueness
-  of the balanced surplus vector), and **Theorem 5.5** (`isBalancedFlow_iff_satisfiesPropertyOne`:
-  characterization via Property 1 in the residual graph `R(f) - {s, t}`).
-* **Divide-and-conquer balanced-flow algorithm** ([Vazirani2007], Section 5.7.1, pp. 113–115):
-  `MaxFlowQuery`, `IsValidMaxFlowOracle`, `canonicalMaxFlowOracle`, `balancedFlowProgram` in
-  `Cslib.FreeM` (computing each piece's uniform buyer-capacity shift explicitly as the maximum
-  sorted-prefix average), and **Lemmas 5.6–5.7 / Theorem 5.8** (`balancedFlowProgram_spec`: outputs
-  a balanced max-flow in at most `Fintype.card G` max-flow oracle calls via batched level
-  execution).
-* **Finding tight sets** ([Vazirani2007], Section 5.9, pp. 117–118): `scaledSubnetwork`,
-  `minTightRatio`, `tightSetAtMinRatio`, **Lemma 5.9**
-  (`minCut_scaledSubnetwork_of_le_minTightRatio`, `not_minCut_and_subset_of_minTightRatio_lt`),
-  **Lemma 5.10** (`ssubset_of_minCut_at_avgRatio`), and **Lemma 5.11** (`findTightSetProgram`,
-  `findTightSetProgram_spec`: finds `(x*, S*)` in at most `A.card` max-flow oracle calls).
-* **Rationality and polynomial bit-length bounds** ([Vazirani2007], Section 5.10, Lemma 5.12,
-  pp. 118–119; Section 5.2, Theorem 5.1 part 4, pp. 107–108): **Lemma 5.12**
-  (`exists_rat_price_of_isTightSet`: prices in any tight set `S` are rational with denominator at
-  most `S.card * U ^ (S.card - 1) ≤ n * U ^ n`) and **Theorem 5.1 part 4**
-  (`exists_rational_equilibrium_of_nat` for integer inputs and `exists_rational_equilibrium_of_rat`
-  for general rational inputs: existence of rational equilibrium prices and allocations with
-  explicit polynomial-bit numerator and denominator bounds).
-
-The full DPSV phase loop, potential drop analysis, and polynomial max-flow termination theorem
-([Vazirani2007], Sections 5.8 and 5.10, `Theorem 5.22`) are formalized in
-`CslibFrontier.GameTheory.Market.DPSVAlgorithm`.
+* `BalancedFlow.BipartiteNetwork`: `FlowVertex`, `bipCap`, cut/neighborhood helpers, min-cut
+  exchange lemmas, `IsBipFlow`/`RealFlow` bridge, `exists_nat_bipFlow`, and `MaxFlowQuery` oracle.
+* `BalancedFlow.Balanced`: equality network `N(p)` (**Lemma 5.2**), tight sets and the Invariant
+  (**Lemma 5.3**, `maximalTightSet`), and balanced-flow definitions.
+* `BalancedFlow.DivideAndConquer`: `balancedFlowProgram` and
+  `balancedFlowProgram_satisfiesPropertyOne`.
+* `BalancedFlow.TightSetSearch`: `scaledSubnetwork`, `minTightRatio`, `findTightSetProgram`
+  (**Lemmas 5.9–5.11**).
+* `BalancedFlow.Rationality`: **Lemma 5.12** and **Theorem 5.1 part 4**.
+* Main balanced-flow theorems in this module: `exists_isBalancedFlow`,
+  `IsBalancedFlow.isMaxEqualityFlow`, **Lemma 5.4** (`surplus_eq_of_isBalancedFlow`),
+  **Theorem 5.5** (`isBalancedFlow_iff_satisfiesPropertyOne`), and **Theorem 5.8**
+  (`balancedFlowProgram_spec`).
 
 ## References
 
@@ -71,1217 +47,80 @@ public section
 
 namespace Cslib.GameTheory.Market.LinearFisherMarket
 
-open Cslib.Algorithms.Lean.MaxFlow Cslib.WeightedCut
-open Cslib (FreeM)
+open Cslib.Algorithms.Lean.MaxFlow
 
 universe u
 
-/-! ### Bipartite flow-network vertices and generic `RealFlow` bridge -/
-
-/-- Vertices of the bipartite money-flow network `N(p)` ([Vazirani2007], Section 5.3.1, p. 108):
-source `source`, goods `good g`, buyers `buyer i`, and sink `sink`. -/
-inductive FlowVertex (I G : Type*) where
-  | source
-  | good (g : G)
-  | buyer (i : I)
-  | sink
-  deriving DecidableEq
-
-private def flowVertexEquiv (I G : Type*) : FlowVertex I G ≃ (Unit ⊕ G) ⊕ (I ⊕ Unit) where
-  toFun
-    | .source => .inl (.inl ())
-    | .good g => .inl (.inr g)
-    | .buyer i => .inr (.inl i)
-    | .sink => .inr (.inr ())
-  invFun
-    | .inl (.inl ()) => .source
-    | .inl (.inr g) => .good g
-    | .inr (.inl i) => .buyer i
-    | .inr (.inr ()) => .sink
-  left_inv v := by cases v <;> rfl
-  right_inv v := by rcases v with (⟨⟩ | g) | (i | ⟨⟩) <;> rfl
-
-instance instFintypeFlowVertex {I G : Type*} [Fintype I] [Fintype G] :
-    Fintype (FlowVertex I G) :=
-  Fintype.ofEquiv ((Unit ⊕ G) ⊕ (I ⊕ Unit))
-    { toFun
-        | .inl (.inl ()) => .source
-        | .inl (.inr g) => .good g
-        | .inr (.inl i) => .buyer i
-        | .inr (.inr ()) => .sink
-      invFun
-        | .source => .inl (.inl ())
-        | .good g => .inl (.inr g)
-        | .buyer i => .inr (.inl i)
-        | .sink => .inr (.inr ())
-      left_inv v := by rcases v with (⟨⟩ | g) | (i | ⟨⟩) <;> rfl
-      right_inv v := by cases v <;> rfl }
-
-/-- Summing a function over `FlowVertex I G` splits into `source`, goods, buyers, and `sink`. -/
-private theorem sum_flowVertex {I G M : Type*} [Fintype I] [Fintype G] [AddCommMonoid M]
-    (h : FlowVertex I G → M) :
-    ∑ v : FlowVertex I G, h v =
-      h .source + (∑ g : G, h (.good g)) + ((∑ i : I, h (.buyer i)) + h .sink) := by
-  rw [← (flowVertexEquiv I G).symm.sum_comp]
-  simp only [flowVertexEquiv, Equiv.coe_fn_symm_mk, Fintype.sum_sum_type, Fintype.sum_unique]
-
-section BipartiteNetwork
-
-variable {I G : Type*}
-
-/-- Non-binding finite surrogate for `+∞` on bipartite arcs of a subnetwork with good capacities `a`
-on `A` and buyer capacities `b` on `B`. -/
-private def bigM (A : Finset G) (B : Finset I) (a : G → ℝ) (b : I → ℝ) : ℝ :=
-  (∑ g ∈ A, a g) + (∑ i ∈ B, b i) + 1
-
-/-- Capacity matrix on `FlowVertex I G` for a bipartite subnetwork on active goods `A ⊆ G`, active
-buyers `B ⊆ I`, source-to-good capacities `a`, buyer-to-sink capacities `b`, and bipartite edge
-relation `E : G → I → Prop`. -/
-noncomputable def bipCap (A : Finset G) (B : Finset I)
-    (a : G → ℝ) (b : I → ℝ) (E : G → I → Prop) :
-    FlowVertex I G → FlowVertex I G → ℝ :=
-  open scoped Classical in fun u v =>
-    match u, v with
-    | .source, .good g => if g ∈ A then a g else 0
-    | .good g, .buyer i => if g ∈ A ∧ i ∈ B ∧ E g i then bigM A B a b else 0
-    | .buyer i, .sink => if i ∈ B then b i else 0
-    | _, _ => 0
-
-theorem bipCap_nonneg {A : Finset G} {B : Finset I} {a : G → ℝ} {b : I → ℝ}
-    {E : G → I → Prop} (ha : ∀ g ∈ A, 0 ≤ a g) (hb : ∀ i ∈ B, 0 ≤ b i)
-    (u v : FlowVertex I G) : 0 ≤ bipCap A B a b E u v := by
-  have hM : 0 ≤ bigM A B a b := by
-    unfold bigM
-    linarith [Finset.sum_nonneg ha, Finset.sum_nonneg hb]
-  cases u <;> cases v <;> simp only [bipCap] <;> try exact le_rfl
-  · split_ifs with h
-    · exact ha _ h
-    · exact le_rfl
-  · split_ifs with h
-    · exact hM
-    · exact le_rfl
-  · split_ifs with h
-    · exact hb _ h
-    · exact le_rfl
-
-/-- Active goods placed on the source side of cut `X`. -/
-@[expose] def cutGoods [DecidableEq I] [DecidableEq G] (A : Finset G)
-    (X : Finset (FlowVertex I G)) : Finset G :=
-  A.filter fun g => .good g ∈ X
-
-/-- Active buyers placed on the source side of cut `X`. -/
-@[expose] def cutBuyers [DecidableEq I] [DecidableEq G] (B : Finset I)
-    (X : Finset (FlowVertex I G)) : Finset I :=
-  B.filter fun i => .buyer i ∈ X
-
-/-- Build the `s`–`t` cut `{.source} ∪ A₁ ∪ B₁`. -/
-def mkCut [DecidableEq I] [DecidableEq G] (A₁ : Finset G) (B₁ : Finset I) :
-    Finset (FlowVertex I G) :=
-  insert .source (A₁.image .good ∪ B₁.image .buyer)
-
-theorem source_mem_mkCut [DecidableEq I] [DecidableEq G] (A₁ : Finset G) (B₁ : Finset I) :
-    FlowVertex.source ∈ mkCut A₁ B₁ :=
-  Finset.mem_insert_self _ _
-
-theorem sink_notMem_mkCut [DecidableEq I] [DecidableEq G] (A₁ : Finset G) (B₁ : Finset I) :
-    FlowVertex.sink ∉ mkCut A₁ B₁ := by
-  simp [mkCut]
-
-theorem good_mem_mkCut_iff [DecidableEq I] [DecidableEq G] (A₁ : Finset G) (B₁ : Finset I)
-    (g : G) : FlowVertex.good g ∈ mkCut A₁ B₁ ↔ g ∈ A₁ := by
-  simp [mkCut]
-
-theorem buyer_mem_mkCut_iff [DecidableEq I] [DecidableEq G] (A₁ : Finset G) (B₁ : Finset I)
-    (i : I) : FlowVertex.buyer i ∈ mkCut A₁ B₁ ↔ i ∈ B₁ := by
-  simp [mkCut]
-
-/-- Bipartite neighborhood `Γ_B(S)` of `S` inside `B` under edge relation `E`. -/
-noncomputable def bipNbr (B : Finset I) (E : G → I → Prop) (S : Finset G) : Finset I :=
-  open scoped Classical in B.filter fun i => ∃ g ∈ S, E g i
-
-theorem mem_bipNbr {B : Finset I} {E : G → I → Prop} {S : Finset G} {i : I} :
-    i ∈ bipNbr B E S ↔ i ∈ B ∧ ∃ g ∈ S, E g i := by
-  classical
-  simp [bipNbr]
-
-theorem bipNbr_empty (B : Finset I) (E : G → I → Prop) : bipNbr B E ∅ = ∅ := by
-  ext i; simp [mem_bipNbr]
-
-theorem bipNbr_union [DecidableEq I] [DecidableEq G] (B : Finset I) (E : G → I → Prop)
-    (S₁ S₂ : Finset G) :
-    bipNbr B E (S₁ ∪ S₂) = bipNbr B E S₁ ∪ bipNbr B E S₂ := by
-  ext i
-  simp only [mem_bipNbr, Finset.mem_union]
-  constructor
-  · rintro ⟨hiB, g, hg | hg, hE⟩
-    · exact Or.inl ⟨hiB, g, hg, hE⟩
-    · exact Or.inr ⟨hiB, g, hg, hE⟩
-  · rintro (⟨hiB, g, hg, hE⟩ | ⟨hiB, g, hg, hE⟩)
-    · exact ⟨hiB, g, Or.inl hg, hE⟩
-    · exact ⟨hiB, g, Or.inr hg, hE⟩
-
-theorem bipNbr_inter_subset [DecidableEq I] [DecidableEq G] (B : Finset I)
-    (E : G → I → Prop) (S₁ S₂ : Finset G) :
-    bipNbr B E (S₁ ∩ S₂) ⊆ bipNbr B E S₁ ∩ bipNbr B E S₂ := by
-  intro i hi
-  rw [Finset.mem_inter, mem_bipNbr, mem_bipNbr]
-  rw [mem_bipNbr] at hi
-  obtain ⟨hiB, g, hg, hE⟩ := hi
-  rw [Finset.mem_inter] at hg
-  exact ⟨⟨hiB, g, hg.1, hE⟩, ⟨hiB, g, hg.2, hE⟩⟩
-
-private theorem bipNbr_mono {B : Finset I} {E : G → I → Prop} {S T : Finset G} (hST : S ⊆ T) :
-    bipNbr B E S ⊆ bipNbr B E T := fun _ hi =>
-  let ⟨hiB, g, hg, hE⟩ := mem_bipNbr.1 hi
-  mem_bipNbr.2 ⟨hiB, g, hST hg, hE⟩
-
-variable [Fintype I] [Fintype G]
-
-/-- Exact formula for `cutWeight (bipCap A B a b E) X` for any `s`–`t` cut `X`. -/
-private theorem cutWeight_bipCap [DecidableEq I] [DecidableEq G] {A : Finset G} {B : Finset I}
-    {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop} {X : Finset (FlowVertex I G)}
-    (hs : FlowVertex.source ∈ X) (ht : FlowVertex.sink ∉ X) :
-    cutWeight (bipCap A B a b E) X =
-      (∑ g ∈ A \ cutGoods A X, a g) +
-      (∑ g ∈ cutGoods A X, ∑ i ∈ B \ cutBuyers B X,
-        open scoped Classical in if E g i then bigM A B a b else 0) +
-      (∑ i ∈ cutBuyers B X, b i) := by
-  classical
-  have key : cutWeight (bipCap A B a b E) X =
-      ∑ u : FlowVertex I G, ∑ v : FlowVertex I G,
-        if u ∈ X ∧ v ∉ X then bipCap A B a b E u v else 0 := by
-    rw [cutWeight, ← Finset.univ_inter X, ← Finset.sum_ite_mem]
-    refine Finset.sum_congr rfl fun u _ => ?_
-    rw [Finset.sdiff_eq_filter, Finset.sum_filter]
-    by_cases hu : u ∈ X <;> simp [hu]
-  rw [key, sum_flowVertex]
-  simp_rw [sum_flowVertex]
-  simp only [bipCap, hs, ht, not_false_eq_true, true_and, and_true, false_and, ite_self,
-    Finset.sum_const_zero, zero_add, add_zero]
-  congr 1
-  · congr 1
-    · rw [← Finset.univ_inter (A \ cutGoods A X), ← Finset.sum_ite_mem]
-      refine Finset.sum_congr rfl fun g _ => ?_
-      by_cases hgA : g ∈ A <;> by_cases hgX : FlowVertex.good g ∈ X <;> simp [cutGoods, hgA, hgX]
-    · rw [← Finset.univ_inter (cutGoods A X), ← Finset.sum_ite_mem]
-      refine Finset.sum_congr rfl fun g _ => ?_
-      rw [← Finset.univ_inter (B \ cutBuyers B X), ← Finset.sum_ite_mem]
-      by_cases hgX : FlowVertex.good g ∈ X
-      · by_cases hgA : g ∈ A
-        · simp only [cutGoods, Finset.mem_filter, hgA, hgX, and_self, ↓reduceIte, true_and]
-          refine Finset.sum_congr rfl fun i _ => ?_
-          simp only [Finset.mem_sdiff, cutBuyers, Finset.mem_filter, not_and]
-          by_cases hiB : i ∈ B <;> by_cases hiX : FlowVertex.buyer i ∈ X <;>
-            by_cases hE : E g i <;> simp [hiB, hiX, hE]
-        · simp [cutGoods, hgA]
-      · simp [cutGoods, hgX]
-  · rw [← Finset.univ_inter (cutBuyers B X), ← Finset.sum_ite_mem]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    by_cases hiB : i ∈ B <;> by_cases hiX : FlowVertex.buyer i ∈ X <;> simp [cutBuyers, hiB, hiX]
-
-theorem cutWeight_bipCap_source [DecidableEq I] [DecidableEq G] (A : Finset G)
-    (B : Finset I) (a : G → ℝ) (b : I → ℝ) (E : G → I → Prop) :
-    cutWeight (bipCap A B a b E) ({.source} : Finset (FlowVertex I G)) = ∑ g ∈ A, a g := by
-  rw [cutWeight_bipCap (Finset.mem_singleton_self _) (by simp)]
-  have hg : cutGoods A ({.source} : Finset (FlowVertex I G)) = ∅ := by ext g; simp [cutGoods]
-  have hb : cutBuyers B ({.source} : Finset (FlowVertex I G)) = ∅ := by ext i; simp [cutBuyers]
-  simp [hg, hb]
-
-private theorem cutWeight_bipCap_sink [DecidableEq I] [DecidableEq G] (A : Finset G) (B : Finset I)
-    (a : G → ℝ) (b : I → ℝ) (E : G → I → Prop) :
-    cutWeight (bipCap A B a b E) (Finset.univ \ ({.sink} : Finset (FlowVertex I G))) =
-      ∑ i ∈ B, b i := by
-  rw [cutWeight_bipCap (by simp) (by simp)]
-  have hg : cutGoods A (Finset.univ \ ({.sink} : Finset (FlowVertex I G))) = A := by
-    ext g; simp [cutGoods]
-  have hb : cutBuyers B (Finset.univ \ ({.sink} : Finset (FlowVertex I G))) = B := by
-    ext i; simp [cutBuyers]
-  simp [hg, hb]
-
-theorem cutWeight_bipCap_of_no_cross [DecidableEq I] [DecidableEq G]
-    {A : Finset G} {B : Finset I} {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
-    {X : Finset (FlowVertex I G)} (hs : FlowVertex.source ∈ X) (ht : FlowVertex.sink ∉ X)
-    (hnc : ∀ g ∈ cutGoods A X, ∀ i ∈ B \ cutBuyers B X, ¬ E g i) :
-    cutWeight (bipCap A B a b E) X =
-      (∑ g ∈ A \ cutGoods A X, a g) + ∑ i ∈ cutBuyers B X, b i := by
-  classical
-  rw [cutWeight_bipCap hs ht]
-  have hmid : (∑ g ∈ cutGoods A X, ∑ i ∈ B \ cutBuyers B X,
-      if E g i then bigM A B a b else 0) = 0 :=
-    Finset.sum_eq_zero fun g hg => Finset.sum_eq_zero fun i hi => by simp [hnc g hg i hi]
-  rw [hmid, add_zero]
-
-/-- The cut `{s} ∪ A' ∪ B'` with no active arc from `A'` to `B \ B'` weighs `a(A \ A') + b(B')`. -/
-theorem cutWeight_bipCap_mkCut [DecidableEq I] [DecidableEq G]
-    {A : Finset G} {B : Finset I} {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
-    {A' : Finset G} {B' : Finset I} (hA' : A' ⊆ A) (hB' : B' ⊆ B)
-    (hnc : ∀ g ∈ A', ∀ i ∈ B \ B', ¬ E g i) :
-    cutWeight (bipCap A B a b E) (mkCut A' B') = (∑ g ∈ A \ A', a g) + ∑ i ∈ B', b i := by
-  have hG : cutGoods A (mkCut A' B') = A' := by
-    ext g; simpa [cutGoods, good_mem_mkCut_iff] using fun h => hA' h
-  have hB : cutBuyers B (mkCut A' B') = B' := by
-    ext i; simpa [cutBuyers, buyer_mem_mkCut_iff] using fun h => hB' h
-  rw [cutWeight_bipCap_of_no_cross (source_mem_mkCut _ _) (sink_notMem_mkCut _ _)
-    (by rw [hG, hB]; exact hnc), hG, hB]
-
-/-- Any `s`–`t` cut `X` crossing an active bipartite arc `(g₀, i₀)` has weight strictly greater
-than `∑ g ∈ A, a g` (since it pays the non-binding arc capacity `bigM A B a b`). -/
-private theorem sum_lt_cutWeight_bipCap_of_cross [DecidableEq I] [DecidableEq G]
-    {A : Finset G} {B : Finset I} {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
-    (ha : ∀ g ∈ A, 0 ≤ a g) (hb : ∀ i ∈ B, 0 ≤ b i)
-    {X : Finset (FlowVertex I G)} (hs : FlowVertex.source ∈ X) (ht : FlowVertex.sink ∉ X)
-    {g₀ : G} (hg₀ : g₀ ∈ cutGoods A X) {i₀ : I} (hi₀ : i₀ ∈ B \ cutBuyers B X) (hE : E g₀ i₀) :
-    ∑ g ∈ A, a g < cutWeight (bipCap A B a b E) X := by
-  classical
-  have hM_nn : 0 ≤ bigM A B a b := by
-    unfold bigM
-    linarith [Finset.sum_nonneg ha, Finset.sum_nonneg hb]
-  have hterm_nn (g : G) (i : I) : 0 ≤ if E g i then bigM A B a b else 0 := by
-    split_ifs <;> linarith
-  have hmid : bigM A B a b ≤ ∑ g ∈ cutGoods A X, ∑ i ∈ B \ cutBuyers B X,
-      if E g i then bigM A B a b else 0 := by
-    calc
-      bigM A B a b = if E g₀ i₀ then bigM A B a b else 0 := by simp [hE]
-      _ ≤ ∑ i ∈ B \ cutBuyers B X, if E g₀ i then bigM A B a b else 0 :=
-          Finset.single_le_sum (f := fun i => if E g₀ i then bigM A B a b else 0)
-            (fun i _ => hterm_nn g₀ i) hi₀
-      _ ≤ ∑ g ∈ cutGoods A X, ∑ i ∈ B \ cutBuyers B X, if E g i then bigM A B a b else 0 :=
-          Finset.single_le_sum
-            (f := fun g => ∑ i ∈ B \ cutBuyers B X, if E g i then bigM A B a b else 0)
-            (fun g _ => Finset.sum_nonneg fun i _ => hterm_nn g i) hg₀
-  rw [cutWeight_bipCap hs ht]
-  have h1 : 0 ≤ ∑ g ∈ A \ cutGoods A X, a g :=
-    Finset.sum_nonneg fun g hg => ha g (Finset.mem_sdiff.1 hg).1
-  have h2 : 0 ≤ ∑ i ∈ cutBuyers B X, b i :=
-    Finset.sum_nonneg fun i hi => hb i (Finset.mem_filter.1 hi).1
-  have hb_nn : 0 ≤ ∑ i ∈ B, b i := Finset.sum_nonneg hb
-  have hbig : ∑ g ∈ A, a g < bigM A B a b := by unfold bigM; linarith
-  linarith
-
-/-- Any `s`–`t` cut crossing an active bipartite arc `(g, i)` has weight strictly exceeding both
-`∑ g ∈ A, a g` and `∑ i ∈ B, b i`, hence cannot be a minimum `s`–`t` cut. -/
-theorem no_cross_of_minCut [DecidableEq I] [DecidableEq G] {A : Finset G} {B : Finset I}
-    {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
-    (ha : ∀ g ∈ A, 0 ≤ a g) (hb : ∀ i ∈ B, 0 ≤ b i)
-    {X : Finset (FlowVertex I G)} (hs : FlowVertex.source ∈ X) (ht : FlowVertex.sink ∉ X)
-    (hmin : ↑(cutWeight (bipCap A B a b E) X) =
-      minRealCutBetween (bipCap A B a b E) .source .sink) :
-    ∀ g ∈ cutGoods A X, ∀ i ∈ B \ cutBuyers B X, ¬ E g i := by
-  intro g₀ hg₀ i₀ hi₀ hE
-  have hlt := sum_lt_cutWeight_bipCap_of_cross ha hb hs ht hg₀ hi₀ hE
-  have hle_src : cutWeight (bipCap A B a b E) X ≤ ∑ g ∈ A, a g := by
-    rw [← WithTop.coe_le_coe, hmin, ← cutWeight_bipCap_source A B a b E]
-    exact minRealCutBetween_le_cutWeight _ (Finset.mem_singleton_self _) (by simp)
-  linarith
-
-/-- Packaged properties of `maxMinCut` on a bipartite network `bipCap A B a b E`. -/
-private theorem maxMinCut_bipCap_spec [DecidableEq I] [DecidableEq G] {A : Finset G} {B : Finset I}
-    {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
-    (ha : ∀ g ∈ A, 0 ≤ a g) (hb : ∀ i ∈ B, 0 ≤ b i)
-    {F : FlowVertex I G × FlowVertex I G → ℝ}
-    (hF : IsFeasibleRealFlow (bipCap A B a b E) .source .sink F)
-    (hFmax : IsMaxRealFlow (bipCap A B a b E) .source .sink (realNetOut F .source)) :
-    let S := maxMinCut (bipCap A B a b E) F .sink
-    FlowVertex.source ∈ S ∧ FlowVertex.sink ∉ S ∧
-      ↑(cutWeight (bipCap A B a b E) S) = minRealCutBetween (bipCap A B a b E) .source .sink ∧
-      ∀ g ∈ cutGoods A S, ∀ i ∈ B \ cutBuyers B S, ¬ E g i := by
-  have hW := bipCap_nonneg ha hb (E := E)
-  have hs := source_mem_maxMinCut hF hFmax (by simp)
-  have ht := sink_notMem_maxMinCut (bipCap A B a b E) F .sink
-  have hmc := cutWeight_maxMinCut hW (by simp) hF hFmax
-  exact ⟨hs, ht, hmc, no_cross_of_minCut ha hb hs ht hmc⟩
-
-/-- Moving `K ⊆ A \ cutGoods A X` and `L ⊆ B \ cutBuyers B X` (with no active arc from `K` to
-`(B \ cutBuyers B X) \ L`) to the source side of a minimum `s`–`t` cut `X` gives a cut of weight
-`cutWeight W X - a(K) + b(L)`, so `a(K) ≤ b(L)`. -/
-private theorem minCut_bipCap_add_le [DecidableEq I] [DecidableEq G]
-    {A : Finset G} {B : Finset I} {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
-    (ha : ∀ g ∈ A, 0 ≤ a g) (hb : ∀ i ∈ B, 0 ≤ b i)
-    {X : Finset (FlowVertex I G)} (hs : FlowVertex.source ∈ X) (ht : FlowVertex.sink ∉ X)
-    (hmin : ↑(cutWeight (bipCap A B a b E) X) =
-      minRealCutBetween (bipCap A B a b E) .source .sink)
-    {K : Finset G} (hK : K ⊆ A \ cutGoods A X)
-    {L : Finset I} (hL : L ⊆ B \ cutBuyers B X)
-    (hKL : ∀ g ∈ K, ∀ i ∈ (B \ cutBuyers B X) \ L, ¬ E g i) :
-    cutWeight (bipCap A B a b E) (mkCut (cutGoods A X ∪ K) (cutBuyers B X ∪ L)) =
-        cutWeight (bipCap A B a b E) X - (∑ g ∈ K, a g) + ∑ i ∈ L, b i ∧
-      ∑ g ∈ K, a g ≤ ∑ i ∈ L, b i := by
-  set A₁ := cutGoods A X
-  set B₁ := cutBuyers B X
-  have hnc := no_cross_of_minCut ha hb hs ht hmin
-  have hX := cutWeight_bipCap_of_no_cross (a := a) (b := b) hs ht hnc
-  have hY := cutWeight_bipCap_mkCut (A' := A₁ ∪ K) (B' := B₁ ∪ L) (a := a) (b := b)
-    (Finset.union_subset (Finset.filter_subset _ _) (hK.trans Finset.sdiff_subset))
-    (Finset.union_subset (Finset.filter_subset _ _) (hL.trans Finset.sdiff_subset))
-    fun g hg i hi => by
-      rw [Finset.sdiff_union_distrib, ← Finset.sdiff_sdiff_left'] at hi
-      rcases Finset.mem_union.1 hg with hg | hg
-      exacts [hnc g hg i (Finset.sdiff_subset hi), hKL g hg i hi]
-  rw [Finset.sdiff_union_distrib, ← Finset.sdiff_sdiff_left',
-    Finset.sum_union (Finset.disjoint_sdiff.mono_right hL)] at hY
-  have hA₂ := Finset.sum_sdiff hK (f := a)
-  have hle : cutWeight (bipCap A B a b E) X ≤
-      cutWeight (bipCap A B a b E) (mkCut (A₁ ∪ K) (B₁ ∪ L)) :=
-    WithTop.coe_le_coe.mp
-      (hmin.trans_le (minRealCutBetween_le_cutWeight (bipCap A B a b E)
-        (source_mem_mkCut (A₁ ∪ K) (B₁ ∪ L)) (sink_notMem_mkCut _ _)))
-  exact ⟨by linarith, by linarith⟩
-
-/-- For the maximal minimum cut `maxMinCut`, the inequality of `minCut_bipCap_add_le` is strict
-whenever `K` or `L` is nonempty. -/
-private theorem maxMinCut_bipCap_add_lt [DecidableEq I] [DecidableEq G]
-    {A : Finset G} {B : Finset I} {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
-    (ha : ∀ g ∈ A, 0 ≤ a g) (hb : ∀ i ∈ B, 0 ≤ b i)
-    {F : FlowVertex I G × FlowVertex I G → ℝ}
-    (hF : IsFeasibleRealFlow (bipCap A B a b E) .source .sink F)
-    (hFmax : IsMaxRealFlow (bipCap A B a b E) .source .sink (realNetOut F .source))
-    {K : Finset G} (hK : K ⊆ A \ cutGoods A (maxMinCut (bipCap A B a b E) F .sink))
-    {L : Finset I} (hL : L ⊆ B \ cutBuyers B (maxMinCut (bipCap A B a b E) F .sink))
-    (hKL : ∀ g ∈ K, ∀ i ∈ (B \ cutBuyers B (maxMinCut (bipCap A B a b E) F .sink)) \ L, ¬ E g i)
-    (hne : K.Nonempty ∨ L.Nonempty) :
-    ∑ g ∈ K, a g < ∑ i ∈ L, b i := by
-  obtain ⟨hs, ht, hmc, -⟩ := maxMinCut_bipCap_spec ha hb hF hFmax
-  obtain ⟨hY, hle⟩ := minCut_bipCap_add_le ha hb hs ht hmc hK hL hKL
-  refine lt_of_le_of_ne hle fun heq => ?_
-  have hYS := subset_maxMinCut_of_minCut (bipCap_nonneg ha hb) (by simp) hF hFmax
-    (source_mem_mkCut _ _) (sink_notMem_mkCut _ _)
-    ((congrArg _ (by linarith)).trans hmc)
-  rcases hne with ⟨g, hg⟩ | ⟨i, hi⟩
-  · exact (Finset.mem_sdiff.1 (hK hg)).2 (Finset.mem_filter.2 ⟨(Finset.mem_sdiff.1 (hK hg)).1,
-      hYS ((good_mem_mkCut_iff _ _ g).2 (Finset.mem_union_right _ hg))⟩)
-  · exact (Finset.mem_sdiff.1 (hL hi)).2 (Finset.mem_filter.2 ⟨(Finset.mem_sdiff.1 (hL hi)).1,
-      hYS ((buyer_mem_mkCut_iff _ _ i).2 (Finset.mem_union_right _ hi))⟩)
-
-/-- Moving `J ⊆ cutGoods A X` and `H ⊆ cutBuyers B X` (with no active arc from `cutGoods A X \ J`
-into `H`) to the sink side of a minimum `s`–`t` cut `X` shows `b(H) ≤ a(J)`. -/
-private theorem minCut_bipCap_sub_le [DecidableEq I] [DecidableEq G]
-    {A : Finset G} {B : Finset I} {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
-    (ha : ∀ g ∈ A, 0 ≤ a g) (hb : ∀ i ∈ B, 0 ≤ b i)
-    {X : Finset (FlowVertex I G)} (hs : FlowVertex.source ∈ X) (ht : FlowVertex.sink ∉ X)
-    (hmin : ↑(cutWeight (bipCap A B a b E) X) =
-      minRealCutBetween (bipCap A B a b E) .source .sink)
-    {J : Finset G} (hJ : J ⊆ cutGoods A X)
-    {H : Finset I} (hH : H ⊆ cutBuyers B X)
-    (hJH : ∀ g ∈ cutGoods A X \ J, ∀ i ∈ H, ¬ E g i) :
-    ∑ i ∈ H, b i ≤ ∑ g ∈ J, a g := by
-  set A₁ := cutGoods A X
-  set B₁ := cutBuyers B X
-  have hnc := no_cross_of_minCut ha hb hs ht hmin
-  have hX := cutWeight_bipCap_of_no_cross (a := a) (b := b) hs ht hnc
-  have hY := cutWeight_bipCap_mkCut (A' := A₁ \ J) (B' := B₁ \ H) (a := a) (b := b)
-    (Finset.sdiff_subset.trans (Finset.filter_subset _ _))
-    (Finset.sdiff_subset.trans (Finset.filter_subset _ _)) fun g hg i hi => by
-      by_cases hiH : i ∈ H
-      · exact hJH g hg i hiH
-      · have hi' := Finset.mem_sdiff.1 hi
-        exact hnc g (Finset.sdiff_subset hg) i
-          (Finset.mem_sdiff.2 ⟨hi'.1, fun h => hi'.2 (Finset.mem_sdiff.2 ⟨h, hiH⟩)⟩)
-  rw [Finset.sdiff_sdiff_eq_sdiff_union (hJ.trans (Finset.filter_subset _ _)),
-    Finset.sum_union (Finset.sdiff_disjoint.mono_right hJ)] at hY
-  have hB₁ := Finset.sum_sdiff hH (f := b)
-  have hle : cutWeight (bipCap A B a b E) X ≤
-      cutWeight (bipCap A B a b E) (mkCut (A₁ \ J) (B₁ \ H)) :=
-    WithTop.coe_le_coe.mp
-      (hmin.trans_le (minRealCutBetween_le_cutWeight (bipCap A B a b E)
-        (source_mem_mkCut (A₁ \ J) (B₁ \ H)) (sink_notMem_mkCut _ _)))
-  linarith
-
-/-- **Generic Lemma 5.3 on any bipartite subnetwork**: `{.source}` is a min-cut in
-`bipCap A B a b E` if and only if every `S ⊆ A` satisfies `∑ g ∈ S, a g ≤ ∑ i ∈ bipNbr B E S, b i`.
--/
-theorem source_minCut_bipCap_iff [DecidableEq I] [DecidableEq G]
-    {A : Finset G} {B : Finset I} {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
-    (ha : ∀ g ∈ A, 0 ≤ a g) (hb : ∀ i ∈ B, 0 ≤ b i) :
-    ↑(cutWeight (bipCap A B a b E) ({.source} : Finset (FlowVertex I G))) =
-        minRealCutBetween (bipCap A B a b E) .source .sink ↔
-      ∀ S ⊆ A, ∑ g ∈ S, a g ≤ ∑ i ∈ bipNbr B E S, b i := by
-  constructor
-  · intro hmin S hSA
-    have hle := minRealCutBetween_le_cutWeight (bipCap A B a b E)
-      (source_mem_mkCut S (bipNbr B E S)) (sink_notMem_mkCut _ _)
-    rw [← hmin, WithTop.coe_le_coe, cutWeight_bipCap_source, cutWeight_bipCap_mkCut hSA
-      (fun i hi => (mem_bipNbr.1 hi).1) fun g hg i hi hE => (Finset.mem_sdiff.1 hi).2
-        (mem_bipNbr.2 ⟨(Finset.mem_sdiff.1 hi).1, g, hg, hE⟩)] at hle
-    linarith [Finset.sum_sdiff hSA (f := a)]
-  · intro hinv
-    refine le_antisymm ?_ (minRealCutBetween_le_cutWeight _ (Finset.mem_singleton_self _) (by simp))
-    rw [le_minRealCutBetween_iff]
-    intro X hs ht
-    rw [WithTop.coe_le_coe]
-    by_cases hcross : ∃ g ∈ cutGoods A X, ∃ i ∈ B \ cutBuyers B X, E g i
-    · obtain ⟨g₀, hg₀, i₀, hi₀, hE⟩ := hcross
-      rw [cutWeight_bipCap_source]
-      exact (sum_lt_cutWeight_bipCap_of_cross ha hb hs ht hg₀ hi₀ hE).le
-    · push Not at hcross
-      rw [cutWeight_bipCap_source, cutWeight_bipCap_of_no_cross hs ht hcross]
-      have hsub : bipNbr B E (cutGoods A X) ⊆ cutBuyers B X := by
-        intro i hi
-        rw [mem_bipNbr] at hi
-        obtain ⟨hiB, g, hg, hE⟩ := hi
-        by_contra hnot
-        exact hcross g hg i (Finset.mem_sdiff.2 ⟨hiB, hnot⟩) hE
-      have hsubA : cutGoods A X ⊆ A := Finset.filter_subset _ _
-      have h1 := hinv (cutGoods A X) hsubA
-      have h2 : ∑ i ∈ bipNbr B E (cutGoods A X), b i ≤ ∑ i ∈ cutBuyers B X, b i :=
-        Finset.sum_le_sum_of_subset_of_nonneg hsub fun i hi _ => hb i (Finset.mem_filter.1 hi).1
-      have hsplit : ∑ g ∈ A, a g = (∑ g ∈ cutGoods A X, a g) + ∑ g ∈ A \ cutGoods A X, a g := by
-        rw [← Finset.sum_union Finset.disjoint_sdiff, Finset.union_sdiff_of_subset hsubA]
-      linarith
-
-/-- Bipartite money flow feasibility predicate on a subnetwork `(A, B, a, b, E)`. -/
-@[expose] def IsBipFlow (A : Finset G) (B : Finset I)
-    (a : G → ℝ) (b : I → ℝ) (E : G → I → Prop) (f : G → I → ℝ) : Prop :=
-  (∀ g i, 0 ≤ f g i) ∧
-  (∀ g i, 0 < f g i → g ∈ A ∧ i ∈ B ∧ E g i) ∧
-  (∀ g ∈ A, ∑ i ∈ B, f g i ≤ a g) ∧
-  (∀ i ∈ B, ∑ g ∈ A, f g i ≤ b i)
-
-omit [Fintype I] [Fintype G] in
-/-- A bipartite flow vanishes outside its active support. -/
-theorem IsBipFlow.eq_zero_of_not_support {A : Finset G} {B : Finset I} {a : G → ℝ}
-    {b : I → ℝ} {E : G → I → Prop} {f : G → I → ℝ} (hf : IsBipFlow A B a b E f) {g : G} {i : I}
-    (h : ¬ (g ∈ A ∧ i ∈ B ∧ E g i)) : f g i = 0 :=
-  le_antisymm (not_lt.1 fun hpos => h (hf.2.1 g i hpos)) (hf.1 g i)
-
-omit [Fintype I] [Fintype G] in
-/-- A bipartite flow vanishes on goods outside its active set. -/
-private theorem IsBipFlow.eq_zero_of_notMem_goods {A : Finset G} {B : Finset I} {a : G → ℝ}
-    {b : I → ℝ} {E : G → I → Prop} {f : G → I → ℝ} (hf : IsBipFlow A B a b E f) {g : G}
-    (hg : g ∉ A) (i : I) : f g i = 0 :=
-  hf.eq_zero_of_not_support fun h => hg h.1
-
-omit [Fintype I] [Fintype G] in
-/-- A bipartite flow vanishes on buyers outside its active set. -/
-private theorem IsBipFlow.eq_zero_of_notMem_buyers {A : Finset G} {B : Finset I} {a : G → ℝ}
-    {b : I → ℝ} {E : G → I → Prop} {f : G → I → ℝ} (hf : IsBipFlow A B a b E f) (g : G) {i : I}
-    (hi : i ∉ B) : f g i = 0 :=
-  hf.eq_zero_of_not_support fun h => hi h.2.1
-
-omit [Fintype I] [Fintype G] in
-/-- The money a buyer receives from any superset of the active goods is what it receives from them.
--/
-private theorem IsBipFlow.sum_goods_of_subset {A : Finset G} {B : Finset I} {a : G → ℝ}
-    {b : I → ℝ} {E : G → I → Prop} {f : G → I → ℝ} (hf : IsBipFlow A B a b E f) {s : Finset G}
-    (hs : A ⊆ s) (i : I) : ∑ g ∈ s, f g i = ∑ g ∈ A, f g i :=
-  (Finset.sum_subset hs fun _ _ hg => hf.eq_zero_of_notMem_goods hg i).symm
-
-omit [Fintype I] [Fintype G] in
-/-- The money a good sends to any superset of the active buyers is what it sends to them. -/
-private theorem IsBipFlow.sum_buyers_of_subset {A : Finset G} {B : Finset I} {a : G → ℝ}
-    {b : I → ℝ} {E : G → I → Prop} {f : G → I → ℝ} (hf : IsBipFlow A B a b E f) {s : Finset I}
-    (hs : B ⊆ s) (g : G) : ∑ i ∈ s, f g i = ∑ i ∈ B, f g i :=
-  (Finset.sum_subset hs fun _ _ hi => hf.eq_zero_of_notMem_buyers g hi).symm
-
-/-- The total flow of a bipartite flow is carried by its active goods and buyers. -/
-private theorem IsBipFlow.sum_univ {A : Finset G} {B : Finset I} {a : G → ℝ} {b : I → ℝ}
-    {E : G → I → Prop} {f : G → I → ℝ} (hf : IsBipFlow A B a b E f) :
-    ∑ g, ∑ i, f g i = ∑ g ∈ A, ∑ i ∈ B, f g i := by
-  rw [← Finset.sum_subset (Finset.subset_univ A) fun g _ hg =>
-    Finset.sum_eq_zero fun i _ => hf.eq_zero_of_notMem_goods hg i]
-  exact Finset.sum_congr rfl fun g _ => hf.sum_buyers_of_subset (Finset.subset_univ B) g
-
-omit [Fintype I] [Fintype G] in
-/-- If all positive flow into the buyers `H` comes from the goods `J ⊆ A`, then `H` receives at most
-what `J` sends. -/
-private theorem IsBipFlow.sum_spent_le_of_closed {A : Finset G} {B : Finset I}
-    {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop} {f : G → I → ℝ} (hf : IsBipFlow A B a b E f)
-    {J : Finset G} {H : Finset I} (hJ : J ⊆ A) (hin : ∀ g ∈ A, ∀ i ∈ H, 0 < f g i → g ∈ J) :
-    ∑ i ∈ H, ∑ g ∈ A, f g i ≤ ∑ g ∈ J, ∑ i ∈ B, f g i :=
-  calc
-    ∑ i ∈ H, ∑ g ∈ A, f g i = ∑ g ∈ J, ∑ i ∈ H, f g i := by
-      rw [Finset.sum_comm]
-      exact (Finset.sum_subset hJ fun g hg hgJ => Finset.sum_eq_zero fun i hi =>
-        le_antisymm (not_lt.1 fun h => hgJ (hin g hg i hi h)) (hf.1 g i)).symm
-    _ ≤ ∑ g ∈ J, ∑ i ∈ B, f g i := Finset.sum_le_sum fun g _ => by
-      classical
-      rw [← Finset.sum_filter_of_ne fun i _ h => (hf.2.1 g i ((hf.1 g i).lt_of_ne' h)).2.1]
-      exact Finset.sum_le_sum_of_subset_of_nonneg (fun i hi => (Finset.mem_filter.1 hi).2)
-        fun i _ _ => hf.1 g i
-
-omit [Fintype I] [Fintype G] in
-/-- If moreover all positive flow out of `J` goes to `H`, then `H` receives exactly what `J`
-sends. -/
-private theorem IsBipFlow.sum_spent_eq_of_closed {A : Finset G} {B : Finset I}
-    {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop} {f : G → I → ℝ} (hf : IsBipFlow A B a b E f)
-    {J : Finset G} {H : Finset I} (hJ : J ⊆ A) (hin : ∀ g ∈ A, ∀ i ∈ H, 0 < f g i → g ∈ J)
-    (hout : ∀ g ∈ J, ∀ i, 0 < f g i → i ∈ H) :
-    ∑ i ∈ H, ∑ g ∈ A, f g i = ∑ g ∈ J, ∑ i ∈ B, f g i := by
-  refine le_antisymm (hf.sum_spent_le_of_closed hJ hin) ?_
-  calc
-    ∑ g ∈ J, ∑ i ∈ B, f g i ≤ ∑ g ∈ J, ∑ i ∈ H, f g i := Finset.sum_le_sum fun g hg => by
-      classical
-      rw [← Finset.sum_filter_of_ne fun i _ h => hout g hg i ((hf.1 g i).lt_of_ne' h)]
-      exact Finset.sum_le_sum_of_subset_of_nonneg (fun i hi => (Finset.mem_filter.1 hi).2)
-        fun i _ _ => hf.1 g i
-    _ ≤ ∑ i ∈ H, ∑ g ∈ A, f g i := by
-      rw [Finset.sum_comm]
-      exact Finset.sum_le_sum fun i _ =>
-        Finset.sum_le_sum_of_subset_of_nonneg hJ fun g _ _ => hf.1 g i
-
-/-- Extract the bipartite money flow `g i ↦ F (.good g, .buyer i)` from a `RealFlow` `F`. -/
-@[expose] def ofRealFlow (F : FlowVertex I G × FlowVertex I G → ℝ) (g : G) (i : I) : ℝ :=
-  F (.good g, .buyer i)
-
-/-- Lift a bipartite money flow `f : G → I → ℝ` to a flow on `FlowVertex I G`. -/
-def toRealFlow (f : G → I → ℝ) : FlowVertex I G × FlowVertex I G → ℝ
-  | (.source, .good g) => ∑ i : I, f g i
-  | (.good g, .buyer i) => f g i
-  | (.buyer i, .sink) => ∑ g : G, f g i
-  | _ => 0
-
-theorem isFeasibleRealFlow_toRealFlow {A : Finset G} {B : Finset I}
-    {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop} {f : G → I → ℝ}
-    (ha : ∀ g ∈ A, 0 ≤ a g) (hb : ∀ i ∈ B, 0 ≤ b i)
-    (hf : IsBipFlow A B a b E f) :
-    IsFeasibleRealFlow (bipCap A B a b E) .source .sink (toRealFlow f) := by
-  classical
-  have hsumG (g : G) : ∑ i : I, f g i = if g ∈ A then ∑ i ∈ B, f g i else 0 := by
-    split_ifs with hgA
-    exacts [hf.sum_buyers_of_subset (Finset.subset_univ B) g,
-      Finset.sum_eq_zero fun i _ => hf.eq_zero_of_notMem_goods hgA i]
-  have hsumB (i : I) : ∑ g : G, f g i = if i ∈ B then ∑ g ∈ A, f g i else 0 := by
-    split_ifs with hiB
-    exacts [hf.sum_goods_of_subset (Finset.subset_univ A) i,
-      Finset.sum_eq_zero fun g _ => hf.eq_zero_of_notMem_buyers g hiB]
-  refine ⟨fun u v => ?_, fun u v => ?_, fun v hvs hvt => ?_⟩
-  · cases u <;> cases v <;> simp only [toRealFlow] <;> try exact le_rfl
-    · exact Finset.sum_nonneg fun i _ => hf.1 _ i
-    · exact hf.1 _ _
-    · exact Finset.sum_nonneg fun g _ => hf.1 g _
-  · cases u <;> cases v <;> simp only [toRealFlow, bipCap] <;> try exact le_rfl
-    · rename_i g
-      rw [hsumG]; split_ifs with hgA
-      · exact hf.2.2.1 g hgA
-      · exact le_rfl
-    · rename_i g i
-      split_ifs with h
-      · have hle : f g i ≤ ∑ i' ∈ B, f g i' :=
-          Finset.single_le_sum (fun i' _ => hf.1 g i') h.2.1
-        have hle2 : ∑ i' ∈ B, f g i' ≤ a g := hf.2.2.1 g h.1
-        have hle3 : a g ≤ ∑ g' ∈ A, a g' := Finset.single_le_sum ha h.1
-        have hb_nn : 0 ≤ ∑ i' ∈ B, b i' := Finset.sum_nonneg hb
-        unfold bigM
-        linarith
-      · exact (hf.eq_zero_of_not_support h).le
-    · rename_i i
-      rw [hsumB]; split_ifs with hiB
-      · exact hf.2.2.2 i hiB
-      · exact le_rfl
-  · cases v with
-    | source => exact absurd rfl hvs
-    | sink => exact absurd rfl hvt
-    | good g =>
-      rw [sum_flowVertex, sum_flowVertex]
-      simp [toRealFlow]
-    | buyer i =>
-      rw [sum_flowVertex, sum_flowVertex]
-      simp [toRealFlow]
-
-theorem realNetOut_toRealFlow (f : G → I → ℝ) :
-    realNetOut (toRealFlow f) .source = ∑ g : G, ∑ i : I, f g i := by
-  rw [realNetOut, sum_flowVertex, sum_flowVertex]
-  simp [toRealFlow]
-
-theorem isBipFlow_ofRealFlow {A : Finset G} {B : Finset I}
-    {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
-    {F : FlowVertex I G × FlowVertex I G → ℝ}
-    (hF : IsFeasibleRealFlow (bipCap A B a b E) .source .sink F) :
-    IsBipFlow A B a b E (ofRealFlow F) ∧
-      (∀ g, F (.source, .good g) = ∑ i : I, ofRealFlow F g i) ∧
-      (∀ i, F (.buyer i, .sink) = ∑ g : G, ofRealFlow F g i) ∧
-      realNetOut F .source = ∑ g ∈ A, ∑ i ∈ B, ofRealFlow F g i := by
-  classical
-  have hzero {u v : FlowVertex I G} (hW : bipCap A B a b E u v = 0) : F (u, v) = 0 :=
-    le_antisymm (hW ▸ hF.2.1 u v) (hF.1 u v)
-  have hF0 : (∀ g₁ g₂, F (.good g₁, .good g₂) = 0) ∧ (∀ i g, F (.buyer i, .good g) = 0) ∧
-      (∀ g, F (.sink, .good g) = 0) ∧ (∀ g, F (.good g, .source) = 0) ∧
-      (∀ g, F (.good g, .sink) = 0) ∧ (∀ i, F (.source, .buyer i) = 0) ∧
-      (∀ i₁ i₂, F (.buyer i₁, .buyer i₂) = 0) ∧ (∀ i, F (.sink, .buyer i) = 0) ∧
-      (∀ i, F (.buyer i, .source) = 0) ∧ F (.source, .source) = 0 ∧
-      F (.source, .sink) = 0 ∧ F (.sink, .source) = 0 := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intros <;>
-      exact hzero (by simp [bipCap])
-  have hsupp : ∀ g i, 0 < ofRealFlow F g i → g ∈ A ∧ i ∈ B ∧ E g i := fun g i hpos => by
-    by_contra h
-    have h0 := hzero (show bipCap A B a b E (.good g) (.buyer i) = 0 by simp [bipCap, h])
-    dsimp only [ofRealFlow] at hpos
-    linarith
-  have hsrc_eq (g : G) : F (.source, .good g) = ∑ i : I, ofRealFlow F g i := by
-    have hcons := hF.2.2 (.good g) (by simp) (by simp)
-    rw [sum_flowVertex, sum_flowVertex] at hcons
-    simpa [hF0, ofRealFlow] using hcons
-  have hsink_eq (i : I) : F (.buyer i, .sink) = ∑ g : G, ofRealFlow F g i := by
-    have hcons := hF.2.2 (.buyer i) (by simp) (by simp)
-    rw [sum_flowVertex, sum_flowVertex] at hcons
-    simpa [hF0, ofRealFlow] using hcons.symm
-  have hbip : IsBipFlow A B a b E (ofRealFlow F) := by
-    refine ⟨fun g i => hF.1 _ _, hsupp, fun g hgA => ?_, fun i hiB => ?_⟩
-    · calc
-        ∑ i ∈ B, ofRealFlow F g i ≤ ∑ i : I, ofRealFlow F g i :=
-          Finset.sum_le_univ_sum_of_nonneg fun i => hF.1 _ _
-        _ = F (.source, .good g) := (hsrc_eq g).symm
-        _ ≤ a g := by simpa [bipCap, hgA] using hF.2.1 .source (.good g)
-    · calc
-        ∑ g ∈ A, ofRealFlow F g i ≤ ∑ g : G, ofRealFlow F g i :=
-          Finset.sum_le_univ_sum_of_nonneg fun g => hF.1 _ _
-        _ = F (.buyer i, .sink) := (hsink_eq i).symm
-        _ ≤ b i := by simpa [bipCap, hiB] using hF.2.1 (.buyer i) .sink
-  refine ⟨hbip, hsrc_eq, hsink_eq, ?_⟩
-  rw [realNetOut, sum_flowVertex, sum_flowVertex, ← hbip.sum_univ]
-  simp [hF0, hsrc_eq]
-
-omit [Fintype I] [Fintype G] in
-/-- **Integral bipartite flows**: if natural-number good capacities `a` on `A` satisfy Hall's
-condition `a(S) ≤ b(Γ_B(S))` against natural-number buyer capacities `b` on `B`, then the integral
-max-flow min-cut theorem (`Network.exists_maxFlow_eq_minCut`) yields a natural-number bipartite flow
-saturating every good of `A`. -/
-private theorem exists_nat_bipFlow [Finite I] [Finite G] {A : Finset G} {B : Finset I}
-    {a : G → ℕ} {b : I → ℕ} {E : G → I → Prop}
-    (hall : ∀ S ⊆ A, ∑ g ∈ S, (a g : ℝ) ≤ ∑ i ∈ bipNbr B E S, (b i : ℝ)) :
-    ∃ F : G → I → ℕ, IsBipFlow A B (a ·) (b ·) E (fun g i => (F g i : ℝ)) ∧
-      ∀ g ∈ A, ∑ i ∈ B, F g i = a g := by
-  classical
-  have := Fintype.ofFinite I
-  have := Fintype.ofFinite G
-  -- The integral copy of `bipCap A B a b E`.
-  let W : FlowVertex I G → FlowVertex I G → ℕ := fun u v =>
-    match u, v with
-    | .source, .good g => if g ∈ A then a g else 0
-    | .good g, .buyer i => if g ∈ A ∧ i ∈ B ∧ E g i then ∑ g ∈ A, a g + ∑ i ∈ B, b i + 1 else 0
-    | .buyer i, .sink => if i ∈ B then b i else 0
-    | _, _ => 0
-  have hW (u v : FlowVertex I G) : (W u v : ℝ) = bipCap A B (a ·) (b ·) E u v := by
-    cases u <;> cases v <;> simp only [W, bipCap, bigM, Nat.cast_zero] <;>
-      split_ifs <;> simp only [Nat.cast_zero, Nat.cast_add, Nat.cast_sum, Nat.cast_one]
-  obtain ⟨f, X, -, hX, hval⟩ := (Network.mk W .source .sink).exists_maxFlow_eq_minCut (by simp)
-  have hF : IsFeasibleRealFlow (bipCap A B (a ·) (b ·) E) .source .sink
-      fun e => (f e.1 e.2 : ℝ) :=
-    ⟨fun _ _ => Nat.cast_nonneg _, fun u v => hW u v ▸ Nat.cast_le.2 (f.le_cap u v),
-      fun v hs ht => by dsimp only; exact_mod_cast f.conserve v hs ht⟩
-  obtain ⟨hbip, -, -, hnet⟩ := isBipFlow_ofRealFlow hF
-  refine ⟨fun g i => f (.good g) (.buyer i), hbip, fun g hg => ?_⟩
-  have hcut : ∑ g ∈ A, (a g : ℝ) ≤ ∑ g ∈ A, ∑ i ∈ B, (f (.good g) (.buyer i) : ℝ) := by
-    have hval' := congrArg (Int.cast : ℤ → ℝ) hval
-    simp only [Network.Flow.value, Network.Flow.netOut, Network.cutCapacity, Int.cast_sub,
-      Int.cast_sum, Int.cast_natCast, Nat.cast_sum, hW] at hval'
-    rw [← WithTop.coe_le_coe, ← cutWeight_bipCap_source A B _ _ E,
-      (source_minCut_bipCap_iff (by simp) (by simp)).2 hall]
-    exact (minRealCutBetween_le_cutWeight _ hX.1.1 hX.1.2).trans_eq
-      (congrArg _ (hval'.symm.trans hnet))
-  have := (Finset.sum_eq_sum_iff_of_le hbip.2.2.1).1
-    (le_antisymm (Finset.sum_le_sum hbip.2.2.1) hcut) g hg
-  dsimp only [ofRealFlow] at this
-  exact_mod_cast this
-
-end BipartiteNetwork
-
-/-! ### Section 5.3: Equality subgraph, network `N(p)`, and Lemma 5.2 -/
-
-section EqualityNetwork
-
-variable {I G : Type*}
-
-/-- An **equality edge** between buyer `i` and good `g` at prices `p` ([Vazirani2007],
-Section 5.3, p. 108): good `g` maximizes buyer `i`'s bang-per-buck `M.bangPerBuck p i g =
-M.utility i g / p g`. -/
-@[expose] def IsEqualityEdge (M : LinearFisherMarket I G) (p : G → ℝ) (i : I) (g : G) : Prop :=
-  ∀ g' : G, M.bangPerBuck p i g' ≤ M.bangPerBuck p i g
-
-theorem isEqualityEdge_smul {M : LinearFisherMarket I G} {p : G → ℝ} {c : ℝ} (hc : 0 < c)
-    (i : I) (g : G) :
-    M.IsEqualityEdge (c • p) i g ↔ M.IsEqualityEdge p i g := by
-  have hdiv (g' : G) : M.bangPerBuck (c • p) i g' = c⁻¹ * M.bangPerBuck p i g' := by
-    simp only [bangPerBuck_eq, Pi.smul_apply, smul_eq_mul]
-    rw [div_mul_eq_div_div_swap, div_eq_inv_mul]
-  simp only [IsEqualityEdge, hdiv, mul_le_mul_iff_right₀ (inv_pos.2 hc)]
-
-/-- Under `hbuyer : ∃ g, 0 < M.utility i g` and positive prices `hp`, every equality edge incident
-to buyer `i` has strictly positive marginal utility. -/
-theorem utility_pos_of_isEqualityEdge {M : LinearFisherMarket I G} {p : G → ℝ}
-    (hp : ∀ g, 0 < p g) {i : I} (hbuyer : ∃ g, 0 < M.utility i g) {g : G}
-    (he : M.IsEqualityEdge p i g) : 0 < M.utility i g := by
-  obtain ⟨g₀, hg₀⟩ := hbuyer
-  have hle : M.utility i g₀ / p g₀ ≤ M.utility i g / p g := by
-    simpa only [bangPerBuck_eq] using he g₀
-  have hpos : 0 < M.utility i g / p g := (div_pos hg₀ (hp g₀)).trans_le hle
-  exact (div_pos_iff_of_pos_right (hp g)).1 hpos
-
-variable [Fintype I] [Fintype G]
-
-/-- The bipartite **money-flow network `N(p)`** ([Vazirani2007], Section 5.3.1, p. 108), with
-capacity `p g * M.supply g` on `(.source, .good g)`, capacity `M.budget i` on `(.buyer i, .sink)`,
-and a non-binding finite capacity `∑ g, p g * M.supply g + ∑ i, M.budget i + 1` on equality arcs
-`(.good g, .buyer i)`. For `unitSupply` (`M.supply g = 1`), source arcs have capacity `p g`. -/
-noncomputable def equalityNetwork (M : LinearFisherMarket I G) (p : G → ℝ) :
-    FlowVertex I G → FlowVertex I G → ℝ :=
-  bipCap Finset.univ Finset.univ (fun g => p g * M.supply g) M.budget
-    (fun g i => M.IsEqualityEdge p i g)
-
-/-- Feasible bipartite money flow `f : G → I → ℝ` in `N(p)`: nonnegative, supported on equality
-edges, sending at most `p g * M.supply g` out of each good `g`, and sending at most `M.budget i`
-into each buyer `i`. -/
-@[expose] def IsEqualityFlow (M : LinearFisherMarket I G) (p : G → ℝ) (f : G → I → ℝ) : Prop :=
-  (∀ g i, 0 ≤ f g i) ∧
-  (∀ g i, 0 < f g i → M.IsEqualityEdge p i g) ∧
-  (∀ g, ∑ i : I, f g i ≤ p g * M.supply g) ∧
-  (∀ i, ∑ g : G, f g i ≤ M.budget i)
-
-private theorem isEqualityFlow_iff_isBipFlow (M : LinearFisherMarket I G) (p : G → ℝ)
-    (f : G → I → ℝ) :
-    M.IsEqualityFlow p f ↔
-      IsBipFlow Finset.univ Finset.univ (fun g => p g * M.supply g) M.budget
-        (fun g i => M.IsEqualityEdge p i g) f := by
-  simp [IsEqualityFlow, IsBipFlow]
-
-/-- Total money value `∑ g, ∑ i, f g i` routed by a bipartite money flow `f`. -/
-@[expose] def flowValue (f : G → I → ℝ) : ℝ :=
-  ∑ g : G, ∑ i : I, f g i
-
-/-- Allocation `x i g = f g i / p g` induced by a bipartite money flow `f` in `N(p)`
-([Vazirani2007], Section 5.3.1, p. 109). -/
-@[expose] noncomputable def moneyFlowToAlloc (f : G → I → ℝ) (p : G → ℝ) (i : I) (g : G) : ℝ :=
-  f g i / p g
-
-/-- A bipartite equality flow `f` is a **maximum equality flow** in `N(p)` if it is feasible and
-maximizes `flowValue` over all feasible equality flows. -/
-@[expose] def IsMaxEqualityFlow (M : LinearFisherMarket I G) (p : G → ℝ)
-    (f : G → I → ℝ) : Prop :=
-  M.IsEqualityFlow p f ∧ ∀ f', M.IsEqualityFlow p f' → flowValue f' ≤ flowValue f
-
-theorem equalityNetwork_nonneg {M : LinearFisherMarket I G} {p : G → ℝ}
-    (hp : ∀ g, 0 ≤ p g) (u v : FlowVertex I G) : 0 ≤ M.equalityNetwork p u v :=
-  bipCap_nonneg (fun g _ => mul_nonneg (hp g) (M.supply_nonneg g))
-    (fun i _ => M.budget_nonneg i) u v
-
-theorem cutWeight_equalityNetwork_source [DecidableEq I] [DecidableEq G]
-    (M : LinearFisherMarket I G) (p : G → ℝ) :
-    cutWeight (M.equalityNetwork p) ({.source} : Finset (FlowVertex I G)) =
-      ∑ g : G, p g * M.supply g :=
-  cutWeight_bipCap_source _ _ _ _ _
-
-theorem cutWeight_equalityNetwork_sink [DecidableEq I] [DecidableEq G]
-    (M : LinearFisherMarket I G) (p : G → ℝ) :
-    cutWeight (M.equalityNetwork p) (Finset.univ \ ({.sink} : Finset (FlowVertex I G))) =
-      ∑ i : I, M.budget i :=
-  cutWeight_bipCap_sink _ _ _ _ _
-
-/-- A money flow on equality edges of `N(p)` that saturates every good and every buyer induces an
-equilibrium allocation `x i g = f g i / p g` at positive prices `p` ([Vazirani2007],
-Section 5.3.1, p. 109). -/
-theorem isEquilibrium_moneyFlowToAlloc {M : LinearFisherMarket I G} {p : G → ℝ}
-    (hp : ∀ g, 0 < p g) (hbuyer : ∀ i, ∃ g, 0 < M.utility i g)
-    (hgood : ∀ g, ∃ i, 0 < M.utility i g) {f : G → I → ℝ} (hf_nn : ∀ g i, 0 ≤ f g i)
-    (hf_supp : ∀ g i, 0 < f g i → M.IsEqualityEdge p i g)
-    (hgood_sat : ∀ g, ∑ i : I, f g i = p g * M.supply g)
-    (hbuyer_sat : ∀ i, ∑ g : G, f g i = M.budget i) :
-    M.IsEquilibrium (moneyFlowToAlloc f p) p := by
-  rw [isEquilibrium_iff_bangPerBuck hbuyer hgood]
-  refine ⟨hp, fun i g => div_nonneg (hf_nn g i) (hp g).le, fun g => ?_, fun i => ?_,
-    fun i g hpos => hf_supp g i ((div_pos_iff_of_pos_right (hp g)).1 hpos)⟩
-  · simp only [moneyFlowToAlloc, ← Finset.sum_div, hgood_sat g]
-    exact mul_div_cancel_left₀ (M.supply g) (hp g).ne'
-  · simp only [expenditure_eq_sum, moneyFlowToAlloc, ← hbuyer_sat i]
-    exact Finset.sum_congr rfl fun g _ => mul_div_cancel₀ (f g i) (hp g).ne'
-
-/-- **Lemma 5.2 (allocation recovery)** ([Vazirani2007], Section 5.3.1, p. 109): if both cuts
-`({.source}, A ∪ B ∪ {.sink})` and `({.source} ∪ A ∪ B, {.sink})` are min-cuts in `N(p)` at
-positive prices `p`, then the allocation `moneyFlowToAlloc (ofRealFlow F) p` induced by **any**
-maximum flow `F` in `N(p)` is a market equilibrium allocation. -/
-theorem isEquilibrium_of_isMaxRealFlow [DecidableEq I] [DecidableEq G]
-    {M : LinearFisherMarket I G} {p : G → ℝ} (hp : ∀ g, 0 < p g)
-    (hbuyer : ∀ i, ∃ g, 0 < M.utility i g) (hgood : ∀ g, ∃ i, 0 < M.utility i g)
-    (hsrc : ↑(cutWeight (M.equalityNetwork p) ({.source} : Finset (FlowVertex I G))) =
-      minRealCutBetween (M.equalityNetwork p) .source .sink)
-    (hsink : ↑(cutWeight (M.equalityNetwork p)
-        (Finset.univ \ ({.sink} : Finset (FlowVertex I G)))) =
-      minRealCutBetween (M.equalityNetwork p) .source .sink)
-    {F : FlowVertex I G × FlowVertex I G → ℝ}
-    (hF : IsFeasibleRealFlow (M.equalityNetwork p) .source .sink F)
-    (hFmax : IsMaxRealFlow (M.equalityNetwork p) .source .sink (realNetOut F .source)) :
-    M.IsEquilibrium (moneyFlowToAlloc (ofRealFlow F) p) p := by
-  have hW_nn := M.equalityNetwork_nonneg fun g => (hp g).le
-  have hval_eq : ↑(realNetOut F .source) = minRealCutBetween (M.equalityNetwork p) .source .sink :=
-    (isMaxRealFlow_minRealCutBetween hW_nn (by simp)).mp hFmax
-  obtain ⟨hf_bip, -, -, hval_sum⟩ := isBipFlow_ofRealFlow hF
-  set f := ofRealFlow F
-  have hf : M.IsEqualityFlow p f := (isEqualityFlow_iff_isBipFlow M p f).2 hf_bip
-  have hsum_goods : ∑ g : G, ∑ i : I, f g i = ∑ g : G, p g * M.supply g := by
-    rw [← hval_sum, WithTop.coe_injective (hval_eq.trans hsrc.symm),
-      cutWeight_equalityNetwork_source]
-  have hsum_buyers : ∑ i : I, ∑ g : G, f g i = ∑ i : I, M.budget i := by
-    rw [Finset.sum_comm, ← hval_sum, WithTop.coe_injective (hval_eq.trans hsink.symm),
-      cutWeight_equalityNetwork_sink]
-  exact isEquilibrium_moneyFlowToAlloc hp hbuyer hgood hf.1 hf.2.1
-    ((Finset.sum_eq_sum_iff_of_le fun g _ => hf.2.2.1 g).1 hsum_goods · (Finset.mem_univ _))
-    ((Finset.sum_eq_sum_iff_of_le fun i _ => hf.2.2.2 i).1 hsum_buyers · (Finset.mem_univ _))
-
-/-- **Lemma 5.2 (equilibrium price test)** ([Vazirani2007], Section 5.3.1, p. 109): positive prices
-`p` are equilibrium prices of a linear Fisher market (where every buyer desires some good and every
-good is desired by some buyer) if and only if both `({.source}, A ∪ B ∪ {.sink})` and
-`({.source} ∪ A ∪ B, {.sink})` are minimum `s`–`t` cuts in `N(p)`. -/
-theorem exists_isEquilibrium_iff_minCut [DecidableEq I] [DecidableEq G]
-    {M : LinearFisherMarket I G} {p : G → ℝ} (hp : ∀ g, 0 < p g)
-    (hbuyer : ∀ i, ∃ g, 0 < M.utility i g) (hgood : ∀ g, ∃ i, 0 < M.utility i g) :
-    (∃ x : I → G → ℝ, M.IsEquilibrium x p) ↔
-      ↑(cutWeight (M.equalityNetwork p) ({.source} : Finset (FlowVertex I G))) =
-        minRealCutBetween (M.equalityNetwork p) .source .sink ∧
-      ↑(cutWeight (M.equalityNetwork p) (Finset.univ \ ({.sink} : Finset (FlowVertex I G)))) =
-        minRealCutBetween (M.equalityNetwork p) .source .sink := by
-  have hW_nn := M.equalityNetwork_nonneg fun g => (hp g).le
-  constructor
-  · rintro ⟨x, heq⟩
-    obtain ⟨-, hx_nn, hclear, hexp, hmax⟩ := (isEquilibrium_iff_bangPerBuck hbuyer hgood).1 heq
-    let f : G → I → ℝ := fun g i => p g * x i g
-    have hf : M.IsEqualityFlow p f := by
-      refine ⟨fun g i => mul_nonneg (hp g).le (hx_nn i g), fun g i hpos => ?_, fun g => ?_,
-        fun i => ?_⟩
-      · exact hmax i g (pos_of_mul_pos_right hpos (hp g).le)
-      · simp only [f, ← Finset.mul_sum, hclear g, le_rfl]
-      · simp only [f, ← expenditure_eq_sum, hexp i, le_rfl]
-    have hF : IsFeasibleRealFlow (M.equalityNetwork p) .source .sink (toRealFlow f) :=
-      isFeasibleRealFlow_toRealFlow (fun g _ => mul_nonneg (hp g).le (M.supply_nonneg g))
-        (fun i _ => M.budget_nonneg i) ((isEqualityFlow_iff_isBipFlow M p f).1 hf)
-    have hval_src : realNetOut (toRealFlow f) .source =
-        cutWeight (M.equalityNetwork p) ({.source} : Finset (FlowVertex I G)) := by
-      rw [realNetOut_toRealFlow, cutWeight_equalityNetwork_source]
-      refine Finset.sum_congr rfl fun g _ => ?_
-      simp only [f, ← Finset.mul_sum, hclear g]
-    have hval_sink : realNetOut (toRealFlow f) .source =
-        cutWeight (M.equalityNetwork p) (Finset.univ \ ({.sink} : Finset (FlowVertex I G))) := by
-      rw [realNetOut_toRealFlow, Finset.sum_comm, cutWeight_equalityNetwork_sink]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      simp only [f, ← expenditure_eq_sum, hexp i]
-    have hle_min : ↑(realNetOut (toRealFlow f) .source) ≤
-        minRealCutBetween (M.equalityNetwork p) .source .sink :=
-      (le_minRealCutBetween_iff _ _).mpr fun X hs ht =>
-        WithTop.coe_le_coe.mpr (hF.realNetOut_le_cutWeight hs ht)
-    exact ⟨le_antisymm (hval_src ▸ hle_min)
-        (minRealCutBetween_le_cutWeight _ (Finset.mem_singleton_self _) (by simp)),
-      le_antisymm (hval_sink ▸ hle_min)
-        (minRealCutBetween_le_cutWeight _ (by simp) (by simp))⟩
-  · rintro ⟨hsrc, hsink⟩
-    obtain ⟨F, hF, hFmax⟩ := exists_isMaxRealFlow hW_nn .source .sink
-    exact ⟨moneyFlowToAlloc (ofRealFlow F) p,
-      isEquilibrium_of_isMaxRealFlow hp hbuyer hgood hsrc hsink hF hFmax⟩
-
-end EqualityNetwork
-
-/-! ### Section 5.6: Tight sets, the Invariant, Lemma 5.3, and the maximal tight set -/
-
-section TightSets
-
-variable {I G : Type*} [Fintype I]
-
-/-- Equality-subgraph neighborhood `Γ(S)` of a set of goods `S ⊆ G`: buyers having an equality edge
-to at least one good in `S` ([Vazirani2007], Section 5.6, p. 111). -/
-@[expose] noncomputable def buyerNeighborhood (M : LinearFisherMarket I G) (p : G → ℝ)
-    (S : Finset G) : Finset I :=
-  bipNbr Finset.univ (fun g i => M.IsEqualityEdge p i g) S
-
-theorem mem_buyerNeighborhood {M : LinearFisherMarket I G} {p : G → ℝ} {S : Finset G} {i : I} :
-    i ∈ M.buyerNeighborhood p S ↔ ∃ g ∈ S, M.IsEqualityEdge p i g := by
-  simp [buyerNeighborhood, mem_bipNbr]
-
-private theorem bipNbr_sub_eq_buyerNeighborhood {M : LinearFisherMarket I G}
-    {p : G → ℝ} {A S : Finset G} (hSA : S ⊆ A) :
-    bipNbr (M.buyerNeighborhood p A) (fun g i => M.IsEqualityEdge p i g) S =
-      M.buyerNeighborhood p S := by
-  ext i
-  simp only [mem_bipNbr, mem_buyerNeighborhood]
-  exact ⟨fun ⟨_, g, hgS, hE⟩ => ⟨g, hgS, hE⟩,
-    fun ⟨g, hgS, hE⟩ => ⟨⟨g, hSA hgS, hE⟩, g, hgS, hE⟩⟩
-
-/-- Total money value `∑ g ∈ S, p g * M.supply g` of the goods in `S` (`∑ g ∈ S, p g` for unit
-supply; [Vazirani2007], Section 5.6, p. 111). -/
-@[expose] def goodValue (M : LinearFisherMarket I G) (p : G → ℝ) (S : Finset G) : ℝ :=
-  ∑ g ∈ S, p g * M.supply g
-
-/-- Total money budget `∑ i ∈ T, M.budget i` of buyers in `T` ([Vazirani2007], Section 5.6,
-p. 111). -/
-@[expose] def budgetSum (M : LinearFisherMarket I G) (T : Finset I) : ℝ :=
-  ∑ i ∈ T, M.budget i
-
-/-- A subset of goods `S` is a **tight set** at prices `p` if its total value equals the total
-budget of its equality-subgraph neighborhood `Γ(S)` ([Vazirani2007], Section 5.6, p. 111). -/
-@[expose] def IsTightSet (M : LinearFisherMarket I G) (p : G → ℝ) (S : Finset G) : Prop :=
-  M.goodValue p S = M.budgetSum (M.buyerNeighborhood p S)
-
-variable [Fintype G]
-
-/-- **The Invariant** ([Vazirani2007], Section 5.6, p. 111): prices `p` satisfy the Invariant when
-the source cut `({.source}, A ∪ B ∪ {.sink})` is a minimum `s`–`t` cut in `N(p)`. -/
-@[expose] def SatisfiesInvariant [DecidableEq I] [DecidableEq G] (M : LinearFisherMarket I G)
-    (p : G → ℝ) : Prop :=
-  ↑(cutWeight (M.equalityNetwork p) ({.source} : Finset (FlowVertex I G))) =
-    minRealCutBetween (M.equalityNetwork p) .source .sink
-
-/-- **Lemma 5.3** ([Vazirani2007], Section 5.6, p. 111): for nonnegative prices `p`, `N(p)`
-satisfies the Invariant if and only if `M.goodValue p S ≤ M.budgetSum (M.buyerNeighborhood p S)`
-for every subset `S` of goods. -/
-theorem satisfiesInvariant_iff [DecidableEq I] [DecidableEq G] {M : LinearFisherMarket I G}
-    {p : G → ℝ} (hp : ∀ g, 0 ≤ p g) :
-    M.SatisfiesInvariant p ↔
-      ∀ S : Finset G, M.goodValue p S ≤ M.budgetSum (M.buyerNeighborhood p S) := by
-  simpa only [SatisfiesInvariant, equalityNetwork, goodValue, budgetSum, buyerNeighborhood,
-    Finset.subset_univ, forall_true_left] using
-    source_minCut_bipCap_iff (A := Finset.univ) (B := Finset.univ)
-      (a := fun g => p g * M.supply g) (b := M.budget) (E := fun g i => M.IsEqualityEdge p i g)
-      (fun g _ => mul_nonneg (hp g) (M.supply_nonneg g)) (fun i _ => M.budget_nonneg i)
-
-omit [Fintype G] in
-/-- Submodularity of `S ↦ M.budgetSum (M.buyerNeighborhood p S)`. -/
-private theorem budgetSum_buyerNeighborhood_union_add_inter_le [DecidableEq G]
-    (M : LinearFisherMarket I G) (p : G → ℝ) (S₁ S₂ : Finset G) :
-    M.budgetSum (M.buyerNeighborhood p (S₁ ∪ S₂)) +
-        M.budgetSum (M.buyerNeighborhood p (S₁ ∩ S₂)) ≤
-      M.budgetSum (M.buyerNeighborhood p S₁) + M.budgetSum (M.buyerNeighborhood p S₂) := by
-  classical
-  have hunion : M.buyerNeighborhood p (S₁ ∪ S₂) =
-      M.buyerNeighborhood p S₁ ∪ M.buyerNeighborhood p S₂ :=
-    bipNbr_union _ _ S₁ S₂
-  have hinter : M.budgetSum (M.buyerNeighborhood p (S₁ ∩ S₂)) ≤
-      M.budgetSum (M.buyerNeighborhood p S₁ ∩ M.buyerNeighborhood p S₂) :=
-    Finset.sum_le_sum_of_subset_of_nonneg (bipNbr_inter_subset _ _ S₁ S₂)
-      fun i _ _ => M.budget_nonneg i
-  have hmod : M.budgetSum (M.buyerNeighborhood p S₁ ∪ M.buyerNeighborhood p S₂) +
-      M.budgetSum (M.buyerNeighborhood p S₁ ∩ M.buyerNeighborhood p S₂) =
-      M.budgetSum (M.buyerNeighborhood p S₁) + M.budgetSum (M.buyerNeighborhood p S₂) :=
-    Finset.sum_union_inter
-  rw [hunion]
-  linarith
-
-/-- Under the Invariant, tight sets are closed under union and intersection
-([Vazirani2007], Section 5.8, p. 115). -/
-theorem isTightSet_union_and_inter [DecidableEq I] [DecidableEq G] {M : LinearFisherMarket I G}
-    {p : G → ℝ} (hp : ∀ g, 0 ≤ p g) (hinv : M.SatisfiesInvariant p) {S₁ S₂ : Finset G}
-    (h₁ : M.IsTightSet p S₁) (h₂ : M.IsTightSet p S₂) :
-    M.IsTightSet p (S₁ ∪ S₂) ∧ M.IsTightSet p (S₁ ∩ S₂) := by
-  have hall := (satisfiesInvariant_iff hp).1 hinv
-  have hval : M.goodValue p (S₁ ∪ S₂) + M.goodValue p (S₁ ∩ S₂) =
-      M.goodValue p S₁ + M.goodValue p S₂ :=
-    Finset.sum_union_inter
-  have hnbr_sub := budgetSum_buyerNeighborhood_union_add_inter_le M p S₁ S₂
-  have hle_u := hall (S₁ ∪ S₂)
-  have hle_i := hall (S₁ ∩ S₂)
-  unfold IsTightSet at h₁ h₂ ⊢
-  exact ⟨by linarith, by linarith⟩
-
-omit [Fintype G] in
-/-- Under a scaled Invariant `x * p(S) ≤ m(Γ(S))` on subsets of `A`, any finite union of tight
-subsets of `A` is tight. -/
-private theorem scaled_tight_biUnion [DecidableEq G] {M : LinearFisherMarket I G} {p : G → ℝ}
-    {A : Finset G} {x : ℝ}
-    (hall : ∀ S ⊆ A, x * M.goodValue p S ≤ M.budgetSum (M.buyerNeighborhood p S))
-    {F : Finset (Finset G)}
-    (hF : ∀ S ∈ F, S ⊆ A ∧ x * M.goodValue p S = M.budgetSum (M.buyerNeighborhood p S)) :
-    F.biUnion id ⊆ A ∧
-      x * M.goodValue p (F.biUnion id) = M.budgetSum (M.buyerNeighborhood p (F.biUnion id)) := by
-  induction F using Finset.induction_on with
-  | empty => simp [goodValue, budgetSum, buyerNeighborhood, bipNbr_empty]
-  | @insert S F _ ih =>
-    obtain ⟨hSA, hSt⟩ := hF S (Finset.mem_insert_self S F)
-    obtain ⟨hFA, hFt⟩ := ih fun T hT => hF T (Finset.mem_insert_of_mem hT)
-    simp only [Finset.biUnion_insert, id_eq]
-    have hvalx : x * M.goodValue p (S ∪ F.biUnion id) + x * M.goodValue p (S ∩ F.biUnion id) =
-        x * M.goodValue p S + x * M.goodValue p (F.biUnion id) := by
-      rw [← mul_add, ← mul_add]
-      exact congrArg (x * ·) Finset.sum_union_inter
-    have hnbr := budgetSum_buyerNeighborhood_union_add_inter_le M p S (F.biUnion id)
-    have hle_u := hall _ (Finset.union_subset hSA hFA)
-    have hle_i := hall _ ((Finset.inter_subset_left (s₂ := F.biUnion id)).trans hSA)
-    exact ⟨Finset.union_subset hSA hFA, by linarith⟩
-
-/-- The union of all tight sets at prices `p` ([Vazirani2007], Section 5.8, p. 115). Under
-`SatisfiesInvariant M p`, this is the unique maximal tight set. -/
-noncomputable def maximalTightSet [DecidableEq G] (M : LinearFisherMarket I G)
-    (p : G → ℝ) : Finset G :=
-  open scoped Classical in (Finset.univ.filter fun S : Finset G => M.IsTightSet p S).biUnion id
-
-theorem isTightSet_maximalTightSet [DecidableEq I] [DecidableEq G] {M : LinearFisherMarket I G}
-    {p : G → ℝ} (hp : ∀ g, 0 ≤ p g) (hinv : M.SatisfiesInvariant p) :
-    M.IsTightSet p (M.maximalTightSet p) := by
-  classical
-  have hall := (satisfiesInvariant_iff hp).1 hinv
-  simpa [IsTightSet, maximalTightSet] using
-    (scaled_tight_biUnion (M := M) (p := p) (A := Finset.univ) (x := 1)
-      (fun S _ => by simpa using hall S)
-      (F := Finset.univ.filter fun S : Finset G => M.IsTightSet p S)
-      fun S hS => ⟨Finset.subset_univ S, by simpa [IsTightSet] using (Finset.mem_filter.1 hS).2⟩).2
-
-theorem subset_maximalTightSet [DecidableEq G] {M : LinearFisherMarket I G} {p : G → ℝ}
-    {S : Finset G} (hS : M.IsTightSet p S) : S ⊆ M.maximalTightSet p := by
-  classical
-  intro g hg
-  exact Finset.mem_biUnion.2 ⟨S, Finset.mem_filter.2 ⟨Finset.mem_univ S, hS⟩, hg⟩
-
-/-- Under the Invariant (`M.SatisfiesInvariant p`) at nonnegative prices `p`, every maximum
-equality flow `f` in `N(p)` saturates every good (`∑ i, f g i = p g * M.supply g`). -/
-theorem IsMaxEqualityFlow.sum_buyer_eq [DecidableEq I] [DecidableEq G] {M : LinearFisherMarket I G}
-    {p : G → ℝ} (hp : ∀ g, 0 ≤ p g) (hinv : M.SatisfiesInvariant p)
-    {f : G → I → ℝ} (hf : M.IsMaxEqualityFlow p f) (g : G) :
-    ∑ i : I, f g i = p g * M.supply g := by
-  have hW_nn := M.equalityNetwork_nonneg hp
-  obtain ⟨F, hF, hFmax⟩ := exists_isMaxRealFlow hW_nn .source .sink
-  obtain ⟨hf0_bip, -, -, hFval⟩ := isBipFlow_ofRealFlow hF
-  have hf0 : M.IsEqualityFlow p (ofRealFlow F) := (isEqualityFlow_iff_isBipFlow M p _).2 hf0_bip
-  have hval_eq : flowValue (ofRealFlow F) = ∑ g' : G, p g' * M.supply g' := by
-    have hnet : ↑(realNetOut F .source) = minRealCutBetween (M.equalityNetwork p) .source .sink :=
-      (isMaxRealFlow_minRealCutBetween hW_nn (by simp)).mp hFmax
-    rw [← cutWeight_equalityNetwork_source M p,
-      WithTop.coe_injective (hinv.trans hnet.symm), hFval]
-    rfl
-  have hle1 : flowValue (ofRealFlow F) ≤ flowValue f := hf.2 _ hf0
-  have hle2 : flowValue f ≤ ∑ g' : G, p g' * M.supply g' :=
-    Finset.sum_le_sum fun g' _ => hf.1.2.2.1 g'
-  exact (Finset.sum_eq_sum_iff_of_le fun g' _ => hf.1.2.2.1 g').1
-    (le_antisymm hle2 (hval_eq ▸ hle1)) g (Finset.mem_univ g)
-
-end TightSets
-
-/-! ### Section 5.7: Balanced flows, Lemma 5.4, and Theorem 5.5 -/
-
-section BalancedFlows
+section BalancedFlowTheorems
 
 variable {I G : Type*} [Fintype I] [Fintype G]
 
-/-- Buyer `i`'s surplus money `M.budget i - ∑ g, f g i` under a bipartite money flow `f`
-([Vazirani2007], Section 5.7, pp. 111–112). -/
-@[expose] def surplus (M : LinearFisherMarket I G) (f : G → I → ℝ) (i : I) : ℝ :=
-  M.budget i - ∑ g : G, f g i
-
-/-- Squared `ℓ₂` norm `∑ i, (M.surplus f i) ^ 2` of the surplus vector ([Vazirani2007],
-Section 5.5, p. 110; Section 5.7, p. 112). Minimizing `surplusSqNorm` is equivalent to minimizing
-the `ℓ₂` norm `√(surplusSqNorm)`. -/
-@[expose] def surplusSqNorm (M : LinearFisherMarket I G) (f : G → I → ℝ) : ℝ :=
-  ∑ i : I, (M.surplus f i) ^ 2
-
-/-- A **balanced flow** in `N(p)` ([Vazirani2007], Section 5.7, p. 112): a feasible equality money
-flow minimizing `surplusSqNorm M f` (equivalently, the `ℓ₂` norm of the surplus vector) over all
-feasible equality flows. -/
-@[expose] def IsBalancedFlow (M : LinearFisherMarket I G) (p : G → ℝ) (f : G → I → ℝ) : Prop :=
-  M.IsEqualityFlow p f ∧ ∀ f', M.IsEqualityFlow p f' → M.surplusSqNorm f ≤ M.surplusSqNorm f'
-
-/-- Minimizing `surplusSqNorm` is equivalent to minimizing the Euclidean `ℓ₂` norm
-`Real.sqrt (surplusSqNorm)`. -/
-theorem isBalancedFlow_iff_sqrt {M : LinearFisherMarket I G} {p : G → ℝ} {f : G → I → ℝ} :
-    M.IsBalancedFlow p f ↔
-      M.IsEqualityFlow p f ∧
-        ∀ f', M.IsEqualityFlow p f' →
-          Real.sqrt (M.surplusSqNorm f) ≤ Real.sqrt (M.surplusSqNorm f') := by
-  have hnn (h : G → I → ℝ) : 0 ≤ M.surplusSqNorm h :=
-    Finset.sum_nonneg fun i _ => sq_nonneg _
-  refine and_congr_right fun _ => forall_congr' fun f' => imp_congr_right fun _ => ?_
-  exact ⟨fun h => Real.sqrt_le_sqrt h, fun h => by
-    have := mul_self_le_mul_self (Real.sqrt_nonneg _) h
-    rwa [Real.mul_self_sqrt (hnn f), Real.mul_self_sqrt (hnn f')] at this⟩
-
-/-- **Existence of a balanced flow**: for nonnegative prices `p`, `N(p)` always admits a balanced
-flow (compactness of the feasible polytope and continuity of `surplusSqNorm`). -/
+/-- **Existence of a balanced flow**: for `p ≥ 0`, `N(p)` always admits a balanced flow. -/
 theorem exists_isBalancedFlow {M : LinearFisherMarket I G} {p : G → ℝ} (hp : ∀ g, 0 ≤ p g) :
     ∃ f : G → I → ℝ, M.IsBalancedFlow p f := by
   let K : Set (G → I → ℝ) := {f | M.IsEqualityFlow p f}
-  have h0 : (0 : G → I → ℝ) ∈ K :=
-    ⟨fun _ _ => le_rfl, fun _ _ h => (lt_irrefl (0 : ℝ) h).elim,
-      fun g => by simp [mul_nonneg (hp g) (M.supply_nonneg g)],
-      fun i => by simp [M.budget_nonneg i]⟩
-  have hK_eq : K =
-      (⋂ g, ⋂ i, {f : G → I → ℝ | 0 ≤ f g i}) ∩
-      (⋂ g, ⋂ i, {f : G → I → ℝ | ¬ M.IsEqualityEdge p i g → f g i = 0}) ∩
-      (⋂ g, {f : G → I → ℝ | ∑ i : I, f g i ≤ p g * M.supply g}) ∩
-      (⋂ i, {f : G → I → ℝ | ∑ g : G, f g i ≤ M.budget i}) := by
-    ext f
-    simp only [K, IsEqualityFlow, Set.mem_ofPred_eq, Set.mem_inter_iff, Set.mem_iInter]
-    constructor
-    · rintro ⟨hnn, hsupp, hg, hi⟩
-      exact ⟨⟨⟨hnn, fun g i hne => le_antisymm (not_lt.1 fun hpos => hne (hsupp g i hpos))
-        (hnn g i)⟩, hg⟩, hi⟩
-    · rintro ⟨⟨⟨hnn, hzero⟩, hg⟩, hi⟩
-      exact ⟨hnn, fun g i hpos => by_contra fun hne => (hpos.ne' (hzero g i hne)), hg, hi⟩
   have hK_closed : IsClosed K := by
+    have hK_eq : K =
+        (⋂ g, ⋂ i, {f : G → I → ℝ | 0 ≤ f g i}) ∩
+        (⋂ g, ⋂ i, {f : G → I → ℝ | ¬ M.IsEqualityEdge p i g → f g i = 0}) ∩
+        (⋂ g, {f : G → I → ℝ | ∑ i : I, f g i ≤ p g * M.supply g}) ∩
+        (⋂ i, {f : G → I → ℝ | ∑ g : G, f g i ≤ M.budget i}) := by
+      ext f
+      simp only [K, IsEqualityFlow, Set.mem_ofPred_eq, Set.mem_inter_iff, Set.mem_iInter]
+      grind
     rw [hK_eq]
-    refine (((isClosed_iInter fun g => isClosed_iInter fun i =>
+    refine (((isClosed_iInter fun _ => isClosed_iInter fun _ =>
         isClosed_le continuous_const (by fun_prop)).inter
-      (isClosed_iInter fun g => isClosed_iInter fun i => ?_)).inter
-      (isClosed_iInter fun g => isClosed_le (by fun_prop) continuous_const)).inter
-      (isClosed_iInter fun i => isClosed_le (by fun_prop) continuous_const)
-    by_cases hE : M.IsEqualityEdge p i g
-    · simp [hE]
-    · simp only [hE, not_false_eq_true, true_implies]
-      exact isClosed_eq (by fun_prop) continuous_const
+      (isClosed_iInter fun g => isClosed_iInter fun i => by
+        by_cases hE : M.IsEqualityEdge p i g
+        · simp [hE]
+        · simpa [hE] using isClosed_eq (by fun_prop) continuous_const)).inter
+      (isClosed_iInter fun _ => isClosed_le (by fun_prop) continuous_const)).inter
+      (isClosed_iInter fun _ => isClosed_le (by fun_prop) continuous_const)
   have hK_compact : IsCompact K :=
     (isCompact_univ_pi fun _ => isCompact_univ_pi fun i =>
       isCompact_Icc (a := (0 : ℝ)) (b := M.budget i)).of_isClosed_subset hK_closed
       fun f hf g _ i _ => ⟨hf.1 g i,
         (Finset.single_le_sum (fun g' _ => hf.1 g' i) (Finset.mem_univ g)).trans (hf.2.2.2 i)⟩
-  have hcont : ContinuousOn M.surplusSqNorm K := by
-    have : Continuous M.surplusSqNorm := by
+  obtain ⟨f, hfK, hfmin⟩ := hK_compact.exists_isMinOn
+    ⟨0, fun _ _ => le_rfl, fun _ _ h => (lt_irrefl (0 : ℝ) h).elim,
+      fun g => by simp [mul_nonneg (hp g) (M.supply_nonneg g)],
+      fun i => by simp [M.budget_nonneg i]⟩
+    (show Continuous M.surplusSqNorm by
       unfold surplusSqNorm surplus
-      fun_prop
-    exact this.continuousOn
-  obtain ⟨f, hfK, hfmin⟩ := hK_compact.exists_isMinOn ⟨0, h0⟩ hcont
+      fun_prop).continuousOn
   exact ⟨f, hfK, fun f' hf' => isMinOn_iff.1 hfmin f' hf'⟩
 
-/-- **Lemma 5.4** ([Vazirani2007], Section 5.7, p. 112): all balanced flows in `N(p)` have the exact
-same buyer surplus vector. Note that [Vazirani2007], p. 112 prints "strictly concave" for the
-strictly convex objective `surplusSqNorm`. -/
+/-- **Lemma 5.4** ([Vazirani2007], Section 5.7, p. 112): all balanced flows in `N(p)` have the
+same buyer surplus vector. -/
 theorem surplus_eq_of_isBalancedFlow {M : LinearFisherMarket I G} {p : G → ℝ}
     {f₁ f₂ : G → I → ℝ} (h₁ : M.IsBalancedFlow p f₁) (h₂ : M.IsBalancedFlow p f₂) :
     M.surplus f₁ = M.surplus f₂ := by
   let fmid : G → I → ℝ := fun g i => (f₁ g i + f₂ g i) / 2
-  have hfmid : M.IsEqualityFlow p fmid := by
-    refine ⟨fun g i => by dsimp only [fmid]; linarith [h₁.1.1 g i, h₂.1.1 g i], fun g i hpos => ?_,
-      fun g => ?_, fun i => ?_⟩
-    · rcases (h₁.1.1 g i).eq_or_lt with h0 | hlt
-      · exact h₂.1.2.1 g i (by dsimp only [fmid] at hpos; linarith)
-      · exact h₁.1.2.1 g i hlt
-    · simp only [fmid, ← Finset.sum_div, Finset.sum_add_distrib]
-      linarith [h₁.1.2.2.1 g, h₂.1.2.2.1 g]
-    · simp only [fmid, ← Finset.sum_div, Finset.sum_add_distrib]
-      linarith [h₁.1.2.2.2 i, h₂.1.2.2.2 i]
-  have hsurp_mid (i : I) : M.surplus fmid i = (M.surplus f₁ i + M.surplus f₂ i) / 2 := by
-    simp only [surplus, fmid, ← Finset.sum_div, Finset.sum_add_distrib]
-    ring
+  have hfmid : M.IsEqualityFlow p fmid :=
+    ⟨fun g i => div_nonneg (add_nonneg (h₁.1.1 g i) (h₂.1.1 g i)) zero_le_two,
+      fun g i hpos => (h₁.1.1 g i).eq_or_lt.elim (fun h0 => h₂.1.2.1 g i (by
+        dsimp only [fmid] at hpos
+        linarith)) (h₁.1.2.1 g i),
+      fun g => by
+        simp only [fmid, ← Finset.sum_div, Finset.sum_add_distrib]
+        linarith [h₁.1.2.2.1 g, h₂.1.2.2.1 g],
+      fun i => by
+        simp only [fmid, ← Finset.sum_div, Finset.sum_add_distrib]
+        linarith [h₁.1.2.2.2 i, h₂.1.2.2.2 i]⟩
   have hpara : ∑ i : I, (M.surplus f₁ i - M.surplus f₂ i) ^ 2 =
       2 * M.surplusSqNorm f₁ + 2 * M.surplusSqNorm f₂ - 4 * M.surplusSqNorm fmid := by
-    simp only [surplusSqNorm, hsurp_mid, Finset.mul_sum, ← Finset.sum_add_distrib,
-      ← Finset.sum_sub_distrib]
-    exact Finset.sum_congr rfl fun i _ => by ring
-  have hle1 : M.surplusSqNorm f₁ ≤ M.surplusSqNorm fmid := h₁.2 fmid hfmid
-  have hle2 : M.surplusSqNorm f₂ ≤ M.surplusSqNorm fmid := h₂.2 fmid hfmid
+    simp only [surplusSqNorm, surplus, fmid, ← Finset.sum_div, Finset.sum_add_distrib,
+      Finset.mul_sum]
+    rw [← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
+    exact Finset.sum_congr rfl fun _ _ => by ring
   have hsum0 : ∑ i : I, (M.surplus f₁ i - M.surplus f₂ i) ^ 2 = 0 :=
-    le_antisymm (by linarith) (Finset.sum_nonneg fun i _ => sq_nonneg _)
+    le_antisymm (by linarith [h₁.2 fmid hfmid, h₂.2 fmid hfmid])
+      (Finset.sum_nonneg fun _ _ => sq_nonneg _)
   ext i
-  have hi0 := (Finset.sum_eq_zero_iff_of_nonneg fun j _ => sq_nonneg _).1 hsum0 i
-    (Finset.mem_univ i)
-  linarith [sq_eq_zero_iff.1 hi0]
+  linarith [sq_eq_zero_iff.1 ((Finset.sum_eq_zero_iff_of_nonneg fun _ _ => sq_nonneg _).1
+    hsum0 i (Finset.mem_univ i))]
 
-/-- **Residual reachability in `R(f) - {s, t}`** ([Vazirani2007], Section 5.7, p. 112): buyer `i`
-is reachable from buyer `j` along alternating backward flow edges `(b, g)` (`f g b > 0`) and
-forward equality edges `(g, b')` (`M.IsEqualityEdge p b' g`). -/
-@[expose] def ResidualReachable (M : LinearFisherMarket I G) (p : G → ℝ)
-    (f : G → I → ℝ) (j i : I) : Prop :=
-  Relation.ReflTransGen (fun u v => ∃ g : G, 0 < f g u ∧ M.IsEqualityEdge p v g) j i
-
-/-- **Property 1 of balanced flows** ([Vazirani2007], Section 5.7, p. 112): whenever buyer `j` has
-strictly smaller surplus than buyer `i`, there is no path from `j` to `i` in `R(f) - {s, t}`. -/
-@[expose] def SatisfiesPropertyOne (M : LinearFisherMarket I G) (p : G → ℝ)
-    (f : G → I → ℝ) : Prop :=
-  ∀ j i : I, M.surplus f j < M.surplus f i → ¬ M.ResidualReachable p f j i
-
-/-- `sum_pathArcs_sign` read in `ℝ`: along a duplicate-free path from `s` to `t`, the out-arcs minus
-the in-arcs at `u` count `[s = u] - [t = u]`. -/
-private theorem sum_pathArcs_sign_real {V : Type*} [Fintype V] [DecidableEq V] {p : List V}
-    {s t : V} (hp : p.Nodup) (hs : p.head? = some s) (ht : p.getLast? = some t) (u : V) :
-    (∑ v : V, ((if (u, v) ∈ p.consecutivePairs then (1 : ℝ) else 0) -
-      (if (v, u) ∈ p.consecutivePairs then 1 else 0))) =
-      (if s = u then 1 else 0) - (if t = u then 1 else 0) := by
-  have h := congrArg (Int.cast : ℤ → ℝ) (sum_pathArcs_sign hp hs ht u)
-  push_cast [apply_ite (Int.cast : ℤ → ℝ)] at h
-  simpa using h
-
-/-- Flow direction along a buyer residual chain `j →* i` in `R(f) - {s, t}`: shifting `f` by
-`ε • d` (`0 ≤ ε ≤ μ`) preserves nonnegativity, support on `E`, and every good's outflow, while
-shifting buyer spending by `ε * ([i = x] - [j = x])`. -/
 private theorem exists_resChain_dir [DecidableEq I] {E : G → I → Prop} {a : G → ℝ} {b : I → ℝ}
     {f : G → I → ℝ} (hf : IsBipFlow Finset.univ Finset.univ a b E f)
     {j i : I} (hreach : Relation.ReflTransGen (fun u v => ∃ g : G, 0 < f g u ∧ E g v) j i) :
@@ -1297,57 +136,63 @@ private theorem exists_resChain_dir [DecidableEq I] {E : G → I → Prop} {a : 
       fun g x _ _ _ => by simpa using hf.1 g x, fun _ _ h => (lt_irrefl 0 h).elim⟩
   obtain ⟨path, hnodup, hhead, hlast, harcs⟩ := exists_nodup_list_of_reflTransGen hreach
   set L := path.consecutivePairs
-  obtain ⟨g₀⟩ : Nonempty G := by
-    rcases hreach.cases_head with rfl | ⟨_, ⟨g₀, -⟩, -⟩
-    exacts [absurd rfl hji, ⟨g₀⟩]
-  have hw : ∀ e : I × I, ∃ g, e ∈ L → 0 < f g e.1 ∧ E g e.2 := fun e =>
+  obtain ⟨g₀⟩ : Nonempty G := hreach.cases_head.elim (absurd · hji) fun ⟨_, ⟨g₀, _⟩, _⟩ => ⟨g₀⟩
+  choose w hw using fun e : I × I =>
     if he : e ∈ L then (harcs e he).imp fun _ h _ => h else ⟨g₀, fun h => absurd h he⟩
-  choose w hw using hw
   have hsucc {x v v' : I} (h : (x, v) ∈ L) (h' : (x, v') ∈ L) : v = v' :=
     congrArg Prod.snd (List.inj_on_of_nodup_map (f := Prod.fst)
       (hnodup.sublist (List.map_fst_consecutivePairs path ▸ List.dropLast_sublist path)) h h' rfl)
   let arc (g : G) (u v : I) : ℝ := if (u, v) ∈ L ∧ w (u, v) = g then 1 else 0
   let d (g : G) (x : I) : ℝ := ∑ v, arc g v x - ∑ v, arc g x v
-  have harc_nn (g : G) (x : I) : 0 ≤ ∑ v, arc g v x ∧ 0 ≤ ∑ v, arc g x v :=
-    ⟨Finset.sum_nonneg fun v _ => by dsimp only [arc]; split_ifs <;> norm_num,
-     Finset.sum_nonneg fun v _ => by dsimp only [arc]; split_ifs <;> norm_num⟩
+  have harc_nn (g : G) (u v : I) : 0 ≤ arc g u v := by
+    dsimp only [arc]
+    split_ifs <;> norm_num
   have hL_ne : L.toFinset.Nonempty := (List.toFinset_nonempty_iff _).2
     (List.consecutivePairs_ne_nil_of_head?_ne_getLast? hji hhead hlast)
   let μ : ℝ := L.toFinset.inf' hL_ne fun e => f (w e) e.1
-  have hμ_pos : 0 < μ :=
-    (Finset.lt_inf'_iff _).2 fun e he => (hw e (List.mem_toFinset.1 he)).1
   have hout (g : G) (x : I) : μ * ∑ v, arc g x v ≤ f g x := by
     by_cases h : ∃ v, (x, v) ∈ L ∧ w (x, v) = g
     · obtain ⟨v, hv, rfl⟩ := h
-      rw [Finset.sum_eq_single v (fun v' _ hv' => ite_eq_right_iff.2 fun h' =>
+      rw [Finset.sum_eq_single v (fun _ _ hv' => ite_eq_right_iff.2 fun h' =>
         absurd (hsucc h'.1 hv) hv') (by simp)]
       simpa [arc, hv] using Finset.inf'_le (fun e => f (w e) e.1) (List.mem_toFinset.2 hv)
     · rw [Finset.sum_eq_zero fun v _ => ite_eq_right_iff.2 fun h' => absurd ⟨v, h'⟩ h, mul_zero]
       exact hf.1 g x
-  refine ⟨d, μ, hμ_pos,
-    fun g => by simp only [d, Finset.sum_sub_distrib]; rw [Finset.sum_comm, sub_self],
-    fun x => ?_, fun g x ε hε0 hεμ => ?_, fun g x hpos => ?_⟩
+  refine ⟨d, μ, (Finset.lt_inf'_iff _).2 fun e he => (hw e (List.mem_toFinset.1 he)).1,
+    fun g => by
+      simp only [d, Finset.sum_sub_distrib]
+      rw [Finset.sum_comm, sub_self],
+    fun x => ?_, fun g x ε hε0 hεμ => ?_, fun g x hpos => by_contra fun hE => ?_⟩
   · have harc (u v : I) : ∑ g, arc g u v = if (u, v) ∈ L then 1 else 0 := by
       by_cases h : (u, v) ∈ L <;> simp [arc, h]
-    have h := sum_pathArcs_sign_real hnodup hhead hlast x
+    have h := congrArg (Int.cast : ℤ → ℝ) (sum_pathArcs_sign hnodup hhead hlast x)
+    push_cast [apply_ite (Int.cast : ℤ → ℝ)] at h
     simp only [d, Finset.sum_sub_distrib] at h ⊢
     rw [Finset.sum_comm, Finset.sum_comm (f := fun g v => arc g x v)]
     simp only [harc]
     linarith
   · simp only [d, mul_sub]
-    have h1 : 0 ≤ ε * ∑ v, arc g v x := mul_nonneg hε0 (harc_nn g x).1
-    have h2 : ε * ∑ v, arc g x v ≤ μ * ∑ v, arc g x v :=
-      mul_le_mul_of_nonneg_right hεμ (harc_nn g x).2
-    linarith [hout g x]
-  · by_contra hE
-    have hin : ∑ v, arc g v x = 0 :=
-      Finset.sum_eq_zero fun v _ => ite_eq_right_iff.2 fun h => absurd (h.2 ▸ (hw _ h.1).2) hE
+    linarith [hout g x,
+      mul_nonneg hε0 (Finset.sum_nonneg (s := Finset.univ) fun v _ => harc_nn g v x),
+      mul_le_mul_of_nonneg_right hεμ
+        (Finset.sum_nonneg (s := Finset.univ) fun v _ => harc_nn g x v)]
+  · have hin : ∑ v, arc g v x = 0 :=
+      Finset.sum_eq_zero fun _ _ => ite_eq_right_iff.2 fun h => absurd (h.2 ▸ (hw _ h.1).2) hE
     dsimp only [d] at hpos
-    linarith [(harc_nn g x).2]
+    linarith [Finset.sum_nonneg (s := Finset.univ) fun v _ => harc_nn g x v]
 
-/-- Generic augmentation along a simple buyer residual chain `b₀ → … → bₖ` in `R(f) - {s, t}`:
-transfers `ε > 0` units of spending from `b₀` to `bₖ` while preserving every good's outflow and
-every intermediate buyer's spending. -/
+private theorem isBipFlow_add_scaled_dir {E : G → I → Prop} {a : G → ℝ} {b : I → ℝ}
+    {f d : G → I → ℝ} {ε : ℝ} (hf : IsBipFlow Finset.univ Finset.univ a b E f) (hε : 0 < ε)
+    (hnn : ∀ g x, 0 ≤ f g x + ε * d g x) (hE : ∀ g x, 0 < d g x → E g x)
+    (hrow : ∀ g, ∑ x, f g x + ε * ∑ x, d g x ≤ a g)
+    (hcol : ∀ x, ∑ g, f g x + ε * ∑ g, d g x ≤ b x) :
+    IsBipFlow Finset.univ Finset.univ a b E fun g x => f g x + ε * d g x :=
+  ⟨hnn, fun g x hpos => ⟨Finset.mem_univ _, Finset.mem_univ _,
+    (hf.1 g x).lt_or_eq.elim (fun h => (hf.2.1 g x h).2.2) fun h0 =>
+      hE g x (pos_of_mul_pos_right (by linarith) hε.le)⟩,
+    fun g _ => by simpa only [Finset.sum_add_distrib, ← Finset.mul_sum] using hrow g,
+    fun x _ => by simpa only [Finset.sum_add_distrib, ← Finset.mul_sum] using hcol x⟩
+
 private theorem exists_shift_along_resChain {E : G → I → Prop} {a : G → ℝ} {b : I → ℝ}
     {f : G → I → ℝ} (hf : IsBipFlow Finset.univ Finset.univ a b E f)
     {j i : I} (hreach : Relation.ReflTransGen (fun u v => ∃ g : G, 0 < f g u ∧ E g v) j i)
@@ -1357,42 +202,33 @@ private theorem exists_shift_along_resChain {E : G → I → Prop} {a : G → �
   classical
   have hne_ji : j ≠ i := fun h => lt_irrefl _ (h ▸ hsurp)
   obtain ⟨d, μ, hμ, hd_good, hd_buyer, hd_nn, hd_E⟩ := exists_resChain_dir hf hreach
-  set γj : ℝ := b j - ∑ g, f g j
-  set γi : ℝ := b i - ∑ g, f g i
-  let ε : ℝ := min ((γi - γj) / 2) μ
+  let ε : ℝ := min (((b i - ∑ g, f g i) - (b j - ∑ g, f g j)) / 2) μ
   have hε_pos : 0 < ε := lt_min (half_pos (sub_pos.2 hsurp)) hμ
-  have hε_le_gap : ε ≤ (γi - γj) / 2 := min_le_left _ _
+  have hε_gap : ε ≤ ((b i - ∑ g, f g i) - (b j - ∑ g, f g j)) / 2 := min_le_left _ _
   let f' : G → I → ℝ := fun g x => f g x + ε * d g x
   have hf'_sum (x : I) : ∑ g : G, f' g x =
       (∑ g : G, f g x) + ε * ((if i = x then 1 else 0) - (if j = x then 1 else 0)) := by
     simp only [f', Finset.sum_add_distrib, ← Finset.mul_sum, hd_buyer x]
-  refine ⟨f', ⟨fun g x => hd_nn g x ε hε_pos.le (min_le_right _ _), fun g x hpos =>
-    ⟨Finset.mem_univ _, Finset.mem_univ _, (hf.1 g x).lt_or_eq.elim
-      (fun h => (hf.2.1 g x h).2.2)
-      (fun h => hd_E g x (pos_of_mul_pos_right (by dsimp only [f'] at hpos; linarith) hε_pos.le))⟩,
-    fun g hg => by
-      simp only [f', Finset.sum_add_distrib, ← Finset.mul_sum, hd_good g, mul_zero, add_zero]
-      exact hf.2.2.1 g hg,
-    fun x hx => by
+  refine ⟨f', isBipFlow_add_scaled_dir hf hε_pos
+    (fun g x => hd_nn g x ε hε_pos.le (min_le_right _ _)) hd_E
+    (fun g => by
+      rw [hd_good g, mul_zero, add_zero]
+      exact hf.2.2.1 g (Finset.mem_univ g))
+    (fun x => by
       have hj := hf.2.2.2 j (Finset.mem_univ j)
-      have hx := hf.2.2.2 x hx
-      rw [hf'_sum x]
-      split_ifs <;> subst_vars <;> first | exact absurd rfl hne_ji | linarith⟩, ?_⟩
+      have hx := hf.2.2.2 x (Finset.mem_univ x)
+      rw [hd_buyer x]
+      split_ifs <;> subst_vars <;> first | exact absurd rfl hne_ji | linarith), ?_⟩
   have hdiff : (∑ x : I, (b x - ∑ g, f' g x) ^ 2) - ∑ x : I, (b x - ∑ g, f g x) ^ 2 =
-      2 * ε * (ε - (γi - γj)) := by
+      2 * ε * (ε - ((b i - ∑ g, f g i) - (b j - ∑ g, f g j))) := by
     rw [← Finset.sum_sub_distrib, Fintype.sum_eq_add j i hne_ji]
-    · simp only [hf'_sum, ↓reduceIte, hne_ji, hne_ji.symm, zero_sub, sub_zero, mul_neg, mul_one,
-        γj, γi]
+    · simp only [hf'_sum, ↓reduceIte, hne_ji, hne_ji.symm, zero_sub, sub_zero, mul_neg, mul_one]
       ring
     · intro x hx
       simp only [hf'_sum, Ne.symm hx.1, Ne.symm hx.2, ↓reduceIte, sub_self, mul_zero, add_zero]
-  have hneg : 2 * ε * (ε - (γi - γj)) < 0 :=
-    mul_neg_of_pos_of_neg (by linarith) (by linarith)
-  linarith
+  linarith [mul_neg_of_pos_of_neg (by linarith : 0 < 2 * ε)
+    (by linarith : ε - (b i - ∑ g, f g i - (b j - ∑ g, f g j)) < 0)]
 
-/-- Augmenting an equality flow `f` from an unsaturated good `g₀` through equality edge `(g₀, b₀)`
-and buyer residual chain `b₀ →* i` to an unsaturated buyer `i`: yields a feasible equality flow `f₂`
-and `0 < ε ≤ M.surplus f i` increasing only buyer `i`'s spending by `ε`. -/
 private theorem exists_augment_from_good [DecidableEq I] {M : LinearFisherMarket I G} {p : G → ℝ}
     {f : G → I → ℝ} (hf : M.IsEqualityFlow p f) {g₀ : G} (hg₀ : ∑ b, f g₀ b < p g₀ * M.supply g₀)
     {b₀ i : I} (hE₀ : M.IsEqualityEdge p b₀ g₀) (hreach : M.ResidualReachable p f b₀ i)
@@ -1406,47 +242,49 @@ private theorem exists_augment_from_good [DecidableEq I] {M : LinearFisherMarket
   have hε_pos : 0 < ε := lt_min (lt_min (sub_pos.2 hg₀) (sub_pos.2 hsi)) hμ
   have hε_g : ε ≤ p g₀ * M.supply g₀ - ∑ b, f g₀ b := (min_le_left _ _).trans (min_le_left _ _)
   have hε_i : ε ≤ M.surplus f i := (min_le_left _ _).trans (min_le_right _ _)
-  let f₂ : G → I → ℝ := fun g x => f g x + ε * d g x + if g = g₀ ∧ x = b₀ then ε else 0
-  have hf₂_sum (x : I) : ∑ g : G, f₂ g x = (∑ g : G, f g x) + if i = x then ε else 0 := by
-    simp only [f₂, Finset.sum_add_distrib, ← Finset.mul_sum, hd_buyer x]
-    have hite : (∑ g : G, if g = g₀ ∧ x = b₀ then ε else 0) = if x = b₀ then ε else 0 := by
-      by_cases hx : x = b₀ <;> simp [hx]
-    rw [hite]
-    by_cases hi' : i = x <;> by_cases hb' : b₀ = x <;>
-      simp [hi', hb', eq_comm (a := x) (b := b₀)]
-  refine ⟨f₂, ε, ⟨fun g x => add_nonneg (hd_nn g x ε hε_pos.le (min_le_right _ _))
-      (by split_ifs <;> linarith),
-    fun g x hpos => ?_, fun g => ?_, fun x => ?_⟩, hε_pos, hε_i, hf₂_sum⟩
-  · dsimp only [f₂] at hpos
-    by_cases hgi : g = g₀ ∧ x = b₀
-    · exact hgi.1 ▸ hgi.2 ▸ hE₀
-    · simp only [hgi, ↓reduceIte, add_zero] at hpos
-      exact (hf.1 g x).lt_or_eq.elim (hf.2.1 g x) fun h0 =>
-        hd_E g x (pos_of_mul_pos_right (by linarith) hε_pos.le)
-  · simp only [f₂, Finset.sum_add_distrib, ← Finset.mul_sum, hd_good g, mul_zero, add_zero]
-    by_cases hg : g = g₀
-    · subst hg; simp only [true_and, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]; linarith
-    · simp [hg, hf.2.2.1 g]
-  · rw [hf₂_sum x]
-    split_ifs with hx
-    · subst hx; unfold surplus at hε_i; linarith
-    · linarith [hf.2.2.2 x]
+  let d' : G → I → ℝ := fun g x => d g x + if g = g₀ ∧ x = b₀ then 1 else 0
+  have hd'_good (g : G) : ∑ x, d' g x = if g = g₀ then 1 else 0 := by
+    simp only [d', Finset.sum_add_distrib, hd_good g, zero_add]
+    by_cases hg : g = g₀ <;> simp [hg]
+  have hd'_buyer (x : I) : ∑ g, d' g x = if i = x then 1 else 0 := by
+    have hite : (∑ g : G, if g = g₀ ∧ x = b₀ then (1 : ℝ) else 0) = if b₀ = x then 1 else 0 := by
+      by_cases hx : b₀ = x <;> simp [hx, eq_comm (a := x) (b := b₀)]
+    simp only [d', Finset.sum_add_distrib, hd_buyer x, hite]
+    ring
+  refine ⟨fun g x => f g x + ε * d' g x, ε,
+    (isEqualityFlow_iff_isBipFlow M p _).2 <| isBipFlow_add_scaled_dir (d := d')
+      ((isEqualityFlow_iff_isBipFlow M p f).1 hf) hε_pos
+      (fun g x => by
+        dsimp only [d']
+        rw [mul_add, ← add_assoc]
+        exact add_nonneg (hd_nn g x ε hε_pos.le (min_le_right _ _)) (by split_ifs <;> linarith))
+      (fun g x hpos => if h : g = g₀ ∧ x = b₀ then h.1 ▸ h.2 ▸ hE₀
+        else hd_E g x (by simpa [d', h] using hpos))
+      (fun g => by
+        rw [hd'_good g]
+        split_ifs with h <;> subst_vars <;> linarith [hf.2.2.1 g])
+      (fun x => by
+        rw [hd'_buyer x]
+        split_ifs with h
+        · subst h
+          linarith [hε_i, show M.surplus f i = M.budget i - ∑ g, f g i from rfl]
+        · linarith [hf.2.2.2 x]),
+    hε_pos, hε_i, fun x => by
+      simp only [Finset.sum_add_distrib, ← Finset.mul_sum, hd'_buyer x]
+      split_ifs <;> ring⟩
 
-/-- Every balanced flow in `N(p)` is a maximum flow in `N(p)` ([Vazirani2007], Section 5.7,
-p. 112). -/
+/-- Every balanced flow in `N(p)` is a maximum flow in `N(p)` ([Vazirani2007], Section 5.7). -/
 theorem IsBalancedFlow.isMaxEqualityFlow {M : LinearFisherMarket I G} {p : G → ℝ}
     (hp : ∀ g, 0 ≤ p g) {f : G → I → ℝ} (hbal : M.IsBalancedFlow p f) :
     M.IsMaxEqualityFlow p f := by
   classical
   have _ := hp
   refine ⟨hbal.1, fun f' hf' => ?_⟩
-  -- Buyers reachable from an unsaturated good along `R(f) - {s, t}`, and goods feeding them.
   let B_reach : Finset I := Finset.univ.filter fun i =>
     ∃ g₀, ∑ b, f g₀ b < p g₀ * M.supply g₀ ∧ ∃ b₀, M.IsEqualityEdge p b₀ g₀ ∧
       M.ResidualReachable p f b₀ i
   let G_reach : Finset G := Finset.univ.filter fun g =>
     ∑ b, f g b < p g * M.supply g ∨ ∃ i ∈ B_reach, 0 < f g i
-  -- Every reachable buyer must be saturated; otherwise augmenting along the chain lowers `‖γ‖²`.
   have hB_sat (i : I) (hi : i ∈ B_reach) : ∑ g : G, f g i = M.budget i := by
     refine le_antisymm (hbal.1.2.2.2 i) (not_lt.1 fun hsi => ?_)
     obtain ⟨g₀, hg₀, b₀, hE₀, hreach⟩ := (Finset.mem_filter.1 hi).2
@@ -1454,2055 +292,149 @@ theorem IsBalancedFlow.isMaxEqualityFlow {M : LinearFisherMarket I G} {p : G →
       exists_augment_from_good hbal.1 hg₀ hE₀ hreach hsi
     have hdiff : M.surplusSqNorm f₂ - M.surplusSqNorm f =
         (M.surplus f i - ε) ^ 2 - (M.surplus f i) ^ 2 := by
-      have hsurp₂ (x : I) : M.surplus f₂ x = M.surplus f x - if i = x then ε else 0 := by
-        simp only [surplus, hf₂_sum x]; ring
-      simp only [surplusSqNorm, ← Finset.sum_sub_distrib, hsurp₂]
+      simp only [surplusSqNorm, surplus, hf₂_sum, ← Finset.sum_sub_distrib]
       rw [Finset.sum_eq_single i (fun x _ hx => by simp [Ne.symm hx]) (by simp)]
-      simp
-    have hsurp_pos : 0 < M.surplus f i := sub_pos.2 hsi
-    exact not_lt_of_ge (hbal.2 f₂ hf₂) (by nlinarith)
-  -- `G_reach` has equality neighbors only inside `B_reach`.
-  have hclosed : ∀ g ∈ G_reach, ∀ i, M.IsEqualityEdge p i g → i ∈ B_reach := by
-    intro g hg i hE
+      simp only [↓reduceIte]
+      ring
+    exact not_lt_of_ge (hbal.2 f₂ hf₂) (by nlinarith [sub_pos.2 hsi])
+  have hclosed : ∀ g ∈ G_reach, ∀ i, M.IsEqualityEdge p i g → i ∈ B_reach := fun g hg i hE => by
     rcases (Finset.mem_filter.1 hg).2 with hslack | ⟨j, hj, hpos⟩
     · exact Finset.mem_filter.2 ⟨Finset.mem_univ _, g, hslack, i, hE, .refl⟩
     · obtain ⟨g₀, hg₀, b₀, hE₀, hreach⟩ := (Finset.mem_filter.1 hj).2
       exact Finset.mem_filter.2 ⟨Finset.mem_univ _, g₀, hg₀, b₀, hE₀, hreach.tail ⟨g, hpos, hE⟩⟩
-  -- Split `flowValue` between `G_reach` and its complement.
   have hout_sat : ∑ g ∈ G_reachᶜ, ∑ i : I, f' g i ≤ ∑ g ∈ G_reachᶜ, ∑ i : I, f g i :=
-    Finset.sum_le_sum fun g hg => by
-      have hge : p g * M.supply g ≤ ∑ i : I, f g i := not_lt.1 fun h =>
-        (Finset.mem_compl.1 hg) (Finset.mem_filter.2 ⟨Finset.mem_univ _, Or.inl h⟩)
-      exact (hf'.2.2.1 g).trans hge
+    Finset.sum_le_sum fun g hg => (hf'.2.2.1 g).trans (not_lt.1 fun h =>
+      Finset.mem_compl.1 hg (Finset.mem_filter.2 ⟨Finset.mem_univ _, Or.inl h⟩))
   have hin_le : ∑ g ∈ G_reach, ∑ i : I, f' g i ≤ ∑ g ∈ G_reach, ∑ i : I, f g i := by
     have hf_eq := ((isEqualityFlow_iff_isBipFlow M p f).1 hbal.1).sum_spent_eq_of_closed
       (Finset.subset_univ G_reach) (H := B_reach)
       (fun g _ i hi hpos => Finset.mem_filter.2 ⟨Finset.mem_univ _, Or.inr ⟨i, hi, hpos⟩⟩)
       (fun g hg i hpos => hclosed g hg i (hbal.1.2.1 g i hpos))
-    calc
-      ∑ g ∈ G_reach, ∑ i : I, f' g i
-        = ∑ g ∈ G_reach, ∑ i ∈ B_reach, f' g i := Finset.sum_congr rfl fun g hg =>
-          (Finset.sum_subset (Finset.subset_univ _) fun i _ hi => le_antisymm
-            (not_lt.1 fun hpos => hi (hclosed g hg i (hf'.2.1 g i hpos))) (hf'.1 g i)).symm
-      _ ≤ ∑ i ∈ B_reach, ∑ g : G, f' g i := by
-          rw [Finset.sum_comm]
-          exact Finset.sum_le_sum fun i _ =>
-            Finset.sum_le_univ_sum_of_nonneg fun g => hf'.1 g i
-      _ ≤ ∑ i ∈ B_reach, ∑ g : G, f g i :=
-          Finset.sum_le_sum fun i hi => (hf'.2.2.2 i).trans_eq (hB_sat i hi).symm
-      _ = ∑ g ∈ G_reach, ∑ i : I, f g i := hf_eq
+    have h1 : ∑ g ∈ G_reach, ∑ i : I, f' g i = ∑ i ∈ B_reach, ∑ g ∈ G_reach, f' g i := by
+      rw [Finset.sum_comm (s := B_reach)]
+      exact Finset.sum_congr rfl fun g hg =>
+        (Finset.sum_subset (Finset.subset_univ _) fun i _ hi => le_antisymm
+          (not_lt.1 fun hpos => hi (hclosed g hg i (hf'.2.1 g i hpos))) (hf'.1 g i)).symm
+    have h2 : ∑ i ∈ B_reach, ∑ g ∈ G_reach, f' g i ≤ ∑ i ∈ B_reach, ∑ g : G, f g i :=
+      Finset.sum_le_sum fun i hi => (Finset.sum_le_univ_sum_of_nonneg fun g => hf'.1 g i).trans
+        ((hf'.2.2.2 i).trans_eq (hB_sat i hi).symm)
+    linarith
   unfold flowValue
   rw [← Finset.sum_add_sum_compl G_reach, ← Finset.sum_add_sum_compl G_reach]
   linarith
 
-/-- **Abel summation lemma** for majorization: if `γ, γ' : I → ℝ` with `0 ≤ γ i`, and every strict
-upper-tail set `{i | c ≤ γ i}` (`0 < c`) satisfies `∑_{c ≤ γ i} γ i ≤ ∑_{c ≤ γ i} γ' i`, then
-`∑ i, γ i * (γ' i - γ i) ≥ 0`, hence `∑ i, (γ i) ^ 2 ≤ ∑ i, (γ' i) ^ 2`. -/
 private theorem sum_sq_le_of_upper_tail_le {γ γ' : I → ℝ} (hγ_nn : ∀ i, 0 ≤ γ i)
     (htail : ∀ c : ℝ, 0 < c →
       ∑ i ∈ Finset.univ.filter (fun i => c ≤ γ i), γ i ≤
         ∑ i ∈ Finset.univ.filter (fun i => c ≤ γ i), γ' i) :
     ∑ i : I, (γ i) ^ 2 ≤ ∑ i : I, (γ' i) ^ 2 := by
   classical
-  suffices hinner : 0 ≤ ∑ i : I, γ i * (γ' i - γ i) by
-    have hsq : (∑ i : I, (γ' i) ^ 2) - ∑ i : I, (γ i) ^ 2 =
-        2 * (∑ i : I, γ i * (γ' i - γ i)) + ∑ i : I, (γ' i - γ i) ^ 2 := by
-      simp only [Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
-      exact Finset.sum_congr rfl fun i _ => by ring
-    linarith [Finset.sum_nonneg (s := Finset.univ) fun i _ => sq_nonneg (γ' i - γ i)]
-  -- Peel off the smallest positive value of `g`, inducting on distinct positive values.
-  have hmain : ∀ k (g : I → ℝ), ((Finset.univ.image g).filter (0 < ·)).card = k →
-      (∀ i, 0 ≤ g i) →
-      (∀ c : ℝ, 0 < c → 0 ≤ ∑ i ∈ Finset.univ.filter (fun i => c ≤ g i), (γ' i - γ i)) →
+  have haux : ∀ n (g : I → ℝ), (Finset.univ.filter (0 < g ·)).card = n → (∀ i, 0 ≤ g i) →
+      (∀ c : ℝ, 0 < c → 0 ≤ ∑ i ∈ Finset.univ.filter (c ≤ g ·), (γ' i - γ i)) →
       0 ≤ ∑ i : I, g i * (γ' i - γ i) := by
-    intro k
-    induction k using Nat.strong_induction_on with | ind k ih =>
-    intro g hk hg htail_g
-    set S := (Finset.univ.image g).filter (0 < ·)
-    rcases S.eq_empty_or_nonempty with hS | hSne
-    · refine (Finset.sum_eq_zero fun i _ => ?_).ge
-      have h0 : g i = 0 := (hg i).eq_or_lt.elim Eq.symm fun hpos =>
-        (Finset.notMem_empty (g i) (hS ▸ Finset.mem_filter.2
-          ⟨Finset.mem_image_of_mem g (Finset.mem_univ i), hpos⟩)).elim
-      simp [h0]
-    set m := S.min' hSne
-    have hm_mem : m ∈ S := Finset.min'_mem S hSne
-    have hm_pos : 0 < m := (Finset.mem_filter.1 hm_mem).2
-    have hm_le {i : I} (hi : 0 < g i) : m ≤ g i := Finset.min'_le S (g i)
-      (Finset.mem_filter.2 ⟨Finset.mem_image_of_mem g (Finset.mem_univ i), hi⟩)
-    let g₁ : I → ℝ := fun i => g i - if m ≤ g i then m else 0
-    have hpos_iff (i : I) {c : ℝ} (hc : 0 < c) : c ≤ g₁ i ↔ c + m ≤ g i := by
-      dsimp only [g₁]
-      split_ifs with h
-      · exact ⟨fun _ => by linarith, fun _ => by linarith⟩
-      · exact ⟨fun hle => absurd (hm_le (by linarith)) h, fun _ => by linarith⟩
-    have hcard_lt : ((Finset.univ.image g₁).filter (0 < ·)).card < k := by
-      have hsub : (Finset.univ.image g₁).filter (0 < ·) ⊆ (S.erase m).image (· - m) := by
-        intro y hy
-        obtain ⟨hymem, hypos⟩ := Finset.mem_filter.1 hy
-        obtain ⟨i, -, rfl⟩ := Finset.mem_image.1 hymem
-        have hgi_ge : m ≤ g i := by
-          by_contra hlt
-          exact hlt (hm_le (by simpa [g₁, hlt] using hypos))
-        have hgi_gt : m < g i := by
-          have : g₁ i = g i - m := by simp [g₁, hgi_ge]
-          linarith
-        exact Finset.mem_image.2 ⟨g i, Finset.mem_erase.2 ⟨hgi_gt.ne',
-          Finset.mem_filter.2 ⟨Finset.mem_image_of_mem g (Finset.mem_univ i), hm_pos.trans hgi_gt⟩⟩,
-          by simp [g₁, hgi_ge]⟩
-      finset_card
-    have hih := ih _ hcard_lt g₁ rfl (fun i => by dsimp only [g₁]; split_ifs <;> linarith [hg i])
-      fun c hc => by simpa only [hpos_iff _ hc] using htail_g (c + m) (by linarith)
-    have hsplit : ∑ i : I, g i * (γ' i - γ i) =
-        ∑ i : I, g₁ i * (γ' i - γ i) +
-          m * ∑ i ∈ Finset.univ.filter (fun i => m ≤ g i), (γ' i - γ i) := by
-      rw [Finset.mul_sum, Finset.sum_filter, ← Finset.sum_add_distrib]
-      exact Finset.sum_congr rfl fun i _ => by dsimp only [g₁]; split_ifs <;> ring
-    rw [hsplit]
-    exact add_nonneg hih (mul_nonneg hm_pos.le (htail_g m hm_pos))
-  exact hmain _ γ rfl hγ_nn fun c hc => by
-    rw [Finset.sum_sub_distrib, sub_nonneg]; exact htail c hc
+    intro n
+    induction n using Nat.strong_induction_on with
+    | ind n ih =>
+      intro g hn hg htail_g
+      rcases (Finset.univ.filter (0 < g ·)).eq_empty_or_nonempty with hT | hTne
+      · exact (Finset.sum_eq_zero fun i _ => by
+          have h0 : g i = 0 := (hg i).eq_or_lt.elim Eq.symm fun h =>
+            (Finset.eq_empty_iff_forall_notMem.1 hT i
+              (Finset.mem_filter.2 ⟨Finset.mem_univ _, h⟩)).elim
+          simp [h0]).ge
+      obtain ⟨i₀, hi₀, hm⟩ := (Finset.univ.filter (0 < g ·)).exists_min_image g hTne
+      have hm_pos : 0 < g i₀ := (Finset.mem_filter.1 hi₀).2
+      let g₁ : I → ℝ := fun i => max 0 (g i - g i₀)
+      have hsub : Finset.univ.filter (0 < g₁ ·) ⊂ Finset.univ.filter (0 < g ·) :=
+        (Finset.ssubset_iff_of_subset fun i hi => by
+          simp only [Finset.mem_filter, Finset.mem_univ, true_and, g₁, lt_max_iff,
+            lt_self_iff_false, false_or] at hi ⊢
+          linarith).2 ⟨i₀, hi₀, by simp [g₁]⟩
+      have hih := ih _ (hn ▸ Finset.card_lt_card hsub) g₁ rfl
+        (fun _ => le_max_left 0 _) fun c hc => by
+          have : Finset.univ.filter (c ≤ g₁ ·) = Finset.univ.filter (c + g i₀ ≤ g ·) := by
+            ext i
+            simp only [Finset.mem_filter, Finset.mem_univ, true_and, g₁, le_max_iff]
+            exact ⟨fun h => by rcases h with h | h <;> linarith, fun h => Or.inr (by linarith)⟩
+          exact this ▸ htail_g (c + g i₀) (by linarith)
+      have hsplit : ∑ i : I, g i * (γ' i - γ i) = ∑ i : I, g₁ i * (γ' i - γ i) +
+          g i₀ * ∑ i ∈ Finset.univ.filter (g i₀ ≤ g ·), (γ' i - γ i) := by
+        rw [Finset.mul_sum, Finset.sum_filter, ← Finset.sum_add_distrib]
+        refine Finset.sum_congr rfl fun i _ => ?_
+        by_cases h : g i₀ ≤ g i
+        · simp only [g₁, h, ↓reduceIte, max_eq_right (sub_nonneg.2 h)]
+          ring
+        · have h0 : g i = 0 := (hg i).eq_or_lt.elim Eq.symm fun hpos =>
+            absurd (hm i (Finset.mem_filter.2 ⟨Finset.mem_univ _, hpos⟩)) h
+          simp [g₁, h0, not_le.2 hm_pos, max_eq_left (neg_nonpos.2 hm_pos.le)]
+      exact hsplit ▸ add_nonneg hih (mul_nonneg hm_pos.le (htail_g _ hm_pos))
+  have hinner := haux _ γ rfl hγ_nn fun c hc => by
+    rw [Finset.sum_sub_distrib, sub_nonneg]
+    exact htail c hc
+  have hsq : (∑ i : I, (γ' i) ^ 2) - ∑ i : I, (γ i) ^ 2 =
+      2 * (∑ i : I, γ i * (γ' i - γ i)) + ∑ i : I, (γ' i - γ i) ^ 2 := by
+    simp only [Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
+    exact Finset.sum_congr rfl fun _ _ => by ring
+  linarith [Finset.sum_nonneg (s := Finset.univ) fun i _ => sq_nonneg (γ' i - γ i)]
 
 /-- **Theorem 5.5** ([Vazirani2007], Section 5.7, pp. 112–113): a maximum equality money flow `f` in
-`N(p)` is balanced if and only if it satisfies Property 1 (`M.SatisfiesPropertyOne p f`). -/
+`N(p)` is balanced iff it satisfies Property 1 (`M.SatisfiesPropertyOne p f`). -/
 theorem isBalancedFlow_iff_satisfiesPropertyOne {M : LinearFisherMarket I G} {p : G → ℝ}
     {f : G → I → ℝ} (hfmax : M.IsMaxEqualityFlow p f) :
     M.IsBalancedFlow p f ↔ M.SatisfiesPropertyOne p f := by
   classical
-  constructor
-  · intro hbal j i hsurp hreach
-    obtain ⟨f', hf', hlt⟩ := exists_shift_along_resChain
+  refine ⟨fun hbal j i hsurp hreach =>
+    let ⟨f', hf', hlt⟩ := exists_shift_along_resChain
       ((isEqualityFlow_iff_isBipFlow M p f).1 hbal.1) hreach hsurp
-    exact not_lt_of_ge (hbal.2 f' ((isEqualityFlow_iff_isBipFlow M p f').2 hf')) hlt
-  · intro hprop
-    refine ⟨hfmax.1, fun f' hf' => ?_⟩
-    refine sum_sq_le_of_upper_tail_le (fun i => sub_nonneg.2 (hfmax.1.2.2.2 i)) fun c hc => ?_
-    let U : Finset I := Finset.univ.filter fun i => c ≤ M.surplus f i
-    let G' : Finset G := Finset.univ.filter fun g => ∃ i ∈ U, M.IsEqualityEdge p i g
-    have hno_leak : ∀ g ∈ G', ∀ j ∉ U, f g j = 0 := by
-      intro g hg j hj
+    not_lt_of_ge (hbal.2 f' ((isEqualityFlow_iff_isBipFlow M p f').2 hf')) hlt,
+    fun hprop => ⟨hfmax.1, fun f' hf' =>
+      sum_sq_le_of_upper_tail_le (fun i => sub_nonneg.2 (hfmax.1.2.2.2 i)) fun c hc => ?_⟩⟩
+  let U : Finset I := Finset.univ.filter fun i => c ≤ M.surplus f i
+  let G' : Finset G := Finset.univ.filter fun g => ∃ i ∈ U, M.IsEqualityEdge p i g
+  have hsat : ∀ g ∈ G', ∑ b : I, f g b = p g * M.supply g := fun g hg =>
+    le_antisymm (hfmax.1.2.2.1 g) (not_lt.1 fun hslack => by
       obtain ⟨i, hiU, hE⟩ := (Finset.mem_filter.1 hg).2
-      refine le_antisymm (not_lt.1 fun hpos => hprop j i ?_ (.single ⟨g, hpos, hE⟩)) (hfmax.1.1 g j)
-      have h1 : M.surplus f j < c :=
-        not_le.1 fun h => hj (Finset.mem_filter.2 ⟨Finset.mem_univ _, h⟩)
-      linarith [(Finset.mem_filter.1 hiU).2]
-    have hsat : ∀ g ∈ G', ∑ b : I, f g b = p g * M.supply g := fun g hg =>
-      le_antisymm (hfmax.1.2.2.1 g) (not_lt.1 fun hslack => by
-        obtain ⟨i, hiU, hE⟩ := (Finset.mem_filter.1 hg).2
-        have hsi : ∑ g', f g' i < M.budget i := sub_pos.1 (hc.trans_le (Finset.mem_filter.1 hiU).2)
-        obtain ⟨f'', δ, hf'', hδ_pos, -, hf''_sum⟩ :=
-          exists_augment_from_good hfmax.1 hslack hE .refl hsi
-        have hval_inc : flowValue f'' = flowValue f + δ := by
-          rw [flowValue, Finset.sum_comm, Finset.sum_congr rfl fun x _ => hf''_sum x,
-            Finset.sum_add_distrib, ← Finset.sum_comm]
-          simp [flowValue]
-        linarith [hfmax.2 f'' hf''])
-    have hin {h : G → I → ℝ} (hh : M.IsEqualityFlow p h) :
-        ∀ g ∈ Finset.univ, ∀ i ∈ U, 0 < h g i → g ∈ G' := fun g _ i hi hpos =>
-      Finset.mem_filter.2 ⟨Finset.mem_univ _, i, hi, hh.2.1 g i hpos⟩
-    have hspent_le : ∑ i ∈ U, ∑ g : G, f' g i ≤ ∑ i ∈ U, ∑ g : G, f g i :=
-      calc
-        ∑ i ∈ U, ∑ g : G, f' g i ≤ ∑ g ∈ G', ∑ i : I, f' g i :=
-          ((isEqualityFlow_iff_isBipFlow M p f').1 hf').sum_spent_le_of_closed
-            (Finset.subset_univ _) (hin hf')
-        _ ≤ ∑ g ∈ G', ∑ i : I, f g i := Finset.sum_le_sum fun g hg =>
-          (hf'.2.2.1 g).trans_eq (hsat g hg).symm
-        _ = ∑ i ∈ U, ∑ g : G, f g i :=
-          (((isEqualityFlow_iff_isBipFlow M p f).1 hfmax.1).sum_spent_eq_of_closed
-            (Finset.subset_univ _) (hin hfmax.1) fun g hg j hpos =>
-              not_not.1 fun hj => hpos.ne' (hno_leak g hg j hj)).symm
-    change ∑ i ∈ U, M.surplus f i ≤ ∑ i ∈ U, M.surplus f' i
-    simp only [surplus, Finset.sum_sub_distrib]
-    linarith
-
-end BalancedFlows
-
-/-! ### Section 5.7.1: Divide-and-conquer balanced-flow algorithm (`Theorem 5.8`) -/
-
-section MaxFlowOracle
-
-/-- Oracle query signature for single maximum-flow computations on bipartite networks over
-`FlowVertex I G`. Used with `Cslib.FreeM` to count exact max-flow oracle calls in
-**Theorem 5.8** ([Vazirani2007], Section 5.7.1, p. 115) and **Lemma 5.11** ([Vazirani2007],
-Section 5.9, p. 118). -/
-inductive MaxFlowQuery (I G : Type u) : Type u → Type u where
-  /-- Query a maximum `source`–`sink` flow on capacity matrix `W`. -/
-  | maxFlow (W : FlowVertex I G → FlowVertex I G → ℝ) :
-      MaxFlowQuery I G (FlowVertex I G × FlowVertex I G → ℝ)
-
-/-- Validity predicate for a `MaxFlowQuery` oracle: on every nonnegative capacity matrix `W`,
-`oracle (.maxFlow W)` returns a feasible maximum `source`–`sink` flow. -/
-@[expose] def IsValidMaxFlowOracle {I G : Type u} [Fintype I] [Fintype G]
-    (oracle : {ι : Type u} → MaxFlowQuery I G ι → ι) : Prop :=
-  ∀ W : FlowVertex I G → FlowVertex I G → ℝ, (∀ u v, 0 ≤ W u v) →
-    IsFeasibleRealFlow W .source .sink (oracle (.maxFlow W)) ∧
-      IsMaxRealFlow W .source .sink (realNetOut (oracle (.maxFlow W)) .source)
-
-/-- Canonical valid `MaxFlowQuery` oracle backed by `exists_isMaxRealFlow`. -/
-noncomputable def canonicalMaxFlowOracle {I G : Type u} [Fintype I] [Fintype G] :
-    {ι : Type u} → MaxFlowQuery I G ι → ι
-  | _, .maxFlow W =>
-    open scoped Classical in
-    if h : ∀ u v, 0 ≤ W u v then (exists_isMaxRealFlow h .source .sink).choose else 0
-
-theorem isValidMaxFlowOracle_canonical {I G : Type u} [Fintype I] [Fintype G] :
-    IsValidMaxFlowOracle (canonicalMaxFlowOracle (I := I) (G := G)) := by
-  intro W hW
-  change IsFeasibleRealFlow W .source .sink
-      (open scoped Classical in
-        if h : ∀ u v, 0 ≤ W u v then (exists_isMaxRealFlow h .source .sink).choose else 0) ∧
-    IsMaxRealFlow W .source .sink (realNetOut
-      (open scoped Classical in
-        if h : ∀ u v, 0 ≤ W u v then (exists_isMaxRealFlow h .source .sink).choose else 0)
-      .source)
-  have hd : (open scoped Classical in
-      if h : ∀ u v, 0 ≤ W u v then (exists_isMaxRealFlow h .source .sink).choose else 0) =
-      (exists_isMaxRealFlow hW .source .sink).choose := by
-    split_ifs
-    rfl
-  rw [hd]
-  exact (exists_isMaxRealFlow hW .source .sink).choose_spec
-
-section ResidualCuts
-
-variable {I G : Type*} [Fintype I] [Fintype G]
-
-private theorem not_residual_of_cap_zero {W : FlowVertex I G → FlowVertex I G → ℝ}
-    {F : FlowVertex I G × FlowVertex I G → ℝ} (hF : IsFeasibleRealFlow W .source .sink F)
-    {u v : FlowVertex I G} (h1 : W u v = 0) (h2 : W v u = 0) : ¬ Residual W F u v :=
-  fun h => h.elim (fun hlt => (h1 ▸ hF.1 u v).not_gt hlt) (fun hlt => (h2 ▸ hF.2.1 v u).not_gt hlt)
-
-/-- Outgoing residual arcs of a feasible flow `F` on `bipCap A B a b E` from `.good g` to any
-vertex other than `.source` are precisely the active bipartite edges `(.good g, .buyer i)`. -/
-private theorem residual_bipCap_good_iff {A : Finset G} {B : Finset I}
-    {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
-    (ha : ∀ g ∈ A, 0 ≤ a g) (hb : ∀ i ∈ B, 0 ≤ b i)
-    {F : FlowVertex I G × FlowVertex I G → ℝ}
-    (hF : IsFeasibleRealFlow (bipCap A B a b E) .source .sink F)
-    {g : G} {w : FlowVertex I G} (hw : w ≠ .source) :
-    Residual (bipCap A B a b E) F (.good g) w ↔
-      ∃ i, w = .buyer i ∧ g ∈ A ∧ i ∈ B ∧ E g i := by
-  classical
-  constructor
-  · intro hres
-    cases w with
-    | source => exact absurd rfl hw
-    | sink => exact (not_residual_of_cap_zero hF rfl rfl hres).elim
-    | good g' => exact (not_residual_of_cap_zero hF rfl rfl hres).elim
-    | buyer i =>
-      refine ⟨i, rfl, by_contra fun hnot => not_residual_of_cap_zero hF ?_ rfl hres⟩
-      simp [bipCap, hnot]
-  · rintro ⟨i, rfl, hg, hi, hE⟩
-    left
-    simp only [bipCap, hg, hi, hE, and_self, ↓reduceIte]
-    have hf := (isBipFlow_ofRealFlow hF).1
-    have h1 : F (.good g, .buyer i) ≤ ∑ i' ∈ B, ofRealFlow F g i' :=
-      Finset.single_le_sum (fun i' _ => hf.1 g i') hi
-    have h2 : ∑ i' ∈ B, ofRealFlow F g i' ≤ a g := hf.2.2.1 g hg
-    have h3 : a g ≤ ∑ g' ∈ A, a g' := Finset.single_le_sum ha hg
-    have h4 : 0 ≤ ∑ i' ∈ B, b i' := Finset.sum_nonneg hb
-    unfold bigM
-    linarith
-
-/-- Outgoing residual arcs of a feasible flow `F` on `bipCap A B a b E` from `.buyer i` are
-precisely forward unsaturated edges to `.sink` and backward positive-flow edges to `.good g`. -/
-private theorem residual_bipCap_buyer_iff {A : Finset G} {B : Finset I}
-    {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
-    {F : FlowVertex I G × FlowVertex I G → ℝ}
-    (hF : IsFeasibleRealFlow (bipCap A B a b E) .source .sink F)
-    {i : I} {w : FlowVertex I G} :
-    Residual (bipCap A B a b E) F (.buyer i) w ↔
-      (w = .sink ∧ i ∈ B ∧ F (.buyer i, .sink) < b i) ∨
-        ∃ g, w = .good g ∧ 0 < ofRealFlow F g i := by
-  constructor
-  · intro hres
-    cases w with
-    | source => exact (not_residual_of_cap_zero hF rfl rfl hres).elim
-    | buyer i' => exact (not_residual_of_cap_zero hF rfl rfl hres).elim
-    | sink =>
-      refine Or.inl ⟨rfl, ?_⟩
-      by_cases hiB : i ∈ B
-      · exact ⟨hiB, hres.elim (by simp [bipCap, hiB]) fun h =>
-          absurd h ((hF.2.1 .sink (.buyer i)).trans_eq rfl).not_gt⟩
-      · exact (not_residual_of_cap_zero hF (by simp [bipCap, hiB]) rfl hres).elim
-    | good g =>
-      exact Or.inr ⟨g, rfl, hres.elim (fun h => absurd h (hF.1 (.buyer i) (.good g)).not_gt) id⟩
-  · rintro (⟨rfl, hiB, hlt⟩ | ⟨g, rfl, hpos⟩)
-    · exact Or.inl (by simpa [bipCap, hiB] using hlt)
-    · exact Or.inr hpos
-
-end ResidualCuts
-
-end MaxFlowOracle
-
-section DivideAndConquerBalancedFlow
-
-variable {I G : Type u}
-
-private theorem exists_take_gt_of_pairwise_ge :
-    ∀ {vs : List ℝ}, vs.Pairwise (fun a b => b ≤ a) → ∀ X : ℝ,
-      ∃ k ≤ vs.length, (∀ v ∈ vs.take k, X < v) ∧ (∀ v ∈ vs.drop k, v ≤ X)
-  | [], _, _ => ⟨0, le_rfl, by simp, by simp⟩
-  | a :: tl, hpw, X => by
-    rw [List.pairwise_cons] at hpw
-    by_cases hXa : X < a
-    · obtain ⟨k, hk, htake, hdrop⟩ := exists_take_gt_of_pairwise_ge hpw.2 X
-      refine ⟨k + 1, Nat.succ_le_succ hk, ?_, ?_⟩
-      · intro v hv
-        rcases List.mem_cons.1 hv with rfl | hv'
-        · exact hXa
-        · exact htake v hv'
-      · simpa using hdrop
-    · refine ⟨0, Nat.zero_le _, by simp, fun v hv => ?_⟩
-      have haX : a ≤ X := not_lt.1 hXa
-      rcases List.mem_cons.1 (by simpa using hv) with rfl | hv'
-      · exact haX
-      · exact (hpw.1 v hv').trans haX
-
-private theorem list_sum_map_sub_const (l : List ℝ) (X : ℝ) :
-    (l.map fun v => v - X).sum = l.sum - (l.length : ℝ) * X := by
-  induction l with
-  | nil => simp
-  | cons a tl ih =>
-    simp only [List.map_cons, List.sum_cons, List.length_cons, ih]
-    push_cast
-    ring
-
-private theorem foldr_max_zero_spec (xs : List ℝ) :
-    0 ≤ xs.foldr max 0 ∧
-      (∀ x ∈ xs, x ≤ xs.foldr max 0) ∧
-      (xs.foldr max 0 = 0 ∨ ∃ x ∈ xs, xs.foldr max 0 = x) := by
-  induction xs with
-  | nil => exact ⟨le_rfl, by simp, Or.inl rfl⟩
-  | cons a tl ih =>
-    refine ⟨le_max_of_le_right ih.1, fun x hx => ?_, ?_⟩
-    · rcases List.mem_cons.1 hx with rfl | htl
-      · exact le_max_left _ _
-      · exact le_max_of_le_right (ih.2.1 x htl)
-    · rcases max_choice a (tl.foldr max 0) with hmax | hmax
-      · exact Or.inr ⟨a, List.mem_cons_self, hmax⟩
-      · rcases ih.2.2 with h0 | ⟨x, hx, heq⟩
-        · exact Or.inl (hmax.trans h0)
-        · exact Or.inr ⟨x, List.mem_cons_of_mem _ hx, hmax.trans heq⟩
-
-/-- The uniform capacity shift `X ≥ 0` reducing buyer capacities on `B` so total reduced capacity
-`∑ i ∈ B, max 0 (b i - X)` matches `t` ([Vazirani2007], Section 5.7.1, p. 113): sorts the buyer
-capacities `{b i | i ∈ B}` in nonincreasing order `v₁ ≥ ⋯ ≥ v_m` and evaluates the prefix-average
-shift `max_{1 ≤ k ≤ m} ((∑_{r=1}^k v_r - t) / k)` (with `0` when `B = ∅` or `t = ∑ i ∈ B, b i`). -/
-private noncomputable def uniformShift (B : Finset I) (b : I → ℝ) (t : ℝ) : ℝ :=
-  open scoped Classical in
-  let vs := ((B.val.map b).sort (· ≤ ·)).reverse
-  ((List.range vs.length).map fun j =>
-    ((vs.take (j + 1)).sum - t) / ((j + 1 : ℕ) : ℝ)).foldr max 0
-
-private theorem uniformShift_spec {B : Finset I} {b : I → ℝ} {t : ℝ}
-    (hb : ∀ i ∈ B, 0 ≤ b i) (ht0 : 0 ≤ t) (htB : t ≤ ∑ i ∈ B, b i) :
-    0 ≤ uniformShift B b t ∧ ∑ i ∈ B, max 0 (b i - uniformShift B b t) = t := by
-  classical
-  set vs : List ℝ := ((B.val.map b).sort (· ≤ ·)).reverse
-  let xs : List ℝ := (List.range vs.length).map fun j =>
-    ((vs.take (j + 1)).sum - t) / ((j + 1 : ℕ) : ℝ)
-  set X : ℝ := xs.foldr max 0
-  change 0 ≤ X ∧ ∑ i ∈ B, max 0 (b i - X) = t
-  obtain ⟨hX_nn, hX_ub, hX_att⟩ := foldr_max_zero_spec xs
-  have hvs_map_sum : (vs.map fun v => max 0 (v - X)).sum = ∑ i ∈ B, max 0 (b i - X) := by
-    rw [← Multiset.sum_coe, ← Multiset.map_coe,
-      show (vs : Multiset ℝ) = B.val.map b by simp [vs], Multiset.map_map]
-    rfl
-  refine ⟨hX_nn, le_antisymm ?_ ?_⟩
-  · -- Upper bound: split `vs` at the threshold `k` between `> X` and `≤ X`.
-    obtain ⟨k, hk_le, htake, hdrop⟩ := exists_take_gt_of_pairwise_ge
-      (List.pairwise_reverse.2 (Multiset.pairwise_sort _ (· ≤ ·))) X
-    rw [← hvs_map_sum, ← List.take_append_drop k vs, List.map_append, List.sum_append]
-    have h1 : ((vs.take k).map fun v => max 0 (v - X)) = (vs.take k).map fun v => v - X :=
-      List.map_congr_left fun v hv => max_eq_right (sub_nonneg.2 (htake v hv).le)
-    have h2 : ((vs.drop k).map fun v => max 0 (v - X)).sum = 0 :=
-      List.sum_eq_zero fun _ hy =>
-        let ⟨v, hv, hvy⟩ := List.mem_map.1 hy
-        hvy ▸ max_eq_left (sub_nonpos.2 (hdrop v hv))
-    rw [h1, h2, add_zero, list_sum_map_sub_const, List.length_take_of_le hk_le]
-    cases k with
-    | zero => simpa using ht0
-    | succ j =>
-      have hle := hX_ub _ (List.mem_map.2 ⟨j, List.mem_range.2 hk_le, rfl⟩)
-      have hmul := (div_le_iff₀ (by positivity : (0 : ℝ) < ((j + 1 : ℕ) : ℝ))).1 hle
-      linarith
-  · -- Lower bound: either `X = 0` or `X` is attained at some prefix `j + 1`.
-    rcases hX_att with hX0 | ⟨_, hmem, hXeq⟩
-    · rw [show X = 0 from hX0]
-      exact htB.trans_eq (Finset.sum_congr rfl fun i hi => by simp [max_eq_right (hb i hi)])
-    · rw [← hvs_map_sum]
-      obtain ⟨j, hj_mem, hfj⟩ := List.mem_map.1 hmem
-      have hj_le : j + 1 ≤ vs.length := Nat.succ_le_of_lt (List.mem_range.1 hj_mem)
-      have hpos : (0 : ℝ) < ((j + 1 : ℕ) : ℝ) := by positivity
-      have ht_eq : t = ((vs.take (j + 1)).map fun v => v - X).sum := by
-        rw [list_sum_map_sub_const, List.length_take_of_le hj_le]
-        linarith [(div_eq_iff hpos.ne').1 (hfj.trans hXeq.symm)]
-      rw [ht_eq]
-      conv_rhs => rw [← List.take_append_drop (j + 1) vs]
-      rw [List.map_append, List.sum_append]
-      have hnn : 0 ≤ ((vs.drop (j + 1)).map fun v => max 0 (v - X)).sum :=
-        List.sum_nonneg fun _ hy =>
-          let ⟨_, _, hvy⟩ := List.mem_map.1 hy
-          hvy ▸ le_max_left 0 _
-      linarith [List.sum_le_sum (l := vs.take (j + 1)) fun v _ => le_max_right 0 (v - X)]
-
-/-- One active bipartite subnetwork `(goods, buyers)` in the divide-and-conquer recursion of
-[Vazirani2007], Section 5.7.1, pp. 113–115. -/
-private structure BipPiece (I G : Type u) where
-  goods : Finset G
-  buyers : Finset I
-
-/-- Validity invariant of a bipartite piece `P`: nonempty goods, every buyer in `P.buyers` has an
-incident edge from `P.goods`, and `P` satisfies the Invariant (`Lemma 5.3`). -/
-private def ValidPiece (a : G → ℝ) (b : I → ℝ) (E : G → I → Prop) (P : BipPiece I G) : Prop :=
-  P.goods.Nonempty ∧
-  (∀ i ∈ P.buyers, ∃ g ∈ P.goods, E g i) ∧
-  (∀ S ⊆ P.goods, ∑ g ∈ S, a g ≤ ∑ i ∈ bipNbr P.buyers E S, b i)
-
-/-- Reduced buyer capacity vector `b'(i) = max(0, b(i) - X)` for piece `P`. -/
-private noncomputable def reducedCap (a : G → ℝ) (b : I → ℝ) (P : BipPiece I G) (i : I) : ℝ :=
-  max 0 (b i - uniformShift P.buyers b (∑ g ∈ P.goods, a g))
-
-private theorem ValidPiece.uniformShift_spec {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
-    (ha : ∀ g, 0 ≤ a g) (hb : ∀ i, 0 ≤ b i) {P : BipPiece I G} (hP : ValidPiece a b E P) :
-    0 ≤ uniformShift P.buyers b (∑ g ∈ P.goods, a g) ∧
-      ∑ i ∈ P.buyers, reducedCap a b P i = ∑ g ∈ P.goods, a g := by
-  classical
-  exact LinearFisherMarket.uniformShift_spec (fun i _ => hb i) (Finset.sum_nonneg fun g _ => ha g)
-    ((hP.2.2 P.goods Finset.Subset.rfl).trans
-      (Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun i _ _ => hb i))
-
-/-- Combined goods of a piece list. -/
-private noncomputable def batchGoods [DecidableEq G] (ps : List (BipPiece I G)) : Finset G :=
-  open scoped Classical in ps.toFinset.biUnion BipPiece.goods
-
-/-- Combined buyers of a piece list. -/
-private noncomputable def batchBuyers [DecidableEq I] (ps : List (BipPiece I G)) : Finset I :=
-  open scoped Classical in ps.toFinset.biUnion BipPiece.buyers
-
-private theorem mem_batchGoods [DecidableEq G] {ps : List (BipPiece I G)} {g : G} :
-    g ∈ batchGoods ps ↔ ∃ P ∈ ps, g ∈ P.goods := by
-  classical simp [batchGoods]
-
-private theorem mem_batchBuyers [DecidableEq I] {ps : List (BipPiece I G)} {i : I} :
-    i ∈ batchBuyers ps ↔ ∃ P ∈ ps, i ∈ P.buyers := by
-  classical simp [batchBuyers]
-
-/-- Disjoint-union reduced buyer capacity across a list of pairwise disjoint pieces. -/
-private noncomputable def batchReducedCap [DecidableEq I] (a : G → ℝ) (b : I → ℝ)
-    (ps : List (BipPiece I G)) (i : I) : ℝ :=
-  match ps.find? (fun P => decide (i ∈ P.buyers)) with
-  | some P => reducedCap a b P i
-  | none => 0
-
-private theorem batchReducedCap_nonneg [DecidableEq I] (a : G → ℝ) (b : I → ℝ)
-    (ps : List (BipPiece I G)) (i : I) : 0 ≤ batchReducedCap a b ps i := by
-  unfold batchReducedCap
-  cases ps.find? (fun P => decide (i ∈ P.buyers)) with
-  | none => exact le_rfl
-  | some P => exact le_max_left _ _
-
-/-- Pairwise vertex disjointness of a list of bipartite pieces. -/
-private def PairwiseDisjointPieces (ps : List (BipPiece I G)) : Prop :=
-  ps.Pairwise fun P Q => Disjoint P.goods Q.goods ∧ Disjoint P.buyers Q.buyers
-
-private theorem PairwiseDisjointPieces.disjoint_of_ne {ps : List (BipPiece I G)}
-    (hdisj : PairwiseDisjointPieces ps) {P Q : BipPiece I G}
-    (hP : P ∈ ps) (hQ : Q ∈ ps) (hne : P ≠ Q) :
-    Disjoint P.goods Q.goods ∧ Disjoint P.buyers Q.buyers := by
-  induction ps with
-  | nil => simp at hP
-  | cons R tl ih =>
-    rw [PairwiseDisjointPieces, List.pairwise_cons] at hdisj
-    rcases List.mem_cons.1 hP with rfl | hPtl <;> rcases List.mem_cons.1 hQ with rfl | hQtl
-    · exact absurd rfl hne
-    · exact hdisj.1 Q hQtl
-    · exact ⟨(hdisj.1 P hPtl).1.symm, (hdisj.1 P hPtl).2.symm⟩
-    · exact ih hdisj.2 hPtl hQtl
-
-private theorem batchReducedCap_eq_of_mem [DecidableEq I] {a : G → ℝ} {b : I → ℝ}
-    {ps : List (BipPiece I G)} (hdisj : PairwiseDisjointPieces ps) {P : BipPiece I G}
-    (hP : P ∈ ps) {i : I} (hi : i ∈ P.buyers) :
-    batchReducedCap a b ps i = reducedCap a b P i := by
-  unfold batchReducedCap
-  induction ps with
-  | nil => simp at hP
-  | cons Q tl ih =>
-    rw [PairwiseDisjointPieces, List.pairwise_cons] at hdisj
-    rw [List.find?_cons]
-    rcases List.mem_cons.1 hP with rfl | htl
-    · simp [hi]
-    · have hnot : i ∉ Q.buyers :=
-        Finset.disjoint_right.1 (hdisj.1 P htl).2 hi
-      simp only [hnot, decide_false]
-      exact ih hdisj.2 htl
-
-/-- Disjoint-union edge relation across `ps`: only intra-piece edges. -/
-private def batchEdge (E : G → I → Prop) (ps : List (BipPiece I G)) (g : G) (i : I) : Prop :=
-  ∃ P ∈ ps, g ∈ P.goods ∧ i ∈ P.buyers ∧ E g i
-
-/-- Single combined reduced capacity matrix `N'_level` on `FlowVertex I G` for all disjoint pieces
-at one level of the divide-and-conquer tree ([Vazirani2007], Section 5.7.1, Theorem 5.8, p. 115). -/
-private noncomputable def batchCap [DecidableEq I] [DecidableEq G] (a : G → ℝ) (b : I → ℝ)
-    (E : G → I → Prop) (ps : List (BipPiece I G)) : FlowVertex I G → FlowVertex I G → ℝ :=
-  bipCap (batchGoods ps) (batchBuyers ps) a (batchReducedCap a b ps) (batchEdge E ps)
-
-private theorem batchCap_nonneg [DecidableEq I] [DecidableEq G] {a : G → ℝ} {b : I → ℝ}
-    {E : G → I → Prop} {ps : List (BipPiece I G)} (ha : ∀ g, 0 ≤ a g) (u v : FlowVertex I G) :
-    0 ≤ batchCap a b E ps u v :=
-  bipCap_nonneg (fun g _ => ha g) (fun i _ => batchReducedCap_nonneg a b ps i) u v
-
-private theorem PairwiseDisjointPieces.eq_of_mem_goods {ps : List (BipPiece I G)}
-    (hdisj : PairwiseDisjointPieces ps) {P Q : BipPiece I G} (hP : P ∈ ps) (hQ : Q ∈ ps)
-    {g : G} (hgP : g ∈ P.goods) (hgQ : g ∈ Q.goods) : P = Q :=
-  by_contra fun hne => Finset.disjoint_left.1 (hdisj.disjoint_of_ne hP hQ hne).1 hgP hgQ
-
-private theorem PairwiseDisjointPieces.eq_of_mem_buyers {ps : List (BipPiece I G)}
-    (hdisj : PairwiseDisjointPieces ps) {P Q : BipPiece I G} (hP : P ∈ ps) (hQ : Q ∈ ps)
-    {i : I} (hiP : i ∈ P.buyers) (hiQ : i ∈ Q.buyers) : P = Q :=
-  by_contra fun hne => Finset.disjoint_left.1 (hdisj.disjoint_of_ne hP hQ hne).2 hiP hiQ
-
-private theorem batchEdge_iff_of_mem_goods {E : G → I → Prop} {ps : List (BipPiece I G)}
-    (hdisj : PairwiseDisjointPieces ps) {P : BipPiece I G} (hP : P ∈ ps)
-    {g : G} (hg : g ∈ P.goods) (i : I) :
-    batchEdge E ps g i ↔ i ∈ P.buyers ∧ E g i :=
-  ⟨fun ⟨_, hQ, hgQ, hiQ, hE⟩ => hdisj.eq_of_mem_goods hQ hP hgQ hg ▸ ⟨hiQ, hE⟩,
-    fun ⟨hiP, hE⟩ => ⟨P, hP, hg, hiP, hE⟩⟩
-
-private theorem batchEdge_iff_of_mem_buyers {E : G → I → Prop} {ps : List (BipPiece I G)}
-    (hdisj : PairwiseDisjointPieces ps) {P : BipPiece I G} (hP : P ∈ ps)
-    (g : G) {i : I} (hi : i ∈ P.buyers) :
-    batchEdge E ps g i ↔ g ∈ P.goods ∧ E g i :=
-  ⟨fun ⟨_, hQ, hgQ, hiQ, hE⟩ => hdisj.eq_of_mem_buyers hQ hP hiQ hi ▸ ⟨hgQ, hE⟩,
-    fun ⟨hgP, hE⟩ => ⟨P, hP, hgP, hi, hE⟩⟩
-
-variable [Fintype I] [Fintype G] [DecidableEq I] [DecidableEq G]
-
-/-- Restrict a bipartite flow to the goods and buyers of piece `P`. -/
-private abbrev restrictFlow (P : BipPiece I G) (f : G → I → ℝ) : G → I → ℝ :=
-  fun g i => if g ∈ P.goods ∧ i ∈ P.buyers then f g i else 0
-
-/-- Restricting a max-flow `F` of `batchCap a b E ps` to any piece `P ∈ ps` yields a max-flow
-`F_P` of the individual piece network `bipCap P.goods P.buyers a (reducedCap a b P) E`, AND the
-maximal `s`–`t` min-cut `maxMinCut` restricts identically on `P.goods` and `P.buyers`. -/
-private theorem batch_restrict {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
-    (ha : ∀ g, 0 ≤ a g) {ps : List (BipPiece I G)} (hdisj : PairwiseDisjointPieces ps)
-    {F : FlowVertex I G × FlowVertex I G → ℝ}
-    (hF : IsFeasibleRealFlow (batchCap a b E ps) .source .sink F)
-    (hFmax : IsMaxRealFlow (batchCap a b E ps) .source .sink (realNetOut F .source))
-    {P : BipPiece I G} (hP : P ∈ ps) :
-    let fP : G → I → ℝ := restrictFlow P (ofRealFlow F)
-    let WP := bipCap P.goods P.buyers a (reducedCap a b P) E
-    IsFeasibleRealFlow WP .source .sink (toRealFlow fP) ∧
-      IsMaxRealFlow WP .source .sink (realNetOut (toRealFlow fP) .source) ∧
-      cutGoods P.goods (maxMinCut (batchCap a b E ps) F .sink) =
-        cutGoods P.goods (maxMinCut WP (toRealFlow fP) .sink) ∧
-      cutBuyers P.buyers (maxMinCut (batchCap a b E ps) F .sink) =
-        cutBuyers P.buyers (maxMinCut WP (toRealFlow fP) .sink) := by
-  classical
-  intro fP WP
-  obtain ⟨hfAll, -, hFsink, hFval⟩ := isBipFlow_ofRealFlow hF
-  have hPgoods : P.goods ⊆ batchGoods ps := fun g hg => mem_batchGoods.2 ⟨P, hP, hg⟩
-  have hPbuyers : P.buyers ⊆ batchBuyers ps := fun i hi => mem_batchBuyers.2 ⟨P, hP, hi⟩
-  -- Disjointness forbids flow crossing between `P` and outside `P`.
-  have hno_out {g : G} (hg : g ∈ P.goods) {i : I} (hi : i ∉ P.buyers) : ofRealFlow F g i = 0 :=
-    hfAll.eq_zero_of_not_support fun h => hi ((batchEdge_iff_of_mem_goods hdisj hP hg i).1 h.2.2).1
-  have hno_in {g : G} (hg : g ∉ P.goods) {i : I} (hi : i ∈ P.buyers) : ofRealFlow F g i = 0 :=
-    hfAll.eq_zero_of_not_support fun h => hg ((batchEdge_iff_of_mem_buyers hdisj hP g hi).1 h.2.2).1
-  have hfP_bip : IsBipFlow P.goods P.buyers a (reducedCap a b P) E fP := by
-    refine ⟨fun g i => by
-        dsimp only [fP, restrictFlow]; split_ifs <;> [exact hfAll.1 g i; exact le_rfl],
-      fun g i hpos => ?_, fun g hgP => ?_, fun i hiP => ?_⟩
-    · dsimp only [fP, restrictFlow] at hpos
-      split_ifs at hpos with hgi
-      · exact ⟨hgi.1, hgi.2,
-          ((batchEdge_iff_of_mem_goods hdisj hP hgi.1 i).1 (hfAll.2.1 g i hpos).2.2).2⟩
-      · exact (lt_irrefl (0 : ℝ) hpos).elim
-    · exact ((Finset.sum_congr rfl fun i hi => by simp [fP, restrictFlow, hgP, hi]).trans_le <|
-        Finset.sum_le_sum_of_subset_of_nonneg hPbuyers fun _ _ _ => hfAll.1 g _).trans
-        (hfAll.2.2.1 g (hPgoods hgP))
-    · exact ((Finset.sum_congr rfl fun g hg => by simp [fP, restrictFlow, hg, hiP]).trans_le <|
-        Finset.sum_le_sum_of_subset_of_nonneg hPgoods fun _ _ _ => hfAll.1 _ i).trans
-        (batchReducedCap_eq_of_mem hdisj hP hiP ▸ hfAll.2.2.2 i (hPbuyers hiP))
-  have hFP_feas : IsFeasibleRealFlow WP .source .sink (toRealFlow fP) :=
-    isFeasibleRealFlow_toRealFlow (fun g _ => ha g) (fun i _ => le_max_left _ _) hfP_bip
-  have hFP_max : IsMaxRealFlow WP .source .sink (realNetOut (toRealFlow fP) .source) := by
-    refine ⟨⟨toRealFlow fP, hFP_feas, rfl⟩, ?_⟩
-    rintro _ ⟨GP, hGP, rfl⟩
-    obtain ⟨hgP, -, -, hGPval⟩ := isBipFlow_ofRealFlow hGP
-    let falt : G → I → ℝ := fun g i =>
-      if g ∈ P.goods ∧ i ∈ P.buyers then ofRealFlow GP g i else ofRealFlow F g i
-    have hfalt_bip : IsBipFlow (batchGoods ps) (batchBuyers ps) a (batchReducedCap a b ps)
-        (batchEdge E ps) falt := by
-      refine ⟨fun g i => by dsimp only [falt]; split_ifs <;> [exact hgP.1 g i; exact hfAll.1 g i],
-        fun g i hpos => ?_, fun g hgA => ?_, fun i hiB => ?_⟩
-      · dsimp only [falt] at hpos
-        split_ifs at hpos with hgi
-        · exact ⟨hPgoods hgi.1, hPbuyers hgi.2, ⟨P, hP, hgi.1, hgi.2, (hgP.2.1 g i hpos).2.2⟩⟩
-        · exact hfAll.2.1 g i hpos
-      · by_cases hgP' : g ∈ P.goods
-        · rw [← Finset.sum_subset hPbuyers fun i _ hiP => by
-              simpa only [falt, hgP', hiP, and_false, ↓reduceIte] using hno_out hgP' hiP,
-            Finset.sum_congr rfl (g := fun i => ofRealFlow GP g i) fun i hi => by
-              simp [falt, hgP', hi]]
-          exact hgP.2.2.1 g hgP'
-        · exact (Finset.sum_congr rfl fun _ _ => by simp [falt, hgP']).trans_le (hfAll.2.2.1 g hgA)
-      · by_cases hiP' : i ∈ P.buyers
-        · rw [← Finset.sum_subset hPgoods fun g _ hgP => by
-              simpa only [falt, hgP, false_and, ↓reduceIte] using hno_in hgP hiP',
-            Finset.sum_congr rfl (g := fun g => ofRealFlow GP g i) fun g hg => by
-              simp [falt, hg, hiP'],
-            batchReducedCap_eq_of_mem hdisj hP hiP']
-          exact hgP.2.2.2 i hiP'
-        · exact (Finset.sum_congr rfl fun _ _ => by simp [falt, hiP']).trans_le (hfAll.2.2.2 i hiB)
-    have hFalt_le : realNetOut (toRealFlow falt) .source ≤ realNetOut F .source :=
-      hFmax.2 ⟨toRealFlow falt, isFeasibleRealFlow_toRealFlow (fun g _ => ha g)
-        (fun i _ => batchReducedCap_nonneg a b ps i) hfalt_bip, rfl⟩
-    have hdiff : realNetOut (toRealFlow falt) .source - realNetOut F .source =
-        realNetOut GP .source - realNetOut (toRealFlow fP) .source := by
-      rw [realNetOut_toRealFlow, realNetOut_toRealFlow, hFval, ← hfAll.sum_univ, hGPval,
-        ← hgP.sum_univ, ← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun g _ => ?_
-      rw [← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl fun i _ => ?_
-      by_cases hgi : g ∈ P.goods ∧ i ∈ P.buyers
-      · simp [falt, fP, hgi]
-      · simp [falt, fP, hgi, hgP.eq_zero_of_not_support fun h => hgi ⟨h.1, h.2.1⟩]
-    linarith
-  -- Show residual reachability to `.sink` agrees on all vertices of `P`.
-  let inP : FlowVertex I G → Prop
-    | .good g => g ∈ P.goods
-    | .buyer i => i ∈ P.buyers
-    | _ => False
-  have hFP_sink (i : I) (hi : i ∈ P.buyers) :
-      toRealFlow fP (.buyer i, .sink) = F (.buyer i, .sink) := by
-    rw [toRealFlow, hFsink i]
-    exact Finset.sum_congr rfl fun g _ => by
-      by_cases hg : g ∈ P.goods <;> simp [fP, hg, hi, hno_in]
-  have hstep_iff (u : FlowVertex I G) (hu : inP u) (w : FlowVertex I G) (hw : w ≠ .source) :
-      (Residual (batchCap a b E ps) F u w ↔ Residual WP (toRealFlow fP) u w) ∧
-        (Residual (batchCap a b E ps) F u w → w = .sink ∨ inP w) := by
-    cases u with
-    | source | sink => exact False.elim hu
-    | good g =>
-      change g ∈ P.goods at hu
-      dsimp only [batchCap, WP]
-      rw [residual_bipCap_good_iff (fun _ _ => ha _)
-        (fun _ _ => batchReducedCap_nonneg a b ps _) hF hw,
-        residual_bipCap_good_iff (b := reducedCap a b P) (fun _ _ => ha _)
-          (fun _ _ => le_max_left _ _) hFP_feas hw]
-      refine ⟨exists_congr fun i => and_congr_right fun _ => ?_, ?_⟩
-      · simp only [hu, hPgoods hu, true_and, batchEdge_iff_of_mem_goods hdisj hP hu i]
-        exact ⟨fun ⟨_, hi, hE⟩ => ⟨hi, hE⟩, fun ⟨hi, hE⟩ => ⟨hPbuyers hi, hi, hE⟩⟩
-      · rintro ⟨i, rfl, -, -, hE⟩
-        exact Or.inr ((batchEdge_iff_of_mem_goods hdisj hP hu i).1 hE).1
-    | buyer i =>
-      change i ∈ P.buyers at hu
-      dsimp only [batchCap, WP]
-      rw [residual_bipCap_buyer_iff hF, residual_bipCap_buyer_iff hFP_feas]
-      refine ⟨or_congr ?_ (exists_congr fun g => and_congr_right fun _ => ?_), ?_⟩
-      · simp [hu, hPbuyers hu, batchReducedCap_eq_of_mem hdisj hP hu, hFP_sink i hu]
-      · simp only [ofRealFlow, toRealFlow, fP, restrictFlow, hu, and_true]
-        by_cases hg : g ∈ P.goods
-        · simp [hg]
-        · simp [hg, show F (.good g, .buyer i) = 0 from hno_in hg hu]
-      · rintro (⟨rfl, -⟩ | ⟨g, rfl, hpos⟩)
-        exacts [Or.inl rfl,
-          Or.inr ((batchEdge_iff_of_mem_buyers hdisj hP g hu).1 (hfAll.2.1 g i hpos).2.2).1]
-  have htrans {R₁ R₂ : FlowVertex I G → FlowVertex I G → Prop}
-      (hno : ¬ Relation.ReflTransGen R₁ .source .sink)
-      (hstep : ∀ u, inP u → ∀ w, w ≠ .source → R₁ u w → (w = .sink ∨ inP w) ∧ R₂ u w)
-      {v : FlowVertex I G} (hv : Relation.ReflTransGen R₁ v .sink) (hvP : inP v) :
-      Relation.ReflTransGen R₂ v .sink := by
-    induction hv using Relation.ReflTransGen.head_induction_on with
-    | refl => exact False.elim hvP
-    | @head u w huw hws ih =>
-      obtain ⟨rfl | hwP, h2⟩ := hstep u hvP w (fun h => hno (h ▸ hws)) huw
-      exacts [.single h2, .head h2 (ih hwP)]
-  have hreach_iff (v : FlowVertex I G) (hv : inP v) :
-      Relation.ReflTransGen (Residual (batchCap a b E ps) F) v .sink ↔
-        Relation.ReflTransGen (Residual WP (toRealFlow fP)) v .sink :=
-    ⟨fun h => htrans (not_resReachable_of_isMaxRealFlow hF hFmax (by simp))
-        (fun u hu w hw hr => ⟨(hstep_iff u hu w hw).2 hr, (hstep_iff u hu w hw).1.1 hr⟩) h hv,
-      fun h => htrans (not_resReachable_of_isMaxRealFlow hFP_feas hFP_max (by simp))
-        (fun u hu w hw hr =>
-          let hr' := (hstep_iff u hu w hw).1.2 hr; ⟨(hstep_iff u hu w hw).2 hr', hr'⟩) h hv⟩
-  refine ⟨hFP_feas, hFP_max, Finset.ext fun g => ?_, Finset.ext fun i => ?_⟩
-  · simpa only [cutGoods, Finset.mem_filter, mem_maxMinCut] using
-      and_congr_right fun hg => not_congr (hreach_iff (.good g) hg)
-  · simpa only [cutBuyers, Finset.mem_filter, mem_maxMinCut] using
-      and_congr_right fun hi => not_congr (hreach_iff (.buyer i) hi)
-
-/-- A bipartite flow `f` satisfies the piece-level balancedness specification on `P = (A, B)`:
-it is feasible on `P`, saturates all goods in `A`, and satisfies Property 1 on `(A, B)`. -/
-private def IsPieceBalanced (a : G → ℝ) (b : I → ℝ) (E : G → I → Prop)
-    (P : BipPiece I G) (f : G → I → ℝ) : Prop :=
-  IsBipFlow P.goods P.buyers a b E f ∧
-  (∀ g ∈ P.goods, ∑ i ∈ P.buyers, f g i = a g) ∧
-  ∀ j ∈ P.buyers, ∀ i ∈ P.buyers,
-    b j - ∑ g ∈ P.goods, f g j < b i - ∑ g ∈ P.goods, f g i →
-    ¬ Relation.ReflTransGen (fun u v => ∃ g ∈ P.goods, 0 < f g u ∧ E g v) j i
-
-/-- **Single-piece Case 1 lemma** ([Vazirani2007], Section 5.7.1, Lemmas 5.6–5.7, pp. 113–114):
-when the maximal min-cut of `N'` puts all of `P` on the source side (`A₂ = ∅ ∧ B₂ = ∅`), `f'`
-itself is a piece-balanced max-flow on `P`. -/
-private theorem isPieceBalanced_case1 {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
-    (ha : ∀ g, 0 ≤ a g) (hb : ∀ i, 0 ≤ b i)
-    {P : BipPiece I G} (hP : ValidPiece a b E P)
-    {F' : FlowVertex I G × FlowVertex I G → ℝ}
-    (hF' : IsFeasibleRealFlow (bipCap P.goods P.buyers a (reducedCap a b P) E) .source .sink F')
-    (hF'max : IsMaxRealFlow (bipCap P.goods P.buyers a (reducedCap a b P) E) .source .sink
-      (realNetOut F' .source))
-    (hA : cutGoods P.goods (maxMinCut (bipCap P.goods P.buyers a (reducedCap a b P) E) F' .sink) =
-      P.goods)
-    (hB : cutBuyers P.buyers (maxMinCut (bipCap P.goods P.buyers a (reducedCap a b P) E) F' .sink) =
-      P.buyers) :
-    IsPieceBalanced a b E P (ofRealFlow F') := by
-  classical
-  let W' := bipCap P.goods P.buyers a (reducedCap a b P) E
-  set X := uniformShift P.buyers b (∑ g ∈ P.goods, a g)
-  have hX := hP.uniformShift_spec ha hb
-  have hW'_nn : ∀ u v, 0 ≤ W' u v := bipCap_nonneg (fun g _ => ha g) (fun i _ => le_max_left _ _)
-  obtain ⟨hf'_bip, -, -, hF'val⟩ := isBipFlow_ofRealFlow hF'
-  have hval_eq : ∑ g ∈ P.goods, ∑ i ∈ P.buyers, ofRealFlow F' g i = ∑ g ∈ P.goods, a g := by
-    obtain ⟨hs, ht, hmc, hnc⟩ := maxMinCut_bipCap_spec (b := reducedCap a b P)
-      (fun g _ => ha g) (fun i _ => le_max_left _ _) hF' hF'max
-    have hcw := cutWeight_bipCap_of_no_cross (a := a) (b := reducedCap a b P) hs ht hnc
-    rw [hA, hB, Finset.sdiff_self, Finset.sum_empty, zero_add] at hcw
-    rw [← hF'val,
-      WithTop.coe_injective
-        (((isMaxRealFlow_minRealCutBetween hW'_nn (by simp)).mp hF'max).trans hmc.symm),
-      hcw, hX.2]
-  have hsatG : ∀ g ∈ P.goods, ∑ i ∈ P.buyers, ofRealFlow F' g i = a g :=
-    (Finset.sum_eq_sum_iff_of_le hf'_bip.2.2.1).1 hval_eq
-  have hsatB : ∀ i ∈ P.buyers, ∑ g ∈ P.goods, ofRealFlow F' g i = reducedCap a b P i :=
-    (Finset.sum_eq_sum_iff_of_le hf'_bip.2.2.2).1
-      (by rw [Finset.sum_comm, hval_eq]; exact hX.2.symm)
-  have hf_bip : IsBipFlow P.goods P.buyers a b E (ofRealFlow F') :=
-    ⟨hf'_bip.1, hf'_bip.2.1, hf'_bip.2.2.1, fun i hi =>
-      (hf'_bip.2.2.2 i hi).trans (max_le (hb i) (by linarith [hX.1]))⟩
-  refine ⟨hf_bip, hsatG, fun j hj i hi hsurp hreach => ?_⟩
-  have hsurp_eq (k : I) (hk : k ∈ P.buyers) :
-      b k - ∑ g ∈ P.goods, ofRealFlow F' g k = min (b k) X := by
-    rw [hsatB k hk, reducedCap]
-    rcases le_total (b k) X with hle | hle
-    · rw [max_eq_left (sub_nonpos.2 hle), sub_zero, min_eq_left hle]
-    · rw [max_eq_right (sub_nonneg.2 hle), min_eq_right hle]; ring
-  rw [hsurp_eq j hj, hsurp_eq i hi] at hsurp
-  have hbj_lt : b j < X := not_le.1 fun hge =>
-    (min_le_right (b i) X).not_gt (by rwa [min_eq_right hge] at hsurp)
-  have hfj_zero := (Finset.sum_eq_zero_iff_of_nonneg fun g _ => hf'_bip.1 g j).1
-    (by rw [hsatB j hj, reducedCap, max_eq_left (sub_nonpos.2 hbj_lt.le)])
-  rcases hreach.cases_head with rfl | ⟨_, ⟨g, hgP, hpos, -⟩, -⟩
-  · exact lt_irrefl _ hsurp
-  · exact hpos.ne' (hfj_zero g hgP)
-
-/-- A chain whose steps out of `U` stay in `U` and are `r'`-steps stays in `U` and is an
-`r'`-chain. -/
-private theorem reflTransGen_restrict {α : Type*} {r r' : α → α → Prop} {U : α → Prop}
-    (h : ∀ x y, U x → r x y → U y ∧ r' x y) {x y : α} (hxy : Relation.ReflTransGen r x y)
-    (hx : U x) : U y ∧ Relation.ReflTransGen r' x y := by
-  induction hxy with
-  | refl => exact ⟨hx, .refl⟩
-  | tail _ hst ih =>
-    obtain ⟨hU, h'⟩ := ih
-    exact (h _ _ hU hst).imp_right h'.tail
-
-/-- **Single-piece Case 2 structural split & Lemmas 5.6–5.7** ([Vazirani2007], Section 5.7.1,
-pp. 113–115): when the maximal min-cut `(S, T)` of `N'` has `T ≠ {.sink}` (`A₂.Nonempty ∨
-B₂.Nonempty`), both sub-pieces `P₁ = (A₁, B₁ ∩ Γ(A₁))` and `P₂ = (A₂, B₂)` are valid, strictly
-smaller in goods, and vertex-disjoint; combining any piece-balanced flows `f₁` on `P₁` and `f₂` on
-`P₂` produces a piece-balanced max-flow `f = f₁ + f₂` on `P`. -/
-private theorem case2_split_and_combine {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
-    (ha : ∀ g, 0 ≤ a g) (hb : ∀ i, 0 ≤ b i)
-    {P : BipPiece I G} (hP : ValidPiece a b E P)
-    {F' : FlowVertex I G × FlowVertex I G → ℝ}
-    (hF' : IsFeasibleRealFlow (bipCap P.goods P.buyers a (reducedCap a b P) E) .source .sink F')
-    (hF'max : IsMaxRealFlow (bipCap P.goods P.buyers a (reducedCap a b P) E) .source .sink
-      (realNetOut F' .source))
-    (hcase2 : ¬ (cutGoods P.goods
-        (maxMinCut (bipCap P.goods P.buyers a (reducedCap a b P) E) F' .sink) = P.goods ∧
-      cutBuyers P.buyers
-        (maxMinCut (bipCap P.goods P.buyers a (reducedCap a b P) E) F' .sink) = P.buyers)) :
-    let S := maxMinCut (bipCap P.goods P.buyers a (reducedCap a b P) E) F' .sink
-    let A₁ := cutGoods P.goods S
-    let B₁ := cutBuyers P.buyers S
-    let A₂ := P.goods \ A₁
-    let B₂ := P.buyers \ B₁
-    let P₁ : BipPiece I G := ⟨A₁, B₁ ∩ bipNbr P.buyers E A₁⟩
-    let P₂ : BipPiece I G := ⟨A₂, B₂⟩
-    ValidPiece a b E P₁ ∧ ValidPiece a b E P₂ ∧
-      A₁.card < P.goods.card ∧ A₂.card < P.goods.card ∧
-      ∀ f₁ f₂ : G → I → ℝ, IsPieceBalanced a b E P₁ f₁ → IsPieceBalanced a b E P₂ f₂ →
-        IsPieceBalanced a b E P (fun g i => f₁ g i + f₂ g i) := by
-  classical
-  intro S A₁ B₁ A₂ B₂ P₁ P₂
-  set X := uniformShift P.buyers b (∑ g ∈ P.goods, a g)
-  have hX := hP.uniformShift_spec ha hb
-  have hred_nn (i : I) : 0 ≤ reducedCap a b P i := le_max_left _ _
-  have hred_ge (i : I) : b i - X ≤ reducedCap a b P i := le_max_right _ _
-  have hred_le (i : I) : reducedCap a b P i ≤ b i := max_le (hb i) (by linarith [hX.1])
-  obtain ⟨hsS, htS, hmc, hnc⟩ :=
-    maxMinCut_bipCap_spec (fun g _ => ha g) (fun i _ => hred_nn i) hF' hF'max
-  have hA₁_sub : A₁ ⊆ P.goods := Finset.filter_subset _ _
-  have hB₁_sub : B₁ ⊆ P.buyers := Finset.filter_subset _ _
-  have hB₁_of {i : I} (hi : i ∈ P.buyers) (hi₂ : i ∉ B₂) : i ∈ B₁ :=
-    not_not.1 fun h => hi₂ (Finset.mem_sdiff.2 ⟨hi, h⟩)
-  -- Exchange bounds against the maximal min-cut `S`.
-  have hup_le {K L} (hK : K ⊆ A₂) (hL : L ⊆ B₂) (hKL : ∀ g ∈ K, ∀ i ∈ B₂ \ L, ¬ E g i) :=
-    (minCut_bipCap_add_le (fun g _ => ha g) (fun i _ => hred_nn i) hsS htS hmc hK hL hKL).2
-  have hup_lt {K L} (hK : K ⊆ A₂) (hL : L ⊆ B₂) (hKL : ∀ g ∈ K, ∀ i ∈ B₂ \ L, ¬ E g i)
-      (hne : K.Nonempty ∨ L.Nonempty) :=
-    maxMinCut_bipCap_add_lt (fun g _ => ha g) (fun i _ => hred_nn i) hF' hF'max hK hL hKL hne
-  have hdown {J H} (hJ : J ⊆ A₁) (hH : H ⊆ B₁) (hJH : ∀ g ∈ A₁ \ J, ∀ i ∈ H, ¬ E g i) :=
-    minCut_bipCap_sub_le (fun g _ => ha g) (fun i _ => hred_nn i) hsS htS hmc hJ hH hJH
-  -- Both sides of the split are nonempty and valid.
-  have hA₂_ne : A₂.Nonempty := Finset.sdiff_nonempty.2 fun hPA₁ => by
-    obtain ⟨i, hi⟩ : B₂.Nonempty :=
-      Finset.sdiff_nonempty.2 fun h => hcase2 ⟨hA₁_sub.antisymm hPA₁, hB₁_sub.antisymm h⟩
-    obtain ⟨g, hg, hE⟩ := hP.2.1 i (Finset.mem_sdiff.1 hi).1
-    exact hnc g (hPA₁ hg) i hi hE
-  have hA₁_ne : A₁.Nonempty := Finset.nonempty_of_ne_empty fun h => by
-    have hlt := hup_lt subset_rfl subset_rfl (by simp) (Or.inl hA₂_ne)
-    have hA₂ : ∑ g ∈ A₂, a g = ∑ g ∈ P.goods, a g := by simp [A₂, h]
-    have hB₂ : ∑ i ∈ B₂, reducedCap a b P i ≤ ∑ i ∈ P.buyers, reducedCap a b P i :=
-      Finset.sum_le_sum_of_subset_of_nonneg Finset.sdiff_subset fun i _ _ => hred_nn i
-    linarith [hX.2]
-  have hP₁_valid : ValidPiece a b E P₁ :=
-    ⟨hA₁_ne, fun _ hi => (mem_bipNbr.1 (Finset.mem_inter.1 hi).2).2, fun T hT =>
-      (hP.2.2 T (hT.trans hA₁_sub)).trans <| Finset.sum_le_sum_of_subset_of_nonneg (fun i hi => by
-        obtain ⟨hiP, g, hg, hE⟩ := mem_bipNbr.1 hi
-        exact mem_bipNbr.2 ⟨Finset.mem_inter.2 ⟨hB₁_of hiP fun h => hnc g (hT hg) i h hE,
-          mem_bipNbr.2 ⟨hiP, g, hT hg, hE⟩⟩, g, hg, hE⟩) fun i _ _ => hb i⟩
-  have hP₂_valid : ValidPiece a b E P₂ :=
-    ⟨hA₂_ne, fun i hi => let ⟨g, hg, hE⟩ := hP.2.1 i (Finset.mem_sdiff.1 hi).1
-        ⟨g, Finset.mem_sdiff.2 ⟨hg, fun hg₁ => hnc g hg₁ i hi hE⟩, hE⟩,
-      fun T hT => (hup_le hT (fun _ hi => (mem_bipNbr.1 hi).1) fun g hg _ hi hE =>
-        (Finset.mem_sdiff.1 hi).2 (mem_bipNbr.2 ⟨(Finset.mem_sdiff.1 hi).1, g, hg, hE⟩)).trans
-        (Finset.sum_le_sum fun i _ => hred_le i)⟩
-  have hcard : A₂.card + A₁.card = P.goods.card := Finset.card_sdiff_add_card_eq_card hA₁_sub
-  refine ⟨hP₁_valid, hP₂_valid, by have := hA₂_ne.card_pos; omega,
-    by have := hA₁_ne.card_pos; omega, ?_⟩
-  -- Combine piece-balanced flows `f₁` on `P₁` and `f₂` on `P₂`.
-  rintro f₁ f₂ ⟨hf₁, hf₁sat, hf₁P⟩ ⟨hf₂, hf₂sat, hf₂P⟩
-  have hP₁B_sub : P₁.buyers ⊆ B₁ := Finset.inter_subset_left
-  have hspent₁ {i : I} (hi : i ∈ B₁) : ∑ g ∈ P.goods, (f₁ g i + f₂ g i) = ∑ g ∈ A₁, f₁ g i := by
-    rw [Finset.sum_add_distrib, Finset.sum_eq_zero fun g _ =>
-      hf₂.eq_zero_of_notMem_buyers g fun h => (Finset.mem_sdiff.1 h).2 hi, add_zero,
-      hf₁.sum_goods_of_subset hA₁_sub]
-  have hspent₂ {i : I} (hi : i ∈ B₂) : ∑ g ∈ P.goods, (f₁ g i + f₂ g i) = ∑ g ∈ A₂, f₂ g i := by
-    rw [Finset.sum_add_distrib, Finset.sum_eq_zero fun g _ =>
-      hf₁.eq_zero_of_notMem_buyers g fun h => (Finset.mem_sdiff.1 hi).2 (hP₁B_sub h), zero_add,
-      hf₂.sum_goods_of_subset Finset.sdiff_subset]
-  have hsat (g : G) (hg : g ∈ P.goods) : ∑ i ∈ P.buyers, (f₁ g i + f₂ g i) = a g := by
-    rw [Finset.sum_add_distrib, hf₁.sum_buyers_of_subset (hP₁B_sub.trans hB₁_sub),
-      hf₂.sum_buyers_of_subset Finset.sdiff_subset]
-    by_cases hg₁ : g ∈ A₁
-    · rw [Finset.sum_eq_zero fun i _ => hf₂.eq_zero_of_notMem_goods
-        (fun h => (Finset.mem_sdiff.1 h).2 hg₁) i, add_zero, hf₁sat g hg₁]
-    · rw [Finset.sum_eq_zero fun i _ => hf₁.eq_zero_of_notMem_goods hg₁ i, zero_add,
-        hf₂sat g (Finset.mem_sdiff.2 ⟨hg, hg₁⟩)]
-  have hf_bip : IsBipFlow P.goods P.buyers a b E fun g i => f₁ g i + f₂ g i := by
-    refine ⟨fun g i => add_nonneg (hf₁.1 g i) (hf₂.1 g i), fun g i hpos => ?_,
-      fun g hg => (hsat g hg).le, fun i hi => ?_⟩
-    · rcases (hf₁.1 g i).lt_or_eq with h | h
-      · obtain ⟨hg, hi, hE⟩ := hf₁.2.1 g i h; exact ⟨hA₁_sub hg, hB₁_sub (hP₁B_sub hi), hE⟩
-      · obtain ⟨hg, hi, hE⟩ := hf₂.2.1 g i (by linarith)
-        exact ⟨(Finset.mem_sdiff.1 hg).1, (Finset.mem_sdiff.1 hi).1, hE⟩
-    · by_cases hi₂ : i ∈ B₂
-      · exact hspent₂ hi₂ ▸ hf₂.2.2.2 i hi₂
-      · rw [hspent₁ (hB₁_of hi hi₂)]
-        by_cases hi₁ : i ∈ P₁.buyers
-        · exact hf₁.2.2.2 i hi₁
-        · rw [Finset.sum_eq_zero fun g _ => hf₁.eq_zero_of_notMem_buyers g hi₁]; exact hb i
-  -- Lemma 5.7: buyers of `B₁` have surplus ≤ `X` and buyers of `B₂` have surplus > `X`.
-  have hsurp₁ {i₀ : I} (hi₀ : i₀ ∈ B₁) : b i₀ - ∑ g ∈ P.goods, (f₁ g i₀ + f₂ g i₀) ≤ X := by
-    rw [hspent₁ hi₀]
-    refine (Finset.le_sup' (fun i => b i - ∑ g ∈ A₁, f₁ g i) hi₀).trans (not_lt.1 fun hXM => ?_)
-    set M := B₁.sup' ⟨i₀, hi₀⟩ fun i => b i - ∑ g ∈ A₁, f₁ g i
-    set H := B₁.filter fun i => b i - ∑ g ∈ A₁, f₁ g i = M
-    set J := A₁.filter fun g => ∃ i ∈ H, E g i
-    have hH_ne : H.Nonempty :=
-      let ⟨i, hi, h⟩ := Finset.exists_mem_eq_sup' ⟨i₀, hi₀⟩ fun i => b i - ∑ g ∈ A₁, f₁ g i
-      ⟨i, Finset.mem_filter.2 ⟨hi, h.symm⟩⟩
-    have hout (g : G) (hg : g ∈ J) (i : I) (hpos : 0 < f₁ g i) : i ∈ H := by
-      obtain ⟨hgA₁, i', hi'H, hE⟩ := Finset.mem_filter.1 hg
-      obtain ⟨hi'B₁, hi'M⟩ := Finset.mem_filter.1 hi'H
-      have hiP₁ := (hf₁.2.1 g i hpos).2.1
-      refine Finset.mem_filter.2 ⟨hP₁B_sub hiP₁, not_not.1 fun hne => hf₁P i hiP₁ i'
-        (Finset.mem_inter.2 ⟨hi'B₁, mem_bipNbr.2 ⟨hB₁_sub hi'B₁, g, hgA₁, hE⟩⟩)
-        (hi'M ▸ (Finset.le_sup' (fun i => b i - ∑ g ∈ A₁, f₁ g i) (hP₁B_sub hiP₁)).lt_of_ne hne)
-        (.single ⟨g, hgA₁, hpos, hE⟩)⟩
-    have hspent : ∑ i ∈ H, ∑ g ∈ A₁, f₁ g i = ∑ g ∈ J, a g := by
-      rw [hf₁.sum_spent_eq_of_closed (Finset.filter_subset _ _) (fun g hg i hi hpos =>
-        Finset.mem_filter.2 ⟨hg, i, hi, (hf₁.2.1 g i hpos).2.2⟩) hout]
-      exact Finset.sum_congr rfl fun g hg => hf₁sat g (Finset.mem_filter.1 hg).1
-    have hcut := hdown (J := J) (H := H) (Finset.filter_subset _ _) (Finset.filter_subset _ _)
-      fun g hg i hi hE => (Finset.mem_sdiff.1 hg).2
-        (Finset.mem_filter.2 ⟨(Finset.mem_sdiff.1 hg).1, i, hi, hE⟩)
-    have hlt : ∑ i ∈ H, ∑ g ∈ A₁, f₁ g i < ∑ i ∈ H, reducedCap a b P i :=
-      Finset.sum_lt_sum_of_nonempty hH_ne fun i hi => by
-        linarith [(Finset.mem_filter.1 hi).2, hred_ge i]
-    linarith
-  have hred₂ {j : I} (hj : j ∈ B₂) : reducedCap a b P j = b j - X := by
-    have hpos : 0 < max 0 (b j - X) := by
-      simpa only [Finset.sum_empty, Finset.sum_singleton, reducedCap] using
-        hup_lt (Finset.empty_subset _) (Finset.singleton_subset_iff.2 hj)
-          (fun _ h => absurd h (Finset.notMem_empty _)) (Or.inr (Finset.singleton_nonempty j))
-    exact max_eq_right ((lt_max_iff.1 hpos).resolve_left (lt_irrefl 0)).le
-  have hsurp₂ {j₀ : I} (hj₀ : j₀ ∈ B₂) : X < b j₀ - ∑ g ∈ P.goods, (f₁ g j₀ + f₂ g j₀) := by
-    rw [hspent₂ hj₀]
-    refine (not_le.1 fun hmX => ?_).trans_le
-      (Finset.inf'_le (fun j => b j - ∑ g ∈ A₂, f₂ g j) hj₀)
-    set m := B₂.inf' ⟨j₀, hj₀⟩ fun j => b j - ∑ g ∈ A₂, f₂ g j
-    set L := B₂.filter fun j => b j - ∑ g ∈ A₂, f₂ g j = m
-    set K := A₂.filter fun g => ∃ j ∈ L, 0 < f₂ g j
-    have hL_ne : L.Nonempty :=
-      let ⟨j, hj, h⟩ := Finset.exists_mem_eq_inf' ⟨j₀, hj₀⟩ fun j => b j - ∑ g ∈ A₂, f₂ g j
-      ⟨j, Finset.mem_filter.2 ⟨hj, h.symm⟩⟩
-    have hK (g : G) (hg : g ∈ K) (j : I) (hj : j ∈ B₂ \ L) : ¬ E g j := fun hE => by
-      obtain ⟨hgA₂, i, hiL, hpos⟩ := Finset.mem_filter.1 hg
-      obtain ⟨hjB₂, hjL⟩ := Finset.mem_sdiff.1 hj
-      obtain ⟨hiB₂, him⟩ := Finset.mem_filter.1 hiL
-      exact hf₂P i hiB₂ j hjB₂
-        (him ▸ (Finset.inf'_le (fun j => b j - ∑ g ∈ A₂, f₂ g j) hjB₂).lt_of_ne
-          fun h => hjL (Finset.mem_filter.2 ⟨hjB₂, h.symm⟩))
-        (.single ⟨g, hgA₂, hpos, hE⟩)
-    have hspent : ∑ j ∈ L, ∑ g ∈ A₂, f₂ g j = ∑ g ∈ K, a g := by
-      rw [hf₂.sum_spent_eq_of_closed (J := K) (Finset.filter_subset _ _)
-        (fun g hg j hj hpos => Finset.mem_filter.2 ⟨hg, j, hj, hpos⟩) fun g hg j hpos => by
-          obtain ⟨-, hj, hE⟩ := hf₂.2.1 g j hpos
-          exact not_not.1 fun hjL => hK g hg j (Finset.mem_sdiff.2 ⟨hj, hjL⟩) hE]
-      exact Finset.sum_congr rfl fun g hg => hf₂sat g (Finset.mem_filter.1 hg).1
-    have hcut := hup_lt (K := K) (L := L) (Finset.filter_subset _ _) (Finset.filter_subset _ _)
-      hK (Or.inr hL_ne)
-    have hle : ∑ j ∈ L, reducedCap a b P j ≤ ∑ j ∈ L, ∑ g ∈ A₂, f₂ g j :=
-      Finset.sum_le_sum fun j hj => by
-        obtain ⟨hjB₂, hjm⟩ := Finset.mem_filter.1 hj
-        linarith [hred₂ hjB₂]
-    linarith
-  -- Property 1 on `P`: steps stay within `B₁` or `B₂` respectively.
-  refine ⟨hf_bip, hsat, fun j hj i hi hsurp hreach => ?_⟩
-  have hstep₁ (u v : I) (hu : u ∉ B₂) (h : ∃ g ∈ P.goods, 0 < f₁ g u + f₂ g u ∧ E g v) :
-      v ∉ B₂ ∧ ∃ g ∈ P₁.goods, 0 < f₁ g u ∧ E g v := by
-    obtain ⟨g, -, hpos, hE⟩ := h
-    rw [hf₂.eq_zero_of_notMem_buyers g hu, add_zero] at hpos
-    exact ⟨(hnc g (hf₁.2.1 g u hpos).1 v · hE), g, (hf₁.2.1 g u hpos).1, hpos, hE⟩
-  by_cases hj₂ : j ∈ B₂
-  · have hi₂ : i ∈ B₂ := not_not.1 fun hi₂ => by linarith [hsurp₁ (hB₁_of hi hi₂), hsurp₂ hj₂]
-    obtain ⟨-, hreach₂⟩ := reflTransGen_restrict
-      (r' := fun x y => ∃ g ∈ P₂.goods, 0 < f₂ g y ∧ E g x) (fun x y hx h => by
-        have hy : y ∈ B₂ := not_not.1 fun hy => (hstep₁ y x hy h).1 hx
-        obtain ⟨g, -, hpos, hE⟩ := h
-        dsimp only at hpos
-        rw [hf₁.eq_zero_of_notMem_buyers g fun h => (Finset.mem_sdiff.1 hy).2 (hP₁B_sub h),
-          zero_add] at hpos
-        exact ⟨hy, g, (hf₂.2.1 g y hpos).1, hpos, hE⟩) (Relation.reflTransGen_swap.2 hreach) hi₂
-    rw [hspent₂ hj₂, hspent₂ hi₂] at hsurp
-    exact hf₂P j hj₂ i hi₂ hsurp (Relation.reflTransGen_swap.1 hreach₂)
-  · obtain ⟨hi₂, hreach₁⟩ := reflTransGen_restrict hstep₁ hreach hj₂
-    have hjP₁ : j ∈ P₁.buyers := by
-      rcases hreach₁.cases_head with rfl | ⟨_, ⟨g, -, hpos, -⟩, -⟩
-      exacts [absurd hsurp (lt_irrefl _), (hf₁.2.1 g j hpos).2.1]
-    have hiP₁ : i ∈ P₁.buyers := by
-      rcases hreach₁.cases_tail with rfl | ⟨_, -, g, hg, -, hE⟩
-      exacts [hjP₁, Finset.mem_inter.2 ⟨hB₁_of hi hi₂, mem_bipNbr.2 ⟨hi, g, hg, hE⟩⟩]
-    rw [hspent₁ (hB₁_of hj hj₂), hspent₁ (hB₁_of hi hi₂)] at hsurp
-    exact hf₁P j hjP₁ i hiP₁ hsurp hreach₁
-
-/-- Sub-pieces produced by splitting `P` along cut `S` (empty when `P` is already finished). -/
-private noncomputable def splitStep (E : G → I → Prop) (S : Finset (FlowVertex I G))
-    (P : BipPiece I G) : List (BipPiece I G) :=
-  let A₁ := cutGoods P.goods S
-  let B₁ := cutBuyers P.buyers S
-  if A₁ = P.goods ∧ B₁ = P.buyers then []
-  else [⟨A₁, B₁ ∩ bipNbr P.buyers E A₁⟩, ⟨P.goods \ A₁, P.buyers \ B₁⟩]
-
-/-- Level-by-level divide-and-conquer balanced-flow loop in `FreeM (MaxFlowQuery I G)`
-([Vazirani2007], Section 5.7.1, pp. 113–115): each recursion level issues **one** combined
-max-flow query on the disjoint union `batchCap a b E ps` of all active pieces. -/
-private noncomputable def balancedFlowLoop (a : G → ℝ) (b : I → ℝ) (E : G → I → Prop) :
-    ℕ → List (BipPiece I G) → FreeM (MaxFlowQuery I G) (G → I → ℝ)
-  | 0, _ => pure 0
-  | _, [] => pure 0
-  | k + 1, ps => do
-      let W := batchCap a b E ps
-      let F ← FreeM.lift (.maxFlow W)
-      let S := maxMinCut W F .sink
-      let fNext ← balancedFlowLoop a b E k (ps.flatMap (splitStep E S))
-      pure fun g i =>
-        fNext g i +
-          open scoped Classical in
-          if ∃ P ∈ ps, cutGoods P.goods S = P.goods ∧ cutBuyers P.buyers S = P.buyers ∧
-              g ∈ P.goods ∧ i ∈ P.buyers then ofRealFlow F g i else 0
-
-/-- **Divide-and-conquer balanced-flow program** ([Vazirani2007], Section 5.7.1, pp. 113–115):
-runs `balancedFlowLoop` for at most `Fintype.card G` max-flow oracle queries on `N(p)`, computing
-each active piece's uniform buyer-capacity shift explicitly from its sorted buyer capacities. -/
-noncomputable def balancedFlowProgram (M : LinearFisherMarket I G) (p : G → ℝ) :
-    FreeM (MaxFlowQuery I G) (G → I → ℝ) :=
-  if (Finset.univ : Finset G).Nonempty then
-    balancedFlowLoop (fun g => p g * M.supply g) M.budget (fun g i => M.IsEqualityEdge p i g)
-      (Fintype.card G) [⟨Finset.univ, M.buyerNeighborhood p Finset.univ⟩]
-  else pure 0
-
-/-- Inductive specification of `balancedFlowLoop`: when `ps` is a pairwise vertex-disjoint list of
-valid pieces with `P.goods.card ≤ k` for all `P ∈ ps`, `balancedFlowLoop` uses at most `k`
-max-flow queries and outputs a flow supported on `ps` whose restriction to each `P ∈ ps` is
-piece-balanced. -/
-private theorem balancedFlowLoop_spec {a : G → ℝ} {b : I → ℝ} {E : G → I → Prop}
-    (ha : ∀ g, 0 ≤ a g) (hb : ∀ i, 0 ≤ b i)
-    {oracle : {ι : Type u} → MaxFlowQuery I G ι → ι}
-    (horacle : IsValidMaxFlowOracle oracle) :
-    ∀ (k : ℕ) (ps : List (BipPiece I G)),
-      PairwiseDisjointPieces ps →
-      (∀ P ∈ ps, ValidPiece a b E P ∧ P.goods.card ≤ k) →
-      let f := (balancedFlowLoop a b E k ps).eval oracle
-      (balancedFlowLoop a b E k ps).countQueries oracle ≤ k ∧
-      (∀ g i, 0 ≤ f g i) ∧
-      (∀ g i, 0 < f g i → ∃ P ∈ ps, g ∈ P.goods ∧ i ∈ P.buyers) ∧
-      ∀ P ∈ ps, IsPieceBalanced a b E P (restrictFlow P f) := by
-  classical
-  intro k
-  induction k with
-  | zero =>
-    intro ps _ hvalid
-    obtain rfl : ps = [] := List.eq_nil_iff_forall_not_mem.2 fun P hP => by
-      have := Finset.card_pos.2 (hvalid P hP).1.1; have := (hvalid P hP).2; omega
-    simp [balancedFlowLoop]
-  | succ k ih =>
-    intro ps hdisj hvalid
-    cases ps with
-    | nil => simp [balancedFlowLoop]
-    | cons P₀ tl =>
-      let ps' := P₀ :: tl
-      set W := batchCap a b E ps'
-      set F := oracle (.maxFlow W)
-      obtain ⟨hF, hFmax⟩ := horacle W (batchCap_nonneg ha)
-      set S := maxMinCut W F .sink
-      let P₁ (P : BipPiece I G) : BipPiece I G :=
-        ⟨cutGoods P.goods S, cutBuyers P.buyers S ∩ bipNbr P.buyers E (cutGoods P.goods S)⟩
-      let P₂ (P : BipPiece I G) : BipPiece I G :=
-        ⟨P.goods \ cutGoods P.goods S, P.buyers \ cutBuyers P.buyers S⟩
-      let nextPs := ps'.flatMap (splitStep E S)
-      have hsplit (P : BipPiece I G) (hP : P ∈ ps')
-          (hc : ¬ (cutGoods P.goods S = P.goods ∧ cutBuyers P.buyers S = P.buyers)) := by
-        obtain ⟨hFP_feas, hFP_max, hcutG, hcutB⟩ := batch_restrict ha hdisj hF hFmax hP
-        have := case2_split_and_combine ha hb (hvalid P hP).1 hFP_feas hFP_max
-          (by rwa [← hcutG, ← hcutB])
-        simpa only [← hcutG, ← hcutB] using this
-      have hnext_cases {P Q : BipPiece I G} (hQ : Q ∈ splitStep E S P) :
-          ¬ (cutGoods P.goods S = P.goods ∧ cutBuyers P.buyers S = P.buyers) ∧
-            (Q = P₁ P ∨ Q = P₂ P) := by
-        dsimp only [splitStep] at hQ
-        split_ifs at hQ with hc
-        · simp at hQ
-        · simpa [hc, P₁, P₂] using hQ
-      have hnext_sub {P Q : BipPiece I G} (hQ : Q ∈ splitStep E S P) :
-          Q.goods ⊆ P.goods ∧ Q.buyers ⊆ P.buyers :=
-        (hnext_cases hQ).2.elim
-          (fun h => h ▸ ⟨Finset.filter_subset _ _,
-            Finset.inter_subset_left.trans (Finset.filter_subset _ _)⟩)
-          (fun h => h ▸ ⟨Finset.sdiff_subset, Finset.sdiff_subset⟩)
-      have hnext_valid : ∀ Q ∈ nextPs, ValidPiece a b E Q ∧ Q.goods.card ≤ k := fun Q hQ => by
-        obtain ⟨P, hP, hQP⟩ := List.mem_flatMap.1 hQ
-        obtain ⟨hc, hQ'⟩ := hnext_cases hQP
-        obtain ⟨hP₁_v, hP₂_v, hlt₁, hlt₂, -⟩ := hsplit P hP hc
-        rcases hQ' with rfl | rfl
-        exacts [⟨hP₁_v, Nat.le_of_lt_succ (hlt₁.trans_le (hvalid P hP).2)⟩,
-          ⟨hP₂_v, Nat.le_of_lt_succ (hlt₂.trans_le (hvalid P hP).2)⟩]
-      have hnext_disj : PairwiseDisjointPieces nextPs :=
-        List.pairwise_flatMap.2 ⟨fun P _ => by
-          dsimp only [splitStep]; split_ifs
-          exacts [.nil, List.pairwise_pair.2
-            ⟨Finset.disjoint_sdiff, Finset.disjoint_sdiff.mono_left Finset.inter_subset_left⟩],
-          hdisj.imp_of_mem fun _ _ hPR _ hQ₁ _ hQ₂ =>
-            ⟨hPR.1.mono (hnext_sub hQ₁).1 (hnext_sub hQ₂).1,
-             hPR.2.mono (hnext_sub hQ₁).2 (hnext_sub hQ₂).2⟩⟩
-      obtain ⟨hih_q, hih_nn, hih_supp, hih_bal⟩ := ih nextPs hnext_disj hnext_valid
-      set fNext := (balancedFlowLoop a b E k nextPs).eval oracle
-      let fDone : G → I → ℝ := fun g i =>
-        if ∃ P ∈ ps', cutGoods P.goods S = P.goods ∧ cutBuyers P.buyers S = P.buyers ∧
-            g ∈ P.goods ∧ i ∈ P.buyers then ofRealFlow F g i else 0
-      have hfNext_supp {P : BipPiece I G} (hP : P ∈ ps') {g : G} {i : I} (hg : g ∈ P.goods)
-          (hpos : 0 < fNext g i) : ∃ Q ∈ splitStep E S P, g ∈ Q.goods ∧ i ∈ Q.buyers := by
-        obtain ⟨Q, hQ, hgQ, hiQ⟩ := hih_supp g i hpos
-        obtain ⟨R, hR, hQR⟩ := List.mem_flatMap.1 hQ
-        exact hdisj.eq_of_mem_goods hR hP ((hnext_sub hQR).1 hgQ) hg ▸ ⟨Q, hQR, hgQ, hiQ⟩
-      simp only [balancedFlowLoop, FreeM.eval_bind, FreeM.eval_pure, FreeM.countQueries_bind,
-        FreeM.countQueries_pure, add_zero]
-      change 1 + (balancedFlowLoop a b E k nextPs).countQueries oracle ≤ k + 1 ∧
-        (∀ g i, 0 ≤ fNext g i + fDone g i) ∧
-        (∀ g i, 0 < fNext g i + fDone g i → ∃ P ∈ ps', g ∈ P.goods ∧ i ∈ P.buyers) ∧
-        ∀ P ∈ ps', IsPieceBalanced a b E P (restrictFlow P fun g i => fNext g i + fDone g i)
-      refine ⟨by omega, fun g i => add_nonneg (hih_nn g i)
-          (by dsimp only [fDone]; split_ifs <;> [exact hF.1 _ _; exact le_rfl]),
-        fun g i hpos => ?_, fun P hP => ?_⟩
-      · by_cases hex : ∃ P ∈ ps', cutGoods P.goods S = P.goods ∧
-            cutBuyers P.buyers S = P.buyers ∧ g ∈ P.goods ∧ i ∈ P.buyers
-        · obtain ⟨P, hP, -, -, hgP, hiP⟩ := hex; exact ⟨P, hP, hgP, hiP⟩
-        · obtain ⟨Q, hQ, hgQ, hiQ⟩ := hih_supp g i (by simpa [fDone, hex] using hpos)
-          obtain ⟨P, hP, hQP⟩ := List.mem_flatMap.1 hQ
-          exact ⟨P, hP, (hnext_sub hQP).1 hgQ, (hnext_sub hQP).2 hiQ⟩
-      · by_cases hc : cutGoods P.goods S = P.goods ∧ cutBuyers P.buyers S = P.buyers
-        · obtain ⟨hFP_feas, hFP_max, hcutG, hcutB⟩ := batch_restrict ha hdisj hF hFmax hP
-          have hrest_eq : restrictFlow P (fun g i => fNext g i + fDone g i) =
-              ofRealFlow (toRealFlow (restrictFlow P (ofRealFlow F))) := by
-            ext g i
-            by_cases hgi : g ∈ P.goods ∧ i ∈ P.buyers
-            · have hfNext0 : fNext g i = 0 := le_antisymm (not_lt.1 fun hpos =>
-                let ⟨_, hQ, _⟩ := hfNext_supp hP hgi.1 hpos; (hnext_cases hQ).1 hc) (hih_nn g i)
-              have hex : ∃ R ∈ ps', cutGoods R.goods S = R.goods ∧
-                  cutBuyers R.buyers S = R.buyers ∧ g ∈ R.goods ∧ i ∈ R.buyers :=
-                ⟨P, hP, hc.1, hc.2, hgi.1, hgi.2⟩
-              simp [restrictFlow, hgi, hfNext0, fDone, hex, ofRealFlow, toRealFlow]
-            · simp [restrictFlow, hgi, ofRealFlow, toRealFlow]
-          rw [hrest_eq]
-          exact isPieceBalanced_case1 ha hb (hvalid P hP).1 hFP_feas hFP_max
-            (hcutG.symm.trans hc.1) (hcutB.symm.trans hc.2)
-        · obtain ⟨-, -, -, -, hcomb⟩ := hsplit P hP hc
-          have hP₁_mem : P₁ P ∈ nextPs := List.mem_flatMap.2 ⟨P, hP, by simp [splitStep, hc, P₁]⟩
-          have hP₂_mem : P₂ P ∈ nextPs := List.mem_flatMap.2 ⟨P, hP, by simp [splitStep, hc, P₂]⟩
-          have hcomb_eq : restrictFlow P (fun g i => fNext g i + fDone g i) = fun g i =>
-              restrictFlow (P₁ P) fNext g i + restrictFlow (P₂ P) fNext g i := by
-            ext g i
-            by_cases hgi : g ∈ P.goods ∧ i ∈ P.buyers
-            · have hfDone0 : fDone g i = 0 := ite_eq_right fun ⟨R, hR, hRc1, hRc2, hgR, _⟩ =>
-                hc (hdisj.eq_of_mem_goods hR hP hgR hgi.1 ▸ ⟨hRc1, hRc2⟩)
-              rw [restrictFlow, ite_eq_left hgi, hfDone0, add_zero]
-              rcases (hih_nn g i).eq_or_lt with h0 | hpos
-              · simp [restrictFlow, ← h0]
-              obtain ⟨Q, hQ, hgQ, hiQ⟩ := hfNext_supp hP hgi.1 hpos
-              rcases (hnext_cases hQ).2 with rfl | rfl
-              · simp [restrictFlow, P₁, P₂, hgQ, hiQ]
-              · simp [restrictFlow, P₁, P₂, hgQ, hiQ, (Finset.mem_sdiff.1 hgQ).2]
-            · have h1 : ¬ (g ∈ (P₁ P).goods ∧ i ∈ (P₁ P).buyers) := fun h =>
-                hgi ⟨Finset.filter_subset _ _ h.1,
-                  (Finset.inter_subset_left.trans (Finset.filter_subset _ _)) h.2⟩
-              have h2 : ¬ (g ∈ (P₂ P).goods ∧ i ∈ (P₂ P).buyers) := fun h =>
-                hgi ⟨Finset.sdiff_subset h.1, Finset.sdiff_subset h.2⟩
-              simp [restrictFlow, hgi, h1, h2]
-          rw [hcomb_eq]
-          exact hcomb _ _ (hih_bal (P₁ P) hP₁_mem) (hih_bal (P₂ P) hP₂_mem)
+      obtain ⟨f'', δ, hf'', hδ_pos, -, hf''_sum⟩ := exists_augment_from_good hfmax.1 hslack hE .refl
+        (sub_pos.1 (hc.trans_le (Finset.mem_filter.1 hiU).2))
+      have hval_inc : flowValue f'' = flowValue f + δ := by
+        rw [flowValue, Finset.sum_comm, Finset.sum_congr rfl fun x _ => hf''_sum x,
+          Finset.sum_add_distrib, ← Finset.sum_comm]
+        simp [flowValue]
+      linarith [hfmax.2 f'' hf''])
+  have hin {h : G → I → ℝ} (hh : M.IsEqualityFlow p h) :
+      ∀ g ∈ Finset.univ, ∀ i ∈ U, 0 < h g i → g ∈ G' := fun g _ i hi hpos =>
+    Finset.mem_filter.2 ⟨Finset.mem_univ _, i, hi, hh.2.1 g i hpos⟩
+  have hspent_le : ∑ i ∈ U, ∑ g : G, f' g i ≤ ∑ i ∈ U, ∑ g : G, f g i :=
+    (((isEqualityFlow_iff_isBipFlow M p f').1 hf').sum_spent_le_of_closed
+      (Finset.subset_univ _) (hin hf')).trans
+      ((Finset.sum_le_sum fun g hg => (hf'.2.2.1 g).trans_eq (hsat g hg).symm).trans_eq
+        (((isEqualityFlow_iff_isBipFlow M p f).1 hfmax.1).sum_spent_eq_of_closed
+          (Finset.subset_univ _) (hin hfmax.1) fun g hg j hpos => by_contra fun hj => by
+            obtain ⟨i, hiU, hE⟩ := (Finset.mem_filter.1 hg).2
+            have hlt : M.surplus f j < c :=
+              not_le.1 fun h => hj (Finset.mem_filter.2 ⟨Finset.mem_univ _, h⟩)
+            exact hprop j i (by linarith [(Finset.mem_filter.1 hiU).2])
+              (.single ⟨g, hpos, hE⟩)).symm)
+  change ∑ i ∈ U, M.surplus f i ≤ ∑ i ∈ U, M.surplus f' i
+  simp only [surplus, Finset.sum_sub_distrib]
+  linarith
 
 /-- **Theorem 5.8 (together with Lemmas 5.6 and 5.7)** ([Vazirani2007], Section 5.7.1,
-pp. 113–115): when `N(p)` satisfies the Invariant (`M.SatisfiesInvariant p`) at nonnegative prices
-`p`, the divide-and-conquer program `M.balancedFlowProgram p` evaluated with any valid max-flow
-oracle outputs a balanced maximum flow in `N(p)` while making at most `Fintype.card G` max-flow
-oracle calls. -/
-theorem balancedFlowProgram_spec {M : LinearFisherMarket I G} {p : G → ℝ}
+pp. 113–115): when `N(p)` satisfies the Invariant at nonnegative prices `p`,
+`M.balancedFlowProgram p` evaluated with any valid max-flow oracle outputs a balanced maximum flow
+in `N(p)` while making at most `Fintype.card G` max-flow oracle calls. -/
+theorem balancedFlowProgram_spec {I G : Type u} [Fintype I] [Fintype G]
+    [DecidableEq I] [DecidableEq G] {M : LinearFisherMarket I G} {p : G → ℝ}
     (hp : ∀ g, 0 ≤ p g) (hinv : M.SatisfiesInvariant p)
     {oracle : {ι : Type u} → MaxFlowQuery I G ι → ι}
     (horacle : IsValidMaxFlowOracle oracle) :
     let f := (M.balancedFlowProgram p).eval oracle
     M.IsMaxEqualityFlow p f ∧
       M.IsBalancedFlow p f ∧
-      (M.balancedFlowProgram p).countQueries oracle ≤ Fintype.card G := by
-  classical
-  dsimp only [balancedFlowProgram]
-  split_ifs with hG
-  · let P₀ : BipPiece I G := ⟨Finset.univ, M.buyerNeighborhood p Finset.univ⟩
-    have hP₀_valid : ValidPiece (fun g => p g * M.supply g) M.budget
-        (fun g i => M.IsEqualityEdge p i g) P₀ :=
-      ⟨hG, fun i hi => by
-          obtain ⟨g, -, hE⟩ := mem_buyerNeighborhood.1 hi
-          exact ⟨g, Finset.mem_univ g, hE⟩,
-        fun S _ => by
-          rw [bipNbr_sub_eq_buyerNeighborhood (Finset.subset_univ S)]
-          exact (satisfiesInvariant_iff hp).1 hinv S⟩
-    obtain ⟨hq, hf_nn, hf_supp, hbal_all⟩ := balancedFlowLoop_spec
-      (fun g => mul_nonneg (hp g) (M.supply_nonneg g)) M.budget_nonneg horacle
-      (Fintype.card G) [P₀] (by simp [PairwiseDisjointPieces]) (fun P hP => by
-        rw [List.mem_singleton.1 hP]; exact ⟨hP₀_valid, by simp [P₀]⟩)
-    set f := (balancedFlowLoop (fun g => p g * M.supply g) M.budget
-      (fun g i => M.IsEqualityEdge p i g) (Fintype.card G) [P₀]).eval oracle
-    have hf_eq : restrictFlow P₀ f = f := by
-      ext g i
-      by_cases hi : i ∈ P₀.buyers
-      · simp [restrictFlow, P₀, hi]
-      · simp only [restrictFlow, P₀, Finset.mem_univ, hi, and_false, ↓reduceIte]
-        exact (le_antisymm (not_lt.1 fun hpos => by
-          obtain ⟨Q, hQ, -, hiQ⟩ := hf_supp g i hpos
-          exact hi (List.mem_singleton.1 hQ ▸ hiQ)) (hf_nn g i)).symm
-    have hPB := hf_eq ▸ hbal_all P₀ List.mem_cons_self
-    have hf_feas : M.IsEqualityFlow p f :=
-      ⟨hPB.1.1, fun g i hpos => (hPB.1.2.1 g i hpos).2.2,
-        fun g => (hPB.1.sum_buyers_of_subset (Finset.subset_univ _) g).trans_le
-          (hPB.2.1 g (Finset.mem_univ g)).le,
-        fun i => if hi : i ∈ P₀.buyers then hPB.1.2.2.2 i hi
-          else by
-            rw [Finset.sum_eq_zero fun g _ => hPB.1.eq_zero_of_notMem_buyers g hi]
-            exact M.budget_nonneg i⟩
-    have hf_max : M.IsMaxEqualityFlow p f :=
-      ⟨hf_feas, fun f' hf' => calc
-        flowValue f' ≤ ∑ g : G, p g * M.supply g := Finset.sum_le_sum fun g _ => hf'.2.2.1 g
-        _ = ∑ g : G, ∑ i ∈ P₀.buyers, f g i :=
-            Finset.sum_congr rfl fun g _ => (hPB.2.1 g (Finset.mem_univ g)).symm
-        _ = flowValue f := Finset.sum_congr rfl fun g _ =>
-            (hPB.1.sum_buyers_of_subset (Finset.subset_univ _) g).symm⟩
-    have hf_prop1 : M.SatisfiesPropertyOne p f := by
-      intro j i hsurp hreach
-      have hne_ji : j ≠ i := fun h => lt_irrefl _ (h ▸ hsurp)
-      have hj_in : j ∈ P₀.buyers := by
-        rcases hreach.cases_head with rfl | ⟨_, ⟨g, hpos, -⟩, -⟩
-        exacts [absurd rfl hne_ji, (hPB.1.2.1 g j hpos).2.1]
-      have hi_in : i ∈ P₀.buyers := by
-        rcases hreach.cases_tail with rfl | ⟨_, -, g, -, hE⟩
-        exacts [absurd rfl hne_ji, mem_buyerNeighborhood.2 ⟨g, Finset.mem_univ g, hE⟩]
-      exact hPB.2.2 j hj_in i hi_in hsurp (by simpa [P₀, ResidualReachable] using hreach)
-    exact ⟨hf_max, (isBalancedFlow_iff_satisfiesPropertyOne hf_max).2 hf_prop1, hq⟩
-  · have : IsEmpty G := ⟨fun g => hG ⟨g, Finset.mem_univ g⟩⟩
-    have hf0 : M.IsEqualityFlow p 0 :=
-      ⟨fun _ _ => le_rfl, fun _ _ h => (lt_irrefl (0 : ℝ) h).elim,
-        fun g => isEmptyElim g, fun i => by simp [M.budget_nonneg i]⟩
-    exact ⟨⟨hf0, fun _ _ => by simp [flowValue]⟩,
-      ⟨hf0, fun _ _ => by simp [surplusSqNorm, surplus]⟩, by simp⟩
+      (M.balancedFlowProgram p).countQueries oracle ≤ Fintype.card G :=
+  let ⟨hmax, hprop, hq⟩ := balancedFlowProgram_satisfiesPropertyOne hp hinv horacle
+  ⟨hmax, (isBalancedFlow_iff_satisfiesPropertyOne hmax).2 hprop, hq⟩
 
-end DivideAndConquerBalancedFlow
-
-/-! ### Section 5.9: Finding tight sets (`Lemmas 5.9–5.11`) -/
-
-section FindingTightSets
-
-variable {I G : Type u}
-
-/-- Scaled bipartite equality subnetwork `N(x · p)` restricted to active goods `A` and their
-equality neighborhood `M.buyerNeighborhood p A` ([Vazirani2007], Section 5.9, pp. 117–118). When
-`0 < x`, `A = Finset.univ`, and `M.buyerNeighborhood p Finset.univ = Finset.univ`, this coincides
-with `M.equalityNetwork (x • p)`. -/
-noncomputable def scaledSubnetwork [Fintype I] (M : LinearFisherMarket I G) (p : G → ℝ)
-    (A : Finset G) (x : ℝ) : FlowVertex I G → FlowVertex I G → ℝ :=
-  bipCap A (M.buyerNeighborhood p A) (fun g => x * (p g * M.supply g)) M.budget
-    (fun g i => M.IsEqualityEdge p i g)
-
-theorem scaledSubnetwork_nonneg [Fintype I] {M : LinearFisherMarket I G} {p : G → ℝ}
-    {A : Finset G} {x : ℝ} (hx : 0 ≤ x) (hp : ∀ g ∈ A, 0 ≤ p g) (u v : FlowVertex I G) :
-    0 ≤ M.scaledSubnetwork p A x u v :=
-  bipCap_nonneg (fun g hg => mul_nonneg hx (mul_nonneg (hp g hg) (M.supply_nonneg g)))
-    (fun i _ => M.budget_nonneg i) u v
-
-theorem cutWeight_scaledSubnetwork_source [Fintype I] [Fintype G] [DecidableEq I] [DecidableEq G]
-    (M : LinearFisherMarket I G) (p : G → ℝ) (A : Finset G) (x : ℝ) :
-    cutWeight (M.scaledSubnetwork p A x) ({.source} : Finset (FlowVertex I G)) =
-      x * M.goodValue p A := by
-  rw [scaledSubnetwork, cutWeight_bipCap_source, goodValue, Finset.mul_sum]
-
-theorem scaledSubnetwork_univ_eq_equalityNetwork [Fintype I] [Fintype G]
-    {M : LinearFisherMarket I G} {p : G → ℝ} {x : ℝ} (hx : 0 < x)
-    (hcover : M.buyerNeighborhood p Finset.univ = Finset.univ) :
-    M.scaledSubnetwork p Finset.univ x = M.equalityNetwork (x • p) := by
-  classical
-  ext u v
-  have hcap_eq : (fun g => x * (p g * M.supply g)) = fun g => (x • p) g * M.supply g := by
-    ext g; simp [smul_eq_mul, mul_assoc]
-  have hE_eq : (fun g i => M.IsEqualityEdge p i g) = fun g i => M.IsEqualityEdge (x • p) i g := by
-    ext g i; exact (isEqualityEdge_smul hx i g).symm
-  simp only [scaledSubnetwork, equalityNetwork, hcover, hcap_eq, hE_eq]
-
-private theorem nonempty_powerset_filter {A : Finset G} (hA : A.Nonempty) :
-    (A.powerset.filter Finset.Nonempty).Nonempty :=
-  ⟨A, Finset.mem_filter.2 ⟨Finset.mem_powerset.2 Finset.Subset.rfl, hA⟩⟩
-
-/-- Minimum ratio `x* = min_{∅ ≠ S ⊆ A} m(Γ(S)) / p(S)` at which a nonempty subset of `A` goes
-tight under uniform price scaling ([Vazirani2007], Section 5.9, p. 117). -/
-noncomputable def minTightRatio [Fintype I] (M : LinearFisherMarket I G) (p : G → ℝ)
-    (A : Finset G) (hA : A.Nonempty) : ℝ :=
-  (A.powerset.filter Finset.Nonempty).inf' (nonempty_powerset_filter hA)
-    fun S => M.budgetSum (M.buyerNeighborhood p S) / M.goodValue p S
-
-/-- Unique maximal subset `S* ⊆ A` going tight at scale `x* = M.minTightRatio p A hA`
-([Vazirani2007], Section 5.9, p. 117). -/
-noncomputable def tightSetAtMinRatio [Fintype I] [DecidableEq G] (M : LinearFisherMarket I G)
-    (p : G → ℝ) (A : Finset G) (hA : A.Nonempty) : Finset G :=
-  open scoped Classical in
-  (A.powerset.filter fun S =>
-    M.minTightRatio p A hA * M.goodValue p S = M.budgetSum (M.buyerNeighborhood p S)).biUnion id
-
-/-- A nonempty `S ⊆ A` has positive value when every good of `A` has positive value
-`p g * M.supply g`. -/
-theorem goodValue_pos_of_nonempty {M : LinearFisherMarket I G} {p : G → ℝ}
-    {A S : Finset G} (hp : ∀ g ∈ A, 0 < p g * M.supply g) (hSA : S ⊆ A) (hS : S.Nonempty) :
-    0 < M.goodValue p S := by
-  obtain ⟨g₀, hg₀⟩ := hS
-  exact (hp g₀ (hSA hg₀)).trans_le
-    (Finset.single_le_sum (fun g hg => (hp g (hSA hg)).le) hg₀)
-
-theorem minTightRatio_nonneg [Fintype I] {M : LinearFisherMarket I G} {p : G → ℝ} {A : Finset G}
-    (hA : A.Nonempty) (hp : ∀ g ∈ A, 0 < p g * M.supply g) :
-    0 ≤ M.minTightRatio p A hA := by
-  unfold minTightRatio
-  rw [Finset.le_inf'_iff]
-  intro S hS
-  obtain ⟨hSA, hSne⟩ := Finset.mem_filter.1 hS
-  exact div_nonneg (Finset.sum_nonneg fun i _ => M.budget_nonneg i)
-    (goodValue_pos_of_nonempty hp (Finset.mem_powerset.1 hSA) hSne).le
-
-theorem minTightRatio_mul_goodValue_le [Fintype I] {M : LinearFisherMarket I G} {p : G → ℝ}
-    {A : Finset G} (hA : A.Nonempty) (hp : ∀ g ∈ A, 0 < p g * M.supply g)
-    {S : Finset G} (hSA : S ⊆ A) :
-    M.minTightRatio p A hA * M.goodValue p S ≤ M.budgetSum (M.buyerNeighborhood p S) := by
-  rcases S.eq_empty_or_nonempty with rfl | hSne
-  · simp [goodValue, budgetSum, buyerNeighborhood, bipNbr_empty]
-  · have hmem : S ∈ A.powerset.filter Finset.Nonempty :=
-      Finset.mem_filter.2 ⟨Finset.mem_powerset.2 hSA, hSne⟩
-    have hle : M.minTightRatio p A hA ≤
-        M.budgetSum (M.buyerNeighborhood p S) / M.goodValue p S :=
-      Finset.inf'_le _ hmem
-    exact (le_div_iff₀ (goodValue_pos_of_nonempty hp hSA hSne)).1 hle
-
-theorem tightSetAtMinRatio_spec [Fintype I] [DecidableEq G] {M : LinearFisherMarket I G} {p : G → ℝ}
-    {A : Finset G} (hA : A.Nonempty) (hp : ∀ g ∈ A, 0 < p g * M.supply g) :
-    let xStar := M.minTightRatio p A hA
-    let SStar := M.tightSetAtMinRatio p A hA
-    SStar ⊆ A ∧ SStar.Nonempty ∧
-      xStar * M.goodValue p SStar = M.budgetSum (M.buyerNeighborhood p SStar) ∧
-      ∀ S ⊆ A, xStar * M.goodValue p S = M.budgetSum (M.buyerNeighborhood p S) → S ⊆ SStar := by
-  classical
-  intro xStar SStar
-  have hmax_sub : ∀ S ⊆ A,
-      xStar * M.goodValue p S = M.budgetSum (M.buyerNeighborhood p S) → S ⊆ SStar :=
-    fun S hSA htight _ hg =>
-      Finset.mem_biUnion.2 ⟨S, Finset.mem_filter.2 ⟨Finset.mem_powerset.2 hSA, htight⟩, hg⟩
-  have hne : SStar.Nonempty := by
-    obtain ⟨S₀, hS₀_mem, hS₀_eq⟩ := Finset.exists_mem_eq_inf' (nonempty_powerset_filter hA)
-      (fun S => M.budgetSum (M.buyerNeighborhood p S) / M.goodValue p S)
-    obtain ⟨hS₀A, hS₀ne⟩ := Finset.mem_filter.1 hS₀_mem
-    have hS₀A' : S₀ ⊆ A := Finset.mem_powerset.1 hS₀A
-    exact hS₀ne.mono (hmax_sub S₀ hS₀A'
-      ((eq_div_iff (goodValue_pos_of_nonempty hp hS₀A' hS₀ne).ne').1 hS₀_eq))
-  obtain ⟨hsubA, htight_SStar⟩ := scaled_tight_biUnion
-    (fun S hSA => minTightRatio_mul_goodValue_le hA hp hSA)
-    (F := A.powerset.filter fun S =>
-      xStar * M.goodValue p S = M.budgetSum (M.buyerNeighborhood p S))
-    fun S hS => ⟨Finset.mem_powerset.1 (Finset.mem_filter.1 hS).1, (Finset.mem_filter.1 hS).2⟩
-  exact ⟨hsubA, hne, htight_SStar, hmax_sub⟩
-
-variable [Fintype I] [Fintype G] [DecidableEq I] [DecidableEq G]
-
-/-- **Lemma 5.9 (part 1)** ([Vazirani2007], Section 5.9, p. 117): if `0 ≤ x ≤ x*`, then the source
-cut `({.source}, A ∪ Γ(A) ∪ {.sink})` is a minimum `s`–`t` cut in `N(x · p)`. -/
-theorem minCut_scaledSubnetwork_of_le_minTightRatio {M : LinearFisherMarket I G} {p : G → ℝ}
-    {A : Finset G} (hA : A.Nonempty) (hp : ∀ g ∈ A, 0 < p g * M.supply g)
-    {x : ℝ} (hx0 : 0 ≤ x) (hx : x ≤ M.minTightRatio p A hA) :
-    ↑(cutWeight (M.scaledSubnetwork p A x) ({.source} : Finset (FlowVertex I G))) =
-      minRealCutBetween (M.scaledSubnetwork p A x) .source .sink := by
-  rw [scaledSubnetwork, source_minCut_bipCap_iff
-    (fun g hg => mul_nonneg hx0 (hp g hg).le) (fun i _ => M.budget_nonneg i)]
-  intro S hSA
-  rw [← Finset.mul_sum, bipNbr_sub_eq_buyerNeighborhood hSA]
-  have hgv_nn : 0 ≤ M.goodValue p S :=
-    Finset.sum_nonneg fun g hg => (hp g (hSA hg)).le
-  exact (mul_le_mul_of_nonneg_right hx hgv_nn).trans (minTightRatio_mul_goodValue_le hA hp hSA)
-
-/-- **Lemma 5.9 (part 2)** ([Vazirani2007], Section 5.9, pp. 117–118): if `x > x*`, then
-`({.source}, A ∪ Γ(A) ∪ {.sink})` is **not** a minimum `s`–`t` cut in `N(x · p)`, and for **every**
-minimum `s`–`t` cut `X` in `N(x · p)`, the maximal tight set `S*` is contained in the goods on the
-source side of `X` (`S* ⊆ A.filter (fun g => .good g ∈ X)`). -/
-theorem not_minCut_and_subset_of_minTightRatio_lt {M : LinearFisherMarket I G} {p : G → ℝ}
-    {A : Finset G} (hA : A.Nonempty) (hp : ∀ g ∈ A, 0 < p g * M.supply g)
-    {x : ℝ} (hx : M.minTightRatio p A hA < x) :
-    ↑(cutWeight (M.scaledSubnetwork p A x) ({.source} : Finset (FlowVertex I G))) ≠
-        minRealCutBetween (M.scaledSubnetwork p A x) .source .sink ∧
-      ∀ X : Finset (FlowVertex I G), FlowVertex.source ∈ X → FlowVertex.sink ∉ X →
-        ↑(cutWeight (M.scaledSubnetwork p A x) X) =
-          minRealCutBetween (M.scaledSubnetwork p A x) .source .sink →
-        M.tightSetAtMinRatio p A hA ⊆ A.filter fun g => .good g ∈ X := by
-  classical
-  have hx0 : 0 ≤ x := (minTightRatio_nonneg hA hp).trans hx.le
-  have hax : ∀ g ∈ A, 0 ≤ x * (p g * M.supply g) := fun g hg => mul_nonneg hx0 (hp g hg).le
-  obtain ⟨hSStar_sub, hSStar_ne, hSStar_tight, -⟩ := tightSetAtMinRatio_spec hA hp
-  set xStar := M.minTightRatio p A hA
-  set SStar := M.tightSetAtMinRatio p A hA
-  constructor
-  · intro hmin
-    have hle :=
-      (source_minCut_bipCap_iff hax (fun i _ => M.budget_nonneg i)).1 hmin SStar hSStar_sub
-    rw [← Finset.mul_sum, bipNbr_sub_eq_buyerNeighborhood hSStar_sub] at hle
-    have hlt := mul_lt_mul_of_pos_right hx (goodValue_pos_of_nonempty hp hSStar_sub hSStar_ne)
-    change x * M.goodValue p SStar ≤ M.budgetSum (M.buyerNeighborhood p SStar) at hle
-    linarith [hSStar_tight]
-  · intro X hs ht hXmin
-    set B := M.buyerNeighborhood p A
-    set A₁ := cutGoods A X
-    set B₁ := cutBuyers B X
-    set B₂ := B \ B₁
-    have hnc := no_cross_of_minCut hax (fun i _ => M.budget_nonneg i) hs ht hXmin
-    set S₂ := SStar \ A₁
-    set S₁ := SStar ∩ A₁
-    refine Finset.sdiff_eq_empty_iff_subset.1 (by_contra fun hne => ?_)
-    have hS₂_ne : S₂.Nonempty := Finset.ne_empty_iff_nonempty.1 hne
-    have hS₁_sub : S₁ ⊆ A := Finset.inter_subset_left.trans hSStar_sub
-    have hS₂_sub : S₂ ⊆ A := Finset.sdiff_subset.trans hSStar_sub
-    have hS₂_bound : x * M.goodValue p S₂ ≤ M.budgetSum (M.buyerNeighborhood p S₂ ∩ B₂) := by
-      have hle := (minCut_bipCap_add_le hax (fun i _ => M.budget_nonneg i) hs ht hXmin
-        (Finset.sdiff_subset_sdiff hSStar_sub Finset.Subset.rfl) Finset.inter_subset_right
-        fun g hg i hi hE => (Finset.mem_sdiff.1 hi).2
-          (Finset.mem_inter.2 ⟨mem_buyerNeighborhood.2 ⟨g, hg, hE⟩, (Finset.mem_sdiff.1 hi).1⟩)).2
-      rwa [← Finset.mul_sum] at hle
-    have hS₁_nbr_B₁ : M.buyerNeighborhood p S₁ ⊆ B₁ := fun i hi => by
-      obtain ⟨g, hgS₁, hE⟩ := mem_buyerNeighborhood.1 hi
-      have hiB : i ∈ B := mem_buyerNeighborhood.2 ⟨g, hS₁_sub hgS₁, hE⟩
-      exact by_contra fun hnot =>
-        hnc g (Finset.mem_inter.1 hgS₁).2 i (Finset.mem_sdiff.2 ⟨hiB, hnot⟩) hE
-    have hbudget_split : M.budgetSum (M.buyerNeighborhood p S₂ ∩ B₂) +
-        M.budgetSum (M.buyerNeighborhood p S₁) ≤ M.budgetSum (M.buyerNeighborhood p SStar) := by
-      unfold budgetSum
-      rw [← Finset.sum_union
-        ((Finset.disjoint_sdiff.symm).mono Finset.inter_subset_right hS₁_nbr_B₁)]
-      exact Finset.sum_le_sum_of_subset_of_nonneg
-        (Finset.union_subset (Finset.inter_subset_left.trans (bipNbr_mono Finset.sdiff_subset))
-          (bipNbr_mono Finset.inter_subset_left))
-        fun i _ _ => M.budget_nonneg i
-    have hSStar_split : M.goodValue p S₂ + M.goodValue p S₁ = M.goodValue p SStar := by
-      simpa only [goodValue, S₁, S₂, Finset.sdiff_inter_self_left] using
-        Finset.sum_sdiff (f := fun g => p g * M.supply g) Finset.inter_subset_left
-    have hS₂_lt : xStar * M.goodValue p S₂ < x * M.goodValue p S₂ :=
-      mul_lt_mul_of_pos_right hx (goodValue_pos_of_nonempty hp hS₂_sub hS₂_ne)
-    have hS₁_le := minTightRatio_mul_goodValue_le hA hp hS₁_sub
-    have hSStar_eq : xStar * M.goodValue p S₂ + xStar * M.goodValue p S₁ =
-        M.budgetSum (M.buyerNeighborhood p SStar) := by
-      rw [← mul_add, hSStar_split]; exact hSStar_tight
-    linarith
-
-/-- **Lemma 5.10** ([Vazirani2007], Section 5.9, p. 118): at `x = m(Γ(A)) / p(A) > x*`, for any
-minimum `s`–`t` cut `X` in `N(x · p)`, the source-side goods `A₁ = A.filter (fun g => .good g ∈ X)`
-form a **proper** subset of `A` (`A₁ ⊂ A`). -/
-theorem ssubset_of_minCut_at_avgRatio {M : LinearFisherMarket I G} {p : G → ℝ}
-    {A : Finset G} (hA : A.Nonempty) (hp : ∀ g ∈ A, 0 < p g * M.supply g)
-    (hx : M.minTightRatio p A hA < M.budgetSum (M.buyerNeighborhood p A) / M.goodValue p A)
-    {X : Finset (FlowVertex I G)} (hs : FlowVertex.source ∈ X) (ht : FlowVertex.sink ∉ X)
-    (hXmin : ↑(cutWeight (M.scaledSubnetwork p A
-        (M.budgetSum (M.buyerNeighborhood p A) / M.goodValue p A)) X) =
-      minRealCutBetween (M.scaledSubnetwork p A
-        (M.budgetSum (M.buyerNeighborhood p A) / M.goodValue p A)) .source .sink) :
-    A.filter (fun g => .good g ∈ X) ⊂ A := by
-  set x := M.budgetSum (M.buyerNeighborhood p A) / M.goodValue p A
-  have hx0 : 0 ≤ x := (minTightRatio_nonneg hA hp).trans hx.le
-  refine Finset.ssubset_iff_subset_ne.2 ⟨Finset.filter_subset _ _, fun hEq => ?_⟩
-  have hnc := no_cross_of_minCut (fun g hg => mul_nonneg hx0 (hp g hg).le)
-    (fun i _ => M.budget_nonneg i) hs ht hXmin
-  have hB₁_eq : cutBuyers (M.buyerNeighborhood p A) X = M.buyerNeighborhood p A := by
-    ext i
-    refine ⟨fun hi => Finset.filter_subset _ _ hi, fun hi => ?_⟩
-    obtain ⟨g, hgA, hE⟩ := mem_buyerNeighborhood.1 hi
-    by_contra hnot
-    exact hnc g (by change g ∈ A.filter _; rw [hEq]; exact hgA) i
-      (Finset.mem_sdiff.2 ⟨hi, hnot⟩) hE
-  have hcwX : cutWeight (M.scaledSubnetwork p A x) X = M.budgetSum (M.buyerNeighborhood p A) := by
-    rw [scaledSubnetwork, cutWeight_bipCap_of_no_cross hs ht hnc, hB₁_eq]
-    change (∑ g ∈ A \ A.filter (fun g => .good g ∈ X), _) +
-      M.budgetSum (M.buyerNeighborhood p A) = _
-    rw [hEq, Finset.sdiff_self, Finset.sum_empty, zero_add]
-  have hgv_pos := goodValue_pos_of_nonempty hp Finset.Subset.rfl hA
-  have hcwSrc : cutWeight (M.scaledSubnetwork p A x) ({.source} : Finset (FlowVertex I G)) =
-      M.budgetSum (M.buyerNeighborhood p A) := by
-    rw [cutWeight_scaledSubnetwork_source]
-    exact div_mul_cancel₀ _ hgv_pos.ne'
-  exact (not_minCut_and_subset_of_minTightRatio_lt hA hp hx).1 (by rw [hcwSrc, ← hcwX, hXmin])
-
-/-- Recursive tight-set search loop in `FreeM (MaxFlowQuery I G)` ([Vazirani2007], Section 5.9,
-Lemma 5.11, p. 118). -/
-private noncomputable def findTightSetLoop (M : LinearFisherMarket I G) (p : G → ℝ) :
-    ℕ → Finset G → FreeM (MaxFlowQuery I G) (ℝ × Finset G)
-  | 0, A => pure (0, A)
-  | k + 1, A => do
-      let x := M.budgetSum (M.buyerNeighborhood p A) / M.goodValue p A
-      let W := M.scaledSubnetwork p A x
-      let F ← FreeM.lift (.maxFlow W)
-      if realNetOut F .source = x * M.goodValue p A then
-        pure (x, A)
-      else
-        findTightSetLoop M p k (cutGoods A (maxMinCut W F .sink))
-
-/-- **Tight-set search program** ([Vazirani2007], Section 5.9, Lemma 5.11, p. 118): finds the
-minimum tight ratio `x*` and maximal tight set `S*` on `(A, Γ(A))` using at most `A.card` max-flow
-oracle calls. -/
-noncomputable def findTightSetProgram (M : LinearFisherMarket I G) (p : G → ℝ)
-    (A : Finset G) : FreeM (MaxFlowQuery I G) (ℝ × Finset G) :=
-  findTightSetLoop M p A.card A
-
-/-- **Lemma 5.11** ([Vazirani2007], Section 5.9, p. 118): for any nonempty `A : Finset G` with
-positive good values `∀ g ∈ A, 0 < p g * M.supply g` and any valid max-flow oracle `oracle`,
-`M.findTightSetProgram p A` computes `(M.minTightRatio p A hA, M.tightSetAtMinRatio p A hA)` using
-at most `A.card` (hence at most `Fintype.card G`) max-flow oracle calls. -/
-theorem findTightSetProgram_spec {M : LinearFisherMarket I G} {p : G → ℝ}
-    {A : Finset G} (hA : A.Nonempty) (hp : ∀ g ∈ A, 0 < p g * M.supply g)
-    {oracle : {ι : Type u} → MaxFlowQuery I G ι → ι}
-    (horacle : IsValidMaxFlowOracle oracle) :
-    (M.findTightSetProgram p A).eval oracle =
-        (M.minTightRatio p A hA, M.tightSetAtMinRatio p A hA) ∧
-      (M.findTightSetProgram p A).countQueries oracle ≤ A.card := by
-  classical
-  have hloop : ∀ (k : ℕ) (B : Finset G) (hB : B.Nonempty),
-      (∀ g ∈ B, 0 < p g * M.supply g) → B.card ≤ k →
-      (findTightSetLoop M p k B).eval oracle =
-          (M.minTightRatio p B hB, M.tightSetAtMinRatio p B hB) ∧
-        (findTightSetLoop M p k B).countQueries oracle ≤ k := by
-    intro k
-    induction k with
-    | zero => intro B hB _ hcard; have := Finset.card_pos.2 hB; omega
-    | succ k ih =>
-      intro B hB hpB hcard
-      set x := M.budgetSum (M.buyerNeighborhood p B) / M.goodValue p B
-      have hx_ge : M.minTightRatio p B hB ≤ x :=
-        Finset.inf'_le _ (Finset.mem_filter.2 ⟨Finset.mem_powerset.2 Finset.Subset.rfl, hB⟩)
-      have hx0 : 0 ≤ x := (minTightRatio_nonneg hB hpB).trans hx_ge
-      set W := M.scaledSubnetwork p B x
-      have hW_nn : ∀ u v, 0 ≤ W u v :=
-        bipCap_nonneg (fun g hg => mul_nonneg hx0 (hpB g hg).le) (fun i _ => M.budget_nonneg i)
-      set F := oracle (.maxFlow W)
-      obtain ⟨hF, hFmax⟩ := horacle W hW_nn
-      have hF_val : ↑(realNetOut F .source) = minRealCutBetween W .source .sink :=
-        (isMaxRealFlow_minRealCutBetween hW_nn (by simp)).mp hFmax
-      have hsrc_cw : cutWeight W ({.source} : Finset (FlowVertex I G)) = x * M.goodValue p B :=
-        cutWeight_scaledSubnetwork_source M p B x
-      simp only [findTightSetLoop, FreeM.eval_bind, FreeM.eval_lift, FreeM.countQueries_bind,
-        FreeM.countQueries_lift]
-      change (if realNetOut F .source = x * M.goodValue p B then pure (x, B)
-          else findTightSetLoop M p k (cutGoods B (maxMinCut W F .sink))).eval oracle = _ ∧
-        1 + (if realNetOut F .source = x * M.goodValue p B then pure (x, B)
-          else findTightSetLoop M p k (cutGoods B (maxMinCut W F .sink))).countQueries oracle ≤
-            k + 1
-      split_ifs with hmin
-      · have hsrc_min : ↑(cutWeight W ({.source} : Finset (FlowVertex I G))) =
-            minRealCutBetween W .source .sink := by rw [hsrc_cw, ← hmin, hF_val]
-        have hx_eq : x = M.minTightRatio p B hB :=
-          le_antisymm (not_lt.1 fun hlt => (not_minCut_and_subset_of_minTightRatio_lt hB hpB hlt).1
-            hsrc_min) hx_ge
-        obtain ⟨hS_sub, -, -, hS_max⟩ := tightSetAtMinRatio_spec hB hpB
-        have hS_eq : M.tightSetAtMinRatio p B hB = B :=
-          hS_sub.antisymm (hS_max B Finset.Subset.rfl (by
-            rw [← hx_eq]
-            exact div_mul_cancel₀ _ (goodValue_pos_of_nonempty hpB Finset.Subset.rfl hB).ne'))
-        simp [hx_eq, hS_eq]
-      · have hx_gt : M.minTightRatio p B hB < x := lt_of_le_of_ne hx_ge fun heq => hmin <| by
-          apply WithTop.coe_injective
-          rw [hF_val, ← hsrc_cw]
-          exact (minCut_scaledSubnetwork_of_le_minTightRatio hB hpB hx0 heq.ge).symm
-        set S := maxMinCut W F .sink
-        set A₁ := cutGoods B S
-        obtain ⟨hsS, htS, hS_min, -⟩ := maxMinCut_bipCap_spec
-          (fun g hg => mul_nonneg hx0 (hpB g hg).le) (fun _ _ => M.budget_nonneg _) hF hFmax
-        have hSStar_sub_A₁ : M.tightSetAtMinRatio p B hB ⊆ A₁ :=
-          (not_minCut_and_subset_of_minTightRatio_lt hB hpB hx_gt).2 S hsS htS hS_min
-        have hA₁_ssub : A₁ ⊂ B := ssubset_of_minCut_at_avgRatio hB hpB hx_gt hsS htS hS_min
-        obtain ⟨-, hSStar_ne, hSStar_tight, hSStar_max⟩ := tightSetAtMinRatio_spec hB hpB
-        have hA₁_ne : A₁.Nonempty := hSStar_ne.mono hSStar_sub_A₁
-        have hpA₁ : ∀ g ∈ A₁, 0 < p g * M.supply g := fun g hg => hpB g (hA₁_ssub.1 hg)
-        have hxStar_eq : M.minTightRatio p A₁ hA₁_ne = M.minTightRatio p B hB := by
-          refine le_antisymm ?_ ((Finset.le_inf'_iff _ _).2 fun T hT => by
-            obtain ⟨hTA₁, hTne⟩ := Finset.mem_filter.1 hT
-            exact Finset.inf'_le _ (Finset.mem_filter.2
-              ⟨Finset.mem_powerset.2 ((Finset.mem_powerset.1 hTA₁).trans hA₁_ssub.1), hTne⟩))
-          have hle := Finset.inf'_le (f := fun T => M.budgetSum (M.buyerNeighborhood p T) /
-            M.goodValue p T) (Finset.mem_filter.2 ⟨Finset.mem_powerset.2 hSStar_sub_A₁, hSStar_ne⟩)
-          rwa [← hSStar_tight,
-            mul_div_cancel_right₀ _ (goodValue_pos_of_nonempty hpA₁ hSStar_sub_A₁ hSStar_ne).ne']
-              at hle
-        have hSStar_eq : M.tightSetAtMinRatio p A₁ hA₁_ne = M.tightSetAtMinRatio p B hB := by
-          obtain ⟨h1_sub, -, h1_tight, h1_max⟩ := tightSetAtMinRatio_spec hA₁_ne hpA₁
-          exact Finset.Subset.antisymm
-            (hSStar_max _ (h1_sub.trans hA₁_ssub.1) (hxStar_eq ▸ h1_tight))
-            (h1_max _ hSStar_sub_A₁ (hxStar_eq.symm ▸ hSStar_tight))
-        obtain ⟨hih_eval, hih_q⟩ :=
-          ih A₁ hA₁_ne hpA₁ (by have := Finset.card_lt_card hA₁_ssub; omega)
-        exact ⟨hih_eval.trans (by rw [hxStar_eq, hSStar_eq]), by omega⟩
-  exact hloop A.card A hA hp le_rfl
-
-end FindingTightSets
-
-/-! ### Section 5.10 (Lemma 5.12) & Section 5.2 (Theorem 5.1 part 4): Rationality -/
-
-section Rationality
-
-variable {I G : Type*}
-
-/-- Express a nonnegative rational `q : ℚ` as `(q.num.natAbs : ℚ) / (q.den : ℚ)`. -/
-private theorem rat_eq_natAbs_div_den {q : ℚ} (hq : 0 ≤ q) :
-    q = (q.num.natAbs : ℚ) / (q.den : ℚ) := by
-  have hnum : ((q.num.natAbs : ℤ) : ℚ) = (q.num : ℚ) :=
-    congrArg Int.cast (Int.natAbs_of_nonneg (Rat.num_nonneg.2 hq))
-  rw [Int.cast_natCast] at hnum
-  exact (Rat.num_div_den q).symm.trans (congrArg (· / (q.den : ℚ)) hnum.symm)
-
-/-- Denominator and numerator bounds for a nonnegative rational written as `(a : ℚ) / (b : ℚ)` with
-`a, b : ℕ` and `0 < b`. -/
-private theorem rat_div_nat_bounds {a b : ℕ} (hb : 0 < b) :
-    let q : ℚ := (a : ℚ) / (b : ℚ)
-    q.den ≤ b ∧ q.num.natAbs ≤ a := by
-  simpa using ⟨Rat.den_intCast_div_le a (Int.natCast_ne_zero.2 hb.ne'),
-    Rat.natAbs_num_intCast_div_le a b⟩
-
-/-- Clearing the denominator of a nonnegative rational `q` by a multiple `L` of `q.den`:
-`q.num.natAbs * (L / q.den) = L * q`. -/
-private theorem natAbs_num_mul_div_den {q : ℚ} (hq : 0 ≤ q) {L : ℕ} (hL : q.den ∣ L) :
-    ((q.num.natAbs * (L / q.den) : ℕ) : ℝ) = L * (q : ℝ) := by
-  obtain ⟨k, rfl⟩ := hL
-  rw [Nat.mul_div_cancel_left _ q.den_pos, ← Rat.cast_natCast, ← Rat.cast_natCast (q.den * k),
-    ← Rat.cast_mul]
-  congr 1
-  push_cast
-  rw [Nat.cast_natAbs, abs_of_nonneg (Rat.num_nonneg.2 hq), ← Rat.mul_den_eq_num]
-  ring
-
-/-- A reflexive–transitive chain starting inside `P` and ending outside `P` crosses the boundary of
-`P` in a single step. -/
-private theorem reflTransGen_boundary {α : Type*} {R : α → α → Prop} {P : α → Prop} {x y : α}
-    (hxy : Relation.ReflTransGen R x y) (hx : P x) (hy : ¬ P y) :
-    ∃ u v, P u ∧ ¬ P v ∧ R u v := by
-  induction hxy using Relation.ReflTransGen.head_induction_on with
-  | refl => exact absurd hx hy
-  | @head a b hab _ ih =>
-    by_cases hb : P b
-    · exact ih hb
-    · exact ⟨a, b, hx, hb, hab⟩
-
-variable [Fintype I] [Fintype G]
-
-/-- Common integer denominator `c`, weights `N`, and bounds on a connected component `C` of a
-tight set in a unit-supply integer Fisher market. -/
-private structure ComponentRatData [DecidableEq I] [DecidableEq G] (M : LinearFisherMarket I G)
-    (U : ℕ) (e : I → ℕ) (p : G → ℝ) (C : Finset G) where
-  den : ℕ
-  weight : G → ℕ
-  den_pos : 0 < den
-  den_le : den ≤ C.card * U ^ (C.card - 1)
-  den_eq_sum : den = ∑ g ∈ C, weight g
-  U_pos : 1 ≤ U
-  budget_pos : 0 < ∑ i ∈ M.buyerNeighborhood p C, e i
-  tight : M.IsTightSet p C
-  weight_pos : ∀ g ∈ C, 0 < weight g
-  weight_le : ∀ g ∈ C, weight g ≤ U ^ (C.card - 1)
-  price_eq : ∀ g ∈ C,
-    (den : ℝ) * p g = ((weight g * ∑ i ∈ M.buyerNeighborhood p C, e i : ℕ) : ℝ)
-
-/-- Connected-component spanning-tree rationality ([Vazirani2007], Section 5.10, Lemma 5.12,
-pp. 118–119): in a unit-supply linear Fisher market with integer utilities `u ≤ U` and integer
-budgets `e`, at any positive price vector `p` satisfying the Invariant, the connected component `C`
-of any good `g₀` in a tight set `S` admits a `ComponentRatData` witness. -/
-private theorem tightSet_component_rat [DecidableEq I] [DecidableEq G] {M : LinearFisherMarket I G}
-    (hsup : ∀ g, M.supply g = 1)
-    {u : I → G → ℕ} (hu : ∀ i g, M.utility i g = (u i g : ℝ))
-    {U : ℕ} (hU : ∀ i g, u i g ≤ U)
-    {e : I → ℕ} (he : ∀ i, M.budget i = (e i : ℝ))
-    (hbuyer : ∀ i, ∃ g, 0 < M.utility i g)
-    {p : G → ℝ} (hp : ∀ g, 0 < p g)
-    (hinv : M.SatisfiesInvariant p)
-    {S : Finset G} (hStight : M.IsTightSet p S) {g₀ : G} (hg₀ : g₀ ∈ S) :
-    let adj : G → G → Prop := fun g₁ g₂ =>
-      g₁ ∈ S ∧ g₂ ∈ S ∧ ∃ i : I, M.IsEqualityEdge p i g₁ ∧ M.IsEqualityEdge p i g₂
-    let C : Finset G := open scoped Classical in S.filter fun g => Relation.ReflTransGen adj g₀ g
-    Nonempty (ComponentRatData M U e p C) := by
-  classical
-  intro adj C
-  set M_C : ℕ := ∑ i ∈ M.buyerNeighborhood p C, e i
-  have hC_sub : C ⊆ S := Finset.filter_subset _ _
-  have hg₀C : g₀ ∈ C := Finset.mem_filter.2 ⟨hg₀, .refl⟩
-  -- 1. `C` and `S \ C` have disjoint equality neighborhoods, so `C` is itself tight.
-  have hdisj_nbr : Disjoint (M.buyerNeighborhood p C) (M.buyerNeighborhood p (S \ C)) :=
-    Finset.disjoint_left.2 fun i hiC hiSC => by
-      obtain ⟨g₁, hg₁C, hE₁⟩ := mem_buyerNeighborhood.1 hiC
-      obtain ⟨g₂, hg₂SC, hE₂⟩ := mem_buyerNeighborhood.1 hiSC
-      obtain ⟨hg₁S, hreach₁⟩ := Finset.mem_filter.1 hg₁C
-      obtain ⟨hg₂S, hg₂NotC⟩ := Finset.mem_sdiff.1 hg₂SC
-      exact hg₂NotC (Finset.mem_filter.2 ⟨hg₂S, hreach₁.tail ⟨hg₁S, hg₂S, i, hE₁, hE₂⟩⟩)
-  have hC_tight : M.IsTightSet p C := by
-    have hall := (satisfiesInvariant_iff fun g => (hp g).le).1 hinv
-    have hval_add : M.goodValue p S = M.goodValue p C + M.goodValue p (S \ C) := by
-      conv_lhs => rw [← Finset.union_sdiff_of_subset hC_sub]
-      exact Finset.sum_union Finset.disjoint_sdiff
-    have hbud_add : M.budgetSum (M.buyerNeighborhood p S) =
-        M.budgetSum (M.buyerNeighborhood p C) + M.budgetSum (M.buyerNeighborhood p (S \ C)) := by
-      conv_lhs => rw [← Finset.union_sdiff_of_subset hC_sub]
-      rw [buyerNeighborhood, bipNbr_union]
-      exact Finset.sum_union hdisj_nbr
-    unfold IsTightSet at hStight ⊢
-    linarith [hall C, hall (S \ C)]
-  have hsumC_eq : ∑ g ∈ C, p g = (M_C : ℝ) := by
-    simpa only [IsTightSet, goodValue, budgetSum, hsup, mul_one, he, Nat.cast_sum, M_C]
-      using hC_tight
-  have hMC_pos : 0 < M_C := by
-    exact_mod_cast (hsumC_eq ▸ (hp g₀).trans_le (Finset.single_le_sum (fun g _ => (hp g).le) hg₀C))
-  have hU_ge1 : 1 ≤ U := by
-    obtain ⟨i₀, _⟩ : (M.buyerNeighborhood p C).Nonempty :=
-      Finset.ne_empty_iff_nonempty.1 fun h => by
-        have : M_C = 0 := by simp [M_C, h]
-        omega
-    obtain ⟨g₁, hg₁⟩ := hbuyer i₀
-    rw [hu i₀ g₁] at hg₁
-    exact (Nat.cast_pos.1 hg₁).trans_le (hU i₀ g₁)
-  -- 2. Spanning-tree induction on `k` (`k + 1 ≤ C.card`) expressing `p g / p g₀` as `N g / D`.
-  have htree : ∀ k, k + 1 ≤ C.card →
-      ∃ (T : Finset G) (D : ℕ) (N : G → ℕ),
-        T ⊆ C ∧ g₀ ∈ T ∧ T.card = k + 1 ∧ 0 < D ∧ D ≤ U ^ k ∧
-        ∀ g ∈ T, 0 < N g ∧ N g ≤ U ^ k ∧ (D : ℝ) * p g = (N g : ℝ) * p g₀ := by
-    intro k
-    induction k with
-    | zero =>
-      intro _
-      exact ⟨{g₀}, 1, fun _ => 1, Finset.singleton_subset_iff.2 hg₀C,
-        Finset.mem_singleton_self g₀, Finset.card_singleton g₀, Nat.one_pos, by simp,
-        fun g hg => by simp [Finset.mem_singleton.1 hg]⟩
-    | succ k ih =>
-      intro hkC
-      obtain ⟨T, D, N, hTC, hg₀T, hTcard, hDpos, hDle, hTspec⟩ := ih (by omega)
-      obtain ⟨g_out, hg_out⟩ : (C \ T).Nonempty := Finset.sdiff_nonempty.2 fun hCT => by
-        have := Finset.card_le_card hCT; omega
-      obtain ⟨hg_outC, hg_outNotT⟩ := Finset.mem_sdiff.1 hg_out
-      obtain ⟨g_in, g_new, hg_inT, hg_newNotT, hadj⟩ :=
-        reflTransGen_boundary (P := fun g => g ∈ T) (Finset.mem_filter.1 hg_outC).2 hg₀T hg_outNotT
-      have hg_newC : g_new ∈ C :=
-        Finset.mem_filter.2 ⟨hadj.2.1, (Finset.mem_filter.1 (hTC hg_inT)).2.tail hadj⟩
-      obtain ⟨-, -, i, hE_in, hE_new⟩ := hadj
-      set a := u i g_in; set b := u i g_new
-      have ha_pos : 0 < a :=
-        Nat.cast_pos.1 (hu i g_in ▸ utility_pos_of_isEqualityEdge hp (hbuyer i) hE_in)
-      have hb_pos : 0 < b :=
-        Nat.cast_pos.1 (hu i g_new ▸ utility_pos_of_isEqualityEdge hp (hbuyer i) hE_new)
-      have hratio : (a : ℝ) * p g_new = (b : ℝ) * p g_in := by
-        have heq : M.utility i g_in / p g_in = M.utility i g_new / p g_new := by
-          simpa only [bangPerBuck_eq] using le_antisymm (hE_new g_in) (hE_in g_new)
-        rwa [hu i g_in, hu i g_new, div_eq_div_iff (hp g_in).ne' (hp g_new).ne'] at heq
-      let N' : G → ℕ := fun g => if g = g_new then b * N g_in else a * N g
-      refine ⟨insert g_new T, a * D, N', Finset.insert_subset hg_newC hTC,
-        Finset.mem_insert_of_mem hg₀T, by rw [Finset.card_insert_of_notMem hg_newNotT, hTcard],
-        Nat.mul_pos ha_pos hDpos, (Nat.mul_le_mul (hU i g_in) hDle).trans (pow_succ' U k).ge,
-        fun g hg => ?_⟩
-      rcases Finset.mem_insert.1 hg with rfl | hgT
-      · obtain ⟨hNin_pos, hNin_le, hNin_eq⟩ := hTspec g_in hg_inT
-        refine ⟨by simp [N', Nat.mul_pos hb_pos hNin_pos],
-          by simpa [N'] using (Nat.mul_le_mul (hU i g) hNin_le).trans (pow_succ' U k).ge, ?_⟩
-        simp only [N', ↓reduceIte, Nat.cast_mul]
-        rw [mul_comm (a : ℝ), mul_assoc, hratio, ← mul_assoc, mul_comm (D : ℝ), mul_assoc,
-          hNin_eq, mul_assoc]
-      · have hne : g ≠ g_new := fun h => hg_newNotT (h ▸ hgT)
-        obtain ⟨hNg_pos, hNg_le, hNg_eq⟩ := hTspec g hgT
-        refine ⟨by simp [N', hne, Nat.mul_pos ha_pos hNg_pos],
-          by simpa [N', hne] using (Nat.mul_le_mul (hU i g_in) hNg_le).trans (pow_succ' U k).ge, ?_⟩
-        simp only [N', hne, ↓reduceIte, Nat.cast_mul]
-        rw [mul_assoc, hNg_eq, mul_assoc]
-  have hC_pos : 1 ≤ C.card := Finset.one_le_card.2 ⟨g₀, hg₀C⟩
-  obtain ⟨T, D, N, hTC, -, hTcard, hDpos, -, hTspec⟩ := htree (C.card - 1) (by omega)
-  obtain rfl : T = C := Finset.eq_of_subset_of_card_le hTC (by omega)
-  -- 3. Sum over `C` to express `p g = (N g * M_C) / c` where `c = ∑ g ∈ C, N g`.
-  let c : ℕ := ∑ g ∈ C, N g
-  have hsum_rel : (D : ℝ) * (M_C : ℝ) = (c : ℝ) * p g₀ := by
-    rw [← hsumC_eq, Finset.mul_sum, Finset.sum_congr rfl fun g hg => (hTspec g hg).2.2,
-      ← Finset.sum_mul]
-    simp [c]
-  refine ⟨⟨c, N, (hTspec g₀ hg₀C).1.trans_le (Finset.single_le_sum (fun _ _ => Nat.zero_le _) hg₀C),
-    (Finset.sum_le_sum fun g hg => (hTspec g hg).2.1).trans_eq (by simp), rfl, hU_ge1, hMC_pos,
-    hC_tight, fun g hg => (hTspec g hg).1, fun g hg => (hTspec g hg).2.1, fun g hg => ?_⟩⟩
-  refine mul_left_cancel₀ (Nat.cast_ne_zero.2 hDpos.ne') ?_
-  push_cast
-  rw [mul_left_comm, (hTspec g hg).2.2, mul_left_comm, ← hsum_rel]
-  simp only [M_C, Nat.cast_sum]
-  ring
-
-/-- **Lemma 5.12** ([Vazirani2007], Section 5.10, pp. 118–119): in a unit-supply linear Fisher
-market with integer utilities `u i g ≤ U` and integer budgets `e i`, at any positive price vector
-`p` satisfying the Invariant, every good `g` in a tight set `S` has a rational price `q : ℚ` with
-denominator at most `S.card * U ^ (S.card - 1)` (hence at most
-`Fintype.card G * U ^ Fintype.card G`, matching `Δ = n U ^ n` in [Vazirani2007], p. 118). -/
-theorem exists_rat_price_of_isTightSet [DecidableEq I] [DecidableEq G] {M : LinearFisherMarket I G}
-    (hsup : ∀ g, M.supply g = 1)
-    {u : I → G → ℕ} (hu : ∀ i g, M.utility i g = (u i g : ℝ))
-    {U : ℕ} (hU : ∀ i g, u i g ≤ U)
-    {e : I → ℕ} (he : ∀ i, M.budget i = (e i : ℝ))
-    (hbuyer : ∀ i, ∃ g, 0 < M.utility i g)
-    {p : G → ℝ} (hp : ∀ g, 0 < p g)
-    (hinv : M.SatisfiesInvariant p)
-    {S : Finset G} (hStight : M.IsTightSet p S) {g : G} (hg : g ∈ S) :
-    ∃ q : ℚ, (q : ℝ) = p g ∧
-      q.den ≤ S.card * U ^ (S.card - 1) ∧
-      q.den ≤ Fintype.card G * U ^ Fintype.card G := by
-  classical
-  obtain ⟨d⟩ := tightSet_component_rat hsup hu hU he hbuyer hp hinv hStight hg
-  let adj : G → G → Prop := fun g₁ g₂ =>
-    g₁ ∈ S ∧ g₂ ∈ S ∧ ∃ i : I, M.IsEqualityEdge p i g₁ ∧ M.IsEqualityEdge p i g₂
-  let C : Finset G := S.filter fun g' => Relation.ReflTransGen adj g g'
-  let M_C : ℕ := ∑ i ∈ M.buyerNeighborhood p C, e i
-  have hgC : g ∈ C := Finset.mem_filter.2 ⟨hg, .refl⟩
-  let q : ℚ := ((d.weight g * M_C : ℕ) : ℚ) / (d.den : ℚ)
-  have hq_real : (q : ℝ) = p g := by
-    simp only [q, Rat.cast_div, Rat.cast_natCast]
-    exact (div_eq_iff (Nat.cast_ne_zero.2 d.den_pos.ne')).2 (by linarith [d.price_eq g hgC])
-  have hCS : C.card ≤ S.card := by finset_card
-  have hc_le_S : d.den ≤ S.card * U ^ (S.card - 1) :=
-    d.den_le.trans (Nat.mul_le_mul hCS (Nat.pow_le_pow_right d.U_pos (Nat.sub_le_sub_right hCS 1)))
-  have hc_le_n : S.card * U ^ (S.card - 1) ≤ Fintype.card G * U ^ Fintype.card G :=
-    Nat.mul_le_mul (Finset.card_le_univ S) (Nat.pow_le_pow_right d.U_pos (by finset_card))
-  exact ⟨q, hq_real, (rat_div_nat_bounds d.den_pos).1.trans hc_le_S,
-    ((rat_div_nat_bounds d.den_pos).1.trans hc_le_S).trans hc_le_n⟩
-
-/-- Given a set `C` of goods with common integer denominator `c` and scaled integer supplies
-`N g * M_C` satisfying `∑ g ∈ C, N g = c` and `c * p g = N g * M_C`, the Invariant (Hall's
-condition) and the integral max-flow min-cut theorem (`exists_nat_bipFlow`) yield an integral money
-flow `F : G → I → ℕ` supported on equality edges in `C × Γ(C)` that saturates every good
-`g ∈ C` to `N g * M_C` and every buyer `i ∈ Γ(C)` to `c * e i`. -/
-private theorem exists_int_component_flow [DecidableEq I] [DecidableEq G]
-    {M : LinearFisherMarket I G}
-    (hsup : ∀ g, M.supply g = 1)
-    {e : I → ℕ} (he : ∀ i, M.budget i = (e i : ℝ))
-    {p : G → ℝ} (hp : ∀ g, 0 < p g)
-    (hinv : M.SatisfiesInvariant p)
-    {C : Finset G} {c : ℕ} {N : G → ℕ} (hc_sum : c = ∑ g ∈ C, N g)
-    (hpg : ∀ g ∈ C, (c : ℝ) * p g = ((N g * (∑ i ∈ M.buyerNeighborhood p C, e i) : ℕ) : ℝ)) :
-    let B := M.buyerNeighborhood p C
-    let M_C := ∑ i ∈ B, e i
-    ∃ F : G → I → ℕ,
-      (∀ g i, 0 < F g i → g ∈ C ∧ i ∈ B ∧ M.IsEqualityEdge p i g) ∧
-      (∀ g ∈ C, ∑ i ∈ B, F g i = N g * M_C) ∧
-      (∀ i ∈ B, ∑ g ∈ C, F g i = c * e i) := by
-  classical
-  intro B M_C
-  -- Hall's condition is the Invariant scaled by `c`.
-  obtain ⟨F, hF, hrow⟩ := exists_nat_bipFlow (A := C) (B := B) (a := fun g => N g * M_C)
-    (b := fun i => c * e i) (E := fun g i => M.IsEqualityEdge p i g) fun S hS => by
-      have hinvS := (satisfiesInvariant_iff fun g => (hp g).le).1 hinv S
-      simp only [goodValue, budgetSum, hsup, mul_one, he] at hinvS
-      rw [bipNbr_sub_eq_buyerNeighborhood hS]
-      calc ∑ g ∈ S, ((N g * M_C : ℕ) : ℝ) = c * ∑ g ∈ S, p g := by
-            rw [Finset.mul_sum]; exact Finset.sum_congr rfl fun g hg => (hpg g (hS hg)).symm
-        _ ≤ c * ∑ i ∈ M.buyerNeighborhood p S, (e i : ℝ) := by gcongr
-        _ = ∑ i ∈ M.buyerNeighborhood p S, ((c * e i : ℕ) : ℝ) := by push_cast; rw [Finset.mul_sum]
-  have hcol (i : I) (hi : i ∈ B) : ∑ g ∈ C, F g i ≤ c * e i := by
-    have := hF.2.2.2 i hi; dsimp only at this; exact_mod_cast this
-  refine ⟨F, fun g i h => hF.2.1 g i (by dsimp only; exact_mod_cast h), hrow,
-    (Finset.sum_eq_sum_iff_of_le hcol).1 ?_⟩
-  rw [Finset.sum_comm, Finset.sum_congr rfl hrow, ← Finset.sum_mul, ← hc_sum, ← Finset.mul_sum]
-
-/-- When `G` is empty, a non-degenerate market also has empty `I`, so `(0, 0)` is vacuously a
-rational equilibrium satisfying any per-good and per-pair bounds. -/
-private theorem exists_rational_equilibrium_of_not_nonempty {M : LinearFisherMarket I G}
-    (hnd : M.IsNonDegenerate) (hG : ¬ Nonempty G) {P : (G → ℚ) → Prop} {Q : (I → G → ℚ) → Prop}
-    (hP : ∀ [IsEmpty G], P 0) (hQ : ∀ [IsEmpty I] [IsEmpty G], Q 0) :
-    ∃ (xQ : I → G → ℚ) (pQ : G → ℚ),
-      M.IsEquilibrium (fun i g => (xQ i g : ℝ)) (fun g => (pQ g : ℝ)) ∧ P pQ ∧ Q xQ := by
-  have : IsEmpty G := not_nonempty_iff.1 hG
-  have : IsEmpty I := ⟨fun i => let ⟨g, _⟩ := hnd.buyer_nonsatiated i; isEmptyElim g⟩
-  exact ⟨0, 0, (isEquilibrium_iff_bangPerBuck hnd.buyer_nonsatiated hnd.good_desired).2
-    ⟨fun g => isEmptyElim g, fun i => isEmptyElim i, fun g => isEmptyElim g,
-      fun i => isEmptyElim i, fun i => isEmptyElim i⟩, hP, hQ⟩
-
-/-- **Theorem 5.1, part 4 (integer inputs)** ([Vazirani2007], Section 5.2, p. 107; Section 5.10,
-Lemma 5.12, pp. 118–119): every non-degenerate unit-supply linear Fisher market with integer
-utilities `u i g ≤ U` and integer budgets `e i` (total budget `E = ∑ i, e i`) admits a rational
-equilibrium `(xQ, pQ)` with explicit polynomial-bit bounds:
-* `(pQ g).den ≤ n * U ^ n` and `(pQ g).num.natAbs ≤ E * U ^ n`,
-* `(xQ i g).den ≤ E * U ^ n` and `(xQ i g).num.natAbs ≤ E * U ^ n`,
-where `n = Fintype.card G`. -/
-theorem exists_rational_equilibrium_of_nat {M : LinearFisherMarket I G}
-    (hnd : M.IsNonDegenerate) (hsup : ∀ g, M.supply g = 1)
-    {u : I → G → ℕ} (hu : ∀ i g, M.utility i g = (u i g : ℝ))
-    {U : ℕ} (hU : ∀ i g, u i g ≤ U)
-    {e : I → ℕ} (he : ∀ i, M.budget i = (e i : ℝ)) :
-    let n := Fintype.card G
-    let E := ∑ i : I, e i
-    ∃ (xQ : I → G → ℚ) (pQ : G → ℚ),
-      M.IsEquilibrium (fun i g => (xQ i g : ℝ)) (fun g => (pQ g : ℝ)) ∧
-      (∀ g, (pQ g).den ≤ n * U ^ n ∧ (pQ g).num.natAbs ≤ E * U ^ n) ∧
-      (∀ i g, (xQ i g).den ≤ E * U ^ n ∧ (xQ i g).num.natAbs ≤ E * U ^ n) := by
-  classical
-  intro n E
-  by_cases hG : Nonempty G
-  · obtain ⟨x, p, heq⟩ := hnd.exists_isEquilibrium
-    obtain ⟨hp, hx_nn, -, hexp, hmax_bb⟩ :=
-      (isEquilibrium_iff_bangPerBuck hnd.buyer_nonsatiated hnd.good_desired).1 heq
-    have hinv : M.SatisfiesInvariant p :=
-      ((exists_isEquilibrium_iff_minCut hp hnd.buyer_nonsatiated hnd.good_desired).1 ⟨x, heq⟩).1
-    have hbuyer_edge (i : I) : ∃ g : G, M.IsEqualityEdge p i g := by
-      have hpos : ∑ g : G, p g * x i g ≠ 0 := by
-        rw [← expenditure_eq_sum, hexp i]; exact (hnd.budget_pos i).ne'
-      obtain ⟨g, -, hg⟩ := Finset.exists_ne_zero_of_sum_ne_zero hpos
-      exact ⟨g, hmax_bb i g ((hx_nn i g).lt_of_ne' (right_ne_zero_of_mul hg))⟩
-    have huniv_tight : M.IsTightSet p Finset.univ := by
-      have hnbr : M.buyerNeighborhood p Finset.univ = Finset.univ :=
-        Finset.eq_univ_of_forall fun i => by simpa [mem_buyerNeighborhood] using hbuyer_edge i
-      have hval := (heq.isEisenbergGaleKKT hnd.budget_pos hnd.buyer_nonsatiated
-        hnd.good_desired).expenditure_supply_eq_totalBudget
-      rw [IsTightSet, hnbr, goodValue, budgetSum]
-      simpa [expenditure_eq_sum, FisherMarket.totalBudget_eq_sum] using hval
-    let adj : G → G → Prop := fun g₁ g₂ =>
-      g₁ ∈ (Finset.univ : Finset G) ∧ g₂ ∈ (Finset.univ : Finset G) ∧
-        ∃ i : I, M.IsEqualityEdge p i g₁ ∧ M.IsEqualityEdge p i g₂
-    have : Std.Symm adj := ⟨fun _ _ ⟨h1, h2, i, hE1, hE2⟩ => ⟨h2, h1, i, hE2, hE1⟩⟩
-    let comp : G → Finset G := fun g₀ =>
-      Finset.univ.filter fun g => Relation.ReflTransGen adj g₀ g
-    have hmem_comp_self (g : G) : g ∈ comp g := Finset.mem_filter.2 ⟨Finset.mem_univ g, .refl⟩
-    have hcomp_eq {g₁ g₂ : G} (h : g₂ ∈ comp g₁) : comp g₂ = comp g₁ := by
-      have h12 : Relation.ReflTransGen adj g₁ g₂ := (Finset.mem_filter.1 h).2
-      ext g
-      simp only [comp, Finset.mem_filter, Finset.mem_univ, true_and]
-      exact ⟨h12.trans, (Std.Symm.symm _ _ h12).trans⟩
-    have hdata (C : Finset G) (h : ∃ g₀, C = comp g₀) :
-        ∃ d : ComponentRatData M U e p C, ∃ F : G → I → ℕ,
-          (∀ g i, 0 < F g i → g ∈ C ∧ i ∈ M.buyerNeighborhood p C ∧ M.IsEqualityEdge p i g) ∧
-          (∀ g ∈ C, ∑ i ∈ M.buyerNeighborhood p C, F g i =
-            d.weight g * ∑ i ∈ M.buyerNeighborhood p C, e i) ∧
-          (∀ i ∈ M.buyerNeighborhood p C, ∑ g ∈ C, F g i = d.den * e i) := by
-      obtain ⟨g₀, rfl⟩ := h
-      obtain ⟨d⟩ := tightSet_component_rat hsup hu hU he hnd.buyer_nonsatiated hp hinv huniv_tight
-        (Finset.mem_univ g₀)
-      obtain ⟨F, hF⟩ := exists_int_component_flow hsup he hp hinv d.den_eq_sum d.price_eq
-      exact ⟨d, F, hF⟩
-    let dOf (g : G) : ComponentRatData M U e p (comp g) := (hdata (comp g) ⟨g, rfl⟩).choose
-    let FOf (g : G) : G → I → ℕ := (hdata (comp g) ⟨g, rfl⟩).choose_spec.choose
-    have hFspec (g : G) := (hdata (comp g) ⟨g, rfl⟩).choose_spec.choose_spec
-    have hd_eq {g₁ g₂ : G} (h : g₂ ∈ comp g₁) :
-        (dOf g₂).den = (dOf g₁).den ∧ FOf g₂ = FOf g₁ := by
-      have haux : ∀ {C₁ C₂ : Finset G} (h₁ : ∃ g₀, C₁ = comp g₀) (h₂ : ∃ g₀, C₂ = comp g₀),
-          C₁ = C₂ → (hdata C₁ h₁).choose.den = (hdata C₂ h₂).choose.den ∧
-            (hdata C₁ h₁).choose_spec.choose = (hdata C₂ h₂).choose_spec.choose := by
-        rintro _ _ _ _ rfl; exact ⟨rfl, rfl⟩
-      exact haux ⟨g₂, rfl⟩ ⟨g₁, rfl⟩ (hcomp_eq h)
-    let MOf (C : Finset G) : ℕ := ∑ i ∈ M.buyerNeighborhood p C, e i
-    let pQ : G → ℚ := fun g => (((dOf g).weight g * MOf (comp g) : ℕ) : ℚ) / ((dOf g).den : ℚ)
-    let xQ : I → G → ℚ := fun i g =>
-      (FOf g g i : ℚ) / (((dOf g).weight g * MOf (comp g) : ℕ) : ℚ)
-    let f : G → I → ℝ := fun g i => (FOf g g i : ℝ) / ((dOf g).den : ℝ)
-    have hpQ_eq (g : G) : (pQ g : ℝ) = p g := by
-      simp only [pQ, MOf, Rat.cast_div, Rat.cast_natCast, ← (dOf g).price_eq g (hmem_comp_self g)]
-      exact mul_div_cancel_left₀ _ (Nat.cast_ne_zero.2 (dOf g).den_pos.ne')
-    have hrow (g : G) : ∑ i, FOf g g i = (dOf g).weight g * MOf (comp g) := by
-      rw [← (hFspec g).2.1 g (hmem_comp_self g)]
-      exact (Finset.sum_subset (Finset.subset_univ _) fun i _ hi =>
-        Nat.eq_zero_of_not_pos fun h => hi ((hFspec g).1 g i h).2.1).symm
-    have hcol (i : I) : ∑ g, f g i = M.budget i := by
-      obtain ⟨g_i, hE_i⟩ := hbuyer_edge i
-      have hzero (g : G) (hg : g ∉ comp g_i) : f g i = 0 := by
-        suffices FOf g g i = 0 by simp [f, this]
-        exact Nat.eq_zero_of_not_pos fun hpos => hg (Finset.mem_filter.2 ⟨Finset.mem_univ g,
-          .single ⟨Finset.mem_univ _, Finset.mem_univ _, i, hE_i, ((hFspec g).1 g i hpos).2.2⟩⟩)
-      rw [← Finset.sum_subset (Finset.subset_univ (comp g_i)) fun g _ hg => hzero g hg,
-        Finset.sum_congr rfl (g := fun g => (FOf g_i g i : ℝ) / (dOf g_i).den) fun g hg => by
-          simp only [f, (hd_eq hg).1, (hd_eq hg).2], ← Finset.sum_div, ← Nat.cast_sum,
-        (hFspec g_i).2.2 i (mem_buyerNeighborhood.2 ⟨g_i, hmem_comp_self g_i, hE_i⟩),
-        Nat.cast_mul, mul_div_cancel_left₀ _ (Nat.cast_ne_zero.2 (dOf g_i).den_pos.ne'), he]
-    have hxQ_eq : (fun i g => (xQ i g : ℝ)) = moneyFlowToAlloc f p := funext₂ fun i g => by
-      simp only [xQ, f, moneyFlowToAlloc, ← hpQ_eq g, pQ, Rat.cast_div, Rat.cast_natCast]
-      rw [div_div_div_cancel_right₀ (Nat.cast_ne_zero.2 (dOf g).den_pos.ne')]
-    have hpow (g : G) : U ^ ((comp g).card - 1) ≤ U ^ n :=
-      Nat.pow_le_pow_right (dOf g).U_pos ((Nat.sub_le _ _).trans (Finset.card_le_univ _))
-    have hNM_le (g : G) : (dOf g).weight g * MOf (comp g) ≤ E * U ^ n := by
-      rw [mul_comm]
-      exact Nat.mul_le_mul (Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _)
-        (((dOf g).weight_le g (hmem_comp_self g)).trans (hpow g))
-    refine ⟨xQ, pQ, ?_, fun g => ?_, fun i g => ?_⟩
-    · rw [hxQ_eq, funext hpQ_eq]
-      refine isEquilibrium_moneyFlowToAlloc hp hnd.buyer_nonsatiated hnd.good_desired
-        (fun _ _ => by positivity) (fun g i hpos =>
-          let hpos' : 0 < FOf g g i := Nat.pos_of_ne_zero fun h => by simp [f, h] at hpos
-          ((hFspec g).1 g i hpos').2.2) (fun g => ?_) hcol
-      rw [hsup, mul_one, ← hpQ_eq g]
-      simp only [f, pQ, ← Finset.sum_div, ← Nat.cast_sum, hrow g, Rat.cast_div, Rat.cast_natCast]
-    · obtain ⟨hden, hnum⟩ :=
-        rat_div_nat_bounds (a := (dOf g).weight g * MOf (comp g)) (dOf g).den_pos
-      exact ⟨hden.trans ((dOf g).den_le.trans (Nat.mul_le_mul (Finset.card_le_univ _) (hpow g))),
-        hnum.trans (hNM_le g)⟩
-    · obtain ⟨hden, hnum⟩ := rat_div_nat_bounds (a := FOf g g i)
-        (Nat.mul_pos ((dOf g).weight_pos g (hmem_comp_self g)) (dOf g).budget_pos)
-      have hF_le : FOf g g i ≤ (dOf g).weight g * MOf (comp g) :=
-        hrow g ▸ Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
-      exact ⟨hden.trans (hNM_le g), hnum.trans (hF_le.trans (hNM_le g))⟩
-  · exact exists_rational_equilibrium_of_not_nonempty hnd hG
-      (fun g => isEmptyElim g) (fun i => isEmptyElim i)
-
-/-- **Theorem 5.1, part 4 (general rational inputs)** ([Vazirani2007], Section 5.2, pp. 107–108;
-Section 5.10, Lemma 5.12, pp. 118–119): every non-degenerate unit-supply linear Fisher market with
-rational utilities `uQ i g` and rational budgets `eQ i` whose numerators are bounded by `B_num` and
-denominators by `B_den` admits a rational equilibrium `(xQ, pQ)` whose numerators and denominators
-satisfy explicit polynomial-bit bounds in `m = Fintype.card I`, `n = Fintype.card G`, `B_num`, and
-`B_den`. -/
-theorem exists_rational_equilibrium_of_rat {M : LinearFisherMarket I G}
-    (hnd : M.IsNonDegenerate) (hsup : ∀ g, M.supply g = 1)
-    {uQ : I → G → ℚ} (hu : ∀ i g, M.utility i g = (uQ i g : ℝ))
-    {eQ : I → ℚ} (he : ∀ i, M.budget i = (eQ i : ℝ))
-    {B_num B_den : ℕ}
-    (hnum_u : ∀ i g, (uQ i g).num.natAbs ≤ B_num)
-    (hden_u : ∀ i g, (uQ i g).den ≤ B_den)
-    (hnum_e : ∀ i, (eQ i).num.natAbs ≤ B_num)
-    (hden_e : ∀ i, (eQ i).den ≤ B_den) :
-    let m := Fintype.card I
-    let n := Fintype.card G
-    let U := B_num * B_den ^ n
-    let E := m * B_num * B_den ^ m
-    ∃ (xQ : I → G → ℚ) (pQ : G → ℚ),
-      M.IsEquilibrium (fun i g => (xQ i g : ℝ)) (fun g => (pQ g : ℝ)) ∧
-      (∀ g, (pQ g).den ≤ n * U ^ n * B_den ^ m ∧ (pQ g).num.natAbs ≤ E * U ^ n) ∧
-      (∀ i g, (xQ i g).den ≤ E * U ^ n ∧ (xQ i g).num.natAbs ≤ E * U ^ n) := by
-  classical
-  intro m n U E
-  by_cases hG : Nonempty G
-  · let L_u : I → ℕ := fun i => ∏ g : G, (uQ i g).den
-    let L_e : ℕ := ∏ i : I, (eQ i).den
-    have hLu_pos (i : I) : 0 < L_u i := Finset.prod_pos fun g _ => (uQ i g).den_pos
-    have hLe_pos : 0 < L_e := Finset.prod_pos fun i _ => (eQ i).den_pos
-    have hLe_le : L_e ≤ B_den ^ m := Finset.prod_le_pow_card _ _ _ fun i _ => hden_e i
-    let uN : I → G → ℕ := fun i g => (uQ i g).num.natAbs * (L_u i / (uQ i g).den)
-    let eN : I → ℕ := fun i => (eQ i).num.natAbs * (L_e / (eQ i).den)
-    have huN_eq (i : I) (g : G) : (uN i g : ℝ) = (L_u i : ℝ) * M.utility i g :=
-      hu i g ▸ natAbs_num_mul_div_den (Rat.cast_nonneg.1 (hu i g ▸ M.utility_nonneg i g))
-        (Finset.dvd_prod_of_mem (fun g' => (uQ i g').den) (Finset.mem_univ g))
-    have heN_eq (i : I) : (eN i : ℝ) = (L_e : ℝ) * M.budget i :=
-      he i ▸ natAbs_num_mul_div_den (Rat.cast_nonneg.1 (he i ▸ M.budget_nonneg i))
-        (Finset.dvd_prod_of_mem (fun j => (eQ j).den) (Finset.mem_univ i))
-    have heN_sum_le : ∑ i : I, eN i ≤ E :=
-      (Finset.sum_le_sum fun i _ =>
-        Nat.mul_le_mul (hnum_e i) ((Nat.div_le_self _ _).trans hLe_le)).trans_eq
-        (by simp [E, m, mul_assoc])
-    let M_int : LinearFisherMarket I G :=
-      unitSupply (fun i => (eN i : ℝ)) (fun i g => (uN i g : ℝ))
-        (fun _ => Nat.cast_nonneg _) (fun _ _ => Nat.cast_nonneg _)
-    have hnd_int : M_int.IsNonDegenerate :=
-      ⟨fun i => by simpa [M_int, heN_eq] using mul_pos (Nat.cast_pos.2 hLe_pos) (hnd.budget_pos i),
-        fun _ => by simp [M_int],
-        fun i => let ⟨g, hg⟩ := hnd.buyer_nonsatiated i
-          ⟨g, by simpa [M_int, huN_eq] using mul_pos (Nat.cast_pos.2 (hLu_pos i)) hg⟩,
-        fun g => let ⟨i, hi⟩ := hnd.good_desired g
-          ⟨i, by simpa [M_int, huN_eq] using mul_pos (Nat.cast_pos.2 (hLu_pos i)) hi⟩⟩
-    obtain ⟨xQ, pIntQ, hEq_int, hpInt_bounds, hxQ_bounds⟩ :=
-      exists_rational_equilibrium_of_nat (M := M_int) hnd_int (fun _ => by simp [M_int])
-        (u := uN) (fun _ _ => by simp [M_int])
-        (fun i g => Nat.mul_le_mul (hnum_u i g) ((Nat.div_le_self _ _).trans
-          (Finset.prod_le_pow_card _ _ _ fun g' _ => hden_u i g')))
-        (e := eN) (fun _ => by simp [M_int])
-    obtain ⟨hpInt_pos, hxQ_nn, hxQ_clear, hxQ_exp_int, hxQ_bb_int⟩ :=
-      (isEquilibrium_iff_bangPerBuck hnd_int.buyer_nonsatiated hnd_int.good_desired).1 hEq_int
-    let pQ : G → ℚ := fun g => pIntQ g / (L_e : ℚ)
-    have hLe_pos_r : (0 : ℝ) < (L_e : ℝ) := Nat.cast_pos.2 hLe_pos
-    refine ⟨xQ, pQ, (isEquilibrium_iff_bangPerBuck hnd.buyer_nonsatiated hnd.good_desired).2
-      ⟨fun g => by simpa [pQ] using div_pos (hpInt_pos g) hLe_pos_r, hxQ_nn,
-        fun g => by rw [hxQ_clear g, unitSupply_supply, hsup g], fun i => ?_,
-        fun i g hpos g' => ?_⟩, fun g => ?_, fun i g => ?_⟩
-    · have hexp_i := hxQ_exp_int i
-      simp only [expenditure_eq_sum, M_int, unitSupply_budget, heN_eq] at hexp_i ⊢
-      simp only [pQ, Rat.cast_div, Rat.cast_natCast, div_mul_eq_mul_div, ← Finset.sum_div, hexp_i]
-      exact mul_div_cancel_left₀ _ hLe_pos_r.ne'
-    · have hscale (g₀ : G) : M_int.bangPerBuck (fun g₁ => (pIntQ g₁ : ℝ)) i g₀ =
-          ((L_u i : ℝ) / (L_e : ℝ)) * M.bangPerBuck (fun g₁ => (pQ g₁ : ℝ)) i g₀ := by
-        simp only [bangPerBuck_eq, M_int, unitSupply_utility, huN_eq, pQ, Rat.cast_div,
-          Rat.cast_natCast]
-        field_simp [hLe_pos_r.ne', (hpInt_pos g₀).ne']
-      exact le_of_mul_le_mul_left (hscale g' ▸ hscale g ▸ hxQ_bb_int i g hpos g')
-        (div_pos (Nat.cast_pos.2 (hLu_pos i)) hLe_pos_r)
-    · have hpQ_frac : pQ g = ((pIntQ g).num.natAbs : ℚ) / (((pIntQ g).den * L_e : ℕ) : ℚ) :=
-        (congrArg (· / (L_e : ℚ))
-          (rat_eq_natAbs_div_den (by exact_mod_cast (hpInt_pos g).le))).trans
-          (by rw [div_div, Nat.cast_mul])
-      obtain ⟨hden_le, hnum_le⟩ := rat_div_nat_bounds (a := (pIntQ g).num.natAbs)
-        (Nat.mul_pos (pIntQ g).den_pos hLe_pos)
-      rw [← hpQ_frac] at hden_le hnum_le
-      obtain ⟨hpi_den, hpi_num⟩ := hpInt_bounds g
-      exact ⟨hden_le.trans (Nat.mul_le_mul hpi_den hLe_le),
-        hnum_le.trans (hpi_num.trans (Nat.mul_le_mul_right _ heN_sum_le))⟩
-    · obtain ⟨hd, hn⟩ := hxQ_bounds i g
-      exact ⟨hd.trans (Nat.mul_le_mul_right _ heN_sum_le),
-        hn.trans (Nat.mul_le_mul_right _ heN_sum_le)⟩
-  · exact exists_rational_equilibrium_of_not_nonempty hnd hG
-      (fun g => isEmptyElim g) (fun i => isEmptyElim i)
-
-end Rationality
+end BalancedFlowTheorems
 
 end Cslib.GameTheory.Market.LinearFisherMarket
