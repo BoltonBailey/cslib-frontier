@@ -1237,6 +1237,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Permanent.XorGadge
 public import CslibFrontier.GameTheory.Market.ContinuousTatonnement
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork
 public import CslibFrontier.Computability.Circuit.Boolean.AgreementTwo
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.Live.Exchange
 public import CslibFrontier.Foundations.Combinatorics.Sunflowers.LocalFilter
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary.PackedWitness
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Ports
