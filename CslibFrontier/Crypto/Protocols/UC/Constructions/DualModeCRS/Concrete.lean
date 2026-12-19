@@ -464,7 +464,7 @@ private theorem eval_dualModeCRSDistinguisher_ddhReal (F : PrimeOrderGroupFamily
     F.ddhRealGame (fun k => PMF.pure (d k)) (dualModeCRSDistinguisher F C Z draw) κ =
       (dualModeDDHUniform F (d κ)).bind fun crs =>
         (draw κ).eval.bind fun z => ((fixedFcrsMachine n crs C).run (Z κ z)).eval := by
-  simp only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup_pure, eval_ddhRealExperiment,
+  simp only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup_pure, eval_ddhRealExperiment,
     dualModeCRSDistinguisher, ProbComp.eval_bind, dualModeDDHUniform, PMF.bind_bind,
     PMF.pure_bind, ddhCRS_exponents]
 
@@ -475,7 +475,7 @@ private theorem eval_dualModeCRSDistinguisher_ddhRandom (F : PrimeOrderGroupFami
     F.ddhRandomGame (fun k => PMF.pure (d k)) (dualModeCRSDistinguisher F C Z draw) κ =
       (dualModeMessyUniform F (d κ)).bind fun crs =>
         (draw κ).eval.bind fun z => ((fixedFcrsMachine n crs C).run (Z κ z)).eval := by
-  simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup_pure, eval_ddhRandomExperiment,
+  simp only [PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup_pure, eval_ddhRandomExperiment,
     dualModeCRSDistinguisher, ProbComp.eval_bind, dualModeMessyUniform, PMF.bind_bind,
     PMF.pure_bind, ddhCRS_exponents]
 

@@ -1204,11 +1204,12 @@ theorem advantage_thresholdPRFWordRealGame_idealGame_le (setup : ℕ → PMF F.D
           exact ⟨_, rfl⟩))).trans (add_le_add_right (hε d d_mem) _)
   have hhop1 : Game.advantage exactReal (F.ddhRealGame setup D n) ≤ 1 / 2 ^ n + ε := by
     rw [Game.advantage_comm]
-    simp only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup, ← F.ddhRealTupleLaw_bind_eq,
+    simp only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup, ← F.ddhRealTupleLaw_bind_eq,
       pmf_norm]
     exact hsample F.ddhRealTupleLaw
   have hhop3 : Game.advantage (F.ddhRandomGame setup D n) exactRand ≤ 1 / 2 ^ n + ε := by
-    simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup, ← F.ddhRandomTupleLaw_bind_eq,
+    simp only [PrimeOrderGroupFamily.ddhRandomGame_eq,
+      Game.withSetup, ← F.ddhRandomTupleLaw_bind_eq,
       pmf_norm]
     exact hsample F.ddhRandomTupleLaw
   have hhop4 : Game.advantage exactRand

@@ -46,6 +46,8 @@ specifications for the MOLE protocol family (tracked under #7068); concrete redu
 
 ## Main definitions
 
+* `Cslib.Crypto.AnonymousToken.IHAT.Scheme.MultishowCorrect`: correctness across distinct show
+  indices; the first concrete multishow proof is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.AnonymousToken.IHAT.Types`, `Cslib.Crypto.AnonymousToken.IHAT.KeyPair`,
   `Cslib.Crypto.AnonymousToken.IHAT.RedeemParams`, `Cslib.Crypto.AnonymousToken.IHAT.Scheme`:
   bundled carrier types, public redemption parameters, and abstract 6-operation IHAT syntax.
@@ -247,7 +249,8 @@ structure RedeemCorrect [DecidableEq T.PK] (S : Scheme T) : Prop where
       some rreq ∈ (ProbComp.eval (S.redeemReq tok params showIndex)).support →
       ∃ nf, S.verifyRedeem params rreq = some nf
 
-/-- Full modular IHAT correctness, combining `IssueCorrect` and `RedeemCorrect`. -/
+/-- Local IHAT correctness, prior to checking the replay database. See `MultishowCorrect`
+for distinct-index collisions. -/
 structure Correct [DecidableEq T.PK] (S : Scheme T) : Prop
     extends IssueCorrect S, RedeemCorrect S
 
@@ -288,6 +291,25 @@ def NullifierDeterministic (S : Scheme T) : Prop :=
     S.verifyRedeem p₁ rreq₁ = some nf₁ →
     S.verifyRedeem p₂ rreq₂ = some nf₂ →
     nf₁ = nf₂
+
+/-- Two honest shows of one token. A rejected request or repeated nullifier is a failure. -/
+def showPairFailure [DecidableEq T.Nullifier] (S : Scheme T) (tok : T.Token)
+    (p q : RedeemParams T) (i j : ℕ) : Experiment := do
+  let some ri ← S.redeemReq tok p i | return true
+  let some ni := S.verifyRedeem p ri | return true
+  let some rj ← S.redeemReq tok q j | return true
+  let some nj := S.verifyRedeem q rj | return true
+  return decide (ni = nj)
+
+/-- Local verification, repeatability at a given index, and a pairwise collision bound at
+distinct valid indices of the same honest token and redemption context. -/
+def MultishowCorrect [DecidableEq T.PK] [DecidableEq T.Nullifier]
+    (S : Scheme T) (ε : ℝ≥0) : Prop :=
+  S.Correct ∧ S.NullifierDeterministic ∧
+    ∀ {kp ctx tok} (p q : RedeemParams T) (i j : ℕ),
+      S.HonestIssue kp ctx tok → p.Valid kp.pk ctx i → q.Valid kp.pk ctx j →
+      p.ctxRed = q.ctxRed → i ≠ j →
+      (S.showPairFailure tok p q i j).succProbability ≤ ε
 
 end Scheme
 

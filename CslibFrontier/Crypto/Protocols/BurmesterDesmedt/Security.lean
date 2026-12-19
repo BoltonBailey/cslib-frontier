@@ -1209,7 +1209,7 @@ private theorem bdWordEmbedDDH_ddhRealGame_eq (F : PrimeOrderGroupFamily)
         (fun n d u v w => W n (d, F.encode d u, F.encode d v, F.encode d w)) n =
       bdEmbedWordWithTupleLaw F setup F.ddhRealTupleLaw m A n := by
   rw [← bdWordEmbedDDH_tupleLaw_eq F setup F.ddhRealTupleLaw m A n]
-  simp [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup, ddhRealExperiment,
+  simp [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup, ddhRealExperiment,
     PrimeOrderGroupFamily.ddhRealTupleLaw, pmf_norm]
 
 private theorem bdWordEmbedDDH_ddhRandomGame_eq (F : PrimeOrderGroupFamily)
@@ -1219,7 +1219,7 @@ private theorem bdWordEmbedDDH_ddhRandomGame_eq (F : PrimeOrderGroupFamily)
         (fun n d u v w => W n (d, F.encode d u, F.encode d v, F.encode d w)) n =
       bdEmbedWordWithTupleLaw F setup F.ddhRandomTupleLaw m A n := by
   rw [← bdWordEmbedDDH_tupleLaw_eq F setup F.ddhRandomTupleLaw m A n]
-  simp [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup, ddhRandomExperiment,
+  simp [PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup, ddhRandomExperiment,
     PrimeOrderGroupFamily.ddhRandomTupleLaw, pmf_norm]
 
 private noncomputable def bdEmbedEvalF (F : PrimeOrderGroupFamily) (mVal : ℕ) [NeZero mVal]

@@ -385,10 +385,10 @@ private theorem ddh_adv_zero_of_const_true {D : sg.DDHDistinguisher}
     Game.advantage (sg.ddhRealGame (fun _ => PMF.pure d23) D κ)
       (sg.ddhRandomGame (fun _ => PMF.pure d23) D κ) = 0 := by
   have hR : sg.ddhRealGame (fun _ => PMF.pure d23) D κ = PMF.pure true := by
-    simp [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup, ddhRealExperiment,
+    simp [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup, ddhRealExperiment,
       ProbComp.eval_bind, hconst, PMF.bind_const]
   have hRand : sg.ddhRandomGame (fun _ => PMF.pure d23) D κ = PMF.pure true := by
-    simp [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup, ddhRandomExperiment,
+    simp [PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup, ddhRandomExperiment,
       ProbComp.eval_bind, hconst, PMF.bind_const]
   rw [hR, hRand, Game.advantage_self]
 

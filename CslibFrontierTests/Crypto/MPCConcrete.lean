@@ -289,7 +289,7 @@ private theorem ddhOTProbFamily_d23_all_coalitions :
       WithinDDH (fun _ _ => 0) := by
     intro n _ D hD
     have heq : sg.ddhRealGame setup D n = sg.ddhRandomGame setup D n := by
-      simp only [ddhRealGame, ddhRandomGame, Game.withSetup, eval_ddhRealExperiment,
+      simp only [ddhRealGame_eq, ddhRandomGame_eq, Game.withSetup, eval_ddhRealExperiment,
         eval_ddhRandomExperiment]
       refine congrArg (PMF.bind _) (funext fun d =>
         congrArg (PMF.bind _) (funext fun a =>

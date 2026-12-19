@@ -7,8 +7,10 @@ Authors: Samuel Schlesinger
 module
 
 import CslibFrontier.Crypto.Computational.OneWay.Repeated
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Languages.Probabilistic.Repeat
+import CslibFrontier.Tactic.PPT
 
 /-!
 # Tests for `Cslib.Crypto.OneWay.Repeated`
@@ -23,9 +25,26 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Crypto.OneWayRepeated
 
 open Cslib Cslib.Crypto Cslib.Probability
+open Turing.MultiTapeTM
 open scoped NNReal
 
 /-! ### Zero-instance, domain and concrete evaluation checks -/
+
+/-- On the singleton domain, copying a valid identity challenge wins at every length. -/
+example (n : ℕ) :
+    ProbComp.eval (inversionGameFrom id (fun k w => w == List.replicate k false)
+      (fun k => pure (List.replicate k false)) (fun _ x => pure x) n) = PMF.pure true := by
+  simp [inversionGameFrom]
+
+/-- Copying the image breaks source-indexed one-wayness of the identity on a singleton source. -/
+theorem not_oneWayFrom_id_singleton :
+    ¬ OneWayFrom id (fun n w => w == List.replicate n false)
+      (fun n => pure (List.replicate n false)) := by
+  intro h
+  have hPPT : IsPPT encBits (fun _ y => pure y) := by ppt
+  have hneg := h.secure (fun _ y => pure y) hPPT
+  exact not_negligible_const one_ne_zero (by
+    simpa [inversionGameFrom, Game.advantage_pure_false, Game.succProbability] using hneg)
 
 example (f : List Bool → List Bool)
     (valid : ℕ → List Bool → Bool) (adversary : RevealInverter) (n : ℕ) :

@@ -151,6 +151,7 @@ theorem expected_inv_order_le_two_mul_advantage_ddh (F : PrimeOrderGroupFamily)
     (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal ≤
       2 * Game.advantage (F.ddhRealGame setup (ddhZeroDistinguisher F) n)
         (F.ddhRandomGame setup (ddhZeroDistinguisher F) n) := by
+  rw [F.ddhRealGame_eq, F.ddhRandomGame_eq]
   refine F.expected_inv_order_le_mul_advantage_bind (setup n) _ _ 2 fun d _ => ?_
   let _ : Fact (Nat.Prime (F.order d)) := ⟨F.prime_order d⟩
   have hreal : ProbComp.eval (ddhRealExperiment (F.order d) (F.generator d)

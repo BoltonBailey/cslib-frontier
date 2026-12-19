@@ -456,6 +456,7 @@ proof-bearing mode enforces `0 < c₀ ≤ maxCredit`. (All `ACT` security games 
     (cfg : ActConfig C) : ACT.Scheme (actTypes C) where
   maxCredit := cfg.maxCredit
   maxCredit_pos := cfg.maxCredit_pos
+  componentwise := true
   keyGen := (fun kp => ⟨kp.1, kp.1, kp.2⟩) <$> cfg.mint.sig.keyGen
   issueReq c₀ ctxIss :=
     if !actValidInitCredit cfg c₀ then pure none
@@ -541,7 +542,6 @@ private structure ActTokenInv (cfg : ActConfig C)
   t_le : tok.t ≤ cfg.maxCredit
   x_le : tok.x ≤ cfg.maxCredit
   bal_eq : tok.t + tok.x = bal
-  bal_le : bal ≤ cfg.maxCredit
   initOk : (if cfg.proofFreeIssue then !tok.isInit || decide (tok.t = 0) else !tok.isInit) = true
   com_eq : cfg.mint.com.eval ⟨tok.nfSec, ctxIss, tok.t⟩ tok.r = tok.c
   sig_valid : cfg.mint.sig.verify kt.pk (cfg.mint.tag tok.c ⟨tok.isInit, tok.x, ctxIss⟩) tok.s =
@@ -551,7 +551,8 @@ omit [DecidableEq C.Context] in
 private lemma spendReq_guard_eq_true (cfg : ActConfig C)
     {kt : ACT.KeyTriple (actTypes C).PK (actTypes C).VK (actTypes C).SK}
     {ctxIss : (actTypes C).Context} {bal debit : ℕ} {tok : (actTypes C).Token}
-    (hinv : ActTokenInv cfg kt ctxIss bal tok) (hdebit_le : debit ≤ bal) :
+    (hinv : ActTokenInv cfg kt ctxIss bal tok)
+    (hdebit_le : debit ≤ bal ∧ debit ≤ cfg.maxCredit ∧ bal - debit ≤ cfg.maxCredit) :
     (decide (tok.t ≤ cfg.maxCredit ∧ tok.x ≤ cfg.maxCredit ∧
         debit ≤ cfg.maxCredit ∧ debit ≤ tok.t + tok.x ∧
         tok.t + tok.x - debit ≤ cfg.maxCredit) &&
@@ -559,7 +560,7 @@ private lemma spendReq_guard_eq_true (cfg : ActConfig C)
       decide (cfg.mint.com.eval ⟨tok.nfSec, ctxIss, tok.t⟩ tok.r = tok.c) &&
       cfg.mint.sig.verify kt.pk (cfg.mint.tag tok.c ⟨tok.isInit, tok.x, ctxIss⟩) tok.s) = true := by
   have hbalEq := hinv.bal_eq
-  have hbalLe := hinv.bal_le
+  obtain ⟨_, _, _⟩ := hdebit_le
   simp only [Bool.and_eq_true, decide_eq_true_eq]
   exact ⟨⟨⟨⟨hinv.t_le, hinv.x_le, by omega, by omega, by omega⟩, hinv.initOk⟩,
     hinv.com_eq⟩, hinv.sig_valid⟩
@@ -582,17 +583,19 @@ private lemma reachableToken_inv (cfg : ActConfig C)
       · rename_i hcond
         cases hfin
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-        exact ⟨hkp, rfl, hc₀_le, Nat.zero_le _, add_zero _, hc₀_le, by simp [hpf], rfl, hcond.2⟩
+        exact ⟨hkp, rfl, hc₀_le, Nat.zero_le _, add_zero _, by simp [hpf], rfl, hcond.2⟩
       · cases hfin
     · split at hfin
       · rename_i hcond
         cases hfin
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-        exact ⟨hkp, rfl, Nat.zero_le _, hc₀_le, zero_add _, hc₀_le, by simp [hpf], rfl, hcond.2⟩
+        exact ⟨hkp, rfl, Nat.zero_le _, hc₀_le, zero_add _, by simp [hpf], rfl, hcond.2⟩
       · cases hfin
   | @of_spend_refund bal debit refund chal tok tok' psp sreq vs sresp hprev _ hdebit_le hcap
       hsreq _ href hfin ih =>
-    change bal - debit + refund ≤ cfg.maxCredit at hcap
+    change refund ≤ cfg.maxCredit at hcap
+    change debit ≤ bal ∧ debit ≤ cfg.maxCredit ∧ bal - debit ≤ cfg.maxCredit at hdebit_le
+    have hrem := hdebit_le.2.2
     have hbalEq := ih.bal_eq
     have hguard := spendReq_guard_eq_true cfg ih hdebit_le
     supp_cases hsreq [commitProveACT, hguard, Bool.not_true, Bool.false_eq_true]
@@ -603,7 +606,7 @@ private lemma reachableToken_inv (cfg : ActConfig C)
     · rename_i hcond
       cases hfin
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-      refine ⟨ih.keyGen_mem, ih.vk_eq_pk, by dsimp only; omega, hhref, by dsimp only; omega, hcap,
+      refine ⟨ih.keyGen_mem, ih.vk_eq_pk, by dsimp only; omega, hhref, by dsimp only; omega,
         ?_, rfl, hcond.2⟩
       cases cfg.proofFreeIssue <;> rfl
     · cases hfin
@@ -667,7 +670,10 @@ theorem commitProveACT_spendCorrect (cfg : ActConfig C)
   · intro kt ctxIss bal tok chal debit psp sreq htok _ hdebit_le hsreq
     have hinv := reachableToken_inv cfg htok
     have hbalEq := hinv.bal_eq
-    have hbalLe := hinv.bal_le
+    change debit ≤ bal ∧ debit ≤ cfg.maxCredit ∧ bal - debit ≤ cfg.maxCredit at hdebit_le
+    have hdebit := hdebit_le.1
+    have hbound := hdebit_le.2.1
+    have hrem := hdebit_le.2.2
     have hguard := spendReq_guard_eq_true cfg hinv hdebit_le
     supp_cases hsreq [commitProveACT, hguard, Bool.not_true, Bool.false_eq_true]
       with ⟨nfSecNext, _, rNext, _, pf, hpf, hpair⟩
@@ -709,17 +715,17 @@ theorem commitProveACT_refundCorrect (cfg : ActConfig C)
       · cases hver
   refine ⟨?_, ?_, ?_⟩
   · intro kt ctxIss remBal psp refSt refund sresp? _ hcap href
-    change remBal + refund ≤ cfg.maxCredit at hcap
+    change refund ≤ cfg.maxCredit at hcap
     have hle : refund ≤ cfg.maxCredit := by omega
     supp_cases href [commitProveACT, hle, decide_true, Bool.not_true, Bool.false_eq_true]
     exact ⟨_, rfl⟩
   · intro kt ctxIss remBal psp refSt refund sresp _ hcap href
-    change remBal + refund ≤ cfg.maxCredit at hcap
+    change refund ≤ cfg.maxCredit at hcap
     have hle : refund ≤ cfg.maxCredit := by omega
     supp_cases href [commitProveACT, hle, decide_true, Bool.not_true, Bool.false_eq_true]
     rfl
   · intro kt ctxIss remBal psp refSt refund sresp hpend hcap href
-    change remBal + refund ≤ cfg.maxCredit at hcap
+    change refund ≤ cfg.maxCredit at hcap
     obtain ⟨hkp, htNext, hctx, rfl⟩ := unpack hpend
     have hle : refund ≤ cfg.maxCredit := by omega
     supp_cases href [commitProveACT, hle, decide_true, Bool.not_true, Bool.false_eq_true]
@@ -788,6 +794,12 @@ private example :
       ⟨1, 2, (), 3, true, ⟨1, true, 2⟩, (), 2, 3, ()⟩
     (commitProveACT cfgPF).Correct ∧
     (commitProveACT cfgPB).Correct ∧
+    (commitProveACT cfgPF).DebitFits 10 2 ∧
+    (commitProveACT cfgPF).RefundFits (10 - 2) 5 ∧
+    (commitProveACT cfgPF).finalizeSpend ⟨0, 8, (), true, ⟨0, true, 8⟩⟩ () true ⟨5, ()⟩ =
+      some ⟨0, 8, (), 5, false, ⟨0, true, 8⟩, ()⟩ ∧
+    (commitProveACT cfgPF).DebitFits (10 - 2 + 5) 3 ∧
+    ¬ (commitProveACT cfgPF).DebitFits (10 - 2 + 5) 2 ∧
     actValidInitCredit cfgPF 0 = true ∧
     actValidInitCredit cfgPB 0 = false ∧
     actValidInitCredit cfgPF 11 = false ∧
@@ -803,6 +815,10 @@ private example :
       (hSpendComplete true),
     commitProveACT_correct cfgPB (fun _ _ _ _ _ => rfl) (fun _ _ _ _ _ => rfl)
       (hSpendComplete false),
+    by change 2 ≤ 10 ∧ 2 ≤ 10 ∧ 10 - 2 ≤ 10; decide,
+    by change 5 ≤ 10; decide, rfl,
+    by change 3 ≤ 13 ∧ 3 ≤ 10 ∧ 13 - 3 ≤ 10; decide,
+    by change ¬ (2 ≤ 13 ∧ 2 ≤ 10 ∧ 13 - 2 ≤ 10); decide,
     rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end Cslib.Crypto.AnonymousToken.MintPresent

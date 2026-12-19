@@ -28,6 +28,8 @@ reductions to integer factoring, together with the semiprime unique-factorizatio
 
 ## Main definitions
 
+* `Cslib.Crypto.CompositeFactoringHard`: factoring hardness with composite support;
+  the first concrete reduction consumer is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.encModulusChallengeInput`: canonical encoding `(1^n, (N, y))` of a unary security
   parameter `n`, binary modulus `N`, and binary challenge element `y`.
 * `Cslib.Crypto.modulusFactoringGame`, `Cslib.Crypto.ModulusFactoringHard`: the integer factoring
@@ -88,6 +90,16 @@ def ModulusFactoringHard (modGen : ℕ → PMF ℕ) : Prop :=
     IsPPTOn (encProd encUnary encNat) (encProd encNat encNat)
       (fun input => A input.1 input.2) →
     Negligible (fun n => Game.succProbability (modulusFactoringGame modGen A n))
+
+/-- A distributional factoring assumption with an actual factorization at every supported
+modulus. This assumption is novel to this library and strengthens the standard
+`ModulusFactoringHard` interface. It agrees with that standard assumption on generators supported
+on composite moduli with nontrivial factors, including the usual growing semiprime and Blum
+generators, making it plausible wherever standard factoring hardness is plausible. The underlying
+predicate remains useful for transfers between laws. -/
+def CompositeFactoringHard (modGen : ℕ → PMF ℕ) : Prop :=
+  (∀ n, ∀ N ∈ (modGen n).support, ∃ a b : ℕ, 1 < a ∧ 1 < b ∧ a * b = N) ∧
+    ModulusFactoringHard modGen
 
 /-- Transfer `ModulusFactoringHard` along pointwise equality of modulus distributions. -/
 theorem ModulusFactoringHard.congr {modGen₁ modGen₂ : ℕ → PMF ℕ}

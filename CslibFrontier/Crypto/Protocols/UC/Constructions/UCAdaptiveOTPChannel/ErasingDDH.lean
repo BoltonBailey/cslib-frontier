@@ -816,13 +816,13 @@ private theorem mid_abort_eq_ddh (F : DecodablePrimeOrderGroupFamily) (d : ℕ �
     exact (closeEval_bind _ _).trans (PMF.bind_congr_on_support _ _ _ fun _ _ => closeEval_pure _)
   cases useRand with
   | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, PrimeOrderGroupFamily.ddhRealGame,
+    simp only [Bool.false_eq_true, ↓reduceIte, PrimeOrderGroupFamily.ddhRealGame_eq,
       Game.withSetup_pure, eval_ddhRealExperiment]
     refine PMF.bind_congr_on_support _ _ _ fun a _ => PMF.bind_congr_on_support _ _ _ fun b _ => ?_
     refine (PMF.bind_congr_on_support _ _ _ fun c _ => ?_).trans (PMF.bind_const _ _)
     exact (pre_not_early_eq_ddh F desc a b c false (Z κ z)).trans (hddh a b c).symm
   | true =>
-    simp only [↓reduceIte, PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup_pure,
+    simp only [↓reduceIte, PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup_pure,
       eval_ddhRandomExperiment]
     refine PMF.bind_congr_on_support _ _ _ fun a _ => PMF.bind_congr_on_support _ _ _ fun b _ =>
       PMF.bind_congr_on_support _ _ _ fun c _ => ?_
@@ -880,11 +880,11 @@ private theorem advantage_bhMid_false_true_sampled_le_ddh (F : DecodablePrimeOrd
           exact mid_abort_eq_ddh F d C₀ Z κ z hc0 u
       refine hmid.trans ?_
       cases u
-      · simp only [Bool.false_eq_true, ↓reduceIte, PrimeOrderGroupFamily.ddhRealGame,
+      · simp only [Bool.false_eq_true, ↓reduceIte, PrimeOrderGroupFamily.ddhRealGame_eq,
           Game.withSetup_pure, eval_ddhRealExperiment, bhDDHDistinguisherSampled,
           ProbComp.eval_bind]
         pmf_swap
-      · simp only [↓reduceIte, PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup_pure,
+      · simp only [↓reduceIte, PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup_pure,
           eval_ddhRandomExperiment, bhDDHDistinguisherSampled, ProbComp.eval_bind]
         pmf_swap
     rw [hrun false, hrun true, advantage_fst_eq_of_snd_true_eq htrue]
@@ -943,8 +943,8 @@ theorem advantage_bhReal_bhMid_true_le_ddh (F : DecodablePrimeOrderGroupFamily) 
       Game.advantage (F.ddhRealGame (fun n => PMF.pure (d n)) (bhDDHDistinguisher F C₀ Z z) κ)
         (F.ddhRandomGame (fun n => PMF.pure (d n)) (bhDDHDistinguisher F C₀ Z z) κ) := by
   have h := advantage_bhReal_bhMid_true_sampled_le_ddh F d C₀ Z (fun _ => pure z) κ
-  simpa only [ProbComp.eval_pure, PMF.pure_bind, PrimeOrderGroupFamily.ddhRealGame,
-    PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup_pure, eval_ddhRealExperiment,
+  simpa only [ProbComp.eval_pure, PMF.pure_bind, PrimeOrderGroupFamily.ddhRealGame_eq,
+    PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup_pure, eval_ddhRealExperiment,
     eval_ddhRandomExperiment, bhDDHDistinguisherSampled, ProbComp.eval_bind] using h
 
 end Cslib.Crypto.Protocols.UC

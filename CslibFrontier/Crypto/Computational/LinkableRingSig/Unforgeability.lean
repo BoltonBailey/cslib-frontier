@@ -3358,29 +3358,39 @@ private abbrev encLSAGForkStepInput (F : DecodablePrimeOrderGroupFamily) :
 
 private def lsagForkFresh {F : DecodablePrimeOrderGroupFamily}
     (p : LSAGForkStepInput F × List Bool) : List Bool × WordLSAGForkState :=
-  (p.2, ⟨⟨p.1.2.2.1.2, p.2, p.1.2.2.2.hashCount + 1⟩ :: p.1.2.2.2.table,
-    p.1.2.2.2.signedPairs, p.1.2.2.2.signedHonestKeys, p.1.2.2.2.simIdx,
-    p.1.2.2.2.hashCount + 1, p.1.2.2.2.used + 1⟩)
+  let payload := p.1.2.2.1.2
+  let state := p.1.2.2.2
+  let index := state.hashCount + 1
+  (p.2, { state with
+    table := ⟨payload, p.2, index⟩ :: state.table
+    hashCount := index
+    used := state.used + 1 })
 
 private def lsagForkSkip {F : DecodablePrimeOrderGroupFamily}
     (p : LSAGForkStepInput F × List Bool) : List Bool × WordLSAGForkState :=
-  (p.2, { p.1.2.2.2 with used := p.1.2.2.2.used + 1 })
+  let state := p.1.2.2.2
+  (p.2, { state with used := state.used + 1 })
 
 private def lsagForkSignDo (F : DecodablePrimeOrderGroupFamily)
     (p : LSAGForkStepInput F × WordLSAGSignBank) :
     List Bool × WordLSAGForkState :=
-  let req := decoderWordLSAGSignReq.decode p.1.2.2.1.2
+  let ctx := p.1.1
+  let payload := p.1.2.2.1.2
+  let state := p.1.2.2.2
+  let bank := p.2
+  let req := decoderWordLSAGSignReq.decode payload
   let pk := req.ring.getD req.signerIdx []
-  let keyImage := F.smul (p.1.1.desc, p.1.1.beta, pk)
-  let entries := F.lsagIdealEntries p.1.1.desc p.1.1.tagBase keyImage
-    req.ring req.msg p.2.sWords p.2.cWords
+  let keyImage := F.smul (ctx.desc, ctx.beta, pk)
+  let entries := F.lsagIdealEntries ctx.desc ctx.tagBase keyImage
+    req.ring req.msg bank.sWords bank.cWords
   let outSig : WordLSAGSig :=
-    ⟨keyImage, p.2.cWords.getD 0 [], p.2.sWords.take req.ring.length⟩
-  (encWordLSAGSig outSig,
-    ⟨lsagInsertForkTable entries p.1.2.2.2.table,
-      (req.ring, req.msg) :: p.1.2.2.2.signedPairs,
-      pk :: p.1.2.2.2.signedHonestKeys,
-      p.1.2.2.2.simIdx + 1, p.1.2.2.2.hashCount, p.1.2.2.2.used + 1⟩)
+    ⟨keyImage, bank.cWords.getD 0 [], bank.sWords.take req.ring.length⟩
+  (encWordLSAGSig outSig, { state with
+    table := lsagInsertForkTable entries state.table
+    signedPairs := (req.ring, req.msg) :: state.signedPairs
+    signedHonestKeys := pk :: state.signedHonestKeys
+    simIdx := state.simIdx + 1
+    used := state.used + 1 })
 
 private def lsagForkStepProj (F : DecodablePrimeOrderGroupFamily) (x : LSAGForkStepInput F) :
     List Bool × WordLSAGForkState :=
@@ -3465,10 +3475,10 @@ private theorem computableInPolyTime_lsagForkStep (F : DecodablePrimeOrderGroupF
       (encLSAGForkStepInput F) (encLSAGForkStepInput F) := by fun_prop
   have hfresh : ComputableInPolyTime (lsagForkFresh (F := F))
       (encProd (encLSAGForkStepInput F) encBits) (encProd encBits encWordLSAGForkState) := by
-    unfold lsagForkFresh; fun_prop
+    unfold lsagForkFresh; dsimp only; fun_prop
   have hskip : ComputableInPolyTime (lsagForkSkip (F := F))
       (encProd (encLSAGForkStepInput F) encBits) (encProd encBits encWordLSAGForkState) := by
-    unfold lsagForkSkip; fun_prop
+    unfold lsagForkSkip; dsimp only; fun_prop
   have hfind := ComputableInPolyTime.findWithInput
     (test := fun (x : LSAGForkStepInput F) (e : WordLSAGForkEntry) => e.point == x.2.2.1.2)
     (show ComputableInPolyTime (fun x : LSAGForkStepInput F => x.2.2.2.table)

@@ -686,7 +686,7 @@ private theorem ddhRandomGame_bbsDDHDistinguisher_eq (F : PrimeOrderGroupFamily)
           U.bind fun β => runCPAOnGame valid bit adversary pk n fun m => PMF.pure (encProd encBits
             encBits (F.encode (d n) (γ • F.generator (d n)),
               F.add (d n, m, F.encode (d n) (β • F.generator (d n)))))
-    · simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup_pure,
+    · simp only [PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup_pure,
         eval_ddhRandomExperiment, bbsDDHDistinguisher, pmf_norm, eval_runCPAOnReduction, U]
       pmf_swap
     · peel_binds α γ pk
@@ -739,7 +739,7 @@ private theorem advantage_bbsPre_ddhReal_le (F : PrimeOrderGroupFamily) (d : ℕ
       (bbsDDHDistinguisher F valid adversary bit) n =
       U.bind fun α => S.bind fun rkRaw => U.bind fun β => K α (α * rkRaw) rkRaw β := by
     trans U.bind fun α => U.bind fun β => S.bind fun rkRaw => K α (α * rkRaw) rkRaw β
-    · simp only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup_pure, eval_ddhRealExperiment,
+    · simp only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup_pure, eval_ddhRealExperiment,
         bbsDDHDistinguisher, bbsPreMkPk, pmf_norm, eval_runCPAOnReduction, F.smul_encode, K,
         bbsPreKernel, ZMod.val_natCast, ZMod.natCast_mod, U, S]
       peel_binds α β rkRaw
@@ -853,7 +853,8 @@ theorem isPPT_bbsSingleMsgDDHDistinguisher {F : PrimeOrderGroupFamily}
     (hm : ComputableInPolyTime (fun ⟨n, d⟩ => m n d) (encProd encUnary F.encDesc) encBits)
     (hD : IsPPTOn (encKeyedInput encBits) encBool (fun ⟨n, pk, ct⟩ => D n pk ct)) :
     (bbsSingleMsgDDHDistinguisher F m D).IsPPT := by
-  dsimp only [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT, bbsSingleMsgDDHDistinguisher]
+  dsimp only [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith, bbsSingleMsgDDHDistinguisher]
   have hD' : IsPPTOn (encProd encUnary (encProd encBits encBits)) encBool
       (fun x : ℕ × List Bool × List Bool => D x.1 x.2.1 x.2.2) := hD
   have hm' : ComputableInPolyTime (fun x : ℕ × F.Desc => m x.1 x.2)
@@ -889,7 +890,7 @@ private theorem ddhRandomGame_bbsSingleMsgDDHDistinguisher_eq (F : PrimeOrderGro
     (h₁ : ∀ d ∈ (setup n).support, m₁ n d ∈ Set.range (F.encode d)) :
     F.ddhRandomGame setup (bbsSingleMsgDDHDistinguisher F m₀ D) n =
       F.ddhRandomGame setup (bbsSingleMsgDDHDistinguisher F m₁ D) n := by
-  simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup]
+  simp only [PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup]
   refine PMF.bind_congr_on_support _ _ _ fun d hd => ?_
   obtain ⟨m₀Elem, hm₀⟩ := h₀ d hd
   obtain ⟨m₁Elem, hm₁⟩ := h₁ d hd
@@ -979,7 +980,7 @@ private theorem advantage_bbsSingleMsgWordGame_ddhRealGame_le (F : PrimeOrderGro
       (setup n).bind fun d =>
         (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
           (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β => K d α β := by
-    simp only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup, eval_ddhRealExperiment,
+    simp only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment,
       bbsSingleMsgDDHDistinguisher, K]
   rw [eval_bbsSingleMsgWordGame, hreal]
   game_trans [

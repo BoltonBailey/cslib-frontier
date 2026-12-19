@@ -44,7 +44,8 @@ module `G` with base point `g : G`:
   over a `PrimeOrderGroupFamily`, instantiating the raw element derivation with `sampleExp`
   exponent draws yields a `KeyExchange` protocol whose honest executions satisfy
   `KeyExchange.Correct` (`hmqvKeyExchangeProb_correct`) and whose `(transcript, σ)` view satisfies
-  `KeyExchange.EavSecure` relative to the uniform group element `hmqvIdealKey` under `DDH` when `H`
+  `KeyExchange.EavSecureForTarget` relative to the uniform group element `hmqvIdealKey` under
+  `DDH` when `H`
   is polynomial-time computable (`IsPolyTimeChallenge`).
 
 ## Scope
@@ -100,7 +101,7 @@ module `G` with base point `g : G`:
 * `Cslib.Crypto.Protocols.HMQV.isPPT_hmqvEavToDDH`: uniform strict PPT certificate for
   `hmqvEavToDDH`.
 * `Cslib.Crypto.Protocols.HMQV.advantage_eavGame_hmqvKeyExchangeProb_le`,
-  `Cslib.Crypto.Protocols.HMQV.hmqvKeyExchangeProb_eavSecure`: passive `DDH`-to-`EavSecure`
+  `Cslib.Crypto.Protocols.HMQV.hmqvKeyExchangeProb_eavSecure`: passive `DDH`-to-`EavSecureForTarget`
   advantage bound and security theorem.
 -/
 
@@ -357,7 +358,8 @@ theorem isPPT_hmqvEavToDDH (F : PrimeOrderGroupFamily) {Id : Type*}
   unfold Eavesdropper.IsPPT at hA
   have _ := (computableInPolyTime_hmqvDDHShift F H idA idB hHB hHA).comp'
     (g := fun ((ddh, a), b) => (⟨ddh, a, b⟩ : HMQVShiftIn F)) (by realize_ppt)
-  realize_ppt [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT, hmqvEavToDDH]
+  realize_ppt [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith, hmqvEavToDDH]
 
 /-- Ideal key distribution for passive HMQV: uniform group element in `F.Carrier`. -/
 @[expose] noncomputable def hmqvIdealKey (F : PrimeOrderGroupFamily)
@@ -487,14 +489,14 @@ theorem advantage_eavGame_hmqvKeyExchangeProb_le (F : PrimeOrderGroupFamily) {Id
             x • F.generator d, y • F.generator d⟩, z • F.generator d⟩)
   have hmidReal : hmqvHybridReal F H idA idB setup adversary n =
       F.ddhRealGame setup (hmqvEavToDDH F H idA idB adversary) n := by
-    simp only [hmqvHybridReal, PrimeOrderGroupFamily.ddhRealGame, Game.withSetup,
+    simp only [hmqvHybridReal, PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup,
       eval_ddhRealExperiment, hmqvEavToDDH, pmf_norm]
     peel_binds d
     pmf_swap with x y a b
     rw [initiatorKey_eq_sharedKey, sharedKey_eq_add_ddhShift]
   have hmidRand : hmqvHybridIdeal F setup adversary n =
       F.ddhRandomGame setup (hmqvEavToDDH F H idA idB adversary) n := by
-    simp only [hmqvHybridIdeal, PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup,
+    simp only [hmqvHybridIdeal, PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup,
       eval_ddhRandomExperiment, hmqvEavToDDH, pmf_norm]
     peel_binds d a b x y
     exact (F.uniform_smul_generator_add d
@@ -511,7 +513,7 @@ theorem hmqvKeyExchangeProb_eavSecure (F : PrimeOrderGroupFamily) {Id : Type*}
     (setup : ℕ → PMF F.Desc) (hDDH : F.DDH setup)
     (hHB : IsPolyTimeChallenge F (fun d P => H d P idB))
     (hHA : IsPolyTimeChallenge F (fun d P => H d P idA)) :
-    (hmqvKeyExchangeProb F H idA idB setup).EavSecure (encHMQVTranscript F) (encHMQVKey F)
+    (hmqvKeyExchangeProb F H idA idB setup).EavSecureForTarget (encHMQVTranscript F) (encHMQVKey F)
       fun _ => hmqvIdealKey F := by
   intro adversary hA
   have hddh := hDDH _ (isPPT_hmqvEavToDDH F H idA idB hHB hHA hA)

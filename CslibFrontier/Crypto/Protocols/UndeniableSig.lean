@@ -49,7 +49,10 @@ probability at most `1 / q` (`bind_decide_challenge_pmf_le`).
 
 **Disavowal.** Two exchanges disavow `z` when both answers differ from the expected values and
 the consistency check `a₂ • (d₁ - b₁ • pk) = a₁ • (d₂ - b₂ • pk)` holds (`Disavows`). For prime
-`q`, an honest signer disavows exactly the forgeries (`disavows_sign_iff`). A signer who wants to
+`q`, an honest signer disavows a forgery exactly when both `a₁` and `a₂` are nonzero
+(`disavows_sign_iff`). Each uniform coefficient fails with probability `1 / q`
+(`map_decide_sign_challenge_eq`), so independent coefficients give success `(1 - 1/q)²`.
+A signer who wants to
 disavow its own valid signature must deviate from the honest answers by nonzero `δ₁`, `δ₂` with
 `a₂ • δ₁ = a₁ • δ₂` (`disavows_iff_of_valid`), so for any message `μ • g` no randomized signer
 seeing both challenges falsely disavows a valid signature with probability above `1 / q`
@@ -256,7 +259,7 @@ theorem sign_challenge_eq_iff (g m z : G) (x a b : ZMod q) :
   rw [← sub_eq_zero, sign_challenge_sub, smul_eq_zero, sub_eq_zero]
   exact or_congr Iff.rfl eq_comm
 
-/-- An honest signer disavows exactly the forgeries: the disavowal protocol accepts its answers
+/-- The disavowal protocol accepts the honest signer’s answers
 iff both `a₁` and `a₂` are nonzero and `z` is not the honest signature. -/
 theorem disavows_sign_iff (g m z : G) (x a₁ b₁ a₂ b₂ : ZMod q) :
     Disavows (x • g) z a₁ b₁ a₂ b₂ (sign x (challenge g m a₁ b₁))

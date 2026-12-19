@@ -29,8 +29,8 @@ An ordinary `module` client of `CslibFrontier.Crypto.Computational.SchnorrNIZK.P
    bad-response rejection, and programmed-entry rejection over the order-`11` Schnorr group `d23`.
 4. **Certified asymptotic clients (`DiscreteLog.negligible_wordNIZKPokGame`)**: certifies an
    adaptive, input-reading, parameter-growing `IsOraclePPT` native prover `nativeProver` and
-   applies the discrete-log reduction over Schnorr groups and unconditionally parametrized Bertrand
-   primes in `primeFields`.
+   applies the discrete-log reduction over Schnorr groups and an abstract family. The separate
+   Bertrand-prime example refutes the hardness assumption.
 -/
 
 set_option linter.privateModule false
@@ -178,11 +178,23 @@ private theorem polynomiallyBounded_bertrandPrime :
   rw [Nat.size_eq_bits_len, pow_one]
   omega
 
-example (hDL : primeFields.DiscreteLog fun n => PMF.pure (bertrandPrime n)) :
+/-- The additive family meets the size and order conditions but exposes every exponent. -/
+example :
+    (PolynomiallyBounded fun n => (primeFields.encDesc (bertrandPrime n)).length) ∧
+    (∀ n, 2 ^ n ≤ primeFields.order (bertrandPrime n)) ∧
+    ¬ primeFields.DiscreteLog (fun n => PMF.pure (bertrandPrime n)) :=
+  ⟨polynomiallyBounded_bertrandPrime, two_pow_le_order_bertrandPrime,
+    PrimeFieldGroups.not_discreteLog _⟩
+
+/-- Reduction over an abstract family, independent of the insecure additive fixture. -/
+example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
+    (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
+    (horder : ∀ n, 2 ^ n ≤ G.order (desc n))
+    (hDL : G.DiscreteLog fun n => PMF.pure (desc n)) :
     Negligible fun n => Game.succProbability
-      (primeFields.wordNIZKPokGame n (bertrandPrime n) n (nativeProver n)) :=
-  hDL.negligible_wordNIZKPokGame polynomiallyBounded_bertrandPrime (by fun_prop)
-    two_pow_le_order_bertrandPrime negligible_one_div_two_pow
+      (G.wordNIZKPokGame n (desc n) n (nativeProver n)) :=
+  hDL.negligible_wordNIZKPokGame hsize (by fun_prop)
+    horder negligible_one_div_two_pow
     nativeProver isOraclePPT_nativeProver
 
 /-! ### 5. Concrete bounds, `< 1` regimes, finite-control transfers, and tightness -/
@@ -320,16 +332,19 @@ private theorem isOraclePPT_adaptiveExtProver :
 
 -- Finite-control `WithinDiscreteLogControl` asymptotic recovery for PoK and witness-gated
 -- real-prove extraction applied to the concrete provers `nativeProver` and `adaptiveExtProver`.
-example {ε_dl : ℕ → ControlTime.ControlProfile → ℝ≥0}
-    (hdlog : Game.SuccWithin (primeFields.discreteLogGame fun n => PMF.pure (bertrandPrime n))
-      primeFields.WithinDiscreteLogControl ε_dl)
+example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
+    (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
+    (horder : ∀ n, 2 ^ n ≤ G.order (desc n))
+    {ε_dl : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin (G.discreteLogGame fun n => PMF.pure (desc n))
+      G.WithinDiscreteLogControl ε_dl)
     (hneg : ∀ b : ControlTime.ControlProfile, PolynomiallyBounded b.profile →
       Negligible fun n => ε_dl n b) :
     Negligible fun n => Game.succProbability
-      (primeFields.wordNIZKPokGame n (bertrandPrime n) n (nativeProver n)) :=
-  primeFields.negligible_wordNIZKPokGame_of_controlWithin hdlog hneg
-    polynomiallyBounded_bertrandPrime (by fun_prop) two_pow_le_order_bertrandPrime
-    negligible_one_div_two_pow nativeProver isOraclePPT_nativeProver
+      (G.wordNIZKPokGame n (desc n) n (nativeProver n)) :=
+  G.negligible_wordNIZKPokGame_of_controlWithin hdlog hneg
+    hsize (by fun_prop) horder negligible_one_div_two_pow
+    nativeProver isOraclePPT_nativeProver
 
 example (description : ℕ → schnorrDecodableGroups.Desc)
     {ε_dl : ℕ → ControlTime.ControlProfile → ℝ≥0}

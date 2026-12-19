@@ -371,7 +371,7 @@ private theorem advantage_pvwOT_corruptReceiver_le (F : DecodablePrimeOrderGroup
       F.toPrimeOrderGroupFamily.ddhRealGame (fun n => PMF.pure (d n))
         (pvwDDHDistinguisher F {1} Z draw) κ := by
     simp only [exec_dummyAdversary, eval_exec_pvwOTProtocolIdeal_eq_fixedCRS, pvwRealCRS_eval,
-      PrimeOrderGroupFamily.ddhRealGame, Game.withSetup_pure, eval_ddhRealExperiment,
+      PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup_pure, eval_ddhRealExperiment,
       pvwDDHDistinguisher, h1, ↓reduceIte, ProbComp.eval_bind, PMF.bind_bind, PMF.pure_bind,
       crsOfExponents]
     rw [PMF.bind_comm]; exact congrArg _ (funext fun _ => PMF.bind_comm _ _ _)
@@ -380,7 +380,8 @@ private theorem advantage_pvwOT_corruptReceiver_le (F : DecodablePrimeOrderGroup
       uQ.bind fun α => uQ.bind fun y => uQ.bind fun z => (draw κ).eval.bind fun w =>
         ((pvwFixedCRSMachine F desc
           (crsOfExponents F.toPrimeOrderGroupFamily desc α y z) {1}).run (Z κ w)).eval := by
-    simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup_pure, eval_ddhRandomExperiment,
+    simp only [PrimeOrderGroupFamily.ddhRandomGame_eq,
+      Game.withSetup_pure, eval_ddhRandomExperiment,
       pvwDDHDistinguisher, h1, ↓reduceIte, ProbComp.eval_bind, crsOfExponents, uQ, desc]
   have hideal : ((draw κ).eval.bind fun w =>
         (exec (fot Bool).toProtocol (pvwOTSimIdeal F d) {1} Z κ w).eval) =
@@ -1118,7 +1119,7 @@ private theorem advantage_pvwOT_bothHonest_le (F : DecodablePrimeOrderGroupFamil
     simp only [exec_dummyAdversary, eval_exec_pvwOTProtocolIdeal_eq_fixedCRS, pvwRealCRS_eval,
       PMF.bind_bind, PMF.pure_bind]
     simp_rw [bhReal_pt]
-    simp only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup_pure, eval_ddhRealExperiment,
+    simp only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup_pure, eval_ddhRealExperiment,
       pvwDDHDistinguisher, Finset.notMem_empty, ↓reduceIte, ProbComp.eval_bind,
       bind_eval_pvwUnifExp, F.smul_encode, ZMod.natCast_zmod_val, smul_smul, crsOfExponents,
       Fp]
@@ -1134,7 +1135,8 @@ private theorem advantage_pvwOT_bothHonest_le (F : DecodablePrimeOrderGroupFamil
           ((pvwBothHonestMachine Fp (d κ) (crsOfExponents Fp (d κ) α y (α * y))
             { a := F.encode (d κ) (w₁ • F.generator (d κ)),
               b := F.encode (d κ) (w₂ • F.generator (d κ)) } false).run (Z κ w)).eval := by
-    simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup_pure, eval_ddhRandomExperiment,
+    simp only [PrimeOrderGroupFamily.ddhRandomGame_eq,
+      Game.withSetup_pure, eval_ddhRandomExperiment,
       pvwDDHDistinguisher, Finset.notMem_empty, ↓reduceIte, ProbComp.eval_bind,
       bind_eval_pvwUnifExp, F.smul_encode, ZMod.natCast_zmod_val, smul_smul, crsOfExponents,
       mul_comm, Fp, uQ]
@@ -1453,7 +1455,7 @@ private theorem closeTo_ddhReal_pvwDDHDistinguisherSampled (F : DecodablePrimeOr
       (F.toPrimeOrderGroupFamily.ddhRealGame (fun n => PMF.pure (d n))
         (pvwDDHDistinguisher F C Z draw) κ)
       (((if (1 : Fin 2) ∈ C then (4 : ℝ≥0) else 5) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
-  simp only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup_pure, eval_ddhRealExperiment]
+  simp only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup_pure, eval_ddhRealExperiment]
   peel_binds
   exact closeTo_pvwDDHDistinguisherSampled_pt F d h0 Z draw κ _ _ _
 
@@ -1466,7 +1468,7 @@ private theorem closeTo_ddhRandom_pvwDDHDistinguisherSampled (F : DecodablePrime
       (F.toPrimeOrderGroupFamily.ddhRandomGame (fun n => PMF.pure (d n))
         (pvwDDHDistinguisher F C Z draw) κ)
       (((if (1 : Fin 2) ∈ C then (4 : ℝ≥0) else 5) / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
-  simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup_pure, eval_ddhRandomExperiment]
+  simp only [PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup_pure, eval_ddhRandomExperiment]
   peel_binds
   exact closeTo_pvwDDHDistinguisherSampled_pt F d h0 Z draw κ _ _ _
 

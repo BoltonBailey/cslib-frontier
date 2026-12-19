@@ -334,7 +334,8 @@ end
 
 Concrete nonvacuity check for `CslibFrontier.Crypto.Computational.Pairing.SOK`:
 
-* **Fixed-group `EavSecure` nonvacuity:** derives `not_sokKeyExchange_eavSecure_const` by reusing
+* **Fixed-group `EavSecureForTarget` nonvacuity:** derives
+  `not_sokKeyExchange_eavSecure_const` by reusing
   `CslibFrontierTests.Crypto.BLSSignature.not_decisionBDH_const` through the PPT inverse of
   `sokEavToDBDH`.
 -/
@@ -351,7 +352,7 @@ open scoped KeyExchange in
 /-- On a constant group `d`, passive security of `sokKeyExchange` fails by reduction from
 `BLSSignature.not_decisionBDH_const` through the PPT inverse of `sokEavToDBDH`. -/
 theorem not_sokKeyExchange_eavSecure_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
-    ¬ (P.sokKeyExchange fun _ => PMF.pure d).EavSecure
+    ¬ (P.sokKeyExchange fun _ => PMF.pure d).EavSecureForTarget
         P.encSOKTranscript P.encSOKKey fun _ => P.sokIdealKey := by
   intro hsec
   refine BLSSignature.not_decisionBDH_const P d fun D hD => ?_
@@ -373,7 +374,7 @@ example (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
       (WithinDBDHControl P) εDBDH)
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile →
       Negligible fun n => εDBDH n B) :
-    (P.sokKeyExchangeProb setup).EavSecure P.encSOKTranscript P.encSOKKey
+    (P.sokKeyExchangeProb setup).EavSecureForTarget P.encSOKTranscript P.encSOKKey
       fun _ => P.sokIdealKey := by
   obtain ⟨kGlue, sGlue, c, d, -, -, htr⟩ := P.sokKeyExchangeProb_controlWithin_of_dbdh
   refine eavSecure_of_withinSOKEavControl (htr hDBDH) fun B hB => ?_

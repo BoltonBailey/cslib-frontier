@@ -459,15 +459,6 @@ theorem realHybridExec_eq {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m sp
           (A.onAbort1 st1).map fun a => ⟨fun _ _ => none, a⟩ := by
   rfl
 
-/-- Packaging `realHybridExec` directly as an `MPC.Malicious.RealModel.{0, 1}`. -/
-@[expose] noncomputable def idealHybridRealModel {m : ℕ} {spec : MultiOracleSpec}
-    {sc : Schedule m spec} {In Coins Out : Fin m → Type}
-    (proto : Protocol m spec sc In Coins Out) (W : MultiOracleWorld spec) :
-    RealModel.{0, 1} (Fin m) In Out where
-  Adv C := Σ AdvOut : Type, ActiveAdversary proto C AdvOut
-  AdvOut a := a.1
-  exec a x := realHybridExec proto W _ a.2 x
-
 /-- Real execution of the flawed `(F_Com, F_ZK^Ω)`-hybrid variant omitting `F_CT`. -/
 noncomputable def realHybridExecNoCT {m : ℕ} {spec : MultiOracleSpec} {sc : Schedule m spec}
     {In Coins Out : Fin m → Type} (proto : Protocol m spec sc In Coins Out)
@@ -570,6 +561,16 @@ noncomputable def honestAdversary {m : ℕ} {spec : MultiOracleSpec} {sc : Sched
   phase2CoinToss xC rC := PMF.pure (fun _ => true, fun i => (xC i, rC i, (xC i, rC i)))
   onAbort2 _ := PMF.pure ()
   phase3 := honestRoundStrategy proto.steps C
+
+/-- Packaging `realHybridExec` directly as an `MPC.Malicious.RealModel.{0, 1}`. -/
+@[expose] noncomputable def idealHybridRealModel {m : ℕ} {spec : MultiOracleSpec}
+    {sc : Schedule m spec} {In Coins Out : Fin m → Type}
+    (proto : Protocol m spec sc In Coins Out) (W : MultiOracleWorld spec) :
+    RealModel.{0, 1} (Fin m) In Out where
+  Adv C := Σ AdvOut : Type, ActiveAdversary proto C AdvOut
+  baseline C := ⟨Unit, honestAdversary proto C⟩
+  AdvOut a := a.1
+  exec a x := realHybridExec proto W _ a.2 x
 
 private theorem resolveGuard_honest {m : ℕ} {In Coins : Fin m → Type} (i : Fin m)
     {StateI Val : Type} (p : Prop) [Decidable p]

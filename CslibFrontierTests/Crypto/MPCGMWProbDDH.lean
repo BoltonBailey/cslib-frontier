@@ -44,6 +44,7 @@ AND circuit over any `PrimeOrderGroupFamily` `F`:
 set_option linter.privateModule false
 
 open Cslib Cslib.Crypto Cslib.Probability Cslib.Circuits Cslib.Crypto.Protocols.MPC
+open Cslib.Crypto.Protocols.MPC.Composition
 open Turing.MultiTapeTM
 open scoped NNReal
 
@@ -297,16 +298,44 @@ open CslibFrontierTests.Crypto
 /-- Concrete `OTBridge` `0`-error privacy across `gmwOT12`, `gmwOT12Randomized`, `gmwGroupOT`,
 and `gmwGroupOTRandomized` on `twoPartyAndCircuit` / `twoPartyMaskCircuit` over `ZMod 5`. -/
 example (x : ℕ → (i : Fin 2) → BitString 1) : True := by
-  have _ : Game.IndistinguishableWithin _ _ (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+  have _ : Game.IndistinguishableWithin
+      (composeOuterIdealGame
+        (fun _ => Functionality.ofDeterministic (circuitFunctionality 2 1 1 twoPartyAndCircuit))
+        (fun _ => ({0} : Finset (Fin 2)))
+        (fun _ => gmwOT12Sim 2 1 1 twoPartyAndCircuit ({0} : Finset (Fin 2))) x)
+      (composeOuterRealGame (fun _ => gmwOT12Protocol 2 1 1 twoPartyAndCircuit)
+        (fun _ => otWorld Bool) (fun _ => ({0} : Finset (Fin 2))) x)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
     gmwOT12_indistinguishableWithin 2 1 1 twoPartyAndCircuit ({0} : Finset (Fin 2)) x
       (fun _ (_ : Unit) _ => True)
-  have _ : Game.IndistinguishableWithin _ _ (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+  have _ : Game.IndistinguishableWithin
+      (composeOuterIdealGame (fun _ => randomizedCircuitFunctionality 2 1 1 1 twoPartyMaskCircuit)
+        (fun _ => ({0} : Finset (Fin 2)))
+        (fun _ => gmwOT12RandomizedSim 2 1 1 1 twoPartyMaskCircuit ({0} : Finset (Fin 2))) x)
+      (composeOuterRealGame (fun _ => gmwOT12RandomizedProtocol 2 1 1 1 twoPartyMaskCircuit)
+        (fun _ => otWorld Bool) (fun _ => ({0} : Finset (Fin 2))) x)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
     gmwOT12Randomized_indistinguishableWithin 2 1 1 1 twoPartyMaskCircuit
       (I := ({0} : Finset (Fin 2))) (by decide) x (fun _ (_ : Unit) _ => True)
-  have _ : Game.IndistinguishableWithin _ _ (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+  have _ : Game.IndistinguishableWithin
+      (composeOuterIdealGame
+        (fun _ => Functionality.ofDeterministic (circuitFunctionality 2 1 1 twoPartyAndCircuit))
+        (fun _ => ({0} : Finset (Fin 2)))
+        (fun _ => gmwGroupOTSim (1 : ZMod 5) 2 1 1 twoPartyAndCircuit ({0} : Finset (Fin 2))) x)
+      (composeOuterRealGame (fun _ => gmwGroupOTProtocol (1 : ZMod 5) 2 1 1 twoPartyAndCircuit)
+        (fun _ => otWorld (ZMod 5)) (fun _ => ({0} : Finset (Fin 2))) x)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
     gmwGroupOT_indistinguishableWithin (g := (1 : ZMod 5)) (by decide) 2 1 1 twoPartyAndCircuit
       ({0} : Finset (Fin 2)) x (fun _ (_ : Unit) _ => True)
-  have _ : Game.IndistinguishableWithin _ _ (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+  have _ : Game.IndistinguishableWithin
+      (composeOuterIdealGame (fun _ => randomizedCircuitFunctionality 2 1 1 1 twoPartyMaskCircuit)
+        (fun _ => ({0} : Finset (Fin 2)))
+        (fun _ => gmwGroupOTRandomizedSim (1 : ZMod 5) 2 1 1 1
+          twoPartyMaskCircuit ({0} : Finset (Fin 2))) x)
+      (composeOuterRealGame (fun _ => gmwGroupOTRandomizedProtocol (1 : ZMod 5) 2 1 1 1
+          twoPartyMaskCircuit)
+        (fun _ => otWorld (ZMod 5)) (fun _ => ({0} : Finset (Fin 2))) x)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
     gmwGroupOTRandomized_indistinguishableWithin (g := (1 : ZMod 5)) (by decide) 2 1 1 1
       twoPartyMaskCircuit (I := ({0} : Finset (Fin 2))) (by decide) x (fun _ (_ : Unit) _ => True)
   trivial
@@ -334,10 +363,25 @@ example
 
 /-- Concrete `FixedDDH` `0`-error privacy when `receiverOracleRounds = ∅` (`I = {0}`). -/
 example (x : ℕ → (i : Fin 2) → BitString 1) : True := by
-  have _ : Game.IndistinguishableWithin _ _ (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+  have _ : Game.IndistinguishableWithin
+      (composeOuterIdealGame
+        (fun _ => Functionality.ofDeterministic (circuitFunctionality 2 1 1 twoPartyAndCircuit))
+        (fun _ => ({0} : Finset (Fin 2)))
+        (fun _ => gmwDDHOTSim (1 : ZMod 5) 5 2 1 1 twoPartyAndCircuit ({0} : Finset (Fin 2))) x)
+      (composeOuterRealGame (fun _ => gmwDDHOTProtocol (1 : ZMod 5) 5 2 1 1 twoPartyAndCircuit)
+        (fun _ => noOracleWorld) (fun _ => ({0} : Finset (Fin 2))) x)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
     gmwDDHOT_emptyReceiver_indistinguishableWithin (g := (1 : ZMod 5)) (by decide) 5 2 1 1
       twoPartyAndCircuit ({0} : Finset (Fin 2)) (by decide) x (fun _ (_ : Unit) _ => True)
-  have _ : Game.IndistinguishableWithin _ _ (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+  have _ : Game.IndistinguishableWithin
+      (composeOuterIdealGame (fun _ => randomizedCircuitFunctionality 2 1 1 1 twoPartyMaskCircuit)
+        (fun _ => ({0} : Finset (Fin 2)))
+        (fun _ => gmwDDHOTRandomizedSim (1 : ZMod 5) 5 2 1 1 1
+          twoPartyMaskCircuit ({0} : Finset (Fin 2))) x)
+      (composeOuterRealGame (fun _ => gmwDDHOTRandomizedProtocol (1 : ZMod 5) 5 2 1 1 1
+          twoPartyMaskCircuit)
+        (fun _ => noOracleWorld) (fun _ => ({0} : Finset (Fin 2))) x)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
     gmwDDHOTRandomized_emptyReceiver_indistinguishableWithin (g := (1 : ZMod 5)) (by decide) 5
       2 1 1 1 twoPartyMaskCircuit (I := ({0} : Finset (Fin 2))) (by decide) (by decide) x
       (fun _ (_ : Unit) _ => True)
@@ -346,13 +390,26 @@ example (x : ℕ → (i : Fin 2) → BitString 1) : True := by
 /-- Concrete `RabinOT` statistical privacy bounds on `twoPartyAndCircuit` and
 `twoPartyMaskCircuit`. -/
 example (x : ℕ → (i : Fin 2) → BitString 1) : True := by
-  have _ : Game.IndistinguishableWithin _ _ (fun _ (_ : Unit) _ => True)
+  have _ : Game.IndistinguishableWithin
+      (composeOuterIdealGame
+        (fun _ => Functionality.ofDeterministic (circuitFunctionality 2 1 1 twoPartyAndCircuit))
+        (fun _ => ({0} : Finset (Fin 2)))
+        (fun k => gmwRabinOTSim 2 1 1 k twoPartyAndCircuit ({0} : Finset (Fin 2))) x)
+      (composeOuterRealGame (fun k => gmwRabinOTProtocol 2 1 1 k twoPartyAndCircuit)
+        (fun _ => rabinOTWorld) (fun _ => ({0} : Finset (Fin 2))) x)
+      (fun _ (_ : Unit) _ => True)
       (fun k _ =>
         ((gmwOT12Schedule 2 1 1 twoPartyAndCircuit).oracleRounds : ℝ≥0) *
           Real.toNNReal (2 * Real.exp (-(k : ℝ) / 6))) :=
     gmwRabinOT_indistinguishableWithin 2 1 1 twoPartyAndCircuit ({0} : Finset (Fin 2)) x
       (fun _ (_ : Unit) _ => True)
-  have _ : Game.IndistinguishableWithin _ _ (fun _ (_ : Unit) _ => True)
+  have _ : Game.IndistinguishableWithin
+      (composeOuterIdealGame (fun _ => randomizedCircuitFunctionality 2 1 1 1 twoPartyMaskCircuit)
+        (fun _ => ({0} : Finset (Fin 2)))
+        (fun k => gmwRabinOTRandomizedSim 2 1 1 1 k twoPartyMaskCircuit ({0} : Finset (Fin 2))) x)
+      (composeOuterRealGame (fun k => gmwRabinOTRandomizedProtocol 2 1 1 1 k twoPartyMaskCircuit)
+        (fun _ => rabinOTWorld) (fun _ => ({0} : Finset (Fin 2))) x)
+      (fun _ (_ : Unit) _ => True)
       (fun k _ =>
         ((gmwOT12Schedule 2 (1 + 1) 1
           (twoPartyMaskCircuit.comp (xorPreludeCircuit 2 1 1))).oracleRounds : ℝ≥0) *
@@ -405,13 +462,25 @@ example {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
   have _ :=
     @gmwDDHOTProbRandomized_negligible_of_controlWithin F setup εDDH hDDH hneg 2 1 1 1 _
       twoPartyMaskCircuit ({0} : Finset (Fin 2)) (by decide) x hx
-  have _ : Game.IndistinguishableWithin _ _ (fun _ (_ : Unit) _ => True)
+  have _ : Game.IndistinguishableWithin
+      (gmwSetupIdealGame setup ({0} : Finset (Fin 2))
+        (fun n d => gmwDDHOTProbSim F n d 2 1 1 twoPartyAndCircuit ({0} : Finset (Fin 2)))
+        (fun _ => Functionality.ofDeterministic (circuitFunctionality 2 1 1 twoPartyAndCircuit)) x)
+      (gmwSetupRealGame setup (fun n d => gmwDDHOTProbProtocol F n d 2 1 1 twoPartyAndCircuit)
+        (fun _ => noOracleWorld) ({0} : Finset (Fin 2)) x)
+      (fun _ (_ : Unit) _ => True)
       (fun nSec _ =>
         ((senderOracleRounds ({0} : Finset (Fin 2))
           (gmwOT12Schedule 2 1 1 twoPartyAndCircuit)).card : ℝ≥0) * (2 / 2 ^ nSec)) :=
     gmwDDHOTProb_sender_indistinguishableWithin F setup 2 1 1 twoPartyAndCircuit
       ({0} : Finset (Fin 2)) (by decide) x (fun _ (_ : Unit) _ => True)
-  have _ : Game.IndistinguishableWithin _ _ (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+  have _ : Game.IndistinguishableWithin
+      (gmwSetupIdealGame setup ∅
+        (fun n d => gmwDDHOTProbSim F n d 2 1 1 twoPartyAndCircuit ∅)
+        (fun _ => Functionality.ofDeterministic (circuitFunctionality 2 1 1 twoPartyAndCircuit)) x)
+      (gmwSetupRealGame setup (fun n d => gmwDDHOTProbProtocol F n d 2 1 1 twoPartyAndCircuit)
+        (fun _ => noOracleWorld) ∅ x)
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
     gmwDDHOTProb_empty_indistinguishableWithin F setup 2 1 1 twoPartyAndCircuit x
       (fun _ (_ : Unit) _ => True)
   trivial

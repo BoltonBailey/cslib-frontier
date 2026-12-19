@@ -214,6 +214,7 @@ unless imposed via `Admissible`. -/
       ((n : ℕ) → AccessSignatureAdversary (Party n) (PK n) (SK n) (M n) (PSig n) (Sig n)) →
         Prop) :
     Prop :=
+  (∃ A, Admissible A) ∧
   Game.Indistinguishable (fun A n => ProbComp.eval ((S n).experiment (A n)))
     (fun _ _ => PMF.pure false) Admissible
 
@@ -549,7 +550,7 @@ theorem lsssScheme_not_secure (A : AccessStructure Party)
     (hadm : Admissible fun _ => combineForger P H s w m₀) :
     ¬ AccessSignatureScheme.Secure (fun _ => lsssScheme PG d A P W H) Admissible := by
   intro hsec
-  have hneg := hsec _ hadm
+  have hneg := hsec.2 _ hadm
   simp only [Game.advantage_pure_false, succProbability_combineForger A P W H w m₀ hw hs] at hneg
   exact not_negligible_const one_ne_zero hneg
 

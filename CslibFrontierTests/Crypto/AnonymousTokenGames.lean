@@ -190,14 +190,30 @@ private theorem omufAccept_rejects_duplicate_nullifiers :
         redemptions := [⟨(1, 0, 0, 1, 0), 1⟩, ⟨(1, 0, 0, 2, 0), 2⟩] } = false := by
   decide
 
-/-- Boundary check: `maxShows = 0` and empty Anchor Sets are rejected. -/
+/-- Deliberately permissive request and verifier, isolating the game's own guards. -/
+private def permissiveScheme : Scheme toyTypes :=
+  { toyScheme with
+    redeemReq := fun _ _ _ => pure (some (1, 0, 0, 1, 0))
+    verifyRedeem := fun _ _ => some (1, 0, 0, 0) }
+
+/-- Two distinct legal show indices collide if the verifier returns a constant nullifier. -/
+private theorem showPairFailure_boundary :
+    let params : RedeemParams toyTypes := ⟨[1], 0, 0, 1, 2⟩
+    ProbComp.eval (permissiveScheme.showPairFailure (1, 0) params params 0 1) = PMF.pure true ∧
+    ProbComp.eval (toyScheme.showPairFailure (1, 0) params params 0 1) = PMF.pure false := by
+  simp [Scheme.showPairFailure, permissiveScheme, toyScheme, validAnchorSet]
+
+/-- Boundary check with a positive control differing from either rejected input in one field. -/
 private theorem omufAccept_rejects_zero_maxShows_and_empty_anchors :
-    omufAccept toyScheme (fun _ : Fin 1 => (1 : ℕ)) ⟨[]⟩
+    omufAccept permissiveScheme (fun _ : Fin 1 => (1 : ℕ)) ⟨[]⟩
         { anchors := [1], ctxIss := 0, ctxRed := 0, maxShows := 0,
           redemptions := [⟨(1, 0, 0, 1, 0), 1⟩] } = false ∧
-      omufAccept toyScheme (fun _ : Fin 1 => (1 : ℕ)) ⟨[]⟩
+      omufAccept permissiveScheme (fun _ : Fin 1 => (1 : ℕ)) ⟨[]⟩
         { anchors := [], ctxIss := 0, ctxRed := 0, maxShows := 1,
-          redemptions := [⟨(1, 0, 0, 1, 0), 1⟩] } = false := by
+          redemptions := [⟨(1, 0, 0, 1, 0), 1⟩] } = false ∧
+      omufAccept permissiveScheme (fun _ : Fin 1 => (1 : ℕ)) ⟨[]⟩
+        { anchors := [1], ctxIss := 0, ctxRed := 0, maxShows := 1,
+          redemptions := [⟨(1, 0, 0, 1, 0), 1⟩] } = true := by
   decide
 
 /-! ### 3. `IHAT-ChalBind` satisfiability and Anchor-Set permutation invariance -/
@@ -274,14 +290,19 @@ private theorem setCanonScheme_accepts_dup_anchors :
 
 /-- Regression witness: `chalBindOracle`'s `.clientRedeem` rejects duplicate anchors `[1, 1]`
 and empty anchors `[]` by returning `none` with state unchanged (not adding to `honestNullifiers`
-or `logged`), even on the set-canonicalizing `setCanonScheme`. -/
+or `logged`). The empty and singleton cases use the same permissive request algorithm. -/
 private theorem chalBindOracle_rejects_dup_and_empty_anchors :
     let st : ChalBindState toyTypes := ⟨[⟨1, 0, (1, 0)⟩], [], []⟩
     ProbComp.eval ((chalBindOracle setCanonScheme (fun _ : Fin 1 => ⟨1, 1⟩)
         (.clientRedeem 0 [1, 1] 0 1 0 1)).run st) = PMF.pure (none, st) ∧
-      ProbComp.eval ((chalBindOracle setCanonScheme (fun _ : Fin 1 => ⟨1, 1⟩)
-        (.clientRedeem 0 [] 0 1 0 1)).run st) = PMF.pure (none, st) := by
-  simp [chalBindOracle, validAnchorSet]
+      ProbComp.eval ((chalBindOracle permissiveScheme (fun _ : Fin 1 => ⟨1, 1⟩)
+        (.clientRedeem 0 [] 0 1 0 1)).run st) = PMF.pure (none, st) ∧
+      ProbComp.eval ((chalBindOracle permissiveScheme (fun _ : Fin 1 => ⟨1, 1⟩)
+        (.clientRedeem 0 [1] 0 1 0 1)).run st) =
+        PMF.pure (some (1, 0, 0, 1, 0), { st with
+          honestNullifiers := [(1, 0, 0, 0)]
+          logged := [⟨(1, 0, 0, 0), ⟨[1], 0, 0, 1, 1⟩⟩] }) := by
+  simp [chalBindOracle, validAnchorSet, permissiveScheme]
 
 /-- Replay adversary attempting to trigger `.clientRedeem` with duplicate anchors `[pk0, pk0]`
 and then win `chalBindAccept` under deduplicated `[pk0]`. -/
@@ -543,13 +564,13 @@ private theorem toyActScheme_reachable_balance {kt ctxIss bal tok}
     subst hfin
     rfl
   | of_spend_refund _ hd_pos hd_le hcap hsreq _ href hfin ih =>
-    simp only [toyActScheme, ih, hd_pos, hd_le, and_self, ↓reduceIte,
+    simp only [toyActScheme, ih, hd_pos, hd_le.1, and_self, ↓reduceIte,
       ProbComp.eval_pure, PMF.mem_support_pure_iff, Option.some.injEq, Prod.mk.injEq] at hsreq
     rcases hsreq with ⟨rfl, _⟩
     simp only [toyActScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff,
       Option.some.injEq] at href
     subst href
-    simp only [toyActScheme] at hcap hfin
+    simp only [Scheme.RefundFits, toyActScheme, Bool.false_eq_true, ↓reduceIte] at hcap hfin
     simp only [hcap, ↓reduceIte, Option.some.injEq] at hfin
     subst hfin
     rfl
@@ -560,7 +581,7 @@ private theorem toyActScheme_reachablePending_eq {kt ctxIss remBal psp refSt}
   cases hpend with
   | intro htok hd_pos hd_le hsreq _ =>
     have hbal := toyActScheme_reachable_balance htok
-    simp only [toyActScheme, hbal, hd_pos, hd_le, and_self, ↓reduceIte,
+    simp only [toyActScheme, hbal, hd_pos, hd_le.1, and_self, ↓reduceIte,
       ProbComp.eval_pure, PMF.mem_support_pure_iff, Option.some.injEq, Prod.mk.injEq] at hsreq
     exact hsreq.1
 
@@ -591,12 +612,12 @@ private theorem toyActScheme_issueCorrect : toyActScheme.IssueCorrect where
 private theorem toyActScheme_spendCorrect : toyActScheme.SpendCorrect where
   spendReq_isSome htok hd_pos hd_le hsreq := by
     have hbal := toyActScheme_reachable_balance htok
-    simp only [toyActScheme, hbal, hd_pos, hd_le, and_self, ↓reduceIte,
+    simp only [toyActScheme, hbal, hd_pos, hd_le.1, and_self, ↓reduceIte,
       ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsreq
     exact ⟨_, _, hsreq⟩
   verifySpend_eq {kt ctxIss bal tok chal debit psp sreq} htok hd_pos hd_le hsreq := by
     have hbal := toyActScheme_reachable_balance htok
-    simp only [toyActScheme, hbal, hd_pos, hd_le, and_self, ↓reduceIte,
+    simp only [toyActScheme, hbal, hd_pos, hd_le.1, and_self, ↓reduceIte,
       ProbComp.eval_pure, PMF.mem_support_pure_iff, Option.some.injEq, Prod.mk.injEq] at hsreq
     rcases hsreq with ⟨_, rfl⟩
     exact ⟨⟨tok.2, debit, debit⟩, by simp [toyActScheme, hd_pos], rfl⟩
@@ -616,7 +637,7 @@ private theorem toyActScheme_refundCorrect : toyActScheme.RefundCorrect where
     simp only [toyActScheme, ProbComp.eval_pure, PMF.mem_support_pure_iff,
       Option.some.injEq] at hsresp
     subst hsresp
-    simp only [toyActScheme] at hcap
+    simp only [Scheme.RefundFits, toyActScheme, Bool.false_eq_true, ↓reduceIte] at hcap
     exact ⟨(psp + sresp, psp + sresp + 100), by simp [toyActScheme, hcap], rfl⟩
 
 private theorem toyActScheme_correct : toyActScheme.Correct :=
@@ -632,15 +653,25 @@ private theorem toyActScheme_twoRound_balance :
       (by simp [toyActScheme]) (by simp [toyActScheme]) (by simp [toyActScheme])
   have h1 : toyActScheme.ReachableToken ⟨1, 1, 1⟩ 0 (10 - 4 + 2) (8, 108) :=
     Scheme.ReachableToken.of_spend_refund (S := toyActScheme) (chal := 1) (psp := 6)
-      (sreq := (10, 4, 1, 10)) (vs := ⟨10, 4, 4⟩) (sresp := 2) h0 (by omega) (by omega) (by decide)
+      (sreq := (10, 4, 1, 10)) (vs := ⟨10, 4, 4⟩) (sresp := 2) h0 (by omega) (by decide) (by decide)
       (by simp [toyActScheme]) (by simp [toyActScheme])
       (by simp [toyActScheme]) (by simp [toyActScheme])
   have h2 : toyActScheme.ReachableToken ⟨1, 1, 1⟩ 0 (8 - 3 + 1) (6, 106) :=
     Scheme.ReachableToken.of_spend_refund (S := toyActScheme) (chal := 2) (psp := 5)
-      (sreq := (108, 3, 2, 8)) (vs := ⟨108, 3, 3⟩) (sresp := 1) h1 (by omega) (by omega) (by decide)
+      (sreq := (108, 3, 2, 8)) (vs := ⟨108, 3, 3⟩) (sresp := 1) h1
+      (by omega) (by decide) (by decide)
       (by simp [toyActScheme]) (by simp [toyActScheme])
       (by simp [toyActScheme]) (by simp [toyActScheme])
   exact toyActScheme_correct.balance_eq_of_reachable h2
+
+/-- Two honest issuances collide at equal balances. Refreshing the first token also checks
+that the updated nullifier is used. -/
+private theorem honest_clients_replay_boundary :
+    ProbComp.eval (toyActScheme.clientsFail ⟨1, 1, 1⟩
+      [⟨0, 10, [(1, 4, 2), (2, 3, 1)]⟩] []) = PMF.pure false ∧
+    ProbComp.eval (toyActScheme.clientsFail ⟨1, 1, 1⟩
+      [⟨0, 10, [(1, 4, 2)]⟩, ⟨0, 10, [(2, 3, 1)]⟩] []) = PMF.pure true := by
+  simp [Scheme.clientsFail, Scheme.runRounds, toyActScheme]
 
 /-! ### 6. `ACT-CONS`: forger satisfiability, double-spend rejection, and one-shot refunds -/
 
@@ -672,6 +703,34 @@ private theorem not_creditConserving_toyActScheme :
     ((hsec (fun _ => toyConsForger) trivial).congr fun _ => ?_)
   simpa [Game.advantage_pure_false, Experiment.succProbability] using
     succProbability_toyConsForger
+
+/-- An accepted spend records one nullifier and one handle. Replaying it in either game
+does not allocate a second handle. A spent refund handle stays consumed. -/
+private theorem replay_and_refund_replies :
+    let key : KeyTriple toyActTypes.PK toyActTypes.VK toyActTypes.SK := ⟨1, 1, 1⟩
+    let initial : ConsState toyActTypes := ⟨[(0, 10)], [], [], [], []⟩
+    let spent : ConsState toyActTypes :=
+      ⟨[(0, 10)], [(0, 7)], [], [(0, 10)], [some (0, 7)]⟩
+    let paid : ConsState toyActTypes :=
+      ⟨[(0, 10)], [(0, 7)], [(0, 2)], [(0, 10)], [none]⟩
+    let bound : ChalBindState toyActTypes := ⟨[some 7], [(0, 10)], [], [], [], []⟩
+    consAccept spent = false ∧
+    consAccept { spent with spent := [(0, 7), (0, 7)] } = true ∧
+    ProbComp.eval ((consOracle toyActScheme key (.spend (10, 7, 1, 10) 0 1)).run initial) =
+      PMF.pure (some ⟨10, 7, 0⟩, spent) ∧
+    ProbComp.eval ((consOracle toyActScheme key (.spend (10, 7, 2, 10) 0 2)).run spent) =
+      PMF.pure (none, spent) ∧
+    ProbComp.eval ((consOracle toyActScheme key (.refund 0 2)).run spent) =
+      PMF.pure (some 2, paid) ∧
+    ProbComp.eval ((consOracle toyActScheme key (.refund 0 2)).run paid) =
+      PMF.pure (none, paid) ∧
+    ProbComp.eval ((chalBindOracle toyActScheme key (.spend (10, 7, 1, 10) 0 1)).run
+      ⟨[], [], [], [], [], []⟩) = PMF.pure (some ⟨10, 7, 0⟩, bound) ∧
+    ProbComp.eval ((chalBindOracle toyActScheme key (.spend (10, 7, 2, 10) 0 2)).run bound) =
+      PMF.pure (none, bound) := by
+  simp [chalBindOracle, toyActScheme, consAccept, ConsState.totalIssued,
+    ConsState.totalSpent, ConsState.totalRefunded, sumForCtx, StateT.run_bind]
+  simp [StateT.run, consOracle]
 
 /-- Honest client adversary issuing 10 credits, spending 4 twice with the SAME nullifier (second
 rejected), and calling `refund` twice on `rid = 0` (second rejected): conservation holds
@@ -786,11 +845,11 @@ private theorem advantage_leakyBalanceAdversary :
   have h0 : ProbComp.eval (unlinkExperiment toyActScheme leakyBalanceAdversary false) =
       PMF.pure false := by
     simp [unlinkExperiment, toyActScheme, leakyBalanceAdversary, unlinkOracle,
-      ChallengePair.getSlot, ChallengePair.setSlot]
+      Scheme.DebitFits, ChallengePair.getSlot, ChallengePair.setSlot]
   have h1 : ProbComp.eval (unlinkExperiment toyActScheme leakyBalanceAdversary true) =
       PMF.pure true := by
     simp [unlinkExperiment, toyActScheme, leakyBalanceAdversary, unlinkOracle,
-      ChallengePair.getSlot, ChallengePair.setSlot]
+      Scheme.DebitFits, ChallengePair.getSlot, ChallengePair.setSlot]
   simp [Experiment.advantage, Game.advantage, Game.succProbability, h0, h1]
 
 /-- Boundary witness exercising dual-world balance depletion (`debit = 8 > bal1 = 5`),
@@ -811,13 +870,29 @@ private def guardsAndStallingWitness : UnlinkAdversary toyActTypes :=
       (UnlinkQuery.pairFinalize 0 .left 5)
     let spR? ← ProbOracleComp.query (spec := unlinkReply toyActTypes)
       (UnlinkQuery.pairSpend 0 .right 3 1)
-    return over?.isNone && spL?.isSome && !finOver && spR?.isSome
+    let retry? ← ProbOracleComp.query (spec := unlinkReply toyActTypes)
+      (UnlinkQuery.pairSpend 0 .left 4 1)
+    let finL ← ProbOracleComp.query (spec := unlinkReply toyActTypes)
+      (UnlinkQuery.pairFinalize 0 .left 1)
+    return over?.isNone && spL?.isSome && !finOver && spR?.isSome && retry?.isNone && finL
+
+private theorem guardsAndStallingWitness_holds_false :
+    ProbComp.eval (unlinkExperiment toyActScheme guardsAndStallingWitness false) =
+      PMF.pure true := by
+  simp [unlinkExperiment, toyActScheme, guardsAndStallingWitness, unlinkOracle,
+    Scheme.RefundFits, Scheme.DebitFits, ChallengePair.getSlot, ChallengePair.setSlot]
+
+private theorem guardsAndStallingWitness_holds_true :
+    ProbComp.eval (unlinkExperiment toyActScheme guardsAndStallingWitness true) =
+      PMF.pure true := by
+  simp [unlinkExperiment, toyActScheme, guardsAndStallingWitness, unlinkOracle,
+    Scheme.RefundFits, Scheme.DebitFits, ChallengePair.getSlot, ChallengePair.setSlot]
 
 private theorem guardsAndStallingWitness_holds (b : Bool) :
     ProbComp.eval (unlinkExperiment toyActScheme guardsAndStallingWitness b) = PMF.pure true := by
-  cases b <;>
-    simp [unlinkExperiment, toyActScheme, guardsAndStallingWitness, unlinkOracle,
-      ChallengePair.getSlot, ChallengePair.setSlot]
+  cases b
+  · exact guardsAndStallingWitness_holds_false
+  · exact guardsAndStallingWitness_holds_true
 
 end ACTTests
 

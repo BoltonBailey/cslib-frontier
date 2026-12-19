@@ -237,7 +237,7 @@ private theorem ddhRealGame_eq_elGamalGroupCPAGameOn_false
       (fun m d' u v w => W m (d', F.encode d' u, F.encode d' v, F.encode d' w)) n =
       F.elGamalGroupCPAGameOn valid (fun m => PMF.pure (d m))
         (F.ddhWordToElGamalAdversary d W) false n := by
-  simp only [ddhRealGame, Game.withSetup_pure, eval_ddhRealExperiment, elGamalGroupCPAGameOn,
+  simp only [ddhRealGame_eq, Game.withSetup_pure, eval_ddhRealExperiment, elGamalGroupCPAGameOn,
     elGamalMsgCPAGameOn, ddhWordToElGamalAdversary, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
     PMF.pure_bind, Bool.false_eq_true, ↓reduceIte]
@@ -259,7 +259,7 @@ private theorem advantage_elGamalGroupCPAGameOn_true_ddhRandomGame_le
       (F.ddhRandomGame (fun m => PMF.pure (d m))
         (fun m d' u v w => W m (d', F.encode d' u, F.encode d' v, F.encode d' w)) n) ≤
       1 / 2 ^ n := by
-  simp only [elGamalGroupCPAGameOn, elGamalMsgCPAGameOn, ddhRandomGame,
+  simp only [elGamalGroupCPAGameOn, elGamalMsgCPAGameOn, ddhRandomGame_eq,
     Game.withSetup_pure, eval_ddhRandomExperiment, ddhWordToElGamalAdversary, ProbComp.eval_bind,
     ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
     PMF.pure_bind, ↓reduceIte]

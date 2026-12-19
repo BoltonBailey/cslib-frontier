@@ -1004,7 +1004,7 @@ private theorem advantage_eval_kdKemReal_ddhReal_le
     simp only [encapsCt, encapsKey, publicKey, smul_smul, mul_comm (r : ZMod (F.order (d n))),
       tagOfNat] at hkey
     rw [hkey]
-  · simp only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup, eval_ddhRealExperiment,
+  · simp only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment,
       kdCPAToDDH, PMF.pure_bind, ProbComp.eval_bind, k]
 
 private theorem advantage_ddhReal_eval_kdRawIdeal_le
@@ -1032,7 +1032,7 @@ private theorem advantage_ddhReal_eval_kdRawIdeal_le
     simp only [F.smul_encode, encodePublicKey_eq_encode, decPublicKeyWords.decode_enc,
       PublicKey.toWords, Ciphertext.toWords, publicKey, smul_smul,
       mul_comm (r : ZMod (F.order (d n)))]
-  · simp only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup, eval_ddhRealExperiment,
+  · simp only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment,
       kdCPAToDDHRand, PMF.pure_bind, ProbComp.eval_bind, k]
 
 /-- Concrete word-level IND-CPA bound for `(kdKeyGenProb F d, kdEncapsProb F tagNat extract d)`
@@ -1062,7 +1062,7 @@ theorem advantage_kdRawEncapsProb_le (tagNat : F.Desc × List Bool × List Bool 
       (F.ddhRandomGame (fun m => PMF.pure (d m))
         (kdCPAToDDHRand F (wordToChallengeAdv F extract D)) n) ≤
       (F.order (d n) : ℝ≥0)⁻¹ + 9 / 2 ^ n := by
-    simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup, PMF.pure_bind]
+    simp only [PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup, PMF.pure_bind]
     exact advantage_ddhRandom_kdCPAToDDH_rand_le (tagOfNat F tagNat)
       (wordToChallengeAdv F extract D) n (d n)
   game_trans

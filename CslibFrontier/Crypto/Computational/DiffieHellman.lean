@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 public import CslibFrontier.Computability.Probabilistic.UniformNat
-public import CslibFrontier.Crypto.Computational.DiscreteLog
+public import CslibFrontier.Crypto.Computational.DiscreteLog.CyclicGroupFamily
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.QueryCount
@@ -132,6 +132,69 @@ not theorems.
 
 @[expose] public section
 
+namespace Cslib.Crypto.CyclicGroupFamily
+
+open Probability Turing.MultiTapeTM
+
+variable (F : CyclicGroupFamily)
+
+/-- The input of a CDH adversary: the security parameter, public group parameters `d` and two
+elements of `Carrier d`, which are `a • g` and `b • g` in the experiment. -/
+structure CDHInputFor (Desc : Type) (Carrier : Desc → Type) where
+  /-- The security parameter, given to machines in unary. -/
+  secParam : ℕ
+  /-- Public parameters selecting the group, its order and generator within the family.
+  For Schnorr groups these contain the modulus `p`, subgroup order `q` and generator `g`. -/
+  groupParameters : Desc
+  /-- The first public element, `a • g` in the experiment. -/
+  leftPublic : Carrier groupParameters
+  /-- The second public element, `b • g` in the experiment. -/
+  rightPublic : Carrier groupParameters
+
+/-- The input of a DDH distinguisher: a CDH input and a candidate shared element, which is
+`(a * b) • g` in the real experiment and an independent `c • g` in the random one. -/
+structure DDHInputFor (Desc : Type) (Carrier : Desc → Type)
+    extends toCDHInput : CDHInputFor Desc Carrier where
+  /-- The candidate shared element. -/
+  candidateShared : Carrier groupParameters
+
+/-- A DDH challenge specialized to a cyclic family. -/
+abbrev DDHInput := DDHInputFor F.Desc F.Carrier
+
+/-- A distinguisher reads a security parameter, group description and three group elements.
+The interface needs only the dependent carrier, independently of any order hypothesis. -/
+abbrev DDHDistinguisherFor (Desc : Type) (Carrier : Desc → Type) : Type :=
+  ℕ → (d : Desc) → Carrier d → Carrier d → Carrier d → ProbComp Bool
+
+/-- Uniform strict PPT on the challenge encoding. Both families supply the same flattened
+layout. Only the prime-order encoding generates an additional projection rule for CDH. -/
+abbrev DDHDistinguisherFor.IsPPTWith {Desc : Type} {Carrier : Desc → Type}
+    (enc : DDHInputFor Desc Carrier ↪ List Bool)
+    (distinguisher : DDHDistinguisherFor Desc Carrier) : Prop :=
+  IsPPTOn enc encBool fun x =>
+    distinguisher x.secParam x.groupParameters x.leftPublic x.rightPublic x.candidateShared
+
+/-- DDH distinguishers over a cyclic family. -/
+abbrev DDHDistinguisher : Type := DDHDistinguisherFor F.Desc F.Carrier
+
+/-- The real DDH game ([BonehShoup2023], Attack Game 10.6, Experiment 0, with the order not
+required to be prime as in Exercise 10.24): choose group parameters `d` using the arbitrary setup
+law, then run `Cslib.Crypto.ddhRealExperiment` in `F.Carrier d`. -/
+noncomputable def ddhRealGame (setup : ℕ → PMF F.Desc)
+    (distinguisher : F.DDHDistinguisher) (n : ℕ) : Game :=
+  Game.withSetup (setup n) fun d =>
+    ddhRealExperiment (F.order d) (F.generator d) (distinguisher n d)
+
+/-- The random DDH game ([BonehShoup2023], Attack Game 10.6, Experiment 1, with the order not
+required to be prime as in Exercise 10.24): choose group parameters `d` using the arbitrary setup
+law, then run `Cslib.Crypto.ddhRandomExperiment` in `F.Carrier d`. -/
+noncomputable def ddhRandomGame (setup : ℕ → PMF F.Desc)
+    (distinguisher : F.DDHDistinguisher) (n : ℕ) : Game :=
+  Game.withSetup (setup n) fun d =>
+    ddhRandomExperiment (F.order d) (F.generator d) (distinguisher n d)
+
+end Cslib.Crypto.CyclicGroupFamily
+
 namespace Cslib.Crypto.PrimeOrderGroupFamily
 
 open Probability Turing.MultiTapeTM
@@ -139,38 +202,29 @@ open scoped ENNReal NNReal Cslib.Probability.PMF
 
 variable (F : PrimeOrderGroupFamily)
 
+attribute [instance] addCommGroup module
+
 /-! ### Adversary inputs and their encodings -/
 
-/-- The input of a CDH adversary: the security parameter, public group parameters `d` and two
-elements of `F.Carrier d`, which are `a • g` and `b • g` in the experiment. -/
-structure CDHInput where
-  /-- The security parameter, given to machines in unary. -/
-  secParam : ℕ
-  /-- Public parameters selecting the group, its prime order and generator within the family.
-  For Schnorr groups these contain the modulus `p`, subgroup order `q` and generator `g`. -/
-  groupParameters : F.Desc
-  /-- The first public element, `a • g` in the experiment. -/
-  leftPublic : F.Carrier groupParameters
-  /-- The second public element, `b • g` in the experiment. -/
-  rightPublic : F.Carrier groupParameters
+/-- A CDH challenge specialized to a prime-order family. -/
+abbrev CDHInput := CyclicGroupFamily.CDHInputFor F.Desc F.Carrier
 
-/-- The input of a DDH distinguisher: a CDH input and a candidate shared element, which is
-`(a * b) • g` in the real experiment and an independent `c • g` in the random one. -/
-structure DDHInput extends F.CDHInput where
-  /-- The candidate shared element. -/
-  candidateShared : F.Carrier groupParameters
+/-- A DDH challenge specialized to a prime-order family. -/
+abbrev DDHInput := CyclicGroupFamily.DDHInputFor F.Desc F.Carrier
 
 /-- The encoding of a CDH input: the unary security parameter, the group parameters and the words
 `F.encode d u`, `F.encode d v` of the public elements, each framed except the last
 (`encCDHInput_apply`). -/
-enc_structure encCDHInput (F : PrimeOrderGroupFamily) : CDHInput F where
+enc_structure encCDHInput (F : PrimeOrderGroupFamily) :
+    CyclicGroupFamily.CDHInputFor F.Desc F.Carrier where
   secParam : encUnary, groupParameters : F.encDesc,
   leftPublic : (F.encode groupParameters) using (F.encode_injective groupParameters),
   rightPublic : (F.encode groupParameters) using (F.encode_injective groupParameters)
 
 /-- The encoding of a DDH input: the fields of its CDH input followed by the word of the candidate
 shared element, each framed except the last (`encDDHInput_apply`). -/
-enc_structure encDDHInput (F : PrimeOrderGroupFamily) : DDHInput F
+enc_structure encDDHInput (F : PrimeOrderGroupFamily) :
+    CyclicGroupFamily.DDHInputFor F.Desc F.Carrier
     flattened toCDHInput : (F.encCDHInput) where
   secParam : encUnary, groupParameters : F.encDesc,
   leftPublic : (F.encode groupParameters) using (F.encode_injective groupParameters),
@@ -331,30 +385,40 @@ theorem CDH.discreteLog {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
 /-- A DDH distinguisher over the family: given the security parameter, public group parameters
 `d` and three elements of `F.Carrier d`, it outputs a bit. `DDHDistinguisher.IsPPT` states its
 efficiency on encodings. -/
-abbrev DDHDistinguisher : Type :=
-  ℕ → (d : F.Desc) → F.Carrier d → F.Carrier d → F.Carrier d → ProbComp Bool
+abbrev DDHDistinguisher : Type := CyclicGroupFamily.DDHDistinguisherFor F.Desc F.Carrier
 
 variable {F} in
 /-- A DDH distinguisher is PPT when one uniform strict PPT machine reads `encDDHInput` and writes
 the distinguisher's output bit. -/
 def DDHDistinguisher.IsPPT (distinguisher : F.DDHDistinguisher) : Prop :=
-  IsPPTOn F.encDDHInput encBool fun x =>
-    distinguisher x.secParam x.groupParameters x.leftPublic x.rightPublic x.candidateShared
+  CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith F.encDDHInput distinguisher
 
 /-- The real DDH game ([BonehShoup2023], Attack Game 10.6, Experiment 0): choose group parameters
 `d` using the arbitrary setup law, then run `Cslib.Crypto.ddhRealExperiment` in `F.Carrier d`. -/
 noncomputable def ddhRealGame (setup : ℕ → PMF F.Desc) (distinguisher : F.DDHDistinguisher)
     (n : ℕ) : Game :=
-  Game.withSetup (setup n) fun d =>
-    ddhRealExperiment (F.order d) (F.generator d) (distinguisher n d)
+  F.toCyclicGroupFamily.ddhRealGame setup distinguisher n
+
+/-- Expand the cyclic game in the original family, keeping its carrier and module instances. -/
+theorem ddhRealGame_eq (setup : ℕ → PMF F.Desc) (distinguisher : F.DDHDistinguisher) (n : ℕ) :
+    F.ddhRealGame setup distinguisher n =
+      Game.withSetup (setup n) fun d =>
+        ddhRealExperiment (F.order d) (F.generator d) (distinguisher n d) :=
+  rfl
 
 /-- The random DDH game ([BonehShoup2023], Attack Game 10.6, Experiment 1): choose group
 parameters `d` using the arbitrary setup law, then run `Cslib.Crypto.ddhRandomExperiment` in
 `F.Carrier d`. -/
 noncomputable def ddhRandomGame (setup : ℕ → PMF F.Desc) (distinguisher : F.DDHDistinguisher)
     (n : ℕ) : Game :=
-  Game.withSetup (setup n) fun d =>
-    ddhRandomExperiment (F.order d) (F.generator d) (distinguisher n d)
+  F.toCyclicGroupFamily.ddhRandomGame setup distinguisher n
+
+/-- Expand the cyclic game in the original family, keeping its carrier and module instances. -/
+theorem ddhRandomGame_eq (setup : ℕ → PMF F.Desc) (distinguisher : F.DDHDistinguisher) (n : ℕ) :
+    F.ddhRandomGame setup distinguisher n =
+      Game.withSetup (setup n) fun d =>
+        ddhRandomExperiment (F.order d) (F.generator d) (distinguisher n d) :=
+  rfl
 
 /-- The Decisional Diffie–Hellman assumption for a family and a setup law: every PPT DDH
 distinguisher has negligible advantage between `ddhRealGame` and `ddhRandomGame`. It is
@@ -423,6 +487,11 @@ theorem succProbability_ddhRandomGame_cdhToDDHDistinguisher_le (setup : ℕ → 
     (hm : ∀ d ∈ (setup n).support, m ≤ F.order d) :
     Game.succProbability (F.ddhRandomGame setup (F.cdhToDDHDistinguisher adversary) n) ≤ 1 / m :=
   Game.succProbability_withSetup_le _ _ fun d hd => by
+    let _ := F.addCommGroup d
+    let _ := F.module d
+    let _ : DecidableEq (F.Carrier d) := fun x y =>
+      decidable_of_iff (F.encode d x = F.encode d y) (F.encode_injective d).eq_iff
+    let _ : NeZero (F.order d) := ⟨Nat.ne_of_gt (hm0.trans_le (hm d hd))⟩
     rw [← NNReal.coe_le_coe]
     push_cast
     exact (probability_ddhRandomExperiment_cdhToDDH_le _ _ (F.smul_generator_injective d) _).trans
@@ -443,7 +512,8 @@ theorem succProbability_cdhGame_le_advantage_ddh_add (setup : ℕ → PMF F.Desc
 /-- The CDH-to-DDH reduction is uniform strict PPT when the CDH adversary is. -/
 theorem isPPT_cdhToDDHDistinguisher {adversary : F.CDHAdversary} (hA : adversary.IsPPT) :
     (F.cdhToDDHDistinguisher adversary).IsPPT := by
-  refine ((IsPPTOn.preprocess hA (prepare := DDHInput.toCDHInput) (by fun_prop)).map_with
+  refine ((IsPPTOn.preprocess hA (prepare :=
+      CyclicGroupFamily.DDHInputFor.toCDHInput) (by fun_prop)).map_with
     (f := fun x z => decide (z = F.encode x.groupParameters x.candidateShared))
     (by fun_prop)).congr fun x => ?_
   simp [cdhToDDHDistinguisher, cdhToDDH, (F.encode_injective _).eq_iff]
@@ -635,7 +705,8 @@ theorem isPPT_ddhSelfReduceDistinguisher {distinguisher : F.DDHDistinguisher}
     simp only [ddhRerandomize, ← Nat.cast_mul]
     exact hD.comp (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
   dsimp only at hbody
-  realize_ppt [DDHDistinguisher.IsPPT, ddhSelfReduceDistinguisher]
+  realize_ppt [DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith, ddhSelfReduceDistinguisher]
 
 /-- **Sampling loss of the DDH self-reduction**: on any fixed triple, replacing the three exact
 uniform exponents of `ddhRerandomizeLaw` by the `sampleExp` draws of
@@ -722,7 +793,7 @@ average-case `ddhRealGame` ([BonehShoup2023], Exercises 10.8–10.9, pp. 425–4
     F.ddhRerandomizeGame setup (fun d => α d • F.generator d) (fun d => β d • F.generator d)
       (fun d => (α d * β d) • F.generator d) distinguisher n =
       F.ddhRealGame setup distinguisher n := by
-  simp only [ddhRerandomizeGame, ddhRealGame, Game.withSetup, PMF.monad_bind_eq_bind,
+  simp only [ddhRerandomizeGame, ddhRealGame_eq, Game.withSetup, PMF.monad_bind_eq_bind,
     ddhRerandomizeLaw_real, ddhRealTupleLaw_bind_eq]
 
 /-- Re-randomizing any family of non-DDH triples `(α d • g, β d • g, γ d • g)` with
@@ -733,7 +804,7 @@ theorem ddhRerandomizeGame_random (setup : ℕ → PMF F.Desc)
     (hγ : ∀ d ∈ (setup n).support, γ d ≠ α d * β d) :
     F.ddhRerandomizeGame setup (fun d => α d • F.generator d) (fun d => β d • F.generator d)
       (fun d => γ d • F.generator d) distinguisher n = F.ddhRandomGame setup distinguisher n := by
-  simp only [ddhRerandomizeGame, ddhRandomGame, Game.withSetup, PMF.monad_bind_eq_bind]
+  simp only [ddhRerandomizeGame, ddhRandomGame_eq, Game.withSetup, PMF.monad_bind_eq_bind]
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_
   rw [ddhRerandomizeLaw_random _ _ (hγ d hd), ddhRandomTupleLaw_bind_eq]
 
@@ -853,7 +924,8 @@ theorem isPPT_ddhAmplifiedDecider {distinguisher : F.DDHDistinguisher} (hD : dis
   have _ : IsPPTOn (encProd encUnary F.encDesc) encBool
       (fun p => F.ddhSelfReduceDistinguisher distinguisher p.1 p.2 0 0 (F.generator p.2)) :=
     hself.comp (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  dsimp only [DDHDistinguisher.IsPPT] at hself ⊢
+  dsimp only [DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith] at hself ⊢
   realize_ppt [ddhAmplifiedDecider]
 
 private theorem cast_sub_add_sub_eq_abs (a b : ℕ) :

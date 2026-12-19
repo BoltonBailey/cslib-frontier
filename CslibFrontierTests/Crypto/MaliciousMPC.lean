@@ -62,6 +62,7 @@ noncomputable abbrev xorFunc : OptFunctionality (Fin 2) (fun _ => Bool) (fun _ =
 /-- Real model executing `xorFunc` directly with honest-party delivery. -/
 noncomputable abbrev idealXorRealModel : RealModel (Fin 2) (fun _ => Bool) (fun _ => Bool) where
   Adv C := ((i : C) → Bool) → (i : C) → Option Bool
+  baseline _ := default
   AdvOut {C} _ := (i : C) → Bool
   exec {C} A t :=
     (xorFunc (patchOptInput C t (A fun i => t i.val))).map fun y =>
@@ -81,6 +82,7 @@ evaluation (no party learns anything); when `C = ∅`, honest parties always rec
 outputs. -/
 noncomputable abbrev fairAbortModel : RealModel (Fin 2) (fun _ => Bool) (fun _ => Bool) where
   Adv _ := Bool
+  baseline _ := default
   AdvOut _ := PUnit
   exec {C} A t :=
     if C.Nonempty ∧ A then
@@ -141,6 +143,7 @@ receive `some b`. -/
 noncomputable abbrev unfairCoinModel :
     RealModel.{0, 0} (Fin 2) (fun _ => PUnit) (fun _ => Bool) where
   Adv _ := PUnit
+  baseline _ := default
   AdvOut _ := Bool
   exec {C} _ _ :=
     if C.Nonempty then
@@ -275,6 +278,7 @@ noncomputable abbrev constFalseFunc : OptFunctionality (Fin 2) (fun _ => PUnit) 
 noncomputable abbrev noisyConstModel :
     RealModel.{0, 0} (Fin 2) (fun _ => PUnit) (fun _ => Bool) where
   Adv _ := PUnit
+  baseline _ := default
   AdvOut _ := PUnit
   exec _ _ :=
     (PMF.uniformOfFintype (Fin 4)).map fun r =>
@@ -328,6 +332,7 @@ noncomputable abbrev ignoreInputFunc : OptFunctionality (Fin 2) (fun _ => Bool) 
 /-- Leaky protocol that hands honest party `1`'s private input `t 1` directly to adversary `{0}`. -/
 noncomputable abbrev leakyRealModel : RealModel.{0, 0} (Fin 2) (fun _ => Bool) (fun _ => Bool) where
   Adv _ := PUnit
+  baseline _ := default
   AdvOut _ := Bool
   exec _ t := PMF.pure ⟨fun _ _ => some false, t 1⟩
 
@@ -341,8 +346,8 @@ theorem not_computationallyMaliciousSecure_leaky :
   obtain ⟨S, _, hInd⟩ := hsec {0} (by simp) (fun _ => PUnit.unit) trivial
   let D : (lam : ℕ) → ExecutionOutcome (Fin 2) (fun _ => Bool) {0} Bool → Game :=
     fun _ o => PMF.pure o.advOut
-  have hF := hInd (fun _ => false) D trivial
-  have hT := hInd (fun i => decide (i = 1)) D trivial
+  have hF := hInd (fun _ _ => false) D trivial
+  have hT := hInd (fun _ i => decide (i = 1)) D trivial
   have hideal_eq : ∀ lam,
       (idealExec .withAbort ignoreInputFunc {0} (S lam) (fun _ => false)).bind (D lam) =
         (idealExec .withAbort ignoreInputFunc {0} (S lam) (fun i => decide (i = 1))).bind
@@ -389,6 +394,7 @@ theorem not_computationallyMaliciousSecure_leaky :
 noncomputable abbrev leakyDetectableModel :
     DetectableFairModel (Fin 2) (fun _ => Bool) (fun _ => Bool) where
   Adv _ := PUnit
+  baseline _ := default
   AdvOut _ := Bool
   exec _ t := PMF.pure ⟨⟨fun _ _ => some false, t 1⟩, none⟩
 
@@ -417,6 +423,7 @@ blame on a designated member `p : C`. -/
 noncomputable abbrev detectableFairXorModel :
     DetectableFairModel (Fin 2) (fun _ => Bool) (fun _ => Bool) where
   Adv C := Option C
+  baseline _ := default
   AdvOut _ := PUnit
   exec A t :=
     match A with
@@ -473,6 +480,7 @@ for every coalition `C`, including the empty coalition `C = ∅`. -/
 noncomputable abbrev alwaysAbortModel :
     RealModel.{0, 0} (Fin 2) (fun _ => Bool) (fun _ => Bool) where
   Adv _ := PUnit
+  baseline _ := default
   AdvOut _ := PUnit
   exec _ _ := PMF.pure ⟨fun _ _ => none, PUnit.unit⟩
 
@@ -510,7 +518,7 @@ theorem not_computationallyMaliciousSecure_alwaysAbort (g : OutputGuarantee) (k 
   obtain ⟨S, _, hInd⟩ := hsec ∅ (Nat.zero_le k) (fun _ => PUnit.unit) trivial
   let D : (lam : ℕ) → ExecutionOutcome (Fin 2) (fun _ => Bool) ∅ PUnit → Game :=
     fun _ o => PMF.pure (o.honestOut 0 (Finset.notMem_empty 0)).isSome
-  have hneg := hInd (fun _ => false) D trivial
+  have hneg := hInd (fun _ _ => false) D trivial
   have hone : ∀ lam, (1 : ℝ≥0) ≤
       Game.advantage
         ((alwaysAbortModel.exec (C := ∅) PUnit.unit (fun _ => false)).bind (D lam))

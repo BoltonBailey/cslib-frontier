@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.Encryption.Scheme
 public import CslibFrontier.Crypto.Game
+public import CslibFrontier.Crypto.Protocols.Threshold.ShareMap
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Vector
 public import Mathlib.Data.FinEnum
@@ -151,6 +152,7 @@ public section
 namespace Cslib.Crypto.Protocols.ThresholdDecryption
 
 open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib.Crypto.Protocols.Threshold
 open scoped NNReal ENNReal
 
 /-! ### 1. Public-key threshold decryption schemes (Definition 22.11) -/
@@ -221,24 +223,11 @@ variable {Party Share : Type}
     Party → Option Share :=
   fun i => if i ∈ J then some (σ i) else none
 
-/-- Restrict an optional share map to a coalition `J`. -/
-@[expose] def restrictShareMap [DecidableEq Party] (J : Finset Party)
-    (shares : Party → Option Share) : Party → Option Share :=
-  fun i => if i ∈ J then shares i else none
-
-/-- The domain of parties supplying a share in `shares`. -/
-@[expose] def shareDomain [Fintype Party] (shares : Party → Option Share) : Finset Party :=
-  Finset.univ.filter fun i => (shares i).isSome
-
-@[simp] theorem mem_shareDomain [Fintype Party] {shares : Party → Option Share} {i : Party} :
-    i ∈ shareDomain shares ↔ (shares i).isSome = true := by
-  simp [shareDomain]
-
-@[simp] theorem shareDomain_shareMap [Fintype Party] [DecidableEq Party] (J : Finset Party)
+@[simp] theorem submittedParties_shareMap [Fintype Party] [DecidableEq Party] (J : Finset Party)
     (σ : Party → Share) :
-    shareDomain (shareMap J σ) = J := by
+    submittedParties (shareMap J σ) = J := by
   ext i
-  simp [shareDomain, shareMap]
+  simp [submittedParties, shareMap]
 
 @[simp] theorem shareMap_apply_mem [DecidableEq Party] {J : Finset Party} {σ : Party → Share}
     {i : Party} (hi : i ∈ J) :
@@ -249,11 +238,11 @@ variable {Party Share : Type}
     {i : Party} (hi : i ∉ J) : shareMap J σ i = none := by
   simp [shareMap, hi]
 
-@[simp] theorem restrictShareMap_shareMap [DecidableEq Party] (J : Finset Party)
+@[simp] theorem restrictShares_shareMap [DecidableEq Party] (J : Finset Party)
     (σ : Party → Share) :
-    restrictShareMap J (shareMap J σ) = shareMap J σ := by
+    restrictShares J (shareMap J σ) = shareMap J σ := by
   funext i
-  by_cases hi : i ∈ J <;> simp [restrictShareMap, shareMap, hi]
+  by_cases hi : i ∈ J <;> simp [restrictShares, shareMap, hi]
 
 end ShareMaps
 
@@ -263,13 +252,13 @@ variable {Party PK VK SK M AD C Share : Type} [Fintype Party] [DecidableEq Party
 `E.threshold` and every present share passes `E.shareVerify`. -/
 @[expose] def Scheme.ValidShareMap (E : Scheme Party PK VK SK M AD C Share)
     (pk : PK) (vk : VK) (c : C) (d : AD) (shares : Party → Option Share) : Prop :=
-  (shareDomain shares).card = E.threshold ∧
+  (submittedParties shares).card = E.threshold ∧
     ∀ i σ, shares i = some σ → E.shareVerify pk vk i c d σ = true
 
 /-- Boolean decision form of `Scheme.ValidShareMap`. -/
 @[expose] def Scheme.validShareMapBool (E : Scheme Party PK VK SK M AD C Share)
     (pk : PK) (vk : VK) (c : C) (d : AD) (shares : Party → Option Share) : Bool :=
-  decide ((shareDomain shares).card = E.threshold) &&
+  decide ((submittedParties shares).card = E.threshold) &&
     decide (∀ i : Party, Option.elim (shares i) true (E.shareVerify pk vk i c d) = true)
 
 theorem Scheme.validShareMapBool_eq_true_iff (E : Scheme Party PK VK SK M AD C Share)
@@ -297,7 +286,7 @@ theorem Scheme.validShareMapBool_eq_true_iff (E : Scheme Party PK VK SK M AD C S
 @[simp] theorem Scheme.validShareMap_shareMap_iff (E : Scheme Party PK VK SK M AD C Share)
     (pk : PK) (vk : VK) (c : C) (d : AD) (J : Finset Party) (σ : Party → Share) :
     E.ValidShareMap pk vk c d (shareMap J σ) ↔ E.ValidShareSet pk vk c d J σ := by
-  simp only [Scheme.ValidShareMap, Scheme.ValidShareSet, shareDomain_shareMap]
+  simp only [Scheme.ValidShareMap, Scheme.ValidShareSet, submittedParties_shareMap]
   constructor
   · rintro ⟨hcard, hmem⟩
     exact ⟨hcard, fun i hi => hmem i (σ i) (by simp [shareMap, hi])⟩
@@ -575,7 +564,7 @@ uncorrupted parties `i ∉ corrupt` with `some σ` and rejects `i ∈ corrupt` w
   let targetDisagrees :=
     decide (out.targetSet.card = E.threshold ∧ out.targetSet ⊆ verified) &&
     decide (E.combine keys.pk keys.vk out.ciphertext out.associatedData
-        (restrictShareMap out.targetSet allShares) ≠
+        (restrictShares out.targetSet allShares) ≠
       E.combine keys.pk keys.vk out.ciphertext out.associatedData
         (shareMap honestSet honestShares))
   honestBlamed || targetDisagrees
@@ -615,17 +604,17 @@ by simulating `typedShareOracle` and `honestShares` using the full key material 
     fun i => if i ∈ corrupt then RobustnessOut.corruptShares out i else some (honestShares i)
   let honestSet := canonicalSubset E.threshold (Finset.univ \ corrupt)
   return ⟨RobustnessOut.ciphertext out, RobustnessOut.associatedData out,
-    restrictShareMap (RobustnessOut.targetSet out) allShares, shareMap honestSet honestShares⟩
+    restrictShares (RobustnessOut.targetSet out) allShares, shareMap honestSet honestShares⟩
 
-private theorem restrictShareMap_validShareMap {E : Scheme Party PK VK SK M AD C Share}
+private theorem restrictShares_validShareMap {E : Scheme Party PK VK SK M AD C Share}
     {pk : PK} {vk : VK} {c : C} {d : AD} {allShares : Party → Option Share}
     {targetSet : Finset Party}
     (hcard : targetSet.card = E.threshold)
     (hsub : targetSet ⊆ E.verifiedParties pk vk c d allShares) :
-    E.ValidShareMap pk vk c d (restrictShareMap targetSet allShares) := by
-  have hdom : shareDomain (restrictShareMap targetSet allShares) = targetSet := by
+    E.ValidShareMap pk vk c d (restrictShares targetSet allShares) := by
+  have hdom : submittedParties (restrictShares targetSet allShares) = targetSet := by
     ext i
-    simp only [mem_shareDomain, restrictShareMap]
+    simp only [mem_submittedParties, restrictShares]
     constructor
     · intro hi
       by_cases hmem : i ∈ targetSet
@@ -637,12 +626,12 @@ private theorem restrictShareMap_validShareMap {E : Scheme Party PK VK SK M AD C
       simp [hmem, hσ]
   refine ⟨by rw [hdom, hcard], fun i σ hi => ?_⟩
   by_cases hmem : i ∈ targetSet
-  · simp only [restrictShareMap, hmem, ↓reduceIte] at hi
+  · simp only [restrictShares, hmem, ↓reduceIte] at hi
     rcases (E.mem_verifiedParties pk vk c d allShares i).mp (hsub hmem) with ⟨σ', hσ', hv⟩
     rw [hi] at hσ'
     cases hσ'
     exact hv
-  · simp [restrictShareMap, hmem] at hi
+  · simp [restrictShares, hmem] at hi
 
 private theorem robustnessWin_imp_consistencyWin
     {E : Scheme Party PK VK SK M AD C Share} [FinEnum Party] [DecidableEq M]
@@ -656,7 +645,7 @@ private theorem robustnessWin_imp_consistencyWin
     (hw : E.robustnessWin keys corrupt out honestShares = true) :
     E.consistencyWin keys
       ⟨out.ciphertext, out.associatedData,
-        restrictShareMap out.targetSet
+        restrictShares out.targetSet
           (fun i => if i ∈ corrupt then out.corruptShares i else some (honestShares i)),
         shareMap (canonicalSubset E.threshold (Finset.univ \ corrupt)) honestShares⟩ = true := by
   have hnoblame : ∀ i, E.shareVerify keys.pk keys.vk i out.ciphertext out.associatedData
@@ -669,7 +658,7 @@ private theorem robustnessWin_imp_consistencyWin
   simp only [Scheme.robustnessWin, hblfalse, Bool.false_or, Bool.and_eq_true,
     decide_eq_true_eq] at hw
   rcases hw with ⟨⟨hcard, hsub⟩, hne⟩
-  have hv₁ := restrictShareMap_validShareMap hcard hsub
+  have hv₁ := restrictShares_validShareMap hcard hsub
   have hv₂ : E.ValidShareMap keys.pk keys.vk out.ciphertext out.associatedData
       (shareMap (canonicalSubset E.threshold (Finset.univ \ corrupt)) honestShares) := by
     rw [E.validShareMap_shareMap_iff]
@@ -750,11 +739,11 @@ theorem Scheme.no_honest_blaming_iff_accurateBlaming
     rcases hmem with ⟨keys, hkeys, hs, hhs, hwin⟩
     have hnoblame : ∀ j, E.shareVerify keys.pk keys.vk j c d (hs j) = true :=
       fun j => hblame keys hkeys j c d (hs j) ((mem_support_samplePartyTable_iff _ _).mp hhs j)
-    have heq : restrictShareMap (canonicalSubset E.threshold Finset.univ)
+    have heq : restrictShares (canonicalSubset E.threshold Finset.univ)
         (fun j => if j ∈ (∅ : Finset Party) then none else some (hs j)) =
         shareMap (canonicalSubset E.threshold (Finset.univ \ ∅)) hs := by
       funext j; by_cases hj : j ∈ canonicalSubset E.threshold Finset.univ <;>
-        simp [restrictShareMap, shareMap, hj]
+        simp [restrictShares, shareMap, hj]
     dsimp only [Scheme.robustnessWin] at hwin
     rw [heq] at hwin
     simp [hnoblame] at hwin
@@ -1576,7 +1565,7 @@ private def consistencyExplProgram [FinEnum Party] (F : WordSchemeFamily Party)
     fun i => if i ∈ caller.corrupt then out.fst.corruptShares i else some (honestShares i)
   let honestSet := canonicalSubset (F caller.secParam).threshold (Finset.univ \ caller.corrupt)
   return ⟨out.fst.ciphertext, out.fst.associatedData,
-    restrictShareMap out.fst.targetSet allShares, shareMap honestSet honestShares⟩
+    restrictShares out.fst.targetSet allShares, shareMap honestSet honestShares⟩
 
 private theorem isPPTOn_consistencyRun [FinEnum Party] {F : WordSchemeFamily Party}
     {adversary : WordRobustnessAdversary Party} (hA : adversary.IsPPT)
@@ -1615,7 +1604,7 @@ private theorem computableInPolyTime_consistencyOut [FinEnum Party] {F : WordSch
         let honestSet := canonicalSubset (F p.fst.fst.secParam).threshold
           (Finset.univ \ p.fst.fst.corrupt)
         (⟨p.fst.snd.fst.ciphertext, p.fst.snd.fst.associatedData,
-          restrictShareMap p.fst.snd.fst.targetSet allShares,
+          restrictShares p.fst.snd.fst.targetSet allShares,
           shareMap honestSet p.snd⟩ : ConsistencyOut Party (List Bool) (List Bool) (List Bool)))
       (encProd (encProd (encRobustnessCaller (Party := Party))
           (encProd (encRobustnessOut (Party := Party)) (encFinEnum Unit)))
@@ -1632,7 +1621,7 @@ private theorem computableInPolyTime_consistencyOut [FinEnum Party] {F : WordSch
       ComputableInPolyTime.pi_apply (encOption encBits) i
     have hhs : ComputableInPolyTime (fun f : Party → List Bool => f i) (encPi encBits) encBits :=
       ComputableInPolyTime.pi_apply encBits i
-    realize_ppt [restrictShareMap]
+    realize_ppt [restrictShares]
   · refine ComputableInPolyTime.pi fun i => ?_
     have := computableInPolyTime_canonicalSubset (Party := Party)
     have := computableInPolyTime_sdiff_univ_encFinset (Party := Party)

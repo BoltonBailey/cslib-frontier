@@ -121,7 +121,8 @@ theorem ddhRealGame_ddhSampleKey (setup : ℕ → PMF F.Desc) (keyLen : ℕ → 
     (distinguisher : F.withKey.DDHDistinguisher) (n : ℕ) :
     F.ddhRealGame setup (F.ddhSampleKey keyLen distinguisher) n =
       F.withKey.ddhRealGame (F.withKeySetup setup keyLen) distinguisher n := by
-  simp only [ddhRealGame, withKeySetup, Game.withSetup, ddhRealExperiment, ddhSampleKey, pmf_norm]
+  simp only [ddhRealGame_eq,
+    withKeySetup, Game.withSetup, ddhRealExperiment, ddhSampleKey, pmf_norm]
   pmf_swap
 
 /-- In the random DDH game, `ddhSampleKey` plays the random DDH game of `F.withKey` under
@@ -130,7 +131,7 @@ theorem ddhRandomGame_ddhSampleKey (setup : ℕ → PMF F.Desc) (keyLen : ℕ �
     (distinguisher : F.withKey.DDHDistinguisher) (n : ℕ) :
     F.ddhRandomGame setup (F.ddhSampleKey keyLen distinguisher) n =
       F.withKey.ddhRandomGame (F.withKeySetup setup keyLen) distinguisher n := by
-  simp only [ddhRandomGame, withKeySetup, Game.withSetup, ddhRandomExperiment, ddhSampleKey,
+  simp only [ddhRandomGame_eq, withKeySetup, Game.withSetup, ddhRandomExperiment, ddhSampleKey,
     pmf_norm]
   pmf_swap
 

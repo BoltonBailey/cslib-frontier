@@ -23,14 +23,16 @@ Definition 11.5, p. 449) is the group-specialized key-derivation assumption used
 word.
 
 This module shows (`secureKDF_iff_keyDerivation`) that `F.SecureKDF setup H msgLen` is an instance
-of `KeyDerivation.Secure`: the secret `F.kdfSecret setup n` packages a random `F.DDHInput` drawing
+of `KeyDerivation.SecureAgainstTarget`: the secret `F.kdfSecret setup n` packages a random
+`F.DDHInput` drawing
 `d ← setup n` and independent uniform `a, b, c` (via `F.ddhRandomTupleLaw`), the public side
-information is `DDHInput.toCDHInput`, the derived key is
+information is `CyclicGroupFamily.DDHInputFor.toCDHInput`, the derived key is
 `fun x => H (x.groupParameters, F.encode x.groupParameters x.candidateShared)`, and the ideal key
 law is `BitString.uniformList (msgLen n)`. Combined with
 `PrimeOrderGroupFamily.secureKDF_linearHashKDF`
 (`CslibFrontier/Crypto/Computational/ElGamal/KDF.lean`), this gives an instance of
-`KeyDerivation.Secure` with no hardness assumption under `F.LinearHashKDFConditions`, via the
+`KeyDerivation.SecureAgainstTarget` with no hardness assumption under
+`F.LinearHashKDFConditions`, via the
 leftover hash lemma.
 
 ## Main definitions
@@ -41,7 +43,7 @@ leftover hash lemma.
 ## Main results
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.secureKDF_iff_keyDerivation`: `F.SecureKDF setup H msgLen` is
-  equivalent to `KeyDerivation.Secure` for `F.kdfSecret setup`.
+  equivalent to `KeyDerivation.SecureAgainstTarget` for `F.kdfSecret setup`.
 
 ## References
 
@@ -63,12 +65,14 @@ noncomputable def kdfSecret (setup : ℕ → PMF F.Desc) (n : ℕ) : PMF F.DDHIn
   let (u, v, w) ← F.ddhRandomTupleLaw d
   return ⟨⟨n, d, u, v⟩, w⟩
 
-/-- `SecureKDF` is `KeyDerivation.Secure` for the secret `kdfSecret`, the CDH input as public
+/-- `SecureKDF` is `KeyDerivation.SecureAgainstTarget` for the secret `kdfSecret`, the CDH
+input as public
 information, and the key `H (d, encode w)`. -/
 theorem secureKDF_iff_keyDerivation (setup : ℕ → PMF F.Desc)
     (H : F.Desc × List Bool → List Bool) (msgLen : ℕ → ℕ) :
     F.SecureKDF setup H msgLen ↔
-      KeyDerivation.Secure F.encCDHInput encBits (F.kdfSecret setup) DDHInput.toCDHInput
+      KeyDerivation.SecureAgainstTarget F.encCDHInput encBits (F.kdfSecret setup)
+        CyclicGroupFamily.DDHInputFor.toCDHInput
         (fun x => H (x.groupParameters, F.encode x.groupParameters x.candidateShared))
         (fun n => Cslib.BitString.uniformList (msgLen n)) := by
   refine ⟨fun h D hD => (h (fun n d u v key => D n ⟨n, d, u, v⟩ key)

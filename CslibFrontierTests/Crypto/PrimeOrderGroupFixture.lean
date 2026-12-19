@@ -69,7 +69,7 @@ theorem identityTest_isPPT : (identityTest F).IsPPT := by
 theorem succProbability_ddhRealGame_identityTest (n : ℕ) :
     Game.succProbability (F.ddhRealGame (fun _ => PMF.pure d) (identityTest F) n) =
       (F.order d : ℝ≥0)⁻¹ := by
-  simp only [ddhRealGame, Game.withSetup_pure, eval_ddhRealExperiment, identityTest,
+  simp only [ddhRealGame_eq, Game.withSetup_pure, eval_ddhRealExperiment, identityTest,
     ProbComp.eval_pure, smul_eq_zero, F.generator_ne_zero, or_false,
     mul_eq_zero, ← Bool.decide_and, and_or_left, and_self, or_iff_left_of_imp And.left,
     PMF.bind_const]
@@ -81,7 +81,7 @@ theorem succProbability_ddhRealGame_identityTest (n : ℕ) :
 theorem succProbability_ddhRandomGame_identityTest (n : ℕ) :
     Game.succProbability (F.ddhRandomGame (fun _ => PMF.pure d) (identityTest F) n) =
       (F.order d : ℝ≥0)⁻¹ ^ 2 := by
-  simp only [ddhRandomGame, Game.withSetup_pure, eval_ddhRandomExperiment, identityTest,
+  simp only [ddhRandomGame_eq, Game.withSetup_pure, eval_ddhRandomExperiment, identityTest,
     ProbComp.eval_pure, smul_eq_zero, F.generator_ne_zero, or_false,
     PMF.bind_const]
   rw [Game.succProbability, ← ENNReal.toNNReal_natCast, ← ENNReal.toNNReal_inv,
@@ -95,7 +95,7 @@ theorem succProbability_ddhRealExperiment_identityTest (n : ℕ) :
     Game.succProbability (ProbComp.eval
       (ddhRealExperiment (F.order d) (F.generator d) (identityTest F n d))) =
       (F.order d : ℝ≥0)⁻¹ := by
-  simpa only [ddhRealGame, Game.withSetup_pure] using
+  simpa only [ddhRealGame_eq, Game.withSetup_pure] using
     succProbability_ddhRealGame_identityTest F d n
 
 /-- Fixed-group random DDH experiment acceptance probability for `identityTest`. -/
@@ -103,7 +103,7 @@ theorem succProbability_ddhRandomExperiment_identityTest (n : ℕ) :
     Game.succProbability (ProbComp.eval
       (ddhRandomExperiment (F.order d) (F.generator d) (identityTest F n d))) =
       (F.order d : ℝ≥0)⁻¹ ^ 2 := by
-  simpa only [ddhRandomGame, Game.withSetup_pure] using
+  simpa only [ddhRandomGame_eq, Game.withSetup_pure] using
     succProbability_ddhRandomGame_identityTest F d n
 
 /-- **DDH fails for a fixed group.** -/

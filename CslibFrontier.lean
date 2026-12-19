@@ -3480,6 +3480,7 @@ public import CslibFrontier.DataStructure.SplayTree.Deque.PhysicalRecords
 public import CslibFrontier.Computability.Languages.ContextSensitive.Grammar
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Star
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateReply
+public import CslibFrontier.Crypto.Protocols.Threshold.ShareMap
 public import CslibFrontier.Foundations.LinearAlgebra.WittCancellationCartanDieudonneAndChevalleyQuadratic
 public import CslibFrontier.Computability.WordRAM.Randomized.Rename
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.InductiveRecursive

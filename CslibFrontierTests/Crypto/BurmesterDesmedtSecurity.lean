@@ -31,8 +31,8 @@ Exercises `Cslib.Crypto.Protocols.BurmesterDesmedt.Scheme` and
    verifies `bdWordDeriveKey` across all `3` parties against `bdWordGroupKey`, plus canonical
    element-validation rejection on `[]`, non-subgroup residue `5`, unreduced `24`, and
    non-canonical `(2 : ℕ).bits ++ [false]`.
-3. **Growing party-count asymptotic instantiation:** instantiates `BDWordPassiveSecure` and
-   `BDPassiveSecure` for `m n := n + 3` with Bertrand primes `n + 3 < p ≤ 2 * (n + 3)`.
+3. **Growing party count.** Checks both reductions on a generic family, then distinguishes
+   DDH for additive groups of Bertrand prime order `n + 3 < p ≤ 2 * (n + 3)`.
 4. **Admitted-class witness:** constructs a non-trivial input-reading witness
    `bdTypedZeroKeyDistinguisher` of `BDPassiveDistinguisher.IsPPT` for any `PrimeOrderGroupFamily`
    and checks that it distinguishes `0` from `generator d7`.
@@ -144,20 +144,32 @@ private theorem order_bertrandPrime_gt (n : ℕ) :
     n + 3 < primeFields.order (bertrandPrime n) :=
   (exists_bertrandPrime n).choose_spec.2.1
 
-/-- Under DDH for the growing Bertrand prime setup `p_n ∈ (n + 3, 2(n + 3)]`, Burmester–Desmedt
-is word-level and typed single-session passively secure for the growing party count
-`m n := n + 3`. -/
-example (hDDH : primeFields.DDH fun n => PMF.pure (bertrandPrime n)) :
-    BDWordPassiveSecure primeFields (fun n => PMF.pure (bertrandPrime n)) (fun n => n + 3) ∧
-    BDPassiveSecure primeFields (fun n => PMF.pure (bertrandPrime n)) (fun n => n + 3) := by
-  have hm_lt : ∀ n, ∀ d ∈ (PMF.pure (bertrandPrime n)).support,
-      n + 3 < primeFields.order d := by
-    intro n d hd
-    rw [PMF.support_pure, Set.mem_singleton_iff] at hd
-    subst hd
-    exact order_bertrandPrime_gt n
-  exact ⟨PrimeOrderGroupFamily.DDH.bdWordPassiveSecure hDDH (by fun_prop) (fun n => by omega) hm_lt,
-    PrimeOrderGroupFamily.DDH.bdTypedPassiveSecure hDDH (by fun_prop) (fun n => by omega) hm_lt⟩
+/-- The growing sequence meets the order condition but fails DDH. Reading a public
+point solves discrete log and hence CDH. The real and random DDH laws differ by at least half. -/
+example :
+    (∀ n, n + 3 < primeFields.order (bertrandPrime n)) ∧
+    ¬ primeFields.DDH (fun n => PMF.pure (bertrandPrime n)) := by
+  refine ⟨order_bertrandPrime_gt, fun h => ?_⟩
+  let setup := fun n => PMF.pure (bertrandPrime n)
+  have hA := primeFields.isPPT_dlToCDHAdversary (adversary := readPoint) readPoint_isPPT
+  have hneg := h _ (primeFields.isPPT_cdhToDDHDistinguisher hA)
+  refine not_negligible_const (c := 1 / 2) (by norm_num) (negligible_of_le hneg fun n => ?_)
+  have hle := (primeFields.succProbability_discreteLogGame_le_cdhGame setup readPoint n).trans
+    (primeFields.succProbability_cdhGame_le_advantage_ddh_add setup _ n 2 (by decide)
+      (fun d _ => (primeFields.prime_order d).two_le))
+  rw [readPoint_wins] at hle
+  dsimp only [setup] at hle
+  rw [← NNReal.coe_le_coe] at hle ⊢
+  push_cast at hle ⊢
+  linarith
+
+/-- Test the reduction independently on any family satisfying its actual assumptions. -/
+example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
+    (hDDH : F.DDH setup) (hm : ∀ n, ∀ d ∈ (setup n).support, n + 3 < F.order d) :
+    BDWordPassiveSecure F setup (fun n => n + 3) ∧
+    BDPassiveSecure F setup (fun n => n + 3) :=
+  ⟨PrimeOrderGroupFamily.DDH.bdWordPassiveSecure hDDH (by fun_prop) (fun n => by omega) hm,
+    PrimeOrderGroupFamily.DDH.bdTypedPassiveSecure hDDH (by fun_prop) (fun n => by omega) hm⟩
 
 /-! ### Non-trivial input-reading witness of `BDPassiveDistinguisher.IsPPT` -/
 

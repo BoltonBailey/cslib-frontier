@@ -707,13 +707,13 @@ theorem advantage_bind_compose_ddhOTProb_le_mul_hybrid (F : PrimeOrderGroupFamil
     (fun j => F.ddhRealGame setup (dist j) nSec) (fun j => F.ddhRandomGame setup (dist j) nSec)
     (F.ddhRealGame setup hybrid nSec) (F.ddhRandomGame setup hybrid nSec) err
     (by
-      simpa only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup, eval_ddhRealExperiment,
+      simpa only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment,
         hybrid, ddhOTProbHybridDistinguisher, ProbComp.eval_bind, apply_ite ProbComp.eval,
         ProbComp.eval_pure, bind_sampleDyadicIndex_comm] using
         Game.succProbability_bind_sampleDyadicIndex_ite_lt R
           (fun j => F.ddhRealGame setup (dist j) nSec))
     (by
-      simpa only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment,
+      simpa only [PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment,
         hybrid, ddhOTProbHybridDistinguisher, ProbComp.eval_bind, apply_ite ProbComp.eval,
         ProbComp.eval_pure, bind_sampleDyadicIndex_comm] using
         Game.succProbability_bind_sampleDyadicIndex_ite_lt R

@@ -70,7 +70,7 @@ matches Alice and Bob.
   uniform strict polynomial-time.
 * `Cslib.Crypto.Protocols.TripartiteDH.advantage_eavGame_jouxKeyExchangeProb_le`,
   `Cslib.Crypto.Protocols.TripartiteDH.jouxKeyExchangeProb_eavSecure`: explicit `6 / 2 ^ n`
-  sampling-loss bound and passive eavesdropper security (`KeyExchange.EavSecure`) against
+  sampling-loss bound and passive eavesdropper security (`KeyExchange.EavSecureForTarget`) against
   `jouxIdealKey` under `PairingGroupFamily.DecisionBDH` ([BonehShoup2023], Section 15.6.3.2,
   Attack Game 15.8 and Definition 15.12, pp. 649–650).
 * `Cslib.Crypto.Protocols.TripartiteDH.jouxMitmExecution_keys`,
@@ -81,7 +81,7 @@ matches Alice and Bob.
 
 ## Scope
 
-Security is established against passive eavesdroppers (`KeyExchange.EavSecure`) under
+Security is established against passive eavesdroppers (`KeyExchange.EavSecureForTarget`) under
 `PairingGroupFamily.DecisionBDH` (valid for both asymmetric and symmetric pairing families that
 satisfy `DecisionBDH`; in a symmetric pairing `P.G₁ = P.G₀.self`, Alice's shares satisfy
 `u₀ = u₁` and source-group DDH breaks via `PairingGroupFamily.not_ddh_of_symmetric` without
@@ -314,7 +314,7 @@ eavesdropper distinguishes the transcript and shared key of `jouxKeyExchange` fr
 target-group element. -/
 private theorem jouxKeyExchange_eavSecure_ideal {setup : ℕ → PMF P.G₀.Desc}
     (hDBDH : P.DecisionBDH setup) :
-    (jouxKeyExchange P setup).EavSecure (encJouxTranscript P) (encJouxKey P)
+    (jouxKeyExchange P setup).EavSecureForTarget (encJouxTranscript P) (encJouxKey P)
       fun _ => jouxIdealKey P := by
   intro adversary hA
   simpa only [realGame_jouxKeyExchange, idealGame_jouxKeyExchange] using
@@ -420,10 +420,10 @@ theorem advantage_eavGame_jouxKeyExchangeProb_le (setup : ℕ → PMF P.G₀.Des
   game_trans using [hreal, le_rfl, hideal]
 
 /-- **Under Decision BDH, Joux tripartite Diffie–Hellman is passive-eavesdropper secure**: the
-fair-coin protocol `jouxKeyExchangeProb setup` satisfies `KeyExchange.EavSecure` against
+fair-coin protocol `jouxKeyExchangeProb setup` satisfies `KeyExchange.EavSecureForTarget` against
 uniform strict PPT eavesdroppers relative to `jouxIdealKey`. -/
 theorem jouxKeyExchangeProb_eavSecure {setup : ℕ → PMF P.G₀.Desc} (hDBDH : P.DecisionBDH setup) :
-    (jouxKeyExchangeProb P setup).EavSecure (encJouxTranscript P) (encJouxKey P)
+    (jouxKeyExchangeProb P setup).EavSecureForTarget (encJouxTranscript P) (encJouxKey P)
       fun _ => jouxIdealKey P := by
   intro adversary hA
   have hideal := jouxKeyExchange_eavSecure_ideal P hDBDH adversary hA

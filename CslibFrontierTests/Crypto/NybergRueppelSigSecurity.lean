@@ -31,7 +31,7 @@ Exercises:
    `IsOraclePPT` word forger, and discharging all parameter hypotheses via Bertrand primes
    (`width n = 2n + 2`, `msgWidth n = n`).
 4. Concrete `(t, q, ε)` reductions and sharpness witnesses (`NybergRueppelSig/Concrete`):
-   `< 1` concrete error surface, finite-control discrete-logarithm transfer on `bertrandPrimeNR`,
+   `< 1` concrete error surface, finite-control transfer over an abstract family,
    exact `1 / 8` `0`-query floor on `d23`, exact `3 / 4 ≥ 1 / 2` `1`-query zero-redundancy break
    over `𝔽₅`, and bounded-order discrete-logarithm guessing via `dlogZeroGuesser`.
 -/
@@ -249,13 +249,25 @@ private theorem polynomiallyBounded_bertrandPrimeNR :
   rw [Nat.size_eq_bits_len, pow_one]
   omega
 
-example (hDL : primeFields.DiscreteLog fun n => PMF.pure (bertrandPrimeNR n)) :
+/-- The additive family meets the size and order conditions but exposes every exponent. -/
+example :
+    (PolynomiallyBounded fun n => (primeFields.encDesc (bertrandPrimeNR n)).length) ∧
+    (∀ n, 2 ^ (2 * n + 2) ≤ primeFields.order (bertrandPrimeNR n)) ∧
+    ¬ primeFields.DiscreteLog (fun n => PMF.pure (bertrandPrimeNR n)) :=
+  ⟨polynomiallyBounded_bertrandPrimeNR, two_pow_le_order_bertrandPrimeNR,
+    PrimeFieldGroups.not_discreteLog _⟩
+
+/-- Reduction over an abstract family, independent of the insecure additive fixture. -/
+example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
+    (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
+    (horder : ∀ n, 2 ^ (2 * n + 2) ≤ G.order (desc n))
+    (hDL : G.DiscreteLog fun n => PMF.pure (desc n)) :
     ROMSignature.EUFCMA (fun n => encBitString (2 * n + 2))
-      (fun n => primeFields.nrNativeROMScheme n (bertrandPrimeNR n) (2 * n + 2) n) :=
-  hDL.eufCma_nrNativeROMScheme polynomiallyBounded_bertrandPrimeNR
+      (fun n => G.nrNativeROMScheme n (desc n) (2 * n + 2) n) :=
+  hDL.eufCma_nrNativeROMScheme hsize
     (by fun_prop : ComputableInPolyTime (fun n : ℕ => 2 * n + 2) encUnary encUnary)
     (by fun_prop : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary)
-    two_pow_le_order_bertrandPrimeNR negligible_two_pow_div
+    horder negligible_two_pow_div
 
 /-! ### Concrete bounds, finite-control transfers, and sharpness witnesses -/
 
@@ -265,19 +277,22 @@ private def d5 : primeFields.Desc := ⟨5, by norm_num⟩
 example : nrConcreteError 2 10 12 4 (1 / 256) < 1 := by
   refine nrConcreteError_lt_one 2 10 12 4 (1 / 256) ?_ ?_ ?_ <;> norm_num
 
--- Finite-control EUF-CMA transfer via `ControlProfile` bounds on `bertrandPrimeNR`.
-example {ε_DL : ℕ → ControlTime.ControlProfile → ℝ≥0}
-    (hdlog : Game.SuccWithin (primeFields.discreteLogGame fun n => PMF.pure (bertrandPrimeNR n))
-      (WithinDiscreteLogControl primeFields) ε_DL)
+-- Finite-control EUF-CMA transfer via `ControlProfile` bounds on an abstract family.
+example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
+    (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
+    (horder : ∀ n, 2 ^ (2 * n + 2) ≤ G.order (desc n))
+    {ε_DL : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin (G.discreteLogGame fun n => PMF.pure (desc n))
+      G.WithinDiscreteLogControl ε_DL)
     (hneg : ∀ b : ControlTime.ControlProfile, PolynomiallyBounded b.profile →
       Negligible fun n => ε_DL n b) :
     ROMSignature.EUFCMA (fun n => encBitString (2 * n + 2))
-      (fun n => primeFields.nrNativeROMScheme n (bertrandPrimeNR n) (2 * n + 2) n) :=
-  primeFields.eufCma_nrNativeROMScheme_of_controlWithin hdlog hneg
-    polynomiallyBounded_bertrandPrimeNR
+      (fun n => G.nrNativeROMScheme n (desc n) (2 * n + 2) n) :=
+  G.eufCma_nrNativeROMScheme_of_controlWithin hdlog hneg
+    hsize
     (by fun_prop : ComputableInPolyTime (fun n : ℕ => 2 * n + 2) encUnary encUnary)
     (by fun_prop : ComputableInPolyTime (fun n : ℕ => n) encUnary encUnary)
-    two_pow_le_order_bertrandPrimeNR negligible_two_pow_div
+    horder negligible_two_pow_div
 
 -- Concrete `0`-query `2 ^ -width` floor on `d23` (`width = 3`, `msgWidth = 2`, exact `1 / 8`).
 example (n : ℕ) (pk : List Bool) :

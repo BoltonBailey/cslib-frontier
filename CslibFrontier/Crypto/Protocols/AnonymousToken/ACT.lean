@@ -34,7 +34,7 @@ security and privacy experiments using `Cslib.Crypto.Experiment` and
 `Cslib.ProbOracleComp.runState`:
 
 * **Modular multi-round correctness (`Scheme.ReachableToken`, `Scheme.IssueCorrect`,
-  `Scheme.SpendCorrect`, `Scheme.RefundCorrect`, `Scheme.Correct`)**: decomposes correctness across
+  `Scheme.SpendCorrect`, `Scheme.RefundCorrect`, `Scheme.Correct`)**: splits correctness across
   the full iterative token lifecycle (issuance followed by arbitrary spend-and-refund rounds).
 * **Credit conservation (`consExperiment`, `CreditConserving`)**: parameterized by
   `mode : VerifiabilityMode` (`pub` gives the adversary `some vk`, `priv` gives `none`), enforces
@@ -56,6 +56,9 @@ ROM bridge modules under `CslibFrontier/Crypto/Protocols/AnonymousToken/`.
 
 ## Main definitions
 
+* `Cslib.Crypto.AnonymousToken.ACT.Scheme.ClientPlan`, `ValidRounds`, and `StatefulCorrect`:
+  persistent-replay correctness for multi-round clients; concrete scheme proofs are tracked in
+  [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.AnonymousToken.ACT.Types`,
   `Cslib.Crypto.AnonymousToken.ACT.VerifiabilityMode`,
   `Cslib.Crypto.AnonymousToken.ACT.KeyTriple`,
@@ -66,7 +69,9 @@ ROM bridge modules under `CslibFrontier/Crypto/Protocols/AnonymousToken/`.
   `Cslib.Crypto.AnonymousToken.ACT.Scheme.IssueCorrect`,
   `Cslib.Crypto.AnonymousToken.ACT.Scheme.SpendCorrect`,
   `Cslib.Crypto.AnonymousToken.ACT.Scheme.RefundCorrect`,
-  `Cslib.Crypto.AnonymousToken.ACT.Scheme.Correct`: modular multi-round ACT correctness.
+  `Cslib.Crypto.AnonymousToken.ACT.Scheme.Correct`: local multi-round ACT correctness.
+* `Cslib.Crypto.AnonymousToken.ACT.Scheme.StatefulCorrect`: correctness with a replay database
+  shared by independently issued tokens and their refreshes.
 * `Cslib.Crypto.AnonymousToken.ACT.consExperiment`,
   `Cslib.Crypto.AnonymousToken.ACT.CreditConserving`: adaptive credit-conservation game.
 * `Cslib.Crypto.AnonymousToken.ACT.chalBindExperiment`,
@@ -194,12 +199,14 @@ structure SpendReply (T : Types) where
 /-- Abstract Anonymous Credit Token (ACT) scheme over carrier types `T`, supporting optional public
 verifiability, per-spend challenge binding, and split spend verification / refund issuance. -/
 structure Scheme (T : Types) where
-  /-- Maximum representable credit balance `C_max`, satisfying `1 ≤ C_max` (for example,
-  `2^64 - 1` or `2^L - 1`). -/
+  /-- Maximum representable credit amount, per component or for the whole balance. -/
   maxCredit : ℕ
-  /-- The maximum credit balance is at least `1`, ensuring the issuable range
+  /-- The credit limit is at least `1`, ensuring the issuable range
   `0 < c₀ ≤ maxCredit` is nonempty. -/
   maxCredit_pos : 1 ≤ maxCredit
+  /-- Separate limits for debit, remaining balance and refund. The default caps their
+  recombined balance after a refund. -/
+  componentwise : Bool := false
   /-- Generate `(pk, vk, sk)`. -/
   keyGen : ProbComp (KeyTriple T.PK T.VK T.SK)
   /-- Client generates a one-shot issuance state and request for initial credits `c₀` under
@@ -219,8 +226,9 @@ structure Scheme (T : Types) where
   verifySpend : T.VK → T.SpendRequest → T.Context → T.Challenge → Option (VerifiedSpend T)
   /-- Optionally sign refund `refund` onto the client's next-token commitment stored in
   `refundState`. Concrete schemes are responsible for rejecting out-of-range refund amounts (such
-  as `refund > maxCredit`) by returning `none`; `RefundCorrect` only requires acceptance when
-  `remBal + refund ≤ maxCredit`. -/
+  as `refund > maxCredit`) by returning `none`. On a reachable pending spend,
+  `RefundCorrect` requires acceptance when the refund fits the chosen policy. The default
+  caps `remBal + refund` at `maxCredit`, while componentwise schemes cap `refund` itself. -/
   issueRefund : T.SK → T.RefundState → ℕ → ProbComp (Option T.SpendResponse)
   /-- Extract the public refund amount encoded in `SpendResponse`. -/
   parseRefund : T.SpendResponse → Option ℕ
@@ -232,6 +240,14 @@ structure Scheme (T : Types) where
 namespace Scheme
 
 variable {T : Types}
+
+/-- The debit and the resulting change must both fit, even with a componentwise balance. -/
+abbrev DebitFits (S : Scheme T) (bal debit : ℕ) : Prop :=
+  debit ≤ bal ∧ debit ≤ S.maxCredit ∧ bal - debit ≤ S.maxCredit
+
+/-- A componentwise token stores the refund separately from the already bounded change. -/
+abbrev RefundFits (S : Scheme T) (remaining refund : ℕ) : Prop :=
+  (if S.componentwise then refund else remaining + refund) ≤ S.maxCredit
 
 /-- `S.ReachableToken kt ctxIss bal tok` holds when `tok` can be produced from an honest key triple
 `kt` under `ctxIss` by initial issuance followed by zero or more honest spend-and-refund rounds,
@@ -248,13 +264,13 @@ inductive ReachableToken (S : Scheme T) (kt : KeyTriple T.PK T.VK T.SK) (ctxIss 
       (hfin : S.finalizeIssue pending kt.pk c₀ ctxIss resp = some tok) :
       ReachableToken S kt ctxIss c₀ tok
   /-- Updated token produced by spending `debit` from a reachable token and finalizing an honest
-  refund of `refund` credits within `S.maxCredit`. -/
+  refund of `refund` credits satisfying `RefundFits`. -/
   | of_spend_refund {bal debit refund : ℕ} {chal : T.Challenge}
       {tok tok' : T.Token} {psp : T.PendingSpend} {sreq : T.SpendRequest}
       {vs : VerifiedSpend T} {sresp : T.SpendResponse}
       (htok : ReachableToken S kt ctxIss bal tok)
-      (hdebit_pos : 0 < debit) (hdebit_le : debit ≤ bal)
-      (hcap : bal - debit + refund ≤ S.maxCredit)
+      (hdebit_pos : 0 < debit) (hdebit_le : S.DebitFits bal debit)
+      (hcap : S.RefundFits (bal - debit) refund)
       (hsreq : some (psp, sreq) ∈ (ProbComp.eval (S.spendReq tok kt.pk ctxIss chal debit)).support)
       (hver : S.verifySpend kt.vk sreq ctxIss chal = some vs)
       (href : some sresp ∈ (ProbComp.eval (S.issueRefund kt.sk vs.refundState refund)).support)
@@ -269,7 +285,7 @@ inductive ReachablePendingSpend (S : Scheme T) (kt : KeyTriple T.PK T.VK T.SK)
   | intro {bal debit : ℕ} {chal : T.Challenge} {tok : T.Token}
       {psp : T.PendingSpend} {sreq : T.SpendRequest} {vs : VerifiedSpend T}
       (htok : ReachableToken S kt ctxIss bal tok)
-      (hdebit_pos : 0 < debit) (hdebit_le : debit ≤ bal)
+      (hdebit_pos : 0 < debit) (hdebit_le : S.DebitFits bal debit)
       (hsreq : some (psp, sreq) ∈ (ProbComp.eval (S.spendReq tok kt.pk ctxIss chal debit)).support)
       (hver : S.verifySpend kt.vk sreq ctxIss chal = some vs) :
       ReachablePendingSpend S kt ctxIss (bal - debit) psp vs.refundState
@@ -301,52 +317,52 @@ structure IssueCorrect (S : Scheme T) : Prop where
       ∃ tok, S.finalizeIssue pending kt.pk c₀ ctxIss iresp = some tok ∧ S.balance tok = c₀
 
 /-- Spend-phase correctness: any reachable token with tracked balance `bal` can spend any
-`0 < debit ≤ bal`, and `verifySpend` accepts with exact debit `vs.spent = debit`. -/
+`0 < debit` and `S.DebitFits bal debit`, and `verifySpend` reports `vs.spent = debit`. -/
 structure SpendCorrect (S : Scheme T) : Prop where
-  /-- `spendReq` succeeds on every reachable token whenever `0 < debit ≤ bal`. -/
+  /-- `spendReq` succeeds on reachable tokens when `0 < debit` and `S.DebitFits bal debit`. -/
   spendReq_isSome :
     ∀ {kt ctxIss bal tok chal debit sreq?},
       S.ReachableToken kt ctxIss bal tok →
-      0 < debit → debit ≤ bal →
+      0 < debit → S.DebitFits bal debit →
       sreq? ∈ (ProbComp.eval (S.spendReq tok kt.pk ctxIss chal debit)).support →
       ∃ psp sreq, sreq? = some (psp, sreq)
   /-- `verifySpend` accepts every honest spend request and reports `vs.spent = debit`. -/
   verifySpend_eq :
     ∀ {kt ctxIss bal tok chal debit psp sreq},
       S.ReachableToken kt ctxIss bal tok →
-      0 < debit → debit ≤ bal →
+      0 < debit → S.DebitFits bal debit →
       some (psp, sreq) ∈ (ProbComp.eval (S.spendReq tok kt.pk ctxIss chal debit)).support →
       ∃ vs, S.verifySpend kt.vk sreq ctxIss chal = some vs ∧ vs.spent = debit
 
 /-- Refund-phase correctness: any reachable pending spend with remaining balance `remBal` accepts
-any honest refund with `remBal + refund ≤ S.maxCredit`, parses `refund`, and finalizes to a token
+any honest refund with `S.RefundFits remBal refund`, parses `refund`, and finalizes to a token
 of balance `remBal + refund`. -/
 structure RefundCorrect (S : Scheme T) : Prop where
-  /-- `issueRefund` succeeds whenever `remBal + refund ≤ S.maxCredit`. -/
+  /-- `issueRefund` succeeds whenever `S.RefundFits remBal refund`. -/
   issueRefund_isSome :
     ∀ {kt ctxIss remBal psp refSt refund sresp?},
       S.ReachablePendingSpend kt ctxIss remBal psp refSt →
-      remBal + refund ≤ S.maxCredit →
+      S.RefundFits remBal refund →
       sresp? ∈ (ProbComp.eval (S.issueRefund kt.sk refSt refund)).support →
       ∃ sresp, sresp? = some sresp
   /-- `parseRefund` recovers the exact refund amount from every honest `issueRefund` output. -/
   parseRefund_eq :
     ∀ {kt ctxIss remBal psp refSt refund sresp},
       S.ReachablePendingSpend kt ctxIss remBal psp refSt →
-      remBal + refund ≤ S.maxCredit →
+      S.RefundFits remBal refund →
       some sresp ∈ (ProbComp.eval (S.issueRefund kt.sk refSt refund)).support →
       S.parseRefund sresp = some refund
   /-- `finalizeSpend` succeeds and produces an updated token with balance `remBal + refund`. -/
   finalizeSpend_eq :
     ∀ {kt ctxIss remBal psp refSt refund sresp},
       S.ReachablePendingSpend kt ctxIss remBal psp refSt →
-      remBal + refund ≤ S.maxCredit →
+      S.RefundFits remBal refund →
       some sresp ∈ (ProbComp.eval (S.issueRefund kt.sk refSt refund)).support →
       ∃ tok', S.finalizeSpend psp kt.pk ctxIss sresp = some tok' ∧
         S.balance tok' = remBal + refund
 
-/-- Full modular multi-round ACT correctness, combining `IssueCorrect`, `SpendCorrect`, and
-`RefundCorrect`. -/
+/-- Local multi-round ACT correctness. This checks balances and verification before server
+replay filtering. `StatefulCorrect` also checks fresh nullifiers across honest clients. -/
 structure Correct (S : Scheme T) : Prop
     extends IssueCorrect S, SpendCorrect S, RefundCorrect S
 
@@ -369,6 +385,62 @@ theorem Correct.balance_eq_of_reachable {S : Scheme T} (hC : S.Correct)
     rw [hfin] at hfin'
     cases hfin'
     exact hbal
+
+/-- A single client's issuance context, initial balance, and sequence of
+`(challenge, debit, refund)` rounds. -/
+structure ClientPlan (T : Types) where
+  /-- Context used throughout the token's lifetime. -/
+  context : T.Context
+  /-- Credits at issuance. -/
+  initial : ℕ
+  /-- Successive spend and refresh operations. -/
+  rounds : List (T.Challenge × ℕ × ℕ)
+
+/-- Arithmetic validity of every prefix under the scheme's credit policy. -/
+def ValidRounds (S : Scheme T) : ℕ → List (T.Challenge × ℕ × ℕ) → Prop
+  | _, [] => True
+  | bal, (_, debit, refund) :: rs =>
+    0 < debit ∧ S.DebitFits bal debit ∧ S.RefundFits (bal - debit) refund ∧
+      ValidRounds S (bal - debit + refund) rs
+
+/-- Run a client through each spend, threading the replay database shared by all clients.
+A failed operation or a duplicate spend returns `none`. -/
+def runRounds [DecidableEq T.Context] [DecidableEq T.Nullifier] (S : Scheme T)
+    (kt : KeyTriple T.PK T.VK T.SK) (ctx : T.Context) :
+    T.Token → List (T.Challenge × ℕ × ℕ) → List (T.Context × T.Nullifier) →
+      ProbComp (Option (List (T.Context × T.Nullifier)))
+  | _, [], seen => pure (some seen)
+  | tok, (chal, debit, refund) :: rs, seen => do
+    let some (psp, req) ← S.spendReq tok kt.pk ctx chal debit | return none
+    let some vs := S.verifySpend kt.vk req ctx chal | return none
+    if (ctx, vs.nf) ∈ seen then return none
+    let some resp ← S.issueRefund kt.sk vs.refundState refund | return none
+    let some next := S.finalizeSpend psp kt.pk ctx resp | return none
+    runRounds S kt ctx next rs ((ctx, vs.nf) :: seen)
+
+/-- Independent honest issuances under one server key and one persistent replay database.
+The experiment returns `true` at the first failed operation. -/
+def clientsFail [DecidableEq T.Context] [DecidableEq T.Nullifier] (S : Scheme T)
+    (kt : KeyTriple T.PK T.VK T.SK) :
+    List (ClientPlan T) → List (T.Context × T.Nullifier) → Experiment
+  | [], _ => pure false
+  | p :: ps, seen => do
+    let some (pending, req) ← S.issueReq p.initial p.context | return true
+    let some resp ← S.issueResp kt.sk req p.initial p.context | return true
+    let some tok := S.finalizeIssue pending kt.pk p.initial p.context resp | return true
+    let some seen' ← S.runRounds kt p.context tok p.rounds seen | return true
+    clientsFail S kt ps seen'
+
+/-- Local correctness plus a bound on honest replay failures for all fixed workloads of at
+most `budget` issuances and spends in total. This includes collisions across refreshed tokens. -/
+def StatefulCorrect [DecidableEq T.Context] [DecidableEq T.Nullifier]
+    (S : Scheme T) (budget : ℕ) (ε : ℝ≥0) : Prop :=
+  S.Correct ∧ ∀ ps : List (ClientPlan T),
+    ps.length + (ps.map fun p => p.rounds.length).sum ≤ budget →
+    (∀ p ∈ ps, 0 < p.initial ∧ p.initial ≤ S.maxCredit ∧ S.ValidRounds p.initial p.rounds) →
+    Experiment.succProbability (do
+      let kt ← S.keyGen
+      S.clientsFail kt ps []) ≤ ε
 
 end Scheme
 
@@ -656,6 +728,8 @@ abbrev ChalBindAdversary (T : Types) :=
 structure ChalBindState (T : Types) where
   /-- One-shot server refund handles for colluding-client spends. -/
   pendingRef : List (Option T.RefundState)
+  /-- Accepted context/nullifier pairs for server spends. -/
+  spentNfs : List (T.Context × T.Nullifier)
   /-- Honest client live tokens (`none` once consumed by `clientSpend`). -/
   tokens : List (Option (HonestToken T))
   /-- Honest client pending spends (`none` once finalized by `clientFinalize`). -/
@@ -666,7 +740,8 @@ structure ChalBindState (T : Types) where
   logged : List (ChalBindEntry T)
 
 /-- Stateful challenger oracle for `ACT-ChalBind`. -/
-def chalBindOracle (S : Scheme T) (kt : KeyTriple T.PK T.VK T.SK) (q : ChalBindQuery T) :
+def chalBindOracle [DecidableEq T.Context] [DecidableEq T.Nullifier]
+    (S : Scheme T) (kt : KeyTriple T.PK T.VK T.SK) (q : ChalBindQuery T) :
     StateT (ChalBindState T) ProbComp (chalBindReply T q) :=
   match q with
   | .issue req c₀ ctxIss =>
@@ -677,8 +752,11 @@ def chalBindOracle (S : Scheme T) (kt : KeyTriple T.PK T.VK T.SK) (q : ChalBindQ
   | .spend req ctxIss chal => do
     let some vs := S.verifySpend kt.vk req ctxIss chal | return none
     let st ← get
+    if decide ((ctxIss, vs.nf) ∈ st.spentNfs) then return none
     let rid := st.pendingRef.length
-    set { st with pendingRef := st.pendingRef ++ [some vs.refundState] }
+    set { st with
+      spentNfs := (ctxIss, vs.nf) :: st.spentNfs
+      pendingRef := st.pendingRef ++ [some vs.refundState] }
     return some ⟨vs.nf, vs.spent, rid⟩
   | .refund rid amount => do
     let st ← get
@@ -737,7 +815,7 @@ def chalBindExperiment [DecidableEq T.Context] [DecidableEq T.Challenge] [Decida
     (S : Scheme T) (mode : VerifiabilityMode) (A : ChalBindAdversary T) : Experiment := do
   let kt ← S.keyGen
   let (out, st) ←
-    ((A kt.pk (mode.exposedKey kt)).runState (chalBindOracle S kt)).run ⟨[], [], [], [], []⟩
+    ((A kt.pk (mode.exposedKey kt)).runState (chalBindOracle S kt)).run ⟨[], [], [], [], [], []⟩
   return chalBindAccept S kt.vk st out
 
 /-- Asymptotic `ACT-ChalBind` spend challenge-binding security over a family of schemes in
@@ -903,8 +981,8 @@ inductive UnlinkQuery (T : Types) where
   /-- Spend `slot` of challenge pair `pid` by `debit` under `chal` (admissible iff feasible in
   both worlds). -/
   | pairSpend (pid : ℕ) (slot : PairSlot) (chal : T.Challenge) (debit : ℕ)
-  /-- Finalize `slot` of challenge pair `pid` with `resp` (admissible iff parsed refund does not
-  overflow `maxCredit` in either world). -/
+  /-- Finalize `slot` of challenge pair `pid` with `resp`. The parsed refund must
+  satisfy `RefundFits` in both worlds. -/
   | pairFinalize (pid : ℕ) (slot : PairSlot) (resp : T.SpendResponse)
 
 /-- Oracle reply type for `ACT.UnlinkQuery`. -/
@@ -950,7 +1028,7 @@ def unlinkOracle [DecidableEq T.PK] [DecidableEq T.Context]
   | .spend tid chal debit => do
     let st ← get
     let some (some pt) := st.pool[tid]? | return none
-    if !(decide (0 < debit ∧ debit ≤ pt.bal)) then return none
+    if !(decide (0 < debit ∧ S.DebitFits pt.bal debit)) then return none
     let some (psp, sreq) ← StateT.lift (S.spendReq pt.token pt.pk pt.ctxIss chal debit)
       | return none
     let psid := st.spendPending.length
@@ -963,7 +1041,7 @@ def unlinkOracle [DecidableEq T.PK] [DecidableEq T.Context]
     let st ← get
     let some (some pps) := st.spendPending[psid]? | return none
     let some r := S.parseRefund resp | return none
-    if !(decide (pps.remainingBal + r ≤ S.maxCredit)) then return none
+    if !(decide (S.RefundFits pps.remainingBal r)) then return none
     let some tok' := S.finalizeSpend pps.pending pps.pk pps.ctxIss resp | return none
     let tid := st.pool.length
     set { st with
@@ -993,7 +1071,8 @@ def unlinkOracle [DecidableEq T.PK] [DecidableEq T.Context]
     let some cp := st.pairs[pid]? | return none
     let ss := cp.getSlot slot
     let .live tok := ss.status | return none
-    if !(decide (0 < debit ∧ debit ≤ ss.bal0 ∧ debit ≤ ss.bal1)) then return none
+    if !(decide (0 < debit ∧ S.DebitFits ss.bal0 debit ∧ S.DebitFits ss.bal1 debit)) then
+      return none
     let some (psp, sreq) ← StateT.lift (S.spendReq tok cp.pk cp.ctxIss chal debit) | return none
     let ss' : PairSlotState T := ⟨.held psp, ss.bal0 - debit, ss.bal1 - debit⟩
     set { st with pairs := st.pairs.set pid (cp.setSlot slot ss') }
@@ -1004,7 +1083,7 @@ def unlinkOracle [DecidableEq T.PK] [DecidableEq T.Context]
     let ss := cp.getSlot slot
     let .held psp := ss.status | return false
     let some r := S.parseRefund resp | return false
-    if !(decide (ss.bal0 + r ≤ S.maxCredit ∧ ss.bal1 + r ≤ S.maxCredit)) then return false
+    if !(decide (S.RefundFits ss.bal0 r ∧ S.RefundFits ss.bal1 r)) then return false
     let some tok' := S.finalizeSpend psp cp.pk cp.ctxIss resp | return false
     let ss' : PairSlotState T := ⟨.live tok', ss.bal0 + r, ss.bal1 + r⟩
     set { st with pairs := st.pairs.set pid (cp.setSlot slot ss') }

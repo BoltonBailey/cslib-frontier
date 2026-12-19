@@ -15,6 +15,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Realize
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Tactic.PolyTime
+import CslibFrontierTests.Crypto.PrimeOrderGroupFixture
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -753,6 +754,40 @@ example (pk sk : List Bool) :
   · simp only [cramerShoupWordPKEScheme, DecodablePrimeOrderGroupFamily.cramerShoupDecryptOpt,
       PrimeOrderGroupFamily.cramerShoupDecryptOpt, PrimeOrderGroupFamily.cramerShoupADDecryptOpt,
       PrimeOrderGroupFamily.decodeCramerShoup, hct, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+
+-- Neither security assumption holds for this fixture.
+example : ¬ schnorrDecodableGroups.toPrimeOrderGroupFamily.DDH (fun _ => PMF.pure d23) :=
+  PrimeOrderGroupFixture.not_ddh_const _ d23
+
+open PrimeOrderGroupFamily in
+example : ¬ CollisionResistantForOn schnorrDecodableGroups.withKey.encDesc
+      (schnorrDecodableGroups.withKeySetup (fun _ => PMF.pure d23) (fun _ => 1))
+      (schnorrDecodableGroups.withKey.cramerShoupHashMod (fun _ => []))
+      (fun _ => schnorrDecodableGroups.withKey.isCramerShoupHashInput false
+        (schnorrDecodableGroups.toPrimeOrderGroupFamily.isElemWithKey
+          schnorrDecodableGroups.isElem)) := by
+  let x := encBits4 ((1 : ℕ).bits, (1 : ℕ).bits, (1 : ℕ).bits, [])
+  let y := encBits4 ((2 : ℕ).bits, (1 : ℕ).bits, (1 : ℕ).bits, [])
+  have h1 : schnorrDecodableGroups.isElem (d23, (1 : ℕ).bits) = true :=
+    (schnorrDecodableGroups_isElem _).trans (by decide)
+  have h2 : schnorrDecodableGroups.isElem (d23, (2 : ℕ).bits) = true :=
+    (schnorrDecodableGroups_isElem _).trans (by decide)
+  have hxy : x ≠ y := fun he =>
+    (by decide : (1 : ℕ).bits ≠ (2 : ℕ).bits) (congrArg Prod.fst (encBits4.injective he))
+  have hcol (n : ℕ) (k : List Bool) : isCollisionFor
+      (schnorrDecodableGroups.withKey.cramerShoupHashMod (fun _ => []))
+      (fun _ => schnorrDecodableGroups.withKey.isCramerShoupHashInput false
+        (schnorrDecodableGroups.toPrimeOrderGroupFamily.isElemWithKey
+          schnorrDecodableGroups.isElem)) n (d23, k) x y = true := by
+    refine isCollisionFor_eq_true_iff.mpr ⟨?_, ?_, hxy, rfl⟩
+    · simpa [x, isCramerShoupHashInput, isElemWithKey, decodeBits4_encBits4] using h1
+    · simpa [y, isCramerShoupHashInput, isElemWithKey, decodeBits4_encBits4, h2] using h1
+  refine not_collisionResistantForOn_of_le_succProbability one_ne_zero
+    (fun _ _ => pure (x, y)) (ComputableInPolyTime.const (x, y)).isPPTOn fun n => ?_
+  simp only [collisionGameFor, Game.withSetup, withKeySetup, collisionExperiment,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_map, Function.comp_def,
+    hcol, PMF.bind_const, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one,
+    le_refl]
 
 -- 4. Strict-client signature pin for `emulatesOn_cramerShoup_admissibleTesters` on `d23`:
 --    discharges `hH`, `hd`, and `hkeyLen` concretely; `d23` is a fixed concrete prime-order group

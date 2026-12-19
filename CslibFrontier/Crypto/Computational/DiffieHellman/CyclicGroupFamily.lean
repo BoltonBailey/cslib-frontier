@@ -83,11 +83,11 @@ polynomial-time selector finds a polynomially bounded prime factor infinitely of
 
 ## Implementation notes
 
-`DDHInput`, `encDDHInput`, `DDHDistinguisher`, `DDHDistinguisher.IsPPT`, `ddhRealGame`,
-`ddhRandomGame` and `DDH` repeat the prime-order declarations over `CyclicGroupFamily`, with the
-same games `Cslib.Crypto.ddhRealExperiment` and `Cslib.Crypto.ddhRandomExperiment`.
-`ddh_toCyclicGroupFamily_iff` ties the two assumptions together. Removing this repeated boilerplate
-after `PrimeOrderGroupFamily` settles is tracked separately in #5673.
+The common games live in `CslibFrontier/Crypto/Computational/DiffieHellman.lean`.
+The input records, distinguisher and machine requirement depend only on the public descriptors
+and carriers. Both families specialize these declarations. Their `enc_structure` invocations
+generate certificates in the respective namespaces, including a flattened CDH projection for
+prime-order reductions. The layouts, games and assumptions agree by definition.
 
 Not covered: the `O(log q)` operation count of Exercise 16.2(a) as a count of group operations (only
 polynomial time on `encDDHInput` is proved), Exercise 16.2(b), and a family of the groups
@@ -115,57 +115,20 @@ variable (F : CyclicGroupFamily)
 
 /-! ### Distinguisher inputs and the DDH assumption -/
 
-/-- The input of a DDH distinguisher: the security parameter, public group parameters `d` and
-three elements of `F.Carrier d`, which are `a • g`, `b • g` and the candidate shared element. -/
-structure DDHInput where
-  /-- The security parameter, given to machines in unary. -/
-  secParam : ℕ
-  /-- Public parameters selecting the group, its order and generator within the family. -/
-  groupParameters : F.Desc
-  /-- The first public element, `a • g` in the experiment. -/
-  leftPublic : F.Carrier groupParameters
-  /-- The second public element, `b • g` in the experiment. -/
-  rightPublic : F.Carrier groupParameters
-  /-- The candidate shared element: `(a * b) • g` in the real experiment, an independent `c • g`
-  in the random one. -/
-  candidateShared : F.Carrier groupParameters
-
 /-- The encoding of a DDH input: the unary security parameter, the group parameters and the words
 of the three elements, each framed except the last (`encDDHInput_apply`). It has the layout of
 `PrimeOrderGroupFamily.encDDHInput`. -/
-enc_structure encDDHInput (F : CyclicGroupFamily) : DDHInput F where
+enc_structure encDDHInput (F : CyclicGroupFamily) : DDHInputFor F.Desc F.Carrier where
   secParam : encUnary, groupParameters : F.encDesc,
   leftPublic : (F.encode groupParameters) using (F.encode_injective groupParameters),
   rightPublic : (F.encode groupParameters) using (F.encode_injective groupParameters),
   candidateShared : (F.encode groupParameters) using (F.encode_injective groupParameters)
 
-/-- A DDH distinguisher over the family: given the security parameter, public group parameters
-`d` and three elements of `F.Carrier d`, it outputs a bit. -/
-abbrev DDHDistinguisher : Type :=
-  ℕ → (d : F.Desc) → F.Carrier d → F.Carrier d → F.Carrier d → ProbComp Bool
-
 variable {F} in
 /-- A DDH distinguisher is PPT when one uniform strict PPT machine reads `encDDHInput` and writes
 the distinguisher's output bit. -/
 @[expose] def DDHDistinguisher.IsPPT (distinguisher : F.DDHDistinguisher) : Prop :=
-  IsPPTOn F.encDDHInput encBool fun x =>
-    distinguisher x.secParam x.groupParameters x.leftPublic x.rightPublic x.candidateShared
-
-/-- The real DDH game ([BonehShoup2023], Attack Game 10.6, Experiment 0, with the order not
-required to be prime as in Exercise 10.24): choose group parameters `d` using the arbitrary setup
-law, then run `Cslib.Crypto.ddhRealExperiment` in `F.Carrier d`. -/
-@[expose] noncomputable def ddhRealGame (setup : ℕ → PMF F.Desc)
-    (distinguisher : F.DDHDistinguisher) (n : ℕ) : Game :=
-  Game.withSetup (setup n) fun d =>
-    ddhRealExperiment (F.order d) (F.generator d) (distinguisher n d)
-
-/-- The random DDH game ([BonehShoup2023], Attack Game 10.6, Experiment 1, with the order not
-required to be prime as in Exercise 10.24): choose group parameters `d` using the arbitrary setup
-law, then run `Cslib.Crypto.ddhRandomExperiment` in `F.Carrier d`. -/
-@[expose] noncomputable def ddhRandomGame (setup : ℕ → PMF F.Desc)
-    (distinguisher : F.DDHDistinguisher) (n : ℕ) : Game :=
-  Game.withSetup (setup n) fun d =>
-    ddhRandomExperiment (F.order d) (F.generator d) (distinguisher n d)
+  DDHDistinguisherFor.IsPPTWith F.encDDHInput distinguisher
 
 /-- The Decisional Diffie–Hellman assumption for a cyclic group family and a setup law
 ([BonehShoup2023], Attack Game 10.6, printed p. 410, with the order not required to be prime, as
@@ -184,41 +147,18 @@ namespace PrimeOrderGroupFamily
 
 variable (F : PrimeOrderGroupFamily)
 
-/-- The DDH inputs of `F` and of `F.toCyclicGroupFamily` correspond field by field. -/
-private def ddhInputEquiv : F.DDHInput ≃ F.toCyclicGroupFamily.DDHInput where
-  toFun x := ⟨x.secParam, x.groupParameters, x.leftPublic, x.rightPublic, x.candidateShared⟩
-  invFun x := ⟨⟨x.secParam, x.groupParameters, x.leftPublic, x.rightPublic⟩, x.candidateShared⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-
-/-- Corresponding DDH inputs have the same encoding. -/
-private theorem encDDHInput_ddhInputEquiv (x : F.DDHInput) :
-    F.toCyclicGroupFamily.encDDHInput (F.ddhInputEquiv x) = F.encDDHInput x := by
-  rw [CyclicGroupFamily.encDDHInput_apply, encDDHInput_apply]
-  rfl
-
 /-- A distinguisher over `F` is PPT for `F.toCyclicGroupFamily` exactly when it is PPT for `F`:
 the two input encodings agree. -/
 theorem isPPT_toCyclicGroupFamily_iff (distinguisher : F.DDHDistinguisher) :
     CyclicGroupFamily.DDHDistinguisher.IsPPT (F := F.toCyclicGroupFamily) distinguisher ↔
       distinguisher.IsPPT :=
-  ⟨fun h => h.congr_enc F.ddhInputEquiv (fun a => (F.encDDHInput_ddhInputEquiv a).symm)
-      (fun _ => rfl),
-    fun h => h.congr_enc F.ddhInputEquiv.symm
-      (fun a => by
-        obtain ⟨a, rfl⟩ := F.ddhInputEquiv.surjective a
-        simpa only [Equiv.symm_apply_apply] using F.encDDHInput_ddhInputEquiv a)
-      (fun a => by
-        obtain ⟨a, rfl⟩ := F.ddhInputEquiv.surjective a
-        rw [Equiv.symm_apply_apply]
-        rfl)⟩
+  Iff.rfl
 
 /-- On a prime-order family the DDH assumption over cyclic group families is the prime-order
 one. -/
 theorem ddh_toCyclicGroupFamily_iff (setup : ℕ → PMF F.Desc) :
     F.toCyclicGroupFamily.DDH setup ↔ F.DDH setup :=
-  forall_congr' fun distinguisher =>
-    imp_congr (F.isPPT_toCyclicGroupFamily_iff distinguisher) Iff.rfl
+  Iff.rfl
 
 end PrimeOrderGroupFamily
 

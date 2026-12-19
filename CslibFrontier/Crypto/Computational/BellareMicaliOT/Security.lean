@@ -381,7 +381,8 @@ theorem isPPT_bmOTSemiHonestToDDHDistinguisher (F : DecodablePrimeOrderGroupFami
     (env : BMOTSemiHonestEnv F.toPrimeOrderGroupFamily) (henv : env.IsPPT) :
     PrimeOrderGroupFamily.DDHDistinguisher.IsPPT (bmOTSemiHonestToDDHDistinguisher F env) := by
   obtain ⟨hc, hd⟩ := henv
-  rw [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT]
+  rw [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith]
   realize_ppt [bmOTSemiHonestToDDHDistinguisher]
 
 /-- Exact algebraic equivalence between the honest sender response and the DDH reduction's
@@ -605,13 +606,13 @@ theorem advantage_bmOTSemiHonestSender_le_ddh (F : DecodablePrimeOrderGroupFamil
   let G3 := F.toPrimeOrderGroupFamily.ddhRandomGame setup red n
   let G4 := bmOTSemiHonestSenderIdealGame F setup env n
   have h1 : Game.advantage G1 G2 ≤ 2 / 2 ^ n := by
-    dsimp only [G1, G2, bmOTSemiHonestSenderRealGame, PrimeOrderGroupFamily.ddhRealGame,
+    dsimp only [G1, G2, bmOTSemiHonestSenderRealGame, PrimeOrderGroupFamily.ddhRealGame_eq,
       Game.withSetup]
     refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
     have h := bmOT_semiHonestReal_advantage_ddhReal F n d env
     rwa [bmOTSemiHonestSenderRealGame, Game.withSetup, PMF.pure_bind] at h
   have h2 : Game.advantage G3 G4 ≤ 3 / 2 ^ n := by
-    dsimp only [G3, G4, bmOTSemiHonestSenderIdealGame, PrimeOrderGroupFamily.ddhRandomGame,
+    dsimp only [G3, G4, bmOTSemiHonestSenderIdealGame, PrimeOrderGroupFamily.ddhRandomGame_eq,
       Game.withSetup]
     refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
     have h := bmOT_ddhRandom_advantage_semiHonestIdeal F n d env

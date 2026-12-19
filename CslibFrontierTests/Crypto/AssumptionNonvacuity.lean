@@ -268,6 +268,14 @@ theorem not_prefixFreePseudorandomFunctionOn_zeroFamily :
 
 /-! ### Factoring, Rabin, quadratic residuosity, composite residuosity, and RSA -/
 
+/-- A generator returning a prime has no valid factoring challenge. -/
+theorem not_compositeFactoringHard_const_prime :
+    ¬ CompositeFactoringHard (fun _ => PMF.pure 2) := by
+  intro h
+  obtain ⟨a, b, ha, hb, hab⟩ := h.1 0 2 (by simp)
+  have hfour := Nat.mul_le_mul (show 2 ≤ a from ha) (show 2 ≤ b from hb)
+  omega
+
 /-- Always return the fixed factor pair `(p, q)`. -/
 def constFactors (p q : ℕ) : ℕ → ℕ → ProbComp (ℕ × ℕ) :=
   fun _ _ => pure (p, q)

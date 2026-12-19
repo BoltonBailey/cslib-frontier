@@ -854,7 +854,8 @@ theorem advantage_dh_le (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → Prob
         rw [hrealEq]
         simp only [dhRealTuple, shareWord_eq_encode, ktuple, pmf_norm])
       (by
-        simp only [ddhR, PrimeOrderGroupFamily.ddhRealGame, Game.withSetup, eval_ddhRealExperiment,
+        simp only [ddhR, PrimeOrderGroupFamily.ddhRealGame_eq,
+          Game.withSetup, eval_ddhRealExperiment,
           dhDistinguisher, ktuple, runTuple])
   have hidealHop :
       Game.advantage (exec (fkeGroup F gen).toProtocol (compSim (dhSim F) A) ∅ Z κ aux).eval ddhI ≤
@@ -867,7 +868,7 @@ theorem advantage_dh_le (F : DecodablePrimeOrderGroupFamily) (gen : ℕ → Prob
         simp only [dhRandomTuple, uniformKey, shareWord_eq_encode, ProbComp.eval_uniform,
           ktuple, pmf_norm])
       (by
-        simp only [ddhI, PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup,
+        simp only [ddhI, PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup,
           eval_ddhRandomExperiment, dhDistinguisher, ktuple, runTuple])
   unfold advantage
   game_trans [ddhR, ddhI] using [hrealHop, le_rfl, hidealHop]

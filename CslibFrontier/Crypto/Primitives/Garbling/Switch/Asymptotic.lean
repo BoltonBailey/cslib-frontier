@@ -1185,90 +1185,101 @@ private theorem wordTermSum_comp_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       encIn encNat :=
   wordTermSum_polyTime.comp (hb.prod (hinp.prod (hint.prod hts)))
 
-private abbrev encGateCheckInput :
-    ((ℕ × ℕ × ℕ × List ℕ × List ℕ) × List Bool × WordSwitchGate) ↪ List Bool :=
+private abbrev GateCheckInput := (ℕ × ℕ × ℕ × List ℕ × List ℕ) × List Bool × WordSwitchGate
+
+/-- Keep the wire format at the complexity boundary, with one shared interpretation for
+both wire lists and all three gate checkers. -/
+private def GateCheckInput.check
+    (checkGate : ℕ → ℕ → ℕ → List ℕ → List ℕ → List Bool → WordSwitchGate → Bool)
+    (p : GateCheckInput) : Bool :=
+  let bits := p.1.1
+  let inputCount := p.1.2.1
+  let internalCount := p.1.2.2.1
+  let input := p.1.2.2.2.1
+  let internal := p.1.2.2.2.2
+  checkGate bits inputCount internalCount input internal p.2.1 p.2.2
+
+private abbrev encGateCheckInput : GateCheckInput ↪ List Bool :=
   encProd (encProd encUnary (encProd encUnary (encProd encUnary encWireValues)))
     (encProd encBits encWordSwitchGate)
 
 @[local fun_prop]
 private theorem stepAffineOk_polyTime :
     ComputableInPolyTime
-      (fun p : (ℕ × ℕ × ℕ × List ℕ × List ℕ) × List Bool × WordSwitchGate =>
-        stepAffineOk p.1.1 p.1.2.1 p.1.2.2.1 p.1.2.2.2.1 p.1.2.2.2.2 p.2.1 p.2.2)
+      (GateCheckInput.check stepAffineOk)
       encGateCheckInput
       encBool := by
-  let E := encProd (encProd encUnary (encProd encUnary (encProd encUnary
-    (encProd (encList encNat) (encList encNat)))))
-    (encProd encBits encWordSwitchGate)
+  let E := encGateCheckInput
   have h1 : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × ℕ × List ℕ × List ℕ) × List Bool × WordSwitchGate =>
+      (fun p : GateCheckInput =>
         p.2.2.terms.all (fun t => wireDefined p.1.2.1 p.2.1 t.1 && decide (t.2 < 2 ^ (p.1.1 + 1))))
       E encBool := by
     polytime
   have h2 : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × ℕ × List ℕ × List ℕ) × List Bool × WordSwitchGate =>
+      (fun p : GateCheckInput =>
         decide (p.2.2.bias < 2 ^ (p.1.1 + 1)) && decide (p.2.2.out < p.1.2.2.1) &&
           !(p.2.1.getD p.2.2.out false))
       E encBool := by
     polytime
   have hlhs : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × ℕ × List ℕ × List ℕ) × List Bool × WordSwitchGate =>
+      (fun p : GateCheckInput =>
         p.1.2.2.2.2.getD p.2.2.out 0 % 2 ^ (p.1.1 + 1)) E encNat := by
     polytime
   have htsum : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × ℕ × List ℕ × List ℕ) × List Bool × WordSwitchGate =>
+      (fun p : GateCheckInput =>
         wordTermSum (2 ^ (p.1.1 + 1)) p.1.2.2.2.1 p.1.2.2.2.2 p.2.2.terms) E encNat :=
     wordTermSum_comp_polyTime (by polytime) (by polytime) (by polytime) (by polytime)
   have hrhs : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × ℕ × List ℕ × List ℕ) × List Bool × WordSwitchGate =>
+      (fun p : GateCheckInput =>
         (wordTermSum (2 ^ (p.1.1 + 1)) p.1.2.2.2.1 p.1.2.2.2.2 p.2.2.terms +
           p.2.2.bias) % 2 ^ (p.1.1 + 1)) E encNat :=
     ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_add' htsum (by polytime))
       (by polytime)
   have h3 := ComputableInPolyTime.decide_eq' hlhs hrhs
-  unfold stepAffineOk
+  unfold GateCheckInput.check
+  dsimp only [stepAffineOk]
   polytime
 
 @[local fun_prop]
 private theorem stepSwitchOk_polyTime :
     ComputableInPolyTime
-      (fun p : (ℕ × ℕ × ℕ × List ℕ × List ℕ) × List Bool × WordSwitchGate =>
-        stepSwitchOk p.1.1 p.1.2.1 p.1.2.2.1 p.1.2.2.2.1 p.1.2.2.2.2 p.2.1 p.2.2)
+      (GateCheckInput.check stepSwitchOk)
       encGateCheckInput
       encBool := by
   let E := encGateCheckInput
   have heq : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × ℕ × List ℕ × List ℕ) × List Bool × WordSwitchGate =>
+      (fun p : GateCheckInput =>
         decide (p.1.2.2.2.2.getD p.2.2.out 0 % 2 ^ (p.1.1 + 1) =
           wireValNat p.1.2.2.2.1 p.1.2.2.2.2 p.2.2.src % 2 ^ (p.1.1 + 1))) E encBool :=
     ComputableInPolyTime.decide_eq' (by polytime) (by polytime)
   have hcv0 : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × ℕ × List ℕ × List ℕ) × List Bool × WordSwitchGate =>
+      (fun p : GateCheckInput =>
         decide (wireValNat p.1.2.2.2.1 p.1.2.2.2.2 p.2.2.ctrl % 2 ^ (p.1.1 + 1) = 0))
       E encBool :=
     ComputableInPolyTime.decide_eq' (by polytime) (by polytime)
   have hcv1 : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × ℕ × List ℕ × List ℕ) × List Bool × WordSwitchGate =>
+      (fun p : GateCheckInput =>
         decide (wireValNat p.1.2.2.2.1 p.1.2.2.2.2 p.2.2.ctrl % 2 ^ (p.1.1 + 1) = 1))
       E encBool :=
     ComputableInPolyTime.decide_eq' (by polytime) (by polytime)
-  unfold stepSwitchOk
+  unfold GateCheckInput.check
+  dsimp only [stepSwitchOk]
   polytime
 
 @[local fun_prop]
 private theorem stepJoinOk_polyTime :
     ComputableInPolyTime
-      (fun p : (ℕ × ℕ × ℕ × List ℕ × List ℕ) × List Bool × WordSwitchGate =>
-        stepJoinOk p.1.1 p.1.2.1 p.1.2.2.2.1 p.1.2.2.2.2 p.2.1 p.2.2)
+      (GateCheckInput.check (fun b n _ => stepJoinOk b n))
       encGateCheckInput
       encBool := by
   let E := encGateCheckInput
   have heq : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × ℕ × List ℕ × List ℕ) × List Bool × WordSwitchGate =>
+      (fun p : GateCheckInput =>
         decide (wireValNat p.1.2.2.2.1 p.1.2.2.2.2 p.2.2.src % 2 ^ (p.1.1 + 1) =
           wireValNat p.1.2.2.2.1 p.1.2.2.2.2 p.2.2.rhs % 2 ^ (p.1.1 + 1))) E encBool :=
     ComputableInPolyTime.decide_eq' (by polytime) (by polytime)
-  unfold stepJoinOk
+  unfold GateCheckInput.check
+  dsimp only [stepJoinOk]
   polytime
 
 @[local fun_prop]

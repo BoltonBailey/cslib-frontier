@@ -733,13 +733,13 @@ private theorem ddhGame_eq_of_eval_eq (setup : ℕ → PMF F.Desc)
     Game.advantage (F.ddhRealGame setup d1 n) (F.ddhRandomGame setup d1 n) =
       Game.advantage (F.ddhRealGame setup d2 n) (F.ddhRandomGame setup d2 n) := by
   have hr : F.ddhRealGame setup d1 n = F.ddhRealGame setup d2 n := by
-    simp only [ddhRealGame, Game.withSetup, eval_ddhRealExperiment]
+    simp only [ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_
     refine Probability.PMF.bind_congr_on_support _ _ _ fun a _ => ?_
     refine Probability.PMF.bind_congr_on_support _ _ _ fun b _ =>
       heval d hd (a • F.generator d) (b • F.generator d) ((a * b) • F.generator d)
   have hl : F.ddhRandomGame setup d1 n = F.ddhRandomGame setup d2 n := by
-    simp only [ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment]
+    simp only [ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_
     refine Probability.PMF.bind_congr_on_support _ _ _ fun a _ => ?_
     refine Probability.PMF.bind_congr_on_support _ _ _ fun b _ => ?_

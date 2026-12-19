@@ -161,13 +161,23 @@ private theorem polynomiallyBounded_bertrandPrime :
   rw [Nat.size_eq_bits_len, pow_one]
   omega
 
--- With every parameter condition discharged, the headline needs only the discrete-logarithm
--- assumption for the Bertrand primes. It fails for these groups (see the module docstring).
-example (hDL : primeFields.DiscreteLog fun n => PMF.pure (bertrandPrime n)) :
+/-- The additive family meets the size and order conditions but exposes every exponent. -/
+example :
+    (PolynomiallyBounded fun n => (primeFields.encDesc (bertrandPrime n)).length) ∧
+    (∀ n, 2 ^ n ≤ primeFields.order (bertrandPrime n)) ∧
+    ¬ primeFields.DiscreteLog (fun n => PMF.pure (bertrandPrime n)) :=
+  ⟨polynomiallyBounded_bertrandPrime, two_pow_le_order_bertrandPrime,
+    PrimeFieldGroups.not_discreteLog _⟩
+
+/-- Reduction over an abstract family, independent of the insecure additive fixture. -/
+example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
+    (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
+    (horder : ∀ n, 2 ^ n ≤ G.order (desc n))
+    (hDL : G.DiscreteLog fun n => PMF.pure (desc n)) :
     ROMSignature.EUFCMA (fun n => encBitString n)
-      (fun n => primeFields.schnorrNativeROMScheme n (bertrandPrime n) n) :=
-  hDL.eufCma_schnorrNativeROMScheme polynomiallyBounded_bertrandPrime (width := fun n => n)
-    (by fun_prop) two_pow_le_order_bertrandPrime negligible_one_div_two_pow
+      (fun n => G.schnorrNativeROMScheme n (desc n) n) :=
+  hDL.eufCma_schnorrNativeROMScheme hsize (width := fun n => n)
+    (by fun_prop) horder negligible_one_div_two_pow
 
 /-! ### Schnorr Fiat–Shamir NIZK adaptive extraction clients -/
 

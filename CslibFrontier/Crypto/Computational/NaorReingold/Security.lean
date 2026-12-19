@@ -528,7 +528,8 @@ theorem isPPT_naorReingoldDescToDDHDistinguisher
       caller.2 request.2 cache result hcache hresult
     exact ⟨hcache', hlen.trans (by dsimp only [resources, elemBound]; lia), hgrowth⟩
   dsimp only [ddhCallerEncoding, runFrontier] at hrun
-  realize_ppt [DDHDistinguisher.IsPPT, naorReingoldDescToDDHDistinguisher]
+  realize_ppt [DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith, naorReingoldDescToDDHDistinguisher]
 
 private theorem isOraclePPTOn_adversary_encDesc {F : PrimeOrderGroupFamily}
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) :
@@ -1063,12 +1064,12 @@ private theorem advantage_naorReingoldDescGame_le (F : PrimeOrderGroupFamily)
             push_cast; ring
     · simp [hk]
   have hAdvRealApprox : Game.advantage exactDDHReal ddhReal ≤ ε := by
-    simp only [ddhReal, ddhRealGame, Game.withSetup, eval_ddhRealExperiment,
+    simp only [ddhReal, ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment,
       eval_naorReingoldDescToDDHDistinguisher F inLen adv n]
     peel_binds d α β i
     exact hstep_err d d_mem α β (α * β) i
   have hAdvRandomApprox : Game.advantage exactDDHRandom ddhRandom ≤ ε := by
-    simp only [ddhRandom, ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment,
+    simp only [ddhRandom, ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment,
       eval_naorReingoldDescToDDHDistinguisher F inLen adv n]
     peel_binds d α β γ i
     exact hstep_err d d_mem α β γ i

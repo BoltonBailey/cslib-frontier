@@ -286,40 +286,63 @@ private theorem negligible_wide_challenge :
     exact_mod_cast Nat.pow_le_pow_right two_pos (by omega : n ≤ n + 2)
   negligible using hbound
 
-/-- EUF-CMA of `dvsNativeROMScheme` over Bertrand primes with wide `n + 2`-bit challenges requires
-only `primeFields.DiscreteLog` (no `2 ^ w ≤ q` assumption), exercised on `dvsTestForger`. -/
-private theorem eufCma_bertrand_wide_forger
-    (hDL : primeFields.DiscreteLog fun n => PMF.pure (bertrandPrime n)) :
+/-- The descriptors are short and the challenges are wide, yet the scalar is readable. -/
+example :
+    (PolynomiallyBounded fun n => (primeFields.encDesc (bertrandPrime n)).length) ∧
+    (∀ n, primeFields.order (bertrandPrime n) < 2 ^ (n + 2)) ∧
+    ¬ primeFields.DiscreteLog (fun n => PMF.pure (bertrandPrime n)) := by
+  refine ⟨polynomiallyBounded_bertrandPrime, fun n => ?_, PrimeFieldGroups.not_discreteLog _⟩
+  change (exists_bertrandPrime n).choose < _
+  have hle := (exists_bertrandPrime n).choose_spec.2.2
+  have hpos := Nat.two_pow_pos n
+  rw [Nat.pow_succ, Nat.pow_succ]
+  omega
+
+/-- No additive setup admits finite-control bounds negligible on every polynomial profile. -/
+example (setup : ℕ → PMF primeFields.Desc) {εDL : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hNeg : ∀ B : ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile → Negligible fun n => εDL n B) :
+    ¬ Game.SuccWithin (primeFields.discreteLogGame setup)
+      primeFields.WithinDiscreteLogControl εDL :=
+  fun h => PrimeFieldGroups.not_discreteLog setup (primeFields.discreteLog_of_controlWithin h hNeg)
+
+/-- Reduction over an abstract family, independent of the insecure additive fixture. -/
+example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
+    (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
+    (hDL : G.DiscreteLog fun n => PMF.pure (desc n)) :
     Negligible fun n => Game.succProbability (wordEufCmaGame (encBitString (n + 2))
-      (primeFields.dvsNativeROMScheme n (bertrandPrime n) (n + 2)) (dvsTestForger n)) :=
-  (DiscreteLog.eufCma_dvsNativeROMScheme hDL polynomiallyBounded_bertrandPrime
+      (G.dvsNativeROMScheme n (desc n) (n + 2)) (dvsTestForger n)) :=
+  (DiscreteLog.eufCma_dvsNativeROMScheme hDL hsize
     (width := fun n => n + 2) (by fun_prop) negligible_wide_challenge).negligible
     dvsTestForger dvsTestForger_ppt
 
 example : dvsConcreteError 1 7 5 67 (1 / 64) < 1 :=
   dvsConcreteError_lt_one (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
 
-example {εDL : ℕ → ControlTime.ControlProfile → ℝ≥0}
-    (hDL : Game.SuccWithin (primeFields.discreteLogGame fun m => PMF.pure (bertrandPrime m))
-      primeFields.WithinDiscreteLogControl εDL)
+-- Test finite-control recovery without assuming hardness for the scalar encoding.
+example (G : PrimeOrderGroupFamily) (desc : ℕ → G.Desc)
+    (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
+    {εDL : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hDL : Game.SuccWithin (G.discreteLogGame fun m => PMF.pure (desc m))
+      G.WithinDiscreteLogControl εDL)
     (hNeg : ∀ B : ControlTime.ControlProfile,
       PolynomiallyBounded B.profile → Negligible fun n => εDL n B) :
     (∃ (c e keyC keyD : ℕ) (B : ControlTime.ControlProfile),
       PolynomiallyBounded B.profile ∧
       ∀ n : ℕ,
         (Game.succProbability (wordEufCmaGame (encBitString (n + 2))
-            (primeFields.dvsNativeROMScheme n (bertrandPrime n) (n + 2))
+            (G.dvsNativeROMScheme n (desc n) (n + 2))
             (dvsTestForger n)) : ℝ) ≤
           dvsConcreteError (savedCoinBudget c e keyC keyD n) n (n + 2)
-            (primeFields.order (bertrandPrime n)) (εDL n B)) ∧
+            (G.order (desc n)) (εDL n B)) ∧
     ROMSignature.EUFCMA (fun n => encBitString (n + 2))
-      (fun n => primeFields.dvsNativeROMScheme n (bertrandPrime n) (n + 2)) := by
+      (fun n => G.dvsNativeROMScheme n (desc n) (n + 2)) := by
   obtain ⟨c, e, keyC, keyD, B, hB, hbound⟩ :=
-    primeFields.exists_wordEufCmaGame_dvsNative_le_of_controlWithin
-      polynomiallyBounded_bertrandPrime (width := fun n => n + 2) (by fun_prop) dvsTestForger_ppt
+    G.exists_wordEufCmaGame_dvsNative_le_of_controlWithin (description := desc)
+      hsize (width := fun n => n + 2) (by fun_prop) dvsTestForger_ppt
   exact ⟨⟨c, e, keyC, keyD, B, hB, fun n => hbound hDL n⟩,
-    primeFields.eufCma_dvsNativeROMScheme_of_controlWithin
-      polynomiallyBounded_bertrandPrime (width := fun n => n + 2) (by fun_prop)
+    G.eufCma_dvsNativeROMScheme_of_controlWithin (description := desc)
+      hsize (width := fun n => n + 2) (by fun_prop)
       negligible_wide_challenge hDL hNeg⟩
 
 example (n : ℕ) :

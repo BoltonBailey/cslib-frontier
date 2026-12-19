@@ -8,6 +8,9 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Computational.DiscreteLog
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Probability.PMF
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
@@ -88,5 +91,32 @@ abbrev primeFields : PrimeOrderGroupFamily where
       (ComputableInPolyTime.binary_mul' hp.snd'.fst'
         (Decoder.nat.computableInPolyTime.comp hp.snd'.snd'))
       (computableInPolyTime_val.comp hp.fst')).encoding_comp
+
+open Cslib.Probability
+
+/-- The public point already encodes its discrete logarithm. -/
+def readPoint : ℕ → primeFields.Desc × List Bool → ProbComp (List Bool) :=
+  fun _ x => pure x.2
+
+theorem readPoint_isPPT :
+    IsPPTOn primeFields.encDiscreteLogInput encBits (fun x => readPoint x.1 x.2) :=
+  (ComputableInPolyTime.id' (encIn := primeFields.encDiscreteLogInput)).snd'.snd'.isPPTOn
+
+/-- This works at every parameter, including growing sequences of primes. -/
+theorem readPoint_wins (setup : ℕ → PMF primeFields.Desc) (n : ℕ) :
+    Game.succProbability (primeFields.discreteLogGame setup readPoint n) = 1 := by
+  have h (d : primeFields.Desc) (a : ZMod (primeFields.order d)) :
+      (ofBits (primeFields.encode d (a • primeFields.generator d)) : ZMod (primeFields.order d)) =
+        a := by
+    have : NeZero d.val := ⟨d.property.ne_zero⟩
+    change (ofBits ((a • (1 : ZMod d.val)).val.bits) : ZMod d.val) = a
+    simp only [smul_eq_mul, mul_one, ofBits_bits, ZMod.natCast_zmod_val]
+  rw [Game.succProbability_eq_one_iff]
+  simp only [PrimeOrderGroupFamily.discreteLogGame, readPoint, PMF.monad_bind_eq_bind,
+    PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.pure_bind, h, decide_true, PMF.bind_const]
+
+theorem not_discreteLog (setup : ℕ → PMF primeFields.Desc) : ¬ primeFields.DiscreteLog setup :=
+  fun h => not_negligible_const one_ne_zero (negligible_of_le (h readPoint readPoint_isPPT)
+    fun n => (readPoint_wins setup n).ge)
 
 end CslibFrontierTests.Crypto.PrimeFieldGroups

@@ -32,14 +32,14 @@ Specifically, the module packages the KGC public pair `(α • g₀, α • g₁
 group shares `(β • g₀, γ • g₁)` as `SOKTranscript`, defines both the exact-uniform `sokKeyExchange`
 and the fair-coin uniform strict PPT `sokExecutionProb` / `sokKeyExchangeProb`
 (`isPPTOn_sokExecutionProb`, `sokKeyExchangeProb_correct`), and reduces passive target-group
-eavesdropping (`KeyExchange.EavSecure` with `sokIdealKey` on `P.GT`) to
+eavesdropping (`KeyExchange.EavSecureForTarget` with `sokIdealKey` on `P.GT`) to
 `PairingGroupFamily.DecisionBDH` (`DecisionBDH.sokKeyExchangeProb_eavSecure`) with explicit
 `6 / 2 ^ n` sampling loss (`advantage_eavGame_sokKeyExchangeProb_le`).
 
 ## Scope and source status
 
 * `DecisionBDH.sokKeyExchangeProb_eavSecure` establishes passive single-session eavesdropper
-  indistinguishability (`KeyExchange.EavSecure`, target-group keys `sokIdealKey` on `P.GT`,
+  indistinguishability (`KeyExchange.EavSecureForTarget`, target-group keys `sokIdealKey` on `P.GT`,
   comparable to [BonehShoup2023], §10.1, p. 400; whereas [KatzLindell2020], Section 11.3,
   Definition 11.1, p. 392 — locator not verified, pending #5657 — defines uniform `n`-bit string
   keys `KeyExchange.EavSecureBits`).
@@ -77,7 +77,7 @@ eavesdropping (`KeyExchange.EavSecure` with `sokIdealKey` on `P.GT`) to
   `Cslib.Crypto.PairingGroupFamily.advantage_bind_sokKeyExchangeProb_le`,
   `Cslib.Crypto.PairingGroupFamily.advantage_eavGame_sokKeyExchangeProb_le`,
   `Cslib.Crypto.PairingGroupFamily.DecisionBDH.sokKeyExchangeProb_eavSecure`: concrete and
-  asymptotic passive single-session `KeyExchange.EavSecure` step under `DecisionBDH`.
+  asymptotic passive single-session `KeyExchange.EavSecureForTarget` step under `DecisionBDH`.
 
 ## References
 
@@ -253,7 +253,8 @@ theorem isPPT_sokEavToDBDH {adversary : Eavesdropper P.SOKTranscript P.SOKKey}
 `DecisionBDH`. -/
 private theorem DecisionBDH.sokKeyExchange_eavSecure_ideal {P : PairingGroupFamily}
     {setup : ℕ → PMF P.G₀.Desc} (hDBDH : P.DecisionBDH setup) :
-    (P.sokKeyExchange setup).EavSecure P.encSOKTranscript P.encSOKKey fun _ => P.sokIdealKey := by
+    (P.sokKeyExchange setup).EavSecureForTarget P.encSOKTranscript P.encSOKKey
+      fun _ => P.sokIdealKey := by
   intro adversary hA
   simpa only [realGame_sokKeyExchange, idealGame_sokKeyExchange] using
     hDBDH _ (P.isPPT_sokEavToDBDH hA)
@@ -353,11 +354,12 @@ theorem advantage_eavGame_sokKeyExchangeProb_le (setup : ℕ → PMF P.G₀.Desc
 [BonehShoup2023], Chapter 15 Exercises, Exercise 15.20, printed p. 679 / PDF p. 695; **not** the
 cited adaptive multi-party ID-NIKE security theorem, which requires identity hashing and
 `Extract`/`Reveal` oracles tracked in #5739 and #4894): if `P.DecisionBDH setup` holds, then the
-fair-coin single-session SOK protocol `P.sokKeyExchangeProb setup` satisfies `KeyExchange.EavSecure`
+fair-coin single-session SOK protocol `P.sokKeyExchangeProb setup` satisfies
+`KeyExchange.EavSecureForTarget`
 against uniform strict PPT eavesdroppers with target-group ideal key `P.sokIdealKey`. -/
 theorem DecisionBDH.sokKeyExchangeProb_eavSecure {P : PairingGroupFamily}
     {setup : ℕ → PMF P.G₀.Desc} (hDBDH : P.DecisionBDH setup) :
-    (P.sokKeyExchangeProb setup).EavSecure P.encSOKTranscript P.encSOKKey
+    (P.sokKeyExchangeProb setup).EavSecureForTarget P.encSOKTranscript P.encSOKKey
       fun _ => P.sokIdealKey := by
   intro adversary hA
   have hideal := hDBDH.sokKeyExchange_eavSecure_ideal adversary hA

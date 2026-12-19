@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Forgery
+public import CslibFrontier.Crypto.Protocols.Threshold.ShareMap
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Probability.PMF.Bind
 
@@ -132,6 +133,10 @@ Definition 22.3, `(Party, threshold)` is fixed in `Scheme` rather than chosen at
 structure Scheme (Party VK PKC SK M Share Sig : Type) where
   /-- Threshold `t` of shares required to construct a signature. -/
   threshold : ℕ
+  /-- Even the empty corruption must be eligible for the forgery game. -/
+  threshold_pos : 0 < threshold
+  /-- Some finite set of parties can actually reach the threshold. -/
+  threshold_attainable : ∃ J : Finset Party, threshold ≤ J.card
   /-- Probabilistic key generation outputting `(vk, pkc, sk)` where `sk i` is party `i`'s secret
   key share. -/
   keyGen : ProbComp (VK × PKC × (Party → SK))
@@ -142,49 +147,6 @@ structure Scheme (Party VK PKC SK M Share Sig : Type) where
   /-- Deterministic share combination algorithm taking `pkc : PKC` and returning either a signature
   or blamed parties. -/
   combine : PKC → M → (Party → Option Share) → CombineResult Party Sig
-
-section ShareMaps
-
-variable {Party Share : Type}
-
-/-- Parties whose entry in `shares` is `some _`. -/
-@[expose] def submittedParties [Fintype Party]
-    (shares : Party → Option Share) : Finset Party :=
-  Finset.univ.filter fun i => (shares i).isSome
-
-@[simp] theorem mem_submittedParties [Fintype Party]
-    (shares : Party → Option Share) (i : Party) :
-    i ∈ submittedParties shares ↔ (shares i).isSome := by
-  simp [submittedParties]
-
-/-- Restrict a partial share map `shares` to the subset `J`. -/
-@[expose] def restrictShares [DecidableEq Party] (J : Finset Party)
-    (shares : Party → Option Share) : Party → Option Share :=
-  fun i => if i ∈ J then shares i else none
-
-@[simp] theorem restrictShares_apply_mem [DecidableEq Party] {J : Finset Party}
-    {shares : Party → Option Share} {i : Party} (hi : i ∈ J) :
-    restrictShares J shares i = shares i := by
-  simp [restrictShares, hi]
-
-@[simp] theorem restrictShares_apply_not_mem [DecidableEq Party] {J : Finset Party}
-    {shares : Party → Option Share} {i : Party} (hi : i ∉ J) :
-    restrictShares J shares i = none := by
-  simp [restrictShares, hi]
-
-@[simp] theorem restrictShares_univ [Fintype Party] [DecidableEq Party]
-    (shares : Party → Option Share) :
-    restrictShares (Finset.univ : Finset Party) shares = shares := by
-  ext i
-  simp [restrictShares]
-
-@[simp] theorem submittedParties_restrictShares [Fintype Party] [DecidableEq Party]
-    (J : Finset Party) (shares : Party → Option Share) :
-    submittedParties (restrictShares J shares) = submittedParties shares ∩ J := by
-  ext i
-  by_cases hi : i ∈ J <;> simp [hi]
-
-end ShareMaps
 
 section Correctness
 
@@ -324,6 +286,9 @@ message oracle, `|L| = t - 1`, and adversary-chosen `(N, t)`). -/
     (Admissible : ∀ {τ : ℕ → Type},
       ((κ : ℕ) → StaticForger (Party κ) (VK κ) (PKC κ) (SK κ) (M κ) (Share κ) (Sig κ) (τ κ)) →
       Prop) : Prop :=
+  (∃ (τ : ℕ → Type) (A : (κ : ℕ) →
+      StaticForger (Party κ) (VK κ) (PKC κ) (SK κ) (M κ) (Share κ) (Sig κ) (τ κ)),
+    Admissible A) ∧
   ∀ {τ : ℕ → Type},
     Game.Indistinguishable
       (fun (A : (κ : ℕ) →
@@ -340,8 +305,8 @@ Deviations from [BonehShoup2023] Definition 22.25: `(Party, threshold)` is fixed
 than adversary-chosen `(N, t)`; `(Party, VK, PKC, SK, M, Share, Sig)` are arbitrary types without
 encodings or efficiency certificates; `Admissible` is an open caller-supplied predicate matching
 Definition 22.25 only when instantiated with efficient adversaries (cited headlines cannot leave
-`Admissible` open); and `0 < (S κ).threshold ≤ Fintype.card (Party κ)` (when `Party κ` is finite)
-is not enforced (`(S κ).threshold = 0` is vacuous). -/
+`Admissible` open). Both notions require an admissible family, so a missing message or
+signature type at a single index cannot make all forgeries negligible. -/
 @[expose] def ThresholdStaticEUFCMA
     {Party VK PKC SK M Share Sig : ℕ → Type}
     [∀ κ, DecidableEq (Party κ)] [∀ κ, DecidableEq (M κ)]
@@ -349,6 +314,9 @@ is not enforced (`(S κ).threshold = 0` is vacuous). -/
     (Admissible : ∀ {τ : ℕ → Type},
       ((κ : ℕ) → StaticForger (Party κ) (VK κ) (PKC κ) (SK κ) (M κ) (Share κ) (Sig κ) (τ κ)) →
       Prop) : Prop :=
+  (∃ (τ : ℕ → Type) (A : (κ : ℕ) →
+      StaticForger (Party κ) (VK κ) (PKC κ) (SK κ) (M κ) (Share κ) (Sig κ) (τ κ)),
+    Admissible A) ∧
   ∀ {τ : ℕ → Type},
     Game.Indistinguishable
       (fun (A : (κ : ℕ) →
@@ -389,8 +357,8 @@ theorem StaticEUFCMA.of_thresholdGame
       Prop}
     (hsec : ThresholdStaticEUFCMA S Admissible) :
     StaticEUFCMA S Admissible :=
-  fun {_} => hsec.of_succProbability_le fun A _ κ =>
-    succProbability_eufCmaExperiment_le_threshold (S κ) (A κ)
+  ⟨hsec.1, fun {τ} => (hsec.2 (τ := τ)).of_succProbability_le fun A _ κ =>
+    succProbability_eufCmaExperiment_le_threshold (S κ) (A κ)⟩
 
 private theorem runLogWith_signingSharePolicy_mem_honest [DecidableEq Party] {α : Type}
     (S : Scheme Party VK PKC SK M Share Sig) (corrupt : Finset Party) (sk : Party → SK)

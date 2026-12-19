@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import Cslib.Probability.PMF
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Encoding
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
@@ -38,7 +39,8 @@ relative to the printed definitions:
 3. **One-parameter outputs parameterized by the distinguisher's output law** `X → Z → PMF Bool`
    (`realOutput`, `idealOutput`, `advantage`), so both program distinguishers (`ProbComp.eval`) and
    oracle distinguishers interpreted against a fixed table are instances.
-4. **Equivalence of typed and word-ensemble presentations**: `Secure` is `Game.Indistinguishable`
+4. **Equivalence of typed and word-ensemble presentations**: `SecureAgainstTarget` is
+   `Game.Indistinguishable`
    against typed uniform strict PPT distinguishers (`Distinguisher.IsPPT encX encZ`), and
    `secure_iff_computationallyIndistinguishable` proves it equivalent to
    `ComputationallyIndistinguishable` (Definition 3.4) of the encoded word ensembles `realEnsemble`
@@ -46,6 +48,8 @@ relative to the printed definitions:
 
 ## Main definitions
 
+* `Cslib.Crypto.KeyDerivation.Secure`: fixed-finite uniform-key specialization of
+  `SecureAgainstTarget`; the first concrete reduction consumer is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.KeyDerivation.realOutput`: Experiment 0 at one parameter for a distinguisher output
   law.
 * `Cslib.Crypto.KeyDerivation.idealOutput`: Experiment 1 at one parameter for a distinguisher output
@@ -57,17 +61,18 @@ relative to the printed definitions:
   `(1ⁿ, x, z)`.
 * `Cslib.Crypto.KeyDerivation.realGame`: Experiment 0 family at each security parameter.
 * `Cslib.Crypto.KeyDerivation.idealGame`: Experiment 1 family at each security parameter.
-* `Cslib.Crypto.KeyDerivation.Secure`: asymptotic key-derivation security (Definition 11.5 and
-  Section 8.10.1).
+* `Cslib.Crypto.KeyDerivation.SecureAgainstTarget`: asymptotic key-derivation security
+  (Definition 11.5 and   Section 8.10.1).
 * `Cslib.Crypto.KeyDerivation.realEnsemble`: the encoded word ensemble `(info s, derive s)`.
 * `Cslib.Crypto.KeyDerivation.idealEnsemble`: the encoded word ensemble `(info s, z)`.
 
 ## Main results
 
-* `Cslib.Crypto.KeyDerivation.secure_iff_computationallyIndistinguishable`: `Secure` is equivalent
+* `Cslib.Crypto.KeyDerivation.secure_iff_computationallyIndistinguishable`:
+  `SecureAgainstTarget` is equivalent
   to `ComputationallyIndistinguishable` of `realEnsemble` and `idealEnsemble`.
-* `Cslib.Crypto.KeyDerivation.Secure.comp_info`: postprocessing the side information by a
-  polynomial-time function preserves `Secure`.
+* `Cslib.Crypto.KeyDerivation.SecureAgainstTarget.comp_info`: postprocessing the side
+  information by a polynomial-time function preserves `SecureAgainstTarget`.
 
 ## References
 
@@ -130,7 +135,7 @@ abbrev Distinguisher (X Z : Type) : Type := ℕ → X → Z → ProbComp Bool
     (D : Distinguisher X Z) (n : ℕ) : Game :=
   idealOutput (sample n) info (key n) fun x z => ProbComp.eval (D n x z)
 
-/-- Secure key derivation ([BonehShoup2023], Section 11.5.2, Attack Game 11.3, p. 448, and
+/-- Target-relative key derivation ([BonehShoup2023], Section 11.5.2, Attack Game 11.3, p. 448, and
 Definition 11.5, p. 449; Section 8.10.1, p. 326): every uniform strict PPT distinguisher
 (`Distinguisher.IsPPT encX encZ`) has negligible advantage between `realGame` and `idealGame`.
 
@@ -140,10 +145,20 @@ distribution on a finite key space; Attack Game 11.3 as printed is the instance 
 uniform on `X × Y`, `info = Prod.fst`, `derive = F`, and `key n` is uniform on `Z`. Neither
 efficient computability of `info` and `derive` nor finiteness of the secret and key spaces is part
 of the notion; it is the source's notion only when `key n` is uniform on a finite key space. -/
-@[expose] def Secure (encX : X ↪ List Bool) (encZ : Z ↪ List Bool) (sample : ℕ → PMF S)
+@[expose] def SecureAgainstTarget (encX : X ↪ List Bool) (encZ : Z ↪ List Bool) (sample : ℕ → PMF S)
     (info : S → X) (derive : S → Z) (key : ℕ → PMF Z) : Prop :=
   Game.Indistinguishable (realGame sample info derive) (idealGame sample info key)
     (Distinguisher.IsPPT encX encZ)
+
+/-- Key derivation against an independent uniform key on a fixed finite key space, corresponding
+to [BonehShoup2023], Attack Game 11.3 (p. 448) and Definition 11.5 (p. 449). This specializes
+`SecureAgainstTarget`; like that interface, it permits arbitrary `sample`, `info`, and `derive`
+without efficiency requirements or the source's uniform product sampler, and admits uniform
+strict-PPT distinguishers. For length-varying key laws use `SecureAgainstTarget` and specify the
+uniform sampler. -/
+@[expose] def Secure [Fintype Z] [Nonempty Z] (encX : X ↪ List Bool) (encZ : Z ↪ List Bool)
+    (sample : ℕ → PMF S) (info : S → X) (derive : S → Z) : Prop :=
+  SecureAgainstTarget encX encZ sample info derive (fun _ => PMF.uniformOfFintype Z)
 
 /-- The word ensemble `(I(s), H(s))` of [BonehShoup2023], Section 8.10.1 (p. 326). -/
 @[expose] noncomputable def realEnsemble (encX : X ↪ List Bool) (encZ : Z ↪ List Bool)
@@ -173,11 +188,12 @@ theorem distinguishingGame_idealEnsemble (encX : X ↪ List Bool) (encZ : Z ↪ 
   simp only [distinguishingGame_eq_bind, idealEnsemble, idealGame, idealOutput, pmf_norm]
 
 /-- **The two presentations agree** ([BonehShoup2023], Section 8.10.1, p. 326, and Section 11.5.2,
-Attack Game 11.3, p. 448): `Secure` is computational indistinguishability (Definition 3.4) of
+Attack Game 11.3, p. 448): `SecureAgainstTarget` is computational indistinguishability
+(Definition 3.4) of
 `(I(s), H(s))` and `(I(s), t)`. -/
 theorem secure_iff_computationallyIndistinguishable (encX : X ↪ List Bool) (encZ : Z ↪ List Bool)
     (sample : ℕ → PMF S) (info : S → X) (derive : S → Z) (key : ℕ → PMF Z) :
-    Secure encX encZ sample info derive key ↔
+    SecureAgainstTarget encX encZ sample info derive key ↔
       ComputationallyIndistinguishable (realEnsemble encX encZ sample info derive)
         (idealEnsemble encX encZ sample info key) := by
   constructor
@@ -195,8 +211,10 @@ theorem secure_iff_computationallyIndistinguishable (encX : X ↪ List Bool) (en
     simpa only [distinguishingGame_realEnsemble, distinguishingGame_idealEnsemble] using h W' hW
 
 /-- Applying the assumption to one certified distinguisher. -/
-theorem Secure.negligible {encX : X ↪ List Bool} {encZ : Z ↪ List Bool} {sample : ℕ → PMF S}
-    {info : S → X} {derive : S → Z} {key : ℕ → PMF Z} (h : Secure encX encZ sample info derive key)
+theorem SecureAgainstTarget.negligible {encX : X ↪ List Bool} {encZ : Z ↪ List Bool}
+    {sample : ℕ → PMF S}
+    {info : S → X} {derive : S → Z} {key : ℕ → PMF Z}
+      (h : SecureAgainstTarget encX encZ sample info derive key)
     {D : Distinguisher X Z} (hD : D.IsPPT encX encZ) :
     Negligible fun n =>
       advantage (sample n) info derive (key n) fun x z => ProbComp.eval (D n x z) :=
@@ -204,11 +222,11 @@ theorem Secure.negligible {encX : X ↪ List Bool} {encZ : Z ↪ List Bool} {sam
 
 /-- Efficient preprocessing of the public information: a KDF secure given `info` is secure given
 any polynomial-time function of it (less side information). -/
-theorem Secure.comp_info {X' : Type} {encX : X ↪ List Bool} {encX' : X' ↪ List Bool}
+theorem SecureAgainstTarget.comp_info {X' : Type} {encX : X ↪ List Bool} {encX' : X' ↪ List Bool}
     {encZ : Z ↪ List Bool} {sample : ℕ → PMF S} {info : S → X} {derive : S → Z} {key : ℕ → PMF Z}
-    (h : Secure encX encZ sample info derive key) {f : X → X'}
+    (h : SecureAgainstTarget encX encZ sample info derive key) {f : X → X'}
     (hf : ComputableInPolyTime f encX encX') :
-    Secure encX' encZ sample (f ∘ info) derive key := by
+    SecureAgainstTarget encX' encZ sample (f ∘ info) derive key := by
   intro D hD
   refine h (fun n x z => D n (f x) z) ?_
   unfold Distinguisher.IsPPT at hD ⊢

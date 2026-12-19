@@ -44,6 +44,34 @@ example : validFixedLengthInput 2 [true] = false := rfl
 
 example : xorTargetHash id 2 [true, false] [true, true] = [false, true] := rfl
 
+/-- Returning the other supported word breaks source-indexed second-preimage resistance of a
+constant function on a two-word source. -/
+theorem not_secondPreimageResistantFrom_const_twoWords :
+    ¬ SecondPreimageResistantFrom (fun _ => [])
+      (fun _ w => decide (w = [false] ∨ w = [true])) (fun _ => pure [false]) := by
+  intro h
+  let finder : SecondPreimageFinder := fun _ _ => pure [true]
+  have hPPT : IsPPT encBits finder := (ComputableInPolyTime.const [true]).isPPT
+  have hneg := h.secure finder hPPT
+  exact not_negligible_const one_ne_zero (by
+    simpa [finder, secondPreimageGameFrom, Game.advantage_pure_false,
+      Game.succProbability] using hneg)
+
+/-- On a two-word source, complementing either valid challenge wins with certainty. A
+challenge outside the domain is rejected even when a valid colliding answer is returned. -/
+example :
+    let valid := fun (_ : ℕ) (w : List Bool) => decide (w = [true, true] ∨ w = [false, false])
+    let flip : SecondPreimageFinder := fun _ x => pure (x.map Bool.not)
+    (∀ b : Bool, ProbComp.eval (secondPreimageGameFrom (fun _ => []) valid
+      (fun _ => pure [b, b]) flip 2) = PMF.pure true) ∧
+    ProbComp.eval (secondPreimageGameFrom (fun _ => []) valid (fun _ => pure [false, true])
+      (fun _ _ => pure [true, true]) 2) = PMF.pure false := by
+  intro valid flip
+  constructor
+  · intro b
+    cases b <;> simp [valid, flip] <;> congr 1
+  · simp [valid]
+
 /-- The identity on bit strings satisfies Definition 8.6 (`SecondPreimageResistantOn` on
 `{0, 1}ⁿ`). -/
 theorem secondPreimageResistantOn_id :

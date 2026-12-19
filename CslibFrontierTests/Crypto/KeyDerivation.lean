@@ -345,7 +345,7 @@ Ordinary `module` client (no `import all`) supplying positive and negative non-v
    `q ∈ (2^(2n + 1), 2^(2n + 2))` via Bertrand's postulate (`bertrandPrimeDesc`, `bertrandSetup`)
    and discharges all five fields of `LinearHashKDFConditions` unconditionally for growing key
    length `msgLen n = n + 1`, yielding unconditional `SecureKDF`
-   (`secureKDF_additivePrimeGroups_bertrand`) and `KeyDerivation.Secure`
+   (`secureKDF_additivePrimeGroups_bertrand`) and `KeyDerivation.SecureAgainstTarget`
    (`keyDerivation_secure_additivePrimeGroups`) instantiations.
 3. **Refuting instance (`not_linearHashKDFConditions_fixedTwo`):** proves
    `LinearHashKDFConditions` fails when the group order stays fixed at `2` with constant `1`-bit
@@ -521,16 +521,16 @@ theorem secureKDF_additivePrimeGroups_bertrand :
   additivePrimeGroups.secureKDF_linearHashKDF linearHashKDFConditions_bertrand
 
 /-- The linear-hash KDF over `additivePrimeGroups` is executable in polynomial time and is an
-unconditional `KeyDerivation.Secure` instance via `secureKDF_iff_keyDerivation`. -/
+unconditional `KeyDerivation.SecureAgainstTarget` instance via `secureKDF_iff_keyDerivation`. -/
 theorem keyDerivation_secure_additivePrimeGroups :
     ComputableInPolyTime
         (additivePrimeGroups.linearHashKDF halfOrderBitsLen orderBitsBound)
         (encProd additivePrimeGroups.withSeed.encDesc encBits) encBits ∧
-      KeyDerivation.Secure additivePrimeGroups.withSeed.encCDHInput encBits
+      KeyDerivation.SecureAgainstTarget additivePrimeGroups.withSeed.encCDHInput encBits
         (additivePrimeGroups.withSeed.kdfSecret
           (additivePrimeGroups.seededSetup bertrandSetup
             (additivePrimeGroups.linearHashSeedLen (fun n => n + 1) orderBitsBound)))
-        PrimeOrderGroupFamily.DDHInput.toCDHInput
+        CyclicGroupFamily.DDHInputFor.toCDHInput
         (fun x => additivePrimeGroups.linearHashKDF halfOrderBitsLen orderBitsBound
           (x.groupParameters,
             additivePrimeGroups.withSeed.encode x.groupParameters x.candidateShared))
@@ -576,13 +576,13 @@ open scoped NNReal
 /-- Nonvacuity: with no side information, the identity derivation of a key drawn from `key` is
 secure, for every `key`. -/
 example {Z : Type} (encU : Unit ↪ List Bool) (encZ : Z ↪ List Bool) (key : ℕ → PMF Z) :
-    Secure encU encZ key (fun _ => ()) id key := fun D _ =>
+    SecureAgainstTarget encU encZ key (fun _ => ()) id key := fun D _ =>
   negligible_zero.congr fun n => by
     simp [realGame, idealGame, realOutput, idealOutput, Game.advantage]
 
 /-- A constant derivation is not secure for a uniform one-bit key. -/
-theorem not_secure_const : ¬ Secure encUnit encBool (fun _ => PMF.pure ()) id (fun _ => false)
-    (fun _ => PMF.uniformOfFintype Bool) := by
+theorem not_secure_const :
+    ¬ Secure encUnit encBool (fun _ => PMF.pure ()) id (fun _ => false) := by
   intro h
   have hD : Distinguisher.IsPPT encUnit encBool (fun _ _ z => pure z) := by
     unfold Distinguisher.IsPPT
@@ -600,8 +600,7 @@ theorem not_secure_const : ¬ Secure encUnit encBool (fun _ => PMF.pure ()) id (
 
 /-- Side information matters: the identity derivation of a uniform bit that is also published is
 not secure, although without the side information it is (first example). -/
-example : ¬ Secure encBool encBool (fun _ => PMF.uniformOfFintype Bool) id id
-    (fun _ => PMF.uniformOfFintype Bool) := by
+example : ¬ Secure encBool encBool (fun _ => PMF.uniformOfFintype Bool) id id := by
   intro h
   have hD : Distinguisher.IsPPT encBool encBool (fun _ x z => pure (x == z)) := by
     unfold Distinguisher.IsPPT
@@ -620,9 +619,11 @@ example : ¬ Secure encBool encBool (fun _ => PMF.uniformOfFintype Bool) id id
   simp
   norm_num
 
-/-- Consuming `Secure.negligible` as a `Game.advantage` bound across the module boundary. -/
+/-- Consuming `SecureAgainstTarget.negligible` as a `Game.advantage` bound across the module
+boundary. -/
 example {S X Z : Type} {encX : X ↪ List Bool} {encZ : Z ↪ List Bool} {sample : ℕ → PMF S}
-    {info : S → X} {derive : S → Z} {key : ℕ → PMF Z} (h : Secure encX encZ sample info derive key)
+    {info : S → X} {derive : S → Z} {key : ℕ → PMF Z}
+      (h : SecureAgainstTarget encX encZ sample info derive key)
     {D : Distinguisher X Z} (hD : D.IsPPT encX encZ) :
     Negligible fun n => Game.advantage (realGame sample info derive D n)
       (idealGame sample info key D n) :=
@@ -642,7 +643,8 @@ example :
   norm_num
 
 /- Positive test with side information: Attack Game 11.3 with `F (x, y) = x + y` on `ZMod 3`
-has identical real and ideal experiments, hence is `Secure` and exercises `Secure.comp_info` and
+has identical real and ideal experiments, hence is `SecureAgainstTarget` and exercises
+`SecureAgainstTarget.comp_info` and
 `secure_iff_computationallyIndistinguishable` (plus unfolding `realEnsemble` and
 `idealEnsemble`). -/
 section ZMod3OTP
@@ -660,13 +662,14 @@ private theorem realOutput_add (D : ZMod 3 → ZMod 3 → PMF Bool) :
   exact PMF.uniformOfFintype_bind_add_left x fun z => D x z
 
 private theorem secure_add (encX encZ : ZMod 3 ↪ List Bool) :
-    Secure encX encZ (fun _ => pairLaw) Prod.fst (fun p => p.1 + p.2)
+    SecureAgainstTarget encX encZ (fun _ => pairLaw) Prod.fst (fun p => p.1 + p.2)
       (fun _ => PMF.uniformOfFintype (ZMod 3)) := fun D _ =>
   negligible_zero.congr fun _ => by
     simp only [realGame, idealGame, realOutput_add, Game.advantage_self]
 
 example (encX encZ : ZMod 3 ↪ List Bool) :
-    Secure encUnit encZ (fun _ => pairLaw) ((fun _ => ()) ∘ Prod.fst) (fun p => p.1 + p.2)
+    SecureAgainstTarget encUnit encZ (fun _ => pairLaw) ((fun _ => ()) ∘ Prod.fst)
+      (fun p => p.1 + p.2)
       (fun _ => PMF.uniformOfFintype (ZMod 3)) :=
   (secure_add encX encZ).comp_info (by fun_prop)
 
@@ -709,13 +712,13 @@ example {X Y Z : Type} [Fintype X] [Nonempty X] [Fintype Y] [Nonempty Y] [Fintyp
       (PMF.uniformOfFintype X).bind fun x => (PMF.uniformOfFintype Z).bind fun z => D x z := by
   simp only [idealOutput, pmf_norm, PMF.bind_const]
 
-/-- `secureKDF_linearHashKDF` yields an instance of `KeyDerivation.Secure` through
+/-- `secureKDF_linearHashKDF` yields an instance of `KeyDerivation.SecureAgainstTarget` through
 `secureKDF_iff_keyDerivation`. -/
 example (F : PrimeOrderGroupFamily) {setup : ℕ → PMF F.Desc} {keyLen bound : F.Desc → ℕ}
     {msgLen qMin : ℕ → ℕ} (h : F.LinearHashKDFConditions setup keyLen bound msgLen qMin) :
-    Secure F.withSeed.encCDHInput encBits
+    SecureAgainstTarget F.withSeed.encCDHInput encBits
       (F.withSeed.kdfSecret (F.seededSetup setup (F.linearHashSeedLen msgLen bound)))
-      PrimeOrderGroupFamily.DDHInput.toCDHInput
+      CyclicGroupFamily.DDHInputFor.toCDHInput
       (fun x => F.linearHashKDF keyLen bound
         (x.groupParameters, F.withSeed.encode x.groupParameters x.candidateShared))
       (fun n => Cslib.BitString.uniformList (msgLen n)) :=

@@ -942,6 +942,7 @@ private noncomputable def unauthenticatedMacRealModel
     (f : (∀ _ : Fin 2, Option Bool) → ∀ _ : Fin 2, Bool) :
     RealModel (Fin 2) (fun _ => Bool) (fun _ => Bool) where
   Adv _ := Bool
+  baseline _ := default
   AdvOut _ := Bool
   exec {C} flip t :=
     ((OptFunctionality.ofDeterministic f) (fun i => some (t i))).map fun y =>
@@ -1021,6 +1022,7 @@ delivery (party `1` receives `some false`, party `2` aborts with `none`) when `0
 private noncomputable def selectiveAbortRealModel :
     RealModel (Fin 3) (fun _ => Bool) (fun _ => Bool) where
   Adv _ := Bool
+  baseline _ := default
   AdvOut _ := PUnit
   exec {C} cheat _ :=
     PMF.pure
@@ -1072,6 +1074,7 @@ private theorem not_selectiveAbort_unfair_succWithin_lt {Resource : Type*}
 private noncomputable def falseBlameRealModel :
     DetectableFairModel (Fin 2) (fun _ => Bool) (fun _ => Bool) where
   Adv _ := Fin 2
+  baseline _ := default
   AdvOut _ := PUnit
   exec target _ := PMF.pure ⟨⟨fun _ _ => none, PUnit.unit⟩, some target⟩
 

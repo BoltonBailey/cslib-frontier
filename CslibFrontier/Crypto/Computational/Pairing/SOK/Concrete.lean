@@ -21,7 +21,8 @@ step** after the single-session reduction of `CslibFrontier/Crypto/Computational
 ([BonehShoup2023], Chapter 15 Exercises, Exercise 15.20, printed p. 679 / PDF p. 695; **not** the
 cited adaptive multi-party ID-NIKE endpoint, using target-group ideal key `sokIdealKey` and
 arbitrary `setup`), lifting it to concrete finite-control `ControlProfile` resource bounds
-(`WithinSOKEavControl`, transferred to/from `WithinDBDHControl`), asymptotic `EavSecure` recovery,
+(`WithinSOKEavControl`, transferred to/from `WithinDBDHControl`), asymptotic
+`EavSecureForTarget` recovery,
 and unconditional non-vacuity refutations (`#4088`, `#5285`).
 
 Full multi-party ID-NIKE adversaries with `Extract` / `Reveal` queries and random-oracle identity
@@ -48,7 +49,8 @@ attribution only without locally verified SCIS 2000 locators.
   self-contained finite-control passive SOK bound under `WithinDBDHControl` with `6 / 2 ^ n`
   sampling loss (overheads independent of `setup` and `εDBDH`).
 * `Cslib.Crypto.PairingGroupFamily.eavSecure_of_withinSOKEavControl` (original): asymptotic
-  recovery of `KeyExchange.EavSecure` from `WithinSOKEavControl` for any `protocol` and `idealKey`.
+  recovery of `KeyExchange.EavSecureForTarget` from `WithinSOKEavControl` for any `protocol`
+  and `idealKey`.
 * `Cslib.Crypto.PairingGroupFamily.dbdh_controlWithin_of_sokKeyExchangeProb` (original): converse
   finite-control `WithinDBDHControl` transfer from `WithinSOKEavControl` SOK security (overheads
   independent of `setup` and `εSOK`).
@@ -58,7 +60,7 @@ attribution only without locally verified SCIS 2000 locators.
   `Cslib.Crypto.PairingGroupFamily.not_sokKeyExchangeProb_eavSecure_const` (original): concrete
   expected-inverse-order lower bound `(∑' d, setup n d * (P.G₀.order d)⁻¹).toNNReal ≤ 2 * adv +
   4 / 2 ^ n`, finite-control refutation below that threshold, and unconditional fixed-group
-  `EavSecure` refutation.
+  `EavSecureForTarget` refutation.
 
 ## References
 
@@ -184,7 +186,7 @@ theorem sokKeyExchangeProb_controlWithin_of_dbdh :
   exact (P.advantage_eavGame_sokKeyExchangeProb_le _ adversary n).trans
     (add_le_add (hDBDH n _ _ (hctrl n B adversary hadv)) le_rfl)
 
-/-- **Asymptotic recovery of passive `KeyExchange.EavSecure`** for an arbitrary protocol
+/-- **Asymptotic recovery of passive `KeyExchange.EavSecureForTarget`** for an arbitrary protocol
 `protocol` and ideal key `idealKey` from any `WithinSOKEavControl` bound negligible on
 polynomially bounded step profiles (original). -/
 theorem eavSecure_of_withinSOKEavControl {P : PairingGroupFamily}
@@ -194,7 +196,7 @@ theorem eavSecure_of_withinSOKEavControl {P : PairingGroupFamily}
     (hsec : Game.IndistinguishableWithin
       protocol.realGame (protocol.idealGame idealKey) (WithinSOKEavControl P) ε)
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => ε n B) :
-    protocol.EavSecure P.encSOKTranscript P.encSOKKey idealKey := by
+    protocol.EavSecureForTarget P.encSOKTranscript P.encSOKKey idealKey := by
   intro adversary hA
   obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn hA
   exact negligible_of_le (hneg B hB) fun n => hsec n B adversary (hw n)
@@ -354,10 +356,10 @@ theorem not_sokKeyExchangeProb_controlWithin_lt (setup : ℕ → PMF P.G₀.Desc
 
 /-- **Unconditional fixed-group asymptotic refutation** (original): over any fixed pairing group
 `d`, the fair-coin SOK protocol `P.sokKeyExchangeProb fun _ => PMF.pure d` fails
-`KeyExchange.EavSecure` because `sokZeroKeyTester` achieves non-negligible distinguishing
+`KeyExchange.EavSecureForTarget` because `sokZeroKeyTester` achieves non-negligible distinguishing
 advantage. -/
 theorem not_sokKeyExchangeProb_eavSecure_const (d : P.G₀.Desc) :
-    ¬ (P.sokKeyExchangeProb fun _ => PMF.pure d).EavSecure
+    ¬ (P.sokKeyExchangeProb fun _ => PMF.pure d).EavSecureForTarget
         P.encSOKTranscript P.encSOKKey fun _ => P.sokIdealKey := by
   intro hsec
   have hneg := hsec P.sokZeroKeyTester (P.isPPT_dbdhToSOKEav P.isPPT_dbdhIdentityTest)

@@ -44,8 +44,8 @@ drops the restriction that the order is prime from the DDH attack game.
 ## Implementation notes
 
 `PrimeOrderGroupFamily` does not extend `CyclicGroupFamily`: the two structures repeat their
-common fields, and `toCyclicGroupFamily` copies them. The DDH vocabulary over this structure, and
-its agreement with the prime-order one under `toCyclicGroupFamily`, are in
+common fields, and `toCyclicGroupFamily` copies them. The shared DDH games live in
+`CslibFrontier/Crypto/Computational/DiffieHellman.lean`. The agreement on admissibility appears in
 `CslibFrontier/Crypto/Computational/DiffieHellman/CyclicGroupFamily.lean`.
 
 ## References

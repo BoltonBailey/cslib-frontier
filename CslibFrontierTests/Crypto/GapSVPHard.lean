@@ -39,14 +39,21 @@ example {L : Submodule ℤ (EuclideanSpace ℝ (Fin 2))} {d : ℝ} {b : Bool} (h
 /-- Hardness within `κ ^ 2` gives hardness within `κ`, for `κ ≥ 1`. -/
 example {n : ℕ → ℕ} (h : GapSVP.WorstCaseHard n fun κ => ((κ + 1 : ℕ) : ℝ) ^ 2) :
     GapSVP.WorstCaseHard n fun κ => ((κ + 1 : ℕ) : ℝ) :=
-  h.anti fun κ => le_self_pow₀ (by exact_mod_cast Nat.succ_pos κ |>.nat_succ_le) two_ne_zero
+  h.anti (Filter.Eventually.of_forall fun κ => by exact_mod_cast Nat.succ_pos κ |>.nat_succ_le)
+    fun κ => le_self_pow₀ (by exact_mod_cast Nat.succ_pos κ |>.nat_succ_le) two_ne_zero
+
+/-- An inconsistent subunit approximation promise cannot establish hardness. -/
+example (n : ℕ → ℕ) : ¬ GapSVP.WorstCaseHard n (fun _ => 1 / 2) := by
+  intro h
+  obtain ⟨_, hbad⟩ := h.1.exists
+  norm_num at hbad
 
 /-- At rank `0` the lattice is `⊥`, whose first minimum is `0`, so every instance is a YES
 instance and the constant algorithm answering `true` is always correct. -/
 theorem not_worstCaseHard_rank_zero (γ : ℕ → ℝ) (hγ : ∀ κ, 0 ≤ γ κ) :
     ¬ GapSVP.WorstCaseHard (fun _ => 0) γ := by
   intro h
-  refine h (fun _ => pure true) (ComputableInPolyTime.const true).isPPTOn ?_
+  refine h.2 (fun _ => pure true) (ComputableInPolyTime.const true).isPPTOn ?_
   refine Filter.Frequently.of_forall fun κ B _ distSq _ => ?_
   have hbot : intLattice B = ⊥ := Submodule.eq_bot_of_subsingleton
   have hcorrect : GapSVP.IsCorrect (γ κ) (intLattice B) (Real.sqrt (distSq : ℝ)) true := by

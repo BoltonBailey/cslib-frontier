@@ -172,6 +172,15 @@ private theorem lsssScheme_testMsp_correct_and_rejects
 
 variable [DecidableEq M]
 
+/-- A class omitting every total forger cannot establish security. -/
+private theorem empty_class_rejected :
+    ¬ AccessSignatureScheme.Secure
+      (fun _ => lsssScheme PG d (AccessStructure.all (Fin 3)) (testMsp (ZMod (PG.G₀.order d)))
+        (fun _ _ _ => 0) H) (fun _ => False) := by
+  intro h
+  obtain ⟨_, hfalse⟩ := h.1
+  exact hfalse
+
 /-- **The forgery boundary**: the coalition `{2}`, which `testMsp` accepts via `ones _ {2}`,
 forges from its own share with probability `1` against `AccessStructure.all (Fin 3)` (which does
 not authorize it) even when the scheme's combiner table `W` is identically `0`, so that scheme is

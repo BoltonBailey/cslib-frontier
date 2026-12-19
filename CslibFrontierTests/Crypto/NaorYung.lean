@@ -134,10 +134,11 @@ theorem isPPT_echoCRSNIZK : echoCRSNIZK.IsPPT :=
 
 /-- **`WordCRSNIZK.IsZK` is non-vacuous**: `leakWitnessNIZK` is efficient and complete, yet fails
 `IsZK` on 1-bit witnesses because an efficient distinguisher samples a random bit witness and
-checks whether the proof equals it. -/
+checks whether the proof equals it. A deliberately empty relation at zero does not suppress
+this attack at positive parameters. -/
 theorem not_isZK_leakWitness :
     leakWitnessNIZK.IsPPT ∧ leakWitnessNIZK.Complete (fun _ w _ => w.length = 1) ∧
-      ¬ leakWitnessNIZK.IsZK (fun _ w _ => w.length = 1) := by
+      ¬ leakWitnessNIZK.IsZK (fun n w _ => 0 < n ∧ w.length = 1) := by
   refine ⟨⟨by realize_ppt [leakWitnessNIZK], by realize_ppt [leakWitnessNIZK],
       by realize_ppt [leakWitnessNIZK], by realize_ppt [leakWitnessNIZK],
       by realize_ppt [leakWitnessNIZK]⟩,
@@ -167,7 +168,11 @@ theorem not_isZK_leakWitness :
       exact PMF.bind_const _ _
     simp [CRSNIZK.zkAdvantage, Experiment.advantage, Game.advantage, Game.succProbability,
       hreal, hsim]
-  exact not_negligible_const one_ne_zero ((hZK.2.2 D hD hvalid).congr hadv)
+  have hv : Filter.Eventually (fun n =>
+      CRSNIZK.ValidZKAdversary (fun w _ => 0 < n ∧ w.length = 1) (D n)) Filter.atTop :=
+    (Filter.eventually_gt_atTop 0).mono fun n hn crs x w st h =>
+      ⟨hn, hvalid n crs x w st h⟩
+  exact not_negligible_const one_ne_zero ((hZK.negligible_of_eventually_valid D hD hv).congr hadv)
 
 /-- A witness-leaking NIZK family with efficient `(setup, prove, verify, simSetup)` whose `simProve`
 emits `List.replicate ((n + 1) ^ n) false`, exceeding every polynomial length bound. -/
@@ -190,12 +195,13 @@ theorem not_isZK_superPolySim :
         WordCRSNIZK.encCallInput encBool ∧
       IsPPTOn encUnary (encProd encBits encBits) (fun n => (superPolySimNIZK n).simSetup) ∧
       (∀ (D : ℕ → TwoStage (List Bool) (List Bool × List Bool) (List Bool) Bool (List Bool)),
-        (∀ n, CRSNIZK.ValidZKAdversary (fun w _ => w = List.replicate ((n + 1) ^ n) false) (D n)) →
-        ∀ n, (superPolySimNIZK n).zkAdvantage (D n) = 0) ∧
+        ∀ n, CRSNIZK.ValidZKAdversary
+          (fun w _ => w = List.replicate ((n + 1) ^ n) false) (D n) →
+        (superPolySimNIZK n).zkAdvantage (D n) = 0) ∧
       ¬ superPolySimNIZK.IsZK (fun n w _ => w = List.replicate ((n + 1) ^ n) false) := by
   refine ⟨by realize_ppt [superPolySimNIZK], by realize_ppt [superPolySimNIZK],
     by realize_ppt [superPolySimNIZK], by realize_ppt [superPolySimNIZK], ?_, ?_⟩
-  · intro D hvalid n
+  · intro D n hvalid
     have heq : ProbComp.eval ((superPolySimNIZK n).zkRealExperiment (D n)) =
         ProbComp.eval ((superPolySimNIZK n).zkSimExperiment (D n)) := by
       ext b
@@ -204,7 +210,7 @@ theorem not_isZK_superPolySim :
       refine tsum_congr fun out => ?_
       by_cases hout : ProbComp.eval ((D n).choose []) out = 0
       · simp [hout]
-      · rw [hvalid n [] out.1.1 out.1.2 out.2 hout]
+      · rw [hvalid [] out.1.1 out.1.2 out.2 hout]
     simp [CRSNIZK.zkAdvantage, Experiment.advantage, heq]
   · intro hZK
     obtain ⟨c, d, hlen⟩ := hZK.2.1.length_le
@@ -254,7 +260,7 @@ theorem not_isSound_alwaysAccept :
       by realize_ppt [alwaysAcceptNIZK], by realize_ppt [alwaysAcceptNIZK],
       by realize_ppt [alwaysAcceptNIZK]⟩,
     ⟨by realize_ppt [alwaysAcceptNIZK], by realize_ppt [alwaysAcceptNIZK],
-      fun D _ _ => by simp [CRSNIZK.zkAdvantage, CRSNIZK.zkRealExperiment, CRSNIZK.zkSimExperiment,
+      fun D _ => by simp [CRSNIZK.zkAdvantage, CRSNIZK.zkRealExperiment, CRSNIZK.zkSimExperiment,
         alwaysAcceptNIZK, negligible_zero]⟩,
     fun n => word_correct toyWordPKE alwaysAcceptNIZK toyWordPKE_correct hcomp n, ?_⟩
   intro hSnd

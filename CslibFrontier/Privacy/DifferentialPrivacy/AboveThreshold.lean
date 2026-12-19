@@ -45,14 +45,15 @@ threshold are real-valued; only the noise is discrete.
 The output is the index of the first reported `⊤` (`some i`), or `none` when no query is reported;
 this is equivalent to Dwork and Roth's stream `⊥ ⋯ ⊥ ⊤`. Because the stream of answers before
 halting is always `⊥ ⋯ ⊥`, a deterministic analyst choosing the next query adaptively from the
-answers so far fixes the queries in advance, so a fixed list of queries loses no generality. A
-randomized analyst is a mixture of deterministic ones over its coins, and each run halts after
-reading a finite prefix of an infinite stream; neither reduction is formalized here.
+answers so far fixes its finite query list in advance. All results use finite lists. On an
+infinite stream a run may never cross the threshold, so extension to such streams would require
+a stopping hypothesis or an explicit outcome for nontermination.
 
 Sparse [DworkRoth2014, Algorithm 2] restarts AboveThreshold after each reported `⊤`, `c` times,
 on an adaptively chosen stream. Within a round the analyst sees only `⊥`s, so the queries of a
 round are a function of the earlier rounds' outputs: `sparse ρ ν T qs c` runs `c` rounds of
-adaptive composition, the round after history `h` running AboveThreshold on the queries `qs h`.
+adaptive composition. Each active round runs AboveThreshold on `qs h` for the current history
+`h`. After exhaustion, subsequent rounds pad the transcript with `none`.
 With discrete Laplace noise of scales `2 c Δ / ε` and `4 c Δ / ε` it is `(ε, 0)`-private
 (`differentiallyPrivate_sparse_discreteLaplace`), the `δ = 0` case of
 [DworkRoth2014, Theorem 3.25]. A fixed stream `fs`, each round continuing on the unconsumed
@@ -60,6 +61,8 @@ queries, is the instance `sparseStream fs`.
 
 ## Main definitions
 
+* `Cslib.Privacy.sparseQueries`: the guarded next-round query stream used by `sparse`;
+  exposed branch laws and their first direct consumer are tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Privacy.aboveThreshold`: AboveThreshold on a list of query answers with threshold noise
   `ρ` and query noise `ν`.
 * `Cslib.Privacy.aboveThresholdMechanism`: AboveThreshold as a mechanism on datasets.
@@ -205,23 +208,26 @@ theorem differentiallyPrivate_aboveThreshold_discreteLaplace {D : Type*} {Adj : 
 and slack `α`: every answer reported below threshold is at most `T + α`, and the answer reported
 above threshold, if any, is at least `T - α`. -/
 @[expose] def ThresholdAccurate (T α : ℝ) : List ℝ → Option ℕ → Prop
-  | [], _ => True
+  | [], o => o = none
   | a :: _, some 0 => T - α ≤ a
   | a :: as, some (n + 1) => a ≤ T + α ∧ ThresholdAccurate T α as (some n)
   | a :: as, none => a ≤ T + α ∧ ThresholdAccurate T α as none
 
 /-- An accurate output does not halt early [DworkRoth2014, proof of Theorem 3.24]: if every answer
 before the last is below `T - α`, a reported index is the last one. -/
-theorem ThresholdAccurate.length_le {T α : ℝ} {as : List ℝ} {i : ℕ}
+theorem ThresholdAccurate.length_eq {T α : ℝ} {as : List ℝ} {i : ℕ}
     (h : ThresholdAccurate T α as (some i)) (has : ∀ j (hj : j + 1 < as.length), as[j] < T - α) :
-    as.length ≤ i + 1 := by
+    as.length = i + 1 := by
   induction as generalizing i with
-  | nil => exact Nat.zero_le _
+  | nil => simp [ThresholdAccurate] at h
   | cons a as ih =>
     cases i with
-    | zero => exact not_lt.mp fun hlt => (has 0 hlt).not_ge h
+    | zero =>
+      have hle : (a :: as).length ≤ 1 := not_lt.mp fun hlt => (has 0 hlt).not_ge h
+      simp only [List.length_cons] at hle ⊢
+      omega
     | succ i =>
-      refine Nat.succ_le_succ (ih h.2 fun j hj => ?_)
+      refine congrArg Nat.succ (ih h.2 fun j hj => ?_)
       simpa only [List.getElem_cons_succ] using has (j + 1) (Nat.succ_lt_succ hj)
 
 /-- For a noisy threshold within `α₁` of `T`, AboveThreshold fails to be `(α₁ + α₂)`-accurate with
@@ -315,10 +321,10 @@ theorem aboveThreshold_discreteLaplace_toOuterMeasure_not_accurate_le {ε β : �
     (aboveThreshold (discreteLaplace (2 / ε) (by positivity))
         (discreteLaplace (4 / ε) (by positivity)) T as).toOuterMeasure
       {o | ¬ (ThresholdAccurate T (8 * (Real.log (as.length + 1) + Real.log (2 / β)) / ε) as o ∧
-        ∀ i, o = some i → as.length ≤ i + 1)} ≤ ENNReal.ofReal β := by
+        ∀ i, o = some i → as.length = i + 1)} ≤ ENNReal.ofReal β := by
   refine le_trans (MeasureTheory.measure_mono fun o ho => ?_)
     (aboveThreshold_discreteLaplace_toOuterMeasure_not_thresholdAccurate_le hε hβ hβ1 T as)
-  exact fun hacc => ho ⟨hacc, fun i hi => (hi ▸ hacc).length_le has⟩
+  exact fun hacc => ho ⟨hacc, fun i hi => (hi ▸ hacc).length_eq has⟩
 
 section Sparse
 
@@ -336,15 +342,26 @@ def sparseOffset (n : ℕ) : List (Option ℕ) → ℕ
   | [] => 0
   | o :: history => sparseOffset n history + aboveThresholdConsumed (n - sparseOffset n history) o
 
+/-- Only a reported index requests another batch of queries. A `none` exhausts the stream. -/
+@[expose]
+def sparseQueries (qs : List (Option ℕ) → List (D → ℝ)) (history : List (Option ℕ)) :
+    List (D → ℝ) :=
+  if none ∈ history then [] else qs history
+
+/-- No query can run after stream exhaustion, even for an analyst proposing another batch. -/
+@[simp] theorem sparseQueries_of_exhausted (qs : List (Option ℕ) → List (D → ℝ))
+    {history : List (Option ℕ)} (h : none ∈ history) : sparseQueries qs history = [] :=
+  by simp [sparseQueries, h]
+
 /-- Sparse [DworkRoth2014, Algorithm 2] with cutoff `c` on an adaptively chosen stream, as
 `c`-fold adaptive composition of AboveThreshold: the round after the history `h` (the indices
 reported by the earlier rounds, most recent first) restarts AboveThreshold, with fresh threshold
-noise, on the queries `qs h`. The transcript lists the index reported by each round, most recent
+noise, on the queries `qs h` until exhaustion, then pads with `none`. The transcript is most recent
 first. Within a round the analyst sees only `⊥`s, so a deterministic analyst's queries for a round
 depend only on the earlier rounds' outputs. -/
 noncomputable def sparse (ρ ν : PMF ℤ) (T : ℝ) (qs : List (Option ℕ) → List (D → ℝ)) (c : ℕ) :
     D → PMF (List (Option ℕ)) :=
-  adaptiveComposition (fun history => aboveThresholdMechanism ρ ν T (qs history)) c
+  adaptiveComposition (fun history => aboveThresholdMechanism ρ ν T (sparseQueries qs history)) c
 
 /-- The queries of each round of Sparse on the fixed stream `fs`: the round continues on the
 queries not yet consumed by the earlier rounds. -/
@@ -365,10 +382,15 @@ theorem DifferentiallyPrivate.sparse {Adj : D → D → Prop} {ρ ν : PMF ℤ} 
     (hρ : ∀ r, ρ r ≤ ENNReal.ofReal (Real.exp ε₁) * ρ (r + s))
     (hν : ∀ v, ν v ≤ ENNReal.ofReal (Real.exp ε₂) * ν (v + 2 * s)) (c : ℕ) :
     DifferentiallyPrivate Adj (Privacy.sparse ρ ν T qs c) (c * (ε₁ + ε₂)) 0 := by
+  have hs : ∀ history, ∀ f ∈ sparseQueries qs history, Sensitivity Adj f s := by
+    intro history f hf
+    by_cases h : none ∈ history
+    · simp [h] at hf
+    · exact hqs history f (by simpa [sparseQueries, h] using hf)
   have := DifferentiallyPrivate.adaptiveComposition (Adj := Adj)
-    (M := fun history => Privacy.aboveThresholdMechanism ρ ν T (qs history))
+    (M := fun history => Privacy.aboveThresholdMechanism ρ ν T (sparseQueries qs history))
     (ε := fun _ => ε₁ + ε₂) (δ := fun _ => 0)
-    (fun history => DifferentiallyPrivate.aboveThresholdMechanism hε₂ (hqs history) hρ hν) c
+    (fun history => DifferentiallyPrivate.aboveThresholdMechanism hε₂ (hs history) hρ hν) c
   rwa [Finset.sum_const, Finset.card_range, nsmul_eq_mul, Finset.sum_const_zero] at this
 
 /-- Sparse with cutoff `c ≥ 1` on an adaptively chosen stream, with discrete Laplace noise of

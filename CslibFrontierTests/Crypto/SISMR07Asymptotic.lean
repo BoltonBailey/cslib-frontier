@@ -220,6 +220,12 @@ private theorem sivp_one_of_dim_one (B : Matrix (Fin 1) (Fin 1) ℤ) (hB : B.det
   simp only [intColCast, Function.comp_apply, hi, one_mul]
   exact hlam_ge
 
+/-- A subunit target fails the assumption even though no solver can meet it. -/
+example : ¬ WorstCaseSIVPHard (fun _ => 1) (fun _ => 1 / 2) := by
+  intro h
+  obtain ⟨_, hbad⟩ := h.1.exists
+  norm_num at hbad
+
 /-- Negative witness: `WorstCaseSIVPHard` fails at dimension `n = 1` and factor `γ = 1`, witnessed
 by the strict-PPT identity algorithm `fun inp => pure inp.basisB`. -/
 private theorem not_worstCaseSIVPHard_dim_one :
@@ -227,7 +233,7 @@ private theorem not_worstCaseSIVPHard_dim_one :
   intro hHard
   have hPPT : IsPPTOn GIVPInput.enc IntTable.enc (fun inp : GIVPInput => pure inp.basisB) := by
     realize_ppt
-  refine hHard (fun inp => pure inp.basisB) hPPT (Frequently.of_forall fun κ B hB => ?_)
+  refine hHard.2 (fun inp => pure inp.basisB) hPPT (Frequently.of_forall fun κ B hB => ?_)
   have hmem :
       RowTable.ofMatrix B ∈
         {T | ∃ S : Matrix (Fin 1) (Fin 1) ℤ, T = RowTable.ofMatrix S ∧

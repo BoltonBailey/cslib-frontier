@@ -570,7 +570,8 @@ theorem isPPT_thresholdToDDHDistinguisher {F : PrimeOrderGroupFamily}
     (computableInPolyTime_simulateViewFromExps F (by realize_ppt) (by realize_ppt) (by realize_ppt)
       (by realize_ppt) (by realize_ppt)).encoding_comp
   have _ := hsim
-  realize_ppt [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT, thresholdToDDHDistinguisher]
+  realize_ppt [PrimeOrderGroupFamily.DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith, thresholdToDDHDistinguisher]
 
 private noncomputable def thresholdElGamalSimGame (F : PrimeOrderGroupFamily) {Msg : Type}
     (valid : ℕ → List Bool → Msg → Msg → Bool) (encodeMsg : F.Desc → Msg → List Bool)
@@ -651,6 +652,7 @@ private theorem advantage_ddhRealGame_thresholdElGamalSimGame_le (F : PrimeOrder
         (thresholdToDDHDistinguisher F params corrupt valid encodeMsg adversary bit) n)
       (thresholdElGamalSimGame F valid encodeMsg setup params corrupt adversary bit n) ≤
       (((params n).threshold - 1 : ℕ) : ℝ≥0) / 2 ^ n := by
+  rw [F.ddhRealGame_eq]
   refine Game.advantage_bind_le_of_support (setup n) _ _ fun d _ => ?_
   let K (a : Fin ((params n).threshold - 1) → ZMod (F.order d)) : Game := do
     let α ← PMF.uniformOfFintype (ZMod (F.order d))
@@ -688,7 +690,7 @@ private theorem ddhRandomGame_thresholdToDDHDistinguisher_false_eq_true (F : Pri
         (thresholdToDDHDistinguisher F params corrupt valid encodeMsg adversary false) n =
       F.ddhRandomGame setup
         (thresholdToDDHDistinguisher F params corrupt valid encodeMsg adversary true) n := by
-  simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment,
+  simp only [PrimeOrderGroupFamily.ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment,
     thresholdToDDHDistinguisher, ProbComp.eval_bind,
     Bool.false_eq_true, ↓reduceIte, apply_ite ProbComp.eval, ProbComp.eval_pure]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun d hd => ?_

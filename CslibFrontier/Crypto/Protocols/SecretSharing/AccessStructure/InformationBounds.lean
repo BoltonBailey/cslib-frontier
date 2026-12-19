@@ -56,6 +56,13 @@ for secret sharing:
      prove a share-ratio lower bound exceeding `n` ([Csirmaz1997]; statement consulted via
      [CsirmazMatusPadro2024], Section 1, p. 2).
 
+## Main definitions
+
+* `Cslib.Crypto.Protocols.SecretSharing.infoRate?`: information rate guarded by positive secret
+  and share entropy. Its interface lemma `infoRate?_eq_none_of_maxShare_zero` rejects zero
+  maximum-share entropy; the zero-boundary consumer is tracked in
+  [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
+
 ## Implementation notes
 
 * **Coordinate layout:** The secret sits at `secretIdx n = Fin.last n`, and participant coalitions
@@ -226,9 +233,20 @@ theorem exists_eq_maxShare (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ) :
 @[expose] noncomputable def shareRatio (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ) : ℝ :=
   maxShare hn h / h {secretIdx n}
 
-/-- Information rate `ρ = H(S) / max_i H(S_i) = σ⁻¹`. -/
+/-- Raw information-rate expression `ρ = H(S) / max_i H(S_i) = σ⁻¹`. Total division gives zero
+at a zero denominator. Use `infoRate?` for a rate with statistical meaning. -/
 @[expose] noncomputable def infoRate (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ) : ℝ :=
   h {secretIdx n} / maxShare hn h
+
+/-- The information rate is interpretable only for positive secret and maximum share entropy. -/
+@[expose]
+noncomputable def infoRate? (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ) : Option ℝ :=
+  if 0 < h {secretIdx n} ∧ 0 < maxShare hn h then some (infoRate hn h) else none
+
+/-- A constant maximum share has no defined information rate. -/
+theorem infoRate?_eq_none_of_maxShare_zero (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ)
+    (hz : maxShare hn h = 0) : infoRate? hn h = none := by
+  simp [infoRate?, hz]
 
 /-- Exact reciprocal identity `infoRate hn h = (shareRatio hn h)⁻¹`. -/
 theorem infoRate_eq_inv_shareRatio (hn : 0 < n) (h : Finset (Fin (n + 1)) → ℝ) :

@@ -292,10 +292,10 @@ example (setup : ℕ → PMF schnorrGroups.Desc) (n : ℕ) :
     Game.advantage (schnorrGroups.ddhRealGame setup constFalseDDHDistinguisher n)
       (schnorrGroups.ddhRandomGame setup constFalseDDHDistinguisher n) = 0 := by
   have hreal : schnorrGroups.ddhRealGame setup constFalseDDHDistinguisher n = PMF.pure false := by
-    simp [ddhRealGame, Game.withSetup, eval_ddhRealExperiment, constFalseDDHDistinguisher]
+    simp [ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment, constFalseDDHDistinguisher]
   have hrandom :
       schnorrGroups.ddhRandomGame setup constFalseDDHDistinguisher n = PMF.pure false := by
-    simp [ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment, constFalseDDHDistinguisher]
+    simp [ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment, constFalseDDHDistinguisher]
   simp [hreal, hrandom]
 
 /-- Concrete instantiations of `isPPT_ddhSelfReduceDistinguisher` and `isPPT_ddhAmplifiedDecider`
@@ -380,7 +380,8 @@ takes with `invEps = fun _ => 2`. -/
 theorem one_half_le_ddhAdvantage_exactDDHDistinguisher (n : ℕ) :
     1 / ((2 : ℕ) : ℝ) ≤ ddhAdvantage (schnorrGroups.order d23) (schnorrGroups.generator d23)
       (exactDDHDistinguisher n d23) := by
-  simpa only [ddhRealGame, ddhRandomGame, ddhAdvantage, Game.withSetup_pure, Nat.cast_ofNat] using
+  simpa only [ddhRealGame_eq,
+    ddhRandomGame_eq, ddhAdvantage, Game.withSetup_pure, Nat.cast_ofNat] using
     one_half_le_advantage_exactDDHDistinguisher n
 
 /-- Non-vacuous positive-side instantiation of `ddhAmplifiedDecider_correct_ge_one_sub_pow` on a

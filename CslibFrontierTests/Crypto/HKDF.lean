@@ -290,7 +290,7 @@ example {S X : Type} {encX : X ↪ List Bool}
     {extract : S → List Bool} {valid : ℕ → List Bool → Bool}
     {prf : List Bool → List Bool → List Bool} {ctxOf : X → List Bool}
     {blocks outLen outBits : ℕ → ℕ}
-    (hextract : KeyDerivation.Secure encX encBits source sideInfo extract
+    (hextract : KeyDerivation.SecureAgainstTarget encX encBits source sideInfo extract
       (fun n => BitString.uniformList n))
     (hprf : PseudorandomFunctionOn valid outLen prf)
     (hsamplePPT : IsPPTOn encUnary encX sampleInfo)

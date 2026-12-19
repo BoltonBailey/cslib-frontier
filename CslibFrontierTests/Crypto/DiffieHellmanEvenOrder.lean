@@ -343,6 +343,18 @@ theorem not_ddh_residueGroups : ¬ residueGroups.DDH evenSetup :=
     obtain rfl := (PMF.mem_support_pure_iff _ _).1 hd
     exact even_two_mul (n + 1)
 
+-- Both games specialize by definition, before applying any efficiency or hardness hypothesis.
+example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (D : F.DDHDistinguisher) :
+    F.ddhRealGame setup D = F.toCyclicGroupFamily.ddhRealGame setup D ∧
+    F.ddhRandomGame setup D = F.toCyclicGroupFamily.ddhRandomGame setup D :=
+  ⟨rfl, rfl⟩
+
+-- No encoding equivalence or transport of Turing-machine witnesses is needed.
+example (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc) (D : F.DDHDistinguisher) :
+    (CyclicGroupFamily.DDHDistinguisher.IsPPT (F := F.toCyclicGroupFamily) D ↔ D.IsPPT) ∧
+    (F.toCyclicGroupFamily.DDH setup ↔ F.DDH setup) :=
+  ⟨Iff.rfl, Iff.rfl⟩
+
 /-- A prime-order family whose setup law only produces groups of order `2` fails DDH:
 `ddh_toCyclicGroupFamily_iff` transfers `not_ddh_of_even_order`. -/
 theorem not_ddh_of_order_eq_two (F : PrimeOrderGroupFamily) {setup : ℕ → PMF F.Desc}

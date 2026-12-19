@@ -646,7 +646,7 @@ private theorem ddhRealGame_eq_bind_ddhRealTupleLaw (setup : ℕ → PMF F.Desc)
       (setup n).bind fun d =>
         (F.ddhRealTupleLaw d).bind fun (u, v, w) =>
           ProbComp.eval (distinguisher n d u v w) := by
-  simp only [ddhRealGame, Game.withSetup, ddhRealExperiment, ddhRealTupleLaw,
+  simp only [ddhRealGame_eq, Game.withSetup, ddhRealExperiment, ddhRealTupleLaw,
     ProbComp.eval_uniform, pmf_norm]
 
 private theorem ddhRandomGame_eq_bind_ddhRandomTupleLaw (setup : ℕ → PMF F.Desc)
@@ -655,7 +655,7 @@ private theorem ddhRandomGame_eq_bind_ddhRandomTupleLaw (setup : ℕ → PMF F.D
       (setup n).bind fun d =>
         (F.ddhRandomTupleLaw d).bind fun (u, v, w) =>
           ProbComp.eval (distinguisher n d u v w) := by
-  simp only [ddhRandomGame, Game.withSetup, ddhRandomExperiment, ddhRandomTupleLaw,
+  simp only [ddhRandomGame_eq, Game.withSetup, ddhRandomExperiment, ddhRandomTupleLaw,
     ProbComp.eval_uniform, pmf_norm]
 
 /-- **Quantitative single-secret ($n = 1$) Multi-DDH (I) reduction** ([BonehShoup2023],

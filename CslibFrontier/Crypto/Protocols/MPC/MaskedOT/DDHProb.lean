@@ -441,7 +441,7 @@ theorem advantage_bind_roundGame_ddhOTProb_ideal_le (setup : ℕ → PMF F.Desc)
           (roundGame fun op J q =>
             ProbComp.eval (idealJoint (otWorld (F.Carrier d) op) J (S₂ d J) q)))
         (F.ddhRandomGame setup (F.roundEnvToDDHDistinguisher E) n) ≤ 7 / 2 ^ n := by
-  simp only [ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment, roundEnvToDDHDistinguisher,
+  simp only [ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment, roundEnvToDDHDistinguisher,
     ProbComp.eval_bind]
   peel_binds d e
   cases e with
@@ -467,7 +467,7 @@ theorem advantage_bind_roundGame_ddhOTProb_real_le (setup : ℕ → PMF F.Desc) 
         ((setup n).bind fun d => (ProbComp.eval (E n d)).bind
           (roundGame fun _ J q => (F.ddhOTProbProtocol n d).realJoint noOracleWorld J q)) ≤
       7 / 2 ^ n := by
-  simp only [ddhRealGame, Game.withSetup, eval_ddhRealExperiment, roundEnvToDDHDistinguisher,
+  simp only [ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment, roundEnvToDDHDistinguisher,
     ProbComp.eval_bind]
   peel_binds d e
   cases e with
@@ -501,7 +501,7 @@ theorem ddhRealGame_roundEnvToDDHDistinguisher_eq_ddhRandomGame (setup : ℕ →
     cases e with
     | inl bit => exact ProbComp.eval_pure bit
     | inr c => simp only [hne d c he, ↓reduceDIte, ProbComp.eval_pure]
-  simp only [ddhRealGame, ddhRandomGame, Game.withSetup, eval_ddhRealExperiment,
+  simp only [ddhRealGame_eq, ddhRandomGame_eq, Game.withSetup, eval_ddhRealExperiment,
     eval_ddhRandomExperiment, hconst, PMF.bind_const]
 
 /-- **The challenged fair-coin DDH transfer against a sampled environment, corrupted receiver,

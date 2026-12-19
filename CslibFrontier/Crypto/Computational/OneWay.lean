@@ -31,7 +31,9 @@ mathematical function; no efficiency of that inverse is assumed. Such a permutat
 the uniform distribution at every input length. These are definitions, not assertions that
 one-way functions or permutations exist.
 
-`OneWayOn f valid` is one-wayness on a declared domain, as in [BonehShoup2023], Definition 8.6,
+`OneWayOn f valid` restricts only answers. Challenges remain uniform on all `n`-bit words.
+For a genuine domain restriction choose a supported sampler in `inversionGameFrom`.
+The full-length specialization agrees with [BonehShoup2023], Definition 8.6,
 where the inverter must output a preimage in the message space: an answer `x'` wins only when
 `valid n x'`. With `valid n w = decide (w.length = n)` it is Definition 8.6 on `M = {0,1}ⁿ`.
 `OneWay` is the case `valid := fun _ _ => true` (`oneWayOn_true_iff`), so it implies `OneWayOn` on
@@ -40,6 +42,8 @@ every domain (`OneWay.oneWayOn`); for an injective function the two agree
 
 ## Main definitions
 
+* `Cslib.Crypto.OneWayFrom`: one-wayness for a challenge source supported on a declared domain;
+  source-aware clients are tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.inversionGame`: the inversion experiment on uniform `n`-bit inputs.
 * `Cslib.Crypto.OneWay`, `Cslib.Crypto.OneWayPermutation`: uniform computational assumptions.
 * `Cslib.Crypto.inversionGameOn`, `Cslib.Crypto.OneWayOn`: the inversion game and one-wayness
@@ -199,7 +203,33 @@ theorem not_oneWay_const (word : List Bool) : ¬ OneWay (fun _ => word) :=
 
 /-! ### One-wayness on a declared domain -/
 
-/-- The inversion game on a declared domain at length `n` ([BonehShoup2023], Section 8.11.1,
+/-- Inversion from a declared source. Both the challenge word and the returned preimage
+must belong to the domain. The sampler is indexed by the public security parameter. -/
+noncomputable def inversionGameFrom (f : List Bool → List Bool) (valid : ℕ → List Bool → Bool)
+    (sample : ℕ → ProbComp (List Bool)) (adversary : Inverter) (n : ℕ) : ProbComp Bool := do
+  let x ← sample n
+  let x' ← adversary n (f x)
+  return valid n x && valid n x' && f x' == f x
+
+/-- An inversion claim on a domain must use a source supported there, unlike the
+answer-restricted `OneWayOn`. This source-indexed formulation is novel to this library. With the
+uniform `n`-bit source and a predicate accepting every `n`-bit word, it is the `OneWayOn` game;
+with the always-true predicate it is the `OneWay` game. For an arbitrary source there is no
+implication in either direction with those uniform-source notions, and `sample` need not be
+efficiently samplable. The assumption is plausible for efficiently samplable restrictions on
+which a standard one-way function remains hard to invert. -/
+structure OneWayFrom (f : List Bool → List Bool) (valid : ℕ → List Bool → Bool)
+    (sample : ℕ → ProbComp (List Bool)) : Prop where
+  /-- Every challenge is a member of the domain. -/
+  supported : ∀ n, ∀ w ∈ (ProbComp.eval (sample n)).support, valid n w = true
+  /-- Polynomial-time evaluation. -/
+  polyTime : ComputableInPolyTime f encBits encBits
+  /-- A uniform strict PPT inverter succeeds only negligibly often. -/
+  secure : Game.Indistinguishable
+    (fun adversary n => ProbComp.eval (inversionGameFrom f valid sample adversary n))
+    (fun _ _ => PMF.pure false) (IsPPT encBits)
+
+/-- The answer-restricted inversion game at length `n` ([BonehShoup2023], Section 8.11.1,
 Definition 8.6, p. 336): draw `x ← BitString.sampleList n`, give the inverter `n` and `f x`, and
 accept its answer `x'` when `valid n x'` and `f x' = f x`. With `valid n w = decide (w.length = n)`
 this is the one-wayness game of Definition 8.6 on `M = {0,1}ⁿ`. -/
@@ -213,7 +243,8 @@ noncomputable def inversionGameOn (f : List Bool → List Bool) (valid : ℕ →
 inverter has negligible success in `inversionGameOn f valid` over the uniform `n`-bit input and its
 own independent random coins.
 
-This is one-wayness as [BonehShoup2023], Section 8.11.1, Definition 8.6, p. 336, defines it: the
+Only the answer is filtered. For sparse domains this does not imply `OneWayFrom` for a source
+on that domain. In [BonehShoup2023], Section 8.11.1, Definition 8.6, p. 336, the
 challenger sends `t := H(m)` for a random `m ∈ M`, and the adversary wins by outputting `m' ∈ M`
 with `H(m') = t`. The inverter also receives `n` in unary. With
 `valid n w = decide (w.length = n)` this is Definition 8.6 on `M = {0,1}ⁿ`; a wider `valid`

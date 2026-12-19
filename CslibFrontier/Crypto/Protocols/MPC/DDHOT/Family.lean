@@ -483,7 +483,7 @@ private theorem advantage_realGame_receiver_ddhRealGame_le (setup : ℕ → PMF 
     Game.advantage (F.ddhOTProbFamily.realGame (fun _ _ => noOracleWorld) setup {1} Z n)
       (F.ddhRealGame setup (F.ddhOTReceiverToDDHExact Z) n) ≤ 5 / 2 ^ n := by
   simp only [ProtocolFamily.realGame, ddhOTProbProtocol, Protocol.realJoint,
-    evalWith_ddhOTProtocolWith, ddhRealGame, Game.withSetup, eval_ddhRealExperiment,
+    evalWith_ddhOTProtocolWith, ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment,
     ddhOTReceiverToDDHExact, pmf_norm, Prod.map, id, restrict_singleton]
   peel_binds d c
   have hrhs := (real_receiver_eq_ddhRealExperiment_of (C₀ := DDHOTSenderBitCoins) (F.generator d)
@@ -510,7 +510,7 @@ private theorem idealGame_receiver_eq (setup : ℕ → PMF F.Desc)
         (fun n d => ddhOTReceiverSimOf (F.generator d) (F.order d) (F.sampleExpBits n d)
           (fun bs : List Bool => (BitString.binaryValue bs : ZMod (F.order d)))) Z n =
       F.ddhRandomGame setup (F.ddhOTReceiverToDDHExact Z) n := by
-  simp only [ProtocolFamily.idealGame, ddhRandomGame, Game.withSetup, PMF.monad_bind_eq_bind]
+  simp only [ProtocolFamily.idealGame, ddhRandomGame_eq, Game.withSetup, PMF.monad_bind_eq_bind]
   refine congrArg (PMF.bind _) (funext fun d => ?_)
   simp only [← ProbComp.eval_bind,
     ideal_receiver_eq_ddhRandomExperiment_of (C₀ := DDHOTSenderBitCoins) (F.generator d)
@@ -552,12 +552,12 @@ theorem advantage_ddhOTReceiverGame_le (setup : ℕ → PMF F.Desc)
   rw [idealGame_receiver_eq]
   have hreal1 : Game.advantage (F.ddhRealGame setup (F.ddhOTReceiverToDDHExact Z) n)
       (F.ddhRealGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n) ≤ 2 / 2 ^ n := by
-    simp only [ddhRealGame, Game.withSetup, eval_ddhRealExperiment]
+    simp only [ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment]
     peel_binds d a b
     exact F.advantage_ddhOTReceiverToDDHExact_le Z n d _ _ _
   have hrandom : Game.advantage (F.ddhRandomGame setup (F.ddhOTReceiverToDDHExact Z) n)
       (F.ddhRandomGame setup (F.ddhOTReceiverToDDHDistinguisher Z) n) ≤ 2 / 2 ^ n := by
-    simp only [ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment]
+    simp only [ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment]
     peel_binds d a b c
     exact F.advantage_ddhOTReceiverToDDHExact_le Z n d _ _ _
   game_trans using [F.advantage_realGame_receiver_ddhRealGame_le setup Z n, hreal1, le_rfl, hrandom]

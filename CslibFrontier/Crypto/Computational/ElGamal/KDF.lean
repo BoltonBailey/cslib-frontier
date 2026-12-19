@@ -181,7 +181,7 @@ noncomputable def seededDDHDistinguisher (seedLen : ℕ → F.Desc → ℕ)
     (seedLen : ℕ → F.Desc → ℕ) (distinguisher : F.withSeed.DDHDistinguisher) (n : ℕ) :
     F.ddhRealGame setup (F.seededDDHDistinguisher seedLen distinguisher) n =
       F.withSeed.ddhRealGame (F.seededSetup setup seedLen) distinguisher n := by
-  simp only [pmf_norm, ddhRealGame, Game.withSetup, eval_ddhRealExperiment,
+  simp only [pmf_norm, ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment,
     seededDDHDistinguisher, seededSetup, withSeed, Cslib.BitString.eval_sampleList]
   pmf_swap
 
@@ -191,7 +191,7 @@ noncomputable def seededDDHDistinguisher (seedLen : ℕ → F.Desc → ℕ)
     (seedLen : ℕ → F.Desc → ℕ) (distinguisher : F.withSeed.DDHDistinguisher) (n : ℕ) :
     F.ddhRandomGame setup (F.seededDDHDistinguisher seedLen distinguisher) n =
       F.withSeed.ddhRandomGame (F.seededSetup setup seedLen) distinguisher n := by
-  simp only [pmf_norm, ddhRandomGame, Game.withSetup, eval_ddhRandomExperiment,
+  simp only [pmf_norm, ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment,
     seededDDHDistinguisher, seededSetup, withSeed, Cslib.BitString.eval_sampleList]
   pmf_swap
 
@@ -212,7 +212,8 @@ theorem isPPT_seededDDHDistinguisher {seedLen : ℕ → F.Desc → ℕ}
         (f := fun p : F.DDHInput × List Bool => (p.1.secParam, (p.1.groupParameters, p.2),
           F.encode _ p.1.leftPublic, F.encode _ p.1.rightPublic, F.encode _ p.1.candidateShared))
         (by realize_ppt) fun _ => rfl)
-  realize_ppt [DDHDistinguisher.IsPPT, seededDDHDistinguisher]
+  realize_ppt [DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith, seededDDHDistinguisher]
 
 /-- **Preservation of `DDH` under public-seed augmentation**: if `F.DDH setup` holds and
 `seedLen` is polynomial-time computable in unary, then `F.withSeed.DDH (F.seededSetup setup

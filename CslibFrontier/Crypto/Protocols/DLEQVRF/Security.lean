@@ -789,6 +789,7 @@ private theorem advantage_dleqVRFRandomWordGame_ddhRandomGame_le (F : PrimeOrder
     (setup : ℕ → PMF F.Desc) (chalLen : ℕ → ℕ) (A : OracleDistinguisher) (n : ℕ) :
     Game.advantage (dleqVRFRandomWordGame F setup chalLen A n)
       (F.ddhRandomGame setup (dleqVRFToDDH F chalLen A) n) ≤ 3 / 2 ^ n := by
+  rw [F.ddhRandomGame_eq]
   refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
   simpa only [dleqVRFKeyGen, dleqVRFToDDH, ddhRandomExperiment, F.smul_encode,
     ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_bind,

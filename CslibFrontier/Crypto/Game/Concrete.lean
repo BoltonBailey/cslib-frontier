@@ -375,7 +375,9 @@ Warning: `ComputesInTime` bounds neither control-state count, work-tape count `k
 description size (#5285); under pointwise `IndistinguishableWithin`/`SuccWithin`, a hardwired
 lookup/trie machine meets `t` once `t` covers reading the encoded input, writing output, and
 halting, collapsing non-trivial computational error bounds (statistical/information-theoretic
-bounds are unaffected). See `AttackResources` (budget record needing caller-supplied size/execution
+bounds are unaffected). For computational applications use `WithinControlTimeUpTo` from
+`Game.StageControl`, with an explicit bound on states and tapes. See `AttackResources` (budget
+record needing caller-supplied size/execution
 certificates, not a `Within` predicate) and quantum `WithinOracleCircuits` (`Within` predicate
 bounding generated `encOracleCircuitDescription` length, excluding static generator code and
 offline generation). -/
@@ -414,8 +416,9 @@ encoded description size (#5285); under pointwise `IndistinguishableWithin`/`Suc
 hardwired lookup/trie machine meets `t` once `t` covers full I/O (reading the encoded input,
 writing queries at `≤ 1` symbol per ordinary step per channel, `1` `.query` step per submission,
 reading replies, writing output) and halting, collapsing non-trivial computational error bounds
-(statistical and implied `t`-query bounds are unaffected). See `AttackResources` (budget record
-needing caller-supplied size/execution certificates, not a `Within` predicate) and quantum
+(statistical and implied `t`-query bounds are unaffected). A computational oracle application
+must separately bound the description of the same oracle machine. See `AttackResources` (budget
+record needing caller-supplied size/execution certificates, not a `Within` predicate) and quantum
 `WithinOracleCircuits` (`Within` predicate bounding generated `encOracleCircuitDescription` length,
 excluding static generator code and offline generation). -/
 @[expose] def WithinOracleTimeUpTo {Operation β : Type} [DecidableEq Operation]

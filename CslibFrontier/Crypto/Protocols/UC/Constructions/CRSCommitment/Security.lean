@@ -882,10 +882,11 @@ theorem advantage_crsCommit_honestCommitter_le (F : PrimeOrderGroupFamily) (d : 
   let gIdeal : Game :=
     (draw κ).eval.bind fun z => (exec fcom.toProtocol (crsCommitSim F d) C Z κ z).eval
   have hH1_ddh : F.ddhRandomGame (fun n => PMF.pure (d n)) (fixedCRSRun F C Z draw) κ = gH1 := by
-    simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup_pure, eval_ddhRandomExperiment,
+    simp only [PrimeOrderGroupFamily.ddhRandomGame_eq,
+      Game.withSetup_pure, eval_ddhRandomExperiment,
       fixedCRSRun, ProbComp.eval_bind, gH1, runFixed, crsOfExponents, uQ, desc]
   have hH2_ddh : F.ddhRealGame (fun n => PMF.pure (d n)) (fixedCRSRun F C Z draw) κ = gH2 := by
-    simp only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup_pure, eval_ddhRealExperiment,
+    simp only [PrimeOrderGroupFamily.ddhRealGame_eq, Game.withSetup_pure, eval_ddhRealExperiment,
       fixedCRSRun, ProbComp.eval_bind, gH2, runFixed, crsOfExponents, uQ, desc]
   have hop1 : Game.advantage gReal gH1 ≤ 3 / (2 : ℝ≥0) ^ κ := by
     rw [show gReal = _ from eval_exec_crsCommit_real_bind_draw F d C Z draw κ]

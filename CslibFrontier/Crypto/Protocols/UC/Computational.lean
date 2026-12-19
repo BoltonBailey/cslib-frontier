@@ -22,6 +22,8 @@ corruption set, which lets a second replacement use the simulator chosen by the 
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.UC.Computational.BoundedEmulation`: execution-capped computational
+  emulation; the first concrete realization consumer is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn` chooses one eligible simulator for each
   eligible adversary before the corruption set, tester and auxiliary-input distribution are chosen.
 * `Cslib.Crypto.Protocols.UC.Computational.Witness` records that simulator's eligibility,
@@ -35,6 +37,8 @@ corruption set, which lets a second replacement use the simulator chosen by the 
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.Computational.BoundedEmulation.exists_efficient_exec`:
+  one simulator with strict-PPT real and ideal execution laws; consumption is tracked in [#17934](https://github.com/cslib-community/cslib-frontier/issues/17934).
 * `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn.trans` and `.mono`:
   transitivity and profile monotonicity of `EmulatesOn`.
 * `Cslib.Crypto.Protocols.UC.Computational.Witness.of_dummy`: lift a designated dummy-adversary
@@ -498,6 +502,41 @@ theorem Witness.isPPT_ideal_exec {party : WordPort (Fin n × I) (Option O)}
   have hS : S.IsPPT (WordPort.sum party net₂) control := htnet ▸ w.eligible.1
   have hT := w.carry C Z hz
   exact isPPT_exec_of_reachable hparty hF hS hT.1 C (htcap hT).1 (htcap hT).2
+
+/-- Execution-bounded emulation. Both protocols are efficient, both profiles enforce reachable
+reply caps on both links, and the simulator must preserve those caps for admitted tests. -/
+structure BoundedEmulation (party : WordPort (Fin n × I) (Option O)) (control : WordPort Q R)
+    (realNet : WordPort N₁ R₁) (idealNet : WordPort N₂ R₂)
+    (X : Protocol n I O N₁ R₁) (F : Protocol n I O N₂ R₂) : Prop where
+  /-- Routing the party interface is efficient. -/
+  routing : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1)
+    encBits (encFinite (Fin n))
+  /-- Efficiency of the real protocol. -/
+  real : X.IsPPT party realNet
+  /-- Efficiency of the ideal protocol. -/
+  ideal : F.IsPPT party idealNet
+  /-- Emulation at the matched execution-capped profiles. -/
+  emulates : EmulatesOn party control (Profile.execCut party realNet control X)
+    (Profile.execCut party idealNet control F) X F
+
+/-- One simulator works for all admitted tests, and both untruncated executions have strict-PPT
+output laws. A merely local simulator certificate would not give this conclusion. -/
+theorem BoundedEmulation.exists_efficient_exec
+    {party : WordPort (Fin n × I) (Option O)} {control : WordPort Q R}
+    {realNet : WordPort N₁ R₁} {idealNet : WordPort N₂ R₂}
+    {X : Protocol n I O N₁ R₁} {F : Protocol n I O N₂ R₂}
+    (h : BoundedEmulation party control realNet idealNet X F)
+    (A : ExecAdversary n I O N₁ R₁ Q R) (hA : A.IsPPT (WordPort.sum party realNet) control) :
+    ∃ S : ExecAdversary n I O N₂ R₂ Q R,
+      Witness party control (Profile.execCut party realNet control X)
+        (Profile.execCut party idealNet control F) X F A S ∧
+      ∀ C Z, (Profile.execCut party realNet control X).Tests party control A C Z →
+        IsPPT encBool (fun κ z => exec X A C Z κ z) ∧
+        IsPPT encBool (fun κ z => exec F S C Z κ z) := by
+  obtain ⟨S, w⟩ := h.emulates A ⟨hA, trivial⟩
+  refine ⟨S, w, fun C Z hz => ?_⟩
+  exact ⟨isPPT_exec_of_reachable h.routing h.real hA hz.1 C hz.2.1 hz.2.2,
+    w.isPPT_ideal_exec rfl (fun ht => ht.2) h.routing h.ideal hz⟩
 
 end ExecHardening
 end Cslib.Crypto.Protocols.UC.Computational

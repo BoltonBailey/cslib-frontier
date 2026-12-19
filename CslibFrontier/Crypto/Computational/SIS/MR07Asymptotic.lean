@@ -290,8 +290,10 @@ for infinitely many `κ`.
   `IsPPTOn GIVPInput.enc IntTable.enc`, which passes `κ` in unary alongside `IntTable.enc B`,
   granting running time `poly(κ, |B|)`. This matches `poly(|B|)` when `n(κ)` grows polynomially
   in `κ` (such as `n(κ) = κ + 1`), and is a stronger assumption when `n(κ)` grows subpolynomially.
-  Solvers must succeed with BPP probability at least `2 / 3`. -/
+  Solvers must succeed with BPP probability at least `2 / 3`. The factor must be at least
+  one eventually, excluding impossible approximation targets. -/
 @[expose] def WorstCaseSIVPHard (n : ℕ → ℕ) (γ : ℕ → ℝ) : Prop :=
+  (∀ᶠ κ in atTop, 1 ≤ γ κ) ∧
   ∀ A : GIVPInput → ProbComp IntTable,
     IsPPTOn GIVPInput.enc IntTable.enc A →
     ¬ (∃ᶠ κ in atTop, ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ) (hB : B.det ≠ 0),
@@ -324,7 +326,7 @@ theorem SISEll2_of_worstCaseSIVPHard {P : SISParams} {γ : ℕ → ℝ}
   intro F hF
   by_contra hadv
   obtain ⟨c, hPPT, hfreq⟩ := mr07GIVPReduction_solves_sivp_frequently hP hn hq hγ hF hadv
-  refine hSIVP (mr07GIVPReduction P c F) hPPT (hfreq.mono fun κ hκ B hB => ?_)
+  refine hSIVP.2 (mr07GIVPReduction P c F) hPPT (hfreq.mono fun κ hκ B hB => ?_)
   have h2 : (2 : ℝ) ^ (-(κ : ℤ)) ≤ 1 := by
     rw [zpow_neg, zpow_natCast]
     exact inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num))

@@ -63,13 +63,14 @@ faithful equivalence `dhKeyExchangeProb_anonKESecure_iff_cdh` via an internal ex
 * **Correctness and party efficiency are unbundled from `KeyExchange`:** [BonehShoup2023] defines
   key-exchange protocols to be correct probabilistic machines, so Attack Game 10.1 does not
   distinguish Alice's output key from Bob's. Here `Cslib.Crypto.KeyExchange.Correct` is unbundled
-  on `KeyExchange`, matching `Cslib.Crypto.KeyExchange.EavSecure`, and `anonKEGame` checks
+  on `KeyExchange`, matching `Cslib.Crypto.KeyExchange.EavSecureForTarget`, and `anonKEGame` checks
   `guess = outcome.aliceKey` (`Correct.anonKEGame_eq_bobKey` connects the two keys under
   `protocol.Correct`). For `dhKeyExchangeProb`, correctness and uniform strict-PPT execution are
   `dhKeyExchangeProb_correct` and `isPPTOn_dhExecutionProb`.
-* **Terminology (`AnonKESecure` vs `EavSecure`):** [BonehShoup2023], Definition 10.1 (p. 400),
+* **Terminology (`AnonKESecure` vs `EavSecureForTarget`):** [BonehShoup2023], Definition 10.1
+  (p. 400),
   calls key-guessing security "secure against an eavesdropper", whereas
-  `Cslib.Crypto.KeyExchange.EavSecure` in `KeyExchange.lean` is the Katz–Lindell
+  `Cslib.Crypto.KeyExchange.EavSecureForTarget` in `KeyExchange.lean` is the Katz–Lindell
   real-versus-ideal indistinguishability notion (`realView` vs `idealView`), which gives
   key-guessing security only when the ideal key is hard to guess (no implication is proved here).
   The name `AnonKESecure` follows Boneh–Shoup's advantage notation `AnonKEadv[A, P]`.
@@ -129,7 +130,8 @@ an unreachable transcript with an empty key type would otherwise certify every p
 
 The book builds correctness into protocols, whereas `KeyExchange.Correct` is unbundled here, so the
 book's notion corresponds to `protocol.Correct ∧ protocol.AnonKESecure encT encK`. Called
-"secure against an eavesdropper" in Boneh–Shoup; distinct from `KeyExchange.EavSecure`, which is
+"secure against an eavesdropper" in Boneh–Shoup; distinct from
+`KeyExchange.EavSecureForTarget`, which is
 the Katz–Lindell real-versus-ideal indistinguishability notion (it gives key-guessing security
 only when the ideal key is hard to guess, and no implication is proved here). -/
 @[expose]

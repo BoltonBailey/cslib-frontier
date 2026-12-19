@@ -313,6 +313,33 @@ example (A : Fin 1 → Fin 2 → Bool) (d : Fin 2 → Bool) :
     hdp.mul_card_sub_mul_le_of_answersWithin ENNReal.zero_ne_top (by norm_num) hA
       (fun _ _ => 0) le_rfl (fun _ => by simp)⟩
 
+/-- Five rows make the distance bound four informative. A uniform guess of the entire
+database is private and answers every query exactly with probability at least `1 / 32`. -/
+example : ∃ A : Fin 80 → Fin 5 → Bool,
+    (∀ d, reconstructSigned A 0 (1 / 2) (fun j => signDot (A j) d) ≠ fun i => !(d i)) ∧
+    (1 + Real.exp 0) * ((Fintype.card (Fin 5) : ℝ) - ((⌊(0 : ℝ)⌋₊ + 1 : ℝ) / (1 / 2)) ^ 2) *
+      (1 / 32) ≤ Fintype.card (Fin 5) * (Real.exp 0 + (0 : ℝ≥0∞).toReal) := by
+  have hlog := Real.log_le_sub_one_of_pos (show (0 : ℝ) < 3 by norm_num)
+  obtain ⟨A, hA⟩ := exists_not_reconstructionFails (ι := Fin 5) (κ := Fin 80) (α := 0)
+    (η := 1 / 2) (by norm_num) (by simp only [Fintype.card_fin]; linarith)
+  refine ⟨A, ?_, ?_⟩
+  · intro d h
+    have hd := hammingDist_reconstructSigned_lt (by norm_num) hA
+      (answersWithin_signDot A d le_rfl le_rfl)
+    rw [h] at hd
+    norm_num [hammingDist] at hd
+  · let p := Probability.PMF.uniformOfFintype (Fin 5 → Bool)
+    have hdp : DifferentiallyPrivate HammingAdjacent (fun _ : Fin 5 → Bool => p) 0 0 :=
+      DifferentiallyPrivate.of_apply_le fun _ _ _ _ => by simp
+    refine hdp.mul_card_sub_mul_le_of_answersWithin ENNReal.zero_ne_top (by norm_num) hA
+      (fun d j => signDot (A j) d) (by norm_num) (fun d => ?_)
+    refine le_trans (b := p.toOuterMeasure {d}) ?_
+      (p.toOuterMeasure.mono (Set.singleton_subset_iff.mpr
+        (answersWithin_signDot A d le_rfl le_rfl)))
+    rw [PMF.toOuterMeasure_apply_singleton]
+    norm_num [p, Probability.PMF.uniformOfFintype_apply, Fintype.card_fun,
+      ENNReal.ofReal_div_of_pos (by norm_num : (0 : ℝ) < 32)]
+
 end CslibFrontierTests.Privacy.RandomReconstruction
 
 /-!
@@ -406,7 +433,9 @@ example {n : ℕ} [NeZero n] (M : (Fin n → Fin 1296 → Bool) → PMF (Fin 129
   have hn_gt : 3 < n := by exact_mod_cast hn_real
   omega
 
-/-- Concrete unnormalized-error witness: for `n = 12` rows, `ε = 1 / 2`, `E = 1`, `β = 1 / 12`,
+/-- Arithmetic specialization only. The one-coordinate Laplace witness at a feasible row count
+and error appears in `DifferentialPrivacy.lean`. Here, for `n = 12` rows,
+ `ε = 1 / 2`, `E = 1`, `β = 1 / 12`,
 and `δ = 1 / 576`, every `(ε, δ)`-DP mechanism answering `k` one-way marginals within additive
 error `1` satisfies `√k ≤ 234`. -/
 example {κ : Type*} [Fintype κ] (M : (Fin 12 → κ → Bool) → PMF (κ → ℝ))

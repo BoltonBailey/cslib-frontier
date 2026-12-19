@@ -296,6 +296,8 @@ coalitions `C` ([DodisRabin2007], Definition 8.1, p. 183). -/
 structure RealModel (ι : Type u) (In Out : ι → Type u) where
   /-- Admitted real-world adversaries controlling coalition `C`. -/
   Adv : Finset ι → Type v
+  /-- A baseline execution for every coalition, including the all-honest case. -/
+  baseline : ∀ C, Adv C
   /-- Output type of adversary `A` controlling coalition `C`. -/
   AdvOut : {C : Finset ι} → Adv C → Type u
   /-- Real joint execution distribution `REAL_{A, π}(t)`. -/
@@ -577,7 +579,8 @@ pp. 184–185): vocabulary predicate for a security-parameterized protocol famil
 `real : ℕ → RealModel ι In Out` against an admitted adversary-family class `AdvAdm`,
 simulator-family class `SimAdm`, and distinguisher-family class `DistAdm`. For every coalition `C`
 with `C.card ≤ k` and every admitted adversary family `A`, there exists an admitted simulator
-family `S` such that for every input profile `t`, the real and ideal transcript ensembles are
+family `S` such that for every sequence of input profiles `t` (without a length bound in this
+abstract model), the real and ideal transcript ensembles are
 `Game.Indistinguishable` against `DistAdm`. -/
 @[expose] def ComputationallyMaliciousSecure {ι : Type u} {In Out : ι → Type u} [DecidableEq ι]
     (g : OutputGuarantee) (k : ℕ) (real : ℕ → RealModel ι In Out)
@@ -591,10 +594,10 @@ family `S` such that for every input profile `t`, the real and ideal transcript 
   ∀ (C : Finset ι), C.card ≤ k → ∀ (A : (lam : ℕ) → (real lam).Adv C), AdvAdm C A →
     ∃ S : (lam : ℕ) → IdealSimulator g ι In Out C ((real lam).AdvOut (A lam)),
       SimAdm C A S ∧
-      ∀ t : ∀ i, In i,
+      ∀ t : ℕ → ∀ i, In i,
         Game.Indistinguishable
-          (fun D lam => ((real lam).exec (A lam) t).bind (D lam))
-          (fun D lam => (idealExec g f C (S lam) t).bind (D lam))
+          (fun D lam => ((real lam).exec (A lam) (t lam)).bind (D lam))
+          (fun D lam => (idealExec g f C (S lam) (t lam)).bind (D lam))
           (DistAdm C A)
 
 /-! ### Hierarchy and invariant theorems -/
@@ -732,7 +735,7 @@ theorem StatisticallyMaliciousSecure.computationallySecure {g : OutputGuarantee}
   choose S hS using fun lam => hstat lam C hC (A lam)
   refine ⟨S, trivial, fun t D _ => ?_⟩
   exact negligible_of_le hneg fun lam =>
-    Game.closeTo_iff_advantage_le.mp ((hS lam t).bind_left (D lam))
+    Game.closeTo_iff_advantage_le.mp ((hS lam (t lam)).bind_left (D lam))
 
 /-- If `μ` is `ε`-close to `ν` and every point in `ν.support` satisfies `P`, then the `μ`-mass of
 `{x | ¬ P x}` is at most `ε`. -/
@@ -845,6 +848,8 @@ the protocol aborts without output (`none` on delivery). -/
 structure DetectableFairModel (ι : Type u) (In Out : ι → Type u) where
   /-- Admitted real-world adversaries controlling coalition `C`. -/
   Adv : Finset ι → Type u
+  /-- A baseline execution for every coalition, including the all-honest case. -/
+  baseline : ∀ C, Adv C
   /-- Output type of adversary `A`. -/
   AdvOut : {C : Finset ι} → Adv C → Type u
   /-- Real joint execution distribution including the detected cheater `blame`. -/
@@ -855,6 +860,7 @@ structure DetectableFairModel (ι : Type u) (In Out : ι → Type u) where
 noncomputable def DetectableFairModel.toRealModel {ι : Type u} {In Out : ι → Type u}
     (real : DetectableFairModel ι In Out) : RealModel.{u, u} ι In Out where
   Adv := real.Adv
+  baseline := real.baseline
   AdvOut := real.AdvOut
   exec A t := (real.exec A t).map DetectableOutcome.outcome
 
@@ -945,10 +951,10 @@ theorem map_outcome_idealFairDetectable {ι : Type u} {In Out : ι → Type u} [
   ∀ (C : Finset ι), C.card ≤ k → ∀ (A : (lam : ℕ) → (real lam).Adv C), AdvAdm C A →
     ∃ S : (lam : ℕ) → DetectableFairSimulator ι In Out C ((real lam).AdvOut (A lam)),
       SimAdm C A S ∧
-      ∀ t : ∀ i, In i,
+      ∀ t : ℕ → ∀ i, In i,
         Game.Indistinguishable
-          (fun D lam => ((real lam).exec (A lam) t).bind (D lam))
-          (fun D lam => (idealFairDetectable f C (S lam) t).bind (D lam))
+          (fun D lam => ((real lam).exec (A lam) (t lam)).bind (D lam))
+          (fun D lam => (idealFairDetectable f C (S lam) (t lam)).bind (D lam))
           (DistAdm C A)
 
 /-- Every supported outcome of `idealFairDetectable` either delivers all honest outputs with
@@ -1044,6 +1050,7 @@ noncomputable def Protocol.toPassiveRealModel {m : ℕ} {spec : MultiOracleSpec}
     (proto : Protocol m spec sc In Coins Out) (W : MultiOracleWorld spec) :
     RealModel.{0, 0} (Fin m) In Out where
   Adv _ := PUnit
+  baseline _ := PUnit.unit
   AdvOut {C} _ := (i : C) → PartyView In Coins sc i
   exec {C} _ x :=
     (proto.realJoint W C x).map fun ⟨views, outs⟩ =>

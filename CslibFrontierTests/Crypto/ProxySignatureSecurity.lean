@@ -29,7 +29,7 @@ Exercises the public theorems and explicit reductions of
   `DiscreteLog.warrantEufCma_proxyNativeROMScheme` and an explicit strict oracle-PPT forger
   querying both random oracles.
 * Unconditional parameter discharge via Bertrand primes on an additive prime-field instantiation
-  `decodablePrimeFields : DecodablePrimeOrderGroupFamily`, leaving only `DiscreteLog`.
+  `decodablePrimeFields : DecodablePrimeOrderGroupFamily`, refuting `DiscreteLog`.
 * Dishonest original-signer proxy-protection counterexample via `not_proxyProtected_kpw97`.
 * Concrete `< 1` regime parameters (`proxyConcreteError_lt_one`), finite-control transfers
   (`WithinDiscreteLogControl`,
@@ -215,12 +215,22 @@ private theorem polynomiallyBounded_bertrandPrime :
   rw [Nat.size_eq_bits_len, pow_one]
   omega
 
--- All parameter constraints are discharged unconditionally for Bertrand primes; only DiscreteLog
--- remains (which fails for additive `ZMod p`).
-example (hDL : decodablePrimeFields.DiscreteLog fun n => PMF.pure (bertrandPrime n)) :
-    decodablePrimeFields.ProxyWarrantEUFCMA bertrandPrime fun n => n :=
-  hDL.warrantEufCma_proxyNativeROMScheme polynomiallyBounded_bertrandPrime
-    (by fun_prop) two_pow_le_order_bertrandPrime negligible_one_div_two_pow
+/-- The additive family meets the size and order conditions but exposes every exponent. -/
+example :
+    (PolynomiallyBounded fun n => (decodablePrimeFields.encDesc (bertrandPrime n)).length) ∧
+    (∀ n, 2 ^ n ≤ decodablePrimeFields.order (bertrandPrime n)) ∧
+    ¬ decodablePrimeFields.DiscreteLog (fun n => PMF.pure (bertrandPrime n)) :=
+  ⟨polynomiallyBounded_bertrandPrime, two_pow_le_order_bertrandPrime,
+    PrimeFieldGroups.not_discreteLog _⟩
+
+/-- Reduction over an abstract family, independent of the insecure additive fixture. -/
+example (G : DecodablePrimeOrderGroupFamily) (desc : ℕ → G.Desc)
+    (hsize : PolynomiallyBounded fun n => (G.encDesc (desc n)).length)
+    (horder : ∀ n, 2 ^ n ≤ G.order (desc n))
+    (hDL : G.DiscreteLog fun n => PMF.pure (desc n)) :
+    G.ProxyWarrantEUFCMA desc fun n => n :=
+  hDL.warrantEufCma_proxyNativeROMScheme hsize
+    (by fun_prop) horder negligible_one_div_two_pow
 
 /-! ### Dishonest original-signer proxy-protection break (`KPW97` cancellation attack) -/
 

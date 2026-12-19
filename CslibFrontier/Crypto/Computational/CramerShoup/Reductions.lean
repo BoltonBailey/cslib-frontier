@@ -459,7 +459,8 @@ theorem isPPT_cramerShoupMsgToDDHDistinguisher
     (hA : adversary.IsPPT encMsg encAD) (bit : Bool) :
     (F.cramerShoupMsgToDDHDistinguisher hasAD encodeMsg encodeAD H isElem adversary bit).IsPPT := by
   have _ := F.computableInPolyTime_encodeCramerShoupChallenge hH
-  realize_ppt [DDHDistinguisher.IsPPT, cramerShoupMsgToDDHDistinguisher,
+  realize_ppt [DDHDistinguisher.IsPPT,
+    CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith, cramerShoupMsgToDDHDistinguisher,
     sampleCramerShoupSK, sampleCramerShoupPair]
 
 /-- `cramerShoupADToDDHDistinguisher` is uniform strict PPT whenever `H` and `isElem` are
