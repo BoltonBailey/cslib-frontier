@@ -6,7 +6,10 @@ Authors: Samuel Schlesinger, Erik Demaine
 
 import CslibFrontier.Crypto.Computational.MAC
 import CslibFrontier.Crypto.Game.Forgery.VerificationQueries
+import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Uniform Symmetric MAC and Fresh-Message Verification Tests
@@ -423,6 +426,86 @@ theorem eval_run_twoChannelClient_two :
   dsimp [StateT.run, Bind.bind, StateT.bind, Functor.map, StateT.map,
     macChannelSigningOracleOn, twoChannelValid, twoChannelOracle]
   simp [pmf_norm]
+
+/- ### 1-query adaptive chosen-message attack on linear XOR MAC -/
+
+private def xorPad (pad msg : List Bool) : List Bool :=
+  msg.zipWith Bool.xor (pad ++ List.replicate msg.length false)
+
+@[local fun_prop] private theorem computableInPolyTime_xorPad :
+    ComputableInPolyTime (fun p : List Bool × List Bool => xorPad p.1 p.2)
+      (encProd encBits encBits) encBits := by
+  unfold xorPad
+  fun_prop
+
+private theorem xorPad_replicate_false {sk : List Bool} {n : ℕ} (hsk : sk.length = n) :
+    xorPad sk (List.replicate n false) = sk := by
+  apply List.ext_getElem (by simp [xorPad, hsk])
+  intro i hi _
+  simp only [xorPad, List.length_zipWith, List.length_replicate, List.length_append,
+    Nat.min_eq_left (Nat.le_add_left _ _)] at hi
+  have hi' : i < sk.length := hsk ▸ hi
+  simp [xorPad, List.getElem_zipWith, List.getElem_append_left hi']
+
+/-- A complete, strict-PPT `MACScheme` on `n`-bit messages tagging `msg` with `xorPad sk msg`.
+Without signing queries, forging on a fixed `n`-bit message succeeds only with probability `2⁻ⁿ`,
+yet a single adaptive chosen-message query on `0ⁿ` exposes `sk`. -/
+noncomputable def xorKeyMAC : MACScheme where
+  keyGen n := BitString.sampleList n
+  sign sk msg := pure (xorPad sk msg)
+  verify sk msg tag := tag == xorPad sk msg
+  keyGen_ppt := by realize_ppt
+  sign_ppt := by realize_ppt
+  verify_polyTime := by realize_ppt
+  verify_sign := by
+    intro n sk _ msg _ tag htag
+    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at htag
+    subst htag
+    simp
+
+/-- Uniform 1-query adaptive oracle-PPT MAC forger: queries `0ⁿ` to recover `sk = xorPad sk 0ⁿ`,
+then outputs a valid forgery on the unqueried `n`-bit message `1ⁿ`. -/
+noncomputable def xorKeyMACForger : Forger :=
+  fun n _ => do
+    let k ← List.take n <$> ProbOracleComp.query ((), List.replicate n false)
+    let m := List.replicate n true
+    return (m, xorPad k m)
+
+/-- `xorKeyMACForger` is uniformly strict oracle-PPT. -/
+theorem isOraclePPT_xorKeyMACForger :
+    IsOraclePPT (encProd encBits encBits) xorKeyMACForger := by
+  realize_ppt [xorKeyMACForger]
+
+/-- `xorKeyMACForger` achieves exact EUF-CMA forgery probability `1` against `xorKeyMAC` for every
+`n ≥ 1`. -/
+theorem succProbability_eufCmaGame_xorKeyMAC {n : ℕ} (hn : 1 ≤ n) :
+    Game.succProbability (ProbComp.eval (xorKeyMAC.eufCmaGame xorKeyMACForger n)) = 1 := by
+  have hne : List.replicate n true ≠ List.replicate n false := by
+    obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hn
+    simp [List.replicate_succ]
+  have heval : ProbComp.eval (xorKeyMAC.eufCmaGame xorKeyMACForger n) = PMF.pure true := by
+    simp only [MACScheme.eufCmaGame, xorKeyMAC, xorKeyMACForger, ProbComp.eval_bind,
+      ProbComp.eval_pure, BitString.eval_sampleList]
+    refine (PMF.bind_congr_on_support _ _ _ fun sk hsk => ?_).trans (PMF.bind_const _ _)
+    have hskLen : sk.length = n := BitString.length_of_mem_support_uniformList hsk
+    rw [ProbOracleComp.eval_run_interpret_eq_runWith]
+    simp only [MACScheme.signingOracle, SignatureScheme.signingOracleOn,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+      ProbOracleComp.runWith_pure, List.length_replicate, beq_self_eq_true, ↓reduceIte,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.pure_map, Prod.map_apply, id_eq,
+      xorPad_replicate_false hskLen, List.take_of_length_le hskLen.le, List.contains_cons,
+      List.contains_nil, Bool.or_false, beq_eq_false_iff_ne.mpr hne, Bool.not_false,
+      Bool.true_and]
+  rw [heval]
+  simp [Game.succProbability]
+
+/-- Adaptive 1-query EUF-CMA refutation: `xorKeyMAC` fails canonical `MACScheme.EUFCMA` with exact
+forgery probability `1` for all `n ≥ 1`. -/
+theorem not_eufCma_xorKeyMAC : ¬ xorKeyMAC.EUFCMA := by
+  intro h
+  have hneg := h.negligible xorKeyMACForger isOraclePPT_xorKeyMACForger
+  exact not_negligible_of_eventually_eq_one
+    (Filter.eventually_atTop.mpr ⟨1, fun _ hn => succProbability_eufCmaGame_xorKeyMAC hn⟩) hneg
 
 end CslibFrontierTests.Crypto.MAC
 

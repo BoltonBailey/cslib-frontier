@@ -19,8 +19,10 @@ import CslibFrontier.Tactic.RealizePPT
 
 Concrete codec round-trips, non-vacuity refutations linked from
 `manual/programs-crypto-and-probability/assumptions.md`, a legitimate-word forgery regression,
-a `CMT1 ⇏ CMT4` strict separation (`keyTagOnlyCipher`), and a nonce-reuse boundary check
-separating nonce-respecting `AE` from misuse-resistant `MRAE`.
+a `CMT1 ⇏ CMT4` strict separation (`keyTagOnlyCipher`), a nonce-reuse boundary check separating
+nonce-respecting `AE` from misuse-resistant `MRAE`, a direct verification-channel `INT-CTXT` attack
+on `verifyIntCtxtGame` (`not_intCtxt_trivialTagCipher`), and a direct nonce-reuse `MRAE` attack on a
+single-query-uniform pad cipher (`not_mrae_noncePadCipher`).
 -/
 
 set_option linter.privateModule false
@@ -336,5 +338,259 @@ example :
   simp only [mraeRealOracle, echoCipher, Bool.true_and, h1, h2, ↓reduceIte,
     ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, Prod.map, id_eq]
   rfl
+
+/-! ### 5. Direct `INT-CTXT` verification-channel forgery and nonce-reuse `MRAE` break -/
+
+/-- Length-preserving bitwise XOR of `msg` with `pad` (right-padded with `false` bits). -/
+private def xorPad (pad msg : List Bool) : List Bool :=
+  msg.zipWith Bool.xor (pad ++ List.replicate msg.length false)
+
+@[local simp] private theorem xorPad_xorPad (pad msg : List Bool) :
+    xorPad pad (xorPad pad msg) = msg := by
+  apply List.ext_getElem (by simp [xorPad])
+  intro i hi _
+  simp only [xorPad, List.getElem_zipWith, List.length_zipWith, List.length_append,
+    List.length_replicate, Nat.min_eq_left (Nat.le_add_left _ _)]
+  by_cases hp : i < pad.length
+  · simp [List.getElem_append_left hp]
+  · simp [List.getElem_append_right (Nat.le_of_not_lt hp)]
+
+@[local simp] private theorem xorPad_singleton (pad : List Bool) (b : Bool) :
+    xorPad pad [b] = [xor b (pad.headD false)] := by
+  cases pad <;> rfl
+
+/-- A `Correct` and `Tidy` nonce-based cipher that encrypts with a `(k, nonce)`-derived XOR pad and
+prepends a constant unkeyed tag bit `true`, rejecting ciphertexts without leading `true` yet
+providing zero authenticity. -/
+def trivialTagCipher :
+    NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) where
+  encrypt k m _ nonce := true :: xorPad (k ++ nonce) m
+  decrypt k c _ nonce :=
+    match c with
+    | true :: body => some (xorPad (k ++ nonce) body)
+    | _ => none
+
+theorem correct_trivialTagCipher : trivialTagCipher.Correct := by
+  intro k m d nonce
+  simp [trivialTagCipher]
+
+theorem tidy_trivialTagCipher : trivialTagCipher.Tidy := by
+  intro k c d nonce m hdec
+  cases c with
+  | nil => simp [trivialTagCipher] at hdec
+  | cons b body =>
+    cases b with
+    | false => simp [trivialTagCipher] at hdec
+    | true =>
+      simp only [trivialTagCipher, Option.some.injEq] at hdec
+      subst hdec
+      simp [trivialTagCipher]
+
+/-- Uniform 1-query two-channel oracle-PPT forger attacking `NonceCipher.verifyIntCtxtGame` directly
+via the verification channel (`true`) with the unqueried valid-tag triple `⟨[true], [], []⟩`. -/
+noncomputable def trivialTagIntCtxtForger :
+    ℕ → List Bool → FunctionOracleComp Bool Bool :=
+  fun _ _ => do
+    let reply ← List.take 1 <$> ProbOracleComp.query
+      (intCtxtTwoChannelCodec.encodeQuery (Sum.inr ⟨[true], [], []⟩))
+    return reply == [true]
+
+theorem isOraclePPT_trivialTagIntCtxtForger : IsOraclePPT encBool trivialTagIntCtxtForger := by
+  realize_ppt [trivialTagIntCtxtForger, intCtxtTwoChannelCodec]
+
+/-- `trivialTagIntCtxtForger` achieves exact forgery probability `1` directly in
+`verifyIntCtxtGame` against `trivialTagCipher` at every `n`. -/
+theorem succProbability_verifyIntCtxtGame_trivialTagCipher (n : ℕ) :
+    Game.succProbability (ProbComp.eval (trivialTagCipher.verifyIntCtxtGame (BitString.sampleList n)
+      (fun _ => true) (fun _ => true) (trivialTagIntCtxtForger n []))) = 1 := by
+  have hq : intCtxtTwoChannelCodec.decodeQuery
+      (intCtxtTwoChannelCodec.encodeQuery (Sum.inr ⟨[true], [], []⟩)) =
+      some (Sum.inr ⟨[true], [], []⟩) :=
+    (intCtxtTwoChannelCodec.decodeQuery_eq_some_iff _ _).mpr rfl
+  simp only [verifyIntCtxtGame, eval_verifyIntCtxtExperiment, intCtxtTwoChannelCodec.runWith_adapt,
+    trivialTagIntCtxtForger, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
+  simp_rw [OracleCodec.functionOracle_stateT_of_some _ _ hq]
+  simp [verifyIntCtxtOracle, trivialTagCipher, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
+    PMF.bind_const, Game.succProbability]
+
+/-- Direct verification-channel `INT-CTXT` refutation: `trivialTagCipher` fails canonical
+`NonceCipher.INTCTXT` with exact forgery probability `1`. -/
+theorem not_intCtxt_trivialTagCipher :
+    ¬ NonceCipher.INTCTXT (fun _ => trivialTagCipher) (fun n => BitString.sampleList n)
+        (fun _ _ => true) (fun _ _ => true) := by
+  intro h
+  have hneg := h.negligible trivialTagIntCtxtForger isOraclePPT_trivialTagIntCtxtForger
+  exact not_negligible_const one_ne_zero
+    (hneg.congr succProbability_verifyIntCtxtGame_trivialTagCipher)
+
+/-- A `Correct` and `Tidy` nonce-based cipher encrypting with a `(k, nonce)`-derived XOR pad. On a
+single fresh-nonce 1-bit query at `n ≥ 1`, the ciphertext is uniformly random (`uniformList 1`),
+yet repeating the same nonce across two distinct messages deterministically leaks their XOR. -/
+def noncePadCipher :
+    NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) where
+  encrypt k m _ nonce := xorPad (k ++ nonce) m
+  decrypt k c _ nonce := some (xorPad (k ++ nonce) c)
+
+theorem correct_noncePadCipher : noncePadCipher.Correct := by
+  intro k m d nonce
+  simp [noncePadCipher]
+
+theorem tidy_noncePadCipher : noncePadCipher.Tidy := by
+  intro k c d nonce m hdec
+  simp only [noncePadCipher, Option.some.injEq] at hdec
+  subst hdec
+  simp [noncePadCipher]
+
+/-- Single-query fresh-nonce hiding sanity check: for any `n ≥ 1`, encrypting any 1-bit message
+`[b]` under a uniform `n`-bit key yields the exact uniform 1-bit distribution `uniformList 1`. -/
+theorem eval_single_encrypt_noncePadCipher {n : ℕ} (hn : 1 ≤ n) (b : Bool) (d nonce : List Bool) :
+    (BitString.uniformList n).map (fun k => noncePadCipher.encrypt k [b] d nonce) =
+      BitString.uniformList 1 := by
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hn
+  rw [BitString.uniformList_succ m, BitString.uniformList_succ 0, BitString.uniformList_zero]
+  simp only [noncePadCipher, PMF.map_bind, PMF.map_comp, Function.comp_def, List.cons_append,
+    xorPad_singleton, List.headD_cons, PMF.pure_map]
+  simp only [PMF.map, Function.comp_def, PMF.bind_const]
+  have hbij : (PMF.uniformOfFintype Bool).map (fun bit : Bool => xor b bit) =
+      PMF.uniformOfFintype Bool :=
+    PMF.uniformOfFintype_map_equiv (Equiv.ofBijective (fun bit : Bool => xor b bit)
+      ⟨fun x y h => by cases b <;> cases x <;> cases y <;> simp_all,
+       fun y => ⟨xor b y, by cases b <;> cases y <;> rfl⟩⟩)
+  calc
+    (PMF.uniformOfFintype Bool).bind (fun bit => PMF.pure [xor b bit])
+        = ((PMF.uniformOfFintype Bool).map (fun bit => xor b bit)).map (fun bit => [bit]) := by
+          simp [PMF.map, Function.comp_def]
+    _ = (PMF.uniformOfFintype Bool).bind (fun bit => PMF.pure [bit]) := by
+          rw [hbij]; rfl
+
+/-- Uniform two-query repeated-nonce oracle-PPT distinguisher against `MRAE`: encrypts distinct
+messages `[false]` and `[true]` under the same nonce `[]` and checks that both replies are valid
+1-bit ciphertexts (`length == 2`) and distinct (`r₁ != r₂`). -/
+noncomputable def nonceReuseMRAEDistinguisher :
+    ℕ → List Bool → FunctionOracleComp Bool Bool :=
+  fun _ _ => do
+    let r₁ ← List.take 2 <$> ProbOracleComp.query
+      (aeadTwoChannelCodec.encodeQuery (Sum.inl ⟨[false], [], []⟩))
+    let r₂ ← List.take 2 <$> ProbOracleComp.query
+      (aeadTwoChannelCodec.encodeQuery (Sum.inl ⟨[true], [], []⟩))
+    return (r₁.length == 2) && (r₂.length == 2) && (r₁ != r₂)
+
+theorem isOraclePPT_nonceReuseMRAEDistinguisher :
+    IsOraclePPT encBool nonceReuseMRAEDistinguisher := by
+  realize_ppt [nonceReuseMRAEDistinguisher, aeadTwoChannelCodec]
+
+/-- Boundary check: under nonce-respecting `aeRealGame`, `nonceReuseMRAEDistinguisher` triggers
+`ok := false` on its second query and outputs `false` with probability `1`. -/
+theorem eval_aeRealGame_nonceReuseMRAEDistinguisher (n : ℕ) :
+    ProbComp.eval (noncePadCipher.aeRealGame (BitString.sampleList n)
+      (fun _ => true) (fun _ => true) (nonceReuseMRAEDistinguisher n [])) = PMF.pure false := by
+  have hq₁ : aeadTwoChannelCodec.decodeQuery
+      (aeadTwoChannelCodec.encodeQuery (Sum.inl ⟨[false], [], []⟩)) =
+      some (Sum.inl ⟨[false], [], []⟩) :=
+    (aeadTwoChannelCodec.decodeQuery_eq_some_iff _ _).mpr rfl
+  have hq₂ : aeadTwoChannelCodec.decodeQuery
+      (aeadTwoChannelCodec.encodeQuery (Sum.inl ⟨[true], [], []⟩)) =
+      some (Sum.inl ⟨[true], [], []⟩) :=
+    (aeadTwoChannelCodec.decodeQuery_eq_some_iff _ _).mpr rfl
+  simp only [aeRealGame, eval_aeRealExperiment, aeadTwoChannelCodec.runWith_adapt,
+    nonceReuseMRAEDistinguisher, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
+  simp_rw [OracleCodec.functionOracle_stateT_of_some _ _ hq₁,
+    OracleCodec.functionOracle_stateT_of_some _ _ hq₂]
+  simp [aeRealOracle, noncePadCipher, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
+    PMF.bind_const]
+
+private theorem eval_mraeRealGame_noncePadCipher (n : ℕ) :
+    ProbComp.eval (noncePadCipher.mraeRealGame (BitString.sampleList n)
+      (fun _ => true) (fun _ => true) (nonceReuseMRAEDistinguisher n [])) = PMF.pure true := by
+  have hq₁ : aeadTwoChannelCodec.decodeQuery
+      (aeadTwoChannelCodec.encodeQuery (Sum.inl ⟨[false], [], []⟩)) =
+      some (Sum.inl ⟨[false], [], []⟩) :=
+    (aeadTwoChannelCodec.decodeQuery_eq_some_iff _ _).mpr rfl
+  have hq₂ : aeadTwoChannelCodec.decodeQuery
+      (aeadTwoChannelCodec.encodeQuery (Sum.inl ⟨[true], [], []⟩)) =
+      some (Sum.inl ⟨[true], [], []⟩) :=
+    (aeadTwoChannelCodec.decodeQuery_eq_some_iff _ _).mpr rfl
+  simp only [mraeRealGame, eval_mraeRealExperiment, aeadTwoChannelCodec.runWith_adapt,
+    nonceReuseMRAEDistinguisher, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
+  simp_rw [OracleCodec.functionOracle_stateT_of_some _ _ hq₁,
+    OracleCodec.functionOracle_stateT_of_some _ _ hq₂]
+  simp only [mraeRealOracle, aeadTwoChannelCodec, noncePadCipher, Bool.true_and,
+    List.not_mem_nil]
+  refine (PMF.bind_congr_on_support _ _ _ fun k _ => ?_).trans (PMF.bind_const _ _)
+  have hne : (EncQuery.mk [true] ([] : List Bool) ([] : List Bool)) ≠ ⟨[false], [], []⟩ := by
+    intro h; cases h
+  simp only [decide_true, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind,
+    Prod.map_apply, id_eq, List.mem_singleton, hne, not_false_eq_true, List.append_nil,
+    xorPad_singleton, Bool.false_xor, Bool.true_xor, Bool.true_and]
+  cases k.headD false <;> rfl
+
+private theorem succProbability_mraeIdealGame_nonceReuse :
+    Game.succProbability (ProbComp.eval (mraeIdealGame (fun mLen => mLen)
+      (fun _ => true) (fun _ => true) (nonceReuseMRAEDistinguisher 0 []))) = 1 / 2 := by
+  have hq₁ : aeadTwoChannelCodec.decodeQuery
+      (aeadTwoChannelCodec.encodeQuery (Sum.inl ⟨[false], [], []⟩)) =
+      some (Sum.inl ⟨[false], [], []⟩) :=
+    (aeadTwoChannelCodec.decodeQuery_eq_some_iff _ _).mpr rfl
+  have hq₂ : aeadTwoChannelCodec.decodeQuery
+      (aeadTwoChannelCodec.encodeQuery (Sum.inl ⟨[true], [], []⟩)) =
+      some (Sum.inl ⟨[true], [], []⟩) :=
+    (aeadTwoChannelCodec.decodeQuery_eq_some_iff _ _).mpr rfl
+  have hne : (EncQuery.mk [true] ([] : List Bool) ([] : List Bool)) ≠ ⟨[false], [], []⟩ := by
+    intro h; cases h
+  have heval : ProbComp.eval (mraeIdealGame (fun mLen => mLen)
+      (fun _ => true) (fun _ => true) (nonceReuseMRAEDistinguisher 0 [])) =
+      (PMF.uniformOfFintype Bool).bind fun b₁ =>
+        (PMF.uniformOfFintype Bool).map fun b₂ => b₁ != b₂ := by
+    simp only [mraeIdealGame, eval_mraeIdealExperiment, aeadTwoChannelCodec.runWith_adapt,
+      nonceReuseMRAEDistinguisher, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure]
+    simp_rw [OracleCodec.functionOracle_stateT_of_some _ _ hq₁,
+      OracleCodec.functionOracle_stateT_of_some _ _ hq₂]
+    simp only [mraeIdealOracle, aeadTwoChannelCodec, List.length_singleton, Bool.true_and,
+      List.not_mem_nil, decide_true, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
+      BitString.eval_sampleList, BitString.uniformList_succ 0, BitString.uniformList_zero,
+      PMF.pure_map, PMF.map_bind, PMF.bind_map, PMF.bind_bind, PMF.pure_bind, Prod.map_apply,
+      id_eq, Function.comp_def, List.mem_singleton, hne, not_false_eq_true]
+    refine PMF.bind_congr_on_support _ _ _ fun b₁ _ => ?_
+    simp only [PMF.map]
+    refine PMF.bind_congr_on_support _ _ _ fun b₂ _ => ?_
+    cases b₁ <;> cases b₂ <;> rfl
+  ext
+  rw [Game.coe_succProbability, heval]
+  simp only [PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply,
+    Fintype.card_bool, Nat.cast_ofNat, tsum_fintype, Fintype.sum_bool, bne_self_eq_false,
+    Bool.true_bne, Bool.false_bne, Bool.true_eq_false, ↓reduceIte, zero_add, add_zero,
+    NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat]
+  rw [ENNReal.toReal_add (by finiteness) (by finiteness)]
+  simp only [ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+  norm_num
+
+/-- `nonceReuseMRAEDistinguisher` achieves exact MRAE distinguishing advantage `1 / 2` against
+`noncePadCipher` at every `n`. -/
+theorem advantage_mrae_noncePadCipher (n : ℕ) :
+    Game.advantage
+      (ProbComp.eval (noncePadCipher.mraeRealGame (BitString.sampleList n)
+        (fun _ => true) (fun _ => true) (nonceReuseMRAEDistinguisher n [])))
+      (ProbComp.eval (mraeIdealGame (fun mLen => mLen)
+        (fun _ => true) (fun _ => true) (nonceReuseMRAEDistinguisher n []))) = 1 / 2 := by
+  have hideal : Game.succProbability (ProbComp.eval (mraeIdealGame (fun mLen => mLen)
+      (fun _ => true) (fun _ => true) (nonceReuseMRAEDistinguisher n []))) = 1 / 2 :=
+    succProbability_mraeIdealGame_nonceReuse
+  rw [eval_mraeRealGame_noncePadCipher n, ← NNReal.coe_inj, Game.coe_advantage, hideal]
+  simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+  norm_num
+
+/-- Direct nonce-reuse `MRAE` refutation: `noncePadCipher` fails canonical `NonceCipher.MRAE` with
+exact advantage `1 / 2` despite hiding single fresh-nonce 1-bit queries uniformly. -/
+theorem not_mrae_noncePadCipher :
+    ¬ NonceCipher.MRAE (fun _ => noncePadCipher) (fun n => BitString.sampleList n)
+        (fun _ _ => true) (fun _ _ => true) (fun _ mLen => mLen) := by
+  intro h
+  have hneg := h nonceReuseMRAEDistinguisher isOraclePPT_nonceReuseMRAEDistinguisher
+  exact not_negligible_const (by norm_num : (1 / 2 : ℝ≥0) ≠ 0)
+    (hneg.congr advantage_mrae_noncePadCipher)
 
 end CslibFrontierTests.Crypto.NonceAEAD
