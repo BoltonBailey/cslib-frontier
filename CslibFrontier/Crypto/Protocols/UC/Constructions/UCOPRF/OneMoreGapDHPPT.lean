@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.OneMoreGapDHReduction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -21,8 +19,8 @@ import CslibFrontier.Tactic.SuppCases
 # Strict Oracle-PPT Certificate and `C = {1}` One-More Gap-DH Security for `2HashDH` UC OPRF
 
 Certifies `oprfOMGapDHRed` (`OneMoreGapDHReduction.lean`) as a uniform strict oracle-PPT
-One-More Gap-DH adversary via `IsOraclePPTOn.run_interpret_preprocess_open_of_budget` and
-`runWith_run_interpret_lowerWith_eq_of_elemBounded`, and deduces asymptotic `C = {1}` UC
+One-More Gap-DH adversary via `isOraclePPTOn_oprfGuardedDrawRun` and
+`isOraclePPTOn_oprfExecWordHandler`, and deduces asymptotic `C = {1}` UC
 indistinguishability between `oprfReal` and `(foprf, compSim oprfSim A)` under
 `DecodablePrimeOrderGroupFamily.OneMoreGapDH` in this library's uniform strict-PPT pull-based
 programmable-RO UC word model.
@@ -76,206 +74,50 @@ private theorem isOraclePPTOn_ensureOMH1 (F : DecodablePrimeOrderGroupFamily) {�
     F.computableInPolyTime_elemLenBound hd
   unfold ensureOMH1; realize_ppt
 
-private noncomputable def omWordHandler (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) (outBits : ℕ → ℕ)
-    (a : OneMoreGapDHInput F.toPrimeOrderGroupFamily × List Bool)
-    (req : (oprfExecWire F descDecoder).Channel × List Bool) (st : OMRedState) :
-    FunctionOracleComp OneMoreGapDHOp (List Bool × OMRedState) :=
-  let I := oprfExecWire F descDecoder
-  let q := I.decodeQuery req.1 req.2
-  (fun p => (I.reply q p.1, p.2)) <$> oprfOMStep F outBits a.1 q st
-
-private noncomputable def omROWordStep (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (x : OneMoreGapDHInput F.toPrimeOrderGroupFamily ×
-      ((F.Desc × List Bool) ⊕ (List Bool × List Bool)) × OMRedState) :
-    FunctionOracleComp OneMoreGapDHOp ((List Bool ⊕ ℕ) × OMRedState) :=
-  let inp := x.1
-  let κ := inp.secParam
-  let d := inp.groupParameters
-  let st := x.2.2
-  match x.2.1 with
-  | .inl (d', m) =>
-    if F.encDesc d' == F.encDesc d then do
-      let ((_, w), nextIdx', h1') ← ensureOMH1 F d m st.nextIdx st.h1
-      return (.inl w, { st with nextIdx := nextIdx', h1 := h1' })
-    else do
-      let (w, ho') ← ProbOracleComp.sample (stepH1OtherList F κ d' m st.h1Other)
-      return (.inl w, { st with h1Other := ho' })
-  | .inr (m, u) =>
-    match st.h2.lookup (m, u) with
-    | some y => pure (.inr y, st)
-    | none => do
-      let ((idx, hWord), nextIdx', h1') ← ensureOMH1 F d m st.nextIdx st.h1
-      let isDH ← queryOMDDH hWord u
-      if isDH && F.isElem (d, u) then
-        if st.used < st.allowed then do
-          let (y, tab') ← ProbOracleComp.sample (stepTableList outBits κ m st.table)
-          return (.inr y, { st with
-            used := st.used + 1, nextIdx := nextIdx', h1 := h1',
-            h2 := ((m, u), y) :: st.h2, solved := ⟨idx, u⟩ :: st.solved, table := tab' })
-        else do
-          let y ← ProbOracleComp.sample (dyadicSample outBits κ)
-          return (.inr y, { st with
-            nextIdx := nextIdx', h1 := h1', h2 := ((m, u), y) :: st.h2,
-            solved := ⟨idx, u⟩ :: st.solved, won := true })
-      else do
-        let y ← ProbOracleComp.sample (dyadicSample outBits κ)
-        return (.inr y, { st with
-          nextIdx := nextIdx', h1 := h1', h2 := ((m, u), y) :: st.h2 })
-
-private theorem isOraclePPTOn_omROWordStep (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
-    (houtBits : ComputableInPolyTime outBits encUnary encUnary) :
-    IsOraclePPTOn
-      (encProd (encOneMoreGapDHInput F.toPrimeOrderGroupFamily)
-        (encProd (encSum (encProd F.encDesc encBits) (encProd encBits encBits)) encOMRedState))
-      (encProd (encSum encBits encNat) encOMRedState)
-      (omROWordStep F outBits) := by
-  classical
-  unfold omROWordStep; realize_ppt
-
 private theorem isOraclePPTOn_omWordHandler (F : DecodablePrimeOrderGroupFamily)
     (descDecoder : Decoder F.encDesc) (outBits : ℕ → ℕ)
     (houtBits : ComputableInPolyTime outBits encUnary encUnary) :
     IsOraclePPTOn
-      (encHandlerCall (encProd (encOneMoreGapDHInput F.toPrimeOrderGroupFamily) encBits)
+      (encHandlerCall (encOneMoreGapDHInput F.toPrimeOrderGroupFamily)
         (encFinite (oprfExecWire F descDecoder).Channel) encOMRedState)
       (encProd encBits encOMRedState)
-      (fun ⟨a, req, st⟩ => omWordHandler F descDecoder outBits a req st) := by
+      (fun ⟨inp, req, st⟩ =>
+        oprfExecWordHandler F descDecoder (fun _ => true)
+          (oprfOMStep F outBits) inp req st) := by
   classical
-  have _ := isOraclePPTOn_omROWordStep F outBits houtBits
   have _ : ∀ {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc},
       ComputableInPolyTime d enc F.encDesc →
       ComputableInPolyTime (fun a => F.elemLenBound (d a)) enc encUnary := fun hd =>
     F.computableInPolyTime_elemLenBound hd
-  have hMain : IsOraclePPTOn
-      (encHandlerCall (encProd (encOneMoreGapDHInput F.toPrimeOrderGroupFamily) encBits)
-        (encFinite (oprfExecWire F descDecoder).Channel) encOMRedState)
-      (encProd encBits encOMRedState)
-      (fun ⟨a, req, st⟩ =>
-        let inp := a.1
-        let κ := inp.secParam
-        let d := inp.groupParameters
-        if st.won then
-          let I := oprfExecWire F descDecoder
-          let q := I.decodeQuery req.1 req.2
-          pure (I.reply q (oprfDummyReply F d q), st)
-        else if req.1 = oprfPartyCh F descDecoder then
-          let pq := (oprfPartyPort F descDecoder).queryDecoder.decode req.2
-          if pq.1 = 1 then
-            pure ((oprfPartyPort F descDecoder).reply none, st)
-          else match oprfInputEquiv pq.2 with
-            | .inl () =>
-              pure ((oprfPartyPort F descDecoder).reply
-                (some ((oprfOutputEquiv F.Desc).symm (.inl d))), st)
-            | .inr (.inl msg) => do
-              let (_, nextIdx', h1') ← ensureOMH1 F d msg st.nextIdx st.h1
-              let (y, tab') ← ProbOracleComp.sample (stepTableList outBits κ msg st.table)
-              return ((oprfPartyPort F descDecoder).reply
-                (some ((oprfOutputEquiv F.Desc).symm (.inr y))),
-                { st with nextIdx := nextIdx', h1 := h1', table := tab' })
-            | .inr (.inr (.inl ())) =>
-              pure ((oprfPartyPort F descDecoder).reply none, { st with allowed := st.allowed + 1 })
-            | .inr (.inr (.inr (.inl _))) | .inr (.inr (.inr (.inr ()))) =>
-              pure ((oprfPartyPort F descDecoder).reply none, st)
-        else
-          match (oprfRealNetPort F descDecoder).queryDecoder.decode req.2 with
-          | .inl _ => pure ((oprfRealNetPort F descDecoder).reply (.inl none), st)
-          | .inr (.inl netQ) => match oprfNetQEquiv netQ with
-            | .inl () =>
-              pure ((oprfRealNetPort F descDecoder).reply
-                (.inr (.inl ((oprfNetREquiv F.Desc).symm (.inl d)))), st)
-            | .inr (.inl ()) =>
-              pure ((oprfRealNetPort F descDecoder).reply
-                (.inr (.inl ((oprfNetREquiv F.Desc).symm (.inr (.inl none))))), st)
-            | .inr (.inr (.inr (.inl ()))) =>
-              pure ((oprfRealNetPort F descDecoder).reply
-                (.inr (.inl ((oprfNetREquiv F.Desc).symm (.inr (.inl st.resp))))), st)
-            | .inr (.inr (.inl msg)) =>
-              if decide (st.serverUsed < st.allowed) && F.isElem (d, msg) then do
-                let w ← queryOMDHEval (F.elemLenBound d) msg
-                return ((oprfRealNetPort F descDecoder).reply
-                  (.inr (.inl ((oprfNetREquiv F.Desc).symm (.inr (.inr ()))))),
-                  { st with resp := some w, serverUsed := st.serverUsed + 1 })
-              else
-                pure ((oprfRealNetPort F descDecoder).reply
-                  (.inr (.inl ((oprfNetREquiv F.Desc).symm (.inr (.inr ()))))), st)
-            | .inr (.inr (.inr (.inr _))) =>
-              pure ((oprfRealNetPort F descDecoder).reply
-                (.inr (.inl ((oprfNetREquiv F.Desc).symm (.inr (.inr ()))))), st)
-          | .inr (.inr (.inl (i, roQ))) =>
-            if i = 1 then do
-              let (v, st') ← omROWordStep F outBits (inp, oprfROQueryEquiv F roQ, st)
-              return ((oprfRealNetPort F descDecoder).reply
-                (.inr (.inr (.inl (some (oprfROValueEquiv.symm v))))), st')
-            else
-              pure ((oprfRealNetPort F descDecoder).reply (.inr (.inr (.inl none))), st)
-          | .inr (.inr (.inr roQ)) => do
-            let (v, st') ← omROWordStep F outBits (inp, oprfROQueryEquiv F roQ, st)
-            return ((oprfRealNetPort F descDecoder).reply
-              (.inr (.inr (.inr (oprfROValueEquiv.symm v)))), st')) := by
-    realize_ppt [encHandlerCall, oprfPartyPort, oprfRealNetPort, WordPort.sum, WordPort.party]
-  refine hMain.congr fun ⟨a, ⟨ch, req⟩, st⟩ ExtState oracle ext => ?_
-  dsimp only [omWordHandler]
-  by_cases hwon : st.won = true
-  · simp only [hwon, ↓reduceIte, oprfOMStep, runWith_norm, pmf_norm, Prod.map, id_eq]
-  · have hwf : st.won = false := Bool.eq_false_iff.mpr hwon
-    simp only [hwf, Bool.false_eq_true, ↓reduceIte]
-    have hro_eq : ∀ roQ : OPRFROQuery F,
-        ProbOracleComp.runWith oracle (omROWordStep F outBits (a.1, oprfROQueryEquiv F roQ, st))
-            ext =
-          (ProbOracleComp.runWith oracle (oprfOMROStep F outBits a.1 roQ st) ext).map
-            fun ⟨⟨v, st'⟩, e'⟩ => ((oprfROValueEquiv v, st'), e') := by
-      intro roQ
-      cases roQ with
-      | hashGroup d' x =>
-        simp only [oprfROQueryEquiv, Equiv.coe_fn_mk, omROWordStep, oprfOMROStep]
-        split_ifs <;>
-          simp only [oprfROValueEquiv, Equiv.coe_fn_mk, runWith_norm, pmf_norm]
-      | hashOut x u =>
-        simp only [oprfROQueryEquiv, Equiv.coe_fn_mk, omROWordStep, oprfOMROStep]
-        cases st.h2.lookup (x, u) with
-        | some y => simp only [oprfROValueEquiv, Equiv.coe_fn_mk, runWith_norm, pmf_norm]
-        | none =>
-          simp only [ProbOracleComp.runWith_bind, PMF.map_bind]
-          refine congrArg (PMF.bind _) (funext fun ⟨⟨p, nextIdx', h1'⟩, ext1⟩ => ?_)
-          refine congrArg (PMF.bind _) (funext fun ⟨isDH, ext2⟩ => ?_)
-          split_ifs <;> simp only [oprfROValueEquiv, Equiv.coe_fn_mk, runWith_norm, pmf_norm]
-    rcases oprfExecWire_channel_eq F descDecoder ch with rfl | rfl
-    · rw [ite_eq_left rfl]
-      change ProbOracleComp.runWith oracle _ ext =
-        ProbOracleComp.runWith oracle
-          ((fun p => ((oprfPartyPort F descDecoder).reply p.1, p.2)) <$>
-            oprfOMStep F outBits a.1
-              (.inl ((oprfPartyPort F descDecoder).queryDecoder.decode req)) st) ext
-      rcases hpq : (oprfPartyPort F descDecoder).queryDecoder.decode req with ⟨i, inp⟩
-      dsimp only [oprfOMStep]; rw [ite_eq_right hwon]
-      split_ifs
-      · simp only [runWith_norm, pmf_norm, Prod.map, id_eq]
-      · cases inp <;>
-          simp only [oprfInputEquiv, oprfOutputEquiv, Equiv.coe_fn_mk, Equiv.coe_fn_symm_mk, hwf,
-            runWith_norm, pmf_norm, Prod.map, id_eq]
-    · rw [ite_eq_right (oprfNetCh_ne_partyCh F descDecoder)]
-      change ProbOracleComp.runWith oracle _ ext =
-        ProbOracleComp.runWith oracle
-          ((fun p => ((oprfRealNetPort F descDecoder).reply p.1, p.2)) <$>
-            oprfOMStep F outBits a.1
-              (.inr ((oprfRealNetPort F descDecoder).queryDecoder.decode req)) st) ext
-      rcases hnet : (oprfRealNetPort F descDecoder).queryDecoder.decode req with
-        _ | (nq | (⟨i, roQ⟩ | roQ))
-      · simp only [oprfOMStep, ite_eq_right hwon, runWith_norm, pmf_norm, Prod.map, id_eq]
-      · dsimp only [oprfOMStep]; rw [ite_eq_right hwon]
-        cases nq with
-        | deliverToServer msg =>
-          simp only [oprfNetQEquiv, oprfNetREquiv, Equiv.coe_fn_mk, Equiv.coe_fn_symm_mk]
-          split_ifs <;> simp only [hwf, runWith_norm, pmf_norm, Prod.map, id_eq]
-        | _ =>
-          simp only [oprfNetQEquiv, oprfNetREquiv, Equiv.coe_fn_mk, Equiv.coe_fn_symm_mk,
-            runWith_norm, pmf_norm, Prod.map, id_eq]
-      · dsimp only [oprfOMStep]; rw [ite_eq_right hwon]
-        split_ifs <;>
-          simp only [runWith_norm, pmf_norm, hro_eq, Equiv.symm_apply_apply, Prod.map, id_eq]
-      · dsimp only [oprfOMStep]; rw [ite_eq_right hwon]
-        simp only [runWith_norm, pmf_norm, hro_eq, Equiv.symm_apply_apply, Prod.map, id_eq]
+  have hroBase : IsOraclePPTOn
+      (encProd (encProd (encOneMoreGapDHInput F.toPrimeOrderGroupFamily) encOMRedState)
+        (oprfROPort F descDecoder).query)
+      (encProd (oprfROPort F descDecoder).reply encOMRedState)
+      (fun p => oprfOMROStep F outBits p.1.1 p.2 p.1.2) := by
+    refine isOraclePPTOn_of_oprfROQuery_snd descDecoder ?_ ?_ <;>
+      (dsimp only [oprfOMROStep]; realize_ppt)
+  have _ : ∀ {α : Type} {enc : α ↪ List Bool}
+      {inp : α → OneMoreGapDHInput F.toPrimeOrderGroupFamily}
+      {roQ : α → OPRFROQuery F} {st : α → OMRedState},
+      ComputableInPolyTime inp enc (encOneMoreGapDHInput F.toPrimeOrderGroupFamily) →
+      ComputableInPolyTime roQ enc (oprfROPort F descDecoder).query →
+      ComputableInPolyTime st enc encOMRedState →
+      IsOraclePPTOn enc (encProd (oprfROPort F descDecoder).reply encOMRedState)
+        (fun a => oprfOMROStep F outBits (inp a) (roQ a) (st a)) :=
+    fun hinp hroQ hst => hroBase.preprocess ((hinp.prod hst).prod hroQ)
+  refine isOraclePPTOn_oprfExecWordHandler descDecoder (.const true) ?_ ?_ ?_ ?_ ?_ ?_
+  · refine isOraclePPTOn_of_oprfInput_snd descDecoder ?_ ?_ ?_ ?_ ?_ <;>
+      (dsimp only [oprfOMStep, oprfDummyReply]; simp only [Fin.reduceEq, ↓reduceIte]; realize_ppt)
+  · dsimp only [oprfOMStep, oprfDummyReply]; simp only [↓reduceIte]; realize_ppt
+  · dsimp only [oprfOMStep, oprfDummyReply]; realize_ppt [oprfRealNetPort, WordPort.sum]
+  · refine isOraclePPTOn_of_oprfNetQ_snd descDecoder ?_ ?_ ?_ ?_ ?_ <;>
+      (dsimp only [oprfOMStep, oprfDummyReply]; realize_ppt [oprfRealNetPort, WordPort.sum])
+  · dsimp only [oprfOMStep, oprfDummyReply]
+    realize_ppt [oprfRealNetPort, WordPort.sum, WordPort.party]
+  · refine IsOraclePPTOn.cond (by fun_prop) ?_ ?_
+    · refine isOraclePPTOn_of_oprfROQuery_snd descDecoder ?_ ?_ <;>
+        (dsimp only [oprfDummyReply]; realize_ppt [oprfRealNetPort, WordPort.sum])
+    · realize_ppt [oprfRealNetPort, WordPort.sum]
 
 private def OMGrowthInv (outBits : ℕ → ℕ) (κ k : ℕ) (st : OMRedState) : Prop :=
   st.nextIdx ≤ k ∧
@@ -326,8 +168,8 @@ private theorem oprfOMROStep_state_preserve (F : DecodablePrimeOrderGroupFamily)
       (encOMRedState st'').length ≤
         (encOMRedState st).length +
           (64 * oprfExecPayloadLen F (.inr (.inr (.inr (.inr roQ)))) +
-            32 * Q + 16 * F.elemLenBound inp.groupParameters +
-            16 * outBits inp.secParam + 128) := by
+            (32 * Q + 16 * F.elemLenBound inp.groupParameters +
+              16 * outBits inp.secParam + 128)) := by
   have hinv_same : OMGrowthInv outBits inp.secParam (k + 1) st :=
     ⟨Nat.le_succ_of_le hst.1, hst.2.1, hst.2.2⟩
   cases roQ with
@@ -376,19 +218,27 @@ private theorem oprfOMStep_state_preserve (F : DecodablePrimeOrderGroupFamily) (
     OMGrowthInv outBits inp.secParam (k + 1) x.1.2 ∧
       (encOMRedState x.1.2).length ≤
         (encOMRedState st).length +
-          (64 * oprfExecPayloadLen F q + 32 * Q +
-            16 * F.elemLenBound inp.groupParameters + 16 * outBits inp.secParam + 128) := by
+          (64 * oprfExecPayloadLen F q +
+            (32 * Q + 16 * F.elemLenBound inp.groupParameters +
+              16 * outBits inp.secParam + 128)) := by
   have hinv_same : OMGrowthInv outBits inp.secParam (k + 1) st :=
     ⟨Nat.le_succ_of_le hst.1, hst.2.1, hst.2.2⟩
+  have hsame {r : OPRFExecSpec F q}
+      (h : x ∈ (ProbOracleComp.runWith oracle (pure (r, st)) ext).support) :
+      OMGrowthInv outBits inp.secParam (k + 1) x.1.2 ∧
+        (encOMRedState x.1.2).length ≤ (encOMRedState st).length +
+          (64 * oprfExecPayloadLen F q +
+            (32 * Q + 16 * F.elemLenBound inp.groupParameters +
+              16 * outBits inp.secParam + 128)) := by
+    supp_cases h [runWith_norm]
+    exact ⟨hinv_same, Nat.le_add_right _ _⟩
   simp only [oprfOMStep] at hstep
   split_ifs at hstep
-  · supp_cases hstep [runWith_norm]
-    exact ⟨hinv_same, Nat.le_add_right _ _⟩
+  · exact hsame hstep
   · rcases q with ⟨i, xq⟩ | (_ | (netQ | (⟨i, roQ⟩ | roQ)))
     · dsimp only at hstep
       split_ifs at hstep
-      · supp_cases hstep [runWith_norm]
-        exact ⟨hinv_same, Nat.le_add_right _ _⟩
+      · exact hsame hstep
       · cases xq with
         | allow =>
           supp_cases hstep [runWith_norm]
@@ -402,11 +252,8 @@ private theorem oprfOMStep_state_preserve (F : DecodablePrimeOrderGroupFamily) (
           obtain ⟨_, htabInv, htabL⟩ := mem_support_stepTableList_len hst.2.2 htab
           dsimp only at htabInv htabL
           exact ⟨⟨hni', hh1Inv, htabInv⟩, by enc_len [encOMRedState_apply, oprfExecPayloadLen]⟩
-        | _ =>
-          supp_cases hstep [runWith_norm]
-          exact ⟨hinv_same, Nat.le_add_right _ _⟩
-    · supp_cases hstep [runWith_norm]
-      exact ⟨hinv_same, Nat.le_add_right _ _⟩
+        | _ => exact hsame hstep
+    · exact hsame hstep
     · cases netQ with
       | deliverToServer msg =>
         dsimp only at hstep
@@ -416,11 +263,8 @@ private theorem oprfOMStep_state_preserve (F : DecodablePrimeOrderGroupFamily) (
           have hwl : (List.take (F.elemLenBound inp.groupParameters) w).length ≤
               F.elemLenBound inp.groupParameters := List.length_take_le _ _
           exact ⟨hinv_same, by enc_len [encOMRedState_apply, oprfExecPayloadLen]⟩
-        · supp_cases hstep [runWith_norm]
-          exact ⟨hinv_same, Nat.le_add_right _ _⟩
-      | _ =>
-        supp_cases hstep [runWith_norm]
-        exact ⟨hinv_same, Nat.le_add_right _ _⟩
+        · exact hsame hstep
+      | _ => exact hsame hstep
     · dsimp only at hstep
       split_ifs at hstep
       · supp_cases hstep [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure] with
@@ -428,8 +272,7 @@ private theorem oprfOMStep_state_preserve (F : DecodablePrimeOrderGroupFamily) (
         obtain ⟨hinv', hlen'⟩ := oprfOMROStep_state_preserve F outBits inp k Q hk roQ st hst oracle
           ext hro
         exact ⟨hinv', hlen'.trans (by cases roQ <;> simp [oprfExecPayloadLen])⟩
-      · supp_cases hstep [runWith_norm]
-        exact ⟨hinv_same, Nat.le_add_right _ _⟩
+      · exact hsame hstep
     · supp_cases hstep [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure] with
         ⟨⟨⟨v, st''⟩, ext1⟩, hro, rfl⟩
       exact oprfOMROStep_state_preserve F outBits inp k Q hk roQ st hst oracle ext hro
@@ -454,94 +297,33 @@ theorem isOraclePPTOn_oprfOMGapDHRed (F : DecodablePrimeOrderGroupFamily)
       OPRFElemBoundedAt F d (elemCap κ d) (outBits κ) (absorbAdversary {1} A Z κ z)) :
     IsOraclePPTOn (encOneMoreGapDHInput F.toPrimeOrderGroupFamily) (encList encOneMoreGapDHClaim)
       (oprfOMGapDHRed F outBits A Z draw) := by
-  let I := oprfExecWire F descDecoder
-  let EIn := encProd (encOneMoreGapDHInput F.toPrimeOrderGroupFamily) encBits
-  let prepare : OneMoreGapDHInput F.toPrimeOrderGroupFamily × List Bool → EnvParam := fun a =>
-    ⟨a.1.secParam, oprfReplyCap F outBits elemCap a.1.secParam a.1.groupParameters, a.2⟩
-  have hprepare : ComputableInPolyTime prepare EIn encEnvParam := by
-    have hkd : ComputableInPolyTime
-        (fun a : OneMoreGapDHInput F.toPrimeOrderGroupFamily × List Bool =>
-          (a.1.secParam, a.1.groupParameters)) EIn (encProd encUnary F.encDesc) := by fun_prop
-    have hcap : ComputableInPolyTime
-        (fun a : OneMoreGapDHInput F.toPrimeOrderGroupFamily × List Bool =>
-          oprfReplyCap F outBits elemCap a.1.secParam a.1.groupParameters) EIn encUnary :=
-      (computableInPolyTime_oprfReplyCap F outBits elemCap houtBits helemCap).comp hkd
-    dsimp only [prepare]; fun_prop
-  obtain ⟨cD, dD, hbounds⟩ := hZ'.query_bounds
-  let budget : OneMoreGapDHInput F.toPrimeOrderGroupFamily × List Bool → ℕ :=
-    fun a => cD * ((encEnvParam (prepare a)).length + 1) ^ dD
-  have hbudget : ComputableInPolyTime budget EIn encUnary := by
-    have hlen : ComputableInPolyTime (fun a => (encEnvParam (prepare a)).length) EIn encUnary :=
-      (ComputableInPolyTime.encoding_length encEnvParam).comp hprepare
-    dsimp only [budget]; fun_prop
-  obtain ⟨pP, hpP, hpayBound⟩ := polyBounded_oprfReqPayloadLen F descDecoder
-  obtain ⟨cP, dP, hcP⟩ := polynomiallyBounded_iff_le.mp hpP
-  let growth : OneMoreGapDHInput F.toPrimeOrderGroupFamily × List Bool → ℕ := fun a =>
-    64 * (cP * (budget a + 1) ^ dP) + 32 * budget a +
-      16 * F.elemLenBound a.1.groupParameters + 16 * outBits a.1.secParam + 128
-  have hgrowth : PolyBounded (fun a => (EIn a).length) growth := by
-    have hB := F.computableInPolyTime_elemLenBound (by fun_prop :
-      ComputableInPolyTime (fun a : OneMoreGapDHInput F.toPrimeOrderGroupFamily × List Bool =>
-        a.1.groupParameters) EIn F.encDesc)
-    have hc : ComputableInPolyTime growth EIn encUnary := by dsimp only [growth]; fun_prop
-    simpa only [encUnary_apply, List.length_replicate] using hc.polyBounded_length
-  have hsub : IsOraclePPTOn EIn (encProd encBool encOMRedState)
-      (fun a =>
-        (OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-            (omWordHandler F descDecoder outBits a))
-          ((absorbAdversary {1} A Z a.1.secParam a.2).lowerWith I
-            (oprfReplyCap F outBits elemCap a.1.secParam a.1.groupParameters))).run {}) :=
-    hZ'.run_interpret_preprocess_open_of_budget
-      (operationEncoding := encFinite I.Channel) (stateEncoding := encOMRedState)
-      hprepare (isOraclePPTOn_omWordHandler F descDecoder outBits houtBits)
-      (.const ({} : OMRedState)) hbudget
-      (fun a => (hbounds (prepare a)).1) (fun a => (hbounds (prepare a)).2)
-      (fun a k st => OMGrowthInv outBits a.1.secParam k st)
-      (fun _ => ⟨Nat.zero_le 0, fun _ _ _ h => by simp at h, fun _ _ h => by simp at h⟩)
-      hgrowth
-      (fun a k req st hk hreq hinv result hres => by
-        obtain ⟨ExtState, oracle, ext, ext', hrun⟩ := ProbOracleComp.mem_support_iff_exists.mp hres
-        rw [← ProbOracleComp.runWith_eq_run_interpret] at hrun
-        supp_cases hrun [omWordHandler, ProbOracleComp.runWith_map] with
-          ⟨⟨⟨rep, st'⟩, ext''⟩, hstep, heq⟩
-        have hst' : st' = result.2 := congrArg (fun p => p.1.2) heq; subst hst'
-        obtain ⟨hinv', hlen'⟩ := oprfOMStep_state_preserve F outBits a.1 k (budget a) hk
-          (I.decodeQuery req.1 req.2) st hinv oracle ext hstep
-        have hplen : oprfExecPayloadLen F (I.decodeQuery req.1 req.2) ≤
-            cP * (budget a + 1) ^ dP :=
-          (oprfExecPayloadLen_decodeQuery_le F descDecoder req.1 req.2).trans
-            ((hpayBound req.2).trans ((hcP req.2.length).trans (Nat.mul_le_mul_left cP
-              (Nat.pow_le_pow_left (Nat.add_le_add_right hreq 1) dP))))
-        exact ⟨hinv', hlen'.trans (by dsimp only [growth]; omega)⟩)
-  have hLowered : IsOraclePPTOn (encOneMoreGapDHInput F.toPrimeOrderGroupFamily)
-      (encList encOneMoreGapDHClaim)
-      (fun inp => do
-        let z ← ProbOracleComp.sample (draw inp.secParam)
-        let res ← (OracleComp.interpret
-          (OracleComp.sumHandler
-            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
-            (omWordHandler F descDecoder outBits (inp, z)))
-          ((absorbAdversary {1} A Z inp.secParam z).lowerWith I
-            (oprfReplyCap F outBits elemCap inp.secParam inp.groupParameters))).run {}
-        return res.2.solved) := by
-    realize_ppt
-  refine hLowered.congr fun inp ExtState oracle ext => ?_
-  dsimp only [oprfOMGapDHRed]
-  simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample,
-    ProbOracleComp.runWith_pure, pmf_norm]
-  refine PMF.bind_congr_on_support _ _ _ fun z hz => ?_
-  rw [runWith_run_interpret_lowerWith_eq_of_elemBounded descDecoder outBits elemCap inp.secParam
-    inp.groupParameters oracle (oprfOMStep F outBits inp)
-    (omWordHandler F descDecoder outBits (inp, z))
-    (fun _ _ _ _ => rfl)
-    (OMReplyInv F outBits inp.secParam (elemCap inp.secParam inp.groupParameters))
-    (fun q st hst hq e _ _ _ hx =>
-      (omStep_support_replyFits (hboundCap inp.secParam inp.groupParameters) q st hst hq oracle e
-        hx).symm)
-    (helem inp.secParam inp.groupParameters z hz) {}
-    (omReplyInv_empty F outBits inp.secParam _) ext]
+  have hbase : ComputableInPolyTime
+      (fun p : OneMoreGapDHInput F.toPrimeOrderGroupFamily × ℕ =>
+        32 * p.2 + 16 * F.elemLenBound p.1.groupParameters + 16 * outBits p.1.secParam + 128)
+      (encProd (encOneMoreGapDHInput F.toPrimeOrderGroupFamily) encUnary) encUnary := by
+    have _ := F.computableInPolyTime_elemLenBound (by fun_prop :
+      ComputableInPolyTime (fun p : OneMoreGapDHInput F.toPrimeOrderGroupFamily × ℕ =>
+        p.1.groupParameters)
+        (encProd (encOneMoreGapDHInput F.toPrimeOrderGroupFamily) encUnary) F.encDesc)
+    fun_prop
+  refine (isOraclePPTOn_oprfGuardedDrawRun descDecoder outBits elemCap A Z draw {1}
+    (encState := encOMRedState) (secParam := OneMoreGapDHInput.secParam)
+    (desc := OneMoreGapDHInput.groupParameters) (guard := fun _ => true)
+    (step := oprfOMStep F outBits) ({} : OMRedState) (extract := OMRedState.solved) []
+    houtBits helemCap hZ' hdraw (by fun_prop) (by fun_prop) (.const true) (by fun_prop)
+    (isOraclePPTOn_omWordHandler F descDecoder outBits houtBits)
+    (fun inp => OMGrowthInv outBits inp.secParam)
+    (fun _ _ => ⟨Nat.zero_le 0, fun _ _ _ h => by simp at h, fun _ _ h => by simp at h⟩)
+    64 (fun inp Q => 32 * Q + 16 * F.elemLenBound inp.groupParameters +
+      16 * outBits inp.secParam + 128) hbase
+    (fun inp k Q q st _ hk hinv _ oracle ext _ _ _ hx =>
+      oprfOMStep_state_preserve F outBits inp k Q hk q st hinv oracle ext hx)
+    (fun inp => OMReplyInv F outBits inp.secParam (elemCap inp.secParam inp.groupParameters))
+    (fun inp _ => omReplyInv_empty F outBits inp.secParam _)
+    (fun inp _ q st hst hq _ oracle ext _ _ _ hx =>
+      (omStep_support_replyFits (hboundCap inp.secParam inp.groupParameters) q st hst hq
+        oracle ext hx).symm)
+    (fun inp z _ hz => helem inp.secParam inp.groupParameters z hz)).of_eq fun _ => rfl
 
 /-! ### Asymptotic `C = {1}` UC security under `OneMoreGapDH` -/
 

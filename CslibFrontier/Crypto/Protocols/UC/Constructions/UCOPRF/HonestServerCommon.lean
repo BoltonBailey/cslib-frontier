@@ -15,6 +15,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.RealUnified
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Pointwise
@@ -37,6 +38,10 @@ Shared internal and public infrastructure for the honest-server security reducti
 * Association-list lazy table (`stepTableList`) and off-group `H₁(d', x)` (`stepH1OtherList`)
   samplers with exact/statistical coupling and `encList` length-growth bounds.
 * Generic absorbing-win stateful coupling `runWith_bad_le_win_of_closeTo` with per-query TV drift.
+* Shared word-handler and reduction PPT combinators (`oprfExecWordHandler`,
+  `isOraclePPTOn_of_oprfROQuery_snd`, `isOraclePPTOn_of_oprfInput_snd`,
+  `isOraclePPTOn_of_oprfNetQ_snd`, `isOraclePPTOn_oprfExecWordHandler`,
+  `isOraclePPTOn_oprfGuardedDrawRun`) certifying typed `OPRFExecSpec F` transitions directly.
 
 Library infrastructure in this library's local pull-based UC word-port model (no cited theorem).
 -/
@@ -440,6 +445,62 @@ abbrev oprfExecWire (F : DecodablePrimeOrderGroupFamily)
       (oprfROPort F descDecoder).reply :=
   hf.of_enc_eq fun _ => by simp [oprfROPort, WordPort.ofEquiv, WordPort.ofDecoder]
 
+/-- `OPRFOutput.params` is polynomial-time computable into `(oprfInputPort F descDecoder).reply`. -/
+@[fun_prop] theorem computableInPolyTime_oprfOutput_params (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) {α : Type} {enc : α ↪ List Bool} {f : α → F.Desc}
+    (hf : ComputableInPolyTime f enc F.encDesc) :
+    ComputableInPolyTime (fun a => OPRFOutput.params (f a)) enc
+      (oprfInputPort F descDecoder).reply :=
+  computableInPolyTime_oprfOutputEquiv_symm F descDecoder
+    ((ComputableInPolyTime.sumInl F.encDesc encNat).comp hf)
+
+/-- `OPRFOutput.value` is polynomial-time computable into `(oprfInputPort F descDecoder).reply`. -/
+@[fun_prop] theorem computableInPolyTime_oprfOutput_value (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) {α : Type} {enc : α ↪ List Bool} {f : α → ℕ}
+    (hf : ComputableInPolyTime f enc encNat) :
+    ComputableInPolyTime (fun a => (OPRFOutput.value (f a) : OPRFOutput F.Desc)) enc
+      (oprfInputPort F descDecoder).reply :=
+  computableInPolyTime_oprfOutputEquiv_symm F descDecoder
+    ((ComputableInPolyTime.sumInr F.encDesc encNat).comp hf)
+
+/-- `OPRFNetR.params` is polynomial-time computable into `(oprfOwnNetPort F descDecoder).reply`. -/
+@[fun_prop] theorem computableInPolyTime_oprfNetR_params (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) {α : Type} {enc : α ↪ List Bool} {f : α → F.Desc}
+    (hf : ComputableInPolyTime f enc F.encDesc) :
+    ComputableInPolyTime (fun a => OPRFNetR.params (f a)) enc
+      (oprfOwnNetPort F descDecoder).reply :=
+  computableInPolyTime_oprfNetREquiv_symm F descDecoder
+    ((ComputableInPolyTime.sumInl F.encDesc (encSum (encOption encBits) encUnit)).comp hf)
+
+/-- `OPRFNetR.msg` is polynomial-time computable into `(oprfOwnNetPort F descDecoder).reply`. -/
+@[fun_prop] theorem computableInPolyTime_oprfNetR_msg (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) {α : Type} {enc : α ↪ List Bool} {f : α → Option (List Bool)}
+    (hf : ComputableInPolyTime f enc (encOption encBits)) :
+    ComputableInPolyTime (fun a => (OPRFNetR.msg (f a) : OPRFNetR F.Desc)) enc
+      (oprfOwnNetPort F descDecoder).reply :=
+  computableInPolyTime_oprfNetREquiv_symm F descDecoder
+    ((ComputableInPolyTime.sumInr F.encDesc (encSum (encOption encBits) encUnit)).comp
+      ((ComputableInPolyTime.sumInl (encOption encBits) encUnit).comp hf))
+
+/-- `OPRFROValue.groupElem` is polynomial-time computable into
+`(oprfROPort F descDecoder).reply`. -/
+@[fun_prop] theorem computableInPolyTime_oprfROValue_groupElem (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) {α : Type} {enc : α ↪ List Bool} {f : α → List Bool}
+    (hf : ComputableInPolyTime f enc encBits) :
+    ComputableInPolyTime (fun a => OPRFROValue.groupElem (f a)) enc
+      (oprfROPort F descDecoder).reply :=
+  computableInPolyTime_oprfROValueEquiv_symm F descDecoder
+    ((ComputableInPolyTime.sumInl encBits encNat).comp hf)
+
+/-- `OPRFROValue.digest` is polynomial-time computable into `(oprfROPort F descDecoder).reply`. -/
+@[fun_prop] theorem computableInPolyTime_oprfROValue_digest (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) {α : Type} {enc : α ↪ List Bool} {f : α → ℕ}
+    (hf : ComputableInPolyTime f enc encNat) :
+    ComputableInPolyTime (fun a => OPRFROValue.digest (f a)) enc
+      (oprfROPort F descDecoder).reply :=
+  computableInPolyTime_oprfROValueEquiv_symm F descDecoder
+    ((ComputableInPolyTime.sumInr encBits encNat).comp hf)
+
 /-- Uniform reply-length cap for lowering `OPRFExecSpec F` when off-group `H₁(d', x)` queries
 satisfy `F.elemLenBound d' ≤ elemCap κ d`. -/
 @[expose] def oprfReplyCap (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
@@ -534,21 +595,22 @@ theorem length_reply_le_of_fits (F : DecodablePrimeOrderGroupFamily)
   rcases q with _ | _
   · rcases r with _ | (_ | _) <;> simp only [OPRFReplyFits] at hfit <;> try subst hfit
     all_goals
-      enc_len [oprfExecWire, WordInterface.exec, WordInterface.sum, WordInterface.net,
-        oprfPartyPort, WordPort.party, oprfInputPort, WordPort.ofEquiv, WordPort.ofDecoder,
-        oprfOutputEquiv, oprfReplyCap, Decoder.option, Decoder.mapEquiv, Decoder.map,
-        Decoder.sum, Decoder.nat, Equiv.toEmbedding, Function.Embedding.trans_apply,
+      change (encSilentOption ((oprfOutputEquiv F.Desc).toEmbedding.trans
+        (encSum F.encDesc encNat)) _).length ≤ _
+      enc_len [oprfOutputEquiv, oprfReplyCap, Equiv.toEmbedding, Function.Embedding.trans_apply,
         Function.Embedding.coeFn_mk, Equiv.coe_fn_mk]
   · rcases r with (_ | (_ | _)) | ((_ | (_ | _) | _) | ((_ | (_ | _)) | (_ | _))) <;>
       simp only [OPRFReplyFits] at hfit <;> try subst hfit
     all_goals
-      enc_len [oprfExecWire, WordInterface.exec, WordInterface.sum, WordInterface.net,
-        oprfRealNetPort, oprfPartyPort, oprfOwnNetPort, oprfROPort, oprfInputPort,
-        WordPort.sum, WordPort.party, WordPort.ofEquiv, WordPort.ofDecoder,
-        oprfOutputEquiv, oprfNetREquiv, oprfROValueEquiv, oprfReplyCap,
-        Decoder.option, Decoder.mapEquiv, Decoder.map, Decoder.sum, Decoder.nat, Decoder.bits,
-        Decoder.unit, encUnit_apply, Equiv.toEmbedding,
-        Function.Embedding.trans_apply, Function.Embedding.coeFn_mk, Equiv.coe_fn_mk]
+      change (encSum (encSilentOption ((oprfOutputEquiv F.Desc).toEmbedding.trans
+          (encSum F.encDesc encNat)))
+        (encSum ((oprfNetREquiv F.Desc).toEmbedding.trans
+            (encSum F.encDesc (encSum (encOption encBits) encUnit)))
+          (encSum (encSilentOption (oprfROValueEquiv.toEmbedding.trans (encSum encBits encNat)))
+            (oprfROValueEquiv.toEmbedding.trans (encSum encBits encNat)))) _).length ≤ _
+      enc_len [oprfOutputEquiv, oprfNetREquiv, oprfROValueEquiv, oprfReplyCap, encUnit_apply,
+        Equiv.toEmbedding, Function.Embedding.trans_apply, Function.Embedding.coeFn_mk,
+        Equiv.coe_fn_mk]
 
 /-- `oprfDummyReply` always satisfies `OPRFReplyFits`. -/
 theorem oprfReplyFits_dummy (F : DecodablePrimeOrderGroupFamily) (d : F.Desc)
@@ -1453,10 +1515,6 @@ theorem oprfExecPayloadLen_decodeQuery_le (F : DecodablePrimeOrderGroupFamily)
     · cases roQ <;> simp [oprfExecPayloadLen]
     · cases roQ <;> simp [oprfExecPayloadLen]
 
-private def oprfReplyNetParams (F : DecodablePrimeOrderGroupFamily)
-    (descDecoder : Decoder F.encDesc) (d : F.Desc) : List Bool :=
-  (oprfRealNetPort F descDecoder).reply (.inr (.inl (.params d)))
-
 /-- Encoding `oprfDummyReply` on any decoded `oprfExecWire` request is computable in polynomial
 time. -/
 theorem computableInPolyTime_oprfDummyReply (F : DecodablePrimeOrderGroupFamily)
@@ -1469,20 +1527,6 @@ theorem computableInPolyTime_oprfDummyReply (F : DecodablePrimeOrderGroupFamily)
       (encProd F.encDesc (encProd (encFinite (oprfExecWire F descDecoder).Channel) encBits))
       encBits := by
   classical
-  have _ : ComputableInPolyTime (oprfReplyNetParams F descDecoder) F.encDesc encBits := by
-    have h1 : ComputableInPolyTime (fun d : F.Desc => (OPRFNetR.params d : OPRFNetR F.Desc))
-        F.encDesc (oprfOwnNetPort F descDecoder).reply := by
-      refine (show ComputableInPolyTime
-          (fun d : F.Desc => (Sum.inl d : F.Desc ⊕ (Option (List Bool) ⊕ Unit)))
-          F.encDesc (encSum F.encDesc (encSum (encOption encBits) encUnit)) by fun_prop).of_enc_eq
-        fun d => by simp [oprfOwnNetPort, WordPort.ofEquiv, WordPort.ofDecoder, oprfNetREquiv]
-    have h2 : ComputableInPolyTime
-        (fun d : F.Desc => (Sum.inr (Sum.inl (OPRFNetR.params d)) :
-          RoutedNetR (OPRFOutput F.Desc) (OPRFRealNetR F)))
-        F.encDesc (oprfRealNetPort F descDecoder).reply := by
-      dsimp only [oprfRealNetPort, WordPort.sum, WordPort.party]
-      fun_prop
-    exact h2.encoding_comp
   have h1 : ComputableInPolyTime
       (fun x : F.Desc × ((oprfExecWire F descDecoder).Channel × List Bool) =>
         if x.2.1 = oprfPartyCh F descDecoder then
@@ -1490,9 +1534,8 @@ theorem computableInPolyTime_oprfDummyReply (F : DecodablePrimeOrderGroupFamily)
         else match (oprfRealNetPort F descDecoder).queryDecoder.decode x.2.2 with
           | .inl _ => (oprfRealNetPort F descDecoder).reply (.inl none)
           | .inr (.inl netQ) => match oprfNetQEquiv netQ with
-            | .inl () => oprfReplyNetParams F descDecoder x.1
-            | .inr (.inl ()) => (oprfRealNetPort F descDecoder).reply (.inr (.inl (.msg none)))
-            | .inr (.inr (.inr (.inl ()))) =>
+            | .inl () => (oprfRealNetPort F descDecoder).reply (.inr (.inl (.params x.1)))
+            | .inr (.inl ()) | .inr (.inr (.inr (.inl ()))) =>
                 (oprfRealNetPort F descDecoder).reply (.inr (.inl (.msg none)))
             | .inr (.inr (.inl _)) | .inr (.inr (.inr (.inr _))) =>
                 (oprfRealNetPort F descDecoder).reply (.inr (.inl .ack))
@@ -1530,6 +1573,299 @@ theorem computableInPolyTime_oprfDummyReply (F : DecodablePrimeOrderGroupFamily)
         (oprfDummyReply F (d a) ((oprfExecWire F descDecoder).decodeQuery (ch a) (w a))))
       enc encBits :=
   (computableInPolyTime_oprfDummyReply F descDecoder).comp (hd.prod (hch.prod hw))
+
+/-! ### Shared word-handler and reduction PPT combinators for `OPRFExecSpec F` -/
+
+/-- Lift a typed `OPRFExecSpec F` transition handler to an `oprfExecWire` word handler,
+short-circuiting to `([], st)` whenever `guard a = false`. -/
+@[expose] noncomputable def oprfExecWordHandler (F : DecodablePrimeOrderGroupFamily)
+    (descDecoder : Decoder F.encDesc) {Op Caller State : Type}
+    (guard : Caller → Bool)
+    (step : Caller → (q : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F)) →
+      State → FunctionOracleComp Op (OPRFExecSpec F q × State))
+    (a : Caller) (req : (oprfExecWire F descDecoder).Channel × List Bool) (st : State) :
+    FunctionOracleComp Op (List Bool × State) :=
+  if guard a then
+    let I := oprfExecWire F descDecoder
+    let q := I.decodeQuery req.1 req.2
+    (fun p => (I.reply q p.1, p.2)) <$> step a q st
+  else
+    pure ([], st)
+
+/-- Split an `IsOraclePPTOn` goal whose second input is an `OPRFROQuery F` into its `hashGroup`
+and `hashOut` branches without restating the body. -/
+theorem isOraclePPTOn_of_oprfROQuery_snd {F : DecodablePrimeOrderGroupFamily}
+    (descDecoder : Decoder F.encDesc) {Op α β : Type} [DecidableEq Op]
+    {ea : α ↪ List Bool} {eb : β ↪ List Bool}
+    {f : α × OPRFROQuery F → FunctionOracleComp Op β}
+    (hHG : IsOraclePPTOn (encProd ea (encProd F.encDesc encBits)) eb
+      fun p => f (p.1, .hashGroup p.2.1 p.2.2))
+    (hHO : IsOraclePPTOn (encProd ea (encProd encBits encBits)) eb
+      fun p => f (p.1, .hashOut p.2.1 p.2.2)) :
+    IsOraclePPTOn (encProd ea (oprfROPort F descDecoder).query) eb f :=
+  IsOraclePPTOn.transport_snd (oprfROQueryEquiv F)
+    (computableInPolyTime_oprfROQueryEquiv F descDecoder .id')
+    (IsOraclePPTOn.of_sum_snd hHG hHO)
+
+/-- Split an `IsOraclePPTOn` goal whose second input is an `OPRFInput` into its five constructor
+branches without restating the body. -/
+theorem isOraclePPTOn_of_oprfInput_snd {F : DecodablePrimeOrderGroupFamily}
+    (descDecoder : Decoder F.encDesc) {Op α β : Type} [DecidableEq Op]
+    {ea : α ↪ List Bool} {eb : β ↪ List Bool}
+    {f : α × OPRFInput → FunctionOracleComp Op β}
+    (hParams : IsOraclePPTOn ea eb fun a => f (a, .params))
+    (hServerEval : IsOraclePPTOn (encProd ea encBits) eb fun p => f (p.1, .serverEval p.2))
+    (hAllow : IsOraclePPTOn ea eb fun a => f (a, .allow))
+    (hEval : IsOraclePPTOn (encProd ea encBits) eb fun p => f (p.1, .eval p.2))
+    (hPoll : IsOraclePPTOn ea eb fun a => f (a, .poll)) :
+    IsOraclePPTOn (encProd ea (oprfInputPort F descDecoder).query) eb f := by
+  let drop {g : α → FunctionOracleComp Op β} (h : IsOraclePPTOn ea eb g) :
+      IsOraclePPTOn (encProd ea encUnit) eb fun p => g p.1 := h.preprocess (by fun_prop)
+  exact IsOraclePPTOn.transport_snd oprfInputEquiv
+    (computableInPolyTime_oprfInputEquiv F descDecoder .id')
+    (IsOraclePPTOn.of_sum_snd (drop hParams)
+      (IsOraclePPTOn.of_sum_snd hServerEval
+        (IsOraclePPTOn.of_sum_snd (drop hAllow)
+          (IsOraclePPTOn.of_sum_snd hEval (drop hPoll)))))
+
+/-- Split an `IsOraclePPTOn` goal whose second input is an `OPRFNetQ` into its five constructor
+branches without restating the body. -/
+theorem isOraclePPTOn_of_oprfNetQ_snd {F : DecodablePrimeOrderGroupFamily}
+    (descDecoder : Decoder F.encDesc) {Op α β : Type} [DecidableEq Op]
+    {ea : α ↪ List Bool} {eb : β ↪ List Bool}
+    {f : α × OPRFNetQ → FunctionOracleComp Op β}
+    (hReadParams : IsOraclePPTOn ea eb fun a => f (a, .readParams))
+    (hReadBlinded : IsOraclePPTOn ea eb fun a => f (a, .readBlinded))
+    (hDeliverToServer : IsOraclePPTOn (encProd ea encBits) eb
+      fun p => f (p.1, .deliverToServer p.2))
+    (hReadResponse : IsOraclePPTOn ea eb fun a => f (a, .readResponse))
+    (hDeliverToClient : IsOraclePPTOn (encProd ea encBits) eb
+      fun p => f (p.1, .deliverToClient p.2)) :
+    IsOraclePPTOn (encProd ea (oprfOwnNetPort F descDecoder).query) eb f := by
+  let drop {g : α → FunctionOracleComp Op β} (h : IsOraclePPTOn ea eb g) :
+      IsOraclePPTOn (encProd ea encUnit) eb fun p => g p.1 := h.preprocess (by fun_prop)
+  exact IsOraclePPTOn.transport_snd oprfNetQEquiv
+    (computableInPolyTime_oprfNetQEquiv F descDecoder .id')
+    (IsOraclePPTOn.of_sum_snd (drop hReadParams)
+      (IsOraclePPTOn.of_sum_snd (drop hReadBlinded)
+        (IsOraclePPTOn.of_sum_snd hDeliverToServer
+          (IsOraclePPTOn.of_sum_snd (drop hReadResponse) hDeliverToClient))))
+
+/-- Certify `oprfExecWordHandler` by certifying its party-`0`, party-`1`, routed-party, network,
+routed-RO, and direct-RO branches directly on the typed transition function `step`. -/
+theorem isOraclePPTOn_oprfExecWordHandler {F : DecodablePrimeOrderGroupFamily}
+    (descDecoder : Decoder F.encDesc) {Op Caller State : Type} [DecidableEq Op]
+    {encCaller : Caller ↪ List Bool} {encState : State ↪ List Bool}
+    {guard : Caller → Bool}
+    {step : Caller → (q : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F)) →
+      State → FunctionOracleComp Op (OPRFExecSpec F q × State)}
+    (hguard : ComputableInPolyTime guard encCaller encBool)
+    (hParty0 : IsOraclePPTOn
+      (encProd (encProd encCaller encState) (oprfInputPort F descDecoder).query)
+      (encProd (encSilentOption (oprfInputPort F descDecoder).reply) encState)
+      fun p => step p.1.1 (.inl (0, p.2)) p.1.2)
+    (hParty1 : IsOraclePPTOn
+      (encProd (encProd encCaller encState) (oprfInputPort F descDecoder).query)
+      (encProd (encSilentOption (oprfInputPort F descDecoder).reply) encState)
+      fun p => step p.1.1 (.inl (1, p.2)) p.1.2)
+    (hNetParty : IsOraclePPTOn
+      (encProd (encProd encCaller encState) (oprfPartyPort F descDecoder).query)
+      (encProd (oprfRealNetPort F descDecoder).reply encState)
+      fun p => step p.1.1 (.inr (.inl p.2)) p.1.2)
+    (hNetOwn : IsOraclePPTOn
+      (encProd (encProd encCaller encState) (oprfOwnNetPort F descDecoder).query)
+      (encProd (oprfRealNetPort F descDecoder).reply encState)
+      fun p => step p.1.1 (.inr (.inr (.inl p.2))) p.1.2)
+    (hNetRoutedRO : IsOraclePPTOn
+      (encProd (encProd encCaller encState) (WordPort.party (oprfROPort F descDecoder)).query)
+      (encProd (oprfRealNetPort F descDecoder).reply encState)
+      fun p => step p.1.1 (.inr (.inr (.inr (.inl p.2)))) p.1.2)
+    (hNetRO : IsOraclePPTOn
+      (encProd (encProd encCaller encState) (oprfROPort F descDecoder).query)
+      (encProd (oprfRealNetPort F descDecoder).reply encState)
+      fun p => step p.1.1 (.inr (.inr (.inr (.inr p.2)))) p.1.2) :
+    IsOraclePPTOn
+      (encHandlerCall encCaller (encFinite (oprfExecWire F descDecoder).Channel) encState)
+      (encProd encBits encState)
+      (fun ⟨a, req, st⟩ => oprfExecWordHandler F descDecoder guard step a req st) := by
+  let EC := encHandlerCall encCaller (encFinite (oprfExecWire F descDecoder).Channel) encState
+  let EP := encProd encCaller encState
+  have : Finite Op := hParty0.finite_operations
+  let partyStep (p : (Caller × State) × (Fin 2 × OPRFInput)) := step p.1.1 (.inl p.2) p.1.2
+  have hParty : IsOraclePPTOn (encProd EP (oprfPartyPort F descDecoder).query)
+      (encProd (oprfPartyPort F descDecoder).reply encState) partyStep := by
+    have hCond : IsOraclePPTOn (encProd EP (oprfPartyPort F descDecoder).query)
+        (encProd (oprfPartyPort F descDecoder).reply encState)
+        fun p => if p.2.1 = 0 then step p.1.1 (.inl (0, p.2.2)) p.1.2
+          else step p.1.1 (.inl (1, p.2.2)) p.1.2 := by
+      realize_ppt [oprfPartyPort, WordPort.party]
+    exact hCond.of_eq fun ⟨⟨_, _⟩, ⟨i, _⟩⟩ => by fin_cases i <;> rfl
+  let netStep (p : (Caller × State) × RoutedNetQ 2 OPRFInput (OPRFRealNetQ F)) :=
+    step p.1.1 (.inr p.2) p.1.2
+  have hNet : IsOraclePPTOn (encProd EP (oprfRealNetPort F descDecoder).query)
+      (encProd (oprfRealNetPort F descDecoder).reply encState) netStep :=
+    IsOraclePPTOn.of_sum_snd hNetParty
+      (IsOraclePPTOn.of_sum_snd hNetOwn (IsOraclePPTOn.of_sum_snd hNetRoutedRO hNetRO))
+  have hPartyIn : ComputableInPolyTime
+      (fun x : Caller × ((oprfExecWire F descDecoder).Channel × List Bool) × State =>
+        ((x.1, x.2.2), (oprfPartyPort F descDecoder).queryDecoder.decode x.2.1.2))
+      EC (encProd EP (oprfPartyPort F descDecoder).query) := by
+    fun_prop [encHandlerCall]
+  have hNetIn : ComputableInPolyTime
+      (fun x : Caller × ((oprfExecWire F descDecoder).Channel × List Bool) × State =>
+        ((x.1, x.2.2), (oprfRealNetPort F descDecoder).queryDecoder.decode x.2.1.2))
+      EC (encProd EP (oprfRealNetPort F descDecoder).query) := by
+    fun_prop [encHandlerCall]
+  have hPartyWord := (hParty.preprocess hPartyIn).map
+    (f := fun r => ((oprfPartyPort F descDecoder).reply r.1, r.2))
+    (output := encProd encBits encState) (by fun_prop)
+  have hNetWord := (hNet.preprocess hNetIn).map
+    (f := fun r => ((oprfRealNetPort F descDecoder).reply r.1, r.2))
+    (output := encProd encBits encState) (by fun_prop)
+  have hMain : IsOraclePPTOn EC (encProd encBits encState) fun x =>
+      if guard x.1 then
+        if x.2.1.1 = oprfPartyCh F descDecoder then
+          (fun r => ((oprfPartyPort F descDecoder).reply r.1, r.2)) <$>
+            partyStep ((x.1, x.2.2), (oprfPartyPort F descDecoder).queryDecoder.decode x.2.1.2)
+        else
+          (fun r => ((oprfRealNetPort F descDecoder).reply r.1, r.2)) <$>
+            netStep ((x.1, x.2.2), (oprfRealNetPort F descDecoder).queryDecoder.decode x.2.1.2)
+      else pure ([], x.2.2) := by
+    dsimp only [EC, encHandlerCall]
+    realize_ppt
+  refine hMain.of_eq fun ⟨a, ⟨ch, _⟩, _⟩ => ?_
+  dsimp only [oprfExecWordHandler, partyStep, netStep]
+  cases hg : guard a with
+  | false => simp only [Bool.false_eq_true, ↓reduceIte]
+  | true =>
+    rcases oprfExecWire_channel_eq F descDecoder ch with rfl | rfl
+    · simp only [↓reduceIte]
+      rfl
+    · simp only [oprfNetCh_ne_partyCh, ↓reduceIte]
+      rfl
+
+open ProbOracleComp in
+/-- Certify a guarded draw-and-interpret `OPRFExecSpec F` reduction directly from its typed step
+handler certificate, per-call encoded-state growth bound, and `OPRFReplyFits` invariant. -/
+theorem isOraclePPTOn_oprfGuardedDrawRun {F : DecodablePrimeOrderGroupFamily}
+    (descDecoder : Decoder F.encDesc) (outBits : ℕ → ℕ) (elemCap : ℕ → F.Desc → ℕ)
+    {AdvQ AdvR Op Inp State Out : Type} [DecidableEq Op]
+    (A : ExecAdversary 2 OPRFInput (OPRFOutput F.Desc) (OPRFRealNetQ F) (OPRFRealNetR F) AdvQ AdvR)
+    (Z : Environment 2 OPRFInput (OPRFOutput F.Desc) AdvQ AdvR)
+    (draw : Computational.Sampler) (C : Finset (Fin 2))
+    {encInp : Inp ↪ List Bool} {encState : State ↪ List Bool} {encOut : Out ↪ List Bool}
+    {secParam : Inp → ℕ} {desc : Inp → F.Desc} {guard : Inp → Bool}
+    {step : Inp → (q : (Fin 2 × OPRFInput) ⊕ RoutedNetQ 2 OPRFInput (OPRFRealNetQ F)) →
+      State → FunctionOracleComp Op (OPRFExecSpec F q × State)}
+    (init : State) {extract : State → Out} (fallback : Out)
+    (houtBits : ComputableInPolyTime outBits encUnary encUnary)
+    (helemCap : ComputableInPolyTime (fun p : ℕ × F.Desc => elemCap p.1 p.2)
+      (encProd encUnary F.encDesc) encUnary)
+    (hZ' : (absorbAdversary C A Z).IsPPT (oprfPartyPort F descDecoder)
+      (oprfRealNetPort F descDecoder))
+    (hdraw : IsPPTOn encUnary encBits draw)
+    (hκ : ComputableInPolyTime secParam encInp encUnary)
+    (hd : ComputableInPolyTime desc encInp F.encDesc)
+    (hguard : ComputableInPolyTime guard encInp encBool)
+    (hextract : ComputableInPolyTime extract encState encOut)
+    (hHandler : IsOraclePPTOn
+      (encHandlerCall encInp (encFinite (oprfExecWire F descDecoder).Channel) encState)
+      (encProd encBits encState)
+      (fun ⟨inp, req, st⟩ => oprfExecWordHandler F descDecoder guard step inp req st))
+    (growthInv : Inp → ℕ → State → Prop)
+    (hGrowthInit : ∀ inp, guard inp = true → growthInv inp 0 init)
+    (coeff : ℕ) (baseGrowth : Inp → ℕ → ℕ)
+    (hbaseGrowth : ComputableInPolyTime (fun p : Inp × ℕ => baseGrowth p.1 p.2)
+      (encProd encInp encUnary) encUnary)
+    (hStepPreserve : ∀ inp k Q q st, guard inp = true → k < Q → growthInv inp k st →
+      ∀ {ExtState : Type} (oracle : Op × List Bool → StateT ExtState PMF (List Bool))
+        (ext : ExtState) {rep : OPRFExecSpec F q} {st' : State} {ext' : ExtState},
+        ((rep, st'), ext') ∈ (ProbOracleComp.runWith oracle (step inp q st) ext).support →
+        growthInv inp (k + 1) st' ∧
+          (encState st').length ≤
+            (encState st).length + (coeff * oprfExecPayloadLen F q + baseGrowth inp Q))
+    (replyInv : Inp → State → Prop)
+    (hReplyInit : ∀ inp, guard inp = true → replyInv inp init)
+    (hReplyFits : ∀ inp, guard inp = true →
+      ∀ q st, replyInv inp st → OPRFQueryElemBound F (elemCap (secParam inp) (desc inp)) q →
+        ∀ {ExtState : Type} (oracle : Op × List Bool → StateT ExtState PMF (List Bool))
+          (ext : ExtState) {rep st' ext'},
+          ((rep, st'), ext') ∈ (ProbOracleComp.runWith oracle (step inp q st) ext).support →
+          OPRFReplyFits F (desc inp) (elemCap (secParam inp) (desc inp))
+            (outBits (secParam inp)) q rep ∧ replyInv inp st')
+    (helem : ∀ inp z, guard inp = true → z ∈ (draw (secParam inp)).eval.support →
+      OPRFElemBoundedAt F (desc inp) (elemCap (secParam inp) (desc inp)) (outBits (secParam inp))
+        (absorbAdversary C A Z (secParam inp) z)) :
+    IsOraclePPTOn encInp encOut fun inp =>
+      if guard inp then do
+        let z ← ProbOracleComp.sample (draw (secParam inp))
+        let res ← (OracleComp.interpret
+          (OracleComp.sumHandler
+            (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m)))
+            (step inp))
+          (absorbAdversary C A Z (secParam inp) z)).run init
+        return extract res.2
+      else
+        pure fallback := by
+  let I := oprfExecWire F descDecoder
+  let wh (a : Inp × List Bool) := oprfExecWordHandler F descDecoder guard step a.1
+  let prepare (a : Inp × List Bool) : EnvParam :=
+    ⟨secParam a.1, oprfReplyCap F outBits elemCap (secParam a.1) (desc a.1), a.2⟩
+  have _ := computableInPolyTime_oprfReplyCap F outBits elemCap houtBits helemCap
+  have hprepare : ComputableInPolyTime prepare (encProd encInp encBits) encEnvParam := by fun_prop
+  obtain ⟨cD, dD, hbounds⟩ := hZ'.query_bounds
+  obtain ⟨cP, dP, hcP⟩ := (polyBounded_oprfReqPayloadLen F descDecoder).exists_le
+  let budget (a : Inp × List Bool) : ℕ := cD * ((encEnvParam (prepare a)).length + 1) ^ dD
+  have _ := (ComputableInPolyTime.encoding_length encEnvParam).comp hprepare
+  have hbudget : ComputableInPolyTime budget (encProd encInp encBits) encUnary := by fun_prop
+  let growth (a : Inp × List Bool) := coeff * (cP * (budget a + 1) ^ dP) + baseGrowth a.1 (budget a)
+  have hgrowth : ComputableInPolyTime growth (encProd encInp encBits) encUnary := by fun_prop
+  let runLowered (a : Inp × List Bool) := (OracleComp.interpret (OracleComp.sumHandler
+    (fun m => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin m))) (wh a))
+    ((absorbAdversary C A Z (secParam a.1) a.2).lowerWith I
+      (oprfReplyCap F outBits elemCap (secParam a.1) (desc a.1)))).run init
+  have hsub : IsOraclePPTOn (encProd encInp encBits) (encProd encBool encState) runLowered :=
+    hZ'.run_interpret_preprocess_open_of_budget
+      (operationEncoding := encFinite I.Channel) (stateEncoding := encState) hprepare
+      (hHandler.preprocess (input := encHandlerCall (encProd encInp encBits) _ encState)
+        (prepare := fun ⟨a, rest⟩ => (a.1, rest)) (by fun_prop [encHandlerCall]))
+      (.const init) hbudget (fun a => (hbounds (prepare a)).1) (fun a => (hbounds (prepare a)).2)
+      (fun a k st => guard a.1 = true → growthInv a.1 k st) (fun a hg => hGrowthInit a.1 hg)
+      (by simpa only [encUnary_apply, List.length_replicate] using hgrowth.polyBounded_length)
+      (fun a k req st hk hreq hinv result hres => by
+        obtain ⟨_, oracle, ext, _, hrun⟩ := ProbOracleComp.mem_support_iff_exists.mp hres
+        rw [← ProbOracleComp.runWith_eq_run_interpret] at hrun
+        cases hg : guard a.1 with
+        | false =>
+          supp_cases hrun [wh, oprfExecWordHandler, hg, Bool.false_eq_true, ↓reduceIte,
+            runWith_norm]
+          exact ⟨fun h => absurd (hg ▸ h) Bool.false_ne_true, Nat.le_add_right _ _⟩
+        | true =>
+          supp_cases hrun [wh, oprfExecWordHandler, hg, ↓reduceIte, ProbOracleComp.runWith_map] with
+            ⟨⟨⟨_, st''⟩, _⟩, hstep, heq⟩
+          obtain ⟨hinv', hlen'⟩ := hStepPreserve a.1 k (budget a) (I.decodeQuery req.1 req.2)
+            st hg hk (hinv hg) oracle ext hstep
+          have hplen := (oprfExecPayloadLen_decodeQuery_le F descDecoder req.1 req.2).trans
+            (hcP req.2)
+          exact congrArg (fun p => p.1.2) heq ▸ ⟨fun _ => hinv', hlen'.trans (Nat.add_le_add_left
+            (Nat.add_le_add_right (Nat.mul_le_mul_left coeff (hplen.trans (by gcongr))) _) _)⟩)
+  have : Finite Op := hHandler.finite_operations
+  have hLowered : IsOraclePPTOn encInp encOut fun inp => if guard inp then do
+      let z ← ProbOracleComp.sample (draw (secParam inp))
+      let res ← runLowered (inp, z)
+      return extract res.2
+    else pure fallback := by realize_ppt
+  refine hLowered.congr fun inp _ oracle ext => ?_
+  cases hg : guard inp with
+  | false => rfl
+  | true =>
+    simp only [↓reduceIte, runLowered, runWith_bind, runWith_sample, runWith_pure, pmf_norm]
+    exact PMF.bind_congr_on_support _ _ _ fun z hz => congrArg (PMF.bind · _)
+      (runWith_run_interpret_lowerWith_eq_of_elemBounded descDecoder outBits elemCap (secParam inp)
+        (desc inp) oracle (step inp) (wh (inp, z))
+        (fun ch w st e => by simp only [wh, oprfExecWordHandler, hg, ↓reduceIte]) (replyInv inp)
+        (fun q st hst hq e _ _ _ hx => hReplyFits inp hg q st hst hq oracle e hx)
+        (helem inp z hg hz) init (hReplyInit inp hg) ext)
 
 end Cslib.Crypto.Protocols.UC.OPRF
 

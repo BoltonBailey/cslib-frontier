@@ -237,34 +237,24 @@ private theorem isQueryBounded_oprfGapStep (F : DecodablePrimeOrderGroupFamily) 
   dsimp only [oprfGapStep]
   split_ifs
   · exact OracleComp.IsCostBounded.pure _ 1
-  · rcases q with ⟨i, x⟩ | (_ | (nq | (_ | roQ)))
+  · rcases q with ⟨i, x⟩ | (_ | (nq | (_ | roQ))) <;>
+      try exact OracleComp.IsCostBounded.pure _ 1
     · dsimp only; split_ifs
-      · cases x with
-        | serverEval _ =>
-          exact qb_sample_bind fun _ => qb_sample_bind fun _ => OracleComp.IsCostBounded.pure _ 1
-        | _ => exact OracleComp.IsCostBounded.pure _ 1
-      · cases x with
-        | eval _ =>
-          cases st.pending with
-          | none =>
-            exact qb_sample_bind fun _ => qb_sample_bind fun _ => OracleComp.IsCostBounded.pure _ 1
-          | some _ => exact OracleComp.IsCostBounded.pure _ 1
-        | _ => exact OracleComp.IsCostBounded.pure _ 1
-    · exact OracleComp.IsCostBounded.pure _ 1
-    · cases nq with
-      | deliverToServer _ =>
-        cases st.pending with
-        | none => exact OracleComp.IsCostBounded.pure _ 1
-        | some _ => dsimp only; split_ifs <;> exact OracleComp.IsCostBounded.pure _ 1
-      | deliverToClient _ =>
-        cases st.pending with
-        | none => exact OracleComp.IsCostBounded.pure _ 1
-        | some _ =>
-          dsimp only; split_ifs
+      · cases x <;> try exact OracleComp.IsCostBounded.pure _ 1
+        exact qb_sample_bind fun _ => qb_sample_bind fun _ => OracleComp.IsCostBounded.pure _ 1
+      · cases x <;> try exact OracleComp.IsCostBounded.pure _ 1
+        cases st.pending
+        · exact qb_sample_bind fun _ => qb_sample_bind fun _ => OracleComp.IsCostBounded.pure _ 1
+        · exact OracleComp.IsCostBounded.pure _ 1
+    · cases nq <;> try exact OracleComp.IsCostBounded.pure _ 1
+      · cases st.pending
+        · exact OracleComp.IsCostBounded.pure _ 1
+        · dsimp only; split_ifs <;> exact OracleComp.IsCostBounded.pure _ 1
+      · cases st.pending
+        · exact OracleComp.IsCostBounded.pure _ 1
+        · dsimp only; split_ifs
           · exact qb_sample_bind fun _ => OracleComp.IsCostBounded.pure _ 1
           · exact OracleComp.IsCostBounded.pure _ 1
-      | _ => exact OracleComp.IsCostBounded.pure _ 1
-    · exact OracleComp.IsCostBounded.pure _ 1
     · rw [← Nat.add_zero 1]
       exact (isQueryBounded_oprfGapROStep F outBits inp roQ st).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0
@@ -372,90 +362,72 @@ theorem gapStep_support_replyFits {F : DecodablePrimeOrderGroupFamily} {outBits 
       OPRFReplyFits F inp.groupParameters B (outBits inp.secParam) q x.1.1 ∧
         GapReplyInv F outBits inp.secParam B x.1.2 from this hx
   intro x hx
+  have htriv {r : OPRFExecSpec F q}
+      (h : x ∈ (ProbOracleComp.runWith oracle (pure (r, st)) ext).support)
+      (hr' : OPRFReplyFits F inp.groupParameters B (outBits inp.secParam) q r) :
+      OPRFReplyFits F inp.groupParameters B (outBits inp.secParam) q x.1.1 ∧
+        GapReplyInv F outBits inp.secParam B x.1.2 := by
+    supp_cases h [runWith_norm]
+    exact ⟨hr', hst⟩
   simp only [oprfGapStep] at hx
   split_ifs at hx
-  · supp_cases hx [runWith_norm]
-    exact ⟨oprfReplyFits_dummy F inp.groupParameters B (outBits inp.secParam) q, hst⟩
+  · exact htriv hx (oprfReplyFits_dummy F inp.groupParameters B (outBits inp.secParam) q)
   · rcases q with ⟨i, xq⟩ | (_ | (nq | (_ | roQ)))
     · dsimp only at hx
       split_ifs at hx
       · cases xq with
-        | serverEval msg =>
+        | params => exact htriv hx rfl
+        | allow =>
+          supp_cases hx [runWith_norm]
+          exact ⟨trivial, { hst with }⟩
+        | serverEval _ =>
           supp_cases hx [runWith_norm, pmf_norm] with ⟨⟨_, h1'⟩, -, ⟨y, tab'⟩, htab, rfl⟩
           obtain ⟨hy, htab'⟩ := mem_support_stepTableList_fits hst.table htab
-          exact ⟨hy, ⟨hst.resp, hst.ready, hst.h1Other, hst.h2, htab'⟩⟩
-        | _ =>
-          supp_cases hx [runWith_norm]
-          first | exact ⟨rfl, hst⟩ | exact ⟨trivial, { hst with }⟩
+          exact ⟨hy, { hst with table := htab' }⟩
+        | _ => exact htriv hx trivial
       · cases xq with
-        | eval msg =>
-          cases hp : st.pending with
-          | some _ =>
-            supp_cases hx [hp, runWith_norm]
-            exact ⟨trivial, hst⟩
-          | none =>
-            supp_cases hx [hp, runWith_norm, pmf_norm] with ⟨⟨_, h1'⟩, -, rSim, -, rfl⟩
-            exact ⟨trivial, ⟨hst.resp, fun _ h => by simp at h, hst.h1Other, hst.h2, hst.table⟩⟩
+        | params => exact htriv hx rfl
+        | eval _ =>
+          cases hp : st.pending <;> simp only [hp] at hx
+          · supp_cases hx [runWith_norm, pmf_norm] with ⟨⟨_, _⟩, -, _, -, rfl⟩
+            exact ⟨trivial, { hst with ready := fun _ h => by simp at h }⟩
+          · exact htriv hx trivial
         | poll =>
-          supp_cases hx [runWith_norm]
-          exact ⟨by cases hry : st.ready with
-            | none => simp [OPRFReplyFits]
-            | some y => exact hst.ready y hry, hst⟩
-        | _ =>
-          supp_cases hx [runWith_norm]
-          first | exact ⟨rfl, hst⟩ | exact ⟨trivial, { hst with }⟩
-    · supp_cases hx [runWith_norm]
-      exact ⟨trivial, hst⟩
+          exact htriv hx
+            (by cases h : st.ready with | none => trivial | some y => exact hst.ready y h)
+        | _ => exact htriv hx trivial
+    · exact htriv hx trivial
     · cases nq with
-      | readParams =>
-        supp_cases hx [runWith_norm]
-        exact ⟨rfl, hst⟩
+      | readParams => exact htriv hx rfl
       | readBlinded =>
-        supp_cases hx [runWith_norm]
-        exact ⟨by cases hp : st.pending with
-          | none => simp [OPRFReplyFits]
-          | some p => exact (F.length_smul_encode_le_elemLenBound _ p.2 (F.generator _)).trans hB,
-          hst⟩
+        exact htriv hx (by cases st.pending with
+          | none => trivial
+          | some p => exact (F.length_smul_encode_le_elemLenBound _ p.2 _).trans hB)
       | readResponse =>
-        supp_cases hx [runWith_norm]
-        exact ⟨by cases hrs : st.resp with
-          | none => simp [OPRFReplyFits]
-          | some w => exact hst.resp w hrs, hst⟩
+        exact htriv hx
+          (by cases h : st.resp with | none => trivial | some w => exact hst.resp w h)
       | deliverToServer a =>
-        cases hp : st.pending with
-        | none =>
-          supp_cases hx [hp, runWith_norm]
-          exact ⟨trivial, hst⟩
-        | some p =>
-          simp only [hp] at hx
-          split_ifs at hx
+        cases hp : st.pending <;> simp only [hp] at hx
+        · exact htriv hx trivial
+        · split_ifs at hx
           · supp_cases hx [runWith_norm]
-            refine ⟨trivial, ⟨fun w hw => ?_, hst.ready, hst.h1Other, hst.h2, hst.table⟩⟩
-            simp only [Option.some.injEq] at hw
-            subst hw
-            exact (length_smul_le_elemLenBound_of_isElem F hr).trans hB
-          · supp_cases hx [runWith_norm]
-            exact ⟨trivial, hst⟩
+            exact ⟨trivial, { hst with resp := fun _ hw =>
+              (Option.some.inj hw ▸ (length_smul_le_elemLenBound_of_isElem F hr).trans hB) }⟩
+          · exact htriv hx trivial
       | deliverToClient b =>
-        cases hp : st.pending with
-        | none =>
-          supp_cases hx [hp, runWith_norm]
-          exact ⟨trivial, hst⟩
-        | some p =>
-          simp only [hp] at hx
-          split_ifs at hx
+        cases hp : st.pending <;> simp only [hp] at hx
+        · exact htriv hx trivial
+        · split_ifs at hx
           · supp_cases hx [runWith_norm, pmf_norm] with ⟨⟨y, tab'⟩, htab, rfl⟩
             obtain ⟨hy, htab'⟩ := mem_support_stepTableList_fits hst.table htab
-            refine ⟨trivial, ⟨fun _ h => by simp at h, fun _ hy' => ?_,
-              hst.h1Other, hst.h2, htab'⟩⟩
-            simp only [Option.some.injEq] at hy'
-            exact hy' ▸ hy
-          · supp_cases hx [runWith_norm]
-            exact ⟨trivial, hst⟩
-    · supp_cases hx [runWith_norm]
-      exact ⟨trivial, hst⟩
+            exact ⟨trivial, { hst with
+              resp := (fun _ h => by simp at h)
+              ready := (fun _ hy' => Option.some.inj hy' ▸ hy)
+              table := htab' }⟩
+          · exact htriv hx trivial
+    · exact htriv hx trivial
     · supp_cases hx [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure] with
-        ⟨⟨⟨v, st'⟩, ext'⟩, hv, rfl⟩
+        ⟨⟨⟨v, st'⟩, _⟩, hv, rfl⟩
       have hro := gapROStep_support_replyFits hB hl roQ st hst
         (by cases roQ <;> exact hq) oracle ext hv
       cases v <;> exact hro
@@ -610,77 +582,66 @@ private theorem gapStepEval_inv (F : DecodablePrimeOrderGroupFamily) (outBits : 
     (hinv : GapInv F d a b st) {x : OPRFExecSpec F q × GapRedState}
     (hx : x ∈ (gapStepEval F outBits κ d a b q st).support) :
     GapInv F d a b x.2 := by
+  have hpure {r : OPRFExecSpec F q} {st'}
+      (h : x ∈ (ProbOracleComp.run (pure (r, st')) fun req : Unit × List Bool =>
+        pure (F.ddhFunctionOracle d b req.2)).eval.support) (h' : GapInv F d a b st') :
+      GapInv F d a b x.2 := by
+    supp_cases h [ProbOracleComp.run_pure]
+    exact h'
   simp only [gapStepEval, oprfGapStep] at hx
   split_ifs at hx
-  · supp_cases hx [ProbOracleComp.run_pure]
-    exact hinv
+  · exact hpure hx hinv
   · rcases q with ⟨i, inp⟩ | (_ | (nq | (_ | roQ)))
     · dsimp only at hx
       split_ifs at hx
       · cases inp with
-        | serverEval msg =>
+        | serverEval _ =>
           supp_cases hx [ProbOracleComp.run_bind, ProbOracleComp.run_sample,
             ProbOracleComp.run_pure] with ⟨⟨r, h1'⟩, hr, -, -, rfl⟩
           exact ⟨(mem_support_ensureGapH1 hinv.1 hr).2, hinv.2.1, hinv.2.2⟩
-        | _ =>
-          supp_cases hx [ProbOracleComp.run_pure]
-          exact hinv
+        | _ => exact hpure hx hinv
       · cases inp with
-        | eval msg =>
+        | eval _ =>
           cases hp : st.pending with
-          | some _ =>
-            supp_cases hx [hp, ProbOracleComp.run_pure]
-            exact hinv
+          | some _ => exact hpure (hp ▸ hx) hinv
           | none =>
             supp_cases hx [hp, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
               ProbOracleComp.run_pure] with ⟨⟨r, h1'⟩, hr, rSim, hrSim, rfl⟩
-            refine ⟨(mem_support_ensureGapH1 hinv.1 hr).2, fun _ _ heq => ?_, hinv.2.2⟩
-            cases heq
-            exact F.toPrimeOrderGroupFamily.mem_support_sampleNonzeroExp κ d hrSim
-        | _ =>
-          supp_cases hx [ProbOracleComp.run_pure]
-          exact hinv
-    · supp_cases hx [ProbOracleComp.run_pure]
-      exact hinv
+            exact ⟨(mem_support_ensureGapH1 hinv.1 hr).2,
+              fun _ _ heq => (Prod.mk.inj (Option.some.inj heq)).2 ▸
+                F.toPrimeOrderGroupFamily.mem_support_sampleNonzeroExp κ d hrSim, hinv.2.2⟩
+        | _ => exact hpure hx hinv
+    · exact hpure hx hinv
     · cases nq with
       | deliverToServer _ =>
         cases hp : st.pending with
-        | none =>
-          supp_cases hx [hp, ProbOracleComp.run_pure]
-          exact hinv
+        | none => exact hpure (hp ▸ hx) hinv
         | some _ =>
           simp only [hp] at hx
-          split_ifs at hx <;>
-            (supp_cases hx [ProbOracleComp.run_pure]; simpa only [GapInv, hp] using hinv)
+          split_ifs at hx
+          · exact hpure hx (by simpa [GapInv, hp] using hinv)
+          · exact hpure hx hinv
       | deliverToClient _ =>
         cases hp : st.pending with
-        | none =>
-          supp_cases hx [hp, ProbOracleComp.run_pure]
-          exact hinv
+        | none => exact hpure (hp ▸ hx) hinv
         | some _ =>
           simp only [hp] at hx
           split_ifs at hx
           · supp_cases hx [ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-              ProbOracleComp.run_pure] with ⟨⟨y, tab'⟩, -, rfl⟩
+              ProbOracleComp.run_pure] with ⟨⟨_, _⟩, -, rfl⟩
             exact ⟨hinv.1, fun _ _ h => by simp at h, hinv.2.2⟩
-          · supp_cases hx [ProbOracleComp.run_pure]
-            exact hinv
-      | _ =>
-        supp_cases hx [ProbOracleComp.run_pure]
-        exact hinv
-    · supp_cases hx [ProbOracleComp.run_pure]
-      exact hinv
+          · exact hpure hx hinv
+      | _ => exact hpure hx hinv
+    · exact hpure hx hinv
     · cases roQ with
       | hashGroup d' msg =>
         simp only [oprfGapROStep] at hx
         split_ifs at hx
         · supp_cases hx [ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-            ProbOracleComp.run_pure] with ⟨⟨v, st'⟩, ⟨⟨r, h1'⟩, hr, he1⟩, rfl⟩
-          cases he1
+            ProbOracleComp.run_pure, Prod.mk.injEq] with ⟨⟨_, _⟩, ⟨⟨r, h1'⟩, hr, _, rfl⟩, rfl⟩
           exact ⟨(mem_support_ensureGapH1 hinv.1 hr).2, hinv.2.1, hinv.2.2⟩
         · supp_cases hx [ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-            ProbOracleComp.run_pure] with ⟨⟨v, st'⟩, ⟨⟨w, ho'⟩, -, he1⟩, rfl⟩
-          cases he1
+            ProbOracleComp.run_pure, Prod.mk.injEq] with ⟨⟨_, _⟩, ⟨⟨_, _⟩, -, _, rfl⟩, rfl⟩
           exact hinv
       | hashOut msg w =>
         simp only [oprfGapROStep] at hx
@@ -690,19 +651,16 @@ private theorem gapStepEval_inv (F : DecodablePrimeOrderGroupFamily) (outBits : 
           exact hinv
         | none =>
           supp_cases hx [hlu, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-            ProbOracleComp.run_pure, F.run_queryDDHWord] with
-            ⟨⟨v, st'⟩, ⟨⟨r, h1'⟩, hr, y, -, he1⟩, rfl⟩
-          cases he1
+            ProbOracleComp.run_pure, F.run_queryDDHWord, Prod.mk.injEq] with
+            ⟨⟨_, _⟩, ⟨⟨r, h1'⟩, hr, _, -, _, rfl⟩, rfl⟩
           obtain ⟨⟨hr1, hrlt⟩, hh1'⟩ := mem_support_ensureGapH1 hinv.1 hr
           refine ⟨hh1', hinv.2.1, fun w' hw' => ?_⟩
           by_cases hddh : (F.ddhOraclePred d b
               (F.smul (d, r, F.encode d (a • F.generator d))) w && F.isElem (d, w)) = true
           · simp only [hddh, ↓reduceIte, Option.some.injEq] at hw'
-            subst hw'
             rw [ddhOraclePred_gap_eq_beq F d a b hr1 hrlt w, beq_iff_eq, Units.val_mul,
               toUnitNZ_val_eq F d hr1 hrlt] at hddh
-            rw [hddh]
-            exact smul_powMod_inv_eq F d hr1 hrlt (a : ZMod (F.order d)) b
+            exact hw' ▸ hddh ▸ smul_powMod_inv_eq F d hr1 hrlt (a : ZMod (F.order d)) b
           · simp [hddh] at hw'
 
 private theorem gapStepEval_replyFits (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
@@ -716,7 +674,8 @@ private theorem gapStepEval_replyFits (F : DecodablePrimeOrderGroupFamily) (outB
   rw [gapStepEval, ← runWith_unit_map_fst (fun req : Unit × List Bool =>
     F.ddhFunctionOracle d b req.2), PMF.mem_support_map_iff] at hx
   rcases hx with ⟨⟨⟨rep, st'⟩, ⟨⟩⟩, hy, rfl⟩
-  exact gapStep_support_replyFits hB (F.isElem_encode d _) (F.isElem_encode d _) q st hst hq
+  exact gapStep_support_replyFits hB (F.isElem_encode d (a • F.generator d))
+    (F.isElem_encode d (b • F.generator d)) q st hst hq
     (fun req () => PMF.pure (F.ddhFunctionOracle d b req.2, ())) () hy
 
 private theorem gapStepEval_close_ro (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
@@ -742,16 +701,12 @@ private theorem gapStepEval_close_ro (F : DecodablePrimeOrderGroupFamily) (outBi
       exact CloseTo.refl _
     · simp only [hdd, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_bind,
         ProbOracleComp.run_sample, ProbOracleComp.run_pure, pmf_norm, Prod.map, id_eq]
-      let post : List Bool × (OPRFROQuery F → Option (List Bool)) →
-          OPRFROValue × (UnifiedState F d × Bool) := fun (w, ho') =>
-        (.groupElem w, ({ (gapStateProj F d a st).1 with h1Other := ho' }, false))
-      have hR : ((stepH1OtherList F κ d' x st.h1Other).eval.bind fun p =>
-            PMF.pure (OPRFROValue.groupElem p.1, gapStateProj F d a { st with h1Other := p.2 })) =
-          ((stepH1OtherList F κ d' x st.h1Other).eval.map (Prod.map id (lookupH1Other F))).map
-            post := by
-        rw [PMF.map_comp, ← PMF.bind_pure_comp]
-        simp only [Function.comp_def, Prod.map, id_eq, post, gapStateProj, hsol, Option.isSome_none]
-      rw [hR]; exact (closeTo_stepH1OtherList F κ d' x st.h1Other).map post
+      have hcl := (closeTo_stepH1OtherList F κ d' x st.h1Other).map
+        (fun p : List Bool × (OPRFROQuery F → Option (List Bool)) =>
+          (OPRFROValue.groupElem p.1, ({ (gapStateProj F d a st).1 with h1Other := p.2 }, false)))
+      rw [PMF.map_comp] at hcl
+      simpa only [← PMF.bind_pure_comp, Function.comp_def, Prod.map, id_eq,
+        gapStateProj, hsol, Option.isSome_none] using hcl
   | hashOut x w =>
     simp only [unifiedROStep, oprfGapROStep]
     cases hlu : st.h2.lookup (x, w) with
@@ -784,149 +739,109 @@ private theorem gapStepEval_close (F : DecodablePrimeOrderGroupFamily) (outBits 
     Option.isNone_iff_eq_none.mp (Option.isSome_eq_false_iff.mp hbad)
   have h1le2 : ((1 / 2 ^ κ : ℝ≥0) : ℝ≥0∞) ≤ ((2 / 2 ^ κ : ℝ≥0) : ℝ≥0∞) :=
     ENNReal.coe_le_coe.mpr (div_le_div_of_nonneg_right (show (1 : ℝ≥0) ≤ 2 by norm_num) zero_le)
-  have hadd11 : ((1 / 2 ^ κ : ℝ≥0) : ℝ≥0∞) + ((1 / 2 ^ κ : ℝ≥0) : ℝ≥0∞) =
-      ((2 / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
-    rw [← ENNReal.coe_add]; congr 1; rw [← add_div, one_add_one_eq_two]
-  have hwith : OracleComp.withBadFlag (unifiedStep F outBits κ ∅ d b false) q
-      (gapStateProj F d a st) =
-      unifiedStep F outBits κ ∅ d b false q (gapStateProj F d a st).1 := by
-    simp only [OracleComp.withBadFlag, hbad, Bool.false_or]
-    have hid : Prod.map (id : OPRFExecSpec F q → OPRFExecSpec F q)
-        (Prod.map (id : UnifiedState F d → UnifiedState F d) fun x : Bool => x) = id := by
-      funext ⟨_, _, _⟩; rfl
-    rw [hid, PMF.map_id]
-  rw [hwith]
+  have hbl {x r} (hp : st.pending = some (x, r)) :
+      F.encode d (toUnitNZ F d r • F.generator d) = F.smul (d, r, F.encode d (F.generator d)) :=
+    let ⟨hr1, hrlt⟩ := hinv.2.1 _ _ hp
+    by rw [F.smul_encode, Units.smul_def, toUnitNZ_val_eq F d hr1 hrlt]
+  have hpure {r : OPRFExecSpec F q} {s₁ s₂} (h : s₁ = gapStateProj F d a s₂) :
+      CloseTo (PMF.pure (r, s₁)) ((ProbOracleComp.run (pure (r, s₂)) (fun req : Unit × List Bool =>
+        pure (F.ddhFunctionOracle d b req.2))).eval.map (Prod.map id (gapStateProj F d a)))
+        ((2 / 2 ^ κ : ℝ≥0) : ℝ≥0∞) := by
+    simpa only [h, ProbOracleComp.run_pure, pmf_norm, Prod.map, id_eq] using
+      (CloseTo.refl _).mono zero_le
+  have hst0 : ((gapStateProj F d a st).1, false) = gapStateProj F d a st := Prod.ext rfl hbad.symm
+  have hpend : (gapStateProj F d a st).1.pending =
+      st.pending.map (fun p => (p.1, toUnitNZ F d p.2)) := rfl
+  rw [← hst0, OracleComp.withBadFlag_false]
   simp only [gapStepEval, oprfGapStep, hsol, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
   rcases q with ⟨i, inp⟩ | (_ | (nq | (_ | roQ)))
   · simp only [unifiedStep, Finset.notMem_empty, ↓reduceIte]
     split_ifs
     · cases inp with
+      | allow => exact hpure (by simp only [gapStateProj, hsol, Option.isSome_none])
       | serverEval msg =>
         simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_pure,
           pmf_norm]
         refine (closeTo_stepH1Fn_ensureGapH1_bind F κ d a msg st.h1 hinv.1 (ε := 0)
-          fun r h1' _ _ _ => ?_).mono (by rw [add_zero]; exact h1le2)
-        dsimp only [gapStateProj]
-        rw [← eval_stepTableList_map outBits κ msg st.table, PMF.map_comp, ← PMF.bind_pure_comp]
-        simp only [Function.comp_def, Prod.map, id_eq]
-        exact CloseTo.refl _
-      | _ =>
-        simp only [ProbOracleComp.run_pure, pmf_norm, Prod.map, id_eq, gapStateProj, hsol,
-          Option.isSome_none]
-        exact (CloseTo.refl _).mono zero_le
+          fun _ _ _ _ _ => ?_).mono ((add_zero _).trans_le h1le2)
+        simpa only [gapStateProj, ← eval_stepTableList_map outBits κ msg st.table,
+          ← PMF.bind_pure_comp, pmf_norm, Function.comp_def, Prod.map, id_eq, Option.isSome_none]
+          using CloseTo.refl _
+      | _ => exact hpure hst0
     · cases inp with
       | eval msg =>
         cases hp : st.pending with
-        | some p =>
-          simp only [ProbOracleComp.run_pure, pmf_norm, Prod.map, id_eq, gapStateProj, hp,
-            Option.map_some, hsol, Option.isSome_none]
-          exact (CloseTo.refl _).mono zero_le
+        | some _ =>
+          simp only [hpend, hp, Option.map_some]
+          exact hpure hst0
         | none =>
-          have hp' : (gapStateProj F d a st).1.pending = none := by simp [gapStateProj, hp]
-          simp only [hp', ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-            ProbOracleComp.run_pure, pmf_norm]
-          rw [← hadd11]
+          simp only [hpend, hp, Option.map_none, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
+            ProbOracleComp.run_pure, pmf_norm, show ((2 / 2 ^ κ : ℝ≥0) : ℝ≥0∞) =
+              ((1 / 2 ^ κ : ℝ≥0) : ℝ≥0∞) + ((1 / 2 ^ κ : ℝ≥0) : ℝ≥0∞) by
+              exact_mod_cast (by ring : (2 / 2 ^ κ : ℝ≥0) = 1 / 2 ^ κ + 1 / 2 ^ κ)]
           refine closeTo_stepH1Fn_ensureGapH1_bind F κ d a msg st.h1 hinv.1
-            (ε := ((1 / 2 ^ κ : ℝ≥0) : ℝ≥0∞)) fun r h1' _ _ _ => ?_
-          dsimp only
-          simp only [Prod.map, id_eq]
-          let post : (ZMod (F.order d))ˣ →
-              Option (OPRFOutput F.Desc) × (UnifiedState F d × Bool) := fun rSim =>
-            (none, ({ (gapStateProj F d a st).1 with
+            (ε := ((1 / 2 ^ κ : ℝ≥0) : ℝ≥0∞)) fun _ h1' _ _ _ => ?_
+          have hcl := (F.toPrimeOrderGroupFamily.closeTo_sampleNonzeroExpUnit κ d).map fun rSim =>
+            ((none : Option (OPRFOutput F.Desc)), ({ (gapStateProj F d a st).1 with
               h1 := fun x' => (h1'.lookup x').map fun r' => toUnitNZ F d r' * a,
               pending := some (msg, rSim), ready := none }, false))
-          have hR : ((F.toPrimeOrderGroupFamily.sampleNonzeroExpUnit κ d).eval).map post =
-              (F.toPrimeOrderGroupFamily.sampleNonzeroExp κ d).eval.bind fun rSim =>
-                PMF.pure (none, gapStateProj F d a { st with
-                  h1 := h1', pending := some (msg, rSim), ready := none, solution := none }) := by
-            simp only [PrimeOrderGroupFamily.sampleNonzeroExpUnit, ProbComp.eval_map, PMF.map_comp]
-            rw [← PMF.bind_pure_comp]
-            simp only [Function.comp_def, post, gapStateProj, Option.isSome_none,
-              Option.map_some, toUnitNZ]
-          rw [← hR]
-          exact (F.toPrimeOrderGroupFamily.closeTo_sampleNonzeroExpUnit κ d).map post
-      | _ =>
-        simp only [ProbOracleComp.run_pure, pmf_norm, Prod.map, id_eq, gapStateProj, hsol,
-          Option.isSome_none]
-        exact (CloseTo.refl _).mono zero_le
-  · simp only [unifiedStep, ProbOracleComp.run_pure, pmf_norm, Prod.map, id_eq, gapStateProj,
-      hsol, Option.isSome_none]
-    exact (CloseTo.refl _).mono zero_le
+          rw [show (F.toPrimeOrderGroupFamily.sampleNonzeroExpUnit κ d).eval =
+              (F.toPrimeOrderGroupFamily.sampleNonzeroExp κ d).eval.map (toUnitNZ F d) from
+              ProbComp.eval_map _ _, PMF.map_comp] at hcl
+          simpa only [← PMF.bind_pure_comp, Function.comp_def, Prod.map, id_eq, gapStateProj, hsol,
+            Option.isSome_none, Option.map_some] using hcl
+      | _ => exact hpure hst0
+  · exact hpure hst0
   · cases nq with
-    | readParams | readResponse =>
-      simp only [unifiedStep, ProbOracleComp.run_pure, pmf_norm, Prod.map, id_eq, gapStateProj,
-        hsol, Option.isSome_none]
-      exact (CloseTo.refl _).mono zero_le
+    | readParams | readResponse => exact hpure hst0
     | readBlinded =>
-      simp only [unifiedStep, ProbOracleComp.run_pure, pmf_norm, Prod.map, id_eq, gapStateProj,
-        hsol, Option.isSome_none]
-      have hbl : Option.map (fun p => F.encode d (p.2 • F.generator d))
-            (Option.map (fun p => (p.1, toUnitNZ F d p.2)) st.pending) =
-          Option.map (fun p => F.smul (d, p.2, F.encode d (F.generator d))) st.pending := by
-        cases hp : st.pending with
-        | none => rfl
-        | some p =>
-          obtain ⟨hr1, hrlt⟩ := hinv.2.1 p.1 p.2 hp
-          simp [F.smul_encode, Units.smul_def, toUnitNZ_val_eq F d hr1 hrlt]
-      rw [hbl]; exact (CloseTo.refl _).mono zero_le
+      cases hp : st.pending with
+      | none =>
+        simp only [unifiedStep, hpend, hp, Option.map_none]
+        exact hpure hst0
+      | some _ =>
+        simp only [unifiedStep, hpend, hp, Option.map_some, hbl hp]
+        exact hpure hst0
     | deliverToServer msg =>
       cases hp : st.pending with
       | none =>
-        have hnone : ((none : Option (List Bool)) == some msg) = false := rfl
-        simp only [unifiedStep, gapStateProj, hp, Option.map_none, allowDeliverToServer,
-          Finset.notMem_empty, ↓reduceIte, hnone, Bool.and_false, Bool.false_and,
-          Bool.false_eq_true, ProbOracleComp.run_pure, pmf_norm, Prod.map, id_eq, hsol,
-          Option.isSome_none]
-        exact (CloseTo.refl _).mono zero_le
+        simp only [unifiedStep, hpend, hp, Option.map_none, allowDeliverToServer,
+          Finset.notMem_empty, ↓reduceIte, show ((none : Option (List Bool)) == some msg) = false
+            from rfl, Bool.and_false, Bool.false_and, Bool.false_eq_true]
+        exact hpure hst0
       | some p =>
-        obtain ⟨hr1, hrlt⟩ := hinv.2.1 p.1 p.2 hp
-        have hbl : F.encode d (toUnitNZ F d p.2 • F.generator d) =
-            F.smul (d, p.2, F.encode d (F.generator d)) := by
-          rw [F.smul_encode, Units.smul_def, toUnitNZ_val_eq F d hr1 hrlt]
-        simp only [unifiedStep, gapStateProj, hp, Option.map_some, hbl]
-        by_cases hall : allowDeliverToServer F ∅ d st.serverUsed st.allowed st.resp
-            (some (F.smul (d, p.2, F.encode d (F.generator d)))) msg = true
+        simp only [unifiedStep, hp, Option.map_some, hbl hp, gapStateProj]
+        split_ifs with hall
         · have hmsg : msg = F.smul (d, p.2, F.encode d (F.generator d)) := by
             simp only [allowDeliverToServer, Finset.notMem_empty, ↓reduceIte, Bool.and_eq_true,
               beq_iff_eq, Option.some.injEq] at hall
             exact hall.1.2.2.symm
-          have hresp : F.smul (d, b.val, msg) =
-              F.smul (d, p.2, F.encode d (b • F.generator d)) := by
-            rw [hmsg, F.smul_encode, F.smul_encode, F.smul_encode, ZMod.natCast_zmod_val,
-              smul_smul, smul_smul, mul_comm b (p.2 : ZMod (F.order d))]
-          simp only [hall, ↓reduceIte, hresp, ProbOracleComp.run_pure, pmf_norm, Prod.map, id_eq]
-          exact (CloseTo.refl _).mono zero_le
-        · simp only [hall, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_pure, pmf_norm,
-            Prod.map, id_eq, gapStateProj, hp, Option.map_some, hsol, Option.isSome_none]
-          exact (CloseTo.refl _).mono zero_le
+          simp only [hmsg, F.smul_encode, ZMod.natCast_zmod_val, smul_smul,
+            mul_comm b (p.2 : ZMod (F.order d))]
+          exact hpure (by simp only [gapStateProj, Option.map_some, Option.isSome_none])
+        · exact hpure (by simp only [gapStateProj, hsol, hp, Option.map_some, Option.isSome_none])
     | deliverToClient msg =>
       cases hp : st.pending with
       | none =>
-        simp only [unifiedStep, gapStateProj, hp, Option.map_none, ProbOracleComp.run_pure,
-          pmf_norm, Prod.map, id_eq, hsol, Option.isSome_none]
-        exact (CloseTo.refl _).mono zero_le
+        simp only [unifiedStep, hpend, hp, Option.map_none]
+        exact hpure hst0
       | some p =>
-        simp only [unifiedStep, gapStateProj, hp, Option.map_some, Finset.notMem_empty, ↓reduceIte]
-        by_cases hall : allowDeliverToClient F ∅ d st.resp msg = true
-        · simp only [hall, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
-            ProbOracleComp.run_pure, pmf_norm, Prod.map, id_eq, gapStateProj, Option.map_none,
-            Option.isSome_none]
-          rw [← eval_stepTableList_map outBits κ p.1 st.table, PMF.map_comp, ← PMF.bind_pure_comp]
-          simp only [Function.comp_def, Prod.map, id_eq]
-          exact (CloseTo.refl _).mono zero_le
-        · simp only [hall, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_pure, pmf_norm,
-            Prod.map, id_eq, gapStateProj, hp, Option.map_some, hsol, Option.isSome_none]
-          exact (CloseTo.refl _).mono zero_le
-  · simp only [unifiedStep, Finset.notMem_empty, ↓reduceIte, ProbOracleComp.run_pure, pmf_norm,
-      Prod.map, id_eq, gapStateProj, hsol, Option.isSome_none]
-    exact (CloseTo.refl _).mono zero_le
+        simp only [unifiedStep, hp, Option.map_some, Finset.notMem_empty, ↓reduceIte,
+          gapStateProj]
+        split_ifs with hall
+        · simpa only [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_pure,
+            pmf_norm, Prod.map, id_eq, gapStateProj, Option.map_none, Option.isSome_none,
+            ← eval_stepTableList_map outBits κ p.1 st.table, ← PMF.bind_pure_comp] using
+            (CloseTo.refl _).mono zero_le
+        · exact hpure (by simp only [gapStateProj, hsol, hp, Option.map_some, Option.isSome_none])
+  · simp only [unifiedStep, Finset.notMem_empty, ↓reduceIte]
+    exact hpure hst0
   · simp only [unifiedStep, ProbOracleComp.run_bind, ProbOracleComp.run_pure, pmf_norm, Prod.map,
       id_eq]
-    have hmap := (gapStepEval_close_ro F outBits κ d a b roQ st hinv hsol).map
-      (fun x : OPRFROValue × (UnifiedState F d × Bool) =>
-        ((Sum.inr (Sum.inr (Sum.inr x.1)) : RoutedNetR (OPRFOutput F.Desc) (OPRFRealNetR F)), x.2))
-    rw [PMF.map_comp] at hmap
-    simpa only [← PMF.bind_pure_comp, Function.comp_def, Prod.map, id_eq] using hmap.mono h1le2
+    simpa only [PMF.map_comp, ← PMF.bind_pure_comp, pmf_norm, Function.comp_def, Prod.map,
+      id_eq] using ((gapStepEval_close_ro F outBits κ d a b roQ st hinv hsol).map fun x =>
+        ((Sum.inr (Sum.inr (Sum.inr x.1)) : RoutedNetR (OPRFOutput F.Desc) (OPRFRealNetR F)),
+          x.2)).mono h1le2
 
 private theorem eval_run_gapStep_eq_runWith (F : DecodablePrimeOrderGroupFamily) (outBits : ℕ → ℕ)
     (κ : ℕ) (d : F.Desc) (a : (ZMod (F.order d))ˣ) (b : ZMod (F.order d)) {α : Type}
