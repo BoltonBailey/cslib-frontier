@@ -16,7 +16,9 @@ public import Mathlib.Geometry.Convex.ConvexSpace.Barycenter
 On a finite index type, nonnegative coordinates summing to one determine a point of the
 standard simplex. `Convexity.StdSimplex.ofFintype` accepts the ordinary finite sum and its
 weights reduce to the original coordinates. For a uniform distribution on a finite subset,
-`subBarycenter_weights_apply` gives the mass of a coordinate both on and off the subset.
+`subBarycenter_weights_apply` gives the mass of a coordinate both on and off the subset, and
+`Cslib.ForMathlib.Convexity.StdSimplex.sum_support_weights` expresses normalization as a finite
+sum over the support subtype.
 -/
 
 namespace Convexity.StdSimplex
@@ -68,3 +70,15 @@ public theorem sum_barycenter_iConvexComb (p : I → StdSimplex K Y) (f : Y → 
 end Barycenter
 
 end Convexity.StdSimplex
+
+namespace Cslib.ForMathlib.Convexity.StdSimplex
+
+/-- The weights of a standard simplex point sum to `1` over its finite support subtype. -/
+public theorem sum_support_weights {R X : Type*} [AddCommMonoid R] [One R]
+    [LE R] (p : _root_.Convexity.StdSimplex R X) :
+    ∑ x : {x // x ∈ p.weights.support}, p.weights x.val = 1 := by
+  rw [Finset.univ_eq_attach,
+    Finset.sum_attach (s := p.weights.support) (f := fun x => p.weights x)]
+  simpa [Finsupp.sum] using p.total
+
+end Cslib.ForMathlib.Convexity.StdSimplex

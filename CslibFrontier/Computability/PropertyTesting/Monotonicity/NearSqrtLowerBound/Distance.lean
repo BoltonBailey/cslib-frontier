@@ -333,9 +333,9 @@ private theorem single_level_prob_ge {n c_lo c_hi : ℕ} (hn : 36 ≤ n)
 for a comparable pair `x ≤ y`. -/
 private def leafEdgeCond {n r ℓ : ℕ} (u : LeafId (2 ^ r) ℓ) (x y : BitString n)
     (e : EdgeId (2 ^ r) ℓ) (v : Fin r → Fin n) : Prop :=
-  if e.2 = nodePrefix u (e.1.val + 1) e.1.isLt then
+  if e.2 = Fin.take (e.1.val + 1) e.1.isLt u then
     ∀ m : Fin r, (if targetBit e.1.val then x else y) (v m) = targetBit e.1.val
-  else if Fin.init e.2 = nodePrefix u e.1.val e.1.isLt.le then
+  else if Fin.init e.2 = Fin.take e.1.val e.1.isLt.le u then
     ¬ ∀ m : Fin r, (if targetBit e.1.val then y else x) (v m) = targetBit e.1.val
   else True
 
@@ -344,12 +344,12 @@ private instance instDecidableLeafEdgeCond {n r ℓ : ℕ} (u : LeafId (2 ^ r) �
   unfold leafEdgeCond
   infer_instance
 
-private theorem snoc_nodePrefix_ne_of_ne {N ℓ : ℕ} (u : LeafId N ℓ) (j : Fin (2 * ℓ)) {a : Fin N}
+private theorem snoc_take_ne_of_ne {N ℓ : ℕ} (u : LeafId N ℓ) (j : Fin (2 * ℓ)) {a : Fin N}
     (hne : a ≠ u j) :
-    Fin.snoc (nodePrefix u j.val j.isLt.le) a ≠ nodePrefix u (j.val + 1) j.isLt := by
+    Fin.snoc (Fin.take j.val j.isLt.le u) a ≠ Fin.take (j.val + 1) j.isLt u := by
   intro heq
   have hl := congrFun heq (Fin.last j.val)
-  simp only [Fin.snoc_last, nodePrefix_apply] at hl
+  simp only [Fin.snoc_last, Fin.take_apply] at hl
   exact hne hl
 
 private theorem edgeActivated_and_iff {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ)
@@ -374,34 +374,31 @@ private theorem both_reach_leaf_iff_forall_leafEdgeCond {n r ℓ : ℕ} (M : Mul
       ∀ e : EdgeId (2 ^ r) ℓ, leafEdgeCond u x y e (M.label e) := by
   rw [multiplexerMap_eq_leaf_iff, multiplexerMap_eq_leaf_iff, ← forall_and]
   have hlevel : ∀ j : Fin (2 * ℓ),
-      (activatedChildren M j (nodePrefix u j.val j.isLt.le) x = {u j} ∧
-        activatedChildren M j (nodePrefix u j.val j.isLt.le) y = {u j}) ↔
+      (activatedChildren M j (Fin.take j.val j.isLt.le u) x = {u j} ∧
+        activatedChildren M j (Fin.take j.val j.isLt.le u) y = {u j}) ↔
         ∀ a : Fin (2 ^ r),
-          leafEdgeCond u x y ⟨j, Fin.snoc (nodePrefix u j.val j.isLt.le) a⟩
-            (M.label ⟨j, Fin.snoc (nodePrefix u j.val j.isLt.le) a⟩) := fun j => by
+          leafEdgeCond u x y ⟨j, Fin.snoc (Fin.take j.val j.isLt.le u) a⟩
+            (M.label ⟨j, Fin.snoc (Fin.take j.val j.isLt.le u) a⟩) := fun j => by
     simp only [Finset.ext_iff, mem_activatedChildren, mem_singleton, ← forall_and]
     refine forall_congr' fun a => ?_
     by_cases ha : a = u j
     · subst ha
-      simp only [snoc_nodePrefix u j.val j.isLt, leafEdgeCond, ↓reduceIte, iff_true]
+      simp only [← Fin.take_succ_eq_snoc j.val j.isLt u, leafEdgeCond, ↓reduceIte, iff_true]
       exact edgeActivated_and_iff M _ hxy
-    · have hv1 := snoc_nodePrefix_ne_of_ne u j ha
-      have hv2 : Fin.init (Fin.snoc (α := fun _ => Fin (2 ^ r))
-          (nodePrefix u j.val j.isLt.le) a) = nodePrefix u j.val j.isLt.le :=
-        funext fun _ => by simp [Fin.init]
-      simp only [ha, iff_false, leafEdgeCond, hv1, hv2, ↓reduceIte]
+    · have hv1 := snoc_take_ne_of_ne u j ha
+      simp only [ha, iff_false, leafEdgeCond, hv1, Fin.init_snoc, ↓reduceIte]
       exact not_edgeActivated_and_iff M _ hxy
   simp_rw [hlevel]
   constructor
   · rintro hall ⟨j, v⟩
-    by_cases hv2 : Fin.init v = nodePrefix u j.val j.isLt.le
-    · have hsnoc : Fin.snoc (nodePrefix u j.val j.isLt.le) (v (Fin.last j.val)) = v := by
+    by_cases hv2 : Fin.init v = Fin.take j.val j.isLt.le u
+    · have hsnoc : Fin.snoc (Fin.take j.val j.isLt.le u) (v (Fin.last j.val)) = v := by
         rw [← hv2, Fin.snoc_init_self]
       simpa only [hsnoc] using hall j (v (Fin.last j.val))
-    · have hv1 : v ≠ nodePrefix u (j.val + 1) j.isLt :=
+    · have hv1 : v ≠ Fin.take (j.val + 1) j.isLt u :=
         fun h => hv2 (by rw [h]; funext i; rfl)
       simp [leafEdgeCond, hv1, hv2]
-  · exact fun hall j a => hall ⟨j, Fin.snoc (nodePrefix u j.val j.isLt.le) a⟩
+  · exact fun hall j a => hall ⟨j, Fin.snoc (Fin.take j.val j.isLt.le u) a⟩
 
 /-- Level-`j` product factor in `expect_prod_multiplexerTree` for `leafEdgeCond`. -/
 private theorem prod_level_leafEdgeCond_ge {n ℓ : ℕ} (hn : 36 ≤ n) (s : Fin n)
@@ -424,22 +421,22 @@ private theorem prod_level_leafEdgeCond_ge {n ℓ : ℕ} (hn : 36 ≤ n) (s : Fi
       (fun v => 𝔼 w : Fin r → Fin n, if leafEdgeCond u x y ⟨j, v⟩ w then (1 : ℝ) else 0)
       (fun _ => rfl),
     Fintype.prod_prod_type, Finset.prod_comm,
-    Finset.prod_eq_single (nodePrefix u j.val j.isLt.le)]
+    Finset.prod_eq_single (Fin.take j.val j.isLt.le u)]
   · rw [← Finset.mul_prod_erase univ _ (mem_univ (u j))]
     have hmain :
         (𝔼 w : Fin r → Fin n,
-          if leafEdgeCond u x y ⟨j, Fin.snoc (nodePrefix u j.val j.isLt.le) (u j)⟩ w then (1 : ℝ)
+          if leafEdgeCond u x y ⟨j, Fin.snoc (Fin.take j.val j.isLt.le u) (u j)⟩ w then (1 : ℝ)
           else 0) =
         ((#{i : Fin n | (if targetBit j.val then x else y) i = targetBit j.val} : ℝ) / n) ^ r := by
-      simp only [leafEdgeCond, snoc_nodePrefix u j.val j.isLt, ↓reduceIte]
+      simp only [leafEdgeCond, ← Fin.take_succ_eq_snoc j.val j.isLt u, ↓reduceIte]
       exact expect_indicator_forall_eq (targetBit j.val) (if targetBit j.val then x else y)
     have hother : ∀ a ∈ univ.erase (u j),
         (𝔼 w : Fin r → Fin n,
-          if leafEdgeCond u x y ⟨j, Fin.snoc (nodePrefix u j.val j.isLt.le) a⟩ w then (1 : ℝ)
+          if leafEdgeCond u x y ⟨j, Fin.snoc (Fin.take j.val j.isLt.le u) a⟩ w then (1 : ℝ)
           else 0) =
         1 - ((#{i : Fin n | (if targetBit j.val then y else x) i = targetBit j.val} : ℝ) / n) ^
           r := fun a ha => by
-      simp only [leafEdgeCond, snoc_nodePrefix_ne_of_ne u j (mem_erase.1 ha).1,
+      simp only [leafEdgeCond, snoc_take_ne_of_ne u j (mem_erase.1 ha).1,
         Fin.init_snoc, ↓reduceIte]
       rw [Finset.expect_congr rfl fun w _ =>
           show (if ¬ ∀ m : Fin r, (if targetBit j.val then y else x) (w m) = targetBit j.val
@@ -459,7 +456,7 @@ private theorem prod_level_leafEdgeCond_ge {n ℓ : ℕ} (hn : 36 ≤ n) (s : Fi
       exact single_level_prob_ge hn (by omega) (by omega)
   · intro p _ hp
     refine Finset.prod_eq_one fun a _ => ?_
-    have hv1 : Fin.snoc (α := fun _ => Fin (2 ^ r)) p a ≠ nodePrefix u (j.val + 1) j.isLt :=
+    have hv1 : Fin.snoc (α := fun _ => Fin (2 ^ r)) p a ≠ Fin.take (j.val + 1) j.isLt u :=
       fun heq => hp (funext fun i => by simpa [Fin.snoc_castSucc] using congrFun heq i.castSucc)
     simp [leafEdgeCond, hv1, hp]
   · exact fun hmem => absurd (mem_univ _) hmem

@@ -19,6 +19,7 @@ import CslibFrontier.Computability.DecisionTree.Leaves
 import CslibFrontier.Computability.PropertyTesting.Boolean.MonotonicityAndHypergrid
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Combinatorics.CentralBinomial
+import CslibFrontier.Foundations.Combinatorics.MajorityVote.Weighted
 import CslibFrontier.Foundations.Data.BitString.Balanced
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.BitString.Rademacher
@@ -226,64 +227,6 @@ private theorem expect_forall_fin_bool {n r : ℕ} (hn : 0 < n) (P : Fin n → P
     Finset.prod_const, Finset.card_univ, Fintype.card_fin]
   congr 1
   rw [Fintype.expect_eq_sum_div_card, Finset.sum_boole, Fintype.card_fin]
-
-private theorem majority_markov_term_le {α : Type*} (w : α → ℝ) (hw0 : ∀ a, 0 ≤ w a)
-    (P : α → Prop) [DecidablePred P] (τ : Fin 121 → α) :
-    (2 : ℝ) ^ 61 * ((∏ j : Fin 121, w (τ j)) *
-      (if 61 ≤ #{j : Fin 121 | P (τ j)} then (1 : ℝ) else 0)) ≤
-      ∏ j : Fin 121, w (τ j) * (if P (τ j) then (2 : ℝ) else 1) := by
-  have hprod_eq : ∏ j : Fin 121, w (τ j) * (if P (τ j) then (2 : ℝ) else 1) =
-      (∏ j : Fin 121, w (τ j)) * (2 : ℝ) ^ #{j : Fin 121 | P (τ j)} := by
-    rw [Finset.prod_mul_distrib]
-    congr 1
-    rw [← Finset.prod_filter_mul_prod_filter_not univ (fun j : Fin 121 => P (τ j))]
-    have h1 : ∏ j ∈ univ.filter (fun j : Fin 121 => P (τ j)),
-        (if P (τ j) then (2 : ℝ) else 1) = (2 : ℝ) ^ #{j : Fin 121 | P (τ j)} := by
-      rw [Finset.prod_congr rfl (g := fun _ => (2 : ℝ)) fun j hj => by
-        simp [(mem_filter.1 hj).2], Finset.prod_const]
-    have h2 : ∏ j ∈ univ.filter (fun j : Fin 121 => ¬ P (τ j)),
-        (if P (τ j) then (2 : ℝ) else 1) = 1 := by
-      rw [Finset.prod_congr rfl (g := fun _ => (1 : ℝ)) fun j hj => by
-        simp [(mem_filter.1 hj).2], Finset.prod_const_one]
-    rw [h1, h2, mul_one]
-  have hw_prod : 0 ≤ ∏ j : Fin 121, w (τ j) := Finset.prod_nonneg fun j _ => hw0 (τ j)
-  rw [hprod_eq]
-  split_ifs with hmaj
-  · rw [mul_one, mul_comm]
-    exact mul_le_mul_of_nonneg_left (pow_le_pow_right₀ (by norm_num) hmaj) hw_prod
-  · rw [mul_zero, mul_zero]
-    positivity
-
-/-- Elementary `K = 121` majority amplification via exponential Markov at `λ = 2` (zero `exp`). -/
-private theorem majority_markov_le_one_div_512 {α : Type*} [Fintype α]
-    (w : α → ℝ) (hw0 : ∀ a, 0 ≤ w a) (hw1 : ∑ a, w a = 1)
-    (P : α → Prop) [DecidablePred P]
-    (hp : ∑ a, w a * (if P a then (1 : ℝ) else 0) ≤ 1 / 3) :
-    ∑ τ : Fin 121 → α, (∏ j : Fin 121, w (τ j)) *
-      (if 61 ≤ #{j : Fin 121 | P (τ j)} then (1 : ℝ) else 0) ≤ 1 / 512 := by
-  let φ : α → ℝ := fun a => w a * (if P a then 2 else 1)
-  have hφ_sum : ∑ a : α, φ a ≤ 4 / 3 := by
-    have heq : ∑ a : α, φ a = (∑ a : α, w a) + ∑ a : α, w a * (if P a then (1 : ℝ) else 0) := by
-      rw [← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun a _ => ?_
-      dsimp only [φ]
-      split_ifs <;> ring
-    linarith
-  have hφ_nonneg : 0 ≤ ∑ a : α, φ a :=
-    Finset.sum_nonneg fun a _ => mul_nonneg (hw0 a) (by split_ifs <;> norm_num)
-  have hprod_sum : ∑ τ : Fin 121 → α, ∏ j : Fin 121, φ (τ j) = (∑ a : α, φ a) ^ 121 := by
-    rw [← Fintype.prod_sum (fun (_ : Fin 121) a => φ a), Finset.prod_const, Finset.card_univ,
-      Fintype.card_fin]
-  have hmarkov : (2 : ℝ) ^ 61 * (∑ τ : Fin 121 → α, (∏ j : Fin 121, w (τ j)) *
-      (if 61 ≤ #{j : Fin 121 | P (τ j)} then (1 : ℝ) else 0)) ≤ (4 / 3 : ℝ) ^ 121 := by
-    rw [Finset.mul_sum]
-    calc _ ≤ ∑ τ : Fin 121 → α, ∏ j : Fin 121, φ (τ j) :=
-            Finset.sum_le_sum fun τ _ => majority_markov_term_le w hw0 P τ
-      _ = (∑ a : α, φ a) ^ 121 := hprod_sum
-      _ ≤ (4 / 3 : ℝ) ^ 121 := pow_le_pow_left₀ hφ_nonneg hφ_sum 121
-  have hconst : (4 / 3 : ℝ) ^ 121 ≤ (2 : ℝ) ^ 61 * (1 / 512) := by norm_num
-  have h2pos : (0 : ℝ) < (2 : ℝ) ^ 61 := by positivity
-  nlinarith
 
 /-! ### Helper 2: Middle-layer bound and lower-band density -/
 
@@ -1543,8 +1486,10 @@ private theorem amplified_yes_bound {n : ℕ} {α : Type*} [Fintype α]
         (if decide (61 ≤ #{j : Fin 121 | accept1 (τ j) g = true}) = true then (1 : ℝ) else 0) := by
   have hw1 : ∑ τ : Fin 121 → α, ∏ j : Fin 121, w1 (τ j) = 1 := by
     rw [← Fintype.prod_sum (fun (_ : Fin 121) a => w1 a), Finset.prod_const, hw1_sum, one_pow]
-  have hmaj := majority_markov_le_one_div_512 w1 hw1_nn hw1_sum
-    (fun a => accept1 a g = false) hyes1
+  have hmaj : ∑ τ : Fin 121 → α, (∏ j : Fin 121, w1 (τ j)) *
+      (if 61 ≤ #{j : Fin 121 | accept1 (τ j) g = false} then (1 : ℝ) else 0) ≤ 1 / 512 :=
+    (odd_majority_error_le w1 hw1_nn hw1_sum (fun a => accept1 a g = false) hyes1 60).trans
+      (by norm_num)
   have hcomp : ∀ τ : Fin 121 → α,
       (if decide (61 ≤ #{j : Fin 121 | accept1 (τ j) g = true}) = true then (1 : ℝ) else 0) =
         1 - (if 61 ≤ #{j : Fin 121 | accept1 (τ j) g = false} then (1 : ℝ) else 0) := by
@@ -1591,8 +1536,12 @@ private theorem amplified_no_avg_le {n : ℕ} {α : Type*} [Fintype α] (hn : 2 
             (if (1 / 192 : ℝ) ≤ relDistMonotone (truncUniqueTermDNF true ω) then 1 else 0)) := by
           refine Finset.expect_le_expect fun ω _ => ?_
           split_ifs with hfar
-          · have hno := majority_markov_le_one_div_512 w1 hw1_nn hw1_sum
-              (fun a => accept1 a (truncUniqueTermDNF true ω) = true) (hno1 _ hfar)
+          · have hno : ∑ τ : Fin 121 → α, (∏ j : Fin 121, w1 (τ j)) *
+                (if 61 ≤ #{j : Fin 121 | accept1 (τ j) (truncUniqueTermDNF true ω) = true}
+                  then (1 : ℝ) else 0) ≤ 1 / 512 :=
+              (odd_majority_error_le w1 hw1_nn hw1_sum
+                (fun a => accept1 a (truncUniqueTermDNF true ω) = true) (hno1 _ hfar) 60).trans
+                (by norm_num)
             have hno' : ∑ τ : Fin 121 → α, (∏ j : Fin 121, w1 (τ j)) *
                 (if decide (61 ≤ #{j : Fin 121 |
                   accept1 (τ j) (truncUniqueTermDNF true ω) = true}) = true then (1 : ℝ) else 0) ≤
@@ -1809,17 +1758,10 @@ theorem twoSided_adaptive_mono_lower {n : ℕ} (μ : RandomizedDecisionTree (Bit
       _ ≤ n := hn_pow
   let Supp := {t : DecisionTree (BitString n) Bool // t ∈ μ.weights.support}
   let wS : Supp → ℝ := fun t => μ.weights t.val
-  have hwS1 : ∑ t : Supp, wS t = 1 := by
-    rw [Finset.univ_eq_attach,
-      Finset.sum_attach (s := μ.weights.support) (f := fun t => μ.weights t)]
-    simpa [Finsupp.sum] using μ.total
+  have hwS1 : ∑ t : Supp, wS t = 1 := Cslib.ForMathlib.Convexity.StdSimplex.sum_support_weights μ
   have herr : ∀ (b : Bool) (h : BitString n → Bool),
       ∑ t : Supp, wS t * (if t.val.eval h = b then (1 : ℝ) else 0) =
-        μ.errorProb (fun _ => !b) h := fun b h => by
-    rw [RandomizedDecisionTree.errorProb_eq_sum, Finsupp.sum, ← Finset.sum_attach μ.weights.support]
-    refine Finset.sum_congr rfl fun t _ => ?_
-    dsimp only [wS]
-    cases b <;> cases t.val.eval h <;> simp
+        μ.errorProb (fun _ => !b) h := fun b h => μ.sum_support_weights_mul_ite_eval_eq b h
   refine contradiction_of_single_trial_tester hn (Nat.one_le_pow _ _ (by decide)) hscale wS
     (fun t => μ.nonneg t.val) hwS1 (fun t f => t.val.eval f) (fun t => t.val.allQueries)
     (fun t => ?_) (fun t f g hfg => ?_) (fun g hg => ?_) (fun f hf => ?_)

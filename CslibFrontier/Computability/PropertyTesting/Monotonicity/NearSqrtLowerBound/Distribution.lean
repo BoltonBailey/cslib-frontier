@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Basic.Real.Basic
+public import Mathlib.Data.Fin.Tuple.Take
 public import Mathlib.Data.Fintype.Sigma
 import CslibFrontier.Foundations.Data.Finset.ExpectPi
 
@@ -45,8 +46,9 @@ at level `k` is a tuple `u : Fin k → Fin N`, and an edge from level `j` to `j 
 * `Cslib.BitString.NearSqrtMono.MultiplexerTree`: `(2 * ℓ)`-level `2 ^ r`-ary multiplexer tree.
 * `Cslib.BitString.NearSqrtMono.edgeActivated`, `activatedChildren`: edge activation and activated
   outgoing children of a node.
-* `Cslib.BitString.NearSqrtMono.MultiplexerOutcome`, `multiplexerWalk`, `multiplexerMap`: the
-  multiplexer map `Γ_M : BitString n → MultiplexerOutcome (2 ^ r) ℓ`.
+* `Cslib.BitString.NearSqrtMono.MultiplexerOutcome`, `StopInfo`, `stopWalk`, `stopInfo`,
+  `outcomeOfStop`, `multiplexerMap`: the shared stopping-record walk and projected multiplexer map
+  `Γ_M : BitString n → MultiplexerOutcome (2 ^ r) ℓ`.
 * `Cslib.BitString.NearSqrtMono.multilevelTalagrand`, `yesInstance`, `noInstance`: truncated
   `(2 * ℓ)`-level Talagrand functions and their YES (constant leaf) and NO (shared-secret
   dictator/anti-dictator leaf) instances.
@@ -118,38 +120,6 @@ theorem targetBit_two_mul_add_one (k : ℕ) : targetBit (2 * k + 1) = false := b
 theorem targetBit_succ (j : ℕ) : targetBit (j + 1) = !targetBit j := by
   simp only [targetBit]
   rcases Nat.even_or_odd j with ⟨k, rfl⟩ | ⟨k, rfl⟩ <;> grind
-
-/-- The length-`k` ancestor prefix of a leaf `u : LeafId N ℓ`. -/
-@[expose] def nodePrefix {N ℓ : ℕ} (u : LeafId N ℓ) (k : ℕ) (hk : k ≤ 2 * ℓ) : NodeId N k :=
-  fun i => u ⟨i.val, Nat.lt_of_lt_of_le i.isLt hk⟩
-
-/-- Reading coordinate `i` of `nodePrefix u k hk` returns `u ⟨i.val, _⟩`. -/
-@[simp, scoped grind =]
-theorem nodePrefix_apply {N ℓ : ℕ} (u : LeafId N ℓ) (k : ℕ) (hk : k ≤ 2 * ℓ) (i : Fin k) :
-    nodePrefix u k hk i = u ⟨i.val, Nat.lt_of_lt_of_le i.isLt hk⟩ :=
-  rfl
-
-/-- The depth-`0` prefix of any leaf is the empty root tuple `Fin.elim0`. -/
-@[simp, scoped grind =]
-theorem nodePrefix_zero {N ℓ : ℕ} (u : LeafId N ℓ) :
-    nodePrefix u 0 (Nat.zero_le _) = Fin.elim0 :=
-  funext fun i => Fin.elim0 i
-
-/-- The full-depth prefix of a leaf `u` is `u` itself. -/
-@[simp, scoped grind =]
-theorem nodePrefix_full {N ℓ : ℕ} (u : LeafId N ℓ) :
-    nodePrefix u (2 * ℓ) le_rfl = u :=
-  rfl
-
-/-- Appending the `k`-th step of leaf `u` to its length-`k` prefix gives its length-`(k + 1)`
-prefix. -/
-@[simp, scoped grind =]
-theorem snoc_nodePrefix {N ℓ : ℕ} (u : LeafId N ℓ) (k : ℕ) (hlt : k < 2 * ℓ) :
-    Fin.snoc (nodePrefix u k hlt.le) (u ⟨k, hlt⟩) = nodePrefix u (k + 1) hlt := by
-  funext i
-  refine Fin.lastCases ?_ (fun j => ?_) i
-  · simp [nodePrefix]
-  · simp [nodePrefix]
 
 /-! ### Multiplexer trees and uniform product expectations -/
 
@@ -279,78 +249,108 @@ instance instDecidableEqMultiplexerOutcome {N ℓ : ℕ} : DecidableEq (Multiple
   | .zeroStar, .oneStar | .zeroStar, .leaf _ | .oneStar, .zeroStar | .oneStar, .leaf _
   | .leaf _, .zeroStar | .leaf _, .oneStar => isFalse fun h => by cases h
 
-/-- Recursive walk defining `Γ_M(x)` from level-`k` node `u` with `rem` levels remaining
-(`k + rem = 2 * ℓ`): follow the unique activated outgoing edge while one exists, otherwise output
-`0*` or `1*` according to level parity and whether `0` or at least `2` children are activated. -/
-@[expose] def multiplexerWalk {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n) :
-    ∀ (rem k : ℕ), k + rem = 2 * ℓ → NodeId (2 ^ r) k → MultiplexerOutcome (2 ^ r) ℓ
+/-- Stronger-oracle stopping information along a single query's unique activation path
+([Chen et al., Section 3.4][ChenChenCuiPiresStockwell2025]). -/
+inductive StopInfo (N ℓ : ℕ) where
+  /-- Case 1: full unique activation path reaches leaf `u`. -/
+  | leaf (u : LeafId N ℓ)
+  /-- Case 2: unique activation stops at internal node `(j, u)` with `0` activated children. -/
+  | zero (j : Fin (2 * ℓ)) (u : NodeId N j.val)
+  /-- Case 3: unique activation stops at internal node `(j, u)` with `≥ 2` activated children,
+  recording the two smallest activated child indices `a₁ < a₂`. -/
+  | multi (j : Fin (2 * ℓ)) (u : NodeId N j.val) (a₁ a₂ : Fin N)
+
+/-- Shared recursive multiplexer walk from level-`k` node `u` with `rem` levels remaining
+(`k + rem = 2 * ℓ`): follow the unique activated outgoing edge while one exists, otherwise stop
+with `.zero` (no activated children) or `.multi` (recording the two smallest activated children). -/
+@[expose] def stopWalk {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n) :
+    ∀ (rem k : ℕ), k + rem = 2 * ℓ → NodeId (2 ^ r) k → StopInfo (2 ^ r) ℓ
   | 0, k, hk, u => .leaf (u ∘ Fin.cast hk.symm)
   | rem + 1, k, hk, u =>
     let act := activatedChildren M ⟨k, by omega⟩ u x
     if h0 : #act = 0 then
-      if targetBit k then .zeroStar else .oneStar
+      .zero ⟨k, by omega⟩ u
     else if h1 : #act = 1 then
-      multiplexerWalk M x rem (k + 1) (by omega)
+      stopWalk M x rem (k + 1) (by omega)
         (Fin.snoc u (act.min' (Finset.card_pos.1 (by omega))))
     else
-      if targetBit k then .oneStar else .zeroStar
+      let a₁ := act.min' (Finset.card_pos.1 (by omega))
+      let h2 : (act.erase a₁).Nonempty := Finset.card_pos.1 (by
+        rw [card_erase_of_mem (Finset.min'_mem _ _)]
+        omega)
+      .multi ⟨k, by omega⟩ u a₁ ((act.erase a₁).min' h2)
 
-/-- At the leaf level (`rem = 0`), `multiplexerWalk` immediately returns `.leaf u`. -/
+/-- At the leaf level (`rem = 0`), `stopWalk` immediately returns `.leaf u`. -/
 @[simp, scoped grind =]
-theorem multiplexerWalk_zero {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n)
+theorem stopWalk_zero {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n)
     (u : LeafId (2 ^ r) ℓ) :
-    multiplexerWalk M x 0 (2 * ℓ) (Nat.add_zero _) u = .leaf u :=
+    stopWalk M x 0 (2 * ℓ) (Nat.add_zero _) u = .leaf u :=
   rfl
 
+/-- Stronger-oracle stopping information `stopInfo M x` of query `x` in tree `M`. -/
+@[expose] def stopInfo {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n) :
+    StopInfo (2 ^ r) ℓ :=
+  stopWalk M x (2 * ℓ) 0 (Nat.zero_add _) Fin.elim0
+
+/-- Project a stopping record `StopInfo` to its `MultiplexerOutcome`. -/
+@[expose] def outcomeOfStop {N ℓ : ℕ} : StopInfo N ℓ → MultiplexerOutcome N ℓ
+  | .leaf u => .leaf u
+  | .zero j _ => if targetBit j.val then .zeroStar else .oneStar
+  | .multi j _ _ _ => if targetBit j.val then .oneStar else .zeroStar
+
 /-- The `(2 * ℓ)`-level multiplexer map `Γ_M : BitString n → MultiplexerOutcome (2 ^ r) ℓ`
-([Chen et al., Section 3.1][ChenChenCuiPiresStockwell2025]). -/
+([Chen et al., Section 3.1][ChenChenCuiPiresStockwell2025]), defined as the outcome projection of
+the shared traversal `stopInfo M x`. -/
 @[expose] def multiplexerMap {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n) :
     MultiplexerOutcome (2 ^ r) ℓ :=
-  multiplexerWalk M x (2 * ℓ) 0 (Nat.zero_add _) Fin.elim0
+  outcomeOfStop (stopInfo M x)
 
-private theorem multiplexerWalk_leaf_prefix {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ)
+private theorem stopWalk_leaf_prefix {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ)
     (x : BitString n) :
     ∀ (rem k : ℕ) (hk : k + rem = 2 * ℓ) (v : NodeId (2 ^ r) k) (w : LeafId (2 ^ r) ℓ),
-      multiplexerWalk M x rem k hk v = .leaf w →
+      outcomeOfStop (stopWalk M x rem k hk v) = .leaf w →
         ∀ i : Fin k, w ⟨i.val, by omega⟩ = v i
   | 0, k, hk, v, w, hw, i => by
-    simp only [multiplexerWalk, MultiplexerOutcome.leaf.injEq] at hw
+    simp only [stopWalk, outcomeOfStop, MultiplexerOutcome.leaf.injEq] at hw
     rw [← hw]
     rfl
   | rem + 1, k, hk, v, w, hw, i => by
-    simp only [multiplexerWalk] at hw
+    simp only [stopWalk] at hw
     set act := activatedChildren M ⟨k, by omega⟩ v x
     by_cases h0 : #act = 0
     · rw [dite_eq_left h0] at hw
+      simp only [outcomeOfStop] at hw
       cases htb : targetBit k <;> simp [htb] at hw
     · rw [dite_eq_right h0] at hw
       by_cases h1 : #act = 1
       · rw [dite_eq_left h1] at hw
-        have hi := multiplexerWalk_leaf_prefix M x rem (k + 1) (by omega) _ w hw i.castSucc
+        have hi := stopWalk_leaf_prefix M x rem (k + 1) (by omega) _ w hw i.castSucc
         simpa [Fin.snoc_castSucc] using hi
       · rw [dite_eq_right h1] at hw
+        simp only [outcomeOfStop] at hw
         cases htb : targetBit k <;> simp [htb] at hw
 
-private theorem multiplexerWalk_eq_leaf_iff {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ)
+private theorem stopWalk_eq_leaf_iff {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ)
     (x : BitString n) (u : LeafId (2 ^ r) ℓ) :
     ∀ (rem k : ℕ) (hk : k + rem = 2 * ℓ),
-      multiplexerWalk M x rem k hk (nodePrefix u k (by omega)) = .leaf u ↔
+      outcomeOfStop (stopWalk M x rem k hk (Fin.take k (by omega) u)) = .leaf u ↔
         ∀ j : Fin (2 * ℓ), k ≤ j.val →
-          activatedChildren M j (nodePrefix u j.val j.isLt.le) x = {u j}
+          activatedChildren M j (Fin.take j.val j.isLt.le u) x = {u j}
   | 0, k, hk => by
     have heq : k = 2 * ℓ := by omega
     subst heq
-    simp only [nodePrefix_full, multiplexerWalk_zero, true_iff]
+    simp only [Fin.take_eq_self, stopWalk_zero, outcomeOfStop, true_iff]
     intro j hj
     omega
   | rem + 1, k, hk => by
     have hlt : k < 2 * ℓ := by omega
-    simp only [multiplexerWalk]
-    set act := activatedChildren M ⟨k, hlt⟩ (nodePrefix u k (by omega)) x
+    simp only [stopWalk]
+    set act := activatedChildren M ⟨k, hlt⟩ (Fin.take k (by omega) u) x
     constructor
     · intro hwalk
       by_cases h0 : #act = 0
       · rw [dite_eq_left h0] at hwalk
+        simp only [outcomeOfStop] at hwalk
         cases htb : targetBit k <;> simp [htb] at hwalk
       · rw [dite_eq_right h0] at hwalk
         by_cases h1 : #act = 1
@@ -362,11 +362,11 @@ private theorem multiplexerWalk_eq_leaf_iff {n r ℓ : ℕ} (M : MultiplexerTree
             have hab : a = b := Finset.mem_singleton.1 (hb ▸ ha_mem)
             rw [hb, hab]
           have hwalk_u : a = u ⟨k, hlt⟩ := by
-            have hlast := multiplexerWalk_leaf_prefix M x rem (k + 1) (by omega)
-              (Fin.snoc (nodePrefix u k (by omega)) a) u hwalk (Fin.last k)
+            have hlast := stopWalk_leaf_prefix M x rem (k + 1) (by omega)
+              (Fin.snoc (Fin.take k (by omega) u) a) u hwalk (Fin.last k)
             simpa [Fin.snoc_last] using hlast.symm
-          rw [hwalk_u, snoc_nodePrefix u k hlt] at hwalk
-          have hrest := (multiplexerWalk_eq_leaf_iff M x u rem (k + 1) (by omega)).1 hwalk
+          rw [hwalk_u, ← Fin.take_succ_eq_snoc k hlt u] at hwalk
+          have hrest := (stopWalk_eq_leaf_iff M x u rem (k + 1) (by omega)).1 hwalk
           intro j hj
           rcases eq_or_lt_of_le hj with hjk | hjk
           · have hjeq : j = ⟨k, hlt⟩ := Fin.ext hjk.symm
@@ -374,6 +374,7 @@ private theorem multiplexerWalk_eq_leaf_iff {n r ℓ : ℕ} (M : MultiplexerTree
             simpa [hwalk_u] using hact_eq
           · exact hrest j hjk
         · rw [dite_eq_right h1] at hwalk
+          simp only [outcomeOfStop] at hwalk
           cases htb : targetBit k <;> simp [htb] at hwalk
     · intro hall
       have hk_act : act = {u ⟨k, hlt⟩} := hall ⟨k, hlt⟩ le_rfl
@@ -381,20 +382,20 @@ private theorem multiplexerWalk_eq_leaf_iff {n r ℓ : ℕ} (M : MultiplexerTree
       rw [dite_eq_right (by omega : #act ≠ 0), dite_eq_left hcard1]
       have hmin : act.min' (Finset.card_pos.1 (by omega)) = u ⟨k, hlt⟩ :=
         Finset.mem_singleton.1 (hk_act ▸ Finset.min'_mem _ _)
-      rw [hmin, snoc_nodePrefix u k hlt]
-      exact (multiplexerWalk_eq_leaf_iff M x u rem (k + 1) (by omega)).2 fun j hj =>
+      rw [hmin, ← Fin.take_succ_eq_snoc k hlt u]
+      exact (stopWalk_eq_leaf_iff M x u rem (k + 1) (by omega)).2 fun j hj =>
         hall j (Nat.le_of_succ_le hj)
 
 /-- `Γ_M(x)` reaches leaf `u` iff at every level `j`, the `j`-th child `u j` is the unique
-activated outgoing edge from `nodePrefix u j.val _`. -/
+activated outgoing edge from `Fin.take j.val _ u`. -/
 theorem multiplexerMap_eq_leaf_iff {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ) (x : BitString n)
     (u : LeafId (2 ^ r) ℓ) :
     multiplexerMap M x = .leaf u ↔
-      ∀ j : Fin (2 * ℓ), activatedChildren M j (nodePrefix u j.val j.isLt.le) x = {u j} := by
-  have h := multiplexerWalk_eq_leaf_iff M x u (2 * ℓ) 0 (Nat.zero_add _)
-  simpa [multiplexerMap] using h
+      ∀ j : Fin (2 * ℓ), activatedChildren M j (Fin.take j.val j.isLt.le u) x = {u j} := by
+  have h := stopWalk_eq_leaf_iff M x u (2 * ℓ) 0 (Nat.zero_add _)
+  simpa [multiplexerMap, stopInfo, Fin.take_zero] using h
 
-private theorem multiplexerWalk_step_mono_false {N ℓ : ℕ}
+private theorem stopWalk_step_mono_false {N ℓ : ℕ}
     {ax ay : Finset (Fin N)} (hsub : ay ⊆ ax)
     {fx fy : Fin N → MultiplexerOutcome N ℓ}
     (hrec : ∀ a, (fx a = .oneStar → fy a = .oneStar) ∧
@@ -426,7 +427,7 @@ private theorem multiplexerWalk_step_mono_false {N ℓ : ℕ}
     · rw [dite_eq_right hx0, dite_eq_right hx1]
       simp
 
-private theorem multiplexerWalk_step_mono_true {N ℓ : ℕ}
+private theorem stopWalk_step_mono_true {N ℓ : ℕ}
     {ax ay : Finset (Fin N)} (hsub : ax ⊆ ay)
     {fx fy : Fin N → MultiplexerOutcome N ℓ}
     (hrec : ∀ a, (fx a = .oneStar → fy a = .oneStar) ∧
@@ -460,32 +461,50 @@ private theorem multiplexerWalk_step_mono_true {N ℓ : ℕ}
       have hy1 : #ay ≠ 1 := by omega
       simp [hx0, hx1, hy0, hy1]
 
-private theorem multiplexerWalk_mono {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ)
+private theorem stopWalk_mono {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ)
     {x y : BitString n} (hxy : x ≤ y) :
     ∀ (rem k : ℕ) (hk : k + rem = 2 * ℓ) (u : NodeId (2 ^ r) k),
-      (multiplexerWalk M x rem k hk u = .oneStar → multiplexerWalk M y rem k hk u = .oneStar) ∧
-      (∀ w, multiplexerWalk M x rem k hk u = .leaf w →
-        multiplexerWalk M y rem k hk u = .leaf w ∨ multiplexerWalk M y rem k hk u = .oneStar)
+      (outcomeOfStop (stopWalk M x rem k hk u) = .oneStar →
+        outcomeOfStop (stopWalk M y rem k hk u) = .oneStar) ∧
+      (∀ w, outcomeOfStop (stopWalk M x rem k hk u) = .leaf w →
+        outcomeOfStop (stopWalk M y rem k hk u) = .leaf w ∨
+          outcomeOfStop (stopWalk M y rem k hk u) = .oneStar)
   | 0, k, hk, u => by
-    simp only [multiplexerWalk, reduceCtorEq, false_implies, true_and]
+    simp only [stopWalk, outcomeOfStop, reduceCtorEq, false_implies, true_and]
     intro w hw
     exact Or.inl hw
   | rem + 1, k, hk, u => by
     have hlt : k < 2 * ℓ := by omega
     have hrec : ∀ a : Fin (2 ^ r),
-        (multiplexerWalk M x rem (k + 1) (by omega) (Fin.snoc u a) = .oneStar →
-          multiplexerWalk M y rem (k + 1) (by omega) (Fin.snoc u a) = .oneStar) ∧
-        ∀ w, multiplexerWalk M x rem (k + 1) (by omega) (Fin.snoc u a) = .leaf w →
-          multiplexerWalk M y rem (k + 1) (by omega) (Fin.snoc u a) = .leaf w ∨
-            multiplexerWalk M y rem (k + 1) (by omega) (Fin.snoc u a) = .oneStar :=
-      fun a => multiplexerWalk_mono M hxy rem (k + 1) (by omega) (Fin.snoc u a)
-    simp only [multiplexerWalk]
+        (outcomeOfStop (stopWalk M x rem (k + 1) (by omega) (Fin.snoc u a)) = .oneStar →
+          outcomeOfStop (stopWalk M y rem (k + 1) (by omega) (Fin.snoc u a)) = .oneStar) ∧
+        ∀ w, outcomeOfStop (stopWalk M x rem (k + 1) (by omega) (Fin.snoc u a)) = .leaf w →
+          outcomeOfStop (stopWalk M y rem (k + 1) (by omega) (Fin.snoc u a)) = .leaf w ∨
+            outcomeOfStop (stopWalk M y rem (k + 1) (by omega) (Fin.snoc u a)) = .oneStar :=
+      fun a => stopWalk_mono M hxy rem (k + 1) (by omega) (Fin.snoc u a)
+    have hunfold : ∀ z : BitString n,
+        outcomeOfStop (stopWalk M z (rem + 1) k hk u) =
+          let act := activatedChildren M ⟨k, hlt⟩ u z
+          if _h0 : #act = 0 then (if targetBit k then .zeroStar else .oneStar)
+          else if _h1 : #act = 1 then
+            outcomeOfStop (stopWalk M z rem (k + 1) (by omega)
+              (Fin.snoc u (act.min' (Finset.card_pos.1 (by omega)))))
+          else (if targetBit k then .oneStar else .zeroStar) := fun z => by
+      simp only [stopWalk]
+      set act := activatedChildren M ⟨k, hlt⟩ u z
+      by_cases h0 : #act = 0
+      · rw [dite_eq_left h0, dite_eq_left h0]; rfl
+      · rw [dite_eq_right h0, dite_eq_right h0]
+        by_cases h1 : #act = 1
+        · rw [dite_eq_left h1, dite_eq_left h1]
+        · rw [dite_eq_right h1, dite_eq_right h1]; rfl
+    rw [hunfold x, hunfold y]
     cases htb : targetBit k
     · simp only [Bool.false_eq_true, ↓reduceIte]
-      exact multiplexerWalk_step_mono_false
+      exact stopWalk_step_mono_false
         (activatedChildren_anti_of_targetBit_false M (j := ⟨k, hlt⟩) htb u hxy) hrec
     · simp only [↓reduceIte]
-      exact multiplexerWalk_step_mono_true
+      exact stopWalk_step_mono_true
         (activatedChildren_mono_of_targetBit_true M (j := ⟨k, hlt⟩) htb u hxy) hrec
 
 /-- **Monotonicity of `Γ_M` on `1*`** ([Chen et al., Section 3.1, Lemma
@@ -493,7 +512,7 @@ private theorem multiplexerWalk_mono {n r ℓ : ℕ} (M : MultiplexerTree n r �
 theorem multiplexerMap_mono_oneStar {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ)
     {x y : BitString n} (hxy : x ≤ y) (hx : multiplexerMap M x = .oneStar) :
     multiplexerMap M y = .oneStar :=
-  (multiplexerWalk_mono M hxy (2 * ℓ) 0 (Nat.zero_add _) Fin.elim0).1 hx
+  (stopWalk_mono M hxy (2 * ℓ) 0 (Nat.zero_add _) Fin.elim0).1 hx
 
 /-- **Monotonicity of `Γ_M` on leaves** ([Chen et al., Section 3.1, Lemma
 8][ChenChenCuiPiresStockwell2025]): if `x ≤ y` and `Γ_M(x) = u`, then either `Γ_M(y) = u` or
@@ -502,7 +521,7 @@ theorem multiplexerMap_mono_leaf {n r ℓ : ℕ} (M : MultiplexerTree n r ℓ)
     {x y : BitString n} (hxy : x ≤ y) {u : LeafId (2 ^ r) ℓ}
     (hx : multiplexerMap M x = .leaf u) :
     multiplexerMap M y = .leaf u ∨ multiplexerMap M y = .oneStar :=
-  (multiplexerWalk_mono M hxy (2 * ℓ) 0 (Nat.zero_add _) Fin.elim0).2 u hx
+  (stopWalk_mono M hxy (2 * ℓ) 0 (Nat.zero_add _) Fin.elim0).2 u hx
 
 /-! ### Multilevel Talagrand functions and the YES / NO distributions -/
 
@@ -651,5 +670,33 @@ private example :
     noInstance sampleTree 1 (fun _ => true) ![true, true, false, false] = false := by
   refine ⟨fun i => ?_, by decide, by decide⟩
   rcases i with ⟨_ | _ | _ | _ | _, hi⟩ <;> simp_all
+
+-- Boundary check for `stopInfo` / `multiplexerMap` when `#act ≥ 3`:
+-- activated children `{1, 3, 5}` record the two smallest (`a₁ = 1`, `a₂ = 3`) in `.multi`
+-- and project to `.oneStar`.
+private def multiSampleTree : MultiplexerTree 2 3 1 where
+  label e _ :=
+    if e.1.val = 0 ∧
+        (e.2 ⟨0, Nat.zero_lt_succ _⟩ = (1 : Fin 8) ∨
+          e.2 ⟨0, Nat.zero_lt_succ _⟩ = (3 : Fin 8) ∨
+          e.2 ⟨0, Nat.zero_lt_succ _⟩ = (5 : Fin 8)) then
+      (0 : Fin 2)
+    else
+      (1 : Fin 2)
+
+private example :
+    activatedChildren multiSampleTree ⟨0, by decide⟩ Fin.elim0 ![true, false] = {1, 3, 5} ∧
+    stopInfo multiSampleTree ![true, false] = .multi ⟨0, by decide⟩ Fin.elim0 1 3 ∧
+    multiplexerMap multiSampleTree ![true, false] = .oneStar := by
+  have hact :
+      activatedChildren multiSampleTree ⟨0, by decide⟩ Fin.elim0 ![true, false] = {1, 3, 5} := by
+    decide
+  have hstop : stopInfo multiSampleTree ![true, false] = .multi ⟨0, by decide⟩ Fin.elim0 1 3 := by
+    change stopWalk multiSampleTree ![true, false] 2 0 (Nat.zero_add _) Fin.elim0 = _
+    unfold stopWalk
+    simp only [hact]
+    rw [dite_eq_right (by decide), dite_eq_right (by decide)]
+    rfl
+  exact ⟨hact, hstop, by simp [multiplexerMap, hstop, outcomeOfStop]⟩
 
 end Cslib.BitString.NearSqrtMono
