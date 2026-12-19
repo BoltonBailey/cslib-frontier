@@ -6773,6 +6773,7 @@ public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Search
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.TQBF
 public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.SubspaceDecision
 public import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz.LucasCarry
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkLocalExpansion
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GraphPolyTime
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.RowsFirstPolyTime
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.Rectangle

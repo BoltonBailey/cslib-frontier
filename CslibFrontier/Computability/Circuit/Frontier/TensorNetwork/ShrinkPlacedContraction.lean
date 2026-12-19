@@ -26,7 +26,10 @@ identity holds for any common layout and any motif widths.
 
 * `paddedWidth`: the width of a retained slot or of a zero-width padding slot.
 * `sharedSlotEquiv`: splitting the shared strings of every motif into slot strings.
+* `LocalSite`: the motif sites placed at a position.
 * `IncidentSlots`: the retained and padding slots with an end at a given position.
+* `localSharedFields`: the shared strings of every motif, read on the slots incident to a
+  position.
 * `localTable`: the local table of a packed position, read on its incident slots.
 
 ## Main results
@@ -82,15 +85,20 @@ private def siteFactor (first : Bool) (width : Supply → ℕ)
     ∏ p : {p : Party // site first p = s},
       F p.val (readFields first width p.val p.property shared y)
 
-variable [AddGroup T] [Fintype X] [Fintype T] [Fintype L] [DecidableEq X] [DecidableEq T]
-    [DecidableEq L]
+variable [AddGroup T]
+
+/-- The motif sites placed at a position. -/
+abbrev LocalSite (first : Bool) (v : Position X T L) :=
+  {a : G.Motif × Site // G.roleSite first a.1 a.2 = v}
+
+variable [Fintype X] [Fintype T] [Fintype L] [DecidableEq X] [DecidableEq T] [DecidableEq L]
 
 /-- Product of the factors assigned to one packed position in a single joint term. -/
 private def placedFactor (F : (m : G.Motif) → (p : Party) → SourceFields (w m) p → R)
     (bits : (a : G.PaddedSlot first out) → BitString (G.paddedWidth w a))
     (v : Position X T L) : R :=
   let fields := (G.sharedSlotEquiv w positive).symm bits
-  ∏ a : {a : G.Motif × Site // G.roleSite first a.1 a.2 = v},
+  ∏ a : G.LocalSite first v,
     siteFactor first (w a.val.1) (F a.val.1) (fields a.val.1) a.val.2
 
 open scoped Classical in
@@ -141,6 +149,16 @@ abbrev IncidentSlots (next : Equiv.Perm T) (v : Position X T L) :=
   {a : G.PaddedSlot first out //
     G.paddedEnd next first true a = v ∨ G.paddedEnd next first false a = v}
 
+/-- The shared strings of every motif, reassembled from the strings `localBits` on the slots
+incident to `v`. The slots away from `v` are read as zero strings. -/
+def localSharedFields (next : Equiv.Perm T) (v : Position X T L)
+    (localBits : (a : G.IncidentSlots (first := first) (out := out) next v) →
+      BitString (G.paddedWidth w a.val)) :
+    (m : G.Motif) → (e : Shared first) → BitString (w m e) :=
+  (G.sharedSlotEquiv w positive).symm fun a =>
+    if h : G.paddedEnd next first true a = v ∨ G.paddedEnd next first false a = v then
+      localBits ⟨a, h⟩ else fun _ => false
+
 /-- Local packed table in the actual incident-string interface. The shared strings of
 each motif are read from the incident slots, the absorbed strings of each site placed
 at `v` are summed, and the six-party maps placed there are multiplied. -/
@@ -148,13 +166,11 @@ def localTable (next : Equiv.Perm T)
     (F : (m : G.Motif) → (p : Party) → SourceFields (w m) p → R) (v : Position X T L)
     (localBits : (a : G.IncidentSlots (first := first) (out := out) next v) →
       BitString (G.paddedWidth w a.val)) : R :=
-  let fields := (G.sharedSlotEquiv w positive).symm fun a =>
-    if h : G.paddedEnd next first true a = v ∨ G.paddedEnd next first false a = v then
-      localBits ⟨a, h⟩ else fun _ => false
-  ∏ a : {a : G.Motif × Site // G.roleSite first a.1 a.2 = v},
+  ∏ a : G.LocalSite first v,
     ∑ y : (e : Private first a.val.2) → BitString (w a.val.1 e.val),
       ∏ p : {p : Party // site first p = a.val.2},
-        F a.val.1 p.val (readFields first (w a.val.1) p.val p.property (fields a.val.1) y)
+        F a.val.1 p.val (readFields first (w a.val.1) p.val p.property
+          (G.localSharedFields w positive next v localBits a.val.1) y)
 
 open scoped Classical in
 /-- The product of six-party contractions is the network on the regularized physical
