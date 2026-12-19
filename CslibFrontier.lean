@@ -1625,6 +1625,7 @@ public import CslibFrontier.Crypto.Computational.Falcon.Verification
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Localization
 public import CslibFrontier.Computability.Distributed.LocalGraph.Basic
 public import CslibFrontier.Foundations.Data.Code.Hadamard
+public import CslibFrontier.Computability.Circuit.Frontier.ThresholdTop.SingleCut
 public import CslibFrontier.Crypto.Computational.MerkleTree.ROMExtract
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Unambiguous.Hierarchy
 public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.DDHProb
@@ -5671,6 +5672,7 @@ public import CslibFrontier.Crypto.Computational.BBGHIBE.Security
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.Routes
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WorkTranscript.ReplayWindow
 public import CslibFrontier.Algorithms.WordRAM.TrimmedYates.Enumeration
+public import CslibFrontier.Computability.Circuit.Frontier.ThresholdTop.HalfspaceComb
 public import CslibFrontier.Computability.QueryComplexity.Quantum.Adversary
 public import CslibFrontier.Computability.TreeEval.Reader.Arith
 public import CslibFrontier.Computability.MCSP.AntiChecker.Certificate
@@ -10558,6 +10560,7 @@ public import CslibFrontier.Computability.Complexity.Classes.P.Finite
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Execution
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Layout
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryPhysicalSteps
+public import CslibFrontier.Computability.Circuit.Frontier.ThresholdTop.Internal.LiveCut
 public import CslibFrontier.Foundations.Data.List.LastOccurrence
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.Resources
 public import CslibFrontier.Computability.PCP.ParallelRepetition.Factorization
@@ -16369,6 +16372,7 @@ public import CslibFrontier.Foundations.Analysis.Normed.CoveringNumber
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Cost
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.Params
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SC.Certificates
+public import CslibFrontier.Computability.Circuit.Frontier.ThresholdTop.AverageCase
 public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Evaluator
 public import CslibFrontier.Probability.Uniform.Translate
 public import CslibFrontier.Computability.Circuit.Arithmetic.Power
