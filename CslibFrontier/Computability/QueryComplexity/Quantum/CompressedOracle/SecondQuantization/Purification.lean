@@ -195,6 +195,24 @@ theorem sum_strongWeight (κ : ℝ) (n ℓ : ℕ) :
     Matrix ((Bool × BitString n) × W) ((Bool × BitString n) × W) ℂ :=
   diagonal fun ⟨⟨b, y⟩, _⟩ => if b && U y then (-1 : ℂ) else 1
 
+/-- The phase-oracle diagonal matrix `classicalPhaseOracle F` is unitary. -/
+theorem classicalPhaseOracle_mem_unitaryGroup {n : ℕ} {W : Type*}
+    [Fintype W] [DecidableEq W] (F : BitString n → Bool) :
+    classicalPhaseOracle (W := W) F ∈ unitaryGroup ((Bool × BitString n) × W) ℂ := by
+  rw [mem_unitaryGroup_iff, star_eq_conjTranspose]
+  have hconj : (classicalPhaseOracle (W := W) F)ᴴ = classicalPhaseOracle (W := W) F := by
+    ext a b; simp only [conjTranspose_apply, classicalPhaseOracle, diagonal_apply]
+    by_cases h : a = b
+    · subst h; split_ifs <;> simp
+    · simp [h, Ne.symm h]
+  have hsq : classicalPhaseOracle (W := W) F * classicalPhaseOracle (W := W) F = 1 := by
+    ext a b
+    simp only [classicalPhaseOracle, diagonal_mul_diagonal, diagonal_apply, Matrix.one_apply]
+    by_cases h : a = b
+    · subst h; split_ifs <;> simp
+    · simp [h]
+  rw [hconj, hsq]
+
 /-- Generic `T`-query algorithm runner applying `stepU t * O` sequentially for `t = 0, …, T - 1`. -/
 @[expose] noncomputable def runQueryAlg {α : Type*} [Fintype α] [DecidableEq α] :
     (T : ℕ) → (Fin T → Matrix α α ℂ) → Matrix α α ℂ →

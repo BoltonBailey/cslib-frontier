@@ -159,32 +159,232 @@ theorem nodup_moveOutCodes {n p W k : ℕ} :
 
 variable {n m p W R : ℕ}
 
+/-- The witness qubits `n, …, n + p - 1` of all `K` copies at threshold `T`, indexed by the copy
+and the qubit. -/
+def slotEmbAt (K T : ℕ) (hnp : n + p ≤ m) (hm : m ≤ W) :
+    Fin K × Fin p ↪ Fin (Amplify.width W K T) :=
+  (Function.Embedding.prodMap (Function.Embedding.refl _) (blockEmb n hnp)).trans
+    (Amplify.blocks W K T hm)
+
+@[simp] theorem slotEmbAt_apply_val (K T : ℕ) (hnp : n + p ≤ m) (hm : m ≤ W) (q : Fin K × Fin p) :
+    (slotEmbAt K T hnp hm q : ℕ) = q.2 + n + (q.1 + 1) * W := rfl
+
+/-- The witness qubits of all `K` copies at threshold `T`, indexed as the witness blocks are. -/
+def slotsEmbAt (K T : ℕ) (hnp : n + p ≤ m) (hm : m ≤ W) :
+    Fin (K * p) ↪ Fin (Amplify.width W K T) :=
+  finProdFinEquiv.symm.toEmbedding.trans (slotEmbAt K T hnp hm)
+
+/-- The witness qubit `i` of copy `j` for `K` copies at threshold `T`. -/
+theorem slotsEmbAt_finProdFinEquiv (K T : ℕ) (hnp : n + p ≤ m) (hm : m ≤ W) (q : Fin K × Fin p) :
+    slotsEmbAt K T hnp hm (finProdFinEquiv q) = slotEmbAt K T hnp hm q := by
+  simp [slotsEmbAt]
+
+/-- The first block lies in the register of width `Amplify.width W K T`. -/
+theorem lt_width_of_lt_at {K T c : ℕ} (h : c < W) : c < Amplify.width W K T :=
+  lt_of_lt_of_le h (Amplify.le_base.trans (Amplify.base_lt_width (w := W) (k := K) (t := T)).le)
+
+/-- The input and `K` witness blocks fit in the first block of `Amplify.width W K T`. -/
+theorem witBlock_le_at {K T : ℕ} (hW : n + K * p ≤ W) : n + K * p ≤ Amplify.width W K T :=
+  hW.trans (Amplify.le_base.trans (Amplify.base_lt_width (w := W) (k := K) (t := T)).le)
+
+/-- First half of witness routing: `moveInCodes` copies the `K` witness blocks `[n, n + K * p)` into
+the `K` copy witness slots `[n + (j + 1) * W, n + p + (j + 1) * W)` when wires `≥ W` are zero. -/
+theorem readBit_classicalRun_moveInCodes_at {K T : ℕ} (hnp : n + p ≤ m) (hm : m ≤ W)
+    (hW : n + K * p ≤ W) (X : Fin (Amplify.width W K T) → Bool)
+    (hX : ∀ c, W ≤ c → readBit X c = false) (Z : Fin (K * p) → Bool)
+    {j i : ℕ} (hj : j < K) (hi : i < p) :
+    readBit (classicalRun (moveInCodes n p W K) (glue (blockEmb n (witBlock_le_at hW)) Z X))
+      (i + n + (j + 1) * W) = Z (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)) := by
+  have hslotN {j' i' : ℕ} (hj' : j' < K) (hi' : i' < p) :
+      i' + n + (j' + 1) * W < Amplify.width W K T := by
+    have := Amplify.block_le_width (w := W) (k := K) (t := T) hj'
+    omega
+  have hwitW {j' i' : ℕ} (hj' : j' < K) (hi' : i' < p) : i' + p * j' + n < n + K * p := by
+    have := add_mul_lt (k := K) hj' hi'
+    omega
+  have hinRead : ∀ g ∈ moveInCodes n p W K, ∀ g' ∈ moveInCodes n p W K,
+      g.target ∉ g'.controls := fun g hg g' hg' => by
+    obtain ⟨j₁, hj₁, i₁, hi₁, rfl⟩ := mem_moveInCodes.mp hg
+    obtain ⟨j₂, hj₂, i₂, hi₂, rfl⟩ := mem_moveInCodes.mp hg'
+    have := hwitW hj₂ hi₂
+    have := le_add_mul (W := W) (i := i₁ + n) (j := j₁)
+    simp only [List.mem_cons, List.not_mem_nil, or_false]
+    omega
+  have hg : (⟨false, i + n + (j + 1) * W, [i + p * j + n]⟩ : GateCode) ∈ moveInCodes n p W K :=
+    mem_moveInCodes.mpr ⟨j, hj, i, hi, rfl⟩
+  have hrun := readBit_classicalRun_of_mem (fun g hg => by
+      obtain ⟨j', hj', i', hi', rfl⟩ := mem_moveInCodes.mp hg
+      exact hslotN hj' hi')
+    (nodup_moveInCodes (by omega)) hinRead (glue (blockEmb n (witBlock_le_at hW)) Z X) hg
+  simp only [List.all_cons, List.all_nil, Bool.and_true] at hrun
+  have hGwit : readBit (glue (blockEmb n (witBlock_le_at hW)) Z X) (i + p * j + n) =
+      Z (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)) := by
+    have := hwitW hj hi
+    rw [readBit_of_lt _ (lt_width_of_lt_at (by omega))]
+    exact glue_apply_emb _ Z X (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩))
+  have hle := le_add_mul (W := W) (i := i + n) (j := j)
+  have hGoff : readBit (glue (blockEmb n (witBlock_le_at hW)) Z X) (i + n + (j + 1) * W) =
+      readBit X (i + n + (j + 1) * W) :=
+    readBit_glue_of_forall_ne _ Z X fun q h => by
+      simp only [blockEmb_apply_val] at h
+      have := q.isLt
+      omega
+  rw [hrun, hGwit, hGoff, hX _ (by omega), Bool.false_xor]
+
+/-- **Moving `K` witness blocks into `K` copies**: `moveInCodes` followed by `moveOutCodes` routes
+the witness blocks `[n, n + K * p)` into the `K` copy witness slots whenever the witness block and
+the region `≥ W` of `X` are zero. -/
+theorem classicalRun_moveCodes_at {K T : ℕ} (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + K * p ≤ W)
+    (X : Fin (Amplify.width W K T) → Bool)
+    (hX : ∀ c, (n ≤ c ∧ c < n + K * p) ∨ W ≤ c → readBit X c = false) (Z : Fin (K * p) → Bool) :
+    classicalRun (moveInCodes n p W K ++ moveOutCodes n p W K)
+        (glue (blockEmb n (witBlock_le_at hW)) Z X) = glue (slotsEmbAt K T hnp hm) Z X := by
+  have hwitW {j i : ℕ} (hj : j < K) (hi : i < p) : i + p * j + n < n + K * p := by
+    have := add_mul_lt (k := K) hj hi
+    omega
+  have hGoff {c : ℕ} (hc : ∀ q : Fin (K * p), (q : ℕ) + n ≠ c) :
+      readBit (glue (blockEmb n (witBlock_le_at hW)) Z X) c = readBit X c :=
+    readBit_glue_of_forall_ne _ Z X hc
+  have hSoff {c : ℕ} (hc : ∀ q : Fin K × Fin p, (q.2 : ℕ) + n + (q.1 + 1) * W ≠ c) :
+      readBit (glue (slotsEmbAt K T hnp hm) Z X) c = readBit X c := by
+    refine readBit_glue_of_forall_ne _ Z X fun q h => ?_
+    obtain ⟨q', rfl⟩ := finProdFinEquiv.surjective q
+    rw [slotsEmbAt_finProdFinEquiv, slotEmbAt_apply_val] at h
+    exact hc q' h
+  have houtRead : ∀ g ∈ moveOutCodes n p W K, ∀ g' ∈ moveOutCodes n p W K,
+      g.target ∉ g'.controls := fun g hg g' hg' => by
+    obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveOutCodes.mp hg
+    obtain ⟨j', hj', i', hi', rfl⟩ := mem_moveOutCodes.mp hg'
+    have := hwitW hj hi
+    have := le_add_mul (W := W) (i := i' + n) (j := j')
+    simp only [List.mem_cons, List.not_mem_nil, or_false]
+    omega
+  have hIn' {c : ℕ} (hc : ∀ j < K, ∀ i < p, i + n + (j + 1) * W ≠ c)
+      (Y : Fin (Amplify.width W K T) → Bool) :
+      readBit (classicalRun (moveInCodes n p W K) Y) c = readBit Y c :=
+    readBit_classicalRun_of_forall_ne (fun g hg => by
+      obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveInCodes.mp hg
+      exact hc j hj i hi) Y
+  have hOut' {c : ℕ} (hc : ∀ j < K, ∀ i < p, i + p * j + n ≠ c)
+      (Y : Fin (Amplify.width W K T) → Bool) :
+      readBit (classicalRun (moveOutCodes n p W K) Y) c = readBit Y c :=
+    readBit_classicalRun_of_forall_ne (fun g hg => by
+      obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveOutCodes.mp hg
+      exact hc j hj i hi) Y
+  have hXhi : ∀ c, W ≤ c → readBit X c = false := fun c hc => hX c (Or.inr hc)
+  refine funext_readBit fun c => ?_
+  rw [classicalRun_append]
+  by_cases hA : ∃ j < K, ∃ i < p, i + n + (j + 1) * W = c
+  · obtain ⟨j, hj, i, hi, rfl⟩ := hA
+    rw [hOut' (fun j' hj' i' hi' h => by
+        have := hwitW hj' hi'
+        have := le_add_mul (W := W) (i := i + n) (j := j)
+        omega), readBit_classicalRun_moveInCodes_at hnp hm hW X hXhi Z hj hi]
+    have hlt : i + n + (j + 1) * W < Amplify.width W K T := by
+      have := Amplify.block_le_width (w := W) (k := K) (t := T) hj
+      omega
+    rw [readBit_of_lt _ hlt]
+    have hemb : (⟨i + n + (j + 1) * W, hlt⟩ : Fin (Amplify.width W K T)) =
+        slotsEmbAt K T hnp hm (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)) := by
+      rw [slotsEmbAt_finProdFinEquiv]
+      rfl
+    rw [hemb, glue_apply_emb]
+  by_cases hB : ∃ j < K, ∃ i < p, i + p * j + n = c
+  · obtain ⟨j, hj, i, hi, rfl⟩ := hB
+    have hg : (⟨false, i + p * j + n, [i + n + (j + 1) * W]⟩ : GateCode) ∈ moveOutCodes n p W K :=
+      mem_moveOutCodes.mpr ⟨j, hj, i, hi, rfl⟩
+    have hrun := readBit_classicalRun_of_mem (fun g hg => by
+        obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveOutCodes.mp hg
+        dsimp only
+        have := hwitW hj hi
+        exact lt_width_of_lt_at (K := K) (T := T) (by omega))
+      nodup_moveOutCodes houtRead
+      (classicalRun (moveInCodes n p W K) (glue (blockEmb n (witBlock_le_at hW)) Z X)) hg
+    simp only [List.all_cons, List.all_nil, Bool.and_true] at hrun
+    have hw := hwitW hj hi
+    have hGwit : readBit (glue (blockEmb n (witBlock_le_at hW)) Z X) (i + p * j + n) =
+        Z (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)) := by
+      rw [readBit_of_lt _ (lt_width_of_lt_at (by omega))]
+      exact glue_apply_emb _ Z X (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩))
+    rw [hrun, readBit_classicalRun_moveInCodes_at hnp hm hW X hXhi Z hj hi,
+      hIn' (fun j' hj' i' hi' h => by
+        have := le_add_mul (W := W) (i := i' + n) (j := j')
+        omega),
+      hGwit, Bool.xor_self,
+      hSoff fun q h => by
+        have := le_add_mul (W := W) (i := (q.2 : ℕ) + n) (j := q.1)
+        omega,
+      hX _ (Or.inl ⟨by omega, hw⟩)]
+  push Not at hA hB
+  rw [hOut' hB, hIn' hA, hGoff fun q h => ?_, hSoff fun q h => hA q.1 q.1.isLt q.2 q.2.isLt h]
+  obtain ⟨⟨j, i⟩, rfl⟩ := finProdFinEquiv.surjective q
+  exact hB j j.isLt i i.isLt h
+
+/-- Moving `K` witness blocks at threshold `T` is classical. -/
+theorem isClassical_moveCodes_at {K T : ℕ} (hW : n + K * p ≤ W) :
+    IsClassical (Amplify.width W K T) (moveInCodes n p W K ++ moveOutCodes n p W K) := by
+  refine IsClassical.append.mpr ⟨fun g hg => ?_, fun g hg => ?_⟩
+  on_goal 1 => obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveInCodes.mp hg
+  on_goal 2 => obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveOutCodes.mp hg
+  all_goals
+    have := add_mul_lt (k := K) hj hi
+    have := Amplify.block_le_width (w := W) (k := K) (t := T) hj
+    have := le_add_mul (W := W) (i := i + n) (j := j)
+    have := lt_width_of_lt_at (K := K) (T := T) (show i + p * j + n < W by omega)
+    refine ⟨rfl, by simp, ?_, ?_⟩
+    · simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, List.nodup_nil,
+        not_false_eq_true, and_true]
+      omega
+    · simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+      omega
+
+/-- Restricting the `K`-copy routed witness state to copy `j` puts the `j`-th witness block on
+copy `j`'s witness qubits. -/
+theorem glue_slotsEmbAt_comp_block {K T : ℕ} (hnp : n + p ≤ m) (hm : m ≤ W)
+    (Z : Fin (K * p) → Bool) (X : Fin (Amplify.width W K T) → Bool) (j : Fin K) :
+    glue (slotsEmbAt K T hnp hm) Z X ∘ Amplify.block hm j =
+      glue (blockEmb n hnp) (fun i => Z (finProdFinEquiv (j, i))) (X ∘ Amplify.block hm j) := by
+  funext i
+  by_cases hi : ∃ i', blockEmb n hnp i' = i
+  · obtain ⟨i', rfl⟩ := hi
+    have hemb : Amplify.block (t := T) hm j (blockEmb n hnp i') =
+        slotsEmbAt K T hnp hm (finProdFinEquiv (j, i')) := by
+      rw [slotsEmbAt_finProdFinEquiv]; rfl
+    rw [Function.comp_apply, hemb, glue_apply_emb, glue_apply_emb]
+  · push Not at hi
+    rw [Function.comp_apply, glue_of_not _ _ _ fun q h => ?_, glue_of_not _ _ _ hi]
+    · rfl
+    obtain ⟨⟨j', i'⟩, rfl⟩ := finProdFinEquiv.surjective q
+    rw [slotsEmbAt_finProdFinEquiv] at h
+    have h' : (i' : ℕ) + n + (j' + 1) * W = i + (j + 1) * W := congrArg Fin.val h
+    have := Nat.eq_of_add_mul_eq (lt_of_lt_of_le (show (i' : ℕ) + n < m by omega) hm)
+      (lt_of_lt_of_le i.isLt hm) h'
+    exact hi i' (Fin.ext (by simp; omega))
+
 /-- The witness qubits `n, …, n + p - 1` of all copies, indexed by the copy and the qubit. -/
 def slotEmb (hnp : n + p ≤ m) (hm : m ≤ W) :
     Fin (2 * R) × Fin p ↪ Fin (Amplify.width W (2 * R) R) :=
-  (Function.Embedding.prodMap (Function.Embedding.refl _) (blockEmb n hnp)).trans
-    (Amplify.blocks W (2 * R) R hm)
+  slotEmbAt (2 * R) R hnp hm
 
 @[simp] theorem slotEmb_apply_val (hnp : n + p ≤ m) (hm : m ≤ W) (q : Fin (2 * R) × Fin p) :
     (slotEmb hnp hm q : ℕ) = q.2 + n + (q.1 + 1) * W := rfl
 
 /-- The witness qubits of all copies, indexed as the witness blocks are. -/
 def slotsEmb (hnp : n + p ≤ m) (hm : m ≤ W) : Fin (2 * R * p) ↪ Fin (Amplify.width W (2 * R) R) :=
-  finProdFinEquiv.symm.toEmbedding.trans (slotEmb hnp hm)
+  slotsEmbAt (2 * R) R hnp hm
 
 /-- The witness qubit `i` of copy `j`. -/
 theorem slotsEmb_finProdFinEquiv (hnp : n + p ≤ m) (hm : m ≤ W) (q : Fin (2 * R) × Fin p) :
-    slotsEmb hnp hm (finProdFinEquiv q) = slotEmb hnp hm q := by
-  simp [slotsEmb]
+    slotsEmb hnp hm (finProdFinEquiv q) = slotEmb hnp hm q :=
+  slotsEmbAt_finProdFinEquiv (2 * R) R hnp hm q
 
 /-- The first block lies in the register. -/
 theorem lt_width_of_lt {c : ℕ} (h : c < W) : c < Amplify.width W (2 * R) R :=
-  lt_of_lt_of_le h
-    (Amplify.le_base.trans (Amplify.base_lt_width (w := W) (k := 2 * R) (t := R)).le)
+  lt_width_of_lt_at (K := 2 * R) (T := R) h
 
 /-- The input and the witness blocks fit in the first block of the register. -/
 theorem witBlock_le (hW : n + 2 * R * p ≤ W) : n + 2 * R * p ≤ Amplify.width W (2 * R) R :=
-  hW.trans (Amplify.le_base.trans (Amplify.base_lt_width (w := W) (k := 2 * R) (t := R)).le)
+  witBlock_le_at (K := 2 * R) (T := R) hW
 
 /-- **Moving the witness blocks into the copies**: the CNOT gates of `moveInCodes` and then
 `moveOutCodes` move the bits on the witness blocks `n, …, n + 2 R p - 1` into the witness qubits
@@ -193,128 +393,15 @@ theorem classicalRun_moveCodes (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + 2 * 
     (X : Fin (Amplify.width W (2 * R) R) → Bool) (hX : ∀ c, n ≤ c → readBit X c = false)
     (Z : Fin (2 * R * p) → Bool) :
     classicalRun (moveInCodes n p W (2 * R) ++ moveOutCodes n p W (2 * R))
-        (glue (blockEmb n (witBlock_le hW)) Z X) = glue (slotsEmb hnp hm) Z X := by
-  have hslotN {j i : ℕ} (hj : j < 2 * R) (hi : i < p) :
-      i + n + (j + 1) * W < Amplify.width W (2 * R) R := by
-    have := Amplify.block_le_width (w := W) (k := 2 * R) (t := R) hj
-    omega
-  have hwitW {j i : ℕ} (hj : j < 2 * R) (hi : i < p) : i + p * j + n < W := by
-    have := add_mul_lt (k := 2 * R) hj hi
-    omega
-  -- the bits of the glued strings
-  have hGwit {j i : ℕ} (hj : j < 2 * R) (hi : i < p) :
-      readBit (glue (blockEmb n (witBlock_le hW)) Z X) (i + p * j + n) =
-        Z (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)) := by
-    rw [readBit_of_lt _ (lt_width_of_lt (hwitW hj hi))]
-    exact glue_apply_emb _ Z X (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩))
-  have hGoff {c : ℕ} (hc : ∀ q : Fin (2 * R * p), (q : ℕ) + n ≠ c) :
-      readBit (glue (blockEmb n (witBlock_le hW)) Z X) c = readBit X c :=
-    readBit_glue_of_forall_ne _ Z X hc
-  have hSoff {c : ℕ} (hc : ∀ q : Fin (2 * R) × Fin p, (q.2 : ℕ) + n + (q.1 + 1) * W ≠ c) :
-      readBit (glue (slotsEmb hnp hm) Z X) c = readBit X c := by
-    refine readBit_glue_of_forall_ne _ Z X fun q h => ?_
-    obtain ⟨q', rfl⟩ := finProdFinEquiv.surjective q
-    rw [slotsEmb_finProdFinEquiv, slotEmb_apply_val] at h
-    exact hc q' h
-  -- the two lists of CNOT gates
-  have hinRead : ∀ g ∈ moveInCodes n p W (2 * R), ∀ g' ∈ moveInCodes n p W (2 * R),
-      g.target ∉ g'.controls := by
-    intro g hg g' hg'
-    obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveInCodes.mp hg
-    obtain ⟨j', hj', i', hi', rfl⟩ := mem_moveInCodes.mp hg'
-    have := hwitW hj' hi'
-    have := le_add_mul (W := W) (i := i + n) (j := j)
-    simp only [List.mem_cons, List.not_mem_nil, or_false]
-    omega
-  have houtRead : ∀ g ∈ moveOutCodes n p W (2 * R), ∀ g' ∈ moveOutCodes n p W (2 * R),
-      g.target ∉ g'.controls := by
-    intro g hg g' hg'
-    obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveOutCodes.mp hg
-    obtain ⟨j', hj', i', hi', rfl⟩ := mem_moveOutCodes.mp hg'
-    have := hwitW hj hi
-    have := le_add_mul (W := W) (i := i' + n) (j := j')
-    simp only [List.mem_cons, List.not_mem_nil, or_false]
-    omega
-  have hIn {j i : ℕ} (hj : j < 2 * R) (hi : i < p) :
-      readBit (classicalRun (moveInCodes n p W (2 * R)) (glue (blockEmb n (witBlock_le hW)) Z X))
-        (i + n + (j + 1) * W) = Z (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)) := by
-    have hg : (⟨false, i + n + (j + 1) * W, [i + p * j + n]⟩ : GateCode) ∈
-        moveInCodes n p W (2 * R) := mem_moveInCodes.mpr ⟨j, hj, i, hi, rfl⟩
-    have := readBit_classicalRun_of_mem (fun g hg => by
-        obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveInCodes.mp hg
-        exact hslotN hj hi) (nodup_moveInCodes (by omega)) hinRead
-        (glue (blockEmb n (witBlock_le hW)) Z X) hg
-    simp only [List.all_cons, List.all_nil, Bool.and_true] at this
-    have hle := le_add_mul (W := W) (i := i + n) (j := j)
-    rw [this, hGwit hj hi, hGoff fun q h => ?_, hX _ (by omega), Bool.false_xor]
-    have := q.isLt
-    omega
-  have hIn' {c : ℕ} (hc : ∀ j < 2 * R, ∀ i < p, i + n + (j + 1) * W ≠ c)
-      (Y : Fin (Amplify.width W (2 * R) R) → Bool) :
-      readBit (classicalRun (moveInCodes n p W (2 * R)) Y) c = readBit Y c :=
-    readBit_classicalRun_of_forall_ne (fun g hg => by
-      obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveInCodes.mp hg
-      exact hc j hj i hi) Y
-  have hOut' {c : ℕ} (hc : ∀ j < 2 * R, ∀ i < p, i + p * j + n ≠ c)
-      (Y : Fin (Amplify.width W (2 * R) R) → Bool) :
-      readBit (classicalRun (moveOutCodes n p W (2 * R)) Y) c = readBit Y c :=
-    readBit_classicalRun_of_forall_ne (fun g hg => by
-      obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveOutCodes.mp hg
-      exact hc j hj i hi) Y
-  refine funext_readBit fun c => ?_
-  rw [classicalRun_append]
-  by_cases hA : ∃ j < 2 * R, ∃ i < p, i + n + (j + 1) * W = c
-  · obtain ⟨j, hj, i, hi, rfl⟩ := hA
-    rw [hOut' (fun j' hj' i' hi' h => by
-        have := hwitW hj' hi'
-        have := le_add_mul (W := W) (i := i + n) (j := j)
-        omega), hIn hj hi]
-    have hlt := hslotN hj hi
-    rw [readBit_of_lt _ hlt]
-    have : (⟨i + n + (j + 1) * W, hlt⟩ : Fin (Amplify.width W (2 * R) R)) =
-        slotsEmb hnp hm (finProdFinEquiv (⟨j, hj⟩, ⟨i, hi⟩)) := by
-      rw [slotsEmb_finProdFinEquiv]
-      rfl
-    rw [this, glue_apply_emb]
-  by_cases hB : ∃ j < 2 * R, ∃ i < p, i + p * j + n = c
-  · obtain ⟨j, hj, i, hi, rfl⟩ := hB
-    have hg : (⟨false, i + p * j + n, [i + n + (j + 1) * W]⟩ : GateCode) ∈
-        moveOutCodes n p W (2 * R) := mem_moveOutCodes.mpr ⟨j, hj, i, hi, rfl⟩
-    have := readBit_classicalRun_of_mem (fun g hg => by
-        obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveOutCodes.mp hg
-        exact lt_width_of_lt (R := R) (hwitW hj hi)) nodup_moveOutCodes houtRead
-        (classicalRun (moveInCodes n p W (2 * R)) (glue (blockEmb n (witBlock_le hW)) Z X)) hg
-    simp only [List.all_cons, List.all_nil, Bool.and_true] at this
-    have hw := hwitW hj hi
-    rw [this, hIn hj hi, hIn' (fun j' hj' i' hi' h => by
-        have := le_add_mul (W := W) (i := i' + n) (j := j')
-        omega), hGwit hj hi, Bool.xor_self, hSoff fun q h => ?_, hX _ (by omega)]
-    have := le_add_mul (W := W) (i := (q.2 : ℕ) + n) (j := q.1)
-    omega
-  push Not at hA hB
-  rw [hOut' hB, hIn' hA, hGoff fun q h => ?_, hSoff fun q h => hA q.1 q.1.isLt q.2 q.2.isLt h]
-  obtain ⟨⟨j, i⟩, rfl⟩ := finProdFinEquiv.surjective q
-  exact hB j j.isLt i i.isLt h
+        (glue (blockEmb n (witBlock_le hW)) Z X) = glue (slotsEmb hnp hm) Z X :=
+  classicalRun_moveCodes_at hnp hm hW X
+    (fun c hc => hX c (by rcases hc with ⟨h1, _⟩ | h2 <;> omega)) Z
 
 /-- Moving the witness blocks is classical. -/
 theorem isClassical_moveCodes (hW : n + 2 * R * p ≤ W) :
     IsClassical (Amplify.width W (2 * R) R)
-      (moveInCodes n p W (2 * R) ++ moveOutCodes n p W (2 * R)) := by
-  refine IsClassical.append.mpr ⟨fun g hg => ?_, fun g hg => ?_⟩
-  on_goal 1 => obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveInCodes.mp hg
-  on_goal 2 => obtain ⟨j, hj, i, hi, rfl⟩ := mem_moveOutCodes.mp hg
-  -- both are CNOTs between qubits `i + p j + n` and `i + n + (j + 1) W`, in either direction
-  all_goals
-    have := add_mul_lt (k := 2 * R) hj hi
-    have := Amplify.block_le_width (w := W) (k := 2 * R) (t := R) hj
-    have := le_add_mul (W := W) (i := i + n) (j := j)
-    have := lt_width_of_lt (R := R) (show i + p * j + n < W by omega)
-    refine ⟨rfl, by simp, ?_, ?_⟩
-    · simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, List.nodup_nil,
-        not_false_eq_true, and_true]
-      omega
-    · simp only [List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
-      omega
+      (moveInCodes n p W (2 * R) ++ moveOutCodes n p W (2 * R)) :=
+  isClassical_moveCodes_at hW
 
 /-- **The classical preparation**: moving the witness blocks into the copies and copying the input
 into them. -/
@@ -356,24 +443,8 @@ theorem eval_prep (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + 2 * R * p ≤ W)
 theorem glue_slotsEmb_comp_block (hnp : n + p ≤ m) (hm : m ≤ W) (Z : Fin (2 * R * p) → Bool)
     (X : Fin (Amplify.width W (2 * R) R) → Bool) (j : Fin (2 * R)) :
     glue (slotsEmb hnp hm) Z X ∘ Amplify.block hm j =
-      glue (blockEmb n hnp) (fun i => Z (finProdFinEquiv (j, i))) (X ∘ Amplify.block hm j) := by
-  funext i
-  by_cases hi : ∃ i', blockEmb n hnp i' = i
-  · obtain ⟨i', rfl⟩ := hi
-    have : Amplify.block (t := R) hm j (blockEmb n hnp i') =
-        slotsEmb hnp hm (finProdFinEquiv (j, i')) := by
-      rw [slotsEmb_finProdFinEquiv]
-      rfl
-    rw [Function.comp_apply, this, glue_apply_emb, glue_apply_emb]
-  · push Not at hi
-    rw [Function.comp_apply, glue_of_not _ _ _ fun q h => ?_, glue_of_not _ _ _ hi]
-    · rfl
-    obtain ⟨⟨j', i'⟩, rfl⟩ := finProdFinEquiv.surjective q
-    rw [slotsEmb_finProdFinEquiv] at h
-    have h' : (i' : ℕ) + n + (j' + 1) * W = i + (j + 1) * W := congrArg Fin.val h
-    have := Nat.eq_of_add_mul_eq (lt_of_lt_of_le (show (i' : ℕ) + n < m by omega) hm)
-      (lt_of_lt_of_le i.isLt hm) h'
-    exact hi i' (Fin.ext (by simp; omega))
+      glue (blockEmb n hnp) (fun i => Z (finProdFinEquiv (j, i))) (X ∘ Amplify.block hm j) :=
+  glue_slotsEmbAt_comp_block hnp hm Z X j
 
 /-- The amplitudes of one run of the original verifier circuit `gs` on the input `x`: outcome `u` on
 the basis witness `w`. -/
