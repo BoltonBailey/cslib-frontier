@@ -13086,6 +13086,7 @@ public import CslibFrontier.Computability.PolyTime.Graph.OrthogonalRotation
 public import CslibFrontier.Computability.Communication.InformationDisjointness
 public import CslibFrontier.Crypto.Computational.Lattice.MinimaFiltration
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.TruncatedEntry
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryBlockDegrees
 public import CslibFrontier.Crypto.Protocols.Threshold.DKG.GJKR
 public import CslibFrontier.Computability.PolyTime.CNF.BranchedSparseCNFCounter
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.IterateWhile

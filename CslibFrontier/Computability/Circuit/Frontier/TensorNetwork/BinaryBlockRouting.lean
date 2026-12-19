@@ -52,6 +52,11 @@ theorem divisor_append (a b : List ℕ) : divisor (a ++ b) = divisor a * divisor
   | nil => simp [divisor]
   | cons j a ih => simp [divisor, ih, Nat.mul_assoc]
 
+/-- Every degree list has a positive position divisor. -/
+theorem divisor_pos : ∀ js : List ℕ, 0 < divisor js
+  | [] => Nat.zero_lt_one
+  | _ :: js => Nat.mul_pos (by positivity) (divisor_pos js)
+
 /-- Every layout history yields the same exact final position count. -/
 theorem block_positions (n port suffix : ℕ) (js : List ℕ) :
     n * 2 ^ laneBits port suffix js =
