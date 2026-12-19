@@ -30,17 +30,35 @@ variable {w r : ℕ}
   | .alu .width d _ => some (.op .width (register d) 0 0)
   | .load .. | .store .. => none
 
-private theorem set_registers (x : Data r) (s : Cslib.PointerMachine.State (model w) (layout r))
-    (same : ∀ j, s.data (register j) = x.regs j) (d : Fin r) (v : ℕ) :
-    (∀ j, (s.setData (register d) v).data (register j) = (x.set d v).regs j) ∧
-    (∀ j, j.val < 4 → (s.setData (register d) v).data j = s.data j) := by
-  refine ⟨fun j => ?_, fun j hj => ?_⟩
-  · by_cases eq : j = d
-    · subst j
-      simp [Cslib.PointerMachine.State.setData, Data.set]
-    · simp [Cslib.PointerMachine.State.setData, Data.set, eq, register_injective.ne eq, same]
-  · have ne : j ≠ register d := ne_of_lt (show j < register d from hj.trans_le (register_ge_four d))
-    simp [Cslib.PointerMachine.State.setData, ne]
+/-- Every lowered scalar operation writes some value into one source register and leaves
+memory unchanged. -/
+theorem scalar_effect_eq_setData {o : Op .standard r}
+    {i : Cslib.PointerMachine.Instr (model w) (layout r)} {x y : Data r}
+    {s : Cslib.PointerMachine.State (model w) (layout r)}
+    (same : ∀ j, s.data (register j) = x.regs j)
+    (lowered : scalar o = some i) (evaluated : o.eval w x = some y) :
+    ∃ d v, i.effect s = s.setData (register d) v ∧ y = x.set d v := by
+  cases o with
+  | const d n =>
+    cases Option.some.inj lowered
+    obtain ⟨_, rfl⟩ := Data.put_eq_some.mp evaluated
+    exact ⟨d, n, rfl, rfl⟩
+  | copy d src =>
+    cases Option.some.inj lowered
+    cases Option.some.inj evaluated
+    exact ⟨d, x.regs src, by simp [Cslib.PointerMachine.Instr.effect, same], rfl⟩
+  | alu f d args =>
+    cases f with
+    | bin f =>
+      change Fin 2 → Fin r at args
+      cases Option.some.inj lowered
+      obtain ⟨_, rfl⟩ := Data.put_eq_some.mp (evaluated : x.put w d _ = some y)
+      exact ⟨d, _, by simp [Cslib.PointerMachine.Instr.effect, model, same], rfl⟩
+    | width =>
+      cases Option.some.inj lowered
+      obtain ⟨_, rfl⟩ := Data.put_eq_some.mp (evaluated : x.put w d w = some y)
+      exact ⟨d, w, rfl, rfl⟩
+  | load _ _ | store _ _ => cases lowered
 
 /-- Successful scalar source evaluation has the same register effect after lowering.
 All four dictionary scratch scalars and the entire pointer heap are preserved. -/
@@ -51,34 +69,10 @@ theorem scalar_correct (o : Op .standard r) (i : Cslib.PointerMachine.Instr (mod
     (∀ j, (i.effect s).data (register j) = y.regs j) ∧
     (∀ j, j.val < 4 → (i.effect s).data j = s.data j) ∧
     (i.effect s).heap = s.heap ∧ (i.effect s).ptr = s.ptr := by
-  have step (d : Fin r) (v : ℕ) (hi : i.effect s = s.setData (register d) v)
-      (hy : y = x.set d v) :
-      (∀ j, (i.effect s).data (register j) = y.regs j) ∧
-      (∀ j, j.val < 4 → (i.effect s).data j = s.data j) ∧
-      (i.effect s).heap = s.heap ∧ (i.effect s).ptr = s.ptr := by
-    rw [hi, hy]
-    exact ⟨(set_registers x s same d v).1, (set_registers x s same d v).2, rfl, rfl⟩
-  cases o with
-  | const d n =>
-    cases Option.some.inj lowered
-    obtain ⟨_, rfl⟩ := Data.put_eq_some.mp evaluated
-    exact step d n rfl rfl
-  | copy d src =>
-    cases Option.some.inj lowered
-    cases Option.some.inj evaluated
-    exact step d (x.regs src) (by simp [Cslib.PointerMachine.Instr.effect, same]) rfl
-  | alu f d args =>
-    cases f with
-    | bin f =>
-      change Fin 2 → Fin r at args
-      cases Option.some.inj lowered
-      obtain ⟨_, rfl⟩ := Data.put_eq_some.mp (evaluated : x.put w d _ = some y)
-      exact step d _ (by simp [Cslib.PointerMachine.Instr.effect, model, same]) rfl
-    | width =>
-      cases Option.some.inj lowered
-      obtain ⟨_, rfl⟩ := Data.put_eq_some.mp (evaluated : x.put w d w = some y)
-      exact step d w rfl rfl
-  | load d a => cases lowered
-  | store a src => cases lowered
+  obtain ⟨d, v, hi, rfl⟩ := scalar_effect_eq_setData same lowered evaluated
+  rw [hi]
+  refine ⟨fun j => ?_, fun j hj => by grind, rfl, rfl⟩
+  simp only [Data.set_regs, Function.update_apply]
+  grind
 
 end Cslib.WordRAM.PointerMachine

@@ -41,6 +41,8 @@ structure Represents {w r : ℕ} (x : Data r)
   /-- Pointer register one holds the dictionary root. -/
   root : s.ptr 1 = SearchTree.PointerMachine.root tree
 
+scoped grind_pattern Represents.registers => Represents x s tree avl, register i
+
 /-- Changing the program counter preserves the data representation. -/
 theorem Represents.with_pc {w r : ℕ} {x : Data r}
     {s : Cslib.PointerMachine.State (model w) (layout r)}

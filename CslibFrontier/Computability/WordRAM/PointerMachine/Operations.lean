@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.PointerMachine.Assemble
 public import CslibFrontier.Computability.PointerMachine.Blocks
 public import CslibFrontier.Computability.WordRAM.PointerMachine.Representation
 public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Structured.Dictionary
+import CslibFrontier.Tactic.FinsetCard
 
 /-! # Concrete word-RAM operation routines
 
@@ -38,27 +39,22 @@ variable {w r : ℕ}
         (.constant 0) .maxSucc .lt .heavy .le).program
   | _ => [(scalar o).getD .halt, .halt]
 
-private theorem operation_scalar (o : Op .standard r)
-    (i : Cslib.PointerMachine.Instr (model w) (layout r)) (h : scalar o = some i) :
-    operation o = [i, .halt] := by
-  cases o <;> simp_all [operation, scalar]
-
 private theorem scalar_run (o : Op .standard r)
     (i : Cslib.PointerMachine.Instr (model w) (layout r))
     (lowered : scalar o = some i) (s : Cslib.PointerMachine.State (model w) (layout r))
     (pc : s.pc = 0) :
     Cslib.PointerMachine.Executes (operation o) s { i.effect s with pc := 1 } 2 := by
-  rw [operation_scalar o i lowered]
-  refine ⟨1, .single ?_, rfl, rfl⟩
-  cases o with
-  | load d a => cases lowered
-  | store a src => cases lowered
-  | const d n | copy d n =>
-    cases Option.some.inj lowered
-    simp [Cslib.PointerMachine.step, pc, Cslib.PointerMachine.Instr.next]
-  | alu f d args =>
-    cases f <;> cases Option.some.inj lowered <;>
-      simp [Cslib.PointerMachine.step, pc, Cslib.PointerMachine.Instr.next]
+  obtain ⟨hop, hne, hnext⟩ : operation o = [i, .halt] ∧ i ≠ .halt ∧ i.next s = 1 := by
+    cases o with
+    | const _ _ | copy _ _ =>
+      cases Option.some.inj lowered
+      simp [operation, scalar, Cslib.PointerMachine.Instr.next, pc]
+    | alu f _ _ =>
+      cases f <;> cases Option.some.inj lowered <;>
+        simp [operation, scalar, Cslib.PointerMachine.Instr.next, pc]
+    | load _ _ | store _ _ => cases lowered
+  exact ⟨1, .single (Cslib.PointerMachine.step_eq_some_iff.mpr
+    ⟨i, by simp [hop, pc], hne, by simp [hnext]⟩), by simp [hop], rfl⟩
 
 private theorem scalar_rep (o : Op .standard r)
     (i : Cslib.PointerMachine.Instr (model w) (layout r)) (x y : Data r)
@@ -67,26 +63,18 @@ private theorem scalar_rep (o : Op .standard r)
     (rep : Represents x s tree avl) (lowered : scalar o = some i)
     (evaluated : o.eval w x = some y) :
     Represents y { i.effect s with pc := 1 } tree avl := by
-  have h := scalar_correct o i x y s rep.registers lowered evaluated
-  have mem : y.mem = x.mem := by
-    cases o with
-    | const d n => obtain ⟨_, rfl⟩ := Data.put_eq_some.mp evaluated; rfl
-    | copy d src => cases Option.some.inj evaluated; rfl
-    | alu f d args =>
-      obtain ⟨v, _, _, rfl⟩ := Op.eval_alu_eq_some.mp evaluated
-      rfl
-    | load d a => cases lowered
-    | store a src => cases lowered
-  exact ⟨h.1, h.2.2.1 ▸ rep.heap, rep.matched, rep.valid, rep.distinct,
-    mem ▸ rep.memory, congrFun h.2.2.2 1 |>.trans rep.root⟩
+  obtain ⟨d, v, hi, rfl⟩ := scalar_effect_eq_setData rep.registers lowered evaluated
+  rw [hi]
+  refine ⟨fun j => ?_, rep.heap, rep.matched, rep.valid, rep.distinct, rep.memory, rep.root⟩
+  simp only [Data.set_regs, Function.update_apply]
+  grind
 
 private theorem move_run (s : Cslib.PointerMachine.State (model w) (layout r))
     (d a : Fin (layout r).dataRegs) (pc : s.pc = 0) :
     Cslib.PointerMachine.Executes [.moveData d a, .halt] s
-      { s.setData d (s.data a) with pc := 1 } 2 := by
-  refine ⟨1, .single ?_, rfl, rfl⟩
-  simp [Cslib.PointerMachine.step, pc, Cslib.PointerMachine.Instr.effect,
-    Cslib.PointerMachine.Instr.next]
+      { s.setData d (s.data a) with pc := 1 } 2 :=
+  ⟨1, .single (by simp [Cslib.PointerMachine.step, pc, Cslib.PointerMachine.Instr.effect,
+    Cslib.PointerMachine.Instr.next]), rfl, rfl⟩
 
 private theorem load_rep (d a : Fin r) (x : Data r)
     (s : Cslib.PointerMachine.State (model w) (layout r))
@@ -106,16 +94,10 @@ private theorem load_rep (d a : Fin r) (x : Data r)
       (register d) 3 rfl)),
     by omega, ⟨fun j => ?_, heap ▸ rep.heap, rep.matched, rep.valid, rep.distinct, rep.memory,
       root.trans rep.root⟩,
-    by simpa only [heap, start, Cslib.PointerMachine.State.setData] using Nat.le_succ s.heap.length⟩
-  by_cases eq : j = d
-  · subst j
-    simpa [start, Cslib.PointerMachine.State.setData, Data.set, rep.registers] using result
-  · simp only [Cslib.PointerMachine.State.setData,
-      Function.update_of_ne (fun h => eq (register_injective h)), Data.set,
-      Function.update_of_ne eq]
-    simpa [start, Cslib.PointerMachine.State.setData,
-      show register j ≠ 0 from register_ne_scratch j 0 (by decide), rep.registers] using
-      frame _ (register_ne_scratch j 1 (by decide)) (register_ne_scratch j 3 (by decide))
+    by simpa only [heap, start, Cslib.PointerMachine.State.heap_setData] using
+      Nat.le_succ s.heap.length⟩
+  simp only [Data.set_regs, Function.update_apply]
+  grind
 
 private theorem prepare_store (s : Cslib.PointerMachine.State (model w) (layout r))
     (a src : Fin r) (pc : s.pc = 0) :
@@ -123,13 +105,12 @@ private theorem prepare_store (s : Cslib.PointerMachine.State (model w) (layout 
       [.moveData 0 (register a), .moveData 3 (register src), .halt] s
       { (s.setData 0 (s.data (register a))).setData 3 (s.data (register src)) with pc := 2 }
       3 := by
-  have ne : register src ≠ 0 := register_ne_scratch src 0 (by decide)
   let t := { s.setData 0 (s.data (register a)) with pc := 1 }
   refine ⟨2, .head s t _ _ ?_ (.single ?_), rfl, rfl⟩
   · simp [Cslib.PointerMachine.step, pc, Cslib.PointerMachine.Instr.effect,
       Cslib.PointerMachine.Instr.next, t]
   · simp [Cslib.PointerMachine.step, Cslib.PointerMachine.Instr.effect,
-      Cslib.PointerMachine.Instr.next, Cslib.PointerMachine.State.setData, t, ne]
+      Cslib.PointerMachine.Instr.next, t, show register src ≠ 0 by grind]
 
 private theorem store_rep (a src : Fin r) (x : Data r)
     (s : Cslib.PointerMachine.State (model w) (layout r))
@@ -141,16 +122,8 @@ private theorem store_rep (a src : Fin r) (x : Data r)
       t.heap.length ≤ s.heap.length + 1 := by
   let start := { (s.setData 0 (s.data (register a))).setData 3 (s.data (register src))
     with pc := 0 }
-  have h03 : (0 : Fin (layout r).dataRegs) ≠ 3 := by
-    intro h
-    have eq := congrArg Fin.val h
-    change 0 % (r + 2 + 2) = 3 % (r + 2 + 2) at eq
-    rw [Nat.mod_eq_of_lt (show 3 < r + 2 + 2 by omega)] at eq
-    simp at eq
-  have query : start.data 0 = x.regs a := by
-    simp [start, Cslib.PointerMachine.State.setData, rep.registers, h03]
-  have payload : start.data 3 = x.regs src := by
-    simp [start, Cslib.PointerMachine.State.setData, rep.registers]
+  have query : start.data 0 = x.regs a := by grind
+  have payload : start.data 3 = x.regs src := by grind
   obtain ⟨t, tree', exec, result⟩ :=
     AVLTree.PointerMachine.Dictionary.Structured.write_correct (M := model w)
       (.constant 0) .maxSucc .lt .heavy .le id
@@ -159,16 +132,11 @@ private theorem store_rep (a src : Fin r) (x : Data r)
       rep.memory rep.root
   obtain ⟨time, bound, run⟩ := exec.executes rfl
   refine ⟨_, tree', _, (prepare_store s a src pc).sequence run, by omega,
-    ⟨?_, result.rep, by simpa only [query] using result.matched,
+    ⟨fun j => by grind [Data.write_regs, result.data],
+      result.rep, by simpa only [query] using result.matched,
       AVLTree.valid_insert rep.valid _, result.distinct,
       by simpa only [query, payload, Data.write, id_eq] using result.stored, result.root⟩,
     result.space.2⟩
-  intro j
-  simpa [start, Cslib.PointerMachine.State.setData,
-    show register j ≠ 0 from register_ne_scratch j 0 (by decide),
-    show register j ≠ 3 from register_ne_scratch j 3 (by decide), rep.registers, Data.write]
-    using result.data _ (register_ne_scratch j 1 (by decide))
-      (register_ne_scratch j 2 (by decide))
 
 /-- Every successful source data operation has a concrete halting pointer-machine routine.
 A write adds at most one stored address; every routine costs at most a fixed linear function
@@ -185,9 +153,10 @@ theorem operation_correct (o : Op .standard r) (x y : Data r)
   have height := rep.valid.cachedHeight_le_two_mul_log
   cases hs : scalar (w := w) o with
   | some i =>
-    refine ⟨_, tree, avl, 2, scalar_run o i hs s pc,
-      scalar_rep o i x y s tree avl rep hs evaluated, le_rfl, by omega, by omega, ?_⟩
-    rw [(scalar_correct o i x y s rep.registers hs evaluated).2.2.1]; omega
+    obtain ⟨_, _, hi, _⟩ := scalar_effect_eq_setData rep.registers hs evaluated
+    exact ⟨_, tree, avl, 2, scalar_run o i hs s pc,
+      scalar_rep o i x y s tree avl rep hs evaluated, le_rfl, by omega, by omega,
+      by simp [hi]⟩
   | none =>
     cases o with
     | load d a =>
@@ -197,13 +166,9 @@ theorem operation_correct (o : Op .standard r) (x y : Data r)
     | store a src =>
       cases Option.some.inj evaluated
       obtain ⟨t, tree', time, run, bound, ht, space⟩ := store_rep a src x s tree avl rep pc
-      refine ⟨t, tree', _, time, run, ht, ?_, ?_, by omega, space⟩
-      · rw [AVLTree.elements_insert]
-        exact Finset.card_le_card (Finset.subset_insert _ _)
-      · rw [AVLTree.elements_insert]
-        exact Finset.card_insert_le _ _
-    | const d n => cases hs
-    | copy d src => cases hs
-    | alu f d args => cases f <;> cases hs
+      exact ⟨t, tree', _, time, run, ht, by finset_card [AVLTree.elements_insert],
+        by finset_card [AVLTree.elements_insert], by omega, space⟩
+    | const _ _ | copy _ _ => cases hs
+    | alu f _ _ => cases f <;> cases hs
 
 end Cslib.WordRAM.PointerMachine

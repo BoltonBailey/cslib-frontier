@@ -58,22 +58,13 @@ private theorem body_length (pc : ℕ) (i : Instr .standard r) :
     (body (w := w) (blockSize w r) pc i).length ≤ blockSize w r := by
   cases i with
   | op o =>
-    cases o with
-    | load d a | store d a =>
-      simp only [body, List.length_map, operation, Cslib.PointerMachine.sequence,
-        List.length_append, List.length_cons, List.length_nil, List.length_map]
-      unfold blockSize
-      omega
-    | const d n | copy d n => simp [body, operation, blockSize]
-    | alu f d args => simp [body, operation, blockSize]
-  | jump d | halt d | rand d s => simp [body, blockSize]
-  | branch c d => cases c <;> simp [body, blockSize]
+    cases o <;> simp [body, operation, Cslib.PointerMachine.sequence, blockSize] <;> omega
+  | branch c _ => cases c <;> simp [body, blockSize]
+  | _ => simp [body, blockSize]
 
 private theorem block_length (pc : ℕ) (i : Instr .standard r) :
     (block (w := w) pc i).length = blockSize w r := by
-  have := body_length (w := w) pc i
-  simp only [block, List.length_append, List.length_replicate]
-  omega
+  simpa [block] using Nat.add_sub_of_le (body_length (w := w) pc i)
 
 private theorem fetch {p : Program .standard r} {pc n : ℕ} {i : Instr .standard r}
     {j : Cslib.PointerMachine.Instr (model w) (layout r)} (get : p[pc]? = some i)
@@ -83,6 +74,12 @@ private theorem fetch {p : Program .standard r} {pc n : ℕ} {i : Instr .standar
     (fun pc i _ => block_length pc i) get
   simp only [Nat.zero_add, block]
   rwa [List.getElem?_append_left (List.getElem?_eq_some_iff.mp localGet).1]
+
+private theorem fetch_zero {p : Program .standard r} {pc : ℕ} {i : Instr .standard r}
+    {j : Cslib.PointerMachine.Instr (model w) (layout r)} (get : p[pc]? = some i)
+    (localGet : (body (blockSize w r) pc i)[0]? = some j) :
+    (compile w p)[blockSize w r * pc]? = some j := by
+  simpa only [Nat.add_zero] using fetch get localGet
 
 private theorem branch_run (p : Program .standard r) (pc dest : ℕ) (test : Test)
     (a b : Fin r) (s : Cslib.PointerMachine.State (model w) (layout r))
@@ -97,17 +94,15 @@ private theorem branch_run (p : Program .standard r) (pc dest : ℕ) (test : Tes
   cases h : (model w).evalTest test (s.data (register a)) (s.data (register b)) with
   | true =>
     simp only [model] at h
-    refine ⟨1, .single ?_, by omega⟩
-    simp [Cslib.PointerMachine.step, entry, first, Cslib.PointerMachine.Instr.effect,
-      Cslib.PointerMachine.Instr.next, h]
+    exact ⟨1, .single (by simp [Cslib.PointerMachine.step, entry, first,
+      Cslib.PointerMachine.Instr.effect, Cslib.PointerMachine.Instr.next, h]), by omega⟩
   | false =>
     simp only [model] at h
-    let t := { s with pc := blockSize w r * pc + 1 }
-    refine ⟨2, .head s t _ _ ?_ (.single ?_), by omega⟩
-    · simp [Cslib.PointerMachine.step, entry, first, Cslib.PointerMachine.Instr.effect,
-        Cslib.PointerMachine.Instr.next, h, t]
-    · simp [Cslib.PointerMachine.step, second, Cslib.PointerMachine.Instr.effect,
-        Cslib.PointerMachine.Instr.next, t]
+    exact ⟨2, .head s { s with pc := blockSize w r * pc + 1 } _ _
+      (by simp [Cslib.PointerMachine.step, entry, first, Cslib.PointerMachine.Instr.effect,
+        Cslib.PointerMachine.Instr.next, h])
+      (.single (by simp [Cslib.PointerMachine.step, second, Cslib.PointerMachine.Instr.effect,
+        Cslib.PointerMachine.Instr.next])), by omega⟩
 
 /-- Each successful source step is simulated by actual target instructions. The dictionary
 retains all stored addresses, grows by at most one record, and charges logarithmic access time. -/
@@ -129,47 +124,39 @@ theorem step_compile (p : Program .standard r) (x y : State r)
       cases evaluated : o.eval w x.data with
       | none => simp [WordRAM.Next, WordRAM.step, get, evaluated] at next
       | some data =>
-        have eq : y = ⟨x.pc + 1, data⟩ := by
+        obtain rfl : y = ⟨x.pc + 1, data⟩ := by
           simpa [WordRAM.Next, WordRAM.step, get, evaluated] using next.symm
-        subst y
         obtain ⟨t, tree', avl', time, run, rt, mono, card, bound, space⟩ :=
           operation_correct o x.data data { s with pc := 0 } tree avl (rep.with_pc 0) rfl evaluated
         have embedded := run.inCompiledBlock (block := block) (start := 0)
           (next := blockSize w r * (x.pc + 1))
           (suffix := List.replicate (blockSize w r - (operation o).length)
             (.goto (blockSize w r * x.pc)))
-          (fun pc i _ => block_length pc i) get
-          (by simp only [Nat.zero_add, block, body, List.length_map]; rfl)
-        refine ⟨{ t with pc := blockSize w r * (x.pc + 1) }, tree', avl', time,
-          ?_, rt.with_pc _, rfl, mono, card, bound, space⟩
-        simpa only [compile, Nat.add_zero, ← pc] using embedded
+          (fun pc i _ => block_length pc i) get (by
+            simp only [Nat.zero_add, block, body, List.length_map]
+            rfl)
+        exact ⟨{ t with pc := blockSize w r * (x.pc + 1) }, tree', avl', time,
+          by simpa only [compile, Nat.add_zero, ← pc] using embedded,
+          rt.with_pc _, rfl, mono, card, bound, space⟩
     | jump dest =>
-      have eq : y = ⟨dest, x.data⟩ := by
+      obtain rfl : y = ⟨dest, x.data⟩ := by
         simpa [WordRAM.Next, WordRAM.step, get] using next.symm
-      subst y
-      have first := fetch get (show (body (blockSize w r) x.pc (.jump dest))[0]? =
-        some (.goto (blockSize w r * dest)) from rfl)
-      simp only [Nat.add_zero] at first
-      refine ⟨{ s with pc := blockSize w r * dest }, tree, avl, 1,
-        .single ?_, rep.with_pc _, rfl, le_rfl, by omega, by omega, by simp⟩
-      simp [Cslib.PointerMachine.step, pc, first, Cslib.PointerMachine.Instr.effect,
-        Cslib.PointerMachine.Instr.next]
+      have first := fetch_zero get (j := .goto (blockSize w r * dest)) rfl
+      exact ⟨{ s with pc := blockSize w r * dest }, tree, avl, 1,
+        .single (by simp [Cslib.PointerMachine.step, pc, first,
+          Cslib.PointerMachine.Instr.effect, Cslib.PointerMachine.Instr.next]),
+        rep.with_pc _, rfl, le_rfl, by omega, by omega, by simp⟩
     | branch c dest =>
-      have eq : y = ⟨if c.Holds x.data then dest else x.pc + 1, x.data⟩ := by
+      obtain rfl : y = ⟨if c.Holds x.data then dest else x.pc + 1, x.data⟩ := by
         simpa [WordRAM.Next, WordRAM.step, get] using next.symm
-      subst y
       cases c with
       | eq a b | lt a b =>
-        have first := fetch get (show (body (blockSize w r) x.pc _)[0]? = _ from rfl)
-        have second := fetch get (show (body (blockSize w r) x.pc _)[1]? =
-          some (.goto (blockSize w r * (x.pc + 1))) from rfl)
         obtain ⟨time, run, bound⟩ := branch_run p x.pc dest _ a b s pc
-          (by simpa only [Nat.add_zero] using first) second
+          (fetch_zero get rfl) (fetch get rfl)
         refine ⟨_, tree, avl, time, run, rep.with_pc _, ?_, le_rfl, by omega, by omega, by simp⟩
         simp only [model, rep.registers, Cond.Holds, decide_eq_true_eq]
         exact (apply_ite (fun n => blockSize w r * n) _ _ _).symm
-    | halt i => simp [WordRAM.Next, WordRAM.step, get] at next
-    | rand d a => simp [WordRAM.Next, WordRAM.step, get] at next
+    | halt _ | rand _ _ => simp [WordRAM.Next, WordRAM.step, get] at next
 
 /-- A source halt copies its output to scalar register three and halts in two target steps.
 The represented register bank and dictionary are preserved. -/
@@ -184,22 +171,16 @@ theorem halt_compile (p : Program .standard r) (x : State r) (v : ℕ)
   | none => simp [WordRAM.step, get] at halt
   | some i =>
     cases i with
-    | op o => cases evaluated : o.eval w x.data <;> simp [WordRAM.step, get, evaluated] at halt
-    | jump d | branch c d | rand d a => simp [WordRAM.step, get] at halt
     | halt i =>
       have value : x.data.regs i = v := by simpa [WordRAM.step, get] using halt
-      have first := fetch get (show (body (blockSize w r) x.pc (.halt i))[0]? =
-        some (.moveData 3 (register i)) from rfl)
-      simp only [Nat.add_zero] at first
-      have last := fetch get (show (body (blockSize w r) x.pc (.halt i))[1]? =
-        some .halt from rfl)
+      have first := fetch_zero (w := w) get (j := .moveData 3 (register i)) rfl
+      have last := fetch (w := w) get (n := 1) (j := .halt) rfl
       let t := { s.setData 3 (s.data (register i)) with pc := blockSize w r * x.pc + 1 }
-      refine ⟨t, ⟨1, .single ?_, last, rfl⟩, ?_, rfl, ?_⟩
-      · simp [Cslib.PointerMachine.step, pc, first, Cslib.PointerMachine.Instr.effect,
-          Cslib.PointerMachine.Instr.next, t]
-      · simpa [t, Cslib.PointerMachine.State.setData, rep.registers] using value
-      · refine ⟨fun j => ?_, rep.heap, rep.matched, rep.valid, rep.distinct, rep.memory, rep.root⟩
-        have ne : register j ≠ 3 := register_ne_scratch j 3 (by decide)
-        simp [t, Cslib.PointerMachine.State.setData, ne, rep.registers]
+      exact ⟨t, ⟨1, .single (by simp [Cslib.PointerMachine.step, pc, first,
+          Cslib.PointerMachine.Instr.effect, Cslib.PointerMachine.Instr.next, t]), last, rfl⟩,
+        by grind, rfl,
+        ⟨fun j => by grind, rep.heap, rep.matched, rep.valid, rep.distinct, rep.memory, rep.root⟩⟩
+    | op o => cases ho : o.eval w x.data <;> simp [WordRAM.step, get, ho] at halt
+    | _ => simp [WordRAM.step, get] at halt
 
 end Cslib.WordRAM.PointerMachine

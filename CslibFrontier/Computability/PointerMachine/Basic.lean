@@ -72,6 +72,12 @@ theorem State.mem_heap_modify {x : State M L} {r : Fin L.ptrRegs} {g : Record M 
   unfold State.modify
   split <;> rfl
 
+/-- Reading a data register after updating one data register returns the new value at the
+updated index and leaves all other data registers unchanged. -/
+theorem State.data_setData_apply (x : State M L) (s t : Fin L.dataRegs) (v : M.Value) :
+    (x.setData s v).data t = if t = s then v else x.data t := by
+  simp [State.setData, Function.update_apply]
+
 private theorem ptr_setPtr_eq_some {x : State M L} {r' r : Fin L.ptrRegs} {p : Pointer} {a : ℕ}
     (h : (x.setPtr r' p).ptr r = some a) : p = some a ∨ x.ptr r = some a := by
   simp only [State.setPtr, Function.update_apply] at h

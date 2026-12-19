@@ -71,15 +71,13 @@ private theorem payloadTree_values (w : ℕ) (memory : ℕ → ℕ) (avl : AVLTr
   | nil => cases p <;> cases found
   | node key height l r il ir =>
     cases p with
-    | one => cases Option.some.inj found; rfl
+    | one => exact Option.some.inj found ▸ rfl
     | bit0 p => exact il _ p found
     | bit1 p => exact ir _ p found
 
 private theorem payloadTree_numNodes (memory : ℕ → ℕ) (avl : AVLTree ℕ) :
     (payloadTree memory avl).numNodes = avl.numNodes := by
-  induction avl with
-  | nil => rfl
-  | node key height l r il ir => simp [payloadTree, il, ir]; omega
+  induction avl <;> simp [payloadTree, BinaryTree.numNodes, AVLTree.numNodes, *]
 
 /-- Canonical initial dictionary: preorder-labelled input cells, including the length cell. -/
 @[expose] def inputTree (w : ℕ) (input : List ℕ) :
@@ -101,19 +99,17 @@ in pointer register one. As with `WordRAM.Data.init`, input encoding is outside 
 theorem inputState_represents (w r : ℕ) (input : List ℕ) :
     Represents (Data.init input) (inputState w r input) (inputTree w input)
       (inputKeys (input.length + 1)) := by
-  have matched := payloadTree_matches w (Data.init (r := 0) input).mem
-    (inputKeys (input.length + 1)) 0
+  let mem := (Data.init (r := 0) input).mem
+  let keys := inputKeys (input.length + 1)
+  have matched := payloadTree_matches w mem keys 0
   refine ⟨fun _ => rfl, ?_, matched, inputKeys_valid _,
     SearchTree.PointerMachine.addressesDistinct_labelTree _ _,
-    ⟨payloadTree_values w (Data.init (r := 0) input).mem (inputKeys (input.length + 1)) 0,
-      fun key nonzero => by
-        rw [show SearchTree.PointerMachine.keys (inputTree w input) =
-          (inputKeys (input.length + 1)).toBinaryTree from matched.keys]
-        exact init_memory_support input nonzero⟩,
+    ⟨payloadTree_values w mem keys 0, fun _ nonzero =>
+      matched.keys.symm ▸ init_memory_support input nonzero⟩,
     by simp [inputState]⟩
   simpa [inputState, inputTree] using
     SearchTree.PointerMachine.represents_encodeHeap (M := model w) (regs := r + 2)
-      (payloadTree (Data.init (r := 0) input).mem (inputKeys (input.length + 1))) [] [] none
+      (payloadTree mem keys) [] [] none
 
 /-- The input heap has one node per input cell, plus its length cell. -/
 @[simp] theorem inputState_heap_length (w r : ℕ) (input : List ℕ) :
@@ -125,17 +121,15 @@ theorem inputState_represents (w r : ℕ) (input : List ℕ) :
 /-- Every pointer in the encoded input names an allocated node. -/
 theorem inputState_valid (w r : ℕ) (input : List ℕ) : (inputState w r input).Valid := by
   refine ⟨fun i a eq => ?_, SearchTree.PointerMachine.encodeHeap_links _ 0 none
-    (by simp [inputState])
-    (fun _ h => by cases h)⟩
+    (by simp [inputState]) fun _ h => nomatch h⟩
   simp only [inputState] at eq
   split at eq
-  · have rep := (inputState_represents w r input).heap
-    cases h : inputTree w input with
+  · cases h : inputTree w input with
     | nil => simp [h, SearchTree.PointerMachine.root] at eq
     | node _ _ _ =>
+      have rep := (inputState_represents w r input).heap
       rw [h] at rep eq
-      cases Option.some.inj eq
-      exact (List.getElem?_eq_some_iff.mp rep.1).1
+      exact Option.some.inj eq ▸ (List.getElem?_eq_some_iff.mp rep.1).1
   · cases eq
 
 end Cslib.WordRAM.PointerMachine

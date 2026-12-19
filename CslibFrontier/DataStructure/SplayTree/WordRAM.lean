@@ -193,7 +193,7 @@ private theorem fits_setData_query {w : ℕ} {s : State model (layout extra regs
     Fits (scalars (layout extra regs)).encode w { s.setData 0 x with pc := 0 } where
   free := fit.free
   data r := by
-    simp only [State.setData, Function.update_apply]
+    rw [State.data_setData_apply]
     split_ifs
     · exact hx
     · exact fit.data r

@@ -213,8 +213,8 @@ theorem setData (s : Fin L.dataRegs) (v : M.Value) :
     Repr e (x.setData s v) (y.set (dataReg L s) (e v)) where
   ptr r := by update_simp [State.setData, ptrReg, dataReg] using h.ptr r
   data t := by
-    simp only [State.setData, Cslib.WordRAM.Data.set, Function.update_apply, Fin.ext_iff,
-      dataReg_val, Nat.add_left_cancel_iff, h.data]
+    simp only [State.data_setData_apply, Cslib.WordRAM.Data.set, Function.update_apply,
+      Fin.ext_iff, dataReg_val, Nat.add_left_cancel_iff, h.data]
     split_ifs <;> rfl
   free := by update_simp [State.setData, freeReg, dataReg] using h.free
   zero := by update_simp [State.setData, zeroReg, dataReg] using h.zero

@@ -46,13 +46,12 @@ theorem runs_compile {p : Program .standard r} {x y : State r} {n : ℕ}
     obtain ⟨u, tree'', avl'', cost, last, rep'', pc'', grows', card', bound', space'⟩ :=
       step_compile p x y t tree' avl' rep' pc' next
     have := Nat.log_mono_right (b := 2) (Nat.add_le_add_right grows' 1)
+    have hmul := Nat.mul_le_mul_left n (show 294 * Nat.log 2 (avl'.elements.card + 1) + 56 ≤
+      294 * Nat.log 2 (avl''.elements.card + 1) + 56 by omega)
     refine ⟨u, tree'', avl'', time + cost, run.trans last, rep'', pc'', grows.trans grows',
       by omega, ?_, by omega⟩
-    calc
-      time + cost ≤ n * (294 * Nat.log 2 (avl''.elements.card + 1) + 56) +
-          (294 * Nat.log 2 (avl''.elements.card + 1) + 56) :=
-        Nat.add_le_add (bound.trans (Nat.mul_le_mul_left n (by omega))) (by omega)
-      _ = (n + 1) * (294 * Nat.log 2 (avl''.elements.card + 1) + 56) := by simp [Nat.add_mul]
+    rw [Nat.add_one_mul]
+    omega
 
 /-- A successful source execution is compiled to a halting pointer-machine execution with
 its returned word in scalar register three. The complete represented final data is retained.
@@ -76,10 +75,8 @@ theorem executes_compile {p : Program .standard r} {x : State r} {v n : ℕ}
   refine ⟨y, u, tree', avl', time + 2, ⟨time + k, run'.trans last, terminal, by omega⟩,
     output, by simpa using run, halt, finalRep, by simpa using card, ?_,
     by simpa [heap] using space⟩
-  calc
-    time + 2 ≤ m * (294 * Nat.log 2 (avl'.elements.card + 1) + 56) +
-        (294 * Nat.log 2 (avl'.elements.card + 1) + 56) := Nat.add_le_add bound (by omega)
-    _ = (m + 1) * (294 * Nat.log 2 (avl'.elements.card + 1) + 56) := by simp [Nat.add_mul]
+  rw [Nat.add_one_mul]
+  omega
 
 /-- Every successful standard word-RAM run from a list input has an actual pointer-machine
 execution returning the same word. For `n` source instructions and `N` input words it uses

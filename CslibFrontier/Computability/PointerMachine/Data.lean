@@ -51,8 +51,7 @@ theorem Instr.effect_dataValid_of_instr {P Q : M.Value → Prop}
   have old : x.DataValid Q := ⟨fun s => promote _ (hr s),
     fun n hn f => promote _ (hh n hn f)⟩
   have set (s : Fin L.dataRegs) {v : M.Value} (hv : Q v) : (x.setData s v).DataValid Q :=
-    ⟨fun s' => by simp only [State.setData, Function.update_apply]; split_ifs <;> simp_all,
-      old.2⟩
+    ⟨fun s' => by grind [State.data_setData_apply], old.2⟩
   cases i <;> simp only [Instr.effect]
   case moveData s s' => exact set s (old.1 s')
   case op o s s₁ s₂ => exact set s (operation o s s₁ s₂ rfl (hr s₁) (hr s₂))
