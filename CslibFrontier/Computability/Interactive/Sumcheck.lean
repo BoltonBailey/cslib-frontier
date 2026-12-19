@@ -179,6 +179,18 @@ theorem natDegree_roundPoly_le (hP : ∀ j, P.degreeOf j ≤ d) {i : ℕ} (hi : 
   split_ifs <;> exact Polynomial.natDegree_C _
 
 omit [Fintype F] [DecidableEq F] in
+/-- `Sumcheck.roundPoly` is additive in the polynomial argument. -/
+theorem roundPoly_add (Q : MvPolynomial (Fin n) F) {i : ℕ} (r : Fin i → F) :
+    roundPoly (P + Q) r = roundPoly P r + roundPoly Q r := by
+  simp only [roundPoly, map_add, Finset.sum_add_distrib]
+
+omit [Fintype F] [DecidableEq F] in
+/-- `Sumcheck.roundPoly` is `F`-homogeneous in the polynomial argument. -/
+theorem roundPoly_C_mul (c : F) {i : ℕ} (r : Fin i → F) :
+    roundPoly (MvPolynomial.C c * P) r = Polynomial.C c * roundPoly P r := by
+  simp only [roundPoly, map_mul, MvPolynomial.aeval_C, Polynomial.algebraMap_eq, Finset.mul_sum]
+
+omit [Fintype F] [DecidableEq F] in
 /-- The round polynomial at `z` is the partial sum of the next round at the point extended
 by `z`. -/
 theorem eval_roundPoly_eq {i : ℕ} (r : Fin i → F) (z : F) :

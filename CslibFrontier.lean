@@ -3823,6 +3823,7 @@ public import CslibFrontier.Probability.KWiseIndependent.DoubleTabulation.Parame
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ParityBudget
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Collisions
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.Bounds
+public import CslibFrontier.Crypto.Protocols.Spartan.MultilinearPCS
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Closure.LowerBound
 public import CslibFrontier.Crypto.Computational.Homomorphic.Refresh
 public import CslibFrontier.Foundations.Data.Finset.FiberImage
@@ -5877,6 +5878,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.PassiveDefs
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Algorithms.ThreeSum.Defs
 public import CslibFrontier.Foundations.Probability.ProductDensity
+public import CslibFrontier.Crypto.Protocols.Spartan.ZKBlinding
 public import CslibFrontier.Computability.Streaming.MisraGries
 public import CslibFrontier.Crypto.Protocols.PolynomialCommitment.LigeroEvalIOP
 public import CslibFrontier.Computability.Complexity.Classes.Time

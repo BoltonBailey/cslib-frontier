@@ -66,8 +66,7 @@ directions from the zero-knowledge roadmap:
 
 ## Main definitions
 
-* `Cslib.Interactive.Reduction.honestTranscript`, `Cslib.Interactive.Reduction.PerfectHVZK`,
-  `Cslib.Interactive.Reduction.AuxHVZK`, `Cslib.Interactive.Reduction.PerfectAuxHVZK`.
+* `Cslib.Interactive.Reduction.AuxHVZK`, `Cslib.Interactive.Reduction.PerfectAuxHVZK`.
 * `Cslib.Interactive.VerifierStrategy`, `Cslib.Interactive.runAgainst`,
   `Cslib.Interactive.Reduction.viewOf`, `Cslib.Interactive.Reduction.UnboundedAuxZK`,
   `Cslib.Interactive.honestVerifierStrategy`.
@@ -120,45 +119,6 @@ open Spec Probability Turing.MultiTapeTM Crypto
 variable {s : Spec} {StmtIn WitIn StmtOut WitOut Aux View : Type}
 
 /-! ### Part 1: Auxiliary-input zero knowledge -/
-
-/-- The distribution of transcripts in an honest plain-model run of `R` on `(x, w)`. -/
-noncomputable abbrev Reduction.honestTranscript
-    (R : Reduction OracleSpec.empty OracleSpec.empty s StmtIn WitIn StmtOut WitOut)
-    (x : StmtIn) (w : WitIn) : PMF (Transcript s) :=
-  (World.plain.eval (R.run x w)).map Execution.transcript
-
-/-- In the plain model, `R.honestTranscript x w` is the first marginal of running `R.prover x w`
-against `R.verifier.samplers`. -/
-theorem Reduction.honestTranscript_eq_plainLaw
-    (R : Reduction OracleSpec.empty OracleSpec.empty s StmtIn WitIn StmtOut WitOut)
-    (x : StmtIn) (w : WitIn) :
-    R.honestTranscript x w =
-      (plainLaw (R.prover x w >>= runStrategy s R.verifier.samplers)).map Prod.fst := by
-  rw [Reduction.honestTranscript, Reduction.run, World.plain_eval_execute, PMF.map_comp]
-  rfl
-
-/-- Perfect honest-verifier zero knowledge in the plain model: on every valid `(x, w)` in `relIn`,
-the simulator's transcript law equals the honest transcript law. -/
-def Reduction.PerfectHVZK
-    (R : Reduction OracleSpec.empty OracleSpec.empty s StmtIn WitIn StmtOut WitOut)
-    (relIn : StmtIn → WitIn → Prop) (Sim : StmtIn → ProbComp (Transcript s)) : Prop :=
-  ∀ x w, relIn x w → R.honestTranscript x w = ProbComp.eval (Sim x)
-
-/-- Perfect HVZK implies `0`-error statistical HVZK. -/
-theorem Reduction.PerfectHVZK.hvzk
-    {R : Reduction OracleSpec.empty OracleSpec.empty s StmtIn WitIn StmtOut WitOut}
-    {relIn : StmtIn → WitIn → Prop} {Sim : StmtIn → ProbComp (Transcript s)}
-    (h : R.PerfectHVZK relIn Sim) : R.HVZK relIn Sim 0 := by
-  intro x w hxw
-  rw [ ← Reduction.honestTranscript, h x w hxw]
-  exact CloseTo.refl _
-
-/-- Enlarging the statistical error preserves `Reduction.HVZK`. -/
-theorem Reduction.HVZK.mono
-    {R : Reduction OracleSpec.empty OracleSpec.empty s StmtIn WitIn StmtOut WitOut}
-    {relIn : StmtIn → WitIn → Prop} {Sim : StmtIn → ProbComp (Transcript s)} {ε δ : ℝ≥0∞}
-    (h : R.HVZK relIn Sim ε) (hle : ε ≤ δ) : R.HVZK relIn Sim δ :=
-  fun x w hxw => (h x w hxw).mono hle
 
 /-- **Auxiliary-input honest-verifier zero knowledge** ([Goldreich2001], §4.3.3, Definition 4.3.10
 for an honest verifier) with statistical error `ε x z`, in the plain model: on every `(x, w)` in

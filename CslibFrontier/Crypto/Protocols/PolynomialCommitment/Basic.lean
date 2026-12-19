@@ -80,8 +80,10 @@ proximity and linear-evaluation soundness against arbitrary responses `v` are fo
 * `Cslib.Crypto.Protocols.PolyCommitScheme.EvalComplete`,
   `Cslib.Crypto.Protocols.PolyCommitScheme.OpenValueCorrect`,
   `Cslib.Crypto.Protocols.PolyCommitScheme.CommitmentBinding`,
-  `Cslib.Crypto.Protocols.PolyCommitScheme.EvaluationBinding`: completeness and perfect binding
-  predicates.
+  `Cslib.Crypto.Protocols.PolyCommitScheme.EvaluationBinding`,
+  `Cslib.Crypto.Protocols.PolyCommitScheme.StatHiding`,
+  `Cslib.Crypto.Protocols.PolyCommitScheme.PerfectHiding`: completeness, perfect binding, and
+  statistical/perfect hiding predicates.
 * `Cslib.Crypto.Protocols.PolyCommitScheme.CommitmentCollision`,
   `Cslib.Crypto.Protocols.PolyCommitScheme.EvalEquivocation`,
   `Cslib.Crypto.Protocols.PolyCommitScheme.IsCommitmentCollision`,
@@ -210,6 +212,37 @@ point `z`, the honest opening `op := openEval p r z` returns the true evaluation
 @[expose] def EvaluationBinding : Prop :=
   ∀ c z y₁ π₁ y₂ π₂,
     S.verifyEval c z y₁ π₁ = true → S.verifyEval c z y₂ π₂ = true → y₁ = y₂
+
+section Hiding
+
+variable {Poly₀ Rand₀ Point₀ F₀ Commit₀ Proof₀ : Type}
+
+/-- Statistical hiding (`CloseTo` distance `≤ δ`) for a `PolyCommitScheme` with randomness sampler
+`randSampler`: commitments to any two admissible polynomials are within statistical distance `δ`. -/
+@[expose] def StatHiding
+    (PCS : PolyCommitScheme Poly₀ Rand₀ Point₀ F₀ Commit₀ Proof₀)
+    (randSampler : ProbComp Rand₀) (δ : ℝ≥0∞) : Prop :=
+  ∀ p₁ p₂, PCS.ValidPoly p₁ → PCS.ValidPoly p₂ →
+    CloseTo ((ProbComp.eval randSampler).map (PCS.commit p₁))
+      ((ProbComp.eval randSampler).map (PCS.commit p₂)) δ
+
+/-- Perfect hiding for a `PolyCommitScheme` with randomness sampler `randSampler`: commitments to
+any two admissible polynomials have identical distributions. -/
+@[expose] def PerfectHiding
+    (PCS : PolyCommitScheme Poly₀ Rand₀ Point₀ F₀ Commit₀ Proof₀)
+    (randSampler : ProbComp Rand₀) : Prop :=
+  ∀ p₁ p₂, PCS.ValidPoly p₁ → PCS.ValidPoly p₂ →
+    (ProbComp.eval randSampler).map (PCS.commit p₁) =
+      (ProbComp.eval randSampler).map (PCS.commit p₂)
+
+/-- Perfect hiding implies `0`-error statistical hiding. -/
+theorem PerfectHiding.statHiding
+    {PCS : PolyCommitScheme Poly₀ Rand₀ Point₀ F₀ Commit₀ Proof₀}
+    {randSampler : ProbComp Rand₀} (h : PCS.PerfectHiding randSampler) :
+    PCS.StatHiding randSampler 0 :=
+  fun p₁ p₂ hp₁ hp₂ => by rw [h p₁ p₂ hp₁ hp₂]; exact CloseTo.refl _
+
+end Hiding
 
 /-- A commitment-binding collision candidate for a `PolyCommitScheme`: two polynomials paired with
 their commitment randomness. -/

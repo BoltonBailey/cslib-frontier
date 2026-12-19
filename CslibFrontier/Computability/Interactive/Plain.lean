@@ -26,10 +26,14 @@ the per-round errors (`Interactive.Verifier.RbrSound.sound`), against arbitrary 
 ## Main definitions
 
 * `Interactive.plainLaw`: the law of a program without oracles.
+* `Interactive.Reduction.honestTranscript`, `Interactive.Reduction.PerfectHVZK`: honest plain-model
+  transcript distribution and exact honest-verifier zero knowledge.
 
 ## Main results
 
 * `Interactive.World.plain_eval_execute`: the law of an execution in the plain model.
+* `Interactive.Reduction.honestTranscript_eq_plainLaw`, `Interactive.Reduction.PerfectHVZK.hvzk`,
+  `Interactive.Reduction.HVZK.mono`: plain-model honest-transcript marginal and HVZK bridges.
 * `Interactive.rbrFrom_le`: from a doomed prefix, the rest of a run wins with probability at most
   the remaining errors.
 * `Interactive.Verifier.RbrSound.sound`: round-by-round soundness implies soundness.
@@ -181,5 +185,46 @@ theorem Verifier.RbrSound.sound {s : Spec} {StmtIn StmtOut : Type}
   rw [World.plain_eval_execute, PMF.toOuterMeasure_map_apply, plainLaw_bind]
   exact Probability.PMF.toOuterMeasure_bind_le _ _ _ fun st =>
     rbrFrom_le s V.samplers ε (S x) _ (hround x) (hinit x hx) st
+
+/-! ### Plain-model honest transcripts and perfect HVZK -/
+
+/-- The distribution of transcripts in an honest plain-model run of `R` on `(x, w)`. -/
+noncomputable abbrev Reduction.honestTranscript {s : Spec} {StmtIn WitIn StmtOut WitOut : Type}
+    (R : Reduction OracleSpec.empty OracleSpec.empty s StmtIn WitIn StmtOut WitOut)
+    (x : StmtIn) (w : WitIn) : PMF (Transcript s) :=
+  (World.plain.eval (R.run x w)).map Execution.transcript
+
+/-- In the plain model, `R.honestTranscript x w` is the first marginal of running `R.prover x w`
+against `R.verifier.samplers`. -/
+theorem Reduction.honestTranscript_eq_plainLaw {s : Spec} {StmtIn WitIn StmtOut WitOut : Type}
+    (R : Reduction OracleSpec.empty OracleSpec.empty s StmtIn WitIn StmtOut WitOut)
+    (x : StmtIn) (w : WitIn) :
+    R.honestTranscript x w =
+      (plainLaw (R.prover x w >>= runStrategy s R.verifier.samplers)).map Prod.fst := by
+  rw [Reduction.honestTranscript, Reduction.run, World.plain_eval_execute, PMF.map_comp]
+  rfl
+
+/-- Perfect honest-verifier zero knowledge in the plain model: on every valid `(x, w)` in `relIn`,
+the simulator's transcript law equals the honest transcript law. -/
+def Reduction.PerfectHVZK {s : Spec} {StmtIn WitIn StmtOut WitOut : Type}
+    (R : Reduction OracleSpec.empty OracleSpec.empty s StmtIn WitIn StmtOut WitOut)
+    (relIn : StmtIn → WitIn → Prop) (Sim : StmtIn → ProbComp (Transcript s)) : Prop :=
+  ∀ x w, relIn x w → R.honestTranscript x w = ProbComp.eval (Sim x)
+
+/-- Perfect HVZK implies `0`-error statistical HVZK. -/
+theorem Reduction.PerfectHVZK.hvzk {s : Spec} {StmtIn WitIn StmtOut WitOut : Type}
+    {R : Reduction OracleSpec.empty OracleSpec.empty s StmtIn WitIn StmtOut WitOut}
+    {relIn : StmtIn → WitIn → Prop} {Sim : StmtIn → ProbComp (Transcript s)}
+    (h : R.PerfectHVZK relIn Sim) : R.HVZK relIn Sim 0 := by
+  intro x w hxw
+  rw [← Reduction.honestTranscript, h x w hxw]
+  exact Probability.CloseTo.refl _
+
+/-- Enlarging the statistical error preserves `Reduction.HVZK`. -/
+theorem Reduction.HVZK.mono {s : Spec} {StmtIn WitIn StmtOut WitOut : Type}
+    {R : Reduction OracleSpec.empty OracleSpec.empty s StmtIn WitIn StmtOut WitOut}
+    {relIn : StmtIn → WitIn → Prop} {Sim : StmtIn → ProbComp (Transcript s)} {ε δ : ℝ≥0∞}
+    (h : R.HVZK relIn Sim ε) (hle : ε ≤ δ) : R.HVZK relIn Sim δ :=
+  fun x w hxw => (h x w hxw).mono hle
 
 end Cslib.Interactive
