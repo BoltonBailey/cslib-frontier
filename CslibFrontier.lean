@@ -16590,6 +16590,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.InsertionCoun
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.Composition
 public import CslibFrontier.Computability.Circuit.KernelVector
 public import CslibFrontier.Foundations.Algebra.Module.TwoRepresentations
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryBlockRouting
 public import CslibFrontier.Computability.Circuit.Frontier.Linear.Unconditional
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Exp
 public import CslibFrontier.Computability.Circuit.Boolean.Mod6.ModSixORRefinements
