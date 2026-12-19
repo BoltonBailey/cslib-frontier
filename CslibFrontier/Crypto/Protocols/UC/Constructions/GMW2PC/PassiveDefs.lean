@@ -180,6 +180,10 @@ def GMWPassiveSimState.extractView {n k gCount : ℕ}
       otReceived := s.gateOTOut
       peerOutShare := s.peerOut1 }
 
+attribute [gmw_simps]
+  GMWControl.inputsShared GMWState.wireShare0 GMWState.wireShare1 GMWState.extractView
+  GMWPassiveSimState.wireShare0 GMWPassiveSimState.wireShare1 GMWPassiveSimState.extractView
+
 /-- Pure status-only transition of an `OTBackdoor` command on `OTStatus`. -/
 def stepOTStatus (q : OTBackdoor) (st : OTStatus) : OTBackdoorReply × OTStatus :=
   match q with
@@ -410,58 +414,44 @@ theorem gmwPassiveSim_isBounded {n k : ℕ}
     (gmwPassiveSim C_circ κ C).IsBounded 2 := by
   refine ⟨OracleComp.IsCostBounded.pure _ 2, fun q s => ?_⟩
   rcases q with ⟨i, inp⟩ | ⟨gq | ⟨j, sq⟩⟩
-  · refine OracleComp.IsCostBounded.liftBind _ _ 1 fun r => ?_
-    cases r <;> exact OracleComp.IsCostBounded.pure _ 1
+  · exact OracleComp.IsCostBounded.liftBind _ _ 1 fun r => by
+      cases r <;> exact OracleComp.IsCostBounded.pure _ 1
   · refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
     cases gq with
     | shareInput i =>
       refine OracleComp.IsCostBounded.liftBind _ _ 1 fun r => ?_
-      rcases r with _ | _ | st <;> try exact OracleComp.IsCostBounded.pure _ 1
-      dsimp only
-      split_ifs <;> first
+      rcases r with _ | _ | st <;> dsimp only <;> (try split_ifs) <;> first
         | exact OracleComp.IsCostBounded.pure _ 1
         | exact (Machine.isQueryBounded_sample (ProbComp.isQueryBounded_uniform _)).bind
             fun _ => OracleComp.IsCostBounded.pure _ 0
-    | evalLocalGate | readView _ =>
+    | evalLocalGate | readView _ | abort =>
       dsimp only [simHandleOuter]
-      try split_ifs
-      all_goals exact OracleComp.IsCostBounded.pure _ 2
+      repeat first
+        | exact OracleComp.IsCostBounded.pure _ 2
+        | exact OracleComp.IsCostBounded.liftBind _ _ 1 fun _ => OracleComp.IsCostBounded.pure _ 1
+        | split
     | prepMulGate =>
       dsimp only [simHandleOuter, simStepPrepMulGate]
-      by_cases h1 : s.canStepGate <;> simp only [h1, Bool.false_eq_true, ↓reduceIte]
-      · by_cases h2 : s.gateDone < C_circ.size <;> simp only [h2, ↓reduceDIte]
-        · cases binaryWires (C_circ.program.lines ⟨s.gateDone, h2⟩) <;> split_ifs
-          all_goals first
-            | exact OracleComp.IsCostBounded.pure _ 2
-            | exact (Machine.isQueryBounded_sample (ProbComp.isQueryBounded_uniform _)).bind
-                fun _ => (Machine.isQueryBounded_sample
-                  (ProbComp.isQueryBounded_uniform _)).bind fun _ =>
-                    OracleComp.IsCostBounded.pure _ 0
-        · exact OracleComp.IsCostBounded.pure _ 2
-      · exact OracleComp.IsCostBounded.pure _ 2
+      repeat first
+        | exact OracleComp.IsCostBounded.pure _ 2
+        | exact (Machine.isQueryBounded_sample (ProbComp.isQueryBounded_uniform _)).bind
+            fun _ => (Machine.isQueryBounded_sample (ProbComp.isQueryBounded_uniform _)).bind
+              fun _ => OracleComp.IsCostBounded.pure _ 0
+        | split
     | finishMulGate =>
       dsimp only [simHandleOuter, simStepFinishMulGate]
-      by_cases h1 : s.canFinishMul <;> simp only [h1, Bool.false_eq_true, ↓reduceIte]
-      · by_cases h2 : s.gateDone < C_circ.size <;> simp only [h2, ↓reduceDIte]
-        · cases binaryWires (C_circ.program.lines ⟨s.gateDone, h2⟩) <;> split_ifs
-          all_goals first
-            | exact OracleComp.IsCostBounded.pure _ 2
-            | exact OracleComp.IsCostBounded.liftBind _ _ 1 fun _ =>
-                OracleComp.IsCostBounded.pure _ 1
-        · exact OracleComp.IsCostBounded.pure _ 2
-      · exact OracleComp.IsCostBounded.pure _ 2
+      repeat first
+        | exact OracleComp.IsCostBounded.pure _ 2
+        | exact OracleComp.IsCostBounded.liftBind _ _ 1 fun _ => OracleComp.IsCostBounded.pure _ 1
+        | split
     | deliverOutput i =>
       dsimp only [simHandleOuter, simStepDeliverOutput]
-      by_cases hc : s.canDeliver <;> simp only [hc, Bool.false_eq_true, ↓reduceIte]
-      · refine OracleComp.IsCostBounded.liftBind _ _ 1 fun _ => ?_
-        by_cases hi : i ∈ C <;> simp only [hi, ↓reduceIte]
-        · refine OracleComp.IsCostBounded.liftBind _ _ 0 fun r => ?_
-          rcases r with ⟨_ | ⟨_ | _⟩⟩ | _ <;> split_ifs
-          all_goals exact OracleComp.IsCostBounded.pure _ 0
-        · exact OracleComp.IsCostBounded.pure _ 1
-      · exact OracleComp.IsCostBounded.pure _ 2
-    | abort =>
-      exact OracleComp.IsCostBounded.liftBind _ _ 1 fun _ => OracleComp.IsCostBounded.pure _ 1
+      split_ifs <;> first
+        | exact OracleComp.IsCostBounded.pure _ 2
+        | exact OracleComp.IsCostBounded.liftBind _ _ 1 fun _ => OracleComp.IsCostBounded.pure _ 1
+        | exact OracleComp.IsCostBounded.liftBind _ _ 1 fun _ =>
+            OracleComp.IsCostBounded.liftBind _ _ 0 fun r => by
+              rcases r with ⟨_ | ⟨_ | _⟩⟩ | _ <;> exact OracleComp.IsCostBounded.pure _ 0
   · cases sq <;> exact OracleComp.IsCostBounded.pure _ 2
 
 end Cslib.Crypto.Protocols.UC.GMW2PC

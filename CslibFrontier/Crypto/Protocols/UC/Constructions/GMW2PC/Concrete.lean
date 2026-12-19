@@ -144,30 +144,29 @@ theorem exec_gmwPassiveProtocol_eq {n k : ℕ}
       (exec (fsfe (circuitFunctionality 2 n k C_circ)).toProtocol
         (gmwPassiveSim C_circ) C Z κ z).eval := by
   rw [exec_dummyAdversary]
+  let s0 : (corruptRouter C (gmwPassiveProtocol C_circ κ C)).State := ({}, fun _ => {})
+  have hinit : (corruptRouter C (gmwPassiveProtocol C_circ κ C)).init.eval = PMF.pure s0 := by
+    dsimp only [Machine.init, gmwPassiveProtocol, Machine.comp, multiHybridWrap,
+      pkgMultiHybridWrap, gmwHybrid, sessionRouter, hetSessionRouter, SSP.parFinDep,
+      corruptRouter, IdealFunctionality.toProtocol, fot]
+    simp only [ProbComp.eval_bind, ProbComp.eval_pi_pure, ProbComp.eval_pure, PMF.pure_bind]
+    rfl
   refine (Machine.eval_run_eq_of_kernel
     (execMachine (fsfe (circuitFunctionality 2 n k C_circ)).toProtocol
       (gmwPassiveSim C_circ) κ C)
     (corruptRouter C (gmwPassiveProtocol C_circ κ C))
     (GMWRealInv C_circ) (fun s => PMF.pure (passiveIdealOfReal C_circ C s))
     (passive_step C_circ κ C) (passive_keep C_circ κ C) ?_ ?_ (Z κ z)).symm
-  · dsimp only [execMachine, Machine.init, liftAdversary, Machine.liftRight, fsfe,
-      IdealFunctionality.toProtocol, gmwPassiveSim, gmwPassiveProtocol, Machine.comp,
-      multiHybridWrap, pkgMultiHybridWrap, gmwHybrid, sessionRouter, hetSessionRouter,
-      SSP.parFinDep, corruptRouter, fot]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pi_pure, ProbComp.eval_pure, PMF.pure_bind,
-      passiveIdealOfReal_init]
+  · rw [hinit, PMF.pure_bind]
+    refine Eq.trans ?_ (congrArg PMF.pure (passiveIdealOfReal_init C_circ C).symm)
+    dsimp only [execMachine, Machine.init, liftAdversary, Machine.liftRight, fsfe,
+      IdealFunctionality.toProtocol, gmwPassiveSim, Machine.comp, corruptRouter]
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
   · intro s hs
-    dsimp only [execMachine, Machine.init, liftAdversary, Machine.liftRight, gmwPassiveProtocol,
-      Machine.comp, multiHybridWrap, pkgMultiHybridWrap, gmwHybrid, sessionRouter,
-      hetSessionRouter, SSP.parFinDep, corruptRouter, IdealFunctionality.toProtocol, fot] at hs
-    simp only [ProbComp.eval_bind, ProbComp.eval_pi_pure, ProbComp.eval_pure, PMF.pure_bind] at hs
-    erw [PMF.mem_support_pure_iff] at hs
-    subst hs
-    refine ⟨fun _ h => by simp at h, Nat.zero_le _,
-      fun h => by simp [GMWControl.inputsShared] at h,
-      fun h => absurd h (Nat.not_lt_zero _),
-      fun h => by simp at h, fun _ h => by simp at h, fun h => by simp at h,
-      fun _ _ _ => ⟨rfl, rfl⟩, fun h => by simp at h, fun _ _ => rfl⟩
+    have hs' : s = s0 := (PMF.mem_support_pure_iff _ _).mp (hinit ▸ hs)
+    subst hs'
+    exact ⟨by simp [s0], Nat.zero_le _, by simp [s0, gmw_simps], by simp [s0], by simp [s0],
+      by simp [s0], by simp [s0], fun _ _ _ => ⟨rfl, rfl⟩, by simp [s0], fun _ _ => rfl⟩
 
 /-- At `C = ∅`, dummy-adversary execution of `gmwFotProtocol C_circ` (definitionally equal to
 `gmwPassiveProtocol C_circ` at `C = ∅`) has the exact same output distribution as ideal `fsfe`

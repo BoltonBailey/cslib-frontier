@@ -122,6 +122,14 @@ Both parties maintain XOR-additive wire shares `(a₀, a₁)` with `a₀ ⊕ a�
   correctness of the 2-OT GF(2) multiplication gadget for `.and` and `.or` gates.
 -/
 
+public meta section
+
+/-- Domain `simp` set for `GMWControl.inputsShared` and `GMWState` / `GMWPassiveSimState`
+wire-share and view projections in `Cslib.Crypto.Protocols.UC.GMW2PC`. -/
+register_simp_attr gmw_simps
+
+end
+
 namespace Cslib.Crypto.Protocols.UC.GMW2PC
 
 open Cslib Cslib.Circuits Cslib.Probability
@@ -135,6 +143,17 @@ public section
 `b = false` evaluates `a₀ ∧ b₁` (`2 * g`) and `b = true` evaluates `a₁ ∧ b₀` (`2 * g + 1`). -/
 @[expose] def slot {gCount : ℕ} (g : Fin gCount) (b : Bool) : Fin (2 * gCount) :=
   ⟨2 * g.val + b.toNat, by cases b <;> dsimp [Bool.toNat] <;> omega⟩
+
+/-- Numeric value of `slot g b` as `2 * g.val + b.toNat`. -/
+@[scoped grind =]
+theorem slot_val {gCount : ℕ} (g : Fin gCount) (b : Bool) :
+    (slot g b).val = 2 * g.val + b.toNat := rfl
+
+/-- Injectivity of `slot g b` into `(g, b)`. -/
+@[simp, scoped grind =]
+theorem slot_eq_iff {gCount : ℕ} (g₁ g₂ : Fin gCount) (b₁ b₂ : Bool) :
+    slot g₁ b₁ = slot g₂ b₂ ↔ g₁ = g₂ ∧ b₁ = b₂ :=
+  ⟨fun h => by cases b₁ <;> cases b₂ <;> grind [Fin.ext_iff], fun ⟨h₁, h₂⟩ => h₁ ▸ h₂ ▸ rfl⟩
 
 /-! ### Pair records and 2-OT GF(2) multiplication share formulas -/
 
@@ -216,6 +235,34 @@ for party `0`'s bit `j`, `m₀ j`; for party `1`'s bit `j`, `(x₁ j) ⊕ (m₁ 
   else
     xor ((x₁.map fun x => x p.2).getD false) ((m₁.map fun m => m p.2).getD false)
 
+/-- Party `0`'s input-wire share on party `0`'s bit `j`. -/
+@[simp↓, scoped grind =]
+theorem inputShare0_pair0 {n : ℕ} (x₀ m₀ m₁ : Option (BitString n)) (j : Fin n) :
+    inputShare0 x₀ m₀ m₁ (finProdFinEquiv (0, j)) =
+      xor ((x₀.map fun x => x j).getD false) ((m₀.map fun m => m j).getD false) := by
+  simp [inputShare0]
+
+/-- Party `0`'s input-wire share on party `1`'s bit `j`. -/
+@[simp↓, scoped grind =]
+theorem inputShare0_pair1 {n : ℕ} (x₀ m₀ m₁ : Option (BitString n)) (j : Fin n) :
+    inputShare0 x₀ m₀ m₁ (finProdFinEquiv (1, j)) =
+      (m₁.map fun m => m j).getD false := by
+  simp [inputShare0]
+
+/-- Party `1`'s input-wire share on party `0`'s bit `j`. -/
+@[simp↓, scoped grind =]
+theorem inputShare1_pair0 {n : ℕ} (x₁ m₀ m₁ : Option (BitString n)) (j : Fin n) :
+    inputShare1 x₁ m₀ m₁ (finProdFinEquiv (0, j)) =
+      (m₀.map fun m => m j).getD false := by
+  simp [inputShare1]
+
+/-- Party `1`'s input-wire share on party `1`'s bit `j`. -/
+@[simp↓, scoped grind =]
+theorem inputShare1_pair1 {n : ℕ} (x₁ m₀ m₁ : Option (BitString n)) (j : Fin n) :
+    inputShare1 x₁ m₀ m₁ (finProdFinEquiv (1, j)) =
+      xor ((x₁.map fun x => x j).getD false) ((m₁.map fun m => m j).getD false) := by
+  simp [inputShare1]
+
 /-- Reconstructing party `0` and party `1`'s input-wire shares via `xor` recovers the combined
 input `BitString.blocksEquiv.symm x` on every wire index `idx`. -/
 theorem xor_inputShare {n : ℕ} (x : Fin 2 → BitString n) (m₀ m₁ : BitString n)
@@ -223,16 +270,8 @@ theorem xor_inputShare {n : ℕ} (x : Fin 2 → BitString n) (m₀ m₁ : BitStr
     xor (inputShare0 (some (x 0)) (some m₀) (some m₁) idx)
       (inputShare1 (some (x 1)) (some m₀) (some m₁) idx) =
       BitString.blocksEquiv.symm x idx := by
-  rw [BitString.blocksEquiv_symm_apply]
-  dsimp only [inputShare0, inputShare1]
-  simp only [Option.map_some, Option.getD_some]
-  generalize hp : finProdFinEquiv.symm idx = p
-  rcases p with ⟨i, j⟩
-  fin_cases i
-  · change xor (xor (x 0 j) (m₀ j)) (m₀ j) = x 0 j
-    cases x 0 j <;> cases m₀ j <;> rfl
-  · change xor (m₁ j) (xor (x 1 j) (m₁ j)) = x 1 j
-    cases x 1 j <;> cases m₁ j <;> rfl
+  obtain ⟨⟨i, j⟩, rfl⟩ := finProdFinEquiv.surjective idx
+  fin_cases i <;> simp [BitString.blocksEquiv_symm_apply, Bool.xor_comm]
 
 /-- Evaluate a party's share of any circuit wire `w : Wire (2 * n) gCount`. -/
 @[expose] def wireShare {n gCount : ℕ} (inS : Fin (2 * n) → Bool)
@@ -271,6 +310,31 @@ structure GMWControl (n : ℕ) : Type where
 @[expose] def GMWControl.canDeliver {n : ℕ} (c : GMWControl n) (gCount : ℕ) : Bool :=
   !c.aborted && c.inputsShared && decide (c.gateDone = gCount)
 
+/-- `c.inputsShared = true` iff both parties' input masks are present. -/
+@[scoped grind =]
+theorem inputsShared_eq_true {n : ℕ} (c : GMWControl n) :
+    c.inputsShared = true ↔ (c.inMask 0).isSome = true ∧ (c.inMask 1).isSome = true := by
+  simp [GMWControl.inputsShared]
+
+/-- `c.canStepGate = true` iff not aborted, inputs are shared, and `curPrep = false`. -/
+@[scoped grind =]
+theorem canStepGate_eq_true {n : ℕ} (c : GMWControl n) :
+    c.canStepGate = true ↔ c.aborted = false ∧ c.inputsShared = true ∧ c.curPrep = false := by
+  simp [GMWControl.canStepGate, and_assoc]
+
+/-- `c.canFinishMul = true` iff not aborted, inputs are shared, and `curPrep = true`. -/
+@[scoped grind =]
+theorem canFinishMul_eq_true {n : ℕ} (c : GMWControl n) :
+    c.canFinishMul = true ↔ c.aborted = false ∧ c.inputsShared = true ∧ c.curPrep = true := by
+  simp [GMWControl.canFinishMul, and_assoc]
+
+/-- `c.canDeliver gCount = true` iff not aborted, inputs are shared, and `gateDone = gCount`. -/
+@[scoped grind =]
+theorem canDeliver_eq_true {n : ℕ} (c : GMWControl n) (gCount : ℕ) :
+    c.canDeliver gCount = true ↔
+      c.aborted = false ∧ c.inputsShared = true ∧ c.gateDone = gCount := by
+  simp [GMWControl.canDeliver, and_assoc]
+
 /-- Internal state of the two-party GMW multi-session `fot`-hybrid protocol. -/
 structure GMWState (n gCount : ℕ) : Type where
   /-- Shared control plane (masks, gate cursor, delivery and abort flags). -/
@@ -300,6 +364,28 @@ structure GMWState (n gCount : ℕ) : Type where
     Wire (2 * n) gCount → Bool :=
   wireShare (inputShare1 (s.inputs 1) (s.ctrl.inMask 0) (s.ctrl.inMask 1)) s.gateShare1
 
+/-- Party `0`'s wire share on an input wire. -/
+@[simp, scoped grind =]
+theorem wireShare0_input {n gCount : ℕ} (s : GMWState n gCount) (idx : Fin (2 * n)) :
+    s.wireShare0 (.input idx) =
+      inputShare0 (s.inputs 0) (s.ctrl.inMask 0) (s.ctrl.inMask 1) idx := rfl
+
+/-- Party `0`'s wire share on a gate wire. -/
+@[simp, scoped grind =]
+theorem wireShare0_gate {n gCount : ℕ} (s : GMWState n gCount) (g : Fin gCount) :
+    s.wireShare0 (.gate g) = (s.gateShare0 g).getD false := rfl
+
+/-- Party `1`'s wire share on an input wire. -/
+@[simp, scoped grind =]
+theorem wireShare1_input {n gCount : ℕ} (s : GMWState n gCount) (idx : Fin (2 * n)) :
+    s.wireShare1 (.input idx) =
+      inputShare1 (s.inputs 1) (s.ctrl.inMask 0) (s.ctrl.inMask 1) idx := rfl
+
+/-- Party `1`'s wire share on a gate wire. -/
+@[simp, scoped grind =]
+theorem wireShare1_gate {n gCount : ℕ} (s : GMWState n gCount) (g : Fin gCount) :
+    s.wireShare1 (.gate g) = (s.gateShare1 g).getD false := rfl
+
 /-- Reconstruct party `i`'s `k`-bit circuit output by XORing both parties' shares of each of
 party `i`'s output wires. -/
 @[expose] def GMWState.reconstructOutput {n k : ℕ}
@@ -320,6 +406,20 @@ delivery takes precedence over later aborts. -/
     some .aborted
   else
     none
+
+/-- Once party `i`'s output is delivered, `partyOutput` returns its reconstructed output. -/
+theorem partyOutput_of_delivered {n k : ℕ}
+    (C_circ : Circuit Boolean.signature (2 * n) (2 * k))
+    (s : GMWState n C_circ.size) {i : Fin 2} (h : s.ctrl.delivered i = true) :
+    s.partyOutput C_circ i = some (.output (s.reconstructOutput C_circ i)) := by
+  simp [GMWState.partyOutput, h]
+
+/-- Before party `i`'s output is delivered, `partyOutput` returns `some .aborted` iff aborted. -/
+theorem partyOutput_of_not_delivered {n k : ℕ}
+    (C_circ : Circuit Boolean.signature (2 * n) (2 * k))
+    (s : GMWState n C_circ.size) {i : Fin 2} (h : s.ctrl.delivered i = false) :
+    s.partyOutput C_circ i = if s.ctrl.aborted then some .aborted else none := by
+  simp [GMWState.partyOutput, h]
 
 /-- Complete passive view of party `0` (OT sender): own input, own mask, peer's input share,
 all per-gate mask coins, gate wire shares, prepared OT sender tables, and (once output is delivered
@@ -452,6 +552,26 @@ inductive GMWNetR (n k gCount : ℕ) : Type
   | ⟨.or, ws⟩ => some (.or, ws 0, ws 1)
   | ⟨.const _, _⟩ | ⟨.not, _⟩ => none
 
+/-- `binaryWires` returns `none` on constant gates. -/
+@[simp, scoped grind =]
+theorem binaryWires_const {n gCount : ℕ} (b : Bool) (ws : Fin 0 → Wire (2 * n) gCount) :
+    binaryWires ⟨.const b, ws⟩ = none := rfl
+
+/-- `binaryWires` returns `none` on `.not` gates. -/
+@[simp, scoped grind =]
+theorem binaryWires_not {n gCount : ℕ} (ws : Fin 1 → Wire (2 * n) gCount) :
+    binaryWires ⟨.not, ws⟩ = none := rfl
+
+/-- `binaryWires` extracts `.and` and its two input wires. -/
+@[simp, scoped grind =]
+theorem binaryWires_and {n gCount : ℕ} (ws : Fin 2 → Wire (2 * n) gCount) :
+    binaryWires ⟨.and, ws⟩ = some (.and, ws 0, ws 1) := rfl
+
+/-- `binaryWires` extracts `.or` and its two input wires. -/
+@[simp, scoped grind =]
+theorem binaryWires_or {n gCount : ℕ} (ws : Fin 2 → Wire (2 * n) gCount) :
+    binaryWires ⟨.or, ws⟩ = some (.or, ws 0, ws 1) := rfl
+
 /-- Pure state transition for `GMWNetQ.prepMulGate` once party `0`'s two mask bits `(r, sc)` have
 been chosen for binary gate `g` on input wires `(w₀, w₁)`. -/
 @[expose] def stepPrepMulGate {n gCount : ℕ}
@@ -468,6 +588,18 @@ been chosen for binary gate `g` on input wires `(w₀, w₁)`. -/
     gateMasks := Function.update s.gateMasks g (some ⟨r, sc⟩)
     gateOTSent := Function.update s.gateOTSent g (some ⟨msg0, msg1⟩)
     gateOTChoices := Function.update s.gateOTChoices g (some ⟨b₁, a₁⟩) }
+
+/-- `stepPrepMulGate` does not change party `0`'s wire shares. -/
+@[simp, scoped grind =]
+theorem wireShare0_stepPrepMulGate {n gCount : ℕ} (s : GMWState n gCount)
+    (g : Fin gCount) (w₀ w₁ : Wire (2 * n) gCount) (r sc : Bool) :
+    (stepPrepMulGate s g w₀ w₁ r sc).wireShare0 = s.wireShare0 := rfl
+
+/-- `stepPrepMulGate` does not change party `1`'s wire shares. -/
+@[simp, scoped grind =]
+theorem wireShare1_stepPrepMulGate {n gCount : ℕ} (s : GMWState n gCount)
+    (g : Fin gCount) (w₀ w₁ : Wire (2 * n) gCount) (r sc : Bool) :
+    (stepPrepMulGate s g w₀ w₁ r sc).wireShare1 = s.wireShare1 := rfl
 
 /-- Handler for `GMWNetQ.prepMulGate`: for a nonlinear gate (`and` or `or`), party `0` samples two
 fresh uniform mask bits and submits the two OT tables to `slot g false` and `slot g true`, while

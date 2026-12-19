@@ -81,7 +81,7 @@ theorem GMWState.WireInv.wireShare_xor_eq {n k : ℕ}
   | input idx =>
     obtain ⟨m₀, hm₀⟩ := Option.isSome_iff_exists.mp h.mask0
     obtain ⟨m₁, hm₁⟩ := Option.isSome_iff_exists.mp h.mask1
-    simp only [GMWState.wireShare0, GMWState.wireShare1, wireShare, h.input0, h.input1, hm₀, hm₁]
+    simp only [wireShare0_input, wireShare1_input, h.input0, h.input1, hm₀, hm₁]
     exact xor_inputShare x m₀ m₁ idx
   | gate g =>
     exact h.gate_xor_eq g (hw g rfl)
@@ -140,13 +140,9 @@ private theorem wireInv_update_gate {n k : ℕ}
   by_cases heqg : g' = g
   · subst heqg
     simpa [g, hs0, hs1] using heq
-  · have hlt' : g'.val < s.ctrl.gateDone := Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hg')
-      (fun hval => heqg (Fin.ext hval))
-    rw [hs0, hs1]
-    change xor ((Function.update s.gateShare0 g (some c₀) g').getD false)
-      ((Function.update s.gateShare1 g (some c₁) g').getD false) = _
-    rw [Function.update_of_ne heqg, Function.update_of_ne heqg]
-    exact h.gate_xor_eq g' hlt'
+  · rw [hs0, hs1]
+    simpa [g, Function.update_of_ne heqg] using
+      h.gate_xor_eq g' (Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hg') fun hv => heqg (Fin.ext hv))
 
 /-- `stepLocalGate` preserves `GMWState.WireInv` on every `.const` and `.not` gate (and is a
 no-op on binary gates). -/
@@ -170,8 +166,7 @@ theorem wireInv_stepLocalGate {n k : ℕ}
       rw [← hline, hln]
       simp only [Boolean.interpretation]
       cases s.wireShare0 (ws 0) <;> cases s.wireShare1 (ws 0) <;> rfl
-    | and => exact h
-    | or => exact h
+    | and | or => exact h
 
 /-- `stepFinishMulGate` with valid OT deliveries `(xor r (a₀ && b₁), xor sc (a₁ && b₀))`
 advances and preserves `GMWState.WireInv` on `.and` and `.or` gates. -/
@@ -192,30 +187,15 @@ theorem wireInv_stepFinishMulGate {n k : ℕ}
   dsimp only [stepFinishMulGate]
   refine wireInv_update_gate h hlt rfl rfl rfl rfl rfl rfl ?_
   rw [← hline]
-  change binaryWires (C_circ.program.lines g) = some (op, w₀, w₁) at hbw
   cases hln : C_circ.program.lines g with
   | mk op₀ ws₀ =>
+    change binaryWires (C_circ.program.lines g) = some (op, w₀, w₁) at hbw
     rw [hln] at hbw
-    cases op₀ with
-    | const _ => simp only [binaryWires] at hbw; cases hbw
-    | not => simp only [binaryWires] at hbw; cases hbw
-    | and =>
-      simp only [binaryWires, Option.some.injEq, Prod.mk.injEq] at hbw
-      rcases hbw with ⟨h1, h2, h3⟩
-      subst h1
-      dsimp only [t₀, t₁, masks]
-      rw [← h2, ← h3]
-      simpa [Boolean.interpretation] using
-        xor_mulShare_and (s.wireShare0 (ws₀ 0)) (s.wireShare0 (ws₀ 1))
-          (s.wireShare1 (ws₀ 0)) (s.wireShare1 (ws₀ 1)) masks.fstBit masks.sndBit
-    | or =>
-      simp only [binaryWires, Option.some.injEq, Prod.mk.injEq] at hbw
-      rcases hbw with ⟨h1, h2, h3⟩
-      subst h1
-      dsimp only [t₀, t₁, masks]
-      rw [← h2, ← h3]
-      simpa [Boolean.interpretation] using
-        xor_mulShare_or (s.wireShare0 (ws₀ 0)) (s.wireShare0 (ws₀ 1))
-          (s.wireShare1 (ws₀ 0)) (s.wireShare1 (ws₀ 1)) masks.fstBit masks.sndBit
+    cases op₀ <;> simp only [binaryWires_const, binaryWires_not, binaryWires_and, binaryWires_or,
+      Option.some.injEq, Prod.mk.injEq, reduceCtorEq] at hbw
+    · rcases hbw with ⟨rfl, rfl, rfl⟩
+      exact xor_mulShare_and _ _ _ _ _ _
+    · rcases hbw with ⟨rfl, rfl, rfl⟩
+      exact xor_mulShare_or _ _ _ _ _ _
 
 end Cslib.Crypto.Protocols.UC.GMW2PC
