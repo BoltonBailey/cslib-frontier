@@ -39,6 +39,9 @@ words after the count are the list `wordsOfPins` computes from the random bits a
 
 ## Main results
 
+* `Cslib.WordRAM.GuessFrame.install_injective`: the installed input frame determines every
+  choice bit, with no separation requirement on the original read addresses.
+
 * `Cslib.WordRAM.GuessFrame.memoryLaw_eq_map_uniform`: `memoryLaw` is the image of the uniform
   distribution on words of `choiceCount` bits under `writePins`.
 * `Cslib.WordRAM.GuessFrame.memoryLaw_eq_map_installPrefix`: if no pin reads a cell of the frame,
@@ -129,6 +132,42 @@ def wordsOfPins : List Pin → List (Fin 2) → (ℕ → ℕ) → List ℕ
   induction pins generalizing bits with
   | nil => rfl
   | cons pin pins ih => cases pin <;> simp [wordsOfPins, ih]
+
+/-- Each choice occupies a distinct position in the list of resolved words. -/
+theorem wordsOfPins_injective (pins : List Pin) (mem : ℕ → ℕ) :
+    Function.Injective fun bits : Fin (choiceCount pins) → Fin 2 =>
+      wordsOfPins pins (List.ofFn bits) mem := by
+  induction pins with
+  | nil => exact fun _ _ _ => funext fun i => Fin.elim0 i
+  | cons pin pins ih =>
+    intro x y h
+    cases pin with
+    | literal b | read a => exact ih (List.cons.inj h).2
+    | choose =>
+      change Fin (choiceCount pins + 1) → Fin 2 at x y
+      change wordsOfPins (.choose :: pins) (List.ofFn x) mem =
+        wordsOfPins (.choose :: pins) (List.ofFn y) mem at h
+      simp only [List.ofFn_succ, wordsOfPins, List.headD_cons, List.tail_cons,
+        List.cons.injEq] at h
+      funext i
+      exact Fin.cases (Fin.ext h.1) (congrFun (ih h.2)) i
+
+/-- Installing the resolved words together with their length preserves the choice bits.
+Reads in `wordsOfPins` use the original memory, so the read addresses may overlap the frame. -/
+theorem install_injective (r : ℕ) (pins : List Pin) (mem : ℕ → ℕ) (base : ℕ) :
+    Function.Injective fun bits : Fin (choiceCount pins) → Fin 2 =>
+      ScratchInput.installPrefix mem
+        ((Data.init (wordsOfPins pins (List.ofFn bits) mem) : Data r).mem)
+        base (pins.length + 1) := by
+  intro x y h
+  apply wordsOfPins_injective pins mem
+  apply List.ext_getElem
+  · simp
+  · intro i hx hy
+    have hi : i + 1 < pins.length + 1 := Nat.succ_lt_succ (by simpa using hx)
+    have eq := congrFun h (base + (i + 1))
+    simpa only [ScratchInput.installPrefix_read hi, Data.init_mem_succ,
+      ← List.getElem_eq_getD (h := hx), ← List.getElem_eq_getD (h := hy)] using eq
 
 /-- If no read address lies in the written cells and `mem` agrees with `orig` at every read
 address, writing the pins into `mem` installs over `mem` the words they resolve to in `orig`. -/
