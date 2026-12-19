@@ -3592,6 +3592,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ParityP.Lowness
 public import CslibFrontier.Foundations.Data.BitString.Neg
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ThresholdElGamal
 public import CslibFrontier.Logics.FirstOrder.Reduction.Nontrivial
+public import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransversal.Defs
 public import CslibFrontier.Foundations.Data.Finset.KthLargest.Moment
 public import CslibFrontier.Computability.Interactive.GKR.Boolean
 public import CslibFrontier.Crypto.Computational.TreeSignature.ForgerEfficiency
@@ -4027,6 +4028,7 @@ public import CslibFrontier.GameTheory.Market.BalancedFlow.BipartiteNetwork
 public import CslibFrontier.Computability.DecisionTree.Truncate
 public import CslibFrontier.Crypto.Protocols.UC.Norm
 public import CslibFrontier.Foundations.Data.Finset.ExpectPi
+public import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransversal.GraphPartitions
 public import CslibFrontier.Computability.Communication.RazborovSherstov
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.QueryInsertSpec
 public import CslibFrontier.Logics.BooleanClone.Formula
@@ -15741,6 +15743,7 @@ public import CslibFrontier.Computability.Pebbling.BlackWhiteBinaryTree
 public import CslibFrontier.Foundations.Algebra.FiniteMagnitude
 public import CslibFrontier.Computability.Circuit.Rational.Rectangular
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Proc
+public import CslibFrontier.Foundations.Combinatorics.Matroid.NashWilliamsAndRadoTransversal.WeightOpt
 public import CslibFrontier.Computability.Circuit.Boolean.Mod6.ModSixOR
 public import CslibFrontier.Logics.SecondOrder.Grounding
 public import CslibFrontier.Computability.Circuit.Arithmetic.BaurStrassenDegreeBound.NonscalarGradient

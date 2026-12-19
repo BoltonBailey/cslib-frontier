@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.Matroid.Rank.ENat
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Combinatorics.Matroid.Circuit
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Set.Card
 
 /-!
 # Matroid intersection: min–max theorem and augmenting paths
@@ -180,7 +177,7 @@ private theorem coe_insert_sdiff_singleton_eq {I : Finset α} {y x : α}
 
 /-- Exchanging `k` distinct elements `x i ∈ I` of `insert y₀ I` for `k` distinct elements
 `y i ∉ insert y₀ I` preserves its cardinality. -/
-private theorem card_exchange {I : Finset α} {y₀ : α} {k : ℕ} {x y : Fin k → α}
+theorem card_exchange {I : Finset α} {y₀ : α} {k : ℕ} {x y : Fin k → α}
     (hx_mem : ∀ i, x i ∈ I) (hx_inj : Function.Injective x)
     (hy_not : ∀ i, y i ∉ insert y₀ I) (hy_inj : Function.Injective y) :
     ((insert y₀ I \ Finset.univ.image x) ∪ Finset.univ.image y).card = (insert y₀ I).card := by
@@ -446,7 +443,8 @@ private theorem isExchArc_iff_mem_flip {M₁ M₂ : Matroid α} {E I : Finset α
   · exact ⟨fun _ => (Finset.mem_sdiff.mp hvE).2, fun _ => huI⟩
   · exact ⟨fun huI => absurd huI (Finset.mem_sdiff.mp huE).2, fun hv_not => absurd hvI hv_not⟩
 
-private theorem isExchWalk_parity {M₁ M₂ : Matroid α} {E I : Finset α} {p : List α}
+/-- A walk in `H(M₁, M₂, I)` starting outside `I` alternates membership in `I` by index parity. -/
+theorem isExchWalk_parity {M₁ M₂ : Matroid α} {E I : Finset α} {p : List α}
     (hchain : List.IsChain (IsExchArc M₁ M₂ E I) p)
     (hne : p ≠ []) (h0 : p.head hne ∉ I) :
     ∀ t (ht : t < p.length), (p[t]'ht ∈ I ↔ t % 2 = 1) := by
@@ -503,7 +501,7 @@ private theorem isExchAugWalk_take_append_drop {M₁ M₂ : Matroid α} {E I : F
     · exact hmemE z (List.mem_of_mem_drop hzd)
 
 /-- Reversing every arc of `H(M₁, M₂, I)` gives `H(M₂, M₁, I)`. -/
-private theorem isExchArc_swap {M₁ M₂ : Matroid α} {E I : Finset α} {u v : α} :
+theorem isExchArc_swap {M₁ M₂ : Matroid α} {E I : Finset α} {u v : α} :
     IsExchArc M₂ M₁ E I v u ↔ IsExchArc M₁ M₂ E I u v := by
   unfold IsExchArc
   constructor <;> rintro (⟨h₁, h₂, h₃⟩ | ⟨h₁, h₂, h₃⟩)
@@ -511,7 +509,7 @@ private theorem isExchArc_swap {M₁ M₂ : Matroid α} {E I : Finset α} {u v :
 
 /-- Reading an `X₁(I)`-to-`X₂(I)` walk of `H(M₁, M₂, I)` backwards gives an augmenting walk of
 `H(M₂, M₁, I)`: its sources and sinks trade places. -/
-private theorem IsExchAugWalk.reverse {M₁ M₂ : Matroid α} {E I : Finset α} {p : List α}
+theorem IsExchAugWalk.reverse {M₁ M₂ : Matroid α} {E I : Finset α} {p : List α}
     (hp : IsExchAugWalk M₁ M₂ E I p) : IsExchAugWalk M₂ M₁ E I p.reverse := by
   obtain ⟨hne, hX1, hX2, hmemE, hchain⟩ := hp
   have hne' : p.reverse ≠ [] := List.reverse_ne_nil_iff.mpr hne
@@ -595,6 +593,49 @@ private theorem IsShortestExchAugWalk.length_eq {M₁ M₂ : Matroid α} {E I : 
   have hodd : ¬ (p.length - 1) % 2 = 1 := fun h => hlast ((hpar _ _).mpr h)
   exact ⟨(p.length - 1) / 2, by omega, hpar⟩
 
+/-- Decomposes the symmetric difference `I ∆ p.toFinset` of an odd-length nodup walk `p`
+alternating between `Iᶜ` (even indices) and `I` (odd indices) into its source `y₀ = p[0]` and
+injective exchange sequences `x i = p[2i + 1] ∈ I` and `y i = p[2i + 2] ∉ insert y₀ I`. -/
+theorem symmDiff_of_alt_walk {I : Finset α} {p : List α} {t : ℕ}
+    (hlen : p.length = 2 * t + 1) (hnodup : p.Nodup)
+    (hpar : ∀ r (hr : r < p.length), (p[r]'hr ∈ I ↔ r % 2 = 1)) :
+    let y₀ : α := p[0]'(by omega)
+    let x : Fin t → α := fun i => p[2 * i.val + 1]'(by omega)
+    let y : Fin t → α := fun i => p[2 * i.val + 2]'(by omega)
+    I ∆ p.toFinset = (insert y₀ I \ Finset.univ.image x) ∪ Finset.univ.image y ∧
+      y₀ ∉ I ∧ (∀ i, x i ∈ I) ∧ Function.Injective x ∧
+      (∀ i, y i ∉ insert y₀ I) ∧ Function.Injective y := by
+  intro y₀ x y
+  have hy₀_not_I : y₀ ∉ I := fun h => absurd ((hpar 0 (by omega)).mp h) (by omega)
+  have hx_mem : ∀ i, x i ∈ I := fun i => (hpar _ _).mpr (by omega)
+  have hy_not_I : ∀ i, y i ∉ I := fun i h => absurd ((hpar _ _).mp h) (by omega)
+  have hx_inj : Function.Injective x := fun _ _ h =>
+    Fin.ext (Nat.mul_left_cancel two_pos (Nat.add_right_cancel (hnodup.getElem_inj_iff.mp h)))
+  have hy_inj : Function.Injective y := fun _ _ h =>
+    Fin.ext (Nat.mul_left_cancel two_pos (Nat.add_right_cancel (hnodup.getElem_inj_iff.mp h)))
+  have hy_not : ∀ i, y i ∉ insert y₀ I := fun i hmem => (Finset.mem_insert.mp hmem).elim
+    (fun heq => Nat.succ_ne_zero _ (hnodup.getElem_inj_iff.mp heq)) (hy_not_I i)
+  have hmem_p : ∀ a, a ∈ p ↔ a = y₀ ∨ (∃ i, x i = a) ∨ ∃ i, y i = a := fun a => by
+    refine ⟨fun hap => ?_, ?_⟩
+    · obtain ⟨r, hr, rfl⟩ := List.mem_iff_getElem.mp hap
+      rcases Nat.even_or_odd' r with ⟨s, rfl | rfl⟩
+      · rcases s with _ | s
+        · exact .inl rfl
+        · exact .inr (.inr ⟨⟨s, by omega⟩, rfl⟩)
+      · exact .inr (.inl ⟨⟨s, by omega⟩, rfl⟩)
+    · rintro (rfl | ⟨i, rfl⟩ | ⟨i, rfl⟩) <;> exact List.getElem_mem _
+  have hI' : I ∆ p.toFinset = (insert y₀ I \ Finset.univ.image x) ∪ Finset.univ.image y := by
+    ext a
+    rw [mem_symmDiff_toFinset, hmem_p]
+    simp only [Finset.mem_union, Finset.mem_sdiff, Finset.mem_insert, Finset.mem_image,
+      Finset.mem_univ, true_and]
+    by_cases haI : a ∈ I
+    · simp [haI, show a ≠ y₀ from fun h => hy₀_not_I (h ▸ haI),
+        show ¬∃ i, y i = a from fun ⟨i, hi⟩ => hy_not_I i (hi ▸ haI)]
+    · simp [haI, show ¬∃ i, x i = a from fun ⟨i, hi⟩ => haI (hi ▸ hx_mem i),
+        or_iff_not_imp_left]
+  exact ⟨hI', hy₀_not_I, hx_mem, hx_inj, hy_not, hy_inj⟩
+
 /-- **The `M₁` half of the augmentation.** Read a shortest augmenting walk `p` of `H(M₁, M₂, I)` as
 `y₀, x₀, y₁, x₁, …, y_k` (so `x i = p[2i+1] ∈ I` and `y i = p[2i+2] ∉ I`). Then `y₀ ∈ X₁(I)`, each
 `x i → y i` is an `M₁`-arc, minimality rules out the chords `x i → y j` (`i < j`) and the sources
@@ -603,25 +644,19 @@ elements. The `M₂` half is this lemma applied to the reversed walk. -/
 private theorem IsShortestExchAugWalk.indep_left_symmDiff {M₁ M₂ : Matroid α} {E I : Finset α}
     {p : List α} (hshort : IsShortestExchAugWalk M₁ M₂ E I p) :
     M₁.Indep ((I ∆ p.toFinset : Finset α) : Set α) ∧ (I ∆ p.toFinset).card = I.card + 1 := by
-  have hnodup : p.Nodup := hshort.nodup
   obtain ⟨k, hlen, hpar⟩ := hshort.length_eq
   obtain ⟨hne, hX1, -, hmemE, hchain⟩ := hshort.1
   let y₀ : α := p[0]'(by omega)
   let x : Fin k → α := fun i => p[2 * i.val + 1]'(by omega)
   let y : Fin k → α := fun i => p[2 * i.val + 2]'(by omega)
+  obtain ⟨hI', hy₀_not_I, hx_mem, hx_inj, hy_not, hy_inj⟩ :=
+    symmDiff_of_alt_walk hlen hshort.nodup hpar
   have hy₀ : IsExchSource M₁ E I y₀ := by
     rw [show y₀ = p.head hne from (List.head_eq_getElem hne).symm]
     exact hX1
-  have hx_mem : ∀ i, x i ∈ I := fun i => (hpar _ _).mpr (by omega)
-  have hy_not_I : ∀ i, y i ∉ I := fun i h => by have := (hpar _ _).mp h; omega
-  have hx_inj : Function.Injective x := fun i j hij =>
-    Fin.ext (by have := hnodup.getElem_inj_iff.mp hij; omega)
-  have hy_inj : Function.Injective y := fun i j hij =>
-    Fin.ext (by have := hnodup.getElem_inj_iff.mp hij; omega)
-  have hy_not : ∀ i, y i ∉ insert y₀ I := fun i hmem => (Finset.mem_insert.mp hmem).elim
-    (fun heq => by have := hnodup.getElem_inj_iff.mp heq; omega) (hy_not_I i)
   have hy_E : ∀ i, y i ∈ E \ I := fun i =>
-    Finset.mem_sdiff.mpr ⟨hmemE _ (List.getElem_mem _), hy_not_I i⟩
+    Finset.mem_sdiff.mpr ⟨hmemE _ (List.getElem_mem _), fun h =>
+      hy_not i (Finset.mem_insert_of_mem h)⟩
   -- Minimality: no later `y i` is a source, and there are no forward chords.
   have hy_dep : ∀ i, ¬ M₁.Indep ((insert (y i) I : Finset α) : Set α) := fun i hind => by
     have := hshort.eq_zero_of_isExchSource _ ⟨hy_E i, hind⟩
@@ -636,29 +671,6 @@ private theorem IsShortestExchAugWalk.indep_left_symmDiff {M₁ M₂ : Matroid �
       (by omega) (.inl ⟨hx_mem i, hy_E j, hind⟩)
     have hij' : i.val < j.val := hij
     omega
-  -- The vertices of `p` are `y₀`, the `x i` and the `y i`, so `I ∆ p` is
-  -- `(insert y₀ I \ {x i}) ∪ {y i}`.
-  have hmem_p : ∀ a, a ∈ p ↔ a = y₀ ∨ (∃ i, x i = a) ∨ ∃ i, y i = a := fun a => by
-    refine ⟨fun hap => ?_, ?_⟩
-    · obtain ⟨t, ht, rfl⟩ := List.mem_iff_getElem.mp hap
-      rcases Nat.even_or_odd' t with ⟨s, rfl | rfl⟩
-      · rcases s with _ | s
-        · exact .inl rfl
-        · exact .inr (.inr ⟨⟨s, by omega⟩, rfl⟩)
-      · exact .inr (.inl ⟨⟨s, by omega⟩, rfl⟩)
-    · rintro (rfl | ⟨i, rfl⟩ | ⟨i, rfl⟩) <;> exact List.getElem_mem _
-  have hy₀_not_I : y₀ ∉ I := (Finset.mem_sdiff.mp hy₀.1).2
-  have hI' : I ∆ p.toFinset = (insert y₀ I \ Finset.univ.image x) ∪ Finset.univ.image y := by
-    ext a
-    rw [mem_symmDiff_toFinset, hmem_p]
-    simp only [Finset.mem_union, Finset.mem_sdiff, Finset.mem_insert, Finset.mem_image,
-      Finset.mem_univ, true_and]
-    by_cases haI : a ∈ I
-    · have hne : a ≠ y₀ := fun h => hy₀_not_I (h ▸ haI)
-      have hny : ¬∃ i, y i = a := fun ⟨i, hi⟩ => hy_not_I i (hi ▸ haI)
-      simp [haI, hne, hny]
-    · have hnx : ¬∃ i, x i = a := fun ⟨i, hi⟩ => haI (hi ▸ hx_mem i)
-      simp [haI, hnx, or_iff_not_imp_left]
   rw [hI']
   refine ⟨indep_exchange_chain hy₀.2 hx_mem hx_inj hy_not hy_inj hy_dep hdiag hno_chord, ?_⟩
   rw [card_exchange hx_mem hx_inj hy_not hy_inj, Finset.card_insert_of_notMem hy₀_not_I]
