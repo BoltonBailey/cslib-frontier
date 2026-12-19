@@ -30,7 +30,10 @@ window of `2L` terms away from the start needs a minimal polynomial with nonzero
 
 The period words and the certificates were computed by an untrusted script (Berlekamp–Massey
 for the polynomial, Gaussian elimination for the Hankel inverse), which is not part of the
-library. Each kernel check takes under 0.3 s.
+library. Each kernel check takes under 0.3 s. The final section tests ultimate periodicity,
+preperiods, and Hankel singularity at `r > L` on preperiodic binary sequences (`impulse` plus
+`periodicSeq 3 3` of period `3`, and a three-summand sum of period `12`) as well as the
+non-ultimately-periodic rational sequence `2 ^ n`.
 -/
 
 public section
@@ -302,5 +305,172 @@ theorem minimalPeriod_u₁_add_period4 :
     decide +kernel
   rw [minimalPeriod_shift_add_of_isCoprime hcop, minimalPeriod_u₁, minimalPeriod_period4]
   rfl
+
+/-! ### Ultimate periodicity, preperiodic sums, and Hankel vanishing -/
+
+/-- The purely periodic sequence `1, 1, 0, 1, 1, 0, …` of period `3` has minimal polynomial
+`X ^ 2 + X + 1` (code `7 = 0b111`). -/
+def certPeriod3 : PeriodicMinpolyCert := ⟨3, 3, 0b111, [2, 3]⟩
+
+theorem certPeriod3_check : certPeriod3.check = true := by decide +kernel
+
+theorem minpoly_period3 : minpoly (periodicSeq 3 3) = polyOfCode 0b111 :=
+  certPeriod3.minpoly_eq certPeriod3_check
+
+theorem linearComplexity_period3 : linearComplexity (periodicSeq 3 3) = 2 :=
+  (certPeriod3.linearComplexity_eq certPeriod3_check).trans (by decide +kernel)
+
+theorem leastPeriod_period3 : leastPeriod (periodicSeq 3 3) = 3 := by
+  have h3 : leastPeriod (periodicSeq 3 3) ∣ 3 :=
+    leastPeriod_dvd_iff.2 ⟨0, fun n _ => periodicSeq_periodic 3 3 n⟩
+  rcases (Nat.dvd_prime (by decide)).1 h3 with h1 | h1
+  · obtain ⟨n₀, hn₀⟩ := leastPeriod_dvd_iff.1 h1.dvd
+    have h0 := hn₀ (3 * n₀) (by omega)
+    have h1' := hn₀ (3 * n₀ + 1) (by omega)
+    have heq : periodicSeq 3 3 0 = periodicSeq 3 3 2 := by
+      have hm0 : 3 * n₀ % 3 = 0 := by omega
+      have hm1 : (3 * n₀ + 1) % 3 = 1 := by omega
+      have hm2 : (3 * n₀ + 1 + 1) % 3 = 2 := by omega
+      simp only [periodicSeq, hm0, hm1, hm2] at h0 h1' ⊢
+      exact h0.symm.trans h1'.symm
+    revert heq
+    decide +kernel
+  · exact h1
+
+/-- **Preperiodic impulse witness** (Lidl–Niederreiter Theorem 8.51, pp. 422–423, at `r = 1`,
+and forward direction of Theorem 8.75, pp. 438–439, at every `r > 1`): `impulse = (1, 0, 0, …)`
+has minimal polynomial `X`, pure minimal period `0`, ultimate `leastPeriod = 1`, `preperiod = 1`,
+invertible `1 × 1` Hankel matrix, and singular `r × r` Hankel matrix for every `r > 1`. -/
+theorem impulse_ultimate_period_and_hankel :
+    leastPeriod impulse = 1 ∧ preperiod impulse = 1 ∧
+      Function.minimalPeriod shift impulse = 0 ∧
+      (hankel impulse 1).det ≠ 0 ∧ ∀ r > 1, (hankel impulse r).det = 0 := by
+  have hX : minpoly impulse = X := impulse_window.1
+  have hL : linearComplexity impulse = 1 := impulse_window.2.1
+  have hne : minpoly impulse ≠ 0 := by
+    rw [hX]
+    exact X_ne_zero
+  refine ⟨?_, ?_, ?_, ?_, fun r hr => det_hankel_eq_zero hne (by omega)⟩
+  · rw [leastPeriod_eq_polyOrder, hX]
+    exact Nat.dvd_one.1 (polyOrder_dvd_iff.2 ⟨1, by simp⟩)
+  · rw [preperiod_eq_trailingDegree, hX, trailingDegree_X]
+  · exact Nat.eq_zero_of_not_pos (mt minimalPeriod_shift_pos_iff.1 (by simp [hX]))
+  · exact hL ▸ det_hankel_ne_zero hne
+
+/-- `minpoly impulse = X` is coprime to `minpoly (periodicSeq 3 3) = X ^ 2 + X + 1`. -/
+private theorem isCoprime_minpoly_impulse_period3 :
+    IsCoprime (minpoly impulse) (minpoly (periodicSeq 3 3)) := by
+  rw [impulse_window.1, minpoly_period3, irreducible_X.coprime_iff_not_dvd, X_dvd_iff,
+    coeff_polyOfCode]
+  decide
+
+/-- **Preperiodic sum witness for Lidl–Niederreiter Theorems 8.44, 8.51, 8.59, and 8.75**
+(nonsingular `3 × 3` Hankel matrix at `r = L = 3` by Theorem 8.51, pp. 422–423; singular `4 × 4`
+Hankel matrix at `r = 4 > L` by the forward direction of Theorem 8.75, pp. 438–439):
+adding `impulse = (1, 0, 0, …)` (minimal polynomial `X`, ultimate period `1`, pure period `0`)
+to `periodicSeq 3 3 = (1, 1, 0, …)` (minimal polynomial `X ^ 2 + X + 1`, period `3`) yields
+ultimate `leastPeriod = lcm 1 3 = 3` and `preperiod = 1` (whereas pure periodicity collapses to
+`0`), with linear complexity `3`, `(hankel _ 3).det ≠ 0`, and `(hankel _ 4).det = 0`. -/
+theorem preperiodic_sum_period3 :
+    leastPeriod (impulse + periodicSeq 3 3) = 3 ∧
+      preperiod (impulse + periodicSeq 3 3) = 1 ∧
+      Function.minimalPeriod shift (impulse + periodicSeq 3 3) = 0 ∧
+      linearComplexity (impulse + periodicSeq 3 3) = 3 ∧
+      (hankel (impulse + periodicSeq 3 3) 3).det ≠ 0 ∧
+      (hankel (impulse + periodicSeq 3 3) 4).det = 0 := by
+  have hcop := isCoprime_minpoly_impulse_period3
+  have hmin : minpoly (impulse + periodicSeq 3 3) = X * polyOfCode 0b111 := by
+    rw [minpoly_add_of_isCoprime hcop, impulse_window.1, minpoly_period3]
+  have hp0 : (polyOfCode 0b111 : (ZMod 2)[X]).coeff 0 ≠ 0 := by
+    rw [coeff_polyOfCode]
+    decide
+  have hne : minpoly (impulse + periodicSeq 3 3) ≠ 0 := by
+    rw [hmin]
+    exact mul_ne_zero X_ne_zero (polyOfCode_ne_zero_and_natDegree (by decide)).1
+  have hL : linearComplexity (impulse + periodicSeq 3 3) = 3 := by
+    rw [linearComplexity_add_of_isCoprime hcop, impulse_window.2.1, linearComplexity_period3]
+  have hdet3 : (hankel (impulse + periodicSeq 3 3) 3).det ≠ 0 := by
+    have h := det_hankel_ne_zero hne
+    rwa [hL] at h
+  refine ⟨?_, ?_, ?_, hL, hdet3, det_hankel_eq_zero hne (by omega)⟩
+  · rw [leastPeriod_add_of_isCoprime hcop, impulse_ultimate_period_and_hankel.1,
+      leastPeriod_period3]
+    rfl
+  · rw [preperiod_eq_trailingDegree, hmin, trailingDegree_mul, trailingDegree_X,
+      trailingDegree_eq_natTrailingDegree (polyOfCode_ne_zero_and_natDegree (by decide)).1,
+      natTrailingDegree_eq_zero.2 (Or.inr hp0), Nat.cast_zero, add_zero]
+  · exact Nat.eq_zero_of_not_pos (mt minimalPeriod_shift_pos_iff.1 (by simp [hmin]))
+
+/-- **Three-summand preperiodic witness for `leastPeriod_sum_of_pairwise_isCoprime`**:
+`impulse` (period `1`, `minpoly = X`), `periodicSeq 3 3` (period `3`, `minpoly = X ^ 2 + X + 1`),
+and `periodicSeq 4 1` (period `4`, `minpoly = X ^ 4 + 1 = (X + 1) ^ 4`) have pairwise coprime
+minimal polynomials, so their sum has ultimate `leastPeriod = lcm(1, 3, 4) = 12`. -/
+theorem preperiodic_sum3_period12 :
+    leastPeriod (∑ i : Fin 3, ![impulse, periodicSeq 3 3, periodicSeq 4 1] i) = 12 := by
+  have hirr3 : Irreducible (polyOfCode 0b111) := (isIrreducibleCode_iff _).1 (by decide +kernel)
+  have hcop02 : IsCoprime (minpoly impulse) (minpoly (periodicSeq 4 1)) := by
+    rw [impulse_window.1, minpoly_period4, irreducible_X.coprime_iff_not_dvd, X_dvd_iff,
+      coeff_polyOfCode]
+    decide
+  have hcop12 : IsCoprime (minpoly (periodicSeq 3 3)) (minpoly (periodicSeq 4 1)) := by
+    rw [minpoly_period3, hirr3.coprime_iff_not_dvd]
+    intro hdvd
+    have hper4 : Function.Periodic (periodicSeq 3 3) 4 := periodic_iff_aeval_shift.2
+      (minpoly_dvd_iff.1 ((minpoly_period3 ▸ hdvd).trans
+        (minpoly_dvd_X_pow_sub_one (periodicSeq_periodic 4 1))))
+    have h1 := hper4 1
+    revert h1
+    decide +kernel
+  have hpair : ((Finset.univ : Finset (Fin 3)) : Set (Fin 3)).Pairwise fun i j =>
+      IsCoprime (minpoly (![impulse, periodicSeq 3 3, periodicSeq 4 1] i))
+        (minpoly (![impulse, periodicSeq 3 3, periodicSeq 4 1] j)) := by
+    intro i _ j _ hij
+    fin_cases i <;> fin_cases j <;> simp_all [isCoprime_minpoly_impulse_period3,
+      isCoprime_minpoly_impulse_period3.symm, hcop02.symm, hcop12.symm]
+  have hlp4 : leastPeriod (periodicSeq 4 1) = 4 := by
+    have hp4 : (minpoly (periodicSeq 4 1)).coeff 0 ≠ 0 := by
+      rw [minpoly_period4, coeff_polyOfCode]
+      decide
+    rw [← minimalPeriod_shift_eq_leastPeriod hp4, minimalPeriod_period4]
+  rw [leastPeriod_sum_of_pairwise_isCoprime Finset.univ _ hpair]
+  have hlcm : (Finset.univ : Finset (Fin 3)).lcm
+      (fun i => leastPeriod (![impulse, periodicSeq 3 3, periodicSeq 4 1] i)) =
+      Nat.lcm (leastPeriod impulse)
+        (Nat.lcm (leastPeriod (periodicSeq 3 3)) (leastPeriod (periodicSeq 4 1))) := by
+    change Finset.lcm ({0, 1, 2} : Finset (Fin 3)) _ = _
+    simp only [Finset.lcm_insert, Finset.lcm_singleton, Matrix.cons_val_zero, Matrix.cons_val_one,
+      Matrix.cons_val, normalize_eq]
+    rfl
+  rw [hlcm, impulse_ultimate_period_and_hankel.1, leastPeriod_period3, hlp4]
+  decide
+
+/-- **Infinite-field boundary witness**: over `ℚ`, `u n = 2 ^ n` has nonzero minimal polynomial
+`X - 2` (trailing degree `0`), yet is not ultimately periodic (`leastPeriod u = 0` and
+`preperiod u = ⊤`, distinct from purely periodic `preperiod = 0`). -/
+example : let u : ℕ → ℚ := fun n => (2 : ℚ) ^ n
+    minpoly u = X - C 2 ∧ leastPeriod u = 0 ∧ preperiod u = ⊤ := by
+  intro u
+  have hann : aeval shift (X - C (2 : ℚ)) u = 0 := funext fun n => by
+    rw [map_sub, aeval_X, aeval_C, LinearMap.sub_apply, Module.algebraMap_end_apply, Pi.sub_apply,
+      Pi.smul_apply, smul_eq_mul, ← pow_one shift, shift_pow_apply, Pi.zero_apply, sub_eq_zero]
+    exact pow_succ' (2 : ℚ) n
+  have hne : u ≠ 0 := fun h => by
+    have := congrFun h 0
+    norm_num [u] at this
+  have hmin : minpoly u = X - C 2 :=
+    minpoly_eq_of_irreducible (irreducible_X_sub_C 2) (monic_X_sub_C 2) hann hne
+  have hnot : ¬ ∃ r > 0, ∃ n₀ : ℕ, ∀ n ≥ n₀, u (n + r) = u n := by
+    rintro ⟨r, hr, n₀, hper⟩
+    have h := hper n₀ le_rfl
+    have hpow : (2 : ℚ) ^ n₀ * (2 : ℚ) ^ r = (2 : ℚ) ^ n₀ * 1 := by
+      simpa [u, pow_add] using h
+    have hr1 : (2 : ℚ) ^ r = 1 := mul_left_cancel₀ (pow_ne_zero n₀ (by norm_num)) hpow
+    have hgt : (1 : ℚ) < (2 : ℚ) ^ r := one_lt_pow₀ (by norm_num) hr.ne'
+    linarith
+  refine ⟨hmin, Nat.eq_zero_of_not_pos (mt leastPeriod_pos_iff.1 hnot), ?_⟩
+  by_contra htop
+  obtain ⟨m, hm⟩ : ∃ m : ℕ, preperiod u = m := ⟨(preperiod u).toNat, (ENat.natCast_toNat htop).symm⟩
+  obtain ⟨r, hr, hper⟩ := preperiod_le_iff.1 (le_of_eq hm)
+  exact hnot ⟨r, hr, m, hper⟩
 
 end CslibFrontierTests.LinearComplexity
