@@ -6502,6 +6502,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Factorization.Impli
 public import CslibFrontier.Computability.WordRAM.WordSize.Randomized.Dist
 public import CslibFrontier.Logics.FirstOrder.Problems.IndependentSetReduction
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CauchyModes
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.AuthenticatedClassical
 public import CslibFrontier.Computability.TreeEval.Ary.CookMertz
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DirectProduct.Density
 public import CslibFrontier.Computability.Circuit.Boolean.SpectralNorm
@@ -10862,6 +10863,7 @@ public import CslibFrontier.Foundations.MeasureTheory.Integral.Pi
 public import CslibFrontier.Algorithms.Lean.Arborescence.Table
 public import CslibFrontier.Computability.WordRAM.WordSize.Randomized.TwoPow
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingEntries
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Authenticated
 public import CslibFrontier.MachineLearning.PACLearning.Compression.MistakeBound
 public import CslibFrontier.Computability.Complexity.Classes.PostBQP
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.ResXorSimulation
