@@ -3030,6 +3030,7 @@ public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm.Collision
 public import CslibFrontier.Logics.Propositional.Frege.BoundedDepthTseitin
 public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Bootstrapping
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.CrossingRows
+public import CslibFrontier.Crypto.Computational.LWE.Module.Seeded
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.EulerTour
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Codec
 public import CslibFrontier.Algorithms.Games.ParitySmallProgressUB
