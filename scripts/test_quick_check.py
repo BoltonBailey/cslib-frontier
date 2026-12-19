@@ -1,6 +1,6 @@
 """Quick-plan safety and command dispatch, with a real broken importing-client fixture."""
 
-import importlib.util
+from hashlib import sha256
 import io
 import json
 import os
@@ -13,10 +13,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-SPEC = importlib.util.spec_from_file_location("quick_check", Path(__file__).with_name("quick_check.py"))
-quick = importlib.util.module_from_spec(SPEC)
-sys.modules[SPEC.name] = quick
-SPEC.loader.exec_module(quick)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import quick_check as quick  # noqa: E402
+
 REPO = Path(__file__).resolve().parent.parent
 # The audit of affected files restored from the artifact cache, run after the build (#4523).
 RESTORES = [sys.executable, "-B", "scripts/check_cache_restores.py", "--progress"]
@@ -1955,49 +1954,47 @@ class LocalManualGateTests(unittest.TestCase):
 
 
 class RepositoryLayoutTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.modules, cls.aggregates, cls.roots = quick.source_modules(REPO)
+
     def test_repository_libraries_are_in_quick_scope(self):
-        # An unsupported library layout in the real lakefile sends every quick check to the full
-        # check; #1729's `defaultFacets = []` once did so unnoticed.
-        modules, aggregates, roots = quick.source_modules(REPO)
-        self.assertEqual(aggregates, {"CslibFrontier"})
-        self.assertEqual(roots, {"CslibFrontier", "CslibFrontierResults", "CslibFrontierTests"})
-        self.assertIn("CslibFrontierResults.Registry", modules)
-        self.assertIn("CslibFrontierTests.Axioms", modules)
-        self.assertIn("CslibFrontier.Languages.SQL.Query", modules)
-        # The KiCad exports read with `include_str` live inside `CslibFrontierTests` without
-        # library-wide `needs` (to avoid invalidating unrelated `CslibFrontierTests.*` cache keys).
-        self.assertIn("CslibFrontierTests.KiCad.NetlistSubckt", modules)
+        # A layout regression silently forced the full check in #1729.
+        self.assertEqual(self.aggregates, {"CslibFrontier"})
+        self.assertEqual(self.roots, {"CslibFrontier", "CslibFrontierResults", "CslibFrontierTests"})
+        for name in ("CslibFrontierResults.Registry", "CslibFrontierTests.Axioms",
+                     "CslibFrontier.Languages.SQL.Query", "CslibFrontierTests.KiCad.NetlistSubckt"):
+            self.assertIn(name, self.modules)
         self.assertEqual(quick.library_inputs(REPO), {})
 
+    def test_kicad_inputs_match_the_cache_key(self):
+        # Without library-wide needs, the table in this Lean source invalidates its cached build.
+        tests = REPO / "CslibFrontierTests"
+        text = (tests / "KiCad/NetlistSubckt.lean").read_text()
+        files = re.findall(r'include_str\s+"\.\./Data/KiCad/([^"]+)"', text)
+        self.assertTrue(files)
+        digests = [(name, sha256((tests / "Data/KiCad" / name).read_bytes()).hexdigest()) for name in files]
+        self.assertCountEqual(re.findall(r"^\| `([^`]+)` \| `([a-f0-9]{64})` \|$", text, re.M), digests)
+
     def test_repository_lint_driver_is_in_quick_scope(self):
-        # Another lint driver or invalid default targets would send every quick check to the full
-        # check; default libraries' modules plus `CslibFrontierResults.Registry` are linted, while
-        # declaration-free `CslibFrontierResults.Entries*` and tests are not, as in CI.
-        lint = quick.lint_scope(
-            REPO, {"CslibFrontier"},
-            {"CslibFrontier.A", "CslibFrontierResults.Registry",
-             "CslibFrontierResults.B", "CslibFrontierTests.C"},
-            quick.defaultdict(set))
-        self.assertEqual(lint, {
-            "CslibFrontier.A": ["CslibFrontier.A"],
-            "CslibFrontierResults.Registry": ["CslibFrontierResults.Registry"],
-        })
-        calls: list[list[str]] = []
-        with patch.object(
-            quick.subprocess, "run",
-            side_effect=lambda cmd, **_kw: (calls.append(cmd), subprocess.CompletedProcess(cmd, 0))[1],
-        ):
+        # Lint the default library and registry, excluding entries and tests as in CI.
+        registry = "CslibFrontierResults.Registry"
+        names = {"CslibFrontier.A", registry, "CslibFrontierResults.B", "CslibFrontierTests.C"}
+        lint = quick.lint_scope(REPO, {"CslibFrontier"}, names, quick.defaultdict(set))
+        self.assertEqual(lint, {"CslibFrontier.A": ["CslibFrontier.A"], registry: [registry]})
+        with patch.object(quick.subprocess, "run") as run:
+            run.return_value.returncode = 0
             self.assertEqual(quick._run_full_lake_lint(REPO), 0)
-        self.assertEqual(calls, [["lake", "lint"], ["lake", "lint", "--", "CslibFrontierResults.Registry"]])
+        self.assertEqual([c.args[0] for c in run.call_args_list],
+                         [["lake", "lint"], ["lake", "lint", "--", registry]])
 
     def test_repository_executables_have_no_unindexed_local_helpers(self):
         # An unindexed local helper in a repository executable disables `--focused` deferral of
         # `Axioms` and builds that executable on every library edit.
-        modules, _, roots = quick.source_modules(REPO)
         for exe in quick.executable_sources(REPO):
             for dependency in QuickCheckTests.simple_headers(REPO, [exe.path])[exe.path]:
-                if any(dependency == r or dependency.startswith(r + ".") for r in roots):
-                    self.assertIn(dependency, modules)
+                if any(dependency == r or dependency.startswith(r + ".") for r in self.roots):
+                    self.assertIn(dependency, self.modules)
                 else:
                     for directory in (exe.source, REPO):
                         self.assertFalse(
