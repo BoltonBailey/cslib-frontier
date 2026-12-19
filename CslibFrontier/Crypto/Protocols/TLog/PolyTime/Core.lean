@@ -16,6 +16,7 @@ public import Mathlib.Algebra.Polynomial.Eval.Defs
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Crypto.Primitives.MerkleSplit.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.List.GetD
 
@@ -29,8 +30,8 @@ This module provides the byte-string-to-bit-string bridge (reusing
 
 * `Cslib.Crypto.Protocols.TLog.byteHash`: byte-string hash induced by a parameterized bit-string
   hash family `H : Param → List Bool → D` via `Turing.MultiTapeTM.encUInt8List`.
-* Composable `ComputableInPolyTime` certificates for `largestPowerOfTwoLt`, `leafHashInput`,
-  `nodeHashInput`, `byteHash`, `mth`, `foldInclusion`, and `evalConsistency`.
+* Composable `ComputableInPolyTime` certificates for `leafHashInput`, `nodeHashInput`, `byteHash`,
+  `mth`, `foldInclusion`, and `evalConsistency`.
 
 ## Main definitions
 
@@ -40,8 +41,6 @@ This module provides the byte-string-to-bit-string bridge (reusing
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.TLog.computableInPolyTime_largestPowerOfTwoLt`: unary split-size
-  certificate.
 * `Cslib.Crypto.Protocols.TLog.computableInPolyTime_mth`: iterative adjacent-pair polynomial-time
   certificate for unpadded RFC 6962 `mth`.
 * `Cslib.Crypto.Protocols.TLog.computableInPolyTime_foldInclusion`,
@@ -126,63 +125,7 @@ private theorem computableInPolyTime_nodeHash {γ Param D : Type} {encIn : γ �
     ComputableInPolyTime (fun x => nodeHash (byteHash H (d x)) toBytes (l x) (r x)) encIn encD :=
   computableInPolyTime_byteHash hH hd (computableInPolyTime_nodeHashInput htoBytes hl hr)
 
-/-! ### Unary split-size and bit-stepping certificates -/
-
-private def doubleStep (n k : ℕ) : ℕ :=
-  if 2 * k < n then 2 * k else k
-
-private theorem doubleStep_iterate_eq (n : ℕ) (h2 : 2 ≤ n) :
-    (doubleStep n)^[n] 1 = largestPowerOfTwoLt n := by
-  have hinv : ∀ i, ∃ j, (doubleStep n)^[i] 1 = 2 ^ j ∧ 2 ^ j < n ∧
-      (i ≤ j ∨ n ≤ 2 * 2 ^ j) := by
-    intro i
-    induction i with
-    | zero => exact ⟨0, rfl, by omega, Or.inl le_rfl⟩
-    | succ i ih =>
-      obtain ⟨j, heq, hlt, hcase⟩ := ih
-      rw [Function.iterate_succ_apply', heq, doubleStep]
-      by_cases hlt2 : 2 * 2 ^ j < n
-      · rw [ite_eq_left hlt2]
-        refine ⟨j + 1, by rw [Nat.pow_succ'], by rwa [Nat.pow_succ'], ?_⟩
-        rcases hcase with hij | hge
-        · exact Or.inl (by omega)
-        · omega
-      · rw [ite_eq_right hlt2]
-        exact ⟨j, rfl, hlt, Or.inr (by omega)⟩
-  obtain ⟨j, heq, hlt, hcase⟩ := hinv n
-  rw [heq]
-  have hle : n ≤ 2 * 2 ^ j := by
-    rcases hcase with hnj | hge
-    · have hpow : n < 2 ^ j := Nat.lt_of_lt_of_le Nat.lt_two_pow_self
-        (Nat.pow_le_pow_right Nat.two_pos hnj)
-      omega
-    · exact hge
-  exact (largestPowerOfTwoLt_eq_of_pow hlt hle).symm
-
-/-- `largestPowerOfTwoLt` is computable in polynomial time on unary natural numbers. -/
-@[local fun_prop, program_certificate]
-theorem computableInPolyTime_largestPowerOfTwoLt :
-    ComputableInPolyTime largestPowerOfTwoLt encUnary encUnary := by
-  have hiter : ComputableInPolyTime (fun n : ℕ => (doubleStep n)^[n] 1) encUnary encUnary := by
-    refine (ComputableInPolyTime.iterateWith_spec
-      (encIn := encUnary) (encPar := encUnary) (encState := encUnary)
-      (par := fun n => n) (count := fun n => n) (init := fun _ => 1) (step := doubleStep)
-      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt [doubleStep])
-      (fun n _ k => k ≤ max n 1) (fun _ => le_max_right _ _)
-      (fun n _ k _ hk => by
-        unfold doubleStep
-        split_ifs <;> omega)
-      (size := fun n => n + 1) (by growth_poly)
-      (fun n _ k _ hk => by
-        simp only [encUnary_apply, List.length_replicate]
-        omega)).1
-  have hcomb : ComputableInPolyTime
-      (fun n : ℕ => if n ≤ 1 then 0 else (doubleStep n)^[n] 1) encUnary encUnary := by
-    realize_ppt
-  refine hcomb.of_enc_eq fun n => ?_
-  by_cases h1 : n ≤ 1
-  · simp only [h1, ↓reduceIte, largestPowerOfTwoLt]
-  · simp only [h1, ↓reduceIte, doubleStep_iterate_eq n (by omega)]
+/-! ### Bit-stepping certificates -/
 
 @[local fun_prop]
 private theorem computableInPolyTime_isPowerOfTwo :
