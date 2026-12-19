@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.CompleteSender
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.Receiver
+import CslibFrontier.Foundations.Data.BitString.Prefix
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
@@ -534,23 +535,8 @@ private theorem succProbability_ideal_halfFlip (k : ℕ) :
 
 private theorem card_halfFlip_good (k : ℕ) :
     Nat.card {c : Fin k → Bool // ∀ i : Fin k, k / 2 ≤ i.val → c i = false} = 2 ^ (k / 2) := by
-  have hhalf : k / 2 ≤ k := Nat.div_le_self k 2
-  let e : {c : Fin k → Bool // ∀ i : Fin k, k / 2 ≤ i.val → c i = false} ≃ (Fin (k / 2) → Bool) :=
-    { toFun := fun ⟨c, _⟩ j => c ⟨j.val, lt_of_lt_of_le j.isLt hhalf⟩
-      invFun := fun f =>
-        ⟨fun i => if h : i.val < k / 2 then f ⟨i.val, h⟩ else false,
-          fun i hi => by simp [not_lt_of_ge hi]⟩
-      left_inv := fun ⟨c, hc⟩ => by
-        ext i
-        dsimp only
-        split_ifs with h
-        · rfl
-        · exact (hc i (Nat.le_of_not_lt h)).symm
-      right_inv := fun f => by
-        ext j
-        simp only [j.isLt, ↓reduceDIte, Fin.eta] }
-  rw [Nat.card_congr e, Nat.card_fun, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card,
-    Fintype.card_bool, Fintype.card_fin]
+  rw [← Nat.card_congr (BitString.zeroExtendEquiv (Nat.div_le_self k 2)), Nat.card_eq_fintype_card,
+    BitString.card]
 
 private theorem succProbability_real_halfFlip (k : ℕ) :
     Game.succProbability
