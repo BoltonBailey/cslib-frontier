@@ -11,6 +11,7 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Finite-domain lazy-to-eager random-oracle equivalence
@@ -35,6 +36,9 @@ single uniform function `f : dom → Digest` eagerly and running `OracleComp.eva
 * `Cslib.RandomOracle.map_fst_runWith_memoize_eq_uniform_fun`: lazy memoized uniform random-oracle
   evaluation on an empty cache equals eager uniform function sampling on any finite domain covering
   the program's queries.
+* `Cslib.RandomOracle.bind_map_fst_runWith_memoize_eq_uniform_fun`: dependent-bind version lifting
+  `map_fst_runWith_memoize_eq_uniform_fun` across a distribution `μ : PMF S` and swapping the eager
+  uniform random-oracle draw outside `μ`.
 -/
 
 public section
@@ -128,6 +132,27 @@ theorem map_fst_runWith_memoize_eq_uniform_fun {Query Digest α : Type}
   rw [OracleComp.runWith_eq_run_interpret, ← h, Probability.PMF.pi_uniformOfFintype]
   simp only [PMF.monad_bind_eq_bind, interpret_pure_restrictQueries dom _ default prog hdom,
     ← PMF.bind_pure_comp, Function.comp_def]
+
+/-- **Dependent finite-domain lazy-to-eager random-oracle equivalence**: sampling `x` from `μ` and
+running `prog x` against the list-memoized lazy uniform random oracle from an empty cache produces
+the same distribution as drawing a uniform function `f : dom → Digest` eagerly and then sampling `x`
+from `μ` to evaluate `OracleComp.evalPure`, provided every query of `prog x` for `x ∈ μ.support`
+lies in `dom`. -/
+theorem bind_map_fst_runWith_memoize_eq_uniform_fun {S Query Digest α : Type}
+    [DecidableEq Query] [BEq Query] [LawfulBEq Query] [Fintype Digest] [Nonempty Digest]
+    (μ : PMF S) (dom : Finset Query) (default : Digest)
+    (prog : S → OracleComp (fun _ : Query => Digest) α)
+    (hdom : ∀ x ∈ μ.support, (prog x).QueriesSatisfy (· ∈ dom)) :
+    μ.bind (fun x =>
+      (OracleComp.runWith (memoize fun _ : Query => PMF.uniformOfFintype Digest)
+        (prog x) []).map Prod.fst) =
+      (PMF.uniformOfFintype (dom → Digest)).bind fun f =>
+        μ.map fun x =>
+          evalPure (fun q => if hq : q ∈ dom then f ⟨q, hq⟩ else default) (prog x) := by
+  rw [Probability.PMF.bind_congr_on_support μ _ _ fun x hx =>
+    map_fst_runWith_memoize_eq_uniform_fun dom (prog x) (hdom x hx) default]
+  simp only [← PMF.bind_pure_comp, Function.comp_def]
+  rw [PMF.bind_comm]
 
 end RandomOracle
 

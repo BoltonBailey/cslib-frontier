@@ -230,46 +230,30 @@ theorem encodeSig_eq_of_decodeSig_eq_some {P : DecodablePairingGroupFamily} {d :
     | none => simp [hdec] at h
     | some u =>
       simp only [hdec] at h
-      by_cases hsc :
-          ((hessPairDecoder.decode w).2 ==
-            P.G₀.encScalar d (ofBits (hessPairDecoder.decode w).2 : ZMod (P.G₀.order d))) = true
-      · simp only [hsc, ↓reduceIte, Option.some.injEq] at h
-        subst h
-        have hw := beq_iff_eq.mp hframe
-        have hu := P.encode_eq_of_decode₀_eq_some hdec
-        have hv := beq_iff_eq.mp hsc
-        calc w = encWordPair (hessPairDecoder.decode w) := hw
-          _ = encWordPair (P.G₀.encode d u,
-                P.G₀.encScalar d (ofBits (hessPairDecoder.decode w).2 : ZMod (P.G₀.order d))) :=
-            congrArg encWordPair (Prod.ext hu hv)
-          _ = encodeSig P.toPairingGroupFamily d _ := rfl
-      · simp only [hsc, ↓reduceIte, reduceCtorEq] at h
+      split_ifs at h with hsc
+      cases h
+      have hsc' := beq_iff_eq.mp hsc
+      conv_lhs => rw [beq_iff_eq.mp hframe]
+      exact congrArg encWordPair (Prod.ext (P.encode_eq_of_decode₀_eq_some hdec) hsc')
   · simp only [hframe, ↓reduceIte, reduceCtorEq] at h
 
 /-- `isValidSig` agrees exactly with `(decodeSig P d w).isSome`. -/
 theorem isValidSig_iff_decodeSig_isSome (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     (w : List Bool) :
     isValidSig P d w = (decodeSig P d w).isSome := by
-  have hbits : (ofBits (hessPairDecoder.decode w).2 % P.G₀.order d).bits =
-      P.G₀.encScalar d (ofBits (hessPairDecoder.decode w).2 : ZMod (P.G₀.order d)) :=
-    (encScalar_eq_mod_bits P.toPairingGroupFamily d _).symm
   unfold isValidSig decodeSig
   dsimp only
-  rw [hbits]
+  rw [← encScalar_eq_mod_bits P.toPairingGroupFamily d]
   by_cases hframe : (w == encWordPair (hessPairDecoder.decode w)) = true
-  · simp only [hframe, ↓reduceIte, Bool.true_and]
-    cases hdec : P.decode₀ d (hessPairDecoder.decode w).1 with
-    | none =>
-      simp [DecodablePairingGroupFamily.isElem₀, DecodablePrimeOrderGroupFamily.isElem,
-        DecodablePairingGroupFamily.toDecodableG₀, hdec]
+  · simp only [hframe, ↓reduceIte, Bool.true_and, DecodablePairingGroupFamily.isElem₀,
+      DecodablePrimeOrderGroupFamily.isElem, DecodablePairingGroupFamily.toDecodableG₀]
+    cases P.decode₀ d (hessPairDecoder.decode w).1 with
+    | none => simp
     | some u =>
-      simp only [DecodablePairingGroupFamily.isElem₀, DecodablePrimeOrderGroupFamily.isElem,
-        DecodablePairingGroupFamily.toDecodableG₀, hdec, Option.isSome_some, Bool.true_and]
-      by_cases hsc :
-          ((hessPairDecoder.decode w).2 ==
-            P.G₀.encScalar d (ofBits (hessPairDecoder.decode w).2 : ZMod (P.G₀.order d))) = true
-      · simp [hsc]
-      · simp [hsc]
+      simp only [Option.isSome_some, Bool.true_and]
+      by_cases hsc : ((hessPairDecoder.decode w).2 ==
+          P.G₀.encScalar d (ofBits (hessPairDecoder.decode w).2 : ZMod (P.G₀.order d))) = true <;>
+        simp [hsc]
   · simp only [hframe, Bool.false_eq_true, ↓reduceIte, Bool.false_and, Option.isSome_none]
 
 /-- Canonical Hess signature validity is computable in polynomial time. -/
@@ -416,24 +400,9 @@ theorem computableInPolyTime_hessVerifyCheckWord (P : DecodablePairingGroupFamil
     ComputableInPolyTime
       (fun p : P.G₀.Desc × List Bool × List Bool => hessVerifyCheckWord P p.1 p.2.1 p.2.2)
       (encDescWordPair P.toPairingGroupFamily) encBool := by
-  have hdec : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool => hessPairDecoder.decode p.2.1)
-      (encDescWordPair P.toPairingGroupFamily) encWordPair :=
-    hessPairDecoder.computableInPolyTime.comp (by fun_prop)
-  have hreenc : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool => encWordPair (hessPairDecoder.decode p.2.1))
-      (encDescWordPair P.toPairingGroupFamily) encBits :=
-    ComputableInPolyTime.encoding_comp hdec
-  have hdec1 : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool => (hessPairDecoder.decode p.2.1).1)
-      (encDescWordPair P.toPairingGroupFamily) encBits := by fun_prop
-  have helem : ComputableInPolyTime
-      (fun p : P.G₀.Desc × List Bool × List Bool =>
-        P.isElem₀ (p.1, (hessPairDecoder.decode p.2.1).1))
-      (encDescWordPair P.toPairingGroupFamily) encBool :=
-    P.computableInPolyTime_isElem₀_app (by fun_prop) hdec1
-  unfold hessVerifyCheckWord
-  fun_prop
+  have _ := P.computableInPolyTime_isElem₀
+  have _ := hessPairDecoder.computableInPolyTime
+  realize_ppt [hessVerifyCheckWord, encDescWordPair, encWordPair]
 
 /-- Word-level fork key extraction `(v₁ - v₂)⁻¹ • (u₁ - u₂)` encoded in `G₀`. -/
 @[expose] def hessExtractKeyWord (P : PairingGroupFamily) (d : P.G₀.Desc)
@@ -485,6 +454,23 @@ theorem hessExtractKeyWord_encode (P : PairingGroupFamily) (d : P.G₀.Desc)
 
 /-! ### Word-level verification equivalence, completeness, and fork extraction -/
 
+private theorem hessVerifyCheckWord_eq_true_iff (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (sigWord : List Bool) (v : ZMod (P.G₀.order d)) :
+    hessVerifyCheckWord P d sigWord (P.G₀.encScalar d v) = true ↔
+      ∃ u : P.G₀.Carrier d, sigWord = encodeSig P.toPairingGroupFamily d ⟨u, v⟩ := by
+  constructor
+  · intro hchk
+    simp only [hessVerifyCheckWord, Bool.and_eq_true, beq_iff_eq] at hchk
+    obtain ⟨⟨hframe, helem⟩, hvEq⟩ := hchk
+    obtain ⟨u, _, huEnc⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem helem
+    change P.G₀.Carrier d at u
+    change P.G₀.encode d u = (hessPairDecoder.decode sigWord).1 at huEnc
+    exact ⟨u, hframe.trans (congrArg encWordPair (Prod.ext huEnc.symm hvEq))⟩
+  · rintro ⟨u, rfl⟩
+    have he : P.isElem₀ (d, P.G₀.encode d u) = true := P.toDecodableG₀.isElem_encode d u
+    simp only [hessVerifyCheckWord, encodeSig, hessPairDecoder.decode_enc, beq_self_eq_true, he,
+      Bool.and_self]
+
 /-- Word-level verification against a hash function `H : (List Bool × List Bool) → GT → ZMod q`
 is equivalent to decoding a canonical signature that satisfies `(toParams P d).Verify H`. -/
 theorem hessVerifyCheckWord_iff_verify (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
@@ -500,48 +486,17 @@ theorem hessVerifyCheckWord_iff_verify (P : DecodablePairingGroupFamily) (d : P.
       (toParams P.toPairingGroupFamily d).Verify H mpk qid (id, msg) sig := by
   constructor
   · rintro ⟨r, hr, hchk⟩
-    unfold hessVerifyCheckWord at hchk
-    dsimp only at hchk
-    simp only [Bool.and_eq_true, beq_iff_eq] at hchk
-    obtain ⟨⟨hframe, helem⟩, hvEq⟩ := hchk
-    have hdecSome : (P.decode₀ d (hessPairDecoder.decode sigWord).1).isSome = true := helem
-    obtain ⟨u, huDec⟩ := Option.isSome_iff_exists.mp hdecSome
-    have huEnc : (hessPairDecoder.decode sigWord).1 = P.G₀.encode d u :=
-      P.encode_eq_of_decode₀_eq_some huDec
-    set v := H (id, msg) r
-    have hsigEq : sigWord = encodeSig P.toPairingGroupFamily d ⟨u, v⟩ := by
-      simpa [encodeSig, huEnc, hvEq] using hframe
-    refine ⟨⟨u, v⟩, hsigEq, ?_⟩
-    rw [huEnc, hvEq, hessRecoverCommitWord_encode] at hr
-    have hrEq : (toParams P.toPairingGroupFamily d).pair u
-        (toParams P.toPairingGroupFamily d).g₂ -
-        v • (toParams P.toPairingGroupFamily d).pair qid mpk = r :=
-      P.GT.encode_injective d hr
-    simp [Params.Verify, hrEq, v]
+    obtain ⟨u, rfl⟩ := (hessVerifyCheckWord_eq_true_iff P d sigWord _).mp hchk
+    simp only [encodeSig, hessPairDecoder.decode_enc, hessRecoverCommitWord_encode] at hr
+    refine ⟨⟨u, H (id, msg) r⟩, rfl, ?_⟩
+    simp [Params.Verify, P.GT.encode_injective d hr]
   · rintro ⟨sig, rfl, hver⟩
-    have hdec : hessPairDecoder.decode (encodeSig P.toPairingGroupFamily d sig) =
-        (P.G₀.encode d sig.u, P.G₀.encScalar d sig.v) :=
-      hessPairDecoder.decode_enc (P.G₀.encode d sig.u, P.G₀.encScalar d sig.v)
     refine ⟨(toParams P.toPairingGroupFamily d).pair sig.u
         (toParams P.toPairingGroupFamily d).g₂ -
         sig.v • (toParams P.toPairingGroupFamily d).pair qid mpk, ?_, ?_⟩
-    · simp only [hdec, hessRecoverCommitWord_encode]
-    · have hv : sig.v = H (id, msg) ((toParams P.toPairingGroupFamily d).pair sig.u
-          (toParams P.toPairingGroupFamily d).g₂ -
-          sig.v • (toParams P.toPairingGroupFamily d).pair qid mpk) := hver
-      unfold hessVerifyCheckWord
-      dsimp only
-      rw [hdec]
-      have helem : P.isElem₀ (d, P.G₀.encode d sig.u) = true := by
-        change (P.decode₀ d (P.G₀.encode d sig.u)).isSome = true
-        rw [P.decode₀_encode]; rfl
-      have hbeq : (P.G₀.encScalar d sig.v ==
-          P.G₀.encScalar d (H (id, msg) ((toParams P.toPairingGroupFamily d).pair sig.u
-            (toParams P.toPairingGroupFamily d).g₂ -
-            sig.v • (toParams P.toPairingGroupFamily d).pair qid mpk))) = true :=
-        beq_iff_eq.mpr (congrArg (P.G₀.encScalar d) hv)
-      rw [helem, hbeq]
-      simp only [encodeSig, beq_self_eq_true, Bool.and_self]
+    · simp only [encodeSig, hessPairDecoder.decode_enc, hessRecoverCommitWord_encode]
+    · rw [← hver]
+      exact (hessVerifyCheckWord_eq_true_iff P d _ _).mpr ⟨sig.u, rfl⟩
 
 /-- **Word-level completeness**: for every master secret `s`, identity hash `qid`, message
 `(id, msg)`, and nonce `k`, `hessSignCoreWord` produces a signature accepted by
@@ -560,16 +515,11 @@ theorem hessVerifyCheckWord_hessSignCoreWord (P : DecodablePairingGroupFamily) (
       hessCommitWord P.toPairingGroupFamily d k ∧
     hessVerifyCheckWord P d sigWord (P.G₀.encScalar d (H (id, msg) r)) = true := by
   intro skWord r sigWord uv
-  have hsk : skWord = P.G₀.encode d (s • qid) :=
-    hessExtractWord_encode P.toPairingGroupFamily d s qid
   set sig := (toParams P.toPairingGroupFamily d).sign H (s • qid) (id, msg)
     (k : ZMod (P.G₀.order d))
   have hsigEq : sigWord = encodeSig P.toPairingGroupFamily d sig := by
-    have hcore := hessSignCoreWord_encode P.toPairingGroupFamily d (s • qid) k (H (id, msg) r)
-    simpa only [sigWord, hsk, sig, Params.sign, r, toParams] using hcore
-  have hdec : uv = (P.G₀.encode d sig.u, P.G₀.encScalar d sig.v) := by
-    rw [show uv = hessPairDecoder.decode sigWord from rfl, hsigEq]
-    exact hessPairDecoder.decode_enc (P.G₀.encode d sig.u, P.G₀.encScalar d sig.v)
+    simpa only [sigWord, skWord, hessExtractWord_encode, sig, Params.sign, r, toParams] using
+      hessSignCoreWord_encode P.toPairingGroupFamily d (s • qid) k (H (id, msg) r)
   have hcomm :
       (toParams P.toPairingGroupFamily d).pair sig.u (toParams P.toPairingGroupFamily d).g₂ -
         sig.v • (toParams P.toPairingGroupFamily d).pair qid
@@ -577,16 +527,10 @@ theorem hessVerifyCheckWord_hessSignCoreWord (P : DecodablePairingGroupFamily) (
     dsimp only [sig, Params.sign, Params.mpk, r, Params.commit]
     simp only [map_add, map_smul, LinearMap.add_apply, LinearMap.smul_apply, smul_smul,
       add_sub_cancel_left]
-  refine ⟨?_, ?_⟩
-  · rw [hdec, hessRecoverCommitWord_encode, hcomm, hessCommitWord_eq]
-  · unfold hessVerifyCheckWord
-    dsimp only
-    rw [show hessPairDecoder.decode sigWord = uv from rfl, hdec, hsigEq]
-    have helem : P.isElem₀ (d, P.G₀.encode d sig.u) = true := by
-      change (P.decode₀ d (P.G₀.encode d sig.u)).isSome = true
-      rw [P.decode₀_encode]; rfl
-    have hv : sig.v = H (id, msg) r := rfl
-    simp only [encodeSig, helem, hv, beq_self_eq_true, Bool.and_self]
+  refine ⟨?_, (hessVerifyCheckWord_eq_true_iff P d sigWord _).mpr ⟨sig.u, hsigEq⟩⟩
+  simp only [uv, hsigEq, encodeSig, hessPairDecoder.decode_enc, hessRecoverCommitWord_encode,
+    hcomm, hessCommitWord_eq]
+  rfl
 
 /-- **Word-level fork key extraction**: given two valid word-level signatures recovering the same
 commitment word under `mpk = s • g₁` and `qid` with distinct challenge scalars `v₁ ≠ v₂`,
@@ -609,20 +553,12 @@ theorem hessExtractKeyWord_of_fork (P : DecodablePairingGroupFamily) (d : P.G₀
         (hessPairDecoder.decode sig₂Word).1 (hessPairDecoder.decode sig₂Word).2 =
       P.G₀.encode d (s • qid) := by
   have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  unfold hessVerifyCheckWord at h₁ h₂
-  dsimp only at h₁ h₂
-  simp only [Bool.and_eq_true, beq_iff_eq] at h₁ h₂
-  have hdec₁ : (P.decode₀ d (hessPairDecoder.decode sig₁Word).1).isSome = true := h₁.1.2
-  have hdec₂ : (P.decode₀ d (hessPairDecoder.decode sig₂Word).1).isSome = true := h₂.1.2
-  obtain ⟨u₁, hu₁⟩ := Option.isSome_iff_exists.mp hdec₁
-  obtain ⟨u₂, hu₂⟩ := Option.isSome_iff_exists.mp hdec₂
-  have hu₁E := P.encode_eq_of_decode₀_eq_some hu₁
-  have hu₂E := P.encode_eq_of_decode₀_eq_some hu₂
-  rw [hu₁E, h₁.2, hu₂E, h₂.2] at hcomm ⊢
-  rw [hessRecoverCommitWord_encode, hessRecoverCommitWord_encode] at hcomm
-  have hcommGT := P.GT.encode_injective d hcomm
+  obtain ⟨u₁, rfl⟩ := (hessVerifyCheckWord_eq_true_iff P d sig₁Word v₁).mp h₁
+  obtain ⟨u₂, rfl⟩ := (hessVerifyCheckWord_eq_true_iff P d sig₂Word v₂).mp h₂
+  simp only [encodeSig, hessPairDecoder.decode_enc, hessRecoverCommitWord_encode] at hcomm ⊢
   rw [hessExtractKeyWord_encode P.toPairingGroupFamily d u₁ u₂ hv,
     (toParams P.toPairingGroupFamily d).extractKey_of_fork
-      (leftNondegenerate_toParams P.toPairingGroupFamily d) s qid ⟨u₁, v₁⟩ ⟨u₂, v₂⟩ hcommGT hv]
+      (leftNondegenerate_toParams P.toPairingGroupFamily d) s qid ⟨u₁, v₁⟩ ⟨u₂, v₂⟩
+      (P.GT.encode_injective d hcomm) hv]
 
 end Cslib.Crypto.Protocols.HessIBS
