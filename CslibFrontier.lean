@@ -10620,6 +10620,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierRecov
 public import CslibFrontier.Logics.SecondOrder.Encoding
 public import CslibFrontier.Algorithms.WordRAM.OrthogonalVectors.SplitZetaPartialMatch.TernaryYates
 public import CslibFrontier.GameTheory.Reputation.WhitewashingWelfare
+public import CslibFrontier.Crypto.Protocols.MPC.DPF.Tree
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Approximation.ShrinkBatch
 public import CslibFrontier.Algorithms.Lean.AhoCorasick.Basic
 public import CslibFrontier.Languages.Electrical.LosslessTwoPort
@@ -13665,6 +13666,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.PianoFailure
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.Savitch
 public import CslibFrontier.Crypto.Primitives.PRG.LFSR
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Client
+public import CslibFrontier.Crypto.Protocols.MPC.DPF.Word
 public import CslibFrontier.Algorithms.Lean.BinPacking.Basic
 public import CslibFrontier.Computability.PolyTime.CSP.Occurrence
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.StateSeparator

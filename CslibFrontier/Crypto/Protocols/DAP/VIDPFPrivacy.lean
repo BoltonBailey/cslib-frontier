@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Protocols.DAP.VIDPF
-public import CslibFrontier.Crypto.Protocols.MPC.DPF
+public import CslibFrontier.Crypto.Protocols.MPC.DPF.Tree
 public import CslibFrontier.Probability.UniformNat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid

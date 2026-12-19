@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.MPC.DPF
+public import CslibFrontier.Crypto.Protocols.MPC.DPF.Tree
 public import CslibFrontier.Crypto.Protocols.VDAF.Basic
 public import CslibFrontier.Crypto.Protocols.VDAF.FLP
 public import CslibFrontier.Init
