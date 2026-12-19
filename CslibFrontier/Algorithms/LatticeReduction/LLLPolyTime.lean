@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Circuit.Rational.Runtime.Determinant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PolyTime.Int.DotProduct
+import CslibFrontier.Computability.PolyTime.Rat.DotProduct
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
@@ -903,16 +904,6 @@ private theorem computableInPolyTime_ratTableRow {α : Type} {encIn : α ↪ Lis
     (hi : ComputableInPolyTime i encIn encUnary) :
     ComputableInPolyTime (fun a => (M a).rows.getD (i a) []) encIn (encList encRat) :=
   listGetDWithInput (by fun_prop) hi []
-
-@[local fun_prop]
-private theorem computableInPolyTime_ratListDotProduct {α : Type} {encIn : α ↪ List Bool}
-    {m : α → ℕ} {v w : α → List ℚ}
-    (hm : ComputableInPolyTime m encIn encUnary)
-    (hv : ComputableInPolyTime v encIn (encList encRat))
-    (hw : ComputableInPolyTime w encIn (encList encRat)) :
-    ComputableInPolyTime (fun a => ListMatrix.dotProduct (m a) (v a) (w a)) encIn encRat := by
-  simp only [ListMatrix.dotProduct_eq_sum_map_range]
-  polytime
 
 @[local fun_prop]
 private theorem computableInPolyTime_projCoeffList {α : Type} {encIn : α ↪ List Bool}
