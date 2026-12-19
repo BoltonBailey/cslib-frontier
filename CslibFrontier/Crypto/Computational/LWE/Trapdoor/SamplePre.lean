@@ -543,6 +543,16 @@ def gpvCosetGaussian (A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))
   (ZLattice.discreteGaussian (gpvKernelLattice A) s hs (-gpvIntToEuclid t)).map
     fun (v : gpvKernelLattice A) => t + gpvEuclidToInt v.val
 
+/-- Pushforward characterization of `gpvCosetGaussian`: the coset discrete Gaussian on
+`t + Λ_q^⊥(A)` is the image of `ZLattice.discreteGaussian (gpvKernelLattice A) s hs (-t)` under the
+integer-coordinate translation `v ↦ (i ↦ t i + ⌊v i⌋)`. -/
+theorem gpvCosetGaussian_eq_map_discreteGaussian (A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w)))
+    (s : ℝ) (hs : 0 < s) (t : Fin m → ℤ) :
+    gpvCosetGaussian A s hs t =
+      (ZLattice.discreteGaussian (gpvKernelLattice A) s hs (-gpvIntToEuclid t)).map
+        (fun v : gpvKernelLattice A => fun i => t i + ⌊v.val i⌋) := by
+  rfl
+
 /-- Pointwise probability mass of `gpvCosetGaussian` on any coset element `e`. -/
 theorem gpvCosetGaussian_apply {A : Matrix (Fin m) (Fin n) (ZMod (2 ^ w))}
     (s : ℝ) (hs : 0 < s) (t e : Fin m → ℤ) (he : castVector w e ᵥ* A = castVector w t ᵥ* A) :

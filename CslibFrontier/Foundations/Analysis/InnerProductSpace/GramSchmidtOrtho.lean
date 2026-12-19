@@ -165,15 +165,34 @@ theorem gramSchmidtCoeff_eq_zero_of_lt (f : ι → E) {j l : ι} (hjl : j < l) :
     gramSchmidtCoeff 𝕜 f j l = 0 := by
   rw [gramSchmidtCoeff, gramSchmidt_inv_triangular 𝕜 f hjl, zero_div]
 
+end InnerProductSpace
+
+namespace Cslib.ForMathlib.InnerProductSpace
+
 variable (𝕜) in
-/-- Orthogonalization does not increase lengths: `‖f*ᵢ‖ ≤ ‖fᵢ‖`. -/
-theorem norm_gramSchmidt_le (f : ι → E) (i : ι) : ‖gramSchmidt 𝕜 f i‖ ≤ ‖f i‖ := by
-  -- Cauchy–Schwarz applied to `‖f*ᵢ‖² = ⟪f*ᵢ, fᵢ⟫`
-  have hcs := norm_inner_le_norm (𝕜 := 𝕜) (gramSchmidt 𝕜 f i) (f i)
-  rw [inner_gramSchmidt_self_right, norm_pow, RCLike.norm_ofReal, abs_norm, sq] at hcs
+/-- If `u` differs from `f i` by a vector in the span of the earlier vectors `f '' Set.Iio i`,
+then `‖f*ᵢ‖ ≤ ‖u‖`. -/
+theorem norm_gramSchmidt_le_of_sub_mem {f : ι → E} {i : ι} {u : E}
+    (hdiff : u - f i ∈ span 𝕜 (f '' Set.Iio i)) : ‖gramSchmidt 𝕜 f i‖ ≤ ‖u‖ := by
+  have horth : ⟪gramSchmidt 𝕜 f i, u - f i⟫ = 0 :=
+    (mem_orthogonal' _ _).1 (gramSchmidt_mem_orthogonal_span_Iio 𝕜 f i) _ hdiff
+  have hinner : ⟪gramSchmidt 𝕜 f i, u⟫ = (‖gramSchmidt 𝕜 f i‖ : 𝕜) ^ 2 := by
+    rw [inner_sub_right, sub_eq_zero] at horth
+    rw [horth, inner_gramSchmidt_self_right]
+  have hcs := norm_inner_le_norm (𝕜 := 𝕜) (gramSchmidt 𝕜 f i) u
+  rw [hinner, norm_pow, RCLike.norm_ofReal, abs_norm, sq] at hcs
   rcases (norm_nonneg (gramSchmidt 𝕜 f i)).eq_or_lt with h0 | hpos
   · simp [← h0]
   · exact le_of_mul_le_mul_left hcs hpos
+
+end Cslib.ForMathlib.InnerProductSpace
+
+namespace InnerProductSpace
+
+variable (𝕜) in
+/-- Orthogonalization does not increase lengths: `‖f*ᵢ‖ ≤ ‖f i‖`. -/
+theorem norm_gramSchmidt_le (f : ι → E) (i : ι) : ‖gramSchmidt 𝕜 f i‖ ≤ ‖f i‖ :=
+  Cslib.ForMathlib.InnerProductSpace.norm_gramSchmidt_le_of_sub_mem 𝕜 (f := f) (i := i) (by simp)
 
 /-- `⟪f*ᵢ, ∑ⱼ cⱼ fⱼ⟫ = cᵢ ‖f*ᵢ‖²` for integer coefficients that vanish above `i`. -/
 theorem inner_gramSchmidt_sum_zsmul [Fintype ι] (f : ι → E) (c : ι → ℤ) {i : ι}
@@ -273,6 +292,44 @@ theorem gramSchmidt_update_add [DecidableEq ι] (f : ι → E) {i : ι} {v : E}
     (hv : v ∈ span 𝕜 (f '' Set.Iio i)) :
     gramSchmidt 𝕜 (Function.update f i (f i + v)) = gramSchmidt 𝕜 f :=
   gramSchmidt_eq_of_sub_mem_span fun j => by rcases eq_or_ne j i with rfl | hj <;> simp [*]
+
+end InnerProductSpace
+
+namespace Cslib.ForMathlib.InnerProductSpace
+
+section RealNormSq
+
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+variable {ι : Type*} [LinearOrder ι] [LocallyFiniteOrderBot ι]
+
+/-- Pythagorean decomposition of `‖f i‖ ^ 2` in the Gram–Schmidt basis:
+`‖f i‖ ^ 2 = ‖f*ᵢ‖ ^ 2 + ∑ j < i, μᵢⱼ ^ 2 * ‖f*ⱼ‖ ^ 2`. -/
+theorem norm_sq_eq_gramSchmidt_add_sum (f : ι → E) (i : ι) :
+    ‖f i‖ ^ 2 = ‖gramSchmidt ℝ f i‖ ^ 2 +
+      ∑ j ∈ Finset.Iio i, gramSchmidtCoeff ℝ f i j ^ 2 * ‖gramSchmidt ℝ f j‖ ^ 2 := by
+  have horth_sum : inner ℝ (gramSchmidt ℝ f i)
+      (∑ j ∈ Finset.Iio i, gramSchmidtCoeff ℝ f i j • gramSchmidt ℝ f j) = 0 := by
+    rw [inner_sum]
+    refine Finset.sum_eq_zero fun j hj => ?_
+    rw [inner_smul_right, gramSchmidt_orthogonal ℝ f (Finset.mem_Iio.1 hj).ne', mul_zero]
+  have h1 := norm_add_sq_eq_norm_sq_add_norm_sq_of_inner_eq_zero _ _ horth_sum
+  rw [← gramSchmidt_add_sum_coeff (𝕜 := ℝ) f i, ← sq, ← sq, ← sq] at h1
+  rw [h1]
+  congr 1
+  rw [← real_inner_self_eq_norm_sq, sum_inner]
+  refine Finset.sum_congr rfl fun j hj => ?_
+  rw [inner_sum, Finset.sum_eq_single_of_mem j hj]
+  · rw [real_inner_smul_left, inner_smul_right, real_inner_self_eq_norm_sq]
+    ring
+  · intro l _ hlj
+    rw [real_inner_smul_left, inner_smul_right, gramSchmidt_orthogonal ℝ f hlj.symm, mul_zero,
+      mul_zero]
+
+end RealNormSq
+
+end Cslib.ForMathlib.InnerProductSpace
+
+namespace InnerProductSpace
 
 section RealProj
 

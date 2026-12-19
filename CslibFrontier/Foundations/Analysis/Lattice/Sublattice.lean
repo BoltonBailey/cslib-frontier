@@ -255,29 +255,6 @@ theorem prod_norm_gramSchmidt_eq_of_span_eq {k₁ k₂ : ℕ} {b₁ : Fin k₁ �
   exact le_antisymm (prod_norm_gramSchmidt_le_of_span_le h₂ heq.ge)
     (prod_norm_gramSchmidt_le_of_span_le h₁ heq.le)
 
-private theorem norm_gramSchmidt_le_of_sub_mem {k : ℕ} (g : Fin k → E) (j : Fin k) {u : E}
-    (hdiff : u - g j ∈ Submodule.span ℝ (g '' Set.Iio j)) :
-    ‖gramSchmidt ℝ g j‖ ≤ ‖u‖ := by
-  set W := Submodule.span ℝ (g '' Set.Iio j)
-  have : FiniteDimensional ℝ W :=
-    FiniteDimensional.span_of_finite ℝ (Set.Finite.image _ (Set.toFinite _))
-  have : CompleteSpace W := FiniteDimensional.completeSpace ℝ W
-  have : W.HasOrthogonalProjection := Submodule.HasOrthogonalProjection.ofCompleteSpace W
-  have hsub : Wᗮ.starProjection u - u ∈ W := by
-    have heq : Wᗮ.starProjection u - u = -W.starProjection u := by
-      calc Wᗮ.starProjection u - u
-          = Wᗮ.starProjection u - (W.starProjection u + Wᗮ.starProjection u) := by
-            rw [Submodule.starProjection_add_starProjection_orthogonal (K := W) u]
-        _ = -W.starProjection u := by abel
-    exact heq ▸ W.neg_mem (Submodule.starProjection_apply_mem W u)
-  have hmem : Wᗮ.starProjection u - g j ∈ W := by
-    have heq : Wᗮ.starProjection u - g j = (Wᗮ.starProjection u - u) + (u - g j) := by abel
-    exact heq ▸ W.add_mem hsub hdiff
-  have hproj : gramSchmidt ℝ g j = Wᗮ.starProjection u :=
-    (eq_gramSchmidt_of_sub_mem_of_mem_orthogonal hmem
-      (Submodule.starProjection_apply_mem _ _)).symm
-  exact hproj ▸ Wᗮ.norm_starProjection_apply_le u
-
 variable [FiniteDimensional ℝ E]
 
 /-- The quotient lattice `Λ / Λ₁`: the orthogonal projection of `Λ` along `span ℝ Λ₁`. -/
@@ -525,7 +502,8 @@ theorem prod_norm_gramSchmidt_map_le {E' : Type*} [NormedAddCommGroup E']
     rw [← map_sub]
     have h1 := Submodule.mem_map_of_mem (f := f) (gramSchmidt_sub_mem_span_Iio ℝ b i)
     rwa [Submodule.map_span, ← Set.image_comp] at h1
-  exact (norm_gramSchmidt_le_of_sub_mem (f ∘ b) i hdiff).trans (hf _ hgs_mem)
+  exact (Cslib.ForMathlib.InnerProductSpace.norm_gramSchmidt_le_of_sub_mem ℝ hdiff).trans
+    (hf _ hgs_mem)
 
 omit [FiniteDimensional ℝ E] in
 private theorem exists_pivot_subfamily {k : ℕ} (v : Fin k → E) :
@@ -627,7 +605,7 @@ theorem prod_norm_gramSchmidt_quotient_le {k r : ℕ} {b : Fin k → E} {q : Fin
     rw [hvσ_pre j, ← map_sub]
     have h1 := Submodule.mem_map_of_mem (f := π) (gramSchmidt_sub_mem_span_Iio ℝ b (σ j))
     rwa [Submodule.map_span, ← Set.image_comp] at h1
-  exact (norm_gramSchmidt_le_of_sub_mem (v ∘ σ) j hdiff).trans
+  exact (Cslib.ForMathlib.InnerProductSpace.norm_gramSchmidt_le_of_sub_mem ℝ hdiff).trans
     (((Submodule.span ℝ (Λ₁ : Set E))ᗮ.norm_starProjection_apply_le _).trans (hgs (σ j)))
 
 private theorem covolume_eq_prod_norm_gramSchmidt {k : ℕ} [Nonempty (Fin k)]

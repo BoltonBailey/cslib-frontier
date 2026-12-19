@@ -239,6 +239,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.RandomOTConcrete
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.GateInterpolation
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.Nonuniform
 public import CslibFrontier.Computability.WordRAM.Realization.Absorb
+public import CslibFrontier.Crypto.Computational.Lattice.LLL
 public import CslibFrontier.Tactic.PPT
 public import CslibFrontier.Probability.Divergence.Mixture
 public import CslibFrontier.Foundations.Data.Code.ExpanderCode
@@ -9316,6 +9317,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSAT.Tr
 public import CslibFrontier.Computability.WangTile.Undecidable
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkBasePlacement
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.StepFacts
+public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.MP12
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.TseitinExpander
 public import CslibFrontier.Crypto.Computational.RLWE.TFHE
 public import CslibFrontier.Computability.WordRAM.Invariance

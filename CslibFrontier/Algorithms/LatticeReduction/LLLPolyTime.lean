@@ -1389,38 +1389,13 @@ private theorem norm_sq_gramSchmidt_swap_succ_le {E : Type*} [NormedAddCommGroup
   rw [add_sub_cancel] at hpyth
   nlinarith [sq_nonneg ‖gramSchmidt ℝ b i - gramSchmidt ℝ b' j‖]
 
-private theorem norm_sq_sum_gramSchmidt {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
-    {n : ℕ} (b : Fin n → E) (s : Finset (Fin n)) (c : Fin n → ℝ) :
-    ‖∑ l ∈ s, c l • gramSchmidt ℝ b l‖ ^ 2 = ∑ l ∈ s, c l ^ 2 * ‖gramSchmidt ℝ b l‖ ^ 2 := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert a s ha ih =>
-    rw [Finset.sum_insert ha, Finset.sum_insert ha]
-    have horth : inner ℝ (c a • gramSchmidt ℝ b a) (∑ l ∈ s, c l • gramSchmidt ℝ b l) = 0 := by
-      rw [inner_sum]
-      refine Finset.sum_eq_zero fun l hl => ?_
-      rw [inner_smul_left, inner_smul_right,
-        gramSchmidt_orthogonal ℝ b (fun h : a = l => ha (h ▸ hl)), mul_zero, mul_zero]
-    have hpyth := norm_add_sq_eq_norm_sq_add_norm_sq_of_inner_eq_zero _ _ horth
-    rw [← sq, ← sq, ← sq] at hpyth
-    rw [hpyth, ih, norm_smul, Real.norm_eq_abs, mul_pow, sq_abs]
-
 private theorem norm_sq_le_of_sizeReduced_at {E : Type*} [NormedAddCommGroup E]
     [InnerProductSpace ℝ E] {n : ℕ} {b : Fin n → E} {M : ℝ}
     (hgs : ∀ j : Fin n, ‖gramSchmidt ℝ b j‖ ^ 2 ≤ M) {i : Fin n}
     (hsz : ∀ l : Fin n, l < i → |gramSchmidtCoeff ℝ b i l| ≤ 1 / 2) :
     ‖b i‖ ^ 2 ≤ (n : ℝ) * M := by
   have hM : 0 ≤ M := (sq_nonneg _).trans (hgs i)
-  rw [gramSchmidt_add_sum_coeff (𝕜 := ℝ) b i]
-  have horth : inner ℝ (gramSchmidt ℝ b i)
-      (∑ l ∈ Finset.Iio i, gramSchmidtCoeff ℝ b i l • gramSchmidt ℝ b l) = 0 := by
-    rw [inner_sum]
-    refine Finset.sum_eq_zero fun l hl => ?_
-    rw [inner_smul_right, gramSchmidt_orthogonal ℝ b (Finset.mem_Iio.1 hl).ne', mul_zero]
-  have hpyth := norm_add_sq_eq_norm_sq_add_norm_sq_of_inner_eq_zero _ _ horth
-  rw [← sq, ← sq, ← sq] at hpyth
-  rw [hpyth, norm_sq_sum_gramSchmidt]
+  rw [Cslib.ForMathlib.InnerProductSpace.norm_sq_eq_gramSchmidt_add_sum b i]
   have hsum : ∑ l ∈ Finset.Iio i, gramSchmidtCoeff ℝ b i l ^ 2 * ‖gramSchmidt ℝ b l‖ ^ 2 ≤
       ((Finset.Iio i).card : ℝ) * M := by
     calc ∑ l ∈ Finset.Iio i, gramSchmidtCoeff ℝ b i l ^ 2 * ‖gramSchmidt ℝ b l‖ ^ 2
