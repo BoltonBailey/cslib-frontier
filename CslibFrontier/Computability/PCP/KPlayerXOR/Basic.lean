@@ -46,9 +46,9 @@ This module establishes the core definitions for `k`-player XOR games over `ZMod
 ## Scope
 
 This module supplies the foundational game definitions, Fourier expansion, coordinate support
-reduction, and binary two-prover compatibility bridge for [BravermanMinzer2026]. Formalizing the
-main parallel-repetition decay theorem for `k`-player XOR games remains open and is tracked in
-#12075.
+reduction, and binary two-prover compatibility bridge for [BravermanMinzer2026]. The top-level
+parallel-repetition decay theorem for `KPlayerXORGame` is assembled in
+`CslibFrontier/Computability/PCP/KPlayerXOR/ParallelRepetition.lean`.
 
 ## Main definitions
 
@@ -241,6 +241,11 @@ theorem powWinProb_le_powValue [Fintype P] [∀ i, Finite (Q i)] [NeZero p]
     Φ.powWinProb n f ≤ Φ.powValue n := by
   have : Finite (∀ i : P, (Fin n → Q i) → (Fin n → ZMod p)) := inferInstance
   exact le_ciSup (Set.finite_range _).bddAbove f
+
+/-- The `n`-fold parallel repetition value of a generalized XOR game is nonnegative. -/
+theorem powValue_nonneg [Fintype P] [∀ i, Finite (Q i)] [NeZero p]
+    (Φ : GeneralizedXORGame p P Q) (n : ℕ) : 0 ≤ Φ.powValue n :=
+  (Φ.powWinProb_nonneg n fun _ _ _ => 0).trans (Φ.powWinProb_le_powValue n fun _ _ _ => 0)
 
 /-- The complex **tensor bias** of `Φ` across finite coordinate index set `α` with character
 weights `a : α → ZMod p` and `1`-bounded complex player strategies `F`. -/

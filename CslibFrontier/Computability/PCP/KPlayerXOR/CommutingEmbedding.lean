@@ -28,8 +28,8 @@ simultaneous-diagonalization proof that `Φ.value < 1` rules out any commuting e
 This module supplies the BLR-trick and commuting-embedding-to-ordered-contradiction step toward
 parallel repetition for `k`-player XOR games over `𝔽_p` ([BravermanMinzer2026]). Combining this
 step with the tensor-bias decay step in `Gluing.lean` and the Fourier expansion in `Basic.lean`
-to assemble the top-level parallel-repetition decay theorem for `KPlayerXORGame` remains open and
-is tracked in #12075.
+to prove the top-level parallel-repetition decay theorem for `KPlayerXORGame` is completed in
+`CslibFrontier/Computability/PCP/KPlayerXOR/ParallelRepetition.lean`.
 
 ## Main results
 
