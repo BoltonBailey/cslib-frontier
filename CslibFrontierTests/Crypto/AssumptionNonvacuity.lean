@@ -27,6 +27,7 @@ import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Crypto.Protocols.OT.BaseOTFromKEM.Uniform
 import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.UniformForward
 import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.UniformReverse
+import CslibFrontier.Crypto.Protocols.VOLE.SPVOLE.Uniform
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Product
 import CslibFrontier.Crypto.Negligible.Basic
@@ -88,6 +89,10 @@ pseudorandom generators, hard-core predicates and zero-knowledge assumptions are
   `1 / 2`. A constant-zero `GilboaVOLEFamily` on `bitVecRingFamily` with `t n = 1` fails
   `GilboaVOLEFamily.WordPRGSecure` with advantage `1 - 2^{-(n + 1)} ≥ 1 / 2` against a uniform
   strict-PPT word distinguisher testing equality with `List.replicate (n + 1) false`.
+* **SPVOLE randomized-root level-sum Base-OT assumptions.** A 1-instance `BitString n` scheme
+  leaking the choice bit in `senderTranscript` and bit `0` of the unchosen message in
+  `receiverTranscript` fails `SPVOLEFamily.LevelSumOTSenderInd` and
+  `SPVOLEFamily.LevelSumOTRecvInd` with advantage `1 / 2`.
 -/
 
 namespace CslibFrontierTests.Crypto.AssumptionNonvacuity
@@ -1364,5 +1369,112 @@ theorem not_wordPRGSecure_constZero : ¬ constZeroFwdFam.WordPRGSecure := by
   exact (add_le_add le_rfl hIdeal).trans (by norm_num)
 
 end GilboaOTNonvacuity
+
+section SPVOLEOTNonvacuity
+
+open Cslib.Crypto.Protocols.OT Cslib.Crypto.Protocols.VOLE
+
+/-- A 1-instance `BitString n` Base-OT scheme (`failProb = 0`) leaking the receiver's choice bit
+`γ 0` in `senderTranscript` and bit `0` of the sender's unchosen message `m 0 (!γ 0)` in
+`receiverTranscript`. -/
+private def secretLeakingSPVOLEOT (n : ℕ) :
+    BaseOTScheme 1 (BitString n) (List Bool) (List Bool) where
+  exec m γ := pure ⟨[γ 0], fun i => m i (γ i), [(List.ofFn (m 0 (!(γ 0)))).getD 0 false]⟩
+  failProb := 0
+  correct _ _ := by
+    simp only [ProbComp.eval_pure, PMF.pure_map, ENNReal.coe_zero]
+    exact CloseTo.refl _
+
+private noncomputable def secretLeakingSPVOLEFam : SPVOLEFamily where
+  R := bitVecRingFamilyOf id
+  hbitLen _ := rfl
+  generator s := s ++ s
+  genLen n := 2 * n
+  hgenLen s := by simp; omega
+  hdouble _ := le_rfl
+  otFam :=
+    { d := fun _ => 1
+      ot := secretLeakingSPVOLEOT
+      simOTS := fun _ _ => do
+        let b ← ProbComp.uniform Bool
+        return [b]
+      simOTR := fun _ _ _ => do
+        let b ← ProbComp.uniform Bool
+        return [b]
+      wordSimOTS := fun _ _ => do
+        let b ← ProbComp.uniform Bool
+        return [b]
+      wordSimOTR := fun _ _ _ => do
+        let b ← ProbComp.uniform Bool
+        return [b]
+      eval_wordSimOTS_eq := fun _ _ => rfl
+      eval_wordSimOTR_eq := fun _ _ _ => rfl }
+
+/-- `SPVOLEFamily.LevelSumOTSenderInd` fails for `secretLeakingSPVOLEFam` at `α _ := [false]`:
+`senderTranscript` leaks the OT choice bit `!(α 0) = true` while `simOTS` outputs a uniform bit,
+giving advantage `1 / 2` at every security parameter `n`. -/
+theorem not_levelSumOTSenderInd_secretLeaking :
+    ¬ secretLeakingSPVOLEFam.LevelSumOTSenderInd (fun _ => [false]) := by
+  intro h
+  let A : ℕ → WordLevelSumOTSenderChal → ProbComp Bool := fun _ c => pure (c.trS.getD 0 false)
+  have hA : IsPPTOn encLevelSumOTSenderChalInput encBool (fun p => A p.1 p.2) := by
+    dsimp only [A]; realize_ppt
+  refine not_negligible_const advantage_pure_true_uniformBool_ne_zero
+    (negligible_of_le (h A hA) fun n => ?_)
+  have hReal : secretLeakingSPVOLEFam.levelSumOTSenderRealGame (fun _ => [false]) A n =
+      PMF.pure true := by
+    simp only [SPVOLEFamily.levelSumOTSenderRealGame, secretLeakingSPVOLEFam,
+      secretLeakingSPVOLEOT, SPVOLEFamily.typedAlpha, BitString.ofList, A, pmf_norm,
+      ProbComp.eval_uniform, List.getD_eq_getElem?_getD, List.getElem?_cons_zero, Option.getD_some]
+    exact PMF.map_const _ _
+  have hIdeal : secretLeakingSPVOLEFam.levelSumOTSenderIdealGame (fun _ => [false]) A n =
+      PMF.uniformOfFintype Bool := by
+    simp [SPVOLEFamily.levelSumOTSenderIdealGame, secretLeakingSPVOLEFam, A,
+      pmf_norm, ProbComp.eval_uniform, PMF.bind_const]
+  rw [hReal, hIdeal]
+
+/-- `SPVOLEFamily.LevelSumOTRecvInd` fails for `secretLeakingSPVOLEFam` at `α _ := [false]`:
+`receiverTranscript` leaks bit `0` of the unchosen message `m 0 false` while `simOTR` outputs a
+uniform bit; comparing `c.trR[0]` against `(c.m[0]).m0[0]` achieves advantage `1 / 2` at every
+security parameter `n`. -/
+theorem not_levelSumOTRecvInd_secretLeaking :
+    ¬ secretLeakingSPVOLEFam.LevelSumOTRecvInd (fun _ => [false]) := by
+  intro h
+  let A : ℕ → WordLevelSumOTRecvChal → ProbComp Bool :=
+    fun _ c => pure (c.trR.getD 0 false == (c.m.getD 0 ⟨[], []⟩).m0.getD 0 false)
+  have hA : IsPPTOn encLevelSumOTRecvChalInput encBool (fun p => A p.1 p.2) := by
+    dsimp only [A]; realize_ppt
+  refine not_negligible_const advantage_pure_true_uniformBool_ne_zero
+    (negligible_of_le (h A hA) fun n => ?_)
+  have hReal : secretLeakingSPVOLEFam.levelSumOTRecvRealGame (fun _ => [false]) A n =
+      PMF.pure true := by
+    have hExec : ∀ (m : Fin (secretLeakingSPVOLEFam.d n) → Bool → BitString n)
+        (γ : Fin (secretLeakingSPVOLEFam.d n) → Bool),
+        (secretLeakingSPVOLEFam.otFam.ot n).exec m γ =
+          pure ⟨[γ ⟨0, Nat.zero_lt_one⟩], fun i => m i (γ i),
+            [(List.ofFn (m ⟨0, Nat.zero_lt_one⟩ (!(γ ⟨0, Nat.zero_lt_one⟩)))).getD 0 false]⟩ :=
+      fun _ _ => rfl
+    have hCh : secretLeakingSPVOLEFam.typedAlpha (fun _ => [false]) n ⟨0, Nat.zero_lt_one⟩ =
+        false := rfl
+    have hM0 : ∀ m : Fin (secretLeakingSPVOLEFam.d n) → Bool → BitString n,
+        ((secretLeakingSPVOLEFam.otFam.encodePairs n m).getD 0 ⟨[], []⟩).m0 =
+          List.ofFn (m ⟨0, Nat.zero_lt_one⟩ false) := fun _ => rfl
+    simp only [SPVOLEFamily.levelSumOTRecvRealGame, hExec, hCh, Bool.not_false, Bool.not_true,
+      A, pmf_norm, ProbComp.eval_uniform]
+    simp_rw [hM0]
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_cons_zero, Option.getD_some,
+      beq_self_eq_true]
+    exact PMF.map_const _ _
+  have hIdeal : secretLeakingSPVOLEFam.levelSumOTRecvIdealGame (fun _ => [false]) A n =
+      PMF.uniformOfFintype Bool := by
+    have hSim : ∀ γ ch, secretLeakingSPVOLEFam.otFam.simOTR n γ ch =
+        (ProbComp.uniform Bool >>= fun b => pure [b]) := fun _ _ => rfl
+    simp only [SPVOLEFamily.levelSumOTRecvIdealGame, hSim, A, ProbComp.eval_bind,
+      ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_bind, PMF.pure_bind,
+      List.getD_eq_getElem?_getD, List.getElem?_cons_zero, Option.getD_some,
+      uniformBool_bind_pure_beq, PMF.bind_const]
+  rw [hReal, hIdeal]
+
+end SPVOLEOTNonvacuity
 
 end CslibFrontierTests.Crypto.AssumptionNonvacuity

@@ -13829,6 +13829,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Graph.Dimacs
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.BoundaryRotation
 public import CslibFrontier.DataStructure.ListUpdate.BitAndRandomizedLowerBound
+public import CslibFrontier.Crypto.Protocols.VOLE.SPVOLE.UniformBase
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Active
 public import CslibFrontier.Foundations.Data.Fin.OfNat
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.DictionaryLookup
@@ -17113,6 +17114,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Protocol
 public import CslibFrontier.GameTheory.Congestion.MarginalCostPricing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.PRF
+public import CslibFrontier.Crypto.Protocols.VOLE.SPVOLE
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.DegreeThreeCap
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Subdivision
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Decode
@@ -18746,6 +18748,7 @@ public import CslibFrontier.Crypto.Protocols.ZK.Folding
 public import CslibFrontier.Crypto.Protocols.VOLE.Basic
 public import CslibFrontier.Probability.MoserTardos.Witness
 public import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
+public import CslibFrontier.Crypto.Protocols.VOLE.SPVOLE.Uniform
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.RealRank
 public import CslibFrontier.Probability.Hellinger
 public import CslibFrontier.Computability.Complexity.Classes.AlgorithmsToLowerBounds.WilliamsFormulaPoly
