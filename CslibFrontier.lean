@@ -1685,6 +1685,7 @@ public import CslibFrontier.Computability.Communication.InnerProductRank
 public import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.Basic
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.SelectorAdmission
 public import CslibFrontier.Crypto.Computational.Encryption.StronglyUnpredictable.Concrete
+public import CslibFrontier.Foundations.Combinatorics.SetFamily.KruskalKatonaAndHarperIsoperimetry.CubeEdge
 public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
 public import CslibFrontier.Foundations.FieldTheory.OreStickelbergerRabin.MooreAndLinearized
 public import CslibFrontier.Foundations.Data.BitString.ShortMembers
@@ -2687,6 +2688,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Nisa
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import CslibFrontier.Computability.Automata.SeparatingWords.Horner
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+public import CslibFrontier.Foundations.Combinatorics.SetFamily.KruskalKatonaAndHarperIsoperimetry.KruskalKatona
 public import CslibFrontier.Computability.Complexity.FineGrained.GapSatisfiabilityHypothesis
 public import CslibFrontier.Crypto.Computational.MerkleSignature.Concrete
 public import CslibFrontier.Computability.Probabilistic.UniformNat
@@ -3218,6 +3220,7 @@ public import CslibFrontier.Computability.QueryComplexity.Quantum.NayakWuConsequ
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierTransport
 public import CslibFrontier.Computability.Complexity.FineGrained.SATVariantsSH
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.RankMeasureMap
+public import CslibFrontier.Foundations.Combinatorics.SetFamily.KruskalKatonaAndHarperIsoperimetry.Internal
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.SaturatedRoot
 public import CslibFrontier.Crypto.Computational.MerkleTree
 public import CslibFrontier.Languages.Probabilistic.RandomPermutation
@@ -13227,6 +13230,7 @@ public import CslibFrontier.Computability.Communication.TopDown.Rectangle
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.Family
 public import CslibFrontier.Crypto.Protocols.FNPPSI.Concrete
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.DiskContacts
+public import CslibFrontier.Foundations.Combinatorics.SetFamily.KruskalKatonaAndHarperIsoperimetry.LYMSperner
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.SupplierConsolidation
 public import CslibFrontier.Computability.Machines.AuxPDA.Basic
 public import CslibFrontier.Crypto.Computational.GPVIBE.WordOracle
@@ -18568,6 +18572,7 @@ public import CslibFrontier.Foundations.Data.Matrix.Permanent.Line
 public import CslibFrontier.Crypto.Computational.Falcon.QROM.GPVTrapdoor
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Request
 public import CslibFrontier.Probability.PMF.UniformEval
+public import CslibFrontier.Foundations.Combinatorics.SetFamily.KruskalKatonaAndHarperIsoperimetry.HarperVertex
 public import CslibFrontier.Probability.HoeffdingStep
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingTime
 public import CslibFrontier.Computability.WangTile.Robinson.Shading.Basic
