@@ -77,11 +77,11 @@ private theorem foldl_xorList_init (v : List Bool) (init : Bool) (ids : List ℕ
   | nil => simp [xorList]
   | cons id rest ih =>
     simp only [xorList, List.foldl_cons, Bool.false_xor]
-    rw [ih, ih (v.getD id false)]
-    cases init <;> cases v.getD id false <;> cases xorList v rest <;> rfl
+    rw [ih, ih (v.getD id false), Bool.xor_assoc]
 
 @[simp] private theorem xorList_nil (v : List Bool) : xorList v [] = false := rfl
 
+/-- Unfolding equation for `xorList` on a nonempty index list. -/
 theorem xorList_cons (v : List Bool) (id : ℕ) (ids : List ℕ) :
     xorList v (id :: ids) = (v.getD id false ^^ xorList v ids) := by
   simp only [xorList, List.foldl_cons, Bool.false_xor]
@@ -102,23 +102,19 @@ private theorem xorList_listXor_pair {L : ℕ} (a b : List Bool) {ids : List ℕ
   induction ids with
   | nil => rfl
   | cons id rest ih =>
-    have hid : id < L := hids id (List.mem_cons_self ..)
-    have hget : (listXor L [a, b]).getD id false = (a.getD id false ^^ b.getD id false) :=
-      getD_listXor_pair L a b id hid
-    rw [xorList_cons, xorList_cons, xorList_cons, hget,
+    rw [xorList_cons, xorList_cons, xorList_cons,
+      getD_listXor_pair L a b id (hids id (List.mem_cons_self ..)),
       ih fun x hx => hids x (List.mem_cons_of_mem _ hx)]
     cases a.getD id false <;> cases b.getD id false <;> cases xorList a rest <;>
       cases xorList b rest <;> rfl
 
+/-- Selection linearity for `xorList` over an OT message pair `(m₀, m₁)` at choice bit `δ`. -/
 theorem xorList_select {L : ℕ} (m₀ m₁ : List Bool) (δ : Bool) {ids : List ℕ}
     (hids : ∀ id ∈ ids, id < L) :
     xorList (if δ then m₁ else m₀) ids =
       (xorList m₀ ids ^^ (δ && xorList (listXor L [m₀, m₁]) ids)) := by
   rw [xorList_listXor_pair m₀ m₁ hids]
-  cases δ
-  · simp
-  · simp only [↓reduceIte, Bool.true_and]
-    cases xorList m₀ ids <;> cases xorList m₁ ids <;> rfl
+  cases δ <;> simp
 
 /-- GF(2) indicator vector of index list `ids` in `BitString c` (coordinate `i` is the parity of
 occurrences of `i.val` in `ids`). -/
@@ -150,21 +146,21 @@ private theorem linVec_dotProduct {c : ℕ} (v : BitString c) {ids : List ℕ}
     (hids : ∀ id ∈ ids, id < c) :
     linVec c ids ⬝ᵥ v = xorList (List.ofFn v) ids := by
   induction ids with
-  | nil => simp [linVec, Bool.zero_eq_false]
+  | nil => simp [Bool.zero_eq_false]
   | cons id rest ih =>
     have hid : id < c := hids id (List.mem_cons_self ..)
     rw [linVec_cons, dite_eq_left_of_eq_true (eq_true hid), add_dotProduct, single_dotProduct,
       xorList_cons, ih fun x hx => hids x (List.mem_cons_of_mem _ hx)]
     simp [Bool.add_eq_xor, Bool.mul_eq_and, hid]
 
+/-- Dot product of `linVec c ids` with `ofList c w` equals `xorList w ids` on in-bounds indices. -/
 theorem linVec_dotProduct_ofList {c : ℕ} (w : List Bool) {ids : List ℕ}
     (hids : ∀ id ∈ ids, id < c) :
     linVec c ids ⬝ᵥ ofList c w = xorList w ids := by
   rw [linVec_dotProduct (ofList c w) hids]
-  refine xorList_congr fun id hid => ?_
-  have hlt := hids id hid
-  simp [ofList, hlt]
+  exact xorList_congr fun id hid => by simp [ofList, hids id hid]
 
+/-- Dot product of `linVec c ids` with a slot table equals `xorBits` on in-bounds indices. -/
 theorem linVec_dotProduct_eq_xorBits {c : ℕ} (bits : ℕ → Option Bool) {ids : List ℕ}
     (hids : ∀ id ∈ ids, id < c) :
     linVec c ids ⬝ᵥ (fun i : Fin c => (bits i.val).getD false) = xorBits bits ids := by
@@ -173,12 +169,12 @@ theorem linVec_dotProduct_eq_xorBits {c : ℕ} (bits : ℕ → Option Bool) {ids
   | nil => rfl
   | cons id rest ih =>
     have hid := hids id (List.mem_cons_self ..)
-    rw [xorList_cons]
     have hxb : xorBits bits (id :: rest) = ((bits id).getD false ^^ xorBits bits rest) := by
       simpa [xorBits] using xorBits_append bits [id] rest
-    rw [hxb, ← ih fun x hx => hids x (List.mem_cons_of_mem _ hx)]
+    rw [xorList_cons, hxb, ← ih fun x hx => hids x (List.mem_cons_of_mem _ hx)]
     simp [hid]
 
+/-- Any coordinate outside `ids` has value `false` in `linVec c ids`. -/
 theorem linVec_apply_of_notMem {c : ℕ} {ids : List ℕ} {i : Fin c} (hi : i.val ∉ ids) :
     linVec c ids i = false := by
   induction ids with
@@ -187,8 +183,7 @@ theorem linVec_apply_of_notMem {c : ℕ} {ids : List ℕ} {i : Fin c} (hi : i.va
     rw [linVec_cons, Pi.add_apply, ih fun h => hi (List.mem_cons_of_mem _ h)]
     have hne : i.val ≠ id := fun h => hi (h ▸ List.mem_cons_self ..)
     split_ifs with h
-    · have hfin : i ≠ ⟨id, h⟩ := fun hf => hne (congrArg Fin.val hf)
-      simp [Pi.single_eq_of_ne hfin]
+    · exact by simp [Pi.single_eq_of_ne (fun hf : i = ⟨id, h⟩ => hne (congrArg Fin.val hf))]
     · simp
 
 /-- Main-coordinate GF(2) dot product of the first `c` bits of `e` and `v`. -/
@@ -199,18 +194,16 @@ theorem linVec_apply_of_notMem {c : ℕ} {ids : List ℕ} {i : Fin c} (hi : i.va
 @[expose] def checkVal (c t : ℕ) (e v : List Bool) : Bool :=
   v.getD (c + t) false ^^ dotMain c e v
 
+/-- Truncation `ofList c` is additive over pairwise `listXor L` whenever `c ≤ L`. -/
 theorem ofList_listXor_pair_le {c L : ℕ} (h : c ≤ L) (a b : List Bool) :
     ofList c (listXor L [a, b]) = ofList c a + ofList c b := by
   funext i
-  have hi : i.val < L := Nat.lt_of_lt_of_le i.isLt h
   simp only [ofList, Pi.add_apply, Bool.add_eq_xor]
-  exact getD_listXor_pair L a b i.val hi
+  exact getD_listXor_pair L a b i.val (Nat.lt_of_lt_of_le i.isLt h)
 
 private theorem checkVal_listXor_pair {c κ t : ℕ} (ht : t < κ) (e a b : List Bool) :
     checkVal c t e (listXor (c + κ) [a, b]) = (checkVal c t e a ^^ checkVal c t e b) := by
-  have hget : (listXor (c + κ) [a, b]).getD (c + t) false =
-      (a.getD (c + t) false ^^ b.getD (c + t) false) :=
-    getD_listXor_pair (c + κ) a b (c + t) (by omega)
+  have hget := getD_listXor_pair (c + κ) a b (c + t) (by omega)
   have hdot : dotMain c e (listXor (c + κ) [a, b]) = (dotMain c e a ^^ dotMain c e b) := by
     simp only [dotMain, ofList_listXor_pair_le (Nat.le_add_right c κ), dotProduct_add,
       Bool.add_eq_xor]
@@ -218,14 +211,12 @@ private theorem checkVal_listXor_pair {c κ t : ℕ} (ht : t < κ) (e a b : List
   cases a.getD (c + t) false <;> cases b.getD (c + t) false <;> cases dotMain c e a <;>
     cases dotMain c e b <;> rfl
 
+/-- Selection linearity for `checkVal` over an OT message pair `(m₀, m₁)` at choice bit `δ`. -/
 theorem checkVal_select {c κ t : ℕ} (ht : t < κ) (e m₀ m₁ : List Bool) (δ : Bool) :
     checkVal c t e (if δ then m₁ else m₀) =
       (checkVal c t e m₀ ^^ (δ && checkVal c t e (listXor (c + κ) [m₀, m₁]))) := by
   rw [checkVal_listXor_pair ht]
-  cases δ
-  · simp
-  · simp only [↓reduceIte, Bool.true_and]
-    cases checkVal c t e m₀ <;> cases checkVal c t e m₁ <;> rfl
+  cases δ <;> simp
 
 /-! ### Affine GF(2) solution spaces `linSol` -/
 
@@ -233,13 +224,18 @@ theorem checkVal_select {c κ t : ℕ} (ht : t < κ) (e m₀ m₁ : List Bool) (
 @[expose] def linSol (c : ℕ) (eqs : List (BitString c × Bool)) : Finset (BitString c) :=
   Finset.univ.filter fun x => eqs.all fun p => p.1 ⬝ᵥ x == p.2
 
-@[simp] theorem mem_linSol_iff {c : ℕ} {eqs : List (BitString c × Bool)} {x : BitString c} :
+/-- Membership characterization of the affine GF(2) solution set `linSol`. -/
+@[simp]
+theorem mem_linSol_iff {c : ℕ} {eqs : List (BitString c × Bool)} {x : BitString c} :
     x ∈ linSol c eqs ↔ ∀ p ∈ eqs, p.1 ⬝ᵥ x = p.2 := by
   simp [linSol]
 
-@[simp] theorem linSol_nil (c : ℕ) : linSol c [] = Finset.univ := by
+/-- An empty list of linear equations imposes no constraints (`linSol c [] = Finset.univ`). -/
+@[simp]
+theorem linSol_nil (c : ℕ) : linSol c [] = Finset.univ := by
   ext x; simp
 
+/-- Adding a linear equation `(a, b)` filters `linSol c eqs` by `a ⬝ᵥ x = b`. -/
 theorem linSol_cons {c : ℕ} (a : BitString c) (b : Bool) (eqs : List (BitString c × Bool)) :
     linSol c ((a, b) :: eqs) = (linSol c eqs).filter fun x => a ⬝ᵥ x = b := by
   ext x
@@ -605,6 +601,7 @@ theorem badChallenges_measure_le {κ c : ℕ} (P : Fin (4 * κ) → BitString c)
 
 /-! ### Lazy coordinate splitting and exact guessing probability on `affSet` -/
 
+/-- Membership characterization of the coordinate-fixed affine set `affSet K known`. -/
 theorem mem_affSet_iff {m : ℕ} {K : Finset (Fin m)} {known Δ : BitString m} :
     Δ ∈ affSet K known ↔ ∀ j ∈ K, Δ j = known j := by
   simp [affSet]

@@ -18,7 +18,9 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Protocol
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Realize
 import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
 public import CslibFrontier.Crypto.Protocols.UC.MultiSessionConcrete
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete Call-Bounded UC Security of `fHCom`, `fHCom2`, and `fHComAnd`
@@ -1051,11 +1053,14 @@ private theorem andConsistent_corruptRouter_runFrom {α : Type} (cap : ℕ → �
   refine corruptRouter_invariant_of_mem_support_runFrom C ((fHComAnd cap).toProtocol κ C)
     (fun s₁ s₂ => AndConsistent s₁ → AndConsistent s₂) (fun _ h => h) (fun h₁ h₂ h => h₂ (h₁ h))
     (fun q₀ s₁ y hy hc₁ => ?_) p s hmem hc
+  dsimp only [IdealFunctionality.toProtocol, fHComAnd, StateT.run] at hy
   rcases q₀ with ⟨i, x⟩ | bq
-  · erw [Machine.closeEval_sample, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hy
-    exact (congrArg Prod.snd hy) ▸ andConsistent_stepInput hc₁ i x
-  · erw [Machine.closeEval_sample, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hy
-    exact (congrArg Prod.snd hy) ▸ andConsistent_stepBackdoor hc₁ bq
+  · rw [Machine.closeEval_sample, ProbComp.eval_pure] at hy
+    exact (congrArg Prod.snd ((PMF.mem_support_pure_iff _ _).mp hy)) ▸
+      andConsistent_stepInput hc₁ i x
+  · rw [Machine.closeEval_sample, ProbComp.eval_pure] at hy
+    exact (congrArg Prod.snd ((PMF.mem_support_pure_iff _ _).mp hy)) ▸
+      andConsistent_stepBackdoor hc₁ bq
 
 private theorem andConsistent_contradiction {s : HComAndState} (hc : AndConsistent s)
     (h0 : (s.stepInput 1 (.queryOpen [0])).1 = some (.openedLin [0] true))
@@ -1098,18 +1103,28 @@ private theorem eval_ideal_comAndCheat_tail
     (Machine.closeEval
       ((execMachine (fHComAnd (fun _ => 3)).toProtocol S κ {0}).runFrom
         comAndCheatTail st)).map Prod.fst = PMF.pure false := by
+  rcases st with ⟨sA, (sF : HComAndState)⟩
   have hi : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
+  have hstep (x : HComAndInput) (sF' : HComAndState)
+      (k : Option HComAndOutput → ProbOracleComp ComAndExecSpec Bool) :
+      Machine.closeEval ((execMachine (fHComAnd (fun _ => 3)).toProtocol S κ {0}).runFrom
+          (queryParty 1 x >>= k) (sA, sF')) =
+        Machine.closeEval ((execMachine (fHComAnd (fun _ => 3)).toProtocol S κ {0}).runFrom
+          (k (sF'.stepInput 1 x).1) (sA, (sF'.stepInput 1 x).2)) := by
+    refine (closeEval_execMachine_ideal_queryParty (fHComAnd (fun _ => 3)) S κ hi x k sA sF').trans
+      ?_
+    dsimp only [fHComAnd, StateT.run]
+    rw [ProbComp.eval_pure]
+    exact PMF.pure_bind _ _
   dsimp only [comAndCheatTail]
-  erw [closeEval_execMachine_ideal_queryParty (fHComAnd (fun _ => 3)) S κ hi (.queryOpen [0]),
-    ProbComp.eval_pure, PMF.pure_bind,
-    closeEval_execMachine_ideal_queryParty (fHComAnd (fun _ => 3)) S κ hi (.queryOpen [1]),
-    ProbComp.eval_pure, PMF.pure_bind,
-    closeEval_execMachine_ideal_queryParty (fHComAnd (fun _ => 3)) S κ hi (.queryOpen [2]),
-    ProbComp.eval_pure, PMF.pure_bind,
-    closeEval_execMachine_ideal_queryParty (fHComAnd (fun _ => 3)) S κ hi (.queryAnd 0 1 2),
-    ProbComp.eval_pure, PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
-  refine congrArg PMF.pure (decide_eq_false fun hmatch => ?_)
-  exact andConsistent_contradiction hc hmatch.1 hmatch.2.1 hmatch.2.2.1 hmatch.2.2.2
+  refine (congrArg (PMF.map Prod.fst) (hstep (.queryOpen [0]) sF _)).trans ?_
+  refine (congrArg (PMF.map Prod.fst) (hstep (.queryOpen [1]) _ _)).trans ?_
+  refine (congrArg (PMF.map Prod.fst) (hstep (.queryOpen [2]) _ _)).trans ?_
+  refine (congrArg (PMF.map Prod.fst) (hstep (.queryAnd 0 1 2) _ _)).trans ?_
+  refine (congrArg (PMF.map Prod.fst) (Machine.closeEval_pure _)).trans ?_
+  refine (PMF.pure_map _ _).trans ?_
+  exact congrArg PMF.pure (decide_eq_false fun ⟨h0, h1, h2, ha⟩ =>
+    andConsistent_contradiction hc h0 h1 h2 ha)
 
 /-- **Ideal impossibility for `comAndCheatEnv`:** against every simulator `S`,
 `fHComAnd (fun _ => 3)` outputs `false` with probability `1` on `comAndCheatEnv κ z`
@@ -1125,8 +1140,7 @@ theorem eval_exec_fHComAnd_comAndCheatEnv_eq_pure_false
     dsimp only [execMachine, Machine.init, Machine.comp, corruptRouter,
       IdealFunctionality.toProtocol, fHComAnd] at hst₀
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] at hst₀
-    obtain ⟨_, _, hst₀'⟩ := (PMF.mem_support_bind_iff _ _ _).mp hst₀
-    erw [PMF.mem_support_pure_iff] at hst₀'
+    supp_cases hst₀ with ⟨_, _, hst₀'⟩
     rw [congrArg Prod.snd hst₀']
     exact ⟨fun _ _ h => by simp [HComAndState.init, HCom2State.init] at h,
       fun _ _ _ h => by rcases h with h | h <;> simp [HComAndState.init] at h⟩
@@ -1143,8 +1157,8 @@ theorem eval_exec_fHComAnd_comAndCheatEnv_eq_pure_false
         rcases q with _ | q
         · cases hq
         · dsimp only [execMachine, Machine.liftRight, Machine.comp, StateT.run] at hy
-          erw [Machine.closeEval_map, PMF.mem_support_map_iff] at hy
-          rcases hy with ⟨⟨⟨_, _⟩, sF₁⟩, hrf, hEq⟩
+          rw [Machine.closeEval_map] at hy
+          rcases (PMF.mem_support_map_iff _ _ _).mp hy with ⟨⟨⟨_, _⟩, sF₁⟩, hrf, hEq⟩
           exact (congrArg (fun p : _ × _ => p.2.2) hEq) ▸
             andConsistent_corruptRouter_runFrom (fun _ => 3) κ {0} _ st.2 hc' hrf) hc0
   exact eval_ideal_comAndCheat_tail st₁ hc1
@@ -1170,18 +1184,22 @@ private theorem closeEval_comAndProtocol_cheatF2Steps {α : Type}
       (queryAdvSeq (qs.map Sum.inr) >>= cont) (st₁, st₂)) = Machine.closeEval ((corruptRouter {0}
       (comAndProtocol (fun _ => 3) 0 {0})).runFrom (cont ()) (st₁, qs.foldl stepF2 st₂)) := by
   induction qs generalizing st₂ with
-  | nil => erw [List.map_nil, queryAdvSeq, pure_bind, List.foldl_nil]
+  | nil =>
+    simp only [List.map_nil, queryAdvSeq, pure_bind]
+    rfl
   | cons q qs ih =>
-    erw [List.map_cons, queryAdvSeq, queryAdv, bind_assoc, List.foldl_cons]
+    simp only [List.map_cons, queryAdvSeq, queryAdv, bind_assoc]
     have hstep : Machine.closeEval (((corruptRouter {0} (comAndProtocol (fun _ => 3) 0 {0})).handle
         (.inr (.inr (.inr q)))).run (st₁, st₂)) = PMF.pure (.inr (.inr (match q with
           | .inl q' => .inl (st₂.stepInput q'.1 q'.2).1
           | .inr bq => .inr (st₂.stepBackdoor bq).1)), (st₁, stepF2 st₂ q)) := by
-      erw [closeEval_comAndProtocol_subNet]; rcases q with ⟨p, x⟩ | bq
+      refine (closeEval_comAndProtocol_subNet (fun _ => 3) 0 {0} q (st₁, st₂)).trans ?_
+      rcases q with ⟨p, x⟩ | bq
       · simp only [routedPure, routeNet, hq (.inl (p, x)) (List.mem_cons_self ..), ↓reduceIte,
-          stepF2]; rfl
+          stepF2]
+        rfl
       · rfl
-    erw [Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ hstep]
+    refine (Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ hstep).trans ?_
     exact ih (fun q' hq' => hq q' (List.mem_cons_of_mem _ hq')) (stepF2 st₂ q)
 
 private theorem closeEval_comAndProtocol_comAndCheat_tail :
@@ -1230,13 +1248,14 @@ private theorem closeEval_comAndProtocol_comAndCheat_tail :
       Bool.and_self]
     rfl
   dsimp only [queryAdvSeq, bind_assoc, queryAdv, comAndCheatTail, queryParty]
-  erw [Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ hchal,
-    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ hfin,
-    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hqOpen 0 (by decide)),
-    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hqOpen 1 (by decide)),
-    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hqOpen 2 (by decide)),
-    Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ hqAnd, Machine.runFrom_pure,
-    Machine.closeEval_pure, PMF.pure_map]
+  refine (congrArg (PMF.map Prod.fst)
+    ((Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ hchal).trans
+    ((Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ hfin).trans
+    ((Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hqOpen 0 (by decide))).trans
+    ((Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hqOpen 1 (by decide))).trans
+    ((Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ (hqOpen 2 (by decide))).trans
+    ((Machine.closeEval_runFrom_query_pure _ _ _ _ _ _ hqAnd).trans
+      (Machine.closeEval_pure _)))))))).trans ((PMF.pure_map _ _).trans ?_)
   simp only [cheatF2State_queryOpen.1, cheatF2State_queryOpen.2.1, cheatF2State_queryOpen.2.2,
     Option.map_some, HComOutput.toAnd]
   rfl
@@ -1248,11 +1267,12 @@ theorem eval_exec_comAndProtocol_comAndCheatEnv_eq_pure_true (z : List Bool) :
       comAndCheatEnv 0 z).eval = PMF.pure true := by
   rw [exec_dummyAdversary (π := comAndProtocol (fun _ => 3)),
     Machine.eval_run_eq_bind_closeEval, realMachine_init_eval]
-  erw [PMF.pure_bind]
+  refine (PMF.pure_bind (({} : ComAndHybridState), HCom2State.init (extCap (fun _ => 3) 0))
+    _).trans ?_
   dsimp only [comAndCheatEnv, comAndCheatPrefix]
   rw [queryAdvSeq_append, bind_assoc, show extCap (fun _ => 3) 0 = 3 from rfl]
-  erw [closeEval_comAndProtocol_cheatF2Steps cheatF2Steps (by simp [cheatF2Steps])
-      {} (HCom2State.init 3)]
+  refine (congrArg (PMF.map Prod.fst) (closeEval_comAndProtocol_cheatF2Steps cheatF2Steps
+    (by simp [cheatF2Steps]) {} (HCom2State.init 3) _)).trans ?_
   exact closeEval_comAndProtocol_comAndCheat_tail
 
 /-- **Exact `1`-advantage soundness sharpness at `κ = 0`, `C = {0}`:** against every simulator `S`,

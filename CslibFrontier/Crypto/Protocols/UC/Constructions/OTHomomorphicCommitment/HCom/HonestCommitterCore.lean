@@ -65,14 +65,10 @@ private theorem pi_prefix_update {m : ℕ} {α : Type} (base : α) (f : Fin m �
     Function.update (fun j : Fin m => if j.val < k then f j else PMF.pure base)
       ⟨k, hk⟩ (f ⟨k, hk⟩) = fun j : Fin m => if j.val < k + 1 then f j else PMF.pure base := by
   funext j
-  by_cases hjk : j = ⟨k, hk⟩
-  · subst hjk
-    simp
-  · have hne : j.val ≠ k := fun e => hjk (Fin.ext e)
-    update_simp
-    by_cases hlt : j.val < k
-    · simp [hlt, show j.val < k + 1 by omega]
-    · simp [hlt, show ¬ (j.val < k + 1) by omega]
+  rcases eq_or_ne j ⟨k, hk⟩ with rfl | hjk
+  · simp
+  · simp only [Function.update_of_ne hjk]
+    split_ifs <;> grind
 
 private theorem eval_simSetupTagsLoop_prefix {c κ : ℕ} (es : List (List Bool)) (ys : List Bool)
     (delQ : Fin (4 * κ) → Option (DelQEntry c κ)) :
@@ -175,30 +171,19 @@ private theorem eval_simOpenTagLoop_prefix {c κ : ℕ} (ids : List ℕ) (v : Bo
           updateOpenEqs (linVec c ids) v delQ openEqs (Function.update tag ⟨k, hk⟩ b) j
         else openEqs j := by
       funext j
-      by_cases hjk : j = ⟨k, hk⟩
-      · subst hjk
-        simp [updateOpenEqs, hdel]
-      · have hne : j.val ≠ k := fun e => hjk (Fin.ext e)
-        by_cases hlt' : j.val < k
-        · have hlt'' : j.val < k + 1 := by omega
-          simp [Function.update_of_ne hjk, hlt', hlt'', updateOpenEqs]
-        · have hlt'' : ¬ (j.val < k + 1) := by omega
-          simp [Function.update_of_ne hjk, hlt', hlt'']
+      rcases eq_or_ne j ⟨k, hk⟩ with rfl | hjk
+      · simp [updateOpenEqs, hdel]
+      · simp only [Function.update_of_ne hjk, updateOpenEqs]
+        split_ifs <;> first | rfl | grind
     cases hdel : delQ ⟨k, hk⟩ with
     | some entry =>
       simp only [simOpenBitLaw, hdel, ProbComp.eval_pure, PMF.pure_map]
       congr 1
-      refine Prod.ext rfl ?_
-      funext j
-      by_cases hjk : j = ⟨k, hk⟩
-      · subst hjk
-        simp [updateOpenEqs, hdel]
-      · have hne : j.val ≠ k := fun e => hjk (Fin.ext e)
-        by_cases hlt' : j.val < k
-        · have hlt'' : j.val < k + 1 := by omega
-          simp [hlt', hlt'', updateOpenEqs, Function.update_of_ne hjk]
-        · have hlt'' : ¬ (j.val < k + 1) := by omega
-          simp [hlt', hlt'']
+      refine Prod.ext rfl (funext fun j => ?_)
+      rcases eq_or_ne j ⟨k, hk⟩ with rfl | hjk
+      · simp [updateOpenEqs, hdel]
+      · simp only [Function.update_of_ne hjk, updateOpenEqs]
+        split_ifs <;> first | rfl | grind
     | none =>
       simp only [simOpenBitLaw, hdel, heq_j, gf2ConsistentBitString_eq_true_iff, Bool.and_eq_true]
       by_cases hboth :
@@ -436,10 +421,13 @@ structure InvHC (c κ : ℕ) (C : Finset (Fin 2)) (sS : HComSimState c κ) (sF :
 
 /-! ### Reusable algebraic & kernel helpers for `0 ∉ C` -/
 
+/-- A concatenated `(c + κ)`-bit word has length `c + κ`. -/
+@[simp]
 theorem length_mkWord {c κ : ℕ} (p : BitString c × BitString κ) :
     (mkWord p).length = c + κ := by
   simp [mkWord]
 
+/-- Reading a main-part coordinate `id < c` from `mkWord p` recovers `p.1 ⟨id, h⟩`. -/
 theorem getD_mkWord_lt {c κ : ℕ} (p : BitString c × BitString κ) {id : ℕ} (h : id < c) :
     (mkWord p).getD id false = p.1 ⟨id, h⟩ := by
   simp [mkWord, List.getD_eq_getElem?_getD, List.getElem?_append_left, h]
@@ -451,28 +439,28 @@ private theorem getD_mkWord_add {c κ : ℕ} (p : BitString c × BitString κ) (
 private theorem ofList_mkWord {c κ : ℕ} (p : BitString c × BitString κ) :
     ofList c (mkWord p) = p.1 := funext fun i => getD_mkWord_lt p i.isLt
 
+/-- Evaluating `checkVal` on `mkWord p` splits into the mask bit XOR the main dot product. -/
 theorem checkVal_mkWord {c κ : ℕ} (p : BitString c × BitString κ) (t : Fin κ)
     (e : List Bool) :
     checkVal c t.val e (mkWord p) = (p.2 t ^^ (ofList c e ⬝ᵥ p.1)) := by
   simp only [checkVal, dotMain, getD_mkWord_add, ofList_mkWord]
 
+/-- Evaluating `xorList` on `mkWord p` over in-bounds indices equals the GF(2) dot product. -/
 theorem xorList_mkWord {c κ : ℕ} (p : BitString c × BitString κ) {ids : List ℕ}
     (hids : ∀ id ∈ ids, id < c) :
     xorList (mkWord p) ids = linVec c ids ⬝ᵥ p.1 := by
   rw [← linVec_dotProduct_ofList (mkWord p) hids, ofList_mkWord]
 
+/-- Bitwise XOR of two `mkWord` words equals `mkWord` of their componentwise sums. -/
 theorem listXor_mkWord_pair {c κ : ℕ} (p q : BitString c × BitString κ) :
     listXor (c + κ) [mkWord p, mkWord q] = mkWord (p.1 + q.1, p.2 + q.2) := by
-  refine List.ext_getElem (by simp [length_mkWord]) fun i hi _ => ?_
-  have hiL : i < c + κ := by simpa [length_mkWord] using hi
-  have hget := getD_listXor_pair (c + κ) (mkWord p) (mkWord q) i hiL
-  have h1 : (listXor (c + κ) [mkWord p, mkWord q])[i] =
-      (listXor (c + κ) [mkWord p, mkWord q]).getD i false := by
-    simp [List.getD_eq_getElem?_getD, hiL]
-  have h2 : (mkWord (p.1 + q.1, p.2 + q.2))[i] =
-      (mkWord (p.1 + q.1, p.2 + q.2)).getD i false := by
-    simp [List.getD_eq_getElem?_getD, length_mkWord, hiL]
-  rw [h1, h2, hget]
+  refine List.ext_getElem (by simp) fun i hi _ => ?_
+  have hiL : i < c + κ := by simpa using hi
+  rw [show (listXor (c + κ) [mkWord p, mkWord q])[i] =
+      (listXor (c + κ) [mkWord p, mkWord q]).getD i false by simp [List.getD_eq_getElem?_getD, hiL],
+    show (mkWord (p.1 + q.1, p.2 + q.2))[i] =
+      (mkWord (p.1 + q.1, p.2 + q.2)).getD i false by simp [List.getD_eq_getElem?_getD, hiL],
+    getD_listXor_pair (c + κ) (mkWord p) (mkWord q) i hiL]
   by_cases hic : i < c
   · simp only [getD_mkWord_lt _ hic, Pi.add_apply, Bool.add_eq_xor]
   · have ht : i - c < κ := by omega
@@ -826,31 +814,24 @@ theorem InvHC.of_sendCommit {c κ : ℕ} {C : Finset (Fin 2)}
     sentD_imp := fun id' h' => by
       rcases eq_or_ne id' id with rfl | h
       · exact ⟨hI.bits_lt id' (by simp [hb]), by simp [hb]⟩
-      · simpa [Function.update_of_ne h] using hI.sentD_imp id'
-          (by simpa [Function.update_of_ne h] using h')
+      · update_simp at h'
+        exact hI.sentD_imp id' h'
     openEqs_wf := fun j e he => by
       obtain ⟨hs, hv⟩ := hI.openEqs_wf j e he
-      refine ⟨fun i hi => ?_, hv⟩
-      by_cases h : i.val = id
-      · simp [h]
-      · simpa [Function.update_of_ne h] using hs i hi
+      exact ⟨fun i hi => by by_cases h : i.val = id <;> simp [h, hs i hi], hv⟩
     sentOpen_wf := fun ids y tag ho => by
       obtain ⟨h1, h2, h3, h4⟩ := hI.sentOpen_wf ids y tag ho
-      refine ⟨h1, fun id' hid' => ?_, h3, fun j => ?_⟩
-      · by_cases h : id' = id
-        · simp [h]
-        · simpa [Function.update_of_ne h] using h2 id' hid'
-      · have hne : id ∉ ids := fun hmem => by
-          have := h2 id hmem
-          simp [hsd] at this
-        have hxor : xorBits (Function.update sS.sentD id (some d)) ids = xorBits sS.sentD ids := by
-          have hids' : ∀ x ∈ ids, x < c := fun x hx => (hI.sentD_imp x (h2 x hx)).1
-          rw [← linVec_dotProduct_eq_xorBits _ hids', ← linVec_dotProduct_eq_xorBits _ hids']
-          refine Finset.sum_congr rfl fun i _ => ?_
-          by_cases h : i.val = id
-          · simp [linVec_apply_of_notMem (h ▸ hne), Bool.mul_eq_and]
-          · simp [Function.update_of_ne h]
-        simpa [hxor] using h4 j
+      refine ⟨h1, fun id' hid' => by by_cases h : id' = id <;> simp [h, h2 id' hid'], h3,
+        fun j => ?_⟩
+      have hne : id ∉ ids := fun hmem => by simpa [hsd] using h2 id hmem
+      have hxor : xorBits (Function.update sS.sentD id (some d)) ids = xorBits sS.sentD ids := by
+        have hids' : ∀ x ∈ ids, x < c := fun x hx => (hI.sentD_imp x (h2 x hx)).1
+        rw [← linVec_dotProduct_eq_xorBits _ hids', ← linVec_dotProduct_eq_xorBits _ hids']
+        refine Finset.sum_congr rfl fun i _ => ?_
+        by_cases h : i.val = id
+        · simp [linVec_apply_of_notMem (h ▸ hne), Bool.mul_eq_and]
+        · simp [Function.update_of_ne h]
+      simpa [hxor] using h4 j
     honVer_recvD := fun h1 id' => by
       refine ⟨(hI.honVer_recvD h1 id').1, fun d' hd' => ?_⟩
       obtain ⟨hlt, hsd'⟩ := (hI.honVer_recvD h1 id').2 d' hd'
@@ -963,8 +944,8 @@ theorem InvHC.of_deliver_corruptVerifier {c κ : ℕ} {C : Finset (Fin 2)} (h1 :
       sub_del_imp := fun j hdel => by
         rcases eq_or_ne j.val sid with h | h
         · exact ⟨hcsT, by simp [h, hrc]⟩
-        · simpa [Function.update_of_ne h] using hI.sub_del_imp j
-            (by simpa [Function.update_of_ne h] using hdel)
+        · update_simp at hdel ⊢
+          exact hI.sub_del_imp j hdel
       not_cs := fun h => by simp [hcsT] at h
       setupResp_wf := fun es resp hsr => by
         obtain ⟨h1', h2', h3', h4', h5', h6'⟩ := hI.setupResp_wf es resp hsr
@@ -973,11 +954,11 @@ theorem InvHC.of_deliver_corruptVerifier {c κ : ℕ} {C : Finset (Fin 2)} (h1 :
         · simp only [j₀, Function.update_self, Option.some.injEq] at hed
           subst hed
           rw [hqK es resp hsr]
-          dsimp only
+          simp only [Bool.xor_assoc]
           cases (resp.tags.getD t.val []).getD sid false <;>
             cases ofList c (es.getD t.val []) ⬝ᵥ qMain <;>
             cases δ && resp.ys.getD t.val false <;> rfl
-        · simp only [j₀, Function.update_of_ne hj] at hed
+        · update_simp [j₀] at hed
           exact h6' j entry hed t
       sentOpen_wf := fun ids y tag ho => by
         obtain ⟨h1', h2', h3', h4'⟩ := hI.sentOpen_wf ids y tag ho
@@ -990,8 +971,7 @@ theorem InvHC.of_deliver_corruptVerifier {c κ : ℕ} {C : Finset (Fin 2)} (h1 :
             (List.mem_map.mpr ⟨_, hmem, rfl⟩)
           have hdEq : linVec c ids ⬝ᵥ dVec = xorBits sS.sentD ids :=
             linVec_dotProduct_eq_xorBits sS.sentD fun id hid => (hI.sentD_imp id (h2' id hid)).1
-          simp only [j₀, Function.update_self]
-          rw [hdEq] at hsat
+          simp only [j₀, Function.update_self, hdEq] at hsat ⊢
           rw [hsat]
           cases tag.getD sid false <;> cases δ <;> cases xorBits sS.sentD ids <;> cases y <;> rfl
         · simpa [j₀, Function.update_of_ne hj] using h4' j
@@ -1000,8 +980,8 @@ theorem InvHC.of_deliver_corruptVerifier {c κ : ℕ} {C : Finset (Fin 2)} (h1 :
         rcases eq_or_ne j j₀ with rfl | hj
         · simp [j₀, hrc]
         · have hne : j.val ≠ sid := fun e => hj (Fin.ext e)
-          simpa [j₀, Function.update_of_ne hj, Function.update_of_ne hne] using
-            (hI.delQ_iff j).2 h1
+          update_simp [j₀]
+          exact (hI.delQ_iff j).2 h1
       honVer_rc := fun hn => absurd h1 hn
       honVer_ab := fun hn => absurd h1 hn
       honVer_chal := fun hn => absurd h1 hn
@@ -1016,43 +996,35 @@ theorem InvHC.of_commit {c κ : ℕ} {C : Finset (Fin 2)}
   have hsdNone : sS.sentD id = none := by
     cases h : sS.sentD id with
     | none => rfl
-    | some _ =>
-      have := (hI.sentD_imp id (by simp [h])).2
-      simp [hbn] at this
+    | some _ => simpa [hbn] using (hI.sentD_imp id (by simp [h])).2
   exact
     { hI with
       bits_lt := fun id' h' => by
-        by_cases h : id' = id
-        · exact h ▸ hid
-        · exact hI.bits_lt id' (by simpa [Function.update_of_ne h] using h')
+        rcases eq_or_ne id' id with rfl | h
+        · exact hid
+        · update_simp at h'
+          exact hI.bits_lt id' h'
       opened_eq := fun ids v ho => by
         obtain ⟨hall, hv⟩ := hI.opened_eq ids v ho
-        have hni : id ∉ ids := fun hm => by
-          have := hall id hm
-          simp [hbn] at this
-        refine ⟨fun id' hid' => ?_, ?_⟩
-        · have hne : id' ≠ id := fun e => hni (e ▸ hid')
-          simpa [Function.update_of_ne hne] using hall id' hid'
-        · have hlt : ∀ id' ∈ ids, id' < c := fun id' hid' => hI.bits_lt id' (hall id' hid')
-          rw [hv, ← linVec_dotProduct_eq_xorBits _ hlt, ← linVec_dotProduct_eq_xorBits _ hlt]
-          refine Finset.sum_congr rfl fun i _ => ?_
-          by_cases h : i.val = id
-          · simp [linVec_apply_of_notMem (h ▸ hni), Bool.mul_eq_and]
-          · simp [Function.update_of_ne h]
+        have hni : id ∉ ids := fun hm => by simpa [hbn] using hall id hm
+        refine ⟨fun id' hid' => by
+            update_simp [show id' ≠ id from fun e => hni (e ▸ hid')] using hall id' hid', ?_⟩
+        have hlt : ∀ id' ∈ ids, id' < c := fun id' hid' => hI.bits_lt id' (hall id' hid')
+        rw [hv, ← linVec_dotProduct_eq_xorBits _ hlt, ← linVec_dotProduct_eq_xorBits _ hlt]
+        refine Finset.sum_congr rfl fun i _ => ?_
+        by_cases h : i.val = id
+        · simp [linVec_apply_of_notMem (h ▸ hni), Bool.mul_eq_and]
+        · simp [Function.update_of_ne h]
       sentD_imp := fun id' h' => by
         obtain ⟨hlt, hbs⟩ := hI.sentD_imp id' h'
         have hne : id' ≠ id := fun e => by simp [e, hsdNone] at h'
-        exact ⟨hlt, by simpa [Function.update_of_ne hne] using hbs⟩
+        exact ⟨hlt, by update_simp [hne] using hbs⟩
       openEqs_wf := fun j e he => by
         obtain ⟨hs, hv⟩ := hI.openEqs_wf j e he
-        refine ⟨hs, ?_⟩
-        rw [← hv]
-        refine Finset.sum_congr rfl fun i _ => ?_
+        refine ⟨hs, hv ▸ Finset.sum_congr rfl fun i _ => ?_⟩
         cases hei : e.vec i
         · simp [Bool.mul_eq_and]
-        · have hne : i.val ≠ id := fun h => by
-            have := hs i hei
-            simp [h, hsdNone] at this
+        · have hne : i.val ≠ id := fun h => by simpa [h, hsdNone] using hs i hei
           simp [Function.update_of_ne hne] }
 
 theorem InvHC.of_openLin {c κ : ℕ} {C : Finset (Fin 2)}
@@ -1109,25 +1081,23 @@ theorem InvHC.of_sub_step {c κ : ℕ} {C : Finset (Fin 2)} (h0 : (0 : Fin 2) �
       msgLen_eq := fun sid' => by
         rcases eq_or_ne sid' sid with rfl | h
         · simpa using hmlP.trans (hI.msgLen_eq sid')
-        · simpa [Function.update_of_ne h] using hI.msgLen_eq sid'
+        · update_simp using hI.msgLen_eq sid'
       sub_ge_none := fun sid' hge => by
         rcases eq_or_ne sid' sid with rfl | h
         · obtain ⟨hsm, hnd⟩ := hI.sub_ge_none sid' hge
           simp only [Function.update_self]
           refine ⟨hsmP.trans hsm, ?_⟩
           by_contra hd
-          rcases hdelP (Bool.eq_true_of_not_eq_false hd) with hd0 | ⟨hsm0, _⟩
-          · simp [hnd] at hd0
-          · simp [hsm] at hsm0
-        · simpa [Function.update_of_ne h] using hI.sub_ge_none sid' hge
+          rcases hdelP (Bool.eq_true_of_not_eq_false hd) with hd0 | ⟨hsm0, _⟩ <;> simp_all
+        · update_simp using hI.sub_ge_none sid' hge
       sub_sm := fun j => by
         rcases eq_or_ne j.val sid with h | h
         · simpa [h] using (congrArg Option.isSome hsmP).trans (h ▸ hI.sub_sm j)
-        · simpa [Function.update_of_ne h] using hI.sub_sm j
+        · update_simp using hI.sub_sm j
       sub_not_both := fun j => by
         rcases eq_or_ne j.val sid with h | h
         · simpa [h] using hnbP (h ▸ hI.sub_not_both j)
-        · simpa [Function.update_of_ne h] using hI.sub_not_both j
+        · update_simp using hI.sub_not_both j
       sub_del_imp := fun j hd => by
         rcases eq_or_ne j.val sid with h | h
         · simp only [h, Function.update_self] at hd ⊢
@@ -1135,8 +1105,8 @@ theorem InvHC.of_sub_step {c κ : ℕ} {C : Finset (Fin 2)} (h0 : (0 : Fin 2) �
           · obtain ⟨hcs0, hrc0⟩ := hI.sub_del_imp j (h ▸ hd0)
             exact ⟨hcs0, by rw [hrcPres (h ▸ hrc0)]; exact h ▸ hrc0⟩
           · exact ⟨hI.sub_sm j ▸ (h ▸ hsm0), by rw [hrcPres hrc0]; exact hrc0⟩
-        · simpa [Function.update_of_ne h] using
-            hI.sub_del_imp j (by simpa [Function.update_of_ne h] using hd)
+        · update_simp at hd ⊢
+          exact hI.sub_del_imp j hd
       delQ_iff := fun j => by
         refine ⟨(hI.delQ_iff j).1, fun h1 => ?_⟩
         rcases eq_or_ne j.val sid with h | h
@@ -1147,18 +1117,18 @@ theorem InvHC.of_sub_step {c κ : ℕ} {C : Finset (Fin 2)} (h0 : (0 : Fin 2) �
           obtain ⟨hd, hrc, hsm⟩ := hall entry he
           rw [h] at hd hrc hsm
           exact ⟨hnd.trans hd, (hrcD (by simp [hrc])).trans hrc, hsmP.trans hsm⟩
-        · simpa [Function.update_of_ne h] using (hI.delQ_iff j).2 h1
+        · update_simp using (hI.delQ_iff j).2 h1
       honVer_rc := fun h1 j => by
         rcases eq_or_ne j.val sid with h | h
         · simpa [h] using (hrcHonP h1).trans (h ▸ hI.honVer_rc h1 j)
-        · simpa [Function.update_of_ne h] using hI.honVer_rc h1 j
+        · update_simp using hI.honVer_rc h1 j
       honVer_chal := fun h1 es hch => by
         obtain ⟨hcs', hvs', hlen, hdelAll⟩ := hI.honVer_chal h1 es hch
         refine ⟨hcs', hvs', hlen, fun j => ?_⟩
         rcases eq_or_ne j.val sid with h | h
         · obtain ⟨hd, ha⟩ := hdelAll j
           simpa [h] using hfrzP (h ▸ hd) (h ▸ ha)
-        · simpa [Function.update_of_ne h] using hdelAll j }
+        · update_simp using hdelAll j }
 
 theorem mkSetupResp_eq_of_support {c κ : ℕ} {C : Finset (Fin 2)} (h1 : (1 : Fin 2) ∉ C)
     {sS : HComSimState c κ} {sF : HComState} (hI : InvHC c κ C sS sF)
