@@ -854,6 +854,20 @@ section FiniteAbelianFourierAndU2Inverse
 
 variable {V : Type*} [AddCommGroup V] [Fintype V]
 
+/-- `U^2` norm fourth-power formula on a finite abelian group:
+`‖f‖_{U^2}^4 = 𝔼 d, ‖𝔼 x, mulDeriv d f x‖ ^ 2`. -/
+theorem gowersNorm_two_pow_four_eq_expect_mulDeriv (f : V → ℂ) :
+    gowersNorm 2 f ^ 4 = 𝔼 d : V, ‖𝔼 x : V, mulDeriv d f x‖ ^ 2 := by
+  have h1 : gowersNorm 2 f ^ 4 = ‖gowersNormPow 2 f‖ := by
+    simpa only [show (2 : ℕ) ^ 2 = 4 by decide] using gowersNorm_pow_two_pow 2 f
+  rw [h1, gowersNormPow_succ_eq_expect_norm_sq 1 f, Complex.norm_real,
+    Real.norm_of_nonneg (by positivity)]
+  simp only [pow_one, Fintype.expect_eq_sum_div_card]
+  congr 1
+  refine Fintype.sum_equiv (Equiv.funUnique (Fin 1) V) _ _ fun h => ?_
+  have hdef : (default : Fin 1) = 0 := Fin.eq_zero default
+  simp only [iterMulDeriv_succ, iterMulDeriv_zero, Equiv.funUnique_apply, hdef]
+
 /-- **Exact `U^2` = Fourier `L^4` identity** over any finite abelian group `V` (`ℂ`-valued form):
 `gowersNormPow 2 f = ∑_{χ ∈ V̂} ‖f̂(χ)‖⁴`. -/
 theorem gowersNormPow_two_eq_sum_fourier_pow_four (f : V → ℂ) :
