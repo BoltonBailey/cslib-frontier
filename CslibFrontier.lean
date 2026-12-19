@@ -13092,6 +13092,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Modular.LogSpace
 public import CslibFrontier.Computability.Complexity.Classes.A0PP
 public import CslibFrontier.Foundations.Probability.Combinatorics.BinomialRandomGraph.ConnectivityThreshold
 public import CslibFrontier.Computability.Distributed.ByzantineQuorum.PBFT.Safety
+public import CslibFrontier.Computability.PolyTime.BitString.Combination
 public import CslibFrontier.Foundations.Data.Finset.SymmDiff
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Subbotovskaya
 public import CslibFrontier.Computability.WordRAM.WordSize.Compile.Single
@@ -14542,7 +14543,6 @@ public import CslibFrontier.Computability.Complexity.Reduction.Autoreducibility
 public import CslibFrontier.Crypto.Primitives.IdealCipher.PGV64.Basic
 public import CslibFrontier.Computability.Communication.KRWUniversal.DirectSum
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.Parity
-public import CslibFrontier.Foundations.Data.BitString.Combination.PolyTime
 public import CslibFrontier.Foundations.Algebra.PBWGrassmann.GrassmannPlucker
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concrete
 public import CslibFrontier.Foundations.Analysis.Brouwer.Simplex
