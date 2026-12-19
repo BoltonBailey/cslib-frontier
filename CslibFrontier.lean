@@ -2075,6 +2075,7 @@ public import CslibFrontier.Crypto.Game.DyadicHybrid
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceDrawing
 public import CslibFrontier.Computability.WordRAM.Multiword.Bank
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ForneyDecoding
+public import CslibFrontier.GameTheory.PredictionMarket.BooleanAggregation.Internal.Equilibrium
 public import CslibFrontier.Crypto.Primitives.PRG.CtrDrbg.Basic
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.ValuedSync
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Output
@@ -3780,6 +3781,7 @@ public import CslibFrontier.Crypto.Protocols.HashSig.LMOTS
 public import CslibFrontier.Computability.Distributed.LocalGraph.LubyMIS
 public import CslibFrontier.Crypto.Protocols.PAKE.WPA3SAE.Protocol
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingUnits
+public import CslibFrontier.GameTheory.PredictionMarket.BooleanAggregation.Defs
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochTrySaltBaseProg
 public import CslibFrontier.Foundations.RingTheory.PowerSeries.FurstenbergDiagonal
 public import CslibFrontier.Foundations.Order.Changes
@@ -7642,6 +7644,7 @@ public import CslibFrontier.Computability.Communication.OneOutLowerBound
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredLocalUnitary
 public import CslibFrontier.Computability.QueryComplexity.Quantum.CompressedOracle.SecondQuantization.ProgressBound
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalLabelDeterminantEvaluation
+public import CslibFrontier.GameTheory.PredictionMarket.BooleanAggregation.Internal.CarryChain
 public import CslibFrontier.Crypto.Protocols.IoT.GroupOSCORESecurity
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.ColumnRank
 public import CslibFrontier.Foundations.MeasureTheory.Integral.DyadicThresholds
