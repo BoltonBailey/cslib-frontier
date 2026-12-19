@@ -306,6 +306,24 @@ register_result "widget-original-note" where
         self.assertIn("Six-point mathematical check", md)
         self.assertIn("0/1 human-reviewed", md)
 
+    def test_corollary_does_not_seed_an_unresolved_primary(self):
+        entries, mode = ap.load_registry_entries(self.root, prefer_source=True)
+        entry = next(e for e in entries if e["id"] == "widget-security")
+        entry["theorems"] = ["Missing"]
+        entry["corollaries"].append("MissingCor")
+        entry["corollary_modules"] = {"MissingCor": "CslibFrontier.Crypto.Client"}
+        pkt = ap.build_packet(entry, ap.AssuranceContext(self.root), {}, registry_mode=mode)
+
+        self.assertEqual(pkt["opened_definitions"], [])
+        self.assertEqual(pkt["meaning_hash"]["tracked_dep_count"], 0)
+        self.assertEqual(pkt["theorems"][0]["signature"],
+                         "-- (declaration `Missing` not resolved by source scanner; pass --compiled)")
+        resolved, missing = pkt["corollaries"]
+        self.assertEqual(resolved["conclusion"], "Cslib.Crypto.WidgetHard 1")
+        self.assertNotIn("declared_as", resolved)
+        self.assertEqual(missing["file"], "CslibFrontier/Crypto/Client.lean")
+        self.assertEqual(missing["signature"], "-- (corollary `MissingCor` not resolved by source scanner)")
+
     def test_module_lookup_original_packet_and_priority_queue(self):
         # Module lookup works with relative path or dotted module name.
         mod_buf = io.StringIO()
