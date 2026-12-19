@@ -1627,6 +1627,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.TM0Encod
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFreePair
 public import CslibFrontier.Foundations.Data.Nat.IterLog
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.VertexMergeGenus
+public import CslibFrontier.Crypto.Computational.LinkableRingSig.Anonymity.Internal.Sim
 public import CslibFrontier.Crypto.Protocols.SSH.HybridKEX
 public import CslibFrontier.DataStructure.Paging.LowerBound
 public import CslibFrontier.Logics.FirstOrder.Reduction
@@ -8017,6 +8018,7 @@ public import CslibFrontier.DataStructure.BPlusTree.OfSortedList
 public import CslibFrontier.Crypto.Primitives.BlockCipher.AES.Canright
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.QueryDisturbance
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.FineExpUniversalSim
+public import CslibFrontier.Crypto.Computational.LinkableRingSig.Anonymity.Internal.MultiDDH
 public import CslibFrontier.Probability.HashFamily.Transport
 public import CslibFrontier.Algorithms.WordRAM.OrthogonalVectors.SplitZetaPartialMatch.QueryExpand
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator.LFSR
@@ -14339,6 +14341,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.AllCharac
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps
 public import CslibFrontier.Computability.Circuit.Arithmetic.Encoding.MapOp
 public import CslibFrontier.Foundations.Data.Finset.Finpartition
+public import CslibFrontier.Crypto.Computational.LinkableRingSig.Anonymity.Internal.IdealGame
 public import CslibFrontier.Computability.Complexity.FineGrained.PPZ
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingPolyTime
 public import CslibFrontier.Logics.SecondOrder.Horn.GuardElimination
@@ -18324,6 +18327,7 @@ public import CslibFrontier.Computability.Complexity.Problems.MinCC.Reduction
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalDeformation
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.HintlessPIR.Basic
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.Parameters
+public import CslibFrontier.Crypto.Computational.LinkableRingSig.Anonymity.Defs
 public import CslibFrontier.Computability.Circuit.Frontier.Quantum.WireNetwork.CompiledNet
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.Z2Conc
 public import CslibFrontier.Computability.WordRAM.WordSize.Oversample.Gadget
