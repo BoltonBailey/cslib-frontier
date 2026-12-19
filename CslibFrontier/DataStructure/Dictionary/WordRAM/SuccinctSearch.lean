@@ -254,16 +254,13 @@ theorem realizes_ovfStepGen :
       (WordEncoding.encode (α := (((ℕ × ℕ) × ℕ) × ℕ) × ℕ))
       OvfStepGenPre
       (fun _ _ => 0) := by
-  realize [realizesBounded_gmResolveOvfStep.toRealizes, realizes_readQuotGen]
-  all_goals (
-    rcases d with ⟨⟨dp, d1⟩, d2⟩
-    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
-    simpDictParamsWith [ovfStepGenPre_mk, OvfStepPre, ovfStepGenProg_mk,
-      ovfGenParams, ovfStepGenBase, ovfStepGenBucket, ovfStepGenQuot,
-      ovfQueryBase, ovfQueryBucket, ovfQueryQuot, ovfAccCursor, ovfAccSlotIdx, ovfAccSlabPtr,
-      ovfAccFound, ovfAccMatchIdx, ovfAccPhys]
-    have hb_pos : 0 < bucketBits n_max := h.2.2.2.2.2
-  )
+  realizeDictWith [ovfStepGenPre_mk, OvfStepPre, ovfStepGenProg_mk,
+    ovfGenParams, ovfStepGenBase, ovfStepGenBucket, ovfStepGenQuot,
+    ovfQueryBase, ovfQueryBucket, ovfQueryQuot, ovfAccCursor, ovfAccSlotIdx, ovfAccSlabPtr,
+    ovfAccFound, ovfAccMatchIdx, ovfAccPhys]
+    using [realizesBounded_gmResolveOvfStep.toRealizes, realizes_readQuotGen]
+    cases ⟨⟨dp, d1⟩, d2⟩ from h.1
+  all_goals have hb_pos : 0 < bucketBits n_max := h.2.2.2.2.2
   · exact ⟨h.1.toGmEnv, hb_pos, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1⟩
   · exact h.1
   · rw [(clientResult_gmResolveOvfStepProg (off := offGM U V w₀ n_max h_space)

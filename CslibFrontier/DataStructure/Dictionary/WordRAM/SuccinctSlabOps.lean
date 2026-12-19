@@ -514,17 +514,13 @@ theorem realizes_pushBackTailWriteGen :
       (WordEncoding.encode (α := ℕ))
       PushBackTailWriteGenPre
       (fun _ _ => 0) := by
-  realize
-    [realizes_appendTailItemGen, realizes_writeQuotGen, realizes_writeValGen,
-      realizes_readGMGen]
-  all_goals (
-    rcases d with ⟨⟨⟨dp, base, b⟩, q_val⟩, v_val⟩
-    let d : ((ℕ × ℕ) × ℕ) × ℕ := (((base, b), q_val), v_val)
-    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1.1
-    simpDictParamsWith [pushBackTailWriteGenPre_mk, pushBackSlotGenPre_mk,
-      appendTailItemGenPre_mk, appendTailItemGenProg_mk]
-    dsimp only [d, PushBackSlotPre] at *
-  )
+  realizeDictWith [pushBackTailWriteGenPre_mk, pushBackSlotGenPre_mk,
+    appendTailItemGenPre_mk, appendTailItemGenProg_mk] using
+    [realizes_appendTailItemGen, realizes_writeQuotGen, realizes_writeValGen, realizes_readGMGen]
+    cases ⟨⟨⟨dp, base, b⟩, q_val⟩, v_val⟩ from h.1.1
+  all_goals
+    dsimp only [PushBackSlotPre] at *
+    let d := (((base, b), q_val), v_val)
   · exact ⟨h.1.1, h.1.2.1.multi_tail h.2, h.1.2.2.1,
       (h.1.2.1.multi_r_bounds h.2 d.1.1.2 h.1.2.2.1).1, h.2⟩
   · have hlt := appendTailItem_lt_n_max hw h.2 d s h.1; dsimp only [d] at hlt; omega
@@ -802,17 +798,12 @@ theorem realizes_pushBackSlotGen :
       (WordEncoding.encode (α := Unit))
       PushBackSlotGenPre
       (fun _ _ => 0) := by
-  realize
+  realizeDictWith [pushBackSlotGenPre_mk, pushBackTailWriteGenPre_mk,
+    pushBackTailWriteGenProg_mk, promoteSlabGenPre_mk, promoteSlabGenProg_mk] using
     [realizes_readGMGen, realizes_writeQuotGen, realizes_writeValGen, realizes_writeGMGen,
       realizes_pushBackTailWriteGen, realizes_promoteSlabGen]
-  all_goals (
-    rcases d with ⟨⟨⟨dp, base, b⟩, q_val⟩, v_val⟩
-    let d : ((ℕ × ℕ) × ℕ) × ℕ := (((base, b), q_val), v_val)
-    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
-    simpDictParamsWith [pushBackSlotGenPre_mk, pushBackTailWriteGenPre_mk,
-      pushBackTailWriteGenProg_mk, promoteSlabGenPre_mk, promoteSlabGenProg_mk]
-    dsimp only [d, PushBackSlotPre] at *
-  )
+    cases ⟨⟨⟨dp, base, b⟩, q_val⟩, v_val⟩ from h.1
+  all_goals dsimp only [PushBackSlotPre] at *
   · exact h.1
   · wram_omega
   · rw [clientResult_readGMProg _ (by wram_omega : 0 < globalMetaLen n_max)]

@@ -757,13 +757,9 @@ theorem realizes_queryWithHashGen :
       (WordEncoding.encode (α := Option ℕ))
       QueryWithHashGenPre
       (fun _ _ => 0) := by
-  realize [realizes_queryBodyGen]
-  all_goals (
-    rcases d with ⟨dp, d⟩
-    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.2.2.2.1
-    simpDictParamsWith [QueryWithHashGenPre,
-      searchMicroChainGenPre_mk, queryBodyGenProg_mk]
-  )
+  realizeDictWith [QueryWithHashGenPre,
+    searchMicroChainGenPre_mk, queryBodyGenProg_mk]
+    using [realizes_queryBodyGen] cases ⟨dp, d⟩ from h.2.2.2.1
   · exact fits_and_mask_xor h.2.2.2.env d.hashVal d.key
   · exact h.2.2.2
 
@@ -835,13 +831,9 @@ theorem realizes_insertWithHashGen :
       (WordEncoding.encode (α := Unit))
       InsertWithHashGenPre
       (fun _ _ => 0) := by
-  realize [realizes_insertBodyGen]
-  all_goals (
-    rcases d with ⟨dp, d⟩
-    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.2.2.2.1
-    simpDictParamsWith [InsertWithHashGenPre,
-      insertBodyGenPre_mk, InsertBodyPre, insertBodyGenProg_mk]
-  )
+  realizeDictWith [InsertWithHashGenPre,
+    insertBodyGenPre_mk, InsertBodyPre, insertBodyGenProg_mk]
+    using [realizes_insertBodyGen] cases ⟨dp, d⟩ from h.2.2.2.1
   · exact fits_and_mask_xor h.2.2.2.1.env d.hashVal d.key
   · exact h.2.2.2
 
@@ -895,13 +887,9 @@ theorem realizes_deletePrepWithHashGen :
       (WordEncoding.encode (α := ((ℕ × ℕ) × ℕ) × ℕ))
       QueryWithHashGenPre
       (fun _ _ => 0) := by
-  realize [realizes_deletePrepGen]
-  all_goals (
-    rcases d with ⟨dp, d⟩
-    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.2.2.2.1
-    simpDictParamsWith [QueryWithHashGenPre,
-      searchMicroChainGenPre_mk, deletePrepGenProg_mk]
-  )
+  realizeDictWith [QueryWithHashGenPre,
+    searchMicroChainGenPre_mk, deletePrepGenProg_mk]
+    using [realizes_deletePrepGen] cases ⟨dp, d⟩ from h.2.2.2.1
   · exact fits_and_mask_xor h.2.2.2.env d.hashVal d.key
   · exact h.2.2.2
 
@@ -987,13 +975,9 @@ theorem realizes_deleteFinishWithHashGen :
       (WordEncoding.encode (α := Unit))
       DeleteFinishWithHashGenPre
       (fun _ _ => 0) := by
-  realize [realizes_deleteFinishGen]
-  all_goals (
-    rcases d with ⟨dp, d⟩
-    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.2.2.2.1
-    simpDictParamsWith [DeleteFinishWithHashGenPre,
-      deleteFinishGenPre_mk, DeleteFinishPre, deleteFinishGenProg_mk]
-  )
+  realizeDictWith [DeleteFinishWithHashGenPre,
+    deleteFinishGenPre_mk, DeleteFinishPre, deleteFinishGenProg_mk]
+    using [realizes_deleteFinishGen] cases ⟨dp, d⟩ from h.2.2.2.1
   · exact fits_and_mask_xor h.2.2.2.1 d.hashVal d.key
   · exact h.2.2.2
 

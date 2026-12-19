@@ -296,19 +296,16 @@ theorem realizes_microStepGen :
       MicroStepGenPre
       (fun _ _ => 0) := by
   unfold microStepGenProg
-  realize [realizes_readLMNextGen, realizes_resolveIndexedSlotGen, realizes_readQuotGen]
-  all_goals (
-    rcases d with ⟨⟨⟨dp, d1⟩, z0⟩, a⟩
-    let d := ((d1, z0), a)
-    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
-    simpDictParamsWith [microStepGenPre_mk, readLMNextGenProg_mk,
-      lmReadBase, lmReadBucket, lmReadIdx, microLoopCtxParams, microStepGenLoc,
-      microStepGenBase, microStepGenQuot, microStepBase, microStepBucket,
-      microStepPtr, microStepMatchIdx, microStepPhys]
+  realizeDictWith [microStepGenPre_mk, readLMNextGenProg_mk,
+    lmReadBase, lmReadBucket, lmReadIdx, microLoopCtxParams, microStepGenLoc,
+    microStepGenBase, microStepGenQuot, microStepBase, microStepBucket,
+    microStepPtr, microStepMatchIdx, microStepPhys] using
+    [realizes_readLMNextGen, realizes_resolveIndexedSlotGen, realizes_readQuotGen]
+    cases ⟨⟨⟨dp, d1⟩, z0⟩, a⟩ from h.1
+  all_goals
     obtain ⟨hdenv, hb, hptr, hcap, hbc, hinv⟩ := h
     dsimp only [microStepBase, microStepBucket, microStepPtr] at hdenv hb hptr hcap hbc hinv
     try rw [clientState_readLMNextProg]
-  )
   all_goals first
     | exact hdenv
     | exact hb
@@ -317,7 +314,7 @@ theorem realizes_microStepGen :
     | exact hinv
     | omega
     | (rw [clientResult_resolveIndexedSlotProg (d1.1, microAccPtr a - 1) s hinv hb hbc hcap]
-       exact (slotOf_lt_and_injective hinv).1 (microStepBucket d) hb (microAccPtr a - 1) hbc)
+       exact (slotOf_lt_and_injective hinv).1 _ hb _ hbc)
     | exact fits_const_of_dictEnv hdenv (by decide)
 
 /-! ## Section 2: `microLoopProg` and chain traversal induction -/

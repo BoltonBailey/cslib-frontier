@@ -338,17 +338,12 @@ theorem realizes_demoteStepGen :
       (WordEncoding.encode (α := (DictParams × (ℕ × ℕ)) × ℕ)) (WordEncoding.encode (α := ℕ))
       DemoteStepGenPre
       (fun _ _ => 0) := by
-  realize
+  realizeDictWith [demoteStepGenPre_mk, appendTailItemGenPre_mk, appendTailItemGenProg_mk] using
     [realizes_readGMGen, realizes_readQuotGen, realizes_writeQuotGen, realizes_readValGen,
-      realizes_writeValGen, realizes_appendTailItemGen]
-  all_goals (
-    rcases d with ⟨⟨dp, d1⟩, d2⟩
-    let d := (d1, d2)
-    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
-    simpDictParamsWith [demoteStepGenPre_mk, appendTailItemGenPre_mk, appendTailItemGenProg_mk]
+      realizes_writeValGen, realizes_appendTailItemGen] cases ⟨⟨dp, d1⟩, d2⟩ from h.1
+  all_goals
     obtain ⟨hk_le, htop_lt, h0_lt, hnslabs, hgdel, hglast, happ, htnew, hgtail, hk1_le⟩ :=
       demoteStep_bounds hw h.2
-  )
   · exact fits_of_le_globalMetaLen h.1 h.2.2 htop_lt.le
   · exact h.1
   · exact htop_lt

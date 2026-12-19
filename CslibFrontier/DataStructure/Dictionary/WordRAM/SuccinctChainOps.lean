@@ -288,13 +288,9 @@ theorem realizes_prependIfIndexedGen :
       (WordEncoding.encode (α := Unit))
       PrependIfIndexedGenPre
       (fun _ _ => 0) := by
-  realize [realizes_lmPrependGen]
-  (
-    rcases d with ⟨⟨dp, ⟨base, b⟩, m⟩, d2⟩
-    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
-    simpDictParamsWith [prependIfIndexedGenPre_mk, PrependIfIndexedPre, prependIfIndexedGenProg_mk,
-      lmPrependGenPre_mk, lmPrependGenProg_mk]
-  )
+  realizeDictWith [prependIfIndexedGenPre_mk, PrependIfIndexedPre, prependIfIndexedGenProg_mk,
+    lmPrependGenPre_mk, lmPrependGenProg_mk]
+    using [realizes_lmPrependGen] cases ⟨⟨dp, ⟨base, b⟩, m⟩, d2⟩ from h.1
   · exact ⟨h.1, h.2.1, h.2.2.1, by omega, by omega, h.2.2.2⟩
 
 /-- Pure state effect and `AllChainsValid` preservation of `prependIfIndexedProg`. -/
@@ -407,13 +403,9 @@ theorem realizes_unlinkIfIndexedGen :
       (WordEncoding.encode (α := Unit))
       UnlinkIfIndexedGenPre
       (fun _ _ => 0) := by
-  realize [realizes_lmUnlinkGen]
-  (
-    rcases d with ⟨⟨dp, ⟨base, b⟩, m⟩, d2⟩
-    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
-    simpDictParamsWith [unlinkIfIndexedGenPre_mk, UnlinkIfIndexedPre, unlinkIfIndexedGenProg_mk,
-      lmUnlinkGenPre_mk, lmUnlinkGenProg_mk]
-  )
+  realizeDictWith [unlinkIfIndexedGenPre_mk, UnlinkIfIndexedPre, unlinkIfIndexedGenProg_mk,
+    lmUnlinkGenPre_mk, lmUnlinkGenProg_mk]
+    using [realizes_lmUnlinkGen] cases ⟨⟨dp, ⟨base, b⟩, m⟩, d2⟩ from h.1
   · have hj_cap : d2 < effBucketCap n_max := by omega
     exact ⟨h.1, h.2.1, h.2.2.1, hj_cap, (h.2.2.2 hj_cap).1, (h.2.2.2 hj_cap).2⟩
 

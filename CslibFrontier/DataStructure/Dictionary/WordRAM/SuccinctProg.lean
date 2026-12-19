@@ -526,21 +526,43 @@ scoped macro "simpDictParamsWith" "[" extra:Lean.Parser.Tactic.simpLemma,* "]" :
       readLMGenProg_mk, writeLMGenProg_mk, readGMGenProg_mk, writeGMGenProg_mk,
       resolveIndexedSlotGenProg_mk] at *)
 
-/-- Helper tactic for parameter-free `Realizes` proofs over `DictParams × D` with extra
-simplification lemmas for sub-programs and preconditions. Optional `using [certificates]`
-forwards method certificates to `realize`. -/
+/-- Run `realize` and simplify the dictionary parameters in every goal with the given extra
+lemmas. The optional `using [certificates]` forwards method certificates to `realize`.
+By default, split `d` as `⟨dp, d⟩` and unpack the `DictEnvGen` proof `h.1`. For other input
+layouts, `cases pat from env` gives the pattern for `d` and the envelope proof after the split.
+Both forms expose `U`, `V`, `w₀`, `n_max`, `h_space`, `hw`, `hnU`, `hU`, `hV` and `henv`. -/
 scoped syntax "realizeDictWith" "[" Lean.Parser.Tactic.simpLemma,* "]"
-    (" using " "[" term,* "]")? : tactic
+    (" using " "[" term,* "]")? (" cases " Lean.Parser.Tactic.rcasesPatMed " from " term)? : tactic
 
-set_option hygiene false in
 macro_rules
-  | `(tactic| realizeDictWith [$extra,*] $[using [$certificates,*]]?) => do
+  | `(tactic| realizeDictWith [$extra,*] $[using [$certificates,*]]? $[cases $pat from $env]?) => do
     let certificates := certificates.map (·.getElems) |>.getD #[]
+    -- `realize` supplies the entry names `d` and `h` in each subgoal.
+    let d := Lean.mkIdent `d
+    let destruct ← match pat with
+      | some pat => `(tactic| rcases $d:ident with $pat:rcasesPatMed)
+      | none => `(tactic| rcases $d:ident with ⟨dp, $d:ident⟩)
+    let env ← match env with
+      | some env => pure env
+      | none => `(term| ($(Lean.mkIdent `h):ident).1)
+    -- Export just the envelope binders used by subsequent tactics.
+    let U := Lean.mkIdent `U
+    let V := Lean.mkIdent `V
+    let w₀ := Lean.mkIdent `w₀
+    let n_max := Lean.mkIdent `n_max
+    let h_space := Lean.mkIdent `h_space
+    let hw := Lean.mkIdent `hw
+    let hnU := Lean.mkIdent `hnU
+    let hU := Lean.mkIdent `hU
+    let hV := Lean.mkIdent `hV
+    let henv := Lean.mkIdent `henv
     `(tactic| (
       realize [$certificates,*]
       all_goals (
-        rcases d with ⟨dp, d⟩
-        obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
+        $destruct:tactic
+        obtain ⟨⟨$U:ident, $V:ident, $w₀:ident, $n_max:ident, $h_space:ident,
+          $hw:ident, $hnU:ident, $hU:ident, $hV:ident, hparams⟩, $henv:ident⟩ := $env
+        subst hparams
         simpDictParamsWith [$extra,*]
       )))
 
@@ -882,11 +904,8 @@ theorem realizes_resolveIndexedSlotGen :
         j < bCount (dpNMax dp) gm b ∧
         j < effBucketCap (dpNMax dp))
       (fun _ _ => 0) := by
-  realize [realizes_readGMGen]
+  realizeDictWith [p_w_mk] using [realizes_readGMGen] cases ⟨dp, ⟨base, b⟩, j⟩ from h.1
   all_goals
-    rcases d with ⟨dp, ⟨base, b⟩, j⟩
-    obtain ⟨⟨U, V, w₀, n_max, h_space, hw, hnU, hU, hV, rfl⟩, henv⟩ := h.1
-    simpDictParamsWith [p_w_mk]
     obtain ⟨hdict, hinv, hb, hj_bc, hj_cap⟩ := h
     have hb_pos : 0 < bucketBits n_max := Nat.pos_of_ne_zero ‹¬bucketBits n_max = 0›
     have hq : 4 + 3 * b < globalMetaLen n_max := gmQIdx_lt hb_pos hb
