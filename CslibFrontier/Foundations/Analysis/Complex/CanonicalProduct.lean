@@ -198,7 +198,9 @@ theorem logDeriv_weierstrassFactor_one_div {a z : ℂ} (ha : a ≠ 0) (hz : z �
     logDeriv (fun w : ℂ => weierstrassFactor 1 (w / a)) z = 1 / (z - a) + 1 / a := by
   simpa using logDeriv_weierstrassFactor_div 1 ha hz
 
-private lemma one_div_sub_add_sum_eq (m : ℕ) {a z : ℂ} (ha : a ≠ 0) (hz : z ≠ a) :
+/-- Rational telescoping identity for the logarithmic-derivative summand of `w ↦ E_m(w / a)` at
+`a ≠ 0` and `z ≠ a`. -/
+theorem one_div_sub_add_sum_eq (m : ℕ) {a z : ℂ} (ha : a ≠ 0) (hz : z ≠ a) :
     1 / (z - a) + ∑ k ∈ Finset.range m, z ^ k / a ^ (k + 1) = z ^ m / (a ^ m * (z - a)) := by
   have haz : z - a ≠ 0 := sub_ne_zero.mpr hz
   induction m with

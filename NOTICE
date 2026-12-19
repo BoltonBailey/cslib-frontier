@@ -206,3 +206,11 @@ from https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
 471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
 Copyright (c) 2026 Matteo Cipollina.
 Authors: Matteo Cipollina.
+
+The divisor-indexed canonical product, fiber-complement splitting, quotient convergence,
+removable-singularity extension, and exact zero-multiplicity results in
+CslibFrontier/Foundations/Analysis/Complex/{DivisorCanonicalProduct,DivisorQuotient}.lean adapt
+https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
+471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2026 Matteo Cipollina.
+Authors: Matteo Cipollina, Abdulrahman Diaa.
