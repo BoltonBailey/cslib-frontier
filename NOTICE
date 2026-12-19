@@ -232,3 +232,12 @@ https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
 471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
 Copyright (c) 2026 Robby Sneiderman, PrimeNumberTheoremAnd.
 Authors: Robby Sneiderman, PrimeNumberTheoremAnd Contributors.
+
+The Hadamard quotient and divisor-index exponential-growth summability lemmas in
+CslibFrontier/Foundations/Analysis/Complex/{HadamardQuotient,HadamardSummability}.lean adapt
+`PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/HadamardFactorization.lean` and
+`PrimeNumberTheoremAnd/Mathlib/Analysis/Complex/HadamardFactorization/Summability.lean` from
+https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
+471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2026 Matteo Cipollina.
+Authors: Matteo Cipollina, Abdulrahman Diaa.
