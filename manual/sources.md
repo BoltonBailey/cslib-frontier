@@ -10609,6 +10609,14 @@ In [IndivisibleMatching.lean](../CslibFrontier/GameTheory/PredictionMarket/Indiv
 In [BayesianNetworkMarket.lean](../CslibFrontier/GameTheory/PredictionMarket/BayesianNetworkMarket.lean), §26.3 (p. 658) and §26.3.2 (pp. 661–662) formalize the `2 ^ m` complete-market security lower bound (`complete_market_card_ge`), Bayesian network DAG factorizations (`BayesNetDAG`, `BNCPT`, `BNCPT.sum_jointProb_eq_one`, `BNCPT.sum_jointProb_event_eq`), exact `∑ k, 2 ^ |pa(k)| ≤ m * 2 ^ D` compact security counts, CARA Arrow–Debreu equilibrium optimality and Pareto optimality (`caraEqAllocation_paretoOptimal`), operational completeness of moralized family-clique markets (`cara_bnFamily_operationallyComplete`) and moral-DAG conditional markets (`cara_bnCond_operationallyComplete_of_isMoral`), and the 3-node collider sharpness counterexample (`collider_caraEq_notMem_bnCondSpan`).
 In [BooleanAggregation.lean](../CslibFrontier/GameTheory/PredictionMarket/BooleanAggregation.lean), initial common knowledge is taken to be the positive-probability support `priorSupport P = {y | 0 < P y}` so that every conditional expectation on `Sʳ` has strictly positive conditioning mass, and `commonKnowledge f P x r` indexes the common-knowledge set `Sʳ` after `r` rounds of trading so that `Sⁿ = S^∞` and `roundPrice f P Sⁿ x = f x` after at most `n` rounds.
 
+<a id="perron1908"></a>
+## perron1908
+
+Oskar Perron.
+"Zur Theorie der Dirichletschen Reihen."
+*Journal für die reine und angewandte Mathematik* 134, 95–143, 1908 (bibliography key `Perron1908`). http://resolver.sub.uni-goettingen.de/purl?PID=PPN243919689_0134|LOG_0008 . Checked against the GDZ digitized scan (`PPN243919689_0134/LOG_0008`, 50 PDF pages, SHA-256 `2870f800d242b9ed616f1b3d0cd88307ae755bd0a160ed7e1a8aaa22be24ba59`) for section 5 eqs. (34)–(38) (printed pp. 122–124, PDF pp. 29–31), specifically eq. (35) on printed p. 122 (PDF p. 29) for the symmetric principal-value vertical-line limit `lim_{h -> infty} int_{a-ih}^{a+ih}`.
+Cited in [DirichletSincKernel.lean](../CslibFrontier/Foundations/Analysis/LaplaceTransform/DirichletSincKernel.lean) (`fourierInvTrunc`, `fourierInvTrunc_tendsto_of_integrable_local_quotient`) solely for the symmetric principal-value vertical-line truncation convention on `(-T)..T`; Perron's eq. (38) Dirichlet-series partial-sum evaluation `(2 pi i)^{-1} int f(z) e^{wz} z^{-1} dz` (for `lambda_n = log n` and `w = log x`, termwise `(x / n)^s / s`) lies beyond these unregistered continuous `L^1` and Dini-type inversion steps.
+
 <a id="perron1927"></a>
 ## perron1927
 

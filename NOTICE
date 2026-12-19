@@ -224,3 +224,11 @@ Copyright (c) 2026 Axiom Math.
 Authors: Axiom Math.
 Port, unification, and generalizations (including finite-measure L¹ periodization unfolding) by
 Abdulrahman Diaa.
+
+The Dirichlet sinc-kernel truncated Fourier inversion results in
+CslibFrontier/Foundations/Analysis/LaplaceTransform/DirichletSincKernel.lean adapt
+PrimeNumberTheoremAnd/LaplaceInversion.lean from
+https://github.com/AlexKontorovich/PrimeNumberTheoremAnd, revision
+471f10c8164d59ed782680c5cd5d884e632e43c9, under the Apache License, Version 2.0 (see LICENSE).
+Copyright (c) 2026 Robby Sneiderman, PrimeNumberTheoremAnd.
+Authors: Robby Sneiderman, PrimeNumberTheoremAnd Contributors.
