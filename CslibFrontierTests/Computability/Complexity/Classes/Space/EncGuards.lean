@@ -15,7 +15,10 @@ import all CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Ch
 import all CslibFrontier.Computability.Complexity.Classes.PP.AllenderTC0
 import all CslibFrontier.Computability.Complexity.Classes.PP.Vinodchandran
 import all CslibFrontier.Computability.Complexity.Classes.ParityP.SumCheckCollapse
-import all CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant
+import all
+  CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant.Internal.DescendingEval
+import all
+  CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant.Internal.Evaluator
 import all CslibFrontier.Computability.Complexity.Classes.Space.PolyLogSeparation
 
 /-!
@@ -28,7 +31,7 @@ with their former nested `encProd` tuple encodings.
 set_option linter.privateModule false
 namespace CslibFrontierTests.Computability.Complexity.Classes.Space.HopcroftPaulValiantEnc
 
-open Cslib.Complexity
+open Cslib.Complexity Cslib.Complexity.HopcroftPaulValiant.Internal
 open Cslib.Pebbling
 open Cslib.Reachability
 open Turing.MultiTapeTM

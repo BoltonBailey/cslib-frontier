@@ -9,7 +9,7 @@ module
 
 import
   CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.BlockPebblingTimeSpaceUB
-import CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant
+import CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant.Parameters
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.WordTransducers
 
 /-!
