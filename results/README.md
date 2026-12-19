@@ -40,8 +40,15 @@ expected-time and expander-concentration gaps and identify literal source defect
 Its Chapter 11 connectivity milestone records the exact total edge-query lower bound and its
 empty-graph conventions; it does not establish the other chapter endpoints.
 The native BP·NP = AM milestone identifies the bounded-error NP operator with AM for
-arbitrary instance encodings and derives NP advice. Registry admission awaits an independent source check; randomized reduction to 3SAT and the
-nondeterministic circuit endpoint remain open.
+arbitrary instance encodings and derives NP advice.
+[`setOf_bpReducible_ThreeSAT` and `AMk_two_eq_setOf_bpReducible_ThreeSAT`](../CslibFrontier/Computability/Complexity/Classes/ArthurMerlin/RandomizedReduction.lean)
+identify the languages admitting randomized reductions to 3SAT with both BP·NP and AM[2].
+For bit-string languages this correspondence, [`BPOp_NP_subset_NPPoly`](../CslibFrontier/Computability/Complexity/Classes/ArthurMerlin/Operators.lean)
+and [`Rudich.exists_nondetCircuit_of_mem_NPPoly`](../CslibFrontier/Computability/Circuit/Boolean/NaturalProof/Rudich.lean)
+give the forward inclusion in [Chapter 7, Exercise 5](arora-barak-2007-exercises.md) by composition.
+Every such language has polynomial-size nondeterministic circuits.
+The full circuit characterization of NP/poly remains open. Registry admission for BP·NP = AM
+awaits an independent source check.
 Its chapters 8–10 record distinguishes constant-round protocols, counting-oracle interfaces
 and quantitative crypto bounds. The native `dip-eq-np` entry covers deterministic interaction in the oracle-PPT IP model;
 `perfect-soundness-ip-subset-np` covers perfect soundness with any positive completeness.

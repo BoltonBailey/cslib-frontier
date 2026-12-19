@@ -90,20 +90,23 @@ circuit’s Boolean wiring recognizer and addresses in the prime-field represent
   represented output table to `C.output` on the represented input table.
 * `Cslib.Interactive.GKR.layerCost`, `Cslib.Interactive.GKR.minModulus`: soundness error numerator
   and `3 * layerCost C` modulus threshold.
-* `Cslib.Interactive.GKR.verifierWithLineCheck`: executable function-oracle verifier iterating
+* `Cslib.Interactive.GKR.verifierWithLineCheck`: function-oracle specification iterating
   sumcheck and delegated line-reduction checks from the output layer down to the input layer
   (rejecting moduli below `minModulus` by `verifierWithLineCheck_of_lt_minModulus`).
 
 ## Main results
 
-* `Cslib.Interactive.GKR.exists_time_verifierWithLineCheck`,
-  `Cslib.Interactive.GKR.exists_isOraclePPTOn_verifierWithLineCheck`: native multi-tape Turing
-  machine polynomial-time and near-linear input-table runtime bounds for the delegated GKR word
-  verifier.
+* `Cslib.Interactive.GKR.exists_time_verifierWithLineCheck`: for log-space-uniform wiring and
+  an oracle-PPT line checker, a multi-tape machine implements the verifier with the input-table
+  cost described above.
+* `Cslib.Interactive.GKR.exists_isOraclePPTOn_verifierWithLineCheck`: log-space-uniform wiring
+  suffices to construct such a checker and certify the full verifier as oracle-PPT.
 * `Cslib.Interactive.GKR.acceptProb_verifierWithLineCheck_sound`: soundness against all stateful
   randomized word provers `Cslib.Complexity.Prover Unit`.
-* `Cslib.Interactive.GKR.exists_complete_sound_uniformVerifier`: exact `= 1` completeness and
-  soundness for arbitrary `IsLogSpaceUniform` families via delegated line checks.
+* `Cslib.Interactive.GKR.exists_complete_sound_uniformVerifier`: for log-space-uniform families
+  and prime moduli, the verifier accepts correct outputs with certainty for some prover when
+  the modulus meets `minModulus`. On incorrect outputs every prover's acceptance probability
+  is at most `layerCost / modulus + 1 / 100`.
 * `Cslib.Interactive.GKR.exists_time_uniformVerifier_of_paddedWiring`,
   `Cslib.Interactive.GKR.exists_time_uniformVerifier_of_succinct`: `(n + depth + 1) * polylog S`
   and `(inputBits + 1) * polylog S` native verifier-time specializations.
@@ -181,7 +184,9 @@ fair-coin modular sampling approximation error `≤ 1 / p`). -/
 def layerCost (C : LayeredCircuit) : ℕ :=
   1 + C.width C.depth + ((List.range C.depth).map fun i => 5 * C.width i).sum
 
-/-- Minimum field modulus `3 * layerCost C` required for soundness error at most `1 / 3`. -/
+/-- The modulus threshold `3 * layerCost C` bounds the term `layerCost / modulus` by `1 / 3`.
+Delegated line checks contribute up to a further `1 / 100` in
+`acceptProb_verifierWithLineCheck_sound`. -/
 @[expose]
 def minModulus (C : LayeredCircuit) : ℕ :=
   3 * layerCost C
@@ -341,7 +346,7 @@ private lemma evalTableMLEMod_pt {γ : Type} {encIn : γ ↪ List Bool}
 
 end PolyTime
 
-/-! ### Executable polynomial-time word GKR verifier -/
+/-! ### Word GKR verifier and its polynomial-time implementation -/
 
 /-- State tracked across the layer-by-layer GKR descent (`depth` down to `0`). -/
 private structure LayerState where
@@ -418,8 +423,9 @@ private noncomputable def runLayers {I α : Type} (circuit : I → LayeredCircui
   else
     pure rejected
 
-/-- Execute GKR sumcheck and line reductions, using `check` at each layer for the
-wiring-dependent endpoint equation. -/
+/-- The GKR sumcheck and line reductions use `check` for each wiring-dependent endpoint
+equation. For log-space-uniform wiring and an oracle-PPT `check`,
+`exists_time_verifierWithLineCheck` gives a machine implementing this specification. -/
 noncomputable def verifierWithLineCheck {I : Type}
     (circuit : I → LayeredCircuit) (check : LineEquation I → FunctionOracleComp Unit Bool)
     (inst : Instance I) : FunctionOracleComp Unit Bool :=
@@ -3138,11 +3144,11 @@ private theorem support_runWith_layerExecWith_iterate_honest {I : Type}
     exact support_runWith_layerExecWith_honest circuit check inst cw prover hcheck st hlt
       mid.1 (by omega) hmok hmval (honest _ hlt _ hmpt) out hout
 
-/-- Any prover that responds honestly to the GKR output challenge, degree-`≤ 2` sumcheck rounds,
-and degree-`≤ width i` line restrictions achieves acceptance probability `1` against
-`verifierWithLineCheck` with any interactive delegated line checker `check` that accepts every
-correct same-index, same-modulus line equation with probability `1` without disturbing the outer
-prover state. -/
+/-- For a correct claimed output and a prime modulus meeting `minModulus`,
+`verifierWithLineCheck` accepts with probability `1` when the prover responds honestly to the
+output challenge, degree-`≤ 2` sumcheck rounds and degree-`≤ width i` line restrictions.
+The delegated checker must accept every correct same-index, same-modulus line equation with
+certainty and preserve the outer prover state. -/
 theorem acceptProb_verifierWithLineCheck_of_honestProver_withCheck {I : Type}
     (circuit : I → LayeredCircuit)
     (check : LineEquation I → FunctionOracleComp Unit Bool)

@@ -118,9 +118,10 @@ theorem eq_rectangle_of_dependsOn {T : Set (ι → U)} {D : Set ι} (hD : Depend
 coordinates carry at least `K ≥ 1` assignments. Then `T` is a rectangle with both sides of size
 at least `K`, or `T` has fewer than `|U| K ^ 2` elements.
 
-Take a smallest set `D` of ignored coordinates carrying at least `K` assignments, so that
-`|U| ^ |D| ≤ |U| (K - 1)`. Then `T` is the rectangle whose side on `D` is everything; if its
-other side has fewer than `K` elements, `T` has at most `|U| ^ |D| (K - 1)` of them. -/
+Take a smallest set `D` of ignored coordinates carrying at least `K` assignments. The rectangle
+for `T` allows every assignment on `D`. If its other side has fewer than `K` elements, then
+`|T| ≤ |U| ^ |D| (K - 1)`. For empty `D` this already gives `|T| ≤ K - 1`. For nonempty `D`,
+removing one coordinate leaves fewer than `K` assignments, so `|U| ^ |D| ≤ |U| (K - 1)`. -/
 theorem exists_thick_or_ncard_lt [Finite ι] [Finite U] [Nonempty U] {T : Set (ι → U)}
     {R : Set ι} (hR : DependsOn (· ∈ T) R) {K : ℕ} (hK : 1 ≤ K)
     (hle : K ≤ Nat.card U ^ Rᶜ.ncard) :

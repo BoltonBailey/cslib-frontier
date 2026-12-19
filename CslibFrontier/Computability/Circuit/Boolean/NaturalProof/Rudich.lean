@@ -48,11 +48,10 @@ Rudich's demi-bit / no-`NP/poly`-natural-proofs conjecture (`∀ C, IsNatural (N
   Proofs*) uses quasipolynomial advice `NP/qpoly` (`2^(polylog N)`), whereas `RudichConjecture`
   here uses polynomial advice `NP/poly` matching the library's `NPPoly` interface and the super-bit
   GGM barrier `rudichConjecture_of_nondetPRG`.
-* `[Ilango2025]` (ECCC TR25-190) motivates the `RudichConjecture` consequence suite; the source PDF
-  was not verified offline and exact source-to-Lean alignment (including `NP/poly` vs `NP/qpoly`
-  quantifiers) is tracked in issue `#1774`.
+* [Ilango2025] motivates the conditional barriers below. We use the polynomial-advice
+  formulation above and make no claim of an exact correspondence with that report.
 
-Every consequence below explicitly assumes `RudichConjecture` and is NOT unconditional:
+The first group derives `RudichConjecture` from a generator hypothesis. The second assumes it.
 
 1. **Super-bit PRG foundation (`Cslib.Circuits.Boolean.Rudich`, `rudichConjecture_of_nondetPRG`):**
    - `Rudich.IsNondetCircuitTest`, `Rudich.oneSidedAdvantage`, `Rudich.SecureOneSided`, and
@@ -73,11 +72,6 @@ Every consequence below explicitly assumes `RudichConjecture` and is NOT uncondi
      `Cslib.MCSP.SolvesOnAverage` (`ZeroErrorAverageCase.lean`), no zero-error average-case decider
      for `MCSP[s]` with unknown fraction at most `1 / 3` at any super-polynomial threshold
      `s n ≤ 2 ^ n / (5 * n)` has its certified-hard language in `NP/poly`.
-
-Proof-complexity and structural consequences (`coNP ⊄ NP/poly`, `MCSP ∉ coNP/poly`, and worst-case /
-dense average-case `ttCNF` lower bounds for uniform and non-uniform proof systems) are proved in
-`CslibFrontier.Logics.Propositional.ExtendedFrege.TruthTable` and
-`CslibFrontier.Logics.Propositional.ExtendedFrege.RudichConsequences`.
 
 ## Main definitions
 

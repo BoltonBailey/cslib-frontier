@@ -26,16 +26,16 @@ cannot express by pointing at a theorem. A nearby theorem is not counted as full
 
 ## Coverage summary
 
-Snapshot: `979cf21b13` (`origin/main`, 2026-11-29), with rows 3.1, 6.14, 16.24, 16.26 and exercises 3 §7 and 6 §3 since reclassified
-as Covered, and rows 16.21, 16.23, and 16.25 reclassified as Partial (restricted-model coverage). Counts parsed across `results/arora-barak-2007.md` and `results/arora-barak-2007-exercises.md` by `tools/viz/audits.py`:
+Snapshot: `979cf21b13` (`origin/main`, 2026-11-29), with rows 3.1, 6.14, 16.24, 16.26 and exercises 3 §7, 6 §3 and 7 §5 since reclassified
+as Covered, and rows 16.21, 16.23, and 16.25 reclassified as Partial (restricted-model coverage). Counts refreshed on 2026-12-19 across `results/arora-barak-2007.md` and `results/arora-barak-2007-exercises.md` by `tools/viz/audits.py`:
 
 | Kind | Total | Formalizable | Covered | Source-corrected | Partial | Source issue | Not located | Not reusable | Covered (% formalizable) | Not reusable (%) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Definition | 124 | 123 | 99 | 3 | 13 | 0 | 8 | 1 | 82.9% | 0.8% |
 | Theorem | 154 | 154 | 78 | 12 | 43 | 5 | 15 | 0 | 58.4% | 0.0% |
 | Lemma | 97 | 97 | 49 | 3 | 34 | 5 | 6 | 0 | 53.6% | 0.0% |
-| Exercise | 265 | 226 | 121 | 0 | 23 | 41 | 41 | 39 | 53.5% | 14.7% |
-| **All** | **640** | **600** | **347** | **18** | **113** | **51** | **70** | **40** | **60.8%** | **6.2%** |
+| Exercise | 265 | 226 | 123 | 0 | 22 | 41 | 40 | 39 | 54.4% | 14.7% |
+| **All** | **640** | **600** | **349** | **18** | **112** | **51** | **69** | **40** | **61.2%** | **6.2%** |
 
 *(Note: 1 item is classified `Other` / `Unverified` — row 21.2, whose draft statement is literally "To be written.")*
 
@@ -488,7 +488,7 @@ least valid upper bound; all norm comparisons here use the standard operator nor
 machine-checked counterexample clients for the elementary source defects are follow-ups, not
 artifacts produced or tested by this audit.
 
-The native operator milestone `BPOp_NP` in [ArthurMerlin/Operators.lean](../CslibFrontier/Computability/Complexity/Classes/ArthurMerlin/Operators.lean) proves `BP·NP = AM` and derives the NP advice inclusion for arbitrary instance encodings. Definitions 7.19–7.20 (printed 129 / PDF 145, rendered) use two-sided membership preservation with probability at least 2/3 and define BP·NP through randomized reductions to 3SAT. That correspondence is `Cslib.Complexity.setOf_bpReducible_ThreeSAT` in [ArthurMerlin/RandomizedReduction.lean](../CslibFrontier/Computability/Complexity/Classes/ArthurMerlin/RandomizedReduction.lean), with Definition 7.19 as `Cslib.Complexity.BPReducible` (a uniform strict PPT program) in [BPP/RandomizedReduction.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/RandomizedReduction.lean). It discharges Exercise 8 §5 (printed 166 / PDF 182, rendered; AM[2] = BP·NP, `AMk_two_eq_setOf_bpReducible_ThreeSAT`) and Exercise 7 §6's source collapse (`PH_eq_SigmaP_three_of_bpReducible_compl_ThreeSAT`). Exercise 7 §5's nondeterministic-circuit endpoint remains open.
+The native operator milestone `BPOp_NP` in [ArthurMerlin/Operators.lean](../CslibFrontier/Computability/Complexity/Classes/ArthurMerlin/Operators.lean) proves `BP·NP = AM` and derives the NP advice inclusion for arbitrary instance encodings. Definitions 7.19–7.20 (printed 129 / PDF 145, rendered) use two-sided membership preservation with probability at least 2/3 and define BP·NP through randomized reductions to 3SAT. That correspondence is `Cslib.Complexity.setOf_bpReducible_ThreeSAT` in [ArthurMerlin/RandomizedReduction.lean](../CslibFrontier/Computability/Complexity/Classes/ArthurMerlin/RandomizedReduction.lean), with Definition 7.19 as `Cslib.Complexity.BPReducible` (a uniform strict PPT program) in [BPP/RandomizedReduction.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/RandomizedReduction.lean). It discharges Exercise 8 §5 (printed 166 / PDF 182, rendered; AM[2] = BP·NP, `AMk_two_eq_setOf_bpReducible_ThreeSAT`) and Exercise 7 §6's source collapse (`PH_eq_SigmaP_three_of_bpReducible_compl_ThreeSAT`). For bit-string languages, composing `setOf_bpReducible_ThreeSAT` and `BPOp_NP_subset_NPPoly` with [`Rudich.exists_nondetCircuit_of_mem_NPPoly`](../CslibFrontier/Computability/Circuit/Boolean/NaturalProof/Rudich.lean) gives the forward inclusion required by Exercise 7 §5. The converse direction of the NP/poly circuit characterization remains open.
 
 ## Chapter 8: interactive proofs
 
