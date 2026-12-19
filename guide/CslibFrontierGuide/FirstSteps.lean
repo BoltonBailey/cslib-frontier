@@ -88,7 +88,7 @@ kernel-checked proof:
 #check @NP
 ```
 ```leanOutput checkNP
-@NP : {α : Type} → (α ↪ List Bool) → Set (Set α)
+@NP : {α : Type u_1} → (α ↪ List Bool) → Set (Set α)
 ```
 
 ```lean (name := evalEncNat)

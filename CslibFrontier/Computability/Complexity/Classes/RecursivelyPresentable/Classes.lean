@@ -138,7 +138,7 @@ theorem closedUnderFiniteVariation_EXP {α : Type} (enc : α ↪ List Bool) :
 /-- **`PSPACE` on bit words is recursively presentable**, as the lower `≤ₘᵖ`-cone of
 `encQBF '' TQBF`. -/
 theorem recursivelyPresentable_PSPACE : RecursivelyPresentable encBits (PSPACE encBits) :=
-  image_TQBF_pspaceComplete.recursivelyPresentable
+  PolyTimeComplete.recursivelyPresentable image_TQBF_pspaceComplete
     (isDecidable_of_mem_EXP (PSPACE_subset_EXP image_TQBF_mem_PSPACE))
     fun _ h => h.mem_PSPACE image_TQBF_mem_PSPACE
 

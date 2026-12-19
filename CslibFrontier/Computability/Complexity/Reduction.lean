@@ -37,10 +37,16 @@ and `coNPComplete` are the instances for `NP` and `coNP`. When the problems of a
 complements of those of `C`, the complement of a `C`-complete problem is `D`-complete
 (`PolyTimeComplete.compl`).
 
-Hardness quantifies over problems whose instances live in `Type`, with every encoding of instances.
-Instances of complexity-theoretic problems are finite objects encoded as words, so this loses
-nothing: a problem in a higher universe is equivalent, through its encoding, to the problem of
-recognising the encodings of its members.
+`PolyTimeHard` quantifies over source problems in `Type` with any encoding of instances while
+remaining universe-polymorphic in the target carrier `β : Type*`, so `PolyTimeHard.trans` works
+across target universes and both `Type`-pinned and universe-polymorphic classes can target any
+`β : Type*` without unbound universe parameters. Since instances are encoded as bit strings, any
+problem in a higher universe is equivalent, through its encoding, to the problem of recognizing
+the encodings of its members (`HardUnder.reduce_of_enc_eq`, `NPHard.reduce`). The class-specific
+completeness predicates (`NPComplete`, `coNPComplete`, and likewise `PSPACEComplete`,
+`SigmaPComplete`, `PiPComplete`, `PHComplete`) are universe-polymorphic in `β : Type*` and match
+`PolyTimeComplete` definitionally on `β : Type` (`polyTimeComplete_NP_iff`,
+`polyTimeComplete_coNP_iff`).
 
 Mathlib's `ManyOneReducible` (`Mathlib/Computability/Reduce.lean`) is the computable, not the
 polynomial-time, reducibility, and is stated for `Primcodable` types; it is not reused here.
@@ -135,8 +141,9 @@ problem to SAT. These are navigation tables, not an exhaustive list of reduction
 * `Cslib.Complexity.PolyTimeReducible.refl`, `Cslib.Complexity.PolyTimeReducible.trans`:
   polynomial-time reducibility is a preorder.
 * `Cslib.Complexity.PolyTimeReducible.mem_P`: `P` is closed under polynomial-time reductions.
-* `Cslib.Complexity.PolyTimeHard.trans`, `Cslib.Complexity.NPHard.trans`,
-  `Cslib.Complexity.coNPHard.trans`: hardness transfers along polynomial-time reductions.
+* `Cslib.Complexity.PolyTimeHard.trans`, `Cslib.Complexity.NPHard.reduce`,
+  `Cslib.Complexity.NPHard.trans`, `Cslib.Complexity.coNPHard.trans`: cross-universe hardness
+  elimination and transfer along polynomial-time reductions.
 * `Cslib.Complexity.PolyTimeReducible.compl`: a reduction between problems is one between their
   complements.
 * `Cslib.Complexity.PolyTimeHard.compl`, `Cslib.Complexity.PolyTimeComplete.compl`: complements of
@@ -156,7 +163,9 @@ namespace Cslib.Complexity
 
 open Turing.MultiTapeTM
 
-variable {α β : Type*}
+universe u v
+
+variable {α : Type*} {β : Type*}
 
 /-- `A` reduces to `B` in polynomial time: some `f`, computable in polynomial time with respect to
 `encA` and `encB`, satisfies `a ∈ A ↔ f a ∈ B`. This is `ManyOneReducibleBy` for the maps computable
@@ -181,8 +190,8 @@ theorem polyTimeReducible_iff_manyOneReducibleBy {encA : α ↪ List Bool} {encB
 
 /-- `B` is hard for the class `C` under polynomial-time many-one reductions: every problem in `C`,
 with any encoding of its instances, reduces to `B`. This is `HardUnder` for `PolyTimeReducible`. -/
-def PolyTimeHard (C : ∀ {α : Type}, (α ↪ List Bool) → Set (Set α)) (encB : β ↪ List Bool)
-    (B : Set β) : Prop :=
+def PolyTimeHard (C : ∀ {α : Type}, (α ↪ List Bool) → Set (Set α))
+    (encB : β ↪ List Bool) (B : Set β) : Prop :=
   HardUnder (fun enc => PolyTimeReducible enc encB) @C B
 
 /-- `B` is complete for the class `C` under polynomial-time many-one reductions: it is in `C` and
@@ -205,18 +214,20 @@ theorem polyTimeComplete_iff_completeUnder {β : Type}
   Iff.rfl
 
 /-- Every problem in `NP`, with any encoding of its instances, reduces to `B`. -/
-abbrev NPHard (encB : β ↪ List Bool) (B : Set β) : Prop := PolyTimeHard @NP encB B
+abbrev NPHard (encB : β ↪ List Bool) (B : Set β) : Prop :=
+  PolyTimeHard @NP encB B
 
 /-- `B` is in `NP` and every problem in `NP` reduces to it. -/
-abbrev NPComplete {β : Type} (encB : β ↪ List Bool) (B : Set β) : Prop :=
-  PolyTimeComplete @NP encB B
+abbrev NPComplete (encB : β ↪ List Bool) (B : Set β) : Prop :=
+  B ∈ NP encB ∧ NPHard encB B
 
 /-- Every problem in `coNP`, with any encoding of its instances, reduces to `B`. -/
-abbrev coNPHard (encB : β ↪ List Bool) (B : Set β) : Prop := PolyTimeHard @coNP encB B
+abbrev coNPHard (encB : β ↪ List Bool) (B : Set β) : Prop :=
+  PolyTimeHard @coNP encB B
 
 /-- `B` is in `coNP` and every problem in `coNP` reduces to it. -/
-abbrev coNPComplete {β : Type} (encB : β ↪ List Bool) (B : Set β) : Prop :=
-  PolyTimeComplete @coNP encB B
+abbrev coNPComplete (encB : β ↪ List Bool) (B : Set β) : Prop :=
+  B ∈ coNP encB ∧ coNPHard encB B
 
 /-- Hardness for the class `NP` is `NPHard`. -/
 theorem polyTimeHard_NP_iff {encB : β ↪ List Bool} {B : Set β} :
@@ -275,7 +286,7 @@ section Hardness
 
 variable {𝒞 𝒟 : ∀ {α : Type}, (α ↪ List Bool) → Set (Set α)}
 
-/-- Hardness transfers along a polynomial-time reduction. -/
+/-- Hardness transfers along a polynomial-time reduction, across target universes. -/
 theorem PolyTimeHard.trans (hB : PolyTimeHard 𝒞 encB B) (hBC : PolyTimeReducible encB encC B C) :
     PolyTimeHard 𝒞 encC C :=
   HardUnder.trans (fun _ _ h h' => h.trans h') hB hBC
@@ -295,12 +306,52 @@ theorem PolyTimeComplete.compl {β : Type} {encB : β ↪ List Bool} {B : Set β
 
 end Hardness
 
-/-- `NP`-hardness transfers along a polynomial-time reduction. -/
+/-- Pull `NP` membership back across universes along an encoding-preserving map. -/
+theorem mem_NP_of_enc_eq {α : Type u} {β : Type v} {encA : α ↪ List Bool}
+    {encB : β ↪ List Bool} {A : Set α} {B : Set β} (f : α → β)
+    (henc : ∀ a, encB (f a) = encA a) (hAB : ∀ a, a ∈ A ↔ f a ∈ B) (hB : B ∈ NP encB) :
+    A ∈ NP encA := by
+  obtain ⟨p, V, hV, hBV⟩ := mem_NP.mp hB
+  have hf : ComputableInPolyTime f encA encB := .of_eq henc
+  refine mem_NP.mpr ⟨p, fun x => V (f x.1, x.2), by fun_prop, fun a => ?_⟩
+  rw [hAB a, hBV (f a), henc a]
+
+/-- Transfer `HardUnder` across universes when the conclusion follows from a polynomial-time
+re-encoding composed with an `R`-reduction and the class pulls back along encoding-preserving
+maps. -/
+theorem HardUnder.reduce_of_enc_eq {γ : Type v} {Q : Type*} {B : Q}
+    {R : ∀ {δ : Type u}, (δ ↪ List Bool) → Set δ → Q → Prop}
+    {𝒞 : ∀ {δ : Type u}, (δ ↪ List Bool) → Set (Set δ)}
+    {encC : γ ↪ List Bool} {C : Set γ} {P : Prop}
+    (hB : HardUnder @R @𝒞 B)
+    (hcomp : ∀ {δ : Type u} {encD : δ ↪ List Bool} {D : Set δ},
+      PolyTimeReducible encC encD C D → R encD D B → P)
+    (hpull : ∀ {δ : Type u} {encD : δ ↪ List Bool} (f : δ → γ),
+      (∀ d, encC (f d) = encD d) → f ⁻¹' C ∈ 𝒞 encD) : P := by
+  let γ' : Type u := ULift.{u} {w : List Bool // ∃ c : γ, encC c = w}
+  let encC' : γ' ↪ List Bool := ⟨fun y => y.down.val, fun _ _ h => ULift.ext (Subtype.ext h)⟩
+  let to' (c : γ) : γ' := ULift.up ⟨encC c, c, rfl⟩
+  let of' (y : γ') : γ := Classical.choose y.down.property
+  have hof (y : γ') : encC (of' y) = encC' y := Classical.choose_spec y.down.property
+  have hof_to (c : γ) : of' (to' c) = c := encC.injective (hof (to' c))
+  have hred₁ : PolyTimeReducible encC encC' C (of' ⁻¹' C) :=
+    ⟨to', ComputableInPolyTime.of_eq fun _ => rfl, fun c => by simp [hof_to c]⟩
+  exact hcomp hred₁ (hB encC' (of' ⁻¹' C) (hpull of' hof))
+
+/-- Apply `NP`-hardness across universes: any problem in `NP` at any universe reduces in polynomial
+time to an `NP`-hard problem. -/
+theorem NPHard.reduce {α : Type v} {β : Type u} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+    {A : Set α} {B : Set β} (hB : NPHard encB B) (hA : A ∈ NP encA) :
+    PolyTimeReducible encA encB A B :=
+  HardUnder.reduce_of_enc_eq hB (fun h₁ h₂ => h₁.trans h₂)
+    fun f h => mem_NP_of_enc_eq f h (fun _ => Iff.rfl) hA
+
+/-- `NP`-hardness transfers along a polynomial-time reduction, across universes. -/
 theorem NPHard.trans (hA : NPHard encA A) (hAB : PolyTimeReducible encA encB A B) :
     NPHard encB B :=
   PolyTimeHard.trans hA hAB
 
-/-- `coNP`-hardness transfers along a polynomial-time reduction. -/
+/-- `coNP`-hardness transfers along a polynomial-time reduction, across universes. -/
 theorem coNPHard.trans (hA : coNPHard encA A) (hAB : PolyTimeReducible encA encB A B) :
     coNPHard encB B :=
   PolyTimeHard.trans hA hAB
@@ -314,44 +365,43 @@ theorem coNPHard.compl (h : coNPHard encB B) : NPHard encB Bᶜ :=
   PolyTimeHard.compl (fun _ _ hA => by simpa [mem_coNP] using hA) h
 
 /-- The complement of an `NP`-complete problem is `coNP`-complete. -/
-theorem NPComplete.compl {β : Type} {encB : β ↪ List Bool} {B : Set β} (h : NPComplete encB B) :
-    coNPComplete encB Bᶜ :=
-  PolyTimeComplete.compl (fun _ _ => Iff.rfl) h
+theorem NPComplete.compl (h : NPComplete encB B) : coNPComplete encB Bᶜ :=
+  ⟨by simpa [mem_coNP] using h.1, h.2.compl⟩
 
 /-- The complement of a `coNP`-complete problem is `NP`-complete. -/
-theorem coNPComplete.compl {β : Type} {encB : β ↪ List Bool} {B : Set β}
-    (h : coNPComplete encB B) : NPComplete encB Bᶜ :=
-  PolyTimeComplete.compl (fun _ _ => by simp [mem_coNP]) h
+theorem coNPComplete.compl (h : coNPComplete encB B) : NPComplete encB Bᶜ :=
+  ⟨h.1, h.2.compl⟩
 
 /-! ### `P` and `NP`-complete problems -/
 
 /-- **`P ⊆ NP`**: a decider is a verifier ignoring its certificate. -/
-theorem P_subset_NP {α : Type} {enc : α ↪ List Bool} : P enc ⊆ NP enc :=
+theorem P_subset_NP {α : Type*} {enc : α ↪ List Bool} : P enc ⊆ NP enc :=
   fun _ ⟨f, hf, hA⟩ => mem_NP.2
     ⟨0, fun x => f x.1, hf.comp (ComputableInPolyTime.fst enc encBits),
     fun a => (hA a).trans ⟨fun h => ⟨[], by simp, h⟩, fun ⟨_, _, h⟩ => h⟩⟩
 
 /-- **`P ⊆ coNP`**: `P` is closed under complement. -/
-theorem P_subset_coNP {α : Type} {enc : α ↪ List Bool} : P enc ⊆ coNP enc :=
+theorem P_subset_coNP {α : Type*} {enc : α ↪ List Bool} : P enc ⊆ coNP enc :=
   fun _ hA => P_subset_NP (compl_mem_P hA)
 
 /-- **An `NP`-complete problem in `P` gives `P = NP`**, for every encoding of instances: every
 problem in `NP` reduces to it, and `P` is closed under polynomial-time reductions. -/
-theorem NPComplete.P_eq_NP_of_mem_P {β : Type} {encB : β ↪ List Bool} {B : Set β}
-    (hB : NPComplete encB B) (h : B ∈ P encB) {α : Type} (enc : α ↪ List Bool) :
+theorem NPComplete.P_eq_NP_of_mem_P {β : Type u} {encB : β ↪ List Bool} {B : Set β}
+    (hB : NPComplete encB B) (h : B ∈ P encB) {α : Type v} (enc : α ↪ List Bool) :
     P enc = NP enc :=
-  P_subset_NP.antisymm fun A hA => (hB.2 enc A hA).mem_P h
+  P_subset_NP.antisymm fun _ hA => (hB.2.reduce hA).mem_P h
 
 /-- **An `NP`-complete problem is in `P` exactly when `P = NP`**, for every encoding of
 instances. -/
-theorem NPComplete.mem_P_iff {β : Type} {encB : β ↪ List Bool} {B : Set β}
-    (hB : NPComplete encB B) : B ∈ P encB ↔ ∀ {α : Type} (enc : α ↪ List Bool), P enc = NP enc :=
+theorem NPComplete.mem_P_iff {β : Type u} {encB : β ↪ List Bool} {B : Set β}
+    (hB : NPComplete encB B) :
+    B ∈ P encB ↔ ∀ {α : Type u} (enc : α ↪ List Bool), P enc = NP enc :=
   ⟨fun h _ enc => hB.P_eq_NP_of_mem_P h enc, fun h => h encB ▸ hB.1⟩
 
 /-- Two `NP`-complete problems are both in `P` or both outside it. -/
-theorem NPComplete.mem_P_iff_mem_P {β γ : Type} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
-    {B : Set β} {C : Set γ} (hB : NPComplete encB B) (hC : NPComplete encC C) :
-    B ∈ P encB ↔ C ∈ P encC :=
-  hB.mem_P_iff.trans hC.mem_P_iff.symm
+theorem NPComplete.mem_P_iff_mem_P {β : Type u} {γ : Type v} {encB : β ↪ List Bool}
+    {encC : γ ↪ List Bool} {B : Set β} {C : Set γ} (hB : NPComplete encB B)
+    (hC : NPComplete encC C) : B ∈ P encB ↔ C ∈ P encC :=
+  ⟨fun h => hB.P_eq_NP_of_mem_P h encC ▸ hC.1, fun h => hC.P_eq_NP_of_mem_P h encB ▸ hB.1⟩
 
 end Cslib.Complexity

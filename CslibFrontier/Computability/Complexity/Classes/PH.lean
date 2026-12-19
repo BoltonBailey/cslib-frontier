@@ -149,7 +149,7 @@ end Alternation
 
 /-! ### Alternating verifiers -/
 
-variable {α : Type}
+variable {α : Type*}
 
 /-- `V` verifies `A` through alternating quantifiers over certificates whose lengths are the
 polynomials `ps`, evaluated at the length of the encoded instance, starting with `∃` if `q` is

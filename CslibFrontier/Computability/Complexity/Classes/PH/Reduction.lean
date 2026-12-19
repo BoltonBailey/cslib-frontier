@@ -46,7 +46,8 @@ under universal quantification (`Cslib.Complexity.mem_PiP_of_forall_length`).
 * `Cslib.Complexity.SigmaPHard`, `Cslib.Complexity.SigmaPComplete`,
   `Cslib.Complexity.PiPHard`, `Cslib.Complexity.PiPComplete`,
   `Cslib.Complexity.PHHard`, `Cslib.Complexity.PHComplete`: polynomial-time hardness and
-  completeness for `Σₖ`, `Πₖ` and `PH`.
+  completeness for `Σₖ`, `Πₖ` and `PH`, together with cross-universe transitivity
+  (`SigmaPHard.trans`, `PiPHard.trans`, `PHHard.trans`).
 
 ## References
 
@@ -158,8 +159,8 @@ abbrev SigmaPHard {β : Type*} (k : ℕ) (encB : β ↪ List Bool) (B : Set β) 
   PolyTimeHard (fun {α} => SigmaP (α := α) k) encB B
 
 /-- `B` is in `Σₖ` and every problem in `Σₖ` reduces to it in polynomial time. -/
-abbrev SigmaPComplete {β : Type} (k : ℕ) (encB : β ↪ List Bool) (B : Set β) : Prop :=
-  PolyTimeComplete (fun {α} => SigmaP (α := α) k) encB B
+abbrev SigmaPComplete {β : Type*} (k : ℕ) (encB : β ↪ List Bool) (B : Set β) : Prop :=
+  B ∈ SigmaP k encB ∧ SigmaPHard k encB B
 
 /-- Every problem in `Πₖ`, with any encoding of its instances, reduces to `B` in polynomial
 time. -/
@@ -167,8 +168,8 @@ abbrev PiPHard {β : Type*} (k : ℕ) (encB : β ↪ List Bool) (B : Set β) : P
   PolyTimeHard (fun {α} => PiP (α := α) k) encB B
 
 /-- `B` is in `Πₖ` and every problem in `Πₖ` reduces to it in polynomial time. -/
-abbrev PiPComplete {β : Type} (k : ℕ) (encB : β ↪ List Bool) (B : Set β) : Prop :=
-  PolyTimeComplete (fun {α} => PiP (α := α) k) encB B
+abbrev PiPComplete {β : Type*} (k : ℕ) (encB : β ↪ List Bool) (B : Set β) : Prop :=
+  B ∈ PiP k encB ∧ PiPHard k encB B
 
 /-- Every problem in `PH`, with any encoding of its instances, reduces to `B` in polynomial time
 [Arora and Barak, Claim 5.7][AroraBarak07]. -/
@@ -177,8 +178,26 @@ abbrev PHHard {β : Type*} (encB : β ↪ List Bool) (B : Set β) : Prop :=
 
 /-- `B` is in `PH` and every problem in `PH` reduces to it in polynomial time
 [Arora and Barak, Claim 5.7][AroraBarak07]. -/
-abbrev PHComplete {β : Type} (encB : β ↪ List Bool) (B : Set β) : Prop :=
-  PolyTimeComplete @PH encB B
+abbrev PHComplete {β : Type*} (encB : β ↪ List Bool) (B : Set β) : Prop :=
+  B ∈ PH encB ∧ PHHard encB B
+
+/-- `Σₖ`-hardness transfers along a polynomial-time reduction, across universes. -/
+theorem SigmaPHard.trans {β γ : Type*} {k : ℕ} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
+    {B : Set β} {C : Set γ} (hB : SigmaPHard k encB B) (hBC : PolyTimeReducible encB encC B C) :
+    SigmaPHard k encC C :=
+  PolyTimeHard.trans hB hBC
+
+/-- `Πₖ`-hardness transfers along a polynomial-time reduction, across universes. -/
+theorem PiPHard.trans {β γ : Type*} {k : ℕ} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
+    {B : Set β} {C : Set γ} (hB : PiPHard k encB B) (hBC : PolyTimeReducible encB encC B C) :
+    PiPHard k encC C :=
+  PolyTimeHard.trans hB hBC
+
+/-- `PH`-hardness transfers along a polynomial-time reduction, across universes. -/
+theorem PHHard.trans {β γ : Type*} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
+    {B : Set β} {C : Set γ} (hB : PHHard encB B) (hBC : PolyTimeReducible encB encC B C) :
+    PHHard encC C :=
+  PolyTimeHard.trans hB hBC
 
 /-- `Σ₁`-hardness coincides with `NP`-hardness. -/
 @[simp]
@@ -188,8 +207,9 @@ theorem sigmaPHard_one_iff {β : Type*} {encB : β ↪ List Bool} {B : Set β} :
 
 /-- `Σ₁`-completeness coincides with `NP`-completeness. -/
 @[simp]
-theorem sigmaPComplete_one_iff : SigmaPComplete 1 encB B ↔ NPComplete encB B := by
-  simp only [SigmaPComplete, NPComplete, PolyTimeComplete, PolyTimeHard, HardUnder, SigmaP_one]
+theorem sigmaPComplete_one_iff {β : Type*} {encB : β ↪ List Bool} {B : Set β} :
+    SigmaPComplete 1 encB B ↔ NPComplete encB B := by
+  simp only [SigmaPComplete, NPComplete, SigmaPHard, NPHard, PolyTimeHard, HardUnder, SigmaP_one]
 
 /-- `Π₁`-hardness coincides with `coNP`-hardness. -/
 @[simp]
@@ -199,7 +219,8 @@ theorem piPHard_one_iff {β : Type*} {encB : β ↪ List Bool} {B : Set β} :
 
 /-- `Π₁`-completeness coincides with `coNP`-completeness. -/
 @[simp]
-theorem piPComplete_one_iff : PiPComplete 1 encB B ↔ coNPComplete encB B := by
-  simp only [PiPComplete, coNPComplete, PolyTimeComplete, PolyTimeHard, HardUnder, PiP_one_eq_coNP]
+theorem piPComplete_one_iff {β : Type*} {encB : β ↪ List Bool} {B : Set β} :
+    PiPComplete 1 encB B ↔ coNPComplete encB B := by
+  simp only [PiPComplete, coNPComplete, PiPHard, coNPHard, PolyTimeHard, HardUnder, PiP_one_eq_coNP]
 
 end Cslib.Complexity

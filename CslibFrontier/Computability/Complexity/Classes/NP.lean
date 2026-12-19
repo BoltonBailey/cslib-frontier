@@ -78,7 +78,7 @@ namespace Cslib.Complexity
 
 open Turing.MultiTapeTM
 
-variable {α : Type}
+variable {α : Type*}
 
 /-- The problems that are projections of polynomially balanced witness sets in `P`, with respect
 to the encoding `enc` of instances [Papadimitriou, Proposition 9.1][Papadimitriou94]: `A ∈ NP enc`
@@ -180,9 +180,9 @@ theorem coNP_eq_preimage_compl_NP (enc : α ↪ List Bool) : coNP enc = compl �
 
 /-- `NP = coNP`, for problems with every encoding of their instances, exactly when `coNP ⊆ NP`
 for all of them. -/
-theorem NP_eq_coNP_iff_coNP_subset_NP :
-    (∀ {γ : Type} (encC : γ ↪ List Bool), NP encC = coNP encC) ↔
-      ∀ {γ : Type} (encC : γ ↪ List Bool), coNP encC ⊆ NP encC := by
+theorem NP_eq_coNP_iff_coNP_subset_NP.{u} :
+    (∀ {γ : Type u} (encC : γ ↪ List Bool), NP encC = coNP encC) ↔
+      ∀ {γ : Type u} (encC : γ ↪ List Bool), coNP encC ⊆ NP encC := by
   refine ⟨fun h _ encC => (h encC).ge, fun h _ encC => ?_⟩
   refine Set.Subset.antisymm (fun A hA => ?_) (h encC)
   rw [mem_coNP]

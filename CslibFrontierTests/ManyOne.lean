@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.USTCON
+import CslibFrontier.Computability.Complexity.Classes.PH.Reduction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Reduction.ManyOne
 
@@ -49,6 +50,42 @@ example : ManyOneReducibleBy (fun _ => True) {b : Bool | b = false} {b : Bool | 
       ext b; cases b <;> simp
     simpa only [hfalse, htrue] using flip.compl
   exact flip.trans (fun _ _ _ _ => trivial) back
+
+private def liftedBits : ULift.{1} (List Bool) ↪ List Bool :=
+  ⟨ULift.down, fun _ _ h => ULift.ext h⟩
+
+/-- Concrete `Type 1` completeness witness: non-empty words starting with `true` are `P`-complete
+under polynomial-time many-one reductions, exercising universe-polymorphic `CompleteUnder`. -/
+example : CompleteUnder (fun enc => PolyTimeReducible enc liftedBits) (@P.{1}) liftedBits
+    {w | w.down.headD false = true} := by
+  have hhead : ComputableInPolyTime (fun w : List Bool => w.headD false) encBits encBool := by
+    fun_prop
+  refine ⟨⟨fun w => w.down.headD false, hhead.comp (ComputableInPolyTime.of_eq fun _ => rfl),
+    fun _ => Iff.rfl⟩, fun _ enc A ⟨f, hf, hA⟩ => ?_⟩
+  exact ⟨fun a => ULift.up [f a], hf.of_enc_eq fun _ => rfl, fun a => by simpa using hA a⟩
+
+/-- `PolyTimeHard.trans` transfers hardness of a `Type`-pinned class (`L`) across target universes
+(`Type 0 → Type 1`). -/
+example {A : Set (List Bool)} (hA : PolyTimeHard @L encBits A) :
+    PolyTimeHard @L liftedBits (ULift.down ⁻¹' A) :=
+  hA.trans ⟨ULift.up, ComputableInPolyTime.of_eq fun _ => rfl, fun _ => Iff.rfl⟩
+
+/-- `SigmaPHard.trans`, `PiPHard.trans`, and `PHHard.trans` transfer hardness across universes
+(`Type 0 → Type 1`). -/
+example {k : ℕ} {A : Set (List Bool)} :
+    (SigmaPHard k encBits A → SigmaPHard k liftedBits (ULift.down ⁻¹' A)) ∧
+    (PiPHard k encBits A → PiPHard k liftedBits (ULift.down ⁻¹' A)) ∧
+    (PHHard encBits A → PHHard liftedBits (ULift.down ⁻¹' A)) :=
+  let red : PolyTimeReducible encBits liftedBits A (ULift.down ⁻¹' A) :=
+    ⟨ULift.up, ComputableInPolyTime.of_eq fun _ => rfl, fun _ => Iff.rfl⟩
+  ⟨fun h => h.trans red, fun h => h.trans red, fun h => h.trans red⟩
+
+/-- `NPHard.reduce` applies `NP`-hardness to higher-universe `NP` problems, and `NPComplete`
+supports `Type 1` targets directly. -/
+example {B : Set (ULift.{1} (List Bool))} {A : Set (ULift.{1} (List Bool))} :
+    (NPHard liftedBits B → A ∈ NP liftedBits → PolyTimeReducible liftedBits liftedBits A B) ∧
+    (NPComplete liftedBits B → coNPComplete liftedBits Bᶜ) :=
+  ⟨fun hB hA => hB.reduce hA, fun hB => hB.compl⟩
 
 /-! ### Restricted-axiom guards -/
 

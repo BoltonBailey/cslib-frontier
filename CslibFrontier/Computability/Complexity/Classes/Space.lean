@@ -88,7 +88,7 @@ namespace Cslib.Complexity
 
 open Turing Turing.MultiTapeTM
 
-variable {α : Type} {enc : α ↪ List Bool} {A : Set α}
+variable {α : Type*} {enc : α ↪ List Bool} {A : Set α}
 
 /-- The problems decided by one deterministic machine within polynomial space, with respect to
 the encoding `enc`: a Boolean function deciding membership is computable within some time and
@@ -117,7 +117,7 @@ theorem mem_PSPACE_iff : A ∈ PSPACE enc ↔
     fun ⟨_, _, hs, _, hf, hA⟩ => mem_PSPACE_of_computableInTimeAndSpace hs hf hA⟩
 
 /-- A space class of a polynomially bounded bound is within `PSPACE`. -/
-theorem DSPACE_subset_PSPACE {α : Type} {enc : α ↪ List Bool} {s : ℕ → ℕ}
+theorem DSPACE_subset_PSPACE {α : Type*} {enc : α ↪ List Bool} {s : ℕ → ℕ}
     (hs : PolynomiallyBounded s) : DSPACE enc s ⊆ PSPACE enc := by
   rintro A ⟨c₁, c₂, t, hA⟩
   have : PolynomiallyBounded fun n => c₁ * s n + c₂ := by fun_prop
@@ -125,7 +125,7 @@ theorem DSPACE_subset_PSPACE {α : Type} {enc : α ↪ List Bool} {s : ℕ → �
 
 /-- **`PSPACE` is the union of the classes `DSPACE (n ^ k)`**, the definition of `PSPACE` in cslib
 pull request #767. -/
-theorem mem_PSPACE_iff_exists_mem_DSPACE {α : Type} {enc : α ↪ List Bool} {A : Set α} :
+theorem mem_PSPACE_iff_exists_mem_DSPACE {α : Type*} {enc : α ↪ List Bool} {A : Set α} :
     A ∈ PSPACE enc ↔ ∃ k, A ∈ DSPACE enc (· ^ k) := by
   refine ⟨fun h => ?_, fun ⟨k, h⟩ => DSPACE_subset_PSPACE (by fun_prop) h⟩
   obtain ⟨t, s, hs, hA⟩ := mem_PSPACE_iff.mp h
@@ -161,8 +161,8 @@ abbrev PSPACEHard {β : Type*} (encB : β ↪ List Bool) (B : Set β) : Prop :=
   PolyTimeHard @PSPACE encB B
 
 /-- `B` is in `PSPACE` and every problem in `PSPACE` reduces to it. -/
-abbrev PSPACEComplete {β : Type} (encB : β ↪ List Bool) (B : Set β) : Prop :=
-  PolyTimeComplete @PSPACE encB B
+abbrev PSPACEComplete {β : Type*} (encB : β ↪ List Bool) (B : Set β) : Prop :=
+  B ∈ PSPACE encB ∧ PSPACEHard encB B
 
 /-- Hardness for the class `PSPACE` is `PSPACEHard`. -/
 theorem polyTimeHard_PSPACE_iff {β : Type*} {encB : β ↪ List Bool} {B : Set β} :
@@ -172,7 +172,7 @@ theorem polyTimeHard_PSPACE_iff {β : Type*} {encB : β ↪ List Bool} {B : Set 
 theorem polyTimeComplete_PSPACE_iff {β : Type} {encB : β ↪ List Bool} {B : Set β} :
     PolyTimeComplete @PSPACE encB B ↔ PSPACEComplete encB B := Iff.rfl
 
-/-- `PSPACE`-hardness transfers along a polynomial-time reduction. -/
+/-- `PSPACE`-hardness transfers along a polynomial-time reduction, across universes. -/
 theorem PSPACEHard.trans {β γ : Type*} {encB : β ↪ List Bool} {encC : γ ↪ List Bool}
     {B : Set β} {C : Set γ} (hB : PSPACEHard encB B) (hBC : PolyTimeReducible encB encC B C) :
     PSPACEHard encC C :=

@@ -73,7 +73,7 @@ on `Primcodable` types, the instance of this shape for computable maps; it is no
 
 namespace Cslib.Complexity
 
-universe u v w
+universe u₀ u v w
 
 variable {α : Type u} {β : Type v} {A : Set α} {B : Set β}
 
@@ -108,7 +108,7 @@ theorem exists_forall_mem_compl_iff {ι : Type w} {F : Set ι} {P Q : ι → α 
 
 section Hardness
 
-variable {P : Type → Type u} {Q : Type v} {Q' : Type w}
+variable {P : Type u₀ → Type u} {Q : Type v} {Q' : Type w}
 
 /-- `B` is hard for the class `𝒞` under the reducibility `R`: every problem in `𝒞`, with any
 encoding `enc` of its instances, reduces to `B`, in that `R enc A B`.
@@ -117,58 +117,58 @@ The type of instances is a strict-implicit argument, inferred from `enc` when a 
 applied. An ordinary implicit argument would be instantiated as soon as a hardness proof is
 produced, for example by `h.trans r`, so that its type would no longer be a hardness statement
 and `(h.trans r).trans r'` would not elaborate. -/
-def HardUnder (R : ∀ {α : Type}, (α ↪ List Bool) → P α → Q → Prop)
-    (𝒞 : ∀ {α : Type}, (α ↪ List Bool) → Set (P α)) (B : Q) : Prop :=
-  ∀ ⦃α : Type⦄ (enc : α ↪ List Bool) (A : P α), A ∈ 𝒞 enc → R enc A B
+def HardUnder (R : ∀ {α : Type u₀}, (α ↪ List Bool) → P α → Q → Prop)
+    (𝒞 : ∀ {α : Type u₀}, (α ↪ List Bool) → Set (P α)) (B : Q) : Prop :=
+  ∀ ⦃α : Type u₀⦄ (enc : α ↪ List Bool) (A : P α), A ∈ 𝒞 enc → R enc A B
 
 /-- `B` is complete for the class `𝒞` under the reducibility `R`: it is in `𝒞`, with the encoding
 `encB`, and is `𝒞`-hard under `R`. -/
-def CompleteUnder {β : Type} (R : ∀ {α : Type}, (α ↪ List Bool) → P α → P β → Prop)
-    (𝒞 : ∀ {α : Type}, (α ↪ List Bool) → Set (P α)) (encB : β ↪ List Bool) (B : P β) :
+def CompleteUnder {β : Type u₀} (R : ∀ {α : Type u₀}, (α ↪ List Bool) → P α → P β → Prop)
+    (𝒞 : ∀ {α : Type u₀}, (α ↪ List Bool) → Set (P α)) (encB : β ↪ List Bool) (B : P β) :
     Prop :=
   B ∈ 𝒞 encB ∧ HardUnder @R @𝒞 B
 
 /-- A weaker reducibility preserves hardness. -/
-theorem HardUnder.mono {R R' : ∀ {α : Type}, (α ↪ List Bool) → P α → Q → Prop}
-    {𝒞 : ∀ {α : Type}, (α ↪ List Bool) → Set (P α)} {B : Q}
-    (hR : ∀ {α : Type} (enc : α ↪ List Bool) (A : P α), R enc A B → R' enc A B)
+theorem HardUnder.mono {R R' : ∀ {α : Type u₀}, (α ↪ List Bool) → P α → Q → Prop}
+    {𝒞 : ∀ {α : Type u₀}, (α ↪ List Bool) → Set (P α)} {B : Q}
+    (hR : ∀ {α : Type u₀} (enc : α ↪ List Bool) (A : P α), R enc A B → R' enc A B)
     (hB : HardUnder @R @𝒞 B) : HardUnder @R' @𝒞 B :=
   fun _ enc A hA => hR enc A (hB enc A hA)
 
 /-- **Hardness transfers along a reduction** `S B C` that composes with `R`-reductions to `B` into
 `R'`-reductions to `C`. -/
-theorem HardUnder.trans {R : ∀ {α : Type}, (α ↪ List Bool) → P α → Q → Prop}
-    {R' : ∀ {α : Type}, (α ↪ List Bool) → P α → Q' → Prop}
-    {𝒞 : ∀ {α : Type}, (α ↪ List Bool) → Set (P α)}
+theorem HardUnder.trans {R : ∀ {α : Type u₀}, (α ↪ List Bool) → P α → Q → Prop}
+    {R' : ∀ {α : Type u₀}, (α ↪ List Bool) → P α → Q' → Prop}
+    {𝒞 : ∀ {α : Type u₀}, (α ↪ List Bool) → Set (P α)}
     {S : Q → Q' → Prop} {B : Q} {C : Q'}
-    (hRS : ∀ {α : Type} (enc : α ↪ List Bool) (A : P α), R enc A B → S B C → R' enc A C)
+    (hRS : ∀ {α : Type u₀} (enc : α ↪ List Bool) (A : P α), R enc A B → S B C → R' enc A C)
     (hB : HardUnder @R @𝒞 B) (hBC : S B C) : HardUnder @R' @𝒞 C :=
   fun _ enc A hA => hRS enc A (hB enc A hA) hBC
 
 /-- A weaker reducibility preserves completeness. -/
-theorem CompleteUnder.mono {β : Type}
-    {R R' : ∀ {α : Type}, (α ↪ List Bool) → P α → P β → Prop}
-    {𝒞 : ∀ {α : Type}, (α ↪ List Bool) → Set (P α)} {encB : β ↪ List Bool}
-    {B : P β} (hR : ∀ {α : Type} (enc : α ↪ List Bool) (A : P α), R enc A B → R' enc A B)
+theorem CompleteUnder.mono {β : Type u₀}
+    {R R' : ∀ {α : Type u₀}, (α ↪ List Bool) → P α → P β → Prop}
+    {𝒞 : ∀ {α : Type u₀}, (α ↪ List Bool) → Set (P α)} {encB : β ↪ List Bool}
+    {B : P β} (hR : ∀ {α : Type u₀} (enc : α ↪ List Bool) (A : P α), R enc A B → R' enc A B)
     (hB : CompleteUnder @R @𝒞 encB B) : CompleteUnder @R' @𝒞 encB B :=
   ⟨hB.1, HardUnder.mono hR hB.2⟩
 
-variable {R : ∀ {α : Type}, (α ↪ List Bool) → Set α → Set β → Prop}
-  {𝒞 𝒟 : ∀ {α : Type}, (α ↪ List Bool) → Set (Set α)}
+variable {R : ∀ {α : Type u₀}, (α ↪ List Bool) → Set α → Set β → Prop}
+  {𝒞 𝒟 : ∀ {α : Type u₀}, (α ↪ List Bool) → Set (Set α)}
 
 /-- If `R` relates complements and the complement of every problem in `𝒟` is in `𝒞`, the
 complement of a `𝒞`-hard problem is `𝒟`-hard. -/
-theorem HardUnder.compl (hR : ∀ {α : Type} (enc : α ↪ List Bool) (A : Set α), R enc A B →
-    R enc Aᶜ Bᶜ) (h𝒟𝒞 : ∀ {α : Type} (enc : α ↪ List Bool) (A : Set α), A ∈ 𝒟 enc → Aᶜ ∈ 𝒞 enc)
+theorem HardUnder.compl (hR : ∀ {α : Type u₀} (enc : α ↪ List Bool) (A : Set α), R enc A B →
+    R enc Aᶜ Bᶜ) (h𝒟𝒞 : ∀ {α : Type u₀} (enc : α ↪ List Bool) (A : Set α), A ∈ 𝒟 enc → Aᶜ ∈ 𝒞 enc)
     (hB : HardUnder @R @𝒞 B) : HardUnder @R @𝒟 Bᶜ :=
   fun _ enc A hA => compl_compl A ▸ hR enc Aᶜ (hB enc Aᶜ (h𝒟𝒞 enc A hA))
 
 /-- If `R` relates complements and the problems in `𝒟` are exactly the complements of the
 problems in `𝒞`, the complement of a `𝒞`-complete problem is `𝒟`-complete. -/
-theorem CompleteUnder.compl {β : Type}
-    {R : ∀ {α : Type}, (α ↪ List Bool) → Set α → Set β → Prop} {encB : β ↪ List Bool}
-    {B : Set β} (hR : ∀ {α : Type} (enc : α ↪ List Bool) (A : Set α), R enc A B → R enc Aᶜ Bᶜ)
-    (h𝒟𝒞 : ∀ {α : Type} (enc : α ↪ List Bool) (A : Set α), A ∈ 𝒟 enc ↔ Aᶜ ∈ 𝒞 enc)
+theorem CompleteUnder.compl {β : Type u₀}
+    {R : ∀ {α : Type u₀}, (α ↪ List Bool) → Set α → Set β → Prop} {encB : β ↪ List Bool}
+    {B : Set β} (hR : ∀ {α : Type u₀} (enc : α ↪ List Bool) (A : Set α), R enc A B → R enc Aᶜ Bᶜ)
+    (h𝒟𝒞 : ∀ {α : Type u₀} (enc : α ↪ List Bool) (A : Set α), A ∈ 𝒟 enc ↔ Aᶜ ∈ 𝒞 enc)
     (hB : CompleteUnder @R @𝒞 encB B) : CompleteUnder @R @𝒟 encB Bᶜ :=
   ⟨(h𝒟𝒞 encB Bᶜ).2 ((compl_compl B).symm ▸ hB.1),
     HardUnder.compl hR (fun enc A hA => (h𝒟𝒞 enc A).1 hA) hB.2⟩

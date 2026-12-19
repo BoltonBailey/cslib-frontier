@@ -65,7 +65,7 @@ namespace Cslib.Complexity
 
 open Turing.MultiTapeTM
 
-variable {α : Type}
+variable {α : Type*}
 
 /-- Instance–witness pairs whose witnesses are polynomially short in the encoded instance. -/
 def PolyBalanced (enc : α ↪ List Bool) (W : Set (α × List Bool)) : Prop :=
@@ -170,10 +170,8 @@ theorem computableInPolyTime_isPadded :
     ComputableInPolyTime
       (fun x : α × List Bool => decide (x.2.length = p.eval (enc x.1).length + 1 ∧ true ∈ x.2))
       (encProd enc encBits) encBool := by
-  have : ComputableInPolyTime (fun x : α × List Bool => decide (true ∈ x.2))
-      (encProd enc encBits) encBool :=
-    ComputableInPolyTime.decide_mem (ComputableInPolyTime.bitsToList.comp (by fun_prop))
-      (by fun_prop)
+  have : ComputableInPolyTime (fun w : List Bool => decide (true ∈ w)) encBits encBool :=
+    ComputableInPolyTime.decide_mem .bitsToList (by fun_prop)
   simp only [Bool.decide_and]
   fun_prop
 

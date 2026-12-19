@@ -173,11 +173,12 @@ end PromiseNP
 instances, reduces to it: some polynomial-time function maps its members to yes-instances and its
 non-members to no-instances. This is `HardUnder` for `PolyTimeReducible` from `ofSet`. -/
 def NPHard (encB : β ↪ List Bool) (Y : PromiseProblem β) : Prop :=
-  HardUnder (fun enc A Y => PolyTimeReducible enc encB (ofSet A) Y) @NP Y
+  HardUnder (fun enc A Y => PolyTimeReducible enc encB (ofSet A) Y) (@NP.{0}) Y
 
 /-- NP-hardness of a promise problem is hardness for `NP` under `PolyTimeReducible` from `ofSet`. -/
 theorem npHard_iff_hardUnder :
-    NPHard encB Y ↔ HardUnder (fun enc A Y => PolyTimeReducible enc encB (ofSet A) Y) @NP Y :=
+    NPHard encB Y ↔
+      HardUnder (fun enc A Y => PolyTimeReducible enc encB (ofSet A) Y) (@NP.{0}) Y :=
   Iff.rfl
 
 /-- On decision problems, NP-hardness as a promise problem is `Cslib.Complexity.NPHard`. -/
@@ -208,17 +209,20 @@ theorem NPHard.npHard_of_subset (hY : NPHard encB Y) {B : Set β} (hyes : Y.yes 
 /-- If an NP-hard promise problem is solved in polynomial time, then `NP ⊆ P` for every encoding
 of instances. -/
 theorem NPHard.NP_subset_P_of_mem_PromiseP (hY : NPHard encB Y) (h : Y ∈ PromiseP encB)
-    {α : Type} (enc : α ↪ List Bool) : NP enc ⊆ P enc :=
-  fun A hA => ofSet_mem_PromiseP.1 ((hY enc A hA).mem_PromiseP h)
+    {α : Type*} (enc : α ↪ List Bool) : NP enc ⊆ P enc :=
+  fun _ hA => ofSet_mem_PromiseP.1
+    ((HardUnder.reduce_of_enc_eq hY
+      (fun h₁ h₂ => (polyTimeReducible_ofSet_iff.2 h₁).trans h₂)
+      fun f hf => mem_NP_of_enc_eq f hf (fun _ => Iff.rfl) hA).mem_PromiseP h)
 
 /-- **An NP-hard promise problem solved in polynomial time gives `P = NP`**, for every encoding
 of instances. -/
 theorem NPHard.P_eq_NP_of_mem_PromiseP (hY : NPHard encB Y) (h : Y ∈ PromiseP encB)
-    {α : Type} (enc : α ↪ List Bool) : P enc = NP enc :=
+    {α : Type*} (enc : α ↪ List Bool) : P enc = NP enc :=
   P_subset_NP.antisymm (hY.NP_subset_P_of_mem_PromiseP h enc)
 
 /-- If `P ≠ NP` for some encoding, no NP-hard promise problem is solved in polynomial time. -/
-theorem NPHard.notMem_PromiseP (hY : NPHard encB Y) {α : Type} {enc : α ↪ List Bool}
+theorem NPHard.notMem_PromiseP (hY : NPHard encB Y) {α : Type*} {enc : α ↪ List Bool}
     (h : P enc ≠ NP enc) : Y ∉ PromiseP encB :=
   fun hP => h (hY.P_eq_NP_of_mem_PromiseP hP enc)
 

@@ -201,7 +201,7 @@ end PromiseP
 
 section PromiseNP
 
-variable {α : Type} {enc : α ↪ List Bool} {Q : PromiseProblem α}
+variable {α : Type*} {enc : α ↪ List Bool} {Q : PromiseProblem α}
 
 /-- The promise problems with polynomial-time verifiers, with respect to the encoding `enc` of
 instances: the lift of `NP enc` [Goldreich][Goldreich2006]. -/

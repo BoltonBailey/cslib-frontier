@@ -40,7 +40,7 @@ and the choice strings accepted by a fair-coin machine (`Turing.MultiTapePTM.acc
 
 namespace Cslib.Complexity
 
-variable {α : Type}
+variable {α : Type*}
 
 /-- The number of strings `w` of length `n` with `V (a, w) = true`. -/
 def acceptCount (V : α × List Bool → Bool) (a : α) (n : ℕ) : ℕ :=

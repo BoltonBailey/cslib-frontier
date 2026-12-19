@@ -79,7 +79,7 @@ namespace Cslib.Complexity
 
 open Turing.MultiTapeTM
 
-variable {α : Type}
+variable {α : Type*}
 
 /-- `V` gives the answer `b` with bounded error on the instance `a`, using random strings whose
 length is `p` evaluated at the length of the encoded instance: at least two thirds of the random
