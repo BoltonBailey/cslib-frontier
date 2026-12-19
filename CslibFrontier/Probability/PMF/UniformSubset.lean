@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF.Uniform
 public import Mathlib.Algebra.Order.BigOperators.Expect
 import CslibFrontier.Probability.PMF.BindCompare
+import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Conditional Uniform Distributions on Finite Subsets and Rejection Resampling
@@ -21,8 +22,12 @@ This module proves finite-subset uniformity and density-bound lemmas for `PMF.un
 * `Cslib.Probability.PMF.unifOn_rehash_eq`: starting from a uniform draw on `E_prev`, keeping the
   sample when it lies in `E_curr ⊆ E_prev` and rejection-sampling uniformly from `E_curr` on
   `E_prev \ E_curr` yields the exact uniform distribution `PMF.uniformOfFinset E_curr`.
-* `Cslib.Probability.PMF.uniformOfFinset_le_two_mul_uniformOfFintype`: when `|Θ| ≤ 2 * |E|`, the
-  conditional uniform distribution on `E` is pointwise bounded by `2 * PMF.uniformOfFintype Θ`.
+* `Cslib.Probability.PMF.uniformOfFinset_le_mul_uniformOfFintype`: when `|Θ| ≤ c * |E|`, the
+  conditional uniform distribution on `E` is pointwise bounded by `c * PMF.uniformOfFintype Θ`.
+* `Cslib.Probability.PMF.uniformOfFinset_le_two_mul_uniformOfFintype`: the `c = 2` specialization.
+* `Cslib.Probability.PMF.sum_uniformOfFinset_le_mul_uniformOfFintype`: when `|Θ| ≤ c * |E|`, the
+  expectation of a nonnegative function under `PMF.uniformOfFinset E` is at most `c` times its
+  expectation under `PMF.uniformOfFintype Θ`.
 * `Cslib.Probability.PMF.card_le_two_mul_card_of_uniformOfFintype_compl_le_half`: if `{θ | θ ∉ E}`
   has uniform probability mass at most `1 / 2`, then `|Θ| ≤ 2 * |E|` and `E` is nonempty.
 * `Cslib.Probability.PMF.pmf_eq_uniformOfFinset_of_ite_const`: any `PMF Θ` taking a constant value
@@ -60,18 +65,40 @@ theorem unifOn_rehash_eq {Θ : Type*} [DecidableEq Θ] {E_prev E_curr : Finset �
         (ENNReal.natCast_ne_top _), one_mul]
   · simp [PMF.uniformOfFinset_apply, hθ]
 
+/-- Whenever `|Θ| ≤ c * |E|`, the conditional uniform distribution `PMF.uniformOfFinset E`
+is pointwise bounded by `c * PMF.uniformOfFintype Θ`. -/
+theorem uniformOfFinset_le_mul_uniformOfFintype {Θ : Type*} [Fintype Θ] [Nonempty Θ]
+    {E : Finset Θ} (hE : E.Nonempty) {c : ℕ} (hcard : Fintype.card Θ ≤ c * E.card) (θ : Θ) :
+    PMF.uniformOfFinset E hE θ ≤ (c : ℝ≥0∞) * PMF.uniformOfFintype Θ θ := by
+  classical
+  rw [PMF.uniformOfFinset_apply, PMF.uniformOfFintype_apply]
+  split_ifs with hθ
+  · rw [← div_eq_mul_inv,
+      ENNReal.le_div_iff_mul_le (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
+        (Or.inl (ENNReal.natCast_ne_top _)),
+      ENNReal.inv_mul_le_iff (Nat.cast_ne_zero.mpr hE.card_ne_zero) (ENNReal.natCast_ne_top _)]
+    exact_mod_cast hcard.trans_eq (mul_comm _ _)
+  · exact bot_le
+
 /-- Whenever `|Θ| ≤ 2 * |E|`, the conditional uniform distribution `PMF.uniformOfFinset E`
 is pointwise bounded by `2 * PMF.uniformOfFintype Θ`. -/
 theorem uniformOfFinset_le_two_mul_uniformOfFintype {Θ : Type*} [Fintype Θ] [Nonempty Θ]
     {E : Finset Θ} (hE : E.Nonempty) (hcard : Fintype.card Θ ≤ 2 * E.card) (θ : Θ) :
     PMF.uniformOfFinset E hE θ ≤ 2 * PMF.uniformOfFintype Θ θ := by
-  classical
-  rw [PMF.uniformOfFinset_apply, PMF.uniformOfFintype_apply]
-  split_ifs with hθ
-  · rw [← div_eq_mul_inv, ENNReal.le_div_iff_mul_le (by simp) (by simp),
-      ENNReal.inv_mul_le_iff (Nat.cast_ne_zero.mpr hE.card_ne_zero) (ENNReal.natCast_ne_top _)]
-    exact_mod_cast hcard.trans_eq (mul_comm _ _)
-  · exact bot_le
+  simpa only [Nat.cast_ofNat] using uniformOfFinset_le_mul_uniformOfFintype hE hcard θ
+
+/-- Whenever `|Θ| ≤ c * |E|`, the expectation of a nonnegative function under
+`PMF.uniformOfFinset E` is at most `c` times its expectation under `PMF.uniformOfFintype Θ`. -/
+theorem sum_uniformOfFinset_le_mul_uniformOfFintype {Θ : Type*} [Fintype Θ] [Nonempty Θ]
+    {E : Finset Θ} (hE : E.Nonempty) {c : ℕ} (hcard : Fintype.card Θ ≤ c * E.card)
+    (G : Θ → ℝ) (hG : ∀ θ, 0 ≤ G θ) :
+    ∑ θ : Θ, (PMF.uniformOfFinset E hE θ).toReal * G θ ≤
+      (c : ℝ) * ∑ θ : Θ, (PMF.uniformOfFintype Θ θ).toReal * G θ := by
+  rw [Finset.mul_sum]
+  refine Finset.sum_le_sum fun θ _ => ?_
+  rw [← mul_assoc]
+  refine mul_le_mul_of_nonneg_right ?_ (hG θ)
+  ennreal_to_real using uniformOfFinset_le_mul_uniformOfFintype hE hcard θ
 
 /-- If the complement of `E : Finset Θ` has uniform probability mass at most `1 / 2` in a nonempty
 finite space `Θ`, then `|Θ| ≤ 2 * |E|` and `E` is nonempty. -/
