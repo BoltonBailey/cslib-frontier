@@ -3539,6 +3539,7 @@ public import CslibFrontier.Computability.Complexity.GradelKrom
 public import CslibFrontier.Foundations.Combinatorics.Expander.BipartiteRotation
 public import CslibFrontier.Foundations.Analysis.Brouwer.KKMS
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FrameRecursion
+public import CslibFrontier.Crypto.Protocols.Voting.SphinxOnion
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SeedBundleProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeEpochAccessProg
 public import CslibFrontier.Privacy.DifferentialPrivacy.PairwiseClose
@@ -6622,6 +6623,7 @@ public import CslibFrontier.DataStructure.StateTransition.Resource
 public import CslibFrontier.Foundations.NumberTheory.GaussJacobiAndWeil.CharacterSums
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.AffineFiber
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceRegularization
+public import CslibFrontier.Crypto.Protocols.Voting.VerifiableVoting
 public import CslibFrontier.Algorithms.Lean.CDCL.Assign
 public import CslibFrontier.Probability.IID.CrossCollisionCount
 public import CslibFrontier.Probability.PMF.KWiseIndependentCoords
@@ -11042,6 +11044,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Reali
 public import CslibFrontier.DataStructure.SplayTree.Split.Greedy
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.RecursiveCandidates
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BinarySearch
+public import CslibFrontier.Crypto.Protocols.ElGamalMixnet.Cascade
 public import CslibFrontier.Computability.Complexity.FineGrained.WordRAM
 public import CslibFrontier.Logics.Propositional.CNF.Encoding
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.AlgebrizationCollapse
