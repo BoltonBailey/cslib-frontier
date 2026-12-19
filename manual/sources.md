@@ -9545,6 +9545,14 @@ Valery A. Nepomnjascii.
 Bibliographic metadata only (`references.bib`, key `Nepomnjascii1970`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
 Cited in [Nepomnjascii.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/Nepomnjascii.lean) for Nepomnjascii's theorem `TISP(n^k, n^(1 - ε)) ⊆ Σ_c TIME(n) ⊆ ATIME(n)`.
 
+<a id="nguyensetty2026"></a>
+## nguyensetty2026
+
+Wilson Nguyen and Srinath Setty.
+"Neo and SuperNeo: Post-Quantum Folding with Pay-per-Bit Costs over Small Fields."
+Cryptology ePrint Archive, Paper 2026/242 (accepted to CRYPTO 2026; bibliography key `NguyenSetty2026`). https://eprint.iacr.org/2026/242 . The full 60-page author PDF hosted at Microsoft Research (`https://www.microsoft.com/en-us/research/wp-content/uploads/2026/10/Neo-and-SuperNeo.pdf`, SHA-256 `a47a58a164d22515c982bf2da5ffaee87a9cddd0e5dbec9f37f248b1f29bb447`) was inspected firsthand on 2026-12-19 UTC for Sections 2.2–2.3 (pp. 14–16), Section 4 (Definitions 1–12, Lemmas 2–4, Theorems 4–7, pp. 17–22), Section 5 (Definitions 13–15, Lemma 5, Corollary 1, Lemma 6, Theorems 8–11, pp. 22–26), Section 6 (Definitions 16–18, Theorem 12, pp. 27–28), Section 7 (Definitions 19–22, Lemmas 7–8, Theorem 13, pp. 28–33), Section 8 (concrete parameters, p. 34), and Appendix B (Lemmas 9–11 and deferred proofs, pp. 40–56).
+Formalized in [Neo/CCS.lean](../CslibFrontier/Crypto/Protocols/Neo/CCS.lean) (CCS structures, Lemma 3 zero-check equivalence, Lemma 5 constant-term matrix invertibility, Corollary 1, Lemma 6, Theorems 8–11 evaluation homomorphism, Section 2.2 Neo SIMD embedding, and Definitions 20–21 `CCSRel` / `CERel`) and [Neo/PayPerBitAjtai.lean](../CslibFrontier/Crypto/Protocols/Neo/PayPerBitAjtai.lean) (Definition 3 centered norm, signed base-`b` decomposition `split_b`, pay-per-bit Ajtai commitment decomposition, Definition 6 strong sampling sets, Theorem 5 `X^d + 1` expansion bound, Theorem 6 `B`-binding and `(B, C)`-relaxed binding reductions to canonical `ModuleSIS`, and Section 8 concrete parameter bounds).
+
 <a id="nielsenchuang2010"></a>
 ## nielsenchuang2010
 
@@ -11790,6 +11798,14 @@ Srinath Setty.
 *Advances in Cryptology – CRYPTO 2020*, Lecture Notes in Computer Science, 704–737, Springer, 2020 (bibliography key `Setty2020`). https://doi.org/10.1007/978-3-030-56877-1_25 . Bibliographic metadata verified via Crossref (`10.1007/978-3-030-56877-1_25`); the full conference PDF was not inspected locally for internal section or theorem locators.
 Motivated by this paper, [SpartanSumcheck.lean](../CslibFrontier/Crypto/Protocols/SpartanSumcheck.lean) formalizes a standalone committed-witness dense hypercube-indexed `SpartanR1CS` R1CS-to-Sumcheck polynomial IOP step (`OracleSpec.empty`) against a pre-fixed honest commitment `PCS.commit (multilinearExtension Z) rand` (`ValidPoly (multilinearExtension Z)`) under perfect `PolyCommitScheme.EvaluationBinding` and homogeneous `SpartanR1CS.Sat` (`spartanIOP_complete`, `spartanIOP_sound_le`), [Spartan/Spark.lean](../CslibFrontier/Crypto/Protocols/Spartan/Spark.lean) formalizes the original algebraic sparse-matrix `Spark` encoding, offline read-only memory checking (`honestMemTrace_valid`, `memTrace_val_eq_of_valid`), fingerprinted grand-product soundness (`toOuterMeasure_tripleGrandProd_eq_le`, `toOuterMeasure_memCheck_le`), sparse-to-dense evaluation (`SparseMatrix.evalMLE_eq_sum`), and the 3-stage public-coin `sparkIOP` (`sparkIOP_complete`, `sparkIOP_rbrSound`, `sparkIOP_sound_le`), and [Spartan/AffineIOP.lean](../CslibFrontier/Crypto/Protocols/Spartan/AffineIOP.lean) composes the affine public-input R1CS-to-Sumcheck reduction (`affineAssign`, `eval_multilinearExtension_affineAssign`) with three `sparkIOP` instances and a single-query multilinear witness oracle (`mleOracleInterface`) to obtain straight-line round-by-round knowledge soundness (`spartanSparkIOP_complete`, `spartanSparkIOP_rbrKnowledgeSound`, `spartanSparkIOP_knowledgeSound_le`, `spartanSparkIOP_sound_le`).
 Cryptographic PCS compilation of the witness oracle and Spark tables, layered grand-product sumcheck, zero-knowledge blinding, Fiat–Shamir ROM compilation, and concrete runtime complexity bounds remain open (tracked in [#13571](https://github.com/cslib-community/cslib-frontier/issues/13571) and [#5293](https://github.com/cslib-community/cslib-frontier/issues/5293)); none of these modules is a primary-source checked `register_result` claim.
+
+<a id="settythalerwahby2023ccs"></a>
+## settythalerwahby2023ccs
+
+Srinath Setty, Justin Thaler, and Riad Wahby.
+"Customizable Constraint Systems for Succinct Arguments."
+Cryptology ePrint Archive, Paper 2023/552, 2023 (bibliography key `SettyThalerWahby2023CCS`). https://eprint.iacr.org/2023/552 . Bibliographic metadata only (`references.bib`); the full ePrint PDF was not inspected locally in this pass, so internal section and theorem locators are not attributed here.
+Cited in [Neo/CCS.lean](../CslibFrontier/Crypto/Protocols/Neo/CCS.lean) for introducing Customizable Constraint Systems (CCS).
 
 <a id="settythalerzhu2025"></a>
 ## settythalerzhu2025

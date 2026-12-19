@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.SIS.Basic
 public import CslibFrontier.Foundations.Data.BitString.List
@@ -16,7 +17,6 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.CloseTo
@@ -384,18 +384,20 @@ def SISParams.AjtaiFinder.IsPPT {P : SISParams} (F : P.AjtaiFinder) : Prop :=
     (fun p => (SIS.encodeVec p.1, SIS.encodeVec p.2)) <$> F x.secParam x.matrix
 
 /-- Decode two framed sign-magnitude integer lists, subtract them coordinatewise, and re-encode. -/
-private def subEncodedVecs (p : List Bool × List Bool) : List Bool :=
+def subEncodedVecs (p : List Bool × List Bool) : List Bool :=
   encList encIntBin
     (((Decoder.list Decoder.intBin).decode p.1).zip
       ((Decoder.list Decoder.intBin).decode p.2) |>.map fun q => q.1 - q.2)
 
-private theorem subEncodedVecs_encodeVec {m : ℕ} (u v : Fin m → ℤ) :
+/-- `subEncodedVecs` computes `SIS.encodeVec (u - v)` from `(SIS.encodeVec u, SIS.encodeVec v)`. -/
+theorem subEncodedVecs_encodeVec {m : ℕ} (u v : Fin m → ℤ) :
     subEncodedVecs (SIS.encodeVec u, SIS.encodeVec v) = SIS.encodeVec (u - v) := by
   simp only [subEncodedVecs, SIS.encodeVec, Decoder.decode_enc]
   refine congrArg (encList encIntBin) (List.ext_getElem (by simp) fun i h₁ _ => ?_)
   simp
 
-private theorem computableInPolyTime_subEncodedVecs :
+/-- `subEncodedVecs` is computable in deterministic polynomial time. -/
+theorem computableInPolyTime_subEncodedVecs :
     ComputableInPolyTime subEncodedVecs (encProd encBits encBits) encBits := by
   have _ := (Decoder.list Decoder.intBin).computableInPolyTime
   have hlist : ComputableInPolyTime

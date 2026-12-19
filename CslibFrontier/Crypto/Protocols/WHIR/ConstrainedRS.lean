@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.FRI.Folding
 public import CslibFrontier.Crypto.Protocols.ZK.Folding
+public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity.BundleIOPPSoundness
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
@@ -21,7 +22,8 @@ import Mathlib.Tactic.Ring
 # Constrained Reed–Solomon Codes and Affine Sumcheck Folding for WHIR
 
 This module formalizes Constrained Reed–Solomon (`CRS`) codes, hypercube weight functionals,
-evaluation-as-weight embeddings (`powWeight`, `eqWeight`), affine 2-to-1 polynomial/word folding,
+evaluation-as-weight embeddings (`powWeight` and canonical `Cslib.BitString.indicatorWeight`),
+affine 2-to-1 polynomial/word folding,
 degree-2 sumcheck round polynomials, multi-constraint batching, and a companion two-to-one affine
 CRS batch-folding `Cslib.Crypto.Protocols.ZK.FoldingScheme` at fixed weight `w`
 ([ArnonChiesaFenziYogev2025], locator not verified).
@@ -33,7 +35,8 @@ CRS batch-folding `Cslib.Crypto.Protocols.ZK.FoldingScheme` at fixed weight `w`
   (`Cslib.Code.le_hammingNorm_of_mem_reedSolomon`).
 * **Boolean hypercube indexing:** `hypercubeWeightSum` indexes polynomial coefficients directly via
   the canonical little-endian equivalence `Cslib.BitString.equivFin`.
-* **Multilinear extensions:** `hypercubeWeightSum m (eqWeight m r) f` coincides identically with
+* **Multilinear extensions:** `hypercubeWeightSum m (Cslib.BitString.indicatorWeight r) f`
+  coincides identically with
   `Cslib.Code.Capacity.mleEval m f r` from
   `CslibFrontier.Foundations.Data.Code.ProximityGap.Capacity.BundleIOPPSoundness`, while
   `hypercubeWeightSum m (powWeight m x) f` coincides with univariate evaluation `f.eval x` for all
@@ -52,8 +55,8 @@ CRS batch-folding `Cslib.Crypto.Protocols.ZK.FoldingScheme` at fixed weight `w`
 
 * `Cslib.Crypto.Protocols.WHIR.hypercubeWeightSum`,
   `Cslib.Crypto.Protocols.WHIR.hypercubeWeightLinear`: weighted hypercube sum functional on `F[X]`.
-* `Cslib.Crypto.Protocols.WHIR.eqWeight`, `Cslib.Crypto.Protocols.WHIR.powWeight`: multilinear
-  equality and univariate power-evaluation weights.
+* `Cslib.Crypto.Protocols.WHIR.powWeight`: univariate power-evaluation weight (multilinear equality
+  weight reuses `Cslib.BitString.indicatorWeight`).
 * `Cslib.Crypto.Protocols.WHIR.weightEven`, `Cslib.Crypto.Protocols.WHIR.weightOdd`,
   `Cslib.Crypto.Protocols.WHIR.foldWeight`: even/odd splitting and affine folding of weight tables.
 * `Cslib.Crypto.Protocols.WHIR.affineFoldPoly`, `Cslib.Crypto.Protocols.WHIR.affineFoldFiber`,
@@ -244,10 +247,6 @@ section RingWeights
 
 variable {F : Type*} [CommRing F]
 
-/-- Multilinear equality weight `eq(b, r) = ∏ j, if b j then r j else 1 - r j`. -/
-def eqWeight (m : ℕ) (r : Fin m → F) (b : Fin m → Bool) : F :=
-  ∏ j : Fin m, if b j then r j else 1 - r j
-
 /-- Affine folding of an `(m + 1)`-variable weight table at challenge `z : F`:
 `foldWeight w z b' = (1 - z) * w(false :: b') + z * w(true :: b')`. -/
 def foldWeight {m : ℕ} (w : (Fin (m + 1) → Bool) → F) (z : F) (b' : Fin m → Bool) : F :=
@@ -323,11 +322,12 @@ section ConstrainedRSDefs
 
 variable {F : Type*} [Field F]
 
-/-- **Exact bridge to `BundleIOPPSoundness.lean`:** `hypercubeWeightSum m (eqWeight m r) f`
-coincides identically with `Cslib.Code.Capacity.mleEval m f r`. -/
+/-- **Exact bridge to `BundleIOPPSoundness.lean`:**
+`hypercubeWeightSum m (BitString.indicatorWeight r) f` coincides identically with
+`Cslib.Code.Capacity.mleEval m f r`. -/
 theorem hypercubeWeightSum_eqWeight (m : ℕ) (r : Fin m → F) (f : F[X]) :
-    hypercubeWeightSum m (eqWeight m r) f = mleEval m f r := by
-  unfold hypercubeWeightSum eqWeight mleEval
+    hypercubeWeightSum m (BitString.indicatorWeight r) f = mleEval m f r := by
+  unfold hypercubeWeightSum BitString.indicatorWeight mleEval
   refine Finset.sum_congr rfl fun b _ => ?_
   rw [BitString.val_equivFin_eq_sum, mul_comm]
   congr 2
@@ -452,11 +452,12 @@ theorem mem_constrainedRS_powWeight_iff {ι : Type*} (α : ι → F) (m : ℕ) (
   · rintro ⟨f, hf, hev, hx⟩
     exact ⟨f, hf, hev, (hypercubeWeightSum_powWeight m x hf).trans hx⟩
 
-/-- **Multilinear evaluation constraint characterization:** `constrainedRS α m (eqWeight m r) σ`
-enforces `Cslib.Code.Capacity.mleEval m f r = σ`. -/
+/-- **Multilinear evaluation constraint characterization:**
+`constrainedRS α m (BitString.indicatorWeight r) σ` enforces
+`Cslib.Code.Capacity.mleEval m f r = σ`. -/
 theorem mem_constrainedRS_eqWeight_iff {ι : Type*} (α : ι → F) (m : ℕ) (r : Fin m → F) (σ : F)
     (u : ι → F) :
-    u ∈ constrainedRS α m (eqWeight m r) σ ↔
+    u ∈ constrainedRS α m (BitString.indicatorWeight r) σ ↔
       ∃ f : F[X], f.degree < (2 ^ m : ℕ) ∧ (∀ i, f.eval (α i) = u i) ∧ mleEval m f r = σ := by
   simp only [constrainedRS, Set.mem_ofPred_eq, hypercubeWeightSum_eqWeight]
 
@@ -710,7 +711,8 @@ private example :
       let α8 : Fin 8 → ZMod 17 := cosetPoint (1 : ZMod 17) (2 : ZMod 17) 8
       let u : Fin 8 → ZMod 17 := fun i => f.eval (α8 i)
       hypercubeWeightSum 2 (powWeight 2 (5 : ZMod 17)) f = f.eval 5 ∧
-      hypercubeWeightSum 2 (eqWeight 2 ![3, 7]) f = Cslib.Code.Capacity.mleEval 2 f ![3, 7] ∧
+      hypercubeWeightSum 2 (BitString.indicatorWeight ![3, 7]) f =
+        Cslib.Code.Capacity.mleEval 2 f ![3, 7] ∧
       u ∈ constrainedRS α8 2 (powWeight 2 5) (f.eval 5) ∧
       u ∈ Cslib.Code.reedSolomon α8 4 ∧
       u ∉ constrainedRS α8 2 (powWeight 2 5) (f.eval 5 + 1) := by

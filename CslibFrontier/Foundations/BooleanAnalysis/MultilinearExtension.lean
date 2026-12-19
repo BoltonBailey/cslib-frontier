@@ -24,11 +24,15 @@ Its total degree is at most the dimension.
 
 * `Cslib.BitString.indicatorPoly`: the multilinear polynomial that is `1` at a point of the cube
   and `0` at every other point.
+* `Cslib.BitString.indicatorWeight`: the computable indicator weight
+  `∏ i, if a i then z i else 1 - z i`.
 * `Cslib.BitString.multilinearExtension`: the multilinear extension of a function on the cube.
 * `Cslib.BitString.eqPoly`: the multilinear equality indicator polynomial on `Fin s`.
 
 ## Main results
 
+* `Cslib.BitString.indicatorWeight_eq_eval_indicatorPoly`: `indicatorWeight` agrees with
+  evaluating `indicatorPoly`.
 * `Cslib.BitString.eval_multilinearExtension`: the extension agrees with the function on the cube.
 * `Cslib.BitString.eval_multilinearExtension_eq_sum`: the extension at any point, in the indicator
   basis.
@@ -81,6 +85,17 @@ noncomputable def multilinearExtension [Fintype ι] [DecidableEq ι] (g : (ι �
 theorem eval_indicatorPoly_apply [Fintype ι] (a : ι → Bool) (z : ι → R) :
     eval z (indicatorPoly a : MvPolynomial ι R) = ∏ i, if a i then z i else 1 - z i := by
   simp [indicatorPoly, map_prod, apply_ite]
+
+/-- The computable indicator weight `∏ i, if a i then z i else 1 - z i` of a point `a` of the cube
+evaluated at `z`. -/
+def indicatorWeight [Fintype ι] (z : ι → R) (a : ι → Bool) : R :=
+  ∏ i, if a i then z i else 1 - z i
+
+/-- `indicatorWeight z a` equals `MvPolynomial.eval z (indicatorPoly a)`. -/
+@[simp, scoped grind =]
+theorem indicatorWeight_eq_eval_indicatorPoly [Fintype ι] (z : ι → R) (a : ι → Bool) :
+    indicatorWeight z a = eval z (indicatorPoly a : MvPolynomial ι R) :=
+  (eval_indicatorPoly_apply a z).symm
 
 /-- On the cube, the indicator polynomial of `a` is `1` at `a` and `0` elsewhere. -/
 theorem eval_indicatorPoly [Fintype ι] (a x : ι → Bool) :

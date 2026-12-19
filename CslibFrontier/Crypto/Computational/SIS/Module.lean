@@ -453,6 +453,14 @@ theorem encInput_apply (x : M.Input) :
     M.encInput x = delimit (encUnary x.secParam) ++ ModuleSIS.encodeMatrix x.matrix := by
   simp [encInput, Input.words, encProd, encBits_apply]
 
+variable {M} in
+/-- The security parameter of a Module-SIS input is computable in polynomial time from its
+encoding. -/
+theorem computableInPolyTime_secParam :
+    ComputableInPolyTime (fun x : M.Input => x.secParam) M.encInput encUnary :=
+  (ComputableInPolyTime.fst encUnary encBits).comp
+    (ComputableInPolyTime.of_eq (f := Input.words) fun _ => rfl)
+
 /-- A Module-SIS solver for the family `M`: given the security parameter `κ` and a module matrix
 of the shape, degree and modulus of `M` at `κ`, it returns an integer polynomial vector.
 `Solver.IsPPT` states its efficiency on encodings. -/
