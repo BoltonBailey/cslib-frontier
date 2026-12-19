@@ -9392,6 +9392,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Bo
 public import CslibFrontier.GameTheory.Bimatrix.Existence
 public import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Security
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Hierarchical.Efficiency
+public import CslibFrontier.Computability.Pebbling.BlackWhitePyramid.Measure
 public import CslibFrontier.Computability.DecisionTree.PartitionSearch
 public import CslibFrontier.Algorithms.WordRAM.LRAT.Program
 public import CslibFrontier.Crypto.Computational.Commitment
@@ -10470,6 +10471,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.AnonymousCreditTok
 public import CslibFrontier.Computability.Geometry.Orthogonal.Subdivision
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompressorMatrixPowers
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.InsGuards
+public import CslibFrontier.Computability.Pebbling.BlackWhitePyramid.LowerBound
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.ImpossibilityBase
 public import CslibFrontier.Foundations.Data.Nat.TwoAdicInterval
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.UnrestrictedSubquad.DomDfsStep
@@ -14889,6 +14891,7 @@ public import CslibFrontier.Foundations.Data.Code.MRRW2.Hahn
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainDDHOT.LabelLength
 public import CslibFrontier.Foundations.Analysis.Normed.Module.Normalize
 public import CslibFrontier.Foundations.Combinatorics.Expander.Family
+public import CslibFrontier.Computability.Pebbling.BlackWhitePyramid.Reduction
 public import CslibFrontier.Crypto.Protocols.TwistShout.Soundness
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoffEncoding
 public import CslibFrontier.Computability.WordRAM.FourRussians.Witnesses
@@ -19019,6 +19022,7 @@ public import CslibFrontier.Computability.RelationAlgebra.Tiling.WinningOfTiling
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Trees.TowerTree
 public import CslibFrontier.Computability.Kolmogorov.MINKT
 public import CslibFrontier.Foundations.LinearAlgebra.FinSpan
+public import CslibFrontier.Computability.Pebbling.BlackWhitePyramid.SlidingInvariant
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 public import CslibFrontier.Computability.Circuit.Boolean.WireExprSupport
 public import CslibFrontier.Algorithms.Lean.EdgeCSP.Solver.Optimize
