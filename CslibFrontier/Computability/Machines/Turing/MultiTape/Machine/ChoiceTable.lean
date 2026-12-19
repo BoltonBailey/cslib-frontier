@@ -46,6 +46,9 @@ the remaining coins, which allows padding.
 * `Turing.MultiTapeNTM.exists_runClosedCoins_choiceTable`: a computation path of `t` steps ending
   halted with output `[true]` is encoded by at most `Nat.card (Action k Bool State) * t` coins,
   followed by arbitrary padding.
+* `Turing.MultiTapeNTM.runsInTime_choiceTable`, `Turing.MultiTapeNTM.runsInSpace_choiceTable`:
+  halting time `Nat.card (Action k Bool State) * T + 1` and exact work-space preservation for
+  `choiceTable`.
 -/
 
 @[expose] public section
@@ -382,5 +385,107 @@ theorem exists_runClosedCoins_choiceTable (p : ntm.ComputationPath input) (hhalt
     ← MultiTapePTM.initCfg_toNTM, initCfg_choiceTable, ← p.head_eq,
     MultiTapePTM.stepCoins_append, hcoins, hsim, stepCoins_haltCfg]
   simp [haltCfg, hout]
+
+private theorem choiceTable_runPath_invariant (p : ntm.choiceTable.toNTM.RunPath input)
+    (hhead : p.head = ntm.choiceTable.toNTM.initCfg input) :
+    ∃ q : ntm.ComputationPath input,
+      (∀ i, RunPath.visitedByTapeHead p i ⊆ RunPath.visitedByTapeHead q.toRunPath i) ∧
+      (p.last.state = none ∨
+        ∃ (state : State) (j : Fin (Nat.card (Turing.Action k Bool State) + 1)),
+          q.last.state = some state ∧ p.last = scanCfg q.last state j ∧
+          p.length ≤ Nat.card (Turing.Action k Bool State) * q.time + j.val) := by
+  induction p using RelSeries.inductionOn' with
+  | singleton x =>
+    subst hhead
+    exact ⟨⟨RelSeries.singleton _ (ntm.initCfg input), rfl⟩, fun i z hz => by
+      simpa [RunPath.mem_visitedByTapeHead, RelSeries.mem_def, RelSeries.singleton,
+        MultiTapeNTM.initCfg, Cfg.init] using hz, Or.inr ⟨ntm.q₀, 0, rfl, rfl, by simp⟩⟩
+  | snoc p d hd ih =>
+    obtain ⟨q, hvis, hlast⟩ := ih (by simpa using hhead)
+    have hsame (hc : d.workTapePos = p.last.workTapePos) (i : Fin k) :
+        RunPath.visitedByTapeHead (p.snoc d hd) i ⊆ RunPath.visitedByTapeHead q.toRunPath i := by
+      rw [RunPath.visitedByTapeHead_snoc, hc]
+      exact Finset.insert_subset
+        (hvis i ((RunPath.mem_visitedByTapeHead p).mpr ⟨p.last, p.last_mem, rfl⟩)) (hvis i)
+    obtain ⟨bit, rfl⟩ := (ntm.choiceTable.step_toNTM_iff).mp hd
+    simp only [RelSeries.last_snoc, RelSeries.snoc_length]
+    rcases hlast with hhalt | ⟨state, j, hstate, hscan, hlen⟩
+    · exact ⟨q, hsame (by rw [MultiTapeTM.step_of_halt hhalt]),
+        Or.inl (by simpa [MultiTapeTM.step_of_halt hhalt] using hhalt)⟩
+    · have hscan_wp : q.last.workTapePos = p.last.workTapePos := congrArg Cfg.workTapePos hscan.symm
+      rcases hj : (ntm.actions state q.last.inputSymbol q.last.workTapeSymbols)[j.val]? with
+        _ | action
+      · exact ⟨q, hsame ((congrArg Cfg.workTapePos ((congrArg _ hscan).trans
+          (step_scanCfg_reject hj bit))).trans hscan_wp),
+          Or.inl (by simp [hscan, step_scanCfg_reject hj])⟩
+      · have hlen_j := (List.getElem?_eq_some_iff.mp hj).1
+        have hlen_card := ntm.length_actions_le state q.last.inputSymbol q.last.workTapeSymbols
+        have hstep : ntm.Step q.last (action.apply q.last) := by
+          simp only [Step, hstate]
+          exact ⟨action, (ntm.mem_actions).mp (List.mem_of_getElem? hj), rfl⟩
+        let q' : ntm.ComputationPath input :=
+          ⟨q.toRunPath.snoc (action.apply q.last) hstep, by simpa using q.head_eq⟩
+        by_cases htake :
+            bit = true ∨
+              j.val + 1 = (ntm.actions state q.last.inputSymbol q.last.workTapeSymbols).length
+        · have heq :
+              (ntm.choiceTable.withCoin bit).toTM.step p.last = simCfg (action.apply q.last) := by
+            rw [hscan, step_scanCfg_take hj htake]
+          have hvis' (i : Fin k) :
+              RunPath.visitedByTapeHead (p.snoc _ hd) i ⊆
+                RunPath.visitedByTapeHead q'.toRunPath i := by
+            rw [RunPath.visitedByTapeHead_snoc, heq,
+              show (simCfg (action.apply q.last)).workTapePos i =
+                (action.apply q.last).workTapePos i by
+                cases h : action.state <;> simp [simCfg, h, scanCfg, haltCfg]]
+            simpa [q', RunPath.visitedByTapeHead_snoc] using Finset.insert_subset_insert _ (hvis i)
+          cases hs : action.state with
+          | none => exact ⟨q', hvis', Or.inl (by simp [heq, simCfg, hs, haltCfg])⟩
+          | some next =>
+            refine ⟨q', hvis', Or.inr ⟨next, 0, by simp [q', hs],
+              by simpa [q', simCfg, hs] using heq, ?_⟩⟩
+            have hq't : q'.time = q.time + 1 := RelSeries.snoc_length q.toRunPath _ hstep
+            rw [hq't, Nat.mul_succ, Fin.val_zero, Nat.add_zero]
+            omega
+        · obtain ⟨rfl, hne⟩ : bit = false ∧
+              j.val + 1 ≠ (ntm.actions state q.last.inputSymbol q.last.workTapeSymbols).length := by
+            simpa [not_or] using htake
+          exact ⟨q, hsame ((congrArg Cfg.workTapePos ((congrArg _ hscan).trans
+            (step_scanCfg_skip hj hne))).trans hscan_wp),
+            Or.inr ⟨state, _, hstate, by simpa [hscan] using step_scanCfg_skip hj hne,
+              by dsimp only; omega⟩⟩
+
+/-- **Choice-table halting time**: if `ntm` halts on `input` within `T` steps, then
+`ntm.choiceTable` halts on every coin branch within `Nat.card (Action k Bool State) * T + 1`
+steps. -/
+theorem runsInTime_choiceTable (ntm : MultiTapeNTM k Bool State) {T : ℕ}
+    (ht : ntm.RunsInTime input T) :
+    ntm.choiceTable.toNTM.RunsInTime input (Nat.card (Turing.Action k Bool State) * T + 1) := by
+  intro p htime
+  rcases choiceTable_runPath_invariant p.toRunPath p.head_eq with
+    ⟨q, -, hhalt | ⟨state, j, hstate, -, hlen⟩⟩
+  · exact hhalt
+  · exfalso
+    have hlt : q.time < T := by
+      by_contra hge
+      have h := ht q (Nat.le_of_not_lt hge)
+      simp [Cfg.Halted, hstate] at h
+    have hmul : Nat.card (Turing.Action k Bool State) * q.time +
+        Nat.card (Turing.Action k Bool State) ≤ Nat.card (Turing.Action k Bool State) * T := by
+      rw [← Nat.mul_succ]
+      exact Nat.mul_le_mul_left _ hlt
+    have hj := j.isLt
+    change Nat.card (Turing.Action k Bool State) * T + 1 ≤ p.toRunPath.length at htime
+    omega
+
+/-- **Choice-table work space**: `ntm.choiceTable` preserves work-tape space bounds identically. -/
+theorem runsInSpace_choiceTable (ntm : MultiTapeNTM k Bool State) {S : ℕ}
+    (hs : ntm.RunsInSpace input S) :
+    ntm.choiceTable.toNTM.RunsInSpace input S := fun p => by
+  obtain ⟨q, hvis, -⟩ := choiceTable_runPath_invariant p.toRunPath p.head_eq
+  calc p.space = ∑ i, (RunPath.visitedByTapeHead p.toRunPath i).card := rfl
+    _ ≤ ∑ i, (RunPath.visitedByTapeHead q.toRunPath i).card :=
+      Finset.sum_le_sum fun i _ => Finset.card_le_card (hvis i)
+    _ ≤ S := hs q
 
 end Turing.MultiTapeNTM
