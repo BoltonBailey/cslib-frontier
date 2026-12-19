@@ -199,11 +199,13 @@ register_result "chou-orlandi-ot-rom-sender-privacy-from-cdh" where
   original := true
   sources := []
   theorems := [
-    isOraclePPTOn_coSim,
-    isPPTOn_coToSqDH,
     advantage_coSenderReal_coSenderIdeal_le,
     CDH.coSenderPrivacy,
     DDH.coSenderPrivacy
+  ]
+  corollaries := [
+    isOraclePPTOn_coSim,
+    isPPTOn_coToSqDH
   ]
   scope := "Library-original standalone word-level ROM sender-privacy formalization (inspired \
     by Chou–Orlandi 2015, without cited-paper locator claims): proves single-instance static \
