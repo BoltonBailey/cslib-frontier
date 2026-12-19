@@ -179,30 +179,26 @@ private theorem step_delCommit (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin
     (hy : y ∈ OracleComp.support
       (((roCommitSim sb ob κ C).handle (.inr (.inl (.deliverCommit c)))).run s)) :
     SimStepCase sb ob κ C (.inr (.inl (.deliverCommit c))) s y.1 y.2 := by
-  dsimp only [roCommitSim, StateT.run] at hy
   by_cases h1 : (1 : Fin 2) ∈ C
-  · simp only [h1, ↓reduceIte] at hy
-    exact stayP (by decide) hy
-  simp only [h1, ↓reduceIte] at hy
+  · supp_cases hy [roCommitSim, StateT.run, h1, ↓reduceIte]
+    exact .stay (by simp [ro_commit_simps]) rfl
   cases hrs : s.recState with
   | committed _ | opened =>
-    rw [hrs] at hy
-    exact stayP (by decide) hy
+    supp_cases hy [roCommitSim, StateT.run, h1, hrs, ↓reduceIte]
+    exact .stay (by simp [ro_commit_simps]) rfl
   | waiting =>
-    rw [hrs] at hy
     by_cases h0 : (0 : Fin 2) ∈ C
-    · supp_cases hy [h0] with ⟨_, _, _, _, rfl⟩
+    · supp_cases hy [roCommitSim, StateT.run, h1, hrs, h0, ↓reduceIte] with ⟨_, _, _, _, rfl⟩
       exact .delCommit c rfl hrs _ _ _ (.inl rfl) (.inr ⟨rfl, .inl h0⟩) rfl rfl
-    simp only [h0, ↓reduceIte] at hy
     cases hsc : s.simCommit with
     | some h =>
-      supp_cases hy [hsc] with ⟨hch, _, _, rfl⟩ | ⟨_, rfl⟩
+      supp_cases hy [roCommitSim, StateT.run, h1, hrs, h0, hsc, ↓reduceIte] with
+        ⟨hch, _, _, rfl⟩ | ⟨_, rfl⟩
       · exact .delCommit c rfl hrs s.simCommit (.committed c) s.extracted (.inl rfl)
           (.inr ⟨rfl, .inr (hch ▸ hsc)⟩) rfl (by simp only [hsc, hch])
-      · dsimp only
-        exact .stay (by decide) rfl
+      · exact .stay (by simp [ro_commit_simps]) rfl
     | none =>
-      supp_cases hy [hsc] with ⟨res, _, h2⟩
+      supp_cases hy [roCommitSim, StateT.run, h1, hrs, h0, hsc, ↓reduceIte] with ⟨res, _, h2⟩
       rcases res with _ | (_ | _) <;> try exact stayP (by decide) h2
       supp_cases h2 with ⟨h, hh, ⟨hch, _, _, rfl⟩ | ⟨_, rfl⟩⟩
       · exact .delCommit c rfl hrs (some h) (.committed c) s.extracted
@@ -215,34 +211,30 @@ private theorem step_delOpen (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2
     (hy : y ∈ OracleComp.support
       (((roCommitSim sb ob κ C).handle (.inr (.inl (.deliverOpen o)))).run s)) :
     SimStepCase sb ob κ C (.inr (.inl (.deliverOpen o))) s y.1 y.2 := by
-  dsimp only [roCommitSim, StateT.run] at hy
   by_cases h1 : (1 : Fin 2) ∈ C
-  · simp only [h1, ↓reduceIte] at hy
-    exact stayP (by decide) hy
-  simp only [h1, ↓reduceIte] at hy
+  · supp_cases hy [roCommitSim, StateT.run, h1, ↓reduceIte]
+    exact .stay (by simp [ro_commit_simps]) rfl
   cases hrs : s.recState with
   | waiting | opened =>
-    rw [hrs] at hy
-    exact stayP (by decide) hy
+    supp_cases hy [roCommitSim, StateT.run, h1, hrs, ↓reduceIte]
+    exact .stay (by simp [ro_commit_simps]) rfl
   | committed hRec =>
-    rw [hrs] at hy
     by_cases h0 : (0 : Fin 2) ∈ C
-    · supp_cases hy [h0] with ⟨⟨v, _⟩, hs₁, h2⟩
+    · supp_cases hy [roCommitSim, StateT.run, h1, hrs, h0, ↓reduceIte] with ⟨⟨v, _⟩, hs₁, h2⟩
       obtain ⟨ca', hm, rfl⟩ := supp_ro hs₁
       have hqL := length_encNat_le_roCommitRealNetPort_deliverOpen o
       rcases h2 with ⟨hc, _, _, _, _, rfl⟩ | ⟨_, rfl⟩
       · exact .roEval o v ca' .opened hqL hm (.inr ⟨⟨hRec, hrs⟩, rfl⟩) (.inl rfl)
           (by simp only [hc.2])
       · exact .roEval o v ca' s.recState hqL hm (.inl rfl) (.inl rfl) rfl
-    simp only [h0, ↓reduceIte] at hy
     cases hso : s.simOpen with
     | some o' =>
-      supp_cases hy [hso] with ⟨_, _, _, rfl⟩ | ⟨_, rfl⟩
+      supp_cases hy [roCommitSim, StateT.run, h1, hrs, h0, hso, ↓reduceIte] with
+        ⟨_, _, _, rfl⟩ | ⟨_, rfl⟩
       · exact .closeRec hRec hrs rfl (by simp only [hso])
-      · dsimp only
-        exact .stay (by decide) rfl
+      · exact .stay (by simp [ro_commit_simps]) rfl
     | none =>
-      supp_cases hy [hso] with ⟨res, _, h2⟩
+      supp_cases hy [roCommitSim, StateT.run, h1, hrs, h0, hso, ↓reduceIte] with ⟨res, _, h2⟩
       rcases res with _ | (_ | (_ | b)) <;> try exact stayP (by decide) h2
       supp_cases h2 with ⟨rv, hrv, ⟨_, _, _, rfl⟩ | ⟨_, rfl⟩⟩
       · exact .delOpenReveal b rv hRec h0 hrs hso (supp_lt hrv) .opened (.inr rfl) rfl rfl

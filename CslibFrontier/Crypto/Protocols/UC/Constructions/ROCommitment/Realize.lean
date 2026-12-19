@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Certi
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.RuntimeConcrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.SimStep
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle
@@ -92,7 +91,8 @@ private abbrev rlen (r : ROCommitRoutedR) := (roCommitRealNetPort.reply r).lengt
 /-- Concrete reply-prefix truncation cap covering every reachable encoded reply of both
 `roCommitProtocol saltBits outBits` and `execMachine fcom.toProtocol (roCommitSim saltBits
 outBits)` at security parameter `κ`. -/
-@[expose] def roCommitReplyCap (sb ob : ℕ → ℕ) (κ : ℕ) : ℕ := max (sb κ) (ob κ) + 10
+@[expose, scoped grind =] def roCommitReplyCap (sb ob : ℕ → ℕ) (κ : ℕ) : ℕ :=
+  max (sb κ) (ob κ) + 10
 
 private theorem memoize_dyadic_inv {ob : ℕ → ℕ} {κ : ℕ} {q : ROCommitQuery}
     {ca ca' : List (ROCommitQuery × ℕ)} {v : ℕ} (hca : ∀ e ∈ ca, e.2 < 2 ^ ob κ)
@@ -104,29 +104,19 @@ private theorem memoize_dyadic_inv {ob : ℕ → ℕ} {κ : ℕ} {q : ROCommitQu
 private theorem reply_len_commit {sb ob : ℕ → ℕ} {κ h : ℕ} (hh : h < 2 ^ ob κ) :
     rlen (.inr (.inl (.commitMsg (some h)))) ≤ roCommitReplyCap sb ob κ := by
   have := length_encNat_le_of_lt_two_pow hh
-  unfold roCommitReplyCap
-  change (true :: false :: true :: false :: true :: encNat h).length ≤ _
-  simp only [List.length_cons]
-  omega
+  grind
 
 private theorem reply_len_open {sb ob : ℕ → ℕ} {κ : ℕ} {o : ROCommitQuery} (ho : o.2 < 2 ^ sb κ) :
     rlen (.inr (.inl (.openMsg (some o)))) ≤ roCommitReplyCap sb ob κ := by
   have := length_encNat_le_of_lt_two_pow ho
-  have := length_encROCommitQuery o
-  unfold roCommitReplyCap
-  change (true :: false :: true :: true :: true :: encROCommitQuery o).length ≤ _
-  simp only [List.length_cons]
-  omega
+  grind
 
 private theorem reply_len_ro {sb ob : ℕ → ℕ} {κ v : ℕ} (hv : v < 2 ^ ob κ) :
     rlen (.inr (.inr (.inl (some v)))) ≤ roCommitReplyCap sb ob κ ∧
       rlen (.inr (.inr (.inr v))) ≤ roCommitReplyCap sb ob κ := by
   have := length_encNat_le_of_lt_two_pow hv
-  unfold roCommitReplyCap
-  change (true :: true :: false :: true :: encNat v).length ≤ _ ∧
-    (true :: true :: true :: encNat v).length ≤ _
-  simp only [List.length_cons]
-  omega
+  simp only [rlen, ro_commit_simps]
+  grind
 
 private def RealInv (sb ob : ℕ → ℕ) (κ : ℕ) (st : RealSt) : Prop :=
   st.2.secParam = κ ∧ (∀ e ∈ st.2.cache, e.2 < 2 ^ ob κ) ∧ match st.1.1 with
@@ -153,32 +143,17 @@ private theorem realStep_deliverCommit_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C :
       (.inr (.inr (.inl (.deliverCommit c))))).run ((comm, recS), ro))).support) :
     rlen x.1 ≤ roCommitReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
   obtain ⟨hsec, hca, hcomm⟩ := hinv
-  have hack : rlen (.inr (.inl .ack)) ≤ roCommitReplyCap sb ob κ := by
-    change 2 ≤ _
-    unfold roCommitReplyCap
-    omega
-  have ofAck {st'} (hp : ((roCommitHybrid sb κ C).handle (.inr (.deliverCommit c))).run
-      (comm, recS) = pure (.ack, st')) (hi : RealInv sb ob κ (st', ro)) :=
-    realStep_plain_pure_inv hp hx hack hi
+  have ofAck {recS'} (hp : ((roCommitHybrid sb κ C).handle (.inr (.deliverCommit c))).run
+      (comm, recS) = pure (.ack, (comm, recS'))) :=
+    realStep_plain_pure_inv hp hx (by simp only [rlen, ro_commit_simps]; grind) ⟨hsec, hca, hcomm⟩
   by_cases h1 : (1 : Fin 2) ∈ C
-  · exact ofAck (by simp [roCommitHybrid, StateT.run, h1]) ⟨hsec, hca, hcomm⟩
+  · exact ofAck (by simp [roCommitHybrid, StateT.run, h1]; rfl)
   cases recS with
-  | committed _ | opened =>
-    exact ofAck (by simp [roCommitHybrid, StateT.run, h1]) ⟨hsec, hca, hcomm⟩
+  | committed _ | opened => exact ofAck (by simp [roCommitHybrid, StateT.run, h1]; rfl)
   | waiting =>
     by_cases h0 : (0 : Fin 2) ∈ C
-    · exact ofAck (st' := (comm, .committed c)) (by simp [roCommitHybrid, StateT.run, h1, h0])
-        ⟨hsec, hca, hcomm⟩
-    cases comm with
-    | idle => exact ofAck (by simp [roCommitHybrid, StateT.run, h1, h0]) ⟨hsec, hca, hcomm⟩
-    | committed h o =>
-      by_cases hch : c = h <;>
-        exact ofAck (st' := (.committed h o, if c = h then .committed c else .waiting))
-          (by simp [roCommitHybrid, StateT.run, h1, h0, hch]) ⟨hsec, hca, hcomm⟩
-    | opened h o =>
-      by_cases hch : c = h <;>
-        exact ofAck (st' := (.opened h o, if c = h then .committed c else .waiting))
-          (by simp [roCommitHybrid, StateT.run, h1, h0, hch]) ⟨hsec, hca, hcomm⟩
+    · exact ofAck (by simp [roCommitHybrid, StateT.run, h1, h0]; rfl)
+    cases comm <;> exact ofAck (by simp [roCommitHybrid, StateT.run, h1, h0]; rfl)
 
 private theorem realStep_plain_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (nq : ROCommitNetQ)
     (comm : CommitterState ℕ ROCommitQuery) (recS : ROReceiverState)
@@ -188,21 +163,19 @@ private theorem realStep_plain_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset 
       (.inr (.inr (.inl nq)))).run ((comm, recS), ro))).support) :
     rlen x.1 ≤ roCommitReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
   obtain ⟨hsec, hca, hcomm⟩ := hinv
-  have hcap (k : ℕ) (hk : k ≤ 4) : k ≤ roCommitReplyCap sb ob κ := by
-    unfold roCommitReplyCap
-    omega
   cases nq with
   | readCommit =>
     cases comm with
     | idle =>
-      exact realStep_plain_pure_inv (r := .commitMsg none) rfl hx (hcap 4 le_rfl)
-        ⟨hsec, hca, hcomm⟩
+      exact realStep_plain_pure_inv (r := .commitMsg none) rfl hx
+        (by simp only [rlen, ro_commit_simps]; grind) ⟨hsec, hca, hcomm⟩
     | committed _ _ | opened _ _ =>
       exact realStep_plain_pure_inv rfl hx (reply_len_commit hcomm.1) ⟨hsec, hca, hcomm⟩
   | readOpen =>
     cases comm with
     | idle | committed _ _ =>
-      exact realStep_plain_pure_inv (r := .openMsg none) rfl hx (hcap 4 le_rfl) ⟨hsec, hca, hcomm⟩
+      exact realStep_plain_pure_inv (r := .openMsg none) rfl hx
+        (by simp only [rlen, ro_commit_simps]; grind) ⟨hsec, hca, hcomm⟩
     | opened _ _ =>
       exact realStep_plain_pure_inv rfl hx (reply_len_open hcomm.2) ⟨hsec, hca, hcomm⟩
   | deliverCommit c =>
@@ -213,8 +186,10 @@ private theorem realStep_plain_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset 
     · obtain ⟨h1, ⟨h, rfl⟩, hc⟩ := hcond
       have hmem := (closeEval_real_deliverOpen_query sb ob κ C h1 comm h o ro hsec hc) ▸ hx
       supp_cases hmem with ⟨_, hm, rfl⟩
-      exact ⟨hcap 2 (by omega), hsec, (memoize_dyadic_inv hca hm).2, hcomm⟩
-    · refine realStep_plain_pure_inv (r := .ack) ?_ hx (hcap 2 (by omega)) ⟨hsec, hca, hcomm⟩
+      exact ⟨by simp only [rlen, ro_commit_simps]; grind, hsec,
+        (memoize_dyadic_inv hca hm).2, hcomm⟩
+    · refine realStep_plain_pure_inv (r := .ack) ?_ hx
+        (by simp only [rlen, ro_commit_simps]; grind) ⟨hsec, hca, hcomm⟩
       by_cases h1 : (1 : Fin 2) ∈ C
       · simp [roCommitHybrid, StateT.run, h1]
       cases recS with
@@ -236,7 +211,7 @@ private theorem realStep_inl_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (F
     (fcomPartyPort.reply x.1).length ≤ roCommitReplyCap sb ob κ ∧ RealInv sb ob κ x.2 := by
   obtain ⟨hsec, hca, hcomm⟩ := hinv
   have hrep : ∀ r, (fcomPartyPort.reply r).length ≤ roCommitReplyCap sb ob κ := fun r =>
-    (length_fcomPartyPort_reply_le r).trans (by unfold roCommitReplyCap; omega)
+    (length_fcomPartyPort_reply_le r).trans (by grind)
   by_cases hi : i ∈ C
   · uc_norm [corruptRouter_handle_inl_of_mem _ _ hi] at hx
     supp_cases hx
@@ -247,24 +222,20 @@ private theorem realStep_inl_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (F
     have hmem := (closeEval_real_inl_pure sb ob κ C hi inp (comm, recS) st' ro r hp) ▸ hx
     supp_cases hmem
     exact ⟨hrep _, hc⟩
-  fin_cases i
-  · have hi0 : (0 : Fin 2) ∉ C := hi
-    dsimp only at hi hx ofInl ⊢
-    cases inp <;> cases comm
-    · have hmem := (closeEval_real_inl_commit sb ob κ C hi0 _ recS ro hsec) ▸ hx
+  rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
+  · cases inp <;> cases comm
+    · have hmem := (closeEval_real_inl_commit sb ob κ C hi _ recS ro hsec) ▸ hx
       supp_cases hmem with ⟨r, hr, ⟨h, _⟩, hmem', rfl⟩
       obtain ⟨hh, hca'⟩ := memoize_dyadic_inv hca hmem'
       exact ⟨hrep _, hsec, hca', hh, lt_two_pow_dyadic hr⟩
     case openCom.committed =>
       exact ofInl (r := none) (st' := (.opened _ _, recS))
-        (by simp [roCommitHybrid, StateT.run, hi0]) ⟨hsec, hca, hcomm⟩
+        (by simp [roCommitHybrid, StateT.run, hi]) ⟨hsec, hca, hcomm⟩
     all_goals
-      exact ofInl (r := none) (by simp [roCommitHybrid, StateT.run, hi0]) ⟨hsec, hca, hcomm⟩
-  · have hi1 : (1 : Fin 2) ∉ C := hi
-    dsimp only at hi hx ofInl ⊢
-    cases inp <;> cases recS <;>
+      exact ofInl (r := none) (by simp [roCommitHybrid, StateT.run, hi]) ⟨hsec, hca, hcomm⟩
+  · cases inp <;> cases recS <;>
       exact ofInl (st' := (comm, _))
-        (by simp only [roCommitHybrid, StateT.run, hi1, ↓reduceIte]; rfl)
+        (by simp only [roCommitHybrid, StateT.run, hi, ↓reduceIte]; rfl)
         ⟨hsec, hca, hcomm⟩
 
 private theorem realStep_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
@@ -278,14 +249,16 @@ private theorem realStep_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2
   · exact realStep_inl_inv sb ob κ C i inp comm recS ro ⟨hsec, hca, hcomm⟩ hx
   · have hmem := (closeEval_real_inr_inl sb ob κ C _ _ (comm, recS) ro) ▸ hx
     supp_cases hmem
-    exact ⟨by change 1 ≤ _; unfold roCommitReplyCap; omega, hsec, hca, hcomm⟩
+    exact ⟨by change rlen (.inl none) ≤ _; simp only [rlen, ro_commit_simps]; grind,
+      hsec, hca, hcomm⟩
   · exact realStep_plain_inv sb ob κ C nq comm recS ro ⟨hsec, hca, hcomm⟩ hx
   · have hmem := (closeEval_real_roParty sb ob κ C _ _ (comm, recS) ro) ▸ hx
     rw [hsec] at hmem
     supp_cases hmem with ⟨-, ⟨v, _⟩, hm, rfl⟩ | ⟨-, rfl⟩
     · obtain ⟨hv, hca'⟩ := memoize_dyadic_inv hca hm
       exact ⟨(reply_len_ro (sb := sb) hv).1, rfl, hca', hcomm⟩
-    · exact ⟨by change 3 ≤ _; unfold roCommitReplyCap; omega, hsec, hca, hcomm⟩
+    · exact ⟨by change rlen (.inr (.inr (.inl none))) ≤ _; simp only [rlen, ro_commit_simps]; grind,
+        hsec, hca, hcomm⟩
   · have hmem := (closeEval_real_roBackdoor sb ob κ C _ (comm, recS) ro) ▸ hx
     rw [hsec] at hmem
     supp_cases hmem with ⟨⟨v, _⟩, hm, rfl⟩
@@ -335,49 +308,37 @@ private theorem idealStep_inv (sb ob : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 
   obtain ⟨hca, hsc, hso, hrec⟩ := hinv
   rcases q with ⟨i, inp⟩ | nq
   · have hrep : ∀ r, (fcomPartyPort.reply r).length ≤ roCommitReplyCap sb ob κ := fun r =>
-      (length_fcomPartyPort_reply_le r).trans (by unfold roCommitReplyCap; omega)
+      (length_fcomPartyPort_reply_le r).trans (by grind)
     by_cases hi : i ∈ C
     · uc_norm [execMachine_handle_inl_of_mem _ _ _ _ hi] at hx
       supp_cases hx
       exact ⟨hrep _, hca, hsc, hso, hrec⟩
-    · have hmem := (closeEval_execMachine_ideal_inl_of_notMem fcom (roCommitSim sb ob)
-        κ hi inp (s, sF)) ▸ hx
+    · have hmem := (closeEval_ideal_handle_inl_of_notMem sb ob κ C hi inp s sF) ▸ hx
       supp_cases hmem
       exact ⟨hrep _, hca, hsc, hso, hrec⟩
-  · have hmem := (Machine.closeEval_comp_handle (liftAdversary (roCommitSim sb ob κ C))
-      (corruptRouter C (fcom.toProtocol κ C)) (.inr nq) s sF) ▸ hx
+  · have hmem := (closeEval_ideal_handle_inr sb ob κ C nq s sF) ▸ hx
     supp_cases hmem with ⟨⟨⟨r, s'⟩, _⟩, hm, rfl⟩
-    have hack : 2 ≤ roCommitReplyCap sb ob κ := by
-      unfold roCommitReplyCap
-      omega
+    have hack : 2 ≤ roCommitReplyCap sb ob κ := by grind
     rcases roCommitSim_step_cases sb ob κ C nq s (mem_support_of_runFrom_lift _ _ _ hm) with
       ⟨hr, rfl⟩ | ⟨h, hc, rfl, rfl⟩ | ⟨h, _, hh, rfl, rfl⟩ | ⟨o, ho, rfl, rfl⟩ |
       ⟨_, rv, h, _, hrv, hh, rfl, rfl⟩ | ⟨c, _, _, sc', rs', _, hsc', hrs', rfl, rfl⟩ |
       ⟨_, rv, hRec, h0, hrc, _, hrv, rs', hrs', rfl, rfl⟩ | ⟨_, _, rfl, rfl⟩ |
       ⟨_, v, _, rs', _, hmo, hrs', hr, rfl⟩
-    · exact ⟨hr.trans (by unfold roCommitReplyCap; omega), hca, hsc, hso, hrec⟩
+    · exact ⟨hr.trans (by grind), hca, hsc, hso, hrec⟩
     · exact ⟨reply_len_commit (hsc h hc), hca, hsc, hso, hrec⟩
-    · exact ⟨reply_len_commit hh, hca, fun _ e => by cases e; exact hh, hso, hrec⟩
+    · exact ⟨reply_len_commit hh, hca, by grind, hso, hrec⟩
     · exact ⟨reply_len_open (hso o ho), hca, hsc, hso, hrec⟩
     · have hhL := hh.elim (hsc h) And.right
       exact ⟨reply_len_open hrv, fun e he => (List.mem_cons.mp he).elim (· ▸ hhL) (hca e),
-        fun _ e => by cases e; exact hhL, fun _ e => by cases e; exact hrv, hrec⟩
-    · have hscB : ∀ h, sc' = some h → h < 2 ^ ob κ := fun h eh =>
-        hsc'.elim (fun e => hsc h (e ▸ eh)) fun ⟨_, _, hlt, e⟩ =>
-          Option.some.inj (e.symm.trans eh) ▸ hlt
-      exact ⟨hack, hca, hscB, hso, fun h0 _ eh =>
-        hrs'.elim (fun e => by cases e.symm.trans eh) fun ⟨e, hc0⟩ => by
-          cases e.symm.trans eh
-          exact hc0.elim (fun h0' => (h0 h0').elim) (hscB c)⟩
+        by grind, by grind, hrec⟩
+    · have hscB : ∀ h, sc' = some h → h < 2 ^ ob κ := by grind
+      exact ⟨hack, hca, hscB, hso, by grind⟩
     · exact ⟨hack, fun e he => (List.mem_cons.mp he).elim (· ▸ hrec h0 hRec hrc) (hca e),
-        hsc, fun _ e => by cases e; exact hrv, fun h0' _ eh =>
-          hrs'.elim (fun e => by cases e.symm.trans eh; exact hrec h0' hRec hrc)
-            fun e => by cases e.symm.trans eh⟩
-    · exact ⟨hack, hca, hsc, hso, fun _ _ e => by cases e⟩
+        hsc, by grind, by grind⟩
+    · exact ⟨hack, hca, hsc, hso, by grind⟩
     · obtain ⟨hv, hca'⟩ := memoize_dyadic_inv hca hmo
       refine ⟨hr.elim (· ▸ hack) (fun e => e.elim (· ▸ (reply_len_ro hv).1)
-          (· ▸ (reply_len_ro hv).2)), hca', hsc, hso, fun h0 h eh =>
-        hrs'.elim (fun e => hrec h0 h (e ▸ eh)) fun ⟨_, e⟩ => by cases e.symm.trans eh⟩
+          (· ▸ (reply_len_ro hv).2)), hca', hsc, hso, by grind⟩
 
 /-! ### Source and target profiles, concrete runtime witnesses, and headline `EmulatesOn` -/
 
@@ -476,17 +437,13 @@ theorem roCommit_dummy_concreteWitness {saltBits outBits : ℕ → ℕ}
 
 private theorem polynomiallyBounded_roCommitReplyCap {sb ob : ℕ → ℕ}
     (hp : ROCommitParamsEfficient sb ob) : PolynomiallyBounded (roCommitReplyCap sb ob) := by
-  obtain ⟨cS, dS, hS⟩ := hp.saltBits_poly.polyBounded_length.exists_le
-  obtain ⟨cO, dO, hO⟩ := hp.outBits_poly.polyBounded_length.exists_le
-  have hsb : PolynomiallyBounded sb :=
-    PolynomiallyBounded.of_forall_le cS dS fun κ => by
-      simpa only [encUnary_apply, List.length_replicate] using hS κ
-  have hob : PolynomiallyBounded ob :=
-    PolynomiallyBounded.of_forall_le cO dO fun κ => by
-      simpa only [encUnary_apply, List.length_replicate] using hO κ
-  exact ((hsb.add hob).add (.const 10)).mono (Filter.Eventually.of_forall fun κ => by
-    dsimp only [roCommitReplyCap]
-    omega)
+  have ofUnary {f : ℕ → ℕ} (hf : ComputableInPolyTime f encUnary encUnary) :
+      PolynomiallyBounded f := by
+    obtain ⟨c, d, h⟩ := hf.polyBounded_length.exists_le
+    exact PolynomiallyBounded.of_forall_le c d fun κ => by
+      simpa only [encUnary_apply, List.length_replicate] using h κ
+  exact (((ofUnary hp.saltBits_poly).add (ofUnary hp.outBits_poly)).add (.const 10)).mono
+    (Filter.Eventually.of_forall fun κ => by grind)
 
 /-- Original library result (no cited source theorem): unrestricted dummy-adversary
 `Computational.Witness` pairing `dummyAdversary` with `roCommitSim` across all `C : Finset (Fin 2)`

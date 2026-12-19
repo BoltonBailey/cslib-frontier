@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestGames
 import CslibFrontier.Crypto.Protocols.SSP.Basic
-import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
@@ -441,7 +439,11 @@ private theorem idealRun_backdoor (q : CommitmentBackdoor)
     idealRun κ C (queryNet (.inr q) >>= k) sF =
       idealRun κ C (k (.inr (sF.stepBackdoor q).1)) (sF.stepBackdoor q).2 := by
   refine congrArg (PMF.map _) ?_
-  erw [Machine.closeEval_runFrom_liftRightProgram_bind, closeEval_ideal_queryNet_inr fcom κ C]
+  refine (Machine.closeEval_runFrom_liftRightProgram_bind
+    (partySpec 2 CommitmentInput CommitmentOutput) (corruptRouter C (fcom.toProtocol κ C))
+    (queryNet (.inr q)) k sF).trans ?_
+  rw [closeEval_ideal_queryNet_inr fcom κ C q sF]
+  uc_norm [fcom, fcomVal, StateT.run]
 
 /-- The simulator draws a private sample and goes on with it: the functionality is not asked. -/
 private theorem idealRun_sample {β : Type} (d : ProbComp β)
@@ -450,7 +452,7 @@ private theorem idealRun_sample {β : Type} (d : ProbComp β)
     (sF : CommitmentState) :
     idealRun κ C (ProbOracleComp.sample d >>= k) sF =
       d.eval.bind fun v => idealRun κ C (k v) sF := by
-  erw [idealRun, Machine.closeEval_runFrom_liftRightProgram_sample_bind, PMF.map_bind]
+  uc_norm [idealRun]
 
 /-- The simulator asks the functionality on its backdoor only if `c` holds, and returns in
 either case. -/
@@ -484,18 +486,18 @@ theorem g2_to_ideal (saltBits outBits : ℕ → ℕ) {C : Finset (Fin 2)}
   obtain ⟨⟨cache, sc, so, rs, ex⟩, fs, bad⟩ := s
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | ⟨q | ⟨⟨i, q⟩ | q⟩⟩⟩
   · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-    · erw [closeEval_execMachine_ideal_inl_of_notMem fcom (roCommitSim saltBits outBits) κ h0]
-      cases x <;> cases fs <;> uc_norm [g2Step, ↓reduceIte, fcom, fcomVal, StateT.run]
+    · refine Eq.trans ?_
+        (closeEval_ideal_handle_inl_of_notMem saltBits outBits κ C h0 x _ _).symm
+      cases x <;> cases fs <;> uc_norm [g2Step, ↓reduceIte, ValComState.stepInput]
     · by_cases h1c : (1 : Fin 2) ∈ C
       · uc_norm [execMachine_handle_inl_of_mem _ _ _ _ h1c, g2Step, one_ne_zero, h1c, ↓reduceIte]
-      · erw [closeEval_execMachine_ideal_inl_of_notMem fcom (roCommitSim saltBits outBits) κ h1c]
+      · refine Eq.trans ?_
+          (closeEval_ideal_handle_inl_of_notMem saltBits outBits κ C h1c x _ _).symm
         rcases fs with _ | ⟨b, ⟨op, _ | _, _ | _⟩⟩ <;> cases x <;>
-          uc_norm [g2Step, one_ne_zero, h1c, ↓reduceIte, Bool.false_eq_true, fcom, fcomVal,
-            StateT.run]
-  · erw [closeEval_ideal_inr_inl]
-    simp only [g2Step, PMF.pure_map]
-    rfl
-  · erw [Machine.closeEval_comp_handle]
+          uc_norm [g2Step, one_ne_zero, h1c, ↓reduceIte, Bool.false_eq_true,
+            ValComState.stepInput, ValComState.receiverView]
+  · uc_norm [g2Step]
+  · refine Eq.trans ?_ (closeEval_ideal_handle_inr saltBits outBits κ C _ _ _).symm
     change _ = idealRun (σA := ROCommitSimState) κ C
       ((roCommitSim saltBits outBits κ C).handle (.inr (.inl q)) ⟨cache, sc, so, rs, ex⟩) fs
     cases q with
@@ -503,13 +505,13 @@ theorem g2_to_ideal (saltBits outBits : ℕ → ℕ) {C : Finset (Fin 2)}
       cases sc <;> rcases fs with _ | ⟨b, ⟨_ | _, rd, od⟩⟩ <;>
         simp only [g2Step, roCommitSim, h0, ↓reduceIte, idealRun_backdoor, idealRun_sample,
           idealRun_pure, ValComState.stepBackdoor, ValComState.backdoorView, Bool.false_eq_true,
-          PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply] <;>
+          PMF.map, pmf_norm] <;>
         rfl
     | readOpen =>
       cases so <;> cases sc <;> rcases fs with _ | ⟨b, ⟨_ | _, rd, od⟩⟩ <;>
         simp only [g2Step, roCommitSim, h0, ↓reduceIte, idealRun_backdoor, idealRun_sample,
           idealRun_pure, ValComState.stepBackdoor, ValComState.backdoorView, Bool.false_eq_true,
-          pure_bind, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply] <;>
+          pure_bind, PMF.map, pmf_norm] <;>
         rfl
     | deliverCommit c =>
       by_cases h1c : (1 : Fin 2) ∈ C <;>
@@ -518,7 +520,7 @@ theorem g2_to_ideal (saltBits outBits : ℕ → ℕ) {C : Finset (Fin 2)}
         simp only [g2Step, roCommitSim, h0, h1c, ↓reduceIte, idealRun_backdoor,
           idealRun_ite_backdoor, idealRun_sample, idealRun_pure, ValComState.stepBackdoor,
           ValComState.backdoorView, ValComState.applyDeliverCommit, Bool.false_eq_true,
-          PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply, ← apply_ite PMF.pure]
+          PMF.map, pmf_norm, ← apply_ite PMF.pure]
       any_goals rfl
       any_goals refine congrArg (PMF.bind _) (funext fun h => ?_)
       all_goals split_ifs <;> rfl
@@ -529,20 +531,12 @@ theorem g2_to_ideal (saltBits outBits : ℕ → ℕ) {C : Finset (Fin 2)}
         simp only [g2Step, roCommitSim, h0, h1c, ↓reduceIte, idealRun_backdoor,
           idealRun_ite_backdoor, idealRun_sample, idealRun_pure, ValComState.stepBackdoor,
           ValComState.backdoorView, ValComState.applyDeliverOpen, Bool.false_eq_true,
-          Bool.and_true, Bool.and_false, Bool.and_self, PMF.map, PMF.bind_bind, PMF.pure_bind,
-          Function.comp_apply, ← apply_ite PMF.pure]
+          Bool.and_true, Bool.and_false, Bool.and_self, PMF.map, pmf_norm, ← apply_ite PMF.pure]
       any_goals rfl
       any_goals refine congrArg (PMF.bind _) (funext fun r => ?_)
       all_goals split_ifs <;> rfl
-  · erw [closeEval_ideal_roParty]
-    by_cases hi : i ∈ C
-    · simp only [g2Step, hi, ↓reduceIte, PMF.map_comp]
-      rfl
-    · simp only [g2Step, hi, ↓reduceIte, PMF.pure_map]
-      rfl
-  · erw [closeEval_ideal_roBackdoor]
-    simp only [g2Step, PMF.map_comp]
-    rfl
+  · by_cases hi : i ∈ C <;> uc_norm [g2Step, hi, ↓reduceIte]
+  · uc_norm [g2Step]
 
 /-! ### `G₂` simulates `G₁` -/
 
@@ -551,6 +545,19 @@ def simRecToRO (b : Bool) : ROCommitSimRec → ROReceiverState
   | .waiting => .waiting
   | .committed hRec => .committed hRec
   | .opened => .opened b
+
+/-- Waiting simulator receiver state maps to `.waiting`. -/
+@[simp, ro_commit_simps]
+theorem simRecToRO_waiting (b : Bool) : simRecToRO b .waiting = .waiting := by rw [simRecToRO]
+
+/-- Committed simulator receiver state maps to `.committed hRec`. -/
+@[simp, ro_commit_simps]
+theorem simRecToRO_committed (b : Bool) (hRec : ℕ) :
+    simRecToRO b (.committed hRec) = .committed hRec := by rw [simRecToRO]
+
+/-- Opened simulator receiver state maps to `.opened b`. -/
+@[simp, ro_commit_simps]
+theorem simRecToRO_opened (b : Bool) : simRecToRO b .opened = .opened b := by rw [simRecToRO]
 
 /-- Probabilistic state relation coupling `G₂` to `G₁`: it samples the digest `h` and the salt
 `r` of the honest committer where the simulator has not recorded a digest or an opening yet. -/
@@ -595,37 +602,12 @@ private theorem g2Relate_ro_comm {β : Type} (saltBits outBits : ℕ → ℕ) (�
         (fun (a, s') => (g2Relate saltBits outBits κ s').map (a, ·)) =
       (g2Relate saltBits outBits κ s).bind f := by
   obtain rfl : f = _ := funext hstep
-  cases hlook : s.sim.cache.lookup q with
-  | some v =>
-    simp only [memoize, hlook]
-    cases hf : s.fcomState with
-    | idle =>
-      simp only [g2Relate, honestROEval, hf, hlook, PMF.map, PMF.pure_bind,
-        PMF.monad_pure_eq_pure, Function.comp_apply]
-    | active b₀ ph =>
-      cases hsc : s.sim.simCommit <;> cases hso : s.sim.simOpen <;>
-        simp only [g2Relate, honestROEval, hf, hsc, hso, hlook, PMF.map, PMF.bind_bind,
-          PMF.pure_bind, PMF.monad_pure_eq_pure, Function.comp_apply]
-  | none =>
-    simp only [memoize, hlook]
-    cases hf : s.fcomState with
-    | idle =>
-      simp only [g2Relate, honestROEval, hf, hlook, PMF.map, PMF.bind_bind, PMF.pure_bind,
-        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, Function.comp_apply]
-    | active b₀ ph =>
-      cases hsc : s.sim.simCommit with
-      | none =>
-        simp only [g2Relate, honestROEval, hf, hsc, hlook, Bool.false_and, Bool.false_eq_true,
-          ↓reduceIte, PMF.map, pmf_norm]
-        pmf_swap
-      | some h =>
-        cases hso : s.sim.simOpen with
-        | none =>
-          simp only [g2Relate, honestROEval, hf, hsc, hso, hlook, Bool.false_and,
-            Bool.false_eq_true, ↓reduceIte, PMF.map, pmf_norm]
-          pmf_swap
-        | some o =>
-          simp only [g2Relate, honestROEval, hf, hsc, hso, hlook, PMF.map, pmf_norm]
+  cases hlook : s.sim.cache.lookup q <;> simp only [memoize, hlook] <;>
+    (cases hf : s.fcomState <;>
+      [skip; (cases hsc : s.sim.simCommit <;> cases hso : s.sim.simOpen)]) <;>
+    simp only [g2Relate, honestROEval, *, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+      PMF.map, pmf_norm, PMF.monad_pure_eq_pure, PMF.monad_bind_eq_bind] <;>
+    pmf_swap
 
 /-- A step that changes nothing in `G₂` preserves `g2Relate` when `G₁` gives the same answer
 and changes nothing in every state that `g2Relate` can give. -/
@@ -656,14 +638,12 @@ theorem g2_simulates_g1 {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ) 
       rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;> cases x <;>
         by_cases h1c : (1 : Fin 2) ∈ C <;>
         simp only [g2Step, g2Relate, honestStep, one_ne_zero, h1c, ↓reduceIte,
-          Bool.false_eq_true, hf, hsc, hso, hrec, simRecToRO, ValComState.committed,
-          PMF.pure_bind, PMF.map_bind, PMF.map_comp, PMF.pure_map] <;>
-        rfl
+          Bool.false_eq_true, hf, hsc, hso, hrec, ro_commit_simps, ValComState.committed,
+          pmf_norm]
     | active b₀ ph =>
       rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
       · cases x <;> cases hsc : s.sim.simCommit <;> cases hso : s.sim.simOpen <;>
-          simp only [g2Step, g2Relate, honestStep, ↓reduceIte, hf, hsc, hso,
-            PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_apply]
+          simp only [g2Step, g2Relate, honestStep, ↓reduceIte, hf, hsc, hso, PMF.map, pmf_norm]
       · rcases hrec : s.sim.recState with _ | hRec | _ <;>
           [have hfl := hinv.waiting hf hrec; have hfl := (hinv.committed hf hrec).2;
             have hfl := hinv.opened hf hrec] <;>
@@ -671,7 +651,7 @@ theorem g2_simulates_g1 {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ) 
           simp only [g2Step, one_ne_zero, h1c, hf, hfl, Bool.false_eq_true, ↓reduceIte] <;>
           exact g2Relate_pure_noop _ _ _ _ _ _ fun hs hhs => by
             obtain ⟨st, rfl⟩ := g2Relate_active hf hhs
-            simp only [honestStep, one_ne_zero, h1c, hrec, simRecToRO, ↓reduceIte]
+            simp only [honestStep, one_ne_zero, h1c, hrec, ro_commit_simps, ↓reduceIte]
   · simp only [g2Step]
     exact g2Relate_pure_noop _ _ _ _ _ _ fun hs _ => by simp only [honestStep]
   · cases hf : s.fcomState with
@@ -703,32 +683,32 @@ theorem g2_simulates_g1 {α : Type} (saltBits outBits : ℕ → ℕ) (κ : ℕ) 
         cases hsc : s.sim.simCommit with
         | some h =>
           by_cases hch : c = h <;> cases hso : s.sim.simOpen <;>
-            simp only [g2Step, g2Relate, honestStep, h1c, hrec, hsc, hso, hch, hf, simRecToRO,
-              ↓reduceIte, PMF.map, pmf_norm]
+            simp only [g2Step, g2Relate, honestStep, h1c, hrec, hsc, hso, hch, hf,
+              ro_commit_simps, ↓reduceIte, PMF.map, pmf_norm]
         | none =>
-          simp only [g2Step, g2Relate, honestStep, h1c, hrec, hsc, hf, simRecToRO, ↓reduceIte,
+          simp only [g2Step, g2Relate, honestStep, h1c, hrec, hsc, hf, ro_commit_simps, ↓reduceIte,
             PMF.map, pmf_norm]
           pmf_swap with h
           by_cases hch : c = h <;>
-            simp only [hch, ↓reduceIte, hinv.simOpen_none_of_simCommit_none hf hsc, pmf_norm]
+            simp only [hch, ↓reduceIte, hinv.simOpen_none_of_simCommit_none hf hsc,
+              ro_commit_simps, pmf_norm]
       case deliverOpen.committed.inr.true hRec =>
         obtain ⟨hsc, hrd, -⟩ := hinv.committed hf hrec
         rcases hso : s.sim.simOpen with _ | ⟨b', r'⟩
         · simp only [g2Step, g2Relate, honestStep, h1c, hf, hrec, hsc, hso, hop, hrd,
-            simRecToRO, Bool.and_self, ↓reduceIte, PMF.map, PMF.bind_bind, PMF.pure_bind,
-            Function.comp_apply]
+            ro_commit_simps, Bool.and_self, ↓reduceIte, PMF.map, pmf_norm]
           refine congrArg (PMF.bind _) (funext fun r => ?_)
           by_cases hoo : o = (b₀, r) <;> simp [hoo, hop]
         · obtain ⟨rfl, -⟩ := hinv.simOpen_some hf hso
           by_cases hoo : o = (b', r') <;>
             simp [g2Step, g2Relate, honestStep, h1c, hf, hrec, hsc, hso, hop, hrd, hoo,
-              simRecToRO]
+              ro_commit_simps]
       -- In all other cases both games answer alike and change nothing.
       all_goals
         simp only [g2Step, *, hinv.simOpen_none hf, Bool.false_eq_true, ↓reduceIte]
         exact g2Relate_pure_noop _ _ _ _ _ _ fun hs hhs => by
           obtain ⟨st, rfl⟩ := g2Relate_active hf hhs
-          simp only [honestStep, *, simRecToRO, Bool.false_eq_true, ↓reduceIte]
+          simp only [honestStep, *, ro_commit_simps, Bool.false_eq_true, ↓reduceIte]
   · by_cases hi : i ∈ C <;> simp only [g2Step, hi, ↓reduceIte]
     · exact g2Relate_ro_comm saltBits outBits κ (fun v => Sum.inr (Sum.inr (Sum.inl (some v)))) q s
         _ fun hs => by simp only [honestStep, hi, ↓reduceIte]

@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment
 public import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
-import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Impossibility.Commitment
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformPoint
 
@@ -152,9 +152,6 @@ theorem roCommit_honestCommitter_dummy_indistinguishableWithin {Resource : Type*
       (fun κ r => ((qZ κ r - 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ saltBits κ) := by
   intro κ r test htest
   rcases hW κ r test htest with ⟨h0, hZ⟩
-  change advantage (roCommitProtocol saltBits outBits) fcom.toProtocol (dummyAdversary 2 _ _)
-    (roCommitSim saltBits outBits) test.corrupted (constEnv test κ) κ test.aux ≤
-    ((qZ κ r - 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ saltBits κ
   have h := advantage_roCommit_honestCommitter saltBits outBits h0
     (constEnv_polyBounded hZ) κ test.aux
   rwa [Polynomial.eval_C] at h
@@ -174,13 +171,9 @@ theorem roCommit_corruptCommitter_dummy_indistinguishableWithin {Resource : Type
       (fun κ r => ((qZ κ r).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ outBits κ) := by
   intro κ r test htest
   rcases hW κ r test htest with ⟨hC0, hZ⟩
-  change advantage (roCommitProtocol saltBits outBits) fcom.toProtocol (dummyAdversary 2 _ _)
-    (roCommitSim saltBits outBits) test.corrupted (constEnv test κ) κ test.aux ≤
-    ((qZ κ r).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ outBits κ
-  rw [hC0]
   have h := advantage_roCommit_corruptCommitter saltBits outBits
     (constEnv_polyBounded hZ) κ test.aux
-  rwa [Polynomial.eval_C] at h
+  rwa [Polynomial.eval_C, ← hC0] at h
 
 private theorem roCommitDummyError_C (saltBits outBits : ℕ → ℕ) (κ qZ : ℕ) :
     roCommitDummyError saltBits outBits (Polynomial.C qZ) κ =
@@ -200,12 +193,9 @@ theorem roCommit_dummy_indistinguishableWithin {Resource : Type*}
       (ucGame fcom.toProtocol (roCommitSim saltBits outBits)) Within
       (fun κ r => roCommitConcreteDummyError saltBits outBits κ (qZ κ r)) := by
   intro κ r test htest
-  change advantage (roCommitProtocol saltBits outBits) fcom.toProtocol (dummyAdversary 2 _ _)
-    (roCommitSim saltBits outBits) test.corrupted (constEnv test κ) κ test.aux ≤
-    roCommitConcreteDummyError saltBits outBits κ (qZ κ r)
-  rw [← roCommitDummyError_C]
-  exact advantage_roCommitSim_le saltBits outBits test.corrupted
+  have h := advantage_roCommitSim_le saltBits outBits test.corrupted
     (constEnv_polyBounded (hW κ r test htest)) κ test.aux
+  rwa [roCommitDummyError_C] at h
 
 /-- Concrete realization against an arbitrary adversary `A` with per-activation call budget `qA`,
 over arbitrary `{Resource : Type*}`. -/
@@ -342,6 +332,12 @@ private theorem eval_exec_real_eq_realRun (saltBits outBits : ℕ → ℕ) (C : 
   rw [exec_dummyAdversary]
   exact SSP.eval_run_eq_runWith_of_pure_init _ _ (closeEval_real_init saltBits outBits κ C) _
 
+@[local simp]
+private theorem realRun_pure {saltBits outBits : ℕ → ℕ} {C : Finset (Fin 2)} {κ : ℕ}
+    {α : Type} (a : α) (st : RealState) :
+    realRun saltBits outBits C κ (pure a) st = PMF.pure a := by
+  simp [realRun]
+
 /-- One real activation followed by a continuation: the law of the activation, then the run of
 the continuation from the state it reached. -/
 private theorem realRun_query_bind {saltBits outBits : ℕ → ℕ} {C : Finset (Fin 2)} {κ : ℕ}
@@ -355,6 +351,16 @@ private theorem realRun_query_bind {saltBits outBits : ℕ → ℕ} {C : Finset 
   subst hd
   rw [realRun, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, PMF.map_bind]
   rfl
+
+private theorem realRun_query_pure {saltBits outBits : ℕ → ℕ} {C : Finset (Fin 2)} {κ : ℕ}
+    {α : Type} {q : (Fin 2 × CommitmentInput) ⊕ RoutedNetQ 2 CommitmentInput ROCommitFullNetQ}
+    {k : ROExecSpec q → ProbOracleComp ROExecSpec α} {st st' : RealState} {r : ROExecSpec q}
+    (hd : Machine.closeEval
+      (((corruptRouter C (roCommitProtocol saltBits outBits κ C)).handle q).run st) =
+        PMF.pure (r, st')) :
+    realRun saltBits outBits C κ (ProbOracleComp.query q >>= k) st =
+      realRun saltBits outBits C κ (k r) st' :=
+  (realRun_query_bind hd).trans (PMF.pure_bind _ _)
 
 /-! #### Hiding: salt guessing with corrupted receiver (`C = {1}`) -/
 
@@ -390,35 +396,28 @@ private theorem eval_exec_roSaltGuessEnv_real (saltBits outBits : ℕ → ℕ) (
           if b && decide (salt = 0) then PMF.pure true
           else (dyadicSample outBits κ).eval.bind fun v => PMF.pure (decide (v = h)) := by
   rw [eval_exec_real_eq_realRun, roSaltGuessEnv]
-  erw [realRun_query_bind
-    (closeEval_real_inl_commit saltBits outBits κ {1} (by decide) b .waiting _ rfl),
-    _root_.PMF.bind_bind]
+  refine (realRun_query_bind
+    (closeEval_real_inl_commit saltBits outBits κ {1} (by decide) b .waiting _ rfl)).trans ?_
+  uc_norm
   refine congrArg _ (funext fun salt => ?_)
-  erw [memoize_nil, PMF.map_bind, _root_.PMF.bind_bind]
+  rw [memoize_nil]
+  uc_norm
   refine congrArg _ (funext fun h => ?_)
-  erw [PMF.pure_map, PMF.pure_bind]
-  dsimp only
-  erw [realRun_query_bind (closeEval_real_plainNet_pure saltBits outBits κ {1} .readCommit
+  refine (realRun_query_pure (closeEval_real_plainNet_pure saltBits outBits κ {1} .readCommit
     (.committed h (b, salt), .waiting) (.committed h (b, salt), .waiting)
     { secParam := κ, cache := [((b, salt), h)] } (.commitMsg (some h))
-    (by simp [roCommitHybrid, StateT.run])), PMF.pure_bind,
-    realRun_query_bind (closeEval_real_roParty saltBits outBits κ {1} 1 (true, 0) _ _)]
+    (by simp [roCommitHybrid, StateT.run]))).trans ?_
+  refine (realRun_query_bind
+    (closeEval_real_roParty saltBits outBits κ {1} 1 (true, 0) _ _)).trans ?_
   simp only [Finset.mem_singleton, ↓reduceIte]
   by_cases hbs : b && decide (salt = 0)
   · obtain ⟨rfl, rfl⟩ : b = true ∧ salt = 0 := by simpa using hbs
-    erw [memoize_of_some _ _ _ h (by simp), PMF.pure_map, PMF.pure_bind]
-    simp [realRun, saltGuessOut]
+    rw [memoize_of_some _ _ _ h (by simp)]
+    uc_norm [realRun_pure, saltGuessOut]
   · have hne : ((true, 0) == ((b, salt) : ROCommitQuery)) = false :=
       beq_false_of_ne fun heq => by obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq; simp at hbs
-    have hmiss : memoize (fun _ => (dyadicSample outBits κ).eval) ((true, 0) : ROCommitQuery)
-        [((b, salt), h)] = (dyadicSample outBits κ).eval.bind fun v =>
-          PMF.pure (v, [((true, 0), v), ((b, salt), h)]) :=
-      memoize_of_none _ _ _ (by unfold List.lookup; rw [hne]; rfl)
-    erw [hmiss, PMF.map_bind, _root_.PMF.bind_bind]
-    simp only [hbs, Bool.false_eq_true, ↓reduceIte]
-    refine congrArg _ (funext fun v => ?_)
-    erw [PMF.pure_map, PMF.pure_bind]
-    simp [realRun, saltGuessOut]
+    rw [memoize_of_none _ _ _ (by dsimp only [List.lookup]; rw [hne])]
+    uc_norm [hbs, Bool.false_eq_true, ↓reduceIte, realRun_pure, saltGuessOut]
 
 /-- Ideal world, `C = {1}`: by pre-open hiding of `fcom` (`runFrom_fcom_committed`), the
 simulator's view after the commitment does not depend on the committed bit. -/
@@ -445,7 +444,8 @@ private theorem exec_roSaltGuessEnv_ideal_eq (S : ROCommitSim) (κ : ℕ) (z : L
         (idealSt S κ {1} sA .idle) = pure (none, idealSt S κ {1} sA (.committed b false)) := rfl
   simp only [hcommit, hadv, pure_bind, bind_map_left, Machine.runFrom_pure, map_pure]
   refine congrArg _ (bind_congr fun x => ?_)
-  erw [hadv, hadv]
+  rw [show ((execMachine fcom.toProtocol S κ {1}).handle _).run _ = _ from hadv false x.2 _ x.1.2,
+    show ((execMachine fcom.toProtocol S κ {1}).handle _).run _ = _ from hadv true x.2 _ x.1.2]
   simp only [bind_map_left]
 
 /-- Hiding lower bound against `C = {1}` (`0 ∉ C`): there exist `3`-call environments
@@ -485,14 +485,14 @@ theorem exists_saltGuess_not_roCommit_indistinguishableWithin :
     simp only [Game.succProbability, ucDummyGame, ucGame]
     rw [eval_exec_roSaltGuessEnv_real]
     simp [PMF.bind_const, hPO]
+  have h0 : (dyadicSample saltBits κ).eval 0 = (pS : ℝ≥0∞) := by
+    simp [pS, eval_dyadicSample_apply, Nat.pos_of_ne_zero (pow_ne_zero _ two_ne_zero)]
   have hTrue : (ucDummyGame (roCommitProtocol saltBits outBits)
       ⟨{1}, roSaltGuessEnv true, z⟩ κ).succProbability = pS + (1 - pS) * pO := by
     simp only [Game.succProbability, ucDummyGame, ucGame]
     rw [eval_exec_roSaltGuessEnv_real, PMF.bind_apply]
     simp only [Bool.true_and, decide_eq_true_eq]
     rw [tsum_eq_add_tsum_ite (0 : ℕ)]
-    have h0 : (dyadicSample saltBits κ).eval 0 = (pS : ℝ≥0∞) := by
-      simp [pS, eval_dyadicSample_apply, Nat.pos_of_ne_zero (pow_ne_zero _ two_ne_zero)]
     have hRest : (∑' s, @ite ℝ≥0∞ (s = 0) (Classical.propDecidable _) 0
         ((dyadicSample saltBits κ).eval s)) = ((1 - pS : ℝ≥0) : ℝ≥0∞) := by
       rw [ENNReal.coe_sub, ENNReal.coe_one]
@@ -511,23 +511,19 @@ theorem exists_saltGuess_not_roCommit_indistinguishableWithin :
   have hIdEq : (ucGame fcom.toProtocol S ⟨{1}, roSaltGuessEnv false, z⟩ κ).succProbability =
       (ucGame fcom.toProtocol S ⟨{1}, roSaltGuessEnv true, z⟩ κ).succProbability := by
     simp only [ucGame, Game.succProbability, exec_roSaltGuessEnv_ideal_eq]
-  have hMid : ε κ r + ε κ r <
-      (ucDummyGame (roCommitProtocol saltBits outBits) ⟨{1}, roSaltGuessEnv false, z⟩ κ).advantage
-        (ucGame fcom.toProtocol S ⟨{1}, roSaltGuessEnv false, z⟩ κ) +
-      (ucDummyGame (roCommitProtocol saltBits outBits) ⟨{1}, roSaltGuessEnv true, z⟩ κ).advantage
-        (ucGame fcom.toProtocol S ⟨{1}, roSaltGuessEnv true, z⟩ κ) := by
-    have hP1 (n) : ((2 : ℝ≥0) ^ n)⁻¹ ≤ 1 :=
-      inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num : (1 : ℝ≥0) ≤ 2))
-    have hEpsR : (2 : ℝ) * ε κ r < (pS : ℝ) * (1 - pO) := by
-      simpa [pS, pO, NNReal.coe_sub (hP1 _)] using NNReal.coe_lt_coe.mpr hEps
-    rw [← NNReal.coe_lt_coe, NNReal.coe_add, NNReal.coe_add, Game.coe_advantage,
-      Game.coe_advantage, hFalse, hTrue, hIdEq, NNReal.coe_add, NNReal.coe_mul,
-      NNReal.coe_sub (hP1 _), NNReal.coe_one]
-    let idP : ℝ := (ucGame fcom.toProtocol S ⟨{1}, roSaltGuessEnv true, z⟩ κ).succProbability
-    linarith [hEpsR, le_abs_self ((pS : ℝ) + (1 - pS) * pO - idP),
-      abs_sub_comm (pO : ℝ) idP ▸ le_abs_self (idP - pO)]
-  exact not_lt_of_ge (add_le_add (hInd κ r ⟨{1}, roSaltGuessEnv false, z⟩ hW0)
-    (hInd κ r ⟨{1}, roSaltGuessEnv true, z⟩ hW1)) hMid
+  have hP1 (n) : ((2 : ℝ≥0) ^ n)⁻¹ ≤ 1 :=
+    inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num : (1 : ℝ≥0) ≤ 2))
+  have h0' := NNReal.coe_le_coe.mpr (hInd κ r ⟨{1}, roSaltGuessEnv false, z⟩ hW0)
+  have h1' := NNReal.coe_le_coe.mpr (hInd κ r ⟨{1}, roSaltGuessEnv true, z⟩ hW1)
+  have hEpsR : (2 : ℝ) * ε κ r < (pS : ℝ) * (1 - pO) := by
+    simpa [pS, pO, NNReal.coe_sub (hP1 _)] using NNReal.coe_lt_coe.mpr hEps
+  have h1Sub : ((1 - pS : ℝ≥0) : ℝ) = 1 - pS := by
+    rw [NNReal.coe_sub (hP1 (saltBits κ)), NNReal.coe_one]
+  simp only [Game.coe_advantage, hFalse, hTrue, hIdEq, NNReal.coe_add, NNReal.coe_mul,
+    h1Sub] at h0' h1'
+  let idP : ℝ := (ucGame fcom.toProtocol S ⟨{1}, roSaltGuessEnv true, z⟩ κ).succProbability
+  linarith [le_abs_self ((pS : ℝ) + (1 - pS) * pO - idP),
+    abs_sub_comm (pO : ℝ) idP ▸ le_abs_self (idP - pO)]
 
 /-! #### Binding: equivocation with corrupted committer (`C = {0}`) -/
 
@@ -592,38 +588,36 @@ private theorem eval_exec_roBindEquivocEnv_real (saltBits outBits : ℕ → ℕ)
   have h1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
   rw [eval_exec_real_eq_realRun, roBindEquivocEnv, roCollPrefix]
   simp only [bind_assoc]
-  erw [realRun_query_bind (closeEval_real_roParty saltBits outBits κ {0} 0 (false, 0) _ _)]
-  simp only [h0, ↓reduceIte]
-  erw [memoize_nil, PMF.map_bind, _root_.PMF.bind_bind]
+  refine (realRun_query_bind
+    (closeEval_real_roParty saltBits outBits κ {0} 0 (false, 0) _ _)).trans ?_
+  simp only [h0, ↓reduceIte, memoize_nil]
+  uc_norm
   refine congrArg _ (funext fun h₀ => ?_)
-  erw [PMF.pure_map, PMF.pure_bind,
-    realRun_query_bind (closeEval_real_roParty saltBits outBits κ {0} 0 (true, 0) _ _)]
+  refine (realRun_query_bind
+    (closeEval_real_roParty saltBits outBits κ {0} 0 (true, 0) _ _)).trans ?_
   simp only [h0, ↓reduceIte]
-  erw [memoize_of_none _ _ _ rfl, PMF.map_bind, _root_.PMF.bind_bind]
+  rw [memoize_of_none _ _ _ rfl]
+  uc_norm
   refine congrArg _ (funext fun h₁ => ?_)
-  erw [PMF.pure_map, PMF.pure_bind]
-  simp only [pure_bind]
   by_cases hh : h₀ = h₁
   · subst hh
-    simp only [↓reduceIte, decide_true, Bool.or_true]
-    erw [realRun_query_bind (closeEval_real_plainNet_pure saltBits outBits κ {0}
+    simp only [↓reduceIte, decide_true, Bool.or_true, roBindTail]
+    refine (realRun_query_pure (closeEval_real_plainNet_pure saltBits outBits κ {0}
       (.deliverCommit h₀) (.idle, .waiting) (.idle, .committed h₀) _ .ack
-      (by simp [roCommitHybrid, h0, StateT.run])), PMF.pure_bind]
-    unfold roBindTail
-    erw [realRun_query_bind (closeEval_real_inl_pure saltBits outBits κ {0} h1 .query
+      (by simp [roCommitHybrid, h0, StateT.run]))).trans ?_
+    refine (realRun_query_pure (closeEval_real_inl_pure saltBits outBits κ {0} h1 .query
       (.idle, .committed h₀) (.idle, .committed h₀) _ (some .receipt)
-      (by simp [roCommitHybrid, h1, StateT.run])), PMF.pure_bind]
+      (by simp [roCommitHybrid, h1, StateT.run]))).trans ?_
     simp only [↓reduceIte]
-    erw [realRun_query_bind (closeEval_real_deliverOpen_query saltBits outBits κ {0} h1 .idle h₀
-      (b, 0) _ rfl (Or.inl h0)), memoize_of_some _ _ _ h₀ (by cases b <;> rfl), PMF.pure_map,
-      PMF.pure_bind]
-    dsimp only
-    simp only [↓reduceIte]
-    erw [realRun_query_bind (closeEval_real_inl_pure saltBits outBits κ {0} h1 .query
+    refine (realRun_query_bind (closeEval_real_deliverOpen_query saltBits outBits κ {0} h1 .idle h₀
+      (b, 0) _ rfl (Or.inl h0))).trans ?_
+    rw [memoize_of_some _ _ _ h₀ (by cases b <;> rfl)]
+    uc_norm [↓reduceIte]
+    refine (realRun_query_pure (closeEval_real_inl_pure saltBits outBits κ {0} h1 .query
       (.idle, .opened b) (.idle, .opened b) _ (some (.opened b))
-      (by simp [roCommitHybrid, h1, StateT.run])), PMF.pure_bind]
-    simp [realRun]
-  · simp [hh, Ne.symm hh, realRun]
+      (by simp [roCommitHybrid, h1, StateT.run]))).trans ?_
+    uc_norm [realRun_pure]
+  · simp [hh, Ne.symm hh]
 
 private theorem bind_apply_true_add_le_one {α : Type} (μ : PMF α) {f g : α → PMF Bool}
     (h : ∀ a, f a true + g a true ≤ 1) : (μ.bind f) true + (μ.bind g) true ≤ 1 := by
@@ -655,10 +649,11 @@ private theorem roBindTail_ideal_add_le_one (S : ROCommitSim) (κ : ℕ)
   · have hq : ((execMachine fcom.toProtocol S κ {0}).handle (.inl (1, .query))).run
         (idealSt S κ {0} sA .idle) = pure (none, idealSt S κ {0} sA .idle) := rfl
     simp [roBindTail, hq]
-  · have hq (x : ((liftAdversary (S κ {0})).comp (corruptRouter {0} (fcomLocked bStar))).State) :
+  · have hq (sA' : (S κ {0}).State) (ph' : CommitmentPhase) :
         ((((liftAdversary (S κ {0})).comp (corruptRouter {0} (fcomLocked bStar))).handle
-          (.inl (1, .query))).run x = pure (fcomLockedReply bStar x.2, x)) := by
-      rcases x with ⟨_, ⟨_ | _, _ | _, _ | _⟩⟩ <;> rfl
+          (.inl (1, .query))).run (sA', ph') =
+          pure (fcomLockedReply bStar ph', (sA', ph'))) := by
+      rcases ph' with ⟨_ | _, _ | _, _ | _⟩ <;> rfl
     have hlock (b : Bool) :
         (Machine.closeEval ((execMachine fcom.toProtocol S κ {0}).runFrom (roBindTail b)
           (idealSt S κ {0} sA (.active bStar ph)))).map Prod.fst =
@@ -666,22 +661,19 @@ private theorem roBindTail_ideal_add_le_one (S : ROCommitSim) (κ : ℕ)
           (corruptRouter {0} (fcomLocked bStar))).runFrom (roBindTail b) (sA, ph))).map
           Prod.fst := by
       rw [idealSt, runFrom_execMachine_fcom_locked]
-      erw [Machine.closeEval_map, PMF.map_comp]
-      rfl
+      uc_norm
     have hnot : (Machine.closeEval (((liftAdversary (S κ {0})).comp
         (corruptRouter {0} (fcomLocked bStar))).runFrom (roBindTail (!bStar)) (sA, ph))).map
         Prod.fst = PMF.pure false := by
-      unfold roBindTail
-      erw [Machine.runFrom_bind, Machine.runFrom_query, hq, pure_bind]
-      dsimp only
+      dsimp only [roBindTail]
+      uc_norm [queryParty, queryAdv, hq]
       split_ifs
-      · erw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.map_bind]
-        refine (congrArg _ (funext fun y => ?_)).trans (PMF.bind_const _ _)
-        erw [Machine.runFrom_bind, Machine.runFrom_query, hq, pure_bind, Machine.runFrom_pure,
-          Machine.closeEval_pure, PMF.pure_map]
-        unfold fcomLockedReply
-        split_ifs <;> cases bStar <;> simp
-      · erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map]
+      · uc_norm
+        refine (congrArg _ (funext fun ⟨_, (sA' : (S κ {0}).State), (ph' : CommitmentPhase)⟩ =>
+          ?_)).trans (PMF.bind_const _ _)
+        uc_norm [queryParty, hq]
+        rcases ph' with ⟨_ | _, _ | _, _ | _⟩ <;> cases bStar <;> rfl
+      · uc_norm
     rw [hlock, hlock]
     cases bStar <;> simp only [Bool.not_false, Bool.not_true] at hnot <;>
       simp only [hnot, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, add_zero, zero_add] <;>
