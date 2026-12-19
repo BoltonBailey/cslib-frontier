@@ -86,6 +86,10 @@ and source-checked result registration are tracked in #17961.
   polynomial of `jacobiMatrix` and tridiagonal realizations, eigenvector equation for
   `jacobiMatrix`, and diagonal intertwining with symmetric tridiagonal realizations (yielding
   similarity when the diagonal entries are units).
+* `Cslib.ForMathlib.Polynomial.Gegenbauer.four_mul_jacobiBeta`,
+  `Cslib.ForMathlib.Polynomial.Gegenbauer.jacobiBeta_mono`,
+  `Cslib.ForMathlib.Polynomial.Gegenbauer.jacobiBeta_anti`: `4 * jacobiBeta lam m` formula and
+  monotonicity of `jacobiBeta lam` in the index for `1 ≤ lam` and antitonicity for `0 < lam ≤ 1`.
 
 ## References
 
@@ -1190,7 +1194,65 @@ theorem leadingCoeff_gegenbauer_of_pos {lam : R} (hlam : 0 < lam) (n : ℕ) :
     (gegenbauer lam n).leadingCoeff = 2 ^ n * (ascPochhammer R n).eval lam / (n.factorial : R) :=
   leadingCoeff_gegenbauer (ascPochhammer_pos n lam hlam).ne'
 
+/-- For `0 < lam`, `4 * jacobiBeta lam m = 1 - lam * (lam - 1) / ((lam + m) * (lam + m + 1))`. -/
+theorem four_mul_jacobiBeta {lam : R} (hlam : 0 < lam) (m : ℕ) :
+    4 * jacobiBeta lam m = 1 - lam * (lam - 1) / ((lam + m) * (lam + m + 1)) := by
+  rw [jacobiBeta_def]
+  have hm : (0 : R) ≤ m := Nat.cast_nonneg m
+  have h1 : lam + (m : R) ≠ 0 := (add_pos_of_pos_of_nonneg hlam hm).ne'
+  have h2 : lam + (m : R) + 1 ≠ 0 := (add_pos (add_pos_of_pos_of_nonneg hlam hm) one_pos).ne'
+  field_simp
+  ring
+
 end OrderedField
+
+section LinearOrderedField
+
+variable {R : Type*} [Field R] [LinearOrder R] [IsStrictOrderedRing R]
+
+private theorem jacobiBeta_denom_pos {lam : R} (hlam : 0 < lam) (a : ℕ) :
+    0 < (lam + (a : R)) * (lam + (a : R) + 1) :=
+  mul_pos (add_pos_of_pos_of_nonneg hlam (Nat.cast_nonneg a))
+    (add_pos (add_pos_of_pos_of_nonneg hlam (Nat.cast_nonneg a)) one_pos)
+
+private theorem jacobiBeta_denom_mono {lam : R} (hlam : 0 < lam) {a b : ℕ} (hab : a ≤ b) :
+    (lam + (a : R)) * (lam + (a : R) + 1) ≤ (lam + (b : R)) * (lam + (b : R) + 1) := by
+  have habR : (a : R) ≤ (b : R) := Nat.cast_le.mpr hab
+  have ha0 : 0 < lam + (a : R) := add_pos_of_pos_of_nonneg hlam (Nat.cast_nonneg a)
+  have hb0 : 0 < lam + (b : R) := add_pos_of_pos_of_nonneg hlam (Nat.cast_nonneg b)
+  exact mul_le_mul (add_le_add le_rfl habR) (add_le_add (add_le_add le_rfl habR) le_rfl)
+    (add_pos ha0 one_pos).le hb0.le
+
+/-- For `1 ≤ lam`, `m ↦ jacobiBeta lam m` is monotone increasing. -/
+theorem jacobiBeta_mono {lam : R} (hlam : 1 ≤ lam) : Monotone (jacobiBeta lam) := by
+  intro a b hab
+  have hpos : 0 < lam := lt_of_lt_of_le one_pos hlam
+  have hnum : 0 ≤ lam * (lam - 1) := mul_nonneg hpos.le (sub_nonneg.mpr hlam)
+  have hdiv : lam * (lam - 1) / ((lam + (b : R)) * (lam + (b : R) + 1)) ≤
+      lam * (lam - 1) / ((lam + (a : R)) * (lam + (a : R) + 1)) :=
+    div_le_div_of_nonneg_left hnum (jacobiBeta_denom_pos hpos a) (jacobiBeta_denom_mono hpos hab)
+  have h4 : 4 * jacobiBeta lam a ≤ 4 * jacobiBeta lam b := by
+    rw [four_mul_jacobiBeta hpos a, four_mul_jacobiBeta hpos b]
+    exact sub_le_sub_left hdiv 1
+  exact le_of_mul_le_mul_left h4 (by norm_num : (0 : R) < 4)
+
+/-- For `0 < lam ≤ 1`, `m ↦ jacobiBeta lam m` is antitone. -/
+theorem jacobiBeta_anti {lam : R} (hlam0 : 0 < lam) (hlam1 : lam ≤ 1) :
+    Antitone (jacobiBeta lam) := by
+  intro a b hab
+  have hnum : lam * (lam - 1) ≤ 0 :=
+    mul_nonpos_of_nonneg_of_nonpos hlam0.le (sub_nonpos.mpr hlam1)
+  have hdiv : lam * (lam - 1) / ((lam + (a : R)) * (lam + (a : R) + 1)) ≤
+      lam * (lam - 1) / ((lam + (b : R)) * (lam + (b : R) + 1)) := by
+    simp_rw [div_eq_mul_inv]
+    exact mul_le_mul_of_nonpos_left
+      (inv_anti₀ (jacobiBeta_denom_pos hlam0 a) (jacobiBeta_denom_mono hlam0 hab)) hnum
+  have h4 : 4 * jacobiBeta lam b ≤ 4 * jacobiBeta lam a := by
+    rw [four_mul_jacobiBeta hlam0 b, four_mul_jacobiBeta hlam0 a]
+    exact sub_le_sub_left hdiv 1
+  exact le_of_mul_le_mul_left h4 (by norm_num : (0 : R) < 4)
+
+end LinearOrderedField
 
 -- Boundary checks: explicit `λ = 3` quadratic and degenerate `λ = -1` / `λ = 0` witnesses.
 private example : gegenbauer (3 : ℚ) 2 = C 24 * X ^ 2 - C 3 := by
