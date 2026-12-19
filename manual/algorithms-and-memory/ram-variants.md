@@ -1,5 +1,9 @@
 # RAM variants and allocating pointer machines
 
+> **Archived reference.** The reference series was frozen in November 2026.
+> Source links point to specific revisions. Check the
+> [current API](https://www.cslib.io/cslib-frontier/search.html) before reusing an example.
+
 ## Unbounded natural registers
 
 [CslibFrontier/Computability/RAM/Defs.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Computability/RAM/Defs.lean) defines `Cslib.RAM` over the upstream URM register store. Registers hold arbitrary natural numbers; inputs occupy the initial registers, the remainder starts at zero, and register zero is the output. Instructions include constants, addition, truncated subtraction, multiplication, indirect loads/stores and a positive branch. Falling past the program list halts; subsequent clocked runs stutter. A partial evaluator and relational execution are linked by determinism and run/evaluation correspondence [cslib-frontier][complexitylib].
@@ -81,7 +85,7 @@ closed under the operations is preserved by execution. `PointerMachine.Renaming`
 with the same cost.
 
 For address changes, import
-[`CslibFrontier.Computability.PointerMachine.Simulation`](../../CslibFrontier/Computability/PointerMachine/Simulation.lean).
+[`CslibFrontier.Computability.PointerMachine.Simulation`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/PointerMachine/Simulation.lean).
 `State.Embeds f x y` requires valid states, identical control and data, and an injective
 map from the allocated source addresses into the target heap. Registers and record
 fields follow that map. The target may contain extra records, including incoming links
@@ -105,14 +109,14 @@ and `Symbols.symbolRenaming` state that programs neither produce symbols nor tel
 them apart except by equality.
 
 After the [standard setup](../workflows/getting-started.md), check the
-[clients](../../CslibFrontierTests/PointerMachine.lean) with
+[clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PointerMachine.lean) with
 `lake build CslibFrontierTests.PointerMachine --wfail --iofail`.
 They run one program on symbols, integers and pointers with exact instruction
 accounting, initialize integer fields from reset data registers, and chase parent links in a
 loop using pointer equality and copying. They also cover null access, new records and invalid
 pointers. The clients
 are model examples, not a verified union-find implementation or lower bound.
-The [embedding client](../../CslibFrontierTests/PointerMachineEmbedding.lean), checked with
+The [embedding client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PointerMachineEmbedding.lean), checked with
 `lake build CslibFrontierTests.PointerMachineEmbedding --wfail --iofail`, embeds a two-node
 chain into a reordered four-node heap with extra incoming links. It checks fresh allocation,
 preservation of old address images, and a loop whose exact cost remains 15 instructions.

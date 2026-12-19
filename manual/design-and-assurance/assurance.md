@@ -1,5 +1,9 @@
 # Assurance and trust
 
+> **Archived reference.** The reference series was frozen in November 2026.
+> Source links point to specific revisions. Check the
+> [current API](https://www.cslib.io/cslib-frontier/search.html) before reusing an example.
+
 ## What each check establishes
 
 The library's assurance mechanisms address different questions. A build checks elaboration and proof acceptance; a transitive axiom audit restricts logical dependencies; the results registry checks the identity of the theorems it lists; mathematical review assesses whether the statements express the intended result. These are complementary forms of evidence. Lean's official validation guide explicitly separates proof validity from theorem meaning. [lean-validation][lean-validation]

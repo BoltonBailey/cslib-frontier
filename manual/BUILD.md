@@ -113,8 +113,9 @@ removed automatically. For repeated independent TeX compilation, run XeLaTeX thr
 from the output directory so the contents and citations stabilize. Generated links to repository
 files outside the selected book point to GitHub at the rendered commit; the PDF can be moved
 without retaining the checkout. Push that commit before sharing the PDF. Links within the book
-remain internal anchors, and source Markdown keeps its checkout-relative links. The builder
-rejects links to uncommitted or locally modified repository targets: commit those targets first
+remain internal anchors. Archived reference chapters already link to Lean sources at specific
+revisions. These external links retain their original targets in the PDF. For checkout-relative
+links, the builder rejects uncommitted or locally modified repository targets. Commit those first
 so the linked content matches the source being reviewed. Uncommitted book prose can still be
 rendered when its external source targets are committed. A successful builder exits
 zero; the full build also prints the PDF metadata. The full build fails when XeTeX reports a

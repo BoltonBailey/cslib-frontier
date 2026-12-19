@@ -1,5 +1,9 @@
 # Architecture and design decisions
 
+> **Archived reference.** The reference series was frozen in November 2026.
+> Source links point to specific revisions. Check the
+> [current API](https://www.cslib.io/cslib-frontier/search.html) before reusing an example.
+
 ## Programs, semantics and implementation witnesses
 
 The machine layer extends CSLib's configurations and actions rather than introducing unrelated deterministic and nondeterministic machines. The parametric choice interface recovers `MultiTapeTM` and `MultiTapeNTM` step-exactly. Additional interpretations preserve the distinctions between fair probabilistic choice, counted branch multiplicity and alternating acceptance. The [machine survey](../machines-and-classes/index.md) explains these definitions and their bridges.
@@ -15,7 +19,7 @@ The public direction is plain computability with independent time and space boun
 Input length is the length of the chosen encoding. Binary naturals, unary controls, framed lists, finite structures and machine descriptions have different size laws; changing an encoding can change the resource claim. The library therefore uses explicit input/output embeddings in computability statements and proves encoding-size bounds. For low-space functions the additional question is whether returned data counts toward the workspace contract. `ComputableInOWithOutput` charges output size while `ComputableInO` does not; logarithmic-space transductions have a separate convention. See the [resource table](../machines-and-classes/native-and-resources.md).
 
 For framed list size bounds, reuse `length_encList_sublist` from
-[Encodings/List/Size.lean](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/List/Size.lean).
+[Encodings/List/Size.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/List/Size.lean).
 A suffix hypothesis `h` supplies `h.sublist`, so `length_encList_sublist enc h.sublist`
 bounds its encoded length by that of the original list. IP/MIP replay histories and TQBF
 frame/state bounds use this shared API without changing their encodings.
@@ -39,12 +43,12 @@ The library repeatedly separates a high-level operation from its representation.
 The circuit refactor is documented by [PR #520](https://github.com/cslib-community/cslib-frontier/pull/520). The later named-cell pivot is documented by [issue #2205](https://github.com/cslib-community/cslib-frontier/issues/2205) and [PR #2228](https://github.com/cslib-community/cslib-frontier/pull/2228). The latter completes insertion-related Fibonacci-heap operations, not the full priority-queue refinement: decrease-key and extract-min remain outside that milestone. Their reported proof-size comparisons are historical measurements by the contributors, not benchmarks reproduced in the historical study.
 
 For list recursions that emit blocks and replace a carry at each indexed step, import
-[`Foundations/Data/List/EmitChain.lean`](../../CslibFrontier/Foundations/Data/List/EmitChain.lean)
+[`Foundations/Data/List/EmitChain.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/Data/List/EmitChain.lean)
 and use `List.eq_flatMap_range_of_emit`. Supply the short-suffix equation and the one-step
 equation; the theorem expands the consumed prefix as an indexed `flatMap`, followed by the
 terminal suffix. The carry update must depend only on the absolute step index. The two
-[clause-splitting](../../CslibFrontier/Logics/Propositional/CNF/ThreeCNF/PolyTime.lean)
-[certificates](../../CslibFrontier/Logics/Propositional/CNF/ThreeCNF/Exact/PolyTime.lean)
+[clause-splitting](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/CNF/ThreeCNF/PolyTime.lean)
+[certificates](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/CNF/ThreeCNF/Exact/PolyTime.lean)
 use this with two reserved literals: ordinary splitting emits one clause and carries a negative
 fresh literal, while the count-preserving OR chain emits three clauses and carries a positive
 fresh literal. The equality preserves the output list, including order and repeated clauses;

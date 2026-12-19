@@ -158,7 +158,10 @@ class ManualChecks(unittest.TestCase):
 
     def test_missing_link_is_reported(self):
         self.doc.write_text(self.doc.read_text() + "\n[Missing](missing.md)\n")
-        self.assertTrue(any("missing local link" in e for e in self.errors()))
+        result = check(self.repo)
+        self.assertTrue(any("missing local link" in e for e in result["errors"]))
+        self.assertEqual(result["local_links_missing"], 1)
+        self.assertEqual(result["local_links_missing_exempt"], 0)
 
     def test_missing_anchor_is_reported(self):
         readme = self.manual / "README.md"
@@ -504,6 +507,11 @@ class ManualChecks(unittest.TestCase):
         result = check(self.repo)
         self.assertEqual(result["errors"], [])
         self.assertEqual(result["frozen_documents"], 1)
+        self.assertEqual(result["local_links_encountered"], 9)
+        self.assertEqual(result["local_links_checked"], 4)
+        self.assertEqual(result["local_links_exempt"], 5)
+        self.assertEqual(result["local_links_missing"], 2)
+        self.assertEqual(result["local_links_missing_exempt"], 2)
         # The same stale anchor in a maintained page still fails.
         self.doc.write_text(self.doc.read_text() + f"\n[two]({url})\n")
         self.assertEqual(self.errors(), [f"workflows/first.md: {STALE_SOURCE_ANCHOR}: {url}"])

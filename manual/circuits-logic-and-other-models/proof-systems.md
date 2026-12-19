@@ -1,10 +1,14 @@
 # Propositional models and proof complexity
 
+> **Archived reference.** The reference series was frozen in November 2026.
+> Source links point to specific revisions. Check the
+> [current API](https://www.cslib.io/cslib-frontier/search.html) before reusing an example.
+
 cslib-frontier represents propositional syntax as concrete finite data and distinguishes satisfiability, derivability and resource-bounded proof objects. This supports reductions, model counting and lower bounds without identifying a proof's length with the time needed to find it. [cslib-frontier][complexitylib]
 
 ## CNF, CSP and quantified formulas
 
-[CNF](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Logics/Propositional/CNF.lean#L67) is a list of clauses, each a list of signed variables. Ordering and repeated occurrences are retained. Several useful sizes coexist: clause count, literal-occurrence count, distinct-variable support, maximum clause width and serialized bit length. In a fixed-width SAT theorem the stated width convention must be checked; in resolution, width is explicitly the number of distinct literals. A further measure, `CNF.connectiveCount`, counts the binary AND and OR symbols of the written formula (`k - 1` ORs per clause of `k` literals, `m - 1` ANDs between `m` clauses); [CNF/TruthTable.lean](../../CslibFrontier/Logics/Propositional/CNF/TruthTable.lean) proves that the truth-table formula `CNF.ofTruthTable f` of any `f : (Fin ℓ → Bool) → Bool` computes it with at most `ℓ * 2 ^ ℓ` such symbols and at most `ℓ * 2 ^ ℓ` literal occurrences (Arora–Barak draft, Claim 2.14).
+[CNF](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Logics/Propositional/CNF.lean#L67) is a list of clauses, each a list of signed variables. Ordering and repeated occurrences are retained. Several useful sizes coexist: clause count, literal-occurrence count, distinct-variable support, maximum clause width and serialized bit length. In a fixed-width SAT theorem the stated width convention must be checked; in resolution, width is explicitly the number of distinct literals. A further measure, `CNF.connectiveCount`, counts the binary AND and OR symbols of the written formula (`k - 1` ORs per clause of `k` literals, `m - 1` ANDs between `m` clauses); [CNF/TruthTable.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/CNF/TruthTable.lean) proves that the truth-table formula `CNF.ofTruthTable f` of any `f : (Fin ℓ → Bool) → Bool` computes it with at most `ℓ * 2 ^ ℓ` such symbols and at most `ℓ * 2 ^ ℓ` literal occurrences (Arora–Barak draft, Claim 2.14).
 
 To certify a program that evaluates a formula, import
 `CslibFrontier.Logics.Propositional.CNF.PolyTime`. Its `fun_prop` rules
@@ -13,7 +17,7 @@ To certify a program that evaluates a formula, import
 certificate for `fun p => σ p.1 p.2` on the pair of the input and a variable. Clients no longer need
 to pass `CNF.eval`, `Clause.eval` or `Literal.eval` to `fun_prop`. If the assignment is a named
 definition whose certificate is stated for a differently nested input, unfold that definition
-instead, as in `fun_prop [assignment]`. The [checked examples](../../CslibFrontierTests/CNFPolyTime.lean)
+instead, as in `fun_prop [assignment]`. The [checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/CNFPolyTime.lean)
 include an assignment without a certificate, which `fun_prop` rejects.
 
 The [ClauseSet](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Logics/Propositional/ClauseSet/Basic.lean#L55) representation instead uses finite sets of finite sets of literals, so order and repetitions disappear. Its occurrence measure counts clauses mentioning a variable. List/set conversions preserve satisfying assignments but need separate size/occurrence lemmas. This is the representation used by the sparsification development.
@@ -27,7 +31,7 @@ and a false literal in each clause. **NAE EU3SAT** has exactly three distinct va
 and is proved NP-complete by `NAEEUThreeSAT_npComplete`. **NAE3SAT** permits width at most three;
 **NAE3SAT-3** also bounds total occurrences per variable by three, and is proved NP-complete by
 `NAEThreeSATThree_npComplete`. The latter permits binary clauses. See the
-[checked examples](../../CslibFrontierTests/NAEAndEUThreeSAT.lean) for the complete import context,
+[checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/NAEAndEUThreeSAT.lean) for the complete import context,
 satisfiable and unsatisfiable instances, and applications of these endpoints. Run
 `scripts/build.sh CslibFrontierTests.NAEAndEUThreeSAT` from the repository root to check them;
 successful compilation confirms the displayed theorem types and examples.
@@ -41,14 +45,14 @@ forbid negated literals, are in `OneInThreeSAT.Reduction` (`PositiveOneInThreeSA
 its exact-three and occurrence-three siblings). The signed hardness proof shows the pattern for a
 source language that is a syntactic slice of the target: `PolyTimeReducible.of_guard` with the
 positive syntax test, the identity map and the rejected instance `[[]]`. Check the
-[examples](../../CslibFrontierTests/OneInThreeSAT.lean) with
+[examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/OneInThreeSAT.lean) with
 `scripts/build.sh CslibFrontierTests.OneInThreeSAT`.
 
 For maximum 2-satisfiability, import `CslibFrontier.Computability.Complexity.Problems.MaxTwoSAT` and
 use `MaxTwoSAT_npComplete`. An instance `⟨φ, K⟩ : MaxTwoSATInstance` is encoded by `encMaxTwoSAT`,
 so the target `K` is binary. Every clause has at most two literals, unit clauses included, and
 clauses are counted with multiplicity: `⟨φ, K⟩ ∈ MaxTwoSAT` when some assignment satisfies at least
-`K` entries of the list `φ`. The [checked examples](../../CslibFrontierTests/MaxTwoSAT.lean) cover the
+`K` entries of the list `φ`. The [checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/MaxTwoSAT.lean) cover the
 Garey–Johnson–Stockmeyer gadget table, an unsatisfiable 2-CNF formula that is a yes-instance for a
 smaller target, and the reduction on satisfiable and unsatisfiable inputs; check them with
 `scripts/build.sh CslibFrontierTests.MaxTwoSAT`.
@@ -75,7 +79,7 @@ universal machine. Under `3 ≤ k`, `CNF.IsExactDistinct k φ` and `degree φ i 
 `Moser.not_exhausts_of_length_sub_le_ecomplexity` shows that a tape word `y` of length `n + t k`
 whose complexity for `Moser.descriptionMethod φ k (k - 3)` is at least `n + t k - c` does not use
 up a budget of `t > m + c` resamplings. The
-[checked examples](../../CslibFrontierTests/Moser.lean) include a concrete run, its log, the
+[checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Moser.lean) include a concrete run, its log, the
 recovered tape and its description, and a formula where only the existential bound applies;
 check them with `scripts/build.sh CslibFrontierTests.Moser`.
 
@@ -160,7 +164,7 @@ round bounds `Moser.lintegral_parallelRounds_le_of_exp_mul_le_of_pos` and
 
 The model counts resamplings (or parallel rounds); it does not charge for sampling or for detecting
 occurring events. Theorem 1.4 (the deterministic version) is not formalized. The
-[checked examples](../../CslibFrontierTests/MoserTardos.lean) give one fair coin, where the bound is
+[checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/MoserTardos.lean) give one fair coin, where the bound is
 `x / (1 - x) = 1`, two dependent events on three coins that meet the hypothesis with equality, an
 impossible event with `x = 0`, two complementary events for which no `x` satisfies the
 hypothesis, a concrete valid log on a fixed table whose witness tree is computed by `decide`
@@ -170,7 +174,7 @@ lopsided events sharing a variable where the standard bound fails, and parallel 
 `table_succ_le_parallelRounds_le`, `PMF.pi` bridges, and negative counterexamples rejecting
 dependent or non-maximal batches); check them with `scripts/build.sh CslibFrontierTests.MoserTardos`.
 The
-[constructive `k`-SAT examples](../../CslibFrontierTests/MoserLocalLemma.lean) cover an exact
+[constructive `k`-SAT examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/MoserLocalLemma.lean) cover an exact
 `4`-CNF exceeding `degree < 2 ^ (k - 3)`, a `decide`-verified `firstViolatedRule` step, exact
 `3`-CNFs where `conflictDegree` (`0` and `1`) succeeds while `degree = 3` fails the standard
 Local Lemma, and parallel `k`-SAT round bounds together with a `decide`-verified `greedyParallelCNF`
@@ -179,10 +183,10 @@ step; check them with `scripts/build.sh CslibFrontierTests.MoserLocalLemma`.
 Support-based CNF model counting counts assignments to variables that occur. Declared-universe counting instead fixes a larger variable set and can include free choices for unused variables. The library supplies relabeling and exact gadget-counting bridges, so a reduction claiming preservation of counts must specify which convention it preserves. This distinction is particularly relevant to dense relabeling and the [native fixed-width counting endpoint](../machines-and-classes/native-counting.md).
 
 For interoperability and generic solver/branching APIs over `CNF`, import
-[StdSat](../../CslibFrontier/Logics/Propositional/CNF/StdSat.lean),
-[Restrict](../../CslibFrontier/Logics/Propositional/CNF/Restrict.lean),
-[Simplification](../../CslibFrontier/Logics/Propositional/CNF/Simplification.lean), and
-[UnitPropagation](../../CslibFrontier/Logics/Propositional/CNF/UnitPropagation.lean). `CNF.toStdSat`
+[StdSat](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/CNF/StdSat.lean),
+[Restrict](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/CNF/Restrict.lean),
+[Simplification](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/CNF/Simplification.lean), and
+[UnitPropagation](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/CNF/UnitPropagation.lean). `CNF.toStdSat`
 and `CNF.ofStdSat` give exact bijections with `Std.Sat.CNF` preserving `Sat`, `Unsat`, relabeling,
 `Std.Sat.CNF.relabelFin`, and exact `Fintype.card` vs `modelCountOn`/`modelCount` on `Std.Sat.CNF (Fin n)` (bundled as
 `Clause.equivStdSat` and `CNF.equivStdSat`). `CNF.restrict` splits models via the explicit
@@ -192,9 +196,9 @@ while conserving satisfiability and model counts (`CNF.modelCountOn_unitPropagat
 `CNF.modelCount_unitPropagate`); and `CNF.Sparsification` width-free lemmas track evaluation,
 scaling, total literal counts, and occurrences under `removeTautologies`, `dedup`, `dedupClauses`,
 `reduce`, `normalize`, and `countingNormalize`. For binary encodings paired with a unary
-variable bound `numVars`, [DeclaredCNF](../../CslibFrontier/Computability/Complexity/Problems/SAT/Declared.lean)
+variable bound `numVars`, [DeclaredCNF](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Complexity/Problems/SAT/Declared.lean)
 supplies `declaredCNFDecoder` and the polynomial-time well-formed word recognizer
-`declaredCNFCode`. See the [CNF basis tests](../../CslibFrontierTests/CNFBasics.lean), checked with
+`declaredCNFCode`. See the [CNF basis tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/CNFBasics.lean), checked with
 `scripts/build.sh CslibFrontierTests.CNFBasics`.
 
 [Constraint](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Logics/Propositional/CSP.lean#L69) has a relation alphabet and constraints consisting of a relation label `rel` plus a variable list `scope`; write `⟨R, vs⟩` for a literal constraint, and use `Constraint.equivProd` where a pair is needed. Semantics evaluates the label on the corresponding list of domain values. Arity is not enforced by the relation's type; a fixed-arity interpretation is an additional condition. Boolean/CNF translations and partition-function clients instantiate this generic semantic interface; see [weighted CSP partition functions and variable elimination](networks-and-iteration.md#weighted-csp-partition-functions-and-variable-elimination) for `partitionFunctionOn`, separator conditioning, `FactorTable` tensor bridges, and `TimeM` / weight-cost variable elimination.
@@ -213,7 +217,7 @@ the family may be infinite. Affinity uses the existing `BitString.IsAffine` conv
 four-generator classification are shared with Schaefer's proof below. Import
 `CslibFrontier.Logics.BooleanClone.Formula` for `generated_iff_exists_formula` and
 `exists_circuit_of_postCriterion`: the generated operations have actual formula and circuit
-realizations. See the [checked NAND and incomplete-basis examples](../../CslibFrontierTests/PostCompleteness.lean).
+realizations. See the [checked NAND and incomplete-basis examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PostCompleteness.lean).
 
 This API quantifies over **positive input arities**. Constants are unary constant functions.
 NAND alone is complete in this sense, but cannot synthesize a zero-input constant gate.
@@ -250,13 +254,13 @@ that is faithful on well-formed instances, together with a fixed reject instance
 target, into the guarded reduction used by each endpoint. It specializes the general
 `PolyTimeReducible.of_guard` in `Reduction.Guard` to the exact-arity test.
 
-[The full checked client](../../CslibFrontierTests/Schaefer.lean) exercises every tractable arm,
+[The full checked client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Schaefer.lean) exercises every tractable arm,
 a concrete NAE hard language, arbitrary fixed arities, sparse labels and an empty alphabet.
-[Horn/dual-Horn clients](../../CslibFrontierTests/CSPHorn.lean) give AND-only and OR-only languages
-and malformed/repeated-scope examples. [Affine clients](../../CslibFrontierTests/CSPAffine.lean)
+[Horn/dual-Horn clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/CSPHorn.lean) give AND-only and OR-only languages
+and malformed/repeated-scope examples. [Affine clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/CSPAffine.lean)
 cover cancellation, sparse labels, empty/nullary relations and actual compiler/solver runs.
-[The initial contract examples](../../CslibFrontierTests/BooleanCSP.lean) and
-[constant/majority clients](../../CslibFrontierTests/CSPTractability.lean) remain useful entry points.
+[The initial contract examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/BooleanCSP.lean) and
+[constant/majority clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/CSPTractability.lean) remain useful entry points.
 
 For the structural APIs, `Cslib.Logic.IsPolymorphism` combines satisfying tuples coordinatewise.
 It is preserved by conjunction, substitution (including repeated variables), existential projection
@@ -266,10 +270,10 @@ the unary constants in the criterion. For every finite coordinate type, majority
 Horn/dual-Horn definition (`PL.isPolymorphism_and_iff_exists_hornCNF`,
 `PL.isPolymorphism_or_iff_exists_dualHornCNF`), and ternary parity preservation to an affine
 system (`PL.isPolymorphism_parity_iff_exists_affineSystem`). These definitions need no auxiliary
-variables and include empty/nullary relations. See the [majority examples](../../CslibFrontierTests/MajorityCNF.lean).
+variables and include empty/nullary relations. See the [majority examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/MajorityCNF.lean).
 
 The ordinary solvers are also reusable: `TwoSAT.mem_P`
-([TwoSAT/PolyTime.lean](../../CslibFrontier/Computability/Complexity/Problems/TwoSAT/PolyTime.lean)),
+([TwoSAT/PolyTime.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Complexity/Problems/TwoSAT/PolyTime.lean)),
 `HornSAT.mem_P`, `DualHornSAT.mem_P` and `XORSAT.mem_P`. For `TwoSAT`,
 `TwoSAT.assignment` constructs a satisfying assignment in polynomial time on binary CNF encodings
 (`TwoSAT.computableInPolyTime_assignment`, `TwoSAT.eval_assignment_of_mem`) by filtering
@@ -281,12 +285,12 @@ an array indexed by the largest name; `HornSAT.exists_multiple_models` exhibits 
 formula whose least model is not the unique satisfying model on its occurring variables. Affine
 equations are variable lists paired with Boolean right-hand sides; repeated variables cancel in the
 Boolean ring. Dense Gaussian elimination preserves row count and weakly decreases its complete framed
-state encoding at each column. See the [SCC and 2-SAT tests](../../CslibFrontierTests/SCCAndTwoSAT.lean),
-[Horn solver tests](../../CslibFrontierTests/HornSAT.lean)
-and [XOR solver tests](../../CslibFrontierTests/XORSAT.lean).
+state encoding at each column. See the [SCC and 2-SAT tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/SCCAndTwoSAT.lean),
+[Horn solver tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/HornSAT.lean)
+and [XOR solver tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/XORSAT.lean).
 
 Quadratic equations over `𝔽₂` are `QuadEquation` records in
-[CSP/Quadratic.lean](../../CslibFrontier/Logics/Propositional/CSP/Quadratic.lean): the list of
+[CSP/Quadratic.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/CSP/Quadratic.lean): the list of
 monomials `(i, j)` with coefficient one and a Boolean right-hand side. As for affine equations,
 `QuadEquation.Holds` sums in the Boolean ring, so repeated monomials cancel in pairs, and the
 diagonal monomial `(i, i)` is the linear term `u_i`. To use the NP-completeness of the satisfiable
@@ -300,7 +304,7 @@ with no bound on their values, so certificates list values along first occurrenc
 `splitVarToNat`. Building a reduction to QUADEQ from a gadget over another variable type follows
 the same pattern: prove satisfiability with `QuadSystem.satisfiable_relabel` for an injective
 numbering, and certify the numbering for `computableInPolyTime_relabel`. The
-[QUADEQ tests](../../CslibFrontierTests/QUADEQ.lean) run the verifier and the reduction on concrete
+[QUADEQ tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/QUADEQ.lean) run the verifier and the reduction on concrete
 satisfiable and unsatisfiable instances; check them with
 `scripts/build.sh CslibFrontierTests.QUADEQ`.
 
@@ -316,15 +320,15 @@ clause model. The eight lifted relations are proved self-dual, nonempty and colu
 and `CSP.computableInPolyTime_replaceGadgetsGuarded` certifies replacement with even original
 names, fresh odd auxiliary names and malformed-input rejection. The gadget API requires nonempty
 targets with separating columns; this application discharges those hypotheses and makes no claim
-of general equality elimination. See [clone examples](../../CslibFrontierTests/BooleanClone.lean),
-[gadget examples](../../CslibFrontierTests/CSPGadget.lean) and
-[hardness examples](../../CslibFrontierTests/SchaeferHardness.lean).
+of general equality elimination. See [clone examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/BooleanClone.lean),
+[gadget examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/CSPGadget.lean) and
+[hardness examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/SchaeferHardness.lean).
 
 For the template, instantiation, replacement and guarded semantic theorems alone, import
 `CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Replacement`.
 The ordinary `CslibFrontier.Computability.PolyTime.CSP.Gadget` import still supplies those
 same APIs together with their native runtime certificates. The
-[logical-import client](../../CslibFrontierTests/PPGadgetReplacement.lean) computes replacement
+[logical-import client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PPGadgetReplacement.lean) computes replacement
 with repeated and sparse binary names and checks that the logical import does not load the
 native theorem. Names, bodies, encodings and runtime bounds are unchanged by this separation.
 
@@ -337,7 +341,7 @@ target language. The bound holds for every raw CNF, including malformed and empt
 constraint and occurrence counts; distinct variables are bounded by occurrences. The guarded
 compiler retains a uniform linear bound because an invalid input is nonempty. These are
 combinatorial size bounds; neither linear running time nor linear binary encoding length is
-asserted. See the [checked size clients](../../CslibFrontierTests/SchaeferSize.lean).
+asserted. See the [checked size clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/SchaeferSize.lean).
 `CslibFrontier.Computability.PolyTime.CSP.Gadget.Size` now imports only the logical replacement
 API: it supplies counts, not the native Gadget certificates it previously exported incidentally.
 Import `...PolyTime.CSP.Gadget` explicitly when using those runtime certificates.
@@ -364,8 +368,8 @@ preserve these properties, and feasible tuples are connected by feasible two-coo
 The four-coordinate lemmas isolate local exchange consequences used by the paper's blossom
 proof; they do not prove its full forest or whole-blossom contraction invariants.
 
-[Difference tests](../../CslibFrontierTests/CyclicDifference.lean) show that ternary NAE maps to
-an even delta-matroid of three weight-two tuples. [Exchange tests](../../CslibFrontierTests/DeltaMatroid.lean)
+[Difference tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/CyclicDifference.lean) show that ternary NAE maps to
+an even delta-matroid of three weight-two tuples. [Exchange tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/DeltaMatroid.lean)
 include odd exactly-one relations, the empty-coordinate case, and failures of exchange/evenness.
 The complete explicit-table edge solver is documented below. Planar embedding recognition,
 geometric realization and the full complexity dichotomy remain open under [#3091](https://github.com/cslib-community/cslib-frontier/issues/3091).
@@ -383,7 +387,7 @@ partner involution. Its endpoint agreement is equivalent to global consistency. 
 `Cslib.Complexity.CSP.incidenceGraph` in `Problems.CSP.Incidence` reuses the existing listed graph
 and positive-CNF adapter. It retains one edge per argument, dense variable vertices followed by
 constraint-position vertices, and a native polynomial construction with binary source labels.
-See [occurrence and incidence tests](../../CslibFrontierTests/CSPOccurrence.lean).
+See [occurrence and incidence tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/CSPOccurrence.lean).
 
 `CslibFrontier.Computability.PolyTime.CSP.Table` supplies `CSP.Table` as an explicit, potentially
 infinite relation alphabet for the same CSP lists. Arity is binary; accepted rows are doubly
@@ -394,7 +398,7 @@ bit. Its row count cannot increase; at least two distinct in-range internal posi
 strict width decrease and nonincrease of the full encoded table size. `Table.exactlyOne`
 constructs the new connector relation in native polynomial time from a scope list: the list's
 length pays for quadratic output. There is no polynomial-output claim from a binary arity alone.
-The zero-connector relation is empty. [Table tests](../../CslibFrontierTests/CSPTable.lean) cover
+The zero-connector relation is empty. [Table tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/CSPTable.lean) cover
 malformed widths, repeated rows, contraction cases and framed size calculations. These operation
 lemmas supply executable operations and quantitative bounds. Mathematical closure and
 whole-instance correctness are documented separately below.
@@ -405,8 +409,8 @@ have exactly one cycle per nonempty endpoint fiber. Face orbits use reversal fol
 rotation and include fixed-point orbits. `Problems.CSP.RotationSystem` maps ordered arguments to
 these ends and states `RespectsArgumentOrder`: the rotation at a constraint follows cyclic scope
 order. Mirroring a ternary constraint can violate that order. Nullary constraints have no argument
-ends, so this order condition is vacuous for them. See [graph rotation tests](../../CslibFrontierTests/RotationSystem.lean)
-and [constraint-order tests](../../CslibFrontierTests/CSPRotationSystem.lean).
+ends, so this order condition is vacuous for them. See [graph rotation tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/RotationSystem.lean)
+and [constraint-order tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/CSPRotationSystem.lean).
 
 `Computability.PolyTime.Graph.RotationSystem` composes plain certificates for binary table
 lookup, unary-clocked walks, inverse-successor face tables and component face counts.
@@ -437,8 +441,8 @@ certificate completeness, and `CSP.polyBounded_rotationCertificateBound` bounds 
 size polynomially in the source CSP encoding. `CSP.computableInPolyTime_verifyRotationCertificate`
 uses `encCSPRotationCertificate encRel encV`, pairing the original framed CSP with the framed
 successor table. The native cost proof covers malformed tables and enormous binary labels or
-indices; only actual list lengths fund iteration. See the [graph certificate tests](../../CslibFrontierTests/RotationCertificate.lean)
-and [ordered CSP certificate tests](../../CslibFrontierTests/CSPRotationCertificate.lean).
+indices; only actual list lengths fund iteration. See the [graph certificate tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/RotationCertificate.lean)
+and [ordered CSP certificate tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/CSPRotationCertificate.lean).
 
 These are finite encoding and numerical-verification results; the indexed duality and lifting
 theorems below extend their mathematical interface. The guarded candidate constructor below
@@ -455,11 +459,11 @@ From the repository root, import
 `CslibFrontier.Computability.PolyTime.Graph.RotationSystem.Recognition.Query` and
 `CslibFrontier.Computability.PolyTime.Graph.RotationSystem.Recognition.Recovery`.
 The namespace is `Cslib.Complexity.Graph.RotationRecognition`. The
-[checked guide clients](../../guide/CslibFrontierGuide/NPCompleteness.lean#frozen-xor-queries-and-checked-recovery)
+[checked guide clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/guide/CslibFrontierGuide/NPCompleteness.lean#L859)
 show the ordinary imports, concrete validation/failure cases and success contracts.
-The [regression suite](../../CslibFrontierTests/RotationRecognition.lean) checks small successful
+The [regression suite](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/RotationRecognition.lean) checks small successful
 recoveries, raw-loop order acceptance and rejection, repeated scopes, nullaries, malformed inputs
-and relation-metadata insensitivity. The [CSP certificate cases](../../CslibFrontierTests/CSPRotationCertificate.lean)
+and relation-metadata insensitivity. The [CSP certificate cases](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/CSPRotationCertificate.lean)
 cover large variable names and supplied-table checking. Run
 `scripts/build.sh CslibFrontierTests.RotationRecognition` to check the recovery examples.
 These kernel-checked evaluations and theorem applications witness particular outcomes; they
@@ -482,7 +486,7 @@ The stored segment components have named accessors `Segment.endpoints`, `Segment
 The reference order reverses prescribed leaves within each center block. Each independent
 unordered segment pair emits one sparse affine row of width at most four, with frozen
 contributions omitted. `query_eq_true_iff` proves exactly `Valid I` and affine satisfiability.
-Import the [finite move topic](../../CslibFrontier/Computability/Complexity/Problems/Graph/RotationSystem/Recognition/Moves.lean)
+Import the [finite move topic](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Complexity/Problems/Graph/RotationSystem/Recognition/Moves.lean)
 for `query_eq_true_iff_exists_frozen_moves`: the same equations have a finite
 segment-by-vertex Boolean witness with literal frozen zeros. Neither statement identifies
 these equations with `Feasible`.
@@ -512,12 +516,12 @@ are distinct models; applying a source theorem requires an explicit bridge, not 
 programs on all raw encodings, with no solver, growth or runtime provider. Binary names fund
 no unary scans. `encFixedRotationInput` frames the graph and optional binary dart-word list;
 the temporary frame uses a unary vertex count, binary segment endpoints/frozen bits, and a
-binary reference order. The [query-budget topic](../../CslibFrontier/Computability/Complexity/Problems/Graph/RotationSystem/Recognition/RecoveryBudget.lean)
+binary reference order. The [query-budget topic](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Complexity/Problems/Graph/RotationSystem/Recognition/RecoveryBudget.lean)
 charges at most `1 + 2m²` queries generally and `1 + m²` for CSP incidence recovery, where `m`
 counts listed graph edges, hence actual scope occurrences for CSPs. These are query charges,
 not running-time exponents.
 For original CSP encoded length `B`, put `K = B + 1`. The
-[storage bounds](../../CslibFrontier/Computability/Complexity/Problems/Graph/RotationSystem/Recognition/CSPBounds.lean)
+[storage bounds](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Complexity/Problems/Graph/RotationSystem/Recognition/CSPBounds.lean)
 give initial XOR storage at most `9K² * (32 * (log₂(9K²) + 1) + 21)` bits, including all
 framing. The same bound for a split requires `Valid (split (ofCSP F) v block)`;
 the general form requires validity and both frame dimensions at most `3K`.
@@ -569,7 +573,7 @@ The proof derives connectivity and characteristic-two incidence ranks internally
 implication, `faceEven_edgeGradient`, telescopes along face boundaries and needs neither graph
 premise. Duplicate vertex declarations and sparse natural-number names are supported.
 
-The [dual and lifting tests](../../CslibFrontierTests/RotationDual.lean) check actual bridge, loop
+The [dual and lifting tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/RotationDual.lean) check actual bridge, loop
 and digon dual data; a toroidal obstruction; disconnected point/edge mixtures; duplicate
 vertex declarations; names of size `2^100`; and the endpoint guard. The generic
 `Matrix.endpointIncidence` API is in
@@ -602,10 +606,10 @@ adds the crossing bits of every passage pair. For two systems with disjoint edge
 Face colors make the local interval sums telescope, then the closed-system endpoint
 contributions cancel. No intersection-parity or Jordan theorem is supplied as a premise.
 
-The [complete regression clients](../../CslibFrontierTests/RotationIntersection.lean) include
+The [complete regression clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/RotationIntersection.lean) include
 bridges, singleton loop faces, parallel digons, degree-eight multiple passages, disconnected
 sparse names and empty supports. The interlaced two-loop torus has odd intersection parity
-and fails the genus hypothesis. The [scoped audit](../../CslibFrontierTests/RotationIntersectionAudit.lean)
+and fails the genus hypothesis. The [scoped audit](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/RotationIntersectionAudit.lean)
 checks stored declarations and environment linters. These are original finite-map proofs;
 they do not establish drawing operations, geometric realization, Hanani–Tutte, recognition
 or the full planar dichotomy. The checked guide's “Face Boundaries and Intersection Parity”
@@ -640,8 +644,8 @@ closed/point components remain. Import `DisjointGenus` and apply
 `numericalGenusZero_disjointUnion` at the same namespace to two source rotations with
 their endpoint and genus guards.
 The actual `Graph.disjointUnion` tags names by parity and concatenates declaration and edge
-lists without deduplicating occurrences. The [join](../../CslibFrontierTests/RotationVertexJoin.lean)
-and [disjoint](../../CslibFrontierTests/RotationDisjoint.lean) clients check exact tables,
+lists without deduplicating occurrences. The [join](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/RotationVertexJoin.lean)
+and [disjoint](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/RotationDisjoint.lean) clients check exact tables,
 sparse names, duplicate points, empty blocks and a same-component negative case.
 
 For `r : RotationSystem (lastEdgeGraph G u v)`, `r.deleteLastEdge` removes exactly the final
@@ -667,11 +671,11 @@ labels. `FacePotential` concerns differences along the face permutation, on any 
 it is not a vertex-spin or genus-zero assumption. Isolated components retain the separate
 conventional face; no nonexistent dart is introduced.
 
-The [corner](../../CslibFrontierTests/RotationCornerFaces.lean),
-[vertex identification](../../CslibFrontierTests/VertexIdentification.lean),
-[general deletion](../../CslibFrontierTests/RotationDeletionComponents.lean),
-[contraction](../../CslibFrontierTests/RotationContraction.lean) and
-[algebraic converse](../../CslibFrontierTests/RotationLiftingConverse.lean) clients check actual
+The [corner](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/RotationCornerFaces.lean),
+[vertex identification](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/VertexIdentification.lean),
+[general deletion](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/RotationDeletionComponents.lean),
+[contraction](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/RotationContraction.lean) and
+[algebraic converse](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/RotationLiftingConverse.lean) clients check actual
 successor tables, nonbridge connectors, loops at both endpoints, empty residual blocks,
 reflected-order rejection and untouched point/edge components. Arbitrary-degree star
 rotations are supplied by importing `Star` at the same module prefix and using
@@ -680,10 +684,10 @@ The general point-insertion, cycle-surgery and selected-orbit APIs live in
 `CslibFrontier.Foundations.GroupTheory.Perm.InsertAfter`, `CycleSurgery` and
 `SelectedOrbits`, in `Equiv.Perm.Insertion`, `Equiv.Perm.CycleSurgery` and
 `Equiv.Perm.SelectedOrbits`; they import no graph modules. The complete
-[permutation-only client](../../CslibFrontierTests/PermutationSurgery.lean) uses these imports
+[permutation-only client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PermutationSurgery.lean) uses these imports
 without the graph layer.
 `SelectedOrbitJoin` adds disjoint invariant-support union and different-cycle swap counts,
-including fixed points and empty selections; its [standalone client](../../CslibFrontierTests/SelectedOrbitJoin.lean)
+including fixed points and empty selections; its [standalone client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/SelectedOrbitJoin.lean)
 also imports no graph module.
 These are original permutation/algebraic proofs, with no native runtime or geometric
 realization claim. The static grammar and expanded-language macro witnesses are supplied
@@ -700,7 +704,7 @@ frozen-switch completeness, Hanani–Tutte recognition and the full
 
 **Start:** complete [checkout setup](../workflows/getting-started.md#prerequisites-and-the-checkouts-version)
 and work from the repository root. Open the checked guide's “Polygonal Geometry Prerequisites”
-section in [the complete chapter](../../guide/CslibFrontierGuide/NPCompleteness.lean), including its
+section in [the complete chapter](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/guide/CslibFrontierGuide/NPCompleteness.lean), including its
 ordinary imports and local `open` context. For a small client, import the required modules:
 
 - `CslibFrontier.Foundations.Geometry.Polygonal.Route` defines `Cslib.Polygonal.Route`;
@@ -754,10 +758,10 @@ From the repository root, run
 `scripts/build.sh CslibFrontierTests.PolygonalDrawing CslibFrontierTests.PolygonalDrawingAudit CslibFrontierTests.RotationIntersection --wfail --iofail`.
 All three modules should elaborate; use [artifact troubleshooting](../workflows/troubleshooting.md#diagnose-missing-or-stale-artifacts)
 for missing imports, and retain the ordinary imports if a declaration is unavailable.
-The [geometric clients](../../CslibFrontierTests/PolygonalDrawing.lean) also check actual bridge,
+The [geometric clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PolygonalDrawing.lean) also check actual bridge,
 closed-loop and parallel-digon realizations, degrees 0 and 5, sparse isolate separation,
-clockwise sign and reverse-order rejection. The [scoped audit](../../CslibFrontierTests/PolygonalDrawingAudit.lean)
-checks stored declarations and environment linters; the [intersection clients](../../CslibFrontierTests/RotationIntersection.lean)
+clockwise sign and reverse-order rejection. The [scoped audit](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PolygonalDrawingAudit.lean)
+checks stored declarations and environment linters; the [intersection clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/RotationIntersection.lean)
 reuse the extracted loop constructor. This is original geometric infrastructure, with no
 DK, FKP or Hanani–Tutte formalization, coordinate bit bound or native runtime theorem.
 
@@ -778,11 +782,11 @@ A common spacing separates distinct vertex names. `PolygonalDrawing.bouquet` is 
 drawing, with `bouquet_isEmbedding` and `bouquet_realizes` supplying its contracts. This is an
 original coordinate construction, with no coordinate-bit or native-runtime bound claimed.
 
-The [checked guide](../../guide/CslibFrontierGuide/NPCompleteness.lean) applies the theorem and
+The [checked guide](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/guide/CslibFrontierGuide/NPCompleteness.lean) applies the theorem and
 constructs a two-loop embedding with a repeated declaration and a disconnected isolate.
-The [bouquet tests](../../CslibFrontierTests/PolygonalBouquet.lean) supply a nonvacuous family
+The [bouquet tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PolygonalBouquet.lean) supply a nonvacuous family
 at every degree, nested/disjoint loops, negative interlacing and reversed-order cases;
-[their audit](../../CslibFrontierTests/PolygonalBouquetAudit.lean) checks stored declarations.
+[their audit](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PolygonalBouquetAudit.lean) checks stored declarations.
 Run `scripts/build.sh CslibFrontierTests.PolygonalBouquet CslibFrontierTests.PolygonalBouquetAudit --wfail --iofail`.
 This loop-only construction is the base of the general forward theorem below.
 
@@ -794,7 +798,7 @@ For any `r : RotationSystem G`, apply `r.exists_polygonalDrawing hG hr` to obtai
 every actual incident endpoint (`hG : ∀ v ∈ G.incidenceVertices, v ∈ G.1`) and require
 the existing componentwise `r.NumericalGenusZero` (`hr`). There is no degree, connectedness,
 loop-only, bridge, cofaciality, rational-coordinate or geometric-provider premise.
-The [checked guide](../../guide/CslibFrontierGuide/NPCompleteness.lean) applies it to nonloop
+The [checked guide](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/guide/CslibFrontierGuide/NPCompleteness.lean) applies it to nonloop
 stars at every degree, using `starGraph_endpoints_declared` and `numericalGenusZero_starRotation`
 from `CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Star`.
 
@@ -824,14 +828,14 @@ real contacts, simplicity and unchanged vertices. No source-model or runtime the
 
 From the repository root, run
 `scripts/build.sh CslibFrontierTests.PolygonalForward CslibFrontierTests.PolygonalContractionSplit CslibFrontierTests.PolygonalForwardAudit CslibFrontierTests.PolygonalRestorationAudit --wfail --iofail`.
-The [forward client](../../CslibFrontierTests/PolygonalForward.lean) covers arbitrary degree,
+The [forward client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PolygonalForward.lean) covers arbitrary degree,
 bridges, both one-empty orientations, two empty blocks, parallel edges, loops at both endpoints,
 an untouched loop component, sparse duplicate declarations, isolates and empty graphs.
-The [restoration client](../../CslibFrontierTests/PolygonalContractionSplit.lean) reopens the
+The [restoration client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PolygonalContractionSplit.lean) reopens the
 two independent ends of a target loop in an actual contracted drawing.
-[Join](../../CslibFrontierTests/PolygonalJoin.lean),
-[restriction](../../CslibFrontierTests/PolygonalRestriction.lean) and
-[split-fan](../../CslibFrontierTests/PolygonalSplitFans.lean) clients expose the local APIs.
+[Join](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PolygonalJoin.lean),
+[restriction](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PolygonalRestriction.lean) and
+[split-fan](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PolygonalSplitFans.lean) clients expose the local APIs.
 All should elaborate; use the artifact troubleshooting linked above for missing imports.
 
 ## Polygonal embeddings imply numerical genus zero
@@ -844,7 +848,7 @@ For an actual `D : PolygonalDrawing G`, `hD : D.IsEmbedding`, declared incident 
 is supplied. Coordinates are arbitrary complex numbers; all real parameters on every affine
 segment are retained. Loops keep two ends, parallel occurrences keep their positions, and
 arbitrary degree, disconnected graphs, sparse/duplicate declarations, points and empty graphs
-are included. The [checked guide](../../guide/CslibFrontierGuide/NPCompleteness.lean) gives
+are included. The [checked guide](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/guide/CslibFrontierGuide/NPCompleteness.lean) gives
 complete ordinary-import clients of both general directions.
 
 The constructive intermediate API is `hD.exists_faceColors hR hG x hx`, from
@@ -864,7 +868,7 @@ moving local fans, allowing either choice of argument cut.
 `RayParityEven` supplies local constancy from zero total endpoint jump on the observation
 ray; even incidence derives that premise. `RayParityTransport` reuses this criterion after
 removing the observed segment, whose endpoint heights differ from the observation height.
-The [ray-parity tests](../../CslibFrontierTests/PolygonalRayParity.lean) check a single selected
+The [ray-parity tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PolygonalRayParity.lean) check a single selected
 segment with odd endpoint incidence where the weaker local criterion applies.
 The graph-specific construction data stay private. The existing lifting-based criterion is a
 proof tool: callers of the final theorem do not supply its face-color premise. `LocalSplitFan`
@@ -872,11 +876,11 @@ and `LocalSplitOrder` supply the needed fan/order facts, with the span-order pro
 `AngleOrder`; these modules are shared with the forward restoration proof.
 
 Run `scripts/build.sh CslibFrontierTests.PolygonalConverse CslibFrontierTests.PolygonalConverseAudit --wfail --iofail`.
-The [concrete converse client](../../CslibFrontierTests/PolygonalConverse.lean) applies the endpoint
+The [concrete converse client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PolygonalConverse.lean) applies the endpoint
 to actual loop, bridge and parallel-digon embeddings and a clockwise degree-five star, then
 checks sparse/duplicate isolates and emptiness. A nonzero loop label separates its two actual
 faces. The torus test rules out realizing that interlaced rotation; it makes no nonplanarity
-claim about the underlying graph. The [audit](../../CslibFrontierTests/PolygonalConverseAudit.lean)
+claim about the underlying graph. The [audit](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PolygonalConverseAudit.lean)
 covers stored declarations in the new endpoint modules, with its exclusions explicit.
 
 ### Finite PL equivalence
@@ -885,7 +889,7 @@ Import `CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Rea
 `r.numericalGenusZero_iff_exists_polygonalDrawing hG` combines the two endpoints:
 `r.NumericalGenusZero ↔ ∃ D : PolygonalDrawing G, D.IsEmbedding ∧ D.Realizes r`.
 Use `.mp hr` to construct a drawing or `.mpr ⟨D, hD, hR⟩` to recover numerical genus zero.
-The [ordinary client](../../CslibFrontierTests/PolygonalEquivalence.lean) checks both directions
+The [ordinary client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PolygonalEquivalence.lean) checks both directions
 on nonloop stars at arbitrary degree and the equivalence for repeated isolated declarations.
 Run `scripts/build.sh CslibFrontierTests.PolygonalEquivalence --wfail --iofail`.
 
@@ -901,7 +905,7 @@ For cyclic argument succession without the polygon construction, import
 `Cslib.Complexity.CSP.argumentPermutation F` follows each original scope, and
 `sameCycle_argumentPermutation o p` characterizes its orbits by equality of constraint
 positions. Repeated names and identical rows keep distinct occurrences; a nullary row has no
-occurrence to rotate. The [ordinary-import client](../../CslibFrontierTests/CSPArgumentPermutation.lean)
+occurrence to rotate. The [ordinary-import client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/CSPArgumentPermutation.lean)
 checks these cases and that this import does not load `polygonGraph`.
 The old `...RotationSystem.Primal.Graph` import publicly retains both names without aliases.
 
@@ -927,7 +931,7 @@ relation arity or semantics. Nullary constraints require separate treatment.
 predicate. Empty and disconnected instances are included, without a finite universe or
 magnitude bound on variable names.
 
-The [primal rotation tests](../../CslibFrontierTests/CSPPrimalRotation.lean) cover unary loops,
+The [primal rotation tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/CSPPrimalRotation.lean) cover unary loops,
 repeated arguments and identical constraints, sparse `2^100` labels, disconnected/empty bodies,
 malformed declared arity, the nullary guard, and an ordered toroidal example where both
 numerical predicates fail. General face-quotient cardinality facts are in
@@ -970,7 +974,7 @@ White boundaries use width-three parity chains: a boundary of length `k ≥ 4` y
 With `C` source constraints and `M` actual occurrences, every raw output has at most
 `C+M+2` constraints and `4M+2` ports, with names below `2M+1`.
 `polyBounded_length_compile` proves polynomiality of the complete framed output length;
-these counts alone are not its runtime certificate. The [compiler tests](../../CslibFrontierTests/CSPCyclicCompiler.lean)
+these counts alone are not its runtime certificate. The [compiler tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/CSPCyclicCompiler.lean)
 execute SAT/UNSAT NAE examples, long boundaries, nullaries, malformed and toroidal rotations,
 and binary labels/indices up to `2^250`.
 
@@ -1005,7 +1009,7 @@ Unlike strict width decrease, closure requires no lower bound of two on the sele
 
 `Table.isEvenDeltaMatroid_exactlyOne` proves closure for every nonempty connector scope, with odd
 common parity. The empty-scope relation is rejected under the nonempty delta-matroid convention.
-[Composition and contraction tests](../../CslibFrontierTests/DeltaMatroidComposition.lean) cover
+[Composition and contraction tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/DeltaMatroidComposition.lean) cover
 incompatible shared coordinates, empty external coordinates, arbitrary scope lengths, ordered
 outside ports, empty selections, nullary tables, and malformed guards. Native operation and size
 certificates remain those of `PolyTime.CSP.Table`. The whole-instance mathematical layer appears below;
@@ -1038,7 +1042,7 @@ number of local exchanges is at most half the initial occurrence Hamming distanc
 exchange-count bound, not a native-machine runtime bound. `isOptimalLabeling_iff_no_augmentingWalk`
 then characterizes optimality without assuming a solver.
 
-[Augmenting-walk tests](../../CslibFrontierTests/EdgeCSPWalk.lean) include doubled equality
+[Augmenting-walk tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/EdgeCSPWalk.lean) include doubled equality
 constraints, actual returned paths, odd unsatisfiable units, repeated constraint positions,
 empty/nullary cases, sparse labels, and a trail whose final flip is valid but an intermediate
 prefix is invalid. This routine takes an improving comparison labeling as input. The fresh
@@ -1059,7 +1063,7 @@ lengths equal the occurrence count. `run_spec` additionally takes the edge-insta
 relation hypotheses, valid original/comparison labels and a strict defect improvement; it returns
 an actual existing `Walk`, its decoder equation, augmentation correctness and the combined
 half-Hamming exchange bound. `none` is a helper failure or width rejection, not an unsatisfiability
-answer. [Native augmentation tests](../../CslibFrontierTests/EdgeCSPAugmentingNative.lean) exercise
+answer. [Native augmentation tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/EdgeCSPAugmentingNative.lean) exercise
 returned paths, both phases, width rejection, empty/nullary constraints and sparse binary names.
 The supplied improving comparison remains necessary for this two-phase routine. The fresh search
 below has no comparison input, and its native compiler is documented separately below.
@@ -1080,8 +1084,8 @@ complementary axioms such as `x² - x` and `x + x̄ - 1` require a ring. In the 
 `NS.IsProof.eval_eq_zero` and `PC.IsProof.eval_eq_zero` show that every proved polynomial vanishes
 at any common zero of the inputs. Their `exists_eval_ne_zero` lemmas
 require `Nontrivial R` and show that a refutable system has no common zero.
-[NS proof module](../../CslibFrontier/Logics/Propositional/Algebraic/Nullstellensatz/Proof.lean),
-[PC proof module](../../CslibFrontier/Logics/Propositional/Algebraic/PolynomialCalculus/Proof.lean).
+[NS proof module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/Nullstellensatz/Proof.lean),
+[PC proof module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/PolynomialCalculus/Proof.lean).
 
 The computable `NS.size` is the sum of products of input and multiplier support sizes, exactly
 the standard NS size `∑ᵢ ‖pᵢ‖ ‖fᵢ‖` in de Rezende et al., §8.1 (STOC 2021, p. 217), where
@@ -1099,7 +1103,7 @@ most `s² + (d + 1)s` and total degree at most `d`. Under `Nontrivial R`,
 `PC.exists_refutation_of_ns` specializes this to refutations (`q = 1`). Fact 8.1 (p. 218)
 addresses arbitrary target polynomials, including zero, and block degree over fields; here the
 target must be nonzero and only total degree is treated.
-[NS-to-PC simulation](../../CslibFrontier/Logics/Propositional/Algebraic/PolynomialCalculus/Nullstellensatz.lean).
+[NS-to-PC simulation](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/PolynomialCalculus/Nullstellensatz.lean).
 
 For input total degrees at most `d₀`, `PC.RefutableInSize.of_ns` gives PC size at most
 `(d₀ + 1)s² + s` from NS size at most `s`, under the same nontriviality assumption. Its auxiliary
@@ -1109,7 +1113,7 @@ The replacement discards high-degree cancellation and multipliers of zero inputs
 
 Over every commutative semiring, `NS.exists_isProof_of_pc` gives a certificate for every PC
 proof line, without a size or degree bound.
-[PC-to-NS conversion](../../CslibFrontier/Logics/Propositional/Algebraic/Nullstellensatz/PolynomialCalculus.lean).
+[PC-to-NS conversion](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/Nullstellensatz/PolynomialCalculus.lean).
 
 The clause-only CNF arithmetization uses `Literal.toPolyAssignment` to assign each literal its
 Boolean truth value in the coefficient semiring. Over a ring, positive and negative coordinates
@@ -1121,12 +1125,12 @@ clause and `1` for a falsified clause. With `Nontrivial R`,
 `CNF.eval_eq_true_iff_forall_eval_toPoly_eq_zero` characterizes satisfaction by the vanishing of
 every clause polynomial at that same Boolean assignment. Arbitrary literal coordinates can give
 a spurious solution to contradictory unit clauses.
-[Pointwise CNF encoding](../../CslibFrontier/Logics/Propositional/Algebraic/CNF.lean).
+[Pointwise CNF encoding](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/CNF.lean).
 
-The checked [proof-system examples](../../CslibFrontierTests/ProofComplexity/AlgebraicProofSystems.lean)
+The checked [proof-system examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/ProofComplexity/AlgebraicProofSystems.lean)
 exercise the simulations over semirings and rings with zero divisors, including a nonconstant
 nonzero target and a satisfiable system with no refutation. The
-[CNF examples](../../CslibFrontierTests/ProofComplexity/AlgebraicCNF.lean) cover both literal
+[CNF examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/ProofComplexity/AlgebraicCNF.lean) cover both literal
 polarities, the empty clause and spurious zeros at noncomplementary coordinates. Each file
 includes its imports. From the repository root, check them with:
 
@@ -1139,7 +1143,7 @@ scripts/build.sh \
 ### Resolution to polynomial calculus with resolution
 
 Import `CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR` for the
-[complete PCR encoding](../../CslibFrontier/Logics/Propositional/Algebraic/CNF/PCR.lean).
+[complete PCR encoding](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/CNF/PCR.lean).
 `Clause.toPCRPoly` multiplies one complementary literal variable for each **distinct** literal
 of the clause. Thus both `x ∨ x` and `x` give `x̄`, whereas the existing `Clause.toPoly` retains
 list multiplicity. The squarefree encoding has at most one nonzero monomial and degree at most
@@ -1154,7 +1158,7 @@ literal truth values, and `CNF.not_satisfiable_of_pcr` gives refutation soundnes
 `CNF.exists_commonZero_toPCRPolys_iff` also characterizes arbitrary common zeros: the Boolean
 and complementarity equations force them to come from Boolean assignments.
 
-The [resolution translation](../../CslibFrontier/Logics/Propositional/Algebraic/PolynomialCalculus/Resolution.lean)
+The [resolution translation](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/PolynomialCalculus/Resolution.lean)
 uses the existing `PC.IsProof` constructors over this input list. Import
 `CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Resolution` and apply
 `CNF.IsProof.exists_pcr` to a resolution proof with `s` lines, each of width at most `w`.
@@ -1179,7 +1183,7 @@ pp. 17–18). The explicit size and degree constants here come from this constru
 Lemma 4.1 concerns space. Encoded translation time, degree-controlled substitution into the
 original-variable PC encoding, and configuration-space bounds remain separate objectives.
 
-The [checked examples](../../CslibFrontierTests/ProofComplexity/ResolutionPCR.lean) show that
+The [checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/ProofComplexity/ResolutionPCR.lean) show that
 arbitrarily many repetitions of a literal leave squarefree degree at `1`, while the old
 list-product degree grows with the repetition count. A three-line contradictory-unit
 refutation translates to at most `54` monomials and degree `2` over every commutative ring,
@@ -1193,7 +1197,7 @@ scripts/build.sh CslibFrontierTests.ProofComplexity.ResolutionPCR
 
 ### Refutations over the Boolean cube
 
-[The Boolean-cube layer](../../CslibFrontier/Logics/Propositional/Algebraic/Boolean.lean) reuses
+[The Boolean-cube layer](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/Boolean.lean) reuses
 the NS and PC proofs above and passes the Boolean axioms `X i ^ 2 - X i` as explicit inputs,
 `F ++ boolAxioms σ R`. `IsBoolSolution F x` says that every `f ∈ F` vanishes at the `0/1` point
 `x : σ → Bool`, read in `R` with `1` for true. Soundness (`NS.IsProof.not_isBoolSolution`,
@@ -1205,14 +1209,14 @@ it to polynomial calculus (`NS.refutableInDegree_iff`, `PC.refutableInDegree_iff
 Mathlib's Combinatorial Nullstellensatz. The bound `n + D` comes from that argument; the sharper
 polynomial calculus bound `max(D, n + 1)` of Impagliazzo, Pudlák and Sgall (Lemma 4.1) is not
 formalized. Two helpers support these results:
-[`NS.exists_isProof_of_sum`](../../CslibFrontier/Logics/Propositional/Algebraic/Nullstellensatz/Combination.lean)
+[`NS.exists_isProof_of_sum`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/Nullstellensatz/Combination.lean)
 turns a finite combination of inputs into a certificate with the same degree bound, and
-[`PC.IsProof.mono`](../../CslibFrontier/Logics/Propositional/Algebraic/PolynomialCalculus/Invariant.lean)
+[`PC.IsProof.mono`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/PolynomialCalculus/Invariant.lean)
 enlarges the input list. `Algebraic.setOf_mem_boolAxioms` identifies the members of
 `boolAxioms σ R` with the set `SOS.Psatz.booleanAxioms σ R` that Positivstellensatz refutations
 take as equations ([sum-of-squares](#sum-of-squares)).
 
-[The Boolean CNF encoding](../../CslibFrontier/Logics/Propositional/Algebraic/CNF/Boolean.lean)
+[The Boolean CNF encoding](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/CNF/Boolean.lean)
 substitutes `X v` for the positive literal coordinate and `1 - X v` for the negative one in
 `Clause.toPoly`. So `Clause.toBoolPoly` is the standard product encoding in the original
 variables: `x ∨ ¬y` becomes `(1 - x) · y`. With `1` read as true, the clause polynomial is `0`
@@ -1223,7 +1227,7 @@ Because the Boolean axioms are inputs, contradictory unit clauses have no spurio
 `CNF.ns_refutableInDegree_iff` and `CNF.pc_refutableInDegree_iff` give refutability in degree
 `card V + w`, for clauses of at most `w` literals, exactly when the formula is unsatisfiable.
 
-[The Boolean-cube quotient module](../../CslibFrontier/Foundations/BooleanAnalysis/BooleanQuotient.lean)
+[The Boolean-cube quotient module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/BooleanAnalysis/BooleanQuotient.lean)
 identifies the quotient `MvPolynomial ι R ⧸ boolIdeal ι R` over any commutative ring `R` and
 finite `ι` with the ring `(ι → Bool) → R` of cube functions (`boolQuotientAlgEquiv`), and proves
 uniqueness of multilinear representatives in `restrictDegree ι R 1` over arbitrary commutative
@@ -1236,7 +1240,7 @@ inverse lemmas `restrictDegreeOneLinearEquiv_apply`, `coe_restrictDegreeOneLinea
 functions, and quotient cosets. Over a reduced ring `boolIdeal` is radical
 (`boolIdeal_isRadical`), and over a field `K` the quotient has dimension `2 ^ Fintype.card ι`
 (`finrank_boolQuotient`).
-[Algebraic/CNF/Counting](../../CslibFrontier/Logics/Propositional/Algebraic/CNF/Counting.lean)
+[Algebraic/CNF/Counting](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/CNF/Counting.lean)
 identifies the spans of `boolAxioms` and `SOS.Psatz.booleanAxioms` with `boolIdeal`
 (`span_boolAxioms_eq_boolIdeal`, `span_booleanAxioms_eq_boolIdeal`), characterizes unsatisfiability
 over a field by `1 ∈ Ideal.span {p | p ∈ F} ⊔ boolIdeal σ K`
@@ -1250,12 +1254,12 @@ count cast into `R`, `(φ.modelCountOn declared : R)` or `(φ.modelCount : R)`
 it equals `(2 : R) ^ (Fintype.card V - φ.numVars) * (φ.modelCount : R)` with the unused-variable
 factor `(2 : R) ^ (Fintype.card V - φ.numVars)` (`CNF.sum_eval_satIndicatorPoly`); in positive
 characteristic, casting into `R` preserves the counts only modulo the ring characteristic.
-[Checked examples](../../CslibFrontierTests/BooleanQuotientSAT.lean) verify uniqueness over the
+[Checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/BooleanQuotientSAT.lean) verify uniqueness over the
 non-reduced ring `ZMod 4` (where `boolIdeal` fails to be radical), the dimension `4` on two
 variables over `ℚ`, unsatisfiability in `span F ⊔ boolIdeal`, and the cube-sum identities including
 unused variables (`sparseFin3`, where `modelCount = 3` and the `Fin 3 → Bool` sum is `6`).
 
-[The subset-sum lower bound](../../CslibFrontier/Logics/Propositional/Algebraic/SubsetSum.lean) is
+[The subset-sum lower bound](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/SubsetSum.lean) is
 Theorem 5.1 of Impagliazzo, Pudlák and Sgall. Suppose every `c i` is nonzero and `n ≥ 1`. Then
 `m - ∑ c i * X i`, with the Boolean axioms, has no polynomial calculus refutation
 (`PC.not_refutableInDegree_subsetSumPoly`) and no Nullstellensatz refutation
@@ -1266,7 +1270,7 @@ of the `c i` sums to `m`, completeness gives a refutation of degree `n + 1`
 `PC.IsProof.mem_of_degree_le` on the submodule of polynomials that agree on the cube with
 `(m - ∑ c i x i) · r` for some `r` of degree below `d`, using Lemma 5.2 from the
 [foundations section](#foundations-for-algebraic-degree-lower-bounds). The
-[tests](../../CslibFrontierTests/ProofComplexity/Algebraic.lean) check the following instances:
+[tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/ProofComplexity/Algebraic.lean) check the following instances:
 
 - An explicit degree-2 Nullstellensatz refutation of `1/2 - x`, which has no degree-1
   polynomial calculus refutation.
@@ -1279,13 +1283,13 @@ of the `c i` sums to `m`, completeness gives a refutation of degree `n + 1`
 Run `scripts/build.sh CslibFrontierTests.ProofComplexity.Algebraic` from the repository root to
 check them.
 
-[The algebraic functional pigeonhole encoding](../../CslibFrontier/Logics/Propositional/Algebraic/FunctionalPigeonhole.lean)
+[The algebraic functional pigeonhole encoding](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/FunctionalPigeonhole.lean)
 defines `algFPHP m n R` for `m` pigeons and `n` holes over a commutative ring `R` in variables
 `Fin m × Fin n` (`x_{ij} = 1` when pigeon `i` occupies hole `j`, matching the `1`-for-true
 Boolean-cube convention above). It decomposes as
 `algFPHPConstraints m n R ++ boolAxioms (Fin m × Fin n) R`, combining pigeon axioms
 `algFPHPPigeonPoly i := 1 - ∑ j, X (i, j)` (note the opposite sign convention from `pigeonPoly`
-in [SumOfSquares/Pigeonhole](../../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/Pigeonhole.lean)),
+in [SumOfSquares/Pigeonhole](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/Pigeonhole.lean)),
 functionality axioms `X (i, j) * X (i, j')` (`j < j'`), hole axioms `X (i, j) * X (i', j)`
 (`i < i'`), and the shared Boolean axioms `boolAxioms`. Over any nontrivial commutative ring,
 Boolean solutions correspond bijectively to injective maps `Fin m ↪ Fin n` via `pigeonIndicator`
@@ -1298,7 +1302,7 @@ polynomial calculus refutability over fields holds iff `n < m`
 `pc_refutableInDegree_algFPHP_of_lt`), and when `n = 0 < m`, pigeon `0`'s axiom `algFPHPPigeonPoly`
 is already `1` (`algFPHPPigeonPoly_zero`), giving an explicit degree-`0` refutation over any
 commutative ring (`pc_refutableInDegree_algFPHP_zero`). The
-[checked examples](../../CslibFrontierTests/ProofComplexity/AlgebraicFunctionalPigeonhole.lean)
+[checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/ProofComplexity/AlgebraicFunctionalPigeonhole.lean)
 verify `algFPHP 1 1`, `algFPHP 2 1` (including an explicit `6`-line degree-`2` PC refutation over
 every commutative ring), `n = 0 < m`, `m = 0`, and roundtrips for `boolSolutionEquivEmbedding` and
 `commonZeroEquivEmbedding`; check them with
@@ -1312,7 +1316,7 @@ encoding. The twin-variable PCR simulation is described [above](#resolution-to-p
 
 ### Tseitin formulas
 
-[The Tseitin degree lower bound](../../CslibFrontier/Logics/Propositional/Algebraic/PolynomialCalculus/Tseitin.lean)
+[The Tseitin degree lower bound](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/PolynomialCalculus/Tseitin.lean)
 is the polynomial calculus counterpart of the Ben-Sasson–Wigderson width lower bound. Take a field
 `K` with `2 ≠ 0` and a connected multigraph `ends : E → Sym2 V`. Then a polynomial calculus
 refutation of degree `d` of the clause polynomials of `CNF.tseitinFormula ends χ`, together with
@@ -1336,7 +1340,7 @@ edge cut is the symmetric difference of `T` and the set of odd-degree variables 
 or to `0` if there is no such `U`. The terms of a clause polynomial cancel in pairs, and `2 ≠ 0`
 turns `2 S = 0` into `S = 0`.
 
-[The expander corollary](../../CslibFrontier/Logics/Propositional/Algebraic/PolynomialCalculus/TseitinExpander.lean)
+[The expander corollary](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/PolynomialCalculus/TseitinExpander.lean)
 turns this into `h(G) |V| / 6 ≤ d` on rotation maps with edge expansion `h(G) > 0`. With
 `RotationMap.expander` it gives `CNF.exists_forall_pc_refutableInDegree_le`. For every `n ≥ 2`,
 this is an unsatisfiable formula with at most `120 n` variables, at most `2 ^ 120 · n` clauses
@@ -1344,13 +1348,13 @@ and at most `120` literals per clause. Every polynomial calculus refutation of i
 with `2 ≠ 0` has degree at least `n / 36000`. As in the resolution case, the expanders come from
 a counting argument, so the formulas exist but have no explicit generator.
 
-[The characteristic-2 upper bound](../../CslibFrontier/Logics/Propositional/Algebraic/Nullstellensatz/Tseitin.lean)
+[The characteristic-2 upper bound](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/Nullstellensatz/Tseitin.lean)
 shows that `2 ≠ 0` cannot be dropped. In characteristic `2`, the clause polynomials of the parity
 constraint at a vertex add up to the charge plus the sum of the incident variables
 (`CNF.sum_toBoolPolys_parityOnEq`). By the handshake argument the clause polynomials of the whole
 formula add up to `1`, so `CNF.ns_refutableInDegree_tseitinFormula_of_charP_two` gives a
 Nullstellensatz refutation whose degree is the largest number of edges at a vertex. The
-[tests](../../CslibFrontierTests/ProofComplexity/AlgebraicTseitin.lean) check the following instances:
+[tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/ProofComplexity/AlgebraicTseitin.lean) check the following instances:
 
 - On the triangle, the bound rules out degree `0` over `ℚ` and over `ZMod 3`, and over `ZMod 2`
   the formula has a refutation of degree `2`.
@@ -1392,7 +1396,7 @@ consistency; these are not hidden in the DAG assumptions.
 `IsFDAG.flip_walk_of_no_prefix_extension` proves Lemma 43 for an f-walk disjoint from the DAG's
 variables, with the actual `Walk.take`/`snoc` nonextension test against every used arc, regardless
 of orientation. Its direct local-exchange proof avoids the source proof's temporary smaller
-timestamp and handles timestamp zero. See [DAG tests](../../CslibFrontierTests/EdgeCSPDAG.lean) for repeated
+timestamp and handles timestamp zero. See [DAG tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/EdgeCSPDAG.lean) for repeated
 original constraints, exact deletion, extra-child rerooting, meeting paths, odd parity and failed
 invariants. The fresh search below derives these DAG hypotheses from its actual execution;
 whole-instance contraction/lifting is supplied below; the full planar endpoint remains open under
@@ -1401,7 +1405,7 @@ whole-instance contraction/lifting is supplied below; the full planar endpoint r
 `CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Operations` supplies disjoint linked-trail
 concatenation, trail reversal and f-prefix inheritance. Reversal preserves the underlying
 trail, but arbitrary f-walk reversal can fail even with even delta-matroid constraints.
-The [operation tests](../../CslibFrontierTests/EdgeCSPWalkOperations.lean) exhibit that failure, overlapping
+The [operation tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/EdgeCSPWalkOperations.lean) exhibit that failure, overlapping
 incidence rejection and why endpoint consistency needs a positive proper prefix.
 
 ## Fresh forest search and its three outcomes
@@ -1441,7 +1445,7 @@ the actual result equation, deriving forest and event invariants internally:
 `Trace.blossom_times_nodup` derives the stronger distinct-timestamp property for both actual
 extractor outcomes. This makes explicit the two-arm geometry needed by Lemma 40 when it
 invokes Corollary 36. A graph union alone can hide a four-port shared copy. The
-[kernel-checked counterexample](../../CslibFrontierTests/EdgeCSPBlossomCopies.lean) satisfies
+[kernel-checked counterexample](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/EdgeCSPBlossomCopies.lean) satisfies
 the former union-only conditions but has an invalid proper prefix; its original instance is
 UNSAT while the corresponding table contraction is SAT. A positive actual-search test retains
 a repeated original constraint at distinct times. Search programs and native codes are unchanged.
@@ -1460,10 +1464,10 @@ prefix/suffix arguments. `Walk.nodup_edges_snoc` is now public and used by `IsWa
 Import `CslibFrontier.Foundations.Data.BitString.DeltaMatroid.ExchangeBound` separately to use
 the local disagreement-count lemma directly.
 
-[Forest execution tests](../../CslibFrontierTests/EdgeCSPForest.lean),
-[terminal tests](../../CslibFrontierTests/EdgeCSPForestTerminal.lean),
-[event tests](../../CslibFrontierTests/EdgeCSPForestEvents.lean) and
-[optimality tests](../../CslibFrontierTests/EdgeCSPForestOptimality.lean) cover both ancestor cases,
+[Forest execution tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/EdgeCSPForest.lean),
+[terminal tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/EdgeCSPForestTerminal.lean),
+[event tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/EdgeCSPForestEvents.lean) and
+[optimality tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/EdgeCSPForestOptimality.lean) cover both ancestor cases,
 nonempty preparation, repeated constraints, timestamp zero, odd parity and sparse binary names.
 The exhausted example with a connected feasible-pair graph still has two unavoidable defects.
 These mathematical results compose with the native compiler and whole-instance contraction/lifting
@@ -1499,7 +1503,7 @@ input, contraction step or recursive solver in this routine.
 
 `PolyTime.CSP.Edge.Buffer` holds the shared enumeration/label operations and certificates;
 the existing `EdgeAugmenting` namespace and public imports remain available. The
-[native forest tests](../../CslibFrontierTests/EdgeCSPForestNative.lean) cover all three outcomes,
+[native forest tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/EdgeCSPForestNative.lean) cover all three outcomes,
 partial meetings, repeated original constraints, scan order, malformed tables, width rejection,
 invalid indices and names up to `2^250`. An end-to-end client derives a valid zero-defect labeling
 from the actual decoded augmentation. The existing native augmentation regression suite remains
@@ -1541,8 +1545,8 @@ These are termination/storage facts; the complete native solver below supplies t
 The construction maps KKR v6 §5.3 (printed pp. 12–13), Observation 26/Corollary 27,
 Definition 39/Lemma 40 and Lemmas 42–44 (pp. 19–22). The copied-step distinction is explicit;
 the cut/completion attachment proof and finite bookkeeping are original alternatives.
-[Contraction tests](../../CslibFrontierTests/EdgeCSPBlossomContraction.lean) and
-[lifting tests](../../CslibFrontierTests/EdgeCSPBlossomLifting.lean) execute nonempty preparation,
+[Contraction tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/EdgeCSPBlossomContraction.lean) and
+[lifting tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/EdgeCSPBlossomLifting.lean) execute nonempty preparation,
 repeated original constraints, grouped ports, honest one-hot references, `r=b` accounting,
 sparse names up to `2^250`, forward projection and an actual optimal comparison whose outside
 values change. The complete native solver follows. Recognition/geometric correspondence,
@@ -1599,10 +1603,10 @@ The shared `EdgeAugmenting.buffer_eq` now lives beside `labeling_map` in `Edge.B
 `recordAt_index`, `finish_eq` and `EdgeForest.poly_binaryIndex` are public for reuse.
 Forest input projections use the generated encoding rules, including in the solver certificates.
 
-[Solver tests](../../CslibFrontierTests/EdgeCSPSolver.lean) give complete ordinary-import clients,
+[Solver tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/EdgeCSPSolver.lean) give complete ordinary-import clients,
 including SAT/UNSAT units, nonempty blossom preparation, repeated original constraint copies,
 changed outside comparison values, `r=b`, multiple improvements, every model guard and sparse
-names up to `2^250`. [Solver agreement](../../CslibFrontier/Computability/PolyTime/CSP/Edge/Solver/Agreement.lean) uses the
+names up to `2^250`. [Solver agreement](https://github.com/cslib-community/cslib-frontier/blob/e5c2a10fc1444b1e0d6d04e232f612daf816df52/CslibFrontier/Computability/PolyTime/CSP/Edge/Solver/Agreement.lean) uses the
 shared width bridge to recover the input labeling. The guide checks the native P endpoint, all-raw solver certificate,
 optimality theorem and concrete decisions. Geometric realization/recognition, ordered planar
 hardness transfer and final dichotomy assembly remain open under
@@ -1618,7 +1622,7 @@ From the repository root, import
 Import `CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Construction` for the complete
 existing construction grammar and all these primitive closures.
 The namespace is `Cslib.Complexity.CSP.OrderedBoundary`; gadgets remain the existing
-`Cslib.Logic.PL.CSP.PPGadget`. The [checked guide](../../guide/CslibFrontierGuide/NPCompleteness.lean)
+`Cslib.Logic.PL.CSP.PPGadget`. The [checked guide](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/guide/CslibFrontierGuide/NPCompleteness.lean)
 shows ordinary-import clients, including empty alphabets and nullaries.
 
 `probeBody F ports` retains every original constraint position and appends one structural
@@ -1635,7 +1639,7 @@ at every arity, including zero, without a truth or planarity premise. The explic
 four-dart face per port. At arity zero both nullary centers use the isolated-point convention.
 A false relation can have an accepted structural certificate: this does not imply SAT.
 `Witness.empty ports hn` supplies an empty-body boundary when `hn : ports.Nodup`.
-The [atom tests](../../CslibFrontierTests/PlanarAtomBoundary.lean) keep duplicate constraint
+The [atom tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PlanarAtomBoundary.lean) keep duplicate constraint
 positions and reject reflected argument order even when the raw graph rotation has genus zero.
 
 `bodyCertificate F c` follows successors to the first original-body dart and has exactly
@@ -1671,9 +1675,9 @@ the existing cyclic constructor used by `Construction.gadget`. The reversed prob
 the opposite directed scope shift. Numerical incidence transport alone can handle a scope
 permutation; ordered acceptance additionally requires commuting with positive `finRotate`.
 Arbitrary permutations or higher-arity reflection are not asserted.
-The [cyclic tests](../../CslibFrontierTests/PlanarCyclicBoundary.lean) prove equality of the entire
+The [cyclic tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PlanarCyclicBoundary.lean) prove equality of the entire
 constructed twelve-entry table from all dart successors, then execute the full checkers.
-The [projection tests](../../CslibFrontierTests/PlanarProjectionAll.lean) check middle/wrap bodies
+The [projection tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PlanarProjectionAll.lean) check middle/wrap bodies
 and semantics, canonical Nodup extraction, degree five, unused sparse names, an empty alphabet
 and retained nullaries.
 
@@ -1689,7 +1693,7 @@ ports are proved Nodup and body extraction is applied. `equalDrop_certificate` i
 entire output with `equalDropCertificate g.body n w.certificate`: bounded predecessor lookup,
 an outgoing successor swap and first-return restriction. Residual arity `n` is static; there
 is no uniform native runtime bound for arbitrary binary arity or language/template size.
-The [equality client](../../CslibFrontierTests/PlanarEqualityBoundary.lean) proves the complete
+The [equality client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PlanarEqualityBoundary.lean) proves the complete
 NAE-derived table, executes both checkers, derives disequality with original symbols, and checks
 both OneHot-derived pins. Generic attachments and expanded-language macro proofs are supplied
 below. Empty alphabets/bodies, degree five, repeated constraints and false
@@ -1717,14 +1721,14 @@ probe corners. Flip uses its noncanonical enlarged boundary directly: insert the
 marker, remove the selected old marker, swap their names and hide the last coordinate. It
 does not assume that enlarged intermediate has canonical port order.
 
-The [complete tree client](../../CslibFrontierTests/PlanarConstructionBoundary.lean) uses one
+The [complete tree client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PlanarConstructionBoundary.lean) uses one
 original one-in-three symbol and genuine enabling subtrees to exercise all eight branches,
 accepted structural certificates, satisfying/rejecting semantic rows and a closed result.
 It also checks literal flip/disequality bodies, empty and unused attachments, nullary cofactors,
-repeated constraints and mirrored-order rejection. The [boundary-join client](../../CslibFrontierTests/PlanarBoundaryJoin.lean)
-retains a degree-six cut vertex and nullary rows. The [scoped audit](../../CslibFrontierTests/PlanarConstructionAudit.lean)
+repeated constraints and mirrored-order rejection. The [boundary-join client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PlanarBoundaryJoin.lean)
+retains a degree-six cut vertex and nullary rows. The [scoped audit](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PlanarConstructionAudit.lean)
 covers stored declarations, including private/generated ones, environment linters and public
-`Cslib.Init` reachability. The [unary attachment construction](../../CslibFrontier/Logics/Propositional/CSP/Planar/Embedding/UnaryAttachment.lean)
+`Cslib.Init` reachability. The [unary attachment construction](https://github.com/cslib-community/cslib-frontier/blob/e5c2a10fc1444b1e0d6d04e232f612daf816df52/CslibFrontier/Logics/Propositional/CSP/Planar/Embedding/UnaryAttachment.lean)
 uses projection injectivity to prove that relabeling preserves distinct ports.
 
 These are static finite constructors. Some inverse occurrence maps use finite choice, so
@@ -1797,17 +1801,17 @@ validity premise. Trees and their possibly noncomputable witness/boundary prepro
 fixed nonuniform data. No polynomial preprocessing bound for varying languages or trees,
 Lean code-generation claim for these noncomputable wrappers, or planarity search is asserted.
 
-The [generic low-only client](../../CslibFrontierTests/CSPGadgetGenus.lean) applies complete
+The [generic low-only client](https://github.com/cslib-community/cslib-frontier/blob/e7168f55f5272bdf089624018a5d170962e6e878/CslibFrontierTests/CSPGadgetGenus.lean) applies complete
 actual-table acceptance without either alphabet finite. The
-[Construction compiler clients](../../CslibFrontierTests/CSPConstructionCompiler.lean) check
+[Construction compiler clients](https://github.com/cslib-community/cslib-frontier/blob/e7168f55f5272bdf089624018a5d170962e6e878/CslibFrontierTests/CSPConstructionCompiler.lean) check
 native/specification use with an arbitrary target alphabet and Empty-to-Empty rejection and
-valid-empty acceptance. The [complete tree client](../../CslibFrontierTests/PlanarConstructionBoundary.lean)
+valid-empty acceptance. The [complete tree client](https://github.com/cslib-community/cslib-frontier/blob/e7168f55f5272bdf089624018a5d170962e6e878/CslibFrontierTests/PlanarConstructionBoundary.lean)
 applies the wrapper to its original non-atom tree, including enabling branches, and proves
 target acceptance and SAT/UNSAT with repeated sparse names. The
-[executed substitution tests](../../CslibFrontierTests/CSPGadgetSubstitution.lean) check literal
+[executed substitution tests](https://github.com/cslib-community/cslib-frontier/blob/e7168f55f5272bdf089624018a5d170962e6e878/CslibFrontierTests/CSPGadgetSubstitution.lean) check literal
 bodies/tables and the full checker, including a non-atom body with closed auxiliary and nullary
 components, unused ports, duplicate degree-six rows and sparse `2^250` labels.
-The [standalone module client](../../CslibFrontierTests/CSPGadgetSubstitutionModule.lean)
+The [standalone module client](https://github.com/cslib-community/cslib-frontier/blob/e7168f55f5272bdf089624018a5d170962e6e878/CslibFrontierTests/CSPGadgetSubstitutionModule.lean)
 uses ordinary imports to check exposed computations, guard rejection, mathematical acceptance
 and the public semantic and framed polynomial certificates.
 
@@ -1837,13 +1841,13 @@ compiler's padded even/odd names, applies its full checker theorem, and returns 
 free-port order. Neither alphabet must be finite; no target witness, naming injection,
 genus, order or connectedness premise is supplied.
 
-The [executed expansion client](../../CslibFrontierTests/CSPGadgetExpansion.lean) compares
+The [executed expansion client](https://github.com/cslib-community/cslib-frontier/blob/e7168f55f5272bdf089624018a5d170962e6e878/CslibFrontierTests/CSPGadgetExpansion.lean) compares
 the computed successor table with its explicit ten-entry list and runs full checkers and
 SAT/UNSAT rows. It includes repeated copies, used replacement auxiliaries, old macro
 auxiliaries, closed/nullary components, unused ports and empty boundaries. The accompanying
-[stored-declaration audit](../../CslibFrontierTests/CSPGadgetExpansionAudit.lean) also checks
+[stored-declaration audit](https://github.com/cslib-community/cslib-frontier/blob/e7168f55f5272bdf089624018a5d170962e6e878/CslibFrontierTests/CSPGadgetExpansionAudit.lean) also checks
 that the low imports do not expose the native compiler API.
-The [restricted-module client](../../CslibFrontierTests/PlanarExpandedModule.lean) uses ordinary
+The [restricted-module client](https://github.com/cslib-community/cslib-frontier/blob/e7168f55f5272bdf089624018a5d170962e6e878/CslibFrontierTests/PlanarExpandedModule.lean) uses ordinary
 public imports to compute cap and expansion data, apply the pointwise equation and derive
 SAT/UNSAT rows from both complete original-language endpoints.
 
@@ -1873,7 +1877,7 @@ descent adapted from Erik Demaine's relation-minor proof and original actual-bod
 reconstruction. It does not assume arbitrary PP operations preserve ordered boundaries.
 
 The minimum is classical, static language preprocessing. No uniform algorithm or bound in
-alphabet/template size is claimed. The [complete enabling client](../../CslibFrontierTests/PlanarSelfDualEnabling.lean)
+alphabet/template size is claimed. The [complete enabling client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PlanarSelfDualEnabling.lean)
 uses `{NAE3, CROSS}` to supply an original-language body, an accepted table, a satisfying
 unequal free row and rejection of the equal false row. Empty and true/false-nullary languages
 show why unsatisfiability alone does not imply the failed-constant premise.
@@ -1884,9 +1888,9 @@ For semantic preservation alone, import
 `PPGadget.isPolymorphism` passes the same common operation through existential auxiliaries.
 The operation index `J` is arbitrary, including a nullary operation. These are forward
 semantic facts, with no ordered or planar PP-closure assertion. The
-[semantic-only client](../../CslibFrontierTests/CSPGadgetPolymorphism.lean) checks repeated
+[semantic-only client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/CSPGadgetPolymorphism.lean) checks repeated
 scopes, nullary operations and a false nullary body, and asserts that its imports do not
-include `Graph.RotationSystem`. The [guide](../../guide/CslibFrontierGuide/NPCompleteness.lean)
+include `Graph.RotationSystem`. The [guide](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/guide/CslibFrontierGuide/NPCompleteness.lean)
 provides complete ordinary-import examples for both APIs.
 
 Run `scripts/build.sh CslibFrontierTests.PlanarSelfDualEnabling CslibFrontierTests.CSPGadgetPolymorphism --wfail --iofail`.
@@ -1906,14 +1910,14 @@ The actual four-constraint `Crossover.figureOneAStandardized` is a `PPGadget` wi
 auxiliaries. Its target is NEAR-CROSS exactly when the input relation contains `0001` or
 `0010`, and CROSS otherwise. The actual two-constraint `Crossover.figureOneB` uses one auxiliary
 and defines CROSS from NEAR-CROSS. Numbered scope positions match the source's diagram;
-width-guarded interpretations reject malformed scopes. [Crossover clients](../../CslibFrontierTests/PlanarCrossover.lean)
+width-guarded interpretations reject malformed scopes. [Crossover clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PlanarCrossover.lean)
 check every standardized shape, both first-gadget outcomes, explicit witnesses and rejected
 boundary tuples, while retaining the existing CNF crossover tests.
 
 For canonical tuple semantics, use `Crossover.sem_relation`, `sem_disequality` and
 `nearSem_relation`; the triangle counterparts are `NonSelfDual.triangleSem_relation` and
 `triangleSem_nand`. These facts let an actual atom be retargeted without reconstructing
-finite vectors or list patterns. The [ordinary-import semantic clients](../../CslibFrontierTests/PlanarExpandedSemantics.lean)
+finite vectors or list patterns. The [ordinary-import semantic clients](https://github.com/cslib-community/cslib-frontier/blob/e7168f55f5272bdf089624018a5d170962e6e878/CslibFrontierTests/PlanarExpandedSemantics.lean)
 check literal atom bodies, complete finite rows and malformed-width rejection.
 
 Import `CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.ExpansionCrossover` for
@@ -1931,10 +1935,10 @@ ordered witness. Disequality, normalization, Figure 1(a), and Figure 1(b) when r
 derived internally; no normalized-relation, enabling-gadget or target-boundary provider is
 an extra premise. The original alphabet need not be finite and arities are unrestricted.
 
-The [expanded macro clients](../../CslibFrontierTests/PlanarExpandedMacros.lean) execute source
+The [expanded macro clients](https://github.com/cslib-community/cslib-frontier/blob/e7168f55f5272bdf089624018a5d170962e6e878/CslibFrontierTests/PlanarExpandedMacros.lean) execute source
 and target checkers, all standardized rows, the explicit 56-entry expanded target table,
 reflection rejection and SAT/UNSAT rows. The
-[full CROSS client](../../CslibFrontierTests/PlanarExpandedCrossover.lean) proves the actual
+[full CROSS client](https://github.com/cslib-community/cslib-frontier/blob/e7168f55f5272bdf089624018a5d170962e6e878/CslibFrontierTests/PlanarExpandedCrossover.lean) proves the actual
 original-language hypotheses and obtains SAT/UNSAT rows for the returned gadget.
 These are static ordered numerical witnesses. Geometric/source-model correspondence,
 native hardness reductions and the full dichotomy remain open under
@@ -1975,7 +1979,7 @@ not the length of an arbitrary trace.
 
 `CSP.PrimitivePositive.Operations` supplies the reusable `PPGadget.relabelFree` and
 `PPGadget.substitute` operations, preserving exact scope widths and existential semantics.
-The [normalization tests](../../CslibFrontierTests/PlanarNormalization.lean) exercise failed-exchange
+The [normalization tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PlanarNormalization.lean) exercise failed-exchange
 families at arities 6, 8 and 12, repeated caps, a feasible-quartet finish, proper-support
 compression, rotation, wraparound deletion, actual auxiliary witnesses and empty/nullary guards.
 The guide composes the construction with its gadget and size bounds using ordinary imports.
@@ -1987,9 +1991,9 @@ It realizes arbitrary positive cyclic starts, ordinary and wrap adjacent identif
 and the exact guarded cap. A cap hides old port 2 at auxiliary zero, before all previous
 auxiliaries; it retains free order `0,1,4,…`. The result needs no target witness, finite
 alphabet, distinct body occurrences, degree bound or connectedness assumption. The
-[ordered Program clients](../../CslibFrontierTests/PlanarNormalizationBoundaryProgram.lean)
+[ordered Program clients](https://github.com/cslib-community/cslib-frontier/blob/e7168f55f5272bdf089624018a5d170962e6e878/CslibFrontierTests/PlanarNormalizationBoundaryProgram.lean)
 cover repeated scopes, unused ports, closed nullary components and previous auxiliaries;
-[the kernel clients](../../CslibFrontierTests/PlanarNormalizationBoundaryKernel.lean) check
+[the kernel clients](https://github.com/cslib-community/cslib-frontier/blob/e7168f55f5272bdf089624018a5d170962e6e878/CslibFrontierTests/PlanarNormalizationBoundaryKernel.lean) check
 the ordinary and wrap quotient maps without importing graph infrastructure.
 
 Import `CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalization` for the
@@ -2000,12 +2004,12 @@ in their existing order. All `2n` auxiliary labels remain allocated, including u
 labels on flipped spokes. Subsequent instructions use the Program witness above, preserving
 the original semantics and size bounds.
 
-The [twist and Construction clients](../../CslibFrontierTests/PlanarNormalizationBoundaryTwist.lean)
+The [twist and Construction clients](https://github.com/cslib-community/cslib-frontier/blob/e7168f55f5272bdf089624018a5d170962e6e878/CslibFrontierTests/PlanarNormalizationBoundaryTwist.lean)
 apply the full endpoint and the original existence/bounds theorems. The
-[literal-table clients](../../CslibFrontierTests/PlanarNormalizationBoundaryTables.lean)
+[literal-table clients](https://github.com/cslib-community/cslib-frontier/blob/e7168f55f5272bdf089624018a5d170962e6e878/CslibFrontierTests/PlanarNormalizationBoundaryTables.lean)
 identify noncomputable witness tables by ordered-rotation uniqueness, then execute the
 displayed tables with kernel decision. This does not execute noncomputable preprocessing.
-The low [fresh-spoke client](../../CslibFrontierTests/PlanarNormalizationBoundarySpoke.lean)
+The low [fresh-spoke client](https://github.com/cslib-community/cslib-frontier/blob/e7168f55f5272bdf089624018a5d170962e6e878/CslibFrontierTests/PlanarNormalizationBoundarySpoke.lean)
 uses natural-number labels, repeated high-degree scopes and an unused boundary port without
 importing normalization. Its separate degree-two uniqueness tool guards only variable
 fibers when inspecting tables; it imposes no degree restriction on normalization and proves
@@ -2041,9 +2045,9 @@ the starting port.
 The constants descent follows Dvořák–Kupec, ICALP 2015, §2, printed pp. 437–438, Lemma 3.
 The arbitrary-arity parity and majority minor proofs reconstruct the argument omitted from
 Lemma 4, printed pp. 438–439; they are identified as original reconstructions. Unary pin
-relations are distinct from unary constant operations. The [minor and triangle tests](../../CslibFrontierTests/PlanarNonSelfDual.lean),
-[rotation tests](../../CslibFrontierTests/PlanarNonSelfDualRotation.lean) and
-[interpreter tests](../../CslibFrontierTests/PlanarConstructionGadget.lean) cover actual witnesses,
+relations are distinct from unary constant operations. The [minor and triangle tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PlanarNonSelfDual.lean),
+[rotation tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PlanarNonSelfDualRotation.lean) and
+[interpreter tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PlanarConstructionGadget.lean) cover actual witnesses,
 rejection, fresh auxiliaries, nullary atoms and malformed widths. In particular, the interpreter
 tests derive the gadgets from a single one-in-three symbol without primitive pins or disequality.
 
@@ -2056,7 +2060,7 @@ and its checked ordered witness from only absence of the six Schaefer operations
 common NOT. All ternary/NAND construction trees, pins, disequality and ordered enabling
 witnesses are constructed internally. No finite alphabet or extra planar provider is needed.
 
-The [expanded OneHot3 clients](../../CslibFrontierTests/PlanarExpandedOneHot.lean) check the
+The [expanded OneHot3 clients](https://github.com/cslib-community/cslib-frontier/blob/e7168f55f5272bdf089624018a5d170962e6e878/CslibFrontierTests/PlanarExpandedOneHot.lean) check the
 exact ten-row body, used and unused auxiliary labels, closed/nullary components, a full
 30-entry target table and all free truth rows. They also apply the original-language existence
 endpoint and prove SAT/UNSAT rows for its returned body without primitive pins or NAND.
@@ -2081,27 +2085,27 @@ A tree-like derivation yields a decision tree that finds a clause falsified by t
 
 [The pigeonhole development](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Logics/Propositional/Resolution/Pigeonhole.lean) formalizes Haken's exponential lower bound for `PHP^(n+1)_n`, using a simplified Beame–Pitassi-style argument. Its explicit finite endpoint gives at least `2^floor(n/24)` proof lines. Source documentation explains the critical-assignment measure and greedy restriction sequence. The result also lower-bounds tree-like resolution through the line/tree bridge.
 
-[The tree-like pigeonhole module](../../CslibFrontier/Logics/Propositional/Resolution/TreeLikePigeonhole.lean) proves a much stronger bound for tree-like refutations: `2 ^ Ω(n log n)`, for every number of pigeons `m > n`. This is Theorem 2 of Beyersdorff, Galesi and Lauria ([beyersdorffgalesilauria10]), which gives a simpler proof of the lower bound in Dantchev and Riis's result that tree-like size is `2 ^ Θ(n log n)` for all `m > n`. Import `CslibFrontier.Logics.Propositional.Resolution.TreeLikePigeonhole`. `CNF.Derivation.pow_le_size_pigeonhole h` gives at least `(n + 1 - h) ^ h` nodes for every `h`, and `pow_half_le_size_pigeonhole` specializes it to BGL's `(n / 2 + 1) ^ (n / 2)`. `CNF.pow_lt_two_mul_leafCount_pigeonhole` turns the bound into more than `(n + 1 - h) ^ h / 2` leaves for DPLL search trees. Only the explicit bound for each `h` is formalized; the asymptotic `2 ^ Ω(n log n)` is not stated in Lean. The parameter `h` mildly generalizes BGL's fixed threshold `n / 2` and, informally, gives `n ^ ((1 - o(1)) n)` for `h ≈ n - n / ln n`.
+[The tree-like pigeonhole module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Resolution/TreeLikePigeonhole.lean) proves a much stronger bound for tree-like refutations: `2 ^ Ω(n log n)`, for every number of pigeons `m > n`. This is Theorem 2 of Beyersdorff, Galesi and Lauria ([beyersdorffgalesilauria10]), which gives a simpler proof of the lower bound in Dantchev and Riis's result that tree-like size is `2 ^ Θ(n log n)` for all `m > n`. Import `CslibFrontier.Logics.Propositional.Resolution.TreeLikePigeonhole`. `CNF.Derivation.pow_le_size_pigeonhole h` gives at least `(n + 1 - h) ^ h` nodes for every `h`, and `pow_half_le_size_pigeonhole` specializes it to BGL's `(n / 2 + 1) ^ (n / 2)`. `CNF.pow_lt_two_mul_leafCount_pigeonhole` turns the bound into more than `(n + 1 - h) ^ h / 2` leaves for DPLL search trees. Only the explicit bound for each `h` is formalized; the asymptotic `2 ^ Ω(n log n)` is not stated in Lean. The parameter `h` mildly generalizes BGL's fixed threshold `n / 2` and, informally, gives `n ^ ((1 - o(1)) n)` for `h ≈ n - n / ln n`.
 
-The method lives in [the Prover–Delayer module](../../CslibFrontier/Logics/Propositional/Resolution/ProverDelayer.lean). `Clause.FalsifiedBy ρ c` says that a partial assignment `ρ : V → Option Bool` sets every literal of `c` to false. `CNF.Derivation.potential_le_size` takes a potential `μ` that splits at every unset variable (`μ ρ ≤ μ ρ[v ↦ 0] + μ ρ[v ↦ 1]`) and is at most `1` where a clause of the formula is falsified. It then bounds every tree-like derivation of a clause falsified by `ρ` below by `μ ρ` nodes. This is BGL's Theorem 1 in potential form, with no explicit game: a Delayer strategy that scores `p` points gives such a potential with value `⌈2 ^ p⌉` at the empty assignment.
+The method lives in [the Prover–Delayer module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Resolution/ProverDelayer.lean). `Clause.FalsifiedBy ρ c` says that a partial assignment `ρ : V → Option Bool` sets every literal of `c` to false. `CNF.Derivation.potential_le_size` takes a potential `μ` that splits at every unset variable (`μ ρ ≤ μ ρ[v ↦ 0] + μ ρ[v ↦ 1]`) and is at most `1` where a clause of the formula is falsified. It then bounds every tree-like derivation of a clause falsified by `ρ` below by `μ ρ` nodes. This is BGL's Theorem 1 in potential form, with no explicit game: a Delayer strategy that scores `p` points gives such a potential with value `⌈2 ^ p⌉` at the empty assignment.
 
-The [checked examples](../../CslibFrontierTests/ProofComplexity/TreeLikePigeonhole.lean) cover a falsified and a non-falsified clause, a two-valued potential for `x ∧ ¬x`, and a five-node refutation of `PHP^2_1`. They instantiate the bound for `PHP^5_4` and `PHP^100_4`, show that `h = 7` beats `h = n / 2` at `n = 10`, and compare with Haken's bound at `n = 48`. Check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.TreeLikePigeonhole`.
+The [checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/ProofComplexity/TreeLikePigeonhole.lean) cover a falsified and a non-falsified clause, a two-valued potential for `x ∧ ¬x`, and a five-node refutation of `PHP^2_1`. They instantiate the bound for `PHP^5_4` and `PHP^100_4`, show that `h = 7` beats `h = n / 2` at `n = 10`, and compare with Haken's bound at `n = 48`. Check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.TreeLikePigeonhole`.
 
 [The Ben-Sasson–Wigderson tradeoff](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Logics/Propositional/Resolution/SizeWidth.lean) says that a CNF of initial width k on N variables with an s-line refutation has a refutation of width at most `k + 2 sqrt(2 N log s) + 2`. The contrapositive form yields an exponential line lower bound from a width lower bound. These constants and the logarithm/real square-root convention are explicit in the theorem.
 
 [The Tseitin-expander result](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Logics/Propositional/Resolution/TseitinExpander.lean) combines a graph-expansion width lower bound with that tradeoff. It gives a family of linear-variable, constant-width unsatisfiable CNFs requiring exponentially many proof lines. The expansion witnesses are obtained nonconstructively from counting, and the source explicitly says so: existence of a hard family is proved, while an efficient explicit expander/formula generator is not supplied by that endpoint.
 
-[The cut space of a multigraph](../../CslibFrontier/Foundations/Combinatorics/Multigraph/CutSpace.lean) holds the edge-cut algebra that Tseitin lower bounds beyond resolution (polynomial calculus, SOS) are meant to use. Import `CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace`. `Multigraph.edgeCut_symmDiff` sends a symmetric difference of vertex sets to the symmetric difference of their edge cuts, and `Multigraph.edgeCut_singleton` identifies the cut of one vertex with its edges other than self-loops. On a connected multigraph, `Multigraph.eq_empty_or_eq_univ_of_edgeCut_eq_empty` says that only `∅` and the set of all vertices have empty cuts. `Multigraph.three_mul_card_lt_of_card_edgeCut_lt` is the expansion dichotomy: a set of at most two thirds of the vertices that fewer than `e(G)` edges leave has fewer than a third of them. The [checked examples](../../CslibFrontierTests/Foundations/Combinatorics/Multigraph/CutSpace.lean) show that connectivity and the two-thirds hypothesis cannot be dropped; check them with `scripts/build.sh CslibFrontierTests.Foundations.Combinatorics.Multigraph.CutSpace`.
+[The cut space of a multigraph](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/Combinatorics/Multigraph/CutSpace.lean) holds the edge-cut algebra that Tseitin lower bounds beyond resolution (polynomial calculus, SOS) are meant to use. Import `CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace`. `Multigraph.edgeCut_symmDiff` sends a symmetric difference of vertex sets to the symmetric difference of their edge cuts, and `Multigraph.edgeCut_singleton` identifies the cut of one vertex with its edges other than self-loops. On a connected multigraph, `Multigraph.eq_empty_or_eq_univ_of_edgeCut_eq_empty` says that only `∅` and the set of all vertices have empty cuts. `Multigraph.three_mul_card_lt_of_card_edgeCut_lt` is the expansion dichotomy: a set of at most two thirds of the vertices that fewer than `e(G)` edges leave has fewer than a third of them. The [checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Foundations/Combinatorics/Multigraph/CutSpace.lean) show that connectivity and the two-thirds hypothesis cannot be dropped; check them with `scripts/build.sh CslibFrontierTests.Foundations.Combinatorics.Multigraph.CutSpace`.
 
 Interpolation modules extract circuits separating the two sides of a refuted conjunction. Monotone extraction supports clique/coloring lower-bound applications, and a separate polynomial-time file addresses encoded extraction. The distinction between semantic existence of an interpolant and a native efficient extraction algorithm follows the same design pattern as circuits and finite-model logic. See [interpolation](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Logics/Propositional/Resolution/Interpolation.lean), [monotone extraction](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Logics/Propositional/Resolution/Interpolation/MonotoneExtraction.lean) and [native extraction](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Logics/Propositional/Resolution/Interpolation/PolyTime.lean).
 
-[Semantic derivations](../../CslibFrontier/Logics/Propositional/SemanticDerivation.lean) formalize Krajíček's communication route to interpolation, which is not tied to one proof system. Import `CslibFrontier.Logics.Propositional.SemanticDerivation`. A line is a set of assignments, and `IsSemanticRefutation (initSets 𝒜 ℬ) D` says that each of the `k` lines of `D` is either a cylinder over an initial set, everything, or contains the intersection of two earlier lines, and that some line is `∅`. `IsSemanticRefutation.exists_dagProtocol` turns such a refutation into a dag-like Karchmer–Wigderson protocol with `k` inner nodes and communication `2 t`. This requires two per-line costs to be at most `t`: deciding whether the mixed assignment `(v, q, r)` lies in each line, and finding a coordinate at each `𝒜`-cylinder. For shared variables of type `Fin n`, `exists_circuit` and `exists_monotone_circuit` then give a separating circuit with at most `(k · 2 ^ (2 t) + 1) · 2 ^ (2 t + 1)` gates. The `_of_commComplexity_le` forms state this for lines with Krajíček's `CC` and `MCC_U` at most `t`; the monotone form assumes the models of `𝒜` are upward closed. This sharpens the bounds of Theorem 5.1, `(k + 2 n) · 2 ^ O(t)` and, in the monotone case, `(k + n) · 2 ^ O(t)`: the `2 n` answer nodes of the source's protocol are leaves here and cost nothing. `lt_of_forall_lt_size` is the transfer to line lower bounds. Only the monotone case for the `𝒜` side is stated. Cutting planes is the first proof-system client (see below); resolution refutations are not yet translated into semantic refutations. The [checked examples](../../CslibFrontierTests/ProofComplexity/SemanticDerivation.lean) apply every form to a three-line refutation of `x₀ = 1` against `x₀ = 0`; check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.SemanticDerivation`.
+[Semantic derivations](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/SemanticDerivation.lean) formalize Krajíček's communication route to interpolation, which is not tied to one proof system. Import `CslibFrontier.Logics.Propositional.SemanticDerivation`. A line is a set of assignments, and `IsSemanticRefutation (initSets 𝒜 ℬ) D` says that each of the `k` lines of `D` is either a cylinder over an initial set, everything, or contains the intersection of two earlier lines, and that some line is `∅`. `IsSemanticRefutation.exists_dagProtocol` turns such a refutation into a dag-like Karchmer–Wigderson protocol with `k` inner nodes and communication `2 t`. This requires two per-line costs to be at most `t`: deciding whether the mixed assignment `(v, q, r)` lies in each line, and finding a coordinate at each `𝒜`-cylinder. For shared variables of type `Fin n`, `exists_circuit` and `exists_monotone_circuit` then give a separating circuit with at most `(k · 2 ^ (2 t) + 1) · 2 ^ (2 t + 1)` gates. The `_of_commComplexity_le` forms state this for lines with Krajíček's `CC` and `MCC_U` at most `t`; the monotone form assumes the models of `𝒜` are upward closed. This sharpens the bounds of Theorem 5.1, `(k + 2 n) · 2 ^ O(t)` and, in the monotone case, `(k + n) · 2 ^ O(t)`: the `2 n` answer nodes of the source's protocol are leaves here and cost nothing. `lt_of_forall_lt_size` is the transfer to line lower bounds. Only the monotone case for the `𝒜` side is stated. Cutting planes is the first proof-system client (see below); resolution refutations are not yet translated into semantic refutations. The [checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/ProofComplexity/SemanticDerivation.lean) apply every form to a three-line refutation of `x₀ = 1` against `x₀ = 0`; check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.SemanticDerivation`.
 
 ## Clause space
 
 Import `CslibFrontier.Logics.Propositional.Resolution.SpaceWidth` for the definitions and the inequality, `CslibFrontier.Logics.Propositional.Resolution.TseitinSpace` for the Tseitin corollaries, `CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace` for tree-like refutations and DPLL trees, `CslibFrontier.Logics.Propositional.Resolution.PigeonholeSpace` for Duplicator strategies and the extended pigeonhole bounds, or `CslibFrontier.Logics.Propositional.Resolution.WidePigeonholeSpace` for the exact clause space of the wide pigeonhole formula.
 
-[Configuration-style resolution](../../CslibFrontier/Logics/Propositional/Resolution/Space.lean) follows Esteban and Torán. It keeps a `Finset` of clauses in memory, and each move (`ConfigMove`) changes it by one of three rules (`CNF.ConfigStep`): download a clause of the formula, add the resolvent of two clauses in memory, or erase a clause. The resolution rule is that of `CNF.IsProof`, with no weakening. `CNF.configLTS φ s` is the cslib `LTS` of these moves, restricted to configurations of at most `s` clauses. It follows the same pattern as the pebbling library's `Cslib.Pebbling.blackPebbleGame`.
+[Configuration-style resolution](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Resolution/Space.lean) follows Esteban and Torán. It keeps a `Finset` of clauses in memory, and each move (`ConfigMove`) changes it by one of three rules (`CNF.ConfigStep`): download a clause of the formula, add the resolvent of two clauses in memory, or erase a clause. The resolution rule is that of `CNF.IsProof`, with no weakening. `CNF.configLTS φ s` is the cslib `LTS` of these moves, restricted to configurations of at most `s` clauses. It follows the same pattern as the pebbling library's `Cslib.Pebbling.blackPebbleGame`.
 
 `CNF.RefutableInSpace φ s` holds when some `MTr` run from `∅` reaches a configuration containing `[]`. Space counts distinct clauses, and time (the number of moves) is not bounded. Clauses are lists, but this does not change the least space compared with clauses as sets: mapping clauses to their literal sets never increases space, and a refutation on sets lifts by fixing one list per set. The module proves the basic properties:
 
@@ -2110,37 +2114,37 @@ Import `CslibFrontier.Logics.Propositional.Resolution.SpaceWidth` for the defini
 - completeness: `exists_refutableInSpace_iff_not_satisfiable`;
 - `RefutableInSpace.three_le`: space is at least `3` unless `[] ∈ φ`.
 
-[The space–width module](../../CslibFrontier/Logics/Propositional/Resolution/SpaceWidth.lean) proves the Atserias–Dalmau inequality (their Theorem 3) in the form of Theorem 1 of Filmus, Lauria, Mikša, Nordström and Vinyals (STACS 2014), whose constant `s + k - 3` it uses. That paper labels the bound "Theorem 1 ([2])", attributing it to Atserias and Dalmau's journal paper, whose own statement is not quoted here because its symbols do not extract. `RefutableInSpace.refutableInWidth` says that if every clause has width at most `k`, clause space `s` gives a refutation of width `s + k - 3`, with truncated subtraction. Unlike that paper, the theorem does not assume `[] ∉ φ`. The contrapositive `RefutableInSpace.add_four_le` turns a width lower bound `¬ RefutableInWidth w` into the space bound `w + 4 ≤ s + k`.
+[The space–width module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Resolution/SpaceWidth.lean) proves the Atserias–Dalmau inequality (their Theorem 3) in the form of Theorem 1 of Filmus, Lauria, Mikša, Nordström and Vinyals (STACS 2014), whose constant `s + k - 3` it uses. That paper labels the bound "Theorem 1 ([2])", attributing it to Atserias and Dalmau's journal paper, whose own statement is not quoted here because its symbols do not extract. `RefutableInSpace.refutableInWidth` says that if every clause has width at most `k`, clause space `s` gives a refutation of width `s + k - 3`, with truncated subtraction. Unlike that paper, the theorem does not assume `[] ∉ φ`. The contrapositive `RefutableInSpace.add_four_le` turns a width lower bound `¬ RefutableInWidth w` into the space bound `w + 4 ≤ s + k`.
 
 The proof works for any Duplicator strategy. `DuplicatorStrategy.add_three_le` says that if Duplicator wins the existential `p`-pebble game on a formula whose clauses have width at most `k`, every refutation needs clause space `s` with `p + 3 ≤ s + k`. This is their Lemma 5 with the constant that yields Filmus et al.'s; the source's own constant is not quoted. `add_four_le` applies it to the strategy that Atserias and Dalmau's Lemma 2 builds from `¬ RefutableInWidth w` (below), when no clause has width `w + 1`. Otherwise `w < k`, and `RefutableInSpace.three_le` is enough.
 
-[The existential pebble module](../../CslibFrontier/Logics/Propositional/Resolution/ExistentialPebble.lean) exports the game and its characterization of width. Import `CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble`. A partial assignment is a total assignment `σ` read on a finite set `d`, and `CNF.Falsifies σ d c` says that every literal of `c` is on a variable of `d` and false under `σ`. `CNF.DuplicatorStrategy φ k` is Atserias and Dalmau's Definition 2: a nonempty family of such assignments on at most `k` variables that falsify no clause of `φ`, closed under restriction, and extendable to any variable from fewer than `k` variables. `DuplicatorStrategy.not_refutableInWidth` is their Lemma 3 in the library's width convention: a strategy with `w + 1` pebbles rules out `RefutableInWidth w`. Conversely, `DuplicatorStrategy.ofNotRefutableInWidth` is their Lemma 2: if no clause has width exactly `w + 1` and there is no refutation of width `w`, the partial assignments on at most `w + 1` variables that falsify no clause derivable within width `w` form a strategy with `w + 1` pebbles. Wider clauses cannot be falsified on `w + 1` variables. Together they give their Theorem 2 as `DuplicatorStrategy.nonempty_iff_not_refutableInWidth`, for formulas without clauses of width `w + 1`. Those clauses must be excluded: `(x₀ ∨ x₁ ∨ x₂) ∧ ¬x₀ ∧ ¬x₁ ∧ ¬x₂` has no refutation of width `2`, but Spoiler wins with `3` pebbles. `DuplicatorStrategy.exists_extend_union` extends a position on `d` to `d ∪ e` when `|d| + |e|` is at most the number of pebbles. The source's side conditions and pebble counts are not quoted, because its symbols do not extract. The game has nothing to do with the black pebble game of `CslibFrontier/Computability/Pebbling`.
+[The existential pebble module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Resolution/ExistentialPebble.lean) exports the game and its characterization of width. Import `CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble`. A partial assignment is a total assignment `σ` read on a finite set `d`, and `CNF.Falsifies σ d c` says that every literal of `c` is on a variable of `d` and false under `σ`. `CNF.DuplicatorStrategy φ k` is Atserias and Dalmau's Definition 2: a nonempty family of such assignments on at most `k` variables that falsify no clause of `φ`, closed under restriction, and extendable to any variable from fewer than `k` variables. `DuplicatorStrategy.not_refutableInWidth` is their Lemma 3 in the library's width convention: a strategy with `w + 1` pebbles rules out `RefutableInWidth w`. Conversely, `DuplicatorStrategy.ofNotRefutableInWidth` is their Lemma 2: if no clause has width exactly `w + 1` and there is no refutation of width `w`, the partial assignments on at most `w + 1` variables that falsify no clause derivable within width `w` form a strategy with `w + 1` pebbles. Wider clauses cannot be falsified on `w + 1` variables. Together they give their Theorem 2 as `DuplicatorStrategy.nonempty_iff_not_refutableInWidth`, for formulas without clauses of width `w + 1`. Those clauses must be excluded: `(x₀ ∨ x₁ ∨ x₂) ∧ ¬x₀ ∧ ¬x₁ ∧ ¬x₂` has no refutation of width `2`, but Spoiler wins with `3` pebbles. `DuplicatorStrategy.exists_extend_union` extends a position on `d` to `d ∪ e` when `|d| + |e|` is at most the number of pebbles. The source's side conditions and pebble counts are not quoted, because its symbols do not extract. The game has nothing to do with the black pebble game of `CslibFrontier/Computability/Pebbling`.
 
-[The pigeonhole space module](../../CslibFrontier/Logics/Propositional/Resolution/PigeonholeSpace.lean) applies it to Atserias and Dalmau's Section 5 example. Import `CslibFrontier.Logics.Propositional.Resolution.PigeonholeSpace`.
+[The pigeonhole space module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Resolution/PigeonholeSpace.lean) applies it to Atserias and Dalmau's Section 5 example. Import `CslibFrontier.Logics.Propositional.Resolution.PigeonholeSpace`.
 
-- [The extended pigeonhole formula](../../CslibFrontier/Logics/Propositional/Pigeonhole/Extension.lean) `CNF.pigeonholeExt m n` (`EPHP^m_n`) replaces each width-`n` pigeon clause of `PHP^m_n` with a chain of start, step and stop clauses of width at most `3`. The chain runs through variables "pigeon `i` sits in a hole `≥ j`". `satisfiable_pigeonholeExt_iff` says it is satisfiable exactly when `m ≤ n`.
+- [The extended pigeonhole formula](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Pigeonhole/Extension.lean) `CNF.pigeonholeExt m n` (`EPHP^m_n`) replaces each width-`n` pigeon clause of `PHP^m_n` with a chain of start, step and stop clauses of width at most `3`. The chain runs through variables "pigeon `i` sits in a hole `≥ j`". `satisfiable_pigeonholeExt_iff` says it is satisfiable exactly when `m ≤ n`.
 - `CNF.pigeonholeExtStrategy m n` is Duplicator's strategy on `EPHP^m_{n+1}` with `n + 1` pebbles: the partial assignments that agree with a placement of pigeons that is injective on the pebbled pigeons.
 - So with `n + 1` holes there is no refutation of width `n` (`not_refutableInWidth_pigeonholeExt`). Stated per hole count, every refutation of `EPHP^m_n` has width at least `n` (`le_of_refutableInWidth_pigeonholeExt`) and clause space at least `n` (`le_of_refutableInSpace_pigeonholeExt`, through `RefutableInSpace.add_four_le` with `k = 3`). The number of pigeons is arbitrary.
 
 The mathematical symbols of the available copy of Atserias and Dalmau's paper do not extract. So neither their exact clauses nor the pebble count of their Lemma 6 is quoted; the encoding, the strategy and these constants are ours. Alekhnovich, Ben-Sasson, Razborov and Wigderson also proved pigeonhole space lower bounds; their paper was not inspected.
 
-[The wide pigeonhole module](../../CslibFrontier/Logics/Propositional/Resolution/WidePigeonholeSpace.lean) gives the exact clause space of `PHP^m_n` itself. Import `CslibFrontier.Logics.Propositional.Resolution.WidePigeonholeSpace`. [Torán's survey][toran04] (Section 4) states resolution space exactly `n + 1` for `m > n`, whatever the number of pigeons. It credits this to Torán's CSL 1999 paper, which was not inspected, so the proofs are reconstructions. The survey's numbers are for a pebble game that may shift a pebble from a premise to the resolvent. Both bounds here are proved directly for `CNF.configLTS`, which keeps both premises, and the value is `n + 2`, one extra clause:
+[The wide pigeonhole module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Resolution/WidePigeonholeSpace.lean) gives the exact clause space of `PHP^m_n` itself. Import `CslibFrontier.Logics.Propositional.Resolution.WidePigeonholeSpace`. [Torán's survey][toran04] (Section 4) states resolution space exactly `n + 1` for `m > n`, whatever the number of pigeons. It credits this to Torán's CSL 1999 paper, which was not inspected, so the proofs are reconstructions. The survey's numbers are for a pebble game that may shift a pebble from a premise to the resolvent. Both bounds here are proved directly for `CNF.configLTS`, which keeps both premises, and the value is `n + 2`, one extra clause:
 
 - `CNF.add_two_le_of_refutableInSpace_pigeonhole`: for `0 < n`, every refutation in clause space `s` has `n + 2 ≤ s`. The proof is an invariant on configurations: they are implied by a partial matching (`Cslib.Circuits.BipartiteMatching.IsMatching`; every matching containing it satisfies each clause) except perhaps for one pigeon clause. A clause implied by a matching is implied by at most one of its pairs, so with at most `n` clauses a hole is free for the exceptional pigeon clause, and no matching implies `[]`.
 - `CNF.refutableInSpace_pigeonhole`: for `n < m`, a refutation in clause space `n + 2`. An explicit DPLL tree queries each pigeon in the free holes, then the later pigeons in the hole found. It has rank at most `n`, and `DecisionTree.FindsFalsifiedClause.refutableInSpace` turns a DPLL tree of rank `r` into clause space `r + 2`. This uses the rank bound of `DecisionTree.FindsFalsifiedClause.exists_derivation_rank_le`.
 - `CNF.refutableInSpace_pigeonhole_iff` combines the two for `0 < n < m`.
 
-The clauses of `PHP^m_n` have width `n`, so the Atserias–Dalmau inequality gives nothing for it. With no holes, `PHP^m_0` contains the empty clause for `m ≥ 1` and is refutable in clause space `1`. The [checked examples](../../CslibFrontierTests/ProofComplexity/WidePigeonholeSpace.lean) give clause space exactly `3` for `PHP^2_1`, exactly `7` for `PHP^1000_5`, and exactly `5` for every `PHP^m_3` with `m > 3`. They also refute `PHP^1_0` in clause space `1` and `x ∧ ¬x` from a rank-`1` DPLL tree. Check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.WidePigeonholeSpace`.
+The clauses of `PHP^m_n` have width `n`, so the Atserias–Dalmau inequality gives nothing for it. With no holes, `PHP^m_0` contains the empty clause for `m ≥ 1` and is refutable in clause space `1`. The [checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/ProofComplexity/WidePigeonholeSpace.lean) give clause space exactly `3` for `PHP^2_1`, exactly `7` for `PHP^1000_5`, and exactly `5` for every `PHP^m_3` with `m > 3`. They also refute `PHP^1_0` in clause space `1` and `x ∧ ¬x` from a rank-`1` DPLL tree. Check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.WidePigeonholeSpace`.
 
-[The Tseitin module](../../CslibFrontier/Logics/Propositional/Resolution/TseitinSpace.lean) combines this with the width bound of Ben-Sasson and Wigderson:
+[The Tseitin module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Resolution/TseitinSpace.lean) combines this with the width bound of Ben-Sasson and Wigderson:
 
 - `Tseitin.minBalancedCut_le_of_refutableInSpace` gives `e(G) ≤ s + k - 3` on a connected multigraph whose vertices have at most `k` non-loop edges;
 - `Tseitin.edgeExpansion_mul_card_div_three_add_three_le_of_refutableInSpace` gives `h(G) |V| / 3 + 3 ≤ s + |D|` on a rotation map with `h(G) > 0`;
-- `CNF.exists_forall_refutableInSpace_le` is a family with explicit constants. For `n ≥ 4392000` it has at most `120 n` variables, `2 ^ 120 · n` clauses of width at most `120`, and every refutation in clause space `s` has `n ≤ 36000 s`. It shares its setup with the size family of the Tseitin-expander module through `Tseitin.exists_expander_tseitinFormula`. That lemma gives the Tseitin formula of the `120`-regular expander on `n ≥ 2` vertices with its explicit constants: connectivity, degree at most `120`, `e(G) ≥ n / 18000`, at most `120 n` variables and `2 ^ 120 · n` clauses, clauses with at most `120` literals (so of width at most `120`), and unsatisfiability. Its graph, and that of the sum-of-squares family below, comes from `Multigraph.exists_expander` in [the multigraph-expander module](../../CslibFrontier/Foundations/Combinatorics/Expander/MultigraphExistence.lean): a connected multigraph on `Fin n` with at most `120 n` edges, degree at most `120` and `e(G) ≥ n / 18000`.
+- `CNF.exists_forall_refutableInSpace_le` is a family with explicit constants. For `n ≥ 4392000` it has at most `120 n` variables, `2 ^ 120 · n` clauses of width at most `120`, and every refutation in clause space `s` has `n ≤ 36000 s`. It shares its setup with the size family of the Tseitin-expander module through `Tseitin.exists_expander_tseitinFormula`. That lemma gives the Tseitin formula of the `120`-regular expander on `n ≥ 2` vertices with its explicit constants: connectivity, degree at most `120`, `e(G) ≥ n / 18000`, at most `120 n` variables and `2 ^ 120 · n` clauses, clauses with at most `120` literals (so of width at most `120`), and unsatisfiability. Its graph, and that of the sum-of-squares family below, comes from `Multigraph.exists_expander` in [the multigraph-expander module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/Combinatorics/Expander/MultigraphExistence.lean): a connected multigraph on `Fin n` with at most `120 n` edges, degree at most `120` and `e(G) ≥ n / 18000`.
 
 As with the size bound, the expanders come from a counting argument.
 
-[The tree-like module](../../CslibFrontier/Logics/Propositional/Resolution/TreeLikeSpace.lean) proves Esteban and Torán's bound: clause space is at most logarithmic in tree-like size. The statement is taken from Torán's survey (Bulletin of the EATCS 83, 2004, Theorem 9), which states `tree-size(F) ≥ 2 ^ space(F) - 1`. The original paper was not inspected. The survey's pebble game (Definition 7, identified with its space by Lemma 8) lets an inference shift a pebble from a premise to the resolvent, so its space is at most one less than clause space here. `CNF.configLTS` keeps both premises, so every bound here is one larger:
+[The tree-like module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Resolution/TreeLikeSpace.lean) proves Esteban and Torán's bound: clause space is at most logarithmic in tree-like size. The statement is taken from Torán's survey (Bulletin of the EATCS 83, 2004, Theorem 9), which states `tree-size(F) ≥ 2 ^ space(F) - 1`. The original paper was not inspected. The survey's pebble game (Definition 7, identified with its space by Lemma 8) lets an inference shift a pebble from a premise to the resolvent, so its space is at most one less than clause space here. `CNF.configLTS` keeps both premises, so every bound here is one larger:
 
 - `Derivation.strahler` is the Horton–Strahler number of a tree-like derivation, the height of the largest complete binary tree embedded in it. It is the Ehrenfeucht–Haussler rank `Cslib.DecisionTree.rank` of the derivation's decision tree `Derivation.toDecisionTree` (`Derivation.strahler_eq_rank_toDecisionTree`). `Derivation.two_pow_strahler_add_one_le` gives `2 ^ (r + 1) ≤ S + 1` for a derivation of `S` nodes, from `DecisionTree.two_pow_rank_le_leafCount` (a tree of rank `r` has at least `2 ^ r` leaves).
 - `Derivation.refutableInSpace` gives clause space `r + 2`: derive the premise of larger number first and keep it. This matches the black pebbling price `h + 2` of the complete binary tree of height `h ≥ 1` in `CslibFrontier/Computability/Pebbling/BinaryTree.lean`.
@@ -2148,7 +2152,7 @@ As with the size bound, the expanders come from a counting argument.
 - `Derivation.refutableInSpace_log` gives clause space `log₂ (S + 1) + 1`. Its contrapositive, `Derivation.two_pow_le_size_add_one`, turns `¬ RefutableInSpace s` into `2 ^ s ≤ S + 1`; `x ∧ ¬x` attains it.
 - `CNF.refutableInSpace_of_not_satisfiable` refutes every unsatisfiable formula on `n` variables in clause space `n + 2`, the survey's `n + 1`. It splits on a variable (`CNF.exists_derivation_strahler_le`), lifting tree-like refutations of the restrictions with `Derivation.exists_of_restrict`.
 
-The [checked examples](../../CslibFrontierTests/ProofComplexity/Space.lean) refute `x ∧ ¬x` in space `3` and show that space `2` is impossible. They also give a five-line refutation that erasure keeps in space `3`, and a formula with a width-`3` clause on which the inequality is attained: `k = s = 3`, width `3` and not `2`. On the same formula Spoiler wins with `3` pebbles, so Lemma 2 needs its width hypothesis, while its width-`3` clause does not prevent the `2`-pebble strategy that Lemma 2 gives from the absence of width-`1` refutations. Check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.Space`. The [tree-like examples](../../CslibFrontierTests/ProofComplexity/TreeLikeSpace.lean) compute Strahler numbers, show that `x ∧ ¬x` attains both the Esteban–Torán bound and the bound `n + 2`, and turn the Tseitin space bound into tree-like size at least `2 ^ 121 - 1`. On a unit-propagation chain with a 7-node refutation, the Strahler bound gives the optimal space `3` where the logarithmic bound gives `4`. Check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.TreeLikeSpace`. The [pigeonhole examples](../../CslibFrontierTests/ProofComplexity/PigeonholeSpace.lean) build Duplicator strategies from satisfying assignments and with no pebble, and show there is none for `x ∧ ¬x` with one pebble. They also check that `EPHP^3_2` is refutable but not in width `1`, and that `EPHP^6_5` is refutable but needs clause space `5`. Lemma 2 rebuilds a `4`-pebble strategy on `EPHP^m_4` from its width bound, and `add_three_le` gives the space bound from the pigeonhole strategy directly. Check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.PigeonholeSpace`.
+The [checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/ProofComplexity/Space.lean) refute `x ∧ ¬x` in space `3` and show that space `2` is impossible. They also give a five-line refutation that erasure keeps in space `3`, and a formula with a width-`3` clause on which the inequality is attained: `k = s = 3`, width `3` and not `2`. On the same formula Spoiler wins with `3` pebbles, so Lemma 2 needs its width hypothesis, while its width-`3` clause does not prevent the `2`-pebble strategy that Lemma 2 gives from the absence of width-`1` refutations. Check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.Space`. The [tree-like examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/ProofComplexity/TreeLikeSpace.lean) compute Strahler numbers, show that `x ∧ ¬x` attains both the Esteban–Torán bound and the bound `n + 2`, and turn the Tseitin space bound into tree-like size at least `2 ^ 121 - 1`. On a unit-propagation chain with a 7-node refutation, the Strahler bound gives the optimal space `3` where the logarithmic bound gives `4`. Check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.TreeLikeSpace`. The [pigeonhole examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/ProofComplexity/PigeonholeSpace.lean) build Duplicator strategies from satisfying assignments and with no pebble, and show there is none for `x ∧ ¬x` with one pebble. They also check that `EPHP^3_2` is refutable but not in width `1`, and that `EPHP^6_5` is refutable but needs clause space `5`. Lemma 2 rebuilds a `4`-pebble strategy on `EPHP^m_4` from its width bound, and `add_three_le` gives the space bound from the pigeonhole strategy directly. Check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.PigeonholeSpace`.
 
 Not yet formalized:
 
@@ -2164,58 +2168,58 @@ interpolation, or the smaller modules `CuttingPlanes`, `CuttingPlanes.Resolution
 `CuttingPlanes.Pigeonhole` under `CslibFrontier.Logics.Propositional`. Interpolation is in
 `CslibFrontier.Logics.Propositional.CuttingPlanes.Interpolation`.
 
-[Cutting planes](../../CslibFrontier/Logics/Propositional/CuttingPlanes.lean) is the line-based proof system on integer linear inequalities over 0/1 variables. `Cslib.Logic.PL.Ineq V` has finitely supported coefficients `V →₀ ℤ` and an integer bound and means `∑ aᵥ xᵥ ≥ bound`; inequalities form an additive group, and `Ineq.Holds σ I` evaluates `I` under an assignment `σ : V → Bool`. `CuttingPlanes.IsProof Γ ls` lists a proof from the set `Γ` from its last line to its first. A line is a member of `Γ`, an axiom `xᵥ ≥ 0` (`Ineq.nonneg`) or `-xᵥ ≥ -1` (`Ineq.leOne`), the sum of two earlier lines, an earlier line times a positive natural number, or an earlier line divided by a positive `c` that divides every coefficient. In the last case `Ineq.div` rounds the bound up. Size is the number of lines (`DerivableInSize`, and `RefutableInSize` for deriving `Ineq.contra`, which is `0 ≥ 1`). Coefficient sizes are not measured. `IsProof.holds` gives soundness. A clause translates to `∑_{v ∈ C} xᵥ + ∑_{¬v ∈ C} (1 - xᵥ) ≥ 1` over its *distinct* literals (`Clause.toIneq`, with `Clause.holds_toIneq_iff`), and `CNF.toIneqs φ` collects these inequalities.
+[Cutting planes](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/CuttingPlanes.lean) is the line-based proof system on integer linear inequalities over 0/1 variables. `Cslib.Logic.PL.Ineq V` has finitely supported coefficients `V →₀ ℤ` and an integer bound and means `∑ aᵥ xᵥ ≥ bound`; inequalities form an additive group, and `Ineq.Holds σ I` evaluates `I` under an assignment `σ : V → Bool`. `CuttingPlanes.IsProof Γ ls` lists a proof from the set `Γ` from its last line to its first. A line is a member of `Γ`, an axiom `xᵥ ≥ 0` (`Ineq.nonneg`) or `-xᵥ ≥ -1` (`Ineq.leOne`), the sum of two earlier lines, an earlier line times a positive natural number, or an earlier line divided by a positive `c` that divides every coefficient. In the last case `Ineq.div` rounds the bound up. Size is the number of lines (`DerivableInSize`, and `RefutableInSize` for deriving `Ineq.contra`, which is `0 ≥ 1`). Coefficient sizes are not measured. `IsProof.holds` gives soundness. A clause translates to `∑_{v ∈ C} xᵥ + ∑_{¬v ∈ C} (1 - xᵥ) ≥ 1` over its *distinct* literals (`Clause.toIneq`, with `Clause.holds_toIneq_iff`), and `CNF.toIneqs φ` collects these inequalities.
 
 To build a derivation, combine the `DerivableInSize` lemmas `hyp`, `nonneg`, `leOne`, `literal`, `add`, `smul`, `div`, `add_sum` and `sum`. Each lemma states its exact line count. Two lemmas help identify the resulting line: `Ineq.div_eq_of` recognizes a rounded division, and the `coeff_*`/`bound_*` simp lemmas, `ext`, `abel` or `module` compute the sums. `DerivableInSize.extend` replays a derivation from `Δ` on top of an existing proof containing the lines of `Δ`.
 
-[The simulation module](../../CslibFrontier/Logics/Propositional/CuttingPlanes/Resolution.lean) translates each resolution step into at most `2 w₁ + 2 w₂` cutting-planes lines, where `wᵢ` are the widths of the two premises. Resolution here has no weakening and its resolvent is a union, so literals occurring in only one premise must be added as axioms before dividing by two. Textbook constant-cost simulations assume weakening. Hence `CNF.IsProof.cuttingPlanes` gives `(4 w + 1) s` lines for an `s`-line, width-`w` resolution proof. `CNF.RefutableInSize.cuttingPlanes` gives `(8 N + 1) s` lines for a CNF on `N` variables, using `CNF.IsProof.width_le`. `CuttingPlanes.exists_refutableInSize_iff_not_satisfiable` gives completeness.
+[The simulation module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/CuttingPlanes/Resolution.lean) translates each resolution step into at most `2 w₁ + 2 w₂` cutting-planes lines, where `wᵢ` are the widths of the two premises. Resolution here has no weakening and its resolvent is a union, so literals occurring in only one premise must be added as axioms before dividing by two. Textbook constant-cost simulations assume weakening. Hence `CNF.IsProof.cuttingPlanes` gives `(4 w + 1) s` lines for an `s`-line, width-`w` resolution proof. `CNF.RefutableInSize.cuttingPlanes` gives `(8 N + 1) s` lines for a CNF on `N` variables, using `CNF.IsProof.width_le`. `CuttingPlanes.exists_refutableInSize_iff_not_satisfiable` gives completeness.
 
-[The pigeonhole module](../../CslibFrontier/Logics/Propositional/CuttingPlanes/Pigeonhole.lean) proves the Cook–Coullard–Turán upper bound. For `n < m`, `CuttingPlanes.refutableInSize_pigeonhole` gives a refutation of `PHP^m_n` in at most `(n + 1) (m + 1)²` lines. With Haken's bound above, [the separation module](../../CslibFrontier/Logics/Propositional/CuttingPlanes/Separation.lean) gives `two_pow_le_of_forall_refutableInSize_pigeonhole`: any map `f` that turns `s`-line cutting-planes refutations of `PHP^{n+1}_n` into `f s`-line resolution refutations satisfies `2^(n/24) ≤ f ((n + 1) (n + 2)²)`. `not_exists_polynomiallyBounded_refutableInSize_pigeonhole` states the corresponding non-polynomial conclusion. These are line-count statements about the given proof representations. They are not p-simulations between `ProofSystem` instances, which would also charge encodings and translation time. Tree-like cutting planes are not defined, so the fact that the pigeonhole refutation is tree-like is noted in the source but not stated in Lean.
+[The pigeonhole module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/CuttingPlanes/Pigeonhole.lean) proves the Cook–Coullard–Turán upper bound. For `n < m`, `CuttingPlanes.refutableInSize_pigeonhole` gives a refutation of `PHP^m_n` in at most `(n + 1) (m + 1)²` lines. With Haken's bound above, [the separation module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/CuttingPlanes/Separation.lean) gives `two_pow_le_of_forall_refutableInSize_pigeonhole`: any map `f` that turns `s`-line cutting-planes refutations of `PHP^{n+1}_n` into `f s`-line resolution refutations satisfies `2^(n/24) ≤ f ((n + 1) (n + 2)²)`. `not_exists_polynomiallyBounded_refutableInSize_pigeonhole` states the corresponding non-polynomial conclusion. These are line-count statements about the given proof representations. They are not p-simulations between `ProofSystem` instances, which would also charge encodings and translation time. Tree-like cutting planes are not defined, so the fact that the pigeonhole refutation is tree-like is noted in the source but not stated in Lean.
 
-[The interpolation module](../../CslibFrontier/Logics/Propositional/CuttingPlanes/Interpolation.lean) proves Krajíček's feasible interpolation for cutting planes (Theorem 6.4). Alice's system `ΓA` is a set of inequalities over `Fin n ⊕ Y` and Bob's `ΓB` a set over `Fin n ⊕ Z`, with `Y` and `Z` finite. A refutation is an `IsProof` from their images under `Ineq.relabel (Sum.map id Sum.inl)` and `Ineq.relabel (Sum.map id Sum.inr)` in `Fin n ⊕ (Y ⊕ Z)` that contains `Ineq.contra`. `IsProof.isSemanticRefutation` turns it into a semantic refutation with as many lines. Deciding a line costs `⌈log₂ (2 M |Y| + 1)⌉ + 1` bits when its `y`-coefficients are at most `M` (`ecomplexity_memRight_holds_le`). Binary search at an inequality of `ΓA` with shared coefficients at most `M₀` costs `⌈log₂ n⌉ (⌈log₂ (2 M₀ n + 1)⌉ + 1)` bits (`ecomplexity_search_holds_le`, built on `Protocol.exists_search_lt`). For `t` at least both costs, `IsProof.exists_circuit` gives a circuit with at most `(k · 2 ^ (2 t) + 1) · 2 ^ (2 t + 1)` gates, where `k` is the number of lines. The circuit is true on every `u` with `ΓA(u, q)` for some `q` and false on every `v` with `ΓB(v, r)` for some `r`. `IsProof.exists_monotone_circuit` gives a monotone circuit when the shared coefficients of `ΓA` are nonnegative. The `_of_abs_coeff_le` forms take Krajíček's single bound `M` on every coefficient of the refutation; `2 ^ t` is then `(M N) ^ O(1) (M n) ^ O(log n)`, as in the source. The separate bounds `M₀` and `M` matter for clause translations, where `M₀ = 1`. Not yet stated: the monotone case in which the shared variables occur in `ΓB` with nonpositive coefficients only, which needs the `ℬ`-monotone semantic theorem, and the clique–colouring lower bound of Corollary 7.3. The circuits are non-uniform; no extraction algorithm is given. The [interpolation examples](../../CslibFrontierTests/ProofComplexity/CuttingPlanesInterpolation.lean) refute `{y ≥ 1, x₀ - y ≥ 0}` against `{-x₀ ≥ 0}` through the private variable `y` and check that the interpolant computes `x₀`. Check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.CuttingPlanesInterpolation`.
+[The interpolation module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/CuttingPlanes/Interpolation.lean) proves Krajíček's feasible interpolation for cutting planes (Theorem 6.4). Alice's system `ΓA` is a set of inequalities over `Fin n ⊕ Y` and Bob's `ΓB` a set over `Fin n ⊕ Z`, with `Y` and `Z` finite. A refutation is an `IsProof` from their images under `Ineq.relabel (Sum.map id Sum.inl)` and `Ineq.relabel (Sum.map id Sum.inr)` in `Fin n ⊕ (Y ⊕ Z)` that contains `Ineq.contra`. `IsProof.isSemanticRefutation` turns it into a semantic refutation with as many lines. Deciding a line costs `⌈log₂ (2 M |Y| + 1)⌉ + 1` bits when its `y`-coefficients are at most `M` (`ecomplexity_memRight_holds_le`). Binary search at an inequality of `ΓA` with shared coefficients at most `M₀` costs `⌈log₂ n⌉ (⌈log₂ (2 M₀ n + 1)⌉ + 1)` bits (`ecomplexity_search_holds_le`, built on `Protocol.exists_search_lt`). For `t` at least both costs, `IsProof.exists_circuit` gives a circuit with at most `(k · 2 ^ (2 t) + 1) · 2 ^ (2 t + 1)` gates, where `k` is the number of lines. The circuit is true on every `u` with `ΓA(u, q)` for some `q` and false on every `v` with `ΓB(v, r)` for some `r`. `IsProof.exists_monotone_circuit` gives a monotone circuit when the shared coefficients of `ΓA` are nonnegative. The `_of_abs_coeff_le` forms take Krajíček's single bound `M` on every coefficient of the refutation; `2 ^ t` is then `(M N) ^ O(1) (M n) ^ O(log n)`, as in the source. The separate bounds `M₀` and `M` matter for clause translations, where `M₀ = 1`. Not yet stated: the monotone case in which the shared variables occur in `ΓB` with nonpositive coefficients only, which needs the `ℬ`-monotone semantic theorem, and the clique–colouring lower bound of Corollary 7.3. The circuits are non-uniform; no extraction algorithm is given. The [interpolation examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/ProofComplexity/CuttingPlanesInterpolation.lean) refute `{y ≥ 1, x₀ - y ≥ 0}` against `{-x₀ ≥ 0}` through the private variable `y` and check that the interpolant computes `x₀`. Check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.CuttingPlanesInterpolation`.
 
-The [checked examples](../../CslibFrontierTests/ProofComplexity/CuttingPlanes.lean) include a three-line refutation of `x ∧ ¬x`, a rounding step that cuts off the fractional point `(1/4, 1/4)`, and a case showing that division without the divisibility condition derives `0 ≥ 1` from the satisfiable `x ≥ 1`. They also cover soundness on a satisfiable CNF, a translated resolution refutation, and the pigeonhole and separation instances. Check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.CuttingPlanes`.
+The [checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/ProofComplexity/CuttingPlanes.lean) include a three-line refutation of `x ∧ ¬x`, a rounding step that cuts off the fractional point `(1/4, 1/4)`, and a case showing that division without the divisibility condition derives `0 ≥ 1` from the satisfiable `x ≥ 1`. They also cover soundness on a satisfiable CNF, a translated resolution refutation, and the pigeonhole and separation instances. Check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.CuttingPlanes`.
 
 ## Frege proofs
 
 Import `CslibFrontier.Logics.Propositional.Frege.Resolution` for everything below, or
 `CslibFrontier.Logics.Propositional.Frege` for the proof system alone.
 
-[The Frege module](../../CslibFrontier/Logics/Propositional/Frege.lean) fixes one Hilbert-style proof system. Cook and Reckhow [cookreckhow79][cookreckhow79] require a Frege system to have finitely many sound schemes and rules that are also implicationally complete. This system is complete by the standard argument for its classical axiomatization, but the library does not prove that yet ([#3069](https://github.com/cslib-community/cslib-frontier/issues/3069)). Formulas are cslib's `Cslib.Logic.PL.Proposition` over the atoms `WithBot V` (`Cslib.Logic.PL.Frege.Formula`), with cslib's `⊥`, the atom `⊥`, read as falsity, and cslib's `Proposition.neg φ = φ → ⊥`. `Formula.eval σ` evaluates a formula under `σ : V → Bool`, because cslib's propositions carry no Boolean semantics. `IsAxiom` lists the schemes K, S and double-negation elimination for `→` and `⊥`, together with introduction and elimination schemes for `∧` and `∨`; modus ponens is the only rule. `IsProof Γ L` lists a proof from the hypotheses `Γ` from its last line to its first, as resolution and cutting planes do, and its size is the number of lines. `DerivableInLines Γ φ n` says that `φ` has a proof of at most `n` lines (whereas total symbol size is tracked by `DerivableInSymbolSize` in `Frege/Completeness.lean`). `IsProof.eval` gives soundness.
+[The Frege module](https://github.com/cslib-community/cslib-frontier/blob/e5c2a10fc1444b1e0d6d04e232f612daf816df52/CslibFrontier/Logics/Propositional/Frege.lean) fixes one Hilbert-style proof system. Cook and Reckhow [cookreckhow79][cookreckhow79] require a Frege system to have finitely many sound schemes and rules that are also implicationally complete. This system is complete by the standard argument for its classical axiomatization, but the library does not prove that yet ([#3069](https://github.com/cslib-community/cslib-frontier/issues/3069)). Formulas are cslib's `Cslib.Logic.PL.Proposition` over the atoms `WithBot V` (`Cslib.Logic.PL.Frege.Formula`), with cslib's `⊥`, the atom `⊥`, read as falsity, and cslib's `Proposition.neg φ = φ → ⊥`. `Formula.eval σ` evaluates a formula under `σ : V → Bool`, because cslib's propositions carry no Boolean semantics. `IsAxiom` lists the schemes K, S and double-negation elimination for `→` and `⊥`, together with introduction and elimination schemes for `∧` and `∨`; modus ponens is the only rule. `IsProof Γ L` lists a proof from the hypotheses `Γ` from its last line to its first, as resolution and cutting planes do, and its size is the number of lines. `DerivableInLines Γ φ n` says that `φ` has a proof of at most `n` lines (whereas total symbol size is tracked by `DerivableInSymbolSize` in `Frege/Completeness.lean`). `IsProof.eval` gives soundness.
 
 Two lemmas build proofs with explicit line counts. `IsProof.cut` replays a proof from `Γ ++ Δ` on top of a proof from `Γ` that already contains the formulas of `Δ`, adding at most as many lines as the replayed proof has, so later steps can reuse earlier lines. `IsProof.deduction` is the deduction theorem with linear overhead. A proof from `Γ ++ Δ` becomes a proof from `Γ` that contains `Δ ⇒ φ` (`Formula.imps`) for each line `φ`, with at most `10 (|Δ| + 1)` lines per original line. Discharging the hypotheses one at a time would instead multiply the size by a constant for each hypothesis.
 
-[The simulation module](../../CslibFrontier/Logics/Propositional/Frege/Resolution.lean) translates a clause into `¬ℓ₁ → ⋯ → ¬ℓₖ → ⊥` over its distinct literals (`Clause.toFormula`, with `Clause.eval_toFormula`). `Frege.derivableInLines_toFormula_resolvent` derives the formula of a resolvent from the formulas of its premises in at most `stepBound w = 10 (2 w + 1) (42 w + 23)` lines, where `w` is the larger premise width. The pivot need not occur in either premise. `CNF.IsProof.frege` turns an `s`-line resolution proof of width at most `w` into a Frege proof of at most `stepBound w * s` lines that contains the formula of every line. `CNF.RefutableInSize.frege` turns an `s`-line refutation of a CNF on `N` variables into a Frege proof of `⊥` of at most `stepBound (2 N) * s` lines. `CNF.exists_frege_refutation_iff_not_satisfiable` combines this with resolution completeness and Frege soundness: Frege refutes exactly the unsatisfiable CNFs.
+[The simulation module](https://github.com/cslib-community/cslib-frontier/blob/e5c2a10fc1444b1e0d6d04e232f612daf816df52/CslibFrontier/Logics/Propositional/Frege/Resolution.lean) translates a clause into `¬ℓ₁ → ⋯ → ¬ℓₖ → ⊥` over its distinct literals (`Clause.toFormula`, with `Clause.eval_toFormula`). `Frege.derivableInLines_toFormula_resolvent` derives the formula of a resolvent from the formulas of its premises in at most `stepBound w = 10 (2 w + 1) (42 w + 23)` lines, where `w` is the larger premise width. The pivot need not occur in either premise. `CNF.IsProof.frege` turns an `s`-line resolution proof of width at most `w` into a Frege proof of at most `stepBound w * s` lines that contains the formula of every line. `CNF.RefutableInSize.frege` turns an `s`-line refutation of a CNF on `N` variables into a Frege proof of `⊥` of at most `stepBound (2 N) * s` lines. `CNF.exists_frege_refutation_iff_not_satisfiable` combines this with resolution completeness and Frege soundness: Frege refutes exactly the unsatisfiable CNFs.
 
 These are line counts. Each translated line has `O(w)` connectives, but formula size is not measured, and none of these results is a p-simulation between `ProofSystem` instances. The library does not yet have implicational completeness of Frege, machine-level p-simulations, the mutual p-simulation of Frege systems or Extended Frege; [#3069](https://github.com/cslib-community/cslib-frontier/issues/3069) tracks them.
 
-The [checked examples](../../CslibFrontierTests/ProofComplexity/Frege.lean) include a five-line proof of `p → p` built from the constructors, clause formulas and their semantics, a translated refutation of `x ∧ ¬x`, soundness on a satisfiable CNF, and one resolution step on width-10 clauses. Check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.Frege`.
+The [checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/ProofComplexity/Frege.lean) include a five-line proof of `p → p` built from the constructors, clause formulas and their semantics, a translated refutation of `x ∧ ¬x`, soundness on a satisfiable CNF, and one resolution step on width-10 clauses. Check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.Frege`.
 
 ## Foundations for algebraic degree lower bounds
 
-Two lemmas from the subset-sum degree lower bound of Impagliazzo, Pudlák and Sgall (Theorem 5.1) are available before the algebraic proof systems themselves. Lemma 5.2 of that paper is [`BitString.totalDegree_affine_mul`](../../CslibFrontier/Foundations/BooleanAnalysis/AffineDegree.lean). It concerns `L = m - ∑ c i * x i` with every `c i` nonzero and a nonzero function `r` on the cube with `2 * deg r < n`: the product `L * r` has multilinear degree exactly `deg r + 1`. The source proves it over `ℝ`; the formal statement needs only a field in which `1, …, deg r + 1` are nonzero. Its proof compares subset Möbius coefficients (`BitString.subsetMobius_bitVal_mul`) and applies Gottlieb's full-rank theorem for inclusion matrices ([`Finset.eq_zero_of_sum_powersetCard_eq_zero`](../../CslibFrontier/Foundations/Combinatorics/InclusionMatrix.lean)), proved over any field in which `1, …, s` are nonzero. The tests ([inclusion matrices](../../CslibFrontierTests/Foundations/Combinatorics/InclusionMatrix.lean), [affine degree](../../CslibFrontierTests/Foundations/BooleanAnalysis/AffineDegree.lean)) show that the field hypothesis, `t + s ≤ #U` and `2 * deg r < n` cannot be dropped. Run `scripts/build.sh CslibFrontierTests.Foundations.Combinatorics.InclusionMatrix CslibFrontierTests.Foundations.BooleanAnalysis.AffineDegree` to check them.
+Two lemmas from the subset-sum degree lower bound of Impagliazzo, Pudlák and Sgall (Theorem 5.1) are available before the algebraic proof systems themselves. Lemma 5.2 of that paper is [`BitString.totalDegree_affine_mul`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/BooleanAnalysis/AffineDegree.lean). It concerns `L = m - ∑ c i * x i` with every `c i` nonzero and a nonzero function `r` on the cube with `2 * deg r < n`: the product `L * r` has multilinear degree exactly `deg r + 1`. The source proves it over `ℝ`; the formal statement needs only a field in which `1, …, deg r + 1` are nonzero. Its proof compares subset Möbius coefficients (`BitString.subsetMobius_bitVal_mul`) and applies Gottlieb's full-rank theorem for inclusion matrices ([`Finset.eq_zero_of_sum_powersetCard_eq_zero`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/Combinatorics/InclusionMatrix.lean)), proved over any field in which `1, …, s` are nonzero. The tests ([inclusion matrices](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Foundations/Combinatorics/InclusionMatrix.lean), [affine degree](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Foundations/BooleanAnalysis/AffineDegree.lean)) show that the field hypothesis, `t + s ≤ #U` and `2 * deg r < n` cannot be dropped. Run `scripts/build.sh CslibFrontierTests.Foundations.Combinatorics.InclusionMatrix CslibFrontierTests.Foundations.BooleanAnalysis.AffineDegree` to check them.
 
 ## Sum-of-squares
 
 Import `CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.TseitinExpander` for the equational system and the parity lower bounds, or the smaller modules `SumOfSquares.Basic`, `SumOfSquares.Parity` and `SumOfSquares.Tseitin` under `CslibFrontier.Logics.Propositional.Algebraic`. Import `SumOfSquares.Pigeonhole` for Positivstellensatz refutations with inequalities, or the smaller modules `SumOfSquares.Positivstellensatz` and `SumOfSquares.CNF`.
 
-[The basic module](../../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/Basic.lean) defines sum-of-squares (Positivstellensatz) refutations over an ordered commutative ring `R`. `SOS.Refutation F d` refutes the equations `f = 0`, `f ∈ F` (a list of `MvPolynomial σ R`) by an identity `∑ᵢ gᵢ fᵢ + ∑ₖ cₖ sₖ² = -1` with weights `cₖ ≥ 0` in `R`. Degree is counted per term: every product `gᵢ fᵢ` has total degree at most `d` and every `2 deg sₖ ≤ d`. Over `ℝ` or `ℚ`, or any ring in which every nonnegative element is a sum of squares, the weights can be absorbed into the squares without raising the degree; over a general ordered ring they make the proof system stronger. `SOS.RefutableInDegree F d` says such a refutation exists (`refutableInDegree_iff`, `Refutation.refutableInDegree`). Boolean or `±1` axioms are not built in; an encoding lists them in `F`. `SOS.PseudoExpectation F d` is a linear map `Ẽ` with `Ẽ 1 = 1`, `Ẽ (s²) ≥ 0` for `2 deg s ≤ d`, and `Ẽ (q f) = 0` for `f ∈ F` and `deg (q f) ≤ d`. These follow [Barak and Steurer][barak-steurer16], lecture "The sos algorithm over general domains": Definition 1 and the remark after Theorem 2 for refutations, and Definitions 5 and 7 for pseudo-expectations. The pseudo-expectation condition here asks `Ẽ (q f) = 0` for every multiplier `q`, not only for sums of squares. `PseudoExpectation.not_refutableInDegree` is the easy direction of the duality (Theorem 8 of that lecture with `f = -1`; Theorem 19 of the lecture "Mathematical definitions"): over a strictly ordered ring, a degree-`d` pseudo-expectation rules out degree-`d` refutations. `PseudoExpectation.ofEval` is evaluation at a common zero, and `RefutableInDegree.not_exists_eval_eq_zero` is soundness. To build an explicit refutation, use `RefutableInDegree.of_list` with a list of pairs `(g, f)`. The converse of the duality (hyperplane separation) is not formalized.
+[The basic module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/Basic.lean) defines sum-of-squares (Positivstellensatz) refutations over an ordered commutative ring `R`. `SOS.Refutation F d` refutes the equations `f = 0`, `f ∈ F` (a list of `MvPolynomial σ R`) by an identity `∑ᵢ gᵢ fᵢ + ∑ₖ cₖ sₖ² = -1` with weights `cₖ ≥ 0` in `R`. Degree is counted per term: every product `gᵢ fᵢ` has total degree at most `d` and every `2 deg sₖ ≤ d`. Over `ℝ` or `ℚ`, or any ring in which every nonnegative element is a sum of squares, the weights can be absorbed into the squares without raising the degree; over a general ordered ring they make the proof system stronger. `SOS.RefutableInDegree F d` says such a refutation exists (`refutableInDegree_iff`, `Refutation.refutableInDegree`). Boolean or `±1` axioms are not built in; an encoding lists them in `F`. `SOS.PseudoExpectation F d` is a linear map `Ẽ` with `Ẽ 1 = 1`, `Ẽ (s²) ≥ 0` for `2 deg s ≤ d`, and `Ẽ (q f) = 0` for `f ∈ F` and `deg (q f) ≤ d`. These follow [Barak and Steurer][barak-steurer16], lecture "The sos algorithm over general domains": Definition 1 and the remark after Theorem 2 for refutations, and Definitions 5 and 7 for pseudo-expectations. The pseudo-expectation condition here asks `Ẽ (q f) = 0` for every multiplier `q`, not only for sums of squares. `PseudoExpectation.not_refutableInDegree` is the easy direction of the duality (Theorem 8 of that lecture with `f = -1`; Theorem 19 of the lecture "Mathematical definitions"): over a strictly ordered ring, a degree-`d` pseudo-expectation rules out degree-`d` refutations. `PseudoExpectation.ofEval` is evaluation at a common zero, and `RefutableInDegree.not_exists_eval_eq_zero` is soundness. To build an explicit refutation, use `RefutableInDegree.of_list` with a list of pairs `(g, f)`. The converse of the duality (hyperplane separation) is not formalized.
 
-[Parity systems](../../CslibFrontier/Logics/Propositional/ParitySystem.lean) are lists of equations `⊕_{i ∈ S} xᵢ = b` with `S : Finset σ`. `ParitySystem.Derives P w S b` is width-`w` derivation: start from `0 = 0` and the equations of `P`, and sum two derived equations by symmetric difference, keeping every line, axioms included, at most `w` variables wide. Schoenebeck's Definition 10 does not bound the axioms, so "no width-`w` derivation of `0 = 1`" is a weaker hypothesis here and the lower bounds are correspondingly stronger. [The Tseitin parity module](../../CslibFrontier/Logics/Propositional/ParitySystem/Tseitin.lean) (`CslibFrontier.Logics.Propositional.ParitySystem.Tseitin`) adds `ParitySystem.tseitin ends χ`, the Tseitin parity system of a multigraph, and `holds_tseitin_iff_eval_tseitinFormula` matches it with `CNF.tseitinFormula`; the core module does not import the Tseitin CNF.
+[Parity systems](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/ParitySystem.lean) are lists of equations `⊕_{i ∈ S} xᵢ = b` with `S : Finset σ`. `ParitySystem.Derives P w S b` is width-`w` derivation: start from `0 = 0` and the equations of `P`, and sum two derived equations by symmetric difference, keeping every line, axioms included, at most `w` variables wide. Schoenebeck's Definition 10 does not bound the axioms, so "no width-`w` derivation of `0 = 1`" is a weaker hypothesis here and the lower bounds are correspondingly stronger. [The Tseitin parity module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/ParitySystem/Tseitin.lean) (`CslibFrontier.Logics.Propositional.ParitySystem.Tseitin`) adds `ParitySystem.tseitin ends χ`, the Tseitin parity system of a multigraph, and `holds_tseitin_iff_eval_tseitinFormula` matches it with `CNF.tseitinFormula`; the core module does not import the Tseitin CNF.
 
-[The parity module](../../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/Parity.lean) gives the `±1` encoding `ParitySystem.toPolys R P`: `∏_{i ∈ S} Xᵢ - (-1)^b` for every equation and `Xᵢ² - 1` for every variable. `exists_eval_eq_zero_iff` says its common zeros in a strictly ordered field are the satisfying assignments. `ParitySystem.pseudoExpectation` is the construction of [Schoenebeck][schoenebeck08], Lemma 13, defined whenever `¬ P.Derives d ∅ true`. It sends `∏_{i ∈ T} Xᵢ` to `(-1)^c` if `⊕_T x = c` is derivable in width `d`, and to `0` otherwise (`parityValue`, `pseudoExpectation_prod_X`). General monomials are first reduced modulo `Xᵢ² = 1` through `Finsupp.oddSupport`. Positive semidefiniteness is `sum_sum_mul_parityValue_nonneg`: the classes of "`A ∆ B` is derivable" split the moment matrix into rank-one blocks. `not_sos_refutableInDegree_toPolys` is the resulting lower bound: no width-`d` derivation of `0 = 1` implies no SOS refutation of degree at most `d`. This is a statement about the sum-of-squares proof system with this pseudo-expectation. Schoenebeck's Lasserre vector solution is not constructed. The author's copy consulted (December 2008) states Lemma 13 for the `w/2`-th round of Lasserre, and round `r` constrains moments of degree up to `2 r`; versions of the paper differ on this constant, as recorded in the source entry.
+[The parity module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/Parity.lean) gives the `±1` encoding `ParitySystem.toPolys R P`: `∏_{i ∈ S} Xᵢ - (-1)^b` for every equation and `Xᵢ² - 1` for every variable. `exists_eval_eq_zero_iff` says its common zeros in a strictly ordered field are the satisfying assignments. `ParitySystem.pseudoExpectation` is the construction of [Schoenebeck][schoenebeck08], Lemma 13, defined whenever `¬ P.Derives d ∅ true`. It sends `∏_{i ∈ T} Xᵢ` to `(-1)^c` if `⊕_T x = c` is derivable in width `d`, and to `0` otherwise (`parityValue`, `pseudoExpectation_prod_X`). General monomials are first reduced modulo `Xᵢ² = 1` through `Finsupp.oddSupport`. Positive semidefiniteness is `sum_sum_mul_parityValue_nonneg`: the classes of "`A ∆ B` is derivable" split the moment matrix into rank-one blocks. `not_sos_refutableInDegree_toPolys` is the resulting lower bound: no width-`d` derivation of `0 = 1` implies no SOS refutation of degree at most `d`. This is a statement about the sum-of-squares proof system with this pseudo-expectation. Schoenebeck's Lasserre vector solution is not constructed. The author's copy consulted (December 2008) states Lemma 13 for the `w/2`-th round of Lasserre, and round `r` constrains moments of degree up to `2 r`; versions of the paper differ on this constant, as recorded in the source entry.
 
-[The Tseitin module](../../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/Tseitin.lean) shows `not_derives_tseitin_empty_true`: below width `e(G)` (`Multigraph.minBalancedCut`), derivations from a Tseitin system on a connected multigraph stay among cuts of sets smaller than a third of the vertices, so they never reach `0 = 1`. Grigoriev's theorem follows. `Tseitin.minBalancedCut_le_of_sos_refutableInDegree` says that a degree-`d` refutation of the `±1` encoding of a Tseitin system on a connected multigraph has `e(G) ≤ d`, over every strictly ordered commutative ring. [The expander module](../../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/TseitinExpander.lean) gives `h(G) |V| / 3 ≤ d` for rotation maps (`Tseitin.edgeExpansion_mul_card_div_three_le_of_sos_refutableInDegree`). Its family `ParitySystem.exists_forall_sos_refutableInDegree_le` has, for `n ≥ 2`, `n` equations of at most `120` variables on at most `120 n` variables, and every refutation has `n ≤ 18000 d`. The linear bound is Grigoriev's; the constants `120` and `18000` come from the library's expanders (`RotationMap.expander`, `RotationMap.le_edgeExpansion_expander`, edge expansion at least `1 / 6000`), not from the source. The expanders are obtained non-constructively. Barak and Steurer's lecture "Higher-degree integrality gaps", Lemma 24, states the Tseitin case for `(1 + ε)`-vertex-expanding `d`-regular graphs with all charges `1` and the `0/1` encoding (degree `n / 4`). The theorem here measures expansion by `e(G)`, allows any multigraph and charges, and uses the `±1` encoding. Random `3`-XOR (Barak and Steurer, Theorem 2), Grigoriev's knapsack bound and the `0/1` encoding are not treated. [Grigoriev's paper][grigoriev01] was not consulted, so its locator is unverified. The relevant statements were checked against Schoenebeck's Lemma 13 and Barak and Steurer's lecture "Higher-degree integrality gaps", Lemmas 7 and 24 and Theorem 2.
+[The Tseitin module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/Tseitin.lean) shows `not_derives_tseitin_empty_true`: below width `e(G)` (`Multigraph.minBalancedCut`), derivations from a Tseitin system on a connected multigraph stay among cuts of sets smaller than a third of the vertices, so they never reach `0 = 1`. Grigoriev's theorem follows. `Tseitin.minBalancedCut_le_of_sos_refutableInDegree` says that a degree-`d` refutation of the `±1` encoding of a Tseitin system on a connected multigraph has `e(G) ≤ d`, over every strictly ordered commutative ring. [The expander module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/TseitinExpander.lean) gives `h(G) |V| / 3 ≤ d` for rotation maps (`Tseitin.edgeExpansion_mul_card_div_three_le_of_sos_refutableInDegree`). Its family `ParitySystem.exists_forall_sos_refutableInDegree_le` has, for `n ≥ 2`, `n` equations of at most `120` variables on at most `120 n` variables, and every refutation has `n ≤ 18000 d`. The linear bound is Grigoriev's; the constants `120` and `18000` come from the library's expanders (`RotationMap.expander`, `RotationMap.le_edgeExpansion_expander`, edge expansion at least `1 / 6000`), not from the source. The expanders are obtained non-constructively. Barak and Steurer's lecture "Higher-degree integrality gaps", Lemma 24, states the Tseitin case for `(1 + ε)`-vertex-expanding `d`-regular graphs with all charges `1` and the `0/1` encoding (degree `n / 4`). The theorem here measures expansion by `e(G)`, allows any multigraph and charges, and uses the `±1` encoding. Random `3`-XOR (Barak and Steurer, Theorem 2), Grigoriev's knapsack bound and the `0/1` encoding are not treated. [Grigoriev's paper][grigoriev01] was not consulted, so its locator is unverified. The relevant statements were checked against Schoenebeck's Lemma 13 and Barak and Steurer's lecture "Higher-degree integrality gaps", Lemmas 7 and 24 and Theorem 2.
 
-[The Positivstellensatz module](../../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/Positivstellensatz.lean) (namespace `Cslib.Logic.PL.SOS.Psatz`) adds inequality constraints. `Psatz.Refutation I E d` refutes `f ≥ 0` for `f ∈ I` and `g = 0` for `g ∈ E` (sets of polynomials) by an identity `∑ⱼ hⱼ gⱼ + ∑ₖ cₖ sₖ² ∏_{f ∈ Sₖ} f = -1`, with finite `Sₖ ⊆ I` and `cₖ ≥ 0`. A summand is a `Psatz.Summand` (`factors`, `weight`, `base`). Degree is counted per summand: every `hⱼ gⱼ` has total degree at most `d`, and every summand has formal degree `2 deg sₖ + ∑_{f ∈ Sₖ} deg f` (`Summand.degree`) at most `d`. The formal degree bounds the total degree (`Summand.totalDegree_toPoly_le`). Over a domain the two are equal for nonzero summands (`Summand.totalDegree_toPoly`). This is [Barak and Steurer][barak-steurer16], lecture "The sos algorithm over general domains", Definition 1, with equations added as multiples `h g` of any sign, as in `SOS.Refutation`. `Psatz.PseudoExpectation I E d` asks `Ẽ (s² ∏_{f ∈ S} f) ≥ 0` for finite `S ⊆ I` of formal degree at most `d` (Definition 7 with `ℓ = 0`), and `PseudoExpectation.not_refutableInDegree` is the easy duality. `RefutableInDegree.not_exists_eval` is soundness. Build refutations with `RefutableInDegree.of_sum` from finite families of equation terms and summands. `SOS.RefutableInDegree.psatz` and `Psatz.refutableInDegree_empty_iff` identify the equational system with the case `I = ∅`, and `SOS.PseudoExpectation.psatz` carries pseudo-expectations over.
+[The Positivstellensatz module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/Positivstellensatz.lean) (namespace `Cslib.Logic.PL.SOS.Psatz`) adds inequality constraints. `Psatz.Refutation I E d` refutes `f ≥ 0` for `f ∈ I` and `g = 0` for `g ∈ E` (sets of polynomials) by an identity `∑ⱼ hⱼ gⱼ + ∑ₖ cₖ sₖ² ∏_{f ∈ Sₖ} f = -1`, with finite `Sₖ ⊆ I` and `cₖ ≥ 0`. A summand is a `Psatz.Summand` (`factors`, `weight`, `base`). Degree is counted per summand: every `hⱼ gⱼ` has total degree at most `d`, and every summand has formal degree `2 deg sₖ + ∑_{f ∈ Sₖ} deg f` (`Summand.degree`) at most `d`. The formal degree bounds the total degree (`Summand.totalDegree_toPoly_le`). Over a domain the two are equal for nonzero summands (`Summand.totalDegree_toPoly`). This is [Barak and Steurer][barak-steurer16], lecture "The sos algorithm over general domains", Definition 1, with equations added as multiples `h g` of any sign, as in `SOS.Refutation`. `Psatz.PseudoExpectation I E d` asks `Ẽ (s² ∏_{f ∈ S} f) ≥ 0` for finite `S ⊆ I` of formal degree at most `d` (Definition 7 with `ℓ = 0`), and `PseudoExpectation.not_refutableInDegree` is the easy duality. `RefutableInDegree.not_exists_eval` is soundness. Build refutations with `RefutableInDegree.of_sum` from finite families of equation terms and summands. `SOS.RefutableInDegree.psatz` and `Psatz.refutableInDegree_empty_iff` identify the equational system with the case `I = ∅`, and `SOS.PseudoExpectation.psatz` carries pseudo-expectations over.
 
-[The CNF module](../../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/CNF.lean) encodes a CNF through its cutting-planes inequalities. `Ineq.toPoly` sends `∑ᵥ aᵥ xᵥ ≥ b` to `∑ᵥ aᵥ Xᵥ - b`. `Psatz.cnfIneqs φ` contains the polynomials of `Clause.toIneq` for the clauses of `φ`, together with the box constraints `Xᵥ` and `1 - Xᵥ`. `Psatz.booleanAxioms V R` contains `Xᵥ² - Xᵥ`. This is the translation (2.4)–(2.6) of [Grigoriev, Hirsch and Pasechnik][grigorievhirschpasechnik02], with the Boolean axioms as equations. `Psatz.exists_feasible_iff` says that over a strictly ordered ring the common solutions are the satisfying assignments, and `not_satisfiable_of_refutableInDegree` is soundness for CNFs. In degree `1` the Boolean axioms impose nothing (`eq_zero_of_totalDegree_mul_le_one`). So a fractional point of the box that satisfies the clause inequalities is a degree-`1` pseudo-expectation (`degreeOnePseudoExpectation`), and it rules out degree-`1` refutations (`not_refutableInDegree_one_of_eval_nonneg`).
+[The CNF module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/CNF.lean) encodes a CNF through its cutting-planes inequalities. `Ineq.toPoly` sends `∑ᵥ aᵥ xᵥ ≥ b` to `∑ᵥ aᵥ Xᵥ - b`. `Psatz.cnfIneqs φ` contains the polynomials of `Clause.toIneq` for the clauses of `φ`, together with the box constraints `Xᵥ` and `1 - Xᵥ`. `Psatz.booleanAxioms V R` contains `Xᵥ² - Xᵥ`. This is the translation (2.4)–(2.6) of [Grigoriev, Hirsch and Pasechnik][grigorievhirschpasechnik02], with the Boolean axioms as equations. `Psatz.exists_feasible_iff` says that over a strictly ordered ring the common solutions are the satisfying assignments, and `not_satisfiable_of_refutableInDegree` is soundness for CNFs. In degree `1` the Boolean axioms impose nothing (`eq_zero_of_totalDegree_mul_le_one`). So a fractional point of the box that satisfies the clause inequalities is a degree-`1` pseudo-expectation (`degreeOnePseudoExpectation`), and it rules out degree-`1` refutations (`not_refutableInDegree_one_of_eval_nonneg`).
 
-[The pigeonhole module](../../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/Pigeonhole.lean) proves `Psatz.refutableInDegree_two_pigeonhole`: for `m > n`, `PHP^m_n` has a refutation of degree `2` over every strictly ordered commutative ring. The identity is `∑ᵢ Pᵢ + ∑ⱼ (1 - ∑ᵢ xᵢⱼ)² + ∑ⱼ ∑_{i ≠ i'} xᵢⱼ Hᵢᵢ'ⱼ + (m - n - 1) + (m - 2) ∑ᵢⱼ (xᵢⱼ² - xᵢⱼ) = -1`, with pigeon inequalities `Pᵢ = ∑ⱼ xᵢⱼ - 1` and hole inequalities `Hᵢᵢ'ⱼ = 1 - xᵢⱼ - xᵢ'ⱼ`. For `m = n + 1` it is Example 2.1 of Grigoriev, Hirsch and Pasechnik, stated there as a static `LS₊` proof; the summand `m - n - 1` covers `m > n + 1`. Over a strictly ordered field and for `n ≥ 2`, the point `xᵢⱼ = 1 / n` satisfies every inequality (`eval_inv_nonneg_of_mem_cnfIneqs_pigeonhole`), so there is no refutation of degree `1` (`not_refutableInDegree_one_pigeonhole`). `refutableInDegree_pigeonhole_iff` combines both: for `n ≥ 2`, a refutation of degree at most `d` exists exactly when `n < m` and `2 ≤ d`. Separately, resolution refutations of `PHP^{n+1}_n` have size at least `2^(n/24)` (`CNF.two_pow_le_of_refutableInSize_pigeonhole`). These are two facts about two different proof systems. The module bounds degree only, and it makes no claim about refutation size or about simulations. The Positivstellensatz calculus (the dynamic, derivation-based system), the converse duality and size measures are not formalized.
+[The pigeonhole module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/Pigeonhole.lean) proves `Psatz.refutableInDegree_two_pigeonhole`: for `m > n`, `PHP^m_n` has a refutation of degree `2` over every strictly ordered commutative ring. The identity is `∑ᵢ Pᵢ + ∑ⱼ (1 - ∑ᵢ xᵢⱼ)² + ∑ⱼ ∑_{i ≠ i'} xᵢⱼ Hᵢᵢ'ⱼ + (m - n - 1) + (m - 2) ∑ᵢⱼ (xᵢⱼ² - xᵢⱼ) = -1`, with pigeon inequalities `Pᵢ = ∑ⱼ xᵢⱼ - 1` and hole inequalities `Hᵢᵢ'ⱼ = 1 - xᵢⱼ - xᵢ'ⱼ`. For `m = n + 1` it is Example 2.1 of Grigoriev, Hirsch and Pasechnik, stated there as a static `LS₊` proof; the summand `m - n - 1` covers `m > n + 1`. Over a strictly ordered field and for `n ≥ 2`, the point `xᵢⱼ = 1 / n` satisfies every inequality (`eval_inv_nonneg_of_mem_cnfIneqs_pigeonhole`), so there is no refutation of degree `1` (`not_refutableInDegree_one_pigeonhole`). `refutableInDegree_pigeonhole_iff` combines both: for `n ≥ 2`, a refutation of degree at most `d` exists exactly when `n < m` and `2 ≤ d`. Separately, resolution refutations of `PHP^{n+1}_n` have size at least `2^(n/24)` (`CNF.two_pow_le_of_refutableInSize_pigeonhole`). These are two facts about two different proof systems. The module bounds degree only, and it makes no claim about refutation size or about simulations. The Positivstellensatz calculus (the dynamic, derivation-based system), the converse duality and size measures are not formalized.
 
-The [Positivstellensatz examples](../../CslibFrontierTests/ProofComplexity/Positivstellensatz.lean) check the following. `PHP³₂` has a degree-`2` refutation over `ℤ` and `ℚ`, none of degree `1` over `ℚ`, and refutability in degree `d` exactly when `2 ≤ d`. Its degree-`1` pseudo-expectation, evaluation at `1/2`, is fractional, so `Psatz.PseudoExpectation` is inhabited for an unsatisfiable system. `PHP²₁` has an explicit degree-`1` refutation, so `n ≥ 2` is needed. `PHP¹₀` has a degree-`0` refutation, and the satisfiable `PHP²₂` has none of any degree. The equation `1 = 0` gives a refutation with `I = ∅`. Check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.Positivstellensatz`.
+The [Positivstellensatz examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/ProofComplexity/Positivstellensatz.lean) check the following. `PHP³₂` has a degree-`2` refutation over `ℤ` and `ℚ`, none of degree `1` over `ℚ`, and refutability in degree `d` exactly when `2 ≤ d`. Its degree-`1` pseudo-expectation, evaluation at `1/2`, is fractional, so `Psatz.PseudoExpectation` is inhabited for an unsatisfiable system. `PHP²₁` has an explicit degree-`1` refutation, so `n ≥ 2` is needed. `PHP¹₀` has a degree-`0` refutation, and the satisfiable `PHP²₂` has none of any degree. The equation `1 = 0` gives a refutation with `I = ∅`. Check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.Positivstellensatz`.
 
-The [checked examples](../../CslibFrontierTests/ProofComplexity/SumOfSquares.lean) treat the triangle with one charged vertex. It is unsatisfiable, width-`2` derivations reach `0 = 1`, and Schoenebeck's pseudo-expectation of degree `1` exists, so `SOS.PseudoExpectation` is inhabited for an unsatisfiable system. There is no refutation of degree `1`. An explicit refutation of degree `2`, with one square of weight `2`, shows that `e(G) ≤ d` is attained. With two charged vertices the system is satisfiable, and point evaluation rules out refutations of every degree. On `K₄`, Schoenebeck's pseudo-expectation of degree `3` exists, so there is no refutation of degree `3`. Check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.SumOfSquares`.
+The [checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/ProofComplexity/SumOfSquares.lean) treat the triangle with one charged vertex. It is unsatisfiable, width-`2` derivations reach `0 = 1`, and Schoenebeck's pseudo-expectation of degree `1` exists, so `SOS.PseudoExpectation` is inhabited for an unsatisfiable system. There is no refutation of degree `1`. An explicit refutation of degree `2`, with one square of weight `2`, shows that `e(G) ≤ d` is attained. With two charged vertices the system is satisfiable, and point evaluation rules out refutations of every degree. On `K₄`, Schoenebeck's pseudo-expectation of degree `3` exists, so there is no refutation of degree `3`. Check them with `scripts/build.sh CslibFrontierTests.ProofComplexity.SumOfSquares`.
 
 ## Known Limitations
 

@@ -1,5 +1,9 @@
 # 3SUM and Exact Triangle native pipelines
 
+> **Archived reference.** The reference series was frozen in November 2026.
+> Source links point to specific revisions. Check the
+> [current API](https://www.cslib.io/cslib-frontier/search.html) before reusing an example.
+
 Part of the [representative algorithm endpoints](algorithm-endpoints.md); the conventions and limitations stated there apply to this page.
 
 ## Canonical 3SUM pipeline and parameter migration
@@ -45,7 +49,7 @@ and word estimates. The actual all-prefix execution theorems remain in `RecordPr
 `RecordWitness.SourceBounds`, each following from its real `runs_input` theorem.
 
 `RecordBoxProduct.program` uses the physical pointer front
-[`PointerBoxProduct.exec`](../../CslibFrontier/Algorithms/WordRAM/MatrixMultiplication/Schonhage/CallableBox/Pointer/Exec.lean).
+[`PointerBoxProduct.exec`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Algorithms/WordRAM/MatrixMultiplication/Schonhage/CallableBox/Pointer/Exec.lean).
 For a separate caller, initialize its five scalar/header words and appended threshold, supply
 raw row-major X/Y pointers and the interleaved query pointer, and prove all three source ends
 lie below the private base. The front computes its own virtual width and snapshot layout,
@@ -54,7 +58,7 @@ pointers occupy registers outside the normalized source bank and may exceed the 
 Source/source aliases are permitted when their readback agrees. The private low matrix/query
 payload and remaining workspace may be dirty.
 
-The [pointer client](../../CslibFrontierTests/WordRAMSchonhagePointerBox.lean) executes raw binary
+The [pointer client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMSchonhagePointerBox.lean) executes raw binary
 matrices, duplicate occurrences, zero queries and dirty reuse with a changed query count at
 physical pointers above the virtual modulus. Returned answers are exact physical signed words;
 external sources and memory outside the window survive. Original routing, matrix doubling,
@@ -68,7 +72,7 @@ initialized/restoring clients.
 
 For a source-level continuation after a real gather, import
 `CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Exec` and use
-[`BoxProduct.exec_fromSnapshot`](../../CslibFrontier/Algorithms/WordRAM/MatrixMultiplication/Schonhage/BoxProduct/Exec.lean).
+[`BoxProduct.exec_fromSnapshot`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Algorithms/WordRAM/MatrixMultiplication/Schonhage/BoxProduct/Exec.lean).
 It requires actual computed parameters, threshold, ordinary scalar header and protected-snapshot
 readback. Low matrix/query words may be dirty; snapshot word zero is restored exactly.
 Both raw unsigned and canonical signed matrix inputs use this same charged suffix:
@@ -96,9 +100,9 @@ independent of the logical chunk/piece index; an all-record `Instances.Output` i
 required nor asserted for that slot. `RecordWitness.exec_after_product` specializes this boundary
 for standalone producer outputs.
 
-The [pure readback client](../../CslibFrontierTests/WordRAMExactTriangleRecordReadback.lean)
+The [pure readback client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMExactTriangleRecordReadback.lean)
 checks duplicate occurrence order with dirty unused memory. The
-[consumer client](../../CslibFrontierTests/WordRAMExactTriangleRecordWitness.lean) checks
+[consumer client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMExactTriangleRecordWitness.lean) checks
 success, failure, zero answers and repeated failed candidates. The standalone original
 product and witness clients remain available alongside the box clients.
 
@@ -107,9 +111,9 @@ product and witness clients remain available alongside the box clients.
 To decide whether three signed integer matrices contain a zero-weight triangle, import
 `CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime` and use
 `StreamingFixedPrime.runs_input`. The complete initialized client is
-[the streaming test module](../../CslibFrontierTests/WordRAMExactTriangleStreamingFixedPrime.lean):
+[the streaming test module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMExactTriangleStreamingFixedPrime.lean):
 it discharges admission, recovers a successful witness, and checks negative exhaustion. The
-[general-threshold client](../../CslibFrontierTests/WordRAMExactTriangleFixedPrimeInput.lean)
+[general-threshold client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMExactTriangleFixedPrimeInput.lean)
 checks the same canonical solver at `m=2`, including prime-three false positives. `Instances`
 provides an independent all-record producer, standalone record products and witness consumers are
 available separately, and `FixedPrime` holds numerical and controller support.
@@ -262,7 +266,7 @@ One tick computes one table cell: one input look-up, one product, or one Yates p
 with its dictionary reads. Enumerating cells, building dictionaries and loop control are
 uncharged; the module docstring lists the charges. Since the inputs are look-up functions, the
 paper's `n` term for storing the input sets does not appear. The
-[tests](../../CslibFrontierTests/Algorithms/Lean/TrimmedYates.lean) run `solveM` on `Fin 4` by
+[tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Algorithms/Lean/TrimmedYates.lean) run `solveM` on `Fin 4` by
 kernel reduction, compare the answers and the tick count `210` with `ret_solveM` and
 `time_solveM`, and show that covering product and subset convolution differ on unranked inputs.
 Check a client with
@@ -327,10 +331,10 @@ is its assembled standard Word-RAM program with 848 registers.
 Use `exists_one9992_runs κ` when you also need the final native state, same-state prehalt
 prefix or polynomial bounds on every prefix. None of these interfaces asks for a solver,
 time law, selected prime or layout certificate. The complete
-[checked client](../../CslibFrontierTests/ThreeSumOne9992.lean)
+[checked client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/ThreeSumOne9992.lean)
 shows the semantic interfaces, positive and negative inputs, repeated values at distinct
 positions, rejection of an inadmissible magnitude, the charged halt and the same-state
-prehalt prefix. The [native visitor client](../../CslibFrontierTests/NativeChanHeVisitor.lean)
+prehalt prefix. The [native visitor client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/NativeChanHeVisitor.lean)
 checks actual node calls, skipped descriptors and resumption with dirty solver scratch.
 From a checkout containing this visitor, run:
 
@@ -357,7 +361,7 @@ readback, width and resources. Its `PreprocessingExecute` companion supplies
 `Cslib.Algorithms.WordRAM.ThreeSum.ChanHe`. This standalone producer remains separate from
 the ordinary visitor. Ordinary clients use `Decision.exec_input` or `Decision.runs_input`;
 they need no snapshot, cursor or individual-stage contracts. The lower-level
-[`Decision.exec_large`](../../CslibFrontier/Algorithms/WordRAM/ThreeSum/Decision/Execute.lean)
+[`Decision.exec_large`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Algorithms/WordRAM/ThreeSum/Decision/Execute.lean)
 also requires `x.Bounded W` for its complete starting register file. The initialized endpoint
 derives that premise from `Data.init` and its actual saved-header prefix.
 
@@ -382,7 +386,7 @@ that envelope; the final data also satisfy the physical word bound.
 At each reached node, executed argument copies deliver the actual packed pointer, common
 length and current allocation endpoint `H` to the Convolution host. Its matrix workspace starts
 at that current endpoint, as proved by
-[`Visitor.exec_consume`](../../CslibFrontier/Algorithms/WordRAM/ThreeSum/Decision/VisitorCall.lean).
+[`Visitor.exec_consume`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Algorithms/WordRAM/ThreeSum/Decision/VisitorCall.lean).
 The return frame preserves every cell below `H`, including the current packed block, pending
 heavy arrays, native stack and frontend descriptors. Arbitrary higher scratch may be dirty
 and can be reused. The polynomial value envelope bounds signed values and arithmetic width;
@@ -391,18 +395,18 @@ it does not supply a workspace address.
 The proof composition keeps the original construction-state emission and the actual call's
 register/prefix frames. It transports only the live child and pending-source views needed for
 the next iteration. Root initialization is shared with the standalone catalogue producer through
-[`Traversal.initializeRoot_exec`](../../CslibFrontier/Algorithms/WordRAM/ThreeSum/ChanHe/TraversalInitialize.lean).
+[`Traversal.initializeRoot_exec`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Algorithms/WordRAM/ThreeSum/ChanHe/TraversalInitialize.lean).
 
 The prefix frame is a return-state guarantee, not a ban on transient callee writes.
 After consuming the node, one actual copy sets the committed heap to its packed pointer.
-[`VisitorRelease`](../../CslibFrontier/Algorithms/WordRAM/ThreeSum/Decision/VisitorRelease.lean)
+[`VisitorRelease`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Algorithms/WordRAM/ThreeSum/Decision/VisitorRelease.lean)
 proves that all heavy children and pending ancestor columns end below that released frontier.
 The packed block, residue workspace and histogram tail can be overwritten by later construction;
 the copy itself changes no memory cells. Persistent heavy-buffer allocation remains monotone,
 and the old table gap stays reserved.
 
 The actual
-[`Visitor.live_transition`](../../CslibFrontier/Algorithms/WordRAM/ThreeSum/Decision/VisitorTransition.lean)
+[`Visitor.live_transition`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Algorithms/WordRAM/ThreeSum/Decision/VisitorTransition.lean)
 postcondition gives final committed heap equal to the body's initial heap plus
 `3 + len(column0) + len(column1) + len(column2)`; skipped bodies leave it unchanged.
 The three count cells and full heavy-buffer capacities remain allocated. The discarded tail
@@ -411,7 +415,7 @@ and `M` is this node's selected modulus. These are native body storage equalitie
 on arbitrary callee scratch or touched high-water memory. The existing polynomial word/support
 envelope remains unchanged; no improved total-space bound is claimed.
 
-The [native fixture source](../../CslibFrontierTests/NativeChanHeVisitor.lean) includes an initial
+The [native fixture source](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/NativeChanHeVisitor.lean) includes an initial
 heap of 100 with expected final frontiers 106 for one live node and 115 for the two-node
 branching case. It also overwrites a released packed cell after the actual child pushes and
 checks an empty heavy column whose pointer equals the frontier. The build command above checks
@@ -452,7 +456,7 @@ The fixed magnitude exponent `κ` may affect constants. The finite account is:
 | ET side `s` | `Oκ(sqrt(n)*ell^2)` | `ChanHe.packed_side_le` |
 | One Convolution-call allowance, including outer control | `2*s*T(s,F)+355*s^3` | `Decision.callerTime_add_twelve_le` |
 
-The [runtime module](../../CslibFrontier/Algorithms/WordRAM/ThreeSum/Decision/Runtime.lean)
+The [runtime module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Algorithms/WordRAM/ThreeSum/Decision/Runtime.lean)
 connects these statements to the actual `Decision.cost`:
 `Pκ(n) + 4*E + 32 + q*(Host.callerTime(...)+12)`, where
 `E = Decision.envelopeExponent κ`. The fixed reserve includes setup and halt; the caller
@@ -462,7 +466,7 @@ for polynomial weights applies at the actual side `s`.
 
 The Convolution consumer alone costs `Host.callerTime(...)+7`. The one-copy packed-tail
 release makes the traversal's callback-and-release charge `Host.callerTime(...)+8`.
-[`Visitor.cost_ledger`](../../CslibFrontier/Algorithms/WordRAM/ThreeSum/Decision/VisitorCost.lean)
+[`Visitor.cost_ledger`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Algorithms/WordRAM/ThreeSum/Decision/VisitorCost.lean)
 proves that the fused initialized budget plus `18+4*emitted` equals the reused budget with
 `emitted` call allowances. The finite node-count theorem gives `emitted <= q`, so the visitor
 fits the existing `Decision.cost`. Every skipped descriptor is charged as traversal work;

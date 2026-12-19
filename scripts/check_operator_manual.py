@@ -393,7 +393,7 @@ def check(repo: Path, manual: Path | None = None) -> dict:
     edges = {p: set() for p in sorted(manual.rglob("*.md"))
              if not EXCLUDED.intersection(p.relative_to(manual).parts)}
     heading_ids = cache(lambda path: anchors(path.read_text()))
-    link_count = 0
+    encountered = exempt = missing = missing_exempt = 0
     allowed_stale: set[tuple[str, int]] = set()
     sources: dict[Path, dict[str, list[tuple[int, int]]]] = {}
     unnamed: set[tuple[Path, str]] = set()
@@ -429,14 +429,17 @@ def check(repo: Path, manual: Path | None = None) -> dict:
             parsed = urlsplit(html.unescape(url))
             if parsed.scheme or parsed.netloc:
                 continue
-            link_count += 1
+            encountered += 1
             target = (doc.parent / unquote(parsed.path)).resolve() if parsed.path else doc
             if not within(target, repo):
                 errors.append(f"{doc.relative_to(manual)}: local link escapes repository: {url}")
                 continue
             # Only another frozen page is a target that a frozen page can rely on.
             unchecked = doc_frozen and not is_frozen(target)
+            exempt += unchecked
             if not target.exists():
+                missing += 1
+                missing_exempt += unchecked
                 if not unchecked:
                     errors.append(f"{doc.relative_to(manual)}: missing local link: {url}")
                 continue
@@ -559,7 +562,9 @@ def check(repo: Path, manual: Path | None = None) -> dict:
         errors.append("No contextual Lean excerpts registered")
     return {"status": "fail" if errors else "pass", "manual_documents": len(edges),
             "frozen_documents": sum(map(is_frozen, edges)),
-            "local_links_checked": link_count, "excerpts_checked": len(excerpt_results),
+            "local_links_encountered": encountered, "local_links_checked": encountered - exempt,
+            "local_links_exempt": exempt, "local_links_missing": missing,
+            "local_links_missing_exempt": missing_exempt, "excerpts_checked": len(excerpt_results),
             "book_inputs_checked": book_checked, **visual_counts,
             "allowed_stale_source_anchors": sorted(f"{path}#L{line}" for path, line in allowed_stale),
             "unused_stale_source_anchor_entries": sorted(

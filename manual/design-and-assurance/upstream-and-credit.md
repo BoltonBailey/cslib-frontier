@@ -1,5 +1,9 @@
 # Upstream reuse and source credit
 
+> **Archived reference.** The reference series was frozen in November 2026.
+> Source links point to specific revisions. Check the
+> [current API](https://www.cslib.io/cslib-frontier/search.html) before reusing an example.
+
 cslib-frontier's rule is that reusable modules should be upstreamable to CSLib with only `CslibFrontier.` import-path rewriting, with documented exceptions for general mathematics intended for Mathlib and local scaffolding. Namespaces already follow the intended upstream home: `Turing` for the multi-tape machine development and generally `Cslib` elsewhere. This rule constrains API placement and reuse; it does not assert that upstream maintainers have accepted every candidate. [cslib-frontier][complexitylib]
 
 ## Ownership is recorded in the source

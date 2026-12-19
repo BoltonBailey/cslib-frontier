@@ -1,6 +1,8 @@
 # Machines and complexity classes
 
-> **Frozen in November 2026.** This chapter is not kept current. The Lean source, its docstrings and the API documentation are authoritative.
+> **Archived reference.** The reference series was frozen in November 2026.
+> Source links point to specific revisions. Check the
+> [current API](https://www.cslib.io/cslib-frontier/search.html) before reusing an example.
 
 cslib-frontier's machine layer connects a concrete multitape operational model to higher-level verification, counting, interaction, search, and description-complexity models. The strongest common feature is that semantic definitions and efficiency claims are separate: a Lean function or free program acquires a native complexity bound only through a machine-realization theorem. This chapter describes those contracts at the pinned snapshot, including variants whose acceptance semantics or resource accounting differ. [cslib-frontier][complexitylib]
 

@@ -1,5 +1,9 @@
 # Proof automation and client interfaces
 
+> **Archived reference.** The reference series was frozen in November 2026.
+> Source links point to specific revisions. Check the
+> [current API](https://www.cslib.io/cslib-frontier/search.html) before reusing an example.
+
 The automation layer searches for proofs of explicit mathematical contracts. It generally reuses named certificates and compositional rules; it is not a compiler that can assign a polynomial bound to an arbitrary Lean program. In particular, a short tactic call hides a checked derivation, but the model, algorithm and invariant still have to be right. [cslib-frontier][complexitylib]
 
 ## Find the tactic for a goal
@@ -23,13 +27,13 @@ obligations they cannot prove as goals; their references say which.
 | `polytime`, `polytime [f, g]` | `Tactic.PolyTime` | `ComputableInPolyTime f encIn encOut`, or its tidy form | [Named certificates](#named-certificates-and-polynomial-time) |
 | `ppt`, `ppt [f, g]` | `Tactic.PPT` | `IsPPTOn`, `IsPPT`, `IsOraclePPTOn`, `IsOraclePPT` | [Named certificates](#named-certificates-and-polynomial-time), [other resource predicates](#other-resource-predicates) |
 | `@[program_certificate h*]` (attribute) | `Tactic.PolyTime.Init` | registers a certificate for `polytime`, `logspace` and `ppt` | [Named certificates](#named-certificates-and-polynomial-time) |
-| `logspace` | `Tactic.LogSpace` | `ComputableInLogSpace f encIn encOut` | [Other resource predicates](#other-resource-predicates), [checked clients](../../CslibFrontierTests/LogSpaceTactic.lean) |
+| `logspace` | `Tactic.LogSpace` | `ComputableInLogSpace f encIn encOut` | [Other resource predicates](#other-resource-predicates), [checked clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/LogSpaceTactic.lean) |
 | `space`, `space [f]` | `Tactic.Space` | `ComputableInSpaceWithOutput f encIn encOut S`, with an explicit budget `S`, including finite values, decidable conditions and Boolean connectives | [Choose a model](../workflows/choosing-models.md#write-the-contract-before-the-proof) |
 | `degree` | `Tactic.Degree` | `ComputableInDegree f encIn encOut d e` | [Preserve explicit polynomial degrees](#preserve-explicit-polynomial-degrees) |
 | `fun_prop` (Mathlib) | `Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists` | `ComputableInOWithOutput f encIn encOut T S` | [Assemble joint time and space bounds](#assemble-joint-time-and-space-bounds) |
 | `option_match_to_elim` | `Tactic.OptionMatch` | any goal with an option match, before resource automation | [Rewrite option matches](#rewrite-option-matches-before-resource-automation) |
 | `growth_poly`, `growth_poly [h]` | `Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation` | `PolyBounded size cost`, `Cslib.PolynomiallyBounded p` | [Composing polynomial resource envelopes](../machines-and-classes/native-and-resources.md#composing-polynomial-resource-envelopes) |
-| `bigO` (scoped, `Turing.MultiTapeTM`) | `Computability.Machines.Turing.MultiTape.Complexity.BigOLe` | `u ≼ v` (`BigOLe`) | [Source docstring](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/BigOLe.lean#L123) |
+| `bigO` (scoped, `Turing.MultiTapeTM`) | `Computability.Machines.Turing.MultiTape.Complexity.BigOLe` | `u ≼ v` (`BigOLe`) | [Source docstring](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/BigOLe.lean#L123) |
 
 **Encodings and arithmetic**
 
@@ -65,10 +69,10 @@ obligations they cannot prove as goals; their references say which.
 | `synthesis_available` | `Tactic.Synthesis` | membership of a wire among those already available | [Circuit construction](#circuit-construction), [worked example](../workflows/finding-results.md#build-a-shared-boolean-circuit) |
 | `synthesis_union` | `Tactic.Synthesis` | `X ⊆ A₀ ∪ T₁ ∪ ⋯ ∪ Tₖ`, syntactically or by a local hypothesis; `f ∈ A₀ ∪ T₁ ∪ ⋯ ∪ Tₖ` by a local hypothesis | [Circuit construction](#circuit-construction) |
 | `synthesis_step b using r` | `Tactic.Synthesis` | appends the rule `r` to the builder `b` | [Circuit construction](#circuit-construction) |
-| `fo_qf`, `fo_iso_closed` | `Tactic.FirstOrder` | quantifier-freeness; closure of a class under isomorphism (`IsoClosed`) | [Logical descriptions](#logical-descriptions), [checked clients](../../CslibFrontierTests/FirstOrderAutomation.lean) |
+| `fo_qf`, `fo_iso_closed` | `Tactic.FirstOrder` | quantifier-freeness; closure of a class under isomorphism (`IsoClosed`) | [Logical descriptions](#logical-descriptions), [checked clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/FirstOrderAutomation.lean) |
 | `fo_simp [h] at l` | `Tactic.FirstOrder` | unfolds the realization of formulas and interpreted structures | [Logical descriptions](#logical-descriptions) |
 | `fo_reduction I [h]` | `Tactic.FirstOrder` | `FO.QFReduces K K'`, `FO.Reduces K K'` through the interpretation `I` | [Logical descriptions](#logical-descriptions) |
-| `fo_definable`, `fo_wf [φ]` | `Tactic.FOOperator` | `Operator.Definable …`; formation conditions of explicit formulas | [Logical descriptions](#logical-descriptions), [checked clients](../../CslibFrontierTests/FOOperators.lean) |
+| `fo_definable`, `fo_wf [φ]` | `Tactic.FOOperator` | `Operator.Definable …`; formation conditions of explicit formulas | [Logical descriptions](#logical-descriptions), [checked clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/FOOperators.lean) |
 | `simp only [pmf_norm]` (simp set) | `Languages.Probabilistic.Norm` | the law of a probabilistic program, to nested `PMF.bind` | [Normalize the law of a program](../workflows/probabilistic-workflows.md#normalize-the-law-of-a-program) |
 | `simp only [runWith_norm, pmf_norm]` (simp set) | `Languages.Probabilistic.Oracle.Norm` | the law of an oracle experiment (`runWith` or stateless `evalWith` of interpreted handlers, including stateful inner reductions via `eval_interpret_eq_evalWith` / `evalWith_run_interpret`), to nested `PMF.bind` | [One semantics with several views](../programs-crypto-and-probability/programs-and-realization.md#one-semantics-with-several-views) |
 | `pmf_swap`, `pmf_swap with x y` | `Tactic.PMFSwap` | an equation of distributions that draw the same independent samples in different orders | [Reorder independent samples](#reorder-independent-samples) |
@@ -90,7 +94,7 @@ Import `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Fu
 and work in `Turing.MultiTapeTM`. Build one `ComputableInOWithOutput` certificate for the whole
 function with `fun_prop`, then use `ComputableInOWithOutput.mono` to compare its assembled time and
 space bounds with the desired bounds. Keep the input and output encodings explicit. The
-complete [FunPropLists clients](../../CslibFrontierTests/Machines/Turing/MultiTape/FunPropLists.lean)
+complete [FunPropLists clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Machines/Turing/MultiTape/FunPropLists.lean)
 show this pattern for a list operation, finite tests, a binary-number branch and options,
 including the separate arithmetic comparisons after automation succeeds.
 
@@ -122,7 +126,7 @@ Import `CslibFrontier.Tactic.Degree` and `open Turing.MultiTapeTM` to use `degre
 `ComputableInDegree f encIn encOut d e`. Degree `d` bounds both time and workspace;
 degree `e` bounds encoded output length. In particular, `1 1` retains linear time,
 linear space and linear output growth, rather than merely proving some polynomial bound.
-The complete [DegreeTactic client](../../CslibFrontierTests/DegreeTactic.lean) checks option
+The complete [DegreeTactic client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/DegreeTactic.lean) checks option
 matches and list-head/default composition with these explicit encodings:
 
 ```lean
@@ -134,7 +138,7 @@ example : ComputableInDegree (fun l : List ℕ => (l.head?).getD 0)
 `degree` rewrites supported option matches to `Option.elim`, then invokes `fun_prop`, using
 reflexivity and linear arithmetic for degree side conditions. It does not unfold named
 routines: first `unfold` a local wrapper, or provide its registered certificate. The
-[Universal step client](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Universal/Complexity.lean)
+[Universal step client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Machines/Turing/MultiTape/Universal/Complexity.lean)
 uses this for tape reads, writes and fixed-direction moves, then composes their certificates.
 The named read/move lemmas remain useful to other modules even when their proofs are one line.
 
@@ -147,9 +151,9 @@ polynomial; use `fun_prop` with explicit bounds for `ComputableInOWithOutput`.
 
 ## Named certificates and polynomial time
 
-[`program_certificate`](../../CslibFrontier/Tactic/PolyTime/Init.lean) indexes a theorem by its efficiency predicate and the head constant of its program, with an encoding flag. The predicate index keeps the families apart: a logarithmic-space or PPT certificate is never tried on a polynomial-time goal. Looking up a named routine before unfolding its body keeps clients abstract and controls search. The same annotation registers with `fun_prop`, reusing an existing registration when present; parameterized `IsPPT` certificates are normalized to `IsPPTOn` for the shared encoded-input interface.
+[`program_certificate`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Tactic/PolyTime/Init.lean) indexes a theorem by its efficiency predicate and the head constant of its program, with an encoding flag. The predicate index keeps the families apart: a logarithmic-space or PPT certificate is never tried on a polynomial-time goal. Looking up a named routine before unfolding its body keeps clients abstract and controls search. The same annotation registers with `fun_prop`, reusing an existing registration when present; parameterized `IsPPT` certificates are normalized to `IsPPTOn` for the shared encoded-input interface.
 
-[`polytime`](../../CslibFrontier/Tactic/PolyTime.lean) combines these certificates with `fun_prop` composition and the Aesop `PolyTime` rules. On efficiency goals, Aesop's normalization pass disables `dsimp`, projection reduction, and `match`/`let` unfolding until named certificates, local calls, `fun_prop`, and composition rules have tried (while side premises normalize as usual, and full `simp_all` on efficiency goals remains available at lower priority); this preserves reducible `abbrev` wrappers and projection heads for certificate argument inference. Loops use Hoare-style iteration theorems plus bounds on state growth and iteration count. A bounded number of calls to individually efficient routines is insufficient if intermediate data grows exponentially; the growth hypotheses are part of the proof obligation. Ordinary search failure can expose a failed compositional attempt as a diagnostic, not as evidence of noncomputability.
+[`polytime`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Tactic/PolyTime.lean) combines these certificates with `fun_prop` composition and the Aesop `PolyTime` rules. On efficiency goals, Aesop's normalization pass disables `dsimp`, projection reduction, and `match`/`let` unfolding until named certificates, local calls, `fun_prop`, and composition rules have tried (while side premises normalize as usual, and full `simp_all` on efficiency goals remains available at lower priority); this preserves reducible `abbrev` wrappers and projection heads for certificate argument inference. Loops use Hoare-style iteration theorems plus bounds on state growth and iteration count. A bounded number of calls to individually efficient routines is insufficient if intermediate data grows exponentially; the growth hypotheses are part of the proof obligation. Ordinary search failure can expose a failed compositional attempt as a diagnostic, not as evidence of noncomputability.
 
 Before searching, `polytime` and `ppt` prepare the goal the same way. `polytime [f, g]` (or
 `ppt [f, g]`) unfolds the definitions `f` and `g` in the goal and inlines the `let`s this exposes;
@@ -158,14 +162,14 @@ replace local encoding `let`s, such as `let EIn := encPair encUnary encBits`, by
 add the certificates stored in fields of local structures as local facts: a scheme `S` contributes
 fields such as `S.encrypt_ppt`, an admissibility hypothesis `hA` its stage certificates. A hint
 that does not occur in the goal is an error. The checked
-[client](../../CslibFrontierTests/OraclePPTTactic.lean) shows each step.
+[client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/OraclePPTTactic.lean) shows each step.
 
 When either tactic fails without a timeout, its error can name one subterm that a compositional
 attempt could not certify. Both tactics decide once per file which imported rules plain search
 may use, so only the first call in a file pays for that; a heartbeat budget on one call covers it
 only if that proof is elaborated first. `[local irreducible]` on an imported definition that is
 not `Prop`-valued, such as an encoding, makes each call in its scope decide again: slower, with
-the same results. The [checked controls](../../CslibFrontierTests/PolyTimeRuleClassCache.lean)
+the same results. The [checked controls](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PolyTimeRuleClassCache.lean)
 cover local registrations and both reducibility cases.
 
 Plain and internal tidy predicates have separate search rules at this snapshot. The preferred plain tactic does not change the user's goal to tidy computability or silently restate hypotheses. Machine-level proofs may still use tidy witnesses internally. This is the implemented direction even where older prose or issues describe a stronger prohibition on tidy use inside proofs.
@@ -175,10 +179,10 @@ For numbered framed lists, import `Complexity.PolyTime.List` and use the plain
 or decoder for the element type. `Complexity.PolyTime.Captured` provides `listSetWithInput` for replacement at
 a computed unary index; an out-of-range index leaves the list unchanged. Both rules compose
 with plain certificates for the original input. The ordinary-import regression client
-[`ListZipIdx.lean`](../../CslibFrontierTests/ListZipIdx.lean) covers empty element types,
+[`ListZipIdx.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/ListZipIdx.lean) covers empty element types,
 computed lists, and in-range and out-of-range replacement.
 
-Import [`CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured`](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Captured.lean) for shared-input plain composition rules (`CslibFrontier.Tactic.PolyTime` does not import it). It registers `fun_prop` rules for `_root_.cond`, `List.take` and `List.drop` (requiring `encUnary` count premises), `List.head?`, `List.headD`, `List.count` (returning its count in `encUnary`), and fixed-list `List.any` (`anyConst`, whose fixed list needs no index encoding). Rules whose result encoding hides an element encoding (`listHead?WithInput`, `listHeadDWithInput`, `countWithInput`) also carry `program_certificate hlist` so `polytime` infers the element encoding from the `encList E` list premise before checking element arguments or outer projections. Binary remainder `ComputableInPolyTime.binary_mod'` on `encNat` stays explicit alongside `binary_div'` so `HMod.hMod` automation on `encUnary` remains unambiguous, and [`PolyTime.Nat.Max`](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Nat/Max.lean) registers `unary_min`, `unary_max`, and `unary_max'` with `fun_prop` while keeping `unary_min'` explicit alongside `binary_min_unary'`; see the complete checked client [`PolyTimeCaptured.lean`](../../CslibFrontierTests/PolyTimeCaptured.lean).
+Import [`CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Captured.lean) for shared-input plain composition rules (`CslibFrontier.Tactic.PolyTime` does not import it). It registers `fun_prop` rules for `_root_.cond`, `List.take` and `List.drop` (requiring `encUnary` count premises), `List.head?`, `List.headD`, `List.count` (returning its count in `encUnary`), and fixed-list `List.any` (`anyConst`, whose fixed list needs no index encoding). Rules whose result encoding hides an element encoding (`listHead?WithInput`, `listHeadDWithInput`, `countWithInput`) also carry `program_certificate hlist` so `polytime` infers the element encoding from the `encList E` list premise before checking element arguments or outer projections. Binary remainder `ComputableInPolyTime.binary_mod'` on `encNat` stays explicit alongside `binary_div'` so `HMod.hMod` automation on `encUnary` remains unambiguous, and [`PolyTime.Nat.Max`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Nat/Max.lean) registers `unary_min`, `unary_max`, and `unary_max'` with `fun_prop` while keeping `unary_min'` explicit alongside `binary_min_unary'`; see the complete checked client [`PolyTimeCaptured.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PolyTimeCaptured.lean).
 
 ## Rewrite option matches before resource automation
 
@@ -186,7 +190,7 @@ Import `CslibFrontier.Tactic.OptionMatch` to use `option_match_to_elim`. For a
 `ComputableInOWithOutput` goal, also import
 `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Option`; that module
 registers `ComputableInOWithOutput.optionElimWithInput` with `fun_prop`. The
-[complete checked client](../../CslibFrontierTests/OptionMatch.lean) gives both imports, local
+[complete checked client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/OptionMatch.lean) gives both imports, local
 context and an example with explicit time and space bounds.
 
 Unfold a local wrapper to expose its option match, run `option_match_to_elim`, then use
@@ -195,7 +199,7 @@ Unfold a local wrapper to expose its option match, run `option_match_to_elim`, t
 efficient. In the quantitative client, `ComputableInOWithOutput.mono` leaves separate time and space
 comparisons, discharged from the encodings. Supply missing callback certificates and prove
 those remaining inequalities. The migrated
-[checker proof](../../CslibFrontier/Computability/Machines/Turing/MultiTape/Counting/Checker.lean),
+[checker proof](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Machines/Turing/MultiTape/Counting/Checker.lean),
 `computableInPolyTime_binaryStep`, demonstrates the same route for a named wrapper.
 
 The rewrite supports non-dependent two-way option matches, including nested occurrences,
@@ -214,8 +218,8 @@ certificates and bounds. Rewriting alone does not supply a missing resource cert
 
 | Tactic/interface | Input contract and strategy | Boundary |
 |---|---|---|
-| [`logspace`](../../CslibFrontier/Tactic/LogSpace.lean) | Named certificates, recomputation-based composition, bounded output vectors and loop rules | Arbitrarily long intermediate output cannot simply be retained in logarithmic workspace |
-| [`ppt`](../../CslibFrontier/Tactic/PPT.lean) | Closed strict fair-coin (`IsPPTOn`, `IsPPT`) and strict oracle (`IsOraclePPTOn`, `IsOraclePPT`) certificates by Aesop search (`[PPT, PolyTime]` and `[OraclePPT, PPT, PolyTime]` with `simp` disabled on oracle goals), tuple routine-call preparation, plain conditional guards (`cond'`, `ite'`), charged reply prefixes (`query_take'`), sequencing, captured maps, closed sampling and bounded-growth `OracleComp.iterate` loops | Arbitrary ideal PMFs need realization theorems; uncharged raw `ProbOracleComp.query` calls are rejected; handler substitution (`run_interpret_preprocess`) and general loop invariants (`iterate_spec'`, `iterateWith_spec'`) keep their explicit rules |
+| [`logspace`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Tactic/LogSpace.lean) | Named certificates, recomputation-based composition, bounded output vectors and loop rules | Arbitrarily long intermediate output cannot simply be retained in logarithmic workspace |
+| [`ppt`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Tactic/PPT.lean) | Closed strict fair-coin (`IsPPTOn`, `IsPPT`) and strict oracle (`IsOraclePPTOn`, `IsOraclePPT`) certificates by Aesop search (`[PPT, PolyTime]` and `[OraclePPT, PPT, PolyTime]` with `simp` disabled on oracle goals), tuple routine-call preparation, plain conditional guards (`cond'`, `ite'`), charged reply prefixes (`query_take'`), sequencing, captured maps, closed sampling and bounded-growth `OracleComp.iterate` loops | Arbitrary ideal PMFs need realization theorems; uncharged raw `ProbOracleComp.query` calls are rejected; handler substitution (`run_interpret_preprocess`) and general loop invariants (`iterate_spec'`, `iterateWith_spec'`) keep their explicit rules |
 
 This is a family of focused proof tools, not one universal automatic complexity analyzer. Their common interface makes reusable algorithms easier to recognize without conflating the predicates they prove.
 
@@ -236,7 +240,7 @@ lemmas, as in `ram_eval 3 [count]`. Fitting conditions are decided by `omega` fr
 hypotheses in context, as described [below](#close-word-size-bounds). `ram_exact_eval`, in
 `CslibFrontier.Computability.WordRAM.ExactNotation`, does the same over the exact basis, and
 uses its simp lemmas to show that subtractions do not go below zero and that divisors are
-nonzero. The [interpreter clients](../../CslibFrontierTests/WordRAM.lean) run straight-line code
+nonzero. The [interpreter clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAM.lean) run straight-line code
 on arbitrary data and at a symbolic word size, a counting loop with three iterations, and a
 renamed program.
 
@@ -251,7 +255,7 @@ again. A conditional the facts do not decide splits into goals tagged `pos` and 
 `wram_exec -split` stops there instead. `wram_simp` simplifies register
 and memory reads in the remaining postcondition, and `wram_bounded` proves `y.Bounded w` for data
 built by writes from bounded data, leaving the fitting conditions it cannot prove. The
-[symbolic-execution clients](../../CslibFrontierTests/WordRAMSymbolicExec.lean) check each step
+[symbolic-execution clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMSymbolicExec.lean) check each step
 and the diagnostics for a goal of the wrong form, a value that cannot be evaluated and a program
 with nothing to execute. Calls, register renaming and memory frames are covered in
 [routine calls](../algorithms-and-memory/wordram-and-bridges.md#proving-routine-calls-and-memory-frames).
@@ -268,15 +272,15 @@ symbolic iteration count needs an invariant, such as `ExecWithin.loop_count` in 
 not a larger `n`.
 
 The two tactics' fixed lemmas form the simp sets `ram_eval_simps` and `ram_exact_eval_simps`,
-which [`Notation`](../../CslibFrontier/Computability/WordRAM/Notation.lean) and
-[`ExactNotation`](../../CslibFrontier/Computability/WordRAM/ExactNotation.lean) fill and index
+which [`Notation`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/Notation.lean) and
+[`ExactNotation`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/ExactNotation.lean) fill and index
 once with `ram_eval_simp_set_for`, so a call no longer elaborates the list. Do not tag a lemma
 with either attribute, because that changes every call; pass it as a simp lemma of the call
 instead. To change the shared lemmas, edit the `ram_eval_simp_set_for` macro in `Notation`; to
 change a basis's lemmas, edit its `ram_eval_simp_set_for` command. The
-[equivalence test](../../CslibFrontierTests/WordRAMEvalSimpSet.lean) then fails until its copy of
+[equivalence test](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMEvalSimpSet.lean) then fails until its copy of
 the old literal list is updated to match, and the
-[pinned budget](../../CslibFrontierTests/AutomationRamEval.lean) catches a return of the per-call
+[pinned budget](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/AutomationRamEval.lean) catches a return of the per-call
 cost.
 
 ## Certify and reuse memory methods
@@ -285,7 +289,7 @@ Import `CslibFrontier.Tactic.Realize` for a memory-client goal
 `Realizes B p input output safe work`. Activate `realize` inside `Cslib.WordRAM`, with
 `open Cslib.WordRAM`, or with `open scoped Cslib.WordRAM`. Importing the module alone leaves
 the syntax inactive; a command-local open ends with that declaration. Open the complete
-[scope clients](../../CslibFrontierTests/WordRAMRealizeScope.lean) for both activation forms and
+[scope clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMRealizeScope.lean) for both activation forms and
 the check that local opens do not leak into later declarations.
 
 Supply a callee's `Realizes` certificate with `realize [certificate₁, …]`, or place it in the
@@ -295,17 +299,17 @@ output encoding and uses existing
 need computation, it first certifies a charged `pure` stage for the whole argument using the
 callee's input encoding, then wires the call to those new words. This supports custom and
 dependent input encodings without a `WordEncoding` instance for the argument type. The
-complete [method-call clients](../../CslibFrontierTests/WordRAMRealizationCall.lean) cover
+complete [method-call clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMRealizationCall.lean) cover
 projections, aliased inputs, curried and dependent arguments, and optional-pair replies.
 Word-vector type abbreviations in the callee's input and output encodings are accepted without
-restating their literal `Fin` widths; the [encoding-alias clients](../../CslibFrontierTests/WordRAMRealizeAliases.lean)
+restating their literal `Fin` widths; the [encoding-alias clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMRealizeAliases.lean)
 include a nine-word input, six-word result and empty-vector methods.
 Existing local certificates are tried first, followed by the supplied terms in list order;
 this does not search for a runtime bound. Terms can apply a theorem to its parameters directly,
 so there is no need to name a local alias solely for the tactic. The
-[certificate-list clients](../../CslibFrontierTests/WordRAMRealizeCertificates.lean) check opaque
+[certificate-list clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMRealizeCertificates.lean) check opaque
 calls, computed arguments, ordering and frontier-bounded certificates. For example, native
-[Dijkstra](../../CslibFrontier/Algorithms/Lean/Dijkstra/Native/Binary.lean) supplies its heap
+[Dijkstra](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Algorithms/Lean/Dijkstra/Native/Binary.lean) supplies its heap
 methods together:
 
 ```lean
@@ -314,12 +318,12 @@ realize [BinaryHeap.Native.realizes_insert, BinaryHeap.Native.realizes_decreaseK
 
 A program argument, `pure` result or `iterate` loop state can be a documented `structure`
 instead of a nested tuple. Give it the former tuple's words with
-[`WordEncoding.ofEquiv`](../../CslibFrontier/Computability/WordRAM/Realization/WordEncoding/Equiv.lean)
+[`WordEncoding.ofEquiv`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/Realization/WordEncoding/Equiv.lean)
 and an exposed equivalence that lists the fields in tuple order; `realize` then accepts field
 projections as operands and anonymous constructors as results, with unchanged glue and
-certificates. The [cluster scan](../../CslibFrontier/DataStructure/ApproximateMembership/WordRAM/QuotientFilter/Cluster.lean)
+certificates. The [cluster scan](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/DataStructure/ApproximateMembership/WordRAM/QuotientFilter/Cluster.lean)
 of the quotient filter keeps its environment, loop state and step context this way, and its
-[tests](../../CslibFrontierTests/WordRAMQuotientFilter.lean) check that each record keeps its
+[tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMQuotientFilter.lean) check that each record keeps its
 tuple's words. A record input suits a certificate whose callers pass a record; method calls
 match on products and sigma types only, so a certificate whose callers pass separate curried
 arguments keeps a tuple input and names its components with accessors.
@@ -342,7 +346,7 @@ an explicit `pure` stage remains useful to share a computed value between severa
 Ordinary `if` guards accept natural-word `=`, `≠`, `<`, `≤`, `>` and `≥`, combined using
 `¬`, `∧` and `∨`. A depth limit bounds logical traversal and unfolding of named predicates.
 The heap's `IndexedMinPQ.RawPrioLT` can stay in the source program. The
-[compound-guard clients](../../CslibFrontierTests/WordRAMRealizeCompound.lean) check that priority
+[compound-guard clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMRealizeCompound.lean) check that priority
 predicate, aliases, tie-breaking and arbitrary decidability instances. Conjunctions and
 disjunctions retain left-to-right short-circuiting: the arithmetic and fit obligations of a
 later test arise only on paths that reach it. Complete encoded operands retain their live-word
@@ -351,7 +355,7 @@ treatment, including operands containing an opaque host predicate.
 Write `if a ≤ b then ... else ...` directly: the tactic reverses a strict test and swaps
 alternatives, charging the existing branch without computing `b + 1`. An operand actually
 written as `b + 1` still needs its usual fit proof. The complete
-[guard clients](../../CslibFrontierTests/WordRAMRealizeGuards.lean) check equal and maximal
+[guard clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMRealizeGuards.lean) check equal and maximal
 fitting words, selected-path safety and native execution of the migrated QuotientFilter query
 scan step with a maximal cutoff. From the repository root, run:
 
@@ -369,7 +373,7 @@ For example, sift-up keeps its original `2 ≤ k` guard, tested natively as `1 <
 The successor is never computed, so `a` may be the largest fitting word without a fit
 premise for `a + 1`. The compared operands must be live words; a state-independent operand
 may instead be prepared before the loop with its usual fit and arithmetic obligations.
-The [successor-loop clients](../../CslibFrontierTests/WordRAMRealizeSuccessorWhile.lean)
+The [successor-loop clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMRealizeSuccessorWhile.lean)
 check these cases, arbitrary decidability and rejected missing premises. A queryful body pays
 for native loop control; the cutoff stays proof data, and the remaining `whileSafe` obligation
 must establish that it does not truncate the loop. General `a ≤ b`, compound tests and
@@ -384,21 +388,21 @@ keep their cutoff as proof data. `iterationWork_zero` reduces a counted loop's z
 to its fuel.
 
 For a loop repackaged with another environment, use the checked
-[loop transport laws](../../CslibFrontier/Computability/WordRAM/Realization/LoopCongr.lean).
+[loop transport laws](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/Realization/LoopCongr.lean).
 `iterate_congr` takes equality of the body programs at the two fixed environments;
 `iterationSafe_congr` also takes equivalence of their domains, and `iterationWork_congr` takes
 equality of their charges. The hypotheses cover every loop state, and every memory for domains
 and charges, so the laws follow the actual reached states for any fuel. The
-[succinct search](../../CslibFrontier/DataStructure/Dictionary/WordRAM/SuccinctSearch.lean)
+[succinct search](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/DataStructure/Dictionary/WordRAM/SuccinctSearch.lean)
 proofs use these same laws for their parameter packaging.
 
 After the fit and safety goals, a remaining budget comparison has the same entry context:
 `w d s hwords hmem hv h`, including input fits, well-formed memory, valid source history and the
 requested domain. Use the invariant in `h` to prove the generated work is within the requested
 grade. Zero or definitionally matching work closes automatically; an unpaid zero budget does
-not close a query-free loop. The [graded clients](../../CslibFrontierTests/WordRAMRealizeGraded.lean)
+not close a query-free loop. The [graded clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMRealizeGraded.lean)
 check calls, changed memories, selected branches, nested/captured loops and contextual budgets.
-The [halving client](../../CslibFrontierTests/WordRAMRealizationWhile.lean) uses the frontend for
+The [halving client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMRealizationWhile.lean) uses the frontend for
 one uniform native emitter, including early exit, zero word width and dirty-memory/register
 framing. Run both from the repository root with
 
@@ -416,7 +420,7 @@ comparison operand still requires that operand to fit before the test. Values fi
 runtime or already supplied by the input encoding retain their existing constant or live-word
 rules. Min/max selection uses the input words directly, so the largest fitting word needs no
 fitting successor. The complete
-[conditional-result clients](../../CslibFrontierTests/WordRAMRealizeValues.lean) check these cases,
+[conditional-result clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMRealizeValues.lean) check these cases,
 inactive exact division/subtraction, rejected missing premises, and frontier-bounded
 certificates. Check them from the repository root with
 
@@ -432,7 +436,7 @@ from the precondition's `DictEnvGen` and simplifies the parameter accessors;
 `realizeDictWith [h]` also simplifies with `h`, typically the `_mk` equations of the
 sub-programs and preconditions. Either helper accepts an optional `using [certificates]` list,
 passed to `realize` in the given order without changing the simplification list. The
-[tail-pool clients](../../CslibFrontier/DataStructure/Dictionary/WordRAM/SuccinctTailOps.lean)
+[tail-pool clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/DataStructure/Dictionary/WordRAM/SuccinctTailOps.lean)
 supply their read/write methods this way. Both helpers bind `hw : 0 < w₀`, `hnU : n_max ≤ U`
 and `hU : U < 2 ^ w₀` in every remaining goal. Destructure the precondition and the program's
 bounds lemma by name in an `all_goals` block, then run `all_goals dictSide`. From that context, `dictSide` closes the
@@ -441,9 +445,9 @@ current branch condition, and `Fits w x` for a constant `x ≤ 24`, a `GlobalMet
 `0 < bucketBits n_max`) or a value `x ≤ n_max`. It fails on any other goal and never searches
 further. It matches hypotheses only up to reducible unfolding, so it never evaluates the programs
 inside `clientResult`; state each bound in the form the goal uses (`4 + 3 * b < globalMetaLen n_max`
-rather than `gmQIdx b < globalMetaLen n_max`). [realizes_gmUnlinkTopSlabGen](../../CslibFrontier/DataStructure/Dictionary/WordRAM/SuccinctSlabPool.lean)
+rather than `gmQIdx b < globalMetaLen n_max`). [realizes_gmUnlinkTopSlabGen](https://github.com/cslib-community/cslib-frontier/blob/e5c2a10fc1444b1e0d6d04e232f612daf816df52/CslibFrontier/DataStructure/Dictionary/WordRAM/SuccinctSlabPool.lean)
 is a complete client in which `dictSide` closes every side goal;
-[realizes_resolveIndexedSlotGen](../../CslibFrontier/DataStructure/Dictionary/WordRAM/SuccinctProg.lean) proves the goals that
+[realizes_resolveIndexedSlotGen](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/DataStructure/Dictionary/WordRAM/SuccinctProg.lean) proves the goals that
 `dictSide` leaves directly. Check both from the repository root with
 
 ```bash
@@ -460,24 +464,24 @@ code and charging contract; the complete clients above supply imports and local 
 
 ## Circuit construction
 
-[`synthesis_step`](../../CslibFrontier/Tactic/Synthesis.lean) applies an explicitly supplied synthesis rule and locates its required wires among available values. `Synthesis.Builder` retains earlier wires and accumulates certified cost. Membership search itself adds no gates. Reusing a computed value preserves sharing; invoking a new construction charges its bound. A final budget check verifies the chosen construction fits the target, but does not search globally for an optimal circuit.
+[`synthesis_step`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Tactic/Synthesis.lean) applies an explicitly supplied synthesis rule and locates its required wires among available values. `Synthesis.Builder` retains earlier wires and accumulates certified cost. Membership search itself adds no gates. Reusing a computed value preserves sharing; invoking a new construction charges its bound. A final budget check verifies the chosen construction fits the target, but does not search globally for an optimal circuit.
 
-`synthesis_available` is that membership search on its own: it proves that a function is among the available wires, through the unions, ranges and indexed unions a builder's wire set is made of, and fails rather than adding a gate when it is not. The [worked example](../workflows/finding-results.md#build-a-shared-boolean-circuit) uses it for every gate input and for the selected outputs. It first tries `synthesis_union`, which matches the wires against the members of a union `A₀ ∪ T₁ ∪ ⋯ ∪ Tₖ`, the shape a chain of `Synthesis.extend` steps produces, syntactically or through a local hypothesis and without unfolding any definition. Only when that fails does it compare wire functions at default transparency, which can unfold word operations on wire families of equal width. A proof over a long chain can call `synthesis_union` directly, as [Karatsuba](../../CslibFrontier/Computability/Circuit/Boolean/Karatsuba.lean) does.
+`synthesis_available` is that membership search on its own: it proves that a function is among the available wires, through the unions, ranges and indexed unions a builder's wire set is made of, and fails rather than adding a gate when it is not. The [worked example](../workflows/finding-results.md#build-a-shared-boolean-circuit) uses it for every gate input and for the selected outputs. It first tries `synthesis_union`, which matches the wires against the members of a union `A₀ ∪ T₁ ∪ ⋯ ∪ Tₖ`, the shape a chain of `Synthesis.extend` steps produces, syntactically or through a local hypothesis and without unfolding any definition. Only when that fails does it compare wire functions at default transparency, which can unfold word operations on wire families of equal width. A proof over a long chain can call `synthesis_union` directly, as [Karatsuba](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Circuit/Boolean/Karatsuba.lean) does.
 
 This contract answers a recurrent concern in the transcript: removing proof bookkeeping must not silently introduce gates. The [circuit case study](../history/case-studies.md) connects that concern to PR #520 and to the subsequent decision not to pursue general budget-guided synthesis in that session. The present tactic source is the authority for its current capabilities.
 
 ## Logical descriptions
 
-[`FirstOrder.lean`](../../CslibFrontier/Tactic/FirstOrder.lean) provides `fo_qf`, `fo_iso_closed`, `fo_simp` and `fo_reduction`. They separate syntactic obligations and structural semantic rewrites from the mathematical proof that a reduction expresses the intended property. High-level composition lemmas avoid expanding every pullback into raw syntax.
+[`FirstOrder.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Tactic/FirstOrder.lean) provides `fo_qf`, `fo_iso_closed`, `fo_simp` and `fo_reduction`. They separate syntactic obligations and structural semantic rewrites from the mathematical proof that a reduction expresses the intended property. High-level composition lemmas avoid expanding every pullback into raw syntax.
 
-[`FOOperator.lean`](../../CslibFrontier/Tactic/FOOperator.lean) similarly synthesizes a single uniform formula for a family through `fo_definable`, with `fo_wf` handling supported well-formedness/positivity obligations. This does not mean a different formula may be selected separately for each structure. Fixed-point operators, positivity and interpretation legality remain mathematical constraints. The [logic survey](../circuits-logic-and-other-models/index.md) records the distinction between interpretation, quantifier-free reduction and projection.
+[`FOOperator.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Tactic/FOOperator.lean) similarly synthesizes a single uniform formula for a family through `fo_definable`, with `fo_wf` handling supported well-formedness/positivity obligations. This does not mean a different formula may be selected separately for each structure. Fixed-point operators, positivity and interpretation legality remain mathematical constraints. The [logic survey](../circuits-logic-and-other-models/index.md) records the distinction between interpretation, quantifier-free reduction and projection.
 
 ## Close encoded-length arithmetic
 
 Import `CslibFrontier.Tactic.EncLen` and use `enc_len` to expand standard encoded lengths
 (pairs, frames, unary numbers, raw bit lists, Booleans, options, sums, and `nil`/`cons` of
 `encList`) with a fixed `simp only` list, then close the resulting arithmetic with `omega`. The
-complete [checked clients](../../CslibFrontierTests/EncLenTactic.lean) cover nested and variable
+complete [checked clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/EncLenTactic.lean) cover nested and variable
 pairs, leaf encodings, framed list constructors, local encodings, locations, scaling facts and
 diagnostics. This proves encoding arithmetic; it does not construct a computation or resource
 certificate.
@@ -502,17 +506,17 @@ For component bounds that should retain their encoding layout, import
 `CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.ComponentBounds`.
 The opt-in `simp only [enc_component]` collection handles syntactic pair projections and
 finite-table entries (`encPi`); add a membership proof for an encoded list element.
-The [sparse CNF compiler](../../CslibFrontier/Computability/PolyTime/CNF/SparsePolyCompile.lean)
+The [sparse CNF compiler](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/PolyTime/CNF/SparsePolyCompile.lean)
 uses this before composing component bounds with growth estimates. Keep the intermediate
 container explicit when a bound crosses both a list and a pair. For a concrete pair, simp may
 not match its reduced projection: use `length_le_encPair_left ea eb (a, b)` or the right-hand
 provider directly. List counts and suffixes omit the element encoding from the goal, so they
 are not collection rules: use `SizedListEncoding.length_le (encA := ea) (encL := el) xs` or
 `SizedListEncoding.length_drop_le (encA := ea) (encL := el) xs i`.
-The [regression examples](../../CslibFrontierTests/EncodingComponentBounds.lean) distinguish
+The [regression examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/EncodingComponentBounds.lean) distinguish
 collection proofs from these explicit fallbacks. For a finite table,
 `length_le_encPi enc values i` bounds an entry directly; the
-[GMW configuration-space proof](../../CslibFrontier/Crypto/Computational/GMW/Sequential.lean)
+[GMW configuration-space proof](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/GMW/Sequential.lean)
 uses it without reconstructing the table’s list enumeration.
 
 Variable products remain atoms for `omega`. Supply a scaling fact, such as
@@ -549,7 +553,7 @@ cast_linarith only [hopt, hs]
 ```
 
 Here `hs` bounds a circuit size in `ℕ` and `hopt` is a real bound, as in the
-[batched fixed powers](../../CslibFrontier/Computability/Circuit/Boolean/Iteration/Batch.lean).
+[batched fixed powers](https://github.com/cslib-community/cslib-frontier/blob/e5c2a10fc1444b1e0d6d04e232f612daf816df52/CslibFrontier/Computability/Circuit/Boolean/Iteration/Batch.lean).
 
 Both take the arguments of `linarith`, including `only [...]`, which also limits the cast facts
 to those listed. Name the natural-number facts the call relies on, as above, even when they are in
@@ -560,7 +564,7 @@ context costs more than `linarith`; use `cast_linarith only [...]` there, or `li
 cast is needed. The tactic derives no new facts about the naturals: products, truncated
 subtraction `a - b` and division stay atoms, so a fact such as `((a - b : ℕ) : ℝ) = (a : ℝ) - b`,
 which needs `b ≤ a`, still has to be supplied. The
-[checked clients](../../CslibFrontierTests/LinarithCast.lean) cover each case.
+[checked clients](https://github.com/cslib-community/cslib-frontier/blob/e5c2a10fc1444b1e0d6d04e232f612daf816df52/CslibFrontierTests/LinarithCast.lean) cover each case.
 
 ## Close negligibility bounds
 
@@ -568,7 +572,7 @@ Asymptotic security theorems finish by showing that a concrete advantage or fail
 `Cslib.Crypto.Negligible`. Import `CslibFrontier.Tactic.Negligible` and close such a goal with
 `negligible`, `negligible using hle` or `negligible eventually hle` instead of restating a real
 upper bound as an `ℝ≥0` mirror expression and threading `negligible_of_le`, `NNReal.coe_*` and
-`Pi.add_apply` by hand. The [checked clients](../../CslibFrontierTests/NegligibleTactic.lean) cover
+`Pi.add_apply` by hand. The [checked clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/NegligibleTactic.lean) cover
 dyadic reciprocals, polynomial and birthday numerators, parameter shifts and scalings, square roots,
 geometric terms, range sums, local `let` definitions, unary `ComputableInPolyTime` certificates,
 `ℝ≥0` and `ℝ` upper bounds, and failure diagnostics. To check them, run
@@ -605,7 +609,7 @@ bound; it does not perform game hops or probability rewrites itself.
 For inverse-polynomial characterizations, subexponential and logarithmic decay, and
 non-negligibility proofs ([bs23][bs23], §2.3.1, pp. 28–29), import
 `CslibFrontier.Crypto.Negligible.InversePolynomial` (the
-[module source](../../CslibFrontier/Crypto/Negligible/InversePolynomial.lean)). It registers `fun_prop`
+[module source](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Negligible/InversePolynomial.lean)). It registers `fun_prop`
 closure for `((2 : ℝ≥0) ^ g n)⁻¹` when `g` is a `Nat.sqrt`-composed `PolynomiallyLowerBounded`
 schedule (`PolynomiallyLowerBounded.sqrt`), `((2 : ℝ≥0) ^ Real.sqrt (n : ℝ))⁻¹`,
 `(2 : ℝ≥0) ^ (-Real.sqrt (n : ℝ))`, `((n : ℝ≥0) ^ Nat.log b n)⁻¹` for `1 < b`,
@@ -618,7 +622,7 @@ schedule (`PolynomiallyLowerBounded.sqrt`), `((2 : ℝ≥0) ^ Real.sqrt (n : ℝ
 `PolynomiallyBounded.not_negligible_inv` and `PolynomiallyBoundedNNReal.not_negligible_inv` for
 reciprocals of frequently positive polynomially bounded functions (`negligible_inv_iff` under
 `(0 : ℝ≥0)⁻¹ = 0`); and `not_negligible_of_frequently_ge` (`c ≠ 0`) for constant lower bounds. The
-[checked clients](../../CslibFrontierTests/Crypto/NegligibleInversePolynomial.lean) cover these
+[checked clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Crypto/NegligibleInversePolynomial.lean) cover these
 equivalences, `2 ^ (-√n)`, `n ^ (-log n)`, `1 / (1000 n ^ 4 + n ^ 2 log n)`, `1 / n ^ 100`, and
 Example 2.11; run `scripts/build.sh CslibFrontierTests.Crypto.NegligibleInversePolynomial`.
 
@@ -630,7 +634,7 @@ instead of choosing a larger fact `h` and writing `h.of_le (by omega)`. The tact
 in the goal and in the hypotheses that mention it, adds that each power of two `2 ^ e` among them
 is positive, and runs `omega`. It finds the hypotheses by their statements, so it does not depend
 on their names, and the goal may also be written `v < 2 ^ w`. The
-[checked clients](../../CslibFrontierTests/FitsTactic.lean) cover offsets, constants, masks, shifts,
+[checked clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/FitsTactic.lean) cover offsets, constants, masks, shifts,
 a wider word, conjunctions and negations of fitting facts, a product bound and both diagnostics.
 To check them, run `lake build CslibFrontierTests.FitsTactic --wfail --iofail` from the repository
 root after [setup](../workflows/getting-started.md).
@@ -682,7 +686,7 @@ it with `congr 1 with x : 1`. When a chain draws `q` twice, `pmf_hoist (occ := n
 its `n`th independent sample, counting along each chain and through the chains in order, the left
 side of an equation first. A sample whose distribution mentions an earlier sample never moves past
 it; the diagnostic lists the samples of both sides and marks those dependencies. The
-[checked clients](../../CslibFrontierTests/PMFSwap.lean) cover each form and diagnostic.
+[checked clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/PMFSwap.lean) cover each form and diagnostic.
 
 ## Step game hops and align shared random draws
 
@@ -690,14 +694,14 @@ Import `CslibFrontier.Tactic.GameHop` to step cryptographic hybrid arguments wit
 `Game.advantage_triangle`, `Game.advantage_comm`, `NNReal.coe_le_coe`, or nested
 `Game.advantage_bind_le_of_support` boilerplate. Both tactics keep intermediate games and variable
 couplings explicit in the proof script and perform no backtracking search. The complete
-[checked clients](../../CslibFrontierTests/GameHopTactic.lean) exercise every supported goal shape
+[checked clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/GameHopTactic.lean) exercise every supported goal shape
 and pin the user-facing error for each rejected input they cover; run
 `lake build CslibFrontierTests.GameHopTactic --wfail --iofail` from the repository root after
 [setup](../workflows/getting-started.md). Representative library proofs using them include the
-[Cramer–Shoup 1CCA hops](../../CslibFrontier/Crypto/Computational/CramerShoup.lean),
-[Cramer–Shoup adaptive rejection](../../CslibFrontier/Crypto/Computational/CramerShoup/Scheme.lean),
+[Cramer–Shoup 1CCA hops](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/CramerShoup.lean),
+[Cramer–Shoup adaptive rejection](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/CramerShoup/Scheme.lean),
 and
-[Naor–Reingold security](../../CslibFrontier/Crypto/Computational/NaorReingold/Security.lean).
+[Naor–Reingold security](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/NaorReingold/Security.lean).
 
 Use `game_trans [g₁, g₂, ...]` (or `game_trans g₁, g₂, ...`) on goals of the form
 `Game.advantage G₀ Gₖ ≤ B` (`ℝ≥0`), `(Game.advantage G₀ Gₖ : ℝ) ≤ B` (`ℝ`),
@@ -715,7 +719,7 @@ associativity/commutativity of `+` (with zeros), or `ring`. With no intermediate
 `Game.advantage`, and `game_trans using [h]` closes a single hop up to symmetry. For finite-support `dist μ ν ≤ ε` bounds with `ε : ℝ`, import
 `CslibFrontier.Probability.StatisticalDistance.TotalVariation` and apply
 `Cslib.Probability.closeTo_of_dist_le_ofReal` to obtain `CloseTo μ ν (ENNReal.ofReal ε)` directly without a separate nonnegativity proof; see the
-[Lyubashevsky commitment binding proof](../../CslibFrontier/Crypto/Protocols/SigmaProtocol/Lyubashevsky/Commitment.lean).
+[Lyubashevsky commitment binding proof](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Protocols/SigmaProtocol/Lyubashevsky/Commitment.lean).
 
 Use `peel_binds` (or `peel_binds x₁ x₂ ...`) on `Game.advantage`, `Encryption.advantage`,
 `CloseTo`, or `PMF` equality goals. It first normalizes outer `ProbComp.eval` monadic binds,
@@ -746,7 +750,7 @@ interactively); if it reports that a hop proof's type does not match the expecte
 intermediate game list order and parameter arguments.
 
 When the hop sequence is the argument a reader should follow, as in a headline theorem, write it as
-a `calc` chain instead. Import [Game/Hop.lean](../../CslibFrontier/Crypto/Game/Hop.lean) and
+a `calc` chain instead. Import [Game/Hop.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Game/Hop.lean) and
 `open Probability`. A step `Pr[G₁] ≈[ε] Pr[G₂]` says `|Pr[G₁] - Pr[G₂]| ≤ ε`, and the errors of
 consecutive steps add. An `=` step records an exact hop, and a proof of `|x - y| ≤ ε` is accepted as
 a step:
@@ -765,8 +769,8 @@ experiments `e : ProbComp Bool`, since `Pr[e]` and the experiment advantage are 
 `ProbComp.eval e`. Keep `game_trans` for chains whose hops are proved in place with `peel_binds`,
 where each hop is a local computation rather than a textbook step. On `h : x ≈[ε] y`, `h.trans`
 is `ApproxEq.trans`; use `le_trans` for the order. The
-[checked examples](../../CslibFrontierTests/Crypto/Hop.lean) cover each form, and
-[FourHop.lean](../../CslibFrontier/Crypto/Game/FourHop.lean) is a library client.
+[checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Crypto/Hop.lean) cover each form, and
+[FourHop.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Game/FourHop.lean) is a library client.
 
 ## Step through counter programs
 
@@ -781,9 +785,9 @@ that instruction: assignment, comparison or read, plus the oblivious and shifted
 from a hypothesis and simplifies the next configuration with the simp set `cp_simps`. Pass the
 values of the registers read and the input bit read as simp lemmas, as in `cp_step [h0, hw]`.
 The goal closes when the configuration reached is the target or a hypothesis. The
-[checked clients](../../CslibFrontierTests/CounterProgramStep.lean) cover running, oblivious and
+[checked clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/CounterProgramStep.lean) cover running, oblivious and
 shifted steps, a concrete program, conditional labels and the diagnostics. The shape check of the
-[logspace model checker](../../CslibFrontier/Computability/Complexity/Classes/LogSpace/FirstOrder.lean)
+[logspace model checker](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Complexity/Classes/LogSpace/FirstOrder.lean)
 is a library client.
 
 A conditional label `if c then l₁ else l₂` is decided when `c` or its negation is a hypothesis
@@ -803,7 +807,7 @@ part of an invariant, is named in the error; state it with `have` first, as in
 `have hB := hk.2.2`. For a step followed by a reachability fact `hrest`
 from a lemma, leave the step as a goal with `refine Reaches.trans ?_ hrest` and close it by
 `cp_step`; the oblivious steps of the
-[counting loop](../../CslibFrontier/Computability/Complexity/Classes/LogSpace/FirstOrder/TransitiveClosure/Counting.lean)
+[counting loop](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Complexity/Classes/LogSpace/FirstOrder/TransitiveClosure/Counting.lean)
 are written this way.
 
 ## Proof style as interface maintenance

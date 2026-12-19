@@ -1,5 +1,9 @@
 # Word-RAM, random sampling, and Turing bridges
 
+> **Archived reference.** The reference series was frozen in November 2026.
+> Source links point to specific revisions. Check the
+> [current API](https://www.cslib.io/cslib-frontier/search.html) before reusing an example.
+
 ## Concrete machine and operation basis
 
 [CslibFrontier/Computability/WordRAM/Defs.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Computability/WordRAM/Defs.lean) uses finite register indices, natural memory addresses and word values below `2^w`. The program is a finite instruction list. The default memory is zero; input length is stored at address zero and input words at `1,…,n`. A scalar result is returned by `halt`, which costs one instruction. Installing the input and reading the result are conventions, not hidden execution steps [cslib-frontier][complexitylib].
@@ -16,24 +20,24 @@ Structured [CslibFrontier/Computability/WordRAM/Structured.lean](https://github.
 result into an execution. It keeps registers and memory as `Function.update` chains, so a compiled
 `#eval` or `#guard` of a run takes time quadratic in its length. For a run longer than a few
 thousand instructions, import
-[`Structured.FastEval`](../../CslibFrontier/Computability/WordRAM/Structured/FastEval.lean) in the
+[`Structured.FastEval`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/Structured/FastEval.lean) in the
 test file. Its proved `@[csimp]` lemma makes compiled code use an array-backed interpreter, and the
 observations do not change. For example,
-[`NativeChanHeVisitor`](../../CslibFrontierTests/NativeChanHeVisitor.lean) drops from about nine
+[`NativeChanHeVisitor`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/NativeChanHeVisitor.lean) drops from about nine
 minutes to under ten seconds. The import affects only compiled evaluation. `decide` and `rfl`
 still reduce `Code.eval` in the kernel. When such a check is slow in its tactic step rather than in
 type checking (see `set_option profiler true`), `decide +kernel` skips the elaborator's evaluation.
 Keep the library modules that define programs free of this import, so that it stays a leaf.
 
 On arbitrary data, `ram_eval [myProgram]` from
-[`Notation`](../../CslibFrontier/Computability/WordRAM/Notation.lean) proves an `ExecWithin` or
+[`Notation`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/Notation.lean) proves an `ExecWithin` or
 `Exec` goal by running `Code.eval` with `simp`; `ram_exact_eval` does the same for `Basis.exact`
 programs. A failure names its step: the goal form, a given simp lemma that does not elaborate, a
 program `simp` cannot unfold, a `none` result (a fault, or a loop needing more iterations, as in
 `ram_eval 3 [myProgram]`), an undecided branch or an instruction bound that `omega` cannot prove;
 the last two are shown. Under `try` or `first` the tactic skips this diagnosis, so an expected
 failure costs only the attempt. The
-[diagnostic examples](../../CslibFrontierTests/WordRAMEvalDiagnostics.lean) check each message.
+[diagnostic examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMEvalDiagnostics.lean) check each message.
 
 The evaluator infers intermediate word bounds from `Fits` hypotheses using linear arithmetic.
 Keep the endpoint bound in context rather than providing one certificate for every address.
@@ -43,11 +47,11 @@ for nonlinear arithmetic or bounds that need other hypotheses. For example, a lo
 `i < n` and `Fits w (base + n)` need an explicit certificate for `base + i`;
 the evaluator does not use the invariant. Above the sixteen-fact limit, pass the exact
 certificates for written values in the `ram_eval` simp list, including constants. See
-[`Fits`](../../CslibFrontier/Tactic/Fits.lean) for the inference contract.
+[`Fits`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Tactic/Fits.lean) for the inference contract.
 
 ## Proving a constant-cost counting loop
 
-Import [`CountingLoop`](../../CslibFrontier/Computability/WordRAM/CountingLoop.lean) for a native
+Import [`CountingLoop`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/CountingLoop.lean) for a native
 `while index < limit` whose body increments `index` by exactly one. Supply an indexed semantic
 invariant `P j state`, show that it retains the fixed limit `N`, and prove the actual body runs
 within `T` instructions and establishes `P (j+1)`. Start with `index ≤ N` and `P index state`.
@@ -57,20 +61,20 @@ setup and halt are separate. The rule introduces no `Fits (N+1)` requirement.
 
 Keep array contents, aliases, dirty-memory frames and instruction fits in the semantic/body
 proof. Derive unchanged registers using `ExecWithin.regs_eq` and `Code.Preserves` when helpful.
-The [complete counting-loop client](../../CslibFrontierTests/WordRAMCountingLoop.lean) starts at a
+The [complete counting-loop client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMCountingLoop.lean) starts at a
 nonzero counter, reaches the largest fitting word, and checks an already-completed loop. It also
-runs [Chan–He Padding](../../CslibFrontier/Algorithms/WordRAM/ThreeSum/ChanHe/Padding.lean) from dirty
+runs [Chan–He Padding](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Algorithms/WordRAM/ThreeSum/ChanHe/Padding.lean) from dirty
 memory, checking empty/nonempty output and the exact `12*N+5` clock. To check the client, run
 `lake build CslibFrontierTests.WordRAMCountingLoop --wfail --iofail` from the repository root after
 [setup](../workflows/getting-started.md). If the body skips an index, changes the endpoint or has
 an irregular stopping condition, use `ExecWithin.loop_invariant`; for varying iteration charges,
 use `ExecWithin.loop_potential` in
-[`Structured`](../../CslibFrontier/Computability/WordRAM/Structured.lean).
+[`Structured`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/Structured.lean).
 
 ## Proving routine calls and memory frames
 
 For structured `Code`, import
-[`SymbolicExec.Call`](../../CslibFrontier/Computability/WordRAM/SymbolicExec/Call.lean).
+[`SymbolicExec.Call`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/SymbolicExec/Call.lean).
 Unfold the caller and run `wram_exec` to its named routine. Apply
 `wram_call routine_spec with y post`, then resume `wram_exec` using the returned facts.
 The routine specification supplies its instruction allowance and full postcondition; the
@@ -83,7 +87,7 @@ weakest-precondition form of `Exec`, and closes the final count `t = T` with `om
 a count it cannot close remains as the first conjunct of the goal. At a stop, continue from an
 exact specification with `refine WP.Exact.of_exec h ?_`, or apply an exact contract
 `∃ y, Exec w c x y T ∧ P y` with `wram_call`. `WP.Exact.toWP` weakens an exact count to a bound.
-The [symbolic-execution examples](../../CslibFrontierTests/WordRAMSymbolicExec.lean) check exact
+The [symbolic-execution examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMSymbolicExec.lean) check exact
 counts through a conditional, a wrong count left as a goal and a call to an exact specification.
 
 `wram_exec` stops at a loop. For a loop proved by induction, take an iteration whose condition
@@ -93,9 +97,9 @@ run the body with `wram_exec`, and apply the induction hypothesis to the loop le
 `wram_simp` once it is known. What remains is the instruction count and the postcondition. Pass
 `← h` for an abbreviation `set v := e with h` so that values are read back as `v`.
 `clmulTabLoop_exec` and `hornerLoop_exec` in
-[`KWise`](../../CslibFrontier/DataStructure/HashFamily/WordRAM/KWise.lean) follow this pattern,
+[`KWise`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/DataStructure/HashFamily/WordRAM/KWise.lean) follow this pattern,
 the second with calls to exact contracts inside the body; `moveLoop_exec` in the
-[symbolic-execution examples](../../CslibFrontierTests/WordRAMSymbolicExec.lean) is the smallest
+[symbolic-execution examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMSymbolicExec.lean) is the smallest
 case.
 
 For an injective bank, use `wram_call routine_spec renamed bank_injective with y ⟨post, frame⟩`.
@@ -104,7 +108,7 @@ outside the bank. Memory and register projections of bank views are normalized o
 callee and continuation allowances add through `WP.seq`; assembly and the final halt retain their
 existing separate rules. Missing word fits, alias conditions or a mismatched routine still need
 proof. Open the complete ordinary-import
-[call examples](../../CslibFrontierTests/WordRAMCallAutomation.lean), including a dirty caller,
+[call examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMCallAutomation.lean), including a dirty caller,
 its actual continuation, a variable allowance and rejected wrong-code/insufficient-time cases.
 When no rule applies, `wram_call` reports the goal, the contract forms accepted there and the
 mismatch; those examples check the messages.
@@ -120,7 +124,7 @@ a premise, such as `∀ i j, i ≠ j → tmp i ≠ tmp j`, is never instantiated
 `Function.Injective tmp`. Other names stay unread. Memory passed whole to a definition, as in
 `swapMem y.mem i j`, becomes `Function.update`; reads at an address still go through the
 discharger. `Data.set_set` drops an overwritten register. The
-[symbolic-execution examples](../../CslibFrontierTests/WordRAMSymbolicExec.lean) check each case,
+[symbolic-execution examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMSymbolicExec.lean) check each case,
 including two banks separated by quantified hypotheses, a premise-bearing hypothesis left unused,
 and names left unread.
 
@@ -133,34 +137,34 @@ proved like other fitting conditions or left as a goal, and the instruction is c
 instruction. An operation that does not unfold to `some v` without comparing the values, such as
 `Basis.exact` subtraction, stops `wram_exec` with a `could not evaluate` error; write such
 instructions as `Op.exactBin`, which has its own rules. The
-[other-bases examples](../../CslibFrontierTests/WordRAMSymbolicExec.lean) check additive and
+[other-bases examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMSymbolicExec.lean) check additive and
 standard instructions and that failure, and the exact-count examples check both instructions under
 `Exec`.
 
 When a continuation would otherwise rebuild many caller-register equalities, import
-[`SymbolicExec.CanonicalCall`](../../CslibFrontier/Computability/WordRAM/SymbolicExec/CanonicalCall.lean)
+[`SymbolicExec.CanonicalCall`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/SymbolicExec/CanonicalCall.lean)
 and use `wram_call routine_spec canonical bank_injective with small post` at the same call
 boundary. The continuation's caller state is `small.extend bank oldCaller`. Run `wram_exec`
 or `wram_simp` with the callee's output facts: closed finite-bank reads normalize individually,
 and outside-bank reads return the original caller values. Inside-bank inputs still need actual
 callee preservation facts. Memory always comes from `small`, including its writes; a register
 frame supplies no memory frame. The raw equations are shared with the subroutine API in
-[`RegisterFrame`](../../CslibFrontier/Computability/WordRAM/RegisterFrame.lean).
+[`RegisterFrame`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/RegisterFrame.lean).
 For symbolic banks use `Data.extend_regs_of_eq` or
 `Data.extend_regs_of_forall_ne` explicitly. The complete
-[canonical-call examples](../../CslibFrontierTests/WordRAMCanonicalCall.lean) check a permuted bank,
+[canonical-call examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMCanonicalCall.lean) check a permuted bank,
 both callee and continuation stores, dirty outside registers, an empty bank and symbolic reads.
 Do not unfold `Function.extend`; these read rules keep nested caller states manageable.
 
 For memory readback, import
-[`MemoryView`](../../CslibFrontier/Computability/WordRAM/MemoryView.lean).
+[`MemoryView`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/MemoryView.lean).
 `ram_keep view using frame` preserves a block, list or finite-footprint assertion when its live
 support lies in the supplied `Set.EqOn` frame. Prefix and outside-interval pointwise frames are
 also accepted; interval containment is checked with `omega`. `ram_keep view` handles stores
 outside a live block. Compose equality frames with `Set.EqOn.trans`, or obtain one from
 `Modifies.eqOn` and disjoint read/write supports. Read-only views may overlap and unused cells
 may be dirty. If containment fails, supply the missing layout inequality or use the explicit
-`.keep` lemma. The [memory-view examples](../../CslibFrontierTests/WordRAMMemoryViews.lean) check
+`.keep` lemma. The [memory-view examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMMemoryViews.lean) check
 aliasing, empty/exact-endpoint blocks, composed frames and rejected corrupting writes.
 
 ## Uniformity and output conventions
@@ -185,25 +189,25 @@ Turing bridge below: it checks effective encoding and width selection and charge
 computation. A width-indexed family is still distinct from a uniform program.
 
 [CslibFrontier/Computability/WordRAM/Function.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Computability/WordRAM/Function.lean) treats scalar word-valued functions: the value must actually be in the register returned by `halt`.
-[`ExecutesList`](../../CslibFrontier/Computability/WordRAM/ListOutput.lean) treats list output as
+[`ExecutesList`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/ListOutput.lean) treats list output as
 the length-prefixed array addressed by the returned word in the pre-halt memory. Its final
 occupied address must fit: `Fits w (v + l.length)`. For an empty list this checks the header
 at `v`; for a nonempty list it checks the last element too. A zero supplied by the total
 memory function beyond the word-address space cannot become an output cell. Returning zero
 without writing can still return the original fitting input. This convention does not charge
 the observer for copying the array out. The
-[checked output examples](../../CslibFrontierTests/WordRAMListOutput.lean) include rejection
+[checked output examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMListOutput.lean) include rejection
 of an out-of-range block, an empty list at width zero, and a list ending at the last valid cell.
 
 ## Checking resource-model consequences
 
-[`Runs.exists_footprints`](../../CslibFrontier/Computability/WordRAM/Footprint.lean) bounds distinct
+[`Runs.exists_footprints`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/Footprint.lean) bounds distinct
 read and written cells by actual continuing instructions. Changing unread initial cells replays
 the same control path and registers; `Executes.exists_readFootprint` also preserves the charged
 halt and output. These rules permit width-reading instructions and arbitrary deterministic
 operation bases.
 
-[`ThreeSum.not_uniformDecidableInO_sublinear`](../../CslibFrontier/Algorithms/WordRAM/ThreeSum/LowerBound.lean)
+[`ThreeSum.not_uniformDecidableInO_sublinear`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Algorithms/WordRAM/ThreeSum/LowerBound.lean)
 uses this replay rule on canonical signed, length-prefixed input over the same
 `Decision.MagnitudeBoundedInput κ` promise domain and size-only `Decision.width κ 123357`
 threshold as `uniformDecidableInO_one9992` (while `decidesInTime_lowerBound` keeps the
@@ -213,12 +217,12 @@ read. The result excludes exponents below one in the existing uniform time API, 
 magnitude exponent zero and all admitted wider words.
 
 For output, use
-[`Runs.card_changed_le` or `Runs.block_lowerBound`](../../CslibFrontier/Computability/WordRAM/OutputLowerBound.lean):
+[`Runs.card_changed_le` or `Runs.block_lowerBound`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/OutputLowerBound.lean):
 each distinct changed cell needs a store. `ExecutesList.denseMatrix_lowerBound` specializes this
 to materializing an all-one square matrix from initialized zero input, with its chosen output
 pointer unrestricted and halt charged. Output length alone gives no such lower bound when the
 answer already occupies input memory. The
-[model examples](../../CslibFrontierTests/WordRAM/ModelLowerBounds.lean) include an actual initialized
+[model examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAM/ModelLowerBounds.lean) include an actual initialized
 one-entry matrix run and the zero-entry boundary case.
 
 ## Proved deterministic bridges
@@ -227,12 +231,12 @@ one-entry matrix run and the zero-entry boundary case.
 |---|---|---|
 | Word-RAM ↔ generic interpreter | `step_toGeneric`, `run_toGeneric`, `executes_toGeneric_iff` in [CslibFrontier/Computability/WordRAM/Defs.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Computability/WordRAM/Defs.lean) | Same basis, exact state correspondence and step count |
 | Multitape TM → Word-RAM | `ComputableInPolyTime.exists_wordRAM` and `exists_wordRAM_nat` in [CslibFrontier/Computability/WordRAM/OfTuring.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Computability/WordRAM/OfTuring.lean) | One fixed additive program; tapes represented by interleaved addresses; scalar answer must fit |
-| Space-bounded multitape TM → Word-RAM | `executes_simProgram_of_runsInSpace` and `uniformDecidableInTimeLogWord_of_decidableInTimeAndSpace` in [CslibFrontier/Computability/WordRAM/OfTuring/Space.lean](../../CslibFrontier/Computability/WordRAM/OfTuring/Space.lean) | Same simulator; words hold addresses linear in the work space, not the running time, so polynomial work space gives logarithmic width at any running time; decision bit only |
+| Space-bounded multitape TM → Word-RAM | `executes_simProgram_of_runsInSpace` and `uniformDecidableInTimeLogWord_of_decidableInTimeAndSpace` in [CslibFrontier/Computability/WordRAM/OfTuring/Space.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/OfTuring/Space.lean) | Same simulator; words hold addresses linear in the work space, not the running time, so polynomial work space gives logarithmic width at any running time; decision bit only |
 | Word-RAM → native TM | [CslibFrontier/Computability/WordRAM/Turing/Overhead.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Computability/WordRAM/Turing/Overhead.lean) | Efficient scalar operations, encoded fitted input, width and step budget construction charged |
 | Polynomial-time decisions | [mem_P_iff_uniformPolynomialTime](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Computability/Complexity/Classes/P/WordRAM.lean#L153) | Fixed program; basis contains additive operations and has polynomial native scalar cost; specified encoding and threshold |
 | Polynomial-time scalar functions | [CslibFrontier/Computability/WordRAM/Invariance.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Computability/WordRAM/Invariance.lean) | General polynomial-bit answers use a polynomial width threshold; logarithmic-width equivalence additionally requires polynomially bounded answer values |
 | Word-RAM → unbounded log-cost RAM | [CslibFrontier/Computability/WordRAM/RAM.lean](https://github.com/cslib-community/cslib-frontier/blob/13e6a31951bf1c89a1a6258c44f9444aecbbefd8/Complexity/Computability/WordRAM/RAM.lean) | Additive fragment; eight target slots per instruction; successful forward simulation, not overflow-reflecting equivalence |
-| Word-RAM → adaptive cell-probe | `simExecWithin`, `simExecWithinWide`, `StateTransitionImpl.toCellProbe`, and `toCellProbeWide` in [CslibFrontier/Computability/CellProbe/OfWordRAM.lean](../../CslibFrontier/Computability/CellProbe/OfWordRAM.lean) and [CslibFrontier/DataStructure/CellProbe/OfWordRAM.lean](../../CslibFrontier/DataStructure/CellProbe/OfWordRAM.lean) | Arbitrary basis `B`; `Data.Bounded w`, fitted input registers, and `zeroOutside base S` / `Modifies` footprint framing (`ValidMem` on `wideLayout`); `S + persistentRegCount P` `w`-bit cells and `+ 2 * persistentRegCount P` probes/op (`S + persCount input` cells and `+ 2 * persCount input` probes/op for flat masks; `0` extra cells and `0` extra probes when all registers are input) or `S + 1` wide cells (`≤ 2` extra probes/op); uncharged local ALU/control |
+| Word-RAM → adaptive cell-probe | `simExecWithin`, `simExecWithinWide`, `StateTransitionImpl.toCellProbe`, and `toCellProbeWide` in [CslibFrontier/Computability/CellProbe/OfWordRAM.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/CellProbe/OfWordRAM.lean) and [CslibFrontier/DataStructure/CellProbe/OfWordRAM.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/DataStructure/CellProbe/OfWordRAM.lean) | Arbitrary basis `B`; `Data.Bounded w`, fitted input registers, and `zeroOutside base S` / `Modifies` footprint framing (`ValidMem` on `wideLayout`); `S + persistentRegCount P` `w`-bit cells and `+ 2 * persistentRegCount P` probes/op (`S + persCount input` cells and `+ 2 * persCount input` probes/op for flat masks; `0` extra cells and `0` extra probes when all registers are input) or `S + 1` wide cells (`≤ 2` extra probes/op); uncharged local ALU/control |
 
 The fixed-program, scalar-output route to native polynomial time has these inputs:
 
@@ -257,21 +261,21 @@ Every incoming requirement is explicit in [Program.ComputesInTime.turingComputab
 
 The reverse TM simulation's displayed overhead for a `T`-step, `n`-word, width-`w` run with scalar degree `d` is `O((T+1)*((n+T+1)*(w+1))^max(3,d))`, in addition to setup/clock obligations. The cubic floor reflects the finite association-list representation used by this simulator; it is not asserted to be an optimal RAM/TM overhead. The additive case has scalar degree two and still pays this cubic floor.
 
-The time-bounded inclusion `DTIME_subset_RAMTIME_additive` needs a polynomially bounded running time because the simulator's addresses grow with time. A decider with polynomial work space and super-polynomial time instead goes through [`uniformDecidableInTimeLogWord_of_decidableInTimeAndSpace`](../../CslibFrontier/Computability/WordRAM/OfTuring/Space.lean). [`uniformDecidableInTimeLogWord_KSAT`](../../CslibFrontier/Computability/Complexity/FineGrained/WordRAM.lean) applies it to the native model counter: for every `δ > 0`, one fixed additive program decides `k`-SAT on the bits of `encCNF φ` within `O(⌈2^(δ n)⌉ (L + 1)^e)` instructions at logarithmic width, so ETH fails on that word RAM too. The work-space bound must come from the decider's own contract; `DecidableInTimeO` forgets it.
+The time-bounded inclusion `DTIME_subset_RAMTIME_additive` needs a polynomially bounded running time because the simulator's addresses grow with time. A decider with polynomial work space and super-polynomial time instead goes through [`uniformDecidableInTimeLogWord_of_decidableInTimeAndSpace`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/OfTuring/Space.lean). [`uniformDecidableInTimeLogWord_KSAT`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Complexity/FineGrained/WordRAM.lean) applies it to the native model counter: for every `δ > 0`, one fixed additive program decides `k`-SAT on the bits of `encCNF φ` within `O(⌈2^(δ n)⌉ (L + 1)^e)` instructions at logarithmic width, so ETH fails on that word RAM too. The work-space bound must come from the decider's own contract; `DecidableInTimeO` forgets it.
 
 For scalar functions, polynomial output **bit length** differs from polynomial output **value**. `UniformComputableInPolyTime.polyBounded` records the necessity of the latter for a logarithmic-width scalar output. The general-width equivalence and logarithmic-width equivalence should not be merged into one unqualified theorem.
 
 ## Retain concrete realization resources
 
 For a fixed register count or exchange factor, retain a
-[`Realizes.Witness`](../../CslibFrontier/Computability/WordRAM/Realization/Witness.lean) as data.
+[`Realizes.Witness`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/Realization/Witness.lean) as data.
 Its `scratchSize`, `factor` and `code` fields satisfy the same `Realizes.Spec` execution contract
 used by the existential `Realizes` judgment: bounded entry data, encoded live inputs, explicit
 safe domain and valid memory history, full memory/frontier equality, result words and register
 frame. `Witness.toRealizes` erases the selected data when only existence is needed.
 
 Supply that witness as the `realizes` field of the existing
-[`Certificate`](../../CslibFrontier/Computability/WordRAM/Realization/Backend.lean). The same
+[`Certificate`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/Realization/Backend.lean). The same
 `Backend.registers`, `Backend.code` and `Backend.factor` retain its fields. If a client has only
 an existential proof `h : Realizes ...`, use `Certificate.ofRealizes h`; this preserves correctness
 using classical choice. It does not prove that the chosen scratch size, factor or code equals
@@ -280,23 +284,23 @@ implementation identity.
 
 The four primitive witnesses `readWitness`, `writeWitness`, `allocDirtyWitness` and `allocWitness`
 reuse the existing primitive execution proofs. The concrete
-[`MemoryBackend`](../../CslibFrontier/Computability/WordRAM/Realization/MemoryBackend.lean) family
+[`MemoryBackend`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/Realization/MemoryBackend.lean) family
 uses them through the generic Backend and proves seven registers and factor four. Open the
-complete [checked client](../../CslibFrontierTests/WordRAMMemoryBackend.lean): allocate two cells,
+complete [checked client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMMemoryBackend.lean): allocate two cells,
 write seven at the returned address and read it back, with final frontier five, an unrelated
 dirty cell unchanged and at most 32 body instructions. It also checks empty allocations at width zero.
 Arguments are already delivered by an **uncharged** calling convention; this bound does not
 include native client control, argument installation, result decoding or halt.
 
 For a runtime conditional, use
-[`Realizes.Witness.branch`](../../CslibFrontier/Computability/WordRAM/Realization/Branch.lean)
+[`Realizes.Witness.branch`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/Realization/Branch.lean)
 on two supplied witnesses. It keeps their common temporary prefix, reserving
 `max left.scratchSize right.scratchSize`, with factor `max left.factor right.factor + 2`.
 Only the selected arm's domain and memory history are required. The selected local work gains
 two units for native branch control; choosing an arm does not execute the other one.
 The existential `Realizes.branch` reuses this construction by erasure.
 
-The [branch client](../../CslibFrontierTests/WordRAMRealizationBranchWitness.lean) has three runtime
+The [branch client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMRealizationBranchWitness.lean) has three runtime
 words: a selector and two allocation counts. It compares the selector with the first count,
 then clears the selected allocation. Each supplied arm needs two auxiliary words, so the same
 generic Backend uses **eight registers**, versus ten with the former sum reservation, and
@@ -326,7 +330,7 @@ output slot. Each output copy and the final neutral copy are charged. The existi
 `Witness.glueVector` and `Realizes.glueVector` proposition-based interfaces remain available,
 but their classical-choice fallback gives no concrete scratch or code identity.
 
-The complete [checked client](../../CslibFrontierTests/WordRAMScalarWitness.lean) computes
+The complete [checked client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMScalarWitness.lean) computes
 `(cursor+1, accumulator+value)` with two specified three-instruction scalar additions. Its
 actual supplied Backend has nine registers and a nine-instruction body allowance. Replaying
 the original sum-bank placement on these **same supplied scalar data** gives eleven registers;
@@ -347,7 +351,7 @@ coarse witness factor is still available; substituting that coarse factor into a
 can lose this sharper accounting. This rule retains the full original execution contract,
 including reached domains, memory/frontier, outputs and the register frame.
 
-Open the complete [checked Backend client](../../CslibFrontierTests/WordRAMRealizationAdditiveLoop.lean),
+Open the complete [checked Backend client](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMRealizationAdditiveLoop.lean),
 which reuses the existing query-free `identityBody` source. From this checkout, run
 `scripts/build.sh --wfail --iofail CslibFrontierTests.WordRAMRealizationAdditiveLoop`.
 Its retained vector-glue body has a three-instruction allowance, including the result and
@@ -373,7 +377,7 @@ The extension records worst-case successful halting, fault-freedom, random-call 
 ### Realize memory clients with private coins
 
 Import `CslibFrontier.Computability.WordRAM.Realization.Random` for
-[`RealizesRand`](../../CslibFrontier/Computability/WordRAM/Realization/Random.lean), and
+[`RealizesRand`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/Realization/Random.lean), and
 `CslibFrontier.Computability.WordRAM.Realization.RandomLoop` for runtime-bounded iteration.
 Start with a memory client with private coins, faithful input/output word encodings, a safe
 entry domain, and separate time and random-call budgets. The realization chooses its emitter,
@@ -381,7 +385,7 @@ scratch size and exchange constant before runtime arguments, word widths and ini
 It requires bounded initial data, the encoded argument in its source registers, disjoint
 scratch/frontier placement, the safe-domain premise and demonic admissibility of the client.
 
-[`ExecRandLaw`](../../CslibFrontier/Computability/WordRAM/Randomized/Law.lean) relates the emitted
+[`ExecRandLaw`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/Randomized/Law.lean) relates the emitted
 code to the **joint** law of encoded result words and the entire memory function and frontier.
 A result-only marginal cannot preserve a later memory-dependent call. The code keeps registers
 outside its scratch bank and frontier, and every path terminates within `C*(time+1)` native
@@ -405,7 +409,7 @@ prefix, the body and trailing halt. The random budget counts primitive inclusive
 even `rand(0)`; it does not prove a bounded-cost exact fair-bit sampler.
 
 Open the complete checked
-[WordRAMRealizationRandom clients](../../CslibFrontierTests/WordRAMRealizationRandom.lean),
+[WordRAMRealizationRandom clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMRealizationRandom.lean),
 including their imports and encodings. `sample_program` samples an input position, retaining
 repeated values' multiplicity; its input is nonempty and must fit. The runtime-repeat client
 bounds every iteration. `storeSample_result_eq_cell` and `realizesRand_storeSample` retain the
@@ -421,15 +425,15 @@ runtime claim through this interface.
 
 There are two structured interfaces. `expectedCodeTime` uses the finite fault-free `ExecRand` tree when one exists and is infinite otherwise; it can conservatively assign infinity to an unbounded almost-surely terminating loop. `ExecCodeDist` separately pairs a genuine output PMF with an expected step bound and supports unbounded geometric Las Vegas loops via `ExecCodeDist.loop_geometric` and `program_halts`. Distinguish this distributional certificate from finite-tree structured execution.
 
-Both randomized Word-RAM interfaces connect to adaptive `RandProbeTree`s in [`CslibFrontier/Computability/CellProbe/OfWordRAM.lean`](../../CslibFrontier/Computability/CellProbe/OfWordRAM.lean) and [`CslibFrontier/DataStructure/CellProbe/OfWordRAM.lean`](../../CslibFrontier/DataStructure/CellProbe/OfWordRAM.lean): finite `ExecRand` trees map with exact output law and zero `η`-loss (`simExecRand`, `ObliviousSequenceImpl.exists_cellProbe_of_execRand`), while unbounded zero-error `ExecCodeDist` / `ExecProgramDist` executions use buffered finite-horizon truncation (`simProgRand_lasVegas_spec`) and `ℝ≥0∞` infimum elimination of `η > 0` to transfer deterministic step-indexed `IndexedScheme` lower bounds with zero `η`-loss to the certified potential-amortized budgets (`wordRAM_lower_bound_of_det_cellProbe_lower_bound`, `wordRAM_lower_bound_of_det_cellProbe_wide`) and expected `ExecFlatProgramOps` steps (`flat_wordRAM_lower_bound_of_det_cellProbe`) of zero-error implementations on oblivious sequences (see [state transitions and memory](memory-specifications.md#cell-probe-state-transition-and-oblivious-sequence-implementations)).
+Both randomized Word-RAM interfaces connect to adaptive `RandProbeTree`s in [`CslibFrontier/Computability/CellProbe/OfWordRAM.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/CellProbe/OfWordRAM.lean) and [`CslibFrontier/DataStructure/CellProbe/OfWordRAM.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/DataStructure/CellProbe/OfWordRAM.lean): finite `ExecRand` trees map with exact output law and zero `η`-loss (`simExecRand`, `ObliviousSequenceImpl.exists_cellProbe_of_execRand`), while unbounded zero-error `ExecCodeDist` / `ExecProgramDist` executions use buffered finite-horizon truncation (`simProgRand_lasVegas_spec`) and `ℝ≥0∞` infimum elimination of `η > 0` to transfer deterministic step-indexed `IndexedScheme` lower bounds with zero `η`-loss to the certified potential-amortized budgets (`wordRAM_lower_bound_of_det_cellProbe_lower_bound`, `wordRAM_lower_bound_of_det_cellProbe_wide`) and expected `ExecFlatProgramOps` steps (`flat_wordRAM_lower_bound_of_det_cellProbe`) of zero-error implementations on oblivious sequences (see [state transitions and memory](memory-specifications.md#cell-probe-state-transition-and-oblivious-sequence-implementations)).
 
 ## Word-granular Resizable Word RAM
 
-[`Resizable.Basic`](../../CslibFrontier/Computability/WordRAM/Resizable/Basic.lean) models a word-granular **Resizable Word RAM** (`Cslib.WordRAM.Resizable`), corresponding to the word-addressed prefix model (termed the "virtual memory" model in Li, Liang, Yu, and Zhou, FOCS 2023 and SODA 2024, and Kuszmaul, Liang, and Zhou, SODA 2026) with 0-indexed addresses `[0, frontier)`. A data configuration `RData r` pairs `r` registers and memory `ℕ → ℕ` with the hardware word frontier `frontier : ℕ`. Ordinary `load` and `store` instructions fault whenever the target address satisfies `a ≥ frontier`. The instruction set (`RInstr`, structured `RCode`) adds single-word `.grow dst` (costing 1 step, requiring `Fits w (frontier + 1)`, storing the old `frontier` in `dst`, advancing `frontier` to `frontier + 1`, and permitting any `DemonicGrow w frontier 1` post-memory with an arbitrary `w`-bit word at `frontier`) and single-word `.shrink` (costing 1 step, requiring `1 ≤ frontier`, reducing `frontier` to `frontier - 1`, and zeroing `frontier - 1` so `RData.Bounded w` is preserved). Derived `Basis.exact` subroutines `growDirtyCode` (`growDirtyCode_exec`, `4*k+5` instructions), `growZeroCode` (`growZeroCode_exec`, `5*k+6` instructions, zeroing all newly grown words), and `shrinkCode` (`shrinkCode_exec`, `4*k+5` instructions) provide `Θ(k + 1)`-step bulk resizing.
+[`Resizable.Basic`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/Resizable/Basic.lean) models a word-granular **Resizable Word RAM** (`Cslib.WordRAM.Resizable`), corresponding to the word-addressed prefix model (termed the "virtual memory" model in Li, Liang, Yu, and Zhou, FOCS 2023 and SODA 2024, and Kuszmaul, Liang, and Zhou, SODA 2026) with 0-indexed addresses `[0, frontier)`. A data configuration `RData r` pairs `r` registers and memory `ℕ → ℕ` with the hardware word frontier `frontier : ℕ`. Ordinary `load` and `store` instructions fault whenever the target address satisfies `a ≥ frontier`. The instruction set (`RInstr`, structured `RCode`) adds single-word `.grow dst` (costing 1 step, requiring `Fits w (frontier + 1)`, storing the old `frontier` in `dst`, advancing `frontier` to `frontier + 1`, and permitting any `DemonicGrow w frontier 1` post-memory with an arbitrary `w`-bit word at `frontier`) and single-word `.shrink` (costing 1 step, requiring `1 ≤ frontier`, reducing `frontier` to `frontier - 1`, and zeroing `frontier - 1` so `RData.Bounded w` is preserved). Derived `Basis.exact` subroutines `growDirtyCode` (`growDirtyCode_exec`, `4*k+5` instructions), `growZeroCode` (`growZeroCode_exec`, `5*k+6` instructions, zeroing all newly grown words), and `shrinkCode` (`shrinkCode_exec`, `4*k+5` instructions) provide `Θ(k + 1)`-step bulk resizing.
 
-To reuse ordinary `Memory.Prog` code on the Resizable Word RAM without duplicating `CslibFrontier/Tactic/Realize.lean`, [`BoundedExec`](../../CslibFrontier/Computability/WordRAM/BoundedExec.lean) defines `ExecBounded w L`, tracking `x.regs a < L` on every `.load` and `.store`, and `Realization.RealizesBounded` strengthens `Realizes` with `ExecBounded w (y.regs frontier)`. Both `Realizes.Spec`/`Realizes` and `Realizes.SpecBounded`/`RealizesBounded` instantiate the judgment-parametric contract `Realizes.SpecWith`/`Realizes.With` ([Basic](../../CslibFrontier/Computability/WordRAM/Realization/Basic.lean)), sharing transport (`SpecWith.weaken`, `With.weaken`), consequence/absorption, reindexing, branching, bind, and bounded-while combinators. Importing [`BoundedTactic`](../../CslibFrontier/Computability/WordRAM/Realization/BoundedTactic.lean) (publicly re-exported by `CslibFrontier.Computability.WordRAM.Resizable.Basic`) registers an `elab_rules` handler so `by realize` proves `RealizesBounded` goals directly while leaving `Realizes` goals unchanged. Any non-allocating `Memory.Prog` client (`clientState.frontier ≤ x.frontier`) then lifts directly onto `RCode.ofCode` via `RDemonicExec.of_realizesBounded` (or `RDemonicExec.of_execBounded`).
+To reuse ordinary `Memory.Prog` code on the Resizable Word RAM without duplicating `CslibFrontier/Tactic/Realize.lean`, [`BoundedExec`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/BoundedExec.lean) defines `ExecBounded w L`, tracking `x.regs a < L` on every `.load` and `.store`, and `Realization.RealizesBounded` strengthens `Realizes` with `ExecBounded w (y.regs frontier)`. Both `Realizes.Spec`/`Realizes` and `Realizes.SpecBounded`/`RealizesBounded` instantiate the judgment-parametric contract `Realizes.SpecWith`/`Realizes.With` ([Basic](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/Realization/Basic.lean)), sharing transport (`SpecWith.weaken`, `With.weaken`), consequence/absorption, reindexing, branching, bind, and bounded-while combinators. Importing [`BoundedTactic`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/Realization/BoundedTactic.lean) (publicly re-exported by `CslibFrontier.Computability.WordRAM.Resizable.Basic`) registers an `elab_rules` handler so `by realize` proves `RealizesBounded` goals directly while leaving `Realizes` goals unchanged. Any non-allocating `Memory.Prog` client (`clientState.frontier ≤ x.frontier`) then lifts directly onto `RCode.ofCode` via `RDemonicExec.of_realizesBounded` (or `RDemonicExec.of_execBounded`).
 
-For randomized resizable algorithms, [`Resizable.Randomized`](../../CslibFrontier/Computability/WordRAM/Resizable/Randomized.lean) (re-exporting [`Resizable.Clocked`](../../CslibFrontier/Computability/WordRAM/Resizable/Clocked.lean) and [`Probability.PMF.LoopExit`](../../CslibFrontier/Probability/PMF/LoopExit.lean)) runs flat programs `RProgram B r` against a time- and state-adaptive adversary `RAdv r := ℕ → RState r → ℕ → ℕ`. `ExecRCodeDist w c x μ T L_peak` composes deterministic `RDemonicExec` blocks (`of_demonicExec`) with `.rand`, `.seq`, `.branch`, `.loop_bounded`, and `.loop_geometric`, transports along `Basis.Simulates` (`mapSimulates`), and compiles via `toExecRProgramDist` to `ExecRProgramDist w (c.program out) out x μ (T + 1) L_peak`. `ExecRProgramDist` bundles `RDemonicFaultFree`, every-step `PeakFrontierLe w L_peak`, `expectedTimeDemonic ≤ T + 1`, and exact halting-state probabilities (`iSup_evalRandDemonic_halted_eq`, `almostSurelyHaltsDemonic`), while `not_execRProgramDist_halt` rejects trivial `[.halt out]` stubs whenever the target law changes registers, memory, or `frontier`. Open the complete checked [WordRAMResizable clients](../../CslibFrontierTests/WordRAMResizable.lean) and validate them with `scripts/build.sh --wfail --iofail CslibFrontierTests.WordRAMResizable`. Reusable subroutine implementations over this machine (`SubroutineCode`, `Resizable.StateTransitionImpl`, `Resizable.Randomized.StateTransitionImpl`, and `Resizable.Randomized.ObliviousSequenceImpl`, with trajectory-relative peak-fit predicates `PeakFitsOpSeq`, `PeakFitsHistory`, and `ObliviousPeakFits`, plus a checked resizable `b`-bit packed array in [`CslibFrontierTests/WordRAMResizableDataStructure.lean`](../../CslibFrontierTests/WordRAMResizableDataStructure.lean)) are documented in [state transitions and memory](memory-specifications.md#resizable-word-ram-state-transition-and-oblivious-sequence-implementations).
+For randomized resizable algorithms, [`Resizable.Randomized`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/Resizable/Randomized.lean) (re-exporting [`Resizable.Clocked`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/WordRAM/Resizable/Clocked.lean) and [`Probability.PMF.LoopExit`](https://github.com/cslib-community/cslib-frontier/blob/e5c2a10fc1444b1e0d6d04e232f612daf816df52/CslibFrontier/Probability/PMF/LoopExit.lean)) runs flat programs `RProgram B r` against a time- and state-adaptive adversary `RAdv r := ℕ → RState r → ℕ → ℕ`. `ExecRCodeDist w c x μ T L_peak` composes deterministic `RDemonicExec` blocks (`of_demonicExec`) with `.rand`, `.seq`, `.branch`, `.loop_bounded`, and `.loop_geometric`, transports along `Basis.Simulates` (`mapSimulates`), and compiles via `toExecRProgramDist` to `ExecRProgramDist w (c.program out) out x μ (T + 1) L_peak`. `ExecRProgramDist` bundles `RDemonicFaultFree`, every-step `PeakFrontierLe w L_peak`, `expectedTimeDemonic ≤ T + 1`, and exact halting-state probabilities (`iSup_evalRandDemonic_halted_eq`, `almostSurelyHaltsDemonic`), while `not_execRProgramDist_halt` rejects trivial `[.halt out]` stubs whenever the target law changes registers, memory, or `frontier`. Open the complete checked [WordRAMResizable clients](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMResizable.lean) and validate them with `scripts/build.sh --wfail --iofail CslibFrontierTests.WordRAMResizable`. Reusable subroutine implementations over this machine (`SubroutineCode`, `Resizable.StateTransitionImpl`, `Resizable.Randomized.StateTransitionImpl`, and `Resizable.Randomized.ObliviousSequenceImpl`, with trajectory-relative peak-fit predicates `PeakFitsOpSeq`, `PeakFitsHistory`, and `ObliviousPeakFits`, plus a checked resizable `b`-bit packed array in [`CslibFrontierTests/WordRAMResizableDataStructure.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/WordRAMResizableDataStructure.lean)) are documented in [state transitions and memory](memory-specifications.md#resizable-word-ram-state-transition-and-oblivious-sequence-implementations).
 
 ## Known Limitations
 

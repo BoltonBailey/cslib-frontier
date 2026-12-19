@@ -1,5 +1,9 @@
 # Average-case heuristics and the Liu–Pass bridge
 
+> **Archived reference.** The reference series was frozen in November 2026.
+> Source links point to specific revisions. Check the
+> [current API](https://www.cslib.io/cslib-frontier/search.html) before reusing an example.
+
 This family specifies how often an efficient algorithm can compute or approximate a numerical function on uniformly random bit strings. It uses the [native strict-PPT model](programs-and-realization.md), and connects the [clocked Kolmogorov model](../machines-and-classes/computability-and-description.md) to [uniform one-way functions](security-games-and-primitives.md). These are hardness predicates on functions, not a new machine instruction set [cslib-frontier][complexitylib].
 
 Levin's distributional framework, which pairs languages with arbitrary ensembles and defines `AvgP`, `HeurP` and dominating reductions, is described in [Distributional problems, AvgP, HeurP and Levin reductions](distributional-complexity.md). Its bridge theorem shows that a Boolean target whose uniform distributional problem lies in `HeurP` is not mildly hard on average.
@@ -9,9 +13,9 @@ Levin's distributional framework, which pairs languages with arbitrary ensembles
 The [Arora–Barak chapters 16–17 audit](../../results/arora-barak-2007.md#chapter-16-derandomization-and-extractors)
 compares the draft's circuit hardness with the NW, XOR, hard-core and coding APIs. These
 nonuniform De Morgan circuit predicates differ from the uniform heuristic predicates below.
-The native [BPP derandomization theorem](../../CslibFrontier/Computability/Complexity/Classes/BPP/Derandomization.lean)
+The native [BPP derandomization theorem](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Complexity/Classes/BPP/Derandomization.lean)
 proves `P = BPP` from eventual exponential average-case hardness in `E`; the
-[worst-case theorem](../../CslibFrontier/Computability/Complexity/Classes/BPP/WorstCaseHardness.lean)
+[worst-case theorem](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Complexity/Classes/BPP/WorstCaseHardness.lean)
 uses eventual exponential worst-case hardness. Neither establishes every general-$S$ tradeoff
 in the draft. Likewise, finite read-once branching-program security for Nisan's generator does
 not itself certify a native space-bounded simulation. Consult the audit for precise declarations,
@@ -43,7 +47,7 @@ The actual variants are:
 
 Every row chooses the positive gap polynomial before its heuristic. In the infinitely-often rows the qualifying lengths can depend on that heuristic. There is no claim here that deterministic infinitely-often hardness is equivalent to eventual PPT hardness. The source proves specialization in the expected direction: PPT hardness implies deterministic hardness, and deterministic eventual hardness implies its infinitely-often companion. An ENat target can take `∞`, which no finite output can equal; finiteness therefore matters when connecting those predicates to natural-valued Kolmogorov complexity.
 
-Each row is one of three cores at a fixed correctness test `correct n x v`: [MildlyHardOnAverageWith](../../CslibFrontier/Computability/Complexity/AverageCase.lean) for the PPT rows, `MildlyHardOnAverageDetWith` for the eventual deterministic rows and `MildlyHardOnAverageIOWith` for the infinitely-often rows. The named definitions unfold to their core, so a new correctness event needs no new definition. Each core's `.mono` lemma transfers hardness from a weaker test to a stronger one, and `MildlyHardOnAverageWith.mildlyHardOnAverageDetWith` and `MildlyHardOnAverageDetWith.mildlyHardOnAverageIOWith` give the specializations above for every test.
+Each row is one of three cores at a fixed correctness test `correct n x v`: [MildlyHardOnAverageWith](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Complexity/AverageCase.lean) for the PPT rows, `MildlyHardOnAverageDetWith` for the eventual deterministic rows and `MildlyHardOnAverageIOWith` for the infinitely-often rows. The named definitions unfold to their core, so a new correctness event needs no new definition. Each core's `.mono` lemma transfers hardness from a weaker test to a stronger one, and `MildlyHardOnAverageWith.mildlyHardOnAverageDetWith` and `MildlyHardOnAverageDetWith.mildlyHardOnAverageIOWith` give the specializations above for every test.
 
 ## Approximation and finiteness bridges
 

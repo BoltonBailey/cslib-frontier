@@ -1,6 +1,8 @@
 # Reference index
 
-> **Frozen in November 2026.** The reference chapters are not kept current. The Lean source, its docstrings and the API documentation are authoritative.
+> **Archived reference.** The reference series was frozen in November 2026.
+> Source links point to specific revisions. Check the
+> [current API](https://www.cslib.io/cslib-frontier/search.html) before reusing an example.
 
 [Operator's Manual](README.md) · [Task routes](workflows/index.md) · [Build the documentation](BUILD.md)
 

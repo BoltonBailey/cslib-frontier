@@ -81,8 +81,13 @@ with the untracked book products.
    In a frozen page `check_operator_manual.py` checks the
    page's own markup and its links to other frozen pages, but not its links to Lean source or
    to maintained pages, and `--fix-anchors` leaves frozen pages alone. Links from maintained
-   pages into frozen ones are checked.
-   Both are required in CI and run before Lean work in full and quick `scripts/check.sh` modes.
+   pages into frozen ones are checked. The checker counts local link occurrences. Of
+   `local_links_encountered`, only `local_links_checked` are subject to target and applicable
+   fragment checks. The rest are `local_links_exempt`. Of all missing local paths
+   (`local_links_missing`), `local_links_missing_exempt` counts those tolerated by the freeze.
+   An anchor error on an existing page is separate from a missing path. Repository containment
+   is mandatory even for exempt links.
+   The checker and its tests run in CI and before Lean work in full and quick `scripts/check.sh` modes.
    They need only Python, without publishing tools or regenerated research data. Inserting unrelated
    lines above an excerpt is allowed. Changing, removing or duplicating its text needs attention.
    A relative source link such as `File.lean#L120` or `File.lean#L120-L180` must also start where
@@ -115,6 +120,18 @@ agent to fill it in.
 
 The model reference began as a source survey at `13e6a319` and is now frozen with its pinned
 evidence. Source identity is evidence, not agreement with a textbook definition.
+
+The archive notice and source URLs are a one-time navigation repair. Keep the historical
+discussion and its links together. Each archived Lean link names a commit, primarily the
+[reference freeze](https://github.com/cslib-community/cslib-frontier/pull/5690). Later additions
+link to revisions where the cited file exists. For current definitions, use the
+[API reference](https://www.cslib.io/cslib-frontier/search.html). For example, the archived
+2-SAT solver uses a retired cost model. The current [solver](../CslibFrontier/Algorithms/Lean/TwoSAT.lean)
+and [Word-RAM bound](../CslibFrontier/Algorithms/WordRAM/TwoSAT.lean) are separate modules.
+
+The live checker does not fetch external links. In a checkout with history, check a historical
+URL by copying its full revision and path into `git show REVISION:PATH`. For a line link,
+compare the numbered output (`git show REVISION:PATH | cat -n`) with the cited declaration.
 
 The [history](history/index.md) measurements and quantitative census are historical. New
 measurements belong to a separately dated observation with defined coverage, units and denominators. Keep

@@ -1,5 +1,9 @@
 # Representative algorithm endpoints and their models
 
+> **Archived reference.** The reference series was frozen in November 2026.
+> Source links point to specific revisions. Check the
+> [current API](https://www.cslib.io/cslib-frontier/search.html) before reusing an example.
+
 These results are clients of the RAM and specification models, not additional execution models. Several sections describe a result through its curated formal abstract, which restated the actual model, encoding, quantifiers and bounds with a checked bridge to the library. The abstracts were retired on 2026-11-08: their links are pinned to revisions that contain them, and the current statement is the library theorem that the bridge applied. This survey inspected the abstracts' source statements; it did not rerun their audits or render their PDFs [cslib-frontier][complexitylib].
 
 The endpoints are grouped into topic pages, listed in the [reading map](index.md#reading-map). Put a new endpoint section on the matching topic page, in topic order.

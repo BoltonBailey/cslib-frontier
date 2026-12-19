@@ -1,5 +1,9 @@
 # Strategic games, congestion and the price of anarchy
 
+> **Archived reference.** The reference series was frozen in November 2026.
+> Source links point to specific revisions. Check the
+> [current API](https://www.cslib.io/cslib-frontier/search.html) before reusing an example.
+
 [Chapter index](index.md) · [Online and streaming models](online-and-streaming.md)
 
 This page covers finite strategic games in cost-minimization form, potential games, mixed Nash
@@ -11,7 +15,7 @@ uses the native polynomial-time interface [cslib-frontier][complexitylib].
 
 ## The strategic-game layer
 
-[CslibFrontier/GameTheory/Strategic/Basic.lean](../../CslibFrontier/GameTheory/Strategic/Basic.lean)
+[CslibFrontier/GameTheory/Strategic/Basic.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Strategic/Basic.lean)
 defines `CostGame ι S`. Player `i` chooses from `S i`, and `cost i s : ℝ` is that player's cost at
 the profile `s : ∀ i, S i`. Players minimize cost. To use a payoff-maximization game, negate the
 utilities. A unilateral deviation is `Function.update s i a`, which needs `[DecidableEq ι]`. The
@@ -24,7 +28,7 @@ module provides:
 `isPureNash_iff_forall_not_improves` relates the first two. The layer is intended as the base
 for the planned mechanism-design work.
 
-[Potential.lean](../../CslibFrontier/GameTheory/Strategic/Potential.lean) defines exact, ordinal and
+[Potential.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Strategic/Potential.lean) defines exact, ordinal and
 generalized ordinal potentials. These are the notions of Monderer and Shapley
 [mondererShapley96][mondererShapley96], with costs in place of payoffs, so every inequality is
 reversed. The finite improvement property `HasFIP` says there is no infinite improvement path, and
@@ -45,12 +49,12 @@ The finiteness hypotheses are stated as `Finite (∀ i, S i)` or `Finite ι`.
 
 ## Smoothness and coarse correlated equilibria
 
-[Smooth.lean](../../CslibFrontier/GameTheory/Strategic/Smooth.lean) defines Roughgarden's
+[Smooth.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Strategic/Smooth.lean) defines Roughgarden's
 `(λ, μ)`-smoothness `IsSmooth lam μ` [roughgarden15][roughgarden15]. The parameter is spelled
 `lam` because `λ` is a Lean keyword. Coarse correlated equilibria are finitely supported
 distributions `σ : Convexity.StdSimplex ℝ (∀ i, S i)`, and expectations are
 `σ.weights.sum (fun s w => w * …)`. This is the same representation as the
-[minimax module](../../CslibFrontier/Probability/Minimax.lean).
+[minimax module](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Probability/Minimax.lean).
 
 Assume `μ < 1`. `IsSmooth.socialCost_le_of_isPureNash` bounds the social cost of a pure Nash
 equilibrium by `λ / (1 - μ)` times that of any profile. `IsSmooth.expected_socialCost_le` gives
@@ -61,7 +65,7 @@ the slack is each player's average regret.
 
 ## Mixed strategies and no-regret dynamics
 
-[Mixed.lean](../../CslibFrontier/GameTheory/Strategic/Mixed.lean) represents mixed strategies as
+[Mixed.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Strategic/Mixed.lean) represents mixed strategies as
 vectors `p : ∀ i, S i → ℝ`. The product distribution `productDist` has weight
 `productWeight p s = ∏ i, p i (s i)` on the profile `s`. The expected cost vector
 `deviationCost G p i a` is player `i`'s expected cost for playing `a` while the others follow `p`
@@ -69,7 +73,7 @@ vectors `p : ∀ i, S i → ℝ`. The product distribution `productDist` has wei
 vector against `p i` gives player `i`'s expected cost under `productDist`. So a learner facing
 these vectors has the regret of the player in the game.
 
-[NoRegret.lean](../../CslibFrontier/GameTheory/Strategic/NoRegret.lean) handles arbitrary sequences
+[NoRegret.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Strategic/NoRegret.lean) handles arbitrary sequences
 `σ : ℕ → StdSimplex ℝ (∀ i, S i)` of outcome distributions; regret is stated as a hypothesis on
 expected costs. `timeAverage σ T hT` is `(1/T) ∑ t < T, σ t`. The main results:
 
@@ -80,7 +84,7 @@ expected costs. `timeAverage σ T hT` is `(1/T) ∑ t < T, σ t`. The main resul
   `(T λ socialCost s' + ∑ i, R i) / (1 - μ)`.
 - `IsSmooth.timeAverage_expected_socialCost_le`: the same bound for the time average.
 
-[Hedge.lean](../../CslibFrontier/GameTheory/Strategic/Hedge.lean) defines the dynamics in which every
+[Hedge.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Strategic/Hedge.lean) defines the dynamics in which every
 player runs a multiplicative update on its expected cost vectors (`mwuWeight`, `mwuProb`). The
 players' losses are coupled, but `prob_mwuLoss` identifies each player's mixed strategies with the
 single-learner `Experts.prob` against the loss sequence it faces. So the
@@ -94,15 +98,15 @@ bounded by `M > 0` and `T ≥ ln |S i|`:
   most `(λ socialCost s' + 2 M ∑ i, √(ln |S i| / T)) / (1 - μ)`.
 - `timeAverage_hedgeDist_le_add`: the time average is an approximate coarse correlated equilibrium.
 
-[Congestion/Hedge.lean](../../CslibFrontier/GameTheory/Congestion/Hedge.lean) specializes the bound to
+[Congestion/Hedge.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Congestion/Hedge.lean) specializes the bound to
 affine congestion games: `5/2 socialCost s' + 3 M ∑ i, √(ln |S i| / T)`.
 
 ## Mixed Nash equilibria and Nash's theorem
 
-[Nash.lean](../../CslibFrontier/GameTheory/Strategic/Nash.lean) defines `expectedCost G p i`, player
+[Nash.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Strategic/Nash.lean) defines `expectedCost G p i`, player
 `i`'s expected cost under the product distribution of the mixed strategies `p`, and
 `IsMixedNash p`: every `p i` is a probability vector (`IsMixedStrategy`, from
-[MixedStrategy.lean](../../CslibFrontier/GameTheory/MixedStrategy.lean)), and
+[MixedStrategy.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/MixedStrategy.lean)), and
 `expectedCost G p i ≤ deviationCost G p i a` for every player `i` and pure strategy `a`. This is
 Definition 3.2 of [roughgarden13cs364a][roughgarden13cs364a], Lecture 13. The headline is
 `CostGame.exists_isMixedNash`, **Nash's theorem** [nash51][nash51]: a game with finitely many
@@ -127,7 +131,7 @@ results:
 - `IsMixedNash.isCoarseCorrelatedEquilibrium`: the product distribution of a mixed Nash equilibrium
   is a coarse correlated equilibrium.
 
-[Bimatrix/CostGame.lean](../../CslibFrontier/GameTheory/Bimatrix/CostGame.lean) is the bridge
+[Bimatrix/CostGame.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Bimatrix/CostGame.lean) is the bridge
 from bimatrix games to cost games. `BimatrixGame.toCostGame` is the two-player cost game indexed
 by `Bool` with the negated payoffs; `PureStrategy M N` lifts both strategy sets to a common
 universe, and `profile x y` packs a strategy pair as a mixed profile (`eq_profile` unpacks any
@@ -137,20 +141,20 @@ apply to bimatrix games. `deviationCost_toCostGame_row` and `deviationCost_toCos
 each player's expected cost vector as the negated matrix–vector product of expected payoffs, by
 `sum_productWeight_mul_apply` in `Mixed.lean`: under the product weights, a function of one
 player's strategy has its expectation under that player's mixed strategy.
-[Bimatrix/Existence.lean](../../CslibFrontier/GameTheory/Bimatrix/Existence.lean) derives
+[Bimatrix/Existence.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Bimatrix/Existence.lean) derives
 `BimatrixGame.exists_isNash` for every bimatrix game with nonempty strategy sets, with no
 nondegeneracy hypothesis, from Nash's theorem through this bridge.
 
 To check a candidate equilibrium, compute `deviationCost` for each pure strategy and compare it
 with `expectedCost`, which `sum_mul_deviationCost_eq_expectedCost` writes as their average.
 `deviationCost_def` and `productWeight_def` unfold the sums. The checked example
-[Strategic.lean](../../CslibFrontierTests/GameTheory/Strategic.lean) does this for uniform mixing
+[Strategic.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/GameTheory/Strategic.lean) does this for uniform mixing
 in matching pennies. The existence proof is nonconstructive: nothing here computes an
 equilibrium or bounds the complexity of finding one.
 
 ## Correlated equilibria
 
-[Correlated.lean](../../CslibFrontier/GameTheory/Strategic/Correlated.lean) defines
+[Correlated.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Strategic/Correlated.lean) defines
 `IsCorrelatedEquilibrium σ` for a finitely supported distribution `σ` on profiles, by switching
 functions as in [roughgarden13cs364a][roughgarden13cs364a], Lecture 18, §1. For every player `i`
 and every `δ : S i → S i`, the expected cost of `i` under `σ` is at most its expected cost after
@@ -171,14 +175,14 @@ The equilibrium concepts are nested as in Figure 2 of Lecture 13, and each inclu
 
 `exists_isCorrelatedEquilibrium` follows from Nash's theorem; it takes `[Finite ι]`,
 `[∀ i, Finite (S i)]` and `[∀ i, Nonempty (S i)]`. The checked examples in the test file
-[GameTheory/Correlated.lean](../../CslibFrontierTests/GameTheory/Correlated.lean) show that the
+[GameTheory/Correlated.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/GameTheory/Correlated.lean) show that the
 inclusions are strict. The traffic light of Lecture 13, §3.4, mixes the pure equilibria (stop, go) and (go, stop)
 evenly: it is a correlated equilibrium but not the product distribution of any mixed strategies.
 In Rock–Paper–Scissors, the uniform distribution on the six outcomes without a tie is a coarse
 correlated equilibrium but not a correlated equilibrium. Since `a + 1` beats `a` there, a player
 recommended `a` gains by switching to `a + 2`.
 
-[SwapRegretDynamics.lean](../../CslibFrontier/GameTheory/Strategic/SwapRegretDynamics.lean) defines
+[SwapRegretDynamics.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Strategic/SwapRegretDynamics.lean) defines
 `IsApproxCorrelatedEquilibrium ε σ`, where the expected cost bound for player `i` is relaxed by
 `ε i`. If after `T > 0` rounds every player `i` has total expected swap regret at most `R i`, then
 the time average of the product distributions is an `(R i / T)`-approximate correlated equilibrium
@@ -198,7 +202,7 @@ does not establish anytime convergence independent of `T`, sampled play, last-it
 or a running-time theorem.
 
 The checked theorem `CslibFrontierTests.GameTheory.SwapRegretDynamics.blumMansour_pennies` in
-[GameTheory/SwapRegretDynamics.lean](../../CslibFrontierTests/GameTheory/SwapRegretDynamics.lean)
+[GameTheory/SwapRegretDynamics.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/GameTheory/SwapRegretDynamics.lean)
 instantiates this unconditionally on matching pennies for every `T ≥ 2`:
 
 ```bash
@@ -207,7 +211,7 @@ lake build CslibFrontierTests.GameTheory.SwapRegretDynamics
 
 ## Atomic congestion games
 
-[Congestion/Basic.lean](../../CslibFrontier/GameTheory/Congestion/Basic.lean) defines
+[Congestion/Basic.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Congestion/Basic.lean) defines
 `CongestionGame ι S E`. Strategy `a` of player `i` uses the finite resource set `resources i a`,
 and `latency e k : ℝ` is the per-user cost of resource `e` at load `k`. Latencies are arbitrary
 functions: neither monotonicity nor nonnegativity is assumed. `toCostGame` gives the strategic
@@ -219,7 +223,7 @@ game, and `load s e` counts the users of `e`. The main results:
 - `socialCost_toCostGame`: the social cost equals `∑ e, load * latency`.
 - `load_update_le`: a deviation raises a load by at most one.
 
-[Congestion/Affine.lean](../../CslibFrontier/GameTheory/Congestion/Affine.lean) treats affine
+[Congestion/Affine.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Congestion/Affine.lean) treats affine
 latencies, `HasAffineLatencies`: `latency e k = a e * k + b e` with `a e, b e ≥ 0`.
 `isSmooth_of_hasAffineLatencies` proves `(5/3, 1/3)`-smoothness. The proof rests on the
 Christodoulou–Koutsoupias inequality `mul_add_one_le_five_thirds_sq_add_one_third_sq`. Two price
@@ -238,7 +242,7 @@ The price of stability compares the *best* pure Nash equilibrium with the optimu
 ratio. A price-of-stability bound `ρ` is the statement that some pure Nash equilibrium `s`
 satisfies `socialCost s ≤ ρ * socialCost s'` for every profile `s'`.
 
-[Strategic/Stability.lean](../../CslibFrontier/GameTheory/Strategic/Stability.lean) proves the potential
+[Strategic/Stability.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Strategic/Stability.lean) proves the potential
 function method (Theorem 19.13 of [tardosWexler07][tardosWexler07]). Suppose a generalized ordinal
 potential `Φ` satisfies `socialCost s ≤ A * Φ s` and `Φ s ≤ B * socialCost s` for every profile,
 with `0 ≤ A`, and there are finitely many profiles. The source assumes an exact potential with
@@ -252,13 +256,13 @@ with `0 ≤ A`, and there are finitely many profiles. The source assumes an exac
 
 The method has two applications to atomic congestion games:
 
-- **Affine latencies.** [Congestion/Stability.lean](../../CslibFrontier/GameTheory/Congestion/Stability.lean)
+- **Affine latencies.** [Congestion/Stability.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Congestion/Stability.lean)
   proves `rosenthalPotential_le_socialCost` for nondecreasing latencies and
   `socialCost_le_two_mul_rosenthalPotential` for nonnegative affine latencies. These are the bounds
   of Exercise 55 of [roughgarden13cs364a][roughgarden13cs364a], Exercise Set #7. The method then
   gives a price of stability at most `2` (`exists_isPureNash_socialCost_le_two_mul`). This bound is
   not tight.
-- **Fair cost sharing.** [Congestion/CostSharing.lean](../../CslibFrontier/GameTheory/Congestion/CostSharing.lean)
+- **Fair cost sharing.** [Congestion/CostSharing.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Congestion/CostSharing.lean)
   defines `fairCostSharing resources c`, the congestion game with latency `c e / k`. It is the
   network cost-sharing game of Lecture #15, with paths abstracted to resource sets. Its social cost
   is the total cost of the resources in use (`socialCost_fairCostSharing`). Rosenthal's potential
@@ -277,7 +281,7 @@ omitted.
 
 ## Strong Nash equilibria
 
-[Strategic/StrongNash.lean](../../CslibFrontier/GameTheory/Strategic/StrongNash.lean) defines
+[Strategic/StrongNash.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Strategic/StrongNash.lean) defines
 coalitional deviations in two strengths, because the literature uses "strong equilibrium" for both.
 
 - `IsBeneficialDeviation G s A t` follows Lecture #15, Definition 3.1 of
@@ -295,7 +299,7 @@ Pareto optimal, or Pareto efficient (`IsStrongNash.not_pareto`). `isStrongEquili
 form used in proofs: against any joint deviation of a nonempty coalition, some member does not
 gain.
 
-[Congestion/StrongNash.lean](../../CslibFrontier/GameTheory/Congestion/StrongNash.lean) proves the
+[Congestion/StrongNash.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Congestion/StrongNash.lean) proves the
 theorem that Lecture #15, Theorem 3.2 attributes to
 [epsteinFeldmanMansour09][epsteinFeldmanMansour09]: **every strong Nash equilibrium of a `k`-player
 fair cost-sharing game costs at most `H k` times the optimum**
@@ -331,7 +335,7 @@ and sink, the strong Nash equilibria are exactly the minimum-cost profiles
 
 ## Pure Nash equilibria of congestion games are in PLS
 
-[Congestion/PLS.lean](../../CslibFrontier/GameTheory/Congestion/PLS.lean) formalizes the
+[Congestion/PLS.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Congestion/PLS.lean) formalizes the
 PLS-membership claim of [roughgarden13cs364a][roughgarden13cs364a], Lecture #19, §3, for
 congestion games with explicitly listed strategy sets. A `CongestionCode` lists each player's
 strategies as lists of resource indices, and each resource's cost table `[c_e(1), c_e(2), …]`.
@@ -355,7 +359,7 @@ PLS-hardness [fabrikantPapadimitriouTalwar04][fabrikantPapadimitriouTalwar04] is
 
 ## Nonatomic selfish routing
 
-[Congestion/Nonatomic.lean](../../CslibFrontier/GameTheory/Congestion/Nonatomic.lean) models
+[Congestion/Nonatomic.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Congestion/Nonatomic.lean) models
 Roughgarden–Tardos selfish routing [roughgardenTardos02][roughgardenTardos02]. Network paths are
 abstracted to finite resource sets: a path `p` of commodity `commodity p` uses `resources p`.
 Flows are functions `f : P → ℝ`, and the definitions are:
@@ -372,7 +376,7 @@ The module proves the variational inequality `IsWardrop.cost_le_sum_mul_pathLate
 
 ### The Pigou bound
 
-[Congestion/PigouBound.lean](../../CslibFrontier/GameTheory/Congestion/PigouBound.lean) proves
+[Congestion/PigouBound.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Congestion/PigouBound.lean) proves
 Roughgarden's theorem that the price of anarchy depends only on the class of latency functions,
 not on the network [roughgarden03][roughgarden03]. It follows the presentation of
 [roughgarden13cs364a][roughgarden13cs364a], Lecture #11. A *Pigou-like network*,
@@ -414,11 +418,11 @@ vanishes on `(0, ∞)` (see `one_le_pigouBound`).
 
 ## Bimatrix games and the Lemke–Howson parity argument
 
-[Bimatrix/Basic.lean](../../CslibFrontier/GameTheory/Bimatrix/Basic.lean) defines
+[Bimatrix/Basic.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Bimatrix/Basic.lean) defines
 `BimatrixGame M N`, a two-player game with payoff matrices `A B : Matrix M N ℝ`. Unlike
 `CostGame`, players maximize payoffs, following von Stengel [vonstengel07][vonstengel07]. Mixed
 strategies are plain vectors with `IsMixedStrategy x` (nonnegative, summing to `1`), defined in
-[MixedStrategy.lean](../../CslibFrontier/GameTheory/MixedStrategy.lean);
+[MixedStrategy.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/MixedStrategy.lean);
 `isMixedStrategy_iff_mem_range_weights` identifies them with the weights of `Convexity.StdSimplex`. The module defines best responses, `IsNash` and `IsNondegenerate`, the
 source's Definition 3.2: no mixed strategy with support of size `k` has more than `k` pure best
 responses. It proves the best response condition (`isBestResponse₁_iff`, Proposition 3.1) and the
@@ -428,7 +432,7 @@ nondegeneracy.
 
 The combinatorial core lives in two layers:
 
-- [Foundations/LinearAlgebra/Matrix/Vertex.lean](../../CslibFrontier/Foundations/LinearAlgebra/Matrix/Vertex.lean)
+- [Foundations/LinearAlgebra/Matrix/Vertex.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/LinearAlgebra/Matrix/Vertex.lean)
   is game-free polyhedral API for a system `A *ᵥ x ≤ b` over a linearly ordered field. It has tight
   rows (`tightRows`), vertices as basic feasible solutions (`IsVertex`), nondegenerate systems
   (at most `card ι` tight rows at a feasible point) and adjacency. For a nondegenerate system with
@@ -437,7 +441,7 @@ The combinatorial core lives in two layers:
   vertex keeping the remaining rows tight (`IsVertex.exists_pivot`, `IsVertex.eq_of_erase_subset`,
   packaged as `pivotVertex`). The adjacent vertices are exactly these pivots
   (`vertexAdj_iff_exists_pivotVertex`).
-- [Bimatrix/LemkeHowson.lean](../../CslibFrontier/GameTheory/Bimatrix/LemkeHowson.lean) takes two such
+- [Bimatrix/LemkeHowson.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Bimatrix/LemkeHowson.lean) takes two such
   systems whose rows share a label set `κ` with `card κ = card ι₁ + card ι₂`. For a missing label
   `k`, `LemkeHowson.graph` is a `SimpleGraph` on the `k`-almost completely labelled vertex pairs
   (`LemkeHowson.Node`). Completely labelled nodes have degree `1` and all others degree `2`
@@ -445,7 +449,7 @@ The combinatorial core lives in two layers:
   handshake lemma, the number of completely labelled vertex pairs is even
   (`even_ncard_completelyLabeled`).
 
-[Bimatrix/BestResponsePolytope.lean](../../CslibFrontier/GameTheory/Bimatrix/BestResponsePolytope.lean)
+[Bimatrix/BestResponsePolytope.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Bimatrix/BestResponsePolytope.lean)
 instantiates this with the best response polytopes `P = {x ≥ 0, Bᵀ x ≤ 1}` and
 `Q = {A y ≤ 1, y ≥ 0}` of the source's (3.6), with labels `M ⊕ N` (`matP`, `rhsP`, `matQ`,
 `rhsQ`). Nondegeneracy of the game makes both systems nondegenerate
@@ -466,24 +470,24 @@ For computational complexity (`PPAD` membership of two-player rational Nash equi
 [papadimitriou94ppad][papadimitriou94ppad]), four additional layers sit above the undirected
 parity argument:
 
-- [Foundations/Data/Int/Radix.lean](../../CslibFrontier/Foundations/Data/Int/Radix.lean) and
-  [Foundations/LinearAlgebra/Matrix/IntegerKernel.lean](../../CslibFrontier/Foundations/LinearAlgebra/Matrix/IntegerKernel.lean)
+- [Foundations/Data/Int/Radix.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/Data/Int/Radix.lean) and
+  [Foundations/LinearAlgebra/Matrix/IntegerKernel.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/LinearAlgebra/Matrix/IntegerKernel.lean)
   prove uniqueness of bounded signed radix expansions
   (`Cslib.ForMathlib.Int.eq_zero_of_sum_mul_pow_eq_zero`) and
   existence of `kernelVecBound`-bounded nonzero integer kernel vectors for wide integer matrices
   (`Matrix.exists_int_mulVec_eq_zero_of_card_lt`).
-- [Foundations/LinearAlgebra/Matrix/VertexOrientation.lean](../../CslibFrontier/Foundations/LinearAlgebra/Matrix/VertexOrientation.lean)
-  and [Bimatrix/ShapleyOrientation.lean](../../CslibFrontier/GameTheory/Bimatrix/ShapleyOrientation.lean)
+- [Foundations/LinearAlgebra/Matrix/VertexOrientation.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/LinearAlgebra/Matrix/VertexOrientation.lean)
+  and [Bimatrix/ShapleyOrientation.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Bimatrix/ShapleyOrientation.lean)
   formalize Shapley's determinant orientation [shapley74][shapley74] of pivoting edges across
   two bounded polyhedral systems (`halfEdgeIndex`, `halfEdgeIndex_pivot_left_eq_neg`,
   `halfEdgeIndex_pivot_right_eq_neg`, `halfEdgeIndex_zero_zero`).
-- [Bimatrix/RationalVertex.lean](../../CslibFrontier/GameTheory/Bimatrix/RationalVertex.lean)
+- [Bimatrix/RationalVertex.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Bimatrix/RationalVertex.lean)
   perturbs positive integer payoff matrices with `K = 2 ^ bitBound m n H` (`intMatP`, `intMatQ`,
   `pertRhsPInt`, `pertRhsQInt`), establishes nondegeneracy over every ordered field, and recovers
   unperturbed exact rational Nash equilibria via signed Cramer determinants (`cramerVec`,
   `basisSignNum`, `IsFeasibleBasis`, `isNash_extractNum`) with bounded numerators
   `m! * H^m` and `n! * H^n` with polynomial bit length.
-- [Bimatrix/PPAD.lean](../../CslibFrontier/GameTheory/Bimatrix/PPAD.lean) defines the
+- [Bimatrix/PPAD.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Bimatrix/PPAD.lean) defines the
   structures `BimatrixCode` (fields `matA`, `matB`, encoded via `enc_structure encBimatrix` using
   `Turing.MultiTapeTM.encRat`) and `StrategyPair` (fields `x`, `y`, encoded via
   `enc_structure encWitness`),
@@ -506,15 +510,15 @@ bound or `PPAD`-completeness of two-player Nash are not formalized.
 A small instance is a structure literal. Pure Nash conditions over finite strategy sets can often
 be closed by reducing loads to natural numbers and using `decide`. The cost comparisons are real,
 so do the counting in `ℕ` and transfer it with `Nat.cast_le` or `exact_mod_cast`.
-[CslibFrontierTests/GameTheory/Congestion.lean](../../CslibFrontierTests/GameTheory/Congestion.lean)
+[CslibFrontierTests/GameTheory/Congestion.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/GameTheory/Congestion.lean)
 shows the pattern on a two-player, two-link game with price of anarchy `4/3`. It also checks that
 quadratic latencies are not affine, that `5/2` and `4/3` cannot be lowered, and Wardrop and
-non-Wardrop flows. [CslibFrontierTests/GameTheory/PigouBound.lean](../../CslibFrontierTests/GameTheory/PigouBound.lean)
+non-Wardrop flows. [CslibFrontierTests/GameTheory/PigouBound.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/GameTheory/PigouBound.lean)
 checks Pigou's ratio `4/3`, the Pigou bounds `1` and `4/3` for degrees `0` and `1`, and a
 quadratic network whose equilibrium costs `8/5` times a feasible flow, more than the affine bound.
 It also checks that polynomials of unbounded degree have an infinite Pigou bound. It applies the
 tightness theorem and both directions of `pigouBound_le_ofReal_iff`: `4/3` bounds every game with
-affine latencies and no `β < 4/3` does. [CslibFrontierTests/GameTheory/Strategic.lean](../../CslibFrontierTests/GameTheory/Strategic.lean)
+affine latencies and no `β < 4/3` does. [CslibFrontierTests/GameTheory/Strategic.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/GameTheory/Strategic.lean)
 checks the following:
 
 - the Monderer–Shapley Prisoner's Dilemma with its exact potential;
@@ -526,17 +530,17 @@ checks the following:
   mixed equilibria in the Prisoner's Dilemma;
 - Proposition 3.1 on a constant equilibrium sequence.
 
-[CslibFrontierTests/GameTheory/Correlated.lean](../../CslibFrontierTests/GameTheory/Correlated.lean)
+[CslibFrontierTests/GameTheory/Correlated.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/GameTheory/Correlated.lean)
 checks the bridges to correlated equilibria on these games and the strict hierarchy: the traffic
 light is a correlated equilibrium that is not a product distribution, and the no-tie distribution
 of Rock–Paper–Scissors is a coarse correlated equilibrium that is not correlated.
 
 The congestion tests also check that Hedge dynamics start uniform, and they apply the Hedge
 price-of-anarchy bound to the two-link game for every horizon.
-[CslibFrontierTests/GameTheory/SwapRegretDynamics.lean](../../CslibFrontierTests/GameTheory/SwapRegretDynamics.lean)
+[CslibFrontierTests/GameTheory/SwapRegretDynamics.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/GameTheory/SwapRegretDynamics.lean)
 instantiates the unconditional Blum–Mansour bound on matching pennies for every `T ≥ 2` and checks
 the `t = 0` learner identity at `T = 4`.
-[CslibFrontierTests/GameTheory/Stability.lean](../../CslibFrontierTests/GameTheory/Stability.lean) checks
+[CslibFrontierTests/GameTheory/Stability.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/GameTheory/Stability.lean) checks
 the following price-of-stability instances:
 
 - the potential function method on a coordination game whose worst equilibrium costs twice its
@@ -546,7 +550,7 @@ the following price-of-stability instances:
 - the opt-out game with three players. It also checks that `isPureNash_optOut_iff` fails for
   `ε = 0`.
 
-[CslibFrontierTests/GameTheory/StrongNash.lean](../../CslibFrontierTests/GameTheory/StrongNash.lean)
+[CslibFrontierTests/GameTheory/StrongNash.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/GameTheory/StrongNash.lean)
 checks strong Nash equilibria on the same games:
 
 - the bad equilibria of the coordination and VHS-or-Betamax games are not strong, and the good ones
@@ -559,11 +563,11 @@ checks strong Nash equilibria on the same games:
 - a game with an increasing latency whose strong Nash equilibrium costs more than Rosenthal's
   potential, so the nonincreasing-latency hypothesis cannot be dropped.
 
-[CslibFrontierTests/GameTheory/CongestionPLS.lean](../../CslibFrontierTests/GameTheory/CongestionPLS.lean)
+[CslibFrontierTests/GameTheory/CongestionPLS.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/GameTheory/CongestionPLS.lean)
 decides `PureNash` on a two-player code, at one equilibrium and two non-equilibria. It also checks
 the `step` map, clamping, a player with no listed strategy, and out-of-range resources.
 
-[CslibFrontierTests/GameTheory/Bimatrix.lean](../../CslibFrontierTests/GameTheory/Bimatrix.lean) checks
+[CslibFrontierTests/GameTheory/Bimatrix.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/GameTheory/Bimatrix.lean) checks
 the three equilibria of von Stengel's `3 × 2` example (3.3), and carries one of them through
 `isNash_iff_isMixedNash` to a mixed Nash and correlated equilibrium of `stengel.toCostGame`. It shows that the identity
 coordination game is nondegenerate, so `IsNondegenerate.odd_ncard_isNash` applies. The zero game
@@ -572,7 +576,7 @@ is degenerate, and its infinitely many equilibria show that the hypothesis canno
 artificial pair `(0, 0)` has degree `1` in the Lemke–Howson graph of the shifted coordination
 game.
 
-[CslibFrontierTests/GameTheory/BimatrixPPAD.lean](../../CslibFrontierTests/GameTheory/BimatrixPPAD.lean)
+[CslibFrontierTests/GameTheory/BimatrixPPAD.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/GameTheory/BimatrixPPAD.lean)
 checks `BimatrixCode.WellFormed` and `wellFormedB` on concrete games and malformed inputs
 (`emptyCode`, `nonRectCode`, `mismatchCode`), verifies valid and invalid `IsRationalNash` and
 `BimatrixNash` witnesses on the `2 × 2` coordination game, matching pennies, von Stengel's

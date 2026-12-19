@@ -1,5 +1,9 @@
 # SQL query semantics
 
+> **Archived reference.** The reference series was frozen in November 2026.
+> Source links point to specific revisions. Check the
+> [current API](https://www.cslib.io/cslib-frontier/search.html) before reusing an example.
+
 `CslibFrontier/Languages/SQL/` gives an executable semantics for a fragment of SQL, so that a query
 rewrite can be proved correct and an implementation can be checked against the rows a query
 denotes. The development is tracked in [#5282](https://github.com/cslib-community/cslib-frontier/issues/5282),
@@ -19,7 +23,7 @@ with the semantics.
 
 ## Values, `NULL` and errors
 
-[Value.lean](../../CslibFrontier/Languages/SQL/Value.lean) defines the column types
+[Value.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Languages/SQL/Value.lean) defines the column types
 `SqlType.int`, `SqlType.text` and `SqlType.bool`, and a `Value`, which is a non-null integer
 (unbounded `ℤ`), string or boolean. A cell holds a `Datum`, an abbreviation for `Option Value` in
 which `none` is SQL's `NULL`. `Datum.HasType d τ` says that `d` is `NULL` or a value of type `τ`;
@@ -29,7 +33,7 @@ distinct. Decimals, bounded integers, collations and casts are not in the fragme
 
 ## Three-valued logic
 
-[Truth.lean](../../CslibFrontier/Languages/SQL/Truth.lean) defines `Truth` with
+[Truth.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Languages/SQL/Truth.lean) defines `Truth` with
 `false < unknown < true`. The order is a Mathlib `LinearOrder` and `BoundedOrder`, so `AND` is `⊓`,
 `OR` is `⊔`, and Mathlib's lattice lemmas such as `inf_sup_left` apply unchanged. `Truth.not`
 exchanges `false` and `true` and fixes `unknown` (Kleene's strong logic); it is an order
@@ -40,7 +44,7 @@ therefore not registered as `Compl`, whose Mathlib lemmas assume a Heyting or Bo
 
 ## Operators
 
-[Scalar.lean](../../CslibFrontier/Languages/SQL/Scalar.lean) defines `evalUnOp` (`NOT`, unary
+[Scalar.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Languages/SQL/Scalar.lean) defines `evalUnOp` (`NOT`, unary
 minus, `IS NULL`, `IS NOT NULL`) and `evalBinOp` (integer `+ - * / %`, the comparisons
 `= <> < <= > >=`, `AND`, `OR` and text `||`) on datums. The rules are:
 
@@ -83,7 +87,7 @@ it. Subqueries are a later milestone that will reuse `Datum.inList`.
 
 ## Rows, columns and names
 
-[Row.lean](../../CslibFrontier/Languages/SQL/Row.lean) defines `Row n := Fin n → Datum`. Columns
+[Row.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Languages/SQL/Row.lean) defines `Row n := Fin n → Datum`. Columns
 are positions, so a reference to a missing column cannot be written, and the types an expression
 is checked against form a typing context `Γ : Fin n → SqlType`. `Row.Conforms Γ r` says that
 every cell of `r` is `NULL` or a value of its column's type; it is decidable, and so is equality
@@ -91,7 +95,7 @@ of rows, which `decide` evaluates on concrete rows such as `![some (.int 1), non
 join is `Fin.append` of the input rows, with left columns at `Fin.castAdd` and right columns at
 `Fin.natAdd`, and `Row.conforms_append_iff` splits its conformance.
 
-Names are metadata in [Column.lean](../../CslibFrontier/Languages/SQL/Column.lean): a `Column`
+Names are metadata in [Column.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Languages/SQL/Column.lean): a `Column`
 has an optional qualifier, a name and a declared type. `resolveColumn cols q name` resolves the
 reference `[q.]name` against `cols : Fin n → Column` to the only matching position, or fails with
 `unknownColumn` or `ambiguousColumn`. An unqualified reference matches every column of that name,
@@ -102,7 +106,7 @@ well-scoped.
 
 ## Expressions
 
-[Expr.lean](../../CslibFrontier/Languages/SQL/Expr.lean) defines `Expr n` with literals, typed
+[Expr.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Languages/SQL/Expr.lean) defines `Expr n` with literals, typed
 `NULL` literals (`Expr.null τ`), column references `Expr.col i`, the unary and binary operators,
 `Expr.inList e vs` over a list of datums and `Expr.caseWhen c a b`. `Expr.eval r e` is strict and
 left to right, except that `CASE` evaluates only the branch it takes
@@ -119,7 +123,7 @@ evaluates it as `e` on the row of results `d` once every `σ i` evaluates to `d 
 
 ## Typing and safety
 
-[Typing.lean](../../CslibFrontier/Languages/SQL/Typing.lean) gives the result types of the
+[Typing.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Languages/SQL/Typing.lean) gives the result types of the
 operators (`UnOp.typeOf`, `BinOp.typeOf`) and of expressions (`Expr.typeOf Γ e`): comparisons need
 operands of one type, `IN` needs list elements of the probe's type, and `CASE` needs a boolean
 condition and branches of one type. Type soundness, `Expr.eval_ok_or_divisionByZero`, says that
@@ -136,7 +140,7 @@ data never makes it zero: the check reads only the expression.
 
 ## Expression equivalence
 
-[Equiv.lean](../../CslibFrontier/Languages/SQL/Equiv.lean) defines `Expr.Equiv Γ e₁ e₂`: on every
+[Equiv.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Languages/SQL/Equiv.lean) defines `Expr.Equiv Γ e₁ e₂`: on every
 row conforming to `Γ`, both expressions fail or both succeed with the same datum. Equivalence
 observes `Except.toOption`, not which error occurred, because SQL leaves the order of evaluation
 to the engine and strict evaluation fixes only one order. It is an equivalence relation
@@ -159,7 +163,7 @@ proves `a AND b ≡ b AND a`.
 
 ## Schemas and database instances
 
-[Schema.lean](../../CslibFrontier/Languages/SQL/Schema.lean) defines a database schema
+[Schema.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Languages/SQL/Schema.lean) defines a database schema
 `DbSchema`: a type `Table` of table names and, for each table `t`, its arity `arity t` and its
 column declarations `columns t : Fin (arity t) → Column`. The schema does not depend on data, so an
 empty table has its columns and types. `S.ctx t` is the typing context of table `t`, its list of
@@ -171,7 +175,7 @@ table's declared types; it is decidable when the table type is a `Fintype`, and
 
 ## Queries
 
-[Query.lean](../../CslibFrontier/Languages/SQL/Query.lean) defines `Query S n`, a query over the
+[Query.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Languages/SQL/Query.lean) defines `Query S n`, a query over the
 schema `S` whose result rows have `n` columns:
 
 | Constructor | SQL | Result |
@@ -218,7 +222,7 @@ instance (`Query.IsSafe.exists_eval_eq_ok`).
 
 ## Query equivalence
 
-[QueryEquiv.lean](../../CslibFrontier/Languages/SQL/QueryEquiv.lean) defines
+[QueryEquiv.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Languages/SQL/QueryEquiv.lean) defines
 `Query.Equiv ℓ q₁ q₂`: on every conforming instance, both queries fail, or both succeed with
 results related at the level `ℓ : EquivLevel`:
 
@@ -234,7 +238,7 @@ error occurred. `Query.Equiv.mono` weakens an equivalence from a finer level to 
 equivalence relation (`Query.equivSetoid`, with `calc` support). The levels differ:
 `emp UNION ALL q` and `q UNION ALL emp` are bag- but not ordered-equivalent, and `emp UNION ALL
 emp` and `emp` are set- but not bag-equivalent; the
-[tests](../../CslibFrontierTests/Languages/SQL/Query.lean) check both on a concrete instance.
+[tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Languages/SQL/Query.lean) check both on a concrete instance.
 
 Every constructor is a congruence at every level. In its query arguments this holds without
 conditions (`Query.Equiv.select`, `Query.Equiv.project`, `Query.Equiv.join`,
@@ -251,7 +255,7 @@ on the members of its input, are public for proofs of further laws.
 
 ## Query laws
 
-[QueryLaws.lean](../../CslibFrontier/Languages/SQL/QueryLaws.lean) proves the rewrite laws of the
+[QueryLaws.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Languages/SQL/QueryLaws.lean) proves the rewrite laws of the
 fragment, each at the strongest level that holds. Because evaluation is strict, a law that changes
 the rows on which a predicate or projection is evaluated holds only when that evaluation cannot
 fail. Its side condition is the safety of that expression (`Expr.IsSafePredicate Γ p` or
@@ -278,7 +282,7 @@ same rows on both sides need no condition.
 | `Query.distinct_distinct`, `Query.distinct_unionAll_self` | `DISTINCT` is idempotent and absorbs `q UNION ALL q` | ordered | none |
 | `Query.select_distinct` | `WHERE` commutes with `DISTINCT` | ordered | none |
 
-Each condition is needed, and the [law tests](../../CslibFrontierTests/Languages/SQL/QueryLaws.lean)
+Each condition is needed, and the [law tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Languages/SQL/QueryLaws.lean)
 show an instance for each. With `p` an unsafe predicate such as `dept / 0 = 1`: `WHERE p` over
 `WHERE FALSE` succeeds with no rows, while `WHERE FALSE AND p` and `WHERE FALSE` over `WHERE p`
 fail, which covers `Query.select_select` and both conditions of `Query.select_comm`. Pushing
@@ -298,7 +302,7 @@ with `Expr.Equiv.binary_comm` for `AND`.
 
 ## Simplifier
 
-[Simplify.lean](../../CslibFrontier/Languages/SQL/Simplify.lean) applies the laws automatically.
+[Simplify.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Languages/SQL/Simplify.lean) applies the laws automatically.
 `Expr.simplify Γ e` simplifies an expression over the typing context `Γ` and `Query.simplify q` a
 query. Both are ordinary functions that the kernel evaluates, and each has a certificate:
 `Expr.equiv_simplify Γ e : e.Equiv Γ (e.simplify Γ)` covers every row conforming to `Γ`, so
@@ -308,7 +312,7 @@ failure, so the simplifier never turns a failing expression or query into one th
 the reverse.
 
 Every rewrite is one law. The expression laws are in
-[Equiv.lean](../../CslibFrontier/Languages/SQL/Equiv.lean) (`Expr.Equiv.not_cmp`,
+[Equiv.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Languages/SQL/Equiv.lean) (`Expr.Equiv.not_cmp`,
 `Expr.Equiv.and_true`, `Expr.Equiv.add_zero`, …) and the query laws are those of the previous
 section. A rewrite whose law has a side condition runs only when the decidable check of that
 condition passes; otherwise the node is left as it is:
@@ -359,16 +363,16 @@ the same result, and an expression certificate feeds `Expr.Equiv.evalTruth` or
 `Query.Equiv.select_expr`. A query whose simplification passes `Query.IsSafe` succeeds on every
 conforming instance even when the query itself does not pass it, as with a division in a `CASE`
 branch that a constant condition rules out. The
-[simplifier tests](../../CslibFrontierTests/Languages/SQL/Simplify.lean) check simplified
+[simplifier tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Languages/SQL/Simplify.lean) check simplified
 expressions and queries by `rfl`. A simplified `SELECT` list is built by `FinVec.map`, so the
 simplification of a literal `![…]` list is again a literal list and compares with one by `rfl`.
 
 ## Equijoin row counts
 
-[JoinSize.lean](../../CslibFrontier/Languages/SQL/JoinSize.lean) connects query evaluation to the
+[JoinSize.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Languages/SQL/JoinSize.lean) connects query evaluation to the
 join size of the streaming library,
 `Cslib.Streaming.joinSize u v = ∑ₐ count a u · count a v`
-([Frequency.lean](../../CslibFrontier/Computability/Streaming/Frequency.lean)). The equijoin
+([Frequency.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Computability/Streaming/Frequency.lean)). The equijoin
 `q₁ JOIN q₂ ON q₁.i = q₂.j` is `join (Expr.eqCols i j) q₁ q₂`, where `Expr.eqCols i j` compares
 column `Fin.castAdd m i` with column `Fin.natAdd n j` of the joined row.
 
@@ -398,7 +402,7 @@ filter over the pairs of input rows and applies
 `Cslib.Streaming.length_filter_product_eq_joinSize_filterMap`; success under the typing
 hypothesis comes from `Query.eval_join_eq_ok_of_forall`.
 
-The [tests](../../CslibFrontierTests/Languages/SQL/JoinSize.lean) check each count both by
+The [tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Languages/SQL/JoinSize.lean) check each count both by
 evaluation and through the theorem: keys `1, 1, 1, 2` against `1, 1, 3` give `6` rows, an empty
 input gives none, and keys `1, NULL, NULL, 2` against `NULL, 1, 1` give `2` rows where structural
 equality would count `4`. The null-safe join `ON l.k = r.k OR (l.k IS NULL AND r.k IS NULL)`
@@ -446,13 +450,13 @@ a result satisfying `P` or fails with an error satisfying `E`) and compose the s
 block with `Except.Spec.bind`, and lists of steps with `Except.Spec.mapM` and
 `Except.Spec.filterMapM`; `Expr.eval_spec` and `Query.eval_spec` state type soundness in this
 form. The checked examples are in
-[Truth.lean](../../CslibFrontierTests/Languages/SQL/Truth.lean),
-[Scalar.lean](../../CslibFrontierTests/Languages/SQL/Scalar.lean),
-[Expr.lean](../../CslibFrontierTests/Languages/SQL/Expr.lean),
-[Query.lean](../../CslibFrontierTests/Languages/SQL/Query.lean),
-[QueryLaws.lean](../../CslibFrontierTests/Languages/SQL/QueryLaws.lean),
-[Simplify.lean](../../CslibFrontierTests/Languages/SQL/Simplify.lean) and
-[JoinSize.lean](../../CslibFrontierTests/Languages/SQL/JoinSize.lean) under
+[Truth.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Languages/SQL/Truth.lean),
+[Scalar.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Languages/SQL/Scalar.lean),
+[Expr.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Languages/SQL/Expr.lean),
+[Query.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Languages/SQL/Query.lean),
+[QueryLaws.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Languages/SQL/QueryLaws.lean),
+[Simplify.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Languages/SQL/Simplify.lean) and
+[JoinSize.lean](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Languages/SQL/JoinSize.lean) under
 `CslibFrontierTests/Languages/SQL/`, and the [guide](https://www.cslib.io/cslib-frontier/guide/)
 has a chapter that builds a database, evaluates queries over it and applies the join-size
 theorem.
@@ -461,7 +465,7 @@ theorem.
 
 A development that uses the semantics imports the layer it needs and states its facts about
 `Query.eval`. The following is the core of
-[the join-size tests](../../CslibFrontierTests/Languages/SQL/JoinSize.lean): a schema with two
+[the join-size tests](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Languages/SQL/JoinSize.lean): a schema with two
 tables, an instance, an equijoin, its row count by evaluation, and the theorem for every
 conforming instance.
 

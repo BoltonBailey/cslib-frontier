@@ -1,5 +1,9 @@
 # Mechanism design
 
+> **Archived reference.** The reference series was frozen in November 2026.
+> Source links point to specific revisions. Check the
+> [current API](https://www.cslib.io/cslib-frontier/search.html) before reusing an example.
+
 The modules under `CslibFrontier/GameTheory/Mechanism/` formalize sealed-bid mechanisms with
 quasilinear utilities, following Roughgarden's CS364A lecture notes (2013), Lectures 2–5 and 7.
 They are mathematical models of incentives: allocation and payment rules are arbitrary real
@@ -325,7 +329,7 @@ outcomes, such as the Borda count, must be manipulable.
 
 ## Worked examples
 
-The [checked examples](../../CslibFrontierTests/GameTheory/MechanismDesign.lean) show the following:
+The [checked examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/GameTheory/MechanismDesign.lean) show the following:
 
 - A Vickrey auction on bids `(3, 5, 4)`: bidder `1` wins and pays `4`. With a tie on `(5, 5)`,
   bidder `0` wins.
@@ -339,7 +343,7 @@ The [checked examples](../../CslibFrontierTests/GameTheory/MechanismDesign.lean)
 - Knapsack feasibility holds and fails on small inputs, and the existence theorems are
   nonvacuous.
 
-The [social choice examples](../../CslibFrontierTests/GameTheory/SocialChoice.lean) are a `module`
+The [social choice examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/GameTheory/SocialChoice.lean) are a `module`
 that uses only the public surface of the Arrow module. Dictatorship is weakly Pareto and IIA, so
 the theorem is not vacuous. Three hypotheses are each tested against a rule that drops it:
 
@@ -353,7 +357,7 @@ the theorem is not vacuous. Three hypotheses are each tested against a rule that
 The examples also apply the theorem to three voters and three alternatives, and to a rule with
 strict social rankings.
 
-The [Gibbard–Satterthwaite examples](../../CslibFrontierTests/GameTheory/GibbardSatterthwaite.lean)
+The [Gibbard–Satterthwaite examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/GameTheory/GibbardSatterthwaite.lean)
 also use only the public surface. A dictatorship is strategy-proof and onto, so the theorem is not
 vacuous; the theorem is applied to three voters and three alternatives and, in range form, to a rule
 with values in `ℕ`. Majority rule between two alternatives `a` and `b`, ties going to `b`, is
@@ -368,14 +372,14 @@ manipulable. Voter `0` ranks `1 ≻ 0 ≻ 2` and voter `1` ranks `0 ≻ 1 ≻ 2`
 `(3, 3, 0)`, so the outcome is `0`. If voter `0` reports `1 ≻ 2 ≻ 0` instead, the scores are
 `(2, 3, 1)` and the outcome is `1`. Both outcomes are checked by `decide`.
 
-The [optimal-auction examples](../../CslibFrontierTests/GameTheory/OptimalAuction.lean) use
+The [optimal-auction examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/GameTheory/OptimalAuction.lean) use
 `U[0, 1]`, which has reserve price `1/2`. With two bidders, bids `(0.3, 0.4)` do not sell. On
 `(0.6, 0.2)` bidder `0` pays `1/2`. On `(0.7, 0.9)` bidder `1` pays `0.7`. The plain Vickrey rule
 is not a virtual-welfare maximizer, and Myerson's theorem compares Vickrey with and without the
 reserve, so its hypotheses are satisfiable. The rising density `f(v) = 2v` on `[0, 1]` fails
 `IsRegular` for every choice of `f(0)`, which illustrates the endpoint convention.
 
-The [Bayes–Nash examples](../../CslibFrontierTests/GameTheory/BayesNash.lean) check that the
+The [Bayes–Nash examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/GameTheory/BayesNash.lean) check that the
 second-price interim rules `x(v) = v`, `p(v) = v²/2` are incentive compatible while a decreasing
 curve is not. In the two-bidder first-price auction, bidding `v / 2` is an equilibrium, a bid of
 `1/4` wins with probability `1/2`, truthful bidding is not an equilibrium, and both auctions earn
@@ -398,7 +402,7 @@ profile of reported locations on a pseudometric space `(G, [PseudoMetricSpace G]
 [Alon, Feldman, Procaccia, and Tennenholtz][alonfeldmanprocacciatennenholtz10], §2,
 arXiv:0907.2049v1 p. 4) to a facility distribution `ProbabilityMeasure G`.
 
-* [FacilityLocation.Basic](../../CslibFrontier/GameTheory/Mechanism/FacilityLocation/Basic.lean):
+* [FacilityLocation.Basic](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Mechanism/FacilityLocation/Basic.lean):
   defines `socialCost x y := ∑ i, dist (x i) y`, `optSocialCost`, `IsOptimal`,
   `Mechanism ι G := (ι → G) → ProbabilityMeasure G`, the extended nonnegative Lebesgue expected
   distance `expectedECost μ loc := ∫⁻ y, edist loc y ∂μ` (`ℝ≥0∞`), and the real-valued Bochner
@@ -412,13 +416,13 @@ arXiv:0907.2049v1 p. 4) to a facility distribution `ProbabilityMeasure G`.
   `IsGroupStrategyProof` formalizes the stronger variant noted in passing in PT §3 (p. 18:7).
   `Mechanism.deterministic` and `Mechanism.ofPMF` embed deterministic rules and finite/countable
   `PMF` rules into `Mechanism`, using `PMF.toMeasure_eq_sum` and `PMF.lintegral_toMeasure` from
-  [PMF.ToMeasure](../../CslibFrontier/Probability/PMF/ToMeasure.lean) for `expectedECost_ofPMF`.
+  [PMF.ToMeasure](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Probability/PMF/ToMeasure.lean) for `expectedECost_ofPMF`.
   `HasApproxRatio.one_le` shows `1 ≤ α` whenever `G` is nontrivial and `2 ≤ Fintype.card ι`.
   For deterministic rules on a metric space, `unanimous_of_surjective_isStrategyProof` shows that
   surjective strategyproof rules are unanimous. `profile_update_induction`, which switches agents
   from one profile to another one at a time, is the shared induction behind that lemma, the
   interval and tree Pareto arguments and the cycle coalition argument.
-* [FacilityLocation.Dictatorship](../../CslibFrontier/GameTheory/Mechanism/FacilityLocation/Dictatorship.lean):
+* [FacilityLocation.Dictatorship](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Mechanism/FacilityLocation/Dictatorship.lean):
   proves on any pseudometric space (`[OpensMeasurableSpace G]`) that `dictatorship i₀` is strongly
   group strategyproof (`dictatorship_isGroupStrategyProof`) with the elementary worst-case
   approximation ratio `max 1 (Fintype.card ι - 1)` (`dictatorship_hasApproxRatio`), and that
@@ -428,8 +432,8 @@ arXiv:0907.2049v1 p. 4) to a facility distribution `ProbabilityMeasure G`.
   (`randomDictatorship_hasApproxRatio`, generalizing AFPT Theorem 3.1 and its first remark,
   arXiv pp. 6–7, from metric/graph spaces to pseudometrics). Both bounds share the per-agent
   shift lemma `socialCost_self_le`.
-* [FacilityLocation.Median](../../CslibFrontier/GameTheory/Mechanism/FacilityLocation/Median.lean):
-  builds on [Fintype.OrderStatistic](../../CslibFrontier/Foundations/Data/Fintype/OrderStatistic.lean)
+* [FacilityLocation.Median](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Mechanism/FacilityLocation/Median.lean):
+  builds on [Fintype.OrderStatistic](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Foundations/Data/Fintype/OrderStatistic.lean)
   (`Fintype.IsOrderStatistic`, `Fintype.orderStatistic`, `Fintype.lowerMedian`,
   `Fintype.upperMedian`, `Fintype.sum_abs_sub_lowerMedian_le`, and
   `Fintype.sum_abs_sub_upperMedian_le`, bridged to sorted multisets and `List.IsOrderStatistic`).
@@ -445,7 +449,7 @@ arXiv:0907.2049v1 p. 4) to a facility distribution `ProbabilityMeasure G`.
   Conversely, `not_isStrategyProof_meanMechanism` shows that `meanMechanism` (over `mean`,
   unfolded via `mean_def`) fails strategyproofness whenever `2 ≤ Fintype.card ι`.
 
-The [facility-location checks](../../CslibFrontierTests/FacilityLocation.lean) verify concrete
+The [facility-location checks](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/FacilityLocation.lean) verify concrete
 `medianMechanism` and `Fintype.lowerMedian` evaluations on `![0, 1, 10]` (cost `10 =
 optSocialCost < 12`) and even `n = 4` (`![0, 1, 2, 10]`, both `Fintype.lowerMedian = 1` and
 `Fintype.upperMedian = 2` optimal with cost `11`), clamped `orderStatisticMechanism (ι := Fin 3) 5`,
@@ -465,14 +469,14 @@ modules formalize deterministic strategyproof onto mechanisms following
 (author preprint: Theorem 1 on trees, and the shortest-cycle / pure-cycle-graph step toward
 Theorem 2; arbitrary-cycle dictatorship remains open under issue #4327):
 
-* [FacilityLocation.Interval](../../CslibFrontier/GameTheory/Mechanism/FacilityLocation/Interval.lean):
+* [FacilityLocation.Interval](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Mechanism/FacilityLocation/Interval.lean):
   formalizes Moulin's generalized median rules via
   `MoulinScheme ι a b` (`MoulinScheme.eval`, `MoulinScheme.eval_surjective`,
   `MoulinScheme.eval_isGroupStrategyProof`). `isStrategyProof_and_surjective_iff_exists_moulinScheme`
   equates deterministic strategyproofness plus surjectivity on `Set.Icc a b` (`a < b`) with
   `MoulinScheme.eval`, `moulinScheme_of_isometry` transfers the characterization across any isometry
   from `Set.Icc a b`, and `moulinScheme_finTwo_eq` characterizes two-agent schemes.
-* [FacilityLocation.Tree](../../CslibFrontier/GameTheory/Mechanism/FacilityLocation/Tree.lean):
+* [FacilityLocation.Tree](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Mechanism/FacilityLocation/Tree.lean):
   formalizes extended median voter schemes `TreeEMVS W ι` for finite nonempty agents on a tree
   metric graph (`W.graph.IsTree`), proving unique equilibrium existence (`TreeEMVS.existsUnique_equilibrium`),
   defining `TreeEMVS.eval` (`TreeEMVS.eval_eq_iff`, `TreeEMVS.eval_const`,
@@ -483,7 +487,7 @@ Theorem 2; arbitrary-cycle dictatorship remains open under issue #4327):
   paths, preprint Section 3, p. 12) to winning coalitions per direction at each point; its docstring
   describes the correspondence. The source's Theorem 1 (p. 15) states only strategyproofness; the
   strong group strategyproofness is an extension proved here.
-* [FacilityLocation.Cycle](../../CslibFrontier/GameTheory/Mechanism/FacilityLocation/Cycle.lean):
+* [FacilityLocation.Cycle](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/GameTheory/Mechanism/FacilityLocation/Cycle.lean):
   proves the shortest-cycle and pure-cycle-graph step toward Theorem 2 (not arbitrary-cycle
   dictatorship, which remains open under issue #4327): for any shortest closed cycle
   (`IsShortestCycle W c`),
@@ -496,7 +500,7 @@ Theorem 2; arbitrary-cycle dictatorship remains open under issue #4327):
   rules. The source's Theorem 2 (preprint p. 21) covers every cycle; only shortest cycles are
   formalized here.
 
-The [Schummer–Vohra examples](../../CslibFrontierTests/SchummerVohra.lean) use strict `module`
+The [Schummer–Vohra examples](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/SchummerVohra.lean) use strict `module`
 visibility with `borel` measurable spaces on `MetricGraph` to instantiate a symmetric 3-agent
 `MoulinScheme` alongside a constant non-onto counterexample, a 2-of-3 majority `TreeEMVS` on a
 3-leaf star `star3` that evaluates `![vertex 1, vertex 2, vertex 3]` to `vertex 0` (non-dictatorial),
@@ -526,20 +530,20 @@ objectives, multiple-facility (`k ≥ 2`) location, and impossibility/lower-boun
 
 For social choice, Arrow's theorem and the Gibbard–Satterthwaite theorem are formalized for strict
 individual rankings and for weak individual orders:
-[WeakOrder](../../CslibFrontier/GameTheory/SocialChoice/WeakOrder.lean) proves Arrow's
+[WeakOrder](https://github.com/cslib-community/cslib-frontier/blob/e5c2a10fc1444b1e0d6d04e232f612daf816df52/CslibFrontier/GameTheory/SocialChoice/WeakOrder.lean) proves Arrow's
 impossibility theorem on weak profiles
 (`WeakSocialWelfareFunction.isDictatorial_of_isPareto_of_isIIA`) under weak Pareto, independence
 of irrelevant alternatives, a finite electorate, and at least three alternatives, together with
 Fishburn's 1970 infinite-electorate counterexample built from a nonprincipal ultrafilter
 (`SocialWelfareFunction.exists_isPareto_and_isIIA_and_not_isDictatorial`); May's theorem on two
-alternatives is in [May](../../CslibFrontier/GameTheory/SocialChoice/May.lean), and
+alternatives is in [May](https://github.com/cslib-community/cslib-frontier/blob/e5c2a10fc1444b1e0d6d04e232f612daf816df52/CslibFrontier/GameTheory/SocialChoice/May.lean), and
 Gibbard–Satterthwaite for weak individual orders is in
-[WeakGibbardSatterthwaite](../../CslibFrontier/GameTheory/SocialChoice/WeakGibbardSatterthwaite.lean).
+[WeakGibbardSatterthwaite](https://github.com/cslib-community/cslib-frontier/blob/e5c2a10fc1444b1e0d6d04e232f612daf816df52/CslibFrontier/GameTheory/SocialChoice/WeakGibbardSatterthwaite.lean).
 The complexity of winner determination and manipulation is not formalized. See `ROADMAP.md` and
 issue #3282.
 
 Kalai's Fourier-analytic version of Arrow's theorem for 3-candidate Condorcet elections is in
-[CondorcetElection](../../CslibFrontier/Foundations/BooleanAnalysis/CondorcetElection.lean)
+[CondorcetElection](https://github.com/cslib-community/cslib-frontier/blob/e5c2a10fc1444b1e0d6d04e232f612daf816df52/CslibFrontier/Foundations/BooleanAnalysis/CondorcetElection.lean)
 [odonnell14]. Under impartial culture for a single 2-candidate rule `f`, the probability of a
 Condorcet winner is `3/4 - 3/4 Stab_{-1/3}[f]` (`Cslib.BitString.condorcetWinnerProb_eq`). A rule
 that always gives a winner and elects the first candidate under unanimous support is a dictator
@@ -549,7 +553,7 @@ always give a winner agree and are the same dictator
 `Cslib.BitString.exists_forall_eq_of_forall_exists_isCondorcetWinner`). The probability is at most
 `7/9 + 2/9 W¹[f]`, and with the Friedgut–Kalai–Naor theorem a rule whose probability is at least
 `1 - ε` is `14409/2 · ε`-close to a dictator or a negated dictator.
-[CondorcetLimits](../../CslibFrontier/Foundations/BooleanAnalysis/CondorcetLimits.lean) adds
+[CondorcetLimits](https://github.com/cslib-community/cslib-frontier/blob/e5c2a10fc1444b1e0d6d04e232f612daf816df52/CslibFrontier/Foundations/BooleanAnalysis/CondorcetLimits.lean) adds
 Guilbaud's formula, the limit `(3/(2π)) arccos(-1/3)` of the probability for majority
 (`Cslib.BitString.tendsto_condorcetWinnerProb_majority`), and the bound
 `7/9 + 4/(9π) + o(1)` for rules whose degree-one Fourier coefficients are all equal
