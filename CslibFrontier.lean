@@ -2118,6 +2118,7 @@ public import CslibFrontier.Computability.DecisionTree.Dual
 public import CslibFrontier.Crypto.Protocols.MPC.CDM.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.SectionPairing
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.WordRAMPrep
+public import CslibFrontier.Algorithms.ThreeSum.RealToInt.FrankTardos
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.PotentialLine
 public import CslibFrontier.Probability.AntiConcentration.BallSincIntegral
 public import CslibFrontier.GameTheory.Market.SpendingConstraint
@@ -2674,6 +2675,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.D
 public import CslibFrontier.Probability.PMF.Event
 public import CslibFrontier.Privacy.DifferentialPrivacy.Packing
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalLabelDeterminantSign
+public import CslibFrontier.Algorithms.ThreeSum.RealToInt.FreimanCompression
 public import CslibFrontier.Computability.Streaming.SeedChargedMomentLowerBound
 public import CslibFrontier.Probability.KWiseIndependent.CountSketch
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ReedSolomonBreakdown
@@ -6296,6 +6298,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.WRK17
 public import CslibFrontier.Computability.Machines.RISCV.RV64I.Select
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapBuildSubidx
 public import CslibFrontier.Computability.WordRAM.Heap
+public import CslibFrontier.Algorithms.ThreeSum.RealToInt.ApproxAdditive
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.VMWSimulation.GateExec
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 public import CslibFrontier.Crypto.Computational.Falcon.Compression

@@ -4329,6 +4329,14 @@ Edmund Eisenberg and David Gale.
 *The Annals of Mathematical Statistics* 30(1), 165–168, 1959. https://doi.org/10.1214/aoms/1177706369 . Bibliographic metadata only (library key `EisenbergGale1959`); the journal PDF was not directly inspected, so internal theorem and page locators remain `unverified` in the results registry.
 Cited as the origin of the Eisenberg–Gale convex program formalized in [EisenbergGale.lean](../CslibFrontier/GameTheory/Market/EisenbergGale.lean).
 
+<a id="eisenbrand2010"></a>
+## eisenbrand2010
+
+Friedrich Eisenbrand.
+"Integer Programming and Algorithmic Geometry of Numbers."
+In *50 Years of Integer Programming 1958–2008*, 505–559, Springer, 2010 (bibliography key `Eisenbrand2010`). https://doi.org/10.1007/978-3-540-68279-0_14 . Bibliographic metadata as cited in [fischerpolakschmidt2026](#fischerpolakschmidt2026) (§3.1, p. 10, referencing Lemma 14.9 and Theorem 14.30); the Springer chapter PDF was not inspected firsthand in this pass.
+Cited in [FrankTardos.lean](../CslibFrontier/Algorithms/ThreeSum/RealToInt/FrankTardos.lean) for the LLL-based proof architecture of simultaneous Diophantine approximation and Frank–Tardos rounding.
+
 <a id="eldangross2022"></a>
 ## eldangross2022
 
@@ -4708,6 +4716,15 @@ In *Proceedings of the Fourth Annual ACM Symposium on Principles of Distributed 
 Cited by [Byzantine/NodeBound.lean](../CslibFrontier/Computability/Distributed/Byzantine/NodeBound.lean), [ByzantineGraph/Basic.lean](../CslibFrontier/Computability/Distributed/ByzantineGraph/Basic.lean) and [ByzantineGraph/Connectivity.lean](../CslibFrontier/Computability/Distributed/ByzantineGraph/Connectivity.lean), which restrict to deterministic synchronous protocols on undirected `SimpleGraph P` deciding at a uniform fixed round `R` (`GraphProtocol.not_solvesByzantineAgreement_of_isVertexSeparator`).
 Sections 4–7 (weak agreement, Byzantine firing squad, approximate agreement and clock synchronization) are not formalized in `ByzantineGraph/`.
 
+<a id="fischerpolakschmidt2026"></a>
+## fischerpolakschmidt2026
+
+Nick Fischer, Adam Polak, and Jonas Schmidt.
+"3SUM Is Really Hard: A Real-to-Integer Reduction."
+FOCS 2026; preprint arXiv:2610.10153, 2026 (bibliography key `FischerPolakSchmidt2026`). https://arxiv.org/abs/2610.10153 . Inspected firsthand on 2026-12-19 UTC against the arXiv PDF (38 pages, SHA-256 `e66840fcf1f1da21ef19d83f81adafc3b2c6551f41fa34dbf0d9b0d240af7209`, https://arxiv.org/pdf/2610.10153 ) and LaTeX source bundle: §1.2 Theorem 1.4 (p. 4) and §3.1 Theorem 3.1 / Remark 3.1 / Theorem 3.2 / Corollary 3.3 (pp. 10–12, simultaneous Diophantine approximation via LLL and Frank–Tardos hyperplane-sign-preserving and threshold-preserving integer rounding); §3.2 Lemma 3.4 (p. 13, energy-to-3SUM bound) and Lemma 3.5 (p. 14, popular/unpopular decomposition); §3.3 Definition 3.6 / Observation 3.7 (p. 15, approximate subset-sum covers and binary refinement), Lemma 3.8 (p. 15, subset-sum cover for popular elements), Lemma 3.9 (p. 17, hashing popular elements to integers), and Theorem 3.10 / §1.3 Theorem 1.6 (pp. 7 and 18, approximate and exact "Poor Man's" Freiman's theorem).
+Cited by [FrankTardos.lean](../CslibFrontier/Algorithms/ThreeSum/RealToInt/FrankTardos.lean) (`dirichletRat`, `dirichletReal`, `frankTardos`, `frankTardosBounded`, `frankTardosThreshold`, `distinctThreeSum_iff_hasSolution_frankTardos`), [ApproxAdditive.lean](../CslibFrontier/Algorithms/ThreeSum/RealToInt/ApproxAdditive.lean) (`approxEnergy_zero_eq_addEnergy`, `approxThreeSumCount_sq_le_energy`, `exists_popular_unpopular_decomp`), and [FreimanCompression.lean](../CslibFrontier/Algorithms/ThreeSum/RealToInt/FreimanCompression.lean) (`SubsetSumCover.refine`, `exists_subsetSumCover_of_popular`, `poor_mans_freiman`, `poor_mans_freiman_exact`, `exists_popularIntHash`).
+Formalization notes: Lemma 3.4 is proved with the exact floor-bucketing constant `(approxThreeSumCount Δ A B C)^2 ≤ 9 * t * #C * approxEnergy Δ A B`; Lemma 3.5 tracks all quadruples touching `U` (`badQuadCount`), making the peeling increment `≤ 4 * approxRepTriple Δ P a` airtight; and Lemma 3.9 uses `Fin 3` shifts hitting all floor-division residues in `{-3, -2, -1, 0}` with fraction `≥ 1/27`, soundness `≤ 100 * Δ` (in fact `63 * Δ`), and bucket load `≤ 65 * t`.
+
 <a id="fischervocking05"></a>
 ## fischervocking05
 
@@ -4899,6 +4916,14 @@ Peter Frankl and Richard M. Wilson.
 *Combinatorica* 1(4), 357–368, 1981. https://doi.org/10.1007/BF02579457 . Bibliographic metadata as already recorded in the library bibliography; it was not re-checked against the publisher record, and the full text was not inspected in this pass.
 The manual attributes to this paper the modular intersection theorem and the explicit Ramsey graph on the `(p² - 1)`-subsets of a `p³`-set.
 The formal modular statement is the restricted form given by the triangular polynomial argument (`|L| ≤ d mod p`); the paper's own hypotheses (reportedly `|L| ≤ d` in the uniform case) were not checked.
+
+<a id="franktardos1987"></a>
+## franktardos1987
+
+András Frank and Éva Tardos.
+"An Application of Simultaneous Diophantine Approximation in Combinatorial Optimization."
+*Combinatorica* 7(1), 49–65, 1987 (bibliography key `FrankTardos1987`). https://doi.org/10.1007/BF02579200 . Bibliographic metadata as cited in [fischerpolakschmidt2026](#fischerpolakschmidt2026) (§1.2, p. 4 and §3.1, p. 10); the published journal PDF was not inspected firsthand in this pass, so no internal theorem numbers from Combinatorica 1987 are claimed.
+Cited in [FrankTardos.lean](../CslibFrontier/Algorithms/ThreeSum/RealToInt/FrankTardos.lean) as the origin of strongly polynomial sign-preserving integer rounding (`frankTardos`, `frankTardos_sign_iff`, `frankTardos_abs_le`).
 
 <a id="fredman1976"></a>
 ## fredman1976
