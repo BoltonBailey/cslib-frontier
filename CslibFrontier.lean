@@ -4880,6 +4880,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.MainTheo
 public import CslibFrontier.Computability.RelationAlgebra.Tiling.Reduction
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.LowRateRegime
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingDeletion
+public import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.UniformReverse
 public import CslibFrontier.DataStructure.VanEmdeBoas.Impl
 public import CslibFrontier.Computability.Circuit.Frontier.NOFFormula
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.HidingSteps
@@ -14069,6 +14070,7 @@ public import CslibFrontier.Crypto.Computational.SchnorrNIZK.ForkPass
 public import CslibFrontier.Crypto.Computational.Encryption.Bitwise.Concrete
 public import CslibFrontier.Crypto.Computational.Commitment.BDLOP.Hiding
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GWLinearSystem
+public import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.ReverseSecurity
 public import CslibFrontier.Computability.Complexity.Classes.IP.OptimalProver
 public import CslibFrontier.GameTheory.Mechanism.FacilityLocation.MaxCost
 public import CslibFrontier.Probability.PMF.ToReal

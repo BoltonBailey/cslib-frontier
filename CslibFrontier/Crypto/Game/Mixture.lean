@@ -22,6 +22,8 @@ stages differ as well, and a pointwise lower-bound transfer for bound games.
 
 * `Cslib.Crypto.Game.coe_advantage_bind_le_tsum`: the advantage between two games with a common
   first stage is at most the expected advantage of the second stages.
+* `Cslib.Crypto.Game.advantage_bind_uniformOfFintype_le_avg`: uniform-draw specialization of
+  `coe_advantage_bind_le_tsum` in `ℝ≥0`.
 * `Cslib.Crypto.Game.coe_advantage_bind_bind_le`: replacing both stages costs at most the advantage
   of replacing the first stage plus the expected advantage of replacing the second.
 * `Cslib.Crypto.Game.le_succProbability_bind_of_support`,
@@ -75,6 +77,23 @@ theorem coe_advantage_bind_le_tsum {α : Type*} (d : PMF α) (game1 game2 : α �
     (key game2 game1).trans_eq (congrArg _ (tsum_congr fun a => by rw [advantage_comm]))
   have h := ENNReal.ofReal_le_ofReal (advantage_le_of_apply_le hB (key game1 game2) h21)
   rwa [ENNReal.ofReal_coe_nnreal, ENNReal.ofReal_toReal hB] at h
+
+/-- Averaging bound for `advantage` over a uniform finite draw: the distinguishing advantage
+between `(PMF.uniformOfFintype α).bind f` and `(PMF.uniformOfFintype α).bind g` is at most the
+average of the pointwise advantages `advantage (f a) (g a)` (specializing
+`coe_advantage_bind_le_tsum`). -/
+theorem advantage_bind_uniformOfFintype_le_avg {α : Type*} [Fintype α] [Nonempty α]
+    (f g : α → Game) :
+    advantage ((Probability.PMF.uniformOfFintype α).bind f)
+        ((Probability.PMF.uniformOfFintype α).bind g) ≤
+      (∑ a : α, advantage (f a) (g a)) / Fintype.card α := by
+  rw [← ENNReal.coe_le_coe]
+  refine (coe_advantage_bind_le_tsum (Probability.PMF.uniformOfFintype α) f g).trans_eq ?_
+  rw [tsum_fintype, ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), div_eq_mul_inv,
+    mul_comm]
+  push_cast
+  rw [Finset.mul_sum]
+  exact Finset.sum_congr rfl fun a _ => by rw [Probability.PMF.uniformOfFintype_apply]
 
 /-- **One step of a hybrid argument for two-stage games.** Replacing the first stage `p` by `q` and
 the second stage `game1` by `game2` costs at most the advantage of replacing the first stage in
