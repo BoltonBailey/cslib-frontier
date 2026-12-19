@@ -6138,6 +6138,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ImplicitPathLookup
 public import CslibFrontier.Computability.Machines.Turing.TM2.Degree
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.ActStep
+public import CslibFrontier.Computability.Complexity.Quantum.WorstToAverage.Reduction
 public import CslibFrontier.Foundations.Data.MvPolynomial.Shift
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Zones
 public import CslibFrontier.Computability.Languages.Picture.Closure
@@ -8451,6 +8452,7 @@ public import CslibFrontier.Algorithms.Lean.EdgeCSP.Forest.Events
 public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.ReverseTwoPoint
 public import CslibFrontier.Logics.Propositional.CNF.Planar.CrossoverSplit
 public import CslibFrontier.Computability.Circuit.Monotone.SwitchingNetwork.Basic
+public import CslibFrontier.Computability.Complexity.Quantum.WorstToAverage.ImplicitQGL
 public import CslibFrontier.Crypto.Computational.UndeniableSig.Concrete
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplaySupplierCorrect
 public import CslibFrontier.Algorithms.Lean.DFS.SCC
@@ -9334,6 +9336,7 @@ public import CslibFrontier.Computability.PCP.ReedSolomonEncodedStep
 public import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.Bitmask
 public import CslibFrontier.Computability.Complexity.Problems.CSP.IncidenceAppendIndex
 public import CslibFrontier.Crypto.Protocols.BCS.ROM.StateRestoration.Coupling
+public import CslibFrontier.Computability.Complexity.Quantum.WorstToAverage.QuadraticVerification
 public import CslibFrontier.Crypto.Game.Notation
 public import CslibFrontier.Probability.MutualInformation
 public import CslibFrontier.Foundations.Probability.Gaussian.CenteredTail
@@ -17504,6 +17507,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.S
 public import CslibFrontier.Crypto.Primitives.UHF.XorHash.PRF
 public import CslibFrontier.Crypto.Protocols.VOLE.SPVOLE
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.DegreeThreeCap
+public import CslibFrontier.Computability.Complexity.Quantum.WorstToAverage.Tessellation
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.Subdivision
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Decode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InductiveCounting.Callbacks
