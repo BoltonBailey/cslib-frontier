@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod.Multiplicity
 public import CslibFrontier.Init
 
-import CslibFrontier.Foundations.Combinatorics.Additive.CombinatorialNullstellensatzDysonAndRegularSubgraph
+import CslibFrontier.Foundations.Combinatorics.Additive.CombinatorialNullstellensatzDysonAndRegularSubgraph.GridNullstellensatz
 import CslibFrontier.Foundations.Combinatorics.PuncturedGridAndBruenBlocking.Internal
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 

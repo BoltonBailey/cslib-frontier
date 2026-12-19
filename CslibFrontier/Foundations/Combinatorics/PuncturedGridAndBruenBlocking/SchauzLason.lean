@@ -11,7 +11,7 @@ public import CslibFrontier.Foundations.Combinatorics.Kakeya.MultiplicityMethod.
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Pi
 
-import CslibFrontier.Foundations.Combinatorics.Additive.CombinatorialNullstellensatzDysonAndRegularSubgraph
+import CslibFrontier.Foundations.Combinatorics.Additive.CombinatorialNullstellensatzDysonAndRegularSubgraph.GridNullstellensatz
 import CslibFrontier.Foundations.Combinatorics.PuncturedGridAndBruenBlocking.Internal
 import Mathlib.Tactic.FieldSimp
 
