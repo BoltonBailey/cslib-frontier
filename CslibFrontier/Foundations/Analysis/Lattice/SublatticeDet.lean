@@ -47,9 +47,12 @@ normalized determinant bounds for arbitrary-rank discrete `ℤ`-sublattices:
   `Cslib.ForMathlib.ZLattice.le_minNormalizedDet_of_isSaturated_quotient`: saturated filtration
   determinant and `minNormalizedDet` transfer inequalities.
 * `Cslib.ForMathlib.ZLattice.latticeDet_inf_orthogonal_mul_quotient_le_one`,
-  `Cslib.ForMathlib.ZLattice.exists_lift_of_le_quotient`, and
+  `Cslib.ForMathlib.ZLattice.exists_lift_of_le_quotient`,
+  `Cslib.ForMathlib.ZLattice.exists_basis_extend_of_isSaturated`,
+  `Cslib.ForMathlib.ZLattice.span_starProjection_eq_quotientLattice`, and
   `Cslib.ForMathlib.ZLattice.inf_span_singleton_eq_of_minimum`: dual orthogonal-section quotient
-  bound, quotient lifting, and saturated line intersection at `λ₁`.
+  bound, quotient lifting, saturated basis extension, quotient span, and saturated line
+  intersection at `λ₁`.
 * `Cslib.ForMathlib.ZLattice.exists_reduced_basis_of_finrank_eq_two` and
   `Cslib.ForMathlib.ZLattice.gauss_two_dim_minimum_sq_le`: supporting rank-2 reduced-basis
   existence and quadratic determinant bound (foundational steps for `#16720`, not standalone
@@ -80,13 +83,6 @@ theorem finrank_add_quotientLattice {Λ₁ Λ : Submodule ℤ E} [DiscreteTopolo
   rw [finrank_eq_finrank_span Λ₁, finrank_eq_finrank_span (quotientLattice Λ₁ Λ),
     finrank_eq_finrank_span Λ]
   exact finrank_span_add_quotientLattice h
-
-omit [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] in
-private theorem span_int_eq_of_basis {U : Submodule ℤ E}
-    {r : ℕ} (b : Basis (Fin r) ℤ U) :
-    Submodule.span ℤ (Set.range fun j => (b j : E)) = U := by
-  change Submodule.span ℤ (Set.range (U.subtype ∘ b)) = U
-  rw [Set.range_comp, ← Submodule.map_span, b.span_eq, Submodule.map_top, Submodule.range_subtype]
 
 /-- Determinant multiplicativity along any saturated sublattice `K ≤ M`:
 `det M = det K * det (quotientLattice K M)`. -/
@@ -316,6 +312,87 @@ theorem exists_lift_of_le_quotient {K L I : Submodule ℤ E}
     rw [hQM] at hadd
     exact hadd.symm
   exact ⟨M, hM_le, hM_sat, hQM, hrkM, hQM ▸ latticeDet_eq_mul_of_isSaturated hM_sat⟩
+
+/-- Extending a `ℤ`-basis of a saturated sublattice `S ≤ N` to a `ℤ`-basis of `N`. -/
+theorem exists_basis_extend_of_isSaturated
+    {S N : Submodule ℤ E} [DiscreteTopology N] (hSN : IsSaturated S N) {k₁ : ℕ}
+    (bS : Fin k₁ → E) (hbS_li : LinearIndependent ℝ bS)
+    (hbS_sp : Submodule.span ℤ (Set.range bS) = S) :
+    ∃ (k₂ : ℕ) (c : Fin k₂ → E),
+      k₁ + k₂ = finrank ℤ N ∧
+      LinearIndependent ℝ (Fin.append bS c) ∧
+      Submodule.span ℤ (Set.range (Fin.append bS c)) = N ∧
+      (∀ j, c j ∈ N) ∧
+      Submodule.span ℤ (Set.range fun j =>
+        (Submodule.span ℝ (S : Set E))ᗮ.starProjection (c j)) = quotientLattice S N := by
+  have : DiscreteTopology (quotientLattice S N) := discreteTopology_quotientLattice hSN.left
+  obtain ⟨q, hq_li, hq_sp⟩ := exists_basis_of_discrete (quotientLattice S N)
+  set V₁ := Submodule.span ℝ (S : Set E)
+  choose c hc_mem hc_proj using fun j =>
+    (hq_sp ▸ Submodule.subset_span ⟨j, rfl⟩ : q j ∈ quotientLattice S N)
+  have hc_proj' (j) : V₁ᗮ.starProjection (c j) = q j := hc_proj j
+  have ha_span : Submodule.span ℤ (Set.range (Fin.append bS c)) = N := by
+    refine le_antisymm (Submodule.span_le.mpr fun _ ⟨m, hm⟩ => hm ▸ Fin.addCases
+      (fun i => Fin.append_left bS c i ▸ hSN.left (hbS_sp ▸ Submodule.subset_span ⟨i, rfl⟩))
+      (fun j => Fin.append_right bS c j ▸ hc_mem j) m) fun x hx => ?_
+    obtain ⟨z, hz⟩ := (Submodule.mem_span_range_iff_exists_fun ℤ).mp (by
+      rw [hq_sp]
+      exact ⟨x, hx, rfl⟩)
+    have hker : V₁ᗮ.starProjection (x - ∑ j, z j • c j) = 0 := by
+      rw [map_sub, map_sum, Finset.sum_congr rfl (fun j _ => by rw [map_zsmul, hc_proj']),
+        show ∑ j, z j • q j = V₁ᗮ.starProjection x from hz, sub_self]
+    have hdiff : x - ∑ j, z j • c j ∈ Submodule.span ℤ (Set.range bS) := hbS_sp.symm ▸
+      hSN.right _ (N.sub_mem hx (Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _ (hc_mem j)))
+        (by simpa [Submodule.orthogonal_orthogonal] using
+          (Submodule.starProjection_apply_eq_zero_iff V₁ᗮ).mp hker)
+    obtain ⟨w, hw⟩ := (Submodule.mem_span_range_iff_exists_fun ℤ).mp hdiff
+    rw [eq_add_of_sub_eq hw.symm]
+    exact Submodule.add_mem _ (Submodule.sum_mem _ fun i _ => Submodule.smul_mem _ _
+        (Submodule.subset_span ⟨Fin.castAdd _ i, Fin.append_left bS c i⟩))
+      (Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ _
+        (Submodule.subset_span ⟨Fin.natAdd _ j, Fin.append_right bS c j⟩))
+  have ha_li : LinearIndependent ℝ (Fin.append bS c) := by
+    refine Fintype.linearIndependent_iff.mpr fun g hg => ?_
+    rw [Fin.sum_univ_add] at hg
+    simp only [Fin.append_left, Fin.append_right] at hg
+    have hproj := congrArg V₁ᗮ.starProjection hg
+    have hL : V₁ᗮ.starProjection (∑ i, g (Fin.castAdd _ i) • bS i) = 0 :=
+      Submodule.starProjection_orthogonal_apply_eq_zero <|
+        Submodule.sum_mem _ fun i _ => Submodule.smul_mem _ _
+          (Submodule.subset_span (hbS_sp ▸ Submodule.subset_span ⟨i, rfl⟩))
+    have hR : V₁ᗮ.starProjection (∑ j, g (Fin.natAdd _ j) • c j) =
+        ∑ j, g (Fin.natAdd _ j) • q j :=
+      (map_sum V₁ᗮ.starProjection _ _).trans <|
+        Finset.sum_congr rfl fun j _ => by rw [map_smul, hc_proj']
+    rw [map_add, hL, zero_add, hR, map_zero] at hproj
+    have hgR : ∀ j, g (Fin.natAdd _ j) = 0 := Fintype.linearIndependent_iff.mp hq_li _ hproj
+    simp only [hgR, zero_smul, Finset.sum_const_zero, add_zero] at hg
+    exact Fin.addCases (Fintype.linearIndependent_iff.mp hbS_li _ hg) hgR
+  have hrk : k₁ + finrank ℝ (Submodule.span ℝ (quotientLattice S N : Set E)) = finrank ℤ N := by
+    rw [← finrank_span_eq_of_basis hbS_li hbS_sp, finrank_span_add_quotientLattice hSN.left,
+      finrank_eq_finrank_span N]
+  exact ⟨_, c, hrk, ha_li, ha_span, hc_mem, by simpa only [hc_proj'] using hq_sp⟩
+
+/-- If `N = span ℤ (range s)` and every generator `s i` lies either in `S` or in `range c`
+(with `c j ∈ N`), then the orthogonal projections of `c` along `span ℝ S` span
+`quotientLattice S N`. -/
+theorem span_starProjection_eq_quotientLattice {ι κ : Type*} {S N : Submodule ℤ E}
+    {s : ι → E} {c : κ → E} (hs_sp : Submodule.span ℤ (Set.range s) = N)
+    (hc_mem : ∀ j, c j ∈ N) (hs_mem : ∀ i, s i ∈ S ∨ ∃ j, s i = c j) :
+    Submodule.span ℤ (Set.range fun j =>
+      (Submodule.span ℝ (S : Set E))ᗮ.starProjection (c j)) = quotientLattice S N := by
+  let S_sub := Submodule.span ℝ (S : Set E)
+  refine le_antisymm
+    (Submodule.span_le.mpr (Set.range_subset_iff.mpr fun j => ⟨c j, hc_mem j, rfl⟩)) ?_
+  change N.map (S_subᗮ.starProjection.toLinearMap.restrictScalars ℤ) ≤ _
+  rw [← hs_sp, Submodule.map_span, Submodule.span_le]
+  rintro _ ⟨_, ⟨i, rfl⟩, rfl⟩
+  rcases hs_mem i with hiS | ⟨j, hij⟩
+  · have hp : S_subᗮ.starProjection (s i) = 0 :=
+      Submodule.starProjection_orthogonal_apply_eq_zero (Submodule.subset_span hiS)
+    exact hp ▸ Submodule.zero_mem _
+  · rw [hij]
+    exact Submodule.subset_span ⟨j, rfl⟩
 
 end FiltrationAndQuotient
 

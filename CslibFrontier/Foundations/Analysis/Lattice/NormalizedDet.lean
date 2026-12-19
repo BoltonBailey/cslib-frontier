@@ -74,20 +74,25 @@ This file develops the main structural bounds of Lemma 2.4 of the fourth paper:
   `ZLattice.iInf_norm_gramSchmidt_le_minNormalizedDet`: basis-independent part of Lemma 2.4(d).
 * `Cslib.ForMathlib.ZLattice.finrank_eq_finrank_span`,
   `Cslib.ForMathlib.ZLattice.linearIndependent_coe_of_discrete`,
+  `Cslib.ForMathlib.ZLattice.span_int_eq_of_basis`,
   `Cslib.ForMathlib.ZLattice.exists_eq_span_singleton_of_finrank_eq_one`, and
   `Cslib.ForMathlib.ZLattice.finrank_inf_singleton_eq_one`: `finrank`, `span`, and rank-1
   structure results.
 * `Cslib.ForMathlib.ZLattice.finrank_smul`, `Cslib.ForMathlib.ZLattice.latticeDet_smul`,
   `Cslib.ForMathlib.ZLattice.normalizedDet_smul`, `Cslib.ForMathlib.ZLattice.minNormalizedDet_smul`,
-  and `Cslib.ForMathlib.ZLattice.minNormalizedDet_eq_latticeDet_of_finrank_eq_one`: scaling laws
-  and rank-1 minimum determinant identity.
+  `Cslib.ForMathlib.ZLattice.latticeDet_eq_norm_of_basis_one`, and
+  `Cslib.ForMathlib.ZLattice.minNormalizedDet_eq_latticeDet_of_finrank_eq_one`: scaling laws
+  and rank-1 determinant identities.
 * `Cslib.ForMathlib.ZLattice.latticeDet_map_isometry`,
   `Cslib.ForMathlib.ZLattice.normalizedDet_map_isometry`,
   `Cslib.ForMathlib.ZLattice.minNormalizedDet_map_isometry`,
+  `Cslib.ForMathlib.ZLattice.span_inf_span_singleton_eq`,
   `Cslib.ForMathlib.ZLattice.finrank_restrictToSpan`,
-  `Cslib.ForMathlib.ZLattice.normalizedDet_restrictToSpan`, and
-  `Cslib.ForMathlib.ZLattice.minNormalizedDet_restrictToSpan`: linear-isometry and
-  `restrictToSpan` invariance.
+  `Cslib.ForMathlib.ZLattice.latticeDet_restrictToSpan`,
+  `Cslib.ForMathlib.ZLattice.normalizedDet_restrictToSpan`,
+  `Cslib.ForMathlib.ZLattice.minNormalizedDet_restrictToSpan`, and
+  `Cslib.ForMathlib.ZLattice.lattice_toMatrix_det_eq_latticeDet`: linear-isometry,
+  `restrictToSpan`, and orthonormal-basis coordinate-matrix determinant invariance.
 * `Cslib.ForMathlib.ZLattice.latticeDet_mul_le_latticeDet_of_duality`,
   `Cslib.ForMathlib.ZLattice.le_normalizedDet_of_corank`, and
   `Cslib.ForMathlib.ZLattice.minNormalizedDet_eq_minimum_of_finrank_eq_two_lt`: duality transfer
@@ -422,6 +427,13 @@ theorem finrank_eq_finrank_span (U : Submodule ℤ E) [DiscreteTopology U] :
 theorem finrank_pos_of_ne_bot {U : Submodule ℤ E} [DiscreteTopology U] (hU : U ≠ ⊥) :
     0 < finrank ℤ U :=
   (Module.finrank_pos_iff_of_free ℤ U).mpr (Submodule.nontrivial_iff_ne_bot.mpr hU)
+
+/-- A `ℤ`-submodule `U` equals the `ℤ`-span of any `ℤ`-basis `b` of `U`. -/
+theorem span_int_eq_of_basis {E' ι : Type*} [AddCommGroup E'] {U : Submodule ℤ E'}
+    (b : Basis ι ℤ U) :
+    Submodule.span ℤ (Set.range fun j => (b j : E')) = U := by
+  change Submodule.span ℤ (Set.range (U.subtype ∘ b)) = U
+  rw [Set.range_comp, ← Submodule.map_span, b.span_eq, Submodule.map_top, Submodule.range_subtype]
 
 /-- Every discrete rank-1 `ℤ`-submodule is spanned by a single nonzero vector. -/
 theorem exists_eq_span_singleton_of_finrank_eq_one {U : Submodule ℤ E} [DiscreteTopology U]
@@ -1598,6 +1610,13 @@ theorem minNormalizedDet_smul (L : Submodule ℤ E) {c : ℝ} (hc : c ≠ 0) :
     rw [minNormalizedDet_eq_zero_of_not_discrete hdisc_c,
       minNormalizedDet_eq_zero_of_not_discrete hdisc, mul_zero]
 
+omit [FiniteDimensional ℝ E] in
+/-- Determinant of a rank-1 `ℤ`-submodule with `ℤ`-basis `b` equals `‖(b 0 : E)‖`. -/
+theorem latticeDet_eq_norm_of_basis_one {U : Submodule ℤ E} (b : Basis (Fin 1) ℤ U) :
+    latticeDet U = ‖(b 0 : E)‖ := by
+  rw [latticeDet_eq_sqrt_det_gram b, Matrix.det_fin_one, Matrix.gram_apply,
+    real_inner_self_eq_norm_sq, Real.sqrt_sq (norm_nonneg _)]
+
 /-- For any discrete rank-1 lattice `K`, `minNormalizedDet K = latticeDet K`. -/
 theorem minNormalizedDet_eq_latticeDet_of_finrank_eq_one {K : Submodule ℤ E}
     [DiscreteTopology K] (hK : finrank ℤ K = 1) :
@@ -1643,6 +1662,24 @@ theorem finrank_restrictToSpan (L : Submodule ℤ E) :
   have h := (Submodule.equivMapOfInjective φ
     (Submodule.span ℝ (L : Set E)).injective_subtype (restrictToSpan L)).finrank_eq
   rwa [restrictToSpan_map L] at h
+
+/-- Real span of `U ⊓ ℝ ∙ v` equals `ℝ ∙ v` whenever a nonzero integer multiple of `v` lies in
+`U`. -/
+theorem span_inf_span_singleton_eq {U : Submodule ℤ E} {v : E}
+    (hv0 : ∃ m : ℤ, m ≠ 0 ∧ m • v ∈ U) :
+    Submodule.span ℝ ((U ⊓ (Submodule.span ℝ ({v} : Set E)).restrictScalars ℤ :
+      Submodule ℤ E) : Set E) = Submodule.span ℝ ({v} : Set E) := by
+  refine le_antisymm (Submodule.span_le.mpr fun _ hx => hx.2) ?_
+  obtain ⟨m, hm0, hmU⟩ := hv0
+  have hm1 : (m : ℝ) • v ∈ (U ⊓ (Submodule.span ℝ ({v} : Set E)).restrictScalars ℤ :
+      Submodule ℤ E) := by
+    rw [Int.cast_smul_eq_zsmul]
+    exact ⟨hmU, Submodule.smul_mem _ m (Submodule.subset_span (Set.mem_singleton _))⟩
+  refine Submodule.span_le.mpr (Set.singleton_subset_iff.mpr ?_)
+  have hv_eq : v = (m : ℝ)⁻¹ • ((m : ℝ) • v) := by
+    rw [smul_smul, inv_mul_cancel₀ (Int.cast_ne_zero.mpr hm0), one_smul]
+  have hmem := Submodule.smul_mem _ ((m : ℝ)⁻¹) (Submodule.subset_span (R := ℝ) hm1)
+  rwa [← hv_eq] at hmem
 
 end ModuleSpan
 
@@ -1706,14 +1743,19 @@ theorem minNormalizedDet_map_isometry (f : E →ₗᵢ[ℝ] F) (L : Submodule �
         minNormalizedDet_le_normalizedDet (Submodule.map_mono hU) hUmap0
     _ = normalizedDet U := normalizedDet_map_isometry f U
 
-/-- `normalizedDet (restrictToSpan L) = normalizedDet L`. -/
-theorem normalizedDet_restrictToSpan (L : Submodule ℤ E) :
-    normalizedDet (restrictToSpan L) = normalizedDet L := by
-  have h := (normalizedDet_map_isometry (Submodule.span ℝ (L : Set E)).subtypeₗᵢ
+/-- `latticeDet (restrictToSpan L) = latticeDet L`. -/
+theorem latticeDet_restrictToSpan (L : Submodule ℤ E) :
+    latticeDet (restrictToSpan L) = latticeDet L := by
+  have h := (latticeDet_map_isometry (Submodule.span ℝ (L : Set E)).subtypeₗᵢ
     (restrictToSpan L)).symm
   rw [show (Submodule.span ℝ (L : Set E)).subtypeₗᵢ.toLinearMap =
       (Submodule.span ℝ (L : Set E)).subtype from rfl, restrictToSpan_map L] at h
   exact h
+
+/-- `normalizedDet (restrictToSpan L) = normalizedDet L`. -/
+theorem normalizedDet_restrictToSpan (L : Submodule ℤ E) :
+    normalizedDet (restrictToSpan L) = normalizedDet L := by
+  simp only [normalizedDet_eq, latticeDet_restrictToSpan, finrank_restrictToSpan]
 
 /-- `minNormalizedDet (restrictToSpan L) = minNormalizedDet L`. -/
 theorem minNormalizedDet_restrictToSpan (L : Submodule ℤ E) :
@@ -1723,6 +1765,18 @@ theorem minNormalizedDet_restrictToSpan (L : Submodule ℤ E) :
   rw [show (Submodule.span ℝ (L : Set E)).subtypeₗᵢ.toLinearMap =
       (Submodule.span ℝ (L : Set E)).subtype from rfl, restrictToSpan_map L] at h
   exact h
+
+/-- Magnitude of the determinant of the coordinate matrix of a lattice `ℤ`-basis in an
+orthonormal basis equals `latticeDet N`. -/
+theorem lattice_toMatrix_det_eq_latticeDet {ι : Type*} [Fintype ι] [DecidableEq ι]
+    (e : OrthonormalBasis ι ℝ E) {N : Submodule ℤ E} (b : Basis ι ℤ N) :
+    |(e.toBasis.toMatrix (fun i => (b i : E))).det| = latticeDet N := by
+  have hm : e.toBasis.toMatrix (fun i => (b i : E)) =
+      Matrix.of fun i j => e.repr (b j : E) i := by
+    ext i j
+    rw [Basis.toMatrix_apply, OrthonormalBasis.coe_toBasis_repr_apply, Matrix.of_apply]
+  rw [hm, latticeDet_eq_sqrt_det_gram b, Matrix.gram_eq_conjTranspose_mul e, Matrix.det_mul,
+    Matrix.det_conjTranspose, star_trivial, ← sq, Real.sqrt_sq_eq_abs]
 
 end InnerIsometry
 
