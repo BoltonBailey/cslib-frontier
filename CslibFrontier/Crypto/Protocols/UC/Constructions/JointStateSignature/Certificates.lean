@@ -405,11 +405,6 @@ private theorem wordHandle_jucSigSim (m : ℕ) [NeZero m] (p : PPTParam 2)
     (lowerWith_jucSigSim_handle m p.secParam p.corrupted p.replyBound
       ((jucRealNetPort m).queryDecoder.decode request.2) (jucSigSimCodec.decode state))
 
-/-! ### Lengths in an activation -/
-
-private theorem length_realReply_tick (m : ℕ) [NeZero m] :
-    ((jucRealNetPort m).reply (Sum.inr (Sum.inl ()))).length = 2 := rfl
-
 /-! ### The certificate -/
 
 private theorem exists_replyCap (m : ℕ) [NeZero m] :
@@ -449,7 +444,7 @@ private theorem tick_bounds (m : ℕ) [NeZero m] (s' : SigState) {a b u : ℕ}
     (h : (jucSigSimCodec.enc s').length ≤ u) :
     ((jucRealNetPort m).reply (Sum.inr (Sum.inl ()))).length ≤ a + b + 3 ∧
       (jucSigSimCodec.enc s').length ≤ u :=
-  ⟨(length_realReply_tick m).trans_le (by omega), h⟩
+  ⟨by simp only [juc_simps]; omega, h⟩
 
 /-- Every supported word-level activation: the reply is not longer than the state word plus the
 bound on the replies read, and the state word grows by at most twelve times the request word,
@@ -464,15 +459,11 @@ private theorem simWord_bounds (m : ℕ) [NeZero m] (p : PPTParam 2) (q : JucRou
   · supp_cases hy [simWord] with ⟨r, hr, rfl⟩
     have h := length_reply_idealCall_le m p _ hr
     have h2 := length_reply_jucParty_le m r
-    refine ⟨?_, ?_⟩
-    · change ((jucRealNetPort m).reply (Sum.inl (Sum.elim id (fun _ => none) r))).length ≤ _
-      omega
-    · change (jucSigSimCodec.enc s).length ≤ _
-      omega
-  · have hks := length_enc_sigRoutedCall_keyGen_le p.corrupted s
-    supp_cases hy [simWord] with ⟨r, -, ⟨hrep, hy⟩ | ⟨-, rfl⟩⟩
+    dsimp only [partyReply]
+    exact ⟨by omega, by omega⟩
+  · supp_cases hy [simWord] with ⟨r, -, ⟨_, hy⟩ | ⟨-, rfl⟩⟩
     · cases hk : keyOf p.corrupted s <;> supp_cases hy [hk, Option.elim_none, Option.elim_some]
-      all_goals exact tick_bounds m (sigRoutedCall p.corrupted 0 SigInput.keyGen s).2 (by omega)
+      all_goals exact tick_bounds m _ (by dsimp only [keyState]; grind)
     · exact tick_bounds m s (by omega)
   · simp only [simWord] at hy
     split_ifs at hy with hu
@@ -484,21 +475,13 @@ private theorem simWord_bounds (m : ℕ) [NeZero m] (p : PPTParam 2) (q : JucRou
           (jucSigSimCodec.enc s).length + 8 * (sigIdealNetPort.reply r).length + 8 * m + 12 := by
         unfold submitState
         cases hx : jucReported r with
-        | none =>
-          change (jucSigSimCodec.enc s).length ≤ _
-          omega
+        | none => simp only [Option.map_none, Option.elim_none]; omega
         | some x => exact length_enc_sigRoutedCall_tagInput_le p.corrupted i j s r x hx
       exact tick_bounds m (submitState p.corrupted i j s r) (by omega)
   · obtain ⟨h1, h2⟩ := length_sigRoutedNet_le m p.corrupted nq s
     cases hf : jucForward (m := m) p.corrupted s nq <;>
-      supp_cases hy [simWord, hf, Option.elim_none, Option.elim_some]
-    all_goals
-      refine ⟨?_, ?_⟩
-      · change ((jucRealNetPort m).reply
-          (Sum.inr (Sum.inr (sigRoutedNet p.corrupted nq s).1))).length ≤ _
-        omega
-      · change (jucSigSimCodec.enc (sigRoutedNet p.corrupted nq s).2).length ≤ _
-        omega
+      supp_cases hy [simWord, hf, Option.elim_none, Option.elim_some] <;>
+      exact ⟨by dsimp only; omega, by dsimp only; omega⟩
 
 private noncomputable abbrev jucSigSimGrowth (m : ℕ) [NeZero m] (p : PPTParam 2)
     (w : List Bool) : ℕ :=

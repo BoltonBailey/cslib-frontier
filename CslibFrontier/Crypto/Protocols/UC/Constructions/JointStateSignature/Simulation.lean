@@ -102,20 +102,9 @@ private theorem CopyRel.shared_onBackdoor {j : Fin m} {c e : SigState} (h : Copy
 /-- A collected local state with an active session collected nothing. -/
 private theorem JucSide.collect_none_of_active {d : JucSide m} {r : Option SigOutput} {a : Fin m}
     (h : (d.collect r).active = some a) : r = none := by
-  obtain ⟨sl, ac⟩ := d
   cases r with
   | none => rfl
-  | some out =>
-    cases ac <;> exact (Option.some_ne_none a h.symm).elim
-
-/-- A party with the active session `a` collects a result into the slots of session `a`. -/
-private theorem JucSide.collect_some {d : JucSide m} {a : Fin m} (h : d.active = some a)
-    (out : SigOutput) :
-    d.collect (some out) =
-      { slots := Function.update d.slots a ((d.slots a).deliver out), active := none } := by
-  obtain ⟨sl, ac⟩ := d
-  obtain rfl : ac = some a := h
-  rfl
+  | some out => simp at h
 
 /-- A delivery to party `i`: the result enters the slots of the active session `a` and the copy
 of session `a`, and the shared functionality has no unanswered request of the party left. -/
@@ -127,22 +116,17 @@ private theorem SideRel.deliver {C : Finset (Fin 2)} {i : Fin 2} {V : JucSide m}
     SideRel C i { slots := Function.update V.slots a ((V.slots a).deliver out), active := none }
       e₂ (Function.update copy a c) := by
   refine ⟨fun j' => ?_, fun _ _ => he, fun a' _ ha => (Option.some_ne_none a' ha.symm).elim⟩
-  change (Function.update copy a c j').toSigSlots.restrict i =
-    (Function.update V.slots a ((V.slots a).deliver out) j').restrict i
   by_cases hj : j' = a
-  · rw [hj, Function.update_self, Function.update_self]
-    exact hs
+  · subst hj; simpa only [Function.update_self] using hs
   · update_simp using h.slots j'
 
 private theorem restrict_deliver_signature (p : SigSlots) (sig : List Bool) (i : Fin 2)
     (hi : i ≠ 0) : (p.deliver (.signature sig)).restrict i = p.restrict i := by
-  revert i
-  exact Fin.forall_fin_two.2 ⟨fun h => absurd rfl h, fun _ => rfl⟩
+  fin_cases i <;> simp_all
 
 private theorem restrict_deliver_verified (p : SigSlots) (ok : Bool) (i : Fin 2) (hi : i ≠ 1) :
     (p.deliver (.verified ok)).restrict i = p.restrict i := by
-  revert i
-  exact Fin.forall_fin_two.2 ⟨fun _ => rfl, fun h => absurd rfl h⟩
+  fin_cases i <;> simp_all
 
 private theorem onBackdoor_deliverSign_of {s : SigState} {msg sig : List Bool}
     (hp : s.pendingSign = some msg) (ha : s.acceptsSig msg sig = true) :
@@ -454,33 +438,12 @@ private theorem JucRel.net {C : Finset (Fin 2)} {s : JucState m} {e : SigState}
     (jucRealNet C q (s, e)).1 = (jucIdealNet C q (e, t)).1 ∧
       JucSim C (jucRealNet C q (s, e)).2 (jucIdealNet C q (e, t)).2 := by
   rcases q with ⟨i, req⟩ | (j | ⟨i, j⟩) | (⟨i, x⟩ | q)
-  · have hdF : ∀ {r : RoutedNetR SigOutput SigBackR × MultiSessionState 2 (Fin m) SigState},
-        jucMultiNet C (.inl (i, req)) t = r →
-          jucIdealNet C (.inl (i, req)) (e, t) =
-            (.inl (Sum.elim id (fun _ => none) r.1), (e, r.2)) := by
-      intro r hr
-      subst hr
-      rfl
-    by_cases hi : i ∈ C
+  · by_cases hi : i ∈ C
     · have hp := h.party i req
-      have hr : jucRealNet C (.inl (i, req)) (s, e) =
-          (.inl (jucRealParty C i req (s, e)).1, (jucRealParty C i req (s, e)).2) := by
-        simp only [jucRealNet, routeNet_inl, hi, ↓reduceIte]
-        rfl
-      have hm : jucMultiNet C (.inl (i, req)) t =
-          (.inl (jucMultiInput i req t).1, (jucMultiInput i req t).2) := by
-        simp only [jucMultiNet, routeNet_inl, hi, ↓reduceIte]
-        rfl
-      rw [hr, hdF hm]
+      simp only [jucRealNet_inl, jucIdealNet, jucMultiNet_inl, hi, ↓reduceIte, Sum.elim_inl, id_eq]
       exact ⟨congrArg Sum.inl hp.1, rfl, hp.2⟩
-    · have hr : jucRealNet C (.inl (i, req)) (s, e) = (.inl none, (s, e)) := by
-        simp only [jucRealNet, routeNet_inl, hi, ↓reduceIte]
-        rfl
-      have hm : jucMultiNet C (.inl (i, req)) t = (.inl none, t) := by
-        simp only [jucMultiNet, routeNet_inl, hi, ↓reduceIte]
-        rfl
-      rw [hr, hdF hm]
-      exact ⟨rfl, rfl, h⟩
+    · simp only [jucRealNet_inl, jucIdealNet, jucMultiNet_inl, hi, ↓reduceIte, Sum.elim_inl, id_eq]
+      exact ⟨trivial, rfl, h⟩
   · exact ⟨rfl, h.onKey j⟩
   · exact ⟨rfl, h.onSubmit i j⟩
   · exact ⟨rfl, rfl, h.onDirect i x⟩
@@ -504,10 +467,8 @@ theorem JucSim.party {C : Finset (Fin 2)} {x : JucState m × SigState}
       JucSim C (jucRealParty C i req x).2 (y.1, (jucMultiInput i req y.2).2) := by
   obtain ⟨s, e⟩ := x
   obtain ⟨e', t⟩ := y
-  have he : e' = e := h.shared
-  have hrel : JucRel C s e t := h.rel
-  rw [he]
-  have hp := hrel.party i req
+  obtain rfl : e' = e := h.shared
+  have hp := h.rel.party i req
   exact ⟨hp.1, rfl, hp.2⟩
 
 /-- Library construction (no cited result): a network query returns the same reply from the
@@ -520,9 +481,7 @@ theorem JucSim.net {C : Finset (Fin 2)} {x : JucState m × SigState}
       JucSim C (jucRealNet C q x).2 (jucIdealNet C q y).2 := by
   obtain ⟨s, e⟩ := x
   obtain ⟨e', t⟩ := y
-  have he : e' = e := h.shared
-  have hrel : JucRel C s e t := h.rel
-  rw [he]
-  exact hrel.net q
+  obtain rfl : e' = e := h.shared
+  exact h.rel.net q
 
 end Cslib.Crypto.Protocols.UC

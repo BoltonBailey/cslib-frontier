@@ -363,22 +363,18 @@ theorem length_encSigState_fsigOnInput_le (i : Fin 2) (x : SigInput) (e : SigSta
 /-- The encoded reply of `fsigOnInput` is no longer than `encSigState e`. -/
 theorem length_reply_fsigOnInput_le (i : Fin 2) (x : SigInput) (e : SigState) :
     (sigPartyPort.reply (fsigOnInput i x e).1).length ≤ (encSigState e).length := by
-  have hkey : ∀ pk : List Bool, (sigIOPort.reply (.key pk)).length = pk.length + 1 := fun _ => rfl
-  have hsig : ∀ s : List Bool, (sigIOPort.reply (.signature s)).length = s.length + 2 :=
-    fun _ => rfl
-  have hver : ∀ b : Bool, (sigIOPort.reply (.verified b)).length = (encBool b).length + 2 :=
-    fun _ => rfl
   change (encSilentOption sigIOPort.reply (fsigOnInput i x e).1).length ≤ _
   rw [length_encSigState]
   obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> simp
   · rcases x with _ | _ | msg | _ | ⟨pk, msg, sig⟩ | _ <;>
       simp only [fsigOnInput_zero, SigSlots.onSigner] <;>
       cases e.vk <;> cases e.sigOut <;>
-      enc_len [Option.map_some, Option.map_none, hkey, hsig]
+      enc_len [Option.map_some, Option.map_none, length_sigIOPort_reply_key,
+        length_sigIOPort_reply_signature]
   · rcases x with _ | _ | msg | _ | ⟨pk, msg, sig⟩ | _ <;>
       simp only [fsigOnInput_one, SigSlots.onVerifier] <;>
       cases e.verifyOut <;>
-      enc_len [Option.map_some, Option.map_none, hver]
+      enc_len [Option.map_some, Option.map_none, length_sigIOPort_reply_verified]
 
 private theorem length_verdict_table_le (e : SigState) (pk msg sig : List Bool) (ok : Bool) :
     (encList (encProd encBool encSigVerifyTriple) (e.verdict pk msg sig ok).2).length ≤
@@ -475,14 +471,11 @@ theorem length_sigIdealNetPort_sigRoutedNet_le (C : Finset (Fin 2))
     have h1 := length_reply_fsigOnInput_le i x e
     have h2 := length_encSigState_fsigOnInput_le i x e
     have h3 := sigInputWordSize_le_query x
-    have hrep : ∀ o : Option SigOutput,
-        (sigIdealNetPort.reply (Sum.inl o)).length = (sigPartyPort.reply o).length + 1 :=
-      fun _ => rfl
     rw [sigRoutedNet_inl]
     split_ifs <;> dsimp only
-    · exact ⟨(hrep _).le.trans (Nat.succ_le_succ h1), by omega⟩
-    · refine ⟨?_, by omega⟩
-      enc_len [sigIdealNetPort, WordPort.sum, sigPartyPort, WordPort.party]
+    · exact ⟨(length_sigIdealNetPort_reply_inl _).le.trans (Nat.succ_le_succ h1), by omega⟩
+    · exact ⟨by rw [length_sigIdealNetPort_reply_inl, length_sigPartyPort_reply_none]; omega,
+        by omega⟩
   · have h1 := length_reply_fsigOnBackdoor_le b e
     have h2 := length_encSigState_fsigOnBackdoor_le b e
     have hq : (sigBackPort.query b).length ≤ (sigIdealNetPort.query (Sum.inr b)).length :=

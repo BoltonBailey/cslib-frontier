@@ -83,6 +83,18 @@ def SigSlots.restrict (p : SigSlots) (i : Fin 2) : SigSlots :=
     { keyGenPending := p.keyGenPending, pendingSign := p.pendingSign, sigOut := p.sigOut }
   else { pendingVerify := p.pendingVerify, verifyOut := p.verifyOut }
 
+/-- The signer's projection of `SigSlots` keeps `keyGenPending`, `pendingSign`, and `sigOut`. -/
+@[simp, scoped grind =]
+theorem SigSlots.restrict_zero (p : SigSlots) :
+    p.restrict 0 =
+      { keyGenPending := p.keyGenPending, pendingSign := p.pendingSign, sigOut := p.sigOut } :=
+  rfl
+
+/-- The verifier's projection of `SigSlots` keeps `pendingVerify` and `verifyOut`. -/
+@[simp, scoped grind =]
+theorem SigSlots.restrict_one (p : SigSlots) :
+    p.restrict 1 = { pendingVerify := p.pendingVerify, verifyOut := p.verifyOut } := rfl
+
 /-- A function of the slots that factors through the part of party `i` respects agreement
 on that part. -/
 theorem SigSlots.restrict_congr {i : Fin 2} {f : SigSlots → SigSlots}
@@ -102,58 +114,48 @@ private theorem onInput_restrict (p : SigSlots) (vk : Option (List Bool)) (i : F
     (x : SigInput) :
     ((p.restrict i).onInput vk i x).1 = (p.onInput vk i x).1 ∧
       ((p.restrict i).onInput vk i x).2.restrict i = (p.onInput vk i x).2.restrict i := by
-  obtain ⟨kg, ps, so, pv, vo⟩ := p
-  revert i
-  refine Fin.forall_fin_two.2 ⟨?_, ?_⟩
-  · cases x with
-    | keyGen => cases vk <;> cases kg <;> exact ⟨rfl, rfl⟩
-    | sign msg => cases vk <;> cases ps <;> exact ⟨rfl, rfl⟩
-    | _ => exact ⟨rfl, rfl⟩
-  · cases x with
-    | verify pk msg sig => cases pv <;> exact ⟨rfl, rfl⟩
-    | _ => exact ⟨rfl, rfl⟩
+  obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> simp
+  · cases x <;>
+      simp only [SigSlots.onInput, SigSlots.onSigner, SigSlots.restrict_zero, ↓reduceIte, and_self]
+    all_goals split_ifs <;> grind
+  · cases x <;>
+      simp only [SigSlots.onInput, SigSlots.onVerifier, SigSlots.restrict_one,
+        Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, ↓reduceIte, and_self]
+    split_ifs <;> grind
 
 /-- An input of party `i` leaves the other party's part of the slots unchanged. -/
 private theorem restrict_onInput_of_ne (p : SigSlots) (vk : Option (List Bool)) (i i' : Fin 2)
     (h : i' ≠ i) (x : SigInput) : (p.onInput vk i x).2.restrict i' = p.restrict i' := by
-  obtain ⟨kg, ps, so, pv, vo⟩ := p
-  revert i i'
-  refine Fin.forall_fin_two.2 ⟨Fin.forall_fin_two.2 ⟨fun h => absurd rfl h, fun _ => ?_⟩,
-    Fin.forall_fin_two.2 ⟨fun _ => ?_, fun h => absurd rfl h⟩⟩
-  · cases x with
-    | keyGen => cases vk <;> cases kg <;> rfl
-    | sign msg => cases vk <;> cases ps <;> rfl
-    | _ => rfl
-  · cases x with
-    | verify pk msg sig => cases pv <;> rfl
-    | _ => rfl
+  obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> simp
+  · obtain rfl | rfl : i' = 0 ∨ i' = 1 := by fin_cases i' <;> simp
+    · exact absurd rfl h
+    · cases x <;> simp only [SigSlots.onInput, SigSlots.onSigner, SigSlots.restrict_one, ↓reduceIte]
+      all_goals split_ifs <;> rfl
+  · obtain rfl | rfl : i' = 0 ∨ i' = 1 := by fin_cases i' <;> simp
+    · cases x <;> simp only [SigSlots.onInput, SigSlots.onVerifier, SigSlots.restrict_zero,
+        Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, ↓reduceIte]
+      split_ifs <;> rfl
+    · exact absurd rfl h
 
 /-- The unanswered request of party `i` is in the party's part of the slots. -/
+@[simp, scoped grind =]
 theorem SigSlots.unanswered_restrict (p : SigSlots) (i : Fin 2) :
     (p.restrict i).unanswered i = p.unanswered i := by
-  revert i
-  exact Fin.forall_fin_two.2 ⟨rfl, rfl⟩
+  fin_cases i <;> rfl
 
 /-- An input does not replace an unanswered request. -/
 private theorem unanswered_onInput (p : SigSlots) (vk : Option (List Bool)) (i : Fin 2)
     (x : SigInput) (h : p.unanswered i ≠ none) :
     (p.onInput vk i x).2.unanswered i = p.unanswered i := by
-  obtain ⟨kg, ps, so, pv, vo⟩ := p
-  revert i
-  refine Fin.forall_fin_two.2 ⟨fun h => ?_, fun h => ?_⟩
-  · cases x with
-    | keyGen => cases vk <;> cases kg <;> rfl
-    | sign msg =>
-      cases ps with
-      | none => exact absurd rfl h
-      | some w => cases vk <;> rfl
-    | _ => rfl
-  · cases x with
-    | verify pk msg sig =>
-      cases pv with
-      | none => exact absurd rfl h
-      | some w => rfl
-    | _ => rfl
+  obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> simp
+  · cases x <;>
+      simp only [SigSlots.onInput, SigSlots.onSigner, SigSlots.unanswered_zero, ↓reduceIte] at h ⊢
+    · split_ifs <;> rfl
+    · split_ifs with hs <;> simp_all
+  · cases x <;>
+      simp only [SigSlots.onInput, SigSlots.onVerifier, SigSlots.unanswered_one,
+        Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, ↓reduceIte] at h ⊢
+    split_ifs with hv <;> simp_all
 
 /-! ### Local views and copies -/
 
@@ -165,32 +167,16 @@ def JucState.view (s : JucState m) (C : Finset (Fin 2)) (e : SigState) (i : Fin 
 /-- A local state with the activity of a collected state is not changed by collecting again. -/
 private theorem JucSide.collect_eq_self {d d' : JucSide m} {r : Option SigOutput}
     (h : d'.active = (d.collect r).active) : d'.collect r = d' := by
-  obtain ⟨sl, ac⟩ := d
-  obtain ⟨sl', ac'⟩ := d'
   cases r with
   | none => rfl
-  | some out =>
-    cases ac with
-    | none =>
-      obtain rfl : ac' = none := h
-      rfl
-    | some a =>
-      obtain rfl : ac' = none := h
-      rfl
-
-private theorem JucSide.collect_of_idle {d : JucSide m} (h : d.active = none)
-    (r : Option SigOutput) : d.collect r = d := by
-  obtain ⟨sl, ac⟩ := d
-  obtain rfl : ac = none := h
-  cases r <;> rfl
+  | some out => exact JucSide.collect_of_idle (h.trans (JucSide.active_collect_some d out)) _
 
 /-- The view of the party whose local state was replaced by a state that is collected already. -/
 private theorem view_update_self (s : JucState m) (C : Finset (Fin 2)) (e₂ : SigState) (i : Fin 2)
     (d' : JucSide m) (k' : Fin m → Option (List Bool))
     (hd : d'.collect (sigPolled C i e₂) = d') :
     ({ side := Function.update s.side i d', keys := k' } : JucState m).view C e₂ i = d' := by
-  simp only [JucState.view, Function.update_self]
-  exact hd
+  simp only [JucState.view, Function.update_self, hd]
 
 /-- The view of a party whose local state was not replaced and that polls the same result. -/
 private theorem view_update_of_ne (s : JucState m) (C : Finset (Fin 2)) {e e₂ : SigState}
@@ -200,40 +186,15 @@ private theorem view_update_of_ne (s : JucState m) (C : Finset (Fin 2)) {e e₂ 
       s.view C e i' := by
   simp only [JucState.view, Function.update_of_ne hne, hp]
 
-/-- The copies after the copy of session `j` was replaced. -/
-theorem jucCopy_update (t : MultiSessionState 2 (Fin m) SigState) (j : Fin m)
-    (c : SigState) :
-    jucCopy { t with sessions := Function.update t.sessions j (some c) } =
-      Function.update (jucCopy t) j c := by
-  funext j'
-  by_cases h : j' = j <;> simp [jucCopy, h]
-
-/-- The result that the signer polls: the delivered signature, unless the signer is corrupted. -/
-theorem sigPolled_zero (C : Finset (Fin 2)) (e : SigState) :
-    sigPolled C 0 e = if (0 : Fin 2) ∈ C then none else e.sigOut.map SigOutput.signature := by
-  by_cases h : (0 : Fin 2) ∈ C <;> simp only [sigPolled, sigRoutedCall, h, ↓reduceIte]
-  rfl
-
-/-- The result that the verifier polls: the verdict, unless the verifier is corrupted. -/
-theorem sigPolled_one (C : Finset (Fin 2)) (e : SigState) :
-    sigPolled C 1 e = if (1 : Fin 2) ∈ C then none else e.verifyOut.map SigOutput.verified := by
-  by_cases h : (1 : Fin 2) ∈ C <;> simp only [sigPolled, sigRoutedCall, h, ↓reduceIte]
-  rfl
-
 /-- The result that party `i` polls depends on the party's part of the slots only. -/
 theorem sigPolled_eq_of_restrict (C : Finset (Fin 2)) {e e' : SigState} (i : Fin 2)
     (h : e'.toSigSlots.restrict i = e.toSigSlots.restrict i) :
     sigPolled C i e' = sigPolled C i e := by
-  revert i
-  refine Fin.forall_fin_two.2 ⟨fun h => ?_, fun h => ?_⟩
+  obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> simp
   · have h0 : e'.sigOut = e.sigOut := (congrArg SigSlots.sigOut h :)
-    rw [sigPolled_zero, sigPolled_zero, h0]
+    simp only [sigPolled_zero, h0]
   · have h1 : e'.verifyOut = e.verifyOut := (congrArg SigSlots.verifyOut h :)
-    rw [sigPolled_one, sigPolled_one, h1]
-
-private theorem sigPolled_of_mem {C : Finset (Fin 2)} {i : Fin 2} (h : i ∈ C) (e : SigState) :
-    sigPolled C i e = none := by
-  simp only [sigPolled, sigRoutedCall, h, ↓reduceIte]
+    simp only [sigPolled_one, h1]
 
 /-! ### The relation -/
 
@@ -319,17 +280,11 @@ theorem SideRel.transfer {C : Finset (Fin 2)} {i : Fin 2} {V : JucSide m}
 theorem JucRel.init (C : Finset (Fin 2)) (κ : ℕ) :
     JucRel C ({} : JucState m) { signerCorrupt := decide ((0 : Fin 2) ∈ C) }
       { secParam := κ, corrupted := C, sessions := fun _ => none } := by
-  have hV : ∀ i, ({} : JucState m).view C { signerCorrupt := decide ((0 : Fin 2) ∈ C) } i = {} :=
-    fun i => JucSide.collect_of_idle rfl _
-  refine ⟨rfl, SigState.inv_init _, fun j => ⟨SigState.inv_init _, rfl,
-    fun _ h => (Option.some_ne_none _ h.symm).elim, fun _ _ h => (List.not_mem_nil h).elim,
-    fun _ _ _ h => (List.not_mem_nil h).elim, fun _ _ _ _ h => (List.not_mem_nil h).elim⟩,
-    fun j => rfl, fun i => ?_⟩
-  rw [hV i]
-  revert i
-  refine Fin.forall_fin_two.2 ⟨⟨fun j => rfl, fun _ _ => rfl, fun a _ h => ?_⟩,
-    ⟨fun j => rfl, fun _ _ => rfl, fun a _ h => ?_⟩⟩ <;>
-  exact (Option.some_ne_none a h.symm).elim
+  refine ⟨rfl, SigState.inv_init _, fun _ => ⟨SigState.inv_init _, rfl, by simp, by simp, by simp,
+    by simp⟩, fun _ => rfl, fun i => ?_⟩
+  obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> simp
+  all_goals exact ⟨fun _ => by simp [JucState.view, jucCopy], fun _ _ => rfl,
+    fun a _ h => by simp [JucState.view] at h⟩
 
 /-- The relation depends on the protocol state through the keys and the views, and on the
 multi-session functionality through the copies. -/
@@ -382,12 +337,8 @@ private theorem SideRel.update {C : Finset (Fin 2)} {i : Fin 2} {V : JucSide m} 
 theorem SideRel.update_copy {C : Finset (Fin 2)} {i : Fin 2} {V : JucSide m}
     {e : SigState} {copy : Fin m → SigState} (h : SideRel C i V e copy) (j : Fin m)
     (c : SigState) (hs : c.toSigSlots.restrict i = (copy j).toSigSlots.restrict i) :
-    SideRel C i V e (Function.update copy j c) := by
-  refine h.transfer (fun j' => ?_) fun _ => rfl
-  by_cases hj : j' = j
-  · rw [hj, Function.update_self]
-    exact hs
-  · rw [Function.update_of_ne hj]
+    SideRel C i V e (Function.update copy j c) :=
+  h.transfer (fun j' => by by_cases hj : j' = j <;> simp [hj, hs]) fun _ => rfl
 
 /-! ### Inputs of the parties -/
 
@@ -450,18 +401,10 @@ private theorem sigRoutedCall_of_notMem {C : Finset (Fin 2)} {i : Fin 2} (hi : i
     (x : SigInput) (e : SigState) : sigRoutedCall C i x e = fsigOnInput i x e :=
   ite_eq_right hi
 
-private theorem sigKeyOf_map_key (o : Option (List Bool)) :
-    sigKeyOf (o.map SigOutput.key) = o := by
-  cases o <;> rfl
-
 /-- The key that the signer fetches from the shared functionality. -/
 private theorem sigKeyOf_pollKey (C : Finset (Fin 2)) (e : SigState) :
     sigKeyOf (sigRoutedCall C 0 .pollKey e).1 = if (0 : Fin 2) ∈ C then none else e.vk := by
-  by_cases h0 : (0 : Fin 2) ∈ C
-  · rw [sigRoutedCall_of_mem h0, ite_eq_left h0]
-    rfl
-  · rw [sigRoutedCall_of_notMem h0, ite_eq_right h0]
-    exact sigKeyOf_map_key e.vk
+  by_cases h0 : (0 : Fin 2) ∈ C <;> simp [sigRoutedCall, h0, fsigOnInput_zero, SigSlots.onSigner]
 
 /-- Storing the collected local state of a party does not change the views. -/
 private theorem view_store (s : JucState m) (C : Finset (Fin 2)) (e : SigState) (i : Fin 2)
@@ -476,8 +419,7 @@ private theorem view_store (s : JucState m) (C : Finset (Fin 2)) (e : SigState) 
 
 private theorem restrict_keyGenPending (p : SigSlots) (b : Bool) (i : Fin 2) (hi : i ≠ 0) :
     ({ p with keyGenPending := b } : SigSlots).restrict i = p.restrict i := by
-  revert i
-  exact Fin.forall_fin_two.2 ⟨fun h => absurd rfl h, fun _ => rfl⟩
+  fin_cases i <;> simp_all
 
 /-- A key-generation request changes at most the slot of the request. -/
 private theorem onInput_keyGen (p : SigSlots) (vk : Option (List Bool)) :
@@ -490,12 +432,7 @@ theorem sigPolled_unanswered_of_fields (C : Finset (Fin 2)) {e e₂ : SigState}
     (h0 : e₂.sigOut = e.sigOut) (h1 : e₂.verifyOut = e.verifyOut)
     (h2 : e₂.pendingSign = e.pendingSign) (h3 : e₂.pendingVerify = e.pendingVerify) (i : Fin 2) :
     sigPolled C i e₂ = sigPolled C i e ∧ e₂.unanswered i = e.unanswered i := by
-  revert i
-  refine Fin.forall_fin_two.2 ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩⟩
-  · rw [sigPolled_zero, sigPolled_zero, h0]
-  · exact congrArg (Option.map SigInput.sign) h2
-  · rw [sigPolled_one, sigPolled_one, h1]
-  · exact congrArg (Option.map _) h3
+  fin_cases i <;> simp [sigPolled_zero, sigPolled_one, h0, h1, h2, h3]
 
 /-- The signer's call for key generation keeps the relation, the results that the parties poll
 and the shared key. -/
@@ -577,14 +514,7 @@ private theorem JucRel.registerKey {C : Finset (Fin 2)} {s : JucState m} {e : Si
         fun pk' hk' => (Option.some.inj hk') ▸ hvk, (h.copy j).signed, (h.copy j).tagged,
         (h.copy j).settled⟩
     · update_simp using h.copy j'
-  · rw [hcopy]
-    by_cases hj : j' = j
-    · rw [hj, Function.update_self]
-      change some pk = Function.update s.keys j (some pk) j
-      rw [Function.update_self]
-    · rw [Function.update_of_ne hj]
-      change _ = Function.update s.keys j (some pk) j'
-      update_simp using h.keys j'
+  · by_cases hj : j' = j <;> simp [hcopy, hj, h.keys j']
   · rw [hcopy]
     by_cases hi : i' = 0
     · rw [hi, hview]
@@ -640,30 +570,19 @@ theorem JucRel.onKey {C : Finset (Fin 2)} {s : JucState m} {e : SigState}
 
 /-! ### Scheduling queries: passing a request on -/
 
-private theorem elim_of_none {α β : Type} {o : Option α} (h : o = none) (a : β) (f : α → β) :
-    o.elim a f = a := by
-  subst h
-  rfl
-
-private theorem elim_of_some {α β : Type} {o : Option α} {x : α} (h : o = some x) (a : β)
-    (f : α → β) : o.elim a f = f x := by
-  subst h
-  rfl
-
 private theorem elim_routedCall_of_mem {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∈ C)
     (o : Option SigInput) (e : SigState) :
     (o.elim e fun x => (sigRoutedCall C i x e).2) = e := by
   cases o with
   | none => rfl
-  | some x => exact (congrArg Prod.snd (sigRoutedCall_of_mem hi x e) :)
+  | some x => simp [sigRoutedCall_of_mem hi]
 
 /-- A backdoor poll for the unanswered request of party `i` reports the request and does not
 change the state. -/
 private theorem onBackdoor_sigBackPoll (i : Fin 2) (c : SigState) :
     (fsigOnBackdoor (sigBackPoll i) c).2 = c ∧
       jucReported (.inr (fsigOnBackdoor (sigBackPoll i) c).1) = c.unanswered i := by
-  revert i
-  exact Fin.forall_fin_two.2 ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩
+  fin_cases i <;> exact ⟨rfl, rfl⟩
 
 /-- A request of slots `q`, tagged and passed on to slots `p` with no unanswered request (and,
 for the signer, with a key), is recorded as the unanswered request, and the result is reset. -/
@@ -773,25 +692,22 @@ private theorem JucRel.onSubmit_of_mem {C : Finset (Fin 2)} {s : JucState m} {e 
     (j : Fin m) :
     JucSim C (jucRealNet C (.inr (.inl (.submit i j))) (s, e)).2
       (jucIdealNet C (.inr (.inl (.submit i j))) (e, t)).2 := by
-  have hreal : ∃ d' : JucSide m, d'.slots = (s.view C e i).slots ∧
-      (jucRealNet C (.inr (.inl (.submit i j))) (s, e)).2 =
-        ({ s with side := Function.update s.side i d' }, e) := by
-    cases hn : (s.view C e i).next i j with
-    | none => exact ⟨s.view C e i, rfl, elim_of_none hn _ _⟩
-    | some x =>
-      exact ⟨{ s.view C e i with active := some j }, rfl, (elim_of_some hn _ _).trans
-        (congrArg (Prod.mk _) (congrArg Prod.snd (sigRoutedCall_of_mem hi x e)))⟩
-  have ht₁ := jucCopy_sigBackPoll C i j t
   have hideal : ∃ t', jucCopy t' = jucCopy t ∧
       (jucIdealNet C (.inr (.inl (.submit i j))) (e, t)).2 = (e, t') := by
     by_cases hu : (e.unanswered i).isSome = true
     · exact ⟨t, rfl, ite_eq_left hu⟩
-    · exact ⟨_, ht₁, (ite_eq_right hu).trans
+    · exact ⟨_, jucCopy_sigBackPoll C i j t, (ite_eq_right hu).trans
         (congrArg (fun e' => (e', _)) (elim_routedCall_of_mem hi _ e))⟩
-  obtain ⟨d', hd', hr⟩ := hreal
   obtain ⟨t', ht', hd⟩ := hideal
-  rw [hr, hd]
-  exact ⟨rfl, (h.of_corrupt hi d' hd').congr rfl (fun _ => rfl) ht'⟩
+  rw [jucRealNet_submit, hd]
+  cases hn : ((s.side i).collect (sigPolled C i e)).next i j with
+  | none =>
+    simp only [hn, Option.elim_none]
+    exact ⟨rfl, (h.of_corrupt hi (s.view C e i) rfl).congr rfl (fun _ => rfl) ht'⟩
+  | some x =>
+    simp only [hn, Option.elim_some, sigRoutedCall_of_mem hi]
+    exact ⟨rfl, (h.of_corrupt hi { s.view C e i with active := some j } rfl).congr rfl
+      (fun _ => rfl) ht'⟩
 
 private theorem JucRel.onSubmit_of_notMem {C : Finset (Fin 2)} {s : JucState m} {e : SigState}
     {t : MultiSessionState 2 (Fin m) SigState} (h : JucRel C s e t) {i : Fin 2} (hi : i ∉ C)
@@ -804,38 +720,33 @@ private theorem JucRel.onSubmit_of_notMem {C : Finset (Fin 2)} {s : JucState m} 
       ((s.view C e i).slots j).unanswered i :=
     hpoll.2.trans (SigSlots.restrict_congr_fun (g := fun p : SigSlots => p.unanswered i)
       (fun p => SigSlots.unanswered_restrict p i) ((h.side i).slots j))
+  rw [jucRealNet_submit]
   cases hact : (s.view C e i).active with
   | some a =>
     have hb := (h.side i).busy a hi hact
-    have hn : (s.view C e i).next i j = none := by simp [JucSide.next, hact]
     have hu : (e.unanswered i).isSome = true := by
       rw [hb.2]
-      cases hx : ((s.view C e i).slots a).unanswered i with
-      | none => exact absurd hx hb.1
-      | some x => rfl
-    have hr : (jucRealNet C (.inr (.inl (.submit i j))) (s, e)).2 = _ := elim_of_none hn _ _
-    have hd : (jucIdealNet C (.inr (.inl (.submit i j))) (e, t)).2 = _ := ite_eq_left hu
-    rw [hr, hd]
+      cases hx : ((s.view C e i).slots a).unanswered i <;> simp_all
+    dsimp only [jucIdealNet]
+    dsimp only [JucState.view] at hact ⊢
+    rw [JucSide.next_of_active_some hact, Option.elim_none, ite_eq_left hu]
     exact ⟨rfl, h.congr rfl (view_store s C e i _ rfl) rfl⟩
   | none =>
     have hu : ¬(e.unanswered i).isSome = true := by simp [(h.side i).idle hi hact]
-    have hd : (jucIdealNet C (.inr (.inl (.submit i j))) (e, t)).2 = _ := ite_eq_right hu
     cases hx : ((s.view C e i).slots j).unanswered i with
     | none =>
-      have hn : (s.view C e i).next i j = none := by simp [JucSide.next, hact, hx]
-      have hr : (jucRealNet C (.inr (.inl (.submit i j))) (s, e)).2 = _ := elim_of_none hn _ _
-      rw [hr, hd]
-      dsimp only
-      rw [hrep, hx]
+      dsimp only [jucIdealNet]
+      dsimp only [JucState.view] at hact hx hrep ⊢
+      rw [JucSide.next_of_active_none hact, hx, Option.map_none, Option.elim_none,
+        ite_eq_right hu, hrep, hx, Option.map_none, Option.elim_none]
       exact ⟨rfl, h.congr rfl (view_store s C e i _ rfl) ht₁⟩
     | some x =>
-      have hn : (s.view C e i).next i j = some (tagInput j x) := by
-        simp [JucSide.next, hact, hx]
-      have hr : (jucRealNet C (.inr (.inl (.submit i j))) (s, e)).2 = _ := elim_of_some hn _ _
-      rw [hr, hd]
-      dsimp only
-      rw [hrep, hx]
-      exact ⟨rfl, (h.submit hi j x hact hx).congr rfl (fun _ => rfl) ht₁⟩
+      have hsub := (h.submit hi j x hact hx).congr rfl (fun _ => rfl) ht₁
+      dsimp only [jucIdealNet]
+      dsimp only [JucState.view] at hact hx hrep ⊢
+      rw [JucSide.next_of_active_none hact, hx, Option.map_some, Option.elim_some,
+        ite_eq_right hu, hrep, hx, Option.map_some, Option.elim_some]
+      exact ⟨rfl, hsub⟩
 
 /-- A direct input of a corrupted party to the shared functionality keeps the relation. -/
 theorem JucRel.onDirect {C : Finset (Fin 2)} {s : JucState m} {e : SigState}

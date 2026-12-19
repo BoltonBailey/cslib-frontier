@@ -14,12 +14,11 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Forger
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Codec
 import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.SimulatorCert
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ForgerComparison
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
@@ -306,57 +305,44 @@ private theorem advantage_jucSigPlain_eq_sigProtocol (m : ℕ) (S : WordSignatur
           (innerTester (jucSigHybrid m) C A Z)) draw κ)
         (sampled (exec fsig.toProtocol (sigSim S) C
           (innerTester (jucSigHybrid m) C A Z)) draw κ) := by
-  have hreal : sampled (exec (jucSigPlainProtocol m S) A C Z) draw κ =
-      sampled (exec (sigProtocol S) (dummyAdversary 2 _ _) C
-        (innerTester (jucSigHybrid m) C A Z)) draw κ := by
-    unfold sampled
-    congr 1
-    funext z
-    rw [exec_eq_exec_dummy, jucSigPlainProtocol, exec_compose_dummy]
-  have hideal : sampled (exec (fsig.multiSession (Fin m)).toProtocol
-        (compSim (jucSigPlainDummySim m S) A) C Z) draw κ =
-      sampled (exec fsig.toProtocol (sigSim S) C
-        (innerTester (jucSigHybrid m) C A Z)) draw κ := by
-    unfold sampled
-    congr 1
-    funext z
-    rw [JucPlainInternal.eval_exec_compSim_plainDummySim_eq m S A C Z κ z]
-    rw [exec_compSim (φ := (fsig.multiSession (Fin m)).toProtocol), ← eval_exec_jucSig_eq,
-      ← exec_eq_exec_dummy (jucSigProtocol m)]
-    change (exec (compose (jucSigHybrid m) fsig.toProtocol)
-      (compSim (hybridSim (sigSim S)) A) C Z κ z).eval = _
-    rw [exec_compSim, eval_exec_compose_hybridSim]
+  have hreal := sampled_eval_eq (exec (jucSigPlainProtocol m S) A C Z)
+    (exec (sigProtocol S) (dummyAdversary 2 _ _) C (innerTester (jucSigHybrid m) C A Z)) draw κ
+    fun z => by rw [exec_eq_exec_dummy, jucSigPlainProtocol, exec_compose_dummy]
+  have hideal := sampled_eval_eq
+    (exec (fsig.multiSession (Fin m)).toProtocol (compSim (jucSigPlainDummySim m S) A) C Z)
+    (exec fsig.toProtocol (sigSim S) C (innerTester (jucSigHybrid m) C A Z)) draw κ fun z => by
+      rw [JucPlainInternal.eval_exec_compSim_plainDummySim_eq m S A C Z κ z,
+        exec_compSim (φ := (fsig.multiSession (Fin m)).toProtocol), ← eval_exec_jucSig_eq,
+        ← exec_eq_exec_dummy (jucSigProtocol m)]
+      change (exec (compose (jucSigHybrid m) fsig.toProtocol)
+        (compSim (hybridSim (sigSim S)) A) C Z κ z).eval = _
+      rw [exec_compSim, eval_exec_compose_hybridSim]
   rw [hreal, hideal]
 
 /-- `jucSigHybrid m` makes at most `3` child UC queries (`sigPoll 0`, `keyGen`, `pollKey` in
 `.key j`) and zero private samples per activation. -/
 theorem jucSigHybrid_isBounded (m κ : ℕ) (C : Finset (Fin 2)) :
     (jucSigHybrid m κ C).IsBounded 3 := by
+  have hq : ∀ (q : Fin 2 × SigInput) {α : Type} {k : Option SigOutput →
+      ProbOracleComp (partySpec 2 SigInput SigOutput) α} {n : ℕ},
+      (∀ r, OracleComp.IsCostBounded (cost := fun _ => 1) (k r) n) →
+      OracleComp.IsCostBounded (cost := fun _ => 1)
+        (ProbOracleComp.query (spec := partySpec 2 SigInput SigOutput) q >>= k) (n + 1) :=
+    fun q {_ _ _} hk => ((OracleComp.IsCostBounded.query (cost := fun _ => 1)
+      (Sum.inr q)).bind hk).mono (by omega)
   refine ⟨OracleComp.IsCostBounded.pure _ 3, fun q s => ?_⟩
   rcases q with ⟨i, req⟩ | (j | ⟨i, j⟩)
-  · refine ((OracleComp.IsCostBounded.query (cost := fun _ => 1)
-        (Sum.inr ((i, sigPoll i) : Fin 2 × SigInput))).bind fun _ =>
-      (OracleComp.IsCostBounded.pure _ 0 : OracleComp.IsCostBounded _ _ 0)).mono (by decide)
-  · refine ((OracleComp.IsCostBounded.query (cost := fun _ => 1)
-        (Sum.inr (((0 : Fin 2), sigPoll 0) : Fin 2 × SigInput))).bind fun r =>
-      (?_ : OracleComp.IsCostBounded _ _ 2)).mono (by decide)
+  · exact (hq _ fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by decide)
+  · refine hq _ fun r => ?_
     dsimp only
     split_ifs
-    · exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1)
-          (Sum.inr (((0 : Fin 2), SigInput.keyGen) : Fin 2 × SigInput))).bind fun _ =>
-        ((OracleComp.IsCostBounded.query (cost := fun _ => 1)
-          (Sum.inr (((0 : Fin 2), SigInput.pollKey) : Fin 2 × SigInput))).bind fun _ =>
-          (OracleComp.IsCostBounded.pure _ 0 : OracleComp.IsCostBounded _ _ 0))).mono (by decide)
+    · exact hq _ fun _ => hq _ fun _ => OracleComp.IsCostBounded.pure _ 0
     · exact OracleComp.IsCostBounded.pure _ 2
-  · refine ((OracleComp.IsCostBounded.query (cost := fun _ => 1)
-        (Sum.inr ((i, sigPoll i) : Fin 2 × SigInput))).bind fun r =>
-      (?_ : OracleComp.IsCostBounded _ _ 2)).mono (by decide)
+  · refine hq _ fun r => ?_
     dsimp only
     cases ((s.side i).collect r).next i j
     · exact OracleComp.IsCostBounded.pure _ 2
-    · exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1)
-          (Sum.inr ((i, _) : Fin 2 × SigInput))).bind fun _ =>
-        (OracleComp.IsCostBounded.pure _ 1 : OracleComp.IsCostBounded _ _ 1)).mono (by decide)
+    · exact (hq _ fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by decide)
 
 /-- Concrete signing-query upper bound `ucAbsorbBound (ucAbsorbBound qZ qA) 3` for the extracted
 child forger `ucForger S C (innerTester (jucSigHybrid m) C A Z) draw` when `A` has call bound
@@ -401,14 +387,10 @@ theorem advantage_jucSigPlain_le_eufCma (m : ℕ) (S : WordSignatureScheme) {Q R
         (ProbComp.eval
           (S.eufCmaGame (ucForger S C (innerTester (jucSigHybrid m) C A Z) draw) κ)) := by
   by_cases h0 : (0 : Fin 2) ∈ C
-  · have heq : sampled (exec (jucSigPlainProtocol m S) A C Z) draw κ =
-        sampled (exec (fsig.multiSession (Fin m)).toProtocol
-          (compSim (jucSigPlainDummySim m S) A) C Z) draw κ := by
-      unfold sampled
-      congr 1
-      funext z
-      exact eval_exec_jucSigPlain_of_mem m S A h0 Z κ z
-    rw [heq, Game.advantage_self]
+  · rw [sampled_eval_eq (exec (jucSigPlainProtocol m S) A C Z)
+        (exec (fsig.multiSession (Fin m)).toProtocol (compSim (jucSigPlainDummySim m S) A) C Z)
+        draw κ (fun z => eval_exec_jucSigPlain_of_mem m S A h0 Z κ z),
+      Game.advantage_self]
     exact bot_le
   · rw [advantage_jucSigPlain_eq_sigProtocol]
     have hle := advantage_sigProtocol_le_eufCma S (dummyAdversary 2 _ _) h0
@@ -570,12 +552,11 @@ theorem not_eufCma_untaggedBypassSig (m : ℕ) (S : WordSignatureScheme) :
         1 := fun κ => by
     have hev : ProbComp.eval ((untaggedBypassSig m S).eufCmaGame zeroPairForger κ) =
         PMF.pure true := by
-      calc
-        ProbComp.eval ((untaggedBypassSig m S).eufCmaGame zeroPairForger κ)
-            = PMF.map (fun _ => true) (S.keyGen κ).eval := by
-              simp [WordSignatureScheme.eufCmaGame, zeroPairForger, untaggedBypassSig,
-                untagSession, splitSessionTag]
-        _ = PMF.pure true := by erw [PMF.map_const]
+      simp only [WordSignatureScheme.eufCmaGame, zeroPairForger, untaggedBypassSig,
+        ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_run_interpret_eq_runWith,
+        ProbOracleComp.runWith_pure, PMF.pure_bind, untagSession_nil, Option.isNone_none,
+        Bool.true_or, List.contains_nil, Bool.not_false, Bool.true_and]
+      exact PMF.bind_const _ _
     simp [Game.succProbability, hev]
   exact Cslib.Crypto.not_negligible_const one_ne_zero (by simpa only [hsucc] using hneg)
 
@@ -601,83 +582,68 @@ private theorem sigSlots_onInput_preserves_tv {m : ℕ} (sl : SigSlots) (reg : O
     ∀ pk w sig, (sl.onInput reg i inp).2.pendingVerify = some (pk, w, sig) →
       (untagSession (m := m) w).isSome = true := by
   intro pk w sig he
-  by_cases hi : i = 0
-  · subst hi
-    simp only [SigSlots.onInput, ↓reduceIte] at he
-    exact hcur pk w sig (sigSlots_onSigner_pendingVerify reg sl inp ▸ he)
-  · have hi1 : i = 1 := by fin_cases i <;> simp_all
-    subst hi1
-    simp only [SigSlots.onInput, show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte] at he
-    rcases inp with _ | _ | _ | _ | ⟨pk', w', sig'⟩ | _
-    · exact hcur pk w sig he
-    · exact hcur pk w sig he
-    · exact hcur pk w sig he
-    · exact hcur pk w sig he
-    · simp only [SigSlots.onVerifier] at he
-      split_ifs at he
-      · obtain ⟨rfl, rfl, rfl⟩ := Option.some.inj he
-        exact hin rfl pk w sig rfl
-      · exact hcur pk w sig he
+  obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> simp
+  · exact hcur pk w sig (sigSlots_onSigner_pendingVerify reg sl inp ▸ he)
+  · rcases inp with _ | _ | _ | _ | ⟨pk', w', sig'⟩ | _ <;>
+      simp only [SigSlots.onInput, Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, ↓reduceIte,
+        SigSlots.onVerifier] at he
+    all_goals try exact hcur pk w sig he
+    split_ifs at he
+    · obtain ⟨rfl, rfl, rfl⟩ := Option.some.inj he
+      exact hin rfl pk w sig rfl
     · exact hcur pk w sig he
 
 private theorem jucHybrid_handle_taggedChildQ {m κ : ℕ} (C : Finset (Fin 2))
     (q : (Fin 2 × SubSessionInput (Fin m) SigInput) ⊕ JucPlainRoutedQ m) (js : JucState m) :
     (((routeCorrupt C (hybridWrap (NR := RoutedNetR SigOutput Unit)
         (jucSigHybrid m κ C))).handle q).run js).QueriesSatisfy (TaggedChildQ m) := by
+  have hpoll : ∀ i : Fin 2, TaggedChildQ m (.inl (i, sigPoll i)) := fun i => by
+    fin_cases i <;> simp [TaggedChildQ]
   rcases q with ⟨i, req⟩ | (⟨i, req⟩ | (⟨j⟩ | ⟨i, j⟩) | qadv)
   · by_cases hi : i ∈ C
     · simp only [routeCorrupt, hi, ↓reduceIte]
       exact OracleComp.QueriesSatisfy.pure _
     · simp only [routeCorrupt, hi, ↓reduceIte, hybridWrap, jucSigHybrid, liftParty, StateT.run]
-      exact (ProbOracleComp.QueriesSatisfy.query (by
-        fin_cases i <;> simp [sigPoll, TaggedChildQ])).bind fun _ =>
+      exact (ProbOracleComp.QueriesSatisfy.query (hpoll i)).bind fun _ =>
         OracleComp.QueriesSatisfy.pure _
   · by_cases hi : i ∈ C
     · simp only [routeCorrupt, routeNet, hi, ↓reduceIte, hybridWrap, jucSigHybrid, liftParty,
         StateT.run, map_eq_bind_pure_comp, Function.comp_def]
-      exact (ProbOracleComp.QueriesSatisfy.query (by
-        fin_cases i <;> simp [sigPoll, TaggedChildQ])).bind fun _ =>
+      exact (ProbOracleComp.QueriesSatisfy.query (hpoll i)).bind fun _ =>
         OracleComp.QueriesSatisfy.pure _
     · simp only [routeCorrupt, routeNet, hi, ↓reduceIte]
       exact OracleComp.QueriesSatisfy.pure _
   · simp only [routeCorrupt, routeNet, hybridWrap, jucSigHybrid, liftParty, StateT.run_map]
     simp only [StateT.run, map_eq_bind_pure_comp, queryParty, OracleComp.interpret_bind, bind_assoc]
-    refine (ProbOracleComp.QueriesSatisfy.query (by simp [sigPoll, TaggedChildQ])).bind fun r => ?_
+    refine (ProbOracleComp.QueriesSatisfy.query (hpoll 0)).bind fun r => ?_
     split_ifs
     · simp only [OracleComp.interpret_bind, OracleComp.interpret_pure]
-      exact (ProbOracleComp.QueriesSatisfy.query (by simp [TaggedChildQ])).bind fun _ =>
-        (ProbOracleComp.QueriesSatisfy.query (by simp [TaggedChildQ])).bind fun _ =>
+      exact (ProbOracleComp.QueriesSatisfy.query trivial).bind fun _ =>
+        (ProbOracleComp.QueriesSatisfy.query trivial).bind fun _ =>
           OracleComp.QueriesSatisfy.pure _
     · simp only [OracleComp.interpret_pure]
       exact OracleComp.QueriesSatisfy.pure _
   · simp only [routeCorrupt, routeNet, hybridWrap, jucSigHybrid, liftParty, StateT.run_map]
     simp only [StateT.run, map_eq_bind_pure_comp, queryParty, OracleComp.interpret_bind, bind_assoc]
-    refine (ProbOracleComp.QueriesSatisfy.query (by
-      fin_cases i <;> simp [sigPoll, TaggedChildQ])).bind fun r => ?_
+    refine (ProbOracleComp.QueriesSatisfy.query (hpoll i)).bind fun r => ?_
     rcases h : ((js.side i).collect r).next i j with _ | x
     · simp only [OracleComp.interpret_pure]
       exact OracleComp.QueriesSatisfy.pure _
     · simp only [OracleComp.interpret_bind, OracleComp.interpret_pure]
       refine (ProbOracleComp.QueriesSatisfy.query ?_).bind fun _ => OracleComp.QueriesSatisfy.pure _
-      by_cases hi : i = 1
-      · subst hi
-        simp only [JucSide.next, SigSlots.unanswered, show (1 : Fin 2) ≠ 0 by decide,
-          ↓reduceIte] at h
+      obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> simp
+      · trivial
+      · simp only [JucSide.next, SigSlots.unanswered_one] at h
         split_ifs at h
-        cases hpv : (((js.side 1).collect r).slots j).pendingVerify with
-        | none => simp [hpv] at h
-        | some v =>
-          rcases v with ⟨pk0, m0, s0⟩
-          simp only [hpv, Option.map_some, Option.some.injEq] at h
+        rcases hpv : (((js.side 1).collect r).slots j).pendingVerify with _ | ⟨pk0, m0, s0⟩
+        · simp [hpv] at h
+        · simp only [hpv, Option.map_some, Option.some.injEq] at h
           subst h
-          simp [tagInput, TaggedChildQ, untagSession_tagSession]
-      · have hi0 : i = 0 := by fin_cases i <;> simp_all
-        subst hi0
-        simp [TaggedChildQ]
+          simp [TaggedChildQ]
   · rcases qadv with ⟨i, sreq⟩ | tk <;>
       simp only [routeCorrupt, routeNet, hybridWrap, jucSigHybrid, queryAdv,
         map_eq_bind_pure_comp] <;>
-      exact (ProbOracleComp.QueriesSatisfy.query (by simp [TaggedChildQ])).bind fun _ =>
+      exact (ProbOracleComp.QueriesSatisfy.query trivial).bind fun _ =>
         OracleComp.QueriesSatisfy.pure _
 
 private theorem innerTester_queriesSatisfy_taggedChildQ {m : ℕ} (C : Finset (Fin 2))
@@ -694,9 +660,7 @@ private theorem innerTester_queriesSatisfy_taggedChildQ {m : ℕ} (C : Finset (F
       (M.runFrom prog js).QueriesSatisfy (TaggedChildQ m) := by
     intro prog js
     induction prog generalizing js with
-    | pure a =>
-      erw [Machine.runFrom_pure]
-      exact OracleComp.QueriesSatisfy.pure _
+    | pure a => exact OracleComp.QueriesSatisfy.pure _
     | liftBind op cont ih =>
       cases op with
       | inl k =>
@@ -720,54 +684,30 @@ private theorem sigProtocol_handle_untaggedBypass_eq {m κ : ℕ} (S : WordSigna
       ((corruptRouter C (sigProtocol S κ C)).handle q).run st := by
   rcases st with ⟨sl, keys, reg⟩
   rcases q with ⟨i, inp⟩ | (⟨i, inp⟩ | tk)
-  · by_cases hi : i ∈ C
-    · simp [corruptRouter, sigProtocol, HybridFunctionality.close, HybridFunctionality.toMachine,
+  · by_cases hi : i ∈ C <;>
+      simp [corruptRouter, sigProtocol, HybridFunctionality.close, HybridFunctionality.toMachine,
         sigHybrid, sigResource, Machine.comp, hi, StateT.run, Equiv.prodAssoc]
-    · simp [corruptRouter, sigProtocol, HybridFunctionality.close, HybridFunctionality.toMachine,
-        sigHybrid, sigResource, Machine.comp, hi, StateT.run, Equiv.prodAssoc]
-      rfl
-  · by_cases hi : i ∈ C
-    · simp [corruptRouter, routeNet, sigProtocol, HybridFunctionality.close,
+    rfl
+  · by_cases hi : i ∈ C <;>
+      simp [corruptRouter, routeNet, sigProtocol, HybridFunctionality.close,
         HybridFunctionality.toMachine, sigHybrid, sigResource, Machine.comp, hi, StateT.run,
         Equiv.prodAssoc]
-      rfl
-    · simp [corruptRouter, routeNet, sigProtocol, HybridFunctionality.close,
-        HybridFunctionality.toMachine, sigHybrid, sigResource, Machine.comp, hi, StateT.run,
-        Equiv.prodAssoc]
-  · rcases tk with _ | _ | _
-    · simp only [corruptRouter, routeNet, sigProtocol, HybridFunctionality.close,
-        HybridFunctionality.toMachine, sigHybrid, sigResource, Machine.comp, StateT.run_map]
-      dsimp only [StateT.run]
-      cases sl.keyGenPending
-      · simp only [Equiv.prodAssoc]
-        rfl
-      · simp only [Equiv.prodAssoc, map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
-        rfl
-    · simp only [corruptRouter, routeNet, sigProtocol, HybridFunctionality.close,
-        HybridFunctionality.toMachine, sigHybrid, sigResource, Machine.comp, StateT.run_map]
-      dsimp only [StateT.run]
-      cases sl.pendingSign
-      · simp only [Equiv.prodAssoc]
-        rfl
-      · simp only [Equiv.prodAssoc, untaggedBypassSig, map_eq_bind_pure_comp, bind_assoc,
-          pure_bind, Function.comp_def]
-        rfl
-    · simp only [corruptRouter, routeNet, sigProtocol, HybridFunctionality.close,
-        HybridFunctionality.toMachine, sigHybrid, sigResource, Machine.comp, StateT.run_map]
-      dsimp only [StateT.run]
-      cases hpv : sl.pendingVerify with
-      | none =>
-        simp only [Equiv.prodAssoc]
-        rfl
-      | some v =>
-        rcases v with ⟨pk', w', sig'⟩
-        have hnone : (untagSession (m := m) w').isNone = false := by
+    rfl
+  · simp only [corruptRouter, routeNet, sigProtocol, HybridFunctionality.close,
+      HybridFunctionality.toMachine, sigHybrid, sigResource, Machine.comp, StateT.run_map]
+    dsimp only [StateT.run]
+    rcases tk with _ | _ | _
+    · cases hkg : sl.keyGenPending <;>
+        uc_norm [hkg, Bool.false_eq_true, ↓reduceIte, Equiv.prodAssoc, map_eq_bind_pure_comp]
+    · cases hps : sl.pendingSign <;>
+        uc_norm [hps, Equiv.prodAssoc, untaggedBypassSig, map_eq_bind_pure_comp]
+    · rcases hpv : sl.pendingVerify with _ | ⟨pk', w', sig'⟩
+      · uc_norm [hpv, Equiv.prodAssoc]
+      · have hnone : (untagSession (m := m) w').isNone = false := by
           have hs := hst pk' w' sig' hpv
           cases hu : untagSession (m := m) w' <;> simp_all
-        simp only [Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
-          Equiv.prodAssoc, StateT.run, untaggedBypassSig, hnone, map_eq_bind_pure_comp,
-          pure_bind, Function.comp_def]
-        rfl
+        uc_norm [hpv, Equiv.prodAssoc, StateT.run, untaggedBypassSig, hnone,
+          map_eq_bind_pure_comp]
 
 private theorem sigRes_getKey_preserves_tv {m κ : ℕ} {β : Type}
     (S : WordSignatureScheme) (sl : SigSlots) (pk sk : List Bool) (reg : Bool)
@@ -818,40 +758,27 @@ private theorem sigProtocol_handle_preserves_tv {m κ : ℕ} (S : WordSignatureS
         (congrFun (congrArg StateT.run (ite_eq_right_of_eq_false _ _ (eq_false hi))) _) hst
   · simp only [StateT.run_map]
     dsimp only [StateT.run]
+    intro x hx
     rcases tk with _ | _ | _
-    · cases hkg : sl.keyGenPending
-      · exact hpure (r := .inr ()) (by
-          simp only [hkg, Bool.false_eq_true, ↓reduceIte, Machine.runFrom_pure, map_pure]
-          rfl) hst
-      · refine hpure (r := .inr ()) (by
-          simp only [hkg, ↓reduceIte, Machine.runFrom_bind, Machine.runFrom_query,
-            Machine.runFrom_pure, StateT.run, map_eq_bind_pure_comp, pure_bind, Function.comp_def]
-          rfl) (by split_ifs <;> exact hst)
+    · cases hkg : sl.keyGenPending <;>
+        · uc_norm [hkg, Bool.false_eq_true, ↓reduceIte] at hx
+          supp_cases hx
+          try split_ifs
+          all_goals exact hst
     · cases hps : sl.pendingSign
-      · exact hpure (r := .inr ()) (by
-          simp only [hps, Machine.runFrom_pure, map_pure]
-          rfl) hst
-      · cases hr : reg
-        · exact hpure (r := .inr ()) (by
-            simp only [hps, hr, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
-              StateT.run, Bool.false_eq_true, ↓reduceIte, pure_bind, map_pure]
-            rfl) hst
-        · intro x hx
-          simp only [hps, ↓reduceIte, Machine.runFrom_bind, Machine.runFrom_query,
-            Machine.runFrom_pure, StateT.run, map_eq_bind_pure_comp, bind_assoc, pure_bind,
-            Function.comp_def] at hx
-          erw [Machine.closeEval_bind, Machine.closeEval_sample, PMF.mem_support_bind_iff] at hx
-          obtain ⟨sig, -, hx⟩ := hx
-          erw [Machine.closeEval_pure, PMF.mem_support_pure_iff] at hx
-          exact (Prod.mk.inj hx).2 ▸ hst
+      · uc_norm [hps] at hx
+        supp_cases hx
+        exact hst
+      · uc_norm [hps] at hx
+        supp_cases hx with ⟨⟨_ | sig, _⟩, -, rfl⟩ <;> exact hst
     · rcases hpv : sl.pendingVerify with _ | ⟨pk', w', sig'⟩
-      · exact hpure (r := .inr ()) (by
-          simp only [hpv, Machine.runFrom_pure, map_pure]
-          rfl) hst
-      · refine hpure (r := .inr ()) (by
-          simp only [hpv, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure,
-            StateT.run, map_eq_bind_pure_comp, pure_bind, Function.comp_def]
-          rfl) fun _ _ _ h => by cases h
+      · uc_norm [hpv] at hx
+        supp_cases hx
+        exact hst
+      · uc_norm [hpv] at hx
+        supp_cases hx
+        intro _ _ _ h
+        cases h
 
 private theorem sigProtocol_init_taggedPendingVerify {m : ℕ} (S : WordSignatureScheme)
     (C : Finset (Fin 2)) (κ : ℕ) :
@@ -977,14 +904,6 @@ theorem eval_exec_jucSigPlain_untaggedBypassSig_eq (m : ℕ) (S : WordSignatureS
   rw [hinit]
   refine Probability.PMF.bind_congr_on_support _ _ _ fun st hst => ?_
   have htv := sigProtocol_init_taggedPendingVerify (m := m) S C κ st hst
-  have hpure : ∀ (α : Type) (p : PMF (α × (SigSlots × (List Bool × List Bool) × Bool))),
-      (p.bind fun x => PMF.map (fun x₁ => (x.1, x₁)) (PMF.pure x.2)) = p := by
-    intro α p
-    have hfun : (fun x : α × (SigSlots × (List Bool × List Bool) × Bool) =>
-        PMF.map (fun x₁ => (x.1, x₁)) (PMF.pure x.2)) = PMF.pure := by
-      funext ⟨_, _⟩
-      exact PMF.pure_map _ _
-    rw [hfun, PMF.bind_pure]
   have hsim := ProbOracleComp.runWith_map_fst_simulation_of_queries stepU stepS PMF.pure
     (TaggedChildQ m) (TaggedPendingVerify m)
     (fun q s hq hs a s' hmem => by
@@ -994,13 +913,13 @@ theorem eval_exec_jucSigPlain_untaggedBypassSig_eq (m : ℕ) (S : WordSignatureS
       exact sigProtocol_handle_preserves_tv S C h1 q s hq hs _ hmem)
     (fun q s _ hs => by
       dsimp only [stepU, stepS]
-      erw [sigProtocol_handle_untaggedBypass_eq (κ := κ) S C q s hs, hpure _ _,
-        PMF.pure_bind]
-      rfl)
+      rw [sigProtocol_handle_untaggedBypass_eq (κ := κ) S C q s hs]
+      uc_norm
+      exact PMF.bind_pure _)
     (innerTester (jucSigHybrid m) C A Z κ z) st
     (innerTester_queriesSatisfy_taggedChildQ C A Z κ z) htv
   dsimp only [stepU, stepS, innerTester] at hsim
-  erw [PMF.pure_bind] at hsim
+  uc_norm at hsim
   exact hsim
 
 /-- Honest-verifier computational profile (`(1 : Fin 2) ∉ C`) for `jucSigPlainProtocol m S`. -/
@@ -1148,7 +1067,9 @@ theorem succProbability_eufCmaGame_dyadicBrokenSig (S : WordSignatureScheme) (b 
         ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, List.singleton_append,
         List.getElem?_nil, hf1, hf2, Bool.and_false, Bool.false_and, Bool.false_or,
         List.contains_nil, Bool.not_false, Bool.true_and]
-      erw [PMF.bind_const]
+      have hconst : ((S.keyGen κ).eval.bind fun _ => PMF.pure false) = PMF.pure false :=
+        PMF.bind_const _ _
+      rw [hconst]
       simp [decide_eq_false hfl]
   have htrue := dyadicAccept_eval_true b num
   rw [← hev] at htrue

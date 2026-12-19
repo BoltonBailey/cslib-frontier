@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.HybridCert
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed.Simulator
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -102,10 +103,7 @@ private theorem pure_eq_map_simulate_pure {ιI ιO α β : Type} {I : ιI → Ty
   (congrArg pure h).trans
     ((map_pure g x).symm.trans (congrArg (Functor.map g) (ProbOracleComp.simulate_pure f x).symm))
 
-private theorem jucSigSim_pollSign_handle (m : ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (e : (jucSigSim m κ C).State) :
-    (jucSigSim m κ C).handle (.inr (.inr (.inr .pollSign))) e =
-      pure (.inr (.inr (.inr (.signPending (e : SigState).pendingSign))), e) := rfl
+attribute [local uc_norm] jucSigSim_handle_pollSign jucSigSim_handle_pollVerify
 
 private theorem jucSigSim_support_net_zero (m : ℕ) [NeZero m] (κ b : ℕ) (C : Finset (Fin 2))
     (q : RoutedNetQ 2 SigInput SigBackQ) (e : SigState) (y : JucRoutedR × SigState)
@@ -202,30 +200,9 @@ private theorem plainSimDec_enc (m : ℕ) [NeZero m] (S : WordSignatureScheme)
     (κ : ℕ) (C : Finset (Fin 2)) (st : JucPlainSimState) :
     plainSimDec m κ C (plainSimEnc m S κ C st) = st := by
   rcases st with ⟨e, pk, sk, cs⟩
-  have hw1 : undelimit (plainPackWord m S κ C (((jucSigSimCertificate m).codec κ C).enc e)
-      (encProd encBits encBits (pk, sk)) cs) =
-      encProd encBits encBits (((jucSigSimCertificate m).codec κ C).enc e,
-        encProd encBits encBits (pk, sk)) := by
-    simp only [plainPackWord, encProd_apply, encBits_apply, undelimit_delimit_append]
-  have hw2 : dropDelimited (plainPackWord m S κ C (((jucSigSimCertificate m).codec κ C).enc e)
-      (encProd encBits encBits (pk, sk)) cs) =
-      encProd encUnary encUnary (cs, sigPot m S κ C cs) := by
-    simp only [plainPackWord, encProd_apply, encBits_apply, dropDelimited_delimit_append]
-  have hkeys : (Decoder.pair Decoder.bits Decoder.bits).decode (dropDelimited (undelimit
-      (plainPackWord m S κ C (((jucSigSimCertificate m).codec κ C).enc e)
-        (encProd encBits encBits (pk, sk)) cs))) = (pk, sk) := by
-    rw [hw1, encProd_apply, encBits_apply, dropDelimited_delimit_append]
-    exact (Decoder.pair Decoder.bits Decoder.bits).decode_enc (pk, sk)
-  have he : ((jucSigSimCertificate m).codec κ C).decode (undelimit (undelimit
-      (plainPackWord m S κ C (((jucSigSimCertificate m).codec κ C).enc e)
-        (encProd encBits encBits (pk, sk)) cs))) = e := by
-    rw [hw1, encProd_apply, encBits_apply, undelimit_delimit_append]
-    exact jucSimCodec_decode_enc m κ C e
-  have hcs : (undelimit (dropDelimited (plainPackWord m S κ C
-      (((jucSigSimCertificate m).codec κ C).enc e)
-      (encProd encBits encBits (pk, sk)) cs))).length = cs := by
-    rw [hw2, encProd_apply, undelimit_delimit_append, encUnary_apply, List.length_replicate]
-  dsimp only [plainSimDec, plainSimEnc]; rw [he, hkeys, hcs]
+  simp only [plainSimDec, plainSimEnc, plainPackWord, encProd_apply, encBits_apply, Decoder.pair,
+    Decoder.bits, undelimit_delimit_append, dropDelimited_delimit_append, jucSimCodec_decode_enc,
+    encUnary_apply, List.length_replicate, id_eq]
 
 private noncomputable def plainSimCodec (m : ℕ) [NeZero m] (S : WordSignatureScheme)
     (κ : ℕ) (C : Finset (Fin 2)) : WordCodec JucPlainSimState where
@@ -611,10 +588,7 @@ private theorem jucSigSim_fwd_submit_pendingSign_le (m : ℕ) [NeZero m] (p : PP
                 have := length_sigBack_signPending_le u msg0 hu
                 simp only [List.length_cons]; omega
             have ht := List.length_take_le p.replyBound w
-            have hj := j.isLt
-            simp only [tagSession, List.length_append, List.length_replicate,
-              List.length_cons]
-            omega
+            grind
           · simp only [hvk, Bool.false_and, Bool.false_eq_true, ↓reduceIte, he, reduceCtorEq] at hm
       · by_cases hc : (0 : Fin 2) ∈ p.corrupted <;> simp [hc, he] at hm
     · cases hr' : jucReported ((jucIdealNetPort m).replyDecoder.decode (List.take p.replyBound w))
@@ -673,16 +647,7 @@ private theorem jucSigSim_fwd_pendingSign_le (m : ℕ) [NeZero m] (p : PPTParam 
 private theorem length_plainFwdR_le (m : ℕ) [NeZero m] (r : JucRoutedR) :
     ((jucSigPlainNetPort m).reply (plainFwdR r)).length ≤
       ((jucRealNetPort m).reply r).length + 3 := by
-  rcases r with o | u | (o | b)
-  · change (false :: (jucPartyPort m).reply o).length ≤
-      (false :: (jucPartyPort m).reply o).length + 3; omega
-  · change (true :: false :: (jucTickPort m).reply u).length ≤
-      (true :: false :: (jucTickPort m).reply u).length + 3; omega
-  · change (true :: true :: false :: sigPartyPort.reply o).length ≤
-      (true :: true :: false :: sigPartyPort.reply o).length + 3; omega
-  · change (true :: true :: false :: encOption sigIOPort.reply none).length ≤
-      (true :: true :: true :: sigBackPort.reply b).length + 3
-    enc_len
+  rcases r with o | u | (o | b) <;> simp only [plainFwdR, juc_simps] <;> omega
 
 private theorem plainDummySim_zeroNet_step_le (m : ℕ) [NeZero m] (S : WordSignatureScheme)
     (p : PPTParam 2) (ql : ℕ) (sq : RoutedNetQ 2 SigInput SigBackQ)
@@ -704,8 +669,9 @@ private theorem plainDummySim_zeroNet_step_le (m : ℕ) [NeZero m] (S : WordSign
       4 * jucK0 m p.secParam p.corrupted *
         (keyBound S p.secParam + signBound S p.secParam (ql + p.replyBound + m) + 32) := by
     rw [← mul_assoc]; exact Nat.mul_le_mul_left (4 * jucK0 m p.secParam p.corrupted) hql
-  have hrep : ((jucSigPlainNetPort m).reply (.inr (.inr (.inr ())))).length = 3 := rfl
-  simp only [hrep, length_plainSimCodec, plainStepAdd] at hkm ⊢; omega
+  simp only [length_jucSigPlainNetPort_reply_inr_inr, length_sigRealNetPort_reply_inr,
+    length_plainSimCodec, plainStepAdd]
+  omega
 
 private theorem plainDummySim_step_fwd_le (m : ℕ) [NeZero m] (S : WordSignatureScheme)
     (p : PPTParam 2) (q : JucPlainRoutedQ m) (st : JucPlainSimState)
@@ -728,8 +694,9 @@ private theorem plainDummySim_step_fwd_le (m : ℕ) [NeZero m] (S : WordSignatur
       ((plainSimCodec m S p.secParam p.corrupted).enc y.2).length ≤
         ((plainSimCodec m S p.secParam p.corrupted).enc st).length +
           plainStepAdd m S p ((jucSigPlainNetPort m).query q).length := by
-  supp_cases hy [StateT.run, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-    jucSigSim_pollSign_handle, ProbOracleComp.simulate_pure] with ⟨_, rfl, z, hz, _, rfl, rfl⟩
+  uc_norm at hy
+  supp_cases hy [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+    ProbOracleComp.simulate_pure] with ⟨z, hz, rfl⟩
   have ⟨hr, hs⟩ := jucK_step m p (plainFwdQ q) st.sigState z hz
   rw [hq] at hr hs
   have hkm0 : 4 * (jucK m p * (((jucSigPlainNetPort m).query q).length + 1)) ≤
@@ -737,7 +704,7 @@ private theorem plainDummySim_step_fwd_le (m : ℕ) [NeZero m] (S : WordSignatur
     rw [← mul_assoc]; exact Nat.mul_le_mul_left (4 * jucK m p) (by omega)
   have hr' := length_plainFwdR_le m z.1
   rw [length_plainSimCodec, length_plainSimCodec]
-  simp only [plainStepAdd, subReply, signRequest, sigRoutedNet_inr, fsigOnBackdoor]
+  simp only [plainStepAdd, subReply, signRequest]
   refine ⟨by omega, ?_⟩
   cases he : st.sigState.pendingSign with
   | some _ => simp only [Option.isNone_some, Bool.false_eq_true, ↓reduceIte]; omega
@@ -768,16 +735,14 @@ private theorem plainDummySim_step_tickSign_le (m : ℕ) [NeZero m] (S : WordSig
       ((plainSimCodec m S p.secParam p.corrupted).enc y.2).length ≤
         ((plainSimCodec m S p.secParam p.corrupted).enc st).length + plainStepAdd m S p ql := by
   intro ql
-  have hrep : ((jucSigPlainNetPort m).reply (.inr (.inr (.inr ())))).length = 3 := rfl
   have hnoop : ((jucSigPlainNetPort m).reply (.inr (.inr (.inr ())) : JucPlainRoutedR)).length ≤
         ((plainSimCodec m S p.secParam p.corrupted).enc st).length + plainStepAdd m S p ql ∧
       ((plainSimCodec m S p.secParam p.corrupted).enc st).length ≤
         ((plainSimCodec m S p.secParam p.corrupted).enc st).length + plainStepAdd m S p ql := by
-    simp only [hrep, length_plainSimCodec, plainStepAdd]
+    simp only [juc_simps, length_plainSimCodec, plainStepAdd]
     omega
-  dsimp only [jucSigPlainDummySim, StateT.run] at hy
-  erw [jucSigSim_pollSign_handle, pure_bind] at hy
-  dsimp only [subReply, signRequest] at hy
+  uc_norm [jucSigPlainDummySim] at hy
+  dsimp only [StateT.run, subReply, signRequest] at hy
   cases he : st.sigState.pendingSign with
   | none =>
     supp_cases hy [he, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
@@ -787,14 +752,13 @@ private theorem plainDummySim_step_tickSign_le (m : ℕ) [NeZero m] (S : WordSig
     split_ifs at hy with hle
     · supp_cases hy [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
         ProbOracleComp.simulate_sample, ProbOracleComp.support_sample,
-        jucSigSim_pollSign_handle, ProbOracleComp.simulate_pure]
-        with ⟨sig, hsig, z, hz, _, rfl, rfl⟩
+        ProbOracleComp.simulate_pure] with ⟨sig, hsig, z, hz, rfl⟩
       have ⟨hz_eq, hz0⟩ :=
         jucSigSim_support_net_zero m p.secParam p.replyBound p.corrupted _ st.sigState z hz
       have he' : z.2 = (sigRoutedNet p.corrupted (.inr (.deliverSign sig)) st.sigState).2 :=
         congrArg Prod.snd hz_eq
       dsimp only [subReply, signRequest]
-      rw [hrep]
+      rw [length_jucSigPlainNetPort_reply_inr_inr, length_sigRealNetPort_reply_inr]
       by_cases hacc : st.sigState.acceptsSig msg sig
       · have hpnone : z.2.pendingSign = none := by
           simp only [he', sigRoutedNet_inr, fsigOnBackdoor, he, hacc, ↓reduceIte]
@@ -850,17 +814,12 @@ private theorem plainDummySim_step_le (m : ℕ) [NeZero m] (S : WordSignatureSch
       change (clampWord (keyBound S p.secParam) st.pk).length + 5 + 1 ≤ _; omega
     | tickSign => exact plainDummySim_step_tickSign_le m S p st y hy
     | tickVerify =>
-      dsimp only [jucSigPlainDummySim, StateT.run] at hy
-      have hpv : (jucSigSim m p.secParam p.corrupted).handle
-          (.inr (.inr (.inr .pollVerify))) st.sigState =
-          pure (.inr (.inr (.inr (.verifyPending st.sigState.pendingVerify))), st.sigState) := rfl
-      erw [hpv, pure_bind] at hy
-      dsimp only [subReply, verifyRequest] at hy
+      uc_norm [jucSigPlainDummySim] at hy
+      dsimp only [StateT.run, subReply, verifyRequest] at hy
       cases he : st.sigState.pendingVerify with
       | none =>
         supp_cases hy [he, ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
-        have hrep : ((jucSigPlainNetPort m).reply (.inr (.inr (.inr ())))).length = 3 := rfl
-        dsimp only; rw [hrep]; simp only [length_plainSimCodec, plainStepAdd]; omega
+        simp only [juc_simps, length_plainSimCodec, plainStepAdd]; omega
       | some trip =>
         rcases trip with ⟨pk, msg, sig⟩
         supp_cases hy [he, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,

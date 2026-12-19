@@ -150,6 +150,47 @@ abbrev sigIdealNetPort :
     WordPort (RoutedNetQ 2 SigInput SigBackQ) (RoutedNetR SigOutput SigBackR) :=
   WordPort.sum sigPartyPort sigBackPort
 
+/-! ### Port word-length equations -/
+
+/-- Party-port reply length on `none` is `0`. -/
+@[scoped grind =]
+theorem length_sigPartyPort_reply_none : (sigPartyPort.reply none).length = 0 := rfl
+
+/-- Party-port reply length on `some out` adds one option-tag bit. -/
+@[scoped grind =]
+theorem length_sigPartyPort_reply_some (out : SigOutput) :
+    (sigPartyPort.reply (some out)).length = (sigIOPort.reply out).length + 1 := rfl
+
+/-- IO-port reply length on `.key pk` is `pk.length + 1`. -/
+@[scoped grind =]
+theorem length_sigIOPort_reply_key (pk : List Bool) :
+    (sigIOPort.reply (.key pk)).length = pk.length + 1 := rfl
+
+/-- IO-port reply length on `.signature sig` is `sig.length + 2`. -/
+@[scoped grind =]
+theorem length_sigIOPort_reply_signature (sig : List Bool) :
+    (sigIOPort.reply (.signature sig)).length = sig.length + 2 := rfl
+
+/-- IO-port reply length on `.verified ok` is `3`. -/
+@[scoped grind =]
+theorem length_sigIOPort_reply_verified (ok : Bool) :
+    (sigIOPort.reply (.verified ok)).length = 3 := by
+  cases ok <;> rfl
+
+/-- Party replies on `sigRealNetPort` add a 1-bit routing tag. -/
+@[scoped grind =]
+theorem length_sigRealNetPort_reply_inl (o : Option SigOutput) :
+    (sigRealNetPort.reply (.inl o)).length = (sigPartyPort.reply o).length + 1 := rfl
+
+/-- Real network tick reply length on `sigRealNetPort` is `1`. -/
+@[scoped grind =]
+theorem length_sigRealNetPort_reply_inr : (sigRealNetPort.reply (.inr ())).length = 1 := rfl
+
+/-- Party replies on `sigIdealNetPort` add a 1-bit routing tag. -/
+@[scoped grind =]
+theorem length_sigIdealNetPort_reply_inl (o : Option SigOutput) :
+    (sigIdealNetPort.reply (.inl o)).length = (sigPartyPort.reply o).length + 1 := rfl
+
 /-! ### Slot state encoding and decoder -/
 
 /-- The framed tuple encoding of the protocol slots `SigSlots` in declaration order:

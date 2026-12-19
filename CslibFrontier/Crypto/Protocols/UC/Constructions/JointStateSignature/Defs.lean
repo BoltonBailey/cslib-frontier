@@ -100,23 +100,46 @@ private theorem splitSessionTag_replicate (k : ℕ) (msg : List Bool) :
 
 /-- Library construction (no cited result): untagging a tagged message recovers the session and
 the message. -/
+@[simp, scoped grind =]
 theorem untagSession_tagSession {m : ℕ} (j : Fin m) (msg : List Bool) :
     untagSession (tagSession j msg) = some (j, msg) := by
   unfold untagSession tagSession
   rw [splitSessionTag_replicate]
-  change (if h : j.val < m then some ((⟨j.val, h⟩ : Fin m), msg) else none) = some (j, msg)
-  split
-  · rfl
-  · rename_i h
-    exact absurd j.isLt h
+  simp [j.isLt]
+
+/-- Untagging the empty word returns `none`. -/
+@[simp, scoped grind =]
+theorem untagSession_nil {m : ℕ} : untagSession (m := m) [] = none := rfl
 
 /-- Library construction (no cited result): tagging is injective in the session and the message,
 so the tagged messages of different sessions differ. -/
 theorem tagSession_injective {m : ℕ} {j j' : Fin m} {msg msg' : List Bool}
     (h : tagSession j msg = tagSession j' msg') : j = j' ∧ msg = msg' := by
   have h' := congrArg (untagSession (m := m)) h
-  rw [untagSession_tagSession, untagSession_tagSession] at h'
-  exact Prod.mk.inj (Option.some.inj h')
+  simp only [untagSession_tagSession, Option.some.injEq, Prod.mk.injEq] at h'
+  exact h'
+
+/-- Equality of session-tagged messages is equivalent to equality of both sessions and payloads. -/
+@[simp, scoped grind =]
+theorem tagSession_inj {m : ℕ} {j j' : Fin m} {msg msg' : List Bool} :
+    tagSession j msg = tagSession j' msg' ↔ j = j' ∧ msg = msg' :=
+  ⟨tagSession_injective, by rintro ⟨rfl, rfl⟩; rfl⟩
+
+/-- Length of a session-tagged message: unary session prefix, separator bit, and payload. -/
+@[simp, scoped grind =]
+theorem length_tagSession {m : ℕ} (j : Fin m) (msg : List Bool) :
+    (tagSession j msg).length = j.val + 1 + msg.length := by
+  simp only [tagSession, List.length_append, List.length_replicate, List.length_cons]
+  omega
+
+/-- Length upper bound for a session-tagged message in terms of the session count `m`. -/
+theorem length_tagSession_le {m : ℕ} (j : Fin m) (msg : List Bool) :
+    (tagSession j msg).length ≤ m + msg.length := by
+  have := j.isLt
+  simp only [length_tagSession]
+  omega
+
+scoped grind_pattern length_tagSession_le => (tagSession j msg).length
 
 /-- The input with its message tagged by session `j`: a signing or verification request of
 session `j` as a request to the shared signature functionality. Other inputs are unchanged. -/
@@ -125,16 +148,54 @@ def tagInput {m : ℕ} (j : Fin m) : SigInput → SigInput
   | .verify pk msg sig => .verify pk (tagSession j msg) sig
   | x => x
 
+/-- Session tagging on a signing input prefixes the message with session `j`. -/
+@[simp, scoped grind =]
+theorem tagInput_sign {m : ℕ} (j : Fin m) (msg : List Bool) :
+    tagInput j (.sign msg) = .sign (tagSession j msg) := rfl
+
+/-- Session tagging on a verification input prefixes the message with session `j`. -/
+@[simp, scoped grind =]
+theorem tagInput_verify {m : ℕ} (j : Fin m) (pk msg sig : List Bool) :
+    tagInput j (.verify pk msg sig) = .verify pk (tagSession j msg) sig := rfl
+
 /-! ### Session polls -/
 
 /-- The poll of party `i` for the result of its exchange with `fsig`: the signer polls for a
 signature and the verifier for a verdict. -/
 def sigPoll (i : Fin 2) : SigInput := if i = 0 then .pollSign else .pollVerify
 
+/-- The signer's poll input is `SigInput.pollSign`. -/
+@[simp, scoped grind =]
+theorem sigPoll_zero : sigPoll 0 = .pollSign := rfl
+
+/-- The verifier's poll input is `SigInput.pollVerify`. -/
+@[simp, scoped grind =]
+theorem sigPoll_one : sigPoll 1 = .pollVerify := rfl
+
 /-- The result that party `i` polls from the shared copy of `fsig` in the state `e`, behind
 static-corruption routing for `C`. -/
 def sigPolled (C : Finset (Fin 2)) (i : Fin 2) (e : SigState) : Option SigOutput :=
   (sigRoutedCall C i (sigPoll i) e).1
+
+/-- A corrupted party polls `none` from the shared copy of `fsig`. -/
+@[scoped grind =]
+theorem sigPolled_of_mem {C : Finset (Fin 2)} {i : Fin 2} (h : i ∈ C) (e : SigState) :
+    sigPolled C i e = none := by
+  simp only [sigPolled, sigRoutedCall, h, ↓reduceIte]
+
+/-- The result that the signer polls: the delivered signature, unless the signer is corrupted. -/
+@[scoped grind =]
+theorem sigPolled_zero (C : Finset (Fin 2)) (e : SigState) :
+    sigPolled C 0 e = if (0 : Fin 2) ∈ C then none else e.sigOut.map SigOutput.signature := by
+  by_cases h : (0 : Fin 2) ∈ C <;> simp only [sigPolled, sigRoutedCall, h, ↓reduceIte]
+  rfl
+
+/-- The result that the verifier polls: the verdict, unless the verifier is corrupted. -/
+@[scoped grind =]
+theorem sigPolled_one (C : Finset (Fin 2)) (e : SigState) :
+    sigPolled C 1 e = if (1 : Fin 2) ∈ C then none else e.verifyOut.map SigOutput.verified := by
+  by_cases h : (1 : Fin 2) ∈ C <;> simp only [sigPolled, sigRoutedCall, h, ↓reduceIte]
+  rfl
 
 /-! ### State of the protocol -/
 
@@ -144,12 +205,38 @@ def SigSlots.unanswered (p : SigSlots) (i : Fin 2) : Option SigInput :=
   if i = 0 then p.pendingSign.map SigInput.sign
   else p.pendingVerify.map fun (pk, msg, sig) => SigInput.verify pk msg sig
 
+/-- The signer's unanswered request is the pending signing message wrapped in `SigInput.sign`. -/
+@[simp, scoped grind =]
+theorem SigSlots.unanswered_zero (p : SigSlots) :
+    p.unanswered 0 = p.pendingSign.map SigInput.sign := rfl
+
+/-- The verifier's unanswered request is the pending verification triple wrapped in
+`SigInput.verify`. -/
+@[simp, scoped grind =]
+theorem SigSlots.unanswered_one (p : SigSlots) :
+    p.unanswered 1 = p.pendingVerify.map fun (pk, msg, sig) => SigInput.verify pk msg sig := rfl
+
 /-- A result delivered by the shared functionality, entered in the slots of the exchange that it
 answers. -/
 def SigSlots.deliver (p : SigSlots) : SigOutput → SigSlots
   | .signature sig => { p with pendingSign := none, sigOut := some sig }
   | .verified ok => { p with pendingVerify := none, verifyOut := some ok }
   | .key _ => p
+
+/-- Delivering a signature clears `pendingSign` and records `sigOut`. -/
+@[simp, scoped grind =]
+theorem SigSlots.deliver_signature (p : SigSlots) (sig : List Bool) :
+    p.deliver (.signature sig) = { p with pendingSign := none, sigOut := some sig } := rfl
+
+/-- Delivering a verification verdict clears `pendingVerify` and records `verifyOut`. -/
+@[simp, scoped grind =]
+theorem SigSlots.deliver_verified (p : SigSlots) (ok : Bool) :
+    p.deliver (.verified ok) = { p with pendingVerify := none, verifyOut := some ok } := rfl
+
+/-- Delivering a key output leaves the exchange slots unchanged. -/
+@[simp, scoped grind =]
+theorem SigSlots.deliver_key (p : SigSlots) (pk : List Bool) :
+    p.deliver (.key pk) = p := rfl
 
 /-- The local state of one party of the joint-state protocol. -/
 structure JucSide (m : ℕ) : Type where
@@ -167,11 +254,48 @@ def JucSide.collect {m : ℕ} (d : JucSide m) : Option SigOutput → JucSide m
     | none => d
   | none => d
 
+/-- Collecting `none` leaves a party's local state unchanged. -/
+@[simp, scoped grind =]
+theorem JucSide.collect_none {m : ℕ} (d : JucSide m) : d.collect none = d := rfl
+
+/-- Collecting any polled output leaves an idle party's local state unchanged. -/
+@[simp, scoped grind =]
+theorem JucSide.collect_of_idle {m : ℕ} {d : JucSide m} (h : d.active = none)
+    (r : Option SigOutput) : d.collect r = d := by
+  cases r <;> simp [JucSide.collect, h]
+
+/-- Collecting `some out` when session `a` is active delivers `out` to session `a` and clears
+`active`. -/
+@[simp]
+theorem JucSide.collect_some {m : ℕ} {d : JucSide m} {a : Fin m} (h : d.active = some a)
+    (out : SigOutput) :
+    d.collect (some out) =
+      { slots := Function.update d.slots a ((d.slots a).deliver out), active := none } := by
+  simp [JucSide.collect, h]
+
+/-- Collecting `some out` always leaves `active = none`. -/
+@[simp, scoped grind =]
+theorem JucSide.active_collect_some {m : ℕ} (d : JucSide m) (out : SigOutput) :
+    (d.collect (some out)).active = none := by
+  cases h : d.active <;> simp [h]
+
 /-- The request of session `j` that party `i` passes on to the shared functionality: the
 unanswered request of the session with its message tagged, unless the shared functionality is
 answering a request for the party already. -/
 def JucSide.next {m : ℕ} (d : JucSide m) (i : Fin 2) (j : Fin m) : Option SigInput :=
   if d.active.isNone then ((d.slots j).unanswered i).map (tagInput j) else none
+
+/-- An idle party forwards the tagged unanswered request of session `j`. -/
+@[simp]
+theorem JucSide.next_of_active_none {m : ℕ} {d : JucSide m} (h : d.active = none) (i : Fin 2)
+    (j : Fin m) : d.next i j = ((d.slots j).unanswered i).map (tagInput j) := by
+  simp [JucSide.next, h]
+
+/-- A busy party does not submit another session's request. -/
+@[simp]
+theorem JucSide.next_of_active_some {m : ℕ} {d : JucSide m} {a : Fin m} (h : d.active = some a)
+    (i : Fin 2) (j : Fin m) : d.next i j = none := by
+  simp [JucSide.next, h]
 
 /-- The state of the joint-state protocol: the local states of the two parties and the signer's
 record of the shared public key. -/
@@ -198,6 +322,19 @@ def sigKeyOf : Option SigOutput → Option (List Bool)
   | some (.key pk) => some pk
   | _ => none
 
+/-- `sigKeyOf` on `none` is `none`. -/
+@[simp, scoped grind =]
+theorem sigKeyOf_none : sigKeyOf none = none := rfl
+
+/-- `sigKeyOf` extracts `pk` from `some (.key pk)`. -/
+@[simp, scoped grind =]
+theorem sigKeyOf_some_key (pk : List Bool) : sigKeyOf (some (.key pk)) = some pk := rfl
+
+/-- `sigKeyOf` is left-inverse to `Option.map SigOutput.key`. -/
+@[simp, scoped grind =]
+theorem sigKeyOf_map_key (o : Option (List Bool)) : sigKeyOf (o.map SigOutput.key) = o := by
+  cases o <;> rfl
+
 /-- The state after the signer fetched the shared key for session `j`, given the result `r` that
 it polled first and the key `k` that the shared functionality reported, if any: a key is recorded
 for the session and closes the session's request. -/
@@ -209,6 +346,22 @@ def JucState.fetchKey {m : ℕ} (s : JucState m) (r : Option SigOutput) (j : Fin
         { d with slots := Function.update d.slots j { d.slots j with keyGenPending := false } }
       keys := Function.update s.keys j (some pk) }
   | none => { s with side := Function.update s.side 0 ((s.side 0).collect r) }
+
+/-- When no key is reported, `fetchKey` only updates the signer's collected side state. -/
+@[simp, scoped grind =]
+theorem JucState.fetchKey_none {m : ℕ} (s : JucState m) (r : Option SigOutput) (j : Fin m) :
+    s.fetchKey r j none = { s with side := Function.update s.side 0 ((s.side 0).collect r) } := rfl
+
+/-- When `some pk` is reported, `fetchKey` clears `keyGenPending` and records `pk` for
+session `j`. -/
+@[simp, scoped grind =]
+theorem JucState.fetchKey_some {m : ℕ} (s : JucState m) (r : Option SigOutput) (j : Fin m)
+    (pk : List Bool) :
+    s.fetchKey r j (some pk) =
+      let d := (s.side 0).collect r
+      { side := Function.update s.side 0
+          { d with slots := Function.update d.slots j { d.slots j with keyGenPending := false } }
+        keys := Function.update s.keys j (some pk) } := rfl
 
 /-! ### The protocol -/
 
@@ -399,12 +552,56 @@ def jucRealNet {m : ℕ} (C : Finset (Fin 2)) (q : JucRoutedQ m) (st : JucState 
         let res := sigRoutedNet C q e
         (.inr res.1, (s, res.2))) q).run st)
 
+/-- A routed party activation in `jucRealNet` forwards to `jucRealParty` iff `i ∈ C`. -/
+@[scoped grind =]
+theorem jucRealNet_inl {m : ℕ} (C : Finset (Fin 2)) (i : Fin 2)
+    (req : SubSessionInput (Fin m) SigInput) (st : JucState m × SigState) :
+    jucRealNet C (.inl (i, req)) st =
+      if i ∈ C then (.inl (jucRealParty C i req st).1, (jucRealParty C i req st).2)
+      else (.inl none, st) := by
+  by_cases hi : i ∈ C <;> simp only [jucRealNet, routeNet_inl, hi, ↓reduceIte] <;> rfl
+
+/-- A `JucNetQ.submit` scheduling activation in `jucRealNet`. -/
+@[scoped grind =]
+theorem jucRealNet_submit {m : ℕ} (C : Finset (Fin 2)) (i : Fin 2) (j : Fin m)
+    (s : JucState m) (e : SigState) :
+    jucRealNet C (.inr (.inl (.submit i j))) (s, e) =
+      let d := (s.side i).collect (sigPolled C i e)
+      (.inr (.inl ()),
+        (d.next i j).elim
+          ({ s with side := Function.update s.side i d }, e)
+          fun x =>
+            ({ s with side := Function.update s.side i { d with active := some j } },
+              (sigRoutedCall C i x e).2)) := rfl
+
 /-! ### One activation of the simulator with the multi-session functionality -/
 
 /-- The copy of `fsig` for session `j` in a state of the multi-session functionality: a fresh copy
 if none was created yet. -/
 def jucCopy {m : ℕ} (t : MultiSessionState 2 (Fin m) SigState) (j : Fin m) : SigState :=
   (t.sessions j).getD { signerCorrupt := decide ((0 : Fin 2) ∈ t.corrupted) }
+
+/-- The copies after the copy of session `j` was replaced. -/
+@[simp, scoped grind =]
+theorem jucCopy_update {m : ℕ} (t : MultiSessionState 2 (Fin m) SigState) (j : Fin m)
+    (c : SigState) :
+    jucCopy { t with sessions := Function.update t.sessions j (some c) } =
+      Function.update (jucCopy t) j c := by
+  funext j'
+  by_cases h : j' = j <;> simp [jucCopy, h]
+
+/-- Reading an already initialized session copy from `jucCopy`. -/
+@[simp]
+theorem jucCopy_of_some {m : ℕ} {t : MultiSessionState 2 (Fin m) SigState} {j : Fin m}
+    {c : SigState} (h : t.sessions j = some c) : jucCopy t j = c := by
+  simp [jucCopy, h]
+
+/-- Reading an uninitialized session copy from `jucCopy` returns the default copy state. -/
+@[simp]
+theorem jucCopy_of_none {m : ℕ} {t : MultiSessionState 2 (Fin m) SigState} {j : Fin m}
+    (h : t.sessions j = none) :
+    jucCopy t j = { signerCorrupt := decide ((0 : Fin 2) ∈ t.corrupted) } := by
+  simp [jucCopy, h]
 
 /-- A party input to the multi-session signature functionality as a function of the state: the
 input goes to the copy of its session. -/
@@ -425,6 +622,15 @@ def jucMultiNet {m : ℕ} (C : Finset (Fin 2)) (q : JucIdealQ m)
     (fun req => StateT.mk fun s => pure <|
       let res := fsigOnBackdoor req.query (jucCopy s req.ssid)
       (res.1, { s with sessions := Function.update s.sessions req.ssid (some res.2) })) q).run t)
+
+/-- A routed party input in `jucMultiNet` executes `jucMultiInput` iff `i ∈ C`. -/
+@[scoped grind =]
+theorem jucMultiNet_inl {m : ℕ} (C : Finset (Fin 2)) (i : Fin 2)
+    (req : SubSessionInput (Fin m) SigInput) (t : MultiSessionState 2 (Fin m) SigState) :
+    jucMultiNet C (.inl (i, req)) t =
+      if i ∈ C then (.inl (jucMultiInput i req t).1, (jucMultiInput i req t).2)
+      else (.inl none, t) := by
+  by_cases hi : i ∈ C <;> simp only [jucMultiNet, routeNet_inl, hi, ↓reduceIte] <;> rfl
 
 /-- A network activation of the simulator `jucSigSim` in front of the multi-session signature
 functionality, for corrupted parties `C`, as a function of the simulator's state and the state of
@@ -457,3 +663,14 @@ def jucIdealNet {m : ℕ} (C : Finset (Fin 2)) :
       (res.2, (jucForward (m := m) C e q).elim t fun d => (jucMultiNet C (.inr d) t).2))
 
 end Cslib.Crypto.Protocols.UC
+
+end
+
+public meta section
+
+/-- The domain simp set `juc_simps` collects normal-form port word-length equations for
+`JointStateSignature` (and its underlying `UCSignature` word ports), for use alongside
+`uc_norm` and `pmf_norm`. -/
+register_simp_attr juc_simps
+
+end

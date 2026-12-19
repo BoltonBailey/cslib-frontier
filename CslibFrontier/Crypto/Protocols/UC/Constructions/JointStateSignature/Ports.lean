@@ -115,4 +115,43 @@ abbrev jucIdealNetPort (m : ℕ) [NeZero m] :
     WordPort (JucIdealQ m) (RoutedNetR SigOutput SigBackR) :=
   WordPort.sum (jucPartyPort m) (jucBackPort m)
 
+/-! ### Port word-length equations -/
+
+/-- Party-port replies on `jucPartyPort` have the same length as on `sigPartyPort`. -/
+@[simp, scoped grind =, juc_simps]
+theorem length_jucPartyPort_reply (m : ℕ) [NeZero m] (o : Option SigOutput) :
+    ((jucPartyPort m).reply o).length = (sigPartyPort.reply o).length := rfl
+
+/-- Party replies on `jucRealNetPort` add a 1-bit routing tag. -/
+@[simp, scoped grind =, juc_simps]
+theorem length_jucRealNetPort_reply_inl (m : ℕ) [NeZero m] (o : Option SigOutput) :
+    ((jucRealNetPort m).reply (.inl o)).length = (sigPartyPort.reply o).length + 1 := rfl
+
+/-- Scheduling tick replies on `jucRealNetPort` have length 2. -/
+@[simp, scoped grind =, juc_simps]
+theorem length_jucRealNetPort_reply_tick (m : ℕ) [NeZero m] :
+    ((jucRealNetPort m).reply (.inr (.inl ()))).length = 2 := rfl
+
+/-- Shared-functionality replies on `jucRealNetPort` add a 2-bit routing tag. -/
+@[simp, scoped grind =, juc_simps]
+theorem length_jucRealNetPort_reply_inr_inr (m : ℕ) [NeZero m]
+    (r : RoutedNetR SigOutput SigBackR) :
+    ((jucRealNetPort m).reply (.inr (.inr r))).length = (sigIdealNetPort.reply r).length + 2 := rfl
+
+/-- Shared-functionality queries on `jucRealNetPort` add a 2-bit routing tag. -/
+@[simp, scoped grind =, juc_simps]
+theorem length_jucRealNetPort_query_inr_inr (m : ℕ) [NeZero m]
+    (q : RoutedNetQ 2 SigInput SigBackQ) :
+    ((jucRealNetPort m).query (.inr (.inr q))).length = (sigIdealNetPort.query q).length + 2 := rfl
+
+attribute [juc_simps]
+  length_sigPartyPort_reply_none
+  length_sigPartyPort_reply_some
+  length_sigIOPort_reply_key
+  length_sigIOPort_reply_signature
+  length_sigIOPort_reply_verified
+  length_sigRealNetPort_reply_inl
+  length_sigRealNetPort_reply_inr
+  length_sigIdealNetPort_reply_inl
+
 end Cslib.Crypto.Protocols.UC
