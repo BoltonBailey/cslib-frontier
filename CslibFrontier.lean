@@ -14744,6 +14744,7 @@ public import CslibFrontier.Computability.LocallyDecodable.AdaptiveRelaxed.Abeli
 public import CslibFrontier.Crypto.Computational.Homomorphic.Circuit
 public import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 public import CslibFrontier.Crypto.Computational.GUOAccumulator
+public import CslibFrontier.Crypto.Protocols.AEAD.Chunked
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import CslibFrontier.Foundations.LinearAlgebra.MultivariateQuadratic
 public import CslibFrontier.Foundations.Computability.RecursiveInRecursion
@@ -17189,6 +17190,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.FTRL.Core
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Clock
 public import CslibFrontier.Computability.Probabilistic.Sampling.F4
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelMoveReadCopy
+public import CslibFrontier.Crypto.Protocols.AEAD.Chunked.C2SP
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.CliqueThreshold
 public import CslibFrontier.Crypto.Protocols.PIR.Computational.LWE
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCOPRF.Protocol
