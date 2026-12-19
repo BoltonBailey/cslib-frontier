@@ -225,6 +225,16 @@ def deld (e : ProofLog) (ids : List ℕ) : ProofLog :=
 def push (e : ProofLog) (ss : List TopStep) (dn dv : ℕ) : ProofLog :=
   ⟨ss.reverse ++ e.steps, e.next + dn, e.var + dv⟩
 
+/-- Advancing a proof log adds `dn` to `next`. -/
+@[simp]
+theorem push_next (e : ProofLog) (ss : List TopStep) (dn dv : ℕ) :
+    (e.push ss dn dv).next = e.next + dn := rfl
+
+/-- Advancing a proof log adds `dv` to `var`. -/
+@[simp]
+theorem push_var (e : ProofLog) (ss : List TopStep) (dn dv : ℕ) :
+    (e.push ss dn dv).var = e.var + dv := rfl
+
 /-- The proof of the steps `pre` followed by the steps written, with the conclusion `c`. -/
 @[expose]
 def proof (e : ProofLog) (pre : List TopStep) (c : Conclusion) : RedProof :=

@@ -133,6 +133,8 @@ theorem sLink₂_eq (s : Bool) :
 theorem wBase_le_sBase (s : Bool) : I.wBase ≤ I.sBase s := by
   cases s <;> simp [sBase, pBase]
 
+scoped grind_pattern wBase_le_sBase => I.sBase s
+
 theorem sBase_add_le_M (s : Bool) : I.sBase s + (I.sDom s).length ≤ I.M := by
   cases s <;> simp [sBase, sDom, M, pBase]
 
@@ -142,19 +144,15 @@ theorem lookup_sums {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db
       lookup db (sAlo s) = some (alo (I.sBase s) (I.sDom s).length).normalize ∧
       lookup db (sAmo s) = some (amo (I.sBase s) (I.sDom s).length).normalize := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := I.lookup_fixed h
-  cases s
-  · exact ⟨h1, h2, h5, h6⟩
-  · exact ⟨h3, h4, h7, h8⟩
+  cases s <;> exact ⟨‹_›, ‹_›, ‹_›, ‹_›⟩
 
 theorem nodup_link (a : ℕ → ℕ → ℕ) (pol pol' : Bool) (s : Bool) :
     ((I.terms a pol I.n ++ sTerms (I.sDom s) (I.sBase s) pol').map termVar).Nodup := by
   rw [List.map_append, List.nodup_append]
   refine ⟨I.nodup_terms a pol I.n, nodup_sTerms _ _ _, fun x hx y hy => ?_⟩
-  have h1 := I.vars_terms hx
-  have h2 := (vars_sTerms hy).1
-  have := I.wBase_le_sBase s
-  simp only [wBase] at this
-  omega
+  have := I.vars_terms hx
+  have := (vars_sTerms hy).1
+  grind [wBase]
 
 /-- The `↑` partial state of a node of the last layer plus the second inequality of the sum
 bounds the sum's value from below. -/
@@ -162,20 +160,13 @@ theorem link_up (s : Bool) {σ : ℕ → Bool} {st : St} {z : ℕ} (hz : I.M ≤
     (hA : ((impl [(z, true)] (I.dimC (I.sA s) true I.n (sCoord s st))).normalize.add
       (I.sLink₂ s).normalize).Holds σ) (hzσ : σ z = true) :
     sCoord s st ≤ sPart σ (I.sDom s) (I.sBase s) true := by
-  have hoff := I.off_le_wBase (le_refl I.n)
-  have hW := I.wBase_le_M
   have h1 := slack_fwd (c := I.dimC (I.sA s) true I.n (sCoord s st)) (z := z)
-    (fun h => Nat.not_lt_of_ge (Nat.le_trans hoff (Nat.le_trans hW hz)) (I.vars_dimC h))
-    (I.nodup_terms _ true I.n) σ
-  have h2 := slack_normalize (c := I.sLink₂ s)
-    ((I.sLink₂_eq s).symm ▸ I.nodup_link _ _ _ s) σ
+    (fun h => Nat.not_lt_of_ge (le_trans (I.off_le_wBase le_rfl) (le_trans I.wBase_le_M hz))
+      (I.vars_dimC h)) (I.nodup_terms _ true I.n) σ
+  have h2 := slack_normalize (c := I.sLink₂ s) ((I.sLink₂_eq s).symm ▸ I.nodup_link _ _ _ s) σ
   have h3 := part_add_part σ (I.flat (I.sA s)) true (I.off I.n)
-  rw [holds_add_iff] at hA
-  rw [sLink₂_eq] at h2 hA
-  simp only [dimC, Knapsack.Inst.dimC, lhs_sumTerms, hzσ, ite_true, lhs_append, lhs_sTerms,
-    terms_eq] at h1 h2 hA
-  simp only [Bool.not_true] at h3
-  simp only [sPart_def, tot_eq] at *
+  simp only [holds_add_iff, sLink₂_eq, dimC, Knapsack.Inst.dimC, lhs_sumTerms, hzσ, ite_true,
+    lhs_append, lhs_sTerms, terms_eq, Bool.not_true, sPart_def, tot_eq] at h1 h2 h3 hA ⊢
   omega
 
 /-- The `↓` partial state of a node of the last layer plus the first inequality of the sum bounds
@@ -185,21 +176,15 @@ theorem link_down (s : Bool) {σ : ℕ → Bool} {st : St} {z : ℕ} (hz : I.M �
     (hA : ((impl [(z, true)] (I.dimC (I.sA s) false I.n
       (I.tot (I.sA s) I.n - sCoord s st))).normalize.add (I.sLink₁ s).normalize).Holds σ)
     (hzσ : σ z = true) : sPart σ (I.sDom s) (I.sBase s) true ≤ sCoord s st := by
-  have hoff := I.off_le_wBase (le_refl I.n)
-  have hW := I.wBase_le_M
   have h1 := slack_fwd (c := I.dimC (I.sA s) false I.n (I.tot (I.sA s) I.n - sCoord s st))
-    (z := z) (fun h => Nat.not_lt_of_ge (Nat.le_trans hoff (Nat.le_trans hW hz)) (I.vars_dimC h))
-    (I.nodup_terms _ false I.n) σ
-  have h2 := slack_normalize (c := I.sLink₁ s)
-    ((I.sLink₁_eq s).symm ▸ I.nodup_link _ _ _ s) σ
+    (z := z)
+    (fun h => Nat.not_lt_of_ge (le_trans (I.off_le_wBase le_rfl) (le_trans I.wBase_le_M hz))
+      (I.vars_dimC h)) (I.nodup_terms _ false I.n) σ
+  have h2 := slack_normalize (c := I.sLink₁ s) ((I.sLink₁_eq s).symm ▸ I.nodup_link _ _ _ s) σ
   have h3 := part_add_part σ (I.flat (I.sA s)) true (I.off I.n)
   have h4 := sPart_add σ (I.sDom s) (I.sBase s) true
-  rw [holds_add_iff] at hA
-  rw [sLink₁_eq] at h2 hA
-  simp only [dimC, Knapsack.Inst.dimC, lhs_sumTerms, hzσ, ite_true, lhs_append, lhs_sTerms,
-    terms_eq] at h1 h2 hA
-  simp only [Bool.not_true] at h3
-  simp only [sPart_def, tot_eq, Bool.not_true] at *
+  simp only [holds_add_iff, sLink₁_eq, dimC, Knapsack.Inst.dimC, lhs_sumTerms, hzσ, ite_true,
+    lhs_append, lhs_sTerms, terms_eq, Bool.not_true, sPart_def, tot_eq] at h1 h2 h3 h4 hb hA ⊢
   omega
 
 /-- The literals that make the other positions of the sum `s` false. -/
@@ -214,74 +199,54 @@ theorem sSteps_spec (s : Bool) {k : ℕ} {e : ProofLog} {db : List (ℕ × PBCon
     ∃ db', I.Run (e.push (I.sSteps s t k e) 2 0) db' ∧ Sub db db' ∧
       lookup db' (e.next + 1) = some (I.sClause s t k).normalize := by
   obtain ⟨hl₁, hl₂, -, hamo⟩ := I.lookup_sums h s
-  have hb : sCoord s t.st ≤ I.tot (I.sA s) I.n := by
-    have := ht.bnd
-    cases s
-    · exact this.1
-    · exact this.2
-  -- The addition, and its meaning at an assignment picking `k`.
-  have key : ∃ c d, polEval db (if sCoord s t.st < dval (I.sDom s) k then
+  have hb : sCoord s t.st ≤ I.tot (I.sA s) I.n :=
+    match s with | false => ht.bnd.1 | true => ht.bnd.2
+  have key : ∃ c, polEval db (if sCoord s t.st < dval (I.sDom s) k then
         [PolOp.id (t.fwd (sUp s + 1)), .id (if s then 3 else 1), .add]
       else [PolOp.id (t.fwd (sUp s)), .id (if s then 4 else 2), .add]) [] = some [c] ∧
-      d < 4 ∧ (∀ v ∈ c.vars, v < e.var) ∧ (c.terms.map termVar).Nodup ∧
-      ∀ σ, σ (t.z d) = true → PicksD σ (I.sDom s) (I.sBase s) k → ¬ c.Holds σ := by
+      (∀ v ∈ c.vars, v < e.var) ∧ (c.terms.map termVar).Nodup ∧
+      ∀ σ, (∀ d < 4, σ (t.z d) = true) → PicksD σ (I.sDom s) (I.sBase s) k → ¬ c.Holds σ := by
     by_cases hlt : sCoord s t.st < dval (I.sDom s) k
-    · simp only [hlt, ↓reduceIte]
-      have hf := ht.fw (sUp s + 1) (by cases s <;> simp [sUp])
-      refine ⟨_, sUp s + 1, polEval_add hf hl₁, by cases s <;> simp [sUp],
+    · have hd : sUp s + 1 < 4 := by cases s <;> decide
+      have hf := ht.fw _ hd
+      refine ⟨_, by simp [hlt, polEval_add hf hl₁],
         fun v hv => (vars_add hv).elim (I.vars_of_lookup h hf v) (I.vars_of_lookup h hl₁ v),
         nodup_termVar_normalize _, fun σ hz hp hA => ?_⟩
-      rw [cD_down] at hA
-      have := I.link_down s (z := t.z (sUp s + 1)) (Nat.le_trans ht.nv (Nat.le_add_right _ _))
-        hb hA hz
-      rw [sPart_true hp] at this
-      omega
-    · simp only [hlt, ↓reduceIte]
-      have hf := ht.fw (sUp s) (by cases s <;> simp [sUp])
-      refine ⟨_, sUp s, polEval_add hf hl₂, by cases s <;> simp [sUp],
+      have := I.link_down s (z := t.z (sUp s + 1)) (le_trans ht.nv (Nat.le_add_right _ _)) hb
+        (by simpa [cD_down] using hA) (hz _ hd)
+      grind [sPart_true hp]
+    · have hd : sUp s < 4 := by cases s <;> decide
+      have hf := ht.fw _ hd
+      refine ⟨_, by simp [hlt, polEval_add hf hl₂],
         fun v hv => (vars_add hv).elim (I.vars_of_lookup h hf v) (I.vars_of_lookup h hl₂ v),
         nodup_termVar_normalize _, fun σ hz hp hA => ?_⟩
-      rw [cD_up] at hA
-      have := I.link_up s (z := t.z (sUp s)) (Nat.le_trans ht.nv (Nat.le_add_right _ _)) hA hz
-      rw [sPart_true hp] at this
-      omega
-  obtain ⟨c, d, hp, hd, hvc, hnd, hsem⟩ := key
+      have := I.link_up s (z := t.z (sUp s)) (le_trans ht.nv (Nat.le_add_right _ _))
+        (by simpa [cD_up] using hA) (hz _ hd)
+      grind [sPart_true hp]
+  obtain ⟨c, hp, hvc, hnd, hsem⟩ := key
   obtain ⟨h₁, s₁⟩ := Run.pol I h hp hvc
   have hr : rup ((e.next, c) :: db) (I.sClause s t k)
-      [.neg, .id (sAmo s), .id (t.fwd 4), .id e.next] = true := by
-    refine rup_clause ?_
-    simp only [List.map_cons, List.map_nil, Std.Sat.Literal.negate, Bool.not_false,
-      List.append_nil]
-    refine Knapsack.Inst.RupOk.id_imp (L := I.othersFalseS s k) (s₁.apply hamo)
-      (nodup_termVar_normalize _) (fun σ hσ hc l hl => ?_) ?_
-    · rw [holds_normalize] at hc
-      simp only [othersFalseS, List.mem_map, List.mem_filter, List.mem_range, bne_iff_ne] at hl
-      obtain ⟨k', ⟨hk', hne'⟩, rfl⟩ := hl
-      simpa using eq_false_of_amo hc hk (lit_of hσ (by simp)) hk' hne'
-    refine rupOk_node_fwd (s₁.apply ht.sf) (by simp) ?_
-    refine Knapsack.Inst.RupOk.id_conflict lookup_cons_self hnd
-      fun σ hσ hc => ?_
-    refine hsem σ ?_ (picksD_iff.2 ⟨hk, lit_of hσ (by simp), fun k' hk' hne' => lit_of hσ ?_⟩) hc
-    · rcases (by omega : d = 0 ∨ d = 1 ∨ d = 2 ∨ d = 3) with rfl | rfl | rfl | rfl <;>
-        exact lit_of hσ (by simp)
-    · simp only [List.mem_append, othersFalseS, List.mem_map, List.mem_filter, List.mem_range,
-        bne_iff_ne]
-      exact .inr (.inl ⟨k', ⟨hk', hne'⟩, rfl⟩)
-  obtain ⟨h₂, s₂⟩ := Run.rup I h₁ hr (fun v hv => by
+      [.neg, .id (sAmo s), .id (t.fwd 4), .id e.next] = true :=
+    rup_clause <| Knapsack.Inst.RupOk.id_imp (L := I.othersFalseS s k) (s₁.apply hamo)
+      (nodup_termVar_normalize _) (fun σ hσ hc l hl => by
+        obtain ⟨k', ⟨hk', hne'⟩, rfl⟩ := by
+          simpa [othersFalseS, List.mem_map, List.mem_filter, List.mem_range, bne_iff_ne] using hl
+        simpa using eq_false_of_amo ((holds_normalize _ _).1 hc) hk
+          (lit_of hσ (by simp [Std.Sat.Literal.negate])) hk' hne')
+      (rupOk_node_fwd (s₁.apply ht.sf) (by simp [Std.Sat.Literal.negate])
+        (Knapsack.Inst.RupOk.id_conflict lookup_cons_self hnd fun σ hσ hc =>
+          hsem σ (fun d hd => by
+            rcases (by omega : d = 0 ∨ d = 1 ∨ d = 2 ∨ d = 3) with rfl | rfl | rfl | rfl <;>
+              exact lit_of hσ (by simp))
+            (picksD_iff.2 ⟨hk, lit_of hσ (by simp [Std.Sat.Literal.negate]), fun k' hk' hne' =>
+              lit_of hσ (by simp [othersFalseS, hk', hne'])⟩) hc))
+  obtain ⟨h₂, s₂⟩ := Run.rup I h₁ hr fun v hv => by
     obtain ⟨l, hl, rfl⟩ := vars_clause hv
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hl
-    simp only [ProofLog.push]
-    rcases hl with rfl | rfl
+    rcases (by simpa using hl : l = (t.S, false) ∨ l = (I.sBase s + k, false)) with rfl | rfl
     · exact I.nodeSteps_vars ht
-    · have := I.sBase_add_le_M s
-      have := h.base.base_le
-      simp only
-      omega)
-  refine ⟨_, ?_, s₁.trans s₂, ?_⟩
-  · simp only [ProofLog.push] at h₂ ⊢
-    convert h₂ using 2
-    simp [sSteps]
-  · simp [ProofLog.push, lookup_cons]
+    · exact lt_of_lt_of_le (Nat.add_lt_add_left hk _) (le_trans (I.sBase_add_le_M s) h.base.base_le)
+  exact ⟨_, by simpa [Knapsack.Inst.push_push, sSteps] using h₂, s₁.trans s₂,
+    by simp [lookup_cons]⟩
 
 /-- The clauses `S ⇒ [s ≠ u]` in the database. -/
 private def SlOk (db : List (ℕ × PBConstr)) (sl : List ((ℕ × Bool × ℕ) × ℕ)) : Prop :=
@@ -357,15 +322,16 @@ def DeadOk (db : List (ℕ × PBConstr)) (dl : List (ℕ × ℕ)) : Prop :=
 theorem DeadOk.mono {db db' : List (ℕ × PBConstr)} {dl : List (ℕ × ℕ)}
     (h : I.DeadOk db dl) (hs : Sub db db') : I.DeadOk db' dl := fun x hx => hs.apply (h x hx)
 
+private theorem vars_antecedent_lt {e : ProofLog} {db : List (ℕ × PBConstr)}
+    (h : I.Run e db) {l : Literal ℕ} (hl : l ∈ I.antecedent) : l.1 < e.var :=
+  lt_of_lt_of_le (I.vars_antecedent hl) h.base.base_le
+
 theorem mem_antecedent_sum (s : Bool) {k : ℕ} (hk : k < (I.sDom s).length)
     (hl : dlive (I.sDom s) k = false) : (I.sBase s + k, false) ∈ I.antecedent := by
-  cases s
-  · simp only [sDom, sBase, Bool.false_eq_true, ↓reduceIte] at hk hl ⊢
-    simp only [antecedent, List.mem_append, List.mem_filterMap, List.mem_range]
-    exact .inl (.inr ⟨k, hk, by simp [hl]⟩)
-  · simp only [sDom, sBase, ↓reduceIte] at hk hl ⊢
-    simp only [antecedent, List.mem_append, List.mem_filterMap, List.mem_range]
-    exact .inr ⟨k, hk, by simp [hl]⟩
+  cases s <;> simp only [antecedent, sDom, sBase, List.mem_append, List.mem_filterMap,
+    List.mem_range, Bool.false_eq_true, ↓reduceIte] at hk hl ⊢
+  · exact .inl (.inr ⟨k, hk, by simp [hl]⟩)
+  · exact .inr ⟨k, hk, by simp [hl]⟩
 
 theorem mem_antecedent_item {j k : ℕ} (hj : j < I.n) (hk : k < I.len j)
     (hl : dlive (I.dom j) k = false) : (I.var j k, false) ∈ I.antecedent := by
@@ -376,13 +342,11 @@ theorem deadSum_spec {st : St} (h : I.feasible st = false) :
     ∀ k ∈ livePos (I.sDom (I.deadSum st)), dval (I.sDom (I.deadSum st)) k ≠
       sCoord (I.deadSum st) st := by
   intro k hk
-  cases hd : I.deadSum st
-  · rw [hd] at hk
-    simp only [deadSum, List.any_eq_false, beq_iff_eq] at hd
+  cases hd : I.deadSum st <;> rw [hd] at hk
+  · simp only [deadSum, List.any_eq_false, beq_iff_eq] at hd
     exact hd k hk
-  · rw [hd] at hk
-    have hd' : (livePos I.wDom).any (fun k => dval I.wDom k == st.1) = true := hd
-    simp only [feasible, hd', Bool.true_and, List.any_eq_false, beq_iff_eq] at h
+  · simp only [feasible, show (livePos I.wDom).any (fun k => dval I.wDom k == st.1) = true from hd,
+      Bool.true_and, List.any_eq_false, beq_iff_eq] at h
     exact h k hk
 
 private theorem holds_clause_neg2 {σ : ℕ → Bool} {a b : ℕ}
@@ -412,11 +376,7 @@ private theorem deadFinal_spec {sl : List ((ℕ × Bool × ℕ) × ℕ)} (ts : L
       simp only [deadFinal]
       cases I.feasible t.st <;> rfl)
     (fun s ⟨hs', ht, hc⟩ => ⟨hs'.mono I s, ht.mono I s le_rfl, hc⟩)
-    (fun hr hrup hv => Run.rup I hr hrup hv)
-    (fun hr _ hl => by
-      have := I.vars_antecedent hl
-      have := hr.base.base_le
-      omega)
+    (fun hr hrup hv => Run.rup I hr hrup hv) (fun hr _ => I.vars_antecedent_lt hr)
     (fun {_ _ t} hr ⟨hsl', ht, hct⟩ hf => by
       have hfF : I.feasible t.st = false := by simpa using hf
       set s := I.deadSum t.st
@@ -459,11 +419,7 @@ theorem deadLayer_spec {i : ℕ} (hi : i < I.n) {A : List St} {dl : List (ℕ ×
     (f := I.deadLayer i A dl) (OutOk := fun db V o => I.OutOk i db V L' o) (livePos (I.dom i))
     (·.u.S) (·.u.st) (·.tr) (·.tgt.S) (·.succ) (I.succ i)
     (fun _ => rfl) (fun _ _ _ => rfl) (fun s ho => ho.mono I s le_rfl)
-    (fun hr hrup hv => Run.rup I hr hrup hv)
-    (fun hr _ hl => by
-      have := I.vars_antecedent hl
-      have := hr.base.base_le
-      omega)
+    (fun hr hrup hv => Run.rup I hr hrup hv) (fun hr _ => I.vars_antecedent_lt hr)
     (fun ho hany x hx => by
       obtain ⟨htm, hts, -, -⟩ := I.trOk_iff.1 (ho.tr x hx)
       exact hL' _ htm fun hA => hany _ (ho.pos ▸ List.mem_map_of_mem hx) (hts ▸ hA))
@@ -525,11 +481,7 @@ private theorem remLayer_spec {next : List Node} {r : Layer} {A : List St}
     Node.S Out.u (·.u.st) (·.tau) (fun o k => (o.tgtOf k).S) (I.succ r.i)
     (fun k => (I.var r.i k, false)) (fun k m => ((r.i, k), m)) hx.outs
     (fun _ => rfl) (fun _ _ _ => rfl) (fun s hx' => BackAt.mono I hx' s le_rfl)
-    (fun hr hrup hv => Run.rup I hr hrup hv)
-    (fun hr _ hl => by
-      have := I.vars_antecedent hl
-      have := hr.base.base_le
-      omega)
+    (fun hr hrup hv => Run.rup I hr hrup hv) (fun hr _ => I.vars_antecedent_lt hr)
     (fun hx' => hx'.dead) (fun hx' => hx'.lay.alo)
     (fun hx' hk hall o ho => by
       obtain ⟨y, hy, hf, rfl⟩ := List.find?_of_mem_map ((hx'.out o ho).pos.symm ▸ hk)
@@ -538,12 +490,8 @@ private theorem remLayer_spec {next : List Node} {r : Layer} {A : List St}
       have hτ : o.tau y.pos = y.id := by simp [Out.tau, hf]
       exact ⟨ht ▸ hx'.cover _ hym (hys ▸ hall o ho), _, hτ ▸ hyl, fun _ hc hu hlit =>
         ht ▸ I.holds_trClause.1 hc hu (by simpa [Std.Sat.Literal.negate] using hlit)⟩)
-    (fun hr hx' hk => by
-      have := I.var_lt (i := I.n) hx'.lt (mem_livePos.1 hk).1
-      have := I.wBase_le_M
-      have := hr.base.base_le
-      simp only [wBase] at *
-      omega)
+    (fun hr hx' hk => lt_of_lt_of_le (I.var_lt (i := I.n) hx'.lt (mem_livePos.1 hk).1)
+      (le_trans I.wBase_le_M hr.base.base_le))
     ks e db h hx hks
   exact ⟨db', h', s', fun y hy => by
     obtain ⟨k, hk, m, rfl, hl⟩ := hys y hy
@@ -608,11 +556,7 @@ private theorem remSum_spec (s : Bool) {L : List Node} {sl : List ((ℕ × Bool 
       lookup db a = some (I.aloClause L).normalize ∧ k ∈ livePos (I.sDom s))
     (fun _ => rfl) (fun _ _ _ => rfl)
     (fun s' ⟨h1, h2, h3, hk⟩ => ⟨h1.mono I s', h2.mono I s', s'.apply h3, hk⟩)
-    (fun hr hrup hv => Run.rup I hr hrup hv)
-    (fun hr _ hl => by
-      have := I.vars_antecedent hl
-      have := hr.base.base_le
-      omega)
+    (fun hr hrup hv => Run.rup I hr hrup hv) (fun hr _ => I.vars_antecedent_lt hr)
     (fun {_ _ k} hr ⟨hsl', hdl', ha', hk⟩ hall => by
       refine ⟨rup_dead_clause (D := I.antecedent) (lit := (I.sBase s + k, false)) (xs := L)
         (fun t => if I.feasible t.st then plook sl (t.S, s, k) else plook dl t.S)
@@ -632,11 +576,8 @@ private theorem remSum_spec (s : Bool) {L : List Node} {sl : List ((ℕ × Bool 
           simp only [hfF, Bool.false_eq_true, ↓reduceIte]
           exact ⟨_, hdl' _ (List.pairLookup_mem 0 (hdc t ht hfF)), fun _ hσ hc =>
             holds_clause_negD_false (consistent_append.1 hσ).1 hc⟩
-      · have := I.sBase_add_le_M s
-        have : (if s then I.pBase else I.wBase) = I.sBase s := rfl
-        have := (mem_livePos.1 hk).1
-        have := hr.base.base_le
-        omega)
+      · exact lt_of_lt_of_le (Nat.add_lt_add_left (mem_livePos.1 hk).1 _)
+          (le_trans (I.sBase_add_le_M s) hr.base.base_le))
     ks e db h fun k hk => ⟨hsl, hdl, ha, hks k hk⟩
   exact ⟨db', h', s', fun y hy => by
     obtain ⟨k, hk, m, rfl, hl⟩ := hys y hy
@@ -650,9 +591,7 @@ theorem remSum_cover {s : Bool} {L : List Node} {k : ℕ} (hL : L.map (·.st) = 
   simp only [List.all_eq_true, Bool.not_eq_true', Bool.and_eq_false_iff, beq_eq_false_iff_ne]
   intro t ht
   have := h t.st (hL ▸ List.mem_map_of_mem ht)
-  by_cases hf : I.feasible t.st = true
-  · exact .inr fun he => this ⟨hf, he⟩
-  · exact .inl (by simpa using hf)
+  cases hf : I.feasible t.st <;> simp_all
 
 /-- **The whole proof runs**, and derives the removal clause of every removed value; every value
 of a current domain without support in the diagram is removed. -/
@@ -729,19 +668,16 @@ public theorem runTop_propagate :
       (∀ k ∈ I.propagate.removedW, ∃ m, lookup s.db m = some (I.remSClause false k).normalize) ∧
       ∀ k ∈ I.propagate.removedP, ∃ m, lookup s.db m = some (I.remSClause true k).normalize := by
   obtain ⟨db, h, hys, -, hss, -⟩ := I.emit_spec
-  refine ⟨I.state db I.emit.acc.next, (I.state_def db I.emit.acc.next).symm ▸ h.base.run,
-    fun j k hm => ?_, fun k hm => ?_, fun k hm => ?_⟩
-  · simp only [propagate, List.mem_map] at hm
-    obtain ⟨y, hy, hyk⟩ := hm
-    obtain ⟨-, -, hl⟩ := hys y hy
-    rw [hyk] at hl
-    exact ⟨y.2, (I.state_def db I.emit.acc.next).symm ▸ hl⟩
-  · simp only [propagate, List.mem_map] at hm
-    obtain ⟨y, hy, rfl⟩ := hm
-    exact ⟨y.2, (I.state_def db I.emit.acc.next).symm ▸ (hss false y hy).2⟩
-  · simp only [propagate, List.mem_map] at hm
-    obtain ⟨y, hy, rfl⟩ := hm
-    exact ⟨y.2, (I.state_def db I.emit.acc.next).symm ▸ (hss true y hy).2⟩
+  have hst := (I.state_def db I.emit.acc.next).symm
+  refine ⟨I.state db I.emit.acc.next, hst ▸ h.base.run, fun j k hm => ?_, fun k hm => ?_,
+    fun k hm => ?_⟩
+  · obtain ⟨⟨⟨j', k'⟩, m⟩, hy, hyk⟩ := List.mem_map.1 hm
+    cases hyk
+    exact ⟨m, hst ▸ (hys _ hy).2.2⟩
+  · obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hm
+    exact ⟨y.2, hst ▸ (hss false y hy).2⟩
+  · obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hm
+    exact ⟨y.2, hst ▸ (hss true y hy).2⟩
 
 /-- **The checker accepts the propagator's proof**, with the direct literals preserved. -/
 public theorem checkRed_propagate :
@@ -816,12 +752,7 @@ private def SupS (s : Bool) (k : ℕ) : Prop :=
 theorem forall_not_final_iff (s : Bool) (k : ℕ) :
     (∀ st ∈ I.lay I.n, ¬ (I.feasible st = true ∧ sCoord s st = dval (I.sDom s) k)) ↔
       ¬ I.SupS s k := by
-  constructor
-  · rintro hall ⟨c, hc, hf, he⟩
-    exact hall _ ((I.mem_lay_iff).2 ⟨c, hc, rfl⟩) ⟨hf, he⟩
-  · rintro hns st hst ⟨hf, he⟩
-    obtain ⟨c, hc, rfl⟩ := (I.mem_lay_iff).1 hst
-    exact hns ⟨c, hc, hf, he⟩
+  simp [SupS, I.mem_lay_iff]
 
 /-! ### The assignment of a choice -/
 
@@ -840,10 +771,7 @@ theorem asg_var {c : ℕ → ℕ} (hc : ∀ j < I.n, c j < I.len j) (kw kp : ℕ
     intro j' hj' he
     obtain ⟨rfl, rfl⟩ := I.var_inj hk (hc j' hj') he
     simp at h
-  · simp only [beq_iff_eq] at h
-    subst h
-    simp only [List.any_eq_true, List.mem_range, beq_iff_eq]
-    exact ⟨j, hj, rfl⟩
+  · exact List.any_eq_true.2 ⟨j, List.mem_range.2 hj, by simp [beq_iff_eq.1 h]⟩
 
 theorem asg_w (c : ℕ → ℕ) (kw kp : ℕ) {k : ℕ} (hk : k < I.wDom.length) :
     I.asg c kw kp (I.wBase + k) = (k == kw) := by
@@ -852,17 +780,12 @@ theorem asg_w (c : ℕ → ℕ) (kw kp : ℕ) {k : ℕ} (hk : k < I.wDom.length)
 theorem asg_p (c : ℕ → ℕ) (kw kp : ℕ) (k : ℕ) :
     I.asg c kw kp (I.pBase + k) = (k == kp) := by
   have : I.wBase ≤ I.pBase := by simp [pBase]
-  simp only [asg, show ¬ I.pBase + k < I.wBase by omega, show ¬ I.pBase + k < I.pBase by omega,
-    ↓reduceIte, Nat.add_sub_cancel_left]
+  simp [asg, show ¬ I.pBase + k < I.wBase by omega, show ¬ I.pBase + k < I.pBase by omega]
 
 theorem picks_asg {c : ℕ → ℕ} (hc : ∀ j < I.n, c j < I.len j) (kw kp : ℕ) {j : ℕ}
     (hj : j < I.n) : I.Picks (I.asg c kw kp) j (c j) :=
-  I.picks_iff.2 ⟨hc j hj, by
-      rw [I.asg_var hc kw kp hj (hc j hj)]
-      simp,
-    fun k' hk' hne => by
-      rw [I.asg_var hc kw kp hj hk']
-      simpa using hne⟩
+  I.picks_iff.2 ⟨hc j hj, by simp [I.asg_var hc kw kp hj (hc j hj)],
+    fun k' hk' hne => by simpa [I.asg_var hc kw kp hj hk'] using hne⟩
 
 theorem part_of_picks {σ : ℕ → Bool} {c : ℕ → ℕ} (hc : ∀ j < I.n, I.Picks σ j (c j))
     (a : ℕ → ℕ → ℕ) : ∀ {i : ℕ}, i ≤ I.n → part σ (I.flat a) true (I.off i) = pre a c i
@@ -873,21 +796,12 @@ theorem part_of_picks {σ : ℕ → Bool} {c : ℕ → ℕ} (hc : ∀ j < I.n, I
 
 theorem picksD_w {c : ℕ → ℕ} {kw kp : ℕ} (hkw : kw < I.wDom.length) :
     PicksD (I.asg c kw kp) I.wDom I.wBase kw :=
-  picksD_iff.2 ⟨hkw, by
-      rw [I.asg_w c kw kp hkw]
-      simp,
-    fun k' hk' hne => by
-      rw [I.asg_w c kw kp hk']
-      simpa using hne⟩
+  picksD_iff.2 ⟨hkw, by simp [I.asg_w c kw kp hkw],
+    fun k' hk' hne => by simpa [I.asg_w c kw kp hk'] using hne⟩
 
 theorem picksD_p {c : ℕ → ℕ} {kw kp : ℕ} (hkp : kp < I.pDom.length) :
     PicksD (I.asg c kw kp) I.pDom I.pBase kp :=
-  picksD_iff.2 ⟨hkp, by
-      rw [I.asg_p c kw kp kp]
-      simp,
-    fun k' _ hne => by
-      rw [I.asg_p c kw kp k']
-      simpa using hne⟩
+  picksD_iff.2 ⟨hkp, by simp [I.asg_p], fun k' _ hne => by simpa [I.asg_p] using hne⟩
 
 /-- **The sum inequalities at an assignment picking the positions `c j` of the items, `kw` of `W`
 and `kp` of `P`**: those of the weight hold exactly when the value at `kw` is the weight of `c`, and
@@ -905,11 +819,9 @@ theorem holds_links_iff {σ : ℕ → Bool} {c : ℕ → ℕ} {kw kp : ℕ}
   have sp := sPart_add σ I.pDom I.pBase true
   have tw := sPart_true hkw
   have tp := sPart_true hkp
-  simp only [Bool.not_true] at aw ap sw sp
-  simp only [linkW₁, linkW₂, linkP₁, linkP₂, Holds, lhs_append, lhs_terms, lhs_sTerms, tot_eq]
-  simp only [sPart_def] at *
-  exact ⟨⟨fun ⟨_, _⟩ => by omega, fun _ => ⟨by omega, by omega⟩⟩,
-    ⟨fun ⟨_, _⟩ => by omega, fun _ => ⟨by omega, by omega⟩⟩⟩
+  simp only [linkW₁, linkW₂, linkP₁, linkP₂, Holds, lhs_append, lhs_terms, lhs_sTerms, tot_eq,
+    Bool.not_true, sPart_def] at *
+  constructor <;> constructor <;> intro h <;> grind
 
 /-- **An assignment picking the positions `c j` of the items, `kw` of `W` and `kp` of `P` solves
 the formula** when the weight and the profit of `c` are the values at `kw` and `kp`. -/
@@ -954,18 +866,9 @@ theorem consistent_of {σ : ℕ → Bool} {c : ℕ → ℕ} {kw kp : ℕ}
     List.mem_range] at hl
   rcases hl with (⟨j, hj, k, hk, hl⟩ | ⟨k, hk, hl⟩) | ⟨k, hk, hl⟩ <;>
     split_ifs at hl with hlv <;> cases hl
-  · have hne : k ≠ c j := fun h => by
-      rw [h, hcl j hj] at hlv
-      exact hlv rfl
-    simp [(I.picks_iff.1 (hc j hj)).2.2 k hk hne]
-  · have hne : k ≠ kw := fun h => by
-      rw [h, hkwl] at hlv
-      exact hlv rfl
-    simp [(picksD_iff.1 hkw).2.2 k hk hne]
-  · have hne : k ≠ kp := fun h => by
-      rw [h, hkpl] at hlv
-      exact hlv rfl
-    simp [(picksD_iff.1 hkp).2.2 k hk hne]
+  · simp [(I.picks_iff.1 (hc j hj)).2.2 k hk (by grind [hcl j hj])]
+  · simp [(picksD_iff.1 hkw).2.2 k hk (by grind)]
+  · simp [(picksD_iff.1 hkp).2.2 k hk (by grind)]
 
 /-- **The assignment of an allowed choice agrees with the antecedent.** -/
 theorem consistent_asg {c : ℕ → ℕ} (hc : I.Allowed c 0 I.n) {kw kp : ℕ}
@@ -1005,13 +908,9 @@ private theorem picksD_of {σ : ℕ → Bool} {D : Dom} {base : ℕ} (h₁ : (al
 private theorem picksD_iff_eval {σ : ℕ → Bool} {D : Dom} {base k : ℕ} :
     PicksD σ D base k ↔ k < D.length ∧ ∀ k' < D.length, σ (base + k') = (k' == k) := by
   rw [picksD_iff]
-  refine ⟨fun ⟨hk, ht, hf⟩ => ⟨hk, fun k' hk' => ?_⟩, fun ⟨hk, h⟩ => ⟨hk, by simp [h k hk],
-    fun k' hk' hne => by
-      rw [h k' hk']
-      simpa using hne⟩⟩
-  by_cases h : k' = k
-  · simp [h, ht]
-  · simp [h, hf k' hk' h]
+  refine ⟨fun ⟨hk, ht, hf⟩ =>
+      ⟨hk, fun k' hk' => by by_cases h : k' = k <;> simp [h, ht, hf k' hk']⟩,
+    fun ⟨hk, h⟩ => ⟨hk, by simp [h k hk], fun k' hk' hne => by simpa [h k' hk'] using hne⟩⟩
 
 /-- **The encoding is exact**: an assignment satisfies the formula and agrees with the antecedent
 exactly when its direct literals pick a position `c j` of the current domain of each item `j`, a
@@ -1082,60 +981,45 @@ solution under the current domains. -/
 
 private theorem solution_iff (c : ℕ → ℕ) :
     I.Solution c ↔ I.Allowed c 0 I.n ∧ I.feasible (I.stC c I.n) = true := by
-  simp only [Solution, Allowed, feasible, Bool.and_eq_true, List.any_eq_true, beq_iff_eq]
-  constructor
-  · rintro ⟨hc, ⟨kw, hkw, hw⟩, kp, hkp, hp⟩
-    exact ⟨fun j _ hj => hc j hj, ⟨kw, hkw, hw⟩, kp, hkp, hp⟩
-  · rintro ⟨hc, ⟨kw, hkw, hw⟩, kp, hkp, hp⟩
-    exact ⟨fun j hj => hc j (Nat.zero_le _) hj, ⟨kw, hkw, hw⟩, kp, hkp, hp⟩
+  simp [Solution, Allowed, feasible, stC, weight, profit, pre]
 
 private theorem supportedN_iff (j k : ℕ) : I.SupportedN j k ↔ j < I.n ∧ I.SupN j k := by
-  constructor
-  · rintro ⟨hj, c, hs, hcj⟩
-    obtain ⟨ha, hf⟩ := (I.solution_iff c).1 hs
-    exact ⟨hj, c, ha, hcj, hf⟩
-  · rintro ⟨hj, c, ha, hcj, hf⟩
-    exact ⟨hj, c, (I.solution_iff c).2 ⟨ha, hf⟩, hcj⟩
+  simp only [SupportedN, SupN, I.solution_iff]
+  exact and_congr_right fun _ => exists_congr fun _ => by tauto
 
 private theorem supportedS_iff (s : Bool) (k : ℕ) :
     I.SupportedS s k ↔ k ∈ livePos (I.sDom s) ∧ I.SupS s k := by
-  have hco : ∀ c, sCoord s (I.stC c I.n) = if s then I.profit c else I.weight c := by
-    intro c
+  have hco : ∀ c, sCoord s (I.stC c I.n) = if s then I.profit c else I.weight c := fun _ => by
     cases s <;> rfl
-  constructor
-  · rintro ⟨hk, c, hs, he⟩
-    obtain ⟨ha, hf⟩ := (I.solution_iff c).1 hs
-    exact ⟨hk, c, ha, hf, (hco c).trans he.symm⟩
-  · rintro ⟨hk, c, ha, hf, he⟩
-    exact ⟨hk, c, (I.solution_iff c).2 ⟨ha, hf⟩, he.symm.trans (hco c)⟩
+  simp only [SupportedS, SupS, sDom, I.solution_iff, hco]
+  exact and_congr_right fun _ => exists_congr fun _ => by grind
+
+private theorem asg_false_of_rem {e : ProofLog} {db : List (ℕ × PBConstr)} (h : I.Run e db)
+    {m v : ℕ} (hl : lookup db m = some (clause (I.negD ++ [(v, false)])).normalize)
+    (hv : v < I.M) {c : ℕ → ℕ} (hc : I.Allowed c 0 I.n) {kw kp : ℕ}
+    (hkw : kw ∈ livePos I.wDom) (hkp : kp ∈ livePos I.pDom)
+    (hw : dval I.wDom kw = pre I.cw c I.n) (hp : dval I.pDom kp = pre I.cp c I.n) :
+    I.asg c kw kp v = false :=
+  holds_clause_negD_false (I.consistent_asg hc hkw hkp) <| I.holds_of_run h hl
+    (fun _ hx => vars_clause_append (fun _ => I.vars_antecedent) (by simp [hv])
+      (mem_vars_of_mem_vars_normalize hx))
+    (I.holds_formula_asg (fun j hj => (mem_livePos.1 (hc j (Nat.zero_le _) hj)).1)
+      (mem_livePos.1 hkw).1 (mem_livePos.1 hkp).1 hw hp)
 
 private theorem mem_removed_iff' {j k : ℕ} :
     (j, k) ∈ I.propagate.removed ↔ j < I.n ∧ k ∈ livePos (I.dom j) ∧ ¬ I.SupN j k := by
   obtain ⟨db, h, hys, hcov, -, -⟩ := I.emit_spec
   constructor
   · intro hm
-    simp only [propagate, List.mem_map] at hm
-    obtain ⟨y, hy, hyk⟩ := hm
+    obtain ⟨y, hy, hyk⟩ := List.mem_map.1 hm
     obtain ⟨hb, hj, hl⟩ := hys y hy
     rw [hyk] at hb hj hl
     refine ⟨hj, hb, fun ⟨c, hc, hcj, hfin⟩ => ?_⟩
     obtain ⟨⟨kw, hkw, hw⟩, ⟨kp, hkp, hp⟩⟩ := I.exists_of_feasible hfin
+    have hfalse := I.asg_false_of_rem h (I.remClause_eq_clause j k ▸ hl)
+      (lt_of_lt_of_le (I.var_lt (i := I.n) hj (mem_livePos.1 hb).1) I.wBase_le_M)
+      hc hkw hkp hw hp
     have hc' : ∀ j < I.n, c j < I.len j := fun j hj => (mem_livePos.1 (hc j (Nat.zero_le _) hj)).1
-    have hcl := I.holds_of_run h hl
-      (fun _ hx => vars_clause_append (fun _ hl => I.vars_antecedent hl)
-        (by
-          intro l hl
-          simp only [List.mem_singleton] at hl
-          subst hl
-          have := I.var_lt (i := I.n) hj (mem_livePos.1 hb).1
-          have := I.wBase_le_M
-          simp only [wBase] at *
-          omega)
-        (mem_vars_of_mem_vars_normalize hx))
-      (I.holds_formula_asg hc' (kw := kw) (kp := kp) (mem_livePos.1 hkw).1 (mem_livePos.1 hkp).1
-        hw hp)
-    rw [remClause_eq_clause] at hcl
-    have hfalse := holds_clause_negD_false (I.consistent_asg hc hkw hkp) hcl
     simp [I.asg_var hc' _ _ hj (mem_livePos.1 hb).1, hcj] at hfalse
   · rintro ⟨hj, hk, hns⟩
     obtain ⟨m, hm⟩ := hcov j hj k hk ((I.forall_not_alive_iff hj hk).2 hns)
@@ -1146,8 +1030,7 @@ private theorem mem_removedS_iff' (s : Bool) {k : ℕ} :
       k ∈ livePos (I.sDom s) ∧ ¬ I.SupS s k := by
   obtain ⟨db, h, -, -, hys, hcov⟩ := I.emit_spec
   have hrem : (if s then I.propagate.removedP else I.propagate.removedW) =
-      (if s then I.emit.ps else I.emit.ws).map (·.1) := by
-    cases s <;> rfl
+      (if s then I.emit.ps else I.emit.ws).map (·.1) := by cases s <;> rfl
   rw [hrem]
   constructor
   · intro hm
@@ -1155,31 +1038,17 @@ private theorem mem_removedS_iff' (s : Bool) {k : ℕ} :
     obtain ⟨hb, hl⟩ := hys s y hy
     refine ⟨hb, fun ⟨c, hc, hfin, he⟩ => ?_⟩
     obtain ⟨⟨kw, hkw, hw⟩, ⟨kp, hkp, hp⟩⟩ := I.exists_of_feasible hfin
-    have hc' : ∀ j < I.n, c j < I.len j := fun j hj => (mem_livePos.1 (hc j (Nat.zero_le _) hj)).1
-    -- The position `y.1` for the sum `s`, the found one for the other.
     obtain ⟨kw', kp', hkw', hkp', hw', hp', hsk⟩ : ∃ kw' kp', kw' ∈ livePos I.wDom ∧
         kp' ∈ livePos I.pDom ∧ dval I.wDom kw' = pre I.cw c I.n ∧
         dval I.pDom kp' = pre I.cp c I.n ∧ I.asg c kw' kp' (I.sBase s + y.1) = true := by
       cases s
-      · refine ⟨y.1, kp, hb, hkp, ?_, hp, ?_⟩
-        · simpa [sCoord, stC, sDom] using he.symm
-        · simp [sBase, I.asg_w c _ _ (mem_livePos.1 hb).1]
-      · refine ⟨kw, y.1, hkw, hb, hw, ?_, ?_⟩
-        · simpa [sCoord, stC, sDom] using he.symm
-        · simp [sBase, I.asg_p]
-    have hcl := I.holds_of_run h hl
-      (fun _ hx => vars_clause_append (fun _ hl => I.vars_antecedent hl)
-        (by
-          intro l hl
-          simp only [List.mem_singleton] at hl
-          subst hl
-          have := I.sBase_add_le_M s
-          have := (mem_livePos.1 hb).1
-          have : (if s then I.pBase else I.wBase) = I.sBase s := rfl
-          omega) (mem_vars_of_mem_vars_normalize hx))
-      (I.holds_formula_asg hc' (mem_livePos.1 hkw').1 (mem_livePos.1 hkp').1 hw' hp')
-    rw [remSClause_eq_clause] at hcl
-    have hfalse := holds_clause_negD_false (I.consistent_asg hc hkw' hkp') hcl
+      · exact ⟨y.1, kp, hb, hkp, by simpa [sCoord, stC, sDom] using he.symm, hp,
+          by simp [sBase, I.asg_w c _ _ (mem_livePos.1 hb).1]⟩
+      · exact ⟨kw, y.1, hkw, hb, hw, by simpa [sCoord, stC, sDom] using he.symm,
+          by simp [sBase, I.asg_p]⟩
+    have hv : I.sBase s + y.1 < I.M :=
+      lt_of_lt_of_le (Nat.add_lt_add_left (mem_livePos.1 hb).1 _) (I.sBase_add_le_M s)
+    have hfalse := I.asg_false_of_rem h (I.remSClause_eq_clause s y.1 ▸ hl) hv hc hkw' hkp' hw' hp'
     simp [hsk] at hfalse
   · rintro ⟨hk, hns⟩
     obtain ⟨m, hm⟩ := hcov s k hk ((I.forall_not_final_iff s k).2 hns)
@@ -1191,21 +1060,13 @@ which derives `D ⇒ [xⱼ ≠ v]`; the converse is the exactness of the dynamic
 public theorem mem_removed_iff {j k : ℕ} :
     (j, k) ∈ I.propagate.removed ↔ j < I.n ∧ k ∈ livePos (I.dom j) ∧ ¬ I.SupportedN j k := by
   rw [I.mem_removed_iff', I.supportedN_iff]
-  constructor
-  · rintro ⟨hj, hk, hn⟩
-    exact ⟨hj, hk, fun h => hn h.2⟩
-  · rintro ⟨hj, hk, hn⟩
-    exact ⟨hj, hk, fun h => hn ⟨hj, h⟩⟩
+  tauto
 
 private theorem mem_removedS_iff (s : Bool) {k : ℕ} :
     k ∈ (if s then I.propagate.removedP else I.propagate.removedW) ↔
       k ∈ livePos (I.sDom s) ∧ ¬ I.SupportedS s k := by
   rw [I.mem_removedS_iff', I.supportedS_iff]
-  constructor
-  · rintro ⟨hk, hn⟩
-    exact ⟨hk, fun h => hn h.2⟩
-  · rintro ⟨hk, hn⟩
-    exact ⟨hk, fun h => hn ⟨hk, h⟩⟩
+  tauto
 
 /-- **The removed values of the weight are exactly the unsupported values of its current
 domain**: the remaining ones are the weights of the feasible states of the last layer. -/

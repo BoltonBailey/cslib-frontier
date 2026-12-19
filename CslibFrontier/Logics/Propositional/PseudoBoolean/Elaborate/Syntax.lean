@@ -234,12 +234,15 @@ abbrev PM := EStateM String LexState
 
 namespace Lexer
 
+private def isAlpha (c : UInt8) : Bool :=
+  (c ≥ 65 && c ≤ 90) || (c ≥ 97 && c ≤ 122)
+
 private def isIdStart (c : UInt8) : Bool :=
-  (c ≥ 65 && c ≤ 90) || (c ≥ 97 && c ≤ 122) || c == 95 || c == 64 || c == 36
+  isAlpha c || c == 95 || c == 64 || c == 36
 
 private def isIdChar (c : UInt8) : Bool :=
-  (c ≥ 65 && c ≤ 90) || (c ≥ 97 && c ≤ 122) || (c ≥ 48 && c ≤ 57) || c == 95 || c == 91 ||
-    c == 93 || c == 123 || c == 125 || c == 94 || c == 45
+  isAlpha c || (c ≥ 48 && c ≤ 57) || c == 95 || c == 91 || c == 93 || c == 123 || c == 125 ||
+    c == 94 || c == 45
 
 private def isDigit (c : UInt8) : Bool := c ≥ 48 && c ≤ 57
 
@@ -252,66 +255,30 @@ def init (N : Text.Names) : LexState :=
   let names := others.zipIdx.foldl (fun m (t, i) => m.insert t (N.base + i)) {}
   ⟨0, #[], 0, names, others⟩
 
-/-- The position of the next byte. -/
-@[inline] private def getPos : PM ℕ := fun s => .ok s.pos s
-
-/-- Set the position of the next byte. -/
-@[inline] private def setPos (p : ℕ) : PM Unit :=
-  fun s => .ok () { s with pos := p }
-
-/-- The tokens read ahead. -/
-@[inline] private def getAhead : PM (Array String) := fun s => .ok s.ahead s
-
-/-- Set the tokens read ahead. -/
-@[inline] private def setAhead (a : Array String) : PM Unit :=
-  fun s => .ok () { s with ahead := a }
-
-/-- Change the tokens read ahead. -/
-@[inline] private def modifyAhead (f : Array String → Array String) : PM Unit :=
-  fun s => .ok () { s with ahead := f s.ahead }
-
-/-- The start of the token read last. -/
-@[inline] private def getLast : PM ℕ := fun s => .ok s.last s
-
-/-- Set the start of the token read last. -/
-@[inline] private def setLast (p : ℕ) : PM Unit :=
-  fun s => .ok () { s with last := p }
-
-/-- The numbers of the other names. -/
-@[inline] private def getNames : PM (Std.HashMap String ℕ) := fun s => .ok s.names s
-
-/-- Change the numbers of the other names. -/
-@[inline] private def modifyNames (f : Std.HashMap String ℕ → Std.HashMap String ℕ) : PM Unit :=
-  fun s => .ok () { s with names := f s.names }
-
-/-- The other names. -/
-@[inline] private def getOthers : PM (Array String) := fun s => .ok s.others s
-
-/-- Change the other names. -/
-@[inline] private def modifyOthers (f : Array String → Array String) : PM Unit :=
-  fun s => .ok () { s with others := f s.others }
-
 /-- The names read so far: those of the instance, extended by those of the proof. -/
-def namesOf (L : Lexer) : PM Text.Names := return ⟨(← Lexer.getOthers).toList, L.base⟩
+def namesOf (L : Lexer) : PM Text.Names := return ⟨(← get).others.toList, L.base⟩
 
 /-- The first variable without a name yet (`Cslib.Logic.PL.VeriPB.Text.Names.next`). -/
-def nextVar (L : Lexer) : PM ℕ := return L.base + (← Lexer.getOthers).size
+def nextVar (L : Lexer) : PM ℕ := return L.base + (← get).others.size
+
+/-- Record a fresh variable name `t` and return its number. -/
+private def allocVar (L : Lexer) (t : String) : PM ℕ := do
+  let v ← L.nextVar
+  modify fun s => { s with names := s.names.insert t v, others := s.others.push t }
+  return v
 
 /-- A new variable, with a new name `_elabK`, for a variable the elaborator introduces. The
 variables it introduces occur in no constraint (the `pol` operation `-` adds `k x` and `k ¬x`),
 so a later name of the proof equal to it may share the variable. -/
 def fresh (L : Lexer) : PM ℕ := do
-  let m ← Lexer.getNames
+  let m := (← get).names
   -- One of the `m.size + 1` names `_elab0`, …, `_elab{m.size}` is not taken.
   let mut k := m.size
   for i in [0:m.size + 1] do
     if !m.contains s!"_elab{i}" then
       k := i
       break
-  let v ← L.nextVar
-  Lexer.modifyNames (·.insert s!"_elab{k}" v)
-  Lexer.modifyOthers (·.push s!"_elab{k}")
-  return v
+  L.allocVar s!"_elab{k}"
 
 /-- The position of the first byte from `p` on that is not whitespace or in a comment. -/
 private def skipWs (b : ByteArray) (p : ℕ) : ℕ := go false p
@@ -340,50 +307,50 @@ termination_by e - p
 /-- Read the next token from the text, or `""` at its end. -/
 private def scan (L : Lexer) : PM String := do
   let b := L.bytes
-  let p := skipWs b (← Lexer.getPos)
-  Lexer.setLast p
-  if p ≥ b.size then Lexer.setPos p; return ""
-  let start := p
+  let p := skipWs b (← get).pos
+  modify fun s => { s with last := p }
+  if p ≥ b.size then
+    modify fun s => { s with pos := p }
+    return ""
   let c := b.get! p
   let single (n : ℕ) : PM String := do
-    Lexer.setPos (start + n)
-    return String.fromUTF8! (b.extract start (start + n))
-  if isIdStart c then single (runEnd b isIdChar (p + 1) - start)
+    modify fun s => { s with pos := p + n }
+    return String.fromUTF8! (b.extract p (p + n))
+  if isIdStart c then single (runEnd b isIdChar (p + 1) - p)
   else if isDigit c || ((c == 43 || c == 45) && p + 1 < b.size && isDigit (b.get! (p + 1))) then
-    single (runEnd b (fun c => isDigit c || c == 46) (p + 1) - start)
+    single (runEnd b (fun c => isDigit c || c == 46) (p + 1) - p)
   else if c == 45 && p + 1 < b.size && b.get! (p + 1) == 62 then single 2
-  else if c == 35 then single (runEnd b isDigit (p + 1) - start)
+  else if c == 35 then single (runEnd b isDigit (p + 1) - p)
   else if c == 60 || c == 61 || c == 62 then
-    single (runEnd b (fun c => c == 60 || c == 61 || c == 62) (p + 1) - start)
+    single (runEnd b (fun c => c == 60 || c == 61 || c == 62) (p + 1) - p)
   else single 1
 
 /-- The next token, without consuming it. -/
 private def peek (L : Lexer) : PM String := do
-  let a ← Lexer.getAhead
+  let a := (← get).ahead
   if h : 0 < a.size then return a[0]
   let t ← L.scan
-  Lexer.setAhead #[t]
+  modify fun s => { s with ahead := #[t] }
   return t
 
 /-- The token after the next one, without consuming either. -/
 private def peek2 (L : Lexer) : PM String := do
   let _ ← L.peek
-  let a ← Lexer.getAhead
+  let a := (← get).ahead
   if h : 1 < a.size then return a[1]
   let t ← L.scan
-  Lexer.setAhead (a.push t)
+  modify fun s => { s with ahead := a.push t }
   return t
 
 /-- Consume the next token. -/
 private def next (L : Lexer) : PM String := do
   let t ← L.peek
-  Lexer.modifyAhead (·.eraseIdx! 0)
+  modify fun s => { s with ahead := s.ahead.eraseIdx! 0 }
   return t
 
 /-- The current line, for error messages: that of the token read last. -/
 private def lineNo (L : Lexer) : PM ℕ := do
-  let p ← Lexer.getLast
-  return (L.bytes.extract 0 p).foldl (fun n c => if c == 10 then n + 1 else n) 1
+  return (L.bytes.extract 0 (← get).last).foldl (fun n c => if c == 10 then n + 1 else n) 1
 
 end Lexer
 
@@ -433,15 +400,11 @@ names read so far; a new name is the next variable. -/
 private def var (L : Lexer) (t : String) : PM ℕ := do
   if let some v := Text.stdVar? t then
     if v < L.base then return v
-  let m ← Lexer.getNames
-  match m[t]? with
+  match (← get).names[t]? with
   | some v => return v
   | none =>
     if !Text.isName t then fail L s!"expected a variable, found `{t}`"
-    let v ← L.nextVar
-    Lexer.modifyNames (·.insert t v)
-    Lexer.modifyOthers (·.push t)
-    return v
+    L.allocVar t
 
 /-- A literal `x` or `~ x`. -/
 private def lit (L : Lexer) : PM (Literal ℕ) := do
@@ -464,25 +427,18 @@ private def ref (L : Lexer) : PM Ref := do
   | some r => return r
   | none => fail L s!"expected a constraint reference, found `{t}`"
 
-/-- References up to `;`, which is consumed. -/
-private def refs (L : Lexer) (fuel : ℕ := fuelOf L) : PM (List Ref) := do
+/-- References up to `;` (consumed unless `stopColon`), or up to `:` (not consumed) when
+`stopColon` is set. -/
+private def refsUntil (L : Lexer) (stopColon : Bool) (fuel : ℕ := fuelOf L) : PM (List Ref) := do
   match fuel with
   | 0 => noFuel L
   | fuel + 1 =>
     let t ← L.peek
-    if t == ";" then let _ ← L.next; return []
-    let r ← ref L
-    return r :: (← refs L fuel)
-
-/-- References up to `;` or `:`, not consumed. -/
-private def refsTo (L : Lexer) (fuel : ℕ := fuelOf L) : PM (List Ref) := do
-  match fuel with
-  | 0 => noFuel L
-  | fuel + 1 =>
-    let t ← L.peek
-    if t == ";" || t == ":" then return []
-    let r ← ref L
-    return r :: (← refsTo L fuel)
+    if t == ";" then
+      if !stopColon then let _ ← L.next
+      return []
+    if stopColon && t == ":" then return []
+    return (← ref L) :: (← refsUntil L stopColon fuel)
 
 /-- The literal whose `~` or name starts at `q`, read from the bytes: the variable, its sign and
 the end of the literal; `none` if it is not a `~` followed by a name, or a name (the slow path
@@ -525,7 +481,7 @@ private def termsFast (L : Lexer) (p : ℕ) (acc : PBConstr.LinAcc)
       let acc := acc.insert v (if pos then a else -a)
       termsFast L e acc (if pos then k else k + a) fuel
     | none => return (p, acc, k)
-  else if c == 126 || (c ≥ 65 && c ≤ 90) || (c ≥ 97 && c ≤ 122) || c == 95 || c == 36 then
+  else if c == 126 || Lexer.isAlpha c || c == 95 || c == 36 then
     match ← litAt L p with
     | some (v, pos, e) =>
       let acc := acc.insert v (if pos then 1 else -1)
@@ -536,9 +492,9 @@ private def termsFast (L : Lexer) (p : ℕ) (acc : PBConstr.LinAcc)
 /-- The terms `a ℓ` of a constraint or objective up to a non-term token: the linear form, merged
 by variable, and the constant moved out of negative literals. -/
 private def terms (L : Lexer) : PM (Array (ℕ × ℤ) × ℤ) := do
-  let (acc₀, k₀) ← if (← Lexer.getAhead).isEmpty then do
-      let (p, r) ← termsFast L (← Lexer.getPos) ⟨{}, #[]⟩ 0
-      Lexer.setPos p
+  let (acc₀, k₀) ← if (← get).ahead.isEmpty then do
+      let (p, r) ← termsFast L (← get).pos ⟨{}, #[]⟩ 0
+      modify fun s => { s with pos := p }
       pure r
     else pure (⟨{}, #[]⟩, 0)
   slow acc₀ k₀ (fuelOf L)
@@ -668,7 +624,7 @@ private def polFast (L : Lexer) (p : ℕ) (ops : Array AOp) (fuel : ℕ := fuelO
   let c := b.get! p
   let at? (q : ℕ) : UInt8 := if q < b.size then b.get! q else 0
   if c == 59 then
-    Lexer.setLast p
+    modify fun s => { s with last := p }
     return (p + 1, ops, true)
   if c == 43 && !Lexer.isDigit (at? (p + 1)) then return ← polFast L (p + 1) (ops.push .add) fuel
   if c == 115 && !Lexer.isIdChar (at? (p + 1)) then return ← polFast L (p + 1) (ops.push .sat) fuel
@@ -697,9 +653,9 @@ private def polFast (L : Lexer) (p : ℕ) (ops : Array AOp) (fuel : ℕ := fuelO
 
 /-- The operations of a `pol` step up to `;`, which is consumed. -/
 private def polOps (L : Lexer) : PM (List AOp) := do
-  if (← Lexer.getAhead).isEmpty then
-    let (p, ops, done) ← polFast L (← Lexer.getPos) #[]
-    Lexer.setPos p
+  if (← get).ahead.isEmpty then
+    let (p, ops, done) ← polFast L (← get).pos #[]
+    modify fun s => { s with pos := p }
     if done then return ops.toList
     return ops.toList ++ (← polOpsSlow L)
   polOpsSlow L
@@ -710,19 +666,27 @@ private def hints (L : Lexer) (fuel : ℕ := fuelOf L) : PM (List AHint) := do
   | 0 => noFuel L
   | fuel + 1 =>
     let t ← L.peek
-    if t == ";" then let _ ← L.next; return []
-    if t == "~" then let _ ← L.next; return .neg :: (← hints L fuel)
-    let r ← ref L
-    return .ref r :: (← hints L fuel)
+    if t == ";" then
+      let _ ← L.next
+      return []
+    if t == "~" then
+      let _ ← L.next
+      return .neg :: (← hints L fuel)
+    return .ref (← ref L) :: (← hints L fuel)
 
-/-- An optional `: id` before `;`, both consumed. -/
-private def optRef (L : Lexer) : PM (Option Ref) := do
+/-- Either `;` (returning `none`) or `:` followed by `p` (returning `some`). -/
+private def optColon {α : Type} (L : Lexer) (p : PM α) : PM (Option α) := do
   let t ← L.next
   if t == ";" then return none
   if t != ":" then fail L s!"expected `:` or `;`, found `{t}`"
-  let r ← ref L
-  expect L ";"
-  return some r
+  return some (← p)
+
+/-- An optional `: id` before `;`, both consumed. -/
+private def optRef (L : Lexer) : PM (Option Ref) :=
+  optColon L do
+    let r ← ref L
+    expect L ";"
+    return r
 
 /-- The end `qed [label] [: id];` of a subproof. -/
 private def qed (L : Lexer) : PM (Option Ref) := do
@@ -730,6 +694,34 @@ private def qed (L : Lexer) : PM (Option Ref) := do
   let t ← L.peek
   if t != ":" && t != ";" then let _ ← L.next
   optRef L
+
+/-- Either `;` (returning `(none, none)`) or `subproof … qed [: id];`, both consumed. -/
+private def optSubproof (L : Lexer) (readSteps : PM (List AStep)) :
+    PM (Option (List AStep) × Option Ref) := do
+  if (← L.next) == ";" then return (none, none)
+  expect L "subproof"
+  let sub ← readSteps
+  return (some sub, ← qed L)
+
+/-- A constraint followed by `;`, both consumed. -/
+private def constrSemi (L : Lexer) : PM PBConstr := do
+  let c ← constr L
+  expect L ";"
+  return c
+
+/-- Two constraint references followed by `;`, all consumed. -/
+private def rangeRefs (L : Lexer) : PM (Ref × Ref) := do
+  let a ← ref L
+  let b ← ref L
+  expect L ";"
+  return (a, b)
+
+/-- An integer followed by `;`, both consumed. -/
+private def intSemi (L : Lexer) (what : String) : PM ℤ := do
+  let n ← L.next
+  let some v := int? n | fail L s!"expected a {what}, found `{n}`"
+  expect L ";"
+  return v
 
 /-- The end `end [words];` of a section. -/
 private def endSection (L : Lexer) : PM Unit := do
@@ -938,25 +930,16 @@ where
         let c ← constr L
         expect L ":"
         let ω ← witness L
-        let u ← L.next
-        if u == ";" then specSteps (spec.push c) (sps.push (lab, ω, none, none)) fuel
-        else
-          expect L "subproof"
-          let sub ← steps
-          let q ← qed L
-          specSteps (spec.push c) (sps.push (lab, ω, some sub, q)) fuel
+        let (sub, q) ← optSubproof L steps
+        specSteps (spec.push c) (sps.push (lab, ω, sub, q)) fuel
       else
-        let c ← constr L
-        expect L ";"
-        specSteps (spec.push c) sps fuel
+        specSteps (spec.push (← constrSemi L)) sps fuel
   /-- The constraints `C;` up to `end`, not consumed, after `defn`. -/
   constrs (defn : Array PBConstr) : ℕ → PM (Array PBConstr)
     | 0 => noFuel L
     | fuel + 1 => do
       if (← L.peek) == "end" then return defn
-      let c ← constr L
-      expect L ";"
-      constrs (defn.push c) fuel
+      constrs (defn.push (← constrSemi L)) fuel
 
 mutual
 
@@ -978,26 +961,15 @@ def step (fuel : ℕ) (L : Lexer) : PM (Option AStep) := do
   let _ ← L.next
   match t with
   | "pol" => return some (.pol (← polOps L))
-  | "rup" =>
-    let c ← constr L
-    let u ← L.next
-    if u == ";" then return some (.rup c none)
-    if u != ":" then fail L s!"expected `:` or `;`, found `{u}`"
-    return some (.rup c (some (← hints L)))
+  | "rup" => return some (.rup (← constr L) (← optColon L (hints L)))
   | "pbc" =>
     let c ← constr L
-    let u ← L.next
-    if u == ";" then return some (.pbc c none none)
-    expect L "subproof"
-    let sub ← steps fuel L
-    return some (.pbc c (some sub) (← qed L))
+    let (sub, q) ← optSubproof L (steps fuel L)
+    return some (.pbc c sub q)
   | "i" | "ia" => return some (.imp (← constr L) (t == "ia") (← optRef L))
   | "e" => return some (.equal (← constr L) (← optRef L))
   | "ea" => return some (.equalAdd (← constr L) (← optRef L))
-  | "is_deleted" =>
-    let c ← constr L
-    expect L ";"
-    return some (.isDeleted c)
+  | "is_deleted" => return some (.isDeleted (← constrSemi L))
   | "proofgoal" =>
     let g ← L.next
     let g ← if g.startsWith "#" then
@@ -1016,85 +988,60 @@ def step (fuel : ℕ) (L : Lexer) : PM (Option AStep) := do
     return some (.scope (k == "geq") items)
   | "red" | "dom" =>
     let c ← constr L
-    let u ← L.next
-    if u == ";" then return some (.red (t == "dom") c [] none none)
-    if u != ":" then fail L s!"expected `:` or `;`, found `{u}`"
-    let ω ← witness L
-    let u ← L.next
-    if u == ";" then return some (.red (t == "dom") c ω none none)
-    expect L "subproof"
-    let sub ← steps fuel L
-    return some (.red (t == "dom") c ω (some sub) (← qed L))
+    match ← optColon L do
+        let ω ← witness L
+        pure (ω, ← optSubproof L (steps fuel L)) with
+    | none => return some (.red (t == "dom") c [] none none)
+    | some (ω, sub, q) => return some (.red (t == "dom") c ω sub q)
   | "del" =>
     let k ← L.next
     if k == "id" then
-      let ids ← refsTo L
+      let ids ← refsUntil L true
       if (← L.next) == ";" then return some (.delId ids)
       let [i] := ids | fail L "a checked deletion deletes one constraint"
       let ω ← witness L
-      let u ← L.next
-      if u == ";" then return some (.delcChecked i ω none none)
-      expect L "subproof"
-      let sub ← steps fuel L
-      return some (.delcChecked i ω (some sub) (← qed L))
-    if k == "spec" then
-      let c ← constr L
-      expect L ";"
-      return some (.delSpec c)
+      let (sub, q) ← optSubproof L (steps fuel L)
+      return some (.delcChecked i ω sub q)
+    if k == "spec" then return some (.delSpec (← constrSemi L))
     if k == "range" then
-      let a ← ref L
-      let b ← ref L
-      expect L ";"
+      let (a, b) ← rangeRefs L
       return some (.delRange a b)
     fail L s!"unknown deletion `del {k}`"
-  | "deld" => return some (.deld (← refs L))
+  | "deld" => return some (.deld (← refsUntil L false))
   | "delc" =>
     if (← L.peek2) == ":" then
       let i ← ref L
       expect L ":"
       let ω ← witness L
-      let u ← L.next
-      if u == ";" then return some (.delcChecked i ω none none)
-      expect L "subproof"
-      let sub ← steps fuel L
-      return some (.delcChecked i ω (some sub) (← qed L))
-    return some (.delc (← refs L))
+      let (sub, q) ← optSubproof L (steps fuel L)
+      return some (.delcChecked i ω sub q)
+    return some (.delc (← refsUntil L false))
   | "core" =>
     let k ← L.next
-    if k == "id" then return some (.coreId (← refs L))
+    if k == "id" then return some (.coreId (← refsUntil L false))
     if k == "range" then
-      let a ← ref L
-      let b ← ref L
-      expect L ";"
+      let (a, b) ← rangeRefs L
       return some (.coreRange a b)
     fail L s!"unknown rule `core {k}`"
   | "setlvl" | "wiplvl" =>
-    let n ← L.next
-    let some l := int? n | fail L s!"expected a level, found `{n}`"
-    expect L ";"
+    let l ← intSemi L "level"
     return some (if t == "setlvl" then .setlvl l else .wiplvl l)
   | "sol" | "soli" | "solx" =>
     return some (.sol (if t == "sol" then 0 else if t == "soli" then 1 else 2) (← lits L))
-  | "obji" =>
-    let n ← L.next
-    let some v := int? n | fail L s!"expected a value, found `{n}`"
-    expect L ";"
-    return some (.obji v)
+  | "obji" => return some (.obji (← intSemi L "value"))
   | "obju" =>
     let k ← L.next
     let g ← objective L
-    let u ← L.next
-    if u == ";" then return some (.obju (k == "diff") g none)
-    expect L "subproof"
-    let sub ← steps fuel L
-    let _ ← qed L
-    return some (.obju (k == "diff") g (some sub))
+    let (sub, _) ← optSubproof L (steps fuel L)
+    return some (.obju (k == "diff") g sub)
   | "strengthening_to_core" =>
     let k ← L.next
     expect L ";"
     return some (.stc (k == "on"))
   | "load_order" =>
-    if (← L.peek) == ";" then let _ ← L.next; return some .unloadOrder
+    if (← L.peek) == ";" then
+      let _ ← L.next
+      return some .unloadOrder
     let name ← L.next
     return some (.loadOrder name (← lits L))
   | "eord_loaded" =>
@@ -1112,12 +1059,8 @@ def step (fuel : ℕ) (L : Lexer) : PM (Option AStep) := do
     let x ← var L (← L.next)
     expect L ":"
     let c ← constr L
-    let u ← L.next
-    if u == ";" then return some (.presChange (t == "preserved_add") x c none)
-    expect L "subproof"
-    let sub ← steps fuel L
-    let _ ← qed L
-    return some (.presChange (t == "preserved_add") x c (some sub))
+    let (sub, _) ← optSubproof L (steps fuel L)
+    return some (.presChange (t == "preserved_add") x c sub)
   | "epreserved" => return some (.epreserved (← vars L))
   | "eobj" =>
     let f ← objective L
@@ -1155,11 +1098,8 @@ private def count (L : Lexer) : PM ℕ := do
   | none => fail L s!"expected a number, found `{t}`"
 
 /-- An optional assignment `: ρ` before `;`, both consumed. -/
-private def asgOpt (L : Lexer) : PM (Option (List (Literal ℕ))) := do
-  let t ← L.next
-  if t == ";" then return none
-  if t != ":" then fail L s!"expected `:` or `;`, found `{t}`"
-  return some (← lits L)
+private def asgOpt (L : Lexer) : PM (Option (List (Literal ℕ))) :=
+  optColon L (lits L)
 
 /-- The output section (`none` for `NONE`, else the guarantee and `FILE` (`true`) or `IMPLICIT`),
 the conclusion and the end of the proof. -/

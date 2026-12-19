@@ -229,14 +229,11 @@ private theorem isWord_of {w : List Char} (hne : w ≠ [])
 private theorem ne_of_mem_isWord {w : List Char} (hw : IsWord w) {c : Char} (hc : c ∈ w) :
     c ≠ '\n' ∧ c ≠ '%' := by
   rcases hw with rfl | ⟨-, hw⟩
-  · simp only [List.mem_singleton] at hc
-    subst hc
+  · cases List.mem_singleton.1 hc
     decide
   · have := List.all_eq_true.1 hw c hc
     simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at this
-    refine ⟨?_, this.2⟩
-    rintro rfl
-    exact absurd this.1.1 (by decide)
+    exact ⟨fun h => absurd (h ▸ this.1.1) (by decide), this.2⟩
 
 /-- A run of characters other than whitespace and `;` joins the token in progress. -/
 private theorem lexLine_append {w rest cur : List Char}
@@ -245,10 +242,8 @@ private theorem lexLine_append {w rest cur : List Char}
   induction w generalizing cur with
   | nil => rfl
   | cons c w ih =>
-    rw [List.cons_append, lexLine_cons]
-    simp only [(hw c List.mem_cons_self).1, (hw c List.mem_cons_self).2, Bool.false_eq_true,
-      ↓reduceIte, beq_iff_eq, ih fun d hd => hw d (List.mem_cons_of_mem _ hd)]
-    simp
+    have hc := hw c List.mem_cons_self
+    simp [lexLine_cons, hc.1, hc.2, ih fun d hd => hw d (List.mem_cons_of_mem _ hd)]
 
 /-- **Lexing words each followed by a space.** -/
 private theorem lexLine_words {ws : List (List Char)} (rest : List Char)
@@ -260,19 +255,12 @@ private theorem lexLine_words {ws : List (List Char)} (rest : List Char)
     have ih := ih fun w' hw' => hw w' (List.mem_cons_of_mem _ hw')
     rw [List.flatMap_cons, List.append_assoc, List.append_assoc, List.map_cons, List.cons_append]
     rcases hw w List.mem_cons_self with rfl | ⟨hne, hall⟩
-    · simp only [List.cons_append, List.nil_append, lexLine_cons]
-      simp only [show (';' : Char).isWhitespace = false by decide, Bool.false_eq_true,
-        ↓reduceIte, show (';' == ';') = true by decide, show (' ' : Char).isWhitespace = true by
-        decide, flushToken_def, List.isEmpty_nil, List.nil_append, ih]
+    · simp [lexLine_cons, flushToken_def, ih]
     · have hc : ∀ c ∈ w, c.isWhitespace = false ∧ c ≠ ';' := fun c hc => by
-        have := List.all_eq_true.1 hall c hc
-        simp only [Bool.and_eq_true, Bool.not_eq_true', bne_iff_ne, ne_eq] at this
-        exact ⟨this.1.1, this.1.2⟩
+        have h := List.all_eq_true.1 hall c hc
+        simp_all
       rw [lexLine_append hc]
-      simp only [List.nil_append, List.append_nil]
-      rw [lexLine_cons]
-      simp only [show (' ' : Char).isWhitespace = true by decide, ↓reduceIte, ih, flushToken_def]
-      simp [hne]
+      simp [lexLine_cons, flushToken_def, ih, hne]
 
 /-- The characters of words each followed by a space contain no newline or `%`. -/
 private theorem ne_newline_pct_of_flatMap_space {ws : List (List Char)} (hw : ∀ w ∈ ws, IsWord w)
@@ -280,7 +268,7 @@ private theorem ne_newline_pct_of_flatMap_space {ws : List (List Char)} (hw : �
   obtain ⟨w, hw', hc⟩ := List.mem_flatMap.1 hc
   rcases List.mem_append.1 hc with hc | hc
   · exact ne_of_mem_isWord (hw w hw') hc
-  · rw [List.mem_singleton.1 hc]
+  · cases List.mem_singleton.1 hc
     decide
 
 /-- The tokens of a line without newlines and `%` are those of `lexLine`. -/
@@ -290,8 +278,8 @@ private theorem tokens_ofList {cs : List Char} (h : ∀ c ∈ cs, c ≠ '\n' ∧
     induction cs with
     | nil => rfl
     | cons x l ih =>
-      rw [splitChars, ih fun c hc' => h c (List.mem_cons_of_mem _ hc')]
-      simp [(h x List.mem_cons_self).1]
+      simp [splitChars, ih fun c hc' => h c (List.mem_cons_of_mem _ hc'),
+        (h x List.mem_cons_self).1]
   have htw : cs.takeWhile (· != '%') = cs := by
     simpa using List.takeWhile_append_of_pos (l₂ := []) (p := (· != '%'))
       fun c hc' => by simpa using (h c hc').2
@@ -311,13 +299,8 @@ private theorem lines_render {L : List (List (List Char))} (hL : ∀ l ∈ L, �
   induction L with
   | nil => rfl
   | cons l L ih =>
-    have hc : ∀ c ∈ l.flatMap (· ++ [' ']), (c == '\n') = false := by
-      intro c hc
-      obtain ⟨w, hw', hc⟩ := List.mem_flatMap.1 hc
-      rcases List.mem_append.1 hc with hc | hc
-      · simpa using (ne_of_mem_isWord (hL l List.mem_cons_self w hw') hc).1
-      · rw [List.mem_singleton.1 hc]
-        decide
+    have hc : ∀ c ∈ l.flatMap (· ++ [' ']), (c == '\n') = false := fun c hc => by
+      simpa using (ne_newline_pct_of_flatMap_space (hL l List.mem_cons_self) hc).1
     rw [List.flatMap_cons, renderLine, List.append_assoc, List.singleton_append,
       splitChars_append _ hc (by decide), List.map_cons, List.map_cons,
       tokens_render (hL l List.mem_cons_self), ih fun l' hl' => hL l' (List.mem_cons_of_mem _ hl')]
@@ -330,56 +313,46 @@ private theorem nat?_toDecimal (n : ℕ) : nat? (String.ofList (Nat.toDecimal n)
 
 private theorem startsWithChar_ofList (c d : Char) (ds : List Char) :
     startsWithChar c (String.ofList (d :: ds)) = (d == c) := by
-  rw [startsWithChar, String.toList_ofList]
-  simp
+  simp [startsWithChar]
 
 /-- A printed word differs from a keyword with another first character. -/
 private theorem ofList_ne {d : Char} {ds : List Char} {s : String} (h : s.toList.head? ≠ some d) :
-    String.ofList (d :: ds) ≠ s := by
-  rintro rfl
-  exact h (by
-    rw [String.toList_ofList]
-    rfl)
+    String.ofList (d :: ds) ≠ s := fun he => h (by simp [← he])
 
 private theorem dropChar?_toDecimal {c : Char} (hc : c.isDigit = false) (n : ℕ) :
     dropChar? c (String.ofList (Nat.toDecimal n)) = none := by
   obtain ⟨d, ds, h, hd⟩ := Nat.exists_toDecimal_eq_cons n
-  rw [h, dropChar?_ofList]
-  simp [Dimacs.ne_of_isDigit hd hc]
+  simp only [h, dropChar?_ofList, beq_iff_eq, Dimacs.ne_of_isDigit hd hc, ↓reduceIte]
 
+@[local simp]
 private theorem int?_toDecimal (n : ℕ) : int? (String.ofList (Nat.toDecimal n)) = some (n : ℤ) := by
   rw [int?, dropChar?_toDecimal (by decide), dropChar?_toDecimal (by decide), nat?_toDecimal]
   rfl
 
+@[local simp]
 private theorem int?_intToDecimal (a : ℤ) : int? (String.ofList (Int.toDecimal a)) = some a := by
   unfold Int.toDecimal
   split
-  · rw [int?, dropChar?_ofList, dropChar?_ofList]
-    simp only [show ('-' == '+') = false by decide, Bool.false_eq_true, ↓reduceIte,
-      show ('-' == '-') = true by decide, nat?_toDecimal]
-    rename_i h
-    change some (-((a.natAbs : ℕ) : ℤ)) = some a
-    rw [Int.ofNat_natAbs_of_nonpos (le_of_lt h), neg_neg]
+  · rename_i h
+    simp only [int?, dropChar?_ofList, show ('-' == '+') = false by decide, Bool.false_eq_true,
+      ↓reduceIte, show ('-' == '-') = true by decide, nat?_toDecimal]
+    simp [Int.ofNat_natAbs_of_nonpos (le_of_lt h)]
   · rename_i h
     rw [int?_toDecimal, Int.natAbs_of_nonneg (not_lt.1 h)]
 
 private theorem isWord_toDecimal (n : ℕ) : IsWord (Nat.toDecimal n) :=
-  isWord_of (Nat.toDecimal_ne_nil n) fun c hc => by
+  isWord_of (Nat.toDecimal_ne_nil n) fun _ hc =>
     have hd := Nat.isDigit_of_mem_toDecimal hc
-    exact ⟨Dimacs.isWhitespace_eq_false_of_isDigit hd, Dimacs.ne_of_isDigit hd (by decide),
+    ⟨Dimacs.isWhitespace_eq_false_of_isDigit hd, Dimacs.ne_of_isDigit hd (by decide),
       Dimacs.ne_of_isDigit hd (by decide)⟩
 
 private theorem isWord_cons {c : Char} {ds : List Char} (hds : IsWord ds)
-    (hds' : ds ≠ [';']) (hc : c.isWhitespace = false ∧ c ≠ ';' ∧ c ≠ '%') : IsWord (c :: ds) := by
-  rcases hds with h | ⟨-, h⟩
-  · exact absurd h hds'
-  · exact .inr ⟨by simp, by simp [h, hc.1, hc.2.1, hc.2.2]⟩
+    (hds' : ds ≠ [';']) (hc : c.isWhitespace = false ∧ c ≠ ';' ∧ c ≠ '%') : IsWord (c :: ds) :=
+  hds.elim (fun h => absurd h hds') fun ⟨_, h⟩ => .inr ⟨by simp, by simp [h, hc.1, hc.2.1, hc.2.2]⟩
 
 private theorem toDecimal_ne_semi (n : ℕ) : Nat.toDecimal n ≠ [';'] := by
-  obtain ⟨d, ds, h, hd⟩ := Nat.exists_toDecimal_eq_cons n
-  rw [h]
-  intro h'
-  exact Dimacs.ne_of_isDigit hd (by decide) (List.cons.inj h').1
+  obtain ⟨_, _, h, hd⟩ := Nat.exists_toDecimal_eq_cons n
+  exact fun h' => Dimacs.ne_of_isDigit hd (by decide) (List.cons.inj (h.symm.trans h')).1
 
 private theorem isWord_intToDecimal (a : ℤ) : IsWord (Int.toDecimal a) := by
   unfold Int.toDecimal
@@ -398,8 +371,7 @@ private theorem nameChar_ok {c : Char}
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · cases hw : c.isWhitespace
     · rfl
-    · exfalso
-      simp only [Char.isWhitespace, Bool.or_eq_true, decide_eq_true_eq] at hw
+    · simp only [Char.isWhitespace, Bool.or_eq_true, decide_eq_true_eq] at hw
       rcases hw with ((rfl | rfl) | rfl) | rfl <;> revert h <;> decide
   all_goals
     rintro rfl
@@ -413,49 +385,46 @@ private theorem name_word {w : List Char} (h : isOPBName (String.ofList w) = tru
   rw [isOPBName, String.toList_ofList] at h
   match w, h with
   | c :: d :: cs, h =>
-    refine ⟨c, d, cs, rfl, fun x hx => ?_⟩
     simp only [Bool.and_eq_true, List.all_eq_true] at h
-    rcases List.mem_cons.1 hx with rfl | hx
-    · exact nameChar_ok (.inr h.1)
-    · exact nameChar_ok (.inl (h.2 x hx))
+    exact ⟨c, d, cs, rfl, fun x hx =>
+      (List.mem_cons.1 hx).elim (· ▸ nameChar_ok (.inr h.1)) fun hx =>
+        nameChar_ok (.inl (h.2 x hx))⟩
 
 private theorem isWord_name {w : List Char} (h : isOPBName (String.ofList w) = true) :
     IsWord w := by
-  obtain ⟨c, d, cs, rfl, hw⟩ := name_word h
+  obtain ⟨_, _, _, rfl, hw⟩ := name_word h
   exact isWord_of (by simp) fun x hx => ⟨(hw x hx).1, (hw x hx).2.1, (hw x hx).2.2.1⟩
 
 private theorem name_ne {w : List Char} (h : isOPBName (String.ofList w) = true) :
     String.ofList w ≠ ";" ∧ String.ofList w ≠ ":" := by
-  obtain ⟨c, d, cs, rfl, hw⟩ := name_word h
+  obtain ⟨c, _, _, rfl, hw⟩ := name_word h
   have hc := hw c List.mem_cons_self
   exact ⟨ofList_ne (by simpa [show (";" : String).toList = [';'] by decide] using hc.2.1.symm),
     ofList_ne (by simpa [show (":" : String).toList = [':'] by decide] using hc.2.2.2.1.symm)⟩
 
 private theorem dropChar?_name {w : List Char} (h : isOPBName (String.ofList w) = true) :
     dropChar? '~' (String.ofList w) = none := by
-  obtain ⟨c, d, cs, rfl, hw⟩ := name_word h
-  rw [dropChar?_ofList]
-  simp [(hw c List.mem_cons_self).2.2.2.2]
+  obtain ⟨c, _, _, rfl, hw⟩ := name_word h
+  simp only [dropChar?_ofList, beq_iff_eq, (hw c List.mem_cons_self).2.2.2.2, ↓reduceIte]
 
 private theorem bareName_litChars {N : Names} {v : ℕ} (h : isOPBName (N.name v) = true)
     (b : Bool) :
     bareName (String.ofList (litChars N (v, b))) = N.name v := by
   cases b
-  · rw [litChars, bareName, dropChar?_ofList]
-    rfl
-  · simp only [litChars, bareName]
-    rw [dropChar?_name h]
-    rfl
+  · simp only [litChars, bareName, dropChar?_ofList, beq_self_eq_true, ↓reduceIte,
+      Option.getD_some, Names.name]
+  · simp [litChars, bareName, dropChar?_name h, Names.name]
 
 private theorem opbLit?_litChars {M N : Names} {π : ℕ → ℕ} {v : ℕ} (h : Reads M N π v)
     (b : Bool) : M.opbLit? (String.ofList (litChars N (v, b))) = some (π v, b) := by
   rw [Names.opbLit?, bareName_litChars h.2, ite_eq_left h.2]
   cases b
-  · rw [litChars, Names.lit?, dropChar?_ofList]
-    simp only [beq_self_eq_true, ↓reduceIte, Option.map_eq_some_iff]
-    exact ⟨_, h.1, rfl⟩
-  · rw [litChars, Names.lit?, dropChar?_name h.2]
-    exact Option.map_eq_some_iff.2 ⟨_, h.1, rfl⟩
+  · simp only [litChars, Names.lit?, dropChar?_ofList, beq_self_eq_true, ↓reduceIte]
+    rw [show String.ofList (N.nameChars v) = N.name v from rfl, h.1]
+    rfl
+  · rw [litChars, Names.lit?, dropChar?_name h.2,
+      show String.ofList (N.nameChars v) = N.name v from rfl, h.1]
+    rfl
 
 /-- A literal word is neither `;` nor `:`. -/
 private theorem litChars_ne {N : Names} {v : ℕ} (h : isOPBName (N.name v) = true) (b : Bool) :
@@ -467,10 +436,8 @@ private theorem litChars_ne {N : Names} {v : ℕ} (h : isOPBName (N.name v) = tr
 private theorem isWord_litChars {N : Names} {v : ℕ} (h : isOPBName (N.name v) = true) (b : Bool) :
     IsWord (litChars N (v, b)) := by
   cases b
-  · obtain ⟨c, d, cs, hw, -⟩ := name_word h
-    exact isWord_cons (isWord_name h) (by
-      rw [hw]
-      simp) (by decide)
+  · obtain ⟨_, _, _, hw, -⟩ := name_word h
+    exact isWord_cons (isWord_name h) (by simp [hw]) (by decide)
   · exact isWord_name h
 
 /-- A word starting with a digit or `-` is none of the keywords the parser compares it with. -/
@@ -506,14 +473,12 @@ private theorem terms_step (lit : String → Option (Literal ℕ)) {ct : List Ch
         (k + if l.2 then 0 else a) := by
   obtain ⟨d, ds, rfl, hd⟩ := hct
   have hk : ∀ s ∈ [">=", "<=", "=", ";", ":", "min:", "preserved:"],
-      (String.ofList (d :: ds) == s) = false := fun s hs => by
-    simpa using ne_keyword hd hs
-  have hl1 : (u == ";") = false := by simpa using hne.1
-  have hl2 : (u == ":") = false := by simpa using hne.2
+      (String.ofList (d :: ds) == s) = false := fun s hs => by simpa using ne_keyword hd hs
   rw [terms]
-  simp only [hk ">=" (by simp), hk "<=" (by simp), hk "=" (by simp), hk ";" (by simp),
-    hk ":" (by simp), Bool.or_false, Bool.false_eq_true, ↓reduceIte, ha, hl1, hl2, hu]
-  obtain ⟨v, _ | _⟩ := l <;> simp
+  obtain ⟨v, _ | _⟩ := l <;>
+    simp only [hk ">=" (by simp), hk "<=" (by simp), hk "=" (by simp), hk ";" (by simp),
+      hk ":" (by simp), Bool.or_self, Bool.false_eq_true, ↓reduceIte, ha, Bool.or_eq_true,
+      beq_iff_eq, hne.1, hne.2, or_self, hu, add_zero]
 
 /-- The parser reads the terms of a constraint, renamed. -/
 private theorem terms_terms (M N : Names) (π : ℕ → ℕ) (ts : List (ℕ × Literal ℕ))
@@ -526,14 +491,12 @@ private theorem terms_terms (M N : Names) (π : ℕ → ℕ) (ts : List (ℕ × 
   | nil => rfl
   | cons t ts ih =>
     obtain ⟨a, v, b⟩ := t
-    have hv := h _ List.mem_cons_self
-    rw [termVar_mk] at hv
-    simp only [List.flatMap_cons, termWords, List.map_cons, List.cons_append, List.nil_append]
+    have hv : Reads M N π v := h _ List.mem_cons_self
     obtain ⟨d, ds, hdd, hd⟩ := Nat.exists_toDecimal_eq_cons a
+    simp only [List.flatMap_cons, termWords, List.map_cons, List.cons_append, List.nil_append]
     rw [terms_step _ ⟨d, ds, hdd, .inr hd⟩ (int?_toDecimal a)
       (opbLit?_litChars hv b) (litChars_ne hv.2 b), ih fun t ht => h t (List.mem_cons_of_mem _ ht)]
-    cases b <;> simp only [Instance.renameTerm_mk]
-    all_goals rfl
+    cases b <;> simp [linOf, negOf, Instance.renameTerm_mk, termVar, termCoeff]
 
 /-- The parser reads the weights of an objective, renamed. -/
 private theorem terms_weights (M N : Names) (π : ℕ → ℕ) (es : List (ℕ × ℤ))
@@ -562,9 +525,8 @@ private theorem constr_constrWords (M N : Names) (π : ℕ → ℕ) (c : PBConst
   rw [constr, constrWords, List.map_append, terms_terms M N π _ h]
   simp only [List.map_cons, List.map_nil]
   rw [terms_stop _ _ _ _ (.inl (by decide))]
-  simp only [show String.ofList ['>', '='] = ">=" by decide, int?_toDecimal,
-    show String.ofList [';'] = ";" by decide]
-  simp [rereadConstr, Instance.renameConstr_def]
+  simp [show String.ofList ['>', '='] = ">=" by decide, show String.ofList [';'] = ";" by decide,
+    rereadConstr, Instance.renameConstr_def]
 
 private theorem objective_objWords (M N : Names) (π : ℕ → ℕ) (f : Objective)
     (h : ∀ e ∈ f.lin, Reads M N π e.1) :
@@ -577,27 +539,25 @@ private theorem objective_objWords (M N : Names) (π : ℕ → ℕ) (f : Objecti
     rw [terms_weights M N π _ h, show String.ofList [';'] = ";" by decide,
       terms_stop _ _ _ _ (.inr rfl)]
     simp [rereadObj, Instance.renameObj_def, hc]
-  · obtain ⟨d, ds, hd, hd'⟩ := Int.exists_toDecimal_eq_cons f.const
+  · obtain ⟨_, _, hd, hd'⟩ := Int.exists_toDecimal_eq_cons f.const
     have hk : ∀ s ∈ [">=", "<=", "=", ";", ":", "min:", "preserved:"],
         String.ofList (Int.toDecimal f.const) ≠ s := fun s hs => hd ▸ ne_keyword hd' hs
     simp only [hc, ↓reduceIte, List.map_cons, List.map_nil, List.cons_append, List.nil_append]
     rw [terms_weights M N π _ h, terms, show String.ofList [';'] = ";" by decide]
     simp [hk ">=" (by simp), hk "<=" (by simp), hk "=" (by simp), hk ";" (by simp),
-      hk ":" (by simp), int?_intToDecimal, rereadObj, Instance.renameObj_def]
+      hk ":" (by simp), rereadObj, Instance.renameObj_def]
 
 private theorem presVars_presWords (M N : Names) (π : ℕ → ℕ) (P : List ℕ)
     (h : ∀ v ∈ P, Reads M N π v) :
     presVars M ((P.map N.nameChars ++ [[';']]).map String.ofList) = some (P.map π) := by
   induction P with
-  | nil =>
-    simp only [List.map_nil, List.nil_append, List.map_cons]
-    rfl
+  | nil => rfl
   | cons v P ih =>
     rw [List.map_cons, List.cons_append, List.map_cons, presVars,
       show String.ofList (N.nameChars v) = N.name v from rfl,
-      ite_eq_left (h v List.mem_cons_self).2, (h v List.mem_cons_self).1]
-    · rw [Option.bind_some, ih fun v hv => h v (List.mem_cons_of_mem _ hv)]
-      rfl
+      ite_eq_left (h v List.mem_cons_self).2, (h v List.mem_cons_self).1, Option.bind_some,
+      ih fun v hv => h v (List.mem_cons_of_mem _ hv)]
+    · rfl
     · simp
 
 /-- The first token of a constraint line is not a keyword of the header lines and neither starts
@@ -607,26 +567,21 @@ private theorem head_constrWords (N : Names) (c : PBConstr) :
       isLabel t = false ∧ t ≠ "min:" ∧ t ≠ "preserved:" := by
   match hterms : c.terms with
   | [] =>
-    have e : (constrWords N c).map String.ofList =
-        ">=" :: [Nat.toDecimal c.degree, [';']].map String.ofList := by
-      rw [constrWords, hterms, List.flatMap_nil, List.nil_append, List.map_cons,
-        show String.ofList ['>', '='] = ">=" by decide]
-    exact ⟨_, _, e, by decide, by decide, by decide, by decide⟩
+    exact ⟨">=", [String.ofList c.degree.toDecimal, ";"],
+      by simp [constrWords, hterms, show String.ofList ['>', '='] = ">=" by decide],
+      by decide, by decide, by decide, by decide⟩
   | (a, l) :: rest =>
     obtain ⟨d, ds, h, hd⟩ := Nat.exists_toDecimal_eq_cons a
-    have e : (constrWords N c).map String.ofList = String.ofList (d :: ds) ::
-        (litChars N l :: (rest.flatMap (termWords N) ++
-          [['>', '='], Nat.toDecimal c.degree, [';']])).map String.ofList := by
-      rw [constrWords, hterms, List.flatMap_cons, termWords, h]
-      rfl
-    refine ⟨_, _, e, ?_, ?_, ne_keyword (.inr hd) (by simp), ne_keyword (.inr hd) (by simp)⟩
-    · rw [startsWithChar_ofList]
-      simpa using Dimacs.ne_of_isDigit hd (by decide)
-    · have hne : d ≠ '@' := Dimacs.ne_of_isDigit hd (by decide)
-      rw [isLabel, String.toList_ofList]
-      split
-      · next h => exact absurd (List.cons.inj h).1 hne
-      · rfl
+    simp only [constrWords, hterms, termWords, List.flatMap_cons, List.map_cons,
+      List.map_append, List.cons_append, List.nil_append, h]
+    refine ⟨String.ofList (d :: ds), _, rfl,
+      startsWithChar_ofList '*' d ds ▸ beq_false_of_ne (Dimacs.ne_of_isDigit hd (by decide)), ?_,
+      ne_keyword (.inr hd) (by simp), ne_keyword (.inr hd) (by simp)⟩
+    have hne : d ≠ '@' := Dimacs.ne_of_isDigit hd (by decide)
+    rw [isLabel, String.toList_ofList]
+    split
+    · next h => exact absurd (List.cons.inj h).1 hne
+    · rfl
 
 private theorem opbLines_constrs (M N : Names) (π : ℕ → ℕ) (cs : List PBConstr)
     (h : ∀ c ∈ cs, ∀ t ∈ c.terms, Reads M N π (termVar t)) (k : ℕ) :
@@ -645,20 +600,22 @@ private theorem opbLines_constrs (M N : Names) (π : ℕ → ℕ) (cs : List PBC
 
 private theorem mem_varList_constr {I : Instance} {c : PBConstr} (hc : c ∈ I.constraints)
     {t : ℕ × Literal ℕ} (ht : t ∈ c.terms) : termVar t ∈ I.varList := by
-  have h : termVar t ∈ I.allVars :=
-    Instance.vars_subset_allVars I (I.vars_def.symm ▸ .inl ⟨c, hc, t, ht, rfl⟩)
+  have h : termVar t ∈ I.allVars := Instance.vars_subset_allVars I (by
+    rw [I.vars_def]
+    exact .inl ⟨c, hc, t, ht, rfl⟩)
   rwa [Instance.allVars_def] at h
 
 private theorem mem_varList_obj {I : Instance} {f : Objective} (hf : I.objective = some f)
     {e : ℕ × ℤ} (he : e ∈ f.lin) : e.1 ∈ I.varList := by
-  have h : e.1 ∈ I.allVars :=
-    Instance.vars_subset_allVars I (I.vars_def.symm ▸ .inr ⟨f, hf, e, he, rfl⟩)
+  have h : e.1 ∈ I.allVars := Instance.vars_subset_allVars I (by
+    rw [I.vars_def]
+    exact .inr ⟨f, hf, e, he, rfl⟩)
   rwa [Instance.allVars_def] at h
 
 private theorem mem_varList_pres {I : Instance} {P : List ℕ} (hP : I.preserved = some P)
     {v : ℕ} (hv : v ∈ P) : v ∈ I.varList := by
-  have h := Instance.mem_allVars_of_preserved hP hv
-  rwa [Instance.allVars_def] at h
+  have := Instance.mem_allVars_of_preserved hP hv
+  rwa [Instance.allVars_def] at this
 
 private theorem isWord_lines (I : Instance) (N : Names)
     (hN : ∀ v ∈ I.varList, isOPBName (N.name v) = true) :
@@ -817,7 +774,7 @@ theorem rereadConstr_eq {c : PBConstr} (hnd : (c.terms.map termVar).Nodup)
     induction ts with
     | nil => rfl
     | cons t ts ih =>
-      obtain ⟨a, v, b⟩ := t
+      obtain ⟨a, _, b⟩ := t
       have ha := hpos _ List.mem_cons_self
       rw [List.map_cons, List.filterMap_cons,
         ih (List.nodup_cons.1 hnd).2 fun t ht => hpos t (List.mem_cons_of_mem _ ht)]
@@ -827,7 +784,7 @@ theorem rereadConstr_eq {c : PBConstr} (hnd : (c.terms.map termVar).Nodup)
     induction ts with
     | nil => rfl
     | cons t ts ih =>
-      obtain ⟨a, v, b⟩ := t
+      obtain ⟨_, _, b⟩ := t
       simp only [negMass, negSum, List.map_cons, List.sum_cons] at ih ⊢
       rw [ih fun t ht => hpos t (List.mem_cons_of_mem _ ht)]
       cases b <;> simp [termCoeff]
@@ -906,12 +863,9 @@ private theorem dimacsClauses_lit {V : ℕ} {l : Literal ℕ} (hl : l.1 < V) (ts
     omega
   rw [dimacsClauses, Dimacs.litChars, int?_intToDecimal]
   split
-  · rename_i h
-    simp at h
-  · rename_i h
-    exact absurd (Option.some.inj h) hne
-  · rename_i i h
-    cases Option.some.inj h
+  · simp at *
+  · exact absurd (Option.some.inj ‹_›) hne
+  · cases Option.some.inj ‹_›
     simp only [habs, ↓reduceIte]
 
 private theorem dimacsClauses_clause {V : ℕ} {cl : Clause ℕ} (hcl : ∀ l ∈ cl, l.1 < V)
@@ -920,16 +874,14 @@ private theorem dimacsClauses_clause {V : ℕ} {cl : Clause ℕ} (hcl : ∀ l �
       (dimacsClauses V ts []).map
         (Clause.ofDIMACS (cur.reverse ++ cl.map Literal.toDIMACS) :: ·) := by
   induction cl generalizing cur with
-  | nil =>
-    rw [List.map_nil, List.map_nil, List.nil_append, dimacsClauses,
-      show int? "0" = some 0 by decide]
-    simp
+  | nil => simp [dimacsClauses, show int? "0" = some 0 by decide]
   | cons l cl ih =>
     rw [List.map_cons, List.map_cons, List.cons_append,
       dimacsClauses_lit (hcl l List.mem_cons_self),
       ih fun l' hl' => hcl l' (List.mem_cons_of_mem _ hl')]
     simp
 
+@[local simp]
 private theorem ofDIMACS_map_toDIMACS (cl : Clause ℕ) :
     Clause.ofDIMACS (cl.map Literal.toDIMACS) = cl := by
   simpa [Clause.toDIMACS] using Clause.ofDIMACS_toDIMACS cl
@@ -946,9 +898,9 @@ private theorem isWord_dimacsLit (l : Literal ℕ) : IsWord (Dimacs.litChars l) 
   isWord_intToDecimal _
 
 private theorem plain_toDecimal (n : ℕ) :
-    ∀ c ∈ Nat.toDecimal n, c.isWhitespace = false ∧ c ≠ ';' := fun c hc => by
+    ∀ c ∈ Nat.toDecimal n, c.isWhitespace = false ∧ c ≠ ';' := fun _ hc =>
   have hd := Nat.isDigit_of_mem_toDecimal hc
-  exact ⟨Dimacs.isWhitespace_eq_false_of_isDigit hd, Dimacs.ne_of_isDigit hd (by decide)⟩
+  ⟨Dimacs.isWhitespace_eq_false_of_isDigit hd, Dimacs.ne_of_isDigit hd (by decide)⟩
 
 /-- The characters of a printed DIMACS clause before its trailing newline. -/
 private def clauseBody (cl : Clause ℕ) : List Char :=
@@ -957,10 +909,8 @@ private def clauseBody (cl : Clause ℕ) : List Char :=
 private theorem ne_newline_pct_clauseBody (cl : Clause ℕ) {c : Char} (hc : c ∈ clauseBody cl) :
     c ≠ '\n' ∧ c ≠ '%' := by
   rcases List.mem_append.1 hc with hc | hc
-  · exact ne_newline_pct_of_flatMap_space (fun u hu => by
-      obtain ⟨l, -, rfl⟩ := List.mem_map.1 hu
-      exact isWord_dimacsLit l) hc
-  · rw [List.mem_singleton.1 hc]
+  · exact ne_newline_pct_of_flatMap_space (List.forall_mem_map.2 fun l _ => isWord_dimacsLit l) hc
+  · cases List.mem_singleton.1 hc
     decide
 
 private theorem splitChars_clauseChars (ψ : CNF ℕ) :
@@ -979,29 +929,20 @@ private theorem tokens_clauseBody (cl : Clause ℕ) :
     tokens (String.ofList (clauseBody cl)) =
       (cl.map Dimacs.litChars).map String.ofList ++ ["0"] := by
   rw [tokens_ofList (fun _ hc => ne_newline_pct_clauseBody cl hc), clauseBody,
-    lexLine_last (fun u hu => by
-      obtain ⟨l, -, rfl⟩ := List.mem_map.1 hu
-      exact isWord_dimacsLit l) (by simp)
-      (by
-        simp only [List.mem_singleton, forall_eq]
-        decide)]
+    lexLine_last (List.forall_mem_map.2 fun l _ => isWord_dimacsLit l) (by simp)
+      fun _ hc => List.mem_singleton.1 hc ▸ by decide]
   simp only [List.map_append, List.map_cons, List.map_nil]
 
 private theorem head?_clauseTokens_ne_c (cl : Clause ℕ) :
     ((cl.map Dimacs.litChars).map String.ofList ++ ["0"]).head? ≠ some "c" := by
   cases cl with
-  | nil =>
-    simp only [List.map_nil, List.nil_append, List.head?_cons]
-    decide
+  | nil => decide
   | cons l cl =>
     simp only [List.map_cons, List.cons_append, List.head?_cons, ne_eq, Option.some.injEq]
-    rw [Dimacs.litChars]
     obtain ⟨d, ds, h, hd⟩ := Int.exists_toDecimal_eq_cons l.toDIMACS
-    rw [h]
-    apply ofList_ne
-    rcases hd with rfl | hd
-    · decide
-    · exact fun h' => absurd (Option.some.inj h' ▸ hd) (by decide)
+    rw [Dimacs.litChars, h]
+    exact ofList_ne <| hd.elim (fun h => h ▸ by decide) fun hd h' =>
+      absurd (Option.some.inj h' ▸ hd) (by decide)
 
 private theorem dimacsClauses_flatten_map {V : ℕ} (ψ : CNF ℕ) (hψ : ∀ v ∈ CNF.vars ψ, v < V) :
     dimacsClauses V
@@ -1013,11 +954,11 @@ private theorem dimacsClauses_flatten_map {V : ℕ} (ψ : CNF ℕ) (hψ : ∀ v 
     have hcl : ∀ l ∈ cl, l.1 < V := fun l hl =>
       hψ l.1 (List.mem_map.2 ⟨l, List.mem_flatten.2 ⟨cl, List.mem_cons_self, hl⟩, rfl⟩)
     have hψ' : ∀ v ∈ CNF.vars ψ, v < V := fun v hv => hψ v (by
-      simp only [CNF.vars, List.flatten_cons, List.map_append, List.mem_append] at hv ⊢
+      simp only [CNF.vars, List.flatten_cons, List.map_append, List.mem_append]
       exact .inr hv)
     rw [List.map_cons, List.flatten_cons, List.append_assoc, List.singleton_append,
       dimacsClauses_clause hcl, ih hψ']
-    simp [ofDIMACS_map_toDIMACS]
+    simp
 
 /-- **The DIMACS parser of the text front end reads back a printed formula**, for every formula:
 the text `φ.toDIMACS` parses to `φ`. -/
@@ -1027,24 +968,20 @@ theorem parseDIMACS_toDIMACS (φ : CNF ℕ) : parseDIMACS φ.toDIMACS = some φ 
   have hhdr : ∀ u ∈ hdr, IsWord u := by
     simp only [hdr, List.mem_cons, List.not_mem_nil, or_false]
     rintro u (rfl | rfl | rfl) <;> first | decide | exact isWord_toDecimal _
-  have hH : Dimacs.headerChars V φ.length =
-      (hdr.flatMap (· ++ [' ']) ++ Nat.toDecimal φ.length) ++ '\n' :: [] := by
-    simp [Dimacs.headerChars, hdr]
   have hHc : ∀ c ∈ hdr.flatMap (· ++ [' ']) ++ Nat.toDecimal φ.length, c ≠ '\n' ∧ c ≠ '%' :=
-    fun c hc => (List.mem_append.1 hc).elim
+    fun _ hc => (List.mem_append.1 hc).elim
       (ne_newline_pct_of_flatMap_space hhdr) (ne_of_mem_isWord (isWord_toDecimal _))
   unfold parseDIMACS
-  rw [CNF.toDIMACS, lines_eq_spec, String.toList_ofList, hH, List.append_assoc,
-    List.singleton_append,
+  rw [CNF.toDIMACS, lines_eq_spec, String.toList_ofList,
+    show Dimacs.headerChars V φ.length =
+      (hdr.flatMap (· ++ [' ']) ++ Nat.toDecimal φ.length) ++ '\n' :: [] by
+        simp [Dimacs.headerChars, hdr],
+    List.append_assoc, List.singleton_append,
     splitChars_append _ (fun c hc => by simpa using (hHc c hc).1) (by decide),
     splitChars_clauseChars]
   simp only [List.map_cons, List.map_append, List.map_map, Function.comp_def, tokens_clauseBody,
     List.map_nil]
   rw [tokens_ofList hHc, lexLine_last hhdr (Nat.toDecimal_ne_nil _) (plain_toDecimal _)]
-  have hp : String.ofList ['p'] = "p" := by decide
-  have hcnf : String.ofList ['c', 'n', 'f'] = "cnf" := by decide
-  simp only [hdr, List.cons_append, List.nil_append, List.map_cons, List.map_nil, hp, hcnf,
-    List.filter_cons, List.head?_cons]
   have hfilt : List.filter (fun l => l.head? != some "c")
       (φ.map fun x => x.map (fun x => String.ofList (Dimacs.litChars x)) ++ ["0"]) =
       φ.map fun x => x.map (fun x => String.ofList (Dimacs.litChars x)) ++ ["0"] :=
@@ -1055,11 +992,15 @@ theorem parseDIMACS_toDIMACS (φ : CNF ℕ) : parseDIMACS φ.toDIMACS = some φ 
       ((φ.map fun x => x.map (fun x => String.ofList (Dimacs.litChars x)) ++ ["0"]).flatten)
       [] = some φ := by
     simpa [List.map_map, Function.comp_def] using
-      dimacsClauses_flatten_map φ fun v hv => CNF.lt_dimacsVars hv
-  have htok0 : tokens (String.ofList []) = [] := rfl
-  have hc1 : (some "p" != some "c") = true := by decide
-  have hc2 : ((none : Option String) != some "c") = true := by decide
-  simp [htok0, hc1, hc2, hfilt, nat?_toDecimal, hcls]
+      dimacsClauses_flatten_map φ fun _ hv => CNF.lt_dimacsVars hv
+  simp only [hdr, show String.ofList ['p'] = "p" by decide,
+    show String.ofList ['c', 'n', 'f'] = "cnf" by decide,
+    show tokens (String.ofList []) = [] from rfl,
+    List.map_cons, List.map_nil, List.cons_append, List.nil_append,
+    List.filter_cons, List.filter_append, List.filter_nil, List.head?_cons, List.head?_nil,
+    show (some "p" != some "c") = true by decide, show (none != some "c") = true by decide,
+    ↓reduceIte, hfilt, List.flatten_append, List.flatten_cons, List.flatten_nil, List.append_nil,
+    nat?_toDecimal, hcls, Option.bind_some]
 
 /-! #### The round trips and the soundness theorems end to end -/
 
@@ -1164,10 +1105,10 @@ theorem parseOPB_printOPB_of_var? {I : Instance} {N : Names} (hN : N.Covers I)
 solutions and objective values as `I`. -/
 theorem parseOPB_printOPB (I : Instance) : parseOPB (printOPB I) = some (reread I) := by
   refine parseOPB_printOPB_of_var? (stdNames_covers I) fun v hv => ?_
-  have hlt := (stdNames_covers I).lt_next v hv
+  have hb : v < (stdNames I).base := by
+    simpa [Names.next, stdNames] using (stdNames_covers I).lt_next v hv
   have hstd : (stdNames I).name v = String.ofList ('x' :: Nat.toDecimal (v + 1)) := by
-    have hb : v < (stdNames I).base := by simpa [Names.next, stdNames] using hlt
-    simp only [Names.name, Names.nameChars, hb, ↓reduceIte]
+    simp [Names.name, Names.nameChars, hb]
   obtain ⟨t, ht, hbt⟩ := exists_token_name (stdNames_covers I) hv
   obtain ⟨w, hw, hwv⟩ := opbNames_var? ht (hbt ▸ (stdNames_covers I).opb v hv)
   rw [hbt] at hw hwv
@@ -1241,20 +1182,16 @@ theorem holds_of_checkOPB_printOPB_sat {I : Instance} {N : Names} (hN : N.Covers
   have hP : P.Extends (opbNames (printOPB I N)) := Names.extends_extend _ _
   intro c hc
   have hc' := (holds_renameConstr π c _).1 ((forall_holds_reread_iff _ _).1 hσ _
-    (by
-      rw [Instance.rename_def]
-      exact List.mem_map_of_mem hc))
+    (Instance.rename_def π I ▸ List.mem_map_of_mem hc))
   refine (holds_congr fun t ht => ?_).1 hc'
   have hv := mem_varList_constr hc ht
-  have hlt := Names.lt_next_of_var? (hvar _ hv)
   simp only [Function.comp_apply, assignOf]
-  rw [← hname _ hv, ← hP.name_eq hlt]
-  have hinj : Function.Injective fun l : Literal ℕ => (P.name l.1, l.2) := fun a b hab =>
+  rw [← hname _ hv, ← hP.name_eq (Names.lt_next_of_var? (hvar _ hv))]
+  have hinj : Function.Injective fun l : Literal ℕ => (P.name l.1, l.2) := fun _ _ hab =>
     Prod.ext (Names.name_injective (proofNames_wf _ _ _) (Prod.mk.inj hab).1) (Prod.mk.inj hab).2
-  have key : ∀ x : Literal ℕ, (x ∈ ρ) ↔ (P.name x.1, x.2) ∈ ρ.map fun l => (P.name l.1, l.2) :=
-    fun x => (List.mem_map_of_injective hinj).symm
   exact Bool.eq_iff_iff.2 (List.contains_iff_mem.trans
-    ((key (π (termVar t), true)).trans List.contains_iff_mem.symm))
+    ((List.mem_map_of_injective hinj (a := (π (termVar t), true))).symm.trans
+      List.contains_iff_mem.symm))
 
 /-- **Soundness of `BOUNDS` end to end**: an accepted proof of `BOUNDS lb : q ub` against the
 printed text of an instance `I`, with names that cover it, means that `I` has an objective `f`,
@@ -1270,27 +1207,20 @@ theorem bounds_of_checkOPB_printOPB {I : Instance} {N : Names} (hN : N.Covers I)
   obtain ⟨π, hπ, -, -, hp⟩ := exists_parseOPB_printOPB hN
   cases hp.symm.trans hJ
   obtain ⟨g, hg, rfl⟩ := Option.map_eq_some_iff.1 hf'
-  rw [Instance.rename_def] at hg
-  obtain ⟨f, hf, rfl⟩ := Option.map_eq_some_iff.1 hg
-  have hval : (reread (I.rename π)).values [] = I.values [] :=
-    values_read hπ (P := []) (by simp)
+  obtain ⟨f, hf, rfl⟩ := Option.map_eq_some_iff.1 (Instance.rename_def π I ▸ hg)
+  have hval := values_read hπ (P := []) (by simp)
   have hobj : objValue (reread (I.rename π)).objective = (rereadObj (renameObj π f)).eval :=
     funext fun _ => by simp [objValue, reread, Instance.rename_def, hf]
   refine ⟨f, hf, fun σ hσ => ?_, fun u hu => ?_⟩
-  · have hx : (f.eval σ, proj [] σ) ∈ (reread (I.rename π)).values [] :=
-      hval ▸ Instance.mem_values.2 ⟨σ, hσ, by simp [objValue, hf]⟩
-    obtain ⟨σ', hσ', hx'⟩ := Instance.mem_values.1 hx
+  · have hmem : (f.eval σ, proj [] σ) ∈ I.values [] :=
+      Instance.mem_values.2 ⟨σ, hσ, by simp [objValue, hf]⟩
+    obtain ⟨σ', hσ', hx'⟩ := Instance.mem_values.1 (hval.symm ▸ hmem)
     obtain ⟨l, hl, hle⟩ := hlb σ' hσ'
-    exact ⟨l, hl, by
-      rw [hobj] at hx'
-      rw [(Prod.mk.inj hx').1]
-      exact hle⟩
+    exact ⟨l, hl, by simpa [hobj, (Prod.mk.inj hx').1] using hle⟩
   · obtain ⟨σ, hσ, hle⟩ := hub u hu
-    refine ⟨σ ∘ π, fun c hc => (holds_renameConstr π c σ).1 ((forall_holds_reread_iff _ σ).1 hσ _
-      (by
-        rw [Instance.rename_def]
-        exact List.mem_map_of_mem hc)), ?_⟩
-    rwa [eval_rereadObj, eval_renameObj] at hle
+    exact ⟨σ ∘ π, fun c hc => (holds_renameConstr π c σ).1
+        ((forall_holds_reread_iff _ σ).1 hσ _ (Instance.rename_def π I ▸ List.mem_map_of_mem hc)),
+      by simpa [eval_rereadObj, eval_renameObj] using hle⟩
 
 /-- The read-back instance has the projections of `I`. -/
 private theorem projections_read {I : Instance} {π : ℕ → ℕ} (hπ : Set.InjOn π I.allVars)

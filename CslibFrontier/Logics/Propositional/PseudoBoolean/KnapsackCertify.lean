@@ -88,9 +88,7 @@ private theorem chosen_σsel : chosen n (σsel w p B) = (sel w p B).toFinset := 
 private theorem assignOf_rho :
     assignOf ((List.finRange n).map fun i => (i.val, decide (i ∈ sel w p B))) = σsel w p B := by
   funext v
-  rw [rho_eq]
-  simp only [assignOf]
-  rw [Bool.eq_iff_iff, List.contains_iff_mem]
+  rw [rho_eq, assignOf, Bool.eq_iff_iff, List.contains_iff_mem]
   simp only [List.mem_map, List.mem_range, Prod.mk.injEq]
   by_cases hv : v < n
   · cases h : σsel w p B v <;> simp [h, hv]
@@ -117,8 +115,7 @@ private theorem impr_eq : impr w p B =
       (((sel w p B).map p).sum + 1) := by
   simp only [impr, Objective.improving, negProfit, List.map_map]
   congr 1
-  · refine List.map_congr_left fun i _ => ?_
-    simp
+  · exact List.map_congr_left fun _ _ => by simp
   · omega
 
 private theorem vars_impr {x : ℕ} (h : x ∈ (impr w p B).normalize.vars) : x < n := by
@@ -134,21 +131,17 @@ private theorem slack_impr (σ : ℕ → Bool) :
   have hnd : ((impr w p B).terms.map termVar).Nodup := by
     rw [impr_eq]
     refine nodup_termVar_fromLinear ?_ _
-    simpa [List.map_map, Function.comp_def] using List.nodup_finRange n |>.map Fin.val_injective
+    simpa [List.map_map, Function.comp_def] using (List.nodup_finRange n).map Fin.val_injective
   rw [slack_normalize hnd, impr_eq, lhs_fromLinear]
   have hneg : negMass ((List.finRange n).map fun i => (i.val, (p i : ℤ))) = 0 := by
     simp only [negMass, List.map_map]
-    exact List.sum_eq_zero fun x hx => by
-      obtain ⟨i, -, rfl⟩ := List.mem_map.1 hx
-      simp
+    exact List.sum_eq_zero (List.forall_mem_map.2 fun _ _ => by simp)
   have hlin : linVal σ ((List.finRange n).map fun i => (i.val, (p i : ℤ))) =
       Inst.part σ (optInst w p B).p true n := by
     rw [linVal, List.map_map, Inst.part_def, Nat.cast_list_sum, List.map_map, ← map_finRange
       (Nat.cast ∘ fun j => Inst.bit (σ j) true ((optInst w p B).p j))]
-    congr 1
-    refine List.map_congr_left fun i _ => ?_
-    simp only [Function.comp_apply, optInst, Inst.ofFin, i.isLt, ↓reduceDIte, Fin.eta]
-    cases σ i.val <;> simp [Inst.bit]
+    refine congrArg List.sum (List.map_congr_left fun i _ => ?_)
+    cases h : σ i.val <;> simp [optInst, Inst.ofFin, i.isLt, Inst.bit, h]
   simp only [fromLinear, hneg, hlin, Nat.cast_zero, add_zero]
   rw [Int.toNat_of_nonneg (by omega)]
 
@@ -160,10 +153,7 @@ private theorem refute_last {u : Node} (hu : u.st ∈ (optInst w p B).layM optMo
       (impr w p B).normalize).Holds σ) (hσ : σ u.P = true) : False := by
   obtain ⟨τ, hτ, hfit⟩ := (optInst w p B).exists_of_mem_layM hu
   have h1 := slack_fwd (c := (optInst w p B).cP n u.st) (z := u.P)
-    (fun h => by
-      have := vars_sumTerms h
-      omega)
-    (nodup_sumTerms _ _ _) σ
+    (fun h => Nat.not_lt_of_ge hP (vars_sumTerms h)) (nodup_sumTerms _ _ _) σ
   have h2 := slack_impr w p B σ
   have h3 := Inst.part_add_part σ (optInst w p B).p false n
   have h4 := Inst.part_add_part τ (optInst w p B).p false n
@@ -172,16 +162,11 @@ private theorem refute_last {u : Node} (hu : u.st ∈ (optInst w p B).layM optMo
   simp only [Bool.not_false] at h3 h4
   have hw : (((List.finRange n).filter fun i => τ i.val).map w).sum ≤ B := by
     rw [sum_filter_finRange, ← Inst.part_ofFin]
-    have := hfit rfl
-    simp only [← hτ, Inst.stOf_def] at this
-    exact this
+    simpa [← hτ, Inst.stOf_def, optInst, Inst.ofFin] using hfit rfl
   have hle := Cslib.Algorithms.Lean.Knapsack.sum_map_le_profitDP (w := w) (p := p)
     List.filter_sublist hw
   rw [sum_filter_finRange, ← Inst.part_ofFin] at hle
-  have hq : Inst.part τ (optInst w p B).p false n = u.st.2 := by
-    rw [← hτ, Inst.stOf_def]
-  have htot : Inst.tot (optInst w p B).p n = Inst.tot (optInst w p B).p (optInst w p B).n := rfl
-  change Inst.part τ (fun j => if h : j < n then p ⟨j, h⟩ else 0) true n ≤ _ at hle
+  have hq : Inst.part τ (optInst w p B).p false n = u.st.2 := by rw [← hτ, Inst.stOf_def]
   simp only [optInst, Inst.ofFin] at h1 h2 h3 h4 hq hA hle ⊢
   change _ ≤ ((sel w p B).map p).sum at hle
   omega
@@ -207,17 +192,15 @@ private theorem run_pols : ∀ (L : List Node) (e : ProofLog) (db : List (ℕ ×
     obtain ⟨h₁, s₁⟩ := Run.add I h (hL u List.mem_cons_self) h.c2
     obtain ⟨db', h', s', hall⟩ := run_pols L _ _ h₁
       (fun v hv => s₁.apply (hL v (List.mem_cons_of_mem _ hv)))
-    refine ⟨db', ?_, s₁.trans s', ?_⟩
-    · rw [push_push] at h'
-      simpa [Nat.add_comm] using h'
-    · simp only [List.length_cons, List.range_succ_eq_map, List.map_cons, Nat.add_zero,
-        List.zip_cons_cons, List.mem_cons, List.map_map]
-      rintro x (rfl | hx)
-      · exact s'.apply lookup_cons_self
-      · refine hall x ?_
-        convert hx using 3
-        funext j
-        simp [ProofLog.push, Nat.add_assoc, Nat.add_comm 1]
+    refine ⟨db', by simpa [push_push, Nat.add_comm] using h', s₁.trans s', ?_⟩
+    simp only [List.length_cons, List.range_succ_eq_map, List.map_cons, Nat.add_zero,
+      List.zip_cons_cons, List.mem_cons, List.map_map]
+    rintro x (rfl | hx)
+    · exact s'.apply lookup_cons_self
+    · refine hall x ?_
+      convert hx using 3
+      funext j
+      simp [Nat.add_assoc, Nat.add_comm 1]
 
 end Inst
 
@@ -269,20 +252,14 @@ private theorem soli_step : stepTop (formula w B) (some (negProfit p))
   have hasg : assigns ((List.finRange n).map fun i => (i.val, decide (i ∈ sel w p B)))
       (negProfit p) = true := by
     rw [rho_eq]
-    simp only [assigns, assignsAll, List.all_eq_true, Bool.or_eq_true]
-    intro x hx
-    simp only [negProfit, List.map_map, List.mem_map, List.mem_finRange, true_and,
-      Function.comp_apply] at hx
-    obtain ⟨i, rfl⟩ := hx
+    simp only [assigns, assignsAll, List.all_eq_true, Bool.or_eq_true, negProfit, List.map_map,
+      List.mem_map, List.mem_finRange, true_and, Function.comp_apply, forall_exists_index]
+    rintro _ i rfl
     have hmem : ((i.val, σsel w p B i.val) : Literal ℕ) ∈
         (List.range n).map fun v => (v, σsel w p B v) :=
       List.mem_map.2 ⟨i.val, List.mem_range.2 i.isLt, rfl⟩
     cases h : σsel w p B i.val <;> rw [h] at hmem <;> simp [hmem]
-  have hev : (negProfit p).eval (assignOf
-      ((List.finRange n).map fun i => (i.val, decide (i ∈ sel w p B)))) =
-      -((sel w p B).map p).sum := by
-    rw [assignOf_rho, eval_σsel]
-  simp only [stepTop, State.init, hsol, hasg, Bool.and_self, ↓reduceIte, hev]
+  simp only [stepTop, State.init, hsol, hasg, Bool.and_self, ↓reduceIte, assignOf_rho, eval_σsel]
   rfl
 
 private theorem ctxOk_opt : (optInst w p B).CtxOk (X₁ w p B) where
@@ -292,17 +269,13 @@ private theorem ctxOk_opt : (optInst w p B).CtxOk (X₁ w p B) where
     simp only [X₁, s₀, State.improve, State.addCore, State.log, State.init, formula, initDb,
       List.zipIdx_cons, List.zipIdx_nil, List.map_cons, List.map_nil, List.mem_cons,
       List.not_mem_nil, or_false] at hx
-    simp only [optInst, Inst.ofFin]
     rcases hx with rfl | rfl
     · exact vars_impr w p B hv
     · exact vars_capacity w B hv
   avoid := fun v hv => by
-    have : ∀ i : Fin n, i.val ≠ v := fun i h => by
-      have := i.isLt
-      simp only [optInst, Inst.ofFin] at hv
-      omega
+    simp only [optInst, Inst.ofFin] at hv
     simpa [State.avoidsVar, X₁, s₀, State.improve, State.addCore, State.log, State.init,
-      negProfit, List.contains_iff_mem] using this
+      negProfit, List.contains_iff_mem] using fun (i : Fin n) => Nat.ne_of_lt (by omega)
 
 /-- **The final refutation**: the additions refute the `P` of every node of the last layer, its
 `S` follows, and the at-least-one constraint is violated. -/
@@ -314,43 +287,30 @@ private theorem final_rup {db : List (ℕ × PBConstr)} {V : ℕ} {rn : LayerRec
     rup db ⟨[], 1⟩ (ks.map .id ++ rn.nodes.map (.id ·.sf) ++ [.id rn.alo]) = true := by
   refine rup_of_rupOk ?_
   rw [List.append_assoc]
-  have e₁ : ks.map Hint.id = ((rn.nodes.zip ks).map fun x => (Hint.id x.2, (x.1.P, false))).map
-      (·.1) := by
-    rw [List.map_map]
+  have e₁ : ks.map Hint.id = (rn.nodes.zip ks).map (fun x => Hint.id x.2) := by
     conv_lhs => rw [← List.map_snd_zip (l₁ := rn.nodes) (l₂ := ks) (by omega), List.map_map]
     rfl
-  have e₂ : ((rn.nodes.zip ks).map fun x => (Hint.id x.2, (x.1.P, false))).map (·.2) =
-      rn.nodes.map fun u => (u.P, false) := by
-    rw [List.map_map]
+  have e₂ : ((rn.nodes.zip ks).map fun x => (x.1.P, false)) = rn.nodes.map (·.P, false) := by
     conv_rhs => rw [← List.map_fst_zip (l₁ := rn.nodes) (l₂ := ks) (by omega), List.map_map]
     rfl
   rw [e₁]
-  refine RupOk.imps (K₀ := []) _ _ (fun l hl => by simp at hl) ?_ ?_
-  · intro x hx
-    obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
-    have hyn := (List.of_mem_zip hy).1
-    refine ⟨_, hpols y hy, nodup_termVar_normalize _, fun σ _ hc => ?_⟩
-    simp only [Literal.eval_mk, beq_iff_eq]
-    by_contra hP
-    exact refute_last w p B (hrn.lay ▸ List.mem_map_of_mem hyn) (hrn.nodes y.1 hyn).nP hc
-      (by simpa using hP)
+  refine RupOk.id_imps (K₀ := []) (rn.nodes.zip ks) (·.2) (fun x => (x.1.P, false))
+    (fun _ hl => by simp at hl) (fun y hy => ⟨⟨_, _⟩, hpols y hy, fun σ _ hc => by
+      simp only [Literal.eval_mk, beq_iff_eq]
+      by_contra hP
+      exact refute_last w p B (hrn.lay ▸ List.mem_map_of_mem (List.of_mem_zip hy).1)
+        (hrn.nodes y.1 (List.of_mem_zip hy).1).nP hc (by simpa using hP)⟩) ?_
   rw [e₂, List.append_nil]
-  have e₃ : rn.nodes.map (Hint.id ·.sf) =
-      (rn.nodes.map fun u => (Hint.id u.sf, (u.S, false))).map (·.1) := by simp
-  rw [e₃]
-  refine RupOk.imps (K₀ := rn.nodes.map fun u => (u.P, false)) _ _ (fun l hl => hl) ?_ ?_
-  · intro x hx
-    obtain ⟨u, hu, rfl⟩ := List.mem_map.1 hx
-    refine ⟨_, (hrn.nodes u hu).sf, nodup_termVar_normalize _, fun σ hσ hc => ?_⟩
-    rw [holds_normalize, holds_impl] at hc
-    have hP := lit_of hσ (v := u.P) (b := false) (List.mem_map_of_mem hu)
-    cases hS : σ u.S
-    · simp [hS]
-    · have := ((holds_cS σ _ _).1 (hc (by simpa using hS))).2
-      simp [hP] at this
-  · exact (optInst w p B).rupOk_alo hrn.alo (by simp [fixedLits_opt]) fun u hu =>
-      List.mem_append_left _ (List.mem_map.2 ⟨(Hint.id u.sf, (u.S, false)),
-        List.mem_map.2 ⟨u, hu, rfl⟩, rfl⟩)
+  refine RupOk.id_imps (K₀ := rn.nodes.map (·.P, false)) rn.nodes (·.sf) (·.S, false)
+    (fun _ hl => hl) (fun u hu => ⟨_, (hrn.nodes u hu).sf, fun σ hσ hc => by
+      rw [holds_normalize, holds_impl] at hc
+      have hP := lit_of hσ (v := u.P) (b := false) (List.mem_map_of_mem hu)
+      cases hS : σ u.S
+      · simp [hS]
+      · have := ((holds_cS σ _ _).1 (hc (by simpa using hS))).2
+        simp [hP] at this⟩) ?_
+  exact (optInst w p B).rupOk_alo hrn.alo (by simp [fixedLits_opt]) fun u hu =>
+    List.mem_append_left _ (List.mem_map_of_mem hu)
 
 /-- **The checker accepts the proof of the certified knapsack**, on every instance. -/
 public theorem checkRed_certify :
@@ -370,38 +330,33 @@ public theorem checkRed_certify :
   obtain ⟨db₃, h₃, s₃, hpols⟩ := I.run_pols rn.nodes _ db₂ h₂ (fun u hu => (hrn.nodes u hu).pf)
   have hr := final_rup w p B (Inst.LayOk.mono I hrn s₃ le_rfl)
     (ks := (List.range rn.nodes.length).map ((I.forward optMode).1.next + ·)) (by simp) hpols
-  obtain ⟨h₄, -⟩ := Run.rup I h₃ hr (fun v hv => by simp [PBConstr.vars] at hv)
-  have hopt : optSteps I = ((((I.forward optMode).1.push
-      (rn.nodes.map fun u => .step (.pol [.id u.pf, .id 2, .add])) rn.nodes.length 0).push
-        [.step (.rup ⟨[], 1⟩
-          (((List.range rn.nodes.length).map ((I.forward optMode).1.next + ·)).map .id ++
-            rn.nodes.map (.id ·.sf) ++ [.id rn.alo]))] 1 0),
-      ((I.forward optMode).1.push (rn.nodes.map fun u => .step (.pol [.id u.pf, .id 2, .add]))
-        rn.nodes.length 0).next) := by
-    simp only [optSteps, hf, List.headD_cons]
+  obtain ⟨h₄, -⟩ := Run.rup I h₃ hr (fun _ hv => by simp [PBConstr.vars] at hv)
+  set e₂ := (I.forward optMode).1.push
+    (rn.nodes.map fun u => .step (.pol [.id u.pf, .id 2, .add])) rn.nodes.length 0
+  set e₃ := e₂.push [.step (.rup ⟨[], 1⟩
+    (((List.range rn.nodes.length).map ((I.forward optMode).1.next + ·)).map .id ++
+      rn.nodes.map (.id ·.sf) ++ [.id rn.alo]))] 1 0
+  have hopt : optSteps I = (e₃, e₂.next) := by simp only [optSteps, hf, List.headD_cons, e₂, e₃]
   have hev : (negProfit p).eval (assignOf
       ((List.finRange n).map fun i => (i.val, decide (i ∈ sel w p B)))) =
       -((sel w p B).map p).sum := by
     rw [assignOf_rho, eval_σsel]
-  have hrun := h₄.base.run
-  simp only [X₁] at hrun
-  have hs := soli_step w p B
-  simp only [sel] at hs
-  simp only [certify, ← hI, hopt, checkRed, runTop_cons]
-  erw [hs]
-  rw [Option.bind_some]
-  erw [hrun]
-  simp only [sel] at hev
-  have hnc : namesContra ((((I.forward optMode).1.push
-      (List.map (fun u => TopStep.step (Step.pol [PolOp.id u.pf, PolOp.id 2, PolOp.add])) rn.nodes)
-      rn.nodes.length 0).next, (⟨[], 1⟩ : PBConstr).normalize) :: db₃) ((I.forward optMode).1.push
-      (List.map (fun u => TopStep.step (Step.pol [PolOp.id u.pf, PolOp.id 2, PolOp.add])) rn.nodes)
-      rn.nodes.length 0).next = true := by
+  have htot : runTop (formula w B) (some (negProfit p))
+      (State.init (formula w B) (some (negProfit p)) none) (certify w p B).proof.steps =
+      some { s₀ w p B with
+        db := (e₂.next, (⟨[], 1⟩ : PBConstr).normalize) :: db₃,
+        next := e₃.next } := by
+    simp only [certify, ← hI, hopt, runTop_cons, Option.bind_eq_some_iff]
+    exact ⟨s₀ w p B, soli_step w p B, h₄.base.run⟩
+  have hnc : namesContra (((I.forward optMode).1.next + rn.nodes.length,
+      (⟨[], 1⟩ : PBConstr).normalize) :: db₃)
+      ((I.forward optMode).1.next + rn.nodes.length) = true := by
     simp only [namesContra, lookup_cons, ↓reduceIte, Option.any_some]
     decide
-  simp only [Nat.cast_list_sum, List.map_map] at hev
-  simp [checkConclusion, boundsOk, s₀, State.improve, State.addCore, State.log,
-    State.init, lowerTo, objValue, hnc, sel, hev]
+  simp only [sel, Nat.cast_list_sum, List.map_map] at hev
+  rw [checkRed, htot]
+  simp [certify, ← hI, hopt, e₂, checkConclusion, boundsOk, s₀, State.improve, State.addCore,
+    State.log, State.init, lowerTo, objValue, hnc, sel, hev]
 
 /-- **The answer of the certified knapsack is the optimum**: the largest profit of a set of items
 that fits, on every instance. -/
