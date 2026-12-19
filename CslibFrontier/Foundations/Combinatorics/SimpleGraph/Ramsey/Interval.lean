@@ -16,7 +16,7 @@ public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Data.Nat.Factorial.Basic
 
 import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ErdosStoneMoonMoserAndCaroWei
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ErdosStoneMoonMoserAndCaroWei.CaroWei
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepNum
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin

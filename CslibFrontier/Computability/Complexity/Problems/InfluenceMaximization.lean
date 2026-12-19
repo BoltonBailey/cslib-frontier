@@ -107,22 +107,6 @@ namespace Cslib.Complexity
 open Cslib.GameTheory.Network MeasureTheory
 open Turing.MultiTapeTM ComputableInPolyTime
 
-private theorem card_filter_Ico_fin (n a b : ℕ) (h : a + b ≤ n) :
-    (Finset.univ.filter fun v : Fin n => a ≤ v.val ∧ v.val < a + b).card = b := by
-  conv_rhs => rw [← Fintype.card_fin b, ← Finset.card_univ]
-  refine Finset.card_bij
-    (fun (v : Fin n) hv =>
-      (⟨v.val - a, by rcases (Finset.mem_filter.1 hv).2 with ⟨h1, h2⟩; omega⟩ : Fin b))
-    (fun _ _ => Finset.mem_univ _)
-    (fun v₁ hv₁ v₂ hv₂ heq => by
-      rcases (Finset.mem_filter.1 hv₁).2 with ⟨h1, _⟩
-      rcases (Finset.mem_filter.1 hv₂).2 with ⟨h2, _⟩
-      have hv : v₁.val - a = v₂.val - a := congrArg Fin.val heq
-      exact Fin.ext (by omega))
-    fun (j : Fin b) _ => ⟨(⟨a + j.val, by have := j.isLt; omega⟩ : Fin n),
-      Finset.mem_filter.2 ⟨Finset.mem_univ _, by dsimp; omega, by have := j.isLt; dsimp; omega⟩,
-      Fin.ext (by simp)⟩
-
 private theorem card_filter_ge_fin (n a b : ℕ) (h : n = a + b) :
     (Finset.univ.filter fun v : Fin n => a ≤ v.val).card = b := by
   simpa only [h, Nat.add_sub_cancel_left] using (Cslib.ForMathlib.Fin.card_filter_le_val (n := n) a)
@@ -1577,8 +1561,8 @@ private theorem sharpThresholdMain_W_card (d : ℕ) (x : VertexCoverInstance) :
     (Finset.univ.filter fun w : Fin (sharpThresholdMain d x).network.numVertices =>
       x.graph.distinctVertices.length ≤ w.val ∧
         w.val < x.graph.distinctVertices.length + (VertexCover.properEdges x.graph).length).card =
-      (VertexCover.properEdges x.graph).length :=
-  card_filter_Ico_fin _ _ _ (by dsimp [sharpThresholdMain]; omega)
+      (VertexCover.properEdges x.graph).length := by
+  rw [Fin.card_filter_val_Ico (by dsimp [sharpThresholdMain]; omega), Nat.add_sub_cancel_left]
 
 private theorem sharpThresholdMain_mem_yes {d : ℕ} {ε : ℝ} {x : VertexCoverInstance}
     (hd : 2 ≤ d) (hmE_pos : 0 < (VertexCover.properEdges x.graph).length)
