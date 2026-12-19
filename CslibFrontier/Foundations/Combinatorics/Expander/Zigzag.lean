@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.Expander.Loops
 public import CslibFrontier.Foundations.Combinatorics.Expander.Tensor
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogbSqrt
 import CslibFrontier.Foundations.Data.Finset.Expect
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Analysis.Real.Sqrt
 
 /-!
 # The zig-zag product of rotation maps
@@ -65,13 +64,8 @@ open Fintype (expect_comp_fst
   expect_add_sq_of_expect_fiber_eq_zero exists_eq_add_expect_fiber_eq_zero
   expect_sq_le_of_expect_mul_le)
 open Real (expect_mul_le_sqrt_mul_sqrt)
+open Cslib.ForMathlib.Real (sqrt_le_mul_sqrt)
 open scoped BigOperators
-
-/-- A bound on a square root from a bound on its argument. -/
-private theorem sqrt_le_mul_sqrt {x y c : ℝ} (hc : 0 ≤ c) (h : x ≤ c ^ 2 * y) :
-    √x ≤ c * √y := by
-  rw [← Real.sqrt_sq hc, ← Real.sqrt_mul (sq_nonneg c)]
-  exact Real.sqrt_le_sqrt h
 
 /-- For `g` of average zero over every copy of `H`, `λ(H) φ + (I ⊗ W_H) g` has norm at most `λ(H)`
 times that of `φ + g`, where `φ` is a function of the first coordinate. -/

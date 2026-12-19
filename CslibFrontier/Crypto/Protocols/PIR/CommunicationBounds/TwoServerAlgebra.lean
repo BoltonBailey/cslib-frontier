@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogbSqrt
 import CslibFrontier.Tactic.RealLog
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.NormNum
@@ -23,7 +24,6 @@ communication lower bounds (`TwoServer.lean`).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.PIR.one_le_logb_two`: `1 ≤ log₂ n` for `2 ≤ n`.
 * `Cslib.Crypto.Protocols.PIR.logb_of_pow_two_gt`:
   converts a multiplicative bound `n ^ p * γ ^ q / (K * (log₂ n) ^ m) < 2 ^ c` directly into
   `p log₂ n - m log₂(log₂ n) - D - q' log₂(1 / γ) < c`.
@@ -39,11 +39,9 @@ public section
 
 namespace Cslib.Crypto.Protocols.PIR
 
-section LogHelpers
+open Cslib.ForMathlib.Real (one_le_logb_two)
 
-theorem one_le_logb_two {n : ℝ} (hn : 2 ≤ n) : 1 ≤ Real.logb 2 n := by
-  rw [← Real.logb_self_eq_one one_lt_two]
-  exact Real.logb_le_logb_of_le one_lt_two (by norm_num) hn
+section LogHelpers
 
 private theorem logb_two_le_half_add {x : ℝ} (hx : 0 < x) :
     Real.logb 2 x ≤ x / 2 + 9 / 100 := by
