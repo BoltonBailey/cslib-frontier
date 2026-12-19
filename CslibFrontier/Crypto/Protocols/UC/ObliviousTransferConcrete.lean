@@ -154,23 +154,20 @@ private theorem fotOnBackdoorPure_rel {M : Type} (R : OTState M → OTState M �
       R (fotOnBackdoorPure q s₀).2 (fotOnBackdoorPure q s₁).2 := by
   obtain ⟨hs, hc, hdel, hab⟩ := hq h
   cases q with
-  | query =>
-    exact ⟨by simp [fotOnBackdoorPure, OTState.status, hs, hc, hdel, hab], h⟩
+  | query => exact ⟨by simp [fotOnBackdoorPure, OTState.status, hs, hc, hdel, hab], h⟩
   | deliver =>
-    have hcond : (s₀.senderMsgs.isSome && s₀.receiverChoice.isSome && !s₀.aborted) =
-        (s₁.senderMsgs.isSome && s₁.receiverChoice.isSome && !s₁.aborted) := by
-      simp [hs, hc, hab]
-    dsimp only [fotOnBackdoorPure]
-    rw [hcond]
-    split_ifs <;> exact ⟨rfl, by first | exact hd h | exact h⟩
+    cases h0 : (s₀.senderMsgs.isSome && s₀.receiverChoice.isSome && !s₀.aborted) <;>
+      have h1 := (by rw [← hs, ← hc, ← hab, h0] :
+        (s₁.senderMsgs.isSome && s₁.receiverChoice.isSome && !s₁.aborted) = _) <;>
+      exact ⟨by simp [fotOnBackdoorPure, h0, h1],
+        by first | simpa [fotOnBackdoorPure, h0, h1] using hd h |
+          simpa [fotOnBackdoorPure, h0, h1] using h⟩
   | abort =>
-    rcases hd0 : s₀.delivered with _ | _ <;> rcases hd1 : s₁.delivered with _ | _
-    · dsimp only [fotOnBackdoorPure]
-      split_ifs with h0 h1 <;> first | exact ⟨rfl, ha h⟩ | simp [hd0, hd1] at *
-    · exact absurd (hd0.symm.trans (hdel.trans hd1)) Bool.false_ne_true
-    · exact absurd (hd1.symm.trans (hdel.symm.trans hd0)) Bool.false_ne_true
-    · dsimp only [fotOnBackdoorPure]
-      split_ifs with h0 h1 <;> first | exact ⟨rfl, h⟩ | simp [hd0, hd1] at *
+    cases hd0 : s₀.delivered <;>
+      have hd1 := hdel.symm.trans hd0 <;>
+      exact ⟨by simp [fotOnBackdoorPure, hd0, hd1],
+        by first | simpa [fotOnBackdoorPure, hd0, hd1] using ha h |
+          simpa [fotOnBackdoorPure, hd0, hd1] using h⟩
 
 private def translateOTExecMap {In₁ Out₁ In₂ Out₂ AdvQ AdvR : Type}
     (mapIn : In₁ → Option In₂) (maskOut : Option Out₂ → Option Out₁) :
@@ -253,55 +250,50 @@ private theorem runFrom_liftNet_translate {M In₁ Out₁ In₂ Out₂ α β : T
           (fun k => OracleComp.query (spec := probOracleSpec
             (netSpec (RoutedNetQ 2 In₂ OTBackdoor) (RoutedNetR Out₂ OTBackdoorReply))) (.inl k))
           (translateOTNetMap mapIn maskOut)) p)) s₂ >>= g) := by
+  let M₁ := corruptRouter C ((mkPureOT onIn₁).toProtocol κ C)
+  let M₂ := corruptRouter C ((mkPureOT onIn₂).toProtocol κ C)
+  have hstep {In Out} (onIn : Fin 2 → In → OTState M → Option Out × OTState M) (q')
+      (s : (corruptRouter C ((mkPureOT onIn).toProtocol κ C)).State) :=
+    (Machine.runFrom_query (corruptRouter C ((mkPureOT onIn).toProtocol κ C)) (.inr q') s).trans
+      ((mkPureOT onIn).corruptRouter_handle_inr_run_pure κ C (fun _ _ _ => rfl)
+        (fun _ _ => rfl) q' s)
+  change (M₁.runFrom (liftNet p) s₁ >>= f) = (M₂.runFrom (liftNet _) s₂ >>= g)
   dsimp only [liftNet, Machine.liftRightProgram]
   rw [OracleComp.interpret_interpret, OracleComp.interpret_sumHandler]
   simp only [OracleComp.interpret_query]
-  rw [show (fun q => OracleComp.sumHandler
-      (fun k => OracleComp.query (spec := probOracleSpec (protocolSpec 2 In₂ Out₂
-        (RoutedNetQ 2 In₂ OTBackdoor) (RoutedNetR Out₂ OTBackdoorReply))) (.inl k))
-      (fun q => ProbOracleComp.query (.inr q)) (.inl q)) = _ from rfl]
   refine Machine.runFrom_interpret_intertwine
-    (O := netSpec (RoutedNetQ 2 In₁ OTBackdoor) (RoutedNetR Out₁ OTBackdoorReply))
-    (corruptRouter C ((mkPureOT onIn₁).toProtocol κ C))
-    (corruptRouter C ((mkPureOT onIn₂).toProtocol κ C))
-    (fun q => ProbOracleComp.query (spec := protocolSpec 2 In₁ Out₁
-      (RoutedNetQ 2 In₁ OTBackdoor) (RoutedNetR Out₁ OTBackdoorReply)) (.inr q))
+    (O := netSpec (RoutedNetQ 2 In₁ OTBackdoor) (RoutedNetR Out₁ OTBackdoorReply)) M₁ M₂
+    (fun q => ProbOracleComp.query (spec := protocolSpec 2 In₁ Out₁ _ _) (.inr q))
     (fun q => Machine.liftRightProgram (partySpec 2 In₂ Out₂) (translateOTNetMap mapIn maskOut q))
-    (fun _ => True) (fun a b => a = b) p
-    (OracleComp.QueriesSatisfy.of_forall
-      (fun q => match q with | .inl _ => trivial | .inr _ => trivial) _)
+    (fun _ => True) Eq p (.of_forall (fun q => by cases q <;> trivial) _)
     s₁ s₂ hs f g hfg fun nq s₁' s₂' k₀ k₁ _ hrel hk => ?_
-  have hr {In Out : Type} (onIn : Fin 2 → In → OTState M → Option Out × OTState M) q' s :=
-    (mkPureOT onIn).corruptRouter_handle_inr_run_pure κ C (fun _ _ _ => rfl) (fun _ _ => rfl) q' s
+  have hs' : s₁' = s₂' := hrel
+  rw [hstep onIn₁]
   rcases nq with ⟨i, x⟩ | bq
   · cases hm : mapIn x with
     | none =>
-      rw [Machine.runFrom_query]
-      erw [hr onIn₁ (.inl (i, x)) s₁', pure_bind, routedPure_inl, hin i x s₁', hm]
-      dsimp only
-      simp only [ite_self]
-      uc_norm [translateOTNetMap, hm]
+      dsimp only [M₁, M₂, corruptRouter, IdealFunctionality.toProtocol,
+        mkPureOT] at s₁' s₂' hs' hrel hk ⊢
+      uc_norm [translateOTNetMap, hm, routedPure_inl, hin i x s₁', ite_self]
       exact hk (.inl none) s₁' s₂' hrel
     | some x' =>
-      rw [Machine.runFrom_query]
-      erw [hr onIn₁ (.inl (i, x)) s₁', pure_bind, routedPure_inl]
-      conv_rhs => erw [translateOTNetMap, hm, Machine.liftRightProgram_map,
-        Machine.liftRightProgram_query, Machine.runFrom_map, Machine.runFrom_query,
-        hr onIn₂ (.inl (i, x')) s₂', map_pure, pure_bind, routedPure_inl]
+      dsimp only [translateOTNetMap]
+      rw [hm, Machine.liftRightProgram_map, Machine.liftRightProgram_query,
+        Machine.runFrom_map, hstep onIn₂]
+      dsimp only [M₁, M₂, corruptRouter, IdealFunctionality.toProtocol,
+        mkPureOT] at s₁' s₂' hs' hrel hk ⊢
+      uc_norm [routedPure_inl, hs', hin i x s₂', hm, Prod.map, Sum.map, _root_.id]
       by_cases hi : i ∈ C
-      · simp only [hi, ↓reduceIte, hrel]
-        erw [hin i x s₂', hm]
+      · simp only [hi, ↓reduceIte, Sum.elim_inl]
         exact hk _ _ _ rfl
-      · simp only [hi, ↓reduceIte]
-        dsimp only [Prod.map, Sum.map, Sum.elim, Function.comp, _root_.id]
-        rw [hmask]
-        exact hk (.inl none) s₁' s₂' hrel
-  · rw [Machine.runFrom_query]
-    erw [hr onIn₁ (.inr bq) s₁']
-    conv_rhs => erw [translateOTNetMap, Machine.liftRightProgram_map,
-      Machine.liftRightProgram_query, Machine.runFrom_map, Machine.runFrom_query,
-      hr onIn₂ (.inr bq) s₂']
-    uc_norm [routedPure_inr, hrel, Prod.map, Sum.map, _root_.id]
+      · simp only [hi, ↓reduceIte, Sum.elim_inl, hmask]
+        exact hk _ _ _ rfl
+  · dsimp only [translateOTNetMap]
+    rw [Machine.liftRightProgram_map, Machine.liftRightProgram_query,
+      Machine.runFrom_map, hstep onIn₂]
+    dsimp only [M₁, M₂, corruptRouter, IdealFunctionality.toProtocol,
+      mkPureOT] at s₁' s₂' hs' hrel hk ⊢
+    uc_norm [routedPure_inr, hs', Prod.map, Sum.map, _root_.id]
     exact hk _ _ _ rfl
 
 private theorem exec_translateOT_eq {M In₁ Out₁ In₂ Out₂ AdvQ AdvR : Type}
@@ -328,44 +320,38 @@ private theorem exec_translateOT_eq {M In₁ Out₁ In₂ Out₂ AdvQ AdvR : Typ
     (execMachine (mkPureOT onIn₂).toProtocol (translateOTAdv mapIn maskOut A) κ C)
     ProbOracleComp.query (translateOTExecMap mapIn maskOut)
     (fun _ => True) (fun s₀ s₁ => s₀.1 = s₁.1 ∧ s₀.2 = s₁.2) (Z κ z)
-    (OracleComp.QueriesSatisfy.of_forall
-      (fun q => match q with | .inl _ => trivial | .inr _ => trivial) _)
+    (.of_forall (fun q => by cases q <;> trivial) _)
     st₀ st₀ ⟨rfl, rfl⟩ (fun p => pure p.1) (fun p => pure p.1) (fun _ _ _ _ => rfl)
     fun q s₀ s₁ k₀ k₁ _ hrel hk => ?_
   · simpa only [translateOTEnv, hs, OracleComp.interpret_query_eq_self] using hinter
   · rcases q with ⟨i, x⟩ | a
-    · cases hm : mapIn x with
-      | none =>
-        by_cases hi : i ∈ C
-        · uc_norm [translateOTExecMap, hm,
-            execMachine_handle_inl_of_mem (mkPureOT onIn₁).toProtocol A κ C hi]
+    · by_cases hi : i ∈ C
+      · cases hm : mapIn x
+        · uc_norm [translateOTExecMap, hm, execMachine_handle_inl_of_mem _ _ _ _ hi]
           exact hk none s₀ s₁ hrel
-        · uc_norm [translateOTExecMap, hm,
-            execMachine_handle_inl_of_notMem (mkPureOT onIn₁).toProtocol A κ C hi]
-          uc_norm [IdealFunctionality.toProtocol, mkPureOT, StateT.run, hin i x s₀.2, hm]
+        · uc_norm [translateOTExecMap, hm, execMachine_handle_inl_of_mem _ _ _ _ hi, hmask]
+          exact hk _ s₀ s₁ hrel
+      · cases hm : mapIn x with
+        | none =>
+          uc_norm [translateOTExecMap, hm, execMachine_handle_inl_of_notMem _ _ _ _ hi]
+          dsimp only [execMachine, IdealFunctionality.toProtocol, mkPureOT,
+            StateT.run] at s₀ s₁ hrel hk ⊢
+          simp only [hin i x s₀.2, hm, ProbOracleComp.sample_pure, pure_bind]
           exact hk none s₀ s₁ hrel
-      | some x' =>
-        by_cases hi : i ∈ C
-        · uc_norm [translateOTExecMap, hm,
-            execMachine_handle_inl_of_mem (mkPureOT onIn₁).toProtocol A κ C hi,
-            execMachine_handle_inl_of_mem (mkPureOT onIn₂).toProtocol
-              (translateOTAdv mapIn maskOut A) κ C hi, Prod.map_apply, hmask]
-          exact hk none s₀ s₁ hrel
-        · uc_norm [translateOTExecMap, hm,
-            execMachine_handle_inl_of_notMem (mkPureOT onIn₁).toProtocol A κ C hi,
-            execMachine_handle_inl_of_notMem (mkPureOT onIn₂).toProtocol
-              (translateOTAdv mapIn maskOut A) κ C hi]
-          uc_norm [IdealFunctionality.toProtocol, mkPureOT, StateT.run, Prod.map, _root_.id,
-            hrel.1, hrel.2, hin i x s₁.2, hm]
-          exact hk _ _ _ ⟨rfl, rfl⟩
-    · dsimp only [translateOTExecMap, translateOTAdv, StateT.run]
+        | some x' =>
+          uc_norm [translateOTExecMap, hm, execMachine_handle_inl_of_notMem _ _ _ _ hi]
+          dsimp only [execMachine, IdealFunctionality.toProtocol, mkPureOT,
+            StateT.run] at s₀ s₁ hrel hk ⊢
+          simp only [hrel.2, hin i x s₁.2, hm, ProbOracleComp.sample_pure, pure_bind]
+          exact hk _ (s₀.1, (onIn₂ i x' s₁.2).2) (s₁.1, (onIn₂ i x' s₁.2).2) ⟨hrel.1, rfl⟩
+    · dsimp only [translateOTExecMap]
       rw [Machine.runFrom_query, execMachine_handle_inr, bind_map_left]
       conv_rhs => rw [Machine.runFrom_query, execMachine_handle_inr, bind_map_left]
-      erw [← hrel.1]
+      dsimp only [translateOTAdv]
+      rw [hrel.1]
       exact runFrom_liftNet_translate mapIn maskOut hmask onIn₁ onIn₂ hin C κ
-        (((A κ C).handle a).run s₀.1) s₀.2 s₁.2 hrel.2
-        (fun ⟨⟨r, sA'⟩, sP'⟩ => k₀ (r, (sA', sP')))
-        (fun ⟨⟨r, sA'⟩, sP'⟩ => k₁ (r, (sA', sP')))
+        (((A κ C).handle a).run s₁.1) s₀.2 s₁.2 hrel.2
+        (fun ⟨⟨r, sA'⟩, sP'⟩ => k₀ (r, (sA', sP'))) (fun ⟨⟨r, sA'⟩, sP'⟩ => k₁ (r, (sA', sP')))
         (fun ⟨r, sA'⟩ s₁' s₂' hs => hk r (sA', s₁') (sA', s₂') ⟨rfl, hs⟩)
 
 private theorem exec_fot_challenge_eq {M In Out AdvQ AdvR : Type}
@@ -394,25 +380,24 @@ private theorem exec_fot_challenge_eq {M In Out AdvQ AdvR : Type}
       m₀ = pure p₀ → m₁ = pure p₁ → p₀.1 = p₁.1 ∧ R p₀.2 p₁.2 → (m₀ >>= k₀) = (m₁ >>= k₁) := by
     rintro _ _ ⟨r, a⟩ ⟨_, b⟩ rfl rfl ⟨rfl, hab⟩
     exact (pure_bind _ _).trans ((hk r a b hab).trans (pure_bind _ _).symm)
-  have hl b i x s :=
+  have hl b i x (s : OTState M) :=
     (mkPureOT (onIn b)).corruptRouter_handle_inl_run_pure κ C (fun _ _ _ => rfl) i x s
-  have hr b q' s :=
+  have hr b q' (s : OTState M) :=
     (mkPureOT (onIn b)).corruptRouter_handle_inr_run_pure κ C (fun _ _ _ => rfl)
       (fun _ _ => rfl) q' s
+  dsimp only [corruptRouter, IdealFunctionality.toProtocol, mkPureOT] at s₀ s₁ hrel hk hl hr ⊢
   rcases q with ⟨i, x⟩ | ⟨i, x⟩ | q
   · by_cases hi : i ∈ C
     · exact step (hl false i x s₀) (hl true i x s₁) (by simp [hi, hrel])
-    · have hi' := hin hrel i x
-      exact step (hl false i x s₀) (hl true i x s₁) (by simp [hi, hi'.1, hi'.2])
+    · exact step (hl false i x s₀) (hl true i x s₁)
+        (by simp [hi, (hin hrel i x).1, (hin hrel i x).2])
   · by_cases hi : i ∈ C
-    · have hi' := hin hrel i x
-      exact step (hr false (.inl (i, x)) s₀) (hr true (.inl (i, x)) s₁)
-        (by erw [routedPure_inl, routedPure_inl]; simp [hi, hi'.1, hi'.2])
     · exact step (hr false (.inl (i, x)) s₀) (hr true (.inl (i, x)) s₁)
-        (by erw [routedPure_inl, routedPure_inl]; simp [hi, hrel])
-  · have hb := hbk hrel q
-    exact step (hr false (.inr q) s₀) (hr true (.inr q) s₁)
-      (by erw [routedPure_inr, routedPure_inr]; exact ⟨congrArg Sum.inr hb.1, hb.2⟩)
+        (by simp [routedPure_inl, hi, (hin hrel i x).1, (hin hrel i x).2])
+    · exact step (hr false (.inl (i, x)) s₀) (hr true (.inl (i, x)) s₁)
+        (by simp [routedPure_inl, hi, hrel])
+  · exact step (hr false (.inr q) s₀) (hr true (.inr q) s₁)
+      (by simp [routedPure_inr, (hbk hrel q).1, (hbk hrel q).2])
 
 /-! ### Sender privacy (`fotSenderChallenge`) -/
 
@@ -494,7 +479,9 @@ theorem exec_fotSenderChallenge_eq_fot {M : Type} [DecidableEq M] (c₀ b : Bool
   rw [fotSenderChallenge_eq_mk c₀ b, fot_eq_mk]
   exact exec_translateOT_eq (OTSenderChallengeInput.toOTInput? c₀ b) _root_.id rfl
     (senderChallengeStep c₀ b) fotOnInputPure
-    (fun i x s => by dsimp only [senderChallengeStep]; cases x.toOTInput? c₀ b <;> rfl)
+    (fun i x s => by
+      dsimp only [senderChallengeStep]
+      cases x.toOTInput? c₀ b <;> rfl)
     A C Z κ z
 
 private def OTSenderRel {M : Type} (c₀ : Bool) (s₀ s₁ : OTState M) : Prop :=
@@ -527,59 +514,46 @@ private theorem OTSenderRel.input {M : Type} [DecidableEq M] {c₀ : Bool}
     (senderChallengeStep c₀ false i x s₀).1 = (senderChallengeStep c₀ true i x s₁).1 ∧
       OTSenderRel c₀ (senderChallengeStep c₀ false i x s₀).2
         (senderChallengeStep c₀ true i x s₁).2 := by
-  rcases h with ⟨hm, hc, hall, hd, ha⟩
   have hsend : ∀ m₀ m₁, m₀.select c₀ = m₁.select c₀ →
       (fotOnInputPure 0 (.send m₀) s₀).1 = (fotOnInputPure 0 (.send m₁) s₁).1 ∧
         OTSenderRel c₀ (fotOnInputPure 0 (.send m₀) s₀).2 (fotOnInputPure 0 (.send m₁) s₁).2 := by
     intro m₀ m₁ hsel
+    rcases h with ⟨hm, hc, hall, hd, ha⟩
     rcases h0 : s₀.senderMsgs with _ | a <;> rcases h1 : s₁.senderMsgs with _ | b <;>
       simp_all [OTSenderRel, fotOnInputPure]
-  dsimp only [OTSenderRel] at hsend ⊢
   by_cases hi : i = 0
   · cases x with
     | send msgs =>
-      simpa [senderChallengeStep, OTSenderChallengeInput.toOTInput?, fotOnInputPure, hi] using
-        hsend msgs msgs rfl
+      simpa [senderChallengeStep, OTSenderChallengeInput.toOTInput?, hi] using hsend msgs msgs rfl
     | sendPair msgs₀ msgs₁ =>
       by_cases heq : msgs₀.select c₀ = msgs₁.select c₀
-      · simpa [senderChallengeStep, OTSenderChallengeInput.toOTInput?, fotOnInputPure, hi,
-          heq] using hsend msgs₀ msgs₁ heq
-      · simpa [senderChallengeStep, OTSenderChallengeInput.toOTInput?, heq] using
-          ⟨hm, hc, hall, hd, ha⟩
+      · simpa [senderChallengeStep, OTSenderChallengeInput.toOTInput?, hi, heq] using
+          hsend msgs₀ msgs₁ heq
+      · simpa [senderChallengeStep, OTSenderChallengeInput.toOTInput?, heq] using h
     | choose c =>
-      have hall' : s₁.receiverChoice.all (· == c₀) = true := hc ▸ hall
       by_cases hcc : c == c₀ <;>
-        simp [senderChallengeStep, OTSenderChallengeInput.toOTInput?, fotOnInputPure, hi, hcc, hm,
-          hc, hd, ha, hall']
+        simpa [senderChallengeStep, OTSenderChallengeInput.toOTInput?, fotOnInputPure, hi,
+          hcc] using h
     | query =>
-      simpa [senderChallengeStep, OTSenderChallengeInput.toOTInput?, fotOnInputPure, hi] using
-        ⟨hm, hc, hall, hd, ha⟩
+      simpa [senderChallengeStep, OTSenderChallengeInput.toOTInput?, fotOnInputPure, hi] using h
   · cases x with
-    | choose c =>
-      dsimp only [senderChallengeStep, OTSenderChallengeInput.toOTInput?, fotOnInputPure]
-      by_cases hcc : c == c₀
-      · simp only [hcc, ↓reduceIte, hi]
-        rcases hc0 : s₀.receiverChoice with _ | b'
-        · have hc1 : s₁.receiverChoice = none := hc.symm.trans hc0
-          simp only [hc1, Option.isNone_none, ↓reduceIte]
-          exact ⟨trivial, hm, trivial, by simpa using hcc, hd, ha⟩
-        · have hc1 : s₁.receiverChoice = some b' := hc.symm.trans hc0
-          simp only [hc0, hc1, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
-          exact ⟨trivial, hm, trivial, hc0 ▸ hall, hd, ha⟩
-      · simp only [hcc, Bool.false_eq_true, ↓reduceIte]
-        exact ⟨trivial, hm, hc, hall, hd, ha⟩
-    | query =>
-      have hout := OTSenderRel.query_output ⟨hm, hc, hall, hd, ha⟩
-      simpa [senderChallengeStep, OTSenderChallengeInput.toOTInput?, fotOnInputPure, hi,
-        hout] using ⟨hm, hc, hall, hd, ha⟩
     | send _ =>
-      simpa [senderChallengeStep, OTSenderChallengeInput.toOTInput?, fotOnInputPure, hi] using
-        ⟨hm, hc, hall, hd, ha⟩
+      simpa [senderChallengeStep, OTSenderChallengeInput.toOTInput?, fotOnInputPure, hi] using h
     | sendPair msgs₀ msgs₁ =>
-      have hall' : s₁.receiverChoice.all (· == c₀) = true := hc ▸ hall
       by_cases heq : msgs₀.select c₀ = msgs₁.select c₀ <;>
-        simp [senderChallengeStep, OTSenderChallengeInput.toOTInput?, fotOnInputPure, hi, heq, hm,
-          hc, hd, ha, hall']
+        simpa [senderChallengeStep, OTSenderChallengeInput.toOTInput?, fotOnInputPure, hi,
+          heq] using h
+    | choose c =>
+      rcases h with ⟨hm, hc, hall, hd, ha⟩
+      by_cases hcc : c == c₀
+      · simp only [senderChallengeStep, OTSenderChallengeInput.toOTInput?, fotOnInputPure,
+          hcc, ↓reduceIte, hi]
+        rcases hc0 : s₀.receiverChoice with _ | b' <;> simp_all [OTSenderRel, ← hc]
+      · simpa [senderChallengeStep, OTSenderChallengeInput.toOTInput?, hcc, OTSenderRel] using
+          ⟨hm, hc, hall, hd, ha⟩
+    | query =>
+      simpa [senderChallengeStep, OTSenderChallengeInput.toOTInput?, fotOnInputPure, hi,
+        h.query_output] using h
 
 private theorem OTSenderRel.backdoor {M : Type} {c₀ : Bool}
     {s₀ s₁ : OTState M} (h : OTSenderRel c₀ s₀ s₁) (q : OTBackdoor) :
@@ -686,8 +660,8 @@ private theorem fotReceiverChallenge_eq_mk {M : Type} (b : Bool) :
   funext i x s
   dsimp only [fotReceiverChallenge, receiverChallengeStep]
   change Prod.map maskOTOutput _root_.id <$> ((fot M).onInput i (x.toOTInput b)).run s = _
-  erw [fot_onInput_eq_pure, map_pure]
-  rfl
+  rw [fot_onInput_eq_pure]
+  exact map_pure _ _
 
 /-- **Equivalence between `fotReceiverChallenge` and `fot`:** executing `fotReceiverChallenge M b`
 against any `(A, C, Z)` has the exact same distribution as executing `fot M` against the
@@ -723,28 +697,22 @@ private theorem OTReceiverRel.input {M : Type} {s₀ s₁ : OTState M} (h : OTRe
   by_cases hi : i = 0
   · cases x with
     | send msgs =>
-      by_cases hn : s₀.senderMsgs.isNone <;>
-        simp [hi, ← hs, hn, hc, hd, ha, maskOTOutput]
-    | choose _ | choosePair _ _ | query =>
-      simpa [hi, maskOTOutput] using ⟨hs, hc, hd, ha⟩
+      by_cases hn : s₀.senderMsgs.isNone <;> simp [hi, ← hs, hn, hc, hd, ha, maskOTOutput]
+    | choose _ | choosePair _ _ | query => simpa [hi, maskOTOutput] using ⟨hs, hc, hd, ha⟩
   · cases x with
-    | choose c =>
-      rcases h0 : s₀.receiverChoice with _ | _ <;> rcases h1 : s₁.receiverChoice with _ | _ <;>
-        simp_all [maskOTOutput]
-    | choosePair c₀ c₁ =>
+    | choose _ | choosePair _ _ =>
       rcases h0 : s₀.receiverChoice with _ | _ <;> rcases h1 : s₁.receiverChoice with _ | _ <;>
         simp_all [maskOTOutput]
     | query =>
       have hout : maskOTOutput s₀.receiverOutput = maskOTOutput s₁.receiverOutput := by
         simp only [OTState.receiverOutput, ha, hd, ← hs]
         rcases h0 : s₀.receiverChoice with _ | _ <;> rcases h1 : s₁.receiverChoice with _ | _
-        · rfl
-        · exact absurd hc (by simp [h0, h1])
-        · exact absurd hc (by simp [h0, h1])
+        · split_ifs <;> rfl
+        · simp [h0, h1] at hc
+        · simp [h0, h1] at hc
         · cases s₀.senderMsgs <;> split_ifs <;> rfl
       simpa [hi, hout] using ⟨hs, hc, hd, ha⟩
-    | send _ =>
-      simpa [hi, maskOTOutput] using ⟨hs, hc, hd, ha⟩
+    | send _ => simpa [hi, maskOTOutput] using ⟨hs, hc, hd, ha⟩
 
 private theorem OTReceiverRel.backdoor {M : Type} {s₀ s₁ : OTState M} (h : OTReceiverRel s₀ s₁)
     (q : OTBackdoor) :
@@ -810,12 +778,25 @@ private theorem fot_single_step_of_pure {M : Type} (R : OTState M → OTState M 
     (hr : r ∈ (Machine.closeEval (((fot M).toProtocol κ C).handle q |>.run s)).support) :
     R s r.2 := by
   rcases q with ⟨i, x⟩ | bq
-  · erw [closeEval_toProtocol_inl, fot_onInput_eq_pure, ProbComp.eval_pure,
-      PMF.mem_support_pure_iff] at hr
-    exact hr ▸ hin i x s
-  · erw [closeEval_toProtocol_inr, fot_onBackdoor_eq_pure, ProbComp.eval_pure,
-      PMF.mem_support_pure_iff] at hr
-    exact hr ▸ hbk bq s
+  · have hr' : r ∈ (PMF.pure (fotOnInputPure i x s)).support :=
+      ((closeEval_toProtocol_inl (fot M) κ C i x s).trans <|
+        (congrArg ProbComp.eval (fot_onInput_eq_pure i x s)).trans (ProbComp.eval_pure _)) ▸ hr
+    exact ((PMF.mem_support_pure_iff _ _).mp hr') ▸ hin i x s
+  · have hr' : r ∈ (PMF.pure (fotOnBackdoorPure bq s)).support :=
+      ((closeEval_toProtocol_inr (fot M) κ C bq s).trans <|
+        (congrArg ProbComp.eval (fot_onBackdoor_eq_pure bq s)).trans (ProbComp.eval_pure _)) ▸ hr
+    exact ((PMF.mem_support_pure_iff _ _).mp hr') ▸ hbk bq s
+
+private theorem execMachine_fot_init_eq {M AdvQ AdvR : Type}
+    {A : ExecAdversary 2 (OTInput M) (OTOutput M) OTBackdoor OTBackdoorReply AdvQ AdvR}
+    {κ : ℕ} {C : Finset (Fin 2)} {st₀ : (execMachine (fot M).toProtocol A κ C).State}
+    (hinit : st₀ ∈ (execMachine (fot M).toProtocol A κ C).init.eval.support) :
+    st₀.2 = {} := by
+  have h := (mem_support_execMachine_init hinit).2
+  dsimp only [execMachine, Machine.comp, liftAdversary, corruptRouter,
+    IdealFunctionality.toProtocol, fot] at st₀ h ⊢
+  have h' : st₀.2 ∈ (ProbComp.eval (pure ({} : OTState M))).support := h
+  rwa [ProbComp.eval_pure, PMF.mem_support_pure_iff] at h'
 
 /-- **Reachable state validity for `fot`:** every state visited during `execMachine` execution
 of `fot M` from its initial state satisfies `OTValidState`. -/
@@ -829,11 +810,8 @@ theorem execMachine_fot_validState {M AdvQ AdvR α : Type}
     (hx : (a, st₁) ∈
       (Machine.closeEval ((execMachine (fot M).toProtocol A κ C).runFrom prog st₀)).support) :
     OTValidState st₁.2 := by
-  have hP0 := (mem_support_execMachine_init hinit).2
-  dsimp only [IdealFunctionality.toProtocol, fot] at hP0
-  erw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hP0
   have hvalid0 : OTValidState st₀.2 :=
-    hP0 ▸ ⟨fun ⟨h, _⟩ => Bool.false_ne_true h, by simp, by simp⟩
+    execMachine_fot_init_eq hinit ▸ ⟨fun ⟨h, _⟩ => Bool.false_ne_true h, by simp, by simp⟩
   refine execMachine_invariant_of_mem_support_runFrom (fot M).toProtocol A κ C
     (fun s s' => OTValidState s → OTValidState s') (fun _ h => h) (fun h₁ h₂ h => h₂ (h₁ h))
     (fot_single_step_of_pure (fun s s' => OTValidState s → OTValidState s') ?_ ?_ κ C)
@@ -864,8 +842,8 @@ theorem execMachine_fot_monotone {M AdvQ AdvR α : Type}
     by_cases hi : i = 0 <;> cases x <;> simp only [fotOnInputPure, hi, ↓reduceIte] <;>
       (try split_ifs with h) <;> first
       | exact OTState.Monotone.refl s
-      | exact ⟨fun _ hm => (by rw [hm] at h; cases h), fun _ h => h, id, id⟩
-      | exact ⟨fun _ h => h, fun _ hb => (by rw [hb] at h; cases h), id, id⟩
+      | exact ⟨fun _ hm => absurd (by simp [hm] at h) Bool.false_ne_true, fun _ h => h, id, id⟩
+      | exact ⟨fun _ h => h, fun _ hb => absurd (by simp [hb] at h) Bool.false_ne_true, id, id⟩
   · intro q s
     cases q <;> simp only [fotOnBackdoorPure] <;> (try split_ifs) <;> first
       | exact OTState.Monotone.refl s
@@ -950,11 +928,17 @@ private theorem execMachine_fot_liftNet_preserve {M AdvQ AdvR α : Type}
     intro q' s' r' hq' hr'
     rcases q' with ⟨i, x⟩ | q'
     · exact False.elim hq'
-    · erw [(fot M).corruptRouter_handle_inr_run_pure κ C fot_onInput_eq_pure fot_onBackdoor_eq_pure,
-        Machine.mem_support_closeEval_pure] at hr'
-      subst hr'
+    · have hstep : ((corruptRouter C ((fot M).toProtocol κ C)).handle (.inr q')).run s' =
+          pure (routedPure C fotOnInputPure fotOnBackdoorPure q' s') :=
+        (fot M).corruptRouter_handle_inr_run_pure κ C fot_onInput_eq_pure
+          fot_onBackdoor_eq_pure q' s'
+      dsimp only [corruptRouter, IdealFunctionality.toProtocol, fot] at s' r' hr' hstep ⊢
+      have hr'' : r' ∈ (Machine.closeEval
+          (pure (routedPure C fotOnInputPure fotOnBackdoorPure q' s'))).support := hstep ▸ hr'
+      rw [Machine.mem_support_closeEval_pure] at hr''
+      subst hr''
       rcases q' with ⟨i, x⟩ | bq
-      · by_cases hi : i ∈ C <;> simp only [routedPure, routeNet, hi, ↓reduceIte]
+      · by_cases hi : i ∈ C <;> simp only [routedPure_inl, hi, ↓reduceIte]
         · exact hin i hi x s'
         · exact fun h => h
       · exact hbk bq s'
@@ -980,15 +964,26 @@ private theorem execMachine_fot_liftNet_none {M AdvQ AdvR α : Type}
     by_cases hp : party = 0 <;> cases q <;>
       simp only [hp, ↓reduceIte, fotOnBackdoorPure] at hs ⊢ <;> (try split_ifs) <;> exact hs
 
-private theorem handle_inl_fot_eq {M AdvQ AdvR : Type}
+private theorem mem_support_handle_inl_fot {M AdvQ AdvR : Type}
     (A : ExecAdversary 2 (OTInput M) (OTOutput M) OTBackdoor OTBackdoorReply AdvQ AdvR)
     (κ : ℕ) {C : Finset (Fin 2)} {i : Fin 2} (hi : i ∉ C) (x : OTInput M)
-    (st : (execMachine (fot M).toProtocol A κ C).State) :
-    Machine.closeEval (((execMachine (fot M).toProtocol A κ C).handle (.inl (i, x))).run st) =
-      PMF.pure ((fotOnInputPure i x st.2).1, (st.1, (fotOnInputPure i x st.2).2)) := by
-  erw [closeEval_execMachine_ideal_inl_of_notMem (fot M) A κ hi x st,
-    fot_onInput_eq_pure, ProbComp.eval_pure, PMF.pure_map]
-  rfl
+    {st st' : (execMachine (fot M).toProtocol A κ C).State} {out : Option (OTOutput M)}
+    (h : (out, st') ∈ (Machine.closeEval
+      (((execMachine (fot M).toProtocol A κ C).handle (.inl (i, x))).run st)).support) :
+    out = (fotOnInputPure i x st.2).1 ∧ st' = (st.1, (fotOnInputPure i x st.2).2) := by
+  have h1 := closeEval_execMachine_ideal_inl_of_notMem (fot M) A κ hi x st
+  dsimp only [execMachine, Machine.comp, liftAdversary, corruptRouter,
+    IdealFunctionality.toProtocol, fot] at st st' h h1 ⊢
+  have h2 : (((fot M).onInput i x).run st.2).eval = PMF.pure (fotOnInputPure i x st.2) :=
+    (congrArg ProbComp.eval (fot_onInput_eq_pure i x st.2)).trans (ProbComp.eval_pure _)
+  have h1' : Machine.closeEval
+      (((execMachine (fot M).toProtocol A κ C).handle (.inl (i, x))).run st) =
+      PMF.pure ((fotOnInputPure i x st.2).1, (st.1, (fotOnInputPure i x st.2).2)) :=
+    h1.trans ((congrArg (PMF.map _) h2).trans (PMF.pure_map _ _))
+  have h' : (out, st') ∈ (PMF.pure
+      ((fotOnInputPure i x st.2).1, (st.1, (fotOnInputPure i x st.2).2))).support := h1' ▸ h
+  rw [PMF.mem_support_pure_iff] at h'
+  exact Prod.mk.inj h'
 
 private theorem otDeliveryProgram_support_false {M AdvQ AdvR : Type} [DecidableEq M]
     (A : ExecAdversary 2 (OTInput M) (OTOutput M) OTBackdoor OTBackdoorReply AdvQ AdvR)
@@ -1001,21 +996,17 @@ private theorem otDeliveryProgram_support_false {M AdvQ AdvR : Type} [DecidableE
     ⟨st₀, hst₀, ⟨msgs, st₁⟩, hcm, ⟨_, st₂⟩, hsend, ⟨bit, st₃⟩, hcb,
       ⟨_, st₄⟩, hch, ⟨_, st₅⟩, hdel, ⟨out, st₆⟩, hpoll, hret⟩
   dsimp only at hsend hcb hch hdel hpoll hret
-  have hP0 := (mem_support_execMachine_init hst₀).2
-  erw [show ((fot M).toProtocol κ C).init = pure {} from rfl, ProbComp.eval_pure,
-    PMF.mem_support_pure_iff] at hP0
+  have hP0 := execMachine_fot_init_eq hst₀
   have hS1 : st₁.2.senderMsgs = none := Option.isNone_iff_eq_none.mp <|
     execMachine_fot_liftNet_none A κ h0 (adv.chooseMsgs κ z) (by simp [hP0]) hcm
-  change (_, st₂) ∈ (Machine.closeEval _).support at hsend
-  erw [handle_inl_fot_eq A κ h0 (.send msgs) st₁, PMF.mem_support_pure_iff] at hsend
-  cases hsend
+  obtain ⟨_, rfl⟩ := mem_support_handle_inl_fot A κ h0 (.send msgs) hsend
   have hS3 := (execMachine_fot_monotone A κ C _ _ hcb).senderMsgs_lock msgs
     (by simp [fotOnInputPure, hS1])
   by_cases h1 : (1 : Fin 2) ∈ C
-  · change (out, st₆) ∈ (Machine.closeEval _).support at hpoll
-    erw [closeEval_execMachine_ideal_inl_of_mem (fot M) A κ h1 .query st₅,
-      PMF.mem_support_pure_iff] at hpoll
-    cases hpoll
+  · have hpoll' : (out, st₆) ∈ (PMF.pure ((none : Option (OTOutput M)), st₅)).support :=
+      closeEval_execMachine_ideal_inl_of_mem (fot M) A κ h1 .query st₅ ▸ hpoll
+    rw [PMF.mem_support_pure_iff] at hpoll'
+    rcases Prod.mk.inj hpoll' with ⟨rfl, _⟩
     rcases hret with ⟨⟨a', st'⟩, ha', rfl⟩
     uc_norm at ha'
     supp_cases ha'
@@ -1025,16 +1016,12 @@ private theorem otDeliveryProgram_support_false {M AdvQ AdvR : Type} [DecidableE
     have hR3 : st₃.2.receiverChoice = none := Option.isNone_iff_eq_none.mp <|
       execMachine_fot_liftNet_none A κ h1 (adv.chooseBit κ z)
         (by simp [fotOnInputPure, hS1, hR1]) hcb
-    change (_, st₄) ∈ (Machine.closeEval _).support at hch
-    erw [handle_inl_fot_eq A κ h1 (.choose bit) st₃, PMF.mem_support_pure_iff] at hch
-    cases hch
+    obtain ⟨_, rfl⟩ := mem_support_handle_inl_fot A κ h1 (.choose bit) hch
     have hS5 := (execMachine_fot_monotone A κ C _ _ hdel).senderMsgs_lock msgs
       (by simp [fotOnInputPure, hS3, hR3])
     have hR5 := (execMachine_fot_monotone A κ C _ _ hdel).receiverChoice_lock bit
       (by simp [fotOnInputPure, hR3])
-    change (out, st₆) ∈ (Machine.closeEval _).support at hpoll
-    erw [handle_inl_fot_eq A κ h1 .query st₅, PMF.mem_support_pure_iff] at hpoll
-    cases hpoll
+    obtain ⟨rfl, _⟩ := mem_support_handle_inl_fot A κ h1 .query hpoll
     dsimp only [fotOnInputPure, OTState.receiverOutput] at hret
     simp only [Fin.isValue, show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte, hS5, hR5] at hret
     split_ifs at hret <;> rcases hret with ⟨⟨a', st'⟩, ha', rfl⟩ <;> uc_norm at ha' <;>

@@ -119,11 +119,13 @@ structure SubToken {Sub : Type} (subSig : Sub → PortSig) : Type where
   | .env _ => none
   | .node target input => some ⟨target, input⟩
 
-@[simp] theorem SubToken.ofActiveToken?_toActiveToken {Sub : Type} {subSig : Sub → PortSig}
+@[simp, scoped grind =, typed_push_simps]
+theorem SubToken.ofActiveToken?_toActiveToken {Sub : Type} {subSig : Sub → PortSig}
     (envSig : PortSig) (tok : SubToken subSig) :
     SubToken.ofActiveToken? (tok.toActiveToken envSig) = some tok := rfl
 
-@[simp] theorem SubToken.ofActiveToken?_ofDest {Sub : Type} {envSig : PortSig}
+@[simp, scoped grind =, typed_push_simps]
+theorem SubToken.ofActiveToken?_ofDest {Sub : Type} {envSig : PortSig}
     {subSig : Sub → PortSig} {M : Type} (dest : WireDest envSig subSig M) (msg : M) :
     SubToken.ofActiveToken? (ActiveToken.ofDest dest msg) =
       match dest with
@@ -166,7 +168,8 @@ def SubExitsWithin {Sub : Type} [DecidableEq Sub]
   SubExitsUntil sub Wsub (fun _ => false) Inv (fun _ _ => False)
 
 /-- Zero activation fuel never suffices for `SubExitsWithin`. -/
-@[simp] theorem subExitsWithin_zero {Sub : Type} [DecidableEq Sub]
+@[simp, scoped grind =, typed_push_simps]
+theorem subExitsWithin_zero {Sub : Type} [DecidableEq Sub]
     {extSig : PortSig} {subSig : Sub → PortSig}
     (sub : (i : Sub) → PushComponent (subSig i)) (Wsub : SubWiring extSig subSig)
     (Inv : SubCompState sub → Prop) (tok : SubToken subSig) (cs : SubCompState sub) :
@@ -174,6 +177,7 @@ def SubExitsWithin {Sub : Type} [DecidableEq Sub]
   Iff.rfl
 
 /-- A halted internal node exits immediately at fuel `k + 1` iff `Inv cs` holds. -/
+@[scoped grind =, typed_push_simps]
 theorem subExitsWithin_succ_of_mem_halted {Sub : Type} [DecidableEq Sub]
     {extSig : PortSig} {subSig : Sub → PortSig}
     {sub : (i : Sub) → PushComponent (subSig i)} {Wsub : SubWiring extSig subSig}
@@ -279,24 +283,17 @@ strictly higher-ranked reply port. `.toEnv` exits are unrestricted. -/
   | r + 1 => (1 + reactiveBurstFuel rank t r) * (rankBudget rank t (r + 1) + 1) + 1
 
 private theorem rankBudget_le_of_le {Node : Type} [Fintype Node] (rank k t : Node → ℕ) (r : ℕ)
-    (hle : ∀ i, rank i = r → k i ≤ t i) : rankBudget rank k r ≤ rankBudget rank t r := by
-  refine Finset.sum_le_sum fun i _ => ?_
-  split_ifs with h
-  · exact hle i h
-  · exact le_rfl
+    (hle : ∀ i, rank i = r → k i ≤ t i) : rankBudget rank k r ≤ rankBudget rank t r :=
+  Finset.sum_le_sum fun i _ => by split_ifs with h <;> first | exact hle i h | exact le_rfl
 
 private theorem rankBudget_update_sub_one {Node : Type} [DecidableEq Node] [Fintype Node]
     (rank k : Node → ℕ) {i : Node} {r : ℕ} (hri : rank i = r) (hpos : 1 ≤ k i) :
     rankBudget rank (Function.update k i (k i - 1)) r + 1 = rankBudget rank k r := by
   unfold rankBudget
   rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i),
-    ← Finset.add_sum_erase _ (fun j => if rank j = r then k j else 0) (Finset.mem_univ i)]
-  have hrest :
-      ∑ x ∈ Finset.univ.erase i, (if rank x = r then Function.update k i (k i - 1) x else 0) =
-        ∑ x ∈ Finset.univ.erase i, (if rank x = r then k x else 0) :=
-    Finset.sum_congr rfl fun x hx => by
-      simp only [Function.update_of_ne (Finset.ne_of_mem_erase hx)]
-  rw [hrest]
+    ← Finset.add_sum_erase _ (fun j => if rank j = r then k j else 0) (Finset.mem_univ i),
+    Finset.sum_congr (g := fun x => if rank x = r then k x else 0) rfl fun x hx => by
+      simp only [Function.update_of_ne (Finset.ne_of_mem_erase hx)]]
   simp only [hri, ↓reduceIte, Function.update_self]
   omega
 
@@ -350,11 +347,9 @@ private theorem subExitsUntil_compose {stop₁ stop₂ : Sub → Bool}
   | zero => exact h₁.elim
   | succ k₁ =>
     obtain ⟨k', rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
-    by_cases hh : tok.node ∈ cs.halted
-    · simp only [SubExitsUntil, hh, ↓reduceIte] at h₁ ⊢
-      exact hPost _ h₁
-    · simp only [SubExitsUntil, hh, ↓reduceIte] at h₁ ⊢
-      intro out s' hmem
+    by_cases hh : tok.node ∈ cs.halted <;> simp only [SubExitsUntil, hh, ↓reduceIte] at h₁ ⊢
+    · exact hPost _ h₁
+    · intro out s' hmem
       have hst := h₁ out s' hmem
       cases out with
       | yield | halt => exact hPost _ hst
@@ -365,16 +360,14 @@ private theorem subExitsUntil_compose {stop₁ stop₂ : Sub → Bool}
           exact hPost _ hst
         | toNode dst q heq =>
           simp only [hw] at hst ⊢
-          cases hs₁ : stop₁ dst <;> cases hs₂ : stop₂ dst
-          · simp only [hs₁, Bool.false_eq_true, ↓reduceIte] at hst ⊢
-            exact subExitsUntil_compose hstop (by omega) hst hPost hCont₂ hCont₁
+          cases hs₁ : stop₁ dst <;> cases hs₂ : stop₂ dst <;>
+            simp only [hs₁, Bool.false_eq_true, ↓reduceIte] at hst ⊢
+          · exact subExitsUntil_compose hstop (by omega) hst hPost hCont₂ hCont₁
           · exact absurd (hstop dst hs₂) (by simp [hs₁])
-          · simp only [hs₁, Bool.false_eq_true, ↓reduceIte] at hst ⊢
-            exact subExitsUntil_compose (k₁ := k₂) (k₂ := 0) (fun _ h => h) (by omega)
+          · exact subExitsUntil_compose (k₁ := k₂) (k₂ := 0) (fun _ h => h) (by omega)
               (hCont₁ _ _ hst hs₁ hs₂) (fun _ h => h) (fun _ _ h _ => h)
               (fun _ _ _ h₁' h₂' => absurd h₁' (by simp [h₂']))
-          · simp only [hs₁, ↓reduceIte] at hst ⊢
-            exact hCont₂ _ _ hst hs₂
+          · exact hCont₂ _ _ hst hs₂
 termination_by k
 
 private theorem subExitsUntil_mono {stop : Sub → Bool} {Post : SubCompState sub → Prop}
@@ -394,25 +387,18 @@ private theorem sub_update_rankInv (cw : SubCascadeWitness sub Wsub specs rank t
   intro j hj
   by_cases hij : j = i
   · subst hij
-    simp only [Function.update_self]
     obtain ⟨kj, hkj, hIj⟩ := hInv j hj
     have hstep := cw.step j hIj hmem
-    cases hrp : (specs j).isReplyIn inp.1 with
-    | false =>
-      simp only [hrp, Bool.false_eq_true, ↓reduceIte] at hstep
-      exact ⟨t j, le_rfl, hstep⟩
-    | true =>
-      simp only [hrp, ↓reduceIte] at hstep
-      cases out with
+    simp only [Function.update_self]
+    split_ifs at hstep
+    · cases out with
       | yield | halt => exact ⟨t j, le_rfl, hstep⟩
       | emit q _ =>
-        cases hco : (specs j).isCallOut q with
-        | false =>
-          simp only [hco, Bool.false_eq_true, ↓reduceIte] at hstep
-          exact ⟨t j, le_rfl, hstep⟩
-        | true =>
-          simp only [hco, ↓reduceIte] at hstep
-          exact ⟨kj - 1, Nat.le_trans (Nat.sub_le _ _) hkj, hstep.2⟩
+        dsimp only at hstep
+        split_ifs at hstep
+        · exact ⟨kj - 1, Nat.le_trans (Nat.sub_le _ _) hkj, hstep.2⟩
+        · exact ⟨t j, le_rfl, hstep⟩
+    · exact ⟨t j, le_rfl, hstep⟩
   · simpa only [Function.update_of_ne hij] using hInv j hj
 
 omit [DecidableEq Sub] in
@@ -453,11 +439,9 @@ private theorem sub_exit_one_step (cw : SubCascadeWitness sub Wsub specs rank t)
       SubStageExits cw r pAbove m ⟨dst, ⟨dstPort, hEq.symm ▸ msg⟩⟩
         { cs with node := Function.update cs.node tok.node s' }) :
     SubStageExits cw r pAbove (m + 1) tok cs := by
-  by_cases hh : tok.node ∈ cs.halted
-  · simp only [SubStageExits, SubExitsUntil, hh, ↓reduceIte]
-    exact ⟨hPA, hInv⟩
-  · simp only [SubStageExits, SubExitsUntil, hh, ↓reduceIte]
-    intro out s' hmem
+  by_cases hh : tok.node ∈ cs.halted <;> simp only [SubStageExits, SubExitsUntil, hh, ↓reduceIte]
+  · exact ⟨hPA, hInv⟩
+  · intro out s' hmem
     have hInv' := sub_update_rankInv cw (le_of_eq hri) hInv hmem
     have hPA' := hPUpd cs tok.node s' (le_of_eq hri) hPA
     cases out with
@@ -513,18 +497,20 @@ private theorem sub_exit_call_compose (cw : SubCascadeWitness sub Wsub specs ran
     SubStageExits cw (r + 1) pAbove (reactiveBurstFuel rank t r + m) tok' cs' := by
   let pSub : SubCompState sub → Prop := fun cs₁ =>
     pAbove cs₁ ∧ ∀ u, rank u = r + 1 → k' u ≤ t u ∧ cw.Inv u (k' u) (cs₁.node u)
-  exact subExitsUntil_compose (fun _ h => decide_eq_true (by have := of_decide_eq_true h; omega))
+  exact subExitsUntil_compose (fun _ h => decide_eq_true (Nat.lt_of_succ_lt (of_decide_eq_true h)))
     le_rfl
     (ihLower pSub
       (fun cs j s' hj h => ⟨hPUpd cs j s' (by omega) h.1, fun u hu => by
-        have hne : u ≠ j := fun heq => by subst heq; omega
-        simpa only [Function.update_of_ne hne] using h.2 u hu⟩)
+        simpa only [Function.update_of_ne (show u ≠ j from fun heq => by
+          rw [heq] at hu
+          omega)] using h.2 u hu⟩)
       (fun _ j h => ⟨hPHalt _ j h.1, h.2⟩) tok' cs' hrk ⟨hPA', hK'⟩ hLow')
     (fun _ ⟨⟨hPA₁, hK₁⟩, hLow₁⟩ => ⟨hPA₁, sub_rankInv_split hK₁ hLow₁⟩)
     (fun _ _ ⟨⟨hPA₁, hK₁⟩, hLow₁, _, hrep₁⟩ hrgt =>
       ⟨hPA₁, sub_rankInv_split hK₁ hLow₁, of_decide_eq_true hrgt, hrep₁⟩)
     (fun tok'' cs'' ⟨⟨hPA₁, hK₁⟩, hLow₁, hgt, hrep₁⟩ _ hnot =>
-      hReply tok'' cs'' hPA₁ hK₁ hLow₁ (by have := of_decide_eq_false hnot; omega) hrep₁)
+      hReply tok'' cs'' hPA₁ hK₁ hLow₁
+        (Nat.le_antisymm (Nat.not_lt.mp (of_decide_eq_false hnot)) hgt) hrep₁)
 
 private theorem sub_exit_reply_step (cw : SubCascadeWitness sub Wsub specs rank t) (r : ℕ)
     (ihLower : SubLowerIH cw r) (pAbove : SubCompState sub → Prop)
@@ -552,13 +538,13 @@ private theorem sub_exit_reply_step (cw : SubCascadeWitness sub Wsub specs rank 
     have hAll := sub_rankInv_split hK hLow
     rw [show (1 + reactiveBurstFuel rank t r) * (S' + 1) + 1 =
         (reactiveBurstFuel rank t r + ((1 + reactiveBurstFuel rank t r) * S' + 1)) + 1 from by
-      rw [Nat.mul_succ]; omega]
+      rw [Nat.mul_succ]
+      omega]
     refine sub_exit_one_step cw hPUpd hPHalt hri hPA hAll
       fun q msg s' dst dstPort hEq hmem _ hco hlt => ?_
     have hst := cw.step tok.node (hK tok.node hri).2 hmem
     simp only [hrp, hco, ↓reduceIte] at hst
-    have hS' : rankBudget rank (Function.update k tok.node (k tok.node - 1)) (r + 1) = S' := by
-      have hu := rankBudget_update_sub_one rank k hri hst.1; omega
+    have hu := rankBudget_update_sub_one rank k hri hst.1
     have hAll' := sub_update_rankInv cw (le_of_eq hri) hAll hmem
     exact sub_exit_call_compose cw r ihLower hPUpd hPHalt
       (Function.update k tok.node (k tok.node - 1)) ⟨dst, ⟨dstPort, hEq.symm ▸ msg⟩⟩
@@ -567,7 +553,7 @@ private theorem sub_exit_reply_step (cw : SubCascadeWitness sub Wsub specs rank 
       (sub_update_rankK hK (Nat.le_trans (Nat.sub_le _ _) (hK tok.node hri).1) hst.2)
       (fun j hj => hAll' j (by omega))
       fun tok'' cs'' hPA₁ hK₁ hLow₁ hr'' hrep₁ =>
-        ihS _ tok'' cs'' hS' hr'' hrep₁ hPA₁ hK₁ hLow₁
+        ihS _ tok'' cs'' (by omega) hr'' hrep₁ hPA₁ hK₁ hLow₁
 
 private theorem sub_exit_rank_succ (cw : SubCascadeWitness sub Wsub specs rank t) (r : ℕ)
     (ihLower : SubLowerIH cw r) : SubLowerIH cw (r + 1) := by
@@ -576,17 +562,31 @@ private theorem sub_exit_rank_succ (cw : SubCascadeWitness sub Wsub specs rank t
     if h : rank j ≤ r + 1 then Classical.choose (hInv j h) else t j
   have hK : ∀ j, rank j = r + 1 → extractK j ≤ t j ∧ cw.Inv j (extractK j) (cs.node j) := by
     intro j hj
-    simp only [extractK, show rank j ≤ r + 1 by omega, ↓reduceDIte]
-    exact Classical.choose_spec (hInv j (by omega))
-  have hS_le := rankBudget_le_of_le rank extractK t (r + 1) fun j hj => (hK j hj).1
-  have hmul := Nat.mul_le_mul_left (1 + reactiveBurstFuel rank t r) hS_le
-  have hBound : reactiveBurstFuel rank t r +
-      ((1 + reactiveBurstFuel rank t r) * rankBudget rank extractK (r + 1) + 1) ≤
-      reactiveBurstFuel rank t (r + 1) := by
-    simp only [reactiveBurstFuel]; rw [Nat.mul_succ]; omega
+    simpa only [extractK, show rank j ≤ r + 1 by omega, ↓reduceDIte] using
+      Classical.choose_spec (hInv j (by omega))
+  have hCallReply : ∀ k' tok' cs', rank tok'.node ≤ r → pAbove cs' →
+      (∀ u, rank u = r + 1 → k' u ≤ t u ∧ cw.Inv u (k' u) (cs'.node u)) → SubRankInv cw r cs' →
+      SubStageExits cw (r + 1) pAbove
+        (reactiveBurstFuel rank t r +
+          ((1 + reactiveBurstFuel rank t r) * rankBudget rank k' (r + 1) + 1)) tok' cs' :=
+    fun k' tok' cs' hrk' hPA' hK' hLow' =>
+      sub_exit_call_compose cw r ihLower hPUpd hPHalt k' tok' cs' hrk' hPA' hK' hLow'
+        fun tok'' cs'' hPA₁ hK₁ hLow₁ hr'' hrep₁ =>
+          sub_exit_reply_step cw r ihLower pAbove hPUpd hPHalt _ k' tok'' cs'' rfl hr'' hrep₁
+            hPA₁ hK₁ hLow₁
+  have hBound : ∀ k', (∀ u, rank u = r + 1 → k' u ≤ t u) →
+      reactiveBurstFuel rank t r +
+        ((1 + reactiveBurstFuel rank t r) * rankBudget rank k' (r + 1) + 1) ≤
+        (1 + reactiveBurstFuel rank t r) * (rankBudget rank t (r + 1) + 1) := fun k' hle => by
+    have := Nat.mul_le_mul_left (1 + reactiveBurstFuel rank t r)
+      (rankBudget_le_of_le rank k' t (r + 1) hle)
+    rw [Nat.mul_succ]
+    omega
   by_cases hri : rank tok.node = r + 1
   · by_cases hrp : (specs tok.node).isReplyIn tok.input.1 = true
-    · exact subExitsUntil_mono (le_trans (Nat.le_add_left _ _) hBound)
+    · exact subExitsUntil_mono
+        (le_trans (Nat.le_add_left _ _)
+          (Nat.le_succ_of_le (hBound extractK fun j hj => (hK j hj).1)))
         (sub_exit_reply_step cw r ihLower pAbove hPUpd hPHalt _ extractK tok cs rfl hri hrp hPA
           hK (fun j hj => hInv j (by omega)))
     · simp only [reactiveBurstFuel]
@@ -596,21 +596,13 @@ private theorem sub_exit_rank_succ (cw : SubCascadeWitness sub Wsub specs rank t
       simp only [hrp] at hst
       let k' := Function.update extractK tok.node (t tok.node)
       have hK' := sub_update_rankK hK le_rfl hst
-      have hS'_le := rankBudget_le_of_le rank k' t (r + 1) fun j hj => (hK' j hj).1
-      have hmul' := Nat.mul_le_mul_left (1 + reactiveBurstFuel rank t r) hS'_le
       have hInv' := sub_update_rankInv cw hrk hInv hmem
-      exact subExitsUntil_mono (by rw [Nat.mul_succ]; omega)
-        (sub_exit_call_compose cw r ihLower hPUpd hPHalt k' ⟨dst, ⟨dstPort, hEq.symm ▸ msg⟩⟩
+      exact subExitsUntil_mono (hBound k' fun j hj => (hK' j hj).1)
+        (hCallReply k' ⟨dst, ⟨dstPort, hEq.symm ▸ msg⟩⟩
           { cs with node := Function.update cs.node tok.node s' } (Nat.le_of_lt_succ hlt)
-          (hPUpd cs tok.node s' hrk hPA) hK' (fun j hj => hInv' j (by omega))
-          fun tok'' cs'' hPA₁ hK₁ hLow₁ hr'' hrep₁ =>
-            sub_exit_reply_step cw r ihLower pAbove hPUpd hPHalt _ k' tok'' cs'' rfl hr'' hrep₁
-              hPA₁ hK₁ hLow₁)
-  · exact subExitsUntil_mono hBound
-      (sub_exit_call_compose cw r ihLower hPUpd hPHalt extractK tok cs (by omega) hPA hK
-        (fun j hj => hInv j (by omega)) fun tok' cs' hPA₁ hK₁ hLow₁ hr' hrep₁ =>
-          sub_exit_reply_step cw r ihLower pAbove hPUpd hPHalt _ extractK tok' cs' rfl hr' hrep₁
-            hPA₁ hK₁ hLow₁)
+          (hPUpd cs tok.node s' hrk hPA) hK' (fun j hj => hInv' j (by omega)))
+  · exact subExitsUntil_mono (Nat.le_succ_of_le (hBound extractK fun j hj => (hK j hj).1))
+      (hCallReply extractK tok cs (by omega) hPA hK (fun j hj => hInv j (by omega)))
 
 private theorem sub_exit_rank (cw : SubCascadeWitness sub Wsub specs rank t) (r : ℕ) :
     SubLowerIH cw r := by

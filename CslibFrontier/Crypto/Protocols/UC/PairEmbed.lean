@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.UC.DummyAdversary
+import CslibFrontier.Crypto.Protocols.UC.Norm
 
 /-!
 # Pairwise lifting of two-party UC protocols and ideal functionalities
@@ -97,44 +98,46 @@ other party to `none`. -/
     Finset (Fin 2) :=
   Finset.univ.filter fun j : Fin 2 => pairEmb p0 p1 hne j ∈ C
 
-@[simp] theorem pairEmb_zero {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) :
+@[simp, scoped grind =]
+theorem pairEmb_zero {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) :
     pairEmb p0 p1 hne 0 = p0 := rfl
 
-@[simp] theorem pairEmb_one {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) :
+@[simp, scoped grind =]
+theorem pairEmb_one {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) :
     pairEmb p0 p1 hne 1 = p1 := rfl
 
-@[simp] theorem mem_pairCorrupt {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) (C : Finset (Fin n))
+@[simp, scoped grind =]
+theorem mem_pairCorrupt {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) (C : Finset (Fin n))
     (j : Fin 2) : j ∈ pairCorrupt p0 p1 hne C ↔ pairEmb p0 p1 hne j ∈ C := by
   simp only [pairCorrupt, Finset.mem_filter, Finset.mem_univ, true_and]
 
-@[simp] theorem pairIndex_pairEmb {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) (j : Fin 2) :
+@[simp, scoped grind =]
+theorem pairIndex_pairEmb {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) (j : Fin 2) :
     pairIndex p0 p1 hne (pairEmb p0 p1 hne j) = some j := by
-  fin_cases j
-  · simp [pairIndex]
-  · simp [pairIndex, hne.symm]
+  fin_cases j <;> simp [pairIndex, hne.symm]
 
-@[simp] theorem pairIndex_p0 {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) :
+@[simp, scoped grind =]
+theorem pairIndex_p0 {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) :
     pairIndex p0 p1 hne p0 = some 0 :=
   pairIndex_pairEmb p0 p1 hne 0
 
-@[simp] theorem pairIndex_p1 {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) :
+@[simp, scoped grind =]
+theorem pairIndex_p1 {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) :
     pairIndex p0 p1 hne p1 = some 1 :=
   pairIndex_pairEmb p0 p1 hne 1
 
+@[scoped grind =]
 theorem pairIndex_of_ne {n : ℕ} {p0 p1 i : Fin n} (hne : p0 ≠ p1) (h0 : i ≠ p0) (h1 : i ≠ p1) :
     pairIndex p0 p1 hne i = none := by
   simp [pairIndex, h0, h1]
 
 /-- Partial-inverse recovery: if `pairIndex p0 p1 hne i = some j`, then `pairEmb p0 p1 hne j = i`.
 -/
+@[scoped grind →]
 theorem pairEmb_of_pairIndex_eq_some {n : ℕ} {p0 p1 i : Fin n} {hne : p0 ≠ p1} {j : Fin 2}
     (h : pairIndex p0 p1 hne i = some j) : pairEmb p0 p1 hne j = i := by
   dsimp only [pairIndex] at h
-  split_ifs at h with h0 h1
-  · cases h
-    exact h0.symm
-  · cases h
-    exact h1.symm
+  split_ifs at h <;> cases h <;> grind
 
 /-! ### Unordered-pair indexing over `Fin n` -/
 
@@ -157,30 +160,28 @@ theorem pairEmb_of_pairIndex_eq_some {n : ℕ} {p0 p1 i : Fin n} {hne : p0 ≠ p
 @[expose] def pair1 {n : ℕ} (e : Fin (pairCount n)) : Fin n := (pairAt e).2
 
 /-- Membership in `pairList n` is equivalent to `p.1 < p.2`. -/
+@[scoped grind =]
 theorem mem_pairList_iff {n : ℕ} (p : Fin n × Fin n) : p ∈ pairList n ↔ p.1 < p.2 := by
   simp only [pairList, List.mem_flatMap, List.mem_finRange, true_and, List.mem_map,
     List.mem_filter, decide_eq_true_eq]
-  constructor
-  · rintro ⟨i, j, hij, h⟩
-    cases h
-    exact hij
-  · intro h
-    exact ⟨p.1, p.2, h, Prod.mk.eta⟩
+  exact ⟨fun ⟨_, _, hij, h⟩ => h ▸ hij, fun h => ⟨p.1, p.2, h, Prod.mk.eta⟩⟩
 
 /-- `pairList n` has no duplicate pairs. -/
 theorem pairList_nodup (n : ℕ) : (pairList n).Nodup := by
-  refine List.nodup_flatMap.mpr ⟨fun i _ => ?_, ?_⟩
-  · exact ((List.nodup_finRange n).filter _).map fun _ _ h => (Prod.mk.inj h).2
-  · refine (List.nodup_finRange n).imp_of_mem fun {i j} _ _ hij => ?_
-    intro x hxi hxj
-    simp only [List.mem_map, List.mem_filter, List.mem_finRange, true_and] at hxi hxj
-    rcases hxi with ⟨_, _, rfl⟩
-    rcases hxj with ⟨_, _, h⟩
-    exact hij (Prod.mk.inj h).1.symm
+  refine List.nodup_flatMap.mpr ⟨fun i _ =>
+      ((List.nodup_finRange n).filter _).map fun _ _ h => (Prod.mk.inj h).2,
+    (List.nodup_finRange n).imp_of_mem fun _ _ hij x hxi hxj => ?_⟩
+  simp only [List.mem_map, List.mem_filter, List.mem_finRange, true_and] at hxi hxj
+  rcases hxi with ⟨_, _, rfl⟩
+  rcases hxj with ⟨_, _, h⟩
+  exact hij (Prod.mk.inj h).1.symm
 
 /-- Every pairwise session `e` has `pair0 e < pair1 e`. -/
 theorem pair0_lt_pair1 {n : ℕ} (e : Fin (pairCount n)) : pair0 e < pair1 e :=
   (mem_pairList_iff (pairAt e)).mp (List.getElem_mem e.isLt)
+
+scoped grind_pattern pair0_lt_pair1 => pair0 e
+scoped grind_pattern pair0_lt_pair1 => pair1 e
 
 /-- Every pairwise session `e` connects two distinct parties (`pair0 e ≠ pair1 e`). -/
 theorem pair0_ne_pair1 {n : ℕ} (e : Fin (pairCount n)) : pair0 e ≠ pair1 e :=
@@ -197,11 +198,8 @@ theorem pairAt_injective {n : ℕ} : Function.Injective (@pairAt n) := fun _ _ h
 /-- Ordered pairs of distinct parties belong to `pairList n`. -/
 theorem orderedPair_mem_pairList {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
     orderedPair i j ∈ pairList n := by
-  rw [mem_pairList_iff]
-  dsimp only [orderedPair]
-  split_ifs with h
-  · exact h
-  · exact lt_of_le_of_ne (le_of_not_gt h) hne.symm
+  rw [mem_pairList_iff, orderedPair]
+  split_ifs <;> dsimp only <;> omega
 
 /-- Unique pairwise session index connecting two distinct parties `i ≠ j`. -/
 @[expose] def findPair {n : ℕ} (i j : Fin n) (hne : i ≠ j) : Fin (pairCount n) :=
@@ -213,29 +211,25 @@ theorem orderedPair_mem_pairList {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
   if i < j then 0 else 1
 
 /-- `pairAt (findPair i j hne)` recovers `orderedPair i j`. -/
+@[simp, scoped grind =]
 theorem pairAt_findPair {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
     pairAt (findPair i j hne) = orderedPair i j :=
   List.getElem_idxOf (List.idxOf_lt_length_of_mem (orderedPair_mem_pairList hne))
 
 /-- Swapping the two distinct parties selects the same pairwise session. -/
+@[scoped grind =]
 theorem findPair_comm {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
     findPair j i hne.symm = findPair i j hne := by
   apply pairAt_injective
-  rw [pairAt_findPair, pairAt_findPair]
-  dsimp only [orderedPair]
-  by_cases h : i < j
-  · simp [h, not_lt.mpr (le_of_lt h)]
-  · have hji : j < i := lt_of_le_of_ne (le_of_not_gt h) hne.symm
-    simp [h, hji]
+  simp only [pairAt_findPair, orderedPair]
+  split_ifs <;> first | rfl | omega
 
 /-- Swapping `i` and `j` flips `pairRoleOf`. -/
+@[scoped grind =]
 theorem pairRoleOf_comm {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
     pairRoleOf j i = 1 - pairRoleOf i j := by
   dsimp only [pairRoleOf]
-  by_cases h : i < j
-  · simp [h, not_lt.mpr (le_of_lt h)]
-  · have hji : j < i := lt_of_le_of_ne (le_of_not_gt h) hne.symm
-    simp [h, hji]
+  split_ifs <;> first | decide | omega
 
 /-- `pairEmb` on `findPair i j hne` maps `pairRoleOf i j` to `i`. -/
 theorem pairEmb_findPair_self {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
@@ -243,12 +237,10 @@ theorem pairEmb_findPair_self {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
     pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) (pairRoleOf i j) = i := by
   intro e
   have hat : pairAt e = orderedPair i j := pairAt_findPair hne
-  have h0 : pair0 e = (orderedPair i j).1 := congrArg Prod.fst hat
-  have h1 : pair1 e = (orderedPair i j).2 := congrArg Prod.snd hat
   dsimp only [pairRoleOf]
   split_ifs with h
-  · exact h0.trans (congrArg Prod.fst (ite_eq_left h))
-  · exact h1.trans (congrArg Prod.snd (ite_eq_right h))
+  · exact (congrArg Prod.fst hat).trans (congrArg Prod.fst (ite_eq_left h))
+  · exact (congrArg Prod.snd hat).trans (congrArg Prod.snd (ite_eq_right h))
 
 /-- `pairEmb` on `findPair i j hne` maps `1 - pairRoleOf i j` to `j`. -/
 theorem pairEmb_findPair_other {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
@@ -257,17 +249,16 @@ theorem pairEmb_findPair_other {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
   simpa only [findPair_comm hne, pairRoleOf_comm hne] using pairEmb_findPair_self hne.symm
 
 /-- `pairIndex` on `findPair i j hne` maps `i` to `some (pairRoleOf i j)`. -/
+@[scoped grind =]
 theorem pairIndex_findPair_self {n : ℕ} {i j : Fin n} (hne : i ≠ j) :
     pairIndex (pair0 (findPair i j hne)) (pair1 (findPair i j hne))
       (pair0_ne_pair1 (findPair i j hne)) i = some (pairRoleOf i j) := by
-  have h := pairIndex_pairEmb (pair0 (findPair i j hne)) (pair1 (findPair i j hne))
-    (pair0_ne_pair1 (findPair i j hne)) (pairRoleOf i j)
-  have hself : pairEmb (pair0 (findPair i j hne)) (pair1 (findPair i j hne))
-      (pair0_ne_pair1 (findPair i j hne)) (pairRoleOf i j) = i :=
-    pairEmb_findPair_self hne
-  rwa [hself] at h
+  simpa only [pairEmb_findPair_self hne] using
+    pairIndex_pairEmb (pair0 (findPair i j hne)) (pair1 (findPair i j hne))
+      (pair0_ne_pair1 (findPair i j hne)) (pairRoleOf i j)
 
 /-- Recovering `e` from its endpoints `(pair0 e, pair1 e)`. -/
+@[simp, scoped grind =]
 theorem findPair_pair0_pair1 {n : ℕ} (e : Fin (pairCount n)) :
     findPair (pair0 e) (pair1 e) (pair0_ne_pair1 e) = e := by
   apply pairAt_injective
@@ -280,12 +271,11 @@ theorem findPair_of_pairEmb {n : ℕ} (e : Fin (pairCount n)) (role : Fin 2) :
     let j := pairEmb (pair0 e) (pair1 e) (pair0_ne_pair1 e) (1 - role)
     ∃ hne : i ≠ j, findPair i j hne = e ∧ pairRoleOf i j = role := by
   fin_cases role
-  · refine ⟨pair0_ne_pair1 e, findPair_pair0_pair1 e, ?_⟩
-    simp [pairRoleOf, pair0_lt_pair1 e]
-  · refine ⟨(pair0_ne_pair1 e).symm, ?_, ?_⟩
-    · change findPair (pair1 e) (pair0 e) (pair0_ne_pair1 e).symm = e
-      exact (findPair_comm (pair0_ne_pair1 e)).trans (findPair_pair0_pair1 e)
-    · simp [pairRoleOf, not_lt.mpr (le_of_lt (pair0_lt_pair1 e))]
+  · exact ⟨pair0_ne_pair1 e, by grind, by simp [pairRoleOf, pair0_lt_pair1 e]⟩
+  · refine ⟨(pair0_ne_pair1 e).symm, ?_,
+        by simp [pairRoleOf, not_lt.mpr (le_of_lt (pair0_lt_pair1 e))]⟩
+    change findPair (pair1 e) (pair0 e) (pair0_ne_pair1 e).symm = e
+    grind
 
 /-! ### Protocol and ideal-functionality pairwise lifting -/
 
@@ -320,7 +310,8 @@ distinct parties `p0` and `p1` (`hne : p0 ≠ p1`), with all other parties inert
 
 /-- Inert parties (`i ≠ p0`, `i ≠ p1`) in `π.embedPair p0 p1 hne` return `pure none` without
 reading or mutating the embedded two-party state. -/
-@[simp] theorem Protocol.embedPair_handle_inl_of_ne {n : ℕ} {In Out NQ NR : Type}
+@[simp, scoped grind =]
+theorem Protocol.embedPair_handle_inl_of_ne {n : ℕ} {In Out NQ NR : Type}
     {p0 p1 i : Fin n} (hne : p0 ≠ p1) (h0 : i ≠ p0) (h1 : i ≠ p1)
     (π : Protocol 2 In Out NQ NR) (κ : ℕ) (C : Finset (Fin n)) (x : In) :
     (π.embedPair p0 p1 hne κ C).handle (.inl (i, x)) = pure none := by
@@ -339,14 +330,13 @@ theorem IdealFunctionality.toProtocol_embedPair {n : ℕ} {In Out BackQ BackR : 
   · dsimp only
     cases pairIndex p0 p1 hne i with
     | none => exact ProbOracleComp.sample_pure (none, s)
-    | some j => rfl
+    | some _ => rfl
   · rfl
 
 /-- Pairwise lifting preserves any polynomial call budget on a two-party protocol. -/
 theorem Protocol.PolyBounded.embedPair {n : ℕ} {In Out NQ NR : Type}
     {π : Protocol 2 In Out NQ NR} {p : Polynomial ℕ} (h : π.PolyBounded p)
-    (p0 p1 : Fin n) (hne : p0 ≠ p1) : (π.embedPair p0 p1 hne).PolyBounded p := by
-  intro κ C
+    (p0 p1 : Fin n) (hne : p0 ≠ p1) : (π.embedPair p0 p1 hne).PolyBounded p := fun κ C => by
   have hM := h κ (pairCorrupt p0 p1 hne C)
   refine ⟨hM.1, fun q s => ?_⟩
   rcases q with ⟨i, x⟩ | nq
@@ -366,12 +356,15 @@ theorem IdealFunctionality.embedPair_polyBounded {n : ℕ} {In Out BackQ BackR :
 
 /-! ### Dummy-adversary lifting and environment restriction -/
 
-private def embedRoutedNetQ {n : ℕ} {In NQ : Type} (p0 p1 : Fin n) (hne : p0 ≠ p1) :
-    RoutedNetQ 2 In NQ → RoutedNetQ n In NQ
+section LiftProof
+
+variable {n : ℕ} {In Out NQ NR NQ₁ NR₁ NQ₂ NR₂ : Type} (p0 p1 : Fin n) (hne : p0 ≠ p1)
+
+private def embedRoutedNetQ : RoutedNetQ 2 In NQ → RoutedNetQ n In NQ
   | .inl (j, x) => .inl (pairEmb p0 p1 hne j, x)
   | .inr q => .inr q
 
-private def liftRoutedProgram {n : ℕ} {In Out NQ NR α : Type} (p0 p1 : Fin n) (hne : p0 ≠ p1)
+private def liftRoutedProgram {α : Type}
     (prog : ProbOracleComp (netSpec (RoutedNetQ 2 In NQ) (RoutedNetR Out NR)) α) :
     ProbOracleComp (netSpec (RoutedNetQ n In NQ) (RoutedNetR Out NR)) α :=
   OracleComp.interpret
@@ -381,8 +374,7 @@ private def liftRoutedProgram {n : ℕ} {In Out NQ NR α : Type} (p0 p1 : Fin n)
       fun q => queryNet (embedRoutedNetQ p0 p1 hne q))
     prog
 
-private def embedDummySim {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
-    (p0 p1 : Fin n) (hne : p0 ≠ p1)
+private def embedDummySim
     (S_D : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
       (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂)) :
     Adversary n (RoutedNetQ n In NQ₁) (RoutedNetR Out NR₁)
@@ -398,7 +390,7 @@ private def embedDummySim {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
           | none => pure (.inl none, s)
         | .inr q => fun s => liftRoutedProgram p0 p1 hne ((S.handle (.inr q)).run s) }
 
-private def restrictQuery {n : ℕ} {In Out NQ NR : Type} (p0 p1 : Fin n) (hne : p0 ≠ p1) :
+private def restrictQuery :
     (q : (Fin n × In) ⊕ RoutedNetQ n In NQ) →
       ProbOracleComp (execSpec 2 In Out (RoutedNetQ 2 In NQ) (RoutedNetR Out NR))
         (execSpec n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR) q)
@@ -412,7 +404,7 @@ private def restrictQuery {n : ℕ} {In Out NQ NR : Type} (p0 p1 : Fin n) (hne :
     | none => pure (.inl none)
   | .inr (.inr q) => queryAdv (.inr q)
 
-private def restrictPairEnv {n : ℕ} {In Out NQ NR : Type} (p0 p1 : Fin n) (hne : p0 ≠ p1)
+private def restrictPairEnv
     (Z : Environment n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR)) :
     Environment 2 In Out (RoutedNetQ 2 In NQ) (RoutedNetR Out NR) :=
   fun κ z =>
@@ -424,8 +416,7 @@ private def restrictPairEnv {n : ℕ} {In Out NQ NR : Type} (p0 p1 : Fin n) (hne
         (restrictQuery p0 p1 hne))
       (Z κ z)
 
-private theorem embedDummySim_isBounded {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
-    (p0 p1 : Fin n) (hne : p0 ≠ p1)
+private theorem embedDummySim_isBounded
     {S_D : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
       (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂)}
     {κ qD : ℕ} {C : Finset (Fin n)} (hM : (S_D κ (pairCorrupt p0 p1 hne C)).IsBounded qD) :
@@ -442,16 +433,14 @@ private theorem embedDummySim_isBounded {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR�
     | some j => exact hlift (hM.2 (.inl (j, x)) s)
   · exact hlift (hM.2 (.inr nq) s)
 
-private theorem embedDummySim_polyBounded {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
-    (p0 p1 : Fin n) (hne : p0 ≠ p1)
+private theorem embedDummySim_polyBounded
     {S_D : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
       (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂)}
     {pD : Polynomial ℕ} (hS : S_D.PolyBounded pD) :
     (embedDummySim p0 p1 hne S_D).PolyBounded pD := fun κ C =>
   embedDummySim_isBounded p0 p1 hne (hS κ (pairCorrupt p0 p1 hne C))
 
-private theorem restrictPairEnv_isQueryBounded {n : ℕ} {In Out NQ NR : Type}
-    (p0 p1 : Fin n) (hne : p0 ≠ p1)
+private theorem restrictPairEnv_isQueryBounded
     {Z : Environment n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR)}
     {κ qZ : ℕ} {z : List Bool} (hZ : OracleComp.IsQueryBounded (Z κ z) qZ) :
     OracleComp.IsQueryBounded (restrictPairEnv p0 p1 hne Z κ z) qZ := by
@@ -459,24 +448,23 @@ private theorem restrictPairEnv_isQueryBounded {n : ℕ} {In Out NQ NR : Type}
   rcases q with k | ⟨⟨i, x⟩ | ⟨⟨i, x⟩ | nq⟩⟩
   · exact .query _
   · dsimp only [sumHandler, restrictQuery]
-    cases pairIndex p0 p1 hne i with
-    | none => exact .pure _ 1
-    | some _ => exact .query _
+    cases pairIndex p0 p1 hne i <;> first | exact .pure _ 1 | exact .query _
   · dsimp only [sumHandler, restrictQuery]
-    cases pairIndex p0 p1 hne i with
-    | none => exact .pure _ 1
-    | some _ => exact .query _
+    cases pairIndex p0 p1 hne i <;> first | exact .pure _ 1 | exact .query _
   · exact .query _
 
-private theorem restrictPairEnv_polyBounded {n : ℕ} {In Out NQ NR : Type}
-    (p0 p1 : Fin n) (hne : p0 ≠ p1)
+private theorem restrictPairEnv_polyBounded
     {Z : Environment n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR)}
     {pZ : Polynomial ℕ} (hZ : Z.PolyBounded pZ) :
     (restrictPairEnv p0 p1 hne Z).PolyBounded pZ := fun κ z =>
   restrictPairEnv_isQueryBounded p0 p1 hne (hZ κ z)
 
-private theorem run_eq_restrict {n : ℕ} {In Out NQ NR S : Type}
-    (p0 p1 : Fin n) (hne : p0 ≠ p1) (init : ProbComp S)
+private theorem mem_pairCorrupt_iff_of_pairIndex {i : Fin n}
+    {C : Finset (Fin n)} {j : Fin 2} (h : pairIndex p0 p1 hne i = some j) :
+    j ∈ pairCorrupt p0 p1 hne C ↔ i ∈ C := by
+  grind
+
+private theorem run_eq_restrict {S : Type} (init : ProbComp S)
     (h₁ : (q : (Fin n × In) ⊕ RoutedNetQ n In NQ) → StateT S (ProbOracleComp OracleSpec.empty)
       (execSpec n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR) q))
     (h₂ : (q : (Fin 2 × In) ⊕ RoutedNetQ 2 In NQ) → StateT S (ProbOracleComp OracleSpec.empty)
@@ -496,7 +484,7 @@ private theorem run_eq_restrict {n : ℕ} {In Out NQ NR S : Type}
     (fun _ _ _ hR => hR ▸ rfl)
     (fun q s₁ s₂ k₁ k₂ _ hR hcont => by
       subst hR
-      erw [Machine.runFrom_query, hstep q s₁]
+      uc_norm [hstep q s₁]
       exact bind_congr fun ⟨r, s'⟩ => hcont r s' s' rfl)
   have hsum : sumHandler
       (fun k => OracleComp.query
@@ -504,72 +492,46 @@ private theorem run_eq_restrict {n : ℕ} {In Out NQ NR S : Type}
         (.inl k))
       ProbOracleComp.query = OracleComp.query := funext fun q => by cases q <;> rfl
   rw [hsum, OracleComp.interpret_query_eq_self] at h
-  erw [bind_pure, bind_pure] at h
+  uc_norm at h
   exact h
 
-private theorem corruptRouter_embedPair_handle_eq {n : ℕ} {In Out NQ NR : Type}
-    (p0 p1 : Fin n) (hne : p0 ≠ p1) (π : Protocol 2 In Out NQ NR)
-    (κ : ℕ) (C : Finset (Fin n)) (q : (Fin n × In) ⊕ RoutedNetQ n In NQ)
+private theorem corruptRouter_embedPair_handle_eq
+    (π : Protocol 2 In Out NQ NR) (κ : ℕ) (C : Finset (Fin n))
+    (q : (Fin n × In) ⊕ RoutedNetQ n In NQ)
     (s : (π κ (pairCorrupt p0 p1 hne C)).State) :
     ((corruptRouter C (π.embedPair p0 p1 hne κ C)).handle q).run s =
       (corruptRouter (pairCorrupt p0 p1 hne C) (π κ (pairCorrupt p0 p1 hne C))).runFrom
         (restrictQuery p0 p1 hne q) s := by
-  let C₂ := pairCorrupt p0 p1 hne C
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | nq⟩
   · dsimp only [restrictQuery]
     cases hj : pairIndex p0 p1 hne i with
     | none =>
-      by_cases hi : i ∈ C
-      · rw [corruptRouter_handle_inl_of_mem C _ hi]
-        rfl
-      · rw [corruptRouter_handle_inl_of_notMem C _ hi]
-        simp only [Protocol.embedPair, hj]
-        rfl
+      by_cases hi : i ∈ C <;>
+        simp only [corruptRouter, Protocol.embedPair, hi, hj, ↓reduceIte] <;> rfl
     | some j =>
-      have hi_eq := pairEmb_of_pairIndex_eq_some hj
-      have hmem : i ∈ C ↔ j ∈ C₂ := by
-        rw [← hi_eq]
-        exact (mem_pairCorrupt p0 p1 hne C j).symm
-      dsimp only
-      erw [Machine.runFrom_query]
+      have hmem := mem_pairCorrupt_iff_of_pairIndex p0 p1 hne (C := C) hj
       by_cases hi : i ∈ C
-      · rw [corruptRouter_handle_inl_of_mem C _ hi,
-          corruptRouter_handle_inl_of_mem C₂ _ (hmem.mp hi)]
-        rfl
-      · rw [corruptRouter_handle_inl_of_notMem C _ hi,
-          corruptRouter_handle_inl_of_notMem C₂ _ (mt hmem.mpr hi)]
-        simp only [Protocol.embedPair, hj]
-        rfl
+      · uc_norm [queryParty, corruptRouter_handle_inl_of_mem C _ hi,
+          corruptRouter_handle_inl_of_mem (pairCorrupt p0 p1 hne C) _ (hmem.mpr hi)]
+      · uc_norm [queryParty, corruptRouter_handle_inl_of_notMem C _ hi,
+          corruptRouter_handle_inl_of_notMem (pairCorrupt p0 p1 hne C) _ (mt hmem.mp hi),
+          Protocol.embedPair, hj]
   · dsimp only [restrictQuery]
     cases hj : pairIndex p0 p1 hne i with
     | none =>
-      by_cases hi : i ∈ C
-      · rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-        simp only [Protocol.embedPair, hj]
-        rfl
-      · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-        rfl
+      by_cases hi : i ∈ C <;>
+        simp only [corruptRouter, routeNet, Protocol.embedPair, hi, hj, ↓reduceIte] <;> rfl
     | some j =>
-      have hi_eq := pairEmb_of_pairIndex_eq_some hj
-      have hmem : i ∈ C ↔ j ∈ C₂ := by
-        rw [← hi_eq]
-        exact (mem_pairCorrupt p0 p1 hne C j).symm
-      dsimp only
-      erw [Machine.runFrom_query]
+      have hmem := mem_pairCorrupt_iff_of_pairIndex p0 p1 hne (C := C) hj
       by_cases hi : i ∈ C
-      · rw [corruptRouter_handle_inr_inl_of_mem C _ hi,
-          corruptRouter_handle_inr_inl_of_mem C₂ _ (hmem.mp hi)]
-        simp only [Protocol.embedPair, hj]
-        rfl
-      · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi,
-          corruptRouter_handle_inr_inl_of_notMem C₂ _ (mt hmem.mpr hi)]
-        rfl
-  · dsimp only [restrictQuery]
-    erw [Machine.runFrom_query]
-    rfl
+      · uc_norm [queryAdv, corruptRouter_handle_inr_inl_of_mem C _ hi,
+          corruptRouter_handle_inr_inl_of_mem (pairCorrupt p0 p1 hne C) _ (hmem.mpr hi),
+          Protocol.embedPair, hj]
+      · uc_norm [queryAdv, corruptRouter_handle_inr_inl_of_notMem C _ hi,
+          corruptRouter_handle_inr_inl_of_notMem (pairCorrupt p0 p1 hne C) _ (mt hmem.mp hi)]
+  · uc_norm [restrictQuery, queryAdv]
 
-private theorem exec_embedPair_dummy {n : ℕ} {In Out NQ NR : Type}
-    (p0 p1 : Fin n) (hne : p0 ≠ p1) (π : Protocol 2 In Out NQ NR) (C : Finset (Fin n))
+private theorem exec_embedPair_dummy (π : Protocol 2 In Out NQ NR) (C : Finset (Fin n))
     (Z : Environment n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR)) (κ : ℕ) (z : List Bool) :
     exec (π.embedPair p0 p1 hne) (dummyAdversary n _ _) C Z κ z =
       exec π (dummyAdversary 2 _ _) (pairCorrupt p0 p1 hne C) (restrictPairEnv p0 p1 hne Z)
@@ -580,9 +542,8 @@ private theorem exec_embedPair_dummy {n : ℕ} {In Out NQ NR : Type}
     (corruptRouter (pairCorrupt p0 p1 hne C) (π κ (pairCorrupt p0 p1 hne C))).handle
     (corruptRouter_embedPair_handle_eq p0 p1 hne π κ C) Z κ z
 
-private theorem runFrom_corruptRouter_embedPair_liftRouted {n : ℕ} {In Out NQ NR α : Type}
-    (p0 p1 : Fin n) (hne : p0 ≠ p1) (φ : Protocol 2 In Out NQ NR)
-    (κ : ℕ) (C : Finset (Fin n))
+private theorem runFrom_corruptRouter_embedPair_liftRouted {α : Type}
+    (φ : Protocol 2 In Out NQ NR) (κ : ℕ) (C : Finset (Fin n))
     (prog : ProbOracleComp (netSpec (RoutedNetQ 2 In NQ) (RoutedNetR Out NR)) α)
     (s : (φ κ (pairCorrupt p0 p1 hne C)).State) :
     (corruptRouter C (φ.embedPair p0 p1 hne κ C)).runFrom
@@ -594,8 +555,7 @@ private theorem runFrom_corruptRouter_embedPair_liftRouted {n : ℕ} {In Out NQ 
   rw [OracleComp.interpret_interpret, OracleComp.interpret_sumHandler]
   simp only [OracleComp.interpret_query]
   have h := Machine.runFrom_interpret_intertwine
-    (corruptRouter C (φ.embedPair p0 p1 hne κ C))
-    (corruptRouter C₂ (φ κ C₂))
+    (corruptRouter C (φ.embedPair p0 p1 hne κ C)) (corruptRouter C₂ (φ κ C₂))
     (fun q => ProbOracleComp.query
       (spec := protocolSpec n In Out (RoutedNetQ n In NQ) (RoutedNetR Out NR))
       (Sum.inr (embedRoutedNetQ p0 p1 hne q)))
@@ -605,81 +565,73 @@ private theorem runFrom_corruptRouter_embedPair_liftRouted {n : ℕ} {In Out NQ 
     (fun _ _ _ hR => hR ▸ rfl)
     (fun q s₁ s₂ k₁ k₂ _ hR hcont => by
       subst hR
-      erw [Machine.runFrom_query, Machine.runFrom_query]
       have hstep :
           ((corruptRouter C (φ.embedPair p0 p1 hne κ C)).handle
               (.inr (embedRoutedNetQ p0 p1 hne q))).run s₁ =
             ((corruptRouter C₂ (φ κ C₂)).handle (.inr q)).run s₁ := by
         rcases q with ⟨j, x⟩ | bq
-        · dsimp only [embedRoutedNetQ]
-          have hmem : pairEmb p0 p1 hne j ∈ C ↔ j ∈ C₂ := (mem_pairCorrupt p0 p1 hne C j).symm
+        · have hmem : pairEmb p0 p1 hne j ∈ C ↔ j ∈ C₂ := (mem_pairCorrupt p0 p1 hne C j).symm
           by_cases hj : j ∈ C₂
-          · rw [corruptRouter_handle_inr_inl_of_mem C _ (hmem.mpr hj),
-              corruptRouter_handle_inr_inl_of_mem C₂ _ hj]
-            simp only [Protocol.embedPair, pairIndex_pairEmb]
-            rfl
-          · rw [corruptRouter_handle_inr_inl_of_notMem C _ (mt hmem.mp hj),
+          · uc_norm [embedRoutedNetQ, corruptRouter_handle_inr_inl_of_mem C _ (hmem.mpr hj),
+              corruptRouter_handle_inr_inl_of_mem C₂ _ hj, Protocol.embedPair, pairIndex_pairEmb]
+          · uc_norm [embedRoutedNetQ, corruptRouter_handle_inr_inl_of_notMem C _ (mt hmem.mp hj),
               corruptRouter_handle_inr_inl_of_notMem C₂ _ hj]
-            rfl
         · rfl
-      rw [hstep]
+      uc_norm [hstep]
       exact bind_congr fun ⟨r, s'⟩ => hcont r s' s' rfl)
-  erw [bind_pure, bind_pure] at h
+  uc_norm at h
   exact h
 
-private theorem execMachine_embedPair_handle_eq {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
-    (p0 p1 : Fin n) (hne : p0 ≠ p1) (φ : Protocol 2 In Out NQ₂ NR₂)
+private theorem execMachine_embedPair_handle_eq (φ : Protocol 2 In Out NQ₂ NR₂)
     (S_D : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
       (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂)) (κ : ℕ) (C : Finset (Fin n))
     (q : (Fin n × In) ⊕ RoutedNetQ n In NQ₁)
-    (s : (execMachine φ S_D κ (pairCorrupt p0 p1 hne C)).State) :
+    (s : (S_D κ (pairCorrupt p0 p1 hne C)).State × (φ κ (pairCorrupt p0 p1 hne C)).State) :
     ((execMachine (φ.embedPair p0 p1 hne) (embedDummySim p0 p1 hne S_D) κ C).handle q).run s =
       (execMachine φ S_D κ (pairCorrupt p0 p1 hne C)).runFrom (restrictQuery p0 p1 hne q) s := by
-  let C₂ := pairCorrupt p0 p1 hne C
   rcases s with ⟨sS, sφ⟩
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | nq⟩
   · dsimp only [restrictQuery]
     cases hj : pairIndex p0 p1 hne i with
     | none =>
       by_cases hi : i ∈ C
-      · erw [execMachine_handle_inl_of_mem _ _ _ _ hi]
-        rfl
-      · erw [execMachine_handle_inl_of_notMem _ _ _ _ hi]
+      · uc_norm [execMachine_handle_inl_of_mem (φ.embedPair p0 p1 hne) _ κ C hi]
+      · refine (execMachine_handle_inl_of_notMem (φ.embedPair p0 p1 hne)
+            (embedDummySim p0 p1 hne S_D) κ C hi x (sS, sφ)).trans ?_
         simp only [Protocol.embedPair, hj]
         rfl
     | some j =>
-      have hi_eq := pairEmb_of_pairIndex_eq_some hj
-      have hmem : i ∈ C ↔ j ∈ C₂ := by
-        rw [← hi_eq]
-        exact (mem_pairCorrupt p0 p1 hne C j).symm
-      dsimp only
-      erw [Machine.runFrom_query]
+      have hmem := mem_pairCorrupt_iff_of_pairIndex p0 p1 hne (C := C) hj
       by_cases hi : i ∈ C
-      · erw [execMachine_handle_inl_of_mem _ _ _ _ hi,
-          execMachine_handle_inl_of_mem _ _ _ _ (hmem.mp hi)]
-        rfl
-      · erw [execMachine_handle_inl_of_notMem _ _ _ _ hi,
-          execMachine_handle_inl_of_notMem _ _ _ _ (mt hmem.mpr hi)]
+      · uc_norm [queryParty, execMachine_handle_inl_of_mem (φ.embedPair p0 p1 hne) _ κ C hi,
+          execMachine_handle_inl_of_mem φ S_D κ (pairCorrupt p0 p1 hne C) (hmem.mpr hi)]
+      · uc_norm [queryParty]
+        refine (execMachine_handle_inl_of_notMem (φ.embedPair p0 p1 hne)
+            (embedDummySim p0 p1 hne S_D) κ C hi x (sS, sφ)).trans ?_
+        refine Eq.trans ?_ (execMachine_handle_inl_of_notMem φ S_D κ (pairCorrupt p0 p1 hne C)
+            (mt hmem.mp hi) x (sS, sφ)).symm
         simp only [Protocol.embedPair, hj]
         rfl
   · dsimp only [restrictQuery]
     cases hj : pairIndex p0 p1 hne i with
     | none =>
-      erw [execMachine_handle_inr]
-      simp only [embedDummySim, hj, StateT.run, liftNet, Machine.liftRightProgram_pure]
-      rfl
+      refine (execMachine_handle_inr (φ.embedPair p0 p1 hne)
+          (embedDummySim p0 p1 hne S_D) κ C (.inl (i, x)) (sS, sφ)).trans ?_
+      uc_norm [embedDummySim, hj, liftNet]
     | some j =>
-      dsimp only
-      erw [Machine.runFrom_query, execMachine_handle_inr, execMachine_handle_inr]
-      simp only [embedDummySim, hj, StateT.run]
-      exact congrArg (_ <$> ·) (runFrom_corruptRouter_embedPair_liftRouted p0 p1 hne φ κ C _ sφ)
-  · dsimp only [restrictQuery]
-    erw [Machine.runFrom_query, execMachine_handle_inr, execMachine_handle_inr]
-    simp only [embedDummySim, StateT.run]
+      uc_norm [queryAdv]
+      refine (execMachine_handle_inr (φ.embedPair p0 p1 hne)
+          (embedDummySim p0 p1 hne S_D) κ C (.inl (i, x)) (sS, sφ)).trans ?_
+      refine ((execMachine_handle_inr φ S_D κ (pairCorrupt p0 p1 hne C)
+          (.inl (j, x)) (sS, sφ)).trans ?_).symm
+      dsimp only [embedDummySim, StateT.run]
+      simp only [hj]
+      exact (congrArg (_ <$> ·)
+        (runFrom_corruptRouter_embedPair_liftRouted p0 p1 hne φ κ C _ sφ)).symm
+  · uc_norm [restrictQuery, queryAdv]
     exact congrArg (_ <$> ·) (runFrom_corruptRouter_embedPair_liftRouted p0 p1 hne φ κ C _ sφ)
 
-private theorem exec_embedPair_sim {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
-    (p0 p1 : Fin n) (hne : p0 ≠ p1) (φ : Protocol 2 In Out NQ₂ NR₂)
+private theorem exec_embedPair_sim (φ : Protocol 2 In Out NQ₂ NR₂)
     (S_D : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
       (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂)) (C : Finset (Fin n))
     (Z : Environment n In Out (RoutedNetQ n In NQ₁) (RoutedNetR Out NR₁))
@@ -691,6 +643,8 @@ private theorem exec_embedPair_sim {n : ℕ} {In Out NQ₁ NR₁ NQ₂ NR₂ : T
     (execMachine (φ.embedPair p0 p1 hne) (embedDummySim p0 p1 hne S_D) κ C).handle
     (execMachine φ S_D κ (pairCorrupt p0 p1 hne C)).handle
     (execMachine_embedPair_handle_eq p0 p1 hne φ S_D κ C) Z κ z
+
+end LiftProof
 
 /-! ### Lifting UC emulation and realization -/
 

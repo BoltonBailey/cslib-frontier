@@ -88,26 +88,22 @@ variable {Node : Type} [DecidableEq Node] [FinEnum Node]
 
 /-- Acceptance probability of `typedPushGame S aux fuel` equals `(run S aux fuel).eval (some true)`.
 -/
-@[simp] theorem eval_typedPushGame_true (S : TypedSystem envSig nodeSig) (aux : List Bool)
+@[simp, scoped grind =, typed_push_simps]
+theorem eval_typedPushGame_true (S : TypedSystem envSig nodeSig) (aux : List Bool)
     (fuel : ℕ) :
     typedPushGame S aux fuel true = (run S aux fuel).eval (some true) := by
   rw [typedPushGame, eval_exec, PMF.map_apply, tsum_eq_single (some true)]
   · simp
-  · intro r hr
-    cases r with
-    | none => simp
-    | some b => cases b <;> simp_all
+  · rintro (_ | _ | _) hr <;> simp_all
 
 /-- Timeout probability of `typedPushTimeoutGame S aux fuel` equals `(run S aux fuel).eval none`. -/
-@[simp] theorem eval_typedPushTimeoutGame_true (S : TypedSystem envSig nodeSig)
+@[simp, scoped grind =, typed_push_simps]
+theorem eval_typedPushTimeoutGame_true (S : TypedSystem envSig nodeSig)
     (aux : List Bool) (fuel : ℕ) :
     typedPushTimeoutGame S aux fuel true = (run S aux fuel).eval none := by
   rw [typedPushTimeoutGame, ProbComp.eval_map, PMF.map_apply, tsum_eq_single none]
   · simp
-  · intro r hr
-    cases r with
-    | none => exact absurd rfl hr
-    | some _ => simp
+  · rintro (_ | _) hr <;> simp_all
 
 private theorem advantage_le_of_timeout_bound {S : TypedSystem envSig nodeSig}
     {aux : List Bool} {n : ℕ} {G : Game} {bound : ℝ≥0}
@@ -301,16 +297,18 @@ theorem ucTypedPushGame_compSim_indistinguishableWithin {m : ℕ}
         (ucTypedPushGame φ (UC.compSim S_D A) fuel₂)
         Within (fun κ r => ε κ (ucAbsorbBound (bZ κ r) (qA κ))) := by
   have hcomp := compSim_indistinguishableWithin hSD hReal A hA
-  refine ⟨hcomp.1, ucTypedPushGame_indistinguishableWithin (hcomp.2.of_within bZ hZ) ?_ ?_⟩
-  · intro κ r test hw
-    exact ⟨bZ κ r, qA κ, (hZ κ r test hw).of_le fun q => by cases q <;> simp,
-      fun q s => ((hA κ test.corrupted).2 q s).of_le fun q' => by cases q' <;> simp,
-      hfuel₁ κ r test hw⟩
-  · intro κ r test hw
-    exact ⟨bZ κ r, ucCompSimBound (qD κ) (qA κ),
-      (hZ κ r test hw).of_le fun q => by cases q <;> simp,
-      fun q s => ((hcomp.1 κ test.corrupted).2 q s).of_le fun q' => by cases q' <;> simp,
-      hfuel₂ κ r test hw⟩
+  have hmk {N R : Type} (B : UC.ExecAdversary m In Out N R AdvQ AdvR) {qB : ℕ → ℕ}
+      (hB : ∀ κ C, (B κ C).IsBounded (qB κ)) {f : ℕ → List Bool → ℕ}
+      (hf : ∀ κ r test, Within κ r test → ucPullBridgeFuel (bZ κ r) (qB κ) ≤ f κ test.aux) :
+      ∀ κ r test, Within κ r test →
+        ∃ b t, ProbOracleComp.IsQueryBounded (test.env κ test.aux) b ∧
+          (∀ q s, ProbOracleComp.IsQueryBounded (((B κ test.corrupted).handle q).run s) t) ∧
+          ucPullBridgeFuel b t ≤ f κ test.aux := fun κ r test hw =>
+    ⟨bZ κ r, qB κ, (hZ κ r test hw).of_le fun q => by cases q <;> simp,
+      fun q s => ((hB κ test.corrupted).2 q s).of_le fun q' => by cases q' <;> simp,
+      hf κ r test hw⟩
+  exact ⟨hcomp.1, ucTypedPushGame_indistinguishableWithin (hcomp.2.of_within bZ hZ)
+    (hmk A hA hfuel₁) (hmk (UC.compSim S_D A) hcomp.1 hfuel₂)⟩
 
 end PullToPushConcrete
 

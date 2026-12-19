@@ -114,14 +114,12 @@ theorem BurstSim.step_of_eq {k : ℕ} (hk : 1 ≤ k) (Rel : SysCfg S₁ → SysC
     (hSnd : μ.map Prod.snd = (step S₂ x₂.1 x₂.2).eval) :
     BurstStepMatch k Rel x₁ x₂ := by
   refine ⟨μ, hRel, hFst, ?_, ?_⟩
-  · intro m hm b
+  all_goals
+    intro m hm b
     obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
     rw [runFrom_succ, ProbComp.eval_bind, PMF.map_bind, hSnd]
-    exact PMF.bind_apply_mono_on_support _ _ fun y _ => eval_runFrom_some_mono S₂ (by omega) _ _ b
-  · intro m hm b
-    obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
-    rw [runFrom_succ, ProbComp.eval_bind, PMF.map_bind, hSnd]
-    exact le_rfl
+  · exact PMF.bind_apply_mono_on_support _ _ fun y _ => eval_runFrom_some_mono S₂ (by omega) _ _ b
+  · exact le_rfl
 
 private theorem burst_runFrom_output_some_eq {k : ℕ} (bs : BurstSim S₁ S₂ k)
     {x₁ : SysCfg S₁} {x₂ : SysCfg S₂} (hrel : bs.Rel x₁ x₂) {c : Bool} (ho : x₁.1.output = some c)
@@ -155,10 +153,8 @@ theorem eval_runFrom_burst_le {k : ℕ} (bs : BurstSim S₁ S₂ k) (n : ℕ)
             (·.1.output))) (some b) := by
         rw [runFrom_succ, ProbComp.eval_bind, PMF.map_bind, ← hFst, PMF.bind_map, PMF.bind_map]
         refine PMF.bind_apply_mono_on_support _ _ fun y hy => ?_
-        have hnk : (n + 1) * k - k = n * k := by rw [Nat.succ_mul, Nat.add_sub_cancel]
-        rw [hnk]
-        exact ih (hRel y hy)
-      exact h1.trans (hLower ((n + 1) * k) (by rw [Nat.succ_mul]; omega) b)
+        simpa only [Function.comp_apply, Nat.succ_mul, Nat.add_sub_cancel] using ih (hRel y hy)
+      exact h1.trans (hLower ((n + 1) * k) (Nat.le_mul_of_pos_left k (Nat.succ_pos n)) b)
 
 /-- Reverse upper bound along a `BurstSim`: `m` steps of `S₂` are dominated by `m` steps of
 `S₁`. -/
@@ -181,8 +177,7 @@ theorem eval_runFrom_burst_upper_le {k : ℕ} (bs : BurstSim S₁ S₂ k) (m : �
       obtain ⟨μ, hRel, hFst, _, hUpper⟩ := bs.step_match hrel ho
       refine (hUpper (m + 1) (Nat.succ_pos m) b).trans ?_
       rw [runFrom_succ, ProbComp.eval_bind, PMF.map_bind, ← hFst, PMF.bind_map, PMF.bind_map]
-      refine PMF.bind_apply_mono_on_support _ _ fun y hy => ?_
-      exact ih (hRel y hy)
+      exact PMF.bind_apply_mono_on_support _ _ fun y hy => ih (hRel y hy)
 
 /-- Closed-system `run` probability inequalities from a coupled initial distribution and
 `BurstSim`. -/
@@ -196,12 +191,12 @@ theorem eval_run_burst_le [FinEnum Node₁] [FinEnum Node₂] {k : ℕ} (bs : Bu
     (∀ m b, (run S₂ aux m).eval (some b) ≤ (run S₁ aux m).eval (some b)) := by
   obtain ⟨μ₀, hRel₀, hFst, hSnd⟩ := hInit
   refine ⟨fun n b => ?_, fun m b => ?_⟩
-  · rw [eval_run, eval_run, ← hFst, ← hSnd, PMF.bind_map, PMF.bind_map]
-    exact PMF.bind_apply_mono_on_support _ _ fun st hst =>
-      eval_runFrom_burst_le bs n (hRel₀ st hst) b
-  · rw [eval_run, eval_run, ← hFst, ← hSnd, PMF.bind_map, PMF.bind_map]
-    exact PMF.bind_apply_mono_on_support _ _ fun st hst =>
-      eval_runFrom_burst_upper_le bs m (hRel₀ st hst) b
+  all_goals
+    rw [eval_run, eval_run, ← hFst, ← hSnd, PMF.bind_map, PMF.bind_map]
+    exact PMF.bind_apply_mono_on_support _ _ fun st hst => by
+      first
+      | exact eval_runFrom_burst_le bs _ (hRel₀ st hst) b
+      | exact eval_runFrom_burst_upper_le bs _ (hRel₀ st hst) b
 
 /-- A `BurstSim S₁ S₂ 1` with coupled initializers induces exact `Option Bool` `run` equality at
 every fuel. -/
@@ -224,15 +219,16 @@ section PiTypedEval
 
 private theorem cast_pi_eq {α γ : Type} {δ : γ → Type} {f : α → γ} (v : (a : α) → δ (f a))
     {a₁ a₂ : α} (ha : a₁ = a₂) {c : γ} (h₁ : f a₁ = c) (h₂ : f a₂ = c) :
-    cast (congrArg δ h₁) (v a₁) = cast (congrArg δ h₂) (v a₂) := by
-  subst ha; rfl
+    cast (congrArg δ h₁) (v a₁) = cast (congrArg δ h₂) (v a₂) :=
+  ha ▸ rfl
 
 private theorem cast_cast_pi_eq {ι α : Type} {β : α → Type} {g : ι → α}
     (v : (k : ι) → β (g k)) {k₁ k₂ : ι} (hk : k₁ = k₂)
     {y₁ y₂ z : α} (h₁ : y₁ = z) (h₂ : g k₁ = y₁) (h₃ : y₂ = z) (h₄ : g k₂ = y₂) :
     cast (congrArg β h₁) (cast (congrArg β h₂) (v k₁)) =
       cast (congrArg β h₃) (cast (congrArg β h₄) (v k₂)) := by
-  subst hk; subst h₂; subst h₄; subst h₁; rfl
+  subst hk h₂ h₄ h₁
+  rfl
 
 private noncomputable def piTypedEval {Node : Type} [FinEnum Node] {β : Node → Type}
     (f : (i : Node) → ProbComp (β i)) : PMF ((i : Node) → β i) :=
@@ -245,8 +241,10 @@ private theorem eval_initSystem_eq_piTypedEval {Node : Type} [FinEnum Node]
     (initSystem S).eval =
       S.env.init.eval.bind fun e₀ =>
         (piTypedEval fun i => (S.comp i).init).map (SystemState.mk e₀) := by
-  rw [eval_initSystem]; refine congrArg S.env.init.eval.bind (funext fun e₀ => ?_)
-  rw [piTypedEval, PMF.map_comp]; rfl
+  rw [eval_initSystem]
+  refine congrArg S.env.init.eval.bind (funext fun e₀ => ?_)
+  rw [piTypedEval, PMF.map_comp]
+  rfl
 
 private theorem eval_piTypedEval_equiv {Node₁ Node₂ : Type} [FinEnum Node₁] [FinEnum Node₂]
     (e : Node₁ ≃ Node₂) {β : Node₂ → Type} (f : (j : Node₂) → ProbComp (β j)) :
@@ -263,9 +261,8 @@ private theorem eval_piTypedEval_equiv {Node₁ Node₂ : Type} [FinEnum Node₁
     simp only [eFin, Equiv.symm_trans_apply, Equiv.symm_symm, Equiv.symm_apply_apply]
   rw [piTypedEval, ← ProbComp.eval_pi_subst f heFin,
     ← ProbComp.eval_pi_fin_equiv (fun k => f (e ((FinEnum.equiv (α := Node₁)).symm k))) eFin.symm,
-    piTypedEval]
-  simp only [PMF.map_comp, Function.comp_def]
-  refine congrArg
+    piTypedEval, PMF.map_comp, PMF.map_comp, PMF.map_comp]
+  exact congrArg
     (PMF.map · (ProbComp.eval (OracleComp.pi fun k => f (e ((FinEnum.equiv (α := Node₁)).symm k)))))
     (funext fun vec => funext fun j =>
       cast_cast_pi_eq vec (hidx' j) ((FinEnum.equiv (α := Node₂)).symm_apply_apply j)
@@ -278,8 +275,9 @@ end PiTypedEval
 
 section Reindexing
 
-private def reindexDestAux {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
-    {envSig : PortSig} {nodeSig : Node₁ → PortSig} {msg : Type}
+variable {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂) {envSig : PortSig}
+
+private def reindexDestAux {nodeSig : Node₁ → PortSig} {msg : Type}
     (j : Node₂) (dst : Node₁) (h : dst = e.symm j)
     (q : (nodeSig dst).InPort) (hq : (nodeSig dst).inMsg q = msg) :
     WireDest envSig (fun x => nodeSig (e.symm x)) msg :=
@@ -290,14 +288,12 @@ private def reindexDestAux {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
 
 /-- Reindex a `WireDest` along a node equivalence `e : Node₁ ≃ Node₂` (`reindexDest_toEnv_heq`
 and `reindexDest_toNode_heq` characterize its behavior heterogeneously). -/
-def reindexDest {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
-    {envSig : PortSig} {nodeSig : Node₁ → PortSig} {msg : Type} :
+def reindexDest {nodeSig : Node₁ → PortSig} {msg : Type} :
     WireDest envSig nodeSig msg → WireDest envSig (fun j => nodeSig (e.symm j)) msg
   | .toEnv q h => .toEnv q h
   | .toNode dst q h => reindexDestAux e (e dst) dst (e.symm_apply_apply dst).symm q h
 
-private theorem reindexDestAux_heq {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
-    {envSig : PortSig} {nodeSig₁ : Node₁ → PortSig} {nodeSig₂ : Node₂ → PortSig}
+private theorem reindexDestAux_heq {nodeSig₁ : Node₁ → PortSig} {nodeSig₂ : Node₂ → PortSig}
     (hSig : (fun j => nodeSig₁ (e.symm j)) = nodeSig₂) {msg : Type}
     {j : Node₂} {dst : Node₁} {h : dst = e.symm j}
     {q₁ : (nodeSig₁ dst).InPort} {q₂ : (nodeSig₂ j).InPort}
@@ -305,21 +301,21 @@ private theorem reindexDestAux_heq {Node₁ Node₂ : Type} (e : Node₁ ≃ Nod
     (hq : HEq q₁ q₂) :
     HEq (reindexDestAux e (envSig := envSig) j dst h q₁ h₁)
       (WireDest.toNode (envSig := envSig) j q₂ h₂) := by
-  subst hSig; cases h; cases eq_of_heq hq; rfl
+  subst hSig h
+  cases eq_of_heq hq
+  rfl
 
 /-- Heterogeneous equality equating `reindexDest` on `.toEnv` with `WireDest.toEnv` under `hSig`. -/
-theorem reindexDest_toEnv_heq {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
-    {envSig : PortSig} {nodeSig₁ : Node₁ → PortSig} {nodeSig₂ : Node₂ → PortSig}
+theorem reindexDest_toEnv_heq {nodeSig₁ : Node₁ → PortSig} {nodeSig₂ : Node₂ → PortSig}
     (hSig : (fun j => nodeSig₁ (e.symm j)) = nodeSig₂) {msg : Type}
     {q : envSig.InPort} {h₁ h₂ : envSig.inMsg q = msg} :
     HEq (reindexDest e (WireDest.toEnv (nodeSig := nodeSig₁) q h₁))
-      (WireDest.toEnv (nodeSig := nodeSig₂) q h₂) := by
-  subst hSig; rfl
+      (WireDest.toEnv (nodeSig := nodeSig₂) q h₂) :=
+  hSig ▸ HEq.rfl
 
 /-- Heterogeneous equality equating `reindexDest` on `.toNode` with `WireDest.toNode` under
 `hSig` and `he : e dst = j`. -/
-theorem reindexDest_toNode_heq {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
-    {envSig : PortSig} {nodeSig₁ : Node₁ → PortSig} {nodeSig₂ : Node₂ → PortSig}
+theorem reindexDest_toNode_heq {nodeSig₁ : Node₁ → PortSig} {nodeSig₂ : Node₂ → PortSig}
     (hSig : (fun j => nodeSig₁ (e.symm j)) = nodeSig₂) {msg : Type}
     {j : Node₂} {dst : Node₁} (he : e dst = j)
     {q₁ : (nodeSig₁ dst).InPort} {q₂ : (nodeSig₂ j).InPort}
@@ -327,78 +323,71 @@ theorem reindexDest_toNode_heq {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂
     (hq : HEq q₁ q₂) :
     HEq (reindexDest e (WireDest.toNode (envSig := envSig) dst q₁ h₁))
       (WireDest.toNode (envSig := envSig) j q₂ h₂) := by
-  subst hSig; subst he; exact reindexDestAux_heq e rfl (h := (e.symm_apply_apply dst).symm) hq
+  subst hSig he
+  exact reindexDestAux_heq e rfl (h := (e.symm_apply_apply dst).symm) hq
 
 /-- Reindex the component role type of a `Wiring` along an equivalence `e : Node₁ ≃ Node₂`. -/
-@[expose] def reindexWiring {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
-    {envSig : PortSig} {nodeSig : Node₁ → PortSig}
+@[expose] def reindexWiring {nodeSig : Node₁ → PortSig}
     (W : Wiring envSig nodeSig) : Wiring envSig (fun j => nodeSig (e.symm j)) where
   fromEnv p := reindexDest e (W.fromEnv p)
   fromNode j p := reindexDest e (W.fromNode (e.symm j) p)
 
 /-- Reindex the component role type of a `TypedSystem` along `e : Node₁ ≃ Node₂`. -/
-@[expose, reducible] def reindexSystem {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
-    {envSig : PortSig} {nodeSig : Node₁ → PortSig}
+@[expose, reducible] def reindexSystem {nodeSig : Node₁ → PortSig}
     (S : TypedSystem envSig nodeSig) : TypedSystem envSig (fun j => nodeSig (e.symm j)) where
   env := S.env
   comp j := S.comp (e.symm j)
   wiring := reindexWiring e S.wiring
 
-private def reindexNodeTokAux {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
-    {envSig : PortSig} {nodeSig : Node₁ → PortSig}
-    (j : Node₂) (i : Node₁) (h : i = e.symm j) (inp : PortInput (nodeSig i)) :
-    ActiveToken envSig (fun x => nodeSig (e.symm x)) :=
+section ReindexHelpers
+
+variable {nodeSig : Node₁ → PortSig}
+
+private def reindexNodeTokAux (j : Node₂) (i : Node₁) (h : i = e.symm j)
+    (inp : PortInput (nodeSig i)) : ActiveToken envSig (fun x => nodeSig (e.symm x)) :=
   Eq.ndrec (motive := fun x => PortInput (nodeSig x) →
       ActiveToken envSig (fun y => nodeSig (e.symm y)))
     (fun inp => ActiveToken.node j inp) h.symm inp
 
-private def reindexToken {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
-    {envSig : PortSig} {nodeSig : Node₁ → PortSig} :
+private def reindexToken :
     ActiveToken envSig nodeSig → ActiveToken envSig (fun j => nodeSig (e.symm j))
   | .env d => .env d
   | .node i inp => reindexNodeTokAux e (e i) i (e.symm_apply_apply i).symm inp
 
-private theorem reindexNodeTokAux_eq {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
-    {envSig : PortSig} {nodeSig : Node₁ → PortSig}
-    (j : Node₂) (i : Node₁) (h : i = e.symm j) (inp : PortInput (nodeSig i)) :
+private theorem reindexNodeTokAux_eq (j : Node₂) (i : Node₁) (h : i = e.symm j)
+    (inp : PortInput (nodeSig i)) :
     reindexNodeTokAux (envSig := envSig) e j i h inp =
       ActiveToken.node (envSig := envSig) j
         (cast (congrArg (fun x => PortInput (nodeSig x)) h) inp) := by
-  subst h; rfl
+  subst h
+  rfl
 
-private theorem reindexToken_ofDestAux {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
-    {envSig : PortSig} {nodeSig : Node₁ → PortSig} {msg : Type}
-    (j : Node₂) (dst : Node₁) (hd : dst = e.symm j)
-    (q : (nodeSig dst).InPort) (h : (nodeSig dst).inMsg q = msg) (m : msg) :
+private theorem reindexToken_ofDestAux {msg : Type} (j : Node₂) (dst : Node₁)
+    (hd : dst = e.symm j) (q : (nodeSig dst).InPort) (h : (nodeSig dst).inMsg q = msg)
+    (m : msg) :
     reindexToken (envSig := envSig) e (ActiveToken.ofDest (.toNode dst q h) m) =
       ActiveToken.ofDest (envSig := envSig) (reindexDestAux e j dst hd q h) m := by
-  subst hd; subst h
+  subst hd h
   simp [reindexDestAux, ActiveToken.ofDest, reindexToken, reindexNodeTokAux_eq]
 
-private theorem reindexToken_ofDest {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
-    {envSig : PortSig} {nodeSig : Node₁ → PortSig} {msg : Type}
-    (d : WireDest envSig nodeSig msg) (m : msg) :
-    reindexToken e (ActiveToken.ofDest d m) =
-      ActiveToken.ofDest (reindexDest e d) m := by
+private theorem reindexToken_ofDest {msg : Type} (d : WireDest envSig nodeSig msg) (m : msg) :
+    reindexToken e (ActiveToken.ofDest d m) = ActiveToken.ofDest (reindexDest e d) m := by
   cases d with
   | toEnv _ _ => rfl
   | toNode dst q h => exact reindexToken_ofDestAux e (e dst) dst (e.symm_apply_apply dst).symm q h m
 
-private def reindexSysState {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
-    {envSig : PortSig} {nodeSig : Node₁ → PortSig} {S : TypedSystem envSig nodeSig}
-    (st : SystemState S) : SystemState (reindexSystem e S) where
+private def reindexSysState {S : TypedSystem envSig nodeSig} (st : SystemState S) :
+    SystemState (reindexSystem e S) where
   env := st.env
   node j := st.node (e.symm j)
 
-@[reducible] private def ReindexCfgRel {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
-    {envSig : PortSig} {nodeSig : Node₁ → PortSig} {S : TypedSystem envSig nodeSig}
+@[reducible] private def ReindexCfgRel {S : TypedSystem envSig nodeSig}
     (x₁ : SysCfg (reindexSystem e S)) (x₂ : SysCfg S) : Prop :=
   x₁.1.token = reindexToken e x₂.1.token ∧
     (∀ i, i ∈ x₂.1.halted ↔ e i ∈ x₁.1.halted) ∧
     x₁.1.output = x₂.1.output ∧ x₁.2 = reindexSysState e x₂.2
 
-@[reducible] private def ReindexStepMatch {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
-    [DecidableEq Node₁] [DecidableEq Node₂] {envSig : PortSig} {nodeSig : Node₁ → PortSig}
+@[reducible] private def ReindexStepMatch [DecidableEq Node₁] [DecidableEq Node₂]
     (S : TypedSystem envSig nodeSig) (ts : SchedulerState envSig nodeSig) (st : SystemState S)
     (ts' : SchedulerState envSig (fun j => nodeSig (e.symm j))) : Prop :=
   ∃ μ : PMF (SysCfg (reindexSystem e S) × SysCfg S),
@@ -406,8 +395,7 @@ private def reindexSysState {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
     μ.map Prod.fst = (step (reindexSystem e S) ts' (reindexSysState e st)).eval ∧
     μ.map Prod.snd = (step S ts st).eval
 
-private theorem reindexNode_step_aux {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
-    [DecidableEq Node₁] [DecidableEq Node₂] {envSig : PortSig} {nodeSig : Node₁ → PortSig}
+private theorem reindexNode_step_aux [DecidableEq Node₁] [DecidableEq Node₂]
     (S : TypedSystem envSig nodeSig) (ts : SchedulerState envSig nodeSig) (st : SystemState S)
     (ts' : SchedulerState envSig (fun j => nodeSig (e.symm j)))
     (hh : ∀ x, x ∈ ts.halted ↔ e x ∈ ts'.halted)
@@ -417,7 +405,7 @@ private theorem reindexNode_step_aux {Node₁ Node₂ : Type} (e : Node₁ ≃ N
     (hOut : ts.output = none) (ho' : ts'.output = none)
     (hTok : ts.token = .node i inp) (ht'' : ts'.token = .node j inp') (hi : i ∉ ts.halted) :
     ReindexStepMatch e S ts st ts' := by
-  subst hj; subst hinp
+  subst hj hinp
   have hjnot : j ∉ ts'.halted := fun h =>
     hi ((hh (e.symm j)).mpr (by rwa [e.apply_symm_apply]))
   let f : PushOutcome (nodeSig (e.symm j)) × (S.comp (e.symm j)).State →
@@ -430,45 +418,36 @@ private theorem reindexNode_step_aux {Node₁ Node₂ : Type} (e : Node₁ ≃ N
   · supp_cases hy with ⟨⟨out, s'⟩, -, rfl⟩
     dsimp only [f]
     refine ⟨?_, fun k => by
-        cases out with
-        | yield => simp only [SchedulerState.stepNode_yield, hh k]
-        | halt => simp only [SchedulerState.stepNode_halt, Finset.mem_insert, hh k,
-            Equiv.eq_symm_apply]
-        | emit _ _ => simp only [SchedulerState.stepNode_emit, hh k],
-      by cases out <;> simp only [SchedulerState.stepNode_emit, SchedulerState.stepNode_yield,
-          SchedulerState.stepNode_halt, ho', hOut], ?_⟩
+        cases out <;> simp only [typed_push_simps, Finset.mem_insert, hh k, Equiv.eq_symm_apply],
+      by cases out <;> simp only [typed_push_simps, ho', hOut], ?_⟩
     · cases out with
-      | yield => rfl
-      | halt => rfl
+      | yield | halt => rfl
       | emit q msg =>
-        simpa only [SchedulerState.stepNode_emit, reindexWiring] using
+        simpa only [typed_push_simps, reindexWiring] using
           (reindexToken_ofDest e (S.wiring.fromNode (e.symm j) q) msg).symm
-    · simp only [SystemState.updateNode, reindexSysState]
-      refine congrArg (SystemState.mk (S := reindexSystem e S) st.env) (funext fun r => ?_)
+    · refine congrArg (SystemState.mk (S := reindexSystem e S) st.env) (funext fun r => ?_)
       by_cases hr : r = j
-      · subst hr; simp only [Function.update_self]
-      · have hne : e.symm r ≠ e.symm j := fun h => hr (e.symm.injective h)
-        simp only [Function.update_of_ne hr, Function.update_of_ne hne]
+      · subst hr
+        simp only [reindexSysState, Function.update_self, typed_push_simps]
+      · simp only [reindexSysState, Function.update_of_ne hr,
+          SystemState.updateNode_node_ne _ (e.symm.injective.ne hr)]
   · uc_norm [step_node_of_not_mem_halted _ ho' ht'' hjnot, reindexSystem, reindexSysState]
   · uc_norm [step_node_of_not_mem_halted S hOut hTok hi]
 
-private theorem reindexNode_step_eq {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
-    [DecidableEq Node₁] [DecidableEq Node₂] {envSig : PortSig} {nodeSig : Node₁ → PortSig}
+private theorem reindexNode_step_eq [DecidableEq Node₁] [DecidableEq Node₂]
     (S : TypedSystem envSig nodeSig) (ts : SchedulerState envSig nodeSig) (st : SystemState S)
     (ts' : SchedulerState envSig (fun j => nodeSig (e.symm j)))
     (hh : ∀ i, i ∈ ts.halted ↔ e i ∈ ts'.halted)
     (i : Node₁) (inp : PortInput (nodeSig i))
     (hOut : ts.output = none) (ho' : ts'.output = none)
-    (hTok : ts.token = .node i inp)
-    (ht' : ts'.token = reindexToken e (.node i inp))
+    (hTok : ts.token = .node i inp) (ht' : ts'.token = reindexToken e (.node i inp))
     (hi : i ∉ ts.halted) :
     ReindexStepMatch e S ts st ts' :=
   reindexNode_step_aux e S ts st ts' hh (e i) i (e.symm_apply_apply i) inp
     (cast (congrArg (fun x => PortInput (nodeSig x)) (e.symm_apply_apply i).symm) inp) rfl hOut
     ho' hTok (ht'.trans (reindexNodeTokAux_eq e (e i) i (e.symm_apply_apply i).symm inp)) hi
 
-private theorem reindex_step_eq {Node₁ Node₂ : Type} (e : Node₁ ≃ Node₂)
-    [DecidableEq Node₁] [DecidableEq Node₂] {envSig : PortSig} {nodeSig : Node₁ → PortSig}
+private theorem reindex_step_eq [DecidableEq Node₁] [DecidableEq Node₂]
     (S : TypedSystem envSig nodeSig) (ts : SchedulerState envSig nodeSig) (st : SystemState S)
     (ts' : SchedulerState envSig (fun j => nodeSig (e.symm j)))
     (hts : ts'.token = reindexToken e ts.token) (hh : ∀ i, i ∈ ts.halted ↔ e i ∈ ts'.halted)
@@ -476,7 +455,7 @@ private theorem reindex_step_eq {Node₁ Node₂ : Type} (e : Node₁ ≃ Node�
     ReindexStepMatch e S ts st ts' := by
   cases hTok : ts.token with
   | env d =>
-    have ht' : ts'.token = .env d := hts.trans (by rw [hTok]; rfl)
+    have ht' : ts'.token = .env d := hts.trans (hTok ▸ rfl)
     let f : EnvOutcome envSig × S.env.State → SysCfg (reindexSystem e S) × SysCfg S :=
       fun ⟨out, e'⟩ => ((ts'.stepEnv (reindexWiring e S.wiring) out,
         { reindexSysState e st with env := e' }),
@@ -484,19 +463,19 @@ private theorem reindex_step_eq {Node₁ Node₂ : Type} (e : Node₁ ≃ Node�
     refine ⟨(S.env.handle d st.env).eval.map f, fun y hy => ?_, ?_, ?_⟩
     · supp_cases hy with ⟨⟨out, e'⟩, -, rfl⟩
       dsimp only [f]
-      refine ⟨?_, fun k => by cases out <;> simp only [SchedulerState.stepEnv_emit,
-          SchedulerState.stepEnv_decide, hh k],
-        by cases out <;> simp only [SchedulerState.stepEnv_emit, SchedulerState.stepEnv_decide,
-          ho', hOut], rfl⟩
+      refine ⟨?_, fun k => by cases out <;> simp only [typed_push_simps, hh k],
+        by cases out <;> simp only [typed_push_simps, ho', hOut], rfl⟩
       cases out with
-      | decide _ => simp only [SchedulerState.stepEnv_decide, ht', hTok]; rfl
+      | decide _ =>
+        simp only [typed_push_simps, ht', hTok]
+        rfl
       | emit p msg =>
-        simpa only [SchedulerState.stepEnv_emit, reindexWiring] using
+        simpa only [typed_push_simps, reindexWiring] using
           (reindexToken_ofDest e (S.wiring.fromEnv p) msg).symm
     · uc_norm [step_env _ ho' ht', reindexSystem, reindexSysState]
     · uc_norm [step_env S hOut hTok]
   | node i inp =>
-    have ht' : ts'.token = reindexToken e (.node i inp) := hts.trans (by rw [hTok])
+    have ht' : ts'.token = reindexToken e (.node i inp) := hts.trans (hTok ▸ rfl)
     by_cases hi : i ∈ ts.halted
     · have ht'' : ts'.token = .node (e i) (cast (congrArg (fun x => PortInput (nodeSig x))
           (e.symm_apply_apply i).symm) inp) :=
@@ -505,9 +484,13 @@ private theorem reindex_step_eq {Node₁ Node₂ : Type} (e : Node₁ ≃ Node�
           ({ ts with token := .env .resume }, st)), fun y hy => ?_, ?_, ?_⟩
       · supp_cases hy
         exact ⟨rfl, hh, ho'.trans hOut.symm, rfl⟩
-      · rw [PMF.pure_map, step_node_of_mem_halted _ ho' ht'' ((hh i).mp hi), ProbComp.eval_pure]
-      · rw [PMF.pure_map, step_node_of_mem_halted S hOut hTok hi, ProbComp.eval_pure]
+      · uc_norm [step_node_of_mem_halted _ ho' ht'' ((hh i).mp hi)]
+      · uc_norm [step_node_of_mem_halted S hOut hTok hi]
     · exact reindexNode_step_eq e S ts st ts' hh i inp hOut ho' hTok ht' hi
+
+end ReindexHelpers
+
+end Reindexing
 
 /-- Reindexing nodes along `e : Node₁ ≃ Node₂` preserves the exact output distribution of `run`. -/
 theorem eval_run_reindexSystem {Node₁ Node₂ : Type} [DecidableEq Node₁] [FinEnum Node₁]
@@ -519,8 +502,9 @@ theorem eval_run_reindexSystem {Node₁ Node₂ : Type} [DecidableEq Node₁] [F
     { Rel := ReindexCfgRel e
       output_eq := fun h => h.2.2.1
       step_match := fun {x₁ x₂} h hOut' => by
-        rcases x₁ with ⟨ts', st'⟩; rcases x₂ with ⟨ts, st⟩
-        rcases h with ⟨ht, hh, ho', hst⟩; subst hst
+        rcases x₁ with ⟨ts', st'⟩
+        rcases x₂ with ⟨ts, st⟩
+        rcases h with ⟨ht, hh, ho', rfl⟩
         obtain ⟨μ, hRel, hFst, hSnd⟩ :=
           reindex_step_eq e S ts st ts' ht hh (ho'.symm.trans hOut') hOut'
         exact BurstSim.step_of_eq (le_refl 1) (ReindexCfgRel e)
@@ -569,13 +553,13 @@ theorem run_congr_sig {Node : Type} [DecidableEq Node] [FinEnum Node]
     (aux : List Bool) (fuel : ℕ) :
     run S₁ aux fuel = run S₂ aux fuel := by
   subst hSig
-  rcases S₁ with ⟨e₁, c₁, ⟨fe₁, fn₁⟩⟩; rcases S₂ with ⟨e₂, c₂, ⟨fe₂, fn₂⟩⟩
+  rcases S₁ with ⟨e₁, c₁, ⟨fe₁, fn₁⟩⟩
+  rcases S₂ with ⟨e₂, c₂, ⟨fe₂, fn₂⟩⟩
   dsimp only at hEnv hComp hFromEnv hFromNode
-  have hc : c₁ = c₂ := funext fun i => eq_of_heq (hComp i)
-  have hfe : fe₁ = fe₂ := funext fun q => eq_of_heq (hFromEnv q)
-  have hfn : fn₁ = fn₂ := funext fun i => funext fun p => eq_of_heq (hFromNode i p p HEq.rfl)
-  subst hEnv hc hfe hfn; rfl
-
-end Reindexing
+  have : c₁ = c₂ := funext fun i => eq_of_heq (hComp i)
+  have : fe₁ = fe₂ := funext fun q => eq_of_heq (hFromEnv q)
+  have : fn₁ = fn₂ := funext fun i => funext fun p => eq_of_heq (hFromNode i p p HEq.rfl)
+  subst_vars
+  rfl
 
 end Cslib.Crypto.Protocols.UC.TypedPush

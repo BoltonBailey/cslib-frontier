@@ -68,8 +68,8 @@ inductive PushRole : Type where
   invFun
     | ⟨0, _⟩ => .adv
     | ⟨1, _⟩ => .proto
-  left_inv := by rintro (_ | _) <;> rfl
-  right_inv := by intro i; fin_cases i <;> rfl
+  left_inv := fun r => by cases r <;> rfl
+  right_inv := fun i => by fin_cases i <;> rfl
 
 instance : FinEnum PushRole where
   card := 2
@@ -197,19 +197,13 @@ theorem support_pushWiring_proto_netQuery_from_adv {PIn POut AIn AOut NIn NOut :
     {st : SystemState S} (hmem : (ts, st) ∈ (runFull S aux fuel).eval.support)
     (htok : ts.token = .node .proto ⟨.netQuery, nq⟩) :
     ts.wireLog.getLast? = some (.fromNode .adv .netQuery nq) := by
-  rcases support_runFull_tokenWired S aux fuel hmem with h | h | ⟨e, hlast, hetok⟩
-  · rw [htok] at h; cases h
-  · rw [htok] at h; cases h
-  · rw [hw, htok] at hetok
-    cases e with
-    | fromEnv p msg => cases p <;> cases hetok
-    | fromNode src p msg =>
-      cases src with
-      | adv =>
-        cases p with
-        | advReply => cases hetok
-        | netQuery => cases hetok; exact hlast
-      | proto => cases p <;> cases hetok
+  obtain ⟨e, hlast, hetok, _⟩ :=
+    support_runFull_wiredTo_of_token S aux fuel hmem (by simp [htok]) (by simp [htok])
+  rw [hw, htok] at hetok
+  rcases e with ⟨p, msg⟩ | ⟨src, p, msg⟩
+  · cases p <;> cases hetok
+  · cases src <;> cases p <;> cases hetok
+    exact hlast
 
 /-- **Multi-step party-port isolation**: for *any* environment and component implementations wired
 by `pushWiring`, whenever `.proto` receives a `.partyQuery` token during `runFull`, the most
@@ -223,15 +217,12 @@ theorem support_pushWiring_proto_partyQuery_from_env {PIn POut AIn AOut NIn NOut
     {st : SystemState S} (hmem : (ts, st) ∈ (runFull S aux fuel).eval.support)
     (htok : ts.token = .node .proto ⟨.partyQuery, pIn⟩) :
     ts.wireLog.getLast? = some (.fromEnv .partyQuery pIn) := by
-  rcases support_runFull_tokenWired S aux fuel hmem with h | h | ⟨e, hlast, hetok⟩
-  · rw [htok] at h; cases h
-  · rw [htok] at h; cases h
-  · rw [hw, htok] at hetok
-    cases e with
-    | fromEnv p msg =>
-      cases p with
-      | partyQuery => cases hetok; exact hlast
-      | advQuery => cases hetok
-    | fromNode src p msg => cases src <;> cases p <;> cases hetok
+  obtain ⟨e, hlast, hetok, _⟩ :=
+    support_runFull_wiredTo_of_token S aux fuel hmem (by simp [htok]) (by simp [htok])
+  rw [hw, htok] at hetok
+  rcases e with ⟨p, msg⟩ | ⟨src, p, msg⟩
+  · cases p <;> cases hetok
+    exact hlast
+  · cases src <;> cases p <;> cases hetok
 
 end Cslib.Crypto.Protocols.UC.TypedPush

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.BurstExit
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Link
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.ThreeRole
+import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -134,7 +135,8 @@ section SubsystemBridge
 
 /-- For the identity embedding `Function.Embedding.refl Node`, being outside the full node set is
 equivalent to holding an environment token. -/
-@[simp] theorem ActiveToken.isOutside_refl_iff {Node : Type} {envSig : PortSig}
+@[simp, scoped grind =, typed_push_simps]
+theorem ActiveToken.isOutside_refl_iff {Node : Type} {envSig : PortSig}
     {nodeSig : Node → PortSig} (tok : ActiveToken envSig nodeSig) :
     tok.IsOutside (Function.Embedding.refl Node) ↔ ∃ d, tok = .env d := by
   cases tok with
@@ -188,19 +190,25 @@ scheduler and system state. -/
   node i := st.node (embed i)
   halted := Finset.univ.filter fun i => embed i ∈ ts.halted
 
-@[simp] theorem projectSubState_node {Node Sub : Type} [DecidableEq Node] [Fintype Sub]
+@[simp, scoped grind =, typed_push_simps]
+theorem projectSubState_node {Node Sub : Type} [DecidableEq Node] [Fintype Sub]
     {envSig : PortSig} {nodeSig : Node → PortSig} {S : TypedSystem envSig nodeSig}
     (embed : Sub ↪ Node) (ts : SchedulerState envSig nodeSig) (st : SystemState S) (i : Sub) :
     (projectSubState embed ts st).node i = st.node (embed i) := rfl
 
-@[simp] theorem mem_projectSubState_halted {Node Sub : Type} [DecidableEq Node] [Fintype Sub]
+@[simp, scoped grind =, typed_push_simps]
+theorem mem_projectSubState_halted {Node Sub : Type} [DecidableEq Node] [Fintype Sub]
     {envSig : PortSig} {nodeSig : Node → PortSig} {S : TypedSystem envSig nodeSig}
     (embed : Sub ↪ Node) (ts : SchedulerState envSig nodeSig) (st : SystemState S) (i : Sub) :
     i ∈ (projectSubState embed ts st).halted ↔ embed i ∈ ts.halted := by
   simp only [projectSubState, Finset.mem_filter, Finset.mem_univ, true_and]
 
-private theorem projectSubState_eq_iff {Node Sub : Type} [DecidableEq Node] [Fintype Sub]
-    {envSig : PortSig} {nodeSig : Node → PortSig} {S : TypedSystem envSig nodeSig}
+section SubStateHelpers
+
+variable {Node Sub : Type} {envSig : PortSig} {nodeSig : Node → PortSig}
+  {S : TypedSystem envSig nodeSig}
+
+private theorem projectSubState_eq_iff [DecidableEq Node] [Fintype Sub]
     {embed : Sub ↪ Node} {ts₁ ts₂ : SchedulerState envSig nodeSig} {st₁ st₂ : SystemState S} :
     projectSubState embed ts₁ st₁ = projectSubState embed ts₂ st₂ ↔
       (∀ i, st₁.node (embed i) = st₂.node (embed i)) ∧
@@ -208,54 +216,43 @@ private theorem projectSubState_eq_iff {Node Sub : Type} [DecidableEq Node] [Fin
   constructor
   · intro h
     refine ⟨fun i => congrFun (congrArg SubCompState.node h) i, fun i => ?_⟩
-    simpa only [mem_projectSubState_halted] using
+    simpa only [typed_push_simps] using
       (congrArg (fun cs : SubCompState (fun j => S.comp (embed j)) => i ∈ cs.halted) h).to_iff
   · rintro ⟨hn, hh⟩
-    cases h₁ : projectSubState embed ts₁ st₁
-    cases h₂ : projectSubState embed ts₂ st₂
-    have hNode : ∀ i, (projectSubState embed ts₁ st₁).node i =
-        (projectSubState embed ts₂ st₂).node i := hn
-    have hHalt : (projectSubState embed ts₁ st₁).halted =
-        (projectSubState embed ts₂ st₂).halted := Finset.ext fun i => by
-      simp only [mem_projectSubState_halted, hh i]
-    rw [h₁, h₂] at hNode hHalt
-    exact congrArg₂ SubCompState.mk (funext hNode) hHalt
+    exact congrArg₂ SubCompState.mk (funext hn)
+      (Finset.ext fun i => by simp only [Finset.mem_filter, Finset.mem_univ, true_and, hh i])
 
-private theorem projectSubState_updateNode {Node Sub : Type} [DecidableEq Node] [DecidableEq Sub]
-    [Fintype Sub] {envSig : PortSig} {nodeSig : Node → PortSig} {S : TypedSystem envSig nodeSig}
+private theorem projectSubState_updateNode [DecidableEq Node] [DecidableEq Sub] [Fintype Sub]
     (embed : Sub ↪ Node) (ts : SchedulerState envSig nodeSig) (st : SystemState S)
     (i : Sub) (s' : (S.comp (embed i)).State) :
     projectSubState embed ts (st.updateNode (embed i) s') =
       { projectSubState embed ts st with
         node := Function.update (projectSubState embed ts st).node i s' } := by
-  refine congrArg (fun n => SubCompState.mk n (projectSubState embed ts st).halted)
-    (funext fun j => ?_)
+  refine congrArg (SubCompState.mk · _) (funext fun j => ?_)
   by_cases hji : j = i
   · subst hji
-    simp only [SystemState.updateNode, Function.update_self]
-  · have hne : embed j ≠ embed i := fun h => hji (embed.injective h)
-    simp only [projectSubState_node, SystemState.updateNode, Function.update_of_ne hji,
-      Function.update_of_ne hne]
+    simp only [typed_push_simps, Function.update_self]
+  · simp only [typed_push_simps, Function.update_of_ne hji,
+      SystemState.updateNode_node_ne _ (embed.injective.ne hji)]
 
-private theorem projectSubState_insert_halted {Node Sub : Type} [DecidableEq Node]
-    [DecidableEq Sub] [Fintype Sub] {envSig : PortSig} {nodeSig : Node → PortSig}
-    {S : TypedSystem envSig nodeSig} (embed : Sub ↪ Node)
-    (ts : SchedulerState envSig nodeSig) (st : SystemState S) (i : Sub) :
+private theorem projectSubState_insert_halted [DecidableEq Node] [DecidableEq Sub] [Fintype Sub]
+    (embed : Sub ↪ Node) (ts : SchedulerState envSig nodeSig) (st : SystemState S) (i : Sub) :
     projectSubState embed { ts with halted := insert (embed i) ts.halted } st =
       { projectSubState embed ts st with
         halted := insert i (projectSubState embed ts st).halted } := by
-  refine congrArg (SubCompState.mk (projectSubState embed ts st).node) (Finset.ext fun j => ?_)
+  refine congrArg (SubCompState.mk _) (Finset.ext fun j => ?_)
   simp only [projectSubState, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
     embed.injective.eq_iff]
 
-private theorem projectSubState_initial {Node Sub : Type} [DecidableEq Node] [Fintype Sub]
-    {envSig : PortSig} {nodeSig : Node → PortSig} {S : TypedSystem envSig nodeSig}
+private theorem projectSubState_initial [DecidableEq Node] [Fintype Sub]
     (embed : Sub ↪ Node) (aux : List Bool) (st : SystemState S) :
     projectSubState embed (SchedulerState.initial aux) st =
       ⟨fun i => st.node (embed i), ∅⟩ := by
-  refine congrArg (SubCompState.mk (fun i => st.node (embed i))) (Finset.ext fun i => ?_)
+  refine congrArg (SubCompState.mk _) (Finset.ext fun i => ?_)
   simp only [Finset.mem_filter, Finset.mem_univ, true_and,
     SchedulerState.initial, Finset.notMem_empty]
+
+end SubStateHelpers
 
 /-- Subsystem encapsulation frame: `ts'` and `st'` preserve the decision bit, environment state,
 and every external component's private state and halted status, while every activation appended to
@@ -269,39 +266,40 @@ and every external component's private state and halted status, while every acti
       st'.node u = st.node u ∧ (u ∈ ts'.halted ↔ u ∈ ts.halted)) ∧
     ∃ tr, ts'.trace = ts.trace ++ tr ∧ ∀ a ∈ tr, ∃ i : Sub, a = some (embed i)
 
-private theorem externalUnchanged_trans {Node Sub : Type} {envSig : PortSig}
-    {nodeSig : Node → PortSig} {S : TypedSystem envSig nodeSig} {embed : Sub ↪ Node}
+section ExternalHelpers
+
+variable {Node Sub : Type} {envSig : PortSig} {nodeSig : Node → PortSig}
+  {S : TypedSystem envSig nodeSig}
+
+private theorem externalUnchanged_trans {embed : Sub ↪ Node}
     {ts₁ ts₂ ts₃ : SchedulerState envSig nodeSig} {st₁ st₂ st₃ : SystemState S}
     (h₁ : ExternalUnchanged embed ts₁ ts₂ st₁ st₂)
     (h₂ : ExternalUnchanged embed ts₂ ts₃ st₂ st₃) :
     ExternalUnchanged embed ts₁ ts₃ st₁ st₃ := by
   rcases h₁ with ⟨ho₁, he₁, hnode₁, tr₁, htr₁, hmem₁⟩
   rcases h₂ with ⟨ho₂, he₂, hnode₂, tr₂, htr₂, hmem₂⟩
-  refine ⟨ho₂.trans ho₁, he₂.trans he₁, fun u hu =>
+  exact ⟨ho₂.trans ho₁, he₂.trans he₁, fun u hu =>
     ⟨(hnode₂ u hu).1.trans (hnode₁ u hu).1, (hnode₂ u hu).2.trans (hnode₁ u hu).2⟩,
-    tr₁ ++ tr₂, by rw [htr₂, htr₁, List.append_assoc], fun a ha => ?_⟩
-  rcases List.mem_append.mp ha with h | h
-  · exact hmem₁ a h
-  · exact hmem₂ a h
+    tr₁ ++ tr₂, by rw [htr₂, htr₁, List.append_assoc],
+    fun a ha => (List.mem_append.mp ha).elim (hmem₁ a) (hmem₂ a)⟩
 
-private theorem externalUnchanged_halted_skip {Node Sub : Type} {envSig : PortSig}
-    {nodeSig : Node → PortSig} {S : TypedSystem envSig nodeSig} (embed : Sub ↪ Node)
+private theorem externalUnchanged_halted_skip (embed : Sub ↪ Node)
     (ts : SchedulerState envSig nodeSig) (st : SystemState S) :
     ExternalUnchanged embed ts { ts with token := .env .resume } st st :=
   ⟨rfl, rfl, fun _ _ => ⟨rfl, Iff.rfl⟩, [], (List.append_nil _).symm, fun _ h => nomatch h⟩
 
-private theorem externalUnchanged_stepNode {Node Sub : Type} [DecidableEq Node]
-    {envSig : PortSig} {nodeSig : Node → PortSig} {S : TypedSystem envSig nodeSig}
-    (embed : Sub ↪ Node) (ts : SchedulerState envSig nodeSig) (st : SystemState S)
-    (i : Sub) (out : PushOutcome (nodeSig (embed i))) (s' : (S.comp (embed i)).State) :
+private theorem externalUnchanged_stepNode [DecidableEq Node] (embed : Sub ↪ Node)
+    (ts : SchedulerState envSig nodeSig) (st : SystemState S) (i : Sub)
+    (out : PushOutcome (nodeSig (embed i))) (s' : (S.comp (embed i)).State) :
     ExternalUnchanged embed ts (ts.stepNode S.wiring (embed i) out) st
       (st.updateNode (embed i) s') := by
   cases out <;>
     refine ⟨rfl, rfl, fun u hu => ?_, [some (embed i)], rfl,
       fun a ha => ⟨i, List.mem_singleton.mp ha⟩⟩ <;>
-    simp only [SystemState.updateNode, Function.update_of_ne (hu i).symm,
-      SchedulerState.stepNode_emit, SchedulerState.stepNode_yield, SchedulerState.stepNode_halt,
-      Finset.mem_insert, (hu i).symm, false_or, and_self]
+    simp only [typed_push_simps, SystemState.updateNode_node_ne _ (hu i).symm, Finset.mem_insert,
+      (hu i).symm, false_or, and_self]
+
+end ExternalHelpers
 
 /-- Outcome of running an embedded subsystem burst until exit or step budget exhaustion. -/
 structure SubBurstResult {Node : Type} {envSig : PortSig} {nodeSig : Node → PortSig}
@@ -333,13 +331,15 @@ decided or `ts.token` leaves the embedded subsystem `embed`. -/
           return ⟨res.steps + 1, res.sched, res.state⟩
         else pure ⟨0, ts, st⟩
 
-@[simp] theorem runSubBurst_zero {Node Sub : Type} [DecidableEq Node] [Fintype Sub]
+@[simp, scoped grind =, typed_push_simps]
+theorem runSubBurst_zero {Node Sub : Type} [DecidableEq Node] [Fintype Sub]
     {envSig : PortSig} {nodeSig : Node → PortSig}
     (S : TypedSystem envSig nodeSig) (embed : Sub ↪ Node)
     (ts : SchedulerState envSig nodeSig) (st : SystemState S) :
     runSubBurst S embed 0 ts st = pure ⟨0, ts, st⟩ := rfl
 
 /-- When `ts.token` is already outside `embed`, `runSubBurst` takes `0` steps at every budget. -/
+@[scoped grind =, typed_push_simps]
 theorem runSubBurst_of_isOutside {Node Sub : Type} [DecidableEq Node] [Fintype Sub]
     {envSig : PortSig} {nodeSig : Node → PortSig}
     (S : TypedSystem envSig nodeSig) (embed : Sub ↪ Node) (k : ℕ)
@@ -357,9 +357,8 @@ theorem runSubBurst_of_isOutside {Node Sub : Type} [DecidableEq Node] [Fintype S
       | node u _ =>
         rw [ht] at h
         have hnot : u ∉ Finset.univ.image embed := by
-          intro hmem
-          obtain ⟨i, _, hi⟩ := Finset.mem_image.mp hmem
-          exact h i hi
+          simp only [Finset.mem_image, Finset.mem_univ, true_and, not_exists]
+          exact h
         simp only [hnot, ↓reduceIte]
 
 /-- **Exact `ProbComp` factorization of `runFrom` through `runSubBurst`**: for any budget
@@ -413,10 +412,8 @@ theorem eval_runSubBurst_congr_sub {Node Sub : Type} [DecidableEq Node] [Fintype
       obtain ⟨b₂, hb₂⟩ := Option.isSome_iff_exists.mp (ho.symm.trans (ho₁ ▸ Option.isSome_some))
       simp only [hb₂, ProbComp.eval_pure, PMF.pure_map, htok, hsub]
     | none =>
-      have ho₂ : ts₂.output = none := by
-        cases h : ts₂.output
-        · rfl
-        · simp only [ho₁, h, Option.isSome_none, Option.isSome_some, Bool.false_eq_true] at ho
+      have ho₂ : ts₂.output = none :=
+        Option.not_isSome_iff_eq_none.mp (by simp [← ho, ho₁])
       simp only [ho₂]
       cases ht₁ : ts₁.token with
       | env d => simp only [← htok, ht₁, ProbComp.eval_pure, PMF.pure_map, hsub]
@@ -429,16 +426,15 @@ theorem eval_runSubBurst_congr_sub {Node Sub : Type} [DecidableEq Node] [Fintype
           obtain ⟨hnode, hhalt⟩ := projectSubState_eq_iff.mp hsub
           by_cases hh₁ : embed i ∈ ts₁.halted
           · have hh₂ : embed i ∈ ts₂.halted := (hhalt i).mp hh₁
-            rw [step_node_of_mem_halted S ho₁ ht₁ hh₁ st₁,
-              step_node_of_mem_halted S ho₂ ht₂ hh₂ st₂, pure_bind, pure_bind,
+            rw [step_node_of_mem_halted S ho₁ ht₁ hh₁, step_node_of_mem_halted S ho₂ ht₂ hh₂,
+              pure_bind, pure_bind,
               runSubBurst_of_isOutside S embed k (by trivial) st₁,
               runSubBurst_of_isOutside S embed k (by trivial) st₂]
-            simp only [pure_bind, ProbComp.eval_pure, PMF.pure_map]
+            uc_norm
             exact congrArg (fun cs => PMF.pure (1, ActiveToken.env .resume, cs)) hsub
           · have hh₂ : embed i ∉ ts₂.halted := fun h => hh₁ ((hhalt i).mpr h)
-            rw [step_node_of_not_mem_halted S ho₁ ht₁ hh₁ st₁,
-              step_node_of_not_mem_halted S ho₂ ht₂ hh₂ st₂, hnode i]
-            simp only [bind_assoc, pure_bind, ProbComp.eval_bind, PMF.map_bind]
+            uc_norm [step_node_of_not_mem_halted S ho₁ ht₁ hh₁,
+              step_node_of_not_mem_halted S ho₂ ht₂ hh₂, hnode i]
             refine congrArg (((S.comp (embed i)).handle inp (st₂.node (embed i))).eval.bind)
               (funext fun ⟨out, s'⟩ => ?_)
             have hSub' : projectSubState embed (ts₁.stepNode S.wiring (embed i) out)
@@ -447,16 +443,13 @@ theorem eval_runSubBurst_congr_sub {Node Sub : Type} [DecidableEq Node] [Fintype
                   (st₂.updateNode (embed i) s') := projectSubState_eq_iff.mpr ⟨fun j => by
                 by_cases hji : embed j = embed i
                 · rw [hji]
-                  simp only [SystemState.updateNode, Function.update_self]
-                · simp only [SystemState.updateNode, Function.update_of_ne hji, hnode j],
-              fun j => by cases out <;> simp only [SchedulerState.stepNode_emit,
-                SchedulerState.stepNode_yield, SchedulerState.stepNode_halt, Finset.mem_insert,
-                hhalt j]⟩
+                  simp only [typed_push_simps]
+                · simp only [SystemState.updateNode_node_ne _ hji, hnode j],
+              fun j => by cases out <;> simp only [typed_push_simps, Finset.mem_insert, hhalt j]⟩
             have hstep := congrArg
               (PMF.map fun t : ℕ × ActiveToken envSig nodeSig ×
                   SubCompState (fun j => S.comp (embed j)) => (t.1 + 1, t.2))
               (ih (by cases out <;> exact ho) (by cases out <;> rfl) hSub')
-            simp only [ProbComp.eval_pure, PMF.pure_map]
             change PMF.map _ _ = PMF.map _ _
             simpa only [PMF.map_comp, Function.comp_def] using hstep
         · simp only [hu, ↓reduceIte, ProbComp.eval_pure, PMF.pure_map, ht₁, ht₂, hsub]
@@ -504,15 +497,20 @@ theorem support_runSubBurst_of_subExitsWithin
       obtain ⟨res', hres', rfl⟩ := hcont
       have hStep := hAll out s' hhand
       have hExt1 := externalUnchanged_stepNode embed ts st tok.node out s'
+      have hExit : ∀ {ts₁ st₁}, res' ∈ (runSubBurst S embed k ts₁ st₁).eval.support →
+          ts₁.token.IsOutside embed →
+          ExternalUnchanged embed ts ts₁ st st₁ → Inv (projectSubState embed ts₁ st₁) →
+          1 ≤ res'.steps + 1 ∧ res'.steps + 1 ≤ k + 1 ∧ res'.sched.token.IsOutside embed ∧
+            ExternalUnchanged embed ts res'.sched st res'.state ∧
+            Inv (projectSubState embed res'.sched res'.state) := fun hrm hout hE hI => by
+        rw [runSubBurst_of_isOutside S embed k hout] at hrm
+        supp_cases hrm
+        exact ⟨le_rfl, Nat.succ_pos k, hout, hE, hI⟩
       cases out with
       | yield =>
-        rw [runSubBurst_of_isOutside S embed k (by trivial)] at hres'
-        supp_cases hres'
-        exact ⟨le_rfl, Nat.succ_pos k, trivial, hExt1,
-          (projectSubState_updateNode embed ts st tok.node s').symm ▸ hStep⟩
+        exact hExit hres' trivial hExt1
+          ((projectSubState_updateNode embed ts st tok.node s').symm ▸ hStep)
       | halt =>
-        rw [runSubBurst_of_isOutside S embed k (by trivial)] at hres'
-        supp_cases hres'
         have hSub : projectSubState embed (ts.stepNode S.wiring (embed tok.node) .halt)
               (st.updateNode (embed tok.node) s') =
             { projectSubState embed ts st with
@@ -521,17 +519,14 @@ theorem support_runSubBurst_of_subExitsWithin
           (projectSubState_insert_halted embed ts
             (st.updateNode (embed tok.node) s') tok.node).trans
             (by rw [projectSubState_updateNode])
-        exact ⟨le_rfl, Nat.succ_pos k, trivial, hExt1, hSub.symm ▸ hStep⟩
+        exact hExit hres' trivial hExt1 (hSub.symm ▸ hStep)
       | emit p msg =>
         have hw := hMatch tok.node p
         have hSub' := projectSubState_updateNode embed ts st tok.node s'
         cases hd : Wsub.fromSub tok.node p with
         | toEnv _ _ =>
           simp only [hd] at hStep hw
-          have hout := ActiveToken.isOutside_ofDest hw msg
-          rw [runSubBurst_of_isOutside S embed k hout] at hres'
-          supp_cases hres'
-          exact ⟨le_rfl, Nat.succ_pos k, hout, hExt1, hSub'.symm ▸ hStep⟩
+          exact hExit hres' (ActiveToken.isOutside_ofDest hw msg) hExt1 (hSub'.symm ▸ hStep)
         | toNode dst q heq =>
           simp only [hd] at hStep hw
           have htok' : (ts.stepNode S.wiring (embed tok.node) (.emit p msg)).token =
@@ -762,19 +757,22 @@ theorem support_runFull_output_isSome_of_subExitsWithin {Node : Type} [Decidable
     exact hInit st₀.node hnode₀
   exact hLoop m rfl rfl (hInitE st₀.env he₀) hInvN₀ hfuel ts' st' hrun
 
+section ReactiveGlobalCorollaries
+
+variable {Node : Type} [DecidableEq Node] [Fintype Node] [FinEnum Node]
+  {envSig : PortSig} {nodeSig : Node → PortSig} (S : TypedSystem envSig nodeSig)
+  (specs : (i : Node) → CascadeSpec (nodeSig i)) (rank t : Node → ℕ) (m R fuel : ℕ)
+  (hEnv : S.env.EmitBounded m) (hRank : ∀ i, rank i ≤ R)
+  (hComp : ∀ i, (S.comp i).CascadeBounded (specs i) (t i))
+  (hW : SubReactiveWiring S.wiring.toSubWiring specs rank)
+  (hfuel : reactiveGlobalFuel m (reactiveBurstFuel rank t R) ≤ fuel) (aux : List Bool)
+
+include specs rank t m R hEnv hRank hComp hW hfuel in
 /-- **Global finite-fuel reactive termination**: if `S.env` is `m`-emission-bounded, every
 component satisfies `CascadeBounded`, and `S.wiring.toSubWiring` satisfies `SubReactiveWiring`
 for ranks `≤ R`, then every supported run of `runFull S aux fuel` decides once
 `reactiveGlobalFuel m (reactiveBurstFuel rank t R) ≤ fuel`. -/
-theorem support_runFull_output_isSome_of_reactive {Node : Type} [DecidableEq Node] [Fintype Node]
-    [FinEnum Node] {envSig : PortSig} {nodeSig : Node → PortSig}
-    (S : TypedSystem envSig nodeSig)
-    (specs : (i : Node) → CascadeSpec (nodeSig i)) (rank t : Node → ℕ) (m R fuel : ℕ)
-    (hEnv : S.env.EmitBounded m)
-    (hRank : ∀ i, rank i ≤ R)
-    (hComp : ∀ i, (S.comp i).CascadeBounded (specs i) (t i))
-    (hW : SubReactiveWiring S.wiring.toSubWiring specs rank)
-    (hfuel : reactiveGlobalFuel m (reactiveBurstFuel rank t R) ≤ fuel) (aux : List Bool)
+theorem support_runFull_output_isSome_of_reactive
     {ts' : SchedulerState envSig nodeSig} {st' : SystemState S}
     (hmem : (ts', st') ∈ (runFull S aux fuel).eval.support) :
     ts'.output.isSome := by
@@ -782,39 +780,27 @@ theorem support_runFull_output_isSome_of_reactive {Node : Type} [DecidableEq Nod
     S.comp S.wiring.toSubWiring specs rank t R hRank hComp hW
   exact support_runFull_output_isSome_of_subExitsWithin S hEnv hInit hExit hfuel aux hmem
 
+include specs rank t m R hEnv hRank hComp hW hfuel in
 /-- **Zero timeout probability for reactive systems**: under `EmitBounded`, `CascadeBounded`, and
 `SubReactiveWiring`, `(run S aux fuel).eval none = 0` for all
 `fuel ≥ reactiveGlobalFuel m (reactiveBurstFuel rank t R)`. -/
-theorem eval_run_none_eq_zero_of_reactive {Node : Type} [DecidableEq Node] [Fintype Node]
-    [FinEnum Node] {envSig : PortSig} {nodeSig : Node → PortSig}
-    (S : TypedSystem envSig nodeSig)
-    (specs : (i : Node) → CascadeSpec (nodeSig i)) (rank t : Node → ℕ) (m R fuel : ℕ)
-    (hEnv : S.env.EmitBounded m)
-    (hRank : ∀ i, rank i ≤ R)
-    (hComp : ∀ i, (S.comp i).CascadeBounded (specs i) (t i))
-    (hW : SubReactiveWiring S.wiring.toSubWiring specs rank)
-    (hfuel : reactiveGlobalFuel m (reactiveBurstFuel rank t R) ≤ fuel) (aux : List Bool) :
+theorem eval_run_none_eq_zero_of_reactive :
     (run S aux fuel).eval none = 0 :=
   eval_run_none_eq_zero_of_support_output_isSome S aux fuel fun _ _ hmem =>
     support_runFull_output_isSome_of_reactive S specs rank t m R fuel hEnv hRank hComp hW hfuel
       aux hmem
 
+include specs hEnv hRank hComp hW hfuel in
 /-- **Exact fuel stabilization for reactive systems**: adding extra fuel above
 `reactiveGlobalFuel m (reactiveBurstFuel rank t R)` leaves `runFull` (and hence `run` and `exec`)
 identically unchanged. -/
-theorem runFull_eq_of_reactive {Node : Type} [DecidableEq Node] [Fintype Node] [FinEnum Node]
-    {envSig : PortSig} {nodeSig : Node → PortSig}
-    (S : TypedSystem envSig nodeSig)
-    (specs : (i : Node) → CascadeSpec (nodeSig i)) (rank t : Node → ℕ) (m R fuel : ℕ)
-    (hEnv : S.env.EmitBounded m)
-    (hRank : ∀ i, rank i ≤ R)
-    (hComp : ∀ i, (S.comp i).CascadeBounded (specs i) (t i))
-    (hW : SubReactiveWiring S.wiring.toSubWiring specs rank)
-    (hfuel : reactiveGlobalFuel m (reactiveBurstFuel rank t R) ≤ fuel) (aux : List Bool) :
+theorem runFull_eq_of_reactive :
     runFull S aux fuel = runFull S aux (reactiveGlobalFuel m (reactiveBurstFuel rank t R)) :=
   runFull_eq_of_support_output_isSome S aux
     (fun _ _ hmem => support_runFull_output_isSome_of_reactive S specs rank t m R _ hEnv hRank
       hComp hW le_rfl aux hmem) hfuel
+
+end ReactiveGlobalCorollaries
 
 end GlobalTermination
 
