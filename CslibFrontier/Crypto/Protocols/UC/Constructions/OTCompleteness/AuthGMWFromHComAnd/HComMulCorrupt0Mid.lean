@@ -717,10 +717,8 @@ theorem c0_step_p1_abort {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
   refine c0Step_det (s' := (sS', sF.markAbort mId 1)) (r := .inr (.inl .ack)) ?_ (fun ω => ?_)
     hInv' hbud
   · erw [hsim]
-    rw [simEval_qIdealBack_bind simOutTag,
-      stepBackdoor_abortMul_eq (by rw [show sF.cap = cap κ from hInv'.hcom.capF 0]; exact hm) hdF]
-    simp only [ProbComp.eval_pure, PMF.pure_bind, simEval_pure]
-    rfl
+    exact simEval_abortMul_markAbort (sF := sF)
+      (by rw [show sF.cap = cap κ from hInv'.hcom.capF 0]; exact hm) hdF _
   · rw [hrealMid ω, heff ω]
     have h := c0_mkReal_abort1 (c := cap κ) (κ := κ) h0 h1
       { sS with hyb := { sS.hyb with p1 := p1Mid } } sF mId (c0Eff (cap κ) κ sS sF ω)

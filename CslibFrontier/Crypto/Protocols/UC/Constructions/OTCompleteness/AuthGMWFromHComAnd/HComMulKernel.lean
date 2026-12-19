@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSplit
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimProps
+import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.UpdateSimp
 
@@ -19,8 +20,9 @@ import CslibFrontier.Tactic.UpdateSimp
 
 This module defines the corruption-set-parametric real-state reconstruction `mkRealState` (backed
 by `MulEff`, `splitHCom`, and `splitOT`) and its congruence lemma `mkRealState_congr`, concise
-`simEval` and `realOuterEval` reduction lemmas, exact kernel step drivers, and the universal
-intertwining theorems for:
+`simEval` and `realOuterEval` reduction lemmas, exact and budgeted kernel step drivers
+(`KernelStepEq`, `BudgetedKernelStep`, and `budgetedKernelStep_*`), shared budget-drop arithmetic
+helpers, and the universal intertwining theorems for:
 
 * initialization (`mkKernel_init`),
 * subroutine `0` (`fHComAnd`: `closeEval_sim_sub0`, `mkKernel_step_sub0`),
@@ -33,6 +35,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Probability
+open scoped ENNReal
 
 /-! ### Effective coin bundle and universal `mkRealState` -/
 
@@ -406,6 +409,17 @@ theorem closeEval_sim_outer (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
         (.inr (.inr (.outer q)))).run (sS, sF)) =
       simEval cap κ C simOutTag prog sF := by
   rw [closeEval_hComMulSim_inr, hq]; rfl
+
+/-- Outer network query simulation evaluation for a pure simulator branch returning `(r, sS')`. -/
+theorem closeEval_sim_outer_pure {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
+    {q : MulNetQ} {sS sS' : HComMulSimState} {sF : HComMulState} {r : MulNetR}
+    {prog : ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimState)}
+    (hq : ((hComMulSim cap κ C).handle (.inr (.outer q))).run sS = simOutTag <$> prog)
+    (hprog : prog = pure (r, sS')) :
+    Machine.closeEval (((execMachine (fHComMul cap).toProtocol (hComMulSim cap) κ C).handle
+        (.inr (.inr (.outer q)))).run (sS, sF)) =
+      PMF.pure (.inr (.inl r), (sS', sF)) := by
+  rw [closeEval_sim_outer cap κ C q sS sF hq, hprog, simEval_pure]
 
 /-! ### Exact kernel step drivers -/
 
@@ -929,6 +943,191 @@ theorem mkKernel_step_inl {Ω : Type} [Fintype Ω] [Nonempty Ω]
       fun ω => ?_
     rw [mkReal_inl_honest hInv hOut hi x (eff sS sF ω), hEff _ hfr ω]
 
+/-! ### Budgeted kernel step predicate, constructors, and budget-drop helpers -/
+
+/-- Single-step budgeted `CloseTo` intertwining obligation for a simulation kernel `μ`,
+state invariant `Inv`, and error budget `budget` at query `q` and ideal state `s`. -/
+@[expose] def BudgetedKernelStep (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (Inv : HComMulSimState × HComMulState → Prop)
+    (μ : HComMulSimState × HComMulState → PMF HComMulRealState)
+    (budget : HComMulSimState × HComMulState → ℝ≥0∞)
+    (q : HComMulExecQ) (s : HComMulSimState × HComMulState) : Prop :=
+  ∀ (k₁ : HComMulExecSpec q × HComMulRealState → PMF Bool)
+    (k₂ : HComMulExecSpec q × (HComMulSimState × HComMulState) → PMF Bool),
+    (∀ r s', Inv s' →
+      CloseTo ((μ s').bind fun t => k₁ (r, t)) (k₂ (r, s')) (budget s')) →
+    CloseTo
+      ((μ s).bind fun t =>
+        (Machine.closeEval (((hComMulRealEager cap κ C).handle q).run t)).bind k₁)
+      ((Machine.closeEval
+        (((execMachine (fHComMul cap).toProtocol (hComMulSim cap) κ C).handle q).run s)).bind k₂)
+      (budget s)
+
+section BudgetedKernelStep
+
+variable {Ω : Type} [Fintype Ω] [Nonempty Ω]
+  {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
+  {Inv : HComMulSimState × HComMulState → Prop}
+  {eff : HComMulSimState → HComMulState → Ω → MulEff}
+  {budget : HComMulSimState × HComMulState → ℝ≥0∞}
+
+/-- Exact single-step kernel intertwining plus invariant and budget preservation on the simulator's
+support implies `BudgetedKernelStep`. -/
+theorem budgetedKernelStep_of_exact
+    {μ : HComMulSimState × HComMulState → PMF HComMulRealState}
+    {q : HComMulExecQ} {s : HComMulSimState × HComMulState}
+    (hex : KernelStepEq cap κ C μ q s)
+    (hkeep : ∀ y ∈ (Machine.closeEval
+        (((execMachine (fHComMul cap).toProtocol (hComMulSim cap) κ C).handle q).run s)).support,
+      Inv y.2 ∧ budget y.2 ≤ budget s) :
+    BudgetedKernelStep cap κ C Inv μ budget q s := fun _ _ hIH =>
+  Machine.closeTo_step_of_exact
+    (M₁ := hComMulRealEager cap κ C)
+    (M₂ := execMachine (fHComMul cap).toProtocol (hComMulSim cap) κ C)
+    (Inv := Inv) (μ := μ) (budget := budget) hex hkeep hIH
+
+/-- Deterministic single-step `BudgetedKernelStep` constructor for `mkKernel`. -/
+theorem budgetedKernelStep_det
+    {q : HComMulExecQ} {sS sS' : HComMulSimState} {sF sF' : HComMulState}
+    {r : HComMulExecSpec q}
+    (hsim : Machine.closeEval
+      (((execMachine (fHComMul cap).toProtocol (hComMulSim cap) κ C).handle q).run (sS, sF)) =
+        PMF.pure (r, (sS', sF')))
+    (hreal : ∀ ω, Machine.closeEval (((hComMulRealEager cap κ C).handle q).run
+      (mkRealState (cap κ) κ C sS sF (eff sS sF ω))) =
+        PMF.pure (r, mkRealState (cap κ) κ C sS' sF' (eff sS' sF' ω)))
+    (hInv' : Inv (sS', sF')) (hbud : budget (sS', sF') ≤ budget (sS, sF)) :
+    BudgetedKernelStep cap κ C Inv (mkKernel (cap κ) κ C eff) budget q (sS, sF) :=
+  budgetedKernelStep_of_exact (mkKernel_step_det hsim hreal) fun y hy => by
+    erw [hsim, PMF.mem_support_pure_iff] at hy
+    subst hy
+    exact ⟨hInv', hbud⟩
+
+/-- Deterministic no-op `BudgetedKernelStep` constructor leaving both ideal and real states
+unchanged. -/
+theorem budgetedKernelStep_noop
+    {q : HComMulExecQ} {s : HComMulSimState × HComMulState} {r : HComMulExecSpec q}
+    (hInv : Inv s)
+    (hsim : Machine.closeEval
+      (((execMachine (fHComMul cap).toProtocol (hComMulSim cap) κ C).handle q).run s) =
+        PMF.pure (r, s))
+    (hreal : ∀ ω, Machine.closeEval (((hComMulRealEager cap κ C).handle q).run
+      (mkRealState (cap κ) κ C s.1 s.2 (eff s.1 s.2 ω))) =
+        PMF.pure (r, mkRealState (cap κ) κ C s.1 s.2 (eff s.1 s.2 ω))) :
+    BudgetedKernelStep cap κ C Inv (mkKernel (cap κ) κ C eff) budget q s :=
+  budgetedKernelStep_det hsim hreal hInv le_rfl
+
+/-- Budgeted no-op `BudgetedKernelStep` constructor for outer network queries
+`.inr (.inr (.outer q))`. -/
+theorem budgetedKernelStep_outer_noop
+    {q : MulNetQ} {sS : HComMulSimState} {sF : HComMulState}
+    (hInv : Inv (sS, sF)) (r : MulNetR)
+    {prog : ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimState)}
+    (hq : ((hComMulSim cap κ C).handle (.inr (.outer q))).run sS = simOutTag <$> prog)
+    (hsim : simEval cap κ C simOutTag prog sF = PMF.pure (.inr (.inl r), (sS, sF)))
+    (hreal : ∀ ω, let t := mkRealState (cap κ) κ C sS sF (eff sS sF ω)
+      realOuterEval cap κ C (hComMulNetHandle (cap κ) κ C q t.1) t.2 =
+        PMF.pure (.inr (.inl r), t)) :
+    BudgetedKernelStep cap κ C Inv (mkKernel (cap κ) κ C eff) budget
+      (.inr (.inr (.outer q))) (sS, sF) :=
+  budgetedKernelStep_noop (r := (.inr (.inl r) : HComMulExecSpec (.inr (.inr (.outer q))))) hInv
+    ((closeEval_sim_outer cap κ C q sS sF hq).trans hsim)
+    fun ω => (closeEval_real_outer cap κ C q _).trans (hreal ω)
+
+/-- Budgeted no-op `BudgetedKernelStep` for pure outer queries returning `(r, sS)` and
+`(r, t.1)`. -/
+theorem budgetedKernelStep_outer_noop_pure
+    {q : MulNetQ} {sS : HComMulSimState} {sF : HComMulState}
+    (hInv : Inv (sS, sF)) (r : MulNetR)
+    {prog : ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimState)}
+    (hq : ((hComMulSim cap κ C).handle (.inr (.outer q))).run sS = simOutTag <$> prog)
+    (hprog : prog = pure (r, sS))
+    (hreal : ∀ ω, let t := mkRealState (cap κ) κ C sS sF (eff sS sF ω)
+      hComMulNetHandle (cap κ) κ C q t.1 = pure (r, t.1)) :
+    BudgetedKernelStep cap κ C Inv (mkKernel (cap κ) κ C eff) budget
+      (.inr (.inr (.outer q))) (sS, sF) :=
+  budgetedKernelStep_noop (r := (.inr (.inl r) : HComMulExecSpec (.inr (.inr (.outer q))))) hInv
+    (closeEval_sim_outer_pure hq hprog)
+    fun ω => by
+      dsimp only
+      rw [closeEval_real_outer, hreal ω, realOuterEval_pure]
+
+/-- Universal `.inr (.inl (i, x))` `BudgetedKernelStep` constructor leaving the state unchanged. -/
+theorem budgetedKernelStep_step_inr_inl
+    (i : Fin 2) (x : HComMulInput) {sS : HComMulSimState} {sF : HComMulState}
+    (hInv : Inv (sS, sF)) :
+    BudgetedKernelStep cap κ C Inv (mkKernel (cap κ) κ C eff) budget
+      (.inr (.inl (i, x))) (sS, sF) := by
+  obtain ⟨hex, hsim⟩ := mkKernel_step_inr_inl cap κ C eff i x sS sF
+  exact budgetedKernelStep_of_exact hex fun y hy => by
+    erw [hsim, PMF.mem_support_pure_iff] at hy
+    subst hy
+    exact ⟨hInv, le_rfl⟩
+
+/-- Universal party-port `.inl (i, x)` `BudgetedKernelStep` constructor handling the corrupt no-op
+branch (`i ∈ C`) and exposing the `inl_step_inv` post-state and frame on the honest branch
+(`i ∉ C`). -/
+theorem budgetedKernelStep_step_inl
+    (i : Fin 2) (x : HComMulInput) {sS : HComMulSimState} {sF : HComMulState}
+    (hInv : Inv (sS, sF))
+    (hH : SplitHComInv (cap κ) (cap κ + cap κ * mulSlotStride κ) C sS.hcom sF.hcomAnd)
+    (hOut : MulOutAgree (cap κ) C sS sF)
+    (hEff : ∀ sF', InlFrame sF sF' → ∀ ω, eff sS sF' ω = eff sS sF ω)
+    (hPost : i ∉ C →
+      let sF' := (sF.stepInput i x).2
+      SplitHComInv (cap κ) (cap κ + cap κ * mulSlotStride κ) C sS.hcom sF'.hcomAnd →
+      InlFrame sF sF' →
+      (∀ m q, q ≠ i → (sF'.mulSlots m).req q = (sF.mulSlots m).req q) →
+      Inv (sS, sF') ∧ budget (sS, sF') ≤ budget (sS, sF)) :
+    BudgetedKernelStep cap κ C Inv (mkKernel (cap κ) κ C eff) budget (.inl (i, x)) (sS, sF) := by
+  refine budgetedKernelStep_of_exact (mkKernel_step_inl i x hH hOut hEff) fun y hy => ?_
+  erw [closeEval_sim_inl] at hy
+  by_cases hi : i ∈ C
+  · simp only [hi, ↓reduceIte] at hy
+    erw [PMF.mem_support_pure_iff] at hy
+    subst hy
+    exact ⟨hInv, le_rfl⟩
+  · simp only [hi, ↓reduceIte] at hy
+    erw [PMF.mem_support_pure_iff] at hy
+    subst hy
+    obtain ⟨hH', hfr, hq⟩ := inl_step_inv hH hi x
+    exact hPost hi hH' hfr hq
+
+end BudgetedKernelStep
+
+private theorem fin_sum_drop_one {c mId : ℕ} (hm : mId < c) {f' f : ℕ → ℕ}
+    (hself : f' mId + 1 = f mId) (hoth : ∀ m < c, m ≠ mId → f' m = f m) :
+    (∑ m : Fin c, f' m.val) + 1 = ∑ m : Fin c, f m.val := by
+  let mf : Fin c := ⟨mId, hm⟩
+  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ mf),
+    ← Finset.add_sum_erase (s := Finset.univ) (f := fun m : Fin c => f m.val) (Finset.mem_univ mf)]
+  have her : ∑ x ∈ Finset.univ.erase mf, f' x.val = ∑ x ∈ Finset.univ.erase mf, f x.val :=
+    Finset.sum_congr rfl fun x hx =>
+      hoth x.val x.isLt fun he => (Finset.mem_erase.mp hx).1 (Fin.ext he)
+  rw [her]
+  dsimp only [mf]
+  omega
+
+/-- Lowering one session's `HComMul` bad-event count at `mId < c` by `1` while keeping all other
+in-bounds sessions `m < c` fixed consumes one `(2 : ℝ≥0∞)⁻¹ ^ mulCheckReps κ` budget unit. -/
+theorem hComMulBudget_drop_of_sess {c κ mId : ℕ} (hm : mId < c) {f' f : ℕ → ℕ}
+    (hself : f' mId + 1 = f mId) (hoth : ∀ m < c, m ≠ mId → f' m = f m) :
+    (2 : ℝ≥0∞)⁻¹ ^ mulCheckReps κ +
+        ((∑ m : Fin c, f' m.val : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ mulCheckReps κ =
+      ((∑ m : Fin c, f m.val : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ mulCheckReps κ := by
+  rw [← fin_sum_drop_one hm hself hoth, Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]
+
+/-- Recording a fresh challenge `es` at index `j < mulCheckReps κ` lowers a session's
+remaining-challenge count by `1`. -/
+theorem hComMulChalBudget_update_some {κ j : ℕ} (hj : j < mulCheckReps κ)
+    {chal : ℕ → Option (List Bool)} (hnone : chal j = none) (es : List Bool) :
+    (∑ k : Fin (mulCheckReps κ),
+        if (Function.update chal j (some es) k.val).isNone then 1 else 0) + 1 =
+      ∑ k : Fin (mulCheckReps κ), if (chal k.val).isNone then 1 else 0 :=
+  fin_sum_drop_one (f' := fun k => if (Function.update chal j (some es) k).isNone then 1 else 0)
+    (f := fun k => if (chal k).isNone then 1 else 0) hj (by simp [hnone])
+    fun k _ hk => by simp [Function.update_of_ne hk]
+
 /-! ### Universal `splitOT` helpers -/
 
 theorem splitOT_backdoor (κ : ℕ) (C : Finset (Fin 2)) (ot : MulOTSID → FixedLenOTState)
@@ -1063,6 +1262,18 @@ Covers `markAbort`, `stepBackdoor_abortMul_eq`, `commitListPure_frame`, `commitO
 @[expose] def HComMulState.markAbort (sF : HComMulState) (mId : ℕ) (i : Fin 2) : HComMulState :=
   let slot := sF.mulSlots mId
   sF.setMul mId { slot with aborted := Function.update slot.aborted i true }
+
+/-- `HComMulState.markAbort` leaves all multiplication slot requests unchanged. -/
+@[simp, scoped grind =]
+theorem HComMulState.markAbort_req (sF : HComMulState) (mId m : ℕ) (i : Fin 2) :
+    ((sF.markAbort mId i).mulSlots m).req = (sF.mulSlots m).req := by
+  by_cases hm : m = mId <;> simp [HComMulState.markAbort, HComMulState.setMul, hm]
+
+/-- `HComMulState.markAbort` leaves all multiplication slot shares unchanged. -/
+@[simp, scoped grind =]
+theorem HComMulState.markAbort_shares (sF : HComMulState) (mId m : ℕ) (i : Fin 2) :
+    ((sF.markAbort mId i).mulSlots m).shares = (sF.mulSlots m).shares := by
+  by_cases hm : m = mId <;> simp [HComMulState.markAbort, HComMulState.setMul, hm]
 
 theorem stepBackdoor_abortMul_eq {sF : HComMulState} {mId : ℕ} {i : Fin 2}
     (hm : mId < sF.cap) (hd : (sF.mulSlots mId).delivered i = false) :
@@ -1239,6 +1450,16 @@ theorem simEval_abortMul {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {sF
       PMF.pure (.inr (.inl .ack), (sS', sF.abortMulF mId i)) := by
   rw [simEval_qIdealBack_bind, stepBackdoor_abortMul_total hm i, ProbComp.eval_pure, PMF.pure_bind,
     simEval_pure]
+
+/-- Evaluated ideal-world transition for `qIdealBack (.abortMul mId i)` when `delivered i = false`,
+yielding `sF.markAbort mId i`. -/
+theorem simEval_abortMul_markAbort {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} {sF : HComMulState}
+    {mId : ℕ} (hm : mId < sF.cap) {i : Fin 2} (hd : (sF.mulSlots mId).delivered i = false)
+    (sS' : HComMulSimState) :
+    simEval cap κ C simOutTag (qIdealBack (.abortMul mId i) >>= fun _ => pure (.ack, sS')) sF =
+      PMF.pure (.inr (.inl .ack), (sS', sF.markAbort mId i)) := by
+  rw [simEval_abortMul hm i sS', HComMulState.abortMulF, hd]
+  rfl
 
 /-- Evaluated ideal-world transition for a pure `qIdealHComBack (.hcom ⟨i, .queryCommit id⟩)`. -/
 theorem simEval_queryCommit {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)} (i : Fin 2) (id : ℕ)

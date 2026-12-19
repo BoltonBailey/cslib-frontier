@@ -803,46 +803,16 @@ theorem c1Budget_chal2_drop {c κ mId j : ℕ} (hm : mId < c) (hj : j < mulCheck
     (hold : s.1.hyb.p0.chal2 mId j = none)
     (hnew : s'.1.hyb.p0.chal2 = Function.update s.1.hyb.p0.chal2 mId
       (Function.update (s.1.hyb.p0.chal2 mId) j (some es))) :
-    (2 : ℝ≥0∞)⁻¹ ^ mulCheckReps κ + c1Budget c κ s' = c1Budget c κ s := by
-  have hcnt : c1BudgetCount c κ s'.1.hyb.p0 + 1 = c1BudgetCount c κ s.1.hyb.p0 := by
-    dsimp only [c1BudgetCount]
-    let mf : Fin c := ⟨mId, hm⟩
-    let jf : Fin (mulCheckReps κ) := ⟨j, hj⟩
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ mf),
-      ← Finset.add_sum_erase (s := Finset.univ)
-        (f := fun m : Fin c => ∑ k : Fin (mulCheckReps κ),
-          if (s.1.hyb.p0.chal2 m.val k.val).isNone then 1 else 0) (Finset.mem_univ mf)]
-    have her1 : ∑ x ∈ Finset.univ.erase mf,
-          ∑ k : Fin (mulCheckReps κ), (if (s'.1.hyb.p0.chal2 x.val k.val).isNone then 1 else 0) =
-        ∑ x ∈ Finset.univ.erase mf,
-          ∑ k : Fin (mulCheckReps κ), (if (s.1.hyb.p0.chal2 x.val k.val).isNone then 1 else 0) :=
-      Finset.sum_congr rfl fun x hx => Finset.sum_congr rfl fun k _ => by
-        have hne : x.val ≠ mId := fun he => (Finset.mem_erase.mp hx).1 (Fin.ext he)
-        simp only [hnew, Function.update_of_ne hne]
-    rw [her1]
-    simp only [mf, hnew, Function.update_self]
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ jf),
-      ← Finset.add_sum_erase (s := Finset.univ)
-        (f := fun k : Fin (mulCheckReps κ) =>
-          if (s.1.hyb.p0.chal2 mId k.val).isNone then 1 else 0) (Finset.mem_univ jf)]
-    have her2 : ∑ k ∈ Finset.univ.erase jf,
-          (if (Function.update (s.1.hyb.p0.chal2 mId) j (some es) k.val).isNone then 1 else 0) =
-        ∑ k ∈ Finset.univ.erase jf,
-          (if (s.1.hyb.p0.chal2 mId k.val).isNone then 1 else 0) :=
-      Finset.sum_congr rfl fun k hk => by
-        have hne : k.val ≠ j := fun he => (Finset.mem_erase.mp hk).1 (Fin.ext he)
-        rw [Function.update_of_ne hne]
-    rw [her2]
-    simp only [jf, Function.update_self, hold, Option.isNone_some, Option.isNone_none,
-      Bool.false_eq_true, ↓reduceIte]
-    omega
-  dsimp only [c1Budget]
-  have h1 : (2 : ℝ≥0∞)⁻¹ ^ mulCheckReps κ +
-      (c1BudgetCount c κ s'.1.hyb.p0 : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ mulCheckReps κ =
-      ((c1BudgetCount c κ s'.1.hyb.p0 + 1 : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ mulCheckReps κ := by
-    push_cast
-    rw [add_mul, one_mul, add_comm]
-  rw [h1, hcnt]
+    (2 : ℝ≥0∞)⁻¹ ^ mulCheckReps κ + c1Budget c κ s' = c1Budget c κ s :=
+  hComMulBudget_drop_of_sess
+    (f' := fun m => ∑ k : Fin (mulCheckReps κ),
+      if (s'.1.hyb.p0.chal2 m k.val).isNone then 1 else 0)
+    (f := fun m => ∑ k : Fin (mulCheckReps κ),
+      if (s.1.hyb.p0.chal2 m k.val).isNone then 1 else 0) hm
+    (by
+      simp only [hnew, Function.update_self]
+      exact hComMulChalBudget_update_some hj hold es)
+    (fun m _ hne => by simp only [hnew, Function.update_of_ne hne])
 
 /-- Extract the opened `linB2` equations from a passing `verifyB2SimPure` run. -/
 theorem verifyB2SimPure_passed_imp {c κ mId j : ℕ} {es ys as : List Bool} {h : HComAndState} :

@@ -758,27 +758,9 @@ theorem c0Budget_congr {c κ : ℕ} {s s' : HComMulSimState × HComMulState}
 private theorem c0Budget_of_sess_drop {c κ mId : ℕ} (hm : mId < c)
     {s s' : HComMulSimState × HComMulState}
     (hself : c0SessBudget κ s'.1.hyb.p1 mId + 1 = c0SessBudget κ s.1.hyb.p1 mId)
-    (hoth : ∀ m, m ≠ mId → c0SessBudget κ s'.1.hyb.p1 m = c0SessBudget κ s.1.hyb.p1 m) :
-    (2 : ℝ≥0∞)⁻¹ ^ mulCheckReps κ + c0Budget c κ s' ≤ c0Budget c κ s := by
-  have hcnt : c0BudgetCount c κ s'.1.hyb.p1 + 1 = c0BudgetCount c κ s.1.hyb.p1 := by
-    dsimp only [c0BudgetCount]
-    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ (⟨mId, hm⟩ : Fin c)),
-      ← Finset.add_sum_erase (s := Finset.univ)
-        (f := fun m : Fin c => c0SessBudget κ s.1.hyb.p1 m.val) (Finset.mem_univ ⟨mId, hm⟩)]
-    have her : ∑ x ∈ Finset.univ.erase (⟨mId, hm⟩ : Fin c), c0SessBudget κ s'.1.hyb.p1 x.val =
-        ∑ x ∈ Finset.univ.erase (⟨mId, hm⟩ : Fin c), c0SessBudget κ s.1.hyb.p1 x.val :=
-      Finset.sum_congr rfl fun x hx =>
-        hoth x.val fun he => (Finset.mem_erase.mp hx).1 (Fin.ext he)
-    dsimp only
-    rw [her, ← hself]
-    omega
-  dsimp only [c0Budget]
-  have h1 : (2 : ℝ≥0∞)⁻¹ ^ mulCheckReps κ +
-      (c0BudgetCount c κ s'.1.hyb.p1 : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ mulCheckReps κ =
-      ((c0BudgetCount c κ s'.1.hyb.p1 + 1 : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ mulCheckReps κ := by
-    push_cast
-    rw [add_mul, one_mul, add_comm]
-  rw [h1, hcnt]
+    (hoth : ∀ m < c, m ≠ mId → c0SessBudget κ s'.1.hyb.p1 m = c0SessBudget κ s.1.hyb.p1 m) :
+    (2 : ℝ≥0∞)⁻¹ ^ mulCheckReps κ + c0Budget c κ s' ≤ c0Budget c κ s :=
+  (hComMulBudget_drop_of_sess hm hself hoth).le
 
 theorem c0Budget_barrier_drop {c κ mId : ℕ} (hm : mId < c) {s s' : HComMulSimState × HComMulState}
     (hold : allNat (s.1.hyb.p1.ready0 mId) (mulCheckReps κ) = false)
@@ -790,7 +772,7 @@ theorem c0Budget_barrier_drop {c κ mId : ℕ} (hm : mId < c) {s s' : HComMulSim
     (by
       simp only [c0SessBudget, hold, hnew, hc1, Bool.false_eq_true, ↓reduceIte]
       omega)
-    (fun m hne => by simp only [c0SessBudget, hoth m hne, hc1])
+    (fun m _ hne => by simp only [c0SessBudget, hoth m hne, hc1])
 
 theorem c0Budget_chal1_drop {c κ mId j : ℕ} (hm : mId < c) (hj : j < mulCheckReps κ)
     {s s' : HComMulSimState × HComMulState} (es : List Bool)
@@ -798,26 +780,13 @@ theorem c0Budget_chal1_drop {c κ mId j : ℕ} (hm : mId < c) (hj : j < mulCheck
     (hold : s.1.hyb.p1.chal1 mId j = none)
     (hnew : s'.1.hyb.p1.chal1 = Function.update s.1.hyb.p1.chal1 mId
       (Function.update (s.1.hyb.p1.chal1 mId) j (some es))) :
-    (2 : ℝ≥0∞)⁻¹ ^ mulCheckReps κ + c0Budget c κ s' ≤ c0Budget c κ s := by
-  refine c0Budget_of_sess_drop hm ?_
-    (fun m hne => by simp only [c0SessBudget, hrd, hnew, Function.update_of_ne hne])
-  simp only [c0SessBudget, hrd, hnew, Function.update_self]
-  let jf : Fin (mulCheckReps κ) := ⟨j, hj⟩
-  rw [← Finset.add_sum_erase _ _ (Finset.mem_univ jf),
-    ← Finset.add_sum_erase (s := Finset.univ)
-      (f := fun k : Fin (mulCheckReps κ) =>
-        if (s.1.hyb.p1.chal1 mId k.val).isNone then 1 else 0) (Finset.mem_univ jf)]
-  have her2 : ∑ k ∈ Finset.univ.erase jf,
-        (if (Function.update (s.1.hyb.p1.chal1 mId) j (some es) k.val).isNone then 1 else 0) =
-      ∑ k ∈ Finset.univ.erase jf,
-        (if (s.1.hyb.p1.chal1 mId k.val).isNone then 1 else 0) :=
-    Finset.sum_congr rfl fun k hk => by
-      have hne : k.val ≠ j := fun he => (Finset.mem_erase.mp hk).1 (Fin.ext he)
-      rw [Function.update_of_ne hne]
-  rw [her2]
-  simp only [jf, Function.update_self, hold, Option.isNone_some, Option.isNone_none,
-    Bool.false_eq_true, ↓reduceIte]
-  omega
+    (2 : ℝ≥0∞)⁻¹ ^ mulCheckReps κ + c0Budget c κ s' ≤ c0Budget c κ s :=
+  c0Budget_of_sess_drop hm
+    (by
+      simp only [c0SessBudget, hrd, hnew, Function.update_self]
+      have h := hComMulChalBudget_update_some hj hold es
+      omega)
+    (fun m _ hne => by simp only [c0SessBudget, hrd, hnew, Function.update_of_ne hne])
 
 /-! ### `populateP1Choices` and `checkRecvPure` specifications -/
 
