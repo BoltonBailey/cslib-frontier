@@ -1304,6 +1304,7 @@ public import CslibFrontier.Crypto.Protocols.BurmesterDesmedt
 public import CslibFrontier.Computability.Communication.Lifting.RatioWitness
 public import CslibFrontier.Computability.Machines.Memory.Basic
 public import CslibFrontier.Computability.Circuit.Rational.Runtime.Point
+public import CslibFrontier.Computability.Circuit.Arithmetic.JetAnalyticCircuit.JetAlgebra
 public import CslibFrontier.Foundations.NumberTheory.SylvesterSchurLucasKummerAndCyclotomicPrimes.DirichletSmallModuli
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Small
 public import CslibFrontier.Computability.MCSP.XorLocality
@@ -3942,6 +3943,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Dummy
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.Verifier
 public import CslibFrontier.Computability.Complexity.AbiteboulVianu.Unordered.Quotient
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.SubdivisionFaces
+public import CslibFrontier.Computability.Circuit.Arithmetic.JetAnalyticCircuit.AnalyticJets
 public import CslibFrontier.Computability.WordRAM.Multiword.Compile
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.InnerProduct.PolyTime
 public import CslibFrontier.Computability.Distributed.RingElection.Peterson
@@ -5915,6 +5917,7 @@ public import CslibFrontier.Languages.Probabilistic.RandomOracle.Birthday
 public import CslibFrontier.Computability.TreeEval.Encoding
 public import CslibFrontier.Foundations.Data.List.IdxOfIdentification
 public import CslibFrontier.GameTheory.RandomAssignment.RandomSerialDictatorship
+public import CslibFrontier.Computability.Circuit.Arithmetic.JetAnalyticCircuit.SPBridge
 public import CslibFrontier.Probability.Resilience.NOBF
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.RandomGraph
 public import CslibFrontier.Crypto.Protocols.FuzzyLabeledPSI.Basic
@@ -18594,6 +18597,7 @@ public import CslibFrontier.Algorithms.Lean.LempelZiv.LZ78Count
 public import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
 public import CslibFrontier.Crypto.Protocols.AKE.BR93.DDH
 public import CslibFrontier.Logics.Propositional.CNF.Planar.CrossoverCounting
+public import CslibFrontier.Computability.Circuit.Arithmetic.JetAnalyticCircuit.Circuit
 public import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG.Hybrid
 public import CslibFrontier.Crypto.Computational.Encryption.RandomFunctionHybrid
 public import CslibFrontier.Foundations.Analysis.PositiveLinearMap.RootMeanSquare
