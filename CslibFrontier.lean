@@ -7749,6 +7749,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.SubsetVe
 public import CslibFrontier.Foundations.Data.Hamming.Expansion
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BondyChvatalEdmondsGallaiAndRedei
 public import CslibFrontier.Crypto.Computational.HardCore
+public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM.ThresholdMSF
 public import CslibFrontier.Crypto.Computational.Hybrid.Sequence
 public import CslibFrontier.Logics.FirstOrder.Ordered.Interpretation
 public import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Conversion
@@ -8119,6 +8120,7 @@ public import CslibFrontier.Computability.DecisionTree.Prune
 public import CslibFrontier.Computability.Communication.Lifting.FullRange
 public import CslibFrontier.Crypto.Computational.Kilian.MicaliConcrete
 public import CslibFrontier.Computability.Complexity.Classes.PH
+public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM.BoolCREWToNC
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolySpace
 public import CslibFrontier.Crypto.Game.PiHybrid
 public import CslibFrontier.Computability.PCP.ReedSolomonRandomCheck.BasisProof
@@ -13286,6 +13288,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Bin
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazAsymptotics
 public import CslibFrontier.Computability.Communication.TopDown.RoundEquiv
 public import CslibFrontier.Probability.MoserTardos.Parallel
+public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM.LogSpaceMSF
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Challenge
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.ThreeSAT.Elimination
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Nullary
@@ -14100,6 +14103,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.BatcherPayload
 public import CslibFrontier.Algorithms.Reachability.SavitchWalk
 public import CslibFrontier.Algorithms.Lean.EditDistance.LCS
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffSumBounds
+public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM.CREWToWordRAM
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.SeededBinomialTail
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.QueryInsert
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Tabulate
