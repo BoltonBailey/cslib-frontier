@@ -15,6 +15,7 @@ import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CountingHelpers
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.EisensteinCollision
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ReedSolomonDual
 import CslibFrontier.Foundations.Data.Finset.OffDiag
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
 import Mathlib.Algebra.Order.Chebyshev
 
@@ -181,11 +182,8 @@ private lemma rs_syndrome_dist_ge_four {F : Type*} [Field F] [DecidableEq F] {N 
   let z := u₁ - v₁
   let E := Finset.univ.filter (fun i : Fin N => z i ≠ 0)
   have hE_le : E.card ≤ 3 := by
-    have hEq : E = Finset.univ.filter (fun i : Fin N => u₁ i ≠ v₁ i) := by
-      ext i
-      simp only [E, z, Finset.mem_filter, Finset.mem_univ, true_and, Pi.sub_apply, sub_ne_zero]
-    rw [hEq]
-    change hammingDist u₁ v₁ ≤ 3
+    change hammingNorm (u₁ - v₁) ≤ 3
+    rw [Cslib.ForMathlib.hammingNorm_sub]
     omega
   have hz_syn : ∀ m : Fin 5,
       ∑ i : Fin N, (z i * w i) * (α i) ^ (m : ℕ) =

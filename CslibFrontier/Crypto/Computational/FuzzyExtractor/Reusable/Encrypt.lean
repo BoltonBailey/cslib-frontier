@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -308,7 +309,7 @@ theorem setupCorrect_lweEncryptFuzzyExtractor_of_decoderCorrectWithError
     SetupCorrectHammingWithError (ProbComp.uniform (Matrix (Fin m) (Fin n) (ZMod q)))
       (lweEncryptFuzzyExtractor m n l q E decode) t δ := by
   intro w w' hdis
-  rw [hammingDist_comm, hammingDist_eq_hammingNorm, neg_add_eq_sub] at hdis
+  rw [← Cslib.ForMathlib.hammingNorm_sub] at hdis
   rw [← ENNReal.coe_le_coe]
   simp only [Game.failProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), setupReproduceGame,
     FuzzyExtractor.reproduceGame, FuzzyExtractor.reproduceCheck, lweEncryptFuzzyExtractor,

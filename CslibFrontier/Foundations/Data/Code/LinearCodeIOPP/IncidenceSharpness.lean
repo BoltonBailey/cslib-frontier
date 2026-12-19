@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.Defs
 public import Mathlib.Data.Nat.Choose.Basic
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CoreEngine
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import Mathlib.Algebra.BigOperators.Field
@@ -463,8 +464,7 @@ private lemma incidenceCode_curve_proximity {F : Type} [Field F] [Fintype F] [De
     simp only [Pi.sub_apply, μ_β, sub_sub_cancel]
   have hhd : hammingDist (curveEval (fun s => incidenceMap F t (w_u s)) β) (incidenceMap F t μ_β) =
       hammingDist (incidenceMap F t δ_β) 0 := by
-    rw [← hdiff_eq]
-    simp only [hammingDist, Pi.sub_apply, Pi.zero_apply, ne_eq, sub_eq_zero]
+    rw [← hdiff_eq, hammingDist_zero_right, Cslib.ForMathlib.hammingNorm_sub]
   have hsupp_δ : Finset.univ.filter (fun α : F => δ_β α ≠ 0) = {β} := by
     ext α
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, δ_β]

@@ -14,6 +14,7 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.InformationTheory.Hamming
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.Code.Justesen
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.NatDegree
@@ -204,8 +205,7 @@ theorem linearCode_rigidity_ge_div_mul_dist {m n : ℕ} {K : Type*} [Field K] [D
   let S : Matrix (Fin m) (Fin n) K := G - B
   have hdiff : diffCount G B = ∑ i : Fin m, hammingNorm (S i) := by
     rw [diffCount_eq_sum]
-    refine sum_congr rfl fun i _ => congrArg Finset.card (Finset.ext fun j => ?_)
-    simp only [mem_filter, mem_univ, true_and, S, Matrix.sub_apply, sub_ne_zero]
+    exact sum_congr rfl fun i _ => (Cslib.ForMathlib.hammingNorm_sub (G i) (B i)).symm
   rw [hdiff]
   let emb : Fin (m / (r + 1)) → Fin (r + 1) → Fin m := fun t u =>
     ⟨t.val * (r + 1) + u.val, by
@@ -762,12 +762,7 @@ theorem justesenSquareMatrix_rigidity_logRank {s : ℕ} (hs : 1 ≤ s) {r : ℕ}
     have hv : x ᵥ* justesenGenMatrix s = justesenGenMatrix s i₁ - justesenGenMatrix s i₂ := by
       rw [sub_vecMul, single_one_vecMul, single_one_vecMul]
       rfl
-    have hd : hammingDist (justesenGenMatrix s i₁) (justesenGenMatrix s i₂) =
-        hammingNorm (x ᵥ* justesenGenMatrix s) := by
-      rw [hv]
-      refine congrArg Finset.card (Finset.ext fun j => ?_)
-      simp only [mem_filter, mem_univ, true_and, Pi.sub_apply, sub_ne_zero]
-    rw [hd]
+    rw [← Cslib.ForMathlib.hammingNorm_sub, ← hv]
     exact justesenGenMatrix_dist hs x hx0
   have hbuck := distinctRows_two_mul_rigidity_ge (justesenGenMatrix s)
     ((justesenDim s + 127) / 128) hpair r

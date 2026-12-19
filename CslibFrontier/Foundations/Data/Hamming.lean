@@ -35,7 +35,8 @@ distance one (`hammingDist_update_of_ne`), and two functions at distance at most
 at a coordinate differ only there (`update_eq_of_hammingDist_le_one`). Updating two functions at
 the same coordinate changes their distance only through that coordinate
 (`hammingDist_update_update`). Translating two functions by a common function keeps their
-distance (`hammingDist_add_left`), and the distance between functions on `ι₁ ⊕ ι₂` is the sum of
+distance (`hammingDist_add_left`); over additive groups it is the norm of the difference
+(`Cslib.ForMathlib.hammingNorm_sub`). The distance between functions on `ι₁ ⊕ ι₂` is the sum of
 the distances between their halves (`hammingDist_sum_type`). The pairs of `A × B` at Hamming
 distance one are the edges of the Hamming graph between `A` and `B` (`hammingEdges`); counting
 them from either side gives the same number (`card_hammingEdges_comm`,
@@ -56,6 +57,8 @@ them from either side gives the same number (`card_hammingEdges_comm`,
   at most one differ at most at one coordinate.
 * `hammingDist_update_update`: updating two functions at the same coordinate.
 * `hammingDist_add_left`, `hammingDist_add_right`: translations are isometries.
+* `Cslib.ForMathlib.hammingNorm_sub`: over additive groups, the distance is the norm of the
+  difference.
 * `hammingNorm_sum_type`, `hammingDist_sum_type`: the Hamming norm and distance on `ι₁ ⊕ ι₂` add
   over the two halves.
 * `card_hammingEdges_eq_sum_card_filter`: counting the edges of the Hamming graph.
@@ -187,6 +190,11 @@ theorem hammingDist_update_update [DecidableEq ι] (x y : ∀ i, β i) (i : ι) 
     (x y a : ∀ i, β i) :
     hammingDist (x + a) (y + a) = hammingDist x y :=
   hammingDist_comp (fun i b => b + a i) fun i => add_left_injective (a i)
+
+/-- The Hamming distance between two functions is the Hamming norm of their difference. -/
+theorem Cslib.ForMathlib.hammingNorm_sub [∀ i, AddGroup (β i)] (x y : ∀ i, β i) :
+    hammingNorm (x - y) = hammingDist x y := by
+  simp only [hammingNorm, hammingDist, Pi.sub_apply, ne_eq, sub_eq_zero]
 
 /-- The Hamming norm of a function on `ι₁ ⊕ ι₂` is the sum of the norms of its two halves. -/
 theorem hammingNorm_sum_type {ι₁ ι₂ α : Type*} [Fintype ι₁] [Fintype ι₂] [Zero α]

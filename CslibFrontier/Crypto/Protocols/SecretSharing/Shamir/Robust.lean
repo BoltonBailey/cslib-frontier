@@ -140,16 +140,10 @@ theorem hammingDist_share_ge [DecidableEq F] (params : Params F Party)
     (hne : share params r₁ a₁ ≠ share params r₂ a₂) :
     Fintype.card Party - params.threshold ≤
       hammingDist (share params r₁ a₁) (share params r₂ a₂) := by
-  have hw : share params r₁ a₁ - share params r₂ a₂ ∈
-      Cslib.Code.reedSolomon params.point (params.threshold + 1) :=
-    (Cslib.Code.reedSolomon params.point (params.threshold + 1)).sub_mem
-      (share_mem_reedSolomon params r₁ a₁) (share_mem_reedSolomon params r₂ a₂)
-  have hnorm := Cslib.Code.le_hammingNorm_of_mem_reedSolomon params.point_injective hw
-    (sub_ne_zero.2 hne)
-  have hdist : hammingNorm (share params r₁ a₁ - share params r₂ a₂) =
-      hammingDist (share params r₁ a₁) (share params r₂ a₂) := by
-    simp only [hammingNorm, hammingDist, Pi.sub_apply, sub_ne_zero]
-  have hlt := params.threshold_lt_card
+  have h := Cslib.Code.le_minDist_iff.mp
+    (Cslib.Code.le_minDist_reedSolomon params.point_injective (params.threshold + 1)) _
+    (share_mem_reedSolomon params r₁ a₁) _ (share_mem_reedSolomon params r₂ a₂) hne
+  have := Nat.cast_le.mp h
   omega
 
 /-- Any two distinct Shamir sharings agree on at most `params.threshold` parties. -/

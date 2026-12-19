@@ -5051,6 +5051,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Space.Quantitative
 public import CslibFrontier.Foundations.Probability.SecondMoment
 public import CslibFrontier.Languages.Probabilistic.OracleComp
 public import CslibFrontier.Computability.BranchingProgram.TimeSpace
+public import CslibFrontier.Foundations.Data.Code.BinaryCyclic
 public import CslibFrontier.Foundations.Probability.Bonferroni
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Aggregation
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.TransSetupMatch
@@ -12411,6 +12412,7 @@ public import CslibFrontier.Logics.Propositional.CNF.ExactOne.Blocks
 public import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim.StarCoverReductions
 public import CslibFrontier.Computability.Circuit.Boolean.BatchLookup
 public import CslibFrontier.Computability.Circuit.Arithmetic.SparseCompleteness.Gadget
+public import CslibFrontier.Foundations.Data.Code.BinaryCyclicSyndrome
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Shared
 public import CslibFrontier.Computability.MCSP.SuccinctNP
 public import CslibFrontier.Foundations.NumberTheory.SylvesterSchurLucasKummerAndCyclotomicPrimes.SylvesterSchur
@@ -14087,6 +14089,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.MajorityApproximation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WhileCond.Partial
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.StepMachine.Basic
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Reference
+public import CslibFrontier.Foundations.Data.Code.SyndromeDecoding
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.RestrictedStrategy
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.Soundness
 public import CslibFrontier.Foundations.GroupTheory.GowersQuasirandom.Mixing

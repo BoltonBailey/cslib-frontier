@@ -432,19 +432,6 @@ theorem nearBadEvent_prob_le {m nConstr k : ℕ} {α : ι → F} (hα : Function
     (P := fun p => p ∈ nearBadEvent α k S u₀ v₀ U V uMask evalTarget Δ)
     Fintype.card_pos hNat
 
-omit [Fintype ι] [DecidableEq ι] [DecidableEq F] [Fintype F] in
-private theorem eq_zero_of_mem_reedSolomon_zero {α : ι → F} {v : ι → F}
-    (hv : v ∈ reedSolomon α 0) : v = 0 := by
-  obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.mp hv
-  have hp0 : p = 0 := Polynomial.degree_eq_bot.mp (by
-    cases hdeg : p.degree with
-    | bot => rfl
-    | coe d =>
-      rw [hdeg, Nat.cast_zero] at hp
-      exact absurd (WithBot.coe_lt_coe.mp hp) (Nat.not_lt_zero d))
-  funext i
-  simp only [hp0, Polynomial.eval_zero, Pi.zero_apply]
-
 omit [Fintype F] [DecidableEq ι] in
 /-- **Non-matching LDT column bound**: whenever `(u₀, U)` agrees with `(v₀, V)` on `S`
 (`|ι| - e ≤ S.card`) and a claimed LDT codeword `pLdt ∈ RS[α, k]` differs from
@@ -458,23 +445,12 @@ theorem card_passingCols_ldt_nonmatch_le {m e k : ℕ} {α : ι → F} (hα : Fu
     (hpNe : pLdt ≠ affineComb v₀ V cLdt) :
     (Finset.univ.filter fun i : ι => pLdt i = affineComb u₀ U cLdt i).card ≤ e + k - 1 := by
   classical
-  rcases Nat.eq_zero_or_pos k with rfl | hk
-  · exfalso
-    have h0 : pLdt = 0 := eq_zero_of_mem_reedSolomon_zero hpLdt
-    have hv0 : v₀ = 0 := eq_zero_of_mem_reedSolomon_zero hv₀
-    have hV0 : ∀ j, V j = 0 := fun j => eq_zero_of_mem_reedSolomon_zero (hV j)
-    apply hpNe
-    simp only [h0, affineComb, hv0, hV0, smul_zero, Finset.sum_const_zero, add_zero]
   set vLdt := affineComb v₀ V cLdt
   have hvLdt : vLdt ∈ reedSolomon α k :=
     Submodule.add_mem _ hv₀ (Submodule.sum_mem _ fun j _ => Submodule.smul_mem _ (cLdt j) (hV j))
-  have hnorm := le_hammingNorm_of_mem_reedSolomon hα (Submodule.sub_mem _ hpLdt hvLdt)
-    (sub_ne_zero.mpr hpNe)
-  have hEq_le : (Finset.univ.filter fun i : ι => pLdt i = vLdt i).card ≤ k - 1 := by
-    have hsum := card_filter_eq_add_hammingDist pLdt vLdt
-    rw [hammingDist_comm, hammingDist_eq_hammingNorm, show -vLdt + pLdt = pLdt - vLdt by abel]
-      at hsum
-    omega
+  have hEq_lt : (Finset.univ.filter fun i : ι => pLdt i = vLdt i).card < k := by
+    by_contra! h
+    exact hpNe (eq_of_eqOn_reedSolomon hα.injOn h hpLdt hvLdt fun i hi => (mem_filter.mp hi).2)
   have hsplit : (Finset.univ.filter fun i : ι => pLdt i = affineComb u₀ U cLdt i) ⊆
       (Finset.univ.filter fun i : ι => pLdt i = vLdt i) ∪ (Finset.univ \ S) := by
     intro i hi

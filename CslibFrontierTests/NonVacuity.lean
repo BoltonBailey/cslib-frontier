@@ -26,6 +26,8 @@ import CslibFrontier.Foundations.Combinatorics.Expander.AffineTower
 import CslibFrontier.Computability.Kolmogorov.ChainRule
 import CslibFrontier.Computability.Kolmogorov.MultiTape
 import CslibFrontier.Foundations.Data.Code.ListDecoding
+import CslibFrontier.Foundations.Data.Code.BinaryCyclicSyndrome
+import Mathlib.Data.FinEnum
 import CslibFrontier.Computability.RAM.Squaring
 import CslibFrontier.Computability.Circuit.Frontier.Reduction
 import CslibFrontier.Computability.Circuit.Frontier.Unconditional
@@ -480,6 +482,20 @@ example {α ι : Type} [Fintype α] [Fintype ι] (encode : α → ι → Bool) (
   ListCode.listDecodes_of_surjective (fun _ => (Fintype.equivFin α).symm.surjective) ρ
 
 end ListCode
+
+section SyndromeDecoding
+
+open Cslib.Code.BinaryCyclic Cslib.BitString
+
+/-- The syndrome criterion for perfect codes is satisfiable: the systematic binary cyclic
+`[7, 4]` Hamming code with generator `X ^ 3 + X + 1` (code `0b1011`) is `1`-perfect, because each
+`3`-bit syndrome labels exactly one error of weight at most `1`. -/
+example : Cslib.Code.TietavainenGolay.IsPerfectCode 1 (codewords (p := 0b1011) (by decide) 4) := by
+  refine (isPerfectCode_iff_unique_syndrome _).mpr ?_
+  unfold ExistsUnique
+  decide +kernel
+
+end SyndromeDecoding
 
 section Composition
 

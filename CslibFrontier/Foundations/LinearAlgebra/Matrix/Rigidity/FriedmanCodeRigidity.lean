@@ -16,6 +16,7 @@ public import Mathlib.Data.Nat.Log
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Data.Finset.CardFilter
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Nat.Choose
 import Mathlib.FieldTheory.Finiteness
 import Mathlib.LinearAlgebra.Dimension.Finite
@@ -290,8 +291,7 @@ theorem friedman_hammingBall_le_pow_rank {F : Type*} [Field F] [Fintype F] [Deci
   let S : Matrix (Fin K) (Fin N) F := G - L
   have hsumS : ∑ i : Fin K, hammingNorm (S i) = G.rigidity r := by
     rw [← hGL, diffCount_eq_sum]
-    refine sum_congr rfl fun i _ => congrArg Finset.card (Finset.ext fun j => ?_)
-    simp only [mem_filter, mem_univ, true_and, S, Matrix.sub_apply, sub_ne_zero]
+    exact sum_congr rfl fun i _ => Cslib.ForMathlib.hammingNorm_sub (G i) (L i)
   let a : ℕ := G.rigidity r / (K / 2 + 1)
   let I_good : Finset (Fin K) := univ.filter fun i : Fin K => hammingNorm (S i) ≤ a
   let I_bad : Finset (Fin K) := univ.filter fun i : Fin K => ¬ hammingNorm (S i) ≤ a
@@ -389,12 +389,8 @@ theorem friedman_exists_row_hammingDist_ge {F : Type*} [Field F] [Fintype F] [De
   obtain ⟨i₀, -, hmax⟩ := exists_max_image univ (fun i : Fin K => hammingDist (G i) (L i))
     ⟨⟨0, hK_pos⟩, mem_univ _⟩
   let a : ℕ := hammingDist (G i₀) (L i₀)
-  have hrow (i : Fin K) : hammingNorm ((G - L) i) ≤ a := by
-    have heq : hammingNorm ((G - L) i) = hammingDist (G i) (L i) := by
-      refine congrArg Finset.card (Finset.ext fun j => ?_)
-      simp only [mem_filter, mem_univ, true_and, Matrix.sub_apply, sub_ne_zero]
-    rw [heq]
-    exact hmax i (mem_univ i)
+  have hrow (i : Fin K) : hammingNorm ((G - L) i) ≤ a :=
+    (Cslib.ForMathlib.hammingNorm_sub (G i) (L i)).trans_le (hmax i (mem_univ i))
   have hle :=
     hammingBall_le_pow_rank_of_rowBound G L hdist hrk id Function.injective_id hrow (hno i₀)
   exact absurd hle (not_le_of_gt hball_gt)

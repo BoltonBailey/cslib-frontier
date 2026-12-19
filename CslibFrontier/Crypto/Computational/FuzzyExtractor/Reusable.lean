@@ -17,6 +17,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.UniformRelabel
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Foundations.Data.Hamming
 
 /-!
 # Reusable fuzzy extractors: definitions and the reduction steps for the common-matrix scheme
@@ -423,7 +424,7 @@ theorem setupCorrect_commonMatrixFuzzyExtractor_of_decoderCorrectWithError
     SetupCorrectHammingWithError (ProbComp.uniform (Matrix (Fin m) (Fin (k + l)) (ZMod q)))
       (commonMatrixFuzzyExtractor m k l q decode) t δ := by
   intro w w' hdis
-  rw [hammingDist_comm, hammingDist_eq_hammingNorm, neg_add_eq_sub] at hdis
+  rw [← Cslib.ForMathlib.hammingNorm_sub] at hdis
   rw [Game.failProbability_le_iff_apply_false_le]
   simp only [pmf_norm, setupReproduceGame, FuzzyExtractor.reproduceGame,
     FuzzyExtractor.reproduceCheck, commonMatrixFuzzyExtractor, ProbComp.eval_uniform, add_sub_assoc]

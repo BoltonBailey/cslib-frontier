@@ -7,6 +7,7 @@ Authors: Mayank Rathee
 module
 
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Unique
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.RingTheory.Polynomial.BivariateResultant
 import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.Basic
@@ -85,16 +86,6 @@ private theorem eval_eq_of_degree_lt_three {p : (ZMod 11)[X]} (hp : p.degree < (
     · exact (natDegree_lt_iff_degree_lt hp0).2 hp
   rw [eval_eq_sum_range' hdeg, Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_one]
   simp only [pow_zero, mul_one, pow_one]
-
-/-- Helper: agreement count plus Hamming distance equals the block length. -/
-private theorem card_agree_add_hammingDist {n : ℕ} (x y : Fin n → ZMod 11) :
-    (Finset.univ.filter fun i => x i = y i).card + hammingDist x y = n := by
-  rw [hammingDist, ← Finset.card_union_of_disjoint]
-  · have hunion : (Finset.univ.filter fun i => x i = y i) ∪
-        (Finset.univ.filter fun i => x i ≠ y i) = Finset.univ := by
-      ext i; simp only [mem_union, mem_filter, mem_univ, true_and, iff_true]; exact em _
-    rw [hunion, Finset.card_univ, Fintype.card_fin]
-  · exact Finset.disjoint_filter.2 fun _ _ h hne => hne h
 
 /-- Helper: second finite difference of any polynomial of degree `< 3` evaluated at `0, 1, 2, 3`
 satisfies `f(0) - 3 f(1) + 3 f(2) - f(3) = 0`. -/
@@ -185,52 +176,19 @@ theorem test_correlatedAgreement_unique_positive :
   obtain ⟨D', hD', v₀, hv₀, v₁, hv₁, hagree⟩ :=
     exists_correlatedAgreement_unique points5_injective (e := 1) (k := 3) (by decide)
       u0Corrupt u1Corrupt S hS hclose
-  -- By RS minimum distance `5 - 3 + 1 = 3`, agreeing with `v₀True` at `≥ 3` points forces equality.
+  -- Reed–Solomon codewords of dimension `3` agreeing at `3` points are equal.
+  have hcard : 3 ≤ (D'.erase 0).card := by
+    have hge := Finset.pred_card_le_card_erase (s := D') (a := (0 : Fin 5))
+    simp only [Fintype.card_fin] at hD'
+    omega
   have hv₀_eq : v₀ = v0True := by
-    have hsub : D'.erase 0 ⊆ Finset.univ.filter fun i => v₀ i = v0True i := by
-      intro i hi
-      refine mem_filter.2 ⟨mem_univ i, ?_⟩
-      have hne : i ≠ 0 := (mem_erase.1 hi).1
-      have hmem : i ∈ D' := (mem_erase.1 hi).2
-      rw [← (hagree i hmem).1]
-      simp only [u0Corrupt, hne, ↓reduceIte]
-    have hcard : 3 ≤ (D'.erase 0).card := by
-      have := Finset.card_erase_le (s := D') (a := (0 : Fin 5))
-      have hge := Finset.pred_card_le_card_erase (s := D') (a := (0 : Fin 5))
-      simp only [Fintype.card_fin] at hD'
-      omega
-    have hle := card_le_card hsub
-    by_contra hne
-    have hdiff_mem : v₀ - v0True ∈ reedSolomon points5 3 := Submodule.sub_mem _ hv₀ v0True_mem_rs
-    have hdiff_ne : v₀ - v0True ≠ 0 := sub_ne_zero.2 hne
-    have hnorm := le_hammingNorm_of_mem_reedSolomon points5_injective hdiff_mem hdiff_ne
-    have htot := card_agree_add_hammingDist v₀ v0True
-    have hdist : hammingDist v₀ v0True = hammingNorm (v₀ - v0True) := by
-      rw [hammingDist_comm, hammingDist_eq_hammingNorm, neg_add_eq_sub]
-    simp only [Fintype.card_fin] at hnorm
-    omega
+    refine eq_of_eqOn_reedSolomon points5_injective.injOn hcard hv₀ v0True_mem_rs fun i hi => ?_
+    rw [← (hagree i (mem_erase.1 hi).2).1]
+    simp only [u0Corrupt, (mem_erase.1 hi).1, ↓reduceIte]
   have hv₁_eq : v₁ = v1True := by
-    have hsub : D'.erase 0 ⊆ Finset.univ.filter fun i => v₁ i = v1True i := by
-      intro i hi
-      refine mem_filter.2 ⟨mem_univ i, ?_⟩
-      have hne : i ≠ 0 := (mem_erase.1 hi).1
-      have hmem : i ∈ D' := (mem_erase.1 hi).2
-      rw [← (hagree i hmem).2]
-      simp only [u1Corrupt, hne, ↓reduceIte]
-    have hcard : 3 ≤ (D'.erase 0).card := by
-      have hge := Finset.pred_card_le_card_erase (s := D') (a := (0 : Fin 5))
-      simp only [Fintype.card_fin] at hD'
-      omega
-    have hle := card_le_card hsub
-    by_contra hne
-    have hdiff_mem : v₁ - v1True ∈ reedSolomon points5 3 := Submodule.sub_mem _ hv₁ v1True_mem_rs
-    have hdiff_ne : v₁ - v1True ≠ 0 := sub_ne_zero.2 hne
-    have hnorm := le_hammingNorm_of_mem_reedSolomon points5_injective hdiff_mem hdiff_ne
-    have htot := card_agree_add_hammingDist v₁ v1True
-    have hdist : hammingDist v₁ v1True = hammingNorm (v₁ - v1True) := by
-      rw [hammingDist_comm, hammingDist_eq_hammingNorm, neg_add_eq_sub]
-    simp only [Fintype.card_fin] at hnorm
-    omega
+    refine eq_of_eqOn_reedSolomon points5_injective.injOn hcard hv₁ v1True_mem_rs fun i hi => ?_
+    rw [← (hagree i (mem_erase.1 hi).2).2]
+    simp only [u1Corrupt, (mem_erase.1 hi).1, ↓reduceIte]
   refine ⟨u0Corrupt_not_mem_rs, u1Corrupt_not_mem_rs, D', ?_, ?_⟩
   · simpa only [Fintype.card_fin] using hD'
   · subst hv₀_eq hv₁_eq
@@ -252,7 +210,8 @@ private theorem spike_line_far_at_one :
   obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.1 hcRS
   let w : Fin 5 → ZMod 11 := spike0 + (1 : ZMod 11) • spike1
   have hagree_card : 4 ≤ (Finset.univ.filter fun i : Fin 5 => w i = p.eval (points5 i)).card := by
-    have htot := card_agree_add_hammingDist w (fun i => p.eval (points5 i))
+    have htot := by simpa only [Fintype.card_fin] using
+      card_filter_eq_add_hammingDist w (fun i => p.eval (points5 i))
     change hammingDist w (fun i => p.eval (points5 i)) ≤ 1 at hle
     omega
   let a := p.coeff 0

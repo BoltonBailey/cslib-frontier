@@ -448,6 +448,7 @@ import CslibFrontierResults.Entries.PrivacySmallUniverseHistogram
 import CslibFrontierResults.Entries.NetworkContagion
 import CslibFrontierResults.Entries.OneWayToHiding
 import CslibFrontierResults.Entries.BanditRegret
+import CslibFrontierResults.Entries.SyndromeDecoding
 import CslibFrontierResults.Entries.AFANormalForm
 import CslibFrontierResults.Entries.NetworkUtilityMax
 import CslibFrontierResults.Entries.SzemerediTrotter

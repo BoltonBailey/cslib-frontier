@@ -2354,21 +2354,6 @@ theorem test_uniqueMaximal_fails_beyond_unique_decoding :
   have hc₁_mem : c₁ ∈ reedSolomon (pts5 11) 2 := Submodule.zero_mem _
   have hc₂_mem : c₂ ∈ reedSolomon (pts5 11) 2 :=
     mem_reedSolomon.2 ⟨X, by rw [degree_X]; exact Nat.cast_lt.2 (by decide), funext fun _ => eval_X⟩
-  have huniq_k2 : ∀ {w c : Fin 5 → ZMod 11} {D : Finset (Fin 5)},
-      w ∈ reedSolomon (pts5 11) 2 → c ∈ reedSolomon (pts5 11) 2 →
-      2 ≤ D.card → (∀ i ∈ D, w i = c i) → w = c := by
-    intro w c D hw hc hD hag
-    by_contra hne
-    have hnorm := le_hammingNorm_of_mem_reedSolomon pts5_11_injective
-      (Submodule.sub_mem _ hw hc) (sub_ne_zero.2 hne)
-    have hsub : D ⊆ Finset.univ.filter fun i => w i = c i :=
-      fun i hi => mem_filter.2 ⟨mem_univ i, hag i hi⟩
-    have htot := card_agree_add_hammingDist w c
-    have hdist : hammingDist w c = hammingNorm (w - c) := by
-      rw [hammingDist_comm, hammingDist_eq_hammingNorm, neg_add_eq_sub]
-    have hle := Finset.card_le_card hsub
-    simp only [Fintype.card_fin] at hnorm
-    omega
   have hag₁ : ∀ i ∈ D₁, u₀ i = c₁ i ∧ ∀ j : Fin 2, u j i = (0 : Fin 5 → ZMod 11) i := by
     intro i hi
     refine ⟨by revert i hi; decide, fun j => by fin_cases j <;> rfl⟩
@@ -2384,12 +2369,14 @@ theorem test_uniqueMaximal_fails_beyond_unique_decoding :
       hammingDist_affine_le_of_eq_on (D' := D₁) (by decide) hag₁ z⟩,
     ⟨by decide, hc₁_mem, hag₁, fun D' w₀ hw₀ hag' hsub => ?_⟩,
     ⟨by decide, hc₂_mem, hag₂, fun D' w₀ hw₀ hag' hsub => ?_⟩⟩
-  · have hw₀_eq : w₀ = c₁ := huniq_k2 hw₀ hc₁_mem (by decide : 2 ≤ D₁.card) fun i hi =>
+  · have hw₀_eq : w₀ = c₁ := eq_of_eqOn_reedSolomon pts5_11_injective.injOn
+      (by decide : 2 ≤ D₁.card) hw₀ hc₁_mem fun i hi =>
       (hag' i (hsub hi)).symm.trans (hag₁ i hi).1
     subst hw₀_eq
     exact Finset.Subset.antisymm
       (fun i hi => (by decide : ∀ j : Fin 5, u₀ j = c₁ j → j ∈ D₁) i (hag' i hi)) hsub
-  · have hw₀_eq : w₀ = c₂ := huniq_k2 hw₀ hc₂_mem (by decide : 2 ≤ D₂.card) fun i hi =>
+  · have hw₀_eq : w₀ = c₂ := eq_of_eqOn_reedSolomon pts5_11_injective.injOn
+      (by decide : 2 ≤ D₂.card) hw₀ hc₂_mem fun i hi =>
       (hag' i (hsub hi)).symm.trans (hag₂ i hi).1
     subst hw₀_eq
     exact Finset.Subset.antisymm

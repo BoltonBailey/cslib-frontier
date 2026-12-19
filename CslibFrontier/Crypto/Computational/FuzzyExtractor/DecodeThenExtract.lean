@@ -12,6 +12,7 @@ public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.ZMod.Basic
 public import CslibFrontier.Crypto.Computational.LWE.Basic
 import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
@@ -150,12 +151,6 @@ noncomputable def decodeThenExtract (m n q : ℕ) [NeZero q]
 
 /-! ### Algebraic code-offset identities and reproduction correctness -/
 
-/-- The Hamming weight (`hammingNorm`) of the difference vector `w - w'` equals the Hamming
-distance `hammingDist w w'`. -/
-private theorem hammingNorm_sub_eq_hammingDist {m q : ℕ} (w w' : Fin m → ZMod q) :
-    hammingNorm (w - w') = hammingDist w w' := by
-  simp only [hammingNorm, hammingDist, Pi.sub_apply, ne_eq, sub_eq_zero]
-
 /-- The average-case decoding check on secret `s` and error `e` over a uniform matrix `A`:
 sample `A ← Matrix (Fin m) (Fin n) (ZMod q)`, run `decode A (A s + e)`, and test whether the
 output equals `some s`. -/
@@ -259,7 +254,7 @@ theorem correctHammingWithError_decodeThenExtract_of_decoderCorrectWithError
     (ext : (Fin n → ZMod q) → Seed → Key) :
     (decodeThenExtract m n q decode ext).CorrectHammingWithError t δ :=
   fun w w' hdis => failProbability_reproduceGame_decodeThenExtract_le decode ext fun s =>
-    hdec s (w - w') ((hammingNorm_sub_eq_hammingDist w w').trans_le hdis)
+    hdec s (w - w') ((ForMathlib.hammingNorm_sub w w').trans_le hdis)
 
 /-! ### Exact uniformity for a uniform source -/
 

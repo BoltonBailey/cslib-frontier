@@ -103,8 +103,10 @@ def modCodeAux : ℕ → ℕ → ℕ → ℕ
 /-- **The remainder** of the code `a` modulo the code `p`. -/
 def modCode (a p : ℕ) : ℕ := modCodeAux (a.log2 + 1) a p
 
-/-- Cancelling the leading term lowers the degree. -/
-private theorem xor_shiftLeft_lt {a p : ℕ} (hp : p ≠ 0) (ha : 2 ^ p.log2 ≤ a) :
+/-- Cancelling the leading term lowers the degree: XOR with the code `p` shifted to the leading
+position of `a` leaves a code of degree below that of `a`. This is one step of binary long
+division. -/
+theorem xor_shiftLeft_lt {a p : ℕ} (hp : p ≠ 0) (ha : 2 ^ p.log2 ≤ a) :
     a ^^^ (p <<< (a.log2 - p.log2)) < 2 ^ a.log2 := by
   have ha0 : a ≠ 0 := by have := Nat.one_le_two_pow (n := p.log2); omega
   have hle : p.log2 ≤ a.log2 := (Nat.le_log2 ha0).2 ha
@@ -160,6 +162,10 @@ theorem modCode_lt {p : ℕ} (hp : p ≠ 0) (a : ℕ) : modCode a p < 2 ^ p.log2
 theorem dvd_polyOfCode_modCode_sub (a p : ℕ) :
     polyOfCode p ∣ polyOfCode (modCode a p) - polyOfCode a :=
   dvd_modCodeAux p _ a
+
+/-- A code of degree below that of `p` is its own remainder. -/
+theorem modCode_of_lt {a p : ℕ} (ha : a < 2 ^ p.log2) : modCode a p = a := by
+  rw [modCode, modCodeAux, ite_eq_left ha]
 
 /-- **`modCode` is the remainder of polynomials**, for a nonzero modulus. -/
 theorem polyOfCode_modCode {p : ℕ} (hp : p ≠ 0) (a : ℕ) :
