@@ -367,6 +367,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.ReplacementPara
 public import CslibFrontier.Algorithms.Lean.HousingMarket.GroupIncentives
 public import CslibFrontier.Computability.Circuit.Boolean.Inversion.Basic
 public import CslibFrontier.Computability.Circuit.Quantum.SteaneCode
+public import CslibFrontier.Probability.UniversalHash.DeterministicLeakage
 public import CslibFrontier.Algorithms.WordRAM.PatternTextInput
 public import CslibFrontier.DataStructure.FusionTree.Sketch
 public import CslibFrontier.Computability.Complexity.ImmermanVardi.Tableau.Acceptance
@@ -6820,6 +6821,7 @@ public import CslibFrontier.Probability.HashFamily.UniformOffset
 public import CslibFrontier.Crypto.Primitives.Hash.Sponge
 public import CslibFrontier.Computability.Catalytic.VertexEquality
 public import CslibFrontier.Computability.PCP.QueryOverlap
+public import CslibFrontier.Crypto.Game.Lossy
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.Interleaved.Hybrid
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.SavitchTime
 public import CslibFrontier.Foundations.Analysis.ODE.TransferFunctionDegree
