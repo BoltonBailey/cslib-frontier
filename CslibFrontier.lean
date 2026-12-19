@@ -726,6 +726,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Explici
 public import CslibFrontier.Computability.Automata.MPDA.Separation
 public import CslibFrontier.Computability.Complexity.Problems.SetCover
 public import CslibFrontier.Foundations.NumberTheory.PrimePowerBooleanAxKatz
+public import CslibFrontier.Foundations.Analysis.CompressedSensing.NullSpaceAndCoherence.SimplexSharpness
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.Or
 public import CslibFrontier.Languages.Electrical.PortWiring
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.TableSearch
@@ -2924,6 +2925,7 @@ public import CslibFrontier.Computability.Languages.MyhillNerode
 public import CslibFrontier.Computability.WordRAM.CountingLoop
 public import CslibFrontier.MachineLearning.PACLearning.UniformConvergence
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingSource
+public import CslibFrontier.Foundations.Analysis.CompressedSensing.NullSpaceAndCoherence.Basic
 public import CslibFrontier.DataStructure.CountMin.WordRAM.Model
 public import CslibFrontier.Computability.Streaming.GapHamming.OneWay
 public import CslibFrontier.Logics.Propositional.Algebraic.IPS.ConstantDepthHierarchy
@@ -5209,6 +5211,7 @@ public import CslibFrontier.DataStructure.KServer.DoubleCoverage
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ListedVariables
 public import CslibFrontier.Algorithms.WordRAM.ReverseInfluenceSampling.Selection
 public import CslibFrontier.Foundations.Data.Fin.Prefix
+public import CslibFrontier.Foundations.Analysis.CompressedSensing.NullSpaceAndCoherence.CoherenceAndOMP
 public import CslibFrontier.Computability.Complexity.Classes.S2P.Histree
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Cubic
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Insertion
@@ -16732,6 +16735,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Ker
 public import CslibFrontier.GameTheory.Congestion.Hedge
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpFastProb.FastDeleteClean
 public import CslibFrontier.Foundations.Data.List.SortedAssoc
+public import CslibFrontier.Foundations.Analysis.CompressedSensing.NullSpaceAndCoherence.NullSpace
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.Basic
 public import CslibFrontier.Crypto.Computational.KeyExchange.KeyGuessing
 public import CslibFrontier.Computability.Circuit.Arithmetic.HamiltonianCycle.FormulaGraph
