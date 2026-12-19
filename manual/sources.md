@@ -526,6 +526,15 @@ Omar Alrabiah, Jesse Goodman, Jonathan Mosheiff and João Ribeiro.
 APPROX/RANDOM 2025. https://doi.org/10.4230/LIPIcs.APPROX/RANDOM.2025.38 . Locators follow ECCC TR24-093, revision 1, https://eccc.weizmann.ac.il/report/2024/093/revision/1/download/ . Checked directly on 2026-11-22: Theorem 2 (printed p. 8) gives random degree-`d` sumset extractors for `k ≥ C d (n / ε²)^(1/⌊d/2⌋)`; for `d = 4` and `ε = n^(-β)`, `β < 1/2`, its threshold is sublinear.
 Cited in `PolynomialWitness.lean` for prior existence; that module proves coordinate-rectangle estimates and frontier applications, not the full sumset theorem or a uniform construction.
 
+<a id="alwenchenpietrzakreyzintessaro2017"></a>
+## alwenchenpietrzakreyzintessaro2017
+
+Joël Alwen, Binyi Chen, Krzysztof Pietrzak, Leonid Reyzin, and Stefano Tessaro.
+"Scrypt Is Maximally Memory-Hard."
+*Advances in Cryptology – EUROCRYPT 2017*, LNCS, Springer, 2017; IACR Cryptology ePrint Archive Report 2016/989, https://eprint.iacr.org/2016/989 (bibliography key `AlwenChenPietrzakReyzinTessaro2017`).
+Bibliographic metadata only; the ePrint PDF was not inspected locally in this pass, so no internal theorem numbers or page locators are attributed here.
+Cited for background provenance in [PebblingCMC.lean](../CslibFrontier/Crypto/Protocols/Scrypt/PebblingCMC.lean), [ParallelRO/Model.lean](../CslibFrontier/Crypto/Protocols/Scrypt/ParallelRO/Model.lean), [ParallelRO/Compression.lean](../CslibFrontier/Crypto/Protocols/Scrypt/ParallelRO/Compression.lean), [ParallelRO.lean](../CslibFrontier/Crypto/Protocols/Scrypt/ParallelRO.lean), and [Scrypt.lean](../CslibFrontier/Crypto/Protocols/Scrypt/Scrypt.lean) for the tight `Ω(N² w)` cumulative memory-hardness of `scrypt` `ROMix` in the parallel random oracle model.
+
 <a id="alwencorettidodis2019"></a>
 ## alwencorettidodis2019
 
@@ -11206,6 +11215,14 @@ John C. Reynolds.
 “Separation Logic: A Logic for Shared Mutable Data Structures.”
 *LICS 2002*, 55–74. https://doi.org/10.1109/LICS.2002.1029817 ; author PDF https://www.cs.cmu.edu/~jcr/seplogic.pdf . The standard locality/separating-conjunction principle was consulted; the local finite-support model is an adaptation.
 
+<a id="rfc2898"></a>
+## rfc2898
+
+Burt Kaliski.
+*PKCS #5: Password-Based Cryptography Specification Version 2.0*, RFC 2898, September 2000 (bibliography key `RFC2898`). https://doi.org/10.17487/RFC2898 ; RFC Editor text https://www.rfc-editor.org/rfc/rfc2898.txt (SHA-256 `9b40d3027d7f49649bb8a3a55dbf49e41fe28c8c56b0db28b39f0fa55fb41f99`).
+Checked firsthand on 2026-12-19 UTC against the RFC Editor text: Section 5.2 defines PBKDF2 with 1-based 32-bit big-endian block counter `INT_32_BE` and iterated XOR accumulation `T_i = U_1 ⊕ … ⊕ U_c`.
+Cited in [ROMix.lean](../CslibFrontier/Crypto/Protocols/Scrypt/ROMix.lean) and [Scrypt.lean](../CslibFrontier/Crypto/Protocols/Scrypt/Scrypt.lean).
+
 <a id="rfc4231"></a>
 ## rfc4231
 
@@ -11213,6 +11230,14 @@ Magnus Nystrom.
 *Identifiers and Test Vectors for HMAC-SHA-224, HMAC-SHA-256, HMAC-SHA-384, and HMAC-SHA-512*, RFC 4231, 2005. https://doi.org/10.17487/RFC4231 . Checked on 2026-11-24 against the RFC Editor text: Section 4.2's test case 1 supplies the 20-byte `0x0b` key, `Hi There` data and full SHA-256/SHA-512 outputs; Section 4.7's test case 6 supplies the 131-byte `0xaa` key, long-key message and full outputs.
 `CslibFrontierTests/Crypto/HMACMGF1.lean` checks those four values against the executable HMAC functions.
 They cover short-key padding and long-key hashing, while values computed outside Lean cover exact-block keys; these are primitive regression vectors, not FIPS 205 message-call or validation vectors.
+
+<a id="rfc7914"></a>
+## rfc7914
+
+Colin Percival and Simon Josefsson.
+*The scrypt Password-Based Key Derivation Function*, RFC 7914, August 2016 (bibliography key `RFC7914`). https://doi.org/10.17487/RFC7914 ; RFC Editor text https://www.rfc-editor.org/rfc/rfc7914.txt (SHA-256 `df55932f8b6a5d271f36a634d91a25903724e189ba6c120bf7257cd47f10b197`).
+Checked firsthand on 2026-12-19 UTC against the RFC Editor text: Section 2 (parameters `N, r, p, dkLen`), Section 3 (`Salsa20/8 Core`), Section 4 (`scryptBlockMix`), Section 5 (`Integerify` and `scryptROMix`), Section 6 (`scrypt` via `PBKDF2-HMAC-SHA-256`), and Sections 8–12 (official test vectors for `Salsa20/8 Core`, `scryptBlockMix`, `scryptROMix`, `PBKDF2-HMAC-SHA-256`, and `scrypt`).
+Cited in [ROMix.lean](../CslibFrontier/Crypto/Protocols/Scrypt/ROMix.lean), [PebblingCMC.lean](../CslibFrontier/Crypto/Protocols/Scrypt/PebblingCMC.lean), [ParallelRO/Model.lean](../CslibFrontier/Crypto/Protocols/Scrypt/ParallelRO/Model.lean), [ParallelRO/Compression.lean](../CslibFrontier/Crypto/Protocols/Scrypt/ParallelRO/Compression.lean), [ParallelRO.lean](../CslibFrontier/Crypto/Protocols/Scrypt/ParallelRO.lean), and [Scrypt.lean](../CslibFrontier/Crypto/Protocols/Scrypt/Scrypt.lean); Sections 8–12 vectors are verified in the Lean kernel in [Scrypt.lean (tests)](../CslibFrontierTests/Crypto/Protocols/Scrypt.lean).
 
 <a id="rfc8017"></a>
 ## rfc8017
