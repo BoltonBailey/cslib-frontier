@@ -592,7 +592,7 @@ theorem succProbability_roFixedZeroGuessAdv_eq {n : ℕ} (Query : Type) [BEq Que
         ProbComp.eval ((dyadicSample bits κ).bind fun v => pure (decide (v = 0))) := by
     uc_norm [roFreshListGame, roFixedZeroGuessAdv, execMachine, Machine.comp, liftAdversary,
       Machine.liftRight, corruptRouter, IdealFunctionality.toProtocol, froDyadic, fro,
-      List.lookup_nil, evalRandomOracle, StateT.run, memoize_of_none _ _ _ List.lookup_nil,
+      List.lookup_nil, evalRandomOracle, StateT.run, memoize_nil,
       List.take_succ_cons, List.take_zero, List.mem_singleton, PFunctor.FreeM.bind_eq_bind]
     exact PMF.bind_const _ _
   rw [hgame]

@@ -220,17 +220,11 @@ private theorem advantage_nmac_eq_outer_of_multiQuery_pure_false {width ℓ : �
   rw [hZero] at hIdealAdv
   simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte] at hIdealAdv
   have hIdealEq :
-      Game.succProbability
-          ((ProbComp.eval (hashThenPRFWordIdealRun id valid A (n, []))).map Prod.fst) =
-        Game.succProbability (ProbComp.eval (prfIdealGame width id outer n)) := by
-    rw [← nnDist_eq_zero, ← Game.advantage]
-    have h0 : Game.advantage (ProbComp.eval (prfIdealGame width id outer n))
-        ((ProbComp.eval (hashThenPRFWordIdealRun id valid A (n, []))).map Prod.fst) = 0 :=
-      le_antisymm
-        (ENNReal.coe_le_coe.mp (by simpa only [ENNReal.coe_zero] using hIdealAdv))
-        bot_le
-    rw [Game.advantage_comm, h0]
-  rw [← hReal, Game.advantage, Game.advantage, hIdealEq]
+      ProbComp.eval (prfIdealGame width id outer n) =
+        (ProbComp.eval (hashThenPRFWordIdealRun id valid A (n, []))).map Prod.fst :=
+    Game.advantage_eq_zero_iff.mp (le_antisymm
+      (ENNReal.coe_le_coe.mp (by simpa only [ENNReal.coe_zero] using hIdealAdv)) bot_le)
+  rw [← hReal, hIdealEq]
 
 /-- **Single-query boundary collapse (`Q ≤ 1`):** any `1`-query adversary observes at most one
 valid query in `hashThenPRFWordIdealQueries`, so no digest collision can occur and NMAC's advantage

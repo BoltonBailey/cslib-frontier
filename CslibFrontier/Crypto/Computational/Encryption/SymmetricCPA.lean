@@ -40,6 +40,11 @@ special case of `n`-bit pairs.
   oracle-PPT distinguishers.
 * `Cslib.Crypto.blockPairValid`: equal-length pairs of whole `n`-bit blocks.
 
+## Main results
+
+* `Cslib.Crypto.symmetricCPAReplyOn_encProd`: evaluating `symmetricCPAReplyOn` on a canonically
+  framed message pair eliminates pair-decoding boilerplate.
+
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
@@ -95,5 +100,15 @@ messages is admitted. -/
 @[expose]
 def blockPairValid (n : ℕ) (m₀ m₁ : List Bool) : Bool :=
   (m₀.length == m₁.length) && (m₀.length % n == 0)
+
+/-- Evaluating `symmetricCPAReplyOn` on a canonically framed message pair eliminates pair-decoding
+boilerplate. -/
+theorem symmetricCPAReplyOn_encProd (valid : ℕ → List Bool → List Bool → Bool)
+    (encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool))
+    (n : ℕ) (k : List Bool) (bit : Bool) (m₀ m₁ : List Bool) :
+    symmetricCPAReplyOn valid encrypt n k bit ((), encProd encBits encBits (m₀, m₁)) =
+      if valid n m₀ m₁ then encrypt n k (if bit then m₁ else m₀) else pure [] := by
+  simp only [symmetricCPAReplyOn, encProd_apply, encBits_apply,
+    undelimit_delimit_append, dropDelimited_delimit_append]
 
 end Cslib.Crypto

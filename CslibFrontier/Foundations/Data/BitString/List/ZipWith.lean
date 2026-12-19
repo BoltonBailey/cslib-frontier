@@ -12,13 +12,16 @@ public import CslibFrontier.Init
 /-!
 # Pointwise XOR cancellation and flip with replicated constant bits
 
-Pointwise `Bool.xor` preserves any list of bits when zipped on the left or right with an equally
-long list of `false` bits (`zipWith_xor_replicate_false_left`, `zipWith_xor_replicate_false_right`),
-and flips any nonempty list when zipped on the left or right with `true` bits
+Pointwise `Bool.xor` cancels any list of bits with itself (`zipWith_xor_self`), preserves any list
+of bits when zipped on the left or right with an equally long list of `false` bits
+(`zipWith_xor_replicate_false_left`, `zipWith_xor_replicate_false_right`), and flips any nonempty
+list when zipped on the left or right with `true` bits
 (`zipWith_xor_replicate_true_ne_left`, `zipWith_xor_replicate_true_ne_right`).
 
 ## Main results
 
+* `Cslib.BitString.zipWith_xor_self`: pointwise XOR of a bit list with itself yields all `false`
+  bits of the same length.
 * `Cslib.BitString.zipWith_xor_replicate_false_left`: pointwise XOR on the left with all-false bits
   preserves any bit list.
 * `Cslib.BitString.zipWith_xor_replicate_false_right`: pointwise XOR on the right with all-false
@@ -32,6 +35,11 @@ and flips any nonempty list when zipped on the left or right with `true` bits
 public section
 
 namespace Cslib.BitString
+
+/-- Pointwise XOR of a bit list with itself yields all `false` bits of the same length. -/
+theorem zipWith_xor_self (w : List Bool) :
+    List.zipWith Bool.xor w w = List.replicate w.length false := by
+  simp only [List.zipWith_self, bne_self_eq_false, List.map_const']
 
 /-- Pointwise XOR with all-false bits on the left preserves any bit list. -/
 theorem zipWith_xor_replicate_false_left :

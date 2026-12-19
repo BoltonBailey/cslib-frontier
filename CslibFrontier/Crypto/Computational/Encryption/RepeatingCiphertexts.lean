@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Encryption.Authenticated
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListCollision
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Game.Notation
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -224,8 +223,8 @@ theorem eval_cpaGame_repeatToCPAAdversary_true {α : Type} (E : SymmetricCipher)
         at hstep
       unfold repeatWrapperStep at hstep
       by_cases hq : (q.2.length == n) = true
-      · supp_cases hstep [hq, runWith_norm, BitString.eval_sampleList, symmetricCPAReplyOn,
-          undelimit_encProd_encBits, dropDelimited_encProd_encBits] with
+      · supp_cases hstep [hq, runWith_norm, BitString.eval_sampleList,
+          symmetricCPAReplyOn_encProd] with
           ⟨r, hr, _, ⟨rawCt, hrawCt, rfl⟩, rfl, rfl⟩
         have hrLen : r.length = n := BitString.length_of_mem_support_uniformList hr
         simp only [hrLen, beq_self_eq_true, Bool.and_self, ↓reduceIte] at hrawCt
@@ -344,8 +343,7 @@ theorem eval_cpaGame_repeatToCPAAdversary_false_eq {α : Type} (E : SymmetricCip
       by_cases hq : (q.2.length == n) = true
       · have hqLen : q.2.length = n := beq_iff_eq.mp hq
         simp only [hq, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, pairWithUniform,
-          runWith_norm, BitString.eval_sampleList, symmetricCPAReplyOn, undelimit_encProd_encBits,
-          dropDelimited_encProd_encBits, pmf_norm]
+          runWith_norm, BitString.eval_sampleList, symmetricCPAReplyOn_encProd, pmf_norm]
         calc (ProbComp.eval (E.encrypt n k q.2)).bind
               (fun ct => (pairWithUniform n cs).bind fun seen =>
                 (BitString.uniformList n).bind fun r => PMF.pure (ct, (ct, r) :: seen))

@@ -16,6 +16,7 @@ public import CslibFrontier.Crypto.Computational.PseudorandomGenerator.NextBit
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator.Parallel
 public import CslibFrontier.Crypto.Game.StageControl
 public import CslibFrontier.Crypto.Game.TwoStageControl
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.Negligible
@@ -986,7 +987,7 @@ private theorem advantage_prg_zeroBitDistinguisher
       cases word[idx] <;> simp
     exact hcongr.trans (uniformList_bind_take_getD_eq_uniform_bool hidx fun _ => PMF.pure false)
   have h1 : Game.succProbability (ProbComp.eval (prgRealGame generator D n)) = 1 := by
-    rw [hreal, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+    rw [hreal, Game.succProbability_pure_true]
   have h2 : Game.succProbability (ProbComp.eval (prgIdealGame (· + 1) D n)) = 2⁻¹ := by
     rw [hideal, Game.succProbability, PMF.uniformOfFintype_apply]
     simp [ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
@@ -1040,9 +1041,8 @@ theorem guessingAdvantage_nextBitExperiment_padZeroBit_lastZeroTwoStage (n : ℕ
     simp [padZeroBit, hlen, List.getD_eq_getElem?_getD]
   rw [heval]
   ext
-  rw [Game.coe_guessingAdvantage]
-  simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one, NNReal.coe_one,
-    NNReal.coe_div, NNReal.coe_ofNat]
+  rw [Game.coe_guessingAdvantage, Game.succProbability_pure_true]
+  simp only [NNReal.coe_one, NNReal.coe_div, NNReal.coe_ofNat]
   norm_num [abs_of_pos]
 
 /-- Concrete finite-control two-stage refutation of `padZeroBit` under
@@ -1154,8 +1154,7 @@ theorem advantage_modWord_modOverflowDistinguisher (L m : ℕ → ℕ) {n : ℕ}
     exact_mod_cast hle
   apply NNReal.eq
   rw [Game.coe_advantage, hreal, hidealSucc]
-  simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one, NNReal.coe_one,
-    NNReal.coe_sub hleOne]
+  simp only [Game.succProbability_pure_true, NNReal.coe_one, NNReal.coe_sub hleOne]
   rw [abs_of_nonneg (sub_nonneg.mpr (by exact_mod_cast hleOne))]
 
 /-- Concrete finite-control refutation of modular reduction in the overflow regime

@@ -18,6 +18,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Computability.Probabilistic.Oracle.Guard
 import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.GuardedGame
+import CslibFrontier.Foundations.Data.BitString.List.ZipWith
 import CslibFrontier.Foundations.Data.BitString.Prefix
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -1365,14 +1366,6 @@ theorem isOraclePPT_cbcExtensionForger :
     IsOraclePPT (encProd encBits encBits) cbcExtensionForger := by
   realize_ppt [cbcExtensionForger]
 
-private theorem zipWith_xor_self : ∀ l : List Bool,
-    List.zipWith xor l l = List.replicate l.length false
-  | [] => rfl
-  | b :: bs => by
-    simp only [List.zipWith_cons_cons, bne_self_eq_false, List.length_cons, List.replicate_succ,
-      List.cons.injEq, true_and]
-    exact zipWith_xor_self bs
-
 private theorem cbcMacFamily_replicate_false (family : List Bool → List Bool → List Bool)
     {n : ℕ} (hn : 0 < n) {sk : List Bool} (hsk : sk.length = n) :
     cbcMacFamily family sk (List.replicate n false) =
@@ -1381,7 +1374,7 @@ private theorem cbcMacFamily_replicate_false (family : List Bool → List Bool �
       [List.replicate n false] := by
     simpa [Nat.div_self hn] using BitString.listRows_flatten [List.replicate n false] (by simp)
   simp only [cbcMacFamily, hsk, cbcMacWord, List.length_replicate, hrows1,
-    List.foldl_cons, List.foldl_nil, zipWith_xor_self]
+    List.foldl_cons, List.foldl_nil, BitString.zipWith_xor_self]
 
 private theorem length_cbcMacWord_le (family : List Bool → List Bool → List Bool) (n : ℕ)
     (key msg : List Bool) : (cbcMacWord family n key msg).length ≤ n := by
@@ -1406,7 +1399,7 @@ private theorem cbcMacFamily_zero_append_tag {family : List Bool → List Bool �
   have htagWord : cbcMacWord family n sk (List.replicate n false) = tag := by
     simp only [tag, cbcMacFamily, hsk]
   rw [cbcMacFamily, hsk, cbcMacWord_append_block family hn sk (by simp) htagLen, htagWord,
-    zipWith_xor_self, htagLen, ← htag1]
+    BitString.zipWith_xor_self, htagLen, ← htag1]
 
 private theorem eval_macSufCmaGameOn_cbcExtensionForger
     (family : List Bool → List Bool → List Bool) {n : ℕ} (hn : 0 < n) :

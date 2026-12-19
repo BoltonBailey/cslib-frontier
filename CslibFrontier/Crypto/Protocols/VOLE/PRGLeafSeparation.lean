@@ -10,11 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.VOLE.ROExtractor
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -233,9 +229,8 @@ theorem prgLeafProver_runWith_eq_map {d sdLen comLen rowLen : ℕ}
         (prf, ([], [(prf.fsQuery stmt, delta)])) := by
   simp only [prgLeafProver, runWith_norm]
   simp only [OracleComp.liftRight_query, OracleComp.runWith_eq_run_interpret,
-    OracleComp.run_interpret_query, voleithMemoize, RandomOracle.memoizeSum_inr, pmf_norm]
-  rw [Cslib.memoize_of_none _ _ _ rfl]
-  simp only [pmf_norm, PMF.map, Function.comp_def]
+    OracleComp.run_interpret_query, voleithMemoize, RandomOracle.memoizeSum_inr, Cslib.memoize_nil,
+    pmf_norm, PMF.map, Function.comp_def]
   rfl
 
 /-- Evaluating `prgLeafVerify` against `voleithMemoize` when the FS cache already maps

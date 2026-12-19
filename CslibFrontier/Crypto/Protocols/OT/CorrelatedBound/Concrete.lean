@@ -11,9 +11,9 @@ public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Crypto.Protocols.OT.CorrelatedBound.DealClient
 public import CslibFrontier.Crypto.Protocols.OT.Tetrahedral
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
@@ -176,9 +176,7 @@ private theorem pmf_eq_of_advantage_eqViewDistinguisher_zero {α : Type}
       r v₀ := fun r => by
     simp only [eqViewDistinguisher, ProbComp.eval_pure]
     exact bind_pure_decide_eq_apply_true' r v₀
-  have hadv := hzero v₀
-  rw [Game.advantage, nnDist_eq_zero] at hadv
-  ennreal_to_nnreal [Game.succProbability, ← hev] using hadv
+  simpa only [hev] using congrArg (· true) (Game.advantage_eq_zero_iff.mp (hzero v₀))
 
 private theorem eq_of_indistinguishable_zero_eqView {X In Coins Out : ℕ → Fin 2 → Type}
     {sc : ℕ → Schedule 2 noOracleSpec} {Resource : Type*}

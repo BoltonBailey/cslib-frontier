@@ -507,7 +507,7 @@ theorem le_succProbability_fiatShamirNIZKPokGame_zeroNIZKProver (i : ℕ × F.De
       ROMSignature.oracle, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.monad_map_eq_map,
       PMF.bind_map, PMF.pure_bind, Function.comp_def]
     dsimp only [StateT.run]
-    rw [memoize_of_none _ _ _ List.lookup_nil]
+    rw [memoize_nil]
     simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
   rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal, hgame, PMF.bind_apply]
   refine le_trans ?_ (le_tsum _ c₀)

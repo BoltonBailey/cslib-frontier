@@ -96,7 +96,7 @@ private theorem withVector_eq (s : Level) (observe : Observable s)
     (vector : PublicMatrix s → Fin s.params.k → Poly) :
     withVector s observe vector = (PMF.uniformOfFintype (PublicMatrix s)).bind fun A =>
       planted s observe A (vector A) := by
-  simp only [withVector, planted, memoize_of_none _ _ [] rfl, PMF.monad_bind_eq_bind,
+  simp only [withVector, planted, memoize_nil, PMF.monad_bind_eq_bind,
     PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
   exact PMF.bind_comm _ _ _
 

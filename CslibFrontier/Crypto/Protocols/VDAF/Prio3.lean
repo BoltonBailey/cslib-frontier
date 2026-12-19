@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.VDAF.Basic
 public import CslibFrontier.Crypto.Protocols.VDAF.FLP
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Sharing
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
@@ -405,17 +406,15 @@ theorem prio3_robustness_le (flp : FLP F inputLen numMul)
     have hgame : (prio3VDAF flp truncate s).disagreementGame () () () inShares =
         PMF.pure false := by
       simp only [VDAF.disagreementGame, pmf_norm, hconst, PMF.bind_const]
-    rw [hgame]
-    simp only [Game.succProbability, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
-      ENNReal.toNNReal_zero, zero_le]
+    simp only [hgame, Game.succProbability_pure_false, zero_le]
   invalidAccept_le := by
     intro _ _ _ inShares hinvalid
     rcases eq_or_ne s 0 with rfl | hs
     · have hfalse : ∀ r : flp.Challenge,
           ((prio3VDAF flp truncate 0).runPrep r () () () inShares).anyAccepted = false :=
         fun _ => by simp only [VDAF.PrepTranscript.anyAccepted, IsEmpty.exists_iff, decide_false]
-      simp only [VDAF.invalidAcceptGame, pmf_norm, hfalse, PMF.bind_const, Game.succProbability,
-        PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toNNReal_zero, zero_le]
+      simp only [VDAF.invalidAcceptGame, pmf_norm, hfalse, PMF.bind_const,
+        Game.succProbability_pure_false, zero_le]
     · have : NeZero s := ⟨hs⟩
       have hgame : (prio3VDAF flp truncate s).invalidAcceptGame () () () inShares =
           flp.verifyGame (∑ j : Fin s, (inShares j).measurementShare)
@@ -686,8 +685,7 @@ theorem uncheckedPrio3_robustness_attack_advantage_one (flp : FLP F inputLen num
         Option.isSome_some, decide_eq_true_eq]
       exact ⟨0, trivial⟩
     simp only [VDAF.invalidAcceptGame, pmf_norm, hconst, PMF.bind_const]
-  rw [hgame]
-  simp only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
+  rw [hgame, Game.succProbability_pure_true]
 
 end Prio3Scheme
 

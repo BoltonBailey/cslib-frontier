@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousCreditToken.Core
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -787,9 +788,7 @@ theorem factMonitor_safety_succWithin {n : ℕ} (maxCredit ctxBound : ℕ → �
       (ℕ → List Bool → ProbOracleComp (actExecSpec n AdvQ AdvR) Unit) → Prop) :
     Game.SuccWithin (factMonitorGame maxCredit ctxBound A C z) Within (fun _ _ => 0) := by
   intro κ _ prog _
-  rw [factMonitorGame_eq_pure_false]
-  simp only [Game.succProbability, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
-    ENNReal.toNNReal_zero, le_refl]
+  rw [factMonitorGame_eq_pure_false, Game.succProbability_pure_false]
 
 /-! ### Concrete sequential post-finalization double-spend prevention -/
 

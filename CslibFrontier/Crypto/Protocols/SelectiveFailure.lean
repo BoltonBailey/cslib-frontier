@@ -12,7 +12,6 @@ public import CslibFrontier.Languages.Probabilistic.Basic
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Tactic.ENNRealToNNReal
 
 /-!
 # Selective failure attacks on cryptographic protocols
@@ -181,23 +180,12 @@ theorem eval_failureRun (dev : Dev) (w : Secret) :
     M.advantage dev w w = 0 :=
   Game.advantage_self _
 
-/-- Two Boolean games have zero advantage iff they are equal as `PMF Bool` distributions. -/
-private theorem game_advantage_eq_zero_iff (g₁ g₂ : Game) :
-    Game.advantage g₁ g₂ = 0 ↔ g₁ = g₂ := by
-  rw [Game.advantage, nnDist_eq_zero]
-  refine ⟨fun h => ?_, fun h => by rw [h]⟩
-  have hfail : Game.failProbability g₁ = Game.failProbability g₂ := by
-    rw [Game.failProbability_eq, Game.failProbability_eq, h]
-  ext (_ | _)
-  · ennreal_to_nnreal [Game.failProbability] using hfail
-  · ennreal_to_nnreal [Game.succProbability] using h
-
 /-- `IsSelectiveFailureFree` holds iff for every deviation `dev`, the failure game distribution
 `M.failureGame dev w` is independent of the secret `w`. -/
 theorem isSelectiveFailureFree_iff :
     M.IsSelectiveFailureFree ↔ ∀ dev w₀ w₁, M.failureGame dev w₀ = M.failureGame dev w₁ :=
   forall_congr' fun _ => forall_congr' fun _ => forall_congr' fun _ =>
-    game_advantage_eq_zero_iff _ _
+    Game.advantage_eq_zero_iff
 
 /-- Support characterization of `IsDeterministicAttack`: under deviation `dev`, every output in the
 support of `M.exec dev w` has failure indicator `decide (out ≠ M.target w) = pred w`. -/

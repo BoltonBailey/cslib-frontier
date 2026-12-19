@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Probability.PMF.Coin
 import Mathlib.Tactic.Linarith
 
@@ -282,10 +283,9 @@ theorem exists_advantage_eq_div_of_output_comparisons (ρ ε : ℝ≥0) (hρ : 1
       ENNReal.toNNReal_coe]
   have hmul : ρ * ((1 - ε) / ρ) + ε = 1 := by
     rw [mul_div_cancel₀ _ (zero_lt_one.trans_le hρ).ne', tsub_add_cancel_of_le hε]
-  refine ⟨PMF.pure true, ideal, by rw [hsucc, hmul]; simp [succProbability],
+  refine ⟨PMF.pure true, ideal, by rw [hsucc, hmul, succProbability_pure_true],
     by simp [failProbability], NNReal.eq ?_⟩
-  rw [coe_advantage, hsucc, show (succProbability (PMF.pure true) : ℝ) = 1 by
-      simp [succProbability],
+  rw [coe_advantage, hsucc, succProbability_pure_true, NNReal.coe_one,
     abs_of_nonneg (sub_nonneg.mpr (NNReal.coe_le_one.mpr hle1))]
   simp only [NNReal.coe_div, NNReal.coe_add, NNReal.coe_sub hρ, NNReal.coe_sub hε, NNReal.coe_one]
   field_simp [hpos.ne']

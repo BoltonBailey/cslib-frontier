@@ -284,8 +284,7 @@ theorem not_succWithin_predictionGame_deterministicTrue :
   have hgame : ProbComp.eval (predictionGame deterministicTrueSource (fun _ _ => pure true) n) =
       PMF.pure true := by
     simp [pmf_norm, predictionGame, predictionExperiment, deterministicTrueSource]
-  simpa only [hgame, Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
-    using hε
+  simpa only [hgame, Game.succProbability_pure_true] using hε
 
 end TightnessRefutations
 

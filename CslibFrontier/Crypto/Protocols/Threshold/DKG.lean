@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Pedersen
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.UniformRelabel
@@ -290,12 +291,8 @@ theorem dkgAdvantage_eq_zero_iff {Party PK VK SK : Type*} {Adv View : Finset Par
   · intro h
     ext outcome
     classical
-    have hout := h fun r => PMF.pure (decide (r = outcome))
-    rw [dkgAdvantage, Game.advantage, nnDist_eq_zero, realGame, idealGame,
-      Game.succProbability, Game.succProbability, bind_pure_decide_eq_apply_true',
-      bind_pure_decide_eq_apply_true'] at hout
-    exact (ENNReal.toNNReal_eq_toNNReal_iff' (PMF.apply_ne_top _ _)
-      (PMF.apply_ne_top _ _)).mp hout
+    have hout := Game.advantage_eq_zero_iff.mp (h fun r => PMF.pure (decide (r = outcome)))
+    simpa only [realGame, idealGame, bind_pure_decide_eq_apply_true'] using congrArg (· true) hout
   · intro h dist
     rw [dkgAdvantage, realGame, idealGame, h]
     exact Game.advantage_self _

@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.VOLE.ROExtractor
 public import CslibFrontier.Languages.Probabilistic.IdealCipher
 public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.Oracle.Vector
-import CslibFrontier.Foundations.Data.Finset.CardFilter
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -126,19 +125,6 @@ theorem icmMemoizeProg_preserves {q : IdealCipher.Query Key Block} {t t' : ICMSt
       exact ⟨z, hz, rfl⟩
     · exact h j
 
-omit [Nonempty Block] in
-private theorem fresh_card (c : Cache Block) (p : PermQuery Block) :
-    Fintype.card Block - c.length ≤ (freshAnswers c p).card := by
-  classical
-  have h (l : Cache Block) : Fintype.card Block - l.length ≤
-      (Finset.univ.filter fun x : Block => l.lookup x = none).card := by
-    rw [Finset.card_filter_eq_sub, Finset.card_univ]
-    simp only [Option.ne_none_iff_isSome]
-    exact Nat.sub_le_sub_left (Cslib.RandomOracle.card_filter_lookup_isSome_le l) _
-  cases p with
-  | forward _ => simpa [freshAnswers, unusedRange, invLookup] using h (c.map Prod.swap)
-  | inverse _ => simpa [freshAnswers, unusedDomain] using h c
-
 /-- Counting step: for either query direction, only the unsampled endpoint is random. The set
 of targets may depend on the old transcript but not on the answer to this query. -/
 theorem icmMemoizeProg_fresh_targets_le (t : ICMState Key Block) (q : IdealCipher.Query Key Block)
@@ -149,7 +135,7 @@ theorem icmMemoizeProg_fresh_targets_le (t : ICMState Key Block) (q : IdealCiphe
   classical
   let s := freshAnswers (icmTable t q.1) q.2
   have hcard : Fintype.card Block - Q ≤ s.card :=
-    (Nat.sub_le_sub_left hlen _).trans (fresh_card _ _)
+    (Nat.sub_le_sub_left hlen _).trans (card_freshAnswers_ge _ _)
   have hs : s.Nonempty := Finset.card_pos.mp (lt_of_lt_of_le (Nat.sub_pos_of_lt hQ) hcard)
   rw [icmMemoizeProg, answer_of_cachedAnswer_eq_none hf hs, PMF.map_comp,
     PMF.toOuterMeasure_map_apply]
@@ -584,7 +570,7 @@ private theorem good_step (ε : ℝ≥0)
         if k = q.1 then some e else none)).trans ht
       have hc := (icmMemoizeProg_fresh_targets_le s.1 q (targets P s q.2) hQ hl hh)
       have hne : (freshAnswers (icmTable s.1 q.1) q.2).Nonempty := Finset.card_pos.mp <|
-        lt_of_lt_of_le (Nat.sub_pos_of_lt (lt_of_le_of_lt hl hQ)) (fresh_card _ _)
+        lt_of_lt_of_le (Nat.sub_pos_of_lt (lt_of_le_of_lt hl hQ)) (card_freshAnswers_ge _ _)
       simp only [icmMemoizeProg, answer_of_cachedAnswer_eq_none hh hne, hh, Option.isSome_none,
         Bool.false_eq_true, ↓reduceIte, PMF.map_comp, PMF.toOuterMeasure_map_apply] at hc ⊢
       refine (MeasureTheory.measure_mono (fun b hb => by

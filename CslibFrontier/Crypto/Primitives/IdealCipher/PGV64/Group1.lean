@@ -312,8 +312,8 @@ private theorem toOuterMeasure_dmHits_answer_le [AddCommGroup B] (σ : B) (q : Q
   have : Nonempty B := ⟨0⟩
   obtain ⟨k, pq⟩ := q
   dsimp only at hsz
-  have hcard : Fintype.card B - (st k).length ≤ (freshAnswers (st k) pq).card := by
-    cases pq; exacts [card_unusedRange_ge (st k), card_unusedDomain_ge (st k)]
+  have hcard : Fintype.card B - (st k).length ≤ (freshAnswers (st k) pq).card :=
+    card_freshAnswers_ge (st k) pq
   simp only [IdealCipher.answer, PMF.toOuterMeasure_map_apply]
   cases h : cachedAnswer (st k) pq with
   | some a =>

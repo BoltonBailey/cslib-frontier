@@ -394,7 +394,7 @@ private theorem eval_exec_roSaltGuessEnv_real (saltBits outBits : ℕ → ℕ) (
     (closeEval_real_inl_commit saltBits outBits κ {1} (by decide) b .waiting _ rfl),
     _root_.PMF.bind_bind]
   refine congrArg _ (funext fun salt => ?_)
-  erw [memoize_of_none _ _ _ rfl, PMF.map_bind, _root_.PMF.bind_bind]
+  erw [memoize_nil, PMF.map_bind, _root_.PMF.bind_bind]
   refine congrArg _ (funext fun h => ?_)
   erw [PMF.pure_map, PMF.pure_bind]
   dsimp only
@@ -594,7 +594,7 @@ private theorem eval_exec_roBindEquivocEnv_real (saltBits outBits : ℕ → ℕ)
   simp only [bind_assoc]
   erw [realRun_query_bind (closeEval_real_roParty saltBits outBits κ {0} 0 (false, 0) _ _)]
   simp only [h0, ↓reduceIte]
-  erw [memoize_of_none _ _ _ rfl, PMF.map_bind, _root_.PMF.bind_bind]
+  erw [memoize_nil, PMF.map_bind, _root_.PMF.bind_bind]
   refine congrArg _ (funext fun h₀ => ?_)
   erw [PMF.pure_map, PMF.pure_bind,
     realRun_query_bind (closeEval_real_roParty saltBits outBits κ {0} 0 (true, 0) _ _)]

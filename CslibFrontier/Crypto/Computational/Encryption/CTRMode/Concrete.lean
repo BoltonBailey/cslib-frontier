@@ -407,13 +407,12 @@ private theorem eval_ctrWrapAroundAdversary_eq
     {n : ℕ} (hn : 1 ≤ n) (bit : Bool) :
     ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
         (ctrWordEncrypt family) ctrWrapAroundAdversary bit n) = PMF.pure (!bit) := by
-  unfold symmetricCPAGameOn ctrWrapAroundAdversary symmetricCPAReplyOn
+  unfold symmetricCPAGameOn ctrWrapAroundAdversary
   have hvalid : blockPairValid n (List.replicate ((2 ^ n + 1) * n) false)
       (List.replicate (2 ^ n * n) false ++ List.replicate n true) = true := by
     simp [blockPairValid, Nat.add_mul]
-  simp only [runWith_norm, pmf_norm, BitString.eval_sampleList, encProd_apply, encBits_apply,
-    undelimit_delimit_append, dropDelimited_delimit_append, hvalid, ↓reduceIte,
-    ctrWordEncrypt, ivStreamEncrypt, ivModeEncrypt]
+  simp only [runWith_norm, pmf_norm, BitString.eval_sampleList, symmetricCPAReplyOn_encProd,
+    hvalid, ↓reduceIte, ctrWordEncrypt, ivStreamEncrypt, ivModeEncrypt]
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun k hk => ?_
   have hkLen : k.length = n := BitString.length_of_mem_support_uniformList hk
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun iv hiv => ?_
@@ -563,14 +562,13 @@ private theorem eval_detCPAAdversary_ctrWordEncrypt
               (iv₂ ++ List.zipWith xor (ctrWordKeystream family n k iv₂
                 ((List.replicate n false).length / n))
                 (List.replicate n false)).take (2 * n)) := by
-  unfold symmetricCPAGameOn SymmetricCipher.detCPAAdversary symmetricCPAReplyOn
+  unfold symmetricCPAGameOn SymmetricCipher.detCPAAdversary
   have hv₁ : blockPairValid n (List.replicate n false) (List.replicate n true) = true := by
     simp [blockPairValid]
   have hv₂ : blockPairValid n (List.replicate n false) (List.replicate n false) = true := by
     simp [blockPairValid]
-  simp only [runWith_norm, pmf_norm, BitString.eval_sampleList, encProd_apply, encBits_apply,
-    undelimit_delimit_append, dropDelimited_delimit_append, hv₁, hv₂, ↓reduceIte,
-    ite_self, ctrWordEncrypt, ivStreamEncrypt, ivModeEncrypt]
+  simp only [runWith_norm, pmf_norm, BitString.eval_sampleList, symmetricCPAReplyOn_encProd,
+    hv₁, hv₂, ↓reduceIte, ite_self, ctrWordEncrypt, ivStreamEncrypt, ivModeEncrypt]
 
 private theorem take_n_eq_left_of_take_two_mul_eq {iv₁ xs₁ iv₂ xs₂ : List Bool} {n : ℕ}
     (hiv₁ : iv₁.length = n) (hiv₂ : iv₂.length = n)
@@ -729,12 +727,11 @@ private theorem eval_ctrZeroBlockAdversary_eq {n : ℕ} (hn : 1 ≤ n) (bit : Bo
     ProbComp.eval (symmetricCPAGameOn blockPairValid BitString.sampleList
         (ctrWordEncrypt ctrZeroKeystreamFamily) ctrZeroBlockAdversary bit n) =
       PMF.pure (!bit) := by
-  unfold symmetricCPAGameOn ctrZeroBlockAdversary symmetricCPAReplyOn
+  unfold symmetricCPAGameOn ctrZeroBlockAdversary
   have hvalid : blockPairValid n (List.replicate n false) (List.replicate n true) = true := by
     simp [blockPairValid]
-  simp only [runWith_norm, pmf_norm, BitString.eval_sampleList, encProd_apply, encBits_apply,
-    undelimit_delimit_append, dropDelimited_delimit_append, hvalid, ↓reduceIte,
-    ctrWordEncrypt, ivStreamEncrypt, ivModeEncrypt]
+  simp only [runWith_norm, pmf_norm, BitString.eval_sampleList, symmetricCPAReplyOn_encProd,
+    hvalid, ↓reduceIte, ctrWordEncrypt, ivStreamEncrypt, ivModeEncrypt]
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun k _ => ?_
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun iv hiv => ?_
   have hivLen := BitString.length_of_mem_support_uniformList hiv

@@ -1037,9 +1037,9 @@ theorem succProbability_oprfZeroGuessEnv_foprf {Param AdvQ AdvR : Type}
       refine PMF.bind_congr_on_support _ _ _ fun st₀ hst₀ => ?_
       have ⟨hsec0, _, _, htab0⟩ := mem_support_execMachine_foprf_init gen outBits A κ C hst₀
       simp only [Machine.runFrom_pure, pure_bind, htab0, List.lookup_nil, evalTable,
-        evalRandomOracle, StateT.run, hsec0, memoize_of_none _ _ _ List.lookup_nil,
-        bind_assoc, Machine.closeProgram_bind, Machine.closeProgram_sample,
-        Machine.closeProgram_pure, ProbComp.eval_bind, PFunctor.FreeM.bind_eq_bind]
+        evalRandomOracle, StateT.run, hsec0, memoize_nil, bind_assoc, Machine.closeProgram_bind,
+        Machine.closeProgram_sample, Machine.closeProgram_pure, ProbComp.eval_bind,
+        PFunctor.FreeM.bind_eq_bind]
     rw [hinit, PMF.bind_const]
   rw [hgame]
   have happly : ProbComp.eval ((dyadicSample outBits κ).bind fun v => pure (decide (v = 0))) true =

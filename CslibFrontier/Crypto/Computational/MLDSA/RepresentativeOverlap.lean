@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.PublicKeyHash
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
 
 /-!
@@ -97,13 +98,12 @@ theorem QuantumSigningForger.matchingRepresentative_le (C : QuantumSigningForger
   unfold Xofs.keyExperiment
   refine Game.succProbability_bind_le_add_on_support _ fun seed _ => ?_
   cases H.keyGen s seed with
-  | none => simp [Game.succProbability]
+  | none => simp [Game.succProbability_pure_false]
   | some keys =>
     by_cases eq : H.h256.readBytes keys.publicKey 64 = keys.publicKey.take 64
-    · simp only [eq, decide_true, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+    · simp only [eq, decide_true, Game.succProbability_pure_true]
       exact (Game.succProbability_le_one _).trans le_add_self
-    · simp only [eq, decide_false, Game.succProbability,
-        PMF.pure_apply_of_ne false true (by decide), ENNReal.toNNReal_zero, add_zero]
+    · simp only [eq, decide_false, Game.succProbability_pure_false, add_zero]
       refine le_of_eq (congrArg (fun f => ((C.transcript H s keys).map f true).toNNReal)
         (funext fun z => ?_))
       cases h : H.matchingRepresentativeInput keys.publicKey z.2 with

@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Fi
 public import CslibFrontier.Computability.Probabilistic.Parameter
 public import CslibFrontier.Crypto.Computational.Encryption.SymmetricCPA
 public import CslibFrontier.Crypto.Encoding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Crypto.Negligible.Basic
@@ -599,8 +598,8 @@ private theorem eval_cpaGame_detCPAAdversary_true (E : SymmetricCipher) (ctBound
     Bool.false_ne_true.symm
       (List.mem_replicate.mp (h ▸ List.mem_replicate.mpr ⟨Nat.ne_of_gt hn, rfl⟩)).2
   refine PMF.bind_eq_pure_of_forall_mem_support fun ke hke => ?_
-  simp only [symmetricCPAReplyOn, undelimit_encProd_encBits, dropDelimited_encProd_encBits,
-    List.length_replicate, beq_self_eq_true, Bool.and_self, ↓reduceIte]
+  simp only [symmetricCPAReplyOn_encProd, List.length_replicate, beq_self_eq_true,
+    Bool.and_self, ↓reduceIte]
   refine PMF.bind_eq_pure_of_forall_mem_support fun c₁ hc₁ => ?_
   have hc₁Len := hctLen ke hke (List.replicate n true) List.length_replicate c₁ hc₁
   refine PMF.bind_eq_pure_of_forall_mem_support fun c₂ hc₂ => ?_

@@ -448,8 +448,8 @@ private theorem map_kill_splitWorld (s₀ : State Block) :
   · have hstep : chainStep forgetfulWithBad ⟨0, r.last.key, c.next r.last.v 0⟩ (st, false) =
         (PMF.uniformOfFintype Block).map fun y => (y, (⟨Function.update st.cache r.last.key
           [(c.next r.last.v 0, y)], Function.update st.claimed r.last.key true⟩, false)) := by
-      simp [chainStep, List.isEmpty_iff.mp hK, forgetfulWithBad, cachedAnswer, freshAnswers,
-        mem_unusedRange_iff, invLookup, PMF.map_comp, Function.comp_def, PermQuery.toCacheEntry]
+      simp [chainStep, List.isEmpty_iff.mp hK, forgetfulWithBad, cachedAnswer, PMF.map_comp,
+        Function.comp_def, PermQuery.toCacheEntry]
     simp only [ProbOracleComp.runWith_bind, chainCall, ProbOracleComp.runWith_query,
       splitHandler_inl, hstep, PMF.bind_map, Function.comp_def, splitHandler_leak,
       runWith_splitHandler_simulate, PMF.map_bind, map_kill_runWith_splitAdvStep, mask_update,

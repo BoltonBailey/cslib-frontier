@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Probabilistic.ControlTime.Composition
 public import CslibFrontier.Crypto.Computational.BonehBoyenSig.FullSecurity
 public import CslibFrontier.Crypto.Computational.BonehBoyenSig.Security
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Support
@@ -658,10 +659,9 @@ theorem not_weakCma_of_zeroQueryDLog (P : DecodablePairingGroupFamily) (setup : 
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s) :
     ¬ WeakCMA P setup := by
   intro hWeak
-  have hneg := hWeak _ (isPPT_weakZeroQueryDLogForger P.toPairingGroupFamily hExpPoly)
-  simp only [weakCmaGame_weakZeroQueryDLogForger_eq_pure_true P setup hExp,
-    Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hneg
-  exact not_negligible_const (c := 1) one_ne_zero hneg
+  exact not_negligible_const (c := 1) one_ne_zero <| by
+    simpa only [weakCmaGame_weakZeroQueryDLogForger_eq_pure_true P setup hExp,
+      Game.succProbability_pure_true] using hWeak _ (isPPT_weakZeroQueryDLogForger _ hExpPoly)
 
 private def qsdhZeroQueryDLogAdversary (P : PairingGroupFamily)
     (decodeG1Exp : P.G₀.Desc × List Bool → ℕ) : QSDHAdversary P :=
@@ -705,7 +705,7 @@ theorem not_qsdhHard_of_zeroQueryDLog (P : PairingGroupFamily) (setup : ℕ → 
           (by simpa only [ZMod.natCast_zmod_val] using hExp d x)
     rw [hxm]
     simp
-  simp only [hwin, Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hneg
+  simp only [hwin, Game.succProbability_pure_true] at hneg
   exact not_negligible_const (c := 1) one_ne_zero hneg
 
 /-- A `0`-query uniform strict-PPT adaptive `FullForger` exploiting any deterministic `G₁` exponent
@@ -806,9 +806,8 @@ theorem not_fullEufCma_of_zeroQueryDLog (P : DecodablePairingGroupFamily)
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s) :
     ¬ FullEUFCMA P setup := by
   intro hFull
-  have hneg := hFull _ (isPPT_fullZeroQueryDLogForger P.toPairingGroupFamily hExpPoly)
-  simp only [fullEufCmaWordGame_fullZeroQueryDLogForger_eq_pure_true P setup hExp,
-    Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one] at hneg
-  exact not_negligible_const (c := 1) one_ne_zero hneg
+  exact not_negligible_const (c := 1) one_ne_zero <| by
+    simpa only [fullEufCmaWordGame_fullZeroQueryDLogForger_eq_pure_true P setup hExp,
+      Game.succProbability_pure_true] using hFull _ (isPPT_fullZeroQueryDLogForger _ hExpPoly)
 
 end Cslib.Crypto.BonehBoyenSig

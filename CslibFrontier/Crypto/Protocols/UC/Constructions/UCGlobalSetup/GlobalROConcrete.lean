@@ -397,13 +397,6 @@ theorem sameKeyCheckProg_isQueryBounded (q₀ : List Bool) :
     (OracleComp.isCostBounded_map_iff _ _ _).mpr
       (ProbOracleComp.IsQueryBounded.query q₀)).mono (by decide)
 
-private theorem memoize_nil_pmf {Key Value : Type} [BEq Key]
-    (compute : Key → PMF Value) (key : Key) :
-    memoize compute key ([] : List (Key × Value)) =
-      (compute key).map (fun value => (value, [(key, value)])) := by
-  rw [memoize_of_none compute key [] rfl]
-  rfl
-
 private theorem eval_exec_localROProto (outLen : ℕ → ℕ)
     {AdvQ AdvR : Type} (A : ExecAdversary 1 (List Bool) (List Bool) Unit Unit AdvQ AdvR)
     (C : Finset (Fin 1)) (Z : Environment 1 (List Bool) (List Bool) AdvQ AdvR)
@@ -470,7 +463,7 @@ private theorem gExec_gROReader_within_one_eq_zero (outLen : ℕ → ℕ)
     () sπ₀ [] rfl hinit rfl (fun i x => ?_) (fun u => ?_) Z z hZ
   · obtain rfl : i = 0 := Fin.eq_zero i
     rw [hparty x]
-    uc_norm [gROReaderProto, memoize_nil_pmf]
+    uc_norm [gROReaderProto, memoize_nil]
   · cases u
     uc_norm [gROReaderProto, hback]
 
@@ -489,7 +482,7 @@ theorem gRO_advantage_reader_indepRO_within_one_eq_zero (outLen : ℕ → ℕ)
     (κ, []) rfl (by uc_norm [IdealFunctionality.toGlobalProtocol, indepROFunc, StateT.run])
     (fun x => ?_) Z z hZ
   uc_norm [IdealFunctionality.toGlobalProtocol, indepROFunc, StateT.run, ProbComp.eval_memoize,
-    memoize_nil_pmf, BitString.eval_uniformBits]
+    memoize_nil, BitString.eval_uniformBits]
 
 /-- Exact distinguishing advantage `1 - (2⁻¹ : ℝ≥0) ^ m` between `PMF.pure true` and two
 independent `uniformList m` equality checks. -/
@@ -553,7 +546,7 @@ private theorem eval_gExec_gROReader_dummy (outLen : ℕ → ℕ) (q₀ : List B
         (netSpec (List Bool) (List Bool)))
       ∅ (roMismatchEnv q₀) κ z).eval = PMF.pure true := by
   rw [eval_gExec_roMismatchEnv outLen q₀ _ _ κ z () rfl]
-  uc_norm [gROReaderProto, memoize_nil_pmf]
+  uc_norm [gROReaderProto, memoize_nil]
   refine (Probability.PMF.bind_congr_on_support _ _ _ fun v _ => ?_).trans (PMF.bind_const _ _)
   have hhit : ([(q₀, v)] : List (List Bool × List Bool)).lookup q₀ = some v := by
     simp [List.lookup]
@@ -571,7 +564,7 @@ private theorem eval_gExec_indepRO_any (outLen : ℕ → ℕ) (q₀ : List Bool)
         (BitString.uniformList (outLen κ)).map fun r₂ => decide (r₁ = r₂) := by
   rw [eval_gExec_roMismatchEnv outLen q₀ _ S κ z (κ, []) rfl]
   uc_norm [IdealFunctionality.toGlobalProtocol, indepROFunc, StateT.run, ProbComp.eval_memoize,
-    memoize_nil_pmf, BitString.eval_uniformBits, Option.some.injEq]
+    memoize_nil, BitString.eval_uniformBits, Option.some.injEq]
 
 /-- **Exact non-programmability separation (`q = 2`):** against shared `gRO outLen`, every
 (unbounded) simulator `S` incurs distinguishing advantage `1 - (2⁻¹ : ℝ≥0) ^ outLen κ` against
@@ -643,7 +636,7 @@ theorem gRO_advantage_reader_flipRO_within_one_eq_zero (outLen : ℕ → ℕ)
     (fun x => ?_) Z z hZ
   have hbij : Function.Bijective (List.map Bool.not) :=
     Function.Involutive.bijective fun l => by simp [List.map_map, Function.comp_def]
-  uc_norm [flipROProto, memoize_nil_pmf]
+  uc_norm [flipROProto, memoize_nil]
   change (BitString.uniformList (outLen κ)).map (some ∘ List.map Bool.not) = _
   rw [← PMF.map_comp, BitString.uniformList_map_of_bijective _ hbij (fun _ => List.length_map _)]
 
@@ -665,7 +658,7 @@ private theorem eval_gExec_flipRO_any {outLen : ℕ → ℕ} {κ : ℕ} (hlen : 
     (z : List Bool) :
     (GlobalExec (gRO outLen) flipROProto S ∅ (roMismatchEnv q₀) κ z).eval = PMF.pure false := by
   rw [eval_gExec_roMismatchEnv outLen q₀ _ S κ z () rfl]
-  uc_norm [flipROProto, memoize_nil_pmf]
+  uc_norm [flipROProto, memoize_nil]
   refine (Probability.PMF.bind_congr_on_support _ _ _ fun v hv => ?_).trans (PMF.bind_const _ _)
   have hvlen : 1 ≤ v.length := (BitString.length_of_mem_support_uniformList hv).symm ▸ hlen
   have hhit : ([(q₀, v)] : List (List Bool × List Bool)).lookup q₀ = some v := by
@@ -721,8 +714,9 @@ theorem gRO_advantage_uncached_within_one_eq_zero (outLen : ℕ → ℕ) (κ : �
   have hEq := Machine.eval_run_eq_of_probQueryBounded_one (gRO outLen κ) (uncachedROSetup outLen κ)
     [] () rfl rfl (fun q => ?_) hD
   · rw [hEq, Game.advantage_self]
-  · rw [closeEval_gRO_handle, memoize_nil_pmf]
+  · rw [closeEval_gRO_handle, memoize_nil]
     uc_norm [uncachedROSetup, StateT.run, BitString.eval_uniformBits]
+    exact (PMF.map_id _).symm
 
 /-- Exact fresh-miss vs. cache-hit advantage (`1 - (2⁻¹) ^ outLen κ`) separating memoized `gRO`
 from stateless `uncachedROSetup` in `2` queries (`sameKeyCheckProg q₀`). -/

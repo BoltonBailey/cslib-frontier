@@ -408,7 +408,7 @@ private lemma run_dleqVRFVerify_zeroProof (F : PrimeOrderGroupFamily) (chalLen :
       ProbComp.eval ((dleqWordRO (chalLen n) ((), q)).run []) =
         (BitString.uniformList (chalLen n)).map fun w => (w, [(q, w)]) := fun q => by
     change ProbComp.eval (Cslib.memoize (fun _ => BitString.sampleList (chalLen n)) q []) = _
-    simp only [Cslib.memoize_of_none _ _ [] rfl, ProbComp.eval_bind, BitString.eval_sampleList,
+    simp only [Cslib.memoize_nil, ProbComp.eval_bind, BitString.eval_sampleList,
       ProbComp.eval_pure]
     rfl
   simp only [dleqVRFVerify, ProbComp.eval_map, ProbOracleComp.runState_bind,

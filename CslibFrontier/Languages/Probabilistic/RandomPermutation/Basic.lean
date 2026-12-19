@@ -45,7 +45,9 @@ type `α`:
 * `Cslib.RandomPermutation.isQueryBounded_liftForward`,
   `Cslib.RandomPermutation.isQueryBounded_liftBoolProd`: query-bound preservation for liftings.
 * `Cslib.RandomPermutation.card_unusedDomain_ge`, `Cslib.RandomPermutation.card_unusedRange_ge`,
-  `Cslib.RandomPermutation.card_notMem_freshAnswers_le`: cache cardinality bounds.
+  `Cslib.RandomPermutation.freshAnswers_nil`, `Cslib.RandomPermutation.card_freshAnswers_ge`,
+  `Cslib.RandomPermutation.card_notMem_freshAnswers_le`: fresh-answer empty-cache and cardinality
+  bounds.
 * `Cslib.RandomPermutation.IsPartialBijection.freshAnswers_nonempty`,
   `Cslib.RandomPermutation.IsPartialBijection.cons_toCacheEntry`: partial-bijection preservation.
 * `Cslib.RandomPermutation.card_extPerms_eq_card_freshAnswers_mul`,
@@ -527,6 +529,19 @@ query and `unusedDomain cache` for an inverse query. -/
 @[expose] def freshAnswers (cache : Cache α) : PermQuery α → Finset α
   | .forward _ => unusedRange cache
   | .inverse _ => unusedDomain cache
+
+/-- Every element of `α` is a fresh answer for any query against the empty cache. -/
+@[simp]
+theorem freshAnswers_nil (q : PermQuery α) :
+    freshAnswers ([] : Cache α) q = Finset.univ := by
+  cases q <;> ext a <;> simp [freshAnswers]
+
+/-- The number of fresh answers for any query is at least `|α| - cache.length`. -/
+theorem card_freshAnswers_ge (cache : Cache α) (q : PermQuery α) :
+    Fintype.card α - cache.length ≤ (freshAnswers cache q).card := by
+  cases q with
+  | forward _ => exact card_unusedRange_ge cache
+  | inverse _ => exact card_unusedDomain_ge cache
 
 /-- A permutation agreeing with `cache` answers any missed query with an element of
 `freshAnswers cache q`. -/

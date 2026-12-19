@@ -841,7 +841,7 @@ private theorem heapWitness5Verify_mem_support :
     dsimp only [StateT.run]
     refine ⟨(0, [((false, [sib], []), 0)]), ?_,
       Prod.ext (funext fun i => Fin.eq_zero i ▸ rfl) rfl⟩
-    rw [memoize_of_none _ _ _ rfl]
+    rw [memoize_nil]
     simp only [pmf_norm, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
     exact ⟨0, hunif 0, rfl⟩
   · simp only [RandomOracle.run_interpret_memoizeSum_liftLeft, heapBcsVerifyOpeningsProg, prf,

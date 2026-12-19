@@ -30,8 +30,12 @@ repeated `ENNReal.toNNReal_coe` / `PMF.apply_ne_top` / `PMF.bind_eq_pure_of_fora
 * `Cslib.Crypto.Game.succProbability_eq_iff_apply_true_eq`: exact equivalence between `ℝ≥0`
   `succProbability` equality and `ℝ≥0∞` acceptance probability equality.
 * `Cslib.Crypto.Game.succProbability_eq_one_iff`,
-  `Cslib.Crypto.Game.succProbability_eq_zero_iff`: `succProbability` equals `1` (resp. `0`) iff
-  the game is `PMF.pure true` (resp. `PMF.pure false`).
+  `Cslib.Crypto.Game.succProbability_eq_zero_iff`,
+  `Cslib.Crypto.Game.succProbability_pure_true`,
+  `Cslib.Crypto.Game.succProbability_pure_false`: `succProbability` equals `1` (resp. `0`) iff
+  the game is `PMF.pure true` (resp. `PMF.pure false`), and the matching evaluation equations.
+* `Cslib.Crypto.Game.advantage_eq_zero_iff`: two Boolean games have advantage `0` iff they are
+  equal distributions.
 * `Cslib.Crypto.Game.succProbability_bind_eq_of_support`: a second-stage game with constant
   `succProbability` across `μ.support` preserves that value under `PMF.bind`.
 * `Cslib.Crypto.Game.succProbability_map_eq_toOuterMeasure`,
@@ -67,6 +71,22 @@ theorem succProbability_eq_zero_iff {g : Game} :
     g.succProbability = 0 ↔ g = PMF.pure false := by
   rw [succProbability_eq_iff_apply_true_eq, ENNReal.coe_zero]
   exact ⟨fun h => Probability.PMF.ext_bool (by simpa using h), fun h => by simp [h]⟩
+
+/-- The deterministic game `PMF.pure true` succeeds with probability `1`. -/
+theorem succProbability_pure_true : succProbability (PMF.pure true) = 1 :=
+  succProbability_eq_one_iff.mpr rfl
+
+/-- The deterministic game `PMF.pure false` succeeds with probability `0`. -/
+theorem succProbability_pure_false : succProbability (PMF.pure false) = 0 :=
+  succProbability_eq_zero_iff.mpr rfl
+
+/-- Two Boolean games have distinguishing advantage `0` iff they are equal distributions. -/
+theorem advantage_eq_zero_iff {g₁ g₂ : Game} :
+    advantage g₁ g₂ = 0 ↔ g₁ = g₂ := by
+  refine ⟨fun h => ?_, fun h => h ▸ advantage_self g₁⟩
+  have hsucc : succProbability g₁ = succProbability g₂ := nnDist_eq_zero.mp h
+  exact Probability.PMF.ext_bool (by
+    rw [← coe_succProbability_ennreal, ← coe_succProbability_ennreal, hsucc])
 
 /-- If every supported second-stage game `f a` has the same `Game.succProbability = c`, then
 `μ.bind f` has `Game.succProbability = c`. -/

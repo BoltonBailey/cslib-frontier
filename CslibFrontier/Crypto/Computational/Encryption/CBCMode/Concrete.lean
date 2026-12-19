@@ -531,12 +531,11 @@ theorem advantage_cbcEncrypt_cbcIdBlockCipher_eq_one (n : ℕ) :
       (fun m => blockPairValid (cbcIdBlockCipher.blockLen m))
       (fun m => BitString.sampleList (cbcIdBlockCipher.keyLen m))
       cbcIdBlockCipher.cbcEncrypt cbcTwoBlockIdWordAttack b w) = PMF.pure (!b) := by
-    simp only [symmetricCPAGameOn, symmetricCPAReplyOn, cbcIdBlockCipher, cbcTwoBlockIdWordAttack,
-      id_eq, encProd_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
-      hval, ↓reduceIte, ProbOracleComp.run_map, ProbOracleComp.run_query, BlockCipher.cbcEncrypt,
-      ivModeEncrypt, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
-      BitString.eval_sampleList, Function.comp_def, ← PMF.bind_pure_comp,
-      PMF.bind_bind, PMF.pure_bind]
+    simp only [symmetricCPAGameOn, cbcIdBlockCipher, cbcTwoBlockIdWordAttack,
+      id_eq, symmetricCPAReplyOn_encProd, hval, ↓reduceIte, ProbOracleComp.run_map,
+      ProbOracleComp.run_query, BlockCipher.cbcEncrypt, ivModeEncrypt, ProbComp.eval_bind,
+      ProbComp.eval_map, ProbComp.eval_pure, BitString.eval_sampleList, Function.comp_def,
+      ← PMF.bind_pure_comp, PMF.bind_bind, PMF.pure_bind]
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun k _ =>
       Probability.PMF.bind_eq_pure_of_forall_mem_support fun iv hiv => ?_
     have hivLen : iv.length = w := BitString.length_of_mem_support_uniformList hiv
@@ -629,8 +628,7 @@ private theorem eval_cbcTwoQueryCollisionAttack_true (E : BlockCipher) {n : ℕ}
       (fun m => BitString.sampleList (E.keyLen m))
       E.cbcEncrypt (cbcTwoQueryCollisionAttack E) true n) = PMF.pure false := by
   let w := E.blockLen n
-  simp only [symmetricCPAGameOn, symmetricCPAReplyOn, cbcTwoQueryCollisionAttack,
-    encProd_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
+  simp only [symmetricCPAGameOn, cbcTwoQueryCollisionAttack, symmetricCPAReplyOn_encProd,
     blockPairValid_replicate, ↓reduceIte, ProbOracleComp.run_bind, ProbOracleComp.run_map,
     ProbOracleComp.run_query, BlockCipher.cbcEncrypt, ivModeEncrypt,
     ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, BitString.eval_sampleList,
@@ -687,8 +685,7 @@ theorem inv_two_pow_le_advantage_cbcTwoQueryCollisionAttack (E : BlockCipher) {n
               (iv2 ++ (cbcWordBody (E.encrypt n) w k iv2
                 (List.replicate w false))).take (2 * w))) := by
     dsimp only [w]
-    simp only [symmetricCPAGameOn, symmetricCPAReplyOn, cbcTwoQueryCollisionAttack,
-      encProd_apply, encBits_apply, undelimit_delimit_append, dropDelimited_delimit_append,
+    simp only [symmetricCPAGameOn, cbcTwoQueryCollisionAttack, symmetricCPAReplyOn_encProd,
       blockPairValid_replicate, Bool.false_eq_true, ↓reduceIte, ProbOracleComp.run_bind,
       ProbOracleComp.run_map, ProbOracleComp.run_query, ProbOracleComp.run_pure,
       BlockCipher.cbcEncrypt, ivModeEncrypt, ProbComp.eval_bind, ProbComp.eval_map,

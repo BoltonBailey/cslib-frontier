@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.BitString.List.Injectivity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Circuit.InnerSize
+import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
@@ -639,8 +640,7 @@ theorem succProbability_isolatedVarDistinguisher_of_hasIsolatedVar {n : ℕ} (hn
     refine ⟨x, fun t => ?_⟩
     have hup := ofList_spliceOne x t.val true
     rw [hup, hindep]
-  rw [evalBooleanOracle_isolatedVarDistinguisher_raw, htrue]
-  simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+  rw [evalBooleanOracle_isolatedVarDistinguisher_raw, htrue, Game.succProbability_pure_true]
 
 private def evalSingleHom (n : ℕ) (x : Fin n) : BooleanFunction n →+ (Fin n → Bool × Bool) where
   toFun f t :=
@@ -926,8 +926,7 @@ theorem succProbability_criticalPathDistinguisher_of_not_disjoint_criticalPath {
     refine ⟨x, y, hxy, hor.imp (fun hand t => ?_) (fun hxor t => ?_)⟩
     · rw [hq t]; dsimp only; exact (not_isAnd4_eq_true_iff _).mpr (hand _)
     · rw [hq t]; dsimp only; exact (not_isXor4_eq_true_iff _).mpr (hxor _)
-  rw [evalBooleanOracle_criticalPathDistinguisher_raw, htrue]
-  simp only [Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+  rw [evalBooleanOracle_criticalPathDistinguisher_raw, htrue, Game.succProbability_pure_true]
 
 private def evalPairHom (n : ℕ) (x y : Fin n) : BooleanFunction n →+ (Fin n → QuadBool) where
   toFun f t := quadAt n x y f t
@@ -1053,10 +1052,9 @@ theorem prob_complexity_lt_two_mul_sub_two_le_advantage_ideal
     (g₁ := evalBooleanOracle isolatedVarDistinguisher n)
     (g₂ := evalBooleanOracle criticalPathDistinguisher n) fun f _ => ?_).trans ?_
   · by_cases hlt : complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2
-    · simpa only [Function.comp_apply, hlt, decide_true, Game.succProbability, PMF.pure_apply_self,
-        ENNReal.toNNReal_one] using lt_two_mul_sub_two_distinguishers_ge_one hn hlt
-    · simp only [Function.comp_apply, hlt, decide_false, Game.succProbability, PMF.pure_apply,
-        Bool.true_eq_false, ↓reduceIte, ENNReal.toNNReal_zero, zero_le]
+    · simpa only [Function.comp_apply, hlt, decide_true, Game.succProbability_pure_true] using
+        lt_two_mul_sub_two_distinguishers_ge_one hn hlt
+    · simp only [Function.comp_apply, hlt, decide_false, Game.succProbability_pure_false, zero_le]
   have h1 := Game.succProbability_le_add_of_advantage_le
     (g₀ := booleanPRFRealGame D isolatedVarDistinguisher n)
     (g₁ := booleanPRFIdealGame isolatedVarDistinguisher n) le_rfl

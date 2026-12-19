@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.Eval
 
 /-!
 # Distinguishing advantage for semi-honest privacy
@@ -114,11 +115,8 @@ theorem semiHonestAdvantage_eq_zero_iff (proto : Protocol m spec sc In Coins Out
   · intro h
     ext a
     classical
-    have ha := h fun r => pure (decide (r = a))
-    rw [semiHonestAdvantage, Game.advantage, nnDist_eq_zero, ProbComp.eval_bind,
-      Game.succProbability, Game.succProbability, bind_eval_decide_eq, bind_eval_decide_eq] at ha
-    exact (ENNReal.toNNReal_eq_toNNReal_iff' (PMF.apply_ne_top _ _)
-      (PMF.apply_ne_top _ _)).mp ha
+    have ha := Game.advantage_eq_zero_iff.mp (h fun r => pure (decide (r = a)))
+    simpa only [ProbComp.eval_bind, bind_eval_decide_eq] using congrArg (· true) ha
   · intro h D
     rw [semiHonestAdvantage, ProbComp.eval_bind, h]
     exact Game.advantage_self _

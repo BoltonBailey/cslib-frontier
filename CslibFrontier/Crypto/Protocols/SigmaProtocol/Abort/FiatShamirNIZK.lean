@@ -146,7 +146,7 @@ theorem fiatShamirAbortNIZKCompleteGame_eq_map_isSome {P : AbortSigmaProtocol X 
     simp only [fiatShamirAbortNIZKProve, interpret_map, interpret_query, StateT.run_map,
       PMF.monad_map_eq_map, PMF.bind_map, Function.comp_def, oracle]
     change (memoize (fun _ => PMF.uniformOfFintype C) (y, ts.1) []).bind _ = _
-    rw [memoize_of_none _ _ _ rfl]
+    rw [memoize_nil]
     simp only [pmf_norm]
     refine congrArg (PMF.bind _) (funext fun c => ?_)
     cases hr : P.respond x y ts.2 c with

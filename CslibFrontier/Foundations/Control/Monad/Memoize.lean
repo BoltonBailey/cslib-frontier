@@ -27,6 +27,7 @@ can charge for lookup and storage without changing the client program.
 
 ## Main results
 
+* `Cslib.memoize_nil`: querying the empty cache runs the computation and stores the single entry.
 * `Cslib.memoize_repeat`: repeated queries share their answer and perform the effect once.
 * `Cslib.memoize_map`: injective key representations and mapped values preserve execution.
 
@@ -65,6 +66,13 @@ theorem memoize_of_none (compute : Key → m Value) (key : Key) (cache : List (K
       let value ← compute key
       pure (value, (key, value) :: cache)) := by
   simp [memoize, h]
+
+/-- Querying the empty cache runs `compute key` and stores the single resulting entry. -/
+theorem memoize_nil (compute : Key → m Value) (key : Key) :
+    memoize compute key ([] : List (Key × Value)) = (do
+      let value ← compute key
+      pure (value, [(key, value)])) :=
+  memoize_of_none compute key [] rfl
 
 /-- Two immediate calls at the same key return the same value and perform the effect once. -/
 theorem memoize_repeat [LawfulMonad m] [LawfulBEq Key]
