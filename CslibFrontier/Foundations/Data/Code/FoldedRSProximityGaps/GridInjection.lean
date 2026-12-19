@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
 
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import Mathlib.Algebra.MvPolynomial.Equiv
 import Mathlib.Data.Finsupp.Fin
 import Mathlib.LinearAlgebra.Dimension.Constructions
@@ -201,7 +202,7 @@ theorem mvPolynomial_schwartz_zippel {F : Type*} [CommRing F] [IsDomain F] [Deci
                 intro a
                 simpa [fz, Q] using MvPolynomial.eval_eq_eval_mv_eval' z' a P
               simp_rw [heval_eq]
-              exact (card_roots_in_finset_le_natDegree (A 0) fz hfz_ne).trans hfz_deg
+              exact (Polynomial.card_filter_eval_eq_zero_le hfz_ne (A 0)).trans hfz_deg
           _ = Zgood.card * r := by simp
           _ ≤ (Fintype.piFinset A').card * r :=
               Nat.mul_le_mul_right r (Finset.card_le_card (Finset.filter_subset _ _))
@@ -335,18 +336,9 @@ theorem point_sampling_injection_count {F : Type*} [Field F] (P : FRSParams F)
         have : vstar.val.val.natDegree < P.k := by exact_mod_cast hm
         omega
       let BadΩ := Finset.univ.filter (fun ω : Ω => vstar.val.val.eval (pt ω) = 0)
-      have hBad_le : BadΩ.card ≤ P.k - 1 := by
-        have himg_sub : BadΩ.image pt ⊆
-            (Finset.univ.image pt).filter (fun x : F => vstar.val.val.eval x = 0) := by
-          intro x hx
-          obtain ⟨ω, hω, rfl⟩ := Finset.mem_image.mp hx
-          exact Finset.mem_filter.mpr ⟨Finset.mem_image_of_mem pt (Finset.mem_univ ω),
-            (Finset.mem_filter.mp hω).right⟩
-        calc BadΩ.card = (BadΩ.image pt).card := (Finset.card_image_of_injective _ hpt_inj).symm
-          _ ≤ ((Finset.univ.image pt).filter (fun x : F => vstar.val.val.eval x = 0)).card :=
-              Finset.card_le_card himg_sub
-          _ ≤ vstar.val.val.natDegree := card_roots_in_finset_le_natDegree _ vstar.val.val hv_ne0
-          _ ≤ P.k - 1 := hv_deg
+      have hBad_le : BadΩ.card ≤ P.k - 1 :=
+        (Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hv_ne0
+          (Set.injOn_of_injective hpt_inj) fun _ hω => (Finset.mem_filter.mp hω).right).trans hv_deg
       have hGood_sub : Finset.univ \ BadΩ ⊆
           Finset.univ.filter (fun ω : Ω =>
             Module.finrank F (jointKer (Fin.cons ω J)) = d - (a + 1)) := by

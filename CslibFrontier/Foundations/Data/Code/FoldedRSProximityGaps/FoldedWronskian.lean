@@ -67,7 +67,7 @@ private noncomputable def foldedWronskianMat {F : Type*} [CommRing F] {d : ℕ} 
 /-- Coefficient formula for `p(a * X)`. -/
 private theorem coeff_comp_C_mul_X {F : Type*} [CommRing F] (p : F[X]) (a : F) (n : ℕ) :
     (p.comp (Polynomial.C a * Polynomial.X)).coeff n = p.coeff n * a ^ n := by
-  rw [Polynomial.comp_eq_sum_left, Polynomial.sum_def, coeff_finset_sum]
+  rw [Polynomial.comp_eq_sum_left, Polynomial.sum_def, Polynomial.finsetSum_coeff]
   simp only [mul_pow, ← Polynomial.C_pow, ← mul_assoc, ← Polynomial.C_mul,
     Polynomial.coeff_C_mul_X_pow]
   by_cases h : p.coeff n = 0 <;> simp [h]
@@ -351,7 +351,7 @@ theorem exists_tight_frs_polys {F : Type*} [Field F] (P : FRSParams F)
       simp only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, Matrix.vandermonde_apply,
         Pi.zero_apply]
       have hcm := congrArg (fun p : F[X] => p.coeff (P.s - (m : ℕ))) hc
-      rw [coeff_finset_sum, Polynomial.coeff_zero] at hcm
+      rw [Polynomial.finsetSum_coeff, Polynomial.coeff_zero] at hcm
       have hfactor : ∑ i : Fin d, (c i • v i).coeff (P.s - (m : ℕ)) =
           Ps.coeff (P.s - (m : ℕ)) * ∑ i : Fin d, (α i : F) ^ (m : ℕ) * c i := by
         sum_ring [Polynomial.smul_eq_C_mul, Polynomial.coeff_C_mul,

@@ -96,7 +96,7 @@ private lemma fallingMax_scaled_lower_bound {r M : ℕ} {α η : ℝ}
     rw [hprod_M, show (α - x) ^ (r + 2) = ∏ _j ∈ Finset.range (r + 2), (α - x) by
       rw [Finset.prod_const, Finset.card_range], ← Finset.prod_mul_distrib]
     unfold fallingMax
-    refine prod_le_prod_nonneg (fun j hj => ?_) hterm_ge
+    refine Finset.prod_le_prod₀ (fun j hj => ?_) hterm_ge
     have hjM : (j : ℝ) ≤ (M : ℝ) := by
       exact_mod_cast le_trans (le_of_lt (Finset.mem_range.mp hj)) hM_ge
     exact mul_nonneg (by linarith) (by linarith)

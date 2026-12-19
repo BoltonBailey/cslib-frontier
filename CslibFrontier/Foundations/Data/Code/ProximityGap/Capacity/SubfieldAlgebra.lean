@@ -14,7 +14,6 @@ public import Mathlib.Data.ZMod.Basic
 public import Mathlib.LinearAlgebra.Basis.Defs
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 
-import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Echelon
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -72,7 +71,7 @@ Reed–Solomon and small-characteristic multiplicity proximity-gap obstructions:
 namespace Cslib.Code.Capacity
 
 open scoped BigOperators
-open Finset Polynomial Module Cslib.Code Cslib.Code.FoldedRSProximityGaps
+open Finset Polynomial Module Cslib.Code
 
 /-! ### Core Definitions -/
 
@@ -503,7 +502,7 @@ theorem pSubspacePoly_linearized [Algebra (ZMod p) F] {s : ℕ} (W : Submodule (
   refine ⟨a, ha0, ?_, hpoly⟩
   have h0mem : (0 : F) ∈ Wfin := (hWfin 0).2 W.zero_mem
   have hcoeff1 : (pSubspacePoly Wfin).coeff 1 = a (Fin.last s) := by
-    rw [hpoly, coeff_finset_sum]
+    rw [hpoly, Polynomial.finsetSum_coeff]
     rw [Finset.sum_eq_single (Fin.last s)]
     · simp
     · intro j _ hne
@@ -572,7 +571,8 @@ private theorem moore_rows_linearIndependent {K : Type*} [Field K] [CharP K p] [
       Nat.pow_lt_pow_right (Fact.out : p.Prime).one_lt (by have := t.isLt; omega)
     omega
   have hct := congrArg (fun Q : K[X] => Q.coeff (p ^ t.val)) hP0
-  simp only [P, Polynomial.coeff_zero, coeff_finset_sum, Polynomial.coeff_C_mul_X_pow] at hct
+  simp only [P, Polynomial.coeff_zero, Polynomial.finsetSum_coeff,
+    Polynomial.coeff_C_mul_X_pow] at hct
   rw [Finset.sum_eq_single t] at hct
   · simpa using hct
   · intro j _ hne
@@ -982,7 +982,7 @@ private theorem trace_exists_ne_zero (hcardq : Fintype.card Fq = p ^ m) (hm1 : 1
   let P : Fq[X] := ∑ e ∈ Finset.range m, X ^ (p ^ e)
   have hP_ne : P ≠ 0 := fun h0 => by
     have h1 := congrArg (fun Q : Fq[X] => Q.coeff 1) h0
-    simp only [P, Polynomial.coeff_zero, coeff_finset_sum, Polynomial.coeff_X_pow] at h1
+    simp only [P, Polynomial.coeff_zero, Polynomial.finsetSum_coeff, Polynomial.coeff_X_pow] at h1
     rw [Finset.sum_eq_single 0] at h1
     · simp at h1
     · intro e _ he0

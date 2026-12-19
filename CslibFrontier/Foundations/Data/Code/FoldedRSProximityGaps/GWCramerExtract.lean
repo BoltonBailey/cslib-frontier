@@ -287,7 +287,7 @@ theorem gw_cramer_extract_correlated_agreement {F : Type*} [Field F] [DecidableE
       have hRα_deg : Rα.totalDegree ≤ BZ := by
         apply (MvPolynomial.totalDegree_sub _ _).trans
         apply max_le
-        · simp only [Npoly, poly_eval_finset_sum, Polynomial.eval_mul, Polynomial.eval_C,
+        · simp only [Npoly, Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C,
             Polynomial.eval_pow, Polynomial.eval_X]
           apply mvPoly_totalDegree_sum_le
           intro u_idx _
@@ -309,7 +309,7 @@ theorem gw_cramer_extract_correlated_agreement {F : Type*} [Field F] [DecidableE
         have hmap_ev :
             MvPolynomial.eval z (Npoly.eval (MvPolynomial.C (P.γ ^ (jα : ℕ) * (α : F)))) =
             (Npoly.map (MvPolynomial.eval z)).eval (P.γ ^ (jα : ℕ) * (α : F)) := by
-          simp only [Npoly, poly_eval_finset_sum, Polynomial.map_sum, Polynomial.map_mul,
+          simp only [Npoly, Polynomial.eval_finsetSum, Polynomial.map_sum, Polynomial.map_mul,
             Polynomial.map_C, Polynomial.map_pow, Polynomial.map_X, Polynomial.eval_mul,
             Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X, map_sum, map_mul, map_pow,
             MvPolynomial.eval_C]
@@ -475,7 +475,7 @@ theorem gw_extend_eval_rows_and_extract {F ι : Type*} [Field F] [DecidableEq F]
         ∀ idx : ι, pv.eval (P.γ ^ ((evalPts idx).snd : ℕ) * ((evalPts idx).fst : F)) = 0 := by
       intro idx
       have h0 := hv (hRows idx) (Or.inr ⟨idx, rfl⟩)
-      simp only [pv, poly_eval_finset_sum, Polynomial.eval_mul, Polynomial.eval_C,
+      simp only [pv, Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C,
         Polynomial.eval_pow, Polynomial.eval_X]
       simpa [hRows, dotProduct, mul_comm] using h0
     have hpv0 : pv = 0 := hker_triv z0 hz0 pv hpv_in_V hpv_ev

@@ -351,7 +351,7 @@ private theorem frs_shift_op_finrank_ker_le {k D_X r : ℕ} {γ : F}
   set M := univ.sup fun j : Fin r => (A j).val.natDegree with hMdef
   let R : F[X] := ∑ j : Fin r, C ((A j).val.coeff M) * X ^ (j : ℕ)
   have hR_coeff : ∀ j : Fin r, R.coeff (j : ℕ) = (A j).val.coeff M := fun j => by
-    simp only [R, coeff_finset_sum, Polynomial.coeff_C_mul_X_pow]
+    simp only [R, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul_X_pow]
     rw [Finset.sum_eq_single j (fun b _ hb => by simp [Fin.val_ne_of_ne hb.symm]) (by simp)]
     simp
   have hR_deg : R.natDegree ≤ r - 1 :=
@@ -377,7 +377,7 @@ private theorem frs_shift_op_finrank_ker_le {k D_X r : ℕ} {γ : F}
   have hkerv : ∑ j : Fin r, (A j).val * (v i).comp (C (γ ^ (j : ℕ)) * X) = 0 := by
     rw [← hgi_eq]; exact LinearMap.mem_ker.1 hgi_ker
   have hcoef := congrArg (fun p : F[X] => p.coeff (M + d i)) hkerv
-  rw [Polynomial.coeff_zero, coeff_finset_sum] at hcoef
+  rw [Polynomial.coeff_zero, Polynomial.finsetSum_coeff] at hcoef
   have hterm : ∀ j : Fin r,
       ((A j).val * (v i).comp (C (γ ^ (j : ℕ)) * X)).coeff (M + d i) =
         (A j).val.coeff M * (γ ^ d i) ^ (j : ℕ) := fun j => by
@@ -412,7 +412,7 @@ private theorem hasse_op_top_coeff {r D_X d : ℕ} (A : Fin r → degreeLT F D_X
   by_cases hMd : 0 ≤ M + d
   · set N := (M + d).toNat
     have hcoef := congrArg (fun p : F[X] => p.coeff N) hker
-    rw [Polynomial.coeff_zero, coeff_finset_sum] at hcoef
+    rw [Polynomial.coeff_zero, Polynomial.finsetSum_coeff] at hcoef
     refine (Finset.sum_congr rfl fun j _ => ?_).trans hcoef
     by_cases hAj : (A j).val = 0
     · by_cases hMj : 0 ≤ M + (j : ℕ) <;> simp [hAj, hMj]
@@ -445,7 +445,7 @@ private theorem descPoly_comb_ne_zero {r : ℕ} (lam : Fin r → F)
   set jmax := T.max' hTne
   intro hR0
   have hcoeff := congrArg (fun p : F[X] => p.coeff (jmax : ℕ)) hR0
-  rw [Polynomial.coeff_zero, coeff_finset_sum] at hcoeff
+  rw [Polynomial.coeff_zero, Polynomial.finsetSum_coeff] at hcoeff
   rw [Finset.sum_eq_single jmax] at hcoeff
   · have hmd := monic_and_natDegree_prod_X_sub_C (jmax : ℕ) (fun t => (t : F))
     rw [Polynomial.coeff_C_mul] at hcoeff

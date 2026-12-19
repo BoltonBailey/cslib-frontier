@@ -14,7 +14,6 @@ public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.LinearAlgebra.Basis.Defs
 
-import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Echelon
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Polynomial.HermiteInterpolation
 import Mathlib.Algebra.Algebra.ZMod
@@ -82,7 +81,7 @@ public section
 namespace Cslib.Code.Capacity
 
 open scoped BigOperators
-open Finset Polynomial Module Cslib.Code Cslib.Code.FoldedRSProximityGaps
+open Finset Polynomial Module Cslib.Code
 
 /-! ### Lightweight Polynomial Helpers -/
 
@@ -113,7 +112,7 @@ private theorem hasseDeriv_X_pow {R : Type*} [CommSemiring R] (j e : ℕ) :
 private theorem poly_eq_sum_range_of_degree_lt {F : Type*} [Field F] {k : ℕ} {f : F[X]}
     (hf : f.degree < (k : WithBot ℕ)) :
     f = ∑ e ∈ Finset.range k, C (f.coeff e) * X ^ e := by
-  ext e; simp only [coeff_finset_sum, Polynomial.coeff_C_mul_X_pow]
+  ext e; simp only [Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul_X_pow]
   by_cases he : e < k
   · rw [Finset.sum_eq_single e (fun r _ hne => by simp [hne.symm])
       (fun h => absurd (mem_range.2 he) h)]; simp
@@ -1073,7 +1072,7 @@ private theorem hasseDeriv_comp_X_pow_char_pow {p : ℕ} [Fact p.Prime] {F : Typ
       rw [add_comm, Polynomial.coeff_X_add_one_pow] at hc
       have hrhs : ((1 + X ^ (p ^ a) : (ZMod p)[X]) ^ e).coeff j = 0 := by
         rw [add_comm 1 (X ^ (p ^ a)), add_pow]
-        simp only [coeff_finset_sum, one_pow, mul_one, ← pow_mul]
+        simp only [Polynomial.finsetSum_coeff, one_pow, mul_one, ← pow_mul]
         refine Finset.sum_eq_zero fun r _ => ?_
         rw [Polynomial.coeff_mul_natCast, Polynomial.coeff_X_pow]
         split_ifs with h

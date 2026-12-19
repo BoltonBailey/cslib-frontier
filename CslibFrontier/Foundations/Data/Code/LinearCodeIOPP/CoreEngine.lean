@@ -11,13 +11,13 @@ public import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.Defs
 public import Mathlib.Algebra.Polynomial.Coeff
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.LinearAlgebra.Lagrange
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.CountingHelpers
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Degree.Lemmas
 import Mathlib.Algebra.Polynomial.Eval.Defs
-import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Nat.Choose.Basic
@@ -70,24 +70,6 @@ namespace Cslib.Code.LinearCodeIOPP
 open Cslib.Code
 open scoped BigOperators
 
-/-- Product monotonicity for nonnegative real functions on a `Finset`. -/
-theorem prod_le_prod_nonneg {α : Type*} {s : Finset α} {f g : α → ℝ}
-    (hf : ∀ i ∈ s, 0 ≤ f i) (hfg : ∀ i ∈ s, f i ≤ g i) :
-    ∏ i ∈ s, f i ≤ ∏ i ∈ s, g i :=
-  Finset.prod_le_prod₀ hf hfg
-
-/-- Coefficient of a finite sum of polynomials. -/
-theorem poly_finset_sum_coeff {F α : Type*} [Semiring F] (s : Finset α)
-    (f : α → Polynomial F) (k : ℕ) :
-    (∑ a ∈ s, f a).coeff k = ∑ a ∈ s, (f a).coeff k :=
-  map_sum (Polynomial.lcoeff F k) f s
-
-/-- Evaluation of a finite sum of polynomials. -/
-theorem poly_eval_finset_sum {F α : Type*} [CommSemiring F] (s : Finset α)
-    (f : α → Polynomial F) (x : F) :
-    (∑ a ∈ s, f a).eval x = ∑ a ∈ s, (f a).eval x :=
-  map_sum (Polynomial.evalRingHom x) f s
-
 /-- Every point on a curve spanned by codewords of `C` lies in `C`. -/
 theorem curveEval_mem_of_mem {F ι : Type*} [Field F] {C : Submodule F (ι → F)} {r : ℕ}
     {v : Fin (r + 1) → ι → F} (hv : ∀ j, v j ∈ C) (β : F) :
@@ -127,7 +109,7 @@ theorem fallingMax_nonneg (k : ℕ) (x : ℝ) : 0 ≤ fallingMax k x :=
 theorem fallingMax_mono (k : ℕ) : Monotone (fallingMax k) := by
   intro x y hxy
   unfold fallingMax
-  exact prod_le_prod_nonneg (fun _ _ => le_max_left _ _)
+  exact Finset.prod_le_prod₀ (fun _ _ => le_max_left _ _)
     (fun _ _ => max_le_max_left 0 (by linarith))
 
 private lemma convexOn_mul_of_nonneg_mono {g h : ℝ → ℝ}
@@ -316,7 +298,7 @@ theorem lagrangeCodeTuple_mem {F ι : Type*} [Field F] [DecidableEq F]
       ∑ β ∈ R, ((Lagrange.basis R id β).coeff (j : ℕ)) • c β := by
     ext i
     simp only [lagrangeCodeTuple, Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
-    rw [Lagrange.interpolate_apply, poly_finset_sum_coeff]
+    rw [Lagrange.interpolate_apply, Polynomial.finsetSum_coeff]
     refine Finset.sum_congr rfl (fun β _ => ?_)
     rw [Polynomial.coeff_C_mul, mul_comm]
   rw [heq]
@@ -371,7 +353,7 @@ theorem lagrange_interpolate_curveEval {F ι : Type*} [Field F] [DecidableEq F]
       _ < (r + 1 : ℕ) := WithBot.coe_lt_coe.mpr j.isLt
   have heval : ∀ β, Q.eval β = curveEval u β i := by
     intro β
-    simp only [Q, curveEval, poly_eval_finset_sum, Polynomial.eval_mul, Polynomial.eval_C,
+    simp only [Q, curveEval, Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C,
       Polynomial.eval_pow, Polynomial.eval_X]
     refine Finset.sum_congr rfl (fun _ _ => mul_comm _ _)
   have heq := Lagrange.eq_interpolate (s := R) (v := id) (Set.injOn_id _) hdeg
@@ -389,7 +371,7 @@ theorem lagrange_coeff_eq_of_agree {F ι : Type*} [Field F] [DecidableEq F]
     refine Finset.sum_congr rfl (fun β hβ => by rw [hi β hβ])
   rw [lagrange_interpolate_curveEval hR u i] at hinterp
   have hcoeff := congr_arg (fun q : Polynomial F => q.coeff (j : ℕ)) hinterp
-  simp only [poly_finset_sum_coeff, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow] at hcoeff
+  simp only [Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow] at hcoeff
   rw [Finset.sum_eq_single j] at hcoeff
   · simpa only [lagrangeCodeTuple, ↓reduceIte, mul_one] using hcoeff.symm
   · intro j' _ hj'
@@ -451,7 +433,7 @@ theorem card_agree_at_disagree_coord_le {F ι : Type*} [Field F] [DecidableEq F]
   have hcoeff : ∀ k : ℕ, P.coeff k =
       if hk : k < r + 1 then u ⟨k, hk⟩ i - v ⟨k, hk⟩ i else 0 := by
     intro k
-    simp only [P, poly_finset_sum_coeff, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow]
+    simp only [P, Polynomial.finsetSum_coeff, Polynomial.coeff_C_mul, Polynomial.coeff_X_pow]
     by_cases hk : k < r + 1
     · simp only [hk, ↓reduceDIte]
       rw [Finset.sum_eq_single ⟨k, hk⟩]
@@ -478,21 +460,12 @@ theorem card_agree_at_disagree_coord_le {F ι : Type*} [Field F] [DecidableEq F]
     rw [hcoeff k]
     have hnot : ¬ k < r + 1 := by omega
     simp only [hnot, ↓reduceDIte]
-  have hroots : ∀ β ∈ A'.filter (fun β => curveEval u β i = curveEval v β i), β ∈ P.roots := by
-    intro β hβ
-    rw [Polynomial.mem_roots hPne, Polynomial.IsRoot]
-    have hβeq := (Finset.mem_filter.mp hβ).2
-    have hev : P.eval β = curveEval u β i - curveEval v β i := by
-      simp only [P, curveEval, poly_eval_finset_sum, Polynomial.eval_mul,
-        Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X, ← Finset.sum_sub_distrib]
-      refine Finset.sum_congr rfl (fun _ _ => by ring)
-    rw [hev, hβeq, sub_self]
-  calc (A'.filter (fun β => curveEval u β i = curveEval v β i)).card
-      = (A'.filter (fun β => curveEval u β i = curveEval v β i)).val.card := rfl
-    _ ≤ P.roots.card := Multiset.card_le_card (Finset.val_le_iff_val_subset.mpr
-        (fun β hβ => hroots β (Finset.mem_def.mpr hβ)))
-    _ ≤ P.natDegree := Polynomial.card_roots' P
-    _ ≤ r := hdeg
+  refine (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hPne fun β hβ => ?_).trans hdeg
+  have hev : P.eval β = curveEval u β i - curveEval v β i := by
+    simp only [P, curveEval, Polynomial.eval_finsetSum, Polynomial.eval_mul,
+      Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X, ← Finset.sum_sub_distrib]
+    refine Finset.sum_congr rfl (fun _ _ => by ring)
+  rw [hev, (Finset.mem_filter.mp hβ).2, sub_self]
 
 /-- Weighted double-counting step on a collinear subset `A'`: if `A'.card > r * (B * n - A_thr + 1)`
 and `curveEval v β` agrees with `curveEval u β` with weight `≥ A_thr` for all `β ∈ A'`, then

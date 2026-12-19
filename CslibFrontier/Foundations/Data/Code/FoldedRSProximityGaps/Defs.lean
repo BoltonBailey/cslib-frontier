@@ -400,27 +400,4 @@ theorem vectorSpan_le_degreeLT {F : Type*} [Field F] {k : ℕ}
   rintro x ⟨f, hf, g, hg, rfl⟩
   exact (Polynomial.degreeLT F k).sub_mem (hdeg f hf) (hdeg g hg)
 
-/-- Number of roots of a nonzero polynomial in a finset over any integral domain. -/
-theorem card_roots_in_finset_le_natDegree {F : Type*} [CommRing F] [IsDomain F] [DecidableEq F]
-    (S : Finset F) (f : F[X]) (hf : f ≠ 0) :
-    (S.filter (fun x => f.eval x = 0)).card ≤ f.natDegree := by
-  have hsub : (S.filter (fun x => f.eval x = 0)).val ⊆ f.roots := by
-    intro x hx
-    rw [Finset.mem_val, Finset.mem_filter] at hx
-    exact (Polynomial.mem_roots hf).mpr hx.2
-  have hle : (S.filter (fun x => f.eval x = 0)).val ≤ f.roots :=
-    (Multiset.le_iff_subset (Finset.nodup _)).mpr hsub
-  exact (Multiset.card_le_card hle).trans (Polynomial.card_roots' f)
-
-/-- Evaluation distributes over finite sums of polynomials. -/
-theorem poly_eval_finset_sum {R ι : Type*} [CommSemiring R] (s : Finset ι) (f : ι → R[X]) (x : R) :
-    (∑ i ∈ s, f i).eval x = ∑ i ∈ s, (f i).eval x :=
-  map_sum (Polynomial.evalRingHom x) f s
-
-/-- Evaluating a mapped polynomial `q.map f` at `f x` equals `f (q.eval x)`. -/
-theorem poly_eval_map_hom {A B : Type*} [CommRing A] [CommRing B] (f : A →+* B) (q : A[X])
-    (x : A) :
-    (q.map f).eval (f x) = f (q.eval x) := by
-  rw [Polynomial.eval_map, Polynomial.eval₂_at_apply]
-
 end Cslib.Code.FoldedRSProximityGaps

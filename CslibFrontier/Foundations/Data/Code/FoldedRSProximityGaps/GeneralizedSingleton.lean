@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
 public import Mathlib.Algebra.CharP.Defs
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.FoldedWronskian
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.GWLinearSystem
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.HasseWronskian
@@ -18,7 +19,6 @@ import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Polymatroid
 import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.SymbolicGW
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.Floor.Ring
-import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Data.Set.Finite.Basic
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
@@ -242,26 +242,18 @@ theorem frs_generalized_singleton_tight {F : Type*} [Field F] [DecidableEq F]
     constructor
     · intro hβ
       by_contra hne
-      let pts : Finset F := ({α i, β} ×ˢ (Finset.univ : Finset (Fin P.s))).image
-        fun p => P.γ ^ (p.snd : ℕ) * (p.fst : F)
-      have hpts_card : pts.card = 2 * P.s := by
-        rw [Finset.card_image_of_injective _ P.horb, Finset.card_product,
-          Finset.card_pair (Ne.symm hne), Finset.card_univ, Fintype.card_fin]
-      have hpts_sub : pts.val ⊆ (v i).roots := by
-        intro x hx
-        rw [Finset.mem_val] at hx
-        obtain ⟨⟨γ0, j⟩, hmem, rfl⟩ := Finset.mem_image.mp hx
-        rw [Polynomial.mem_roots (hv_monic i).ne_zero, Polynomial.IsRoot.def]
-        have hγ0 := (Finset.mem_product.mp hmem).left
+      have hle : ({α i, β} ×ˢ (Finset.univ : Finset (Fin P.s))).card ≤ (v i).natDegree := by
+        refine Polynomial.card_le_natDegree_of_injOn_eval_eq_zero (hv_monic i).ne_zero
+          (Set.injOn_of_injective P.horb) fun p hp => ?_
+        have hγ0 := (Finset.mem_product.mp hp).left
         rw [Finset.mem_insert, Finset.mem_singleton] at hγ0
-        rcases hγ0 with rfl | rfl
-        · rw [hv_def i, Polynomial.eval_prod]
-          exact Finset.prod_eq_zero (Finset.mem_range.mpr j.isLt) (by simp)
-        · exact congrFun hβ j
-      have hle : pts.card ≤ (v i).natDegree :=
-        (Multiset.card_le_card ((Multiset.le_iff_subset (Finset.nodup _)).mpr hpts_sub)).trans
-          (Polynomial.card_roots' (v i))
-      rw [hpts_card, hv_deg i] at hle
+        rcases hγ0 with h1 | h2
+        · rw [h1, hv_def i, Polynomial.eval_prod]
+          exact Finset.prod_eq_zero (Finset.mem_range.mpr p.snd.isLt) (by simp)
+        · rw [h2]
+          exact congrFun hβ p.snd
+      rw [Finset.card_product, Finset.card_pair (Ne.symm hne), Finset.card_univ, Fintype.card_fin,
+        hv_deg i] at hle
       have := P.hs
       omega
     · rintro rfl
@@ -403,13 +395,13 @@ private theorem frs_canonical_list_card_bound_over_field
   have hGhat_agr : ∀ g ∈ canonicalList P u t, ∀ α ∈ corrAgreeSet P u g, ∀ j : Fin P.s,
       (Ghat g).eval (ιF (P.γ ^ (j : ℕ) * (α : F))) = ιR (symWord P Φ u α j) := by
     intro g _ α hα j
-    simp only [Ghat, poly_eval_finset_sum, Polynomial.eval_mul, Polynomial.eval_C,
+    simp only [Ghat, Polynomial.eval_finsetSum, Polynomial.eval_mul, Polynomial.eval_C,
       symWord, map_sum, map_mul]
     refine Finset.sum_congr rfl fun b _ => ?_
     congr 1
     have hgb := congrFun ((Finset.mem_filter.mp hα).right b) j
     simp only [frsEval] at hgb
-    rw [← map_mul ιF, poly_eval_map_hom, hgb]
+    rw [← map_mul ιF, Polynomial.eval_map_apply, hgb]
     rfl
   let LK : Matrix (Fin P.k) (Fin P.k) K := (gwSymbolicMatrix P a e).map ιR
   have hLK_entry : ∀ i u_idx : Fin P.k, LK i u_idx =

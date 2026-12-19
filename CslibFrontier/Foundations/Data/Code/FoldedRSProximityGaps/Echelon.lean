@@ -50,11 +50,6 @@ open Polynomial Finset
 
 /-! ### Polynomial Coefficient, Coprimality, and Degree Helpers -/
 
-/-- The `n`-th coefficient distributes over finite sums of polynomials. -/
-theorem coeff_finset_sum {F ι : Type*} [CommRing F] (s : Finset ι) (f : ι → F[X]) (n : ℕ) :
-    (∑ i ∈ s, f i).coeff n = ∑ i ∈ s, (f i).coeff n :=
-  map_sum (Polynomial.lcoeff F n) f s
-
 /-- Pairwise coprimality of `X - C a` and `X - C b` for `a ≠ b` over a field. -/
 theorem isCoprime_X_sub_C_of_ne {F : Type*} [Field F] {a b : F} (h : a ≠ b) :
     IsCoprime (Polynomial.X - Polynomial.C a) (Polynomial.X - Polynomial.C b) := by
@@ -136,7 +131,7 @@ private theorem linearIndependent_of_unique_coeff {F : Type*} [Field F] {d : ℕ
   obtain ⟨i₀, hi₀S, m, hvm, hzero⟩ := huniq S hS
   have hci₀ : c i₀ ≠ 0 := (Finset.mem_filter.mp hi₀S).right
   have hcoeff := congrArg (fun p : F[X] => p.coeff m) hc
-  rw [coeff_finset_sum, Polynomial.coeff_zero, Finset.sum_eq_single i₀] at hcoeff
+  rw [Polynomial.finsetSum_coeff, Polynomial.coeff_zero, Finset.sum_eq_single i₀] at hcoeff
   · rw [Polynomial.smul_eq_C_mul, Polynomial.coeff_C_mul] at hcoeff
     exact mul_ne_zero hci₀ hvm hcoeff
   · intro i _ hne_i
@@ -611,7 +606,7 @@ theorem natDegree_det_le_and_coeff_eq {F : Type*} [CommRing F] {d : ℕ}
         neg_one_zsmul, Polynomial.natDegree_neg, Polynomial.coeff_neg]
       exact ⟨hd, congrArg Neg.neg hc⟩
   refine ⟨(Polynomial.natDegree_sum_le _ _).trans (Finset.sup_le fun π _ => (hterm π).left), ?_⟩
-  rw [coeff_finset_sum]
+  rw [Polynomial.finsetSum_coeff]
   simp_rw [(hterm _).right]
   rw [Matrix.det_apply]
 

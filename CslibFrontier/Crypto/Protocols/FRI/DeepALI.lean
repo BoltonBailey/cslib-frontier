@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.FRI.BatchJohnsonSoundness
 public import Mathlib.Algebra.MvPolynomial.Eval
 public import Mathlib.Algebra.Polynomial.OfFn
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Code.Johnson
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson
 import CslibFrontier.Foundations.Data.Code.ProximityGap.Unique
@@ -20,7 +21,6 @@ import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.Div
-import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.LinearCombination
 
@@ -369,22 +369,13 @@ theorem eq_of_degree_lt_of_eval_eq_on {F ι : Type*} [Field F] {α : ι → F}
     {p₁ p₂ : F[X]} (hp₁ : p₁.degree < k) (hp₂ : p₂.degree < k)
     (heq : ∀ s ∈ D', p₁.eval (α s) = p₂.eval (α s)) :
     p₁ = p₂ := by
-  classical
   by_contra hne
   have hsub0 : p₁ - p₂ ≠ 0 := sub_ne_zero.mpr hne
-  have hdeg : (p₁ - p₂).degree < k := (degree_sub_le p₁ p₂).trans_lt (max_lt hp₁ hp₂)
-  have hnat : (p₁ - p₂).natDegree < k := (natDegree_lt_iff_degree_lt hsub0).mpr hdeg
-  have himg : D'.image α ⊆ (p₁ - p₂).roots.toFinset := by
-    intro x hx
-    rcases Finset.mem_image.mp hx with ⟨s, hs, rfl⟩
-    rw [Multiset.mem_toFinset, mem_roots hsub0, IsRoot.def, eval_sub, sub_eq_zero]
-    exact heq s hs
-  have hle : D'.card ≤ (p₁ - p₂).natDegree := by
-    calc D'.card
-        = (D'.image α).card := (Finset.card_image_of_injective D' hα).symm
-      _ ≤ (p₁ - p₂).roots.toFinset.card := Finset.card_le_card himg
-      _ ≤ (p₁ - p₂).roots.card := Multiset.toFinset_card_le _
-      _ ≤ (p₁ - p₂).natDegree := card_roots' _
+  have hnat : (p₁ - p₂).natDegree < k :=
+    (natDegree_lt_iff_degree_lt hsub0).mpr ((degree_sub_le p₁ p₂).trans_lt (max_lt hp₁ hp₂))
+  have hle : D'.card ≤ (p₁ - p₂).natDegree :=
+    Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hsub0 (Set.injOn_of_injective hα)
+      fun s hs => by rw [eval_sub, sub_eq_zero]; exact heq s hs
   omega
 
 /-- Embedding of coefficient vectors `Fin k → F` as polynomials of degree `< k` over a semiring. -/
@@ -1396,7 +1387,7 @@ private lemma deepALIGame_le_of_listBound {F : Type} [Field F] [Fintype F] [Deci
       _ ≤ (L_P ×ˢ L_Q).card • sys.linkDegBound := by
           refine Finset.sum_le_card_nsmul _ _ _ fun pq hpq => ?_
           obtain ⟨hP, hQ⟩ := Finset.mem_product.mp hpq
-          exact (Multiset.toFinset_card_le _).trans <| (card_roots' _).trans <|
+          exact (Polynomial.card_roots_toFinset_le _).trans <|
             natDegree_linkDiff_le sys (hP_deg_of_mem pq.1 hP)
               (fun j => (mem_agreePolyList.mp ((Fintype.mem_piFinset.mp hQ) j)).1) β
       _ ≤ L ^ (w + (q_extra + 1)) * sys.linkDegBound := by

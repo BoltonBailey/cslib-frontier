@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Code.FoldedRSProximityGaps.Defs
 public import Mathlib.Algebra.CharP.Defs
 public import Mathlib.Data.Nat.Prime.Defs
 
+import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.Eval.Degree
@@ -71,7 +72,6 @@ private lemma sub_pow_char_pow {F : Type*} [Field F] {p : ℕ} [Fact p.Prime] [C
 private lemma card_subset_pow_eq_le {F : Type*} [Field F]
     (S : Finset F) {d : ℕ} (hd : 1 ≤ d) (a : F) (hS : ∀ x ∈ S, x ^ d = a) :
     S.card ≤ d := by
-  classical
   let poly : F[X] := Polynomial.X ^ d - Polynomial.C a
   have hdeg : poly.natDegree = d := by
     rw [Polynomial.natDegree_sub_eq_left_of_natDegree_lt]
@@ -79,10 +79,8 @@ private lemma card_subset_pow_eq_le {F : Type*} [Field F]
     · rw [Polynomial.natDegree_X_pow, Polynomial.natDegree_C]; omega
   have hne : poly ≠ 0 := by
     intro h0; rw [h0, Polynomial.natDegree_zero] at hdeg; omega
-  have hsub : S ⊆ S.filter (fun x => poly.eval x = 0) := fun x hx =>
-    Finset.mem_filter.mpr ⟨hx, by simp [poly, hS x hx]⟩
-  exact ((Finset.card_le_card hsub).trans
-    (card_roots_in_finset_le_natDegree S poly hne)).trans (le_of_eq hdeg)
+  exact (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hne fun x hx => by
+    simp [poly, hS x hx]).trans (le_of_eq hdeg)
 
 /-- Cardinality of the subfield `{c : F | c ≠ 0 ∧ c ^ q = c}` and exact norm fiber sizes `q + 1`. -/
 private lemma frob_norm_fiber_card {F : Type*} [Field F] [Fintype F] [DecidableEq F]
@@ -111,18 +109,12 @@ private lemma frob_norm_fiber_card {F : Type*} [Field F] [Fintype F] [DecidableE
       · rw [Polynomial.natDegree_X, Polynomial.natDegree_X_pow]; omega
     have hg_ne : g ≠ 0 := by
       intro h0; rw [h0, Polynomial.natDegree_zero] at hg_deg; omega
-    have h0_mem : (0 : F) ∈ Finset.univ.filter (fun x : F => g.eval x = 0) := by
-      simp [g, zero_pow (by omega : q ≠ 0)]
-    have hsub : insert (0 : F) Fsub ⊆ Finset.univ.filter (fun x : F => g.eval x = 0) := by
-      intro x hx
-      rw [Finset.mem_insert] at hx
-      rcases hx with rfl | hx
-      · exact h0_mem
-      · simp only [Fsub, Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢
-        simp [g, hx.right]
     have h0_not : (0 : F) ∉ Fsub := by simp [Fsub]
-    have hcard_le := (Finset.card_le_card hsub).trans
-      (card_roots_in_finset_le_natDegree Finset.univ g hg_ne)
+    have hcard_le : (insert (0 : F) Fsub).card ≤ g.natDegree := by
+      refine Polynomial.card_le_natDegree_of_forall_eval_eq_zero hg_ne fun x hx => ?_
+      rcases Finset.mem_insert.mp hx with rfl | hx
+      · simp [g, zero_pow (by omega : q ≠ 0)]
+      · simp [g, (Finset.mem_filter.mp hx).2.2]
     rw [Finset.card_insert_of_notMem h0_not, hg_deg] at hcard_le
     omega
   -- Every `y ≠ 0` has `y^(q+1) ∈ Fsub`
@@ -341,10 +333,7 @@ theorem rs_frobenius_norm_low_corr_agr {F : Type*} [Field F] [Fintype F] [Decida
           ≤ (Polynomial.X ^ ℓ).natDegree + gℓ.natDegree := Polynomial.natDegree_mul_le
         _ ≤ ℓ + ℓ := by rw [Polynomial.natDegree_X_pow]; omega
         _ = 2 * ℓ := by ring
-    have hsub : S ⊆ Finset.univ.filter (fun x : F => (Polynomial.X ^ ℓ * gℓ - g0).eval x = 0) :=
-      fun x hx => Finset.mem_filter.mpr ⟨Finset.mem_univ x, hrel x hx⟩
-    exact ((Finset.card_le_card hsub).trans
-      (card_roots_in_finset_le_natDegree Finset.univ _ hpoly0)).trans hdeg
+    exact (Polynomial.card_le_natDegree_of_forall_eval_eq_zero hpoly0 hrel).trans hdeg
   · push Not at hpoly0
     have heq_poly : Polynomial.X ^ ℓ * gℓ = g0 := sub_eq_zero.mp hpoly0
     have hgℓ_deg0 : gℓ.natDegree = 0 := by
@@ -398,10 +387,10 @@ theorem rs_frobenius_norm_every_z_close_reedSolomon {F : Type*} [Field F] [Finty
       have hnatDeg : (f₁ - f₂).natDegree < ℓ + 1 := by
         rw [Polynomial.mem_degreeLT, Polynomial.degree_eq_natDegree hsub_ne] at hsub_deg
         exact_mod_cast hsub_deg
-      have hall : Finset.univ.filter (fun x : F => (f₁ - f₂).eval x = 0) = Finset.univ := by
-        ext x; simp [Polynomial.eval_sub, congr_fun heq x]
-      have hle := card_roots_in_finset_le_natDegree Finset.univ (f₁ - f₂) hsub_ne
-      rw [hall, Finset.card_univ, hcard] at hle
+      have hle : (Finset.univ : Finset F).card ≤ (f₁ - f₂).natDegree :=
+        Polynomial.card_le_natDegree_of_forall_eval_eq_zero hsub_ne fun x _ => by
+          simp [Polynomial.eval_sub, congr_fun heq x]
+      rw [Finset.card_univ, hcard] at hle
       have hq2 : 2 ≤ p ^ a := by
         calc 2 ≤ p := (Fact.out : p.Prime).two_le
           _ = p ^ 1 := (pow_one p).symm
@@ -500,28 +489,20 @@ theorem frs_curve_false_witness_lower_bound {F : Type*} [Field F] [Fintype F] [D
       omega
     · -- `gℓ ≠ 0`: every `α ∈ S ∩ S0` gives `P.s` distinct roots of `gℓ`
       have hroots : P.s * (S ∩ S0).card ≤ P.k - 1 := by
-        let pts : Finset F := ((S ∩ S0) ×ˢ (Finset.univ : Finset (Fin P.s))).image
-          (fun p => P.γ ^ (p.snd : ℕ) * (p.fst : F))
-        have hpts_card : pts.card = P.s * (S ∩ S0).card := by
-          rw [Finset.card_image_of_injective _ P.horb, Finset.card_product, Finset.card_univ,
-            Fintype.card_fin, mul_comm]
-        have hpts_roots : pts ⊆ Finset.univ.filter (fun x : F => gℓ.eval x = 0) := by
-          intro x hx
-          obtain ⟨⟨α, j⟩, hmem, rfl⟩ := Finset.mem_image.mp hx
-          have hαS : α ∈ S := (Finset.mem_inter.mp (Finset.mem_product.mp hmem).left).left
-          have hαS0 : α ∈ S0 := (Finset.mem_inter.mp (Finset.mem_product.mp hmem).left).right
-          have hnot_comp : α ∉ Scomp := by simp [Scomp, hαS0]
-          have hagr := (Finset.mem_filter.mp hαS).right ⟨ℓ, Nat.lt_succ_self ℓ⟩
-          have hj := congr_fun hagr j
-          simp only [frsEval, u, hnot_comp, ↓reduceDIte] at hj
-          exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj⟩
         have hdeg_lt : gℓ.natDegree ≤ P.k - 1 := by
           rw [Polynomial.mem_degreeLT, Polynomial.degree_eq_natDegree hgℓ0] at hgℓ_deg
           have : gℓ.natDegree < P.k := by exact_mod_cast hgℓ_deg
           omega
-        rw [← hpts_card]
-        exact ((Finset.card_le_card hpts_roots).trans
-          (card_roots_in_finset_le_natDegree Finset.univ gℓ hgℓ0)).trans hdeg_lt
+        have hle : ((S ∩ S0) ×ˢ (Finset.univ : Finset (Fin P.s))).card ≤ gℓ.natDegree := by
+          refine Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hgℓ0
+            (Set.injOn_of_injective P.horb) fun p hp => ?_
+          have hαS : p.fst ∈ S := (Finset.mem_inter.mp (Finset.mem_product.mp hp).left).left
+          have hαS0 : p.fst ∈ S0 := (Finset.mem_inter.mp (Finset.mem_product.mp hp).left).right
+          have hnot_comp : p.fst ∉ Scomp := by simp [Scomp, hαS0]
+          have hj := congr_fun ((Finset.mem_filter.mp hαS).right ⟨ℓ, Nat.lt_succ_self ℓ⟩) p.snd
+          simpa only [frsEval, u, hnot_comp, ↓reduceDIte] using hj
+        rw [Finset.card_product, Finset.card_univ, Fintype.card_fin, mul_comm] at hle
+        exact hle.trans hdeg_lt
       have hPs_pos : 0 < P.s := P.hs
       have hinter_le : (S ∩ S0).card ≤ (P.k - 1) / P.s :=
         (Nat.le_div_iff_mul_le hPs_pos).mpr (by rwa [mul_comm])
