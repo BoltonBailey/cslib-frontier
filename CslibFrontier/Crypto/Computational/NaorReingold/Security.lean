@@ -17,11 +17,15 @@ import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Game.Statistical
+import CslibFrontier.Languages.Probabilistic.Memoize.CloseTo
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.Presample
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
-import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.SqrtExpect
 import CslibFrontier.Probability.StatisticalDistance.Product
+import CslibFrontier.Probability.StatisticalDistance.TotalVariation
+import CslibFrontier.Probability.UniversalHash.MultiSample
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -53,8 +57,8 @@ Theorem 4.1, Lemma 4.2, Construction 4.2, Theorem 4.3, and Remark 4.2):
    composing `naorReingoldWordEval` with `linearHashKDF` under a public universal-hash seed
    (`F.withSeed` and `F.seededSetup`) maps a uniform group element to an `outLen n`-bit string
    that is jointly close to uniform with the public seed, with error bounded by the Leftover Hash
-   Lemma; a multi-query Leftover Hash Lemma bound via `PMF.dist_bind_pair_pi_le_sum` yields adaptive
-   bit-string PRF security for exponents drawn with the fair-coin sampler
+   Lemma; a multi-query Leftover Hash Lemma bound via `IsTwoUniversal.leftover_hash_pi` yields
+   adaptive bit-string PRF security for exponents drawn with the fair-coin sampler
    (`DDH.negligible_naorReingoldHashedProbGame`), through the ideal-key-sampling steps with exactly
    uniform exponents (`DDH.negligible_naorReingoldHashedGame_ideal`,
    `DDH.negligible_naorReingoldHashedGame_ideal_const`).
@@ -141,8 +145,8 @@ private instance carrier_finite (F : PrimeOrderGroupFamily) (d : F.Desc) : Finit
 theorem lt_order_of_mem_support_sampleNaorReingoldExp {n : ℕ} {d : F.Desc} {v : ℕ}
     (hv : v ∈ (ProbComp.eval (F.sampleNaorReingoldExp n d)).support) :
     v < F.order d := by
-  unfold sampleNaorReingoldExp at hv
-  simp only [sampleExp, ProbComp.eval_sampleModNat, PMF.mem_support_map_iff] at hv
+  simp only [sampleNaorReingoldExp, sampleExp, ProbComp.eval_sampleModNat,
+    PMF.mem_support_map_iff] at hv
   obtain ⟨x, _, rfl⟩ := hv
   exact Nat.mod_lt _ (F.prime_order d).pos
 
@@ -151,8 +155,8 @@ theorem lt_order_of_mem_support_sampleNaorReingoldExp {n : ℕ} {d : F.Desc} {v 
 theorem map_natCast_eval_sampleNaorReingoldExp (n : ℕ) (d : F.Desc) :
     (ProbComp.eval (F.sampleNaorReingoldExp n d)).map (Nat.cast : ℕ → ZMod (F.order d)) =
       F.sampleModZModLaw (n + (F.encDesc d).length) d := by
-  unfold sampleNaorReingoldExp
-  simp only [sampleExp, sampleModZModLaw, encNat_apply, ← Nat.size_eq_bits_len]
+  simp only [sampleNaorReingoldExp, sampleExp, sampleModZModLaw, encNat_apply,
+    ← Nat.size_eq_bits_len]
   rw [Nat.add_comm (n + (F.encDesc d).length)]
 
 /-- `sampleNaorReingoldExp` is uniform strict PPT in `(n, d)`. -/
@@ -162,8 +166,7 @@ theorem isPPTOn_sampleNaorReingoldExp {α : Type} {input : α ↪ List Bool}
     (hparam : ComputableInPolyTime param input encUnary)
     (hdesc : ComputableInPolyTime desc input F.encDesc) :
     IsPPTOn input encNat (fun a => F.sampleNaorReingoldExp (param a) (desc a)) := by
-  unfold sampleNaorReingoldExp
-  fun_prop
+  fun_prop [sampleNaorReingoldExp]
 
 /-- Deterministic word-level oracle wrapper encoding `fn : BitString m → F.Carrier d` on valid
 `m`-bit queries and returning `[]` on malformed queries. -/
@@ -221,92 +224,13 @@ private noncomputable def naorReingoldWordHybridAt (F : PrimeOrderGroupFamily) (
     (m k : ℕ) (prog : FunctionOracleComp Unit Bool) : Game := do
   let B ← PMF.uniformOfFintype (BitString k → ZMod (F.order d))
   let α ← PMF.uniformOfFintype (Fin m → ZMod (F.order d))
-  naorReingoldWordRun F d prog (F.naorReingoldHybridEval d k B α)
-
-private theorem naorReingoldWordHybridAt_zero (F : PrimeOrderGroupFamily) (d : F.Desc) (m : ℕ)
-    (prog : FunctionOracleComp Unit Bool) :
-    naorReingoldWordHybridAt F d m 0 prog =
-      (do
-        let α₀ ← PMF.uniformOfFintype (ZMod (F.order d))
-        let α ← PMF.uniformOfFintype (Fin m → ZMod (F.order d))
-        naorReingoldWordRun F d prog (F.naorReingoldEval d α₀ α)) := by
-  unfold naorReingoldWordHybridAt
-  relabel_uniform (Equiv.funUnique (BitString 0) (ZMod (F.order d))).symm with α₀
-  congr 1 with α : 1
-  refine congrArg (naorReingoldWordRun F d prog) (funext fun x => ?_)
-  simp [naorReingoldHybridEval, naorReingoldEval]
-
-private theorem naorReingoldWordHybridAt_self (F : PrimeOrderGroupFamily) (d : F.Desc) (m : ℕ)
-    (prog : FunctionOracleComp Unit Bool) :
-    naorReingoldWordHybridAt F d m m prog =
-      (do
-        let B ← PMF.uniformOfFintype (BitString m → ZMod (F.order d))
-        naorReingoldWordRun F d prog (fun x => B x • F.generator d)) := by
-  unfold naorReingoldWordHybridAt
-  simp only [PMF.monad_bind_eq_bind]
-  congr 1; funext B
-  have hfn (α : Fin m → ZMod (F.order d)) :
-      F.naorReingoldHybridEval d m B α = fun x => B x • F.generator d :=
-    funext fun x => by simp [naorReingoldHybridEval]
-  simp_rw [hfn, PMF.bind_const]
+  naorReingoldWordRun F d prog fun x => F.naorReingoldHybridEval d k B α x
 
 private noncomputable def naorReingoldWordLevelTest (F : PrimeOrderGroupFamily) (d : F.Desc)
-    {m : ℕ} (k : ℕ) (hk : k < m) (prog : FunctionOracleComp Unit Bool) (_u : F.Carrier d)
-    (T : BitString k → F.Carrier d × F.Carrier d) : PMF Bool := do
-  let suffix ← PMF.uniformOfFintype (Fin (m - (k + 1)) → ZMod (F.order d))
-  let α : Fin m → ZMod (F.order d) := fun i =>
-    if h : k + 1 ≤ i.val then suffix ⟨i.val - (k + 1), by omega⟩ else 1
-  naorReingoldWordRun F d prog (F.naorReingoldTableEval d k hk T α)
-
-private theorem naorReingoldSuffixExp_extend_suffix (F : PrimeOrderGroupFamily) (d : F.Desc)
-    {m k : ℕ} (α : Fin m → ZMod (F.order d)) (x : BitString m) :
-    F.naorReingoldSuffixExp d (k + 1)
-      (fun i : Fin m =>
-        if h : k + 1 ≤ i.val then α ⟨k + 1 + (i.val - (k + 1)), by omega⟩ else 1) x =
-      F.naorReingoldSuffixExp d (k + 1) α x := by
-  unfold naorReingoldSuffixExp
-  refine Finset.prod_congr rfl fun i _ => ?_
-  by_cases hi : k + 1 ≤ i.val
-  · simp only [hi, ↓reduceDIte, true_and]
-    congr 2; ext; dsimp; omega
-  · simp [hi]
-
-private theorem naorReingoldWordLevelTest_eq_uniform_full (F : PrimeOrderGroupFamily) (d : F.Desc)
-    {m : ℕ} (k : ℕ) (hk : k < m) (prog : FunctionOracleComp Unit Bool) (u : F.Carrier d) :
-    naorReingoldWordLevelTest F d k hk prog u =
-      fun T => (PMF.uniformOfFintype (Fin m → ZMod (F.order d))).bind fun α =>
-        naorReingoldWordRun F d prog (F.naorReingoldTableEval d k hk T α) := by
-  funext T
-  let emb : Fin (m - (k + 1)) ↪ Fin m :=
-    ⟨fun j => ⟨k + 1 + j.val, by omega⟩, fun a b h => by ext; simpa using Fin.mk.inj h⟩
-  unfold naorReingoldWordLevelTest
-  simp only [PMF.monad_bind_eq_bind]
-  rw [← PMF.uniformOfFintype_pi_map_comp_embedding emb, PMF.bind_map]
-  congr 1; funext α
-  refine congrArg (naorReingoldWordRun F d prog) (funext fun x => ?_)
-  change F.naorReingoldTableEval d k hk T
-    (fun i => if h : k + 1 ≤ i.val then α ⟨k + 1 + (i.val - (k + 1)), by omega⟩ else 1) x = _
-  rw [naorReingoldTableEval, naorReingoldTableEval, naorReingoldSuffixExp_extend_suffix F d α x]
-
-private theorem multiDDHRealTupleLaw_naorReingoldWordLevelTest (F : PrimeOrderGroupFamily)
-    (d : F.Desc) {m : ℕ} (k : ℕ) (hk : k < m) (prog : FunctionOracleComp Unit Bool) :
-    ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α_k =>
-      (F.multiDDHRealTupleLaw d (BitString k) α_k).bind
-        (naorReingoldWordLevelTest F d k hk prog (α_k • F.generator d))) =
-      naorReingoldWordHybridAt F d m k prog := by
-  simp_rw [naorReingoldWordLevelTest_eq_uniform_full F d k hk prog]
-  simpa only [naorReingoldWordHybridAt, PMF.monad_bind_eq_bind] using
-    F.multiDDHRealTupleLaw_bind_naorReingoldTableEval d k hk (naorReingoldWordRun F d prog)
-
-private theorem multiDDHRandomTupleLaw_naorReingoldWordLevelTest (F : PrimeOrderGroupFamily)
-    (d : F.Desc) {m : ℕ} (k : ℕ) (hk : k < m) (prog : FunctionOracleComp Unit Bool) :
-    ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α_k =>
-      (F.multiDDHRandomTupleLaw d (BitString k)).bind
-        (naorReingoldWordLevelTest F d k hk prog (α_k • F.generator d))) =
-      naorReingoldWordHybridAt F d m (k + 1) prog := by
-  simp_rw [naorReingoldWordLevelTest_eq_uniform_full F d k hk prog]
-  simpa only [naorReingoldWordHybridAt, PMF.monad_bind_eq_bind, PMF.bind_const] using
-    F.multiDDHRandomTupleLaw_bind_naorReingoldTableEval d k hk (naorReingoldWordRun F d prog)
+    {m : ℕ} (k : ℕ) (hk : k < m) (prog : FunctionOracleComp Unit Bool) :
+    F.Carrier d → (BitString k → F.Carrier d × F.Carrier d) → PMF Bool :=
+  fun _ T => (PMF.uniformOfFintype (Fin m → ZMod (F.order d))).bind fun α =>
+    naorReingoldWordRun F d prog (F.naorReingoldTableEval d k hk T α)
 
 /-! ### Lazy-sampling frontier oracle and `IsOraclePPT` DDH distinguisher -/
 
@@ -364,45 +288,6 @@ group parameters `F.encDesc d`. -/
     (adversary : OracleDistinguisher) : F.DDHDistinguisher :=
   F.naorReingoldDescToDDHDistinguisher inLen fun n d => adversary n (F.encDesc d)
 
-private theorem computableInPolyTime_naorReingoldWordSuffix_comp {F : PrimeOrderGroupFamily}
-    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {u : α → List Bool}
-    {αs : α → List ℕ} {xs : α → List Bool}
-    (hd : ComputableInPolyTime d enc F.encDesc) (hu : ComputableInPolyTime u enc encBits)
-    (hαs : ComputableInPolyTime αs enc (encList encNat))
-    (hxs : ComputableInPolyTime xs enc encBits) :
-    ComputableInPolyTime (fun a => F.naorReingoldWordSuffix (d a) (u a) (αs a) (xs a))
-      enc encBits :=
-  F.computableInPolyTime_naorReingoldWordSuffix.comp (hd.prod (hu.prod (hαs.prod hxs)))
-
-private theorem computableInPolyTime_naorReingoldWordEval_comp {F : PrimeOrderGroupFamily}
-    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {α₀ : α → ℕ}
-    {αs : α → List ℕ} {xs : α → List Bool}
-    (hd : ComputableInPolyTime d enc F.encDesc) (hα₀ : ComputableInPolyTime α₀ enc encNat)
-    (hαs : ComputableInPolyTime αs enc (encList encNat))
-    (hxs : ComputableInPolyTime xs enc encBits) :
-    ComputableInPolyTime (fun a => F.naorReingoldWordEval (d a) (α₀ a) (αs a) (xs a))
-      enc encBits :=
-  F.computableInPolyTime_naorReingoldWordEval.comp (hd.prod (hα₀.prod (hαs.prod hxs)))
-
-attribute [local fun_prop]
-  computableInPolyTime_naorReingoldWordSuffix_comp
-  computableInPolyTime_naorReingoldWordEval_comp
-
-private theorem isPPTOn_sampleNaorReingoldPair {F : PrimeOrderGroupFamily}
-    {α : Type} {input : α ↪ List Bool}
-    {param : α → ℕ} {desc : α → F.Desc} {u v w : α → List Bool}
-    (hparam : ComputableInPolyTime param input encUnary)
-    (hdesc : ComputableInPolyTime desc input F.encDesc)
-    (hu : ComputableInPolyTime u input encBits)
-    (hv : ComputableInPolyTime v input encBits)
-    (hw : ComputableInPolyTime w input encBits) :
-    IsPPTOn input (encProd encBits encBits)
-      (fun a => F.sampleNaorReingoldPair (param a) (desc a) (u a) (v a) (w a)) := by
-  unfold sampleNaorReingoldPair
-  fun_prop
-
-attribute [local fun_prop] isPPTOn_sampleNaorReingoldPair
-
 /-- Uniform strict PPT evaluation of `naorReingoldFrontierOracle`. -/
 theorem isPPTOn_naorReingoldFrontierOracle {F : PrimeOrderGroupFamily}
     {α : Type} {input : α ↪ List Bool}
@@ -421,14 +306,10 @@ theorem isPPTOn_naorReingoldFrontierOracle {F : PrimeOrderGroupFamily}
     IsPPTOn input (encProd encBits naorReingoldCacheEncoding)
       (fun a => F.naorReingoldFrontierOracle (param a) (m a) (k a) (desc a)
         (u a) (v a) (w a) (αs a) (query a) (cache a)) := by
-  realize_ppt [naorReingoldFrontierOracle, naorReingoldCacheEncoding]
+  have _ := F.computableInPolyTime_naorReingoldWordSuffix
+  realize_ppt [naorReingoldFrontierOracle, sampleNaorReingoldPair, naorReingoldCacheEncoding]
 
 attribute [local fun_prop] isPPTOn_naorReingoldFrontierOracle
-
-private abbrev DDHCaller (F : PrimeOrderGroupFamily) := (F.DDHInput × ℕ) × List ℕ
-
-private def ddhCallerEncoding (F : PrimeOrderGroupFamily) : DDHCaller F ↪ List Bool :=
-  encProd (encProd F.encDDHInput encUnary) (encList encNat)
 
 /-- Single-query cache invariant and output/cache growth bound for `naorReingoldFrontierOracle`. -/
 theorem naorReingoldFrontierOracle_preserve (F : PrimeOrderGroupFamily) {cE eE : ℕ}
@@ -464,18 +345,15 @@ theorem naorReingoldFrontierOracle_preserve (F : PrimeOrderGroupFamily) {cE eE :
       (query.take k) cache (3 * elemBound + 2)
       (fun val hval => by
         obtain ⟨y₁, y₂, rfl⟩ := hpair_enc val hval
-        rw [length_encProd, encBits_apply, encBits_apply]
-        have h1 := hE d y₁; have h2 := hE d y₂
-        dsimp only [elemBound] at h1 h2 ⊢; omega)
+        simp only [length_encProd, encBits_apply, elemBound]
+        have := hE d y₁
+        have := hE d y₂
+        omega)
       (vw, cache') hvw
-    have hchild : (if query.getD k false then vw.2 else vw.1) =
-        F.encode d (if query.getD k false then x₂ else x₁) := by
-      dsimp only at hvw_eq
-      rw [hvw_eq]
-      split_ifs <;> rfl
     refine ⟨hcache', ?_, ?_⟩
-    · rw [hchild, F.naorReingoldWordSuffix_encode]
-      exact hE d _
+    · dsimp only at hvw_eq
+      rw [hvw_eq]
+      cases query.getD k false <;> simp [F.naorReingoldWordSuffix_encode, hE]
     · dsimp only [naorReingoldCacheEncoding, encMemoCache, encBits_apply, elemBound] at hgrowth ⊢
       rw [List.length_take] at hgrowth
       lia
@@ -492,42 +370,37 @@ theorem isPPT_naorReingoldDescToDDHDistinguisher
     (hadv : IsOraclePPTOn (encProd encUnary F.encDesc) encBool (fun p => adv p.1 p.2)) :
     (naorReingoldDescToDDHDistinguisher F inLen adv).IsPPT := by
   obtain ⟨cE, eE, hE⟩ := F.exists_length_encode_le
-  let elemBound (d : F.Desc) : ℕ := cE * ((F.encDesc d).length + 1) ^ eE
-  let isEncodedPair (d : F.Desc) (vw : List Bool × List Bool) : Prop :=
-    ∃ x₁ x₂ : F.Carrier d, vw = (F.encode d x₁, F.encode d x₂)
-  let resources (caller : DDHCaller F) (query : List Bool) : ℕ :=
-    4 * query.length + 6 * elemBound caller.1.1.groupParameters + 7
-  let runFrontier (caller : DDHCaller F) : ProbComp (Bool × NaorReingoldCache) :=
-    (OracleComp.interpret
-      (OracleComp.sumHandler (fun r => StateT.lift (ProbComp.unifFin r))
-        (fun request => F.naorReingoldFrontierOracle caller.1.1.secParam
-          (inLen caller.1.1.secParam) caller.1.2 caller.1.1.groupParameters
-          (F.encode caller.1.1.groupParameters caller.1.1.leftPublic)
-          (F.encode caller.1.1.groupParameters caller.1.1.rightPublic)
-          (F.encode caller.1.1.groupParameters caller.1.1.candidateShared) caller.2 request.2))
-      (adv caller.1.1.secParam caller.1.1.groupParameters)).run []
-  have hrun : IsPPTOn (ddhCallerEncoding F) (encProd encBool naorReingoldCacheEncoding)
-      runFrontier := by
+  let callerEnc : ((F.DDHInput × ℕ) × List ℕ) ↪ List Bool :=
+    encProd (encProd F.encDDHInput encUnary) (encList encNat)
+  let resources (caller : (F.DDHInput × ℕ) × List ℕ) (query : List Bool) : ℕ :=
+    4 * query.length + 6 * (cE * ((F.encDesc caller.1.1.groupParameters).length + 1) ^ eE) + 7
+  have hrun : IsPPTOn callerEnc (encProd encBool naorReingoldCacheEncoding)
+      (fun caller =>
+        (OracleComp.interpret
+          (OracleComp.sumHandler (fun r => StateT.lift (ProbComp.unifFin r))
+            (fun request => F.naorReingoldFrontierOracle caller.1.1.secParam
+              (inLen caller.1.1.secParam) caller.1.2 caller.1.1.groupParameters
+              (F.encode caller.1.1.groupParameters caller.1.1.leftPublic)
+              (F.encode caller.1.1.groupParameters caller.1.1.rightPublic)
+              (F.encode caller.1.1.groupParameters caller.1.1.candidateShared)
+              caller.2 request.2))
+          (adv caller.1.1.secParam caller.1.1.groupParameters)).run []) := by
     refine hadv.isPPTOn_runState (operationEncoding := encFinEnum Unit)
-      (prepare := fun caller : DDHCaller F => (caller.1.1.secParam, caller.1.1.groupParameters))
-      (resources := resources)
-      (by unfold ddhCallerEncoding; fun_prop)
-      (by
-        unfold ddhCallerEncoding
-        exact isPPTOn_naorReingoldFrontierOracle
-          (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-          (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))
-      (by fun_prop)
-      (fun caller cache => ∀ entry ∈ cache, isEncodedPair caller.1.1.groupParameters entry.2)
-      (by simp)
-      (by unfold ddhCallerEncoding; dsimp only [resources, elemBound]; fun_prop) ?_
+      (prepare := fun caller : (F.DDHInput × ℕ) × List ℕ =>
+        (caller.1.1.secParam, caller.1.1.groupParameters))
+      (resources := resources) (by fun_prop) (by fun_prop) (by fun_prop)
+      (fun caller cache => ∀ entry ∈ cache,
+        ∃ x₁ x₂ : F.Carrier caller.1.1.groupParameters,
+          entry.2 = (F.encode caller.1.1.groupParameters x₁,
+            F.encode caller.1.1.groupParameters x₂))
+      (by simp) (by dsimp only [resources]; fun_prop) ?_
     intro caller request cache hcache result hresult
     obtain ⟨hcache', hlen, hgrowth⟩ := F.naorReingoldFrontierOracle_preserve hE
       caller.1.1.secParam (inLen caller.1.1.secParam) caller.1.2 caller.1.1.groupParameters
       caller.1.1.leftPublic caller.1.1.rightPublic caller.1.1.candidateShared
       caller.2 request.2 cache result hcache hresult
-    exact ⟨hcache', hlen.trans (by dsimp only [resources, elemBound]; lia), hgrowth⟩
-  dsimp only [ddhCallerEncoding, runFrontier] at hrun
+    exact ⟨hcache', hlen.trans (by dsimp only [resources]; lia), hgrowth⟩
+  dsimp only [callerEnc] at hrun
   realize_ppt [DDHDistinguisher.IsPPT,
     CyclicGroupFamily.DDHDistinguisherFor.IsPPTWith, naorReingoldDescToDDHDistinguisher]
 
@@ -548,6 +421,12 @@ theorem isPPT_naorReingoldToDDHDistinguisher {inLen : ℕ → ℕ}
 
 /-! ### Quantitative and asymptotic DDH security of the Naor–Reingold group-PRF -/
 
+private theorem closeTo_sampleModZModLaw (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
+    CloseTo (PMF.uniformOfFintype (ZMod (F.order d)))
+      (F.sampleModZModLaw (n + (F.encDesc d).length) d)
+      ((1 / (2 : ℝ≥0) ^ (n + (F.encDesc d).length) : ℝ≥0) : ℝ≥0∞) :=
+  closeTo_of_dist_le (by simpa using F.dist_sampleModZModLaw_le _ d)
+
 private theorem eval_sampleNaorReingoldExp_eq_map_val (F : PrimeOrderGroupFamily) (n : ℕ)
     (d : F.Desc) :
     ProbComp.eval (F.sampleNaorReingoldExp n d) =
@@ -566,240 +445,18 @@ private theorem eval_replicate_sampleNaorReingoldExp_eq_iid (F : PrimeOrderGroup
   rw [ProbComp.eval_replicate_iid, eval_sampleNaorReingoldExp_eq_map_val, PMF.iid_map, PMF.map_comp]
   rfl
 
-private theorem iid_two_map {α β : Type*} (μ : PMF α) (f : α → α → β) :
-    (PMF.iid μ 2).map (fun p => f (p 0) (p 1)) =
-      μ.bind fun a => μ.map (fun b => f a b) := by
-  simp only [PMF.iid, PMF.monad_bind_eq_bind, PMF.map_bind, PMF.pure_map,
-    Fin.cons_zero, Fin.cons_one]
-  rfl
-
-private theorem eval_sampleNaorReingoldPair_eq_iid (F : PrimeOrderGroupFamily) (n : ℕ)
-    (d : F.Desc) (u v w : List Bool) :
-    ProbComp.eval (F.sampleNaorReingoldPair n d u v w) =
-      (PMF.iid (F.sampleModZModLaw (n + (F.encDesc d).length) d) 2).map
-        (fun p => F.ddhFixedUWordRerandomize d u v w (p 0).val (p 1).val) := by
-  unfold sampleNaorReingoldPair
-  symm
-  refine (iid_two_map (F.sampleModZModLaw (n + (F.encDesc d).length) d)
-    (fun a b => F.ddhFixedUWordRerandomize d u v w a.val b.val)).trans ?_
-  simp only [ProbComp.eval_bind, ProbComp.eval_pure, eval_sampleNaorReingoldExp_eq_map_val F n d,
-    PMF.bind_map, Function.comp_def]
-  rfl
-
-private theorem pi_ddhFixedURerandomizeLaw_eq_multi (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (ι : Type*) [Fintype ι] [DecidableEq ι] (u₀ v₀ w₀ : F.Carrier d) :
-    PMF.pi (fun _ : ι => F.ddhFixedURerandomizeLaw d u₀ v₀ w₀) =
-      F.multiDDHRerandomizeLaw d ι u₀ v₀ w₀ := by
-  have hcoord : F.ddhFixedURerandomizeLaw d u₀ v₀ w₀ =
-      (PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d))).map
-        (fun p => F.ddhFixedURerandomize d u₀ v₀ w₀ p.1 p.2) := by
-    rw [ddhFixedURerandomizeLaw]
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ← PMF.bind_pure_comp]
-    exact PMF.uniformOfFintype_bind_map (F.ddhFixedURerandomize d u₀ v₀ w₀)
-  simp_rw [hcoord]
-  rw [PMF.pi_map, PMF.pi_uniformOfFintype, multiDDHRerandomizeLaw]
-
 private noncomputable def frontierLevelWithExpLaw (F : PrimeOrderGroupFamily) (d : F.Desc)
     (m k : ℕ) (prog : FunctionOracleComp Unit Bool) (u v w : List Bool)
-    (expLaw : PMF (ZMod (F.order d))) : PMF Bool := do
-  let suffix ← PMF.iid expLaw (m - (k + 1))
-  let αs := List.ofFn fun j => (suffix j).val
-  let pairLaw := (PMF.iid expLaw 2).map fun p =>
-    F.ddhFixedUWordRerandomize d u v w (p 0).val (p 1).val
-  ((OracleComp.interpret
-    (OracleComp.sumHandler (fun r => StateT.lift (ProbComp.unifOracle r))
-      fun request cache =>
-        if request.2.length = m then do
-          let (vw, cache') ← memoize (fun _ : List Bool => pairLaw) (request.2.take k) cache
-          let child := if request.2.getD k false then vw.2 else vw.1
-          pure (F.naorReingoldWordSuffix d child αs (request.2.drop (k + 1)), cache')
-        else pure ([], cache))
-    prog).run []).map Prod.fst
-
-private theorem eval_frontierLevel_eq_withExpLaw (F : PrimeOrderGroupFamily) (n m k : ℕ)
-    (d : F.Desc) (prog : FunctionOracleComp Unit Bool) (u v w : List Bool) :
-    ProbComp.eval (do
-      let αs ← OracleComp.replicate (m - (k + 1)) (F.sampleNaorReingoldExp n d)
-      Prod.fst <$> (OracleComp.interpret
-        (OracleComp.sumHandler (fun r => StateT.lift (ProbComp.unifFin r))
-          (fun request => F.naorReingoldFrontierOracle n m k d u v w αs request.2))
-        prog).run []) =
-      frontierLevelWithExpLaw F d m k prog u v w
-        (F.sampleModZModLaw (n + (F.encDesc d).length) d) := by
-  unfold frontierLevelWithExpLaw
-  simp only [ProbComp.eval_bind, ProbComp.eval_map, ProbOracleComp.eval_run_interpret_eq_runWith,
-    eval_replicate_sampleNaorReingoldExp_eq_iid F n (m - (k + 1)) d,
-    PMF.monad_bind_eq_bind, PMF.bind_map, Function.comp_def]
-  congr 1; funext suffix
-  rw [ProbOracleComp.runWith_eq_run_interpret]
-  refine congrArg (PMF.map Prod.fst)
-    (congrArg (fun h => StateT.run (OracleComp.interpret h prog) []) ?_)
-  funext q
-  cases q with
-  | inl r => rfl
-  | inr request =>
-    funext cache
-    dsimp only [OracleComp.sumHandler, naorReingoldFrontierOracle]
-    by_cases hq : request.2.length = m
-    · simp only [hq, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_memoize,
-        eval_sampleNaorReingoldPair_eq_iid F n d u v w]
-      rfl
-    · simp [hq]
-
-private noncomputable def frontierStep (F : PrimeOrderGroupFamily) (d : F.Desc) (m k : ℕ)
-    (αs : List ℕ) (fresh : List Bool × List Bool) (request : Unit × List Bool) :
-    StateT NaorReingoldCache PMF (List Bool) :=
-  fun cache =>
-    if request.2.length = m then
-      match cache.lookup (request.2.take k) with
-      | some vw =>
-          PMF.pure (F.naorReingoldWordSuffix d
-            (if request.2.getD k false then vw.2 else vw.1) αs (request.2.drop (k + 1)), cache)
-      | none =>
-          PMF.pure (F.naorReingoldWordSuffix d
-            (if request.2.getD k false then fresh.2 else fresh.1) αs (request.2.drop (k + 1)),
-            (request.2.take k, fresh) :: cache)
-    else PMF.pure ([], cache)
-
-private theorem frontierStep_bind_eq (F : PrimeOrderGroupFamily) (d : F.Desc) (m k : ℕ)
-    (αs : List ℕ) (source : PMF (List Bool × List Bool)) (request : Unit × List Bool)
-    (cache : NaorReingoldCache) :
-    (source.bind fun fresh => frontierStep F d m k αs fresh request cache) =
-      (if request.2.length = m then do
-        let (vw, cache') ← memoize (fun _ : List Bool => source) (request.2.take k) cache
-        let child := if request.2.getD k false then vw.2 else vw.1
-        pure (F.naorReingoldWordSuffix d child αs (request.2.drop (k + 1)), cache')
-      else pure ([], cache)) := by
-  unfold frontierStep memoize
-  by_cases hq : request.2.length = m
-  · cases cache.lookup (request.2.take k) <;>
-      simp [hq, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_const]
-  · simp [hq, PMF.monad_pure_eq_pure, PMF.bind_const]
-
-private theorem dist_bind_pair_le {α β γ : Type} [Fintype α] [Fintype β] [Fintype γ]
-    (a₁ a₂ : PMF α) (b₁ b₂ : PMF β) (k : α × β → PMF γ) :
-    dist ((a₁.bind fun x => b₁.map (x, ·)).bind k)
-      ((a₂.bind fun x => b₂.map (x, ·)).bind k) ≤
-      dist a₁ a₂ + dist b₁ b₂ := by
-  have hswap (a : PMF α) (b : PMF β) :
-      (a.bind fun x => b.map (x, ·)) = (b.bind fun y => a.map (·, y)) := by
-    pmf_swap
-  refine (dist_bind_le _ _ k).trans ((dist_triangle _ (a₂.bind fun x => b₁.map (x, ·)) _).trans ?_)
-  refine add_le_add (dist_bind_le a₁ a₂ _) ?_
-  rw [hswap a₂ b₁, hswap a₂ b₂]
-  exact dist_bind_le b₁ b₂ _
-
-private theorem dist_frontierLevelWithExpLaw_le (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (m k Q : ℕ) {prog : FunctionOracleComp Unit Bool} (hQ : prog.IsQueryBounded Q)
-    (u v w : List Bool) (μ₁ μ₂ : PMF (ZMod (F.order d))) :
-    dist (frontierLevelWithExpLaw F d m k prog u v w μ₁)
-      (frontierLevelWithExpLaw F d m k prog u v w μ₂) ≤
-      (m + 2 * Q : ℝ) * dist μ₁ μ₂ := by
-  let r := m - (k + 1)
-  let detKernel : (Fin r → ZMod (F.order d)) × (Fin Q → Fin 2 → ZMod (F.order d)) → PMF Bool :=
-    fun st =>
-      let αs := List.ofFn fun j => (st.1 j).val
-      let values := List.ofFn fun i =>
-        F.ddhFixedUWordRerandomize d u v w (st.2 i 0).val (st.2 i 1).val
-      ((ProbOracleComp.runWith (OracleComp.withSampleList ([], []) (frontierStep F d m k αs)) prog
-          ([], values)).map fun res => res.1)
-  have hlaw (μ : PMF (ZMod (F.order d))) :
-      frontierLevelWithExpLaw F d m k prog u v w μ =
-        ((PMF.iid μ r).bind fun s => (PMF.iid (PMF.iid μ 2) Q).map (s, ·)).bind detKernel := by
-    unfold frontierLevelWithExpLaw
-    simp only [pmf_norm]
-    congr 1; funext s
-    set αs := List.ofFn fun j => (s j).val
-    set pairLaw := (PMF.iid μ 2).map fun p =>
-      F.ddhFixedUWordRerandomize d u v w (p 0).val (p 1).val
-    have hpre := congrArg (PMF.map Prod.fst)
-      (hQ.run_interpret_presample pairLaw ([], []) (frontierStep F d m k αs) [])
-    trans (((OracleComp.interpret
-      (OracleComp.sumHandler (fun r => StateT.lift (ProbComp.unifOracle r))
-        fun request cache => pairLaw.bind fun fresh => frontierStep F d m k αs fresh request cache)
-      prog).run []).map Prod.fst)
-    · refine congrArg (PMF.map Prod.fst)
-        (congrArg (fun h => StateT.run (OracleComp.interpret h prog) []) ?_)
-      funext q
-      cases q with
-      | inl _ => rfl
-      | inr request =>
-        funext cache
-        exact (frontierStep_bind_eq F d m k αs pairLaw request cache).symm
-    · rw [← hpre, PMF.map_bind, PMF.iid_map, PMF.map_comp, PMF.bind_map]
-      congr 1; funext tbl
-      simp only [Function.comp_def, PMF.map_comp, detKernel]
-      rw [ProbOracleComp.runWith_eq_run_interpret]
-  rw [hlaw μ₁, hlaw μ₂]
-  have hr_le : (r : ℝ) ≤ m := by exact_mod_cast Nat.sub_le m (k + 1)
-  calc dist (((PMF.iid μ₁ r).bind fun s => (PMF.iid (PMF.iid μ₁ 2) Q).map (s, ·)).bind detKernel)
-        (((PMF.iid μ₂ r).bind fun s => (PMF.iid (PMF.iid μ₂ 2) Q).map (s, ·)).bind detKernel)
-      ≤ dist (PMF.iid μ₁ r) (PMF.iid μ₂ r) +
-          dist (PMF.iid (PMF.iid μ₁ 2) Q) (PMF.iid (PMF.iid μ₂ 2) Q) :=
-        dist_bind_pair_le _ _ _ _ detKernel
-    _ ≤ r * dist μ₁ μ₂ + Q * (2 * dist μ₁ μ₂) := add_le_add (PMF.dist_iid_le μ₁ μ₂ r)
-        ((PMF.dist_iid_le _ _ Q).trans
-          (mul_le_mul_of_nonneg_left (PMF.dist_iid_le μ₁ μ₂ 2) (Nat.cast_nonneg Q)))
-    _ = (r + 2 * Q : ℝ) * dist μ₁ μ₂ := by ring
-    _ ≤ (m + 2 * Q : ℝ) * dist μ₁ μ₂ :=
-        mul_le_mul_of_nonneg_right (add_le_add_left hr_le _) dist_nonneg
-
-private theorem ofFn_zeroExtend_ofList {m k : ℕ} (hk : k ≤ m) {xs : List Bool}
-    (hxs : xs.length = m) :
-    List.ofFn (BitString.zeroExtend (d' := k) (BitString.ofList m xs)) = xs.take k := by
-  refine List.ext_getElem (by simp [hxs, Nat.min_eq_left hk]) fun i h₁ h₂ => ?_
-  simp only [List.length_ofFn] at h₁
-  simp only [List.getElem_ofFn, BitString.zeroExtend, show i < m by omega, ↓reduceDIte,
-    BitString.ofList, List.getElem_take]
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
-
-private theorem naorReingoldWordSuffix_eq_tableEval (F : PrimeOrderGroupFamily) (d : F.Desc)
-    {m : ℕ} (k : ℕ) (hk : k < m) (T : BitString k → F.Carrier d × F.Carrier d)
-    (suffix : Fin (m - (k + 1)) → ZMod (F.order d)) {xs : List Bool} (hxs : xs.length = m) :
-    let x := BitString.ofList m xs
-    let pref := BitString.zeroExtend (d' := k) x
-    let child := if xs.getD k false then F.encode d (T pref).2 else F.encode d (T pref).1
-    let α : Fin m → ZMod (F.order d) := fun i =>
-      if h : k + 1 ≤ i.val then suffix ⟨i.val - (k + 1), by omega⟩ else 1
-    F.naorReingoldWordSuffix d child (List.ofFn fun j => (suffix j).val) (xs.drop (k + 1)) =
-      F.encode d (F.naorReingoldTableEval d k hk T α x) := by
-  dsimp only
-  let x := BitString.ofList m xs
-  let pref := BitString.zeroExtend (d' := k) x
-  let base : F.Carrier d := if x ⟨k, hk⟩ then (T pref).2 else (T pref).1
-  have hchild : (if xs.getD k false then F.encode d (T pref).2 else F.encode d (T pref).1) =
-      F.encode d base := by
-    change (if x ⟨k, hk⟩ then F.encode d (T pref).2 else F.encode d (T pref).1) = F.encode d base
-    dsimp only [base]; split_ifs <;> rfl
-  rw [hchild, naorReingoldWordSuffix, F.smul_encode, naorReingoldTableEval]
-  refine congrArg (F.encode d) (congrArg (· • base) ?_)
-  rw [naorReingoldProdNat_cast, Nat.cast_one, one_mul]
-  have hzip :
-      ((List.ofFn fun j : Fin (m - (k + 1)) => (suffix j).val).zip (xs.drop (k + 1))) =
-        List.ofFn fun j : Fin (m - (k + 1)) => ((suffix j).val, x ⟨k + 1 + j.val, by omega⟩) := by
-    refine List.ext_getElem (by simp [hxs]) fun j h₁ h₂ => ?_
-    simp only [List.length_ofFn] at h₂
-    simp only [List.getElem_zip, List.getElem_ofFn, List.getElem_drop, Prod.mk.injEq, true_and]
-    dsimp only [x, BitString.ofList]
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
-  rw [hzip, List.map_ofFn, List.prod_ofFn]
-  simp only [Function.comp_def, ZMod.natCast_zmod_val]
-  let e : Fin (k + 1) ⊕ Fin (m - (k + 1)) ≃ Fin m :=
-    (finSumFinEquiv (m := k + 1) (n := m - (k + 1))).trans
-      (Fin.castOrderIso (Nat.add_sub_of_le hk)).toEquiv
-  rw [naorReingoldSuffixExp, ← Equiv.prod_comp e, Fintype.prod_sum_type]
-  have hleft : (∏ i : Fin (k + 1),
-      if k + 1 ≤ (e (Sum.inl i)).val ∧ x (e (Sum.inl i)) then
-        (if h : k + 1 ≤ (e (Sum.inl i)).val then
-          suffix ⟨(e (Sum.inl i)).val - (k + 1), by omega⟩ else 1)
-      else 1) = 1 :=
-    Finset.prod_eq_one fun i _ => by
-      simp [Nat.not_le.mpr (show (e (.inl i)).val < k + 1 from i.isLt)]
-  rw [hleft, one_mul]
-  refine Finset.prod_congr rfl fun j _ => ?_
-  have he_eq : e (Sum.inr j) = ⟨k + 1 + j.val, by omega⟩ := by ext; rfl
-  simp only [he_eq, Nat.le_add_right, true_and, ↓reduceDIte]
-  congr 2; ext; dsimp; omega
+    (expLaw : PMF (ZMod (F.order d))) : PMF Bool :=
+  (PMF.iid expLaw (m - (k + 1))).bind fun suffix =>
+    (ProbOracleComp.runWith (fun request cache =>
+      if request.2.length = m then
+        (memoize (fun _ : List Bool => expLaw.bind fun σ => expLaw.map fun τ =>
+            F.ddhFixedUWordRerandomize d u v w σ.val τ.val) (request.2.take k) cache).map
+          fun vw => (F.naorReingoldWordSuffix d
+            (if request.2.getD k false then vw.1.2 else vw.1.1)
+            (List.ofFn fun j => (suffix j).val) (request.2.drop (k + 1)), vw.2)
+      else PMF.pure ([], cache)) prog []).map Prod.fst
 
 private theorem interpret_wordFiltered_eq_memoize_map {K V S : Type} [Fintype K] [Finite V]
     (keyMap : K ↪ List Bool) (valMap : V → S) (distK : K → PMF V)
@@ -813,20 +470,13 @@ private theorem interpret_wordFiltered_eq_memoize_map {K V S : Type} [Fintype K]
           PMF.pure (if request.2.length = m then post request.2 (valMap (T (extractKey request.2)))
             else []))
         prog) =
-    ((OracleComp.interpret
-      (OracleComp.sumHandler (fun r => StateT.lift (ProbComp.unifOracle r))
-        fun request (cache : List (List Bool × S)) =>
-          if request.2.length = m then
-            (memoize sample' (extractRaw request.2) cache).bind fun res =>
-              PMF.pure (post request.2 res.1, res.2)
-          else PMF.pure ([], cache))
-      prog).run []).map Prod.fst := by
+    (ProbOracleComp.runWith (fun (request : Unit × List Bool) (cache : List (List Bool × S)) =>
+      if request.2.length = m then
+        (memoize sample' (extractRaw request.2) cache).map fun res => (post request.2 res.1, res.2)
+      else PMF.pure ([], cache)) prog []).map Prod.fst := by
   classical
-  let adapter := fun xs : List Bool =>
-    if xs.length = m then
-      (post xs <$> ProbOracleComp.query (extractKey xs) :
-        ProbOracleComp (fun _ : K => S) (List Bool))
-    else pure []
+  let adapter (xs : List Bool) : ProbOracleComp (fun _ : K => S) (List Bool) :=
+    if xs.length = m then post xs <$> ProbOracleComp.query (extractKey xs) else pure []
   have h := RandomOracle.interpret_prob_eq_memoize_map keyMap valMap distK sample' hsample
     (ProbOracleComp.simulate (fun request : Unit × List Bool => adapter request.2) prog)
   have heager (T : K → V) (xs : List Bool) :
@@ -835,16 +485,14 @@ private theorem interpret_wordFiltered_eq_memoize_map {K V S : Type} [Fintype K]
         (adapter xs) =
       PMF.pure (if xs.length = m then post xs (valMap (T (extractKey xs))) else []) := by
     by_cases hq : xs.length = m <;>
-      simp [adapter, hq, OracleComp.interpret_map, ProbOracleComp.interpret_query,
-        PMF.monad_map_eq_map, PMF.pure_map, PMF.monad_pure_eq_pure]
+      simp [adapter, hq, OracleComp.interpret_map, ProbOracleComp.interpret_query, pmf_norm]
   have hstep (xs : List Bool) :
       OracleComp.interpret
         (OracleComp.sumHandler (fun r => StateT.lift (ProbComp.unifOracle r))
           fun key => memoize sample' (keyMap key))
-        (adapter xs) =
-      fun cache =>
+        (adapter xs) = fun cache =>
         if xs.length = m then
-          (memoize sample' (extractRaw xs) cache).bind fun res => PMF.pure (post xs res.1, res.2)
+          (memoize sample' (extractRaw xs) cache).map fun res => (post xs res.1, res.2)
         else PMF.pure ([], cache) := by
     funext cache
     by_cases hq : xs.length = m
@@ -853,6 +501,7 @@ private theorem interpret_wordFiltered_eq_memoize_map {K V S : Type} [Fintype K]
       rfl
     · simp only [adapter, hq, ↓reduceIte, OracleComp.interpret_pure]
       rfl
+  rw [ProbOracleComp.runWith_eq_run_interpret]
   simpa only [ProbOracleComp.interpret_simulate, heager, hstep, PMF.monad_bind_eq_bind] using h
 
 private theorem frontierLevelWithExpLaw_uniform_eq_multi (F : PrimeOrderGroupFamily) (d : F.Desc)
@@ -861,45 +510,64 @@ private theorem frontierLevelWithExpLaw_uniform_eq_multi (F : PrimeOrderGroupFam
       (PMF.uniformOfFintype (ZMod (F.order d))) =
       (F.multiDDHRerandomizeLaw d (BitString k) u₀ v₀ w₀).bind
         (naorReingoldWordLevelTest F d k hk prog u₀) := by
-  have hpairLaw :
-      ((PMF.iid (PMF.uniformOfFintype (ZMod (F.order d))) 2).map fun p =>
-        F.ddhFixedUWordRerandomize d (F.encode d u₀) (F.encode d v₀) (F.encode d w₀)
-          (p 0).val (p 1).val) =
-      (F.ddhFixedURerandomizeLaw d u₀ v₀ w₀).map (Prod.map (F.encode d) (F.encode d)) := by
-    refine (iid_two_map (PMF.uniformOfFintype (ZMod (F.order d)))
-      (fun a b => F.ddhFixedUWordRerandomize d (F.encode d u₀) (F.encode d v₀) (F.encode d w₀)
-        a.val b.val)).trans ?_
-    simp only [ddhFixedURerandomizeLaw, pmf_norm, PMF.map, Prod.map,
+  let valMap := Prod.map (F.encode d) (F.encode d)
+  let μ := PMF.uniformOfFintype (ZMod (F.order d))
+  have hpairLaw : (μ.bind fun σ => μ.map fun τ =>
+        F.ddhFixedUWordRerandomize d (F.encode d u₀) (F.encode d v₀) (F.encode d w₀) σ.val τ.val) =
+      (F.ddhFixedURerandomizeLaw d u₀ v₀ w₀).map valMap := by
+    simp only [μ, ddhFixedURerandomizeLaw, pmf_norm, PMF.map, valMap, Prod.map,
       F.ddhFixedUWordRerandomize_encode, ZMod.natCast_zmod_val]
+  have hpi : PMF.pi (fun _ : BitString k => F.ddhFixedURerandomizeLaw d u₀ v₀ w₀) =
+      F.multiDDHRerandomizeLaw d (BitString k) u₀ v₀ w₀ := by
+    rw [show F.ddhFixedURerandomizeLaw d u₀ v₀ w₀ =
+        (PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d))).map
+          fun p => F.ddhFixedURerandomize d u₀ v₀ w₀ p.1 p.2 by
+      simpa only [ddhFixedURerandomizeLaw, pmf_norm, ← PMF.bind_pure_comp] using
+        PMF.uniformOfFintype_bind_map (F.ddhFixedURerandomize d u₀ v₀ w₀),
+      PMF.pi_map, PMF.pi_uniformOfFintype, multiDDHRerandomizeLaw]
+  let e : Fin (k + 1) ⊕ Fin (m - (k + 1)) ≃ Fin m :=
+    (finSumFinEquiv (m := k + 1) (n := m - (k + 1))).trans (finCongr (Nat.add_sub_of_le hk))
+  let emb : Fin (m - (k + 1)) ↪ Fin m := ⟨fun j => e (.inr j), e.injective.comp Sum.inr_injective⟩
   unfold frontierLevelWithExpLaw naorReingoldWordLevelTest
-  rw [hpairLaw]
-  simp only [iid_uniformOfFintype, PMF.monad_bind_eq_bind]
+  rw [hpairLaw, iid_uniformOfFintype, ← PMF.uniformOfFintype_pi_map_comp_embedding emb,
+    PMF.bind_map]
   symm
-  pmf_swap with suffix
-  let αs := List.ofFn fun j => (suffix j).val
-  let valMap : F.Carrier d × F.Carrier d → List Bool × List Bool :=
-    Prod.map (F.encode d) (F.encode d)
-  let post : List Bool → List Bool × List Bool → List Bool := fun xs vw =>
-    F.naorReingoldWordSuffix d (if xs.getD k false then vw.2 else vw.1) αs (xs.drop (k + 1))
-  have hmemo := interpret_wordFiltered_eq_memoize_map
+  pmf_swap with α
+  rw [← hpi]
+  refine Eq.trans ?_ (interpret_wordFiltered_eq_memoize_map (m := m)
     ⟨List.ofFn, List.ofFn_injective⟩ valMap
     (fun _ : BitString k => F.ddhFixedURerandomizeLaw d u₀ v₀ w₀)
     (fun _ => (F.ddhFixedURerandomizeLaw d u₀ v₀ w₀).map valMap) (fun _ => rfl)
     (fun xs => BitString.zeroExtend (d' := k) (BitString.ofList m xs)) (fun xs => xs.take k)
-    (fun hq => ofFn_zeroExtend_ofList hk.le hq) post prog
-  rw [pi_ddhFixedURerandomizeLaw_eq_multi F d (BitString k) u₀ v₀ w₀] at hmemo
-  refine Eq.trans ?_ hmemo
-  congr 1; funext T
+    (fun {xs} hxs => List.ext_getElem (by simp [hxs, Nat.min_eq_left hk.le]) fun i h₁ _ => by
+      simp only [Function.Embedding.coeFn_mk, List.length_ofFn] at h₁
+      simp [BitString.zeroExtend, show i < m by omega, BitString.ofList,
+        List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (show i < xs.length by omega)])
+    (fun xs vw => F.naorReingoldWordSuffix d (if xs.getD k false then vw.2 else vw.1)
+      (List.ofFn fun j => (α (emb j)).val) (xs.drop (k + 1))) prog)
+  congr 1 with T : 1
   dsimp only [naorReingoldWordRun]
-  congr 1; funext q
-  cases q with
-  | inl _ => rfl
-  | inr request =>
-    dsimp only [OracleComp.sumHandler]
-    by_cases hq : request.2.length = m
-    · simp only [hq, ↓reduceIte, naorReingoldFunctionOracle, post, valMap]
-      exact congrArg PMF.pure (naorReingoldWordSuffix_eq_tableEval F d k hk T suffix hq).symm
-    · simp [hq, naorReingoldFunctionOracle]
+  congr 1 with q : 1
+  rcases q with _ | ⟨_, xs⟩
+  · rfl
+  · dsimp only [OracleComp.sumHandler, naorReingoldFunctionOracle]
+    by_cases hq : xs.length = m
+    · simp only [hq, ↓reduceIte, valMap, Prod.map, ← apply_ite (F.encode d),
+        naorReingoldWordSuffix, F.smul_encode, naorReingoldTableEval]
+      congr 3
+      rw [naorReingoldProdNat_cast, Nat.cast_one, one_mul,
+        show (List.ofFn fun j => (α (emb j)).val).zip (xs.drop (k + 1)) =
+          List.ofFn fun j : Fin (m - (k + 1)) =>
+            ((α (emb j)).val, BitString.ofList m xs (emb j)) from
+          List.ext_getElem (by simp [hq]) fun j _ h₂ => by
+            simp only [List.length_ofFn] at h₂
+            simp [emb, e, BitString.ofList, List.getD_eq_getElem?_getD,
+              List.getElem?_eq_getElem (show k + 1 + j < xs.length by omega)],
+        List.map_ofFn, List.prod_ofFn, naorReingoldSuffixExp, ← Equiv.prod_comp e,
+        Fintype.prod_sum_type, Finset.prod_eq_one fun i _ => by
+          simp [Nat.not_le.mpr (show (e (.inl i)).val < k + 1 from i.isLt)], one_mul]
+      exact Finset.prod_congr rfl fun j _ => by simp [emb, e]
+    · simp [hq]
 
 private noncomputable def naorReingoldDescRealGame (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (inLen : ℕ → ℕ)
@@ -925,15 +593,20 @@ private theorem eval_naorReingoldDescToDDHDistinguisher (F : PrimeOrderGroupFami
           frontierLevelWithExpLaw F d (inLen n) i.val (adv n d) (F.encode d u) (F.encode d v)
             (F.encode d w) (F.sampleModZModLaw (n + (F.encDesc d).length) d)
         else PMF.pure false := by
-  unfold naorReingoldDescToDDHDistinguisher
-  rw [ProbComp.eval_bind, ProbComp.eval_sampleDyadicIndex, PMF.bind_map]
-  congr 1; funext i
-  dsimp only [Function.comp_apply]
+  simp only [naorReingoldDescToDDHDistinguisher, ProbComp.eval_bind,
+    ProbComp.eval_sampleDyadicIndex, PMF.bind_map]
+  congr 1 with i : 1
   by_cases hk : i.val < inLen n
-  · simp only [hk, ↓reduceIte]
-    exact eval_frontierLevel_eq_withExpLaw F n (inLen n) i.val d (adv n d)
-      (F.encode d u) (F.encode d v) (F.encode d w)
-  · simp [hk]
+  · simp only [Function.comp_apply, hk, ↓reduceIte, frontierLevelWithExpLaw, ProbComp.eval_bind,
+      ProbComp.eval_map, ProbOracleComp.eval_run_interpret_eq_runWith,
+      eval_replicate_sampleNaorReingoldExp_eq_iid F n (inLen n - (i.val + 1)) d, pmf_norm]
+    congr 1 with suffix : 1
+    refine congrArg (PMF.map Prod.fst)
+      (congrArg (fun h => ProbOracleComp.runWith h _ []) (funext₂ fun request cache => ?_))
+    by_cases hq : request.2.length = inLen n <;>
+      simp [naorReingoldFrontierOracle, hq, sampleNaorReingoldPair,
+        eval_sampleNaorReingoldExp_eq_map_val F n d, pmf_norm, PMF.map]
+  · simp [Function.comp_apply, hk]
 
 private theorem bind_ite_comm {α β γ : Type} (μ : PMF α) (ν : PMF γ) (p : γ → Prop)
     [DecidablePred p] (f : α → γ → PMF β) (fallback : PMF β) :
@@ -941,40 +614,6 @@ private theorem bind_ite_comm {α β γ : Type} (μ : PMF α) (ν : PMF γ) (p :
       (ν.bind fun c => if p c then μ.bind fun a => f a c else fallback) := by
   pmf_swap with c
   by_cases hc : p c <;> simp [hc, PMF.bind_const]
-
-private theorem advantage_exactDDHRandom_le (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) (m : ℕ) (adv : F.Desc → FunctionOracleComp Unit Bool) (n : ℕ) :
-    Game.advantage
-      ((setup n).bind fun d =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
-            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun γ =>
-              (PMF.uniformOfFintype (Fin (dyadicSize m))).bind fun i =>
-                if i.val < m then
-                  frontierLevelWithExpLaw F d m i.val (adv d)
-                    (F.encode d (α • F.generator d))
-                    (F.encode d (β • F.generator d))
-                    (F.encode d (γ • F.generator d))
-                    (PMF.uniformOfFintype (ZMod (F.order d)))
-                else PMF.pure false)
-      ((PMF.uniformOfFintype (Fin (dyadicSize m))).bind fun i =>
-        if i.val < m then (setup n).bind fun d => naorReingoldWordHybridAt F d m (i.val + 1) (adv d)
-        else PMF.pure false) ≤
-      (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
-  rw [← bind_ite_comm (setup n) (PMF.uniformOfFintype (Fin (dyadicSize m)))
-    (fun i : Fin (dyadicSize m) => i.val < m)]
-  refine F.advantage_bind_le_expected_inv_order (setup n) _ _ fun d => ?_
-  simp_rw [bind_ite_comm (PMF.uniformOfFintype (ZMod (F.order d)))
-    (PMF.uniformOfFintype (Fin (dyadicSize m))) (fun i : Fin (dyadicSize m) => i.val < m)]
-  refine Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (Fin (dyadicSize m))) _ _ fun i => ?_
-  by_cases hk : i.val < m
-  · simp only [hk, ↓reduceIte,
-      frontierLevelWithExpLaw_uniform_eq_multi F d i.val hk (adv d),
-      ← multiDDHRandomTupleLaw_naorReingoldWordLevelTest F d i.val hk (adv d)]
-    simpa only [pmf_norm, PrimeOrderGroupFamily.ddhRandomTupleLaw] using
-      F.advantage_ddhRandomTupleLaw_multiDDHRerandomizeLaw_le d (BitString i.val)
-        (naorReingoldWordLevelTest F d i.val hk (adv d))
-  · simp [hk]
 
 private theorem advantage_naorReingoldDescGame_le (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (inLen : ℕ → ℕ)
@@ -992,121 +631,66 @@ private theorem advantage_naorReingoldDescGame_le (F : PrimeOrderGroupFamily)
           (F.ddhRandomGame setup (naorReingoldDescToDDHDistinguisher F inLen adv) n) +
           2 * ε +
           (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal) := by
-  let m := inLen n
-  let cap := dyadicSize m
-  let H : ℕ → Game := fun k => (setup n).bind fun d => naorReingoldWordHybridAt F d m k (adv n d)
-  have hH0 : H 0 = naorReingoldDescRealGame F setup inLen adv n :=
-    congrArg ((setup n).bind ·) (funext fun d => naorReingoldWordHybridAt_zero F d m (adv n d))
-  have hHm : H m = naorReingoldDescIdealGame F setup inLen adv n :=
-    congrArg ((setup n).bind ·) (funext fun d => naorReingoldWordHybridAt_self F d m (adv n d))
-  rw [← hH0, ← hHm, Game.advantage_hybrid_average H m cap (lt_dyadicSize m).le]
-  refine mul_le_mul_of_nonneg_left ?_ (Nat.cast_nonneg _)
-  let ddhReal := F.ddhRealGame setup (naorReingoldDescToDDHDistinguisher F inLen adv) n
-  let ddhRandom := F.ddhRandomGame setup (naorReingoldDescToDDHDistinguisher F inLen adv) n
-  let frontierAt : (d : F.Desc) → ZMod (F.order d) → ZMod (F.order d) → ZMod (F.order d) →
-      PMF (ZMod (F.order d)) → Fin cap → Game := fun d α β γ expLaw i =>
-    if i.val < m then
-      frontierLevelWithExpLaw F d m i.val (adv n d)
-        (F.encode d (α • F.generator d)) (F.encode d (β • F.generator d))
-        (F.encode d (γ • F.generator d)) expLaw
-    else PMF.pure false
-  let exactDDHReal : Game :=
-    (setup n).bind fun d =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
-          (PMF.uniformOfFintype (Fin cap)).bind fun i =>
-            frontierAt d α β (α * β) (PMF.uniformOfFintype (ZMod (F.order d))) i
-  let exactDDHRandom : Game :=
-    (setup n).bind fun d =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun γ =>
-            (PMF.uniformOfFintype (Fin cap)).bind fun i =>
-              frontierAt d α β γ (PMF.uniformOfFintype (ZMod (F.order d))) i
-  have hEqReal :
-      ((PMF.uniformOfFintype (Fin cap)).bind fun i =>
-        if i.val < m then H i.val else PMF.pure false) = exactDDHReal := by
-    dsimp only [H, exactDDHReal, frontierAt]
-    rw [← bind_ite_comm (setup n) (PMF.uniformOfFintype (Fin cap)) (fun i : Fin cap => i.val < m)]
-    congr 1; funext d
-    symm
-    simp_rw [bind_ite_comm (PMF.uniformOfFintype (ZMod (F.order d)))
-      (PMF.uniformOfFintype (Fin cap)) (fun i : Fin cap => i.val < m)]
-    congr 1; funext i
-    by_cases hk : i.val < m
-    · simp only [hk, ↓reduceIte, frontierLevelWithExpLaw_uniform_eq_multi F d i.val hk (adv n d),
-        F.multiDDHRerandomizeLaw_real d (BitString i.val), PMF.bind_const,
-        multiDDHRealTupleLaw_naorReingoldWordLevelTest F d i.val hk (adv n d)]
-    · simp [hk]
-  have hstep_err :
-      ∀ d ∈ (setup n).support, ∀ α β γ i,
-        Game.advantage
-          (frontierAt d α β γ (PMF.uniformOfFintype (ZMod (F.order d))) i)
-          (frontierAt d α β γ (F.sampleModZModLaw (n + (F.encDesc d).length) d) i) ≤ ε := by
-    intro d hd α β γ i
-    dsimp only [frontierAt]
-    by_cases hk : i.val < m
-    · simp only [hk, ↓reduceIte]
-      refine le_trans ?_ (hε d hd)
-      rw [Game.advantage_eq_nnDist, ← NNReal.coe_le_coe, coe_nnDist]
-      calc dist
-            (frontierLevelWithExpLaw F d m i.val (adv n d) _ _ _
-              (PMF.uniformOfFintype (ZMod (F.order d))))
-            (frontierLevelWithExpLaw F d m i.val (adv n d) _ _ _
-              (F.sampleModZModLaw (n + (F.encDesc d).length) d))
-          ≤ (m + 2 * Q d : ℝ) *
-              dist (PMF.uniformOfFintype (ZMod (F.order d)))
-                (F.sampleModZModLaw (n + (F.encDesc d).length) d) :=
-            dist_frontierLevelWithExpLaw_le F d m i.val (Q d) (hQ d hd) _ _ _ _ _
-        _ ≤ (m + 2 * Q d : ℝ) * (1 / 2 ^ (n + (F.encDesc d).length)) :=
-            mul_le_mul_of_nonneg_left (F.dist_sampleModZModLaw_le _ d) (by positivity)
-        _ = ((((m + 2 * Q d : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ (n + (F.encDesc d).length) : ℝ≥0) : ℝ) := by
-            push_cast; ring
-    · simp [hk]
-  have hAdvRealApprox : Game.advantage exactDDHReal ddhReal ≤ ε := by
-    simp only [ddhReal, ddhRealGame_eq, Game.withSetup, eval_ddhRealExperiment,
-      eval_naorReingoldDescToDDHDistinguisher F inLen adv n]
-    peel_binds d α β i
-    exact hstep_err d d_mem α β (α * β) i
-  have hAdvRandomApprox : Game.advantage exactDDHRandom ddhRandom ≤ ε := by
-    simp only [ddhRandom, ddhRandomGame_eq, Game.withSetup, eval_ddhRandomExperiment,
-      eval_naorReingoldDescToDDHDistinguisher F inLen adv n]
-    peel_binds d α β γ i
-    exact hstep_err d d_mem α β γ i
-  game_trans using [hEqReal, hAdvRealApprox, le_rfl, hAdvRandomApprox,
-      advantage_exactDDHRandom_le F setup m (adv n) n]
-
-/-- Drawing the `m + 1` Naor–Reingold exponents from the modular-sampling law instead of exactly
-uniformly changes the distribution of any continuation `detRun` by at most `(m + 1) / 2 ^ n`. -/
-private theorem advantage_sampleModZModLaw_bind_le (n : ℕ) (d : F.Desc) {m : ℕ}
-    (detRun : ZMod (F.order d) × (Fin m → ZMod (F.order d)) → PMF Bool) :
-    Game.advantage
-      (((F.sampleModZModLaw (n + (F.encDesc d).length) d).bind fun α₀ =>
-        (PMF.iid (F.sampleModZModLaw (n + (F.encDesc d).length) d) m).map (α₀, ·)).bind detRun)
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α₀ =>
-        (PMF.uniformOfFintype (Fin m → ZMod (F.order d))).bind fun α => detRun (α₀, α)) ≤
-      ((m + 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n := by
-  let μ := F.sampleModZModLaw (n + (F.encDesc d).length) d
-  let ν := PMF.uniformOfFintype (ZMod (F.order d))
-  have hword :
-      (ν.bind fun α₀ => (PMF.uniformOfFintype (Fin m → ZMod (F.order d))).bind fun α =>
-        detRun (α₀, α)) =
-      (ν.bind fun α₀ => (PMF.iid ν m).map (α₀, ·)).bind detRun := by
-    rw [iid_uniformOfFintype]
-    simp only [pmf_norm]
-  rw [hword, Game.advantage_eq_nnDist, ← NNReal.coe_le_coe, coe_nnDist]
-  have hd_step : dist μ ν ≤ 1 / 2 ^ n := by
-    rw [dist_comm]
-    exact (F.dist_sampleModZModLaw_le (n + (F.encDesc d).length) d).trans <|
-      one_div_le_one_div_of_le (by positivity)
-        (pow_le_pow_right₀ (by norm_num) (Nat.le_add_right n _))
-  calc dist ((μ.bind fun x => (PMF.iid μ m).map (x, ·)).bind detRun)
-        ((ν.bind fun x => (PMF.iid ν m).map (x, ·)).bind detRun)
-      ≤ dist μ ν + dist (PMF.iid μ m) (PMF.iid ν m) := dist_bind_pair_le μ ν _ _ detRun
-    _ ≤ dist μ ν + m * dist μ ν := add_le_add_right (PMF.dist_iid_le μ ν m) _
-    _ = (m + 1 : ℝ) * dist μ ν := by ring
-    _ ≤ (m + 1 : ℝ) * (1 / 2 ^ n) := mul_le_mul_of_nonneg_left hd_step (by positivity)
-    _ = ((((m + 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n : ℝ≥0) : ℝ) := by push_cast; ring
+  let H k := (setup n).bind fun d => naorReingoldWordHybridAt F d (inLen n) k (adv n d)
+  let avg (g : ℕ → Game) := (PMF.uniformOfFintype (Fin (dyadicSize (inLen n)))).bind fun i =>
+    if i.val < inLen n then g i.val else PMF.pure false
+  refine ((congrArg₂ Game.advantage (x' := H 0) (y' := H (inLen n)) ?_ ?_).trans
+      (Game.advantage_hybrid_average H (inLen n) (dyadicSize (inLen n)) (lt_dyadicSize _).le)
+    ).trans_le (mul_le_mul_of_nonneg_left ?_ (Nat.cast_nonneg _))
+  · refine congrArg (setup n).bind <| funext fun d => Eq.symm ?_
+    unfold naorReingoldWordHybridAt
+    relabel_uniform (Equiv.funUnique (BitString 0) (ZMod (F.order d))).symm with α₀
+    simp only [naorReingoldHybridEval, naorReingoldSuffixExp_zero]
+    rfl
+  · refine congrArg (setup n).bind <| funext fun d => Eq.symm ?_
+    simp [naorReingoldWordHybridAt, naorReingoldHybridEval, PMF.bind_const]
+  let exactDDH (law : (d : F.Desc) → PMF _) := avg fun k => (setup n).bind fun d =>
+    (law d).bind fun (u, v, w) => frontierLevelWithExpLaw F d (inLen n) k (adv n d)
+      (F.encode d u) (F.encode d v) (F.encode d w) (PMF.uniformOfFintype (ZMod (F.order d)))
+  have hEqReal : avg H = exactDDH F.ddhRealTupleLaw :=
+    congrArg (PMF.uniformOfFintype _).bind <| funext fun i => by
+      by_cases hk : i.val < inLen n <;> simp only [hk, ↓reduceIte]
+      refine congrArg (setup n).bind <| funext fun d => ?_
+      simp only [frontierLevelWithExpLaw_uniform_eq_multi F d i.val hk (adv n d),
+        F.ddhRealTupleLaw_bind_multiDDHRerandomizeLaw d (BitString i.val)]
+      exact (F.multiDDHRealTupleLaw_bind_naorReingoldTableEval d i.val hk _).symm
+  have hExactRandom : Game.advantage (exactDDH F.ddhRandomTupleLaw) (avg (H ·.succ)) ≤
+      (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal :=
+    Game.advantage_bind_le_nnreal _ _ _ fun i => by
+      by_cases hk : i.val < inLen n <;> simp only [hk, ↓reduceIte, Game.advantage_self, zero_le]
+      refine F.advantage_bind_le_expected_inv_order (setup n) _ _ fun d => ?_
+      simp only [frontierLevelWithExpLaw_uniform_eq_multi F d i.val hk (adv n d),
+        naorReingoldWordHybridAt, PMF.monad_bind_eq_bind]
+      rw [← F.multiDDHRandomTupleLaw_bind_naorReingoldTableEval d i.val hk]
+      exact (congrArg (Game.advantage _) (PMF.bind_const _ _).symm).trans_le
+        (F.advantage_ddhRandomTupleLaw_multiDDHRerandomizeLaw_le d (BitString i.val) _)
+  have hApprox (law : (d : F.Desc) → PMF (F.Carrier d × F.Carrier d × F.Carrier d)) :
+      Game.advantage (exactDDH law) ((setup n).bind fun d => (law d).bind fun (u, v, w) =>
+        ProbComp.eval (naorReingoldDescToDDHDistinguisher F inLen adv n d u v w)) ≤ ε := by
+    simp only [exactDDH, avg, eval_naorReingoldDescToDDHDistinguisher F inLen adv n,
+      bind_ite_comm (law _), bind_ite_comm (setup n), frontierLevelWithExpLaw]
+    peel_binds i
+    by_cases hk : i.val < inLen n <;> simp only [hk, ↓reduceIte, Game.advantage_self, zero_le]
+    peel_binds d t
+    have hμ := closeTo_sampleModZModLaw F n d
+    have hpair := hμ.bind fun σ _ => hμ.map fun τ => F.ddhFixedUWordRerandomize d
+      (F.encode d t.1) (F.encode d t.2.1) (F.encode d t.2.2) σ.val τ.val
+    refine Game.closeTo_iff_advantage_le.mp <|
+      ((hμ.iid _).bind fun _ _ => (ProbOracleComp.closeTo_runWith_of_isQueryBounded
+        (fun req cache => by
+          by_cases hq : req.2.length = inLen n <;> simp only [hq, ↓reduceIte]
+          · exact (closeTo_memoize _ _ (req.2.take i.val) cache hpair).map _
+          · exact (CloseTo.refl _).mono zero_le)
+        (hQ d d_mem) []).map Prod.fst).mono ?_
+    norm_cast
+    refine ((add_le_add_left (mul_le_mul_of_nonneg_right
+      (Nat.cast_le.mpr (Nat.sub_le _ _)) zero_le) _).trans_eq ?_).trans (hε d d_mem)
+    simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+    ring
+  simp only [ddhRealGame_eq, ddhRandomGame_eq, Game.withSetup,
+    ← F.ddhRealTupleLaw_bind_eq, ← F.ddhRandomTupleLaw_bind_eq]
+  game_trans using [hEqReal, hApprox F.ddhRealTupleLaw, le_rfl, hApprox F.ddhRandomTupleLaw,
+    hExactRandom]
 
 private theorem advantage_probNaorReingold_le (F : PrimeOrderGroupFamily)
     (n m : ℕ) (d : F.Desc) (prog : FunctionOracleComp Unit Bool) (post : List Bool → List Bool) :
@@ -1128,32 +712,37 @@ private theorem advantage_probNaorReingold_le (F : PrimeOrderGroupFamily)
                 post (F.encode d (F.naorReingoldEval d α₀ α (BitString.ofList m request.2)))
               else []))
             prog) ≤ ((m + 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n := by
-  let detRun : (ZMod (F.order d) × (Fin m → ZMod (F.order d))) → PMF Bool := fun p =>
+  let detRun : ZMod (F.order d) × (Fin m → ZMod (F.order d)) → PMF Bool := fun p =>
     OracleComp.interpret
       (OracleComp.sumHandler ProbComp.unifOracle fun request =>
         PMF.pure (if request.2.length = m then
           post (F.encode d (F.naorReingoldEval d p.1 p.2 (BitString.ofList m request.2)))
         else []))
       prog
-  refine Eq.trans_le (congrArg (Game.advantage · _) ?_)
-    (F.advantage_sampleModZModLaw_bind_le n d detRun)
-  simp only [ProbOracleComp.eval_interpret,
-    eval_sampleNaorReingoldExp_eq_map_val F n d,
-    eval_replicate_sampleNaorReingoldExp_eq_iid F n m d, pmf_norm]
-  pmf_swap with α₀ α
-  dsimp only [detRun]
-  congr 1; funext q
-  cases q with
-  | inl r => rfl
-  | inr request =>
-    dsimp only [OracleComp.sumHandler]
-    by_cases hq : request.2.length = m
-    · simp only [hq, ↓reduceIte]
-      have heval := F.naorReingoldWordEval_eq_encode d α₀.val (fun i => (α i).val)
-        (BitString.ofList m request.2)
-      simp only [ZMod.natCast_zmod_val, BitString.ofFn_ofList hq] at heval
-      rw [heval]
-    · simp [hq]
+  have hμ := (closeTo_sampleModZModLaw F n d).symm.mono <| ENNReal.coe_le_coe.mpr <|
+    one_div_le_one_div_of_le (by positivity)
+      (pow_le_pow_right₀ (by norm_num) (Nat.le_add_right n _))
+  refine Eq.trans_le (congrArg₂ Game.advantage ?_ ?_)
+    (Game.advantage_bind_le_of_closeTo
+      ((hμ.bind fun α₀ _ => (hμ.iid m).map (α₀, ·)).mono ?_) detRun)
+  · simp only [ProbOracleComp.eval_interpret, eval_sampleNaorReingoldExp_eq_map_val F n d,
+      eval_replicate_sampleNaorReingoldExp_eq_iid F n m d, pmf_norm]
+    pmf_swap with α₀ α
+    congr 1 with q : 1
+    rcases q with _ | request
+    · rfl
+    · dsimp only [OracleComp.sumHandler, detRun]
+      by_cases hq : request.2.length = m
+      · have heval := F.naorReingoldWordEval_eq_encode d α₀.val (fun i => (α i).val)
+          (BitString.ofList m request.2)
+        simp only [ZMod.natCast_zmod_val, BitString.ofFn_ofList hq] at heval
+        simp [hq, heval]
+      · simp [hq]
+  · simp only [← iid_uniformOfFintype, pmf_norm, detRun]
+  · norm_cast
+    simp only [Nat.cast_add, Nat.cast_one]
+    ring_nf
+    rfl
 
 /-- **Modular-sampling distance between `naorReingoldProbRealGame` and `naorReingoldWordRealGame`**:
 replacing `(inLen n + 1)` calls to `sampleNaorReingoldExp` by exact uniform `ZMod (F.order d)`
@@ -1201,29 +790,24 @@ private theorem DDH.negligible_naorReingoldDescGame {F : PrimeOrderGroupFamily}
   obtain ⟨cQ, eQ, hQb⟩ := hadv.query_bounds
   obtain ⟨C, hC⟩ :=
     (show PolynomiallyBounded fun L => (L + 1) ^ eQ by fun_prop).exists_le_mul_two_pow
-  let Q : ℕ → F.Desc → ℕ := fun n d =>
-    cQ * ((encProd encUnary F.encDesc (n, d)).length + 1) ^ eQ
-  let ε : ℕ → ℝ≥0 := fun n =>
-    ((inLen n + 2 * cQ * C * (2 * n + 6) ^ eQ : ℕ) : ℝ≥0) * ((2 : ℝ≥0)⁻¹) ^ n
+  let Q (n : ℕ) (d : F.Desc) : ℕ := cQ * ((encProd encUnary F.encDesc (n, d)).length + 1) ^ eQ
   have hε_supp (n : ℕ) (d : F.Desc) (_ : d ∈ (setup n).support) :
-      ((inLen n + 2 * Q n d : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ (n + (F.encDesc d).length) ≤ ε n := by
+      ((inLen n + 2 * Q n d : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ (n + (F.encDesc d).length) ≤
+        ((inLen n + 2 * cQ * C * (2 * n + 6) ^ eQ : ℕ) : ℝ≥0) * ((2 : ℝ≥0)⁻¹) ^ n := by
     let L := (F.encDesc d).length
     have hlen : (encProd encUnary F.encDesc (n, d)).length + 1 ≤ (2 * n + 6) * (L + 1) := by
       simp only [length_encProd, encUnary_apply, List.length_replicate, Nat.add_mul]
-      have : 2 * n ≤ 2 * n * (L + 1) := Nat.le_mul_of_pos_right _ (Nat.add_pos_right L zero_lt_one)
-      dsimp only [L] at *; omega
-    have hQd_le : Q n d ≤ cQ * C * (2 * n + 6) ^ eQ * 2 ^ L := calc
-      Q n d ≤ cQ * ((2 * n + 6) * (L + 1)) ^ eQ := by
-        dsimp only [Q]
-        gcongr
-      _ = cQ * ((2 * n + 6) ^ eQ * (L + 1) ^ eQ) := by rw [Nat.mul_pow]
-      _ ≤ cQ * ((2 * n + 6) ^ eQ * (C * 2 ^ L)) := by
-        gcongr
-        exact hC L
-      _ = cQ * C * (2 * n + 6) ^ eQ * 2 ^ L := by ring
+      have : 2 * n ≤ 2 * n * (L + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos L)
+      omega
+    have hQd_le : Q n d ≤ cQ * C * (2 * n + 6) ^ eQ * 2 ^ L := by
+      calc Q n d ≤ cQ * ((2 * n + 6) * (L + 1)) ^ eQ := by dsimp only [Q]; gcongr
+        _ = cQ * ((2 * n + 6) ^ eQ * (L + 1) ^ eQ) := by rw [Nat.mul_pow]
+        _ ≤ cQ * ((2 * n + 6) ^ eQ * (C * 2 ^ L)) := by gcongr; exact hC L
+        _ = cQ * C * (2 * n + 6) ^ eQ * 2 ^ L := by ring
     have hnum_le : inLen n + 2 * Q n d ≤ (inLen n + 2 * cQ * C * (2 * n + 6) ^ eQ) * 2 ^ L := by
       have := Nat.le_mul_of_pos_right (inLen n) (Nat.two_pow_pos L)
-      rw [Nat.add_mul]; nlinarith
+      rw [Nat.add_mul]
+      nlinarith
     rw [pow_add]
     refine (div_le_div_of_nonneg_right
       (by exact_mod_cast hnum_le : _ ≤ ((inLen n + 2 * cQ * C * (2 * n + 6) ^ eQ : ℕ) : ℝ≥0) *
@@ -1251,11 +835,6 @@ theorem DDH.negligible_naorReingoldWordGame_ideal {F : PrimeOrderGroupFamily}
         (F.naorReingoldWordIdealGame setup inLen adversary n) := by
   exact hDDH.negligible_naorReingoldDescGame hinLen (isOraclePPTOn_adversary_encDesc hadversary)
 
-private theorem negligible_add_one_div_two_pow {inLen : ℕ → ℕ}
-    (hinLen : ComputableInPolyTime inLen encUnary encUnary) :
-    Negligible fun n => ((inLen n + 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n := by
-  negligible
-
 /-- **Asymptotic DDH security of the executable Naor–Reingold group-PRF
 (`naorReingoldProbRealGame`)** ([BonehShoup2023], Exercise 10.4; [NaorReingold2004], Theorem 4.1):
 if `F.DDH setup` holds and `inLen` is computable in polynomial time in unary, no `IsOraclePPT`
@@ -1270,7 +849,7 @@ theorem DDH.negligible_naorReingoldProbGame {F : PrimeOrderGroupFamily}
         (F.naorReingoldProbRealGame setup inLen adversary n)
         (F.naorReingoldWordIdealGame setup inLen adversary n) := by
   refine negligible_of_le
-    ((negligible_add_one_div_two_pow hinLen).add
+    ((show Negligible fun n => ((inLen n + 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n by negligible).add
       (hDDH.negligible_naorReingoldWordGame_ideal hinLen hadversary)) fun n => ?_
   game_trans using
     [F.advantage_naorReingoldProbRealGame_wordRealGame_le setup inLen adversary n, le_rfl]
@@ -1302,9 +881,8 @@ theorem computableInPolyTime_naorReingoldHashedWordEval {bound : F.Desc → ℕ}
         (encProd F.encDesc
           (encProd encBits (encProd encNat (encProd (encList encNat) encBits)))))
       encBits := by
-  unfold naorReingoldHashedWordEval linearHashKDF
-  dsimp only [SeededDesc.desc, SeededDesc.seed]
-  fun_prop
+  have _ := F.computableInPolyTime_naorReingoldWordEval
+  realize_ppt [naorReingoldHashedWordEval, linearHashKDF, SeededDesc.desc, SeededDesc.seed]
 
 /-- Setup-parameterized real universal-hash Naor–Reingold bit-string PRF game with exact uniform
 `ZMod (F.order d)` exponents and public hash seed `(d, seed)` encoded via `F.withSeed.encDesc`
@@ -1374,6 +952,15 @@ and hash each queried group element `B x • g` with `linearHashKDF` (paraphrase
       else []))
     (adversary n (F.withSeed.encDesc ds))
 
+private noncomputable def bitStringTableRun (m : ℕ) {ℓ Q : ℕ}
+    (prog : FunctionOracleComp Unit Bool) (tbl : Fin Q → BitString ℓ) : PMF Bool :=
+  (ProbOracleComp.runWith (OracleComp.withSampleList [] fun fresh req cache =>
+    if req.2.length = m then
+      match cache.lookup req.2 with
+      | some v => PMF.pure (v, cache)
+      | none => PMF.pure (fresh, (req.2, fresh) :: cache)
+    else PMF.pure ([], cache)) prog ([], List.ofFn fun i => List.ofFn (tbl i))).map Prod.fst
+
 private theorem run_eager_bitStringTable_eq_presample {m ℓ Q : ℕ}
     {prog : FunctionOracleComp Unit Bool} (hQ : prog.IsQueryBounded Q)
     (outLaw : PMF (BitString ℓ)) :
@@ -1384,53 +971,37 @@ private theorem run_eager_bitStringTable_eq_presample {m ℓ Q : ℕ}
             List.ofFn (f (BitString.ofList m request.2))
           else []))
         prog) =
-    (PMF.pi (fun _ : Fin Q => outLaw)).bind fun tbl =>
-      (((OracleComp.interpret
-        (OracleComp.sumHandler (fun r => StateT.lift (ProbComp.unifOracle r))
-          (OracleComp.withSampleList []
-            (fun (fresh : List Bool) (request : Unit × List Bool)
-                (cache : List (List Bool × List Bool)) =>
-              if request.2.length = m then
-                match cache.lookup request.2 with
-                | some v => PMF.pure (v, cache)
-                | none => PMF.pure (fresh, (request.2, fresh) :: cache)
-              else PMF.pure ([], cache))))
-        prog).run ([], List.ofFn fun i => List.ofFn (tbl i))).map fun res => res.1) := by
-  let sample' : List Bool → PMF (List Bool) := fun _ => outLaw.map List.ofFn
+    (PMF.pi (fun _ : Fin Q => outLaw)).bind (bitStringTableRun m prog) := by
   let step : List Bool → Unit × List Bool → StateT (List (List Bool × List Bool)) PMF (List Bool) :=
-    fun fresh request cache =>
-      if request.2.length = m then
-        match cache.lookup request.2 with
+    fun fresh req cache =>
+      if req.2.length = m then
+        match cache.lookup req.2 with
         | some v => PMF.pure (v, cache)
-        | none => PMF.pure (fresh, (request.2, fresh) :: cache)
+        | none => PMF.pure (fresh, (req.2, fresh) :: cache)
       else PMF.pure ([], cache)
-  have hmemo := interpret_wordFiltered_eq_memoize_map
+  rw [interpret_wordFiltered_eq_memoize_map
     ⟨List.ofFn, List.ofFn_injective⟩ (List.ofFn : BitString ℓ → List Bool) (fun _ => outLaw)
-    sample' (fun _ => rfl) (BitString.ofList m) (fun xs => xs)
-    (fun hq => BitString.ofFn_ofList hq) (fun _ v => v) prog
+    (fun _ => outLaw.map List.ofFn) (fun _ => rfl) (BitString.ofList m) (fun xs => xs)
+    (fun hq => BitString.ofFn_ofList hq) (fun _ v => v) prog]
   have hpre := congrArg (PMF.map Prod.fst)
     (hQ.run_interpret_presample (outLaw.map List.ofFn) [] step [])
-  rw [hmemo]
-  trans (((OracleComp.interpret
-    (OracleComp.sumHandler (fun r => StateT.lift (ProbComp.unifOracle r))
-      fun request cache => (outLaw.map List.ofFn).bind fun fresh => step fresh request cache)
-    prog).run []).map Prod.fst)
-  · refine congrArg (PMF.map Prod.fst)
-      (congrArg (fun h => StateT.run (OracleComp.interpret h prog) []) ?_)
-    funext q
-    cases q with
-    | inl r => rfl
-    | inr request =>
-      funext cache
-      by_cases hq : request.2.length = m
-      · cases h : cache.lookup request.2 <;>
-          simp [OracleComp.sumHandler, hq, step, h, memoize_of_none, memoize_of_some, sample',
-            PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_const]
-      · simp [OracleComp.sumHandler, hq, step, PMF.bind_const]
-  · rw [← hpre, PMF.map_bind, PMF.iid_map, PMF.iid_eq_pi, PMF.map_comp, PMF.bind_map]
-    congr 1
-    funext tbl
-    simp only [Function.comp_def, PMF.map_comp, step]
+  rw [ProbOracleComp.runWith_eq_run_interpret,
+    show (fun (req : Unit × List Bool) (cache : List (List Bool × List Bool)) =>
+        if req.2.length = m then
+          (memoize (fun _ : List Bool => outLaw.map List.ofFn) req.2 cache).map
+            fun res => (res.1, res.2)
+        else PMF.pure ([], cache)) =
+      (fun req cache => (outLaw.map List.ofFn).bind fun fresh => step fresh req cache) by
+      funext req cache
+      by_cases hq : req.2.length = m
+      · cases h : cache.lookup req.2 <;>
+          simp [hq, step, h, memoize_of_none, memoize_of_some, pmf_norm, PMF.bind_const]
+      · simp [hq, step, PMF.bind_const],
+    ← hpre]
+  simp only [PMF.map_bind, PMF.iid_map, PMF.iid_eq_pi, PMF.map_comp, PMF.bind_map,
+    Function.comp_def, step]
+  congr 1 with tbl : 1
+  simp only [bitStringTableRun, ProbOracleComp.runWith_eq_run_interpret]
 
 private theorem advantage_naorReingoldHashedIdeal_at_le (F : PrimeOrderGroupFamily)
     (inLen outLen : ℕ → ℕ) (bound : F.Desc → ℕ) (adversary : OracleDistinguisher)
@@ -1469,75 +1040,48 @@ private theorem advantage_naorReingoldHashedIdeal_at_le (F : PrimeOrderGroupFami
   let tableWith (rowLaw : BitString (ℓ * W) → PMF (BitString ℓ)) :=
     seedLaw.bind fun seed => (PMF.pi (fun _ : Fin Q => rowLaw seed)).map (seed, ·)
   let detKernel : BitString (ℓ * W) × (Fin Q → BitString ℓ) → PMF Bool := fun pair =>
-    (((OracleComp.interpret
-      (OracleComp.sumHandler (fun r => StateT.lift (ProbComp.unifOracle r))
-        (OracleComp.withSampleList []
-          (fun (fresh : List Bool) (request : Unit × List Bool)
-              (cache : List (List Bool × List Bool)) =>
-            if request.2.length = m then
-              match cache.lookup request.2 with
-              | some v => PMF.pure (v, cache)
-              | none => PMF.pure (fresh, (request.2, fresh) :: cache)
-            else PMF.pure ([], cache))))
-      (adversary n (F.withSeed.encDesc (d, List.ofFn pair.1)))).run
-        ([], List.ofFn fun i => List.ofFn (pair.2 i))).map fun res => res.1)
-  suffices h : Game.advantage ((tableWith fun seed => source.map (hashSeed seed)).bind detKernel)
-      ((tableWith fun _ => PMF.uniformOfFintype (BitString ℓ)).bind detKernel) ≤
-      (Q : ℝ≥0) * (NNReal.sqrt ((2 : ℝ≥0) ^ ℓ / (F.order d : ℝ≥0)) / 2) by
-    refine Eq.trans_le (congrArg₂ Game.advantage ?_ ?_) h
-    · simp only [linearHashSeedLen, Cslib.BitString.uniformList, tableWith, seedLaw, pmf_norm]
-      congr 1; funext seed
-      have hpi : PMF.pi (fun _ : BitString m => source.map (hashSeed seed)) =
-          (PMF.uniformOfFintype (BitString m → ZMod (F.order d))).map
-            (fun B x => hashSeed seed (F.paddedGeneratorMultiple bound d (B x))) := by
-        dsimp only [source]
-        simp_rw [PMF.map_comp]
-        rw [PMF.pi_map, PMF.pi_uniformOfFintype]
-        rfl
-      rw [← run_eager_bitStringTable_eq_presample (hQ seed) (source.map (hashSeed seed)),
-        hpi, PMF.bind_map]
-      congr 1
-      funext B
-      dsimp only [Function.comp_apply]
-      congr 1; funext q
-      cases q with
-      | inl _ => rfl
-      | inr request =>
-        dsimp only [OracleComp.sumHandler]
-        by_cases hq : request.2.length = m
-        · simp only [hq, ↓reduceIte, linearHashKDF, SeededDesc.seed,
-            ← F.ofFn_paddedGeneratorMultiple hbound (B (BitString.ofList m request.2)),
-            Cslib.BitString.LinearHash.wordHash_eq_ofFn, Cslib.BitString.ofList_ofFn,
-            Cslib.BitString.blocksEquiv_apply, hashSeed]
-        · simp [hq]
-    · simp only [linearHashSeedLen, Cslib.BitString.uniformList, tableWith, seedLaw, pmf_norm]
-      congr 1; funext seed
-      rw [← PMF.pi_uniformOfFintype, run_eager_bitStringTable_eq_presample (hQ seed)]
-  rw [Game.advantage_eq_nnDist, ← NNReal.coe_le_coe, coe_nnDist]
-  have hlhl :
-      dist (seedLaw.bind fun seed => (source.map (hashSeed seed)).map (seed, ·))
-        (seedLaw.bind fun seed => (PMF.uniformOfFintype (BitString ℓ)).map (seed, ·)) ≤
-      Real.sqrt (Fintype.card (BitString ℓ) * collisionProbability source) / 2 := by
-    simpa only [seedLaw, seededHash, PMF.map_comp, Function.comp_def] using
-      (Cslib.BitString.LinearHash.isTwoUniversal_flat W ℓ).leftover_hash source
-  have hcoll : collisionProbability source = (F.order d : ℝ)⁻¹ := by
-    simp only [source,
-      collisionProbability_map_of_injective _ _ (F.paddedGeneratorMultiple_injective hbound),
-      collisionProbability_uniform, ZMod.card]
-  calc dist ((tableWith fun seed => source.map (hashSeed seed)).bind detKernel)
-        ((tableWith fun _ => PMF.uniformOfFintype (BitString ℓ)).bind detKernel)
-      ≤ dist (tableWith fun seed => source.map (hashSeed seed))
-          (tableWith fun _ => PMF.uniformOfFintype (BitString ℓ)) := dist_bind_le _ _ _
-    _ ≤ ∑ _i : Fin Q,
-          dist (seedLaw.bind fun seed => (source.map (hashSeed seed)).map (seed, ·))
-            (seedLaw.bind fun seed => (PMF.uniformOfFintype (BitString ℓ)).map (seed, ·)) :=
-        PMF.dist_bind_pair_pi_le_sum _ _ _
-    _ ≤ ∑ _i : Fin Q, (Real.sqrt (Fintype.card (BitString ℓ) * collisionProbability source) / 2) :=
-        Finset.sum_le_sum fun _ _ => hlhl
-    _ = (Q : ℝ) * (Real.sqrt ((2 : ℝ) ^ ℓ * (F.order d : ℝ)⁻¹) / 2) := by
-        simp [BitString, hcoll]
-    _ = ↑((Q : ℝ≥0) * (NNReal.sqrt ((2 : ℝ≥0) ^ ℓ / (F.order d : ℝ≥0)) / 2)) := by
-        push_cast; rw [← div_eq_mul_inv]
+    bitStringTableRun m (adversary n (F.withSeed.encDesc (d, List.ofFn pair.1))) pair.2
+  refine Eq.trans_le (congrArg₂ Game.advantage
+      (x' := (tableWith fun seed => source.map (hashSeed seed)).bind detKernel)
+      (y' := (tableWith fun _ => PMF.uniformOfFintype (BitString ℓ)).bind detKernel) ?_ ?_)
+    (Game.advantage_bind_le_of_closeTo (closeTo_of_dist_le ?_) detKernel)
+  · simp only [linearHashSeedLen, Cslib.BitString.uniformList, tableWith, seedLaw, detKernel,
+      pmf_norm]
+    congr 1 with seed : 1
+    rw [← run_eager_bitStringTable_eq_presample (hQ seed) (source.map (hashSeed seed)),
+      show PMF.pi (fun _ : BitString m => source.map (hashSeed seed)) =
+        (PMF.uniformOfFintype (BitString m → ZMod (F.order d))).map
+          (fun B x => hashSeed seed (F.paddedGeneratorMultiple bound d (B x))) by
+        simp only [source, PMF.map_comp, PMF.pi_map, PMF.pi_uniformOfFintype]
+        rfl,
+      PMF.bind_map]
+    congr 1 with B : 1
+    congr 1 with q : 1
+    rcases q with _ | request
+    · rfl
+    · dsimp only [OracleComp.sumHandler, Function.comp_apply]
+      by_cases hq : request.2.length = m
+      · simp only [hq, ↓reduceIte, linearHashKDF, SeededDesc.seed,
+          ← F.ofFn_paddedGeneratorMultiple hbound (B (BitString.ofList m request.2)),
+          Cslib.BitString.LinearHash.wordHash_eq_ofFn, Cslib.BitString.ofList_ofFn,
+          Cslib.BitString.blocksEquiv_apply, hashSeed]
+      · simp [hq]
+  · simp only [linearHashSeedLen, Cslib.BitString.uniformList, tableWith, seedLaw, detKernel,
+      pmf_norm]
+    congr 1 with seed : 1
+    rw [← PMF.pi_uniformOfFintype, run_eager_bitStringTable_eq_presample (hQ seed)]
+  · have hlhl : dist (tableWith fun seed => source.map (hashSeed seed))
+        (tableWith fun _ => PMF.uniformOfFintype (BitString ℓ)) ≤
+        ∑ _i : Fin Q, Real.sqrt (Fintype.card (BitString ℓ) * collisionProbability source) / 2 := by
+      simpa only [tableWith, seededHash, seedLaw, PMF.pi_map, PMF.pi_uniformOfFintype,
+        PMF.map_comp, Function.comp_def] using
+        (Cslib.BitString.LinearHash.isTwoUniversal_flat W ℓ).leftover_hash_pi
+          (fun _ : Fin Q => source)
+    have hcoll : collisionProbability source = (F.order d : ℝ)⁻¹ := by
+      simp only [source,
+        collisionProbability_map_of_injective _ _ (F.paddedGeneratorMultiple_injective hbound),
+        collisionProbability_uniform, ZMod.card]
+    exact hlhl.trans_eq (by simp [BitString, hcoll, div_eq_mul_inv])
 
 /-- **Multi-query Leftover Hash Lemma bound for hashed Naor–Reingold** (paraphrase of
 [NaorReingold2004], Section 4.1, Lemma 4.2; [BonehShoup2023], Section 8.10.4, Theorem 8.11, p. 334):
@@ -1607,33 +1151,6 @@ theorem isOraclePPTOn_hashedAdvGroup (F : PrimeOrderGroupFamily) {inLen outLen :
     simp
   · simp [OracleComp.eq_of_mem_supportWith_pure hreply]
 
-private theorem naorReingoldWordRun_hashedAdvGroup (F : PrimeOrderGroupFamily)
-    (inLen outLen : ℕ → ℕ) (bound : F.Desc → ℕ) (adversary : OracleDistinguisher)
-    (n : ℕ) (ds : F.withSeed.Desc)
-    (hbound : ∀ x : F.Carrier ds.1, (F.encode ds.1 x).length ≤ bound ds.1)
-    (fn : BitString (inLen n) → F.Carrier ds.1) :
-    naorReingoldWordRun F.withSeed ds (hashedAdvGroup F inLen outLen bound adversary n ds) fn =
-      OracleComp.interpret
-        (OracleComp.sumHandler ProbComp.unifOracle fun request =>
-          PMF.pure (if request.2.length = inLen n then
-            F.linearHashKDF (fun _ => outLen n) bound
-              (ds, F.encode ds.1 (fn (BitString.ofList (inLen n) request.2)))
-          else []))
-        (adversary n (F.withSeed.encDesc ds)) := by
-  dsimp only [naorReingoldWordRun, hashedAdvGroup]
-  rw [OracleComp.interpret_interpret]
-  congr 1; funext q
-  cases q with
-  | inl r =>
-    simp [OracleComp.sumHandler, ProbOracleComp.sample, ProbComp.unifFin]
-  | inr request =>
-    dsimp only [OracleComp.sumHandler, Function.comp_apply]
-    by_cases hq : request.2.length = inLen n
-    · simp only [hq, ↓reduceIte, OracleComp.interpret_map, ProbOracleComp.interpret_query,
-        PMF.monad_map_eq_map, PMF.pure_map, naorReingoldFunctionOracle,
-        List.take_of_length_le (hbound _)]
-    · simp [hq, PMF.monad_pure_eq_pure]
-
 private theorem advantage_naorReingoldHashedReal_groupIdeal_eq (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (inLen outLen : ℕ → ℕ) (bound : F.Desc → ℕ)
     (adversary : OracleDistinguisher) (n : ℕ)
@@ -1660,39 +1177,29 @@ private theorem advantage_naorReingoldHashedReal_groupIdeal_eq (F : PrimeOrderGr
         (adversary n (F.withSeed.encDesc ds)) =
       naorReingoldWordRun F.withSeed ds
         (hashedAdvGroup F inLen outLen bound adversary n ds) fn := by
-    simp only [seededSetup, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hds
-    obtain ⟨d, hd, _, _, rfl⟩ := hds
-    exact (naorReingoldWordRun_hashedAdvGroup F inLen outLen bound adversary n (d, _)
-      (hbound d hd) fn).symm
+    dsimp only [seededSetup] at hds
+    supp_cases hds with ⟨d, hd, _, _, rfl⟩
+    dsimp only [naorReingoldWordRun, hashedAdvGroup]
+    rw [OracleComp.interpret_interpret]
+    congr 1 with q : 1
+    rcases q with _ | request
+    · simp [OracleComp.sumHandler, ProbOracleComp.sample, ProbComp.unifFin]
+    · dsimp only [OracleComp.sumHandler, Function.comp_apply]
+      by_cases hq : request.2.length = inLen n
+      · simp only [hq, ↓reduceIte, OracleComp.interpret_map, ProbOracleComp.interpret_query,
+          PMF.monad_map_eq_map, PMF.pure_map, naorReingoldFunctionOracle,
+          List.take_of_length_le (hbound d hd _)]
+      · simp [hq, PMF.monad_pure_eq_pure]
   unfold naorReingoldDescRealGame naorReingoldDescIdealGame
   simp only [naorReingoldHashedRealGame, naorReingoldHashedGroupIdealGame, PMF.monad_bind_eq_bind]
   congr 1
   · refine bind_congr_on_support _ _ _ fun ds hds => ?_
-    congr 1; funext α₀; congr 1; funext α
+    congr 1 with α₀ : 1
+    congr 1 with α : 1
     exact hfn ds hds (F.naorReingoldEval ds.1 α₀ α)
   · refine bind_congr_on_support _ _ _ fun ds hds => ?_
-    congr 1; funext B
+    congr 1 with B : 1
     exact hfn ds hds (fun x => B x • F.generator ds.1)
-
-private theorem isQueryBounded_hashedAdvGroup (F : PrimeOrderGroupFamily)
-    (inLen outLen : ℕ → ℕ) (bound : F.Desc → ℕ) (adversary : OracleDistinguisher) (n : ℕ)
-    (ds : F.withSeed.Desc) {Q : ℕ}
-    (hQ : (adversary n (F.withSeed.encDesc ds)).IsQueryBounded Q) :
-    (hashedAdvGroup F inLen outLen bound adversary n ds).IsQueryBounded Q := by
-  unfold hashedAdvGroup
-  refine OracleComp.IsCostBounded.interpret (fun q => ?_) hQ
-  cases q with
-  | inl r =>
-    simp only [OracleComp.sumHandler]
-    exact ProbOracleComp.IsQueryBounded.sample _
-  | inr req =>
-    dsimp only [OracleComp.sumHandler, Function.comp_apply]
-    by_cases hlen : req.2.length = inLen n
-    · simp only [hlen, ↓reduceIte, ProbOracleComp.query]
-      rw [OracleComp.isCostBounded_map_iff, OracleComp.isCostBounded_map_iff]
-      exact OracleComp.IsCostBounded.query _
-    · simp [hlen, OracleComp.IsCostBounded.pure]
 
 /-- Concrete DDH-to-hashed-Naor–Reingold group-ideal advantage bound via `F.withSeed`. -/
 theorem advantage_naorReingoldHashedReal_groupIdeal_le (F : PrimeOrderGroupFamily)
@@ -1722,11 +1229,17 @@ theorem advantage_naorReingoldHashedReal_groupIdeal_le (F : PrimeOrderGroupFamil
   rw [F.advantage_naorReingoldHashedReal_groupIdeal_eq
     setup inLen outLen bound adversary n hbound,
     F.ddhRealGame_seededDDHDistinguisher, F.ddhRandomGame_seededDDHDistinguisher]
-  exact F.withSeed.advantage_naorReingoldDescGame_le
+  refine F.withSeed.advantage_naorReingoldDescGame_le
     (F.seededSetup setup (F.linearHashSeedLen outLen bound)) inLen
-    (hashedAdvGroup F inLen outLen bound adversary) n Q
-    (fun ds hds => isQueryBounded_hashedAdvGroup F inLen outLen bound adversary n ds (hQ ds hds))
-    hε
+    (hashedAdvGroup F inLen outLen bound adversary) n Q (fun ds hds => ?_) hε
+  refine OracleComp.IsCostBounded.interpret (fun q => ?_) (hQ ds hds)
+  rcases q with r | req
+  · exact ProbOracleComp.IsQueryBounded.sample (ProbComp.unifFin r)
+  · dsimp only [OracleComp.sumHandler, Function.comp_apply]
+    by_cases hlen : req.2.length = inLen n
+    · simp only [hlen, ↓reduceIte, ProbOracleComp.query, OracleComp.isCostBounded_map_iff]
+      exact OracleComp.IsCostBounded.query _
+    · simp [hlen, OracleComp.IsCostBounded.pure]
 
 private theorem exists_queryBound_hashedAdvGroup {F : PrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} {outLen : ℕ → ℕ} {bound : F.Desc → ℕ} {descBound : ℕ → ℕ}
@@ -1739,23 +1252,21 @@ private theorem exists_queryBound_hashedAdvGroup {F : PrimeOrderGroupFamily}
       ∀ n, ∀ d ∈ (setup n).support, ∀ seed : BitString (outLen n * (2 * bound d + 1)),
         (adversary n (F.withSeed.encDesc (d, List.ofFn seed))).IsQueryBounded (Q n) := by
   obtain ⟨cB, eB, hBb⟩ := hbound_poly.polyBounded_length.exists_le
-  have hout_poly : PolynomiallyBounded outLen := houtLen.polynomiallyBounded
-  let maxLen : ℕ → ℕ := fun n =>
+  have _ : PolynomiallyBounded outLen := houtLen.polynomiallyBounded
+  let maxLen (n : ℕ) : ℕ :=
     2 * n + (2 * descBound n + 2 + outLen n * (2 * (cB * (descBound n + 1) ^ eB) + 1)) + 1
   obtain ⟨Q, _, hQ_poly, hQ_bound⟩ :=
-    hadversary.on.exists_computable_queryBound Prod.fst (maxLen := maxLen) (by
-      dsimp only [maxLen]
-      fun_prop)
+    hadversary.on.exists_computable_queryBound Prod.fst (maxLen := maxLen)
+      (by dsimp only [maxLen]; fun_prop)
   refine ⟨Q, hQ_poly, fun n d hd seed =>
     (hQ_bound (n, F.withSeed.encDesc (d, List.ofFn seed)) ?_).1⟩
+  have hd_len := hdesc n d hd
   have hbd : bound d ≤ cB * (descBound n + 1) ^ eB := by
     have h1 := hBb d
     simp only [encUnary_apply, List.length_replicate] at h1
-    exact h1.trans (Nat.mul_le_mul_left cB (Nat.pow_le_pow_left
-      (Nat.add_le_add_right (hdesc n d hd) 1) eB))
-  have hd_len := hdesc n d hd
-  have hmul := Nat.mul_le_mul_left (outLen n) (show 2 * bound d + 1 ≤
-    2 * (cB * (descBound n + 1) ^ eB) + 1 by lia)
+    exact h1.trans (by gcongr)
+  have hmul : outLen n * (2 * bound d + 1) ≤
+      outLen n * (2 * (cB * (descBound n + 1) ^ eB) + 1) := by gcongr
   simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply, List.length_ofFn,
     maxLen]
   lia
@@ -1859,7 +1370,7 @@ theorem DDH.negligible_naorReingoldHashedProbGame {F : PrimeOrderGroupFamily}
         (F.naorReingoldHashedProbRealGame setup inLen outLen bound adversary n)
         (F.naorReingoldHashedIdealGame setup inLen outLen bound adversary n) := by
   refine negligible_of_le
-    ((negligible_add_one_div_two_pow hinLen).add
+    ((show Negligible fun n => ((inLen n + 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n by negligible).add
       (hDDH.negligible_naorReingoldHashedGame_ideal hinLen houtLen hbound_poly hdesc_poly hdesc
         hbound hq0 hq hneg hadversary)) fun n => ?_
   game_trans using
@@ -1892,58 +1403,48 @@ theorem DDH.negligible_naorReingoldHashedGame_ideal_const {F : PrimeOrderGroupFa
   have houtLen : ComputableInPolyTime (fun _ : ℕ => c) encUnary encUnary := by fun_prop
   obtain ⟨Q, hQ_poly, hQ_supp⟩ :=
     exists_queryBound_hashedAdvGroup houtLen hbound_poly hdesc_poly hdesc hadversary
-  let ε : ℕ → ℝ≥0 := fun n => (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal
+  let ε (n : ℕ) : ℝ≥0 := (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal
   let K : ℝ≥0 := NNReal.sqrt ((2 : ℝ≥0) ^ c) / 2
   have hbound_neg : Negligible fun n => (Q n : ℝ≥0) * K * NNReal.sqrt (ε n) := by
     simpa only [mul_assoc] using
       (hDDH.negligible_expected_inv_order.sqrt.const_mul K).polynomiallyBounded_mul hQ_poly
   refine negligible_naorReingoldHashedGame_of_ideal_le hDDH hinLen houtLen hbound_poly hbound
     hadversary hbound_neg fun n => ?_
-  simp only [naorReingoldHashedGroupIdealGame, naorReingoldHashedIdealGame, seededSetup,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind]
-  let g : F.Desc → ℝ≥0 := fun d => NNReal.sqrt ((F.order d : ℝ≥0)⁻¹)
+  simp only [naorReingoldHashedGroupIdealGame, naorReingoldHashedIdealGame, seededSetup, pmf_norm]
+  let g (d : F.Desc) : ℝ≥0 := NNReal.sqrt (F.order d : ℝ≥0)⁻¹
   have hg_le_one (d : F.Desc) : g d ≤ 1 :=
     NNReal.sqrt_le_one.mpr (inv_le_one_of_one_le₀ (by exact_mod_cast (F.prime_order d).pos))
   have hclose := CloseTo.bind_right_tsum (setup n)
-    (err := fun d => (((Q n : ℝ≥0) * K * g d : ℝ≥0) : ℝ≥0∞)) fun d hd => by
-      refine Game.closeTo_iff_advantage_le.mpr
-        ((advantage_naorReingoldHashedIdeal_at_le F inLen (fun _ => c) bound adversary n (Q n) d
-          (hbound n d hd) (hQ_supp n d hd)).trans_eq ?_)
-      dsimp only [K, g]
-      rw [div_eq_mul_inv ((2 : ℝ≥0) ^ c), NNReal.sqrt_mul, mul_div_right_comm, ← mul_assoc]
+    (err := fun d => (((Q n : ℝ≥0) * K * g d : ℝ≥0) : ℝ≥0∞)) fun d hd =>
+      Game.closeTo_iff_advantage_le.mpr <|
+        (advantage_naorReingoldHashedIdeal_at_le F inLen (fun _ => c) bound adversary n (Q n) d
+          (hbound n d hd) (hQ_supp n d hd)).trans_eq (by
+          simp only [K, g, div_eq_mul_inv ((2 : ℝ≥0) ^ c), NNReal.sqrt_mul, mul_div_right_comm,
+            mul_assoc])
   have hadv : (Game.advantage _ _ : ℝ≥0∞) ≤
-      (((Q n : ℝ≥0) : ℝ≥0∞) * K) * ∑' d, setup n d * (g d : ℝ≥0∞) :=
+      (((Q n : ℝ≥0) * K : ℝ≥0) : ℝ≥0∞) * ∑' d, setup n d * (g d : ℝ≥0∞) :=
     (Game.closeTo_iff_coe_advantage_le.mp hclose).trans_eq (by
       rw [← ENNReal.tsum_mul_left]
       exact tsum_congr fun d => by simp only [ENNReal.coe_mul]; ring)
   have hE_top : (∑' d, setup n d * (g d : ℝ≥0∞)) ≠ ⊤ :=
     ne_top_of_le_ne_top ENNReal.one_ne_top <|
-      (tsum_le_tsum fun x => mul_le_mul_of_nonneg_left
-        (ENNReal.coe_le_one_iff.mpr (hg_le_one x)) zero_le).trans_eq (by simp [(setup n).tsum_coe])
-  have hjensen : (∑' d, setup n d * (g d : ℝ≥0∞)).toReal ≤ Real.sqrt (ε n : ℝ) := by
-    have hE_eq :
-        (∑' d, setup n d * (g d : ℝ≥0∞)).toReal = ∑' d, (setup n d).toReal * (g d : ℝ) := by
-      rw [ENNReal.tsum_toReal_eq fun d =>
-        ENNReal.mul_ne_top ((setup n).apply_ne_top d) ENNReal.coe_ne_top]
-      exact tsum_congr fun d => ENNReal.toReal_mul
-    have hε_eq : (ε n : ℝ) = ∑' d, (setup n d).toReal * (g d : ℝ) ^ 2 := by
-      change (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toReal = _
-      rw [ENNReal.tsum_toReal_eq fun d => ENNReal.mul_ne_top ((setup n).apply_ne_top d)
-        (ENNReal.inv_ne_top.mpr (by exact_mod_cast (F.prime_order d).ne_zero))]
-      refine tsum_congr fun d => ?_
-      rw [ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-      dsimp only [g]
-      rw [← NNReal.coe_pow, NNReal.sq_sqrt, NNReal.coe_inv, NNReal.coe_natCast]
-    rw [hE_eq, hε_eq]
-    exact Real.le_sqrt_of_sq_le (PMF.sq_tsum_le_tsum_sq (setup n) (fun _ => NNReal.coe_nonneg _)
-      fun d => by exact_mod_cast hg_le_one d)
+      (tsum_le_tsum fun d => mul_le_of_le_one_right zero_le
+        (ENNReal.coe_le_one_iff.mpr (hg_le_one d))).trans_eq (setup n).tsum_coe
+  have hord : ∀ d : F.Desc, (F.order d : ℝ≥0∞) ≠ 0 := fun d =>
+    by exact_mod_cast (F.prime_order d).ne_zero
+  have hε_eq : (ε n : ℝ) = ∑' d, (setup n d).toReal * (F.order d : ℝ)⁻¹ := by
+    change (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toReal = _
+    ennreal_to_real
+  have hE_le : ∑' d, (setup n d).toReal * (g d : ℝ) ≤ Real.sqrt (ε n : ℝ) := by
+    rw [hε_eq]
+    simpa only [g, Real.coe_sqrt, NNReal.coe_inv, NNReal.coe_natCast] using
+      PMF.tsum_mul_sqrt_le_sqrt_tsum (setup n) (f := fun d => (F.order d : ℝ)⁻¹) 1
+        (fun _ => by positivity)
+        fun d => inv_le_one_of_one_le₀ (by exact_mod_cast (F.prime_order d).one_le)
   rw [← NNReal.coe_le_coe]
-  calc (Game.advantage _ _ : ℝ)
-      ≤ ((((Q n : ℝ≥0) : ℝ≥0∞) * K) * ∑' d, setup n d * (g d : ℝ≥0∞)).toReal :=
-        ENNReal.toReal_mono (ENNReal.mul_ne_top (by finiteness) hE_top) hadv
-    _ = ((Q n : ℝ) * (K : ℝ)) * (∑' d, setup n d * (g d : ℝ≥0∞)).toReal := by
-        rw [ENNReal.toReal_mul, ENNReal.toReal_mul]; rfl
-    _ ≤ ((Q n : ℝ) * (K : ℝ)) * Real.sqrt (ε n : ℝ) := by gcongr
-    _ = (((Q n : ℝ≥0) * K * NNReal.sqrt (ε n) : ℝ≥0) : ℝ) := by push_cast; rfl
+  ennreal_to_real at hadv
+  exact hadv.trans (by
+    simpa only [NNReal.coe_mul, Real.coe_sqrt] using
+      mul_le_mul_of_nonneg_left hE_le (NNReal.coe_nonneg ((Q n : ℝ≥0) * K)))
 
 end Cslib.Crypto.PrimeOrderGroupFamily
