@@ -9,14 +9,15 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Probabilistic.Parameter
+public import CslibFrontier.Crypto.Protocols.OT.BaseOT.Uniform
 public import CslibFrontier.Crypto.Protocols.OT.BaseOTFromKEM
 public import CslibFrontier.Languages.Probabilistic.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Families
 import CslibFrontier.Computability.Probabilistic.BoundedUniform
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Crypto.Game.HybridInterval
+import CslibFrontier.Crypto.Game.PiHybrid
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
@@ -78,12 +79,14 @@ uniformly in the unary security parameter `n : ℕ` against infinite word carrie
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.OT.WordMsgPair`, `Cslib.Crypto.Protocols.OT.WordPKPair`,
+* `Cslib.Crypto.Protocols.OT.WordPKPair`,
   `Cslib.Crypto.Protocols.OT.WordOTMsg2Slot`,
   `Cslib.Crypto.Protocols.OT.WordKemOTReceiverState`,
   `Cslib.Crypto.Protocols.OT.WordBaseOTSenderView`,
-  `Cslib.Crypto.Protocols.OT.WordBaseOTReceiverView`: named word-level OT record structures.
-* `Cslib.Crypto.Protocols.OT.encWordMsgPair`, `Cslib.Crypto.Protocols.OT.encWordPKPair`,
+  `Cslib.Crypto.Protocols.OT.WordBaseOTReceiverView`: named word-level KEM-OT record structures
+  (reusing `Cslib.Crypto.Protocols.OT.WordMsgPair` from
+  `CslibFrontier/Crypto/Protocols/OT/BaseOT/Uniform.lean`).
+* `Cslib.Crypto.Protocols.OT.encWordPKPair`,
   `Cslib.Crypto.Protocols.OT.encWordOTMsg2Slot`,
   `Cslib.Crypto.Protocols.OT.encWordKemOTReceiverState`,
   `Cslib.Crypto.Protocols.OT.encObliviousEncapsChallenge`,
@@ -91,8 +94,7 @@ uniformly in the unary security parameter `n : ℕ` against infinite word carrie
   `Cslib.Crypto.Protocols.OT.encWordBaseOTSenderView`,
   `Cslib.Crypto.Protocols.OT.encWordBaseOTReceiverView`: framed structure encodings and named
   compound encoding abbreviations (`encWordObliviousEncapsChallenge`, `encWordObliviousEncapsInput`,
-  `encWordBaseOTSenderViewInput`, `encWordBaseOTRecvTranscript`, `encWordBaseOTReceiverViewInput`,
-  `encWordBaseOTRecvSimInput`).
+  `encWordBaseOTSenderViewInput`, `encWordBaseOTRecvTranscript`, `encWordBaseOTReceiverViewInput`).
 * `Cslib.Crypto.Protocols.OT.ObliviousKEMFamily`,
   `Cslib.Crypto.Protocols.OT.ObliviousKEMFamily.at`: word-level family of oblivious-key KEMs
   indexed by `n : ℕ` with its per-parameter `ObliviousKEM` specialization.
@@ -146,14 +148,6 @@ open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open scoped BigOperators ENNReal NNReal
 
 /-! ## 1. Word-Level OT Structures and Framed Encodings -/
-
-/-- Word-encoded OT-Sender message pair `(m0, m1)` for one slot. -/
-@[ext] structure WordMsgPair where
-  /-- Message for choice bit `false`. -/
-  m0 : List Bool
-  /-- Message for choice bit `true`. -/
-  m1 : List Bool
-  deriving DecidableEq
 
 /-- Word-encoded first-flight public-key pair `(pk0, pk1)` for one OT slot. -/
 @[ext] structure WordPKPair where
@@ -213,11 +207,6 @@ private structure WordKemOTRecvSlot where
 section Encodings
 
 variable {Seed CT Msg Msg1 StR Msg2 : Type}
-
-/-- Framed encoding of `WordMsgPair` in field order `m0, m1`: `m0` is length-framed via `encProd`
-with `encBits`, and `m1` is the trailing `encBits` field. -/
-enc_structure encWordMsgPair : WordMsgPair where
-  m0 : encBits, m1 : encBits
 
 /-- Framed encoding of `WordPKPair` in field order `pk0, pk1`: `pk0` is length-framed via `encProd`
 with `encBits`, and `pk1` is the trailing `encBits` field. -/
@@ -294,12 +283,6 @@ abbrev encWordBaseOTSenderViewInput : ℕ × WordBaseOTSenderView ↪ List Bool 
 trailing. -/
 abbrev encWordBaseOTReceiverViewInput : ℕ × WordBaseOTReceiverView ↪ List Bool :=
   encProd encUnary encWordBaseOTReceiverView
-
-/-- Named encoding of `(1ⁿ, γ, chosen)` for the word-level corrupted OT-Receiver simulator: `n`
-(`encUnary`) and `γ` (`encBits`) are length-framed via nested `encProd`, and `chosen`
-(`encList encBits`) is trailing. -/
-abbrev encWordBaseOTRecvSimInput : ℕ × List Bool × List (List Bool) ↪ List Bool :=
-  encProd encUnary (encProd encBits (encList encBits))
 
 end Encodings
 
@@ -616,7 +599,7 @@ private noncomputable def wordRecvSlotChallenge (F : ObliviousKEMFamily) (n : �
     ProbComp WordKemOTRecvSlot := do
   let (pk, sk) ← F.keyGen n
   let (realCT, realKey) ← F.encaps n pk
-  let seedNorm := BitString.listXor (F.seedLen n) [chal.seed]
+  let seedNorm := BitString.listRow (F.seedLen n) 0 chal.seed
   let fakePk := F.obliviousPk n seedNorm
   let mChosen := if b then pair.m1 else pair.m0
   let mUnchosen := if b then pair.m0 else pair.m1
@@ -664,7 +647,7 @@ private noncomputable def senderWordReduction (F : ObliviousKEMFamily)
           wordSenderSlotReal F n ((γ n).getD i false)
       let chosen := (List.range d).map fun i =>
         let pair := (m n).getD i ⟨[], []⟩
-        BitString.listXor (F.msgLen n) [if (γ n).getD i false then pair.m1 else pair.m0]
+        BitString.listRow (F.msgLen n) 0 (if (γ n).getD i false then pair.m1 else pair.m0)
       D n ⟨slots, chosen⟩
     else
       pure false
@@ -682,7 +665,7 @@ private noncomputable def recvWordReduction (F : ObliviousKEMFamily)
       let slots ← (List.range d).mapM fun i => wordRecvHybridSlot F (m n) (γ n) n j i chal
       let chosen := (List.range d).map fun i =>
         let pair := (m n).getD i ⟨[], []⟩
-        BitString.listXor (F.msgLen n) [if (γ n).getD i false then pair.m1 else pair.m0]
+        BitString.listRow (F.msgLen n) 0 (if (γ n).getD i false then pair.m1 else pair.m0)
       D n ⟨chosen, packWordRecvTranscript (γ n) slots⟩
     else
       pure false
@@ -704,47 +687,6 @@ noncomputable def ObliviousKEMFamily.wordSimOTReceiver (F : ObliviousKEMFamily)
   return packWordRecvTranscript γ slots
 
 /-! ## 5. Distributional Equivalence Between Word and Typed Programs -/
-
-private theorem listXor_singleton_eq_ofFn (k : ℕ) (w : List Bool) :
-    BitString.listXor k [w] = List.ofFn (BitString.ofList k w) := by
-  have h := BitString.listXor_eq_ofFn_sum k ![w]
-  simpa [List.ofFn_succ, Fin.sum_univ_one] using h
-
-private theorem eval_mapM_range_eq_pi_map {d : ℕ} {α β : Type}
-    (w : ℕ → ProbComp β) (t : Fin d → ProbComp α) (enc : α → β)
-    (hslot : ∀ i : Fin d, ProbComp.eval (w i.val) = (ProbComp.eval (t i)).map enc) :
-    ProbComp.eval ((List.range d).mapM w) =
-      (ProbComp.eval (OracleComp.pi t)).map fun f => List.ofFn fun i => enc (f i) := by
-  rw [ProbComp.eval_mapM_range, ProbComp.eval_pi_eq_piFin]
-  have hpi : (PMF.piFin fun i : Fin d => ProbComp.eval (w i.val)) =
-      (PMF.piFin fun i : Fin d => ProbComp.eval (t i)).map fun f i => enc (f i) := by
-    rw [← PMF.piFin_map]
-    exact congrArg PMF.piFin (funext hslot)
-  rw [hpi, PMF.map_comp]
-  rfl
-
-private theorem eval_mapM_range_hybrid_eq_pi_update {d j : ℕ} (hj : j < d) {α β : Type}
-    (wSim wChal wReal : ℕ → ProbComp β)
-    (tReal tSim : Fin d → ProbComp α) (tChal : ProbComp α) (enc : α → β)
-    (hSim : ∀ i : Fin d, ProbComp.eval (wSim i.val) = (ProbComp.eval (tSim i)).map enc)
-    (hChal : ProbComp.eval (wChal j) = (ProbComp.eval tChal).map enc)
-    (hReal : ∀ i : Fin d, ProbComp.eval (wReal i.val) = (ProbComp.eval (tReal i)).map enc) :
-    ProbComp.eval ((List.range d).mapM fun i =>
-        if i < j then wSim i else if i = j then wChal i else wReal i) =
-      (ProbComp.eval (OracleComp.pi
-        (Function.update (Game.hybridFamily tReal tSim j) ⟨j, hj⟩ tChal))).map
-          fun f => List.ofFn fun i => enc (f i) := by
-  refine eval_mapM_range_eq_pi_map _ _ enc fun i => ?_
-  by_cases hlt : i.val < j
-  · have hne : i ≠ ⟨j, hj⟩ := fun h => Nat.ne_of_lt hlt (congrArg Fin.val h)
-    simp [hlt, hne, Game.hybridFamily, hSim i]
-  · by_cases heq : i.val = j
-    · have hi : i = ⟨j, hj⟩ := Fin.ext heq
-      subst hi
-      simp [hChal]
-    · have hne : i ≠ ⟨j, hj⟩ := fun h => heq (congrArg Fin.val h)
-      rw [Function.update_of_ne hne]
-      simp [hlt, heq, Game.hybridFamily, hReal i]
 
 private theorem eval_wordSenderSlotReal_eq (F : ObliviousKEMFamily) (n : ℕ) (b : Bool) :
     ProbComp.eval (wordSenderSlotReal F n b) =
@@ -829,21 +771,21 @@ private theorem eval_wordRecvSlotChallenge_eq (F : ObliviousKEMFamily) (n : ℕ)
           KemOTRecvSlot (List Bool) (List Bool) (BitString (F.seedLen n)) (List Bool)
             (BitString (F.msgLen n)))).map encodeRecvSlot := by
   simp only [wordRecvSlotChallenge, ObliviousKEMFamily.at, encodeRecvSlot, encodeWordPKPair,
-    encodeWordOTMsg2Slot, pmf_norm, listXor_singleton_eq_ofFn, BitString.listXor_pair]
+    encodeWordOTMsg2Slot, pmf_norm, BitString.listRow_zero, BitString.listXor_pair]
   cases b <;> simp
 
 private theorem map_chosen_eq_ofFn (F : ObliviousKEMFamily)
     (m : ℕ → List WordMsgPair) (γ : ℕ → List Bool) (n : ℕ) :
     (List.range (γ n).length).map (fun i =>
       let pair := (m n).getD i ⟨[], []⟩
-      BitString.listXor (F.msgLen n) [if (γ n).getD i false then pair.m1 else pair.m0]) =
+      BitString.listRow (F.msgLen n) 0 (if (γ n).getD i false then pair.m1 else pair.m0)) =
     List.ofFn fun i : Fin (γ n).length =>
       List.ofFn (F.typedMessages m γ n i (typedChoices γ n i)) := by
   apply List.ext_getElem (by simp)
   intro i hi _
   simp only [List.length_map, List.length_range] at hi
   simp [typedChoices, ObliviousKEMFamily.typedMessages, List.getD_eq_getElem?_getD,
-    List.getElem?_eq_getElem hi, listXor_singleton_eq_ofFn]
+    List.getElem?_eq_getElem hi, BitString.listRow_zero]
 
 private theorem eval_senderWordReduction_eq (F : ObliviousKEMFamily)
     (m : ℕ → List WordMsgPair) (γ : ℕ → List Bool)
@@ -861,10 +803,10 @@ private theorem eval_senderWordReduction_eq (F : ObliviousKEMFamily)
       rw [(F.at n).eval_senderHybridDist_eq_update, ProbComp.eval_bind]
       have hget : ∀ i : Fin (γ n).length, (γ n).getD i.val false = typedChoices γ n i := fun i => by
         simp [typedChoices, List.getD_eq_getElem?_getD, i.isLt]
-      rw [eval_mapM_range_hybrid_eq_pi_update hj
-        (hSim := fun _ => eval_wordSenderSlotSim_eq F n)
+      rw [Game.eval_mapM_range_hybrid_eq_pi_update hj
+        (hSim := fun _ _ => eval_wordSenderSlotSim_eq F n)
         (hChal := by rw [hget ⟨j, hj⟩]; exact eval_wordSenderSlotChallenge_eq F n _ pk)
-        (hReal := fun i => by rw [hget i]; exact eval_wordSenderSlotReal_eq F n _)]
+        (hReal := fun i _ => by rw [hget i]; exact eval_wordSenderSlotReal_eq F n _)]
       rw [PMF.bind_map, map_chosen_eq_ofFn]
       rfl
     · simp [hj]
@@ -891,15 +833,15 @@ private theorem eval_recvWordReduction_eq (F : ObliviousKEMFamily)
       have hget : ∀ i : Fin (γ n).length, (γ n).getD i.val false = typedChoices γ n i := fun i => by
         simp [typedChoices, List.getD_eq_getElem?_getD, i.isLt]
       dsimp only [wordRecvHybridSlot]
-      rw [eval_mapM_range_hybrid_eq_pi_update hj
-        (hSim := fun i => by
+      rw [Game.eval_mapM_range_hybrid_eq_pi_update hj
+        (hSim := fun i _ => by
           rw [hget i]
           simpa [ObliviousKEMFamily.typedMessages] using
             eval_wordRecvSlotSim_eq F n (typedChoices γ n i)
               (if typedChoices γ n i then ((m n).getD i.val ⟨[], []⟩).m1
                 else ((m n).getD i.val ⟨[], []⟩).m0))
         (hChal := by rw [hget ⟨j, hj⟩, eval_wordRecvSlotChallenge_eq])
-        (hReal := fun i => by
+        (hReal := fun i _ => by
           rw [hget i]
           exact eval_wordRecvSlotReal_eq F n ((m n).getD i.val ⟨[], []⟩) (typedChoices γ n i))]
       rw [PMF.bind_map, map_chosen_eq_ofFn]
@@ -914,7 +856,7 @@ theorem ObliviousKEMFamily.eval_wordSimOTSender_eq (F : ObliviousKEMFamily) (n d
     ProbComp.eval (F.wordSimOTSender n d) =
       (ProbComp.eval ((F.at n).simOTSender d)).map
         (fun msg1 => List.ofFn fun i => encodeWordPKPair (msg1 i)) :=
-  eval_mapM_range_eq_pi_map _ _ encodeWordPKPair fun _ => eval_wordSenderSlotSim_eq F n
+  Game.eval_mapM_range_eq_pi_map _ _ encodeWordPKPair fun _ => eval_wordSenderSlotSim_eq F n
 
 /-- `wordSimOTReceiver` equals `(F.at n).simOTReceiver γ.length` pushed forward along
 `encodeWordRecvTranscript`. -/
@@ -925,7 +867,7 @@ theorem ObliviousKEMFamily.eval_wordSimOTReceiver_eq (F : ObliviousKEMFamily) (n
           (fun i => BitString.ofList (F.msgLen n) (chosen.getD i.val [])))).map
         encodeWordRecvTranscript := by
   rw [ObliviousKEMFamily.wordSimOTReceiver, ProbComp.eval_bind]
-  rw [eval_mapM_range_eq_pi_map (enc := encodeRecvSlot)
+  rw [Game.eval_mapM_range_eq_pi_map (enc := encodeRecvSlot)
     (t := fun i : Fin γ.length =>
       (F.at n).recvSlotSim γ[i] (BitString.ofList (F.msgLen n) (chosen.getD i.val [])))]
   · simp only [ObliviousKEM.simOTReceiver, pmf_norm, packWordRecvTranscript_ofFn γ]
@@ -1209,25 +1151,6 @@ end EfficiencyCertificates
 
 /-! ## 7. Randomized-Index Concrete Bounds and Asymptotic Security Headlines -/
 
-private theorem eval_bind_sampleUniformInterval_elim {α : Type} {d : ℕ} (n : ℕ)
-    (p : PMF α) (f : Fin d → α → ProbComp Bool) (g : ℕ → Game)
-    (hf : ∀ j : Fin d, p.bind (fun a => ProbComp.eval (f j a)) = g j.val) :
-    p.bind (fun a => ProbComp.eval (do
-      let j? ← ProbComp.sampleUniformInterval d n
-      match j? with
-      | none => pure false
-      | some j => if hj : j < d then f ⟨j, hj⟩ a else pure false)) =
-    (ProbComp.eval (ProbComp.sampleUniformInterval d n)).bind fun j? =>
-      j?.elim (PMF.pure false) g := by
-  simp only [ProbComp.eval_bind]
-  rw [PMF.bind_comm]
-  refine PMF.bind_congr_on_support _ _ _ fun j? hj? => ?_
-  cases j? with
-  | none => simp [PMF.bind_const]
-  | some j =>
-    have hj := ProbComp.lt_of_mem_support_sampleUniformInterval hj?
-    simpa only [hj, ↓reduceDIte, Option.elim_some] using hf ⟨j, hj⟩
-
 /-- **Randomized-index corrupted OT-Sender hybrid bound for `ObliviousKEMFamily`:** bounds
 `corruptSenderAdvantage` at parameter `n` by
 `(γ n).length * F.failProb n + (γ n).length * adv(senderRandHybridDist) + (2 ^ n)⁻¹`. -/
@@ -1252,30 +1175,30 @@ theorem ObliviousKEMFamily.corruptSenderAdvantage_interval_le (F : ObliviousKEMF
       F.obliviousPkRealGame (F.senderRandHybridDist m γ D) n =
         (ProbComp.eval (ProbComp.sampleUniformInterval (γ n).length n)).bind fun j? =>
           j?.elim (PMF.pure false) games := by
-    have h := eval_bind_sampleUniformInterval_elim n (ProbComp.eval (F.at n).keyGen)
-      (fun j kp => (F.at n).senderHybridDist (F.typedMessages m γ n) (typedChoices γ n)
-        (F.typedSenderDist γ D n) j kp.1)
-      games fun j => by
-        simpa only [games, realS, idealS, D', ProbComp.eval_bind] using
-          (F.at n).eval_senderHybridDist_real (F.typedMessages m γ n) (typedChoices γ n)
-            (F.typedSenderDist γ D n) j
-    simpa only [ObliviousKEMFamily.obliviousPkRealGame, ObliviousKEMFamily.senderRandHybridDist,
-      ObliviousKEMFamily.at, pmf_norm] using h
+    simp only [ObliviousKEMFamily.obliviousPkRealGame, ObliviousKEMFamily.senderRandHybridDist,
+      ObliviousKEMFamily.at]
+    rw [ProbComp.eval_bind]
+    refine Game.eval_bind_sampleUniformInterval_elim n (ProbComp.eval (F.at n).keyGen) _ games
+      (fun _ => ProbComp.eval_pure false) fun j => ?_
+    simp only [j.isLt, ↓reduceDIte]
+    simpa only [games, realS, idealS, D', ObliviousKEMFamily.at, ProbComp.eval_bind] using
+      (F.at n).eval_senderHybridDist_real (F.typedMessages m γ n) (typedChoices γ n)
+        (F.typedSenderDist γ D n) j
   have hIdeal :
       F.obliviousPkRandGame (F.senderRandHybridDist m γ D) n =
         (ProbComp.eval (ProbComp.sampleUniformInterval (γ n).length n)).bind fun j? =>
           j?.elim (PMF.pure false) fun j => games (j + 1) := by
-    have h := eval_bind_sampleUniformInterval_elim n
-      (ProbComp.eval (ProbComp.uniform (BitString (F.seedLen n))))
-      (fun j s => (F.at n).senderHybridDist (F.typedMessages m γ n) (typedChoices γ n)
-        (F.typedSenderDist γ D n) j ((F.at n).obliviousPk s))
-      (fun j => games (j + 1)) fun j => by
-        simpa only [games, realS, idealS, D', ProbComp.eval_bind] using
-          (F.at n).eval_senderHybridDist_ideal (F.typedMessages m γ n) (typedChoices γ n)
-            (F.typedSenderDist γ D n) j
-    simpa only [ObliviousKEMFamily.obliviousPkRandGame, ObliviousKEMFamily.senderRandHybridDist,
-      ObliviousKEMFamily.at, BitString.eval_sampleList, BitString.uniformList,
-      ProbComp.eval_uniform, pmf_norm] using h
+    simp only [ObliviousKEMFamily.obliviousPkRandGame, ObliviousKEMFamily.senderRandHybridDist,
+      ObliviousKEMFamily.at]
+    rw [ProbComp.eval_bind, BitString.eval_sampleList, BitString.uniformList, PMF.bind_map]
+    refine Game.eval_bind_sampleUniformInterval_elim n
+      (PMF.uniformOfFintype (BitString (F.seedLen n))) _ (fun j => games (j + 1))
+      (fun _ => ProbComp.eval_pure false) fun j => ?_
+    simp only [j.isLt, ↓reduceDIte]
+    simpa only [games, realS, idealS, D', ObliviousKEMFamily.at,
+      ProbComp.eval_bind, ProbComp.eval_uniform] using
+      (F.at n).eval_senderHybridDist_ideal (F.typedMessages m γ n) (typedChoices γ n)
+        (F.typedSenderDist γ D n) j
   have hHyb : Game.advantage (games 0) (games (γ n).length) ≤
       ((γ n).length : ℝ≥0) * Game.advantage
         (F.obliviousPkRealGame (F.senderRandHybridDist m γ D) n)
@@ -1313,39 +1236,43 @@ theorem ObliviousKEMFamily.corruptReceiverAdvantage_interval_le (F : ObliviousKE
   let D' := fun slots => dR (fun i => mT i (γT i), ObliviousKEM.packRecvView γT slots)
   let games : ℕ → Game := fun k =>
     ProbComp.eval (OracleComp.pi (Game.hybridFamily realS idealS k) >>= D')
-  let fSlot := fun j (c : ObliviousEncapsChallenge (BitString (F.seedLen n)) (List Bool)
-      (BitString (F.msgLen n))) => (F.at n).recvHybridDist mT γT dR j c
+  let kSlot : Option ℕ → ObliviousEncapsChallenge (BitString (F.seedLen n)) (List Bool)
+      (BitString (F.msgLen n)) → ProbComp Bool := fun j? c =>
+    match j? with
+    | none => pure false
+    | some j => if hj : j < (γ n).length then (F.at n).recvHybridDist mT γT dR ⟨j, hj⟩ c
+      else pure false
   have hReal :
       F.obliviousEncapsRealGame (F.recvRandHybridDist m γ D) n =
         (ProbComp.eval (ProbComp.sampleUniformInterval (γ n).length n)).bind fun j? =>
           j?.elim (PMF.pure false) games := by
-    have h := eval_bind_sampleUniformInterval_elim n
-      (ProbComp.eval do
-        let s ← ProbComp.uniform (BitString (F.seedLen n))
-        let (ct, key) ← (F.at n).encaps ((F.at n).obliviousPk s)
-        return ObliviousEncapsChallenge.mk s ct key)
-      fSlot games fun j => by
-        simpa only [fSlot, games, realS, idealS, D', pmf_norm] using
-          (F.at n).eval_recvHybridDist_real mT γT dR j
     simpa only [ObliviousKEMFamily.obliviousEncapsRealGame, ObliviousKEMFamily.recvRandHybridDist,
-      ObliviousKEMFamily.at, fSlot, mT, γT, dR, BitString.eval_sampleList, BitString.uniformList,
-      BitString.ofList_ofFn, ProbComp.eval_uniform, pmf_norm] using h
+      ObliviousKEMFamily.at, kSlot, mT, γT, dR, BitString.eval_sampleList, BitString.uniformList,
+      BitString.ofList_ofFn, ProbComp.eval_uniform, pmf_norm] using
+      Game.eval_bind_sampleUniformInterval_elim (d := (γ n).length) n
+        (ProbComp.eval do
+          let s ← ProbComp.uniform (BitString (F.seedLen n))
+          let (ct, key) ← (F.at n).encaps ((F.at n).obliviousPk s)
+          return ObliviousEncapsChallenge.mk s ct key)
+        kSlot games (fun _ => ProbComp.eval_pure false) fun j => by
+          simpa only [kSlot, j.isLt, ↓reduceDIte, games, realS, idealS, D', pmf_norm] using
+            (F.at n).eval_recvHybridDist_real mT γT dR j
   have hIdeal :
       F.obliviousEncapsRandGame (F.recvRandHybridDist m γ D) n =
         (ProbComp.eval (ProbComp.sampleUniformInterval (γ n).length n)).bind fun j? =>
           j?.elim (PMF.pure false) fun j => games (j + 1) := by
-    have h := eval_bind_sampleUniformInterval_elim n
-      (ProbComp.eval do
-        let s ← ProbComp.uniform (BitString (F.seedLen n))
-        let (ct, _) ← (F.at n).encaps ((F.at n).obliviousPk s)
-        let u ← ProbComp.uniform (BitString (F.msgLen n))
-        return ObliviousEncapsChallenge.mk s ct u)
-      fSlot (fun j => games (j + 1)) fun j => by
-        simpa only [fSlot, games, realS, idealS, D', pmf_norm] using
-          (F.at n).eval_recvHybridDist_ideal mT γT dR j
     simpa only [ObliviousKEMFamily.obliviousEncapsRandGame, ObliviousKEMFamily.recvRandHybridDist,
-      ObliviousKEMFamily.at, fSlot, mT, γT, dR, BitString.eval_sampleList, BitString.uniformList,
-      BitString.ofList_ofFn, ProbComp.eval_uniform, pmf_norm] using h
+      ObliviousKEMFamily.at, kSlot, mT, γT, dR, BitString.eval_sampleList, BitString.uniformList,
+      BitString.ofList_ofFn, ProbComp.eval_uniform, pmf_norm] using
+      Game.eval_bind_sampleUniformInterval_elim (d := (γ n).length) n
+        (ProbComp.eval do
+          let s ← ProbComp.uniform (BitString (F.seedLen n))
+          let (ct, _) ← (F.at n).encaps ((F.at n).obliviousPk s)
+          let u ← ProbComp.uniform (BitString (F.msgLen n))
+          return ObliviousEncapsChallenge.mk s ct u)
+        kSlot (fun j => games (j + 1)) (fun _ => ProbComp.eval_pure false) fun j => by
+          simpa only [kSlot, j.isLt, ↓reduceDIte, games, realS, idealS, D', pmf_norm] using
+            (F.at n).eval_recvHybridDist_ideal mT γT dR j
   have hHyb : Game.advantage (games 0) (games (γ n).length) ≤
       ((γ n).length : ℝ≥0) * Game.advantage
         (F.obliviousEncapsRealGame (F.recvRandHybridDist m γ D) n)

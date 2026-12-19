@@ -40,6 +40,8 @@ coin sampling (`sampleCoins`) and deterministic transitions, whereas `Cslib.Cryp
   declared-state semi-honest distinguishing advantages against a corrupted OT-Sender and a
   corrupted OT-Receiver, with failure-hop factoring lemmas
   `corruptSenderAdvantage_le_failProb_add` and `corruptReceiverAdvantage_le_failProb_add`.
+* `Cslib.Crypto.Protocols.OT.idealBaseOTScheme`: ideal zero-failure `BaseOTScheme` returning
+  constant transcripts `(trS, trR)` and exact chosen messages `fun i => m i (γ i)`.
 * `Cslib.Crypto.Protocols.OT.TwoMsgBaseOTReceiverTranscript`,
   `Cslib.Crypto.Protocols.OT.TwoMsgBaseOTScheme`,
   `Cslib.Crypto.Protocols.OT.TwoMsgBaseOTScheme.toBaseOTScheme`: 2-message Receiver-first
@@ -227,5 +229,15 @@ scheme that generates two real key pairs and drops the unchosen secret key from 
       simp only [pmf_norm]
     rw [hEq]
     exact ot.correct m γ
+
+/-- Ideal zero-failure `d`-instance Base-OT scheme returning constant transcripts `(trS, trR)` and
+exact chosen messages `fun i => m i (γ i)`. -/
+@[expose] def idealBaseOTScheme (d : ℕ) {Msg TrS TrR : Type} (trS : TrS) (trR : TrR) :
+    BaseOTScheme d Msg TrS TrR where
+  exec m γ := pure ⟨trS, fun i => m i (γ i), trR⟩
+  failProb := 0
+  correct _ _ := by
+    simp only [ProbComp.eval_pure, PMF.pure_map, ENNReal.coe_zero]
+    exact CloseTo.refl _
 
 end Cslib.Crypto.Protocols.OT

@@ -14,6 +14,7 @@ public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.Vector
+import CslibFrontier.Languages.Probabilistic.Traverse
 import CslibFrontier.Tactic.GameHop.HybridStep
 import CslibFrontier.Tactic.RealizePPT
 
@@ -39,6 +40,10 @@ their strict-PPT certification.
   of single-slot advantages against `piSlotDistinguisher`.
 * `Cslib.Crypto.Game.isPPTOn_piSlotDistinguisher`: strict-PPT efficiency certificate for
   `piSlotDistinguisher` on fixed-length `Fin m → β` tuples under `encFinFn`.
+* `Cslib.Crypto.Game.eval_mapM_range_eq_pi_map`,
+  `Cslib.Crypto.Game.eval_mapM_range_hybrid_eq_pi_update`: distributional bridges relating
+  `(List.range d).mapM` traversals and 3-way hybrid loops to `OracleComp.pi` and
+  `Game.hybridFamily`.
 -/
 
 public section
@@ -139,5 +144,47 @@ theorem isPPTOn_piSlotDistinguisher {γ β : Type} {m : ℕ}
         · simpa only [Function.update_of_ne h, Function.comp_def] using
             (Turing.MultiTapeTM.ComputableInPolyTime.finFn_apply encB i).comp (by realize_ppt))
   exact hpi.bind_pair (hD.preprocess hupd)
+
+/-- Distributional equality relating `(List.range d).mapM` to `OracleComp.pi` composed with
+`List.ofFn`. -/
+theorem eval_mapM_range_eq_pi_map {d : ℕ} {α β : Type}
+    (w : ℕ → ProbComp β) (t : Fin d → ProbComp α) (enc : α → β)
+    (hslot : ∀ i : Fin d, ProbComp.eval (w i.val) = (ProbComp.eval (t i)).map enc) :
+    ProbComp.eval ((List.range d).mapM w) =
+      (ProbComp.eval (OracleComp.pi t)).map fun f => List.ofFn fun i => enc (f i) := by
+  rw [ProbComp.eval_mapM_range, ProbComp.eval_pi_eq_piFin]
+  have hpi : (PMF.piFin fun i : Fin d => ProbComp.eval (w i.val)) =
+      (PMF.piFin fun i : Fin d => ProbComp.eval (t i)).map fun f i => enc (f i) := by
+    rw [← PMF.piFin_map]
+    exact congrArg PMF.piFin (funext hslot)
+  rw [hpi, PMF.map_comp]
+  rfl
+
+/-- Hybrid slot-update bridge relating a 3-way `i < j / i = j / i > j` `List.mapM` loop to
+`OracleComp.pi (Function.update (Game.hybridFamily tReal tSim j) ⟨j, hj⟩ tChal)`. -/
+theorem eval_mapM_range_hybrid_eq_pi_update {d j : ℕ} (hj : j < d) {α β : Type}
+    (wSim wChal wReal : ℕ → ProbComp β)
+    (tReal tSim : Fin d → ProbComp α) (tChal : ProbComp α) (enc : α → β)
+    (hSim : ∀ i : Fin d, i.val < j →
+      ProbComp.eval (wSim i.val) = (ProbComp.eval (tSim i)).map enc)
+    (hChal : ProbComp.eval (wChal j) = (ProbComp.eval tChal).map enc)
+    (hReal : ∀ i : Fin d, j < i.val →
+      ProbComp.eval (wReal i.val) = (ProbComp.eval (tReal i)).map enc) :
+    ProbComp.eval ((List.range d).mapM fun i =>
+        if i < j then wSim i else if i = j then wChal i else wReal i) =
+      (ProbComp.eval (OracleComp.pi
+        (Function.update (Game.hybridFamily tReal tSim j) ⟨j, hj⟩ tChal))).map
+          fun f => List.ofFn fun i => enc (f i) := by
+  refine eval_mapM_range_eq_pi_map _ _ enc fun i => ?_
+  by_cases hlt : i.val < j
+  · have hne : i ≠ ⟨j, hj⟩ := fun h => Nat.ne_of_lt hlt (congrArg Fin.val h)
+    simp [hlt, hne, Game.hybridFamily, hSim i hlt]
+  · by_cases heq : i.val = j
+    · have hi : i = ⟨j, hj⟩ := Fin.ext heq
+      subst hi
+      simp [hChal]
+    · have hne : i ≠ ⟨j, hj⟩ := fun h => heq (congrArg Fin.val h)
+      rw [Function.update_of_ne hne]
+      simp [hlt, heq, Game.hybridFamily, hReal i (by omega)]
 
 end Cslib.Crypto.Game
