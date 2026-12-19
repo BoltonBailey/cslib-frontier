@@ -10156,6 +10156,20 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 The [sorting checker](../CslibFrontier/Computability/Circuit/Boolean/SortingCheck.lean) accepts a claimed output exactly when it equals the sorter output.
 The sorting result gives the input–output relation for the address/time sort in [the trace encoding](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gap.tex#L85-L108).
 
+<a id="openai-sunflowers26"></a>
+## openai-sunflowers26
+
+OpenAI.
+*An Exponential Bound for Sunflowers*.
+AI-authored, unrefereed Lean formalization in `openai/math` at commit `d8a83e95f2784780115951f4e26343f0de305676`.
+Bibliography key `OpenAI2026Sunflowers`; the Euclidean planar spectrum input it relies on has key `OpenAI2026EuclideanSpectrum`.
+[WordTransfer.lean](../CslibFrontier/Foundations/Combinatorics/Sunflowers/WordTransfer.lean) formalizes the rainbow coloring transfer from `k`-uniform set families to `WordFree` word families (`exists_rainbow_subfamily`, `containsSunflower_of_wordBound`) targeting `Cslib.ContainsSunflower`, together with binary pair-naming primitives.
+[LocalFilter.lean](../CslibFrontier/Foundations/Combinatorics/Sunflowers/LocalFilter.lean) builds partial diagonals (`maskDiagonal`), controlled local maps (`ControlMap`), Fourier zero-sum checks (`fourierMatrix`), and convex-hull single-target copying (`copyMatrix`) directly on `Cslib.PartyTensor` and `Cslib.PartyTensor.AdditiveSpectralPoint`.
+[BroadcastCorrection.lean](../CslibFrontier/Foundations/Combinatorics/Sunflowers/BroadcastCorrection.lean) formalizes spherical broadcast codes (`BroadcastCode`), controlled broadcasting (`exists_broadcast`), binary error correction (`exists_correction`), and alphabet-uniform recursive equality filters (`exists_equality_filter`).
+[PlanarPlacement.lean](../CslibFrontier/Foundations/Combinatorics/Sunflowers/PlanarPlacement.lean) formalizes the two-anchor forcing rule system (`anchorRules`, `exists_violated_anchorRule`) and the planar configuration (`placement_deficit_pos`, `exists_rule_sites`) directly via `Cslib.Geometry.planarMeanWidth`.
+[Exponential.lean](../CslibFrontier/Foundations/Combinatorics/Sunflowers/Exponential.lean) proves the unconditional spectral comparison bound (`wordComparison`, `exists_rule_device`) and derives the conditional exponential sunflower theorem (`containsSunflower_exponential_of_planarMeanWidthSpace`) from `PlanarMeanWidthSpace` (whose construction from [OpenAI2026EuclideanSpectrum] remains open under [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623)).
+[Lean source directory](https://github.com/openai/math/tree/d8a83e95f2784780115951f4e26343f0de305676/lean/OAI/Combinatorics/Sunflower).
+
 <a id="openai-threshold-recovery26"></a>
 ## openai-threshold-recovery26
 
