@@ -13,22 +13,8 @@ public import CslibFrontier.Computability.BranchingProgram.Space
 public import Mathlib.Analysis.SpecialFunctions.Complex.Circle
 import CslibFrontier.Foundations.Data.Matrix.TotallyRegular
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Algebra.Order.Chebyshev
-import Mathlib.Algebra.Order.Ring.Pow
-import Mathlib.Basic.Complex.Basic
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.CardEmbedding
-import Mathlib.Data.Fintype.Powerset
-import Mathlib.Data.List.Count
-import Mathlib.Data.Nat.Log
-import Mathlib.FieldTheory.Finiteness
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.LinearAlgebra.Matrix.Rank
 import Mathlib.NumberTheory.LegendreSymbol.AddCharacter
-import Mathlib.RingTheory.RootsOfUnity.Complex
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum.Prime
@@ -330,6 +316,16 @@ theorem iterStep_add (P : BranchingProgram ι α) (x : ι → α) (t₁ t₂ : �
     P.iterStep x (t₁ + t₂) v = P.iterStep x t₂ (P.iterStep x t₁ v) := by
   rw [iterStep, iterStep, iterStep, add_comm, Function.iterate_add_apply]
 
+/-- Stepping from a sink node fixes the node after any number of steps. -/
+theorem iterStep_eq_self_of_sink (P : BranchingProgram ι α) (x : ι → α)
+    {v : Fin P.size} {b : Bool} (hv : P.stepOf v = .sink b) :
+    ∀ t : ℕ, P.iterStep x t v = v
+  | 0 => rfl
+  | t + 1 => by
+    rw [iterStep_succ]
+    simp only [oneStep, hv]
+    exact iterStep_eq_self_of_sink P x hv t
+
 /-- Evaluating `P` from `iterStep x t v` gives the same Boolean output as evaluating from `v`. -/
 theorem nodes_eval_iterStep (P : BranchingProgram ι α) (x : ι → α) :
     ∀ (t : ℕ) (v : Fin P.size), P.nodes.eval x (P.iterStep x t v) = P.nodes.eval x v
@@ -421,14 +417,7 @@ private theorem queriesListAt_add (P : BranchingProgram ι α) (x : ι → α) :
     rw [Nat.succ_add, queriesListAt_succ, queriesListAt_succ]
     cases h : P.stepOf v with
     | sink b =>
-      have hstep : P.iterStep x (t₁ + 1) v = v := by
-        have hfix : ∀ k, P.iterStep x k v = v := by
-          intro k
-          induction k with
-          | zero => rfl
-          | succ k ih => rw [iterStep_succ]; simp [oneStep, h, ih]
-        exact hfix (t₁ + 1)
-      rw [hstep]
+      rw [iterStep_eq_self_of_sink P x h (t₁ + 1)]
       cases t₂ with
       | zero => rfl
       | succ t₂ => simp [queriesListAt_succ, h]
@@ -481,12 +470,7 @@ private theorem iterStep_and_queriesListAt_eq_of_eq_on (P : BranchingProgram ι 
     unfold queriesListAt at hxy ⊢
     cases h : P.stepOf v with
     | sink b =>
-      have hfix (z : ι → α) : ∀ k, P.iterStep z k v = v := by
-        intro k
-        induction k with
-        | zero => rfl
-        | succ k ih => rw [iterStep_succ]; simp [oneStep, h, ih]
-      exact ⟨by rw [hfix y, hfix x], rfl⟩
+      exact ⟨by rw [iterStep_eq_self_of_sink P y h, iterStep_eq_self_of_sink P x h], rfl⟩
     | branch i next =>
       rw [h] at hxy
       have hi : y i = x i := hxy i (List.mem_cons_self ..)

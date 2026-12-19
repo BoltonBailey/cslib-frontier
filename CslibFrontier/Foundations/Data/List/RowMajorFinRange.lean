@@ -16,6 +16,8 @@ import Mathlib.Data.List.GetD
 
 ## Main results
 
+* `Cslib.ForMathlib.List.drop_finRange_eq_cons`: splitting off the head element `⟨k, hk⟩` from
+  `(List.finRange n).drop k`.
 * `List.length_flatMap_finRange`: length `m * n` of an `m × n` table flattened via
   `(List.finRange m).flatMap fun a => (List.finRange n).map (f a)`.
 * `List.getElem_flatMap_finRange`: read cell `(u, v)` from an `n × n` table flattened via
@@ -41,3 +43,13 @@ theorem getElem_flatMap_finRange {α : Type*} {n : ℕ} (f : Fin n → Fin n →
   exact hget
 
 end List
+
+namespace Cslib.ForMathlib.List
+
+/-- Dropping `k < n` elements from `List.finRange n` splits off `⟨k, hk⟩` at the head. -/
+theorem drop_finRange_eq_cons {n k : ℕ} (hk : k < n) :
+    (List.finRange n).drop k = ⟨k, hk⟩ :: (List.finRange n).drop (k + 1) := by
+  rw [List.drop_eq_getElem_cons (by simp [hk]), List.getElem_finRange]
+  simp
+
+end Cslib.ForMathlib.List

@@ -13,6 +13,7 @@ public import CslibFrontier.Algorithms.WordRAM.PushRelabel.Internal
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Foundations.Data.List.RowMajorFinRange
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
@@ -41,11 +42,6 @@ open Cslib.Algorithms.WordRAM.PushRelabel
 /-! ### Local discharge and outer-loop helpers -/
 
 section LocalHelpers
-
-private theorem drop_finRange_eq_cons {n k : ℕ} (hk : k < n) :
-    (List.finRange n).drop k = ⟨k, hk⟩ :: (List.finRange n).drop (k + 1) := by
-  rw [List.drop_eq_getElem_cons (by simp [hk]), List.getElem_finRange]
-  simp
 
 private theorem preflow_excess_le (inst : Instance) (f : inst.toNetwork.Preflow)
     (v : Fin inst.n) : (f.excess v).toNat ≤ inst.n * inst.maxCap := by
@@ -379,7 +375,7 @@ private theorem dischargeCode_spec (inst : Instance) {w : ℕ} (hw : Fits w inst
       let wv : Fin inst.n := ⟨k, hk_lt⟩
       have hwv : wv.val = k := rfl
       have hcur_cons : s.cur u = wv :: (List.finRange inst.n).drop (k + 1) :=
-        hdrop ▸ drop_finRange_eq_cons hk_lt
+        hdrop ▸ Cslib.ForMathlib.List.drop_finRange_eq_cons hk_lt
       wram_exec * [dischargeBody, dischargeElse, hycur, hkn]
       wram_call (admissibleCode_spec inst hw hs (u := u) (v := wv) ..) framed
         [hxu, hycur, hyhu, hwv] with v₁ m₁ ⟨hmem₁, hrc₁, hv2₁⟩
