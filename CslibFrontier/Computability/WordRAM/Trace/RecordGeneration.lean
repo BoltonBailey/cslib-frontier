@@ -201,6 +201,34 @@ theorem readHigh_highBits {w : ℕ} (v : Fin (2 ^ w)) : readHigh (highBits w v) 
       BitString.equivFin_symm_apply]
   exact (congrArg (BitString.equivFin w) he).trans ((BitString.equivFin w).apply_symm_apply v)
 
+/-- A single bit in the least significant position decodes to its natural value. -/
+theorem readHigh_eq_bit {w : ℕ} (b : Bool) :
+    (readHigh (fun j : Fin (w + 1) => if j = Fin.last w then b else false) : ℕ) = b.toNat := by
+  have h : b.toNat < 2 ^ (w + 1) := by
+    cases b
+    · exact Nat.two_pow_pos (w + 1)
+    · change 1 < 2 ^ (w + 1)
+      rw [pow_succ]
+      have hw := Nat.two_pow_pos w
+      omega
+  let v : Fin (2 ^ (w + 1)) := ⟨b.toNat, h⟩
+  have hv : (fun j : Fin (w + 1) => if j = Fin.last w then b else false) = highBits _ v := by
+    funext j
+    change (if j = Fin.last w then b else false) = highBits _ b.toNat j
+    rw [highBits_apply_testBit h]
+    by_cases hj : j = Fin.last w
+    · subst j
+      cases b <;> simp [Bool.toNat, Fin.rev]
+    · cases b
+      · simp [hj, Bool.toNat]
+      · rw [ite_eq_right hj, eq_comm, Bool.eq_false_iff]
+        change ¬Nat.testBit 1 (j.rev : ℕ) = true
+        rw [Nat.testBit_one_eq_true_iff_self_eq_zero]
+        simp only [Fin.ext_iff, Fin.val_last] at hj
+        simp only [Fin.rev]
+        omega
+  rw [hv, readHigh_highBits]
+
 /-- Interpret exactly one tag, one address and one observed word in a raw memory record. -/
 @[expose] def readProbe (a w : ℕ) (x : BitString ((a + w) + 1)) : Probe :=
   let addr := readHigh (fun i => x (Fin.succ (Fin.castAdd w i)))

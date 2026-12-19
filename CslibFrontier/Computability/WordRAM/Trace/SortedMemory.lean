@@ -119,6 +119,15 @@ theorem replayMemory_append (ts us : List Probe) (m : ℕ → ℕ) :
     | read a v => by_cases h : m a = v <;> simp [replayMemory, h, ih]
     | write a v => simp [replayMemory, ih]
 
+/-- A list of writes always replays. Later entries overwrite earlier values at the
+same address, independently of the representation of each entry. -/
+theorem replay_writes {α : Type*} (ws : List α) (addr val : α → ℕ) (m : ℕ → ℕ) :
+    replayMemory (ws.map fun e => write (addr e) (val e)) m =
+      some (ws.foldl (fun z e => Function.update z (addr e) (val e)) m) := by
+  induction ws generalizing m with
+  | nil => rfl
+  | cons e es ih => exact ih _
+
 end Cslib.WordRAM.Probe
 
 namespace Cslib.WordRAM
