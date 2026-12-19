@@ -1042,6 +1042,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAn
 public import CslibFrontier.Crypto.Computational.NybergRueppelSig.ForkPass
 public import CslibFrontier.Algorithms.Lean.Karger.FastCut
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness.RoundByRound
+public import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
 public import CslibFrontier.Crypto.Computational.MillerRabin
 public import CslibFrontier.Crypto.Computational.Encryption.IVStream
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.KieferWolfowitz

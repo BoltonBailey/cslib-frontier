@@ -143,6 +143,15 @@ theorem IsWalk.mem {G : ArcGraph V E W} {p : E → Prop} {u v : V} :
   | _ :: _, ⟨_, hp, hr⟩, a, ha =>
     (List.mem_cons.mp ha).elim (fun h => h ▸ hp) (hr.mem a)
 
+/-- Two walks that meet form a walk. -/
+theorem IsWalk.append {G : ArcGraph V E W} {p : E → Prop} {u v w : V} :
+    ∀ {as bs : List E}, G.IsWalk p u v as → G.IsWalk p v w bs → G.IsWalk p u w (as ++ bs)
+  | [], _, huv, hb => by
+    simp only [IsWalk] at huv
+    subst huv
+    exact hb
+  | _ :: _, _, ⟨hsrc, hp, hrest⟩, hb => ⟨hsrc, hp, hrest.append hb⟩
+
 theorem IsSimpleCycle.nodup {G : ArcGraph V E W} {p : E → Prop} {arcs : List E}
     (h : G.IsSimpleCycle p arcs) : arcs.Nodup := by
   cases arcs with
