@@ -9,8 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Multigraph.BridgeCycleRank
-public import CslibFrontier.Logics.Propositional.Resolution.Regular
+public import CslibFrontier.Logics.Propositional.Resolution.Regular.DecisionDAG
 public import CslibFrontier.Logics.Propositional.Resolution.TotalSpace
+import CslibFrontier.Logics.Propositional.Resolution.SpaceWidth
 import CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace
 import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.SingleDefect
 import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
@@ -1049,23 +1050,14 @@ private theorem dagReach_append_right {φ : CNF E} {P : CNF.ResolutionDAG φ}
   | right hm' _ ih => exact .right hm' (ih hm)
 
 omit [Fintype E] in
-private theorem exists_dagPath_from {φ : CNF E} (P : CNF.ResolutionDAG φ) (i : Fin P.size) :
-    ∃ vs, P.DAGPath i vs := by
-  induction i using WellFoundedLT.induction with
-  | _ i ih =>
-    cases hst : P.step i with
-    | mem c => exact ⟨[], .mem hst⟩
-    | resolve e l r =>
-      obtain ⟨vs, hvs⟩ := ih ⟨l.val, Nat.lt_trans l.isLt i.isLt⟩ l.isLt
-      exact ⟨e :: vs, .resolve_left hst hvs⟩
-
-omit [Fintype E] in
 private theorem not_mem_pre_of_step_resolve {φ : CNF E} {P : CNF.ResolutionDAG φ}
     (hreg : P.IsRegular) {u : Fin P.size} {pre : List E}
     (hpre : DAGReach P P.root u pre) {e : E} {l r : Fin u.val}
     (hm : P.step u = .resolve e l r) : e ∉ pre := by
   intro he
-  obtain ⟨tail, htail⟩ := exists_dagPath_from P ⟨l.val, Nat.lt_trans l.isLt u.isLt⟩
+  let i : Fin P.size := ⟨l.val, Nat.lt_trans l.isLt u.isLt⟩
+  obtain ⟨tail, hpath⟩ := P.toDecisionDAG.exists_path_from i
+  have htail := (P.dagPath_iff_toDecisionDAG_path i tail).mpr hpath
   have hnd := List.nodup_append.1 (hreg _ (dagReach_append_path hpre (.resolve_left hm htail)))
   exact hnd.2.2 e he e List.mem_cons_self rfl
 

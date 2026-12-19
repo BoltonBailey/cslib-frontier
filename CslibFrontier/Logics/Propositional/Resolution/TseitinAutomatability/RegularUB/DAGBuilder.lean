@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.Propositional.Resolution.Regular
+public import CslibFrontier.Logics.Propositional.Resolution.Regular.DAG
+import Mathlib.Data.Fin.Basic
 
 /-!
 # Regular Resolution DAG builder state
@@ -283,7 +284,7 @@ private theorem dagClause_appendStep_right {m₁ m₂ : ℕ} (s₁ : (i : Fin m�
     ∀ hi : ¬ (i.val < m₁),
       dagClause (appendStep s₁ s₂) i =
         dagClause s₂ ⟨i.val - m₁, Nat.sub_lt_left_of_lt_add (Nat.not_lt.1 hi) i.isLt⟩ := by
-  induction i using WellFoundedLT.induction with
+  induction i using Fin.strong_induction_on with
   | _ i ih =>
     intro hi
     cases h0 : s₂ ⟨i.val - m₁, Nat.sub_lt_left_of_lt_add (Nat.not_lt.1 hi) i.isLt⟩ with
@@ -560,7 +561,7 @@ theorem exists_elim_list {φ : CNF E} (glob avoid : Finset E) (w : ℕ) :
     have hpath0' : ∀ vs, StatePath S₂ i₀' vs → ∀ x ∈ avoid, x ∈ vs → x ∈ rest :=
       fun vs hp x hx hxv => hpath0 vs (hex2.path_eq i₀ vs hp) x hx hxv
     have h2pow : 2 ^ (e :: rest).length = 2 ^ rest.length + 2 ^ rest.length := by
-      simp [pow_succ, mul_two]
+      simp only [List.length_cons, Nat.pow_succ, Nat.mul_two]
     by_cases he0 : (e, true) ∈ dagClause S₂.step i₀'
     · by_cases he1 : (e, false) ∈ dagClause S₂.step i₁
       · let S₃ := S₂.snocResolve e i₀' i₁ he0 he1

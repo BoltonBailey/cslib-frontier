@@ -10608,6 +10608,7 @@ public import CslibFrontier.Computability.PolyTime.BooleanAnalysis.BoundedIncide
 public import CslibFrontier.Computability.Circuit.Boolean.DeterministicDecomposableArithmetic
 public import CslibFrontier.Computability.Interactive.GKR.BooleanLayering
 public import CslibFrontier.Foundations.Data.MvPolynomial.LowDegreeRoot
+public import CslibFrontier.Logics.Propositional.Resolution.Regular.DecisionDAG
 public import CslibFrontier.Algorithms.IntegerPower.Basic
 public import CslibFrontier.Foundations.Geometry.LampGraph
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestCommitter
@@ -10615,6 +10616,7 @@ public import CslibFrontier.Algorithms.PlantedClique.RandomGraph
 public import CslibFrontier.Foundations.Analysis.Lattice.Periodization
 public import CslibFrontier.DataStructure.Online.Behavioral
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
+public import CslibFrontier.Logics.Propositional.Resolution.Regular.DAG
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Procedure
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.ApproxSum.Discriminators
 public import CslibFrontier.DataStructure.BPlusTree.Range
@@ -16670,6 +16672,7 @@ public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.Separa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ReachableViews
 public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow.Internal.WordRAMSolve
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PortRefreshBundles
+public import CslibFrontier.Logics.Propositional.Resolution.Regular.Pyramid
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.ReactiveTime
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator.NextBit
 public import CslibFrontier.Foundations.MeasureTheory.Function.Round

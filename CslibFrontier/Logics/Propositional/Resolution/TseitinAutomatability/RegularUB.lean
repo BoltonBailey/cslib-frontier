@@ -12,7 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.Multigraph
 import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Basic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Nice
-public import CslibFrontier.Logics.Propositional.Resolution.Regular
+public import CslibFrontier.Logics.Propositional.Resolution.Regular.DAG
 import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.RegularUB.DAGBuilder
 public import CslibFrontier.Logics.Propositional.Tseitin
 import CslibFrontier.Foundations.Data.Finset.CardCover
