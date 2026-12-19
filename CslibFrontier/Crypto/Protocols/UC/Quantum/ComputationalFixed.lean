@@ -73,11 +73,20 @@ abbrev Boundary.const : Boundary n :=
 abbrev Network.const (LN : ℕ → NQ → Type) (NR : Type) : Network :=
   ⟨fun _ => NQ, fun _ => NR, fun _ => LN⟩
 
+/-- Route party and network requests independently of the external control port. -/
+abbrev RoutedPort.withControl (party : WordPort (Fin n × In) (Option Out))
+    (lendP : ∀ κ x, LP κ x ≃ Fin (cp κ x))
+    (ctl : Presentation (fun κ => L κ κ) (fun κ => netSpec (U κ) (V κ)))
+    (net : WordPort NQ NR) (lendN : ∀ κ x, LN κ x ≃ Fin (cn κ x)) :
+    RoutedPort (Boundary.withControl (L := L) party lendP ctl) (Network.const LN NR) :=
+  ⟨DepWordInterface.const (WordInterface.net (WordPort.sum party net)),
+    fun κ => Sum.elim (cp κ) (cn κ), lendSum lendP lendN⟩
+
 /-- The routed fixed port uses the ordinary party/network sum encoding. -/
 abbrev RoutedPort.const : RoutedPort (Boundary.const party control lendP lendA)
     (Network.const LN NR) :=
-  ⟨DepWordInterface.const (WordInterface.net (WordPort.sum party net)),
-    fun k => Sum.elim (cp k) (cn k), lendSum lendP lendN⟩
+  RoutedPort.withControl (U := fun _ => Q) (V := fun _ => R) (L := fun _ => LA)
+    party lendP ⟨DepWordInterface.const (WordInterface.net control), ca, lendA⟩ net lendN
 
 /-- A fixed protocol places no restriction on how the adversary and environment communicate. -/
 abbrev Family.withControl {O : ℕ → Type} [∀ k, Wires (O k)]

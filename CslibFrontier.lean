@@ -9361,6 +9361,7 @@ public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.Siegel
 public import CslibFrontier.Algorithms.Lean.OptimalBST.Yao
 public import CslibFrontier.Computability.Distributed.DijkstraScholten.Safety
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Codes
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.QPT.Replacement
 public import CslibFrontier.Computability.Complexity.Problems.GeneralizedGeography
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SpanningRecovery
 public import CslibFrontier.Languages.Probabilistic.UntilBad.PlantedQuery
