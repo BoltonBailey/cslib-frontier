@@ -135,28 +135,27 @@ theorem lmsLeafHashInput_ne_internal {ident₁ ident₂ otsPK left right : List 
 `r = 2 ^ (h - level) + pos`. -/
 @[expose] def lmsNode (spec : LMOTSHashSpec) (params : LMSParams) (ident : List Byte)
     (leaves : Fin (2 ^ params.h) → List Byte) :
-    (level : ℕ) → (pos : ℕ) → level ≤ params.h → pos < 2 ^ (params.h - level) → List Byte
-  | 0, pos, _, hpos =>
-      let r : Fin (2 ^ 32) := ⟨2 ^ params.h + pos, params.node_lt (l := 0) hpos⟩
-      lmsLeafHash spec ident r (leaves ⟨pos, by simpa using hpos⟩)
-  | l + 1, pos, hle, hpos =>
-      let r : Fin (2 ^ 32) := ⟨2 ^ (params.h - (l + 1)) + pos, params.node_lt hpos⟩
-      let hchild := two_mul_lt_pow_sub hle hpos
-      let left := lmsNode spec params ident leaves l (2 * pos) (by omega) (by omega)
-      let right := lmsNode spec params ident leaves l (2 * pos + 1) (by omega) hchild
-      lmsInternalHash spec ident r left right
+    (level : ℕ) → (pos : ℕ) → level ≤ params.h → pos < 2 ^ (params.h - level) → List Byte :=
+  merkleNode params.h
+    (fun l p _ hp => lmsInternalHash spec ident ⟨2 ^ (params.h - (l + 1)) + p, params.node_lt hp⟩)
+    (fun u => lmsLeafHash spec ident ⟨2 ^ params.h + u.val, params.node_lt (l := 0) (by simp)⟩
+      (leaves u))
 
 /-- Every LMS Merkle tree node has exact byte length `spec.n`. -/
 @[simp, scoped grind =] theorem lmsNode_length (spec : LMOTSHashSpec) (params : LMSParams)
     (ident : List Byte) (leaves : Fin (2 ^ params.h) → List Byte)
     (level pos : ℕ) (hle : level ≤ params.h) (hpos : pos < 2 ^ (params.h - level)) :
-    (lmsNode spec params ident leaves level pos hle hpos).length = spec.n := by
-  cases level <;> simp [lmsNode, lmsLeafHash, lmsInternalHash]
+    (lmsNode spec params ident leaves level pos hle hpos).length = spec.n :=
+  merkleNode_inv (P := fun x : List Byte => x.length = spec.n) params.h _ _ level pos hle hpos
+    (fun _ => spec.h_length _) (fun _ _ _ _ _ _ _ _ => spec.h_length _)
 
 /-- RFC 8554 Section 5.3 LMS Merkle root `T[1]`. -/
 @[expose] def lmsTreeRoot (spec : LMOTSHashSpec) (params : LMSParams) (ident : List Byte)
     (leaves : Fin (2 ^ params.h) → List Byte) : List Byte :=
-  lmsNode spec params ident leaves params.h 0 (le_refl _) (by simp)
+  merkleTreeRoot params.h
+    (fun l p _ hp => lmsInternalHash spec ident ⟨2 ^ (params.h - (l + 1)) + p, params.node_lt hp⟩)
+    (fun u => lmsLeafHash spec ident ⟨2 ^ params.h + u.val, params.node_lt (l := 0) (by simp)⟩
+      (leaves u))
 
 /-- Every LMS Merkle root has exact byte length `spec.n`. -/
 @[simp, scoped grind =] theorem lmsTreeRoot_length (spec : LMOTSHashSpec) (params : LMSParams)
@@ -168,24 +167,19 @@ theorem lmsLeafHashInput_ne_internal {ident₁ ident₂ otsPK left right : List 
 `0, …, h - 1`. -/
 @[expose] def lmsAuthPath (spec : LMOTSHashSpec) (params : LMSParams) (ident : List Byte)
     (leaves : Fin (2 ^ params.h) → List Byte) (q : Fin (2 ^ params.h)) :
-    Fin params.h → List Byte := fun l =>
-  lmsNode spec params ident leaves l.val (merkleSibling (q.val / 2 ^ l.val))
-    (Nat.le_of_lt l.isLt) (merkleSibling_lt l.isLt (div_two_pow_lt q.isLt))
+    Fin params.h → List Byte :=
+  merkleAuthPath params.h
+    (fun l p _ hp => lmsInternalHash spec ident ⟨2 ^ (params.h - (l + 1)) + p, params.node_lt hp⟩)
+    (fun u => lmsLeafHash spec ident ⟨2 ^ params.h + u.val, params.node_lt (l := 0) (by simp)⟩
+      (leaves u)) q
 
 /-- Climb `k` levels up an LMS Merkle authentication path starting from leaf digest `leafHash`. -/
 @[expose] def lmsClimb (spec : LMOTSHashSpec) (params : LMSParams) (ident : List Byte)
     (q : Fin (2 ^ params.h)) (leafHash : List Byte) (path : Fin params.h → List Byte) :
-    (k : ℕ) → k ≤ params.h → List Byte
-  | 0, _ => leafHash
-  | l + 1, hle =>
-      let cur := lmsClimb spec params ident q leafHash path l (by omega)
-      let pos := q.val / 2 ^ l
-      let parentPos := q.val / 2 ^ (l + 1)
-      let r : Fin (2 ^ 32) := ⟨2 ^ (params.h - (l + 1)) + parentPos,
-        params.node_lt (div_two_pow_lt q.isLt)⟩
-      let sib := path ⟨l, by omega⟩
-      if pos % 2 = 0 then lmsInternalHash spec ident r cur sib
-      else lmsInternalHash spec ident r sib cur
+    (k : ℕ) → k ≤ params.h → List Byte :=
+  merkleClimb params.h
+    (fun l p _ hp => lmsInternalHash spec ident ⟨2 ^ (params.h - (l + 1)) + p, params.node_lt hp⟩)
+    q leafHash path
 
 /-- Reconstruct the LMS root from leaf index `q`, candidate LM-OTS public key `otsPK`, and
 authentication path `path` (RFC 8554 Algorithm 6b). -/
@@ -195,117 +189,14 @@ authentication path `path` (RFC 8554 Algorithm 6b). -/
     ⟨2 ^ params.h + q.val, params.node_lt (l := 0) (by simp)⟩
   lmsClimb spec params ident q (lmsLeafHash spec ident leafR otsPK) path params.h (le_refl _)
 
-private theorem lmsClimb_length (spec : LMOTSHashSpec) (params : LMSParams) (ident : List Byte)
-    (q : Fin (2 ^ params.h)) {leafHash : List Byte} (hleaf : leafHash.length = spec.n)
-    (path : Fin params.h → List Byte) (k : ℕ) (hk : k ≤ params.h) :
-    (lmsClimb spec params ident q leafHash path k hk).length = spec.n := by
-  cases k with
-  | zero => exact hleaf
-  | succ l =>
-    simp only [lmsClimb]
-    split_ifs <;> simp [lmsInternalHash]
-
-private theorem lmsNode_congr_pos (spec : LMOTSHashSpec) (params : LMSParams) (ident : List Byte)
-    (leaves : Fin (2 ^ params.h) → List Byte) (level : ℕ) {p₁ p₂ : ℕ} (hp : p₁ = p₂)
-    (hle : level ≤ params.h) (h₁ : p₁ < 2 ^ (params.h - level))
-    (h₂ : p₂ < 2 ^ (params.h - level)) :
-    lmsNode spec params ident leaves level p₁ hle h₁ =
-      lmsNode spec params ident leaves level p₂ hle h₂ := by
-  subst hp; rfl
-
-private theorem lmsClimb_authPath (spec : LMOTSHashSpec) (params : LMSParams) (ident : List Byte)
-    (leaves : Fin (2 ^ params.h) → List Byte) (q : Fin (2 ^ params.h)) (k : ℕ)
-    (hk : k ≤ params.h) :
-    let leafR : Fin (2 ^ 32) :=
-      ⟨2 ^ params.h + q.val, params.node_lt (l := 0) (by simp)⟩
-    lmsClimb spec params ident q (lmsLeafHash spec ident leafR (leaves q))
-      (lmsAuthPath spec params ident leaves q) k hk =
-      lmsNode spec params ident leaves k (q.val / 2 ^ k) hk (div_two_pow_lt q.isLt) := by
-  induction k with
-  | zero => simp only [lmsClimb, lmsNode, Nat.pow_zero, Nat.div_one]
-  | succ l ih =>
-    simp only [lmsClimb, lmsNode, lmsAuthPath]
-    rw [ih (by omega)]
-    exact merkle_parity_step (h := params.h) (l := l) (by omega) q.isLt
-      (fun pos hp => lmsNode spec params ident leaves l pos (by omega) hp)
-      (lmsInternalHash spec ident ⟨2 ^ (params.h - (l + 1)) + q.val / 2 ^ (l + 1),
-        params.node_lt (div_two_pow_lt q.isLt)⟩)
-
 /-- **LMS authentication path completeness**: climbing from any honest leaf `leaves q` along
 `lmsAuthPath` recovers `lmsTreeRoot`. -/
 theorem lmsRootFromLeaf_authPath (spec : LMOTSHashSpec) (params : LMSParams) (ident : List Byte)
     (leaves : Fin (2 ^ params.h) → List Byte) (q : Fin (2 ^ params.h)) :
     lmsRootFromLeaf spec params ident q (leaves q) (lmsAuthPath spec params ident leaves q) =
       lmsTreeRoot spec params ident leaves := by
-  have h := lmsClimb_authPath spec params ident leaves q params.h (le_refl _)
-  have hzero : q.val / 2 ^ params.h = 0 := Nat.div_eq_of_lt q.isLt
-  simpa only [lmsRootFromLeaf, lmsTreeRoot] using
-    h.trans (lmsNode_congr_pos spec params ident leaves params.h hzero _ _ _)
-
-private def findLMSClimbCollision (spec : LMOTSHashSpec) (params : LMSParams) (ident : List Byte)
-    (leaves : Fin (2 ^ params.h) → List Byte) (q : Fin (2 ^ params.h)) (leafHash : List Byte)
-    (path : Fin params.h → List Byte) : (k : ℕ) → k ≤ params.h → LMOTSHashCollision
-  | 0, _ => ⟨[], []⟩
-  | l + 1, hle =>
-      let curL := lmsClimb spec params ident q leafHash path l (by omega)
-      let honL := lmsNode spec params ident leaves l (q.val / 2 ^ l) (by omega)
-        (div_two_pow_lt q.isLt)
-      if curL = honL then
-        findLMSClimbCollision spec params ident leaves q leafHash path l (by omega)
-      else
-        let parentPos := q.val / 2 ^ (l + 1)
-        let r : Fin (2 ^ 32) := ⟨2 ^ (params.h - (l + 1)) + parentPos,
-          params.node_lt (div_two_pow_lt q.isLt)⟩
-        let sib := path ⟨l, by omega⟩
-        let honSib := lmsAuthPath spec params ident leaves q ⟨l, by omega⟩
-        if (q.val / 2 ^ l) % 2 = 0 then
-          ⟨lmsInternalHashInput ident r curL sib, lmsInternalHashInput ident r honL honSib⟩
-        else
-          ⟨lmsInternalHashInput ident r sib curL, lmsInternalHashInput ident r honSib honL⟩
-
-private theorem findLMSClimbCollision_spec (spec : LMOTSHashSpec) (params : LMSParams)
-    (ident : List Byte) (leaves : Fin (2 ^ params.h) → List Byte) (q : Fin (2 ^ params.h))
-    {leafHash : List Byte} (hleaf : leafHash.length = spec.n)
-    (path : Fin params.h → List Byte) (hpath : ∀ l, (path l).length = spec.n)
-    (k : ℕ) (hk : k ≤ params.h)
-    (hdiff0 : leafHash ≠ lmsNode spec params ident leaves 0 q.val (Nat.zero_le _) (by simp))
-    (hsame : lmsClimb spec params ident q leafHash path k hk =
-      lmsNode spec params ident leaves k (q.val / 2 ^ k) hk (div_two_pow_lt q.isLt)) :
-    let col := findLMSClimbCollision spec params ident leaves q leafHash path k hk
-    col.first ≠ col.second ∧ spec.h col.first = spec.h col.second := by
-  induction k with
-  | zero =>
-    exact absurd (by simpa only [lmsClimb, Nat.pow_zero, Nat.div_one] using hsame) hdiff0
-  | succ l ih =>
-    simp only [findLMSClimbCollision]
-    set curL := lmsClimb spec params ident q leafHash path l (by omega)
-    set honL := lmsNode spec params ident leaves l (q.val / 2 ^ l) (by omega)
-      (div_two_pow_lt q.isLt)
-    by_cases hcur : curL = honL
-    · simp only [hcur, ↓reduceIte]
-      exact ih (by omega) hcur
-    · simp only [hcur, ↓reduceIte]
-      have hhonStep := lmsClimb_authPath spec params ident leaves q (l + 1) hk
-      simp only [lmsClimb] at hhonStep hsame
-      rw [lmsClimb_authPath spec params ident leaves q l (by omega)] at hhonStep
-      have hcurLen : curL.length = spec.n := lmsClimb_length spec params ident q hleaf path l _
-      have hhonLen : honL.length = spec.n := lmsNode_length ..
-      have hsibLen : (path ⟨l, by omega⟩).length = spec.n := hpath _
-      have hhonSibLen : (lmsAuthPath spec params ident leaves q ⟨l, by omega⟩).length = spec.n :=
-        lmsNode_length ..
-      by_cases heven : (q.val / 2 ^ l) % 2 = 0
-      · simp only [heven, ↓reduceIte] at hsame hhonStep ⊢
-        refine ⟨fun heq => hcur ?_, hsame.trans hhonStep.symm⟩
-        unfold lmsInternalHashInput at heq
-        rw [List.append_assoc (ident ++ u32Bytes _ ++ lmsDIntr),
-          List.append_assoc (ident ++ u32Bytes _ ++ lmsDIntr)] at heq
-        exact (List.append_inj (List.append_cancel_left heq) (hcurLen.trans hhonLen.symm)).1
-      · simp only [heven, ↓reduceIte] at hsame hhonStep ⊢
-        refine ⟨fun heq => hcur ?_, hsame.trans hhonStep.symm⟩
-        unfold lmsInternalHashInput at heq
-        rw [List.append_assoc (ident ++ u32Bytes _ ++ lmsDIntr),
-          List.append_assoc (ident ++ u32Bytes _ ++ lmsDIntr)] at heq
-        exact (List.append_inj (List.append_cancel_left heq) (hsibLen.trans hhonSibLen.symm)).2
+  simp only [lmsRootFromLeaf, lmsClimb, lmsAuthPath, lmsTreeRoot]
+  apply merkleClimb_authPath_root
 
 /-- Deterministic LMS Merkle collision extractor: given a candidate `(q, otsPK', path)` with
 `otsPK' ≠ leaves q` whose reconstructed root equals `lmsTreeRoot`, returns two distinct `spec.h`
@@ -319,7 +210,17 @@ def extractLMSMerkleCollision (spec : LMOTSHashSpec) (params : LMSParams)
   if candLeaf = honLeaf then
     ⟨lmsLeafHashInput ident leafR otsPK, lmsLeafHashInput ident leafR (leaves q)⟩
   else
-    findLMSClimbCollision spec params ident leaves q candLeaf path params.h (le_refl _)
+    match findMerkleClimbCollision params.h
+        (fun l p _ hp =>
+          lmsInternalHash spec ident ⟨2 ^ (params.h - (l + 1)) + p, params.node_lt hp⟩)
+        (fun u => lmsLeafHash spec ident ⟨2 ^ params.h + u.val, params.node_lt (l := 0) (by simp)⟩
+          (leaves u)) q candLeaf path params.h (le_refl _) with
+    | none => ⟨[], []⟩
+    | some w =>
+        let r : Fin (2 ^ 32) := ⟨2 ^ (params.h - (w.level.val + 1)) +
+          q.val / 2 ^ (w.level.val + 1), params.node_lt (div_two_pow_lt q.isLt)⟩
+        ⟨lmsInternalHashInput ident r w.candLeft w.candRight,
+          lmsInternalHashInput ident r w.honLeft w.honRight⟩
 
 /-- **LMS Merkle binding / collision extraction**: any forged leaf opening `(q, otsPK, path)` with
 `otsPK ≠ leaves q` that reconstructs `lmsTreeRoot` yields an explicit `spec.h` collision. -/
@@ -332,22 +233,26 @@ theorem extractLMSMerkleCollision_spec (spec : LMOTSHashSpec) (params : LMSParam
       lmsTreeRoot spec params ident leaves) :
     let col := extractLMSMerkleCollision spec params ident leaves q otsPK path
     col.first ≠ col.second ∧ spec.h col.first = spec.h col.second := by
-  set leafR : Fin (2 ^ 32) := ⟨2 ^ params.h + q.val, params.node_lt (l := 0) (by simp)⟩
   unfold extractLMSMerkleCollision
-  by_cases hleaf : lmsLeafHash spec ident leafR otsPK = lmsLeafHash spec ident leafR (leaves q)
-  · dsimp only [leafR] at hleaf ⊢
-    simp only [hleaf, ↓reduceIte]
-    exact ⟨fun heq => hne (List.append_cancel_left heq), hleaf⟩
-  · dsimp only [leafR] at hleaf ⊢
-    simp only [hleaf, ↓reduceIte]
-    have hzero : q.val / 2 ^ params.h = 0 := Nat.div_eq_of_lt q.isLt
-    have hsame : lmsClimb spec params ident q (lmsLeafHash spec ident leafR otsPK) path params.h
-        (le_refl _) = lmsNode spec params ident leaves params.h (q.val / 2 ^ params.h)
-        (le_refl _) (div_two_pow_lt q.isLt) := by
-      simpa only [lmsRootFromLeaf, lmsTreeRoot] using
-        hroot.trans (lmsNode_congr_pos spec params ident leaves params.h hzero.symm _ _ _)
-    exact findLMSClimbCollision_spec spec params ident leaves q (spec.h_length _) path hpath
+  dsimp only
+  split_ifs with hleaf
+  · exact ⟨fun heq => hne (List.append_cancel_left heq), hleaf⟩
+  · have hsame := hroot.trans
+      (merkleNode_congr_pos params.h _ _ params.h (Nat.div_eq_of_lt q.isLt).symm _ _
+        (div_two_pow_lt q.isLt))
+    obtain ⟨w, hw, _, hnePair, hcol, hinv⟩ := findMerkleClimbCollision_spec params.h _ _ q _ path
       params.h (le_refl _) hleaf hsame
+    have ⟨hcl, _, hhl, _⟩ := hinv (P := fun x : List Byte => x.length = spec.n)
+      (fun _ => spec.h_length _) (spec.h_length _) (fun l _ => hpath l)
+      (fun _ _ _ _ _ _ _ _ => spec.h_length _)
+    rw [hw]
+    dsimp only
+    refine ⟨fun heq => hnePair ?_, hcol⟩
+    unfold lmsInternalHashInput at heq
+    rw [List.append_assoc (ident ++ u32Bytes _ ++ lmsDIntr),
+      List.append_assoc (ident ++ u32Bytes _ ++ lmsDIntr)] at heq
+    exact Prod.ext_iff.mpr
+      (List.append_inj (List.append_cancel_left heq) (hcl.trans hhl.symm))
 
 /-! ### 2. Stateful LMS signer, exhaustion guard, completeness, and HSS certification -/
 

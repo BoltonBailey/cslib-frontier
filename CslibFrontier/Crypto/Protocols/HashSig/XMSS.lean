@@ -355,52 +355,40 @@ private theorem extractLTreeCollision_spec (spec : XMSSHashSpec) (params : WOTSP
 root) and horizontal index `pos < 2 ^ (h - level)` (RFC 8391 Section 4.1.6). -/
 @[expose] def xmssNode (spec : XMSSHashSpec) (params : XMSSParams) (seed : List Byte)
     (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64)) (leaves : Fin (2 ^ params.h) → List Byte) :
-    (level : ℕ) → (pos : ℕ) → level ≤ params.h → pos < 2 ^ (params.h - level) → List Byte
-  | 0, pos, _, hpos => leaves ⟨pos, by simpa using hpos⟩
-  | l + 1, pos, hle, hpos =>
-      let hchild := two_mul_lt_pow_sub hle hpos
-      let left := xmssNode spec params seed layer tree leaves l (2 * pos) (by omega) (by omega)
-      let right := xmssNode spec params seed layer tree leaves l (2 * pos + 1) (by omega) hchild
-      randHash spec left right seed (xmssTreeADRS layer tree l pos)
+    (level : ℕ) → (pos : ℕ) → level ≤ params.h → pos < 2 ^ (params.h - level) → List Byte :=
+  merkleNode params.h
+    (fun l p _ _ a b => randHash spec a b seed (xmssTreeADRS layer tree l p)) leaves
 
 /-- Every XMSS Merkle node has exact byte length `spec.n`. -/
 theorem xmssNode_length (spec : XMSSHashSpec) (params : XMSSParams) {seed : List Byte}
     (hs : seed.length = spec.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
     {leaves : Fin (2 ^ params.h) → List Byte} (hlv : ∀ u, (leaves u).length = spec.n)
     (level pos : ℕ) (hle : level ≤ params.h) (hpos : pos < 2 ^ (params.h - level)) :
-    (xmssNode spec params seed layer tree leaves level pos hle hpos).length = spec.n := by
-  induction level generalizing pos with
-  | zero => exact hlv _
-  | succ l ih =>
-    exact randHash_length spec (ih _ (by omega) _) (ih _ (by omega) _) hs _
+    (xmssNode spec params seed layer tree leaves level pos hle hpos).length = spec.n :=
+  merkleNode_inv (P := fun x : List Byte => x.length = spec.n) params.h _ leaves level pos hle hpos
+    hlv (fun _ _ _ _ _ _ ha hb => randHash_length spec ha hb hs _)
 
 /-- RFC 8391 Section 4.1.6 XMSS Merkle root. -/
 @[expose] def xmssTreeRoot (spec : XMSSHashSpec) (params : XMSSParams) (seed : List Byte)
     (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64)) (leaves : Fin (2 ^ params.h) → List Byte) :
     List Byte :=
-  xmssNode spec params seed layer tree leaves params.h 0 (le_refl _) (by simp)
+  merkleTreeRoot params.h
+    (fun l p _ _ a b => randHash spec a b seed (xmssTreeADRS layer tree l p)) leaves
 
 /-- RFC 8391 Section 4.1.9 XMSS authentication path for leaf `idx`. -/
 @[expose] def xmssAuthPath (spec : XMSSHashSpec) (params : XMSSParams) (seed : List Byte)
     (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64)) (leaves : Fin (2 ^ params.h) → List Byte)
-    (idx : Fin (2 ^ params.h)) : Fin params.h → List Byte := fun l =>
-  xmssNode spec params seed layer tree leaves l.val (merkleSibling (idx.val / 2 ^ l.val))
-    (Nat.le_of_lt l.isLt) (merkleSibling_lt l.isLt (div_two_pow_lt idx.isLt))
+    (idx : Fin (2 ^ params.h)) : Fin params.h → List Byte :=
+  merkleAuthPath params.h
+    (fun l p _ _ a b => randHash spec a b seed (xmssTreeADRS layer tree l p)) leaves idx
 
 /-- Climb `k` levels up an XMSS Merkle authentication path starting from leaf digest `leaf`. -/
 @[expose] def xmssClimb (spec : XMSSHashSpec) (params : XMSSParams) (seed : List Byte)
     (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64)) (idx : Fin (2 ^ params.h))
     (leaf : List Byte) (path : Fin params.h → List Byte) :
-    (k : ℕ) → k ≤ params.h → List Byte
-  | 0, _ => leaf
-  | l + 1, hle =>
-      let cur := xmssClimb spec params seed layer tree idx leaf path l (by omega)
-      let pos := idx.val / 2 ^ l
-      let parentPos := idx.val / 2 ^ (l + 1)
-      let adrs := xmssTreeADRS layer tree l parentPos
-      let sib := path ⟨l, by omega⟩
-      if pos % 2 = 0 then randHash spec cur sib seed adrs
-      else randHash spec sib cur seed adrs
+    (k : ℕ) → k ≤ params.h → List Byte :=
+  merkleClimb params.h
+    (fun l p _ _ a b => randHash spec a b seed (xmssTreeADRS layer tree l p)) idx leaf path
 
 /-- Reconstruct the XMSS root from leaf index `idx`, L-tree leaf digest `leaf`, and authentication
 path `path` (RFC 8391 Algorithm 13). -/
@@ -408,44 +396,6 @@ path `path` (RFC 8391 Algorithm 13). -/
     (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64)) (idx : Fin (2 ^ params.h))
     (leaf : List Byte) (path : Fin params.h → List Byte) : List Byte :=
   xmssClimb spec params seed layer tree idx leaf path params.h (le_refl _)
-
-private theorem xmssClimb_length (spec : XMSSHashSpec) (params : XMSSParams) {seed : List Byte}
-    (hs : seed.length = spec.n) (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
-    (idx : Fin (2 ^ params.h)) {leaf : List Byte} (hleaf : leaf.length = spec.n)
-    {path : Fin params.h → List Byte} (hpath : ∀ l, (path l).length = spec.n)
-    (k : ℕ) (hk : k ≤ params.h) :
-    (xmssClimb spec params seed layer tree idx leaf path k hk).length = spec.n := by
-  induction k with
-  | zero => exact hleaf
-  | succ l ih =>
-    simp only [xmssClimb]
-    split_ifs
-    · exact randHash_length spec (ih (by omega)) (hpath _) hs _
-    · exact randHash_length spec (hpath _) (ih (by omega)) hs _
-
-private theorem xmssNode_congr_pos (spec : XMSSHashSpec) (params : XMSSParams) (seed : List Byte)
-    (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64)) (leaves : Fin (2 ^ params.h) → List Byte)
-    (level : ℕ) {p₁ p₂ : ℕ} (hp : p₁ = p₂) (hle : level ≤ params.h)
-    (h₁ : p₁ < 2 ^ (params.h - level)) (h₂ : p₂ < 2 ^ (params.h - level)) :
-    xmssNode spec params seed layer tree leaves level p₁ hle h₁ =
-      xmssNode spec params seed layer tree leaves level p₂ hle h₂ := by
-  subst hp; rfl
-
-private theorem xmssClimb_authPath (spec : XMSSHashSpec) (params : XMSSParams) (seed : List Byte)
-    (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64)) (leaves : Fin (2 ^ params.h) → List Byte)
-    (idx : Fin (2 ^ params.h)) (k : ℕ) (hk : k ≤ params.h) :
-    xmssClimb spec params seed layer tree idx (leaves idx)
-      (xmssAuthPath spec params seed layer tree leaves idx) k hk =
-      xmssNode spec params seed layer tree leaves k (idx.val / 2 ^ k) hk
-        (div_two_pow_lt idx.isLt) := by
-  induction k with
-  | zero => simp only [xmssClimb, xmssNode, Nat.pow_zero, Nat.div_one]
-  | succ l ih =>
-    simp only [xmssClimb, xmssNode, xmssAuthPath]
-    rw [ih (by omega)]
-    exact merkle_parity_step (h := params.h) (l := l) (by omega) idx.isLt
-      (fun pos hp => xmssNode spec params seed layer tree leaves l pos (by omega) hp)
-      (fun a b => randHash spec a b seed (xmssTreeADRS layer tree l (idx.val / 2 ^ (l + 1))))
 
 /-- **XMSS Merkle authentication path completeness**: climbing from any honest L-tree leaf
 `leaves idx` along `xmssAuthPath` recovers `xmssTreeRoot`. -/
@@ -455,70 +405,8 @@ theorem xmssRootFromLeaf_authPath (spec : XMSSHashSpec) (params : XMSSParams) (s
     xmssRootFromLeaf spec params seed layer tree idx (leaves idx)
       (xmssAuthPath spec params seed layer tree leaves idx) =
       xmssTreeRoot spec params seed layer tree leaves := by
-  have h := xmssClimb_authPath spec params seed layer tree leaves idx params.h (le_refl _)
-  have hzero : idx.val / 2 ^ params.h = 0 := Nat.div_eq_of_lt idx.isLt
-  simpa only [xmssRootFromLeaf, xmssTreeRoot] using
-    h.trans (xmssNode_congr_pos spec params seed layer tree leaves params.h hzero _ _ _)
-
-private def findXMSSClimbCollision (spec : XMSSHashSpec) (params : XMSSParams) (seed : List Byte)
-    (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64)) (leaves : Fin (2 ^ params.h) → List Byte)
-    (idx : Fin (2 ^ params.h)) (leaf : List Byte) (path : Fin params.h → List Byte) :
-    (k : ℕ) → k ≤ params.h → XMSSCollision
-  | 0, _ => ⟨false, xmssTreeADRS layer tree 0 0, [], [], [], []⟩
-  | l + 1, hle =>
-      let curL := xmssClimb spec params seed layer tree idx leaf path l (by omega)
-      let honL := xmssNode spec params seed layer tree leaves l (idx.val / 2 ^ l) (by omega)
-        (div_two_pow_lt idx.isLt)
-      if curL = honL then
-        findXMSSClimbCollision spec params seed layer tree leaves idx leaf path l (by omega)
-      else
-        let parentPos := idx.val / 2 ^ (l + 1)
-        let adrs := xmssTreeADRS layer tree l parentPos
-        let sib := path ⟨l, by omega⟩
-        let honSib := xmssAuthPath spec params seed layer tree leaves idx ⟨l, by omega⟩
-        if (idx.val / 2 ^ l) % 2 = 0 then ⟨false, adrs, curL, sib, honL, honSib⟩
-        else ⟨false, adrs, sib, curL, honSib, honL⟩
-
-private theorem findXMSSClimbCollision_spec (spec : XMSSHashSpec) (params : XMSSParams)
-    {seed : List Byte} (hs : seed.length = spec.n)
-    (layer : Fin (2 ^ 32)) (tree : Fin (2 ^ 64))
-    {leaves : Fin (2 ^ params.h) → List Byte} (hlv : ∀ u, (leaves u).length = spec.n)
-    (idx : Fin (2 ^ params.h)) {leaf : List Byte} (hleaf : leaf.length = spec.n)
-    {path : Fin params.h → List Byte} (hpath : ∀ l, (path l).length = spec.n)
-    (k : ℕ) (hk : k ≤ params.h) (hdiff0 : leaf ≠ leaves idx)
-    (hsame : xmssClimb spec params seed layer tree idx leaf path k hk =
-      xmssNode spec params seed layer tree leaves k (idx.val / 2 ^ k) hk
-        (div_two_pow_lt idx.isLt)) :
-    (findXMSSClimbCollision spec params seed layer tree leaves idx leaf path k hk).wins spec seed =
-      true := by
-  induction k with
-  | zero =>
-    exact absurd (by simpa only [xmssClimb, xmssNode, Nat.pow_zero, Nat.div_one] using hsame) hdiff0
-  | succ l ih =>
-    simp only [findXMSSClimbCollision]
-    set curL := xmssClimb spec params seed layer tree idx leaf path l (by omega)
-    set honL := xmssNode spec params seed layer tree leaves l (idx.val / 2 ^ l) (by omega)
-      (div_two_pow_lt idx.isLt)
-    by_cases hcur : curL = honL
-    · simp only [hcur, ↓reduceIte]
-      exact ih (by omega) hcur
-    · simp only [hcur, ↓reduceIte]
-      have hhonStep := xmssClimb_authPath spec params seed layer tree leaves idx (l + 1) hk
-      simp only [xmssClimb] at hhonStep hsame
-      rw [xmssClimb_authPath spec params seed layer tree leaves idx l (by omega)] at hhonStep
-      have hcurLen := xmssClimb_length spec params hs layer tree idx hleaf hpath l (by omega)
-      have hhonLen := xmssNode_length spec params hs layer tree hlv l (idx.val / 2 ^ l) (by omega)
-        (div_two_pow_lt idx.isLt)
-      have hhonSibLen :
-          (xmssAuthPath spec params seed layer tree leaves idx ⟨l, by omega⟩).length = spec.n :=
-        xmssNode_length spec params hs layer tree hlv ..
-      by_cases heven : (idx.val / 2 ^ l) % 2 = 0 <;>
-        simp only [heven, ↓reduceIte, XMSSCollision.wins, Bool.false_eq_true,
-          decide_eq_true_eq] at hsame hhonStep ⊢
-      · exact ⟨fun h => hcur (Prod.mk.inj h).1, hcurLen, hpath _, hhonLen, hhonSibLen,
-          hsame.trans hhonStep.symm⟩
-      · exact ⟨fun h => hcur (Prod.mk.inj h).2, hpath _, hcurLen, hhonSibLen, hhonLen,
-          hsame.trans hhonStep.symm⟩
+  unfold xmssRootFromLeaf xmssClimb xmssAuthPath xmssTreeRoot
+  exact merkleClimb_authPath_root params.h _ leaves idx
 
 /-- Deterministic combined L-tree + Merkle collision extractor for XMSS: given a candidate WOTS+
 public key `wotsPK ≠ honestPK` and authentication path reconstructing `xmssTreeRoot`, returns a
@@ -536,7 +424,13 @@ def extractXMSSNodeCollision (spec : XMSSHashSpec) (params : XMSSParams) (seed :
   if candLeaf = leaves idx then
     extractLTreeCollision spec params.wots candPK (honestPKs idx) seed ltADRS
   else
-    findXMSSClimbCollision spec params seed layer tree leaves idx candLeaf path params.h (le_refl _)
+    match findMerkleClimbCollision params.h
+        (fun l p _ _ a b => randHash spec a b seed (xmssTreeADRS layer tree l p))
+        leaves idx candLeaf path params.h (le_refl _) with
+    | none => ⟨false, xmssTreeADRS layer tree 0 0, [], [], [], []⟩
+    | some w =>
+        ⟨false, xmssTreeADRS layer tree w.level.val (idx.val / 2 ^ (w.level.val + 1)),
+          w.candLeft, w.candRight, w.honLeft, w.honRight⟩
 
 /-- **XMSS L-tree + Merkle binding**: any distinct WOTS+ public key `candPK ≠ honestPKs idx` whose
 L-tree leaf and authentication path reconstruct `xmssTreeRoot` yields a valid `randHash`
@@ -560,31 +454,22 @@ theorem extractXMSSNodeCollision_spec (spec : XMSSHashSpec) (params : XMSSParams
         xmssTreeRoot spec params seed layer tree leaves) :
     (extractXMSSNodeCollision spec params seed layer tree honestPKs idx candPK path).wins spec
         seed = true := by
-  set ltADRS := ADRS.ltree layer tree ⟨idx.val, lt_trans idx.isLt params.h_lt⟩ 0 0 0
-  set leaves : Fin (2 ^ params.h) → List Byte := fun u =>
-    ltree spec params.wots (honestPKs u) seed
-      (ADRS.ltree layer tree ⟨u.val, lt_trans u.isLt params.h_lt⟩ 0 0 0)
   unfold extractXMSSNodeCollision
-  by_cases hleaf : ltree spec params.wots candPK seed ltADRS = leaves idx
-  · dsimp only [ltADRS, leaves] at hleaf ⊢
-    simp only [hleaf, ↓reduceIte]
-    exact extractLTreeCollision_spec spec params.wots hcand (hhon idx) hs _ hne hleaf
-  · dsimp only [ltADRS, leaves] at hleaf ⊢
-    simp only [hleaf, ↓reduceIte]
-    have hlv : ∀ u, (leaves u).length = spec.n :=
-      fun u => ltree_length spec params.wots (hhon u) hs _
-    have hcLen : (ltree spec params.wots candPK seed ltADRS).length = spec.n :=
-      ltree_length spec params.wots hcand hs _
-    have hzero : idx.val / 2 ^ params.h = 0 := Nat.div_eq_of_lt idx.isLt
-    have hsame : xmssClimb spec params seed layer tree idx
-        (ltree spec params.wots candPK seed ltADRS) path params.h (le_refl _) =
-        xmssNode spec params seed layer tree leaves params.h (idx.val / 2 ^ params.h)
-          (le_refl _) (div_two_pow_lt idx.isLt) := by
-      simpa only [xmssRootFromLeaf, xmssTreeRoot] using
-        hroot.trans (xmssNode_congr_pos spec params seed layer tree leaves params.h
-          hzero.symm _ _ _)
-    exact findXMSSClimbCollision_spec spec params hs layer tree hlv idx hcLen hpath params.h
-      (le_refl _) hleaf hsame
+  dsimp only
+  split_ifs with hleaf
+  · exact extractLTreeCollision_spec spec params.wots hcand (hhon idx) hs _ hne hleaf
+  · have hsame := hroot.trans
+      (merkleNode_congr_pos params.h _ _ params.h (Nat.div_eq_of_lt idx.isLt).symm _ _
+        (div_two_pow_lt idx.isLt))
+    obtain ⟨w, hw, _, hnePair, hcol, hinv⟩ := findMerkleClimbCollision_spec params.h _ _ idx _ path
+      params.h (le_refl _) hleaf hsame
+    have ⟨hcl, hcr, hhl, hhr⟩ := hinv (P := fun x : List Byte => x.length = spec.n)
+      (fun u => ltree_length spec params.wots (hhon u) hs _)
+      (ltree_length spec params.wots hcand hs _) (fun l _ => hpath l)
+      (fun _ _ _ _ _ _ ha hb => randHash_length spec ha hb hs _)
+    rw [hw]
+    simp only [XMSSCollision.wins, Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq]
+    exact ⟨hnePair, hcl, hcr, hhl, hhr, hcol⟩
 
 /-! ### 2. Stateful XMSS signer, seed derivation, completeness, and `XMSS^MT` -/
 
