@@ -183,6 +183,40 @@ def padHetNetPort : WordPort PadHetNetQ PadHetNetR :=
 def padRealPort : WordPort PadRealQ PadRealR :=
   WordPort.sum smtParty padHetNetPort
 
+/-! ### Reply length equations -/
+
+/-- Encoded length of a party-side reply on `padRealPort`. -/
+@[simp]
+theorem length_padRealPort_reply_inl (o : Option (List Bool)) :
+    (padRealPort.reply (.inl o)).length = (encSilentOption encBits o).length + 1 := rfl
+
+/-- Encoded length of the outer no-op reply on `padRealPort`. -/
+@[simp]
+theorem length_padRealPort_reply_outer :
+    (padRealPort.reply (.inr (.inl ()))).length = 2 := rfl
+
+/-- Encoded length of a session-`0` (`fke`) reply on `padRealPort`. -/
+@[simp]
+theorem length_padRealPort_reply_sub_zero (r : RoutedNetR (List Bool) (Bool × Bool)) :
+    (padRealPort.reply (.inr (.inr ⟨0, r⟩))).length = (keNet.reply r).length + 3 := rfl
+
+/-- Encoded length of a session-`1` (`fauth`) reply on `padRealPort`. -/
+@[scoped grind =]
+theorem length_padRealPort_reply_sub_one (r : PadNetR) :
+    (padRealPort.reply (.inr (.inr ⟨1, r⟩))).length = (authIdealNetPort.reply r).length + 3 := rfl
+
+/-- Encoded length of a party-side reply on `keNet`. -/
+@[simp]
+theorem length_keNet_reply_inl (o : Option (List Bool)) :
+    (keNet.reply (.inl o)).length = (encSilentOption encBits o).length + 1 := rfl
+
+/-- Encoded length of a backdoor status reply on `keNet`. -/
+@[simp]
+theorem length_keNet_reply_inr (b : Bool × Bool) :
+    (keNet.reply (.inr b)).length = 5 := by
+  rcases b with ⟨b₁, b₂⟩
+  cases b₁ <;> cases b₂ <;> rfl
+
 end Cslib.Crypto.Protocols.UC
 
 end
