@@ -2020,6 +2020,7 @@ public import CslibFrontier.MachineLearning.Rademacher.Classification
 public import CslibFrontier.Crypto.Primitives.UHF.Difference
 public import CslibFrontier.Computability.Circuit.Boolean.WitnessProjection.Search
 public import CslibFrontier.Privacy.DifferentialPrivacy.Renyi
+public import CslibFrontier.Foundations.Combinatorics.Analytic.SingularityApplications
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.SeedRank
 public import CslibFrontier.Computability.Complexity.Problems.SubsetSum.Digits
 public import CslibFrontier.Computability.Complexity.Problems.SuccinctGraph
@@ -8804,6 +8805,7 @@ public import CslibFrontier.Computability.Communication.LogRankDiscrepancyProtoc
 public import CslibFrontier.Computability.Communication.NOF.Discrepancy
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingSurvival
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Certificates
+public import CslibFrontier.Foundations.Combinatorics.Analytic.SingularityAnalysis
 public import CslibFrontier.Computability.Circuit.Boolean.GF2Rank
 public import CslibFrontier.Logics.Propositional.CNF.Planar.PairedWire
 public import CslibFrontier.Languages.Probabilistic.RejectionSampling
