@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
 public import CslibFrontier.Computability.Complexity.Classes.RecursivelyPresentable
 public import CslibFrontier.Computability.Complexity.Reduction
-import CslibFrontier.Computability.Complexity.Classes.P.Closure
 import CslibFrontier.Computability.Complexity.Classes.P.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -171,11 +170,6 @@ theorem recursivelyPresentable_P : RecursivelyPresentable encBits (P encBits) :=
 /-! ### Enumerating polynomial-time transducers -/
 
 namespace Ladner
-
-private theorem map_ne_zero_map_eBit (w : List Bool) : (w.map eBit).map (· != 0) = w := by
-  induction w with
-  | nil => rfl
-  | cons b w ih => cases b <;> exact congrArg (_ :: ·) ih
 
 private def decodeRunOutput (r : List ℕ × Bool) : List Bool :=
   if r.2 then r.1.map (· != 0) else []

@@ -9,7 +9,8 @@ module
 
 -- Narrowly scoped `import all` solely to verify bit-for-bit encoding invariance
 -- of private `enc_structure` declarations against their former tuple layouts.
-import all CslibFrontier.Computability.Complexity.Classes.EXP.TruthTableHierarchy
+import all CslibFrontier.Computability.Complexity.Classes.EXP.TruthTableHierarchy.BTTNonSparse
+import all CslibFrontier.Computability.Complexity.Classes.EXP.TruthTableHierarchy.Separations
 import all CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.ChengHoza
 import all CslibFrontier.Computability.Complexity.Classes.PP.AllenderTC0
 import all CslibFrontier.Computability.Complexity.Classes.PP.Vinodchandran

@@ -29,6 +29,8 @@ hierarchy theorems and the time-space speedup bound the universal machine's inpu
   encoded within two bits.
 * `Turing.MultiTapeTM.Universal.length_eSym_inputSymbol_le`: so is every input symbol of a word of
   bits.
+* `Turing.MultiTapeTM.Universal.map_ne_zero_map_eBit`: decoding `eBit`-encoded bits via `(· != 0)`
+  recovers the original bit word.
 -/
 
 public section
@@ -57,5 +59,11 @@ theorem length_eSym_inputSymbol_le (y : List Bool) (q : ℕ) :
   · exact Nat.zero_le _
   · rw [← List.map_drop, List.head?_map]
     exact getD_map_eBit_le _
+
+/-- Decoding `eBit`-encoded bits via `(· != 0)` recovers the original bit string. -/
+theorem map_ne_zero_map_eBit (w : List Bool) : (w.map eBit).map (· != 0) = w := by
+  induction w with
+  | nil => rfl
+  | cons b w ih => cases b <;> exact congrArg (_ :: ·) ih
 
 end Turing.MultiTapeTM.Universal
