@@ -3600,6 +3600,7 @@ public import CslibFrontier.Computability.WordRAM.ExpandCode
 public import CslibFrontier.Computability.QueryComplexity.DirectSum
 public import CslibFrontier.Computability.Complexity.Classes.QIP.IP
 public import CslibFrontier.Computability.Automata.Tree.Homomorphism
+public import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.BoundaryElimination.Internal.LinearSystem
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ContinuousDrawing.ComplementTransport
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Separate
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.LambdaCube
@@ -4326,6 +4327,7 @@ public import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.L
 public import CslibFrontier.Foundations.Combinatorics.SeparatingCoordinates
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.AssociatedData
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkAdmissible
+public import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.BoundaryElimination.Internal.Symmetry
 public import CslibFrontier.Probability.Entropy.Sumset
 public import CslibFrontier.Computability.Complexity.Classes.PP.Vinodchandran
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole
@@ -10404,6 +10406,7 @@ public import CslibFrontier.Algorithms.Lean.StableMatching.Roommates
 public import CslibFrontier.Computability.Complexity.Classes.PP.TruthTable
 public import CslibFrontier.Computability.Complexity.Problems.TQBF
 public import CslibFrontier.Logics.Propositional.CNF.ImplicationCycle
+public import CslibFrontier.Foundations.BooleanAnalysis.PTFIntegerWeight.BoundaryElimination.Internal.Features
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomRows.Relative
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 public import CslibFrontier.Probability.PlantedClique.CommonNeighbors
