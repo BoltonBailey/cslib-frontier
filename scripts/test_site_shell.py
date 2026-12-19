@@ -24,6 +24,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import check_docs
 import site_shell
+import site_workflows
 
 
 def load_class_inclusions_builder():
@@ -533,6 +534,19 @@ class SiteShellTests(unittest.TestCase):
             check_docs.check_output()
             check_docs.check_guide_links()
         return summary
+
+    def test_workflow_fences_preserve_shorter_markers_and_strip_only_list_indent(self):
+        rewriter = site_workflows.WorkflowLinkRewriter(
+            repo=self.root, docs=self.docs, sha="1234567", repo_url=site_shell.DEFAULT_REPO_URL, workflow_map={},
+        )
+        result = site_workflows.render_markdown_document(
+            "~~~lean\n1 < 2\n~~~\n- Item\n  ````lean\n  1 < 2\n  ```\n  ````\n",
+            source_md=self.root / "index.md", rewriter=rewriter,
+        )
+        self.assertEqual(result, ("", (
+            '<pre><code class="language-lean">1 &lt; 2</code></pre>\n<ul><li>Item\n'
+            '<pre><code class="language-lean">1 &lt; 2\n```</code></pre></li></ul>'
+        ), []))
 
     def test_full_site_assembly_compaction_search_workflows_and_idempotence(self):
         sha = self.seed_minimal_repo_and_docs(include_maps=True, include_playground=True)
