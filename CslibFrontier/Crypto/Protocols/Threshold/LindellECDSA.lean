@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Computational.Paillier.Finite
 public import CslibFrontier.Probability.StatisticalDistance
 
 import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
-import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.GameHop
@@ -283,13 +282,6 @@ shares `x₂, k₁, k₂`, message `m'`, blinding `ρ : Fin B_ρ`, and Paillier 
   let c₃ := lindellParty2Msg N q B_ρ c_key x₂ k₂ r m' ρ r₃
   (r, lindellParty1Finish N q N.totient k₁ c₃)
 
-private theorem lindell_oneAddPowHom_pow (N : ℕ) [NeZero N] (a : ZMod N) (v : ℕ) :
-    oneAddPowHom N (.ofAdd a) ^ v = oneAddPowHom N (.ofAdd ((v : ZMod N) * a)) := by
-  rw [← map_pow]
-  congr 1
-  change Multiplicative.ofAdd (v • a) = Multiplicative.ofAdd ((v : ZMod N) * a)
-  rw [nsmul_eq_mul]
-
 /-- Algebraic homomorphism identity for `lindellEvalC3`: when `c_key` encrypts `x₁_nat` with
 randomness `r_key`, `lindellEvalC3` equals the fresh encryption of `ρ * q + m̃ + ṽ * x₁_nat`
 with combined randomness `r_key ^ ṽ * r₃`. -/
@@ -300,7 +292,7 @@ theorem lindellEvalC3_eq_paillier (N : ℕ) [NeZero N] (q : ℕ) (x₁_nat : ℕ
       oneAddPowHom N (.ofAdd ((ρ * q + mTilde + vTilde * x₁_nat : ℕ) : ZMod N)) *
         powSelfHom N (r_key ^ vTilde * r₃) := by
   unfold lindellEvalC3
-  rw [mul_pow, lindell_oneAddPowHom_pow, ← map_pow (powSelfHom N),
+  rw [mul_pow, oneAddPowHom_pow, ← map_pow (powSelfHom N),
     ← mul_assoc (oneAddPowHom N (.ofAdd ((ρ * q + mTilde : ℕ) : ZMod N)))
       (oneAddPowHom N (.ofAdd ((vTilde : ZMod N) * (x₁_nat : ZMod N))))
       (powSelfHom N (r_key ^ vTilde)),
@@ -478,44 +470,18 @@ theorem lindell_party1_stat_sim_le (N B_ρ : ℕ) [NeZero N] [NeZero B_ρ]
     field_simp [Units.ne_zero k₁]
   have hd_lt : d < q := (Nat.div_lt_iff_lt_mul (Nat.Prime.pos Fact.out)).2 <|
     (lindell_mta_unblinded_lt_sq (ZMod.val_lt _) (ZMod.val_lt _) (ZMod.val_lt _)).trans_eq (sq q)
-  let e₀ : Fin B_ρ ↪ Fin (B_ρ + d) := Fin.castAddEmb d
-  let e₁ : Fin B_ρ ↪ Fin (B_ρ + d) :=
-    ⟨fun ρ => ⟨ρ.val + d, by omega⟩,
-      fun _ _ h => Fin.ext (Nat.add_right_cancel (congrArg Fin.val h))⟩
-  let f : Fin (B_ρ + d) → ZMod N := fun j => ((j.val * q + ((k₁ : ZMod q) * s).val : ℕ) : ZMod N)
-  have hmap (e : Fin B_ρ ↪ Fin (B_ρ + d)) :
-      (PMF.uniformOfFintype (Fin B_ρ)).map e =
-        PMF.uniformOfFinset (Finset.univ.image e) (Finset.univ_nonempty.image e) :=
-    map_uniformOfFinset_of_injOn _ _ e.injective.injOn
   have hreal : lindellParty1RealSPrime N q B_ρ x₁ x₂ k₂ r m' =
-      ((PMF.uniformOfFintype (Fin B_ρ)).map e₁).map f := by
-    rw [lindellParty1RealSPrime, PMF.map_comp]
+      (PMF.uniformOfFintype (Fin B_ρ)).map fun ρ =>
+        (((ρ.val + d) * q + ((k₁ : ZMod q) * s).val : ℕ) : ZMod N) := by
     refine congrArg (PMF.map · _) (funext fun ρ => congrArg (Nat.cast : ℕ → ZMod N) ?_)
     have hdiv : q * d + ((k₁ : ZMod q) * s).val = α := hα_mod ▸ Nat.div_add_mod α q
     rw [Nat.add_assoc (ρ.val * q)]
     change ρ.val * q + α = (ρ.val + d) * q + ((k₁ : ZMod q) * s).val
     nlinarith
-  have hsim : lindellParty1SimSPrime N q B_ρ k₁ s =
-      ((PMF.uniformOfFintype (Fin B_ρ)).map e₀).map f := by
-    rw [lindellParty1SimSPrime, PMF.map_comp]
-    rfl
-  have hsdiff : (Finset.univ.image e₀ \ Finset.univ.image e₁).card ≤ d := by
-    refine (Finset.card_le_card
-        (t := Finset.univ.image (Fin.castLEEmb (by omega : d ≤ B_ρ + d))) ?_).trans
-      (Finset.card_image_le.trans_eq (Fintype.card_fin d))
-    intro j hj
-    obtain ⟨⟨i, -, hij⟩, h1⟩ := And.imp_left Finset.mem_image.1 (Finset.mem_sdiff.1 hj)
-    have hlt : j.val < d := by_contra fun hge => h1 (Finset.mem_image.2
-      ⟨⟨j.val - d, (Nat.sub_le _ _).trans_lt (hij ▸ i.isLt)⟩, Finset.mem_univ _,
-        Fin.ext (Nat.sub_add_cancel (Nat.le_of_not_gt hge))⟩)
-    exact Finset.mem_image.2 ⟨⟨j.val, hlt⟩, Finset.mem_univ _, rfl⟩
-  rw [hreal, hsim]
-  refine (dist_map_le _ _ f).trans ?_
-  rw [hmap e₁, hmap e₀, dist_uniformOfFinset_of_card_le _ _
-      ((Finset.card_image_of_injective _ e₁.injective).trans
-        (Finset.card_image_of_injective _ e₀.injective).symm).le,
-    Finset.card_image_of_injective _ e₀.injective, Finset.card_univ, Fintype.card_fin]
-  exact div_le_div_of_nonneg_right (Nat.cast_le.2 (hsdiff.trans hd_lt.le)) (Nat.cast_nonneg _)
+  rw [hreal, lindellParty1SimSPrime]
+  refine (dist_uniformOfFintype_fin_map_add_le B_ρ d
+    (fun n => ((n * q + ((k₁ : ZMod q) * s).val : ℕ) : ZMod N))).trans ?_
+  exact div_le_div_of_nonneg_right (Nat.cast_le.2 hd_lt.le) (Nat.cast_nonneg _)
 
 /-- Fixed-instance ciphertext statistical simulation step (tracked in #13744): for fixed shares
 and a supported `c_key`, Party 2's rerandomized `c₃` is within statistical distance `q / B_ρ` of

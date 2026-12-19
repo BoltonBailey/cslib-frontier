@@ -129,6 +129,15 @@ def oneAddPowHom (N : ℕ) [NeZero N] : Multiplicative (ZMod N) →* (ZMod (N ^ 
 theorem oneAddPowHom_apply (N : ℕ) [NeZero N] (a : Multiplicative (ZMod N)) :
     oneAddPowHom N a = oneAddUnit N ^ (Multiplicative.toAdd a).val := rfl
 
+/-- Raising `oneAddPowHom N (.ofAdd a)` to the `v`-th power scales the exponent by `v` in
+`ZMod N`. -/
+theorem oneAddPowHom_pow (N : ℕ) [NeZero N] (a : ZMod N) (v : ℕ) :
+    oneAddPowHom N (.ofAdd a) ^ v = oneAddPowHom N (.ofAdd ((v : ZMod N) * a)) := by
+  rw [← map_pow]
+  congr 1
+  change Multiplicative.ofAdd (v • a) = Multiplicative.ofAdd ((v : ZMod N) * a)
+  rw [nsmul_eq_mul]
+
 /-- A unit modulo `N`, read through its least representative, is a unit modulo `N ^ 2`. -/
 def liftUnit (N : ℕ) (b : (ZMod N)ˣ) : (ZMod (N ^ 2))ˣ :=
   ZMod.unitOfCoprime (b : ZMod N).val (Nat.Coprime.pow_right 2 (ZMod.val_coe_unit_coprime b))

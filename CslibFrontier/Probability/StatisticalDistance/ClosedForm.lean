@@ -10,6 +10,7 @@ module
 public import Cslib.Probability.StatisticalDistance
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.PMF.UniformImage
 import CslibFrontier.Probability.StatisticalDistance
 
 /-!
@@ -28,6 +29,8 @@ distributions on finite sets `A` and `B` with `|A| ≤ |B|`, it is the fraction 
 * `Cslib.Probability.PMF.dist_uniformOfFinset_of_card_le`,
   `Cslib.Probability.PMF.dist_uniformOfFinset_le`: distance between uniform distributions on
   finite sets.
+* `Cslib.Probability.PMF.dist_uniformOfFintype_fin_map_add_le`: statistical smudging bound for
+  shifting a uniform `Fin B` draw by a nonnegative offset `d`.
 -/
 
 public section
@@ -107,5 +110,46 @@ theorem dist_uniformOfFinset_le [Fintype α] [DecidableEq α] {A B : Finset α}
   · exact key hA hB hmB hBA hle
   · rw [dist_comm]
     exact key hB hA hmA hAB hle
+
+/-- Shifting a uniform draw `m ← U(Fin B)` by a nonnegative offset `d` before applying any map
+`f : ℕ → α` changes the resulting distribution by statistical distance at most `d / B`. -/
+theorem dist_uniformOfFintype_fin_map_add_le [Fintype α] (B d : ℕ) [NeZero B] (f : ℕ → α) :
+    dist ((PMF.uniformOfFintype (Fin B)).map fun m => f (m.val + d))
+      ((PMF.uniformOfFintype (Fin B)).map fun m => f m.val) ≤ (d : ℝ) / B := by
+  classical
+  let e₀ : Fin B ↪ Fin (B + d) := Fin.castAddEmb d
+  let e₁ : Fin B ↪ Fin (B + d) :=
+    ⟨fun m => ⟨m.val + d, by omega⟩,
+      fun _ _ h => Fin.ext (Nat.add_right_cancel (congrArg Fin.val h))⟩
+  let f' : Fin (B + d) → α := fun j => f j.val
+  have hmap (e : Fin B ↪ Fin (B + d)) :
+      (PMF.uniformOfFintype (Fin B)).map e =
+        PMF.uniformOfFinset (Finset.univ.image e) (Finset.univ_nonempty.image e) :=
+    map_uniformOfFinset_of_injOn _ _ e.injective.injOn
+  have hsdiff : (Finset.univ.image e₀ \ Finset.univ.image e₁).card ≤ d := by
+    refine (Finset.card_le_card
+        (t := Finset.univ.image (Fin.castLEEmb (by omega : d ≤ B + d))) ?_).trans
+      (Finset.card_image_le.trans_eq (Fintype.card_fin d))
+    intro j hj
+    obtain ⟨⟨i, -, hij⟩, h1⟩ := And.imp_left Finset.mem_image.1 (Finset.mem_sdiff.1 hj)
+    have hlt : j.val < d := by_contra fun hge => h1 (Finset.mem_image.2
+      ⟨⟨j.val - d, (Nat.sub_le _ _).trans_lt (hij ▸ i.isLt)⟩, Finset.mem_univ _,
+        Fin.ext (Nat.sub_add_cancel (Nat.le_of_not_gt hge))⟩)
+    exact Finset.mem_image.2 ⟨⟨j.val, hlt⟩, Finset.mem_univ _, rfl⟩
+  have h1 : (PMF.uniformOfFintype (Fin B)).map (fun m => f (m.val + d)) =
+      ((PMF.uniformOfFintype (Fin B)).map e₁).map f' := by
+    rw [PMF.map_comp]
+    rfl
+  have h0 : (PMF.uniformOfFintype (Fin B)).map (fun m => f m.val) =
+      ((PMF.uniformOfFintype (Fin B)).map e₀).map f' := by
+    rw [PMF.map_comp]
+    rfl
+  rw [h1, h0]
+  refine (dist_map_le _ _ f').trans ?_
+  rw [hmap e₁, hmap e₀, dist_uniformOfFinset_of_card_le _ _
+      ((Finset.card_image_of_injective _ e₁.injective).trans
+        (Finset.card_image_of_injective _ e₀.injective).symm).le,
+    Finset.card_image_of_injective _ e₀.injective, Finset.card_univ, Fintype.card_fin]
+  exact div_le_div_of_nonneg_right (by exact_mod_cast hsdiff) (Nat.cast_nonneg _)
 
 end Cslib.Probability.PMF
