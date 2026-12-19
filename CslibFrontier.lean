@@ -5332,6 +5332,7 @@ public import CslibFrontier.Foundations.Data.Fintype.OrderStatistic
 public import CslibFrontier.Computability.Communication.Grothendieck.RankOneGate
 public import CslibFrontier.Probability.PairwiseIndependentHash.Shift
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd.Protocol
+public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.LogCFL.Contraction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Families
 public import CslibFrontier.Foundations.Analysis.CoppersmithRivlin
 public import CslibFrontier.Computability.PCP.PoweringBound
@@ -16677,6 +16678,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LinearNon
 public import CslibFrontier.Languages.Electrical.CapacitanceRange
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.Sparse
 public import CslibFrontier.Computability.Circuit.Boolean.UniformAC0DNF
+public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.LogCFL.Inclusions
 public import CslibFrontier.Computability.Communication.GapHamming.LowerBound
 public import CslibFrontier.Computability.Circuit.Arithmetic.PIT.Sparse
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Copy
@@ -18093,6 +18095,7 @@ public import CslibFrontier.Computability.WordRAM.Multiword.BankScalar
 public import CslibFrontier.Algorithms.Online.PrimalDualCoveringAndSetCover.FractionalLowerBound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace
 public import CslibFrontier.Computability.Complexity.Classes.EXP.SuccinctTableau
+public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.LogCFL.Gadgets
 public import CslibFrontier.Computability.Complexity.Classes.Measure.DTIME
 public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyTaskData
 public import CslibFrontier.Foundations.Data.Code.RegularSyndrome.Reduction
