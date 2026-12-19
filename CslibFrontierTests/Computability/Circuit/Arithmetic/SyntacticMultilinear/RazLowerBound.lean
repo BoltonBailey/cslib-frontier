@@ -10,10 +10,8 @@ module
 import CslibFrontier.Computability.Circuit.Arithmetic.SyntacticMultilinear.RazLowerBound
 import CslibFrontier.Foundations.Data.Matrix.Permanent
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Rat.Defs
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
 
 /-!
 # Tests for Raz's Multilinear Partial-Derivative Matrix and Syntactically Multilinear Lower Bound
@@ -139,17 +137,17 @@ example :
     ∃ A : Finset (Fin (2 * 2 ^ 60)), A.card = 2 ^ 60 ∧
       ∀ c : Fin (2 * 2 ^ 60) → ℚ,
         (razMatrix A Aᶜ
-          (evalSub id c (Formula.input ⟨0, by positivity⟩))).rank ≤
-          ((Formula.input (σ := arithSignature ℚ) (⟨0, by positivity⟩ : Fin (2 * 2 ^ 60))).size +
+          (evalSub id c (Formula.input ⟨0, by norm_num⟩))).rank ≤
+          ((Formula.input (σ := arithSignature ℚ) (⟨0, by norm_num⟩ : Fin (2 * 2 ^ 60))).size +
             1) * 2 ^ (2 ^ 60 - 2 ^ 10) := by
   have hsize :
-      (Formula.input (σ := arithSignature ℚ) (⟨0, by positivity⟩ : Fin (2 * 2 ^ 60))).size + 1 ≤
+      (Formula.input (σ := arithSignature ℚ) (⟨0, by norm_num⟩ : Fin (2 * 2 ^ 60))).size + 1 ≤
         2 ^ (10 ^ 2 / 4) := by
     simp only [Formula.size_input, zero_add]
     exact Nat.one_le_two_pow
   exact exists_partition_rank_razMatrix_le (r := 10) (m := 2 ^ 60) (le_refl 10) rfl
     Function.injective_id
-    (F := Formula.input (σ := arithSignature ℚ) (⟨0, by positivity⟩ : Fin (2 * 2 ^ 60)))
+    (F := Formula.input (σ := arithSignature ℚ) (⟨0, by norm_num⟩ : Fin (2 * 2 ^ 60)))
     trivial hsize
 
 /-! ### Concrete numerical evaluation at the threshold `n = 2 ^ 62` -/

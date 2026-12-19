@@ -12,11 +12,9 @@ public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Basic.Real.Basic
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Majority votes over independent trials
@@ -37,7 +35,7 @@ proof: weight the bad outcomes by `2`, so that the expected weight of a tuple is
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 7.4][AroraBarak09]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib
 

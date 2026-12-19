@@ -23,10 +23,7 @@ import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching
 import CslibFrontier.Computability.Circuit.Monotone.Spira
 import CslibFrontier.Computability.Complexity.Problems.BipartitePerfectMatching.Membership
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Berge
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import Mathlib.Data.Nat.Log
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -642,7 +639,7 @@ theorem le_mul_ecomplexity_kMatching_add {N k : ℕ} (hk : 2 * k ≤ N) :
       {y | kMatching N k y = false} + 2 ^ 14 := by
   rcases Nat.eq_zero_or_pos k with rfl | hkpos
   · simp
-  have : NeZero (k * k) := ⟨by positivity⟩
+  have : NeZero (k * k) := ⟨Nat.mul_ne_zero hkpos.ne' hkpos.ne'⟩
   exact (le_mul_ecomplexity_bipartitePerfectMatching_add k).trans
     (add_le_add (mul_le_mul_right
       (ecomplexity_kw_le_of_projection (bipartiteEmbedMap N k) (fun _ => false)

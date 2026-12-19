@@ -4,9 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayInput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sampling
-import CslibFrontier.Tactic.PolyTime
 
 /-! Saved-coin replay with shared state, early halting, cutoff and nontrivial work tapes. -/
 

@@ -15,7 +15,6 @@ public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Tactic.SumRing
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!

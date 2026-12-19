@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Scores
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Support
-import Mathlib.Tactic.Linarith
 
 /-!
 # Ordering the vertices of a multigraph by scores
@@ -113,7 +112,8 @@ theorem exists_width_le_of_vertexScore [Finite V] [Finite E] {d : ℕ} (hd : G.M
       d * ({v | a + i * δ ≤ score v ∧ score v < a + (i + 1) * δ}.ncard : ℝ) ≤ B) :
     ∃ π : Layout V, (G.width π : ℝ) ≤ B :=
   let ⟨π, hπ⟩ := Layout.exists_threshold score
-  ⟨π, G.width_le_of_ncard_frontier_le π (le_trans (by positivity) low) fun t ht =>
+  ⟨π, G.width_le_of_ncard_frontier_le π
+    (le_trans (mul_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)) low) fun t ht =>
     let ⟨_, hP, hPc⟩ := hπ t ht
     G.ncard_edgeCut_le_grid hd score hP hPc hδ M low high mid⟩
 

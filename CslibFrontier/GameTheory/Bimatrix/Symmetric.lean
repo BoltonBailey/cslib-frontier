@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.GameTheory.Bimatrix.Basic
 public import CslibFrontier.GameTheory.Strategic.Symmetric
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.Sum
 import Mathlib.Data.Matrix.Block
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -339,7 +336,7 @@ theorem symmReduction_pos_and_isNash [Nonempty M] [Nonempty N] {G : BimatrixGame
     have hx : (fun i => z (.inl i)) = 0 := funext fun i =>
       (sum_eq_zero_iff_of_nonneg fun i _ => hz_mix.nonneg (.inl i)).1 hsx0.symm i (mem_univ i)
     have hy_mix : IsMixedStrategy fun j => z (.inr j) :=
-      isMixedStrategy_iff.2 ⟨fun j => hz_mix.nonneg (.inr j), by linarith⟩
+      isMixedStrategy_iff.2 ⟨fun j => hz_mix.nonneg (.inr j), by simpa [← hsx0] using hsum⟩
     obtain ⟨j₁, hj₁⟩ := hy_mix.exists_pos
     have hval :=
       (hbr.le_payoff₁ (.inl (Classical.arbitrary M))).trans_eq (hbr.payoff₁_eq_of_pos hj₁)
@@ -351,7 +348,7 @@ theorem symmReduction_pos_and_isNash [Nonempty M] [Nonempty N] {G : BimatrixGame
     have hy : (fun j => z (.inr j)) = 0 := funext fun j =>
       (sum_eq_zero_iff_of_nonneg fun j _ => hz_mix.nonneg (.inr j)).1 hsy0.symm j (mem_univ j)
     have hx_mix : IsMixedStrategy fun i => z (.inl i) :=
-      isMixedStrategy_iff.2 ⟨fun i => hz_mix.nonneg (.inl i), by linarith⟩
+      isMixedStrategy_iff.2 ⟨fun i => hz_mix.nonneg (.inl i), by simpa [← hsy0] using hsum⟩
     obtain ⟨i₁, hi₁⟩ := hx_mix.exists_pos
     have hval :=
       (hbr.le_payoff₁ (.inr (Classical.arbitrary N))).trans_eq (hbr.payoff₁_eq_of_pos hi₁)

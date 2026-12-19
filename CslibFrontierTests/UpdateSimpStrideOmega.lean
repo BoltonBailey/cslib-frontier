@@ -301,12 +301,10 @@ example (p q : Prop) [Decidable p] [Decidable q] (s₁ s₂ : ToyState) (g : ℕ
   fail_if_success update_simp
   exact h
 
--- Local equality hypothesis shadows global constant of the same name
-private def shadowMap (x : ℕ) : ℕ := x + 1
-
-example (f g : ℕ → ℕ) (a k : ℕ) (h : k ≠ a) (shadowMap : f = Function.update g a 7) :
+-- Local equality hypothesis shadows global constant of the same name (`testMapParam`)
+example (f g : ℕ → ℕ) (a k : ℕ) (h : k ≠ a) (testMapParam : f = Function.update g a 7) :
     f k = g k := by
-  update_simp [shadowMap]
+  update_simp [testMapParam]
 
 -- Ground `Fin` updates: false `k = a` checks must not emit bogus `decide` proofs (`update_simp`
 -- and `reduceUpdate`), and non-reducing `Classical.propDecidable` ground guards fail safely

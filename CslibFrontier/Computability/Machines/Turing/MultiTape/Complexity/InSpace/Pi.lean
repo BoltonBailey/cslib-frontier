@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.I
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
-import Mathlib.Tactic.Linarith
 
 /-!
 # Fixed finite families in linear native space
@@ -45,7 +44,7 @@ theorem pi_linear {α Index Value : Type} [Fintype Index]
   classical
   choose T hT using fun i => (hvalues i).exists_inO
   refine (of_inO (ComputableInOWithOutput.pi hT)).weaken ?_
-  exact ⟨Fintype.card Index + 1, fun a => by simp; nlinarith⟩
+  exact ⟨Fintype.card Index + 1, fun a => by simp [Nat.add_mul, Nat.mul_add]; omega⟩
 
 /-- Project one coordinate of a fixed finite family in linear encoded-input space. -/
 @[fun_prop]

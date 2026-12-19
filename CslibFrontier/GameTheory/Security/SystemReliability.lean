@@ -15,7 +15,6 @@ public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Basic.NNReal.Basic
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -161,7 +160,8 @@ theorem IsStandaloneOpt.strict_lt_of_ne {P : ℝ → ℝ} {V C : ℝ} {zStar z :
     (hOpt : IsStandaloneOpt P V C zStar) (hConc : StrictConcaveOn ℝ (Set.Ici 0) P)
     (hV : 0 < V) (hne : z ≠ zStar) :
     V * (1 - P zStar) + C * (zStar : ℝ) < V * (1 - P z) + C * (z : ℝ) := by
-  let m : ℝ≥0 := ⟨(1 / 2 : ℝ) * (zStar : ℝ) + (1 / 2 : ℝ) * (z : ℝ), by positivity⟩
+  let m : ℝ≥0 := ⟨(1 / 2 : ℝ) * (zStar : ℝ) + (1 / 2 : ℝ) * (z : ℝ),
+    by linarith [zStar.coe_nonneg, z.coe_nonneg]⟩
   have hsc := @hConc.2 (zStar : ℝ) zStar.coe_nonneg (z : ℝ) z.coe_nonneg
     (fun h => hne (NNReal.coe_inj.mp h.symm))
     (1 / 2 : ℝ) (1 / 2 : ℝ) (by norm_num) (by norm_num) (by norm_num)

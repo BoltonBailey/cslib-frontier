@@ -11,9 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilisti
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Blocks
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutputSummary
 public import Mathlib.Data.ZMod.Defs
-import Mathlib.Data.ZMod.Basic
-import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Tactic.Linarith
 
 /-!
 # Interval tensors of a choice-string run
@@ -201,7 +198,9 @@ private theorem mem_blockWindow_of_window {c : Cfg k Bool State input} (h : Fin 
     mul_le_mul_of_nonneg_left (by omega) hb.le
   have hhi : (b : ℤ) * (c.workTapePos h / b + d) ≤ b * (c.workTapePos h / b + 2) :=
     mul_le_mul_of_nonneg_left (by omega) hb.le
-  exact ⟨by omega, by linarith⟩
+  have hstep : (b : ℤ) * (c.workTapePos h / b + d - 1) + b = b * (c.workTapePos h / b + d) := by
+    rw [← mul_add_one, sub_add_cancel]
+  exact ⟨by omega, by omega⟩
 
 /-- **An embedded view agrees with the configuration.** Embedding the block indices, control
 record and window contents of `c` gives a configuration with the state, heads and window contents

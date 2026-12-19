@@ -13,11 +13,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.
 import CslibFrontier.Computability.Complexity.Classes.EXP.Padding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.Marking
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import Mathlib.Tactic.Linarith
 
 /-!
 # Alternating space: `APSPACE` and `AL`
@@ -119,7 +116,8 @@ theorem AL_eq_ASPACE : AL enc = ASPACE enc Nat.log2 := by
   · rintro ⟨k, State, hfin, atm, c, hA⟩
     exact ⟨k, State, hfin, atm, c, c, hA.mono fun a => by rw [Nat.mul_add, Nat.mul_one]⟩
   · rintro ⟨k, State, hfin, atm, c₁, c₂, hA⟩
-    exact ⟨k, State, hfin, atm, c₁ + c₂, hA.mono fun a => by nlinarith⟩
+    exact ⟨k, State, hfin, atm, c₁ + c₂,
+      hA.mono fun a => by simp only [Nat.add_mul, Nat.mul_add, Nat.mul_one]; omega⟩
 
 /-- **Alternating polynomial time is within alternating polynomial space**: a decider within time
 `t` decides within space `k * (t + 1)`. -/
