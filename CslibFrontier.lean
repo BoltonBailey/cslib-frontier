@@ -6485,6 +6485,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Projection
 public import CslibFrontier.Computability.Complexity.FineGrained.SharpThreeOccurrenceReduction
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolSteps.ActStep
 public import CslibFrontier.Algorithms.PolynomialArithmetic.FastHalfGCD
+public import CslibFrontier.Crypto.Protocols.PrivacyPass.Security
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Counting
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Range
 public import CslibFrontier.Foundations.BooleanAnalysis.ExposedJunta
@@ -7022,6 +7023,7 @@ public import CslibFrontier.Crypto.Computational.LWR.Concrete
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PartialTransposeCrossing.RankOne
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SeedSample
 public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapshot.Model
+public import CslibFrontier.Crypto.Protocols.PrivacyPass.Spec
 public import CslibFrontier.Computability.Circuit.Boolean.SemiUnbounded.NativeReplay
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CFI
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.TopologicalSupport
