@@ -6977,6 +6977,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Computability.Interactive.GKR.Verifier.Defs
 public import CslibFrontier.Computability.Languages.StateComplexity.Concat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Map
+public import CslibFrontier.Computability.Circuit.Boolean.BarringtonAperiodic.Green
 public import CslibFrontier.Crypto.Computational.SchnorrNIZK.Security.LazyPi
 public import CslibFrontier.Foundations.GroupTheory.Perm.InvariantSign
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingZero
@@ -11660,6 +11661,7 @@ public import CslibFrontier.Crypto.Computational.FROST.Scheme
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeBaseColors
 public import CslibFrontier.Computability.Communication.FoolingSet
 public import CslibFrontier.Foundations.Data.MvPolynomial.SparseShift
+public import CslibFrontier.Computability.Circuit.Boolean.BarringtonAperiodic.Monoids
 public import CslibFrontier.Algorithms.WordRAM.Hungarian
 public import CslibFrontier.Logics.Propositional.CNF.LRATRelabel
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Closure.Negative
@@ -17047,6 +17049,7 @@ public import CslibFrontier.Computability.Complexity.Parameterized.Hardness
 public import CslibFrontier.Crypto.Protocols.TreeSpecialSound.RomExtract
 public import CslibFrontier.Computability.Complexity.Classes.Padding
 public import CslibFrontier.Computability.Automata.MPDA.PhaseSeparation
+public import CslibFrontier.Computability.Circuit.Boolean.BarringtonAperiodic.Forward
 public import CslibFrontier.Foundations.Data.Matrix.ResidueAggregation
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Bounds
 public import CslibFrontier.Foundations.Syntax.PrefixParser
