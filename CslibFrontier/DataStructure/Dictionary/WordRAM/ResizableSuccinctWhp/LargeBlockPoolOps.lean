@@ -98,51 +98,23 @@ namespace BlockPoolState
     71 * bp.K + bp.actCur b ≤ 16 * bp.r b + t ∧
     16 * bp.r b + bp.actCur b ≤ 73 * bp.K + t
 
-private theorem BktHyst.r_bounds {bp : BlockPoolState} {b t : ℕ} (hK : 64 ≤ bp.K)
-    (hc_le : bp.actCode b ≤ 2 * bp.K) (ht : t ≤ 16) (hh : bp.BktHyst b t) :
-    bp.r b < 6 * bp.K ∧
-    (bp.actCode b ≠ 0 → 4 * bp.K ≤ bp.r b ∧ bp.actCur b + 1 ≤ bp.r b) := by
-  have hcur_le := actCur_le_K hc_le
-  unfold BktHyst at hh
-  by_cases hc0 : bp.actCode b = 0
-  · rw [ite_eq_left hc0] at hh
-    exact ⟨by omega, fun hne => absurd hc0 hne⟩
-  · rw [ite_eq_right hc0] at hh
-    by_cases hcK : bp.actCode b ≤ bp.K
-    · rw [ite_eq_left hcK] at hh
-      have hcur_lt : bp.actCur b < bp.K := by
-        rw [actCur_of_val rfl, ite_eq_right hc0, ite_eq_left hcK]
-        omega
-      exact ⟨by omega, fun _ => ⟨by omega, by omega⟩⟩
-    · rw [ite_eq_right hcK] at hh
-      exact ⟨by omega, fun _ => ⟨by omega, by omega⟩⟩
-
-private theorem BktHyst.pos_r_and_actCur_lt {bp : BlockPoolState} {b : ℕ} (hK : 64 ≤ bp.K)
-    (hc_le : bp.actCode b ≤ 2 * bp.K) (hh : bp.BktHyst b 0) (hcnt : 0 < bp.bktCount b) :
-    1 ≤ bp.r b ∧ bp.actCur b ≤ bp.r b - 1 := by
-  by_cases hc0 : bp.actCode b = 0
-  · unfold BktHyst at hh
-    rw [ite_eq_left hc0] at hh
-    have hac0 : bp.actCur b = 0 := by rw [actCur_of_val hc0, ite_eq_left rfl]
-    rw [hac0]
-    by_cases hq0 : bp.q b = 0
-    · unfold bktCount at hcnt
-      rw [hq0] at hcnt
-      omega
-    · have := hh.2 (Nat.pos_of_ne_zero hq0)
-      omega
-  · obtain ⟨_, hact⟩ := hh.r_bounds hK hc_le (Nat.zero_le 16)
-    obtain ⟨_, hlt⟩ := hact hc0
-    omega
+private theorem BktHyst.active_lower_bound {bp : BlockPoolState} {b t : ℕ}
+    (hh : bp.BktHyst b t) (ht : t ≤ 16) (hc : bp.actCode b ≠ 0) :
+    4 * bp.K ≤ bp.r b := by
+  grind [BktHyst, actCur]
 
 private theorem BktHyst.promote_cur_lt_r {bp : BlockPoolState} {b t : ℕ}
-    (hK : 64 ≤ bp.K) (hc_le : bp.actCode b ≤ 2 * bp.K) (ht : t ≤ 16)
-    (hh : bp.BktHyst b t) (hc_ne : bp.actCode b ≠ 0) (hcK : bp.actCode b ≤ bp.K) :
+    (hh : bp.BktHyst b t) (ht : t ≤ 16)
+    (hc_ne : bp.actCode b ≠ 0) (hcK : bp.actCode b ≤ bp.K) :
     bp.actCode b - 1 < bp.r b := by
-  have hcur_lt := ((hh.r_bounds hK hc_le ht).2 hc_ne).2
-  have hc_eq : bp.actCur b = bp.actCode b - 1 := by
-    rw [actCur_of_val rfl, ite_eq_right hc_ne, ite_eq_left hcK]
-  omega
+  have := hh.active_lower_bound ht hc_ne
+  lia
+
+/-- A nonempty bucket at rest has a final tail slot at or beyond the active cursor. -/
+theorem BktHyst.pos_r_and_actCur_lt {bp : BlockPoolState} {b : ℕ} (hh : bp.BktHyst b 0)
+    (hcnt : 0 < bp.bktCount b) :
+    1 ≤ bp.r b ∧ bp.actCur b ≤ bp.r b - 1 := by
+  grind [BktHyst, actCur, bktCount]
 
 private theorem bktHyst_of_unchanged {bp bp' : BlockPoolState} {b t : ℕ}
     (hK : bp'.K = bp.K) (hq : bp'.q b = bp.q b) (hr : bp'.r b = bp.r b)
@@ -184,7 +156,7 @@ private theorem CoreValid.unresLen_ge_five_of_promote {bp : BlockPoolState} (hv 
     5 ≤ bp.unresLen :=
   hv.unresLen_ge_of_idle_bucket hb hc0 hr5 fun b' hb' hne => by
     obtain ⟨t', ht', hh'⟩ := hact b' hb' hne
-    exact ((hh'.r_bounds hv.K_ge (hv.bkt_bounds b' hb').2.2.2.1 ht').2 hne).1
+    exact hh'.active_lower_bound ht' hne
 
 private theorem CoreValid.unresLen_ge_three_of_slab {bp : BlockPoolState} (hv : bp.CoreValid)
     {P : ℕ} (hP : P < bp.bFull) (htag1 : bp.blkTag P = 1)
@@ -195,7 +167,7 @@ private theorem CoreValid.unresLen_ge_three_of_slab {bp : BlockPoolState} (hv : 
   set b₀ := bp.blkMeta1 P
   have hq₀ : 0 < bp.q b₀ := Nat.zero_lt_of_lt hvp₀
   have hact_ge : ∀ b' < bp.M, bp.actCode b' ≠ 0 → 4 * bp.K ≤ bp.r b' := fun b' hb' hne =>
-    (((hhyst b' hb').r_bounds hv.K_ge (hv.bkt_bounds b' hb').2.2.2.1 (Nat.zero_le 16)).2 hne).1
+    (hhyst b' hb').active_lower_bound (Nat.zero_le 16) hne
   by_cases hc₀ : bp.actCode b₀ = 0
   · have hh₀ := hhyst b₀ hb₀
     unfold BktHyst at hh₀
@@ -222,14 +194,12 @@ under `CoreValid` when `P < bFull`, vanishing iff `blkTag P = 0`). -/
 
 private theorem blkWork_of_tag1 {bp : BlockPoolState} {P : ℕ} (ht1 : bp.blkTag P = 1) :
     bp.blkWork P = bp.K := by
-  unfold blkWork
-  rw [ht1, ite_eq_right (by decide), ite_eq_left rfl]
+  rw [blkWork, ht1, ite_eq_right (by decide), ite_eq_left rfl]
 
 private theorem blkWork_of_tag2 {bp : BlockPoolState} {P : ℕ} (ht2 : bp.blkTag P = 2) :
     bp.blkWork P = if bp.K < bp.actCode (bp.blkMeta1 P) then bp.actCur (bp.blkMeta1 P)
       else (bp.K - bp.actCur (bp.blkMeta1 P)) + bp.K := by
-  unfold blkWork
-  rw [ht2, ite_eq_right (by decide), ite_eq_right (by decide)]
+  rw [blkWork, ht2, ite_eq_right (by decide), ite_eq_right (by decide)]
 
 private theorem blkWork_eq_of_unchanged {bp bp' : BlockPoolState} {Q : ℕ}
     (hK : bp'.K = bp.K) (htag : bp'.blkTag Q = bp.blkTag Q)
@@ -237,58 +207,25 @@ private theorem blkWork_eq_of_unchanged {bp bp' : BlockPoolState} {Q : ℕ}
       bp'.blkMeta1 Q = bp.blkMeta1 Q ∧
       bp'.actCode (bp.blkMeta1 Q) = bp.actCode (bp.blkMeta1 Q)) :
     bp'.blkWork Q = bp.blkWork Q := by
-  unfold blkWork
-  rw [hK, htag]
+  rw [blkWork, blkWork, hK, htag]
   by_cases ht0 : bp.blkTag Q = 0
-  · simp [ht0]
-  · by_cases ht1 : bp.blkTag Q = 1
-    · simp [ht1]
-    · obtain ⟨hm1, hac⟩ := h2 ht0 ht1
-      simp only [ht0, ht1, ↓reduceIte, hm1, hac, actCur_of_eq hK hac]
+  · simp only [ht0, ↓reduceIte]
+  by_cases ht1 : bp.blkTag Q = 1
+  · simp only [ht1, ↓reduceIte]
+  obtain ⟨hm, ha⟩ := h2 ht0 ht1
+  simp only [hm, ha, actCur_of_eq hK ha]
 
 private theorem CoreValid.blkWork_le_two_K {bp : BlockPoolState} (hv : bp.CoreValid) {P : ℕ}
     (hP : P < bp.bFull) : bp.blkWork P ≤ 2 * bp.K := by
-  unfold blkWork
-  by_cases ht0 : bp.blkTag P = 0
-  · simp [ht0]
-  · rw [ite_eq_right ht0]
-    by_cases ht1 : bp.blkTag P = 1
-    · rw [ite_eq_left ht1]
-      omega
-    · rw [ite_eq_right ht1]
-      dsimp only
-      have ht2 : bp.blkTag P = 2 := by
-        have := hv.blkTag_lt P hP
-        omega
-      obtain ⟨hb, _, _⟩ := hv.act_bwd P hP ht2
-      have hcur_le := actCur_le_K (hv.bkt_bounds (bp.blkMeta1 P) hb).2.2.2.1
-      split_ifs <;> omega
+  have := hv.blkTag_lt P hP
+  have hcur (ht : bp.blkTag P = 2) :=
+    actCur_le_K (hv.bkt_bounds _ (hv.act_bwd P hP ht).1).2.2.2.1
+  grind [blkWork]
 
-private theorem CoreValid.blkWork_eq_zero_iff {bp : BlockPoolState} (hv : bp.CoreValid) {P : ℕ}
-    (hP : P < bp.bFull) : bp.blkWork P = 0 ↔ bp.blkTag P = 0 := by
-  have hK := hv.K_pos
-  unfold blkWork
-  by_cases ht0 : bp.blkTag P = 0
-  · simp [ht0]
-  · rw [ite_eq_right ht0]
-    dsimp only
-    suffices hpos : 0 < (if bp.blkTag P = 1 then bp.K else
-        if bp.K < bp.actCode (bp.blkMeta1 P) then bp.actCur (bp.blkMeta1 P)
-        else (bp.K - bp.actCur (bp.blkMeta1 P)) + bp.K) by
-      exact ⟨fun h => by omega, fun h => absurd h ht0⟩
-    by_cases ht1 : bp.blkTag P = 1
-    · rw [ite_eq_left ht1]
-      exact hK
-    · rw [ite_eq_right ht1]
-      have ht2 : bp.blkTag P = 2 := by
-        have := hv.blkTag_lt P hP
-        omega
-      obtain ⟨_, hc_ne, _⟩ := hv.act_bwd P hP ht2
-      by_cases hgt : bp.K < bp.actCode (bp.blkMeta1 P)
-      · rw [ite_eq_left hgt, actCur_of_val rfl, ite_eq_right hc_ne, ite_eq_right (by omega)]
-        omega
-      · rw [ite_eq_right hgt]
-        omega
+private theorem CoreValid.blkWork_eq_zero_iff {bp : BlockPoolState} (hv : bp.CoreValid) {P : ℕ} :
+    bp.blkWork P = 0 ↔ bp.blkTag P = 0 := by
+  have := hv.K_pos
+  grind [blkWork, actCur]
 
 /-- Top-boundary Lyapunov debt measuring remaining `topCleanOne` steps needed to clear
 `P = bFull - 2` under the resting hysteresis invariant (bounded by `3 * K` under `CoreValid`). -/
@@ -309,60 +246,20 @@ private theorem CoreValid.blkWork_eq_zero_iff {bp : BlockPoolState} (hv : bp.Cor
 
 private theorem CoreValid.topDebt_le_three_K {bp : BlockPoolState} (hv : bp.CoreValid) :
     bp.topDebt ≤ 3 * bp.K := by
-  unfold topDebt
-  by_cases hlt2 : bp.bFull < 2
-  · rw [ite_eq_left hlt2]
-    exact Nat.zero_le _
-  · rw [ite_eq_right hlt2]
-    dsimp only
-    have hP_lt : bp.bFull - 2 < bp.bFull := by omega
-    by_cases ha0 : bp.topSwapAct = 0
-    · rw [ite_eq_left ha0]
-      exact (hv.blkWork_le_two_K hP_lt).trans (by omega)
-    · rw [ite_eq_right ha0]
-      have ha1 : bp.topSwapAct = 1 := by
-        have := hv.topSwap_act_le
-        omega
-      obtain ⟨_, hsrc_lt, _, _, _⟩ := hv.topSwap_valid ha1
-      have hbw_s := hv.blkWork_le_two_K hsrc_lt
-      have hbw_p := hv.blkWork_le_two_K hP_lt
-      split_ifs <;> omega
+  have := hv.topSwap_act_le
+  have hsrc (ha : bp.topSwapAct = 1) := hv.blkWork_le_two_K (hv.topSwap_valid ha).2.1
+  have hp (h : 2 ≤ bp.bFull) := hv.blkWork_le_two_K (P := bp.bFull - 2) (by lia)
+  grind [topDebt]
 
 private theorem CoreValid.topDebt_eq_zero_iff {bp : BlockPoolState} (hv : bp.CoreValid) :
     bp.topDebt = 0 ↔
     (2 ≤ bp.bFull →
       bp.blkTag (bp.bFull - 2) = 0 ∧
       (bp.topSwapAct = 1 → bp.topSwapSrc ≠ bp.bFull - 2 ∧ bp.topSwapDst ≠ bp.bFull - 2)) := by
-  unfold topDebt
-  by_cases hlt2 : bp.bFull < 2
-  · rw [ite_eq_left hlt2]
-    exact ⟨fun _ h => absurd h (not_le_of_gt hlt2), fun _ => rfl⟩
-  · rw [ite_eq_right hlt2]
-    dsimp only
-    have hge2 : 2 ≤ bp.bFull := by omega
-    set P := bp.bFull - 2
-    have hP_lt : P < bp.bFull := by omega
-    by_cases ha0 : bp.topSwapAct = 0
-    · rw [ite_eq_left ha0, hv.blkWork_eq_zero_iff hP_lt]
-      exact ⟨fun ht0 _ => ⟨ht0, fun h1 => by omega⟩, fun h => (h hge2).1⟩
-    · rw [ite_eq_right ha0]
-      have ha1 : bp.topSwapAct = 1 := by
-        have := hv.topSwap_act_le
-        omega
-      obtain ⟨hcur_lt, _, _, _, _⟩ := hv.topSwap_valid ha1
-      by_cases hs : bp.topSwapSrc = P
-      · rw [ite_eq_left hs]
-        exact ⟨fun h => by omega, fun h => absurd hs (h hge2 |>.2 ha1 |>.1)⟩
-      · rw [ite_eq_right hs]
-        by_cases hd : bp.topSwapDst = P
-        · rw [ite_eq_left hd]
-          exact ⟨fun h => by omega, fun h => absurd hd (h hge2 |>.2 ha1 |>.2)⟩
-        · rw [ite_eq_right hd]
-          by_cases ht0 : bp.blkTag P = 0
-          · rw [ite_eq_left ht0]
-            exact ⟨fun _ _ => ⟨ht0, fun _ => ⟨hs, hd⟩⟩, fun _ => rfl⟩
-          · rw [ite_eq_right ht0]
-            exact ⟨fun h => by omega, fun h => absurd (h hge2).1 ht0⟩
+  have := hv.topSwap_act_le
+  have hcur (ha : bp.topSwapAct = 1) := (hv.topSwap_valid ha).1
+  have := hv.blkWork_eq_zero_iff (P := bp.bFull - 2)
+  grind [topDebt]
 
 /-- Full resting invariant of the deamortized `M`-bucket `BlockPoolState`. -/
 structure Balanced (bp : BlockPoolState) : Prop where
@@ -403,16 +300,8 @@ theorem CoreValid.prom_q_lt_of_bktCount_le {bp : BlockPoolState} (hv : bp.CoreVa
     bp.q b < bp.maxSlabs := by
   obtain ⟨_, _, _, _, hcur_le_r⟩ := hv.bkt_bounds b hb
   have hr1 : 1 ≤ bp.r b := by
-    rcases h_or with h5 | hcK
-    · have := hv.K_ge
-      omega
-    · have hcur : bp.actCur b = bp.K - 1 := by
-        have hK_ne : bp.K ≠ 0 := by
-          have := hv.K_ge
-          omega
-        rw [actCur_of_val hcK, ite_eq_right hK_ne, ite_eq_left le_rfl]
-      have := hv.K_ge
-      omega
+    have := hv.K_ge
+    grind [actCur]
   unfold bktCount at hle
   clear * - hle hr1
   stride_omega
@@ -612,26 +501,7 @@ private theorem actStepOne_blkWork_and_hyst {bp : BlockPoolState} (hv : bp.CoreV
   obtain ⟨⟨hM', hK', hms', hBf', htsa', htss', htsd', htsc'⟩, hoth, hblk_ne, hcases⟩ :=
     actStepOne_phase_cases hv hb hc_ne hcur_lt_r
   have hbw_act : (bp.actStepOne b).1.blkWork (bp.actBlk b) = bp.blkWork (bp.actBlk b) - 1 := by
-    have hcur_p : bp.actCode b ≤ bp.K → bp.actCur b = bp.actCode b - 1 := fun h => by
-      rw [actCur_of_val rfl, ite_eq_right hc_ne, ite_eq_left h]
-    have hcur_d : bp.K < bp.actCode b → bp.actCur b = bp.actCode b - bp.K := fun h => by
-      rw [actCur_of_val rfl, ite_eq_right hc_ne, ite_eq_right (not_le.mpr h)]
-    rcases hcases with ⟨hlt, _, hac', hcur', ht2', hm1'⟩ | ⟨heq, _, _, ht1'⟩ |
-        ⟨hgt, _, hac', hcur', ht2', hm1'⟩ | ⟨heq, _, _, ht0'⟩
-    · have hcur0 := hcur_p hlt.le
-      rw [blkWork_of_tag2 ht2', blkWork_of_tag2 hP_tag2, hK', hm1', hac', hcur', hP_m1,
-        ite_eq_right (by omega), ite_eq_right (by omega)]
-      omega
-    · have hcur0 := hcur_p heq.le
-      rw [blkWork_of_tag1 ht1', blkWork_of_tag2 hP_tag2, hK', hP_m1, ite_eq_right (by omega)]
-      omega
-    · have hcur0 := hcur_d (by omega)
-      rw [blkWork_of_tag2 ht2', blkWork_of_tag2 hP_tag2, hK', hm1', hac', hcur', hP_m1,
-        ite_eq_left (by omega), ite_eq_left (by omega)]
-    · have hcur0 := hcur_d (by omega)
-      rw [blkWork_of_tag2 hP_tag2, hP_m1, ite_eq_left (by omega)]
-      simp only [blkWork, ht0', ↓reduceIte]
-      omega
+    grind [blkWork, actCur]
   exact ⟨blkWork_sub_one_at_act hv hK' hbw_act (fun P _ hp => (hblk_ne P hp).1)
       (fun P _ hp => (hblk_ne P hp).2) (fun b' hne => (hoth b' hne).2.2),
     fun P h => if hp : P = bp.actBlk b then by
@@ -652,70 +522,22 @@ private theorem CoreValid.topDebt_le_of_blkWork_le {bp bp' : BlockPoolState} (hv
     (htsd : bp'.topSwapDst = bp.topSwapDst := by rfl)
     (htsc : bp'.topSwapCur = bp.topSwapCur := by rfl) :
     bp'.topDebt ≤ bp.topDebt := by
-  have hsrc_lt : bp.topSwapAct ≠ 0 → bp.topSwapSrc < bp.bFull := fun ha =>
-    have ha1 : bp.topSwapAct = 1 := by
-      have := hv.topSwap_act_le
-      omega
-    (hv.topSwap_valid ha1).2.1
-  unfold topDebt
-  rw [hBf, hK, htsa, htss, htsd, htsc]
-  by_cases hlt2 : bp.bFull < 2
-  · rw [ite_eq_left hlt2, ite_eq_left hlt2]
-  · rw [ite_eq_right hlt2, ite_eq_right hlt2]
-    dsimp only
-    have hge2 : 2 ≤ bp.bFull := Nat.le_of_not_lt hlt2
-    have hP_lt : bp.bFull - 2 < bp.bFull := by omega
-    by_cases ha0 : bp.topSwapAct = 0
-    · rw [ite_eq_left ha0, ite_eq_left ha0]
-      exact hbw _ hP_lt (Or.inl ⟨hge2, rfl⟩)
-    · rw [ite_eq_right ha0, ite_eq_right ha0]
-      by_cases hs : bp.topSwapSrc = bp.bFull - 2
-      · rw [ite_eq_left hs, ite_eq_left hs]
-      · rw [ite_eq_right hs, ite_eq_right hs]
-        by_cases hd : bp.topSwapDst = bp.bFull - 2
-        · rw [ite_eq_left hd, ite_eq_left hd]
-          exact Nat.add_le_add_left (hbw _ (hsrc_lt ha0) (Or.inr ⟨ha0, rfl⟩)) _
-        · rw [ite_eq_right hd, ite_eq_right hd]
-          by_cases ht'0 : bp'.blkTag (bp.bFull - 2) = 0
-          · rw [ite_eq_left ht'0]
-            exact Nat.zero_le _
-          · rw [ite_eq_right ht'0, ite_eq_right (htag0 hge2 ht'0)]
-            exact Nat.add_le_add_left (hbw _ hP_lt (Or.inl ⟨hge2, rfl⟩)) _
+  have := hv.topSwap_act_le
+  have hsrc (ha : bp.topSwapAct = 1) :=
+    hbw _ (hv.topSwap_valid ha).2.1 (Or.inr ⟨by lia, rfl⟩)
+  have hp (h : 2 ≤ bp.bFull) :=
+    hbw (bp.bFull - 2) (by lia) (Or.inl ⟨h, rfl⟩)
+  clear hbw
+  grind only [topDebt]
 
 private theorem actStepOne_bktHyst {bp : BlockPoolState} (hv : bp.CoreValid)
     {b t : ℕ} (hb : b < bp.M) (hc_ne : bp.actCode b ≠ 0)
     (ht : t ≤ 16) (hh : bp.BktHyst b t) :
     (bp.actStepOne b).1.BktHyst b (t - 1) := by
-  have hK64 := hv.K_ge
-  obtain ⟨_, _, _, hc_le, _⟩ := hv.bkt_bounds b hb
   obtain ⟨⟨_, hK', _, _, _, _, _, _⟩, _, _, hcases⟩ :=
-    actStepOne_phase_cases hv hb hc_ne (hh.promote_cur_lt_r hK64 hc_le ht hc_ne)
-  unfold BktHyst at hh ⊢
-  rw [ite_eq_right hc_ne] at hh
-  rw [hK']
-  rcases hcases with ⟨hlt, hr', hac', hcur', _, _⟩ | ⟨heq, hr', hac', _⟩ |
-      ⟨hgt, hr', hac', hcur', _, _⟩ | ⟨heq, hr', hac', _⟩
-  · rw [ite_eq_left hlt.le] at hh
-    rw [hr', hac', hcur', ite_eq_right (by omega), ite_eq_left (by omega)]
-    omega
-  · rw [ite_eq_left heq.le] at hh
-    have hcur0 : bp.actCur b = bp.K - 1 := by
-      rw [actCur_of_val heq, ite_eq_right (by omega), ite_eq_left le_rfl]
-    rw [hcur0] at hh
-    rw [hr', hac', ite_eq_left rfl]
-    exact ⟨Or.inl (by omega), fun _ => Or.inl (by omega)⟩
-  · rw [ite_eq_right (by omega : ¬bp.actCode b ≤ bp.K)] at hh
-    have hcur0 : bp.actCur b = bp.actCode b - bp.K := by
-      rw [actCur_of_val rfl, ite_eq_right hc_ne, ite_eq_right (by omega)]
-    rw [hr', hac', hcur', ite_eq_right (by omega), ite_eq_right (by omega)]
-    omega
-  · rw [ite_eq_right (by omega : ¬bp.actCode b ≤ bp.K)] at hh
-    have hcur0 : bp.actCur b = 1 := by
-      rw [actCur_of_val heq, ite_eq_right (by omega), ite_eq_right (by omega)]
-      omega
-    rw [hcur0] at hh
-    rw [hr', hac', ite_eq_left rfl]
-    exact ⟨Or.inl (by omega), fun _ => Or.inl (by omega)⟩
+    actStepOne_phase_cases hv hb hc_ne (hh.promote_cur_lt_r ht hc_ne)
+  have := hv.K_ge
+  grind [BktHyst, actCur]
 
 private theorem blkWork_eq_of_retag_idle {bp bp_m : BlockPoolState} (hv : bp.CoreValid)
     {b Q : ℕ} (hQ : Q < bp.bFull) (hc0 : bp.actCode b = 0)
@@ -840,39 +662,18 @@ private theorem StepInv.maybeStartBktJob_step {bp : BlockPoolState} {b t : ℕ}
 private theorem StepInv.bktHyst_sub_of_idle {bp : BlockPoolState} {b t : ℕ}
     (hsi : bp.StepInv b t) (hb : b < bp.M) (hc0_m : (bp.maybeStartBktJob b).actCode b = 0) :
     (bp.maybeStartBktJob b).BktHyst b (t - 1) := by
-  have hv := hsi.core
-  have h_bp_c0 : bp.actCode b = 0 := by
-    by_contra hne
-    have h_eq : bp.maybeStartBktJob b = bp := by
-      unfold maybeStartBktJob
-      rw [ite_eq_left hne]
-    rw [h_eq] at hc0_m
-    exact hne hc0_m
-  have hnot_r5 : ¬(5 * bp.K ≤ bp.r b) := fun hr5 => by
-    have hm_act : (bp.maybeStartBktJob b).actCode b = 1 := by
-      unfold maybeStartBktJob
-      rw [ite_eq_right (not_not.mpr h_bp_c0), ite_eq_left (hsi.promote_guard_of_r5 hb h_bp_c0 hr5)]
-      exact Function.update_self ..
-    rw [hm_act] at hc0_m
-    exact absurd hc0_m (by decide)
-  have hnp : ¬(5 * bp.K ≤ bp.r b ∧ bp.q b < bp.maxSlabs ∧ 5 ≤ bp.unresLen) := fun h => hnot_r5 h.1
-  have hnot_dem : ¬(0 < bp.q b ∧ 2 * bp.r b ≤ 7 * bp.K) := fun hdem => by
-    have hm_act : (bp.maybeStartBktJob b).actCode b = 2 * bp.K := by
-      unfold maybeStartBktJob
-      rw [ite_eq_right (not_not.mpr h_bp_c0), ite_eq_right hnp, ite_eq_left hdem]
-      exact Function.update_self ..
-    have := hv.K_ge
-    rw [hm_act] at hc0_m
-    omega
-  have h_eq : bp.maybeStartBktJob b = bp := by
-    unfold maybeStartBktJob
-    rw [ite_eq_right (not_not.mpr h_bp_c0), ite_eq_right hnp, ite_eq_right hnot_dem]
-  rw [h_eq]
-  unfold BktHyst
-  rw [ite_eq_left h_bp_c0]
-  exact ⟨Or.inl (by omega), fun hq0 => Or.inl (by
-    by_contra hle
-    exact hnot_dem ⟨hq0, by omega⟩)⟩
+  have := hsi.core.K_pos
+  unfold maybeStartBktJob at hc0_m ⊢
+  split_ifs at hc0_m ⊢ with hact hp hd
+  · contradiction
+  · rw [show (bp.maybeStartPromoteState b).actCode b = 1 from Function.update_self ..] at hc0_m
+    contradiction
+  · rw [show (bp.maybeStartDemoteState b).actCode b = 2 * bp.K from
+      Function.update_self ..] at hc0_m
+    lia
+  · rw [BktHyst, ite_eq_left hc0_m]
+    exact ⟨Or.inl (lt_of_not_ge fun hr => hp (hsi.promote_guard_of_r5 hb hc0_m hr)),
+      fun hq => Or.inl (lt_of_not_ge fun h => hd ⟨hq, h⟩)⟩
 
 /-- `bktTickOne` decrements bucket `b`'s tick budget by `1`, preserves `StepInv`, `M`, `K`,
 `maxSlabs`, `nSide`, `bktCount`, never increases `topDebt`, emits at most `1` swap `< nSide`, and
@@ -914,7 +715,7 @@ theorem StepInv.bktTickOne_spec {bp : BlockPoolState} {b t : ℕ}
     have hh_m := hsi_m.hyst_tick hb_m
     obtain ⟨hbw_step, htag_imp, hM', hK', hms', hBf', htsa', htss', htsd', htsc', hh_oth⟩ :=
       actStepOne_blkWork_and_hyst hv_m hb_m hc0_m
-        (hh_m.promote_cur_lt_r hv_m.K_ge (hv_m.bkt_bounds b hb_m).2.2.2.1 hsi_m.t_le hc0_m)
+        (hh_m.promote_cur_lt_r hsi_m.t_le hc0_m)
     rw [← hbp'_fst] at hbw_step htag_imp hM' hK' hms' hBf' htsa' htss' htsd' htsc' hh_oth
     have hh_sub : bp'.BktHyst b (t - 1) := by
       rw [hbp'_fst]
@@ -1058,31 +859,18 @@ private theorem StepInv.topSwapStepOne_debt_and_inv {bp : BlockPoolState} {b₀ 
         tbAlloc := { hv.tbAlloc with }
         topSwap_valid := fun _ => ⟨hmid, hS_lt, hD_lt, hD_tag0, hSD⟩ } },
       rfl, rfl, rfl, rfl, fun _ => rfl, fun hge2 hcond => ?_⟩
-    unfold topDebt
+    have hwork : ∀ Q, bp'.blkWork Q = bp.blkWork Q := fun _ => rfl
+    have hfull : bp'.bFull = bp.bFull := rfl
+    simp only [topDebt, hfull, hwork]
     dsimp only [bp']
-    unfold bFull at hge2 hcond ⊢
-    set P := bp.nSide / bp.K - 2
-    rw [ite_eq_right (not_lt.mpr hge2), ite_eq_right (not_lt.mpr hge2), ha1,
-      ite_eq_right (by decide : (1 : ℕ) ≠ 0), ite_eq_right (by decide : (1 : ℕ) ≠ 0)]
-    by_cases hs : bp.topSwapSrc = P
-    · rw [ite_eq_left hs, ite_eq_left hs]
-      omega
-    · rw [ite_eq_right hs, ite_eq_right hs]
-      by_cases hd : bp.topSwapDst = P
-      · rw [ite_eq_left hd, ite_eq_left hd]
-        change _ + bp.blkWork _ = _ + bp.blkWork _ - 1
-        omega
-      · have htP := hcond.elim (absurd · hs) (·.elim (absurd · hd) id)
-        rw [ite_eq_right hd, ite_eq_right hd, ite_eq_right htP, ite_eq_right htP]
-        change _ + bp.blkWork _ = _ + bp.blkWork _ - 1
-        omega
+    grind
   · rw [ite_eq_right hmid] at hts
     injection hts with hts_eq _
     rw [← hts_eq]
     set S := bp.topSwapSrc
     set D := bp.topSwapDst
     set bp' := bp.commitTopSwap
-    have hf := hv.commitTopSwap_fields_and_unres ha1
+    have hf : bp.CommitTopSwapFrame bp' := hv.commitTopSwap_fields_and_unres ha1
     have hBf' : bp'.bFull = bp.bFull := by
       unfold bFull
       rw [hf.nSide, hf.K]
@@ -1110,29 +898,11 @@ private theorem StepInv.topSwapStepOne_debt_and_inv {bp : BlockPoolState} {b₀ 
           rw [hf.topSwapAct] at h1
           exact absurd h1 (by decide) },
       hf.M, hf.K, hf.maxSlabs, hf.nSide, hbc', fun hge2 hcond => ?_⟩
-    unfold topDebt
-    rw [hBf', hf.K, hf.topSwapAct, ha1, ite_eq_right (not_lt.mpr hge2),
-      ite_eq_right (not_lt.mpr hge2), ite_eq_left rfl, ite_eq_right (by decide : (1 : ℕ) ≠ 0)]
-    set P := bp.bFull - 2
-    by_cases hs : S = P
-    · rw [ite_eq_left hs]
-      unfold blkWork
-      rw [hf.blkTag, ← hs, Equiv.swap_apply_left, hD_tag0, ite_eq_left rfl]
-      omega
-    · rw [ite_eq_right hs]
-      by_cases hd : D = P
-      · rw [ite_eq_left hd, show bp'.blkWork P = bp.blkWork bp.topSwapSrc by
-          unfold blkWork
-          rw [hf.K, ← hd, hf.blkTag, hf.blkMeta1, Equiv.swap_apply_right, hf.actCode]
-          dsimp only
-          rw [show ∀ x, bp'.actCur x = bp.actCur x from
-            fun x => actCur_of_eq hf.K (congrFun hf.actCode x)]]
-        omega
-      · have hτP : Equiv.swap S D P = P := Equiv.swap_apply_of_ne_of_ne (Ne.symm hs) (Ne.symm hd)
-        rw [ite_eq_right hd, ite_eq_right (hcond.elim (absurd · hs) (·.elim (absurd · hd) id)),
-          blkWork_eq_of_unchanged hf.K (by rw [hf.blkTag, hτP])
-            fun _ _ => ⟨by rw [hf.blkMeta1, hτP], congrFun hf.actCode _⟩]
-        omega
+    have hwork (P : ℕ) : bp'.blkWork P = bp.blkWork (Equiv.swap S D P) := by
+      simp only [blkWork, hf.K, hf.blkTag, hf.blkMeta1, hf.actCode, actCur, S, D]
+    have hzero : bp.blkWork D = 0 := hv.blkWork_eq_zero_iff.mpr hD_tag0
+    simp only [topDebt, hBf', hf.topSwapAct, hwork, ha1, ↓reduceIte]
+    grind
 
 private theorem StepInv.topClean_noop {bp bp' : BlockPoolState} {b₀ : ℕ} {osw : Option PhysSwap}
     (hsi : bp.StepInv b₀ 0) (heq : (bp, none) = (bp', osw)) (hd0 : bp.topDebt = 0) :
@@ -1201,8 +971,8 @@ theorem StepInv.topCleanOne_debt_spec {bp : BlockPoolState} {b₀ : ℕ}
           set b_P := bp.blkMeta1 P
           have hh_bP := hh_all b_P hb_P
           obtain ⟨hbw_step, htag_imp, hM', hK', hms', hBf', htsa', htss', htsd', _, hh_oth⟩ :=
-            actStepOne_blkWork_and_hyst hv hb_P hc_ne_P (hh_bP.promote_cur_lt_r hv.K_ge
-              (hv.bkt_bounds b_P hb_P).2.2.2.1 (Nat.zero_le 16) hc_ne_P)
+            actStepOne_blkWork_and_hyst hv hb_P hc_ne_P
+              (hh_bP.promote_cur_lt_r (Nat.zero_le 16) hc_ne_P)
           have hh_all' (b' : ℕ) (hb' : b' < bp.M) : (bp.actStepOne b_P).1.BktHyst b' 0 :=
             if he : b' = b_P then he ▸ actStepOne_bktHyst hv hb_P hc_ne_P (Nat.zero_le 16) hh_bP
             else hh_oth b' he 0 (hh_all b' hb')
@@ -1312,14 +1082,26 @@ rolling the partial top block onto `unresStack` when `rem + 1 = K`. -/
     let bp_alloc := (bp₁.unresPush bp.bFull).allocTbFor (bp.bFull + 1)
     { bp_alloc with blkTag := Function.update bp_alloc.blkTag (bp.bFull + 1) 0 }
 
+/-- The updated ring length and the new tail slot fit their respective capacities. -/
+theorem Balanced.rawAppend_bounds {bp : BlockPoolState} (hbal : bp.Balanced) {b : ℕ}
+    (hb : b < bp.M) :
+    bp.r b + 1 < 6 * bp.K ∧ bp.blkMeta2 bp.bFull * bp.K + bp.rem < 8 * bp.M * bp.K := by
+  have hv := hbal.core
+  constructor
+  · have := hv.K_ge
+    have := hbal.hyst b hb
+    grind [BktHyst, actCur]
+  · rw [Nat.mul_comm (bp.blkMeta2 bp.bFull)]
+    have htb := (hv.tbAlloc.tb_fwd bp.bFull le_rfl (Or.inl hv.blkTag_top)).1
+    exact Nat.mul_add_lt_mul_of_lt_of_lt (htb.trans_le hv.tbAlloc.tbHighWater_le_max)
+      (Nat.mod_lt bp.nSide hv.K_pos)
+
 private theorem rawAppend_common_facts {bp : BlockPoolState} (hbal : bp.Balanced)
     {b : ℕ} (hb : b < bp.M) :
     let t_new := bp.blkMeta2 bp.bFull * bp.K + bp.rem
     let rk_new := (bp.head b + bp.r b) % (6 * bp.K)
-    bp.r b + 1 < 6 * bp.K ∧
     t_new / bp.K = bp.blkMeta2 bp.bFull ∧
     t_new % bp.K = bp.rem ∧
-    t_new < 8 * bp.M * bp.K ∧
     (∀ b' < bp.M, ∀ k, bp.actCur b' ≤ k → k < bp.r b' →
       bp.tailRing b' ((bp.head b' + k) % (6 * bp.K)) ≠ t_new) ∧
     (∀ k < bp.r b, (bp.head b + k) % (6 * bp.K) ≠ rk_new) ∧
@@ -1327,24 +1109,15 @@ private theorem rawAppend_common_facts {bp : BlockPoolState} (hbal : bp.Balanced
       bp_x.q b = bp.q b → bp_x.r b = bp.r b + 1 → bp_x.BktHyst b 16) := by
   have hv := hbal.core
   have hK := hv.K_pos
-  have hK64 := hv.K_ge
-  obtain ⟨_, hr_lt, _, hc_le, _⟩ := hv.bkt_bounds b hb
+  have hr_lt := (hv.bkt_bounds b hb).2.1
   have hh_b := hbal.hyst b hb
   have hoff_lt : bp.rem < bp.K := Nat.mod_lt bp.nSide hK
-  obtain ⟨htb_top_lt, htb_top_eq⟩ := hv.tbAlloc.tb_fwd bp.bFull le_rfl (Or.inl hv.blkTag_top)
+  obtain ⟨_, htb_top_eq⟩ := hv.tbAlloc.tb_fwd bp.bFull le_rfl (Or.inl hv.blkTag_top)
   have ht_div : (bp.blkMeta2 bp.bFull * bp.K + bp.rem) / bp.K = bp.blkMeta2 bp.bFull :=
     Nat.mul_add_div_of_lt _ hoff_lt
   have ht_mod : (bp.blkMeta2 bp.bFull * bp.K + bp.rem) % bp.K = bp.rem :=
     Nat.mul_add_mod_of_lt hoff_lt
-  have hr_add_lt : bp.r b + 1 < 6 * bp.K := by
-    unfold BktHyst at hh_b
-    have := actCur_le_K hc_le
-    split_ifs at hh_b <;> omega
-  refine ⟨hr_add_lt,
-    ht_div, ht_mod, by
-      rw [Nat.mul_comm (bp.blkMeta2 bp.bFull)]
-      exact Nat.mul_add_lt_mul_of_lt_of_lt
-        (htb_top_lt.trans_le hv.tbAlloc.tbHighWater_le_max) hoff_lt,
+  refine ⟨ht_div, ht_mod,
     fun b' hb' k hge hlt hte => by
       have htf := hv.tail_fwd b' hb' k hge hlt
       dsimp only at htf
@@ -1355,15 +1128,8 @@ private theorem rawAppend_common_facts {bp : BlockPoolState} (hbal : bp.Balanced
         (Nat.add_lt_add_left (hk.trans hr_lt) _) (Nat.le_add_right _ _)
         (Nat.add_lt_add_left hr_lt _) hrke)),
     fun bp_x hc_x hK_x hq_x hr_x => by
-      have hac_x := actCur_of_eq hK_x hc_x
-      unfold BktHyst at hh_b ⊢
-      rw [hc_x, hK_x, hq_x, hr_x, hac_x]
-      by_cases hc0 : bp.actCode b = 0
-      · rw [ite_eq_left hc0] at hh_b ⊢
-        refine ⟨by rcases hh_b.1 with h | ⟨h0, _⟩ <;> omega, fun hq0 => ?_⟩
-        rcases hh_b.2 hq0 with h | ⟨h0, _⟩ <;> omega
-      · rw [ite_eq_right hc0] at hh_b ⊢
-        split_ifs at hh_b ⊢ <;> omega⟩
+      have := actCur_of_eq hK_x hc_x
+      grind [BktHyst]⟩
 
 private def UnresTbInv (bp : BlockPoolState) : Prop :=
   (∀ i < bp.unresLen, bp.unresStack i < bp.bFull ∧ bp.blkTag (bp.unresStack i) = 0 ∧
@@ -1389,6 +1155,12 @@ private theorem CoreValid.unresTb_of_same {bp bp' : BlockPoolState} (hv : bp.Cor
     rw [hm1, huL, huS]
     exact hv.unres_bwd P hP ht,
    hv.tb_inv_of_same_tag02 hM hBf hthw hft hfs htpb hm2 fun _ _ => by rw [hbt]⟩
+
+/-- Filling the last slot advances the side length to the next block boundary. -/
+theorem CoreValid.nSide_succ_of_last_slot {bp : BlockPoolState} (hv : bp.CoreValid)
+    (hlast : ¬ bp.rem + 1 < bp.K) : bp.nSide + 1 = (bp.bFull + 1) * bp.K := by
+  have hrem : bp.rem < bp.K := Nat.mod_lt bp.nSide hv.K_pos
+  rw [← bp.nSide_eq, Nat.add_one_mul, Nat.add_assoc, show bp.rem + 1 = bp.K by lia]
 
 private theorem rawPostAppend_fields {bp : BlockPoolState} (hv : bp.CoreValid) (b : ℕ) :
     let bp' := bp.rawPostAppend b
@@ -1456,29 +1228,18 @@ private theorem rawPostAppend_fields {bp : BlockPoolState} (hv : bp.CoreValid) (
       unfold rawPostAppend
       rw [ite_eq_right hmid]
     have hf := bp_u.allocTbFor_unchanged (bp.bFull + 1)
-    have hns_eq : bp.nSide + 1 = (bp.bFull + 1) * bp.K := by
-      have := bp.nSide_eq
-      rw [Nat.add_one_mul]
-      omega
     have hbr' : bp₂.bFull = bp.bFull + 1 ∧ bp₂.rem = 0 := by
       have hn₂ : bp₂.nSide = bp.nSide + 1 := hf.nSide
       have hK₂ : bp₂.K = bp.K := hf.K
       unfold bFull rem
-      rw [hn₂, hK₂, hns_eq]
+      rw [hn₂, hK₂, hv.nSide_succ_of_last_slot hmid]
       exact ⟨Nat.mul_div_cancel _ hK, Nat.mul_mod_left ..⟩
     have hbt' : bp₂.blkTag = Function.update bp.blkTag (bp.bFull + 1) 0 := by
-      ext Q
       dsimp only [bp₂]
       rw [hf.blkTag]
       dsimp only [bp_u, unresPush, bp₁, bindTailSlot]
-      by_cases h1 : Q = bp.bFull + 1
-      · subst h1
-        simp only [Function.update_self]
-      · rw [Function.update_of_ne h1, Function.update_of_ne h1]
-        by_cases h2 : Q = bp.bFull
-        · subst h2
-          rw [Function.update_self, hv.blkTag_top]
-        · exact Function.update_of_ne h2 ..
+      rw [show Function.update bp.blkTag bp.bFull 0 = bp.blkTag from
+        Function.update_eq_self_iff.mpr hv.blkTag_top.symm]
     have hal : bp₂.tbHighWater = (bp.allocTbFor (bp.bFull + 1)).tbHighWater ∧
         bp₂.freeTbTop = (bp.allocTbFor (bp.bFull + 1)).freeTbTop ∧
         bp₂.freeTbStack = (bp.allocTbFor (bp.bFull + 1)).freeTbStack ∧
@@ -1514,7 +1275,8 @@ private theorem Balanced.rawPostAppend_tailInv {bp : BlockPoolState} (hbal : bp.
   have hv := hbal.core
   have hK := hv.K_pos
   obtain ⟨_, hr_lt, _, _, hcur_le_r⟩ := hv.bkt_bounds b hb
-  obtain ⟨_, ht_div, ht_mod, ht_lt, ht_not_live, hrk_not_live, _⟩ := rawAppend_common_facts hbal hb
+  have ht_lt := (hbal.rawAppend_bounds hb).2
+  obtain ⟨ht_div, ht_mod, ht_not_live, hrk_not_live, _⟩ := rawAppend_common_facts hbal hb
   obtain ⟨hf, _, _, hBf_le, hle_tag_m2, hlt_m1, htb_old, hdom_iff⟩ := rawPostAppend_fields hv b
   obtain ⟨hM', hK', _, _, _, hr', hhd', hac', _, _, htr', hob', hor', _, _, _, _⟩ := hf
   set bp' := bp.rawPostAppend b
@@ -1674,7 +1436,7 @@ private theorem Balanced.rawPostAppend_coreValid {bp : BlockPoolState} (hbal : b
     (bp.rawPostAppend b).CoreValid := by
   have hv := hbal.core
   obtain ⟨_, _, _, _, hcur_le_r⟩ := hv.bkt_bounds b hb
-  obtain ⟨hr_add_lt, _, _, _, _, _, _⟩ := rawAppend_common_facts hbal hb
+  have hr_add_lt := (hbal.rawAppend_bounds hb).1
   obtain ⟨hf, hcase1, hcase2, hBf_le, hle_tag_m2, hlt_m1, _, _⟩ := rawPostAppend_fields hv b
   obtain ⟨hM', hK', hms', _, hq', hr', hhd', hac', hab', hsl', _, _, _,
     htsa', htss', htsd', htsc'⟩ := hf
@@ -1763,7 +1525,7 @@ theorem Balanced.rawPostAppend_spec {bp : BlockPoolState} (hbal : bp.Balanced)
     (∀ b' < bp.M, ∀ loc' < bp.bktCount b', bp'.toPhys b' loc' = bp.toPhys b' loc') := by
   have hv := hbal.core
   obtain ⟨_, _, _, _, hcur_le_r⟩ := hv.bkt_bounds b hb
-  obtain ⟨_, ht_div, ht_mod, _, _, hrk_not_live, hh_b16⟩ := rawAppend_common_facts hbal hb
+  obtain ⟨ht_div, ht_mod, _, hrk_not_live, hh_b16⟩ := rawAppend_common_facts hbal hb
   obtain ⟨hf, hcase1, hcase2, hBf_le, _, _, htb_old, _⟩ := rawPostAppend_fields hv b
   obtain ⟨hM', hK', hms', hn', hq', hr', hhd', hac', hab', hsl', htr', _, _,
     htsa', htss', htsd', htsc'⟩ := hf
@@ -1872,31 +1634,26 @@ theorem Balanced.rawPostAppend_spec {bp : BlockPoolState} (hbal : bp.Balanced)
 @[expose] def prepPopBktBack (bp : BlockPoolState) (b : ℕ) : BlockPoolState × Option PhysSwap :=
   bp.swapTailCoords (bp.popEndCoord b) bp.popTopCoord
 
-private theorem Balanced.rem_zero_top_block {bp : BlockPoolState} (hbal : bp.Balanced)
+/-- When a nonempty pool ends on a block boundary, its last full block is unreserved
+and is unaffected by the active swap. Its last slot has offset `K - 1`. -/
+theorem Balanced.rem_zero_top_block {bp : BlockPoolState} (hbal : bp.Balanced)
     (hn_pos : 0 < bp.nSide) (hrem0 : bp.rem = 0) :
     1 ≤ bp.bFull ∧ bp.blkTag (bp.bFull - 1) = 0 ∧
     (∀ o, bp.effBlk (bp.bFull - 1) o = bp.bFull - 1) ∧
-    bp.bFull * bp.K = (bp.bFull - 1) * bp.K + bp.K := by
+    bp.nSide - 1 = (bp.bFull - 1) * bp.K + (bp.K - 1) := by
   have hBf_pos : 1 ≤ bp.bFull := by
-    have hns := bp.nSide_eq
-    rw [hrem0, add_zero] at hns
-    by_contra h0
-    rw [show bp.bFull = 0 by omega, zero_mul] at hns
-    omega
-  have hP_tag0 : bp.blkTag (bp.bFull - 1) = 0 := by
-    by_contra hne0
-    have := hbal.low_blk (bp.bFull - 1) (by omega) hne0
-    omega
-  refine ⟨hBf_pos, hP_tag0, fun o => ?_, ?_⟩
-  · unfold effBlk
-    split_ifs with ha
-    · obtain ⟨hs2, hd2⟩ := hbal.low_swap ha.1
-      exact Equiv.swap_apply_of_ne_of_ne (by omega) (by omega)
-    · rfl
-  · conv_lhs => rw [show bp.bFull = (bp.bFull - 1) + 1 by omega]
-    rw [Nat.add_one_mul]
+    have := bp.nSide_eq
+    grind
+  refine ⟨hBf_pos, ?_, fun o => ?_, ?_⟩
+  · have := hbal.low_blk (bp.bFull - 1) (by lia)
+    grind
+  · have := hbal.low_swap
+    grind [effBlk]
+  · rw [← bp.nSide_eq, hrem0, add_zero, ← Nat.add_sub_assoc hbal.core.K_pos, ← Nat.add_one_mul,
+      Nat.sub_add_cancel hBf_pos]
 
-private theorem Balanced.popTopCoord_live_and_phys {bp : BlockPoolState} (hbal : bp.Balanced)
+/-- The top coordinate is live and maps to the last physical slot in a nonempty pool. -/
+theorem Balanced.popTopCoord_live_and_phys {bp : BlockPoolState} (hbal : bp.Balanced)
     (hn_pos : 0 < bp.nSide) :
     bp.LiveTail bp.popTopCoord ∧ bp.physOfTail bp.popTopCoord = bp.nSide - 1 := by
   have hv := hbal.core
@@ -1904,10 +1661,7 @@ private theorem Balanced.popTopCoord_live_and_phys {bp : BlockPoolState} (hbal :
   unfold popTopCoord
   by_cases hrem : 0 < bp.rem
   · rw [ite_eq_left hrem]
-    have hoff : bp.rem - 1 < bp.K := by
-      have := Nat.mod_lt bp.nSide hK
-      unfold rem
-      omega
+    have hoff : bp.rem - 1 < bp.K := (Nat.sub_le _ _).trans_lt (Nat.mod_lt bp.nSide hK)
     obtain ⟨hbo, hrko, hk_ge, hk_lt, htr⟩ :=
       hv.tail_bwd bp.bFull le_rfl (bp.rem - 1) hoff (Or.inr (by omega)) (Or.inl hv.blkTag_top)
     refine ⟨⟨_, hbo, _, hk_ge, hk_lt, by rwa [add_circOffset_mod hrko]⟩, ?_⟩
@@ -1918,7 +1672,7 @@ private theorem Balanced.popTopCoord_live_and_phys {bp : BlockPoolState} (hbal :
     omega
   · rw [ite_eq_right hrem]
     have hrem0 : bp.rem = 0 := by omega
-    obtain ⟨hBf_pos, hP_tag0, hP_eff, hmul⟩ := hbal.rem_zero_top_block hn_pos hrem0
+    obtain ⟨hBf_pos, hP_tag0, hP_eff, hlast⟩ := hbal.rem_zero_top_block hn_pos hrem0
     set P_prev := bp.bFull - 1
     have hP_lt : P_prev < bp.bFull := by omega
     have hoff : bp.K - 1 < bp.K := by omega
@@ -1928,9 +1682,7 @@ private theorem Balanced.popTopCoord_live_and_phys {bp : BlockPoolState} (hbal :
     unfold physOfTail
     rw [Nat.mul_add_div_of_lt _ hoff, Nat.mul_add_mod_of_lt hoff,
       (hv.tbAlloc.tb_fwd P_prev hP_lt.le (Or.inl hP_tag0)).2, hP_eff]
-    have hns := bp.nSide_eq
-    rw [hrem0, add_zero] at hns
-    omega
+    exact hlast.symm
 
 private theorem CoreValid.nSide_pos_of_bktCount_pos {bp : BlockPoolState} (hv : bp.CoreValid)
     {b : ℕ} (hb : b < bp.M) (hcnt : 0 < bp.bktCount b) : 0 < bp.nSide := by
@@ -1953,8 +1705,7 @@ theorem Balanced.prepPopBktBack_spec {bp : BlockPoolState} (hbal : bp.Balanced)
       applySwaps osw.toList arr (bp₁.toPhys b' loc') = arr (bp.toPhys b' loc')) := by
   have hv := hbal.core
   have hn_pos : 0 < bp.nSide := hv.nSide_pos_of_bktCount_pos hb hcnt
-  obtain ⟨hr_pos, hcur_le_rm1⟩ :=
-    (hbal.hyst b hb).pos_r_and_actCur_lt hv.K_ge (hv.bkt_bounds b hb).2.2.2.1 hcnt
+  obtain ⟨hr_pos, hcur_le_rm1⟩ := (hbal.hyst b hb).pos_r_and_actCur_lt hcnt
   have hlive_end : bp.LiveTail (bp.popEndCoord b) :=
     ⟨b, hb, bp.r b - 1, hcur_le_rm1, by omega, rfl⟩
   obtain ⟨hlive_top, hphys_top⟩ := hbal.popTopCoord_live_and_phys hn_pos
@@ -2042,20 +1793,9 @@ private theorem pop_bktHyst16 {bp₁ : BlockPoolState} (hbal₁ : bp₁.Balanced
     (hc_x : bp_x.actCode b = bp₁.actCode b) (hk_x : bp_x.K = bp₁.K)
     (hq_x : bp_x.q b = bp₁.q b) (hr_x : bp_x.r b = bp₁.r b - 1) :
     bp_x.BktHyst b 16 := by
-  have hh_b := hbal₁.hyst b hb
-  have hac_x := actCur_of_eq hk_x hc_x
-  unfold BktHyst at hh_b ⊢
-  rw [hc_x, hk_x, hq_x, hr_x, hac_x]
-  by_cases hc0 : bp₁.actCode b = 0
-  · rw [ite_eq_left hc0] at hh_b ⊢
-    refine ⟨Or.inl (by rcases hh_b.1 with h | ⟨h0, _⟩ <;> omega), fun hq0 => ?_⟩
-    rcases hh_b.2 hq0 with h | ⟨h0, _⟩
-    · by_cases hgt : 7 * bp₁.K < 2 * (bp₁.r b - 1)
-      · exact Or.inl hgt
-      · exact Or.inr ⟨rfl, by omega, by omega⟩
-    · omega
-  · rw [ite_eq_right hc0] at hh_b ⊢
-    split_ifs at hh_b ⊢ <;> omega
+  have := hbal₁.hyst b hb
+  have := actCur_of_eq hk_x hc_x
+  grind [BktHyst]
 
 private theorem pop_physOfTail_end {bp₁ : BlockPoolState} (hbal₁ : bp₁.Balanced)
     {b : ℕ} (hb : b < bp₁.M) (hcnt : 0 < bp₁.bktCount b)
@@ -2063,9 +1803,7 @@ private theorem pop_physOfTail_end {bp₁ : BlockPoolState} (hbal₁ : bp₁.Bal
     1 ≤ bp₁.r b ∧ bp₁.actCur b ≤ bp₁.r b - 1 ∧
     bp₁.physOfTail (bp₁.tailRing b ((bp₁.head b + (bp₁.r b - 1)) % (6 * bp₁.K))) =
       bp₁.nSide - 1 := by
-  have hv₁ := hbal₁.core
-  obtain ⟨hr_pos, hcur_le_rm1⟩ :=
-    (hbal₁.hyst b hb).pos_r_and_actCur_lt hv₁.K_ge (hv₁.bkt_bounds b hb).2.2.2.1 hcnt
+  obtain ⟨hr_pos, hcur_le_rm1⟩ := (hbal₁.hyst b hb).pos_r_and_actCur_lt hcnt
   refine ⟨hr_pos, hcur_le_rm1, ?_⟩
   have hloc : bp₁.bktCount b - 1 = bp₁.q b * bp₁.K + (bp₁.r b - 1) := by
     unfold bktCount
@@ -2185,11 +1923,7 @@ private theorem commitPopBktBack_fields {bp₁ : BlockPoolState} (hbal₁ : bp�
     exact ⟨by stride_omega, by stride_omega⟩
   have hrem_zero : bp₁.rem = 0 → 1 ≤ bp₁.bFull ∧ bp'.bFull = bp₁.bFull - 1 ∧
       bp'.rem = bp₁.K - 1 ∧ bp₁.blkTag (bp₁.bFull - 1) = 0 := fun hr0 => by
-    obtain ⟨hBf_pos, hP0, _, _⟩ := hbal₁.rem_zero_top_block hn_pos hr0
-    have hns : bp₁.nSide - 1 = (bp₁.bFull - 1) * bp₁.K + (bp₁.K - 1) := by
-      have hns := bp₁.nSide_eq
-      rw [hr0, add_zero] at hns
-      omega
+    obtain ⟨hBf_pos, hP0, _, hns⟩ := hbal₁.rem_zero_top_block hn_pos hr0
     unfold bFull rem
     rw [hn', hK', hns]
     exact ⟨hBf_pos, Nat.mul_add_div_of_lt _ (by omega), Nat.mul_add_mod_of_lt (by omega), hP0⟩

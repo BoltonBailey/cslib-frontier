@@ -15,6 +15,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWh
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.UpdateSimp
 import Mathlib.Tactic.Ring
 
@@ -629,33 +630,6 @@ theorem memoryCost_prepPopBktBackMetaProg (x : BlockPoolLayout × ℕ) (s : Memo
     ∃ bp : BlockPoolState, L.Valid w ∧ L.inFrontier s.frontier ∧ BlockPoolRep L bp s.mem ∧
       bp.Balanced ∧ b < L.M ∧ 0 < bp.bktCount b
 
-private theorem bkt_pos_r_and_actCur_lt {bp : BlockPoolState} {b : ℕ} (hcv : bp.CoreValid)
-    (hh : bp.BktHyst b 0) (hb : b < bp.M) (hcnt : 0 < bp.bktCount b) :
-    1 ≤ bp.r b ∧ bp.actCur b ≤ bp.r b - 1 := by
-  have hK := hcv.K_ge
-  have hc_le := (hcv.bkt_bounds b hb).2.2.2.1
-  have hcur_le := BlockPoolState.actCur_le_K hc_le
-  unfold BlockPoolState.BktHyst at hh
-  by_cases hc0 : bp.actCode b = 0
-  · rw [ite_eq_left hc0] at hh
-    have hac0 : bp.actCur b = 0 := by rw [BlockPoolState.actCur_of_val hc0, ite_eq_left rfl]
-    rw [hac0]
-    by_cases hq0 : bp.q b = 0
-    · unfold BlockPoolState.bktCount at hcnt
-      rw [hq0] at hcnt
-      omega
-    · have := hh.2 (Nat.pos_of_ne_zero hq0)
-      omega
-  · rw [ite_eq_right hc0] at hh
-    by_cases hcK : bp.actCode b ≤ bp.K
-    · rw [ite_eq_left hcK] at hh
-      have hcur_lt : bp.actCur b < bp.K := by
-        rw [BlockPoolState.actCur_of_val rfl, ite_eq_right hc0, ite_eq_left hcK]
-        omega
-      omega
-    · rw [ite_eq_right hcK] at hh
-      omega
-
 private theorem popEnd_live_facts {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {m : ℕ → ℕ} (hval : L.Valid w) (hrep : BlockPoolRep L bp m) (hbal : bp.Balanced)
     (hb : b < L.M) (hcnt : 0 < bp.bktCount b) :
@@ -667,7 +641,7 @@ private theorem popEnd_live_facts {w b : ℕ} {L : BlockPoolLayout} {bp : BlockP
   have hcv := hbal.core
   have hK := hrep.K_eq
   have hb_bp : b < bp.M := hrep.M_eq ▸ hb
-  obtain ⟨hr_pos, hcur_le⟩ := bkt_pos_r_and_actCur_lt hcv (hbal.hyst b hb_bp) hb_bp hcnt
+  obtain ⟨hr_pos, hcur_le⟩ := (hbal.hyst b hb_bp).pos_r_and_actCur_lt hcnt
   have hrm1 : bp.r b - 1 < bp.r b := Nat.sub_lt hr_pos Nat.one_pos
   have hlive : bp.LiveTail (bp.popEndCoord b) := ⟨b, hb_bp, bp.r b - 1, hcur_le, hrm1, rfl⟩
   have hbc_le := hrep.bktCount_le_nSide hcv hb
@@ -678,38 +652,6 @@ private theorem popEnd_live_facts {w b : ℕ} {L : BlockPoolLayout} {bp : BlockP
   have htr := hrep.bkt_tailRing b hb (bp.r b - 1) hcur_le hrm1
   refine ⟨hr_pos, hcur_le, hlive, hn_pos, hbc_le, hrk, ?_⟩
   simpa only [BlockPoolState.popEndCoord, hK] using htr
-
-private theorem popTopCoord_live_facts {bp : BlockPoolState} (hbal : bp.Balanced)
-    (hn : 0 < bp.nSide) :
-    bp.LiveTail bp.popTopCoord ∧
-    (0 < bp.rem → bp.blkTag bp.bFull = 0 ∨ bp.blkTag bp.bFull = 2) ∧
-    (bp.rem = 0 → 1 ≤ bp.bFull ∧ bp.blkTag (bp.bFull - 1) = 0) := by
-  have hcv := hbal.core
-  have hrem_lt : bp.rem < bp.K := Nat.mod_lt bp.nSide hcv.K_pos
-  have htop := hcv.blkTag_top
-  have hrem0_aux : bp.rem = 0 → 1 ≤ bp.bFull ∧ bp.blkTag (bp.bFull - 1) = 0 := fun hrem0 => by
-    have hBf : 1 ≤ bp.bFull := by
-      have hns := bp.nSide_eq
-      by_contra h0
-      have hbf0 : bp.bFull = 0 := by omega
-      rw [hbf0, zero_mul, hrem0, add_zero] at hns
-      omega
-    have ht0 : bp.blkTag (bp.bFull - 1) = 0 := by
-      by_contra hne
-      have := hbal.low_blk (bp.bFull - 1) (by omega) hne
-      omega
-    exact ⟨hBf, ht0⟩
-  refine ⟨?_, fun _ => Or.inl htop, hrem0_aux⟩
-  by_cases hr : 0 < bp.rem
-  · have htb := hcv.tail_bwd bp.bFull le_rfl (bp.rem - 1) (by omega) (Or.inr (by omega))
-      (Or.inl htop)
-    rw [BlockPoolState.popTopCoord, ite_eq_left hr]
-    exact ⟨_, htb.1, _, htb.2.2.1, htb.2.2.2.1, by rw [add_circOffset_mod htb.2.1, htb.2.2.2.2]⟩
-  · obtain ⟨hBf, ht0⟩ := hrem0_aux (Nat.eq_zero_of_not_pos hr)
-    have htb := hcv.tail_bwd (bp.bFull - 1) (by omega) (bp.K - 1) (by omega)
-      (Or.inl (by omega)) (Or.inl ht0)
-    rw [BlockPoolState.popTopCoord, ite_eq_right hr]
-    exact ⟨_, htb.1, _, htb.2.2.1, htb.2.2.2.1, by rw [add_circOffset_mod htb.2.1, htb.2.2.2.2]⟩
 
 private theorem popTop_read_aux {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {m : ℕ → ℕ} (hval : L.Valid w) (hrep : BlockPoolRep L bp m) (hbal : bp.Balanced)
@@ -726,7 +668,6 @@ private theorem popTop_read_aux {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolS
   have hK := hrep.K_eq
   have hcv := hbal.core
   have hbf_lt : bp.bFull < L.maxBlks := hcv.bFull_lt_maxBlks (hK ▸ hrep.nSide_lt)
-  have htop := popTopCoord_live_facts hbal hn
   have mk : ∀ P off, P ≤ bp.bFull → (bp.blkTag P = 0 ∨ bp.blkTag P = 2) → off < bp.K →
       4 * P + 2 < 4 * L.maxBlks ∧ Fits w (4 * P + 2) ∧
       readPacked L.blkBase L.ptrBits L.w m (4 * P + 2) = bp.blkMeta2 P ∧
@@ -744,10 +685,11 @@ private theorem popTop_read_aux {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolS
       rw [← hK]
       exact (h_le.trans_le h8_16).trans (hval.hwEq ▸ hval.fit_tailOwner),
       hm2 ▸ hval.fits_readPacked_ptr⟩
-  refine ⟨fun hr => mk _ _ le_rfl (htop.2.1 hr)
+  refine ⟨fun _ => mk _ _ le_rfl (Or.inl hcv.blkTag_top)
       (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (Nat.mod_lt bp.nSide hcv.K_pos)),
-    fun hr0 => let ⟨hBf, ht0⟩ := htop.2.2 hr0; ⟨hBf, hK ▸ mk _ _ (by omega) (Or.inl ht0)
-      (Nat.sub_lt hcv.K_pos Nat.one_pos)⟩⟩
+    fun hr0 => ?_⟩
+  have htop := hbal.rem_zero_top_block hn hr0
+  exact ⟨htop.1, hK ▸ mk _ _ (Nat.sub_le ..) (Or.inl htop.2.1) (Nat.sub_lt hcv.K_pos Nat.one_pos)⟩
 
 private theorem prepPop_read_t2_ft {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {s₀ : Memory.State} (hval : L.Valid w) (hfr : L.inFrontier s₀.frontier)
@@ -789,7 +731,7 @@ theorem prepPopBktBackMetaProg_framedTriple {w b : ℕ} {L : BlockPoolLayout}
       L.BktMetaOtherFrame s₀.mem t.mem := by
   have hd := hval.disj_pairs
   have hpe := popEnd_live_facts hval hrep hbal hb hcnt
-  have hpt := popTopCoord_live_facts hbal hpe.2.2.2.1
+  have hpt := hbal.popTopCoord_live_and_phys hpe.2.2.2.1
   have hb_hdr := (BlockPoolLayout.inFrontier_bounds hfr).1
   have hrd1 := (hrep.bkt_r b hb) ▸ ft_rdBktMeta hval hfr
     (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 1) (by omega))
@@ -889,7 +831,7 @@ theorem realizesBounded_prepPopBktBackMeta :
     | exact hpe.2.2.2.2.2.1 | exact hpe.2.2.2.2.2.1.trans hval.fits_tailRingCap
     | exact ⟨bp, hval, hfr, hrep, hbal, rfl, hpe.2.2.2.1⟩
     | exact ⟨bp, hval, hfr, hrep, hbal.core, hpe.2.2.1,
-        (popTopCoord_live_facts hbal hpe.2.2.2.1).1⟩
+        (hbal.popTopCoord_live_and_phys hpe.2.2.2.1).1⟩
     | (have := hval.fit_tailOwner
        have := hpe.1
        have : Fits w (bp.r b) := hrep.bkt_r b hb ▸ hval.fits_readPacked_ptr
@@ -949,9 +891,8 @@ private theorem commitPop_pre_facts {b : ℕ} {L : BlockPoolLayout} {bp : BlockP
   have hcv := hbal.core
   have hK := hrep.K_eq
   have hb_bp : b < bp.M := hrep.M_eq ▸ hb
-  obtain ⟨hr_pos, _⟩ := bkt_pos_r_and_actCur_lt hcv (hbal.hyst b hb_bp) hb_bp hcnt
+  obtain ⟨hr_pos, _⟩ := (hbal.hyst b hb_bp).pos_r_and_actCur_lt hcnt
   have hn_pos : 0 < bp.nSide := lt_of_lt_of_le hcnt (hrep.bktCount_le_nSide hcv hb)
-  have hpt := popTopCoord_live_facts hbal hn_pos
   have hbf_lt : bp.bFull < L.maxBlks := hcv.bFull_lt_maxBlks (hK ▸ hrep.nSide_lt)
   refine ⟨hr_pos, hn_pos, ?_, ?_⟩
   · intro hr
@@ -966,7 +907,7 @@ private theorem commitPop_pre_facts {b : ℕ} {L : BlockPoolLayout} {bp : BlockP
       omega
     rw [hsub, Nat.add_mul_div_right _ _ hcv.K_pos, Nat.div_eq_of_lt hlt, Nat.zero_add]
   · intro hr0
-    obtain ⟨hBf, ht0⟩ := hpt.2.2 hr0
+    obtain ⟨hBf, ht0, _, hlast⟩ := hbal.rem_zero_top_block hn_pos hr0
     have hpos := (hcv.unres_bwd (bp.bFull - 1) (by omega) ht0).1
     have hu_le : bp.unresLen ≤ L.maxBlks := hcv.unresLen_le_bFull.trans hbf_lt.le
     have hPl : bp.unresStack (bp.unresLen - 1) < L.maxBlks :=
@@ -981,14 +922,7 @@ private theorem commitPop_pre_facts {b : ℕ} {L : BlockPoolLayout} {bp : BlockP
       unfold BlockPoolState.commitPopBktBack
       rw [ite_eq_right (by omega : ¬ 0 < bp.rem)]
       change (bp.nSide - 1) / bp.K = bp.bFull - 1
-      have hmul : bp.bFull * bp.K = (bp.bFull - 1) * bp.K + bp.K := by
-        rw [← Nat.add_one_mul, Nat.sub_add_cancel hBf]
-      have hsub : bp.nSide - 1 = bp.K - 1 + (bp.bFull - 1) * bp.K := by
-        have := bp.nSide_eq
-        have := hcv.K_pos
-        omega
-      rw [hsub, Nat.add_mul_div_right _ _ hcv.K_pos,
-        Nat.div_eq_of_lt (Nat.sub_lt hcv.K_pos Nat.one_pos), Nat.zero_add]
+      rw [hlast, Nat.mul_add_div_of_lt _ (Nat.sub_lt hcv.K_pos Nat.one_pos)]
     exact ⟨hBf, ht0, hpos, Nat.lt_of_le_of_lt (Nat.zero_le _) hpos, hu_le, hPl, htb_lt,
       hft_lt, hbf'⟩
 

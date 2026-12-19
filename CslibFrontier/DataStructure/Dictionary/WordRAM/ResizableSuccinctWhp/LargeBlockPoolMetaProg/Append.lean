@@ -16,7 +16,6 @@ import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -51,14 +50,9 @@ private theorem tailRing_slot_ne_add {L : BlockPoolLayout} {bp : BlockPoolState}
 private theorem bFull_succ_lt_of_not_mid {L : BlockPoolLayout} {bp : BlockPoolState}
     (hv : bp.CoreValid) (hK : bp.K = L.K) (hnfull : ¬ bp.rem + 1 < L.K)
     (hn_max : bp.nSide + 1 < L.maxBlks * L.K) : bp.bFull + 1 < L.maxBlks := by
-  have := bp.nSide_eq
-  have hrm_lt : bp.rem < bp.K := Nat.mod_lt bp.nSide hv.K_pos
-  rw [← hK] at hnfull
-  change ¬ bp.rem + 1 < bp.K at hnfull
-  have hmul : (bp.bFull + 1) * bp.K < L.maxBlks * bp.K := by
-    rw [Nat.add_one_mul]
-    exact (by omega : bp.bFull * bp.K + bp.K ≤ bp.nSide + 1).trans_lt (hK ▸ hn_max)
-  exact Nat.lt_of_mul_lt_mul_right hmul
+  refine Nat.lt_of_mul_lt_mul_right (show (bp.bFull + 1) * bp.K < L.maxBlks * bp.K from ?_)
+  rw [← hv.nSide_succ_of_last_slot (hK ▸ hnfull), hK]
+  exact hn_max
 
 /-- Bind tail ring entry `(b, rk)` to tail coordinate `tIdx` and update `tailOwner`. -/
 @[expose] def bindTailSlotProg : BlockPoolLayout × (ℕ × (ℕ × ℕ)) → Memory.Prog Unit
@@ -281,26 +275,6 @@ theorem realizesBounded_allocTbFor :
          stride_omega)
       | stride_omega
 
-private theorem rawAppend_common_facts_loc {bp : BlockPoolState} (hbal : bp.Balanced)
-    {b : ℕ} (hb : b < bp.M) :
-    bp.r b + 1 < 6 * bp.K ∧ bp.blkMeta2 bp.bFull * bp.K + bp.rem < 8 * bp.M * bp.K := by
-  have hv := hbal.core
-  have hK := hv.K_pos
-  have hK64 := hv.K_ge
-  have hoff_lt : bp.rem < bp.K := Nat.mod_lt bp.nSide hK
-  obtain ⟨htb_top_lt, _⟩ := hv.tbAlloc.tb_fwd bp.bFull le_rfl (Or.inl hv.blkTag_top)
-  obtain ⟨_, _, _, hc_le, _⟩ := hv.bkt_bounds b hb
-  have hh_b := hbal.hyst b hb
-  have hr_add_lt : bp.r b + 1 < 6 * bp.K := by
-    unfold BlockPoolState.BktHyst at hh_b
-    have := BlockPoolState.actCur_le_K hc_le
-    split_ifs at hh_b
-    all_goals omega
-  refine ⟨hr_add_lt, ?_⟩
-  rw [Nat.mul_comm (bp.blkMeta2 bp.bFull)]
-  exact Nat.mul_add_lt_mul_of_lt_of_lt
-    (htb_top_lt.trans_le hv.tbAlloc.tbHighWater_le_max) hoff_lt
-
 private structure RawPostAppendCommon (bp bp' : BlockPoolState) (b : ℕ) : Prop where
   M : bp'.M = bp.M
   K : bp'.K = bp.K
@@ -324,16 +298,11 @@ private structure RawPostAppendCommon (bp bp' : BlockPoolState) (b : ℕ) : Prop
 
 private theorem rawPostAppend_common_loc (bp : BlockPoolState) (b : ℕ) :
     RawPostAppendCommon bp (bp.rawPostAppend b) b := by
-  unfold BlockPoolState.rawPostAppend
-  by_cases hmid : bp.rem + 1 < bp.K
-  · rw [ite_eq_left hmid]
+  dsimp only [BlockPoolState.rawPostAppend, BlockPoolState.allocTbFor,
+    BlockPoolState.unresPush, BlockPoolState.bindTailSlot]
+  split_ifs <;>
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       fun j hj4 hj8 => by match j, hj4, hj8 with | 4, _, _ | 5, _, _ | 6, _, _ | 7, _, _ => rfl⟩
-  · rw [ite_eq_right hmid]
-    unfold BlockPoolState.allocTbFor BlockPoolState.unresPush BlockPoolState.bindTailSlot
-    split_ifs <;>
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        fun j hj4 hj8 => by match j, hj4, hj8 with | 4, _, _ | 5, _, _ | 6, _, _ | 7, _, _ => rfl⟩
 
 private abbrev rawAppendWrite3Upd (L : BlockPoolLayout) (g₀ : BlockPoolCell → ℕ)
     (b rk_new t_new n_new r_new : ℕ) : BlockPoolCell → ℕ :=
@@ -493,23 +462,17 @@ private theorem rawPostAppend_else_fields {bp : BlockPoolState} (hv : bp.CoreVal
     bp'.freeTbStack = bp.freeTbStack ∧
     bp'.tbPhysBlk = (bp.allocTbFor (bp.bFull + 1)).tbPhysBlk ∧
     bp'.blkMeta2 = (bp.allocTbFor (bp.bFull + 1)).blkMeta2 := by
-  have hK := hv.K_pos
-  have hns1 : bp.nSide + 1 = (bp.bFull + 1) * bp.K := by
-    have := bp.nSide_eq
-    have : bp.rem < bp.K := Nat.mod_lt bp.nSide hK
-    rw [Nat.add_one_mul]
-    omega
   have hc := rawPostAppend_common_loc bp b
   have hbf : (bp.rawPostAppend b).bFull = bp.bFull + 1 := by
-    rw [BlockPoolState.bFull, hc.nSide, hc.K, hns1, Nat.mul_div_cancel _ hK]
+    rw [BlockPoolState.bFull, hc.nSide, hc.K, hv.nSide_succ_of_last_slot hmid,
+      Nat.mul_div_cancel _ hv.K_pos]
   refine ⟨hbf, ?_⟩
   unfold BlockPoolState.rawPostAppend
   rw [ite_eq_right hmid]
   unfold BlockPoolState.allocTbFor BlockPoolState.unresPush BlockPoolState.bindTailSlot
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · ext Q
-    split_ifs <;> by_cases h1 : Q = bp.bFull + 1 <;> by_cases h0 : Q = bp.bFull <;>
-      simp [h1, h0, hv.blkTag_top]
+  · split_ifs <;> simp [show Function.update bp.blkTag bp.bFull 0 = bp.blkTag from
+        Function.update_eq_self_iff.mpr hv.blkTag_top.symm]
   all_goals split_ifs <;> rfl
 
 private theorem rawPostAppend_else_blk_tb_abs {b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
@@ -896,12 +859,13 @@ theorem rawPostAppendMetaProg_framedTriple {w b : ℕ} {L : BlockPoolLayout} {bp
     Memory.FramedTriple w s₀ (rawPostAppendMetaProg (L, b)) 60 L.footprint fun _ t =>
       Memory.WellFormed w t ∧ t.frontier = s₀.frontier ∧
       BlockPoolRep L (bp.rawPostAppend b) t.mem ∧ L.BktMetaOtherFrame s₀.mem t.mem := by
-  have hrb_lt : bp.r b + 1 < 2 ^ L.ptrBits :=
-    (rawAppend_common_facts_loc hbal (hrep.M_eq ▸ hb)).1.trans_le ((hrep.K_eq ▸ by
-      nlinarith [hval.hM] : 6 * bp.K ≤ 8 * L.M * L.K).trans hval.htailCap)
+  have hcf := hbal.rawAppend_bounds (hrep.M_eq ▸ hb)
+  have hrb_lt : bp.r b + 1 < 2 ^ L.ptrBits := by
+    obtain ⟨_, _, h6K, _⟩ := ptr_bounds hval
+    exact hcf.1.trans_le (hrep.K_eq ▸ h6K)
   have c12 := rawAppend_write3_abs hval hwf hfr hb
     (Nat.mod_lt (bp.head b + bp.r b) (Nat.mul_pos (by decide) hval.K_pos))
-    (hrep.M_eq ▸ hrep.K_eq ▸ (rawAppend_common_facts_loc hbal (hrep.M_eq ▸ hb)).2) hn_fit hrb_lt
+    (hrep.M_eq ▸ hrep.K_eq ▸ hcf.2) hn_fit hrb_lt
   unfold rawPostAppendMetaProg rawPostAppendReadProg
   simp only [bind_assoc, pure_bind]
   refine (rawPostAppend_reads_ft hval hfr hrep hbal.core hb
@@ -994,13 +958,13 @@ private theorem rawPostAppend_realize_pre {w b : ℕ} {L : BlockPoolLayout} {bp 
     RawPostAppendPre L bp s b := by
   have hK := hrep.K_eq
   have hBf_lt := hbal.core.bFull_lt_maxBlks (hK ▸ hrep.nSide_lt)
-  have hcf := rawAppend_common_facts_loc hbal (hrep.M_eq ▸ hb)
+  have hcf := hbal.rawAppend_bounds (hrep.M_eq ▸ hb)
   rw [hK] at hcf
   have h_bf2 : readPacked L.blkBase L.ptrBits L.w s.mem (4 * bp.bFull + 2) = bp.blkMeta2 bp.bFull :=
     hrep.blkMeta2 bp.bFull le_rfl
-  have hKM : 6 * L.K ≤ 8 * L.M * L.K := by nlinarith [hval.hM]
+  obtain ⟨_, _, h6K, _⟩ := ptr_bounds hval
   exact ⟨h_bf2, hrep.bkt_r b hb, hrep.bkt_head b hb, hrep.hdr_nSide,
-    hcf.1.trans_le (hKM.trans hval.htailCap), by omega, hrep.M_eq ▸ hcf.2,
+    hcf.1.trans_le h6K, by omega, hrep.M_eq ▸ hcf.2,
     Nat.mod_lt _ (Nat.mul_pos (by decide) hval.K_pos)⟩
 
 private theorem clientState_rawPostAppendRead (L : BlockPoolLayout) (b : ℕ) (s : Memory.State) :
