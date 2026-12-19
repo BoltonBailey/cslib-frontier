@@ -45,6 +45,8 @@ avoiding repeated `ENNReal.toNNReal_mono` / `PMF.apply_ne_top` / `PMF.bind_apply
   characterization for `Game.advantage` from `Game.succProbability` comparisons.
 * `Cslib.Crypto.Game.coe_advantage_bind_le_affine_tsum`: pointwise affine advantage bounds over
   `μ.support` average into an affine expected-error bound.
+* `Cslib.Crypto.Game.advantage_bind_split_bad`: bad-event and `good`-filter decomposition for two
+  two-stage games agreeing outside `bad ∨ good`.
 -/
 
 public section
@@ -145,5 +147,29 @@ theorem succProbability_bind_gap {ι : Type*} (μ : PMF ι) (g₀ g₁ h₀ h₁
   · simp [hr]
   · rw [← mul_sub, ← mul_sub, h r ((PMF.mem_support_iff μ r).mpr hr)]
     ring
+
+/-- General cancellation-and-bad-event lemma: when two games `f` and `g` over a common prefix `μ`
+agree whenever `¬ bad a ∧ ¬ good a`, their advantage is bounded by `Pr[bad]` plus the advantage
+of the `good`-filtered games. -/
+theorem advantage_bind_split_bad {α : Type*} (μ : PMF α) (bad good : α → Bool)
+    (f g : α → Game) (hagree : ∀ a, bad a = false → good a = false → f a = g a) :
+    advantage (μ.bind f) (μ.bind g) ≤
+      succProbability (μ.bind fun a => PMF.pure (bad a)) +
+        advantage (μ.bind fun a => if good a then f a else PMF.pure false)
+          (μ.bind fun a => if good a then g a else PMF.pure false) := by
+  let m : α → Game := fun a => if good a then f a else g a
+  refine (advantage_triangle (μ.bind f) (μ.bind m) (μ.bind g)).trans (add_le_add ?_ ?_)
+  · exact advantage_bind_le_succProbability_bind μ f m (fun a => PMF.pure (bad a)) fun a => by
+      cases hg : good a
+      · cases hb : bad a
+        · simp [m, hg, hagree a hb hg]
+        · simp only [m, hg, Bool.false_eq_true, ↓reduceIte, PMF.pure_apply_self]
+          exact ⟨(PMF.coe_le_one _ _).trans le_add_self, (PMF.coe_le_one _ _).trans le_add_self⟩
+      · simp [m, hg]
+  · refine le_of_eq (by
+      simpa only [one_mul] using advantage_eq_mul_of_sub_eq (c := 1) <|
+        succProbability_bind_gap μ m g (fun a => if good a then f a else PMF.pure false)
+          (fun a => if good a then g a else PMF.pure false) 1 fun a _ => by
+            cases hg : good a <;> simp [m, hg])
 
 end Cslib.Crypto.Game

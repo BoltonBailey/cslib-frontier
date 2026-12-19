@@ -935,46 +935,6 @@ section SecurityProofs
 
 open scoped ENNReal
 
-/-- General cancellation-and-bad-event lemma: when two games `f` and `g` over a common prefix `μ`
-agree whenever `¬ bad a ∧ ¬ good a`, their advantage is bounded by `Pr[bad]` plus the advantage
-of the `good`-filtered games. -/
-private theorem advantage_bind_split_bad {α : Type*} (μ : PMF α) (bad good : α → Bool)
-    (f g : α → Game) (hagree : ∀ a, bad a = false → good a = false → f a = g a) :
-    Game.advantage (μ.bind f) (μ.bind g) ≤
-      Game.succProbability (μ.bind fun a => PMF.pure (bad a)) +
-        Game.advantage (μ.bind fun a => if good a then f a else PMF.pure false)
-          (μ.bind fun a => if good a then g a else PMF.pure false) := by
-  let m : α → Game := fun a => if good a then f a else g a
-  refine (Game.advantage_triangle (μ.bind f) (μ.bind m) (μ.bind g)).trans (add_le_add ?_ ?_)
-  · exact Game.advantage_bind_le_succProbability_bind μ f m (fun a => PMF.pure (bad a)) fun a => by
-      cases hg : good a
-      · cases hb : bad a
-        · simp [m, hg, hagree a hb hg]
-        · simp only [m, hg, Bool.false_eq_true, ↓reduceIte, PMF.pure_apply_self]
-          exact ⟨(PMF.coe_le_one _ _).trans le_add_self, (PMF.coe_le_one _ _).trans le_add_self⟩
-      · simp [m, hg]
-  · refine le_of_eq (by
-      simpa only [one_mul] using Game.advantage_eq_mul_of_sub_eq (c := 1) <|
-        Game.succProbability_bind_gap μ m g (fun a => if good a then f a else PMF.pure false)
-          (fun a => if good a then g a else PMF.pure false) 1 fun a _ => by
-            cases hg : good a <;> simp [m, hg])
-
-/-- Two distinct queries to a finite ideal PRF return two independent uniform draws from `R`. -/
-private theorem eval_prfIdeal_two_distinct {D R : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] (q₁ q₂ : D) (hne : q₁ ≠ q₂) (cont : R → R → ProbComp Bool) :
-    (PMF.uniformOfFintype (D → R)).bind (fun f => ProbComp.eval (cont (f q₁) (f q₂))) =
-    (PMF.uniformOfFintype R).bind fun v₁ =>
-      (PMF.uniformOfFintype R).bind fun v₂ => ProbComp.eval (cont v₁ v₂) := by
-  have h := PRF.eval_idealExperiment_eq_runWith_memoize ((do
-    let v₁ ← ProbOracleComp.query q₁
-    let v₂ ← ProbOracleComp.query q₂
-    ProbOracleComp.sample (cont v₁ v₂)) : ProbOracleComp (fun _ : D => R) Bool)
-  simpa only [PRF.idealExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
-    ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_sample,
-    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_sample,
-    memoize, List.lookup, beq_eq_false_iff_ne.mpr hne.symm, pmf_norm,
-    show (fun x : Bool => x) = id from rfl, PMF.map_id] using h
-
 /-- Output record of `tls13Prefix`. -/
 private structure TLS13PrefixOut (G : Type) (q : ℕ) (R Aux Sig K PK SK St₂ : Type) where
   pk : PK
@@ -1252,7 +1212,7 @@ private theorem matchedReal_to_uniformHs_adv_le
       ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_query,
       ProbComp.eval_pure, ProbComp.eval_uniform, pmf_norm]
     pmf_swap with pk x y rC rS
-    exact eval_prfIdeal_two_distinct _ _ (by rintro ⟨⟩) fun sHTS dHS =>
+    exact PRF.eval_ideal_two _ _ (by rintro ⟨⟩) fun sHTS dHS =>
       tls13RunMatchedStage S M cont pk.1 pk.2 rC rS (x • S.g) (y • S.g)
         (S.expand sHTS .finished S.emptyHash) dHS
   rw [← hHop3]
@@ -1400,7 +1360,7 @@ theorem tls13_forwardSecrecy_adv_le
     simp only [tls13FSExperiment, tls13Prefix, tls13FSFinish, ProbComp.eval_bind,
       ProbComp.eval_pure, pmf_norm]
   rw [Experiment.advantage, hEq false, hEq true]
-  refine (advantage_bind_split_bad _
+  refine (Game.advantage_bind_split_bad _
     (bad := fun o => S.sigVerify o.pk (S.cvSignMsg o.tCV_C) o.flightC.certVerify &&
       decide (o.tCV_C ≠ o.tS.fin.cv)) (good := fun o => decide (o.tCV_C = o.tS.fin.cv)) _ _
     fun o hbad hgood => by
@@ -1447,7 +1407,7 @@ theorem tls13_forwardSecrecy_adv_le
     · simp [ProbOracleComp.run_pure, pmf_norm, PMF.bind_const]
     · split_ifs <;> simp only [ProbOracleComp.run_bind, ProbOracleComp.run_query,
         ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_uniform, pmf_norm]
-      · exact eval_prfIdeal_two_distinct _ _ (by rintro ⟨⟩) fun c s => A.phase3 _ _ (some (c, s))
+      · exact PRF.eval_ideal_two _ _ (by rintro ⟨⟩) fun c s => A.phase3 _ _ (some (c, s))
       · exact PMF.bind_const _ _
   · exact le_rfl
 

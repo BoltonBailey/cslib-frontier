@@ -7,13 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Computational.Encryption.KEMDEM
 public import CslibFrontier.Crypto.Computational.Encryption.PolyTime
 public import CslibFrontier.Foundations.Data.BitString.List.Operations
 public import CslibFrontier.Languages.Probabilistic.BitString
-import CslibFrontier.Probability.BitString.List
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
@@ -85,8 +84,8 @@ representation conventions:
 
 * `Cslib.Crypto.Encryption.kemRealGameWith`, `Cslib.Crypto.Encryption.kemIdealGameWith`:
   shared challenger continuations for the CPA and adaptive decapsulation experiments.
-* `Cslib.Crypto.Encryption.encKEMChallenge`: the encoding of a KEM distinguisher's input
-  `(pk, (k, ctKem))`.
+* `Cslib.Crypto.Encryption.encKEMChallenge`, `Cslib.Crypto.Encryption.decKEMChallenge`: the
+  encoding and total polynomial-time decoder for a KEM distinguisher's input `(pk, (k, ctKem))`.
 * `Cslib.Crypto.Encryption.kemRealGame`, `Cslib.Crypto.Encryption.kemIdealGame`,
   `Cslib.Crypto.Encryption.KEMINDCPA`: real and ideal KEM IND-CPA experiments and security.
 * `Cslib.Crypto.Encryption.demGameOn`, `Cslib.Crypto.Encryption.demGame`,
@@ -114,7 +113,8 @@ representation conventions:
 
 ## Main results
 
-* `Cslib.Crypto.Encryption.isPPTOn_kemRealGame`,
+* `Cslib.Crypto.Encryption.computableInPolyTime_decKEMChallenge`,
+  `Cslib.Crypto.Encryption.isPPTOn_kemRealGame`,
   `Cslib.Crypto.Encryption.isPPTOn_kemIdealGame`,
   `Cslib.Crypto.Encryption.isPPTOn_demGameOn`,
   `Cslib.Crypto.Encryption.isPPTOn_demGame`,
@@ -201,6 +201,17 @@ noncomputable def kemIdealGameWith (keyLen : ℕ → ℕ)
 key and the encapsulation, as nested framed pairs. -/
 abbrev encKEMChallenge : List Bool × List Bool × List Bool ↪ List Bool :=
   encProd encBits (encProd encBits encBits)
+
+/-- Total polynomial-time decoder for `encKEMChallenge` (`(pk, (k, ctKem))`). -/
+def decKEMChallenge : Decoder encKEMChallenge :=
+  Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)
+
+/-- `decKEMChallenge.decode` is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_decKEMChallenge :
+    ComputableInPolyTime decKEMChallenge.decode encBits
+      (encProd encBits (encProd encBits encBits)) :=
+  decKEMChallenge.computableInPolyTime
 
 /-- The real experiment of `KEMINDCPA`, the KEM game of [CramerShoup2003] §7.1.2 without
 decryption queries (Exercise 11.9's Experiment `0` of [BonehShoup2023] with `pk` also given):

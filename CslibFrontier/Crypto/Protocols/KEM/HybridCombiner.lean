@@ -112,16 +112,6 @@ dec_structure encHybridCiphertext decHybridCiphertext :
 dec_structure encMalBindKClaim decMalBindKClaim : MalBindKClaim (List Bool) (List Bool) where
   sk₁ : Decoder.bits, ct₁ : Decoder.bits, sk₂ : Decoder.bits, ct₂ : Decoder.bits
 
-/-- Total polynomial-time decoder for `Encryption.encKEMChallenge` (`(pk, (key, ct))`). -/
-def decKEMChallenge : Decoder encKEMChallenge :=
-  Decoder.pair Decoder.bits (Decoder.pair Decoder.bits Decoder.bits)
-
-@[local fun_prop]
-private theorem computableInPolyTime_decKEMChallenge :
-    ComputableInPolyTime decKEMChallenge.decode encBits
-      (encProd encBits (encProd encBits encBits)) :=
-  decKEMChallenge.computableInPolyTime
-
 /-- Bundled context inputs `(n, ct₁, ct₂, pk₁, pk₂)` for word-level combiners. -/
 structure ContextInput where
   /-- Security parameter `n`. -/

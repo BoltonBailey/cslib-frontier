@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Control.Monad.Memoize
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.Product
@@ -44,6 +45,8 @@ reductions of `Cslib.Crypto.PRF.multiKeyReduction`, which the finite Luby–Rack
   two experiments, with the key or the random function sampled at the `PMF` level.
 * `Cslib.Crypto.PRF.eval_idealExperiment_eq_runWith_memoize`: the ideal experiment with the random
   function sampled lazily, one uniform value per new query, by a `memoize` list cache.
+* `Cslib.Crypto.PRF.eval_ideal_one`, `Cslib.Crypto.PRF.eval_ideal_two`: evaluating a uniform random
+  function at one query or two distinct queries yields independent uniform draws from the range.
 * `Cslib.Crypto.PRF.advantage_eq_zero_of_isQueryBounded_zero`: a test that makes no external
   queries has zero advantage.
 
@@ -125,5 +128,36 @@ theorem advantage_eq_zero_of_isQueryBounded_zero [Fintype Key] [Nonempty Key]
     hA.eval_run_eq_of_zero f oracle
   simp only [advantage, realExperiment, idealExperiment, ProbComp.eval_bind,
     ProbComp.eval_uniform, hrun, PMF.bind_const, Game.advantage_self]
+
+/-- Evaluating a uniform random function `f : D → R` at a single query `q₀` returns one uniform
+draw from `R`. -/
+theorem eval_ideal_one [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]
+    (q₀ : D) (cont : R → ProbComp Bool) :
+    (PMF.uniformOfFintype (D → R)).bind (fun f => ProbComp.eval (cont (f q₀))) =
+      (PMF.uniformOfFintype R).bind fun v => ProbComp.eval (cont v) := by
+  have h := eval_idealExperiment_eq_runWith_memoize ((do
+    let v ← ProbOracleComp.query q₀
+    ProbOracleComp.sample (cont v)) : ProbOracleComp (fun _ : D => R) Bool)
+  simpa only [idealExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
+    ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_sample,
+    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_sample,
+    memoize, List.lookup, pmf_norm, show (fun x : Bool => x) = id from rfl, PMF.map_id] using h
+
+/-- Evaluating a uniform random function `f : D → R` at two distinct queries `q₁ ≠ q₂` returns two
+independent uniform draws from `R`. -/
+theorem eval_ideal_two [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]
+    (q₁ q₂ : D) (hne : q₁ ≠ q₂) (cont : R → R → ProbComp Bool) :
+    (PMF.uniformOfFintype (D → R)).bind (fun f => ProbComp.eval (cont (f q₁) (f q₂))) =
+      (PMF.uniformOfFintype R).bind fun v₁ =>
+        (PMF.uniformOfFintype R).bind fun v₂ => ProbComp.eval (cont v₁ v₂) := by
+  have h := eval_idealExperiment_eq_runWith_memoize ((do
+    let v₁ ← ProbOracleComp.query q₁
+    let v₂ ← ProbOracleComp.query q₂
+    ProbOracleComp.sample (cont v₁ v₂)) : ProbOracleComp (fun _ : D => R) Bool)
+  simpa only [idealExperiment, ProbComp.eval_bind, ProbComp.eval_uniform,
+    ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_sample,
+    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_sample,
+    memoize, List.lookup, beq_eq_false_iff_ne.mpr hne.symm, pmf_norm,
+    show (fun x : Bool => x) = id from rfl, PMF.map_id] using h
 
 end Cslib.Crypto.PRF
