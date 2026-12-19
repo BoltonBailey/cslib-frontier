@@ -6,10 +6,10 @@ Authors: Karn Seth
 
 module
 
-import CslibFrontier.Crypto.Primitives.Garbling.BMR16
-import CslibFrontier.Crypto.Primitives.Garbling.BMR16.Word
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Primitives.Garbling.BMR16.CCR
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.PolyTime
 
 /-! # BMR16 garbling of mixed-modulus circuits: checked instances
@@ -25,7 +25,8 @@ Word-level checks (`BMR16.Word`): admissibility, plaintext and garbled evaluatio
 three-gate circuit `wordCrossMulC` (projection, addition, multiplication) and the projection
 `wordProj3To2C` from `ℤ₃` to `ℤ₂` with its `2` non-zero ciphertext rows, rejected challenges, and
 instances of word-level correctness and polynomial-time evaluation. A trace test checks that the
-reduction of the typed projection `proj3To2C` asks its queries under one tweak. -/
+reduction of the typed projection `proj3To2C` asks its queries under one tweak. Nonvacuity of the
+asymptotic `MixedModulusCCR` assumption is checked by `not_mixedModulusCCR_constEmpty`. -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
 set_option linter.privateModule false
@@ -447,6 +448,187 @@ theorem wordCrossMulC_garble_correct_and_polyTime :
     ?_⟩
   · exact computableInPolyTime_evalGarbledWord computableInPolyTime_testWordHash
       (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
+
+/-! ### Nonvacuity of `MixedModulusCCR` -/
+
+private def constEmptyHash : List Bool → List Bool → List Bool := fun _ _ => []
+
+private def wordColourTest : OracleDistinguisher := fun k _ => do
+  let q := encWordCCRQuery ⟨List.replicate k false, 0, 0, [0, 0], 1, 0⟩
+  let raw ← List.take 10 <$>
+    ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), q)
+  return decide ((Decoder.unary.list.decode raw).getD 1 1 = 0)
+
+private theorem isOraclePPT_wordColourTest : IsOraclePPT encBool wordColourTest := by
+  let encIn := encProd encUnary encBits
+  have hq : ComputableInPolyTime
+      (fun p : ℕ × List Bool => encWordCCRQuery ⟨List.replicate p.1 false, 0, 0, [0, 0], 1, 0⟩)
+      encIn encBits :=
+    ComputableInPolyTime.encoding_comp (by
+      have hrep : ComputableInPolyTime (fun p : ℕ × List Bool => List.replicate p.1 false)
+          encIn encBits :=
+        (ComputableInPolyTime.bitsReplicate false).comp (ComputableInPolyTime.fst _ _)
+      polytime)
+  have hpost : ComputableInPolyTime
+      (fun raw : List Bool => decide ((Decoder.unary.list.decode raw).getD 1 1 = 0))
+      encBits encBool := by polytime
+  exact ((IsOraclePPTOn.query_take () hq (ComputableInPolyTime.const 10)).map hpost).congr
+    fun _ _ _ _ => by simp [wordColourTest, ProbOracleComp.runWith_map, bind_pure_comp]
+
+private abbrev typedZeroQuery (k : ℕ) :
+    BitString k × CCRInput (sortMod [2]) (sortKeyLen [1]) :=
+  (tweakAt k 0, { source := 0, target := 0, label := 0, a := 1, b := 0 })
+
+private theorem encodeQuery_typedZeroQuery (k : ℕ) :
+    (codec k [2] [1]).encodeQuery (typedZeroQuery k) =
+      ((), encWordCCRQuery ⟨List.replicate k false, 0, 0, [0, 0], 1, 0⟩) := by
+  simp only [codec_encodeQuery, typedZeroQuery, encodeCCRQueryWord, Prod.mk.injEq, true_and]
+  congr 1
+  have htw : List.ofFn (tweakAt k 0) = List.replicate k false := by
+    rw [ofFn_tweakAt]
+    exact List.ext_getElem (by simp) fun i hi _ => by
+      simp [BitString.lowBits]
+  have hlbl : labelToWord [2] [1] (0 : Label (sortMod [2]) (sortKeyLen [1]) 0) = [0, 0] := by
+    rw [labelToWord_zero]; rfl
+  simp only [htw, hlbl, Fin.val_zero]
+  rfl
+
+private theorem isLegal_wordColourTest (k : ℕ) :
+    CCRAdversary.IsLegal ((codec k [2] [1]).adapt (wordColourTest k [])) := by
+  intro reqs b hrun
+  simp only [wordColourTest, OracleCodec.adapt_bind, OracleCodec.adapt_map,
+    OracleCodec.adapt_query, OracleCodec.adapt_pure] at hrun
+  obtain ⟨r₁, raw, r₂, h₁, h₂, rfl⟩ := hrun.bind
+  obtain ⟨rfl, -⟩ := h₂
+  rw [List.append_nil]
+  obtain ⟨r₃, raw', r₄, h₃, h₄, rfl⟩ :=
+    (show IsRun (_ >>= fun x => pure (List.take 10 x)) r₁ raw from by
+      simpa only [map_eq_bind_pure_comp, Function.comp_def] using h₁).bind
+  obtain ⟨rfl, -⟩ := h₄
+  rw [List.append_nil]
+  rw [← encodeQuery_typedZeroQuery k, OracleCodec.functionOracle_encodeQuery] at h₃
+  obtain ⟨_, rest, rfl, hpure⟩ := h₃
+  obtain ⟨rfl, -⟩ := hpure
+  refine ⟨?_, by simp⟩
+  simp only [List.filterMap_cons, Sum.getRight?_inr, List.filterMap_nil, List.mem_singleton,
+    forall_eq, typedZeroQuery]
+  change (1 : ZMod 2) ≠ 0
+  decide
+
+private theorem labelToWord_take_10 (L : Label (sortMod [2]) (sortKeyLen [1]) 0) :
+    List.take 10 (encList encUnary (labelToWord [2] [1] L)) =
+      encList encUnary (labelToWord [2] [1] L) :=
+  List.take_of_length_le <|
+    (length_encList_unary_le (n := 2) (b := 2)
+      (by simp [length_labelToWord, sortKeyLenAt])
+      fun x hx => (mem_labelToWord_lt [2] [1] L hx).le).trans (by decide)
+
+private theorem eval_wordColourTest_run (k : ℕ)
+    (O : (q : BitString k × CCRInput (sortMod [2]) (sortKeyLen [1])) →
+      Label (sortMod [2]) (sortKeyLen [1]) q.2.target) :
+    ProbComp.eval (((codec k [2] [1]).adapt (wordColourTest k [])).run (fun q => pure (O q))) =
+      PMF.pure (decide ((O (typedZeroQuery k)).2 = 0)) := by
+  rw [OracleCodec.run_adapt]
+  simp only [wordColourTest, ProbOracleComp.run_bind, ProbOracleComp.run_map,
+    ProbOracleComp.run_query, ProbOracleComp.run_pure, ← encodeQuery_typedZeroQuery k,
+    OracleCodec.functionOracle_encodeQuery, codec_encodeReply, map_pure, pure_bind,
+    ProbComp.eval_pure]
+  congr 1
+  have htake : List.take 10 (encList encUnary (labelToWord [2] [1] (O (typedZeroQuery k)))) =
+      encList encUnary (labelToWord [2] [1] (O (typedZeroQuery k))) :=
+    labelToWord_take_10 (O (typedZeroQuery k))
+  rw [htake, Decoder.decode_enc]
+  have hcol : (labelToWord [2] [1] (O (typedZeroQuery k))).getD 1 1 =
+      (O (typedZeroQuery k)).2.val := by
+    have hlen : 1 < (labelToWord [2] [1] (O (typedZeroQuery k))).length := by
+      simp [length_labelToWord, sortKeyLenAt]
+    have hget : (labelToWord [2] [1] (O (typedZeroQuery k))).getD 1 1 =
+        (labelToWord [2] [1] (O (typedZeroQuery k))).getD 1 0 := by
+      simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlen, Option.getD_some]
+    rw [hget]
+    exact getD_labelToWord_colour [2] [1] (O (typedZeroQuery k))
+  rw [hcol]
+  exact decide_eq_decide.mpr
+    ⟨fun h => ZMod.val_injective (sortMod [2] 0) (by rw [ZMod.val_zero]; exact h),
+     fun h => by rw [h, ZMod.val_zero]⟩
+
+private theorem hashAt_constEmptyHash_zero (k : ℕ) (t : BitString k)
+    (L : Label (sortMod [2]) (sortKeyLen [1]) 0) :
+    hashAt constEmptyHash k [2] [1] t 0 L 0 = 0 := by
+  have hrep : ∀ n : ℕ,
+      (List.replicate n false).foldl (fun v (b : Bool) => 2 * v + b.toNat) 0 = 0 := fun n => by
+    induction n with
+    | zero => rfl
+    | succ n ih => simpa [List.replicate_succ] using ih
+  apply labelToWord_injective [2] [1] 0
+  rw [labelToWord_hashAt, labelToWord_zero]
+  simp [hashWordAt, constEmptyHash, digestToWord, sortModAt, sortKeyLenAt, BitString.listRow,
+    BitString.binaryValue, zeroModVec, hrep]
+
+/-- **Nonvacuity of `MixedModulusCCR`**: the constant empty hash is distinguished from a random
+oracle with advantage `1 / 2` at every security parameter by the legal oracle-PPT adversary
+`wordColourTest` on the constant schedule `ms = fun _ => [2]`, `ks = fun _ => [1]`. -/
+theorem not_mixedModulusCCR_constEmpty :
+    ¬ MixedModulusCCR (fun _ => [2]) (fun _ => [1]) constEmptyHash := by
+  intro h
+  have hneg := h.secure wordColourTest ⟨isOraclePPT_wordColourTest, isLegal_wordColourTest⟩
+  have hreal (k : ℕ) :
+      ccrRealGame (hashAt constEmptyHash k [2] [1])
+        ((codec k [2] [1]).adapt (wordColourTest k [])) = PMF.pure true := by
+    simp only [ccrRealGame, ProbComp.eval_bind, ProbComp.eval_uniform]
+    have hrun (δ : ∀ i : Fin ([2] : List ℕ).length,
+        Fin (sortKeyLen [1] i) → ZMod (sortMod [2] i)) :
+        ProbComp.eval (OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin
+            fun q => pure (ccrOracle (hashAt constEmptyHash k [2] [1]) δ q))
+            ((codec k [2] [1]).adapt (wordColourTest k []))) = PMF.pure true := by
+      change ProbComp.eval (((codec k [2] [1]).adapt (wordColourTest k [])).run
+        (fun q => pure (ccrOracle (hashAt constEmptyHash k [2] [1]) δ q))) = _
+      rw [eval_wordColourTest_run]
+      simp [ccrOracle, hashAt_constEmptyHash_zero, Prod.snd_zero]
+    simp_rw [hrun]
+    exact PMF.bind_const _ _
+  have hideal (k : ℕ) :
+      ccrIdealGame ((codec k [2] [1]).adapt (wordColourTest k [])) =
+        PMF.uniformOfFintype Bool := by
+    simp only [ccrIdealGame, ProbComp.eval_bind, ProbComp.eval_uniform]
+    have hrun (f : BitString k → CCRTable (sortMod [2]) (sortKeyLen [1])) :
+        ProbComp.eval (OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin
+            fun q : BitString k × CCRInput (sortMod [2]) (sortKeyLen [1]) => pure (f q.1 q.2))
+            ((codec k [2] [1]).adapt (wordColourTest k []))) =
+          PMF.pure (decide ((f (typedZeroQuery k).1 (typedZeroQuery k).2).2 = 0)) :=
+      eval_wordColourTest_run k (fun q => f q.1 q.2)
+    simp_rw [hrun]
+    change (PMF.uniformOfFintype (BitString k → CCRTable (sortMod [2]) (sortKeyLen [1]))).map
+      (fun f => decide ((f (typedZeroQuery k).1 (typedZeroQuery k).2).2 = 0)) = _
+    have h0 : (PMF.uniformOfFintype (BitString k → CCRTable (sortMod [2]) (sortKeyLen [1]))).map
+        (fun f => f (typedZeroQuery k).1) =
+        PMF.uniformOfFintype (CCRTable (sortMod [2]) (sortKeyLen [1])) := by
+      rw [← @PMF.pi_uniformOfFintype (BitString k) _
+        (fun _ => CCRTable (sortMod [2]) (sortKeyLen [1])) _ _ (fun _ => inferInstance) _]
+      exact PMF.pi_map_eval _ _
+    have h1 : (PMF.uniformOfFintype (CCRTable (sortMod [2]) (sortKeyLen [1]))).map
+        (fun t => t (typedZeroQuery k).2) =
+        PMF.uniformOfFintype ((Fin (sortKeyLen [1] 0) → ZMod (sortMod [2] 0)) ×
+          ZMod (sortMod [2] 0)) := by
+      rw [← PMF.pi_uniformOfFintype
+        (α := fun r : CCRInput (sortMod [2]) (sortKeyLen [1]) =>
+          Label (sortMod [2]) (sortKeyLen [1]) r.target)]
+      exact PMF.pi_map_eval _ _
+    have h2 : (PMF.uniformOfFintype (ZMod (sortMod [2] 0))).map (fun c => decide (c = 0)) =
+        PMF.uniformOfFintype Bool :=
+      PMF.uniformOfFintype_map_equiv
+        (⟨fun c => decide (c = 0), fun b => if b then 0 else 1,
+          fun c => by revert c; decide, fun b => by revert b; decide⟩ : ZMod (sortMod [2] 0) ≃ Bool)
+    rw [show (fun f : BitString k → CCRTable (sortMod [2]) (sortKeyLen [1]) =>
+          decide ((f (typedZeroQuery k).1 (typedZeroQuery k).2).2 = 0)) =
+        (fun c => decide (c = 0)) ∘ Prod.snd ∘ (fun t => t (typedZeroQuery k).2) ∘
+          (fun f => f (typedZeroQuery k).1) from rfl,
+      ← PMF.map_comp, ← PMF.map_comp, ← PMF.map_comp, h0, h1,
+      PMF.uniformOfFintype_prod_map_snd, h2]
+  simp_rw [hreal, hideal] at hneg
+  refine not_negligible_const ?_ hneg
+  norm_num [Game.advantage, Game.succProbability, PMF.uniformOfFintype_apply,
+    ENNReal.toNNReal_ofNat]
 
 end Word
 

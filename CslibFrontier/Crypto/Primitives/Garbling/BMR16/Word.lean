@@ -15,13 +15,8 @@ public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Languages.Probabilistic.UniformNat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -101,10 +96,12 @@ section Words
 @[expose] def sortModAt (ms : List ℕ) (i : ℕ) : ℕ :=
   max 2 (ms.getD i 2)
 
-private theorem sortModAt_pos (ms : List ℕ) (i : ℕ) : 0 < sortModAt ms i :=
+/-- Every clamped sort modulus `sortModAt ms i` is positive. -/
+theorem sortModAt_pos (ms : List ℕ) (i : ℕ) : 0 < sortModAt ms i :=
   lt_of_lt_of_le (by decide) (le_max_left _ _)
 
-private instance instNeZeroSortModAt (ms : List ℕ) (i : ℕ) : NeZero (sortModAt ms i) :=
+/-- Every clamped sort modulus `sortModAt ms i` is nonzero. -/
+instance instNeZeroSortModAt (ms : List ℕ) (i : ℕ) : NeZero (sortModAt ms i) :=
   ⟨(sortModAt_pos ms i).ne'⟩
 
 /-- The key dimension of sort `i` in `ks`. -/
@@ -265,6 +262,11 @@ input residues as a framed list of unary numbers (`encList encUnary`). -/
 enc_structure encBMRChallenge : BMRChallenge where
   circuit : encWordBMRCircuit, input : (encList encUnary)
 
+/-- Framed encoding of a list of residue/label words as framed lists (`encList`) of unary
+numbers (`encUnary`). -/
+abbrev encLabelWordList : List (List ℕ) ↪ List Bool :=
+  encList (encList encUnary)
+
 /-- Garbled view `(tables, inputLabels, decoding)` produced by word garbling. -/
 structure BMRView where
   /-- For each projection gate, `μ i - 1` label words for non-zero colours `1, ..., μ i - 1`. -/
@@ -275,11 +277,11 @@ structure BMRView where
   decoding : List ℕ
   deriving DecidableEq
 
-/-- Framed encoding of a BMR16 garbled view: tables, input labels, and decoding residues as framed
-lists (`encList`) of unary residues (`encUnary`), in field order. -/
+/-- Framed encoding of a BMR16 garbled view: tables (`encList encLabelWordList`), input labels
+(`encLabelWordList`), and decoding residues (`encList encUnary`), in field order. -/
 enc_structure encBMRView : BMRView where
-  tables : (encList (encList (encList encUnary))),
-  inputLabels : (encList (encList encUnary)),
+  tables : (encList encLabelWordList),
+  inputLabels : encLabelWordList,
   decoding : (encList encUnary)
 
 /-- Output sort index produced by gate `g` in context `sorts`. -/
@@ -420,11 +422,12 @@ structure EvalShapeState where
   /-- Active label words, newest wire first. -/
   labels : List (List ℕ)
 
-/-- Framed encoding of an evaluation state: the gate index in unary (`encUnary`), then the sorts,
-tables, and labels as framed lists (`encList`) of unary numbers, in field order. -/
+/-- Framed encoding of an evaluation state: the gate index in unary (`encUnary`), then the sorts
+(`encList encUnary`), tables (`encList encLabelWordList`), and labels (`encLabelWordList`), in
+field order. -/
 enc_structure encEvalShapeState : EvalShapeState where
   gateIdx : encUnary, sorts : (encList encUnary),
-  tables : (encList (encList (encList encUnary))), labels : (encList (encList encUnary))
+  tables : (encList encLabelWordList), labels : encLabelWordList
 
 /-- Active output label of shape gate `g` in evaluation state `st`: the sum of the argument labels
 (`add`), the scaled argument label (`mul`), or, for a projection, the table row selected by the
@@ -560,30 +563,35 @@ end WordGarbling
 section ResidueWords
 
 /-- `w` is a normalized label word: `len + 1` residues below `m`. -/
-private def IsNormWord (m len : ℕ) (w : List ℕ) : Prop :=
+@[expose] def IsNormWord (m len : ℕ) (w : List ℕ) : Prop :=
   w.length = len + 1 ∧ ∀ x ∈ w, x < m
 
-private theorem isNormWord_map_range {m len : ℕ} (hm : 0 < m) (f : ℕ → ℕ) :
+/-- Mapping `f r % m` over `List.range (len + 1)` yields a normalized label word. -/
+theorem isNormWord_map_range {m len : ℕ} (hm : 0 < m) (f : ℕ → ℕ) :
     IsNormWord m len ((List.range (len + 1)).map fun r => f r % m) :=
   ⟨by simp, fun x hx => by
     obtain ⟨r, _, rfl⟩ := List.mem_map.mp hx
     exact Nat.mod_lt _ hm⟩
 
-private theorem isNormWord_zeroModVec {m : ℕ} (hm : 0 < m) (len : ℕ) :
+/-- The zero label word `zeroModVec len` is normalized for every positive modulus `m`. -/
+theorem isNormWord_zeroModVec {m : ℕ} (hm : 0 < m) (len : ℕ) :
     IsNormWord m len (zeroModVec len) :=
   ⟨by simp [zeroModVec], fun x hx => by
     rw [zeroModVec, List.mem_replicate] at hx
     omega⟩
 
-private theorem isNormWord_addModVec {m : ℕ} (hm : 0 < m) (len : ℕ) (a b : List ℕ) :
+/-- Componentwise modular addition produces a normalized label word. -/
+theorem isNormWord_addModVec {m : ℕ} (hm : 0 < m) (len : ℕ) (a b : List ℕ) :
     IsNormWord m len (addModVec m len a b) :=
   isNormWord_map_range hm _
 
-private theorem isNormWord_subModVec {m : ℕ} (hm : 0 < m) (len : ℕ) (a b : List ℕ) :
+/-- Componentwise modular subtraction produces a normalized label word. -/
+theorem isNormWord_subModVec {m : ℕ} (hm : 0 < m) (len : ℕ) (a b : List ℕ) :
     IsNormWord m len (subModVec m len a b) :=
   isNormWord_map_range hm _
 
-private theorem isNormWord_smulModVec {m : ℕ} (hm : 0 < m) (len c : ℕ) (a : List ℕ) :
+/-- Componentwise modular scalar multiplication produces a normalized label word. -/
+theorem isNormWord_smulModVec {m : ℕ} (hm : 0 < m) (len c : ℕ) (a : List ℕ) :
     IsNormWord m len (smulModVec m len c a) :=
   isNormWord_map_range hm _
 
@@ -593,7 +601,8 @@ private theorem isNormWord_foldl_addModVec {m : ℕ} (hm : 0 < m) (len : ℕ) :
   | [], _, h => h
   | x :: xs, acc, _ => isNormWord_foldl_addModVec hm len xs _ (isNormWord_addModVec hm len acc x)
 
-private theorem isNormWord_sumModVec {m : ℕ} (hm : 0 < m) (len : ℕ) (xs : List (List ℕ)) :
+/-- Folding `addModVec` from `zeroModVec` produces a normalized label word. -/
+theorem isNormWord_sumModVec {m : ℕ} (hm : 0 < m) (len : ℕ) (xs : List (List ℕ)) :
     IsNormWord m len (sumModVec m len xs) :=
   isNormWord_foldl_addModVec hm len xs _ (isNormWord_zeroModVec hm len)
 
@@ -668,7 +677,9 @@ private theorem smulModVec_polyTime {γ : Type} {encIn : γ ↪ List Bool}
       (encList encUnary) := by
   polytime [smulModVec]
 
-private theorem sortModAt_le_length_encList (ms : List ℕ) (i : ℕ) :
+/-- Every clamped sort modulus `sortModAt ms i` is bounded by `2 + (encList encUnary ms).length`.
+-/
+theorem sortModAt_le_length_encList (ms : List ℕ) (i : ℕ) :
     sortModAt ms i ≤ 2 + (encList encUnary ms).length := by
   dsimp only [sortModAt]
   by_cases hlt : i < ms.length
@@ -679,17 +690,19 @@ private theorem sortModAt_le_length_encList (ms : List ℕ) (i : ℕ) :
       Option.getD_none]
     omega
 
-private theorem sortKeyLenAt_le_length_encList (ks : List ℕ) (idx : ℕ) :
+/-- Every sort key dimension `sortKeyLenAt ks idx` is bounded by `(encList encUnary ks).length`. -/
+theorem sortKeyLenAt_le_length_encList (ks : List ℕ) (idx : ℕ) :
     sortKeyLenAt ks idx ≤ (encList encUnary ks).length := by
   refine List.getD_le_of_forall_le (fun a ha => ?_) idx
   simpa only [encUnary_apply, List.length_replicate] using
     SizedListEncoding.length_elem_le (encA := encUnary) (encL := encList encUnary) ks a ha
 
+/-- Componentwise modular sum `sumModVec` is computable in polynomial time. -/
 @[local fun_prop]
-private theorem sumModVec_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+theorem sumModVec_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {m len : γ → ℕ} {xs : γ → List (List ℕ)}
     (hm : ComputableInPolyTime m encIn encUnary) (hlen : ComputableInPolyTime len encIn encUnary)
-    (hxs : ComputableInPolyTime xs encIn (encList (encList encUnary)))
+    (hxs : ComputableInPolyTime xs encIn encLabelWordList)
     (hm_pos : ∀ x, 0 < m x) :
     ComputableInPolyTime (fun x => sumModVec (m x) (len x) (xs x)) encIn (encList encUnary) := by
   have hstep : ComputableInPolyTime
@@ -744,8 +757,9 @@ private theorem digestToWord_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   exact ComputableInPolyTime.mapWithInput
     (ComputableInPolyTime.range.comp (ComputableInPolyTime.unary_add' hlen (by polytime))) hval
 
+/-- Word-level mixed-modulus hash `hashWordAt` is computable in polynomial time. -/
 @[local fun_prop]
-private theorem hashWordAt_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+theorem hashWordAt_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {hash : List Bool → List Bool → List Bool}
     (hhash : ComputableInPolyTime (fun p : List Bool × List Bool => hash p.1 p.2)
       (encProd encBits encBits) encBits)
@@ -1262,7 +1276,7 @@ private theorem evalShapeLabel_eq {hash : List Bool → List Bool → List Bool}
     exact proj_label_eq hv
 
 /-- Garbling from tables `TR` appends the tables garbled from no tables onto `TR`. -/
-private theorem foldl_garbleStep_tablesRev {hash : List Bool → List Bool → List Bool} {k : ℕ}
+theorem foldl_garbleStep_tablesRev {hash : List Bool → List Bool → List Bool} {k : ℕ}
     {ms ks : List ℕ} {δs : List (List ℕ)} :
     ∀ (gs : List WordBMRGate) (st : GarbleState),
       gs.foldl (garbleStep hash k ms ks δs) st =
@@ -1280,7 +1294,8 @@ private theorem foldl_garbleStep_tablesRev {hash : List Bool → List Bool → L
     simp only [hT, List.append_assoc]
     rfl
 
-private theorem foldl_admissibleGateStep_false (ms sorts : List ℕ) :
+/-- Folding `admissibleGateStep` starting from `false` stays `false`. -/
+theorem foldl_admissibleGateStep_false (ms sorts : List ℕ) :
     ∀ gs : List WordBMRGate, (gs.foldl (admissibleGateStep ms) (false, sorts)).1 = false
   | [] => rfl
   | g :: gs => by

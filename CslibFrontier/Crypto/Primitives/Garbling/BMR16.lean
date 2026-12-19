@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.Garbling.MixedModulus
-import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.PMFSwap
@@ -18,10 +17,11 @@ import CslibFrontier.Tactic.PMFSwap
 
 The garbling scheme of Ball, Malkin and Rosulek [BallMalkinRosulek2016, Figure 1]
 for mixed-modulus circuits (`MixedModulus.MixedModulusCircuit`), its correctness, and the exact
-reduction identity behind its privacy for one hash, circuit, input and distinguisher. Privacy itself
-is not proved here: the privacy part of [BallMalkinRosulek2016] Theorem 1 needs a family of schemes,
-an assumption that bounds the adversary's efficiency and a certified reduction, and is tracked in
-#6068.
+reduction identity behind its privacy for one hash, circuit, input and distinguisher. The
+word-level asymptotic family, certified strict oracle-PPT reduction, novel `MixedModulusCCR`
+assumption, and asymptotic simulation-based privacy theorem live in
+`CslibFrontier.Crypto.Primitives.Garbling.BMR16.CCR` and
+`CslibFrontier.Crypto.Primitives.Garbling.BMR16.Privacy`.
 
 Each sort `i` has a secret offset `Δ_i = (δ_i, 1)` and each wire `w` of sort `i` a zero label
 `W_w^0`; the label of value `x ∈ ℤ_{μ i}` is `W_w^x = W_w^0 + x Δ_i`, whose colour is the colour of
@@ -60,11 +60,10 @@ and against a random function the ciphertexts are uniform. The reduction is lega
 `MixedModulus.CCRAdversary.IsLegal` (`reduction_isLegal`): along every run it never uses
 multiplier `0`, and its queries are determined by their tweak and multiplier. It asks several
 queries under one tweak, so it is not legal for the literal Definition 1 of
-[BallMalkinRosulek2016]; see `MixedModulus`. Running time is not tracked: there are no cost
-bounds for garbling, evaluation, the simulator or the reduction. No assumption is applied, so no
-privacy bound is concluded: that needs an asymptotic form of mixed-modulus circular correlation
-robustness against efficient adversaries and a PPT certificate for a family version of the
-reduction (#6068).
+[BallMalkinRosulek2016]; see `MixedModulus`. Running time is not tracked in this fixed-instance
+module; the asymptotic family, `MixedModulusCCR` assumption, and strict oracle-PPT certification of
+`reduction` live in `CslibFrontier.Crypto.Primitives.Garbling.BMR16.CCR` and
+`CslibFrontier.Crypto.Primitives.Garbling.BMR16.Privacy`.
 
 ## Main definitions
 
@@ -451,12 +450,16 @@ noncomputable def reduceM (H : MixedModulusHash T μ ℓ) (tw : ℕ → T) :
 
 
 /-- The mixed-modulus CCR adversary built from a distinguisher `D` for the circuit `C` on input
-`x`: sample active input labels, run the circuit gate by gate with oracle queries at the
-projection gates, set the decoding information from the output, and run `D`. -/
+`x`: sample active input labels from `inputLabels` (defaulting to exact uniform on
+`Env (Label μ ℓ) Γ`), run the circuit gate by gate with oracle queries at the projection gates, set
+the decoding information from the output, and run `D`. Certified at the word level in
+`CslibFrontier.Crypto.Primitives.Garbling.BMR16.Privacy`. -/
 noncomputable def reduction (H : MixedModulusHash T μ ℓ) (tw : ℕ → T)
     (C : MixedModulusCircuit μ (Projection μ) Γ Θ) (x : Env (Residue μ) Γ)
-    (D : View ℓ C → ProbComp Bool) : CCRAdversary T μ ℓ := do
-  let A ← ProbOracleComp.sample (ProbComp.uniform (Env (Label μ ℓ) Γ))
+    (D : View ℓ C → ProbComp Bool)
+    (inputLabels : ProbComp (Env (Label μ ℓ) Γ) := ProbComp.uniform (Env (Label μ ℓ) Γ)) :
+    CCRAdversary T μ ℓ := do
+  let A ← ProbOracleComp.sample inputLabels
   let N ← reduceM H tw 0 C A x
   ProbOracleComp.sample (D ⟨N.1, A, decode (C.eval x) N.2⟩)
 
@@ -770,14 +773,12 @@ theorem simGame_eq_ccrIdealGame [Fintype T] [DecidableEq T] (H : MixedModulusHas
     fun N => ProbComp.eval (D ⟨N.1, A, decode (C.eval x) N.2⟩)]
   rfl
 
-/-- The reduction identity behind the privacy of BMR16, not the privacy part of
-[BallMalkinRosulek2016] Theorem 1. For one hash `H`, mixed-modulus circuit `C`, input `x` and
-distinguisher `D`, if the gates have distinct tweaks, the advantage of `D` between the real and
-the simulated view equals the mixed-modulus CCR advantage of the explicit reduction
-`reduction H tw C x D` against `H`, which is legal (`reduction_isLegal`). No assumption is applied
-and nothing is bounded: privacy needs an asymptotic form of mixed-modulus circular correlation
-robustness against efficient adversaries and a PPT certificate for a family version of the
-reduction, which do not exist yet (#6068). -/
+/-- The fixed-instance reduction identity behind the privacy of BMR16 (for one hash `H`,
+mixed-modulus circuit `C`, input `x` and distinguisher `D`): if the gates have distinct tweaks, the
+advantage of `D` between the real and the simulated view equals the mixed-modulus CCR advantage of
+the explicit reduction `reduction H tw C x D` against `H`, which is legal (`reduction_isLegal`).
+The asymptotic word-level privacy theorem and certified strict oracle-PPT reduction live in
+`CslibFrontier.Crypto.Primitives.Garbling.BMR16.Privacy`. -/
 theorem advantage_realGame_simGame [Fintype T] [DecidableEq T] (H : MixedModulusHash T μ ℓ)
     (tw : ℕ → T) (C : MixedModulusCircuit μ (Projection μ) Γ Θ) (x : Env (Residue μ) Γ)
     (D : View ℓ C → ProbComp Bool) (htw : Set.InjOn tw (Set.Iio C.size)) :
@@ -793,7 +794,7 @@ section Legality
 omit [Fintype ι] [DecidableEq ι] [∀ i, NeZero (μ i)]
 
 /-- A run of a program followed by `pure` is a run of the program. -/
-private theorem isRun_bind_pure {α β : Type} {p : ProbOracleComp (ccrSpec T μ ℓ) α} {f : α → β}
+theorem isRun_bind_pure {α β : Type} {p : ProbOracleComp (ccrSpec T μ ℓ) α} {f : α → β}
     {requests : List (ℕ ⊕ (T × CCRInput μ ℓ))} {b : β}
     (h : IsRun (p >>= fun a => pure (f a)) requests b) : ∃ a, IsRun p requests a := by
   obtain ⟨r₁, a, r₂, h₁, h₂, rfl⟩ := h.bind
@@ -801,7 +802,7 @@ private theorem isRun_bind_pure {α β : Type} {p : ProbOracleComp (ccrSpec T μ
   exact ⟨a, by rw [List.append_nil]; exact h₁⟩
 
 /-- Private sampling makes no oracle query. -/
-private theorem filterMap_getRight_of_isRun_sample {α : Type} (p : ProbComp α)
+theorem filterMap_getRight_of_isRun_sample {α : Type} (p : ProbComp α)
     {requests : List (ℕ ⊕ (T × CCRInput μ ℓ))} {a : α}
     (h : IsRun (ProbOracleComp.sample (spec := ccrSpec T μ ℓ) p) requests a) :
     requests.filterMap Sum.getRight? = [] := by
@@ -903,13 +904,15 @@ private theorem goodQueries_reduceM [∀ i, NeZero (μ i)] (H : MixedModulusHash
       (ih (k + 1) _ _ (htw.mono fun n hn => by
         simp only [Set.mem_Ico, MixedModulusCircuit.size] at hn ⊢; omega) h₂) htw
 
-/-- **The reduction is legal**: along every run, whatever its private coins and the oracle's
-replies, it never uses multiplier `0`, and its queries are determined by their tweak, source sort,
-label and multiplier, provided the gates have distinct tweaks. -/
+/-- **The reduction is legal**: along every run, whatever its private coins (from any
+`inputLabels` sampler) and the oracle's replies, it never uses multiplier `0`, and its queries are
+determined by their tweak, source sort, label and multiplier, provided the gates have distinct
+tweaks. -/
 theorem reduction_isLegal [∀ i, NeZero (μ i)] (H : MixedModulusHash T μ ℓ) (tw : ℕ → T)
     (C : MixedModulusCircuit μ (Projection μ) Γ Θ) (x : Env (Residue μ) Γ)
-    (D : View ℓ C → ProbComp Bool) (htw : Set.InjOn tw (Set.Iio C.size)) :
-    (reduction H tw C x D).IsLegal := by
+    (D : View ℓ C → ProbComp Bool) (htw : Set.InjOn tw (Set.Iio C.size))
+    (inputLabels : ProbComp (Env (Label μ ℓ) Γ) := ProbComp.uniform (Env (Label μ ℓ) Γ)) :
+    (reduction H tw C x D inputLabels).IsLegal := by
   intro requests b h
   obtain ⟨r₁, A, r₂, h₁, h₂, rfl⟩ := IsRun.bind h
   obtain ⟨r₃, N, r₄, h₃, h₄, rfl⟩ := h₂.bind

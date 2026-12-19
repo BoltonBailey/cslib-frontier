@@ -39,9 +39,11 @@ intermediate BDN multi-signature models in `CslibFrontier.Crypto.Computational.P
     **not** the full plain-public-key or proof-of-possession multi-signature theorem of
     [BonehDrijversNeven2018].
   - Plain-public-key `BDN.eufCmaGame`
-    (`CslibFrontier/Crypto/Computational/Pairing/BDN/Forking.lean`) has no finite-control
-    reduction or concrete word-level bound here (`forkCoCDHReduction` remains uncertified under
-    `#5293`).
+    (`CslibFrontier/Crypto/Computational/Pairing/BDN/Forking.lean`) has its word-level certified
+    asymptotic co-CDH reduction in
+    `CslibFrontier/Crypto/Computational/Pairing/BDN/ForkingSecurity.lean`
+    (`bdnForkCoCDHAdversary`, `coCdhGame_bdnForkCoCDHAdversary_eq`, `CoCDH.plainWordEufCma_bdn`),
+    while finite-control extraction for plain-public-key BDN is not included here.
   - `exists_koskWordGame_concrete_le_coCdh` assumes asymptotic `A.IsOraclePPT`, derives the
     saved-coin native machine budget `savedCoinBudget c e keyC keyD n` and pointwise Coron
     inequality (with factor `3 * (2 * (budget + 1))` and `2 ^ (-n)` sampling slack) from
