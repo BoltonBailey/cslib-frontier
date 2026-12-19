@@ -45,8 +45,9 @@ avoiding repeated `ENNReal.toNNReal_mono` / `PMF.apply_ne_top` / `PMF.bind_apply
   characterization for `Game.advantage` from `Game.succProbability` comparisons.
 * `Cslib.Crypto.Game.coe_advantage_bind_le_affine_tsum`: pointwise affine advantage bounds over
   `μ.support` average into an affine expected-error bound.
-* `Cslib.Crypto.Game.advantage_bind_split_bad`: bad-event and `good`-filter decomposition for two
-  two-stage games agreeing outside `bad ∨ good`.
+* `Cslib.Crypto.Game.advantage_bind_split_bad_on_support`,
+  `Cslib.Crypto.Game.advantage_bind_split_bad`: bad-event and `good`-filter decomposition for two
+  two-stage games agreeing (on `μ.support` or everywhere) outside `bad ∨ good`.
 * `Cslib.Crypto.Game.advantage_bind_le_mul_add_of_gap`: pointwise signed gap bounds over
   `μ.support` average into `advantage (μ.bind g₀) (μ.bind g₁) ≤`
   `c * advantage (μ.bind h₀) (μ.bind h₁) + ε`.
@@ -155,6 +156,46 @@ theorem succProbability_bind_gap {ι : Type*} (μ : PMF ι) (g₀ g₁ h₀ h₁
   · rw [← mul_sub, ← mul_sub, h r ((PMF.mem_support_iff μ r).mpr hr)]
     ring
 
+/-- Support-restricted bad-event split: when two games `f` and `g` over a common prefix `μ` agree
+on every supported `a ∈ μ.support` with `bad a = false` and `good a = false`, their distinguishing
+advantage is bounded by `Pr[bad]` plus the advantage of the `good`-filtered games. -/
+theorem advantage_bind_split_bad_on_support {α : Type*} (μ : PMF α) (bad good : α → Bool)
+    (f g : α → Game)
+    (hagree : ∀ a ∈ μ.support, bad a = false → good a = false → f a = g a) :
+    advantage (μ.bind f) (μ.bind g) ≤
+      succProbability (μ.bind fun a => PMF.pure (bad a)) +
+        advantage (μ.bind fun a => if good a then f a else PMF.pure false)
+          (μ.bind fun a => if good a then g a else PMF.pure false) := by
+  let m : α → Game := fun a => if good a then f a else g a
+  have hBound (h₁ h₂ : α → Game)
+      (hEq : ∀ a ∈ μ.support, bad a = false → good a = false → h₁ a = h₂ a)
+      (hGood : ∀ a, good a = true → h₁ a = h₂ a) :
+      succProbability (μ.bind h₁) ≤
+        succProbability (μ.bind h₂) + succProbability (μ.bind fun a => PMF.pure (bad a)) :=
+    succProbability_bind_le_add_on_support μ fun a ha => by
+      cases hg : good a
+      · cases hb : bad a
+        · simp [hEq a ha hb hg]
+        · simp only [succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
+          exact (succProbability_le_one _).trans le_add_self
+      · simp [hGood a hg]
+  have h1 : advantage (μ.bind f) (μ.bind m) ≤
+      succProbability (μ.bind fun a => PMF.pure (bad a)) := by
+    rw [advantage, NNReal.nnDist_eq]
+    exact max_le
+      (tsub_le_iff_left.mpr (hBound f m (fun a ha hb hg => by simp [m, hg, hagree a ha hb hg])
+        (fun a hg => by simp [m, hg])))
+      (tsub_le_iff_left.mpr (hBound m f (fun a ha hb hg => by simp [m, hg, hagree a ha hb hg])
+        (fun a hg => by simp [m, hg])))
+  have h2 : advantage (μ.bind m) (μ.bind g) =
+      advantage (μ.bind fun a => if good a then f a else PMF.pure false)
+        (μ.bind fun a => if good a then g a else PMF.pure false) := by
+    simpa only [one_mul] using advantage_eq_mul_of_sub_eq (c := 1) <|
+      succProbability_bind_gap μ m g (fun a => if good a then f a else PMF.pure false)
+        (fun a => if good a then g a else PMF.pure false) 1 fun a _ => by
+          cases hg : good a <;> simp [m, hg]
+  exact (advantage_triangle (μ.bind f) (μ.bind m) (μ.bind g)).trans (add_le_add h1 (le_of_eq h2))
+
 /-- General cancellation-and-bad-event lemma: when two games `f` and `g` over a common prefix `μ`
 agree whenever `¬ bad a ∧ ¬ good a`, their advantage is bounded by `Pr[bad]` plus the advantage
 of the `good`-filtered games. -/
@@ -163,21 +204,8 @@ theorem advantage_bind_split_bad {α : Type*} (μ : PMF α) (bad good : α → B
     advantage (μ.bind f) (μ.bind g) ≤
       succProbability (μ.bind fun a => PMF.pure (bad a)) +
         advantage (μ.bind fun a => if good a then f a else PMF.pure false)
-          (μ.bind fun a => if good a then g a else PMF.pure false) := by
-  let m : α → Game := fun a => if good a then f a else g a
-  refine (advantage_triangle (μ.bind f) (μ.bind m) (μ.bind g)).trans (add_le_add ?_ ?_)
-  · exact advantage_bind_le_succProbability_bind μ f m (fun a => PMF.pure (bad a)) fun a => by
-      cases hg : good a
-      · cases hb : bad a
-        · simp [m, hg, hagree a hb hg]
-        · simp only [m, hg, Bool.false_eq_true, ↓reduceIte, PMF.pure_apply_self]
-          exact ⟨(PMF.coe_le_one _ _).trans le_add_self, (PMF.coe_le_one _ _).trans le_add_self⟩
-      · simp [m, hg]
-  · refine le_of_eq (by
-      simpa only [one_mul] using advantage_eq_mul_of_sub_eq (c := 1) <|
-        succProbability_bind_gap μ m g (fun a => if good a then f a else PMF.pure false)
-          (fun a => if good a then g a else PMF.pure false) 1 fun a _ => by
-            cases hg : good a <;> simp [m, hg])
+          (μ.bind fun a => if good a then g a else PMF.pure false) :=
+  advantage_bind_split_bad_on_support μ bad good f g fun a _ => hagree a
 
 /-- Pointwise signed success-probability gap bounds
 `|(g₀ r - g₁ r) - c * (h₀ r - h₁ r)| ≤ ε` over `μ.support` average into an `ℝ≥0` advantage bound

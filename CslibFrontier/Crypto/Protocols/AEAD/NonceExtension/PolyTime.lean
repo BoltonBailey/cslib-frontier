@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Codec
 public import CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.CPA
 public import CslibFrontier.Crypto.Protocols.AEAD.NonceExtension.IntCtxt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Oracle.StatelessSubstitution
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
@@ -39,8 +40,10 @@ This module defines the direct Turing-machine encodings and fixed-parameter stri
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.AEAD.encExtCPAQuery`,
+  `Cslib.Crypto.Protocols.AEAD.encSingleCPAQuery`,
+  `Cslib.Crypto.Protocols.AEAD.encOptForgery`,
   `Cslib.Crypto.Protocols.AEAD.encNonceCipherInput`: named compound encodings for extended-nonce
-  CPA queries and 4-tuple single-user cipher inputs.
+  and single-user CPA queries, optional forgeries, and 4-tuple cipher inputs.
 * `Cslib.Crypto.Protocols.AEAD.PolyCodec`: syntactic word-level polynomial-time codec bundle for
   certifying typed oracle reductions.
 
@@ -51,6 +54,13 @@ This module defines the direct Turing-machine encodings and fixed-parameter stri
   `Cslib.Crypto.Protocols.AEAD.isOraclePPTOn_kdfIntCtxtReduction`,
   `Cslib.Crypto.Protocols.AEAD.isOraclePPTOn_slotIntCtxtReduction`: fixed-parameter strict
   oracle-PPT certificates for all four Layer-A reductions.
+* `Cslib.Crypto.Protocols.AEAD.polyCodec_query_len_le`,
+  `Cslib.Crypto.Protocols.AEAD.simulate_stateless_functionOracle`,
+  `Cslib.Crypto.Protocols.AEAD.isOraclePPTOn_toWord_simulate_adapt`,
+  `Cslib.Crypto.Protocols.AEAD.isPPTOn_functionOracle_closed`,
+  `Cslib.Crypto.Protocols.AEAD.isPPTOn_nonceCipher_cpaExperiment`,
+  `Cslib.Crypto.Protocols.AEAD.isPPTOn_nonceCipher_intCtxtExperiment`: shared `PolyCodec`
+  query-length, stateless word-adapter, and single-user `NonceCipher` experiment PPT helpers.
 
 ## References
 
@@ -78,6 +88,16 @@ abbrev encExtCPAQuery {M D N₁ N₂ : Type} (encM : M ↪ List Bool) (encD : D 
     (encN₁ : N₁ ↪ List Bool) (encN₂ : N₂ ↪ List Bool) :
     (MessagePair M × D × (N₁ × N₂)) ↪ List Bool :=
   encProd (encMessagePair encM) (encProd encD (encProd encN₁ encN₂))
+
+/-- Framed encoding of a single-user `NonceCipher` CPA query `(pair, d, n)`. -/
+abbrev encSingleCPAQuery {M D N : Type} (encM : M ↪ List Bool) (encD : D ↪ List Bool)
+    (encN : N ↪ List Bool) : (MessagePair M × D × N) ↪ List Bool :=
+  encProd (encMessagePair encM) (encProd encD encN)
+
+/-- Framed encoding of an optional single-user `NonceCipher` forgery. -/
+abbrev encOptForgery {C D N : Type} (encC : C ↪ List Bool) (encD : D ↪ List Bool)
+    (encN : N ↪ List Bool) : Option (NonceCipher.Forgery C D N) ↪ List Bool :=
+  encSilentOption (NonceCipher.encForgery encC encD encN)
 
 /-- Framed tuple encoding of a 4-tuple `(k', x, d, n₂)` passed to a single-user nonce-cipher
 `encrypt` or `decrypt` function. -/
@@ -118,7 +138,9 @@ structure PolyCodec (Q R : Type) (encQ : Q ↪ List Bool) (encR : R ↪ List Boo
   /-- Inhabited fallback query for dead `Option.getD` branches. -/
   defaultQuery : Q
 
-private theorem polyCodec_query_len_le {Q R : Type} {encQ : Q ↪ List Bool} {encR : R ↪ List Bool}
+/-- Polynomial length bound recovering the typed query encoding length from its word-encoded
+request under a `PolyCodec`. -/
+theorem polyCodec_query_len_le {Q R : Type} {encQ : Q ↪ List Bool} {encR : R ↪ List Bool}
     (pc : PolyCodec Q R encQ encR) :
     ∃ c d : ℕ, ∀ q : Q, (encQ q).length ≤ c * ((pc.codec.encodeQuery q).2.length + 1) ^ d := by
   obtain ⟨c, d, hlen⟩ := pc.hDecodeQuery.polyBounded_length.exists_le
@@ -1233,6 +1255,305 @@ theorem isOraclePPTOn_slotIntCtxtReduction [DecidableEq C] [DecidableEq D] [Deci
   simp_rw [simulate_functionOracle]
 
 end ReductionPPT
+
+section SharedWordAdapters
+
+variable {C D N : Type}
+
+/-- Polynomial-time encoding of `NonceCipher.IntCtxtState`. -/
+private enc_structure encNonceCipherIntCtxtState (encC : C ↪ List Bool) (encD : D ↪ List Bool)
+    (encN : N ↪ List Bool) : NonceCipher.IntCtxtState C D N where
+  ok : encBool, seen : (encList encN), log : (encList (NonceCipher.encForgery encC encD encN))
+
+/-- `ProbOracleComp.simulate` commutes past a stateless `OracleCodec.functionOracle`. -/
+theorem simulate_stateless_functionOracle {Q₁ Q₂ Q₃ R₁ : Type}
+    {spec₂ : Q₂ → Type} {spec₃ : Q₃ → Type}
+    (c : OracleCodec Unit Q₁ fun _ => R₁)
+    (sim : (q : Q₂) → ProbOracleComp spec₃ (spec₂ q))
+    (h : Q₁ → ProbOracleComp spec₂ R₁) (req : Unit × List Bool) :
+    ProbOracleComp.simulate sim (c.functionOracle (m := ProbOracleComp spec₂) h req) =
+      c.functionOracle (m := ProbOracleComp spec₃) (fun q => ProbOracleComp.simulate sim (h q))
+        req := by
+  unfold OracleCodec.functionOracle
+  cases c.decodeQuery req with
+  | none => rfl
+  | some q => exact ProbOracleComp.simulate_map sim (c.encodeReply q) (h q)
+
+/-- Stateless word-level oracle adapter preservation: preprocessing input `a` with `prepare` and
+simulating a typed oracle `typed a` lowered via `pcIn`/`pcOut` preserves `IsOraclePPTOn`. -/
+theorem isOraclePPTOn_toWord_simulate_adapt
+    {Q₁ R₁ Q₂ R₂ α β Caller : Type}
+    {encQ₁ : Q₁ ↪ List Bool} {encR₁ : R₁ ↪ List Bool}
+    {encQ₂ : Q₂ ↪ List Bool} {encR₂ : R₂ ↪ List Bool}
+    {encSrc : α ↪ List Bool} {encCaller : Caller ↪ List Bool} {encOut : β ↪ List Bool}
+    (pcIn : PolyCodec Q₁ R₁ encQ₁ encR₁)
+    (pcOut : PolyCodec Q₂ R₂ encQ₂ encR₂)
+    {AWord : α → FunctionOracleComp Unit β}
+    (hA : IsOraclePPTOn encSrc encOut AWord)
+    {prepare : Caller → α}
+    (hPrepare : ComputableInPolyTime prepare encCaller encSrc)
+    {typed : Caller → Q₁ → ProbOracleComp (fun _ : Q₂ => R₂) R₁}
+    (hTyped : IsOraclePPTOn (encProd encCaller encQ₁) encR₁
+      fun p => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply (typed p.1 p.2)) :
+    IsOraclePPTOn encCaller encOut fun a =>
+      pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply
+        (ProbOracleComp.simulate (typed a) (pcIn.codec.adapt (AWord (prepare a)))) := by
+  have hDecQ := pcIn.hDecodeQuery
+  have hEncR := pcIn.hEncodeReply
+  have hHandler : IsOraclePPTOn (encStatelessHandlerCall encCaller (encFinEnum Unit)) encBits
+      (fun p => pcIn.codec.functionOracle
+        (fun q => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply (typed p.1 q)) p.2) := by
+    refine (by realize_ppt [encStatelessHandlerCall] :
+      IsOraclePPTOn (encStatelessHandlerCall encCaller (encFinEnum Unit)) encBits
+        (fun p =>
+          if (pcIn.codec.decodeQuery p.2).isSome then
+            let q := (pcIn.codec.decodeQuery p.2).getD pcIn.defaultQuery
+            pcIn.codec.encodeReply q <$>
+              pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply (typed p.1 q)
+          else pure [])).of_eq fun ⟨a, req⟩ => ?_
+    unfold OracleCodec.functionOracle
+    cases pcIn.codec.decodeQuery req <;> simp
+  refine (hA.isOraclePPTOn_simulate (operationEncoding := encFinEnum Unit)
+    (handler := fun a req => pcIn.codec.functionOracle
+      (fun q => pcOut.codec.toWord pcOut.replyCap pcOut.decodeReply (typed a q)) req)
+    hPrepare hHandler).of_eq fun a => ?_
+  simp only [OracleCodec.toWord, OracleCodec.adapt, ProbOracleComp.simulate_simulate]
+  refine congrArg (fun h => ProbOracleComp.simulate h (AWord (prepare a))) (funext fun req => ?_)
+  rw [simulate_stateless_functionOracle]
+  simp only [OracleCodec.functionOracle]
+  cases pcIn.codec.decodeQuery req with
+  | none => rfl
+  | some q => simp only [ProbOracleComp.simulate_query]
+
+/-- Closed stateful word-oracle handler certificate: wrapping a PPT stateful typed oracle `typed`
+with `PolyCodec.codec.functionOracle` yields an `IsPPTOn` closed handler. -/
+theorem isPPTOn_functionOracle_closed
+    {Q R Caller State : Type}
+    {encQ : Q ↪ List Bool} {encR : R ↪ List Bool}
+    {encCaller : Caller ↪ List Bool} {encSt : State ↪ List Bool}
+    (pc : PolyCodec Q R encQ encR)
+    {typed : Caller → Q → StateT State ProbComp R}
+    (hTyped : IsPPTOn (encProd encCaller (encProd encQ encSt)) (encProd encR encSt)
+      fun p => typed p.1 p.2.1 p.2.2) :
+    IsPPTOn (encHandlerCall encCaller (encFinEnum Unit) encSt) (encProd encBits encSt)
+      (fun ⟨a, req, st⟩ => pc.codec.functionOracle (typed a) req st) := by
+  have hLift : IsOraclePPTOn (Operation := Empty)
+      (encProd encCaller (encProd encQ encSt)) (encProd encR encSt)
+      (fun p => ProbOracleComp.sample (typed p.1 p.2.1 p.2.2)) :=
+    hTyped.isOraclePPTOn
+  have hOpen := IsOraclePPTOn.functionOracle_state (External := Empty)
+    (opEncoding := encFinEnum Unit)
+    (typed := fun a q st => ProbOracleComp.sample (typed a q st))
+    pc.codec pc.defaultQuery pc.hDecodeQuery pc.hEncodeReply hLift
+  refine (hOpen.congr fun ⟨a, req, st⟩ _ _ _ => ?_).isPPTOn
+  refine congrArg (fun p => ProbOracleComp.runWith _ p _) ?_
+  dsimp only [OracleCodec.functionOracle]
+  cases pc.codec.decodeQuery req with
+  | none =>
+    change (pure ([], st) : FunctionOracleComp Empty (List Bool × State)) =
+      ProbOracleComp.sample (pure ([], st))
+    exact (ProbOracleComp.sample_pure ([], st)).symm
+  | some q =>
+    let hEmpty : StateT State (FunctionOracleComp Empty) R :=
+      fun s => ProbOracleComp.sample (typed a q s)
+    change (pc.codec.encodeReply q <$> hEmpty).run st =
+      ProbOracleComp.sample ((pc.codec.encodeReply q <$> typed a q).run st)
+    rw [StateT.run_map, StateT.run_map, ProbOracleComp.sample_map]
+    rfl
+
+/-- Strict-PPT certificate for running a single-user `NonceCipher.cpaExperiment` with a key derived
+from `a : Caller` against a `PolyCodec`-adapted `IsOraclePPTOn` adversary. -/
+theorem isPPTOn_nonceCipher_cpaExperiment
+    {K M D C N α Caller : Type} [DecidableEq N]
+    {encK : K ↪ List Bool} {encM : M ↪ List Bool} {encD : D ↪ List Bool}
+    {encC : C ↪ List Bool} {encN : N ↪ List Bool}
+    {encSrc : α ↪ List Bool} {encCaller : Caller ↪ List Bool}
+    (pc : PolyCodec (MessagePair M × D × N) (Option C)
+      (encSingleCPAQuery encM encD encN) (encSilentOption encC))
+    (E : NonceCipher K M D C N) (valid : M → M → Bool) (validN : N → Bool) (bit : Bool)
+    (hEnc : ComputableInPolyTime (fun p : K × M × D × N => E.encrypt p.1 p.2.1 p.2.2.1 p.2.2.2)
+      (encNonceCipherInput encK encM encD encN) encC)
+    (hValid : ComputableInPolyTime (fun p : M × M => valid p.1 p.2) (encProd encM encM) encBool)
+    (hValidN : ComputableInPolyTime validN encN encBool)
+    {keyOf : Caller → K} (hKey : ComputableInPolyTime keyOf encCaller encK)
+    {prepare : Caller → α} (hPrepare : ComputableInPolyTime prepare encCaller encSrc)
+    {AWord : α → FunctionOracleComp Unit Bool} (hA : IsOraclePPTOn encSrc encBool AWord) :
+    IsPPTOn encCaller encBool fun a =>
+      E.cpaExperiment (pure (keyOf a)) valid validN (pc.codec.adapt (AWord (prepare a))) bit := by
+  have hTyped : IsPPTOn
+      (encProd encCaller
+        (encProd (encSingleCPAQuery encM encD encN) (encProd encBool (encList encN))))
+      (encProd (encSilentOption encC) (encProd encBool (encList encN)))
+      (fun p => E.cpaOracle valid validN (keyOf p.1) bit p.2.1 p.2.2) := by
+    cases bit <;>
+    · unfold NonceCipher.cpaOracle MessagePair.select
+      dsimp only [cond]
+      realize_ppt
+  have hHandler := isPPTOn_functionOracle_closed
+    (typed := fun a => E.cpaOracle valid validN (keyOf a) bit) pc hTyped
+  obtain ⟨cq, dq, hqLen⟩ := polyCodec_query_len_le pc
+  let Q (w : List Bool) : ℕ := cq * (w.length + 1) ^ dq
+  let growth (_ : Caller) (w : List Bool) : ℕ := 2 * Q w + 8
+  have hRun := hA.run_interpret_preprocess_of_bounded_growth
+    (input := encCaller) (operationEncoding := encFinEnum Unit)
+    (stateEncoding := encProd encBool (encList encN))
+    (handler := fun a req st => pc.codec.functionOracle (E.cpaOracle valid validN (keyOf a) bit)
+      req st)
+    hPrepare hHandler (.const (true, [])) (fun _ _ => True) (fun _ => trivial)
+    (growth := growth) (by dsimp only [growth, Q]; growth_poly)
+    fun a req st _ res hres => by
+      refine ⟨trivial, ?_⟩
+      unfold OracleCodec.functionOracle at hres
+      cases hd : pc.codec.decodeQuery req with
+      | none =>
+        simp only [hd] at hres
+        change res ∈ (ProbComp.eval (pure ([], st))).support at hres
+        rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
+        subst hres
+        exact Nat.le_add_right _ _
+      | some q =>
+        simp only [hd] at hres
+        change res ∈ (ProbComp.eval ((pc.codec.encodeReply q <$>
+          E.cpaOracle valid validN (keyOf a) bit q).run st)).support at hres
+        rw [StateT.run_map, ProbComp.eval_map] at hres
+        obtain ⟨raw, hraw, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hres
+        have hreq := (pc.codec.decodeQuery_eq_some_iff req q).mp hd
+        rcases q with ⟨pair, d, nonce⟩
+        have hQ : (encSingleCPAQuery encM encD encN (pair, d, nonce)).length ≤ Q req.2 :=
+          hreq ▸ hqLen (pair, d, nonce)
+        have hN : (encN nonce).length ≤ Q req.2 := by enc_len [encSingleCPAQuery] at hQ ⊢
+        rcases st with ⟨ok, seen⟩
+        dsimp only [StateT.run, NonceCipher.cpaOracle] at hraw
+        split_ifs at hraw <;>
+        · rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hraw
+          subst hraw
+          enc_len [growth]
+  refine (hRun.map (f := fun p : Bool × Bool × List N => p.2.1 && p.1) (by realize_ppt)).congr
+    fun a => ?_
+  simp only [NonceCipher.cpaExperiment, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+    ProbComp.eval_map, OracleCodec.interpret_adapt]
+  rfl
+
+private theorem nonceCipher_intCtxt_step_growth
+    {K M D C N Caller : Type} [DecidableEq N]
+    {encK : K ↪ List Bool} {encM : M ↪ List Bool} {encD : D ↪ List Bool}
+    {encC : C ↪ List Bool} {encN : N ↪ List Bool} {encCaller : Caller ↪ List Bool}
+    (pc : PolyCodec (NonceCipher.EncQuery M D N) (Option C)
+      (NonceCipher.encEncQuery encM encD encN) (encSilentOption encC))
+    (E : NonceCipher K M D C N) (validMsg : M → Bool) (validN : N → Bool)
+    {keyOf : Caller → K} {cq dq ck dk ce de : ℕ}
+    (hqLen : ∀ q, (NonceCipher.encEncQuery encM encD encN q).length ≤
+      cq * ((pc.codec.encodeQuery q).2.length + 1) ^ dq)
+    (hkLen : ∀ a, (encK (keyOf a)).length ≤ ck * ((encCaller a).length + 1) ^ dk)
+    (heLen : ∀ p : K × M × D × N, (encC (E.encrypt p.1 p.2.1 p.2.2.1 p.2.2.2)).length ≤
+      ce * ((encNonceCipherInput encK encM encD encN p).length + 1) ^ de)
+    (a : Caller) (req : Unit × List Bool) (st : NonceCipher.IntCtxtState C D N)
+    (res : List Bool × NonceCipher.IntCtxtState C D N)
+    (hres : res ∈ (ProbComp.eval (pc.codec.functionOracle
+      (E.intCtxtOracle validMsg validN (keyOf a)) req st)).support) :
+    let Q := cq * (req.2.length + 1) ^ dq
+    let KLen := ck * ((encCaller a).length + 1) ^ dk
+    let CLen := ce * (2 * KLen + 6 * Q + 8) ^ de
+    (encNonceCipherIntCtxtState encC encD encN res.2).length ≤
+      (encNonceCipherIntCtxtState encC encD encN st).length + (64 * Q + 16 * CLen + 64) := by
+  intro Q KLen CLen
+  unfold OracleCodec.functionOracle at hres
+  cases hd : pc.codec.decodeQuery req with
+  | none =>
+    simp only [hd] at hres
+    change res ∈ (ProbComp.eval (pure ([], st))).support at hres
+    rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hres
+    subst hres
+    exact Nat.le_add_right _ _
+  | some q =>
+    simp only [hd] at hres
+    change res ∈ (ProbComp.eval ((pc.codec.encodeReply q <$>
+      E.intCtxtOracle validMsg validN (keyOf a) q).run st)).support at hres
+    rw [StateT.run_map, ProbComp.eval_map] at hres
+    obtain ⟨raw, hraw, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hres
+    have hreq := (pc.codec.decodeQuery_eq_some_iff req q).mp hd
+    have hQ : (NonceCipher.encEncQuery encM encD encN q).length ≤ Q := by
+      dsimp only [Q]
+      rw [← hreq]
+      exact hqLen q
+    have hM : (encM q.msg).length ≤ Q := by enc_len [NonceCipher.encEncQuery_apply] at hQ ⊢
+    have hD : (encD q.ad).length ≤ Q := by enc_len [NonceCipher.encEncQuery_apply] at hQ ⊢
+    have hN : (encN q.nonce).length ≤ Q := by enc_len [NonceCipher.encEncQuery_apply] at hQ ⊢
+    have hK : (encK (keyOf a)).length ≤ KLen := hkLen a
+    have hC : (encC (E.encrypt (keyOf a) q.msg q.ad q.nonce)).length ≤ CLen :=
+      (heLen (keyOf a, q.msg, q.ad, q.nonce)).trans
+        (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by enc_len) de))
+    dsimp only [StateT.run, NonceCipher.intCtxtOracle] at hraw
+    split_ifs at hraw <;>
+    · rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hraw
+      subst hraw
+      enc_len [encNonceCipherIntCtxtState_apply, NonceCipher.encForgery_apply]
+
+/-- Strict-PPT certificate for running a single-user `NonceCipher.intCtxtExperiment` with a key
+derived from `a : Caller` against a `PolyCodec`-adapted `IsOraclePPTOn` adversary. -/
+theorem isPPTOn_nonceCipher_intCtxtExperiment
+    {K M D C N α Caller : Type} [DecidableEq C] [DecidableEq D] [DecidableEq N]
+    {encK : K ↪ List Bool} {encM : M ↪ List Bool} {encD : D ↪ List Bool}
+    {encC : C ↪ List Bool} {encN : N ↪ List Bool}
+    {encSrc : α ↪ List Bool} {encCaller : Caller ↪ List Bool}
+    (pc : PolyCodec (NonceCipher.EncQuery M D N) (Option C)
+      (NonceCipher.encEncQuery encM encD encN) (encSilentOption encC))
+    (E : NonceCipher K M D C N) (validMsg : M → Bool) (validN : N → Bool)
+    (hEnc : ComputableInPolyTime (fun p : K × M × D × N => E.encrypt p.1 p.2.1 p.2.2.1 p.2.2.2)
+      (encNonceCipherInput encK encM encD encN) encC)
+    (hDec : ComputableInPolyTime (fun p : K × C × D × N => E.decrypt p.1 p.2.1 p.2.2.1 p.2.2.2)
+      (encNonceCipherInput encK encC encD encN) (encSilentOption encM))
+    (hValidMsg : ComputableInPolyTime validMsg encM encBool)
+    (hValidN : ComputableInPolyTime validN encN encBool)
+    {keyOf : Caller → K} (hKey : ComputableInPolyTime keyOf encCaller encK)
+    {prepare : Caller → α} (hPrepare : ComputableInPolyTime prepare encCaller encSrc)
+    {AWord : α → FunctionOracleComp Unit (Option (NonceCipher.Forgery C D N))}
+    (hA : IsOraclePPTOn encSrc (encOptForgery encC encD encN) AWord) :
+    IsPPTOn encCaller encBool fun a =>
+      E.intCtxtExperiment (pure (keyOf a)) validMsg validN
+        (pc.codec.adapt (AWord (prepare a))) := by
+  have hTyped : IsPPTOn
+      (encProd encCaller
+        (encProd (NonceCipher.encEncQuery encM encD encN)
+          (encNonceCipherIntCtxtState encC encD encN)))
+      (encProd (encSilentOption encC) (encNonceCipherIntCtxtState encC encD encN))
+      (fun p => E.intCtxtOracle validMsg validN (keyOf p.1) p.2.1 p.2.2) := by
+    unfold NonceCipher.intCtxtOracle
+    realize_ppt
+  have hHandler := isPPTOn_functionOracle_closed
+    (typed := fun a => E.intCtxtOracle validMsg validN (keyOf a)) pc hTyped
+  obtain ⟨cq, dq, hqLen⟩ := polyCodec_query_len_le pc
+  obtain ⟨ck, dk, hkLen⟩ := hKey.polyBounded_length.exists_le
+  obtain ⟨ce, de, heLen⟩ := hEnc.polyBounded_length.exists_le
+  let Q (w : List Bool) : ℕ := cq * (w.length + 1) ^ dq
+  let KLen (a : Caller) : ℕ := ck * ((encCaller a).length + 1) ^ dk
+  let CLen (a : Caller) (w : List Bool) : ℕ := ce * (2 * KLen a + 6 * Q w + 8) ^ de
+  let growth (a : Caller) (w : List Bool) : ℕ := 64 * Q w + 16 * CLen a w + 64
+  have hRun := hA.run_interpret_preprocess_of_bounded_growth
+    (input := encCaller) (operationEncoding := encFinEnum Unit)
+    (stateEncoding := encNonceCipherIntCtxtState encC encD encN)
+    (handler := fun a req st => pc.codec.functionOracle
+      (E.intCtxtOracle validMsg validN (keyOf a)) req st)
+    hPrepare hHandler (.const ⟨true, [], []⟩) (fun _ _ => True) (fun _ => trivial)
+    (growth := growth) (by dsimp only [growth, CLen, KLen, Q]; growth_poly)
+    fun a req st _ res hres =>
+      ⟨trivial, nonceCipher_intCtxt_step_growth pc E validMsg validN hqLen hkLen heLen a req st
+        res hres⟩
+  have hWins : ComputableInPolyTime
+      (fun p : Caller × Option (NonceCipher.Forgery C D N) × NonceCipher.IntCtxtState C D N =>
+        E.intCtxtWins validN (keyOf p.1) p.2.1 p.2.2)
+      (encProd encCaller
+        (encProd (encOptForgery encC encD encN) (encNonceCipherIntCtxtState encC encD encN)))
+      encBool := by
+    unfold NonceCipher.intCtxtWins
+    realize_ppt
+  refine (hRun.map_with (f := fun a p => E.intCtxtWins validN (keyOf a) p.1 p.2) hWins).congr
+    fun a => ?_
+  simp only [NonceCipher.intCtxtExperiment, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+    ProbComp.eval_map, OracleCodec.interpret_adapt]
+  rfl
+
+end SharedWordAdapters
 
 end Protocols.AEAD
 

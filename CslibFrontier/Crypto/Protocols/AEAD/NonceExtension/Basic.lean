@@ -235,6 +235,16 @@ theorem PrefixBudgeted.mono {N₁ Q α : Type} {spec : Q → Type}
       · exact List.mem_cons_self
       · exact List.mem_cons_of_mem _ (hsub p htail)
 
+/-- Prepending any private `ProbComp` sample preserves `PrefixBudgeted`. -/
+theorem PrefixBudgeted.sample_bind {N₁ Q α β : Type} {spec : Q → Type}
+    {prefixOf : Q → N₁} {outPrefix : α → Option N₁} {seen : List N₁} {budget : ℕ}
+    (p : ProbComp β) {cont : β → ProbOracleComp spec α}
+    (h : ∀ r, PrefixBudgeted prefixOf outPrefix seen budget (cont r)) :
+    PrefixBudgeted prefixOf outPrefix seen budget (ProbOracleComp.sample p >>= cont) := by
+  induction p with
+  | pure b => exact h b
+  | liftBind k f ih => exact PrefixBudgeted.sample ih
+
 /-- Every `q`-query-bounded program with `outPrefix = fun _ => none` touches at most `q` distinct
 prefixes. -/
 theorem PrefixBudgeted.of_isQueryBounded {N₁ Q α : Type} {spec : Q → Type}
