@@ -1011,23 +1011,6 @@ private theorem computable_filterMap {γ α β : Type}
     simp only [List.flatMap_cons, List.filterMap_cons]
     cases f x a <;> simp [ih]
 
-private theorem computable_findSome? {γ α β : Type}
-    {encIn : γ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {list : γ → List α} {f : γ → α → Option β}
-    (hlist : ComputableInPolyTime list encIn (encList encA))
-    (hf : ComputableInPolyTime (fun p : γ × α => f p.1 p.2)
-      (encProd encIn encA) (encSilentOption encB)) :
-    ComputableInPolyTime (fun x => (list x).findSome? (f x)) encIn (encSilentOption encB) := by
-  refine (show ComputableInPolyTime
-      (fun x => ((list x).find? fun a => (f x a).isSome).elim none (f x))
-      encIn (encSilentOption encB) by realize_ppt).of_enc_eq fun x => ?_
-  congr 1
-  induction list x with
-  | nil => rfl
-  | cons a rest ih =>
-    simp only [List.find?_cons, List.findSome?_cons]
-    cases hfa : f x a <;> simp [hfa, ih]
-
 /-! ### Views, transitions, and `fact_isPPT` -/
 
 @[local fun_prop]
@@ -1065,7 +1048,7 @@ private theorem computable_actOpenSpendViews (n : ℕ) :
 private theorem computable_actNextPendingIssue (n : ℕ) :
     ComputableInPolyTime (ACTState.nextPendingIssue (n := n))
       (encACTState n) (actPartyPort n).reply := by
-  refine (computable_findSome? (encB := (actInputPort n).reply)
+  refine (ComputableInPolyTime.listFindSome?_with (encB := (actInputPort n).reply)
     (list := fun s : ACTState n => s.issueReqs.zipIdx)
     (f := fun _ (p : ACTIssueEntry n × ℕ) =>
       Sum.elim (fun (c, a) => some (ACTOutput.pendingIssue p.2 p.1.client c a))
@@ -1079,7 +1062,7 @@ private theorem computable_actNextPendingIssue (n : ℕ) :
 private theorem computable_actNextPendingSpend (n : ℕ) :
     ComputableInPolyTime (ACTState.nextPendingSpend (n := n))
       (encACTState n) (actPartyPort n).reply := by
-  refine (computable_findSome? (encB := (actInputPort n).reply)
+  refine (ComputableInPolyTime.listFindSome?_with (encB := (actInputPort n).reply)
     (list := fun s : ACTState n => s.spendReqs.zipIdx)
     (f := fun _ (p : ACTSpendEntry n × ℕ) =>
       Sum.elim (fun q => some (ACTOutput.pendingSpend (n := n) p.2 q.ctx q.debit))

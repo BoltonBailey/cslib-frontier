@@ -21,6 +21,8 @@ Provides:
 
 * `Turing.MultiTapeTM.ComputableInPolyTime.listLookup` and `.listLookup_with`: `List.lookup` on a
   computed key and framed association list for any lawful `BEq` key type with a readable encoding.
+* `Turing.MultiTapeTM.ComputableInPolyTime.listFindSome?_with`: `List.findSome?` with an
+  input-dependent partial map on a framed list.
 * `Turing.MultiTapeTM.ComputableInPolyTime.listGetElem?_binary`, `.listGetElem?_binary_with`,
   `.listSet_binary`, and `.listSet_binary_with`: clamped binary-indexed optional lookup (`l[i]?`)
   and update (`l.set i x`) on framed lists.
@@ -55,6 +57,28 @@ theorem listLookup_with {γ K V : Type} [BEq K] [LawfulBEq K]
     (hkey : ComputableInPolyTime key encIn encK) :
     ComputableInPolyTime (fun x => (list x).lookup (key x)) encIn (encSilentOption encV) :=
   (listLookup encK encV).comp (hkey.prod hlist)
+
+/-- Polynomial-time `List.findSome?` with an input-dependent partial map on a framed list,
+registered as a `@[program_certificate]` so `polytime` and `ppt` certify partial-search passes
+directly. -/
+@[program_certificate hlist]
+theorem listFindSome?_with {γ α β : Type}
+    {encIn : γ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+    {list : γ → List α} {f : γ → α → Option β}
+    (hlist : ComputableInPolyTime list encIn (encList encA))
+    (hf : ComputableInPolyTime (fun p : γ × α => f p.1 p.2)
+      (encProd encIn encA) (encSilentOption encB)) :
+    ComputableInPolyTime (fun x => (list x).findSome? (f x)) encIn (encSilentOption encB) := by
+  have hfind : ComputableInPolyTime (fun x => (list x).find? fun a => (f x a).isSome)
+      encIn (encSilentOption encA) :=
+    findWithInput hlist (optionIsSome hf)
+  refine (optionElimWithInput hfind (const none) hf).of_enc_eq fun x => ?_
+  congr 1
+  induction list x with
+  | nil => rfl
+  | cons a rest ih =>
+    simp only [List.find?_cons, List.findSome?_cons]
+    cases hfa : f x a <;> simp [hfa, ih]
 
 /-- Optional lookup at a binary-encoded index in a framed list, clamping the index to the list
 length before invoking unary lookup so out-of-bounds indices return `none` in polynomial time. -/
