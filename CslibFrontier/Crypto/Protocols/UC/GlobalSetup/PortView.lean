@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.GlobalSetup
--- The simulator law uses the private gLiftSubNet and the body of gHybridSimMachine.
-import all CslibFrontier.Crypto.Protocols.UC.GlobalSetup
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount

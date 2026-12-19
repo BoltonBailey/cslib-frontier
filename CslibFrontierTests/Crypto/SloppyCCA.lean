@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.Encryption.CCA.Sloppy
-import all CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Salted.Correctness
+import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Salted.Correctness
 import CslibFrontier.Probability.PMF.Bind
 
 set_option linter.privateModule false
@@ -365,8 +365,8 @@ private noncomputable def boolOffTargetInput : JointInput Bool Unit Unit :=
   { boolTargetInput with keyPrefix := !boolTargetInput.keyPrefix }
 
 private noncomputable def boolOffTargetThenTargetRun : PMF (Bool × BoolPrefixState) :=
-  (boolPrefixScheme.cacheJoint () (fun _ _ => True) boolOffTargetInput {}).bind fun offTarget =>
-    (boolPrefixScheme.cacheJoint () (fun _ _ => True) boolTargetInput offTarget.2).map fun target =>
+  (boolPrefixScheme.simJoint () boolOffTargetInput {}).bind fun offTarget =>
+    (boolPrefixScheme.simJoint () boolTargetInput offTarget.2).map fun target =>
       (offTarget.1.key == target.1.key, target.2)
 
 private noncomputable def boolOffTargetState (key : Bool) : BoolPrefixState :=
@@ -378,7 +378,7 @@ private noncomputable def boolTargetState (offTarget target : Bool) : BoolPrefix
     decapsCache := [(⟨(), ()⟩, target)] }
 
 private theorem boolOffTarget_run :
-    (boolPrefixScheme.cacheJoint () (fun _ _ => True) boolOffTargetInput)
+    (boolPrefixScheme.simJoint () boolOffTargetInput)
         ({} : BoolPrefixState) =
       (PMF.uniformOfFintype Bool).map fun key =>
         (⟨key, ()⟩, boolOffTargetState key) := by
@@ -392,13 +392,11 @@ private theorem boolOffTarget_run :
     have hprefix := congrArg JointInput.keyPrefix h
     apply Bool.not_ne_self boolTargetInput.keyPrefix
     simpa only using hprefix
-  unfold Scheme.cacheJoint
-  simp only [List.lookup_nil]
-  simp only [ite_eq_right hoff]
+  rw [boolPrefixScheme.simJoint_of_lookup_none_ne () boolOffTargetInput {} rfl hoff]
   simp [boolPrefixScheme, boolPrefixPKE, boolOffTargetState]
 
 private theorem boolTarget_run (offTarget : Bool) :
-    (boolPrefixScheme.cacheJoint () (fun _ _ => True) boolTargetInput)
+    (boolPrefixScheme.simJoint () boolTargetInput)
         (boolOffTargetState offTarget) =
       (PMF.uniformOfFintype Bool).map fun target =>
         (⟨target, ()⟩, boolTargetState offTarget target) := by
@@ -413,14 +411,13 @@ private theorem boolTarget_run (offTarget : Bool) :
     have hprefix := congrArg JointInput.keyPrefix h
     apply Bool.not_ne_self boolTargetInput.keyPrefix
     simpa only using hprefix.symm
-  unfold Scheme.cacheJoint
-  simp only [boolOffTargetState, List.lookup_cons, beq_eq_false_iff_ne.mpr hne,
-    List.lookup_nil]
-  simp only [ite_eq_left htarget]
-  simp [boolPrefixScheme, boolPrefixPKE, boolTargetState]
+  have hlookup : (boolOffTargetState offTarget).jointCache.lookup boolTargetInput = none := by
+    simp [boolOffTargetState, hne]
+  rw [boolPrefixScheme.simJoint_of_lookup_none_eq () boolTargetInput _ hlookup htarget]
+  simp [boolPrefixScheme, boolPrefixPKE, boolTargetState, boolOffTargetState]
 
 private theorem boolOffTarget_ld_unchanged :
-    ((boolPrefixScheme.cacheJoint () (fun _ _ => True) boolOffTargetInput)
+    ((boolPrefixScheme.simJoint () boolOffTargetInput)
       ({} : BoolPrefixState)).map
         (fun z => z.2.decapsCache) = PMF.pure [] := by
   rw [boolOffTarget_run]

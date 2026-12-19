@@ -892,7 +892,7 @@ the subroutine. -/
 
 /-- Lift a program calling the subroutine's routed network port and `GSpec` into a program calling
 the composed network port and `GSpec`. -/
-private def gLiftSubNet
+@[expose] def gLiftSubNet
     (program : ProbOracleComp (netSpec (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR) ⊕ₒ GSpec) α) :
     ProbOracleComp (netSpec (RoutedNetQ n In (NetQ ⊕ RoutedNetQ n SubIn NQ))
       (RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR)) ⊕ₒ GSpec) α :=
@@ -914,7 +914,7 @@ private def gLiftSubNet
 /-- The composed simulator's machine: queries for `ρ` are forwarded, queries for the subroutine are
 answered by the subroutine simulator `S`, and `S`'s direct `GSpec` calls pass through to the shared
 global setup. -/
-def gHybridSimMachine
+@[expose] def gHybridSimMachine
     (S : Machine (netSpec (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂) ⊕ₒ GSpec)
       (netSpec (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁))) :
     Machine

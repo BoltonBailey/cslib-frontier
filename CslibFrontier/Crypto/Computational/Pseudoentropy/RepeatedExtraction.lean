@@ -14,20 +14,15 @@ public import CslibFrontier.Languages.Probabilistic.LinearHash
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.UniversalHash
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.EntropyExtraction
-import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime.Init
 import CslibFrontier.Tactic.RealLog
 import CslibFrontier.Tactic.RealizePPT
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-!
 # Repetition schedule and repeated extraction with public side information
@@ -338,26 +333,25 @@ theorem eval_replicate_extractLabels {Observation Label Seed Output : Type}
         (fun (obs, key, digest) => ⟨List.ofFn obs, key, digest⟩) := by
   simp only [pmf_norm, ProbComp.eval_replicate, extractLabels, bind_pure_comp, List.map_ofFn]
 
-/-- Extraction error for the supplied test is the only loss when converting its distinguishing
-advantage into a gap between original and comparison sample sequences. The hash seed is public. -/
-theorem extractLabels_sequence_gap_of_extraction_le {Observation Label Seed Output : Type}
+/-- Triangle inequality for repeated label extraction: the advantage of `test` between `original`
+and `ideal` is at most its advantage between `original` and `comparison` plus its extraction error
+from `comparison` to `ideal`. -/
+theorem advantage_extractLabelsReal_le {Observation Label Seed Output : Type}
     (original comparison : ProbComp (Observation × Label)) (count : ℕ)
     (seed : ProbComp Seed) (hash : Seed → List Label → Output)
     (test : ExtractionOutput (List Observation) Seed Output → ProbComp Bool)
-    (ideal : PMF (ExtractionOutput (List Observation) Seed Output)) {ε : ℝ}
-    (hclose : (Game.advantage
-      ((ProbComp.eval (extractLabelsReal comparison count seed hash)).bind
-        (fun output => ProbComp.eval (test output)))
-      (ideal.bind (fun output => ProbComp.eval (test output))) : ℝ) ≤ ε) :
+    (ideal : PMF (ExtractionOutput (List Observation) Seed Output)) :
     let reduced := fun samples => extractLabels seed hash samples >>= test
-    (Game.advantage (ProbComp.eval (OracleComp.replicate count original >>= reduced))
-        (ideal.bind (fun output => ProbComp.eval (test output))) : ℝ) - ε ≤
-      (Game.advantage (ProbComp.eval (OracleComp.replicate count original >>= reduced))
-        (ProbComp.eval (OracleComp.replicate count comparison >>= reduced)) : ℝ) := by
-  dsimp only
-  rw [sub_le_iff_le_add]
-  simp only [ProbComp.eval_bind, PMF.bind_bind] at hclose ⊢
-  game_trans using [le_rfl, hclose]
+    Game.advantage (ProbComp.eval (OracleComp.replicate count original >>= reduced))
+        (ideal.bind (fun output => ProbComp.eval (test output))) ≤
+      Game.advantage (ProbComp.eval (OracleComp.replicate count original >>= reduced))
+        (ProbComp.eval (OracleComp.replicate count comparison >>= reduced)) +
+      Game.advantage
+        ((ProbComp.eval (extractLabelsReal comparison count seed hash)).bind
+          (fun output => ProbComp.eval (test output)))
+        (ideal.bind (fun output => ProbComp.eval (test output))) := by
+  simp only [extractLabelsReal, ProbComp.eval_bind, PMF.bind_bind]
+  exact Game.advantage_triangle _ _ _
 
 /-- The list-based extractor inherits the conditional Shannon-entropy bound for `count > 0` repeated
 samples (with `informationBits > 0`) against every randomized finite-output test. The test receives

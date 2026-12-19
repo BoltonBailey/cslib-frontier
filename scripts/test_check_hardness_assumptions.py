@@ -240,6 +240,29 @@ class CheckTests(unittest.TestCase):
                     "DDH [Gentry2009; BonehShoup2023]."):
             self.assertEqual(run(INVENTORY, reading({}, {DDH: doc})).gaps["docstrings"], {}, doc)
 
+    def test_upstream_module_docstring_satisfies_standard_citation_only(self) -> None:
+        # Upstream CSLib context module: module docstring citation satisfies a `standard` row.
+        r = reading({}, {DDH: "The DDH assumption without a per-declaration key."})
+        upstream_mod = "Cslib.Crypto.Primitives.DDH.Defs"
+        r.assumptions[DDH] = (upstream_mod, 1, "The DDH assumption without a per-declaration key.")
+        r.module_docs[upstream_mod] = "Standard DDH definition following [BonehShoup2023]."
+        self.assertEqual(run(INVENTORY, r).gaps["docstrings"], {})
+
+        # Wrong key in the upstream module docstring still fails.
+        r.module_docs[upstream_mod] = "Only cites [Gentry2009]."
+        self.assertIn(DDH, run(INVENTORY, r).gaps["docstrings"])
+
+        # Local `CslibFrontier.*` modules must still cite the key on the declaration itself.
+        r_local = reading({}, {DDH: "The DDH assumption without a per-declaration key."})
+        r_local.module_docs["CslibFrontier.Crypto.X"] = "Module cites [BonehShoup2023]."
+        self.assertIn(DDH, run(INVENTORY, r_local).gaps["docstrings"])
+
+        # Novel assumptions always require the phrasing on the declaration docstring itself.
+        r_novel = reading({}, {ADVICE: "A PRG against advice."})
+        r_novel.assumptions[ADVICE] = (upstream_mod, 2, "A PRG against advice.")
+        r_novel.module_docs[upstream_mod] = "This module is novel to this library."
+        self.assertIn(ADVICE, run(INVENTORY, r_novel).gaps["docstrings"])
+
     def test_locators_are_checked_for_every_status(self) -> None:
         text = (INVENTORY.replace("| novel | — |", "| novel | [Gentry2009] Section 2 "
                                   "(locator not verified) is the closest source. |")
@@ -693,6 +716,73 @@ unsafe def main : IO Unit := do
             "fromVocabulary": {"Cslib.Crypto.Game.Indistinguishable"},
             "fromKeys": {"Cslib.Crypto.KeysIndistinguishable"}})
         self.assertEqual(self.reading.summary["theorems"], 4)
+
+    def test_upstream_context_module_docs_extracted_for_classic_and_module_oleans(self) -> None:
+        """Context modules outside `CslibFrontier.` export `/-! ... -/` module docstrings from
+        both classic and `module`-system `.olean` files, while scanned modules do not."""
+        classic_src = """/-!
+Upstream classic PRG definition following [BonehShoup2023].
+-/
+namespace Cslib.Crypto
+def Negligible (f : Nat → Nat) : Prop := ∀ n, f n = 0
+def advantage (_A : Nat) (n : Nat) : Nat := n
+/-- Classic upstream assumption without a per-declaration citation. -/
+def ClassicHard : Prop := ∀ A : Nat, Negligible (advantage A)
+end Cslib.Crypto
+"""
+        mod_src = """module
+public import Init
+/-!
+Upstream module-system assumption following [Gentry2009].
+-/
+public section
+namespace Cslib.Crypto.Mod
+def Negligible (f : Nat → Nat) : Prop := ∀ n, f n = 0
+def advantage (_A : Nat) (n : Nat) : Nat := n
+/-- Module-system upstream assumption without a per-declaration citation. -/
+def ModHard : Prop := ∀ A : Nat, Negligible (advantage A)
+end Cslib.Crypto.Mod
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            up_src = root / "up_src"
+            up_build = root / "up_build"
+            for rel, text in (
+                ("Cslib/Crypto/UpstreamClassic.lean", classic_src),
+                ("Cslib/Crypto/UpstreamMod.lean", mod_src),
+            ):
+                src = up_src / rel
+                olean = (up_build / rel).with_suffix(".olean")
+                src.parent.mkdir(parents=True, exist_ok=True)
+                olean.parent.mkdir(parents=True, exist_ok=True)
+                src.write_text(text, encoding="utf-8")
+                subprocess.run(
+                    ["lake", "env", "lean", f"--root={up_src}", "-o", str(olean), str(src)],
+                    cwd=c.ROOT, check=True, capture_output=True,
+                )
+            stdin = (
+                f"{up_build}\tCslib.Crypto.UpstreamClassic\n"
+                f"{up_build}\tCslib.Crypto.UpstreamMod\n"
+                "CslibFrontier.Crypto.Fixture\n"
+            )
+            out = subprocess.run(
+                ["lake", "env", "lean", "--run", c.csp.TOOL, str(self.root / "build"),
+                 "--assumptions"],
+                cwd=c.ROOT, input=stdin, capture_output=True, text=True, check=True,
+            ).stdout
+            r = c.read(out)
+            self.assertIn("[BonehShoup2023]", r.module_docs["Cslib.Crypto.UpstreamClassic"])
+            self.assertIn("[Gentry2009]", r.module_docs["Cslib.Crypto.UpstreamMod"])
+            self.assertNotIn("CslibFrontier.Crypto.Fixture", r.module_docs)
+            inv = (
+                "# Inventory\n\n"
+                "| Assumption | Status | Source definition | Deviations or relation | Nonvacuity |\n"
+                "|---|---|---|---|---|\n"
+                "| `ClassicHard` | standard | [BonehShoup2023] Sec. 1 | — | — |\n"
+                "| `Mod.ModHard` | standard | [Gentry2009] Sec. 2 | — | — |\n"
+            )
+            probs = run(inv, r)
+            self.assertEqual(probs.gaps["docstrings"], {})
 
 
 class LocatorRatchetTests(unittest.TestCase):

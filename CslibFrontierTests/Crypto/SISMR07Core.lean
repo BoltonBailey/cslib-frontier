@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.SIS.MR07Core
-import all CslibFrontier.Crypto.Computational.SIS.SelfTargetFork
+import CslibFrontier.Crypto.Computational.SIS.SelfTargetFork
 import CslibFrontier.Foundations.Probability.Gaussian.MassBounds
 import CslibFrontier.Foundations.Probability.Gaussian.Smoothing
 import Mathlib.Analysis.Real.Pi.Bounds

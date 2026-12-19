@@ -337,6 +337,10 @@ structure PMF (α : Type) where
 /-- Stands in for Mathlib's `Filter.Eventually`, written `∀ᶠ`. -/
 def Filter.Eventually {α : Type} (p : α → Prop) (_f : Nat) : Prop := ∀ a, p a
 
+/-- Stands in for Mathlib's `Function.Embedding`. -/
+structure Function.Embedding (α β : Type) where
+  toFun : α → β
+
 namespace Cslib.Crypto
 
 /-- Stands in for `Game`: an infrastructure type by name. -/
@@ -351,6 +355,7 @@ structure Adversary where
 
 def Adversary.IsPPT (_A : Adversary) : Prop := True
 def IsPPTOn (_f : Nat → List Bool) : Prop := True
+def IsPPTOnWithEnc (_enc : Function.Embedding Nat (List Bool)) (_f : Nat → List Bool) : Prop := True
 
 /-- A class of adversaries, for memberships. -/
 structure Class where
@@ -377,6 +382,19 @@ def ComputationallyIndistinguishable (_X _Y : Nat → PMF Bool) : Prop := True
 structure Group where
   order : Nat
 def concreteGroup : Group := ⟨5⟩
+def encWithGroup (_G : Group) : Function.Embedding Nat (List Bool) := ⟨fun _ => []⟩
+/-- Pure encoding bundle: all non-parameter fields are sorts or encodings. -/
+structure EncBundle (_G : Group) where
+  carrier : Type
+  enc : Nat → Function.Embedding Nat (List Bool)
+def concreteEncBundle (G : Group) : EncBundle G := ⟨Nat, fun _ => encWithGroup G⟩
+def Adversary.IsPPTWithEnc {G : Group} (_E : EncBundle G) (_A : Adversary) : Prop := True
+/-- Mixed bundle carrying a computational field: NOT an encoding structure. -/
+structure MixedBundle (_G : Group) where
+  enc : Function.Embedding Nat (List Bool)
+  run : Nat → Bool
+def concreteMixedBundle (G : Group) : MixedBundle G := ⟨encWithGroup G, fun _ => false⟩
+def Adversary.IsPPTWithMixed {G : Group} (_M : MixedBundle G) (_A : Adversary) : Prop := True
 def groupAdvantage (G : Group) (_A : Adversary) (n : Nat) : Nat := G.order + n
 /-- A named assumption relative to a group. -/
 def GroupHard (G : Group) : Prop := ∀ A : Adversary, Negligible (groupAdvantage G A)
@@ -398,6 +416,12 @@ theorem memberPremise (A : Adversary) (C : Class) (_h : reduction A ∈ C) : Tru
 theorem admissiblePremise (Admissible : Adversary → Prop)
     (_h : ∀ A, Admissible A → Admissible (reduction A)) : True := trivial
 theorem efficiencyPremise (A : Adversary) (_h : (reduction A).IsPPT) : True := trivial
+theorem encodingBundleReduction (A : Adversary)
+    (_h : (reduction A).IsPPTWithEnc (concreteEncBundle concreteGroup)) : True := trivial
+theorem encodingArgDistinguisher (A : Adversary)
+    (_h : IsPPTOnWithEnc (encWithGroup concreteGroup) (distinguisher A)) : True := trivial
+theorem mixedBundlePremise (A : Adversary)
+    (_h : A.IsPPTWithMixed (concreteMixedBundle concreteGroup)) : True := trivial
 theorem quantifiedPremise
     (_h : ∀ A : Adversary, A.IsPPT → advantage (reduction A) 0 ≤ 1 ∧ True) : True := trivial
 theorem functionPremise (A : Adversary)
@@ -431,6 +455,12 @@ theorem reversedBothCertifiedRealization (A D : Adversary) (_hA : A.IsPPT) (_hD 
 
 theorem adversaryPremise (A : Adversary) (_hA : A.IsPPT) (_h : Negligible (advantage A)) :
     True := trivial
+theorem encodingBundleAdversary (A : Adversary)
+    (_hA : A.IsPPTWithEnc (concreteEncBundle concreteGroup)) : True := trivial
+theorem encodingArgBoundFun (f : Nat → List Bool)
+    (_hf : IsPPTOnWithEnc (encWithGroup concreteGroup) f) : True := trivial
+theorem listMapMemberPremise (xs : List Adversary) (A : Adversary)
+    (_h : reduction A ∈ xs.map id) : True := trivial
 theorem admissibleAdversary (Admissible : Adversary → Prop) (A : Adversary) (_h : Admissible A) :
     True := trivial
 theorem assumptionPremise (_h : Hard) : True := trivial
@@ -497,6 +527,16 @@ class CompiledFixtureTests(unittest.TestCase):
         self.assertEqual(self.kinds("memberPremise"), ("member",))
         self.assertEqual(self.kinds("admissiblePremise"), ("member",))
         self.assertEqual(self.kinds("efficiencyPremise"), ("efficiency",))
+        self.assertEqual(self.kinds("encodingBundleReduction"), ("efficiency",))
+        self.assertEqual(self.flagged["encodingBundleReduction"]["_h"][1],
+                         ("Cslib.Crypto.Fixture.reduction",))
+        self.assertEqual(self.kinds("encodingArgDistinguisher"), ("efficiency",))
+        self.assertEqual(self.flagged["encodingArgDistinguisher"]["_h"][1],
+                         ("Cslib.Crypto.Fixture.distinguisher",))
+        self.assertEqual(self.kinds("mixedBundlePremise"), ("efficiency",))
+        self.assertEqual(set(self.flagged["mixedBundlePremise"]["_h"][1]),
+                         {"Cslib.Crypto.Fixture.concreteGroup",
+                          "Cslib.Crypto.Fixture.concreteMixedBundle"})
         self.assertEqual(self.kinds("quantifiedPremise"), ("advantage",))
         self.assertEqual(self.kinds("functionPremise"), ("negligible",))
         self.assertEqual(self.flagged["functionPremise"]["_h"][1],
@@ -539,7 +579,8 @@ class CompiledFixtureTests(unittest.TestCase):
                          ("Cslib.Crypto.Fixture.concreteGroup",))
 
     def test_bound_variables_assumptions_and_infrastructure_are_not(self) -> None:
-        for name in ("adversaryPremise", "admissibleAdversary", "assumptionPremise",
+        for name in ("adversaryPremise", "encodingBundleAdversary", "encodingArgBoundFun",
+                     "listMapMemberPremise", "admissibleAdversary", "assumptionPremise",
                      "infrastructurePremise", "existentialWitness", "generatorPremise",
                      "variableRealization", "bothCertifiedVariables", "uncertifiedEquation"):
             self.assertNotIn(name, self.flagged)
@@ -560,7 +601,7 @@ class CompiledFixtureTests(unittest.TestCase):
         self.assertNotIn("inequalityRealization", self.flagged)
 
     def test_exactly_the_expected_theorems(self) -> None:
-        self.assertEqual(len(self.flagged), 19)
+        self.assertEqual(len(self.flagged), 22)
         self.assertEqual(self.summary["missing"], [])
 
     def test_incomplete_split_outputs_fail_closed_across_all_modes(self) -> None:

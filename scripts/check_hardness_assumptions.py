@@ -31,8 +31,9 @@ The check fails when
   key of `references.bib`; a novel or vocabulary row does not say how it relates to standard
   assumptions; or a nonvacuity file or test it names does not exist;
 * a named assumption that some scanned theorem assumes is not in the inventory;
-* a standard assumption's docstring cites none of its row's keys, or a novel assumption's docstring
-  does not say "novel to this library";
+* a standard assumption's docstring cites none of its row's keys (for upstream CSLib context
+  modules outside `CslibFrontier.`, the assumption's module docstring also counts), or a novel
+  assumption's docstring does not say "novel to this library";
 * a row of any status says "locator not verified";
 * a theorem that rests on a novel assumption does not mention it in its name, or its docstring
   presents a cited result (it cites a `references.bib` key, or its first sentence says "theorem" or
@@ -151,10 +152,12 @@ class Row:
 
 @dataclass
 class Reading:
-    """The reader's output: named assumptions as `name -> (module, line, docstring)` and the
-    scanned theorems that rest on them as `name -> (module, line, docstring, assumptions)`."""
+    """The reader's output: named assumptions as `name -> (module, line, docstring)`, upstream
+    context module docstrings as `module -> docstring`, and the scanned theorems that rest on them
+    as `name -> (module, line, docstring, assumptions)`."""
     assumptions: dict[str, tuple[str, int, str]] = field(default_factory=dict)
     theorems: dict[str, tuple[str, int, str, tuple[str, ...]]] = field(default_factory=dict)
+    module_docs: dict[str, str] = field(default_factory=dict)
     summary: dict = field(default_factory=dict)
 
 
@@ -583,6 +586,8 @@ def read(output: str) -> Reading:
         row = json.loads(line)
         if "a" in row:
             reading.assumptions[row["a"]] = (row["m"], row["l"], row["doc"])
+            if row.get("mdoc"):
+                reading.module_docs[row["m"]] = row["mdoc"]
         elif "t" in row:
             reading.theorems[row["t"]] = (row["m"], row["l"], row["doc"], tuple(row["u"]))
         else:
@@ -685,12 +690,15 @@ def check(rows: list[Row], format_errors: list[str], reading: Reading, keys: set
     for name, row in registered.items():
         if name not in reading.assumptions:
             continue
-        doc = reading.assumptions[name][2]
+        mod, _, doc = reading.assumptions[name]
         if unverified_locator_match(row.source):
             gaps["locators"][name] = "locator not verified"
         if row.status == "standard":
             row_keys = cited_keys(row.source, keys)
-            if row_keys and not set(row_keys) & set(cited_keys(doc, keys)):
+            doc_keys = set(cited_keys(doc, keys))
+            if not mod.startswith("CslibFrontier."):
+                doc_keys |= set(cited_keys(reading.module_docs.get(mod, ""), keys))
+            if row_keys and not set(row_keys) & doc_keys:
                 gaps["docstrings"][name] = f"docstring cites none of {', '.join(row_keys)}"
         elif row.status == "novel":
             if NOVEL not in " ".join(doc.split()).lower():

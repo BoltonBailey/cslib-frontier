@@ -10,13 +10,12 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.KEM
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Correctness
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
-public import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Foundations.Control.Monad.StateT
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Represented
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Languages.Probabilistic.UntilBad.TwoCost
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.SuppCases
 
@@ -279,7 +278,7 @@ private noncomputable abbrev completionDistribution
     (fun _ => ProbComp.eval S.sampleKey)
 
 /-- Construct the joint-oracle input selected by a public key, message and salt. -/
-def jointInput (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K)
+@[expose] def jointInput (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K)
     (pk : PK) (m : M) (salt : Salt) : JointInput JointPrefix M Salt :=
   ⟨S.jointPrefix pk, m, salt⟩
 
@@ -462,6 +461,49 @@ noncomputable def simJoint [DecidableEq (JointInput JointPrefix M Salt)]
     (pk : PK) (input : JointInput JointPrefix M Salt) :
     StateT (CacheState JointPrefix M Salt RejectPrefix Sigma CT K R) PMF (JointReply K R) :=
   S.cacheJoint pk (fun _ _ => True) input
+
+/-- On a fresh off-target input, `simJoint` draws coins and an independent key, updating only
+`jointCache` and leaving `decapsCache` unchanged. -/
+theorem simJoint_of_lookup_none_ne [DecidableEq (JointInput JointPrefix M Salt)]
+    [DecidableEq (Ciphertext CT Salt)]
+    (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K)
+    (pk : PK) (input : JointInput JointPrefix M Salt)
+    (st : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R)
+    (hlookup : st.jointCache.lookup input = none)
+    (hne : input ≠ S.jointInput pk input.message input.salt) :
+    S.simJoint pk input st =
+      (ProbComp.eval S.pke.sampleCoins).bind fun coins =>
+        (ProbComp.eval S.sampleKey).map fun key =>
+          let reply : JointReply K R := ⟨key, coins⟩
+          (reply, { st with jointCache := (input, reply) :: st.jointCache }) := by
+  simp only [simJoint, cacheJoint, hlookup, ite_eq_right hne]
+
+/-- On a fresh target-prefix input, `simJoint` draws coins and reuses the `decapsCache` key for
+the derived ciphertext when present, or otherwise draws a fresh key and records it in both
+`jointCache` and `decapsCache`. -/
+theorem simJoint_of_lookup_none_eq [DecidableEq (JointInput JointPrefix M Salt)]
+    [DecidableEq (Ciphertext CT Salt)]
+    (S : Scheme PK SK M R CT JointPrefix Salt RejectPrefix Sigma K)
+    (pk : PK) (input : JointInput JointPrefix M Salt)
+    (st : CacheState JointPrefix M Salt RejectPrefix Sigma CT K R)
+    (hlookup : st.jointCache.lookup input = none)
+    (heq : input = S.jointInput pk input.message input.salt) :
+    S.simJoint pk input st =
+      (ProbComp.eval S.pke.sampleCoins).bind fun coins =>
+        let ciphertext : Ciphertext CT Salt :=
+          ⟨S.pke.encDet pk input.message coins, input.salt⟩
+        match st.decapsCache.lookup ciphertext with
+        | some key =>
+          let reply : JointReply K R := ⟨key, coins⟩
+          PMF.pure (reply, { st with jointCache := (input, reply) :: st.jointCache })
+        | none =>
+          (ProbComp.eval S.sampleKey).map fun key =>
+            let reply : JointReply K R := ⟨key, coins⟩
+            (reply, { st with
+              jointCache := (input, reply) :: st.jointCache
+              decapsCache := (ciphertext, key) :: st.decapsCache }) := by
+  simp only [simJoint, cacheJoint, hlookup, ite_eq_left heq, ↓reduceIte]
+  rfl
 
 /-- Post-secret-seed-guessing adversary-visible rejection oracle. It is independent of `LD`, is
 shared by both games, and never changes the correctness cache. -/
