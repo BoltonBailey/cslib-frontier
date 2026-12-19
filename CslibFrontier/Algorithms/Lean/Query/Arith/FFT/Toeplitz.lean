@@ -12,6 +12,7 @@ public import Cslib.Algorithms.Lean.Query.Arith.Defs
 public import Cslib.Algorithms.Lean.Query.FreeM
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Complex
 public import CslibFrontier.Algorithms.Lean.Query.Arith.FFT.Defs
+public import CslibFrontier.Foundations.Data.Fin.ZeroPad
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Toeplitz
 public import Mathlib.Data.Nat.Log
 
@@ -53,7 +54,7 @@ public section
 
 namespace Cslib.Query
 
-open Cslib Cslib.FreeM
+open Cslib Cslib.ForMathlib.Fin Cslib.FreeM
 
 /-- FFT exponent `k = Nat.log 2 (max 1 n) + 1`, giving transform length `N = 2 ^ (k + 1)`
 satisfying `2 * n ≤ N ≤ 4 * n` for every `n ≥ 1`. -/

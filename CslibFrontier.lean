@@ -940,6 +940,7 @@ public import CslibFrontier.Computability.Complexity.Problems.TwoSAT
 public import CslibFrontier.Computability.Machines.Turing.TM2.ConfigBound
 public import CslibFrontier.Computability.Complexity.Classes.O2P.RenWilliams.CanonicalTower
 public import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
+public import CslibFrontier.Foundations.Combinatorics.Additive.ErdosGinzburgZivAndReiherKemnitz.InverseEGZ
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ShrinkVertexTensors
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Canonical
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.HonestCommitterCore
@@ -1037,6 +1038,7 @@ public import CslibFrontier.Computability.CellProbe.Randomized
 public import CslibFrontier.Computability.Complexity.Problems.Graph.OrthogonalDrawing.RotationCertificate
 public import CslibFrontier.Algorithms.LinearProgramming.StronglyPolynomial.StronglyPolynomialLP
 public import CslibFrontier.Crypto.Computational.LinkableRingSig.Unforgeability
+public import CslibFrontier.Foundations.Combinatorics.Additive.ErdosGinzburgZivAndReiherKemnitz.OlsonDavenport
 public import CslibFrontier.Computability.WordRAM.MemoryWindow.Dynamic
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.Defs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.MoveHistory
@@ -2422,6 +2424,7 @@ public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Layout
 public import CslibFrontier.Computability.Complexity.Problems.HittingSet
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.PostTuringMachine
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.PassiveInvariant
+public import CslibFrontier.Foundations.Combinatorics.Additive.ErdosGinzburgZivAndReiherKemnitz.ZeroSumCore
 public import CslibFrontier.Crypto.Protocols.UC.SFE
 public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.VenkateswaranSAC1.Eval
 public import CslibFrontier.Crypto.Protocols.SecretSharing.WeakSecretSharing.Concrete
@@ -13404,6 +13407,7 @@ public import CslibFrontier.Crypto.Protocols.KEM.HybridCombiner.Core
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.Reduction
 public import CslibFrontier.Foundations.RingTheory.FiniteGeometricPoints
 public import CslibFrontier.Crypto.Computational.Encryption.StageControl
+public import CslibFrontier.Foundations.Combinatorics.Additive.ErdosGinzburgZivAndReiherKemnitz.ReiherKemnitz
 public import CslibFrontier.Crypto.Computational.GenericGroup.Concrete
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Output
 public import CslibFrontier.Logics.Propositional.CNF.Planar.PairedCrossover
@@ -17098,6 +17102,7 @@ public import CslibFrontier.Computability.PropertyTesting.DenseGraph.Canonical
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification.Soundness
 public import CslibFrontier.Foundations.Data.List.AllSome
 public import CslibFrontier.Computability.WordRAM.LayoutExpressionAssignments
+public import CslibFrontier.Foundations.Data.Fin.ZeroPad
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.LinearPrimitives
 public import CslibFrontier.DataStructure.BTree.WordRAM.Loops
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Init

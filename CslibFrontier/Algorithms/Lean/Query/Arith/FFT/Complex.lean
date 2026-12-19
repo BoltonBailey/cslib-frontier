@@ -13,8 +13,8 @@ public import Mathlib.Analysis.SpecialFunctions.Complex.Circle
 /-!
 # Shared Complex FFT Helpers
 
-Shared complex root of unity and zero-extension padding used by FFT-based arithmetic query
-clients (`BoolConvolution`, `Toeplitz`).
+Shared complex root of unity used by FFT-based arithmetic query clients
+(`BoolConvolution`, `Toeplitz`).
 -/
 
 public section
@@ -33,9 +33,5 @@ theorem complexRootPowTwo_pow_eq_neg_one (k : ℕ) :
     push_cast
     exact mul_div_cancel₀ _ hne
   rw [hmul, Complex.exp_pi_mul_I]
-
-/-- Zero-extend a finite vector `v : Fin n → α` to length `N`. -/
-@[expose] def zeroPad {α : Type*} [Zero α] {n : ℕ} (N : ℕ) (v : Fin n → α) (i : Fin N) : α :=
-  if h : i.val < n then v ⟨i.val, h⟩ else 0
 
 end Cslib.Query
