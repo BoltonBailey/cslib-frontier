@@ -67,8 +67,9 @@ oracle or auxiliary hardness assumptions), whereas `WordSignatureScheme.EUFCMA` 
 
 ## Main results
 
-* `Cslib.Crypto.Waters.watersHashWord_encode_eq`: the word-level Waters hash agrees with
-  `P.G₀.encode d (watersHashElem ...)`.
+* `Cslib.Crypto.Waters.watersHashWord_encode_eq`,
+  `Cslib.Crypto.Waters.list_smul_encode_gen`: word-level Waters hash and generator-exponent list
+  encoding bridges.
 * `Cslib.Crypto.Waters.isPPTOn_watersKeyGen`, `Cslib.Crypto.Waters.isPPTOn_watersSign`,
   `Cslib.Crypto.Waters.computableInPolyTime_watersVerify`: strict-PPT and polynomial-time
   certificates for key generation, signing, and verification.
@@ -198,6 +199,14 @@ theorem watersHashWord_encode_eq (d : P.G₀.Desc) (u' : P.G₀.Carrier d)
       P.G₀.encode d (watersHashElem P d u' us msg) := by
   simpa only [watersHashWord, DecodablePairingGroupFamily.elem₀OrZero_encode] using
     watersHashWord_aux P d u' us msg
+
+/-- Mapping encoded scalar multiplication of the generator over an exponent list `αs` equals
+encoding each `(αi : ZMod (P.G₀.order d)) • P.G₀.generator d`. -/
+theorem list_smul_encode_gen (d : P.G₀.Desc) (αs : List ℕ) :
+    (αs.map fun αi => P.G₀.smul (d, αi, P.G₀.encode d (P.G₀.generator d))) =
+      (αs.map fun αi : ℕ => (αi : ZMod (P.G₀.order d)) • P.G₀.generator d).map (P.G₀.encode d) := by
+  rw [List.map_map]
+  exact List.map_congr_left fun αi _ => P.G₀.smul_encode d αi (P.G₀.generator d)
 
 @[fun_prop] theorem computableInPolyTime_watersHashWord {α : Type} {enc : α ↪ List Bool}
     {d : α → P.G₀.Desc} {uPrimeWord : α → List Bool}
@@ -414,9 +423,7 @@ theorem watersVerify_sign (hSym : P.G₁ = P.G₀.self) (description : ℕ → P
   let u' : P.G₀.Carrier d := (α' : ZMod (P.G₀.order d)) • g
   let us : List (P.G₀.Carrier d) := αs.map fun (αi : ℕ) => (αi : ZMod (P.G₀.order d)) • g
   have hus_enc : (αs.map fun (αi : ℕ) => P.G₀.smul (d, αi, P.G₀.encode d g)) =
-      us.map (P.G₀.encode d) := by
-    simp only [us, List.map_map]
-    exact List.map_congr_left fun αi _ => P.G₀.smul_encode d αi g
+      us.map (P.G₀.encode d) := list_smul_encode_gen P d αs
   have hpk_eq :
       encWatersPK ⟨n, P.G₀.smul (d, a, P.G₀.encode d g), P.G₀.smul (d, b, P.G₀.encode d g),
         P.G₀.smul (d, α', P.G₀.encode d g),

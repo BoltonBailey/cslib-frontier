@@ -163,14 +163,6 @@ theorem succProbability_watersSignatureScheme_le_of_controlWithin
     (cEnc kEnc n : ℕ) : ℕ :=
   3 * (cEnc * ((P.G₀.encDesc (description n)).length + 1) ^ kEnc) + 1
 
-private theorem list_smul_encode_map (P : DecodablePairingGroupFamily)
-    (d : P.G₀.Desc) (αs : List ℕ) :
-    (αs.map fun αi => P.G₀.smul (d, αi, P.G₀.encode d (P.G₀.generator d))) =
-      (αs.map fun αi : ℕ => (αi : ZMod (P.G₀.order d)) • P.G₀.generator d).map
-        (P.G₀.encode d) := by
-  rw [List.map_map]
-  exact List.map_congr_left fun αi _ => P.G₀.smul_encode d αi (P.G₀.generator d)
-
 /-- Every signature in the support of `watersSign` under a supported `watersKeyGen` key pair has
 bit-length at most `watersSigLenBound P description cEnc kEnc n`. -/
 theorem length_watersSign_le (P : DecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
@@ -194,7 +186,7 @@ theorem length_watersSign_le (P : DecodablePairingGroupFamily) (description : �
   have hhash := watersHashWord_encode_eq P d
     ((α' : ZMod (P.G₀.order d)) • P.G₀.generator d)
     (αs.map fun αi : ℕ => (αi : ZMod (P.G₀.order d)) • P.G₀.generator d) msg
-  have hus := list_smul_encode_map P d αs
+  have hus := list_smul_encode_gen P d αs
   have h1 : (P.G₀.add (d, P.elem₀OrZero d (P.G₀.smul (d, a * b, P.G₀.encode d (P.G₀.generator d))),
       P.G₀.smul (d, r, watersHashWord P d (P.G₀.smul (d, α', P.G₀.encode d (P.G₀.generator d)))
         (αs.map fun αi => P.G₀.smul (d, αi, P.G₀.encode d (P.G₀.generator d))) msg))).length ≤
@@ -325,7 +317,7 @@ theorem inv_order_sub_le_succProbability_watersZeroForger (P : DecodablePairingG
           ((List.ofFn αs).map fun αi : ℕ => (αi : ZMod p) • g).map (P.G₀.encode d)⟩ := by
       dsimp only [watersKeyPairOfExps]
       rw [ZMod.val_zero, P.G₀.smul_encode, P.G₀.smul_encode, P.G₀.smul_encode,
-        list_smul_encode_map P d (List.ofFn αs)]
+        list_smul_encode_gen P d (List.ofFn αs)]
       simp only [Nat.cast_zero, g]
     rw [hpk]
     refine congrArg PMF.pure ((watersVerify_eq_true_iff P hSym description n
