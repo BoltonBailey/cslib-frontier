@@ -19,7 +19,6 @@ public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatrixPowering
 import CslibFrontier.Foundations.Data.Nat.Fields
 import CslibFrontier.Foundations.Data.Nat.RadixUpdate
-import Mathlib.Tactic.Linarith
 
 /-!
 # Native catalytic PTM configuration forest and tree-indexed transition matrix
@@ -125,10 +124,14 @@ private theorem two_mul_add_one_le_size_pow3Window (s : ℕ) : 2 * s + 1 < (pow3
 @[expose] def unpackCleanContent (s code : ℕ) : ℕ :=
   code / (2 * s + 1)
 
+private theorem add_mul_lt {a b c d : ℕ} (ha : a < b) (hc : c < d) : a + b * c < b * d :=
+  calc a + b * c < b + b * c := Nat.add_lt_add_right ha _
+    _ = b * (c + 1) := by rw [Nat.mul_succ, Nat.add_comm]
+    _ ≤ b * d := Nat.mul_le_mul_left b hc
+
 theorem packCleanTape_lt {s pos content : ℕ} (hp : pos < 2 * s + 1) (hc : content < pow3Window s) :
-    packCleanTape s pos content < cleanTapeBase s := by
-  unfold packCleanTape cleanTapeBase
-  nlinarith
+    packCleanTape s pos content < cleanTapeBase s :=
+  add_mul_lt hp hc
 
 private theorem unpackCleanPos_pack {s pos content : ℕ} (hp : pos < 2 * s + 1) :
     unpackCleanPos s (packCleanTape s pos content) = pos :=
@@ -164,27 +167,21 @@ private theorem writeCleanDigit_encodeTapeContent (s : ℕ) (t : ℤ → Option 
     writeCleanDigit (encodeTapeContent s t) p (symbolCode sym) =
       encodeTapeContent s (Function.update t ((p : ℤ) - s) sym) := by
   let f : Fin (2 * s + 1) → Fin 3 := fun j => ⟨symbolCode (t ((j.val : ℤ) - s)), symbolCode_lt _⟩
-  have hf : (finFunctionFinEquiv f).val = encodeTapeContent s t := by
-    rw [finFunctionFinEquiv_apply, encodeTapeContent, Nat.ofDigits_ofFn_eq_sum]
-  have hupd : finFunctionFinEquiv (Function.update f ⟨p, hp⟩ ⟨symbolCode sym, symbolCode_lt _⟩) =
-      finFunctionFinEquiv (fun j : Fin (2 * s + 1) =>
-        ⟨symbolCode (Function.update t ((p : ℤ) - s) sym ((j.val : ℤ) - s)), symbolCode_lt _⟩) := by
-    congr 1
+  have hupd : Function.update f ⟨p, hp⟩ ⟨symbolCode sym, symbolCode_lt _⟩ = fun j =>
+      ⟨symbolCode (Function.update t ((p : ℤ) - s) sym ((j.val : ℤ) - s)), symbolCode_lt _⟩ := by
     funext j
     by_cases hj : j = ⟨p, hp⟩
     · subst hj
       simp
-    · have hne : ((j.val : ℤ) - s) ≠ ((p : ℤ) - s) :=
+    · have hne : ((j.val : ℤ) - s) ≠ (p : ℤ) - s :=
         fun h => hj (Fin.ext (Int.ofNat.inj (sub_left_inj.mp h)))
       simp [f, hj, hne]
   have hadd := Nat.finFunctionFinEquiv_update_add f ⟨p, hp⟩ ⟨symbolCode sym, symbolCode_lt _⟩
-  rw [hf, hupd, finFunctionFinEquiv_apply, ← Nat.ofDigits_ofFn_eq_sum] at hadd
-  unfold writeCleanDigit
-  rw [show (encodeTapeContent s t / 3 ^ p) % 3 = symbolCode (t ((p : ℤ) - s)) from
-    readCleanDigit_encodeTapeContent s t hp]
-  change encodeTapeContent s t + symbolCode sym * 3 ^ p - symbolCode (t ((p : ℤ) - s)) * 3 ^ p =
-    encodeTapeContent s (Function.update t ((p : ℤ) - s) sym)
-  dsimp only [encodeTapeContent, f] at hadd ⊢
+  rw [hupd, finFunctionFinEquiv_apply, finFunctionFinEquiv_apply,
+    ← Nat.ofDigits_ofFn_eq_sum, ← Nat.ofDigits_ofFn_eq_sum] at hadd
+  have hread := readCleanDigit_encodeTapeContent s t hp
+  dsimp only [writeCleanDigit, readCleanDigit, encodeTapeContent, f] at hadd hread ⊢
+  rw [hread]
   omega
 
 /-! ### Full clean-configuration mixed-radix codec -/
@@ -224,12 +221,8 @@ theorem packW_lt {k cardS n s c st out ip cp tp : ℕ}
     (htp : tp < (cleanTapeBase s) ^ k) :
     packW cardS n c st out ip cp tp < ptmWCard k cardS n s c := by
   unfold packW ptmWCard
-  have h1 : cp + (c + 2) * tp < (c + 2) * (cleanTapeBase s) ^ k := by nlinarith
-  have h2 : ip + (n + 2) * (cp + (c + 2) * tp) <
-      (n + 2) * ((c + 2) * (cleanTapeBase s) ^ k) := by nlinarith
-  have h3 : out + 3 * (ip + (n + 2) * (cp + (c + 2) * tp)) <
-      3 * ((n + 2) * ((c + 2) * (cleanTapeBase s) ^ k)) := by nlinarith
-  nlinarith
+  simp only [Nat.mul_assoc]
+  exact add_mul_lt hst (add_mul_lt hout (add_mul_lt hip (add_mul_lt hcp htp)))
 
 private theorem wState_packW {cardS n c st out ip cp tp : ℕ} (hst : st < cardS + 1) :
     wState cardS (packW cardS n c st out ip cp tp) = st :=
@@ -289,23 +282,10 @@ private theorem shiftBounded_toNat {z : ℤ} {lo hi : ℕ} {d : SignType}
     (hz1 : -(lo : ℤ) ≤ z)
     (hz1' : -(lo : ℤ) ≤ z + d) (hz2' : z + d ≤ hi) :
     shiftBounded (z + lo).toNat (lo + hi) d = some ((z + d) + lo).toNat := by
-  cases d with
-  | neg =>
-    have hne : (z + lo).toNat ≠ 0 := by
-      simp only [SignType.cast] at hz1'
-      omega
-    simp only [shiftBounded, hne, ↓reduceIte, SignType.cast]
-    congr 1
-    omega
-  | zero =>
-    simp only [shiftBounded, SignType.cast, add_zero]
-  | pos =>
-    have hlt : (z + lo).toNat < lo + hi := by
-      simp only [SignType.cast] at hz2'
-      omega
-    simp only [shiftBounded, hlt, ↓reduceIte, SignType.cast]
-    congr 1
-    omega
+  cases d <;> simp only [SignType.cast] at hz1' hz2' ⊢
+  · simp [shiftBounded]
+  · rw [shiftBounded, ite_eq_right (by omega)]; exact congrArg some (by omega)
+  · rw [shiftBounded, ite_eq_left (by omega)]; exact congrArg some (by omega)
 
 /-- Update one clean tape code `(pos, content)` under action `(writeOpt, move)`, capping the base-3
 exponent by `pow3Size` so `3 ^ (min pos pow3Size)` runs in linear space for all inputs. -/
@@ -410,29 +390,24 @@ theorem ptmStepCode_flip_valid {k : ℕ} {State : Type} [Fintype State]
   unfold ptmStepCode at hstep
   dsimp only at hstep
   by_cases h0 : wState (Fintype.card State) wCode = 0
-  · simp only [h0, ↓reduceIte] at hstep
-    cases forForest <;> simp at hstep
+  · simp only [h0, ↓reduceIte] at hstep; cases forForest <;> simp at hstep
   · simp only [h0, ↓reduceIte] at hstep
     by_cases hlt : wState (Fintype.card State) wCode - 1 < Fintype.card State
     · simp only [hlt, ↓reduceDIte] at hstep
       unfold ptmCatCell
       simp only [h0, ↓reduceIte]
-      by_cases hon : 1 ≤ wCatPos (Fintype.card State) n c wCode ∧
-          wCatPos (Fintype.card State) n c wCode ≤ c
-      · simp only [hon, and_self, ↓reduceDIte, Option.isSome_some]
+      split_ifs with hon
+      · rfl
       · exfalso
         have honf : decide (1 ≤ wCatPos (Fintype.card State) n c wCode ∧
             wCatPos (Fintype.card State) n c wCode ≤ c) = false := decide_eq_false hon
         simp only [catFlipOpt, honf, Bool.false_eq_true, ↓reduceIte] at hstep
-        generalize ((Action.emptyOracleEquiv (M.tr
-            (eS.symm ⟨wState (Fintype.card State) wCode - 1, hlt⟩) inSym
-            (Fin.lastCases catSym _) Empty.elim bit)).workTapes (Fin.last k)).1 = act at hstep
-        generalize shiftBounded (wCatPos (Fintype.card State) n c wCode) (c + 1) _ = sh at hstep
-        generalize stepCleanTapes s pow3Val.size ((2 * s + 1) * pow3Val) k
-          (wTapes (Fintype.card State) n c wCode) _ = tp at hstep
-        rcases act with _ | (_ | _) <;> cases sh <;> cases tp <;> simp at hstep
-    · simp only [hlt, ↓reduceDIte] at hstep
-      cases hstep
+        revert hstep
+        generalize ((Action.emptyOracleEquiv _).workTapes (Fin.last k)).1 = act
+        generalize shiftBounded _ _ _ = sh
+        generalize stepCleanTapes _ _ _ _ _ _ = tp
+        rcases act with _ | _ | _ <;> cases sh <;> cases tp <;> simp
+    · simp only [hlt, ↓reduceDIte] at hstep; cases hstep
 
 /-- The `LocalCatForest` induced by the `false`-coin transitions of `M` on input `w`, clean
 window `s`, and catalytic length `c`. Halted configurations point directly to the virtual
@@ -453,23 +428,13 @@ super-root `(none, τ)`. -/
       else none
   flip_valid wCode catSym next hstep := by
     dsimp only at hstep
-    cases hs : ptmStepCode M eS w.length s c (pow3Window s) true false wCode.val
+    rcases hs : ptmStepCode M eS w.length s c (pow3Window s) true false wCode.val
         (Turing.inputAt w (wInPos (Fintype.card State) w.length wCode.val)) catSym with
-    | none => simp [hs] at hstep
-    | some p =>
-      rcases p with ⟨nextOpt, flip⟩
-      have hfl : flip = true := by
-        cases nextOpt with
-        | none =>
-          rw [hs] at hstep
-          exact (Prod.mk.inj (Option.some.inj hstep)).2
-        | some nx =>
-          rw [hs] at hstep
-          dsimp only at hstep
-          split_ifs at hstep
-          exact (Prod.mk.inj (Option.some.inj hstep)).2
-      subst hfl
-      exact ptmStepCode_flip_valid M eS hs
+      _ | ⟨_ | nx, flip⟩ <;> simp only [hs] at hstep
+    · cases hstep
+    · exact ptmStepCode_flip_valid M eS ((Prod.mk.inj (Option.some.inj hstep)).2 ▸ hs)
+    · split_ifs at hstep
+      exact ptmStepCode_flip_valid M eS ((Prod.mk.inj (Option.some.inj hstep)).2 ▸ hs)
 
 /-! ### Configuration encoding and tracking lemmas -/
 
@@ -505,29 +470,21 @@ private theorem cleanBlankOutside_of_prefix {k : ℕ} {State : Type}
   | append_singleton pref bit ih =>
     have hpre : ∀ j ≤ pref.length,
         CleanInWindow s (M.stepCoins (pref.take j) (catalyticInitNTM M.toNTM w τ)) := fun j hj => by
-      simpa [List.take_append_of_le_length hj] using hwin j (by simp; omega)
-    have hprefWin : CleanInWindow s (M.stepCoins pref (catalyticInitNTM M.toNTM w τ)) := by
-      simpa using hpre pref.length le_rfl
+      simpa [List.take_append_of_le_length hj] using hwin j (hj.trans (by simp))
     have hih := ih hpre
     rw [stepCoins_snoc]
     set cfg := M.stepCoins pref (catalyticInitNTM M.toNTM w τ)
     intro i z hz
-    cases hst : cfg.state with
-    | none =>
-      rw [MultiTapeTM.step_of_halt hst]
+    rcases hst : cfg.state with _ | q
+    · rw [MultiTapeTM.step_of_halt hst]
       exact hih i z hz
-    | some q =>
-      rw [MultiTapeTM.step_of_state hst]
-      simp only [Action.apply]
-      have hpos : (cfg.workTapePos i.castSucc).natAbs ≤ s := hprefWin i
-      have hne : z ≠ cfg.workTapePos i.castSucc := fun heq => by omega
+    · rw [MultiTapeTM.step_of_state hst]
+      have hpos : (cfg.workTapePos i.castSucc).natAbs ≤ s := by
+        simpa using hpre pref.length le_rfl i
+      have hne : z ≠ cfg.workTapePos i.castSucc := fun _ => by omega
+      dsimp only [Action.apply]
       cases (((M.withCoin bit).toTM.tr q cfg.inputSymbol cfg.workTapeSymbols).workTapes
-          i.castSucc).1 with
-      | none => exact hih i z hz
-      | some sym =>
-        dsimp only
-        rw [Function.update_of_ne hne]
-        exact hih i z hz
+          i.castSucc).1 <;> simp [hne, hih i z hz]
 
 /-- Extract the binary catalytic tape on `[0, c)` as `Fin c → Bool`. -/
 @[expose] def encodeCatTape (c : ℕ) (tape : ℤ → Option Bool) : Fin c → Bool :=
@@ -540,19 +497,10 @@ private theorem catalyticTape_eq_of_encodeCatTape_eq {c : ℕ} {t₁ t₂ : ℤ 
   have hz1 := h1.2.2 z
   have hz2 := h2.2.2 z
   split_ifs at hz1 hz2 with hz
-  · have hlt : z.toNat < c := by omega
-    have hcast : ((z.toNat : ℕ) : ℤ) = z := Int.toNat_of_nonneg hz.1
-    have hget := congrFun heq ⟨z.toNat, hlt⟩
-    simp only [encodeCatTape, hcast] at hget
-    cases ht1 : t₁ z with
-    | none => simp [ht1] at hz1
-    | some b1 =>
-      cases ht2 : t₂ z with
-      | none => simp [ht2] at hz2
-      | some b2 =>
-        rw [ht1, ht2] at hget
-        exact congrArg some hget
-  · rw [hz1, hz2]
+  · have hget := congrFun heq ⟨z.toNat, by omega⟩
+    simp only [encodeCatTape, Int.toNat_of_nonneg hz.1] at hget
+    rcases ht1 : t₁ z with _ | b1 <;> rcases ht2 : t₂ z with _ | b2 <;> simp_all
+  · exact hz1.trans hz2.symm
 
 /-- Encode the clean part of `cfg` into `ℕ` (`< ptmWCard ...` when valid). -/
 def encodeCleanCfg {k : ℕ} {State : Type} [Fintype State]
@@ -647,6 +595,17 @@ theorem encodeCleanCfg_lt {k : ℕ} {State : Type} [Fintype State]
     LocalCatForest.Vertex (ptmWCard k (Fintype.card State) w.length s c) c :=
   (some ⟨encodeCleanCfg eS s c cfg, encodeCleanCfg_lt eS hwin hcat⟩,
     encodeCatTape c (cfg.workTapes (Fin.last k)))
+
+/-- Proof-irrelevant congruence for `encodeVertex` under configuration equality. -/
+theorem encodeVertex_congr {k : ℕ} {State : Type} [Fintype State]
+    {w : List Bool} {s c : ℕ} (eS : State ≃ Fin (Fintype.card State))
+    {cfg₁ cfg₂ : Cfg (k + 1) Bool State w} (heq : cfg₁ = cfg₂)
+    (hw₁ : CleanInWindow s cfg₁)
+    (hc₁ : IsBinaryCatalytic c (cfg₁.workTapes (Fin.last k)) (cfg₁.workTapePos (Fin.last k)))
+    (hw₂ : CleanInWindow s cfg₂)
+    (hc₂ : IsBinaryCatalytic c (cfg₂.workTapes (Fin.last k)) (cfg₂.workTapePos (Fin.last k))) :
+    encodeVertex eS cfg₁ hw₁ hc₁ = encodeVertex eS cfg₂ hw₂ hc₂ := by
+  subst heq; rfl
 
 /-- Pure code of the initial catalytic configuration `catalyticInitNTM M.toNTM w τ`. -/
 @[expose] def initCleanCode {k : ℕ} {State : Type} [Fintype State]
@@ -765,58 +724,80 @@ private theorem ptmStep_cat_tracks {c : ℕ} {tape : ℤ → Option Bool} {pos :
   have hpos1 := hcat.1
   have hpos2 := hcat.2.1
   have hsh : shiftBounded cp (c + 1) catAct.2 = some ((pos + catAct.2) + 1).toNat := by
-    have := shiftBounded_toNat (z := pos) (lo := 1) (hi := c) (d := catAct.2)
-      (by simpa using hcat.1) (by simpa using hcat'.1) hcat'.2.1
-    simpa [cp, Nat.add_comm] using this
+    simpa [cp, Nat.add_comm] using shiftBounded_toNat (z := pos) (lo := 1) (hi := c)
+      (d := catAct.2) (by simpa using hcat.1) (by simpa using hcat'.1) hcat'.2.1
   by_cases hon : 1 ≤ cp ∧ cp ≤ c
-  · have hon_t : onCell = true := decide_eq_true hon
-    have hpin : 0 ≤ pos ∧ pos < c := by omega
+  · have hpin : 0 ≤ pos ∧ pos < c := by omega
     have hsome : (tape pos).isSome = true := by simpa [hpin] using hcat.2.2 pos
-    cases hsym : tape pos with
-    | none => simp [hsym] at hsome
-    | some b =>
-      cases hw : catAct.1 with
-      | none =>
-        refine ⟨false, ?_, hsh, ?_⟩
-        · simp [catFlipOpt, hon_t, catSym, hsym]
-        · rfl
-      | some s =>
-        cases s with
-        | none =>
-          have hbad := hcat'.2.2 pos
-          simp [hpin, hw] at hbad
-        | some b' =>
-          refine ⟨b != b', ?_, hsh, ?_⟩
-          · simp [catFlipOpt, hon_t, catSym, hsym]
-          · funext p
-            have hcell_eq : ((cp - 1 : ℕ) : ℤ) = pos := by omega
-            by_cases hpeq : p = ⟨cp - 1, by omega⟩
-            · subst hpeq
-              cases b <;> cases b' <;>
-                simp [encodeCatTape, flipBitAt, hon, hcell_eq, hsym]
-            · have hpne : (p.val : ℤ) ≠ pos := by
-                intro heq
-                exact hpeq (Fin.ext (by change p.val = cp - 1; omega))
-              cases b <;> cases b' <;>
-                simp [encodeCatTape, flipBitAt, hon, hpeq, hpne]
-  · have hon_f : onCell = false := decide_eq_false hon
-    have hpout : ¬ (0 ≤ pos ∧ pos < c) := by omega
-    cases hw : catAct.1 with
-    | none =>
-      exact ⟨false, by simp [catFlipOpt, hon_f], hsh, rfl⟩
-    | some s =>
-      cases s with
-      | none =>
-        refine ⟨false, by simp [catFlipOpt, hon_f], hsh, ?_⟩
-        funext p
-        have hpne : (p.val : ℤ) ≠ pos := by
-          intro heq
-          have hp := p.isLt
-          exact hpout ⟨by omega, by omega⟩
-        simp [encodeCatTape, hpne]
-      | some b' =>
-        have hbad := hcat'.2.2 pos
-        simp [hpout, hw] at hbad
+    rcases hsym : tape pos with _ | b
+    · simp [hsym] at hsome
+    · rcases hw : catAct.1 with _ | (_ | b')
+      · exact ⟨false, by simp [catFlipOpt, onCell, hon, catSym, hsym], hsh, rfl⟩
+      · have hbad := hcat'.2.2 pos; simp [hpin, hw] at hbad
+      · refine ⟨b != b', by simp [catFlipOpt, onCell, hon, catSym, hsym], hsh, funext fun p => ?_⟩
+        by_cases hpeq : p = ⟨cp - 1, by omega⟩
+        · subst hpeq
+          have hcell : ((cp - 1 : ℕ) : ℤ) = pos := by omega
+          cases b <;> cases b' <;> simp [encodeCatTape, hon, hcell, hsym]
+        · have hpne : (p.val : ℤ) ≠ pos := fun h => hpeq (Fin.ext (by dsimp; omega))
+          cases hfl : (b != b') <;> simp [encodeCatTape, hon, hpeq, hpne]
+  · have hpout : ¬ (0 ≤ pos ∧ pos < c) := by omega
+    rcases hw : catAct.1 with _ | (_ | b')
+    · exact ⟨false, by simp [catFlipOpt, onCell, hon], hsh, rfl⟩
+    · refine ⟨false, by simp [catFlipOpt, onCell, hon], hsh, funext fun p => ?_⟩
+      have hpne : (p.val : ℤ) ≠ pos := fun h => hpout ⟨by omega, by have := p.isLt; omega⟩
+      simp [encodeCatTape, hpne]
+    · have hbad := hcat'.2.2 pos; simp [hpout, hw] at hbad
+
+/-- Direct evaluation of `ptmStepCode` on an active valid configuration `cfg` with
+`cfg.state = some q`. -/
+private theorem ptmStepCode_of_state {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    {w : List Bool} {s c : ℕ} {cfg : Cfg (k + 1) Bool State w} {q : State}
+    (forForest bit : Bool) (hq : cfg.state = some q)
+    (hwin : CleanInWindow s cfg)
+    (hcat : IsBinaryCatalytic c (cfg.workTapes (Fin.last k)) (cfg.workTapePos (Fin.last k))) :
+    let act := Action.emptyOracleEquiv (M.tr q cfg.inputSymbol cfg.workTapeSymbols Empty.elim bit)
+    let cp := (cfg.workTapePos (Fin.last k) + 1).toNat
+    let tp := Nat.ofDigits (cleanTapeBase s) (List.ofFn fun i : Fin k =>
+      packCleanTape s (cfg.workTapePos i.castSucc + s).toNat
+        (encodeTapeContent s (cfg.workTapes i.castSucc)))
+    ptmStepCode M eS w.length s c (pow3Window s) forForest bit
+        (encodeCleanCfg eS s c cfg) cfg.inputSymbol (cfg.workTapeSymbols (Fin.last k)) =
+      match catFlipOpt (decide (1 ≤ cp ∧ cp ≤ c)) (cfg.workTapeSymbols (Fin.last k))
+            (act.workTapes (Fin.last k)).1,
+          shiftBounded cp (c + 1) (act.workTapes (Fin.last k)).2,
+          stepCleanTapes s (pow3Window s).size (cleanTapeBase s) k tp
+            (fun i => act.workTapes i.castSucc) with
+      | some flip, some cp', some tp' =>
+        let st' := match act.state with | none => 0 | some q' => (eS q').val + 1
+        let out' := outputStep (OutputSummary.equivFin (OutputSummary.ofList cfg.output)).val
+          act.output
+        let ip' := moveInputPosNat w.length cfg.inputPos.val act.inputTape
+        some (some (packW (Fintype.card State) w.length c st' out' ip' cp' tp'), flip)
+      | _, _, _ => none := by
+  have hws : wState (Fintype.card State) (encodeCleanCfg eS s c cfg) = (eS q).val + 1 := by
+    rw [wState_encodeCleanCfg, hq]
+  have hwt := wTapes_encodeCleanCfg eS s hcat
+  have hsyms : Fin.lastCases (cfg.workTapeSymbols (Fin.last k))
+      (readCleanSyms s (pow3Window s).size (cleanTapeBase s) k
+        (wTapes (Fintype.card State) w.length c (encodeCleanCfg eS s c cfg))) =
+      cfg.workTapeSymbols := by
+    rw [hwt, readCleanSyms_ofDigits (fun i => (cfg.workTapePos i.castSucc + s).toNat)
+      (fun i => cfg.workTapes i.castSucc) (fun i => by have := hwin i; omega)]
+    funext i
+    refine Fin.lastCases (by simp) (fun j => ?_) i
+    have hj := hwin j
+    have hpos : (((cfg.workTapePos j.castSucc + s).toNat : ℕ) : ℤ) - s =
+        cfg.workTapePos j.castSucc := by omega
+    simp only [Fin.lastCases_castSucc, hpos, Cfg.workTapeSymbols]
+  unfold ptmStepCode
+  simp only [hws, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
+    Nat.add_sub_cancel, (eS q).isLt, ↓reduceDIte, wOut_encodeCleanCfg, wInPos_encodeCleanCfg,
+    wCatPos_encodeCleanCfg eS s hcat]
+  rw [show (2 * s + 1) * pow3Window s = cleanTapeBase s from rfl,
+    show eS.symm ⟨(eS q).val, (eS q).isLt⟩ = q from eS.symm_apply_apply q, hsyms, hwt]
+  rfl
 
 /-- **Exact one-step tracking**: on any valid non-halted configuration whose `bit`-coin successor
 stays valid, `ptmStepCode` produces the exact encoded successor configuration and catalytic flip. -/
@@ -838,34 +819,11 @@ theorem ptmStepCode_tracks_stepCoins {k : ℕ} {State : Type} [Fintype State]
           flipBitAt (encodeCatTape c (cfg.workTapes (Fin.last k)))
             (ptmCatCell (Fintype.card State) w.length c (encodeCleanCfg eS s c cfg))
         else encodeCatTape c (cfg.workTapes (Fin.last k)) := by
-  cases hq : cfg.state with
-  | none => exact absurd hq hnh
-  | some q =>
-    have hstep_eq : (M.withCoin bit).toTM.step cfg =
-        (Action.emptyOracleEquiv (M.tr q cfg.inputSymbol cfg.workTapeSymbols Empty.elim bit)).apply
-          cfg := by
+  rcases hq : cfg.state with _ | q
+  · exact absurd hq hnh
+  · set act := Action.emptyOracleEquiv (M.tr q cfg.inputSymbol cfg.workTapeSymbols Empty.elim bit)
+    have hstep_eq : (M.withCoin bit).toTM.step cfg = act.apply cfg := by
       rw [MultiTapeTM.step_of_state hq, withCoin_toTM_tr]
-    set act := Action.emptyOracleEquiv (M.tr q cfg.inputSymbol cfg.workTapeSymbols Empty.elim bit)
-    have hws : wState (Fintype.card State) (encodeCleanCfg eS s c cfg) = (eS q).val + 1 := by
-      rw [wState_encodeCleanCfg, hq]
-    have hwo := wOut_encodeCleanCfg eS s c cfg
-    have hwi := wInPos_encodeCleanCfg eS s c cfg
-    have hwc := wCatPos_encodeCleanCfg eS s hcat
-    have hwt := wTapes_encodeCleanCfg eS s hcat
-    have hsyms : Fin.lastCases (cfg.workTapeSymbols (Fin.last k))
-        (readCleanSyms s (pow3Window s).size (cleanTapeBase s) k
-          (wTapes (Fintype.card State) w.length c (encodeCleanCfg eS s c cfg))) =
-        cfg.workTapeSymbols := by
-      rw [hwt, readCleanSyms_ofDigits (fun i => (cfg.workTapePos i.castSucc + s).toNat)
-        (fun i => cfg.workTapes i.castSucc) (fun i => by have := hwin i; omega)]
-      funext i
-      induction i using Fin.lastCases with
-      | last => simp
-      | cast j =>
-        have hj := hwin j
-        have hpos : (((cfg.workTapePos j.castSucc + s).toNat : ℕ) : ℤ) - s =
-            cfg.workTapePos j.castSucc := by omega
-        simp only [Fin.lastCases_castSucc, hpos, Cfg.workTapeSymbols]
     have hcat'_app : IsBinaryCatalytic c
         (match (act.workTapes (Fin.last k)).1 with
           | none => cfg.workTapes (Fin.last k)
@@ -881,33 +839,20 @@ theorem ptmStepCode_tracks_stepCoins {k : ℕ} {State : Type} [Fintype State]
       (fun i : Fin k => act.workTapes i.castSucc)
       hwin (fun i => by have h := hwin' i; rwa [hstep_eq] at h)
     refine ⟨flip, ?_, ?_⟩
-    · unfold ptmStepCode
-      simp only [hws, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
-        Nat.add_sub_cancel, (eS q).isLt, ↓reduceDIte, hwo, hwi, hwc]
-      have hact_eq : Action.emptyOracleEquiv
-          (M.tr (eS.symm (eS q)) cfg.inputSymbol (Fin.lastCases (cfg.workTapeSymbols (Fin.last k))
-            (readCleanSyms s (pow3Window s).size (cleanTapeBase s) k
-              (wTapes (Fintype.card State) w.length c (encodeCleanCfg eS s c cfg))))
-            Empty.elim bit) = act := by rw [Equiv.symm_apply_apply, hsyms]
-      rw [show (2 * s + 1) * pow3Window s = cleanTapeBase s from rfl, hact_eq, Cfg.workTapeSymbols,
-        hfl, hsh, hwt, htp_tr]
-      simp only [Option.some.injEq, Prod.mk.injEq, and_true]
-      rw [hstep_eq]
-      unfold encodeCleanCfg
-      simp only [Action.apply, OutputSummary.ofList_append, outputStep_equivFin,
-        ← val_moveInputPos_eq_moveInputPosNat]
-      congr 3
-      funext i
-      cases (act.workTapes i.castSucc).1 <;> rfl
-    · rw [hstep_eq]
-      have hupd_eq : encodeCatTape c ((act.apply cfg).workTapes (Fin.last k)) =
+    · rw [ptmStepCode_of_state M eS forForest bit hq hwin hcat]
+      dsimp only [Cfg.workTapeSymbols] at hfl ⊢
+      rw [hfl, hsh, htp_tr, hstep_eq]
+      simp only [encodeCleanCfg, Action.apply, OutputSummary.ofList_append, outputStep_equivFin,
+        ← val_moveInputPos_eq_moveInputPosNat, Option.some.injEq, Prod.mk.injEq, and_true]
+      congr 3; funext i; cases (act.workTapes i.castSucc).1 <;> rfl
+    · have hupd_eq : encodeCatTape c ((act.apply cfg).workTapes (Fin.last k)) =
           encodeCatTape c (match (act.workTapes (Fin.last k)).1 with
             | none => cfg.workTapes (Fin.last k)
-            | some s => Function.update (cfg.workTapes (Fin.last k))
-                (cfg.workTapePos (Fin.last k)) s) := by
+            | some sym => Function.update (cfg.workTapes (Fin.last k))
+                (cfg.workTapePos (Fin.last k)) sym) := by
         cases hw : (act.workTapes (Fin.last k)).1 <;> simp [Action.apply, hw]
-      rw [hupd_eq, hcat_upd]
-      simp only [ptmCatCell, hws, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte, hwc]
+      rw [hstep_eq, hupd_eq, hcat_upd]
+      simp [ptmCatCell, wState_encodeCleanCfg, hq, wCatPos_encodeCleanCfg eS s hcat]
 
 private theorem stepCleanTapes_bounds {s : ℕ} :
     ∀ {k : ℕ} (z : Fin k → ℤ) (t : Fin k → ℤ → Option Bool)
@@ -924,26 +869,23 @@ private theorem stepCleanTapes_bounds {s : ℕ} :
     unfold stepCleanTapes at hsome
     simp only [Nat.ofDigits_ofFn_succ, Nat.add_mul_mod_of_lt _ hlt0,
       Nat.add_mul_div_left_of_lt _ hlt0] at hsome
-    cases h0 : stepOneCleanTape s (pow3Window s).size
-        (packCleanTape s (z 0 + s).toNat (encodeTapeContent s (t 0))) (acts 0) with
-    | none => simp [h0] at hsome
-    | some c0 =>
-      cases hr : stepCleanTapes s (pow3Window s).size (cleanTapeBase s) k
-          (Nat.ofDigits (cleanTapeBase s) (List.ofFn fun i : Fin k =>
-            packCleanTape s (z i.succ + s).toNat (encodeTapeContent s (t i.succ))))
-          (fun i => acts i.succ) with
-      | none => simp [h0, hr] at hsome
-      | some rest =>
-        refine Fin.cases ?_ (fun j => stepCleanTapes_bounds (fun l => z l.succ) (fun l => t l.succ)
-          (fun l => acts l.succ) (fun l => hz l.succ) (by simp [hr]) j) i
+    rcases h0 : stepOneCleanTape s (pow3Window s).size
+        (packCleanTape s (z 0 + s).toNat (encodeTapeContent s (t 0))) (acts 0) with _ | c0
+    · simp [h0] at hsome
+    · rcases hr : stepCleanTapes s (pow3Window s).size (cleanTapeBase s) k
+          (Nat.ofDigits (cleanTapeBase s) (List.ofFn fun j : Fin k =>
+            packCleanTape s (z j.succ + s).toNat (encodeTapeContent s (t j.succ))))
+          (fun j => acts j.succ) with _ | rest
+      · simp [h0, hr] at hsome
+      · refine Fin.cases ?_ (fun j => stepCleanTapes_bounds (fun l => z l.succ) (fun l => t l.succ)
+          (fun l => acts l.succ) (fun l => hz l.succ) (by rw [hr]; rfl) j) i
+        have hz0 := hz 0
+        have hp0 : (z 0 + s).toNat < 2 * s + 1 := by omega
         unfold stepOneCleanTape at h0
-        have hp0 : (z 0 + s).toNat < 2 * s + 1 := by have := hz 0; omega
         simp only [unpackCleanPos_pack hp0] at h0
-        cases hsh : shiftBounded (z 0 + s).toNat (2 * s) (acts 0).2 with
-        | none => simp [hsh] at h0
-        | some p' =>
-          have hz0 := hz 0
-          cases hd : (acts 0).2 <;> simp [shiftBounded, hd, SignType.cast] at hsh ⊢ <;> omega
+        rcases hsh : shiftBounded (z 0 + s).toNat (2 * s) (acts 0).2 with _ | p'
+        · simp [hsh] at h0
+        · cases hd : (acts 0).2 <;> simp [shiftBounded, hd, SignType.cast] at hsh ⊢ <;> omega
 
 /-- **Window-containment converse**: if `ptmStepCode` succeeds (does not return `none`) on an
 active valid configuration `cfg`, then the `bit`-coin successor stays inside `CleanInWindow s`. -/
@@ -956,54 +898,22 @@ theorem cleanInWindow_of_ptmStepCode_isSome {k : ℕ} {State : Type} [Fintype St
       (encodeCleanCfg eS s c cfg) cfg.inputSymbol (cfg.workTapeSymbols (Fin.last k))).isSome =
       true) :
     CleanInWindow s ((M.withCoin bit).toTM.step cfg) := by
-  cases hq : cfg.state with
-  | none => exact absurd hq hnh
-  | some q =>
-    have hstep_eq : (M.withCoin bit).toTM.step cfg =
-        (Action.emptyOracleEquiv (M.tr q cfg.inputSymbol cfg.workTapeSymbols Empty.elim bit)).apply
-          cfg := by
-      rw [MultiTapeTM.step_of_state hq, withCoin_toTM_tr]
-    set act := Action.emptyOracleEquiv (M.tr q cfg.inputSymbol cfg.workTapeSymbols Empty.elim bit)
-    have hws : wState (Fintype.card State) (encodeCleanCfg eS s c cfg) = (eS q).val + 1 := by
-      rw [wState_encodeCleanCfg, hq]
-    have hwt := wTapes_encodeCleanCfg eS s hcat
-    have hsyms : Fin.lastCases (cfg.workTapeSymbols (Fin.last k))
-        (readCleanSyms s (pow3Window s).size (cleanTapeBase s) k
-          (wTapes (Fintype.card State) w.length c (encodeCleanCfg eS s c cfg))) =
-        cfg.workTapeSymbols := by
-      rw [hwt, readCleanSyms_ofDigits (fun i => (cfg.workTapePos i.castSucc + s).toNat)
-        (fun i => cfg.workTapes i.castSucc) (fun i => by have := hwin i; omega)]
-      funext i
-      induction i using Fin.lastCases with
-      | last => simp
-      | cast j =>
-        have hj := hwin j
-        have hpos : (((cfg.workTapePos j.castSucc + s).toNat : ℕ) : ℤ) - s =
-            cfg.workTapePos j.castSucc := by omega
-        simp only [Fin.lastCases_castSucc, hpos, Cfg.workTapeSymbols]
-    have hact_eq : Action.emptyOracleEquiv
-        (M.tr (eS.symm (eS q)) cfg.inputSymbol (Fin.lastCases (cfg.workTapeSymbols (Fin.last k))
-          (readCleanSyms s (pow3Window s).size (cleanTapeBase s) k
-            (wTapes (Fintype.card State) w.length c (encodeCleanCfg eS s c cfg))))
-          Empty.elim bit) = act := by rw [Equiv.symm_apply_apply, hsyms]
-    unfold ptmStepCode at hsome
-    simp only [hws, Nat.add_eq_zero_iff, one_ne_zero, and_false, ↓reduceIte,
-      Nat.add_sub_cancel, (eS q).isLt, ↓reduceDIte] at hsome
-    rw [show (2 * s + 1) * pow3Window s = cleanTapeBase s from rfl, hact_eq, hwt] at hsome
+  rcases hq : cfg.state with _ | q
+  · exact absurd hq hnh
+  · set act := Action.emptyOracleEquiv (M.tr q cfg.inputSymbol cfg.workTapeSymbols Empty.elim bit)
+    rw [ptmStepCode_of_state M eS forForest bit hq hwin hcat] at hsome
     have htpSome : (stepCleanTapes s (pow3Window s).size (cleanTapeBase s) k
         (Nat.ofDigits (cleanTapeBase s) (List.ofFn fun i : Fin k =>
           packCleanTape s (cfg.workTapePos i.castSucc + s).toNat
             (encodeTapeContent s (cfg.workTapes i.castSucc))))
         (fun i => act.workTapes i.castSucc)).isSome = true := by
-      cases h3 : stepCleanTapes s (pow3Window s).size (cleanTapeBase s) k
-          (Nat.ofDigits (cleanTapeBase s) (List.ofFn fun i : Fin k =>
-            packCleanTape s (cfg.workTapePos i.castSucc + s).toNat
-              (encodeTapeContent s (cfg.workTapes i.castSucc))))
-          (fun i => act.workTapes i.castSucc) with
-      | none => simp [h3] at hsome
+      cases h3 : stepCleanTapes s (pow3Window s).size (cleanTapeBase s) k _ _ with
+      | none =>
+        dsimp only [act] at h3
+        simp [h3] at hsome
       | some _ => rfl
     intro i
-    rw [hstep_eq]
+    rw [MultiTapeTM.step_of_state hq, withCoin_toTM_tr]
     exact stepCleanTapes_bounds (fun j => cfg.workTapePos j.castSucc)
       (fun j => cfg.workTapes j.castSucc) (fun j => act.workTapes j.castSucc) hwin htpSome i
 
@@ -1018,33 +928,24 @@ theorem ptmForest_catCell_map {k : ℕ} {State : Type} [Fintype State]
     ((ptmForest M eS w s c).catCell
         ⟨encodeCleanCfg eS s c cfg, encodeCleanCfg_lt eS hwin hcat⟩).map
         (encodeCatTape c (cfg.workTapes (Fin.last k))) = cfg.workTapeSymbols (Fin.last k) := by
-  cases hq : cfg.state with
-  | none => exact absurd hq hnh
-  | some q =>
-    have hws : wState (Fintype.card State) (encodeCleanCfg eS s c cfg) = (eS q).val + 1 := by
-      rw [wState_encodeCleanCfg, hq]
-    have hwc := wCatPos_encodeCleanCfg eS s hcat
-    simp only [ptmForest, ptmCatCell, hws, Nat.add_eq_zero_iff, one_ne_zero, and_false,
-      ↓reduceIte, hwc]
+  rcases hq : cfg.state with _ | q
+  · exact absurd hq hnh
+  · have hpos1 := hcat.1
+    have hcell := hcat.2.2 (cfg.workTapePos (Fin.last k))
+    simp only [ptmForest, ptmCatCell, wState_encodeCleanCfg, hq, Nat.add_eq_zero_iff, one_ne_zero,
+      and_false, ↓reduceIte, wCatPos_encodeCleanCfg eS s hcat]
     split_ifs with hon
-    · have hpos : ((cfg.workTapePos (Fin.last k) + 1).toNat - 1 : ℕ) =
-          cfg.workTapePos (Fin.last k) := by
-        have := hcat.1
-        omega
-      have hpin : 0 ≤ cfg.workTapePos (Fin.last k) ∧ cfg.workTapePos (Fin.last k) < c := by
-        have := hcat.1
-        omega
-      have hsome := hcat.2.2 (cfg.workTapePos (Fin.last k))
-      simp only [hpin, and_self, ↓reduceIte] at hsome
-      cases hsy : cfg.workTapes (Fin.last k) (cfg.workTapePos (Fin.last k)) with
-      | none => simp [hsy] at hsome
-      | some b => simp [encodeCatTape, hpos, Cfg.workTapeSymbols, hsy]
+    · have hpin : 0 ≤ cfg.workTapePos (Fin.last k) ∧ cfg.workTapePos (Fin.last k) < c := by omega
+      simp only [hpin, and_self, ↓reduceIte] at hcell
+      rcases hsy : cfg.workTapes (Fin.last k) (cfg.workTapePos (Fin.last k)) with _ | b
+      · simp [hsy] at hcell
+      · simp [encodeCatTape, Cfg.workTapeSymbols, hsy,
+          show (((cfg.workTapePos (Fin.last k) + 1).toNat - 1 : ℕ) : ℤ) =
+            cfg.workTapePos (Fin.last k) by omega]
     · have hpout : ¬ (0 ≤ cfg.workTapePos (Fin.last k) ∧ cfg.workTapePos (Fin.last k) < c) := by
-        have := hcat.1
         omega
-      have hnone := hcat.2.2 (cfg.workTapePos (Fin.last k))
-      simp only [hpout, ↓reduceIte] at hnone
-      simp [Cfg.workTapeSymbols, hnone]
+      simp only [hpout, ↓reduceIte] at hcell
+      simp [Cfg.workTapeSymbols, hcell]
 
 /-- On any valid configuration, the `ptmForest` parent is `some (encodeVertex next)` if active, or
 `some (none, encodeCatTape cfg)` if halted. -/
@@ -1061,29 +962,16 @@ theorem ptmForest_parent_encodeVertex {k : ℕ} {State : Type} [Fintype State]
       else some (encodeVertex eS ((M.withCoin false).toTM.step cfg) hwin' hcat') := by
   by_cases hh : cfg.Halted
   · simp only [eq_true hh, ↓reduceIte]
-    have hst0 : wState (Fintype.card State) (encodeCleanCfg eS s c cfg) = 0 := by
-      rw [wState_encodeCleanCfg, hh]
     dsimp only [LocalCatForest.parent, LocalCatForest.parentWithIdx, encodeVertex, ptmForest]
-    have hstep0 : ptmStepCode M eS w.length s c (pow3Window s) true false
-        (encodeCleanCfg eS s c cfg)
-        (Turing.inputAt w (wInPos (Fintype.card State) w.length (encodeCleanCfg eS s c cfg)))
-        ((ptmCatCell (Fintype.card State) w.length c (encodeCleanCfg eS s c cfg)).map
-          (encodeCatTape c (cfg.workTapes (Fin.last k)))) = some (none, false) := by
-      unfold ptmStepCode
-      dsimp only
-      simp only [hst0, ↓reduceIte]
-    rw [hstep0]
-    rfl
+    simp [ptmStepCode, wState_encodeCleanCfg, hh]
   · simp only [hh, ↓reduceIte]
     obtain ⟨flip, hstep, hcat_upd⟩ :=
       ptmStepCode_tracks_stepCoins M eS true false hh hwin hcat hwin' hcat'
-    have hcatSym := ptmForest_catCell_map M eS hh hwin hcat
     dsimp only [LocalCatForest.parent, LocalCatForest.parentWithIdx, encodeVertex]
-    rw [hcatSym]
+    rw [ptmForest_catCell_map M eS hh hwin hcat]
     dsimp only [ptmForest]
     rw [wInPos_encodeCleanCfg, ← Cfg.inputSymbol_eq_inputAt, hstep]
-    have hlt' := encodeCleanCfg_lt eS hwin' hcat'
-    simp only [hlt', ↓reduceDIte, Option.map_some, hcat_upd]
+    simp only [encodeCleanCfg_lt eS hwin' hcat', ↓reduceDIte, Option.map_some, hcat_upd]
 
 /-! ### Forward-reachable tree containment and small-tree halting -/
 
@@ -1100,45 +988,36 @@ theorem encodeVertex_mem_treeFinset {k : ℕ} {State : Type} [Fintype State]
   obtain ⟨hinv, hhalt_all, hrest_all⟩ := hval
   intro c0
   rw [LocalCatForest.mem_treeFinset]
+  have hhalted (cs : List Bool) (hh : (M.stepCoins cs c0).Halted) :
+      (ptmForest M eS w s c).InTree (encodeCatTape c (catalyticTape τ))
+        (encodeVertex eS (M.stepCoins cs c0) (hinv cs).1 (hinv cs).2) := by
+    have hsnoc := stepCoins_snoc M cs false c0
+    have hp : (ptmForest M eS w s c).parent
+        (encodeVertex eS (M.stepCoins cs c0) (hinv cs).1 (hinv cs).2) =
+        some (none, encodeCatTape c (catalyticTape τ)) :=
+      (ptmForest_parent_encodeVertex M eS (hinv cs).1 (hinv cs).2
+        (hsnoc ▸ (hinv (cs ++ [false])).1) (hsnoc ▸ (hinv (cs ++ [false])).2)).trans
+        (by simp [c0, hh, hrest_all cs hh])
+    exact (ptmForest M eS w s c).inTree_of_parent hp ((ptmForest M eS w s c).root_inTree _)
   suffices ∀ (rem : ℕ) (cs : List Bool),
       (M.stepCoins (cs ++ List.replicate rem false) c0).Halted →
       (ptmForest M eS w s c).InTree (encodeCatTape c (catalyticTape τ))
-        (encodeVertex eS (M.stepCoins cs c0) (hinv cs).1 (hinv cs).2) by
-    exact this T coins (hhalt_all _ (by simp))
+        (encodeVertex eS (M.stepCoins cs c0) (hinv cs).1 (hinv cs).2) from
+    this T coins (hhalt_all _ (by simp))
   intro rem
-  induction rem using Nat.strong_induction_on with
-  | ind rem ih =>
+  induction rem with
+  | zero => exact fun cs hhalt => hhalted cs (by simpa using hhalt)
+  | succ rem ih =>
     intro cs hhalt
     by_cases hh : (M.stepCoins cs c0).Halted
-    · have hrest : (M.stepCoins cs c0).workTapes (Fin.last k) = catalyticTape τ := hrest_all cs hh
+    · exact hhalted cs hh
+    · have hsnoc := stepCoins_snoc M cs false c0
       have hp := ptmForest_parent_encodeVertex M eS (hinv cs).1 (hinv cs).2
-        (stepCoins_snoc M cs false c0 ▸ (hinv (cs ++ [false])).1)
-        (stepCoins_snoc M cs false c0 ▸ (hinv (cs ++ [false])).2)
-      have hp' : (ptmForest M eS w s c).parent
-          (encodeVertex eS (M.stepCoins cs c0) (hinv cs).1 (hinv cs).2) =
-          some (none, encodeCatTape c (catalyticTape τ)) := by
-        refine hp.trans ?_
-        dsimp only [c0] at hh hrest
-        simp only [eq_true hh, ↓reduceIte, hrest]
-      exact (ptmForest M eS w s c).inTree_of_parent hp' ((ptmForest M eS w s c).root_inTree _)
-    · cases rem with
-      | zero =>
-        simp only [List.replicate_zero, List.append_nil] at hhalt
-        exact absurd hhalt hh
-      | succ rem =>
-        have hnext_eq := stepCoins_snoc M cs false c0
-        have hhalt' : (M.stepCoins ((cs ++ [false]) ++ List.replicate rem false) c0).Halted := by
-          simpa [List.replicate_succ, List.append_assoc] using hhalt
-        have hmem' := ih rem (Nat.lt_succ_self _) (cs ++ [false]) hhalt'
-        have hp := ptmForest_parent_encodeVertex M eS (hinv cs).1 (hinv cs).2
-          (hnext_eq ▸ (hinv (cs ++ [false])).1) (hnext_eq ▸ (hinv (cs ++ [false])).2)
-        have hp' : (ptmForest M eS w s c).parent
-            (encodeVertex eS (M.stepCoins cs c0) (hinv cs).1 (hinv cs).2) =
-            some (encodeVertex eS ((M.withCoin false).toTM.step (M.stepCoins cs c0))
-              (hnext_eq ▸ (hinv (cs ++ [false])).1) (hnext_eq ▸ (hinv (cs ++ [false])).2)) := by
-          refine hp.trans ?_
-          simp only [c0, hh, ↓reduceIte]
-        exact (ptmForest M eS w s c).inTree_of_parent hp' (by simpa [hnext_eq] using hmem')
+        (hsnoc ▸ (hinv (cs ++ [false])).1) (hsnoc ▸ (hinv (cs ++ [false])).2)
+      rw [ite_eq_right hh] at hp
+      have hmem' := ih (cs ++ [false])
+        (by simpa [List.replicate_succ, List.append_assoc] using hhalt)
+      exact (ptmForest M eS w s c).inTree_of_parent hp (by simpa [hsnoc] using hmem')
 
 /-- Two configurations agree on everything transitions inspect (all fields except `output`). -/
 private def CfgEquiv {k : ℕ} {State : Type} {w : List Bool}
@@ -1168,14 +1047,10 @@ private theorem stepCoins_cfgEquiv {k : ℕ} {State : Type}
     rw [M.stepCoins_cons, M.stepCoins_cons]
     apply ih
     obtain ⟨hs, hip, hwt, hwp⟩ := h
-    cases hq : c₁.state with
-    | none =>
-      have hq2 : c₂.state = none := hs.symm.trans hq
-      rw [MultiTapeTM.step_of_halt hq, MultiTapeTM.step_of_halt hq2]
+    rcases hq : c₁.state with _ | q
+    · rw [MultiTapeTM.step_of_halt hq, MultiTapeTM.step_of_halt (hs.symm.trans hq)]
       exact ⟨hs, hip, hwt, hwp⟩
-    | some q =>
-      have hq2 : c₂.state = some q := hs.symm.trans hq
-      rw [MultiTapeTM.step_of_state hq, MultiTapeTM.step_of_state hq2]
+    · rw [MultiTapeTM.step_of_state hq, MultiTapeTM.step_of_state (hs.symm.trans hq)]
       have hsym : c₁.inputSymbol = c₂.inputSymbol := by simp [Cfg.inputSymbol, hip]
       have hws : c₁.workTapeSymbols = c₂.workTapeSymbols := by
         funext i; simp [Cfg.workTapeSymbols, hwt, hwp]
@@ -1196,52 +1071,47 @@ private theorem cfgEquiv_of_encodeVertex_eq {k : ℕ} {State : Type} [Fintype St
     CfgEquiv c₁ c₂ := by
   have hclean : encodeCleanCfg eS s c c₁ = encodeCleanCfg eS s c c₂ :=
     congrArg Fin.val (Option.some.inj (congrArg Prod.fst heq))
-  have hct : encodeCatTape c (c₁.workTapes (Fin.last k)) =
-      encodeCatTape c (c₂.workTapes (Fin.last k)) := congrArg Prod.snd heq
   have hst : c₁.state = c₂.state := by
     have h := congrArg (wState (Fintype.card State)) hclean
     rw [wState_encodeCleanCfg, wState_encodeCleanCfg] at h
-    cases h1 : c₁.state <;> cases h2 : c₂.state <;> simp only [h1, h2] at h
-    · rfl
-    · omega
-    · omega
-    · exact congrArg some (eS.injective (Fin.ext (by omega)))
+    rcases h1 : c₁.state with _ | q₁ <;> rcases h2 : c₂.state with _ | q₂ <;>
+      simp only [h1, h2] at h <;> first | rfl | omega |
+        exact congrArg some (eS.injective (Fin.ext (by omega)))
   have hip : c₁.inputPos = c₂.inputPos := Fin.ext <| by
-    have h := congrArg (wInPos (Fintype.card State) w.length) hclean
-    rwa [wInPos_encodeCleanCfg, wInPos_encodeCleanCfg] at h
+    simpa [wInPos_encodeCleanCfg] using congrArg (wInPos (Fintype.card State) w.length) hclean
   have hcatpos : c₁.workTapePos (Fin.last k) = c₂.workTapePos (Fin.last k) := by
     have h := congrArg (wCatPos (Fintype.card State) w.length c) hclean
     rw [wCatPos_encodeCleanCfg eS s hcat1, wCatPos_encodeCleanCfg eS s hcat2] at h
-    have := hcat1.1; have := hcat2.1; omega
-  have htp := congrArg (wTapes (Fintype.card State) w.length c) hclean
-  rw [wTapes_encodeCleanCfg eS s hcat1, wTapes_encodeCleanCfg eS s hcat2] at htp
-  have hpos1 : ∀ i : Fin k, (c₁.workTapePos i.castSucc + s).toNat < 2 * s + 1 := fun i => by
-    have := hwin1 i; omega
-  have hpos2 : ∀ i : Fin k, (c₂.workTapePos i.castSucc + s).toNat < 2 * s + 1 := fun i => by
-    have := hwin2 i; omega
+    have _ := hcat1.1
+    have _ := hcat2.1
+    omega
+  have hpos {cfg : Cfg (k + 1) Bool State w} (hw : CleanInWindow s cfg) (i : Fin k) :
+      (cfg.workTapePos i.castSucc + s).toNat < 2 * s + 1 := by
+    have _ := hw i
+    omega
   have htp_i := Nat.ofDigits_ofFn_inj
-    (fun i => packCleanTape_lt (hpos1 i) (encodeTapeContent_lt s _))
-    (fun i => packCleanTape_lt (hpos2 i) (encodeTapeContent_lt s _)) htp
-  refine ⟨hst, hip, funext fun i => ?_, funext fun i => ?_⟩
-  · induction i using Fin.lastCases with
-    | last => exact catalyticTape_eq_of_encodeCatTape_eq hcat1 hcat2 hct
-    | cast j =>
-      have hcnt := congrArg (unpackCleanContent s) (congrFun htp_i j)
-      rw [unpackCleanContent_pack (hpos1 j), unpackCleanContent_pack (hpos2 j)] at hcnt
-      funext z
-      by_cases hz : z.natAbs ≤ s
-      · have hp : (z + s).toNat < 2 * s + 1 := by omega
-        have hd := congrArg (fun x => readCleanDigit x (z + s).toNat) hcnt
-        rw [readCleanDigit_encodeTapeContent s _ hp, readCleanDigit_encodeTapeContent s _ hp,
-          show (((z + s).toNat : ℕ) : ℤ) - s = z by omega] at hd
-        exact symbolCode_injective hd
-      · rw [hbl1 j z (by omega), hbl2 j z (by omega)]
-  · induction i using Fin.lastCases with
-    | last => exact hcatpos
-    | cast j =>
-      have hp := congrArg (unpackCleanPos s) (congrFun htp_i j)
-      rw [unpackCleanPos_pack (hpos1 j), unpackCleanPos_pack (hpos2 j)] at hp
-      have := hwin1 j; have := hwin2 j; omega
+    (fun i => packCleanTape_lt (hpos hwin1 i) (encodeTapeContent_lt s _))
+    (fun i => packCleanTape_lt (hpos hwin2 i) (encodeTapeContent_lt s _))
+    (by simpa [wTapes_encodeCleanCfg eS s hcat1, wTapes_encodeCleanCfg eS s hcat2] using
+      congrArg (wTapes (Fintype.card State) w.length c) hclean)
+  refine ⟨hst, hip, funext (Fin.lastCases
+      (catalyticTape_eq_of_encodeCatTape_eq hcat1 hcat2 (congrArg Prod.snd heq)) fun j =>
+        funext fun z => ?_),
+    funext (Fin.lastCases hcatpos fun j => ?_)⟩
+  · by_cases hz : z.natAbs ≤ s
+    · have hcnt := congrArg (unpackCleanContent s) (congrFun htp_i j)
+      rw [unpackCleanContent_pack (hpos hwin1 j), unpackCleanContent_pack (hpos hwin2 j)] at hcnt
+      have hd := congrArg (fun x => readCleanDigit x (z + s).toNat) hcnt
+      rw [readCleanDigit_encodeTapeContent s _ (by omega),
+        readCleanDigit_encodeTapeContent s _ (by omega),
+        show (((z + s).toNat : ℕ) : ℤ) - s = z by omega] at hd
+      exact symbolCode_injective hd
+    · rw [hbl1 j z (by omega), hbl2 j z (by omega)]
+  · have hp := congrArg (unpackCleanPos s) (congrFun htp_i j)
+    rw [unpackCleanPos_pack (hpos hwin1 j), unpackCleanPos_pack (hpos hwin2 j)] at hp
+    have _ := hwin1 j
+    have _ := hwin2 j
+    omega
 
 /-- **Prefix-local pigeonhole halting on small trees**: if all coin sequences of length `≥ T`
 halt and every prefix of `coins` (with `K ≤ coins.length`) stays in `CleanInWindow s`,
@@ -1289,34 +1159,29 @@ theorem halted_of_small_tree_prefix {k : ℕ} {State : Type} [Fintype State]
   let pref := coins.take i.val
   let loop := (coins.take j.val).drop i.val
   have htake_eq : coins.take j.val = pref ++ loop := by
-    have h1 := List.take_append_drop i.val (coins.take j.val)
-    rw [List.take_take, Nat.min_eq_left hlt_ij.le] at h1
-    exact h1.symm
-  have hiter : ∀ r : ℕ, CfgEquiv
+    simpa [pref, loop, List.take_take, Nat.min_eq_left hlt_ij.le] using
+      (List.take_append_drop i.val (coins.take j.val)).symm
+  have hiter (r : ℕ) : CfgEquiv
       (M.stepCoins (pref ++ (List.replicate r loop).flatten) c0) (M.stepCoins pref c0) := by
-    intro r
     induction r with
     | zero =>
       simp only [List.replicate_zero, List.flatten_nil, List.append_nil]
       exact ⟨rfl, rfl, rfl, rfl⟩
     | succ r ih =>
-      rw [show pref ++ (List.replicate (r + 1) loop).flatten =
-          (pref ++ (List.replicate r loop).flatten) ++ loop by
-          rw [List.replicate_succ', List.flatten_append, List.flatten_singleton, List.append_assoc],
-        M.stepCoins_append]
-      have hstep := stepCoins_cfgEquiv M ih loop
-      have hloop : M.stepCoins loop (M.stepCoins pref c0) = M.stepCoins (coins.take j.val) c0 := by
-        rw [htake_eq, M.stepCoins_append]
-      rw [hloop] at hstep
-      exact hstep.trans heq_ij.symm
-  have hbig_halt : (M.stepCoins (pref ++ (List.replicate T loop).flatten) c0).Halted := by
-    refine hhalt_all _ ?_
-    have hloop_pos : 0 < loop.length := by
-      simp only [loop, List.length_drop, List.length_take]
-      omega
-    simp only [List.length_append, List.length_flatten, List.map_replicate, List.sum_replicate,
-      smul_eq_mul]
-    nlinarith
+      rw [List.replicate_succ', List.flatten_append, List.flatten_singleton,
+        ← List.append_assoc, M.stepCoins_append]
+      exact ((stepCoins_cfgEquiv M ih loop).trans
+        (by
+          rw [← M.stepCoins_append, ← htake_eq]
+          exact heq_ij.symm))
+  have hbig_halt : (M.stepCoins (pref ++ (List.replicate T loop).flatten) c0).Halted :=
+    hhalt_all _ <| by
+      have hloop_pos : 1 ≤ loop.length := by
+        simp only [loop, List.length_drop, List.length_take]
+        omega
+      simp only [List.length_append, List.length_flatten, List.map_replicate, List.sum_replicate,
+        smul_eq_mul]
+      exact le_trans (by simpa using Nat.mul_le_mul_left T hloop_pos) (Nat.le_add_left _ _)
   have hi_halt : (M.stepCoins pref c0).Halted := (hiter T).1.symm.trans hbig_halt
   rw [← List.take_append_drop i.val coins, M.stepCoins_append, M.stepCoins_of_halted hi_halt] at hnh
   exact hnh hi_halt
@@ -1378,20 +1243,8 @@ private theorem boundedRankAux_spec {W c : ℕ} (F : LocalCatForest W c) :
         (F.tourPrev^[s] (F.tourPrev ((v, τ), d))).2 = true) := fun s hs => by
       simpa only [Function.iterate_succ_apply] using hne (s + 1) (Nat.succ_lt_succ hs)
     rw [boundedRankAux_spec F rem (F.tourPrev ((v, τ), d)) (acc + if d then 1 else 0) t (by omega)
-      hroot' hne']
-    congr 1
-    have hunw : F.unwindCount ((v, τ), d) (t + 1) =
-        (if d then 1 else 0) + F.unwindCount (F.tourPrev ((v, τ), d)) t := by
-      clear hle hroot hne h0 hroot' hne'
-      induction t with
-      | zero =>
-        simp only [LocalCatForest.unwindCount, Function.iterate_zero_apply, zero_add, add_zero]
-        rfl
-      | succ t ih =>
-        rw [LocalCatForest.unwindCount, ih, LocalCatForest.unwindCount, Function.iterate_succ_apply]
-        omega
-    rw [hunw]
-    omega
+      hroot' hne', F.unwindCount_succ_left]
+    congr 1; dsimp only; omega
 
 /-- For any entering tour step `t < 2 * |treeFinset τ|` with `t ≤ 2 * K`, `boundedRank F K v`
 returns the exact pre-order rank of `v`. -/
@@ -1485,25 +1338,66 @@ theorem ptmTreeMatrix_le_two {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (w : List Bool) (s c : ℕ) (τ : Fin c → Bool) (K : ℕ) (u v : Fin (K + 1)) :
     ptmTreeMatrix M eS w s c τ K u v ≤ 2 := by
-  unfold ptmTreeMatrix
-  simp only [Matrix.of_apply]
-  by_cases hu : u.val < K
-  · simp only [hu, ↓reduceIte]
-    cases rankVertex (ptmForest M eS w s c) τ u.val with
+  dsimp only [ptmTreeMatrix, Matrix.of_apply]
+  split_ifs with hu hv
+  · cases rankVertex (ptmForest M eS w s c) τ u.val with
     | none => exact Nat.zero_le 2
     | some x =>
-      by_cases hv : v.val < K
-      · simp only [hv, ↓reduceIte]
-        cases ptmStepHitsRank M eS w s c K false x v.val <;>
-          cases ptmStepHitsRank M eS w s c K true x v.val <;> decide
-      · simp only [hv, ↓reduceIte]
-        cases x.1 with
-        | none => exact Nat.zero_le 2
-        | some wCode =>
-          dsimp only
-          split_ifs <;> decide
-  · simp only [hu, ↓reduceIte]
-    exact Nat.zero_le 2
+      dsimp only
+      cases ptmStepHitsRank M eS w s c K false x v.val <;>
+        cases ptmStepHitsRank M eS w s c K true x v.val <;> decide
+  · cases rankVertex (ptmForest M eS w s c) τ u.val with
+    | none => exact Nat.zero_le 2
+    | some x =>
+      dsimp only
+      cases x.1 with
+      | none => exact Nat.zero_le 2
+      | some _ =>
+        dsimp only
+        split_ifs <;> decide
+  · exact Nat.zero_le 2
+
+/-- Direct evaluation of `ptmStepHitsRank` whenever the post-step configuration stays in
+`CleanInWindow s`. -/
+theorem ptmStepHitsRank_eq_decide {k : ℕ} {State : Type} [Fintype State]
+    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
+    {w : List Bool} {s c K : ℕ} {cfg : Cfg (k + 1) Bool State w}
+    (bit : Bool) (r : ℕ)
+    (hwin : CleanInWindow s cfg)
+    (hcat : IsBinaryCatalytic c (cfg.workTapes (Fin.last k)) (cfg.workTapePos (Fin.last k)))
+    (hwin' : CleanInWindow s ((M.withCoin bit).toTM.step cfg))
+    (hcat' : IsBinaryCatalytic c (((M.withCoin bit).toTM.step cfg).workTapes (Fin.last k))
+      (((M.withCoin bit).toTM.step cfg).workTapePos (Fin.last k))) :
+    ptmStepHitsRank M eS w s c K bit (encodeVertex eS cfg hwin hcat) r =
+      decide (boundedRank (ptmForest M eS w s c) K
+        (encodeVertex eS ((M.withCoin bit).toTM.step cfg) hwin' hcat') = some r) := by
+  by_cases hh : cfg.Halted
+  · have hveq : encodeVertex eS ((M.withCoin bit).toTM.step cfg) hwin' hcat' =
+        encodeVertex eS cfg hwin hcat :=
+      encodeVertex_congr eS (MultiTapeTM.step_of_halt hh) hwin' hcat' hwin hcat
+    have hstep0 (is cs : Option Bool) : ptmStepCode M eS w.length s c (pow3Window s) false bit
+        (encodeCleanCfg eS s c cfg) is cs = some (some (encodeCleanCfg eS s c cfg), false) := by
+      unfold ptmStepCode
+      simp only [wState_encodeCleanCfg, hh, ↓reduceIte, Bool.false_eq_true]
+    rw [hveq]
+    conv_lhs =>
+      unfold ptmStepHitsRank
+      dsimp only [encodeVertex]
+      rw [hstep0]
+      dsimp only
+      rw [dite_eq_left (encodeCleanCfg_lt eS hwin hcat), ite_eq_right Bool.false_ne_true]
+    rfl
+  · obtain ⟨flip, hstep, hcat_upd⟩ :=
+      ptmStepCode_tracks_stepCoins M eS false bit hh hwin hcat hwin' hcat'
+    conv_lhs =>
+      unfold ptmStepHitsRank
+      dsimp only [encodeVertex]
+      rw [wInPos_encodeCleanCfg, ← Cfg.inputSymbol_eq_inputAt,
+        ptmForest_catCell_map M eS hh hwin hcat, hstep]
+      dsimp only
+      rw [dite_eq_left (encodeCleanCfg_lt eS hwin' hcat')]
+    exact congrArg (fun v => decide (boundedRank (ptmForest M eS w s c) K v = some r))
+      (Prod.ext rfl hcat_upd.symm)
 
 /-- Helper: on any valid configuration `cfg` whose encoded vertex lies in `treeFinset τ`,
 `ptmStepHitsRank` with coin `bit` is exact (`true` iff `v` is the rank of the `bit`-successor). -/
@@ -1526,57 +1420,13 @@ private theorem ptmStepHitsRank_exact {k : ℕ} {State : Type} [Fintype State]
       ptmStepHitsRank M eS w s c K bit x v = decide (r' = v) := by
   intro F τFn c0 cfg cfg' x x' r' t' ht' heq' hr'
   have hsmall' : (F.treeFinset τFn).card < K := hsmall
+  have hsnoc : cfg' = (M.withCoin bit).toTM.step cfg := stepCoins_snoc M coins bit c0
   have hbr := boundedRank_eq_some_of_mem (K := K) F ht' (by omega) heq' hr'
-  have hwin := (hval.1 coins).1
-  have hcat := (hval.1 coins).2
-  have hcfg'_eq : cfg' = (M.withCoin bit).toTM.step cfg := stepCoins_snoc M coins bit c0
-  have hwin' : CleanInWindow s ((M.withCoin bit).toTM.step cfg) :=
-    hcfg'_eq ▸ (hval.1 (coins ++ [bit])).1
-  have hcat' : IsBinaryCatalytic c (((M.withCoin bit).toTM.step cfg).workTapes (Fin.last k))
-      (((M.withCoin bit).toTM.step cfg).workTapePos (Fin.last k)) :=
-    hcfg'_eq ▸ (hval.1 (coins ++ [bit])).2
-  by_cases hh : cfg.Halted
-  · have hsame : cfg' = cfg := hcfg'_eq.trans (MultiTapeTM.step_of_halt hh)
-    have hx_eq : x' = x := by simp [x', x, hsame]
-    have hst0 : wState (Fintype.card State) (encodeCleanCfg eS s c cfg) = 0 := by
-      rw [wState_encodeCleanCfg, hh]
-    have hlt_cfg := encodeCleanCfg_lt eS hwin hcat
-    simp only [ptmStepHitsRank, x, encodeVertex, ptmStepCode, hst0, ↓reduceIte,
-      Bool.false_eq_true]
-    rw [dite_eq_left hlt_cfg]
-    change decide (boundedRank F K x = some v) = decide (r' = v)
-    rw [← hx_eq, hbr]
-    simp
-  · obtain ⟨flip, hstep, hcat_upd⟩ :=
-      ptmStepCode_tracks_stepCoins M eS false bit hh hwin hcat hwin' hcat'
-    have hcatSym := ptmForest_catCell_map M eS hh hwin hcat
-    unfold ptmStepHitsRank
-    dsimp only [x, encodeVertex]
-    rw [wInPos_encodeCleanCfg, ← Cfg.inputSymbol_eq_inputAt]
-    change (match ptmStepCode M eS w.length s c (pow3Window s) false bit
-        (encodeCleanCfg eS s c cfg) cfg.inputSymbol
-        ((F.catCell ⟨encodeCleanCfg eS s c cfg, encodeCleanCfg_lt eS hwin hcat⟩).map
-          (encodeCatTape c (cfg.workTapes (Fin.last k)))) with
-      | some (some next, flip) =>
-        if hlt : next < ptmWCard k (Fintype.card State) w.length s c then
-          decide (boundedRank F K (some ⟨next, hlt⟩,
-            if flip then flipBitAt (encodeCatTape c (cfg.workTapes (Fin.last k)))
-              (F.catCell ⟨encodeCleanCfg eS s c cfg, encodeCleanCfg_lt eS hwin hcat⟩)
-            else encodeCatTape c (cfg.workTapes (Fin.last k))) = some v)
-        else false
-      | _ => false) = _
-    rw [hcatSym, hstep]
-    have hlt_next := encodeCleanCfg_lt eS hwin' hcat'
-    simp only [hlt_next, ↓reduceDIte]
-    have hx'_eq : (some ⟨encodeCleanCfg eS s c ((M.withCoin bit).toTM.step cfg), hlt_next⟩,
-        if flip then flipBitAt (encodeCatTape c (cfg.workTapes (Fin.last k)))
-          (F.catCell ⟨encodeCleanCfg eS s c cfg, encodeCleanCfg_lt eS hwin hcat⟩)
-        else encodeCatTape c (cfg.workTapes (Fin.last k))) = x' := by
-      refine Prod.ext ?_ ?_
-      · simp [x', encodeVertex, hcfg'_eq]
-      · simpa [x', encodeVertex, hcfg'_eq, F, ptmForest] using hcat_upd.symm
-    rw [hx'_eq, hbr]
-    simp
+  rw [ptmStepHitsRank_eq_decide M eS bit v (hval.1 coins).1 (hval.1 coins).2
+      (hsnoc ▸ (hval.1 (coins ++ [bit])).1) (hsnoc ▸ (hval.1 (coins ++ [bit])).2),
+    encodeVertex_congr eS hsnoc.symm _ _ (hval.1 (coins ++ [bit])).1 (hval.1 (coins ++ [bit])).2,
+    hbr]
+  simp
 
 /-- Exact accepting-indicator evaluation of the last column of `ptmTreeMatrix` at any ranked
 vertex in the Euler tour. -/
@@ -1634,15 +1484,13 @@ private theorem ptmTreeMatrix_mulVec_accept {k : ℕ} {State : Type} [Fintype St
   induction m with
   | zero =>
     intro coins₀ u tu cfg htu hteq hucnt
-    have heu : e u = if cfg.Halted ∧ cfg.output = [true] then 1 else 0 :=
-      ptmTreeMatrix_last_eq M eS (hval.1 coins₀).1 (hval.1 coins₀).2 htu hteq hucnt
-    rw [pow_zero, Matrix.one_mulVec, heu]
-    unfold MultiTapePTM.acceptCoinsFrom
+    rw [pow_zero, Matrix.one_mulVec]
+    dsimp only [e, A]
+    rw [ptmTreeMatrix_last_eq M eS (hval.1 coins₀).1 (hval.1 coins₀).2 htu hteq hucnt]
+    simp only [MultiTapePTM.acceptCoinsFrom, List.ofFn_zero, M.stepCoins_nil]
     split_ifs with h
-    · rw [Finset.filter_true_of_mem fun cs _ => by simpa [List.ofFn_zero] using h]
-      simp
-    · rw [Finset.filter_false_of_mem fun cs _ => by simpa [List.ofFn_zero] using h]
-      simp
+    · simp [cfg, h.2, eq_true h.1]
+    · simp [cfg, h]
   | succ m ih =>
     intro coins₀ u tu cfg htu hteq hucnt
     have hrv : rankVertex F τFn u.val =
@@ -1654,26 +1502,20 @@ private theorem ptmTreeMatrix_mulVec_accept {k : ℕ} {State : Type} [Fintype St
       (encodeVertex_mem_treeFinset M eS hval (coins₀ ++ [true]))
     let vF : Fin K := ⟨rF, hrFN.trans hsmall⟩
     let vT : Fin K := ⟨rT, hrTN.trans hsmall⟩
-    have hC_eq : ∀ v : Fin K, C u v = (if v = vF then 1 else 0) + (if v = vT then 1 else 0) := by
-      intro v
-      have hF := ptmStepHitsRank_exact M eS hval hsmall coins₀ false v.val rF tF htF
-        hteqF hcntF
-      have hT := ptmStepHitsRank_exact M eS hval hsmall coins₀ true v.val rT tT htT
-        hteqT hcntT
+    have hC_eq (v : Fin K) : C u v = (if v = vF then 1 else 0) + (if v = vT then 1 else 0) := by
+      have hF := ptmStepHitsRank_exact M eS hval hsmall coins₀ false v.val rF tF htF hteqF hcntF
+      have hT := ptmStepHitsRank_exact M eS hval hsmall coins₀ true v.val rT tT htT hteqT hcntT
       dsimp only [C, A, ptmTreeMatrix]
       simp only [Matrix.of_apply, Fin.val_castSucc, u.isLt, v.isLt, ↓reduceIte]
       change (match rankVertex F τFn u.val with | _ => _) = _
       rw [hrv]
       dsimp only
       rw [hF, hT]
-      have htoNat (r : ℕ) (vr : Fin K) (hvr : vr.val = r) :
-          (decide (r = v.val)).toNat = if v = vr then 1 else 0 := by
-        by_cases hv : v = vr
-        · subst hv
-          simp [hvr]
-        · have : r ≠ v.val := fun h => hv (Fin.ext (hvr.trans h).symm)
-          simp [hv, this]
-      rw [htoNat rF vF rfl, htoNat rT vT rfl]
+      have htoNat (vr : Fin K) : (decide (vr.val = v.val)).toNat = if v = vr then 1 else 0 := by
+        split_ifs with h
+        · simp [h]
+        · simp [show vr.val ≠ v.val from fun he => h (Fin.ext he.symm)]
+      exact congrArg₂ (· + ·) (htoNat vF) (htoNat vT)
     rw [pow_succ', ← Matrix.mulVec_mulVec]
     change ∑ v : Fin K, C u v * (C ^ m *ᵥ e) v = _
     simp only [hC_eq, add_mul, Finset.sum_add_distrib, ite_mul, one_mul, zero_mul,
@@ -1755,13 +1597,8 @@ theorem mem_iff_ptmTreeMatrix_threshold {α : Type} {k : ℕ} {State : Type} [Fi
   rw [ptmTreeMatrix_pow_eq_catalyticAcceptCoins M eS hval hsmall htStart heqStart hcntStart]
   have hpow2 : 2 ^ (L - 1) = 2 * 2 ^ (L - 2) := by
     rw [show L - 1 = (L - 2) + 1 by omega, pow_succ, mul_comm]
-  have hiff_T : a ∈ A ↔ 2 ^ T < 2 * catalyticAcceptCoins M (enc a) τ T := by
-    constructor
-    · exact hyes
-    · intro hlt
-      by_contra hna
-      have := hno hna
-      omega
+  have hiff_T : a ∈ A ↔ 2 ^ T < 2 * catalyticAcceptCoins M (enc a) τ T :=
+    ⟨hyes, fun hlt => by_contra fun hna => by have := hno hna; omega⟩
   rw [hiff_T, catalyticAcceptCoins_strict_majority_iff M hval.2.1 hhaltL, hpow2]
   exact Nat.mul_lt_mul_left (by decide : 0 < 2)
 
@@ -1784,15 +1621,12 @@ theorem zmod_ptmTreeMatrix_pow_val {k : ℕ} {State : Type} [Fintype State]
   intro L m
   have : NeZero (2 ^ m) := ⟨(Nat.two_pow_pos m).ne'⟩
   have hmap : ((ptmTreeMatrix M eS w s c τ K).map (Nat.cast : ℕ → ZMod (2 ^ m))) ^ L =
-      ((ptmTreeMatrix M eS w s c τ K) ^ L).map (Nat.castRingHom (ZMod (2 ^ m))) := by
-    change ((ptmTreeMatrix M eS w s c τ K).map (Nat.castRingHom (ZMod (2 ^ m)))) ^ L = _
-    exact (Matrix.map_pow (f := Nat.castRingHom (ZMod (2 ^ m)))
-      (ptmTreeMatrix M eS w s c τ K) L).symm
+      ((ptmTreeMatrix M eS w s c τ K) ^ L).map (Nat.castRingHom (ZMod (2 ^ m))) :=
+    (Matrix.map_pow (f := Nat.castRingHom (ZMod (2 ^ m))) _ L).symm
   have hlt : ((ptmTreeMatrix M eS w s c τ K) ^ L) u v < 2 ^ m :=
     natMatrix_pow_lt_two_pow _ (ptmTreeMatrix_le_two M eS w s c τ K)
       (Nat.lt_of_le_of_lt (Nat.le_add_right _ L) (Nat.lt_add_of_pos_right (by decide))) u v
   rw [hmap, Matrix.map_apply]
-  change (((ptmTreeMatrix M eS w s c τ K ^ L) u v : ℕ) : ZMod (2 ^ m)).val = _
-  rw [ZMod.val_natCast, Nat.mod_eq_of_lt hlt]
+  simpa [ZMod.val_natCast] using Nat.mod_eq_of_lt hlt
 
 end Cslib.Complexity.CatalyticStep

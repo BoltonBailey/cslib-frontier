@@ -19,7 +19,6 @@ import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
 import CslibFrontier.Tactic.Space
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
@@ -1107,6 +1106,63 @@ private theorem budget_readCleanSyms_tuple {α : Type} {encIn : α ↪ List Bool
           congr 1; funext i; exact Fin.cases rfl (fun _ => rfl) i
   exact hrec k _ hentry
 
+private theorem budget_shiftBounded {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
+    {pos maxPos : α → ℕ} {dir : α → SignType}
+    (hpos : ComputableInSpaceWithOutput pos encIn encNat Bs)
+    (hmax : ComputableInSpaceWithOutput maxPos encIn encNat Bs)
+    (hdir : ComputableInSpaceWithOutput dir encIn (encFinite SignType) Bs) :
+    ComputableInSpaceWithOutput (fun x => shiftBounded (pos x) (maxPos x) (dir x))
+      encIn (encOption encNat) Bs := by
+  have hdc : ComputableInSpaceWithOutput
+      (fun x => match dir x with | .neg => (0 : ℕ) | .zero => 1 | .pos => 2)
+      encIn encNat Bs :=
+    ComputableInSpaceWithOutput.budget_finite
+      (fun d : SignType => match d with | .neg => 0 | .zero => 1 | .pos => 2) hdir
+  refine (by space : ComputableInSpaceWithOutput (fun x =>
+      let dc := match dir x with | .neg => (0 : ℕ) | .zero => 1 | .pos => 2
+      if dc = 0 then if pos x = 0 then none else some (pos x - 1)
+      else if dc = 1 then some (pos x)
+      else if pos x < maxPos x then some (pos x + 1) else none)
+      encIn (encOption encNat) Bs).of_enc_eq fun x => by
+    congr 1; cases dir x <;> simp [shiftBounded]
+
+private theorem budget_outputStep {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
+    {outC : α → ℕ} {out : α → Option Bool}
+    (houtC : ComputableInSpaceWithOutput outC encIn encNat Bs)
+    (hout : ComputableInSpaceWithOutput out encIn (encFinite (Option Bool)) Bs) :
+    ComputableInSpaceWithOutput (fun x => outputStep (outC x) (out x)) encIn encNat Bs := by
+  have hoc : ComputableInSpaceWithOutput
+      (fun x => match out x with | none => (0 : ℕ) | some false => 1 | some true => 2)
+      encIn encNat Bs :=
+    ComputableInSpaceWithOutput.budget_finite
+      (fun o : Option Bool => match o with | none => 0 | some false => 1 | some true => 2) hout
+  refine (by space : ComputableInSpaceWithOutput (fun x =>
+      let oc := match out x with | none => (0 : ℕ) | some false => 1 | some true => 2
+      if oc = 0 then outC x else if oc = 2 then (if outC x = 0 then 1 else 2) else 2)
+      encIn encNat Bs).of_enc_eq fun x => by
+    congr 1; rcases out x with _ | _ | _ <;> simp [outputStep]
+
+private theorem budget_moveInputPosNat {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
+    {n ip : α → ℕ} {dir : α → SignType}
+    (hn : ComputableInSpaceWithOutput n encIn encNat Bs)
+    (hip : ComputableInSpaceWithOutput ip encIn encNat Bs)
+    (hdir : ComputableInSpaceWithOutput dir encIn (encFinite SignType) Bs) :
+    ComputableInSpaceWithOutput (fun x => moveInputPosNat (n x) (ip x) (dir x))
+      encIn encNat Bs := by
+  have hdc : ComputableInSpaceWithOutput
+      (fun x => match dir x with | .neg => (0 : ℕ) | .zero => 1 | .pos => 2)
+      encIn encNat Bs :=
+    ComputableInSpaceWithOutput.budget_finite
+      (fun d : SignType => match d with | .neg => 0 | .zero => 1 | .pos => 2) hdir
+  refine (by space : ComputableInSpaceWithOutput (fun x =>
+      let dc := match dir x with | .neg => (0 : ℕ) | .zero => 1 | .pos => 2
+      if dc = 0 then min (ip x - 1) (n x + 1)
+      else if dc = 1 then min (ip x) (n x + 1)
+      else min (ip x + 1) (n x + 1)) encIn encNat Bs).of_enc_eq fun x => by
+    congr 1
+    cases dir x <;> simp only [moveInputPosNat, SignType.cast, Nat.one_ne_zero, ↓reduceIte,
+      show (2 : ℕ) ≠ 0 by decide, show (2 : ℕ) ≠ 1 by decide] <;> omega
+
 private theorem budget_stepOneCleanTape {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
     {s pow3Val code : α → ℕ} {act : α → Option (Option Bool) × SignType}
     (hs : ComputableInSpaceWithOutput s encIn encNat Bs)
@@ -1116,48 +1172,36 @@ private theorem budget_stepOneCleanTape {α : Type} {encIn : α ↪ List Bool} {
     (hbd : (fun x => (encNat (pow3Val x)).length) ≼ Bs) :
     ComputableInSpaceWithOutput (fun x => stepOneCleanTape (s x) (pow3Val x).size (code x) (act x))
       encIn (encOption encNat) Bs := by
-  have hpos :
-    ComputableInSpaceWithOutput (fun x => unpackCleanPos (s x) (code x)) encIn encNat Bs := by
-    space [unpackCleanPos]
-  have hcnt :
-    ComputableInSpaceWithOutput (fun x => unpackCleanContent (s x) (code x)) encIn encNat Bs := by
-    space [unpackCleanContent]
+  have hpos : ComputableInSpaceWithOutput (fun x => unpackCleanPos (s x) (code x))
+      encIn encNat Bs := by space [unpackCleanPos]
+  have hcnt : ComputableInSpaceWithOutput (fun x => unpackCleanContent (s x) (code x))
+      encIn encNat Bs := by space [unpackCleanContent]
   have hp3 := budget_pow3_min hpos hpow3 hbd
-  have hwrFlag : ComputableInSpaceWithOutput (fun x => (act x).1.isSome) encIn encBool Bs :=
-    ComputableInSpaceWithOutput.budget_finite
-      (fun a : Option (Option Bool) × SignType => a.1.isSome) hact
-  have hwrDig :
-    ComputableInSpaceWithOutput (fun x => symbolCode ((act x).1.getD none)) encIn encNat Bs :=
-    ComputableInSpaceWithOutput.budget_finite
-      (fun a : Option (Option Bool) × SignType => symbolCode (a.1.getD none)) hact
-  have hdirCode : ComputableInSpaceWithOutput (fun x => match (act x).2 with
-      | .neg => (0 : ℕ) | .zero => 1 | .pos => 2) encIn encNat Bs :=
-    ComputableInSpaceWithOutput.budget_finite
-      (fun a : Option (Option Bool) × SignType =>
-        match a.2 with | .neg => 0 | .zero => 1 | .pos => 2)
-      hact
+  have hsh := budget_shiftBounded hpos (by space : ComputableInSpaceWithOutput
+      (fun x => 2 * s x) encIn encNat Bs)
+    (ComputableInSpaceWithOutput.budget_finite
+      (fun a : Option (Option Bool) × SignType => a.2) hact)
+  have hwrFlag := ComputableInSpaceWithOutput.budget_finite (encC := encBool)
+    (fun a : Option (Option Bool) × SignType => a.1.isSome) hact
+  have hwrDig := ComputableInSpaceWithOutput.budget_finite (encC := encNat)
+    (fun a : Option (Option Bool) × SignType => symbolCode (a.1.getD none)) hact
   have hcnt' : ComputableInSpaceWithOutput (fun x =>
       if (act x).1.isSome then
         writeCleanDigit (unpackCleanContent (s x) (code x))
           (min (unpackCleanPos (s x) (code x)) (pow3Val x).size) (symbolCode ((act x).1.getD none))
-      else unpackCleanContent (s x) (code x)) encIn encNat Bs := by
-    space [writeCleanDigit]
-  have hres : ComputableInSpaceWithOutput (fun x =>
-      let pos := unpackCleanPos (s x) (code x)
+      else unpackCleanContent (s x) (code x)) encIn encNat Bs := by space [writeCleanDigit]
+  refine (by space [packCleanTape] : ComputableInSpaceWithOutput (fun x =>
+      let sh := shiftBounded (unpackCleanPos (s x) (code x)) (2 * s x) (act x).2
       let cnt' := if (act x).1.isSome then
           writeCleanDigit (unpackCleanContent (s x) (code x))
-            (min pos (pow3Val x).size) (symbolCode ((act x).1.getD none))
+            (min (unpackCleanPos (s x) (code x)) (pow3Val x).size)
+            (symbolCode ((act x).1.getD none))
         else unpackCleanContent (s x) (code x)
-      let dc := match (act x).2 with | .neg => (0 : ℕ) | .zero => 1 | .pos => 2
-      if dc = 0 then if pos = 0 then none else some (packCleanTape (s x) (pos - 1) cnt')
-      else if dc = 1 then some (packCleanTape (s x) pos cnt')
-      else if pos < 2 * s x then some (packCleanTape (s x) (pos + 1) cnt') else none)
-      encIn (encOption encNat) Bs := by
-    space [packCleanTape]
-  refine hres.of_enc_eq fun x => ?_
-  congr 1
-  unfold stepOneCleanTape
-  cases hw : (act x).1 <;> cases hd : (act x).2 <;> simp [shiftBounded] <;> split_ifs <;> rfl
+      if sh.isSome then some (packCleanTape (s x) (sh.getD 0) cnt') else none)
+      encIn (encOption encNat) Bs).of_enc_eq fun x => by
+    congr 1; unfold stepOneCleanTape; dsimp only
+    cases (act x).1 <;>
+      cases shiftBounded (unpackCleanPos (s x) (code x)) (2 * s x) (act x).2 <;> rfl
 
 private theorem budget_stepCleanTapes {α : Type} {encIn : α ↪ List Bool} {Bs : α → ℕ}
     {s pow3Val tapeB : α → ℕ}
@@ -1177,40 +1221,20 @@ private theorem budget_stepCleanTapes {α : Type} {encIn : α ↪ List Bool} {Bs
       (by space :
         ComputableInSpaceWithOutput (fun _ => (some 0 : Option ℕ)) encIn (encOption encNat) Bs)
   | k + 1, tp, acts, htp, hacts => by
-    have h0 := budget_stepOneCleanTape hs hpow3 (by space : ComputableInSpaceWithOutput
-      (fun x => tp x % tapeB x) encIn encNat Bs) (hacts 0) hbd
-    have hrest := budget_stepCleanTapes hs hpow3 htb hbd k
-      (by space : ComputableInSpaceWithOutput (fun x => tp x / tapeB x) encIn encNat Bs)
-      (fun i => hacts i.succ)
-    have hcomb : ComputableInSpaceWithOutput (fun x =>
-        match stepOneCleanTape (s x) (pow3Val x).size (tp x % tapeB x) (acts x 0),
-          stepCleanTapes (s x) (pow3Val x).size (tapeB x) k (tp x / tapeB x)
-            (fun i => acts x i.succ) with
-        | some c0, some r => some (c0 + tapeB x * r)
-        | _, _ => none) encIn (encOption encNat) Bs := by
-      have hok : ComputableInSpaceWithOutput (fun x =>
-          (stepOneCleanTape (s x) (pow3Val x).size (tp x % tapeB x) (acts x 0)).isSome &&
-          (stepCleanTapes (s x) (pow3Val x).size (tapeB x) k (tp x / tapeB x)
-            (fun i => acts x i.succ)).isSome) encIn encBool Bs := by space
-      have hv0 : ComputableInSpaceWithOutput (fun x =>
-          (stepOneCleanTape (s x) (pow3Val x).size (tp x % tapeB x) (acts x 0)).getD 0)
-          encIn encNat Bs := by space
-      have hvr : ComputableInSpaceWithOutput (fun x =>
-          (stepCleanTapes (s x) (pow3Val x).size (tapeB x) k (tp x / tapeB x)
-            (fun i => acts x i.succ)).getD 0) encIn encNat Bs := by space
-      refine (by space : ComputableInSpaceWithOutput (fun x =>
-          if (stepOneCleanTape (s x) (pow3Val x).size (tp x % tapeB x) (acts x 0)).isSome &&
-              (stepCleanTapes (s x) (pow3Val x).size (tapeB x) k (tp x / tapeB x)
-                (fun i => acts x i.succ)).isSome then
-            some ((stepOneCleanTape (s x) (pow3Val x).size (tp x % tapeB x) (acts x 0)).getD 0 +
-              tapeB x * (stepCleanTapes (s x) (pow3Val x).size (tapeB x) k (tp x / tapeB x)
-                (fun i => acts x i.succ)).getD 0)
-          else none) encIn (encOption encNat) Bs).of_enc_eq fun x => ?_
+    let f0 : α → Option ℕ := fun x =>
+      stepOneCleanTape (s x) (pow3Val x).size (tp x % tapeB x) (acts x 0)
+    let fr : α → Option ℕ := fun x =>
+      stepCleanTapes (s x) (pow3Val x).size (tapeB x) k (tp x / tapeB x) (fun i => acts x i.succ)
+    have hf0 : ComputableInSpaceWithOutput f0 encIn (encOption encNat) Bs :=
+      budget_stepOneCleanTape hs hpow3 (by space) (hacts 0) hbd
+    have hfr : ComputableInSpaceWithOutput fr encIn (encOption encNat) Bs :=
+      budget_stepCleanTapes hs hpow3 htb hbd k (by space) (fun i => hacts i.succ)
+    refine (by space : ComputableInSpaceWithOutput (fun x =>
+        if (f0 x).isSome && (fr x).isSome then some ((f0 x).getD 0 + tapeB x * (fr x).getD 0)
+        else none) encIn (encOption encNat) Bs).of_enc_eq fun x => by
       congr 1
-      cases stepOneCleanTape (s x) (pow3Val x).size (tp x % tapeB x) (acts x 0) <;>
-        cases stepCleanTapes (s x) (pow3Val x).size (tapeB x) k (tp x / tapeB x)
-          (fun i => acts x i.succ) <;> rfl
-    exact hcomb
+      change (match f0 x, fr x with | some c0, some r => some (c0 + tapeB x * r) | _, _ => none) = _
+      cases f0 x <;> cases fr x <;> rfl
 
 private def ptmStepAct {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State)) :
@@ -1221,104 +1245,6 @@ private def ptmStepAct {k : ℕ} {State : Type} [Fintype State]
       Action.emptyOracleEquiv (M.tr (eS.symm ⟨qIdx.val - 1, by omega⟩) inSym
         (Fin.lastCases catSym cleanSyms) Empty.elim bit)
     else Turing.Action.idle none
-
-private theorem budget_ptmStepFlat_eq {k : ℕ} {State : Type} [Fintype State]
-    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
-    (n s c pow3Val wCode : ℕ) (forForest bit : Bool) (inSym catSym : Option Bool) :
-    let cardS := Fintype.card State
-    let st := wState cardS wCode
-    let tapeB := (2 * s + 1) * pow3Val
-    let tp := wTapes cardS n c wCode
-    let cp := wCatPos cardS n c wCode
-    let onCell := decide (1 ≤ cp ∧ cp ≤ c)
-    let act := ptmStepAct M eS (⟨st % (cardS + 1), Nat.mod_lt _ (Nat.succ_pos _)⟩,
-      inSym, catSym, readCleanSyms s pow3Val.size tapeB k tp, bit)
-    ptmStepFlat M eS n s c pow3Val forForest bit wCode inSym catSym =
-      if st = 0 then
-        if forForest then ⟨true, 0, false⟩ else ⟨true, wCode + 1, false⟩
-      else
-        let mvC := match (act.workTapes (Fin.last k)).2 with
-          | .neg => (0 : ℕ) | .zero => 1 | .pos => 2
-        let cpOk := if mvC = 0 then decide (cp ≠ 0) else if mvC = 1 then true
-          else decide (cp < c + 1)
-        let cp' := if mvC = 0 then cp - 1 else if mvC = 1 then cp else cp + 1
-        let tpOpt := stepCleanTapes s pow3Val.size tapeB k tp (fun i => act.workTapes i.castSucc)
-        let flOpt := catFlipOpt onCell catSym (act.workTapes (Fin.last k)).1
-        if flOpt.isSome && cpOk && tpOpt.isSome then
-          let st' := match act.state with | none => 0 | some q' => (eS q').val + 1
-          let oc := match act.output with
-            | none => (0 : ℕ) | some false => 1 | some true => 2
-          let outC := wOut cardS wCode
-          let out' := if oc = 0 then outC else if oc = 2 then (if outC = 0 then 1 else 2) else 2
-          let imv := match act.inputTape with | .neg => (0 : ℕ) | .zero => 1 | .pos => 2
-          let ip := wInPos cardS n wCode
-          let ip' := if imv = 0 then (if ip = 0 then 0 else ip - 1)
-            else if imv = 1 then ip else (if ip < n + 1 then ip + 1 else n + 1)
-          ⟨true, packW cardS n c st' out' ip' cp' (tpOpt.getD 0) + 1, flOpt.getD false⟩
-        else ⟨false, 0, false⟩ := by
-  intro cardS st tapeB tp cp onCell act
-  unfold ptmStepFlat ptmStepCode
-  by_cases h0 : wState (Fintype.card State) wCode = 0
-  · simp only [st, cardS, h0, ↓reduceIte]
-    cases forForest <;> rfl
-  · have hlt : wState (Fintype.card State) wCode - 1 < Fintype.card State := by
-      have : wState (Fintype.card State) wCode < Fintype.card State + 1 :=
-        Nat.mod_lt _ (Nat.succ_pos _)
-      omega
-    have hact_eq : act = Action.emptyOracleEquiv
-        (M.tr (eS.symm ⟨wState (Fintype.card State) wCode - 1, hlt⟩) inSym
-          (Fin.lastCases catSym (readCleanSyms s pow3Val.size tapeB k tp)) Empty.elim bit) := by
-      have hmod : st % (cardS + 1) = wState (Fintype.card State) wCode :=
-        Nat.mod_eq_of_lt (Nat.mod_lt _ (Nat.succ_pos _))
-      have hpos : 0 < wState (Fintype.card State) wCode := by omega
-      simp only [act, ptmStepAct, hmod, hpos, ↓reduceDIte]
-    dsimp only [st, cardS, tapeB, tp, cp, onCell] at hact_eq ⊢
-    simp only [h0, ↓reduceIte, hlt, ↓reduceDIte, hact_eq]
-    generalize Action.emptyOracleEquiv _ = A
-    rcases A with ⟨inMv, work, out', st'⟩
-    dsimp only
-    cases hfl : catFlipOpt (decide (1 ≤ wCatPos (Fintype.card State) n c wCode ∧
-        wCatPos (Fintype.card State) n c wCode ≤ c)) catSym (work (Fin.last k)).1 with
-    | none => simp
-    | some fl =>
-      have hout : outputStep (wOut (Fintype.card State) wCode) out' =
-          let oc := match out' with | none => (0 : ℕ) | some false => 1 | some true => 2
-          let outC := wOut (Fintype.card State) wCode
-          if oc = 0 then outC else if oc = 2 then (if outC = 0 then 1 else 2) else 2 := by
-        rcases out' with _ | (_ | _) <;> simp [outputStep]
-      have himv : moveInputPosNat n (wInPos (Fintype.card State) n wCode) inMv =
-          let imv := match inMv with | .neg => (0 : ℕ) | .zero => 1 | .pos => 2
-          let ip := wInPos (Fintype.card State) n wCode
-          if imv = 0 then (if ip = 0 then 0 else ip - 1)
-          else if imv = 1 then ip else (if ip < n + 1 then ip + 1 else n + 1) := by
-        have hip : wInPos (Fintype.card State) n wCode < n + 2 := Nat.mod_lt _ (Nat.succ_pos _)
-        cases inMv
-        · simp only [moveInputPosNat, SignType.zero_eq_zero, SignType.coe_zero, add_zero,
-            max_eq_right (Int.natCast_nonneg _), Nat.one_ne_zero, ↓reduceIte]
-          omega
-        · by_cases h : wInPos (Fintype.card State) n wCode = 0
-          · simp [moveInputPosNat, h]
-          · simp only [moveInputPosNat, SignType.neg_eq_neg_one, SignType.coe_neg_one, h,
-              ↓reduceIte]
-            omega
-        · by_cases h : wInPos (Fintype.card State) n wCode < n + 1
-          · simp only [moveInputPosNat, SignType.pos_eq_one, SignType.coe_one, h,
-              show (2 : ℕ) ≠ 0 by decide, show (2 : ℕ) ≠ 1 by decide, ↓reduceIte]
-            omega
-          · simp only [moveInputPosNat, SignType.pos_eq_one, SignType.coe_one, h,
-              show (2 : ℕ) ≠ 0 by decide, show (2 : ℕ) ≠ 1 by decide, ↓reduceIte]
-            omega
-      rw [hout, himv]
-      cases st' <;>
-        cases htp : stepCleanTapes s pow3Val.size ((2 * s + 1) * pow3Val) k
-          (wTapes (Fintype.card State) n c wCode) (fun i => work i.castSucc)
-      all_goals
-        cases hsh : (work (Fin.last k)).2 with
-        | neg => by_cases hcp : wCatPos (Fintype.card State) n c wCode = 0 <;>
-            simp [shiftBounded, hcp]
-        | zero => simp [shiftBounded]
-        | pos => by_cases hcp : wCatPos (Fintype.card State) n c wCode < c + 1 <;>
-            simp [shiftBounded, hcp]
 
 private theorem budget_ptmStepFlat {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
@@ -1339,15 +1265,6 @@ private theorem budget_ptmStepFlat {k : ℕ} {State : Type} [Fintype State]
         (inSym x) (catSym x))
       encIn ePTMFlatStep Bs := by
   let cardS := Fintype.card State
-  have hpackW {st out ip cp tp : α → ℕ}
-      (h1 : ComputableInSpaceWithOutput st encIn encNat Bs)
-        (h2 : ComputableInSpaceWithOutput out encIn encNat Bs)
-      (h3 : ComputableInSpaceWithOutput ip encIn encNat Bs)
-        (h4 : ComputableInSpaceWithOutput cp encIn encNat Bs)
-      (h5 : ComputableInSpaceWithOutput tp encIn encNat Bs) :
-      ComputableInSpaceWithOutput
-        (fun x => packW cardS (n x) (c x) (st x) (out x) (ip x) (cp x) (tp x))
-        encIn encNat Bs := by space [packW]
   let stF : α → ℕ := fun x => wState cardS (wCode x)
   let tapeBF : α → ℕ := fun x => (2 * s x + 1) * pow3Val x
   let tpF : α → ℕ := fun x => wTapes cardS (n x) (c x) (wCode x)
@@ -1356,89 +1273,88 @@ private theorem budget_ptmStepFlat {k : ℕ} {State : Type} [Fintype State]
   have htbF : ComputableInSpaceWithOutput tapeBF encIn encNat Bs := by space [tapeBF]
   have htpF : ComputableInSpaceWithOutput tpF encIn encNat Bs := by space [tpF, wTapes]
   have hcpF : ComputableInSpaceWithOutput cpF encIn encNat Bs := by space [cpF, wCatPos]
-  have hcs := budget_readCleanSyms_tuple hs hpow3 htbF hbd k htpF
-  have hqIdx := ComputableInSpaceWithOutput.budget_finMod (Nat.succ_pos cardS) hstF
   let inpF : α → Fin (cardS + 1) × Option Bool × Option Bool ×
       (Fin k → Option Bool) × Bool := fun x =>
     (⟨stF x % (cardS + 1), Nat.mod_lt _ (Nat.succ_pos _)⟩, inSym x, catSym x,
       readCleanSyms (s x) (pow3Val x).size (tapeBF x) k (tpF x), bit x)
-  have hinpF :=
-    ComputableInSpaceWithOutput.budget_prod hqIdx (ComputableInSpaceWithOutput.budget_prod hin
-    (ComputableInSpaceWithOutput.budget_prod hcat
-      (ComputableInSpaceWithOutput.budget_prod hcs hbit)))
-  have hact (i : Fin k) := ComputableInSpaceWithOutput.budget_finite
-    (encC := encFinite (Option (Option Bool) × SignType))
-    (fun p => (ptmStepAct M eS p).workTapes i.castSucc) hinpF
+  have hinpF := ComputableInSpaceWithOutput.budget_prod
+    (ComputableInSpaceWithOutput.budget_finMod (Nat.succ_pos cardS) hstF)
+    (ComputableInSpaceWithOutput.budget_prod hin
+      (ComputableInSpaceWithOutput.budget_prod hcat
+        (ComputableInSpaceWithOutput.budget_prod
+          (budget_readCleanSyms_tuple hs hpow3 htbF hbd k htpF) hbit)))
+  let cpOptF : α → Option ℕ := fun x =>
+    shiftBounded (cpF x) (c x + 1) ((ptmStepAct M eS (inpF x)).workTapes (Fin.last k)).2
   let tpOptF : α → Option ℕ := fun x =>
     stepCleanTapes (s x) (pow3Val x).size (tapeBF x) k (tpF x)
       (fun i => (ptmStepAct M eS (inpF x)).workTapes i.castSucc)
   let flOptF : α → Option Bool := fun x =>
     catFlipOpt (decide (1 ≤ cpF x ∧ cpF x ≤ c x)) (catSym x)
       ((ptmStepAct M eS (inpF x)).workTapes (Fin.last k)).1
-  have hstp : ComputableInSpaceWithOutput tpOptF encIn (encOption encNat) Bs :=
-    budget_stepCleanTapes hs hpow3 htbF hbd k htpF hact
-  have hcatWr := ComputableInSpaceWithOutput.budget_finite
-    (encC := encFinite (Option (Option Bool)))
-    (fun p => ((ptmStepAct M eS p).workTapes (Fin.last k)).1) hinpF
-  let signCode : SignType → ℕ | .neg => 0 | .zero => 1 | .pos => 2
-  let st'Fn : _ → ℕ := fun p => match (ptmStepAct M eS p).state with
-    | none => 0 | some q' => (eS q').val + 1
-  let ocFn : _ → ℕ := fun p => match (ptmStepAct M eS p).output with
-    | none => 0 | some false => 1 | some true => 2
-  let mvCF : α → ℕ := fun x => signCode ((ptmStepAct M eS (inpF x)).workTapes (Fin.last k)).2
-  let imvF : α → ℕ := fun x => signCode (ptmStepAct M eS (inpF x)).inputTape
-  have hactN (g : _ → ℕ) := ComputableInSpaceWithOutput.budget_finite (encC := encNat) g hinpF
-  have hcatMv : ComputableInSpaceWithOutput mvCF encIn encNat Bs :=
-    hactN fun p => signCode ((ptmStepAct M eS p).workTapes (Fin.last k)).2
-  have hst' : ComputableInSpaceWithOutput (fun x => st'Fn (inpF x)) encIn encNat Bs := hactN st'Fn
-  have houtCode : ComputableInSpaceWithOutput (fun x => ocFn (inpF x)) encIn encNat Bs := hactN ocFn
-  have hinMv : ComputableInSpaceWithOutput imvF encIn encNat Bs :=
-    hactN fun p => signCode (ptmStepAct M eS p).inputTape
-  have hflIn := ComputableInSpaceWithOutput.budget_prod
-    (by space :
-      ComputableInSpaceWithOutput (fun x => decide (1 ≤ cpF x ∧ cpF x ≤ c x)) encIn encBool Bs)
-    (ComputableInSpaceWithOutput.budget_prod hcat hcatWr)
-  have hflOk : ComputableInSpaceWithOutput (fun x => (flOptF x).isSome) encIn encBool Bs :=
+  have hcpOpt : ComputableInSpaceWithOutput cpOptF encIn (encOption encNat) Bs :=
+    budget_shiftBounded hcpF (by space) (ComputableInSpaceWithOutput.budget_finite
+      (fun p => ((ptmStepAct M eS p).workTapes (Fin.last k)).2) hinpF)
+  have htpOpt : ComputableInSpaceWithOutput tpOptF encIn (encOption encNat) Bs :=
+    budget_stepCleanTapes hs hpow3 htbF hbd k htpF fun i =>
+      ComputableInSpaceWithOutput.budget_finite (fun p => (ptmStepAct M eS p).workTapes i.castSucc)
+        hinpF
+  have hflOpt : ComputableInSpaceWithOutput flOptF encIn (encOption encBool) Bs :=
     ComputableInSpaceWithOutput.budget_finite
-      (fun (onC, cSym, cWr) => (catFlipOpt onC cSym cWr).isSome) hflIn
-  have hflVal : ComputableInSpaceWithOutput (fun x => (flOptF x).getD false) encIn encBool Bs :=
-    ComputableInSpaceWithOutput.budget_finite
-      (fun (onC, cSym, cWr) => (catFlipOpt onC cSym cWr).getD false) hflIn
-  let cpOkF : α → Bool := fun x =>
-    if mvCF x = 0 then decide (cpF x ≠ 0) else if mvCF x = 1 then true
-    else decide (cpF x < c x + 1)
-  let cp'F : α → ℕ := fun x =>
-    if mvCF x = 0 then cpF x - 1 else if mvCF x = 1 then cpF x else cpF x + 1
-  let out'F : α → ℕ := fun x =>
-    let outC := wOut cardS (wCode x)
-    if ocFn (inpF x) = 0 then outC else if ocFn (inpF x) = 2 then (if outC = 0 then 1 else 2) else 2
+      (fun p : Bool × Option Bool × Option (Option Bool) => catFlipOpt p.1 p.2.1 p.2.2)
+      (ComputableInSpaceWithOutput.budget_prod
+        (by space :
+          ComputableInSpaceWithOutput (fun x => decide (1 ≤ cpF x ∧ cpF x ≤ c x)) encIn encBool Bs)
+        (ComputableInSpaceWithOutput.budget_prod hcat
+          (ComputableInSpaceWithOutput.budget_finite (encC := encFinite (Option (Option Bool)))
+            (fun p => ((ptmStepAct M eS p).workTapes (Fin.last k)).1) hinpF)))
+  let st'F : α → ℕ := fun x =>
+    match (ptmStepAct M eS (inpF x)).state with | none => 0 | some q' => (eS q').val + 1
+  let out'F : α → ℕ := fun x => outputStep (wOut cardS (wCode x)) (ptmStepAct M eS (inpF x)).output
   let ip'F : α → ℕ := fun x =>
-    let ip := wInPos cardS (n x) (wCode x)
-    if imvF x = 0 then (if ip = 0 then 0 else ip - 1)
-    else if imvF x = 1 then ip else (if ip < n x + 1 then ip + 1 else n x + 1)
-  have hcpOk : ComputableInSpaceWithOutput cpOkF encIn encBool Bs := by
-    dsimp only [cpOkF]
-    generalize mvCF = mv at hcatMv ⊢
+    moveInputPosNat (n x) (wInPos cardS (n x) (wCode x)) (ptmStepAct M eS (inpF x)).inputTape
+  have hst' : ComputableInSpaceWithOutput st'F encIn encNat Bs :=
+    ComputableInSpaceWithOutput.budget_finite
+      (fun p => match (ptmStepAct M eS p).state with | none => 0 | some q' => (eS q').val + 1)
+      hinpF
+  have hout' : ComputableInSpaceWithOutput out'F encIn encNat Bs :=
+    budget_outputStep (by space [wOut])
+      (ComputableInSpaceWithOutput.budget_finite (fun p => (ptmStepAct M eS p).output) hinpF)
+  have hip' : ComputableInSpaceWithOutput ip'F encIn encNat Bs :=
+    budget_moveInputPosNat hn (by space [wInPos])
+      (ComputableInSpaceWithOutput.budget_finite (fun p => (ptmStepAct M eS p).inputTape) hinpF)
+  have hcpD : ComputableInSpaceWithOutput (fun x => (cpOptF x).getD 0) encIn encNat Bs := by space
+  have htpD : ComputableInSpaceWithOutput (fun x => (tpOptF x).getD 0) encIn encNat Bs := by space
+  have hpack : ComputableInSpaceWithOutput
+      (fun x => packW cardS (n x) (c x) (st'F x) (out'F x) (ip'F x)
+        ((cpOptF x).getD 0) ((tpOptF x).getD 0)) encIn encNat Bs := by
+    dsimp only [packW]
     space
-  have hcp' : ComputableInSpaceWithOutput cp'F encIn encNat Bs := by
-    dsimp only [cp'F]
-    generalize mvCF = mv at hcatMv ⊢
-    space
-  have hout' : ComputableInSpaceWithOutput out'F encIn encNat Bs := by space [out'F, wOut]
-  have hip' : ComputableInSpaceWithOutput ip'F encIn encNat Bs := by space [ip'F, wInPos]
-  have htpVal : ComputableInSpaceWithOutput (fun x => (tpOptF x).getD 0) encIn encNat Bs := by space
-  have hpack := hpackW hst' hout' hip' hcp' htpVal
   refine (by space : ComputableInSpaceWithOutput (fun x =>
       if stF x = 0 then
         if forForest x then ⟨true, 0, false⟩ else ⟨true, wCode x + 1, false⟩
-      else if (flOptF x).isSome && cpOkF x && (tpOptF x).isSome then
-        ⟨true, packW cardS (n x) (c x) (st'Fn (inpF x)) (out'F x) (ip'F x) (cp'F x)
+      else if (flOptF x).isSome && (cpOptF x).isSome && (tpOptF x).isSome then
+        ⟨true, packW cardS (n x) (c x) (st'F x) (out'F x) (ip'F x) ((cpOptF x).getD 0)
           ((tpOptF x).getD 0) + 1, (flOptF x).getD false⟩
       else ⟨false, 0, false⟩)
       encIn ePTMFlatStep Bs).of_enc_eq fun x => by
-    congr 1
-    exact budget_ptmStepFlat_eq M eS (n x) (s x) (c x) (pow3Val x) (wCode x) (forForest x)
-      (bit x) (inSym x) (catSym x)
+    congr 1; unfold ptmStepFlat ptmStepCode
+    by_cases h0 : stF x = 0
+    · simp only [stF, cardS] at h0
+      simp only [stF, cardS, h0, ↓reduceIte]
+      cases forForest x <;> rfl
+    · have hmod_lt : wState cardS (wCode x) < cardS + 1 := Nat.mod_lt _ (Nat.succ_pos _)
+      have hlt : wState cardS (wCode x) - 1 < cardS := by simp only [stF] at h0; omega
+      have hact_eq : ptmStepAct M eS (inpF x) = Action.emptyOracleEquiv
+          (M.tr (eS.symm ⟨wState cardS (wCode x) - 1, hlt⟩) (inSym x)
+            (Fin.lastCases (catSym x) (readCleanSyms (s x) (pow3Val x).size (tapeBF x) k (tpF x)))
+            Empty.elim (bit x)) := by
+        simp only [inpF, ptmStepAct, stF, Nat.mod_eq_of_lt hmod_lt,
+          show 0 < wState cardS (wCode x) by simp only [stF] at h0; omega, ↓reduceDIte]
+      dsimp only [stF, cardS, tapeBF, tpF, cpF, cpOptF, tpOptF, flOptF, st'F, out'F, ip'F]
+        at h0 hlt hact_eq ⊢
+      simp only [h0, ↓reduceIte, hlt, ↓reduceDIte, hact_eq]
+      cases catFlipOpt _ _ _ <;> cases shiftBounded _ _ _ <;>
+        cases stepCleanTapes _ _ _ _ _ _ <;> rfl
 
 private theorem kmpsContConst_inSpace (inD : StepDir) (fl : Bool)
     {f : StepInput KMPSState → KMPSState}
@@ -1681,27 +1597,30 @@ theorem kmpsStep_inSpace {k : ℕ} {State : Type} [Fintype State]
 /-- Encoding length of any `KMPSState` bounded by `B` is linear in `(encNat B).length + 1`. -/
 theorem length_eKMPSState_le {st : KMPSState} {B : ℕ} (hB : st.Bounded B) :
     (eKMPSState st).length ≤ 256 * ((encNat B).length + 1) := by
-  rcases hB with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
-    h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
-    h38, h39, h40, h41, h42, h43, h44, h45, h46, h47, h48, h49, h50, h51, h52, h53, h54, h55⟩
+  let stB : KMPSState :=
+    ⟨⟨B, B, B, B, B⟩, ⟨B, B, B, B, B, B, B, B, B, B, B, B, B⟩, ⟨B, B, B, false, false⟩,
+      ⟨false, B, false, false, B, B, B, B, B, B⟩, ⟨B, B, B, B, B, false, B⟩,
+      ⟨B, B, B, false, B, B, false, B⟩, ⟨B, B, false, false, false, false, false, false⟩,
+      ⟨B, B, B, B, B, false, B, B, B, B, B⟩, ⟨B, B, false, B⟩⟩
   have hbool (b : Bool) : (encBool b).length = 1 := by simp [encBool]
-  simp only [eKMPSState_apply, eKMPSHead_apply, eKMPSParams_apply, eKMPSComp_apply,
-    eKMPSTour_apply, eKMPSBits_apply, eKMPSQuery_apply, eKMPSStream_apply, eKMPSPow_apply,
-    eKMPSRip_apply, length_encProd, hbool]
-  linarith [length_encNat_mono h1, length_encNat_mono h2, length_encNat_mono h3,
-    length_encNat_mono h4, length_encNat_mono h5, length_encNat_mono h6, length_encNat_mono h7,
-    length_encNat_mono h8, length_encNat_mono h9, length_encNat_mono h10, length_encNat_mono h11,
-    length_encNat_mono h12, length_encNat_mono h13, length_encNat_mono h14, length_encNat_mono h15,
-    length_encNat_mono h16, length_encNat_mono h17, length_encNat_mono h18, length_encNat_mono h19,
-    length_encNat_mono h20, length_encNat_mono h21, length_encNat_mono h22, length_encNat_mono h23,
-    length_encNat_mono h24, length_encNat_mono h25, length_encNat_mono h26, length_encNat_mono h27,
-    length_encNat_mono h28, length_encNat_mono h29, length_encNat_mono h30, length_encNat_mono h31,
-    length_encNat_mono h32, length_encNat_mono h33, length_encNat_mono h34, length_encNat_mono h35,
-    length_encNat_mono h36, length_encNat_mono h37, length_encNat_mono h38, length_encNat_mono h39,
-    length_encNat_mono h40, length_encNat_mono h41, length_encNat_mono h42, length_encNat_mono h43,
-    length_encNat_mono h44, length_encNat_mono h45, length_encNat_mono h46, length_encNat_mono h47,
-    length_encNat_mono h48, length_encNat_mono h49, length_encNat_mono h50, length_encNat_mono h51,
-    length_encNat_mono h52, length_encNat_mono h53, length_encNat_mono h54, length_encNat_mono h55]
+  have hmono : (eKMPSState st).length ≤ (eKMPSState stB).length := by
+    rcases hB with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
+      h19, h20, h21, h22, h23, h24, h25, h26, h27, h28, h29, h30, h31, h32, h33, h34, h35, h36, h37,
+      h38, h39, h40, h41, h42, h43, h44, h45, h46, h47, h48, h49, h50, h51, h52, h53, h54, h55⟩
+    simp only [stB, eKMPSState_apply, eKMPSHead_apply, eKMPSParams_apply, eKMPSComp_apply,
+      eKMPSTour_apply, eKMPSBits_apply, eKMPSQuery_apply, eKMPSStream_apply, eKMPSPow_apply,
+      eKMPSRip_apply, eKMPSStateFields, eKMPSHeadFields, eKMPSParamsFields, eKMPSCompFields,
+      eKMPSTourFields, eKMPSBitsFields, eKMPSQueryFields, eKMPSStreamFields, eKMPSPowFields,
+      eKMPSRipFields, length_encProd, hbool]
+    gcongr <;> exact length_encNat_mono ‹_›
+  have htop : (eKMPSState stB).length ≤ 256 * ((encNat B).length + 1) := by
+    simp only [stB, eKMPSState_apply, eKMPSHead_apply, eKMPSParams_apply, eKMPSComp_apply,
+      eKMPSTour_apply, eKMPSBits_apply, eKMPSQuery_apply, eKMPSStream_apply, eKMPSPow_apply,
+      eKMPSRip_apply, eKMPSStateFields, eKMPSHeadFields, eKMPSParamsFields, eKMPSCompFields,
+      eKMPSTourFields, eKMPSBitsFields, eKMPSQueryFields, eKMPSStreamFields, eKMPSPowFields,
+      eKMPSRipFields, length_encProd, hbool]
+    omega
+  exact hmono.trans htop
 
 /-- Catalytic tape length required by `kmpsStepMachine` on input length `n`. -/
 @[expose] def kmpsCNeed (k cardS dM : ℕ) (pM : Polynomial ℕ) (n : ℕ) : ℕ :=
@@ -1745,46 +1664,35 @@ theorem exists_poly_kmpsRegBound (k cardS dM : ℕ) (pM : Polynomial ℕ) :
   have hc : PolynomiallyBounded c := PolynomiallyBounded.polynomial_eval pM
   have hp3 : PolynomiallyBounded p3 :=
     ((PolynomiallyBounded.const 4).mul (polynomiallyBounded_two_pow_mul_log (4 * dM))).mono_of_le
-      fun n => by
-        calc pow3Window (s n) = 3 ^ (2 * (dM * (Nat.log 2 n + 1)) + 1) := by
-              dsimp only [s]
-              rw [pow3Window, Nat.log2_eq_log_two]
-          _ ≤ (2 ^ 2) ^ (2 * (dM * (Nat.log 2 n + 1)) + 1) :=
-              Nat.pow_le_pow_left (by decide) _
-          _ = 4 * 2 ^ (4 * dM * (Nat.log 2 n + 1)) := by
-              rw [pow_succ, mul_comm _ (2 ^ 2), ← pow_mul]
-              congr 1
-              congr 1
-              ring
+      fun n => (Nat.pow_le_pow_left (by decide : 3 ≤ 2 ^ 2) _).trans_eq <| by
+        dsimp only [p3, pow3Window, s]
+        rw [pow_succ, mul_comm _ (2 ^ 2), ← pow_mul, Nat.log2_eq_log_two,
+          show 2 * (2 * (dM * (Nat.log 2 n + 1))) = 4 * dM * (Nat.log 2 n + 1) by ring]
+        rfl
   have hwCard : PolynomiallyBounded wCard := by
     change PolynomiallyBounded fun n =>
       (cardS + 1) * 3 * (n + 2) * (c n + 2) * ((2 * s n + 1) * p3 n) ^ k
     fun_prop
   have hb : PolynomiallyBounded b := by
-    change PolynomiallyBounded fun n => Nat.clog 2 (wCard n + 1) + 1
+    dsimp only [b]
     fun_prop
   have hkThr : PolynomiallyBounded kThr :=
     (show PolynomiallyBounded fun n => 4 * (2 * (wCard n + 2)) ^ 2 by fun_prop).mono_of_le
-      fun n => by
-        calc 2 ^ (2 * (Nat.clog 2 (wCard n + 1) + 1))
-            = 4 * (2 ^ Nat.clog 2 (wCard n + 1)) ^ 2 := by
-              rw [mul_add, pow_add, mul_comm 2, pow_mul, mul_comm]
-              rfl
-          _ ≤ 4 * (2 * (wCard n + 2)) ^ 2 :=
-              Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left (Nat.two_pow_clog_two_le _) 2)
+      fun n => (show kThr n = 4 * (2 ^ Nat.clog 2 (wCard n + 1)) ^ 2 by
+        dsimp only [kThr, b]
+        rw [mul_add, pow_add, mul_comm 2, pow_mul, mul_comm]
+        rfl).trans_le (Nat.mul_le_mul_left 4 (Nat.pow_le_pow_left (Nat.two_pow_clog_two_le _) 2))
   have hdPow : PolynomiallyBounded dPow := by
-    change PolynomiallyBounded fun n => Nat.clog 2 (kThr n + 1)
+    dsimp only [dPow]
     fun_prop
   have hlPow : PolynomiallyBounded lPow :=
     (show PolynomiallyBounded fun n => 2 * (kThr n + 2) by fun_prop).mono_of_le
       fun n => Nat.two_pow_clog_two_le (kThr n + 1)
   have h37 : PolynomiallyBounded fun n => 37 ^ (dPow n + 1) :=
     (show PolynomiallyBounded fun n => 64 * (lPow n) ^ 6 by fun_prop).mono_of_le
-      fun n => by
-        calc 37 ^ (dPow n + 1) ≤ (2 ^ 6) ^ (dPow n + 1) := Nat.pow_le_pow_left (by decide) _
-          _ = 64 * (lPow n) ^ 6 := by
-              rw [pow_succ, mul_comm _ (2 ^ 6), ← pow_mul, mul_comm 6, pow_mul]
-              rfl
+      fun n => (Nat.pow_le_pow_left (by decide : 37 ≤ 2 ^ 6) _).trans_eq <| by
+        rw [pow_succ, mul_comm _ (2 ^ 6), ← pow_mul, mul_comm 6, pow_mul]
+        rfl
   have hbitW : PolynomiallyBounded fun n => ptmBitWidth (kThr n) := by
     change PolynomiallyBounded fun n => lPow n * (dPow n + 1) + lPow n + 2
     fun_prop
@@ -1793,24 +1701,21 @@ theorem exists_poly_kmpsRegBound (k cardS dM : ℕ) (pM : Polynomial ℕ) :
       c n + (c n / b n + 2) * b n + (2 * dPow n + 1) * (kThr n + 1) ^ 2 * ptmBitWidth (kThr n)
     fun_prop
   have hReg : PolynomiallyBounded (kmpsRegBound k cardS dM pM) := by
-    change PolynomiallyBounded fun n =>
-      kmpsCNeed k cardS dM pM n + 37 ^ (dPow n + 1) + p3 n + 64
+    change PolynomiallyBounded fun n => kmpsCNeed k cardS dM pM n + 37 ^ (dPow n + 1) + p3 n + 64
     fun_prop
   obtain ⟨pTot, hpTot⟩ := hReg.exists_polynomial_le
   obtain ⟨e, he⟩ := (hReg.add (PolynomiallyBounded.const 1)).exists_clog_le_mul_log
   refine ⟨pTot, 256 * (e + 1), fun n => ?_, fun n => (hpTot n).2, fun n => ?_⟩
-  · refine (show kmpsCNeed k cardS dM pM n ≤ kmpsRegBound k cardS dM pM n from ?_).trans (hpTot n).2
-    unfold kmpsRegBound
-    exact ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _)
+  · exact (((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)).trans
+      (Nat.le_add_right _ _)).trans (hpTot n).2
   · rw [length_encNat_eq_size]
     have hsz : (kmpsRegBound k cardS dM pM n).size ≤
-        Nat.clog 2 (kmpsRegBound k cardS dM pM n + 1) := by
-      refine Nat.size_le.mpr ?_
+        Nat.clog 2 (kmpsRegBound k cardS dM pM n + 1) := Nat.size_le.mpr <| by
       have := Nat.le_pow_clog Nat.one_lt_two (kmpsRegBound k cardS dM pM n + 1)
       omega
     have hlog := he n
     rw [← Nat.log2_eq_log_two] at hlog
-    have h1 : 1 ≤ Nat.log2 n + 1 := Nat.succ_pos _
-    nlinarith
+    exact (Nat.mul_le_mul_left 256
+      (Nat.add_le_add (hsz.trans hlog) (Nat.le_add_left 1 (Nat.log2 n)))).trans_eq (by ring)
 
 end Cslib.Complexity.CatalyticStep
