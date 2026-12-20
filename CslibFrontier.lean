@@ -50,6 +50,7 @@ public import CslibFrontier.Foundations.Analysis.Brouwer
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Weight
 public import CslibFrontier.Computability.Complexity.Problems.SPACETM
 public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Floors
+public import CslibFrontier.Computability.PRAM.SharedMemory
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.Draft
 public import CslibFrontier.Foundations.Data.List.LookupUpdate
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.QMA.SubsetVerification.Defs
@@ -444,6 +445,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Relocation
 public import CslibFrontier.Probability.MarkovChain.PairLaw
 public import CslibFrontier.Algorithms.CommunityDetection.Spectral
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.CopyPlacement
+public import CslibFrontier.Computability.PRAM.Scatter
 public import CslibFrontier.Crypto.Computational.Commitment.BDLOP.Basic
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SixPartyLayoutScore
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance.Checker
@@ -4179,6 +4181,7 @@ public import CslibFrontier.Computability.Communication.Rectangle
 public import CslibFrontier.Crypto.Protocols.MPC.ICPAuthenticatedShamir
 public import CslibFrontier.Foundations.Analysis.Lattice.BostLowRank
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
+public import CslibFrontier.Computability.PRAM.Stage
 public import CslibFrontier.Computability.Complexity.Classes.S2P.ZPPNP.Basic
 public import CslibFrontier.Computability.LogSpaceDerandomization.FactorialTruncation
 public import CslibFrontier.Computability.Circuit.Arithmetic.Waring.ApolarityAndBorder
@@ -9080,6 +9083,7 @@ public import CslibFrontier.Crypto.Protocols.PIR.Computational.OfflineOnline
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingDiagonal
 public import CslibFrontier.Computability.BranchingProgram.ForbesKelleyPRG.Internal.MatrixTruncation
+public import CslibFrontier.Computability.PRAM.CREWStage
 public import CslibFrontier.Computability.Complexity.Classes.Immune.PolyTimeCore
 public import CslibFrontier.GameTheory.NetworkFormation.Witnesses
 public import CslibFrontier.Crypto.Protocols.BurmesterDesmedt.Scheme
@@ -16575,6 +16579,7 @@ public import CslibFrontier.Logics.SecondOrder.Horn.BoundedTreewidth
 public import CslibFrontier.Languages.Digital.BoolExpr
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Evaluation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.RunsBetween
+public import CslibFrontier.Computability.PRAM.Instructions
 public import CslibFrontier.Crypto.Computational.CMAC.Cascade
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Wozencraft
 public import CslibFrontier.Foundations.NumberTheory.SylvesterSchurLucasKummerAndCyclotomicPrimes.JacobsthalKazandzidis

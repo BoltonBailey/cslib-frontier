@@ -133,7 +133,8 @@ words simultaneously while unwritten cells are preserved. -/
   | some p => (stage.op p).eval mem
   | none => mem a
 
-private theorem crewStageMem_write {P M : ℕ} (stage : CREWStage P M) (mem : ℕ → ℕ)
+/-- An active processor installs its operation's value at its fixed destination. -/
+theorem crewStageMem_write {P M : ℕ} (stage : CREWStage P M) (mem : ℕ → ℕ)
     {p : Fin P} (hp : stage.active p = true) :
     crewStageMem stage mem (stage.writeAddr p).val = (stage.op p).eval mem := by
   dsimp only [crewStageMem]
@@ -147,7 +148,8 @@ private theorem crewStageMem_write {P M : ℕ} (stage : CREWStage P M) (mem : �
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hq
     rw [stage.disjoint_writes q p hq.1 hp (Fin.ext hq.2)]
 
-private theorem crewStageMem_unwritten {P M : ℕ} (stage : CREWStage P M) (mem : ℕ → ℕ)
+/-- A cell targeted by no active processor retains its previous value. -/
+theorem crewStageMem_unwritten {P M : ℕ} (stage : CREWStage P M) (mem : ℕ → ℕ)
     {a : ℕ} (h : ∀ p : Fin P, stage.active p = true → (stage.writeAddr p).val ≠ a) :
     crewStageMem stage mem a = mem a := by
   have hnone : ((List.finRange P).find? fun p =>
@@ -157,7 +159,8 @@ private theorem crewStageMem_unwritten {P M : ℕ} (stage : CREWStage P M) (mem 
       exact h p
   simp only [crewStageMem, hnone]
 
-private theorem crewStageMem_fits {P M w : ℕ} (stage : CREWStage P M) {mem : ℕ → ℕ}
+/-- A stage preserves the word bound when its active operations fit on the input snapshot. -/
+theorem crewStageMem_fits {P M w : ℕ} (stage : CREWStage P M) {mem : ℕ → ℕ}
     (hmem : ∀ a, a < M → Fits w (mem a))
     (hfits : ∀ p : Fin P, stage.active p = true → (stage.op p).FitsOn w mem) :
     ∀ a, a < M → Fits w (crewStageMem stage mem a) := fun a ha => by
