@@ -17,11 +17,8 @@ public import Mathlib.MeasureTheory.Measure.Haar.OfBasis
 
 import CslibFrontier.Foundations.Analysis.Sobolev.PolarizationHeatKernel
 import Mathlib.Analysis.Calculus.BumpFunction.Convolution
-import Mathlib.Analysis.Calculus.BumpFunction.InnerProduct
-import Mathlib.Analysis.Calculus.BumpFunction.Normed
-import Mathlib.Analysis.Convolution
 import Mathlib.Analysis.Fourier.Convolution
-import Mathlib.Analysis.Fourier.FourierTransform
+import Mathlib.Analysis.Fourier.LpSpace
 import Mathlib.MeasureTheory.Measure.Lebesgue.VolumeOfBalls
 import Mathlib.Topology.ContinuousMap.Bounded.ArzelaAscoli
 
@@ -107,22 +104,8 @@ private lemma measurable_extendZeroBall {n : ℕ} {R0 : ℝ}
     (g : C(Metric.closedBall (0 : EuclideanSpace ℝ (Fin n)) R0, ℝ)) :
     Measurable (extendZeroBall R0 g) := by
   classical
-  intro s hs
-  have hpre : extendZeroBall R0 g ⁻¹' s = Subtype.val '' (g ⁻¹' s) ∪
-      if (0 : ℝ) ∈ s then (Metric.closedBall (0 : EuclideanSpace ℝ (Fin n)) R0)ᶜ else ∅ := by
-    ext x
-    by_cases hx : x ∈ Metric.closedBall (0 : EuclideanSpace ℝ (Fin n)) R0
-    · simp only [Set.mem_preimage, extendZeroBall_of_mem g hx, Set.mem_union, Set.mem_image,
-        Subtype.exists, exists_and_right, exists_eq_right]
-      exact ⟨fun h => Or.inl ⟨hx, h⟩, fun h => h.elim (·.2) fun hi => by
-        split_ifs at hi <;> simp_all⟩
-    · simp only [Set.mem_preimage, extendZeroBall_of_notMem g hx, Set.mem_union, Set.mem_image,
-        Subtype.exists, exists_and_right, exists_eq_right, hx]
-      split_ifs with h0 <;> simp [hx, h0]
-  rw [hpre]
-  exact ((Metric.isClosed_closedBall.isClosedEmbedding_subtypeVal.measurableEmbedding
-    ).measurableSet_image.mpr (g.continuous.measurable hs)).union
-    (by split_ifs; exacts [measurableSet_closedBall.compl, MeasurableSet.empty])
+  exact g.continuous.measurable.dite (g := fun _ => (0 : ℝ)) measurable_const
+    measurableSet_closedBall
 
 private lemma integrable_closedBall_const {n : ℕ} (R0 C : ℝ) :
     Integrable ((Metric.closedBall (0 : EuclideanSpace ℝ (Fin n)) R0).indicator fun _ => C) :=
@@ -168,10 +151,8 @@ private theorem extendZeroBall_lipschitzWith {n : ℕ} {R0 : ℝ} {L : ℝ≥0}
     have hz : (1 - t) • x + t • y ∈ K := by simpa [K] using hn.le
     have hs := lipschitzWith_iff_dist_le_mul.mp hg_lip ⟨x, hx⟩ ⟨_, hz⟩
     rw [hg_bdry ⟨_, hz⟩ hn, Real.dist_eq, sub_zero] at hs
-    refine hs.trans (mul_le_mul_of_nonneg_left (show dist (⟨x, hx⟩ : K) ⟨_, hz⟩ ≤ dist x y from
-      ?_) L.coe_nonneg)
-    change ‖x - ((1 - t) • x + t • y)‖ ≤ ‖x - y‖
-    rw [show x - ((1 - t) • x + t • y) = t • (x - y) by rw [sub_smul, one_smul, smul_sub]; abel,
+    refine hs.trans (mul_le_mul_of_nonneg_left ?_ L.coe_nonneg)
+    rw [Subtype.dist_eq, dist_eq_norm, show x - ((1 - t) • x + t • y) = t • (x - y) by module,
       norm_smul, Real.norm_of_nonneg ht.1]
     exact mul_le_of_le_one_left (norm_nonneg _) ht.2
   refine lipschitzWith_iff_dist_le_mul.mpr fun x y => ?_
@@ -210,26 +191,25 @@ private theorem continuous_integral_sq_extendZeroBall {n : ℕ} {R0 M : ℝ} (hM
   refine (lipschitzOnWith_iff_dist_le_mul (K := ⟨2 * M * volume.real
     (Metric.closedBall (0 : EuclideanSpace ℝ (Fin n)) R0), by positivity⟩).mpr
       fun h hh g hg => ?_).continuousOn
-  have hi (k : C(Metric.closedBall (0 : EuclideanSpace ℝ (Fin n)) R0, ℝ))
+  have hb {k : C(Metric.closedBall (0 : EuclideanSpace ℝ (Fin n)) R0, ℝ)}
+      (hk : ∀ x, k x ∈ Set.Icc 0 M) (x : EuclideanSpace ℝ (Fin n)) :
+      |extendZeroBall R0 k x| ≤ M := by
+    simpa [Real.norm_eq_abs] using extendZeroBall_bdd_of_mem_Icc hM hk x
+  have hi {k : C(Metric.closedBall (0 : EuclideanSpace ℝ (Fin n)) R0, ℝ)}
       (hk : ∀ x, k x ∈ Set.Icc 0 M) :
       Integrable (fun x : EuclideanSpace ℝ (Fin n) => (extendZeroBall R0 k x) ^ 2) :=
     integrable_of_bdd_closedBall R0 (M ^ 2) ((measurable_extendZeroBall k).pow_const 2
       |>.aestronglyMeasurable) (fun x _ => by
-        rw [Real.norm_of_nonneg (sq_nonneg _), ← sq_abs]
-        exact pow_le_pow_left₀ (abs_nonneg _)
-          (by simpa [Real.norm_eq_abs] using extendZeroBall_bdd_of_mem_Icc hM hk x) 2)
+        simpa [Real.norm_of_nonneg (sq_nonneg _), ← sq_abs] using
+          pow_le_pow_left₀ (abs_nonneg _) (hb hk x) 2)
       fun x hx => by simp [extendZeroBall_of_notMem k hx]
-  rw [Real.dist_eq, ← Real.norm_eq_abs, ← integral_sub (hi h hh) (hi g hg)]
+  rw [Real.dist_eq, ← Real.norm_eq_abs, ← integral_sub (hi hh) (hi hg)]
   refine (norm_integral_closedBall_le (n := n) R0 (2 * M * dist h g) (fun x _ => ?_)
     fun x hx => by simp [extendZeroBall_of_notMem h hx, extendZeroBall_of_notMem g hx]).trans_eq
     (mul_right_comm (2 * M) (dist h g) _)
   rw [Real.norm_eq_abs, sq_sub_sq, abs_mul]
-  have hhx : |extendZeroBall R0 h x| ≤ M := by
-    simpa [Real.norm_eq_abs] using extendZeroBall_bdd_of_mem_Icc hM hh x
-  have hgx : |extendZeroBall R0 g x| ≤ M := by
-    simpa [Real.norm_eq_abs] using extendZeroBall_bdd_of_mem_Icc hM hg x
-  exact mul_le_mul ((abs_add_le _ _).trans (by linarith)) (extendZeroBall_dist_le h g x)
-    (abs_nonneg _) (by positivity)
+  exact mul_le_mul ((abs_add_le _ _).trans (by linarith [hb hh x, hb hg x]))
+    (extendZeroBall_dist_le h g x) (abs_nonneg _) (by positivity)
 
 /-- Extending continuous maps on `Metric.closedBall 0 R₀` by zero is continuous for
 `heatEnergy t` on bounded functions vanishing on the sphere. -/
@@ -257,16 +237,17 @@ private theorem isCompact_closedBall_Icc_lipschitz {n : ℕ} (R0 M : ℝ) (L : �
       Set.Icc 0 M) ∧ (∀ x : Metric.closedBall (0 : EuclideanSpace ℝ (Fin n)) R0,
         ‖(x : EuclideanSpace ℝ (Fin n))‖ = R0 → g x = 0) ∧ LipschitzWith L g} := by
   let K := Metric.closedBall (0 : EuclideanSpace ℝ (Fin n)) R0
+  let S : Set C(K, ℝ) := {g | (∀ x, g x ∈ Set.Icc (0 : ℝ) M) ∧
+    (∀ x : K, ‖(x : EuclideanSpace ℝ (Fin n))‖ = R0 → g x = 0) ∧ LipschitzWith L g}
   have hev (x : K) : Continuous fun g : C(K, ℝ) => g x := (lipschitzWith_iff_dist_le_mul
     (K := 1).mpr fun g h => by simpa using ContinuousMap.dist_apply_le_dist x).continuous
-  have hcl : IsClosed {g : C(K, ℝ) | (∀ x, g x ∈ Set.Icc (0 : ℝ) M) ∧
-      (∀ x : K, ‖(x : EuclideanSpace ℝ (Fin n))‖ = R0 → g x = 0) ∧ LipschitzWith L g} := by
-    rw [show {g : C(K, ℝ) | (∀ x, g x ∈ Set.Icc (0 : ℝ) M) ∧ (∀ x : K,
-          ‖(x : EuclideanSpace ℝ (Fin n))‖ = R0 → g x = 0) ∧ LipschitzWith L g} =
-        (⋂ x : K, (fun g : C(K, ℝ) => g x) ⁻¹' Set.Icc (0 : ℝ) M) ∩ ((⋂ x : K, ⋂ _ :
-          ‖(x : EuclideanSpace ℝ (Fin n))‖ = R0, (fun g : C(K, ℝ) => g x) ⁻¹' {(0 : ℝ)}) ∩
-          ⋂ x, ⋂ y, {g : C(K, ℝ) | dist (g x) (g y) ≤ (L : ℝ) * dist x y}) by
-      ext g; simp [lipschitzWith_iff_dist_le_mul]]
+  have hcl : IsClosed S := by
+    rw [show S = (⋂ x : K, (fun g : C(K, ℝ) => g x) ⁻¹' Set.Icc (0 : ℝ) M) ∩
+        ((⋂ x : K, ⋂ _ : ‖(x : EuclideanSpace ℝ (Fin n))‖ = R0,
+          (fun g : C(K, ℝ) => g x) ⁻¹' {(0 : ℝ)}) ∩
+        ⋂ x, ⋂ y, {g : C(K, ℝ) | dist (g x) (g y) ≤ (L : ℝ) * dist x y}) by
+      ext g
+      simp [S, lipschitzWith_iff_dist_le_mul]]
     exact (isClosed_iInter fun x => isClosed_Icc.preimage (hev x)).inter ((isClosed_iInter fun x =>
       isClosed_iInter fun _ => isClosed_singleton.preimage (hev x)).inter (isClosed_iInter fun x =>
       isClosed_iInter fun y => isClosed_le ((hev x).dist (hev y)) continuous_const))
@@ -277,9 +258,8 @@ private theorem isCompact_closedBall_Icc_lipschitz {n : ℕ} (R0 M : ℝ) (L : �
     Metric.equicontinuousAt_iff.mpr fun ε hε => ⟨ε / ((L : ℝ) + 1), div_pos hε (by positivity),
       fun x hx ⟨_, ⟨g, hg, rfl⟩⟩ => ((lipschitzWith_iff_dist_le_mul.mp hg.2.2 x0 x).trans
         (mul_le_mul_of_nonneg_left (dist_comm x0 x ▸ hx.le) L.coe_nonneg)).trans_lt (by
-          rw [show (L : ℝ) * (ε / ((L : ℝ) + 1)) = ε * ((L : ℝ) / ((L : ℝ) + 1)) by ring]
-          exact mul_lt_of_lt_one_right hε ((div_lt_one (by positivity)).mpr
-            (by linarith [L.coe_nonneg])))⟩
+          rw [mul_div_assoc', div_lt_iff₀ (by positivity)]
+          nlinarith [L.coe_nonneg])⟩
 
 /-- Continuous functions on `Metric.closedBall 0 R₀` whose positive superlevel sets have volume at
 most `volume (Metric.ball 0 R)` form a closed set. -/
@@ -301,37 +281,34 @@ private theorem isClosed_superlevel_volume_le {n : ℕ} (R R0 : ℝ) :
   refine iSup_le fun m => ?_
   obtain ⟨h, hhS, hgh⟩ := Metric.mem_closure_iff.mp hg (1 / ((m : ℝ) + 1)) (by positivity)
   refine (measure_mono fun x hx => ?_).trans (hhS s hs)
-  simp only [Set.mem_ofPred_eq, A] at hx ⊢
-  by_cases hm : x ∈ Metric.closedBall (0 : EuclideanSpace ℝ (Fin n)) R0
-  · rw [extendZeroBall_of_mem h hm]
-    rw [extendZeroBall_of_mem g hm, one_div] at hx
-    linarith [abs_lt.mp (by simpa [Real.dist_eq] using
-      (ContinuousMap.dist_apply_le_dist ⟨x, hm⟩).trans_lt hgh)]
-  · exact absurd (lt_trans (by positivity) (extendZeroBall_of_notMem g hm ▸ hx)) (lt_irrefl _)
+  change s < extendZeroBall R0 h x
+  have hx' : s + 1 / ((m : ℝ) + 1) < extendZeroBall R0 g x := hx
+  linarith [(abs_lt.mp ((extendZeroBall_dist_le g h x).trans_lt hgh)).2]
 
 /-- The Gaussian-weighted integral of `extendZeroBall R₀ g` depends continuously on `g`. -/
 private theorem continuous_gaussianMoment_extendZeroBall {n : ℕ} (R0 : ℝ) :
     Continuous (fun g : C(Metric.closedBall (0 : EuclideanSpace ℝ (Fin n)) R0, ℝ) =>
       ∫ x : EuclideanSpace ℝ (Fin n), extendZeroBall R0 g x * Real.exp (-‖x‖ ^ 2)) := by
-  let V := volume.real (Metric.closedBall (0 : EuclideanSpace ℝ (Fin n)) R0)
   have hexp (x : EuclideanSpace ℝ (Fin n)) : Real.exp (-‖x‖ ^ 2) ≤ 1 :=
     Real.exp_le_one_iff.mpr (neg_nonpos.mpr (sq_nonneg _))
   have hPhi (g : C(Metric.closedBall (0 : EuclideanSpace ℝ (Fin n)) R0, ℝ)) :
       Integrable (fun x => extendZeroBall R0 g x * Real.exp (-‖x‖ ^ 2)) :=
-    integrable_of_bdd_closedBall R0 ‖g‖ ((measurable_extendZeroBall g).mul
-      (by fun_prop)).aestronglyMeasurable (fun x hx => by
+    integrable_of_bdd_closedBall R0 ‖g‖
+      ((measurable_extendZeroBall g).mul (by fun_prop)).aestronglyMeasurable
+      (fun x hx => by
         rw [extendZeroBall_of_mem g hx, norm_mul, Real.norm_of_nonneg (Real.exp_pos _).le]
-        exact (mul_le_of_le_one_right (norm_nonneg _) (hexp x)).trans
-          (g.norm_coe_le_norm ⟨x, hx⟩)) fun x hx => by simp [extendZeroBall_of_notMem g hx]
-  refine (lipschitzWith_iff_dist_le_mul (K := ⟨V, ENNReal.toReal_nonneg⟩).mpr fun g2 g1 =>
-    ?_).continuous
+        exact (mul_le_of_le_one_right (norm_nonneg _) (hexp x)).trans (g.norm_coe_le_norm ⟨x, hx⟩))
+      fun x hx => by simp [extendZeroBall_of_notMem g hx]
+  refine (lipschitzWith_iff_dist_le_mul (K := ⟨volume.real
+    (Metric.closedBall (0 : EuclideanSpace ℝ (Fin n)) R0), ENNReal.toReal_nonneg⟩).mpr
+    fun g2 g1 => ?_).continuous
   rw [Real.dist_eq, ← Real.norm_eq_abs, ← integral_sub (hPhi g2) (hPhi g1)]
   simp_rw [← sub_mul]
   refine (norm_integral_closedBall_le (n := n) R0 (dist g2 g1) (fun x _ => by
     rw [norm_mul, Real.norm_of_nonneg (Real.exp_pos _).le, Real.norm_eq_abs]
     exact (mul_le_of_le_one_right (abs_nonneg _) (hexp x)).trans (extendZeroBall_dist_le g2 g1 x))
     fun x hx => by simp [extendZeroBall_of_notMem g2 hx, extendZeroBall_of_notMem g1 hx]).trans_eq
-    (mul_comm _ V)
+    (mul_comm _ _)
 
 /-- Strict increase of the Gaussian-weighted integral under two-point polarization when
 `‖x‖ < ‖y‖` and `g x < g y`. -/
@@ -343,51 +320,43 @@ private theorem polarize_gaussian_integral_gt_of_norm_lt {n : ℕ} {R0 : ℝ}
       ∫ z : EuclideanSpace ℝ (Fin n), g z * Real.exp (-‖z‖ ^ 2) <
         ∫ z : EuclideanSpace ℝ (Fin n), polarize u c g z * Real.exp (-‖z‖ ^ 2) := by
   obtain ⟨u, c, hu, hc, hxH, hrefl⟩ := exists_halfSpace_reflect_eq_of_norm_lt hxy
-  have hx_gt : c < ⟪x, u⟫ := (lt_or_eq_of_le (show c ≤ ⟪x, u⟫ from hxH)).resolve_right fun h =>
+  have hx_gt : c < ⟪x, u⟫ := (lt_or_eq_of_le hxH).resolve_right fun h =>
     lt_irrefl _ ((hrefl.symm.trans
       ((halfSpaceReflect_eq_self_iff (by rintro rfl; simp at hu)).mpr h.symm)) ▸ hxy)
-  let pg : EuclideanSpace ℝ (Fin n) → ℝ := polarize u c g
+  let pg := polarize u c g
   have hpg_cont : Continuous pg := polarize_continuous c hg_cont
   have hpg_supp : ∀ z ∉ Metric.ball (0 : EuclideanSpace ℝ (Fin n)) R0, pg z = 0 :=
     fun _ hz => polarize_eq_zero_of_notMem_ball hu hc.le hg_nn hg_supp hz
-  have int_w : ∀ {h : EuclideanSpace ℝ (Fin n) → ℝ}, Continuous h →
-      (∀ z ∉ Metric.ball (0 : EuclideanSpace ℝ (Fin n)) R0, h z = 0) →
-      Integrable (fun z => h z * Real.exp (-‖z‖ ^ 2)) := fun hh_c hh_s =>
-    (hh_c.mul (Real.continuous_exp.comp
-        (continuous_norm.pow 2).neg)).integrable_of_hasCompactSupport
-      ((HasCompactSupport.of_support_subset_isCompact (isCompact_closedBall 0 R0) fun z hz =>
-        Metric.ball_subset_closedBall (not_imp_comm.mp (hh_s z) hz)).mul_right)
+  have int_ball {F : EuclideanSpace ℝ (Fin n) → ℝ} (hF_c : Continuous F)
+      (hF_s : ∀ z ∉ Metric.ball (0 : EuclideanSpace ℝ (Fin n)) R0, F z = 0) : Integrable F :=
+    hF_c.integrable_of_hasCompactSupport
+      (HasCompactSupport.of_support_subset_isCompact (isCompact_closedBall 0 R0) fun z hz =>
+        Metric.ball_subset_closedBall (not_imp_comm.mp (hF_s z) hz))
   let U : Set (EuclideanSpace ℝ (Fin n)) := {z | c < ⟪z, u⟫}
   have hU_open : IsOpen U := isOpen_lt continuous_const (continuous_id.inner continuous_const)
-  let D : EuclideanSpace ℝ (Fin n) → ℝ := fun z =>
+  let D (z : EuclideanSpace ℝ (Fin n)) :=
     (pg z - g z) * (Real.exp (-‖z‖ ^ 2) - Real.exp (-‖halfSpaceReflect u c z‖ ^ 2))
-  have hD_cont : Continuous D := (hpg_cont.sub hg_cont).mul
-    ((Real.continuous_exp.comp (continuous_norm.pow 2).neg).sub
-      (Real.continuous_exp.comp ((halfSpaceReflect_continuous u c).norm.pow 2).neg))
-  have hp1 z (hz : z ∈ U) : 0 ≤ pg z - g z := sub_nonneg.mpr (by
-    rw [show pg z = _ from polarize_mem_halfSpace (le_of_lt (show c < ⟪z, u⟫ from hz))]
-    exact le_max_left _ _)
-  have hp2 z (hz : z ∈ U) :
-      0 ≤ Real.exp (-‖z‖ ^ 2) - Real.exp (-‖halfSpaceReflect u c z‖ ^ 2) :=
-    sub_nonneg.mpr (Real.exp_le_exp.mpr
-      (neg_le_neg (norm_sq_lt_norm_sq_halfSpaceReflect hu hc hz).le))
-  have hD_nn : ∀ z ∈ U, 0 ≤ D z := fun z hz => mul_nonneg (hp1 z hz) (hp2 z hz)
-  have hDx_pos : 0 < D x := mul_pos (sub_pos.mpr <| by
-      rw [show pg x = _ from polarize_mem_halfSpace hxH, hrefl, max_eq_right hgxy.le]
-      exact hgxy)
-    (sub_pos.mpr (Real.exp_lt_exp.mpr
-      (neg_lt_neg (norm_sq_lt_norm_sq_halfSpaceReflect hu hc hx_gt))))
-  have hD_int : IntegrableOn D U := by
-    refine (int_w hpg_cont hpg_supp).integrableOn.mono' hD_cont.aestronglyMeasurable ?_
-    filter_upwards [ae_restrict_mem hU_open.measurableSet] with z hz
-    dsimp only [D]
-    rw [Real.norm_of_nonneg (mul_nonneg (hp1 z hz) (hp2 z hz))]
-    exact mul_le_mul (sub_le_self _ (hg_nn z)) (sub_le_self _ (Real.exp_pos _).le) (hp2 z hz)
-      (polarize_nonneg hg_nn z)
+  have hD_cont : Continuous D := by
+    have := halfSpaceReflect_continuous u c
+    fun_prop
+  have hD_nn z (hz : z ∈ U) : 0 ≤ D z := mul_nonneg
+    (sub_nonneg.mpr <| by
+      dsimp only [pg]
+      rw [polarize_mem_halfSpace (show c ≤ ⟪z, u⟫ from le_of_lt hz)]
+      exact le_max_left _ _)
+    (sub_nonneg.mpr <| Real.exp_le_exp.mpr <|
+      neg_le_neg (norm_sq_lt_norm_sq_halfSpaceReflect hu hc hz).le)
+  have hDx_pos : 0 < D x := mul_pos
+    (sub_pos.mpr <| by simpa [pg, polarize_mem_halfSpace hxH, hrefl] using hgxy)
+    (sub_pos.mpr <| Real.exp_lt_exp.mpr <|
+      neg_lt_neg (norm_sq_lt_norm_sq_halfSpaceReflect hu hc hx_gt))
   exact ⟨u, c, hu, hc, sub_pos.mp ((polarize_weighted_integral_sub hu c
-      (int_w hg_cont hg_supp) (int_w hpg_cont hpg_supp)).trans_gt
+    (int_ball (by fun_prop) fun z hz => by simp [hg_supp z hz])
+    (int_ball (hpg_cont.mul (by fun_prop)) fun z hz => by
+      simp [show polarize u c g z = 0 from hpg_supp z hz])).trans_gt
     ((setIntegral_pos_iff_support_of_nonneg_ae
-      (ae_restrict_of_forall_mem hU_open.measurableSet hD_nn) hD_int).mpr
+      (ae_restrict_of_forall_mem hU_open.measurableSet hD_nn)
+      (int_ball hD_cont fun z hz => by simp [D, hg_supp z hz, hpg_supp z hz]).integrableOn).mpr
       ((hD_cont.isOpen_support.inter hU_open).measure_pos volume ⟨x, hDx_pos.ne', hx_gt⟩)))⟩
 
 /-- A continuous radially nonincreasing nonnegative function whose positive superlevel sets have
@@ -407,19 +376,18 @@ private theorem eq_zero_of_radially_antitone_of_volume_le {n : ℕ} {R : ℝ} (h
     (half_pos hgx_pos)
   let y : EuclideanSpace ℝ (Fin n) := (1 + δ / (2 * ‖x‖)) • x
   have hy_norm : ‖y‖ = ‖x‖ + δ / 2 := by
-    simp only [y, norm_smul, Real.norm_of_nonneg (by positivity : 0 ≤ 1 + δ / (2 * ‖x‖))]
+    rw [norm_smul, Real.norm_of_nonneg (by positivity)]
     field_simp [hx_pos.ne']
   have hxy_dist : dist y x < δ := by
-    rw [dist_eq_norm, show y - x = (δ / (2 * ‖x‖)) • x by simp only [y, add_smul, one_smul]; abel,
+    rw [dist_eq_norm, show y - x = (δ / (2 * ‖x‖)) • x by dsimp only [y]; module,
       norm_smul, Real.norm_of_nonneg (by positivity),
       show δ / (2 * ‖x‖) * ‖x‖ = δ / 2 by field_simp [hx_pos.ne']]
     linarith
   have hgy : g x / 2 < g y := by
-    have := abs_lt.mp (by simpa [Real.dist_eq] using hcont_x hxy_dist)
-    linarith
-  have hsub : Metric.ball (0 : EuclideanSpace ℝ (Fin n)) ‖y‖ ⊆ {z | g x / 2 < g z} :=
-    fun z hz => lt_of_lt_of_le hgy (hradial z y (by simpa [Metric.mem_ball] using hz))
-  have hvol_ball := (measure_mono hsub).trans (hvol (g x / 2) (half_pos hgx_pos))
+    linarith [(abs_lt.mp (by simpa [Real.dist_eq] using hcont_x hxy_dist)).1]
+  have hvol_ball := (measure_mono (s := Metric.ball (0 : EuclideanSpace ℝ (Fin n)) ‖y‖)
+    fun z hz => lt_of_lt_of_le hgy (hradial z y (by simpa [Metric.mem_ball] using hz))).trans
+    (hvol (g x / 2) (half_pos hgx_pos))
   have : Nonempty (Fin n) := ⟨⟨0, Nat.pos_of_ne_zero hn0⟩⟩
   rw [Measure.addHaar_ball volume 0 (norm_nonneg y), Measure.addHaar_ball volume 0 hR.le,
     finrank_euclideanSpace, Fintype.card_fin] at hvol_ball
@@ -515,22 +483,21 @@ private theorem exists_radial_heat_maximizer {n : ℕ} {R : ℝ} (hR : 0 < R)
     ((hf_cd.of_le (by simp)).continuous_fderiv one_ne_zero)
   let L : ℝ≥0 := ⟨max L0 0, le_max_right _ _⟩
   let K := Metric.closedBall (0 : EuclideanSpace ℝ (Fin n)) R0
-  have hmk : ∀ {h : EuclideanSpace ℝ (Fin n) → ℝ}, Continuous h → (∀ z, h z ∈ Set.Icc 0 M) →
-      LipschitzWith L h → (∀ z ∉ Metric.ball (0 : EuclideanSpace ℝ (Fin n)) R0, h z = 0) →
-      (∀ s, 0 < s → volume {x : EuclideanSpace ℝ (Fin n) | s < h x} ≤
-        volume (Metric.ball (0 : EuclideanSpace ℝ (Fin n)) R)) → (∫ x, (h x) ^ 2 = ∫ x, (f x) ^ 2)
-      → (∀ k : ℕ, heatEnergy (1 / ((k : ℝ) + 1)) f ≤ heatEnergy (1 / ((k : ℝ) + 1)) h) →
-      ∃ kK : C(K, ℝ), extendZeroBall R0 kK = h ∧ kK ∈ polarizeClass R R0 M L f :=
-    fun {h} hc hI hL hs hv hl hh => by
-      let kK : C(K, ℝ) := ⟨fun z => h z, hc.comp continuous_subtypeVal⟩
-      have hext : extendZeroBall R0 kK = h := extendZeroBall_mk_eq hc hs
-      have hB : (∀ z, kK z ∈ Set.Icc 0 M) ∧
-          (∀ z : K, ‖(z : EuclideanSpace ℝ (Fin n))‖ = R0 → kK z = 0) ∧ LipschitzWith L kK :=
-        ⟨fun z => hI z, fun z hz => hs z (by simp [Metric.mem_ball, hz]),
-          mul_one L ▸ hL.comp (LipschitzWith.subtypeVal K)⟩
-      exact ⟨kK, hext, ⟨⟨⟨hB, fun s hsp => by simpa [hext] using hv s hsp⟩,
-        ⟨hB, by simpa [hext] using hl⟩⟩, Set.mem_iInter.mpr fun k =>
-          ⟨hB, by simpa [hext] using hh k⟩⟩⟩
+  have hmk {h : EuclideanSpace ℝ (Fin n) → ℝ} (hc : Continuous h) (hI : ∀ z, h z ∈ Set.Icc 0 M)
+      (hL : LipschitzWith L h) (hs : ∀ z ∉ Metric.ball (0 : EuclideanSpace ℝ (Fin n)) R0, h z = 0)
+      (hv : ∀ s, 0 < s → volume {x : EuclideanSpace ℝ (Fin n) | s < h x} ≤
+        volume (Metric.ball (0 : EuclideanSpace ℝ (Fin n)) R))
+      (hl : ∫ x, (h x) ^ 2 = ∫ x, (f x) ^ 2)
+      (hh : ∀ k : ℕ, heatEnergy (1 / ((k : ℝ) + 1)) f ≤ heatEnergy (1 / ((k : ℝ) + 1)) h) :
+      ∃ kK : C(K, ℝ), extendZeroBall R0 kK = h ∧ kK ∈ polarizeClass R R0 M L f := by
+    let kK : C(K, ℝ) := ⟨fun z => h z, hc.comp continuous_subtypeVal⟩
+    have hext : extendZeroBall R0 kK = h := extendZeroBall_mk_eq hc hs
+    have hB : (∀ z, kK z ∈ Set.Icc 0 M) ∧
+        (∀ z : K, ‖(z : EuclideanSpace ℝ (Fin n))‖ = R0 → kK z = 0) ∧ LipschitzWith L kK :=
+      ⟨fun z => hI z, fun z hz => hs z (by simp [Metric.mem_ball, hz]),
+        mul_one L ▸ hL.comp (LipschitzWith.subtypeVal K)⟩
+    exact ⟨kK, hext, ⟨⟨⟨hB, by simpa [hext] using hv⟩, ⟨hB, by simpa [hext] using hl⟩⟩,
+      Set.mem_iInter.mpr fun k => ⟨hB, by simpa [hext] using hh k⟩⟩⟩
   obtain ⟨fK, _, hfK_mem⟩ := hmk hf_cd.continuous (fun x => ⟨hf_nn x, (Real.norm_of_nonneg
       (hf_nn x) ▸ hM0 x).trans (le_max_left _ _)⟩) (lipschitzWith_of_nnNorm_fderiv_le
       (hf_cd.differentiable (by simp)) fun x => (hL0 x).trans (le_max_left _ _))
@@ -543,21 +510,19 @@ private theorem exists_radial_heat_maximizer {n : ℕ} {R : ℝ} (hR : 0 < R)
   have hgB := hgK_mem.1.1.1
   have hg_lip := extendZeroBall_lipschitzWith hgB.2.2 hgB.2.1
   have hg_nn := extendZeroBall_nonneg fun x => (hgB.1 x).1
-  have hradial : ∀ x y : EuclideanSpace ℝ (Fin n), ‖x‖ < ‖y‖ → g y ≤ g x := fun x y hxy => by
+  have hradial (x y : EuclideanSpace ℝ (Fin n)) (hxy : ‖x‖ < ‖y‖) : g y ≤ g x := by
     by_contra hlt
     obtain ⟨pg, hpg_Icc, hpg_lip, hpg_supp, hpg_vol, hpg_l2, hpg_heat, hgt⟩ :=
       exists_polarize_heatEnergy_le_gaussian_lt hg_lip hg_nn (fun w => (le_abs_self _).trans
           (Real.norm_eq_abs _ ▸ extendZeroBall_bdd_of_mem_Icc hM hgB.1 w))
-        (fun _ => extendZeroBall_eq_zero_of_notMem_ball hgB.2.1) (fun s hs => hgK_mem.1.1.2 s hs)
-        hxy (not_le.mp hlt)
+        (fun _ => extendZeroBall_eq_zero_of_notMem_ball hgB.2.1) hgK_mem.1.1.2 hxy (not_le.mp hlt)
     obtain ⟨pgK, hpgK_ext, hpgK_mem⟩ := hmk hpg_lip.continuous hpg_Icc hpg_lip hpg_supp hpg_vol
       (hpg_l2.trans hgK_mem.1.2.2) fun k => (Set.mem_iInter.mp hgK_mem.2 k).2.trans
         (hpg_heat _ (by positivity))
     exact absurd (hgK_max hpgK_mem) (not_le.mpr (by simpa [g, hpgK_ext] using hgt))
-  exact ⟨g, hg_lip.continuous, hg_nn, fun x hx => by
-    simpa [g] using eq_zero_of_radially_antitone_of_volume_le hR hg_lip.continuous hg_nn
-      hradial (fun s hs => hgK_mem.1.1.2 s hs) hx,
-    by simpa [g] using hgK_mem.1.2.2, fun k => by simpa [g] using (Set.mem_iInter.mp hgK_mem.2 k).2⟩
+  exact ⟨g, hg_lip.continuous, hg_nn, fun x => eq_zero_of_radially_antitone_of_volume_le hR
+    hg_lip.continuous hg_nn hradial hgK_mem.1.1.2, hgK_mem.1.2.2,
+    fun k => (Set.mem_iInter.mp hgK_mem.2 k).2⟩
 
 end PolarizeMaximizer
 
@@ -574,62 +539,32 @@ private lemma integrable_rexp_neg_mul_sq_norm {n : ℕ} {b : ℝ} (hb : 0 < b) :
       rw [zero_mul, add_zero, ← Complex.ofReal_pow, ← Complex.ofReal_neg, ← Complex.ofReal_mul,
         ← Complex.ofReal_exp, Complex.norm_real, Real.norm_of_nonneg (Real.exp_pos _).le])
 
-private lemma integral_heatKernel {n : ℕ} {t : ℝ} (ht : 0 < t) :
-    ∫ z : EuclideanSpace ℝ (Fin n), heatKernel t z = 1 := by
-  have h1 : (fun z : EuclideanSpace ℝ (Fin n) => heatKernel t z) = fun z =>
-      (4 * Real.pi * t) ^ (-(n : ℝ) / 2) * Real.exp (-(4 * t)⁻¹ * ‖z‖ ^ 2) := funext fun z => by
-    simp only [heatKernel]
-    congr 2
-    ring
-  rw [h1, integral_const_mul, GaussianFourier.integral_rexp_neg_mul_sq_norm (by positivity),
-    finrank_euclideanSpace, Fintype.card_fin, div_inv_eq_mul,
-    show Real.pi * (4 * t) = 4 * Real.pi * t by ring,
-    ← Real.rpow_add (by positivity [Real.pi_pos] : 0 < 4 * Real.pi * t),
-    show (-(n : ℝ) / 2) + (n : ℝ) / 2 = 0 by ring, Real.rpow_zero]
-
 /-- Fourier representation of the Euclidean Gaussian heat kernel. -/
 private theorem heatKernel_eq_fourier_gaussian {n : ℕ} {t : ℝ} (ht : 0 < t)
     (z : EuclideanSpace ℝ (Fin n)) : ((heatKernel t z : ℝ) : ℂ) =
       ∫ ξ : EuclideanSpace ℝ (Fin n), (Real.fourierChar (⟪z, ξ⟫) : ℂ) *
         Complex.exp (-((4 * Real.pi ^ 2 * t : ℝ) : ℂ) * ((‖ξ‖ ^ 2 : ℝ) : ℂ)) := by
   let b : ℝ := 4 * Real.pi ^ 2 * t
-  have hb : 0 < b := by positivity [Real.pi_pos]
-  have hfg := fourier_gaussian_innerProductSpace (V := EuclideanSpace ℝ (Fin n)) (b := (b : ℂ))
-    (by simpa using hb) (-z)
-  rw [Real.fourier_eq] at hfg
-  have hlhs : (∫ ξ : EuclideanSpace ℝ (Fin n), (Real.fourierChar (-⟪ξ, -z⟫) : ℂ) •
-      Complex.exp (-(b : ℂ) * ((‖ξ‖ : ℂ) ^ 2))) = ∫ ξ : EuclideanSpace ℝ (Fin n),
-      (Real.fourierChar (⟪z, ξ⟫) : ℂ) * Complex.exp (-(b : ℂ) * ((‖ξ‖ ^ 2 : ℝ) : ℂ)) :=
-    integral_congr_ae (Filter.Eventually.of_forall fun ξ => by
-      simp [inner_neg_right, real_inner_comm])
   have hbase : 0 < 4 * Real.pi * t := by positivity [Real.pi_pos]
-  have hrhs : ((Real.pi : ℂ) / (b : ℂ)) ^ ((Module.finrank ℝ
-      (EuclideanSpace ℝ (Fin n)) : ℂ) / 2) * Complex.exp (-(Real.pi : ℂ) ^ 2 * (‖-z‖ : ℂ) ^ 2 /
-      (b : ℂ)) = ((heatKernel t z : ℝ) : ℂ) := by
-    rw [finrank_euclideanSpace, Fintype.card_fin, norm_neg,
-      show (Real.pi : ℂ) / (b : ℂ) = (((4 * Real.pi * t)⁻¹ : ℝ) : ℂ) by
-        dsimp only [b]; push_cast; field_simp [Real.pi_ne_zero, ht.ne'],
-      show (((4 * Real.pi * t)⁻¹ : ℝ) : ℂ) ^ ((n : ℂ) / 2) =
-          (((4 * Real.pi * t) ^ (-(n : ℝ) / 2) : ℝ) : ℂ) by
-        rw [show (n : ℂ) / 2 = (((n : ℝ) / 2 : ℝ) : ℂ) by push_cast; ring,
-          ← Complex.ofReal_cpow (inv_pos.mpr hbase).le, Real.inv_rpow hbase.le,
-          ← Real.rpow_neg hbase.le, neg_div],
-      show Complex.exp (-(Real.pi : ℂ) ^ 2 * (‖z‖ : ℂ) ^ 2 / (b : ℂ)) =
-          ((Real.exp (-‖z‖ ^ 2 / (4 * t)) : ℝ) : ℂ) by
-        rw [Complex.ofReal_exp]; congr 1; dsimp only [b]; push_cast
-        field_simp [Real.pi_ne_zero, ht.ne'],
-      heatKernel]
-    push_cast
-    rfl
-  exact hrhs.symm.trans (hfg.symm.trans hlhs)
-
-private lemma fourierChar_conj_eq {r : ℝ} :
-    star (Real.fourierChar r : ℂ) = (Real.fourierChar (-r) : ℂ) := by
-  rw [Real.fourierChar_apply, Real.fourierChar_apply, Complex.star_def, ← Complex.exp_conj]
+  have hfg := fourier_gaussian_innerProductSpace (V := EuclideanSpace ℝ (Fin n)) (b := (b : ℂ))
+    (by simp only [Complex.ofReal_re, b]; positivity [Real.pi_pos]) (-z)
+  rw [Real.fourier_eq] at hfg
+  refine Eq.trans ?_ (hfg.symm.trans <| integral_congr_ae <| Filter.Eventually.of_forall fun ξ => by
+    simp [b, Circle.smul_def, inner_neg_right, real_inner_comm])
+  rw [finrank_euclideanSpace, Fintype.card_fin, norm_neg, heatKernel, Complex.ofReal_mul,
+    Complex.ofReal_exp]
   congr 1
-  simp only [map_mul, Complex.conj_ofReal, Complex.conj_I]
-  push_cast
-  ring
+  · rw [show (Real.pi : ℂ) / (b : ℂ) = (((4 * Real.pi * t)⁻¹ : ℝ) : ℂ) by
+        dsimp only [b]
+        push_cast
+        field_simp [Real.pi_ne_zero, ht.ne'],
+      show (n : ℂ) / 2 = (((n : ℝ) / 2 : ℝ) : ℂ) by push_cast; ring,
+      ← Complex.ofReal_cpow (inv_pos.mpr hbase).le, Real.inv_rpow hbase.le,
+      ← Real.rpow_neg hbase.le, neg_div]
+  · congr 1
+    dsimp only [b]
+    push_cast
+    field_simp [Real.pi_ne_zero, ht.ne']
 
 /-- Fourier representation of the Gaussian heat energy `heatEnergy t g`. -/
 private theorem heatEnergy_eq_fourier_integral {n : ℕ} {t : ℝ} (ht : 0 < t)
@@ -639,137 +574,89 @@ private theorem heatEnergy_eq_fourier_integral {n : ℕ} {t : ℝ} (ht : 0 < t)
   let b : ℝ := 4 * Real.pi ^ 2 * t
   have hb : 0 < b := by positivity [Real.pi_pos]
   let F : (EuclideanSpace ℝ (Fin n) × EuclideanSpace ℝ (Fin n)) × EuclideanSpace ℝ (Fin n) → ℂ :=
-    fun q => (g q.fst.fst : ℂ) * ((Real.fourierChar (⟪q.fst.fst - q.fst.snd, q.snd⟫) : ℂ) *
-      Complex.exp (-(b : ℂ) * ((‖q.snd‖ ^ 2 : ℝ) : ℂ))) * (g q.fst.snd : ℂ)
+    fun q => (g q.1.1 : ℂ) * ((Real.fourierChar (⟪q.1.1 - q.1.2, q.2⟫) : ℂ) *
+      Complex.exp (-(b : ℂ) * ((‖q.2‖ ^ 2 : ℝ) : ℂ))) * (g q.1.2 : ℂ)
   have hR := Complex.continuous_ofReal.comp_aestronglyMeasurable hg.aestronglyMeasurable
   have hF_int : Integrable F ((volume.prod volume).prod volume) :=
     ((hg.norm.mul_prod hg.norm).mul_prod (integrable_rexp_neg_mul_sq_norm hb)).mono'
       ((hR.comp_fst.comp_fst.mul (by fun_prop : Continuous fun q : (EuclideanSpace ℝ (Fin n) ×
           EuclideanSpace ℝ (Fin n)) × EuclideanSpace ℝ (Fin n) => (Real.fourierChar
-          (⟪q.fst.fst - q.fst.snd, q.snd⟫) : ℂ) * Complex.exp (-(b : ℂ) *
-            ((‖q.snd‖ ^ 2 : ℝ) : ℂ))).aestronglyMeasurable).mul hR.comp_snd.comp_fst)
+          (⟪q.1.1 - q.1.2, q.2⟫) : ℂ) * Complex.exp (-(b : ℂ) *
+            ((‖q.2‖ ^ 2 : ℝ) : ℂ))).aestronglyMeasurable).mul hR.comp_snd.comp_fst)
       (Filter.Eventually.of_forall fun q => by
         simp only [F, norm_mul, Complex.norm_real, Circle.norm_coe, one_mul, ← Complex.ofReal_neg,
           ← Complex.ofReal_mul, ← Complex.ofReal_exp, Real.norm_of_nonneg (Real.exp_pos _).le]
         exact le_of_eq (by ring))
-  apply Complex.ofReal_injective
-  rw [heatEnergy_eq_integral_prod ht hg]
-  refine (integral_ofReal (𝕜 := ℂ) (f := fun p : EuclideanSpace ℝ (Fin n) × EuclideanSpace ℝ (Fin n)
-      => g p.fst * heatKernel t (p.fst - p.snd) * g p.snd)).symm.trans (((integral_congr_ae
-    (Filter.Eventually.of_forall fun p => by
-      change ((g p.fst * heatKernel t (p.fst - p.snd) * g p.snd : ℝ) : ℂ) = _
-      rw [Complex.ofReal_mul, Complex.ofReal_mul, heatKernel_eq_fourier_gaussian ht
-        (p.fst - p.snd), ← integral_const_mul, ← integral_mul_const])).trans
-    ((integral_integral_swap (f := fun p ξ => F (p, ξ)) hF_int).trans (integral_congr_ae
-      (Filter.Eventually.of_forall fun ξ => ?_)))).trans (integral_ofReal (𝕜 := ℂ) (f := fun ξ :
-    EuclideanSpace ℝ (Fin n) => ‖𝓕 (fun x => (g x : ℂ)) ξ‖ ^ 2 * Real.exp (-b * ‖ξ‖ ^ 2))))
-  dsimp only
-  let a1 (x : EuclideanSpace ℝ (Fin n)) : ℂ := (g x : ℂ) * (Real.fourierChar (⟪x, ξ⟫) : ℂ)
-  let a2 (y : EuclideanSpace ℝ (Fin n)) : ℂ := (g y : ℂ) * (Real.fourierChar (-⟪y, ξ⟫) : ℂ)
-  have ha2 : ∫ y, a2 y = 𝓕 (fun x => (g x : ℂ)) ξ := by
-    rw [Real.fourier_eq]
-    exact integral_congr_ae (Filter.Eventually.of_forall fun y => by
-      simp [a2, Circle.smul_def, mul_comm])
-  have ha1 : ∫ x, a1 x = star (𝓕 (fun x => (g x : ℂ)) ξ) := by
-    rw [← ha2, Complex.star_def, ← integral_conj]
-    refine integral_congr_ae (Filter.Eventually.of_forall fun x => ?_)
-    have hcc : starRingEnd ℂ (Real.fourierChar (-⟪x, ξ⟫) : ℂ) = (Real.fourierChar ⟪x, ξ⟫ : ℂ) := by
-      rw [← Complex.star_def, fourierChar_conj_eq, neg_neg]
-    simp [a1, a2, hcc]
-  rw [show (∫ p : EuclideanSpace ℝ (Fin n) × EuclideanSpace ℝ (Fin n), F (p, ξ) ∂volume.prod
-      volume) = ∫ p, Complex.exp (-(b : ℂ) * ((‖ξ‖ ^ 2 : ℝ) : ℂ)) * (a1 p.fst * a2 p.snd)
-      ∂volume.prod volume from integral_congr_ae (Filter.Eventually.of_forall fun ⟨x, y⟩ => by
-        dsimp only [F, a1, a2]
-        rw [inner_sub_left, sub_eq_add_neg, AddChar.map_add_eq_mul, Circle.coe_mul]
-        ring), integral_const_mul, integral_prod_mul, ha1, ha2, Complex.star_def, Complex.conj_mul',
-    mul_comm]
-  change ((‖𝓕 (fun x => (g x : ℂ)) ξ‖ : ℂ) ^ 2) * Complex.exp (-(b : ℂ) * ((‖ξ‖ ^ 2 : ℝ) : ℂ))
-    = ((‖𝓕 (fun x => (g x : ℂ)) ξ‖ ^ 2 * Real.exp (-b * ‖ξ‖ ^ 2) : ℝ) : ℂ)
-  rw [← Complex.ofReal_neg, ← Complex.ofReal_mul, ← Complex.ofReal_exp, ← Complex.ofReal_pow,
-    ← Complex.ofReal_mul]
+  apply Complex.ofRealLI.injective
+  rw [heatEnergy_eq_integral_prod ht hg, ← Complex.ofRealLI.integral_comp_comm,
+    ← Complex.ofRealLI.integral_comp_comm]
+  calc ∫ p : EuclideanSpace ℝ (Fin n) × EuclideanSpace ℝ (Fin n),
+          Complex.ofRealLI (g p.1 * heatKernel t (p.1 - p.2) * g p.2)
+      = ∫ p, ∫ ξ, F (p, ξ) := integral_congr_ae <| Filter.Eventually.of_forall fun p => by
+          simp only [F, b, Complex.ofRealLI_apply, Complex.ofReal_mul,
+            heatKernel_eq_fourier_gaussian ht (p.1 - p.2), ← integral_const_mul,
+            ← integral_mul_const]
+    _ = ∫ ξ, ∫ p, F (p, ξ) ∂volume.prod volume := integral_integral_swap hF_int
+    _ = ∫ ξ, Complex.ofRealLI (‖𝓕 (fun x => (g x : ℂ)) ξ‖ ^ 2 *
+          Real.exp (-(4 * Real.pi ^ 2 * t) * ‖ξ‖ ^ 2)) :=
+        integral_congr_ae <| Filter.Eventually.of_forall fun ξ => by
+          have h2 : ∫ y, (g y : ℂ) * (Real.fourierChar (-⟪y, ξ⟫) : ℂ) =
+              𝓕 (fun x => (g x : ℂ)) ξ := by
+            rw [Real.fourier_eq]
+            exact integral_congr_ae (Filter.Eventually.of_forall fun y => by
+              simp [Circle.smul_def, mul_comm])
+          have h1 : ∫ x, (g x : ℂ) * (Real.fourierChar (⟪x, ξ⟫) : ℂ) =
+              starRingEnd ℂ (𝓕 (fun x => (g x : ℂ)) ξ) := by
+            rw [← h2, ← integral_conj]
+            exact integral_congr_ae (Filter.Eventually.of_forall fun x => by
+              simp [AddChar.map_neg_eq_inv])
+          have hsplit : ∫ p, F (p, ξ) ∂volume.prod volume =
+              Complex.exp (-(b : ℂ) * ((‖ξ‖ ^ 2 : ℝ) : ℂ)) *
+                ((∫ x, (g x : ℂ) * (Real.fourierChar (⟪x, ξ⟫) : ℂ)) *
+                 (∫ y, (g y : ℂ) * (Real.fourierChar (-⟪y, ξ⟫) : ℂ))) := by
+            rw [← integral_prod_mul, ← integral_const_mul]
+            refine integral_congr_ae (Filter.Eventually.of_forall fun ⟨x, y⟩ => ?_)
+            dsimp only [F]
+            rw [inner_sub_left, sub_eq_add_neg, AddChar.map_add_eq_mul, Circle.coe_mul]
+            ring
+          dsimp only
+          rw [hsplit, h1, h2, Complex.conj_mul', mul_comm]
+          simp [b, Complex.ofRealLI_apply, Complex.ofReal_mul, Complex.ofReal_pow,
+            Complex.ofReal_exp, Complex.ofReal_neg]
 
-private lemma norm_conv_le_of_nonneg {n : ℕ} {K h : EuclideanSpace ℝ (Fin n) → ℝ} {M : ℝ}
-    (hK_int : Integrable K) (hK_nn : ∀ y, 0 ≤ K y) (hK_one : ∫ y, K y = 1)
-    (hh_bdd : ∀ y, ‖h y‖ ≤ M) : ‖∫ y : EuclideanSpace ℝ (Fin n), K y * h y‖ ≤ M :=
-  (norm_integral_le_of_norm_le (hK_int.const_mul M) (Filter.Eventually.of_forall fun y => by
-    rw [norm_mul, Real.norm_of_nonneg (hK_nn y), mul_comm]
-    exact mul_le_mul_of_nonneg_right (hh_bdd y) (hK_nn y))).trans_eq
-      (by rw [integral_const_mul, hK_one, mul_one])
-
-private lemma heatKernel_comp_smul_sqrt {n : ℕ} {t : ℝ} (ht : 0 < t)
-    (w : EuclideanSpace ℝ (Fin n)) :
-    heatKernel t (Real.sqrt (4 * t) • w) = ((Real.sqrt (4 * t)) ^ n)⁻¹ * heatKernel (1 / 4) w := by
-  have hsq : -‖Real.sqrt (4 * t) • w‖ ^ 2 / (4 * t) = -‖w‖ ^ 2 := by
-    rw [norm_smul, Real.norm_of_nonneg (Real.sqrt_nonneg _), mul_pow, Real.sq_sqrt (by positivity)]
-    field_simp [ht.ne']
-  have hpow : ((Real.sqrt (4 * t)) ^ n)⁻¹ * (4 * Real.pi * (1 / 4 : ℝ)) ^ (-(n : ℝ) / 2) =
-      (4 * Real.pi * t) ^ (-(n : ℝ) / 2) := by
-    rw [show (4 * Real.pi * (1 / 4 : ℝ)) = Real.pi by ring, ← Real.rpow_natCast (Real.sqrt _) n,
-      Real.sqrt_eq_rpow, ← Real.rpow_mul (by positivity), ← Real.rpow_neg (by positivity),
-      show -(1 / 2 * (n : ℝ)) = -(n : ℝ) / 2 by ring,
-      ← Real.mul_rpow (by positivity) Real.pi_pos.le,
-      show (4 * t) * Real.pi = 4 * Real.pi * t by ring]
-  simp only [heatKernel, show (4 : ℝ) * (1 / 4) = 1 by ring, div_one, hsq]
-  rw [← mul_assoc, hpow]
-
-/-- Heat energy `heatEnergy t g` converges to `∫ (g x) ^ 2` as `t → 0+`. -/
-private theorem heatEnergy_tendsto_l2 {n : ℕ} {g : EuclideanSpace ℝ (Fin n) → ℝ}
-    (hg_cont : Continuous g) (hg_cs : HasCompactSupport g) :
-    Filter.Tendsto (fun t : ℝ => heatEnergy t g) (nhdsWithin 0 (Set.Ioi 0))
-      (nhds (∫ x : EuclideanSpace ℝ (Fin n), (g x) ^ 2)) := by
-  have hg_int : Integrable g := hg_cont.integrable_of_hasCompactSupport hg_cs
-  obtain ⟨M, hM⟩ := hg_cs.exists_bound_of_continuous hg_cont
-  have hk_int : Integrable (fun w : EuclideanSpace ℝ (Fin n) => heatKernel (1 / 4) w) := (show
-    (fun w : EuclideanSpace ℝ (Fin n) => heatKernel (1 / 4) w) = fun w =>
-      Real.pi ^ (-(n : ℝ) / 2) * Real.exp (-1 * ‖w‖ ^ 2) from funext fun w => by
-        rw [heatKernel, show (4 : ℝ) * Real.pi * (1 / 4) = Real.pi by ring,
-          show (4 : ℝ) * (1 / 4) = 1 by ring, div_one, neg_one_mul]) ▸
-    (integrable_rexp_neg_mul_sq_norm zero_lt_one).const_mul _
-  let G (t : ℝ) (x w : EuclideanSpace ℝ (Fin n)) :=
-    heatKernel (1 / 4) w * g (x - Real.sqrt (4 * t) • w)
-  have hG_m t x : AEStronglyMeasurable (G t x) := ((heatKernel_continuous (1 / 4)).mul
-    (hg_cont.comp (continuous_const.sub (continuous_const_smul _)))).aestronglyMeasurable
-  have hG_b t x w : ‖G t x w‖ ≤ M * heatKernel (1 / 4) w :=
-    (norm_mul _ _).trans_le ((mul_le_mul_of_nonneg_left (hM _) (norm_nonneg _)).trans_eq
-      (by rw [Real.norm_of_nonneg (heatKernel_nonneg (by positivity) w), mul_comm]))
-  have hmain : Filter.Tendsto (fun t : ℝ => ∫ x, g x * ∫ w, G t x w) (nhdsWithin 0 (Set.Ioi 0))
-      (nhds (∫ x : EuclideanSpace ℝ (Fin n), (g x) ^ 2)) := by
-    refine tendsto_integral_filter_of_dominated_convergence (fun x => M * ‖g x‖)
-      (Filter.Eventually.of_forall fun t => (hg_cont.mul (continuous_of_dominated (hG_m t)
-        (fun x => Filter.Eventually.of_forall (hG_b t x)) (hk_int.const_mul M)
-        (Filter.Eventually.of_forall fun w => continuous_const.mul (hg_cont.comp
-          (continuous_id.sub continuous_const))))).aestronglyMeasurable)
-      (Filter.Eventually.of_forall fun t => Filter.Eventually.of_forall fun x => by
-        rw [norm_mul, mul_comm]
-        exact mul_le_mul_of_nonneg_right (norm_conv_le_of_nonneg hk_int (fun y =>
-          heatKernel_nonneg (t := 1 / 4) (by norm_num) y) (integral_heatKernel (by positivity))
-          fun w => hM _) (norm_nonneg _)) (hg_int.norm.const_mul M)
-      (Filter.Eventually.of_forall fun x => by
-        have hlim := tendsto_integral_filter_of_dominated_convergence
-          (fun w => M * heatKernel (1 / 4) w) (Filter.Eventually.of_forall fun t => hG_m t x)
-          (Filter.Eventually.of_forall fun t => Filter.Eventually.of_forall (hG_b t x))
-          (hk_int.const_mul M) (Filter.Eventually.of_forall fun w => by
-            simpa [G, Real.sqrt_zero, zero_smul, sub_zero] using ((by fun_prop : Continuous
-              fun t : ℝ => G t x w).tendsto 0).mono_left (nhdsWithin_le_nhds (s := Set.Ioi 0)))
-        rw [integral_mul_const, integral_heatKernel (n := n) (by norm_num), one_mul] at hlim
-        simpa [pow_two] using hlim.const_mul (g x))
-  refine hmain.congr' (eventually_nhdsWithin_of_forall fun t ht => (integral_congr_ae
-    (Filter.Eventually.of_forall fun x => ?_)).symm)
-  simp_rw [mul_assoc, integral_const_mul]
-  congr 1
-  have hs_pos : 0 < Real.sqrt (4 * t) := Real.sqrt_pos.mpr (mul_pos (by norm_num) ht)
-  have hsc := MeasureTheory.Measure.integral_comp_smul_of_nonneg (μ := volume) (fun z :
-    EuclideanSpace ℝ (Fin n) => heatKernel t z * g (x - z)) (Real.sqrt (4 * t)) (hR := hs_pos.le)
-  rw [finrank_euclideanSpace, Fintype.card_fin, smul_eq_mul, ← integral_sub_left_eq_self
-    (fun z : EuclideanSpace ℝ (Fin n) => heatKernel t z * g (x - z)) volume x] at hsc
-  exact mul_left_cancel₀ (inv_ne_zero (pow_ne_zero n hs_pos.ne')) (by
-    rw [show ((Real.sqrt (4 * t)) ^ n)⁻¹ * ∫ w, G t x w =
-        ∫ w, heatKernel t (Real.sqrt (4 * t) • w) * g (x - Real.sqrt (4 * t) • w) from by
-      rw [← integral_const_mul]
-      exact integral_congr_ae (Filter.Eventually.of_forall fun w => by
-        dsimp only [G]
-        rw [← mul_assoc, ← heatKernel_comp_smul_sqrt ht w])]
-    simpa [sub_sub_cancel] using hsc.symm)
+/-- `L²` convergence of `ContDiffBump` mollifications `((b m).normed volume) ⋆ h` to `h`. -/
+private theorem mollify_sq_integral_tendsto {n : ℕ} {R : ℝ}
+    {h : EuclideanSpace ℝ (Fin n) → ℝ} (hh_cont : Continuous h) (hh_cs : HasCompactSupport h)
+    (b : ℕ → ContDiffBump (0 : EuclideanSpace ℝ (Fin n)))
+    (hb_lim : Filter.Tendsto (fun m => (b m).rOut) Filter.atTop (nhds 0))
+    (hb_supp : ∀ m x, x ∉ Metric.ball (0 : EuclideanSpace ℝ (Fin n)) R →
+      ((b m).normed volume ⋆[ContinuousLinearMap.lsmul ℝ ℝ, volume] h) x = 0) :
+    Filter.Tendsto (fun m => ∫ x : EuclideanSpace ℝ (Fin n),
+        (((b m).normed volume ⋆[ContinuousLinearMap.lsmul ℝ ℝ, volume] h) x) ^ 2)
+      Filter.atTop (nhds (∫ x : EuclideanSpace ℝ (Fin n), (h x) ^ 2)) := by
+  obtain ⟨M, hM⟩ := hh_cs.exists_bound_of_continuous hh_cont
+  refine tendsto_integral_of_dominated_convergence _ (fun m => (((b m).hasCompactSupport_normed
+      ).contDiff_convolution_left (ContinuousLinearMap.lsmul ℝ ℝ)
+      ((b m).contDiff_normed (n := (⊤ : ℕ∞))) hh_cont.locallyIntegrable).continuous.pow 2
+      |>.aestronglyMeasurable) (integrable_closedBall_const R (M ^ 2))
+    (fun m => Filter.Eventually.of_forall fun x => by
+      by_cases hx : x ∈ Metric.closedBall (0 : EuclideanSpace ℝ (Fin n)) R
+      · rw [Set.indicator_of_mem hx, Real.norm_of_nonneg (sq_nonneg _), ← sq_abs]
+        have hle : |((b m).normed volume ⋆[ContinuousLinearMap.lsmul ℝ ℝ, volume] h) x| ≤ M := by
+          rw [← Real.norm_eq_abs, convolution_def]
+          refine (norm_integral_le_of_norm_le
+            (((b m).continuous_normed.integrable_of_hasCompactSupport
+              (b m).hasCompactSupport_normed).const_mul M)
+            (Filter.Eventually.of_forall fun y => by
+              simp only [ContinuousLinearMap.lsmul_apply, smul_eq_mul, norm_mul,
+                Real.norm_of_nonneg ((b m).nonneg_normed y)]
+              exact (mul_le_mul_of_nonneg_left (hM (x - y)) ((b m).nonneg_normed y)).trans_eq
+                (mul_comm _ _))).trans_eq
+            (by rw [integral_const_mul, (b m).integral_normed, mul_one])
+        exact pow_le_pow_left₀ (abs_nonneg _) hle 2
+      · rw [Set.indicator_of_notMem hx, hb_supp m x fun hm => hx (Metric.ball_subset_closedBall hm)]
+        simp) (Filter.Eventually.of_forall fun x =>
+    (ContDiffBump.convolution_tendsto_right_of_continuous hb_lim hh_cont x).pow 2)
 
 private lemma continuous_fourier_of_integrable {n : ℕ}
     {g : EuclideanSpace ℝ (Fin n) → ℂ} (hg : Integrable g) : Continuous (𝓕 g) :=
@@ -782,57 +669,47 @@ private theorem plancherel_of_continuous_hasCompactSupport {n : ℕ}
     Integrable (fun ξ : EuclideanSpace ℝ (Fin n) => ‖𝓕 (fun x => (g x : ℂ)) ξ‖ ^ 2) ∧
       ∫ ξ : EuclideanSpace ℝ (Fin n), ‖𝓕 (fun x => (g x : ℂ)) ξ‖ ^ 2 =
         ∫ x : EuclideanSpace ℝ (Fin n), (g x) ^ 2 := by
-  have hg_int : Integrable g := hg_cont.integrable_of_hasCompactSupport hg_cs
-  let F (ξ : EuclideanSpace ℝ (Fin n)) : ℝ := ‖𝓕 (fun x => (g x : ℂ)) ξ‖ ^ 2
-  have hF_cont : Continuous F := (continuous_fourier_of_integrable hg_int.ofReal).norm.pow 2
-  let t (k : ℕ) : ℝ := 1 / ((k : ℝ) + 1)
-  let fk (k : ℕ) (ξ : EuclideanSpace ℝ (Fin n)) : ℝ :=
-    F ξ * Real.exp (-(4 * Real.pi ^ 2 * t k) * ‖ξ‖ ^ 2)
-  have hmono : Monotone fun k ξ => ENNReal.ofReal (fk k ξ) := fun i j hij ξ =>
-    ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_left (Real.exp_le_exp.mpr (by
-      have ht_le : t j ≤ t i :=
-        one_div_le_one_div_of_le (by positivity) (by exact_mod_cast Nat.add_le_add_right hij 1)
-      nlinarith [show 0 ≤ 4 * Real.pi ^ 2 * ‖ξ‖ ^ 2 by positivity])) (sq_nonneg _))
-  have hsup (ξ : EuclideanSpace ℝ (Fin n)) :
-      (⨆ k, ENNReal.ofReal (fk k ξ)) = ENNReal.ofReal (F ξ) := by
-    have hfc : Continuous fun s : ℝ => F ξ * Real.exp (-(4 * Real.pi ^ 2 * s) * ‖ξ‖ ^ 2) := by
-      fun_prop
-    have h0 : Filter.Tendsto (fun s : ℝ => F ξ * Real.exp (-(4 * Real.pi ^ 2 * s) * ‖ξ‖ ^ 2))
-        (nhds 0) (nhds (F ξ)) := by
-      simpa using hfc.tendsto 0
-    exact tendsto_nhds_unique (tendsto_atTop_iSup fun i j hij => hmono hij ξ)
-      ((ENNReal.continuous_ofReal.tendsto (F ξ)).comp
-        (h0.comp tendsto_one_div_add_atTop_nhds_zero_nat))
-  have hlint_fk (k : ℕ) : ∫⁻ ξ, ENNReal.ofReal (fk k ξ) = ENNReal.ofReal (heatEnergy (t k) g) := by
-    have hfk_int : Integrable (fk k) :=
-      ((integrable_rexp_neg_mul_sq_norm (n := n) (b := 4 * Real.pi ^ 2 * t k)
-        (by positivity [Real.pi_pos])).const_mul ((∫ x, ‖g x‖) ^ 2)).mono'
-        (hF_cont.mul (by fun_prop)).aestronglyMeasurable (Filter.Eventually.of_forall fun ξ => by
-          rw [Real.norm_of_nonneg (mul_nonneg (sq_nonneg _) (Real.exp_pos _).le)]
-          exact mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (norm_nonneg _) (by
-            simpa only [Complex.norm_real] using
-              Real.norm_fourier_le_integral_norm (fun x => (g x : ℂ)) ξ) 2) (Real.exp_pos _).le)
-    rw [← ofReal_integral_eq_lintegral_ofReal hfk_int
-      (Filter.Eventually.of_forall fun ξ => mul_nonneg (sq_nonneg _) (Real.exp_pos _).le),
-      heatEnergy_eq_fourier_integral (by positivity : 0 < t k) hg_int]
-  have hlint_eq : ∫⁻ ξ, ENNReal.ofReal (F ξ) = ENNReal.ofReal (∫ x, (g x) ^ 2) := calc
-    ∫⁻ ξ, ENNReal.ofReal (F ξ) = ∫⁻ ξ, ⨆ k, ENNReal.ofReal (fk k ξ) :=
-      lintegral_congr fun ξ => (hsup ξ).symm
-    _ = ⨆ k, ∫⁻ ξ, ENNReal.ofReal (fk k ξ) := lintegral_iSup
-        (fun k => (ENNReal.continuous_ofReal.comp (hF_cont.mul (by fun_prop))).measurable) hmono
-    _ = ⨆ k, ENNReal.ofReal (heatEnergy (t k) g) := by simp_rw [hlint_fk]
-    _ = ENNReal.ofReal (∫ x, (g x) ^ 2) := tendsto_nhds_unique (tendsto_atTop_iSup fun i j hij =>
-        (hlint_fk i).symm ▸ (hlint_fk j).symm ▸ lintegral_mono (hmono hij))
-        ((ENNReal.continuous_ofReal.tendsto _).comp ((heatEnergy_tendsto_l2 hg_cont hg_cs).comp
-          (tendsto_nhdsWithin_iff.mpr ⟨tendsto_one_div_add_atTop_nhds_zero_nat,
-            Filter.Eventually.of_forall fun _ => Set.mem_Ioi.mpr (by positivity)⟩)))
-  have hF_int : Integrable F := ⟨hF_cont.aestronglyMeasurable,
-    (hasFiniteIntegral_iff_ofReal (Filter.Eventually.of_forall fun _ => sq_nonneg _)).mpr
-      (hlint_eq ▸ ENNReal.ofReal_lt_top)⟩
-  rw [← ofReal_integral_eq_lintegral_ofReal hF_int (Filter.Eventually.of_forall fun _ =>
-    sq_nonneg _)] at hlint_eq
-  exact ⟨hF_int, (ENNReal.ofReal_eq_ofReal_iff (integral_nonneg fun _ => sq_nonneg _)
-    (integral_nonneg fun _ => sq_nonneg _)).mp hlint_eq⟩
+  let gc : EuclideanSpace ℝ (Fin n) → ℂ := fun x => (g x : ℂ)
+  have hgc_cont : Continuous gc := Complex.continuous_ofReal.comp hg_cont
+  have hgc_cs : HasCompactSupport gc := hg_cs.comp_left Complex.ofReal_zero
+  have hgc_int : Integrable gc := hgc_cont.integrable_of_hasCompactSupport hgc_cs
+  have hgc_L2 : MemLp gc 2 volume := hgc_cont.memLp_of_hasCompactSupport hgc_cs
+  let G : Lp ℂ 2 (volume : Measure (EuclideanSpace ℝ (Fin n))) := hgc_L2.toLp gc
+  have hG_ae : (G : EuclideanSpace ℝ (Fin n) → ℂ) =ᵐ[volume] gc := hgc_L2.coeFn_toLp
+  let H : Lp ℂ 2 (volume : Measure (EuclideanSpace ℝ (Fin n))) := 𝓕 G
+  have h_ae : (H : EuclideanSpace ℝ (Fin n) → ℂ) =ᵐ[volume] 𝓕 gc :=
+    ae_eq_of_integral_contDiff_smul_eq ((Lp.memLp H).locallyIntegrable one_le_two)
+      (continuous_fourier_of_integrable hgc_int).locallyIntegrable fun φ hφ_cd hφ_cs => by
+        let φS : 𝓢(EuclideanSpace ℝ (Fin n), ℂ) :=
+          (hφ_cs.comp_left Complex.ofReal_zero).toSchwartzMap
+            (Complex.ofRealCLM.contDiff.comp hφ_cd)
+        have hφS_apply (x) : φS x = (φ x : ℂ) := rfl
+        have h1 : ∫ ξ, φ ξ • (H : EuclideanSpace ℝ (Fin n) → ℂ) ξ =
+            (H : 𝓢'(EuclideanSpace ℝ (Fin n), ℂ)) φS := by
+          rw [Lp.toTemperedDistribution_apply]
+          exact integral_congr_ae (Filter.Eventually.of_forall fun ξ => by
+            simp [hφS_apply, Complex.real_smul])
+        rw [h1, show (H : 𝓢'(EuclideanSpace ℝ (Fin n), ℂ)) =
+            𝓕 (G : 𝓢'(EuclideanSpace ℝ (Fin n), ℂ)) from
+              (Lp.fourier_toTemperedDistribution_eq G).symm,
+          TemperedDistribution.fourier_apply, Lp.toTemperedDistribution_apply,
+          integral_congr_ae (hG_ae.mono fun x hx => by rw [hx])]
+        simpa [hφS_apply, SchwartzMap.fourier_coe, Complex.real_smul] using!
+          VectorFourier.integral_fourierIntegral_smul_eq_flip
+            (L := innerₗ (EuclideanSpace ℝ (Fin n))) Real.continuous_fourierChar
+            continuous_inner φS.integrable hgc_int
+  refine ⟨((Lp.memLp H).ae_eq h_ae).norm.integrable_sq, Complex.ofRealLI.injective ?_⟩
+  have h_inner (u : Lp ℂ 2 (volume : Measure (EuclideanSpace ℝ (Fin n)))) :
+      Complex.ofRealLI (∫ x, ‖u x‖ ^ 2) = inner ℂ u u := by
+    rw [L2.inner_def, ← Complex.ofRealLI.integral_comp_comm]
+    exact integral_congr_ae (Filter.Eventually.of_forall fun x => by
+      simp [inner_self_eq_norm_sq_to_K])
+  rw [show ∫ ξ, ‖𝓕 gc ξ‖ ^ 2 = ∫ ξ, ‖(H : EuclideanSpace ℝ (Fin n) → ℂ) ξ‖ ^ 2 from
+      integral_congr_ae (h_ae.symm.mono fun _ h => by simp only [h]),
+    show ∫ x, (g x) ^ 2 = ∫ x, ‖(G : EuclideanSpace ℝ (Fin n) → ℂ) x‖ ^ 2 from
+      integral_congr_ae (hG_ae.mono fun x hx => by
+        simp [hx, gc, Complex.norm_real, Real.norm_eq_abs, sq_abs])]
+  exact (h_inner H).trans ((Lp.inner_fourier_eq G G).trans (h_inner G).symm)
 
 /-- Gradient `L²` energy identity `∫ ‖∇u‖² = ∫ 4π² ‖ξ‖² ‖𝓕 u(ξ)‖²` for `u ∈ C_c^∞`. -/
 private theorem grad_l2_eq_fourier_of_contDiff {n : ℕ} {u : EuclideanSpace ℝ (Fin n) → ℝ}
@@ -846,69 +723,44 @@ private theorem grad_l2_eq_fourier_of_contDiff {n : ℕ} {u : EuclideanSpace ℝ
   let uS : 𝓢(EuclideanSpace ℝ (Fin n), ℂ) :=
     (hu_cs.comp_left Complex.ofReal_zero).toSchwartzMap (Complex.ofRealCLM.contDiff.comp hu_cd)
   let du : Fin n → EuclideanSpace ℝ (Fin n) → ℝ := fun i x => fderiv ℝ u x (e i)
-  have hdu_cont (i : Fin n) : Continuous (du i) :=
-    ((hu_cd.of_le (by simp)).continuous_fderiv one_ne_zero).clm_apply continuous_const
-  have hdu_cs (i : Fin n) : HasCompactSupport (du i) :=
-    (hu_cs.fderiv ℝ).comp_left (g := fun T : EuclideanSpace ℝ (Fin n) →L[ℝ] ℝ => T (e i)) rfl
-  have hdu_four (i : Fin n) (ξ : EuclideanSpace ℝ (Fin n)) : ‖𝓕 (fun x => (du i x : ℂ)) ξ‖ ^ 2 =
-      4 * Real.pi ^ 2 * ⟪ξ, e i⟫ ^ 2 * ‖𝓕 (fun x => (u x : ℂ)) ξ‖ ^ 2 := by
-    let dfS : 𝓢(EuclideanSpace ℝ (Fin n), ℂ) := LineDeriv.lineDerivOp (e i) uS
-    have hdf_eq : (dfS : EuclideanSpace ℝ (Fin n) → ℂ) = fun x => (du i x : ℂ) := funext fun x => by
-      dsimp only [dfS, du]
+  let dfS (i : Fin n) : 𝓢(EuclideanSpace ℝ (Fin n), ℂ) := LineDeriv.lineDerivOp (e i) uS
+  have hdf_eq (i : Fin n) : (dfS i : EuclideanSpace ℝ (Fin n) → ℂ) = fun x => (du i x : ℂ) :=
+    funext fun x => by
       rw [SchwartzMap.lineDerivOp_apply_eq_fderiv]
-      change fderiv ℝ (Complex.ofRealCLM ∘ u) x (e i) = _
-      rw [(Complex.ofRealCLM.hasFDerivAt.comp x
-        ((hu_cd.differentiable (by simp)).differentiableAt (x := x)).hasFDerivAt).fderiv]
-      rfl
-    have hfd : 𝓕 dfS ξ = (2 * (Real.pi : ℂ) * Complex.I) * (⟪ξ, e i⟫ : ℂ) * 𝓕 uS ξ := by
-      rw [SchwartzMap.fourier_lineDerivOp_eq, smul_apply, SchwartzMap.smulLeftCLM_apply_apply
-        (show (inner ℝ · (e i) : EuclideanSpace ℝ (Fin n) → ℝ).HasTemperateGrowth from by
-          fun_prop)]
-      simp [Complex.real_smul, mul_assoc]
-    rw [← hdf_eq, ← SchwartzMap.fourier_coe dfS, hfd, SchwartzMap.fourier_coe uS]
-    change ‖(2 * (Real.pi : ℂ) * Complex.I) * (⟪ξ, e i⟫ : ℂ) * 𝓕 (fun x => (u x : ℂ)) ξ‖ ^ 2 = _
-    simp only [norm_mul, Complex.norm_I, Complex.norm_real, Complex.norm_ofNat, Real.norm_eq_abs,
-      abs_of_pos Real.pi_pos, mul_one, mul_pow, sq_abs]
+      exact congrArg (· (e i)) (Complex.ofRealCLM.hasFDerivAt.comp x
+        ((hu_cd.differentiable (by simp)).differentiableAt (x := x)).hasFDerivAt).fderiv
+  have hdu_four (i : Fin n) (ξ : EuclideanSpace ℝ (Fin n)) : ‖𝓕 (dfS i) ξ‖ ^ 2 =
+      4 * Real.pi ^ 2 * ⟪ξ, e i⟫ ^ 2 * ‖𝓕 (fun x => (u x : ℂ)) ξ‖ ^ 2 := by
+    rw [SchwartzMap.fourier_lineDerivOp_eq, smul_apply, SchwartzMap.smulLeftCLM_apply_apply
+      (show (inner ℝ · (e i) : EuclideanSpace ℝ (Fin n) → ℝ).HasTemperateGrowth from by fun_prop),
+      SchwartzMap.fourier_coe uS]
+    simp only [smul_eq_mul, Complex.real_smul, norm_mul, Complex.norm_I, Complex.norm_real,
+      Complex.norm_ofNat, Real.norm_eq_abs, abs_of_pos Real.pi_pos, mul_one, mul_pow, sq_abs]
+    change (2 ^ 2 * Real.pi ^ 2 * (⟪ξ, e i⟫ ^ 2 * ‖𝓕 (fun x => (u x : ℂ)) ξ‖ ^ 2)) = _
     ring
-  have hsum_four : (fun ξ : EuclideanSpace ℝ (Fin n) => ∑ i : Fin n,
-      ‖𝓕 (fun x => (du i x : ℂ)) ξ‖ ^ 2) = fun ξ =>
-      4 * Real.pi ^ 2 * ‖ξ‖ ^ 2 * ‖𝓕 (fun x => (u x : ℂ)) ξ‖ ^ 2 := funext fun ξ => by
-    simp_rw [hdu_four, ← Finset.sum_mul, ← Finset.mul_sum]
+  have hsum_four : (fun ξ : EuclideanSpace ℝ (Fin n) => ∑ i : Fin n, ‖𝓕 (dfS i) ξ‖ ^ 2) =
+      fun ξ => 4 * Real.pi ^ 2 * ‖ξ‖ ^ 2 * ‖𝓕 (fun x => (u x : ℂ)) ξ‖ ^ 2 := funext fun ξ => by
+    simp_rw [hdu_four, ← Finset.sum_mul, ← Finset.mul_sum, EuclideanSpace.norm_sq_eq]
     congr 2
-    rw [EuclideanSpace.norm_sq_eq]
     exact Finset.sum_congr rfl fun i _ => by
       simp [e, EuclideanSpace.inner_single_right, Real.norm_eq_abs, sq_abs]
-  have hpl := fun i => plancherel_of_continuous_hasCompactSupport (hdu_cont i) (hdu_cs i)
-  refine ⟨hsum_four ▸ integrable_finsetSum _ fun i _ => (hpl i).1, ?_⟩
+  have hf_int (i : Fin n) : Integrable (fun ξ => ‖𝓕 (dfS i) ξ‖ ^ 2) :=
+    ((𝓕 (dfS i)).memLp 2 (by norm_num)).norm.integrable_sq
+  refine ⟨hsum_four ▸ integrable_finsetSum _ fun i _ => hf_int i, ?_⟩
   have hgrad_pt : (fun x : EuclideanSpace ℝ (Fin n) => ‖fderiv ℝ u x‖ ^ 2) =
-      fun x => ∑ i : Fin n, (du i x) ^ 2 := funext fun x => by
+      fun x => ∑ i : Fin n, ‖dfS i x‖ ^ 2 := funext fun x => by
     let v : EuclideanSpace ℝ (Fin n) := WithLp.toLp 2 (fun i : Fin n => du i x)
     have hv_eq : fderiv ℝ u x = innerSL ℝ v := by
       ext w
-      rw [innerSL_apply_apply ℝ v w, EuclideanSpace.inner_eq_star_dotProduct]
-      conv_lhs => rw [show w = ∑ i : Fin n, w.ofLp i • e i from by
-        ext j
-        simp [e, Finset.sum_apply, Pi.smul_apply, Pi.single_apply]]
-      simp [du, v, dotProduct]
+      conv_lhs => rw [show w = ∑ i : Fin n, w.ofLp i • e i from
+        PiLp.ext fun j => by simp [e, Finset.sum_apply, Pi.single_apply]]
+      simp [du, v, innerSL_apply_apply, EuclideanSpace.inner_eq_star_dotProduct, dotProduct]
     rw [hv_eq, innerSL_apply_norm, PiLp.norm_sq_eq_of_L2]
-    simp [v]
-  have hdu2_int (i : Fin n) : Integrable (fun x : EuclideanSpace ℝ (Fin n) => (du i x) ^ 2) :=
-    ((hdu_cont i).pow 2).integrable_of_hasCompactSupport
-      ((hdu_cs i).comp_left (zero_pow two_ne_zero))
-  rw [hgrad_pt, ← hsum_four, integral_finsetSum _ fun i _ => hdu2_int i,
-    integral_finsetSum _ fun i _ => (hpl i).1]
-  exact Finset.sum_congr rfl fun i _ => (hpl i).2.symm
-
-private lemma one_sub_exp_div_le_of_le {a t1 t2 : ℝ} (ht1 : 0 < t1) (ht2 : 0 < t2)
-    (h12 : t2 ≤ t1) : (1 - Real.exp (-a * t1)) / t1 ≤ (1 - Real.exp (-a * t2)) / t2 := by
-  let θ : ℝ := t2 / t1
-  have hconv := convexOn_exp.2 (Set.mem_univ (0 : ℝ)) (Set.mem_univ (-a * t1)) (sub_nonneg.mpr
-    ((div_le_one ht1).mpr h12)) (show 0 ≤ θ by positivity) (by ring)
-  simp only [smul_eq_mul, mul_zero, zero_add, Real.exp_zero, mul_one] at hconv
-  rw [show θ * (-a * t1) = -a * t2 by dsimp only [θ]; field_simp [ht1.ne']] at hconv
-  rw [← show θ * (1 - Real.exp (-a * t1)) / t2 = (1 - Real.exp (-a * t1)) / t1 by
-    dsimp only [θ]; field_simp [ht1.ne', ht2.ne']]
-  exact div_le_div_of_nonneg_right (by linarith) ht2.le
+    simp [v, hdf_eq, Complex.norm_real, Real.norm_eq_abs, sq_abs]
+  rw [hgrad_pt, ← hsum_four,
+    integral_finsetSum _ fun i _ => ((dfS i).memLp 2 (by norm_num)).norm.integrable_sq,
+    integral_finsetSum _ fun i _ => hf_int i]
+  exact Finset.sum_congr rfl fun i _ => (SchwartzMap.integral_norm_sq_fourier (dfS i)).symm
 
 private lemma heatEnergy_diff_quot_eq_fourier {n : ℕ} {t : ℝ} (ht : 0 < t)
     {h : EuclideanSpace ℝ (Fin n) → ℝ} (hh_int : Integrable h)
@@ -929,10 +781,10 @@ private lemma heatEnergy_diff_quot_eq_fourier {n : ℕ} {t : ℝ} (ht : 0 < t)
   rw [show (fun ξ => Fh ξ * ((1 - Real.exp (-(4 * Real.pi ^ 2 * ‖ξ‖ ^ 2) * t)) / t)) =
       fun ξ => t⁻¹ * (Fh ξ - Fh ξ * Real.exp (-c ξ * t)) by ext ξ; dsimp only [c]; ring]
   refine ⟨(hFh_int.sub he_int).const_mul _, ?_⟩
-  have hhe' : heatEnergy t h = ∫ ξ, Fh ξ * Real.exp (-c ξ * t) := by
-    rw [heatEnergy_eq_fourier_integral ht hh_int]
-    exact integral_congr_ae (Filter.Eventually.of_forall fun ξ => by simp only [Fh, c]; ring_nf)
-  rw [integral_const_mul, integral_sub hFh_int he_int, hFh_eq, hhe', div_eq_inv_mul]
+  rw [integral_const_mul, integral_sub hFh_int he_int, hFh_eq,
+    heatEnergy_eq_fourier_integral ht hh_int, div_eq_inv_mul]
+  congr 2
+  exact integral_congr_ae (Filter.Eventually.of_forall fun ξ => by dsimp only [Fh, c]; ring_nf)
 
 private lemma tendsto_one_sub_exp_div (c : ℝ) :
     Filter.Tendsto (fun k : ℕ => (1 - Real.exp (-c * (1 / ((k : ℝ) + 1)))) / (1 / ((k : ℝ) + 1)))
@@ -980,30 +832,25 @@ private theorem fourier_weighted_l2_le_grad_l2 {n : ℕ} {f g : EuclideanSpace �
           rw [mul_comm (c ξ)]
           exact mul_le_mul_of_nonneg_left ((div_le_iff₀ (by positivity : 0 < t k)).mpr
             (by linarith [Real.add_one_le_exp (-c ξ * t k)])) (sq_nonneg _)
-  have hmono : Monotone fun k ξ => ENNReal.ofReal (Fg ξ * q k ξ) := fun i j hij ξ =>
-    ENNReal.ofReal_le_ofReal (mul_le_mul_of_nonneg_left (one_sub_exp_div_le_of_le
-      (by positivity : 0 < t i) (by positivity : 0 < t j) (one_div_le_one_div_of_le
-        (by positivity) (by exact_mod_cast Nat.add_le_add_right hij 1))) (sq_nonneg _))
-  have hsup (ξ : EuclideanSpace ℝ (Fin n)) :
-      (⨆ k, ENNReal.ofReal (Fg ξ * q k ξ)) = ENNReal.ofReal (c ξ * Fg ξ) :=
-    tendsto_nhds_unique (tendsto_atTop_iSup fun i j hij => hmono hij ξ)
-      ((ENNReal.continuous_ofReal.tendsto _).comp
-        (mul_comm (c ξ) (Fg ξ) ▸ (tendsto_one_sub_exp_div (c ξ)).const_mul (Fg ξ)))
   have hlint_le : ∫⁻ ξ, ENNReal.ofReal (c ξ * Fg ξ) ≤ ENNReal.ofReal (∫ x, ‖fderiv ℝ f x‖ ^ 2) :=
-    calc ∫⁻ ξ, ENNReal.ofReal (c ξ * Fg ξ) = ∫⁻ ξ, ⨆ k, ENNReal.ofReal (Fg ξ * q k ξ) :=
-      lintegral_congr fun ξ => (hsup ξ).symm
-    _ = ⨆ k, ∫⁻ ξ, ENNReal.ofReal (Fg ξ * q k ξ) := lintegral_iSup
-        (fun k => (ENNReal.continuous_ofReal.comp (hFg_cont.mul (by fun_prop))).measurable) hmono
-    _ ≤ ENNReal.ofReal (∫ x, ‖fderiv ℝ f x‖ ^ 2) := iSup_le fun k =>
-        (ofReal_integral_eq_lintegral_ofReal (hg_d k).1 (Filter.Eventually.of_forall fun ξ =>
-          mul_nonneg (sq_nonneg _) (div_nonneg (sub_nonneg.mpr (Real.exp_le_one_iff.mpr
-            (mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr (by positivity))
-              (by positivity : 0 ≤ t k)))) (by positivity : 0 ≤ t k)))).symm ▸
-          ENNReal.ofReal_le_ofReal (hstep k)
+    calc ∫⁻ ξ, ENNReal.ofReal (c ξ * Fg ξ)
+        = ∫⁻ ξ, Filter.liminf (fun k => ENNReal.ofReal (Fg ξ * q k ξ)) Filter.atTop :=
+          lintegral_congr fun ξ => ((ENNReal.continuous_ofReal.tendsto _).comp
+            (mul_comm (c ξ) (Fg ξ) ▸
+              (tendsto_one_sub_exp_div (c ξ)).const_mul (Fg ξ))).liminf_eq.symm
+      _ ≤ Filter.liminf (fun k => ∫⁻ ξ, ENNReal.ofReal (Fg ξ * q k ξ)) Filter.atTop :=
+          lintegral_liminf_le fun k =>
+            (ENNReal.continuous_ofReal.comp (hFg_cont.mul (by fun_prop))).measurable
+      _ ≤ ENNReal.ofReal (∫ x, ‖fderiv ℝ f x‖ ^ 2) := Filter.liminf_le_of_frequently_le' <|
+          Filter.Frequently.of_forall fun k => (ofReal_integral_eq_lintegral_ofReal (hg_d k).1
+            (Filter.Eventually.of_forall fun ξ => mul_nonneg (sq_nonneg _) (div_nonneg
+              (sub_nonneg.mpr (Real.exp_le_one_iff.mpr (mul_nonpos_of_nonpos_of_nonneg
+                (neg_nonpos.mpr (by positivity)) (by positivity : 0 ≤ t k))))
+              (by positivity : 0 ≤ t k)))).symm ▸ ENNReal.ofReal_le_ofReal (hstep k)
   have hcFg_int : Integrable (fun ξ => c ξ * Fg ξ) := ⟨((by fun_prop : Continuous c).mul
     hFg_cont).aestronglyMeasurable, (hasFiniteIntegral_iff_ofReal (Filter.Eventually.of_forall
       fun _ => mul_nonneg (by positivity) (sq_nonneg _))).mpr
-      (lt_of_le_of_lt hlint_le ENNReal.ofReal_lt_top)⟩
+      (hlint_le.trans_lt ENNReal.ofReal_lt_top)⟩
   rw [← ofReal_integral_eq_lintegral_ofReal hcFg_int
     (Filter.Eventually.of_forall fun _ => mul_nonneg (by positivity) (sq_nonneg _))] at hlint_le
   exact ⟨hcFg_int, (ENNReal.ofReal_le_ofReal_iff (integral_nonneg fun _ => sq_nonneg _)).mp
@@ -1033,6 +880,13 @@ private lemma fourier_comp_smul_pos {n : ℕ} {a : ℝ} (ha : 0 < a)
   exact integral_congr_ae (Filter.Eventually.of_forall fun x => by
     simp [real_inner_smul_left, real_inner_smul_right, inv_mul_cancel_left₀ ha.ne'])
 
+private lemma hasCompactSupport_of_eq_zero_of_norm_ge {n : ℕ} {r : ℝ}
+    {h : EuclideanSpace ℝ (Fin n) → ℝ}
+    (hh : ∀ x : EuclideanSpace ℝ (Fin n), r ≤ ‖x‖ → h x = 0) : HasCompactSupport h :=
+  HasCompactSupport.of_support_subset_isCompact (isCompact_closedBall 0 r) fun x hx =>
+    Metric.mem_closedBall.mpr <| (dist_zero_right x).le.trans <| not_lt.mp fun hlt =>
+      hx (hh x hlt.le)
+
 /-- Mollifying a continuous function vanishing outside `Metric.ball 0 r` by a `ContDiffBump` of
 outer radius `ρ` with `r + ρ < R` produces a `C_c^∞(Metric.ball 0 R)` function whose gradient `L²`
 energy is at most the weighted Fourier `L²` energy of `h`. -/
@@ -1048,10 +902,7 @@ private theorem mollify_contDiff_tsupport_grad_l2_le {n : ℕ} {R r ρ : ℝ}
       ∫ x : EuclideanSpace ℝ (Fin n), ‖fderiv ℝ u x‖ ^ 2 ≤ ∫ ξ : EuclideanSpace ℝ (Fin n),
         4 * Real.pi ^ 2 * ‖ξ‖ ^ 2 * ‖𝓕 (fun x => (h x : ℂ)) ξ‖ ^ 2 := by
   intro u
-  have hh_cs : HasCompactSupport h := HasCompactSupport.of_support_subset_isCompact
-    (isCompact_closedBall 0 r) fun x hx => Classical.byContradiction fun hnot => by
-      have hlt : r < ‖x‖ := by simpa [Metric.mem_closedBall, dist_zero_right] using hnot
-      exact hx (hh_zero x hlt.le)
+  have hh_cs := hasCompactSupport_of_eq_zero_of_norm_ge hh_zero
   have hu_cd : ContDiff ℝ (⊤ : ℕ∞) u := b.hasCompactSupport_normed.contDiff_convolution_left
     (ContinuousLinearMap.lsmul ℝ ℝ) (b.contDiff_normed (n := (⊤ : ℕ∞)))
     hh_cont.locallyIntegrable
@@ -1061,9 +912,8 @@ private theorem mollify_contDiff_tsupport_grad_l2_le {n : ℕ} {R r ρ : ℝ}
       (Metric.isClosed_closedBall (x := 0) (ε := ρ + r))).trans (Metric.closedBall_subset_ball
         (by linarith))
     rintro z ⟨y1, hy1, y2, hy2, rfl⟩
-    rw [b.support_normed_eq, hb_out] at hy1
-    have h1 : ‖y1‖ < ρ := by simpa [Metric.mem_ball] using hy1
-    have h2 : ‖y2‖ < r := Classical.byContradiction fun hge => hy2 (hh_zero y2 (not_lt.mp hge))
+    rw [b.support_normed_eq, hb_out, Metric.mem_ball, dist_zero_right] at hy1
+    have h2 : ‖y2‖ < r := not_le.mp fun hge => hy2 (hh_zero y2 hge)
     exact Metric.mem_closedBall.mpr ((dist_zero_right _).le.trans ((norm_add_le y1 y2).trans
       (by linarith)))
   have hu_cs : HasCompactSupport u := HasCompactSupport.of_support_subset_isCompact
@@ -1072,50 +922,25 @@ private theorem mollify_contDiff_tsupport_grad_l2_le {n : ℕ} {R r ρ : ℝ}
   refine ⟨hu_cd, hu_cs, hu_tsupp, ?_⟩
   have ⟨hu_wint, hu_weq⟩ := grad_l2_eq_fourier_of_contDiff hu_cd hu_cs
   rw [hu_weq]
-  refine integral_mono hu_wint hh_wint fun ξ => mul_le_mul_of_nonneg_left ?_ (by positivity)
-  have huc : (fun x => (u x : ℂ)) = (fun y => (b.normed volume y : ℂ)) ⋆[ContinuousLinearMap.mul ℂ
-      ℂ, volume] (fun y => (h y : ℂ)) := funext fun x => by
+  have huc : (fun x => (u x : ℂ)) =
+      (fun y => (b.normed volume y : ℂ)) ⋆[ContinuousLinearMap.mul ℂ ℂ, volume]
+        (fun y => (h y : ℂ)) := funext fun x => by
     simp only [u, convolution_def, ContinuousLinearMap.lsmul_apply, smul_eq_mul,
       ContinuousLinearMap.mul_apply', ← Complex.ofReal_mul]
     exact (integral_ofReal (𝕜 := ℂ)).symm
-  rw [(congr_arg (fun F : EuclideanSpace ℝ (Fin n) → ℂ => 𝓕 F ξ) huc).trans
-    (Real.fourier_mul_convolution_eq (b.continuous_normed.integrable_of_hasCompactSupport
-      b.hasCompactSupport_normed).ofReal (hh_cont.integrable_of_hasCompactSupport hh_cs).ofReal ξ),
-    norm_mul, mul_pow]
-  have hη_hat : ‖𝓕 (fun y : EuclideanSpace ℝ (Fin n) => (b.normed volume y : ℂ)) ξ‖ ≤ 1 :=
+  have hbi : Integrable (fun y => (b.normed volume y : ℂ)) :=
+    (b.continuous_normed.integrable_of_hasCompactSupport b.hasCompactSupport_normed).ofReal
+  refine integral_mono hu_wint hh_wint fun ξ => mul_le_mul_of_nonneg_left ?_ (by positivity)
+  have hfeq : 𝓕 (fun x => (u x : ℂ)) ξ =
+      𝓕 (fun y => (b.normed volume y : ℂ)) ξ * 𝓕 (fun y => (h y : ℂ)) ξ :=
+    (congrArg (fun F : EuclideanSpace ℝ (Fin n) → ℂ => 𝓕 F ξ) huc).trans
+      (Real.fourier_mul_convolution_eq hbi (hh_cont.integrable_of_hasCompactSupport hh_cs).ofReal ξ)
+  rw [hfeq, norm_mul, mul_pow]
+  have hb1 : ‖𝓕 (fun y => (b.normed volume y : ℂ)) ξ‖ ≤ 1 :=
     (Real.norm_fourier_le_integral_norm _ _).trans_eq ((integral_congr_ae
       (Filter.Eventually.of_forall fun y => by
         rw [Complex.norm_real, Real.norm_of_nonneg (b.nonneg_normed y)])).trans b.integral_normed)
-  exact mul_le_of_le_one_left (sq_nonneg _) (pow_le_one₀ (norm_nonneg _) hη_hat)
-
-/-- `L²` convergence of `ContDiffBump` mollifications `((b m).normed volume) ⋆ h` to `h`. -/
-private theorem mollify_sq_integral_tendsto {n : ℕ} {R : ℝ}
-    {h : EuclideanSpace ℝ (Fin n) → ℝ} (hh_cont : Continuous h) (hh_cs : HasCompactSupport h)
-    (b : ℕ → ContDiffBump (0 : EuclideanSpace ℝ (Fin n)))
-    (hb_lim : Filter.Tendsto (fun m => (b m).rOut) Filter.atTop (nhds 0))
-    (hb_supp : ∀ m x, x ∉ Metric.ball (0 : EuclideanSpace ℝ (Fin n)) R →
-      ((b m).normed volume ⋆[ContinuousLinearMap.lsmul ℝ ℝ, volume] h) x = 0) :
-    Filter.Tendsto (fun m => ∫ x : EuclideanSpace ℝ (Fin n),
-        (((b m).normed volume ⋆[ContinuousLinearMap.lsmul ℝ ℝ, volume] h) x) ^ 2)
-      Filter.atTop (nhds (∫ x : EuclideanSpace ℝ (Fin n), (h x) ^ 2)) := by
-  obtain ⟨M, hM⟩ := hh_cs.exists_bound_of_continuous hh_cont
-  refine tendsto_integral_of_dominated_convergence ((Metric.ball (0 : EuclideanSpace ℝ (Fin n))
-      R).indicator fun _ => M ^ 2) (fun m => (((b m).hasCompactSupport_normed
-      ).contDiff_convolution_left (ContinuousLinearMap.lsmul ℝ ℝ)
-      ((b m).contDiff_normed (n := (⊤ : ℕ∞))) hh_cont.locallyIntegrable).continuous.pow 2
-      |>.aestronglyMeasurable) ((integrable_indicator_iff (measurableSet_ball (x := (0 :
-      EuclideanSpace ℝ (Fin n))) (ε := R))).mpr (integrableOn_const (hs := (measure_ball_lt_top
-      (x := (0 : EuclideanSpace ℝ (Fin n))) (r := R)).ne))) (fun m => Filter.Eventually.of_forall
-    fun x => by
-      by_cases hx : x ∈ Metric.ball (0 : EuclideanSpace ℝ (Fin n)) R
-      · rw [Set.indicator_of_mem hx, Real.norm_of_nonneg (sq_nonneg _), ← sq_abs]
-        exact pow_le_pow_left₀ (abs_nonneg _) (by
-          simpa [Real.norm_eq_abs, convolution_def] using norm_conv_le_of_nonneg
-            ((b m).continuous_normed.integrable_of_hasCompactSupport (b m).hasCompactSupport_normed)
-            (b m).nonneg_normed (b m).integral_normed fun y => hM (x - y)) 2
-      · rw [Set.indicator_of_notMem hx, hb_supp m x hx]
-        simp) (Filter.Eventually.of_forall fun x =>
-    (ContDiffBump.convolution_tendsto_right_of_continuous hb_lim hh_cont x).pow 2)
+  exact mul_le_of_le_one_left (sq_nonneg _) (pow_le_one₀ (norm_nonneg _) hb1)
 
 /-- Dilation scaling of the weighted Fourier `L²` energy for `0 < a`. -/
 private theorem fourier_weighted_l2_comp_smul_le {n : ℕ} {a E : ℝ} (ha : 0 < a)
@@ -1165,10 +990,8 @@ private theorem dirichletFirstEig_ball_le_of_fourier_le {n : ℕ} {R E : ℝ}
         4 * Real.pi ^ 2 * ‖ξ‖ ^ 2 * ‖𝓕 (fun x => (g x : ℂ)) ξ‖ ^ 2 ≤ E) :
     dirichletFirstEig (Metric.ball (0 : EuclideanSpace ℝ (Fin n)) R) ≤
       E / ∫ x : EuclideanSpace ℝ (Fin n), (g x) ^ 2 := by
-  have hR : 0 < R := by
-    by_contra hle
-    have hg0 : g = 0 := funext fun x => hg_zero x ((not_lt.mp hle).trans (norm_nonneg x))
-    simp [hg0] at hg_l2_pos
+  have hR : 0 < R := lt_of_not_ge fun hle => hg_l2_pos.ne' (by
+    simp [show g = 0 from funext fun x => hg_zero x (hle.trans (norm_nonneg x))])
   have heps (eps : ℝ) (heps : 0 < eps) : dirichletFirstEig
       (Metric.ball (0 : EuclideanSpace ℝ (Fin n)) R) ≤
       (1 + eps) ^ 2 * (E / ∫ x : EuclideanSpace ℝ (Fin n), (g x) ^ 2) := by
@@ -1177,9 +1000,7 @@ private theorem dirichletFirstEig_ball_le_of_fourier_le {n : ℕ} {R E : ℝ}
     let h (x : EuclideanSpace ℝ (Fin n)) : ℝ := g (a • x)
     have hh_zero (x : EuclideanSpace ℝ (Fin n)) (hx : R / a ≤ ‖x‖) : h x = 0 := hg_zero (a • x)
       ((norm_smul a x).symm ▸ (Real.norm_of_nonneg ha0.le).symm ▸ (div_le_iff₀' ha0).mp hx)
-    have hh_cs : HasCompactSupport h := HasCompactSupport.of_support_subset_isCompact
-      (isCompact_closedBall 0 (R / a)) fun x hx => Classical.byContradiction fun hgt =>
-        hx (hh_zero x (not_le.mp (by simpa [Metric.mem_closedBall, dist_zero_right] using hgt)).le)
+    have hh_cs := hasCompactSupport_of_eq_zero_of_norm_ge hh_zero
     have hh_l2 : ∫ x, (h x) ^ 2 = (a ^ n)⁻¹ * ∫ x, (g x) ^ 2 := by
       simpa [h, finrank_euclideanSpace, Fintype.card_fin, smul_eq_mul] using
         MeasureTheory.Measure.integral_comp_smul_of_nonneg (μ := volume)
@@ -1204,17 +1025,16 @@ private theorem dirichletFirstEig_ball_le_of_fourier_le {n : ℕ} {R E : ℝ}
         (((b m).normed volume ⋆[ContinuousLinearMap.lsmul ℝ ℝ, volume] h) x) ^ 2)
         Filter.atTop (nhds (a ^ 2 * (E / ∫ x, (g x) ^ 2))) := (show a ^ 2 *
       (E / ∫ x, (g x) ^ 2) = (a ^ 2 * (a ^ n)⁻¹ * E) / ∫ x, (h x) ^ 2 by
-        rw [hh_l2]; field_simp [ha0.ne', hg_l2_pos.ne']) ▸ tendsto_const_nhds.div hu_l2_tend
-      hh_l2_pos.ne'
+        rw [hh_l2]
+        field_simp [ha0.ne', hg_l2_pos.ne']) ▸ tendsto_const_nhds.div hu_l2_tend hh_l2_pos.ne'
     refine ge_of_tendsto hlim_rhs ?_
     filter_upwards [hu_l2_tend.eventually (lt_mem_nhds hh_l2_pos)] with m hum_pos
     exact (dirichletFirstEig_le_rayleigh (hu_props m).1 (hu_props m).2.1 (hu_props m).2.2.1
       hum_pos).trans (div_le_div_of_nonneg_right ((hu_props m).2.2.2.trans hh_wle) hum_pos.le)
-  have hlim0 : Filter.Tendsto (fun eps : ℝ => (1 + eps) ^ 2 * (E / ∫ x, (g x) ^ 2))
-      (nhdsWithin 0 (Set.Ioi 0)) (nhds (E / ∫ x, (g x) ^ 2)) := by
+  exact ge_of_tendsto (by
     simpa using ((by fun_prop : Continuous fun eps : ℝ => (1 + eps) ^ 2 *
-      (E / ∫ x, (g x) ^ 2)).tendsto 0).mono_left (nhdsWithin_le_nhds (s := Set.Ioi (0 : ℝ)))
-  exact ge_of_tendsto hlim0 (eventually_nhdsWithin_of_forall fun x hx => heps x hx)
+      (E / ∫ x, (g x) ^ 2)).tendsto 0).mono_left (nhdsWithin_le_nhds (s := Set.Ioi (0 : ℝ))))
+    (eventually_nhdsWithin_of_forall fun x hx => heps x hx)
 
 /-- Rayleigh-quotient form of the Faber–Krahn inequality for any `f` in `C_c^∞` whose support
 has volume at most `volume (Metric.ball 0 R)`. -/
@@ -1237,10 +1057,8 @@ theorem faber_krahn_rayleigh_le {n : ℕ} {R : ℝ} {f : EuclideanSpace ℝ (Fin
     exists_nonneg_rayleigh_lt hf_cd hf_cs hf_pos heps
   obtain ⟨g, hg_cont, _, hg_zero, hg_l2, hg_heat⟩ := exists_radial_heat_maximizer hR hu_cd hu_cs
     hu_nn ((measure_mono ((subset_tsupport u).trans hu_ts)).trans hvol)
-  have hg_cs : HasCompactSupport g := HasCompactSupport.of_support_subset_isCompact
-    (isCompact_closedBall 0 R) fun x hx => Classical.byContradiction fun hgt => hx (hg_zero x
-      (not_le.mp (by simpa [Metric.mem_closedBall, dist_zero_right] using hgt)).le)
-  obtain ⟨hg_wint, hg_wle⟩ := fourier_weighted_l2_le_grad_l2 hu_cd hu_cs hg_cont hg_cs hg_l2 hg_heat
+  obtain ⟨hg_wint, hg_wle⟩ := fourier_weighted_l2_le_grad_l2 hu_cd hu_cs hg_cont
+    (hasCompactSupport_of_eq_zero_of_norm_ge hg_zero) hg_l2 hg_heat
   exact ((dirichletFirstEig_ball_le_of_fourier_le hg_cont hg_zero (hg_l2 ▸ hu_pos) hg_wint
     hg_wle).trans_eq (by rw [hg_l2])).trans hu_lt.le
 
@@ -1284,21 +1102,18 @@ theorem faber_krahn_dirichletFirstEig_of_open {n : ℕ}
 private theorem poincare_interval_neg_one_one {g : ℝ → ℝ} (hg_cd : ContDiff ℝ (⊤ : ℕ∞) g)
     (hg0 : ∀ t : ℝ, 1 ≤ |t| → g t = 0) :
     ∫ t : ℝ, (g t) ^ 2 ≤ 4 * ∫ t : ℝ, (deriv g t) ^ 2 := by
-  have hdg_supp : HasCompactSupport (fun t : ℝ => (deriv g t) ^ 2) := by
-    refine HasCompactSupport.of_support_subset_isCompact (isCompact_Icc (a := (-1 : ℝ)) (b := 1))
-      fun t ht => Classical.byContradiction fun hnot => ht ?_
-    have hgt : 1 < |t| := lt_abs.mpr (by
-      rw [Set.mem_Icc, not_and_or, not_le] at hnot
-      rcases hnot with h | h <;> [right; left] <;> linarith)
-    simp [(show g =ᶠ[nhds t] 0 from Filter.eventually_of_mem
-      ((isOpen_lt continuous_const continuous_abs).mem_nhds hgt) fun s hs => hg0 s hs.le).deriv_eq]
-  have hDc : Continuous fun t : ℝ => (g t) ^ 2 + 2 * t * g t * deriv g t :=
-    (hg_cd.continuous.pow 2).add (((continuous_const.mul continuous_id).mul hg_cd.continuous).mul
-      (hg_cd.continuous_deriv (by simp)))
+  have hg_supp : HasCompactSupport g := HasCompactSupport.of_support_subset_isCompact
+    isCompact_Icc fun t ht => Set.mem_Icc.mpr (abs_le.mp (le_of_not_ge fun h => ht (hg0 t h)))
+  have hdg_c := hg_cd.continuous_deriv (by simp)
+  have hDc : Continuous fun t : ℝ => (g t) ^ 2 + 2 * t * g t * deriv g t := by
+    have := hg_cd.continuous
+    fun_prop
   have hD0 : ∫ t in (-1 : ℝ)..1, ((g t) ^ 2 + 2 * t * g t * deriv g t) = 0 := by
     rw [intervalIntegral.integral_eq_sub_of_hasDerivAt (fun t _ => ((hasDerivAt_id t).mul
       (((hg_cd.differentiable (by simp)).differentiableAt (x := t)).hasDerivAt.pow 2)).congr_deriv
-      (by dsimp only [Pi.mul_apply, Pi.pow_apply, id_eq, Nat.add_one_sub_one, pow_one]; ring))
+      (by
+        dsimp only [Pi.mul_apply, Pi.pow_apply, id_eq, Nat.add_one_sub_one, pow_one]
+        ring))
       (hDc.intervalIntegrable (-1) 1)]
     simp [hg0 (-1) (by norm_num), hg0 1 (by norm_num)]
   have hge : ∫ t : ℝ, (g t) ^ 2 = ∫ s in (-1 : ℝ)..1, (g s) ^ 2 := by
@@ -1306,10 +1121,8 @@ private theorem poincare_interval_neg_one_one {g : ℝ → ℝ} (hg_cd : ContDif
     refine (setIntegral_eq_integral_of_forall_compl_eq_zero fun t ht => ?_).symm
     rw [Set.mem_Ioc, not_and_or, not_lt, not_le] at ht
     simp [hg0 t (by rcases ht with h | h <;> [rw [abs_of_nonpos]; rw [abs_of_pos]] <;> linarith)]
-  have hDc_i : IntervalIntegrable (fun t => (g t) ^ 2 + 2 * t * g t * deriv g t) volume (-1) 1 :=
-    hDc.intervalIntegrable (-1) 1
-  have hdg_i : IntervalIntegrable (fun t => (deriv g t) ^ 2) volume (-1) 1 :=
-    ((hg_cd.continuous_deriv (by simp)).pow 2).intervalIntegrable (-1) 1
+  have hDc_i := hDc.intervalIntegrable (μ := volume) (-1) 1
+  have hdg_i := (hdg_c.pow 2).intervalIntegrable (μ := volume) (-1) 1
   have hi := intervalIntegral.integral_mono_on (by norm_num)
     ((hg_cd.continuous.pow 2).intervalIntegrable (-1) 1) ((hDc_i.const_mul 2).add
       (hdg_i.const_mul 4)) fun t ht => by
@@ -1321,7 +1134,8 @@ private theorem poincare_interval_neg_one_one {g : ℝ → ℝ} (hg_cd : ContDif
   have hle2 : ∫ t in (-1 : ℝ)..1, (deriv g t) ^ 2 ≤ ∫ t : ℝ, (deriv g t) ^ 2 := by
     rw [intervalIntegral.integral_of_le (by norm_num)]
     exact setIntegral_le_integral
-      (((hg_cd.continuous_deriv (by simp)).pow 2).integrable_of_hasCompactSupport hdg_supp)
+      ((hdg_c.pow 2).integrable_of_hasCompactSupport
+        (hg_supp.deriv.comp_left (zero_pow two_ne_zero)))
       (Filter.Eventually.of_forall fun _ => sq_nonneg _)
   simp only [Pi.pow_apply] at hi
   linarith
@@ -1393,13 +1207,9 @@ private example :
   have hvol_ball : (1 : ℝ≥0∞) ≤ volume (Metric.ball (0 : EuclideanSpace ℝ (Fin 2)) 1) := by
     rw [EuclideanSpace.volume_ball]
     norm_num
-    rw [_root_.sq]
-    have h1 : (1 : ℝ≥0∞) ≤ ENNReal.ofReal √Real.pi := by
-      rw [← ENNReal.ofReal_one]
-      exact ENNReal.ofReal_le_ofReal (by
-        rw [← Real.sqrt_one]
-        exact Real.sqrt_le_sqrt (by linarith [Real.two_le_pi]))
-    simpa using mul_le_mul' h1 h1
+    rw [← ENNReal.ofReal_pow (Real.sqrt_nonneg _), Real.sq_sqrt Real.pi_pos.le,
+      ← ENNReal.ofReal_one]
+    exact ENNReal.ofReal_le_ofReal (by linarith [Real.two_le_pi])
   exact faber_krahn_dirichletFirstEig_of_open hopen ⟨WithLp.toLp 2 (fun _ => 1 / 2),
     fun _ _ => by norm_num⟩ (hvol_sq.le.trans hvol_ball)
 

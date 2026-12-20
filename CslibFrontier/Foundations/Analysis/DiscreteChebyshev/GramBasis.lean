@@ -12,11 +12,6 @@ public import Mathlib.Analysis.SpecialFunctions.Sqrt
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Algebra.Polynomial.BigOperators
-import Mathlib.Algebra.Polynomial.Degree.Lemmas
-import Mathlib.Algebra.Polynomial.Degree.SmallDegree
-import Mathlib.Algebra.Polynomial.Eval.Coeff
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -92,9 +87,8 @@ private theorem sq_gramNormFactor (n d : ℕ) :
   rw [gramNormFactor, Real.sq_sqrt (by positivity)]
 
 theorem gramNormFactor_pos {n d : ℕ} (hn : 1 ≤ n) (_hd : d < n) : 0 < gramNormFactor n d := by
+  have : (0 : ℝ) < n := Nat.cast_pos.2 hn
   unfold gramNormFactor
-  refine Real.sqrt_pos.2 ?_
-  have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn
   positivity
 
 /-- The `d`-th orthonormal discrete Chebyshev (Gram) polynomial `φ_d` for grid parameter `n`. -/
@@ -105,97 +99,65 @@ noncomputable def gramPoly (n d : ℕ) : ℝ[X] :=
 theorem gramPoly_eval_dinPoint {n d : ℕ} (hn : 1 ≤ n) (i : Fin n) :
     (gramPoly n d).eval (dinPoint n i) =
       (gramNormFactor n d)⁻¹ * (rodriguesJ n d).eval (i : ℝ) := by
-  have hn0 : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
-  rw [gramPoly, eval_mul, eval_C, eval_comp]
-  simp only [eval_add, eval_mul, eval_C, eval_X, dinPoint_def]
-  have harg : (n : ℝ) / 2 * (-1 + (2 * (i : ℝ) + 1) / (n : ℝ)) + ((n : ℝ) - 1) / 2 = (i : ℝ) := by
-    field_simp
-    ring
-  rw [harg]
+  simp only [gramPoly, eval_mul, eval_C, eval_comp, eval_add, eval_X, dinPoint_def]
+  congr 2
+  field_simp [Nat.cast_ne_zero.2 (by omega : n ≠ 0)]
+  ring
 
 /-- Orthonormality of the discrete Chebyshev polynomials: `(φ_i, φ_j) = δ_{ij}` for `i, j < n`. -/
 theorem gramInner_gramPoly {n i j : ℕ} (hn : 1 ≤ n) (hi : i < n) (hj : j < n) :
     gramInner n (gramPoly n i) (gramPoly n j) = if i = j then 1 else 0 := by
-  have hsum_eq (d₁ d₂ : ℕ) :
-      ∑ k : Fin n, (rodriguesJ n d₁).eval (k : ℝ) * (rodriguesJ n d₂).eval (k : ℝ) =
-        ∑ k ∈ range n, (rodriguesJ n d₁).eval (k : ℝ) * (rodriguesJ n d₂).eval (k : ℝ) := by
-    rw [Fin.sum_univ_eq_sum_range
-      (fun k ↦ (rodriguesJ n d₁).eval (k : ℝ) * (rodriguesJ n d₂).eval (k : ℝ))]
-  have hlt_zero {a b : ℕ} (hab : a < b) (hb : b < n) :
+  have hlt_zero {a b : ℕ} (hab : a < b) (_hb : b < n) :
       gramInner n (gramPoly n a) (gramPoly n b) = 0 := by
-    simp only [gramInner]
     have heval : ∑ k : Fin n,
           (gramPoly n a).eval (dinPoint n k) * (gramPoly n b).eval (dinPoint n k) =
         (gramNormFactor n a)⁻¹ * (gramNormFactor n b)⁻¹ *
           ∑ k ∈ range n, (rodriguesJ n a).eval (k : ℝ) * (rodriguesJ n b).eval (k : ℝ) := by
-      rw [← hsum_eq]
+      rw [← Fin.sum_univ_eq_sum_range]
       sum_ring [gramPoly_eval_dinPoint hn]
-    rw [heval]
-    have hdeg_lt : (rodriguesJ n a).natDegree < b := by
-      rw [(rodriguesJ_natDegree_and_leadingCoeff n a).1]
-      exact hab
-    rw [sum_eval_mul_rodriguesJ_eq_zero hn hdeg_lt]
-    simp
+    rw [gramInner, heval, sum_eval_mul_rodriguesJ_eq_zero hn
+      (by rwa [(rodriguesJ_natDegree_and_leadingCoeff n a).1])]
+    ring
   rcases lt_trichotomy i j with hij | rfl | hij
-  · rw [ite_eq_right_iff.2 (fun h ↦ absurd h hij.ne), hlt_zero hij hj]
+  · rw [ite_eq_right hij.ne, hlt_zero hij hj]
   · simp only [↓reduceIte, gramInner]
     have heval : ∑ k : Fin n,
           (gramPoly n i).eval (dinPoint n k) * (gramPoly n i).eval (dinPoint n k) =
         ((gramNormFactor n i)⁻¹) ^ 2 *
           ∑ k ∈ range n, ((rodriguesJ n i).eval (k : ℝ)) ^ 2 := by
-      rw [← Fin.sum_univ_eq_sum_range (fun k ↦ ((rodriguesJ n i).eval (k : ℝ)) ^ 2)]
+      rw [← Fin.sum_univ_eq_sum_range]
       sum_ring [gramPoly_eval_dinPoint hn]
-    rw [heval, sum_rodriguesJ_sq hn hi]
     have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn
-    have hpos : 0 < gramNormFactor n i := gramNormFactor_pos hn hi
-    rw [inv_pow, sq_gramNormFactor]
-    have hnum_ne : ((n + i).factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
-    have hden1 : (2 * (i : ℝ) + 1) ≠ 0 := by positivity
-    have hden2 : ((n - i - 1).factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
-    have hden3 : (i.factorial : ℝ) ^ 2 ≠ 0 :=
-      pow_ne_zero 2 (Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _))
+    rw [heval, sum_rodriguesJ_sq hn hi, inv_pow, sq_gramNormFactor]
     field_simp
-  · rw [ite_eq_right_iff.2 (fun h ↦ absurd h hij.ne'), gramInner_symm, hlt_zero hij hi]
+  · rw [ite_eq_right hij.ne', gramInner_symm, hlt_zero hij hi]
 
 theorem gramPoly_natDegree_and_leadingCoeff {n d : ℕ} (hn : 1 ≤ n) (hd : d < n) :
     (gramPoly n d).natDegree = d ∧
       (gramPoly n d).leadingCoeff =
         (gramNormFactor n d)⁻¹ * ((2 * d).factorial : ℝ) / ((d.factorial : ℝ) ^ 3) *
           ((n : ℝ) / 2) ^ d := by
-  have hn0 : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
+  have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn
   have hlin_deg : (C ((n : ℝ) / 2) * X + C (((n : ℝ) - 1) / 2)).natDegree = 1 :=
     natDegree_linear (by positivity)
-  have hlin_lead : (C ((n : ℝ) / 2) * X + C (((n : ℝ) - 1) / 2)).leadingCoeff = (n : ℝ) / 2 :=
-    leadingCoeff_linear (by positivity)
   obtain ⟨hdegR, hleadR⟩ := rodriguesJ_natDegree_and_leadingCoeff n d
-  have hcomp_deg :
-      ((rodriguesJ n d).comp (C ((n : ℝ) / 2) * X + C (((n : ℝ) - 1) / 2))).natDegree = d := by
-    rw [natDegree_comp, hdegR, hlin_deg, mul_one]
-  have hcomp_lead :
-      ((rodriguesJ n d).comp (C ((n : ℝ) / 2) * X + C (((n : ℝ) - 1) / 2))).leadingCoeff =
-        ((2 * d).factorial : ℝ) / ((d.factorial : ℝ) ^ 3) * ((n : ℝ) / 2) ^ d := by
-    rw [leadingCoeff_comp (by rw [hlin_deg]; exact one_ne_zero), hdegR, hleadR, hlin_lead]
   have hnorm_ne : (gramNormFactor n d)⁻¹ ≠ 0 := inv_ne_zero (gramNormFactor_pos hn hd).ne'
   refine ⟨?_, ?_⟩
-  · rw [gramPoly, natDegree_C_mul hnorm_ne, hcomp_deg]
-  · rw [gramPoly, leadingCoeff_mul, leadingCoeff_C, hcomp_lead]
+  · rw [gramPoly, natDegree_C_mul hnorm_ne, natDegree_comp, hdegR, hlin_deg, mul_one]
+  · rw [gramPoly, leadingCoeff_mul, leadingCoeff_C,
+      leadingCoeff_comp (hlin_deg.symm ▸ one_ne_zero), hdegR, hleadR,
+      leadingCoeff_linear (by positivity)]
     ring
 
 theorem gramPoly_zero (n : ℕ) (hn : 1 ≤ n) : gramPoly n 0 = 1 := by
-  have hn0 : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
-  have hrod0 : rodriguesJ n 0 = 1 := rodriguesJ_zero n
   have hnorm0 : gramNormFactor n 0 = 1 := by
-    unfold gramNormFactor
-    have hfac : ((n - 0 - 1).factorial : ℝ) * (n : ℝ) = (n.factorial : ℝ) := by
-      have : n - 0 - 1 + 1 = n := by omega
-      conv_rhs => rw [← this, Nat.factorial_succ, Nat.cast_mul, this]
-      ring
-    simp only [Nat.add_zero, Nat.cast_zero, mul_zero, zero_add, one_mul, Nat.factorial_zero,
-      Nat.cast_one, one_pow, mul_one]
-    rw [← hfac]
-    field_simp
-    simp
-  simp [gramPoly, hrod0, hnorm0]
+    have hfac : (n : ℝ) * ((n - 1).factorial : ℝ) = (n.factorial : ℝ) := by
+      exact_mod_cast Nat.mul_factorial_pred (by omega)
+    simp only [gramNormFactor, Nat.add_zero, Nat.sub_zero, Nat.cast_zero, mul_zero, zero_add,
+      one_mul, Nat.factorial_zero, Nat.cast_one, one_pow, mul_one, hfac,
+      div_self (Nat.cast_ne_zero.2 (Nat.factorial_ne_zero n) : (n.factorial : ℝ) ≠ 0),
+      Real.sqrt_one]
+  simp [gramPoly, rodriguesJ_zero, hnorm0]
 
 /-! ### Three-Term Recurrence Coefficients -/
 
@@ -223,44 +185,26 @@ private theorem sq_gramAlpha {n i : ℕ} (hi : i + 1 < n) :
 /-- Ratio of consecutive leading coefficients of `gramPoly` equals `2 * gramAlpha n d`. -/
 theorem leadingCoeff_gramPoly_succ_div {n d : ℕ} (hn : 1 ≤ n) (hd : d + 1 < n) :
     (gramPoly n (d + 1)).leadingCoeff = 2 * gramAlpha n d * (gramPoly n d).leadingCoeff := by
-  obtain ⟨_, hl0⟩ := gramPoly_natDegree_and_leadingCoeff hn (Nat.lt_of_succ_lt hd)
-  obtain ⟨_, hl1⟩ := gramPoly_natDegree_and_leadingCoeff hn hd
-  rw [hl0, hl1]
+  rw [(gramPoly_natDegree_and_leadingCoeff hn (d := d) (by omega)).2,
+    (gramPoly_natDegree_and_leadingCoeff hn (d := d + 1) hd).2]
   have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn
-  have hpos0 := gramNormFactor_pos hn (Nat.lt_of_succ_lt hd)
+  have hpos0 := gramNormFactor_pos hn (by omega : d < n)
   have hpos1 := gramNormFactor_pos hn hd
   have halph := gramAlpha_pos hd
   refine (sq_eq_sq₀ (by positivity) (by positivity)).1 ?_
   simp only [mul_pow, div_pow, inv_pow, sq_gramNormFactor, sq_gramAlpha hd]
-  have h2d : ((2 * (d + 1)).factorial : ℝ) =
-      (2 * (d + 1 : ℝ)) * (2 * (d : ℝ) + 1) * ((2 * d).factorial : ℝ) := by
-    rw [show 2 * (d + 1) = (2 * d + 1) + 1 by omega, Nat.factorial_succ, Nat.factorial_succ]
-    push_cast
-    ring
-  have hd1 : ((d + 1).factorial : ℝ) = (d + 1 : ℝ) * (d.factorial : ℝ) := by
-    rw [Nat.factorial_succ]
-    push_cast
-    ring
-  have hnd : ((n + (d + 1)).factorial : ℝ) = (n + d + 1 : ℝ) * ((n + d).factorial : ℝ) := by
-    rw [show n + (d + 1) = (n + d) + 1 by omega, Nat.factorial_succ]
-    push_cast
-    ring
   have hsub : ((n - d - 1).factorial : ℝ) =
-      (n - d - 1 : ℝ) * ((n - (d + 1) - 1).factorial : ℝ) := by
-    rw [show n - d - 1 = (n - (d + 1) - 1) + 1 by omega, Nat.factorial_succ,
-      show n - (d + 1) - 1 + 1 = n - d - 1 by omega, Nat.cast_mul,
-      Nat.cast_sub (by omega : 1 ≤ n - d), Nat.cast_sub (by omega : d ≤ n)]
-    push_cast
-    ring
-  rw [h2d, hd1, hnd, hsub, pow_succ]
-  have hden : (n : ℝ) ^ 2 - ((d + 1 : ℕ) : ℝ) ^ 2 ≠ 0 := by
-    have : 0 < (n : ℝ) ^ 2 - ((d + 1 : ℕ) : ℝ) ^ 2 := by cast_nlinarith
-    exact this.ne'
-  have hne1 : ((n + d).factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
-  have hne2 : ((n - (d + 1) - 1).factorial : ℝ) ≠ 0 :=
-    Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
-  have hne3 : (d.factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
-  have hne4 : (n - d - 1 : ℝ) ≠ 0 := by cast_linarith
+      ((n - d - 1 : ℕ) : ℝ) * ((n - (d + 1) - 1).factorial : ℝ) := by
+    have hnat : (n - d - 1) * (n - (d + 1) - 1).factorial = (n - d - 1).factorial := by
+      have h := Nat.mul_factorial_pred (show n - d - 1 ≠ 0 by omega)
+      rwa [show n - d - 1 - 1 = n - (d + 1) - 1 by omega] at h
+    exact_mod_cast hnat.symm
+  have hden : (0 : ℝ) < (n : ℝ) ^ 2 - ((d + 1 : ℕ) : ℝ) ^ 2 := by cast_nlinarith
+  have hnd1 : (0 : ℝ) < (n : ℝ) - d - 1 := by cast_linarith
+  rw [show 2 * (d + 1) = (2 * d + 1) + 1 by omega, show n + (d + 1) = n + d + 1 by omega,
+    Nat.factorial_succ (2 * d + 1), Nat.factorial_succ (2 * d), Nat.factorial_succ d,
+    Nat.factorial_succ (n + d), hsub, Nat.cast_sub (by omega : 1 ≤ n - d),
+    Nat.cast_sub (by omega : d ≤ n), pow_succ]
   push_cast at hden ⊢
   field_simp
   ring
@@ -277,11 +221,8 @@ theorem gramCoeff_def (n d : ℕ) (p : ℝ[X]) :
 theorem gramInner_sum_left {ι : Type*} (n : ℕ) (s : Finset ι)
     (f : ι → ℝ[X]) (q : ℝ[X]) :
     gramInner n (∑ i ∈ s, f i) q = ∑ i ∈ s, gramInner n (f i) q := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simp [gramInner]
-  | insert i s his ih =>
-    rw [Finset.sum_insert his, Finset.sum_insert his, gramInner_add_left, ih]
+  simp only [gramInner, eval_finsetSum, Finset.sum_mul, Finset.mul_sum]
+  rw [Finset.sum_comm]
 
 /-- Linearity of `gramInner` in finite sums on the right. -/
 theorem gramInner_sum_right {ι : Type*} (n : ℕ) (p : ℝ[X]) (s : Finset ι)
@@ -318,91 +259,64 @@ theorem eq_sum_gramCoeff {n k : ℕ} (hn : 1 ≤ n) (hk : k < n) {p : ℝ[X]} (h
   induction k generalizing p with
   | zero =>
     obtain ⟨a, rfl⟩ := natDegree_eq_zero.1 (Nat.le_zero.1 hp)
-    rw [Finset.sum_range_one, gramCoeff, gramInner, gramPoly_zero n hn, mul_one]
-    have hsum : ∑ i : Fin n, (C a).eval (dinPoint n i) * (1 : ℝ[X]).eval (dinPoint n i) =
-      n * a := by
-      simp [Finset.sum_const, nsmul_eq_mul]
     have hn0 : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
-    rw [hsum]
+    rw [Finset.sum_range_one, gramCoeff, gramInner, gramPoly_zero n hn, mul_one]
+    simp only [eval_C, eval_one, mul_one, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+      nsmul_eq_mul]
     congr 1
     field_simp
   | succ k ih =>
-    by_cases hpdeg : p.natDegree ≤ k
-    · have hih := ih (Nat.lt_of_succ_lt hk) hpdeg
-      have horth : gramCoeff n (k + 1) p = 0 := by
-        rw [hih]
-        exact gramCoeff_sum_range_eq_zero hn hk le_rfl _
-      rw [Finset.sum_range_succ, horth, map_zero, zero_mul, add_zero]
-      exact hih
-    · have hp_eq : p.natDegree = k + 1 := by omega
-      have hlead_ne := gramPoly_leadingCoeff_ne_zero hn hk
-      let c := p.leadingCoeff / (gramPoly n (k + 1)).leadingCoeff
-      let q := p - C c * gramPoly n (k + 1)
-      have hq_deg : q.natDegree ≤ k := by
-        obtain ⟨hdeg, -⟩ := gramPoly_natDegree_and_leadingCoeff hn hk
-        have hle : q.natDegree ≤ k + 1 := by nat_degree
-        have htop : q.coeff (k + 1) = 0 := by
-          simp only [q, coeff_sub, coeff_C_mul, hp_eq ▸ coeff_natDegree, hdeg ▸ coeff_natDegree, c]
-          field_simp
-          ring
-        exact natDegree_le_iff_coeff_eq_zero.2 fun N hN ↦
-          if h : N = k + 1 then h ▸ htop
-          else coeff_eq_zero_of_natDegree_lt (hle.trans_lt (by omega))
-      have hih := ih (Nat.lt_of_succ_lt hk) hq_deg
-      have hpq : p = q + C c * gramPoly n (k + 1) := by dsimp [q]; ring
-      have hpc : gramCoeff n (k + 1) p = c := by
-        have hq0 : gramCoeff n (k + 1) q = 0 := hih ▸ gramCoeff_sum_range_eq_zero hn hk le_rfl _
-        rw [gramCoeff, hpq, gramInner_add_left, gramInner_smul_left,
-          gramInner_gramPoly hn hk hk, ite_eq_left rfl, mul_one]
-        change gramCoeff n (k + 1) q + c = c
-        rw [hq0, zero_add]
-      have hd_eq (d : ℕ) (hd : d ∈ range (k + 1)) : gramCoeff n d p = gramCoeff n d q := by
-        have hdk : d < k + 1 := Finset.mem_range.1 hd
-        rw [gramCoeff, hpq, gramInner_add_left, gramInner_smul_left,
-          gramInner_gramPoly hn hk (hdk.trans hk), ite_eq_right hdk.ne', mul_zero, add_zero]
-        rfl
-      rw [Finset.sum_range_succ, hpc,
-        Finset.sum_congr rfl fun d hd ↦ by rw [hd_eq d hd], ← hih]
-      dsimp [q]
-      ring
+    have hlead_ne := gramPoly_leadingCoeff_ne_zero hn hk
+    let c := p.coeff (k + 1) / (gramPoly n (k + 1)).leadingCoeff
+    let q := p - C c * gramPoly n (k + 1)
+    have hq_deg : q.natDegree ≤ k := by
+      have hdeg := (gramPoly_natDegree_and_leadingCoeff hn hk).1
+      have hle : q.natDegree ≤ k + 1 := by nat_degree
+      refine natDegree_le_iff_coeff_eq_zero.2 fun N hN ↦ ?_
+      rcases eq_or_ne N (k + 1) with rfl | hne
+      · simp only [q, coeff_sub, coeff_C_mul, hdeg ▸ coeff_natDegree, c]
+        field_simp
+        ring
+      · exact coeff_eq_zero_of_natDegree_lt (hle.trans_lt (by omega))
+    have hih := ih (by omega) hq_deg
+    have hpq : p = q + C c * gramPoly n (k + 1) := by ring
+    have hcoeff (d : ℕ) (hd : d ≤ k + 1) :
+        gramCoeff n d p = gramCoeff n d q + if k + 1 = d then c else 0 := by
+      rw [gramCoeff, hpq, gramInner_add_left, gramInner_smul_left,
+        gramInner_gramPoly hn hk (by omega)]
+      split_ifs <;> simp [gramCoeff]
+    have hsum : ∑ d ∈ range (k + 1), C (gramCoeff n d p) * gramPoly n d =
+        ∑ d ∈ range (k + 1), C (gramCoeff n d q) * gramPoly n d :=
+      Finset.sum_congr rfl fun d hd ↦ by
+        rw [hcoeff d (by grind), ite_eq_right (by grind), add_zero]
+    have hq0 : gramCoeff n (k + 1) q = 0 := hih ▸ gramCoeff_sum_range_eq_zero hn hk le_rfl _
+    rw [Finset.sum_range_succ, hcoeff (k + 1) le_rfl, ite_eq_left rfl, hq0, zero_add, hsum,
+      ← hih, hpq]
 
 /-- Top Gram coefficient of a polynomial of degree `k < n`. -/
 theorem gramCoeff_eq_leadingCoeff_div {n k : ℕ} (hn : 1 ≤ n) (hk : k < n) {p : ℝ[X]}
     (hp : p.natDegree = k) :
     gramCoeff n k p = p.leadingCoeff / (gramPoly n k).leadingCoeff := by
-  have hexp := eq_sum_gramCoeff hn hk hp.le
-  rw [Finset.sum_range_succ] at hexp
-  set s := ∑ d ∈ range k, C (gramCoeff n d p) * gramPoly n d
-  have hs_deg : s.natDegree < k ∨ k = 0 := by
-    rcases k with _ | k
-    · exact Or.inr rfl
-    · left
-      have _ (d : ℕ) (hd : d ∈ Finset.range (k + 1)) :=
-        (gramPoly_natDegree_and_leadingCoeff hn (d := d)
-          (Nat.lt_trans (Finset.mem_range.1 hd) hk)).1
-      nat_degree
-  have hg_deg := (gramPoly_natDegree_and_leadingCoeff hn hk).1
-  have hgk : (gramPoly n k).coeff k = (gramPoly n k).leadingCoeff := by rw [leadingCoeff, hg_deg]
+  have hgk : (gramPoly n k).coeff k = (gramPoly n k).leadingCoeff := by
+    rw [leadingCoeff, (gramPoly_natDegree_and_leadingCoeff hn hk).1]
   have hcoeff : p.leadingCoeff = gramCoeff n k p * (gramPoly n k).leadingCoeff := by
     rw [← coeff_natDegree, hp]
-    conv_lhs => rw [hexp]
-    rw [coeff_add, coeff_C_mul, hgk]
-    rcases hs_deg with hlt | rfl
-    · rw [coeff_eq_zero_of_natDegree_lt hlt, zero_add]
-    · simp [s]
+    conv_lhs => rw [eq_sum_gramCoeff hn hk hp.le]
+    rw [finsetSum_coeff, Finset.sum_range_succ, Finset.sum_eq_zero, zero_add, coeff_C_mul, hgk]
+    intro d hd
+    have hdk : d < k := Finset.mem_range.1 hd
+    have hdeg := (gramPoly_natDegree_and_leadingCoeff hn (hdk.trans hk)).1
+    rw [coeff_C_mul, coeff_eq_zero_of_natDegree_lt (hdeg.symm ▸ hdk), mul_zero]
   exact eq_div_of_mul_eq (gramPoly_leadingCoeff_ne_zero hn hk) hcoeff.symm
 
 /-- Negating `x` reverses `dinPoint n i` via `i ↦ n - 1 - i`. -/
 theorem dinPoint_rev {n : ℕ} (i : Fin n) :
     dinPoint n ⟨n - 1 - i.val, by omega⟩ = -dinPoint n i := by
-  rw [dinPoint_def, dinPoint_def]
-  have hi : i.val < n := i.isLt
-  rw [Nat.cast_sub (by omega), Nat.cast_sub (by omega)]
+  have hi := i.isLt
+  simp only [dinPoint_def, Nat.cast_sub (by omega : 1 ≤ n),
+    Nat.cast_sub (by omega : i.val ≤ n - 1)]
   push_cast
-  have hn0 : (n : ℝ) ≠ 0 := by
-    have : 0 < n := by omega
-    exact Nat.cast_ne_zero.2 this.ne'
-  field_simp
+  field_simp [Nat.cast_ne_zero.2 (by omega : n ≠ 0)]
   ring
 
 private theorem dinPoint_revPerm {n : ℕ} (i : Fin n) :
@@ -413,40 +327,30 @@ private theorem dinPoint_revPerm {n : ℕ} (i : Fin n) :
 private theorem gramPoly_eval_neg_dinPoint {n d : ℕ} (hn : 1 ≤ n) (hd : d < n) (i : Fin n) :
     (gramPoly n d).eval (-dinPoint n i) = (-1 : ℝ) ^ d * (gramPoly n d).eval (dinPoint n i) := by
   let q : ℝ[X] := (gramPoly n d).comp (-X)
-  have hq_deg : q.natDegree = d := by
-    dsimp [q]
-    rw [natDegree_comp, (gramPoly_natDegree_and_leadingCoeff hn hd).1,
-      natDegree_neg, natDegree_X, mul_one]
-  have hq_exp := eq_sum_gramCoeff hn hd hq_deg.le
-  have hcoeff_lt (e : ℕ) (he : e < d) : gramCoeff n e q = 0 := by
-    simp only [gramCoeff, gramInner, q, eval_comp, eval_neg, eval_X]
-    have hsum_rev :
-        ∑ k : Fin n, (gramPoly n d).eval (-dinPoint n k) * (gramPoly n e).eval (dinPoint n k) =
-          ∑ k : Fin n,
-            (gramPoly n d).eval (dinPoint n k) * (gramPoly n e).eval (-dinPoint n k) := by
-      refine Fintype.sum_equiv Fin.revPerm _ _ fun k ↦ ?_
-      rw [dinPoint_revPerm, neg_neg]
-    rw [hsum_rev]
-    have he_deg : ((gramPoly n e).comp (-X)).natDegree = e := by
-      rw [natDegree_comp, (gramPoly_natDegree_and_leadingCoeff hn (he.trans hd)).1,
-        natDegree_neg, natDegree_X, mul_one]
-    have hinner_orth : gramInner n (gramPoly n d) ((gramPoly n e).comp (-X)) = 0 := by
-      rw [eq_sum_gramCoeff hn (he.trans hd) he_deg.le, gramInner_symm]
-      exact gramCoeff_sum_range_eq_zero hn hd (by omega) _
-    simpa [gramInner] using hinner_orth
-  have hq_eq : q = C (gramCoeff n d q) * gramPoly n d := by
-    conv_lhs => rw [hq_exp, Finset.sum_range_succ]
-    have hz : ∑ e ∈ range d, C (gramCoeff n e q) * gramPoly n e = 0 :=
-      Finset.sum_eq_zero fun e he ↦ by rw [hcoeff_lt e (Finset.mem_range.1 he), map_zero, zero_mul]
-    rw [hz, zero_add]
-  have hq_lead : q.leadingCoeff = (-1 : ℝ) ^ d * (gramPoly n d).leadingCoeff := by
-    dsimp [q]
-    rw [comp_neg_X_leadingCoeff_eq, (gramPoly_natDegree_and_leadingCoeff hn hd).1]
-  have hc : gramCoeff n d q = (-1 : ℝ) ^ d := by
-    rw [gramCoeff_eq_leadingCoeff_div hn hd hq_deg, hq_lead]
-    have hne := gramPoly_leadingCoeff_ne_zero hn hd
-    field_simp
-  simpa [q, hc] using congrArg (fun p : ℝ[X] ↦ p.eval (dinPoint n i)) hq_eq
+  have hdeg (e : ℕ) (he : e < n) : ((gramPoly n e).comp (-X)).natDegree = e := by
+    rw [natDegree_comp, (gramPoly_natDegree_and_leadingCoeff hn he).1, natDegree_neg, natDegree_X,
+      mul_one]
+  have hq_deg : q.natDegree = d := hdeg d hd
+  have hq_eq : q = C ((-1 : ℝ) ^ d) * gramPoly n d := by
+    rw [eq_sum_gramCoeff hn hd hq_deg.le, Finset.sum_range_succ, Finset.sum_eq_zero, zero_add,
+      gramCoeff_eq_leadingCoeff_div hn hd hq_deg]
+    · dsimp only [q]
+      rw [comp_neg_X_leadingCoeff_eq, (gramPoly_natDegree_and_leadingCoeff hn hd).1,
+        mul_div_cancel_right₀ _ (gramPoly_leadingCoeff_ne_zero hn hd)]
+    · intro e he
+      have hed : e < d := Finset.mem_range.1 he
+      have hrev : gramInner n q (gramPoly n e) =
+          gramInner n (gramPoly n d) ((gramPoly n e).comp (-X)) := by
+        simp only [gramInner, q, eval_comp, eval_neg, eval_X]
+        congr 1
+        refine Fintype.sum_equiv Fin.revPerm _ _ fun k ↦ ?_
+        rw [dinPoint_revPerm, neg_neg]
+      have horth : gramCoeff n e q = 0 := by
+        rw [gramCoeff, hrev, eq_sum_gramCoeff hn (hed.trans hd) (hdeg e (hed.trans hd)).le,
+          gramInner_symm]
+        exact gramCoeff_sum_range_eq_zero hn hd (by omega) _
+      rw [horth, map_zero, zero_mul]
+  simpa [q] using congrArg (·.eval (dinPoint n i)) hq_eq
 
 /-- Three-term recurrence for discrete Chebyshev polynomials:
 `φ_{d+1}(x) = 2 α_d x φ_d(x) - (α_d / α_{d-1}) φ_{d-1}(x)`. -/
@@ -457,84 +361,82 @@ theorem gramPoly_recurrence {n d : ℕ} (hn : 1 ≤ n) (hd : d + 1 < n) :
         C (gramAlpha n d / gramAlpha n (d - 1)) * gramPoly n (d - 1) := by
   let p : ℝ[X] := gramPoly n (d + 1) - C (2 * gramAlpha n d) * X * gramPoly n d
   have hp_deg : p.natDegree ≤ d := by
-    obtain ⟨hdeg1, _⟩ := gramPoly_natDegree_and_leadingCoeff hn hd
-    obtain ⟨hdeg0, _⟩ := gramPoly_natDegree_and_leadingCoeff hn (Nat.lt_of_succ_lt hd)
+    have hdeg1 := (gramPoly_natDegree_and_leadingCoeff hn (d := d + 1) hd).1
+    have hdeg0 := (gramPoly_natDegree_and_leadingCoeff hn (d := d) (by omega)).1
     have hle : p.natDegree ≤ d + 1 := by nat_degree
-    have htop : p.coeff (d + 1) = 0 := by
-      simp only [p, coeff_sub, mul_assoc, coeff_C_mul, coeff_X_mul,
-        hdeg1 ▸ coeff_natDegree, hdeg0 ▸ coeff_natDegree, leadingCoeff_gramPoly_succ_div hn hd]
-      ring
-    exact natDegree_le_iff_coeff_eq_zero.2 fun N hN ↦
-      if h : N = d + 1 then h ▸ htop else coeff_eq_zero_of_natDegree_lt (hle.trans_lt (by omega))
-  have hp_exp := eq_sum_gramCoeff hn (Nat.lt_of_succ_lt hd) hp_deg
+    refine natDegree_le_iff_coeff_eq_zero.2 fun N hN ↦ ?_
+    rcases eq_or_ne N (d + 1) with rfl | hne
+    · simp only [p, coeff_sub, mul_assoc, coeff_C_mul, coeff_X_mul, hdeg1 ▸ coeff_natDegree,
+        hdeg0 ▸ coeff_natDegree, leadingCoeff_gramPoly_succ_div hn hd, sub_self]
+    · exact coeff_eq_zero_of_natDegree_lt (hle.trans_lt (by omega))
+  have hp_exp := eq_sum_gramCoeff hn (by omega) hp_deg
   have hcoeff_p {m : ℕ} (hm : m ≤ d) :
       gramCoeff n m p = (-2 * gramAlpha n d) * gramInner n (X * gramPoly n d) (gramPoly n m) := by
-    simp only [gramCoeff, p]
-    rw [show gramPoly n (d + 1) - C (2 * gramAlpha n d) * X * gramPoly n d =
-        gramPoly n (d + 1) + C (-2 * gramAlpha n d) * (X * gramPoly n d) by
-          simp only [map_neg, map_mul]; ring,
-      gramInner_add_left, gramInner_smul_left,
-      gramInner_gramPoly hn hd (by omega), ite_eq_right (by omega), zero_add]
+    rw [gramCoeff, show p = gramPoly n (d + 1) + C (-2 * gramAlpha n d) * (X * gramPoly n d) by
+        simp only [p, map_neg, map_mul]
+        ring,
+      gramInner_add_left, gramInner_smul_left, gramInner_gramPoly hn hd (by omega),
+      ite_eq_right (by omega), zero_add]
   have hcoeff_lt (e : ℕ) (he : e + 1 < d) : gramCoeff n e p = 0 := by
     have hxe_deg : (X * gramPoly n e).natDegree ≤ e + 1 := by
-      have _ := (gramPoly_natDegree_and_leadingCoeff hn (by omega : e < n)).1
-      nat_degree
+      refine natDegree_mul_le.trans ?_
+      rw [natDegree_X, (gramPoly_natDegree_and_leadingCoeff hn (by omega)).1, add_comm]
     rw [hcoeff_p (by omega), gramInner_mul_X_left,
       eq_sum_gramCoeff hn (by omega : e + 1 < n) hxe_deg, gramInner_symm, ← gramCoeff_def,
-      gramCoeff_sum_range_eq_zero hn (Nat.lt_of_succ_lt hd) (by omega) _, mul_zero]
+      gramCoeff_sum_range_eq_zero hn (by omega) (by omega) _, mul_zero]
   have hcoeff_d : gramCoeff n d p = 0 := by
-    rw [hcoeff_p le_rfl]
-    have hodd : gramInner n (X * gramPoly n d) (gramPoly n d) = 0 := by
-      simp only [gramInner, eval_mul, eval_X]
-      have hneg : ∑ i : Fin n, dinPoint n i * (gramPoly n d).eval (dinPoint n i) *
-            (gramPoly n d).eval (dinPoint n i) =
-          -(∑ i : Fin n, dinPoint n i * (gramPoly n d).eval (dinPoint n i) *
-            (gramPoly n d).eval (dinPoint n i)) := by
-        conv_lhs => rw [← Fintype.sum_equiv Fin.revPerm _ _ fun _ ↦ rfl]
-        have hsq : (-1 : ℝ) ^ d * (-1 : ℝ) ^ d = 1 := by
-          rw [← pow_add, ← two_mul, Even.neg_one_pow (even_two_mul d)]
-        conv_rhs => rw [← mul_one (-_), ← hsq]
-        sum_ring [dinPoint_revPerm, gramPoly_eval_neg_dinPoint hn (Nat.lt_of_succ_lt hd)]
-      have hs0 : ∑ i : Fin n, dinPoint n i * (gramPoly n d).eval (dinPoint n i) *
-            (gramPoly n d).eval (dinPoint n i) = 0 := by linarith
-      rw [hs0, mul_zero]
-    rw [hodd, mul_zero]
+    rw [hcoeff_p le_rfl, gramInner]
+    have hneg : ∑ i : Fin n,
+          (X * gramPoly n d).eval (dinPoint n i) * (gramPoly n d).eval (dinPoint n i) =
+        -(∑ i : Fin n,
+          (X * gramPoly n d).eval (dinPoint n i) * (gramPoly n d).eval (dinPoint n i)) := by
+      conv_lhs => rw [← Fintype.sum_equiv Fin.revPerm _ _ fun _ ↦ rfl]
+      rw [← Finset.sum_neg_distrib]
+      refine Finset.sum_congr rfl fun i _ ↦ ?_
+      simp only [eval_mul, eval_X, dinPoint_revPerm,
+        gramPoly_eval_neg_dinPoint hn (d := d) (by omega)]
+      have hsq : (-1 : ℝ) ^ d * (-1 : ℝ) ^ d = 1 := by
+        rw [← mul_pow]
+        norm_num
+      calc -(dinPoint n i) * ((-1 : ℝ) ^ d * (gramPoly n d).eval (dinPoint n i)) *
+              ((-1 : ℝ) ^ d * (gramPoly n d).eval (dinPoint n i))
+          = -(dinPoint n i * (gramPoly n d).eval (dinPoint n i) *
+              (gramPoly n d).eval (dinPoint n i)) * ((-1 : ℝ) ^ d * (-1 : ℝ) ^ d) := by ring
+        _ = _ := by rw [hsq, mul_one]
+    have hs0 : ∑ i : Fin n,
+        (X * gramPoly n d).eval (dinPoint n i) * (gramPoly n d).eval (dinPoint n i) = 0 := by
+      linarith
+    rw [hs0, mul_zero, mul_zero]
   by_cases hd0 : d = 0
   · subst hd0
     simp only [↓reduceIte]
     rw [Finset.sum_range_one, hcoeff_d, map_zero, zero_mul] at hp_exp
     exact sub_eq_zero.1 hp_exp
-  · simp only [hd0, ↓reduceIte]
-    have hcoeff_dm1 : gramCoeff n (d - 1) p = -(gramAlpha n d / gramAlpha n (d - 1)) := by
-      have hdm_lt : d - 1 < n := by omega
-      have hx_deg : (X * gramPoly n (d - 1)).natDegree = d := by
+  · rw [ite_eq_right hd0]
+    obtain ⟨k, hk⟩ : ∃ k, d = k + 1 := ⟨d - 1, by omega⟩
+    subst hk
+    simp only [Nat.add_sub_cancel]
+    have hcoeff_k : gramCoeff n k p = -(gramAlpha n (k + 1) / gramAlpha n k) := by
+      have hx_deg : (X * gramPoly n k).natDegree = k + 1 := by
         rw [natDegree_mul X_ne_zero
-            (leadingCoeff_ne_zero.1 (gramPoly_leadingCoeff_ne_zero hn hdm_lt)),
-          natDegree_X, (gramPoly_natDegree_and_leadingCoeff hn hdm_lt).1]
-        omega
-      have hxd_coeff : gramCoeff n d (X * gramPoly n (d - 1)) = (2 * gramAlpha n (d - 1))⁻¹ := by
-        rw [gramCoeff_eq_leadingCoeff_div hn (Nat.lt_of_succ_lt hd) hx_deg,
-          leadingCoeff_mul, leadingCoeff_X, one_mul]
-        have hstep := leadingCoeff_gramPoly_succ_div hn (d := d - 1) (by omega)
-        rw [show d - 1 + 1 = d by omega] at hstep
-        rw [hstep]
-        have halph_ne : gramAlpha n (d - 1) ≠ 0 := (gramAlpha_pos (by omega)).ne'
-        have hlead_ne := gramPoly_leadingCoeff_ne_zero hn hdm_lt
-        field_simp
-      rw [hcoeff_p (Nat.sub_le d 1), gramInner_mul_X_left, gramInner_symm, ← gramCoeff_def,
-        hxd_coeff]
-      have halph_ne : gramAlpha n (d - 1) ≠ 0 := (gramAlpha_pos (by omega)).ne'
+            (leadingCoeff_ne_zero.1 (gramPoly_leadingCoeff_ne_zero hn (by omega))),
+          natDegree_X, (gramPoly_natDegree_and_leadingCoeff hn (by omega)).1, add_comm]
+      rw [hcoeff_p (Nat.le_succ k), gramInner_mul_X_left, gramInner_symm, ← gramCoeff_def,
+        gramCoeff_eq_leadingCoeff_div hn (by omega) hx_deg, leadingCoeff_mul, leadingCoeff_X,
+        one_mul, leadingCoeff_gramPoly_succ_div hn (by omega)]
+      have halph_ne : gramAlpha n k ≠ 0 := (gramAlpha_pos (by omega)).ne'
+      have hlead_ne := gramPoly_leadingCoeff_ne_zero hn (d := k) (by omega)
       field_simp
-    rw [Finset.sum_range_succ, hcoeff_d, map_zero, zero_mul, add_zero,
-      show d = (d - 1) + 1 by omega, Finset.sum_range_succ, hcoeff_dm1] at hp_exp
-    have hlow : ∑ e ∈ range (d - 1), C (gramCoeff n e p) * gramPoly n e = 0 :=
-      Finset.sum_eq_zero fun e he ↦ by
-        rw [hcoeff_lt e (by have := Finset.mem_range.1 he; omega), map_zero, zero_mul]
-    rw [hlow, zero_add] at hp_exp
-    have hp_eq := eq_add_of_sub_eq hp_exp
-    rw [hp_eq]
-    simp only [map_neg]
-    ring
+    rw [Finset.sum_eq_single k] at hp_exp
+    · rw [hcoeff_k] at hp_exp
+      rw [eq_add_of_sub_eq hp_exp, map_neg]
+      ring
+    · intro e he hne
+      rcases eq_or_ne e (k + 1) with rfl | hed
+      · rw [hcoeff_d, map_zero, zero_mul]
+      · rw [hcoeff_lt e (by grind), map_zero, zero_mul]
+    · intro h
+      exact absurd (Finset.mem_range.2 (by omega)) h
 
 /-! ### Leading Gram Coefficient of Monomials `X^k` -/
 
@@ -549,45 +451,28 @@ theorem techProd_pos (k : ℕ) : 0 < techProd k := by
   positivity
 
 theorem techProd_le_one (k : ℕ) : techProd k ≤ 1 := by
-  induction k with
-  | zero => simp [techProd]
-  | succ i ih =>
-    simp only [techProd, Finset.prod_range_succ] at ih ⊢
-    have hpos : 0 ≤ ((i + 1 : ℝ) - 1 / 2) * ((i + 1 : ℝ) + 1 / 2) / (i + 1 : ℝ) ^ 2 := by
-      have h1 : (0 : ℝ) ≤ (i + 1 : ℝ) - 1 / 2 := by cast_linarith
-      positivity
-    have hle : ((i + 1 : ℝ) - 1 / 2) * ((i + 1 : ℝ) + 1 / 2) / (i + 1 : ℝ) ^ 2 ≤ 1 := by
-      rw [div_le_one (by positivity)]
-      linarith [show ((i + 1 : ℝ) - 1 / 2) * ((i + 1 : ℝ) + 1 / 2) =
-        (i + 1 : ℝ) ^ 2 - 1 / 4 by ring]
-    exact (mul_le_mul ih hle hpos zero_le_one).trans_eq (one_mul _)
+  unfold techProd
+  exact Finset.prod_le_one₀ (fun i _ ↦ by
+    have : (0 : ℝ) ≤ (i + 1 : ℝ) - 1 / 2 := by cast_linarith
+    positivity) fun i _ ↦ (div_le_one (by positivity)).2 (by nlinarith)
 
 /-- Uniform lower bound `3 / 8 ≤ techProd k` for all `k`. -/
 theorem three_eighths_le_techProd (k : ℕ) : (3 : ℝ) / 8 ≤ techProd k := by
   rcases k with _ | k
-  · simp [techProd]; norm_num
+  · norm_num [techProd]
   · have hbound : ∀ m : ℕ, (3 : ℝ) * (m + 2 : ℝ) / (8 * (m + 1 : ℝ)) ≤ techProd (m + 1) := by
       intro m
       induction m with
-      | zero =>
-        simp [techProd]
-        norm_num
+      | zero => norm_num [techProd]
       | succ m ih =>
-        have hprod : techProd (m + 1 + 1) = techProd (m + 1) *
-            (((m + 2 : ℝ) - 1 / 2) * ((m + 2 : ℝ) + 1 / 2) / (m + 2 : ℝ) ^ 2) := by
-          simp only [techProd, Finset.prod_range_succ]
+        rw [techProd, Finset.prod_range_succ]
+        change _ ≤ techProd (m + 1) * _
+        have hstep : ((m + 2 : ℝ) ^ 2 - 1) / (m + 2 : ℝ) ^ 2 ≤
+            (((m + 1 : ℕ) + 1 : ℝ) - 1 / 2) * (((m + 1 : ℕ) + 1 : ℝ) + 1 / 2) /
+              ((m + 1 : ℕ) + 1 : ℝ) ^ 2 := by
           push_cast
-          ring_nf
-        rw [hprod]
-        have hstep : (((m + 2 : ℝ) ^ 2 - 1) / (m + 2 : ℝ) ^ 2) ≤
-            ((m + 2 : ℝ) - 1 / 2) * ((m + 2 : ℝ) + 1 / 2) / (m + 2 : ℝ) ^ 2 := by
-          rw [div_le_div_iff_of_pos_right (by positivity)]
-          ring_nf
-          norm_num
-        have hm1 : (0 : ℝ) < m + 1 := by positivity
-        have hm2 : (0 : ℝ) < m + 2 := by positivity
-        have hstep_nonneg : 0 ≤ (((m + 2 : ℝ) ^ 2 - 1) / (m + 2 : ℝ) ^ 2) :=
-          div_nonneg (by nlinarith) (by positivity)
+          rw [show (m : ℝ) + 1 + 1 = m + 2 by ring, div_le_div_iff_of_pos_right (by positivity)]
+          nlinarith
         have halg : (3 : ℝ) * ((m + 1 : ℕ) + 2 : ℝ) / (8 * ((m + 1 : ℕ) + 1 : ℝ)) =
             ((3 : ℝ) * (m + 2 : ℝ) / (8 * (m + 1 : ℝ))) *
               (((m + 2 : ℝ) ^ 2 - 1) / (m + 2 : ℝ) ^ 2) := by
@@ -595,13 +480,10 @@ theorem three_eighths_le_techProd (k : ℕ) : (3 : ℝ) / 8 ≤ techProd k := by
           field_simp
           ring
         rw [halg]
-        exact mul_le_mul ih hstep hstep_nonneg (techProd_pos _).le
-    have hmain := hbound k
-    have hk1 : (0 : ℝ) < k + 1 := by positivity
-    have h38 : (3 : ℝ) / 8 ≤ (3 : ℝ) * (k + 2 : ℝ) / (8 * (k + 1 : ℝ)) := by
-      rw [div_le_div_iff₀ (by norm_num) (by positivity)]
-      linarith
-    exact h38.trans hmain
+        exact mul_le_mul ih hstep
+          (div_nonneg (by nlinarith [Nat.cast_nonneg (α := ℝ) m]) (by positivity))
+          (techProd_pos _).le
+    exact ((div_le_div_iff₀ (by norm_num) (by positivity)).2 (by linarith)).trans (hbound k)
 
 /-- Exact product formula for `∏_{i=0}^{k-1} gramAlpha n i`. -/
 theorem prod_gramAlpha {n k : ℕ} (hk : k < n) :
@@ -609,53 +491,40 @@ theorem prod_gramAlpha {n k : ℕ} (hk : k < n) :
       (n : ℝ) ^ k * Real.sqrt ((n : ℝ) / ((n - k : ℕ) : ℝ)) *
         Real.sqrt (((n - k).factorial : ℝ) / ((n + k).factorial : ℝ)) *
         Real.sqrt (techProd k) := by
-  refine (sq_eq_sq₀
-    (Finset.prod_nonneg fun i hi => by
-      have hi' : i < k := Finset.mem_range.1 hi
-      exact (gramAlpha_pos (by omega)).le)
-    (by positivity)).1 ?_
+  refine (sq_eq_sq₀ (Finset.prod_nonneg fun i hi ↦
+    (gramAlpha_pos (Nat.lt_of_le_of_lt (Finset.mem_range.1 hi) hk)).le) (by positivity)).1 ?_
   rw [← Finset.prod_pow, mul_pow, mul_pow, mul_pow, Real.sq_sqrt (by positivity),
     Real.sq_sqrt (by positivity), Real.sq_sqrt (techProd_pos k).le]
   induction k with
   | zero =>
-    have hn0 : (n : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
-    have hfac : (n.factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.factorial_ne_zero n)
-    simp [techProd, hn0, hfac]
+    have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 (by omega)
+    simp only [Finset.prod_range_zero, pow_zero, Nat.sub_zero, Nat.add_zero, techProd, mul_one,
+      div_self hn0.ne',
+      div_self (Nat.cast_ne_zero.2 (Nat.factorial_ne_zero n) : (n.factorial : ℝ) ≠ 0), one_pow]
   | succ k ih =>
-    rw [Finset.prod_range_succ, ih (Nat.lt_of_succ_lt hk), sq_gramAlpha hk]
+    have hfac1 : ((n - k).factorial : ℝ) =
+        ((n - k : ℕ) : ℝ) * ((n - (k + 1)).factorial : ℝ) := by
+      exact_mod_cast (Nat.mul_factorial_pred (by omega : n - k ≠ 0)).symm
+    have hnk1 : (0 : ℝ) < (n : ℝ) - ((k + 1 : ℕ) : ℝ) := by cast_linarith
+    have hnk : (0 : ℝ) < (n : ℝ) - k := by cast_linarith
+    have hden : (0 : ℝ) < (n : ℝ) ^ 2 - (k + 1 : ℝ) ^ 2 := by cast_nlinarith
     have htech : techProd (k + 1) = techProd k *
         ((((k + 1 : ℝ) - 1 / 2) * ((k + 1 : ℝ) + 1 / 2)) / (k + 1 : ℝ) ^ 2) :=
       Finset.prod_range_succ _ k
-    have hfac1 : ((n - k).factorial : ℝ) =
-        ((n - k : ℕ) : ℝ) * ((n - (k + 1)).factorial : ℝ) := by
-      rw [show n - k = (n - (k + 1)) + 1 by omega, Nat.factorial_succ, Nat.cast_mul,
-        show n - (k + 1) + 1 = n - k by omega]
-    have hfac2 : ((n + (k + 1)).factorial : ℝ) =
-        (n + k + 1 : ℝ) * ((n + k).factorial : ℝ) := by
-      rw [show n + (k + 1) = (n + k) + 1 by omega, Nat.factorial_succ]
-      push_cast
-      ring
-    have hden : (n : ℝ) ^ 2 - ((k + 1 : ℕ) : ℝ) ^ 2 ≠ 0 := by
-      have : 0 < (n : ℝ) ^ 2 - ((k + 1 : ℕ) : ℝ) ^ 2 := by cast_nlinarith
-      exact this.ne'
-    have hnk : ((n - k : ℕ) : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
-    have hnk1 : ((n - (k + 1) : ℕ) : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
-    have hne1 : ((n + k).factorial : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)
-    rw [htech, hfac1, hfac2, pow_succ]
-    rw [Nat.cast_sub (by omega : k ≤ n)] at hnk ⊢
-    rw [Nat.cast_sub (by omega : k + 1 ≤ n)] at hnk1 ⊢
-    push_cast at hden hnk hnk1 ⊢
+    rw [Finset.prod_range_succ, ih (by omega), sq_gramAlpha hk, htech, hfac1,
+      show n + (k + 1) = n + k + 1 by omega, Nat.factorial_succ, pow_succ,
+      Nat.cast_sub (by omega : k ≤ n), Nat.cast_sub (by omega : k + 1 ≤ n)]
+    push_cast at hnk1 ⊢
     field_simp
     ring
 
 theorem leadingCoeff_gramPoly_eq_prod {n k : ℕ} (hn : 1 ≤ n) (hk : k < n) :
     (gramPoly n k).leadingCoeff = 2 ^ k * ∏ i ∈ range k, gramAlpha n i := by
   induction k with
-  | zero =>
-    simp [gramPoly_zero n hn]
+  | zero => simp [gramPoly_zero n hn]
   | succ k ih =>
     rw [Finset.prod_range_succ, pow_succ', mul_assoc,
-      leadingCoeff_gramPoly_succ_div hn hk, ih (Nat.lt_of_succ_lt hk)]
+      leadingCoeff_gramPoly_succ_div hn hk, ih (by omega)]
     ring
 
 /-- Exact formula for the leading Gram coefficient of `X^k` (`k < n`). -/
@@ -666,38 +535,12 @@ theorem gramCoeff_X_pow_eq {n k : ℕ} (hn : 1 ≤ n) (hk : k < n) :
         Real.sqrt (techProd k) := by
   rw [gramCoeff_eq_leadingCoeff_div hn hk (natDegree_X_pow k), leadingCoeff_X_pow,
     leadingCoeff_gramPoly_eq_prod hn hk, prod_gramAlpha hk]
-  have h2 : (2 : ℝ) ^ k ≠ 0 := pow_ne_zero k two_ne_zero
   have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn
   have hnk : (0 : ℝ) < ((n - k : ℕ) : ℝ) := Nat.cast_pos.2 (by omega)
-  have hfac1 : (0 : ℝ) < ((n - k).factorial : ℝ) := Nat.cast_pos.2 (Nat.factorial_pos _)
-  have hfac2 : (0 : ℝ) < ((n + k).factorial : ℝ) := Nat.cast_pos.2 (Nat.factorial_pos _)
   have htech : 0 < techProd k := techProd_pos k
-  have hs1 : Real.sqrt ((n : ℝ) / ((n - k : ℕ) : ℝ)) *
-      Real.sqrt (((n - k : ℕ) : ℝ) / (n : ℝ)) = 1 := by
-    rw [← Real.sqrt_mul (by positivity)]
-    rw [show (n : ℝ) / ((n - k : ℕ) : ℝ) * (((n - k : ℕ) : ℝ) / (n : ℝ)) = 1 by field_simp]
-    exact Real.sqrt_one
-  have hs2 : Real.sqrt (((n - k).factorial : ℝ) / ((n + k).factorial : ℝ)) *
-      Real.sqrt (((n + k).factorial : ℝ) / ((n - k).factorial : ℝ)) = 1 := by
-    rw [← Real.sqrt_mul (by positivity)]
-    rw [show ((n - k).factorial : ℝ) / ((n + k).factorial : ℝ) *
-        (((n + k).factorial : ℝ) / ((n - k).factorial : ℝ)) = 1 by field_simp]
-    exact Real.sqrt_one
-  have hpow : (2 * (n : ℝ))⁻¹ ^ k = ((2 : ℝ) ^ k * (n : ℝ) ^ k)⁻¹ := by
-    rw [inv_pow, mul_pow]
-  rw [hpow, div_eq_mul_inv]
-  have hsq1 : Real.sqrt ((n : ℝ) / ((n - k : ℕ) : ℝ)) ≠ 0 :=
-    (Real.sqrt_pos.2 (by positivity)).ne'
-  have hsq2 : Real.sqrt (((n - k).factorial : ℝ) / ((n + k).factorial : ℝ)) ≠ 0 :=
-    (Real.sqrt_pos.2 (by positivity)).ne'
-  have hsq3 : Real.sqrt (techProd k) ≠ 0 := (Real.sqrt_pos.2 htech).ne'
+  rw [Real.sqrt_div (by positivity), Real.sqrt_div (by positivity), Real.sqrt_div (by positivity),
+    Real.sqrt_div (by positivity), inv_pow, mul_pow]
   field_simp
-  have hmul : (Real.sqrt ((n : ℝ) / ((n - k : ℕ) : ℝ)) *
-      Real.sqrt (((n - k : ℕ) : ℝ) / (n : ℝ))) *
-      (Real.sqrt (((n - k).factorial : ℝ) / ((n + k).factorial : ℝ)) *
-        Real.sqrt (((n + k).factorial : ℝ) / ((n - k).factorial : ℝ))) = 1 := by
-    rw [hs1, hs2, mul_one]
-  linarith
 
 /-- Two-sided quantitative bounds on the leading Gram coefficient `gramCoeff n k (X^k)` for
 `k < n`. -/
@@ -710,43 +553,23 @@ theorem gramCoeff_X_pow_bounds {n k : ℕ} (hn : 1 ≤ n) (hk : k < n) :
   rw [gramCoeff_X_pow_eq hn hk]
   have hn0 : (0 : ℝ) < n := Nat.cast_pos.2 hn
   have hnk_ge : (1 : ℝ) ≤ ((n - k : ℕ) : ℝ) := by exact_mod_cast (by omega : 1 ≤ n - k)
-  have hnk_le : ((n - k : ℕ) : ℝ) ≤ n := by exact_mod_cast (Nat.sub_le n k)
-  have htech_lb : (3 : ℝ) / 8 ≤ techProd k := three_eighths_le_techProd k
-  have htech_ub : techProd k ≤ 1 := techProd_le_one k
-  have hsqrt_tech_ub : Real.sqrt (techProd k) ≤ 1 :=
-    Real.sqrt_le_iff.2 ⟨by norm_num, by simpa using htech_ub⟩
-  have hsqrt_tech_lb : (1 : ℝ) / 2 ≤ Real.sqrt (techProd k) := by
-    refine Real.le_sqrt_of_sq_le ?_
-    linarith
-  have hpow_nonneg : 0 ≤ (2 * (n : ℝ))⁻¹ ^ k := by positivity
-  have hfac_nonneg : 0 ≤ Real.sqrt (((n + k).factorial : ℝ) / ((n - k).factorial : ℝ)) := by
-    positivity
+  have hnk_le : ((n - k : ℕ) : ℝ) ≤ n := by exact_mod_cast Nat.sub_le n k
+  have htech_ub : Real.sqrt (techProd k) ≤ 1 := Real.sqrt_le_one.2 (techProd_le_one k)
+  have htech_lb : (1 : ℝ) / 2 ≤ Real.sqrt (techProd k) :=
+    Real.le_sqrt_of_sq_le (by linarith [three_eighths_le_techProd k])
+  have htech_pos : 0 < Real.sqrt (techProd k) := Real.sqrt_pos.2 (techProd_pos k)
+  let S := Real.sqrt (((n + k).factorial : ℝ) / ((n - k).factorial : ℝ))
   refine ⟨?_, ?_⟩
   · have h1 : 1 / Real.sqrt (n : ℝ) ≤ Real.sqrt (((n - k : ℕ) : ℝ) / (n : ℝ)) := by
-      rw [Real.sqrt_div (by positivity), one_div, div_eq_mul_inv]
-      exact le_mul_of_one_le_left (by positivity) (Real.one_le_sqrt.2 hnk_ge)
-    have h2 : (2 * (n : ℝ))⁻¹ ^ k * Real.sqrt (((n - k : ℕ) : ℝ) / (n : ℝ)) *
-        Real.sqrt (((n + k).factorial : ℝ) / ((n - k).factorial : ℝ)) ≤
-        (2 * (n : ℝ))⁻¹ ^ k * Real.sqrt (((n - k : ℕ) : ℝ) / (n : ℝ)) *
-          Real.sqrt (((n + k).factorial : ℝ) / ((n - k).factorial : ℝ)) / Real.sqrt (techProd k) :=
-      le_div_self (by positivity) (Real.sqrt_pos.2 (techProd_pos k)) hsqrt_tech_ub
-    calc (1 / Real.sqrt (n : ℝ)) * (2 * (n : ℝ))⁻¹ ^ k *
-          Real.sqrt (((n + k).factorial : ℝ) / ((n - k).factorial : ℝ))
-        = (2 * (n : ℝ))⁻¹ ^ k * (1 / Real.sqrt (n : ℝ)) *
-            Real.sqrt (((n + k).factorial : ℝ) / ((n - k).factorial : ℝ)) := by ring
-      _ ≤ (2 * (n : ℝ))⁻¹ ^ k * Real.sqrt (((n - k : ℕ) : ℝ) / (n : ℝ)) *
-            Real.sqrt (((n + k).factorial : ℝ) / ((n - k).factorial : ℝ)) := by
-          gcongr
-      _ ≤ _ := h2
-  · have h1 : Real.sqrt (((n - k : ℕ) : ℝ) / (n : ℝ)) ≤ 1 := by
-      rw [Real.sqrt_le_one, div_le_one hn0]
-      exact hnk_le
-    calc (2 * (n : ℝ))⁻¹ ^ k * Real.sqrt (((n - k : ℕ) : ℝ) / (n : ℝ)) *
-          Real.sqrt (((n + k).factorial : ℝ) / ((n - k).factorial : ℝ)) / Real.sqrt (techProd k)
-        ≤ (2 * (n : ℝ))⁻¹ ^ k * 1 *
-            Real.sqrt (((n + k).factorial : ℝ) / ((n - k).factorial : ℝ)) / (1 / 2) := by
-          gcongr
-      _ = 2 * (2 * (n : ℝ))⁻¹ ^ k *
-            Real.sqrt (((n + k).factorial : ℝ) / ((n - k).factorial : ℝ)) := by ring
+      rw [Real.sqrt_div (by positivity)]
+      gcongr
+      exact Real.one_le_sqrt.2 hnk_ge
+    calc (1 / Real.sqrt (n : ℝ)) * (2 * (n : ℝ))⁻¹ ^ k * S
+        = (2 * (n : ℝ))⁻¹ ^ k * (1 / Real.sqrt (n : ℝ)) * S / 1 := by ring
+      _ ≤ _ := by gcongr
+  · have h1 : Real.sqrt (((n - k : ℕ) : ℝ) / (n : ℝ)) ≤ 1 :=
+      Real.sqrt_le_one.2 ((div_le_one hn0).2 hnk_le)
+    calc _ ≤ (2 * (n : ℝ))⁻¹ ^ k * 1 * S / (1 / 2) := by gcongr
+      _ = _ := by ring
 
 end Cslib.DiscreteChebyshev
