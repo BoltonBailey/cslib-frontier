@@ -329,24 +329,31 @@ theorem execScratchRegOnly {r d m base S w₁ w₂ L T : ℕ} (hm : m ≤ 7 * d 
     (scratchEmbed_injective r d m hm)
   exact ⟨heb, multiRel_frame_ge hrel (heb.bounded hrel.tgt_bounded) (fun _ _ => by grind) hym⟩
 
+private structure CopyPairPost {r d m base S w₁ w₂ L : ℕ} (hm : m ≤ 7 * d + 14)
+    (hin : 4 + d + d ≤ m) (src : Data r) (x : Data (multiRegs r d)) (i j : Fin r)
+    (x₁ x₂ : Data (multiRegs r d)) : Prop where
+  h₁ : ExecBounded w₂ L (copyToScratch r d i 4 (by omega)) x x₁ (d + 1)
+  h₂ : ExecBounded w₂ L (copyToScratch r d j (4 + d) (by omega)) x₁ x₂ (d + 1)
+  rel : MultiRel r d base S w₁ w₂ src x₂
+  mem : x₂.mem = x.mem
+  bddL : Bounded (radix w₂) (x₂.comap (scratchEmbed r d m hm))
+    (List.ofFn fun k : Fin d => ⟨4 + k.val, by omega⟩)
+  bddR : Bounded (radix w₂) (x₂.comap (scratchEmbed r d m hm))
+    (List.ofFn fun k : Fin d => ⟨4 + d + k.val, by omega⟩)
+  valL : value (radix w₂) (x₂.comap (scratchEmbed r d m hm))
+    (List.ofFn fun k : Fin d => ⟨4 + k.val, by omega⟩) = src.regs i
+  valR : value (radix w₂) (x₂.comap (scratchEmbed r d m hm))
+    (List.ofFn fun k : Fin d => ⟨4 + d + k.val, by omega⟩) = src.regs j
+
 private theorem copyPairToScratch_exec {r d m base S w₁ w₂ L : ℕ} (hm : m ≤ 7 * d + 14)
     (hin : 4 + d + d ≤ m) {src : Data r} {x : Data (multiRegs r d)}
     (hrel : MultiRel r d base S w₁ w₂ src x) (i j : Fin r) :
-    ∃ x₁ x₂, ExecBounded w₂ L (copyToScratch r d i 4 (by omega)) x x₁ (d + 1) ∧
-      ExecBounded w₂ L (copyToScratch r d j (4 + d) (by omega)) x₁ x₂ (d + 1) ∧
-      MultiRel r d base S w₁ w₂ src x₂ ∧ x₂.mem = x.mem ∧
-      Bounded (radix w₂) (x₂.comap (scratchEmbed r d m hm))
-        (List.ofFn fun k : Fin d => ⟨4 + k.val, by omega⟩) ∧
-      Bounded (radix w₂) (x₂.comap (scratchEmbed r d m hm))
-        (List.ofFn fun k : Fin d => ⟨4 + d + k.val, by omega⟩) ∧
-      value (radix w₂) (x₂.comap (scratchEmbed r d m hm))
-        (List.ofFn fun k : Fin d => ⟨4 + k.val, by omega⟩) = src.regs i ∧
-      value (radix w₂) (x₂.comap (scratchEmbed r d m hm))
-        (List.ofFn fun k : Fin d => ⟨4 + d + k.val, by omega⟩) = src.regs j := by
-  obtain ⟨x₁, h₁, hr₁, hm₁, hmap₁, hfr₁⟩ :=
-    copyToScratch_rel_exec (L := L) (by omega : 4 + d ≤ _) hrel i
-  obtain ⟨x₂, h₂, hr₂, hm₂, hmap₂, hfr₂⟩ :=
-    copyToScratch_rel_exec (L := L) (by omega : 4 + d + d ≤ _) hr₁ j
+    ∃ x₁ x₂, CopyPairPost (base := base) (S := S) (w₁ := w₁) (w₂ := w₂) (L := L)
+      hm hin src x i j x₁ x₂ := by
+  obtain ⟨x₁, h₁, hm₁, hmap₁, hfr₁⟩ :=
+    copyToScratch_exec (w₂ := w₂) (L := L) (by omega : 4 + d ≤ _) i x
+  obtain ⟨x₂, h₂, hm₂, hmap₂, hfr₂⟩ :=
+    copyToScratch_exec (w₂ := w₂) (L := L) (by omega : 4 + d + d ≤ _) j x₁
   have hcl := (comap_slice_map hm (show 4 + d ≤ m by omega) x₂).trans
     ((List.map_congr_left fun k hk => by
       obtain ⟨l, rfl⟩ := List.mem_ofFn.mp hk
@@ -355,7 +362,9 @@ private theorem copyPairToScratch_exec {r d m base S w₁ w₂ L : ℕ} (hm : m 
     (hmap₂.trans (List.map_congr_left fun k hk => by
       obtain ⟨l, rfl⟩ := List.mem_ofFn.mp hk
       exact hfr₁ _ (.inl (Nat.lt_trans (multiLimb_lt r d j l) (by omega)))))
-  exact ⟨x₁, x₂, h₁, h₂, hr₂, hm₂.trans hm₁,
+  have hrel₂ := multiRel_frame_ge hrel ((h₁.seq h₂).bounded hrel.tgt_bounded)
+    (fun q hq => (hfr₂ q (.inl (by omega))).trans (hfr₁ q (.inl (by omega)))) (hm₂.trans hm₁)
+  exact ⟨x₁, x₂, h₁, h₂, hrel₂, hm₂.trans hm₁,
     bounded_of_map_eq hcl (hrel.limbs_bounded i), bounded_of_map_eq hcr (hrel.limbs_bounded j),
     (value_of_map_eq hcl).trans (hrel.reg_eq i), (value_of_map_eq hcr).trans (hrel.reg_eq j)⟩
 
@@ -385,14 +394,14 @@ theorem runBinaryLimb_exec {r d m base S w₁ w₂ L T outOff v : ℕ}
         z.mem = u.mem) :
     ∃ y, ExecBounded w₂ L (runBinaryLimb hm outOff hout sub dst i j) x y (T + 3 * d + 3) ∧
       MultiRel r d base S w₁ w₂ (src.set dst v) y ∧ y.mem = x.mem := by
-  obtain ⟨x₁, x₂, h₁, h₂, hr₂, hm₂, hbl, hbr, hvl, hvr⟩ :=
-    copyPairToScratch_exec (L := L) hm hin hrel i j
-  obtain ⟨z, hz, hzb, hzval, hzm⟩ := hspec (x₂.comap (scratchEmbed r d m hm)) hbl hbr hvl hvr
-  obtain ⟨h₃, hr₃⟩ := execScratchRegOnly (L := L) hm hreg hr₂ hz hzm
+  obtain ⟨_, x₂, hp⟩ := copyPairToScratch_exec (L := L) hm hin hrel i j
+  obtain ⟨z, hz, hzb, hzval, hzm⟩ :=
+    hspec (x₂.comap (scratchEmbed r d m hm)) hp.bddL hp.bddR hp.valL hp.valR
+  obtain ⟨h₃, hr₃⟩ := execScratchRegOnly (L := L) hm hreg hp.rel hz hzm
   have hext := extend_slice_map hm hout z x₂
   obtain ⟨y, h₄, hr₄, hm₄⟩ := copyFromScratch_exec (L := L) (by omega) hr₃ dst hv
     (bounded_of_map_eq hext hzb) ((value_of_map_eq hext).trans hzval)
-  exact ⟨y, (h₁.seq (h₂.seq (h₃.seq h₄))).mono (by omega), hr₄, hm₄.trans (hzm.trans hm₂)⟩
+  exact ⟨y, (hp.h₁.seq (hp.h₂.seq (h₃.seq h₄))).mono (by omega), hr₄, hm₄.trans (hzm.trans hp.mem)⟩
 
 /-- Evaluate a source comparison condition `cond : Cond r` on the multi-limb layout, placing the
 result bit (`1` iff `cond.Holds src`) in `multiCondReg r d` and `1` in `multiOneReg r d`. -/
@@ -432,10 +441,9 @@ theorem compileCondMulti_execBounded {r d base S w₁ w₂ L : ℕ} (hw₂ : 1 �
         y.regs (multiOneReg r d) = 1 ∧ y.regs (multiCondReg r d) ≤ 1 ∧
         (y.regs (multiCondReg r d) = 1 ↔ P) := by
     let hm : 2 * d + 5 ≤ 7 * d + 14 := by omega
-    obtain ⟨x₁, x₂, h₁, h₂, hr₂, hm₂, hbl, hbr, hvl, hvr⟩ :=
-      copyPairToScratch_exec (L := L) hm (by omega) hrel i j
-    obtain ⟨z, hz, hzle, hziff, hzm⟩ := hspec _ hbl hbr hvl hvr
-    obtain ⟨h₃, hr₃⟩ := execScratchRegOnly (L := L) hm hreg hr₂ hz hzm
+    obtain ⟨_, x₂, hp⟩ := copyPairToScratch_exec (L := L) hm (by omega) hrel i j
+    obtain ⟨z, hz, hzle, hziff, hzm⟩ := hspec _ hp.bddL hp.bddR hp.valL hp.valR
+    obtain ⟨h₃, hr₃⟩ := execScratchRegOnly (L := L) hm hreg hp.rel hz hzm
     have hc_eq : (z.extend (scratchEmbed r d (2 * d + 5) hm) x₂).regs
         (multiScratch r d ⟨4 + 2 * d, by grind⟩) = z.regs (cmpOut d) := by grind
     have h4 := copyEq (w := w₂) (L := L) (d := multiCondReg r d) hc_eq
@@ -445,19 +453,19 @@ theorem compileCondMulti_execBounded {r d base S w₁ w₂ L : ℕ} (hw₂ : 1 �
     have hr4 := multiRel_set_of_ge hr₃ (j := multiCondReg r d) (by grind)
       (hc_eq ▸ hr₃.tgt_bounded.1 (multiScratch r d ⟨4 + 2 * d, by grind⟩))
     have hr45 := multiRel_set_of_ge hr4 (j := multiOneReg r d) (v := 1) (by grind) (by fits)
-    exact ⟨_, (h₁.seq (h₂.seq (h₃.seq (h4.seq h5)))).mono (by omega),
-      hr45, hzm.trans hm₂, by grind, by grind, by grind⟩
+    exact ⟨_, (hp.h₁.seq (hp.h₂.seq (h₃.seq (h4.seq h5)))).mono (by omega),
+      hr45, hzm.trans hp.mem, by grind, by grind, by grind⟩
   cases cond with
   | eq i j =>
     exact run (eqCode d) (eqCode_isRegOnlyCode d) i j (src.regs i = src.regs j)
       fun u ha hb hva hvb => by
-        obtain ⟨z, hz, hle, hiff, hm, _⟩ := eqCode_exec hw₂ d u ha hb
-        exact ⟨z, hz.mono (by omega), hle, by simpa [hva, hvb] using hiff, hm⟩
+        obtain ⟨z, hz, hle, hiff, hrest⟩ := eqCode_exec hw₂ d u ha hb
+        exact ⟨z, hz.mono (by omega), hle, by simpa [hva, hvb] using hiff, hrest.1⟩
   | lt i j =>
     exact run (ltCode d) (ltCode_isRegOnlyCode d) i j (src.regs i < src.regs j)
       fun u ha hb hva hvb => by
-        obtain ⟨z, hz, hle, hiff, hm, _⟩ := ltCode_exec d u ha hb
-        exact ⟨z, hz, hle, by simpa [hva, hvb] using hiff, hm⟩
+        obtain ⟨z, hz, hle, hiff, hrest⟩ := ltCode_exec d u ha hb
+        exact ⟨z, hz, hle, by simpa [hva, hvb] using hiff, hrest.1⟩
 
 /-- Recover the logical register index and limb offset encoded by `multiLimb r d i k`. -/
 theorem multiLimb_div_mod (r d : ℕ) (i : Fin r) (k : Fin d) :

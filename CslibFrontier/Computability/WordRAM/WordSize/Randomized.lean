@@ -148,6 +148,17 @@ private theorem multi_firstTry_core {isExact : Bool} {C a r base S w₁ w₂ max
   let cap := oversampleCap C a
   set F := randMultiFirstTryFactor C a maxBits
   have hFop : multiStepFactor cap maxBits ≤ F := le_max_left _ _
+  have mkLoop (isU : Bool) (cond : Cond r) (body : Code (wordBasis isExact) r) {x₀ : Data r}
+      {m : ProbComp (Data r × ℕ)} (hmin : ∀ z ∈ m.support, 1 ≤ z.2)
+      (hi : multiLoopFirstTry C a r base S w₁ w₂ maxBits n f p E isU cond body x₀ m) :
+      multiCodeFirstTry C a r base S w₁ w₂ maxBits n f p E
+        (if isU then .loopUntil cond body else .loop cond body) x₀ m ∧
+        ∀ u cond' body',
+          (if isU then Code.loopUntil cond body else Code.loop cond body) =
+            (if u then .loopUntil cond' body' else .loop cond' body') →
+          multiLoopFirstTry C a r base S w₁ w₂ maxBits n f p E u cond' body' x₀ m :=
+    ⟨multiFirstTry_loopPre hf hw₂ hE isU cond body hmin hi, fun u _ _ heq => by
+      cases isU <;> cases u <;> cases heq <;> exact hi⟩
   induction h with
   | @skip x₀ =>
     refine ⟨fun x pc t_tot hxb hr _ _ _ => ?_, fun u _ _ hc => by cases u <;> cases hc⟩
@@ -172,54 +183,36 @@ private theorem multi_firstTry_core {isExact : Bool} {C a r base S w₁ w₂ max
     exact ⟨multiFirstTry_seq c₁ c₂ (ih₁ (le_trans (le_max_left _ _) hbits)).1
       fun z₁ hz₁ => (ih₂ z₁ hz₁ (le_trans (le_max_right _ _) hbits)).1,
       fun u _ _ hc => by cases u <;> cases hc⟩
-  | @branch_pos cond pos neg _ _ hc _ ih =>
-    exact ⟨multiFirstTry_branch hf hw₂ hE true cond pos neg hc
-        (ih (le_trans (le_max_left _ _) hbits)).1,
-      fun u _ _ heq => by cases u <;> cases heq⟩
-  | @branch_neg cond pos neg _ _ hc _ ih =>
-    exact ⟨multiFirstTry_branch hf hw₂ hE false cond pos neg hc
-        (ih (le_trans (le_max_right _ _) hbits)).1,
-      fun u _ _ heq => by cases u <;> cases heq⟩
-  | @loop_exit cond body x₀ hc =>
-    have hi := multiFirstTry_loopExit (C := C) (a := a) (maxBits := maxBits) (f := f) (p := p)
-      (w₁ := w₁) (w₂ := w₂) (base := base) (S := S) hE false cond body hc
-    exact ⟨multiFirstTry_loopPre hf hw₂ hE false cond body (fun z hz => by
-        supp_cases hz
-        omega) hi, by
-      rintro ⟨⟩ cond' body' heq
-      · obtain ⟨rfl, rfl⟩ := heq
-        exact hi
-      · cases heq⟩
-  | @loopUntil_exit cond body x₀ hc =>
-    have hi := multiFirstTry_loopExit (C := C) (a := a) (maxBits := maxBits) (f := f) (p := p)
-      (w₁ := w₁) (w₂ := w₂) (base := base) (S := S) hE true cond body hc
-    exact ⟨multiFirstTry_loopPre hf hw₂ hE true cond body (fun z hz => by
-        supp_cases hz
-        omega) hi, by
-      rintro ⟨⟩ cond' body' heq
-      · cases heq
-      · obtain ⟨rfl, rfl⟩ := heq
-        exact hi⟩
-  | @loop_iter cond body x₀ m₁ m₂ hc _ _ ih₁ ih₂ =>
-    have hi := multiFirstTry_loopIter hf hw₂ hE false cond body hc (ih₁ hbits).1
-      fun z₁ hz₁ => (ih₂ z₁ hz₁ hbits).2 false cond body rfl
-    exact ⟨multiFirstTry_loopPre hf hw₂ hE false cond body (fun z hz => by
-        supp_cases hz with ⟨_, _, _, _, rfl⟩
-        omega) hi, by
-      rintro ⟨⟩ cond' body' heq
-      · obtain ⟨rfl, rfl⟩ := heq
-        exact hi
-      · cases heq⟩
+  | @branch_pos cond pos neg _ _ hc _ ih | @branch_neg cond pos neg _ _ hc _ ih =>
+    refine ⟨?_, fun u _ _ heq => by cases u <;> cases heq⟩
+    first
+      | exact multiFirstTry_branch hf hw₂ hE true cond pos neg hc
+          (ih (le_trans (le_max_left _ _) hbits)).1
+      | exact multiFirstTry_branch hf hw₂ hE false cond pos neg hc
+          (ih (le_trans (le_max_right _ _) hbits)).1
+  | @loop_exit cond body x₀ hc | @loopUntil_exit cond body x₀ hc =>
+    have hstep {k : ℕ} (hk : 1 ≤ k) :
+        ∀ z ∈ (pure (x₀, k) : ProbComp (Data r × ℕ)).support, 1 ≤ z.2 := fun _ hz => by
+      supp_cases hz
+      omega
+    first
+      | exact mkLoop false cond body (hstep (by omega))
+          (multiFirstTry_loopExit (C := C) (a := a) (maxBits := maxBits) (f := f) (p := p)
+            (w₁ := w₁) (w₂ := w₂) (base := base) (S := S) hE false cond body hc)
+      | exact mkLoop true cond body (hstep (by omega))
+          (multiFirstTry_loopExit (C := C) (a := a) (maxBits := maxBits) (f := f) (p := p)
+            (w₁ := w₁) (w₂ := w₂) (base := base) (S := S) hE true cond body hc)
+  | @loop_iter cond body x₀ m₁ m₂ hc _ _ ih₁ ih₂
   | @loopUntil_iter cond body x₀ m₁ m₂ hc _ _ ih₁ ih₂ =>
-    have hi := multiFirstTry_loopIter hf hw₂ hE true cond body hc (ih₁ hbits).1
-      fun z₁ hz₁ => (ih₂ z₁ hz₁ hbits).2 true cond body rfl
-    exact ⟨multiFirstTry_loopPre hf hw₂ hE true cond body (fun z hz => by
-        supp_cases hz with ⟨_, _, _, _, rfl⟩
-        omega) hi, by
-      rintro ⟨⟩ cond' body' heq
-      · cases heq
-      · obtain ⟨rfl, rfl⟩ := heq
-        exact hi⟩
+    have hstep : ∀ z ∈ (m₁ >>= fun z₁ => m₂ z₁.1 >>= fun z₂ =>
+        pure (z₂.1, z₁.2 + z₂.2 + 2)).support, 1 ≤ z.2 := fun _ hz => by
+      supp_cases hz with ⟨_, _, _, _, rfl⟩
+      omega
+    first
+      | exact mkLoop false cond body hstep (multiFirstTry_loopIter hf hw₂ hE false cond body hc
+          (ih₁ hbits).1 fun z₁ hz₁ => (ih₂ z₁ hz₁ hbits).2 false cond body rfl)
+      | exact mkLoop true cond body hstep (multiFirstTry_loopIter hf hw₂ hE true cond body hc
+          (ih₁ hbits).1 fun z₁ hz₁ => (ih₂ z₁ hz₁ hbits).2 true cond body rfl)
 
 private theorem compileCodeRand_firstTry_grow {isExact : Bool} {C a r base S w₁ w₂ T : ℕ}
     (hw₂ : 2 ≤ w₂) (hle : w₁ ≤ w₂) (hC : w₁ ≤ C * w₂) (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
@@ -238,7 +231,8 @@ private theorem compileCodeRand_firstTry_grow {isExact : Bool} {C a r base S w�
   have hr := hm'.toExecRand.runRand_program out
     (T := singleStepFactor * T + randBidirOverhead r C a + 1) fun z' hz' => by
       obtain ⟨q', hq'⟩ := exists_hasTrace_of_mem_support hz'
-      obtain ⟨z, _, hzt, -, -, -, -, hzs, -⟩ := htr z' q' hq'
+      obtain ⟨z, _, hzt, -, hrest⟩ := htr z' q' hq'
+      obtain ⟨_, _, _, hzs, _⟩ := hrest
       have := hT z hzt.mem_support
       nlinarith
   rw [← hd, ProbComp.eval_map, PMF.map_comp, PMF.toOuterMeasure_map_apply,
@@ -251,7 +245,8 @@ private theorem compileCodeRand_firstTry_grow {isExact : Bool} {C a r base S w�
         src.mem (y.comap (Fin.castAdd r))) ∘ Prod.fst) ⁻¹' E
     · have hz's : z' ∈ m'.support := ProbComp.support_eval _ ▸ (PMF.mem_support_iff _ _).mpr hz'
       obtain ⟨q', hq'⟩ := exists_hasTrace_of_mem_support hz's
-      obtain ⟨z, _, _, -, hzr, hztail, hzm, -⟩ := htr z' q' hq'
+      obtain ⟨z, _, _, -, hrest⟩ := htr z' q' hq'
+      obtain ⟨hzr, hztail, hzm, -⟩ := hrest
       have hmem' : z' ∈ (fun z : Data (randBidirRegs r C a) × ℕ =>
           RandCfg.halted (z.1.regs out) z.1) ⁻¹' Ef :=
         ⟨z.1, decodeMulti_eq hzr hztail ▸ hmem, z'.1.regs out, z'.1, rfl, hzr, hztail, hzm⟩
@@ -284,16 +279,15 @@ private theorem compileCodeRand_firstTry_halt_lhs {isExact : Bool} {C a r base S
   · by_cases hze : z.1 ∈ E
     · rw [Set.indicator_of_mem (show z ∈ Prod.fst ⁻¹' E from hze)]
       refine le_mul_of_one_le_right' (le_iInf₂ fun u ⟨_, hur, hum⟩ => ?_)
-      have hhalt_at : p[c'.size]? = some (.halt out) := by simp [p, Code.program]
+      have hh : p[c'.size]? = some (.halt out) := by simp [p, Code.program]
       have hhalt : evalRand w₂ p 1 ⟨c'.size, u⟩ = PMF.pure (.halted (u.regs out) u) := by
-        simp [evalRand, runRand_succ, stepRand_halt (s := ⟨c'.size, u⟩) hhalt_at]
+        simp [evalRand, runRand_succ, stepRand_halt (s := ⟨c'.size, u⟩) hh]
       have hmem : RandCfg.halted (u.regs out) u ∈ Ef :=
         ⟨z.1, hze, u.regs out, u, rfl, hur, execRandBounded_mem_tail h z hzs,
           fun j hj => (hum j hj).trans (congrFun hm_eq j)⟩
-      have hone : (1 : ℝ≥0∞) = (evalRand w₂ p 1 ⟨pcE, u⟩).toOuterMeasure Ef := by
-        rw [hsz, hhalt, PMF.toOuterMeasure_pure_apply]
-        simp [hmem]
-      refine (le_of_eq hone).trans
+      rw [hsz]
+      exact (le_of_eq (show (1 : ℝ≥0∞) = (evalRand w₂ p 1 ⟨c'.size, u⟩).toOuterMeasure Ef by
+          simp [hhalt, PMF.toOuterMeasure_pure_apply, hmem])).trans
         (evalRand_toOuterMeasure_mono w₂ p _ hEf (Nat.le_sub_of_add_le (by
           have := Nat.mul_le_mul_left F (hT z hzs)
           omega)))
@@ -327,17 +321,16 @@ private theorem compileCodeRand_firstTry_aux {isExact : Bool} {C a r base S w₁
     set F := randMultiFirstTryFactor C a (maxConstBits c)
     set wSlot := Fin.castAdd r (multiScratch r D ⟨0, Nat.succ_pos _⟩)
     set t₁ := tgt.set wSlot w₂
-    obtain ⟨-, ht₁b, hrel₁, hwSlot, hw₁eq, -⟩ := bidir_exactWidth_step (L := 0) htb hrel
+    obtain ⟨-, ht₁b, hrel₁, hwSlot, hrest⟩ := bidir_exactWidth_step (L := 0) htb hrel
+    have hw₁eq := hrest.1
     let negBr := (unpackAllRegsCode r D).seq
       (((compileCodeSingleWithRand isExact (singleRandCode r) c).rename
         (bidirSingleMap r (oversampleCap C a))).seq (packAllRegsCode r D))
     have hc_eq : c' = Code.seq (.op (.exactWidth wSlot))
         (.branch (.lt wSlot (Fin.castAdd r (multiWidthReg r D)))
           ((compileCodeMultiWithRand isExact (oversampleCap C a) (multiRandCode C a) c).rename
-            (Fin.castAdd r)) negBr) := by
-      dsimp only [c']
-      rw [compileCodeRand_def]
-      exact compileCodeWithRand_def ..
+            (Fin.castAdd r)) negBr) :=
+      (compileCodeRand_def ..).trans (compileCodeWithRand_def ..)
     have hp_unfold : p.Contains 0 ((Code.seq (.op (.exactWidth wSlot))
         (.branch (.lt wSlot (Fin.castAdd r (multiWidthReg r D)))
           ((compileCodeMultiWithRand isExact (oversampleCap C a) (multiRandCode C a) c).rename
@@ -349,17 +342,9 @@ private theorem compileCodeRand_firstTry_aux {isExact : Bool} {C a r base S w₁
           (multiRandCode C a) c).rename (Fin.castAdd r)).assemble (2 + (negBr.size + 1))) := by
       have h := hpbr.cons_tail.append_right.cons_tail
       rw [Program.Code.length_assemble] at h
-      have heq : 0 + Program.Code.size (Code.op (Op.exactWidth wSlot)) + 1 + negBr.size + 1 =
-          2 + (negBr.size + 1) := by
-        change 0 + 1 + 1 + negBr.size + 1 = _
-        omega
-      have heq2 : 0 + Program.Code.size (Code.op (Op.exactWidth wSlot)) + negBr.size + 2 =
-          2 + (negBr.size + 1) := by
-        change 0 + 1 + negBr.size + 2 = _
-        omega
-      convert h using 1
-      · exact heq.symm
-      · exact congrArg _ heq2.symm
+      simpa only [Code.assemble, Code.size, Cslib.Program.Code.size,
+        show 0 + 1 + 1 + negBr.size + 1 = 2 + (negBr.size + 1) by omega,
+        show 0 + 1 + negBr.size + 2 = 2 + (negBr.size + 1) by omega] using h
     have hm_ft := (multi_firstTry_core (Fin.castAdd_injective (multiRegs r D) r) hw₂ hC hfit
       hEf le_rfl h).1 t₁ _ (F * T + 1) ht₁b hrel₁ trivial hpm fun z hz =>
         (Nat.mul_le_mul_left F (hT z hz)).trans (Nat.le_succ _)
@@ -367,32 +352,25 @@ private theorem compileCodeRand_firstTry_aux {isExact : Bool} {C a r base S w₁
         (compileCodeMultiWithRand isExact (oversampleCap C a) (multiRandCode C a) c).size =
           c'.size := by
       rw [hc_eq]
-      change _ = 1 + (negBr.size + ((compileCodeMultiWithRand isExact (oversampleCap C a)
-        (multiRandCode C a) c).rename (Fin.castAdd r)).size + 2)
-      rw [Code.size_rename]
+      simp only [Code.size, Cslib.Program.Code.size, Code.size_rename]
       omega
-    have hlhs := compileCodeRand_firstTry_halt_lhs (base := base) (w₂ := w₂) (F := F)
-      (tgt := tgt) (t₁ := t₁) out rfl hsz h hT E
     have hs1 : evalRand w₂ p (F * T + 2 + 1) ⟨0, tgt⟩ = evalRand w₂ p (F * T + 2) ⟨1, t₁⟩ :=
       evalRand_of_step (stepRand_op (s := ⟨0, tgt⟩) hp_unfold.append_left.head
         (by simp [Op.exactWidth, Op.eval, StandardOp.evalExact, Data.put, fits_self, t₁]))
     have hs2 : evalRand w₂ p (F * T + 2) ⟨1, t₁⟩ =
         evalRand w₂ p (F * T + 1) ⟨2 + (negBr.size + 1), t₁⟩ := by
-      have hc : (Cond.lt wSlot (Fin.castAdd r (multiWidthReg r D))).Holds t₁ := by
-        change t₁.regs wSlot < t₁.regs _
-        rw [hwSlot, hw₁eq]
-        omega
       have hst := stepRand_branch (w := w₂) (s := ⟨1, t₁⟩) hpbr.head
-      simp only [hc, ↓reduceIte] at hst
+      simp only [show (Cond.lt wSlot (Fin.castAdd r (multiWidthReg r D))).Holds t₁ by
+        grind [Cond.Holds], ↓reduceIte] at hst
       exact evalRand_of_step (by
-        change stepRand w₂ p (.running ⟨1, t₁⟩) =
-          pure (RandCfg.running ⟨0 + 1 + negBr.size + 2, t₁⟩) at hst
-        simpa only [show 0 + 1 + negBr.size + 2 = 2 + (negBr.size + 1) by omega] using hst)
+        simpa only [Code.size, Cslib.Program.Code.size,
+          show 0 + 1 + negBr.size + 2 = 2 + (negBr.size + 1) by omega] using hst)
     have hqR : expectedQueries m ≤ R := by
       simpa [expectedQueries] using OracleComp.expectedCost_le_of_isCostBounded ProbComp.unifOracle
         hR
     rw [hs1, hs2]
-    exact hlhs.trans (hm_ft.trans (add_le_add le_rfl
+    exact (compileCodeRand_firstTry_halt_lhs (base := base) (w₂ := w₂) (F := F)
+      (tgt := tgt) (t₁ := t₁) out rfl hsz h hT E).trans (hm_ft.trans (add_le_add le_rfl
       ((mul_le_mul_right hqR (maxRejectProb C a w₁ w₂)).trans_eq (mul_comm _ _))))
 
 /-- Parameterized deterministic-clock first-try probability bound on

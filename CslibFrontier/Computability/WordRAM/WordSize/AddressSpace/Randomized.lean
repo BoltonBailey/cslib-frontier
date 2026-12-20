@@ -134,8 +134,9 @@ private theorem detReach_of_execBounded_zero [DecidableEq ι] {r w pc T : ℕ}
     (hp : Contains p pc ((AddressSpace.Code.ofCodeRegOnly c).assemble pc)) :
     ∃ k, k ≤ T ∧ DetReach w p pk ⟨pc, x⟩
       ⟨pc + c.size, ⟨y.regs, x.addressSpaces⟩⟩ k := by
-  obtain ⟨_, _, k, hk, _, ⟨rfl, hpk⟩, hdr⟩ :=
+  obtain ⟨_, _, k, hk, hrest⟩ :=
     DetReach.of_codeExecPeak (CodeExecPeak.of_execBounded_zero (σ := σ) (x := x) h) hp
+  obtain ⟨_, ⟨rfl, hpk⟩, hdr⟩ := hrest
   rw [AddressSpace.Code.size_ofCodeRegOnly] at hdr
   exact ⟨k, hk, hdr.mono_peak fun t => (hpk t).le.trans (hfr t)⟩
 
@@ -159,13 +160,9 @@ private theorem oversampleRejectProb_le_retryProb {w₂ d a b : ℕ} (hb : b < r
       (((b + 1) * (β ^ K / (b + 1)) : ℕ) : ℝ≥0∞) / ((β ^ K : ℕ) : ℝ≥0∞) := by
     rw [Nat.mul_comm, ← acceptSet_card (Nat.succ_pos b)]
     exact half_le_accept_prob (a := a) hb
-  have hsum : (1 : ℝ≥0∞) / 2 + oversampleRejectProb β K (b + 1) ≤ 1 / 2 + 1 / 2 := by
-    calc (1 : ℝ≥0∞) / 2 + oversampleRejectProb β K (b + 1)
-        ≤ (((b + 1) * (β ^ K / (b + 1)) : ℕ) : ℝ≥0∞) / ((β ^ K : ℕ) : ℝ≥0∞) +
-            oversampleRejectProb β K (b + 1) := add_le_add hhalf le_rfl
-      _ = 1 := oversampleRejectProb_add_accept (Nat.two_pow_pos _)
-      _ = 1 / 2 + 1 / 2 := ENNReal.add_halves 1 |>.symm
-  exact (ENNReal.add_le_add_iff_left (by norm_num : (1 : ℝ≥0∞) / 2 ≠ ⊤)).mp hsum
+  exact (ENNReal.add_le_add_iff_left (by norm_num : (1 : ℝ≥0∞) / 2 ≠ ⊤)).mp
+    ((add_le_add hhalf le_rfl).trans_eq
+      ((oversampleRejectProb_add_accept (Nat.two_pow_pos _)).trans (ENNReal.add_halves 1).symm))
 
 private theorem trial_tag_law {d a w₂ b : ℕ}
     {mt : ProbComp (WordRAM.Data (oversampleRegs d a) × ℕ)}
@@ -261,7 +258,7 @@ private theorem oversampleTrial_reachTree [DecidableEq ι] {d a w₂ b pcL : ℕ
           (by simp [AddressSpace.step, hpL.head, Cond.Holds, hd1, hz0])
           (.step hfr (by simp [AddressSpace.step, body, hpL.cons_tail.head]) (.refl hfr))))
     · exact ReachTree.of_detReach _ (.step hfr hback (.refl hfr))
-  convert hrt2 using 1
+  refine Eq.mp (congrArg (ReachTree w₂ p pk ⟨pcL, ⟨uregs, st⟩⟩) ?_) hrt2
   simp only [pmf_norm]
   refine congrArg (PMF.bind mt.eval) (funext fun v => ?_)
   by_cases hd : v.1.regs (oversampleDone d a) = 1 <;> simp [exitOf, κ, hd, pmf_norm]
@@ -316,13 +313,17 @@ private theorem oversampleCode_geomExec [DecidableEq ι] {d a w₂ pc : ℕ}
     have hrt := oversampleTrial_reachTree (b := b) hfr hpL
       (hudone.trans huinv.zero_eq.symm) hmt (fun v hv => (hsupt v hv).2.1.zero_eq)
     obtain ⟨hnone, hsome⟩ := trial_tag_law (b := b)
-      (fun u hu => ⟨(hsupt u hu).2.2.2.2.1, (hsupt u hu).2.2.2.2.2.2⟩) hlawt
+      (fun u hu =>
+        let ⟨_, _, _, _, hrest⟩ := hsupt u hu
+        let ⟨hvov, _, hacc⟩ := hrest
+        ⟨hvov, hacc⟩) hlawt
     refine ⟨_, _, le_rfl, hrt, fun z hz => ?_,
       (congrFun (congrArg DFunLike.coe ?htag) none).trans hnone,
       fun j => (congrFun (congrArg DFunLike.coe ?htag) (some j)).trans (hsome j)⟩
     · supp_cases hz with ⟨v, hv, rfl⟩
       have hvs := ProbComp.support_eval mt ▸ hv
-      obtain ⟨hvt, hvinv, _, hvob, hvov, hvdle, _⟩ := hsupt v hvs
+      obtain ⟨hvt, hvinv, _, hvob, hrest⟩ := hsupt v hvs
+      obtain ⟨hvov, hvdle, _⟩ := hrest
       have hvb : v.1.Bounded w₂ := hmt.toExecRand.bounded hub hvs
       have hvm : v.1.mem = fun _ => 0 := hvinv.mem_eq
       split_ifs with hd1 <;> dsimp only
@@ -373,7 +374,8 @@ private theorem multiRandCode_geomExec [DecidableEq ι] {r C a base w₁ w₂ pc
     (c₁ := AddressSpace.Code.ofCodeRegOnly (cOs.rename emb))
     (c₂ := AddressSpace.Code.ofCodeRegOnly cPost) hpMid
   rw [AddressSpace.Code.size_ofCodeRegOnly, WordRAM.Code.size_rename] at hpPost
-  obtain ⟨y, hey, hym, hrel_y, hbd_in, hin_val⟩ := multiRand_prepare (L := 0) hw₂ hC s hrel
+  obtain ⟨y, hey, hym, hrel_y, hprep⟩ := multiRand_prepare (L := 0) hw₂ hC s hrel
+  obtain ⟨hbd_in, hin_val⟩ := hprep
   obtain ⟨kPre, hkPre, hdrPre⟩ := detReach_of_execBounded_zero hey hfr hp.append_left
   obtain ⟨hpad, hemb⟩ := embed_replicate_halt_assemble hpOs
   have hyb : (⟨y.regs ∘ emb, fun _ => 0⟩ : WordRAM.Data _).Bounded w₂ :=
@@ -386,23 +388,18 @@ private theorem multiRandCode_geomExec [DecidableEq ι] {r C a base w₁ w₂ pc
   have hosR := hos.rename hinj hemb
   refine GeomExec.of_setup_teardown (c_post := osTailLen C a + (D + 1)) hdrPre hosR ?_ ?_
   · rintro j _ ⟨u, ⟨hupc, huas, hupost, huval⟩, rfl⟩
-    have huas' : u.data.addressSpaces = x.addressSpaces := huas
     have hupost' : OversamplePost (3 * C) a w₂ (y.comap emb) ⟨u.data.regs, fun _ => 0⟩ := by
       rw [WordRAM.Data.comap, hym]
       exact hupost
     obtain ⟨z, hez, hrel_z, hzm, _⟩ := multiRand_finish (L := 0) d s hrel_y hin_val hupost'
     obtain ⟨kPost, hkPost, hdrPost⟩ := detReach_of_execBounded_zero (c := cPost)
-      (x := u.data.extend emb yAS) hez
-      (fun t => by simpa [huas'] using hfr t) hpPost
+      (x := u.data.extend emb yAS) hez (fun t => by simpa [huas] using hfr t) hpPost
     have hsz : pc + cPre.size + cOs.size + cPost.size = pc + (multiRandCode C a d s).size := by
       simp only [multiRandCode_def, cPre, cOs, cPost, D, Cslib.Program.Code.size,
         WordRAM.Code.size_rename, Nat.add_assoc]
     have hzm0 : z.mem = fun _ => 0 := hzm.trans hym
-    refine ⟨⟨pc + (multiRandCode C a d s).size, ⟨z.regs, x.addressSpaces⟩⟩, kPost, hkPost, ?_,
-      rfl, rfl, huval ▸ hzm0 ▸ hrel_z⟩
-    rw [hsz, AddressSpace.Data.extend_addressSpaces, huas'] at hdrPost
-    rw [hupc]
-    exact hdrPost
+    refine ⟨⟨pc + (multiRandCode C a d s).size, ⟨z.regs, x.addressSpaces⟩⟩, kPost, hkPost,
+      hupc.symm ▸ hsz ▸ huas ▸ hdrPost, rfl, rfl, huval ▸ hzm0 ▸ hrel_z⟩
   · dsimp only [D, multiRandFirstTrySteps, osTailLen, oversampleCap] at hkPre ⊢
     omega
 
@@ -449,8 +446,9 @@ theorem asMultiRand_geomExec [DecidableEq ι] {r k C a w₁ w₂ pc : ℕ}
       (u.data.extend (asMultiEmbed r D k) x) :=
     asMultiRel_of_regZero hrel hru huas
       (fun i => AddressSpace.Data.extend_regs_apply hinj _ _ i) hsz_u
-  obtain ⟨z, hez, hrz, hzas, hzscr, hzsz⟩ := clearASMultiAll_execPeak (σ := σ) hrel_u
-  obtain ⟨_, _, kClr, hkClr, _, ⟨hz', hpk⟩, hdrClr⟩ := DetReach.of_codeExecPeak hez hpClr
+  obtain ⟨z, hez, hrz, hzas, hzrest⟩ := clearASMultiAll_execPeak (σ := σ) hrel_u
+  obtain ⟨_, _, kClr, hkClr, hrest⟩ := DetReach.of_codeExecPeak hez hpClr
+  obtain ⟨_, ⟨hz', hpk⟩, hdrClr⟩ := hrest
   rw [hz'] at hdrClr
   have hsz : pc + (multiRandCode C a d s).size + (clearASMultiAll (σ := σ) r D k).size =
       pc + (asMultiRand (σ := σ) (k := k) C a d s).size := by
@@ -458,7 +456,7 @@ theorem asMultiRand_geomExec [DecidableEq ι] {r k C a w₁ w₂ pc : ℕ}
       AddressSpace.Code.size_ofCodeRegOnly, Nat.add_assoc]
   have has : z.addressSpaces = x.addressSpaces := hzas.trans huas
   refine ⟨⟨pc + (asMultiRand (σ := σ) (k := k) C a d s).size, z⟩, kClr, hkClr, ?_,
-    rfl, hrz, has, hzscr, fun q => (hzsz q).trans (hsz_u q)⟩
+    rfl, hrz, has, hzrest.1, fun q => (hzrest.2 q).trans (hsz_u q)⟩
   rw [hupc, ← hsz]
   exact hdrClr.mono_peak fun t => (hpk t).le.trans (by simpa [huas] using hfr t)
 
@@ -517,9 +515,8 @@ private theorem twoPowRands_of_rand [DecidableEq ι] {B : Basis} {r w : ℕ}
     TwoPowRands w p ⟨s.pc + 1, s.data.set dst j.val⟩ := by
   intro n u hu
   refine h (n + 1) u ?_
-  change AddressSpace.Outcome.next u ∈
-    (AddressSpace.stepRand w p (.next s) >>= AddressSpace.runRand w p n).eval.support
-  rw [ProbComp.eval_bind, eval_stepRand_rand (pc := s.pc) (x := s.data) hpc hfit]
+  simp only [AddressSpace.evalRand, AddressSpace.runRand, ProbComp.eval_bind]
+  rw [eval_stepRand_rand (pc := s.pc) (x := s.data) hpc hfit]
   simp only [supp_norm]
   exact ⟨_, ⟨j, rfl⟩, hu⟩
 
@@ -551,9 +548,9 @@ rejection probability vanishes on powers of two). -/
   frontier_le h :=
     (compileMultiRandSubprogSim hpInj baseOf hdrOf unusedOf hw₂ hC hp₂).frontier_le h.1
   det_step := fun ⟨hr, ht⟩ hs hok => by
-    obtain ⟨s₂', k, hk1, hk2, hdr, hr'⟩ :=
+    obtain ⟨s₂', k, hk1, hk2, hrest⟩ :=
       (compileMultiRandSubprogSim hpInj baseOf hdrOf unusedOf hw₂ hC hp₂).det_step hr hs hok
-    exact ⟨s₂', k, hk1, hk2, hdr, hr', twoPowRands_of_step ht hs⟩
+    exact ⟨s₂', k, hk1, hk2, hrest.1, hrest.2, twoPowRands_of_step ht hs⟩
   rand_step := fun {s₁ _ dst src} ⟨hr, ht⟩ hpc hfit _ => by
     obtain ⟨hd, hc, _, hk⟩ := CodeMacro.Sound.blockRel_at_rand _ hp₂ hr hpc
     obtain ⟨t, hpow⟩ := ht 0 s₁ (by simp [AddressSpace.evalRand, AddressSpace.runRand])
@@ -630,7 +627,8 @@ private theorem exRandStore_exec {w b : ℕ} (hb : Fits w b) :
       AddressSpace.Data.set, AddressSpace.Data.init, WordRAM.AddressSpace.ofList, hj]
   have h23 := h2.seq_const (B₂ := (1 : ℕ)) h3 (fun _ _ => le_rfl)
   have hcd := (h1.seq_pure h23).mono (by norm_num : ((1 : ℕ) : ℝ≥0∞) + (1 + (1 : ℕ)) ≤ 3)
-  convert hcd.toExecProgramDist using 1
+  refine Eq.mp (congrArg (ExecProgramDist w (exRandStore b).program ⟨0, exSrc w⟩ (fun _ => 1)
+    (3 + 1)) ?_) hcd.toExecProgramDist
   simp only [pmf_norm, out, exStoreOf, x₁, AddressSpace.Data.set,
     AddressSpace.Data.setAddressSpace, Function.update_self]
   refine congrArg (PMF.bind _) (funext fun j => congrArg PMF.pure (funext fun () => by simp))
@@ -674,11 +672,12 @@ private theorem exMultiSimRel (a : ℕ) :
   have hz {j : Fin (asMultiRegs 2 D 1)} (hj : j.val < multiRegs 2 D) (hw : j.val ≠ 2 * D + 1) :
       (exMultiTgt a).regs j = 0 := by
     have hs : j ≠ asMultiSizeReg 2 D 1 0 := Fin.ne_of_val_ne (by
-      change j.val ≠ multiRegs 2 D + 0
+      simp only [asMultiSizeReg, Fin.val_natAdd, Fin.val_zero]
       omega)
     have hwn : j ≠ asMultiWidthReg 2 D 1 := Fin.ne_of_val_ne hw
     exact (Function.update_of_ne hs _ _).trans (Function.update_of_ne hwn _ _)
-  have hlimb (i : Fin 2) (l : Fin D) : (exMultiTgt a).regs (asMultiLimb 2 D 1 i l) = 0 :=
+  have hlimb (i : Fin 2) (l : Fin (3 * oversampleCap 2 a)) :
+      (exMultiTgt a).regs (asMultiLimb 2 (3 * oversampleCap 2 a) 1 i l) = 0 :=
     hz (multiLimb 2 D i l).isLt (Nat.ne_of_lt ((multiLimb_lt 2 D i l).trans (Nat.lt_succ_self _)))
   refine ⟨⟨AddressSpace.Data.bounded_init 5 fun _ =>
       WordRAM.AddressSpace.bounded_ofList_iff.mpr (by decide),
@@ -688,13 +687,12 @@ private theorem exMultiSimRel (a : ℕ) :
     (Function.update_of_ne (Fin.castAdd_ne_natAdd _ 0) _ _).trans (Function.update_self _ _ _),
     fun i l => hlimb i l ▸ Nat.two_pow_pos _,
     fun i => by
-      change Nat.ofDigits (radix 3)
-        (List.ofFn fun l : Fin D => (exMultiTgt a).regs (asMultiLimb 2 D 1 i l)) = 0
-      simp only [hlimb, List.ofFn_const, Nat.ofDigits_replicate_zero],
+      simp only [hlimb, List.ofFn_const, Nat.ofDigits_replicate_zero]
+      rfl,
     fun () => rfl,
     fun () => Function.update_self _ _ _,
     fun () => ex_packed_one_zero (by decide) fun addr hlo hhi => by
-      change addr < 3 at hhi
+      have hhi' : addr < 3 := hhi
       interval_cases addr <;> rfl⟩,
     ⟨hz (multiCondReg 2 D).isLt (show 2 * D + 2 ≠ 2 * D + 1 by omega),
       hz (multiOneReg 2 D).isLt (show 2 * D + 3 ≠ 2 * D + 1 by omega),
@@ -733,9 +731,8 @@ private example :
         WordRAM.AddressSpace.bounded_ofList_iff.mpr (by decide)).set (by decide)).set (by decide),
       fun _ => rfl, fun _ => rfl, by decide, by decide, fun () => by decide, fun () => by decide,
       fun () => ex_packed_one_zero (by decide) fun addr hlo hhi => by
-        have : addr = 1 := by
-          change addr < 2 at hhi
-          omega
+        have hhi' : addr < 2 := hhi
+        have : addr = 1 := by omega
         subst this
         rfl⟩,
       ⟨by decide, fun m => by fin_cases m <;> decide⟩,
@@ -753,8 +750,8 @@ private example :
   refine ⟨compileSingleSubprogSim_isSingleRand ex_unit_inj _ _ _ (by decide) (by decide) hp₂,
     μ₂, ?_, hrep⟩
   have hSexp : S.expFactor = asSingleStepFactor := by
-    change (asSingleStepFactor : ℝ≥0∞) / (1 - 0) = _
-    simp
+    simp only [StepSimCore.expFactor, S, exToStepSim, SubprogSim.toStepSim, sub,
+      compileSingleSubprogSim, tsub_zero, div_one]
   have hSh : S.cHalt = 1 := rfl
   have hSpk : S.peakMap (fun _ => 1) = fun _ => 2 := funext fun () => by decide
   rw [hSexp, hSh, hSpk, Nat.cast_one] at hex
@@ -795,8 +792,7 @@ private theorem ex_multi_common (a : ℕ) {q : ℝ≥0∞} (hq : asMultiRandRetr
   have hSpk : S.peakMap (fun _ => 1) = fun _ => 3 :=
     funext fun () => show 1 + packedWords 1 5 3 = 3 by decide
   have hSexp : S.expFactor = (F : ℝ≥0∞) / (1 - q) := by
-    change (S.c : ℝ≥0∞) / (1 - S.q) = _
-    rw [hSc, hSq]
+    rw [StepSimCore.expFactor, hSc, hSq]
   refine ⟨?_, ?_, ?_, fun k => ?_, fun k => ?_⟩
   · obtain ⟨μ₂, hex, hrep⟩ := S.execProgramDist_of_decode hrel hsrc hok
       (fun _ hs _ he => ex_decode_ok hs he)
@@ -891,23 +887,21 @@ private example :
         (by decide : Fits 5 (((exSrc 5).set 1 15).regs 1))] at hs'
       simp only [supp_norm] at hs'
       obtain ⟨_, ⟨j, rfl⟩, hj⟩ := hs'
-      rcases n with _ | n
+      rcases n with _ | _ | _
       · simp only [AddressSpace.runRand, ProbComp.eval_pure, supp_norm,
           AddressSpace.Outcome.next.injEq] at hj
         simp [hj, hprog] at hpc
       · simp only [AddressSpace.runRand, AddressSpace.stepRand, AddressSpace.step, hprog,
           List.getElem?_cons_succ, List.getElem?_cons_zero, pure_bind] at hj
         cases hev : (AddressSpace.Op.store (σ := exSig) (B := wordBasis true)
-            () rfl 0 1).eval 5 (((exSrc 5).set 1 15).set 1 j.val) with
-        | none => simp [hev] at hj
-        | some _ =>
-          cases n with
-          | zero =>
-            simp only [hev, AddressSpace.runRand, ProbComp.eval_pure, supp_norm,
-              AddressSpace.Outcome.next.injEq] at hj
-            simp [hj, hprog] at hpc
-          | succ _ =>
-            simp [hev, AddressSpace.runRand, AddressSpace.stepRand, AddressSpace.step] at hj
+            () rfl 0 1).eval 5 (((exSrc 5).set 1 15).set 1 j.val) <;>
+          simp [hev, supp_norm] at hj
+        simp [hj, hprog] at hpc
+      · simp only [AddressSpace.runRand, AddressSpace.stepRand, AddressSpace.step, hprog,
+          List.getElem?_cons_succ, List.getElem?_cons_zero, pure_bind] at hj
+        cases hev : (AddressSpace.Op.store (σ := exSig) (B := wordBasis true)
+            () rfl 0 1).eval 5 (((exSrc 5).set 1 15).set 1 j.val) <;>
+          simp [hev] at hj
   have hp₂ : Contains c₂.program 0 (c₂.assemble 0) := ⟨[], [.halt], rfl, rfl⟩
   let sub := compileMultiRandSubprogSimTwoPow (C := 2) (a := 0) (w₁ := 5) (w₂ := 3) ex_unit_inj
     (fun _ => 1) (fun _ _ => 7) (fun _ => 0) (by decide) (by decide) hp₂

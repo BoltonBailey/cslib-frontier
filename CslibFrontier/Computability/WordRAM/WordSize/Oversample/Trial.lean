@@ -88,10 +88,10 @@ theorem oversampleRejectProb_lt_two_pow {w₂ d a b : ℕ} (hb : b < radix w₂ 
         (Or.inl (ENNReal.natCast_ne_top _))]
     exact_mod_cast hlt
   · have hr : radix w₂ = 1 := by simp [radix, show w₂ / 2 = 0 by omega]
-    rw [hr] at hb ⊢
-    rw [one_pow] at hb
-    obtain rfl : b = 0 := by omega
-    simp [oversampleRejectProb]
+    have hb0 : b = 0 := by
+      have hlt : b < 1 := by simpa [hr] using hb
+      omega
+    simp [oversampleRejectProb, hr, hb0]
 
 private theorem oversampleRejectProb_lt_pow_inv {w₂ d a b M : ℕ}
     (hM : M ≤ 2 ^ w₂) (hb : b < radix w₂ ^ d) :
@@ -108,55 +108,44 @@ theorem sum_oversampleRejectProb_lt {w₂ d a k M : ℕ} (hk : 0 < k) (_hMpos : 
     (hM : M ≤ 2 ^ w₂) {bs : Fin k → ℕ} (hbs : ∀ i, bs i < radix w₂ ^ d) :
     ∑ i : Fin k, oversampleRejectProb (radix w₂) (oversampleDigits d a) (bs i + 1) <
       (k : ℝ≥0∞) / (M : ℝ≥0∞) ^ a := by
-  let p (i : Fin k) := oversampleRejectProb (radix w₂) (oversampleDigits d a) (bs i + 1)
-  let q : ℝ≥0∞ := 1 / (M : ℝ≥0∞) ^ a
-  have hq_lt (i : Fin k) : p i < q := oversampleRejectProb_lt_pow_inv hM (hbs i)
-  have hpi_top (i : Fin k) : p i ≠ ⊤ := (hq_lt i).ne_top
-  have hsum_lt : ∀ s : Finset (Fin k), s.Nonempty → ∑ i ∈ s, p i < s.card • q := by
-    intro s hs
+  have hq_lt (i : Fin k) : oversampleRejectProb (radix w₂) (oversampleDigits d a) (bs i + 1) <
+      1 / (M : ℝ≥0∞) ^ a := oversampleRejectProb_lt_pow_inv hM (hbs i)
+  have hsum_lt : ∀ s : Finset (Fin k), s.Nonempty →
+      ∑ i ∈ s, oversampleRejectProb (radix w₂) (oversampleDigits d a) (bs i + 1) <
+        s.card • (1 / (M : ℝ≥0∞) ^ a) := fun s hs => by
     induction hs using Finset.Nonempty.cons_induction with
     | singleton i => simpa using hq_lt i
     | cons i s hi hs ih =>
       rw [Finset.sum_cons, Finset.card_cons, add_smul, one_smul, add_comm]
-      exact ENNReal.add_lt_add_of_le_of_lt (ENNReal.sum_ne_top.mpr fun j _ => hpi_top j) ih.le
-        (hq_lt i)
-  have hfin := hsum_lt Finset.univ ⟨⟨0, hk⟩, Finset.mem_univ _⟩
-  simpa [p, q, nsmul_eq_mul, div_eq_mul_inv] using hfin
+      exact ENNReal.add_lt_add_of_le_of_lt (ENNReal.sum_ne_top.mpr fun j _ => (hq_lt j).ne_top)
+        ih.le (hq_lt i)
+  simpa [nsmul_eq_mul, div_eq_mul_inv] using hsum_lt Finset.univ ⟨⟨0, hk⟩, Finset.mem_univ _⟩
 
 /-- Every remainder residue in `Fin m` has equal fiber size in `acceptSet`. -/
 theorem acceptSet_fiber_card {β K m : ℕ} (hm : 0 < m) (r : Fin m) :
     ((acceptSet β K m).filter fun x : Fin (β ^ K) => x.val % m = r.val).card = β ^ K / m := by
   rw [← Finset.card_range (β ^ K / m)]
-  refine Finset.card_bij (fun (x : Fin (β ^ K)) _ => x.val / m) (fun x hx => ?_)
-    (fun x₁ hx₁ x₂ hx₂ hq => ?_) (fun q hq => ?_)
-  · simp only [Finset.mem_filter, acceptSet, Finset.mem_univ, true_and] at hx
-    exact Finset.mem_range.mpr hx.1
-  · have hd₁ := Nat.div_add_mod x₁.val m
-    have hd₂ := Nat.div_add_mod x₂.val m
-    have hm₁ := (Finset.mem_filter.mp hx₁).2
-    have hm₂ := (Finset.mem_filter.mp hx₂).2
-    have hq' : x₁.val / m = x₂.val / m := hq
-    exact Fin.ext (by rw [← hd₁, ← hd₂, hq', hm₁, hm₂])
-  · have hqlt : q < β ^ K / m := Finset.mem_range.mp hq
-    have hlt : m * q + r.val < β ^ K := by nlinarith [Nat.mul_div_le (β ^ K) m, r.isLt]
-    refine ⟨⟨m * q + r.val, hlt⟩, ?_, ?_⟩
-    · simp only [Finset.mem_filter, acceptSet, Finset.mem_univ, true_and,
-        Nat.mul_add_div hm, Nat.div_eq_of_lt r.isLt, add_zero, hqlt,
-        Nat.mul_add_mod, Nat.mod_eq_of_lt r.isLt]
-    · simp only [Nat.mul_add_div hm, Nat.div_eq_of_lt r.isLt, add_zero]
+  refine Finset.card_bij (fun (x : Fin (β ^ K)) _ => x.val / m)
+    (fun _ hx => Finset.mem_range.mpr (by
+      simp only [Finset.mem_filter, acceptSet, Finset.mem_univ, true_and] at hx
+      exact hx.1))
+    (fun x₁ hx₁ x₂ hx₂ hq => Fin.ext (by
+      rw [← Nat.div_add_mod x₁.val m, ← Nat.div_add_mod x₂.val m, hq,
+        (Finset.mem_filter.mp hx₁).2, (Finset.mem_filter.mp hx₂).2]))
+    (fun q hq => ?_)
+  have hqlt := Finset.mem_range.mp hq
+  exact ⟨⟨m * q + r.val, by nlinarith [Nat.mul_div_le (β ^ K) m, r.isLt]⟩,
+    by simp [acceptSet, Nat.mul_add_div hm, Nat.div_eq_of_lt r.isLt, hqlt,
+      Nat.mod_eq_of_lt r.isLt],
+    by simp [Nat.mul_add_div hm, Nat.div_eq_of_lt r.isLt]⟩
 
 /-- Exact cardinality of `acceptSet β K m` for positive modulus `m`: `(β ^ K / m) * m`. -/
 theorem acceptSet_card {β K m : ℕ} (hm : 0 < m) :
     (acceptSet β K m).card = (β ^ K / m) * m := by
-  have hpart := Finset.card_eq_sum_card_fiberwise (s := acceptSet β K m) (t := Finset.univ)
+  rw [Finset.card_eq_sum_card_fiberwise (t := Finset.univ)
     (f := fun x : Fin (β ^ K) => (⟨x.val % m, Nat.mod_lt x.val hm⟩ : Fin m))
-    (fun _ _ => Finset.mem_univ _)
-  rw [hpart]
-  have hf (r : Fin m) :
-      ((acceptSet β K m).filter fun x : Fin (β ^ K) =>
-        (⟨x.val % m, Nat.mod_lt x.val hm⟩ : Fin m) = r).card = β ^ K / m := by
-    simpa only [Fin.ext_iff] using acceptSet_fiber_card (β := β) (K := K) hm r
-  simp [hf, mul_comm]
+    (fun _ _ => Finset.mem_univ _)]
+  simp [Fin.ext_iff, acceptSet_fiber_card (β := β) (K := K) hm, mul_comm]
 
 /-- Conditioning a uniform `K`-digit draw on `acceptSet` yields a uniform residue in `Fin m`. -/
 theorem uniform_acceptSet_mod {β K m : ℕ} (hm : 0 < m) (hle : m ≤ β ^ K)
@@ -169,28 +158,23 @@ theorem uniform_acceptSet_mod {β K m : ℕ} (hm : 0 < m) (hle : m ≤ β ^ K)
   have hqpos : 0 < β ^ K / m := Nat.div_pos hle hm
   ext r
   rw [PMF.map_apply, Cslib.Probability.PMF.uniformOfFintype_apply, Fintype.card_fin, tsum_fintype]
+  have hfc := acceptSet_fiber_card (β := β) (K := K) hm r
+  have hac := acceptSet_card (β := β) (K := K) hm
   have hsum : ∑ x : Fin (β ^ K), (if r = ⟨x.val % m, Nat.mod_lt x.val hm⟩ then
       Cslib.Probability.PMF.uniformOfFinset (acceptSet β K m) hE x else 0) =
       ((β ^ K / m : ℕ) : ℝ≥0∞) * (((β ^ K / m) * m : ℕ) : ℝ≥0∞)⁻¹ := by
-    have hfc := acceptSet_fiber_card (β := β) (K := K) hm r
-    have hac := acceptSet_card (β := β) (K := K) hm
-    have hsub : ((acceptSet β K m).filter fun x : Fin (β ^ K) => x.val % m = r.val) ⊆
-        Finset.univ := Finset.subset_univ _
     rw [← hfc, ← nsmul_eq_mul, ← Finset.sum_const]
-    refine (Finset.sum_subset (f := fun x : Fin (β ^ K) =>
-      if r = ⟨x.val % m, Nat.mod_lt x.val hm⟩ then
-        Cslib.Probability.PMF.uniformOfFinset (acceptSet β K m) hE x else 0) hsub
-      fun x _ hx => ?_).symm.trans ?_
+    refine (Finset.sum_subset (Finset.subset_univ _) fun x _ hx => ?_).symm.trans
+      (Finset.sum_congr rfl fun x hx => ?_)
     · by_cases hr : r = ⟨x.val % m, Nat.mod_lt x.val hm⟩
-      · have hnot : x ∉ acceptSet β K m := fun hm' =>
-          hx (Finset.mem_filter.mpr ⟨hm', (congrArg Fin.val hr).symm⟩)
-        simp [Cslib.Probability.PMF.uniformOfFinset_apply, hnot]
-      · simp only [hr, ↓reduceIte]
-    · refine Finset.sum_congr rfl fun x hx => ?_
-      obtain ⟨hacc, hmod⟩ := Finset.mem_filter.mp hx
-      have hr_eq : r = ⟨x.val % m, Nat.mod_lt x.val hm⟩ := Fin.ext hmod.symm
+      · have hnot : x ∉ acceptSet β K m := fun h =>
+          hx (Finset.mem_filter.mpr ⟨h, (congrArg Fin.val hr).symm⟩)
+        simp only [hr, ↓reduceIte, Cslib.Probability.PMF.uniformOfFinset_apply, hnot]
+      · simp [hr]
+    · obtain ⟨hacc, hmod⟩ := Finset.mem_filter.mp hx
+      have hr : r = ⟨x.val % m, Nat.mod_lt x.val hm⟩ := Fin.ext hmod.symm
       rw [hfc, ← hac]
-      simp only [hr_eq, ↓reduceIte, Cslib.Probability.PMF.uniformOfFinset_apply, hacc]
+      simp only [hr, ↓reduceIte, Cslib.Probability.PMF.uniformOfFinset_apply, hacc]
   refine (Finset.sum_congr rfl fun _ _ => by congr).trans (hsum.trans ?_)
   rw [Nat.cast_mul, ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr hqpos.ne'))
     (Or.inl (ENNReal.natCast_ne_top _)), ← mul_assoc,
@@ -202,23 +186,19 @@ theorem half_le_accept_prob {w₂ d a b : ℕ} (hb : b < radix w₂ ^ d) :
       ((radix w₂ ^ oversampleDigits d a : ℕ) : ℝ≥0∞) := by
   set N := radix w₂ ^ oversampleDigits d a
   have hβpos : 0 < radix w₂ := Nat.two_pow_pos _
-  have hNpos : 0 < N := pow_pos hβpos _
   have hle : b + 1 ≤ N :=
     (Nat.succ_le_of_lt hb).trans (Nat.pow_le_pow_right hβpos (Nat.le_add_right d _))
-  have hqpos : 1 ≤ N / (b + 1) := Nat.div_pos hle (Nat.succ_pos b)
   have hcard_eq : (acceptSet (radix w₂) (oversampleDigits d a) (b + 1)).card =
       N / (b + 1) * (b + 1) := acceptSet_card (Nat.succ_pos b)
   have hrem_lt : N % (b + 1) < (acceptSet (radix w₂) (oversampleDigits d a) (b + 1)).card :=
-    lt_of_lt_of_le (Nat.mod_lt N (Nat.succ_pos b))
-      (hcard_eq ▸ Nat.le_mul_of_pos_left (b + 1) hqpos)
-  have hcard : (acceptSet (radix w₂) (oversampleDigits d a) (b + 1)).card + N % (b + 1) = N := by
-    rw [hcard_eq, mul_comm]
-    exact Nat.div_add_mod N (b + 1)
+    (Nat.mod_lt N (Nat.succ_pos b)).trans_le
+      (hcard_eq ▸ Nat.le_mul_of_pos_left (b + 1) (Nat.div_pos hle (Nat.succ_pos b)))
+  have hcard : (acceptSet (radix w₂) (oversampleDigits d a) (b + 1)).card + N % (b + 1) = N :=
+    hcard_eq ▸ mul_comm (b + 1) _ ▸ Nat.div_add_mod N (b + 1)
   rw [ENNReal.div_le_iff (by norm_num) (by norm_num), div_eq_mul_inv, mul_right_comm,
-    ← div_eq_mul_inv, ENNReal.le_div_iff_mul_le (Or.inl (Nat.cast_ne_zero.mpr hNpos.ne'))
-      (Or.inl (ENNReal.natCast_ne_top _))]
-  exact_mod_cast
-    (by omega : 1 * N ≤ (acceptSet (radix w₂) (oversampleDigits d a) (b + 1)).card * 2)
+    ← div_eq_mul_inv, ENNReal.le_div_iff_mul_le
+      (Or.inl (Nat.cast_ne_zero.mpr (pow_pos hβpos _).ne')) (Or.inl (ENNReal.natCast_ne_top _))]
+  exact_mod_cast (by omega : 1 * N ≤ (acceptSet (radix w₂) (oversampleDigits d a) (b + 1)).card * 2)
 
 
 /-! ## Section 4: Uniform multi-digit draw and single-trial specification -/
@@ -271,42 +251,36 @@ theorem sampleDigitsCode_spec {n w L : ℕ} (hw : 2 ≤ w) (boundReg : Fin n)
     classical
     choose! mTail hmTail hqTail hsupTail hlawTail using fun k : Fin β =>
       ih hnd' (List.not_mem_of_not_mem_cons hbnot) (x := x.set r k.val) (by simp [hne.symm, hbr])
-    let m₂ : Data n → ProbComp (Data n × ℕ) := fun d =>
+    let m₂ (d : Data n) : ProbComp (Data n × ℕ) :=
       if h : d.regs r < β then mTail ⟨d.regs r, h⟩ else pure (d, 0)
-    have hbr' : x.regs boundReg + 1 = β := by
-      rw [hbr]
-      exact Nat.sub_add_cancel hβ
+    have hbr' : x.regs boundReg + 1 = β := hbr ▸ Nat.sub_add_cancel hβ
     have hm₂_set (k : Fin (x.regs boundReg + 1)) :
         m₂ (x.set r k.val) = mTail ⟨k.val, Nat.lt_of_lt_of_eq k.isLt hbr'⟩ := by
       simp [m₂, Nat.lt_of_lt_of_eq k.isLt hbr']
     refine ⟨_, ExecRandBounded.seq (ExecRandBounded.rand (B := .exact) (w := w) (L := L)
       (dst := r) (x := x) (hbr ▸ hfit)) (m₂ := m₂) fun z hz => ?_, ?_, fun z hz => ?_, ?_⟩
     · supp_cases hz with ⟨k, rfl⟩
-      rw [hm₂_set k]
-      exact hmTail ⟨k.val, hbr' ▸ k.isLt⟩
+      exact hm₂_set k ▸ hmTail ⟨k.val, hbr' ▸ k.isLt⟩
     · refine ((ProbComp.isQueryBounded_unifFin (x.regs boundReg)).bind_on_support
         (m := 0) fun _ _ => .pure _ 0).bind_on_support (m := rs.length) (fun z₁ hz₁ => ?_)
-        |>.mono (by
-            rw [List.length_cons]
-            omega)
+        |>.mono (by simp [Nat.add_comm])
       supp_cases hz₁ with ⟨k, rfl⟩
-      rw [hm₂_set k]
-      exact (hqTail ⟨k.val, hbr' ▸ k.isLt⟩).bind_on_support (m := 0) fun _ _ => .pure _ 0
+      exact hm₂_set k ▸ (hqTail ⟨k.val, hbr' ▸ k.isLt⟩).bind_on_support (m := 0) fun _ _ =>
+        .pure _ 0
     · supp_cases hz with ⟨z₁, hz₁, z₂, hz₂, rfl⟩
       obtain ⟨k, rfl⟩ := hz₁
       have hlt : k.val < β := hbr' ▸ k.isLt
       obtain ⟨h2len, h2b, h2m, h2f⟩ := hsupTail ⟨k.val, hlt⟩ z₂ (hm₂_set k ▸ hz₂)
-      refine ⟨by simp [h2len, Nat.add_comm], fun i hi => ?_, h2m, fun i hi => ?_⟩
-      · rcases List.mem_cons.mp hi with rfl | hi
-        · simpa [h2f i hrnot] using hlt
-        · exact h2b i hi
-      · simp [h2f i (List.not_mem_of_not_mem_cons hi), List.ne_of_not_mem_cons hi]
+      exact ⟨by simp [h2len, Nat.add_comm], fun i hi => by
+          rcases List.mem_cons.mp hi with rfl | hi
+          · simpa [h2f i hrnot] using hlt
+          · exact h2b i hi,
+        h2m, fun i hi => by
+          simp [h2f i (List.not_mem_of_not_mem_cons hi), List.ne_of_not_mem_cons hi]⟩
     · have : NeZero (β ^ rs.length) := ⟨(pow_pos hβ _).ne'⟩
       have : NeZero (β ^ (rs.length + 1)) := ⟨(pow_pos hβ _).ne'⟩
       simp only [map_bind, map_pure, bind_assoc, pure_bind, ProbComp.eval_bind, ProbComp.eval_pure,
-        ProbComp.eval_unifFin, PMF.map_bind, PMF.pure_map]
-      change (Cslib.Probability.PMF.uniformOfFintype (Fin (x.regs boundReg + 1))).bind _ =
-        Cslib.Probability.PMF.uniformOfFintype (Fin (β ^ (rs.length + 1)))
+        ProbComp.eval_unifFin, PMF.map_bind, PMF.pure_map, List.length_cons]
       rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv (consDigitEquiv β rs.length),
         ← Cslib.Probability.PMF.uniformOfFintype_bind_map
           (fun a b => consDigitEquiv β rs.length (a, b)),
@@ -374,9 +348,7 @@ theorem oversampleTrialCode_spec {d a w₂ b L : ℕ} {baseMem : ℕ → ℕ} (h
   have hβ : 0 < β := Nat.two_pow_pos _
   have : NeZero (β ^ K) := ⟨(pow_pos hβ K).ne'⟩
   have hlen : (osDraw d a).length = K := by simp [K]
-  have hnot_rp : osRadixPred d a ∉ osDraw d a := fun hm => by
-    have := (regSlice_bounds hm).1
-    grind
+  have hnot_rp : osRadixPred d a ∉ osDraw d a := fun hm => by grind [regSlice_bounds hm]
   obtain ⟨m1, hm1, hq1, hsup1, hlaw1⟩ := sampleDigitsCode_spec (L := L) hw₂ (osRadixPred d a)
     (osDraw d a) (regSlice_nodup _) hnot_rp hinv.radixPred_eq
   have hkeep (u) (hu : u ∈ m1.support) : OversampleInv d a w₂ b baseMem u.1 ∧
@@ -393,52 +365,39 @@ theorem oversampleTrialCode_spec {d a w₂ b L : ℕ} {baseMem : ℕ → ℕ} (h
     else pure (d0, 0)
   have hm₂_eq (d0) (h0 : OversampleInv d a w₂ b baseMem d0 ∧ Bounded β d0 (osDraw d a)) :
       m₂ d0 = pure ((hchk d0 h0).choose, (hchk d0 h0).choose_spec.1.choose) := by
-    dsimp only [m₂]
-    split_ifs
-    rfl
+    simp [m₂, h0]
   refine ⟨do
       let z₁ ← m1
       let z₂ ← m₂ z₁.1
       pure (z₂.1, z₁.2 + z₂.2),
     ExecRandBounded.seq hm1 fun u hu => ?_, ?_, fun u hu => ?_, ?_⟩
   · have hk := hkeep u hu
-    rw [hm₂_eq u.1 hk]
-    exact ExecRandBounded.of_execBoundedExact
+    exact hm₂_eq u.1 hk ▸ ExecRandBounded.of_execBoundedExact
       (.of_exec_regOnly (oversampleCheckCode_isRegOnly d a)
         (hchk u.1 hk).choose_spec.1.choose_spec.2)
-  · have hq2 : (do
-        let z₁ ← m1
-        let z₂ ← m₂ z₁.1
-        pure (z₂.1, z₁.2 + z₂.2)).IsQueryBounded
-        (osDraw d a).length :=
+  · exact (congrArg _ hlen).mp <|
       (OracleComp.IsCostBounded.bind_on_support hq1 (m := 0) fun u hu => by
         rw [hm₂_eq u.1 (hkeep u hu), pure_bind]
         exact .pure _ 0).mono (by omega)
-    exact (congrArg _ hlen).mp hq2
   · supp_cases hu with ⟨z₁, hz₁, z₂, hz₂, rfl⟩
     have hk := hkeep z₁ hz₁
     rw [hm₂_eq z₁.1 hk] at hz₂
     supp_cases hz₂
-    obtain ⟨hinv', hdmap, hob, hov, hdle, hdiff⟩ := (hchk z₁.1 hk).choose_spec.2
+    obtain ⟨hinv', hdmap, hob, hrest⟩ := (hchk z₁.1 hk).choose_spec.2
+    obtain ⟨hov, hdle, hdiff⟩ := hrest
     have hlt : value β z₁.1 (osDraw d a) < β ^ K := by
-      have h := Nat.ofDigits_lt_base_pow_length_of_pos ((osDraw d a).map z₁.1.regs)
+      simpa [value, hlen] using Nat.ofDigits_lt_base_pow_length_of_pos ((osDraw d a).map z₁.1.regs)
         (List.forall_mem_map.mpr hk.2)
-      simpa [value, hlen] using h
     have hov_eq : (drawObs d a w₂ (hchk z₁.1 hk).choose).val = value β z₁.1 (osDraw d a) := by
       dsimp only [drawObs]
       rw [value_of_map_eq hdmap, Nat.mod_eq_of_lt hlt]
-    exact ⟨by have := (hsup1 z₁ hz₁).1
-              have := (hchk z₁.1 hk).choose_spec.1.choose_spec.1
-              grind,
+    exact ⟨by grind [(hsup1 z₁ hz₁).1, (hchk z₁.1 hk).choose_spec.1.choose_spec.1],
       hinv', bounded_of_map_eq hdmap hk.2, hob, hov_eq.symm ▸ hov, hdle, by
-        dsimp only [acceptSet]
-        rw [Finset.mem_filter, hov_eq]
-        exact hdiff.trans ⟨fun h => ⟨Finset.mem_univ _, h⟩, And.right⟩⟩
+        simpa only [acceptSet, Finset.mem_filter, Finset.mem_univ, true_and, hov_eq] using hdiff⟩
   · have : NeZero (β ^ (osDraw d a).length) := ⟨(pow_pos hβ _).ne'⟩
     have heq : drawObs d a w₂ =
-        (finCongr (congrArg (β ^ ·) hlen)) ∘ sampleDigitsObs β hβ (osDraw d a) := by
-      ext y
-      simp [drawObs, sampleDigitsObs, β, K]
+        (finCongr (congrArg (β ^ ·) hlen)) ∘ sampleDigitsObs β hβ (osDraw d a) :=
+      funext fun y => Fin.ext (by simp [drawObs, sampleDigitsObs, β, K])
     rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv (finCongr (congrArg (β ^ ·) hlen)),
       ← hlaw1, PMF.map_comp, ← heq]
     simp only [map_bind, map_pure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
@@ -447,10 +406,10 @@ theorem oversampleTrialCode_spec {d a w₂ b L : ℕ} {baseMem : ℕ → ℕ} (h
     rw [ProbComp.support_eval] at hz₁
     have hk := hkeep z₁ hz₁
     rw [hm₂_eq z₁.1 hk, ProbComp.eval_pure, PMF.pure_bind]
-    refine congrArg PMF.pure (Fin.ext ?_)
-    have hm := value_of_map_eq (β := radix w₂) (hchk z₁.1 hk).choose_spec.2.2.1
-    dsimp only [Function.comp_apply, drawObs]
-    rw [hm]
+    have ⟨_, hdmap, _⟩ := (hchk z₁.1 hk).choose_spec.2
+    exact congrArg PMF.pure (Fin.ext (by
+      dsimp only [Function.comp_apply, drawObs]
+      rw [value_of_map_eq (β := radix w₂) hdmap]))
 
 
 end Cslib.WordRAM.WordSize

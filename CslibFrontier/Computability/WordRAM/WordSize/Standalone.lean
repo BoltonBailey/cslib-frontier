@@ -241,13 +241,13 @@ private abbrev boundedFlatMachine (w L : ℕ) (B : Basis) (r : ℕ) :
   step_goto hp := ⟨step_jump hp, fun _ ho => by simp [hp] at ho⟩
   step_jumpIf_pos := by
     intro p pc target cond x hp h
-    change cond.Holds x at h
-    exact ⟨by simpa only [Next, h, ↓reduceIte] using step_branch (w := w) (s := ⟨pc, x⟩) hp,
+    have h' : cond.Holds x := h
+    exact ⟨by simpa only [Next, h', ↓reduceIte] using step_branch (w := w) (s := ⟨pc, x⟩) hp,
       fun _ ho => by simp [hp] at ho⟩
   step_jumpIf_neg := by
     intro p pc target cond x hp h
-    change ¬cond.Holds x at h
-    exact ⟨by simpa only [Next, h, ↓reduceIte] using step_branch (w := w) (s := ⟨pc, x⟩) hp,
+    have h' : ¬cond.Holds x := h
+    exact ⟨by simpa only [Next, h', ↓reduceIte] using step_branch (w := w) (s := ⟨pc, x⟩) hp,
       fun _ ho => by simp [hp] at ho⟩
 
 private theorem assemble_boundedFlatMachine {B : Basis} {r : ℕ} (w L : ℕ) (c : Code B r) (pc : ℕ) :
@@ -371,24 +371,28 @@ private theorem assembleFlatBlocks_contains (isExact : Bool) (C : ℕ) {r : ℕ}
 private def flatHaltEpilogue (r d : ℕ) : Code .exact (multiRegs r d) :=
   (assembleLimbsCode d).rename (scratchEmbed r d (d + 9) (by omega))
 
+private structure FlatEpiloguePost (r C w₂ : ℕ) (out : Fin r) (src : Data r)
+    (u y : Data (multiRegs r (3 * C))) : Prop where
+  exec : ExecWithin w₂ (flatHaltEpilogue r (3 * C)) u y (9 * (3 * C) + 15)
+  out_eq : y.regs (flatOutReg r C) = min (src.regs out) (2 ^ w₂ - 1)
+  bdd : Bounded (radix w₂) y (flatOutLimbs r C)
+  val : value (radix w₂) y (flatOutLimbs r C) = src.regs out
+  mem : y.mem = u.mem
+
 private theorem flatHaltEpilogue_exec {r C base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂) (out : Fin r)
     {src : Data r} {x u : Data (multiRegs r (3 * C))} (hrel : MultiRel r (3 * C) base S w₁ w₂ src x)
     (hmap_u : (List.ofFn (scratchSlice r (3 * C) 9 (3 * C) (by omega))).map u.regs =
       (multiLimbList r (3 * C) out).map x.regs) :
-    let d := 3 * C
-    ∃ y, ExecWithin w₂ (flatHaltEpilogue r d) u y (9 * d + 15) ∧
-      y.regs (flatOutReg r C) = min (src.regs out) (2 ^ w₂ - 1) ∧
-      Bounded (radix w₂) y (flatOutLimbs r C) ∧
-      value (radix w₂) y (flatOutLimbs r C) = src.regs out ∧
-      y.mem = u.mem := by
+    ∃ y, FlatEpiloguePost r C w₂ out src u y := by
   let d := 3 * C
   let hmA : d + 9 ≤ 7 * d + 14 := by omega
   let emb := scratchEmbed r d (d + 9) hmA
   have hemb := scratchEmbed_injective r d (d + 9) hmA
   have hmap : (assembleIn d).map (u.comap emb).regs = (multiLimbList r d out).map x.regs :=
     (comap_slice_map hmA (show 9 + d ≤ d + 9 by omega) u).trans hmap_u
-  obtain ⟨z, hz, _, _, hzout, hzm, hzpres⟩ := assembleLimbsCode_exec hw₂ (u.comap emb)
+  obtain ⟨z, hz, _, _, hrestA⟩ := assembleLimbsCode_exec hw₂ (u.comap emb)
     (bounded_of_map_eq hmap (hrel.limbs_bounded out))
+  obtain ⟨hzout, hzm, hzpres⟩ := hrestA
   have hmap_y : (flatOutLimbs r C).map (z.extend emb u).regs =
       (multiLimbList r d out).map x.regs := by
     refine (List.ext_getElem (by simp [flatOutLimbs, assembleIn, registers, d])
@@ -415,9 +419,7 @@ def compileProgram (isExact : Bool) (C : ℕ) {r : ℕ} (p : Program (wordBasis 
 
 /-- Source entry PC `0` always maps to target instruction index `0`. -/
 @[simp] theorem flatOffset_zero (isExact : Bool) (C : ℕ) {r : ℕ}
-    (p : Program (wordBasis isExact) r) : flatOffset isExact C p 0 = 0 := by
-  unfold flatOffset
-  rfl
+    (p : Program (wordBasis isExact) r) : flatOffset isExact C p 0 = 0 := rfl
 
 /-- Successor recurrence advancing `flatOffset` across source instruction `p[k]? = some instr`. -/
 theorem flatOffset_succ (isExact : Bool) (C : ℕ) {r : ℕ}
@@ -426,6 +428,15 @@ theorem flatOffset_succ (isExact : Bool) (C : ℕ) {r : ℕ}
     flatOffset isExact C p (k + 1) = flatOffset isExact C p k + flatBlockLen isExact C instr := by
   obtain ⟨hlt, hget⟩ := List.getElem?_eq_some_iff.mp hk
   simp [flatOffset, List.take_succ_eq_append_getElem hlt, hget]
+
+private structure FlatSimPost {isExact : Bool} (C r base S w₁ w₂ : ℕ)
+    (p : Program (wordBasis isExact) r) (a b : State r) (ta : Data (multiRegs r (3 * C)))
+    (B : ℕ) (tb : Data (multiRegs r (3 * C))) (m : ℕ) : Prop where
+  le : m ≤ B
+  runs : RunsBounded w₂ (base + packedWords S w₁ w₂) (compileProgram isExact C p)
+    ⟨flatOffset isExact C p a.pc, ta⟩ ⟨flatOffset isExact C p b.pc, tb⟩ m
+  rel : MultiRel r (3 * C) base S w₁ w₂ b.data tb
+  mem_below : ∀ addr < base, tb.mem addr = ta.mem addr
 
 /-- Frontier-bounded simulation of `compileProgram`: every halting source run accessing addresses
 `< S` in `n` instructions compiles to a halting target run accessing addresses
@@ -460,11 +471,8 @@ theorem compileProgram_executesBounded {isExact : Bool} {C r base S w₁ w₂ v 
     ⟨l, post ++ ep ++ [.halt (flatOutReg r C)], by
       rw [show cp = pre ++ ep ++ [.halt (flatOutReg r C)] from rfl, show pre = _ from hcat]
       simp only [List.append_assoc, off, flatOffset, Nat.zero_add], hlen⟩
-  let Sim (a b : State r) (ta : Data (multiRegs r d)) (B : ℕ) : Prop :=
-    ∃ tb m, m ≤ B ∧ RunsBounded w₂ L cp ⟨off a.pc, ta⟩ ⟨off b.pc, tb⟩ m ∧
-      MultiRel r d base S w₁ w₂ b.data tb ∧ ∀ addr < base, tb.mem addr = ta.mem addr
   have hstep {a b : State r} {ta} (hra : MultiRel r d base S w₁ w₂ a.data ta)
-      (hs : NextBounded w₁ S p a b) : Sim a b ta K := by
+      (hs : NextBounded w₁ S p a b) : ∃ tb m, FlatSimPost C r base S w₁ w₂ p a b ta K tb m := by
     obtain ⟨hn, hb⟩ := hs
     rcases hk : p[a.pc]? with _ | instr
     · simp [Next, step, hk] at hn
@@ -486,8 +494,9 @@ theorem compileProgram_executesBounded {isExact : Bool} {C r base S w₁ w₂ v 
           cases hc.head.symm.trans ho⟩, hra, fun _ _ => rfl⟩
       | branch cond t =>
         cases hn
-        obtain ⟨tu, ⟨m, hm, hex⟩, hru, hmu, h1, _, hiff⟩ :=
+        obtain ⟨tu, ⟨m, hm, hex⟩, hru, hrest⟩ :=
           compileCondMulti_execBounded (L := L) (by omega) cond hra
+        obtain ⟨hmu, h1, _, hiff⟩ := hrest
         have hbr : cp[off a.pc + (compileCondMulti r d cond).size]? =
             some (.branch (.eq (multiCondReg r d) (multiOneReg r d)) (off t)) := by
           simpa [Code.length_assemble] using hc.append_right.head
@@ -505,15 +514,17 @@ theorem compileProgram_executesBounded {isExact : Bool} {C r base S w₁ w₂ v 
       | halt _ | rand _ _ => simp at hn
   obtain ⟨sFin, steps, hruns, hhalt, rfl⟩ := h
   have hgo {k} {a b : State r} {ta} (hr : RunsBounded w₁ S p a b k)
-      (hra : MultiRel r d base S w₁ w₂ a.data ta) : Sim a b ta (K * k) := by
+      (hra : MultiRel r d base S w₁ w₂ a.data ta) :
+      ∃ tb m, FlatSimPost C r base S w₁ w₂ p a b ta (K * k) tb m := by
     induction hr generalizing ta with
     | refl => exact ⟨ta, 0, Nat.zero_le _, .refl _, hra, fun _ _ => rfl⟩
     | @tail _ _ _ _ hlast ih =>
-      obtain ⟨tm, m₁, hm₁, hr₁, hrm, hmem₁⟩ := ih hra
-      obtain ⟨tb, m₂, hm₂, hr₂, hrb, hmem₂⟩ := hstep hrm hlast
-      exact ⟨tb, m₁ + m₂, by rw [Nat.mul_add, Nat.mul_one]; omega, hr₁.trans hr₂, hrb,
-        fun addr ha => (hmem₂ addr ha).trans (hmem₁ addr ha)⟩
-  obtain ⟨tMid, m₀, hm₀, hr₀, hrMid, hmem₀⟩ := hgo hruns hrel₀
+      obtain ⟨tm, m₁, hp₁⟩ := ih hra
+      obtain ⟨tb, m₂, hp₂⟩ := hstep hp₁.rel hlast
+      exact ⟨tb, m₁ + m₂, (Nat.add_le_add hp₁.le hp₂.le).trans_eq (Nat.mul_succ K _).symm,
+        hp₁.runs.trans hp₂.runs, hp₂.rel,
+        fun addr ha => (hp₂.mem_below addr ha).trans (hp₁.mem_below addr ha)⟩
+  obtain ⟨tMid, m₀, hp₀⟩ := hgo hruns hrel₀
   obtain ⟨out, hkh, rfl⟩ : ∃ out, p[sFin.pc]? = some (.halt out) ∧ sFin.data.regs out = v :=
     match hkh : p[sFin.pc]? with
     | none => by simp [step, hkh] at hhalt
@@ -524,9 +535,9 @@ theorem compileProgram_executesBounded {isExact : Bool} {C r base S w₁ w₂ v 
     copyToScratch_exec (w₂ := w₂) (L := L) (by omega : 9 + d ≤ _) out tMid
   have hjp : cp[off sFin.pc + (copyToScratch r d out 9 (by omega)).size]? =
       some (.jump haltPc) := by simpa [Code.length_assemble] using (hblk hkh).append_right.head
-  obtain ⟨yFin, hyFin, hro, hbo, hvo, hmo⟩ := flatHaltEpilogue_exec hw₂ out hrMid hmap₁
+  obtain ⟨yFin, hpe⟩ := flatHaltEpilogue_exec hw₂ out hp₀.rel hmap₁
   obtain ⟨m₃, hm₃, hex₃⟩ := ExecBounded.of_execWithin_regOnly (L := L)
-    (isRegOnlyCode_rename _ _ (assembleLimbsCode_isRegOnlyCode d)) hyFin
+    (isRegOnlyCode_rename _ _ (assembleLimbsCode_isRegOnlyCode d)) hpe.exec
   have hbl : pre.length = haltPc := by
     simpa [pre, haltPc, off, flatOffset] using assembleFlatBlocks_length isExact C off haltPc 0 p
   have hepi : cp.Contains haltPc ep := by
@@ -535,16 +546,14 @@ theorem compileProgram_executesBounded {isExact : Bool} {C r base S w₁ w₂ v 
   have hhg : cp[haltPc + (flatHaltEpilogue r d).size]? = some (.halt (flatOutReg r C)) := by
     rw [show cp = pre ++ ep ++ [.halt (flatOutReg r C)] from rfl, ← hbl]
     simp [ep, Code.length_assemble]
-  have hrun := hr₀.trans <| (ExecBoundedExact.runsBounded (hblk hkh).append_left hex₁).trans <|
+  have hrun := hp₀.runs.trans <| (ExecBoundedExact.runsBounded (hblk hkh).append_left hex₁).trans <|
     (Relation.RelatesInSteps.single ⟨step_jump hjp, fun _ ho => by cases hjp.symm.trans ho⟩).trans
       (ExecBoundedExact.runsBounded hepi hex₃)
   have hsh : step w₂ cp ⟨haltPc + (flatHaltEpilogue r d).size, yFin⟩ =
-      .halt (min (sFin.data.regs out) (2 ^ w₂ - 1)) := by simp only [step, hhg, hro]
-  have hm : m₀ + (m₁ + (1 + m₃)) + 1 ≤ K * (steps + 1) + 10 * d + 18 := by
-    rw [Nat.mul_succ]
-    omega
-  exact ⟨⟨_, yFin⟩, m₀ + (m₁ + (1 + m₃)), hm, hrun, hsh,
-    ⟨_, _, hrun, hsh, rfl⟩, hbo, hvo, fun a ha => (congrFun (hmo.trans hm₁m) a).trans (hmem₀ a ha)⟩
+      .halt (min (sFin.data.regs out) (2 ^ w₂ - 1)) := by simp only [step, hhg, hpe.out_eq]
+  exact ⟨⟨_, yFin⟩, m₀ + (m₁ + (1 + m₃)), by wram_omega [hp₀.le, Nat.mul_add_one K steps],
+    hrun, hsh, ⟨_, _, hrun, hsh, rfl⟩,
+    hpe.bdd, hpe.val, fun a ha => (congrFun (hpe.mem.trans hm₁m) a).trans (hp₀.mem_below a ha)⟩
 
 /-- Single-word scalar output corollary of `compileProgram_executesBounded`: whenever the source
 halting value satisfies `v < 2 ^ w₂`, `compileProgram` halts with `v` verbatim while accessing only
@@ -557,11 +566,9 @@ theorem compileProgram_executesBounded_of_lt {isExact : Bool} {C r base S w₁ w
     ∃ m ≤ multiStepFactor C (programMaxConstBits p) * n + 30 * C + 18,
       ExecutesBounded w₂ (base + packedWords S w₁ w₂) (compileProgram isExact C p)
         ⟨flatOffset isExact C p s₀.pc, tgt₀⟩ v m := by
-  obtain ⟨_, m, hm, _, _, hex, _⟩ := compileProgram_executesBounded hw₂ hC hfit hrel₀ h
-  exact ⟨m + 1, by
-    change m + 1 ≤ multiStepFactor C (programMaxConstBits p) * n + 10 * (3 * C) + 18 at hm
-    omega,
-    by rwa [Nat.min_eq_left (by omega)] at hex⟩
+  obtain ⟨_, m, hm, _, hrest⟩ := compileProgram_executesBounded hw₂ hC hfit hrel₀ h
+  obtain ⟨_, hex, _⟩ := hrest
+  exact ⟨m + 1, by omega, by rwa [Nat.min_eq_left (by omega)] at hex⟩
 
 /-! ## Section 4: Startup wrappers and input/output helpers -/
 
@@ -627,8 +634,9 @@ theorem compileWithWidthRule_execBounded {isExact : Bool} {C r base S w₁ w₂ 
       ∀ addr < base, y.mem addr = tgt.mem addr := by
   have hne : Fin.castAdd r (multiWidthReg r (3 * C)) ≠
       Fin.castAdd r (multiScratch r (3 * C) ⟨0, by grind⟩) := by grind
-  obtain ⟨u, h1, hub, hzm, hu0, hout⟩ := runWidthRule_execBounded
+  obtain ⟨u, h1, hub, hrest⟩ := runWidthRule_execBounded
     (L := base + packedWords S w₁ w₂) hne hreg hinit htb
+  obtain ⟨hzm, hu0, hout⟩ := hrest
   have hnot (j : Fin (multiRegs r (3 * C)))
       (hj : j.val ≠ r * (3 * C) + 1 ∧ j.val ≠ r * (3 * C) + 4) :
       u.regs (Fin.castAdd r j) = tgt.regs (Fin.castAdd r j) :=
@@ -731,11 +739,7 @@ theorem compileHalveCode_execBounded {isExact : Bool} {r base S w₂ n : ℕ}
       2 ^ 2) (Nat.pow_le_pow_right Nat.two_pos hw₂))
   have h3 : ExecBounded (B := .exact) w₂ L
       (.op (.exactBin .div (singleWidthReg r) (singleWidthReg r) (singleScratch r 0))) t2 t3 1 :=
-    ExecBounded.alu (by
-      change (if t2.regs (singleScratch r 0) = 0 then none
-        else some (t2.regs (singleWidthReg r) / t2.regs (singleScratch r 0))) = some (w₂ / 2)
-      grind)
-      ((fits_self w₂).of_le (Nat.div_le_self _ _))
+    exactBinBounded (by simp [t2, t1, BinOp.evalExact]) ((fits_self w₂).of_le (Nat.div_le_self _ _))
   have hrel : SingleRel r base S (w₂ / 2) w₂ src t3 :=
     ⟨(h1.seq (h2.seq h3)).bounded htb, hsrc_lt, by grind, by grind,
       fun i => by grind [hregs i], hpack⟩
@@ -799,8 +803,8 @@ theorem extractOutputCode_exec {r C base S w₁ w₂ : ℕ} (hw₂ : 2 ≤ w₂)
       y.regs (flatOutReg r C) = min (src.regs out) (2 ^ w₂ - 1) ∧ y.mem = x.mem := by
   obtain ⟨u, hu, hum, huout, _⟩ :=
     copyToScratch_exec (w₂ := w₂) (L := 0) (by omega : 9 + 3 * C ≤ _) out x
-  obtain ⟨y, hy, hyout, _, _, hym⟩ := flatHaltEpilogue_exec hw₂ out hrel huout
-  exact ⟨y, (hu.toExecWithin.seq hy).mono (by omega), hyout, hym.trans hum⟩
+  obtain ⟨y, hpe⟩ := flatHaltEpilogue_exec hw₂ out hrel huout
+  exact ⟨y, (hu.toExecWithin.seq hpe.exec).mono (by omega), hpe.out_eq, hpe.mem.trans hum⟩
 
 /-- Register count of the linear-time input packer `packInputCode C`. -/
 abbrev packRegs (C : ℕ) : ℕ := 14 + 3 * C + 5
@@ -844,13 +848,13 @@ def packInputCode (C : ℕ) : Code .exact (packRegs C) :=
   .seq (.op (.const (packIdxReg C) 0)) <|
   .loop (.lt (packIdxReg C) (packCountReg C)) (packInputBody C)
 
-private abbrev packInputInv (C srcBase dstBase w₁ w₂ n : ℕ) (x : Data (packRegs C)) (i : ℕ)
-    (z : Data (packRegs C)) : Prop :=
-  z.Bounded w₂ ∧
-    (∀ j : Fin (packRegs C), 14 + 3 * C ≤ j.val → j ≠ packIdxReg C → z.regs j = x.regs j) ∧
-    z.regs (packIdxReg C) = i ∧
-    PackedMem dstBase n w₁ w₂ (fun j => if j < i then x.mem (srcBase + j) else 0) z.mem ∧
-    ∀ a, (a < dstBase ∨ dstBase + packedWords n w₁ w₂ ≤ a) → z.mem a = x.mem a
+private structure PackInputInv (C srcBase dstBase w₁ w₂ n : ℕ) (x : Data (packRegs C)) (i : ℕ)
+    (z : Data (packRegs C)) : Prop where
+  bdd : z.Bounded w₂
+  hi_regs : ∀ j : Fin (packRegs C), 14 + 3 * C ≤ j.val → j ≠ packIdxReg C → z.regs j = x.regs j
+  idx_eq : z.regs (packIdxReg C) = i
+  packed : PackedMem dstBase n w₁ w₂ (fun j => if j < i then x.mem (srcBase + j) else 0) z.mem
+  mem_out : ∀ a, (a < dstBase ∨ dstBase + packedWords n w₁ w₂ ≤ a) → z.mem a = x.mem a
 
 private theorem packInputBody_execBounded {C srcBase dstBase w₁ w₂ n L i : ℕ}
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hL : L ≤ 2 ^ w₂) (hsrcL : srcBase + n ≤ L)
@@ -859,12 +863,11 @@ private theorem packInputBody_execBounded {C srcBase dstBase w₁ w₂ n L i : �
     {x z : Data (packRegs C)} (hxb : x.Bounded w₂) (hsrc : x.regs (packSrcBaseReg C) = srcBase)
     (hdst : x.regs (packDstBaseReg C) = dstBase) (hw₁ : x.regs (packWidthReg C) = w₁)
     (hn : x.regs (packCountReg C) = n) (hv1 : Fits w₁ (x.mem (srcBase + i)))
-    (hiz : packInputInv C srcBase dstBase w₁ w₂ n x i z) :
+    (hiz : PackInputInv C srcBase dstBase w₁ w₂ n x i z) :
     ∃ z', ExecBounded w₂ L (packInputBody C) z z' (63 * (3 * C) + 31) ∧
-      packInputInv C srcBase dstBase w₁ w₂ n x (i + 1) z' := by
+      PackInputInv C srcBase dstBase w₁ w₂ n x (i + 1) z' := by
   let d := 3 * C
   have hcap := width_le_three_mul_half hw₂ hC
-  obtain ⟨hzb, hkr, hzi, hzpack, hzout⟩ := hiz
   let v := x.mem (srcBase + i)
   let r (k : Fin 14) : Fin (packRegs C) := ⟨k.val, by grind⟩
   let z1 := z.set (r 0) (srcBase + i)
@@ -872,43 +875,39 @@ private theorem packInputBody_execBounded {C srcBase dstBase w₁ w₂ n L i : �
   have h1 : ExecBounded (B := .exact) w₂ L
       (.op (.exactBin .add (r 0) (packSrcBaseReg C) (packIdxReg C))) z z1 1 :=
     .alu (by simp [Basis.exact, StandardOp.evalExact, BinOp.evalExact,
-      (hkr _ (by simp) (by grind)).trans hsrc, hzi]) (by fits)
+      (hiz.hi_regs _ (by simp) (by grind)).trans hsrc, hiz.idx_eq]) (by fits)
   have h2 : ExecBounded (B := .exact) w₂ L (.op (.load (r 4) (r 0))) z1 z2 1 := by
-    simpa [z2, z1, hzout _ (by omega : srcBase + i < dstBase ∨ _)] using
-      ExecBounded.load (B := .exact) (w := w₂) (L := L) (d := r 4) (a := r 0) (x := z1)
-        (by grind)
-  obtain ⟨sp, hsp, hspb, hspval, hspm, _⟩ := splitWordCode_exec hw₂ d (z2.comap (packSplitMap C))
+    simpa [z2, z1, hiz.mem_out _ (by omega : srcBase + i < dstBase ∨ _)] using
+      ExecBounded.load (B := .exact) (w := w₂) (L := L) (d := r 4) (a := r 0) (x := z1) (by grind)
+  obtain ⟨sp, hsp, hspb, hspval, hrestS⟩ := splitWordCode_exec hw₂ d (z2.comap (packSplitMap C))
     (by simpa [packSplitMap, z2, r] using hxb.2 (srcBase + i))
   have h3 := (ExecBounded.of_execWithin_regOnly (L := L)
     (splitWordCode_isRegOnlyCode d) hsp).rename (packSplitMap_injective C)
   let z3 := sp.extend (packSplitMap C) z2
   have hhi (j : Fin (packRegs C)) (hj : 14 + d ≤ j.val) : z3.regs j = z.regs j :=
-    (Function.extend_apply' _ _ _ fun ⟨k, hk⟩ => by
+    (Function.extend_apply' _ _ _ fun ⟨_, hk⟩ => by
       have hv := congrArg Fin.val hk
       unfold packSplitMap at hv
       split_ifs at hv <;> grind).trans (by grind)
-  let cp {d' s' : Fin (packRegs C)} {st : Data (packRegs C)} {u : ℕ} (h : st.regs s' = u) :
-      ExecBounded (B := .exact) w₂ L (.op (.copy d' s')) st (st.set d' u) 1 := h ▸ .copy
   let z6 := ((z3.set (r 0) dstBase).set (r 1) i).set (r 10) w₁
-  have h4 := cp (d' := r 0) (s' := packDstBaseReg C) (st := z3) (u := dstBase)
-    (by grind [hhi (packDstBaseReg C) (by grind), hkr (packDstBaseReg C)])
-  have h5 := cp (d' := r 1) (s' := packIdxReg C) (st := z3.set (r 0) dstBase) (u := i)
-    (by grind [hhi (packIdxReg C) (by grind)])
-  have h6 := cp (d' := r 10) (s' := packWidthReg C) (st := (z3.set (r 0) dstBase).set (r 1) i)
-    (u := w₁) (by grind [hhi (packWidthReg C) (by grind), hkr (packWidthReg C)])
-  have hz6b := (h1.seq <| h2.seq <| h3.seq <| h4.seq <| h5.seq h6).bounded hzb
-  have hmap : (limbRegs d).map (z6.comap (Fin.castAdd 5)).regs =
-      (splitWordOut d).map sp.regs := by
-    refine List.ext_getElem (by simp [limbRegs, splitWordOut, registers]) fun k hk _ => ?_
-    have hk' : k < d := by simpa [limbRegs] using hk
-    have hidx : (Fin.castAdd 5 (Fin.natAdd 14 ⟨k, hk'⟩) : Fin (packRegs C)) =
-        packSplitMap C ⟨4 + 1 + k, by omega⟩ := Fin.ext (by simp [packSplitMap])
-    simp only [limbRegs, splitWordOut, registers, List.getElem_map, List.getElem_ofFn,
-      Data.comap_regs]
-    have hstep : z6.regs (Fin.castAdd 5 (Fin.natAdd 14 ⟨k, hk'⟩)) =
-        z3.regs (packSplitMap C ⟨4 + 1 + k, by omega⟩) := by grind
-    exact hstep.trans
-      ((packSplitMap_injective C).extend_apply sp.regs z2.regs ⟨4 + 1 + k, by omega⟩)
+  have h4 := copyEq (w := w₂) (L := L) (d := r 0) (s := packDstBaseReg C) (x := z3) (v := dstBase)
+    (by grind [hhi (packDstBaseReg C) (by grind), hiz.hi_regs (packDstBaseReg C)])
+  have h5 := copyEq (w := w₂) (L := L) (d := r 1) (s := packIdxReg C) (x := z3.set (r 0) dstBase)
+    (v := i) (by grind [hhi (packIdxReg C) (by grind), hiz.idx_eq])
+  have h6 := copyEq (w := w₂) (L := L) (d := r 10) (s := packWidthReg C)
+    (x := (z3.set (r 0) dstBase).set (r 1) i) (v := w₁)
+    (by grind [hhi (packWidthReg C) (by grind), hiz.hi_regs (packWidthReg C)])
+  have hz6b := (h1.seq <| h2.seq <| h3.seq <| h4.seq <| h5.seq h6).bounded hiz.bdd
+  have hmap : (limbRegs d).map (z6.comap (Fin.castAdd 5)).regs = (splitWordOut d).map sp.regs :=
+    List.ext_getElem (by simp [limbRegs, splitWordOut, registers]) fun k hk _ => by
+      have hk' : k < d := by simpa [limbRegs] using hk
+      have hidx : (Fin.castAdd 5 (Fin.natAdd 14 ⟨k, hk'⟩) : Fin (packRegs C)) =
+          packSplitMap C ⟨4 + 1 + k, by omega⟩ := Fin.ext (by simp [packSplitMap])
+      simp only [limbRegs, splitWordOut, registers, List.getElem_map, List.getElem_ofFn,
+        Data.comap_regs]
+      exact (by grind : z6.regs (Fin.castAdd 5 (Fin.natAdd 14 ⟨k, hk'⟩)) =
+          z3.regs (packSplitMap C ⟨4 + 1 + k, by omega⟩)).trans
+        ((packSplitMap_injective C).extend_apply sp.regs z2.regs ⟨4 + 1 + k, by omega⟩)
   obtain ⟨w, hw, hwm, _⟩ := writeWordLimbsCode_execBounded (d := d)
     (x := z6.comap (Fin.castAdd 5)) hw₂ hcap hi (le_trans hdstL hL) (hz6b.comap _)
     (bounded_of_map_eq hmap hspb) (by grind) (by grind) (by grind)
@@ -917,28 +916,26 @@ private theorem packInputBody_execBounded {C srcBase dstBase w₁ w₂ n L i : �
   have hhi7 (j : Fin (packRegs C)) (hj : 14 + d ≤ j.val) : z7.regs j = z.regs j :=
     (Function.extend_apply' _ _ _ fun ⟨_, hk⟩ => by grind).trans (by grind [hhi j hj])
   let z9 := (z7.set (r 0) 1).set (packIdxReg C) (i + 1)
-  have h8 : ExecBounded (B := .exact) w₂ L (.op (.const (r 0) 1)) z7 _ 1 := .const (by fits)
-  have h9 : ExecBounded (B := .exact) w₂ L
-      (.op (.exactBin .add (packIdxReg C) (packIdxReg C) (r 0))) (z7.set (r 0) 1) z9 1 := .alu
-    (by simp [Basis.exact, StandardOp.evalExact, BinOp.evalExact, r, packIdxReg, Fin.ext_iff,
-      hhi7 (packIdxReg C) (by simp [d]), hzi])
-    (by have : Fits w₂ n := hn ▸ hxb.1 (packCountReg C); fits)
+  have h89 : ExecBounded w₂ L (.seq (.op (.const (r 0) 1))
+      (.op (.exactBin .add (packIdxReg C) (packIdxReg C) (r 0)))) z7 z9 2 :=
+    (ExecBounded.const (by fits)).seq (.alu (by simp [Basis.exact, StandardOp.evalExact,
+      BinOp.evalExact, r, packIdxReg, Fin.ext_iff, hhi7 (packIdxReg C) (by simp [d]), hiz.idx_eq])
+      (Fits.of_le (hn ▸ hxb.1 (packCountReg C)) hi))
   have hall : ExecBounded w₂ L (packInputBody C) z z9 (63 * d + 31) :=
-    (h1.seq <| h2.seq <| h3.seq <| h4.seq <| h5.seq <| h6.seq <| h7.seq <| h8.seq h9).mono
-      (by omega)
+    (h1.seq <| h2.seq <| h3.seq <| h4.seq <| h5.seq <| h6.seq <| h7.seq h89).mono (by omega)
   have hwm' : w.mem = writeWord dstBase w₁ w₂ z.mem i v := by
-    have hmod : v % radix w₂ ^ d = v :=
-      Nat.mod_eq_of_lt (lt_of_lt_of_le hv1 (two_pow_le_radix_pow hcap))
     rw [hwm, Data.comap_mem, value, hmap,
       show Nat.ofDigits (radix w₂) ((splitWordOut d).map sp.regs) = v by
-        simpa [value, packSplitMap, z2, r, hmod] using hspval]
-    exact congrArg (writeWord dstBase w₁ w₂ · i v) hspm
+        simpa [value, packSplitMap, z2, r] using hspval.trans
+          (Nat.mod_eq_of_lt (lt_of_lt_of_le hv1 (two_pow_le_radix_pow hcap)))]
+    exact congrArg (writeWord dstBase w₁ w₂ · i v) hrestS.1
   have hupd : Function.update (fun j => if j < i then x.mem (srcBase + j) else 0) i v =
       fun j => if j < i + 1 then x.mem (srcBase + j) else 0 := funext fun j => by
     by_cases hj : j = i <;> simp [hj, v, show j ≠ i → (j < i + 1 ↔ j < i) by omega]
-  exact ⟨z9, hall, hall.bounded hzb, fun j hj hne => by grind [hhi7 j hj, hkr j hj hne],
-    by grind, hupd ▸ hwm' ▸ hzpack.write (by omega) hi hv1,
-    fun a ha => (hwm' ▸ writeWord_outside (by omega) z.mem hi v ha).trans (hzout a ha)⟩
+  exact ⟨z9, hall, ⟨hall.bounded hiz.bdd,
+    fun j hj hne => by grind [hhi7 j hj, hiz.hi_regs j hj hne],
+    by grind, hupd ▸ hwm' ▸ hiz.packed.write (by omega) hi hv1,
+    fun a ha => (hwm' ▸ writeWord_outside (by omega) z.mem hi v ha).trans (hiz.mem_out a ha)⟩⟩
 
 /-- `packInputCode C` packs `n` disjoint word-by-word inputs fitting in `w₁` bits into tight packed
 bit-stream layout `[dstBase, dstBase + packedWords n w₁ w₂)` in at most `n * (189 * C + 33) + 3`
@@ -957,24 +954,28 @@ theorem packInputCode_execBounded {C srcBase dstBase w₁ w₂ n L : ℕ}
       ∀ a, (a < dstBase ∨ dstBase + packedWords n w₁ w₂ ≤ a) → y.mem a = x.mem a := by
   have h0 : ExecBounded (B := .exact) w₂ L (.op (.const (packIdxReg C) 0)) x
       (x.set (packIdxReg C) 0) 1 := .const (fits_zero w₂)
-  let I rem i z := rem + i = n ∧ packInputInv C srcBase dstBase w₁ w₂ n x i z
-  have hinv0 : I n 0 (x.set (packIdxReg C) 0) := ⟨Nat.add_zero n, h0.bounded hxb,
+  let I rem i z := rem + i = n ∧ PackInputInv C srcBase dstBase w₁ w₂ n x i z
+  have hinv0 : I n 0 (x.set (packIdxReg C) 0) := ⟨Nat.add_zero n, ⟨h0.bounded hxb,
     fun _ _ hne => Function.update_of_ne hne _ _, by simp,
     packedMem_congr_src (packedMem_zero (by omega) fun a ha1 ha2 => by
       simpa [Nat.add_sub_cancel' ha1] using hzero (a - dstBase) (by omega)) fun _ _ => rfl,
-    fun _ _ => rfl⟩
+    fun _ _ => rfl⟩⟩
   obtain ⟨y, hy, _, hiy⟩ := ExecBounded.loop_invariant_state_additive
     (cond := .lt (packIdxReg C) (packCountReg C)) (C := 0) (D := 63 * (3 * C) + 31)
     I (· + 1) (fun _ => 0)
-    (fun s z ⟨hs, h⟩ => by simp [Cond.Holds, (h.2.1 _ (by simp) (by grind)).trans hn, h.2.2.1,
-      show s = n by omega])
+    (fun s z ⟨hs, h⟩ => by simp [Cond.Holds, (h.hi_regs _ (by simp) (by grind)).trans hn,
+      h.idx_eq, show s = n by omega])
     (fun rem i z ⟨hs, h⟩ =>
       let ⟨z', hz', h'⟩ := packInputBody_execBounded hw₂ hC hL hsrcL hdstL hdisj (by omega) hxb
         hsrc hdst hw₁ hn (hin i (by omega)) h
-      ⟨by simp [Cond.Holds, (h.2.1 _ (by simp) (by grind)).trans hn, h.2.2.1]; omega,
+      ⟨by
+          simp only [Cond.Holds, (h.hi_regs _ (by simp) (by grind)).trans hn, h.idx_eq]
+          omega,
         z', hz'.mono (by omega), by omega, h'⟩) hinv0
-  exact ⟨y, (h0.seq hy).mono (by ring_nf; omega), hiy.1,
-    packedMem_congr_src hiy.2.2.2.1 fun i hi => by simp [hi], hiy.2.2.2.2⟩
+  exact ⟨y, (h0.seq hy).mono (by
+      ring_nf
+      omega),
+    hiy.bdd, packedMem_congr_src hiy.packed fun i hi => by simp [hi], hiy.mem_out⟩
 
 end Cslib.WordRAM.WordSize
 

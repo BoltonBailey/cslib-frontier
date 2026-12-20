@@ -77,10 +77,7 @@ theorem HasTrace.mem_support {α : Type} {m : ProbComp α} {a : α} {q : ℕ}
 theorem exists_hasTrace_of_mem_support {α : Type} {m : ProbComp α} {a : α}
     (ha : a ∈ m.support) : ∃ q, HasTrace m a q := by
   induction m using OracleComp.induction with
-  | pure b =>
-    have := OracleComp.eq_of_mem_supportWith_pure ha
-    subst this
-    exact ⟨0, .pure _⟩
+  | pure b => exact (OracleComp.eq_of_mem_supportWith_pure ha).symm ▸ ⟨0, .pure _⟩
   | query_bind b cont ih =>
     obtain ⟨k, -, hk⟩ := OracleComp.mem_supportWith_bind_iff.mp ha
     obtain ⟨q, hq⟩ := ih k hk
@@ -91,21 +88,20 @@ theorem isQueryBounded_iff_hasTrace {α : Type} {m : ProbComp α} {R : ℕ} :
     m.IsQueryBounded R ↔ ∀ a q, HasTrace m a q → q ≤ R := by
   induction m using OracleComp.induction generalizing R with
   | pure a =>
-    refine ⟨fun _ b q h => ?_, fun _ => .pure a R⟩
-    cases h
-    exact Nat.zero_le R
+    exact ⟨fun _ _ _ h => by
+        cases h
+        exact Nat.zero_le R,
+      fun _ => .pure a R⟩
   | query_bind b cont ih =>
-    constructor
-    · intro hb a q h
-      cases h with
+    refine ⟨fun hb a q h => ?_, fun h => ?_⟩
+    · cases h with
       | step k hk =>
         obtain ⟨h1, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hb
         have := (ih k).mp (hcont k) a _ hk
         omega
-    · intro h
+    · obtain ⟨a, ha⟩ := ProbComp.support_nonempty (cont ⟨0, Nat.succ_pos b⟩)
+      obtain ⟨q, hq⟩ := exists_hasTrace_of_mem_support ha
       have h1 : 1 ≤ R := by
-        obtain ⟨a, ha⟩ := ProbComp.support_nonempty (cont ⟨0, Nat.succ_pos b⟩)
-        obtain ⟨q, hq⟩ := exists_hasTrace_of_mem_support ha
         have := h a (q + 1) (.step ⟨0, Nat.succ_pos b⟩ hq)
         omega
       rw [show R = (R - 1) + 1 by omega]
@@ -120,21 +116,19 @@ theorem hasTrace_bind_iff {α β : Type} {m : ProbComp α} {k : α → ProbComp 
   induction m using OracleComp.induction generalizing q with
   | pure a =>
     simp only [pure_bind]
-    constructor
-    · intro hc
-      exact ⟨a, 0, q, .pure a, hc, (Nat.zero_add q).symm⟩
-    · rintro ⟨a', q₁, q₂, h1, h2, rfl⟩
+    exact ⟨fun hc => ⟨a, 0, q, .pure a, hc, (Nat.zero_add q).symm⟩, fun ⟨_, _, _, h1, hrest⟩ => by
+      obtain ⟨h2, rfl⟩ := hrest
       cases h1
-      simpa using h2
+      simpa using h2⟩
   | query_bind b cont ih =>
     rw [PFunctor.FreeM.bind_eq_bind, bind_assoc]
-    constructor
-    · intro h
-      cases h with
+    refine ⟨fun h => ?_, fun ⟨a, q₁, q₂, h1, hrest⟩ => ?_⟩
+    · cases h with
       | step j hj =>
-        obtain ⟨a, q₁, q₂, h1, h2, rfl⟩ := (ih j).mp hj
+        obtain ⟨a, q₁, q₂, h1, hrest⟩ := (ih j).mp hj
+        obtain ⟨h2, rfl⟩ := hrest
         exact ⟨a, q₁ + 1, q₂, .step j h1, h2, by omega⟩
-    · rintro ⟨a, q₁, q₂, h1, h2, rfl⟩
+    · obtain ⟨h2, rfl⟩ := hrest
       cases h1 with
       | @step _ _ j _ q₁' hj =>
         rw [show q₁' + 1 + q₂ = (q₁' + q₂) + 1 by omega]
@@ -144,12 +138,11 @@ theorem hasTrace_bind_iff {α β : Type} {m : ProbComp α} {k : α → ProbComp 
 theorem hasTrace_map_iff {α β : Type} {f : α → β} {m : ProbComp α} {b : β} {q : ℕ} :
     HasTrace (f <$> m) b q ↔ ∃ a, HasTrace m a q ∧ f a = b := by
   rw [← bind_pure_comp, hasTrace_bind_iff]
-  constructor
-  · rintro ⟨a, q₁, q₂, h1, h2, rfl⟩
-    cases h2
-    exact ⟨a, h1, rfl⟩
-  · rintro ⟨a, h1, rfl⟩
-    exact ⟨a, q, 0, h1, .pure _, rfl⟩
+  exact ⟨fun ⟨a, _, _, h1, hrest⟩ => by
+      obtain ⟨h2, rfl⟩ := hrest
+      cases h2
+      exact ⟨a, h1, rfl⟩,
+    fun ⟨a, h1, hfa⟩ => ⟨a, q, 0, h1, hfa ▸ .pure _, rfl⟩⟩
 
 /-- Choose a target continuation `pick u` whenever a source support witness satisfies `R z u`,
 using uniqueness of the decoded source state (`hdec`) to lift `P z.1 u (pick u)`. -/
@@ -190,17 +183,17 @@ theorem traceSim_seq {n r w L F K extra : ℕ} {Rel : Data r → Data n → Prop
     obtain ⟨z₁, _, hz₁, hr₁, -⟩ := h₁t z₁' q₁' hq₁'
     exact ⟨z₁, hz₁.mem_support, hr₁⟩
   refine ⟨fun z₁' hz₁' => h₂' z₁'.1 (hsup₁ z₁' hz₁'), fun z' q' htr => ?_, ?_⟩
-  · obtain ⟨z₁', q₁', q₂', htr₁, hrest, rfl⟩ := hasTrace_bind_iff.mp htr
-    obtain ⟨z₂', q₂, q₃, htr₂, hpure, rfl⟩ := hasTrace_bind_iff.mp hrest
+  · obtain ⟨z₁', q₁', _, htr₁, hrest⟩ := hasTrace_bind_iff.mp htr
+    obtain ⟨hrest, rfl⟩ := hrest
+    obtain ⟨z₂', q₂, _, htr₂, hpure⟩ := hasTrace_bind_iff.mp hrest
+    obtain ⟨hpure, rfl⟩ := hpure
     cases hpure
-    obtain ⟨z₁, r₁, hr₁t, hrel₁, hs₁, hq₁⟩ := h₁t z₁' q₁' htr₁
-    obtain ⟨z₂, r₂, hr₂t, hrel₂, hs₂, hq₂⟩ := h₂t z₁'.1 z₁ hr₁t.mem_support hrel₁ z₂' q₂ htr₂
-    refine ⟨(z₂.1, z₁.2 + z₂.2 + extra), r₁ + r₂,
+    obtain ⟨z₁, r₁, hr₁t, hrel₁, hb₁⟩ := h₁t z₁' q₁' htr₁
+    obtain ⟨z₂, r₂, hr₂t, hrel₂, hb₂⟩ := h₂t z₁'.1 z₁ hr₁t.mem_support hrel₁ z₂' q₂ htr₂
+    exact ⟨(z₂.1, z₁.2 + z₂.2 + extra), r₁ + r₂,
       hasTrace_bind_iff.mpr ⟨z₁, r₁, r₂, hr₁t,
-        hasTrace_bind_iff.mpr ⟨z₂, r₂, 0, hr₂t, .pure _, rfl⟩, rfl⟩, hrel₂, ?_, ?_⟩
-    · change z₁'.2 + z₂'.2 + extra ≤ F * (z₁.2 + z₂.2 + extra)
-      nlinarith
-    · nlinarith
+        hasTrace_bind_iff.mpr ⟨z₂, r₂, 0, hr₂t, .pure _, rfl⟩, rfl⟩, hrel₂,
+      by nlinarith [hb₁.1, hb₂.1], by nlinarith [hb₁.2, hb₂.2]⟩
   · simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind,
       PMF.pure_map]
     have hl : m₁'.eval.bind (fun z₁' => (m₂' z₁'.1).eval.bind fun z₂' => PMF.pure (dec z₂'.1)) =
@@ -208,10 +201,9 @@ theorem traceSim_seq {n r w L F K extra : ℕ} {Rel : Data r → Data n → Prop
       simp only [ProbComp.eval_map, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
       refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun z₁' hz₁' => ?_
       obtain ⟨z₁, hz₁, hrel₁⟩ := hsup₁ z₁' (ProbComp.support_eval _ ▸ hz₁')
-      have hd := h₂d z₁'.1 z₁ hz₁ hrel₁
       rw [hdec _ _ hrel₁]
       simpa only [ProbComp.eval_map, PMF.map, PMF.bind_bind, PMF.pure_bind,
-        Function.comp_def] using hd
+        Function.comp_def] using h₂d z₁'.1 z₁ hz₁ hrel₁
     rw [hl, h₁d]
     simp only [ProbComp.eval_map, PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
 
@@ -235,37 +227,27 @@ private theorem traceSim_seq_expect {n r F extra : ℕ} {Rel : Data r → Data n
   have hstep : ProbComp.expect m₁' (fun z₁' => ProbComp.expect (m₂' z₁'.1) fun z₂' =>
       (z₂'.2 : ℝ≥0∞)) ≤ (F : ℝ≥0∞) * ProbComp.expect m₁ (fun z₁ => g z₁.1) := by
     refine (ProbComp.expect_mono_on_support (g := fun z₁' => (F : ℝ≥0∞) * g (dec z₁'.1))
-      fun z₁' hz₁' => ?_).trans ?_
+      fun z₁' hz₁' => ?_).trans_eq ?_
     · obtain ⟨z₁, hz₁, hrel₁⟩ := hsup₁ z₁' hz₁'
-      rw [hdec _ _ hrel₁]
-      exact h₂e z₁'.1 z₁ hz₁ hrel₁
-    · refine le_of_eq ?_
-      rw [show ProbComp.expect m₁' (fun z₁' => (F : ℝ≥0∞) * g (dec z₁'.1)) =
-          (F : ℝ≥0∞) * ProbComp.expect m₁' (fun z₁' => g (dec z₁'.1)) from by
-          simp only [ProbComp.expect, ← ENNReal.tsum_mul_left]
-          congr 1
-          ext z
-          ring]
+      exact (hdec _ _ hrel₁).symm ▸ h₂e z₁'.1 z₁ hz₁ hrel₁
+    · have hmul : ProbComp.expect m₁' (fun z₁' => (F : ℝ≥0∞) * g (dec z₁'.1)) =
+          (F : ℝ≥0∞) * ProbComp.expect m₁' (fun z₁' => g (dec z₁'.1)) := by
+        simp only [ProbComp.expect, ← ENNReal.tsum_mul_left]
+        exact tsum_congr fun _ => by ring
+      rw [hmul]
       congr 1
       calc ProbComp.expect m₁' (fun z₁' => g (dec z₁'.1))
           = ProbComp.expect (Prod.fst <$> m₁') (fun u => g (dec u)) :=
             (ProbComp.expect_map Prod.fst m₁' (fun u => g (dec u))).symm
         _ = ∑' s, ((Prod.fst <$> m₁').eval.map dec) s * g s :=
             (Cslib.Probability.PMF.tsum_map_mul (Prod.fst <$> m₁').eval dec g).symm
-        _ = ∑' s, (Prod.fst <$> m₁).eval s * g s := by rw [h₁d]
-        _ = ProbComp.expect (Prod.fst <$> m₁) g := rfl
-        _ = ProbComp.expect m₁ (fun z₁ => g z₁.1) := ProbComp.expect_map Prod.fst m₁ g
+        _ = ProbComp.expect m₁ (fun z₁ => g z₁.1) := by
+            rw [h₁d]
+            exact ProbComp.expect_map Prod.fst m₁ g
   have hex' : (extra : ℝ≥0∞) ≤ (F : ℝ≥0∞) * (extra : ℝ≥0∞) := by exact_mod_cast hex
   simp only [ProbComp.expect_bind, ProbComp.expect_pure, Nat.cast_add, ProbComp.expect_add,
     ProbComp.expect_const, add_assoc]
-  calc ProbComp.expect m₁' (fun z => (z.2 : ℝ≥0∞)) +
-        (ProbComp.expect m₁' (fun z₁' => ProbComp.expect (m₂' z₁'.1) fun z₂' => (z₂'.2 : ℝ≥0∞)) +
-          extra)
-      ≤ F * ProbComp.expect m₁ (fun z => (z.2 : ℝ≥0∞)) +
-        (F * ProbComp.expect m₁ (fun z₁ => g z₁.1) + F * extra) :=
-        add_le_add h₁e (add_le_add hstep hex')
-    _ = F * (ProbComp.expect m₁ (fun z => (z.2 : ℝ≥0∞)) +
-        (ProbComp.expect m₁ (fun z₁ => g z₁.1) + extra)) := by ring
+  exact (add_le_add h₁e (add_le_add hstep hex')).trans_eq (by ring)
 
 private theorem singleExec_bind {isExact : Bool} {r base S w₁ w₂ extra : ℕ}
     {tailMem : ℕ → ℕ} {c₁ c₂ : Code (wordBasis isExact) r} {src : Data r}
@@ -338,9 +320,9 @@ private theorem singleExec_bind {isExact : Bool} {r base S w₁ w₂ extra : ℕ
     (Rel := RelS) (dec := dec) (fun _ _ hr => decodeSingle_eq hr.1 hr.2.1)
     (by simpa using ht₁) hd₁ (fun u ⟨z₁, hz₁, hru⟩ => (hpick z₁ u ⟨hz₁, hru.1⟩).1)
     (fun u z₁ hz₁ hru z' q' htr => by
-      obtain ⟨z, q, hzt, hzr, hzs, hzq⟩ := (hpick z₁ u ⟨hz₁, hru.1⟩).2.1 z' q' htr
+      obtain ⟨z, q, hzt, hzr, hb⟩ := (hpick z₁ u ⟨hz₁, hru.1⟩).2.1 z' q' htr
       exact ⟨z, q, hzt, ⟨hzr.1, hzr.2.1, fun a ha => (hzr.2.2 a ha).trans (hru.2.2 a ha)⟩,
-        hzs, by simpa using hzq⟩)
+        hb.1, by simpa using hb.2⟩)
     (fun u z₁ hz₁ hru => (hpick z₁ u ⟨hz₁, hru.1⟩).2.2.1) hextra
   have hes := traceSim_seq_expect (extra := extra) (F := singleStepFactor) (Rel := RelS)
     (dec := dec) (fun _ _ hr => decodeSingle_eq hr.1 hr.2.1) (fun z₁' hz₁' => by
@@ -394,7 +376,8 @@ private theorem single_execRandBounded {isExact : Bool} {r base S w₁ w₂ : �
         simp only [ProbComp.expect_bind, ProbComp.expect_pure, Nat.cast_one, ProbComp.expect_const,
           mul_one]
         exact_mod_cast (by decide : 1 ≤ singleStepFactor)⟩
-    · obtain ⟨k, _, _, hk, ⟨⟩, rfl⟩ := hasTrace_bind_iff.mp htr
+    · obtain ⟨k, _, _, hk, hrest⟩ := hasTrace_bind_iff.mp htr
+      rcases hrest with ⟨⟨⟩, rfl⟩
       cases hk with
       | step j hj =>
         cases hj
@@ -424,10 +407,10 @@ private theorem single_execRandBounded {isExact : Bool} {r base S w₁ w₂ : �
           hm'.branch_neg (mt (hcd hrel _).mp hc), ?_, by simpa [Functor.map_map] using hd, ?_⟩
     · intro z' q' htr
       obtain ⟨z₀', htr₀, rfl⟩ := hasTrace_map_iff.mp htr
-      obtain ⟨z₀, q, htz, hzr, hzs, hzq⟩ := ht z₀' q' htr₀
+      obtain ⟨z₀, q, htz, hzr, hb⟩ := ht z₀' q' htr₀
       exact ⟨(_, _), q, hasTrace_map_iff.mpr ⟨z₀, htz, rfl⟩, hzr,
         by simpa only [Nat.mul_add] using
-          Nat.add_le_add hzs (Nat.le_mul_of_pos_left _ (by decide : 0 < singleStepFactor)), hzq⟩
+          Nat.add_le_add hb.1 (Nat.le_mul_of_pos_left _ (by decide : 0 < singleStepFactor)), hb.2⟩
     · simp only [ProbComp.expect_map, Nat.cast_add, Nat.cast_one, Nat.cast_ofNat,
         ProbComp.expect_add, ProbComp.expect_const, mul_add]
       exact add_le_add he (by norm_num [singleStepFactor])
@@ -443,20 +426,19 @@ private theorem single_execRandBounded {isExact : Bool} {r base S w₁ w₂ : �
     · simp [decodeSingle_eq hrel htail]
     · simp only [ProbComp.expect_pure, Nat.cast_one, Nat.cast_ofNat]
       norm_num [singleStepFactor]
-  | @loop_iter cond body _ m₁ m₂ hc h₁ _ ih₁ ih₂ =>
-    obtain ⟨m₁', hm₁', ht₁, hd₁, he₁⟩ := ih₁ htail hrel
-    obtain ⟨pick, hc₂, hts, hds, hes⟩ := singleExec_bind (c₂ := .loop cond body) (m₁ := (m₁, m₁'))
-      (extra := 2) L htail h₁ ht₁ hd₁ he₁ (by decide) fun z₁ hz₁ ht' u hu => ih₂ z₁ hz₁ ht' hu
-    exact ⟨_, (compileCodeSingleWithRand_loop ..).symm ▸ hm₁'.loop_iter ((hcd hrel _).mpr hc)
-      fun z' hz' => compileCodeSingleWithRand_loop .. ▸ hc₂ z' hz', hts, hds, hes⟩
+  | @loop_iter cond body _ m₁ m₂ hc h₁ _ ih₁ ih₂
   | @loopUntil_iter cond body _ m₁ m₂ hc h₁ _ ih₁ ih₂ =>
     obtain ⟨m₁', hm₁', ht₁, hd₁, he₁⟩ := ih₁ htail hrel
-    obtain ⟨pick, hc₂, hts, hds, hes⟩ := singleExec_bind (c₂ := .loopUntil cond body)
-      (m₁ := (m₁, m₁')) (extra := 2) L htail h₁ ht₁ hd₁ he₁ (by decide)
-      fun z₁ hz₁ ht' u hu => ih₂ z₁ hz₁ ht' hu
-    exact ⟨_, (compileCodeSingleWithRand_loopUntil ..).symm ▸ hm₁'.loopUntil_iter
-      (mt (hcd hrel _).mp hc) fun z' hz' => compileCodeSingleWithRand_loopUntil .. ▸ hc₂ z' hz',
-      hts, hds, hes⟩
+    obtain ⟨pick, hc₂, hts, hds, hes⟩ := singleExec_bind (m₁ := (m₁, m₁')) (extra := 2)
+      L htail h₁ ht₁ hd₁ he₁ (by decide) fun z₁ hz₁ ht' u hu => ih₂ z₁ hz₁ ht' hu
+    refine ⟨_, ?_, hts, hds, hes⟩
+    first
+      | rw [compileCodeSingleWithRand_loop]
+        exact hm₁'.loop_iter ((hcd hrel _).mpr hc) fun z' hz' => by
+          simpa only [compileCodeSingleWithRand_loop] using hc₂ z' hz'
+      | rw [compileCodeSingleWithRand_loopUntil]
+        exact hm₁'.loopUntil_iter (mt (hcd hrel _).mp hc) fun z' hz' => by
+          simpa only [compileCodeSingleWithRand_loopUntil] using hc₂ z' hz'
 
 /-- Lift a `QueriesSatisfy` invariant through a `ProbComp` bind. -/
 theorem queriesSatisfy_bind_inv {α β : Type} {P : ℕ → Prop} {m : ProbComp α}
@@ -511,6 +493,14 @@ theorem bidir_exactWidth_step {r C a base S w₁ w₂ L : ℕ} {src : Data r}
     multiRel_frame_ge hrel (Data.Bounded.comap ht₁b _) (fun _ _ => by grind) rfl
   exact ⟨h1, ht₁b, hrel₁, by simp, hrel₁.width_eq, rfl⟩
 
+private structure PackStepExec (C a r base S w₁ w₂ : ℕ) (s : Data r)
+    (v res : Data (randBidirRegs r C a)) (t : ℕ) : Prop where
+  steps : t ≤ r * (3 * (3 * oversampleCap C a) + 8)
+  exec : Exec w₂ (packAllRegsCode r (3 * oversampleCap C a)) v res t
+  bdd : res.Bounded w₂
+  mem : res.mem = v.mem
+  rel : MultiRel r (3 * oversampleCap C a) base S w₁ w₂ s (res.comap (Fin.castAdd r))
+
 private theorem single_bidir_pack_step {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) {c : Code (wordBasis isExact) r} {src : Data r}
     {m : ProbComp (Data r × ℕ)} {u : Data (randBidirRegs r C a)}
@@ -523,19 +513,22 @@ private theorem single_bidir_pack_step {isExact : Bool} {C a r base S w₁ w₂ 
       (Prod.fst <$> m).eval) :
     let cap := oversampleCap C a
     let D := 3 * cap
-    ∃ packFn : Data (singleRegs r) × ℕ → Data (randBidirRegs r C a) × ℕ,
-      ∃ packOne : Data (randBidirRegs r C a) → ProbComp (Data (randBidirRegs r C a) × ℕ),
-        (∀ v ∈ ((fun z => (z.1.extend (bidirSingleMap r cap) u, z.2)) <$> ms).support,
-          ExecRandBounded w₂ (base + packedWords S w₁ w₂) (packAllRegsCode r D) v.1 (packOne v.1)) ∧
-        (∀ z' : Data (singleRegs r) × ℕ,
-          (packOne (z'.1.extend (bidirSingleMap r cap) u) >>= fun w₂ => pure (w₂.1, z'.2 + w₂.2)) =
-            pure (packFn z')) ∧
-        (∀ z' q', HasTrace ms z' q' → ∃ z q, HasTrace m z q ∧ (packFn z').1.Bounded w₂ ∧
-          MultiRel r D base S w₁ w₂ z.1 ((packFn z').1.comap (Fin.castAdd r)) ∧
-          (∀ j, S ≤ j → z.1.mem j = src.mem j) ∧ (∀ j < base, (packFn z').1.mem j = baseMem j) ∧
-          (packFn z').2 ≤ z'.2 + r * (3 * D + 8) ∧ z'.2 ≤ singleStepFactor * z.2 ∧ q' ≤ q) ∧
-        (Prod.fst <$> (packFn <$> ms)).eval.map (fun y => decodeMultiData r D base S w₁ w₂ src.mem
-          (y.comap (Fin.castAdd r))) = (Prod.fst <$> m).eval := by
+    ∃ (packFn : Data (singleRegs r) × ℕ → Data (randBidirRegs r C a) × ℕ)
+      (packOne : Data (randBidirRegs r C a) → ProbComp (Data (randBidirRegs r C a) × ℕ)),
+      (∀ v ∈ ((fun z => (z.1.extend (bidirSingleMap r cap) u, z.2)) <$> ms).support,
+        ExecRandBounded w₂ (base + packedWords S w₁ w₂) (packAllRegsCode r D) v.1 (packOne v.1)) ∧
+      (∀ z' : Data (singleRegs r) × ℕ,
+        (packOne (z'.1.extend (bidirSingleMap r cap) u) >>=
+          fun w₂ => pure (w₂.1, z'.2 + w₂.2)) = pure (packFn z')) ∧
+      (∀ z' q', HasTrace ms z' q' →
+        ∃ z q, HasTrace m z q ∧
+          ((packFn z').1.Bounded w₂ ∧
+            MultiRel r D base S w₁ w₂ z.1 ((packFn z').1.comap (Fin.castAdd r)) ∧
+            (∀ j, S ≤ j → z.1.mem j = src.mem j) ∧
+            ∀ j < base, (packFn z').1.mem j = baseMem j) ∧
+          ((packFn z').2 ≤ z'.2 + r * (3 * D + 8) ∧ z'.2 ≤ singleStepFactor * z.2 ∧ q' ≤ q)) ∧
+      (Prod.fst <$> (packFn <$> ms)).eval.map (fun y => decodeMultiData r D
+          base S w₁ w₂ src.mem (y.comap (Fin.castAdd r))) = (Prod.fst <$> m).eval := by
   let cap := oversampleCap C a
   let D := 3 * cap
   have hinj := bidirSingleMap_injective r cap
@@ -545,9 +538,7 @@ private theorem single_bidir_pack_step {isExact : Bool} {C a r base S w₁ w₂ 
     (fun z v => z ∈ m.support ∧ v.Bounded w₂ ∧
       SingleRel r base S w₁ w₂ z.1 (v.comap (bidirSingleMap r cap)))
     (fun s v (res : Data (randBidirRegs r C a) × ℕ) =>
-      res.2 ≤ r * (3 * D + 8) ∧ Exec w₂ (packAllRegsCode r D) v res.1 res.2 ∧
-      res.1.Bounded w₂ ∧ res.1.mem = v.mem ∧
-      MultiRel r D base S w₁ w₂ s (res.1.comap (Fin.castAdd r)))
+      PackStepExec C a r base S w₁ w₂ s v res.1 res.2)
     (fun z v hzv => (decodeSingle_eq hzv.2.2 (execRandBounded_mem_tail h _ hzv.1)).symm)
     (fun z v hzv =>
       let ⟨w, ⟨t, ht, hex⟩, hwb, hwm, hwr⟩ :=
@@ -560,35 +551,35 @@ private theorem single_bidir_pack_step {isExact : Bool} {C a r base S w₁ w₂ 
     let res := packStep (z'.1.extend (bidirSingleMap r cap) u)
     (res.1, z'.2 + res.2)
   have hpk (z' : Data (singleRegs r) × ℕ) (q' : ℕ) (hq' : HasTrace ms z' q') :
-      ∃ z q, HasTrace m z q ∧ SingleRel r base S w₁ w₂ z.1 z'.1 ∧
-        (∀ j, S ≤ j → z.1.mem j = src.mem j) ∧ (∀ j < base, z'.1.mem j = u.mem j) ∧
-        z'.2 ≤ singleStepFactor * z.2 ∧ q' ≤ q ∧
+      ∃ z q, HasTrace m z q ∧
+        (SingleRel r base S w₁ w₂ z.1 z'.1 ∧ (∀ j, S ≤ j → z.1.mem j = src.mem j) ∧
+          ∀ j < base, z'.1.mem j = u.mem j) ∧
+        (z'.2 ≤ singleStepFactor * z.2 ∧ q' ≤ q) ∧
         let res := packStep (z'.1.extend (bidirSingleMap r cap) u)
-        res.2 ≤ r * (3 * D + 8) ∧
-          Exec w₂ (packAllRegsCode r D) (z'.1.extend (bidirSingleMap r cap) u) res.1 res.2 ∧
-          res.1.Bounded w₂ ∧ res.1.mem = (z'.1.extend (bidirSingleMap r cap) u).mem ∧
-          MultiRel r D base S w₁ w₂ z.1 (res.1.comap (Fin.castAdd r)) := by
-    obtain ⟨z, q, hzt, ⟨hrs, hst, hsm⟩, hzs, hzq⟩ := hts z' q' hq'
+        PackStepExec C a r base S w₁ w₂ z.1 (z'.1.extend (bidirSingleMap r cap) u) res.1 res.2 := by
+    obtain ⟨z, q, hzt, hrel, hb⟩ := hts z' q' hq'
     have hr' := hpackStep z (z'.1.extend (bidirSingleMap r cap) u)
-      ⟨hzt.mem_support, Data.Bounded.extend hinj hrs.tgt_bounded hub, by
-        simpa only [Data.comap_extend hinj] using hrs⟩
-    exact ⟨z, q, hzt, hrs, hst, hsm, hzs, hzq, hr'⟩
+      ⟨hzt.mem_support, Data.Bounded.extend hinj hrel.1.tgt_bounded hub, by
+        simpa only [Data.comap_extend hinj] using hrel.1⟩
+    exact ⟨z, q, hzt, hrel, hb, hr'⟩
   refine ⟨packFn, packOne, fun v hv => ?_, fun _ => pure_bind _ _, fun z' q' hq' => ?_, ?_⟩
   · supp_cases hv with ⟨z', hz', rfl⟩
     obtain ⟨q', hq'⟩ := exists_hasTrace_of_mem_support hz'
-    obtain ⟨_, _, _, _, _, _, _, _, _, hex, -⟩ := hpk z' q' hq'
+    obtain ⟨_, _, _, _, hrest⟩ := hpk z' q' hq'
     exact ExecRandBounded.of_execBoundedExact
-      (.of_exec_regOnly (packAllRegsCode_isRegOnlyCode r D) hex)
-  · obtain ⟨z, q, hzt, _, hst, hsm, hzs, hzq, ht, _, hwb, hwm, hwr⟩ := hpk z' q' hq'
-    exact ⟨z, q, hzt, hwb, hwr, hst,
-      fun j hj => (congrFun hwm j).trans ((hsm j hj).trans (hum j hj)),
-      Nat.add_le_add_left ht _, hzs, hzq⟩
+      (.of_exec_regOnly (packAllRegsCode_isRegOnlyCode r D) hrest.2.exec)
+  · obtain ⟨z, q, hzt, hrest⟩ := hpk z' q' hq'
+    obtain ⟨⟨_, hst, hsm⟩, ⟨hzs, hzq⟩, hp⟩ := hrest
+    exact ⟨z, q, hzt, ⟨hp.bdd, hp.rel, hst,
+      fun j hj => (congrFun hp.mem j).trans ((hsm j hj).trans (hum j hj))⟩,
+      ⟨Nat.add_le_add_left hp.steps _, hzs, hzq⟩⟩
   · rw [← hds]
     simp only [ProbComp.eval_map, PMF.map_comp, Function.comp_def]
     refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun z' hz' => ?_
     obtain ⟨q', hq'⟩ := exists_hasTrace_of_mem_support (ProbComp.support_eval _ ▸ hz')
-    obtain ⟨z, _, _, hrs, hst, _, _, _, _, _, _, _, hwr⟩ := hpk z' q' hq'
-    exact (decodeMulti_eq hwr hst).trans (decodeSingle_eq hrs hst).symm
+    obtain ⟨_, _, _, hrel, hrest⟩ := hpk z' q' hq'
+    obtain ⟨hrs, hst, _⟩ := hrel
+    exact (decodeMulti_eq hrest.2.rel hst).trans (decodeSingle_eq hrs hst).symm
 
 /-- Growing-path (`w₁ ≤ w₂`) bidirectional worst-case and expected-time simulation. -/
 theorem single_bidir_execRandBounded {isExact : Bool} {C a r base S w₁ w₂ : ℕ}
@@ -616,13 +607,15 @@ theorem single_bidir_execRandBounded {isExact : Bool} {C a r base S w₁ w₂ : 
   set L := base + packedWords S w₁ w₂
   set wSlot := Fin.castAdd r (multiScratch r D ⟨0, Nat.succ_pos _⟩)
   set t₁ := tgt.set wSlot w₂
-  obtain ⟨h1, ht₁b, hrel₁, hwSlot, hw₁eq, -⟩ := bidir_exactWidth_step (L := L) htb hrel
+  obtain ⟨h1, ht₁b, hrel₁, hwSlot, hrest⟩ := bidir_exactWidth_step (L := L) htb hrel
+  have hw₁eq := hrest.1
   obtain ⟨u, ⟨nu, hnu, heu⟩, hub, hum, hru⟩ := unpackAllRegsCode_exec hw₂ hle hrel₁
   obtain ⟨ms, hms, hts, hds, hes⟩ :=
     single_execRandBounded (by omega) hle hfit (fun _ _ => rfl) hru h
-  obtain ⟨packFn, packOne, hpo, hpeq, hptr, hpds⟩ :=
+  obtain ⟨packFn, packOne, hp_exec, hp_eq, hp_rest⟩ :=
     single_bidir_pack_step hw₂ hC h hub (fun j _ => congrFun hum j) hts hds
-  have hps := ExecRandBounded.seq (hms.rename (bidirSingleMap_injective r cap)) hpo
+  obtain ⟨hp_tr, hp_dist⟩ := hp_rest
+  have hps := ExecRandBounded.seq (hms.rename (bidirSingleMap_injective r cap)) hp_exec
   have hbody := ExecRandBounded.seq (m₂ := fun _ => _)
       (ExecRandBounded.of_execBoundedExact (.of_exec_regOnly
     (unpackAllRegsCode_isRegOnlyCode r D) heu)) fun _ hw => by
@@ -636,12 +629,6 @@ theorem single_bidir_execRandBounded {isExact : Bool} {C a r base S w₁ w₂ : 
       (pos := (compileCodeMultiWithRand isExact cap (multiRandCode C a) c).rename (Fin.castAdd r))
       (by grind [Cond.Holds]) hbody
   let stepFn z' := ((packFn z').1, 1 + (nu + (packFn z').2 + 2))
-  have hinner : (do
-      let w₁ ← (fun z => (z.1.extend (bidirSingleMap r cap) u, z.2)) <$> ms
-      let w₂ ← packOne w₁.1
-      pure (w₂.1, w₁.2 + w₂.2)) = packFn <$> ms := by
-    simp only [← bind_pure_comp, bind_assoc, pure_bind]
-    exact bind_congr hpeq
   have hm_eq : (do
       let z₁ ← pure (t₁, 1)
       let z₂ ← (fun z => (z.1, z.2 + 2)) <$> (do
@@ -652,31 +639,35 @@ theorem single_bidir_execRandBounded {isExact : Bool} {C a r base S w₁ w₂ : 
           pure (w₂.1, w₁.2 + w₂.2))
         pure (z₂'.1, z₁'.2 + z₂'.2))
       pure (z₂.1, z₁.2 + z₂.2)) = stepFn <$> ms := by
-    rw [hinner]
-    simp only [pure_bind, ← bind_pure_comp, bind_assoc, stepFn]
+    simp only [← bind_pure_comp, bind_assoc, pure_bind]
+    exact bind_congr fun z' => by
+      have h' := congrArg (· >>= fun r => pure (r.1, 1 + (nu + r.2 + 2))) (hp_eq z')
+      simpa only [bind_assoc, pure_bind, stepFn] using h'
   have hov_le {k np : ℕ} (hnp : np ≤ k + r * (3 * D + 8)) :
       1 + (nu + np + 2) ≤ k + randBidirOverhead r C a := by
     have hsum : 1 + (r * (10 * D + 17) + (r * (3 * D + 8) + 2)) = randBidirOverhead r C a := by
       dsimp only [randBidirOverhead, D, cap]
       ring
-    change nu ≤ r * (10 * D + 17) at hnu
+    dsimp only [D, cap] at hnu hnp hsum ⊢
     omega
   rw [compileCodeRand_def, compileCodeWithRand_def]
   rw [hm_eq] at hfull
-  refine ⟨stepFn <$> ms, hfull, fun _ q' htr => ?_, ?_, ?_⟩
+  refine ⟨stepFn <$> ms, hfull, fun _ q' htr => ?_,
+    by simpa only [Functor.map_map, Function.comp_def, stepFn] using hp_dist, ?_⟩
   · obtain ⟨z', hz', rfl⟩ := hasTrace_map_iff.mp htr
-    obtain ⟨z, q, hzt, hpb, hpr, hst, hpm, hps', hzs, hzq⟩ := hptr z' q' hz'
-    exact ⟨z, q, hzt, hpb, hpr, hst, hpm, (hov_le hps').trans (Nat.add_le_add_right hzs _), hzq⟩
-  · simpa only [Functor.map_map, Function.comp_def, stepFn] using hpds
+    obtain ⟨z, q, hzt, hrelw, hbd⟩ := hp_tr z' q' hz'
+    obtain ⟨hzb, hzr, hztail, hzm⟩ := hrelw
+    obtain ⟨hpst, hzs, hzq⟩ := hbd
+    exact ⟨z, q, hzt, hzb, hzr, hztail, hzm,
+      (hov_le hpst).trans (Nat.add_le_add_right hzs _), hzq⟩
   · rw [ProbComp.expect_map]
     refine (ProbComp.expect_mono_on_support (g := fun z' =>
       (z'.2 : ℝ≥0∞) + randBidirOverhead r C a) fun z' hz' => by
         obtain ⟨q', hq'⟩ := exists_hasTrace_of_mem_support hz'
-        obtain ⟨_, _, _, _, _, _, _, hps', -⟩ := hptr z' q' hq'
-        exact_mod_cast hov_le hps').trans
-      (by
-        rw [ProbComp.expect_add, ProbComp.expect_const]
-        exact add_le_add hes le_rfl)
+        obtain ⟨_, _, _, _, hbd⟩ := hp_tr z' q' hq'
+        exact_mod_cast hov_le hbd.1).trans (by
+          rw [ProbComp.expect_add, ProbComp.expect_const]
+          exact add_le_add hes le_rfl)
 
 private theorem single_execCodeDistBounded {isExact : Bool} {r base S w₁ w₂ : ℕ}
     (hw₂ : 0 < w₂) (hle : w₁ ≤ w₂) (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
@@ -693,18 +684,16 @@ private theorem single_execCodeDistBounded {isExact : Bool} {r base S w₁ w₂ 
           ∀ a < base, u.mem a = tgt.mem a) ∧
         μ'.map dec = μ := by
   set L := base + packedWords S w₁ w₂
-  set dec := decodeSingleData r base S w₁ w₂ tailMem
+  let dec := decodeSingleData r base S w₁ w₂ tailMem
   have htail_dec (u : Data (singleRegs r)) (a : ℕ) (ha : S ≤ a) : (dec u).mem a = tailMem a := by
     simp [dec, decodeSingleData, Nat.not_lt.mpr ha]
   have hscale (T₁ extra : ℝ≥0∞) (μ₁ : PMF (Data r)) (T₂ : Data r → ℝ≥0∞)
       (he : extra ≤ (singleStepFactor : ℝ≥0∞) * extra) :
       (singleStepFactor : ℝ≥0∞) * T₁ + extra + ∑' y, μ₁ y * ((singleStepFactor : ℝ≥0∞) * T₂ y) ≤
         (singleStepFactor : ℝ≥0∞) * (T₁ + extra + ∑' y, μ₁ y * T₂ y) := by
-    have hsum : (∑' y, μ₁ y * ((singleStepFactor : ℝ≥0∞) * T₂ y)) =
-        (singleStepFactor : ℝ≥0∞) * ∑' y, μ₁ y * T₂ y := by
-      rw [← ENNReal.tsum_mul_left]
-      exact tsum_congr fun _ => by ac_rfl
-    rw [hsum, mul_add, mul_add]
+    rw [show (∑' y, μ₁ y * ((singleStepFactor : ℝ≥0∞) * T₂ y)) =
+        (singleStepFactor : ℝ≥0∞) * ∑' y, μ₁ y * T₂ y from
+        (tsum_congr fun _ => by ac_rfl).trans (ENNReal.tsum_mul_left), mul_add, mul_add]
     exact add_le_add (add_le_add le_rfl he) le_rfl
   let Ok (baseMem : ℕ → ℕ) (u : Data (singleRegs r)) :=
     SingleRel r base S w₁ w₂ (dec u) u ∧ ∀ a < base, u.mem a = baseMem a
@@ -728,11 +717,12 @@ private theorem single_execCodeDistBounded {isExact : Bool} {r base S w₁ w₂ 
     obtain ⟨m', hm', htr, hd, he⟩ := single_execRandBounded hw₂ hle hfit htail hrel hm
     refine ⟨(Prod.fst <$> m').eval, (ExecCodeDistBounded.of_execRandBounded hm').mono he,
       fun u hu => ?_, hd⟩
-    rw [ProbComp.eval_map, PMF.support_map, Set.mem_image, ProbComp.support_eval] at hu
-    obtain ⟨z', hz', rfl⟩ := hu
+    obtain ⟨z', hz', rfl⟩ := by
+      simpa only [ProbComp.eval_map, PMF.support_map, Set.mem_image, ProbComp.support_eval] using hu
     obtain ⟨q', hq'⟩ := exists_hasTrace_of_mem_support hz'
-    obtain ⟨_, _, _, ⟨hr, ht, hmem⟩, -⟩ := htr z' q' hq'
-    exact ⟨by dsimp only [dec]; rwa [decodeSingle_eq hr ht], hmem⟩
+    obtain ⟨_, _, _, hrel, -⟩ := htr z' q' hq'
+    obtain ⟨hr, ht, hmem⟩ := hrel
+    exact ⟨(decodeSingle_eq hr ht).symm ▸ hr, hmem⟩
   | mono _ hleT ih =>
     obtain ⟨μ', hμ', hs, hm⟩ := ih htail tgt hrel
     exact ⟨μ', hμ'.mono (mul_le_mul_right hleT _), hs, hm⟩
@@ -819,7 +809,8 @@ theorem single_bidir_execCodeDistBounded {isExact : Bool} {C a r base S w₁ w�
   set wSlot := Fin.castAdd r (multiScratch r D ⟨0, Nat.succ_pos _⟩)
   set t₁ := tgt.set wSlot w₂
   have hinj := bidirSingleMap_injective r cap
-  obtain ⟨h1, ht₁b, hrel₁, hwSlot, hw₁eq, -⟩ := bidir_exactWidth_step (L := L) htb hrel
+  obtain ⟨h1, ht₁b, hrel₁, hwSlot, hrest⟩ := bidir_exactWidth_step (L := L) htb hrel
+  have hw₁eq := hrest.1
   obtain ⟨u, heu, hub, hum, hru⟩ := unpackAllRegsCode_exec hw₂ hle hrel₁
   obtain ⟨μs, hμs, hss, hms⟩ :=
     single_execCodeDistBounded (by omega) hle hfit (fun _ _ => rfl) h
@@ -832,9 +823,7 @@ theorem single_bidir_execCodeDistBounded {isExact : Bool} {C a r base S w₁ w�
     else v
   have hpk {s : Data (singleRegs r)} (hs : s ∈ μs.support) :
       let v := s.extend (bidirSingleMap r cap) u
-      ExecWithin w₂ (packAllRegsCode r D) v (packStep v) (r * (3 * D + 8)) ∧
-        (packStep v).Bounded w₂ ∧ (packStep v).mem = v.mem ∧
-        MultiRel r D base S w₁ w₂ (decS s) ((packStep v).comap (Fin.castAdd r)) := by
+      ∃ t, PackStepExec C a r base S w₁ w₂ (decS s) v (packStep v) t := by
     have hv : (s.extend (bidirSingleMap r cap) u).Bounded w₂ ∧
         SingleRel r base S w₁ w₂
           (decS ((s.extend (bidirSingleMap r cap) u).comap (bidirSingleMap r cap)))
@@ -843,8 +832,8 @@ theorem single_bidir_execCodeDistBounded {isExact : Bool} {C a r base S w₁ w�
       exact ⟨Data.Bounded.extend hinj (hss s hs).1.tgt_bounded hub, (hss s hs).1⟩
     dsimp only [packStep]
     rw [dite_eq_left hv]
-    simpa only [Data.comap_extend hinj] using
-      (packAllRegsCode_exec hw₂ hcap hv.1 hv.2).choose_spec
+    obtain ⟨⟨t, ht, hex⟩, hwb, hwm, hwr⟩ := (packAllRegsCode_exec hw₂ hcap hv.1 hv.2).choose_spec
+    exact ⟨t, ht, hex, hwb, hwm, by simpa only [Data.comap_extend hinj] using hwr⟩
   have hmid : ExecCodeDistBounded w₂ L
       (.seq ((compileCodeSingleWithRand isExact (singleRandCode r) c).rename (bidirSingleMap r cap))
         (packAllRegsCode r D)) u ((μs.map fun s => s.extend (bidirSingleMap r cap) u).map packStep)
@@ -853,8 +842,9 @@ theorem single_bidir_execCodeDistBounded {isExact : Bool} {C a r base S w₁ w�
       (T₂ := fun _ => ((r * (3 * D + 8) : ℕ) : ℝ≥0∞))
       (fun v hv => by
         supp_cases hv with ⟨s, hs, rfl⟩
+        obtain ⟨t, hp⟩ := hpk hs
         exact ExecCodeDistBounded.of_execBounded
-          (.of_execWithin_regOnly (packAllRegsCode_isRegOnlyCode r D) (hpk hs).1))
+          (.of_execWithin_regOnly (packAllRegsCode_isRegOnlyCode r D) ⟨t, hp.steps, hp.exec⟩))
       (fun _ _ => le_rfl)
   have hbody := (ExecCodeDistBounded.of_execBounded (L := L)
     (.of_execWithin_regOnly (unpackAllRegsCode_isRegOnlyCode r D) heu)).seq_pure hmid
@@ -875,19 +865,18 @@ theorem single_bidir_execCodeDistBounded {isExact : Bool} {C a r base S w₁ w�
     rw [Nat.cast_one, ← hov]
     dsimp only [D, cap]
     ac_rfl
+  have htail_s (s : Data (singleRegs r)) (addr : ℕ) (ha : S ≤ addr) :
+      (decS s).mem addr = src.mem addr := by simp [decS, decodeSingleData, Nat.not_lt.mpr ha]
   refine ⟨_, hfull, fun z hz => ?_, ?_⟩
   · have hhi := hfull.mem_eq_of_ge z hz
     supp_cases hz with ⟨_, ⟨s, hs, rfl⟩, rfl⟩
-    obtain ⟨-, hzb, hzm, hzr⟩ := hpk hs
-    have htail_s : ∀ addr, S ≤ addr → (decS s).mem addr = src.mem addr := fun addr ha => by
-      simp [decS, decodeSingleData, Nat.not_lt.mpr ha]
-    exact ⟨hzb, fun addr ha => (congrFun hzm addr).trans
+    obtain ⟨_, hp⟩ := hpk hs
+    exact ⟨hp.bdd, fun addr ha => (congrFun hp.mem addr).trans
       (((hss s hs).2 addr ha).trans (congrFun hum addr)), hhi,
-      by rwa [decodeMulti_eq hzr htail_s]⟩
+      (decodeMulti_eq hp.rel (htail_s s)).symm ▸ hp.rel⟩
   · rw [PMF.map_comp, PMF.map_comp, ← hms]
-    refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun s hs => ?_
-    dsimp only [Function.comp_apply]
-    exact decodeMulti_eq (hpk hs).2.2.2 fun addr ha => by
-      simp [decS, decodeSingleData, Nat.not_lt.mpr ha]
+    exact Cslib.Probability.PMF.map_congr_on_support _ _ _ fun s hs =>
+      let ⟨_, hp⟩ := hpk hs
+      decodeMulti_eq hp.rel (htail_s s)
 
 end Cslib.WordRAM.WordSize

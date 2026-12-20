@@ -351,17 +351,17 @@ private theorem clearASSingleScratch_exec [DecidableEq ι] {r k w₁ w₂ : ℕ}
       ASSingleRel r k w₁ w₂ portIdx baseOf src y ∧ y.addressSpaces = x.addressSpaces ∧
       ASSingleScratchZero r k y ∧
       ∀ q : Fin k, y.regs (asSingleSizeReg r k q) = x.regs (asSingleSizeReg r k q) := by
-  obtain ⟨y, hy, hyb, has, hy0, hyf⟩ :=
+  obtain ⟨y, hy, hyb, has, hregs⟩ :=
     clearList_exec (σ := σ) (asSingleScratchList r k) hrel.tgt_bounded
   have hkept (j : Fin (asSingleRegs r k)) (hj : IsKept r k j) : y.regs j = x.regs j :=
-    hyf j fun hmem => by
+    hregs.2 j fun hmem => by
       rcases List.mem_cons.mp hmem with rfl | hmem'
       · exact not_isKept_base r k hj
       · obtain ⟨m, rfl⟩ := List.mem_ofFn.mp hmem'
         exact not_isKept_resize r k m hj
   exact ⟨y, by simpa [clearASSingleScratch, asSingleScratchList] using hy,
     singleRel_iff.mpr (hrel.of_kept singleRegRel_congr hyb has hkept), has,
-    ⟨hy0 _ (List.mem_cons_self ..), fun m => hy0 _ (List.mem_cons_of_mem _
+    ⟨hregs.1 _ (List.mem_cons_self ..), fun m => hregs.1 _ (List.mem_cons_of_mem _
       (List.mem_ofFn.mpr ⟨m, rfl⟩))⟩,
     fun q => hkept _ (isKept_size r k q)⟩
 
@@ -598,14 +598,14 @@ private theorem exRel : ASSingleRel 3 2 3 4 exPortIdx exBaseOf exSrc exTgt where
   packed := by
     rintro (_ | _)
     · refine ⟨fun i hi => ?_, fun a _ ha => by
-          change a < 2 at ha
+          have ha' : a < 2 := ha
           interval_cases a <;> decide,
         fun bit hlo hhi => by
-          change 6 ≤ bit at hlo
-          change bit < 8 at hhi
+          have hlo' : 6 ≤ bit := hlo
+          have hhi' : bit < 8 := hhi
           interval_cases bit <;> decide⟩
       rw [readWord_eq_readPacked (by decide)]
-      change i < 2 at hi
+      have hi' : i < 2 := hi
       interval_cases i <;> decide
     · exact packedMem_zero (base := 1) (S := 0) (w₁ := 3) (w₂ := 4) (by decide)
         fun _ hlo hhi => by
@@ -669,11 +669,13 @@ private example :
   refine ⟨compileSingleSubprogSim_isSingleRand hinj exBaseOf _ _ (by decide) (by decide) hp₂, ?_⟩
   refine S.haltsPeak_cont (T_cont := 1)
     (compileSingleSubprogSim_rel_entry hinj exBaseOf _ _ (by decide) (by decide) hdata)
-    exCode_exec.program_halts (fun _ _ ⟨_, _, _, _, _, _, hf, ht⟩ p => by
+    exCode_exec.program_halts (fun _ _ ⟨_, _, _, _, h₁⟩ p => by
+      obtain ⟨_, _, hf, ht⟩ := h₁
       cases p
       · exact fits_packed_mono (by decide : Fits 4 (0 + packedWords 2 3 4)) hf
       · exact fits_packed_mono (by decide : Fits 4 (1 + packedWords 1 3 4)) ht) ?_
-  rintro _ _ pk₁ _ ⟨_, has, _, _, _, hyf, hf, ht⟩ hex _ hend hsub
+  rintro _ _ pk₁ _ ⟨_, has, _, _, hrest⟩ hex _ hend hsub
+  obtain ⟨_, hyf, hf, ht⟩ := hrest
   have hpf : S.peakMap pk₁ false ≤ 2 :=
     (Nat.add_le_add_left (packedWords_mono (w₁ := 3) (w₂ := 4) hf le_rfl) 0).trans (by decide)
   have hpt : S.peakMap pk₁ true ≤ 2 :=

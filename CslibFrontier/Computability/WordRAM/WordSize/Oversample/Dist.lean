@@ -119,50 +119,46 @@ theorem oversampleCode_execRandBounded_two_pow {d a w₂ t L : ℕ} (hw₂ : 2 �
   obtain ⟨mt, hmt, hqt, hsupt, hlawt⟩ := oversampleTrialCode_spec (L := L) hw₂ hb hinv
   have hloop := ExecRandBounded.loop_iter (cond := .eq (oversampleDone d a) (osZero d a))
     (by simp [Cond.Holds, hdone0, hinv.zero_eq]) hmt
-    (m₂ := fun u => pure (u, 2)) fun u hu => by
-      obtain ⟨_, huinv, _, _, _, _, hiff⟩ := hsupt u hu
-      exact ExecRandBounded.loop_exit (by
-        have h1 : u.1.regs (oversampleDone d a) = 1 := hiff.mpr (hall_acc _)
-        simp [Cond.Holds, h1, huinv.zero_eq])
+    (m₂ := fun u => pure (u, 2)) fun u hu =>
+      let ⟨_, hinvu, _, _, hrest⟩ := hsupt u hu
+      let ⟨_, _, hiff⟩ := hrest
+      ExecRandBounded.loop_exit (by simp [Cond.Holds, hiff.mpr (hall_acc _), hinvu.zero_eq])
   have hE : (acceptSet β K (b + 1)).Nonempty := ⟨⟨0, pow_pos hβ K⟩, hall_acc _⟩
   let mLoop : ProbComp (Data (oversampleRegs d a) × ℕ) := do
     let z₁ ← mt
     let z₂ ← pure (z₁.1, 2)
     pure (z₂.1, z₁.2 + (z₂.2 + 2))
-  have hqLoop : mLoop.IsQueryBounded K := by
-    refine (OracleComp.IsCostBounded.bind_on_support hqt (m := 0) fun _ _ => .pure _ 0).mono
-      (by omega)
   refine ⟨(fun u => (u.1, ns + u.2)) <$> mLoop,
     ExecRandBounded.seq_of_exec_regOnly (oversampleSetupCode_isRegOnly d a) hxs
       (by simpa only [mLoop, pure_bind, Nat.add_assoc] using hloop),
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr hqLoop, fun u hu => ?_, ?_⟩
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      ((OracleComp.IsCostBounded.bind_on_support hqt (m := 0)
+        fun _ _ => .pure _ 0).mono (by omega)),
+    fun u hu => ?_, ?_⟩
   · supp_cases hu with ⟨w0, hw0, rfl⟩
     supp_cases hw0 [mLoop] with ⟨v, hv, rfl⟩
-    obtain ⟨hvt, hvinv, _, hvob, hvov, _, _⟩ := hsupt v hv
-    have hvb : v.1.Bounded w₂ := hmt.toExecRand.bounded (hxs.bounded hxb) hv
-    exact ⟨by dsimp [oversampleFirstTrySteps]; omega, hvb, hvinv.mem_eq,
-      in_map_eq_of_val hw₂ hin hvinv.in_bounded hvinv.in_val, hvob,
-      Nat.le_of_lt_succ (hvov ▸ Nat.mod_lt _ (Nat.succ_pos b))⟩
+    obtain ⟨hst, hinvv, -, houtb, hrest⟩ := hsupt v hv
+    exact ⟨by grind, (hmt.toExecRand.bounded (hxs.bounded hxb) hv : v.1.Bounded w₂),
+      hinvv.mem_eq, in_map_eq_of_val hw₂ hin hinvv.in_bounded hinvv.in_val, houtb,
+      Nat.le_of_lt_succ (hrest.1 ▸ Nat.mod_lt _ (Nat.succ_pos b))⟩
   · have : NeZero (b + 1) := ⟨Nat.succ_ne_zero b⟩
     have : NeZero (β ^ K) := ⟨(pow_pos hβ K).ne'⟩
-    have huniv : acceptSet β K (b + 1) = Finset.univ := Finset.eq_univ_of_forall hall_acc
     have hunif := uniform_acceptSet_mod (Nat.succ_pos b) hle hE
-    have huf : Cslib.Probability.PMF.uniformOfFinset (acceptSet β K (b + 1)) hE =
-        Cslib.Probability.PMF.uniformOfFintype (Fin (β ^ K)) := by
+    rw [show Cslib.Probability.PMF.uniformOfFinset (acceptSet β K (b + 1)) hE =
+        Cslib.Probability.PMF.uniformOfFintype (Fin (β ^ K)) by
       ext y
       simp [Cslib.Probability.PMF.uniformOfFinset_apply,
-        Cslib.Probability.PMF.uniformOfFintype_apply, huniv]
-    rw [huf] at hunif
-    rw [ProbComp.eval_unifFin, ← hunif, ← hlawt, PMF.map_comp]
-    have hred : (Prod.fst <$> (fun u => (u.1, ns + u.2)) <$> mLoop).eval = (Prod.fst <$> mt).eval :=
-      by simp [mLoop]
-    rw [hred]
+        Cslib.Probability.PMF.uniformOfFintype_apply, Finset.eq_univ_of_forall hall_acc]] at hunif
+    rw [ProbComp.eval_unifFin, ← hunif, ← hlawt, PMF.map_comp,
+      show (Prod.fst <$> (fun u => (u.1, ns + u.2)) <$> mLoop).eval = (Prod.fst <$> mt).eval by
+        simp [mLoop]]
     refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun y hy => ?_
     rw [ProbComp.eval_map, PMF.mem_support_map_iff, ProbComp.support_eval] at hy
     obtain ⟨v, hv, rfl⟩ := hy
-    ext
-    dsimp only [oversampleOutFin, Function.comp_apply]
-    rw [(hsupt v hv).2.2.2.2.1, Nat.mod_mod]
+    obtain ⟨_, _, _, _, hrest⟩ := hsupt v hv
+    exact Fin.ext (by
+      dsimp only [oversampleOutFin, Function.comp_apply]
+      rw [hrest.1, Nat.mod_mod])
 
 private theorem loop_data_setup {d a w₂ : ℕ} {x : Data (oversampleRegs d a)}
     (hin : Bounded (radix w₂) x (oversampleIn d a)) :
@@ -179,15 +175,9 @@ private theorem loop_data_setup {d a w₂ : ℕ} {x : Data (oversampleRegs d a)}
 private theorem expectedSteps_le (d a : ℕ) :
     (oversampleSetupSteps d a : ℝ≥0∞) +
       ((oversampleTrialSteps d a + 2 : ℝ≥0∞) / (1 / 2) + 2) ≤ oversampleExpectedSteps d a := by
-  let t : ℝ≥0∞ := (oversampleTrialSteps d a : ℝ≥0∞) + 2
-  have hdiv : t / ((1 : ℝ≥0∞) / 2) = 2 * t := by
-    rw [one_div, div_eq_mul_inv, inv_inv, mul_comm]
-  let s : ℝ≥0∞ := (oversampleSetupSteps d a : ℝ≥0∞)
-  have hgoal : (oversampleExpectedSteps d a : ℝ≥0∞) = s + (2 * t + 2) := by
-    change ((oversampleSetupSteps d a + 2 * (oversampleTrialSteps d a + 2) + 2 : ℕ) : ℝ≥0∞) = _
-    simp only [s, t, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, add_assoc]
-  change s + (t / ((1 : ℝ≥0∞) / 2) + 2) ≤ _
-  rw [hdiv, hgoal]
+  rw [one_div, div_eq_mul_inv, inv_inv, mul_comm]
+  simp only [oversampleExpectedSteps, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, add_assoc]
+  exact le_rfl
 
 /-- Every trial exits the rejection loop with probability at least `1 / 2`. -/
 theorem trial_half_le_exit {d a w₂ b : ℕ} {baseMem : ℕ → ℕ}
@@ -212,37 +202,50 @@ theorem trial_half_le_exit {d a w₂ b : ℕ} {baseMem : ℕ → ℕ}
     rw [ProbComp.eval_map, PMF.mem_support_map_iff, ProbComp.support_eval] at hy
     obtain ⟨u, hu, rfl⟩ := hy
     obtain ⟨huinv, hudle, hudiff⟩ := hsup u hu
-    change u.1.regs (oversampleDone d a) ≠ u.1.regs (osZero d a) ↔ _
-    simp only [Set.mem_preimage, Finset.mem_coe]
-    rw [huinv.zero_eq, ← hudiff]
+    simp only [Set.mem_preimage, Set.mem_ofPred_eq, Finset.mem_coe, Cond.Holds, huinv.zero_eq,
+      ← hudiff]
     omega
   rw [hset, hlaw, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype, Fintype.card_fin,
     ← div_eq_mul_inv]
   simpa using half_le_accept_prob (a := a) hb
 
+private structure OversampleTrialFamily (d a w₂ : ℕ) (x : Data (oversampleRegs d a))
+    (μ_b : Data (oversampleRegs d a) → PMF (Data (oversampleRegs d a)))
+    (m_b : Data (oversampleRegs d a) → ProbComp (Data (oversampleRegs d a) × ℕ)) : Prop where
+  exec : ∀ z, (z.Bounded w₂ ∧
+      OversampleInv d a w₂ (value (radix w₂) x (oversampleIn d a)) x.mem z) →
+    ExecRandBounded w₂ 0 (oversampleTrialCode d a) z (m_b z) ∧
+      (m_b z).IsQueryBounded (oversampleDigits d a) ∧ (Prod.fst <$> m_b z).eval = μ_b z ∧
+      ∀ u ∈ (m_b z).support, u.2 ≤ oversampleTrialSteps d a
+  linv : ∀ z, (z.Bounded w₂ ∧
+      OversampleInv d a w₂ (value (radix w₂) x (oversampleIn d a)) x.mem z) →
+    (Cond.eq (oversampleDone d a) (osZero d a)).Holds z → ∀ y ∈ (μ_b z).support,
+    Probability.PMF.LoopStateInv (Cond.eq (oversampleDone d a) (osZero d a)).Holds
+      (fun v => v.Bounded w₂ ∧
+        OversampleInv d a w₂ (value (radix w₂) x (oversampleIn d a)) x.mem v)
+      (fun y => OversamplePost d a w₂ x y ∧ value (radix w₂) y (oversampleOut d a) =
+        (drawObs d a w₂ y).val % (value (radix w₂) x (oversampleIn d a) + 1)) y ∧
+    (¬(Cond.eq (oversampleDone d a) (osZero d a)).Holds y ↔
+      drawObs d a w₂ y ∈ acceptSet (radix w₂) (oversampleDigits d a)
+        (value (radix w₂) x (oversampleIn d a) + 1))
+  pexit : ∀ z, (z.Bounded w₂ ∧
+      OversampleInv d a w₂ (value (radix w₂) x (oversampleIn d a)) x.mem z) →
+    (Cond.eq (oversampleDone d a) (osZero d a)).Holds z →
+    (1 : ℝ≥0∞) / 2 ≤ (μ_b z).toOuterMeasure
+      {y | ¬(Cond.eq (oversampleDone d a) (osZero d a)).Holds y}
+  law : have : NeZero (radix w₂ ^ oversampleDigits d a) :=
+      ⟨(pow_pos (show 0 < radix w₂ from Nat.two_pow_pos _) _).ne'⟩
+    ∀ z, (z.Bounded w₂ ∧
+      OversampleInv d a w₂ (value (radix w₂) x (oversampleIn d a)) x.mem z) →
+    (Cond.eq (oversampleDone d a) (osZero d a)).Holds z →
+    (μ_b z).map (drawObs d a w₂) =
+      Cslib.Probability.PMF.uniformOfFintype (Fin (radix w₂ ^ oversampleDigits d a))
+
 private theorem oversampleTrial_family {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂)
     {x : Data (oversampleRegs d a)} (hin : Bounded (radix w₂) x (oversampleIn d a)) :
-    let β := radix w₂
-    let K := oversampleDigits d a
-    let b := value β x (oversampleIn d a)
-    let cond : Cond (oversampleRegs d a) := .eq (oversampleDone d a) (osZero d a)
-    let I (z : Data (oversampleRegs d a)) : Prop :=
-      z.Bounded w₂ ∧ OversampleInv d a w₂ b x.mem z
-    let Q (y : Data (oversampleRegs d a)) : Prop :=
-      OversamplePost d a w₂ x y ∧
-        value β y (oversampleOut d a) = (drawObs d a w₂ y).val % (b + 1)
-    have : NeZero (β ^ K) := ⟨(pow_pos (Nat.two_pow_pos _) _).ne'⟩
     ∃ (μ_b : Data (oversampleRegs d a) → PMF (Data (oversampleRegs d a)))
       (m_b : Data (oversampleRegs d a) → ProbComp (Data (oversampleRegs d a) × ℕ)),
-      (∀ z, I z → ExecRandBounded w₂ 0 (oversampleTrialCode d a) z (m_b z) ∧
-        (m_b z).IsQueryBounded K ∧ (Prod.fst <$> m_b z).eval = μ_b z ∧
-        ∀ u ∈ (m_b z).support, u.2 ≤ oversampleTrialSteps d a) ∧
-      (∀ z, I z → cond.Holds z → ∀ y ∈ (μ_b z).support,
-        Probability.PMF.LoopStateInv cond.Holds I Q y ∧
-          (¬cond.Holds y ↔ drawObs d a w₂ y ∈ acceptSet β K (b + 1))) ∧
-      (∀ z, I z → cond.Holds z → (1 : ℝ≥0∞) / 2 ≤ (μ_b z).toOuterMeasure {y | ¬cond.Holds y}) ∧
-      (∀ z, I z → cond.Holds z →
-        (μ_b z).map (drawObs d a w₂) = Cslib.Probability.PMF.uniformOfFintype (Fin (β ^ K))) := by
+      OversampleTrialFamily d a w₂ x μ_b m_b := by
   classical
   set β := radix w₂
   set K := oversampleDigits d a
@@ -256,123 +259,60 @@ private theorem oversampleTrial_family {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂)
       m_b z = (oversampleTrialCode_spec (L := 0) hw₂ hb hz).choose := by
     simp only [m_b, hz, ↓reduceDIte]
   refine ⟨fun z => (Prod.fst <$> m_b z).eval, m_b, fun z hz => ?_, fun z hz _ y hy => ?_,
-    fun z hz _ => ?_, fun z hz _ => ?_⟩
-  · have hsp := (oversampleTrialCode_spec (L := 0) hw₂ hb hz.2).choose_spec
+    fun z hz _ => ?_, fun z hz _ => by
+      rw [hmb_eq z hz.2]
+      exact (oversampleTrialCode_spec (L := 0) hw₂ hb hz.2).choose_spec.2.2.2⟩
+  · obtain ⟨hex, hq, hsup, _⟩ := (oversampleTrialCode_spec (L := 0) hw₂ hb hz.2).choose_spec
     have hm_eq := hmb_eq z hz.2
-    exact ⟨hm_eq.symm ▸ hsp.1, hm_eq.symm ▸ hsp.2.1, rfl, fun u hu => (hsp.2.2.1 u (hm_eq ▸ hu)).1⟩
-  · have hsp := (oversampleTrialCode_spec (L := 0) hw₂ hb hz.2).choose_spec
-    change y ∈ (Prod.fst <$> m_b z).eval.support at hy
+    exact ⟨hm_eq.symm ▸ hex, hm_eq.symm ▸ hq, rfl, fun u hu => (hsup u (hm_eq ▸ hu)).1⟩
+  · obtain ⟨hex, _, hsup, _⟩ := (oversampleTrialCode_spec (L := 0) hw₂ hb hz.2).choose_spec
     rw [hmb_eq z hz.2, ProbComp.eval_map, PMF.mem_support_map_iff, ProbComp.support_eval] at hy
     obtain ⟨u, hu, rfl⟩ := hy
-    obtain ⟨_, huinv, _, huob, huov, hudle, hudiff⟩ := hsp.2.2.1 u hu
-    have hub : u.1.Bounded w₂ := hsp.1.toExecRand.bounded hz.1 hu
+    obtain ⟨-, hinvu, -, houtb, hrest⟩ := hsup u hu
+    obtain ⟨houtv, hdle, hiff⟩ := hrest
+    have hub : u.1.Bounded w₂ := hex.toExecRand.bounded hz.1 hu
     have hnc : ¬(Cond.eq (oversampleDone d a) (osZero d a)).Holds u.1 ↔
         u.1.regs (oversampleDone d a) = 1 := by
-      simp [Cond.Holds, huinv.zero_eq]
+      simp [Cond.Holds, hinvu.zero_eq]
       omega
-    refine ⟨?_, hnc.trans hudiff⟩
+    refine ⟨?_, hnc.trans hiff⟩
     by_cases hc : (Cond.eq (oversampleDone d a) (osZero d a)).Holds u.1
-    · exact Or.inl ⟨hc, hub, huinv⟩
-    · exact Or.inr ⟨hc, ⟨hub, huinv.mem_eq,
-        in_map_eq_of_val hw₂ hin huinv.in_bounded huinv.in_val, huob,
-        Nat.le_of_lt_succ (huov ▸ Nat.mod_lt _ (Nat.succ_pos b))⟩, huov⟩
-  · have hsp := (oversampleTrialCode_spec (L := 0) hw₂ hb hz.2).choose_spec
-    change (1 : ℝ≥0∞) / 2 ≤ (Prod.fst <$> m_b z).eval.toOuterMeasure _
+    · exact Or.inl ⟨hc, hub, hinvu⟩
+    · exact Or.inr ⟨hc, ⟨hub, hinvu.mem_eq,
+        in_map_eq_of_val hw₂ hin hinvu.in_bounded hinvu.in_val, houtb,
+        Nat.le_of_lt_succ (houtv ▸ Nat.mod_lt _ (Nat.succ_pos b))⟩, houtv⟩
+  · obtain ⟨_, _, hsup, hlaw⟩ := (oversampleTrialCode_spec (L := 0) hw₂ hb hz.2).choose_spec
     rw [hmb_eq z hz.2]
-    exact trial_half_le_exit hb (fun u hu => let ⟨_, hi, _, _, _, hd, hf⟩ := hsp.2.2.1 u hu
-      ⟨hi, hd, hf⟩) hsp.2.2.2
-  · change (Prod.fst <$> m_b z).eval.map (drawObs d a w₂) = _
-    rw [hmb_eq z hz.2]
-    exact (oversampleTrialCode_spec (L := 0) hw₂ hb hz.2).choose_spec.2.2.2
+    exact trial_half_le_exit hb (fun u hu =>
+      let ⟨_, hinvu, _, _, hrest⟩ := hsup u hu
+      let ⟨_, hdle, hiff⟩ := hrest
+      ⟨hinvu, hdle, hiff⟩) hlaw
 
 private theorem oversample_loopExit_map_eq {d a w₂ : ℕ} {x z : Data (oversampleRegs d a)}
     {μ_b : Data (oversampleRegs d a) → PMF (Data (oversampleRegs d a))}
+    {m_b : Data (oversampleRegs d a) → ProbComp (Data (oversampleRegs d a) × ℕ)}
     (hin : Bounded (radix w₂) x (oversampleIn d a))
     (hinv : z.Bounded w₂ ∧ OversampleInv d a w₂ (value (radix w₂) x (oversampleIn d a)) x.mem z)
     (hcz : (Cond.eq (oversampleDone d a) (osZero d a)).Holds z)
-    (hlinv : ∀ u, (u.Bounded w₂ ∧
-        OversampleInv d a w₂ (value (radix w₂) x (oversampleIn d a)) x.mem u) →
-      (Cond.eq (oversampleDone d a) (osZero d a)).Holds u → ∀ y ∈ (μ_b u).support,
-      Probability.PMF.LoopStateInv (Cond.eq (oversampleDone d a) (osZero d a)).Holds
-        (fun v => v.Bounded w₂ ∧
-          OversampleInv d a w₂ (value (radix w₂) x (oversampleIn d a)) x.mem v)
-        (fun y => OversamplePost d a w₂ x y ∧ value (radix w₂) y (oversampleOut d a) =
-          (drawObs d a w₂ y).val % (value (radix w₂) x (oversampleIn d a) + 1)) y ∧
-      (¬(Cond.eq (oversampleDone d a) (osZero d a)).Holds y ↔
-        drawObs d a w₂ y ∈ acceptSet (radix w₂) (oversampleDigits d a)
-          (value (radix w₂) x (oversampleIn d a) + 1)))
-    (hpexit : ∀ u, (u.Bounded w₂ ∧
-        OversampleInv d a w₂ (value (radix w₂) x (oversampleIn d a)) x.mem u) →
-      (Cond.eq (oversampleDone d a) (osZero d a)).Holds u →
-      (1 : ℝ≥0∞) / 2 ≤ (μ_b u).toOuterMeasure
-        {y | ¬(Cond.eq (oversampleDone d a) (osZero d a)).Holds y})
-    (hlaw : letI : NeZero (radix w₂ ^ oversampleDigits d a) := ⟨(pow_pos (Nat.two_pow_pos _) _).ne'⟩
-      ∀ u, (u.Bounded w₂ ∧
-        OversampleInv d a w₂ (value (radix w₂) x (oversampleIn d a)) x.mem u) →
-      (Cond.eq (oversampleDone d a) (osZero d a)).Holds u →
-      (μ_b u).map (drawObs d a w₂) =
-        Cslib.Probability.PMF.uniformOfFintype (Fin (radix w₂ ^ oversampleDigits d a))) :
+    (hfam : OversampleTrialFamily d a w₂ x μ_b m_b) :
     let b := value (radix w₂) x (oversampleIn d a)
     (Probability.PMF.loopExit (Cond.eq (oversampleDone d a) (osZero d a)).Holds μ_b z).map
         (oversampleOutFin d a w₂ b) =
       (ProbComp.unifFin b).eval := by
   set b := value (radix w₂) x (oversampleIn d a)
   obtain ⟨-, hle, hE⟩ := loop_data_setup hin
-  have hp0 : (0 : ℝ≥0∞) < 1 / 2 := by norm_num
   have : NeZero (radix w₂ ^ oversampleDigits d a) := ⟨(pow_pos (Nat.two_pow_pos _) _).ne'⟩
   have : NeZero (b + 1) := ⟨Nat.succ_ne_zero b⟩
-  have hmap := Cslib.Probability.PMF.loopExit_map_eq_uniformOfFinset hE hlinv hlaw hinv hcz
-  have hunif : (Cslib.Probability.PMF.uniformOfFinset
-      (acceptSet (radix w₂) (oversampleDigits d a) (b + 1)) hE).map
-      (fun t => (⟨t.val % (b + 1), Nat.mod_lt t.val (Nat.succ_pos b)⟩ : Fin (b + 1))) =
-      Cslib.Probability.PMF.uniformOfFintype (Fin (b + 1)) :=
-    uniform_acceptSet_mod (Nat.succ_pos b) hle hE
   dsimp only
-  rw [ProbComp.eval_unifFin, ← hunif, ← hmap, PMF.map_comp]
-  refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun y hy => ?_
-  ext
-  dsimp only [oversampleOutFin, Function.comp_apply]
-  have hmod := (Probability.PMF.mem_support_loopExit hp0
-    (fun u hu hc v hv => (hlinv u hu hc v hv).1)
-    hpexit (Or.inl ⟨hcz, hinv⟩) hy).1.2.2
-  rw [hmod, Nat.mod_mod]
-
-private theorem oversampleDist_setup {d a w₂ : ℕ} (hw₂ : 2 ≤ w₂)
-    {x : Data (oversampleRegs d a)} (hxb : x.Bounded w₂)
-    (hin : Bounded (radix w₂) x (oversampleIn d a)) :
-    let b := value (radix w₂) x (oversampleIn d a)
-    let cond : Cond (oversampleRegs d a) := .eq (oversampleDone d a) (osZero d a)
-    let I (u : Data (oversampleRegs d a)) : Prop :=
-      u.Bounded w₂ ∧ OversampleInv d a w₂ b x.mem u
-    let Q (y : Data (oversampleRegs d a)) : Prop :=
-      OversamplePost d a w₂ x y ∧
-        value (radix w₂) y (oversampleOut d a) = (drawObs d a w₂ y).val % (b + 1)
-    ∃ (z : Data (oversampleRegs d a))
-      (μ_b : Data (oversampleRegs d a) → PMF (Data (oversampleRegs d a)))
-      (m_b : Data (oversampleRegs d a) → ProbComp (Data (oversampleRegs d a) × ℕ)),
-      ExecWithin w₂ (oversampleSetupCode d a) x z (oversampleSetupSteps d a) ∧
-      I z ∧ cond.Holds z ∧
-      (∀ u, I u → ExecRandBounded w₂ 0 (oversampleTrialCode d a) u (m_b u) ∧
-        (Prod.fst <$> m_b u).eval = μ_b u ∧
-        ProbComp.expect (m_b u) (fun v => (v.2 : ℝ≥0∞)) ≤ oversampleTrialSteps d a) ∧
-      (∀ u, I u → cond.Holds u →
-        ∀ y ∈ (μ_b u).support, Probability.PMF.LoopStateInv cond.Holds I Q y) ∧
-      (∀ u, I u → cond.Holds u → (1 : ℝ≥0∞) / 2 ≤ (μ_b u).toOuterMeasure {y | ¬cond.Holds y}) ∧
-      (∀ y ∈ (Probability.PMF.loopExit cond.Holds μ_b z).support, OversamplePost d a w₂ x y) ∧
-      (Probability.PMF.loopExit cond.Holds μ_b z).map (oversampleOutFin d a w₂ b) =
-        (ProbComp.unifFin b).eval := by
-  obtain ⟨z, hz, hinv, hdone0⟩ := oversampleSetupCode_exec (a := a) hw₂ hin
-  obtain ⟨μ_b, m_b, hmb, hlinv, hpexit, hlaw⟩ := oversampleTrial_family hw₂ hin
-  have hiz : z.Bounded w₂ ∧ _ := ⟨hz.bounded hxb, hinv⟩
-  have hcz : (Cond.eq (oversampleDone d a) (osZero d a)).Holds z := by
-    simp [Cond.Holds, hdone0, hinv.zero_eq]
-  have hinv' := fun u hu hc y hy => (hlinv u hu hc y hy).1
-  exact ⟨z, μ_b, m_b, hz, hiz, hcz, fun u hu => ⟨(hmb u hu).1, (hmb u hu).2.2.1,
-      (ProbComp.expect_mono_on_support fun v hv =>
-        Nat.cast_le.mpr ((hmb u hu).2.2.2 v hv)).trans_eq (ProbComp.expect_const _ _)⟩,
-    hinv', hpexit, fun y hy => (Probability.PMF.mem_support_loopExit (by norm_num)
-      hinv' hpexit (Or.inl ⟨hcz, hiz⟩) hy).1.2.1,
-    oversample_loopExit_map_eq hin hiz hcz hlinv hpexit hlaw⟩
+  rw [ProbComp.eval_unifFin, ← uniform_acceptSet_mod (Nat.succ_pos b) hle hE,
+    ← Cslib.Probability.PMF.loopExit_map_eq_uniformOfFinset hE hfam.linv hfam.law hinv hcz,
+    PMF.map_comp]
+  refine Cslib.Probability.PMF.map_congr_on_support _ _ _ fun y hy => Fin.ext (by
+    dsimp only [oversampleOutFin, Function.comp_apply]
+    have hmod := (Probability.PMF.mem_support_loopExit (by norm_num)
+      (fun u hu hc v hv => (hfam.linv u hu hc v hv).1)
+      hfam.pexit (Or.inl ⟨hcz, hinv⟩) hy).1.2.2
+    rw [hmod, Nat.mod_mod])
 
 /-- Exact uniformity, zero-memory access boundedness at any frontier `L`, and width-uniform
 expected target instruction bound `oversampleExpectedSteps d a` (constant in `w₂` for fixed `d` and
@@ -385,18 +325,30 @@ theorem oversampleCode_execCodeDistBounded {d a w₂ L : ℕ} (hw₂ : 2 ≤ w�
     ∃ μ, ExecCodeDistBounded w₂ L (oversampleCode d a) x μ (oversampleExpectedSteps d a) ∧
       (∀ y ∈ μ.support, OversamplePost d a w₂ x y) ∧
       μ.map (oversampleOutFin d a w₂ b) = (ProbComp.unifFin b).eval := by
-  obtain ⟨z, μ_b, m_b, hz, hiz, hcz, hmb, hinv', hpexit, hpost, hlaw⟩ :=
-    oversampleDist_setup hw₂ hxb hin
+  obtain ⟨z, hz, hinv, hdone0⟩ := oversampleSetupCode_exec (a := a) hw₂ hin
+  obtain ⟨μ_b, m_b, hfam⟩ := oversampleTrial_family hw₂ hin
+  have hiz : z.Bounded w₂ ∧ _ := ⟨hz.bounded hxb, hinv⟩
+  have hcz : (Cond.eq (oversampleDone d a) (osZero d a)).Holds z := by
+    simp [Cond.Holds, hdone0, hinv.zero_eq]
+  have hinv' := fun u hu hc y hy => (hfam.linv u hu hc y hy).1
   have hsetup := ExecCodeDistBounded.of_execBounded
     (ExecBounded.of_execWithin_regOnly (L := L) (oversampleSetupCode_isRegOnly d a) hz)
   have hloop := ExecCodeDistBounded.loop_geometric (w := w₂) (L := L)
     (cond := .eq (oversampleDone d a) (osZero d a)) (body := oversampleTrialCode d a) _ _
     (by norm_num) (by norm_num)
-    (fun u hu _ => (hmb u hu).2.1 ▸
-      (ExecCodeDistBounded.of_execRandBounded (hmb u hu).1).mono_bound (Nat.zero_le L))
-    (fun u hu _ => (hmb u hu).2.2) hinv' hpexit (Or.inl ⟨hcz, hiz⟩)
+    (fun u hu _ => by
+      obtain ⟨hex, _, hev, _⟩ := hfam.exec u hu
+      exact hev ▸ (ExecCodeDistBounded.of_execRandBounded hex).mono_bound (Nat.zero_le L))
+    (fun u hu _ => by
+      obtain ⟨_, _, _, hbd⟩ := hfam.exec u hu
+      exact (ProbComp.expect_mono_on_support fun v hv =>
+        Nat.cast_le.mpr (hbd v hv)).trans_eq (ProbComp.expect_const _ _))
+    hinv' hfam.pexit (Or.inl ⟨hcz, hiz⟩)
   exact ⟨Probability.PMF.loopExit _ μ_b z,
-    (hsetup.seq_pure hloop).mono (expectedSteps_le d a), hpost, hlaw⟩
+    (hsetup.seq_pure hloop).mono (expectedSteps_le d a),
+    fun y hy => (Probability.PMF.mem_support_loopExit (by norm_num)
+      hinv' hfam.pexit (Or.inl ⟨hcz, hiz⟩) hy).1.2.1,
+    oversample_loopExit_map_eq hin hiz hcz hfam⟩
 
 /-- Exact uniformity and width-uniform expected target instruction bound
 `oversampleExpectedSteps d a` (constant in `w₂` for fixed `d` and `a`, scaling with

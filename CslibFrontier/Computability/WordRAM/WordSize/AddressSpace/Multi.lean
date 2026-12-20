@@ -330,9 +330,7 @@ private theorem mkMultiRel {r d base S w₁ w₂ : ℕ} {srcF : WordRAM.Data r}
     obtain ⟨l, rfl⟩ := List.mem_ofFn.mp ha
     exact hreg.1 i l
   reg_eq i := by
-    change Nat.ofDigits (radix w₂) ((List.ofFn (multiLimb r d i)).map x.regs) = srcF.regs i
-    rw [List.map_ofFn]
-    exact hreg.2 i
+    simpa only [value, multiLimbList, List.map_ofFn, Function.comp_def] using hreg.2 i
   packed := hpack
 
 /-- Restrict `ASMultiRel` to the `multiRegs r d` window over an empty (`S = 0`) zeroed flat memory,
@@ -480,49 +478,53 @@ theorem clearASMultiFlags_execPeak [DecidableEq ι] {r d k w₁ w₂ : ℕ} {por
       (ASMultiWorkZero r d k x → ASMultiScratchZero r d k y) ∧
       ∀ q : Fin k, y.regs (asMultiSizeReg r d k q) = x.regs (asMultiSizeReg r d k q) := by
   let ds : List (Fin (asMultiRegs r d k)) := [asMultiCondReg r d k, asMultiOneReg r d k]
-  obtain ⟨y, hy, hyb, has, hy0, hyf⟩ := clearList_exec (σ := σ) ds hrel.tgt_bounded
+  obtain ⟨y, hy, hyb, has, hregs⟩ := clearList_exec (σ := σ) ds hrel.tgt_bounded
   have hkept (j : Fin (asMultiRegs r d k)) (hj : IsKept r d k j) : y.regs j = x.regs j :=
-    hyf j fun hq => by
-      simp only [ds, List.mem_cons, List.not_mem_nil, or_false] at hq
-      rcases hq with rfl | rfl
+    hregs.2 j fun hq => by
+      rcases List.mem_cons.mp hq with rfl | hq'
       · exact not_isKept_cond r d k hj
-      · exact not_isKept_one r d k hj
-  have hc0 : y.regs (asMultiCondReg r d k) = 0 := hy0 _ (by simp [ds])
-  have ho0 : y.regs (asMultiOneReg r d k) = 0 := hy0 _ (by simp [ds])
+      · rcases List.mem_singleton.mp hq' with rfl
+        exact not_isKept_one r d k hj
+  have hc0 : y.regs (asMultiCondReg r d k) = 0 := hregs.1 _ (by simp [ds])
+  have ho0 : y.regs (asMultiOneReg r d k) = 0 := hregs.1 _ (by simp [ds])
   have hout (q : Fin (asMultiRegs r d k)) (hqc : q.val ≠ r * d + 2) (hqo : q.val ≠ r * d + 3) :
       y.regs q = x.regs q :=
-    hyf q fun hm => by
-      simp only [ds, List.mem_cons, List.not_mem_nil, or_false] at hm
-      rcases hm with rfl | rfl <;> first | exact hqc rfl | exact hqo rfl
+    hregs.2 q fun hm => by grind
   refine ⟨y, hy, multiRel_iff.mpr ((multiRel_iff.mp hrel).of_kept multiRegRel_congr hyb has hkept),
     has, hc0, ho0,
     fun ⟨hwb, hws⟩ => ⟨hc0, ho0, (hout _ (by grind) (by grind)).trans hwb,
       fun m => (hout _ (by grind) (by grind)).trans (hws m)⟩,
     fun q => hkept _ (isKept_size r d k q)⟩
 
+private structure ClearScratchPost [DecidableEq ι] (r d k w₁ w₂ : ℕ) (portIdx : ι → Fin k)
+    (baseOf : ι → ℕ) (src : AddressSpace.Data ι r)
+    (x y : AddressSpace.Data ι (asMultiRegs r d k)) : Prop where
+  exec : CodeExecPeak (σ := σ) w₂ (clearASMultiScratch r d k) x
+    (fun u pk => u = y ∧ ∀ p, pk p = (x.addressSpaces p).frontier) (7 * d + 15)
+  rel : ASMultiRel r d k w₁ w₂ portIdx baseOf src y
+  as_eq : y.addressSpaces = x.addressSpaces
+  work_zero : ASMultiWorkZero r d k y
+  cond_eq : y.regs (asMultiCondReg r d k) = x.regs (asMultiCondReg r d k)
+  one_eq : y.regs (asMultiOneReg r d k) = x.regs (asMultiOneReg r d k)
+  size_eq : ∀ q : Fin k, y.regs (asMultiSizeReg r d k q) = x.regs (asMultiSizeReg r d k q)
+
 private theorem clearASMultiScratch_execPeak [DecidableEq ι] {r d k w₁ w₂ : ℕ}
     {portIdx : ι → Fin k} {baseOf : ι → ℕ} {src : AddressSpace.Data ι r}
     {x : AddressSpace.Data ι (asMultiRegs r d k)}
     (hrel : ASMultiRel r d k w₁ w₂ portIdx baseOf src x) :
     ∃ y : AddressSpace.Data ι (asMultiRegs r d k),
-      CodeExecPeak (σ := σ) w₂ (clearASMultiScratch r d k) x
-        (fun u pk => u = y ∧ ∀ p, pk p = (x.addressSpaces p).frontier) (7 * d + 15) ∧
-      ASMultiRel r d k w₁ w₂ portIdx baseOf src y ∧ y.addressSpaces = x.addressSpaces ∧
-      ASMultiWorkZero r d k y ∧
-      y.regs (asMultiCondReg r d k) = x.regs (asMultiCondReg r d k) ∧
-      y.regs (asMultiOneReg r d k) = x.regs (asMultiOneReg r d k) ∧
-      ∀ q : Fin k, y.regs (asMultiSizeReg r d k q) = x.regs (asMultiSizeReg r d k q) := by
-  obtain ⟨y, hy, hyb, has, hy0, hyf⟩ :=
+      ClearScratchPost (σ := σ) r d k w₁ w₂ portIdx baseOf src x y := by
+  obtain ⟨y, hy, hyb, has, hregs⟩ :=
     clearList_exec (σ := σ) (asMultiWorkList r d k) hrel.tgt_bounded
   have hkept (j : Fin (asMultiRegs r d k)) (hj : IsKept r d k j) : y.regs j = x.regs j :=
-    hyf j fun hq => by
+    hregs.2 j fun hq => by
       rcases List.mem_cons.mp hq with rfl | hq'
       · exact not_isKept_base r d k hj
       · obtain ⟨m, rfl⟩ := List.mem_ofFn.mp hq'
         exact not_isKept_scratch r d k m hj
   have hkeep (q : Fin (asMultiRegs r d k)) (h1 : r * d < q.val) (h2 : q.val < r * d + 4) :
       y.regs q = x.regs q :=
-    hyf q fun hm => by
+    hregs.2 q fun hm => by
       rcases List.mem_cons.mp hm with rfl | hm'
       · grind
       · obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hm'
@@ -530,7 +532,7 @@ private theorem clearASMultiScratch_execPeak [DecidableEq ι] {r d k w₁ w₂ :
   refine ⟨y, hy.mono_bound (by simp [asMultiWorkList, multiScratchCount]),
     multiRel_iff.mpr ((multiRel_iff.mp hrel).of_kept multiRegRel_congr hyb has hkept),
     has,
-    ⟨hy0 _ (List.mem_cons_self ..), fun m => hy0 _ (List.mem_cons_of_mem _
+    ⟨hregs.1 _ (List.mem_cons_self ..), fun m => hregs.1 _ (List.mem_cons_of_mem _
       (List.mem_ofFn.mpr ⟨m, rfl⟩))⟩,
     hkeep _ (by grind) (by grind), hkeep _ (by grind) (by grind),
     fun q => hkept _ (isKept_size r d k q)⟩
@@ -547,13 +549,14 @@ theorem clearASMultiAll_execPeak [DecidableEq ι] {r d k w₁ w₂ : ℕ} {portI
       ASMultiRel r d k w₁ w₂ portIdx baseOf src y ∧ y.addressSpaces = x.addressSpaces ∧
       ASMultiScratchZero r d k y ∧
       ∀ q : Fin k, y.regs (asMultiSizeReg r d k q) = x.regs (asMultiSizeReg r d k q) := by
-  obtain ⟨u, hu, hru, huas, huc, huo, _, husz⟩ := clearASMultiFlags_execPeak (σ := σ) hrel
-  obtain ⟨y, hy, hry, hyas, hyw, hyc, hyo, hysz⟩ := clearASMultiScratch_execPeak (σ := σ) hru
+  obtain ⟨u, hu, hru, huas, huf⟩ := clearASMultiFlags_execPeak (σ := σ) hrel
+  obtain ⟨huc, huo, _, husz⟩ := huf
+  obtain ⟨y, hy⟩ := clearASMultiScratch_execPeak (σ := σ) hru
   refine ⟨y, (CodeExecPeak.seq_eq_same hu (fun p => by rw [huas])
-    (hy.mono (fun _ pk ⟨hz, hp⟩ => ⟨hz, fun p => (hp p).trans (by rw [huas])⟩) le_rfl)).mono_bound
-      (by omega),
-    hry, hyas.trans huas, ⟨hyc.trans huc, hyo.trans huo, hyw⟩,
-    fun q => (hysz q).trans (husz q)⟩
+    (hy.exec.mono (fun _ pk ⟨hz, hp⟩ => ⟨hz, fun p => (hp p).trans (by rw [huas])⟩)
+      le_rfl)).mono_bound (by omega),
+    hy.rel, hy.as_eq.trans huas, ⟨hy.cond_eq.trans huc, hy.one_eq.trans huo, hy.work_zero⟩,
+    fun q => (hy.size_eq q).trans (husz q)⟩
 
 private theorem liftRegZero_exec [DecidableEq ι] {r d k w₂ T : ℕ}
     {code : WordRAM.Code .exact (multiRegs r d)}
@@ -614,23 +617,23 @@ theorem asMultiCondClean_execPeak [DecidableEq ι] {r d k w₁ w₂ : ℕ} {port
       ASMultiWorkZero r d k v ∧
       ∀ q : Fin k, v.regs (asMultiSizeReg r d k q) = x.regs (asMultiSizeReg r d k q) := by
   have hmrel := toMultiRelZero hrel
-  obtain ⟨yd, hyd, hryd, _, hy1, hyle, hyiff⟩ :=
-    compileCondMulti_execBounded (L := 0) hw₂ cd hmrel
+  obtain ⟨yd, hyd, hryd, hcond⟩ := compileCondMulti_execBounded (L := 0) hw₂ cd hmrel
+  obtain ⟨_, hy1, hyle, hyiff⟩ := hcond
   obtain ⟨he1, hu₁as, hin, hu₁sz⟩ := liftRegZero_exec (σ := σ) hyd
   have hru₁ := asMultiRel_of_regZero hrel hryd hu₁as hin hu₁sz
   have hc' : yd.regs (multiCondReg r d) =
       if cd.Holds ⟨src.regs, fun _ => 0⟩ then 1 else 0 := by grind
-  obtain ⟨v, he3, hrv, hvas, hvw, hvc, hvo, hvsz⟩ := clearASMultiScratch_execPeak (σ := σ) hru₁
-  refine ⟨v, (CodeExecPeak.seq_eq_same he1 (fun _ => le_rfl) he3).mono_bound (by omega),
-    hrv, hvas.trans hu₁as, hvo.trans ((hin _).trans hy1), hvc.trans ((hin _).trans hc'), hvw,
-    fun q => (hvsz q).trans (hu₁sz q)⟩
+  obtain ⟨v, hv⟩ := clearASMultiScratch_execPeak (σ := σ) hru₁
+  refine ⟨v, (CodeExecPeak.seq_eq_same he1 (fun _ => le_rfl) hv.exec).mono_bound (by omega),
+    hv.rel, hv.as_eq.trans hu₁as, hv.one_eq.trans ((hin _).trans hy1),
+    hv.cond_eq.trans ((hin _).trans hc'), hv.work_zero,
+    fun q => (hv.size_eq q).trans (hu₁sz q)⟩
 
 private theorem flag_holds {r d k : ℕ} {u : AddressSpace.Data ι (asMultiRegs r d k)}
     {Q : Prop} [Decidable Q] (h1 : u.regs (asMultiOneReg r d k) = 1)
     (hc : u.regs (asMultiCondReg r d k) = if Q then 1 else 0) :
     (asMultiFlag r d k).Holds ⟨u.regs, fun _ => 0⟩ ↔ Q := by
-  change u.regs (asMultiCondReg r d k) = u.regs (asMultiOneReg r d k) ↔ Q
-  rw [h1, hc]
+  simp only [Cond.Holds, h1, hc]
   split_ifs with h <;> simp [h]
 
 /-! ## Per-atom correctness -/
@@ -684,16 +687,16 @@ private theorem storeKeptToLimbs_exec [DecidableEq ι] {r d k w₁ w₂ v : ℕ}
   let hm : d + 5 ≤ 7 * d + 14 := by omega
   let ux : WordRAM.Data (multiRegs r d) := ⟨(u.comap (asMultiEmbed r d k)).regs, fun _ => 0⟩
   have hin4 : (ux.comap (scratchEmbed r d (d + 5) hm)).regs (splitWordIn d) = v := by
-    change u.regs (asMultiResizeMap r d k 4) = v
-    simp [u, AddressSpace.Data.set]
-  obtain ⟨z, hz, hzb, hzval, hzm, _⟩ := splitWordCode_exec hw₂ d
+    simp [ux, u, AddressSpace.Data.set, splitWordIn, asMultiResizeMap, scratchEmbed]
+  obtain ⟨z, hz, hzb, hzval, hzm⟩ := splitWordCode_exec hw₂ d
     (ux.comap (scratchEmbed r d (d + 5) hm)) (hin4.symm ▸ hv₂)
-  obtain ⟨h₁, hr₁⟩ := execScratchRegOnly (L := 0) hm (splitWordCode_isRegOnlyCode d) hmrel hz hzm
+  obtain ⟨h₁, hr₁⟩ := execScratchRegOnly (L := 0) hm (splitWordCode_isRegOnlyCode d) hmrel hz hzm.1
   have hext := extend_slice_map hm (show 5 + d ≤ d + 5 by omega) z ux
   have hmod := Nat.mod_eq_of_lt (lt_of_lt_of_le hv (two_pow_le_radix_pow hcap))
-  change value (radix w₂) z (List.ofFn fun m : Fin d => ⟨5 + m.val, _⟩) = _ at hzval
   obtain ⟨yd, h₂, hr₂, _⟩ := copyFromScratch_exec (L := 0) (by omega) hr₁ dst hv
-    (bounded_of_map_eq hext hzb) ((value_of_map_eq hext).trans (by rw [hzval, hin4, hmod]))
+    (bounded_of_map_eq hext hzb)
+    ((value_of_map_eq hext).trans (by
+      simpa only [splitWordOut, Multiword.Schoolbook.registers, hin4, hmod] using hzval))
   obtain ⟨hlift, has, hin, hsz⟩ :=
     liftRegZero_exec (σ := σ) (x := u) (code := storeWordToLimbs r d dst) (h₁.seq h₂)
   have hcpy := hs ▸ CodeExecPeak.copy (σ := σ) (B := .exact) (w := w₂) (x := tgt)
@@ -839,15 +842,21 @@ gadget `fRand`, its gate `randOk`, a step bound `c ≥ asMultiStepFactor C maxBi
       have := asMultiStep_ge C maxBits
       omega)
     (fun {cd _ _} h _ => by
-      obtain ⟨v, hev, hrv, hvas, hv1, hvc, hvw, hvsz⟩ :=
+      obtain ⟨v, hev, hrv, hvas, hrest⟩ :=
         asMultiCondClean_execPeak (σ := σ) (by omega) cd h.rel
+      obtain ⟨hv1, hvc, hvw, hvsz⟩ := hrest
       exact hev.mono (fun _ pk ⟨hz, hpk⟩ => hz ▸
         ⟨⟨hrv, hv1, hvc, hvw, fun j hj => (hvsz j).trans (h.unused_eq j hj),
           fun p a ha => hvas ▸ h.hdr_eq p a ha⟩,
           fun p => ((hpk p).trans (h.rel.frontier_eq p)).le⟩) le_rfl)
-    (fun h => by exact flag_holds h.2.1 h.2.2.1)
-    (fun ⟨hrel, _, _, hwork, hunused, hhdr⟩ _ => by
-      obtain ⟨z, hez, hrz, hzas, _, _, hzs, hzsz⟩ := clearASMultiFlags_execPeak (σ := σ) hrel
+    (fun h => by
+      obtain ⟨_, h1, hc, -⟩ := h
+      exact flag_holds h1 hc)
+    (fun h _ => by
+      obtain ⟨hrel, _, _, hwork, hrem⟩ := h
+      obtain ⟨hunused, hhdr⟩ := hrem
+      obtain ⟨z, hez, hrz, hzas, hrest⟩ := clearASMultiFlags_execPeak (σ := σ) hrel
+      obtain ⟨_, _, hzs, hzsz⟩ := hrest
       exact hez.mono (fun _ pk ⟨hu, hpk⟩ => hu ▸
         ⟨⟨hrz, hzs hwork, fun j hj => (hzsz j).trans (hunused j hj),
           fun p a ha => hzas ▸ hhdr p a ha⟩,
@@ -906,7 +915,7 @@ private theorem exTgt_bounded : exTgt.Bounded 3 := by
 private theorem exTgt_regs_of_ne {j : Fin (asMultiRegs 3 6 2)}
     (hw : j ≠ asMultiWidthReg 3 6 2) (hs : j ≠ asMultiSizeReg 3 6 2 0) :
     exTgt.regs j = 0 := by
-  change Function.update (Function.update (fun _ => 0) _ 5) _ 2 j = 0
+  simp only [exTgt, AddressSpace.Data.set, AddressSpace.Data.init]
   rw [Function.update_of_ne hs, Function.update_of_ne hw]
 
 private theorem exTgt_limb_zero (i : Fin 3) (l : Fin 6) :
@@ -928,25 +937,23 @@ private theorem exRel : ASMultiRel 3 6 2 5 3 exPortIdx exBaseOf exSrc exTgt wher
   packed := by
     rintro (_ | _)
     · refine ⟨fun i hi => ?_, fun a _ ha => by
-          change a < 4 at ha
+          have ha' : a < 4 := ha
           interval_cases a <;> decide,
         fun bit hlo hhi => by
-          change 10 ≤ bit at hlo
-          change bit < 12 at hhi
+          have hlo' : 10 ≤ bit := hlo
+          have hhi' : bit < 12 := hhi
           interval_cases bit <;> decide⟩
       refine Nat.eq_of_testBit_eq fun j => ?_
       rw [testBit_readWord, readBit_eq_testBit (by decide)]
-      change i < 2 at hi
+      have hi' : i < 2 := hi
       by_cases hj : j < 5
       · interval_cases i <;> interval_cases j <;> decide
       · rw [decide_eq_false hj, Bool.false_and]
-        have hlt : (exSrc.addressSpaces false).mem i < 2 ^ j :=
-          lt_of_lt_of_le (by interval_cases i <;> decide : _ < 2 ^ 5)
-            (Nat.pow_le_pow_right Nat.two_pos (by omega))
-        exact (Nat.testBit_lt_two_pow hlt).symm
+        exact (Nat.testBit_lt_two_pow (lt_of_lt_of_le (by interval_cases i <;> decide : _ < 2 ^ 5)
+          (Nat.pow_le_pow_right Nat.two_pos (by omega)))).symm
     · exact packedMem_zero (base := 1) (S := 0) (w₁ := 5) (w₂ := 3) (by decide)
         fun _ hlo hhi => by
-          simp only [packedWords_zero, Nat.add_zero] at hhi
+          simp only [packedWords_zero] at hhi
           omega
 
 private def exCode : AddressSpace.Code exSig (wordBasis true) 3 :=
@@ -1039,7 +1046,7 @@ private example :
         pk false ≤ 4 ∧ pk true ≤ 3)
       (asMultiStepFactor 2 (asMaxConstBits exCode) * 8 + 1) :=
   (exMulti_halts (pkT := 1) (by decide)
-    (exCode_exec.mono (fun _ _ ⟨_, _, _, hyf, hf, ht⟩ => ⟨hyf, hf, ht⟩) le_rfl)).mono
+    (exCode_exec.mono (fun _ _ ⟨_, _, _, hrest⟩ => hrest) le_rfl)).mono
     (fun _ _ h => h) (by simp only [Nat.add_zero, le_rfl])
 
 -- `compileMultiSubprogSim` handles a deterministic run with a dead `Atom.rand` in an untaken
