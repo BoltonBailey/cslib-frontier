@@ -15,15 +15,11 @@ public import Mathlib.Algebra.Polynomial.Splits
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Topology.Defs.Filter
 
-import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.Complex.AbsMax
 import Mathlib.Analysis.Complex.Polynomial.Basic
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
-import Mathlib.Topology.Algebra.Polynomial
 
 /-!
 # Real-Stable Multivariate Polynomials and Bivariate Logarithmic Derivatives
@@ -80,48 +76,25 @@ private theorem uniform_poly_tendsto {α : Type*} {l : Filter α}
     (hcoeff : ∀ i, Tendsto (fun a => (P a).coeff i) l (𝓝 (P₀.coeff i)))
     (w₀ : ℂ) {r δ : ℝ} (hr : 0 ≤ r) (hδ : 0 < δ) :
     ∀ᶠ a in l, ∀ z ∈ closedBall w₀ r, ‖(P a).eval z - P₀.eval z‖ < δ := by
-  let R : ℝ := ‖w₀‖ + r + 1
-  have hR1 : 1 ≤ R := by
-    dsimp only [R]
-    linarith [norm_nonneg w₀]
-  let B := ((D + 1 : ℕ) : ℝ) * R ^ D
-  have hB : 0 < B := by positivity
-  have hev_i : ∀ᶠ a in l, ∀ i ∈ range (D + 1), ‖(P a).coeff i - P₀.coeff i‖ < δ / B :=
-    (Filter.eventually_all_finset (range (D + 1))).mpr fun i _ => by
-      simpa only [dist_eq_norm] using (tendsto_iff_norm_sub_tendsto_zero.mp (hcoeff i)).eventually
-        (gt_mem_nhds (div_pos hδ hB))
-  filter_upwards [hdeg, hev_i] with a ha_deg ha_coeff z hz
-  have hzR : ‖z‖ ≤ R := by
-    have hm : ‖z - w₀‖ ≤ r := by simpa only [mem_closedBall, dist_eq_norm] using hz
-    exact (norm_le_norm_add_norm_sub' z w₀).trans (by dsimp only [R]; linarith)
-  have hdiff : (P a).eval z - P₀.eval z =
-      ∑ i ∈ range (D + 1), ((P a).coeff i - P₀.coeff i) * z ^ i := by
-    rw [← eval_sub, eval_eq_sum_range' (lt_of_le_of_lt ((natDegree_sub_le _ _).trans
-      (max_le ha_deg hP₀deg)) (Nat.lt_succ_self D))]
-    exact sum_congr rfl fun i _ => by rw [coeff_sub]
-  rw [hdiff]
-  have hbound : ‖∑ i ∈ range (D + 1), ((P a).coeff i - P₀.coeff i) * z ^ i‖ <
-      ∑ _i ∈ range (D + 1), (δ / B) * R ^ D :=
-    (norm_sum_le _ _).trans_lt (Finset.sum_lt_sum_of_nonempty ⟨0, mem_range.mpr (Nat.succ_pos D)⟩
-      fun i hi => by
-        rw [norm_mul, norm_pow]
-        have hlt : ‖(P a).coeff i - P₀.coeff i‖ < δ / B := ha_coeff i hi
-        have hpow : ‖z‖ ^ i ≤ R ^ D := (pow_le_pow_left₀ (norm_nonneg _) hzR i).trans
-          (pow_le_pow_right₀ hR1 (Nat.lt_succ_iff.mp (mem_range.mp hi)))
-        exact (mul_le_mul_of_nonneg_left hpow (norm_nonneg _)).trans_lt
-          (mul_lt_mul_of_pos_right hlt (pow_pos (by linarith) D)))
-  have hB_eq : ((D + 1 : ℕ) : ℝ) * ((δ / B) * R ^ D) = δ := by
-    dsimp only [B]
-    field_simp [hB.ne']
-  exact hbound.trans_le (by rw [Finset.sum_const, card_range, nsmul_eq_mul, hB_eq])
-
-private theorem hurwitz_radius_pos {P : Polynomial ℂ} (hP : P ≠ 0) {w₀ : ℂ} (hw₀ : 0 < w₀.im) :
-    ∃ r ∈ Set.Ioo (0 : ℝ) w₀.im, ∀ z ∈ sphere w₀ r, P.eval z ≠ 0 := by
-  let bad : Set ℝ := (fun a : ℂ => dist a w₀) '' (P.roots.toFinset : Set ℂ)
-  obtain ⟨r, hr_mem, hr_nbad⟩ :=
-    ((Set.Ioo_infinite hw₀).sdiff ((Finset.finite_toSet _).image _ : bad.Finite)).nonempty
-  refine ⟨r, hr_mem, fun z hz hzero => hr_nbad ⟨z, ?_, mem_sphere.mp hz⟩⟩
-  exact Finset.mem_coe.mpr (Multiset.mem_toFinset.mpr ((Polynomial.mem_roots hP).mpr hzero))
+  set R : ℝ := ‖w₀‖ + r + 1
+  have hR1 : 1 ≤ R := by linarith [norm_nonneg w₀]
+  have hB : 0 < ((D + 1 : ℕ) : ℝ) * R ^ D := by positivity
+  filter_upwards [hdeg, (Filter.eventually_all_finset (range (D + 1))).mpr fun i _ =>
+      (tendsto_iff_norm_sub_tendsto_zero.mp (hcoeff i)).eventually (gt_mem_nhds (div_pos hδ hB))]
+    with a ha_deg ha_coeff z hz
+  have hzR : ‖z‖ ≤ R := (norm_le_norm_add_norm_sub' z w₀).trans <| by
+    linarith [mem_closedBall_iff_norm.mp hz]
+  rw [← eval_sub, eval_eq_sum_range' (Nat.lt_succ_of_le
+    ((natDegree_sub_le _ _).trans (max_le ha_deg hP₀deg)))]
+  refine (norm_sum_le _ _).trans_lt <| (Finset.sum_lt_sum_of_nonempty
+      (g := fun _ => δ / (((D + 1 : ℕ) : ℝ) * R ^ D) * R ^ D)
+      ⟨0, mem_range.mpr (Nat.succ_pos D)⟩ fun i hi => ?_).trans_le ?_
+  · rw [coeff_sub, norm_mul, norm_pow]
+    exact (mul_le_mul_of_nonneg_left ((pow_le_pow_left₀ (norm_nonneg _) hzR i).trans
+      (pow_le_pow_right₀ hR1 (Nat.lt_succ_iff.mp (mem_range.mp hi)))) (norm_nonneg _)).trans_lt
+      (mul_lt_mul_of_pos_right (ha_coeff i hi) (by positivity))
+  · rw [Finset.sum_const, card_range, nsmul_eq_mul, mul_comm (δ / _), ← mul_assoc,
+      mul_div_cancel₀ _ hB.ne']
 
 /-- **Polynomial Hurwitz's theorem** on the open upper half-plane `{z : ℂ | 0 < z.im}`: if a
 family `P` of complex polynomials of eventually bounded degree has no zeros in the open upper
@@ -134,105 +107,89 @@ theorem polynomial_hurwitz_upperHalf {α : Type*} {l : Filter α} [l.NeBot]
     (hzero : ∀ᶠ a in l, ∀ z : ℂ, 0 < z.im → (P a).eval z ≠ 0) :
     ∀ z : ℂ, 0 < z.im → P₀.eval z ≠ 0 := by
   intro w₀ hw₀im hPw₀
-  obtain ⟨r, ⟨hr, hrim⟩, hPsph⟩ := hurwitz_radius_pos hP₀ hw₀im
-  have hsp_ne : (sphere w₀ r).Nonempty :=
-    ⟨w₀ + (r : ℂ), by simp [mem_sphere_iff_norm, abs_of_pos hr]⟩
-  obtain ⟨z_min, hz_min_sp, hz_min⟩ := (isCompact_sphere w₀ r).exists_isMinOn hsp_ne
-    P₀.continuous.norm.continuousOn
-  have hδ : 0 < ‖P₀.eval z_min‖ := norm_pos_iff.mpr (hPsph z_min hz_min_sp)
-  have hunif := uniform_poly_tendsto (D := max D P₀.natDegree)
-    (hdeg.mono fun _ ha => ha.trans (le_max_left _ _)) (le_max_right _ _)
-    hcoeff w₀ hr.le (half_pos hδ)
-  obtain ⟨a, ha, ha_zero⟩ := (hunif.and hzero).exists
-  have hPa_ne : ∀ z ∈ closedBall w₀ r, (P a).eval z ≠ 0 := fun z hz => ha_zero z (by
+  obtain ⟨r, ⟨hr, hrim⟩, hnb⟩ := ((Set.Ioo_infinite hw₀im).sdiff
+    (P₀.roots.toFinset.finite_toSet.image (dist · w₀))).nonempty
+  obtain ⟨z_min, hz_min_sp, hz_min⟩ := (isCompact_sphere w₀ r).exists_isMinOn
+    ⟨w₀ + (r : ℂ), by simp [mem_sphere_iff_norm, abs_of_pos hr]⟩ P₀.continuous.norm.continuousOn
+  have hδ : 0 < ‖P₀.eval z_min‖ := norm_pos_iff.mpr fun h0 =>
+    hnb ⟨z_min, Finset.mem_coe.mpr (Multiset.mem_toFinset.mpr ((Polynomial.mem_roots hP₀).mpr h0)),
+      mem_sphere.mp hz_min_sp⟩
+  obtain ⟨a, ha, ha_zero⟩ := ((uniform_poly_tendsto (D := max D P₀.natDegree)
+    (hdeg.mono fun _ h => h.trans (le_max_left _ _)) (le_max_right _ _)
+    hcoeff w₀ hr.le (half_pos hδ)).and hzero).exists
+  have hPa_ne : ∀ z ∈ closedBall w₀ r, (P a).eval z ≠ 0 := fun z hz => ha_zero z <| by
     have hdz : |w₀.im - z.im| ≤ dist w₀ z :=
       (Complex.abs_im_le_norm (w₀ - z)).trans_eq (dist_eq_norm _ _).symm
-    have hm : dist w₀ z ≤ r := dist_comm z w₀ ▸ mem_closedBall.mp hz
-    linarith [(abs_le.mp (hdz.trans hm)).2])
-  let f : ℂ → ℂ := fun z => ((P a).eval z)⁻¹
-  have hdiff : DiffContOnCl ℂ f (ball w₀ r) := by
-    refine ⟨fun z hz => ((P a).differentiableAt.inv
-      (hPa_ne z (ball_subset_closedBall hz))).differentiableWithinAt, ?_⟩
-    rw [closure_ball w₀ hr.ne']
-    exact (P a).continuous.continuousOn.inv₀ hPa_ne
-  have hfront : ∀ z ∈ frontier (ball w₀ r), ‖f z‖ ≤ (‖P₀.eval z_min‖ / 2)⁻¹ := fun z hz => by
-    have hzs : z ∈ sphere w₀ r := frontier_ball_subset_sphere hz
-    have h1 := ha z (sphere_subset_closedBall hzs)
-    rw [norm_sub_rev] at h1
-    have hm : ‖P₀.eval z_min‖ ≤ ‖P₀.eval z‖ := hz_min hzs
-    have htri := norm_sub_norm_le (P₀.eval z) ((P a).eval z)
-    dsimp only [f]
-    rw [norm_inv]
-    exact inv_anti₀ (half_pos hδ) (by linarith)
-  have hmax := Complex.norm_le_of_forall_mem_frontier_norm_le isBounded_ball hdiff hfront
+    linarith [(abs_le.mp (hdz.trans (dist_comm z w₀ ▸ mem_closedBall.mp hz))).2]
+  have hmax := Complex.norm_le_of_forall_mem_frontier_norm_le (f := fun z => ((P a).eval z)⁻¹)
+    isBounded_ball
+    ⟨fun z hz => ((P a).differentiableAt.inv
+        (hPa_ne z (ball_subset_closedBall hz))).differentiableWithinAt,
+      closure_ball w₀ hr.ne' ▸ (P a).continuous.continuousOn.inv₀ hPa_ne⟩
+    (fun z hz => by
+      have hzs := frontier_ball_subset_sphere hz
+      have hm : ‖P₀.eval z_min‖ ≤ ‖P₀.eval z‖ := hz_min hzs
+      rw [norm_inv]
+      exact inv_anti₀ (half_pos hδ) <| by
+        linarith [norm_sub_norm_le (P₀.eval z) ((P a).eval z),
+          (norm_sub_rev (P₀.eval z) ((P a).eval z)).trans_lt (ha z (sphere_subset_closedBall hzs))])
     (subset_closure (mem_ball_self hr))
-  dsimp only [f] at hmax
-  rw [norm_inv] at hmax
   have hw0_lt : ‖(P a).eval w₀‖ < ‖P₀.eval z_min‖ / 2 := by
-    simpa [hPw₀] using ha w₀ (mem_closedBall_self hr.le)
-  have hw0_pos : 0 < ‖(P a).eval w₀‖ := norm_pos_iff.mpr (hPa_ne w₀ (mem_closedBall_self hr.le))
-  linarith [(inv_le_inv₀ hw0_pos (half_pos hδ)).mp hmax]
+    simpa only [hPw₀, sub_zero] using ha w₀ (mem_closedBall_self hr.le)
+  linarith [(inv_le_inv₀ (norm_pos_iff.mpr (hPa_ne w₀ (mem_closedBall_self hr.le)))
+    (half_pos hδ)).mp (norm_inv ((P a).eval w₀) ▸ hmax)]
 
 /-- Any real polynomial with no complex roots in the open upper half-plane splits over `ℝ`. -/
 theorem splits_of_upperHalf_ne_zero {q : Polynomial ℝ}
     (hzero : ∀ z : ℂ, 0 < z.im → (q.map (algebraMap ℝ ℂ)).eval z ≠ 0) :
     q.Splits := by
-  set qC : Polynomial ℂ := q.map (algebraMap ℝ ℂ)
-  have hqC : qC ≠ 0 := fun h => hzero Complex.I (by simp) (by simp [qC, h])
+  have hqC : q.map (algebraMap ℝ ℂ) ≠ 0 := fun h => hzero Complex.I (by simp) (by simp [h])
   refine Polynomial.Splits.of_splits_map_of_injective Complex.ofReal_injective
-    (IsAlgClosed.splits qC) fun r hr => ?_
-  have hr0 : qC.eval r = 0 := (Polynomial.mem_roots hqC).mp hr
-  have hle : r.im ≤ 0 := not_lt.mp fun hpos => hzero r hpos hr0
-  have hge : 0 ≤ r.im := not_lt.mp fun hneg => by
-    have hconj : qC.eval (starRingEnd ℂ r) = starRingEnd ℂ (qC.eval r) := by
-      simpa [qC, Polynomial.eval_map, Polynomial.aeval_def] using Polynomial.aeval_conj q r
-    rw [hr0, map_zero] at hconj
-    exact hzero (starRingEnd ℂ r) (by simpa using hneg) hconj
+    (IsAlgClosed.splits (q.map (algebraMap ℝ ℂ))) fun r hr => ?_
+  have hr0 : (q.map (algebraMap ℝ ℂ)).eval r = 0 := (Polynomial.mem_roots hqC).mp hr
+  have hle : r.im ≤ 0 := not_lt.mp fun h => hzero r h hr0
+  have hge : 0 ≤ r.im := not_lt.mp fun h => hzero (starRingEnd ℂ r) (by simpa using h) <| by
+    simpa [Polynomial.eval_map, ← Polynomial.aeval_def, Polynomial.aeval_conj] using
+      congrArg (starRingEnd ℂ) hr0
   exact ⟨r.re, Complex.ext rfl (by simp [le_antisymm hle hge])⟩
+
+private theorem eval_logDeriv_im {f : Polynomial ℂ} {z : ℂ} (hz : f.eval z ≠ 0) :
+    (f.derivative.eval z / f.eval z).im =
+      (f.roots.map fun r => (r.im - z.im) / Complex.normSq (z - r)).sum := by
+  rw [(IsAlgClosed.splits f).eval_derivative_div_eval_of_ne_zero hz, ← Complex.coe_imAddGroupHom,
+    map_multiset_sum Complex.imAddGroupHom, Complex.coe_imAddGroupHom, Multiset.map_map]
+  exact congrArg Multiset.sum <| Multiset.map_congr rfl fun r _ => by
+    simp only [Function.comp_apply, one_div, Complex.inv_im, Complex.sub_im, neg_sub]
 
 private theorem logDeriv_im_neg_of_upperHalf_ne_zero {f : Polynomial ℂ}
     (hf : ∀ z : ℂ, 0 < z.im → f.eval z ≠ 0) (hd : f.derivative ≠ 0)
     {z : ℂ} (hz : 0 < z.im) :
     (f.derivative.eval z / f.eval z).im < 0 := by
-  have hf0 : f ≠ 0 := by
-    rintro rfl
-    exact hd Polynomial.derivative_zero
-  have hsplits : f.Splits := IsAlgClosed.splits f
-  have hroots_ne : f.roots ≠ 0 := fun h0 => by
-    have heq := hsplits.eq_prod_roots
+  have hf0 : f ≠ 0 := fun h => hd (by rw [h, Polynomial.derivative_zero])
+  have hroots_ne : f.roots ≠ 0 := fun h0 => hd <| by
+    have heq := (IsAlgClosed.splits f).eq_prod_roots
     simp only [h0, Multiset.map_zero, Multiset.prod_zero, mul_one] at heq
-    exact hd (by rw [heq, Polynomial.derivative_C])
-  rw [hsplits.eval_derivative_div_eval_of_ne_zero (hf z hz), ← Complex.coe_imAddGroupHom,
-    map_multiset_sum Complex.imAddGroupHom, Complex.coe_imAddGroupHom, Multiset.map_map]
-  have hterm : ∀ r ∈ f.roots, (1 / (z - r)).im < 0 := fun r hr => by
-    have hrim : r.im ≤ 0 :=
-      not_lt.mp fun hpos => hf r hpos ((Polynomial.mem_roots hf0).mp hr)
-    have hsub_im : 0 < (z - r).im := by
-      rw [Complex.sub_im]
-      linarith
-    have hnsq : 0 < Complex.normSq (z - r) := Complex.normSq_pos.mpr fun h => by
-      rw [h, Complex.zero_im] at hsub_im
-      exact lt_irrefl 0 hsub_im
-    rw [one_div, Complex.inv_im, neg_div]
-    exact neg_neg_of_pos (div_pos hsub_im hnsq)
+    rw [heq, Polynomial.derivative_C]
+  rw [eval_logDeriv_im (hf z hz)]
+  have hterm : ∀ r ∈ f.roots, (r.im - z.im) / Complex.normSq (z - r) < 0 := fun r hr => by
+    have hrim : r.im ≤ 0 := not_lt.mp fun h => hf r h ((Polynomial.mem_roots hf0).mp hr)
+    exact div_neg_of_neg_of_pos (by linarith) <|
+      Complex.normSq_pos.mpr (sub_ne_zero.mpr fun h => by linarith [congrArg Complex.im h])
   obtain ⟨r₀, hr₀⟩ := Multiset.exists_mem_of_ne_zero hroots_ne
   obtain ⟨m, hm⟩ := Multiset.exists_cons_of_mem hr₀
   rw [hm, Multiset.map_cons, Multiset.sum_cons]
-  have hm_le : (m.map (Complex.im ∘ fun r => 1 / (z - r))).sum ≤ 0 :=
+  exact add_neg_of_neg_of_nonpos (hterm r₀ hr₀) <|
     Multiset.sum_nonneg (α := ℝᵒᵈ) fun y hy => by
       obtain ⟨r, hr, rfl⟩ := Multiset.mem_map.mp hy
       exact (hterm r (hm ▸ Multiset.mem_cons_of_mem hr)).le
-  exact add_neg_of_neg_of_nonpos (hterm r₀ hr₀) hm_le
 
 /-- Univariate Gauss–Lucas lemma on the open upper half-plane: if `f : Polynomial ℂ` has no zeros
 with strictly positive imaginary part and `f.derivative ≠ 0`, then `f.derivative` also has no zeros
 with strictly positive imaginary part. -/
 theorem gaussLucas_upperHalf {f : Polynomial ℂ}
     (hf : ∀ z : ℂ, 0 < z.im → f.eval z ≠ 0) (hd : f.derivative ≠ 0)
-    {z : ℂ} (hz : 0 < z.im) : f.derivative.eval z ≠ 0 := fun hdz => by
-  have him := logDeriv_im_neg_of_upperHalf_ne_zero hf hd hz
-  rw [hdz, zero_div, Complex.zero_im] at him
-  exact lt_irrefl 0 him
+    {z : ℂ} (hz : 0 < z.im) : f.derivative.eval z ≠ 0 :=
+  fun hdz => (logDeriv_im_neg_of_upperHalf_ne_zero hf hd hz).ne (by simp [hdz])
 
 end HurwitzAndRealRooted
 
@@ -246,14 +203,10 @@ section LineAndDerivative
 /-- Evaluating `mvLine p k u` at `t` evaluates `p` at `Function.update u k t`. -/
 theorem eval_mvLine {R σ : Type*} [CommRing R] [DecidableEq σ]
     (p : MvPolynomial σ R) (k : σ) (u : σ → R) (t : R) :
-    (mvLine p k u).eval t = MvPolynomial.eval (Function.update u k t) p := by
-  dsimp only [mvLine]
-  induction p using MvPolynomial.induction_on with
-  | C a => simp
-  | add p q hp hq => rw [map_add, Polynomial.eval_add, MvPolynomial.eval_add, hp, hq]
-  | mul_X p j h =>
-    rw [map_mul, MvPolynomial.eval₂Hom_X', Polynomial.eval_mul, map_mul, MvPolynomial.eval_X, h]
-    by_cases hjk : j = k <;> simp [hjk, Function.update]
+    (mvLine p k u).eval t = MvPolynomial.eval (Function.update u k t) p :=
+  RingHom.congr_fun (f := (Polynomial.evalRingHom t).comp (MvPolynomial.eval₂Hom Polynomial.C
+    (fun j => if j = k then Polynomial.X else Polynomial.C (u j))))
+    (MvPolynomial.ringHom_ext (fun _ => by simp) fun j => by by_cases h : j = k <;> simp [h]) p
 
 /-- The univariate derivative of `mvLine p k u` is the coordinate slice of `pderiv k p`. -/
 theorem derivative_mvLine {R σ : Type*} [CommRing R] [DecidableEq σ]
@@ -262,30 +215,21 @@ theorem derivative_mvLine {R σ : Type*} [CommRing R] [DecidableEq σ]
   dsimp only [mvLine]
   induction p using MvPolynomial.induction_on with
   | C a => simp
-  | add p q hp hq => rw [map_add, derivative_add, map_add, map_add, hp, hq]
+  | add p q hp hq => simp only [map_add, hp, hq]
   | mul_X p j h =>
-    rw [map_mul, MvPolynomial.eval₂Hom_X', derivative_mul, MvPolynomial.pderiv_mul,
-      map_add, map_mul, map_mul, MvPolynomial.eval₂Hom_X', h]
-    by_cases hjk : j = k
-    · subst hjk
-      simp
-    · simp [hjk, MvPolynomial.pderiv_X_of_ne hjk]
+    simp only [MvPolynomial.coe_eval₂Hom] at h
+    rcases eq_or_ne j k with rfl | hjk
+    · simp [derivative_mul, h, mul_comm]
+    · simp [hjk, derivative_mul, MvPolynomial.pderiv_X_of_ne hjk, h, mul_comm]
 
 private theorem map_mvLine {R S σ : Type*} [CommRing R] [CommRing S] [DecidableEq σ] (φ : R →+* S)
     (p : MvPolynomial σ R) (k : σ) (u : σ → R) :
-    (mvLine p k u).map φ = mvLine (MvPolynomial.map φ p) k (fun j => φ (u j)) := by
-  dsimp only [mvLine]
-  induction p using MvPolynomial.induction_on with
-  | C a => simp
-  | add p q hp hq => rw [map_add, Polynomial.map_add, map_add, map_add, hp, hq]
-  | mul_X p j h =>
-    rw [map_mul, MvPolynomial.eval₂Hom_X', Polynomial.map_mul, map_mul,
-      MvPolynomial.map_X, map_mul, MvPolynomial.eval₂Hom_X', h]
-    by_cases hjk : j = k <;> simp [hjk]
-
-private theorem eval_map_eq_aeval {σ : Type*} (p : MvPolynomial σ ℝ) (z : σ → ℂ) :
-    MvPolynomial.eval z (MvPolynomial.map (algebraMap ℝ ℂ) p) = MvPolynomial.aeval z p := by
-  rw [MvPolynomial.eval_map, MvPolynomial.aeval_def]
+    (mvLine p k u).map φ = mvLine (MvPolynomial.map φ p) k (fun j => φ (u j)) :=
+  RingHom.congr_fun (f := (Polynomial.mapRingHom φ).comp (MvPolynomial.eval₂Hom Polynomial.C
+    (fun j => if j = k then Polynomial.X else Polynomial.C (u j))))
+    (g := (MvPolynomial.eval₂Hom Polynomial.C
+      (fun j => if j = k then Polynomial.X else Polynomial.C (φ (u j)))).comp (MvPolynomial.map φ))
+    (by ext j <;> simp [apply_ite]) p
 
 private theorem mvLine_eq_sum_monomial {R σ : Type*} [CommRing R] [DecidableEq σ]
     (p : MvPolynomial σ R) (k : σ) (u : σ → R) :
@@ -293,19 +237,19 @@ private theorem mvLine_eq_sum_monomial {R σ : Type*} [CommRing R] [DecidableEq 
       Polynomial.C (p.coeff m * ∏ j ∈ m.support.erase k, u j ^ m j) * Polynomial.X ^ m k := by
   conv_lhs => rw [mvLine, p.as_sum, map_sum]
   refine sum_congr rfl fun m _ => ?_
-  rw [MvPolynomial.monomial_eq, map_mul, MvPolynomial.eval₂Hom_C, Finsupp.prod, map_prod]
-  simp only [map_pow, MvPolynomial.eval₂Hom_X']
+  rw [MvPolynomial.monomial_eq, map_mul, MvPolynomial.eval₂Hom_C, Finsupp.prod, map_prod, map_mul,
+    mul_assoc]
+  congr 1
   have herase : ∏ x ∈ m.support.erase k,
       (if x = k then Polynomial.X else Polynomial.C (u x)) ^ m x =
       Polynomial.C (∏ j ∈ m.support.erase k, u j ^ m j) := by
     rw [map_prod]
-    refine prod_congr rfl fun x hx => ?_
-    rw [ite_eq_right (Finset.ne_of_mem_erase hx), map_pow]
+    exact prod_congr rfl fun x hx => by rw [ite_eq_right (Finset.ne_of_mem_erase hx), map_pow]
+  simp only [map_pow, MvPolynomial.eval₂Hom_X']
   by_cases hmk : k ∈ m.support
-  · rw [← Finset.mul_prod_erase m.support _ hmk, ite_eq_left rfl, herase, map_mul]
-    ring
-  · conv_lhs => rw [← Finset.erase_eq_of_notMem hmk]
-    rw [herase, Finsupp.notMem_support_iff.mp hmk, pow_zero, mul_one, map_mul]
+  · rw [← Finset.mul_prod_erase m.support _ hmk, ite_eq_left rfl, herase, mul_comm]
+  · rw [← herase, Finset.erase_eq_of_notMem hmk,
+      Finsupp.notMem_support_iff.mp hmk, pow_zero, mul_one]
 
 private theorem natDegree_mvLine_le {R σ : Type*} [CommRing R] [DecidableEq σ]
     (p : MvPolynomial σ R) (k : σ) (u : σ → R) :
@@ -321,16 +265,10 @@ private theorem tendsto_coeff_mvLine {α σ : Type*} [DecidableEq σ] {l : Filte
     Tendsto (fun a => (mvLine p k (u_a a)).coeff i) l (𝓝 ((mvLine p k u).coeff i)) := by
   have heq (v : σ → ℂ) : (mvLine p k v).coeff i =
       ∑ m ∈ p.support,
-        if m k = i then p.coeff m * ∏ j ∈ m.support.erase k, v j ^ m j else 0 := by
-    rw [mvLine_eq_sum_monomial]
-    change (Polynomial.lcoeff ℂ i) _ = _
-    rw [map_sum]
+        if i = m k then p.coeff m * ∏ j ∈ m.support.erase k, v j ^ m j else 0 := by
+    rw [mvLine_eq_sum_monomial, ← Polynomial.lcoeff_apply, map_sum]
     exact sum_congr rfl fun m _ => by
-      change (Polynomial.C _ * Polynomial.X ^ m k).coeff i = _
-      rw [Polynomial.coeff_C_mul_X_pow]
-      by_cases hm : m k = i
-      · simp [hm]
-      · simp [hm, Ne.symm hm]
+      rw [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul_X_pow]
   simp_rw [heq]
   refine tendsto_finsetSum _ fun m _ => ?_
   split_ifs
@@ -345,29 +283,22 @@ private theorem mvLineC_upperHalf_ne_zero {σ : Type*} [DecidableEq σ] {p : MvP
   · exact absurd (by simp [mvLine]) hpu
   let pC := MvPolynomial.map (algebraMap ℝ ℂ) p
   let uε : ℝ → σ → ℂ := fun ε j => u j + (ε : ℂ) * Complex.I
-  have hdeg : ∀ᶠ ε in 𝓝[>] (0 : ℝ),
-      (mvLine pC k (uε ε)).natDegree ≤ pC.support.sup fun m => m k :=
-    Filter.Eventually.of_forall fun ε => natDegree_mvLine_le pC k (uε ε)
-  have hcoeff : ∀ i, Tendsto (fun ε => (mvLine pC k (uε ε)).coeff i) (𝓝[>] (0 : ℝ))
-      (𝓝 ((mvLine pC k u).coeff i)) := fun i => by
-    refine tendsto_coeff_mvLine pC k uε u (fun j => ?_) i
-    have hof : Tendsto Complex.ofReal (𝓝[>] (0 : ℝ)) (𝓝 (0 : ℂ)) :=
-      (Complex.continuous_ofReal.tendsto 0).mono_left nhdsWithin_le_nhds
-    simpa [uε] using (tendsto_const_nhds (x := u j)).add (hof.mul_const Complex.I)
-  have hzero : ∀ᶠ ε in 𝓝[>] (0 : ℝ),
-      ∀ w : ℂ, 0 < w.im → (mvLine pC k (uε ε)).eval w ≠ 0 :=
-    eventually_nhdsWithin_of_forall fun ε (hε : 0 < ε) w hw => by
-      rw [eval_mvLine, eval_map_eq_aeval]
-      refine hp_uh _ fun j => ?_
-      by_cases hjk : j = k
-      · subst hjk
-        simpa using hw
-      · rw [Function.update_of_ne hjk]
-        dsimp only [uε]
-        simp only [Complex.add_im, Complex.mul_im, Complex.ofReal_re, Complex.I_im, mul_one,
-          Complex.ofReal_im, Complex.I_re, mul_zero, add_zero]
-        linarith [hu j]
-  exact polynomial_hurwitz_upperHalf hpu hdeg hcoeff hzero
+  refine polynomial_hurwitz_upperHalf (l := 𝓝[>] (0 : ℝ)) (P := fun ε => mvLine pC k (uε ε)) hpu
+    (Filter.Eventually.of_forall fun ε => natDegree_mvLine_le pC k (uε ε))
+    (fun i => tendsto_coeff_mvLine pC k uε u (fun j => by
+      simpa only [uε, Complex.ofReal_zero, zero_mul, add_zero] using
+        (tendsto_const_nhds (x := u j)).add
+          (((Complex.continuous_ofReal.tendsto 0).mono_left
+            nhdsWithin_le_nhds).mul_const Complex.I))
+      i)
+    (eventually_nhdsWithin_of_forall fun ε (hε : 0 < ε) w hw => by
+      rw [eval_mvLine, MvPolynomial.eval_map, ← MvPolynomial.aeval_def]
+      exact hp_uh _ fun j => by
+        rcases eq_or_ne j k with rfl | hjk
+        · simpa only [Function.update_self] using hw
+        · simp only [Function.update_of_ne hjk, uε, Complex.add_im, Complex.mul_im,
+            Complex.ofReal_re, Complex.I_im, mul_one, Complex.ofReal_im, Complex.I_re,
+            mul_zero, add_zero]; linarith [hu j])
 
 /-- Univariate specialization along `k` of a real-stable polynomial is nonzero on `ℋ`
 whenever it is not identically zero. -/
@@ -384,42 +315,25 @@ theorem isRealStable_add_mul_pderiv {σ : Type*} {p : MvPolynomial σ ℝ} (hp :
     (k : σ) (c : ℝ) : IsRealStable (p + MvPolynomial.C c * MvPolynomial.pderiv k p) := by
   classical
   rcases hp with rfl | hp_uh
-  · left
-    simp
+  · exact Or.inl (by simp)
   by_cases hc : c = 0
-  · subst hc
-    simp only [map_zero, zero_mul, add_zero]
-    exact Or.inr hp_uh
+  · exact Or.inr (by simpa [hc] using hp_uh)
   refine Or.inr fun z hz hzero => ?_
   let P := mvLine (MvPolynomial.map (algebraMap ℝ ℂ) p) k z
   have hP_uh : ∀ w : ℂ, 0 < w.im → P.eval w ≠ 0 := fun w hw => by
-    dsimp only [P]
-    rw [eval_mvLine, eval_map_eq_aeval]
-    refine hp_uh _ fun i => ?_
-    by_cases hik : i = k
-    · subst hik
-      simpa using hw
-    · simpa [hik] using hz i
-  have hPzk : P.eval (z k) = MvPolynomial.aeval z p := by
-    dsimp only [P]
-    rw [eval_mvLine, Function.update_eq_self, eval_map_eq_aeval]
-  have hPder : P.derivative.eval (z k) = MvPolynomial.aeval z (MvPolynomial.pderiv k p) := by
-    dsimp only [P]
-    rw [derivative_mvLine, eval_mvLine, Function.update_eq_self, MvPolynomial.pderiv_map,
-      eval_map_eq_aeval]
+    rw [eval_mvLine, MvPolynomial.eval_map, ← MvPolynomial.aeval_def]
+    exact hp_uh _ fun i => by by_cases hik : i = k <;> simp [hik, hw, hz i]
   have hsum : P.eval (z k) + (c : ℂ) * P.derivative.eval (z k) = 0 := by
-    rw [hPzk, hPder]
-    simpa [map_add, map_mul, MvPolynomial.aeval_C, Complex.coe_algebraMap] using hzero
+    simpa only [P, derivative_mvLine, eval_mvLine, Function.update_eq_self, MvPolynomial.pderiv_map,
+      MvPolynomial.eval_map, ← MvPolynomial.aeval_def, map_add, map_mul, MvPolynomial.aeval_C,
+      Complex.coe_algebraMap] using hzero
   by_cases hd : P.derivative = 0
-  · rw [hd, Polynomial.eval_zero, mul_zero, add_zero] at hsum
-    exact hP_uh (z k) (hz k) hsum
+  · exact hP_uh (z k) (hz k)
+      (by simpa only [hd, Polynomial.eval_zero, mul_zero, add_zero] using hsum)
   · have hdiv : (1 : ℂ) + (c : ℂ) * (P.derivative.eval (z k) / P.eval (z k)) = 0 := by
-      have h := congrArg (· / P.eval (z k)) hsum
-      rwa [zero_div, add_div, div_self (hP_uh (z k) (hz k)), mul_div_assoc] at h
-    have him := congrArg Complex.im hdiv
-    simp only [Complex.add_im, Complex.one_im, zero_add, Complex.mul_im, Complex.ofReal_im,
-      Complex.ofReal_re, zero_mul, add_zero, Complex.zero_im] at him
-    exact mul_ne_zero hc (logDeriv_im_neg_of_upperHalf_ne_zero hP_uh hd (hz k)).ne him
+      rw [← div_self (hP_uh (z k) (hz k)), ← mul_div_assoc, ← add_div, hsum, zero_div]
+    exact mul_ne_zero hc (logDeriv_im_neg_of_upperHalf_ne_zero hP_uh hd (hz k)).ne
+      (by simpa using congrArg Complex.im hdiv)
 
 /-- For a real-stable polynomial `p` and distinct coordinates `k ≠ j`, the logarithmic derivative
 `∂_k p / p` along a nonzero slice in coordinate `j` has nonpositive imaginary part on `ℋ`. -/
@@ -429,38 +343,27 @@ theorem biv_logDeriv_im_nonpos {σ : Type*} [DecidableEq σ] {p : MvPolynomial �
       (((mvLine (MvPolynomial.pderiv k p) j u).map (algebraMap ℝ ℂ)).eval z /
         ((mvLine p j u).map (algebraMap ℝ ℂ)).eval z).im ≤ 0 := by
   intro z hz
-  let qC := (mvLine p j u).map (algebraMap ℝ ℂ)
-  let rC := (mvLine (MvPolynomial.pderiv k p) j u).map (algebraMap ℝ ℂ)
-  let pC := MvPolynomial.map (algebraMap ℝ ℂ) p
   let u_z : σ → ℂ := Function.update (fun i => (u i : ℂ)) j z
-  let P := mvLine pC k u_z
+  let P := mvLine (MvPolynomial.map (algebraMap ℝ ℂ) p) k u_z
   have hupd : Function.update u_z k (u k : ℂ) = u_z :=
     Function.update_eq_self_iff.mpr (by simp [u_z, Function.update_of_ne hkj])
-  have hqC_uh : qC.eval z ≠ 0 := mvLine_upperHalf_ne_zero hp j u hq0 z hz
-  have hPzk : P.eval (u k : ℂ) = qC.eval z := by
-    dsimp only [P, pC, qC]
-    rw [map_mvLine, eval_mvLine, eval_mvLine, hupd]
-    rfl
-  have hPne : P ≠ 0 := fun h0 => hqC_uh (by rw [← hPzk, h0, Polynomial.eval_zero])
+  have hqC_uh := mvLine_upperHalf_ne_zero hp j u hq0 z hz
+  have hPzk : P.eval (u k : ℂ) = ((mvLine p j u).map (algebraMap ℝ ℂ)).eval z := by
+    simp only [P, map_mvLine, eval_mvLine, hupd, u_z, Complex.coe_algebraMap]
+  have hPne : P ≠ 0 := fun h0 => hqC_uh (by simpa only [h0, Polynomial.eval_zero] using hPzk.symm)
   have hPuh : ∀ w : ℂ, 0 < w.im → P.eval w ≠ 0 :=
     mvLineC_upperHalf_ne_zero hp k u_z (fun l => by
-      by_cases hlj : l = j
-      · subst hlj
-        simpa [u_z] using hz.le
-      · simp [u_z, hlj]) hPne
-  have hPder : P.derivative.eval (u k : ℂ) = rC.eval z := by
-    dsimp only [P, pC, rC]
-    rw [derivative_mvLine, map_mvLine, eval_mvLine, eval_mvLine, MvPolynomial.pderiv_map, hupd]
-    rfl
-  rw [← hPder, ← hPzk, (IsAlgClosed.splits P).eval_derivative_div_eval_of_ne_zero (hPzk ▸ hqC_uh),
-    ← Complex.coe_imAddGroupHom, map_multiset_sum Complex.imAddGroupHom, Complex.coe_imAddGroupHom]
+      by_cases hlj : l = j <;> simp [u_z, hlj, hz.le]) hPne
+  have hPder : P.derivative.eval (u k : ℂ) =
+      ((mvLine (MvPolynomial.pderiv k p) j u).map (algebraMap ℝ ℂ)).eval z := by
+    simp only [P, derivative_mvLine, map_mvLine, eval_mvLine, MvPolynomial.pderiv_map, hupd,
+      u_z, Complex.coe_algebraMap]
+  rw [← hPder, ← hPzk, eval_logDeriv_im (hPzk ▸ hqC_uh)]
   refine Multiset.sum_nonneg (α := ℝᵒᵈ) fun y hy => ?_
-  obtain ⟨w, hw, rfl⟩ := Multiset.mem_map.mp hy
-  obtain ⟨ζ, hζ, rfl⟩ := Multiset.mem_map.mp hw
-  have hζ_im : ζ.im ≤ 0 :=
-    not_lt.mp fun hgt => hPuh ζ hgt ((Polynomial.mem_roots hPne).mp hζ)
-  rw [one_div, Complex.inv_im, Complex.sub_im, Complex.ofReal_im, zero_sub, neg_neg]
-  exact div_nonpos_of_nonpos_of_nonneg hζ_im (Complex.normSq_nonneg _)
+  obtain ⟨ζ, hζ, rfl⟩ := Multiset.mem_map.mp hy
+  exact show (ζ.im - (u k : ℂ).im) / Complex.normSq _ ≤ 0 by
+    simpa only [Complex.ofReal_im, sub_zero] using div_nonpos_of_nonpos_of_nonneg
+      (not_lt.mp fun h => hPuh ζ h ((Polynomial.mem_roots hPne).mp hζ)) (Complex.normSq_nonneg _)
 
 /-- Bivariate logarithmic-derivative monotonicity along a coordinate ray. -/
 theorem biv_logDeriv_antitone {σ : Type*} [DecidableEq σ] {p : MvPolynomial σ ℝ}
@@ -469,61 +372,45 @@ theorem biv_logDeriv_antitone {σ : Type*} [DecidableEq σ] {p : MvPolynomial σ
     AntitoneOn (fun t : ℝ =>
       MvPolynomial.eval (Function.update u j t) (MvPolynomial.pderiv k p) /
         MvPolynomial.eval (Function.update u j t) p) (Set.Ici 0) := by
-  let q := mvLine p j u; let r := mvLine (MvPolynomial.pderiv k p) j u
-  let qC := q.map (algebraMap ℝ ℂ); let rC := r.map (algebraMap ℝ ℂ)
-  have hqpos (t : ℝ) (ht : 0 ≤ t) : 0 < q.eval t := by
-    simpa only [q, eval_mvLine] using hpos t ht
-  have hq0 : q ≠ 0 := fun h => by have := hqpos 0 le_rfl; simp [h] at this
-  have him_le := biv_logDeriv_im_nonpos hp hkj u hq0
-  have hfn_eq (t : ℝ) : MvPolynomial.eval (Function.update u j t) (MvPolynomial.pderiv k p) /
-      MvPolynomial.eval (Function.update u j t) p = r.eval t / q.eval t := by
-    simp only [r, q, eval_mvLine]
-  simp_rw [hfn_eq]
+  let q := mvLine p j u
+  let r := mvLine (MvPolynomial.pderiv k p) j u
+  have hqpos (t : ℝ) (ht : 0 ≤ t) : 0 < q.eval t := (eval_mvLine p j u t).symm ▸ hpos t ht
+  have hq0 : q ≠ 0 := fun h => (hqpos 0 le_rfl).ne' (by simp [h])
+  simp_rw [← eval_mvLine p j u, ← eval_mvLine (MvPolynomial.pderiv k p) j u]
   refine antitoneOn_of_deriv_nonpos (convex_Ici 0)
     (r.continuous.continuousOn.div q.continuous.continuousOn fun t ht => (hqpos t ht).ne')
     (fun t ht => (r.differentiableAt.div q.differentiableAt
       (hqpos t (interior_subset ht)).ne').differentiableWithinAt) fun t₀ ht₀ => ?_
   have hq0t : q.eval t₀ ≠ 0 := (hqpos t₀ (interior_subset ht₀)).ne'
+  have hevC (P : Polynomial ℝ) :
+      (P.map (algebraMap ℝ ℂ)).eval (t₀ : ℂ) = ((P.eval t₀ : ℝ) : ℂ) := by
+    simpa only [Complex.coe_algebraMap] using
+      Polynomial.eval_map_apply (f := algebraMap ℝ ℂ) (p := P) (x := t₀)
   let d₀ := (r.derivative.eval t₀ * q.eval t₀ - r.eval t₀ * q.derivative.eval t₀) / q.eval t₀ ^ 2
-  have hd_ℝ : HasDerivAt (fun t : ℝ => r.eval t / q.eval t) d₀ t₀ :=
-    (r.hasDerivAt t₀).div (q.hasDerivAt t₀) hq0t
-  let f : ℂ → ℂ := fun z => rC.eval z / qC.eval z
+  rw [show deriv (fun t => (mvLine (MvPolynomial.pderiv k p) j u).eval t /
+      (mvLine p j u).eval t) t₀ = d₀ from ((r.hasDerivAt t₀).fun_div (q.hasDerivAt t₀) hq0t).deriv]
   let γ : ℝ → ℂ := fun s => (t₀ : ℂ) + (s : ℂ) * Complex.I
-  have hγ0 : γ 0 = (t₀ : ℂ) := by simp [γ]
-  have hd_ℂ : HasDerivAt f (d₀ : ℂ) (γ 0) := by
-    rw [hγ0]
-    have hqC0 : qC.eval (t₀ : ℂ) ≠ 0 := by
-      dsimp only [qC]
-      rw [← Complex.coe_algebraMap, Polynomial.eval_map_apply, Complex.coe_algebraMap]
-      exact Complex.ofReal_ne_zero.mpr hq0t
-    have h := (rC.hasDerivAt (t₀ : ℂ)).div (qC.hasDerivAt (t₀ : ℂ)) hqC0
-    convert h using 1
-    dsimp only [d₀, rC, qC]
-    simp only [Polynomial.derivative_map, ← Complex.coe_algebraMap, Polynomial.eval_map_apply]
-    simp only [Complex.coe_algebraMap]
-    push_cast; rfl
-  rw [hd_ℝ.deriv]
+  have hd_ℂ : HasDerivAt (fun z => (r.map (algebraMap ℝ ℂ)).eval z /
+      (q.map (algebraMap ℝ ℂ)).eval z) (d₀ : ℂ) (γ 0) := by
+    simpa only [γ, d₀, Complex.ofReal_zero, zero_mul, add_zero, Polynomial.derivative_map, hevC,
+      Complex.ofReal_div, Complex.ofReal_sub, Complex.ofReal_mul, Complex.ofReal_pow] using
+      ((r.map (algebraMap ℝ ℂ)).hasDerivAt (t₀ : ℂ)).fun_div
+        ((q.map (algebraMap ℝ ℂ)).hasDerivAt (t₀ : ℂ))
+        (hevC q ▸ Complex.ofReal_ne_zero.mpr hq0t)
   have hpath : HasDerivAt γ Complex.I 0 := by
-    have h1 : HasDerivAt (fun s : ℝ => (s : ℂ) * Complex.I) (1 * Complex.I) 0 :=
-      (Complex.ofRealCLM.hasDerivAt).mul_const Complex.I
-    simpa only [γ, zero_add, one_mul] using (hasDerivAt_const (0 : ℝ) (t₀ : ℂ)).fun_add h1
-  have hcomp : HasDerivAt (fun s : ℝ => (f (γ s)).im) d₀ 0 := by
-    have h0 := (Complex.imCLM.hasFDerivAt.comp (0 : ℝ)
-      ((hd_ℂ.hasFDerivAt.restrictScalars ℝ).comp (0 : ℝ) hpath.hasFDerivAt)).hasDerivAt
-    simpa [Function.comp_def, smul_eq_mul] using h0
-  have hnonpos : ∀ᶠ (s : ℝ) in 𝓝[>] (0 : ℝ), s⁻¹ * (f (γ s)).im ≤ 0 := by
-    filter_upwards [self_mem_nhdsWithin] with s (hs : 0 < s)
-    have hγim : 0 < (γ s).im := by
-      dsimp only [γ]; rw [Complex.add_im, Complex.mul_im, Complex.ofReal_im, Complex.ofReal_re,
-        Complex.I_im, Complex.I_re]; linarith
-    exact mul_nonpos_of_nonneg_of_nonpos (inv_pos.mpr hs).le (him_le _ hγim)
-  have him0 : (f (γ 0)).im = 0 := by
-    rw [hγ0]; dsimp only [f, rC, qC]
-    rw [← Complex.coe_algebraMap, Polynomial.eval_map_apply, Polynomial.eval_map_apply,
-      Complex.coe_algebraMap, ← Complex.ofReal_div, Complex.ofReal_im]
-  have htend : Tendsto (fun s : ℝ => s⁻¹ * (f (γ s)).im) (𝓝[>] (0 : ℝ)) (𝓝 d₀) := by
-    simpa [slope_def_field, him0] using hcomp.tendsto_slope_zero_right
-  exact le_of_tendsto htend hnonpos
+    simpa only [γ, Complex.ofRealCLM_apply, one_mul, Complex.ofReal_one] using
+      (Complex.ofRealCLM.hasDerivAt.mul_const Complex.I).const_add (t₀ : ℂ)
+  have htend :=
+    (Complex.continuous_im.tendsto _).comp (hd_ℂ.scomp (0 : ℝ) hpath).tendsto_slope_zero_right
+  have him0 :
+      ((r.map (algebraMap ℝ ℂ)).eval (γ 0) / (q.map (algebraMap ℝ ℂ)).eval (γ 0)).im = 0 := by
+    simp [γ, hevC, ← Complex.ofReal_div]
+  refine le_of_tendsto (by simpa only [Function.comp_def, slope_def_module, Complex.smul_im,
+      Complex.sub_im, him0, sub_zero, smul_eq_mul, Complex.mul_im, Complex.I_re, Complex.I_im,
+      Complex.ofReal_re, Complex.ofReal_im, mul_zero, one_mul, zero_add, add_zero] using htend) ?_
+  filter_upwards [self_mem_nhdsWithin] with s (hs : 0 < s)
+  exact mul_nonpos_of_nonneg_of_nonpos (inv_pos.mpr hs).le
+    (biv_logDeriv_im_nonpos hp hkj u hq0 _ (by simp [γ, hs]))
 
 end LineAndDerivative
 

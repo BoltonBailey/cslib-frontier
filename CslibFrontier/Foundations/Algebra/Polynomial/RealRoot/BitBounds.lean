@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.Isolation
-public import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Foundations.Data.List.FoldMax
-import Mathlib.Algebra.Order.BigOperators.Group.List
+import Mathlib.Data.Nat.Size
 
 /-!
 # Coefficient Bit-Size and Dyadic Endpoint Bounds for Real-Root Isolation
@@ -71,15 +70,12 @@ open Polynomial
 
 /-- Every coefficient list `cs` satisfies `HasCoeffBitBound (coeffBitBound cs) cs`. -/
 theorem hasCoeffBitBound_coeffBitBound (cs : List ℚ) :
-    HasCoeffBitBound (coeffBitBound cs) cs := by
-  intro q hq
+    HasCoeffBitBound (coeffBitBound cs) cs := fun q hq => by
   have hmax : max q.num.natAbs.size q.den.size ≤ coeffBitBound cs := by
     simpa only [coeffBitBound, List.foldl_map] using
       List.mem_le_foldl_max (a := 0)
         (List.mem_map_of_mem (f := fun r : ℚ => max r.num.natAbs.size r.den.size) hq)
-  have hpow {n : ℕ} (hn : n.size ≤ coeffBitBound cs) : n ≤ 2 ^ coeffBitBound cs :=
-    (Nat.lt_size_self n).le.trans (Nat.pow_le_pow_right zero_lt_two hn)
-  exact ⟨hpow ((le_max_left _ _).trans hmax), hpow ((le_max_right _ _).trans hmax)⟩
+  constructor <;> exact (Nat.lt_size_self _).le.trans (Nat.pow_le_pow_right zero_lt_two (by omega))
 
 /-- `HasCoeffBitBound B` is preserved by `CoeffList.trim`. -/
 theorem HasCoeffBitBound.trim {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs) :
@@ -88,81 +84,47 @@ theorem HasCoeffBitBound.trim {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B
 
 private theorem maxAbsList_le_two_pow {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs) :
     maxAbsList cs ≤ (2 : ℚ) ^ B := by
-  rw [maxAbsList_eq_foldl]
-  apply List.foldl_max_le (by positivity)
-  rw [List.forall_mem_map]
-  intro q hq
-  calc |q|
-      = |(q.num : ℚ) / (q.den : ℚ)| := by rw [Rat.num_div_den]
-    _ = (Int.natAbs q.num : ℚ) / q.den := by
-        rw [abs_div, ← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast, Nat.abs_cast]
-    _ ≤ (Int.natAbs q.num : ℚ) :=
-        div_le_self (Nat.cast_nonneg _) (Nat.one_le_cast.mpr q.den_pos)
-    _ ≤ (2 : ℚ) ^ B := by simpa using (Nat.cast_le (α := ℚ)).mpr (hB q hq).1
+  induction cs with
+  | nil => positivity
+  | cons q qs ih =>
+    refine max_le ?_ (ih fun r hr => hB r (List.mem_cons_of_mem q hr))
+    rw [← Rat.num_div_den q, abs_div, Nat.abs_cast, ← Int.cast_abs, Int.abs_eq_natAbs]
+    exact (div_le_self (by positivity) (by exact_mod_cast q.den_pos)).trans
+      (by exact_mod_cast (hB q List.mem_cons_self).1)
 
 /-- Upper bound `cauchyBoundNat cs ≤ 2 ^ (2 * B) + 2` under `HasCoeffBitBound B cs`. -/
 theorem cauchyBoundNat_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs) :
     cauchyBoundNat cs ≤ 2 ^ (2 * B) + 2 := by
   let t := CoeffList.trim cs
-  have htB : HasCoeffBitBound B t := hB.trim
   dsimp only [cauchyBoundNat]
   split_ifs with hlen
-  · exact (by decide : 1 ≤ 2).trans (Nat.le_add_left 2 _)
-  · have htnil : t ≠ [] := fun hnil => by simp [t, hnil] at hlen
-    obtain ⟨l, lc, hlc0, hteq⟩ := (CoeffList.isTrimmed_trim cs).exists_append_singleton htnil
-    have hlc_abs_ge : (1 : ℚ) / (2 : ℚ) ^ B ≤ |lc| := by
-      have hnum : 1 ≤ Int.natAbs lc.num := Int.natAbs_pos.mpr (Rat.num_ne_zero.mpr hlc0)
-      have hden : (lc.den : ℚ) ≤ (2 : ℚ) ^ B :=
-        calc (lc.den : ℚ)
-            ≤ ((2 ^ B : ℕ) : ℚ) := Nat.cast_le.mpr (htB lc (by simp [t, hteq])).2
-          _ = (2 : ℚ) ^ B := Nat.cast_pow 2 B
-      calc (1 : ℚ) / (2 : ℚ) ^ B
-          ≤ (Int.natAbs lc.num : ℚ) / (2 : ℚ) ^ B :=
-            div_le_div_of_nonneg_right (Nat.one_le_cast.mpr hnum) (by positivity)
-        _ ≤ (Int.natAbs lc.num : ℚ) / (lc.den : ℚ) :=
-            div_le_div_of_nonneg_left (Nat.cast_nonneg _) (Nat.cast_pos.mpr lc.den_pos) hden
-        _ = |(lc.num : ℚ) / (lc.den : ℚ)| := by
-            rw [abs_div, ← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast, Nat.abs_cast]
-        _ = |lc| := by rw [Rat.num_div_den]
-    have hm_le : maxAbsList t.dropLast ≤ (2 : ℚ) ^ B :=
-      maxAbsList_le_two_pow fun q hq => htB q (List.dropLast_subset t hq)
-    have hlc_eq : Option.getD t.getLast? 1 = lc := by simp [t, hteq]
-    rw [hlc_eq]
+  · exact Nat.succ_le_succ (Nat.zero_le _)
+  · obtain ⟨l, lc, hlc0, hteq⟩ := (CoeffList.isTrimmed_trim cs).exists_append_singleton
+      (fun hnil => by simp [hnil] at hlen)
+    rw [show Option.getD t.getLast? 1 = lc by simp [t, hteq]]
+    have hdiv : maxAbsList t.dropLast / |lc| ≤ (2 : ℚ) ^ (2 * B) := by
+      rw [div_le_iff₀ (abs_pos.mpr hlc0), ← Rat.num_div_den lc, abs_div, Nat.abs_cast,
+        ← mul_div_assoc, le_div_iff₀ (Nat.cast_pos.mpr lc.den_pos), two_mul, pow_add]
+      exact (mul_le_mul (maxAbsList_le_two_pow fun q hq => hB.trim q (List.dropLast_subset t hq))
+        (by exact_mod_cast (hB.trim lc (by simp [hteq])).2) (by positivity) (by positivity)).trans
+        (le_mul_of_one_le_right (by positivity)
+          (by exact_mod_cast Int.one_le_abs (Rat.num_ne_zero.mpr hlc0)))
     let b := maxAbsList t.dropLast / |lc| + 1
-    have hb_nonneg : 0 ≤ b :=
-      add_nonneg (div_nonneg (maxAbsList_nonneg _) (abs_nonneg _)) zero_le_one
-    have hdiv_le : maxAbsList t.dropLast / |lc| ≤ (2 : ℚ) ^ (2 * B) :=
-      calc maxAbsList t.dropLast / |lc|
-          ≤ maxAbsList t.dropLast / ((1 : ℚ) / (2 : ℚ) ^ B) :=
-            div_le_div_of_nonneg_left (maxAbsList_nonneg _) (by positivity) hlc_abs_ge
-        _ = maxAbsList t.dropLast * (2 : ℚ) ^ B := by rw [one_div, div_inv_eq_mul]
-        _ ≤ (2 : ℚ) ^ B * (2 : ℚ) ^ B :=
-              mul_le_mul_of_nonneg_right hm_le (by positivity)
-        _ = (2 : ℚ) ^ (2 * B) := by rw [two_mul, pow_add]
-    have hb_le : b ≤ ((2 ^ (2 * B) + 1 : ℕ) : ℚ) := by push_cast; linarith
-    have hfloor_le : ((Int.natAbs b.num / b.den : ℕ) : ℚ) ≤ b := by
-      have hnum_eq : (Int.natAbs b.num : ℚ) / b.den = b :=
-        calc (Int.natAbs b.num : ℚ) / b.den
-            = |(b.num : ℚ) / b.den| := by
-              rw [abs_div, ← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast, Nat.abs_cast]
-          _ = |b| := by rw [Rat.num_div_den]
-          _ = b := abs_of_nonneg hb_nonneg
-      calc ((Int.natAbs b.num / b.den : ℕ) : ℚ)
-          ≤ (Int.natAbs b.num : ℚ) / b.den :=
-            (le_div_iff₀ (Nat.cast_pos.mpr b.den_pos)).mpr
-              (by exact_mod_cast Nat.div_mul_le_self (Int.natAbs b.num) b.den)
-        _ = b := hnum_eq
-    exact Nat.add_le_add_right (by exact_mod_cast hfloor_le.trans hb_le) 1
+    have hmul : (b.num.natAbs : ℚ) ≤ (b.den * (2 ^ (2 * B) + 1) : ℕ) := by
+      rw [← Int.cast_natCast, Int.natAbs_of_nonneg (Rat.num_nonneg.mpr
+        (add_nonneg (div_nonneg (maxAbsList_nonneg _) (abs_nonneg _)) zero_le_one)),
+        Nat.cast_mul, ← div_le_iff₀' (Nat.cast_pos.mpr b.den_pos), Rat.num_div_den]
+      push_cast
+      linarith
+    exact Nat.add_le_add_right (Nat.div_le_of_le_mul (by exact_mod_cast hmul)) 1
 
 /-- Logarithmic bound `Nat.clog 4 (cauchyBoundNat cs) ≤ B + 1` under `HasCoeffBitBound B cs`. -/
 theorem clog4_cauchyBoundNat_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs) :
-    Nat.clog 4 (cauchyBoundNat cs) ≤ B + 1 := by
-  refine Nat.clog_le_of_le_pow ?_
-  have hcb := cauchyBoundNat_le_of_bitBound hB
-  have h4 : 2 ^ (2 * B) = 4 ^ B := pow_mul 2 2 B
-  have h1 : 1 ≤ 4 ^ B := Nat.one_le_pow B 4 (by decide)
-  rw [pow_succ]
-  omega
+    Nat.clog 4 (cauchyBoundNat cs) ≤ B + 1 :=
+  Nat.clog_le_of_le_pow <| by
+    have hcb : cauchyBoundNat cs ≤ 4 ^ B + 2 := pow_mul 2 2 B ▸ cauchyBoundNat_le_of_bitBound hB
+    have : 1 ≤ 4 ^ B := Nat.one_le_pow B 4 (by decide)
+    simp only [pow_succ]; omega
 
 /-- `lcmDens cs ≤ 2 ^ (cs.length * B)` under `HasCoeffBitBound B cs`. -/
 theorem lcmDens_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs) :
@@ -170,13 +132,9 @@ theorem lcmDens_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound 
   induction cs with
   | nil => simp [lcmDens]
   | cons q qs ih =>
-    simp only [lcmDens, List.length_cons]
-    calc Nat.lcm q.den (lcmDens qs)
-        ≤ q.den * lcmDens qs := Nat.lcm_le_mul q.den_pos (one_le_lcmDens qs)
-      _ ≤ 2 ^ B * 2 ^ (qs.length * B) :=
-          Nat.mul_le_mul (hB q List.mem_cons_self).2
-            (ih fun r hr => hB r (List.mem_cons_of_mem q hr))
-      _ = 2 ^ ((qs.length + 1) * B) := by rw [Nat.add_one_mul, add_comm, pow_add]
+    rw [lcmDens, List.length_cons, Nat.add_one_mul, add_comm, pow_add]
+    exact (Nat.lcm_le_mul q.den_pos (one_le_lcmDens qs)).trans
+      (Nat.mul_le_mul (hB q List.mem_cons_self).2 (ih fun r hr => hB r (List.mem_cons_of_mem q hr)))
 
 /-- Every cleared-denominator integer coefficient of `cs` has absolute value at most
 `2 ^ ((cs.length + 1) * B)` under `HasCoeffBitBound B cs`. -/
@@ -190,45 +148,35 @@ theorem natAbs_le_of_mem_clearDenomsList {B : ℕ} {cs : List ℚ} (hB : HasCoef
 theorem sqNormList_clearDenoms_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs) :
     sqNormList (Prod.snd (clearDenomsList (CoeffList.trim cs))) ≤
       cs.length * 4 ^ ((cs.length + 1) * B) := by
-  let t := CoeffList.trim cs
-  have ht_len : t.length ≤ cs.length := CoeffList.length_trim_le cs
-  let ns := Prod.snd (clearDenomsList t)
-  have h4 : (2 ^ ((cs.length + 1) * B)) ^ 2 = 4 ^ ((cs.length + 1) * B) := pow_right_comm 2 _ 2
-  have hsq : sqNormList ns ≤ t.length * 4 ^ ((cs.length + 1) * B) := by
-    rw [sqNormList, ← List.foldl_map, ← List.sum_eq_foldl]
-    simpa only [h4, ns, clearDenomsList, List.length_map, Nat.nsmul_eq_mul] using
-      List.sum_le_length_nsmul (ns.map fun a => a.natAbs ^ 2) ((2 ^ ((cs.length + 1) * B)) ^ 2)
-        (List.forall_mem_map.2 fun a ha => Nat.pow_le_pow_left
-          ((natAbs_le_of_mem_clearDenomsList hB.trim ha).trans (Nat.pow_le_pow_right two_pos
-            (Nat.mul_le_mul_right B (Nat.succ_le_succ ht_len)))) 2)
-  exact hsq.trans (Nat.mul_le_mul_right _ ht_len)
+  rw [sqNormList, ← List.foldl_map, ← List.sum_eq_foldl]
+  refine (List.sum_le_length_nsmul _ (4 ^ ((cs.length + 1) * B))
+    (List.forall_mem_map.2 fun a ha => ?_)).trans ?_
+  · rw [show (4 : ℕ) = 2 ^ 2 from rfl, ← pow_right_comm]
+    exact Nat.pow_le_pow_left ((natAbs_le_of_mem_clearDenomsList hB.trim ha).trans
+      (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right B
+        (Nat.succ_le_succ (CoeffList.length_trim_le cs))))) 2
+  · simpa only [clearDenomsList, List.length_map, Nat.nsmul_eq_mul] using
+      Nat.mul_le_mul_right _ (CoeffList.length_trim_le cs)
 
 /-- Logarithmic bound on `sqNormList (clearDenomsList (CoeffList.trim cs)).2`
 under `HasCoeffBitBound B cs`. -/
 theorem clog4_sqNormList_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs) :
     Nat.clog 4 (sqNormList (Prod.snd (clearDenomsList (CoeffList.trim cs)))) ≤
-      cs.length + (cs.length + 1) * B := by
-  refine Nat.clog_le_of_le_pow ?_
-  have hsq := sqNormList_clearDenoms_le_of_bitBound hB
-  have hn4 : cs.length ≤ 4 ^ cs.length :=
-    Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left (by decide : 2 ≤ 4) cs.length)
-  rw [pow_add]
-  exact hsq.trans (Nat.mul_le_mul_right _ hn4)
+      cs.length + (cs.length + 1) * B :=
+  Nat.clog_le_of_le_pow <| (sqNormList_clearDenoms_le_of_bitBound hB).trans <| by
+    rw [pow_add]
+    exact Nat.mul_le_mul_right _ (Nat.lt_pow_self (by decide : 1 < 4)).le
 
 /-- Unconditional polynomial upper bound on `mignotteBisectionDepth cs` in terms of `cs.length`
 and an input coefficient bit-length bound `B`. -/
 theorem mignotteBisectionDepth_le_of_bitBound {B : ℕ} {cs : List ℚ} (hB : HasCoeffBitBound B cs) :
     mignotteBisectionDepth cs ≤ (cs.length + 2) ^ 2 * (B + 2) := by
   by_cases hd : 2 ≤ (ofCoeffList cs).natDegree
-  · have hbase := mignotteBisectionDepth_le cs hd
-    have hcb := clog4_cauchyBoundNat_le_of_bitBound hB
-    have hd_le_n : (ofCoeffList cs).natDegree ≤ cs.length :=
+  · have hdn : (ofCoeffList cs).natDegree ≤ cs.length :=
       (natDegree_ofCoeffList_le cs).trans (Nat.sub_le _ _)
-    have h1 := Nat.mul_le_mul (Nat.add_le_add_right hd_le_n 2)
-      (Nat.clog_le_of_le_pow (b := 4) (hd_le_n.trans
-        (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left (by decide) cs.length))))
-    have h2 := Nat.mul_le_mul ((Nat.sub_le _ 1).trans hd_le_n) (clog4_sqNormList_le_of_bitBound hB)
-    nlinarith
+    nlinarith [mignotteBisectionDepth_le cs hd, clog4_cauchyBoundNat_le_of_bitBound hB,
+      clog4_sqNormList_le_of_bitBound hB, Nat.sub_le (ofCoeffList cs).natDegree 1,
+      Nat.clog_le_of_le_pow (hdn.trans (Nat.lt_pow_self (by decide : 1 < 4)).le)]
   · simp [mignotteBisectionDepth_eq_zero_of_natDegree_le_one (cs := cs) (by omega)]
 
 /-- Predicate asserting that `q : ℚ` is a dyadic rational `z / 2 ^ e` with `|z| ≤ b * 2 ^ e`. -/
@@ -247,26 +195,22 @@ theorem DyadicBounded.of_neg_nat (b : ℕ) : DyadicBounded b 0 (-(b : ℚ)) :=
 theorem DyadicBounded.mono {b e e' : ℕ} {q : ℚ} (hq : DyadicBounded b e q) (he : e ≤ e') :
     DyadicBounded b e' q := by
   obtain ⟨z, rfl, hz⟩ := hq
-  refine ⟨z * (2 : ℤ) ^ (e' - e), ?_, ?_⟩
-  · rw [Int.cast_mul, Int.cast_pow, Int.cast_ofNat, div_eq_div_iff (by positivity) (by positivity)]
-    rw [mul_assoc, ← pow_add, Nat.sub_add_cancel he]
-  · rw [Int.natAbs_mul, Int.natAbs_pow]
-    calc Int.natAbs z * 2 ^ (e' - e)
-        ≤ (b * 2 ^ e) * 2 ^ (e' - e) := Nat.mul_le_mul_right _ hz
-      _ = b * 2 ^ e' := by rw [mul_assoc, ← pow_add, Nat.add_sub_of_le he]
+  refine ⟨z * (2 : ℤ) ^ (e' - e), (div_eq_div_iff (by positivity) (by positivity)).2 <| by
+    simp only [Int.cast_mul, Int.cast_pow, Int.cast_ofNat, mul_assoc, ← pow_add,
+      Nat.sub_add_cancel he], ?_⟩
+  rw [Int.natAbs_mul, Int.natAbs_pow, show Int.natAbs 2 = 2 from rfl]
+  exact (Nat.mul_le_mul_right _ hz).trans_eq (by rw [mul_assoc, ← pow_add, Nat.add_sub_of_le he])
 
 /-- Midpoint rule: if `u` and `v` satisfy `DyadicBounded b e`, then `(u + v) / 2` satisfies
 `DyadicBounded b (e + 1)`. -/
 theorem DyadicBounded.mid {b e : ℕ} {u v : ℚ}
     (hu : DyadicBounded b e u) (hv : DyadicBounded b e v) :
     DyadicBounded b (e + 1) ((u + v) / 2) := by
-  obtain ⟨zu, rfl, hzu⟩ := hu
-  obtain ⟨zv, rfl, hzv⟩ := hv
-  refine ⟨zu + zv, by simp only [← add_div, div_div, pow_succ, Int.cast_add], ?_⟩
-  calc Int.natAbs (zu + zv)
-      ≤ Int.natAbs zu + Int.natAbs zv := Int.natAbs_add_le _ _
-    _ ≤ b * 2 ^ e + b * 2 ^ e := Nat.add_le_add hzu hzv
-    _ = b * 2 ^ (e + 1) := by ring
+  rcases hu, hv with ⟨⟨zu, rfl, hzu⟩, ⟨zv, rfl, hzv⟩⟩
+  refine ⟨zu + zv, by simp only [← add_div, div_div, pow_succ, Int.cast_add],
+    (Int.natAbs_add_le zu zv).trans ?_⟩
+  rw [pow_succ, ← mul_assoc, mul_two]
+  exact Nat.add_le_add hzu hzv
 
 /-- Denominator bound `q.den ≤ 2 ^ e` for any `DyadicBounded b e q`. -/
 theorem DyadicBounded.den_le {b e : ℕ} {q : ℚ} (hq : DyadicBounded b e q) :
@@ -278,13 +222,11 @@ theorem DyadicBounded.den_le {b e : ℕ} {q : ℚ} (hq : DyadicBounded b e q) :
 /-- Numerator magnitude bound `Int.natAbs q.num ≤ b * 2 ^ e` for any `DyadicBounded b e q`. -/
 theorem DyadicBounded.natAbs_num_le {b e : ℕ} {q : ℚ} (hq : DyadicBounded b e q) :
     Int.natAbs q.num ≤ b * 2 ^ e := by
-  have ⟨z, hq_eq, hz⟩ := hq
-  have hcrossZ : q.num * (2 : ℤ) ^ e = z * (q.den : ℤ) := by
-    exact_mod_cast (div_eq_div_iff (Nat.cast_ne_zero.mpr q.den_nz) (by positivity)).mp
-      ((Rat.num_div_den q).trans hq_eq)
-  have hcrossN : Int.natAbs q.num * 2 ^ e = Int.natAbs z * q.den := by
-    simpa [Int.natAbs_mul, Int.natAbs_pow] using congrArg Int.natAbs hcrossZ
-  exact Nat.le_of_mul_le_mul_right (hcrossN ▸ Nat.mul_le_mul hz hq.den_le) (Nat.pow_pos zero_lt_two)
+  obtain ⟨z, rfl, hz⟩ := hq
+  rcases eq_or_ne z 0 with rfl | hz0
+  · simp
+  · refine (Nat.le_of_dvd (Int.natAbs_pos.mpr hz0) (Int.natAbs_dvd_natAbs.mpr ?_)).trans hz
+    simpa [Rat.divInt_eq_div] using Rat.num_dvd z (b := (2 : ℤ) ^ e) (by positivity)
 
 /-- Dyadic bound for `refineLeftLoop`: starting from `DyadicBounded b e` endpoints, `fuel` steps
 produce endpoints satisfying `DyadicBounded b (e + fuel)`. -/
@@ -296,13 +238,11 @@ theorem refineLeftLoop_dyadicBounded (t : List ℚ) (seq : List (List ℚ)) :
   | 0, _, _, _, _, _, hu, hv => ⟨hu, hv⟩
   | fuel + 1, b, e, u, v, vu, hu, hv => by
     dsimp only [refineLeftLoop]
-    have hm : DyadicBounded b (e + 1) ((u + v) / 2) := hu.mid hv
-    split_ifs with hvm hem
-    · exact ⟨hm.mono (by omega), hv.mono (by omega)⟩
-    · exact ⟨hm.mono (by omega), hm.mono (by omega)⟩
+    split_ifs
+    · exact ⟨(hu.mid hv).mono (by omega), hv.mono (by omega)⟩
+    · exact ⟨(hu.mid hv).mono (by omega), (hu.mid hv).mono (by omega)⟩
     · simpa only [Nat.add_right_comm e 1 fuel, Nat.add_assoc] using
-        refineLeftLoop_dyadicBounded t seq fuel b (e + 1) u ((u + v) / 2) vu
-          (hu.mono (by omega)) hm
+        refineLeftLoop_dyadicBounded t seq fuel b (e + 1) u _ vu (hu.mono (by omega)) (hu.mid hv)
 
 /-- Dyadic bound for `refineLeftRoot`: starting from `DyadicBounded b e` endpoints, `fuel` steps
 produce endpoints satisfying `DyadicBounded b (e + fuel)`. -/
@@ -312,7 +252,7 @@ theorem refineLeftRoot_dyadicBounded (t : List ℚ) (seq : List (List ℚ))
     let I := refineLeftRoot t seq fuel u v vu
     DyadicBounded b (e + fuel) I.lower ∧ DyadicBounded b (e + fuel) I.upper := by
   dsimp only [refineLeftRoot]
-  split_ifs with hev heu
+  split_ifs
   · exact ⟨hv.mono (by omega), hv.mono (by omega)⟩
   · exact ⟨hu.mono (by omega), hv.mono (by omega)⟩
   · exact refineLeftLoop_dyadicBounded t seq fuel b e u v vu hu hv
@@ -326,23 +266,22 @@ theorem isolateIoc_dyadicBounded (t : List ℚ) (seq : List (List ℚ)) (depthBo
         DyadicBounded b (e + fuel + depthBound) I.lower ∧
           DyadicBounded b (e + fuel + depthBound) I.upper
   | fuel, b, e, u, v, vu, vv, hu, hv => by
-    unfold isolateIoc
+    rw [isolateIoc.eq_def]
     dsimp only
-    split_ifs with hc0 hc1
+    split_ifs
     · simp
-    · obtain ⟨hl, hr⟩ := refineLeftRoot_dyadicBounded t seq depthBound b e u v vu hu hv
-      simpa only [List.mem_singleton, forall_eq] using ⟨hl.mono (by omega), hr.mono (by omega)⟩
+    · simpa only [List.mem_singleton, forall_eq] using
+        (refineLeftRoot_dyadicBounded t seq depthBound b e u v vu hu hv).imp
+          (·.mono (by omega)) (·.mono (by omega))
     · cases fuel with
       | zero => simp
       | succ fuel' =>
-        have hm := hu.mid hv
         rw [← Nat.add_assoc e fuel' 1, Nat.add_right_comm e fuel' 1]
-        rintro I hI
-        rcases List.mem_append.mp hI with hL | hR
-        · exact isolateIoc_dyadicBounded t seq depthBound fuel' b (e + 1) u ((u + v) / 2) vu _
-            (hu.mono (by omega)) hm I hL
-        · exact isolateIoc_dyadicBounded t seq depthBound fuel' b (e + 1) ((u + v) / 2) v _ vv
-            hm (hv.mono (by omega)) I hR
+        exact List.forall_mem_append.2
+          ⟨isolateIoc_dyadicBounded _ _ _ fuel' b (e + 1) u _ vu _
+              (hu.mono (by omega)) (hu.mid hv),
+            isolateIoc_dyadicBounded _ _ _ fuel' b (e + 1) _ v _ vv
+              (hu.mid hv) (hv.mono (by omega))⟩
 
 /-- Unconditional dyadic endpoint bound: every interval in `isolateRoots cs` has endpoints of the
 form `z / 2 ^ (2 * mignotteBisectionDepth cs)` with
@@ -351,11 +290,10 @@ theorem isolateRoots_dyadicBounded (cs : List ℚ) :
     ∀ I ∈ isolateRoots cs,
       DyadicBounded (cauchyBoundNat cs) (2 * mignotteBisectionDepth cs) I.lower ∧
         DyadicBounded (cauchyBoundNat cs) (2 * mignotteBisectionDepth cs) I.upper := by
-  simp only [isolateRoots]
-  split_ifs with he
+  dsimp only [isolateRoots]
+  split_ifs
   · simp
-  · simpa only [zero_add, two_mul] using isolateIoc_dyadicBounded (CoeffList.trim cs)
-      (sturmSeqList cs) (mignotteBisectionDepth cs) (mignotteBisectionDepth cs)
-      (cauchyBoundNat cs) 0 _ _ _ _ (.of_neg_nat _) (.of_nat _)
+  · simpa only [zero_add, two_mul] using
+      isolateIoc_dyadicBounded _ _ _ _ (cauchyBoundNat cs) 0 _ _ _ _ (.of_neg_nat _) (.of_nat _)
 
 end Cslib.RealRoot

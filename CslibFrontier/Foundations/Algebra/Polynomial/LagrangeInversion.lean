@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Derivative
 public import Mathlib.Algebra.Polynomial.Div
 public import Mathlib.RingTheory.Ideal.Operations
-import CslibFrontier.Tactic.SumRing
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
@@ -99,9 +98,8 @@ theorem hasWeight_zero (Q : R[X]) : HasWeight J 0 Q := fun _ => by simp
 theorem HasWeight.mul {m n : ℕ} {Q Q' : R[X]} (h : HasWeight J m Q) (h' : HasWeight J n Q') :
     HasWeight J (m + n) (Q * Q') := fun j => by
   rw [coeff_mul]
-  refine Submodule.sum_mem _ fun x hx => ?_
-  have hx' := mem_antidiagonal.1 hx
-  exact Ideal.pow_le_pow_right (by omega) (pow_add J _ _ ▸ Ideal.mul_mem_mul (h x.1) (h' x.2))
+  exact Submodule.sum_mem _ fun x hx => Ideal.pow_le_pow_right
+    (by grind [mem_antidiagonal]) (pow_add J _ _ ▸ Ideal.mul_mem_mul (h x.1) (h' x.2))
 
 theorem HasWeight.pow {n : ℕ} {Q : R[X]} (h : HasWeight J n Q) (k : ℕ) :
     HasWeight J (n * k) (Q ^ k) := by
@@ -126,15 +124,12 @@ theorem hasWeight_one_of_coeff_mem {D : R[X]} (h0 : D.coeff 0 ∈ J) : HasWeight
 /-- `∑ n ≤ N, [y ^ n] ((y - G) K G ^ n) = - [y ^ N] (K G ^ (N + 1))`. -/
 theorem sum_coeff_X_sub_mul (G K : R[X]) (N : ℕ) :
     ∑ n ∈ range (N + 1), ((X - G) * K * G ^ n).coeff n = -(K * G ^ (N + 1)).coeff N := by
-  have hterm : ∀ n, ((X - G) * K * G ^ n).coeff n =
-      (X * (K * G ^ n)).coeff n - (K * G ^ (n + 1)).coeff n := fun n => by
-    have h : (X - G) * K * G ^ n = X * (K * G ^ n) - K * G ^ (n + 1) := by ring
-    rw [h, coeff_sub]
-  have h1 : ∑ n ∈ range (N + 1), (X * (K * G ^ n)).coeff n =
-      ∑ n ∈ range N, (K * G ^ (n + 1)).coeff n := by
-    rw [sum_range_succ', coeff_X_mul_zero, add_zero]
-    exact sum_congr rfl fun n _ => coeff_X_mul _ _
-  sum_ring [hterm, sum_sub_distrib, h1, sum_range_succ (fun n => (K * G ^ (n + 1)).coeff n)]
+  have hterm (n : ℕ) : ((X - G) * K * G ^ n).coeff n =
+      (X * (K * G ^ n)).coeff n - (K * G ^ (n + 1)).coeff n := by
+    rw [show (X - G) * K * G ^ n = X * (K * G ^ n) - K * G ^ (n + 1) by ring, coeff_sub]
+  simp only [hterm, sum_sub_distrib, sum_range_succ' (fun n => (X * (K * G ^ n)).coeff n),
+    coeff_X_mul_zero, add_zero, coeff_X_mul, sum_range_succ (fun n => (K * G ^ (n + 1)).coeff n),
+    sub_add_cancel_left]
 
 /-! ### The constant -/
 
@@ -143,8 +138,7 @@ private theorem coeff_derivative_mul_pow (G : R[X]) (n j : ℕ) :
     ((n : R) + 1) * (derivative G * G ^ n).coeff j =
       (G ^ (n + 1)).coeff (j + 1) * ((j : R) + 1) := by
   have h := congrArg (fun Q : R[X] => Q.coeff j) (derivative_pow_succ G n)
-  simp only [coeff_derivative] at h
-  rw [h, mul_assoc, coeff_C_mul, mul_comm (G ^ n)]
+  simpa only [coeff_derivative, mul_assoc, coeff_C_mul, mul_comm (G ^ n)] using h.symm
 
 /-- `[y ^ j] (G' G ^ n) = ((j + 1) / (n + 1)) • [y ^ (j + 1)] G ^ (n + 1)` over a
 characteristic-zero field `F`. -/
@@ -185,37 +179,29 @@ theorem sum_coeff_mul_pow_sub_eval_mem [Field F] [CharZero F] [Algebra F R] {G :
     (H : R[X]) {e N : ℕ} (hN : 2 * e ≤ N) :
     ∑ n ∈ range (N + 1), (H * (1 - derivative G) * G ^ n).coeff n - H.eval f ∈ J ^ e := by
   have hG : HasWeight J 2 G := hasWeight_two_of_coeff_mem h0 h1
-  -- `G - f = (y - f) D` with `D` of weight at least one
+  -- `G - f = (y - f) D` with `D` of weight at least one, and `H = H (f) + (y - f) K`
   obtain ⟨D, hD⟩ : X - C f ∣ G - C f := hfix ▸ X_sub_C_dvd_sub_C_eval
-  have hD0 : D.coeff 0 ∈ J := by
+  have hDw : HasWeight J 1 D := hasWeight_one_of_coeff_mem <| by
     have h := congrArg (fun Q : R[X] => Q.coeff 1) hD
     simp only [coeff_sub, coeff_C_succ, sub_zero, sub_mul, coeff_X_mul, coeff_C_mul] at h
-    have h' : D.coeff 0 = G.coeff 1 + f * D.coeff 1 := by linear_combination -h
-    exact h' ▸ Ideal.add_mem _ h1 (Ideal.mul_mem_right _ _ hf)
-  have hDw : HasWeight J 1 D := hasWeight_one_of_coeff_mem hD0
-  have hfac : X - G = (X - C f) * (1 - D) := by linear_combination -hD
-  -- `H = H (f) + (y - f) K`
+    convert Ideal.add_mem _ h1 (Ideal.mul_mem_right (D.coeff 1) _ hf) using 1
+    linear_combination -h
   obtain ⟨K, hK⟩ : X - C f ∣ H - C (H.eval f) := X_sub_C_dvd_sub_C_eval
   set E := ∑ i ∈ range (2 * e), D ^ i
-  have hgeom : (X - C f) * K * (1 - derivative G) =
-      (X - G) * (K * (1 - derivative G) * E) +
-        (X - C f) * K * (1 - derivative G) * D ^ (2 * e) := by
-    rw [hfac]
-    linear_combination (-((X - C f) * K * (1 - derivative G))) * mul_neg_geom_sum D (2 * e)
   have hH : H * (1 - derivative G) = C (H.eval f) * (1 - derivative G) +
-      ((X - G) * (K * (1 - derivative G) * E) +
-        (X - C f) * K * (1 - derivative G) * D ^ (2 * e)) := by
-    rw [← hgeom, ← hK]
-    ring
+      (X - G) * (K * (1 - derivative G) * E) +
+      (X - C f) * K * (1 - derivative G) * D ^ (2 * e) := by
+    linear_combination (1 - derivative G) * hK + K * (1 - derivative G) * E * hD -
+      (X - C f) * K * (1 - derivative G) * mul_neg_geom_sum D (2 * e)
   have hsum : ∑ n ∈ range (N + 1), (H * (1 - derivative G) * G ^ n).coeff n =
       H.eval f * (1 - (G ^ (N + 1)).coeff (N + 1)) +
-        (-(K * (1 - derivative G) * E * G ^ (N + 1)).coeff N +
-          ∑ n ∈ range (N + 1),
-            ((X - C f) * K * (1 - derivative G) * D ^ (2 * e) * G ^ n).coeff n) := by
+        -(K * (1 - derivative G) * E * G ^ (N + 1)).coeff N +
+        ∑ n ∈ range (N + 1),
+          ((X - C f) * K * (1 - derivative G) * D ^ (2 * e) * G ^ n).coeff n := by
     rw [← sum_coeff_one_sub_derivative F G N, ← sum_coeff_X_sub_mul, mul_sum, ← sum_add_distrib,
       ← sum_add_distrib]
-    refine sum_congr rfl fun n _ => ?_
-    rw [hH, add_mul, add_mul, coeff_add, coeff_add, mul_assoc (C _), coeff_C_mul]
+    exact sum_congr rfl fun n _ => by
+      rw [hH, add_mul, add_mul, coeff_add, coeff_add, mul_assoc (C _), coeff_C_mul]
   have e1 : (G ^ (N + 1)).coeff (N + 1) ∈ J ^ e :=
     Ideal.pow_le_pow_right (by omega) ((hG.pow (N + 1)) (N + 1))
   have e2 : (K * (1 - derivative G) * E * G ^ (N + 1)).coeff N ∈ J ^ e :=
@@ -237,43 +223,30 @@ theorem sub_sum_coeff_pow_mem_of_eval_eq [Field F] [CharZero F] [Algebra F R] {G
     (h0 : G.coeff 0 ∈ J) (h1 : G.coeff 1 ∈ J) {f : R} (hf : f ∈ J) (hfix : G.eval f = f)
     {e N : ℕ} (hN : 2 * e ≤ N) :
     f - ∑ m ∈ range N, ((m : F) + 1)⁻¹ • (G ^ (m + 1)).coeff m ∈ J ^ e := by
-  have hG : HasWeight J 2 G := hasWeight_two_of_coeff_mem h0 h1
   have hmain := sum_coeff_mul_pow_sub_eval_mem (F := F) h0 h1 hf hfix X hN
   rw [eval_X] at hmain
-  -- the terms of the Lagrange–Good sum for `H = y`
-  have hterm : ∀ n, (X * (1 - derivative G) * G ^ (n + 1)).coeff (n + 1) =
-      (G ^ (n + 1)).coeff n -
-        (((n : F) + 1) * ((n : F) + 2)⁻¹) • (G ^ (n + 2)).coeff (n + 1) := fun n => by
-    have h' : (derivative G * G ^ (n + 1)).coeff n =
-        (((n : F) + 1) * ((n : F) + 2)⁻¹) • (G ^ (n + 2)).coeff (n + 1) := by
-      simpa only [Nat.cast_add, Nat.cast_one, add_assoc, one_add_one_eq_two] using
-        coeff_derivative_mul_pow_eq (F := F) G (n + 1) n
-    have hx : X * (1 - derivative G) * G ^ (n + 1) =
-        X * (G ^ (n + 1) - derivative G * G ^ (n + 1)) := by ring
-    rw [hx, coeff_X_mul, coeff_sub, h']
+  let t (n : ℕ) : R := ((n : F) * ((n : F) + 1)⁻¹) • (G ^ (n + 1)).coeff n
+  -- Split each Lagrange–Good summand into `((m + 1)⁻¹ • [y^m] G^(m+1)) + (t m - t (m + 1))`.
+  have hterm (m : ℕ) : (X * (1 - derivative G) * G ^ (m + 1)).coeff (m + 1) =
+      ((m : F) + 1)⁻¹ • (G ^ (m + 1)).coeff m + (t m - t (m + 1)) := by
+    have hcoeff : (X * (1 - derivative G) * G ^ (m + 1)).coeff (m + 1) =
+        (G ^ (m + 1)).coeff m - t (m + 1) := by
+      rw [show X * (1 - derivative G) * G ^ (m + 1) =
+          X * (G ^ (m + 1) - derivative G * G ^ (m + 1)) by ring,
+        coeff_X_mul, coeff_sub, coeff_derivative_mul_pow_eq (F := F)]
+      simp only [t, Nat.cast_add, Nat.cast_one, add_assoc]
+    have h1 : (((m : F) + 1)⁻¹ + (m : F) * ((m : F) + 1)⁻¹) = 1 := by
+      rw [← one_add_mul, add_comm 1 (m : F),
+        mul_inv_cancel₀ (by exact_mod_cast Nat.succ_ne_zero m)]
+    rw [hcoeff, ← add_sub_assoc, ← add_smul, h1, one_smul]
   have hsum : ∑ n ∈ range (N + 1), (X * (1 - derivative G) * G ^ n).coeff n =
-      ∑ m ∈ range N, ((m : F) + 1)⁻¹ • (G ^ (m + 1)).coeff m -
-        (((N : F)) * ((N : F) + 1)⁻¹) • (G ^ (N + 1)).coeff N := by
+      ∑ m ∈ range N, ((m : F) + 1)⁻¹ • (G ^ (m + 1)).coeff m - t N := by
     rw [sum_range_succ', mul_assoc, coeff_X_mul_zero, add_zero]
-    simp only [hterm, sum_sub_distrib]
-    have hshift : ∑ n ∈ range N,
-        (((n : F) + 1) * ((n : F) + 2)⁻¹) • (G ^ (n + 2)).coeff (n + 1) =
-        ∑ n ∈ range N, ((n : F) * ((n : F) + 1)⁻¹) • (G ^ (n + 1)).coeff n +
-          ((N : F) * ((N : F) + 1)⁻¹) • (G ^ (N + 1)).coeff N := by
-      simpa only [sum_range_succ, Nat.cast_zero, zero_mul, zero_smul, add_zero, Nat.cast_add,
-        Nat.cast_one, add_assoc, one_add_one_eq_two] using
-        (sum_range_succ' (fun n => ((n : F) * ((n : F) + 1)⁻¹) • (G ^ (n + 1)).coeff n) N).symm
-    rw [hshift, ← sub_sub, ← sum_sub_distrib]
-    congr 1
-    refine sum_congr rfl fun m _ => ?_
-    have hm : ((m : F) + 1) ≠ 0 := by exact_mod_cast Nat.succ_ne_zero m
-    rw [← one_smul F ((G ^ (m + 1)).coeff m), smul_smul, smul_smul, ← sub_smul, mul_one, mul_one]
-    congr 1
-    rw [sub_eq_iff_eq_add, ← one_add_mul, add_comm 1 (m : F), mul_inv_cancel₀ hm]
+    simp only [hterm, sum_add_distrib, sum_range_sub' t, t, Nat.cast_zero, zero_mul, zero_smul,
+      zero_sub, ← sub_eq_add_neg]
   rw [hsum] at hmain
-  have htail : (((N : F)) * ((N : F) + 1)⁻¹) • (G ^ (N + 1)).coeff N ∈ J ^ e :=
-    Submodule.smul_of_tower_mem _ _
-      (Ideal.pow_le_pow_right (by omega) ((hG.pow (N + 1)) N))
+  have htail : t N ∈ J ^ e := Submodule.smul_of_tower_mem _ _ <|
+    Ideal.pow_le_pow_right (by omega) (((hasWeight_two_of_coeff_mem h0 h1).pow (N + 1)) N)
   convert Ideal.sub_mem _ (Ideal.neg_mem_iff _ |>.2 hmain) htail using 1
   abel
 

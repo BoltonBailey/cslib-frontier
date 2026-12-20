@@ -108,22 +108,6 @@ section Arith
 
 variable (u κ : ℝ)
 
-private theorem aeval_coeffAdd (p q : List ℚ) :
-    aeval u (ofCoeffList (CoeffList.add p q)) =
-      aeval u (ofCoeffList p) + aeval u (ofCoeffList q) := by
-  simp
-
-private theorem aeval_coeffSmul (a : ℚ) (p : List ℚ) :
-    aeval u (ofCoeffList (CoeffList.smul a p)) = a * aeval u (ofCoeffList p) := by
-  simp
-
-private theorem aeval_coeffMul (p q : List ℚ) :
-    aeval u (ofCoeffList (CoeffList.mul p q)) =
-      aeval u (ofCoeffList p) * aeval u (ofCoeffList q) := by
-  simp
-
-private theorem aeval_coeffNil : aeval u (ofCoeffList ([] : List ℚ)) = 0 := by simp
-
 /-- The empty list is the zero polynomial. -/
 @[simp] theorem biEval_nil : biEval [] u κ = 0 := rfl
 
@@ -131,46 +115,36 @@ private theorem aeval_coeffNil : aeval u (ofCoeffList ([] : List ℚ)) = 0 := by
 @[simp] theorem biEval_cons (c : List ℚ) (P : List (List ℚ)) :
     biEval (c :: P) u κ = aeval u (ofCoeffList c) + κ * biEval P u κ := rfl
 
+private theorem biEval_map {f : List ℚ → List ℚ} {c : ℝ}
+    (hf : ∀ p, aeval u (ofCoeffList (f p)) = c * aeval u (ofCoeffList p)) (P : List (List ℚ)) :
+    biEval (P.map f) u κ = c * biEval P u κ := by
+  induction P with
+  | nil => simp
+  | cons p P ih => simp only [List.map_cons, biEval_cons, hf, ih]; ring
+
 /-- `biAdd` is the sum. -/
 theorem biEval_biAdd (P Q : List (List ℚ)) :
     biEval (biAdd P Q) u κ = biEval P u κ + biEval Q u κ := by
-  induction P generalizing Q with
-  | nil => simp [biAdd]
-  | cons p P ih =>
-    cases Q with
-    | nil => simp [biAdd]
-    | cons q Q => simp only [biAdd, biEval_cons, aeval_coeffAdd, ih]; ring
+  match P, Q with
+  | [], Q => simp [biAdd]
+  | p :: P, [] => simp [biAdd]
+  | p :: P, q :: Q =>
+    simp only [biAdd, biEval_cons, CoeffList.ofCoeffList_add, map_add, biEval_biAdd P Q]; ring
 
 /-- `biSmul` is the product by a rational. -/
 theorem biEval_biSmul (a : ℚ) (P : List (List ℚ)) :
-    biEval (biSmul a P) u κ = a * biEval P u κ := by
-  induction P with
-  | nil => simp [biSmul]
-  | cons p P ih =>
-    simp only [biSmul, List.map_cons, biEval_cons, aeval_coeffSmul] at ih ⊢
-    rw [ih]; ring
+    biEval (biSmul a P) u κ = a * biEval P u κ :=
+  biEval_map u κ (by simp) P
 
 /-- `biSub` is the difference. -/
 theorem biEval_biSub (P Q : List (List ℚ)) :
     biEval (biSub P Q) u κ = biEval P u κ - biEval Q u κ := by
-  rw [biSub, biEval_biAdd, biEval_biSmul]; push_cast; ring
+  simp only [biSub, biEval_biAdd, biEval_biSmul, Rat.cast_neg, Rat.cast_one]; ring
 
 /-- `biShiftU` is the product by `u`. -/
 theorem biEval_biShiftU (P : List (List ℚ)) :
-    biEval (biShiftU P) u κ = u * biEval P u κ := by
-  induction P with
-  | nil => simp [biShiftU]
-  | cons p P ih =>
-    simp only [biShiftU, List.map_cons, biEval_cons] at ih ⊢
-    rw [ih]
-    simp only [CoeffList.ofCoeffList_shift, map_mul, aeval_X, pow_one]
-    ring
-
-private theorem biEval_map_mul (p : List ℚ) (Q : List (List ℚ)) :
-    biEval (Q.map (CoeffList.mul p)) u κ = aeval u (ofCoeffList p) * biEval Q u κ := by
-  induction Q with
-  | nil => simp
-  | cons q Q ih => simp only [List.map_cons, biEval_cons, aeval_coeffMul, ih]; ring
+    biEval (biShiftU P) u κ = u * biEval P u κ :=
+  biEval_map u κ (by simp) P
 
 /-- `biMul` is the product. -/
 theorem biEval_biMul (P Q : List (List ℚ)) :
@@ -178,18 +152,14 @@ theorem biEval_biMul (P Q : List (List ℚ)) :
   induction P with
   | nil => simp [biMul]
   | cons p P ih =>
-    simp only [biMul, biEval_biAdd, biEval_map_mul, biEval_cons, aeval_coeffNil, ih]
-    ring
+    simp only [biMul, biEval_biAdd,
+      biEval_map u κ (f := CoeffList.mul p) (c := aeval u (ofCoeffList p)) (by simp), biEval_cons,
+      ofCoeffList_nil, map_zero, ih]; ring
 
 /-- The rational value `biEvalQ` is the real value at rational points. -/
 theorem biEvalQ_cast (P : List (List ℚ)) (u κ : ℚ) :
     ((biEvalQ P u κ : ℚ) : ℝ) = biEval P u κ := by
-  induction P with
-  | nil => simp [biEvalQ]
-  | cons c P ih =>
-    simp only [biEvalQ, List.foldr_cons] at ih ⊢
-    rw [biEval_cons, ← ih, aeval_ratCast]
-    push_cast; ring
+  induction P <;> simp_all [biEvalQ, aeval_ratCast]
 
 end Arith
 
@@ -227,75 +197,55 @@ variable {u x y : ℝ}
 
 private theorem length_mulLinAux (a b : ℚ) (prev : List ℚ) (h : List (List ℚ)) :
     (mulLinAux a b prev h).length = h.length + 1 := by
-  induction h generalizing prev with
-  | nil => rfl
-  | cons h t ih => simp [mulLinAux, ih]
-
-private theorem length_mulLin (a b : ℚ) (h : List (List ℚ)) :
-    (mulLin a b h).length = h.length + 1 :=
-  length_mulLinAux a b [] h
+  induction h generalizing prev <;> simp [mulLinAux, *]
 
 private theorem homEval_mulLinAux (a b : ℚ) (prev : List ℚ) (h : List (List ℚ)) :
     homEval u x y (mulLinAux a b prev h) =
       (a * x + b * y) * homEval u x y h + b * aeval u (ofCoeffList prev) * x ^ h.length := by
-  induction h generalizing prev with
-  | nil => simp [mulLinAux, homEval]
-  | cons h t ih =>
-    simp only [mulLinAux, homEval, length_mulLinAux, ih, aeval_coeffAdd, aeval_coeffSmul,
-      List.length_cons]
-    ring
+  induction h generalizing prev <;>
+    simp_all only [mulLinAux, homEval, length_mulLinAux, CoeffList.ofCoeffList_add,
+      CoeffList.ofCoeffList_smul, map_add, map_mul, aeval_C, eq_ratCast,
+      List.length_cons, List.length_nil] <;> ring
 
-/-- `mulLin a b` is the product by `a x + b y`. -/
 private theorem homEval_mulLin (a b : ℚ) (h : List (List ℚ)) :
     homEval u x y (mulLin a b h) = (a * x + b * y) * homEval u x y h := by
-  rw [mulLin, homEval_mulLinAux, aeval_coeffNil]; ring
+  simp only [mulLin, homEval_mulLinAux, ofCoeffList_nil, map_zero]; ring
 
 private theorem length_biAdd {P Q : List (List ℚ)} (hl : P.length = Q.length) :
     (biAdd P Q).length = P.length := by
-  induction P generalizing Q with
-  | nil => cases Q <;> simp_all [biAdd]
-  | cons p P ih =>
-    cases Q with
-    | nil => simp at hl
-    | cons q Q => simp_all [biAdd]
+  match P, Q with
+  | [], [] => rfl
+  | p :: P, q :: Q =>
+    simp only [List.length_cons, add_left_inj] at hl
+    simp only [biAdd, List.length_cons, length_biAdd hl]
 
 private theorem homEval_biAdd {P Q : List (List ℚ)} (hl : P.length = Q.length) :
     homEval u x y (biAdd P Q) = homEval u x y P + homEval u x y Q := by
-  induction P generalizing Q with
-  | nil => cases Q <;> simp_all [biAdd, homEval]
-  | cons p P ih =>
-    cases Q with
-    | nil => simp at hl
-    | cons q Q =>
-      simp only [List.length_cons, add_left_inj] at hl
-      simp only [biAdd, homEval, length_biAdd hl, ih hl, aeval_coeffAdd, hl]
-      ring
+  match P, Q with
+  | [], [] => simp [biAdd, homEval]
+  | p :: P, q :: Q =>
+    simp only [List.length_cons, add_left_inj] at hl
+    simp only [biAdd, homEval, length_biAdd hl, homEval_biAdd hl, CoeffList.ofCoeffList_add,
+      map_add, hl]; ring
 
 private theorem length_binomHom (c : List ℚ) (m : ℕ) : (binomHom c m).length = m + 1 := by
-  induction m with
-  | zero => rfl
-  | succ m ih => rw [binomHom, Function.iterate_succ_apply', length_mulLin, ← binomHom, ih]
+  induction m <;> simp_all [binomHom, Function.iterate_succ_apply', mulLin, length_mulLinAux]
 
 private theorem homEval_binomHom (c : List ℚ) (m : ℕ) :
     homEval u x y (binomHom c m) = aeval u (ofCoeffList c) * (x + y) ^ m := by
-  induction m with
-  | zero => simp [binomHom, homEval]
-  | succ m ih =>
-    rw [binomHom, Function.iterate_succ_apply', homEval_mulLin, ← binomHom, ih]
-    push_cast; ring
+  induction m <;>
+    simp_all only [binomHom, Function.iterate_succ_apply', homEval_mulLin, homEval,
+      List.length_nil, Function.iterate_zero_apply, Rat.cast_one] <;> ring
 
 /-- A polynomial of degree `m` in `κ` has `m + 1` Bernstein coefficients. -/
 theorem length_bernstein (lo hi : ℚ) (P : List (List ℚ)) :
     (bernstein lo hi P).length = P.length := by
-  induction P with
-  | nil => rfl
-  | cons c P ih =>
-    cases P with
-    | nil => rfl
-    | cons d P =>
-      rw [bernstein, length_biAdd, length_binomHom]
-      · simp
-      · rw [length_binomHom, length_mulLin, ih]; simp
+  match P with
+  | [] | [_] => rfl
+  | c :: d :: P =>
+    have ih := length_bernstein lo hi (d :: P)
+    exact (length_biAdd (by simp [length_binomHom, mulLin, length_mulLinAux, ih])).trans
+      (length_binomHom _ _)
 
 /-- **The homogeneous Bernstein identity.** With `x + y = hi - lo` and `lo x + hi y = κ (hi - lo)`
 (that is `x = hi - κ` and `y = κ - lo` when `lo < hi`),
@@ -308,39 +258,30 @@ theorem homEval_bernstein {lo hi : ℚ} {κ : ℝ} (hs : x + y = hi - lo)
   induction P generalizing c with
   | nil => simp [bernstein, homEval]
   | cons d P ih =>
-    rw [bernstein, homEval_biAdd, homEval_binomHom, homEval_mulLin, ih d, hs]
-    · simp only [biEval_cons, List.length_cons]
-      rw [hl]; ring
-    · rw [length_binomHom, length_mulLin, length_bernstein]; simp
+    rw [bernstein, homEval_biAdd (by simp [length_binomHom, mulLin, length_mulLinAux,
+      length_bernstein]), homEval_binomHom, homEval_mulLin, ih, hs, hl]
+    simp only [biEval_cons, List.length_cons]; ring
 
 /-- A homogeneous list with nonnegative entries has a nonnegative value at `x, y ≥ 0`. -/
-private theorem homEval_nonneg (hx : 0 ≤ x) (hy : 0 ≤ y) {h : List (List ℚ)}
-    (hh : ∀ b ∈ h, 0 ≤ aeval u (ofCoeffList b)) : 0 ≤ homEval u x y h := by
-  induction h with
-  | nil => simp [homEval]
-  | cons b t ih =>
-    simp only [List.mem_cons, forall_eq_or_imp] at hh
-    exact add_nonneg (mul_nonneg hh.1 (pow_nonneg hx _)) (mul_nonneg hy (ih hh.2))
+private theorem homEval_nonneg (hx : 0 ≤ x) (hy : 0 ≤ y) :
+    ∀ {h : List (List ℚ)}, (∀ b ∈ h, 0 ≤ aeval u (ofCoeffList b)) → 0 ≤ homEval u x y h
+  | [], _ => le_rfl
+  | b :: _, hh => add_nonneg (mul_nonneg (hh b List.mem_cons_self) (pow_nonneg hx _))
+      (mul_nonneg hy (homEval_nonneg hx hy fun c hc => hh c (List.mem_cons_of_mem b hc)))
 
 /-- A nonempty homogeneous list with positive entries has a positive value at `x, y ≥ 0` with
 `x + y > 0`. -/
-private theorem homEval_pos (hx : 0 ≤ x) (hy : 0 ≤ y) (hxy : 0 < x + y) {h : List (List ℚ)}
-    (hne : h ≠ []) (hh : ∀ b ∈ h, 0 < aeval u (ofCoeffList b)) : 0 < homEval u x y h := by
-  induction h with
-  | nil => exact absurd rfl hne
-  | cons b t ih =>
-    simp only [List.mem_cons, forall_eq_or_imp] at hh
-    rcases eq_or_ne t [] with rfl | ht
-    · simpa [homEval] using hh.1
-    have hrest := ih ht hh.2
-    rcases hy.eq_or_lt with rfl | hy'
-    · simp only [homEval, zero_mul, add_zero]
-      exact mul_pos hh.1 (pow_pos (by linarith) _)
-    · exact add_pos_of_nonneg_of_pos (mul_nonneg hh.1.le (pow_nonneg hx _)) (mul_pos hy' hrest)
-
-private theorem xy_of_mem {lo hi : ℚ} {κ : ℝ} :
-    ((hi : ℝ) - κ) + (κ - lo) = hi - lo ∧ lo * ((hi : ℝ) - κ) + hi * (κ - lo) = κ * (hi - lo) :=
-  ⟨by ring, by ring⟩
+private theorem homEval_pos (hx : 0 ≤ x) (hy : 0 ≤ y) (hxy : 0 < x + y) :
+    ∀ {h : List (List ℚ)}, h ≠ [] → (∀ b ∈ h, 0 < aeval u (ofCoeffList b)) → 0 < homEval u x y h
+  | [], hne, _ => absurd rfl hne
+  | [b], _, hh => by simpa [homEval] using hh b List.mem_cons_self
+  | b :: c :: t, _, hh =>
+    have hb := hh b List.mem_cons_self
+    have hrest := homEval_pos hx hy hxy (List.cons_ne_nil c t) fun d hd =>
+      hh d (List.mem_cons_of_mem b hd)
+    (by grind : 0 < x ∨ 0 < y).elim
+      (fun hx' => add_pos_of_pos_of_nonneg (mul_pos hb (pow_pos hx' _)) (mul_nonneg hy hrest.le))
+      (fun hy' => add_pos_of_nonneg_of_pos (mul_nonneg hb.le (pow_nonneg hx _)) (mul_pos hy' hrest))
 
 /-- **Nonnegativity from Bernstein coefficients.** If every Bernstein coefficient of `P` on
 `[lo, hi]` (with `lo < hi`) is nonnegative at `u`, then `P (u, κ) ≥ 0` for `κ ∈ [lo, hi]`. -/
@@ -348,12 +289,11 @@ theorem biEval_nonneg_of_bernstein {lo hi : ℚ} (hlh : lo < hi) {P : List (List
     (hb : ∀ b ∈ bernstein lo hi P, 0 ≤ aeval u (ofCoeffList b)) {κ : ℝ}
     (hκ : κ ∈ Icc (lo : ℝ) hi) : 0 ≤ biEval P u κ := by
   cases P with
-  | nil => simp
+  | nil => exact le_rfl
   | cons c P =>
-    have hd : (0 : ℝ) < hi - lo := sub_pos.2 (by exact_mod_cast hlh)
     have h := homEval_nonneg (sub_nonneg.2 hκ.2) (sub_nonneg.2 hκ.1) hb
-    rw [homEval_bernstein xy_of_mem.1 xy_of_mem.2] at h
-    exact (mul_nonneg_iff_of_pos_left (pow_pos hd _)).1 h
+    rw [homEval_bernstein (κ := κ) (by ring) (by ring)] at h
+    exact nonneg_of_mul_nonneg_right h (pow_pos (sub_pos.2 (Rat.cast_lt.2 hlh)) _)
 
 /-- **Positivity from Bernstein coefficients.** If `P` is nonempty and every Bernstein
 coefficient of `P` on `[lo, hi]` (with `lo < hi`) is positive at `u`, then `P (u, κ) > 0` for
@@ -364,12 +304,11 @@ theorem biEval_pos_of_bernstein {lo hi : ℚ} (hlh : lo < hi) {P : List (List �
   cases P with
   | nil => exact absurd rfl hP
   | cons c P =>
-    have hd : (0 : ℝ) < hi - lo := sub_pos.2 (by exact_mod_cast hlh)
-    have hne : bernstein lo hi (c :: P) ≠ [] := by
-      rw [← List.length_pos_iff, length_bernstein]; simp
-    have h := homEval_pos (sub_nonneg.2 hκ.2) (sub_nonneg.2 hκ.1) (by linarith) hne hb
-    rw [homEval_bernstein xy_of_mem.1 xy_of_mem.2] at h
-    exact (mul_pos_iff_of_pos_left (pow_pos hd _)).1 h
+    have h := homEval_pos (sub_nonneg.2 hκ.2) (sub_nonneg.2 hκ.1)
+      (by linarith [(Rat.cast_lt (K := ℝ)).2 hlh])
+      (List.length_pos_iff.1 (by simp [length_bernstein])) hb
+    rw [homEval_bernstein (κ := κ) (by ring) (by ring)] at h
+    exact pos_of_mul_pos_right h (pow_nonneg (sub_nonneg.2 (Rat.cast_le.2 hlh.le)) _)
 
 end Bernstein
 
@@ -406,15 +345,12 @@ theorem forall_of_boxCheck {leaf : ℚ → ℚ → ℚ → Option ℚ → Bool} 
   | leaf => exact hleaf _ _ _ _ h κ hκ u hu
   | splitK m l r ihl ihr =>
     simp only [boxCheck, Bool.and_eq_true] at h
-    rcases le_total κ m with hm | hm
-    · exact ihl h.1 ⟨hκ.1, hm⟩ hu
-    · exact ihr h.2 ⟨hm, hκ.2⟩ hu
+    exact (le_total κ m).elim (fun hm => ihl h.1 ⟨hκ.1, hm⟩ hu) (fun hm => ihr h.2 ⟨hm, hκ.2⟩ hu)
   | splitU m l r ihl ihr =>
     simp only [boxCheck, Bool.and_eq_true] at h
-    rcases le_total u m with hm | hm
-    · exact ihl h.1 hκ ⟨hu.1, fun b hb => by
-        rw [Option.mem_def, Option.some.injEq] at hb; exact hb ▸ hm⟩
-    · exact ihr h.2 hκ ⟨hm, hu.2⟩
+    exact (le_total u m).elim
+      (fun hm => ihl h.1 hκ ⟨hu.1, fun _ hb => Option.mem_some_iff.1 hb ▸ hm⟩)
+      (fun hm => ihr h.2 hκ ⟨hm, hu.2⟩)
 
 /-- The cell check of `nonnegBox`: `κ₁ < κ₂` and every Bernstein coefficient of `P` on
 `[κ₁, κ₂]` is nonnegative on `[u₁, u₂]`. -/
@@ -439,22 +375,21 @@ theorem forall_of_boxCheck {leaf : ℚ → ℚ → ℚ → Option ℚ → Bool} 
 /-- **Soundness of `nonnegBox`.** -/
 theorem biEval_nonneg_of_nonnegBox {P : List (List ℚ)} {t : BoxTree} {k₁ k₂ u₁ : ℚ}
     {u₂ : Option ℚ} (h : nonnegBox P t k₁ k₂ u₁ u₂ = true) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂)
-    {u : ℝ} (hu : u ∈ bandSet u₁ u₂) : 0 ≤ biEval P u κ := by
-  refine forall_of_boxCheck (Q := fun u κ => 0 ≤ biEval P u κ) (fun a b c d hc κ hκ u hu => ?_)
-    h hκ hu
-  simp only [nonnegCell, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hc
-  refine biEval_nonneg_of_bernstein hc.1 (fun e he => ?_) hκ
-  rw [← eval_map_algebraMap]
-  exact eval_nonneg_of_nonnegOn (hc.2 e he) hu
+    {u : ℝ} (hu : u ∈ bandSet u₁ u₂) : 0 ≤ biEval P u κ :=
+  forall_of_boxCheck (Q := fun u κ => 0 ≤ biEval P u κ) (fun _ _ _ _ hc _ hκ _ hu => by
+    simp only [nonnegCell, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hc
+    exact biEval_nonneg_of_bernstein hc.1
+      (fun e he => by simpa only [eval_map_algebraMap] using eval_nonneg_of_nonnegOn (hc.2 e he) hu)
+      hκ) h hκ hu
 
 /-- **Soundness of `posBox`.** -/
 theorem biEval_pos_of_posBox {P : List (List ℚ)} {t : BoxTree} {k₁ k₂ u₁ : ℚ}
     {u₂ : Option ℚ} (h : posBox P t k₁ k₂ u₁ u₂ = true) {κ : ℝ} (hκ : κ ∈ Icc (k₁ : ℝ) k₂)
-    {u : ℝ} (hu : u ∈ bandSet u₁ u₂) : 0 < biEval P u κ := by
-  refine forall_of_boxCheck (Q := fun u κ => 0 < biEval P u κ) (fun a b c d hc κ hκ u hu => ?_)
+    {u : ℝ} (hu : u ∈ bandSet u₁ u₂) : 0 < biEval P u κ :=
+  forall_of_boxCheck (Q := fun u κ => 0 < biEval P u κ) (fun _ _ _ _ hc _ hκ _ hu => by
+    simp only [posCell, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff,
+      decide_eq_true_eq, List.all_eq_true] at hc
+    exact biEval_pos_of_bernstein hc.1.2 hc.1.1 (fun e he => eval_pos_of_posOn (hc.2 e he) hu) hκ)
     h hκ hu
-  simp only [posCell, Bool.and_eq_true, Bool.not_eq_true', List.isEmpty_eq_false_iff,
-    decide_eq_true_eq, List.all_eq_true] at hc
-  exact biEval_pos_of_bernstein hc.1.2 hc.1.1 (fun e he => eval_pos_of_posOn (hc.2 e he) hu) hκ
 
 end Cslib.RealRoot

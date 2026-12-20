@@ -11,7 +11,6 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringSequen
 public import Mathlib.Algebra.Polynomial.Reverse
 public import Mathlib.RingTheory.AdjoinRoot
 public import Mathlib.RingTheory.PowerSeries.Inverse
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.RingTheory.PowerSeries.Trunc
 
 /-!
@@ -161,25 +160,22 @@ theorem aeval_shift_galoisSeq (hf : f.Monic) (g : AdjoinRoot f) :
   rw [← galoisSeq_mk_mul, mk_self, zero_mul, map_zero]
 
 /-- Different states give different outputs: the tap is a nondegenerate functional. -/
-theorem galoisSeq_injective (hf : f.Monic) : Function.Injective (galoisSeq hf) := by
-  rw [← LinearMap.ker_eq_bot, LinearMap.ker_eq_bot']
-  intro g hg
-  obtain ⟨p, rfl⟩ := mk_surjective g
-  rw [← mk_leftInverse hf (mk f p), modByMonicHom_mk]
-  set r := p %ₘ f
-  by_contra hr
-  replace hr : r ≠ 0 := fun h => hr (by rw [h, map_zero])
-  have hd : r.natDegree < f.natDegree := natDegree_lt_natDegree hr (degree_modByMonic_lt _ hf)
-  have hk := congrFun hg (f.natDegree - 1 - r.natDegree)
-  rw [galoisSeq_apply, Pi.zero_apply, galoisTap, LinearMap.comp_apply, ← mk_X, ← map_pow,
-    ← mk_leftInverse hf (mk f p), modByMonicHom_mk, ← map_mul, modByMonicHom_mk,
-    (modByMonic_eq_self_iff hf).2, lcoeff_apply, coeff_X_pow_mul'] at hk
-  · simp only [show f.natDegree - 1 - r.natDegree ≤ f.natDegree - 1 by omega, ↓reduceIte,
-      show f.natDegree - 1 - (f.natDegree - 1 - r.natDegree) = r.natDegree by omega] at hk
-    exact hr (leadingCoeff_eq_zero.1 hk)
-  · rw [degree_eq_natDegree hf.ne_zero, degree_eq_natDegree (mul_ne_zero (pow_ne_zero _ X_ne_zero)
-      hr), natDegree_mul (pow_ne_zero _ X_ne_zero) hr, natDegree_X_pow]
-    exact_mod_cast (by omega : f.natDegree - 1 - r.natDegree + r.natDegree < f.natDegree)
+theorem galoisSeq_injective (hf : f.Monic) : Function.Injective (galoisSeq hf) :=
+  (injective_iff_map_eq_zero _).2 fun g hg => by
+    obtain ⟨p, rfl⟩ := mk_surjective g
+    rw [← mk_leftInverse hf (mk f p), modByMonicHom_mk] at hg ⊢
+    set r := p %ₘ f
+    by_contra hr
+    have hr0 : r ≠ 0 := fun h => hr (by rw [h, map_zero])
+    have hd : r.natDegree < f.natDegree := natDegree_lt_natDegree hr0 (degree_modByMonic_lt _ hf)
+    set d := f.natDegree - 1 - r.natDegree
+    have hk := congrFun hg d
+    rw [galoisSeq_apply, Pi.zero_apply, galoisTap, LinearMap.comp_apply, ← mk_X, ← map_pow,
+      ← map_mul, modByMonicHom_mk, (modByMonic_eq_self_iff hf).2, lcoeff_apply,
+      show f.natDegree - 1 = r.natDegree + d by omega, coeff_X_pow_mul] at hk
+    · exact hr0 (leadingCoeff_eq_zero.1 hk)
+    · rw [degree_mul, degree_X_pow, degree_eq_natDegree hr0, degree_eq_natDegree hf.ne_zero]
+      exact_mod_cast (by omega : d + r.natDegree < f.natDegree)
 
 /-- The Galois output map, with its values in the solution space of `f`. -/
 private noncomputable def galoisSeqSol (hf : f.Monic) :
@@ -189,13 +185,12 @@ private noncomputable def galoisSeqSol (hf : f.Monic) :
 /-- The Galois output map is a bijection onto the solutions: it is injective, and both spaces
 have dimension `L`. -/
 private theorem galoisSeqSol_bijective (hf : f.Monic) : Function.Bijective (galoisSeqSol hf) := by
-  have : Module.Finite K (AdjoinRoot f) := (powerBasis' hf).finite
+  have := (powerBasis' hf).finite
   have := Module.Finite.of_basis (recurrence f).basis
-  have hinj : Function.Injective (galoisSeqSol hf) := fun a b h =>
+  have hinj : Function.Injective (galoisSeqSol hf) := fun _ _ h =>
     galoisSeq_injective hf (congrArg Subtype.val h)
   refine ⟨hinj, (LinearMap.injective_iff_surjective_of_finrank_eq_finrank ?_).1 hinj⟩
-  rw [(powerBasis' hf).finrank, Module.finrank_eq_card_basis (recurrence f).basis,
-    Fintype.card_fin]
+  rw [(powerBasis' hf).finrank, Module.finrank_eq_card_basis (recurrence f).basis, Fintype.card_fin]
   rfl
 
 /-- **The states of the Galois register are the solutions**: `g ↦ (n ↦ tap (Xⁿ g))` is a
@@ -226,9 +221,8 @@ noncomputable def galoisToFibonacci (hf : f.Monic) :
 
 /-- The Fibonacci state of `g` lists the first `L` outputs of the Galois register from `g`. -/
 theorem galoisToFibonacci_apply (hf : f.Monic) (g : AdjoinRoot f) (i : Fin f.natDegree) :
-    galoisToFibonacci hf g i = galoisSeq hf g i := by
-  rw [← coe_galoisEquiv]
-  rfl
+    galoisToFibonacci hf g i = galoisSeq hf g i :=
+  coe_galoisEquiv hf g ▸ rfl
 
 /-- **The Fibonacci and Galois registers are conjugate**: one step of the Galois register
 (multiplication by the root) corresponds to one step `LinearRecurrence.tupleSucc` of the Fibonacci
@@ -236,15 +230,13 @@ register. -/
 theorem galoisToFibonacci_root_mul (hf : f.Monic) (g : AdjoinRoot f) :
     galoisToFibonacci hf (root f * g) = (recurrence f).tupleSucc (galoisToFibonacci hf g) := by
   funext i
-  simp only [LinearRecurrence.tupleSucc, LinearMap.coe_mk, AddHom.coe_mk, galoisToFibonacci_apply]
-  rw [galoisSeq_root_mul, shift_apply]
+  simp only [LinearRecurrence.tupleSucc, LinearMap.coe_mk, AddHom.coe_mk, galoisToFibonacci_apply,
+    galoisSeq_root_mul, shift_apply]
   split_ifs with h
   · rfl
   · have hsol := (mem_solSpace_recurrence hf).2 (aeval_shift_galoisSeq hf g) 0
     simp only [zero_add] at hsol
-    have := i.isLt
-    change (i : ℕ) < (recurrence f).order at this
-    rw [show (i : ℕ) + 1 = (recurrence f).order by omega]
+    rw [show (i : ℕ) + 1 = (recurrence f).order from Nat.le_antisymm i.isLt (not_lt.1 h)]
     exact hsol
 
 /-! ### The impulse response and periods -/
@@ -260,20 +252,18 @@ theorem galoisSeq_one_apply_of_lt (hf : f.Monic) {n : ℕ} (hn : n < f.natDegree
     exact_mod_cast hn
 
 /-- The impulse response has minimal polynomial `f`. -/
-theorem minpoly_galoisSeq_one (hf : f.Monic) : minpoly (galoisSeq hf 1) = f := by
-  refine minpoly_eq_of_dvd hf (aeval_shift_galoisSeq hf 1) ?_
-  have h := aeval_minpoly (galoisSeq hf 1)
-  rw [← galoisSeq_mk_mul, mul_one, ← map_zero (galoisSeq hf)] at h
-  exact mk_eq_zero.1 (galoisSeq_injective hf h)
+theorem minpoly_galoisSeq_one (hf : f.Monic) : minpoly (galoisSeq hf 1) = f :=
+  minpoly_eq_of_dvd hf (aeval_shift_galoisSeq hf 1) (mk_eq_zero.1 <| galoisSeq_injective hf <| by
+    rw [← mul_one (mk f _), galoisSeq_mk_mul, aeval_minpoly, map_zero])
 
 /-- The least period of the output from state `g` is the least period of `g` under the Galois
 step. -/
 theorem minimalPeriod_shift_galoisSeq (hf : f.Monic) (g : AdjoinRoot f) :
-    Function.minimalPeriod shift (galoisSeq hf g) = Function.minimalPeriod (root f * ·) g := by
-  have hc : Function.Semiconj (galoisSeq hf) (root f * ·) shift := galoisSeq_root_mul hf
-  refine Function.minimalPeriod_eq_minimalPeriod_iff.2 fun n => ?_
-  simp only [Function.IsPeriodicPt, Function.IsFixedPt, ← (hc.iterate_right n) g]
-  exact (galoisSeq_injective hf).eq_iff
+    Function.minimalPeriod shift (galoisSeq hf g) = Function.minimalPeriod (root f * ·) g :=
+  Function.minimalPeriod_eq_minimalPeriod_iff.2 fun n => by
+    simpa only [Function.IsPeriodicPt, Function.IsFixedPt,
+      ← Function.Semiconj.iterate_right (galoisSeq_root_mul hf) n g] using
+      (galoisSeq_injective hf).eq_iff
 
 /-- **The least period of the impulse response is the order of `f`**, `orderOf (root f)`, after
 [Lidl and Niederreiter, Theorem 8.27, p. 408][LidlNiederreiter1997]. Here `K` is any field. When
@@ -289,21 +279,18 @@ theorem minimalPeriod_shift_galoisSeq_one (hf : f.Monic) :
 theorem coeff_reverse_mul_mk_add (f : K[X]) (u : ℕ → K) (n : ℕ) :
     PowerSeries.coeff (n + f.natDegree) ((f.reverse : K⟦X⟧) * PowerSeries.mk u) =
       aeval shift f u n := by
-  set L := f.natDegree
-  rw [PowerSeries.coeff_mul, Finset.Nat.sum_antidiagonal_eq_sum_range_succ
-    (fun i j => PowerSeries.coeff i (f.reverse : K⟦X⟧) * PowerSeries.coeff j (PowerSeries.mk u)),
-    aeval_shift_apply]
+  rw [PowerSeries.coeff_mul, Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk, aeval_shift_apply]
   simp only [Polynomial.coeff_coe, PowerSeries.coeff_mk]
-  rw [← Finset.sum_subset (Finset.range_subset_range.2 (by omega : L + 1 ≤ n + L + 1))
+  rw [← Finset.sum_subset
+    (Finset.range_subset_range.2 (by omega : f.natDegree + 1 ≤ n + f.natDegree + 1))
     fun i _ hi => by
-      rw [Finset.mem_range, not_lt] at hi
+      have := not_lt.1 (Finset.mem_range.not.1 hi)
       rw [coeff_reverse, revAt_eq_self_of_lt (by omega), coeff_eq_zero_of_natDegree_lt (by omega),
-        zero_mul]]
-  rw [← Finset.sum_range_reflect]
+        zero_mul], ← Finset.sum_range_reflect]
   refine Finset.sum_congr rfl fun i hi => ?_
-  rw [Finset.mem_range] at hi
-  rw [coeff_reverse, revAt_le (by omega), show L - (L + 1 - 1 - i) = i by omega,
-    show n + L - (L + 1 - 1 - i) = n + i by omega]
+  have := Finset.mem_range.1 hi
+  rw [coeff_reverse, revAt_le (by omega), show f.natDegree - (f.natDegree + 1 - 1 - i) = i by omega,
+    show n + f.natDegree - (f.natDegree + 1 - 1 - i) = n + i by omega]
 
 /-- **Generating functions of solutions**: `u` satisfies the recurrence of `f` exactly when
 `f* · ∑ uₙ Xⁿ` is a polynomial of degree less than `L`, for the reciprocal polynomial
@@ -312,18 +299,15 @@ theorem coeff_reverse_mul_mk_add (f : K[X]) (u : ℕ → K) (n : ℕ) :
 theorem aeval_shift_eq_zero_iff_reverse_mul (f : K[X]) (u : ℕ → K) :
     aeval shift f u = 0 ↔
       ∃ g : K[X], g.degree < f.natDegree ∧ (f.reverse : K⟦X⟧) * PowerSeries.mk u = g := by
-  constructor
-  · intro h
-    refine ⟨PowerSeries.trunc f.natDegree (f.reverse * PowerSeries.mk u),
-      PowerSeries.degree_trunc_lt _ _, PowerSeries.ext fun n => ?_⟩
-    rw [Polynomial.coeff_coe, PowerSeries.coeff_trunc]
+  refine ⟨fun h => ⟨PowerSeries.trunc f.natDegree (f.reverse * PowerSeries.mk u),
+      PowerSeries.degree_trunc_lt _ _, PowerSeries.ext fun n => ?_⟩,
+    fun ⟨g, hg, h⟩ => funext fun n => ?_⟩
+  · rw [Polynomial.coeff_coe, PowerSeries.coeff_trunc]
     split_ifs with hn
     · rfl
     · rw [show n = n - f.natDegree + f.natDegree by omega, coeff_reverse_mul_mk_add, h,
         Pi.zero_apply]
-  · rintro ⟨g, hg, h⟩
-    funext n
-    rw [← coeff_reverse_mul_mk_add, h, Polynomial.coeff_coe, Pi.zero_apply,
+  · rw [← coeff_reverse_mul_mk_add, h, Polynomial.coeff_coe, Pi.zero_apply,
       coeff_eq_zero_of_degree_lt (hg.trans_le (by exact_mod_cast Nat.le_add_left _ _))]
 
 /-- **Solutions are the fractions `g / f*`**: for nonzero `f`, the map sending a polynomial `g` of
@@ -334,42 +318,40 @@ For `f = 0` it fails: every sequence is annihilated, but the only fraction is `0
 theorem bijOn_genFun (hf : f ≠ 0) :
     Set.BijOn (fun (g : K[X]) (n : ℕ) => PowerSeries.coeff n ((g : K⟦X⟧) * (f.reverse : K⟦X⟧)⁻¹))
       {g | g.degree < f.natDegree} {u | aeval shift f u = 0} := by
-  have hne : PowerSeries.constantCoeff (f.reverse : K⟦X⟧) ≠ 0 := by
-    rw [Polynomial.constantCoeff_coe, coeff_zero_reverse]
-    exact leadingCoeff_ne_zero.2 hf
+  have hinv : (f.reverse : K⟦X⟧)⁻¹ * (f.reverse : K⟦X⟧) = 1 :=
+    PowerSeries.inv_mul_cancel _ (by
+      simpa only [Polynomial.constantCoeff_coe, coeff_zero_reverse] using leadingCoeff_ne_zero.2 hf)
   have key (g : K[X]) : (f.reverse : K⟦X⟧) *
       PowerSeries.mk (fun n => PowerSeries.coeff n ((g : K⟦X⟧) * (f.reverse : K⟦X⟧)⁻¹)) = g := by
     rw [show PowerSeries.mk (fun n => PowerSeries.coeff n ((g : K⟦X⟧) * (f.reverse : K⟦X⟧)⁻¹)) =
       g * (f.reverse : K⟦X⟧)⁻¹ from PowerSeries.ext fun n => PowerSeries.coeff_mk _ _,
-      mul_comm, mul_assoc, PowerSeries.inv_mul_cancel _ hne, mul_one]
+      mul_comm, mul_assoc, hinv, mul_one]
   refine ⟨fun g hg => (aeval_shift_eq_zero_iff_reverse_mul f _).2 ⟨g, hg, key g⟩,
-    fun g _ g' _ h => Polynomial.coe_injective (R := K) ?_, fun u hu => ?_⟩
-  · rw [← key g, ← key g']
-    exact congrArg (fun v => (f.reverse : K⟦X⟧) * PowerSeries.mk v) h
+    fun g _ g' _ h => Polynomial.coe_injective (R := K)
+      ((key g).symm.trans ((congrArg (fun v => (f.reverse : K⟦X⟧) * PowerSeries.mk v) h).trans
+        (key g'))),
+    fun u hu => ?_⟩
   obtain ⟨g, hg, h⟩ := (aeval_shift_eq_zero_iff_reverse_mul f u).1 hu
-  refine ⟨g, hg, funext fun n => ?_⟩
-  change PowerSeries.coeff n ((g : K⟦X⟧) * (f.reverse : K⟦X⟧)⁻¹) = u n
-  rw [← h, mul_comm, ← mul_assoc, PowerSeries.inv_mul_cancel _ hne, one_mul, PowerSeries.coeff_mk]
+  have h' : (g : K⟦X⟧) * (f.reverse : K⟦X⟧)⁻¹ = PowerSeries.mk u := by
+    rw [← h, mul_comm, ← mul_assoc, hinv, one_mul]
+  exact ⟨g, hg,
+    funext fun n => (congrArg (PowerSeries.coeff n) h').trans (PowerSeries.coeff_mk n u)⟩
 
 /-- **The impulse response has generating function `X ^ (L - 1) / f*`.** -/
 theorem reverse_mul_mk_galoisSeq_one (hf : f.Monic) (hL : 0 < f.natDegree) :
     (f.reverse : K⟦X⟧) * PowerSeries.mk (galoisSeq hf 1) = PowerSeries.X ^ (f.natDegree - 1) := by
-  obtain ⟨g, hg, h⟩ := (aeval_shift_eq_zero_iff_reverse_mul f _).1 (aeval_shift_galoisSeq hf 1)
-  rw [h, ← Polynomial.coe_X, ← Polynomial.coe_pow]
-  congr 1
   ext n
-  rw [coeff_X_pow]
+  rw [PowerSeries.coeff_X_pow]
   by_cases hn : n < f.natDegree
-  · rw [← Polynomial.coeff_coe, ← h, PowerSeries.coeff_mul,
-      Finset.sum_eq_single (0, n) (fun p hp hp0 => ?_) (by simp)]
+  · rw [PowerSeries.coeff_mul, Finset.sum_eq_single (0, n)]
     · rw [PowerSeries.coeff_mk, Polynomial.coeff_coe, coeff_zero_reverse, hf.leadingCoeff,
-        one_mul, galoisSeq_one_apply_of_lt hf hn, eq_comm]
-    · obtain ⟨i, j⟩ := p
+        one_mul, galoisSeq_one_apply_of_lt hf hn]
+    · rintro ⟨i, j⟩ hp hp0
       rw [Finset.mem_antidiagonal] at hp
-      have hi : i ≠ 0 := fun hi => hp0 (by simp only [hi, zero_add] at hp; rw [hi, hp])
-      rw [PowerSeries.coeff_mk, galoisSeq_one_apply_of_lt hf (by omega)]
-      simp [show j ≠ f.natDegree - 1 by omega]
-  · rw [coeff_eq_zero_of_degree_lt (hg.trans_le (by exact_mod_cast not_lt.1 hn))]
-    simp [show n ≠ f.natDegree - 1 by omega]
+      rw [PowerSeries.coeff_mk, galoisSeq_one_apply_of_lt hf (by omega),
+        ite_eq_right (by grind), mul_zero]
+    · simp
+  · rw [show n = n - f.natDegree + f.natDegree by omega, coeff_reverse_mul_mk_add,
+      aeval_shift_galoisSeq, Pi.zero_apply, ite_eq_right (by omega)]
 
 end Cslib.LinearRecurringSeq
