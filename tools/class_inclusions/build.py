@@ -386,6 +386,85 @@ COMPLEMENT: dict[str, str] = {
     "Σ₂¹": "Π₂¹", "Π₂¹": "Σ₂¹",
 }
 
+# Kernel-verified complement-closure theorems: class -> (full Lean theorem name, optional_on_source).
+# Non-optional entries are enforced by `--strict-references` and `test_build.py`; optional entries
+# activate automatically once their Lean theorem enters the doc-gen4 index. Every entry present in
+# the index is used by the *library* complement closure (and linked directly in witness chains and
+# the Complement Closure table).
+CO_CLOSED_THEOREMS: dict[str, tuple[str, bool]] = {
+    "L": ("Cslib.Complexity.compl_mem_L", False),
+    "SL": ("Cslib.Complexity.compl_mem_SL", False),
+    "BPL": ("Cslib.Complexity.compl_mem_BPL", False),
+    "NL": ("Cslib.Complexity.compl_mem_NL", False),
+    "CL": ("Cslib.Complexity.compl_mem_CL", False),
+    "LogCFL": ("Cslib.Complexity.compl_mem_LogCFL_iff", False),
+    "SC": ("Cslib.Complexity.compl_mem_SC", False),
+    "PolyL": ("Cslib.Complexity.compl_mem_PolyL", False),
+    "P": ("Cslib.Complexity.compl_mem_P", False),
+    "ZPP": ("Cslib.Complexity.compl_mem_ZPP", False),
+    "BPP": ("Cslib.Complexity.compl_mem_BPP", False),
+    "BH": ("Cslib.Complexity.compl_mem_BooleanHierarchy", False),
+    "P^NP[log]": ("Cslib.Complexity.compl_mem_PNPLog", False),
+    "O₂ᵖ": ("Cslib.Complexity.compl_mem_O2P_iff", False),
+    "S₂ᵖ": ("Cslib.Complexity.compl_mem_S2P", False),
+    "PH": ("Cslib.Complexity.compl_mem_PH", False),
+    "SPP": ("Cslib.Complexity.compl_mem_SPP", False),
+    "LWPP": ("Cslib.Complexity.compl_mem_LWPP", False),
+    "WPP": ("Cslib.Complexity.compl_mem_WPP", False),
+    "AWPP": ("Cslib.Complexity.compl_mem_AWPP", False),
+    "⊕P": ("Cslib.Complexity.compl_mem_ParityP", False),
+    "BQP": ("Cslib.Complexity.compl_mem_BQP", False),
+    "PP": ("Cslib.Complexity.compl_mem_PP", False),
+    "PSPACE": ("Cslib.Complexity.compl_mem_PSPACE", False),
+    "E": ("Cslib.Complexity.compl_mem_E", False),
+    "EXP": ("Cslib.Complexity.compl_mem_EXP", False),
+    "EXPSPACE": ("Cslib.Complexity.compl_mem_EXPSPACE", False),
+    # Additional complement-closure theorems activated automatically once present in declaration-data.bmp:
+    "BPP_path": ("Cslib.Complexity.compl_mem_BPPpath", True),
+    "PostBQP": ("Cslib.Complexity.compl_mem_PostBQP", True),
+    "P^PP": ("Cslib.Complexity.compl_mem_PWithPPOracle", True),
+    "P^#P": ("Cslib.Complexity.compl_mem_PWithSharpPOracle", True),
+    "IP": ("Cslib.Complexity.compl_mem_IP", True),
+    "FO": ("Cslib.Logic.FO.Ordered.Definable.compl", True),
+    "FO(DTC)": ("Cslib.Logic.FO.Ordered.DTCDefinable.compl", True),
+    "FO(pos-TC)": ("Cslib.Logic.FO.Ordered.PosTCDefinable.compl", True),
+    "FO(TC)": ("Cslib.Logic.FO.Ordered.TCDefinable.compl", True),
+    "SO-Krom": ("Cslib.Logic.FO.Ordered.KromDefinable.compl", True),
+    "SO-Horn": ("Cslib.Logic.FO.Ordered.HornDefinable.compl", True),
+    "SO": ("Cslib.Logic.SO.Ordered.SODefinable.compl", True),
+}
+
+# Kernel-verified complement-pair characterizations: `(A, B)` -> tuple of Lean theorems proving
+# `Lᶜ ∈ B ↔ L ∈ A` (and dually). All entries are enforced by `--strict-references`.
+COMPLEMENT_THEOREMS: dict[tuple[str, str], tuple[str, ...]] = {
+    ("NP", "coNP"): ("Cslib.Complexity.mem_coNP",),
+    ("coNP", "NP"): ("Cslib.Complexity.mem_coNP",),
+    ("RP", "coRP"): ("Cslib.Complexity.mem_coRP",),
+    ("coRP", "RP"): ("Cslib.Complexity.mem_coRP",),
+    ("Σ₂ᵖ", "Π₂ᵖ"): ("Cslib.Complexity.compl_mem_PiP_iff",),
+    ("Π₂ᵖ", "Σ₂ᵖ"): ("Cslib.Complexity.compl_mem_SigmaP_iff",),
+    ("SO∃", "Π₁¹"): (
+        "Cslib.Logic.SO.Ordered.compl_piOneDefinable_iff_sigmaOneDefinable",
+        "Cslib.Logic.SO.Ordered.sigmaOneDefinable_one_iff_eso",
+    ),
+    ("Π₁¹", "SO∃"): (
+        "Cslib.Logic.SO.Ordered.compl_sigmaOneDefinable_iff_piOneDefinable",
+        "Cslib.Logic.SO.Ordered.sigmaOneDefinable_one_iff_eso",
+    ),
+    ("Σ₂¹", "Π₂¹"): ("Cslib.Logic.SO.Ordered.compl_piOneDefinable_iff_sigmaOneDefinable",),
+    ("Π₂¹", "Σ₂¹"): ("Cslib.Logic.SO.Ordered.compl_sigmaOneDefinable_iff_piOneDefinable",),
+}
+
+# Additional descriptive-complexity entries activated automatically once present in the index
+# (without failing `--strict-references` before those theorems land on `main`).
+OPTIONAL_EXTRA: list[tuple[str, str, str, str]] = [
+    ("FO(IFP)", "eq", "FO(LFP)", "Cslib.Logic.FO.Ordered.ifpDefinable_iff_lfpDefinable"),
+]
+
+OPTIONAL_CAPTURES: dict[str, str] = {
+    "FO(IFP)": "Cslib.Logic.FO.Ordered.ifpDefinable_iff_encodedLanguage_mem_P",
+}
+
 # Instances of parametric theorems: (A, relation, B, applied declaration). Every head identifier
 # must exist in the doc-gen4 index or the build fails. Optional entries (with a 5th `True` flag)
 # are included automatically when their head declaration is present in the index, preserving
@@ -439,6 +518,8 @@ EXTRA: list[tuple] = [
     ("Π₁¹", "subset", "Π₂¹", "Cslib.Logic.SO.Ordered.PiOneDefinable.mono (k := 1) (k' := 2)", True),
     ("Σ₂¹", "subset", "SO", "Cslib.Logic.SO.Ordered.SigmaOneDefinable.toSODefinable (k := 2)", True),
     ("Π₂¹", "subset", "SO", "Cslib.Logic.SO.Ordered.PiOneDefinable.toSODefinable (k := 2)", True),
+    ("FO(PFP)", "not_subset", "FO(TC)", "Cslib.Logic.FO.Ordered.exists_pfpDefinable_not_tcDefinable", True),
+    ("FO(DTC)", "not_subset", "FO", "Cslib.Logic.FO.Ordered.exists_dtcDefinable_not_foDefinable", True),
 ]
 
 # Multi-theorem instances: (A, relation, B, displayed proof term, declarations). Included when every
@@ -890,6 +971,9 @@ def library_facts(grid: dict[str, str], theorems: dict[str, tuple[str, str]]):
                     continue
                 raise ValueError(f"`{name}` (in EXTRA) is not a theorem in the declaration index")
             facts.append((a, relation, b, applied))
+    for a, relation, b, applied in OPTIONAL_EXTRA:
+        if a in grid and b in grid and applied.split()[0] in theorems:
+            facts.append((a, relation, b, applied))
     for a, relation, b, display, decls in COMPOUND_EXTRA:
         if a in grid and b in grid and all(d in theorems for d in decls):
             facts.append((a, relation, b, display))
@@ -900,18 +984,32 @@ def library_facts(grid: dict[str, str], theorems: dict[str, tuple[str, str]]):
 COMPOUND_DECLS: dict[str, tuple[str, ...]] = {e[3]: e[4] for e in COMPOUND_EXTRA}
 
 
-def _co_partner(x: str) -> str | None:
-    return x if x in CO_CLOSED else COMPLEMENT.get(x)
+def _co_partner(x: str, co_closed: dict[str, str] | None = None,
+                complement_pairs: dict[str, str] | None = None) -> str | None:
+    cc = CO_CLOSED if co_closed is None else co_closed
+    cp = COMPLEMENT if complement_pairs is None else complement_pairs
+    return x if x in cc else cp.get(x)
 
 
-def _co_reason(x: str) -> str:
-    if x in CO_CLOSED:
-        return f"{x} = co({x}) ({CO_CLOSED[x]})"
-    partner = COMPLEMENT.get(x)
+def _co_reason(x: str, co_closed: dict[str, str] | None = None,
+               complement_pairs: dict[str, str] | None = None) -> str:
+    cc = CO_CLOSED if co_closed is None else co_closed
+    cp = COMPLEMENT if complement_pairs is None else complement_pairs
+    if x in cc:
+        return f"{x} = co({x}) ({cc[x]})"
+    partner = cp.get(x)
     return f"co({x}) = {partner}" if partner else ""
 
 
-def close_with_witnesses(nodes, facts, complements: bool):
+def close_with_witnesses(
+    nodes,
+    facts,
+    complements: bool,
+    *,
+    co_closed: dict[str, str] | None = None,
+    complement_pairs: dict[str, str] | None = None,
+    co_theorems: dict[str, tuple[str, ...]] | None = None,
+):
     """Close `facts` under transitivity, outward non-inclusion propagation, and optional
     complements, returning `(sub_wit, non_wit)`:
 
@@ -974,6 +1072,16 @@ def close_with_witnesses(nodes, facts, complements: bool):
                         q.append(nxt)
         return paths
 
+    def _step_co_decls(a: str, b: str) -> list[str]:
+        if not co_theorems:
+            return []
+        out: list[str] = []
+        for cls in (a, b):
+            for decl in co_theorems.get(cls, ()):
+                if decl not in out:
+                    out.append(decl)
+        return out
+
     sub_wit = shortest_paths()
     if complements:
         # Close inclusions under complements and transitivity to a mutual fixed point, so classes
@@ -983,7 +1091,8 @@ def close_with_witnesses(nodes, facts, complements: bool):
             for (a, b), chain in list(sub_wit.items()):
                 if a == b:
                     continue
-                ca, cb = _co_partner(a), _co_partner(b)
+                ca = _co_partner(a, co_closed, complement_pairs)
+                cb = _co_partner(b, co_closed, complement_pairs)
                 if ca and cb and ca in node_set and cb in node_set and (ca, cb) not in sub_wit:
                     step = {
                         "kind": "complement",
@@ -992,10 +1101,14 @@ def close_with_witnesses(nodes, facts, complements: bool):
                         "rhs": cb,
                         "from_lhs": a,
                         "from_rhs": b,
-                        "why": f"{_co_reason(a)}; {_co_reason(b)}",
+                        "why": f"{_co_reason(a, co_closed, complement_pairs)}; "
+                               f"{_co_reason(b, co_closed, complement_pairs)}",
                         "via": chain if len(chain) > 1 else [],
                         "ref": chain[0]["ref"] if len(chain) == 1 else "",
                     }
+                    decls = _step_co_decls(a, b)
+                    if decls:
+                        step["co_decls"] = decls
                     if add_edge(ca, cb, step, edge_rank["complement"]):
                         added = True
             if not added:
@@ -1029,19 +1142,38 @@ def close_with_witnesses(nodes, facts, complements: bool):
     if complements:
         while True:
             added = False
-            for (a, b), wit in list(non_wit.items()):
-                ca, cb = _co_partner(a), _co_partner(b)
+            # Complement direct/unpropagated separations first, then propagated separations
+            # (preserving the full underlying derivation in `non_via` without misattributing `ref`).
+            ordered = sorted(
+                non_wit.items(),
+                key=lambda kv: (len(kv[1]["left"]) + len(kv[1]["right"]), kv[0]),
+            )
+            for (a, b), wit in ordered:
+                ca = _co_partner(a, co_closed, complement_pairs)
+                cb = _co_partner(b, co_closed, complement_pairs)
                 if ca and cb and ca in node_set and cb in node_set and (ca, cb) not in non_wit:
-                    if add_base_non(ca, cb, {
+                    is_direct = not wit["left"] and not wit["right"]
+                    step = {
                         "kind": "complement",
                         "lhs": ca,
                         "rel": "not_subset",
                         "rhs": cb,
                         "from_lhs": a,
                         "from_rhs": b,
-                        "why": f"{_co_reason(a)}; {_co_reason(b)}",
-                        "ref": wit["base"].get("ref", ""),
-                    }):
+                        "why": f"{_co_reason(a, co_closed, complement_pairs)}; "
+                               f"{_co_reason(b, co_closed, complement_pairs)}",
+                        "ref": wit["base"].get("ref", "") if is_direct else "",
+                    }
+                    if is_direct and wit["base"].get("stated"):
+                        step["stated"] = wit["base"]["stated"]
+                    if not is_direct:
+                        step["non_via"] = wit
+                    elif wit["base"].get("non_via"):
+                        step["non_via"] = wit["base"]["non_via"]
+                    decls = _step_co_decls(a, b)
+                    if decls:
+                        step["co_decls"] = decls
+                    if add_base_non(ca, cb, step):
                         added = True
             if not added:
                 break
@@ -1224,9 +1356,17 @@ def _decl_tokens(applied: str) -> list[str]:
 
 def _enrich_lib_step(step: dict, theorems: dict[str, tuple[str, str]]) -> dict:
     ref = step.get("ref", "")
-    out = {"lhs": step["lhs"], "rel": SYMBOL.get(step["rel"], step["rel"]), "rhs": step["rhs"]}
+    out: dict = {"lhs": step["lhs"], "rel": SYMBOL.get(step["rel"], step["rel"]), "rhs": step["rhs"]}
+    if step.get("kind") == "complement":
+        out["kind"] = "complement"
+        out["from"] = f"{step['from_lhs']} {out['rel']} {step['from_rhs']}"
+        if step.get("via"):
+            out["via"] = [_enrich_lib_step(s, theorems) for s in step["via"]]
+        if step.get("non_via"):
+            out["nonVia"] = _enrich_non(step["non_via"], theorems)
     if step.get("stated"):
         out["stated"] = step["stated"]
+    aux: list[dict] = []
     if ref:
         toks = _decl_tokens(ref)
         primary = toks[0]
@@ -1234,11 +1374,18 @@ def _enrich_lib_step(step: dict, theorems: dict[str, tuple[str, str]]) -> dict:
             full, href = theorems[primary]
             if ref in COMPOUND_DECLS:
                 out["decl"] = ref
-                out["aux"] = [{"decl": theorems[t][0], "href": theorems[t][1]}
-                              for t in toks[1:] if t in theorems]
+                aux.extend({"decl": theorems[t][0], "href": theorems[t][1]}
+                           for t in toks[1:] if t in theorems)
             else:
                 out["decl"] = full + ref[len(primary):]
             out["href"] = href
+    for t in step.get("co_decls", ()):
+        if t in theorems:
+            entry = {"decl": theorems[t][0], "href": theorems[t][1]}
+            if entry not in aux:
+                aux.append(entry)
+    if aux:
+        out["aux"] = aux
     return out
 
 
@@ -1258,6 +1405,8 @@ def _enrich_lit_step(step: dict) -> dict:
         out["from"] = f"{step['from_lhs']} {out['rel']} {step['from_rhs']}"
     if step.get("via"):
         out["via"] = [_enrich_lit_step(s) for s in step["via"]]
+    if step.get("non_via"):
+        out["nonVia"] = _enrich_non(step["non_via"], None)
     return out
 
 
@@ -1310,7 +1459,28 @@ def build_grid(tab_id: str, title: str, grid: dict[str, str], intro: str,
         if relation == "ssubset":
             direct_non.setdefault((b, a), declaration)
 
-    proved, refuted = close_with_witnesses(nodes, facts, complements=False)
+    lib_co_closed: dict[str, str] = {}
+    lib_complement: dict[str, str] = {}
+    lib_co_theorems: dict[str, tuple[str, ...]] = {}
+    if tab_id in COMPLEMENT_TABS:
+        for cls, (decl, _) in CO_CLOSED_THEOREMS.items():
+            if cls in grid and decl in theorems:
+                lib_co_closed[cls] = CO_CLOSED.get(cls, decl)
+                lib_co_theorems[cls] = (decl,)
+        for a, b in COMPLEMENT.items():
+            decls = COMPLEMENT_THEOREMS.get((a, b), ())
+            if a in grid and b in grid and decls and all(d in theorems for d in decls):
+                lib_complement[a] = b
+                lib_co_theorems[a] = decls
+
+    proved, refuted = close_with_witnesses(
+        nodes,
+        facts,
+        complements=bool(lib_co_closed or lib_complement),
+        co_closed=lib_co_closed,
+        complement_pairs=lib_complement,
+        co_theorems=lib_co_theorems,
+    )
     literature = [f for f in LITERATURE if f[0] in grid and f[2] in grid]
     known, false = close_with_witnesses(nodes, literature, complements=tab_id in COMPLEMENT_TABS)
 
@@ -1509,8 +1679,12 @@ box above narrows these lists and fades non-matching classes in the diagram.</sp
         capture: dict = {}
         if n in CAPTURES:
             cap_cls, cap_decl, cap_src = CAPTURES[n]
+            if not cap_decl and n in OPTIONAL_CAPTURES and OPTIONAL_CAPTURES[n] in theorems:
+                cap_decl = OPTIONAL_CAPTURES[n]
             capture = {"cls": cap_cls, "decl": cap_decl if cap_decl in exact_links else "",
                        "href": exact_links.get(cap_decl, ""), "source": cap_src}
+        co_decl_info = CO_CLOSED_THEOREMS.get(n)
+        co_decl = co_decl_info[0] if co_decl_info and co_decl_info[0] in theorems else ""
         classes_meta[n] = {
             "capture": capture,
             "family": fam,
@@ -1519,6 +1693,8 @@ box above narrows these lists and fades non-matching classes in the diagram.</sp
             "href": exact_links.get(full_decl, ""),
             "desc": desc,
             "coClosed": CO_CLOSED.get(n, ""),
+            "coClosedDecl": theorems[co_decl][0] if co_decl else "",
+            "coClosedHref": theorems[co_decl][1] if co_decl else "",
             "complement": COMPLEMENT.get(n, ""),
             "up": [x for x in nodes if x != n and (n, x) in known],
             "down": [x for x in nodes if x != n and (x, n) in known],
@@ -1732,10 +1908,18 @@ def render(index: dict) -> str:
         f"<tr><td>{html.escape(f'{a} {SYMBOL[relation]} {b}')}</td><td>{inline(source)}</td></tr>"
         for a, relation, b, source in LITERATURE
     )
-    co_closed = "".join(
-        f"<tr><td>{html.escape(name)}</td><td>{inline(source)}</td></tr>"
-        for name, source in CO_CLOSED.items()
-    )
+    co_closed_rows = []
+    for name, source in CO_CLOSED.items():
+        info = CO_CLOSED_THEOREMS.get(name)
+        if info and info[0] in theorems:
+            full, link = theorems[info[0]]
+            thm_cell = f'<a href="{html.escape(link)}"><code>{html.escape(full)}</code></a>'
+        else:
+            thm_cell = "<em>literature only</em>"
+        co_closed_rows.append(
+            f"<tr><td>{html.escape(name)}</td><td>{thm_cell}</td><td>{inline(source)}</td></tr>"
+        )
+    co_closed = "".join(co_closed_rows)
     pairs = ", ".join(f"<code>{html.escape(a)}</code>/<code>{html.escape(b)}</code>"
                       for a, b in COMPLEMENT.items() if list(COMPLEMENT).index(a) < list(COMPLEMENT).index(b))
     payload = {"tabs": tabs_payload, "familyLabels": FAMILY_LABELS}
@@ -1785,7 +1969,7 @@ Complements are used in the literature closure of the uniform and descriptive gr
 listed below and for the symmetric pairs {pairs}.</p>
 <div class="table-scroll"><table class="list"><thead><tr><th scope="col">Literature fact</th><th scope="col">Cited source</th></tr></thead>
 <tbody>{sources}</tbody></table></div>
-<div class="table-scroll"><table class="list"><thead><tr><th scope="col">Class</th><th scope="col">Complement closure reason</th></tr></thead>
+<div class="table-scroll"><table class="list"><thead><tr><th scope="col">Class</th><th scope="col">Verified theorem</th><th scope="col">Complement closure reason</th></tr></thead>
 <tbody>{co_closed}</tbody></table></div>
 </details>
 <p class="zoo-note">Unconditional theorems named <code>A_subset_B</code>, <code>A_ssubset_B</code>,
@@ -1805,6 +1989,9 @@ def full_name_references() -> list[str]:
     refs = [e[3].split()[0] for e in EXTRA if e[3].startswith("Cslib.")]
     refs += [d for e in COMPOUND_EXTRA for d in e[4] if d.startswith("Cslib.")]
     refs += [decl for _, decl, _ in CAPTURES.values() if decl]
+    refs += [decl for decl, optional in CO_CLOSED_THEOREMS.values() if not optional]
+    refs += [d for decls in COMPLEMENT_THEOREMS.values() for d in decls]
+    refs += [decl for _, _, decl, _, _ in FRONTIER_HIGHLIGHTS if decl]
     return sorted(set(refs))
 
 

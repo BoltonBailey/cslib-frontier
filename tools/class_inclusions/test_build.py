@@ -20,6 +20,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import build as ci  # noqa: E402
+import verify_edges as ve  # noqa: E402
 
 
 def theorem(module: str, name: str) -> dict:
@@ -214,6 +215,9 @@ mutual
 theorem x : True := trivial
 end
 end Foo
+@[expose] public section Exposed
+public theorem pub_t : True := trivial
+end Exposed
 namespace B
 @[simp] protected theorem y : True := trivial
 theorem C.z : True := trivial
@@ -224,36 +228,12 @@ end Cslib.A
 lemma w : True := trivial
 """
         self.assertEqual(lean_theorem_full_names(src),
-                         {"Cslib.A.x", "Cslib.A.B.y", "Cslib.A.B.C.z", "top", "w"})
+                         {"Cslib.A.x", "Cslib.A.pub_t", "Cslib.A.B.y", "Cslib.A.B.C.z", "top", "w"})
 
 
 def lean_theorem_full_names(text: str) -> set[str]:
     """Fully qualified names of the public theorems and lemmas declared in Lean source `text`."""
-    scopes: list[list[str]] = []
-    out: set[str] = set()
-    text = re.sub(r"/-.*?-/", "", text, flags=re.S)
-    for line in text.splitlines():
-        line = line.split("--", 1)[0].strip()
-        m = re.match(r"(namespace|(?:(?:public|noncomputable)\s+)*section|mutual|end)\b\s*([^\s]*)", line)
-        if m:
-            kw, arg = m.groups()
-            if kw == "namespace":
-                scopes.append(arg.split("."))
-            elif kw.endswith("section") or kw == "mutual":
-                scopes.append([])
-            elif scopes:
-                scopes.pop()
-            continue
-        m = re.match(r"(?:@\[[^\]]*\]\s*)?((?:private|protected)\s+)?(?:theorem|lemma)\s+([^\s:({\[]+)",
-                     line)
-        if not m or (m.group(1) or "").strip() == "private":
-            continue
-        name = m.group(2)
-        if name.startswith("_root_."):
-            out.add(name[len("_root_."):])
-        else:
-            out.add(".".join([p for scope in scopes for p in scope] + [name]))
-    return out
+    return set(ve.parse_public_theorems("<memory>", text))
 
 
 class IndexTests(unittest.TestCase):
@@ -550,6 +530,288 @@ class IndexTests(unittest.TestCase):
                         x0 - 1.0 <= px <= x1 + 1.0 and y0 - 1.0 <= py <= y1 + 1.0,
                         f"separation {u} ⊊ {v} passes near/inside {cid} at ({px:.1f},{py:.1f})",
                     )
+
+
+class KernelVerificationTests(unittest.TestCase):
+    def test_co_closed_and_complement_theorem_tables_are_consistent(self) -> None:
+        for cls in ci.CO_CLOSED_THEOREMS:
+            self.assertIn(cls, ci.CO_CLOSED, f"{cls} in CO_CLOSED_THEOREMS missing from CO_CLOSED")
+        for a, b in ci.COMPLEMENT.items():
+            self.assertIn((a, b), ci.COMPLEMENT_THEOREMS,
+                          f"missing COMPLEMENT_THEOREMS entry for ({a}, {b})")
+
+    def test_library_complement_closure_uses_verified_theorems_only(self) -> None:
+        # Without `compl_mem_P` and `mem_coNP`, `P ⊆ NP` does NOT close to `P ⊆ coNP` in the library layer.
+        idx_no_co = _base_extra_index()
+        page_no_co = ci.render(idx_no_co)
+        m0 = re.search(r'<script id="zoo-data" type="application/json">(.*?)</script>', page_no_co, re.S)
+        self.assertIsNotNone(m0)
+        u0 = next(t for t in json.loads(m0.group(1))["tabs"] if t["id"] == "uniform")
+        self.assertEqual(u0["cells"]["P:coNP"]["s"], "known")
+
+        # Once `compl_mem_P` and `mem_coNP` are in the index, `P ⊆ coNP` becomes a verified library chain
+        # citing both Lean theorems in `aux`.
+        idx_co = _base_extra_index()
+        idx_co["declarations"]["Cslib.Complexity.compl_mem_P"] = theorem("P", "Cslib.Complexity.compl_mem_P")
+        idx_co["declarations"]["Cslib.Complexity.mem_coNP"] = theorem("NP", "Cslib.Complexity.mem_coNP")
+        page_co = ci.render(idx_co)
+        self.assertIn("Cslib.Complexity.compl_mem_P", page_co)
+        m1 = re.search(r'<script id="zoo-data" type="application/json">(.*?)</script>', page_co, re.S)
+        self.assertIsNotNone(m1)
+        u1 = next(t for t in json.loads(m1.group(1))["tabs"] if t["id"] == "uniform")
+        self.assertEqual(u1["cells"]["P:coNP"]["s"], "chained")
+        step = u1["cells"]["P:coNP"]["chain"][0]
+        self.assertEqual(step["kind"], "complement")
+        aux_decls = {a["decl"] for a in step["aux"]}
+        self.assertEqual(aux_decls, {"Cslib.Complexity.compl_mem_P", "Cslib.Complexity.mem_coNP"})
+        self.assertEqual(u1["classes"]["P"]["coClosedDecl"], "Cslib.Complexity.compl_mem_P")
+
+    def test_complement_of_propagated_non_inclusion_preserves_derivation(self) -> None:
+        # 1. Uniform: EXPSPACE ⊄ coNP from NP ⊊ NEXP and NEXP ⊆ EXPSPACE when NEXP has no co-partner.
+        _, non_u = ci.close_with_witnesses(
+            ["NP", "coNP", "NEXP", "EXPSPACE"],
+            [
+                ("NP", "ssubset", "NEXP", "NP_ssubset_NEXP"),
+                ("NEXP", "subset", "EXPSPACE", "NEXP_subset_EXPSPACE"),
+            ],
+            complements=True,
+            co_closed={"EXPSPACE": "deterministic space"},
+            complement_pairs={"NP": "coNP", "coNP": "NP"},
+        )
+        wit_u = non_u[("EXPSPACE", "coNP")]
+        base_u = wit_u["base"]
+        self.assertEqual(base_u["kind"], "complement")
+        self.assertEqual((base_u["from_lhs"], base_u["from_rhs"]), ("EXPSPACE", "NP"))
+        self.assertEqual(base_u["ref"], "")
+        self.assertIn("non_via", base_u)
+        self.assertEqual((base_u["non_via"]["z"], base_u["non_via"]["y"]), ("NEXP", "NP"))
+        self.assertEqual(base_u["non_via"]["base"]["ref"], "NP_ssubset_NEXP")
+        self.assertEqual(base_u["non_via"]["base"]["stated"], "NP ⊊ NEXP")
+        self.assertEqual(len(base_u["non_via"]["left"]), 1)
+
+        # 2. Direct separation complement preserves both `ref` and `stated`.
+        _, non_d = ci.close_with_witnesses(
+            ["NP", "coNP", "EXP"],
+            [("NP", "ssubset", "EXP", "NP_ssubset_EXP")],
+            complements=True,
+            co_closed={"EXP": "deterministic time"},
+            complement_pairs={"NP": "coNP", "coNP": "NP"},
+        )
+        base_d = non_d[("EXP", "coNP")]["base"]
+        self.assertEqual(base_d["kind"], "complement")
+        self.assertEqual(base_d["ref"], "NP_ssubset_EXP")
+        self.assertEqual(base_d["stated"], "NP ⊊ EXP")
+        self.assertNotIn("non_via", base_d)
+
+        # 3. Descriptive end-to-end render: Π₁¹ ⊄ FO via Definable.compl must keep the full
+        # FO(DTC) ⊆ SO∃ propagation in `nonVia` and must not misattribute
+        # `exists_dtcDefinable_not_foDefinable` directly.
+        idx = _base_extra_index()
+        desc_decls = [
+            "Cslib.Logic.FO.Ordered.Definable.compl",
+            "Cslib.Logic.SO.Ordered.compl_sigmaOneDefinable_iff_piOneDefinable",
+            "Cslib.Logic.SO.Ordered.compl_piOneDefinable_iff_sigmaOneDefinable",
+            "Cslib.Logic.SO.Ordered.sigmaOneDefinable_one_iff_eso",
+            "Cslib.Logic.FO.Ordered.exists_dtcDefinable_not_foDefinable",
+            "Cslib.Logic.FO.Ordered.DTCDefinable.tcDefinable",
+            "Cslib.Logic.FO.Ordered.kromDefinable_iff_tcDefinable",
+            "Cslib.Logic.FO.Ordered.KromDefinable.esoDefinable",
+        ]
+        for d in desc_decls:
+            idx["declarations"][d] = theorem("Logics/Desc", d)
+        page = ci.render(idx)
+        m = re.search(r'<script id="zoo-data" type="application/json">(.*?)</script>', page, re.S)
+        self.assertIsNotNone(m)
+        desc_tab = next(t for t in json.loads(m.group(1))["tabs"] if t["id"] == "descriptive")
+        cell = desc_tab["cells"]["Π₁¹:FO"]
+        self.assertEqual(cell["s"], "refuted_chained")
+        base = cell["non"]["base"]
+        self.assertEqual(base["kind"], "complement")
+        self.assertEqual(base["from"], "SO∃ ⊄ FO")
+        self.assertNotIn("decl", base)
+        self.assertIn("nonVia", base)
+        self.assertEqual((base["nonVia"]["z"], base["nonVia"]["y"]), ("FO(DTC)", "FO"))
+        self.assertEqual(base["nonVia"]["base"]["decl"], "Cslib.Logic.FO.Ordered.exists_dtcDefinable_not_foDefinable")
+        self.assertGreaterEqual(len(base["nonVia"]["left"]), 3)
+
+    def test_verify_edges_rejects_conditional_or_sorry_theorems(self) -> None:
+        good_src = """namespace Cslib.Complexity
+/-!
+Multi-line docstring
+to verify line preservation.
+-/
+theorem P_subset_NP {α : Type} (enc : α ↪ List Bool) : P enc ⊆ NP enc := by
+  exact Subset.rfl
+end Cslib.Complexity
+"""
+        parsed = ve.parse_public_theorems("CslibFrontier/Computability/Complexity/Test.lean", good_src)
+        self.assertIn("Cslib.Complexity.P_subset_NP", parsed)
+        self.assertEqual(parsed["Cslib.Complexity.P_subset_NP"]["line"], 6)
+        binders, ret = ve.split_binders_and_type(parsed["Cslib.Complexity.P_subset_NP"]["signature"], "P_subset_NP")
+        self.assertEqual(ve.conditional_binders(binders), [])
+        self.assertFalse(ve.has_top_level_arrow(ret))
+        self.assertTrue(ve.relation_matches_type("subset", ret))
+        self.assertIsNone(ve.BYPASS_RE.search(parsed["Cslib.Complexity.P_subset_NP"]["body"]))
+
+        # Conditional binders across (), {}, ⦃⦄, [], including nested parens, Nonempty, and Inhabited.
+        for sig, expected in [
+            ("theorem P_eq_NP (hPRG : LogSeedPRGExists) (enc : α ↪ List Bool) : P enc = NP enc",
+             ["(hPRG : LogSeedPRGExists)"]),
+            ("theorem P_eq_NP (h : (L ∈ NP enc) → (L ∈ P enc)) (enc : α ↪ List Bool) : P enc = NP enc",
+             ["(h : (L ∈ NP enc) → (L ∈ P enc))"]),
+            ("theorem P_eq_NP {h : P enc = NP enc} (enc : α ↪ List Bool) : P enc = NP enc",
+             ["{h : P enc = NP enc}"]),
+            ("theorem P_eq_NP ⦃h : P enc ⊆ NP enc⦄ (enc : α ↪ List Bool) : P enc = NP enc",
+             ["⦃h : P enc ⊆ NP enc⦄"]),
+            ("theorem P_eq_NP [Fact (P enc = NP enc)] (enc : α ↪ List Bool) : P enc = NP enc",
+             ["[Fact (P enc = NP enc)]"]),
+            ("theorem NP_subset_P [Nonempty (NP enc ⊆ P enc)] (enc : α ↪ List Bool) : NP enc ⊆ P enc",
+             ["[Nonempty (NP enc ⊆ P enc)]"]),
+            ("theorem NP_subset_P [(Fact (NP enc ⊆ P enc))] (enc : α ↪ List Bool) : NP enc ⊆ P enc",
+             ["[(Fact (NP enc ⊆ P enc))]"]),
+            ("theorem NP_subset_P [Inhabited (P enc = NP enc)] (enc : α ↪ List Bool) : NP enc ⊆ P enc",
+             ["[Inhabited (P enc = NP enc)]"]),
+        ]:
+            b, _ = ve.split_binders_and_type(sig, sig.split()[1])
+            self.assertEqual(ve.conditional_binders(b), expected, sig)
+
+        # Enclosing conditional `variable` declarations (including comment-split multi-line ones)
+        # must be tracked into `scope_variables`.
+        var_src = """namespace Cslib.Complexity
+section Bad
+variable {α : Type}
+  -- intervening line comment must not split variable continuation
+  (h : P enc = NP enc)
+theorem P_eq_NP (enc : α ↪ List Bool) : P enc = NP enc := by exact h
+end Bad
+theorem L_subset_P {α : Type} (enc : α ↪ List Bool) : L enc ⊆ P enc := by exact Subset.rfl
+end Cslib.Complexity
+"""
+        parsed_var = ve.parse_public_theorems("CslibFrontier/Computability/Complexity/Var.lean", var_src)
+        self.assertEqual(parsed_var["Cslib.Complexity.P_eq_NP"]["scope_variables"], ["(h : P enc = NP enc)"])
+        self.assertEqual(parsed_var["Cslib.Complexity.L_subset_P"]["scope_variables"], [])
+
+        # Parenthesized `→`/`->`, `∀`/`forall`, compound `∨`/`∧`/`↔` return types, and bypasses.
+        for bad_ret in [
+            "P enc = NP enc → EXP enc = NEXP enc",
+            "P enc = NP enc -> EXP enc = NEXP enc",
+            "(P enc = NP enc → NP enc ⊆ P enc)",
+            "(¬ (P enc ⊆ NP enc) → False)",
+            "∀ (_ : P enc = NP enc), NP enc ⊆ P enc",
+            "forall (_ : P enc = NP enc), NP enc ⊆ P enc",
+        ]:
+            self.assertTrue(ve.has_top_level_arrow(bad_ret), bad_ret)
+
+        for rel, bad_ret in [
+            ("subset", "¬ (P enc ⊆ NP enc)"),
+            ("subset", "Not (P enc ⊆ NP enc)"),
+            ("subset", "NP enc ⊆ P enc ∨ True"),
+            ("subset", "NP enc ⊆ P enc ∧ True"),
+            ("subset", "NP enc ⊆ P enc ↔ NP enc ⊆ P enc"),
+            ("subset", "∀ (_ : P enc = NP enc), NP enc ⊆ P enc"),
+            ("ssubset", "P enc ⊆ NP enc"),
+            ("ssubset", "P enc ⊂ NP enc ∨ True"),
+            ("eq", "P enc = NP enc ∨ True"),
+            ("not_subset", "¬ (P enc ⊆ NP enc) ∨ True"),
+            ("not_subset", "¬ (P enc ⊆ NP enc) ↔ False"),
+            ("not_subset", "¬ (P enc ⊆ NP enc ∧ False)"),
+            ("not_subset", "(¬ (P enc ⊆ NP enc) → False)"),
+            ("not_subset", "¬ (¬ (P enc ⊆ NP enc))"),
+        ]:
+            self.assertFalse(ve.relation_matches_type(rel, bad_ret), f"{rel}: {bad_ret}")
+
+        self.assertTrue(ve.relation_matches_type("not_subset", "¬ (P enc ⊆ NP enc)"))
+        self.assertTrue(ve.relation_matches_type("not_subset", "Not (P enc ⊆ NP enc)"))
+        self.assertIsNotNone(ve.BYPASS_RE.search("theorem foo : True := by sorry"))
+        self.assertIsNotNone(ve.BYPASS_RE.search("theorem bar : True := by native_decide"))
+
+        # Lex-order comment stripping: `-- ... /-` before a later `/- ... -/`, nested `/- /- -/ -/`,
+        # and indented `mutual` sibling theorems must not erase `sorry` or swallow declarations.
+        lex_src = """namespace Cslib.Complexity
+-- line comment containing /- must not open a block comment
+theorem NP_subset_P {α : Type} (enc : α ↪ List Bool) : NP enc ⊆ P enc := by
+  sorry
+/- outer /- nested "unmatched quote -/ still comment -/
+mutual
+  theorem helper : True := trivial
+  theorem P_eq_NP {α : Type} (enc : α ↪ List Bool) : P enc = NP enc := by
+    sorry
+end
+end Cslib.Complexity
+"""
+        parsed_lex = ve.parse_public_theorems("CslibFrontier/Computability/Complexity/Lex.lean", lex_src)
+        self.assertIn("Cslib.Complexity.NP_subset_P", parsed_lex)
+        self.assertIn("Cslib.Complexity.P_eq_NP", parsed_lex)
+        self.assertEqual(parsed_lex["Cslib.Complexity.NP_subset_P"]["line"], 3)
+        self.assertEqual(parsed_lex["Cslib.Complexity.P_eq_NP"]["line"], 8)
+        self.assertIsNotNone(ve.BYPASS_RE.search(parsed_lex["Cslib.Complexity.NP_subset_P"]["body"]))
+        self.assertIsNotNone(ve.BYPASS_RE.search(parsed_lex["Cslib.Complexity.P_eq_NP"]["body"]))
+        self.assertIsNone(ve.BYPASS_RE.search(parsed_lex["Cslib.Complexity.helper"]["body"]))
+
+    def test_verify_edges_audits_optional_theorems_and_emits_valid_lean_header(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = pathlib.Path(tmp)
+            p_extra = t / "CslibFrontier" / "Computability" / "Circuit" / "Extra.lean"
+            p_extra.parent.mkdir(parents=True)
+            p_extra.write_text(
+                "namespace Cslib\n"
+                "theorem NC_subset_AC : True := trivial\n"
+                "theorem NC_mono : True := trivial\n"
+                "theorem AC_subset_NC_succ : True := trivial\n"
+                "theorem NC_subset_PPoly : True := trivial\n"
+                "theorem AC_subset_PPoly : True := trivial\n"
+                "end Cslib\n",
+                encoding="utf-8",
+            )
+            p = t / "CslibFrontier" / "Logics" / "FirstOrder" / "Ordered" / "Opt.lean"
+            p.parent.mkdir(parents=True)
+            p.write_text(
+                "namespace Cslib.Logic.FO.Ordered\n"
+                "theorem Definable.compl : True := by sorry\n"
+                "theorem ifpDefinable_iff_encodedLanguage_mem_P : True := trivial\n"
+                "end Cslib.Logic.FO.Ordered\n",
+                encoding="utf-8",
+            )
+            errors, _ = ve.audit_repository(t)
+            self.assertTrue(
+                any("Definable.compl" in e and "kernel bypass" in e for e in errors),
+                f"expected optional CO_CLOSED sorry to be reported, got {errors}",
+            )
+            out_lean = t / "CheckZoo.lean"
+            n_emitted = ve.emit_lean_verifier(t, out_lean)
+            lines = out_lean.read_text(encoding="utf-8").splitlines()
+            import_idxs = [i for i, ln in enumerate(lines) if ln.startswith("import ")]
+            doc_idxs = [i for i, ln in enumerate(lines) if ln.startswith("/-!")]
+            print_lines = [ln for ln in lines if ln.startswith("#print axioms ")]
+            self.assertEqual(n_emitted, len(print_lines))
+            self.assertEqual(n_emitted, 7)
+            self.assertTrue(import_idxs and doc_idxs)
+            self.assertLess(max(import_idxs), min(doc_idxs))
+            self.assertIn("#print axioms Cslib.Logic.FO.Ordered.Definable.compl", print_lines)
+            self.assertIn(
+                "#print axioms Cslib.Logic.FO.Ordered.ifpDefinable_iff_encodedLanguage_mem_P",
+                print_lines,
+            )
+
+    def test_verify_edges_passes_on_repository_source(self) -> None:
+        lib = REPO / "CslibFrontier"
+        if not lib.is_dir():
+            self.skipTest("CslibFrontier/ not present")
+        errors, report = ve.audit_repository(REPO)
+        self.assertEqual(errors, [], "\n".join(errors))
+        self.assertGreater(report["zoo_theorems_audited"], 200)
+        self.assertGreaterEqual(report["verified_co_closed"], 27)
+        with tempfile.TemporaryDirectory() as tmp:
+            out_lean = pathlib.Path(tmp) / "VerifyZoo.lean"
+            n_emitted = ve.emit_lean_verifier(REPO, out_lean)
+            lines = out_lean.read_text(encoding="utf-8").splitlines()
+            import_idxs = [i for i, ln in enumerate(lines) if ln.startswith("import ")]
+            doc_idxs = [i for i, ln in enumerate(lines) if ln.startswith("/-!")]
+            print_idxs = [i for i, ln in enumerate(lines) if ln.startswith("#print axioms ")]
+            self.assertEqual(n_emitted, len(print_idxs))
+            self.assertGreater(n_emitted, 300)
+            self.assertLess(max(import_idxs), min(doc_idxs))
+            self.assertLess(max(doc_idxs), min(print_idxs))
 
 
 if __name__ == "__main__":
