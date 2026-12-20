@@ -3249,6 +3249,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Exp
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputToTape
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Routing
 public import CslibFrontier.Computability.Communication.Lifting.SafeParities
+public import CslibFrontier.Foundations.Data.ZMod.PolyLift
 public import CslibFrontier.Crypto.Primitives.SLHDSA.Parameters
 public import CslibFrontier.Crypto.Computational.Factoring.LinearRelation
 public import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Correctness
@@ -14781,6 +14782,7 @@ public import CslibFrontier.Computability.Distributed.VectorClock.Clocks
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.PlanarDrawing
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelNormalForm
 public import CslibFrontier.Crypto.Protocols.MPC.OTMultiplication
+public import CslibFrontier.Foundations.Data.ZMod.CircleCard
 public import CslibFrontier.Foundations.Geometry.ArcHomotopy
 public import CslibFrontier.Foundations.Data.Finset.SymmOffDiag
 public import CslibFrontier.Crypto.Computational.OneWay.Concrete
@@ -19795,6 +19797,7 @@ public import CslibFrontier.Computability.MCSP.FullBinaryLowerBound
 public import CslibFrontier.Crypto.Computational.Nonuniform.RandomToRandom
 public import CslibFrontier.Foundations.LinearAlgebra.Interpolation
 public import CslibFrontier.Computability.Automata.Omega.ParityGameDeterminacy.ProgressMeasure
+public import CslibFrontier.Foundations.Data.ZMod.SquareModulus
 public import CslibFrontier.Crypto.Primitives.AMDCode
 public import CslibFrontier.Foundations.Algebra.Order.Round
 public import CslibFrontier.Probability.BitString.Parity

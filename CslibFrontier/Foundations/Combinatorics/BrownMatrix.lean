@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.RectangleFreeMatrix
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Foundations.Data.ZMod.Basic
+import CslibFrontier.Foundations.Data.ZMod.CircleCard
 import Mathlib.Data.Finset.Card
 import Mathlib.NumberTheory.LegendreSymbol.QuadraticReciprocity
 import Mathlib.Tactic.FinCases

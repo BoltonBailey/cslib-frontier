@@ -9,11 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.ZMod.ValMinAbs
-public import Mathlib.Algebra.Order.Round
 public import Mathlib.Data.Rat.Floor
-
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.LinearCombination
 
 /-!
 # Nearest-integer modulus switching
@@ -59,14 +55,15 @@ theorem modulusSwitch_intCast {q p : ℕ} (hq : q ≠ 0) (x : ℤ) :
   obtain ⟨k, hk⟩ := (intCast_eq_intCast_iff_dvd_sub _ _ q).mp
     (coe_valMinAbs (x : ZMod q))
   have hx : x = (x : ZMod q).valMinAbs + q * k := by omega
-  have hq' : (q : ℚ) ≠ 0 := by exact_mod_cast hq
+  have hq' : (q : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hq
   have hs : (p : ℚ) / q * x =
       (p : ℚ) / q * (x : ZMod q).valMinAbs + ((p : ℤ) * k : ℤ) := by
     conv_lhs => rw [hx]
-    push_cast
-    field_simp
-  rw [hs, round_add_intCast]
-  simp [modulusSwitch]
+    rw [Int.cast_add, Int.cast_mul, Int.cast_natCast, mul_add, ← mul_assoc,
+      div_mul_cancel₀ _ hq', Int.cast_mul, Int.cast_natCast]
+  rw [hs, round_add_intCast, Int.cast_add, Int.cast_mul, Int.cast_natCast, ZMod.natCast_self,
+    zero_mul, add_zero]
+  rfl
 
 /-- Integer-only implementation of scaled nearest-integer rounding followed by reduction.
 Both moduli and the signed representative are runtime arithmetic inputs. At zero source or
@@ -79,13 +76,13 @@ including negative half-integer ties towards positive infinity. -/
 theorem round_scale_eq_div {q : ℕ} (hq : 0 < q) (p : ℕ) (x : ℤ) :
     round ((p : ℚ) / q * x) = (2 * (p : ℤ) * x + q) / (2 * (q : ℤ)) := by
   rw [round_eq]
-  have hq' : (q : ℚ) ≠ 0 := by exact_mod_cast hq.ne'
+  have hq' : (q : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hq.ne'
   have h : (p : ℚ) / q * x + 1 / 2 =
       ((2 * (p : ℤ) * x + q : ℤ) : ℚ) / ((2 * q : ℕ) : ℚ) := by
-    push_cast
-    field_simp
-  rw [h, Rat.floor_intCast_div_natCast]
-  norm_cast
+    rw [div_mul_eq_mul_div, div_add_div _ _ hq' two_ne_zero, mul_one, mul_comm (q : ℚ) 2,
+      Int.cast_add, Int.cast_mul, Int.cast_mul, Int.cast_ofNat, Int.cast_natCast, Int.cast_natCast,
+      Nat.cast_mul, Nat.cast_ofNat, mul_comm ((p : ℚ) * x) 2, mul_assoc (2 : ℚ)]
+  rw [h, Rat.floor_intCast_div_natCast, Nat.cast_mul, Nat.cast_ofNat]
 
 /-- The integer-only implementation returns exactly the existing switch's canonical residue. -/
 theorem modulusSwitchResidue_eq_val {q p : ℕ} (hq : 0 < q) (hp : 0 < p) (x : ℤ) :
@@ -101,52 +98,39 @@ bound through `B_M`, so `M` need not be a canonical residue. -/
 theorem modulusSwitch_scale_add_eq {Q q B_M B_e : ℕ} {M e : ℤ}
     (hM : |M| ≤ B_M) (he : |e| ≤ B_e) (hnoise : 2 * (q * B_e + (Q % q) * B_M) < Q) :
     modulusSwitch q ((((Q / q : ℕ) : ℤ) * M + e : ℤ) : ZMod Q) = (M : ZMod q) := by
-  have hQ_pos : 0 < Q := by omega
-  have hQ : (0 : ℚ) < (Q : ℚ) := Nat.cast_pos.mpr hQ_pos
-  have hQq : (q : ℚ) * ((Q / q : ℕ) : ℚ) + ((Q % q : ℕ) : ℚ) = (Q : ℚ) := by
-    exact_mod_cast Nat.div_add_mod Q q
-  rw [modulusSwitch_intCast hQ_pos.ne']
-  have herr_int : 2 * |(q : ℤ) * e - ((Q % q : ℕ) : ℤ) * M| < (Q : ℤ) := by
-    have htri := abs_sub ((q : ℤ) * e) (((Q % q : ℕ) : ℤ) * M)
-    rw [abs_mul, abs_mul, abs_of_nonneg (Int.natCast_nonneg q),
-      abs_of_nonneg (Int.natCast_nonneg _)] at htri
-    have h1 := mul_le_mul_of_nonneg_left he (Int.natCast_nonneg q)
-    have h2 := mul_le_mul_of_nonneg_left hM (Int.natCast_nonneg (Q % q))
-    have hnoise' : 2 * ((q : ℤ) * B_e + ((Q % q : ℕ) : ℤ) * B_M) < (Q : ℤ) := by
-      exact_mod_cast hnoise
-    linarith
-  have herr_q : 2 * |((q : ℤ) * e - ((Q % q : ℕ) : ℤ) * M : ℚ)| < (Q : ℚ) := by
-    exact_mod_cast herr_int
-  have hsplit : (q : ℚ) / (Q : ℚ) * ((((Q / q : ℕ) : ℤ) * M + e : ℤ) : ℚ) =
-      (M : ℚ) + ((q : ℤ) * e - ((Q % q : ℕ) : ℤ) * M : ℚ) / (Q : ℚ) := by
-    field_simp [hQ.ne']
-    simp only [Int.cast_add, Int.cast_mul, Int.cast_natCast]
-    linear_combination (M : ℚ) * hQq
-  have habs := abs_lt.mp (show
-      |((q : ℤ) * e - ((Q % q : ℕ) : ℤ) * M : ℚ)| < (Q : ℚ) / 2 by linarith)
-  have hround : round ((q : ℚ) / (Q : ℚ) * ((((Q / q : ℕ) : ℤ) * M + e : ℤ) : ℚ)) = M := by
-    rw [hsplit, round_eq_iff, Set.mem_Ico]
-    constructor
-    · have : -((1 : ℚ) / 2) ≤ ((q : ℤ) * e - ((Q % q : ℕ) : ℤ) * M : ℚ) / (Q : ℚ) := by
-        rw [le_div_iff₀ hQ]
-        linarith [habs.1]
-      linarith
-    · have : ((q : ℤ) * e - ((Q % q : ℕ) : ℤ) * M : ℚ) / (Q : ℚ) < (1 : ℚ) / 2 := by
-        rw [div_lt_iff₀ hQ]
-        linarith [habs.2]
-      linarith
-  rw [hround]
+  have hQ : 0 < Q := Nat.zero_lt_of_lt hnoise
+  rw [modulusSwitch_intCast hQ.ne', round_scale_eq_div hQ]
+  congr 1
+  set d : ℤ := (q : ℤ) * e - ((Q % q : ℕ) : ℤ) * M
+  have htri : |d| ≤ (q : ℤ) * B_e + ((Q % q : ℕ) : ℤ) * B_M := by
+    refine le_trans ?_ (add_le_add (mul_le_mul_of_nonneg_left he (Int.natCast_nonneg q))
+      (mul_le_mul_of_nonneg_left hM (Int.natCast_nonneg _)))
+    simpa only [abs_mul, abs_of_nonneg (Int.natCast_nonneg _)] using
+      abs_sub ((q : ℤ) * e) (((Q % q : ℕ) : ℤ) * M)
+  have hd : 2 * |d| < (Q : ℤ) :=
+    (mul_le_mul_of_nonneg_left htri (by decide : (0 : ℤ) ≤ 2)).trans_lt (by exact_mod_cast hnoise)
+  have hQq : (q : ℤ) * (Q / q : ℕ) = (Q : ℤ) - (Q % q : ℕ) :=
+    eq_sub_of_add_eq (by exact_mod_cast Nat.div_add_mod Q q)
+  have hnum : 2 * (q : ℤ) * (((Q / q : ℕ) : ℤ) * M + e) + Q = (Q + 2 * d) + 2 * (Q : ℤ) * M := by
+    rw [mul_add, ← mul_assoc (2 * (q : ℤ)), mul_assoc 2 (q : ℤ), hQq, mul_sub, sub_mul,
+      mul_assoc 2 (q : ℤ), mul_assoc 2 ((Q % q : ℕ) : ℤ), mul_sub]
+    abel
+  have hlo : -d ≤ |d| := neg_le_abs d
+  have hhi : d ≤ |d| := le_abs_self d
+  rw [hnum, Int.add_mul_ediv_left _ _ (by omega),
+    Int.ediv_eq_zero_of_lt (by omega) (by omega), zero_add]
 
 /-- Exact half-step boundary of `ZMod.modulusSwitch`: at `Q = 2 * p * B` (`0 < p`, `0 < B`),
 the canonical half-step residue `B` rounds to `1 : ZMod p`. -/
 theorem modulusSwitch_halfStep_eq_one {p B : ℕ} (hp : 0 < p) (hB : 0 < B) :
     ZMod.modulusSwitch p ((B : ℤ) : ZMod (2 * p * B)) = 1 := by
   let q := 2 * p * B
-  have hq_pos : 0 < q := by positivity
+  have hq_pos : 0 < q := Nat.mul_pos (Nat.mul_pos two_pos hp) hB
   rw [modulusSwitch_intCast hq_pos.ne', round_scale_eq_div hq_pos]
-  have hnum : 2 * (p : ℤ) * B + q = 2 * q := by dsimp only [q]; push_cast; ring
-  rw [hnum, Int.ediv_self (by positivity)]
-  simp
+  have hnum : 2 * (p : ℤ) * B + q = 2 * q := by
+    change 2 * (p : ℤ) * B + ((2 * p * B : ℕ) : ℤ) = 2 * ((2 * p * B : ℕ) : ℤ)
+    rw [Nat.cast_mul, Nat.cast_mul, Nat.cast_ofNat, ← two_mul]
+  rw [hnum, Int.ediv_self (by omega), Int.cast_one]
 
 /-- Exact boundary sharpness of the strict inequality `2 * p * B + 2 * (p - 1) * (q % p) < q`:
 at `q = 2 * p * B` (`q % p = 0`), a zero-plaintext noise sample of magnitude `B` rounds to
@@ -154,7 +138,7 @@ at `q = 2 * p * B` (`q % p = 0`), a zero-plaintext noise sample of magnitude `B`
 theorem modulusSwitch_halfStep_ne_zero {p B : ℕ} (hp : 1 < p) (hB : 0 < B) :
     ZMod.modulusSwitch p ((B : ℤ) : ZMod (2 * p * B)) ≠ 0 := by
   have : NeZero p := ⟨by omega⟩
-  rw [modulusSwitch_halfStep_eq_one (by omega) hB]
-  simp [ZMod.one_eq_zero_iff, hp.ne']
+  rw [modulusSwitch_halfStep_eq_one (by omega) hB, ne_eq, ZMod.one_eq_zero_iff]
+  exact hp.ne'
 
 end ZMod

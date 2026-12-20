@@ -8,7 +8,7 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/Data/ZMod/Basic.lean`)
 
 public import CslibFrontier.Init
-public import Mathlib.Data.ZMod.Basic
+public import Mathlib.Data.ZMod.Defs
 
 /-!
 # Distinctness of cyclic neighbors in `ZMod m`
@@ -28,29 +28,28 @@ public section
 namespace ZMod
 
 /-- In `ZMod m` with `2 ≤ m`, adding `1` moves every element. -/
-theorem add_one_ne_self {m : ℕ} (hm : 2 ≤ m) (x : ZMod m) : x + 1 ≠ x := by
-  intro h
-  have h1 : (1 : ZMod m) = 0 := by
-    have := congrArg (· - x) h
-    simpa [add_sub_cancel_left] using this
-  have hdiv : m ∣ 1 := (ZMod.natCast_eq_zero_iff 1 m).mp (by simpa using h1)
-  have hle : m ≤ 1 := Nat.le_of_dvd Nat.one_pos hdiv
-  omega
+theorem add_one_ne_self {m : ℕ} (hm : 2 ≤ m) (x : ZMod m) : x + 1 ≠ x :=
+  match m, hm, x with
+  | n + 2, _, x => fun h => by
+    have h1 : (1 : ZMod (n + 2)) = 0 := add_left_cancel (a := x) (h.trans (add_zero x).symm)
+    have hv : 1 % (n + 2) = 0 := congrArg Fin.val h1
+    rw [Nat.mod_eq_of_lt (Nat.succ_lt_succ (Nat.succ_pos n))] at hv
+    exact Nat.one_ne_zero hv
 
 /-- In `ZMod m` with `2 ≤ m`, subtracting `1` moves every element. -/
-theorem sub_one_ne_self {m : ℕ} (hm : 2 ≤ m) (x : ZMod m) : x - 1 ≠ x := by
-  intro h
-  exact add_one_ne_self hm (x - 1) (by simpa [sub_add_cancel] using h.symm)
+theorem sub_one_ne_self {m : ℕ} (hm : 2 ≤ m) (x : ZMod m) : x - 1 ≠ x := fun h =>
+  add_one_ne_self hm (x - 1) (by rw [sub_add_cancel, h])
 
 /-- In `ZMod m` with `3 ≤ m`, the cyclic successor `x + 1` differs from the predecessor `x - 1`. -/
-theorem add_one_ne_sub_one {m : ℕ} (hm : 3 ≤ m) (x : ZMod m) : x + 1 ≠ x - 1 := by
-  intro h
-  have h2 : ((2 : ℕ) : ZMod m) = 0 := by
-    have := congrArg (· - (x - 1)) h
-    rw [Nat.cast_ofNat]
-    simpa [sub_eq_add_neg, add_assoc, add_left_comm, add_comm, ← one_add_one_eq_two] using this
-  have hdiv : m ∣ 2 := (ZMod.natCast_eq_zero_iff 2 m).mp h2
-  have hle : m ≤ 2 := Nat.le_of_dvd (by decide) hdiv
-  omega
+theorem add_one_ne_sub_one {m : ℕ} (hm : 3 ≤ m) (x : ZMod m) : x + 1 ≠ x - 1 :=
+  match m, hm, x with
+  | n + 3, _, x => fun h => by
+    have h2 : ((2 : ℕ) : ZMod (n + 3)) = 0 := by
+      have := congrArg (· - (x - 1)) h
+      rwa [sub_self, sub_sub_eq_add_sub, add_assoc, add_sub_cancel_left, one_add_one_eq_two,
+        ← Nat.cast_ofNat] at this
+    have hv : 2 % (n + 3) = 0 := congrArg Fin.val h2
+    rw [Nat.mod_eq_of_lt (Nat.succ_lt_succ (Nat.succ_lt_succ (Nat.succ_pos n)))] at hv
+    exact Nat.succ_ne_zero 1 hv
 
 end ZMod

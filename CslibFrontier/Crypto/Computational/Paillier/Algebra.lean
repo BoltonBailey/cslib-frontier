@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import Cslib.Init
-public import CslibFrontier.Foundations.Data.ZMod.Basic
+public import CslibFrontier.Foundations.Data.ZMod.SquareModulus
 public import Mathlib.Data.Nat.Size
 public import Mathlib.Data.Nat.Totient
 public import Mathlib.Data.ZMod.Units
@@ -26,7 +26,7 @@ not verified):
 * for distinct odd primes `p` and `q` of the same bit length, `gcd(N, φ(N)) = 1` (Claim 15.7);
 * for every positive `N`, `(1 + N) ^ a = 1 + a * N` in `ZMod (N ^ 2)`, so `1 + N` has order
   exactly `N` there (Claim 15.8: `ZMod.one_add_natCast_pow` and `ZMod.orderOf_one_add_natCast`
-  in `CslibFrontier.Foundations.Data.ZMod.Basic`);
+  in `CslibFrontier.Foundations.Data.ZMod.SquareModulus`);
 * when `gcd(N, φ(N)) = 1`, the map `(a, b) ↦ (1 + N) ^ a * b ^ N` is a group isomorphism from
   `ZMod N × (ZMod N)ˣ` onto `(ZMod (N ^ 2))ˣ` (Claim 15.9).
 

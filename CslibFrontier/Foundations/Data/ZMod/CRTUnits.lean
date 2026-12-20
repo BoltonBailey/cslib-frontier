@@ -9,9 +9,11 @@ module
 -- `Mathlib/FieldTheory/Finite/Basic.lean` for the square count)
 
 public import CslibFrontier.Init
+public import Mathlib.Algebra.Field.ZMod
+public import Mathlib.Data.Fintype.Parity
+public import Mathlib.Data.Nat.Prime.Defs
 public import Mathlib.Data.ZMod.Units
-public import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.GroupTheory.SpecificGroups.Cyclic
+public import Mathlib.RingTheory.IntegralDomain
 import Mathlib.NumberTheory.LegendreSymbol.QuadraticChar.Basic
 
 /-!
@@ -75,7 +77,6 @@ component of `unitsChineseRemainder h u`. -/
 theorem natCast_val_eq_unitsChineseRemainder_fst {p q : ℕ} [NeZero p] [NeZero q]
     (h : p.Coprime q) (u : (ZMod (p * q))ˣ) :
     ((u.val.val : ℕ) : ZMod p) = ((unitsChineseRemainder h u).1 : ZMod p) := by
-  change ((u.val.val : ℕ) : ZMod p) = (chineseRemainder h u.val).1
   have hcast := congrArg Prod.fst (map_natCast (chineseRemainder h) u.val.val)
   rw [ZMod.natCast_zmod_val, Prod.fst_natCast] at hcast
   exact hcast.symm
@@ -85,7 +86,6 @@ component of `unitsChineseRemainder h u`. -/
 theorem natCast_val_eq_unitsChineseRemainder_snd {p q : ℕ} [NeZero p] [NeZero q]
     (h : p.Coprime q) (u : (ZMod (p * q))ˣ) :
     ((u.val.val : ℕ) : ZMod q) = ((unitsChineseRemainder h u).2 : ZMod q) := by
-  change ((u.val.val : ℕ) : ZMod q) = (chineseRemainder h u.val).2
   have hcast := congrArg Prod.snd (map_natCast (chineseRemainder h) u.val.val)
   rw [ZMod.natCast_zmod_val, Prod.snd_natCast] at hcast
   exact hcast.symm
@@ -120,10 +120,12 @@ theorem isSquare_iff_unitsChineseRemainder {p q : ℕ} (h : p.Coprime q) (u : (Z
       IsSquare (unitsChineseRemainder h u).1 ∧ IsSquare (unitsChineseRemainder h u).2 := by
   constructor
   · rintro ⟨r, rfl⟩
-    exact ⟨⟨(unitsChineseRemainder h r).1, by simp⟩, ⟨(unitsChineseRemainder h r).2, by simp⟩⟩
+    exact ⟨⟨(unitsChineseRemainder h r).1, congrArg Prod.fst (map_mul _ r r)⟩,
+      ⟨(unitsChineseRemainder h r).2, congrArg Prod.snd (map_mul _ r r)⟩⟩
   · rintro ⟨⟨a, ha⟩, ⟨b, hb⟩⟩
     refine ⟨(unitsChineseRemainder h).symm (a, b), (unitsChineseRemainder h).injective ?_⟩
-    ext <;> simp [ha, hb]
+    rw [map_mul, MulEquiv.apply_symm_apply]
+    exact Prod.ext ha hb
 
 /-- Half of the units modulo an odd prime are squares. -/
 theorem two_mul_card_squares_units (p : ℕ) [Fact p.Prime] (hp : 2 < p) :
@@ -131,18 +133,14 @@ theorem two_mul_card_squares_units (p : ℕ) [Fact p.Prime] (hp : 2 < p) :
   have hrange : (Finset.univ.filter fun u : (ZMod p)ˣ => IsSquare u).card =
       Nat.card (powMonoidHom 2 : (ZMod p)ˣ →* (ZMod p)ˣ).range := by
     rw [Nat.card_eq_fintype_card]
-    symm
-    apply Fintype.card_of_subtype
-    intro u
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, MonoidHom.mem_range,
-      powMonoidHom_apply, isSquare_iff_exists_sq, eq_comm]
-  have hcard : Fintype.card (ZMod p)ˣ = p - 1 := by
-    rw [ZMod.card_units_eq_totient, Nat.totient_prime Fact.out]
+    exact (Fintype.card_of_subtype _ fun u => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, MonoidHom.mem_range,
+        powMonoidHom_apply, isSquare_iff_exists_sq, eq_comm]).symm
   have hdvd : 2 ∣ p - 1 := by
-    have hodd : p % 2 = 1 := Nat.odd_iff.mp ((Fact.out : p.Prime).odd_of_ne_two (by omega))
+    have := Nat.odd_iff.mp ((Fact.out : p.Prime).odd_of_ne_two (by omega))
     omega
-  rw [hrange, IsCyclic.card_powMonoidHom_range, Nat.card_eq_fintype_card, hcard,
-    Nat.gcd_eq_right hdvd]
+  rw [hrange, IsCyclic.card_powMonoidHom_range, Nat.card_eq_fintype_card,
+    ZMod.card_units_eq_totient, Nat.totient_prime Fact.out, Nat.gcd_eq_right hdvd]
   omega
 
 /-- An odd prime has as many nonsquare units as square units. -/
@@ -151,8 +149,7 @@ theorem card_nonsquares_units (p : ℕ) [Fact p.Prime] (hp : 2 < p) :
       (Finset.univ.filter fun u : (ZMod p)ˣ => IsSquare u).card := by
   have h := Finset.card_filter_add_card_filter_not (s := Finset.univ)
     (p := fun u : (ZMod p)ˣ => IsSquare u)
-  rw [Finset.card_univ] at h
-  have := two_mul_card_squares_units p hp
+  rw [Finset.card_univ, ← two_mul_card_squares_units p hp] at h
   omega
 
 /-- The product of two nonsquare units modulo a prime is a square: the quadratic character takes

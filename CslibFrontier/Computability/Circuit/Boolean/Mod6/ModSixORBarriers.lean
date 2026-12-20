@@ -15,7 +15,7 @@ import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.Small
 import CslibFrontier.Foundations.Data.MvPolynomial.ConsecutiveLayers
 import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
-import CslibFrontier.Foundations.Data.ZMod.Basic
+import CslibFrontier.Foundations.Data.ZMod.PolyLift
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.BigOperators.Group.Finset.Powerset
