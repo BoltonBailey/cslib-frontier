@@ -1073,6 +1073,7 @@ public import CslibFrontier.Foundations.Combinatorics.Additive.ErdosGinzburgZivA
 public import CslibFrontier.Computability.WordRAM.MemoryWindow.Dynamic
 public import CslibFrontier.Algorithms.ThreeSum.ChanHe.Defs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.MoveHistory
+public import CslibFrontier.Computability.WordRAM.Trace.WriterTraceReplay
 public import CslibFrontier.Crypto.Protocols.McEliece.Goppa.Basic
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierValue
 public import CslibFrontier.Foundations.Algebra.EngelLieCartan.ClebschGordan
