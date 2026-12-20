@@ -160,15 +160,27 @@ end BlockPoolSysLayout
 
 /-! ## Section 2: Shared Cross-Region Preservation & Opt-Swap Execution Helpers -/
 
+private abbrev PagedPreserved (L : BlockPoolSysLayout) (m₀ m₁ : ℕ → ℕ) : Prop :=
+  L.io.usePaged ≠ 0 →
+    extractPageUnperm L.io.pgL m₁ = extractPageUnperm L.io.pgL m₀ ∧
+    ∀ idx < (extractPagePair L.io.pgL m₀).virtLen L.io.partner.side,
+      slotIoPairAt L.io.partner m₁ idx = slotIoPairAt L.io.partner m₀ idx
+
+private theorem PagedPreserved.refl (L : BlockPoolSysLayout) (m : ℕ → ℕ) :
+    PagedPreserved L m m :=
+  fun _ => ⟨rfl, fun _ _ => rfl⟩
+
+private theorem PagedPreserved.trans {L : BlockPoolSysLayout} {m₀ m₁ m₂ : ℕ → ℕ}
+    (h1 : PagedPreserved L m₀ m₁) (h2 : PagedPreserved L m₁ m₂) :
+    PagedPreserved L m₀ m₂ :=
+  fun hnz => L.io.partner_trans (h1 hnz) (h2 hnz)
+
 private theorem meta_preserves_io {L : BlockPoolSysLayout} {w nSide slack : ℕ}
     {s t : Memory.State} (hv : L.Valid w) (hfr : L.io.inFrontier s.frontier)
     (hm : Memory.Modifies L.mp.footprint s t) (hio : L.io.StateInvWithSlack s.mem nSide slack) :
     L.io.StateInvWithSlack t.mem nSide slack ∧
     (∀ idx < nSide, slotIoPairAt L.io t.mem idx = slotIoPairAt L.io s.mem idx) ∧
-    (L.io.usePaged ≠ 0 →
-      extractPageUnperm L.io.pgL t.mem = extractPageUnperm L.io.pgL s.mem ∧
-      ∀ idx < (extractPagePair L.io.pgL s.mem).virtLen L.io.partner.side,
-        slotIoPairAt L.io.partner t.mem idx = slotIoPairAt L.io.partner s.mem idx) := by
+    PagedPreserved L s.mem t.mem := by
   have hwIo : 0 < L.io.pgL.w := hv.io_valid.hwEq ▸ hv.io_valid.hw
   have hout_io : ∀ a ∈ L.io.ownedSet, t.mem a = s.mem a := fun a ha =>
     hm.2 a (hfr.mem_owned_lt ha) (Set.disjoint_right.mp hv.disjoint ha)
@@ -195,11 +207,7 @@ private theorem realizesBounded_bpExecOptSwap :
       (WordEncoding.encode (α := SlotIoLayout × (ℕ × (ℕ × ℕ))))
       (WordEncoding.encode (α := Unit))
       (fun w (io, _) s => io.Valid w ∧ io.inFrontier s.frontier) (fun _ _ => 0) := by
-  have hsw := realizesBounded_slotIoSwap
-  realize
-  all_goals
-    rcases d with ⟨io, hasSw, p₁, p₂⟩
-    first | exact h.1 | exact h.2
+  realize [realizesBounded_slotIoSwap] cases ⟨io, hasSw, p₁, p₂⟩
 
 private theorem bpExecOptSwapProg_framedTriple {L : BlockPoolSysLayout} {w nSide slack : ℕ}
     {bp : BlockPoolState} {osw : Option PhysSwap} {s₀ : Memory.State}
@@ -215,17 +223,14 @@ private theorem bpExecOptSwapProg_framedTriple {L : BlockPoolSysLayout} {w nSide
         (∀ idx < nSide,
           slotIoPairAt L.io t.mem idx =
             applySwaps osw.toList (slotIoPairAt L.io s₀.mem) idx) ∧
-        (L.io.usePaged ≠ 0 →
-          extractPageUnperm L.io.pgL t.mem = extractPageUnperm L.io.pgL s₀.mem ∧
-          ∀ idx < (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side,
-            slotIoPairAt L.io.partner t.mem idx = slotIoPairAt L.io.partner s₀.mem idx) := by
+        PagedPreserved L s₀.mem t.mem := by
   cases osw with
   | none =>
     unfold encOptSwap bpExecOptSwapProg
     dsimp only
     rw [ite_eq_left rfl]
     exact Memory.FramedTriple.pure ⟨hwf, rfl, hrep, hio, BlockPoolLayout.BktMetaOtherFrame.refl _ _,
-      fun _ _ => rfl, fun _ => ⟨rfl, fun _ _ => rfl⟩⟩
+      fun _ _ => rfl, PagedPreserved.refl L _⟩
   | some sw =>
     obtain ⟨hp₁, hp₂⟩ := hsw_lt sw rfl
     unfold encOptSwap bpExecOptSwapProg
@@ -274,8 +279,7 @@ theorem realizesBounded_bpSysInit :
     RealizesBounded .exact bpSysInitProg
       (WordEncoding.encode (α := BlockPoolSysLayout)) (WordEncoding.encode (α := Unit))
       BpSysInitPre (fun _ _ => 0) := by
-  have hi := realizesBounded_initMeta
-  realize
+  realize [realizesBounded_initMeta]
   exact ⟨h.1.mp_valid, h.2.1⟩
 
 /-- Read `(q, v)` at bucket `b`, intra-bucket index `loc` in `L`. -/
@@ -311,20 +315,13 @@ theorem realizesBounded_bpReadAt :
       (WordEncoding.encode (α := BlockPoolSysLayout × (ℕ × ℕ)))
       (WordEncoding.encode (α := ℕ × ℕ))
       BpReadAtPre (fun _ _ => 0) := by
-  have htp := realizesBounded_toPhys
-  have hrd := realizesBounded_slotIoRead
-  realize
+  realize [realizesBounded_toPhys, realizesBounded_slotIoRead] cases ⟨L, b, loc⟩
   all_goals
-    rcases d with ⟨L, b, loc⟩
-    dsimp only at *
     obtain ⟨bp, hv, hfr, hrep, hcv, hb, hloc⟩ := h
     first
-    | exact ⟨bp, hv.mp_valid, hfr.1, hrep, hcv, hb, hloc⟩
-    | exact hv.io_valid
-    | (obtain ⟨_, _, _, _, hst₁⟩ := framedTriple_iff_realization.mp
-         (toPhysProg_framedTriple hv.mp_valid hfr.1 hrep hcv hb hloc)
-       rw [hst₁]
-       exact hfr.2)
+    | exact ⟨bp, hv.mp_valid, hfr.1, hrep, hcv, hb, hloc⟩ | exact hv.io_valid
+    | exact (framedTriple_iff_realization.mp
+        (toPhysProg_framedTriple hv.mp_valid hfr.1 hrep hcv hb hloc)).2.2.2.2.symm ▸ hfr.2
 
 /-- Overwrite `(q, v)` at bucket `b`, intra-bucket index `loc` in `L`. -/
 def bpWriteAtProg : BlockPoolSysLayout × (ℕ × (ℕ × (ℕ × ℕ))) → Memory.Prog Unit
@@ -384,37 +381,15 @@ theorem realizesBounded_bpWriteAt :
       (WordEncoding.encode (α := BlockPoolSysLayout × (ℕ × (ℕ × (ℕ × ℕ)))))
       (WordEncoding.encode (α := Unit))
       BpWriteAtPre (fun _ _ => 0) := by
-  have htp := realizesBounded_toPhys
-  have hwr := realizesBounded_slotIoWrite
-  realize
+  realize [realizesBounded_toPhys, realizesBounded_slotIoWrite] cases ⟨L, b, loc, q, v⟩
   all_goals
-    rcases d with ⟨L, b, loc, q, v⟩
-    dsimp only at *
     obtain ⟨bp, hv, hfr, hrep, hcv, hb, hloc⟩ := h
     first
-    | exact ⟨bp, hv.mp_valid, hfr.1, hrep, hcv, hb, hloc⟩
-    | exact hv.io_valid
-    | (obtain ⟨_, _, _, _, hst₁⟩ := framedTriple_iff_realization.mp
-         (toPhysProg_framedTriple hv.mp_valid hfr.1 hrep hcv hb hloc)
-       rw [hst₁]
-       exact hfr.2)
+    | exact ⟨bp, hv.mp_valid, hfr.1, hrep, hcv, hb, hloc⟩ | exact hv.io_valid
+    | exact (framedTriple_iff_realization.mp
+        (toPhysProg_framedTriple hv.mp_valid hfr.1 hrep hcv hb hloc)).2.2.2.2.symm ▸ hfr.2
 
 /-! ## Section 4: Shared `iterSwaps` Tick Loops (`bpRunBktTicksProg`, `bpRunTopCleanProg`) -/
-
-private theorem paged_preserve_trans {L : BlockPoolSysLayout} {s₀ s₁ s₂ : Memory.State}
-    (h1 : L.io.usePaged ≠ 0 →
-      extractPageUnperm L.io.pgL s₁.mem = extractPageUnperm L.io.pgL s₀.mem ∧
-      ∀ idx < (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side,
-        slotIoPairAt L.io.partner s₁.mem idx = slotIoPairAt L.io.partner s₀.mem idx)
-    (h2 : L.io.usePaged ≠ 0 →
-      extractPageUnperm L.io.pgL s₂.mem = extractPageUnperm L.io.pgL s₁.mem ∧
-      ∀ idx < (extractPagePair L.io.pgL s₁.mem).virtLen L.io.partner.side,
-        slotIoPairAt L.io.partner s₂.mem idx = slotIoPairAt L.io.partner s₁.mem idx) :
-    L.io.usePaged ≠ 0 →
-      extractPageUnperm L.io.pgL s₂.mem = extractPageUnperm L.io.pgL s₀.mem ∧
-      ∀ idx < (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side,
-        slotIoPairAt L.io.partner s₂.mem idx = slotIoPairAt L.io.partner s₀.mem idx :=
-  fun hnz => L.io.partner_trans (h1 hnz) (h2 hnz)
 
 private theorem call_eq_le {w c c₁ c₂ : ℕ} {α β : Type} {s : Memory.State}
     {S S₁ : Set ℕ} {Q : α → Memory.State → Prop} {p : Memory.Prog β} (k : β → Memory.Prog α)
@@ -424,35 +399,37 @@ private theorem call_eq_le {w c c₁ c₂ : ℕ} {α β : Type} {s : Memory.Stat
     Memory.FramedTriple w s (p >>= k) c S Q :=
   (Memory.FramedTriple.call_eq hp hS hk).mono hc fun _ _ h => h
 
-private theorem paged_op_then_preserve {L : BlockPoolSysLayout} {s₀ s₁ s₂ : Memory.State}
-    {uTarget : PageUnpermState} (lhsItems rhsItems : ℕ → ℕ)
+private theorem paged_wrap_op {L : BlockPoolSysLayout} {s₀ s₁ s₂ s₃ : Memory.State}
+    {f : PageUnpermState → PageUnpermState} (lhsItems rhsItems : ℕ → ℕ)
+    (h0 : PagedPreserved L s₀.mem s₁.mem)
     (h1 : L.io.usePaged ≠ 0 →
-      extractPageUnperm L.io.pgL s₁.mem = uTarget ∧
-      (extractPagePair L.io.pgL s₁.mem).virtLen L.io.partner.side =
-        (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side ∧
-      lhsItems (extractPagePair L.io.pgL s₁.mem).totalItems =
-        rhsItems (extractPagePair L.io.pgL s₀.mem).totalItems ∧
-      ∀ idx < (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side,
-        slotIoPairAt L.io.partner s₁.mem idx = slotIoPairAt L.io.partner s₀.mem idx)
-    (h2 : L.io.usePaged ≠ 0 →
-      extractPageUnperm L.io.pgL s₂.mem = extractPageUnperm L.io.pgL s₁.mem ∧
-      ∀ idx < (extractPagePair L.io.pgL s₁.mem).virtLen L.io.partner.side,
-        slotIoPairAt L.io.partner s₂.mem idx = slotIoPairAt L.io.partner s₁.mem idx) :
-    L.io.usePaged ≠ 0 →
-      extractPageUnperm L.io.pgL s₂.mem = uTarget ∧
+      extractPageUnperm L.io.pgL s₂.mem = f (extractPageUnperm L.io.pgL s₁.mem) ∧
       (extractPagePair L.io.pgL s₂.mem).virtLen L.io.partner.side =
-        (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side ∧
+        (extractPagePair L.io.pgL s₁.mem).virtLen L.io.partner.side ∧
       lhsItems (extractPagePair L.io.pgL s₂.mem).totalItems =
+        rhsItems (extractPagePair L.io.pgL s₁.mem).totalItems ∧
+      ∀ idx < (extractPagePair L.io.pgL s₁.mem).virtLen L.io.partner.side,
+        slotIoPairAt L.io.partner s₂.mem idx = slotIoPairAt L.io.partner s₁.mem idx)
+    (h2 : PagedPreserved L s₂.mem s₃.mem) :
+    L.io.usePaged ≠ 0 →
+      extractPageUnperm L.io.pgL s₃.mem = f (extractPageUnperm L.io.pgL s₀.mem) ∧
+      (extractPagePair L.io.pgL s₃.mem).virtLen L.io.partner.side =
+        (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side ∧
+      lhsItems (extractPagePair L.io.pgL s₃.mem).totalItems =
         rhsItems (extractPagePair L.io.pgL s₀.mem).totalItems ∧
       ∀ idx < (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side,
-        slotIoPairAt L.io.partner s₂.mem idx = slotIoPairAt L.io.partner s₀.mem idx := by
-  intro hnz
+        slotIoPairAt L.io.partner s₃.mem idx = slotIoPairAt L.io.partner s₀.mem idx := fun hnz => by
+  obtain ⟨hu₀, hp₀⟩ := h0 hnz
   obtain ⟨hu₁, hvl₁, hti₁, hp₁⟩ := h1 hnz
   obtain ⟨hu₂, hp₂⟩ := h2 hnz
-  have hst : extractPagePair L.io.pgL s₂.mem = extractPagePair L.io.pgL s₁.mem :=
+  have hst₀ : extractPagePair L.io.pgL s₁.mem = extractPagePair L.io.pgL s₀.mem :=
+    congrArg PageUnpermState.st hu₀
+  have hst₂ : extractPagePair L.io.pgL s₃.mem = extractPagePair L.io.pgL s₂.mem :=
     congrArg PageUnpermState.st hu₂
-  refine ⟨hu₂.trans hu₁, by rw [hst, hvl₁], by rw [hst, hti₁], fun idx hidx => ?_⟩
-  exact (hp₂ idx (hvl₁ ▸ hidx)).trans (hp₁ idx hidx)
+  exact ⟨hu₂.trans (hu₁.trans (congrArg f hu₀)), by rw [hst₂, hvl₁, hst₀],
+    by rw [hst₂, hti₁, hst₀],
+    fun idx hidx =>
+      (hp₂ idx (hvl₁ ▸ hst₀ ▸ hidx)).trans ((hp₁ idx (hst₀ ▸ hidx)).trans (hp₀ idx hidx))⟩
 
 private theorem iterTick_loop_spec {δ : Type} (getSys : δ → BlockPoolSysLayout)
     (bodyMeta : δ → Memory.Prog (ℕ × (ℕ × ℕ)))
@@ -495,13 +472,7 @@ private theorem iterTick_loop_spec {δ : Type} (getSys : δ → BlockPoolSysLayo
           (∀ idx < bp₀.nSide,
             slotIoPairAt (getSys d).io t.mem idx =
               applySwaps res.2 (slotIoPairAt (getSys d).io s₀.mem) idx) ∧
-          ((getSys d).io.usePaged ≠ 0 →
-            extractPageUnperm (getSys d).io.pgL t.mem =
-              extractPageUnperm (getSys d).io.pgL s₀.mem ∧
-            ∀ idx < (extractPagePair (getSys d).io.pgL s₀.mem).virtLen
-                (getSys d).io.partner.side,
-              slotIoPairAt (getSys d).io.partner t.mem idx =
-                slotIoPairAt (getSys d).io.partner s₀.mem idx) := by
+          PagedPreserved (getSys d) s₀.mem t.mem := by
   set L := getSys d
   let res : ℕ → BlockPoolState × List PhysSwap :=
     fun k => iterSwaps (fun s => let r := step s; (r.1, r.2.toList)) k bp₀
@@ -515,42 +486,34 @@ private theorem iterTick_loop_spec {δ : Type} (getSys : δ → BlockPoolSysLayo
       L.BktMetaOtherFrame s₀.mem t.mem ∧
       (∀ idx < bp₀.nSide,
         slotIoPairAt L.io t.mem idx = applySwaps (res k).2 (slotIoPairAt L.io s₀.mem) idx) ∧
-      (L.io.usePaged ≠ 0 →
-        extractPageUnperm L.io.pgL t.mem = extractPageUnperm L.io.pgL s₀.mem ∧
-        ∀ idx < (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side,
-          slotIoPairAt L.io.partner t.mem idx = slotIoPairAt L.io.partner s₀.mem idx))
+      PagedPreserved L s₀.mem t.mem)
     ⟨hwf, rfl, hrep₀, hinv₀, rfl, hio₀, BlockPoolLayout.BktMetaOtherFrame.refl _ _,
-      fun _ _ => rfl, fun _ => ⟨rfl, fun _ _ => rfl⟩⟩
+      fun _ _ => rfl, PagedPreserved.refl L _⟩
     (fun k hk _ t ⟨hwt, ft, hrept, hinvt, hnt, hiot, hbmot, harrt, hpartt⟩ _ => ?_)
     fun _ t h _ => h
   have hfrt : L.inFrontier t.frontier := ft ▸ hfr
-  obtain ⟨hsafe, hinv_s, hcv_s, hn_s, hsw_s, hmeta⟩ :=
-    hstep k hk hinvt hwt hfrt hrept
-  obtain ⟨_, hmeta_fr, _⟩ := hmeta.post
+  obtain ⟨hsafe, hinv_s, hcv_s, hn_s, hsw_s, hmeta⟩ := hstep k hk hinvt hwt hfrt hrept
   have hfr_m : L.io.inFrontier ((Memory.spec 0).clientState t (bodyMeta d)).frontier :=
-    (clientState_width w (bodyMeta d) t ▸ hmeta_fr).symm ▸ hfrt.2
+    (clientState_width w (bodyMeta d) t ▸ hmeta.post.2.1).symm ▸ hfrt.2
   rw [hbody_eq (d, ())]
   refine ⟨hsafe_intro w d t hsafe hv.io_valid hfr_m,
     Memory.FramedTriple.call hmeta Set.subset_union_left
       fun r t₁ ⟨hr, ft₁, hwt₁, hrep₁, hbmo₁⟩ hm₁ => ?_⟩
   subst r
-  have hfr₁ : L.inFrontier t₁.frontier := ft₁ ▸ hfrt
   obtain ⟨hio₁, harr₁, hpart₁⟩ := meta_preserves_io hv hfrt.2 hm₁ hiot
   have hsw_lt : ∀ sw, (step (res k).1).2 = some sw → sw.p₁ < bp₀.nSide ∧ sw.p₂ < bp₀.nSide :=
     fun sw h => hnt ▸ hsw_s sw h
-  refine (bpExecOptSwapProg_framedTriple hwt₁ hv hfr₁ hrep₁ hcv_s hio₁ hsw_lt).weaken
+  refine (bpExecOptSwapProg_framedTriple hwt₁ hv (ft₁ ▸ hfrt) hrep₁ hcv_s hio₁ hsw_lt).weaken
     Set.subset_union_right fun _ t₂ ⟨hwt₂, ft₂, hrep₂, hio₂, hbmo₂, harr₂, hpart₂⟩ _ => ?_
   have hres_add : res (k + 1) =
       ((step (res k).1).1, (res k).2 ++ (step (res k).1).2.toList) := by
     simpa only [res, iterSwaps, List.append_nil] using
       iterSwaps_add (fun s => let r := step s; (r.1, r.2.toList)) k 1 bp₀
   have hres1 : (res (k + 1)).1 = (step (res k).1).1 := congrArg Prod.fst hres_add
-  have hres2 : (res (k + 1)).2 = (res k).2 ++ (step (res k).1).2.toList :=
-    congrArg Prod.snd hres_add
   refine ⟨hwt₂, ft₂.trans (ft₁.trans ft), hres1 ▸ hrep₂, hres1 ▸ hinv_s,
     hres1 ▸ hn_s.trans hnt, hio₂, hbmot.trans (hbmo₁.trans hbmo₂), fun idx hidx => ?_,
-    paged_preserve_trans (paged_preserve_trans hpartt hpart₁) hpart₂⟩
-  rw [hres2, applySwaps_append, harr₂ idx hidx]
+    (hpartt.trans hpart₁).trans hpart₂⟩
+  rw [congrArg Prod.snd hres_add, applySwaps_append, harr₂ idx hidx]
   exact applySwaps_eqOn (fun j hj => (harr₁ j hj).trans (harrt j hj))
     (fun sw hsw => hsw_lt sw (Option.mem_toList.mp hsw)) hidx
 
@@ -574,13 +537,7 @@ private theorem realizesBounded_bpBktTickStep :
     RealizesBounded .exact bpBktTickStepProg
       (WordEncoding.encode (α := (BlockPoolSysLayout × ℕ) × Unit))
       (WordEncoding.encode (α := Unit)) BktTickStepPre (fun _ _ => 0) := by
-  have hbt := realizesBounded_bktTickOneMeta
-  have hsw := realizesBounded_bpExecOptSwap
-  realize
-  all_goals
-    rcases d with ⟨⟨L, b⟩, _⟩
-    dsimp only [BktTickStepPre] at h ⊢
-    first | exact h.1 | exact h.2.1 | exact h.2.2
+  realize [realizesBounded_bktTickOneMeta, realizesBounded_bpExecOptSwap] cases ⟨⟨L, b⟩, _⟩
 
 private def bpRunBktTicksProg : BlockPoolSysLayout × ℕ → Memory.Prog Unit
   | (L, b) => Realization.iterate bpBktTickStepProg (L, b) 16 ()
@@ -603,10 +560,7 @@ private theorem bpRunBktTicksProg_spec {w b slack : ℕ} {L : BlockPoolSysLayout
         L.io.StateInvWithSlack t.mem bp₀.nSide slack ∧ L.BktMetaOtherFrame s₀.mem t.mem ∧
         (∀ idx < bp₀.nSide,
           slotIoPairAt L.io t.mem idx = applySwaps res.2 (slotIoPairAt L.io s₀.mem) idx) ∧
-        (L.io.usePaged ≠ 0 →
-          extractPageUnperm L.io.pgL t.mem = extractPageUnperm L.io.pgL s₀.mem ∧
-          ∀ idx < (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side,
-            slotIoPairAt L.io.partner t.mem idx = slotIoPairAt L.io.partner s₀.mem idx) := by
+        PagedPreserved L s₀.mem t.mem := by
   have hloop := iterTick_loop_spec Prod.fst (fun (L', b') => bktTickOneMetaProg (L'.mp, b'))
     bpBktTickStepProg (fun _ => rfl)
     (fun w' (L', b') s => BktTickOneMetaPre w' (L'.mp, b') s) BktTickStepPre
@@ -614,30 +568,25 @@ private theorem bpRunBktTicksProg_spec {w b slack : ℕ} {L : BlockPoolSysLayout
     (cMeta := 156) (n := 16) (L, b) (fun bp k => bp.StepInv b (16 - k))
     hwf hv hfr hrep₀ hio₀ hsi₀ fun k hk {bp t} hsi hwt hfrt hrept => by
       have hs := hsi.bktTickOne_spec.{0} (hrept.M_eq ▸ hb)
-      rcases heq : bp.bktTickOne b with ⟨bp₁, osw⟩
-      rw [heq] at hs
-      have hk_eq : 16 - k - 1 = 16 - (k + 1) := by omega
       have hft := bktTickOneMetaProg_framedTriple hv.mp_valid hwt hfrt.1 hrept hsi hb
-      rw [heq] at hft
-      obtain ⟨hsi₁, _, _, _, hns₁, _, _, hsw₁, _⟩ := hs
+      rcases heq : bp.bktTickOne b with ⟨bp₁, osw⟩
+      rw [heq] at hs hft
       exact ⟨⟨bp, 16 - k, hv.mp_valid, hfrt.1, hrept, hsi, hb⟩,
-        hk_eq ▸ hsi₁, hsi₁.core, hns₁, hsw₁, hft⟩
+        (by omega : 16 - k - 1 = 16 - (k + 1)) ▸ hs.1, hs.1.core, hs.2.2.2.2.1,
+        hs.2.2.2.2.2.2.2.1, hft⟩
   simpa only [bpRunBktTicksProg, BlockPoolState.runBktTicks, Nat.sub_self] using hloop
 
 private theorem realizesBounded_bpRunBktTicks :
     RealizesBounded .exact bpRunBktTicksProg
       (WordEncoding.encode (α := BlockPoolSysLayout × ℕ)) (WordEncoding.encode (α := Unit))
       BpRunBktTicksPre (fun _ _ => 0) := by
-  have hit := RealizesBounded.iterate₀ (WordEncoding.encode (α := BlockPoolSysLayout × ℕ))
-    (WordEncoding.encode (α := Unit)) realizesBounded_bpBktTickStep bpBktTickStepProg_query
-  realize
+  realize [RealizesBounded.iterate₀ (WordEncoding.encode (α := BlockPoolSysLayout × ℕ))
+    (WordEncoding.encode (α := Unit)) realizesBounded_bpBktTickStep bpBktTickStepProg_query]
+    cases ⟨L, b⟩
   all_goals
-    rcases d with ⟨L, b⟩
-    dsimp only [Fits] at *
     obtain ⟨bp, slack, hv, hfr, hrep, hsi, hb, hio⟩ := h
     first
-    | exact (by decide : 16 < 2 ^ 11).trans_le
-        (Nat.pow_le_pow_right (by decide) (hv.mp_valid.hwEq ▸ hv.mp_valid.eleven_le_w))
+    | exact (by decide : 16 < 2 ^ 11).trans_le hv.mp_valid.arith_bounds.1
     | exact (bpRunBktTicksProg_spec hmem hv hfr hrep hsi hb hio).1
 
 private def bpTopCleanMetaStepProg (L : BlockPoolLayout) : Memory.Prog (ℕ × (ℕ × ℕ)) := do
@@ -663,8 +612,7 @@ private theorem realizesBounded_bpTopCleanMetaStep :
     RealizesBounded .exact bpTopCleanMetaStepProg
       (WordEncoding.encode (α := BlockPoolLayout)) (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
       TopCleanOneMetaPre (fun _ _ => 0) := by
-  have htc := realizesBounded_topCleanOneMeta
-  realize
+  realize [realizesBounded_topCleanOneMeta]
   exact h
 
 private def bpTopCleanStepProg (x : BlockPoolSysLayout × Unit) : Memory.Prog Unit := do
@@ -691,13 +639,7 @@ private theorem realizesBounded_bpTopCleanStep :
     RealizesBounded .exact bpTopCleanStepProg
       (WordEncoding.encode (α := BlockPoolSysLayout × Unit))
       (WordEncoding.encode (α := Unit)) TopCleanStepPre (fun _ _ => 0) := by
-  have htc := realizesBounded_bpTopCleanMetaStep
-  have hsw := realizesBounded_bpExecOptSwap
-  realize
-  all_goals
-    rcases d with ⟨L, _⟩
-    dsimp only [TopCleanStepPre] at h ⊢
-    first | exact h.1 | exact h.2.1 | exact h.2.2
+  realize [realizesBounded_bpTopCleanMetaStep, realizesBounded_bpExecOptSwap] cases ⟨L, _⟩
 
 private def bpRunTopCleanProg : BlockPoolSysLayout → Memory.Prog Unit
   | L => Realization.iterate bpTopCleanStepProg L 16 ()
@@ -719,10 +661,7 @@ private theorem bpRunTopCleanProg_spec {w b₀ slack : ℕ} {L : BlockPoolSysLay
         L.io.StateInvWithSlack t.mem bp₀.nSide slack ∧ L.BktMetaOtherFrame s₀.mem t.mem ∧
         (∀ idx < bp₀.nSide,
           slotIoPairAt L.io t.mem idx = applySwaps res.2 (slotIoPairAt L.io s₀.mem) idx) ∧
-        (L.io.usePaged ≠ 0 →
-          extractPageUnperm L.io.pgL t.mem = extractPageUnperm L.io.pgL s₀.mem ∧
-          ∀ idx < (extractPagePair L.io.pgL s₀.mem).virtLen L.io.partner.side,
-            slotIoPairAt L.io.partner t.mem idx = slotIoPairAt L.io.partner s₀.mem idx) := by
+        PagedPreserved L s₀.mem t.mem := by
   have hloop := iterTick_loop_spec id (fun L' => bpTopCleanMetaStepProg L'.mp)
     bpTopCleanStepProg (fun _ => rfl)
     (fun w' L' s => TopCleanOneMetaPre w' L'.mp s) TopCleanStepPre
@@ -730,29 +669,25 @@ private theorem bpRunTopCleanProg_spec {w b₀ slack : ℕ} {L : BlockPoolSysLay
     (cMeta := 99) (n := 16) L (fun bp _ => bp.StepInv b₀ 0)
     hwf hv hfr hrep₀ hio₀ hsi₀ fun k _ {bp t} hsi hwt hfrt hrept => by
       have hs := hsi.topCleanOne_debt_spec.{0}
+      have hft := bpTopCleanMetaStepProg_framedTriple hv.mp_valid hwt hfrt.1 hrept hsi.core
+        hsi.bktCount_le
       rcases heq : bp.topCleanOne with ⟨bp₁, osw⟩
-      rw [heq] at hs
-      have hcap := hsi.bktCount_le
-      have hft := bpTopCleanMetaStepProg_framedTriple hv.mp_valid hwt hfrt.1 hrept hsi.core hcap
-      rw [heq] at hft
-      obtain ⟨hsi₁, _, _, _, hns₁, _, _, hsw₁, _⟩ := hs
-      exact ⟨⟨bp, hv.mp_valid, hfrt.1, hrept, hsi.core, hcap⟩,
-        hsi₁, hsi₁.core, hns₁, hsw₁, hft⟩
+      rw [heq] at hs hft
+      exact ⟨⟨bp, hv.mp_valid, hfrt.1, hrept, hsi.core, hsi.bktCount_le⟩,
+        hs.1, hs.1.core, hs.2.2.2.2.1, hs.2.2.2.2.2.2.2.1, hft⟩
   simpa only [id, bpRunTopCleanProg, BlockPoolState.runTopCleanTicks] using hloop
 
 private theorem realizesBounded_bpRunTopClean :
     RealizesBounded .exact bpRunTopCleanProg
       (WordEncoding.encode (α := BlockPoolSysLayout)) (WordEncoding.encode (α := Unit))
       BpRunTopCleanPre (fun _ _ => 0) := by
-  have hit := RealizesBounded.iterate₀ (WordEncoding.encode (α := BlockPoolSysLayout))
-    (WordEncoding.encode (α := Unit)) realizesBounded_bpTopCleanStep bpTopCleanStepProg_query
-  realize
+  realize [RealizesBounded.iterate₀ (WordEncoding.encode (α := BlockPoolSysLayout))
+    (WordEncoding.encode (α := Unit)) realizesBounded_bpTopCleanStep bpTopCleanStepProg_query]
   all_goals
     dsimp only [Fits] at *
     obtain ⟨bp, b₀, slack, hv, hfr, hrep, hsi, hio⟩ := h
     first
-    | exact (by decide : 16 < 2 ^ 11).trans_le
-        (Nat.pow_le_pow_right (by decide) (hv.mp_valid.hwEq ▸ hv.mp_valid.eleven_le_w))
+    | exact (by decide : 16 < 2 ^ 11).trans_le hv.mp_valid.arith_bounds.1
     | exact (bpRunTopCleanProg_spec hmem hv hfr hrep hsi hio).1
 
 /-! ## Section 5: Deamortized Append (`bpAppendProg`) and Pop-Back (`bpPopBktBackProg`) -/
@@ -828,32 +763,27 @@ theorem bpAppendProg_framedTriple {w b q v : ℕ} {L : BlockPoolSysLayout} {bp :
   refine call_eq_le _ hap_eq Set.subset_union_right (c₂ := 3836) (by omega) ?_
   refine call_eq_le _ hrpa_eq Set.subset_union_left (c₂ := 3776) (by omega) ?_
   refine hloop.mono le_rfl fun _ t ⟨hwt, ft, hrep₃, _, _, hio₃, hbmo₃, harr₃, hpart₃⟩ => ?_
+  have hpair : ∀ i < bp.nSide + 1, slotIoPairAt L.io s₂.mem i =
+      if i = bp.nSide then (q, v) else slotIoPairAt L.io s₀.mem i :=
+    fun i hi => (harr₂ i hi).trans (harr₁ i hi)
   refine ⟨hwt, ft.trans (ft₂.trans ft₁),
     ⟨hrep₃, hbal_end, hn_end.symm ▸ hn_rpa ▸ hio₃⟩,
-    hbmo₁.trans (hbmo₂.trans hbmo₃), ?_, fun b' hb' loc' hloc' => ?_,
-    paged_op_then_preserve id (· + 1) hpart₁ (paged_preserve_trans hpart₂ hpart₃)⟩
-  · have htp_lt := hbal_end.core.toPhys_lt (hM_end ▸ hinv.1.M_eq ▸ hb)
-      (hbc_b.symm ▸ Nat.lt_add_one (bp.bktCount b))
-    unfold BlockPoolSysLayout.bpPairAt
-    rw [harr₃ _ (hn_rpa ▸ hn_end ▸ htp_lt), (harr_end (slotIoPairAt L.io s₂.mem)).1]
-    have h2 := harr₂ bp.nSide (Nat.lt_succ_self _)
-    have h1 := harr₁ bp.nSide (Nat.lt_succ_self _)
-    rw [ite_eq_left rfl] at h1
-    exact h2.trans h1
-  · have hlt_loc : loc' < bp_end.bktCount b' := by
-      by_cases hbe : b' = b
-      · subst hbe
-        exact hbc_b.symm ▸ Nat.lt_succ_of_lt hloc'
-      · exact (hbc_ne b' hbe) ▸ hloc'
-    have htp_lt := hbal_end.core.toPhys_lt (hM_end ▸ hinv.1.M_eq ▸ hb') hlt_loc
-    have htp₀_lt := hinv.2.1.core.toPhys_lt (hinv.1.M_eq ▸ hb') hloc'
-    unfold BlockPoolSysLayout.bpPairAt
-    rw [harr₃ _ (hn_rpa ▸ hn_end ▸ htp_lt),
-      (harr_end (slotIoPairAt L.io s₂.mem)).2 b' (hinv.1.M_eq ▸ hb') loc' hloc']
-    have h2 := harr₂ _ (Nat.lt_succ_of_lt htp₀_lt)
-    have h1 := harr₁ _ (Nat.lt_succ_of_lt htp₀_lt)
-    rw [ite_eq_right (ne_of_lt htp₀_lt)] at h1
-    exact h2.trans h1
+    hbmo₁.trans (hbmo₂.trans hbmo₃), by
+      have htp_lt := hbal_end.core.toPhys_lt (hM_end ▸ hinv.1.M_eq ▸ hb)
+        (hbc_b.symm ▸ Nat.lt_add_one (bp.bktCount b))
+      rw [BlockPoolSysLayout.bpPairAt, harr₃ _ (hn_rpa ▸ hn_end ▸ htp_lt),
+        (harr_end (slotIoPairAt L.io s₂.mem)).1, hpair _ (Nat.lt_succ_self _), ite_eq_left rfl],
+    fun b' hb' loc' hloc' => by
+      have hlt_loc : loc' < bp_end.bktCount b' :=
+        if hbe : b' = b then hbe ▸ hbc_b.symm ▸ Nat.lt_succ_of_lt (hbe ▸ hloc')
+        else (hbc_ne b' hbe) ▸ hloc'
+      have htp_lt := hbal_end.core.toPhys_lt (hM_end ▸ hinv.1.M_eq ▸ hb') hlt_loc
+      have htp₀_lt := hinv.2.1.core.toPhys_lt (hinv.1.M_eq ▸ hb') hloc'
+      simp only [BlockPoolSysLayout.bpPairAt, harr₃ _ (hn_rpa ▸ hn_end ▸ htp_lt),
+        (harr_end (slotIoPairAt L.io s₂.mem)).2 b' (hinv.1.M_eq ▸ hb') loc' hloc',
+        hpair _ (Nat.lt_succ_of_lt htp₀_lt), ite_eq_right (ne_of_lt htp₀_lt)],
+    paged_wrap_op (f := fun u => (u.appendSlot L.io.side).1) id (· + 1)
+      (PagedPreserved.refl L _) hpart₁ (hpart₂.trans hpart₃)⟩
 
 private theorem bpAppend_io_post {w q v : ℕ} {L : BlockPoolSysLayout} {bp : BlockPoolState}
     {s : Memory.State} (hmem : Memory.WellFormed w s) (hv : L.Valid w)
@@ -881,39 +811,24 @@ theorem realizesBounded_bpAppend :
     RealizesBounded .exact bpAppendProg
       (WordEncoding.encode (α := BlockPoolSysLayout × (ℕ × (ℕ × ℕ))))
       (WordEncoding.encode (α := Unit)) BpAppendPre (fun _ _ => 0) := by
-  have hrn := realizesBounded_readNSide
-  have hap := realizesBounded_slotIoAppend
-  have hrp := realizesBounded_rawPostAppendMeta
-  have hbt := realizesBounded_bpRunBktTicks
-  realize
-  · rcases d with ⟨L, b, q, v⟩
-    exact h.choose_spec.1.io_valid
-  · rcases d with ⟨L, b, q, v⟩
-    obtain ⟨bp, hv, hfr, hinv, _⟩ := h
-    have hb_hdr := (BlockPoolLayout.inFrontier_bounds hfr.1).1
-    obtain ⟨_, _, _, _, hst⟩ := framedTriple_iff_realization.mp
-      (readNSideProg_framedTriple (w := w) (s₀ := s) (L := L.mp) (by omega))
-    rw [hst]
-    exact hfr.2
-  · rcases d with ⟨L, b, q, v⟩
-    obtain ⟨bp, hv, hfr, hinv, hcap_io, hb, hcap_bkt, hn_max, hn_fit, hq, hv_lt⟩ := h
-    obtain ⟨hns_res, hns_st, _, hfr₁, hrep₁, _⟩ :=
-      bpAppend_io_post hmem hv hfr hinv hcap_io hq hv_lt
-    rw [hns_res, hns_st]
-    exact ⟨bp, hv.mp_valid, hfr₁.1, hrep₁, hinv.2.1, hb, hn_max, hn_fit⟩
-  · rcases d with ⟨L, b, q, v⟩
+  realize [realizesBounded_readNSide, realizesBounded_slotIoAppend,
+    realizesBounded_rawPostAppendMeta, realizesBounded_bpRunBktTicks] cases ⟨L, b, q, v⟩
+  all_goals
     obtain ⟨bp, hv, hfr, hinv, hcap_io, hb, hcap_bkt, hn_max, hn_fit, hq, hv_lt⟩ := h
     obtain ⟨hns_res, hns_st, hap_wf, hfr₁, hrep₁, hap_io⟩ :=
       bpAppend_io_post hmem hv hfr hinv hcap_io hq hv_lt
-    rw [hns_res, hns_st]
-    set s₁ := (Memory.spec 0).clientState s (slotIoAppendProg (L.io, (bp.nSide, (q, v))))
-    have hrpa_ft := rawPostAppendMetaProg_framedTriple hap_wf hv.mp_valid hfr₁.1 hrep₁ hinv.2.1 hb
+    try rw [hns_res]
+    try rw [hns_st]
+  · exact hv.io_valid
+  · exact hfr.2
+  · exact ⟨bp, hv.mp_valid, hfr₁.1, hrep₁, hinv.2.1, hb, hn_max, hn_fit⟩
+  · have hrpa_ft := rawPostAppendMetaProg_framedTriple hap_wf hv.mp_valid hfr₁.1 hrep₁ hinv.2.1 hb
       hcap_bkt hn_max hn_fit
     obtain ⟨_, _, hrpa_hm, _, hrpa_fr, hrpa_rep, _⟩ := framedTriple_iff_realization.mp hrpa_ft
     obtain ⟨hsi_rpa, _, _, _, hn_rpa, _⟩ := hinv.2.1.rawPostAppend_spec (hinv.1.M_eq ▸ hb)
       (hinv.1.maxSlabs_eq ▸ hinv.1.K_eq ▸ hcap_bkt)
-    obtain ⟨hio₂, _, _⟩ := meta_preserves_io hv hfr₁.2 hrpa_hm hap_io
-    exact ⟨bp.rawPostAppend b, _, hv, hrpa_fr ▸ hfr₁, hrpa_rep, hsi_rpa, hb, hn_rpa ▸ hio₂⟩
+    exact ⟨bp.rawPostAppend b, _, hv, hrpa_fr ▸ hfr₁, hrpa_rep, hsi_rpa, hb,
+      hn_rpa ▸ (meta_preserves_io hv hfr₁.2 hrpa_hm hap_io).1⟩
 
 /-- Auxiliary 4-step prefix of `bpPopBktBackProg`: `prepPopBktBack`, optional swap,
 `slotIoPopBack`, and `commitPopBktBack` (`cost ≤ 1568`). -/
@@ -987,7 +902,7 @@ private theorem bpPopBktBackPrefix_spec {w b : ℕ} {L : BlockPoolSysLayout} {bp
       (extractPageUnperm L.io.pgL s₂.mem).cleanPhase = 0 then 0 else 24) = slack' := by
     by_cases h0 : L.io.usePaged = 0
     · simp only [slack', h0, true_or, ↓reduceIte]
-    · simp only [slack', (paged_preserve_trans hpart₁ hpart₂ h0).1]
+    · simp only [slack', (hpart₁.trans hpart₂ h0).1]
   have hio₃ : L.io.StateInvWithSlack s₃.mem (bp.nSide - 1) slack' := hslack_eq ▸ hio₃_raw
   obtain ⟨hrep₃, hbmo₃⟩ := io_preserves_meta hv hfr₂.1 hm₃ hbal₁.core hrep₂
   have hfr₃ : L.inFrontier s₃.frontier := ft₃ ▸ hfr₂
@@ -1006,17 +921,11 @@ private theorem bpPopBktBackPrefix_spec {w b : ℕ} {L : BlockPoolSysLayout} {bp
   obtain ⟨hio₄, harr₄, hpart₄⟩ := meta_preserves_io hv hfr₃.2 hm₄ hio₃
   refine ⟨hwt₄, ft₄.trans (ft₃.trans (ft₂.trans ft₁)), hrep₄, hsi₄, hn_cp.trans (hn₁ ▸ rfl),
     hio₄, hbmo₁.trans (hbmo₂.trans (hbmo₃.trans hbmo₄)), fun idx hidx => ?_,
-    paged_op_then_preserve (· + 1) id ?_ hpart₄⟩
-  · rw [harr₄ idx hidx, harr₃ idx hidx, harr₂ idx (hidx.trans_le (Nat.sub_le _ 1))]
-    exact applySwaps_eqOn harr₁ (fun sw hsw => hsw_lt sw (Option.mem_toList.mp hsw))
-      (hidx.trans_le (Nat.sub_le _ 1))
-  · exact fun hnz => by
-      obtain ⟨hu₃, hvl₃, hti₃, hp₃⟩ := hpart₃ hnz
-      obtain ⟨hu₁₂, hp₁₂⟩ := paged_preserve_trans hpart₁ hpart₂ hnz
-      have hst₁₂ : extractPagePair L.io.pgL s₂.mem = extractPagePair L.io.pgL s₀.mem :=
-        congrArg PageUnpermState.st hu₁₂
-      refine ⟨hu₃.trans (hu₁₂ ▸ rfl), by rw [hvl₃, hst₁₂], hst₁₂ ▸ hti₃,
-        fun idx hidx => (hp₃ idx (hst₁₂ ▸ hidx)).trans (hp₁₂ idx hidx)⟩
+    paged_wrap_op (f := fun u => (u.popBackSlot L.io.side).1) (· + 1) id
+      (hpart₁.trans hpart₂) hpart₃ hpart₄⟩
+  rw [harr₄ idx hidx, harr₃ idx hidx, harr₂ idx (hidx.trans_le (Nat.sub_le _ 1))]
+  exact applySwaps_eqOn harr₁ (fun sw hsw => hsw_lt sw (Option.mem_toList.mp hsw))
+    (hidx.trans_le (Nat.sub_le _ 1))
 
 private theorem bpPopBktBack_swap_post {w b : ℕ} {L : BlockPoolSysLayout} {bp : BlockPoolState}
     {s : Memory.State} (hmem : Memory.WellFormed w s) (hv : L.Valid w)
@@ -1044,33 +953,21 @@ private theorem realizesBounded_bpPopBktBackPrefix :
     RealizesBounded .exact bpPopBktBackPrefixProg
       (WordEncoding.encode (α := BlockPoolSysLayout × ℕ)) (WordEncoding.encode (α := Unit))
       BpPopBktBackPre (fun _ _ => 0) := by
-  have hpp := realizesBounded_prepPopBktBackMeta
-  have hes := realizesBounded_bpExecOptSwap
-  have hpb := realizesBounded_slotIoPopBack
-  have hcp := realizesBounded_commitPopBktBackMeta
-  realize
-  · rcases d with ⟨L, b⟩
+  realize [realizesBounded_prepPopBktBackMeta, realizesBounded_bpExecOptSwap,
+    realizesBounded_slotIoPopBack, realizesBounded_commitPopBktBackMeta] cases ⟨L, b⟩
+  all_goals
     obtain ⟨bp, hv, hfr, hinv, hb, hcnt⟩ := h
-    exact ⟨bp, hv.mp_valid, hfr.1, hinv.1, hinv.2.1, hb, hcnt⟩
-  · exact h.choose_spec.1.io_valid
-  · rcases d with ⟨L, b⟩
-    dsimp only
-    simp only [← clientState_width w]
-    obtain ⟨bp, hv, hfr, hinv, hb, hcnt⟩ := h
-    have hpp := prepPopBktBackMetaProg_framedTriple hv.mp_valid hmem hfr.1 hinv.1 hinv.2.1 hb hcnt
-    exact hpp.post.2.1 ▸ hfr.2
-  · rcases d with ⟨L, b⟩
-    dsimp only
-    simp only [← clientState_width w, ← clientResult_width w]
-    obtain ⟨bp, hv, hfr, hinv, hb, hcnt⟩ := h
+  · exact ⟨bp, hv.mp_valid, hfr.1, hinv.1, hinv.2.1, hb, hcnt⟩
+  · exact hv.io_valid
+  · rw [← clientState_width w]
+    exact (prepPopBktBackMetaProg_framedTriple hv.mp_valid hmem hfr.1 hinv.1
+      hinv.2.1 hb hcnt).post.2.1 ▸ hfr.2
+  · simp only [← clientState_width w, ← clientResult_width w]
     obtain ⟨_, _, _, hpp_res, _, hfr₂, _, _⟩ :=
       bpPopBktBack_swap_post hmem hv hfr hinv hb hcnt
     rw [hpp_res]
     exact hfr₂.2
-  · rcases d with ⟨L, b⟩
-    dsimp only
-    simp only [← clientState_width w, ← clientResult_width w]
-    obtain ⟨bp, hv, hfr, hinv, hb, hcnt⟩ := h
+  · simp only [← clientState_width w, ← clientResult_width w]
     obtain ⟨hbal₁, hbc₁, hn_pos, hpp_res, hsw_wf, hfr₂, hsw_rep, hsw_io⟩ :=
       bpPopBktBack_swap_post hmem hv hfr hinv hb hcnt
     rw [hpp_res]
@@ -1105,41 +1002,24 @@ theorem bpPopBktBackProg_framedTriple {w b : ℕ} {L : BlockPoolSysLayout} {bp :
   dsimp only
   rw [BlockPoolState.stepPopBack_eq]
   rcases hpp_res : bp.prepPopBktBack b with ⟨bp₁', osw'⟩
-  dsimp only at ⊢
   rcases hbt_res : BlockPoolState.runBktTicks b 16 (bp₁'.commitPopBktBack b) with ⟨bp_bt, sw_bt⟩
-  dsimp only at ⊢
   rcases htc_res : BlockPoolState.runTopCleanTicks 16 bp_bt with ⟨bp_tc, sw_tc⟩
-  dsimp only at ⊢
   have hpre := bpPopBktBackPrefix_spec hwf hv hfr hinv hb hcnt
   rw [hpp_res] at hpre
-  dsimp only at hpre
   obtain ⟨_, s₄, _, _, hpre_eq, _, hwt₄, ft₄, hrep₄, hsi₄, hn₄, hio₄, hbmo₄, harr₄, hpart₄⟩ :=
     hpre.exists_eq
   have hfr₄ : L.inFrontier s₄.frontier := ft₄ ▸ hfr
   have hbt := (bpRunBktTicksProg_spec hwt₄ hv hfr₄ hrep₄ hsi₄ hb (hn₄ ▸ hio₄)).2
   rw [hbt_res] at hbt
-  dsimp only at hbt
   obtain ⟨_, s₅, _, _, hbt_eq, _, hwt₅, ft₅, hrep₅, hsi₅, hn₅, hio₅, hbmo₅, harr₅, hpart₅⟩ :=
     hbt.exists_eq
   have htc := (bpRunTopCleanProg_spec hwt₅ hv (ft₅ ▸ hfr₄) hrep₅ hsi₅ (hn₅ ▸ hio₅)).2
   rw [htc_res] at htc
-  dsimp only at htc
   have hsp_end := hinv.2.1.stepPopBack_spec.{0} (hinv.1.M_eq ▸ hb) hcnt
-  rw [BlockPoolState.stepPopBack_eq, hpp_res] at hsp_end
-  dsimp only at hsp_end
-  rw [hbt_res] at hsp_end
-  dsimp only at hsp_end
-  rw [htc_res] at hsp_end
-  dsimp only at hsp_end
+  simp only [BlockPoolState.stepPopBack_eq, hpp_res, hbt_res, htc_res] at hsp_end ⊢
   obtain ⟨hbal_end, hM_end, _, _, _, hn_end, _, _, _, _, harr_end⟩ := hsp_end
-  have hbt_spec := hsi₄.runBktTicks_spec.{0} 16 (hrep₄.M_eq ▸ hb)
-  rw [hbt_res] at hbt_spec
-  dsimp only at hbt_spec
-  obtain ⟨_, _, _, _, _, _, _, _, hsw₁, _⟩ := hbt_spec
-  have htc_spec := hsi₅.runTopCleanTicks_spec.{0} 16
-  rw [htc_res] at htc_spec
-  dsimp only at htc_spec
-  obtain ⟨_, _, _, _, _, _, _, _, hsw₂, _⟩ := htc_spec
+  have hsw₁ := (hbt_res ▸ hsi₄.runBktTicks_spec.{0} 16 (hrep₄.M_eq ▸ hb)).2.2.2.2.2.2.2.2.1
+  have hsw₂ := (htc_res ▸ hsi₅.runTopCleanTicks_spec.{0} 16).2.2.2.2.2.2.2.2.1
   unfold bpPopBktBackProg
   dsimp only
   refine call_eq_le _ hpre_eq Set.Subset.rfl (c₂ := 6640) (by omega) ?_
@@ -1149,7 +1029,8 @@ theorem bpPopBktBackProg_framedTriple {w b : ℕ} {L : BlockPoolSysLayout} {bp :
   refine ⟨hwt, ft.trans (ft₅.trans ft₄),
     ⟨hrep₆, hbal_end, hn_end.symm ▸ hn₄ ▸ hn₅ ▸ hio₆⟩,
     hbmo₄.trans (hbmo₅.trans hbmo₆), fun b' hb' loc' hloc' => ?_,
-    paged_op_then_preserve (· + 1) id hpart₄ (paged_preserve_trans hpart₅ hpart₆)⟩
+    paged_wrap_op (f := fun u => (u.popBackSlot L.io.side).1) (· + 1) id
+      (PagedPreserved.refl L _) hpart₄ (hpart₅.trans hpart₆)⟩
   have hidx₆ : bp_tc.toPhys b' loc' < bp_bt.nSide :=
     hn₆ ▸ hbal_end.core.toPhys_lt (hM_end ▸ hinv.1.M_eq ▸ hb') hloc'
   unfold BlockPoolSysLayout.bpPairAt
@@ -1166,14 +1047,9 @@ theorem realizesBounded_bpPopBktBack :
     RealizesBounded .exact bpPopBktBackProg
       (WordEncoding.encode (α := BlockPoolSysLayout × ℕ)) (WordEncoding.encode (α := Unit))
       BpPopBktBackPre (fun _ _ => 0) := by
-  have hpre := realizesBounded_bpPopBktBackPrefix
-  have hbt := realizesBounded_bpRunBktTicks
-  have htc := realizesBounded_bpRunTopClean
-  realize
-  · exact h
+  realize [realizesBounded_bpPopBktBackPrefix, realizesBounded_bpRunBktTicks,
+    realizesBounded_bpRunTopClean] cases ⟨L, b⟩
   all_goals
-    rcases d with ⟨L, b⟩
-    dsimp only
     simp only [← clientState_width w]
     obtain ⟨bp, hv, hfr, hinv, hb, hcnt⟩ := h
     obtain ⟨hpre_wf, hpre_fr, hpre_rep, hpre_si, hpre_ns, hpre_io, _⟩ :=

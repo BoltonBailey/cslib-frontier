@@ -36,6 +36,7 @@ open Cslib.DataStructure.WordRAM.Resizable
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
+open scoped BlockPoolCell
 
 private theorem tailRing_slot_ne_add {L : BlockPoolLayout} {bp : BlockPoolState}
     (hv : bp.CoreValid) (hM : L.M = bp.M) (hK : L.K = bp.K) {b : ℕ} (hb : b < L.M)
@@ -90,18 +91,13 @@ theorem realizesBounded_bindTailSlot :
       (fun w (L, (b, (rk, tIdx))) _ =>
         L.Valid w ∧ b < L.M ∧ rk < 6 * L.K ∧ tIdx < 8 * L.M * L.K)
       (fun _ _ => 0) := by
-  have htr := realizesBounded_wrTailRingIdx
-  have hto := realizesBounded_wrTailOwner
-  realize
+  realize [realizesBounded_wrTailRingIdx, realizesBounded_wrTailOwner] cases ⟨L, ⟨b, ⟨rk, tIdx⟩⟩⟩
   all_goals
-    rcases d with ⟨L, ⟨b, ⟨rk, tIdx⟩⟩⟩
     obtain ⟨hval, hb, hrk, ht⟩ := h
-    proj_nf at *
     have := hval.bounds_for_omega
-    have hmul : b * (6 * L.K) + rk < L.tailRingCap := BlockPoolLayout.tailRing_idx_lt hb hrk
-    have := Nat.lt_trans hmul hval.fits_tailRingCap
-  all_goals
-    have h16 : 16 * L.M * L.K = 2 * (8 * L.M * L.K) := by ring
+    have hmul := BlockPoolLayout.tailRing_idx_lt hb hrk
+    have := hmul.trans hval.fits_tailRingCap
+    have : 16 * L.M * L.K = 2 * (8 * L.M * L.K) := by ring
     first | fits | omega
 
 /-- Push physical block `P` onto the unreserved-block stack in `blkReg` / `hdrReg`. -/
@@ -146,17 +142,12 @@ theorem realizesBounded_unresPush :
       (WordEncoding.encode (α := BlockPoolLayout × ℕ)) (WordEncoding.encode (α := Unit))
       (fun w (L, P) s => L.Valid w ∧ L.inFrontier s.frontier ∧ P < L.maxBlks ∧
         s.mem (L.hdrBase + 1) < L.maxBlks) (fun _ _ => 0) := by
-  have hbk := realizesBounded_wrBlkArr
-  realize
+  realize [realizesBounded_wrBlkArr] cases ⟨L, P⟩
   all_goals
-    rcases d with ⟨L, P⟩
     obtain ⟨hval, hfr, hP, hu⟩ := h
-    proj_nf at *
-    have hb := (BlockPoolLayout.inFrontier_bounds hfr).1
-    have h11 := hval.eleven_le_w
-    have hf : L.hdrBase + 8 < 2 ^ w := hval.hwEq ▸ hval.hfitRegs.1
-    have := hval.bounds_for_omega
-  all_goals first | fits | omega
+    have := (BlockPoolLayout.inFrontier_bounds hfr).1
+    have := hval.realize_bounds
+    first | fits | omega
 
 /-- Allocate a tail-block ID (popping `freeTbStack` or advancing `tbHighWater`) for `P`
 (`cost ≤ 12`). -/
@@ -173,10 +164,6 @@ theorem realizesBounded_unresPush :
       Memory.write (L.hdrBase + 2) (tb + 1)
       wrBlkArrProg (L, (4 * P + 2, tb))
       wrTailRingIdxProg (L, (6 * L.M * L.K + 2 * tb + 1, P))
-
-private theorem allocTb_fit_8M {w : ℕ} {L : BlockPoolLayout} (hval : L.Valid w) :
-    ∀ x, x ≤ 8 * L.M → Fits w x := fun x hx => by
-  stride_omega [hval.fit_tailOwner, Nat.le_mul_of_pos_right (8 * L.M) hval.K_pos]
 
 private theorem allocTb_tail_abs {w P tb j v : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
     (hval : L.Valid w) (hwf : Memory.WellFormed w s₀) (hfr : L.inFrontier s₀.frontier)
@@ -218,6 +205,9 @@ theorem allocTbForProg_framedTriple_abs {w P : ℕ} {L : BlockPoolLayout} {s₀ 
         (Function.update (Function.update g₁ (.blk (4 * P + 2)) tb)
           (.tailRing (6 * L.M * L.K + 2 * tb + 1)) P)) := by
   have hb_hdr := (BlockPoolLayout.inFrontier_bounds hfr).1
+  have h8M : ∀ x ≤ 8 * L.M, Fits w x := fun x hx =>
+    (hx.trans (hval.arith_bounds.2.2.2.1.trans hval.arith_bounds.2.2.2.2.1)).trans_lt
+      hval.fit_tailOwner
   unfold allocTbForProg
   framed_triple_step
   by_cases hpos : 0 < s₀.mem (L.hdrBase + 3)
@@ -226,13 +216,12 @@ theorem allocTbForProg_framedTriple_abs {w P : ℕ} {L : BlockPoolLayout} {s₀ 
       (BlockPoolLayout.tb_idx_lt (by omega : s₀.mem (L.hdrBase + 3) - 1 < 8 * L.M)).1
     apply Memory.FramedTriple.call_eq (c₂ := 9) hrd (Set.empty_subset _)
     simpa only [ite_eq_left hpos, BlockPoolLayout.rdFreeTbStack] using allocTb_tail_abs (j := 3)
-      (v := s₀.mem (L.hdrBase + 3) - 1) hval hwf hfr hP (hpop hpos) (by decide)
-      (allocTb_fit_8M hval _ (by omega))
+      (v := s₀.mem (L.hdrBase + 3) - 1) hval hwf hfr hP (hpop hpos) (by decide) (h8M _ (by omega))
   · rw [ite_eq_right hpos]
     framed_triple_step
     simpa only [ite_eq_right hpos] using (allocTb_tail_abs (j := 2)
       (v := s₀.mem (L.hdrBase + 2) + 1) hval hwf hfr hP (hnew (by omega)) (by decide)
-      (allocTb_fit_8M hval _ (by omega))).mono (by decide) fun _ _ h => h
+      (h8M _ (by omega))).mono (by decide) fun _ _ h => h
 
 attribute [local wram_arith] BlockPoolLayout.tailRingCap
 
@@ -244,36 +233,22 @@ theorem realizesBounded_allocTbFor :
         s.mem (L.hdrBase + 3) ≤ 8 * L.M ∧
         (0 < s.mem (L.hdrBase + 3) → L.rdFreeTbStack s.mem (s.mem (L.hdrBase + 3) - 1) < 8 * L.M) ∧
         (s.mem (L.hdrBase + 3) = 0 → s.mem (L.hdrBase + 2) < 8 * L.M)) (fun _ _ => 0) := by
-  have htr_r := realizesBounded_rdTailRingIdx
-  have hbk_w := realizesBounded_wrBlkArr
-  have htr_w := realizesBounded_wrTailRingIdx
-  realize
-  all_goals try exact h.1
+  realize [realizesBounded_rdTailRingIdx, realizesBounded_wrBlkArr,
+    realizesBounded_wrTailRingIdx] cases ⟨L, P⟩
   all_goals
-    rcases d with ⟨L, P⟩
     obtain ⟨hval, hfr, hP, hft, hpop, hnew⟩ := h
-    have hb := (BlockPoolLayout.inFrontier_bounds hfr).1
-    have h11 := hval.eleven_le_w
-    have hf : L.hdrBase + 8 < 2 ^ w := hval.hwEq ▸ hval.hfitRegs.1
-    have := hval.bounds_for_omega
-    have htr_w : L.tailRingCap < 2 ^ w := hval.hwEq ▸ hval.fits_tailRingCap
-    have h8M_w : 8 * L.M < 2 ^ w :=
-      (Nat.le_mul_of_pos_right _ (Nat.mul_pos two_pos hval.K_pos)).trans_lt
-        (show 8 * L.M * (2 * L.K) < 2 ^ w by
-          rw [show 8 * L.M * (2 * L.K) = 16 * L.M * L.K by ring]
-          exact hval.hwEq ▸ hval.fit_tailOwner)
-  all_goals
-    simp only [clientResult_rdTailRingIdxProg] at *
+    have := (BlockPoolLayout.inFrontier_bounds hfr).1
+    have := hval.realize_bounds
+    try simp only [clientResult_rdTailRingIdxProg] at *
     dsimp only [BlockPoolLayout.rdFreeTbStack] at *
-    proj_nf at *
     first
-      | (by_cases hpos : 0 < s.mem (L.hdrBase + 3)
-         · have hp := hpop hpos
-           stride_omega
-         · contradiction)
-      | (have hn := hnew (by omega)
-         stride_omega)
-      | stride_omega
+    | (by_cases hpos : 0 < s.mem (L.hdrBase + 3)
+       · have := hpop hpos
+         stride_omega
+       · contradiction)
+    | (have := hnew (by omega)
+       stride_omega)
+    | stride_omega
 
 private structure RawPostAppendCommon (bp bp' : BlockPoolState) (b : ℕ) : Prop where
   M : bp'.M = bp.M
@@ -304,13 +279,13 @@ private theorem rawPostAppend_common_loc (bp : BlockPoolState) (b : ℕ) :
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       fun j hj4 hj8 => by match j, hj4, hj8 with | 4, _, _ | 5, _, _ | 6, _, _ | 7, _, _ => rfl⟩
 
-private abbrev rawAppendWrite3Upd (L : BlockPoolLayout) (g₀ : BlockPoolCell → ℕ)
+@[local simp] private abbrev rawAppendWrite3Upd (L : BlockPoolLayout) (g₀ : BlockPoolCell → ℕ)
     (b rk_new t_new n_new r_new : ℕ) : BlockPoolCell → ℕ :=
   Function.update (Function.update (Function.update (Function.update (Function.update g₀
     (.tailRing (b * (6 * L.K) + rk_new)) t_new) (.tailOwner (2 * t_new)) b)
     (.tailOwner (2 * t_new + 1)) rk_new) (.hdr 0) n_new) (.bktMeta (L.bktStride * b + 1)) r_new
 
-private abbrev rawAppendRollUpd (L : BlockPoolLayout) (g₁ : BlockPoolCell → ℕ)
+@[local simp] private abbrev rawAppendRollUpd (L : BlockPoolLayout) (g₁ : BlockPoolCell → ℕ)
     (bp : BlockPoolState) (tb : ℕ) : BlockPoolCell → ℕ :=
   let g₂ := Function.update (Function.update (Function.update (Function.update g₁
     (.blk (4 * bp.bFull)) 0) (.blk (4 * bp.bFull + 1)) bp.unresLen)
@@ -339,7 +314,7 @@ private theorem rawAppend_write3_abs {w b rk_new t_new n_new r_new : ℕ}
       ft_wr_on (ft_wrBktMeta_abs hval hw₂ (f₂ ▸ f₁ ▸ hfr)
         (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 1) (by decide)) hr_lt) g₂
 
-private abbrev rawPostAppendUpd (L : BlockPoolLayout) (g₀ : BlockPoolCell → ℕ)
+@[local simp] private abbrev rawPostAppendUpd (L : BlockPoolLayout) (g₀ : BlockPoolCell → ℕ)
     (bp : BlockPoolState) (b : ℕ) : BlockPoolCell → ℕ :=
   let g₁ := rawAppendWrite3Upd L g₀ b ((bp.head b + bp.r b) % (6 * L.K))
     (bp.blkMeta2 bp.bFull * L.K + bp.rem) (bp.nSide + 1) (bp.r b + 1)
@@ -359,30 +334,19 @@ private theorem rawPostAppend_bkt_abs {w b : ℕ} {L : BlockPoolLayout} {bp : Bl
       g (.tailRing (b' * (6 * L.K) + (bp'.head b' + k) % (6 * L.K))) =
         bp'.tailRing b' ((bp'.head b' + k) % (6 * L.K))) := by
   have hc := rawPostAppend_common_loc bp b
-  refine ⟨fun b' hb' j hj h4 => ?_,
+  refine ⟨a₀.bktMeta_single hval hb (fun _ _ => congrFun hc.q _)
+      (fun _ h => (congrFun hc.r _).trans (Function.update_of_ne h ..))
+      (fun _ _ => congrFun hc.head _) (fun _ _ => congrFun hc.actCode _)
+      (fun _ _ => congrFun hc.actBlk _)
+      (fun _ _ hne => by simp [hg, ite_apply, hne])
+      (fun h => by simpa [hg, ite_apply, hc.q] using h)
+      (fun _ => by simp [hg, ite_apply, hc.r])
+      (fun h => by simpa [hg, ite_apply, hc.head] using h)
+      (fun h => by simpa [hg, ite_apply, hc.actCode] using h)
+      (fun h4 h => by simpa [hg, ite_apply, hc.actBlk] using h (hc.actCode ▸ h4)),
     fun b' hb' vp hvp => by
-      simp only [hg, rawPostAppendUpd, rawAppendRollUpd, rawAppendWrite3Upd, ite_apply,
-        Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, ite_self]
-      exact hc.slabOf ▸ a₀.bkt_slabOf b' hb' vp (hc.q ▸ hvp),
+      simpa [hg, ite_apply] using hc.slabOf ▸ a₀.bkt_slabOf b' hb' vp (hc.q ▸ hvp),
     fun b' hb' k hk1 hk2 => ?_⟩
-  · simp only [hg, rawPostAppendUpd, rawAppendRollUpd, rawAppendWrite3Upd, ite_apply,
-      Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, ite_self,
-      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.bktMeta.inj)]
-    by_cases hbj : b' = b ∧ j = 1
-    · rcases hbj with ⟨rfl, rfl⟩
-      rw [BlockPoolState.bktMetaVal, hc.r]
-      update_simp
-    · have hne : b' ≠ b ∨ j ≠ 1 := not_and_or.mp hbj
-      rw [Function.update_of_ne (BlockPoolLayout.bktMeta_idx_inj hval (j := 1) (by decide) hj hne)]
-      refine (a₀.bktMeta b' hb' j hj (hc.actCode ▸ h4)).trans ?_
-      match j, hj, hne with
-      | 0, _, _ => exact congrFun hc.q.symm b'
-      | 1, _, h =>
-        rw [BlockPoolState.bktMetaVal, BlockPoolState.bktMetaVal, hc.r,
-          Function.update_of_ne (h.resolve_right (by decide))]
-      | 2, _, _ => exact congrFun hc.head.symm b'
-      | 3, _, _ => exact congrFun hc.actCode.symm b'
-      | 4, _, _ => exact congrFun hc.actBlk.symm b'
   · rw [BlockPoolState.actCur_of_eq hc.K (congrFun hc.actCode b')] at hk1
     have hrk_lt := Nat.mod_lt (bp.head b' + k) (Nat.mul_pos (by decide : 0 < 6) hval.K_pos)
     have hrk_b := Nat.mod_lt (bp.head b + bp.r b) (Nat.mul_pos (by decide : 0 < 6) hval.K_pos)
@@ -393,7 +357,7 @@ private theorem rawPostAppend_bkt_abs {w b : ℕ} {L : BlockPoolLayout} {bp : Bl
     rw [hc.head, hc.tailRing]
     simp only [hg, rawPostAppendUpd, rawAppendRollUpd, rawAppendWrite3Upd, ite_apply,
       Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, ite_self,
-      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailRing.inj), hne_tb]
+      BlockPoolCell.update_tailRing, Function.update_of_ne hne_tb]
     by_cases he : b' = b
     · subst he
       rw [hc.r, Function.update_self] at hk2
@@ -423,7 +387,7 @@ private theorem rawPostAppend_tailOwner_abs {b : ℕ} {L : BlockPoolLayout}
   rw [hc.tailOwnerBkt, hc.tailOwnerRing]
   simp only [hg, rawPostAppendUpd, rawAppendRollUpd, rawAppendWrite3Upd, ite_apply,
     Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, ite_self,
-    Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailOwner.inj)]
+    BlockPoolCell.update_tailOwner]
   rcases eq_or_ne u (bp.blkMeta2 bp.bFull * bp.K + bp.rem) with rfl | hne
   · rw [← hK]
     exact ⟨by update_simp, by update_simp⟩
@@ -500,18 +464,12 @@ private theorem rawPostAppend_else_blk_tb_abs {b : ℕ} {L : BlockPoolLayout} {b
       Function.update (Function.update (Function.update (Function.update (Function.update
         (fun i => g₀ (.blk i)) (4 * bp.bFull) 0) (4 * bp.bFull + 1) bp.unresLen)
         (4 * bp.unresLen + 3) bp.bFull) (4 * (bp.bFull + 1) + 2) tb) (4 * (bp.bFull + 1)) 0 ix :=
-    fun _ => by
-      simp only [hg, rawAppendRollUpd, rawAppendWrite3Upd, ite_apply, Function.update_of_ne, ne_eq,
-        reduceCtorEq, not_false_eq_true, ite_self,
-        Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.blk.inj),
-        tb]
+    fun _ => by simp [hg, rawAppendRollUpd, rawAppendWrite3Upd, ite_apply, tb]
   have htr : ∀ ix, g (.tailRing ix) =
       Function.update (Function.update (fun i => g₀ (.tailRing i))
         (b * (6 * L.K) + (bp.head b + bp.r b) % (6 * L.K)) (bp.blkMeta2 bp.bFull * L.K + bp.rem))
-        (6 * L.M * L.K + 2 * tb + 1) (bp.bFull + 1) ix := fun _ => by
-    simp only [hg, rawAppendRollUpd, rawAppendWrite3Upd, ite_apply, Function.update_of_ne, ne_eq,
-      reduceCtorEq, not_false_eq_true, ite_self,
-      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailRing.inj), tb]
+        (6 * L.M * L.K + 2 * tb + 1) (bp.bFull + 1) ix :=
+    fun _ => by simp [hg, rawAppendRollUpd, rawAppendWrite3Upd, ite_apply, tb]
   refine ⟨fun P hP => ?_, fun i hi => ?_, fun i hi => ?_, fun P hP ht => ?_⟩
   · rw [hbf] at hP
     rw [hbtg, hbm1, hbm2, hbf, hblk, hblk, hblk]
@@ -529,9 +487,8 @@ private theorem rawPostAppend_else_blk_tb_abs {b : ℕ} {L : BlockPoolLayout} {b
           by update_simp using a₀.blkMeta2 P hPle⟩
   · rw [hul] at hi
     rw [hus, hblk]
-    rcases eq_or_ne i bp.unresLen with rfl | hne
-    · update_simp
-    · update_simp using a₀.unresStack i (by omega)
+    rcases eq_or_ne i bp.unresLen with rfl | hne <;>
+      first | update_simp using a₀.unresStack i (by omega) | update_simp
   · rw [hft] at hi
     rw [hfts, htr]
     have := htr_ne (2 * i)
@@ -573,13 +530,9 @@ private theorem rawPostAppend_hdr_blk_abs {b : ℕ} {L : BlockPoolLayout} {bp : 
     have htr_ne : ∀ i, 6 * L.M * L.K + i ≠ b * (6 * L.K) + (bp.head b + bp.r b) % (6 * L.K) :=
       fun _ => BlockPoolLayout.tailRing_slot_ne_tb hb (Nat.mod_lt _ (Nat.mul_pos (by decide) hKpos))
     have hblk : ∀ ix, g (.blk ix) = g₀ (.blk ix) := fun _ => by
-      simp only [hg, rawPostAppendUpd, ite_eq_left hmid, rawAppendWrite3Upd,
-        Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true]
+      simp [hg, rawPostAppendUpd, ite_eq_left hmid, rawAppendWrite3Upd]
     have htr : ∀ i, g (.tailRing (6 * L.M * L.K + i)) = g₀ (.tailRing (6 * L.M * L.K + i)) :=
-      fun i => by
-        simp only [hg, rawPostAppendUpd, ite_eq_left hmid, rawAppendWrite3Upd,
-          Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, htr_ne i,
-          Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailRing.inj)]
+      fun i => by simp [hg, rawPostAppendUpd, ite_eq_left hmid, rawAppendWrite3Upd, htr_ne i]
     dsimp only
     unfold BlockPoolState.rawPostAppend at hbf ⊢
     rw [ite_eq_left (hK ▸ hmid)] at hbf ⊢
@@ -592,37 +545,28 @@ private theorem rawPostAppend_hdr_blk_abs {b : ℕ} {L : BlockPoolLayout} {bp : 
       fun i hi => (htr (2 * i)).trans (a₀.freeTbStack i hi),
       fun P hP ht => (Nat.add_assoc .. ▸ htr (2 * bp.blkMeta2 P + 1)).trans
         (a₀.tbPhysBlk P (hbf ▸ hP) ht)⟩
-    simp only [hg, rawPostAppendUpd, ite_eq_left hmid, rawAppendWrite3Upd, Function.update_of_ne,
-      ne_eq, reduceCtorEq, not_false_eq_true,
-      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.hdr.inj)]
-    match j, hj with
-    | 0, _ => update_simp
-    | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ => update_simp using a₀.hdr _ (by decide)
+    match j, hj, a₀.hdr j hj with
+    | 0, _, _ => simp [hg, hmid, BlockPoolState.hdrVal]
+    | 1, _, h0 | 2, _, h0 | 3, _, h0 | 4, _, h0 | 5, _, h0 | 6, _, h0 | 7, _, h0 =>
+      simpa [hg, hmid, BlockPoolState.hdrVal] using h0
   · refine ⟨fun j hj => ?_, rawPostAppend_else_blk_tb_abs hv hK hKpos hb hmid a₀ hg⟩
     obtain ⟨_, _, _, hul, _, hthw, hft, _, _, _⟩ := rawPostAppend_else_fields hv b (hK ▸ hmid)
-    simp only [hg, rawPostAppendUpd, ite_eq_right hmid, rawAppendRollUpd, rawAppendWrite3Upd,
-      ite_apply, Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true,
-      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.hdr.inj)]
-    match j, hj with
-    | 0, _ =>
-      rw [BlockPoolState.hdrVal, hc.nSide]
-      split_ifs <;> update_simp
-    | 1, _ =>
-      rw [BlockPoolState.hdrVal, hul]
-      split_ifs <;> update_simp
-    | 2, _ =>
+    match j, hj, a₀.hdr j hj with
+    | 0, _, _ => simp [hg, hmid, ite_apply, BlockPoolState.hdrVal, hc.nSide]
+    | 1, _, _ => simp [hg, hmid, ite_apply, BlockPoolState.hdrVal, hul]
+    | 2, _, h0 =>
       rw [BlockPoolState.hdrVal, hthw]
-      split_ifs
-      · update_simp using a₀.hdr 2 (by decide)
-      · update_simp
-    | 3, _ =>
+      split_ifs with hp
+      · simpa [hg, hmid, hp, BlockPoolState.hdrVal] using h0
+      · simp [hg, hmid, hp]
+    | 3, _, h0 =>
       rw [BlockPoolState.hdrVal, hft]
-      split_ifs
-      · update_simp
-      · update_simp using a₀.hdr 3 (by decide)
-    | 4, _ | 5, _ | 6, _ | 7, _ =>
+      split_ifs with hp
+      · simp [hg, hmid, hp]
+      · simpa [hg, hmid, hp, BlockPoolState.hdrVal] using h0
+    | 4, _, h0 | 5, _, h0 | 6, _, h0 | 7, _, h0 =>
       rw [hc.hdr47 _ (by decide) (by decide)]
-      split_ifs <;> update_simp using a₀.hdr _ (by decide)
+      simpa [hg, hmid, ite_apply, BlockPoolState.hdrVal] using h0
 
 private theorem rawPostAppend_rep_of_abs {w b : ℕ} {L : BlockPoolLayout}
     {bp : BlockPoolState} {s₀ t : Memory.State} (hval : L.Valid w)
@@ -640,25 +584,14 @@ private theorem rawPostAppend_rep_of_abs {w b : ℕ} {L : BlockPoolLayout}
   have hhb := rawPostAppend_hdr_blk_abs hbal.core hrep.K_eq hval.K_pos hb a₀ habs
   refine ⟨BlockPoolRep.of_absRep hval hwt hstep.1.core (hc.M.trans hrep.M_eq)
       (hc.K.trans hrep.K_eq) (hc.maxSlabs.trans hrep.maxSlabs_eq) (hc.nSide ▸ hn_max)
-      { hdr := hhb.1
-        bktMeta := hbkt.1
-        bkt_slabOf := hbkt.2.1
-        bkt_tailRing := hbkt.2.2
-        blkTag := fun P hP => (hhb.2.1 P hP).1
-        blkMeta1 := fun P hP => (hhb.2.1 P hP.le).2.1 hP
-        blkMeta2 := fun P hP => (hhb.2.1 P hP).2.2
-        unresStack := hhb.2.2.1
-        freeTbStack := hhb.2.2.2.1
-        tbPhysBlk := hhb.2.2.2.2
-        tailOwnerBkt := fun u hu => (hto u hu).1
-        tailOwnerRing := fun u hu => (hto u hu).2 },
+      { hdr := hhb.1, bktMeta := hbkt.1, bkt_slabOf := hbkt.2.1, bkt_tailRing := hbkt.2.2
+        blkTag := fun P hP => (hhb.2.1 P hP).1, blkMeta1 := fun P hP => (hhb.2.1 P hP.le).2.1 hP
+        blkMeta2 := fun P hP => (hhb.2.1 P hP).2.2, unresStack := hhb.2.2.1
+        freeTbStack := hhb.2.2.2.1, tbPhysBlk := hhb.2.2.2.2
+        tailOwnerBkt := fun u hu => (hto u hu).1, tailOwnerRing := fun u hu => (hto u hu).2 },
     BlockPoolLayout.BktMetaOtherFrame.of_abs hval fun b' _ s hs5 hslt => by
-      have := BlockPoolLayout.bktMeta_slot_ne_other (b' := b') (b := b) (j := 1)
-        (by decide) hs5 hslt
-      simp only [habs, rawPostAppendUpd, rawAppendRollUpd, rawAppendWrite3Upd, ite_apply,
-        Function.update_of_ne, ne_eq, reduceCtorEq, not_false_eq_true, ite_self,
-        Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.bktMeta.inj)]
-      update_simp⟩
+      simp [habs, rawPostAppendUpd, rawAppendRollUpd, rawAppendWrite3Upd, ite_apply,
+        BlockPoolLayout.bktMeta_slot_ne_other (b' := b') (b := b) (j := 1) (by decide) hs5 hslt]⟩
 
 private def rawPostAppendReadProg : BlockPoolLayout × ℕ → Memory.Prog (ℕ × (ℕ × (ℕ × ℕ)))
   | (L, b) => do
@@ -729,10 +662,8 @@ private theorem rawPostAppend_s1_hdr1 {w b : ℕ} {L : BlockPoolLayout} {bp : Bl
         (bp.nSide + 1) (bp.r b + 1)) :
     s₁.mem (L.hdrBase + 1) = bp.unresLen :=
   L.hdr_eq_of_abs hval hw1 (by decide) (by
-    simp only [g₁, rawAppendWrite3Upd, Function.update_of_ne, ne_eq, reduceCtorEq,
-      not_false_eq_true,
-      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.hdr.inj)]
-    update_simp using (hrep.to_absRep hval hwf₀ hv).hdr 1 (by decide))
+    simpa [g₁, rawAppendWrite3Upd, BlockPoolState.hdrVal] using
+      (hrep.to_absRep hval hwf₀ hv).hdr 1 (by decide))
 
 private theorem rawPostAppend_s2_facts {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {s₀ s₁ s₂ : Memory.State} (hval : L.Valid w) (hwf₀ : Memory.WellFormed w s₀)
@@ -756,25 +687,16 @@ private theorem rawPostAppend_s2_facts {w b : ℕ} {L : BlockPoolLayout} {bp : B
   have a₀ := hrep.to_absRep hval hwf₀ hv
   have h2 : s₂.mem (L.hdrBase + 2) = bp.tbHighWater :=
     L.hdr_eq_of_abs hval hw₂ (by decide) (by
-      simp only [g₂, g₁, rawAppendWrite3Upd, Function.update_of_ne, ne_eq, reduceCtorEq,
-        not_false_eq_true,
-        Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.hdr.inj)]
-      update_simp using a₀.hdr 2 (by decide))
+      simpa [g₂, g₁, rawAppendWrite3Upd, BlockPoolState.hdrVal] using a₀.hdr 2 (by decide))
   have h3 : s₂.mem (L.hdrBase + 3) = bp.freeTbTop :=
     L.hdr_eq_of_abs hval hw₂ (by decide) (by
-      simp only [g₂, g₁, rawAppendWrite3Upd, Function.update_of_ne, ne_eq, reduceCtorEq,
-        not_false_eq_true,
-        Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.hdr.inj)]
-      update_simp using a₀.hdr 3 (by decide))
+      simpa [g₂, g₁, rawAppendWrite3Upd, BlockPoolState.hdrVal] using a₀.hdr 3 (by decide))
   have hftb : ∀ i < bp.freeTbTop, L.rdFreeTbStack s₂.mem i = bp.freeTbStack i := fun i hi => by
     have hti := (BlockPoolLayout.tb_idx_lt (hrep.M_eq ▸ hi.trans_le hv.freeTbTop_le_max)).1
     have hne := BlockPoolLayout.tailRing_slot_ne_tb (i := 2 * i) hb
       (Nat.mod_lt (bp.head b + bp.r b) (Nat.mul_pos (by decide : 0 < 6) hval.K_pos))
     rw [BlockPoolLayout.rdFreeTbStack, ← L.abs_tailRing hval hti]
-    simp only [g₂, g₁, rawAppendWrite3Upd, Function.update_of_ne, ne_eq, reduceCtorEq, hne,
-      not_false_eq_true,
-      Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailRing.inj)]
-    exact a₀.freeTbStack i hi
+    simp [g₂, g₁, rawAppendWrite3Upd, hne, a₀.freeTbStack i hi]
   exact ⟨h2, h3, hftb, fun hp => by
       rw [h3] at hp ⊢
       rw [hftb _ (by omega)]
@@ -835,11 +757,9 @@ private theorem rawPostAppend_reads_ft {w b : ℕ} {L : BlockPoolLayout} {bp : B
   have hb_hdr := (BlockPoolLayout.inFrontier_bounds hfr).1
   have hK := hrep.K_eq
   have hBf_lt := hv.bFull_lt_maxBlks (hK ▸ hrep.nSide_lt)
-  have h0_lt := hrep.hdr_nSide
-  have h_bf_m2 := hrep.blkMeta2 bp.bFull le_rfl
   have h_bf2 : readPacked L.blkBase L.ptrBits L.w s₀.mem (4 * (bp.nSide / L.K) + 2) =
       bp.blkMeta2 bp.bFull := by
-    simpa only [BlockPoolState.bFull, ← hK, BlockPoolLayout.rdBlkMeta2] using h_bf_m2
+    simpa only [BlockPoolState.bFull, ← hK, BlockPoolLayout.rdBlkMeta2] using hrep.blkMeta2 _ le_rfl
   have hrd1 := h_bf2 ▸ ft_rdBlk hval hfr (by
     rw [show bp.nSide / L.K = bp.bFull by rw [← hK, BlockPoolState.bFull]]
     omega)
@@ -848,7 +768,7 @@ private theorem rawPostAppend_reads_ft {w b : ℕ} {L : BlockPoolLayout} {bp : B
   have hrd3 := hrep.bkt_head b hb ▸ ft_rdBktMeta hval hfr
     (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 2) (by omega))
   obtain ⟨_, _, -, -, hk_eq, -, hpost⟩ := hk.exists_eq
-  framed_triple [h0_lt]
+  framed_triple [hrep.hdr_nSide]
 
 /-- `FramedTriple` specification for `rawPostAppendMetaProg` (`cost ≤ 60`). -/
 theorem rawPostAppendMetaProg_framedTriple {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
@@ -882,18 +802,15 @@ theorem rawPostAppendMetaProg_framedTriple {w b : ℕ} {L : BlockPoolLayout} {bp
   by_cases hmid : bp.rem + 1 < L.K
   · rw [ite_eq_left hmid]
     have ⟨hrep', hbmo⟩ := rawPostAppend_rep_of_abs hval hwf hw₁ hrep hbal hb hcap hn_max
-      (by
-        rw [rawPostAppendUpd, ite_eq_left hmid]
-        exact g₁)
+      (by simpa only [rawPostAppendUpd, ite_eq_left hmid] using g₁)
     exact (Memory.FramedTriple.pure ⟨hw₁, f₁, hrep', hbmo⟩).mono (Nat.zero_le _) fun _ _ h => h
   · rw [ite_eq_right hmid]
     have hbf1 := bFull_succ_lt_of_not_mid hbal.core hrep.K_eq hmid hn_max
     exact (rawPostAppend_roll_abs hval hwf hw₁ (f₁ ▸ hfr) hrep hbal.core hb hbf1 g₁).mono le_rfl
       fun _ t ⟨_, f₂, hwt, g₂⟩ =>
         let ⟨hrep', hbmo⟩ := rawPostAppend_rep_of_abs hval hwf hwt hrep hbal hb hcap hn_max
-          (by
-            rw [rawPostAppendUpd, ite_eq_right hmid]
-            exact g₂.trans (congrArg (rawAppendRollUpd L · bp _) g₁))
+          (by simpa only [rawPostAppendUpd, ite_eq_right hmid] using
+            g₂.trans (congrArg (rawAppendRollUpd L · bp _) g₁))
         ⟨hwt, f₂.trans f₁, hrep', hbmo⟩
 
 private def RawPostAppendRollPre (w : ℕ) : BlockPoolLayout × ℕ → Memory.State → Prop
@@ -977,45 +894,27 @@ private theorem clientResult_rawPostAppendRead {w b : ℕ} {L : BlockPoolLayout}
     (Memory.spec 0).clientResult s (rawPostAppendReadProg (L, b)) =
       (bp.nSide, (bp.blkMeta2 bp.bFull, (bp.r b, bp.head b))) := by
   have hp := rawPostAppend_realize_pre hval hrep hbal hb
+  have hbf : bp.nSide / L.K = bp.bFull := by rw [← hrep.K_eq, BlockPoolState.bFull]
   unfold rawPostAppendReadProg
-  dsimp only
-  have h_rd0 : (Memory.spec 0).clientResult s (Memory.read (L.hdrBase + 0)) = s.mem L.hdrBase := rfl
-  rw [StateTransitionSpec.clientResult_bind, clientState_read, h_rd0]
-  have hbf : s.mem L.hdrBase / L.K = bp.bFull := by
-    rw [hp.nSide, ← hrep.K_eq, BlockPoolState.bFull]
-  rw [StateTransitionSpec.clientResult_bind, clientState_rdBlkArrProg,
-    clientResult_rdBlkArrProg, hbf, hp.bm2]
-  rw [StateTransitionSpec.clientResult_bind, clientState_rdBktMetaProg,
-    clientResult_rdBktMetaProg]
-  rw [StateTransitionSpec.clientResult_bind, clientState_rdBktMetaProg,
-    clientResult_rdBktMetaProg]
-  unfold BlockPoolLayout.rdBktMeta
-  rw [hp.rb, hp.hdb, hp.nSide]
-  rfl
+  simp only [client_simps, Nat.add_zero, hp.nSide, hbf, hp.bm2, BlockPoolLayout.rdBktMeta,
+    hp.rb, hp.hdb]
 
 private theorem realizesBounded_rawPostAppendRead :
     RealizesBounded .exact rawPostAppendReadProg
       (WordEncoding.encode (α := BlockPoolLayout × ℕ))
       (WordEncoding.encode (α := ℕ × (ℕ × (ℕ × ℕ))))
       RawPostAppendMetaPre (fun _ _ => 0) := by
-  have hbk_r := realizesBounded_rdBlkArr
-  have hbm_r := realizesBounded_rdBktMeta
-  realize
+  realize [realizesBounded_rdBlkArr, realizesBounded_rdBktMeta] cases ⟨L, b⟩
   all_goals
-    rcases d with ⟨L, b⟩
-    dsimp only at *
     obtain ⟨bp, hval, hfr, hrep, hbal, hb, hn_max, hn_fit⟩ := h
     have hp := rawPostAppend_realize_pre hval hrep hbal hb
     have := hval.bounds_for_omega
-    have hK := hrep.K_eq
-    have hbf_eq : bp.nSide / L.K = bp.bFull := by rw [← hK, BlockPoolState.bFull]
+    have hbf_eq : bp.nSide / L.K = bp.bFull := by rw [← hrep.K_eq, BlockPoolState.bFull]
     simp only [hp.nSide, hbf_eq] at *
   all_goals first
     | exact hval | exact hp.bf2
-    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 1) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 2) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 1) (by omega)
-    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 2) (by omega)
+    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (by omega)
+    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (by omega)
     | (have := hval.hwEq ▸ hrep.nSide_fits
        have := hp.bf2
        first | fits | omega)
@@ -1024,66 +923,47 @@ private theorem realizesBounded_rawPostAppendRoll :
     RealizesBounded .exact rawPostAppendRollProg
       (WordEncoding.encode (α := BlockPoolLayout × ℕ)) (WordEncoding.encode (α := Unit))
       RawPostAppendRollPre (fun _ _ => 0) := by
-  have hup := realizesBounded_unresPush
-  have hat := realizesBounded_allocTbFor
-  have hbk_w := realizesBounded_wrBlkArr
-  realize
+  realize [realizesBounded_unresPush, realizesBounded_allocTbFor,
+    realizesBounded_wrBlkArr] cases ⟨L, bf⟩
   all_goals
-    rcases d with ⟨L, bf⟩
-    dsimp only at *
     obtain ⟨hval, hfr, hu, hbf, hbf1, hfr2, h3_le, h3_pos, h3_zero⟩ := h
     have := hval.bounds_for_omega
-  all_goals first
-    | exact hval | exact hfr | exact hu | exact hbf | exact hbf1
-    | exact h3_le | exact h3_pos | exact h3_zero
-    | exact (Nat.two_pow_pos _ : Fits w 0)
-    | fits | omega
+    first | exact (Nat.two_pow_pos _ : Fits w 0) | fits | omega
 
 /-- Parameter-free `RealizesBounded .exact` certificate for `rawPostAppendMetaProg`. -/
 theorem realizesBounded_rawPostAppendMeta :
     RealizesBounded .exact rawPostAppendMetaProg
       (WordEncoding.encode (α := BlockPoolLayout × ℕ)) (WordEncoding.encode (α := Unit))
       RawPostAppendMetaPre (fun _ _ => 0) := by
-  have hrd := realizesBounded_rawPostAppendRead
-  have hbd := realizesBounded_bindTailSlot
-  have hrl := realizesBounded_rawPostAppendRoll
-  have hbm_w := realizesBounded_wrBktMeta
-  realize
-  all_goals try exact h
+  realize [realizesBounded_rawPostAppendRead, realizesBounded_bindTailSlot,
+    realizesBounded_rawPostAppendRoll, realizesBounded_wrBktMeta] cases ⟨L, b⟩
   all_goals
-    rcases d with ⟨L, b⟩
-    dsimp only at *
     obtain ⟨bp, hval, hfr, hrep, hbal, hb, hn_max, hn_fit⟩ := h
     first
-      | exact hval | exact hb
-      | exact hval.K_pos.ne' | exact (Nat.mul_ne_zero (by decide) hval.K_pos.ne')
-      | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 1) (by omega)
-      | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 1) (by omega)
-      | (have hp := rawPostAppend_realize_pre hval hrep hbal hb
-         have hb_bd := BlockPoolLayout.inFrontier_bounds hfr
-         have := hval.bounds_for_omega
-         have hK := hrep.K_eq
-         have h_t_lt : bp.blkMeta2 bp.bFull * L.K + bp.nSide % L.K < 8 * L.M * L.K := by
-           simpa only [BlockPoolState.rem, hK] using hp.t_lt
-         try rw [clientState_rawPostAppendRead L b s] at *
-         try simp only [clientResult_rawPostAppendRead hval hrep hbal hb] at *
-         first
-           | exact hp.rk_lt | exact h_t_lt
-           | (have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hval.hptrBits
-              have := hp.rb_fit
-              have := hval.hwEq ▸ hrep.nSide_fits
-              have := h_t_lt
-              have := hK
-              have : 8 * L.M * L.K ≤ 16 * L.M * L.K := Nat.mul_le_mul_right L.K (by omega)
-              have : 12 * L.K ≤ 16 * L.M * L.K := Nat.mul_le_mul_right L.K (by omega)
-              have := hK.symm ▸ (hbal.core.bkt_bounds b (hrep.M_eq ▸ hb)).2.1
-              have := hK.symm ▸ (hbal.core.bkt_bounds b (hrep.M_eq ▸ hb)).2.2.1
-              have := hval.hfitRegs.1
-              unfold Fits at *
-              omega)
-           | (by_cases hnfull : bp.nSide % L.K + 1 < L.K
-              · contradiction
-              · exact rawPostAppend_realize_roll_aux hval hmem hfr hrep hbal.core hb hn_max
-                  hn_fit hp.rk_lt hp.t_lt hp.rb_fit hnfull))
+    | exact hval | exact hb | exact hval.K_pos.ne'
+    | exact (Nat.mul_ne_zero (by decide) hval.K_pos.ne')
+    | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 1) (by omega)
+    | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 1) (by omega)
+    | (have hp := rawPostAppend_realize_pre hval hrep hbal hb
+       have := BlockPoolLayout.inFrontier_bounds hfr
+       have := hval.bounds_for_omega
+       have hK := hrep.K_eq
+       have h_t_lt : bp.blkMeta2 bp.bFull * L.K + bp.nSide % L.K < 8 * L.M * L.K := by
+         simpa only [BlockPoolState.rem, hK] using hp.t_lt
+       try rw [clientState_rawPostAppendRead L b s] at *
+       try simp only [clientResult_rawPostAppendRead hval hrep hbal hb] at *
+       first
+       | exact hp.rk_lt | exact h_t_lt
+       | (have := hval.realize_bounds
+          have := hp.rb_fit
+          have := hval.hwEq ▸ hrep.nSide_fits
+          have := hK.symm ▸ (hbal.core.bkt_bounds b (hrep.M_eq ▸ hb)).2.1
+          have := hK.symm ▸ (hbal.core.bkt_bounds b (hrep.M_eq ▸ hb)).2.2.1
+          unfold Fits at *
+          omega)
+       | (by_cases hnfull : bp.nSide % L.K + 1 < L.K
+          · contradiction
+          · exact rawPostAppend_realize_roll_aux hval hmem hfr hrep hbal.core hb hn_max
+              hn_fit hp.rk_lt hp.t_lt hp.rb_fit hnfull))
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp

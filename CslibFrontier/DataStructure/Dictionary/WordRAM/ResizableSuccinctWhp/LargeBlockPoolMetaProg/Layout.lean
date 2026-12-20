@@ -15,7 +15,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolOps
 public import CslibFrontier.DataStructure.Memory.PackedRecord
 public import CslibFrontier.DataStructure.Memory.TripleFrame
-import CslibFrontier.Computability.WordRAM.Realization.GlueVector
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Tactic.FinCases
@@ -258,70 +257,69 @@ structure BlockPoolRep (L : BlockPoolLayout) (bp : BlockPoolState) (m : ℕ → 
 
 namespace BlockPoolLayout
 
+/-- All pairwise region disjointness facts unpacked from `L.Valid w`. -/
+theorem Valid.disj_pairs {w : ℕ} {L : BlockPoolLayout} (hval : L.Valid w) :
+    (Disjoint L.hdrReg L.bktMetaReg ∧ Disjoint L.hdrReg L.slabOfReg ∧
+      Disjoint L.hdrReg L.tailRingReg ∧ Disjoint L.hdrReg L.blkReg ∧
+      Disjoint L.hdrReg L.tailOwnerReg) ∧
+    (Disjoint L.bktMetaReg L.slabOfReg ∧ Disjoint L.bktMetaReg L.tailRingReg ∧
+      Disjoint L.bktMetaReg L.blkReg ∧ Disjoint L.bktMetaReg L.tailOwnerReg) ∧
+    (Disjoint L.slabOfReg L.tailRingReg ∧ Disjoint L.slabOfReg L.blkReg ∧
+      Disjoint L.slabOfReg L.tailOwnerReg) ∧
+    (Disjoint L.tailRingReg L.blkReg ∧ Disjoint L.tailRingReg L.tailOwnerReg) ∧
+    Disjoint L.blkReg L.tailOwnerReg := by
+  have hp := hval.hdisj
+  simp only [List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false,
+    forall_eq_or_imp, forall_eq] at hp
+  exact ⟨⟨hp.1.1, hp.1.2.1, hp.1.2.2.1, hp.1.2.2.2.1, hp.1.2.2.2.2⟩,
+    ⟨hp.2.1.1, hp.2.1.2.1, hp.2.1.2.2.1, hp.2.1.2.2.2⟩,
+    ⟨hp.2.2.1.1, hp.2.2.1.2.1, hp.2.2.1.2.2⟩,
+    ⟨hp.2.2.2.1.1, hp.2.2.2.1.2⟩, hp.2.2.2.2.1⟩
+
 private theorem Valid.nine_le_ptrBits {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid wM) :
-    9 ≤ L.ptrBits := by
-  have hlo : 2 ^ 9 ≤ 8 * L.M * L.K :=
-    (by decide : 2 ^ 9 = 8 * 1 * 64) ▸
-      Nat.mul_le_mul (Nat.mul_le_mul_left 8 hval.hM) hval.hK
-  exact (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp (hlo.trans hval.htailCap)
+    9 ≤ L.ptrBits :=
+  (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp
+    (((by decide : 2 ^ 9 = 8 * 1 * 64) ▸
+      Nat.mul_le_mul (Nat.mul_le_mul_left 8 hval.hM) hval.hK).trans hval.htailCap)
 
 /-- Under `L.Valid wM`, `16 * L.M * L.K` fits in a `wM`-bit word. -/
 theorem Valid.fit_tailOwner {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid wM) :
     Fits wM (16 * L.M * L.K) := by
+  have hptr9 := hval.nine_le_ptrBits
   by_cases hbig : L.ptrBits + 2 ≤ wM
-  · have h2p : 2 * 2 ^ L.ptrBits < 2 ^ wM :=
-      pow_succ' 2 L.ptrBits ▸ Nat.pow_lt_pow_right (by decide : 1 < 2) (by omega)
-    have h16 : 16 * L.M * L.K ≤ 2 * 2 ^ L.ptrBits :=
-      (show 16 * L.M * L.K = 2 * (8 * L.M * L.K) by ring) ▸
-        Nat.mul_le_mul_left 2 hval.htailCap
-    exact h16.trans_lt h2p
-  · have hwle : wM ≤ L.ptrBits + 1 := Nat.le_of_lt_succ (Nat.lt_of_not_ge hbig)
-    have hw_pos : 0 < L.w := by
-      have := hval.nine_le_ptrBits
-      have := hval.hptrBits
-      have := hval.hwEq
-      omega
-    have hdisj : Disjoint L.tailRingReg L.tailOwnerReg := by
-      have hp := hval.hdisj
-      simp only [List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false,
-        forall_eq_or_imp, forall_eq] at hp
-      exact hp.2.2.2.1.2
-    have hsum := packedWords_sum_le_of_disj hdisj (R := {x | x < 2 ^ wM})
+  · exact ((show 16 * L.M * L.K = 2 * (8 * L.M * L.K) by ring) ▸
+      Nat.mul_le_mul_left 2 hval.htailCap).trans_lt
+      (pow_succ' 2 L.ptrBits ▸ Nat.pow_lt_pow_right (by decide : 1 < 2) (by omega))
+  · have hw_pos : 0 < wM := (by decide : 0 < 9).trans_le (hptr9.trans hval.hptrBits)
+    have hsum := packedWords_sum_le_of_disj hval.disj_pairs.2.2.2.1.2 (R := {x | x < 2 ^ wM})
       (fun _ h => h.2.trans hval.hfitRegs.2.2.2.1)
       (fun _ h => h.2.trans hval.hfitRegs.2.2.2.2.2) (fun _ h => h)
     rw [← hval.hwEq] at hsum
     by_contra hnot
     have hmul := Nat.mul_le_mul_left wM (hsum.trans (not_lt.mp hnot))
-    have h1 := mul_le_w_mul_packedWords L.tailRingCap L.ptrBits wM (hval.hwEq ▸ hw_pos)
-    have h2 := mul_le_w_mul_packedWords (16 * L.M * L.K) L.ptrBits wM (hval.hwEq ▸ hw_pos)
-    have hptr9 := hval.nine_le_ptrBits
+    have h1 := mul_le_w_mul_packedWords L.tailRingCap L.ptrBits wM hw_pos
+    have h2 := mul_le_w_mul_packedWords (16 * L.M * L.K) L.ptrBits wM hw_pos
     have hadd : 22 * L.M * L.K ≤ L.tailRingCap + 16 * L.M * L.K := by
       unfold tailRingCap
-      rw [show 22 * L.M * L.K = 6 * L.M * L.K + 16 * L.M * L.K by ring]
-      omega
+      nlinarith
     have hstrict : (16 * wM) * (L.M * L.K) < (22 * L.ptrBits) * (L.M * L.K) :=
       Nat.mul_lt_mul_of_pos_right (by omega) (Nat.mul_pos hval.hM (by linarith [hval.hK]))
     nlinarith
 
 /-- Under `L.Valid wM`, machine word width satisfies `11 ≤ wM`. -/
 theorem Valid.eleven_le_w {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid wM) :
-    11 ≤ wM := by
-  have h1024 : 2 ^ 10 < 2 ^ wM :=
-    ((by decide : 2 ^ 10 = 16 * 1 * 64) ▸
-      Nat.mul_le_mul (Nat.mul_le_mul_left 16 hval.hM) hval.hK).trans_lt hval.fit_tailOwner
-  have hlt10 : 10 < wM := (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp h1024
-  omega
+    11 ≤ wM :=
+  (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mp
+    (((by decide : 2 ^ 10 = 16 * 1 * 64) ▸
+      Nat.mul_le_mul (Nat.mul_le_mul_left 16 hval.hM) hval.hK).trans_lt hval.fit_tailOwner)
 
 /-- Under `L.Valid wM`, `0 < L.K`. -/
-theorem Valid.K_pos {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid wM) : 0 < L.K := by
-  have := hval.hK
-  omega
+theorem Valid.K_pos {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid wM) : 0 < L.K :=
+  lt_of_lt_of_le (by decide) hval.hK
 
 /-- Under `L.Valid wM`, `0 < L.w`. -/
-theorem Valid.w_pos {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid wM) : 0 < L.w := by
-  have := hval.eleven_le_w
-  rw [← hval.hwEq]
-  omega
+theorem Valid.w_pos {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid wM) : 0 < L.w :=
+  hval.hwEq ▸ lt_of_lt_of_le (by decide) hval.eleven_le_w
 
 /-- Under `L.Valid wM`, `6 * L.K` fits in a `wM`-bit word. -/
 theorem Valid.fits_6K {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid wM) :
@@ -339,12 +337,10 @@ theorem Valid.fits_maxBlks {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid wM) 
 
 /-- Under `L.Valid wM`, `L.tailRingCap` fits in a `wM`-bit word. -/
 theorem Valid.fits_tailRingCap {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid wM) :
-    Fits wM L.tailRingCap := by
-  have hle : L.tailRingCap ≤ 16 * L.M * L.K := by
-    unfold tailRingCap
-    have h1 : 16 * L.M ≤ 2 * L.M * L.K := by nlinarith [hval.hM, hval.hK]
-    nlinarith
-  exact hle.trans_lt hval.fit_tailOwner
+    Fits wM L.tailRingCap :=
+  (show L.tailRingCap ≤ 16 * L.M * L.K by
+    dsimp only [tailRingCap]
+    nlinarith [hval.hM, hval.hK]).trans_lt hval.fit_tailOwner
 
 /-- Bundled arithmetic bounds derived from `L.Valid wM` for `omega` callsites. -/
 theorem Valid.bounds_for_omega {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid wM) :
@@ -362,6 +358,21 @@ theorem Valid.bounds_for_omega {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid 
     hval.fits_maxBlks, (by nlinarith : 6 * L.M ≤ 16 * L.M * L.K).trans_lt hfitTO,
     hval.fits_6K, hK⟩
 
+/-- Additional word-width, `ptrBits`, and scaling bounds derived from `L.Valid wM` for realization
+proofs. -/
+theorem Valid.arith_bounds {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid wM) :
+    2 ^ 11 ≤ 2 ^ wM ∧ 2 ^ L.ptrBits ≤ 2 ^ wM ∧ 2 * L.K ≤ 2 ^ L.ptrBits ∧
+    8 * L.M ≤ 8 * L.M * L.K ∧ 8 * L.M * L.K ≤ 16 * L.M * L.K ∧
+    16 * L.K ≤ 16 * L.M * L.K ∧ Fits wM 0 ∧ Fits wM 1 := by
+  have h11 : 2 ^ 11 ≤ 2 ^ wM := Nat.pow_le_pow_right (by decide) hval.eleven_le_w
+  exact ⟨h11, Nat.pow_le_pow_right (by decide : 0 < 2) hval.hptrBits,
+    (Nat.mul_le_mul_right L.K ((by decide : 2 ≤ 8).trans
+      (Nat.le_mul_of_pos_right 8 hval.hM))).trans hval.htailCap,
+    Nat.le_mul_of_pos_right (8 * L.M) hval.K_pos,
+    Nat.mul_le_mul_right L.K (Nat.mul_le_mul_right L.M (by decide : 8 ≤ 16)),
+    Nat.mul_le_mul_right L.K (Nat.le_mul_of_pos_right 16 hval.hM),
+    Nat.two_pow_pos wM, (by decide : 1 < 2 ^ 11).trans_le h11⟩
+
 /-- Any `L.ptrBits`-bit `readPacked` result fits in `w` bits under `L.Valid w`. -/
 theorem Valid.fits_readPacked_ptr {w base idx : ℕ} {m : ℕ → ℕ} {L : BlockPoolLayout}
     (hval : L.Valid w) : Fits w (readPacked base L.ptrBits L.w m idx) :=
@@ -375,19 +386,17 @@ theorem Valid.fits_encode {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid wM) :
   have hf := hval.hfitRegs
   intro i
   fin_cases i
-  · exact hb.2.2.2.2.1
-  · exact hb.2.2.2.2.2.1
-  · exact hb.2.2.2.2.2.2.2.1
-  · exact hb.2.2.2.2.2.2.2.2.1
-  · exact hb.2.2.2.2.2.2.1
-  · exact hval.hptrBits.trans_lt Nat.lt_two_pow_self
-  · exact hval.hwEq ▸ Nat.lt_two_pow_self
-  · exact (by omega : L.hdrBase ≤ L.hdrBase + 8).trans_lt hf.1
-  · exact Nat.le_add_right _ _ |>.trans_lt hf.2.1
-  · exact Nat.le_add_right _ _ |>.trans_lt hf.2.2.1
-  · exact Nat.le_add_right _ _ |>.trans_lt hf.2.2.2.1
-  · exact Nat.le_add_right _ _ |>.trans_lt hf.2.2.2.2.1
-  · exact Nat.le_add_right _ _ |>.trans_lt hf.2.2.2.2.2
+  all_goals first
+    | exact hb.2.2.2.2.1 | exact hb.2.2.2.2.2.1 | exact hb.2.2.2.2.2.2.2.1
+    | exact hb.2.2.2.2.2.2.2.2.1 | exact hb.2.2.2.2.2.2.1
+    | exact hval.hptrBits.trans_lt Nat.lt_two_pow_self
+    | exact hval.hwEq ▸ Nat.lt_two_pow_self
+    | exact (by omega : L.hdrBase ≤ L.hdrBase + 8).trans_lt hf.1
+    | exact (Nat.le_add_right _ _).trans_lt hf.2.1
+    | exact (Nat.le_add_right _ _).trans_lt hf.2.2.1
+    | exact (Nat.le_add_right _ _).trans_lt hf.2.2.2.1
+    | exact (Nat.le_add_right _ _).trans_lt hf.2.2.2.2.1
+    | exact (Nat.le_add_right _ _).trans_lt hf.2.2.2.2.2
 
 /-- Reflexivity of `BktMetaOtherFrame`. -/
 theorem BktMetaOtherFrame.refl (L : BlockPoolLayout) (m : ℕ → ℕ) :
@@ -437,25 +446,6 @@ theorem inFrontier_bounds {L : BlockPoolLayout} {fr : ℕ} (hfr : L.inFrontier f
    packedWords_add_le_of_subset L.reg_sub_fp.2.2.2.2.1 hfr,
    packedWords_add_le_of_subset L.reg_sub_fp.2.2.2.2.2 hfr⟩
 
-/-- All pairwise region disjointness facts unpacked from `L.Valid w`. -/
-theorem Valid.disj_pairs {w : ℕ} {L : BlockPoolLayout} (hval : L.Valid w) :
-    (Disjoint L.hdrReg L.bktMetaReg ∧ Disjoint L.hdrReg L.slabOfReg ∧
-      Disjoint L.hdrReg L.tailRingReg ∧ Disjoint L.hdrReg L.blkReg ∧
-      Disjoint L.hdrReg L.tailOwnerReg) ∧
-    (Disjoint L.bktMetaReg L.slabOfReg ∧ Disjoint L.bktMetaReg L.tailRingReg ∧
-      Disjoint L.bktMetaReg L.blkReg ∧ Disjoint L.bktMetaReg L.tailOwnerReg) ∧
-    (Disjoint L.slabOfReg L.tailRingReg ∧ Disjoint L.slabOfReg L.blkReg ∧
-      Disjoint L.slabOfReg L.tailOwnerReg) ∧
-    (Disjoint L.tailRingReg L.blkReg ∧ Disjoint L.tailRingReg L.tailOwnerReg) ∧
-    Disjoint L.blkReg L.tailOwnerReg := by
-  have hp := hval.hdisj
-  simp only [List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false,
-    forall_eq_or_imp, forall_eq] at hp
-  exact ⟨⟨hp.1.1, hp.1.2.1, hp.1.2.2.1, hp.1.2.2.2.1, hp.1.2.2.2.2⟩,
-    ⟨hp.2.1.1, hp.2.1.2.1, hp.2.1.2.2.1, hp.2.1.2.2.2⟩,
-    ⟨hp.2.2.1.1, hp.2.2.1.2.1, hp.2.2.1.2.2⟩,
-    ⟨hp.2.2.2.1.1, hp.2.2.2.1.2⟩, hp.2.2.2.2.1⟩
-
 /-- Index `L.bktStride * b + j` lies within `bktMetaReg` for `b < L.M` and `j < 5`. -/
 theorem bktMeta_idx_lt {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid wM)
     {b j : ℕ} (hb : b < L.M) (hj : j < 5) :
@@ -468,6 +458,18 @@ theorem bktMeta_idx_fit {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid wM)
     {b j : ℕ} (hb : b < L.M) (hj : j < 5) :
     Fits wM (L.bktStride * b + j) :=
   (bktMeta_idx_lt hval hb hj).trans hval.hfitBktMeta
+
+/-- Base index `L.bktStride * b` lies within `bktMetaReg` for `b < L.M`. -/
+theorem bktMeta_base_lt {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid wM)
+    {b : ℕ} (hb : b < L.M) :
+    L.bktStride * b < L.bktStride * L.M :=
+  bktMeta_idx_lt hval hb (j := 0) (by decide)
+
+/-- Base index `L.bktStride * b` fits in `wM` bits under `L.Valid wM`. -/
+theorem bktMeta_base_fit {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid wM)
+    {b : ℕ} (hb : b < L.M) :
+    Fits wM (L.bktStride * b) :=
+  (bktMeta_base_lt hval hb).trans hval.hfitBktMeta
 
 /-- Distinct `(b, j)` bucket-metadata coordinates with `j, j' < 5` map to distinct `bktMetaReg`
 indices under `L.Valid w`. -/
@@ -536,21 +538,29 @@ theorem ptr_bounds {w : ℕ} {L : BlockPoolLayout} (hval : L.Valid w) :
     3 ≤ 2 ^ L.ptrBits ∧ L.M ≤ 2 ^ L.ptrBits ∧ 6 * L.K ≤ 2 ^ L.ptrBits ∧
     8 * L.M ≤ 2 ^ L.ptrBits ∧ 8 * L.M * L.K ≤ 2 ^ L.ptrBits ∧ L.maxSlabs < 2 ^ L.ptrBits ∧
     L.maxBlks ≤ 2 ^ L.ptrBits ∧ L.ptrBits ≤ w ∧ L.K < 2 ^ w := by
-  have hlo : 2 ^ 9 ≤ 8 * L.M * L.K :=
-    (by decide : 2 ^ 9 = 8 * 1 * 64) ▸
-      Nat.mul_le_mul (Nat.mul_le_mul_left 8 hval.hM) hval.hK
-  have h9 : 9 ≤ L.ptrBits :=
-    (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp (hlo.trans hval.htailCap)
   have h512 : 512 ≤ 2 ^ L.ptrBits :=
-    (by decide : 512 = 2 ^ 9) ▸ Nat.pow_le_pow_right (by decide : 0 < 2) h9
-  have hM := hval.hM
-  have hK := hval.hK
-  have ht := hval.htailCap
-  have h6K : 6 * L.K ≤ 8 * L.M * L.K := by nlinarith
-  have h8M : 8 * L.M ≤ 8 * L.M * L.K := by nlinarith
-  have hM_le : L.M ≤ 8 * L.M := by omega
-  exact ⟨by omega, hM_le.trans (h8M.trans ht), h6K.trans ht, h8M.trans ht, ht,
+    (by decide : 512 = 2 ^ 9) ▸ Nat.pow_le_pow_right (by decide : 0 < 2) hval.nine_le_ptrBits
+  have h8M : 8 * L.M ≤ 8 * L.M * L.K := Nat.le_mul_of_pos_right _ hval.K_pos
+  have h6K : 6 * L.K ≤ 8 * L.M * L.K := by nlinarith [hval.hM, hval.hK]
+  exact ⟨by omega, (by omega : L.M ≤ 8 * L.M).trans (h8M.trans hval.htailCap),
+    h6K.trans hval.htailCap, h8M.trans hval.htailCap, hval.htailCap,
     hval.hmaxSlabsCap, hval.hmaxBlksCap, hval.hptrBits, hval.hwEq ▸ hval.fits_K⟩
+
+/-- Combined word-size, pointer-capacity, and header/tail-ring bounds derived from `L.Valid w` for
+realization proofs. -/
+theorem BlockPoolLayout.Valid.realize_bounds {w : ℕ} {L : BlockPoolLayout} (hval : L.Valid w) :
+    (L.bktStride * L.M < 2 ^ w ∧ L.M * L.maxSlabs < 2 ^ w ∧ 4 * L.maxBlks < 2 ^ w ∧
+      16 * L.M * L.K < 2 ^ w ∧ L.M < 2 ^ w ∧ L.K < 2 ^ w ∧ L.bktStride < 2 ^ w ∧
+      L.maxSlabs < 2 ^ w ∧ L.maxBlks < 2 ^ w ∧ 6 * L.M < 2 ^ w ∧ 6 * L.K < 2 ^ w ∧ 64 ≤ L.K) ∧
+    (2 ^ 11 ≤ 2 ^ w ∧ 2 ^ L.ptrBits ≤ 2 ^ w ∧ 2 * L.K ≤ 2 ^ L.ptrBits ∧
+      8 * L.M ≤ 8 * L.M * L.K ∧ 8 * L.M * L.K ≤ 16 * L.M * L.K ∧
+      16 * L.K ≤ 16 * L.M * L.K ∧ Fits w 0 ∧ Fits w 1) ∧
+    (3 ≤ 2 ^ L.ptrBits ∧ L.M ≤ 2 ^ L.ptrBits ∧ 6 * L.K ≤ 2 ^ L.ptrBits ∧
+      8 * L.M ≤ 2 ^ L.ptrBits ∧ 8 * L.M * L.K ≤ 2 ^ L.ptrBits ∧ L.maxSlabs < 2 ^ L.ptrBits ∧
+      L.maxBlks ≤ 2 ^ L.ptrBits ∧ L.ptrBits ≤ w ∧ L.K < 2 ^ w) ∧
+    Fits w L.tailRingCap ∧ 11 ≤ w ∧ L.hdrBase + 8 < 2 ^ w :=
+  ⟨hval.bounds_for_omega, hval.arith_bounds, ptr_bounds hval, hval.fits_tailRingCap,
+    hval.eleven_le_w, hval.hwEq ▸ hval.hfitRegs.1⟩
 
 /-- Any single bucket's count is bounded by `bp.nSide` under `CoreValid`. -/
 theorem BlockPoolRep.bktCount_le_nSide {b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
@@ -558,6 +568,18 @@ theorem BlockPoolRep.bktCount_le_nSide {b : ℕ} {L : BlockPoolLayout} {bp : Blo
     bp.bktCount b ≤ bp.nSide := by
   rw [← hcv.sum_bktCount_eq_nSide]
   exact Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr (hrep.M_eq ▸ hb))
+
+/-- Bucket-`b` slab count lookup at the unshifted base index `L.bktStride * b`. -/
+theorem BlockPoolRep.bkt_q₀ {L : BlockPoolLayout} {bp : BlockPoolState} {m : ℕ → ℕ}
+    (hrep : BlockPoolRep L bp m) (b : ℕ) (hb : b < L.M) :
+    L.rdBktMeta m (L.bktStride * b) = bp.q b :=
+  hrep.bkt_q b hb
+
+/-- Header `nSide` lookup at the unshifted base address `L.hdrBase`. -/
+theorem BlockPoolRep.hdr_nSide₀ {L : BlockPoolLayout} {bp : BlockPoolState} {m : ℕ → ℕ}
+    (hrep : BlockPoolRep L bp m) :
+    m L.hdrBase = bp.nSide :=
+  hrep.hdr_nSide
 
 /-- Evaluates `actCur` against `K = bp.K`, unifying `BlockPoolLayout` lookups with `bp.actCur`. -/
 theorem BlockPoolState.actCur_of_K {bp : BlockPoolState} {K b : ℕ} (hK : bp.K = K) :
@@ -585,6 +607,91 @@ inductive BlockPoolCell where
   | hdr (j : ℕ) | bktMeta (idx : ℕ) | slabOf (idx : ℕ)
   | tailRing (idx : ℕ) | blk (idx : ℕ) | tailOwner (idx : ℕ)
   deriving DecidableEq
+
+namespace BlockPoolCell
+
+/-- Conditional single-point function update: returns `Function.update f a v` when `p` holds and
+`f` otherwise. -/
+@[expose] def updIf {α β : Type} [DecidableEq α] (p : Prop) [Decidable p]
+    (f : α → β) (a : α) (v : β) : α → β :=
+  if p then Function.update f a v else f
+
+/-- `updIf` leaves every point distinct from the target unchanged without splitting `p`. -/
+@[scoped simp] theorem updIf_of_ne {α β : Type} [DecidableEq α] {p : Prop} [Decidable p]
+    {f : α → β} {a b : α} {v : β} (h : b ≠ a) : updIf p f a v b = f b := by
+  unfold updIf
+  split_ifs
+  · exact Function.update_of_ne h ..
+  · rfl
+
+/-- Project a `.hdr` update on `BlockPoolCell → α` to a `ℕ → α` update. -/
+@[scoped simp] theorem update_hdr {α : Type} (g : BlockPoolCell → α) (i j : ℕ) (v : α) :
+    Function.update g (.hdr i) v (.hdr j) = Function.update (fun k => g (.hdr k)) i v j :=
+  Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.hdr.inj) ..
+
+/-- Project a `.bktMeta` update on `BlockPoolCell → α` to a `ℕ → α` update. -/
+@[scoped simp] theorem update_bktMeta {α : Type} (g : BlockPoolCell → α) (i j : ℕ) (v : α) :
+    Function.update g (.bktMeta i) v (.bktMeta j) =
+      Function.update (fun k => g (.bktMeta k)) i v j :=
+  Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.bktMeta.inj) ..
+
+/-- Project a `.slabOf` update on `BlockPoolCell → α` to a `ℕ → α` update. -/
+@[scoped simp] theorem update_slabOf {α : Type} (g : BlockPoolCell → α) (i j : ℕ) (v : α) :
+    Function.update g (.slabOf i) v (.slabOf j) =
+      Function.update (fun k => g (.slabOf k)) i v j :=
+  Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.slabOf.inj) ..
+
+/-- Project a `.tailRing` update on `BlockPoolCell → α` to a `ℕ → α` update. -/
+@[scoped simp] theorem update_tailRing {α : Type} (g : BlockPoolCell → α) (i j : ℕ) (v : α) :
+    Function.update g (.tailRing i) v (.tailRing j) =
+      Function.update (fun k => g (.tailRing k)) i v j :=
+  Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailRing.inj) ..
+
+/-- Project a `.blk` update on `BlockPoolCell → α` to a `ℕ → α` update. -/
+@[scoped simp] theorem update_blk {α : Type} (g : BlockPoolCell → α) (i j : ℕ) (v : α) :
+    Function.update g (.blk i) v (.blk j) = Function.update (fun k => g (.blk k)) i v j :=
+  Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.blk.inj) ..
+
+/-- Project a `.tailOwner` update on `BlockPoolCell → α` to a `ℕ → α` update. -/
+@[scoped simp] theorem update_tailOwner {α : Type} (g : BlockPoolCell → α) (i j : ℕ) (v : α) :
+    Function.update g (.tailOwner i) v (.tailOwner j) =
+      Function.update (fun k => g (.tailOwner k)) i v j :=
+  Function.update_apply_of_injective (hf := fun _ _ => BlockPoolCell.tailOwner.inj) ..
+
+private theorem updIf_apply_of_injective {α β γ : Type} [DecidableEq α] [DecidableEq γ]
+    {p : Prop} [Decidable p] {c : γ → α} (hc : Function.Injective c)
+    (g : α → β) (i j : γ) (v : β) :
+    updIf p g (c i) v (c j) = updIf p (fun k => g (c k)) i v j := by
+  unfold updIf
+  split_ifs
+  · exact Function.update_apply_of_injective g hc i v j
+  · rfl
+
+/-- Project a conditional `.bktMeta` update to a `ℕ → α` conditional update. -/
+@[scoped simp] theorem updIf_bktMeta {α : Type} {p : Prop} [Decidable p]
+    (g : BlockPoolCell → α) (i j : ℕ) (v : α) :
+    updIf p g (.bktMeta i) v (.bktMeta j) = updIf p (fun k => g (.bktMeta k)) i v j :=
+  updIf_apply_of_injective (fun _ _ => BlockPoolCell.bktMeta.inj) ..
+
+/-- Project a conditional `.slabOf` update to a `ℕ → α` conditional update. -/
+@[scoped simp] theorem updIf_slabOf {α : Type} {p : Prop} [Decidable p]
+    (g : BlockPoolCell → α) (i j : ℕ) (v : α) :
+    updIf p g (.slabOf i) v (.slabOf j) = updIf p (fun k => g (.slabOf k)) i v j :=
+  updIf_apply_of_injective (fun _ _ => BlockPoolCell.slabOf.inj) ..
+
+/-- Project a conditional `.tailRing` update to a `ℕ → α` conditional update. -/
+@[scoped simp] theorem updIf_tailRing {α : Type} {p : Prop} [Decidable p]
+    (g : BlockPoolCell → α) (i j : ℕ) (v : α) :
+    updIf p g (.tailRing i) v (.tailRing j) = updIf p (fun k => g (.tailRing k)) i v j :=
+  updIf_apply_of_injective (fun _ _ => BlockPoolCell.tailRing.inj) ..
+
+/-- Project a conditional `.blk` update to a `ℕ → α` conditional update. -/
+@[scoped simp] theorem updIf_blk {α : Type} {p : Prop} [Decidable p]
+    (g : BlockPoolCell → α) (i j : ℕ) (v : α) :
+    updIf p g (.blk i) v (.blk j) = updIf p (fun k => g (.blk k)) i v j :=
+  updIf_apply_of_injective (fun _ _ => BlockPoolCell.blk.inj) ..
+
+end BlockPoolCell
 
 namespace BlockPoolLayout
 
@@ -796,6 +903,43 @@ structure BlockPoolAbsRep (L : BlockPoolLayout) (bp : BlockPoolState)
   tailOwnerBkt : ∀ u, bp.LiveTail u → g (.tailOwner (2 * u)) = bp.tailOwnerBkt u
   tailOwnerRing : ∀ u, bp.LiveTail u → g (.tailOwner (2 * u + 1)) = bp.tailOwnerRing u
 
+/-- Transfer `BlockPoolAbsRep.bktMeta` across a transition mutating at most bucket `b`. -/
+theorem BlockPoolAbsRep.bktMeta_single {w b : ℕ} {L : BlockPoolLayout} {bp bp' : BlockPoolState}
+    {g₀ g : BlockPoolCell → ℕ} (hval : L.Valid w) (hb : b < L.M) (a₀ : BlockPoolAbsRep L bp g₀)
+    (hq_ne : ∀ b' ≠ b, bp'.q b' = bp.q b') (hr_ne : ∀ b' ≠ b, bp'.r b' = bp.r b')
+    (hhd_ne : ∀ b' ≠ b, bp'.head b' = bp.head b')
+    (hac_ne : ∀ b' ≠ b, bp'.actCode b' = bp.actCode b')
+    (hab_ne : ∀ b' ≠ b, bp'.actBlk b' = bp.actBlk b')
+    (hg_ne : ∀ b' j, (∀ j₁ < 5, L.bktStride * b' + j ≠ L.bktStride * b + j₁) →
+      g (.bktMeta (L.bktStride * b' + j)) = g₀ (.bktMeta (L.bktStride * b' + j)))
+    (h0 : g₀ (.bktMeta (L.bktStride * b + 0)) = bp.q b →
+      g (.bktMeta (L.bktStride * b + 0)) = bp'.q b)
+    (h1 : g₀ (.bktMeta (L.bktStride * b + 1)) = bp.r b →
+      g (.bktMeta (L.bktStride * b + 1)) = bp'.r b)
+    (h2 : g₀ (.bktMeta (L.bktStride * b + 2)) = bp.head b →
+      g (.bktMeta (L.bktStride * b + 2)) = bp'.head b)
+    (h3 : g₀ (.bktMeta (L.bktStride * b + 3)) = bp.actCode b →
+      g (.bktMeta (L.bktStride * b + 3)) = bp'.actCode b)
+    (h4 : bp'.actCode b ≠ 0 →
+      (bp.actCode b ≠ 0 → g₀ (.bktMeta (L.bktStride * b + 4)) = bp.actBlk b) →
+      g (.bktMeta (L.bktStride * b + 4)) = bp'.actBlk b) :
+    ∀ b' < L.M, ∀ j < 5, (j = 4 → bp'.actCode b' ≠ 0) →
+      g (.bktMeta (L.bktStride * b' + j)) = bp'.bktMetaVal b' j := fun b' hb' j hj hact => by
+  by_cases he : b' = b
+  · subst he
+    match j, hj, hact with
+    | 0, _, _ => exact h0 (a₀.bktMeta b' hb 0 (by decide) fun h => absurd h (by decide))
+    | 1, _, _ => exact h1 (a₀.bktMeta b' hb 1 (by decide) fun h => absurd h (by decide))
+    | 2, _, _ => exact h2 (a₀.bktMeta b' hb 2 (by decide) fun h => absurd h (by decide))
+    | 3, _, _ => exact h3 (a₀.bktMeta b' hb 3 (by decide) fun h => absurd h (by decide))
+    | 4, _, hc => exact h4 (hc rfl) fun h => a₀.bktMeta b' hb 4 (by decide) fun _ => h
+  · rw [hg_ne b' j fun _ hj₁ => BlockPoolLayout.bktMeta_idx_inj hval hj₁ hj (Or.inl he),
+      a₀.bktMeta b' hb' j hj (hac_ne b' he ▸ hact)]
+    match j, hj with
+    | 0, _ => exact (hq_ne b' he).symm | 1, _ => exact (hr_ne b' he).symm
+    | 2, _ => exact (hhd_ne b' he).symm | 3, _ => exact (hac_ne b' he).symm
+    | 4, _ => exact (hab_ne b' he).symm
+
 private structure AbsBridges {w : ℕ} (L : BlockPoolLayout) (hval : L.Valid w)
     (bp : BlockPoolState) (m : ℕ → ℕ) : Prop where
   bkt : ∀ b < L.M, ∀ j < 5, (L.packedLayout hval).abs m (.bktMeta (L.bktStride * b + j)) =
@@ -944,20 +1088,18 @@ theorem BlockPoolRep.of_nonHdr_abs {w act src dst cur : ℕ} {L : BlockPoolLayou
     BlockPoolRep L
       { bp with topSwapAct := act, topSwapSrc := src, topSwapDst := dst, topSwapCur := cur } m₂ :=
   let hBf := hcv.bFull_lt_maxBlks (hrep.K_eq ▸ hrep.nSide_lt)
-  let eq {c r₁ r₂} (hc : L.cellOk c) (h : ∀ j, c ≠ .hdr j)
+  let B₁ := absBridges_of_valid (m := m₁) hval hcv hrep.M_eq hrep.K_eq hrep.maxSlabs_eq
+  let B₂ := absBridges_of_valid (m := m₂) hval hcv hrep.M_eq hrep.K_eq hrep.maxSlabs_eq
+  let hnon' : ∀ c, (∀ j, c ≠ .hdr j) →
+      (L.packedLayout hval).abs m₂ c = (L.packedLayout hval).abs m₁ c := fun c hc =>
+    if hok : L.cellOk c then hnon c hc hok
+    else (PackedRecord.Layout.abs_of_not_ok _ _ hok).trans
+      (PackedRecord.Layout.abs_of_not_ok _ _ hok).symm
+  let tr {c r₁ r₂} (h : ∀ j, c ≠ .hdr j := by simp)
       (e₂ : (L.packedLayout hval).abs m₂ c = r₂) (e₁ : (L.packedLayout hval).abs m₁ c = r₁) :=
-    e₂.symm.trans ((hnon c h hc).trans e₁)
-  let hbm {b j} (hb : b < L.M) (hj : j < 5) :=
-    let hi := BlockPoolLayout.bktMeta_idx_lt hval hb hj
-    eq (c := .bktMeta _) hi (by simp) (L.abs_bktMeta hval hi) (L.abs_bktMeta hval hi)
-  let hsb {i} (hi : i < L.M * L.maxSlabs) :=
-    eq (c := .slabOf _) hi (by simp) (L.abs_slabOf hval hi) (L.abs_slabOf hval hi)
-  let htr {i} (hi : i < L.tailRingCap) :=
-    eq (c := .tailRing _) hi (by simp) (L.abs_tailRing hval hi) (L.abs_tailRing hval hi)
-  let hbk {i} (hi : i < 4 * L.maxBlks) :=
-    eq (c := .blk _) hi (by simp) (L.abs_blk hval hi) (L.abs_blk hval hi)
-  let hto {i} (hi : i < 16 * L.M * L.K) :=
-    eq (c := .tailOwner _) hi (by simp) (L.abs_tailOwner hval hi) (L.abs_tailOwner hval hi)
+    e₂.symm.trans ((hnon' c h).trans e₁)
+  let hbm {b j} (hb : b < L.M) (hj : j < 5) := tr (e₂ := B₂.bkt b hb j hj) (e₁ := B₁.bkt b hb j hj)
+  let hbk {i} (hi : i < 4 * L.maxBlks) := tr (e₂ := B₂.blk i hi) (e₁ := B₁.blk i hi)
   { M_eq := hrep.M_eq, K_eq := hrep.K_eq, maxSlabs_eq := hrep.maxSlabs_eq
     nSide_lt := hrep.nSide_lt, nSide_fits := hrep.nSide_fits
     hdr_nSide := (h03 0 (by decide)).trans hrep.hdr_nSide
@@ -970,28 +1112,24 @@ theorem BlockPoolRep.of_nonHdr_abs {w act src dst cur : ℕ} {L : BlockPoolLayou
     bkt_head := fun b hb => (hbm hb (by decide)).trans (hrep.bkt_head b hb)
     bkt_actCode := fun b hb => (hbm hb (by decide)).trans (hrep.bkt_actCode b hb)
     bkt_actBlk := fun b hb hc => (hbm hb (by decide)).trans (hrep.bkt_actBlk b hb hc)
-    bkt_slabOf := fun b hb vp hvp => (hsb (BlockPoolLayout.slabOf_idx_lt hb
-      (hrep.maxSlabs_eq ▸ hvp.trans_le (hcv.bkt_bounds b (hrep.M_eq.symm ▸ hb)).1))).trans
+    bkt_slabOf := fun b hb vp hvp =>
+      (tr (e₂ := B₂.slab b hb vp hvp) (e₁ := B₁.slab b hb vp hvp)).trans
         (hrep.bkt_slabOf b hb vp hvp)
-    bkt_tailRing := fun b hb k hk1 hk2 => (htr (BlockPoolLayout.tailRing_idx_lt hb
-      (Nat.mod_lt _ (Nat.mul_pos (by decide) hval.K_pos)))).trans (hrep.bkt_tailRing b hb k hk1 hk2)
+    bkt_tailRing := fun b hb k hk1 hk2 =>
+      (tr (e₂ := B₂.tr b hb k) (e₁ := B₁.tr b hb k)).trans (hrep.bkt_tailRing b hb k hk1 hk2)
     blkTag := fun P hP => (fun _ => (hbk (by omega)).trans (hrep.blkTag P hP)) (hP.trans_lt hBf)
     blkMeta1 := fun P hP => (fun _ => (hbk (by omega)).trans (hrep.blkMeta1 P hP)) (hP.trans hBf)
     blkMeta2 := fun P hP => (fun _ => (hbk (by omega)).trans (hrep.blkMeta2 P hP)) (hP.trans_lt hBf)
     unresStack := fun i hi => (fun _ => (hbk (by omega)).trans (hrep.unresStack i hi))
       (hi.trans_le (hcv.unresLen_le_bFull.trans hBf.le))
     freeTbStack := fun i hi =>
-      (htr (BlockPoolLayout.tb_idx_lt (hrep.M_eq ▸ hi.trans_le hcv.freeTbTop_le_max)).1).trans
-        (hrep.freeTbStack i hi)
-    tbPhysBlk := fun P hP ht => (htr (BlockPoolLayout.tb_idx_lt (hrep.M_eq ▸
-      ((hcv.tbAlloc.tb_fwd P hP ht).1.trans_le hcv.tbAlloc.tbHighWater_le_max))).2).trans
-        (hrep.tbPhysBlk P hP ht)
-    tailOwnerBkt := fun t ht => (hto (BlockPoolLayout.tailOwner_idx_lt
-      ((hcv.liveTail_lt ht).trans_eq (by rw [hrep.M_eq, hrep.K_eq]))).1).trans
-        (hrep.tailOwnerBkt t ht)
-    tailOwnerRing := fun t ht => (hto (BlockPoolLayout.tailOwner_idx_lt
-      ((hcv.liveTail_lt ht).trans_eq (by rw [hrep.M_eq, hrep.K_eq]))).2).trans
-        (hrep.tailOwnerRing t ht) }
+      (tr (e₂ := B₂.ftb i hi) (e₁ := B₁.ftb i hi)).trans (hrep.freeTbStack i hi)
+    tbPhysBlk := fun P hP ht =>
+      (tr (e₂ := B₂.tb P hP ht) (e₁ := B₁.tb P hP ht)).trans (hrep.tbPhysBlk P hP ht)
+    tailOwnerBkt := fun t ht =>
+      (tr (e₂ := (B₂.own t ht).1) (e₁ := (B₁.own t ht).1)).trans (hrep.tailOwnerBkt t ht)
+    tailOwnerRing := fun t ht =>
+      (tr (e₂ := (B₂.own t ht).2) (e₁ := (B₁.own t ht).2)).trans (hrep.tailOwnerRing t ht) }
 
 /-- Memory congruence for `BlockPoolRep` across functions agreeing on `L.footprint`. -/
 theorem BlockPoolRep.congr_mem {wM : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
@@ -1006,54 +1144,66 @@ theorem BlockPoolRep.congr_mem {wM : ℕ} {L : BlockPoolLayout} {bp : BlockPoolS
     fun c _ hc => (L.packedLayout hval).abs_apply_congr fun a ha =>
       h a (L.cellWords_sub_fp hval hc ha)
 
+/-- Construct `BlockPoolRep` for `BlockPoolState.empty` from the initialized header words, bucket
+metadata slots `0..3`, block-0 tag/meta2 entries, and tail-block-0 physical-block entry. -/
+theorem BlockPoolRep.of_empty_fields {wM : ℕ} {L : BlockPoolLayout} {m : ℕ → ℕ}
+    (hval : L.Valid wM)
+    (hhdr : ∀ j < 8, m (L.hdrBase + j) = if j = 2 then 1 else 0)
+    (hbkt : ∀ b < L.M, ∀ j < 4, L.rdBktMeta m (L.bktStride * b + j) = 0)
+    (hblk0 : readPacked L.blkBase L.ptrBits L.w m 0 = 0)
+    (hblk2 : readPacked L.blkBase L.ptrBits L.w m 2 = 0)
+    (htb0 : readPacked L.tailRingBase L.ptrBits L.w m (6 * L.M * L.K + 1) = 0) :
+    BlockPoolRep L (BlockPoolState.empty L.M L.K L.maxSlabs) m :=
+  have hP0 : ∀ {P}, P ≤ (BlockPoolState.empty L.M L.K L.maxSlabs).bFull → P = 0 := fun hP => by
+    simpa [BlockPoolState.bFull, BlockPoolState.empty] using hP
+  { M_eq := rfl, K_eq := rfl, maxSlabs_eq := rfl
+    nSide_lt := Nat.mul_pos hval.hmaxBlksPos hval.K_pos
+    nSide_fits := hval.hwEq ▸ Nat.two_pow_pos _
+    hdr_nSide := hhdr 0 (by decide), hdr_unresLen := hhdr 1 (by decide)
+    hdr_tbHighWater := hhdr 2 (by decide), hdr_freeTbTop := hhdr 3 (by decide)
+    hdr_topSwapAct := hhdr 4 (by decide), hdr_topSwapSrc := hhdr 5 (by decide)
+    hdr_topSwapDst := hhdr 6 (by decide), hdr_topSwapCur := hhdr 7 (by decide)
+    bkt_q := fun b hb => hbkt b hb 0 (by decide), bkt_r := fun b hb => hbkt b hb 1 (by decide)
+    bkt_head := fun b hb => hbkt b hb 2 (by decide)
+    bkt_actCode := fun b hb => hbkt b hb 3 (by decide)
+    bkt_actBlk := fun _ _ h => absurd rfl h
+    bkt_slabOf := fun _ _ _ h => by simp [BlockPoolState.empty] at h
+    bkt_tailRing := fun _ _ _ _ h => by simp [BlockPoolState.empty] at h
+    blkTag := fun _ hP => hP0 hP ▸ hblk0
+    blkMeta1 := fun _ hP => by simp [BlockPoolState.bFull, BlockPoolState.empty] at hP
+    blkMeta2 := fun _ hP => hP0 hP ▸ hblk2
+    unresStack := fun _ h => by simp [BlockPoolState.empty] at h
+    freeTbStack := fun _ h => by simp [BlockPoolState.empty] at h
+    tbPhysBlk := fun _ hP _ => hP0 hP ▸ by
+      simpa [BlockPoolLayout.rdTbPhysBlk, BlockPoolState.empty] using htb0
+    tailOwnerBkt := fun _ ⟨_, _, _, _, hlt, _⟩ => by simp [BlockPoolState.empty] at hlt
+    tailOwnerRing := fun _ ⟨_, _, _, _, hlt, _⟩ => by simp [BlockPoolState.empty] at hlt }
+
 /-- Representation of `BlockPoolState.empty` in memory zeroed across `footprint \ {hdrBase + 2}`
 with `m (hdrBase + 2) = 1`. -/
 theorem BlockPoolRep.of_zero {wM : ℕ} {L : BlockPoolLayout} {m : ℕ → ℕ}
     (hval : L.Valid wM)
     (hz : ∀ a ∈ L.footprint, a ≠ L.hdrBase + 2 → m a = 0)
     (h2 : m (L.hdrBase + 2) = 1) :
-    BlockPoolRep L (BlockPoolState.empty L.M L.K L.maxSlabs) m := by
-  have hw := hval.w_pos
-  have h11 := hval.eleven_le_w
+    BlockPoolRep L (BlockPoolState.empty L.M L.K L.maxSlabs) m :=
   have hd := hval.disj_pairs
-  have hdisj : ∀ R, Disjoint L.hdrReg R → Disjoint R {L.hdrBase + 2} := fun _ h =>
-    Set.disjoint_singleton_right.mpr (Set.disjoint_left.mp h ⟨by omega, by omega⟩)
   have hrz : ∀ {base N idx : ℕ}, L.reg base N ⊆ L.footprint →
       Disjoint L.hdrReg (L.reg base N) → idx < N → readPacked base L.ptrBits L.w m idx = 0 :=
-    fun hsub hdR hidx => readPacked_eq_zero_of_zero_range hw hidx fun _ h1 h2 =>
-      hz _ (hsub ⟨h1, h2⟩) (Set.disjoint_left.mp (hdisj _ hdR) ⟨h1, h2⟩)
-  have hh : ∀ j < 8, j ≠ 2 → m (L.hdrBase + j) = 0 := fun j hj _ =>
-    hz _ (L.reg_sub_fp.1 ⟨Nat.le_add_right _ _, by omega⟩) (by omega)
-  have hrp_bm : ∀ {j}, j < L.bktStride * L.M → L.rdBktMeta m j = 0 :=
-    hrz L.reg_sub_fp.2.1 hd.1.1
-  have hrp_bk : ∀ {j}, j < 4 → readPacked L.blkBase L.ptrBits L.w m j = 0 := fun hj =>
-    hrz L.reg_sub_fp.2.2.2.2.1 hd.1.2.2.2.1 (by linarith [hval.hmaxBlksPos])
-  have hP0 : ∀ {P}, P ≤ (BlockPoolState.empty L.M L.K L.maxSlabs).bFull → P = 0 := fun hP => by
-    simpa [BlockPoolState.bFull, BlockPoolState.empty] using hP
-  exact
-    { M_eq := rfl, K_eq := rfl, maxSlabs_eq := rfl
-      nSide_lt := Nat.mul_pos hval.hmaxBlksPos (by linarith [hval.hK])
-      nSide_fits := hval.hwEq ▸ Nat.two_pow_pos _
-      hdr_nSide := hh 0 (by omega) (by omega), hdr_unresLen := hh 1 (by omega) (by omega)
-      hdr_tbHighWater := h2, hdr_freeTbTop := hh 3 (by omega) (by omega)
-      hdr_topSwapAct := hh 4 (by omega) (by omega), hdr_topSwapSrc := hh 5 (by omega) (by omega)
-      hdr_topSwapDst := hh 6 (by omega) (by omega), hdr_topSwapCur := hh 7 (by omega) (by omega)
-      bkt_q := fun b hb => hrp_bm (BlockPoolLayout.bktMeta_idx_lt hval hb (by omega))
-      bkt_r := fun b hb => hrp_bm (BlockPoolLayout.bktMeta_idx_lt hval hb (by omega))
-      bkt_head := fun b hb => hrp_bm (BlockPoolLayout.bktMeta_idx_lt hval hb (by omega))
-      bkt_actCode := fun b hb => hrp_bm (BlockPoolLayout.bktMeta_idx_lt hval hb (by omega))
-      bkt_actBlk := fun _ _ h => absurd rfl h
-      bkt_slabOf := fun _ _ _ h => by simp [BlockPoolState.empty] at h
-      bkt_tailRing := fun _ _ _ _ h => by simp [BlockPoolState.empty] at h
-      blkTag := fun _ hP => hP0 hP ▸ hrp_bk (by omega)
-      blkMeta1 := fun _ hP => by simp [BlockPoolState.bFull, BlockPoolState.empty] at hP
-      blkMeta2 := fun _ hP => hP0 hP ▸ hrp_bk (by omega)
-      unresStack := fun _ h => by simp [BlockPoolState.empty] at h
-      freeTbStack := fun _ h => by simp [BlockPoolState.empty] at h
-      tbPhysBlk := fun _ hP _ => hP0 hP ▸ hrz L.reg_sub_fp.2.2.2.1 hd.1.2.2.1
-        (BlockPoolLayout.tb_idx_lt (tb := 0) (by linarith [hval.hM])).2
-      tailOwnerBkt := fun _ ⟨_, _, _, _, hlt, _⟩ => by simp [BlockPoolState.empty] at hlt
-      tailOwnerRing := fun _ ⟨_, _, _, _, hlt, _⟩ => by simp [BlockPoolState.empty] at hlt }
+    fun hsub hdR hidx => readPacked_eq_zero_of_zero_range hval.w_pos hidx fun _ h1 h2' =>
+      hz _ (hsub ⟨h1, h2'⟩) fun h =>
+        Set.disjoint_left.mp hdR
+          (show L.hdrBase + 2 ∈ L.hdrReg from ⟨Nat.le_add_right _ _, by omega⟩) (h ▸ ⟨h1, h2'⟩)
+  BlockPoolRep.of_empty_fields hval
+    (fun j hj => by
+      split_ifs with h
+      · exact h ▸ h2
+      · exact hz _ (L.reg_sub_fp.1 ⟨Nat.le_add_right _ _, by omega⟩) (by omega))
+    (fun _ hb _ hj =>
+      hrz L.reg_sub_fp.2.1 hd.1.1 (BlockPoolLayout.bktMeta_idx_lt hval hb (by omega)))
+    (hrz L.reg_sub_fp.2.2.2.2.1 hd.1.2.2.2.1 (by linarith [hval.hmaxBlksPos]))
+    (hrz L.reg_sub_fp.2.2.2.2.1 hd.1.2.2.2.1 (by linarith [hval.hmaxBlksPos]))
+    (hrz L.reg_sub_fp.2.2.2.1 hd.1.2.2.1
+      (BlockPoolLayout.tb_idx_lt (tb := 0) (Nat.mul_pos (by decide) hval.hM)).2)
 
 /-- Framed triple for reading one `L.ptrBits`-bit packed word at zero offset. -/
 theorem ft_rdPacked {w base N idx : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
@@ -1079,46 +1229,57 @@ theorem ft_wrPacked {w base N idx val : ℕ} {S : Set ℕ} {L : BlockPoolLayout}
     hidx hwf (hval.hwEq ▸ hfr') (hval.hwEq ▸ hsub)
   simpa only [← hval.hwEq] using hft
 
+private theorem realizesBounded_slot_glue {α β γ : Type} [WordEncoding α] [WordEncoding β]
+    [WordEncoding γ] [NeZero (WordEncoding.width α)] {p : β → Memory.Prog γ} {f : α → β}
+    {P₁ : ℕ → α → Memory.State → Prop} {P₂ : ℕ → β → Memory.State → Prop}
+    (g : Fin (WordEncoding.width β) → (Fin (WordEncoding.width α) → ℕ) → ℕ)
+    (hg : ∀ a i, WordEncoding.encode (f a) i = g i (WordEncoding.encode a))
+    (hgc : ∀ i, GlueComputable .exact (g i) (fun _ => True)
+      (fun v => Finset.univ.sup' Finset.univ_nonempty v))
+    (hp : RealizesBounded .exact p WordEncoding.encode WordEncoding.encode P₂ (fun _ _ => 0))
+    (hpre : ∀ w a s, P₁ w a s → P₂ w (f a) s) :
+    RealizesBounded .exact (fun a => p (f a)) WordEncoding.encode WordEncoding.encode
+      P₁ (fun _ _ => 0) :=
+  let k₁ := WordEncoding.width α
+  let k₂ := WordEncoding.width β
+  let hpure := RealizesBounded.pure₀_sup (B := .exact) (WordEncoding.encode (α := α))
+    (WordEncoding.encode (α := β)) f g hg hgc
+  let hr := hp.reindex (fun x : α × β => x.2)
+    (((WordEncoding.encode (α := α)).prodMap (WordEncoding.encode (α := β))).trans
+      (Fin.appendEquiv k₁ k₂).toEmbedding)
+    (Fin.natAdd k₁) (fun _ i => (Fin.append_right _ _ i).symm)
+  let hbind := RealizesBounded.bind₀_of_run hpure hr (fun a _ => f a) (fun _ s => s)
+    (fun _ _ => rfl) (fun _ _ => rfl)
+  (hbind.congr (fun _ => (pure_bind _ _).symm)).consequence
+    (fun w a s _ _ h => ⟨trivial, hpre w a s h⟩) (fun _ _ => le_rfl)
+
 private theorem realizesBounded_rdSlot (slot : Fin 13) (NFn : BlockPoolLayout → ℕ)
     (hfitReg : ∀ {w} {L : BlockPoolLayout}, L.Valid w →
       Fits w (encBlockPoolLayout L slot + packedWords (NFn L) L.ptrBits L.w)) :
     RealizesBounded .exact
       (fun (L, idx) => readPackedGenProg (((encBlockPoolLayout L slot, 0), (L.ptrBits, L.w)), idx))
       (WordEncoding.encode (α := BlockPoolLayout × ℕ)) (WordEncoding.encode (α := ℕ))
-      (fun w (L, idx) _ => L.Valid w ∧ idx < NFn L) (fun _ _ => 0) := by
-  let enc1 := WordEncoding.encode (α := BlockPoolLayout × ℕ)
-  let enc2 := WordEncoding.encode (α := ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ)
-  let k₁ := WordEncoding.width (BlockPoolLayout × ℕ)
-  let g : Fin 5 → (Fin k₁ → ℕ) → ℕ := fun i v => match i.val with
-    | 0 => v (Fin.castAdd 1 slot) | 1 => 0 | 2 => v (Fin.castAdd 1 5)
-    | 3 => v (Fin.castAdd 1 6) | _ => v ⟨13, by decide⟩
-  have hpure := RealizesBounded.pure₀_sup (B := .exact) enc1 enc2
-    (fun p : BlockPoolLayout × ℕ => (((encBlockPoolLayout p.1 slot, 0), (p.1.ptrBits, p.1.w)), p.2))
-    g (fun ⟨L, idx⟩ i => by
+      (fun w (L, idx) _ => L.Valid w ∧ idx < NFn L) (fun _ _ => 0) :=
+  realizesBounded_slot_glue
+    (f := fun p : BlockPoolLayout × ℕ => (((encBlockPoolLayout p.1 slot, 0), (p.1.ptrBits, p.1.w)),
+      p.2))
+    (fun (i : Fin 5) v => match i.val with
+      | 0 => v (Fin.castAdd 1 slot) | 1 => 0 | 2 => v ⟨5, by decide⟩
+      | 3 => v ⟨6, by decide⟩ | _ => v ⟨13, by decide⟩)
+    (fun ⟨L, idx⟩ (i : Fin 5) => by
       fin_cases i
-      · dsimp [g, enc1, enc2, WordEncoding.encode, WordEncoding.width, Fin.appendEquiv]
+      · dsimp [WordEncoding.encode, WordEncoding.width, Fin.appendEquiv]
         rw [Fin.append_left]
         rfl
-      all_goals
-        simp [g, enc1, enc2, WordEncoding.encode, WordEncoding.width, Fin.appendEquiv,
-          Fin.append, Fin.addCases]
       all_goals rfl)
-    (fun i => by
+    (fun (i : Fin 5) => by
       fin_cases i
       · exact GlueComputable.proj _ (fun _ _ => Finset.le_sup' _ (Finset.mem_univ _))
       · exact GlueComputable.const 0 (fun _ _ => Nat.zero_le _)
       all_goals exact GlueComputable.proj _ (fun _ _ => Finset.le_sup' _ (Finset.mem_univ _)))
-  have hr := realizesBounded_readPackedGen.reindex
-    (fun p : (BlockPoolLayout × ℕ) × (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) => p.2)
-    ((enc1.prodMap enc2).trans (Fin.appendEquiv k₁ 5).toEmbedding)
-    (Fin.natAdd k₁) (fun _ i => (Fin.append_right _ _ i).symm)
-  have hbind := RealizesBounded.bind₀_of_run hpure hr
-    (fun (L, idx) _ => (((encBlockPoolLayout L slot, 0), (L.ptrBits, L.w)), idx))
-    (fun _ s => s) (fun _ _ => rfl) (fun _ _ => rfl)
-  refine (hbind.congr (fun _ => (pure_bind _ _).symm)).consequence (fun w ⟨L, idx⟩ _ _ _ ⟨hv, hi⟩ =>
-    ⟨trivial, ⟨NFn L, hv.hwEq, hv.hwEq ▸ hv.w_pos, hv.hwEq ▸ hv.hptrBits, hi,
-      by simpa only [packedWords, Nat.add_zero, hv.hwEq] using hfitReg hv⟩⟩)
-    (fun _ _ => le_rfl)
+    realizesBounded_readPackedGen fun _ ⟨L, idx⟩ _ ⟨hv, hi⟩ =>
+      ⟨NFn L, hv.hwEq, hv.hwEq ▸ hv.w_pos, hv.hwEq ▸ hv.hptrBits, hi,
+        by simpa only [packedWords, Nat.add_zero, hv.hwEq] using hfitReg hv⟩
 
 private theorem realizesBounded_wrSlot (slot : Fin 13) (NFn : BlockPoolLayout → ℕ)
     (hfitReg : ∀ {w} {L : BlockPoolLayout}, L.Valid w →
@@ -1127,40 +1288,27 @@ private theorem realizesBounded_wrSlot (slot : Fin 13) (NFn : BlockPoolLayout �
       (fun (L, (idx, val)) =>
         writePackedGenProg ((((encBlockPoolLayout L slot, 0), (L.ptrBits, L.w)), idx), val))
       (WordEncoding.encode (α := BlockPoolLayout × (ℕ × ℕ))) (WordEncoding.encode (α := Unit))
-      (fun w (L, (idx, val)) _ => L.Valid w ∧ idx < NFn L ∧ Fits w val) (fun _ _ => 0) := by
-  let enc1 := WordEncoding.encode (α := BlockPoolLayout × (ℕ × ℕ))
-  let enc2 := WordEncoding.encode (α := (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ)
-  let k₁ := WordEncoding.width (BlockPoolLayout × (ℕ × ℕ))
-  let g : Fin 6 → (Fin k₁ → ℕ) → ℕ := fun i v => match i.val with
-    | 0 => v (Fin.castAdd 2 slot) | 1 => 0 | 2 => v (Fin.castAdd 2 5)
-    | 3 => v (Fin.castAdd 2 6) | 4 => v ⟨13, by decide⟩ | _ => v ⟨14, by decide⟩
-  have hpure := RealizesBounded.pure₀_sup (B := .exact) enc1 enc2
-    (fun p : BlockPoolLayout × (ℕ × ℕ) =>
+      (fun w (L, (idx, val)) _ => L.Valid w ∧ idx < NFn L ∧ Fits w val) (fun _ _ => 0) :=
+  realizesBounded_slot_glue
+    (f := fun p : BlockPoolLayout × (ℕ × ℕ) =>
       ((((encBlockPoolLayout p.1 slot, 0), (p.1.ptrBits, p.1.w)), p.2.1), p.2.2))
-    g (fun ⟨L, ⟨idx, val⟩⟩ i => by
+    (fun (i : Fin 6) v => match i.val with
+      | 0 => v (Fin.castAdd 2 slot) | 1 => 0 | 2 => v (Fin.castAdd 2 5)
+      | 3 => v (Fin.castAdd 2 6) | 4 => v ⟨13, by decide⟩ | _ => v ⟨14, by decide⟩)
+    (fun ⟨L, ⟨idx, val⟩⟩ (i : Fin 6) => by
       fin_cases i
-      · dsimp [g, enc1, enc2, WordEncoding.encode, WordEncoding.width, Fin.appendEquiv]
+      · dsimp [WordEncoding.encode, WordEncoding.width, Fin.appendEquiv]
         rw [Fin.append_left]
         rfl
-      all_goals simp [g, enc1, enc2, WordEncoding.encode, WordEncoding.width, Fin.appendEquiv,
-        Fin.append, Fin.addCases])
-    (fun i => by
+      all_goals rfl)
+    (fun (i : Fin 6) => by
       fin_cases i
       · exact GlueComputable.proj _ (fun _ _ => Finset.le_sup' _ (Finset.mem_univ _))
       · exact GlueComputable.const 0 (fun _ _ => Nat.zero_le _)
       all_goals exact GlueComputable.proj _ (fun _ _ => Finset.le_sup' _ (Finset.mem_univ _)))
-  have hwr := realizesBounded_writePackedGen.reindex
-    (fun p : (BlockPoolLayout × (ℕ × ℕ)) × ((((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ) => p.2)
-    ((enc1.prodMap enc2).trans (Fin.appendEquiv k₁ 6).toEmbedding)
-    (Fin.natAdd k₁) (fun _ i => (Fin.append_right _ _ i).symm)
-  have hbind := RealizesBounded.bind₀_of_run hpure hwr
-    (fun (L, (idx, val)) _ => ((((encBlockPoolLayout L slot, 0), (L.ptrBits, L.w)), idx), val))
-    (fun _ s => s) (fun _ _ => rfl) (fun _ _ => rfl)
-  refine (hbind.congr (fun _ => (pure_bind _ _).symm)).consequence
-    (fun w ⟨L, ⟨idx, val⟩⟩ _ _ _ ⟨hv, hi, _⟩ =>
-      ⟨trivial, ⟨NFn L, hv.hwEq, hv.hwEq ▸ hv.w_pos, hv.hwEq ▸ hv.hptrBits, hi,
-        by simpa only [packedWords, Nat.add_zero, hv.hwEq] using hfitReg hv⟩⟩)
-    (fun _ _ => le_rfl)
+    realizesBounded_writePackedGen fun _ ⟨L, ⟨idx, val⟩⟩ _ ⟨hv, hi, _⟩ =>
+      ⟨NFn L, hv.hwEq, hv.hwEq ▸ hv.w_pos, hv.hwEq ▸ hv.hptrBits, hi,
+        by simpa only [packedWords, Nat.add_zero, hv.hwEq] using hfitReg hv⟩
 
 /-- Read entry `idx` from `bktMetaReg`. -/
 @[expose] def rdBktMetaProg : BlockPoolLayout × ℕ → Memory.Prog ℕ
@@ -1278,47 +1426,57 @@ theorem realizesBounded_wrTailOwner :
   realizesBounded_wrSlot 12 (fun L => 16 * L.M * L.K) (fun h => h.hfitRegs.2.2.2.2.2)
 
 /-- Client result of `rdBktMetaProg`. -/
-theorem clientResult_rdBktMetaProg (L : BlockPoolLayout) (idx : ℕ) (s : Memory.State) :
+@[client_simps] theorem clientResult_rdBktMetaProg (L : BlockPoolLayout) (idx : ℕ)
+    (s : Memory.State) :
     (Memory.spec 0).clientResult s (rdBktMetaProg (L, idx)) = L.rdBktMeta s.mem idx := rfl
 
 /-- Client state of `rdBktMetaProg`. -/
-theorem clientState_rdBktMetaProg (L : BlockPoolLayout) (idx : ℕ) (s : Memory.State) :
+@[client_simps] theorem clientState_rdBktMetaProg (L : BlockPoolLayout) (idx : ℕ)
+    (s : Memory.State) :
     (Memory.spec 0).clientState s (rdBktMetaProg (L, idx)) = s := rfl
 
 /-- Client result of `rdSlabOfIdxProg`. -/
-theorem clientResult_rdSlabOfIdxProg (L : BlockPoolLayout) (idx : ℕ) (s : Memory.State) :
+@[client_simps] theorem clientResult_rdSlabOfIdxProg (L : BlockPoolLayout) (idx : ℕ)
+    (s : Memory.State) :
     (Memory.spec 0).clientResult s (rdSlabOfIdxProg (L, idx)) =
       readPacked L.slabOfBase L.ptrBits L.w s.mem idx := rfl
 
 /-- Client state of `rdSlabOfIdxProg`. -/
-theorem clientState_rdSlabOfIdxProg (L : BlockPoolLayout) (idx : ℕ) (s : Memory.State) :
+@[client_simps] theorem clientState_rdSlabOfIdxProg (L : BlockPoolLayout) (idx : ℕ)
+    (s : Memory.State) :
     (Memory.spec 0).clientState s (rdSlabOfIdxProg (L, idx)) = s := rfl
 
 /-- Client result of `rdTailRingIdxProg`. -/
-theorem clientResult_rdTailRingIdxProg (L : BlockPoolLayout) (idx : ℕ) (s : Memory.State) :
+@[client_simps] theorem clientResult_rdTailRingIdxProg (L : BlockPoolLayout) (idx : ℕ)
+    (s : Memory.State) :
     (Memory.spec 0).clientResult s (rdTailRingIdxProg (L, idx)) =
       readPacked L.tailRingBase L.ptrBits L.w s.mem idx := rfl
 
 /-- Client state of `rdTailRingIdxProg`. -/
-theorem clientState_rdTailRingIdxProg (L : BlockPoolLayout) (idx : ℕ) (s : Memory.State) :
+@[client_simps] theorem clientState_rdTailRingIdxProg (L : BlockPoolLayout) (idx : ℕ)
+    (s : Memory.State) :
     (Memory.spec 0).clientState s (rdTailRingIdxProg (L, idx)) = s := rfl
 
 /-- Client result of `rdBlkArrProg`. -/
-theorem clientResult_rdBlkArrProg (L : BlockPoolLayout) (idx : ℕ) (s : Memory.State) :
+@[client_simps] theorem clientResult_rdBlkArrProg (L : BlockPoolLayout) (idx : ℕ)
+    (s : Memory.State) :
     (Memory.spec 0).clientResult s (rdBlkArrProg (L, idx)) =
       readPacked L.blkBase L.ptrBits L.w s.mem idx := rfl
 
 /-- Client state of `rdBlkArrProg`. -/
-theorem clientState_rdBlkArrProg (L : BlockPoolLayout) (idx : ℕ) (s : Memory.State) :
+@[client_simps] theorem clientState_rdBlkArrProg (L : BlockPoolLayout) (idx : ℕ)
+    (s : Memory.State) :
     (Memory.spec 0).clientState s (rdBlkArrProg (L, idx)) = s := rfl
 
 /-- Client result of `rdTailOwnerProg`. -/
-theorem clientResult_rdTailOwnerProg (L : BlockPoolLayout) (idx : ℕ) (s : Memory.State) :
+@[client_simps] theorem clientResult_rdTailOwnerProg (L : BlockPoolLayout) (idx : ℕ)
+    (s : Memory.State) :
     (Memory.spec 0).clientResult s (rdTailOwnerProg (L, idx)) =
       readPacked L.tailOwnerBase L.ptrBits L.w s.mem idx := rfl
 
 /-- Client state of `rdTailOwnerProg`. -/
-theorem clientState_rdTailOwnerProg (L : BlockPoolLayout) (idx : ℕ) (s : Memory.State) :
+@[client_simps] theorem clientState_rdTailOwnerProg (L : BlockPoolLayout) (idx : ℕ)
+    (s : Memory.State) :
     (Memory.spec 0).clientState s (rdTailOwnerProg (L, idx)) = s := rfl
 
 /-- Memory-cost lower bound for `wrBktMetaProg` (used by loop termination). -/
