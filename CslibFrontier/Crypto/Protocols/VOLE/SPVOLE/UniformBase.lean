@@ -11,9 +11,9 @@ public import CslibFrontier.Crypto.Computational.PuncturablePRF.Scheme
 public import CslibFrontier.Crypto.Protocols.OT.BaseOT.Uniform
 public import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.UniformBase
 public import CslibFrontier.Crypto.Protocols.VOLE.SPVOLE
+public import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -63,6 +63,7 @@ co-path peeling, and sender mask operations of
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.wordSibSums`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.wordSibSumsOfCopath`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.wordTreeLeaves`,
+  `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.wordTreeMsgSum`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.wordPuncLeavesAt`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.wordSenderOut`: uniform family and word operations.
 
@@ -75,12 +76,15 @@ co-path peeling, and sender mask operations of
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.wordSibSums_eq`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.wordSibSumsOfCopath_eq`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.wordTreeLeaves_eq`,
+  `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.wordTreeMsgSum_eq`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.wordPuncLeavesAt_eq`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.wordSenderOut_eq`: GGM and word-operation bridges.
-* `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.poly_wordLevelSums`,
+* `Cslib.Crypto.Protocols.VOLE.poly_bitsEnumList_le`,
+  `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.poly_wordLevelSums`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.poly_wordSibSums`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.poly_wordSibSumsOfCopath`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.poly_wordTreeLeaves`,
+  `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.poly_wordTreeMsgSum`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.poly_wordPuncLeavesAt`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.poly_wordSenderOut`: polynomial-time certificates.
 -/
@@ -452,6 +456,10 @@ private def wordPeelCopath (n : ℕ) (α : List Bool) (sibSums : List (List Bool
 def wordTreeLeaves (n : ℕ) (seed : List Bool) : List (List Bool) :=
   (BitString.enumList (F.d n)).map fun x => GGM.eval F.generator seed x
 
+/-- Word-level SPVOLE sum-correction message `wBase - ∑ x, treeLeaf(sC, x)`. -/
+def wordTreeMsgSum (n : ℕ) (wBase sC : List Bool) : List Bool :=
+  F.R.wordSub n wBase (F.R.wordSum n (F.wordTreeLeaves n sC))
+
 /-- Word-level punctured leaf vector substituting `atVal` at `x == αC` in `enumList` order. -/
 def wordPuncLeavesAt (n : ℕ) (pk : GGM.PuncturedKeyWord) (αC atVal : List Bool) :
     List (List Bool) :=
@@ -620,6 +628,13 @@ theorem wordTreeLeaves_eq (n : ℕ) (s : BitString n) :
   map_enumList_eq_encodeFieldVec F n _ _ fun x => by
     rw [F.encodeElem_leafEquiv, ofFn_evalBits_fixedGen]
 
+/-- `F.wordTreeMsgSum` agrees with `wBase - ∑ x, F.leafEquiv n (GGM.evalBits …)`. -/
+theorem wordTreeMsgSum_eq (n : ℕ) (wBase : F.R.Carrier n) (s : BitString n) :
+    F.wordTreeMsgSum n (F.R.encodeElem n wBase) (List.ofFn s) =
+      F.R.encodeElem n (wBase - ∑ x : BitString (F.d n),
+        F.leafEquiv n (GGM.evalBits (F.fixedGen n) s x)) := by
+  rw [wordTreeMsgSum, F.wordTreeLeaves_eq n s, F.wordSum_encodeFieldVec n, F.R.wordSub_eq]
+
 /-- `F.wordPuncLeavesAt` agrees with `F.encodeFieldVec` substituting `atVal` at `α`. -/
 theorem wordPuncLeavesAt_eq (n : ℕ) (pk : PuncturedKey n (F.d n)) (α : BitString (F.d n))
     (atVal : F.R.Carrier n) :
@@ -664,19 +679,22 @@ end Core
 
 /-! ### Polynomial-time certificates for word-level SPVOLE operations -/
 
-section PolyTime
-
-variable {F : SPVOLEFamily} {α : Type} {encIn : α ↪ List Bool}
-
-private theorem poly_bitsEnumList_le_d (hF : F.IsEfficient) {param k : α → ℕ}
+/-- `BitString.enumList ∘ k` is polynomial-time computable whenever `k a ≤ d (param a)` and
+`2 ^ d n` is polynomially bounded in `n`. -/
+theorem _root_.Cslib.Crypto.Protocols.VOLE.poly_bitsEnumList_le {α : Type} {encIn : α ↪ List Bool}
+    {d : ℕ → ℕ} (htwo : PolynomiallyBounded fun n => 2 ^ d n) {param k : α → ℕ}
     (hparam : ComputableInPolyTime param encIn encUnary)
-    (hk : ComputableInPolyTime k encIn encUnary) (hle : ∀ a, k a ≤ F.d (param a)) :
+    (hk : ComputableInPolyTime k encIn encUnary) (hle : ∀ a, k a ≤ d (param a)) :
     ComputableInPolyTime (fun a => BitString.enumList (k a)) encIn (encList encBits) := by
   have hp : PolyBounded (fun a => (encIn a).length) param := by
     simpa only [encUnary_apply, List.length_replicate] using hparam.polyBounded_length
   exact ComputableInPolyTime.bitsEnumList_of_polyBounded hk
-    ((PolyBounded.of_polynomiallyBounded_comp hF.twoPowD hp).mono
+    ((PolyBounded.of_polynomiallyBounded_comp htwo hp).mono
       fun a => Nat.pow_le_pow_right two_pos (hle a))
+
+section PolyTime
+
+variable {F : SPVOLEFamily} {α : Type} {encIn : α ↪ List Bool}
 
 private theorem poly_wordSubtreeLevelSum (hF : F.IsEfficient) {param k : α → ℕ}
     {seed : α → List Bool} {b : α → Bool} (hparam : ComputableInPolyTime param encIn encUnary)
@@ -687,7 +705,7 @@ private theorem poly_wordSubtreeLevelSum (hF : F.IsEfficient) {param k : α → 
   have _ := hF.ot.d
   have _ := GGM.computableInPolyTime_eval hF.generator
   have _ := GGM.computableInPolyTime_child hF.generator
-  have henum := poly_bitsEnumList_le_d hF hparam
+  have henum := poly_bitsEnumList_le hF.twoPowD hparam
     (k := fun a => min (k a) (F.d (param a))) (by polytime) (fun a => Nat.min_le_right _ _)
   have hstep : ComputableInPolyTime (fun ⟨a, p⟩ =>
       GGM.child F.generator (GGM.eval F.generator (seed a) p) (b a))
@@ -811,7 +829,19 @@ theorem poly_wordTreeLeaves (hF : F.IsEfficient) {param : α → ℕ} {seed : α
   have hstep : ComputableInPolyTime (fun ⟨a, x⟩ => GGM.eval F.generator (seed a) x)
       (encProd encIn encBits) encBits := by polytime
   exact ComputableInPolyTime.mapWithInput
-    (poly_bitsEnumList_le_d hF hparam (hF.ot.d.comp hparam) (fun _ => le_rfl)) hstep
+    (poly_bitsEnumList_le hF.twoPowD hparam (hF.ot.d.comp hparam) (fun _ => le_rfl)) hstep
+
+/-- `F.wordTreeMsgSum` is polynomial-time computable when `F` is efficient. -/
+theorem poly_wordTreeMsgSum (hF : F.IsEfficient) {param : α → ℕ} {wBase sC : α → List Bool}
+    (hparam : ComputableInPolyTime param encIn encUnary)
+    (hwB : ComputableInPolyTime wBase encIn encBits)
+    (hsC : ComputableInPolyTime sC encIn encBits) :
+    ComputableInPolyTime (fun a => F.wordTreeMsgSum (param a) (wBase a) (sC a)) encIn encBits := by
+  have _ := hF.ring.wordAdd
+  have _ := hF.ring.wordNeg
+  have _ := BitRingFamily.poly_wordSum hF.ring hparam (poly_wordTreeLeaves hF hparam hsC)
+  unfold wordTreeMsgSum BitRingFamily.wordSub
+  polytime
 
 /-- `F.wordPuncLeavesAt` is polynomial-time computable when `F` is efficient. -/
 theorem poly_wordPuncLeavesAt (hF : F.IsEfficient) {param : α → ℕ}
@@ -829,7 +859,7 @@ theorem poly_wordPuncLeavesAt (hF : F.IsEfficient) {param : α → ℕ}
       else (GGM.ggmEvalPuncWord F.generator (pk a) x).getD (F.R.wordZero (param a)))
       (encProd encIn encBits) encBits := by polytime
   exact ComputableInPolyTime.mapWithInput
-    (poly_bitsEnumList_le_d hF hparam (hF.ot.d.comp hparam) (fun _ => le_rfl)) hstep
+    (poly_bitsEnumList_le hF.twoPowD hparam (hF.ot.d.comp hparam) (fun _ => le_rfl)) hstep
 
 /-- `F.wordSenderOut` is polynomial-time computable when `F` is efficient. -/
 theorem poly_wordSenderOut (hF : F.IsEfficient) {param : α → ℕ}

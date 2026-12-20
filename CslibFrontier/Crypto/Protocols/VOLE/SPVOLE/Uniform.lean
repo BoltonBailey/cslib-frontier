@@ -49,10 +49,14 @@ infrastructure in `CslibFrontier/Crypto/Protocols/VOLE/SPVOLE/UniformBase.lean`:
   games and novel assumptions.
 * `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.wordSimSPVOLEReceiver`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.wordSimSPVOLESender`,
+  `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.wordPPRFMsgSum`,
+  `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.wordOTSenderSlot`,
+  `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.wordOTRecvSlot`,
+  `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.wordPPRFChalSlot`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.spvoleWordToOTSenderDist`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.spvoleWordToOTRecvDist`,
-  `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.spvoleWordToPPRFAdv`: word simulators and uniform
-  reductions.
+  `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.spvoleWordToPPRFAdv`: word simulators, shared
+  single-tree challenge-slot realizations, and uniform reductions.
 
 ## Main results
 
@@ -61,12 +65,19 @@ infrastructure in `CslibFrontier/Crypto/Protocols/VOLE/SPVOLE/UniformBase.lean`:
   satisfaction.
 * `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.eval_wordSimSPVOLEReceiver_eq`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.eval_wordSimSPVOLESender_eq`,
+  `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.wordOTSenderSlot_eq`,
+  `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.wordOTRecvSlot_eq`,
+  `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.eval_wordPPRFChalSlot_eq`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.isPPTOn_wordSimSPVOLEReceiver`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.isPPTOn_wordSimSPVOLESender`,
+  `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.poly_wordPPRFMsgSum`,
+  `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.poly_wordOTSenderSlot`,
+  `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.poly_wordOTRecvSlot`,
+  `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.isPPTOn_wordPPRFChalSlot`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.isPPTOn_spvoleWordToOTSenderDist`,
   `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.isPPTOn_spvoleWordToOTRecvDist`,
-  `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.isPPT_spvoleWordToPPRFAdv`: simulator agreement and
-  uniform strict-PPT certificates.
+  `Cslib.Crypto.Protocols.VOLE.SPVOLEFamily.isPPT_spvoleWordToPPRFAdv`: simulator and slot
+  agreement lemmas and uniform strict-PPT certificates.
 * `SPVOLEFamily.negligible_corruptReceiverAdvantage_of_levelSumOTSenderInd`,
   `SPVOLEFamily.negligible_corruptSenderAdvantage_of_levelSumOTRecvInd_prg`: uniform asymptotic
   interactive SPVOLE security headlines.
@@ -355,88 +366,113 @@ private theorem wordWBase_eq (F : SPVOLEFamily) (delta uBase vBase : ℕ → Lis
   simp only [wordWBase, typedWBase, typedElem, ← F.R.encodeElem_decodeElem_eq_listRow,
     BitRingFamily.encodeElem, F.R.wordMul_eq, F.R.wordAdd_eq]
 
-private def wordTreeMsgSum (F : SPVOLEFamily) (n : ℕ) (wBase sC : List Bool) : List Bool :=
-  F.R.wordSub n wBase (F.R.wordSum n (F.wordTreeLeaves n sC))
-
-private def wordPPRFMsgSum (F : SPVOLEFamily) (n : ℕ) (wBase yC αC : List Bool)
+/-- Word-level SPVOLE sum-correction message for a punctured PPRF challenge. -/
+def wordPPRFMsgSum (F : SPVOLEFamily) (n : ℕ) (wBase yC αC : List Bool)
     (pkC : GGM.PuncturedKeyWord) : List Bool :=
   F.R.wordSub n wBase (F.R.wordAdd n yC
     (F.R.wordSum n (F.wordPuncLeavesAt n pkC αC (F.R.wordZero n))))
 
-private def wordOTSenderReduction (F : SPVOLEFamily) (delta uBase vBase α : ℕ → List Bool)
-    (D : ℕ → WordSPVOLEReceiverView × List (List Bool) → ProbComp Bool)
-    (n : ℕ) (input : WordLevelSumOTSenderChal) : ProbComp Bool :=
-  let sC := BitString.listRow n 0 input.rootSeed
-  let wBaseC := wordWBase F n (delta n) (uBase n) (vBase n)
-  let msgSum := wordTreeMsgSum F n wBaseC sC
-  let v := F.wordSenderOut n (BitString.listRow (F.R.bitLen n) 0 (vBase n))
-    (BitString.listRow (F.d n) 0 (α n)) (F.otFam.wordCanonMsgs n input.chosen) msgSum
-  D n (⟨sC, wBaseC, input.trS⟩, v)
+/-- Word-level single-tree corrupted-receiver OT-sender challenge slot `(receiverView, v)`
+matching `spvoleToOTSenderDist`. -/
+def wordOTSenderSlot (F : SPVOLEFamily) (n : ℕ) (wBase α vBase s trS : List Bool)
+    (chosen : List (List Bool)) : WordSPVOLEReceiverView × List (List Bool) :=
+  let sC := BitString.listRow n 0 s
+  let αC := BitString.listRow (F.d n) 0 α
+  let wBC := BitString.listRow (F.R.bitLen n) 0 wBase
+  let vBC := BitString.listRow (F.R.bitLen n) 0 vBase
+  let msgSum := F.wordTreeMsgSum n wBC sC
+  let chC := F.otFam.wordCanonMsgs n chosen
+  (⟨sC, wBC, trS⟩, F.wordSenderOut n vBC αC chC msgSum)
 
-private def wordOTRecvReduction (F : SPVOLEFamily) (delta uBase vBase α : ℕ → List Bool)
-    (D : ℕ → WordSPVOLESenderView × List (List Bool) → ProbComp Bool)
-    (n : ℕ) (input : WordLevelSumOTRecvChal) : ProbComp Bool :=
-  let sC := BitString.listRow n 0 input.rootSeed
-  let wBaseC := wordWBase F n (delta n) (uBase n) (vBase n)
-  let uBaseC := BitString.listRow (F.R.bitLen n) 0 (uBase n)
-  let vBaseC := BitString.listRow (F.R.bitLen n) 0 (vBase n)
-  let αC := BitString.listRow (F.d n) 0 (α n)
-  let chC := F.otFam.wordCanonMsgs n input.chosen
-  let msgSum := wordTreeMsgSum F n wBaseC sC
-  let v := F.wordSenderOut n vBaseC αC chC msgSum
-  D n (⟨αC, uBaseC, vBaseC, chC, input.trR, msgSum, v⟩, F.wordTreeLeaves n sC)
+/-- Word-level single-tree corrupted-sender OT-receiver challenge slot `(senderView, w)` matching
+`spvoleToOTRecvDist`. -/
+def wordOTRecvSlot (F : SPVOLEFamily) (n : ℕ) (wBase α uBase vBase s : List Bool)
+    (chosen : List (List Bool)) (trR : List Bool) : WordSPVOLESenderView × List (List Bool) :=
+  let sC := BitString.listRow n 0 s
+  let αC := BitString.listRow (F.d n) 0 α
+  let wBC := BitString.listRow (F.R.bitLen n) 0 wBase
+  let uBC := BitString.listRow (F.R.bitLen n) 0 uBase
+  let vBC := BitString.listRow (F.R.bitLen n) 0 vBase
+  let w := F.wordTreeLeaves n sC
+  let msgSum := F.wordTreeMsgSum n wBC sC
+  let chC := F.otFam.wordCanonMsgs n chosen
+  (⟨αC, uBC, vBC, chC, trR, msgSum, F.wordSenderOut n vBC αC chC msgSum⟩, w)
 
-private noncomputable def wordPPRFGuessReduction (F : SPVOLEFamily)
-    (delta uBase vBase α : ℕ → List Bool)
-    (D : ℕ → WordSPVOLESenderView × List (List Bool) → ProbComp Bool)
-    (n : ℕ) (ch : GGM.PuncturedChallenge) : ProbComp Bool := do
+/-- Word-level single-tree corrupted-sender PPRF challenge slot `(senderView, w)` matching
+`spvoleToPPRFDist`. -/
+noncomputable def wordPPRFChalSlot (F : SPVOLEFamily) (n : ℕ)
+    (wBase α uBase vBase : List Bool) (ch : GGM.PuncturedChallenge) :
+    ProbComp (WordSPVOLESenderView × List (List Bool)) := do
   let pkC : GGM.PuncturedKeyWord :=
     ⟨BitString.listRow (F.d n) 0 ch.key.puncturedPoint, F.otFam.wordCanonMsgs n ch.key.copath⟩
   let yC := BitString.listRow n 0 ch.value
-  let αC := BitString.listRow (F.d n) 0 (α n)
-  let wBaseC := wordWBase F n (delta n) (uBase n) (vBase n)
+  let αC := BitString.listRow (F.d n) 0 α
+  let wBC := BitString.listRow (F.R.bitLen n) 0 wBase
+  let uBC := BitString.listRow (F.R.bitLen n) 0 uBase
+  let vBC := BitString.listRow (F.R.bitLen n) 0 vBase
   let sibSums := F.wordSibSumsOfCopath n pkC
   let trOT ← F.otFam.wordSimOTR n (αC.map Bool.not) sibSums
-  let msgSum := wordPPRFMsgSum F n wBaseC yC αC pkC
-  let vBaseC := BitString.listRow (F.R.bitLen n) 0 (vBase n)
-  let v := F.wordSenderOut n vBaseC αC sibSums msgSum
-  D n (⟨αC, BitString.listRow (F.R.bitLen n) 0 (uBase n), vBaseC, sibSums, trOT, msgSum, v⟩,
-    F.wordPuncLeavesAt n pkC αC yC)
+  let msgSum := F.wordPPRFMsgSum n wBC yC αC pkC
+  let v := F.wordSenderOut n vBC αC sibSums msgSum
+  return (⟨αC, uBC, vBC, sibSums, trOT, msgSum, v⟩, F.wordPuncLeavesAt n pkC αC yC)
 
-private theorem eval_wordOTSenderReduction_eq (F : SPVOLEFamily)
-    (delta uBase vBase α : ℕ → List Bool)
-    (D : ℕ → WordSPVOLEReceiverView × List (List Bool) → ProbComp Bool)
-    (n : ℕ) (input : WordLevelSumOTSenderChal) :
-    ProbComp.eval (wordOTSenderReduction F delta uBase vBase α D n input) =
-      ProbComp.eval (F.spvoleWordToOTSenderDist delta uBase vBase α D n input) := by
-  unfold wordOTSenderReduction wordTreeMsgSum spvoleWordToOTSenderDist spvoleToOTSenderDist
-    typedRecvDist encodeReceiverView
-  dsimp only
-  simp only [← F.R.encodeElem_decodeElem_eq_listRow]
-  simp only [BitString.listRow_zero, wordWBase_eq, F.otFam.wordCanonMsgs_eq, Equiv.refl_apply,
-    F.wordTreeLeaves_eq n, wordSum_encodeFieldVec, F.R.wordSub_eq, F.wordSenderOut_eq n]
-  rfl
+/-- `F.wordOTSenderSlot` agrees with the typed `(receiverView, v)` pair passed by
+`spvoleToOTSenderDist`. -/
+theorem wordOTSenderSlot_eq (F : SPVOLEFamily) (n : ℕ) (wBase α vBase s trS : List Bool)
+    (chosen : List (List Bool)) :
+    F.wordOTSenderSlot n wBase α vBase s trS chosen =
+      let sT := BitString.ofList n s
+      let wBT := F.R.decodeElem n wBase
+      let msgSum := wBT - ∑ x : BitString (F.d n),
+        F.leafEquiv n (GGM.evalBits (F.fixedGen n) sT x)
+      (F.encodeReceiverView n ⟨sT, wBT, trS⟩,
+        F.encodeFieldVec n (spvoleSenderOut (F.fixedGen n) (F.leafEquiv n)
+          (F.R.decodeElem n vBase) (BitString.ofList (F.d n) α)
+          (F.otFam.decodeMsgs n chosen) msgSum)) := by
+  simp only [wordOTSenderSlot, encodeReceiverView, BitString.listRow_zero,
+    ← F.R.encodeElem_decodeElem_eq_listRow, F.wordTreeMsgSum_eq n,
+    F.otFam.wordCanonMsgs_eq, Equiv.refl_apply, F.wordSenderOut_eq n]
 
-private theorem eval_wordOTRecvReduction_eq (F : SPVOLEFamily)
-    (delta uBase vBase α : ℕ → List Bool)
-    (D : ℕ → WordSPVOLESenderView × List (List Bool) → ProbComp Bool)
-    (n : ℕ) (input : WordLevelSumOTRecvChal) :
-    ProbComp.eval (wordOTRecvReduction F delta uBase vBase α D n input) =
-      ProbComp.eval (F.spvoleWordToOTRecvDist delta uBase vBase α D n input) := by
-  unfold wordOTRecvReduction wordTreeMsgSum spvoleWordToOTRecvDist spvoleToOTRecvDist
-    typedSenderDist encodeSenderView
-  dsimp only
-  simp only [← F.R.encodeElem_decodeElem_eq_listRow]
-  simp only [BitString.listRow_zero, wordWBase_eq, F.otFam.wordCanonMsgs_eq, Equiv.refl_apply,
-    F.wordTreeLeaves_eq n, wordSum_encodeFieldVec, F.R.wordSub_eq, F.wordSenderOut_eq n]
-  rfl
+/-- `F.wordOTRecvSlot` agrees with the typed `(senderView, w)` pair passed by
+`spvoleToOTRecvDist`. -/
+theorem wordOTRecvSlot_eq (F : SPVOLEFamily) (n : ℕ) (wBase α uBase vBase s : List Bool)
+    (chosen : List (List Bool)) (trR : List Bool) :
+    F.wordOTRecvSlot n wBase α uBase vBase s chosen trR =
+      let sT := BitString.ofList n s
+      let αT := BitString.ofList (F.d n) α
+      let wBT := F.R.decodeElem n wBase
+      let uBT := F.R.decodeElem n uBase
+      let vBT := F.R.decodeElem n vBase
+      let chT := F.otFam.decodeMsgs n chosen
+      let w : BitString (F.d n) → F.R.Carrier n :=
+        fun x => F.leafEquiv n (GGM.evalBits (F.fixedGen n) sT x)
+      let msgSum := wBT - ∑ x : BitString (F.d n), w x
+      let v := spvoleSenderOut (F.fixedGen n) (F.leafEquiv n) vBT αT chT msgSum
+      (F.encodeSenderView n ⟨αT, uBT, vBT, chT, trR, msgSum, v⟩, F.encodeFieldVec n w) := by
+  simp only [wordOTRecvSlot, encodeSenderView, BitString.listRow_zero,
+    ← F.R.encodeElem_decodeElem_eq_listRow, F.wordTreeLeaves_eq n, F.wordTreeMsgSum_eq n,
+    F.otFam.wordCanonMsgs_eq, Equiv.refl_apply, F.wordSenderOut_eq n]
 
-private theorem eval_wordPPRFGuessReduction_eq (F : SPVOLEFamily)
-    (delta uBase vBase α : ℕ → List Bool)
-    (D : ℕ → WordSPVOLESenderView × List (List Bool) → ProbComp Bool)
-    (n : ℕ) (ch : GGM.PuncturedChallenge) :
-    ProbComp.eval (wordPPRFGuessReduction F delta uBase vBase α D n ch) =
-      ProbComp.eval ((F.spvoleWordToPPRFAdv delta uBase vBase α D n).guess () ch) := by
+/-- `F.wordPPRFChalSlot` agrees distributionally with the `(senderView, w)` pair sampled inside
+`spvoleToPPRFDist`. -/
+theorem eval_wordPPRFChalSlot_eq (F : SPVOLEFamily) (n : ℕ)
+    (wBase α uBase vBase : List Bool) (ch : GGM.PuncturedChallenge) :
+    ProbComp.eval (F.wordPPRFChalSlot n wBase α uBase vBase ch) =
+      (ProbComp.eval (do
+        let pk := F.decodePuncturedKey n ch.key
+        let y := BitString.ofList n ch.value
+        let αT := BitString.ofList (F.d n) α
+        let sibSums := spvoleSibSumsOfCopath (F.fixedGen n) pk
+        let trOT ← F.otFam.simOTR n (fun l => !(αT l)) sibSums
+        let vPunc := spvoleEvalPunc (F.fixedGen n) (F.leafEquiv n) pk
+        let w : BitString (F.d n) → F.R.Carrier n :=
+          fun x => if x = αT then F.leafEquiv n y else vPunc x
+        let msgSum := F.R.decodeElem n wBase -
+          (F.leafEquiv n y + ∑ y' ∈ Finset.univ.erase αT, vPunc y')
+        let v := spvoleSenderOut (F.fixedGen n) (F.leafEquiv n) (F.R.decodeElem n vBase) αT
+          sibSums msgSum
+        return (⟨αT, F.R.decodeElem n uBase, F.R.decodeElem n vBase, sibSums, trOT, msgSum, v⟩,
+          w))).map fun p => (F.encodeSenderView n p.1, F.encodeFieldVec n p.2) := by
   have hpk : (⟨BitString.listRow (F.d n) 0 ch.key.puncturedPoint,
       F.otFam.wordCanonMsgs n ch.key.copath⟩ : GGM.PuncturedKeyWord) =
       .ofFinite (F.decodePuncturedKey n ch.key) := by
@@ -447,14 +483,65 @@ private theorem eval_wordPPRFGuessReduction_eq (F : SPVOLEFamily)
     (BitString.listRow_zero n ch.value).trans (F.encodeElem_leafEquiv n _).symm
   have hadd : ∀ x y, F.R.wordAdd n (F.R.encodeElem n x) (F.R.encodeElem n y) =
       F.R.encodeElem n (x + y) := F.R.wordAdd_eq n
-  dsimp only [wordPPRFGuessReduction, wordPPRFMsgSum, spvoleWordToPPRFAdv, spvoleToPPRFDist,
-    typedSenderDist, encodeSenderView]
+  dsimp only [wordPPRFChalSlot, wordPPRFMsgSum]
   rw [hpk]
-  simp only [← F.R.encodeElem_decodeElem_eq_listRow]
-  simp only [ProbComp.eval_bind, hy, BitString.listRow_zero, List.map_ofFn,
-    F.wordSibSumsOfCopath_eq n, wordWBase_eq, wordPuncLeavesAt_eq, wordSum_puncLeavesAt_zero,
-    hadd, F.R.wordSub_eq, F.wordSenderOut_eq n]
-  exact congrArg (PMF.bind · _) (F.otFam.eval_wordSimOTR_eq n (fun l => !(F.typedAlpha α n l)) _)
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, hy,
+    ← F.R.encodeElem_decodeElem_eq_listRow, BitString.listRow_zero, List.map_ofFn,
+    Function.comp_def, F.wordSibSumsOfCopath_eq n]
+  rw [PMF.map_bind, show ProbComp.eval (F.otFam.wordSimOTR n _ _) =
+      ProbComp.eval (F.otFam.simOTR n _ _) from by
+    simpa only [Equiv.refl_apply] using F.otFam.eval_wordSimOTR_eq n _ _]
+  refine congrArg (PMF.bind _) (funext fun trOT => ?_)
+  simp only [PMF.pure_map, encodeSenderView, wordSum_puncLeavesAt_zero, hadd, F.R.wordSub_eq,
+    F.wordSenderOut_eq n, wordPuncLeavesAt_eq]
+
+private def wordOTSenderReduction (F : SPVOLEFamily) (delta uBase vBase α : ℕ → List Bool)
+    (D : ℕ → WordSPVOLEReceiverView × List (List Bool) → ProbComp Bool)
+    (n : ℕ) (input : WordLevelSumOTSenderChal) : ProbComp Bool :=
+  D n (F.wordOTSenderSlot n (wordWBase F n (delta n) (uBase n) (vBase n)) (α n) (vBase n)
+    input.rootSeed input.trS input.chosen)
+
+private def wordOTRecvReduction (F : SPVOLEFamily) (delta uBase vBase α : ℕ → List Bool)
+    (D : ℕ → WordSPVOLESenderView × List (List Bool) → ProbComp Bool)
+    (n : ℕ) (input : WordLevelSumOTRecvChal) : ProbComp Bool :=
+  D n (F.wordOTRecvSlot n (wordWBase F n (delta n) (uBase n) (vBase n)) (α n) (uBase n) (vBase n)
+    input.rootSeed input.chosen input.trR)
+
+private noncomputable def wordPPRFGuessReduction (F : SPVOLEFamily)
+    (delta uBase vBase α : ℕ → List Bool)
+    (D : ℕ → WordSPVOLESenderView × List (List Bool) → ProbComp Bool)
+    (n : ℕ) (ch : GGM.PuncturedChallenge) : ProbComp Bool :=
+  F.wordPPRFChalSlot n (wordWBase F n (delta n) (uBase n) (vBase n)) (α n) (uBase n) (vBase n) ch
+    >>= D n
+
+private theorem eval_wordOTSenderReduction_eq (F : SPVOLEFamily)
+    (delta uBase vBase α : ℕ → List Bool)
+    (D : ℕ → WordSPVOLEReceiverView × List (List Bool) → ProbComp Bool)
+    (n : ℕ) (input : WordLevelSumOTSenderChal) :
+    ProbComp.eval (wordOTSenderReduction F delta uBase vBase α D n input) =
+      ProbComp.eval (F.spvoleWordToOTSenderDist delta uBase vBase α D n input) := by
+  unfold wordOTSenderReduction spvoleWordToOTSenderDist spvoleToOTSenderDist typedRecvDist
+  rw [wordOTSenderSlot_eq, wordWBase_eq, F.R.decodeElem_encodeElem]
+  rfl
+
+private theorem eval_wordOTRecvReduction_eq (F : SPVOLEFamily)
+    (delta uBase vBase α : ℕ → List Bool)
+    (D : ℕ → WordSPVOLESenderView × List (List Bool) → ProbComp Bool)
+    (n : ℕ) (input : WordLevelSumOTRecvChal) :
+    ProbComp.eval (wordOTRecvReduction F delta uBase vBase α D n input) =
+      ProbComp.eval (F.spvoleWordToOTRecvDist delta uBase vBase α D n input) := by
+  unfold wordOTRecvReduction spvoleWordToOTRecvDist spvoleToOTRecvDist typedSenderDist
+  rw [wordOTRecvSlot_eq, wordWBase_eq, F.R.decodeElem_encodeElem]
+  rfl
+
+private theorem eval_wordPPRFGuessReduction_eq (F : SPVOLEFamily)
+    (delta uBase vBase α : ℕ → List Bool)
+    (D : ℕ → WordSPVOLESenderView × List (List Bool) → ProbComp Bool)
+    (n : ℕ) (ch : GGM.PuncturedChallenge) :
+    ProbComp.eval (wordPPRFGuessReduction F delta uBase vBase α D n ch) =
+      ProbComp.eval ((F.spvoleWordToPPRFAdv delta uBase vBase α D n).guess () ch) := by
+  simp only [wordPPRFGuessReduction, spvoleWordToPPRFAdv, spvoleToPPRFDist, typedSenderDist,
+    typedElem, F.eval_wordPPRFChalSlot_eq n, wordWBase_eq, F.R.decodeElem_encodeElem, pmf_norm]
 
 private theorem poly_wordWBase {F : SPVOLEFamily} (hF : F.IsEfficient) {α : Type}
     {encIn : α ↪ List Bool} {param : α → ℕ} {delta uBase vBase : α → List Bool}
@@ -470,19 +557,8 @@ private theorem poly_wordWBase {F : SPVOLEFamily} (hF : F.IsEfficient) {α : Typ
   unfold wordWBase
   polytime
 
-private theorem poly_wordTreeMsgSum {F : SPVOLEFamily} (hF : F.IsEfficient) {α : Type}
-    {encIn : α ↪ List Bool} {param : α → ℕ} {wBase sC : α → List Bool}
-    (hparam : ComputableInPolyTime param encIn encUnary)
-    (hwB : ComputableInPolyTime wBase encIn encBits)
-    (hsC : ComputableInPolyTime sC encIn encBits) :
-    ComputableInPolyTime (fun a => wordTreeMsgSum F (param a) (wBase a) (sC a)) encIn encBits := by
-  have _ := hF.ring.wordAdd
-  have _ := hF.ring.wordNeg
-  have _ := BitRingFamily.poly_wordSum hF.ring hparam (poly_wordTreeLeaves hF hparam hsC)
-  unfold wordTreeMsgSum BitRingFamily.wordSub
-  polytime
-
-private theorem poly_wordPPRFMsgSum {F : SPVOLEFamily} (hF : F.IsEfficient) {α : Type}
+/-- `F.wordPPRFMsgSum` is polynomial-time computable when `F` is efficient. -/
+theorem poly_wordPPRFMsgSum {F : SPVOLEFamily} (hF : F.IsEfficient) {α : Type}
     {encIn : α ↪ List Bool} {param : α → ℕ} {wBase yC αC : α → List Bool}
     {pkC : α → GGM.PuncturedKeyWord}
     (hparam : ComputableInPolyTime param encIn encUnary)
@@ -490,7 +566,7 @@ private theorem poly_wordPPRFMsgSum {F : SPVOLEFamily} (hF : F.IsEfficient) {α 
     (hyC : ComputableInPolyTime yC encIn encBits)
     (hαC : ComputableInPolyTime αC encIn encBits)
     (hpkC : ComputableInPolyTime pkC encIn GGM.encPuncturedKeyWord) :
-    ComputableInPolyTime (fun a => wordPPRFMsgSum F (param a) (wBase a) (yC a) (αC a) (pkC a))
+    ComputableInPolyTime (fun a => F.wordPPRFMsgSum (param a) (wBase a) (yC a) (αC a) (pkC a))
       encIn encBits := by
   have _ := hF.ring.wordAdd
   have _ := hF.ring.wordNeg
@@ -499,45 +575,131 @@ private theorem poly_wordPPRFMsgSum {F : SPVOLEFamily} (hF : F.IsEfficient) {α 
   unfold wordPPRFMsgSum BitRingFamily.wordSub
   polytime
 
-private theorem poly_wordOTChalBundle {F : SPVOLEFamily} (hF : F.IsEfficient)
-    {β : Type} {encIn : β ↪ List Bool} {param : β → ℕ} {rootSeed : β → List Bool}
-    {chosen : β → List (List Bool)} {delta uBase vBase α : ℕ → List Bool}
+private theorem poly_wordOTSlotCore {F : SPVOLEFamily} (hF : F.IsEfficient) {β : Type}
+    {encIn : β ↪ List Bool} {param : β → ℕ} {wBase α vBase s : β → List Bool}
+    {chosen : β → List (List Bool)}
     (hparam : ComputableInPolyTime param encIn encUnary)
-    (hseed : ComputableInPolyTime rootSeed encIn encBits)
-    (hchosen : ComputableInPolyTime chosen encIn (encList encBits))
-    (hdel : ComputableInPolyTime delta encUnary encBits)
-    (hu : ComputableInPolyTime uBase encUnary encBits)
-    (hv : ComputableInPolyTime vBase encUnary encBits)
-    (hα : ComputableInPolyTime α encUnary encBits) :
-    ComputableInPolyTime (fun b => BitString.listRow (param b) 0 (rootSeed b)) encIn encBits ∧
-    ComputableInPolyTime (fun b => wordWBase F (param b) (delta (param b)) (uBase (param b))
-      (vBase (param b))) encIn encBits ∧
-    ComputableInPolyTime (fun b => BitString.listRow (F.d (param b)) 0 (α (param b)))
+    (hwB : ComputableInPolyTime wBase encIn encBits)
+    (hα : ComputableInPolyTime α encIn encBits)
+    (hvB : ComputableInPolyTime vBase encIn encBits)
+    (hs : ComputableInPolyTime s encIn encBits)
+    (hch : ComputableInPolyTime chosen encIn (encList encBits)) :
+    ComputableInPolyTime (fun b => BitString.listRow (param b) 0 (s b)) encIn encBits ∧
+    ComputableInPolyTime (fun b => BitString.listRow (F.R.bitLen (param b)) 0 (wBase b))
       encIn encBits ∧
+    ComputableInPolyTime (fun b => BitString.listRow (F.R.bitLen (param b)) 0 (vBase b))
+      encIn encBits ∧
+    ComputableInPolyTime (fun b => BitString.listRow (F.d (param b)) 0 (α b)) encIn encBits ∧
     ComputableInPolyTime (fun b => F.otFam.wordCanonMsgs (param b) (chosen b))
       encIn (encList encBits) ∧
-    ComputableInPolyTime (fun b => wordTreeMsgSum F (param b)
-      (wordWBase F (param b) (delta (param b)) (uBase (param b)) (vBase (param b)))
-      (BitString.listRow (param b) 0 (rootSeed b))) encIn encBits ∧
+    ComputableInPolyTime (fun b => F.wordTreeMsgSum (param b)
+      (BitString.listRow (F.R.bitLen (param b)) 0 (wBase b))
+      (BitString.listRow (param b) 0 (s b))) encIn encBits ∧
     ComputableInPolyTime (fun b =>
-      let sC := BitString.listRow (param b) 0 (rootSeed b)
-      let wBaseC := wordWBase F (param b) (delta (param b)) (uBase (param b)) (vBase (param b))
-      F.wordSenderOut (param b) (BitString.listRow (F.R.bitLen (param b)) 0 (vBase (param b)))
-        (BitString.listRow (F.d (param b)) 0 (α (param b)))
-        (F.otFam.wordCanonMsgs (param b) (chosen b))
-        (wordTreeMsgSum F (param b) wBaseC sC)) encIn (encList encBits) := by
+      let sC := BitString.listRow (param b) 0 (s b)
+      let wBC := BitString.listRow (F.R.bitLen (param b)) 0 (wBase b)
+      F.wordSenderOut (param b) (BitString.listRow (F.R.bitLen (param b)) 0 (vBase b))
+        (BitString.listRow (F.d (param b)) 0 (α b)) (F.otFam.wordCanonMsgs (param b) (chosen b))
+        (F.wordTreeMsgSum (param b) wBC sC)) encIn (encList encBits) := by
   have _ := hF.ring.bitLen
-  have hsC : ComputableInPolyTime (fun b => BitString.listRow (param b) 0 (rootSeed b))
+  have _ := hF.ot.d
+  have hsC : ComputableInPolyTime (fun b => BitString.listRow (param b) 0 (s b)) encIn encBits :=
+    by polytime
+  have hwBC : ComputableInPolyTime (fun b => BitString.listRow (F.R.bitLen (param b)) 0 (wBase b))
       encIn encBits := by polytime
-  have hwB := poly_wordWBase hF hparam (hdel.comp hparam) (hu.comp hparam) (hv.comp hparam)
-  have hvB : ComputableInPolyTime
-      (fun b => BitString.listRow (F.R.bitLen (param b)) 0 (vBase (param b))) encIn encBits := by
-    polytime
-  have hαC := ComputableInPolyTime.bitsRowWithInput (hF.ot.d.comp hparam) (.const 0)
-    (hα.comp hparam)
-  have hchC := BaseOTFamily.poly_wordCanonMsgs hF.ot hparam hchosen
-  have hmsg := poly_wordTreeMsgSum hF hparam hwB hsC
-  exact ⟨hsC, hwB, hαC, hchC, hmsg, poly_wordSenderOut hF hparam hvB hαC hchC hmsg⟩
+  have hvBC : ComputableInPolyTime (fun b => BitString.listRow (F.R.bitLen (param b)) 0 (vBase b))
+      encIn encBits := by polytime
+  have hαC : ComputableInPolyTime (fun b => BitString.listRow (F.d (param b)) 0 (α b))
+      encIn encBits := by polytime
+  have hchC := BaseOTFamily.poly_wordCanonMsgs hF.ot hparam hch
+  have hmsg := poly_wordTreeMsgSum hF hparam hwBC hsC
+  exact ⟨hsC, hwBC, hvBC, hαC, hchC, hmsg, poly_wordSenderOut hF hparam hvBC hαC hchC hmsg⟩
+
+/-- `F.wordOTSenderSlot` is polynomial-time computable when `F` is efficient. -/
+theorem poly_wordOTSenderSlot {F : SPVOLEFamily} (hF : F.IsEfficient) {β : Type}
+    {encIn : β ↪ List Bool} {param : β → ℕ} {wBase α vBase s trS : β → List Bool}
+    {chosen : β → List (List Bool)}
+    (hparam : ComputableInPolyTime param encIn encUnary)
+    (hwB : ComputableInPolyTime wBase encIn encBits)
+    (hα : ComputableInPolyTime α encIn encBits)
+    (hvB : ComputableInPolyTime vBase encIn encBits)
+    (hs : ComputableInPolyTime s encIn encBits)
+    (htrS : ComputableInPolyTime trS encIn encBits)
+    (hch : ComputableInPolyTime chosen encIn (encList encBits)) :
+    ComputableInPolyTime (fun b =>
+      F.wordOTSenderSlot (param b) (wBase b) (α b) (vBase b) (s b) (trS b) (chosen b))
+      encIn (encProd encWordSPVOLEReceiverView (encList encBits)) := by
+  obtain ⟨hsC, hwBC, _, _, _, _, hvOut⟩ := poly_wordOTSlotCore hF hparam hwB hα hvB hs hch
+  exact (encWordSPVOLEReceiverView_mk_polyTime hsC hwBC htrS).prod hvOut
+
+/-- `F.wordOTRecvSlot` is polynomial-time computable when `F` is efficient. -/
+theorem poly_wordOTRecvSlot {F : SPVOLEFamily} (hF : F.IsEfficient) {β : Type}
+    {encIn : β ↪ List Bool} {param : β → ℕ} {wBase α uBase vBase s trR : β → List Bool}
+    {chosen : β → List (List Bool)}
+    (hparam : ComputableInPolyTime param encIn encUnary)
+    (hwB : ComputableInPolyTime wBase encIn encBits)
+    (hα : ComputableInPolyTime α encIn encBits)
+    (huB : ComputableInPolyTime uBase encIn encBits)
+    (hvB : ComputableInPolyTime vBase encIn encBits)
+    (hs : ComputableInPolyTime s encIn encBits)
+    (hch : ComputableInPolyTime chosen encIn (encList encBits))
+    (htrR : ComputableInPolyTime trR encIn encBits) :
+    ComputableInPolyTime (fun b =>
+      F.wordOTRecvSlot (param b) (wBase b) (α b) (uBase b) (vBase b) (s b) (chosen b) (trR b))
+      encIn (encProd encWordSPVOLESenderView (encList encBits)) := by
+  have _ := hF.ring.bitLen
+  obtain ⟨hsC, _, hvBC, hαC, hchC, hmsg, hvOut⟩ := poly_wordOTSlotCore hF hparam hwB hα hvB hs hch
+  have huBC : ComputableInPolyTime (fun b => BitString.listRow (F.R.bitLen (param b)) 0 (uBase b))
+      encIn encBits := by polytime
+  exact (encWordSPVOLESenderView_mk_polyTime hαC huBC hvBC hchC htrR hmsg hvOut).prod
+    (poly_wordTreeLeaves hF hparam hsC)
+
+/-- Uniform strict-PPT certificate for `F.wordPPRFChalSlot`. -/
+theorem isPPTOn_wordPPRFChalSlot {F : SPVOLEFamily} (hF : F.IsEfficient) {β : Type}
+    {encIn : β ↪ List Bool} {param : β → ℕ} {wBase α uBase vBase : β → List Bool}
+    {ch : β → GGM.PuncturedChallenge}
+    (hparam : ComputableInPolyTime param encIn encUnary)
+    (hwB : ComputableInPolyTime wBase encIn encBits)
+    (hα : ComputableInPolyTime α encIn encBits)
+    (huB : ComputableInPolyTime uBase encIn encBits)
+    (hvB : ComputableInPolyTime vBase encIn encBits)
+    (hch : ComputableInPolyTime ch encIn GGM.encPuncturedChallenge) :
+    IsPPTOn encIn (encProd encWordSPVOLESenderView (encList encBits)) fun b =>
+      F.wordPPRFChalSlot (param b) (wBase b) (α b) (uBase b) (vBase b) (ch b) := by
+  have _ := hF.ring.bitLen
+  have _ := hF.ot.d
+  let p1 := ComputableInPolyTime.fst encIn encBits
+  have hkey := GGM.encPuncturedChallenge_key_polyTime hch
+  have hpkC := GGM.encPuncturedKeyWord_mk_polyTime
+    (ComputableInPolyTime.bitsRowWithInput (hF.ot.d.comp hparam) (.const 0)
+      (GGM.encPuncturedKeyWord_puncturedPoint_polyTime hkey))
+    (BaseOTFamily.poly_wordCanonMsgs hF.ot hparam (GGM.encPuncturedKeyWord_copath_polyTime hkey))
+  have hαC := ComputableInPolyTime.bitsRowWithInput (hF.ot.d.comp hparam) (.const 0) hα
+  have hnot : ComputableInPolyTime
+      (fun b => (BitString.listRow (F.d (param b)) 0 (α b)).map Bool.not) encIn encBits := by
+    have _ := hαC; polytime
+  have hsib := poly_wordSibSumsOfCopath hF hparam hpkC
+  have htr := hF.ot.wordSimOTR.preprocess (hparam.prod (hnot.prod hsib))
+  have hp1 := hparam.comp p1
+  have hy1 := ComputableInPolyTime.bitsRowWithInput hp1 (.const 0)
+    ((GGM.encPuncturedChallenge_value_polyTime hch).comp p1)
+  have hrow (f : β → List Bool) (hf : ComputableInPolyTime f encIn encBits) :=
+    ComputableInPolyTime.bitsRowWithInput (hF.ring.bitLen.comp hp1) (.const 0) (hf.comp p1)
+  have hmsg1 := poly_wordPPRFMsgSum hF hp1 (hrow wBase hwB) hy1 (hαC.comp p1) (hpkC.comp p1)
+  have hv1 := poly_wordSenderOut hF hp1 (hrow vBase hvB) (hαC.comp p1) (hsib.comp p1) hmsg1
+  exact htr.map_pair ((encWordSPVOLESenderView_mk_polyTime (hαC.comp p1) (hrow uBase huB)
+      (hrow vBase hvB) (hsib.comp p1) (.snd encIn encBits) hmsg1 hv1).prod
+    (poly_wordPuncLeavesAt hF hp1 (hpkC.comp p1) (hαC.comp p1) hy1))
+
+private theorem isPPTOn_wordOTDist {Chal Out : Type} {encChal : Chal ↪ List Bool}
+    {encOut : Out ↪ List Bool} {D : ℕ → Out → ProbComp Bool}
+    {slot : ℕ → Chal → Out} {target : ℕ → Chal → ProbComp Bool}
+    (hD : IsPPTOn (encProd encUnary encOut) encBool fun p => D p.1 p.2)
+    (hslot : ComputableInPolyTime (fun p : ℕ × Chal => slot p.1 p.2)
+      (encProd encUnary encChal) encOut)
+    (heq : ∀ n c, ProbComp.eval (D n (slot n c)) = ProbComp.eval (target n c)) :
+    IsPPTOn (encProd encUnary encChal) encBool fun p => target p.1 p.2 :=
+  (hD.preprocess ((ComputableInPolyTime.fst _ _).prod hslot)).congr fun p => heq p.1 p.2
 
 /-- Uniform strict-PPT certificate for `spvoleWordToOTSenderDist`. -/
 theorem isPPTOn_spvoleWordToOTSenderDist {F : SPVOLEFamily} (hF : F.IsEfficient)
@@ -549,21 +711,13 @@ theorem isPPTOn_spvoleWordToOTSenderDist {F : SPVOLEFamily} (hF : F.IsEfficient)
     (hα : ComputableInPolyTime α encUnary encBits)
     (hD : IsPPTOn encSPVOLERecvInput encBool fun p => D p.1 p.2) :
     IsPPTOn encLevelSumOTSenderChalInput encBool fun p =>
-      F.spvoleWordToOTSenderDist delta uBase vBase α D p.1 p.2 := by
-  refine (?_ : IsPPTOn encLevelSumOTSenderChalInput encBool fun p =>
-      wordOTSenderReduction F delta uBase vBase α D p.1 p.2).congr
-    fun p => eval_wordOTSenderReduction_eq F delta uBase vBase α D p.1 p.2
-  let eIn := encLevelSumOTSenderChalInput
-  have hn : ComputableInPolyTime (fun p : ℕ × WordLevelSumOTSenderChal => p.1) eIn encUnary :=
-    .fst _ _
-  obtain ⟨hsC, hwB, _, _, _, hvOut⟩ := poly_wordOTChalBundle hF (encIn := eIn) hn
-    (rootSeed := fun p => p.2.rootSeed) (by polytime)
-    (by polytime : ComputableInPolyTime (fun p : ℕ × WordLevelSumOTSenderChal => p.2.chosen)
-      eIn (encList encBits)) hdel hu hv hα
-  have hview := encWordSPVOLEReceiverView_mk_polyTime hsC hwB
-    (by polytime : ComputableInPolyTime (fun p : ℕ × WordLevelSumOTSenderChal => p.2.trS)
-      eIn encBits)
-  exact hD.preprocess (hn.prod (hview.prod hvOut))
+      F.spvoleWordToOTSenderDist delta uBase vBase α D p.1 p.2 :=
+  let hn : ComputableInPolyTime (fun p : ℕ × WordLevelSumOTSenderChal => p.1)
+      encLevelSumOTSenderChalInput encUnary := .fst _ _
+  isPPTOn_wordOTDist hD
+    (poly_wordOTSenderSlot hF hn (poly_wordWBase hF hn (hdel.comp hn) (hu.comp hn) (hv.comp hn))
+      (hα.comp hn) (hv.comp hn) (by polytime) (by polytime) (by polytime))
+    (eval_wordOTSenderReduction_eq F delta uBase vBase α D)
 
 /-- Uniform strict-PPT certificate for `spvoleWordToOTRecvDist`. -/
 theorem isPPTOn_spvoleWordToOTRecvDist {F : SPVOLEFamily} (hF : F.IsEfficient)
@@ -575,25 +729,13 @@ theorem isPPTOn_spvoleWordToOTRecvDist {F : SPVOLEFamily} (hF : F.IsEfficient)
     (hα : ComputableInPolyTime α encUnary encBits)
     (hD : IsPPTOn encSPVOLESenderInput encBool fun p => D p.1 p.2) :
     IsPPTOn encLevelSumOTRecvChalInput encBool fun p =>
-      F.spvoleWordToOTRecvDist delta uBase vBase α D p.1 p.2 := by
-  refine (?_ : IsPPTOn encLevelSumOTRecvChalInput encBool fun p =>
-      wordOTRecvReduction F delta uBase vBase α D p.1 p.2).congr
-    fun p => eval_wordOTRecvReduction_eq F delta uBase vBase α D p.1 p.2
-  have _ := hF.ring.bitLen
-  let eIn := encLevelSumOTRecvChalInput
-  have hn : ComputableInPolyTime (fun p : ℕ × WordLevelSumOTRecvChal => p.1) eIn encUnary :=
-    .fst _ _
-  obtain ⟨hsC, _, hαC, hchC, hmsg, hvOut⟩ := poly_wordOTChalBundle hF (encIn := eIn) hn
-    (rootSeed := fun p => p.2.rootSeed) (by polytime) (by polytime : ComputableInPolyTime
-      (fun p : ℕ × WordLevelSumOTRecvChal => p.2.chosen) eIn (encList encBits)) hdel hu hv hα
-  have huB : ComputableInPolyTime (fun ⟨n, _⟩ => BitString.listRow (F.R.bitLen n) 0 (uBase n))
-      eIn encBits := by polytime
-  have hvB : ComputableInPolyTime (fun ⟨n, _⟩ => BitString.listRow (F.R.bitLen n) 0 (vBase n))
-      eIn encBits := by polytime
-  have hview := encWordSPVOLESenderView_mk_polyTime hαC huB hvB hchC
-    (by polytime : ComputableInPolyTime (fun p : ℕ × WordLevelSumOTRecvChal => p.2.trR)
-      eIn encBits) hmsg hvOut
-  exact hD.preprocess (hn.prod (hview.prod (poly_wordTreeLeaves hF hn hsC)))
+      F.spvoleWordToOTRecvDist delta uBase vBase α D p.1 p.2 :=
+  let hn : ComputableInPolyTime (fun p : ℕ × WordLevelSumOTRecvChal => p.1)
+      encLevelSumOTRecvChalInput encUnary := .fst _ _
+  isPPTOn_wordOTDist hD
+    (poly_wordOTRecvSlot hF hn (poly_wordWBase hF hn (hdel.comp hn) (hu.comp hn) (hv.comp hn))
+      (hα.comp hn) (hu.comp hn) (hv.comp hn) (by polytime) (by polytime) (by polytime))
+    (eval_wordOTRecvReduction_eq F delta uBase vBase α D)
 
 /-- Uniform strict-PPT two-stage certificate for `spvoleWordToPPRFAdv`. -/
 theorem isPPT_spvoleWordToPPRFAdv {F : SPVOLEFamily} (hF : F.IsEfficient)
@@ -611,39 +753,13 @@ theorem isPPT_spvoleWordToPPRFAdv {F : SPVOLEFamily} (hF : F.IsEfficient)
     refine (?_ : IsPPTOn (encProd encUnary (encProd encUnit GGM.encPuncturedChallenge)) encBool
         fun ⟨n, _, ch⟩ => wordPPRFGuessReduction F delta uBase vBase α D n ch).congr
       fun ⟨n, _, ch⟩ => eval_wordPPRFGuessReduction_eq F delta uBase vBase α D n ch
-    have _ := hF.ring.bitLen; have _ := hF.ot.wordSimOTR
     let eIn := encProd encUnary (encProd encUnit GGM.encPuncturedChallenge)
-    let p1 := ComputableInPolyTime.fst eIn encBits
     have hn : ComputableInPolyTime (fun p : ℕ × Unit × GGM.PuncturedChallenge => p.1)
         eIn encUnary := .fst _ _
-    have hch : ComputableInPolyTime (fun ⟨_, _, ch⟩ => ch) eIn GGM.encPuncturedChallenge :=
-      ComputableInPolyTime.comp (.snd encUnit _) (.snd encUnary _)
-    have hkey := GGM.encPuncturedChallenge_key_polyTime hch
-    have hpkC := GGM.encPuncturedKeyWord_mk_polyTime
-      (ComputableInPolyTime.bitsRowWithInput (hF.ot.d.comp hn) (.const 0)
-        (GGM.encPuncturedKeyWord_puncturedPoint_polyTime hkey))
-      (BaseOTFamily.poly_wordCanonMsgs hF.ot hn (GGM.encPuncturedKeyWord_copath_polyTime hkey))
-    have hαC := ComputableInPolyTime.bitsRowWithInput (hF.ot.d.comp hn) (.const 0) (hα.comp hn)
-    have hsib := poly_wordSibSumsOfCopath hF hn hpkC
-    have htr : IsPPTOn eIn encBits fun ⟨n, _, ch⟩ =>
-        F.otFam.wordSimOTR n ((BitString.listRow (F.d n) 0 (α n)).map Bool.not)
-          (F.wordSibSumsOfCopath n ⟨BitString.listRow (F.d n) 0 ch.key.puncturedPoint,
-            F.otFam.wordCanonMsgs n ch.key.copath⟩) := by realize_ppt
-    have hyO : ComputableInPolyTime (fun ⟨⟨n, _, ch⟩, _⟩ => BitString.listRow n 0 ch.value)
-        (encProd eIn encBits) encBits := by
-      have _ := (GGM.encPuncturedChallenge_value_polyTime hch).comp p1
-      polytime
-    have hpad (f : ℕ → List Bool) (hf : ComputableInPolyTime f encUnary encBits) :
-        ComputableInPolyTime (fun ⟨⟨n, _, _⟩, _⟩ => BitString.listRow (F.R.bitLen n) 0 (f n))
-          (encProd eIn encBits) encBits := by polytime
-    have hmsgO := poly_wordPPRFMsgSum hF (hn.comp p1)
-      (poly_wordWBase hF (hn.comp p1) (hdel.comp (hn.comp p1)) (hu.comp (hn.comp p1))
-        (hv.comp (hn.comp p1))) hyO (hαC.comp p1) (hpkC.comp p1)
-    have hview := encWordSPVOLESenderView_mk_polyTime (hαC.comp p1) (hpad uBase hu) (hpad vBase hv)
-      (hsib.comp p1) (.snd eIn encBits) hmsgO
-      (poly_wordSenderOut hF (hn.comp p1) (hpad vBase hv) (hαC.comp p1) (hsib.comp p1) hmsgO)
-    exact htr.bind_pair (hD.preprocess ((hn.comp p1).prod (hview.prod
-      (poly_wordPuncLeavesAt hF (hn.comp p1) (hpkC.comp p1) (hαC.comp p1) hyO))))
+    have hslot := isPPTOn_wordPPRFChalSlot hF hn
+      (poly_wordWBase hF hn (hdel.comp hn) (hu.comp hn) (hv.comp hn)) (hα.comp hn) (hu.comp hn)
+      (hv.comp hn) (ComputableInPolyTime.comp (.snd encUnit _) (.snd encUnary _))
+    exact hslot.bind_pair (hD.preprocess ((hn.comp (.fst _ _)).prod (.snd _ _)))
 
 private theorem decodeMsgs_ofFn_id (F : SPVOLEFamily) (n : ℕ)
     (v : Fin (F.d n) → BitString n) :

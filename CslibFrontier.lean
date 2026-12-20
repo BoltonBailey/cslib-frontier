@@ -1046,6 +1046,7 @@ public import CslibFrontier.Computability.Automata.Timed.Reachability
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.PAKEtoAPAKE.LocalIdealGhostSimConfirm
 public import CslibFrontier.Foundations.Geometry.Polygonal.RayParityColors
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.EncryptedCBC
+public import CslibFrontier.Crypto.Protocols.VOLE.SilentVOLE.MultiTree
 public import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree.FredmanSort
 public import CslibFrontier.Crypto.Protocols.Signcryption.Security
 public import CslibFrontier.Foundations.BooleanAnalysis.KahnKalaiLinial
@@ -3183,6 +3184,7 @@ public import CslibFrontier.Computability.Streaming.MultiPass
 public import CslibFrontier.Crypto.Computational.OneTimeSignature.Concrete
 public import CslibFrontier.Algorithms.LinearAlgebra.UnstabilizableCertificate
 public import CslibFrontier.Computability.Communication.Discrepancy.Symmetry
+public import CslibFrontier.Crypto.Protocols.VOLE.SilentVOLE.UniformBase
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.ProtocolSemantics
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionSchedule
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Decoder
@@ -9525,6 +9527,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression
 public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Computability.Languages.GreibachNormalForm
 public import CslibFrontier.Computability.Communication.GapHammingCompletions.Corollaries
+public import CslibFrontier.Crypto.Protocols.VOLE.SilentVOLE.Basic
 public import CslibFrontier.Logics.Propositional.CSP.FactorTable
 public import CslibFrontier.Computability.WordRAM.Power
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Degree

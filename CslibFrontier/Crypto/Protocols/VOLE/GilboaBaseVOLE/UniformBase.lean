@@ -30,8 +30,8 @@ import CslibFrontier.Tactic.UniformRelabel
 Provides the shared uniform-complexity VOLE encoding and ring infrastructure consumed by
 semi-honest Forward and Reverse Gilboa Base-VOLE security formalizations under #5293 and #13167:
 
-1. **Word-level VOLE correlation record:** `WordVOLECorr` and its framed structure encoding
-   `encWordVOLECorr`.
+1. **Word-level VOLE records and encodings:** `WordVOLECorr`, its framed structure encoding
+   `encWordVOLECorr`, and the shared word-level ring-vector input encoding `encWordVecInput`.
 2. **Growing dyadic commutative-ring family (`BitRingFamily`):** pairs
    `Carrier n ≃ BitString (bitLen n)` with length-bounded polynomial-time word arithmetic
    (`wordZero`, `wordAdd`, `wordNeg`, `wordMul`), giving exact fair-coin uniform sampling
@@ -46,14 +46,16 @@ semi-honest Forward and Reverse Gilboa Base-VOLE security formalizations under #
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.VOLE.WordVOLECorr`,
-  `Cslib.Crypto.Protocols.VOLE.encWordVOLECorr`: word-level VOLE correlation record and its framed
-  multi-tape encoding.
+  `Cslib.Crypto.Protocols.VOLE.encWordVOLECorr`,
+  `Cslib.Crypto.Protocols.VOLE.encWordVecInput`: word-level VOLE correlation record and shared
+  framed multi-tape encodings.
 * `Cslib.Crypto.Protocols.VOLE.BitRingFamily`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.IsEfficient`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.encodeElem`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.decodeElem`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.encodeVec`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.decodeVec`,
+  `Cslib.Crypto.Protocols.VOLE.BitRingFamily.encodeVOLECorr`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordCanonVec`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordSub`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordSum`,
@@ -70,6 +72,7 @@ semi-honest Forward and Reverse Gilboa Base-VOLE security formalizations under #
 * `Cslib.Crypto.Protocols.VOLE.BitRingFamily.decodeVec_encodeVec`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordCanonVec_eq`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordSum_encodeVec`,
+  `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordSum_map_range_eq`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.wordToDelta_eq`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.eval_sampleList_eq_uniform`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.eval_sampleVec_eq_uniform`,
@@ -81,10 +84,13 @@ semi-honest Forward and Reverse Gilboa Base-VOLE security formalizations under #
   uniform sampling, and polynomial-time / strict-PPT certificates for word-level ring operations
   and additive sharing.
 * `Cslib.Crypto.Protocols.VOLE.bitVecRingFamilyOf_isEfficient`,
+  `Cslib.Crypto.Protocols.VOLE.bitVecRingFamilyOf_charTwo`,
+  `Cslib.Crypto.Protocols.VOLE.bitVecRingFamilyOf_encodeVec_single`,
   `Cslib.Crypto.Protocols.VOLE.bitVecRingFamily_isEfficient`,
   `Cslib.Crypto.Protocols.VOLE.bitVecRingFamily_charTwo`,
   `Cslib.Crypto.Protocols.VOLE.bitVecRingFamily_encodeVec_single`: efficiency, characteristic-2,
-  and standard coordinate 𝔽₂-basis encoding lemmas for `bitVecRingFamily`.
+  and standard coordinate 𝔽₂-basis encoding lemmas for `bitVecRingFamilyOf` and
+  `bitVecRingFamily`.
 -/
 
 public section
@@ -115,6 +121,12 @@ section WordRecords
 length-framed via `encProd`, and `w` is the trailing `encList encBits` field. -/
 enc_structure encWordVOLECorr : WordVOLECorr where
   u : (encList encBits), v : (encList encBits), delta : encBits, w : (encList encBits)
+
+/-- Framed encoding of `(1ⁿ, vec)` for word-level ring vectors (`u`, `v`, `w`, PRG outputs, or
+regular ring dual-LPN challenges): `n` (`encUnary`) is length-framed via `encProd`, and `vec`
+(`encList encBits`) is trailing. -/
+abbrev encWordVecInput : ℕ × List (List Bool) ↪ List Bool :=
+  encProd encUnary (encList encBits)
 
 end WordRecords
 
@@ -186,6 +198,11 @@ theorem wordZero_length (R : BitRingFamily) (n : ℕ) : (R.wordZero n).length = 
 @[expose] def decodeVec (R : BitRingFamily) (n k : ℕ) (ws : List (List Bool)) :
     Fin k → R.Carrier n :=
   fun i => R.decodeElem n (ws.getD i.val [])
+
+/-- Encode a typed `VOLECorrelation` over `R.Carrier n` into `WordVOLECorr`. -/
+@[expose] def encodeVOLECorr (R : BitRingFamily) (n : ℕ) {m : ℕ}
+    (c : VOLECorrelation (R.Carrier n) m) : WordVOLECorr :=
+  ⟨R.encodeVec n c.u, R.encodeVec n c.v, R.encodeElem n c.delta, R.encodeVec n c.w⟩
 
 /-- Canonicalize a list of bit-lists to `k` words of length `R.bitLen n`. -/
 @[expose] def wordCanonVec (R : BitRingFamily) (n k : ℕ) (ws : List (List Bool)) :
@@ -279,6 +296,18 @@ theorem wordSum_encodeVec (R : BitRingFamily) (n : ℕ) {k : ℕ} (v : Fin k →
   rw [wordSum, hmap, R.wordZero_eq]
   change ((List.ofFn v).map (R.encodeElem n)).foldl (R.wordAdd n) (R.encodeElem n 0) = _
   rw [foldl_wordAdd_eq, zero_add, List.sum_ofFn]
+
+/-- `R.wordSum n ((List.range k).map f)` encodes `∑ j : Fin k, g j` whenever `f j.val` encodes
+`g j` for each `j`. -/
+theorem wordSum_map_range_eq (R : BitRingFamily) (n k : ℕ)
+    (f : ℕ → List Bool) (g : Fin k → R.Carrier n)
+    (h : ∀ j : Fin k, f j.val = R.encodeElem n (g j)) :
+    R.wordSum n ((List.range k).map f) = R.encodeElem n (∑ j : Fin k, g j) := by
+  rw [show (List.range k).map f = R.encodeVec n g by
+    apply List.ext_getElem (by simp [encodeVec])
+    intro j hj _
+    simp only [List.length_map, List.length_range] at hj
+    simpa [encodeVec] using h ⟨j, hj⟩, R.wordSum_encodeVec]
 
 /-- `R.wordToDelta` matches `toDelta pow2 δ` on canonical basis and choice encodings. -/
 theorem wordToDelta_eq (R : BitRingFamily) (n d : ℕ) (pow2 : Fin d → R.Carrier n)
@@ -463,6 +492,29 @@ theorem bitVecRingFamilyOf_isEfficient {len : ℕ → ℕ}
         (encProd (encProd (encProd encUnary encBits) encBits) encUnary) encBool := by polytime
     exact ComputableInPolyTime.mapToBitsWithInput (by polytime) hs
 
+/-- Each coordinate ring `(bitVecRingFamilyOf len).Carrier n` has characteristic `2` whenever
+`0 < len n`. -/
+theorem bitVecRingFamilyOf_charTwo {len : ℕ → ℕ} {n : ℕ} (h : 0 < len n) :
+    CharP ((bitVecRingFamilyOf len).Carrier n) 2 := ⟨fun k => by
+  change ((k : Fin (len n) → ZMod 2) = 0) ↔ 2 ∣ k
+  rw [funext_iff]
+  simp only [Pi.natCast_apply, Pi.zero_apply, ZMod.natCast_eq_zero_iff]
+  exact ⟨fun hk => hk ⟨0, h⟩, fun hk _ => hk⟩⟩
+
+/-- Encoding the standard coordinate 𝔽₂-basis `fun i => Pi.single i (1 : ZMod 2)` in
+`bitVecRingFamilyOf len` yields `BitString.listSingles (len n)`. -/
+theorem bitVecRingFamilyOf_encodeVec_single (len : ℕ → ℕ) (n : ℕ) :
+    (bitVecRingFamilyOf len).encodeVec n (fun i : Fin (len n) => Pi.single i (1 : ZMod 2)) =
+      BitString.listSingles (len n) := by
+  rw [BitString.listSingles_eq_ofFn]
+  simp only [BitRingFamily.encodeVec, BitRingFamily.encodeElem, bitVecRingFamilyOf]
+  refine congrArg List.ofFn (funext fun i => congrArg List.ofFn (funext fun j => ?_))
+  change BitString.bitEquiv (Pi.single (M := fun _ => ZMod 2) i 1 j) =
+    Pi.single (M := fun _ => Bool) i true j
+  by_cases h : j = i
+  · subst h; simp only [Pi.single_eq_same]; rfl
+  · simp only [Pi.single_eq_of_ne h]; rfl
+
 /-- Growing characteristic-2 product ring family `Carrier n := Fin (n + 1) → ZMod 2` (the
 `(· + 1)` instance of `bitVecRingFamilyOf`, shifted so characteristic `2` holds at `n = 0`). -/
 @[expose] def bitVecRingFamily : BitRingFamily := bitVecRingFamilyOf (· + 1)
@@ -472,26 +524,15 @@ theorem bitVecRingFamily_isEfficient : bitVecRingFamily.IsEfficient :=
   bitVecRingFamilyOf_isEfficient (by polytime)
 
 /-- Each coordinate ring `bitVecRingFamily.Carrier n` has characteristic `2`. -/
-theorem bitVecRingFamily_charTwo (n : ℕ) : CharP (bitVecRingFamily.Carrier n) 2 := ⟨fun k => by
-  change ((k : Fin (n + 1) → ZMod 2) = 0) ↔ 2 ∣ k
-  rw [funext_iff]
-  simp only [Pi.natCast_apply, Pi.zero_apply, ZMod.natCast_eq_zero_iff]
-  exact ⟨fun h => h ⟨0, Nat.succ_pos n⟩, fun h _ => h⟩⟩
+theorem bitVecRingFamily_charTwo (n : ℕ) : CharP (bitVecRingFamily.Carrier n) 2 :=
+  bitVecRingFamilyOf_charTwo (Nat.succ_pos n)
 
 /-- Encoding the standard coordinate 𝔽₂-basis `fun i => Pi.single i (1 : ZMod 2)` in
 `bitVecRingFamily` yields `BitString.listSingles (n + 1)`. -/
 theorem bitVecRingFamily_encodeVec_single (n : ℕ) :
     bitVecRingFamily.encodeVec n (fun i : Fin (n + 1) => Pi.single i (1 : ZMod 2)) =
-      BitString.listSingles (n + 1) := by
-  rw [BitString.listSingles_eq_ofFn]
-  simp only [BitRingFamily.encodeVec, BitRingFamily.encodeElem, bitVecRingFamily,
-    bitVecRingFamilyOf]
-  refine congrArg List.ofFn (funext fun i => congrArg List.ofFn (funext fun j => ?_))
-  change BitString.bitEquiv (Pi.single (M := fun _ => ZMod 2) i 1 j) =
-    Pi.single (M := fun _ => Bool) i true j
-  by_cases h : j = i
-  · subst h; simp only [Pi.single_eq_same]; rfl
-  · simp only [Pi.single_eq_of_ne h]; rfl
+      BitString.listSingles (n + 1) :=
+  bitVecRingFamilyOf_encodeVec_single (· + 1) n
 
 end BitRing
 

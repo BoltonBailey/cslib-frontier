@@ -29,6 +29,7 @@ import CslibFrontier.Crypto.Protocols.OT.BaseOTFromKEM.Uniform
 import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.UniformForward
 import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.UniformReverse
 import CslibFrontier.Crypto.Protocols.VOLE.SPVOLE.Uniform
+import CslibFrontier.Crypto.Protocols.VOLE.SilentVOLE.UniformBase
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.Product
 import CslibFrontier.Crypto.Negligible.Basic
@@ -98,6 +99,8 @@ pseudorandom generators, hard-core predicates and zero-knowledge assumptions are
   leaking the choice bit in `senderTranscript` and bit `0` of the unchosen message in
   `receiverTranscript` fails `SPVOLEFamily.LevelSumOTSenderInd` and
   `SPVOLEFamily.LevelSumOTRecvInd` with advantage `1 / 2`.
+* **Ring dual-LPN assumption.** An all-zero 1-block `RegularRingCode` on `bitVecRingFamilyOf id`
+  fails `RegularRingCode.RingDualLPN` with advantage `1 / 2` at every positive security parameter.
 -/
 
 namespace CslibFrontierTests.Crypto.AssumptionNonvacuity
@@ -1573,5 +1576,62 @@ theorem not_levelSumOTRecvInd_secretLeaking :
   rw [hReal, hIdeal]
 
 end SPVOLEOTNonvacuity
+
+section RingDualLPNNonvacuity
+
+open Cslib.Crypto.Protocols.VOLE
+
+/-- All-zero 1-block, length-1 `RegularRingCode` over `bitVecRingFamilyOf id`. -/
+private def zeroRingCode : RegularRingCode (bitVecRingFamilyOf id) where
+  blocks _ := 1
+  blockDepth _ := 1
+  length _ := 1
+  column n _ _ := [(bitVecRingFamilyOf id).wordZero n]
+
+/-- `RegularRingCode.RingDualLPN` fails for `zeroRingCode` on `bitVecRingFamilyOf id`: checking
+whether bit `0` of syndrome coordinate `0` is `false` accepts every real syndrome at `n + 1` with
+probability `1` and a uniform output with probability `1 / 2`, achieving advantage `1 / 2` at every
+positive security parameter. -/
+theorem not_ringDualLPN_zeroCode : ¬ zeroRingCode.RingDualLPN := by
+  intro h
+  let D : ℕ → List (List Bool) → ProbComp Bool := fun _ ws => pure !((ws.getD 0 []).getD 0 true)
+  have hD : IsPPTOn encWordVecInput encBool fun p => D p.1 p.2 := by dsimp only [D]; realize_ppt
+  refine not_negligible_const advantage_pure_true_uniformBool_ne_zero
+    (negligible_of_le ((h D hD).shift 1) fun n => ?_)
+  have hReal : zeroRingCode.ringDualLPNRealGame D (n + 1) = PMF.pure true := by
+    have hH : zeroRingCode.parityCheckMatrixAt (n + 1) 1 = 0 := by
+      ext i j
+      simp only [RegularRingCode.parityCheckMatrixAt, zeroRingCode, Matrix.zero_apply,
+        List.getD_eq_getElem?_getD, Fin.eq_zero i, Fin.val_zero, List.getElem?_cons_zero,
+        Option.getD_some, (bitVecRingFamilyOf id).wordZero_eq]
+      exact (bitVecRingFamilyOf id).decodeElem_encodeElem (n + 1) 0
+    have hsyn (offs ws : List (List Bool)) :
+        zeroRingCode.syndrome (n + 1) offs ws = [List.replicate (n + 1) false] := by
+      rw [zeroRingCode.syndrome_of_raw_eq (n + 1) 1 rfl offs ws, hH, Matrix.zero_mulVec]
+      change List.ofFn (fun _ : Fin 1 =>
+        (bitVecRingFamilyOf id).encodeElem (n + 1) 0) = [List.replicate (n + 1) false]
+      rw [List.ofFn_succ, List.ofFn_zero, BitRingFamily.encodeElem,
+        ← (bitVecRingFamilyOf id).wordZero_eq]
+      rfl
+    simp only [RegularRingCode.ringDualLPNRealGame, RegularRingCode.syndromeSample,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hsyn, D, List.getD_eq_getElem?_getD,
+      List.getElem?_cons_zero, Option.getD_some, List.replicate_succ, Bool.not_false,
+      PMF.bind_const]
+  have hIdeal : zeroRingCode.ringDualLPNIdealGame D (n + 1) = PMF.uniformOfFintype Bool := by
+    have hbit : (PMF.uniformOfFintype (BitString (n + 1))).map (fun u => u 0) =
+        PMF.uniformOfFintype Bool := by
+      rw [← PMF.pi_uniformOfFintype, PMF.pi_map_eval]
+    have hnot : (PMF.uniformOfFintype Bool).map Bool.not = PMF.uniformOfFintype Bool := by
+      ext b; cases b <;> simp [PMF.map_apply, tsum_fintype, PMF.uniformOfFintype_apply]
+    simp only [RegularRingCode.ringDualLPNIdealGame, RegularRingCode.uniformSample, zeroRingCode,
+      bitVecRingFamilyOf, List.range_one, List.mapM_cons, List.mapM_nil, BitString.eval_sampleList,
+      BitString.uniformList, pmf_norm, Function.comp_def, D, List.getD_eq_getElem?_getD,
+      List.getElem?_cons_zero, Option.getD_some, List.ofFn_succ, id_eq]
+    change (PMF.uniformOfFintype (BitString (n + 1))).bind
+      (PMF.pure ∘ (Bool.not ∘ fun u => u 0)) = _
+    rw [PMF.bind_pure_comp, ← PMF.map_comp, hbit, hnot]
+  rw [hReal, hIdeal]
+
+end RingDualLPNNonvacuity
 
 end CslibFrontierTests.Crypto.AssumptionNonvacuity

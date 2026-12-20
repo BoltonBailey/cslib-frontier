@@ -34,9 +34,9 @@ families (`GilboaVOLEFamily`) over `BitRingFamily` and `BaseOTFamily`
 `CslibFrontier/Crypto/Protocols/VOLE/GilboaBaseVOLE/UniformBase.lean`):
 
 1. **Word-level records and encodings (`WordGilboaSenderView`, `WordGilboaReceiverView`,
-   `encWordGilboaSenderView`, `encWordGilboaReceiverView`, `encWordVecInput`,
-   `encGilboaSenderInput`, `encGilboaRecvInput`, `BitRingFamily.vecEncoding`):** framed multi-tape
-   encodings for Forward-Gilboa views, ring vectors, and distinguisher inputs.
+   `encWordGilboaSenderView`, `encWordGilboaReceiverView`, `encGilboaSenderInput`,
+   `encGilboaRecvInput`, `BitRingFamily.vecEncoding`):** framed multi-tape encodings for
+   Forward-Gilboa views, ring vectors, and distinguisher inputs.
 2. **Uniform reductions (`gilboaWordToOTSenderDist`, `gilboaWordToOTRecvDist`,
    `gilboaWordToPRGDist`):** directly apply the concrete reductions `gilboaToOTSenderDist`,
    `gilboaToOTRecvDist`, and `gilboaToPRGDist` (with bounded-rejection slot sampling
@@ -61,7 +61,6 @@ families (`GilboaVOLEFamily`) over `BitRingFamily` and `BaseOTFamily`
   `Cslib.Crypto.Protocols.VOLE.WordGilboaReceiverView`,
   `Cslib.Crypto.Protocols.VOLE.encWordGilboaSenderView`,
   `Cslib.Crypto.Protocols.VOLE.encWordGilboaReceiverView`,
-  `Cslib.Crypto.Protocols.VOLE.encWordVecInput`,
   `Cslib.Crypto.Protocols.VOLE.encGilboaSenderInput`,
   `Cslib.Crypto.Protocols.VOLE.encGilboaRecvInput`,
   `Cslib.Crypto.Protocols.VOLE.BitRingFamily.vecEncoding`: word-level Forward-Gilboa view records
@@ -69,7 +68,6 @@ families (`GilboaVOLEFamily`) over `BitRingFamily` and `BaseOTFamily`
 * `Cslib.Crypto.Protocols.VOLE.GilboaVOLEFamily`,
   `Cslib.Crypto.Protocols.VOLE.GilboaVOLEFamily.IsEfficient`,
   `Cslib.Crypto.Protocols.VOLE.GilboaVOLEFamily.WordPRGSecure`,
-  `Cslib.Crypto.Protocols.VOLE.GilboaVOLEFamily.encodeCorr`,
   `Cslib.Crypto.Protocols.VOLE.GilboaVOLEFamily.encodeSenderView`,
   `Cslib.Crypto.Protocols.VOLE.GilboaVOLEFamily.encodeReceiverView`,
   `Cslib.Crypto.Protocols.VOLE.GilboaVOLEFamily.typedDelta`,
@@ -148,11 +146,6 @@ four fields are length-framed via `encProd`, and `w` is trailing. -/
 enc_structure encWordGilboaReceiverView : WordGilboaReceiverView where
   δ : encBits, kAct : (encList encBits), trOT : encBits,
   cw : (encList (encList encBits)), w : (encList encBits)
-
-/-- Framed encoding of `(1ⁿ, vec)` for word-level ring vectors (`u`, `v`, `w`, or PRG outputs):
-`n` (`encUnary`) is length-framed via `encProd`, and `vec` (`encList encBits`) is trailing. -/
-abbrev encWordVecInput : ℕ × List (List Bool) ↪ List Bool :=
-  encProd encUnary (encList encBits)
 
 /-- Framed encoding of `(1ⁿ, (WordGilboaSenderView, WordVOLECorr))`: `n` (`encUnary`) is
 length-framed via `encProd` ahead of the `encProd`-framed view/correlation pair. -/
@@ -248,11 +241,6 @@ evaluation `wordG` is carried separately by `F.IsEfficient`). -/
       IsPPTOn encWordVecInput encBool (fun p => W p.1 p.2) ∧
       ∀ n v, A n v = ProbComp.eval (W n (F.R.vecEncoding n (F.t n) v))
 
-/-- Encode a typed `VOLECorrelation` into `WordVOLECorr`. -/
-@[expose] def encodeCorr (F : GilboaVOLEFamily) (n : ℕ)
-    (c : VOLECorrelation (F.R.Carrier n) (F.t n)) : WordVOLECorr :=
-  ⟨F.R.encodeVec n c.u, F.R.encodeVec n c.v, F.R.encodeElem n c.delta, F.R.encodeVec n c.w⟩
-
 /-- Encode a typed `GilboaSenderView` into `WordGilboaSenderView`. -/
 @[expose] def encodeSenderView (F : GilboaVOLEFamily) (n : ℕ)
     (v : GilboaSenderView (F.otFam.d n) (F.t n) (F.R.Carrier n) (F.Seed n) (List Bool)) :
@@ -281,7 +269,7 @@ evaluation `wordG` is carried separately by `F.IsEfficient`). -/
     (D : ℕ → WordGilboaSenderView × WordVOLECorr → ProbComp Bool) (n : ℕ) :
     GilboaSenderView (F.otFam.d n) (F.t n) (F.R.Carrier n) (F.Seed n) (List Bool) ×
       VOLECorrelation (F.R.Carrier n) (F.t n) → ProbComp Bool :=
-  fun p => D n (F.encodeSenderView n p.1, F.encodeCorr n p.2)
+  fun p => D n (F.encodeSenderView n p.1, F.R.encodeVOLECorr n p.2)
 
 /-- Bridge from a word-level receiver distinguisher `D` to a typed `GilboaBaseVOLE` distinguisher.
 -/
@@ -290,7 +278,7 @@ evaluation `wordG` is carried separately by `F.IsEfficient`). -/
     VOLECorrelation (F.R.Carrier n) (F.t n) ×
       GilboaReceiverView (F.otFam.d n) (F.t n) (F.R.Carrier n) (F.Seed n) (List Bool) →
       ProbComp Bool :=
-  fun p => D n (F.encodeCorr n p.1, F.encodeReceiverView n p.2)
+  fun p => D n (F.R.encodeVOLECorr n p.1, F.encodeReceiverView n p.2)
 
 /-- Uniform corrupted-Sender OT reduction directly applying `gilboaToOTSenderDist`. -/
 @[expose] def gilboaWordToOTSenderDist (F : GilboaVOLEFamily)
@@ -478,16 +466,6 @@ private noncomputable def wordGilboaPRGReduction (F : GilboaVOLEFamily) (δ : �
 
 /-! ## 3. Word-to-Typed Distributional Agreement -/
 
-private theorem wordSum_map_range_eq (F : GilboaVOLEFamily) (n : ℕ)
-    (f : ℕ → List Bool) (g : Fin (F.otFam.d n) → F.R.Carrier n)
-    (h : ∀ i : Fin (F.otFam.d n), f i.val = F.R.encodeElem n (g i)) :
-    F.R.wordSum n ((List.range (F.otFam.d n)).map f) = F.R.encodeElem n (∑ i, g i) := by
-  rw [show (List.range (F.otFam.d n)).map f = F.R.encodeVec n g by
-    apply List.ext_getElem (by simp [BitRingFamily.encodeVec])
-    intro i hi _
-    simp only [List.length_map, List.length_range] at hi
-    simpa [BitRingFamily.encodeVec] using h ⟨i, hi⟩, F.R.wordSum_encodeVec]
-
 private theorem wordGMap_getD_eq (F : GilboaVOLEFamily) (n : ℕ)
     (seeds : Fin (F.otFam.d n) → F.Seed n) (i : Fin (F.otFam.d n)) (j : Fin (F.t n)) :
     ((((List.range (F.otFam.d n)).map fun l =>
@@ -547,7 +525,7 @@ private theorem wordGilboaComputeW_eq (F : GilboaVOLEFamily) (n : ℕ)
   simp only [wordGilboaComputeW, List.length_map, List.length_range] at hj
   simp only [wordGilboaComputeW, BitRingFamily.encodeVec, List.getElem_map, List.getElem_range,
     List.getElem_ofFn]
-  refine wordSum_map_range_eq F n _
+  refine F.R.wordSum_map_range_eq n (F.otFam.d n) _
     (fun i => F.G n (chosen i) ⟨j, hj⟩ + if δ i then cw i ⟨j, hj⟩ else 0) fun i => ?_
   rw [wordGMap_getD_eq F n chosen i ⟨j, hj⟩]
   cases hδ : δ i <;>
@@ -580,7 +558,7 @@ private theorem wordGilboaSimCWStarRow_eq (F : GilboaVOLEFamily) (n : ℕ)
   simp only [wordGilboaSimCWStarRow, List.length_map, List.length_range] at hj
   simp only [wordGilboaSimCWStarRow, BitRingFamily.encodeVec, List.getElem_map, List.getElem_range,
     List.getElem_ofFn]
-  rw [wordSum_map_range_eq F n _
+  rw [F.R.wordSum_map_range_eq n (F.otFam.d n) _
     (fun r => F.G n (kAct r) ⟨j, hj⟩ + if r = iStar then 0 else if δ r then cwRand r ⟨j, hj⟩ else 0)
     fun r => by
       rw [wordGMap_getD_eq F n kAct r ⟨j, hj⟩]
@@ -661,7 +639,7 @@ private theorem wordGilboaHybV_eq (F : GilboaVOLEFamily) (n : ℕ)
   simp only [wordGilboaHybV, List.length_map, List.length_range] at hj
   simp only [wordGilboaHybV, BitRingFamily.encodeVec, List.getElem_map, List.getElem_range,
     List.getElem_ofFn]
-  refine wordSum_map_range_eq F n _
+  refine F.R.wordSum_map_range_eq n (F.otFam.d n) _
     (fun i => if δ i then oppVecs i ⟨j, hj⟩ else F.G n (kAct i) ⟨j, hj⟩) fun i => ?_
   rw [wordGMap_getD_eq F n kAct i ⟨j, hj⟩]
   cases hδ : δ i <;> simp [List.getD_eq_getElem?_getD, i.isLt, hj, hδ]
@@ -674,8 +652,8 @@ private theorem wordGilboaHybOut_eq (F : GilboaVOLEFamily) (n : ℕ)
       (List.ofFn fun i => List.ofFn (F.seedEquiv n (kAct i))) trR
       (List.ofFn fun i => F.R.encodeVec n (oppVecs i)) =
     let h := gilboaHybOut (F.pow2 n) (F.G n) δ (F.R.decodeVec n (F.t n) uW) kAct trR oppVecs
-    (F.encodeCorr n h.1, F.encodeReceiverView n h.2) := by
-  unfold wordGilboaHybOut gilboaHybOut encodeCorr encodeReceiverView
+    (F.R.encodeVOLECorr n h.1, F.encodeReceiverView n h.2) := by
+  unfold wordGilboaHybOut gilboaHybOut BitRingFamily.encodeVOLECorr encodeReceiverView
   have hv : ∀ j, (∑ i : Fin (F.otFam.d n), if δ i then oppVecs i j else F.G n (kAct i) j) =
       gilboaComputeW (F.G n) δ kAct (fun i j =>
         F.G n (kAct i) j + oppVecs i j + F.pow2 n i * F.R.decodeVec n (F.t n) uW j) j +
@@ -696,7 +674,7 @@ private theorem eval_wordGilboaOTSenderReduction_eq (F : GilboaVOLEFamily)
     ProbComp.eval (wordGilboaOTSenderReduction F δ u D n chal) =
       ProbComp.eval (F.gilboaWordToOTSenderDist δ u D n chal) := by
   unfold wordGilboaOTSenderReduction wordGilboaOTViews gilboaWordToOTSenderDist
-    gilboaToOTSenderDist typedSenderDist encodeSenderView encodeCorr
+    gilboaToOTSenderDist typedSenderDist encodeSenderView BitRingFamily.encodeVOLECorr
   dsimp only
   rw [F.otFam.wordCanonPairs_eq, F.otFam.wordCanonMsgs_eq, F.R.wordCanonVec_eq,
     BitString.listRow_zero, wordGilboaComputeV_eq, wordGilboaCW_eq, wordGilboaComputeW_eq,
@@ -710,7 +688,7 @@ private theorem eval_wordGilboaOTRecvReduction_eq (F : GilboaVOLEFamily)
     ProbComp.eval (wordGilboaOTRecvReduction F δ u D n chal) =
       ProbComp.eval (F.gilboaWordToOTRecvDist δ u D n chal) := by
   unfold wordGilboaOTRecvReduction wordGilboaOTViews gilboaWordToOTRecvDist
-    gilboaToOTRecvDist typedRecvDist encodeReceiverView encodeCorr
+    gilboaToOTRecvDist typedRecvDist encodeReceiverView BitRingFamily.encodeVOLECorr
   dsimp only
   rw [F.otFam.wordCanonPairs_eq, F.otFam.wordCanonMsgs_eq, F.R.wordCanonVec_eq,
     BitString.listRow_zero, wordGilboaComputeV_eq, wordGilboaCW_eq, wordGilboaComputeW_eq,
