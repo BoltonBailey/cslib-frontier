@@ -18,9 +18,6 @@ import CslibFrontier.Probability.Entropy.Fano
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -166,6 +163,19 @@ private theorem entropy_sub_binEntropy_div_log_two_le_holevoInformation_bool
   rw [herr, hsym] at hfano
   linarith
 
+private theorem cons_bool_marginal_mul {N : ℕ} (μ : PMF (Fin (N + 1) → Bool))
+    (b : Bool) (y : Fin N → Bool) :
+    let joint := μ.map (Fin.consEquiv (fun _ => Bool)).symm
+    (joint.map Prod.fst b).toReal * (PMF.conditionalSnd joint b y).toReal =
+      (μ (Fin.cons b y)).toReal := by
+  intro joint
+  have hj : joint (b, y) = μ (Fin.cons b y) := by
+    have h1 : (Fin.consEquiv (fun _ => Bool)).symm (Fin.cons b y) = (b, y) :=
+      (Fin.consEquiv (fun _ => Bool)).symm_apply_apply (b, y)
+    simpa only [joint, h1] using
+      PMF.map_apply_of_injective μ (Fin.consEquiv (fun _ => Bool)).symm.injective (Fin.cons b y)
+  rw [← ENNReal.toReal_mul, PMF.marginal_mul_conditionalSnd joint b y, hj]
+
 /-- Exact telescoping identity for `holevoInformation` when splitting off the head bit of
 `Fin (N + 1) → Bool`. -/
 private theorem holevoInformation_cons_bool {N : ℕ} {P : Type*} [Fintype P] [DecidableEq P]
@@ -180,27 +190,13 @@ private theorem holevoInformation_cons_bool {N : ℕ} {P : Type*} [Fintype P] [D
       (q true).toReal * holevoInformation (μb true) (ρb true) := by
   intro joint q μb ρb σ
   have hmul (b : Bool) (y : Fin N → Bool) :
-      (q b).toReal * (μb b y).toReal = (μ (Fin.cons b y)).toReal := by
-    have hj : joint (b, y) = μ (Fin.cons b y) := by
-      have h1 : (Fin.consEquiv (fun _ => Bool)).symm (Fin.cons b y) = (b, y) :=
-        (Fin.consEquiv (fun _ => Bool)).symm_apply_apply (b, y)
-      simpa only [joint, h1] using
-        PMF.map_apply_of_injective μ (Fin.consEquiv (fun _ => Bool)).symm.injective (Fin.cons b y)
-    rw [← ENNReal.toReal_mul, PMF.marginal_mul_conditionalSnd joint b y, hj]
+      (q b).toReal * (μb b y).toReal = (μ (Fin.cons b y)).toReal :=
+    cons_bool_marginal_mul μ b y
   have havg : (∑ x : Fin (N + 1) → Bool, (μ x).toReal • ρ x) =
       ∑ b : Bool, (q b).toReal • σ b := by
     rw [Fin.sum_univ_cons_bool (fun x => (μ x).toReal • ρ x), Fintype.sum_bool, add_comm]
     simp only [σ, Finset.smul_sum, smul_smul, hmul, ρb]
-  simp only [holevoInformation]
-  rw [havg]
-  change vonNeumannEntropy (∑ b : Bool, (q b).toReal • σ b) -
-      ∑ x : Fin (N + 1) → Bool, (μ x).toReal * vonNeumannEntropy (ρ x) =
-    (vonNeumannEntropy (∑ b : Bool, (q b).toReal • σ b) -
-      ∑ b : Bool, (q b).toReal * vonNeumannEntropy (σ b)) +
-    (q false).toReal * (vonNeumannEntropy (σ false) -
-      ∑ y : Fin N → Bool, (μb false y).toReal * vonNeumannEntropy (ρb false y)) +
-    (q true).toReal * (vonNeumannEntropy (σ true) -
-      ∑ y : Fin N → Bool, (μb true y).toReal * vonNeumannEntropy (ρb true y))
+  simp only [holevoInformation, havg]
   rw [Fin.sum_univ_cons_bool (fun x => (μ x).toReal * vonNeumannEntropy (ρ x))]
   simp only [← hmul, mul_assoc, ← Finset.mul_sum, Fintype.sum_bool, ρb]
   ring
@@ -227,12 +223,8 @@ private theorem entropy_sub_sum_binEntropy_le_holevoInformation_fin
     let ρb (b : Bool) (y : Fin N → Bool) : Matrix P P ℂ := ρ (Fin.cons b y)
     have hρb (b : Bool) (y : Fin N → Bool) : IsDensityMatrix (ρb b y) := hρ (Fin.cons b y)
     have hmul (b : Bool) (y : Fin N → Bool) :
-        (q b).toReal * (μb b y).toReal = (μ (Fin.cons b y)).toReal := by
-      have hj : joint (b, y) = μ (Fin.cons b y) := by
-        have h1 : e.symm (Fin.cons b y) = (b, y) := e.symm_apply_apply (b, y)
-        simpa only [joint, h1] using
-          PMF.map_apply_of_injective μ e.symm.injective (Fin.cons b y)
-      rw [← ENNReal.toReal_mul, PMF.marginal_mul_conditionalSnd joint b y, hj]
+        (q b).toReal * (μb b y).toReal = (μ (Fin.cons b y)).toReal :=
+      cons_bool_marginal_mul μ b y
     have hq_sum : (q false).toReal + (q true).toReal = 1 := by
       have hs := PMF.sum_toReal q
       rwa [Fintype.sum_bool, add_comm] at hs
@@ -266,21 +258,6 @@ private theorem entropy_sub_sum_binEntropy_le_holevoInformation_fin
       rw [qracProb,
         Fin.sum_univ_cons_bool (fun x => (μ x).toReal * (M j.succ).densityProb (ρ x) (x j.succ))]
       simp only [qracProb, Mtail, Fin.cons_succ, ← hmul, mul_assoc, ← Finset.mul_sum, ρb]
-    have hconc (j : Fin N) :
-        (q false).toReal * (Real.binEntropy (qracProb (μb false) (ρb false) Mtail j) / Real.log 2) +
-        (q true).toReal * (Real.binEntropy (qracProb (μb true) (ρb true) Mtail j) / Real.log 2) ≤
-          Real.binEntropy (qracProb μ ρ M j.succ) / Real.log 2 := by
-      have hc := Real.strictConcave_binEntropy.concaveOn.2
-        ⟨qracProb_nonneg (μb false) (hρb false) Mtail j,
-          qracProb_le_one (μb false) (hρb false) Mtail j⟩
-        ⟨qracProb_nonneg (μb true) (hρb true) Mtail j,
-          qracProb_le_one (μb true) (hρb true) Mtail j⟩
-        ENNReal.toReal_nonneg ENNReal.toReal_nonneg hq_sum
-      simp only [smul_eq_mul] at hc
-      rw [htail_avg j]
-      have hdiv := div_le_div_of_nonneg_right hc hlog2.le
-      rw [add_div, mul_div_assoc, mul_div_assoc] at hdiv
-      exact hdiv
     have hsum_conc :
         (q false).toReal *
             (∑ j : Fin N, Real.binEntropy (qracProb (μb false) (ρb false) Mtail j) / Real.log 2) +
@@ -288,7 +265,16 @@ private theorem entropy_sub_sum_binEntropy_le_holevoInformation_fin
             (∑ j : Fin N, Real.binEntropy (qracProb (μb true) (ρb true) Mtail j) / Real.log 2) ≤
           ∑ j : Fin N, Real.binEntropy (qracProb μ ρ M j.succ) / Real.log 2 := by
       rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
-      exact Finset.sum_le_sum fun j _ => hconc j
+      refine Finset.sum_le_sum fun j _ => ?_
+      have hc := Real.strictConcave_binEntropy.concaveOn.2
+        ⟨qracProb_nonneg (μb false) (hρb false) Mtail j,
+          qracProb_le_one (μb false) (hρb false) Mtail j⟩
+        ⟨qracProb_nonneg (μb true) (hρb true) Mtail j,
+          qracProb_le_one (μb true) (hρb true) Mtail j⟩
+        ENNReal.toReal_nonneg ENNReal.toReal_nonneg hq_sum
+      simp only [smul_eq_mul, ← htail_avg j] at hc
+      have hdiv := div_le_div_of_nonneg_right hc hlog2.le
+      rwa [add_div, mul_div_assoc, mul_div_assoc] at hdiv
     have hih0' := mul_le_mul_of_nonneg_left
       (entropy_sub_sum_binEntropy_le_holevoInformation_fin (μb false) (hρb false) Mtail)
       (ENNReal.toReal_nonneg (a := q false))
@@ -353,12 +339,8 @@ private theorem card_pos_and_le_one_of_qrac_avg {ι P : Type*} [Fintype ι]
     (havg : ∀ x ∈ E, p ≤ (Fintype.card ι : ℝ)⁻¹ * ∑ i : ι, (M i).densityProb (ρ x) (x i)) :
     0 < Fintype.card ι ∧ p ≤ 1 ∧ 0 < Fintype.card P := by
   obtain ⟨x₀, hx₀⟩ := hE
-  have hcardP : 0 < Fintype.card P := by
-    by_contra hle
-    have : IsEmpty P := Fintype.card_eq_zero_iff.mp (Nat.eq_zero_of_not_pos hle)
-    have ht := (hρ x₀ hx₀).trace_eq_one
-    simp only [Matrix.trace, Matrix.diag_apply, Finset.univ_eq_empty, Finset.sum_empty] at ht
-    exact zero_ne_one ht
+  have : Nonempty P := nonempty_of_isDensityMatrix (hρ x₀ hx₀)
+  have hcardP : 0 < Fintype.card P := Fintype.card_pos
   have hcardι : 0 < Fintype.card ι := by
     by_contra hle
     have h := havg x₀ hx₀
@@ -473,7 +455,10 @@ theorem card_subset_le_of_qrac_avg {ι P : Type*} [Fintype ι] [Fintype P] [Deci
   obtain ⟨_, _, hcardP⟩ := card_pos_and_le_one_of_qrac_avg hE hρ M hp havg
   have hP_pos : (0 : ℝ) < Fintype.card P := Nat.cast_pos.mpr hcardP
   have hlog : Real.logb 2 (Fintype.card P) ≤ a := by
-    real_log [Real.logb, show (Fintype.card P : ℝ) ≤ (2 : ℝ) ^ a by exact_mod_cast hdim]
+    calc Real.logb 2 (Fintype.card P)
+        ≤ Real.logb 2 ((2 : ℝ) ^ a) :=
+          Real.logb_le_logb_of_le one_lt_two hP_pos (by exact_mod_cast hdim)
+      _ = a := by rw [Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one]
   exact (card_subset_le_logb_card_of_qrac_avg hE hρ M hp havg).trans (by linarith)
 
 /-- Pinsker's quadratic lower bound on the binary entropy gap in nats (`CoverThomas2006`),
@@ -511,10 +496,21 @@ theorem card_subset_le_of_qrac_pinsker {ι P : Type*} [Fintype ι]
   · obtain ⟨_, hp1, hcardP⟩ := card_pos_and_le_one_of_qrac_avg hE hρ M hp havg
     have hE_pos : (0 : ℝ) < (E.card : ℝ) := Nat.cast_pos.mpr hE.card_pos
     have hP_pos : (0 : ℝ) < (Fintype.card P : ℝ) := Nat.cast_pos.mpr hcardP
-    have hι : (0 : ℝ) ≤ Fintype.card ι := Nat.cast_nonneg _
+    have hlog2 : 0 < Real.log 2 := Real.log_pos one_lt_two
     have hlog := card_subset_le_logb_card_of_qrac_avg hE hρ M hp havg
-    have hpinsker := two_mul_sub_half_sq_le_log_two_sub_binEntropy (by linarith) hp1
-    real_log [Real.logb, hlog]
+    have hmul : Real.log (E.card : ℝ) ≤
+        Real.log (Fintype.card P : ℝ) + (Fintype.card ι : ℝ) * Real.binEntropy p := by
+      have h := mul_le_mul_of_nonneg_right hlog hlog2.le
+      simp only [Real.logb, add_mul, mul_assoc, div_mul_cancel₀ _ hlog2.ne'] at h
+      exact h
+    have hpinsker := mul_le_mul_of_nonneg_left
+      (two_mul_sub_half_sq_le_log_two_sub_binEntropy (by linarith) hp1)
+      (Nat.cast_nonneg (Fintype.card ι) : (0 : ℝ) ≤ Fintype.card ι)
+    have hexp := Real.exp_le_exp.mpr (show Real.log (E.card : ℝ) ≤
+        Real.log (Fintype.card P : ℝ) + (Fintype.card ι : ℝ) * Real.log 2 +
+          (-2 * (p - 1 / 2) ^ 2 * Fintype.card ι) by linarith)
+    rwa [Real.exp_log hE_pos, Real.exp_add, Real.exp_add, Real.exp_log hP_pos,
+      Real.exp_natCast_mul, Real.exp_log two_pos] at hexp
 
 end SubsetCounting
 

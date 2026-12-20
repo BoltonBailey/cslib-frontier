@@ -10,10 +10,9 @@ module
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.PurificationOverlap
 public import CslibFrontier.Probability.Hellinger
 public import Mathlib.Analysis.Matrix.HermitianFunctionalCalculus
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockCFC
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefKernel
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolarDecomposition
 import CslibFrontier.Probability.ChiSquare
-import CslibFrontier.Probability.Divergence
 
 /-!
 # Quantum relative entropy of finite density matrices
@@ -136,24 +135,21 @@ theorem relativeEntropy_of_not_supportLE {ρ σ : Matrix ι ι ℂ} (h : ¬ Supp
 theorem relativeEntropy_reindex {κ : Type*} [Fintype κ] [DecidableEq κ] (e : ι ≃ κ)
     {ρ σ : Matrix ι ι ℂ} (hρ : ρ.IsHermitian) (hσ : σ.PosSemidef) :
     relativeEntropy (reindex e e ρ) (reindex e e σ) = relativeEntropy ρ σ := by
-  let F := reindexStarAlgEquiv ℂ ℂ e
   have hsupp : SupportLE (reindex e e ρ) (reindex e e σ) ↔ SupportLE ρ σ :=
     ⟨fun h => by simpa [reindex_apply] using h.submatrix (hσ.submatrix e.symm) e,
       fun h => h.submatrix hσ e.symm⟩
   by_cases hs : SupportLE ρ σ
-  · have htr (A : Matrix ι ι ℂ) : (F A).trace = A.trace := by
-      change (reindex e e A).trace = _
-      simpa only [trace, diag_apply, reindex_apply, submatrix_apply] using
-        e.symm.sum_comp fun i : ι => A i i
-    have hlog (A : Matrix ι ι ℂ) (hA : A.IsHermitian) :
-        F (cfc Real.log A) = cfc Real.log (F A) :=
-      StarAlgHomClass.map_cfc F Real.log A (A.finite_real_spectrum.continuousOn _)
-        F.toAlgEquiv.toLinearMap.continuous_of_finiteDimensional
-        hA.isSelfAdjoint (hA.isSelfAdjoint.map F)
-    rw [relativeEntropy_of_supportLE (hsupp.mpr hs), relativeEntropy_of_supportLE hs]
-    change (relativeEntropyReal (F ρ) (F σ) : WithTop ℝ) = _
-    rw [relativeEntropyReal, relativeEntropyReal, ← hlog ρ hρ, ← hlog σ hσ.isHermitian,
-      ← map_sub, ← map_mul, htr]
+  · rw [relativeEntropy_of_supportLE (hsupp.mpr hs), relativeEntropy_of_supportLE hs,
+      WithTop.coe_eq_coe, relativeEntropyReal, relativeEntropyReal,
+      Cslib.ForMathlib.Matrix.cfc_reindex e Real.log hρ,
+      Cslib.ForMathlib.Matrix.cfc_reindex e Real.log hσ.isHermitian,
+      reindex_apply, reindex_apply, reindex_apply]
+    change (ρ.submatrix e.symm e.symm *
+        (cfc Real.log ρ - cfc Real.log σ).submatrix e.symm e.symm).trace.re = _
+    rw [submatrix_mul_equiv]
+    congr 1
+    simpa only [trace, diag_apply, submatrix_apply] using
+      e.symm.sum_comp fun i : ι => (ρ * (cfc Real.log ρ - cfc Real.log σ)) i i
   · rw [relativeEntropy_of_not_supportLE (mt hsupp.mp hs), relativeEntropy_of_not_supportLE hs]
 
 private theorem trace_diagonal_mul_conj_re (a b : ι → ℝ) (W : Matrix ι ι ℂ) :
@@ -182,11 +178,6 @@ private theorem sum_normSq_row (W : Matrix ι ι ℂ) (h : W * Wᴴ = 1) (i : ι
   have h' := congrArg (fun M : Matrix ι ι ℂ => (M i i).re) h
   simpa only [Matrix.mul_apply, conjTranspose_apply, Complex.star_def, Complex.mul_conj,
     Complex.re_sum, Complex.ofReal_re, Matrix.one_apply_eq, Complex.one_re] using h'
-
-private theorem sum_normSq_col (W : Matrix ι ι ℂ) (h : Wᴴ * W = 1) (j : ι) :
-    ∑ i, Complex.normSq (W i j) = 1 := by
-  simpa only [conjTranspose_apply, Complex.star_def, Complex.normSq_conj] using
-    sum_normSq_row Wᴴ (by rwa [conjTranspose_conjTranspose]) j
 
 /-- The trace pairing of two spectral functions can be evaluated in the two eigenbases. -/
 private theorem trace_cfc_mul_cfc_re (A B : Matrix ι ι ℂ) (hA : A.IsHermitian) (hB : B.IsHermitian)
@@ -333,12 +324,9 @@ theorem relativeEntropyReal_smul {ρ σ : Matrix ι ι ℂ} (hρ : IsDensityMatr
     relativeEntropyReal (a • ρ) (b • σ) =
       a * (Real.log (a / b) + relativeEntropyReal ρ σ) := by
   unfold relativeEntropyReal
-  rw [Matrix.smul_mul, trace_smul]
-  change ((a : ℂ) * (ρ * (cfc Real.log (a • ρ) - cfc Real.log (b • σ))).trace).re = _
-  simp only [Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, zero_mul, sub_zero,
-    mul_sub, trace_sub, Complex.sub_re]
-  rw [trace_mul_log_smul_re hρ.posSemidef.isHermitian hρ.posSemidef.isHermitian
-      (fun _ h => h) ha,
+  rw [Matrix.smul_mul, trace_smul, Complex.real_smul, Complex.re_ofReal_mul]
+  simp only [mul_sub, trace_sub, Complex.sub_re]
+  rw [trace_mul_log_smul_re hρ.posSemidef.isHermitian hρ.posSemidef.isHermitian (fun _ h => h) ha,
     trace_mul_log_smul_re hρ.posSemidef.isHermitian hσ.posSemidef.isHermitian hs hb,
     hρ.trace_eq_one, Complex.one_re, mul_one, mul_one, Real.log_div ha.ne' hb.ne']
   ring
@@ -363,12 +351,10 @@ theorem exists_pmf_relativeEntropyReal_eq {ρ σ : Matrix ι ι ℂ} (hρ : IsDe
   have hw (i j : ι) : 0 ≤ w i j := Complex.normSq_nonneg _
   have hrow (i : ι) : ∑ j, w i j = 1 := sum_eigenbasis_overlap_row hA hB i
   have hcol (j : ι) : ∑ i, w i j = 1 := by
-    apply sum_normSq_col
-    simp only [W, conjTranspose_mul, conjTranspose_conjTranspose, Matrix.mul_assoc]
-    rw [← Matrix.mul_assoc (U : Matrix ι ι ℂ) (U : Matrix ι ι ℂ)ᴴ (V : Matrix ι ι ℂ),
-      show (U : Matrix ι ι ℂ) * (U : Matrix ι ι ℂ)ᴴ = 1 from Unitary.coe_mul_star_self U,
-      Matrix.one_mul]
-    exact Unitary.coe_star_mul_self V
+    have hW : W = ((V : Matrix ι ι ℂ)ᴴ * (U : Matrix ι ι ℂ))ᴴ := by
+      simp only [W, conjTranspose_mul, conjTranspose_conjTranspose]
+    simpa only [w, hW, conjTranspose_apply, Complex.star_def, Complex.normSq_conj] using
+      sum_eigenbasis_overlap_row hB hA j
   let p : PMF (ι × ι) := PMF.ofFintype (fun z => ENNReal.ofReal (a z.1 * w z.1 z.2)) (by
     rw [← ENNReal.ofReal_sum_of_nonneg (fun z _ => mul_nonneg (ha _) (hw _ _)),
       Fintype.sum_prod_type]

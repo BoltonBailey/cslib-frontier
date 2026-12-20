@@ -258,12 +258,9 @@ theorem coordSuccessProb_le_one (C : QuantumRandomAccessCode n ι)
   have hsum : ∑ b : Bool, (C.decode i).densityProb (C.encode x) b = 1 := by
     rw [(C.decode i).sum_densityProb (C.encode x), (C.isDensityMatrix x).trace_eq_one,
       Complex.one_re]
-  have hnonneg : ∀ b, 0 ≤ (C.decode i).densityProb (C.encode x) b :=
-    fun b => (C.decode i).densityProb_nonneg (C.isDensityMatrix x).posSemidef b
-  calc C.coordSuccessProb x i
-      ≤ ∑ b : Bool, (C.decode i).densityProb (C.encode x) b :=
-        Finset.single_le_sum (fun b _ => hnonneg b) (Finset.mem_univ (x i))
-    _ = 1 := hsum
+  exact hsum ▸ Finset.single_le_sum
+    (fun b _ => (C.decode i).densityProb_nonneg (C.isDensityMatrix x).posSemidef b)
+    (Finset.mem_univ (x i))
 
 theorem avgCoordSuccessProb_nonneg (C : QuantumRandomAccessCode n ι) (i : Fin n) :
     0 ≤ C.avgCoordSuccessProb i :=
@@ -432,11 +429,7 @@ theorem nayak_qubits_bound (C : QuantumRandomAccessCode n ι) {m : ℕ}
     (hdim : Fintype.card ι ≤ 2 ^ m) {p : ℝ} (hp12 : 1 / 2 ≤ p)
     (hp : ∀ i : Fin n, p ≤ C.avgCoordSuccessProb i) :
     (n : ℝ) * (1 - Real.binEntropy p / Real.log 2) ≤ m := by
-  have hnonempty : Nonempty ι := by
-    by_contra hempty
-    have : IsEmpty ι := not_nonempty_iff.mp hempty
-    have htr := (C.isDensityMatrix (fun _ => false)).trace_eq_one
-    simp at htr
+  have : Nonempty ι := nonempty_of_isDensityMatrix (C.isDensityMatrix fun _ => false)
   have hpos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
   have hlog : Real.logb 2 (Fintype.card ι) ≤ m := by
     calc Real.logb 2 (Fintype.card ι)

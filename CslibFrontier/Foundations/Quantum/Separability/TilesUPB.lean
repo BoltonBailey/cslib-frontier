@@ -146,12 +146,6 @@ private theorem pureState_mul_pureState_of_inner_eq_zero [Fintype ι]
     pureState ψ * pureState φ = 0 := by
   rw [pureState_mul_pureState, h, zero_smul]
 
-private theorem trace_pureState_mul_pureState [Fintype ι] (ψ φ : EuclideanSpace ℂ ι) :
-    (pureState ψ * pureState φ).trace = ((‖inner ℂ ψ φ‖ ^ 2 : ℝ) : ℂ) := by
-  rw [pureState_mul_pureState, trace_smul, smul_eq_mul, trace_vecMulVec,
-    ← EuclideanSpace.inner_eq_star_dotProduct, ← inner_conj_symm φ ψ,
-    Complex.mul_conj, Complex.normSq_eq_norm_sq]
-
 /-! ### The 3×3 Tiles UPB vectors -/
 
 /-- Left tensor factors of the five `3 × 3` Tiles UPB product states. -/

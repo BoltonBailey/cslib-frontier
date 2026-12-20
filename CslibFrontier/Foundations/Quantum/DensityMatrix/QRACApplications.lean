@@ -13,7 +13,7 @@ public import CslibFrontier.Foundations.Quantum.Clifford
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.Holevo
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.SubsetQRAC
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
-import CslibFrontier.Probability.Entropy
+import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
 
@@ -175,15 +175,8 @@ theorem nayak_qrac_dim_ge {ι P : Type*} [Fintype ι] [Fintype P] [DecidableEq P
       Real.logb 2 (Fintype.card P) :=
     nayak_qrac_worstCase_le_logb_card hρ M hp
       (le_qracProb_of_forall (Cslib.Probability.PMF.uniformOfFintype (ι → Bool)) M hpt)
-  have hcardP : (0 : ℝ) < Fintype.card P := by
-    by_contra hle
-    have hempty : Fintype.card P = 0 := by
-      have : (Fintype.card P : ℝ) ≤ 0 := not_lt.mp hle
-      exact_mod_cast le_antisymm this (Nat.cast_nonneg _)
-    rw [Fintype.card_eq_zero_iff] at hempty
-    have ht := (hρ (fun _ => false)).trace_eq_one
-    rw [Matrix.trace, Finset.univ_eq_empty, Finset.sum_empty] at ht
-    exact zero_ne_one ht
+  have : Nonempty P := nonempty_of_isDensityMatrix (hρ fun _ => false)
+  have hcardP : (0 : ℝ) < Fintype.card P := Nat.cast_pos.mpr Fintype.card_pos
   rw [mul_comm]
   exact (Real.le_logb_iff_rpow_le (by norm_num) hcardP).mp hlog
 
@@ -256,27 +249,25 @@ private theorem max_sum_four_le (u₀ u₁ v₀ v₁ : ℝ)
         max ((1 - u₀) + v₀) ((1 - u₁) + v₁) +
         max ((1 - u₀) + (1 - v₀)) ((1 - u₁) + (1 - v₁)) ≤
       6 := by
-  have hmax : ∀ a b : ℝ, 2 * max a b = a + b + |a - b| := fun a b => by
+  have hmax (a b : ℝ) : 2 * max a b = a + b + |a - b| := by
     rcases le_total a b with h | h
-    · rw [max_eq_right h, abs_of_nonpos (sub_nonpos.mpr h)]; ring
-    · rw [max_eq_left h, abs_of_nonneg (sub_nonneg.mpr h)]; ring
-  have hδ : |(u₀ - u₁) + (v₀ - v₁)| + |(u₀ - u₁) - (v₀ - v₁)| ≤ 2 := by
-    have hδ₀ : -1 ≤ u₀ - u₁ ∧ u₀ - u₁ ≤ 1 :=
-      ⟨by linarith [hu₀.1, hu₁.2], by linarith [hu₀.2, hu₁.1]⟩
-    have hδ₁ : -1 ≤ v₀ - v₁ ∧ v₀ - v₁ ≤ 1 :=
-      ⟨by linarith [hv₀.1, hv₁.2], by linarith [hv₀.2, hv₁.1]⟩
-    rcases abs_cases ((u₀ - u₁) + (v₀ - v₁)) with ⟨h1, _⟩ | ⟨h1, _⟩ <;>
-      rcases abs_cases ((u₀ - u₁) - (v₀ - v₁)) with ⟨h2, _⟩ | ⟨h2, _⟩ <;>
-      linarith
-  have hab1 : |(1 - u₀ + (1 - v₀)) - (1 - u₁ + (1 - v₁))| = |(u₀ - u₁) + (v₀ - v₁)| := by
-    rw [show (1 - u₀ + (1 - v₀)) - (1 - u₁ + (1 - v₁)) = -((u₀ - u₁) + (v₀ - v₁)) by ring,
-      abs_neg]
-  have hab2 : |(1 - u₀ + v₀) - (1 - u₁ + v₁)| = |(u₀ - u₁) - (v₀ - v₁)| := by
-    rw [show (1 - u₀ + v₀) - (1 - u₁ + v₁) = -((u₀ - u₁) - (v₀ - v₁)) by ring, abs_neg]
-  have hab3 : |(u₀ + v₀) - (u₁ + v₁)| = |(u₀ - u₁) + (v₀ - v₁)| := by
-    rw [show (u₀ + v₀) - (u₁ + v₁) = (u₀ - u₁) + (v₀ - v₁) by ring]
-  have hab4 : |(u₀ + (1 - v₀)) - (u₁ + (1 - v₁))| = |(u₀ - u₁) - (v₀ - v₁)| := by
-    rw [show (u₀ + (1 - v₀)) - (u₁ + (1 - v₁)) = (u₀ - u₁) - (v₀ - v₁) by ring]
+    · rw [max_eq_right h, abs_of_nonpos (sub_nonpos.mpr h)]
+      ring
+    · rw [max_eq_left h, abs_of_nonneg (sub_nonneg.mpr h)]
+      ring
+  set du := u₀ - u₁
+  set dv := v₀ - v₁
+  have hδ : |du + dv| + |du - dv| ≤ 2 := by
+    have hdu : -1 ≤ du ∧ du ≤ 1 := ⟨by linarith [hu₀.1, hu₁.2], by linarith [hu₀.2, hu₁.1]⟩
+    have hdv : -1 ≤ dv ∧ dv ≤ 1 := ⟨by linarith [hv₀.1, hv₁.2], by linarith [hv₀.2, hv₁.1]⟩
+    rcases abs_cases (du + dv) with ⟨h1, _⟩ | ⟨h1, _⟩ <;>
+      rcases abs_cases (du - dv) with ⟨h2, _⟩ | ⟨h2, _⟩ <;> linarith
+  have h1 : |(u₀ + v₀) - (u₁ + v₁)| = |du + dv| := congrArg abs (by ring)
+  have h2 : |(u₀ + (1 - v₀)) - (u₁ + (1 - v₁))| = |du - dv| := congrArg abs (by ring)
+  have h3 : |((1 - u₀) + v₀) - ((1 - u₁) + v₁)| = |du - dv| :=
+    (abs_neg _).symm.trans (congrArg abs (by ring))
+  have h4 : |((1 - u₀) + (1 - v₀)) - ((1 - u₁) + (1 - v₁))| = |du + dv| :=
+    (abs_neg _).symm.trans (congrArg abs (by ring))
   linarith [hmax (u₀ + v₀) (u₁ + v₁), hmax (u₀ + (1 - v₀)) (u₁ + (1 - v₁)),
     hmax ((1 - u₀) + v₀) ((1 - u₁) + v₁), hmax ((1 - u₀) + (1 - v₀)) ((1 - u₁) + (1 - v₁))]
 
@@ -402,18 +393,38 @@ whenever `a ^ 2 + b ^ 2 + c ^ 2 = 1`. -/
   (2⁻¹ : ℂ) • (1 + blochOp a b c)
 
 theorem blochOp_isHermitian (a b c : ℝ) : (blochOp a b c).IsHermitian := by
-  ext u v
-  cases u <;> cases v <;> simp [blochOp, Matrix.conjTranspose_apply]
+  simp only [blochOp, Matrix.IsHermitian, Matrix.conjTranspose_add, Matrix.conjTranspose_smul,
+    Complex.star_def, Complex.conj_ofReal, pauliX_isHermitian.eq, pauliY_isHermitian.eq,
+    pauliZ_isHermitian.eq]
+
+private theorem trace_blochOp (a b c : ℝ) : (blochOp a b c).trace = 0 := by
+  simp [blochOp, Matrix.trace]
+
+private theorem trace_blochOp_mul_blochOp (u v w a b c : ℝ) :
+    (blochOp u v w * blochOp a b c).trace = (2 * (u * a + v * b + w * c) : ℂ) := by
+  have hXY : (pauliX * pauliY).trace = 0 := by simp [Matrix.trace, Matrix.mul_apply]
+  have hXZ : (pauliX * pauliZ).trace = 0 := by simp [Matrix.trace, Matrix.mul_apply]
+  have hYZ : (pauliY * pauliZ).trace = 0 := by simp [Matrix.trace, Matrix.mul_apply]
+  have hYX : (pauliY * pauliX).trace = 0 := by rw [trace_mul_comm, hXY]
+  have hZX : (pauliZ * pauliX).trace = 0 := by rw [trace_mul_comm, hXZ]
+  have hZY : (pauliZ * pauliY).trace = 0 := by rw [trace_mul_comm, hYZ]
+  simp only [blochOp, Matrix.add_mul, Matrix.mul_add, Matrix.smul_mul, Matrix.mul_smul,
+    trace_add, trace_smul, smul_eq_mul, pauliX_mul_self, pauliY_mul_self, pauliZ_mul_self,
+    hXY, hXZ, hYZ, hYX, hZX, hZY, trace_one, Fintype.card_bool, Nat.cast_ofNat]
+  ring
 
 theorem blochOp_mul_self {a b c : ℝ} (h : a ^ 2 + b ^ 2 + c ^ 2 = 1) :
     blochOp a b c * blochOp a b c = 1 := by
   have hc : (a : ℂ) ^ 2 + (b : ℂ) ^ 2 + (c : ℂ) ^ 2 = 1 := by exact_mod_cast h
-  ext u v
-  cases u <;> cases v <;>
-    simp only [blochOp, Matrix.mul_apply, Fintype.sum_bool, Matrix.add_apply, Matrix.smul_apply,
-      pauliX_apply, pauliY_apply, pauliZ_apply, Matrix.one_apply, smul_eq_mul,
-      Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, Bool.not_false, Bool.not_true] <;>
-    ring_nf <;> simp only [Complex.I_sq] <;> linear_combination hc
+  have hXZ : pauliX * pauliZ = -(pauliZ * pauliX) := by rw [pauliZ_mul_pauliX, neg_neg]
+  have hYX : pauliY * pauliX = -(pauliX * pauliY) := by rw [pauliX_mul_pauliY, neg_neg]
+  have hYZ : pauliY * pauliZ = -(pauliZ * pauliY) := by rw [pauliZ_mul_pauliY, neg_neg]
+  simp only [blochOp, Matrix.add_mul, Matrix.mul_add, Matrix.smul_mul, Matrix.mul_smul, smul_add,
+    smul_smul, pauliX_mul_self, pauliY_mul_self, pauliZ_mul_self, hXZ, hYX, hYZ, smul_neg,
+    mul_comm (b : ℂ) a, mul_comm (c : ℂ) a, mul_comm (c : ℂ) b]
+  conv_rhs => rw [← one_smul ℂ (1 : Matrix Bool Bool ℂ), ← hc]
+  simp only [pow_two, add_smul]
+  abel
 
 /-- Any unit Bloch vector `(a, b, c)` defines a valid single-qubit density matrix. -/
 theorem isDensityMatrix_blochState {a b c : ℝ} (h : a ^ 2 + b ^ 2 + c ^ 2 = 1) :
@@ -422,11 +433,9 @@ theorem isDensityMatrix_blochState {a b c : ℝ} (h : a ^ 2 + b ^ 2 + c ^ 2 = 1)
   · have hpos := (POVM.ofObservable (blochOp a b c) (blochOp_isHermitian a b c)
       (blochOp_mul_self h)).posSemidef false
     simpa only [POVM.ofObservable_effect, Bool.cond_false, blochState] using hpos
-  · simp only [blochState, blochOp, Matrix.trace, Matrix.diag_apply, Fintype.sum_bool,
-      Matrix.smul_apply, Matrix.add_apply, Matrix.one_apply, smul_eq_mul, pauliX_apply,
-      pauliY_apply, pauliZ_apply, Bool.not_true, Bool.not_false, Bool.false_eq_true,
-      Bool.true_eq_false, ↓reduceIte]
-    ring
+  · simp only [blochState, trace_smul, trace_add, trace_one, trace_blochOp, Fintype.card_bool,
+      Nat.cast_ofNat, smul_eq_mul, add_zero]
+    norm_num
 
 /-- Born probability for measuring a Bloch-axis `±1` observable `(u, v, w)` on a Bloch state
 `(a, b, c)`: `P(d) = (1 + signVal d · (u a + v b + w c)) / 2`. -/
@@ -435,31 +444,18 @@ theorem densityProb_blochObservable_blochState {u v w a b c : ℝ}
     (POVM.ofObservable (blochOp u v w) (blochOp_isHermitian u v w)
         (blochOp_mul_self huvw)).densityProb (blochState a b c) d =
       (1 + signVal d * (u * a + v * b + w * c)) / 2 := by
-  rw [POVM.densityProb, POVM.ofObservable_effect]
-  cases d
-  · have htr : (((2⁻¹ : ℂ) • (1 + blochOp u v w)) * blochState a b c).trace =
-        (((1 + (u * a + v * b + w * c)) / 2 : ℝ) : ℂ) := by
-      simp only [blochState, blochOp, Matrix.trace, Matrix.diag_apply, Matrix.mul_apply,
-        Fintype.sum_bool, Matrix.smul_apply, Matrix.add_apply, Matrix.one_apply, smul_eq_mul,
-        pauliX_apply, pauliY_apply, pauliZ_apply, Bool.not_true, Bool.not_false, Bool.false_eq_true,
-        Bool.true_eq_false, ↓reduceIte, Complex.ofReal_div, Complex.ofReal_add, Complex.ofReal_one,
-        Complex.ofReal_mul, Complex.ofReal_ofNat]
-      ring_nf
-      simp only [Complex.I_sq]
-      ring
-    rw [Bool.cond_false, signVal_false, one_mul, htr, Complex.ofReal_re]
-  · have htr : (((2⁻¹ : ℂ) • (1 - blochOp u v w)) * blochState a b c).trace =
-        (((1 - (u * a + v * b + w * c)) / 2 : ℝ) : ℂ) := by
-      simp only [blochState, blochOp, Matrix.trace, Matrix.diag_apply, Matrix.mul_apply,
-        Fintype.sum_bool, Matrix.smul_apply, Matrix.sub_apply, Matrix.add_apply, Matrix.one_apply,
-        smul_eq_mul, pauliX_apply, pauliY_apply, pauliZ_apply, Bool.not_true, Bool.not_false,
-        Bool.false_eq_true, Bool.true_eq_false, ↓reduceIte, Complex.ofReal_div, Complex.ofReal_sub,
-        Complex.ofReal_add, Complex.ofReal_one, Complex.ofReal_mul, Complex.ofReal_ofNat]
-      ring_nf
-      simp only [Complex.I_sq]
-      ring
-    rw [Bool.cond_true, signVal_true, neg_one_mul, htr, Complex.ofReal_re]
+  have heff : (POVM.ofObservable (blochOp u v w) (blochOp_isHermitian u v w)
+        (blochOp_mul_self huvw)).effect d =
+      (2⁻¹ : ℂ) • (1 + (signVal d : ℂ) • blochOp u v w) := by
+    cases d <;> simp [POVM.ofObservable_effect, sub_eq_add_neg]
+  have htr : ((2⁻¹ : ℂ) • (1 + (signVal d : ℂ) • blochOp u v w) * blochState a b c).trace =
+      (((1 + signVal d * (u * a + v * b + w * c)) / 2 : ℝ) : ℂ) := by
+    simp only [blochState, Matrix.smul_mul, Matrix.mul_smul, Matrix.add_mul, Matrix.mul_add,
+      Matrix.one_mul, Matrix.mul_one, trace_smul, trace_add, trace_blochOp,
+      trace_blochOp_mul_blochOp, trace_one, Fintype.card_bool, Nat.cast_ofNat, smul_eq_mul]
+    push_cast
     ring
+  rw [POVM.densityProb, heff, htr, Complex.ofReal_re]
 
 /-- The explicit `2 ↦ 1` single-qubit QRAC encoding states on the `X–Z` Bloch square. -/
 @[expose] noncomputable def qrac2States (x : Fin 2 → Bool) : Matrix Bool Bool ℂ :=
@@ -698,19 +694,8 @@ theorem entanglementAssisted_qrac_qubits_worstCase_le
 theorem isDensityMatrix_krausApply {β P P' : Type*} [Fintype P] [DecidableEq P] [Fintype P']
     (s : Finset β) (K : β → Matrix P' P ℂ) (hK : ∑ j ∈ s, (K j)ᴴ * K j = 1)
     {ρ : Matrix P P ℂ} (hρ : IsDensityMatrix ρ) :
-    IsDensityMatrix (krausApply s K ρ) := by
-  classical
-  refine ⟨?_, ?_⟩
-  · simp only [krausApply]
-    exact posSemidef_sum s fun j _ => hρ.posSemidef.mul_mul_conjTranspose_same (K j)
-  · simp only [krausApply]
-    calc (∑ j ∈ s, K j * ρ * (K j)ᴴ).trace
-      _ = ∑ j ∈ s, ((K j)ᴴ * K j * ρ).trace := by
-          rw [trace_sum]
-          exact Finset.sum_congr rfl fun j _ => by
-            rw [trace_mul_comm (K j * ρ) (K j)ᴴ, Matrix.mul_assoc]
-      _ = ((∑ j ∈ s, (K j)ᴴ * K j) * ρ).trace := by rw [← trace_sum, ← Finset.sum_mul]
-      _ = 1 := by rw [hK, Matrix.one_mul, hρ.trace_eq_one]
+    IsDensityMatrix (krausApply s K ρ) :=
+  hρ.kraus s K hK
 
 /-- Heisenberg-picture (dual) pullback of a POVM `M` through a trace-preserving Kraus channel `K`:
 `(krausPullbackPOVM s K hK M).effect a = ∑ j ∈ s, (K j)ᴴ * M.effect a * K j`. -/

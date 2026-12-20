@@ -22,6 +22,8 @@ state with an operator under the trace gives the corresponding vector expectatio
 * `Cslib.Quantum.pureState_smul`: the exact scalar multiplication rule.
 * `Cslib.Quantum.pureState_smul_of_norm_eq_one`: global phases leave the projector unchanged.
 * `Cslib.Quantum.trace_mul_pureState`: the trace pairing is the vector expectation.
+* `Cslib.Quantum.trace_pureState_mul_pureState`: the trace of a product of two pure states is the
+  squared inner-product modulus.
 * `Cslib.Quantum.mul_pureState_mul_conjTranspose`: conjugation of a pure state by a matrix.
 * `Cslib.Quantum.hermitian_eq_sum_pureState`: spectral decomposition of a Hermitian matrix as a
   weighted sum of pure-state projectors.
@@ -66,6 +68,11 @@ theorem pureState_smul_of_norm_eq_one (c : ℂ) (hc : ‖c‖ = 1)
     simp [Complex.mul_conj, Complex.normSq_eq_norm_sq, hc]
   rw [h, one_smul]
 
+/-- The zero vector determines the zero pure-state matrix. -/
+@[simp] theorem pureState_zero : pureState (0 : EuclideanSpace ℂ ι) = 0 := by
+  ext i j
+  simp [pureState_apply]
+
 /-- The signs of a vector determine the same pure-state density matrix. -/
 @[simp] theorem pureState_neg (ψ : EuclideanSpace ℂ ι) : pureState (-ψ) = pureState ψ := by
   simpa only [neg_one_smul] using
@@ -78,6 +85,18 @@ theorem trace_mul_pureState [Fintype ι] (M : Matrix ι ι ℂ) (ψ : EuclideanS
     ext i j
     exact pureState_apply ψ i j
   rw [hp, Matrix.mul_vecMulVec, Matrix.trace_vecMulVec, dotProduct_comm]
+
+/-- The trace of the product of two pure-state projectors is their squared overlap:
+`Tr(|ψ⟩⟨ψ| |φ⟩⟨φ|) = |⟨ψ, φ⟩|²`. -/
+theorem trace_pureState_mul_pureState [Fintype ι] (ψ φ : EuclideanSpace ℂ ι) :
+    (pureState ψ * pureState φ).trace = ((‖inner ℂ ψ φ‖ ^ 2 : ℝ) : ℂ) := by
+  have h (u : EuclideanSpace ℂ ι) : pureState u = Matrix.vecMulVec u.ofLp (star u.ofLp) := by
+    ext i j
+    exact pureState_apply u i j
+  rw [h ψ, h φ, Matrix.vecMulVec_mul_vecMulVec, Matrix.trace_vecMulVec, dotProduct_smul,
+    smul_eq_mul, dotProduct_comm (v := star ψ.ofLp), ← EuclideanSpace.inner_eq_star_dotProduct,
+    ← EuclideanSpace.inner_eq_star_dotProduct, ← inner_conj_symm, Complex.conj_mul',
+    Complex.norm_conj, Complex.ofReal_pow]
 
 /-- Conjugating a pure-state projector `|ψ⟩⟨ψ|` by a matrix `M` gives `|M ψ⟩⟨M ψ|`. -/
 theorem mul_pureState_mul_conjTranspose [Fintype ι] (M : Matrix ι ι ℂ) (ψ : EuclideanSpace ℂ ι) :

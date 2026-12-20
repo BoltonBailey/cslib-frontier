@@ -20,8 +20,18 @@ overlap of two bipartite vectors becomes the trace-norm variational problem. Thi
 finite-dimensional purification comparison used in
 [Bavarian, Vidick and Yuen, Theorem 5.11][BavarianVidickYuen2022].
 
+## Main definitions
+
+* `matrixPurification`: view a rectangular matrix `A : Matrix ι κ ℂ` as a bipartite vector in
+  `EuclideanSpace ℂ (ι × κ)`.
+
 ## Main results
 
+* `partialTraceRight_pureState_matrixPurification`, `inner_matrixPurification`,
+  `norm_sq_matrixPurification`: reduced state, inner product, and squared norm of
+  `matrixPurification`.
+* `partialTraceRight_pureState_sqrtPurification`, `norm_sqrtPurification`: canonical square-root
+  purification of a positive semidefinite or density matrix.
 * `exists_purification`: every density matrix admits a canonical unit purification via `CFC.sqrt`.
 * `exists_localUnitary_of_partialTraceRight_eq`: exact local alignment for equal left reductions.
 * `exists_localUnitary_inner_eq_rootFidelity`: a local unitary attains the root fidelity.
@@ -41,6 +51,15 @@ variable {ι κ : Type*} [Fintype ι] [Fintype κ] [DecidableEq ι] [DecidableEq
 @[expose] def coefficients (ψ : EuclideanSpace ℂ (ι × κ)) : Matrix ι κ ℂ :=
   fun i k => ψ.ofLp (i, k)
 
+/-- View a rectangular matrix as a bipartite vector in `EuclideanSpace ℂ (ι × κ)`. -/
+@[expose] def matrixPurification (A : Matrix ι κ ℂ) : EuclideanSpace ℂ (ι × κ) :=
+  WithLp.toLp 2 fun p => A p.1 p.2
+
+omit [Fintype ι] [Fintype κ] [DecidableEq ι] [DecidableEq κ] in
+/-- The coefficient matrix of `matrixPurification A` is `A`. -/
+theorem coefficients_matrixPurification (A : Matrix ι κ ℂ) :
+    coefficients (matrixPurification A) = A := rfl
+
 omit [Fintype ι] [DecidableEq ι] [DecidableEq κ] in
 /-- The left reduced density is the row Gram matrix of the coefficient matrix. -/
 theorem partialTraceRight_pureState_eq_coefficients (ψ : EuclideanSpace ℂ (ι × κ)) :
@@ -48,6 +67,21 @@ theorem partialTraceRight_pureState_eq_coefficients (ψ : EuclideanSpace ℂ (ι
   ext i j
   simp only [partialTraceRight_apply, pureState_apply, Matrix.mul_apply, conjTranspose_apply,
     coefficients]
+
+omit [Fintype κ] [DecidableEq ι] [DecidableEq κ] in
+/-- The right reduced density is the transpose of the column Gram matrix of the coefficient
+matrix. -/
+theorem partialTraceLeft_pureState_eq_coefficients (ψ : EuclideanSpace ℂ (ι × κ)) :
+    partialTraceLeft (pureState ψ) = ((coefficients ψ)ᴴ * coefficients ψ)ᵀ := by
+  ext k k'
+  simp only [partialTraceLeft_apply, pureState_apply, Matrix.mul_apply, conjTranspose_apply,
+    transpose_apply, coefficients, mul_comm]
+
+omit [Fintype ι] [DecidableEq ι] [DecidableEq κ] in
+/-- The left reduced density of `matrixPurification A` is `A * Aᴴ`. -/
+theorem partialTraceRight_pureState_matrixPurification (A : Matrix ι κ ℂ) :
+    partialTraceRight (pureState (matrixPurification A)) = A * Aᴴ :=
+  partialTraceRight_pureState_eq_coefficients (matrixPurification A)
 
 omit [DecidableEq κ] in
 /-- Acting on the right factor is right multiplication by the transpose on coefficients. -/
@@ -67,6 +101,50 @@ theorem inner_eq_trace_coefficients (ψ φ : EuclideanSpace ℂ (ι × κ)) :
     Fintype.sum_prod_type, Matrix.diag_apply, Matrix.mul_apply, conjTranspose_apply, coefficients,
     mul_comm]
   rw [Finset.sum_comm]
+
+omit [DecidableEq ι] [DecidableEq κ] in
+/-- The inner product of two matrix purifications is the Frobenius trace inner product. -/
+theorem inner_matrixPurification (A B : Matrix ι κ ℂ) :
+    inner ℂ (matrixPurification A) (matrixPurification B) = (Aᴴ * B).trace :=
+  inner_eq_trace_coefficients (matrixPurification A) (matrixPurification B)
+
+omit [DecidableEq ι] [DecidableEq κ] in
+/-- The squared Euclidean norm of `matrixPurification A` is `Re Tr(Aᴴ * A)`. -/
+theorem norm_sq_matrixPurification (A : Matrix ι κ ℂ) :
+    ‖matrixPurification A‖ ^ 2 = (Aᴴ * A).trace.re := by
+  simpa only [RCLike.re_to_complex, inner_matrixPurification] using
+    norm_sq_eq_re_inner (𝕜 := ℂ) (matrixPurification A)
+
+/-- Applying a unitary on the purifying register preserves the left reduced state. -/
+theorem partialTraceRight_pureState_one_kronecker {U : Matrix κ κ ℂ} (hU : U ∈ unitaryGroup κ ℂ)
+    (ψ : EuclideanSpace ℂ (ι × κ)) :
+    partialTraceRight (pureState (WithLp.toLp 2 (((1 : Matrix ι ι ℂ) ⊗ₖ U) *ᵥ ψ.ofLp))) =
+      partialTraceRight (pureState ψ) := by
+  have hUU : Uᵀ * Uᵀᴴ = 1 := (mem_unitaryGroup_iff).mp (transpose_mem_unitaryGroup_iff.mpr hU)
+  rw [partialTraceRight_pureState_eq_coefficients, coefficients_one_kronecker, conjTranspose_mul,
+    Matrix.mul_assoc, ← Matrix.mul_assoc Uᵀ, hUU, Matrix.one_mul,
+    ← partialTraceRight_pureState_eq_coefficients]
+
+-- Keep `[DecidableEq ι]` so `CFC.sqrt ρ` synthesizes the same `CStarAlgebra` instance as callers.
+set_option linter.unusedDecidableInType false in
+omit [DecidableEq κ] in
+/-- The right partial trace of the canonical square-root purification of a positive semidefinite
+matrix `ρ` recovers `ρ`. -/
+theorem partialTraceRight_pureState_sqrtPurification {ρ : Matrix ι ι ℂ} (hρ : ρ.PosSemidef) :
+    partialTraceRight (pureState (matrixPurification (CFC.sqrt ρ))) = ρ := by
+  rw [partialTraceRight_pureState_matrixPurification,
+    (CFC.sqrt_nonneg ρ).posSemidef.isHermitian.eq, CFC.sqrt_mul_sqrt_self ρ hρ.nonneg]
+
+-- Keep `[DecidableEq ι]` so `CFC.sqrt ρ` synthesizes the same `CStarAlgebra` instance as callers.
+set_option linter.unusedDecidableInType false in
+omit [DecidableEq κ] in
+/-- The canonical square-root purification of a density matrix is a unit vector. -/
+theorem norm_sqrtPurification {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) :
+    ‖matrixPurification (CFC.sqrt ρ)‖ = 1 := by
+  have hsq : ‖matrixPurification (CFC.sqrt ρ)‖ ^ 2 = 1 ^ 2 := by
+    rw [norm_sq_matrixPurification, (CFC.sqrt_nonneg ρ).posSemidef.isHermitian.eq,
+      CFC.sqrt_mul_sqrt_self ρ hρ.posSemidef.nonneg, hρ.trace_eq_one, Complex.one_re, one_pow]
+  exact (sq_eq_sq₀ (norm_nonneg _) zero_le_one).mp hsq
 
 /-- Two purifications with equal left marginal can be aligned by a unitary on the right. -/
 theorem exists_localUnitary_of_partialTraceRight_eq (ψ φ : EuclideanSpace ℂ (ι × κ))
@@ -93,20 +171,8 @@ whose right partial trace recovers `ρ`, built from the positive square root `CF
 theorem exists_purification {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) :
     ∃ ψ : EuclideanSpace ℂ (ι × ι), ‖ψ‖ = 1 ∧ partialTraceRight (pureState ψ) = ρ := by
   classical
-  let S : Matrix ι ι ℂ := CFC.sqrt ρ
-  have hS_herm : Sᴴ = S := (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg ρ)).isHermitian.eq
-  have hS_sq : S * S = ρ := CFC.sqrt_mul_sqrt_self ρ hρ.posSemidef.nonneg
-  let ψ : EuclideanSpace ℂ (ι × ι) := WithLp.toLp 2 fun p => S p.1 p.2
-  have hptr : partialTraceRight (pureState ψ) = ρ := by
-    rw [partialTraceRight_pureState_eq_coefficients]
-    change S * Sᴴ = ρ
-    rw [hS_herm, hS_sq]
-  have hnorm : ‖ψ‖ = 1 := by
-    have htr : ((‖ψ‖ ^ 2 : ℝ) : ℂ) = 1 := by
-      rw [← trace_pureState, ← trace_partialTraceRight, hptr, hρ.trace_eq_one]
-    exact (pow_left_inj₀ (norm_nonneg _) zero_le_one two_ne_zero).mp
-      (by simpa only [one_pow] using Complex.ofReal_eq_one.mp htr)
-  exact ⟨ψ, hnorm, hptr⟩
+  exact ⟨matrixPurification (CFC.sqrt ρ), norm_sqrtPurification hρ,
+    partialTraceRight_pureState_sqrtPurification hρ.posSemidef⟩
 
 /-- Root fidelity, the trace norm of the product of the positive square roots.
 This convention leaves fidelity unsquared. -/

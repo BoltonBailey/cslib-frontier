@@ -12,8 +12,6 @@ public import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairin
 public import CslibFrontier.Foundations.Quantum.POVM.Density
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
-import CslibFrontier.Tactic.SumRing
-import Mathlib.Analysis.Matrix.Spectrum
 
 /-!
 # Data processing and Helstrom characterization for trace distance
@@ -119,19 +117,15 @@ variable {m n p : Type*} [Fintype m] [Fintype n] [Fintype p]
 theorem traceNorm_smul [DecidableEq n] (c : ℂ) (A : Matrix m n ℂ) :
     (c • A).traceNorm = ‖c‖ * A.traceNorm := by
   unfold traceNorm
-  let H := CFC.sqrt (Aᴴ * A)
-  have hH : H.PosSemidef := Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg _)
   have hgram : (c • A)ᴴ * (c • A) = (‖c‖ ^ 2 : ℝ) • (Aᴴ * A) := by
-    ext i j
-    simp only [conjTranspose_smul, Matrix.smul_mul, Matrix.mul_smul, Matrix.smul_apply,
-      Complex.real_smul, smul_eq_mul, Complex.star_def, Complex.ofReal_pow]
-    rw [← mul_assoc, Complex.mul_conj, Complex.normSq_eq_norm_sq, Complex.ofReal_pow]
-  have hsqrt : CFC.sqrt ((c • A)ᴴ * (c • A)) = ‖c‖ • H := by
+    rw [conjTranspose_smul, Matrix.smul_mul, Matrix.mul_smul, smul_smul, Complex.star_def,
+      Complex.conj_mul', ← Complex.ofReal_pow, Complex.coe_smul]
+  have hsqrt : CFC.sqrt ((c • A)ᴴ * (c • A)) = ‖c‖ • CFC.sqrt (Aᴴ * A) := by
     rw [hgram]
-    apply CFC.sqrt_unique _ (hH.smul (norm_nonneg c)).nonneg
-    rw [Matrix.smul_mul, Matrix.mul_smul, smul_smul, ← sq]
-    congr 1
-    exact CFC.sqrt_mul_sqrt_self _ (posSemidef_conjTranspose_mul_self A).nonneg
+    apply CFC.sqrt_unique _
+      ((Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg _)).smul (norm_nonneg c)).nonneg
+    rw [Matrix.smul_mul, Matrix.mul_smul, smul_smul, ← sq,
+      CFC.sqrt_mul_sqrt_self _ (posSemidef_conjTranspose_mul_self A).nonneg]
   rw [hsqrt, trace_smul, Complex.smul_re, smul_eq_mul]
 
 /-- **Triangle inequality for the trace norm** of square matrices. -/
@@ -223,32 +217,28 @@ Hermitian matrix `A`, the nonnegative-eigenspace projector `hA.nonnegProj` attai
 theorem IsHermitian.re_trace_nonnegProj_mul [DecidableEq n] {A : Matrix n n ℂ}
     (hA : A.IsHermitian) :
     (hA.nonnegProj * A).trace.re = (A.trace.re + A.traceNorm) / 2 := by
-  have hcont : ContinuousOn (fun x : ℝ => if 0 ≤ x then (1 : ℝ) else 0) (spectrum ℝ A) := by
-    rw [continuousOn_iff_continuous_domRestrict]
-    fun_prop
   have hmul : hA.nonnegProj * A = cfc (fun x : ℝ => (if 0 ≤ x then (1 : ℝ) else 0) * x) A := by
-    calc
-      hA.nonnegProj * A
-        = cfc (fun x : ℝ => if 0 ≤ x then (1 : ℝ) else 0) A * cfc (fun x : ℝ => x) A := by
-            rw [hA.nonnegProj_eq_cfc, cfc_id' ℝ A (ha := hA.isSelfAdjoint)]
-      _ = cfc (fun x : ℝ => (if 0 ≤ x then (1 : ℝ) else 0) * x) A :=
-            (cfc_mul (fun x : ℝ => if 0 ≤ x then (1 : ℝ) else 0) (fun x : ℝ => x) A hcont
-              continuousOn_id).symm
+    conv_lhs =>
+      rw [hA.nonnegProj_eq_cfc]
+      rhs
+      rw [← cfc_id ℝ A (ha := hA.isSelfAdjoint)]
+    rw [← cfc_mul _ id A
+      (Cslib.ForMathlib.Matrix.continuousOn_spectrum_matrix A _) continuousOn_id]
+    rfl
   have htr : A.trace.re = ∑ i : n, hA.eigenvalues i := by
-    have h := hA.re_trace_cfc (fun x : ℝ => x)
-    rw [cfc_id' ℝ A (ha := hA.isSelfAdjoint)] at h
-    exact h
-  have hre : (hA.nonnegProj * A).trace.re =
+    simpa only [RCLike.re_to_complex, cfc_id' ℝ A (ha := hA.isSelfAdjoint)] using
+      hA.re_trace_cfc (fun x : ℝ => x)
+  have hcfc : (cfc (fun x : ℝ => (if 0 ≤ x then (1 : ℝ) else 0) * x) A).trace.re =
       ∑ i : n, (if 0 ≤ hA.eigenvalues i then (1 : ℝ) else 0) * hA.eigenvalues i := by
-    rw [hmul]
-    exact hA.re_trace_cfc (fun x : ℝ => (if 0 ≤ x then (1 : ℝ) else 0) * x)
-  rw [hre, htr, hA.traceNorm_eq_sum_abs_eigenvalues, ← Finset.sum_add_distrib, Finset.sum_div]
+    simpa only [RCLike.re_to_complex] using
+      hA.re_trace_cfc (fun x : ℝ => (if 0 ≤ x then (1 : ℝ) else 0) * x)
+  rw [hmul, hcfc, htr, hA.traceNorm_eq_sum_abs_eigenvalues, ← Finset.sum_add_distrib,
+    Finset.sum_div]
   refine Finset.sum_congr rfl fun i _ => ?_
   by_cases hi : 0 ≤ hA.eigenvalues i
   · simp only [hi, ↓reduceIte, one_mul, abs_of_nonneg hi]
     ring
-  · have hlt : hA.eigenvalues i < 0 := lt_of_not_ge hi
-    simp only [hi, ↓reduceIte, zero_mul, abs_of_neg hlt]
+  · simp only [hi, ↓reduceIte, zero_mul, abs_of_neg (lt_of_not_ge hi)]
     ring
 
 end TraceNorm
@@ -317,42 +307,25 @@ theorem traceDistance_sum_smul_le {α : Type*} (s : Finset α) (p : α → ℝ)
     traceDistance (∑ x ∈ s, (p x : ℂ) • ρ x) (∑ x ∈ s, (p x : ℂ) • σ x) ≤
       ∑ x ∈ s, p x * traceDistance (ρ x) (σ x) := by
   unfold traceDistance
-  rw [← Finset.sum_sub_distrib]
-  have hrew : (∑ x ∈ s, ((p x : ℂ) • ρ x - (p x : ℂ) • σ x)) =
-      ∑ x ∈ s, (p x : ℂ) • (ρ x - σ x) :=
-    Finset.sum_congr rfl fun x _ => (smul_sub (p x : ℂ) (ρ x) (σ x)).symm
-  rw [hrew]
-  have hsum := traceNorm_finset_sum_le s (fun x => (p x : ℂ) • (ρ x - σ x))
-  have hterm : (∑ x ∈ s, ((p x : ℂ) • (ρ x - σ x)).traceNorm) =
-      ∑ x ∈ s, p x * (ρ x - σ x).traceNorm := by
-    refine Finset.sum_congr rfl fun x hx => ?_
+  simp_rw [← Finset.sum_sub_distrib, ← smul_sub, ← mul_div_assoc, ← Finset.sum_div]
+  refine div_le_div_of_nonneg_right ((traceNorm_finset_sum_le s _).trans_eq ?_) (by norm_num)
+  exact Finset.sum_congr rfl fun x hx => by
     rw [traceNorm_smul, Complex.norm_of_nonneg (hp x hx)]
-  rw [hterm] at hsum
-  have hdiv : (∑ x ∈ s, p x * ((ρ x - σ x).traceNorm / 2)) =
-      (∑ x ∈ s, p x * (ρ x - σ x).traceNorm) / 2 := by sum_ring
-  rw [hdiv]
-  exact div_le_div_of_nonneg_right hsum (by norm_num)
 
 /-- The trace norm of a block-diagonal matrix is the sum of the trace norms of its blocks. -/
 private theorem traceNorm_blockDiagonal {X : Type*} [Fintype X] [DecidableEq X]
     (A : X → Matrix ι ι ℂ) :
     (Matrix.blockDiagonal A).traceNorm = ∑ x, (A x).traceNorm := by
   unfold Matrix.traceNorm
-  have hgram : (Matrix.blockDiagonal A)ᴴ * Matrix.blockDiagonal A =
-      Matrix.blockDiagonal fun x => (A x)ᴴ * A x := by
+  have hsqrt : CFC.sqrt ((Matrix.blockDiagonal A)ᴴ * Matrix.blockDiagonal A) =
+      Matrix.blockDiagonal fun x => CFC.sqrt ((A x)ᴴ * A x) := by
     rw [Matrix.blockDiagonal_conjTranspose, ← Matrix.blockDiagonal_mul]
-  let B (x : X) : Matrix ι ι ℂ := CFC.sqrt ((A x)ᴴ * A x)
-  have hB_psd (x : X) : (B x).PosSemidef :=
-    Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg _)
-  have hB_sq (x : X) : B x * B x = (A x)ᴴ * A x :=
-    CFC.sqrt_mul_sqrt_self _ (posSemidef_conjTranspose_mul_self (A x)).nonneg
-  have hsqrt : CFC.sqrt (Matrix.blockDiagonal fun x => (A x)ᴴ * A x) =
-      Matrix.blockDiagonal B := by
-    refine CFC.sqrt_unique (b := Matrix.blockDiagonal B) ?_
-      (Matrix.posSemidef_blockDiagonal hB_psd).nonneg
-    rw [← Matrix.blockDiagonal_mul B B]
-    exact congrArg Matrix.blockDiagonal (funext hB_sq)
-  rw [hgram, hsqrt, Matrix.trace_blockDiagonal, Complex.re_sum]
+    refine CFC.sqrt_unique ?_
+      (Matrix.posSemidef_blockDiagonal fun x => (CFC.sqrt_nonneg _).posSemidef).nonneg
+    rw [← Matrix.blockDiagonal_mul]
+    exact congrArg Matrix.blockDiagonal (funext fun x =>
+      CFC.sqrt_mul_sqrt_self _ (posSemidef_conjTranspose_mul_self (A x)).nonneg)
+  rw [hsqrt, Matrix.trace_blockDiagonal, Complex.re_sum]
 
 /-- The trace distance between two block-diagonal matrices is the sum of blockwise trace
 distances. -/
@@ -421,15 +394,9 @@ theorem traceNorm_partialTraceLeft_le {ι κ : Type*} [Fintype ι] [DecidableEq 
     [Fintype κ] [DecidableEq κ] (Δ : Matrix (ι × κ) (ι × κ) ℂ) :
     (partialTraceLeft Δ).traceNorm ≤ Δ.traceNorm := by
   obtain ⟨U, hU, hval, _⟩ := traceNorm_eq_max_re_trace (partialTraceLeft Δ)
-  let W : Matrix (ι × κ) (ι × κ) ℂ := (1 : Matrix ι ι ℂ) ⊗ₖ U
-  have hW : W ∈ unitaryGroup (ι × κ) ℂ := kronecker_mem_unitary (one_mem _) hU
-  have htr : (Wᴴ * Δ).trace = (Uᴴ * partialTraceLeft Δ).trace := by
-    sum_ring [W, conjTranspose_kronecker, conjTranspose_one, Matrix.trace, diag_apply,
-      Matrix.mul_apply, Fintype.sum_prod_type, kroneckerMap_apply, Matrix.one_apply,
-      partialTraceLeft_apply, ite_mul, one_mul, zero_mul, Finset.sum_ite_irrel,
-      Finset.sum_const_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-  have hub := re_trace_conjTranspose_mul_le_traceNorm Δ W hW
-  rw [htr] at hub
+  have hub := re_trace_conjTranspose_mul_le_traceNorm Δ ((1 : Matrix ι ι ℂ) ⊗ₖ U)
+    (kronecker_mem_unitary (one_mem _) hU)
+  rw [conjTranspose_kronecker, conjTranspose_one, trace_one_kronecker_mul] at hub
   linarith
 
 /-- **Data processing of trace distance under right partial trace**: discarding the second
@@ -437,11 +404,7 @@ register cannot increase trace distance. -/
 theorem traceDistance_partialTraceRight_le {ι κ : Type*} [Fintype ι] [DecidableEq ι]
     [Fintype κ] [DecidableEq κ] (ρ σ : Matrix (ι × κ) (ι × κ) ℂ) :
     traceDistance (partialTraceRight ρ) (partialTraceRight σ) ≤ traceDistance ρ σ := by
-  unfold traceDistance
-  have hsub : partialTraceRight ρ - partialTraceRight σ = partialTraceRight (ρ - σ) := by
-    ext i j
-    simp [Finset.sum_sub_distrib]
-  rw [hsub]
+  rw [traceDistance, traceDistance, ← partialTraceRight_sub]
   exact div_le_div_of_nonneg_right (traceNorm_partialTraceRight_le (ρ - σ)) (by norm_num)
 
 /-- **Data processing of trace distance under left partial trace**: discarding the first
@@ -449,11 +412,7 @@ register cannot increase trace distance. -/
 theorem traceDistance_partialTraceLeft_le {ι κ : Type*} [Fintype ι] [DecidableEq ι]
     [Fintype κ] [DecidableEq κ] (ρ σ : Matrix (ι × κ) (ι × κ) ℂ) :
     traceDistance (partialTraceLeft ρ) (partialTraceLeft σ) ≤ traceDistance ρ σ := by
-  unfold traceDistance
-  have hsub : partialTraceLeft ρ - partialTraceLeft σ = partialTraceLeft (ρ - σ) := by
-    ext k k'
-    simp [Finset.sum_sub_distrib]
-  rw [hsub]
+  rw [traceDistance, traceDistance, ← partialTraceLeft_sub]
   exact div_le_div_of_nonneg_right (traceNorm_partialTraceLeft_le (ρ - σ)) (by norm_num)
 
 /-- **Contractivity of trace norm under CPTP Kraus maps**: for any finite family `{Kⱼ}_{j ∈ s}`
@@ -464,20 +423,9 @@ theorem traceNorm_kraus_le {ι ι' α : Type*} [Fintype ι] [DecidableEq ι]
     (hK : ∑ j ∈ s, (K j)ᴴ * K j = 1) (Δ : Matrix ι ι ℂ) :
     (∑ j ∈ s, K j * Δ * (K j)ᴴ).traceNorm ≤ Δ.traceNorm := by
   classical
-  let V : Matrix (ι' × ↥s) ι ℂ := fun ⟨p, j⟩ i => K j.val p i
-  have hV : Vᴴ * V = 1 := by
-    ext i₁ i₂
-    rw [Matrix.mul_apply, ← hK, Matrix.sum_apply]
-    simp only [Matrix.mul_apply, conjTranspose_apply]
-    sum_ring [V, Fintype.sum_prod_type, ← Finset.sum_coe_sort s]
-  have hpt : partialTraceRight (V * Δ * Vᴴ) = ∑ j ∈ s, K j * Δ * (K j)ᴴ := by
-    ext p₁ p₂
-    rw [partialTraceRight_apply, ← Finset.sum_coe_sort s, Matrix.sum_apply]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [Matrix.mul_apply, conjTranspose_apply]
-    rfl
-  rw [← hpt, ← traceNorm_isometry_conj hV Δ]
-  exact traceNorm_partialTraceRight_le (V * Δ * Vᴴ)
+  rw [← partialTraceRight_stinespringIsometry_conj s K Δ,
+    ← traceNorm_isometry_conj (conjTranspose_stinespringIsometry_mul s K hK) Δ]
+  exact traceNorm_partialTraceRight_le _
 
 /-- **Data-processing inequality for trace distance under CPTP Kraus channels**: for any finite
 family `{Kⱼ}_{j ∈ s}` with `∑_{j ∈ s} Kⱼᴴ Kⱼ = 1` and any matrices `ρ, σ`,
@@ -512,20 +460,18 @@ theorem POVM.half_sum_abs_densityProb_sub_le_traceDistance (M : POVM A ι)
     (1 / 2 : ℝ) * ∑ a : A, |M.densityProb ρ a - M.densityProb σ a| ≤ traceDistance ρ σ := by
   let Δ := ρ - σ
   let H := CFC.sqrt (Δᴴ * Δ)
-  have hH_psd : H.PosSemidef := Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg _)
-  have hH_herm : Hᴴ = H := hH_psd.isHermitian.eq
+  have hH_psd : H.PosSemidef := (CFC.sqrt_nonneg _).posSemidef
   obtain ⟨U, hU, hUH⟩ := Δ.exists_unitary_polar
   let Q := CFC.sqrt H
-  have hQ_herm : Qᴴ = Q := (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg H)).isHermitian.eq
+  have hQ_herm : Qᴴ = Q := (CFC.sqrt_nonneg H).posSemidef.isHermitian.eq
   have hQ2 : Q * Q = H := CFC.sqrt_mul_sqrt_self _ hH_psd.nonneg
   have hterm (a : A) :
       2 * |M.densityProb ρ a - M.densityProb σ a| ≤
         (M.effect a * H).trace.re + ((Uᴴ * M.effect a * U) * H).trace.re := by
     let E := M.effect a
-    have hE_psd : E.PosSemidef := M.posSemidef a
     let P := CFC.sqrt E
-    have hP_herm : Pᴴ = P := (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg E)).isHermitian.eq
-    have hP2 : P * P = E := CFC.sqrt_mul_sqrt_self _ hE_psd.nonneg
+    have hP_herm : Pᴴ = P := (CFC.sqrt_nonneg E).posSemidef.isHermitian.eq
+    have hP2 : P * P = E := CFC.sqrt_mul_sqrt_self _ (M.posSemidef a).nonneg
     let X := Q * P
     let Y := Q * Uᴴ * P
     have hXX : (X * Xᴴ).trace = (E * H).trace := by
@@ -541,34 +487,30 @@ theorem POVM.half_sum_abs_densityProb_sub_le_traceDistance (M : POVM A ι)
       dsimp only [X, Y]
       simp only [conjTranspose_mul, conjTranspose_conjTranspose, hP_herm, hQ_herm, Matrix.mul_assoc]
       rw [← Matrix.mul_assoc P P, hP2, trace_mul_comm Q]
-      simp only [Matrix.mul_assoc, hQ2]
-      rw [show U * H = Δ from hUH]
-    have hYX_re : (Y * Xᴴ).trace.re = (E * Δ).trace.re := by
-      calc
-        (Y * Xᴴ).trace.re = (star (Y * Xᴴ).trace).re := (Complex.conj_re _).symm
-        _ = (Y * Xᴴ)ᴴ.trace.re := by rw [trace_conjTranspose]
-        _ = (E * Δ).trace.re := by rw [conjTranspose_mul, conjTranspose_conjTranspose, hXY]
+      simp only [Matrix.mul_assoc, hQ2, show U * H = Δ from hUH]
+    have hcs := sq_re_trace_mul_conjTranspose_le X Y
+    simp only [RCLike.re_to_complex, hXX, hYY, hXY] at hcs
     have hdiff : M.densityProb ρ a - M.densityProb σ a = (E * Δ).trace.re := by
       simp only [POVM.densityProb, E, Δ, Matrix.mul_sub, trace_sub, Complex.sub_re]
-    have hpos₁ := (Complex.nonneg_iff.mp (posSemidef_self_mul_conjTranspose (X - Y)).trace_nonneg).1
-    have hpos₂ := (Complex.nonneg_iff.mp (posSemidef_self_mul_conjTranspose (X + Y)).trace_nonneg).1
-    rw [conjTranspose_sub, sub_mul, mul_sub, mul_sub, trace_sub, trace_sub, trace_sub,
-      Complex.sub_re, Complex.sub_re, Complex.sub_re, hXX, hYY, hXY, hYX_re] at hpos₁
-    rw [conjTranspose_add, add_mul, mul_add, mul_add, trace_add, trace_add, trace_add,
-      Complex.add_re, Complex.add_re, Complex.add_re, hXX, hYY, hXY, hYX_re] at hpos₂
+    have hnn₁ : 0 ≤ (E * H).trace.re :=
+      hXX ▸ (Complex.nonneg_iff.mp (posSemidef_self_mul_conjTranspose X).trace_nonneg).1
+    have hnn₂ : 0 ≤ ((Uᴴ * E * U) * H).trace.re :=
+      hYY ▸ (Complex.nonneg_iff.mp (posSemidef_self_mul_conjTranspose Y).trace_nonneg).1
     rw [hdiff]
-    rcases le_total 0 (E * Δ).trace.re with hge | hle
-    · rw [abs_of_nonneg hge]; linarith
-    · rw [abs_of_nonpos hle]; linarith
+    have hsq : (2 * |(E * Δ).trace.re|) ^ 2 ≤
+        ((E * H).trace.re + ((Uᴴ * E * U) * H).trace.re) ^ 2 := by
+      rw [mul_pow, sq_abs]
+      linarith [sq_nonneg ((E * H).trace.re - ((Uᴴ * E * U) * H).trace.re)]
+    exact (sq_le_sq₀ (by positivity) (add_nonneg hnn₁ hnn₂)).mp hsq
   have hsum := Finset.sum_le_sum fun a (_ : a ∈ Finset.univ) => hterm a
   rw [← Finset.mul_sum, Finset.sum_add_distrib] at hsum
   have hsum₁ : (∑ a : A, (M.effect a * H).trace.re) = Δ.traceNorm := by
     rw [← Complex.re_sum, ← trace_sum, ← Finset.sum_mul, M.sum_effect, Matrix.one_mul]
     rfl
   have hsum₂ : (∑ a : A, ((Uᴴ * M.effect a * U) * H).trace.re) = Δ.traceNorm := by
-    have hUU : Uᴴ * U = 1 := (mem_unitaryGroup_iff').mp hU
     rw [← Complex.re_sum, ← trace_sum, ← Finset.sum_mul, ← Finset.sum_mul, ← Finset.mul_sum,
-      M.sum_effect, Matrix.mul_one, hUU, Matrix.one_mul]
+      M.sum_effect, Matrix.mul_one, ← star_eq_conjTranspose, (mem_unitaryGroup_iff').mp hU,
+      Matrix.one_mul]
     rfl
   rw [hsum₁, hsum₂] at hsum
   unfold traceDistance

@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropy
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyResolvent
-import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.WithTop
-import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
 import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
@@ -152,8 +149,9 @@ private theorem spectralIntegrand_eq_resolvent {ρ σ : Matrix ι ι ℂ}
       show ∑ j, w i j = 1 from sum_eigenbasis_overlap_row hρ.isHermitian hσ.isHermitian i,
       mul_one]
   rw [relativeEntropyResolvent_eq_sum (div_pos hs.1 (sub_pos.mpr hs.2)) hρ hσ, htrace]
-  sum_ring [spectralIntegrand, scalarIntegrand_eq_resolvent (hρ.eigenvalues_nonneg _)
-    (hσ.eigenvalues_nonneg _) hs]
+  simp_rw [spectralIntegrand, scalarIntegrand_eq_resolvent (hρ.eigenvalues_nonneg _)
+    (hσ.eigenvalues_nonneg _) hs, ← Finset.sum_div, Finset.sum_sub_distrib, ← Finset.mul_sum]
+  rfl
 
 /-- The unit-interval resolvent formula for finite relative entropy. The integrand is
 interval integrable even for singular pairs with compatible supports. -/
@@ -217,10 +215,7 @@ private theorem relativeEntropyReal_sum_smul_le {κ : Type*} [Fintype κ]
     (spectralIntegrand_integral hA hB hsAB).1 hi fun s hs => ?_
   change spectralIntegrand hA.isHermitian hB.isHermitian s ≤ ∑ k, w k * f k s
   have htrace : A.trace.re = ∑ k, w k * (ρ k).trace.re := by
-    have hre (r : ℝ) (z : ℂ) : (r • z).re = r * z.re := Complex.reLm.map_smul r z
-    dsimp only [A]
-    rw [trace_sum, Complex.re_sum]
-    exact sum_congr rfl fun k _ => by rw [trace_smul, hre]
+    simp only [A, trace_sum, trace_smul, Complex.re_sum, Complex.real_smul, Complex.re_ofReal_mul]
   rw [spectralIntegrand_eq_resolvent hA hB hs, htrace]
   simp only [f, spectralIntegrand_eq_resolvent (hρ _) (hσ _) hs, ← mul_div_assoc]
   simp only [div_eq_mul_inv, ← sum_mul, mul_sub, sum_sub_distrib]

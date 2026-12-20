@@ -48,18 +48,16 @@ theorem one_sub_rootFidelity_le_traceDistance {ρ σ : Matrix ι ι ℂ}
     1 - rootFidelity ρ σ ≤ traceDistance ρ σ := by
   let P := CFC.sqrt ρ
   let Q := CFC.sqrt σ
-  have hP : P.PosSemidef := Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg ρ)
-  have hQ : Q.PosSemidef := Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg σ)
   have hp : P * P = ρ := CFC.sqrt_mul_sqrt_self _ hρ.posSemidef.nonneg
   have hq : Q * Q = σ := CFC.sqrt_mul_sqrt_self _ hσ.posSemidef.nonneg
-  have h := trace_sub_mul_self_le_traceNorm_mul_self_sub P Q hP hQ
+  have h := trace_sub_mul_self_le_traceNorm_mul_self_sub P Q
+    (CFC.sqrt_nonneg ρ).posSemidef (CFC.sqrt_nonneg σ).posSemidef
   rw [hp, hq, sub_mul, mul_sub, mul_sub, hp, hq, trace_sub, trace_sub, trace_sub,
     hρ.trace_eq_one, hσ.trace_eq_one, trace_mul_comm Q P] at h
   simp only [Complex.sub_re, Complex.one_re] at h
   have hf := re_trace_conjTranspose_mul_le_traceNorm (P * Q) 1 (one_mem _)
   rw [conjTranspose_one, Matrix.one_mul] at hf
-  change (P * Q).trace.re ≤ rootFidelity ρ σ at hf
-  unfold traceDistance
+  unfold traceDistance rootFidelity at *
   linarith
 
 omit [DecidableEq ι] in
@@ -102,21 +100,18 @@ theorem traceDistance_le_sqrt_one_sub_rootFidelity_sq {ρ σ : Matrix ι ι ℂ}
     traceDistance ρ σ ≤ Real.sqrt (1 - rootFidelity ρ σ ^ 2) := by
   let P := CFC.sqrt ρ
   let Q := CFC.sqrt σ
-  have hP : Pᴴ = P := (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg ρ)).isHermitian.eq
-  have hQ : Qᴴ = Q := (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg σ)).isHermitian.eq
+  have hP : Pᴴ = P := (CFC.sqrt_nonneg ρ).posSemidef.isHermitian.eq
+  have hQ : Qᴴ = Q := (CFC.sqrt_nonneg σ).posSemidef.isHermitian.eq
   obtain ⟨U, hU, hF, _⟩ := traceNorm_eq_max_re_trace (P * Q)
-  change (Uᴴ * (P * Q)).trace.re = rootFidelity ρ σ at hF
   let A := P * U
   have hA : A * Aᴴ = ρ := by
-    have hUU : U * Uᴴ = 1 := (mem_unitaryGroup_iff).mp hU
-    dsimp only [A]
-    rw [conjTranspose_mul, hP, ← Matrix.mul_assoc, Matrix.mul_assoc P, hUU, Matrix.mul_one]
-    exact CFC.sqrt_mul_sqrt_self _ hρ.posSemidef.nonneg
-  have hB : Q * Qᴴ = σ := by
-    rw [hQ]
-    exact CFC.sqrt_mul_sqrt_self _ hσ.posSemidef.nonneg
+    rw [show A * Aᴴ = P * (U * star U) * Pᴴ by
+        simp only [A, conjTranspose_mul, star_eq_conjTranspose, Matrix.mul_assoc],
+      (mem_unitaryGroup_iff).mp hU, Matrix.mul_one, hP,
+      CFC.sqrt_mul_sqrt_self _ hρ.posSemidef.nonneg]
+  have hB : Q * Qᴴ = σ := by rw [hQ, CFC.sqrt_mul_sqrt_self _ hσ.posSemidef.nonneg]
   have hf : (Q * Aᴴ).trace.re = rootFidelity ρ σ := by
-    rw [trace_mul_comm]
+    rw [trace_mul_comm, rootFidelity]
     simpa only [A, conjTranspose_mul, hP, Matrix.mul_assoc] using hF
   have h'f : (A * Qᴴ).trace.re = rootFidelity ρ σ := by
     rw [← conjTranspose_conjTranspose (A * Qᴴ), trace_conjTranspose,

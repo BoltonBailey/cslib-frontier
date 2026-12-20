@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.FidelityTraceDistance
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
-import CslibFrontier.Tactic.SumRing
 
 /-!
 # Mixed-state no-cloning under Kraus channels
@@ -67,36 +65,11 @@ namespace Cslib.Quantum
 open Matrix
 open scoped MatrixOrder ComplexOrder Kronecker
 
-/-! ### Canonical square-root purifications and extremal root fidelity -/
+/-! ### Extremal root fidelity -/
 
 section Extremal
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
-private noncomputable def purifySqrt (ρ : Matrix ι ι ℂ) : EuclideanSpace ℂ (ι × ι) :=
-  WithLp.toLp 2 fun ⟨i, k⟩ => CFC.sqrt ρ i k
-
-private theorem coefficients_purifySqrt (ρ : Matrix ι ι ℂ) :
-    coefficients (purifySqrt ρ) = CFC.sqrt ρ := by
-  ext i k
-  rfl
-
-private theorem partialTraceRight_pureState_purifySqrt {ρ : Matrix ι ι ℂ} (hρ : ρ.PosSemidef) :
-    partialTraceRight (pureState (purifySqrt ρ)) = ρ := by
-  rw [partialTraceRight_pureState_eq_coefficients, coefficients_purifySqrt,
-    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg ρ)).isHermitian.eq]
-  exact CFC.sqrt_mul_sqrt_self _ hρ.nonneg
-
-private theorem norm_purifySqrt {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) :
-    ‖purifySqrt ρ‖ = 1 := by
-  have ht : (pureState (purifySqrt ρ)).trace = 1 := by
-    rw [← trace_partialTraceRight, partialTraceRight_pureState_purifySqrt hρ.posSemidef,
-      hρ.trace_eq_one]
-  rw [trace_pureState] at ht
-  have hsq : ‖purifySqrt ρ‖ ^ 2 = 1 ^ 2 := by
-    rw [one_pow]
-    exact_mod_cast ht
-  exact (sq_eq_sq₀ (norm_nonneg _) zero_le_one).mp hsq
 
 /-- Root fidelity is nonnegative for arbitrary square matrices. -/
 theorem rootFidelity_nonneg (ρ σ : Matrix ι ι ℂ) : 0 ≤ rootFidelity ρ σ :=
@@ -107,11 +80,11 @@ theorem rootFidelity_le_one {ρ σ : Matrix ι ι ℂ}
     (hρ : IsDensityMatrix ρ) (hσ : IsDensityMatrix σ) :
     rootFidelity ρ σ ≤ 1 := by
   obtain ⟨U, _, hsq⟩ := exists_localUnitary_norm_sub_sq_eq
-    (purifySqrt ρ) (purifySqrt σ) (norm_purifySqrt hρ) (norm_purifySqrt hσ)
-  rw [partialTraceRight_pureState_purifySqrt hρ.posSemidef,
-    partialTraceRight_pureState_purifySqrt hσ.posSemidef] at hsq
-  have hnn : 0 ≤ ‖WithLp.toLp 2 (((1 : Matrix ι ι ℂ) ⊗ₖ U) *ᵥ (purifySqrt ρ).ofLp) -
-      purifySqrt σ‖ ^ 2 := sq_nonneg _
+    (matrixPurification (CFC.sqrt ρ)) (matrixPurification (CFC.sqrt σ))
+    (norm_sqrtPurification hρ) (norm_sqrtPurification hσ)
+  rw [partialTraceRight_pureState_sqrtPurification hρ.posSemidef,
+    partialTraceRight_pureState_sqrtPurification hσ.posSemidef] at hsq
+  have hnn : 0 ≤ 2 * (1 - rootFidelity ρ σ) := hsq ▸ sq_nonneg _
   linarith
 
 /-- Two positive semidefinite matrices have zero root fidelity if and only if their matrix product
@@ -121,20 +94,18 @@ theorem rootFidelity_eq_zero_iff_mul_eq_zero {ρ σ : Matrix ι ι ℂ}
     rootFidelity ρ σ = 0 ↔ ρ * σ = 0 := by
   let P := CFC.sqrt ρ
   let Q := CFC.sqrt σ
-  have hP : Pᴴ = P := (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg ρ)).isHermitian.eq
-  have hQ : Qᴴ = Q := (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg σ)).isHermitian.eq
   have hP2 : P * P = ρ := CFC.sqrt_mul_sqrt_self _ hρ.nonneg
   have hQ2 : Q * Q = σ := CFC.sqrt_mul_sqrt_self _ hσ.nonneg
   unfold rootFidelity
   rw [traceNorm_eq_zero_iff]
   refine ⟨fun hPQ => ?_, fun hρσ => ?_⟩
-  · calc
-      ρ * σ = P * (P * Q) * Q := by simp only [← hP2, ← hQ2, Matrix.mul_assoc]
+  · calc ρ * σ = P * (P * Q) * Q := by simp only [← hP2, ← hQ2, Matrix.mul_assoc]
       _ = 0 := by rw [hPQ, Matrix.mul_zero, Matrix.zero_mul]
   · apply Matrix.trace_conjTranspose_mul_self_eq_zero_iff.mp
     have htr : ((P * Q)ᴴ * (P * Q)).trace = (ρ * σ).trace := by
-      rw [conjTranspose_mul, hP, hQ, Matrix.mul_assoc, ← Matrix.mul_assoc P P Q, hP2,
-        trace_mul_comm Q, Matrix.mul_assoc, hQ2]
+      rw [conjTranspose_mul, (CFC.sqrt_nonneg ρ).posSemidef.isHermitian.eq,
+        (CFC.sqrt_nonneg σ).posSemidef.isHermitian.eq, Matrix.mul_assoc, ← Matrix.mul_assoc P P Q,
+        hP2, trace_mul_comm Q, Matrix.mul_assoc, hQ2]
     rw [htr, hρσ, trace_zero]
 
 /-- Two density matrices have root fidelity `1` if and only if they are equal. -/
@@ -143,28 +114,18 @@ theorem rootFidelity_eq_one_iff_eq {ρ σ : Matrix ι ι ℂ}
     rootFidelity ρ σ = 1 ↔ ρ = σ := by
   refine ⟨fun hf => ?_, fun h => ?_⟩
   · obtain ⟨U, hU, hsq⟩ := exists_localUnitary_norm_sub_sq_eq
-      (purifySqrt ρ) (purifySqrt σ) (norm_purifySqrt hρ) (norm_purifySqrt hσ)
-    rw [partialTraceRight_pureState_purifySqrt hρ.posSemidef,
-      partialTraceRight_pureState_purifySqrt hσ.posSemidef, hf, sub_self, mul_zero] at hsq
-    have heq : WithLp.toLp 2 (((1 : Matrix ι ι ℂ) ⊗ₖ U) *ᵥ (purifySqrt ρ).ofLp) =
-        purifySqrt σ :=
-      sub_eq_zero.mp (norm_eq_zero.mp (sq_eq_zero_iff.mp hsq))
-    have hUU : Uᵀ * Uᵀᴴ = 1 :=
-      (mem_unitaryGroup_iff).mp (transpose_mem_unitaryGroup_iff.mpr hU)
+      (matrixPurification (CFC.sqrt ρ)) (matrixPurification (CFC.sqrt σ))
+      (norm_sqrtPurification hρ) (norm_sqrtPurification hσ)
+    rw [partialTraceRight_pureState_sqrtPurification hρ.posSemidef,
+      partialTraceRight_pureState_sqrtPurification hσ.posSemidef, hf, sub_self, mul_zero] at hsq
+    have heq := sub_eq_zero.mp (norm_eq_zero.mp (sq_eq_zero_iff.mp hsq))
     have hpt := congrArg (fun x => partialTraceRight (pureState x)) heq
-    rw [partialTraceRight_pureState_eq_coefficients, coefficients_one_kronecker,
-      conjTranspose_mul, Matrix.mul_assoc, ← Matrix.mul_assoc Uᵀ, hUU, Matrix.one_mul,
-      ← partialTraceRight_pureState_eq_coefficients,
-      partialTraceRight_pureState_purifySqrt hρ.posSemidef,
-      partialTraceRight_pureState_purifySqrt hσ.posSemidef] at hpt
-    exact hpt
+    rwa [partialTraceRight_pureState_one_kronecker hU,
+      partialTraceRight_pureState_sqrtPurification hρ.posSemidef,
+      partialTraceRight_pureState_sqrtPurification hσ.posSemidef] at hpt
   · subst h
-    unfold rootFidelity Matrix.traceNorm
-    have hsqrt : CFC.sqrt ((CFC.sqrt ρ * CFC.sqrt ρ)ᴴ * (CFC.sqrt ρ * CFC.sqrt ρ)) = ρ := by
-      rw [CFC.sqrt_mul_sqrt_self _ hρ.posSemidef.nonneg]
-      apply CFC.sqrt_unique _ hρ.posSemidef.nonneg
-      rw [hρ.posSemidef.isHermitian.eq]
-    rw [hsqrt, hρ.trace_eq_one, Complex.one_re]
+    rw [rootFidelity, CFC.sqrt_mul_sqrt_self _ hρ.posSemidef.nonneg,
+      hρ.posSemidef.traceNorm_eq_trace_re, hρ.trace_eq_one, Complex.one_re]
 
 end Extremal
 
@@ -177,8 +138,8 @@ private theorem sqrt_kronecker {ι₁ ι₂ : Type*} [Fintype ι₁] [Fintype ι
     {A : Matrix ι₁ ι₁ ℂ} {B : Matrix ι₂ ι₂ ℂ}
     (hA : A.PosSemidef) (hB : B.PosSemidef) :
     CFC.sqrt (A ⊗ₖ B) = CFC.sqrt A ⊗ₖ CFC.sqrt B := by
-  apply CFC.sqrt_unique _ ((Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg A)).kronecker
-    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg B))).nonneg
+  apply CFC.sqrt_unique _
+    ((CFC.sqrt_nonneg A).posSemidef.kronecker (CFC.sqrt_nonneg B).posSemidef).nonneg
   rw [← mul_kronecker_mul, CFC.sqrt_mul_sqrt_self _ hA.nonneg,
     CFC.sqrt_mul_sqrt_self _ hB.nonneg]
 
@@ -186,15 +147,12 @@ private theorem traceNorm_kronecker_square {ι₁ ι₂ : Type*} [Fintype ι₁]
     [Fintype ι₂] [DecidableEq ι₂] (A : Matrix ι₁ ι₁ ℂ) (B : Matrix ι₂ ι₂ ℂ) :
     (A ⊗ₖ B).traceNorm = A.traceNorm * B.traceNorm := by
   unfold Matrix.traceNorm
-  have hAB : (A ⊗ₖ B)ᴴ * (A ⊗ₖ B) = (Aᴴ * A) ⊗ₖ (Bᴴ * B) := by
-    rw [conjTranspose_kronecker, mul_kronecker_mul]
-  rw [hAB, sqrt_kronecker (posSemidef_conjTranspose_mul_self A)
-    (posSemidef_conjTranspose_mul_self B), trace_kronecker]
-  have h₁ := (Complex.nonneg_iff.mp
-    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg (Aᴴ * A))).trace_nonneg).2
-  have h₂ := (Complex.nonneg_iff.mp
-    (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg (Bᴴ * B))).trace_nonneg).2
-  rw [Complex.mul_re, ← h₁, ← h₂, mul_zero, sub_zero]
+  rw [conjTranspose_kronecker, ← mul_kronecker_mul,
+    sqrt_kronecker (posSemidef_conjTranspose_mul_self A) (posSemidef_conjTranspose_mul_self B),
+    trace_kronecker, Complex.mul_re,
+    ← (Complex.nonneg_iff.mp (CFC.sqrt_nonneg (Aᴴ * A)).posSemidef.trace_nonneg).2,
+    ← (Complex.nonneg_iff.mp (CFC.sqrt_nonneg (Bᴴ * B)).posSemidef.trace_nonneg).2,
+    mul_zero, sub_zero]
 
 /-- **Multiplicativity of root fidelity** under Kronecker products of positive semidefinite
 matrices. -/
@@ -218,77 +176,59 @@ theorem rootFidelity_le_of_kraus {ι ι' α : Type*} [Fintype ι] [DecidableEq �
       rootFidelity (∑ j ∈ s, K j * ρ * (K j)ᴴ) (∑ j ∈ s, K j * σ * (K j)ᴴ) := by
   classical
   obtain ⟨U, hU, hoverlap⟩ :=
-    exists_localUnitary_inner_re_eq_rootFidelity (purifySqrt ρ) (purifySqrt σ)
-  rw [partialTraceRight_pureState_purifySqrt hρ,
-    partialTraceRight_pureState_purifySqrt hσ] at hoverlap
-  let ψ' : EuclideanSpace ℂ (ι × ι) :=
-    WithLp.toLp 2 (((1 : Matrix ι ι ℂ) ⊗ₖ U) *ᵥ (purifySqrt ρ).ofLp)
-  let φ : EuclideanSpace ℂ (ι × ι) := purifySqrt σ
-  have hψ'_pt : partialTraceRight (pureState ψ') = ρ := by
-    have hUU : Uᵀ * Uᵀᴴ = 1 :=
-      (mem_unitaryGroup_iff).mp (transpose_mem_unitaryGroup_iff.mpr hU)
-    rw [partialTraceRight_pureState_eq_coefficients, coefficients_one_kronecker,
-      conjTranspose_mul, Matrix.mul_assoc, ← Matrix.mul_assoc Uᵀ, hUU, Matrix.one_mul,
-      ← partialTraceRight_pureState_eq_coefficients, partialTraceRight_pureState_purifySqrt hρ]
-  let W : Matrix (ι' × (↥s × ι)) (ι × ι) ℂ :=
-    fun ⟨p, ⟨j, k⟩⟩ ⟨i, k'⟩ => if k = k' then K j.val p i else 0
-  have hW_mulVec (ξ : EuclideanSpace ℂ (ι × ι)) (p : ι') (j : ↥s) (k : ι) :
-      (W *ᵥ ξ.ofLp) (p, (j, k)) = ∑ i : ι, K j.val p i * ξ.ofLp (i, k) := by
-    simp only [W, mulVec, dotProduct, Fintype.sum_prod_type, ite_mul, zero_mul]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [Finset.sum_eq_single k (fun k' _ hk' => by simp [Ne.symm hk']) (by simp)]
-    simp
-  have hW : Wᴴ * W = 1 := by
-    ext ⟨i₁, k₁⟩ ⟨i₂, k₂⟩
-    have hlhs : (Wᴴ * W) (i₁, k₁) (i₂, k₂) =
-        ∑ p : ι', ∑ j : ↥s, ∑ k : ι,
-          star (if k = k₁ then K j.val p i₁ else 0) * (if k = k₂ then K j.val p i₂ else 0) := by
-      rw [Matrix.mul_apply, Fintype.sum_prod_type]
-      refine Finset.sum_congr rfl fun p _ => ?_
-      rw [Fintype.sum_prod_type]
-      exact Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun k _ => rfl
-    rw [hlhs, Matrix.one_apply]
-    by_cases hk : k₁ = k₂
-    · subst hk
-      have hsum : (∑ p : ι', ∑ j : ↥s, ∑ k : ι,
-          star (if k = k₁ then K j.val p i₁ else 0) * (if k = k₁ then K j.val p i₂ else 0)) =
-          ∑ j ∈ s, ((K j)ᴴ * K j) i₁ i₂ := by
-        sum_ring [apply_ite star, star_zero, ite_mul, zero_mul, Finset.sum_ite_eq',
-          Finset.mem_univ, ↓reduceIte, ← Finset.sum_coe_sort s, Matrix.mul_apply,
-          conjTranspose_apply]
-      rw [hsum, ← Matrix.sum_apply, hK, Matrix.one_apply]
-      simp
-    · rw [ite_eq_right_iff.mpr fun h' => absurd (Prod.mk.inj h').2 hk]
-      refine Finset.sum_eq_zero fun p _ => Finset.sum_eq_zero fun j _ =>
-        Finset.sum_eq_zero fun k _ => ?_
-      by_cases hk₁ : k = k₁
-      · subst hk₁; simp [hk]
-      · simp [hk₁]
-  have hW_pt (ξ : EuclideanSpace ℂ (ι × ι)) :
-      partialTraceRight (pureState (W.toEuclideanLin ξ)) =
-        ∑ j ∈ s, K j * partialTraceRight (pureState ξ) * (K j)ᴴ := by
+    exists_localUnitary_inner_re_eq_rootFidelity
+      (matrixPurification (CFC.sqrt ρ)) (matrixPurification (CFC.sqrt σ))
+  rw [partialTraceRight_pureState_sqrtPurification hρ,
+    partialTraceRight_pureState_sqrtPurification hσ] at hoverlap
+  let A : Matrix ι ι ℂ := CFC.sqrt ρ * Uᵀ
+  let B : Matrix ι ι ℂ := CFC.sqrt σ
+  let lift (M : Matrix ι ι ℂ) : Matrix ι' (↥s × ι) ℂ := fun p ⟨j, k⟩ => (K j.val * M) p k
+  have hpt (M : Matrix ι ι ℂ) :
+      partialTraceRight (pureState (matrixPurification (lift M))) =
+        ∑ j ∈ s, K j * (M * Mᴴ) * (K j)ᴴ := by
+    rw [partialTraceRight_pureState_matrixPurification]
     ext p₁ p₂
-    simp only [partialTraceRight_apply, pureState_apply, Matrix.toEuclideanLin,
-      Matrix.toLpLin_apply, Fintype.sum_prod_type, Matrix.sum_apply]
-    rw [← Finset.sum_coe_sort s]
+    rw [Matrix.mul_apply, Fintype.sum_prod_type, Matrix.sum_apply,
+      ← Finset.sum_coe_sort s (fun j => (K j * (M * Mᴴ) * (K j)ᴴ) p₁ p₂)]
     refine Finset.sum_congr rfl fun j _ => ?_
-    simp only [hW_mulVec, star_sum, star_mul', Matrix.mul_apply, conjTranspose_apply,
-      partialTraceRight_apply, pureState_apply, Finset.sum_mul, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    sum_ring
-  have hW_inner : inner ℂ (W.toEuclideanLin ψ') (W.toEuclideanLin φ) = inner ℂ ψ' φ := by
-    rw [EuclideanSpace.inner_eq_star_dotProduct, EuclideanSpace.inner_eq_star_dotProduct,
-      dotProduct_comm _ (star _), dotProduct_comm _ (star _)]
-    change star (W *ᵥ ψ'.ofLp) ⬝ᵥ (W *ᵥ φ.ofLp) = star ψ'.ofLp ⬝ᵥ φ.ofLp
-    rw [star_mulVec, ← dotProduct_mulVec, mulVec_mulVec, hW, one_mulVec]
+    have hj : (K j.val * M) * (K j.val * M)ᴴ = K j.val * (M * Mᴴ) * (K j.val)ᴴ := by
+      rw [conjTranspose_mul]
+      simp only [Matrix.mul_assoc]
+    rw [← hj, Matrix.mul_apply]
+    rfl
+  have hinner :
+      inner ℂ (matrixPurification (lift A)) (matrixPurification (lift B)) =
+        inner ℂ (WithLp.toLp 2 (((1 : Matrix ι ι ℂ) ⊗ₖ U) *ᵥ
+          (matrixPurification (CFC.sqrt ρ)).ofLp)) (matrixPurification (CFC.sqrt σ)) := by
+    rw [inner_matrixPurification, inner_eq_trace_coefficients, coefficients_one_kronecker,
+      coefficients_matrixPurification, coefficients_matrixPurification]
+    calc ((lift A)ᴴ * lift B).trace
+        = ∑ j : ↥s, ((K j.val * A)ᴴ * (K j.val * B)).trace := by
+          rw [Matrix.trace, Fintype.sum_prod_type]
+          refine Finset.sum_congr rfl fun j _ => ?_
+          rw [Matrix.trace]
+          refine Finset.sum_congr rfl fun y _ => ?_
+          rw [diag_apply, diag_apply, Matrix.mul_apply, Matrix.mul_apply]
+          rfl
+      _ = (Aᴴ * (∑ j ∈ s, (K j)ᴴ * K j) * B).trace := by
+          rw [Finset.sum_coe_sort s (fun j => ((K j * A)ᴴ * (K j * B)).trace), ← trace_sum,
+            Matrix.mul_sum, Matrix.sum_mul]
+          congr 1
+          refine Finset.sum_congr rfl fun j _ => ?_
+          rw [conjTranspose_mul]
+          simp only [Matrix.mul_assoc]
+      _ = (Aᴴ * B).trace := by rw [hK, Matrix.mul_one]
+  have hAA : A * Aᴴ = ρ := by
+    have hUU : Uᵀ * Uᵀᴴ = 1 := (mem_unitaryGroup_iff).mp (transpose_mem_unitaryGroup_iff.mpr hU)
+    dsimp only [A]
+    rw [conjTranspose_mul, Matrix.mul_assoc, ← Matrix.mul_assoc Uᵀ, hUU, Matrix.one_mul,
+      (CFC.sqrt_nonneg ρ).posSemidef.isHermitian.eq, CFC.sqrt_mul_sqrt_self _ hρ.nonneg]
+  have hBB : B * Bᴴ = σ := by
+    dsimp only [B]
+    rw [(CFC.sqrt_nonneg σ).posSemidef.isHermitian.eq, CFC.sqrt_mul_sqrt_self _ hσ.nonneg]
   have hub := inner_localUnitary_re_le_rootFidelity
-    (W.toEuclideanLin ψ') (W.toEuclideanLin φ) 1 (one_mem _)
-  have hid : WithLp.toLp 2
-      (((1 : Matrix ι' ι' ℂ) ⊗ₖ (1 : Matrix (↥s × ι) (↥s × ι) ℂ)) *ᵥ
-        (W.toEuclideanLin ψ').ofLp) = W.toEuclideanLin ψ' := by
-    rw [one_kronecker_one, one_mulVec]
-  rw [hid, hW_inner, hW_pt ψ', hW_pt φ, hψ'_pt,
-    partialTraceRight_pureState_purifySqrt hσ] at hub
+    (matrixPurification (lift A)) (matrixPurification (lift B)) 1 (one_mem _)
+  rw [one_kronecker_one, one_mulVec, hinner, hpt A, hpt B, hAA, hBB] at hub
   exact hoverlap ▸ hub
 
 end KroneckerAndKraus
@@ -330,10 +270,7 @@ theorem not_exists_kraus_clone [Nontrivial ι] (s : Finset α) :
   let ρ : Matrix ι ι ℂ := pureState (ket i)
   let σ : Matrix ι ι ℂ := (Fintype.card ι : ℂ)⁻¹ • (1 : Matrix ι ι ℂ)
   have hρ : IsDensityMatrix ρ := isDensityMatrix_pureState (norm_ket i)
-  have hσ : IsDensityMatrix σ := by
-    rw [show σ = partialTraceLeft (pureState (maxEntangled ι)) from
-      (partialTraceLeft_pureState_maxEntangled (ι := ι)).symm]
-    exact (isDensityMatrix_pureState (norm_maxEntangled (ι := ι))).partialTraceLeft
+  have hσ : IsDensityMatrix σ := isDensityMatrix_invCard_smul_one
   have hc0 : (Fintype.card ι : ℂ)⁻¹ ≠ 0 :=
     inv_ne_zero (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
   rcases mul_eq_zero_or_eq_of_kraus_clone s K hK hρ hσ (hclone ρ hρ) (hclone σ hσ) with h0 | heq

@@ -16,12 +16,24 @@ Multiplication by an operator that acts only on the retained system passes throu
 the partial trace on either side. Under the matrix trace pairing, tensoring with
 the identity is therefore adjoint to discarding the traced-out system.
 
+## Main definitions
+
+* `stinespringIsometry`: the Stinespring dilation isometry `Matrix (ι' × ↥s) ι ℂ` of a Kraus
+  operator family.
+
 ## Main results
 
 * `partialTraceRight_kronecker_one_mul`, `partialTraceRight_mul_kronecker_one`:
   multiplication on the retained system commutes with discarding the second system.
 * `trace_kronecker_one_mul`, `trace_one_kronecker_mul`: the resulting trace pairing identities
   for the first and second systems.
+* `partialTraceRight_kronecker_conj_unitary`, `partialTraceLeft_kronecker_conj_unitary`:
+  local product-unitary conjugation acts only on the retained marginal.
+* `conjTranspose_stinespringIsometry_mul`, `partialTraceRight_stinespringIsometry_conj`,
+  `IsDensityMatrix.kraus`: Stinespring isometric dilation and density-matrix preservation for
+  trace-preserving Kraus channels.
+* `sum_conjTranspose_single_mul_self`, `sum_single_mul_conj_eq_single_trace`: completeness and
+  trace-channel action of single-rank quantum-to-classical Kraus families.
 -/
 
 public section
@@ -125,5 +137,148 @@ theorem partialTraceRight_kraus [DecidableEq ι] {α : Type*} (s : Finset α)
   rw [← htrace, ← htrace ρ, map_sum]
   simp only [map_mul, hstar, hswap]
   exact partialTraceLeft_kraus s K hK (e ρ)
+
+omit [Fintype κ] [DecidableEq κ] [CommSemiring R] in
+/-- Partial trace over the first system preserves subtraction. -/
+theorem partialTraceLeft_sub {S : Type*} [AddCommGroup S] (ρ σ : Matrix (ι × κ) (ι × κ) S) :
+    partialTraceLeft (ρ - σ) = partialTraceLeft ρ - partialTraceLeft σ := by
+  ext k k'
+  simp only [partialTraceLeft_apply, Matrix.sub_apply, Finset.sum_sub_distrib]
+
+omit [Fintype ι] [DecidableEq κ] [CommSemiring R] in
+/-- Partial trace over the second system preserves subtraction. -/
+theorem partialTraceRight_sub {S : Type*} [AddCommGroup S] (ρ σ : Matrix (ι × κ) (ι × κ) S) :
+    partialTraceRight (ρ - σ) = partialTraceRight ρ - partialTraceRight σ := by
+  ext i i'
+  simp only [partialTraceRight_apply, Matrix.sub_apply, Finset.sum_sub_distrib]
+
+omit [Fintype ι] [DecidableEq κ] [CommSemiring R] in
+/-- Partial trace over the second system commutes with real scalar multiplication. -/
+theorem partialTraceRight_real_smul (c : ℝ) (ρ : Matrix (ι × κ) (ι × κ) ℂ) :
+    partialTraceRight (c • ρ) = c • partialTraceRight ρ := by
+  simpa only [Complex.coe_smul] using partialTraceRight_smul (c : ℂ) ρ
+
+omit [CommSemiring R] in
+/-- Conjugating by a product operator with a unitary second factor conjugates the right partial
+trace by the first factor. -/
+theorem partialTraceRight_kronecker_conj_unitary (U : Matrix ι ι ℂ) {W : Matrix κ κ ℂ}
+    (hW : W ∈ unitaryGroup κ ℂ) (ρ : Matrix (ι × κ) (ι × κ) ℂ) :
+    partialTraceRight ((U ⊗ₖ W) * ρ * (U ⊗ₖ W)ᴴ) = U * partialTraceRight ρ * Uᴴ := by
+  classical
+  have hstep : U ⊗ₖ W = (U ⊗ₖ (1 : Matrix κ κ ℂ)) * ((1 : Matrix ι ι ℂ) ⊗ₖ W) := by
+    rw [← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul]
+  have heq : (U ⊗ₖ W) * ρ * (U ⊗ₖ W)ᴴ =
+      (U ⊗ₖ (1 : Matrix κ κ ℂ)) *
+        (((1 : Matrix ι ι ℂ) ⊗ₖ W) * ρ * ((1 : Matrix ι ι ℂ) ⊗ₖ W)ᴴ) *
+        (Uᴴ ⊗ₖ (1 : Matrix κ κ ℂ)) := by
+    rw [hstep, conjTranspose_mul, conjTranspose_kronecker U (1 : Matrix κ κ ℂ),
+      conjTranspose_one]
+    simp only [Matrix.mul_assoc]
+  have htrW : partialTraceRight
+      (((1 : Matrix ι ι ℂ) ⊗ₖ W) * ρ * ((1 : Matrix ι ι ℂ) ⊗ₖ W)ᴴ) = partialTraceRight ρ := by
+    simpa only [Finset.sum_singleton] using partialTraceRight_kraus {()} (fun _ => W)
+      (by simpa only [Finset.sum_singleton, star_eq_conjTranspose] using
+        (mem_unitaryGroup_iff').mp hW) ρ
+  rw [heq, partialTraceRight_mul_kronecker_one, partialTraceRight_kronecker_one_mul, htrW]
+
+omit [DecidableEq κ] [CommSemiring R] in
+/-- Conjugating by a product operator with a unitary first factor conjugates the left partial trace
+by the second factor. -/
+theorem partialTraceLeft_kronecker_conj_unitary [DecidableEq ι] {U : Matrix ι ι ℂ}
+    (hU : U ∈ unitaryGroup ι ℂ) (W : Matrix κ κ ℂ) (ρ : Matrix (ι × κ) (ι × κ) ℂ) :
+    partialTraceLeft ((U ⊗ₖ W) * ρ * (U ⊗ₖ W)ᴴ) = W * partialTraceLeft ρ * Wᴴ := by
+  let f := reindexAlgEquiv ℂ ℂ (Equiv.prodComm ι κ)
+  have hf_kr (A : Matrix ι ι ℂ) (B : Matrix κ κ ℂ) : f (A ⊗ₖ B) = B ⊗ₖ A := by
+    ext ⟨_, _⟩ ⟨_, _⟩
+    exact mul_comm _ _
+  have hfρ : f ((U ⊗ₖ W) * ρ * (U ⊗ₖ W)ᴴ) = (W ⊗ₖ U) * f ρ * (W ⊗ₖ U)ᴴ := by
+    rw [map_mul, map_mul, show f (U ⊗ₖ W)ᴴ = (f (U ⊗ₖ W))ᴴ from rfl, hf_kr]
+  rw [← partialTraceRight_reindex_prodComm, show reindex (Equiv.prodComm ι κ)
+      (Equiv.prodComm ι κ) ((U ⊗ₖ W) * ρ * (U ⊗ₖ W)ᴴ) = f ((U ⊗ₖ W) * ρ * (U ⊗ₖ W)ᴴ) from rfl,
+    hfρ, partialTraceRight_kronecker_conj_unitary W hU (f ρ),
+    show f ρ = reindex (Equiv.prodComm ι κ) (Equiv.prodComm ι κ) ρ from rfl,
+    partialTraceRight_reindex_prodComm]
+
+/-! ### Stinespring dilation and quantum-to-classical Kraus channels -/
+
+/-- The **Stinespring dilation isometry** `V : Matrix (ι' × ↥s) ι ℂ` stacking a Kraus operator
+family `{Kⱼ}_{j ∈ s}` across an environment register `↥s`. -/
+@[expose] def stinespringIsometry {α ι ι' : Type*} (s : Finset α) (K : α → Matrix ι' ι ℂ) :
+    Matrix (ι' × ↥s) ι ℂ :=
+  Matrix.of fun p j => K p.2.val p.1 j
+
+omit [Fintype ι] [Fintype κ] [DecidableEq κ] [CommSemiring R] in
+/-- A trace-preserving Kraus family (`∑ j ∈ s, (K j)ᴴ * K j = 1`) induces a rectangular
+Stinespring isometry `Vᴴ * V = 1`. -/
+theorem conjTranspose_stinespringIsometry_mul {α ι' : Type*} [Fintype ι'] [DecidableEq ι]
+    (s : Finset α) (K : α → Matrix ι' ι ℂ) (hK : ∑ j ∈ s, (K j)ᴴ * K j = 1) :
+    (stinespringIsometry s K)ᴴ * stinespringIsometry s K = 1 := by
+  ext i j
+  rw [Matrix.mul_apply, Fintype.sum_prod_type_right]
+  calc ∑ a : ↥s, ∑ i' : ι', (stinespringIsometry s K)ᴴ i (i', a) *
+        stinespringIsometry s K (i', a) j
+      = ∑ a : ↥s, ((K a.val)ᴴ * K a.val) i j := by
+        refine sum_congr rfl fun a _ => ?_
+        simp only [Matrix.mul_apply, conjTranspose_apply, stinespringIsometry, of_apply]
+    _ = (∑ a ∈ s, (K a)ᴴ * K a) i j := by
+        rw [Finset.sum_coe_sort s (fun a => ((K a)ᴴ * K a) i j), Matrix.sum_apply]
+    _ = (1 : Matrix ι ι ℂ) i j := by rw [hK]
+
+omit [Fintype κ] [DecidableEq κ] [CommSemiring R] in
+/-- Tracing out the environment register `↥s` of the Stinespring dilation recovers the Kraus
+channel `A ↦ ∑ j ∈ s, K j * A * (K j)ᴴ`. -/
+theorem partialTraceRight_stinespringIsometry_conj {α ι' : Type*}
+    (s : Finset α) (K : α → Matrix ι' ι ℂ) (A : Matrix ι ι ℂ) :
+    partialTraceRight (stinespringIsometry s K * A * (stinespringIsometry s K)ᴴ) =
+      ∑ j ∈ s, K j * A * (K j)ᴴ := by
+  ext i' j'
+  rw [partialTraceRight_apply, Matrix.sum_apply,
+    ← Finset.sum_coe_sort s (fun a => (K a * A * (K a)ᴴ) i' j')]
+  refine sum_congr rfl fun a _ => ?_
+  simp only [Matrix.mul_apply, conjTranspose_apply, stinespringIsometry, of_apply]
+
+omit [Fintype κ] [DecidableEq κ] [CommSemiring R] in
+/-- A trace-preserving Kraus channel sends density matrices to density matrices. -/
+theorem IsDensityMatrix.kraus {α ι' : Type*} [Fintype ι'] [DecidableEq ι]
+    (s : Finset α) (K : α → Matrix ι' ι ℂ) (hK : ∑ j ∈ s, (K j)ᴴ * K j = 1)
+    {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) :
+    IsDensityMatrix (∑ j ∈ s, K j * ρ * (K j)ᴴ) := by
+  rw [← partialTraceRight_stinespringIsometry_conj s K ρ]
+  exact (hρ.conj_isometry (conjTranspose_stinespringIsometry_mul s K hK)).partialTraceRight
+
+omit [Fintype κ] [DecidableEq κ] [CommSemiring R] in
+/-- Completeness sum for single-rank quantum-to-classical Kraus operators `single b i 1 * A`:
+summing `(single b i 1 * A)ᴴ * (single b i 1 * A)` over `i` recovers `Aᴴ * A`. -/
+theorem sum_conjTranspose_single_mul_self {β ι' : Type*} [Fintype β] [DecidableEq β]
+    [DecidableEq ι] (b : β) (A : Matrix ι ι' ℂ) :
+    ∑ i : ι, (single b i (1 : ℂ) * A)ᴴ * (single b i (1 : ℂ) * A) = Aᴴ * A := by
+  have hterm (i : ι) :
+      (single b i (1 : ℂ) * A)ᴴ * (single b i (1 : ℂ) * A) = Aᴴ * single i i (1 : ℂ) * A := by
+    rw [conjTranspose_mul, conjTranspose_single, star_one, Matrix.mul_assoc,
+      ← Matrix.mul_assoc (single i b (1 : ℂ)), single_mul_single_same, one_mul, Matrix.mul_assoc]
+  simp_rw [hterm]
+  rw [← Matrix.sum_mul, ← Matrix.mul_sum, sum_single_one, Matrix.mul_one]
+
+omit [Fintype κ] [DecidableEq κ] [CommSemiring R] in
+/-- Channel action of single-rank quantum-to-classical Kraus operators `single b i 1 * A`:
+conjugating `X` and summing over `i` places `Tr(A * X * Aᴴ)` in entry `(b, b)`. -/
+theorem sum_single_mul_conj_eq_single_trace {β ι' : Type*} [Fintype ι'] [DecidableEq β]
+    [DecidableEq ι] (b : β) (A : Matrix ι ι' ℂ) (X : Matrix ι' ι' ℂ) :
+    ∑ i : ι, (single b i (1 : ℂ) * A) * X * (single b i (1 : ℂ) * A)ᴴ =
+      single b b (A * X * Aᴴ).trace := by
+  have hterm (i : ι) :
+      (single b i (1 : ℂ) * A) * X * (single b i (1 : ℂ) * A)ᴴ =
+        single b b ((A * X * Aᴴ) i i) := by
+    rw [conjTranspose_mul, conjTranspose_single, star_one,
+      show single b i (1 : ℂ) * A * X * (Aᴴ * single i b (1 : ℂ)) =
+        single b i (1 : ℂ) * (A * X * Aᴴ) * single i b (1 : ℂ) by simp only [Matrix.mul_assoc],
+      Matrix.single_mul_mul_single, one_mul, mul_one]
+  simp_rw [hterm]
+  ext p q
+  rw [Matrix.sum_apply]
+  by_cases hpq : b = p ∧ b = q
+  · rcases hpq with ⟨rfl, rfl⟩
+    simp only [single_apply_same, Matrix.trace, diag_apply]
+  · simp only [single_apply, hpq, ↓reduceIte, Finset.sum_const_zero]
 
 end Cslib.Quantum

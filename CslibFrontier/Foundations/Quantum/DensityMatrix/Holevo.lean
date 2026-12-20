@@ -10,18 +10,13 @@ module
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumEntropy
 public import CslibFrontier.Foundations.Quantum.POVM.Density
 public import CslibFrontier.Probability.MutualInformation
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefKernel
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockCFC
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonal
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
-import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyDataProcessing
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropyDomination
 import CslibFrontier.Probability.Divergence
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Probability.PMF.ToReal
-import Mathlib.Data.Matrix.Block
-import Mathlib.LinearAlgebra.Lagrange
-import CslibFrontier.Tactic.SumRing
 
 /-!
 # Von Neumann entropy, Holevo's bound, and superdense-coding optimality
@@ -113,55 +108,50 @@ section KrausDataProcessing
 
 variable {ι ι' κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
 
-private theorem pow_succ_conj_isometry {V : Matrix κ ι ℂ} (hV : Vᴴ * V = 1)
-    (A : Matrix ι ι ℂ) (n : ℕ) : (V * A * Vᴴ) ^ (n + 1) = V * A ^ (n + 1) * Vᴴ := by
-  induction n with
-  | zero => simp only [zero_add, pow_one]
-  | succ n ih =>
-    rw [pow_succ (V * A * Vᴴ) (n + 1), ih]
-    calc
-      (V * A ^ (n + 1) * Vᴴ) * (V * A * Vᴴ)
-          = V * (A ^ (n + 1) * (Vᴴ * V) * A) * Vᴴ := by simp only [Matrix.mul_assoc]
-      _ = V * A ^ (n + 2) * Vᴴ := by rw [hV, Matrix.mul_one, ← pow_succ]
-
-private theorem aeval_conj_isometry {V : Matrix κ ι ℂ} (hV : Vᴴ * V = 1)
-    (A : Matrix ι ι ℂ) {P : Polynomial ℝ} (hP : P.eval 0 = 0) :
-    Polynomial.aeval (V * A * Vᴴ) P = V * Polynomial.aeval A P * Vᴴ := by
-  obtain ⟨Q, hQ⟩ := Polynomial.dvd_iff_isRoot.mpr hP
-  rw [map_zero, sub_zero] at hQ
-  subst hQ
-  clear hP
-  induction Q using Polynomial.induction_on' with
-  | add p q ihp ihq =>
-    rw [mul_add, map_add, map_add, Matrix.mul_add, Matrix.add_mul, ihp, ihq]
-  | monomial n r =>
-    have hmon : Polynomial.X * Polynomial.monomial n r = Polynomial.monomial (n + 1) r := by
-      rw [Polynomial.X, Polynomial.monomial_mul_monomial, one_mul, add_comm 1 n]
-    rw [hmon, Polynomial.aeval_monomial, Polynomial.aeval_monomial]
-    simp only [Algebra.algebraMap_eq_smul_one, smul_mul_assoc, Matrix.one_mul, Matrix.mul_smul,
-      Matrix.smul_mul]
-    rw [pow_succ_conj_isometry hV A n]
-
 private theorem cfc_conj_isometry {f : ℝ → ℝ} (hf0 : f 0 = 0) {V : Matrix κ ι ℂ}
     (hV : Vᴴ * V = 1) {A : Matrix ι ι ℂ} (hA : A.IsHermitian) :
     cfc f (V * A * Vᴴ) = V * cfc f A * Vᴴ := by
-  classical
-  have hVA : IsSelfAdjoint (V * A * Vᴴ) := by
+  let Q := V * A * Vᴴ
+  have hQ : Q.IsHermitian := by
     change (V * A * Vᴴ)ᴴ = V * A * Vᴴ
     rw [conjTranspose_mul, conjTranspose_mul, conjTranspose_conjTranspose, hA.eq, Matrix.mul_assoc]
-  let T : Set ℝ := insert 0 (spectrum ℝ (V * A * Vᴴ) ∪ spectrum ℝ A)
-  have hT : T.Finite :=
-    ((V * A * Vᴴ).finite_real_spectrum.union A.finite_real_spectrum).insert 0
-  let P := Lagrange.interpolate hT.toFinset id f
-  have hp (r : ℝ) (hr : r ∈ T) : P.eval r = f r :=
-    Lagrange.eval_interpolate_at_node f (Set.injOn_id _) (hT.mem_toFinset.mpr hr)
-  have hcVA : cfc f (V * A * Vᴴ) = Polynomial.aeval (V * A * Vᴴ) P := by
-    rw [← cfc_polynomial P (V * A * Vᴴ) hVA]
-    exact cfc_congr fun r hr => (hp r (Set.mem_insert_of_mem _ (Or.inl hr))).symm
-  have hcA : cfc f A = Polynomial.aeval A P := by
-    rw [← cfc_polynomial P A hA.isSelfAdjoint]
-    exact cfc_congr fun r hr => (hp r (Set.mem_insert_of_mem _ (Or.inr hr))).symm
-  rw [hcVA, hcA, aeval_conj_isometry hV A ((hp 0 (Set.mem_insert 0 _)).trans hf0)]
+  have hQV : Q * V = V * A := by
+    simp only [Q, Matrix.mul_assoc, hV, Matrix.mul_one]
+  have hPQ : (1 - V * Vᴴ) * Q = 0 := by
+    simp only [Q, Matrix.sub_mul, Matrix.one_mul, Matrix.mul_assoc]
+    rw [← Matrix.mul_assoc Vᴴ V, hV, Matrix.one_mul, sub_self]
+  let U : Matrix κ κ ℂ := hQ.eigenvectorUnitary
+  have hP_cfc : (1 - V * Vᴴ) * cfc f Q = 0 := by
+    have hspec : Q = U * diagonal (fun j => (hQ.eigenvalues j : ℂ)) * Uᴴ := hQ.spectral_theorem
+    have hcfc : cfc f Q = U * diagonal (fun j => (f (hQ.eigenvalues j) : ℂ)) * Uᴴ := hQ.cfc_eq f
+    have hPU_diag : (1 - V * Vᴴ) * U * diagonal (fun j => (hQ.eigenvalues j : ℂ)) = 0 := by
+      have hU1 : Uᴴ * U = 1 := Unitary.coe_star_mul_self hQ.eigenvectorUnitary
+      have := congrArg (· * U) hPQ
+      rw [Matrix.zero_mul, hspec] at this
+      simpa only [Matrix.mul_assoc, hU1, Matrix.mul_one] using this
+    rw [hcfc, ← Matrix.mul_assoc, ← Matrix.mul_assoc]
+    suffices h : (1 - V * Vᴴ) * U * diagonal (fun j => (f (hQ.eigenvalues j) : ℂ)) = 0 by
+      rw [h, Matrix.zero_mul]
+    ext i j
+    simp only [mul_diagonal, Matrix.zero_apply]
+    by_cases hev : hQ.eigenvalues j = 0
+    · simp [hev, hf0]
+    · have hij := congrFun (congrFun hPU_diag i) j
+      simp only [mul_diagonal, Matrix.zero_apply] at hij
+      have hz : (((1 : Matrix κ κ ℂ) - V * Vᴴ) * U) i j = 0 :=
+        (mul_eq_zero.mp hij).resolve_right (Complex.ofReal_ne_zero.mpr hev)
+      rw [hz, zero_mul]
+  have hP_left : V * Vᴴ * cfc f Q = cfc f Q := by
+    rwa [Matrix.sub_mul, Matrix.one_mul, sub_eq_zero, eq_comm] at hP_cfc
+  have hP_right : cfc f Q * (V * Vᴴ) = cfc f Q := by
+    have hcfc_herm : (cfc f Q)ᴴ = cfc f Q := cfc_predicate f Q
+    simpa only [conjTranspose_mul, conjTranspose_conjTranspose, hcfc_herm, Matrix.mul_assoc] using
+      congrArg conjTranspose hP_left
+  calc cfc f Q
+      = V * Vᴴ * cfc f Q * (V * Vᴴ) := by rw [hP_left, hP_right]
+    _ = V * (Vᴴ * cfc f Q * V) * Vᴴ := by simp only [Matrix.mul_assoc]
+    _ = V * cfc f A * Vᴴ := by
+        rw [Cslib.ForMathlib.Matrix.conjTranspose_mul_cfc_mul_of_mul_eq f hV hQ hQV]
 
 omit [DecidableEq κ] in
 private theorem supportLE_conj_isometry_iff {V : Matrix κ ι ℂ} (hV : Vᴴ * V = 1)
@@ -213,26 +203,11 @@ theorem relativeEntropy_kraus_le [Fintype ι'] [DecidableEq ι']
     relativeEntropy (∑ a ∈ s, K a * ρ * (K a)ᴴ) (∑ a ∈ s, K a * σ * (K a)ᴴ) ≤
       relativeEntropy ρ σ := by
   classical
-  let V : Matrix (ι' × ↥s) ι ℂ := Matrix.of fun p j => K p.2.val p.1 j
-  have hV : Vᴴ * V = 1 := by
-    ext i j
-    rw [Matrix.mul_apply, Fintype.sum_prod_type_right]
-    calc
-      ∑ a : ↥s, ∑ i' : ι', Vᴴ i (i', a) * V (i', a) j
-          = ∑ a : ↥s, ((K a.val)ᴴ * K a.val) i j := by
-            refine sum_congr rfl fun a _ => ?_
-            simp only [Matrix.mul_apply, conjTranspose_apply, V, of_apply]
-      _ = (∑ a ∈ s, (K a)ᴴ * K a) i j := by
-            rw [Finset.sum_coe_sort s (fun a => ((K a)ᴴ * K a) i j), Matrix.sum_apply]
-      _ = (1 : Matrix ι ι ℂ) i j := by rw [hK]
-  have htr (A : Matrix ι ι ℂ) :
-      partialTraceRight (V * A * Vᴴ) = ∑ a ∈ s, K a * A * (K a)ᴴ := by
-    ext i' j'
-    rw [partialTraceRight_apply, Matrix.sum_apply,
-      ← Finset.sum_coe_sort s (fun a => (K a * A * (K a)ᴴ) i' j')]
-    refine sum_congr rfl fun a _ => ?_
-    simp only [Matrix.mul_apply, conjTranspose_apply, V, of_apply]
-  rw [← htr ρ, ← htr σ, ← relativeEntropy_conj_isometry hV hρ hσ]
+  let V := stinespringIsometry s K
+  have hV : Vᴴ * V = 1 := conjTranspose_stinespringIsometry_mul s K hK
+  rw [← partialTraceRight_stinespringIsometry_conj s K ρ,
+    ← partialTraceRight_stinespringIsometry_conj s K σ,
+    ← relativeEntropy_conj_isometry hV hρ hσ]
   exact relativeEntropy_partialTraceRight_le
     (hρ.mul_mul_conjTranspose_same V) (hσ.mul_mul_conjTranspose_same V)
 
@@ -254,43 +229,28 @@ private theorem isHermitian_diagonal_real {μ : Type*} [DecidableEq μ] (d : μ 
   ext i
   simp
 
-private theorem cfc_diagonal_real (f : ℝ → ℝ) (d : ι → ℝ) :
-    cfc f (diagonal fun i => (d i : ℂ)) = diagonal fun i => (f (d i) : ℂ) := by
-  classical
-  let D : Matrix ι ι ℂ := diagonal fun i => (d i : ℂ)
-  let T : Set ℝ := spectrum ℝ D ∪ Set.range d
-  have hT : T.Finite := D.finite_real_spectrum.union (Set.finite_range d)
-  let P := Lagrange.interpolate hT.toFinset id f
-  have hp (r : ℝ) (hr : r ∈ T) : P.eval r = f r :=
-    Lagrange.eval_interpolate_at_node f (Set.injOn_id _) (hT.mem_toFinset.mpr hr)
-  have hc : cfc f D = Polynomial.aeval D P := by
-    rw [← cfc_polynomial P D (isHermitian_diagonal_real d).isSelfAdjoint]
-    exact cfc_congr fun r hr => (hp r (Or.inl hr)).symm
-  have haeval (Q : Polynomial ℝ) :
-      Polynomial.aeval D Q = diagonal fun i => ((Q.eval (d i) : ℝ) : ℂ) := by
-    induction Q using Polynomial.induction_on' with
-    | add p q ihp ihq =>
-      rw [map_add, ihp, ihq]
-      ext i j
-      by_cases hij : i = j <;> simp [hij, Polynomial.eval_add]
-    | monomial n r =>
-      rw [Polynomial.aeval_monomial]
-      ext i j
-      by_cases hij : i = j
-      · subst hij
-        simp [D, Algebra.algebraMap_eq_smul_one, diagonal_pow, Polynomial.eval_monomial,
-          Complex.real_smul]
-      · simp [D, Algebra.algebraMap_eq_smul_one, diagonal_pow, hij]
-  rw [hc, haeval P]
-  congr 1; funext i
-  exact congrArg Complex.ofReal (hp (d i) (Or.inr ⟨i, rfl⟩))
+/-- Von Neumann entropy of the zero operator is zero. -/
+@[simp] theorem vonNeumannEntropy_zero : vonNeumannEntropy (0 : Matrix ι ι ℂ) = 0 := by
+  simp [vonNeumannEntropy]
 
 /-- Von Neumann entropy of a real diagonal matrix is the binary Shannon sum of its entries. -/
 theorem vonNeumannEntropy_diagonal (d : ι → ℝ) :
     vonNeumannEntropy (diagonal fun i => (d i : ℂ)) =
       (∑ i, Real.negMulLog (d i)) / Real.log 2 := by
-  sum_ring [vonNeumannEntropy, cfc_diagonal_real Real.log d, diagonal_mul_diagonal, trace_diagonal,
-    Complex.re_sum, ← Complex.ofReal_mul, Complex.ofReal_re, Real.negMulLog]
+  have hcfc : cfc Real.log (diagonal fun i => (d i : ℂ)) =
+      diagonal fun i => (Real.log (d i) : ℂ) := by
+    simpa only [RCLike.ofReal_eq_complex_ofReal] using
+      Cslib.ForMathlib.Matrix.cfc_diagonal_real (𝕜 := ℂ) Real.log d
+  simp only [vonNeumannEntropy, hcfc, diagonal_mul_diagonal, trace_diagonal, Complex.re_sum,
+    ← Complex.ofReal_mul, Complex.ofReal_re, Real.negMulLog, Finset.sum_neg_distrib, neg_mul]
+
+private theorem vonNeumannEntropy_fromBlocks_diagonal {A : Matrix ι ι ℂ} {B : Matrix κ κ ℂ}
+    (hA : A.IsHermitian) (hB : B.IsHermitian) :
+    vonNeumannEntropy (fromBlocks A 0 0 B) = vonNeumannEntropy A + vonNeumannEntropy B := by
+  simp only [vonNeumannEntropy, Cslib.ForMathlib.Matrix.cfc_fromBlocks_diagonal Real.log hA hB,
+    fromBlocks_multiply, Matrix.mul_zero, Matrix.zero_mul, add_zero, zero_add, trace_fromBlocks,
+    Complex.add_re]
+  ring
 
 /-- Rectangular isometries preserve von Neumann entropy. -/
 theorem vonNeumannEntropy_conj_isometry {V : Matrix κ ι ℂ} (hV : Vᴴ * V = 1)
@@ -336,26 +296,30 @@ theorem vonNeumannEntropy_nonneg {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix 
   rw [vonNeumannEntropy_eq_entropy_eigenvaluePMF hρ]
   exact entropy_nonneg _
 
-/-- Every pure state has zero von Neumann entropy. -/
-theorem vonNeumannEntropy_pureState {ψ : EuclideanSpace ℂ ι} (hψ : ‖ψ‖ = 1) :
-    vonNeumannEntropy (pureState ψ) = 0 := by
+/-- Von Neumann entropy of a real scalar multiple of a unit pure state is `-c log₂ c`. -/
+theorem vonNeumannEntropy_smul_pureState (c : ℝ) {ψ : EuclideanSpace ℂ ι} (hψ : ‖ψ‖ = 1) :
+    vonNeumannEntropy (c • pureState ψ) = Real.negMulLog c / Real.log 2 := by
   let V : Matrix ι Unit ℂ := Matrix.of fun i _ => ψ.ofLp i
   have hV : Vᴴ * V = 1 := by
     ext ⟨⟩ ⟨⟩
+    have hnorm : ∑ i : ι, ‖ψ.ofLp i‖ ^ 2 = 1 := by rw [← EuclideanSpace.norm_sq_eq, hψ, one_pow]
     rw [Matrix.mul_apply, Matrix.one_apply_eq]
-    have hnorm : ∑ i : ι, ‖ψ.ofLp i‖ ^ 2 = 1 := by
-      rw [← EuclideanSpace.norm_sq_eq, hψ, one_pow]
     have hterm (i : ι) : Vᴴ () i * V i () = ((‖ψ.ofLp i‖ ^ 2 : ℝ) : ℂ) := by
       simp only [V, conjTranspose_apply, of_apply]
       rw [Complex.star_def, mul_comm, Complex.mul_conj, Complex.normSq_eq_norm_sq]
     simp_rw [hterm, ← Complex.ofReal_sum, hnorm, Complex.ofReal_one]
-  have hpure : pureState ψ = V * (1 : Matrix Unit Unit ℂ) * Vᴴ := by
+  have hpure : c • pureState ψ = V * (diagonal fun _ : Unit => (c : ℂ)) * Vᴴ := by
     ext i j
-    simp [pureState_apply, V, Matrix.mul_apply, conjTranspose_apply]
-  have hone : (1 : Matrix Unit Unit ℂ) = diagonal fun _ : Unit => ((1 : ℝ) : ℂ) := by
-    ext ⟨⟩ ⟨⟩; simp
-  rw [hpure, vonNeumannEntropy_conj_isometry hV isHermitian_one, hone, vonNeumannEntropy_diagonal]
-  simp [Real.negMulLog]
+    simp [pureState_apply, V, Matrix.mul_apply, conjTranspose_apply, Complex.real_smul]
+    ring
+  rw [hpure, vonNeumannEntropy_conj_isometry hV (isHermitian_diagonal_real _),
+    vonNeumannEntropy_diagonal]
+  simp
+
+/-- Every pure state has zero von Neumann entropy. -/
+theorem vonNeumannEntropy_pureState {ψ : EuclideanSpace ℂ ι} (hψ : ‖ψ‖ = 1) :
+    vonNeumannEntropy (pureState ψ) = 0 := by
+  simpa [Real.negMulLog] using vonNeumannEntropy_smul_pureState 1 hψ
 
 /-- The maximally mixed state `(1 / |ι|) • 1` on a nonempty register has von Neumann entropy
 `log₂ |ι|`. -/
@@ -413,127 +377,81 @@ theorem vonNeumannEntropy_kronecker {ρ : Matrix ι ι ℂ} {σ : Matrix κ κ �
 private theorem vonNeumannEntropy_transpose {ρ : Matrix ι ι ℂ} (hρ : ρ.IsHermitian) :
     vonNeumannEntropy ρᵀ = vonNeumannEntropy ρ := by
   let U : Matrix ι ι ℂ := hρ.eigenvectorUnitary
-  let V : Matrix ι ι ℂ := U.map star
-  let D : Matrix ι ι ℂ := diagonal fun i => (hρ.eigenvalues i : ℂ)
-  have hV : Vᴴ * V = 1 := by
+  let f := (starRingEnd ℂ).mapMatrix (m := ι)
+  have hconj (A : Matrix ι ι ℂ) : f Aᴴ = (f A)ᴴ := by
+    ext i j
+    simp [f, conjTranspose_apply]
+  have hV : (f U)ᴴ * f U = 1 := by
     have hU : Uᴴ * U = 1 := Unitary.coe_star_mul_self hρ.eigenvectorUnitary
+    simpa only [← hconj, ← map_mul, map_one] using congrArg f hU
+  have hρT : ρᵀ = f ρ := by
     ext i j
-    have hij := congrArg star (congrFun (congrFun hU i) j)
-    dsimp only [V]
-    simp only [Matrix.mul_apply, conjTranspose_apply, Matrix.map_apply, star_star,
-      Matrix.one_apply, star_sum, star_mul'] at hij ⊢
-    rw [hij]
-    by_cases h : i = j <;> simp [h]
-  have hmap : ρᵀ = V * D * Vᴴ := by
-    have hspec : ρ = U * D * Uᴴ := hρ.spectral_theorem
-    have h1 : ρᵀ = ρ.map star := by
-      ext i j
-      simpa only [transpose_apply, conjTranspose_apply, Matrix.map_apply] using
-        (congrFun (congrFun hρ.eq j) i).symm
-    rw [h1]
-    conv_lhs => rw [hspec]
+    simpa [f, transpose_apply, conjTranspose_apply] using (congrFun (congrFun hρ.eq j) i).symm
+  have hspec : f ρ = f U * diagonal (fun i => (hρ.eigenvalues i : ℂ)) * (f U)ᴴ := by
+    have hρ_spec : ρ = U * diagonal (fun i => (hρ.eigenvalues i : ℂ)) * Uᴴ := hρ.spectral_theorem
+    conv_lhs => rw [hρ_spec]
+    rw [map_mul, map_mul, hconj]
+    congr 2
     ext i j
-    dsimp only [V, D]
-    simp only [Matrix.map_apply, Matrix.mul_apply, conjTranspose_apply, star_sum, star_mul',
-      star_star, diagonal_apply]
-    refine sum_congr rfl fun k _ => congrArg (· * _) <| sum_congr rfl fun l _ => ?_
-    by_cases hlk : l = k <;> simp [hlk, Complex.conj_ofReal]
-  rw [hmap, vonNeumannEntropy_conj_isometry hV (isHermitian_diagonal_real _)]
-  rw [vonNeumannEntropy_diagonal, vonNeumannEntropy_eq_sum_eigenvalues hρ]
+    by_cases h : i = j <;> simp [f, h]
+  rw [hρT, hspec, vonNeumannEntropy_conj_isometry hV (isHermitian_diagonal_real _),
+    vonNeumannEntropy_diagonal, vonNeumannEntropy_eq_sum_eigenvalues hρ]
+
+private theorem vonNeumannEntropy_mul_conjTranspose (M : Matrix ι κ ℂ) :
+    vonNeumannEntropy (M * Mᴴ) = vonNeumannEntropy (Mᴴ * M) := by
+  let B : Matrix (ι ⊕ κ) (ι ⊕ κ) ℂ := fromBlocks 0 M 0 0
+  obtain ⟨U, hU, hpolar⟩ := B.exists_unitary_polar
+  have hBB : B * Bᴴ = U * (Bᴴ * B) * Uᴴ := by
+    have hH := (CFC.sqrt_nonneg (Bᴴ * B)).posSemidef.isHermitian.eq
+    conv_lhs => rw [← hpolar]
+    rw [conjTranspose_mul, hH, Matrix.mul_assoc, ← Matrix.mul_assoc (CFC.sqrt _),
+      CFC.sqrt_mul_sqrt_self _ (posSemidef_conjTranspose_mul_self B).nonneg, ← Matrix.mul_assoc]
+  have h1 : B * Bᴴ = fromBlocks (M * Mᴴ) 0 0 0 := by
+    simp [B, fromBlocks_conjTranspose, fromBlocks_multiply]
+  have h2 : Bᴴ * B = fromBlocks 0 0 0 (Mᴴ * M) := by
+    simp [B, fromBlocks_conjTranspose, fromBlocks_multiply]
+  have heq := congrArg vonNeumannEntropy hBB
+  rw [vonNeumannEntropy_conj_isometry ((mem_unitaryGroup_iff').mp hU)
+      (posSemidef_conjTranspose_mul_self B).isHermitian,
+    h1, h2,
+    vonNeumannEntropy_fromBlocks_diagonal (posSemidef_self_mul_conjTranspose M).isHermitian
+      isHermitian_zero,
+    vonNeumannEntropy_fromBlocks_diagonal isHermitian_zero
+      (posSemidef_conjTranspose_mul_self M).isHermitian] at heq
+  simpa using heq
 
 /-- Both reduced states of a bipartite pure state have equal von Neumann entropy. -/
 theorem vonNeumannEntropy_partialTrace_pureState_eq (ψ : EuclideanSpace ℂ (ι × κ)) :
     vonNeumannEntropy (partialTraceRight (pureState ψ)) =
       vonNeumannEntropy (partialTraceLeft (pureState ψ)) := by
-  let M : Matrix ι κ ℂ := coefficients ψ
-  have hL : partialTraceLeft (pureState ψ) = (Mᴴ * M)ᵀ := by
-    ext k k'
-    simp only [partialTraceLeft_apply, pureState_apply, Matrix.mul_apply, conjTranspose_apply,
-      transpose_apply, M, coefficients, mul_comm]
-  let B : Matrix (ι ⊕ κ) (ι ⊕ κ) ℂ := fromBlocks 0 M 0 0
-  obtain ⟨U, hU, hpolar⟩ := B.exists_unitary_polar
-  let H := CFC.sqrt (Bᴴ * B)
-  have hH : Hᴴ = H := (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg _)).isHermitian.eq
-  have hHsq : H * H = Bᴴ * B :=
-    CFC.sqrt_mul_sqrt_self _ (posSemidef_conjTranspose_mul_self B).nonneg
-  have hBB : B * Bᴴ = U * (Bᴴ * B) * Uᴴ := by
-    calc
-      B * Bᴴ = (U * H) * (U * H)ᴴ := by rw [hpolar]
-      _ = U * (H * H) * Uᴴ := by
-        rw [conjTranspose_mul, hH]
-        simp only [Matrix.mul_assoc]
-      _ = U * (Bᴴ * B) * Uᴴ := by rw [hHsq]
-  let V₁ : Matrix (ι ⊕ κ) ι ℂ := Matrix.of fun p i => if p = Sum.inl i then 1 else 0
-  let V₂ : Matrix (ι ⊕ κ) κ ℂ := Matrix.of fun p k => if p = Sum.inr k then 1 else 0
-  have hV₁ : V₁ᴴ * V₁ = 1 := by
-    ext i j
-    rw [Matrix.mul_apply, Fintype.sum_sum_type]
-    by_cases h : i = j
-    · subst h; simp [V₁, conjTranspose_apply]
-    · simp [V₁, conjTranspose_apply, h, eq_comm]
-  have hV₂ : V₂ᴴ * V₂ = 1 := by
-    ext k l
-    rw [Matrix.mul_apply, Fintype.sum_sum_type]
-    by_cases h : k = l
-    · subst h; simp [V₂, conjTranspose_apply]
-    · simp [V₂, conjTranspose_apply, h, eq_comm]
-  have hblock₁ : B * Bᴴ = V₁ * (M * Mᴴ) * V₁ᴴ := by
-    have hb : B * Bᴴ = fromBlocks (M * Mᴴ) 0 0 0 := by
-      simp [B, fromBlocks_conjTranspose, fromBlocks_multiply]
-    rw [hb]
-    ext (i | k) (i' | k') <;> simp [V₁, Matrix.mul_apply, conjTranspose_apply]
-  have hblock₂ : Bᴴ * B = V₂ * (Mᴴ * M) * V₂ᴴ := by
-    have hb : Bᴴ * B = fromBlocks 0 0 0 (Mᴴ * M) := by
-      simp [B, fromBlocks_conjTranspose, fromBlocks_multiply]
-    rw [hb]
-    ext (i | k) (i' | k') <;> simp [V₂, Matrix.mul_apply, conjTranspose_apply]
-  rw [partialTraceRight_pureState_eq_coefficients, hL,
-    vonNeumannEntropy_transpose (posSemidef_conjTranspose_mul_self M).isHermitian,
-    ← vonNeumannEntropy_conj_isometry hV₁ (posSemidef_self_mul_conjTranspose M).isHermitian,
-    ← hblock₁, hBB,
-    vonNeumannEntropy_conj_isometry ((mem_unitaryGroup_iff').mp hU)
-      (posSemidef_conjTranspose_mul_self B).isHermitian,
-    hblock₂, vonNeumannEntropy_conj_isometry hV₂ (posSemidef_conjTranspose_mul_self M).isHermitian]
+  rw [partialTraceRight_pureState_eq_coefficients, partialTraceLeft_pureState_eq_coefficients,
+    vonNeumannEntropy_transpose (posSemidef_conjTranspose_mul_self _).isHermitian,
+    vonNeumannEntropy_mul_conjTranspose]
 
 private theorem sum_single_conj_eq_diagonal (A : Matrix ι ι ℂ) :
     ∑ i : ι, single i i (1 : ℂ) * A * (single i i (1 : ℂ))ᴴ = diagonal fun i => A i i := by
-  ext j k
-  rw [Matrix.sum_apply]
   simp only [conjTranspose_single, star_one, Matrix.single_mul_mul_single, one_mul, mul_one,
-    Matrix.single_apply]
-  by_cases h : j = k
-  · subst h
-    simp
-  · rw [diagonal_apply_ne _ h]
-    exact Finset.sum_eq_zero fun i _ => ite_eq_right fun ⟨hj, hk⟩ => h (hj.symm.trans hk)
+    Matrix.sum_single_eq_diagonal]
 
 private theorem vonNeumannEntropy_le_vonNeumannEntropy_diag {ρ : Matrix ι ι ℂ}
     (hρ : IsDensityMatrix ρ) :
     vonNeumannEntropy ρ ≤ vonNeumannEntropy (diagonal fun i => ((ρ i i).re : ℂ)) := by
-  have hne : Nonempty ι := by
-    by_contra hempty
-    rw [not_nonempty_iff] at hempty
-    have ht := hρ.trace_eq_one
-    rw [Matrix.trace, Finset.univ_eq_empty, Finset.sum_empty] at ht
-    exact zero_ne_one ht
+  have : Nonempty ι := nonempty_of_isDensityMatrix hρ
   let K (i : ι) : Matrix ι ι ℂ := single i i 1
   have hK : ∑ i : ι, (K i)ᴴ * K i = 1 := by
     simp only [K, conjTranspose_single, star_one, single_mul_single_same, mul_one, sum_single_one]
-  let π : Matrix ι ι ℂ := (Fintype.card ι : ℂ)⁻¹ • 1
-  have hπ_real : π = (Fintype.card ι : ℝ)⁻¹ • (1 : Matrix ι ι ℂ) := by
-    ext i j
-    simp [π]
-  have hπ_psd : π.PosSemidef := hπ_real ▸ PosSemidef.one.smul (inv_nonneg.mpr (Nat.cast_nonneg _))
+  let π : Matrix ι ι ℂ := (Fintype.card ι : ℝ)⁻¹ • (1 : Matrix ι ι ℂ)
+  have hπ_psd : π.PosSemidef := PosSemidef.one.smul (inv_nonneg.mpr (Nat.cast_nonneg _))
   let Δρ := diagonal fun i => ((ρ i i).re : ℂ)
   have hΔρ : ∑ i : ι, K i * ρ * (K i)ᴴ = Δρ := by
     rw [sum_single_conj_eq_diagonal]
     congr 1
     funext j
-    have hh := congrFun (congrFun hρ.posSemidef.isHermitian.eq j) j
-    have hdiag_im : (ρ j j).im = 0 := by
-      simpa only [conjTranspose_apply, Complex.star_def, Complex.ext_iff, Complex.conj_im,
-        neg_eq_self] using (Complex.ext_iff.mp hh).2
-    exact Complex.ext rfl hdiag_im
+    exact Complex.ext rfl (by
+      rw [Complex.ofReal_im]
+      have hh := congrFun (congrFun hρ.posSemidef.isHermitian.eq j) j
+      simpa only [conjTranspose_apply, Complex.star_def, Complex.conj_im, neg_eq_self] using
+        (Complex.ext_iff.mp hh).2)
   have hΔπ : ∑ i : ι, K i * π * (K i)ᴴ = π := by
     rw [sum_single_conj_eq_diagonal]
     ext j k
@@ -549,13 +467,8 @@ private theorem vonNeumannEntropy_le_vonNeumannEntropy_diag {ρ : Matrix ι ι �
   have hsupp (A : Matrix ι ι ℂ) : SupportLE A 1 := fun v hv => by
     rw [one_mulVec] at hv
     simp [hv]
-  have hcfc1 : cfc Real.log (1 : Matrix ι ι ℂ) = 0 := by
-    have h1 : (1 : Matrix ι ι ℂ) = diagonal fun _ : ι => ((1 : ℝ) : ℂ) := by
-      ext i j
-      simp
-    rw [h1, cfc_diagonal_real Real.log]
-    ext i j; simp
-  rw [hπ_real, relativeEntropy_smul_right (isHermitian_diagonal_real _) isHermitian_one hpos,
+  have hcfc1 : cfc Real.log (1 : Matrix ι ι ℂ) = 0 := by simp [Real.log_one]
+  rw [relativeEntropy_smul_right (isHermitian_diagonal_real _) isHermitian_one hpos,
     relativeEntropy_smul_right hρ.posSemidef.isHermitian isHermitian_one hpos,
     relativeEntropy_of_supportLE (hsupp Δρ), relativeEntropy_of_supportLE (hsupp ρ),
     hΔ_tr, hρ.trace_eq_one, Complex.one_re, ← WithTop.coe_add, ← WithTop.coe_add,
@@ -564,28 +477,6 @@ private theorem vonNeumannEntropy_le_vonNeumannEntropy_diag {ρ : Matrix ι ι �
   rw [vonNeumannEntropy, vonNeumannEntropy,
     div_le_div_iff_of_pos_right (Real.log_pos (by norm_num))]
   linarith
-
-private theorem partialTraceRight_kronecker_conj_unitary
-    {ι₁ κ₁ : Type*} [Fintype ι₁] [Fintype κ₁] [DecidableEq κ₁]
-    (U : Matrix ι₁ ι₁ ℂ) {W : Matrix κ₁ κ₁ ℂ}
-    (hW : W ∈ unitaryGroup κ₁ ℂ) (ρ : Matrix (ι₁ × κ₁) (ι₁ × κ₁) ℂ) :
-    partialTraceRight ((U ⊗ₖ W) * ρ * (U ⊗ₖ W)ᴴ) = U * partialTraceRight ρ * Uᴴ := by
-  classical
-  have hstep : U ⊗ₖ W = (U ⊗ₖ (1 : Matrix κ₁ κ₁ ℂ)) * ((1 : Matrix ι₁ ι₁ ℂ) ⊗ₖ W) := by
-    rw [← mul_kronecker_mul, Matrix.mul_one, Matrix.one_mul]
-  have heq : (U ⊗ₖ W) * ρ * (U ⊗ₖ W)ᴴ =
-      (U ⊗ₖ (1 : Matrix κ₁ κ₁ ℂ)) *
-        (((1 : Matrix ι₁ ι₁ ℂ) ⊗ₖ W) * ρ * ((1 : Matrix ι₁ ι₁ ℂ) ⊗ₖ W)ᴴ) *
-        (Uᴴ ⊗ₖ (1 : Matrix κ₁ κ₁ ℂ)) := by
-    rw [hstep, conjTranspose_mul, conjTranspose_kronecker U (1 : Matrix κ₁ κ₁ ℂ),
-      conjTranspose_one]
-    simp only [Matrix.mul_assoc]
-  have htrW : partialTraceRight
-      (((1 : Matrix ι₁ ι₁ ℂ) ⊗ₖ W) * ρ * ((1 : Matrix ι₁ ι₁ ℂ) ⊗ₖ W)ᴴ) = partialTraceRight ρ := by
-    have := partialTraceRight_kraus {()} (fun _ => W)
-      (by rw [Finset.sum_singleton]; exact (mem_unitaryGroup_iff').mp hW) ρ
-    rwa [Finset.sum_singleton] at this
-  rw [heq, partialTraceRight_mul_kronecker_one, partialTraceRight_kronecker_one_mul, htrW]
 
 private theorem conjTranspose_eigenvectorUnitary_mul {μ : Type*} [Fintype μ] [DecidableEq μ]
     {M : Matrix μ μ ℂ} (hM : M.IsHermitian) :
@@ -641,18 +532,8 @@ theorem vonNeumannEntropy_subadditivity {ρ : Matrix (ι × κ) (ι × κ) ℂ}
     rw [← ENNReal.ofReal_sum_of_nonneg fun i _ => hnonneg (i, k), ← Complex.re_sum,
       ← partialTraceLeft_apply]
     have h1 : partialTraceLeft σ = Wᴴ * partialTraceLeft ρ * W := by
-      let f := reindexAlgEquiv ℂ ℂ (Equiv.prodComm ι κ)
-      have hf_kr (A : Matrix ι ι ℂ) (B : Matrix κ κ ℂ) : f (A ⊗ₖ B) = B ⊗ₖ A := by
-        ext ⟨_, _⟩ ⟨_, _⟩
-        exact mul_comm _ _
-      have hfσ : f σ = (Wᴴ ⊗ₖ Uᴴ) * f ρ * (Wᴴ ⊗ₖ Uᴴ)ᴴ := by
-        dsimp only [σ]
-        rw [map_mul, map_mul, show f (Uᴴ ⊗ₖ Wᴴ)ᴴ = (f (Uᴴ ⊗ₖ Wᴴ))ᴴ from rfl, hf_kr]
-      rw [← partialTraceRight_reindex_prodComm σ]
-      change partialTraceRight (f σ) = _
-      rw [hfσ, partialTraceRight_kronecker_conj_unitary Wᴴ hU_mem (f ρ),
-        conjTranspose_conjTranspose]
-      exact congrArg (fun X => Wᴴ * X * W) (partialTraceRight_reindex_prodComm ρ)
+      simpa only [σ, conjTranspose_conjTranspose] using
+        partialTraceLeft_kronecker_conj_unitary hU_mem Wᴴ ρ
     rw [h1, show Wᴴ * partialTraceLeft ρ * W = _ from conjTranspose_eigenvectorUnitary_mul hB,
       diagonal_apply_eq, Complex.ofReal_re]
   calc
@@ -675,18 +556,17 @@ theorem vonNeumannEntropy_arakiLieb {ρ : Matrix (ι × κ) (ι × κ) ℂ}
     vonNeumannEntropy (partialTraceLeft ρ) - vonNeumannEntropy (partialTraceRight ρ) ≤
       vonNeumannEntropy ρ := by
   let S := CFC.sqrt ρ
-  have hS_herm : Sᴴ = S := (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg ρ)).isHermitian.eq
+  have hS_herm : Sᴴ = S := (CFC.sqrt_nonneg ρ).posSemidef.isHermitian.eq
   have hS_sq : S * S = ρ := CFC.sqrt_mul_sqrt_self ρ hρ.posSemidef.nonneg
   let e : ((ι × κ) × (ι × κ)) ≃ (κ × (ι × (ι × κ))) :=
     { toFun := fun ⟨⟨i, k⟩, r⟩ => ⟨k, ⟨i, r⟩⟩
       invFun := fun ⟨k, ⟨i, r⟩⟩ => ⟨⟨i, k⟩, r⟩
       left_inv := fun ⟨⟨_, _⟩, _⟩ => rfl
       right_inv := fun ⟨_, ⟨_, _⟩⟩ => rfl }
-  let Ψ : EuclideanSpace ℂ ((ι × κ) × (ι × κ)) := WithLp.toLp 2 fun pq => S pq.1 pq.2
+  let Ψ := matrixPurification S
   let Φ : EuclideanSpace ℂ (κ × (ι × (ι × κ))) := WithLp.toLp 2 fun p => Ψ.ofLp (e.symm p)
-  have hR_Ψ : partialTraceRight (pureState Ψ) = ρ := by
-    rw [partialTraceRight_pureState_eq_coefficients, show coefficients Ψ = S from rfl,
-      hS_herm, hS_sq]
+  have hR_Ψ : partialTraceRight (pureState Ψ) = ρ :=
+    partialTraceRight_pureState_sqrtPurification hρ.posSemidef
   have hR_Φ : partialTraceRight (pureState Φ) = partialTraceLeft ρ := by
     ext k₁ k₂
     simp only [← hR_Ψ, partialTraceLeft_apply, partialTraceRight_apply, pureState_apply,
@@ -695,17 +575,9 @@ theorem vonNeumannEntropy_arakiLieb {ρ : Matrix (ι × κ) (ι × κ) ℂ}
   let ω := partialTraceLeft (pureState Φ)
   have hΦ_norm : ‖Φ‖ = 1 := by
     have hsq : ‖Φ‖ ^ 2 = 1 := by
-      have hcomp : (∑ p : κ × (ι × (ι × κ)), ‖Φ.ofLp p‖ ^ 2) =
-          ∑ pq : (ι × κ) × (ι × κ), ‖S pq.1 pq.2‖ ^ 2 :=
-        e.symm.sum_comp (fun pq => ‖S pq.1 pq.2‖ ^ 2)
-      have htr : ∑ pq : (ι × κ) × (ι × κ), ‖S pq.1 pq.2‖ ^ 2 = (S * Sᴴ).trace.re := by
-        rw [Fintype.sum_prod_type, Matrix.trace, Complex.re_sum]
-        refine sum_congr rfl fun p _ => ?_
-        rw [diag_apply, Matrix.mul_apply, Complex.re_sum]
-        refine sum_congr rfl fun q _ => ?_
-        rw [conjTranspose_apply, Complex.star_def, Complex.mul_conj,
-          Complex.normSq_eq_norm_sq, Complex.ofReal_re]
-      rw [EuclideanSpace.norm_sq_eq, hcomp, htr, hS_herm, hS_sq, hρ.trace_eq_one, Complex.one_re]
+      rw [EuclideanSpace.norm_sq_eq, show (∑ p, ‖Φ.ofLp p‖ ^ 2) = ∑ pq, ‖Ψ.ofLp pq‖ ^ 2 from
+        e.symm.sum_comp (fun pq => ‖Ψ.ofLp pq‖ ^ 2), ← EuclideanSpace.norm_sq_eq,
+        norm_sqrtPurification hρ, one_pow]
     nlinarith [norm_nonneg Φ]
   have hω_A : partialTraceRight ω = partialTraceRight ρ := by
     ext i₁ i₂
@@ -846,20 +718,12 @@ theorem holevoInformation_kraus_le [Fintype X] [Fintype ι'] [DecidableEq ι']
     holevoInformation p (fun x => ∑ a ∈ s, K a * ρ x * (K a)ᴴ) ≤ holevoInformation p ρ := by
   classical
   let Φ (A : Matrix ι ι ℂ) : Matrix ι' ι' ℂ := ∑ a ∈ s, K a * A * (K a)ᴴ
-  have hΦ_dens (x : X) : IsDensityMatrix (Φ (ρ x)) :=
-    ⟨posSemidef_sum _ fun a _ => (hρ x).posSemidef.mul_mul_conjTranspose_same (K a), by
-      calc (∑ a ∈ s, K a * ρ x * (K a)ᴴ).trace
-        _ = ∑ a ∈ s, ((K a)ᴴ * K a * ρ x).trace := by
-            rw [trace_sum]
-            exact sum_congr rfl fun a _ => by
-              rw [trace_mul_comm (K a * ρ x) (K a)ᴴ, Matrix.mul_assoc]
-        _ = ((∑ a ∈ s, (K a)ᴴ * K a) * ρ x).trace := by rw [← trace_sum, ← Finset.sum_mul]
-        _ = 1 := by rw [hK, Matrix.one_mul, (hρ x).trace_eq_one]⟩
+  have hΦ_dens (x : X) : IsDensityMatrix (Φ (ρ x)) := (hρ x).kraus s K hK
   have hΦ_avg : partialTraceRight (classicalQuantumState p (fun x => Φ (ρ x))) =
       Φ (partialTraceRight (classicalQuantumState p ρ)) := by
     rw [partialTraceRight_classicalQuantumState, partialTraceRight_classicalQuantumState]
-    ext i' j'
-    sum_ring [Φ, Matrix.sum_apply, Matrix.smul_apply, Matrix.mul_apply, Complex.real_smul]
+    simp only [Φ, Finset.smul_sum, Matrix.mul_sum, Matrix.sum_mul, Matrix.mul_smul, Matrix.smul_mul]
+    exact Finset.sum_comm
   refine le_of_mul_le_mul_left ?_ (Real.log_pos (by norm_num : (1 : ℝ) < 2))
   rw [log_two_mul_holevoInformation_eq_sum p hΦ_dens, log_two_mul_holevoInformation_eq_sum p hρ]
   refine Finset.sum_le_sum fun x _ => ?_
@@ -884,64 +748,30 @@ theorem mutualInfo_measureDensity_le_holevoInformation [Fintype X] [Fintype Y]
     mutualInfo (p.bind fun x => (M.measureDensity (ρ x) (hρ x)).map (x, ·)) ≤
       holevoInformation p ρ := by
   classical
-  have hL_ex (y : Y) : ∃ L : Matrix ι ι ℂ, M.effect y = Lᴴ * L := by
-    obtain ⟨L, hL⟩ := CStarAlgebra.nonneg_iff_eq_star_mul_self.mp (M.posSemidef y).nonneg
-    exact ⟨L, by rwa [star_eq_conjTranspose] at hL⟩
-  choose L hL using hL_ex
+  let L (y : Y) : Matrix ι ι ℂ := CFC.sqrt (M.effect y)
+  have hL (y : Y) : (L y)ᴴ * L y = M.effect y := by
+    rw [(CFC.sqrt_nonneg _).posSemidef.isHermitian.eq,
+      CFC.sqrt_mul_sqrt_self _ (M.posSemidef y).nonneg]
   let K (yi : Y × ι) : Matrix Y ι ℂ := single yi.1 yi.2 (1 : ℂ) * L yi.1
   have hK : ∑ yi : Y × ι, (K yi)ᴴ * K yi = 1 := by
     rw [Fintype.sum_prod_type]
-    have hinner (y : Y) : ∑ i : ι, (K (y, i))ᴴ * K (y, i) = M.effect y := by
-      have hs : ∑ i : ι, (K (y, i))ᴴ * K (y, i) =
-          (L y)ᴴ * (∑ i : ι, single i i (1 : ℂ)) * L y := by
-        rw [Finset.mul_sum, Finset.sum_mul]
-        refine sum_congr rfl fun i _ => ?_
-        dsimp only [K]
-        rw [conjTranspose_mul, conjTranspose_single, star_one]
-        calc
-          (L y)ᴴ * single i y (1 : ℂ) * (single y i (1 : ℂ) * L y)
-              = (L y)ᴴ * (single i y (1 : ℂ) * single y i (1 : ℂ)) * L y := by
-                simp only [Matrix.mul_assoc]
-          _ = (L y)ᴴ * single i i (1 : ℂ) * L y := by rw [single_mul_single_same, mul_one]
-      rw [hs, sum_single_one, Matrix.mul_one, hL y]
-    simp_rw [hinner]
+    simp_rw [K, sum_conjTranspose_single_mul_self, hL]
     exact M.sum_effect
   have hchannel (x : X) :
       ∑ yi : Y × ι, K yi * ρ x * (K yi)ᴴ =
         diagonal fun y => ((M.densityProb (ρ x) y : ℝ) : ℂ) := by
-    ext y₁ y₂
-    rw [Matrix.sum_apply, Fintype.sum_prod_type]
-    have hK_entry (y : Y) (i : ι) :
-        (K (y, i) * ρ x * (K (y, i))ᴴ) y₁ y₂ =
-          if y = y₁ ∧ y = y₂ then (L y * ρ x * (L y)ᴴ) i i else 0 := by
-      dsimp only [K]
-      have hassoc : single y i (1 : ℂ) * L y * ρ x * (single y i (1 : ℂ) * L y)ᴴ =
-          single y i (1 : ℂ) * (L y * ρ x * (L y)ᴴ) * single i y (1 : ℂ) := by
-        rw [conjTranspose_mul, conjTranspose_single, star_one]
-        simp only [Matrix.mul_assoc]
-      rw [hassoc, Matrix.single_mul_mul_single, one_mul, mul_one, Matrix.single_apply]
-    simp_rw [hK_entry]
-    by_cases hy : y₁ = y₂
-    · subst hy
-      rw [diagonal_apply_eq, Finset.sum_eq_single y₁ (fun _ _ h => by simp [h]) (by simp)]
-      simp only [and_self, ite_true]
-      have him : (L y₁ * ρ x * (L y₁)ᴴ).trace.im = 0 :=
-        (Complex.nonneg_iff.mp
-          ((hρ x).posSemidef.mul_mul_conjTranspose_same (L y₁)).trace_nonneg).2.symm
-      have hcyc : (L y₁ * ρ x * (L y₁)ᴴ).trace = (M.effect y₁ * ρ x).trace := by
-        rw [trace_mul_comm (L y₁ * ρ x) (L y₁)ᴴ, ← Matrix.mul_assoc, ← hL y₁]
-      change (L y₁ * ρ x * (L y₁)ᴴ).trace = _
-      apply Complex.ext
-      · rw [hcyc, Complex.ofReal_re]
-        rfl
-      · rw [him, Complex.ofReal_im]
-    · rw [diagonal_apply_ne _ hy]
-      exact Finset.sum_eq_zero fun y _ => Finset.sum_eq_zero fun _ _ =>
-        ite_eq_right fun ⟨h1, h2⟩ => hy (h1.symm.trans h2)
+    rw [Fintype.sum_prod_type]
+    simp_rw [K, sum_single_mul_conj_eq_single_trace]
+    rw [Matrix.sum_single_eq_diagonal]
+    congr 1
+    funext y
+    rw [trace_mul_comm (L y * ρ x) (L y)ᴴ, ← Matrix.mul_assoc, hL y]
+    exact (Cslib.ForMathlib.Matrix.IsHermitian.ofReal_re_trace_mul
+      (M.posSemidef y).isHermitian (hρ x).posSemidef.isHermitian).symm
   let q (x : X) : PMF Y := M.measureDensity (ρ x) (hρ x)
   let joint : PMF (X × Y) := p.bind fun x => (q x).map (x, ·)
   have hsnd : joint.map Prod.snd = p.bind q := by
-    simp only [joint, PMF.map_bind, PMF.map_comp]
+    simp only [joint, PMF.map_bind, PMF.map_comp, Function.comp_def]
     exact congrArg p.bind (funext fun x => PMF.map_id (q x))
   have hq_toReal (x : X) (y : Y) : (q x y).toReal = M.densityProb (ρ x) y := by
     rw [show q x y = M.measureDensity (ρ x) (hρ x) y from rfl, POVM.measureDensity_apply,
@@ -958,8 +788,8 @@ theorem mutualInfo_measureDensity_le_holevoInformation [Fintype X] [Fintype Y]
     · simp [hy]
   have hmut : mutualInfo joint =
       entropy (joint.map Prod.fst) + entropy (joint.map Prod.snd) - entropy joint := by
-    have hid : joint.map (fun ab : X × Y => (ab.1, ab.2)) = joint := PMF.map_id joint
-    simpa only [hid] using mutualInfo_map joint Prod.fst Prod.snd
+    simpa only [show joint.map (fun ab : X × Y => (ab.1, ab.2)) = joint from PMF.map_id joint]
+      using mutualInfo_map joint Prod.fst Prod.snd
   have hHolevo_out :
       holevoInformation p (fun x => ∑ yi : Y × ι, K yi * ρ x * (K yi)ᴴ) = mutualInfo joint := by
     simp_rw [hchannel]
@@ -967,8 +797,7 @@ theorem mutualInfo_measureDensity_le_holevoInformation [Fintype X] [Fintype Y]
         vonNeumannEntropy (diagonal fun y : Y => ((M.densityProb (ρ x) y : ℝ) : ℂ))) =
           ∑ x, (p x).toReal * entropy (q x) :=
       sum_congr rfl fun x _ => by
-        rw [vonNeumannEntropy_diagonal, entropy_eq_sum]
-        simp_rw [hq_toReal x]
+        simp only [vonNeumannEntropy_diagonal, entropy_eq_sum, hq_toReal]
     rw [holevoInformation, havg_diag, vonNeumannEntropy_diagonal, ← entropy_eq_sum,
       hcond, hmut, map_fst_bind_pair, hsnd, entropy_bind_pair]
     ring

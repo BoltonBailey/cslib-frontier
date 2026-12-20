@@ -52,34 +52,35 @@ private theorem resolvent_test_value {ρ σ U : Matrix ι ι ℂ}
   let X := a • (1 : Matrix ι ι ℂ) + b • U
   have hstar : Xᴴ = a • (1 : Matrix ι ι ℂ) + b • Uᴴ := by
     simp only [X, conjTranspose_add, conjTranspose_smul, star_trivial, conjTranspose_one]
-  have hUU : Uᴴ * U = 1 := (mem_unitaryGroup_iff').mp hU
-  have hU'U : U * Uᴴ = 1 := (mem_unitaryGroup_iff).mp hU
-  have hnormal : X * Xᴴ = Xᴴ * X := by
-    rw [hstar]
-    simp only [X, Matrix.add_mul, Matrix.mul_add, Matrix.smul_mul, Matrix.mul_smul,
-      smul_add, smul_smul, Matrix.one_mul, Matrix.mul_one, hUU, hU'U, mul_comm b a]
+  have hsq (V : Matrix ι ι ℂ) (hV : Vᴴ * V = 1) :
+      (a • (1 : Matrix ι ι ℂ) + b • Vᴴ) * (a • 1 + b • V) =
+        (a ^ 2 + b ^ 2) • 1 + (a * b) • (V + Vᴴ) := by
+    simp only [Matrix.add_mul, Matrix.mul_add, Matrix.smul_mul, Matrix.mul_smul, smul_smul,
+      Matrix.one_mul, Matrix.mul_one, hV, add_smul, smul_add, ← sq, mul_comm b a]
     abel
-  have hlinear (A : Matrix ι ι ℂ) (hA : IsDensityMatrix A) :
-      (Xᴴ * A).trace.re = a + b * (Uᴴ * A).trace.re := by
-    rw [hstar, Matrix.add_mul, Matrix.smul_mul, Matrix.smul_mul, Matrix.one_mul, trace_add,
-      trace_smul, trace_smul, hA.trace_eq_one]
-    simp [Complex.real_smul, Complex.mul_re]
+  have hXsq : Xᴴ * X = (a ^ 2 + b ^ 2) • (1 : Matrix ι ι ℂ) + (a * b) • (U + Uᴴ) := by
+    simpa only [hstar, X] using hsq U ((mem_unitaryGroup_iff').mp hU)
+  have hnormal : X * Xᴴ = Xᴴ * X := by
+    have h := hsq Uᴴ (by
+      simpa only [conjTranspose_conjTranspose, star_eq_conjTranspose] using
+        (mem_unitaryGroup_iff).mp hU)
+    simpa only [hstar, X, conjTranspose_conjTranspose, add_comm Uᴴ U, ← hXsq] using h
+  have hlin (r s : ℝ) (M A : Matrix ι ι ℂ) (hA : IsDensityMatrix A) :
+      ((r • (1 : Matrix ι ι ℂ) + s • M) * A).trace.re = r + s * (M * A).trace.re := by
+    simp only [Matrix.add_mul, Matrix.smul_mul, Matrix.one_mul, trace_add, trace_smul,
+      hA.trace_eq_one, Complex.add_re, Complex.real_smul, Complex.re_ofReal_mul, mul_one,
+      Complex.ofReal_re]
   have hquad (A : Matrix ι ι ℂ) (hA : IsDensityMatrix A) :
       ((Xᴴ * X) * A).trace.re = a ^ 2 + b ^ 2 + 2 * a * b * (Uᴴ * A).trace.re := by
-    rw [hstar]
-    simp only [X, Matrix.add_mul, Matrix.mul_add, Matrix.smul_mul, Matrix.mul_smul,
-      Matrix.one_mul, hUU, trace_add, trace_smul,
-      hA.trace_eq_one, Complex.add_re, Complex.real_smul, Complex.mul_re,
-      Complex.ofReal_re, Complex.ofReal_im,
-      zero_mul, sub_zero, mul_one, ← hA.posSemidef.isHermitian.re_trace_conjTranspose_mul U]
+    rw [hXsq, hlin _ _ _ A hA, Matrix.add_mul, trace_add, Complex.add_re,
+      hA.posSemidef.isHermitian.re_trace_conjTranspose_mul U]
     ring
   have hcycle : (Xᴴ * (σ * X)).trace = ((Xᴴ * X) * σ).trace := by
     rw [← Matrix.mul_assoc, trace_mul_comm (Xᴴ * σ) X, ← Matrix.mul_assoc, hnormal]
   change 2 * (Xᴴ * ρ).trace.re - (Xᴴ * (σ * X + t • (X * ρ))).trace.re = _
   rw [Matrix.mul_add, Matrix.mul_smul, trace_add, trace_smul, Complex.add_re, hcycle,
-    ← Matrix.mul_assoc Xᴴ X ρ, hlinear ρ hρ, hquad σ hσ]
-  rw [Complex.real_smul, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im, zero_mul,
-    sub_zero, hquad ρ hρ]
+    ← Matrix.mul_assoc Xᴴ X ρ, hquad σ hσ, Complex.real_smul, Complex.re_ofReal_mul, hquad ρ hρ,
+    hstar, hlin a b Uᴴ ρ hρ]
 
 /-- **Quantum Pinsker's inequality** for finite density matrices, with logarithms in
 nats and extended relative entropy. -/
