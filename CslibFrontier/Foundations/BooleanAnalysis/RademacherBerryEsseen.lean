@@ -18,12 +18,8 @@ import CslibFrontier.Foundations.Probability.Gaussian.Moments
 import CslibFrontier.Foundations.Probability.Gaussian.Quantile
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import CslibFrontier.Foundations.Probability.Gaussian.Stein
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Analysis.Convex.Deriv
-import Mathlib.Analysis.Convex.Jensen
 import Mathlib.Analysis.Real.Pi.Bounds
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
 /-!
 # Error function and 1D Berry–Esseen for finite Rademacher sums
@@ -91,38 +87,25 @@ namespace Cslib.BitString
 theorem gaussianErf_eq_two_mul_cdf_sub_one (x : ℝ) :
     gaussianErf x =
       2 * ProbabilityTheory.cdf (ProbabilityTheory.gaussianReal 0 1) (√2 * x) - 1 := by
-  have hcdf : cdf (gaussianReal 0 1) (√2 * x) - cdf (gaussianReal 0 1) 0 =
-      ∫ u in (0 : ℝ)..(√2 * x), gaussianPDFReal 0 1 u :=
-    (intervalIntegral.integral_eq_sub_of_hasDerivAt
+  have hcdf : cdf (gaussianReal 0 1) (√2 * x) - 2⁻¹ =
+      ∫ u in (0 : ℝ)..(√2 * x), gaussianPDFReal 0 1 u := by
+    rw [← cdf_gaussianReal_zero_zero one_ne_zero]
+    exact (intervalIntegral.integral_eq_sub_of_hasDerivAt
       (fun u _ => hasDerivAt_cdf_gaussianReal 0 one_ne_zero u)
       ((continuous_gaussianPDFReal 0 1).intervalIntegrable _ _)).symm
-  rw [cdf_gaussianReal_zero_zero one_ne_zero] at hcdf
   have hsq2 : √(2 : ℝ) ≠ 0 := by positivity
-  have hcomp : ∫ u in (0 : ℝ)..(√2 * x), gaussianPDFReal 0 1 u =
-      √2 * ∫ t in (0 : ℝ)..x, gaussianPDFReal 0 1 (√2 * t) := by
-    have h := intervalIntegral.integral_comp_mul_left (f := gaussianPDFReal 0 1) (a := 0) (b := x)
-      hsq2
-    rw [mul_zero, smul_eq_mul] at h
-    rw [h, ← mul_assoc, mul_inv_cancel₀ hsq2, one_mul]
-  have hpdf : ∀ t : ℝ, gaussianPDFReal 0 1 (√2 * t) = (√(2 * Real.pi))⁻¹ * Real.exp (-(t ^ 2)) :=
-    fun t => by
-      simp only [gaussianPDFReal_def, NNReal.coe_one, mul_one, sub_zero]
-      congr 2
-      rw [mul_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
-      ring
-  simp_rw [hpdf] at hcomp
-  rw [intervalIntegral.integral_const_mul] at hcomp
-  have hconst : 2 * (√2 * (√(2 * Real.pi))⁻¹) = 2 / √Real.pi := by
+  have hcomp := intervalIntegral.integral_comp_mul_left (f := gaussianPDFReal 0 1)
+    (a := 0) (b := x) hsq2
+  rw [mul_zero, smul_eq_mul, ← hcdf] at hcomp
+  simp only [gaussianPDFReal_def, NNReal.coe_one, mul_one, sub_zero, mul_pow,
+    Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2),
+    show ∀ t : ℝ, -(2 * t ^ 2) / 2 = -(t ^ 2) from fun t => by ring,
+    intervalIntegral.integral_const_mul] at hcomp
+  rw [gaussianErf, show 2 / √Real.pi = 2 * √2 * (√(2 * Real.pi))⁻¹ by
     rw [Real.sqrt_mul (by norm_num : (0 : ℝ) ≤ 2), mul_inv]
-    field_simp
-  rw [gaussianErf]
-  calc
-    2 / √Real.pi * ∫ t in (0 : ℝ)..x, Real.exp (-(t ^ 2))
-        = 2 * (√2 * ((√(2 * Real.pi))⁻¹ * ∫ t in (0 : ℝ)..x, Real.exp (-(t ^ 2)))) := by
-          rw [← hconst]
-          ring
-    _ = 2 * (cdf (gaussianReal 0 1) (√2 * x) - 2⁻¹) := by rw [← hcomp, ← hcdf]
-    _ = 2 * cdf (gaussianReal 0 1) (√2 * x) - 1 := by ring
+    field_simp]
+  field_simp [hsq2] at hcomp ⊢
+  linarith
 
 /-- `gaussianErf` is nonnegative on `[0, ∞)`. -/
 theorem gaussianErf_nonneg {x : ℝ} (hx : 0 ≤ x) : 0 ≤ gaussianErf x :=
@@ -139,21 +122,15 @@ theorem gaussianErf_mono : Monotone gaussianErf := fun a b hab => by
 theorem gaussianErf_sub_le {a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) :
     gaussianErf b - gaussianErf a ≤ 2 / √Real.pi * (b - a) * Real.exp (-(a ^ 2)) := by
   have hcont : Continuous (fun t : ℝ => Real.exp (-(t ^ 2))) := by fun_prop
-  have hsub : gaussianErf b - gaussianErf a =
-      2 / √Real.pi * ∫ t in a..b, Real.exp (-(t ^ 2)) := by
-    rw [gaussianErf, gaussianErf, ← mul_sub,
-      ← intervalIntegral.integral_add_adjacent_intervals (b := a)
-        (hcont.intervalIntegrable 0 a) (hcont.intervalIntegrable a b),
-      add_sub_cancel_left]
-  rw [hsub, mul_assoc]
+  rw [gaussianErf, gaussianErf, ← mul_sub,
+    ← intervalIntegral.integral_add_adjacent_intervals (b := a)
+      (hcont.intervalIntegrable 0 a) (hcont.intervalIntegrable a b),
+    add_sub_cancel_left, mul_assoc]
   refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-  calc
-    ∫ t in a..b, Real.exp (-(t ^ 2))
-        ≤ ∫ _ in a..b, Real.exp (-(a ^ 2)) :=
-          intervalIntegral.integral_mono_on hab (hcont.intervalIntegrable a b)
-            intervalIntegrable_const fun t ht =>
-              Real.exp_le_exp.2 (neg_le_neg (pow_le_pow_left₀ ha ht.1 2))
-    _ = (b - a) * Real.exp (-(a ^ 2)) := by rw [intervalIntegral.integral_const, smul_eq_mul]
+  exact (intervalIntegral.integral_mono_on hab (hcont.intervalIntegrable a b)
+    intervalIntegrable_const fun t ht =>
+      Real.exp_le_exp.2 (neg_le_neg (pow_le_pow_left₀ ha ht.1 2))).trans_eq
+    (by rw [intervalIntegral.integral_const, smul_eq_mul])
 
 /-- For `x ≥ 0`, `gaussianErf x ≤ (2 / √π) * x`. -/
 theorem gaussianErf_le_two_div_sqrt_pi_mul {x : ℝ} (hx : 0 ≤ x) :
@@ -183,12 +160,11 @@ theorem concaveOn_gaussianErf : ConcaveOn ℝ (Set.Ici 0) gaussianErf := by
 theorem expect_gaussianErf_le {ι : Type*} [Fintype ι] [Nonempty ι] (f : ι → ℝ)
     (hf : ∀ i, 0 ≤ f i) : (𝔼 i, gaussianErf (f i)) ≤ gaussianErf (𝔼 i, f i) := by
   have hcard : (0 : ℝ) < (Fintype.card ι : ℝ) := by exact_mod_cast Fintype.card_pos (α := ι)
-  have hw1 : ∑ _i ∈ (Finset.univ : Finset ι), (Fintype.card ι : ℝ)⁻¹ = 1 := by
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_inv_cancel₀ hcard.ne']
-  have hj := concaveOn_gaussianErf.le_map_sum (fun _ _ => by positivity) hw1 fun i _ => hf i
-  simp only [smul_eq_mul] at hj
-  rw [← Finset.mul_sum, ← Finset.mul_sum, inv_mul_eq_div, inv_mul_eq_div] at hj
-  simpa only [Fintype.expect_eq_sum_div_card] using hj
+  simpa only [Fintype.expect_eq_sum_div_card, smul_eq_mul, inv_mul_eq_div, ← Finset.sum_div] using
+    concaveOn_gaussianErf.le_map_sum (w := fun _ : ι => (Fintype.card ι : ℝ)⁻¹)
+      (fun _ _ => by positivity)
+      (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_inv_cancel₀ hcard.ne'])
+      fun i _ => hf i
 
 /-! ### Rademacher sums and elementary anti-concentration -/
 
@@ -198,43 +174,32 @@ private theorem exists_pos_le_iff_lt {α : Type*} [Finite α] (f : α → ℝ) (
     (hδ : 0 < δ) : ∃ η, 0 < η ∧ η ≤ δ ∧ ∀ a, f a < t ↔ f a ≤ t - η := by
   cases nonempty_fintype α
   let S : Finset α := Finset.univ.filter (fun a => f a < t)
-  let m : ℝ := if hS : S.Nonempty then S.inf' hS (fun a => t - f a) else 1
-  have hm_pos : 0 < m := by
-    dsimp only [m]
-    split_ifs with hS
-    · rw [Finset.lt_inf'_iff]
-      exact fun a ha => by linarith [(Finset.mem_filter.1 ha).2]
-    · exact zero_lt_one
-  refine ⟨min δ m, lt_min hδ hm_pos, min_le_left _ _, fun a => ⟨fun hlt => ?_, fun hle => ?_⟩⟩
-  · have hmem : a ∈ S := Finset.mem_filter.2 ⟨Finset.mem_univ a, hlt⟩
-    have hS : S.Nonempty := ⟨a, hmem⟩
-    have hle : m ≤ t - f a := by
-      simp only [m, hS, ↓reduceDIte]
-      exact Finset.inf'_le _ hmem
-    linarith [min_le_right δ m]
-  · linarith [lt_min hδ hm_pos]
+  by_cases hS : S.Nonempty
+  · set m := S.inf' hS fun a => t - f a
+    have hm : 0 < m := (Finset.lt_inf'_iff hS).2 fun a ha => sub_pos.2 (Finset.mem_filter.1 ha).2
+    exact ⟨min δ m, lt_min hδ hm, min_le_left _ _, fun a =>
+      ⟨fun hlt => by
+        have hinf := Finset.inf'_le (s := S) (fun a => t - f a)
+          (Finset.mem_filter.2 ⟨Finset.mem_univ a, hlt⟩)
+        linarith [min_le_right δ m],
+       fun hle => by linarith [lt_min hδ hm]⟩⟩
+  · exact ⟨δ, hδ, le_rfl, fun a =>
+      ⟨fun hlt => absurd ⟨a, Finset.mem_filter.2 ⟨Finset.mem_univ a, hlt⟩⟩ hS,
+       fun hle => absurd ⟨a, Finset.mem_filter.2 ⟨Finset.mem_univ a, by linarith⟩⟩ hS⟩⟩
 
 /-- The second moment of `∑ r, signVal (ε r) * c r` equals `∑ r, c r ^ 2`. -/
 private theorem expect_rademacherSum_sq {ℓ : ℕ} (c : Fin ℓ → ℝ) :
     (𝔼 ε : Fin ℓ → Bool, (∑ r, signVal (ε r) * c r) ^ 2) = ∑ r, c r ^ 2 := by
-  have hsq : ∀ ε : Fin ℓ → Bool,
-      (∑ r, signVal (ε r) * c r) ^ 2 =
-        ∑ r, ∑ s, (signVal (ε r) * signVal (ε s)) * (c r * c s) := fun ε => by
-    rw [sq, Finset.sum_mul]
-    refine Finset.sum_congr rfl fun r _ => ?_
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun s _ => by ring
-  simp_rw [hsq]
-  rw [Finset.expect_sum_comm]
-  refine Finset.sum_congr rfl fun r _ => ?_
-  rw [Finset.expect_sum_comm, Finset.sum_eq_single r]
-  · simp only [signVal_mul_self, one_mul, Fintype.expect_const, sq]
-  · intro s _ hsr
-    rw [← Finset.expect_mul,
-      Fintype.expect_apply_pair (fun a b => signVal a * signVal b) hsr.symm]
+  simp_rw [sq, Finset.sum_mul, Finset.mul_sum, Finset.expect_sum_comm]
+  refine Finset.sum_congr rfl fun r _ => (Finset.sum_eq_single r (fun s _ hsr => ?_)
+    (fun hr => absurd (Finset.mem_univ r) hr)).trans ?_
+  · rw [show (fun ε : Fin ℓ → Bool => signVal (ε r) * c r * (signVal (ε s) * c s)) =
+        fun ε => (signVal (ε r) * signVal (ε s)) * (c r * c s) from funext fun _ => by ring,
+      ← Finset.expect_mul, Fintype.expect_apply_pair (fun a b => signVal a * signVal b) hsr.symm]
     simp only [Fintype.expect_bool, signVal_false, signVal_true]
     norm_num
-  · exact fun hr => absurd (Finset.mem_univ r) hr
+  · simp only [show ∀ ε : Fin ℓ → Bool, signVal (ε r) * c r * (signVal (ε r) * c r) = c r * c r
+      from fun ε => by rw [mul_mul_mul_comm, signVal_mul_self, one_mul], Fintype.expect_const]
 
 /-- If `∑ c r ^ 2 ≤ 1`, then `𝔼 |∑ signVal (ε r) * c r| ≤ 1` by Cauchy–Schwarz. -/
 private theorem expect_abs_rademacherSum_le_one {ℓ : ℕ} {c : Fin ℓ → ℝ}
@@ -255,13 +220,12 @@ private theorem expect_signVal_mul_rademacher {ℓ : ℕ} (c : Fin ℓ → ℝ) 
   rw [← Fintype.expect_expect_update
     (fun ε : Fin ℓ → Bool => signVal (ε r) * c r * F (∑ s, signVal (ε s) * c s)) r]
   refine Finset.expect_congr rfl fun ε _ => ?_
-  have hsum_upd : ∀ b : Bool,
-      (∑ s, signVal (Function.update ε r b s) * c s) =
-        (∑ s ∈ Finset.univ.erase r, signVal (ε s) * c s) + signVal b * c r := fun b => by
+  have hsum_upd (b : Bool) : (∑ s, signVal (Function.update ε r b s) * c s) =
+      (∑ s ∈ Finset.univ.erase r, signVal (ε s) * c s) + signVal b * c r := by
     rw [← Finset.add_sum_erase Finset.univ (fun s => signVal (Function.update ε r b s) * c s)
       (Finset.mem_univ r), Function.update_self, add_comm]
-    congr 1
-    exact Finset.sum_congr rfl fun s hs => by rw [Function.update_of_ne (Finset.ne_of_mem_erase hs)]
+    exact congrArg (· + _)
+      (Finset.sum_congr rfl fun s hs => by rw [Function.update_of_ne (Finset.ne_of_mem_erase hs)])
   simp only [Function.update_self, hsum_upd, Fintype.expect_bool, signVal_false, signVal_true,
     one_mul, neg_one_mul, ← sub_eq_add_neg]
   ring
@@ -279,9 +243,8 @@ private theorem abs_rademacherRamp_le {a b δ : ℝ} (hab : a ≤ b) (hδ : 0 �
 
 private theorem rademacherRamp_eq_sub {a b δ x : ℝ} (hx1 : a - δ ≤ x) (hx2 : x ≤ b + δ) :
     rademacherRamp a b δ x = x - (a + b) / 2 := by
-  have h1 : -((b - a + 2 * δ) / 2) ≤ x - (a + b) / 2 := by linarith
-  have h2 : x - (a + b) / 2 ≤ (b - a + 2 * δ) / 2 := by linarith
-  simp only [rademacherRamp, min_eq_right h2, max_eq_right h1]
+  simp only [rademacherRamp, min_eq_right (by linarith : x - (a + b) / 2 ≤ (b - a + 2 * δ) / 2),
+    max_eq_right (by linarith : -((b - a + 2 * δ) / 2) ≤ x - (a + b) / 2)]
 
 /-- For unit-variance nonnegative weights, coordinates with `2 c r ≤ 4 ∑ c s ^ 3` carry at least
 half of the total variance. -/
@@ -289,38 +252,17 @@ private theorem rademacher_variance_small_coords {ℓ : ℕ} {c : Fin ℓ → �
     (hsum : ∑ r, c r ^ 2 = 1) :
     1 / 2 ≤ ∑ r ∈ Finset.univ.filter (fun r => 2 * c r ≤ 4 * ∑ s, c s ^ 3), c r ^ 2 := by
   set γ : ℝ := ∑ s, c s ^ 3
-  set δ : ℝ := 4 * γ
-  have hγ_pos : 0 < γ := by
-    have hne : ∃ r, c r ≠ 0 := by
-      by_contra hall
-      push Not at hall
-      have h0 : ∑ r, c r ^ 2 = 0 :=
-        Finset.sum_eq_zero fun r _ => by rw [hall r, zero_pow two_ne_zero]
-      linarith
-    obtain ⟨r₀, hr₀⟩ := hne
-    exact Finset.sum_pos' (fun r _ => pow_nonneg (hc r) 3)
-      ⟨r₀, Finset.mem_univ r₀, pow_pos (lt_of_le_of_ne (hc r₀) hr₀.symm) 3⟩
-  have hδ_pos : 0 < δ := by positivity
-  have hbad : ∑ r ∈ Finset.univ.filter (fun r => ¬ 2 * c r ≤ δ), c r ^ 2 ≤ 1 / 2 := by
-    have h1 : ∑ r ∈ Finset.univ.filter (fun r => ¬ 2 * c r ≤ δ), c r ^ 2 ≤
-        ∑ r ∈ Finset.univ.filter (fun r => ¬ 2 * c r ≤ δ), 2 / δ * c r ^ 3 :=
-      Finset.sum_le_sum fun r hr => by
-        have hlt : δ < 2 * c r := lt_of_not_ge (Finset.mem_filter.1 hr).2
-        have hge : 1 ≤ 2 / δ * c r := by
-          rw [div_mul_eq_mul_div, one_le_div hδ_pos]
-          linarith
-        nlinarith [sq_nonneg (c r)]
-    have h2 : ∑ r ∈ Finset.univ.filter (fun r => ¬ 2 * c r ≤ δ), 2 / δ * c r ^ 3 ≤
-        2 / δ * γ := by
-      rw [Finset.mul_sum]
-      exact Finset.sum_le_univ_sum_of_nonneg fun r =>
-        mul_nonneg (by positivity) (pow_nonneg (hc r) 3)
-    have h3 : 2 / δ * γ = 1 / 2 := by
-      dsimp only [δ]
-      field_simp [hγ_pos.ne']
-      ring
-    linarith
-  linarith [Finset.sum_filter_add_sum_filter_not Finset.univ (fun r => 2 * c r ≤ δ)
+  obtain ⟨r₀, _, hr₀⟩ := Finset.exists_ne_zero_of_sum_ne_zero (by linarith : ∑ r, c r ^ 2 ≠ 0)
+  have hγ_pos : 0 < γ := Finset.sum_pos' (fun r _ => pow_nonneg (hc r) 3)
+    ⟨r₀, Finset.mem_univ r₀, pow_pos (lt_of_le_of_ne (hc r₀) fun h0 => hr₀ (by simp [← h0])) 3⟩
+  have hbad : 4 * γ * ∑ r ∈ Finset.univ.filter (fun r => ¬ 2 * c r ≤ 4 * γ), c r ^ 2 ≤ 2 * γ := by
+    rw [Finset.mul_sum]
+    exact (Finset.sum_le_sum fun r hr => by
+        nlinarith [lt_of_not_ge (Finset.mem_filter.1 hr).2, sq_nonneg (c r)]).trans
+      ((Finset.sum_le_univ_sum_of_nonneg
+        fun r => mul_nonneg zero_le_two (pow_nonneg (hc r) 3)).trans_eq
+        (Finset.mul_sum _ _ _).symm)
+  nlinarith [Finset.sum_filter_add_sum_filter_not Finset.univ (fun r => 2 * c r ≤ 4 * γ)
     (fun r => c r ^ 2)]
 
 /-- Coordinate lower bound for `rademacherRamp` when `2 c r ≤ δ`. -/
@@ -332,8 +274,8 @@ private theorem rademacher_ramp_term_lower {ℓ : ℕ} {c : Fin ℓ → ℝ} (hc
         signVal (ε r) * c r * rademacherRamp a b δ (∑ s, signVal (ε s) * c s) := by
   rw [expect_signVal_mul_rademacher c r (rademacherRamp a b δ), Finset.mul_expect]
   refine Finset.expect_le_expect fun ε _ => ?_
-  set Wr : ℝ := ∑ s ∈ Finset.univ.erase r, signVal (ε s) * c s
-  have hW_eq : ∑ s, signVal (ε s) * c s = Wr + signVal (ε r) * c r := by
+  have hW_eq : ∑ s, signVal (ε s) * c s =
+      (∑ s ∈ Finset.univ.erase r, signVal (ε s) * c s) + signVal (ε r) * c r := by
     rw [← Finset.add_sum_erase Finset.univ (fun s => signVal (ε s) * c s) (Finset.mem_univ r),
       add_comm]
   split_ifs with hmem
@@ -354,46 +296,32 @@ theorem rademacher_antiConcentration {ℓ : ℕ} {c : Fin ℓ → ℝ} (hc : ∀
       if a ≤ ∑ r, signVal (ε r) * c r ∧ ∑ r, signVal (ε r) * c r ≤ b then (1 : ℝ) else 0) ≤
     (b - a) + 8 * ∑ r, c r ^ 3 := by
   set W : (Fin ℓ → Bool) → ℝ := fun ε => ∑ r, signVal (ε r) * c r
-  set δ : ℝ := 4 * ∑ r, c r ^ 3
-  have hδ_nonneg : 0 ≤ δ :=
-    mul_nonneg (by norm_num) (Finset.sum_nonneg fun r _ => pow_nonneg (hc r) 3)
-  set M : ℝ := (b - a + 2 * δ) / 2
-  have hM_nonneg : 0 ≤ M := by
-    dsimp only [M]
-    linarith
+  set δ : ℝ := 4 * ∑ r, c r ^ 3 with hδ_def
+  have hδ_nn : 0 ≤ δ := mul_nonneg (by norm_num) (Finset.sum_nonneg fun r _ => pow_nonneg (hc r) 3)
+  set M : ℝ := (b - a + 2 * δ) / 2 with hM_def
   have hupper : (𝔼 ε : Fin ℓ → Bool, W ε * rademacherRamp a b δ (W ε)) ≤ M := by
-    have h1 : (𝔼 ε : Fin ℓ → Bool, W ε * rademacherRamp a b δ (W ε)) ≤
-        𝔼 ε : Fin ℓ → Bool, M * |W ε| :=
-      Finset.expect_le_expect fun ε _ =>
-        ((le_abs_self _).trans_eq (abs_mul _ _)).trans
-          ((mul_le_mul_of_nonneg_left (abs_rademacherRamp_le hab hδ_nonneg (W ε))
-            (abs_nonneg _)).trans_eq (mul_comm _ _))
-    rw [← Finset.mul_expect] at h1
-    exact h1.trans ((mul_le_mul_of_nonneg_left (expect_abs_rademacherSum_le_one hsum.le)
-      hM_nonneg).trans_eq (mul_one M))
+    calc (𝔼 ε : Fin ℓ → Bool, W ε * rademacherRamp a b δ (W ε))
+        ≤ 𝔼 ε : Fin ℓ → Bool, M * |W ε| := Finset.expect_le_expect fun ε _ =>
+          ((le_abs_self _).trans_eq (abs_mul _ _)).trans
+            ((mul_le_mul_of_nonneg_left (abs_rademacherRamp_le hab hδ_nn (W ε))
+              (abs_nonneg _)).trans_eq (mul_comm _ _))
+      _ = M * 𝔼 ε : Fin ℓ → Bool, |W ε| := (Finset.mul_expect _ _ _).symm
+      _ ≤ M := (mul_le_mul_of_nonneg_left (expect_abs_rademacherSum_le_one hsum.le)
+          (by linarith)).trans_eq (mul_one M)
   set p : ℝ := 𝔼 ε : Fin ℓ → Bool, if a ≤ W ε ∧ W ε ≤ b then (1 : ℝ) else 0
-  have hp_nonneg : 0 ≤ p := Finset.expect_nonneg fun _ _ => by split_ifs <;> norm_num
-  have hdecomp : (𝔼 ε : Fin ℓ → Bool, W ε * rademacherRamp a b δ (W ε)) =
-      ∑ r, 𝔼 ε : Fin ℓ → Bool, signVal (ε r) * c r * rademacherRamp a b δ (W ε) := by
-    simp_rw [show ∀ ε, W ε * rademacherRamp a b δ (W ε) =
-      ∑ r, signVal (ε r) * c r * rademacherRamp a b δ (W ε) from fun ε => Finset.sum_mul _ _ _,
-      Finset.expect_sum_comm]
-  have hterm_nonneg : ∀ r,
-      0 ≤ 𝔼 ε : Fin ℓ → Bool, signVal (ε r) * c r * rademacherRamp a b δ (W ε) := fun r => by
+  have hlower : (1 / 2) * p ≤ 𝔼 ε : Fin ℓ → Bool, W ε * rademacherRamp a b δ (W ε) := by
+    simp_rw [W, Finset.sum_mul, Finset.expect_sum_comm]
+    refine (mul_le_mul_of_nonneg_right (rademacher_variance_small_coords hc hsum)
+      (Finset.expect_nonneg fun _ _ => by split_ifs <;> norm_num)).trans ?_
+    rw [Finset.sum_mul]
+    refine (Finset.sum_le_sum fun r hr =>
+      rademacher_ramp_term_lower hc (Finset.mem_filter.1 hr).2).trans
+      (Finset.sum_le_univ_sum_of_nonneg fun r => ?_)
     rw [expect_signVal_mul_rademacher c r (rademacherRamp a b δ)]
     exact Finset.expect_nonneg fun _ _ =>
       mul_nonneg (by linarith [hc r])
         (sub_nonneg.2 (rademacherRamp_mono a b δ (by linarith [hc r])))
-  have hlower : (1 / 2) * p ≤ 𝔼 ε : Fin ℓ → Bool, W ε * rademacherRamp a b δ (W ε) := by
-    rw [hdecomp]
-    exact (mul_le_mul_of_nonneg_right (rademacher_variance_small_coords hc hsum) hp_nonneg).trans <|
-      (Finset.sum_mul _ (fun r => c r ^ 2) p).trans_le <|
-        (Finset.sum_le_sum fun r hr =>
-          rademacher_ramp_term_lower hc (Finset.mem_filter.1 hr).2).trans
-          (Finset.sum_le_univ_sum_of_nonneg hterm_nonneg)
-  have hfinal : (1 / 2) * p ≤ M := hlower.trans hupper
-  dsimp only [M, δ] at hfinal
-  linarith
+  linarith [hlower.trans hupper]
 
 open Finset in
 /-- **Anti-concentration of a regular Rademacher sum.** If `∑ c r ^ 2 = 1` and every `|c r| ≤ τ`,
@@ -406,35 +334,26 @@ theorem rademacher_antiConcentration_of_abs_le {ℓ : ℕ} (c : Fin ℓ → ℝ)
     (𝔼 ε : Fin ℓ → Bool,
       if a ≤ ∑ r, signVal (ε r) * c r ∧ ∑ r, signVal (ε r) * c r ≤ b then (1 : ℝ) else 0) ≤
     (b - a) + 8 * τ := by
-  let s : Fin ℓ → Bool := fun r => decide (c r < 0)
   let e : (Fin ℓ → Bool) ≃ (Fin ℓ → Bool) :=
-    { toFun := fun ε r => xor (ε r) (s r)
-      invFun := fun ε r => xor (ε r) (s r)
-      left_inv := fun ε => by funext r; simp
-      right_inv := fun ε => by funext r; simp }
-  have hflip : ∀ ε : Fin ℓ → Bool,
-      ∑ r, signVal (ε r) * c r = ∑ r, signVal (e ε r) * |c r| := by
-    intro ε
+    Function.Involutive.toPerm (fun ε r => xor (ε r) (decide (c r < 0))) fun ε =>
+      funext fun r => by simp
+  have hflip (ε : Fin ℓ → Bool) : ∑ r, signVal (ε r) * c r = ∑ r, signVal (e ε r) * |c r| := by
     refine sum_congr rfl fun r _ => ?_
-    simp only [e, s, Equiv.coe_fn_mk]
-    by_cases h : c r < 0
-    · rw [abs_of_neg h]; cases ε r <;> simp [signVal, h]
-    · rw [abs_of_nonneg (not_lt.mp h)]; cases ε r <;> simp [signVal, h]
+    change signVal (ε r) * c r = signVal (xor (ε r) (decide (c r < 0))) * |c r|
+    rcases lt_or_ge (c r) 0 with h | h
+    · cases ε r <;> simp [signVal, h, abs_of_neg h]
+    · cases ε r <;> simp [signVal, not_lt.2 h, abs_of_nonneg h]
   have hsum' : ∑ r, |c r| ^ 2 = 1 := by simpa [sq_abs] using hsum
-  have hBE := rademacher_antiConcentration (c := fun r => |c r|) (fun r => abs_nonneg _) hsum' hab
-  have hcube : ∑ r, |c r| ^ 3 ≤ τ := by
+  have hcube : ∑ r, |c r| ^ 3 ≤ τ :=
     calc ∑ r, |c r| ^ 3 = ∑ r, |c r| * |c r| ^ 2 := sum_congr rfl fun r _ => by ring
       _ ≤ ∑ r, τ * |c r| ^ 2 :=
           sum_le_sum fun r _ => mul_le_mul_of_nonneg_right (hreg r) (sq_nonneg _)
       _ = τ := by rw [← mul_sum, hsum', mul_one]
-  have hEq : (𝔼 ε : Fin ℓ → Bool,
-      if a ≤ ∑ r, signVal (ε r) * c r ∧ ∑ r, signVal (ε r) * c r ≤ b then (1 : ℝ) else 0) =
-      𝔼 ε : Fin ℓ → Bool, (if a ≤ ∑ r, signVal (ε r) * |c r| ∧
-        ∑ r, signVal (ε r) * |c r| ≤ b then (1 : ℝ) else 0) := by
-    simp_rw [hflip]
-    exact Fintype.expect_equiv e _ _ fun _ => rfl
-  rw [hEq]
-  linarith
+  simp_rw [hflip]
+  rw [Fintype.expect_equiv e _ (fun ε =>
+    if a ≤ ∑ r, signVal (ε r) * |c r| ∧ ∑ r, signVal (ε r) * |c r| ≤ b then (1 : ℝ) else 0)
+    fun _ => rfl]
+  linarith [rademacher_antiConcentration (c := fun r => |c r|) (fun _ => abs_nonneg _) hsum' hab]
 
 /-! ### Mills's ratio bounds for the standard Gaussian -/
 
@@ -473,61 +392,53 @@ private theorem mul_millsRatio_le_one (t : ℝ) : t * millsRatio t ≤ 1 := by
 
 /-- For `t ≥ 0`, Mills's ratio satisfies `R(t) ≤ 2`. -/
 private theorem millsRatio_le_two {t : ℝ} (ht : 0 ≤ t) : millsRatio t ≤ 2 := by
-  have hderiv : ∀ x, HasDerivAt millsRatio (x * millsRatio x - 1) x := fun x => by
+  have hderiv (x : ℝ) : HasDerivAt millsRatio (x * millsRatio x - 1) x := by
     have hφ_ne : gaussianPDFReal 0 1 x ≠ 0 := (gaussianPDFReal_pos 0 1 x one_ne_zero).ne'
     refine (((hasDerivAt_cdf_gaussianReal 0 one_ne_zero x).const_sub 1).div
       (hasDerivAt_gaussianPDFReal_std x) hφ_ne).congr_deriv ?_
     rw [millsRatio]
     field_simp [hφ_ne]
     ring
-  have hanti : Antitone millsRatio :=
-    antitone_of_deriv_nonpos (fun x => (hderiv x).differentiableAt) fun x => by
-      rw [(hderiv x).deriv]
-      linarith [mul_millsRatio_le_one x]
-  refine (hanti ht).trans ?_
+  refine (antitone_of_deriv_nonpos (fun x => (hderiv x).differentiableAt) (fun x => by
+    rw [(hderiv x).deriv]
+    linarith [mul_millsRatio_le_one x]) ht).trans ?_
   rw [millsRatio, cdf_gaussianReal_zero_zero one_ne_zero, gaussianPDFReal_def]
   simp only [NNReal.coe_one, mul_one, sub_zero, zero_pow two_ne_zero, neg_zero, zero_div,
-    Real.exp_zero, mul_one]
-  have hsqrt : √(2 * Real.pi) ≤ 4 := by
-    rw [Real.sqrt_le_left (by norm_num)]
-    linarith [Real.pi_lt_four]
-  rw [show (1 - (2 : ℝ)⁻¹) / (√(2 * Real.pi))⁻¹ = √(2 * Real.pi) / 2 by
-    rw [div_inv_eq_mul]
-    ring]
-  linarith
+    Real.exp_zero, div_inv_eq_mul]
+  linarith [show √(2 * Real.pi) ≤ 4 from
+    Real.sqrt_le_iff.2 ⟨by norm_num, by linarith [Real.pi_lt_four]⟩]
 
 /-- Lower bound on Mills's ratio: `t / (1 + t ^ 2) ≤ R(t)` for all `t : ℝ`. -/
 private theorem div_one_add_sq_le_millsRatio (t : ℝ) : t / (1 + t ^ 2) ≤ millsRatio t := by
   let h : ℝ → ℝ := fun x =>
     (1 - cdf (gaussianReal 0 1) x) - x / (1 + x ^ 2) * gaussianPDFReal 0 1 x
-  have hderiv : ∀ x, HasDerivAt h (-(2 / (1 + x ^ 2) ^ 2) * gaussianPDFReal 0 1 x) x := fun x => by
+  have hderiv (x : ℝ) : HasDerivAt h (-(2 / (1 + x ^ 2) ^ 2) * gaussianPDFReal 0 1 x) x := by
     have hden : 1 + x ^ 2 ≠ 0 := by positivity
-    have h1 : HasDerivAt (fun u : ℝ => 1 + u ^ 2) (2 * x) x :=
-      ((hasDerivAt_pow 2 x).const_add (1 : ℝ)).congr_deriv (by norm_num)
     have hq : HasDerivAt (fun u => u / (1 + u ^ 2)) ((1 - x ^ 2) / (1 + x ^ 2) ^ 2) x :=
-      ((hasDerivAt_id' x).div h1 hden).congr_deriv (by ring)
+      ((hasDerivAt_id' x).div (show HasDerivAt (fun u : ℝ => 1 + u ^ 2) (2 * x) x from
+        ((hasDerivAt_pow 2 x).const_add (1 : ℝ)).congr_deriv (by norm_num)) hden).congr_deriv
+        (by ring)
     refine (((hasDerivAt_cdf_gaussianReal 0 one_ne_zero x).const_sub 1).sub
       (hq.mul (hasDerivAt_gaussianPDFReal_std x))).congr_deriv ?_
     field_simp [hden]
     ring
-  have hanti : Antitone h :=
-    antitone_of_deriv_nonpos (fun x => (hderiv x).differentiableAt) fun x => by
-      rw [(hderiv x).deriv]
-      exact mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.2 (by positivity))
-        (gaussianPDFReal_nonneg 0 1 x)
-  have htend_tail : Tendsto (fun x => 1 - cdf (gaussianReal 0 1) x) atTop (𝓝 0) := by
-    simpa only [sub_self] using
-      (tendsto_const_nhds (x := (1 : ℝ))).sub (tendsto_cdf_atTop (gaussianReal 0 1))
-  have htend_prod : Tendsto (fun x => x / (1 + x ^ 2) * gaussianPDFReal 0 1 x) atTop (𝓝 0) := by
-    refine squeeze_zero' ?_ ?_ tendsto_gaussianPDFReal_atTop
-    · filter_upwards [eventually_ge_atTop (0 : ℝ)] with x hx
-      exact mul_nonneg (div_nonneg hx (by positivity)) (gaussianPDFReal_nonneg 0 1 x)
-    · filter_upwards [eventually_ge_atTop (0 : ℝ)] with x _
-      exact mul_le_of_le_one_left (gaussianPDFReal_nonneg 0 1 x)
-        ((div_le_one (by positivity)).2 (by nlinarith [sq_nonneg (x - 1)]))
-  have hnonneg : 0 ≤ h t :=
-    le_of_tendsto (by simpa only [sub_zero] using htend_tail.sub htend_prod)
-      ((eventually_ge_atTop t).mono fun _ hs => hanti hs)
+  have htend_prod : Tendsto (fun x => x / (1 + x ^ 2) * gaussianPDFReal 0 1 x) atTop (𝓝 0) :=
+    squeeze_zero'
+      ((eventually_ge_atTop (0 : ℝ)).mono fun x hx =>
+        mul_nonneg (div_nonneg hx (by positivity)) (gaussianPDFReal_nonneg 0 1 x))
+      ((eventually_ge_atTop (0 : ℝ)).mono fun x _ =>
+        mul_le_of_le_one_left (gaussianPDFReal_nonneg 0 1 x)
+          ((div_le_one (by positivity)).2 (by nlinarith [sq_nonneg (x - 1)])))
+      tendsto_gaussianPDFReal_atTop
+  have hnonneg : 0 ≤ h t := le_of_tendsto
+    (by simpa only [sub_self, sub_zero] using
+      ((tendsto_const_nhds (x := (1 : ℝ))).sub
+        (tendsto_cdf_atTop (gaussianReal 0 1))).sub htend_prod)
+    ((eventually_ge_atTop t).mono fun _ hs => antitone_of_deriv_nonpos
+      (fun x => (hderiv x).differentiableAt) (fun x => by
+        rw [(hderiv x).deriv]
+        exact mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.2 (by positivity))
+          (gaussianPDFReal_nonneg 0 1 x)) hs)
   rw [millsRatio, le_div_iff₀ (gaussianPDFReal_pos 0 1 t one_ne_zero)]
   dsimp only [h] at hnonneg
   linarith
@@ -535,20 +446,18 @@ private theorem div_one_add_sq_le_millsRatio (t : ℝ) : t / (1 + t ^ 2) ≤ mil
 /-- For `t ≥ 0`, `0 ≤ (1 + t ^ 2) * R(t) - t ≤ 4`. -/
 private theorem millsRatio_aux_bounds {t : ℝ} (ht : 0 ≤ t) :
     0 ≤ (1 + t ^ 2) * millsRatio t - t ∧ (1 + t ^ 2) * millsRatio t - t ≤ 4 := by
-  constructor
-  · have h := (div_le_iff₀ (by positivity : (0 : ℝ) < 1 + t ^ 2)).1 (div_one_add_sq_le_millsRatio t)
-    linarith
-  · rcases le_or_gt 1 t with ht1 | ht1
-    · have hinv : millsRatio t ≤ t⁻¹ := by
-        rw [← one_div, le_div_iff₀' (lt_of_lt_of_le zero_lt_one ht1)]
-        exact mul_millsRatio_le_one t
-      have h1 : (1 + t ^ 2) * millsRatio t ≤ (1 + t ^ 2) * t⁻¹ :=
-        mul_le_mul_of_nonneg_left hinv (by positivity)
-      have h2 : (1 + t ^ 2) * t⁻¹ - t = t⁻¹ := by
-        field_simp [(by linarith : t ≠ 0)]
-        ring
-      linarith [inv_le_one_of_one_le₀ ht1]
-    · nlinarith [millsRatio_le_two ht]
+  refine ⟨by
+    linarith [(div_le_iff₀ (by positivity : (0 : ℝ) < 1 + t ^ 2)).1
+      (div_one_add_sq_le_millsRatio t)], ?_⟩
+  rcases le_or_gt 1 t with ht1 | ht1
+  · have h1 := mul_le_mul_of_nonneg_left
+      ((le_div_iff₀' (by linarith : 0 < t)).2 (mul_millsRatio_le_one t))
+      (by positivity : 0 ≤ 1 + t ^ 2)
+    have h2 : (1 + t ^ 2) * (1 / t) - t = t⁻¹ := by
+      field_simp [(by linarith : t ≠ 0)]
+      ring
+    linarith [inv_le_one_of_one_le₀ ht1]
+  · nlinarith [millsRatio_le_two ht]
 
 /-! ### Stein equation solution for the indicator `1_{u ≤ z}` -/
 
@@ -587,14 +496,6 @@ private theorem steinSol_eq_right {z w : ℝ} (hzw : z ≤ w) :
   · simp only [steinSol, le_rfl, ↓reduceIte, steinSolLeft, steinSolRight]
   · simp only [steinSol, not_le.2 hlt, ↓reduceIte]
 
-private theorem continuous_steinSolLeft (z : ℝ) : Continuous (steinSolLeft z) :=
-  ((continuous_cdf_gaussianReal 0 one_ne_zero).mul continuous_const).div
-    (continuous_gaussianPDFReal 0 1) fun u => (gaussianPDFReal_pos 0 1 u one_ne_zero).ne'
-
-private theorem continuous_steinSolRight (z : ℝ) : Continuous (steinSolRight z) :=
-  (continuous_const.mul (continuous_const.sub (continuous_cdf_gaussianReal 0 one_ne_zero))).div
-    (continuous_gaussianPDFReal 0 1) fun u => (gaussianPDFReal_pos 0 1 u one_ne_zero).ne'
-
 private theorem hasDerivAt_steinSolLeft (z u : ℝ) :
     HasDerivAt (steinSolLeft z) (u * steinSolLeft z u + 1 - cdf (gaussianReal 0 1) z) u := by
   have hφ_ne : gaussianPDFReal 0 1 u ≠ 0 := (gaussianPDFReal_pos 0 1 u one_ne_zero).ne'
@@ -618,31 +519,29 @@ increment of `steinSol z`. -/
 private theorem intervalIntegrable_and_integral_steinDeriv (z : ℝ) {a b : ℝ} (hab : a ≤ b) :
     IntervalIntegrable (steinDeriv z) volume a b ∧
       ∫ u in a..b, steinDeriv z u = steinSol z b - steinSol z a := by
-  have hbranch : ∀ (F F' : ℝ → ℝ) {x y : ℝ}, Continuous F' → (∀ u, HasDerivAt F (F' u) u) →
-      EqOn (steinDeriv z) F' (uIoc x y) → steinSol z x = F x → steinSol z y = F y →
+  have hbranch (F F' : ℝ → ℝ) {x y : ℝ} (hcont : Continuous F')
+      (hderiv : ∀ u, HasDerivAt F (F' u) u) (heq : EqOn (steinDeriv z) F' (uIoc x y))
+      (hx : steinSol z x = F x) (hy : steinSol z y = F y) :
       IntervalIntegrable (steinDeriv z) volume x y ∧
         ∫ u in x..y, steinDeriv z u = steinSol z y - steinSol z x :=
-    fun F F' {x y} hcont hderiv heq hx hy => by
-      refine ⟨(hcont.intervalIntegrable x y).congr fun _ hu => (heq hu).symm, ?_⟩
+    ⟨(hcont.intervalIntegrable x y).congr fun _ hu => (heq hu).symm, by
       rw [intervalIntegral.integral_congr_ae (ae_of_all _ fun _ hu => heq hu),
         intervalIntegral.integral_eq_sub_of_hasDerivAt (fun u _ => hderiv u)
-          (hcont.intervalIntegrable x y), hx, hy]
-  have hleft : ∀ x y : ℝ, x ≤ y → y ≤ z →
-      IntervalIntegrable (steinDeriv z) volume x y ∧
-        ∫ u in x..y, steinDeriv z u = steinSol z y - steinSol z x := fun x y hxy hyz =>
+          (hcont.intervalIntegrable x y), hx, hy]⟩
+  have hleft (x y : ℝ) (hxy : x ≤ y) (hyz : y ≤ z) :=
     hbranch (steinSolLeft z) (fun u => u * steinSolLeft z u + 1 - cdf (gaussianReal 0 1) z)
-      (((continuous_id.mul (continuous_steinSolLeft z)).add continuous_const).sub continuous_const)
+      (((continuous_id.mul (continuous_iff_continuousAt.2 fun u =>
+        (hasDerivAt_steinSolLeft z u).continuousAt)).add continuous_const).sub continuous_const)
       (hasDerivAt_steinSolLeft z)
       (fun u hu => by
         rw [uIoc_of_le hxy] at hu
         simp only [steinDeriv, steinSol, hu.2.trans hyz, ↓reduceIte])
       (by simp only [steinSol, hxy.trans hyz, ↓reduceIte])
       (by simp only [steinSol, hyz, ↓reduceIte])
-  have hright : ∀ x y : ℝ, x ≤ y → z ≤ x →
-      IntervalIntegrable (steinDeriv z) volume x y ∧
-        ∫ u in x..y, steinDeriv z u = steinSol z y - steinSol z x := fun x y hxy hzx =>
+  have hright (x y : ℝ) (hxy : x ≤ y) (hzx : z ≤ x) :=
     hbranch (steinSolRight z) (fun u => u * steinSolRight z u - cdf (gaussianReal 0 1) z)
-      ((continuous_id.mul (continuous_steinSolRight z)).sub continuous_const)
+      ((continuous_id.mul (continuous_iff_continuousAt.2 fun u =>
+        (hasDerivAt_steinSolRight z u).continuousAt)).sub continuous_const)
       (hasDerivAt_steinSolRight z)
       (fun u hu => by
         rw [uIoc_of_le hxy] at hu
@@ -654,26 +553,26 @@ private theorem intervalIntegrable_and_integral_steinDeriv (z : ℝ) {a b : ℝ}
     · exact hright a b hab hza
     · have h1 := hleft a z haz le_rfl
       have h2 := hright z b hzb le_rfl
-      refine ⟨h1.1.trans h2.1, ?_⟩
-      rw [← intervalIntegral.integral_add_adjacent_intervals h1.1 h2.1, h1.2, h2.2]
-      ring
+      exact ⟨h1.1.trans h2.1, by
+        rw [← intervalIntegral.integral_add_adjacent_intervals h1.1 h2.1, h1.2, h2.2]
+        ring⟩
 
 /-- Mean-value increment bound for a function whose derivative lies in `[0, 5 + 2 |u|]`. -/
 private theorem abs_sub_le_of_hasDerivAt_bound {f f' : ℝ → ℝ} {a b : ℝ} (hab : a ≤ b)
-    (hcont : ContinuousOn f (Icc a b)) (hderiv : ∀ u ∈ Ioo a b, HasDerivAt f (f' u) u)
+    (hderiv : ∀ u, HasDerivAt f (f' u) u)
     (hbnd : ∀ u ∈ Ioo a b, 0 ≤ f' u ∧ f' u ≤ 5 + 2 * |u|) :
     |f b - f a| ≤ (b - a) * (5 + 2 * max |a| |b|) := by
   rcases eq_or_lt_of_le hab with rfl | hlt
   · simp
-  · obtain ⟨c, hcI, hc⟩ := exists_hasDerivAt_eq_slope f f' hlt hcont hderiv
+  · obtain ⟨c, hcI, hc⟩ := exists_hasDerivAt_eq_slope f f' hlt
+      (continuous_iff_continuousAt.2 fun u => (hderiv u).continuousAt).continuousOn
+      (fun u _ => hderiv u)
     have hcb := hbnd c hcI
     have hcabs : |c| ≤ max |a| |b| :=
       abs_le.2 ⟨by linarith [hcI.1, neg_abs_le a, le_max_left |a| |b|],
         by linarith [hcI.2, le_abs_self b, le_max_right |a| |b|]⟩
     have hdiff : f b - f a = (b - a) * f' c := by
-      have hne : b - a ≠ 0 := sub_ne_zero.2 hlt.ne'
-      rw [hc]
-      field_simp [hne]
+      rw [hc, mul_div_cancel₀ _ (sub_ne_zero.2 hlt.ne')]
     rw [hdiff, abs_of_nonneg (mul_nonneg (sub_nonneg.2 hab) hcb.1)]
     exact mul_le_mul_of_nonneg_left (by linarith) (sub_nonneg.2 hab)
 
@@ -697,70 +596,54 @@ private theorem steinGLeftDeriv_bounds {z u : ℝ} (huz : u ≤ z) :
     0 ≤ steinGLeftDeriv z u ∧ steinGLeftDeriv z u ≤ 5 + 2 * |u| := by
   have hΦz0 : 0 ≤ 1 - cdf (gaussianReal 0 1) z := sub_nonneg.2 (cdf_le_one (gaussianReal 0 1) z)
   have hΦz1 : 1 - cdf (gaussianReal 0 1) z ≤ 1 := by linarith [cdf_nonneg (gaussianReal 0 1) z]
+  dsimp only [steinGLeftDeriv]
   rcases lt_or_ge u 0 with hu | hu
-  · set t : ℝ := -u
-    have hΦu : cdf (gaussianReal 0 1) u = 1 - cdf (gaussianReal 0 1) t := by
-      simpa only [t, neg_neg] using cdf_gaussianReal_neg one_ne_zero t
-    have hφu : gaussianPDFReal 0 1 u = gaussianPDFReal 0 1 t := by
-      simpa only [t, neg_neg] using gaussianPDFReal_neg t
-    have hrew : u + (1 + u ^ 2) * cdf (gaussianReal 0 1) u / gaussianPDFReal 0 1 u =
-        (1 + t ^ 2) * millsRatio t - t := by
-      rw [hΦu, hφu, millsRatio, show u ^ 2 = t ^ 2 by simp only [t, neg_sq],
-        show u = -t by simp only [t, neg_neg]]
-      ring
-    have hmb := millsRatio_aux_bounds (by linarith : 0 ≤ t)
-    dsimp only [steinGLeftDeriv]
-    rw [hrew]
+  · have hmb := millsRatio_aux_bounds (show 0 ≤ -u by linarith)
+    rw [show u + (1 + u ^ 2) * cdf (gaussianReal 0 1) u / gaussianPDFReal 0 1 u =
+        (1 + (-u) ^ 2) * millsRatio (-u) - -u by
+      rw [show cdf (gaussianReal 0 1) u = 1 - cdf (gaussianReal 0 1) (-u) by
+          simpa only [neg_neg] using cdf_gaussianReal_neg one_ne_zero (-u),
+        ← gaussianPDFReal_neg u, millsRatio]
+      ring]
     exact ⟨mul_nonneg hΦz0 hmb.1, by nlinarith [abs_nonneg u]⟩
   · have hφu : 0 < gaussianPDFReal 0 1 u := gaussianPDFReal_pos 0 1 u one_ne_zero
     have hΦu0 : 0 ≤ cdf (gaussianReal 0 1) u := cdf_nonneg (gaussianReal 0 1) u
-    have hΦu1 : cdf (gaussianReal 0 1) u ≤ 1 := cdf_le_one (gaussianReal 0 1) u
-    have htail : 1 - cdf (gaussianReal 0 1) z ≤ 1 - cdf (gaussianReal 0 1) u :=
-      sub_le_sub_left (monotone_cdf (gaussianReal 0 1) huz) 1
     have hmb := millsRatio_aux_bounds hu
-    dsimp only [steinGLeftDeriv]
     refine ⟨mul_nonneg hΦz0 (add_nonneg hu
       (div_nonneg (mul_nonneg (by positivity) hΦu0) hφu.le)), ?_⟩
-    have h1 : (1 - cdf (gaussianReal 0 1) z) *
-          (u + (1 + u ^ 2) * cdf (gaussianReal 0 1) u / gaussianPDFReal 0 1 u) =
-        (1 - cdf (gaussianReal 0 1) z) * u + (1 + u ^ 2) * cdf (gaussianReal 0 1) u *
-          ((1 - cdf (gaussianReal 0 1) z) / gaussianPDFReal 0 1 u) := by ring
-    rw [h1, abs_of_nonneg hu]
     have hterm2 : (1 + u ^ 2) * cdf (gaussianReal 0 1) u *
-        ((1 - cdf (gaussianReal 0 1) z) / gaussianPDFReal 0 1 u) ≤
-        (1 + u ^ 2) * millsRatio u :=
-      (mul_le_mul_of_nonneg_right (by nlinarith : (1 + u ^ 2) * cdf (gaussianReal 0 1) u ≤
-        1 + u ^ 2) (div_nonneg hΦz0 hφu.le)).trans
-        (mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_right htail hφu.le) (by positivity))
-    nlinarith
+        ((1 - cdf (gaussianReal 0 1) z) / gaussianPDFReal 0 1 u) ≤ (1 + u ^ 2) * millsRatio u := by
+      have h1 : cdf (gaussianReal 0 1) u ≤ 1 := cdf_le_one (gaussianReal 0 1) u
+      have h2 : cdf (gaussianReal 0 1) u ≤ cdf (gaussianReal 0 1) z :=
+        monotone_cdf (gaussianReal 0 1) huz
+      rw [millsRatio, mul_assoc, ← one_mul ((1 - cdf (gaussianReal 0 1) u) / gaussianPDFReal 0 1 u)]
+      gcongr
+    rw [abs_of_nonneg hu]
+    nlinarith [show (1 - cdf (gaussianReal 0 1) z) *
+        (u + (1 + u ^ 2) * cdf (gaussianReal 0 1) u / gaussianPDFReal 0 1 u) =
+      (1 - cdf (gaussianReal 0 1) z) * u + (1 + u ^ 2) * cdf (gaussianReal 0 1) u *
+        ((1 - cdf (gaussianReal 0 1) z) / gaussianPDFReal 0 1 u) by ring]
 
 private theorem steinGRightDeriv_bounds {z u : ℝ} (hz : 0 ≤ z) (hzu : z ≤ u) :
     0 ≤ steinGRightDeriv z u ∧ steinGRightDeriv z u ≤ 5 + 2 * |u| := by
   have hmb := millsRatio_aux_bounds (hz.trans hzu)
-  have hΦz0 : 0 ≤ cdf (gaussianReal 0 1) z := cdf_nonneg (gaussianReal 0 1) z
-  have hΦz1 : cdf (gaussianReal 0 1) z ≤ 1 := cdf_le_one (gaussianReal 0 1) z
   dsimp only [steinGRightDeriv]
-  exact ⟨mul_nonneg hΦz0 hmb.1, by nlinarith [abs_nonneg u]⟩
+  exact ⟨mul_nonneg (cdf_nonneg _ _) hmb.1,
+    by nlinarith [cdf_nonneg (gaussianReal 0 1) z, cdf_le_one (gaussianReal 0 1) z, abs_nonneg u]⟩
 
 private theorem steinG_lip_of_le {z a b : ℝ} (hz : 0 ≤ z) (hab : a ≤ b) :
     |steinG z b - steinG z a| ≤ (b - a) * (5 + 2 * max |a| |b|) := by
-  have hleft_mvt : ∀ p q : ℝ, p ≤ q → q ≤ z →
-      |steinG z q - steinG z p| ≤ (q - p) * (5 + 2 * max |p| |q|) := fun p q hpq hqz => by
-    have hEq : steinG z q - steinG z p = q * steinSolLeft z q - p * steinSolLeft z p := by
-      simp only [steinG, steinSol, hpq.trans hqz, hqz, ↓reduceIte]
-    rw [hEq]
-    exact abs_sub_le_of_hasDerivAt_bound hpq
-      (continuous_id.mul (continuous_steinSolLeft z)).continuousOn
-      (fun u _ => hasDerivAt_mul_steinSolLeft z u)
+  have hleft_mvt (p q : ℝ) (hpq : p ≤ q) (hqz : q ≤ z) :
+      |steinG z q - steinG z p| ≤ (q - p) * (5 + 2 * max |p| |q|) := by
+    rw [show steinG z q - steinG z p = q * steinSolLeft z q - p * steinSolLeft z p by
+      simp only [steinG, steinSol, hpq.trans hqz, hqz, ↓reduceIte]]
+    exact abs_sub_le_of_hasDerivAt_bound hpq (hasDerivAt_mul_steinSolLeft z)
       (fun u hu => steinGLeftDeriv_bounds (hu.2.le.trans hqz))
-  have hright_mvt : ∀ p q : ℝ, p ≤ q → z ≤ p →
-      |steinG z q - steinG z p| ≤ (q - p) * (5 + 2 * max |p| |q|) := fun p q hpq hzp => by
-    have hEq : steinG z q - steinG z p = q * steinSolRight z q - p * steinSolRight z p := by
-      simp only [steinG, steinSol_eq_right (hzp.trans hpq), steinSol_eq_right hzp]
-    rw [hEq]
-    exact abs_sub_le_of_hasDerivAt_bound hpq
-      (continuous_id.mul (continuous_steinSolRight z)).continuousOn
-      (fun u _ => hasDerivAt_mul_steinSolRight z u)
+  have hright_mvt (p q : ℝ) (hpq : p ≤ q) (hzp : z ≤ p) :
+      |steinG z q - steinG z p| ≤ (q - p) * (5 + 2 * max |p| |q|) := by
+    rw [show steinG z q - steinG z p = q * steinSolRight z q - p * steinSolRight z p by
+      simp only [steinG, steinSol_eq_right (hzp.trans hpq), steinSol_eq_right hzp]]
+    exact abs_sub_le_of_hasDerivAt_bound hpq (hasDerivAt_mul_steinSolRight z)
       (fun u hu => steinGRightDeriv_bounds hz (hzp.trans hu.1.le))
   rcases le_total b z with hbz | hzb
   · exact hleft_mvt a b hab hbz
@@ -769,19 +652,13 @@ private theorem steinG_lip_of_le {z a b : ℝ} (hz : 0 ≤ z) (hab : a ≤ b) :
     · have hzabs : |z| ≤ max |a| |b| :=
         abs_le.2 ⟨by linarith [neg_abs_le a, le_max_left |a| |b|],
           by linarith [le_abs_self b, le_max_right |a| |b|]⟩
-      have h1 : |steinG z z - steinG z a| ≤ (z - a) * (5 + 2 * max |a| |b|) :=
-        (hleft_mvt a z haz le_rfl).trans
-          (mul_le_mul_of_nonneg_left (by linarith [max_le (le_max_left |a| |b|) hzabs])
-            (sub_nonneg.2 haz))
-      have h2 : |steinG z b - steinG z z| ≤ (b - z) * (5 + 2 * max |a| |b|) :=
-        (hright_mvt z b hzb le_rfl).trans
-          (mul_le_mul_of_nonneg_left (by linarith [max_le hzabs (le_max_right |a| |b|)])
-            (sub_nonneg.2 hzb))
-      have htri : |steinG z b - steinG z a| ≤
-          |steinG z b - steinG z z| + |steinG z z - steinG z a| := by
-        simpa only [sub_add_sub_cancel] using abs_add_le (steinG z b - steinG z z)
-          (steinG z z - steinG z a)
-      linarith
+      have h1 := (hleft_mvt a z haz le_rfl).trans
+        (mul_le_mul_of_nonneg_left (c := 5 + 2 * max |a| |b|)
+          (by linarith [max_le (le_max_left |a| |b|) hzabs]) (sub_nonneg.2 haz))
+      have h2 := (hright_mvt z b hzb le_rfl).trans
+        (mul_le_mul_of_nonneg_left (c := 5 + 2 * max |a| |b|)
+          (by linarith [max_le hzabs (le_max_right |a| |b|)]) (sub_nonneg.2 hzb))
+      linarith [abs_sub_le (steinG z b) (steinG z z) (steinG z a)]
 
 /-- Lipschitz/growth bound on `g_z(u) = u * f_z(u)` for `z ≥ 0`:
 `|g_z(x) - g_z(y)| ≤ |x - y| * (5 + 2 * max |x| |y|)`. -/
@@ -815,41 +692,25 @@ private theorem rademacher_stein_identity {ℓ : ℕ} {c : Fin ℓ → ℝ} (hc 
     exact Finset.expect_congr rfl fun ε _ => by
       simp only [steinDeriv]
       ring
-  have h2 : (𝔼 ε : Fin ℓ → Bool, steinDeriv z (W ε)) =
-      ∑ r, 𝔼 ε : Fin ℓ → Bool, c r / 2 * ∫ _t in (-c r)..(c r), steinDeriv z (W ε) := by
-    calc (𝔼 ε : Fin ℓ → Bool, steinDeriv z (W ε))
-        = (∑ r, c r ^ 2) * 𝔼 ε : Fin ℓ → Bool, steinDeriv z (W ε) := by rw [hsum, one_mul]
-      _ = ∑ r, 𝔼 ε : Fin ℓ → Bool, c r ^ 2 * steinDeriv z (W ε) := by
-            rw [Finset.sum_mul]
-            exact Finset.sum_congr rfl fun _ _ => Finset.mul_expect _ _ _
-      _ = ∑ r, 𝔼 ε : Fin ℓ → Bool, c r / 2 * ∫ _t in (-c r)..(c r), steinDeriv z (W ε) :=
-            Finset.sum_congr rfl fun r _ => Finset.expect_congr rfl fun ε _ => by
-              rw [intervalIntegral.integral_const, smul_eq_mul]
-              ring
-  have h3 : (𝔼 ε : Fin ℓ → Bool, W ε * steinSol z (W ε)) =
-      ∑ r, 𝔼 ε : Fin ℓ → Bool, c r / 2 * ∫ t in (-c r)..(c r),
-        steinDeriv z ((∑ s ∈ Finset.univ.erase r, signVal (ε s) * c s) + t) := by
-    have hmul : ∀ ε, W ε * steinSol z (W ε) = ∑ r, signVal (ε r) * c r * steinSol z (W ε) :=
-      fun ε => Finset.sum_mul Finset.univ (fun r => signVal (ε r) * c r) (steinSol z (W ε))
-    simp_rw [hmul, Finset.expect_sum_comm]
-    refine Finset.sum_congr rfl fun r _ => ?_
-    rw [expect_signVal_mul_rademacher c r (steinSol z)]
-    refine Finset.expect_congr rfl fun ε _ => congrArg (c r / 2 * ·) ?_
-    set Wr : ℝ := ∑ s ∈ Finset.univ.erase r, signVal (ε s) * c s
-    have hftc := (intervalIntegrable_and_integral_steinDeriv z (a := Wr + -c r) (b := Wr + c r)
-      (by linarith [hc r])).2
-    rw [sub_eq_add_neg Wr (c r), ← hftc,
-      ← intervalIntegral.integral_comp_add_left (f := steinDeriv z) Wr]
-  rw [h1, h2, h3, ← Finset.sum_sub_distrib]
+  rw [h1, ← one_mul (𝔼 ε, steinDeriv z (W ε)), ← hsum, Finset.sum_mul,
+    show (𝔼 ε : Fin ℓ → Bool, W ε * steinSol z (W ε)) =
+      ∑ r, 𝔼 ε : Fin ℓ → Bool, signVal (ε r) * c r * steinSol z (W ε) by
+      simp_rw [W, Finset.sum_mul, Finset.expect_sum_comm],
+    ← Finset.sum_sub_distrib]
   refine Finset.sum_congr rfl fun r _ => ?_
-  rw [← Finset.expect_sub_distrib]
+  rw [Finset.mul_expect, expect_signVal_mul_rademacher c r (steinSol z),
+    ← Finset.expect_sub_distrib]
   refine Finset.expect_congr rfl fun ε _ => ?_
   set Wr : ℝ := ∑ s ∈ Finset.univ.erase r, signVal (ε s) * c s
-  have hint_r : IntervalIntegrable (fun t => steinDeriv z (Wr + t)) volume (-c r) (c r) := by
-    have h := (intervalIntegrable_and_integral_steinDeriv z (a := Wr - c r) (b := Wr + c r)
-      (by linarith [hc r])).1
-    convert h.comp_add_left Wr using 1 <;> ring
-  rw [← mul_sub, ← intervalIntegral.integral_sub intervalIntegrable_const hint_r]
+  have hftc := intervalIntegrable_and_integral_steinDeriv z (a := Wr + -c r) (b := Wr + c r)
+    (by linarith [hc r])
+  rw [show c r ^ 2 * steinDeriv z (W ε) = c r / 2 * ∫ _t in (-c r)..(c r), steinDeriv z (W ε) by
+      rw [intervalIntegral.integral_const, smul_eq_mul]
+      ring,
+    sub_eq_add_neg Wr (c r), ← hftc.2,
+    ← intervalIntegral.integral_comp_add_left (f := steinDeriv z) Wr, ← mul_sub,
+    ← intervalIntegral.integral_sub intervalIntegrable_const
+      (by simpa only [add_sub_cancel_left] using hftc.1.comp_add_left Wr)]
 
 /-- Pointwise bound on the Stein interval integral when perturbing `Wr` by `s * cr` (`|s| = 1`). -/
 private theorem abs_half_mul_integral_steinDeriv_sub_le {z cr Wr s : ℝ} (hz : 0 ≤ z)
@@ -858,45 +719,36 @@ private theorem abs_half_mul_integral_steinDeriv_sub_le {z cr Wr s : ℝ} (hz : 
       cr ^ 2 * (2 * cr * (5 + 2 * (|Wr| + cr)) +
         if z - 2 * cr ≤ Wr + s * cr ∧ Wr + s * cr ≤ z + 2 * cr then (1 : ℝ) else 0) := by
   set w := Wr + s * cr
-  set C : ℝ := 2 * cr * (5 + 2 * (|Wr| + cr)) +
-    if z - 2 * cr ≤ w ∧ w ≤ z + 2 * cr then (1 : ℝ) else 0
-  have hint_bound :
-      |∫ t in (-cr)..cr, (steinDeriv z w - steinDeriv z (Wr + t))| ≤ C * (2 * cr) := by
-    have hlen : |cr - (-cr)| = 2 * cr := by
-      rw [sub_neg_eq_add, ← two_mul, abs_of_nonneg (by linarith)]
-    rw [← hlen, ← Real.norm_eq_abs]
-    refine intervalIntegral.norm_integral_le_of_norm_le_const fun t ht => ?_
-    rw [uIoc_of_le (by linarith)] at ht
-    have ht_abs : |t| ≤ cr := abs_le.2 ⟨ht.1.le, ht.2⟩
-    have hsc : |s * cr| = cr := by rw [abs_mul, hs, one_mul, abs_of_nonneg hcr]
-    have hdiff_x : |w - (Wr + t)| ≤ 2 * cr := by
-      rw [show w - (Wr + t) = s * cr - t by ring]
-      linarith [abs_sub (s * cr) t]
-    have hmax_x : max |w| |Wr + t| ≤ |Wr| + cr :=
-      max_le (by linarith [abs_add_le Wr (s * cr)]) (by linarith [abs_add_le Wr t])
-    have hsmooth : |steinG z w - steinG z (Wr + t)| ≤ 2 * cr * (5 + 2 * (|Wr| + cr)) :=
-      (steinG_lip hz w (Wr + t)).trans (mul_le_mul hdiff_x (by linarith)
-        (by linarith [le_max_left |w| |Wr + t|, abs_nonneg w]) (by linarith))
-    have hind : |(if w ≤ z then (1 : ℝ) else 0) - (if Wr + t ≤ z then (1 : ℝ) else 0)| ≤
-        if z - 2 * cr ≤ w ∧ w ≤ z + 2 * cr then (1 : ℝ) else 0 := by
-      have hdist := abs_le.1 hdiff_x
-      by_cases h1 : w ≤ z <;> by_cases h2 : Wr + t ≤ z
-      · simp only [h1, h2, ↓reduceIte, sub_self, abs_zero]
-        split_ifs <;> norm_num
-      · have hmem : z - 2 * cr ≤ w ∧ w ≤ z + 2 * cr := ⟨by linarith, by linarith⟩
-        simp only [h1, h2, hmem.1, hmem.2, and_self, ↓reduceIte, sub_zero, abs_one, le_rfl]
-      · have hmem : z - 2 * cr ≤ w ∧ w ≤ z + 2 * cr := ⟨by linarith, by linarith⟩
-        simp only [h1, h2, hmem.1, hmem.2, and_self, ↓reduceIte, zero_sub, abs_neg, abs_one, le_rfl]
-      · simp only [h1, h2, ↓reduceIte, sub_self, abs_zero]
-        split_ifs <;> norm_num
-    rw [Real.norm_eq_abs, show steinDeriv z w - steinDeriv z (Wr + t) =
-        (steinG z w - steinG z (Wr + t)) +
-          ((if w ≤ z then (1 : ℝ) else 0) - (if Wr + t ≤ z then (1 : ℝ) else 0)) by
-      simp only [steinDeriv, steinG]
+  rw [abs_mul, abs_of_nonneg (by linarith : 0 ≤ cr / 2), ← Real.norm_eq_abs,
+    show cr ^ 2 * (2 * cr * (5 + 2 * (|Wr| + cr)) +
+        if z - 2 * cr ≤ w ∧ w ≤ z + 2 * cr then (1 : ℝ) else 0) =
+      cr / 2 * ((2 * cr * (5 + 2 * (|Wr| + cr)) +
+        if z - 2 * cr ≤ w ∧ w ≤ z + 2 * cr then (1 : ℝ) else 0) * |cr - -cr|) by
+      rw [sub_neg_eq_add, ← two_mul, abs_of_nonneg (by linarith : 0 ≤ 2 * cr)]
       ring]
-    exact (abs_add_le _ _).trans (add_le_add hsmooth hind)
-  rw [abs_mul, abs_of_nonneg (by linarith : 0 ≤ cr / 2)]
-  nlinarith [hint_bound]
+  refine mul_le_mul_of_nonneg_left
+    (intervalIntegral.norm_integral_le_of_norm_le_const fun t ht => ?_) (by linarith)
+  rw [uIoc_of_le (by linarith)] at ht
+  have ht_abs : |t| ≤ cr := abs_le.2 ⟨ht.1.le, ht.2⟩
+  have hsc : |s * cr| = cr := by rw [abs_mul, hs, one_mul, abs_of_nonneg hcr]
+  have hdiff_x : |w - (Wr + t)| ≤ 2 * cr := by
+    rw [show w - (Wr + t) = s * cr - t by ring]
+    linarith [abs_sub (s * cr) t]
+  have hmax_x : max |w| |Wr + t| ≤ |Wr| + cr :=
+    max_le (by linarith [abs_add_le Wr (s * cr)]) (by linarith [abs_add_le Wr t])
+  have hsmooth : |steinG z w - steinG z (Wr + t)| ≤ 2 * cr * (5 + 2 * (|Wr| + cr)) :=
+    (steinG_lip hz w (Wr + t)).trans (mul_le_mul hdiff_x (by linarith)
+      (by linarith [le_max_left |w| |Wr + t|, abs_nonneg w]) (by linarith))
+  have hind : |(if w ≤ z then (1 : ℝ) else 0) - (if Wr + t ≤ z then (1 : ℝ) else 0)| ≤
+      if z - 2 * cr ≤ w ∧ w ≤ z + 2 * cr then (1 : ℝ) else 0 := by
+    have hdist := abs_le.1 hdiff_x
+    split_ifs <;> grind
+  rw [Real.norm_eq_abs, show steinDeriv z w - steinDeriv z (Wr + t) =
+      (steinG z w - steinG z (Wr + t)) +
+        ((if w ≤ z then (1 : ℝ) else 0) - (if Wr + t ≤ z then (1 : ℝ) else 0)) by
+    simp only [steinDeriv, steinG]
+    ring]
+  exact (abs_add_le _ _).trans (add_le_add hsmooth hind)
 
 /-- Per-coordinate Stein error bound in the proof of `rademacher_berryEsseen_nonneg`. -/
 private theorem rademacher_berryEsseen_coord_le {ℓ : ℕ} {c : Fin ℓ → ℝ} (hc : ∀ r, 0 ≤ c r)
@@ -908,44 +760,40 @@ private theorem rademacher_berryEsseen_coord_le {ℓ : ℕ} {c : Fin ℓ → ℝ
   set W : (Fin ℓ → Bool) → ℝ := fun ε => ∑ s, signVal (ε s) * c s
   set Wr : (Fin ℓ → Bool) → ℝ := fun ε => ∑ s ∈ Finset.univ.erase r, signVal (ε s) * c s
   have hcr_le1 : c r ≤ 1 := by
-    have hsq : c r ^ 2 ≤ 1 :=
-      (Finset.single_le_sum (fun s _ => sq_nonneg (c s)) (Finset.mem_univ r)).trans_eq hsum
-    nlinarith [hc r]
+    nlinarith [hc r,
+      (Finset.single_le_sum (fun s _ => sq_nonneg (c s)) (Finset.mem_univ r)).trans_eq hsum]
   have hWr_abs : (𝔼 ε : Fin ℓ → Bool, |Wr ε|) ≤ 1 := by
-    let c' : Fin ℓ → ℝ := Function.update c r 0
-    have hWr_eq : ∀ ε, Wr ε = ∑ s, signVal (ε s) * c' s := fun ε => by
-      rw [← Finset.add_sum_erase Finset.univ (fun s => signVal (ε s) * c' s) (Finset.mem_univ r)]
-      simp only [c', Function.update_self, mul_zero, zero_add]
+    have hWr_eq (ε : Fin ℓ → Bool) : Wr ε = ∑ s, signVal (ε s) * Function.update c r 0 s := by
+      rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ r), Function.update_self, mul_zero,
+        zero_add]
       exact Finset.sum_congr rfl fun s hs => by
         rw [Function.update_of_ne (Finset.ne_of_mem_erase hs)]
-    have hsum' : ∑ s, c' s ^ 2 ≤ 1 := by
-      refine (Finset.sum_le_sum fun s _ => ?_).trans_eq hsum
-      rcases eq_or_ne s r with rfl | hsr
-      · simp only [c', Function.update_self, zero_pow two_ne_zero]
-        exact sq_nonneg _
-      · simp only [c', Function.update_of_ne hsr, le_rfl]
-    simpa only [hWr_eq] using expect_abs_rademacherSum_le_one hsum'
-  have hpt : ∀ ε : Fin ℓ → Bool,
-      |c r / 2 * ∫ t in (-c r)..(c r), (steinDeriv z (W ε) - steinDeriv z (Wr ε + t))| ≤
-      c r ^ 2 * (2 * c r * (5 + 2 * (|Wr ε| + c r)) +
-        if z - 2 * c r ≤ W ε ∧ W ε ≤ z + 2 * c r then (1 : ℝ) else 0) := fun ε => by
-    have hW_eq : W ε = Wr ε + signVal (ε r) * c r := by
-      simp only [W, Wr]
-      rw [← Finset.add_sum_erase Finset.univ (fun s => signVal (ε s) * c s) (Finset.mem_univ r),
-        add_comm]
-    rw [hW_eq]
-    exact abs_half_mul_integral_steinDeriv_sub_le hz (hc r) (abs_signVal (ε r))
-  have hanti := rademacher_antiConcentration hc hsum
-    (a := z - 2 * c r) (b := z + 2 * c r) (by linarith [hc r])
+    simpa only [hWr_eq] using expect_abs_rademacherSum_le_one
+      ((Finset.sum_le_sum fun s _ => by
+        rcases eq_or_ne s r with rfl | hsr
+        · simp [sq_nonneg]
+        · simp [hsr]).trans_eq hsum)
+  change |𝔼 ε : Fin ℓ → Bool, c r / 2 * ∫ t in (-c r)..(c r),
+      (steinDeriv z (W ε) - steinDeriv z (Wr ε + t))| ≤ _
   refine ((Finset.abs_expect_le Finset.univ _).trans
-    (Finset.expect_le_expect fun ε _ => hpt ε)).trans ?_
-  rw [← Finset.mul_expect, Finset.expect_add_distrib, ← Finset.mul_expect,
-    Finset.expect_add_distrib, Fintype.expect_const, ← Finset.mul_expect,
-    Finset.expect_add_distrib, Fintype.expect_const]
-  have hinner : 2 * c r * (5 + 2 * ((𝔼 ε : Fin ℓ → Bool, |Wr ε|) + c r)) +
-      (𝔼 ε : Fin ℓ → Bool, if z - 2 * c r ≤ W ε ∧ W ε ≤ z + 2 * c r then (1 : ℝ) else 0) ≤
-      22 * c r + 8 * ∑ s, c s ^ 3 := by nlinarith [hc r]
-  nlinarith [sq_nonneg (c r)]
+    (Finset.expect_le_expect (g := fun ε => c r ^ 2 * (2 * c r * (5 + 2 * (|Wr ε| + c r)) +
+      if z - 2 * c r ≤ W ε ∧ W ε ≤ z + 2 * c r then (1 : ℝ) else 0)) fun ε _ => ?_)).trans ?_
+  · rw [show W ε = Wr ε + signVal (ε r) * c r by
+      simp only [W, Wr]
+      rw [← Finset.add_sum_erase Finset.univ (fun s => signVal (ε s) * c s)
+        (Finset.mem_univ r), add_comm]]
+    exact abs_half_mul_integral_steinDeriv_sub_le hz (hc r) (abs_signVal (ε r))
+  · rw [← Finset.mul_expect, Finset.expect_add_distrib, ← Finset.mul_expect,
+      Finset.expect_add_distrib, Fintype.expect_const, ← Finset.mul_expect,
+      Finset.expect_add_distrib, Fintype.expect_const,
+      show 22 * c r ^ 3 + 8 * (∑ s, c s ^ 3) * c r ^ 2 =
+        c r ^ 2 * (22 * c r + 8 * ∑ s, c s ^ 3) by ring]
+    exact mul_le_mul_of_nonneg_left (by linarith only [
+      (mul_le_mul_of_nonneg_left (by linarith : 5 + 2 * ((𝔼 ε : Fin ℓ → Bool, |Wr ε|) + c r) ≤ 9)
+        (by linarith [hc r] : 0 ≤ 2 * c r)).trans_eq (show 2 * c r * 9 = 18 * c r by ring),
+      (rademacher_antiConcentration hc hsum (by linarith [hc r]) :
+        (𝔼 ε : Fin ℓ → Bool, if z - 2 * c r ≤ W ε ∧ W ε ≤ z + 2 * c r then (1 : ℝ) else 0) ≤
+        (z + 2 * c r - (z - 2 * c r)) + 8 * ∑ r, c r ^ 3)]) (sq_nonneg _)
 
 /-- 1D Berry–Esseen bound for `z ≥ 0` via Stein's method. -/
 private theorem rademacher_berryEsseen_nonneg {ℓ : ℕ} {c : Fin ℓ → ℝ} (hc : ∀ r, 0 ≤ c r)
@@ -977,40 +825,36 @@ theorem rademacher_berryEsseen {ℓ : ℕ} {c : Fin ℓ → ℝ} (hc : ∀ r, 0 
     refine le_of_forall_pos_le_add fun ε' hε' => ?_
     obtain ⟨η, hη_pos, hη_le, hiff⟩ :=
       exists_pos_le_iff_lt W (-z) (min (-z) ε') (lt_min (by linarith) hε')
-    have hη_le_z : η ≤ -z := hη_le.trans (min_le_left _ _)
-    have hη_le_eps : η ≤ ε' := hη_le.trans (min_le_right _ _)
-    have hneg_W : ∀ ε : Fin ℓ → Bool, W (fun r => !ε r) = -W ε := fun ε => by
-      simp only [W, signVal_not, neg_mul, Finset.sum_neg_distrib]
     have hprob : (𝔼 ε : Fin ℓ → Bool, if W ε ≤ z then (1 : ℝ) else 0) =
         1 - 𝔼 ε : Fin ℓ → Bool, if W ε ≤ -z - η then (1 : ℝ) else 0 := by
-      rw [← Fintype.expect_comp_not (fun ε : Fin ℓ → Bool => if W ε ≤ z then (1 : ℝ) else 0)]
-      simp_rw [hneg_W]
-      rw [eq_sub_iff_add_eq, ← Finset.expect_add_distrib]
+      rw [← Fintype.expect_comp_not (fun ε : Fin ℓ → Bool => if W ε ≤ z then (1 : ℝ) else 0),
+        eq_sub_iff_add_eq, ← Finset.expect_add_distrib]
       refine (Finset.expect_congr rfl fun ε _ => ?_).trans (Fintype.expect_const (1 : ℝ))
-      have hcmp : -W ε ≤ z ↔ ¬ W ε < -z := ⟨fun h => by linarith, fun h => by linarith⟩
-      simp only [hcmp, hiff ε]
+      simp only [show W (fun r => !ε r) = -W ε by
+          simp only [W, signVal_not, neg_mul, Finset.sum_neg_distrib],
+        show (-W ε ≤ z) ↔ ¬ W ε < -z from ⟨fun h => by linarith, fun h => by linarith⟩, hiff ε]
       split_ifs <;> norm_num
-    have hcdf_neg : cdf (gaussianReal 0 1) z = 1 - cdf (gaussianReal 0 1) (-z) := by
-      simpa only [neg_neg] using cdf_gaussianReal_neg one_ne_zero (-z)
-    have hbe := rademacher_berryEsseen_nonneg hc hsum (z := -z - η) (by linarith)
     have hcdf_diff : |cdf (gaussianReal 0 1) (-z) - cdf (gaussianReal 0 1) (-z - η)| ≤ ε' := by
       rw [abs_of_nonneg (sub_nonneg.2 (monotone_cdf (gaussianReal 0 1) (by linarith)))]
       have hanti := gaussianReal_real_Iic_add_le 0 (-z - η) one_ne_zero hη_pos.le
       rw [← cdf_eq_real, ← cdf_eq_real, sub_add_cancel] at hanti
-      have hsqrt_ge1 : (1 : ℝ) ≤ √(2 * Real.pi * (1 : ℝ≥0)) := by
-        rw [Real.le_sqrt (by norm_num) (by positivity)]
-        simp only [NNReal.coe_one, mul_one]
-        linarith [Real.pi_gt_three]
-      linarith [div_le_self hη_pos.le hsqrt_ge1]
+      have hsqrt_ge1 : (1 : ℝ) ≤ √(2 * Real.pi * (1 : ℝ≥0)) :=
+        Real.one_le_sqrt.2 (by
+          simp only [NNReal.coe_one, mul_one]
+          linarith [Real.pi_gt_three])
+      linarith [div_le_self hη_pos.le hsqrt_ge1, hη_le.trans (min_le_right _ _)]
     rw [show (𝔼 ε : Fin ℓ → Bool, if W ε ≤ z then (1 : ℝ) else 0) - cdf (gaussianReal 0 1) z =
         (cdf (gaussianReal 0 1) (-z) - cdf (gaussianReal 0 1) (-z - η)) -
           ((𝔼 ε : Fin ℓ → Bool, if W ε ≤ -z - η then (1 : ℝ) else 0) -
             cdf (gaussianReal 0 1) (-z - η)) by
-      rw [hprob, hcdf_neg]
+      rw [hprob, show cdf (gaussianReal 0 1) z = 1 - cdf (gaussianReal 0 1) (-z) by
+        simpa only [neg_neg] using cdf_gaussianReal_neg one_ne_zero (-z)]
       ring]
-    linarith [abs_sub (cdf (gaussianReal 0 1) (-z) - cdf (gaussianReal 0 1) (-z - η))
-      ((𝔼 ε : Fin ℓ → Bool, if W ε ≤ -z - η then (1 : ℝ) else 0) -
-        cdf (gaussianReal 0 1) (-z - η))]
+    linarith [rademacher_berryEsseen_nonneg hc hsum (z := -z - η)
+        (by linarith [hη_le.trans (min_le_left _ _)]),
+      abs_sub (cdf (gaussianReal 0 1) (-z) - cdf (gaussianReal 0 1) (-z - η))
+        ((𝔼 ε : Fin ℓ → Bool, if W ε ≤ -z - η then (1 : ℝ) else 0) -
+          cdf (gaussianReal 0 1) (-z - η))]
 
 /-- Anderson's inequality in CDF/erf form: any interval of half-width `B / σ` has standard
 Gaussian mass at most `gaussianErf (B / (√2 * σ))`. -/
@@ -1018,27 +862,19 @@ private theorem cdf_gaussianReal_sub_le_gaussianErf {σ θ B : ℝ} (hσ : 0 < �
     cdf (gaussianReal 0 1) ((θ + B) / σ) - cdf (gaussianReal 0 1) ((θ - B) / σ) ≤
       gaussianErf (B / (√2 * σ)) := by
   have : NullSingletonClass (gaussianReal 0 1) := nullSingletonClass_gaussianReal one_ne_zero
-  have hcdf_Icc : ∀ p q : ℝ, p ≤ q →
-      cdf (gaussianReal 0 1) q - cdf (gaussianReal 0 1) p =
-        (gaussianReal 0 1).real (Icc p q) := fun p q hpq => by
+  have hcdf_Icc (p q : ℝ) (hpq : p ≤ q) :
+      cdf (gaussianReal 0 1) q - cdf (gaussianReal 0 1) p = (gaussianReal 0 1).real (Icc p q) := by
     rw [cdf_eq_real, cdf_eq_real, ← measureReal_sdiff (Iic_subset_Iic.2 hpq) measurableSet_Iic,
       Iic_sdiff_Iic, measureReal_congr Ioc_ae_eq_Icc]
-  have hIcc_le : (gaussianReal 0 1).real (Icc ((θ - B) / σ) ((θ + B) / σ)) ≤
-      (gaussianReal 0 1).real (Icc (-(B / σ)) (B / σ)) := by
-    rw [show (θ - B) / σ = θ / σ - B / σ by ring,
-      show (θ + B) / σ = θ / σ + B / σ by ring]
-    exact ENNReal.toReal_mono (measure_ne_top _ _)
-      (by simpa only [zero_sub, zero_add] using gaussianReal_Icc_le 0 1 (θ / σ) (B / σ))
-  have hlo_le_hi : (θ - B) / σ ≤ (θ + B) / σ := div_le_div_of_nonneg_right (by linarith) hσ.le
-  have h1 := (hcdf_Icc _ _ hlo_le_hi).symm ▸ hIcc_le
-  rw [← hcdf_Icc (-(B / σ)) (B / σ) (by linarith [div_nonneg hB hσ.le]),
-    cdf_gaussianReal_neg one_ne_zero (B / σ)] at h1
-  have herf : 2 * cdf (gaussianReal 0 1) (B / σ) - 1 = gaussianErf (B / (√2 * σ)) := by
-    rw [gaussianErf_eq_two_mul_cdf_sub_one]
-    congr 2
-    have hsq2 : √(2 : ℝ) ≠ 0 := by positivity
-    field_simp [hsq2, hσ.ne']
-  linarith
+  rw [hcdf_Icc _ _ (div_le_div_of_nonneg_right (by linarith) hσ.le), sub_div, add_div]
+  refine (ENNReal.toReal_mono (measure_ne_top _ _)
+    (by simpa only [zero_sub, zero_add] using gaussianReal_Icc_le 0 1 (θ / σ) (B / σ))).trans_eq ?_
+  rw [← Measure.real_def, ← hcdf_Icc (-(B / σ)) (B / σ) (by linarith [div_nonneg hB hσ.le]),
+    cdf_gaussianReal_neg one_ne_zero (B / σ), gaussianErf_eq_two_mul_cdf_sub_one,
+    show √2 * (B / (√2 * σ)) = B / σ by
+      have : √(2 : ℝ) ≠ 0 := by positivity
+      field_simp]
+  ring
 
 /-- **Centered-interval anti-concentration** for a finite Rademacher sum:
 `Pr[|∑ signVal (ε r) D r - θ| < B] ≤ gaussianErf (B / √(2 V)) + 60 (∑ D r ^ 3) / V ^ (3 / 2)`,
@@ -1051,9 +887,8 @@ theorem rademacher_abs_sub_lt_le_gaussianErf {ℓ : ℕ} {D : Fin ℓ → ℝ} (
       60 * (∑ r, D r ^ 3) / (∑ r, D r ^ 2) ^ (3 / 2 : ℝ) := by
   set V : ℝ := ∑ r, D r ^ 2
   rcases eq_or_lt_of_le hB with rfl | hB_pos
-  · have hfalse : ∀ x : ℝ, ¬ |x| < 0 := fun x => not_lt.2 (abs_nonneg x)
-    simp only [hfalse, ↓reduceIte, Finset.expect_const_zero, zero_div]
-    rw [show gaussianErf 0 = 0 by simp [gaussianErf], zero_add]
+  · simp only [show ∀ x : ℝ, ¬ |x| < 0 from fun x => not_lt.2 (abs_nonneg x), ↓reduceIte,
+      Finset.expect_const_zero, zero_div, show gaussianErf 0 = 0 by simp [gaussianErf], zero_add]
     exact div_nonneg (mul_nonneg (by norm_num) (Finset.sum_nonneg fun r _ => pow_nonneg (hD r) 3))
       (Real.rpow_nonneg hV.le _)
   · set σ : ℝ := √V
@@ -1061,25 +896,18 @@ theorem rademacher_abs_sub_lt_le_gaussianErf {ℓ : ℕ} {D : Fin ℓ → ℝ} (
     let c : Fin ℓ → ℝ := fun r => D r / σ
     have hc : ∀ r, 0 ≤ c r := fun r => div_nonneg (hD r) hσ_pos.le
     have hsum_c : ∑ r, c r ^ 2 = 1 := by
-      simp_rw [show ∀ r, c r ^ 2 = D r ^ 2 / V from fun r => by
-        simp only [c, div_pow, σ, Real.sq_sqrt hV.le], ← Finset.sum_div]
+      simp only [c, div_pow, σ, Real.sq_sqrt hV.le, ← Finset.sum_div]
       exact div_self hV.ne'
     have hcube_c : ∑ r, c r ^ 3 = (∑ r, D r ^ 3) / V ^ (3 / 2 : ℝ) := by
-      have hpow : σ ^ 3 = V ^ (3 / 2 : ℝ) := by
-        rw [show σ = V ^ (1 / 2 : ℝ) from Real.sqrt_eq_rpow V,
-          ← Real.rpow_natCast, ← Real.rpow_mul hV.le]
-        norm_num
-      simp_rw [show ∀ r, c r ^ 3 = D r ^ 3 / σ ^ 3 from fun r => div_pow (D r) σ 3,
-        ← Finset.sum_div, hpow]
+      simp only [c, div_pow, ← Finset.sum_div, show σ ^ 3 = V ^ (3 / 2 : ℝ) by
+        rw [show σ = V ^ (1 / 2 : ℝ) from Real.sqrt_eq_rpow V, ← Real.rpow_natCast,
+          ← Real.rpow_mul hV.le]
+        norm_num]
     set W : (Fin ℓ → Bool) → ℝ := fun ε => ∑ r, signVal (ε r) * c r
-    have hscale : ∀ ε, ∑ r, signVal (ε r) * D r = σ * W ε := fun ε => by
-      simp only [W, c, Finset.mul_sum]
-      exact Finset.sum_congr rfl fun r _ => by field_simp [hσ_pos.ne']
     set lo : ℝ := (θ - B) / σ
     set hi : ℝ := (θ + B) / σ
-    have hlo_lt_hi : lo < hi := div_lt_div_of_pos_right (by linarith) hσ_pos
-    obtain ⟨η, hη_pos, hη_le, hiff_hi⟩ := exists_pos_le_iff_lt W hi (hi - lo) (sub_pos.2 hlo_lt_hi)
-    have hlo_le : lo ≤ hi - η := by linarith
+    obtain ⟨η, hη_pos, hη_le, hiff_hi⟩ := exists_pos_le_iff_lt W hi (hi - lo)
+      (sub_pos.2 (div_lt_div_of_pos_right (by linarith) hσ_pos))
     have hprob_eq :
         (𝔼 ε : Fin ℓ → Bool, if |∑ r, signVal (ε r) * D r - θ| < B then (1 : ℝ) else 0) =
         (𝔼 ε : Fin ℓ → Bool, if W ε ≤ hi - η then (1 : ℝ) else 0) -
@@ -1087,22 +915,17 @@ theorem rademacher_abs_sub_lt_le_gaussianErf {ℓ : ℕ} {D : Fin ℓ → ℝ} (
       rw [← Finset.expect_sub_distrib]
       refine Finset.expect_congr rfl fun ε _ => ?_
       have habs_iff : |∑ r, signVal (ε r) * D r - θ| < B ↔ lo < W ε ∧ W ε ≤ hi - η := by
-        rw [hscale ε, abs_lt, ← hiff_hi ε, div_lt_iff₀ hσ_pos, lt_div_iff₀ hσ_pos]
-        exact ⟨fun ⟨h1, h2⟩ => ⟨by linarith, by linarith⟩,
-          fun ⟨h1, h2⟩ => ⟨by linarith, by linarith⟩⟩
-      simp only [habs_iff]
-      by_cases h1 : W ε ≤ lo
-      · simp [h1, h1.trans hlo_le, not_lt.2 h1]
-      · by_cases h2 : W ε ≤ hi - η
-        · simp [h1, h2, lt_of_not_ge h1]
-        · simp [h1, h2]
-    have hbe_hi := (abs_le.1 (rademacher_berryEsseen hc hsum_c (hi - η))).2
-    have hbe_lo := (abs_le.1 (rademacher_berryEsseen hc hsum_c lo)).1
-    have hcdf_mono : cdf (gaussianReal 0 1) (hi - η) ≤ cdf (gaussianReal 0 1) hi :=
-      monotone_cdf (gaussianReal 0 1) (by linarith)
-    have handerson := cdf_gaussianReal_sub_le_gaussianErf (θ := θ) hσ_pos hB_pos.le
-    rw [show √(2 * V) = √2 * σ from Real.sqrt_mul (by norm_num : (0 : ℝ) ≤ 2) V]
-    rw [hprob_eq, mul_div_assoc, ← hcube_c]
-    linarith
+        rw [show ∑ r, signVal (ε r) * D r = σ * W ε by
+            simp only [W, c, Finset.mul_sum]
+            exact Finset.sum_congr rfl fun r _ => by field_simp [hσ_pos.ne'],
+          abs_lt, ← hiff_hi ε, div_lt_iff₀ hσ_pos, lt_div_iff₀ hσ_pos]
+        constructor <;> rintro ⟨h1, h2⟩ <;> exact ⟨by linarith, by linarith⟩
+      rw [if_congr habs_iff rfl rfl]
+      split_ifs <;> grind
+    rw [Real.sqrt_mul (by norm_num : (0 : ℝ) ≤ 2) V, hprob_eq, mul_div_assoc, ← hcube_c]
+    linarith [(abs_le.1 (rademacher_berryEsseen hc hsum_c (hi - η))).2,
+      (abs_le.1 (rademacher_berryEsseen hc hsum_c lo)).1,
+      monotone_cdf (gaussianReal 0 1) (by linarith : hi - η ≤ hi),
+      cdf_gaussianReal_sub_le_gaussianErf (θ := θ) hσ_pos hB_pos.le]
 
 end Cslib.BitString

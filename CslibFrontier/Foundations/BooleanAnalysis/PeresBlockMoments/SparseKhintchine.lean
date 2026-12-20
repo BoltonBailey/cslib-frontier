@@ -70,46 +70,31 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 private theorem nonneg_of_hasDerivAt_nonneg_Icc {f f' : ℝ → ℝ} {b : ℝ} (hb : 0 ≤ b)
     (hf : ∀ s, HasDerivAt f (f' s) s) (h0 : 0 ≤ f 0) (h' : ∀ s ∈ Set.Icc 0 b, 0 ≤ f' s) :
-    ∀ t ∈ Set.Icc 0 b, 0 ≤ f t := fun t ht =>
+    ∀ t ∈ Set.Icc 0 b, 0 ≤ f t := fun _ ht =>
   h0.trans (monotoneOn_of_deriv_nonneg (convex_Icc 0 b)
     (fun s _ => (hf s).continuousAt.continuousWithinAt)
     (fun s _ => (hf s).differentiableAt.differentiableWithinAt)
-    (fun s hs => by
-      rw [(hf s).deriv]
-      exact h' s (interior_subset hs))
-    ⟨le_rfl, hb⟩ ht ht.1)
+    (fun s hs => (hf s).deriv ▸ h' s (interior_subset hs)) ⟨le_rfl, hb⟩ ht ht.1)
 
 private theorem exp_neg_pi_sq_div_six_le_one_third :
     Real.exp (-(Real.pi ^ 2 / 6)) ≤ 1 / 3 := by
-  have hexp_32 : (3 : ℝ) < Real.exp (3 / 2) := by
+  have h3 : (3 : ℝ) < Real.exp (3 / 2) := by
     have h := Real.sum_le_exp_of_nonneg (by norm_num : (0 : ℝ) ≤ 3 / 2) 3
-    simp only [Finset.sum_range_succ, Finset.range_zero, sum_empty, zero_add] at h
-    norm_num [Nat.factorial] at h
+    norm_num [Finset.sum_range_succ, Nat.factorial] at h
     linarith
-  rw [Real.exp_neg, inv_le_comm₀ (Real.exp_pos _) (by norm_num : (0 : ℝ) < 1 / 3),
-    one_div, inv_inv]
-  exact (hexp_32.trans (Real.exp_lt_exp.mpr (by nlinarith [Real.pi_gt_three]))).le
+  rw [Real.exp_neg, one_div, inv_le_inv₀ (Real.exp_pos _) (by norm_num)]
+  exact (h3.trans (Real.exp_lt_exp.mpr (by nlinarith [Real.pi_gt_three]))).le
 
 /-- Core Huygens–Cusa inequality `exp (-(x^2 / 6)) ≤ (2 + cos x) / 3` on `[0, π]`. -/
 private theorem exp_neg_sq_div_six_le_two_add_cos_div_three {x : ℝ}
     (hx0 : 0 ≤ x) (hxpi : x ≤ Real.pi) :
     Real.exp (-(x ^ 2 / 6)) ≤ (2 + Real.cos x) / 3 := by
-  -- Establish three successively integrated trigonometric inequalities on `[0, π]`.
-  have hψ2 : ∀ t ∈ Set.Icc (0 : ℝ) Real.pi, 0 ≤ Real.sin t - t * Real.cos t := fun t ht => by
-    by_cases hhalf : t ≤ Real.pi / 2
-    · exact nonneg_of_hasDerivAt_nonneg_Icc (by linarith [Real.pi_pos])
-        (f := fun s => Real.sin s - s * Real.cos s) (f' := fun s => s * Real.sin s)
-        (fun s => by
-          convert (Real.hasDerivAt_sin s).sub ((hasDerivAt_id' s).mul (Real.hasDerivAt_cos s))
-            using 1
-          ring)
-        (by simp)
-        (fun s hs => mul_nonneg hs.1
-          (Real.sin_nonneg_of_nonneg_of_le_pi hs.1 (hs.2.trans (by linarith [Real.pi_pos]))))
-        t ⟨ht.1, hhalf⟩
-    · nlinarith [ht.1, Real.sin_nonneg_of_nonneg_of_le_pi ht.1 ht.2,
-        Real.cos_nonpos_of_pi_div_two_le_of_le (not_le.mp hhalf).le
-          (by linarith [ht.2, Real.pi_pos])]
+  have hψ2 := nonneg_of_hasDerivAt_nonneg_Icc Real.pi_pos.le
+    (f := fun s => Real.sin s - s * Real.cos s) (f' := fun s => s * Real.sin s)
+    (fun s => by
+      convert (Real.hasDerivAt_sin s).sub ((hasDerivAt_id' s).mul (Real.hasDerivAt_cos s)) using 1
+      ring)
+    (by simp) (fun s hs => mul_nonneg hs.1 (Real.sin_nonneg_of_nonneg_of_le_pi hs.1 hs.2))
   have hψ1 := nonneg_of_hasDerivAt_nonneg_Icc Real.pi_pos.le
     (f := fun s => 2 - 2 * Real.cos s - s * Real.sin s)
     (f' := fun s => Real.sin s - s * Real.cos s)
@@ -144,23 +129,20 @@ private theorem exp_neg_sq_div_six_le_two_add_cos_div_three {x : ℝ}
 theorem exp_neg_mul_sq_div_two_le_one_sub_mul_one_sub_cos {p u : ℝ} (hp0 : 0 ≤ p)
     (hp1 : p ≤ 1 / 3) :
     Real.exp (-(p * u ^ 2 / 2)) ≤ 1 - p * (1 - Real.cos u) := by
-  suffices hnonneg : ∀ x : ℝ, 0 ≤ x → Real.exp (-(p * x ^ 2 / 2)) ≤ 1 - p * (1 - Real.cos x) by
-    simpa only [sq_abs, Real.cos_abs] using hnonneg |u| (abs_nonneg u)
+  suffices ∀ x : ℝ, 0 ≤ x → Real.exp (-(p * x ^ 2 / 2)) ≤ 1 - p * (1 - Real.cos x) by
+    simpa only [sq_abs, Real.cos_abs] using this |u| (abs_nonneg u)
   intro x hx
-  have hconv_at (y : ℝ) :
+  have hconv (y : ℝ) :
       Real.exp (-(p * y ^ 2 / 2)) ≤ (1 - 3 * p) + (3 * p) * Real.exp (-(y ^ 2 / 6)) := by
-    have hcomb : -(p * y ^ 2 / 2) = (1 - 3 * p) * 0 + (3 * p) * (-(y ^ 2 / 6)) := by ring
-    rw [hcomb]
+    rw [show -(p * y ^ 2 / 2) = (1 - 3 * p) * 0 + (3 * p) * (-(y ^ 2 / 6)) by ring]
     simpa only [smul_eq_mul, Real.exp_zero, mul_one] using
-      convexOn_exp.2 (Set.mem_univ (0 : ℝ)) (Set.mem_univ (-(y ^ 2 / 6)))
-        (by linarith) (by linarith) (by ring)
+      convexOn_exp.2 (Set.mem_univ (0 : ℝ)) (Set.mem_univ _) (by linarith) (by linarith) (by ring)
   by_cases hpi : Real.pi ≤ x
   · have hsq : Real.pi ^ 2 ≤ x ^ 2 := by nlinarith [Real.pi_pos]
     have hmono : Real.exp (-(p * x ^ 2 / 2)) ≤ Real.exp (-(p * Real.pi ^ 2 / 2)) :=
       Real.exp_le_exp.mpr (by nlinarith)
-    nlinarith [hconv_at Real.pi, exp_neg_pi_sq_div_six_le_one_third, Real.neg_one_le_cos x]
-  · have hthird := exp_neg_sq_div_six_le_two_add_cos_div_three hx (not_le.mp hpi).le
-    nlinarith [hconv_at x]
+    nlinarith [hconv Real.pi, exp_neg_pi_sq_div_six_le_one_third, Real.neg_one_le_cos x]
+  · nlinarith [hconv x, exp_neg_sq_div_six_le_two_add_cos_div_three hx (not_le.mp hpi).le]
 
 /-! ### Improper Fourier and Gaussian integrals -/
 
@@ -198,20 +180,15 @@ private theorem integrableOn_Ioi_of_bounds {f : ℝ → ℝ} {C₁ C₂ : ℝ} (
   have ht0 : 0 < t := ht
   rw [Real.norm_eq_abs, abs_of_nonneg (hnn t ht0), mul_one_div]
   by_cases h1 : t ≤ 1
-  · refine (hle1 t ht0 h1).trans ((le_div_iff₀ (by positivity)).mpr ?_)
-    have : t ^ 2 ≤ 1 := by nlinarith
-    nlinarith
-  · have h1' : 1 < t := not_le.mp h1
-    refine (hgt1 t h1').trans ((div_le_div_iff₀ (sq_pos_of_pos ht0) (by positivity)).mpr ?_)
-    have : 1 ≤ t ^ 2 := by nlinarith
-    nlinarith
+  · exact (hle1 t ht0 h1).trans ((le_div_iff₀ (by positivity)).mpr
+      (by nlinarith [show t ^ 2 ≤ 1 by nlinarith]))
+  · exact (hgt1 t (not_le.mp h1)).trans ((div_le_div_iff₀ (sq_pos_of_pos ht0) (by positivity)).mpr
+      (by nlinarith [show 1 ≤ t ^ 2 by nlinarith [not_le.mp h1]]))
 
 private theorem integrableOn_one_sub_cos_div_sq_Ioi (x : ℝ) :
     MeasureTheory.IntegrableOn (fun t : ℝ => (1 - Real.cos (t * x)) / t ^ 2) (Set.Ioi 0) :=
   integrableOn_Ioi_of_bounds (C₁ := x ^ 2 / 2) (C₂ := 2) (by positivity) (by norm_num)
-    ((continuousOn_const.sub
-        (Real.continuous_cos.comp (continuous_id.mul continuous_const)).continuousOn).div
-      (continuous_pow 2).continuousOn fun _ ht => pow_ne_zero 2 (Set.mem_Ioi.mp ht).ne')
+    (by fun_prop (disch := exact fun _ ht => pow_ne_zero 2 (Set.mem_Ioi.mp ht).ne'))
     (fun t _ => div_nonneg (by linarith [Real.cos_le_one (t * x)]) (sq_nonneg t))
     (fun t ht _ => (div_le_iff₀ (sq_pos_of_pos ht)).mpr <|
       (sub_le_comm.mp (Real.one_sub_sq_div_two_le_cos (x := t * x))).trans_eq (by ring))
@@ -222,135 +199,102 @@ private theorem integrableOn_one_sub_cos_div_sq_Ioi (x : ℝ) :
 private theorem integrableOn_and_integral_mul_exp_neg_Ioi {u : ℝ} (hu : 0 < u) :
     MeasureTheory.IntegrableOn (fun s : ℝ => s * Real.exp (-(s * u))) (Set.Ioi 0) ∧
       ∫ s in Set.Ioi (0 : ℝ), s * Real.exp (-(s * u)) = 1 / u ^ 2 := by
-  let G : ℝ → ℝ := fun s => -((u * s + 1) / u ^ 2) * Real.exp (-u * s)
+  let G : ℝ → ℝ := fun s => -(1 / u ^ 2) * ((u * s) * Real.exp (-(u * s)) + Real.exp (-(u * s)))
   have hG' (s : ℝ) : HasDerivAt G (s * Real.exp (-(s * u))) s := by
-    convert (((((hasDerivAt_id' s).const_mul u).add_const 1).div_const (u ^ 2)).neg).mul
-      ((hasDerivAt_id' s).const_mul (-u)).exp using 1
+    have hexp := (((hasDerivAt_id' s).const_mul u).neg).exp
+    convert ((((hasDerivAt_id' s).const_mul u).mul hexp).add hexp).const_mul (-(1 / u ^ 2)) using 1
     have := hu.ne'
-    have harg : -(s * u) = -u * s := by ring
-    simp only [Pi.neg_apply, harg]
+    simp only [Pi.neg_apply, mul_comm s u]
     field_simp
     ring
+  have hmul : Tendsto (fun s : ℝ => u * s) atTop atTop := tendsto_id.const_mul_atTop hu
   have hGlim : Tendsto G atTop (𝓝 0) := by
-    have hmul : Tendsto (fun s : ℝ => u * s) atTop atTop := tendsto_id.const_mul_atTop hu
-    have h1 : Tendsto (fun s : ℝ => (u * s) * Real.exp (-(u * s))) atTop (𝓝 0) := by
-      simpa only [Function.comp_def, pow_one] using
-        (Real.tendsto_pow_mul_exp_neg_atTop_nhds_zero 1).comp hmul
-    have h3 := tendsto_const_nhds (x := -(1 / u ^ 2)).mul
-      (h1.add (Real.tendsto_exp_neg_atTop_nhds_zero.comp hmul))
-    simp only [add_zero, mul_zero] at h3
-    refine h3.congr fun s => ?_
-    simp only [G, neg_mul, Function.comp_def]
-    ring
+    simpa only [G, Function.comp_def, pow_one, add_zero, mul_zero] using
+      (((Real.tendsto_pow_mul_exp_neg_atTop_nhds_zero 1).comp hmul).add
+        (Real.tendsto_exp_neg_atTop_nhds_zero.comp hmul)).const_mul (-(1 / u ^ 2))
   have hnn : ∀ s ∈ Set.Ioi (0 : ℝ), 0 ≤ s * Real.exp (-(s * u)) := fun _ hs =>
     mul_nonneg (Set.mem_Ioi.mp hs).le (Real.exp_pos _).le
   refine ⟨MeasureTheory.integrableOn_Ioi_deriv_of_nonneg' (fun s _ => hG' s) hnn hGlim, ?_⟩
-  have hs := MeasureTheory.integral_Ioi_of_hasDerivAt_of_nonneg' (a := (0 : ℝ))
-    (fun s _ => hG' s) hnn hGlim
-  simp only [G, mul_zero, zero_add, Real.exp_zero, mul_one, zero_sub, neg_neg] at hs
-  exact hs
+  simpa only [G, mul_zero, zero_mul, neg_zero, Real.exp_zero, zero_add, mul_one, zero_sub,
+    neg_neg] using MeasureTheory.integral_Ioi_of_hasDerivAt_of_nonneg' (a := (0 : ℝ))
+      (fun s _ => hG' s) hnn hGlim
 
-/-- Laplace transform `∫₀^∞ (1 - cos u) s exp(-s u) du = 1 / (1 + s²)` for `s > 0`. -/
+/-- Laplace transform `∫₀^∞ (1 - cos u) (s exp(-s u)) du = 1 / (1 + s²)` for `s > 0`. -/
 private theorem integrableOn_and_integral_one_sub_cos_mul_exp_neg_Ioi {s : ℝ} (hs : 0 < s) :
     MeasureTheory.IntegrableOn
-        (fun u : ℝ => (1 - Real.cos u) * s * Real.exp (-(s * u))) (Set.Ioi 0) ∧
-      ∫ u in Set.Ioi (0 : ℝ), (1 - Real.cos u) * s * Real.exp (-(s * u)) = 1 / (1 + s ^ 2) := by
+        (fun u : ℝ => (1 - Real.cos u) * (s * Real.exp (-(s * u)))) (Set.Ioi 0) ∧
+      ∫ u in Set.Ioi (0 : ℝ), (1 - Real.cos u) * (s * Real.exp (-(s * u))) = 1 / (1 + s ^ 2) := by
   let H : ℝ → ℝ := fun u =>
-    (-1 + s * (s * Real.cos u - Real.sin u) / (1 + s ^ 2)) * Real.exp (-s * u)
-  have hH' (u : ℝ) : HasDerivAt H ((1 - Real.cos u) * s * Real.exp (-(s * u))) u := by
+    (-1 + s * (s * Real.cos u - Real.sin u) / (1 + s ^ 2)) * Real.exp (-(s * u))
+  have hH' (u : ℝ) : HasDerivAt H ((1 - Real.cos u) * (s * Real.exp (-(s * u)))) u := by
     convert (((((Real.hasDerivAt_cos u).const_mul s).sub (Real.hasDerivAt_sin u)).const_mul s
         |>.div_const (1 + s ^ 2) |>.const_add (-1)).mul
-      ((hasDerivAt_id' u).const_mul (-s)).exp) using 1
+      (((hasDerivAt_id' u).const_mul s).neg).exp) using 1
     have : (1 : ℝ) + s ^ 2 ≠ 0 := by positivity
-    have harg : -(s * u) = -s * u := by ring
-    simp only [Pi.sub_apply, harg]
+    simp only [Pi.neg_apply, Pi.sub_apply]
     field_simp
     ring
   have hHlim : Tendsto H atTop (𝓝 0) := by
-    have hexp : Tendsto (fun u : ℝ => Real.exp (-(s * u))) atTop (𝓝 0) :=
-      Real.tendsto_exp_neg_atTop_nhds_zero.comp (tendsto_id.const_mul_atTop hs)
-    let C : ℝ := 1 + s * (s + 1) / (1 + s ^ 2)
-    refine squeeze_zero_norm' (a := fun u => C * Real.exp (-(s * u)))
-      (Eventually.of_forall fun u => ?_) (by simpa only [mul_zero] using hexp.const_mul C)
-    rw [Real.norm_eq_abs, abs_mul, neg_mul, abs_of_pos (Real.exp_pos _)]
-    refine mul_le_mul_of_nonneg_right ?_ (Real.exp_pos _).le
-    have h2 : |s * Real.cos u - Real.sin u| ≤ s + 1 := (abs_sub _ _).trans (by
-      rw [abs_mul, abs_of_pos hs]
-      linarith [mul_le_mul_of_nonneg_left (Real.abs_cos_le_one u) hs.le, Real.abs_sin_le_one u])
-    have h3 : |s * (s * Real.cos u - Real.sin u) / (1 + s ^ 2)| ≤ s * (s + 1) / (1 + s ^ 2) := by
-      rw [abs_div, abs_mul, abs_of_pos hs, abs_of_pos (by positivity : (0 : ℝ) < 1 + s ^ 2)]
-      exact div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left h2 hs.le) (by positivity)
-    have h1 := abs_add_le (-1 : ℝ) (s * (s * Real.cos u - Real.sin u) / (1 + s ^ 2))
-    simp only [abs_neg, abs_one] at h1
-    linarith
-  have hnn : ∀ u ∈ Set.Ioi (0 : ℝ), 0 ≤ (1 - Real.cos u) * s * Real.exp (-(s * u)) := fun u _ =>
-    mul_nonneg (mul_nonneg (by linarith [Real.cos_le_one u]) hs.le) (Real.exp_pos _).le
+    have hexp := Real.tendsto_exp_neg_atTop_nhds_zero.comp (tendsto_id.const_mul_atTop hs)
+    refine squeeze_zero_norm' (a := fun u => (1 + s * (s + 1) / (1 + s ^ 2)) * Real.exp (-(s * u)))
+      (Eventually.of_forall fun u => ?_)
+      (by simpa only [mul_zero, Function.comp_def, id_eq] using hexp.const_mul _)
+    rw [Real.norm_eq_abs, abs_mul, abs_of_pos (Real.exp_pos _)]
+    gcongr
+    refine (abs_add_le _ _).trans ?_
+    rw [abs_neg, abs_one, abs_div, abs_mul, abs_of_pos hs,
+      abs_of_pos (by positivity : (0 : ℝ) < 1 + s ^ 2)]
+    gcongr
+    exact abs_le.mpr ⟨by nlinarith [Real.neg_one_le_cos u, Real.sin_le_one u],
+      by nlinarith [Real.cos_le_one u, Real.neg_one_le_sin u]⟩
+  have hnn : ∀ u ∈ Set.Ioi (0 : ℝ), 0 ≤ (1 - Real.cos u) * (s * Real.exp (-(s * u))) := fun u _ =>
+    mul_nonneg (by linarith [Real.cos_le_one u]) (mul_nonneg hs.le (Real.exp_pos _).le)
   refine ⟨MeasureTheory.integrableOn_Ioi_deriv_of_nonneg' (fun u _ => hH' u) hnn hHlim, ?_⟩
   rw [MeasureTheory.integral_Ioi_of_hasDerivAt_of_nonneg' (a := (0 : ℝ))
     (fun u _ => hH' u) hnn hHlim]
-  simp only [H, Real.cos_zero, Real.sin_zero, mul_one, sub_zero, mul_zero, Real.exp_zero]
+  simp only [H, Real.cos_zero, Real.sin_zero, mul_one, sub_zero, mul_zero, neg_zero, Real.exp_zero]
   have : (1 : ℝ) + s ^ 2 ≠ 0 := by positivity
   field_simp
   ring
 
 private theorem integral_one_sub_cos_div_sq_Ioi :
     ∫ u in Set.Ioi (0 : ℝ), (1 - Real.cos u) / u ^ 2 = Real.pi / 2 := by
-  let φ : ℝ → ℝ → ℝ := fun u s => (1 - Real.cos u) * s * Real.exp (-(s * u))
+  let φ : ℝ → ℝ → ℝ := fun u s => (1 - Real.cos u) * (s * Real.exp (-(s * u)))
   have hφ_nn {u s : ℝ} (hs : 0 ≤ s) : 0 ≤ φ u s :=
-    mul_nonneg (mul_nonneg (by linarith [Real.cos_le_one u]) hs) (Real.exp_pos _).le
-  have hmeas : AEMeasurable (Function.uncurry fun u s : ℝ => ENNReal.ofReal (φ u s))
-      ((MeasureTheory.volume.restrict (Set.Ioi (0 : ℝ))).prod
-        (MeasureTheory.volume.restrict (Set.Ioi (0 : ℝ)))) :=
-    (ENNReal.continuous_ofReal.comp
-      (by fun_prop : Continuous fun p : ℝ × ℝ => φ p.1 p.2)).measurable.aemeasurable
-  have hint1 : MeasureTheory.IntegrableOn (fun u : ℝ => (1 - Real.cos u) / u ^ 2) (Set.Ioi 0) :=
-    (integrableOn_one_sub_cos_div_sq_Ioi 1).congr_fun
-      (fun _ _ => by
-        dsimp only
-        rw [mul_one]) measurableSet_Ioi
-  have hatan : ∫ s in Set.Ioi (0 : ℝ), 1 / (1 + s ^ 2) = Real.pi / 2 := by
-    simpa only [Real.arctan_zero, sub_zero] using
-      MeasureTheory.integral_Ioi_of_hasDerivAt_of_nonneg'
-        (a := (0 : ℝ)) (fun s _ => Real.hasDerivAt_arctan s) (fun _ _ => by positivity)
-        (Real.tendsto_arctan_atTop.mono_right nhdsWithin_le_nhds)
-  -- Swap the order of integration on `(0, ∞) × (0, ∞)` using Tonelli's theorem.
+    mul_nonneg (by linarith [Real.cos_le_one u]) (mul_nonneg hs (Real.exp_pos _).le)
+  have hcos_nn (u : ℝ) : 0 ≤ (1 - Real.cos u) / u ^ 2 :=
+    div_nonneg (by linarith [Real.cos_le_one u]) (sq_nonneg u)
   have hL : ENNReal.ofReal (∫ u in Set.Ioi (0 : ℝ), (1 - Real.cos u) / u ^ 2) =
       ENNReal.ofReal (Real.pi / 2) :=
     calc _ = ∫⁻ u in Set.Ioi (0 : ℝ), ENNReal.ofReal ((1 - Real.cos u) / u ^ 2) :=
-          MeasureTheory.ofReal_integral_eq_lintegral_ofReal hint1
-            (Filter.Eventually.of_forall fun u =>
-              div_nonneg (by linarith [Real.cos_le_one u]) (sq_nonneg u))
+          MeasureTheory.ofReal_integral_eq_lintegral_ofReal
+            ((integrableOn_one_sub_cos_div_sq_Ioi 1).congr_fun (fun _ _ => by simp)
+              measurableSet_Ioi) (Eventually.of_forall hcos_nn)
       _ = ∫⁻ u in Set.Ioi (0 : ℝ), ∫⁻ s in Set.Ioi (0 : ℝ), ENNReal.ofReal (φ u s) :=
           MeasureTheory.setLIntegral_congr_fun measurableSet_Ioi fun u hu => by
             obtain ⟨hint, hval⟩ := integrableOn_and_integral_mul_exp_neg_Ioi hu
-            have h1 : MeasureTheory.IntegrableOn (φ u) (Set.Ioi 0) :=
-              MeasureTheory.IntegrableOn.congr_fun (hint.const_mul (1 - Real.cos u))
-                (fun _ _ => by
-                  simp only [φ]
-                  ring) measurableSet_Ioi
-            have h2 : ∫ s in Set.Ioi (0 : ℝ), φ u s = (1 - Real.cos u) / u ^ 2 := by
-              rw [MeasureTheory.setIntegral_congr_fun measurableSet_Ioi
-                  (g := fun s => (1 - Real.cos u) * (s * Real.exp (-(s * u))))
-                  (fun _ _ => by simp only [φ, mul_assoc]),
-                MeasureTheory.integral_const_mul, hval]
-              ring
-            rw [← h2, MeasureTheory.ofReal_integral_eq_lintegral_ofReal h1]
+            rw [← mul_one_div, ← hval, ← MeasureTheory.integral_const_mul,
+              MeasureTheory.ofReal_integral_eq_lintegral_ofReal (hint.const_mul _)]
             filter_upwards [MeasureTheory.ae_restrict_mem measurableSet_Ioi] with s hs
             exact hφ_nn (Set.mem_Ioi.mp hs).le
       _ = ∫⁻ s in Set.Ioi (0 : ℝ), ∫⁻ u in Set.Ioi (0 : ℝ), ENNReal.ofReal (φ u s) :=
-          MeasureTheory.lintegral_lintegral_swap hmeas
+          MeasureTheory.lintegral_lintegral_swap
+            (ENNReal.continuous_ofReal.comp
+              (by fun_prop : Continuous fun p : ℝ × ℝ => φ p.1 p.2)).measurable.aemeasurable
       _ = ∫⁻ s in Set.Ioi (0 : ℝ), ENNReal.ofReal (1 / (1 + s ^ 2)) :=
           MeasureTheory.setLIntegral_congr_fun measurableSet_Ioi fun s hs => by
             obtain ⟨hint, hval⟩ := integrableOn_and_integral_one_sub_cos_mul_exp_neg_Ioi hs
             rw [← hval, MeasureTheory.ofReal_integral_eq_lintegral_ofReal hint]
-            exact Filter.Eventually.of_forall fun _ => hφ_nn (Set.mem_Ioi.mp hs).le
+            exact Eventually.of_forall fun _ => hφ_nn (Set.mem_Ioi.mp hs).le
       _ = ENNReal.ofReal (Real.pi / 2) := by
-          rw [← hatan]
-          exact (MeasureTheory.ofReal_integral_eq_lintegral_ofReal
-            integrableOn_one_div_one_add_sq_Ioi
-            (Filter.Eventually.of_forall fun _ => by positivity)).symm
-  exact (ENNReal.ofReal_eq_ofReal_iff (MeasureTheory.setIntegral_nonneg measurableSet_Ioi fun u _ =>
-    div_nonneg (by linarith [Real.cos_le_one u]) (sq_nonneg u)) (by positivity)).mp hL
+          rw [← MeasureTheory.ofReal_integral_eq_lintegral_ofReal
+            integrableOn_one_div_one_add_sq_Ioi (Eventually.of_forall fun _ => by positivity),
+            MeasureTheory.integral_Ioi_of_hasDerivAt_of_nonneg' (a := (0 : ℝ))
+              (fun s _ => Real.hasDerivAt_arctan s) (fun _ _ => by positivity)
+              (Real.tendsto_arctan_atTop.mono_right nhdsWithin_le_nhds),
+            Real.arctan_zero, sub_zero]
+  exact (ENNReal.ofReal_eq_ofReal_iff
+    (MeasureTheory.setIntegral_nonneg measurableSet_Ioi fun u _ => hcos_nn u) (by positivity)).mp hL
 
 private theorem abs_eq_two_div_pi_mul_integral (x : ℝ) :
     |x| = (2 / Real.pi) * ∫ t in Set.Ioi (0 : ℝ), (1 - Real.cos (t * x)) / t ^ 2 := by
@@ -361,26 +305,20 @@ private theorem abs_eq_two_div_pi_mul_integral (x : ℝ) :
       |x| ^ 2 * ∫ t in Set.Ioi (0 : ℝ), (1 - Real.cos (|x| * t)) / (|x| * t) ^ 2 := by
     rw [← MeasureTheory.integral_const_mul]
     refine MeasureTheory.setIntegral_congr_fun measurableSet_Ioi fun t ht => ?_
-    have hct : Real.cos (t * x) = Real.cos (|x| * t) := by
-      rcases le_or_gt 0 x with h | h
-      · rw [abs_of_nonneg h, mul_comm]
-      · rw [abs_of_neg h, neg_mul, Real.cos_neg, mul_comm]
-    rw [hct]
+    rw [mul_comm t x, ← Real.cos_abs (x * t), abs_mul, abs_of_pos ht]
     have := habs.ne'
     have := (Set.mem_Ioi.mp ht).ne'
     field_simp
   rw [hrew, MeasureTheory.integral_comp_mul_left_Ioi (fun u : ℝ => (1 - Real.cos u) / u ^ 2) 0 habs,
     mul_zero, smul_eq_mul, integral_one_sub_cos_div_sq_Ioi]
   have := Real.pi_pos.ne'
-  have := habs.ne'
   field_simp
 
 private theorem integrableOn_one_sub_exp_div_sq_Ioi :
     MeasureTheory.IntegrableOn (fun t : ℝ => (1 - Real.exp (-(t ^ 2 / 2))) / t ^ 2) (Set.Ioi 0) :=
   integrableOn_Ioi_of_bounds (C₁ := 1 / 2) (C₂ := 1) (by norm_num) zero_le_one
-    ((continuousOn_const.sub
-        (Real.continuous_exp.comp ((continuous_pow 2).div_const 2).neg).continuousOn).div
-      (continuous_pow 2).continuousOn fun _ ht => pow_ne_zero 2 (Set.mem_Ioi.mp ht).ne')
+    (ContinuousOn.div (by fun_prop) (by fun_prop)
+      fun _ ht => pow_ne_zero 2 (Set.mem_Ioi.mp ht).ne')
     (fun t _ => div_nonneg
       (by linarith [Real.exp_le_one_iff.mpr (by nlinarith : -(t ^ 2 / 2) ≤ 0)]) (sq_nonneg t))
     (fun t ht _ => (div_le_iff₀ (sq_pos_of_pos ht)).mpr
@@ -390,71 +328,63 @@ private theorem integrableOn_one_sub_exp_div_sq_Ioi :
 
 private theorem integral_one_sub_exp_div_sq_Ioi :
     ∫ t in Set.Ioi (0 : ℝ), (1 - Real.exp (-(t ^ 2 / 2))) / t ^ 2 = √(Real.pi / 2) := by
-  let K : ℝ → ℝ := fun t => if t = 0 then 0 else -(1 - Real.exp (-(t ^ 2 / 2))) / t
+  let K : ℝ → ℝ := fun t => -(1 - Real.exp (-(t ^ 2 / 2))) / t
   have he_nn (t : ℝ) : 0 ≤ 1 - Real.exp (-(t ^ 2 / 2)) := by
     linarith [Real.exp_le_one_iff.mpr (by nlinarith : -(t ^ 2 / 2) ≤ 0)]
-  -- Verify continuity at `0`, derivative on `(0, ∞)`, and decay at `∞` for integration by parts.
   have hK_cont : ContinuousWithinAt K (Set.Ici 0) 0 := by
-    rw [Metric.continuousWithinAt_iff]
-    intro ε hε
-    refine ⟨2 * ε, by linarith, fun t ht hdist => ?_⟩
-    simp only [K, ite_true, Real.dist_eq, sub_zero] at hdist ⊢
+    rw [ContinuousWithinAt, show K 0 = 0 by simp [K]]
+    refine squeeze_zero_norm' (a := fun t => t / 2) ?_
+      (by simpa only [ContinuousWithinAt, id_eq, zero_div] using
+        (continuous_id.div_const (2 : ℝ)).continuousWithinAt (s := Set.Ici 0) (x := 0))
+    filter_upwards [self_mem_nhdsWithin] with t ht
     rcases (Set.mem_Ici.mp ht).eq_or_lt with rfl | hpos
-    · simp [hε]
-    · simp only [hpos.ne', ite_false, abs_div, abs_neg, abs_of_pos hpos, abs_of_nonneg (he_nn t)]
-      have h1 : (1 - Real.exp (-(t ^ 2 / 2))) / t ≤ t / 2 :=
-        (div_le_div_iff₀ hpos (by norm_num)).mpr (by linarith [Real.add_one_le_exp (-(t ^ 2 / 2))])
-      rw [abs_of_pos hpos] at hdist
-      linarith
+    · simp [K]
+    · simp only [K, Real.norm_eq_abs, abs_div, abs_neg, abs_of_pos hpos, abs_of_nonneg (he_nn t)]
+      exact (div_le_div_iff₀ hpos two_pos).mpr (by linarith [Real.add_one_le_exp (-(t ^ 2 / 2))])
   have hK_deriv : ∀ t ∈ Set.Ioi (0 : ℝ),
       HasDerivAt K ((1 - Real.exp (-(t ^ 2 / 2))) / t ^ 2 - Real.exp (-(t ^ 2 / 2))) t :=
     fun t ht => by
-      have ht0 : 0 < t := ht
-      refine HasDerivAt.congr_of_eventuallyEq
-        (f := fun s => -(1 - Real.exp (-(s ^ 2 / 2))) / s) ?_ (by
-          filter_upwards [Ioi_mem_nhds ht0] with s hs
-          simp [K, (Set.mem_Ioi.mp hs).ne'])
+      have := (Set.mem_Ioi.mp ht).ne'
       convert (((((hasDerivAt_pow 2 t).div_const 2).neg.exp.const_sub 1).neg).div
-        (hasDerivAt_id' t) ht0.ne') using 1
-      have := ht0.ne'
+        (hasDerivAt_id' t) this) using 1
       simp only [Pi.neg_apply]
       field_simp
       ring
-  have hK_lim : Tendsto K atTop (𝓝 0) := by
-    refine squeeze_zero_norm' (a := fun t => t⁻¹) ?_ tendsto_inv_atTop_zero
-    filter_upwards [Ioi_mem_atTop (0 : ℝ)] with t ht
-    have ht0 : 0 < t := ht
-    simp only [K, ht0.ne', ite_false, Real.norm_eq_abs, abs_div, abs_neg, abs_of_pos ht0,
-      abs_of_nonneg (he_nn t)]
-    rw [div_eq_mul_inv]
-    exact mul_le_of_le_one_left (inv_nonneg.mpr ht0.le) (by linarith [Real.exp_pos (-(t ^ 2 / 2))])
+  have hK_lim : Tendsto K atTop (𝓝 0) :=
+    squeeze_zero_norm' (a := fun t => t⁻¹)
+      (by
+        filter_upwards [Ioi_mem_atTop (0 : ℝ)] with t ht
+        have ht0 : 0 < t := ht
+        simp only [K, Real.norm_eq_abs, abs_div, abs_neg, abs_of_pos ht0, abs_of_nonneg (he_nn t)]
+        rw [div_eq_mul_inv]
+        exact mul_le_of_le_one_left (inv_nonneg.mpr ht0.le)
+          (by linarith [Real.exp_pos (-(t ^ 2 / 2))]))
+      tendsto_inv_atTop_zero
   have hfun : (fun t : ℝ => Real.exp (-(1 / 2) * t ^ 2)) = fun t => Real.exp (-(t ^ 2 / 2)) :=
     funext fun _ => congrArg Real.exp (by ring)
   have hgauss_int :
       MeasureTheory.IntegrableOn (fun t : ℝ => Real.exp (-(t ^ 2 / 2))) (Set.Ioi 0) :=
     hfun ▸ (integrable_exp_neg_mul_sq (b := 1 / 2) (by norm_num)).integrableOn
   have hgauss_val : ∫ t in Set.Ioi (0 : ℝ), Real.exp (-(t ^ 2 / 2)) = √(Real.pi / 2) := by
-    have h : ∫ t in Set.Ioi (0 : ℝ), Real.exp (-(t ^ 2 / 2)) = √(Real.pi / (1 / 2)) / 2 :=
-      hfun ▸ integral_gaussian_Ioi (1 / 2)
-    have h2 : (2 : ℝ) = √(2 ^ 2) := (Real.sqrt_sq (by norm_num)).symm
-    calc ∫ t in Set.Ioi (0 : ℝ), Real.exp (-(t ^ 2 / 2))
-        = √(Real.pi / (1 / 2)) / √(2 ^ 2) := by rw [h, ← h2]
-      _ = √(Real.pi / 2) := by
-          rw [← Real.sqrt_div (by positivity)]
-          congr 1
-          ring
+    rw [← hfun, integral_gaussian_Ioi (1 / 2)]
+    refine (sq_eq_sq₀ (by positivity) (by positivity)).1 ?_
+    rw [div_pow, Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity)]
+    ring
   have hzero := MeasureTheory.integral_Ioi_of_hasDerivAt_of_tendsto hK_cont hK_deriv
     (integrableOn_one_sub_exp_div_sq_Ioi.sub hgauss_int) hK_lim
-  simp only [K, ite_true, sub_self] at hzero
+  simp only [K, div_zero, sub_self] at hzero
   rw [MeasureTheory.integral_sub integrableOn_one_sub_exp_div_sq_Ioi hgauss_int,
     hgauss_val] at hzero
   linarith
 
 /-! ### Characteristic function and second moment of block sums -/
 
-private theorem expect_cos_sum_blockSum {m : ℕ} (a : ι → ℝ) (c : Fin m → ℝ) :
+private theorem expect_cos_sum_blockSum {m : ℕ} [NeZero m] (a : ι → ℝ) (c : Fin m → ℝ) :
     𝔼 z : ι → Bool, 𝔼 π : ι → Fin m, Real.cos (∑ r : Fin m, c r * blockSum a z π r) =
-      ∏ i, 𝔼 r : Fin m, Real.cos (c r * a i) := by
+      ∏ i, (1 - (∑ r : Fin m, (1 - Real.cos (c r * a i))) / m) := by
+  have hm : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne m)
+  let g : ι → Bool × Fin m → ℂ := fun i q =>
+    Complex.exp ((↑(c q.2 * a i * signVal q.1) : ℂ) * Complex.I)
   have hsum (z : ι → Bool) (π : ι → Fin m) :
       ∑ r : Fin m, c r * blockSum a z π r = ∑ i, c (π i) * a i * signVal (z i) := by
     rw [← Finset.sum_fiberwise_of_maps_to (g := π) (t := Finset.univ) (fun _ _ => mem_univ _)]
@@ -463,129 +393,83 @@ private theorem expect_cos_sum_blockSum {m : ℕ} (a : ι → ℝ) (c : Fin m �
     refine sum_congr rfl fun i hi => ?_
     rw [(mem_filter.mp hi).2]
     ring
-  -- Compute the complex characteristic function by factoring across independent coordinates.
   have hC :
       (𝔼 z : ι → Bool, 𝔼 π : ι → Fin m,
         Complex.exp ((↑(∑ r : Fin m, c r * blockSum a z π r) : ℂ) * Complex.I)) =
       ↑(∏ i, 𝔼 r : Fin m, Real.cos (c r * a i)) := by
     have hprod (z : ι → Bool) (π : ι → Fin m) :
         Complex.exp ((↑(∑ r : Fin m, c r * blockSum a z π r) : ℂ) * Complex.I) =
-          ∏ i, Complex.exp ((↑(c (π i) * a i * signVal (z i)) : ℂ) * Complex.I) := by
+          ∏ i, g i (z i, π i) := by
       rw [hsum, Complex.ofReal_sum, sum_mul, Complex.exp_sum]
     simp only [hprod]
-    rw [← Fintype.expect_prod_type (fun p : (ι → Bool) × (ι → Fin m) =>
-        ∏ i, Complex.exp ((↑(c (p.2 i) * a i * signVal (p.1 i)) : ℂ) * Complex.I)),
+    rw [← Fintype.expect_prod_type (fun p : (ι → Bool) × (ι → Fin m) => ∏ i, g i (p.1 i, p.2 i)),
       Fintype.expect_equiv
         (Equiv.arrowProdEquivProdArrow (α := ι) (β := fun _ => Bool) (γ := fun _ => Fin m)).symm
-        (fun p : (ι → Bool) × (ι → Fin m) =>
-          ∏ i, Complex.exp ((↑(c (p.2 i) * a i * signVal (p.1 i)) : ℂ) * Complex.I))
-        (fun f : ι → Bool × Fin m =>
-          ∏ i, Complex.exp ((↑(c (f i).2 * a i * signVal (f i).1) : ℂ) * Complex.I))
-        fun _ => rfl,
-      ← Fintype.prod_expect (fun i (q : Bool × Fin m) =>
-        Complex.exp ((↑(c q.2 * a i * signVal q.1) : ℂ) * Complex.I)),
-      Complex.ofReal_prod]
+        (fun p : (ι → Bool) × (ι → Fin m) => ∏ i, g i (p.1 i, p.2 i))
+        (fun f : ι → Bool × Fin m => ∏ i, g i (f i)) fun _ => rfl,
+      ← Fintype.prod_expect g, Complex.ofReal_prod]
     refine prod_congr rfl fun i _ => ?_
     rw [Fintype.expect_prod_type, Finset.expect_comm]
-    have hbool (r : Fin m) :
-        (𝔼 b : Bool, Complex.exp ((↑(c r * a i * signVal b) : ℂ) * Complex.I)) =
-          (Real.cos (c r * a i) : ℂ) := by
-      rw [Fintype.expect_bool, signVal_false, signVal_true, mul_one, mul_neg_one,
-        Complex.ofReal_neg, Complex.exp_mul_I, Complex.exp_mul_I]
-      simp only [Complex.cos_neg, Complex.sin_neg, Complex.ofReal_cos]
+    have hbool (r : Fin m) : (𝔼 b : Bool, g i (b, r)) = (Real.cos (c r * a i) : ℂ) := by
+      rw [Fintype.expect_bool]
+      simp only [g, signVal_false, signVal_true, mul_one, mul_neg_one, Complex.ofReal_neg,
+        Complex.exp_mul_I, Complex.cos_neg, Complex.sin_neg, Complex.ofReal_cos]
       ring
     simp only [hbool, Fintype.expect_eq_sum_div_card, Complex.ofReal_div, Complex.ofReal_sum,
       Complex.ofReal_natCast]
-  calc 𝔼 z : ι → Bool, 𝔼 π : ι → Fin m, Real.cos (∑ r : Fin m, c r * blockSum a z π r)
-      = 𝔼 z : ι → Bool, 𝔼 π : ι → Fin m,
-          (Complex.exp ((↑(∑ r : Fin m, c r * blockSum a z π r) : ℂ) * Complex.I)).re :=
-        expect_congr rfl fun _ _ => expect_congr rfl fun _ _ => by
-          rw [Complex.exp_ofReal_mul_I_re]
-    _ = (𝔼 z : ι → Bool, 𝔼 π : ι → Fin m,
-          Complex.exp ((↑(∑ r : Fin m, c r * blockSum a z π r) : ℂ) * Complex.I)).re := by
-        simp only [Fintype.expect_eq_sum_div_card, Complex.re_sum, ← Complex.ofReal_natCast,
-          Complex.div_ofReal_re]
-    _ = ∏ i, 𝔼 r : Fin m, Real.cos (c r * a i) := by
-        rw [hC, Complex.ofReal_re]
+  have hre : 𝔼 z : ι → Bool, 𝔼 π : ι → Fin m, Real.cos (∑ r : Fin m, c r * blockSum a z π r) =
+      ∏ i, 𝔼 r : Fin m, Real.cos (c r * a i) := by
+    rw [← Complex.ofReal_re (∏ i, 𝔼 r : Fin m, Real.cos (c r * a i)), ← hC]
+    simp only [Fintype.expect_eq_sum_div_card, Complex.re_sum, ← Complex.ofReal_natCast,
+      Complex.div_ofReal_re, Complex.exp_ofReal_mul_I_re]
+  refine hre.trans (prod_congr rfl fun i _ => ?_)
+  rw [Fintype.expect_eq_sum_div_card, Fintype.card_fin, sum_sub_distrib, sum_const, card_univ,
+    Fintype.card_fin, nsmul_eq_mul, mul_one, sub_div, div_self hm, sub_sub_cancel]
 
 private theorem expect_cos_mul_blockSum {m : ℕ} [NeZero m] (a : ι → ℝ) (r : Fin m) (t : ℝ) :
     𝔼 z : ι → Bool, 𝔼 π : ι → Fin m, Real.cos (t * blockSum a z π r) =
       ∏ i, (1 - (1 - Real.cos (t * a i)) / m) := by
-  have hm : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne m)
-  have h := expect_cos_sum_blockSum a (update (0 : Fin m → ℝ) r t)
-  have hlhs (z : ι → Bool) (π : ι → Fin m) :
-      ∑ r' : Fin m, update (0 : Fin m → ℝ) r t r' * blockSum a z π r' = t * blockSum a z π r := by
-    rw [Finset.sum_eq_single r
-      (fun _ _ hne => by simp [update_of_ne hne])
+  have hsum (g : Fin m → ℝ → ℝ) (hg : ∀ r', g r' 0 = 0) :
+      ∑ r' : Fin m, g r' (update (0 : Fin m → ℝ) r t r') = g r t := by
+    rw [Finset.sum_eq_single r (fun _ _ hne => by simp [update_of_ne hne, hg])
       (fun h => absurd (mem_univ r) h), update_self]
-  simp only [hlhs] at h
-  rw [h]
-  refine prod_congr rfl fun i _ => ?_
-  have hsum : (∑ r' : Fin m, Real.cos (update (0 : Fin m → ℝ) r t r' * a i)) =
-      ∑ r' : Fin m, (1 - if r' = r then 1 - Real.cos (t * a i) else 0) := by
-    refine sum_congr rfl fun r' _ => ?_
-    by_cases hr : r' = r
-    · subst hr
-      simp only [update_self, ite_true]
-      ring
-    · simp [hr]
-  rw [Fintype.expect_eq_sum_div_card, Fintype.card_fin, hsum, sum_sub_distrib, sum_const,
-    card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one, Finset.sum_ite_eq']
-  simp only [mem_univ, ite_true]
-  field_simp
+  have h := expect_cos_sum_blockSum a (update (0 : Fin m → ℝ) r t)
+  rw [expect_congr rfl fun z _ => expect_congr rfl fun π _ => by
+      rw [hsum (fun r' x => x * blockSum a z π r') (fun _ => zero_mul _)]] at h
+  exact h.trans (prod_congr rfl fun i _ => by
+    rw [hsum (fun _ x => 1 - Real.cos (x * a i)) (fun _ => by simp)])
 
 private theorem expect_cos_mul_cos_blockSum {m : ℕ} [NeZero m] (a : ι → ℝ) {r₁ r₂ : Fin m}
     (hne : r₁ ≠ r₂) (s t : ℝ) :
     𝔼 z : ι → Bool, 𝔼 π : ι → Fin m,
       Real.cos (s * blockSum a z π r₁) * Real.cos (t * blockSum a z π r₂) =
       ∏ i, (1 - (1 - Real.cos (s * a i)) / m - (1 - Real.cos (t * a i)) / m) := by
-  have hm : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne m)
   have hpair (u : ℝ) :
       𝔼 z : ι → Bool, 𝔼 π : ι → Fin m,
         Real.cos (s * blockSum a z π r₁ + u * blockSum a z π r₂) =
       ∏ i, (1 - (1 - Real.cos (s * a i)) / m - (1 - Real.cos (u * a i)) / m) := by
     let c : Fin m → ℝ := update (update (0 : Fin m → ℝ) r₁ s) r₂ u
-    have h := expect_cos_sum_blockSum a c
-    have hlhs (z : ι → Bool) (π : ι → Fin m) :
-        ∑ r' : Fin m, c r' * blockSum a z π r' =
-          s * blockSum a z π r₁ + u * blockSum a z π r₂ := by
-      rw [← sum_subset (subset_univ ({r₁, r₂} : Finset (Fin m))) fun _ _ hr' => by
-        simp only [mem_insert, mem_singleton, not_or] at hr'
-        simp [c, hr'.1, hr'.2],
+    have hsum (g : Fin m → ℝ → ℝ) (hg : ∀ r', g r' 0 = 0) :
+        ∑ r' : Fin m, g r' (c r') = g r₁ s + g r₂ u := by
+      rw [← sum_subset (subset_univ ({r₁, r₂} : Finset (Fin m))) fun r' _ hr' => by
+          simp only [mem_insert, mem_singleton, not_or] at hr'
+          simp [c, hr'.1, hr'.2, hg],
         sum_pair hne]
       simp only [c, update_self, update_of_ne hne]
-    simp only [hlhs] at h
-    rw [h]
-    refine prod_congr rfl fun i _ => ?_
-    have hsum : (∑ r' : Fin m, Real.cos (c r' * a i)) =
-        ∑ r' : Fin m, (1 - (if r' = r₁ then 1 - Real.cos (s * a i) else 0) -
-          (if r' = r₂ then 1 - Real.cos (u * a i) else 0)) := by
-      refine sum_congr rfl fun r' _ => ?_
-      by_cases h2 : r' = r₂
-      · subst h2
-        simp only [c, update_self, hne.symm, ite_false, ite_true]
-        ring
-      · by_cases h1 : r' = r₁
-        · subst h1
-          simp only [c, update_of_ne h2, update_self, h2, ite_true, ite_false]
-          ring
-        · simp [c, h1, h2]
-    rw [Fintype.expect_eq_sum_div_card, Fintype.card_fin, hsum, sum_sub_distrib, sum_sub_distrib,
-      sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one, Finset.sum_ite_eq',
-      Finset.sum_ite_eq']
-    simp only [mem_univ, ite_true]
-    field_simp
+    have h := expect_cos_sum_blockSum a c
+    rw [expect_congr rfl fun z _ => expect_congr rfl fun π _ => by
+        rw [hsum (fun r' x => x * blockSum a z π r') (fun _ => zero_mul _)]] at h
+    exact h.trans (prod_congr rfl fun i _ => by
+      rw [hsum (fun _ x => 1 - Real.cos (x * a i)) (fun _ => by simp), add_div, sub_add_eq_sub_sub])
   have htrig (z : ι → Bool) (π : ι → Fin m) :
       Real.cos (s * blockSum a z π r₁) * Real.cos (t * blockSum a z π r₂) =
       (Real.cos (s * blockSum a z π r₁ + t * blockSum a z π r₂) +
         Real.cos (s * blockSum a z π r₁ + (-t) * blockSum a z π r₂)) / 2 := by
     rw [neg_mul, ← sub_eq_add_neg, Real.cos_add, Real.cos_sub]
     ring
-  have hneg_prod :
-      (∏ i, (1 - (1 - Real.cos (s * a i)) / m - (1 - Real.cos ((-t) * a i)) / m)) =
-      ∏ i, (1 - (1 - Real.cos (s * a i)) / m - (1 - Real.cos (t * a i)) / m) :=
-    prod_congr rfl fun _ _ => by rw [neg_mul, Real.cos_neg]
-  simp only [htrig, ← Finset.expect_div, expect_add_distrib, hpair t, hpair (-t), hneg_prod]
+  simp only [htrig, ← Finset.expect_div, expect_add_distrib]
+  rw [hpair t, hpair (-t)]
+  simp only [neg_mul, Real.cos_neg]
   ring
 
 /-- Exact second moment of a single block sum: `𝔼 [blockSum a z π r ^ 2] = (∑ i, a i ^ 2) / m`. -/
@@ -596,47 +480,41 @@ theorem expect_blockSum_sq {m : ℕ} (a : ι → ℝ) (r : Fin m) :
       (if π i = r ∧ π j = r then a i * a j else 0) * (signVal (z i) * signVal (z j)) := by
     simp only [blockSum, sq, sum_filter, sum_mul, mul_sum]
     refine sum_congr rfl fun i _ => sum_congr rfl fun j _ => ?_
-    by_cases h1 : π i = r <;> by_cases h2 : π j = r
-    · simp only [h1, h2, and_self, ite_true]
-      ring
-    · simp [h1, h2]
-    · simp [h1, h2]
-    · simp [h1, h2]
-  simp only [hexp]
-  rw [Finset.expect_comm]
-  simp only [expect_sum_comm]
-  have hinner (i j : ι) : (𝔼 π : ι → Fin m, 𝔼 z : ι → Bool,
-      (if π i = r ∧ π j = r then a i * a j else 0) * (signVal (z i) * signVal (z j))) =
-        if i = j then a i ^ 2 / m else 0 := by
+    split_ifs <;> simp_all
+    ring
+  have hsign (i j : ι) :
+      𝔼 z : ι → Bool, signVal (z i) * signVal (z j) = if i = j then 1 else 0 := by
     by_cases hij : i = j
     · subst hij
-      simp only [ite_true, and_self, signVal_mul_self, mul_one, Fintype.expect_const]
-      rw [← Fintype.expect_expect_update
-        (fun π : ι → Fin m => if π i = r then a i * a i else 0) i]
-      have hc : (𝔼 c : Fin m, if c = r then a i * a i else 0) = a i ^ 2 / m := by
-        rw [Fintype.expect_eq_sum_div_card, Fintype.card_fin, Finset.sum_ite_eq']
-        simp [sq]
-      simp only [update_self, hc, Fintype.expect_const]
-    · simp only [hij, ite_false]
-      refine expect_eq_zero fun _ _ => ?_
-      rw [← mul_expect, Fintype.expect_apply_pair (fun b₁ b₂ => signVal b₁ * signVal b₂) hij]
+      simp [signVal_mul_self]
+    · rw [ite_eq_right hij, Fintype.expect_apply_pair (fun b₁ b₂ => signVal b₁ * signVal b₂) hij]
       have h0 : 𝔼 b : Bool, signVal b = 0 := by
-        rw [Fintype.expect_bool, signVal_false, signVal_true]
-        norm_num
+        rw [Fintype.expect_bool]
+        norm_num [signVal]
       simp only [← mul_expect, h0, mul_zero, expect_const_zero]
-  simp only [hinner, sum_ite_eq, mem_univ, ite_true, sum_div]
+  simp only [hexp]
+  rw [Finset.expect_comm]
+  simp only [expect_sum_comm, ← mul_expect, hsign, mul_ite, mul_one, mul_zero, sum_ite_eq,
+    mem_univ, ite_true, and_self, ← sq]
+  rw [sum_div]
+  refine sum_congr rfl fun i _ => ?_
+  rw [← Fintype.expect_expect_update (fun π : ι → Fin m => if π i = r then a i ^ 2 else 0) i]
+  have hc : (𝔼 c : Fin m, if c = r then a i ^ 2 else 0) = a i ^ 2 / m := by
+    rw [Fintype.expect_eq_sum_div_card, Fintype.card_fin]
+    simp
+  simp [hc]
 
 /-! ### Sparse Khintchine and negative correlation (Lemma 4.3(2)–(3)) -/
 
 private theorem card_filter_mid_fin {m ℓ : ℕ} (hℓ : 2 * ℓ ≤ m) :
     #{r : Fin m | ℓ ≤ r.val ∧ r.val < m - ℓ} = m - 2 * ℓ := by
-  rw [← Finset.card_image_of_injective _ Fin.val_injective]
-  have himg : (Finset.univ.filter fun r : Fin m => ℓ ≤ r.val ∧ r.val < m - ℓ).image Fin.val =
-      Finset.Ico ℓ (m - ℓ) := by
-    ext n
-    simp only [mem_image, mem_filter, mem_univ, true_and, mem_Ico]
-    exact ⟨fun ⟨_, hr, h⟩ => h ▸ hr, fun hn => ⟨⟨n, by omega⟩, hn, rfl⟩⟩
-  rw [himg, Nat.card_Ico]
+  rw [← Finset.card_image_of_injective _ Fin.val_injective,
+    show (Finset.univ.filter fun r : Fin m => ℓ ≤ r.val ∧ r.val < m - ℓ).image Fin.val =
+      Finset.Ico ℓ (m - ℓ) by
+      ext n
+      simp only [mem_image, mem_filter, mem_univ, true_and, mem_Ico]
+      exact ⟨fun ⟨_, hr, h⟩ => h ▸ hr, fun hn => ⟨⟨n, by omega⟩, hn, rfl⟩⟩,
+    Nat.card_Ico]
   omega
 
 private theorem expect_abs_blockSum_eq_integral {m : ℕ} [NeZero m] (a : ι → ℝ) (r : Fin m) :
@@ -647,21 +525,19 @@ private theorem expect_abs_blockSum_eq_integral {m : ℕ} [NeZero m] (a : ι →
   rw [expect2_integral_comm (fun z π t => (1 - Real.cos (t * blockSum a z π r)) / t ^ 2)
     (fun _ _ => integrableOn_one_sub_cos_div_sq_Ioi _)]
   congr 1
-  refine MeasureTheory.setIntegral_congr_fun measurableSet_Ioi fun _ _ => ?_
-  simp only [← Finset.expect_div, expect_sub_distrib, Fintype.expect_const]
+  exact MeasureTheory.setIntegral_congr_fun measurableSet_Ioi fun _ _ => by
+    simp only [← Finset.expect_div, expect_sub_distrib, Fintype.expect_const]
 
 private theorem integrableOn_expect_one_sub_cos_div_sq {m : ℕ} [NeZero m] (a : ι → ℝ) (r : Fin m) :
     MeasureTheory.IntegrableOn
       (fun t : ℝ =>
         (1 - 𝔼 z : ι → Bool, 𝔼 π : ι → Fin m, Real.cos (t * blockSum a z π r)) / t ^ 2)
       (Set.Ioi 0) := by
-  have heq : (fun t : ℝ =>
-        (1 - 𝔼 z : ι → Bool, 𝔼 π : ι → Fin m, Real.cos (t * blockSum a z π r)) / t ^ 2) =
-      fun t => 𝔼 z : ι → Bool, 𝔼 π : ι → Fin m, (1 - Real.cos (t * blockSum a z π r)) / t ^ 2 :=
-    funext fun _ => by simp only [← Finset.expect_div, expect_sub_distrib, Fintype.expect_const]
-  rw [heq]
-  exact integrableOn_expect _ fun _ =>
-    integrableOn_expect _ fun _ => integrableOn_one_sub_cos_div_sq_Ioi _
+  convert integrableOn_expect _ fun z : ι → Bool =>
+    integrableOn_expect _ fun π : ι → Fin m =>
+      integrableOn_one_sub_cos_div_sq_Ioi (blockSum a z π r) using 1
+  funext _
+  simp only [← Finset.expect_div, expect_sub_distrib, Fintype.expect_const]
 
 /-- **Lemma 4.3(2a) (Sparse Khintchine)**: `𝔼 |blockSum a z π r| ≤ √(2 / π)`. -/
 theorem expect_abs_blockSum_le {m : ℕ} (hm : 3 ≤ m) {a : ι → ℝ} (ha : ∑ i, a i ^ 2 = m)
@@ -676,32 +552,24 @@ theorem expect_abs_blockSum_le {m : ℕ} (hm : 3 ≤ m) {a : ι → ℝ} (ha : �
     rw [expect_cos_mul_blockSum]
     calc Real.exp (-(t ^ 2 / 2))
         = ∏ i, Real.exp (-(1 / (m : ℝ) * (t * a i) ^ 2 / 2)) := by
-          rw [← Real.exp_sum]
+          rw [← Real.exp_sum, show (∑ i, -(1 / (m : ℝ) * (t * a i) ^ 2 / 2)) =
+            -(t ^ 2 / (2 * m) * ∑ i, a i ^ 2) by sum_ring, ha]
           congr 1
-          have hsum : (∑ i, -(1 / (m : ℝ) * (t * a i) ^ 2 / 2)) =
-              -(t ^ 2 / (2 * m) * ∑ i, a i ^ 2) := by sum_ring
-          rw [hsum, ha]
           field_simp
       _ ≤ ∏ i, (1 - (1 - Real.cos (t * a i)) / m) :=
           Finset.prod_le_prod₀ (fun _ _ => (Real.exp_pos _).le) fun i _ => by
             simpa only [one_div_mul_eq_div] using
-              exp_neg_mul_sq_div_two_le_one_sub_mul_one_sub_cos
-                (p := 1 / m) (u := t * a i) (by positivity) h13
+              exp_neg_mul_sq_div_two_le_one_sub_mul_one_sub_cos (by positivity) h13
   rw [expect_abs_blockSum_eq_integral]
-  calc (2 / Real.pi) * ∫ t in Set.Ioi (0 : ℝ),
-          (1 - 𝔼 z : ι → Bool, 𝔼 π : ι → Fin m, Real.cos (t * blockSum a z π r)) / t ^ 2
-      ≤ (2 / Real.pi) * ∫ t in Set.Ioi (0 : ℝ), (1 - Real.exp (-(t ^ 2 / 2))) / t ^ 2 :=
-        mul_le_mul_of_nonneg_left (MeasureTheory.setIntegral_mono_on
-          (integrableOn_expect_one_sub_cos_div_sq a r)
-          integrableOn_one_sub_exp_div_sq_Ioi measurableSet_Ioi fun t _ =>
-            div_le_div_of_nonneg_right (by linarith [hcos_lb t]) (sq_nonneg t)) (by positivity)
-    _ = (2 / Real.pi) * √(Real.pi / 2) := by rw [integral_one_sub_exp_div_sq_Ioi]
-    _ = √((2 / Real.pi) ^ 2 * (Real.pi / 2)) := by
-        rw [Real.sqrt_mul (by positivity), Real.sqrt_sq (by positivity)]
-    _ = √(2 / Real.pi) := by
-        congr 1
-        have := Real.pi_pos.ne'
-        field_simp
+  refine (mul_le_mul_of_nonneg_left (MeasureTheory.setIntegral_mono_on
+    (integrableOn_expect_one_sub_cos_div_sq a r) integrableOn_one_sub_exp_div_sq_Ioi
+    measurableSet_Ioi fun t _ =>
+      div_le_div_of_nonneg_right (by linarith [hcos_lb t]) (sq_nonneg t))
+        (by positivity)).trans_eq ?_
+  rw [integral_one_sub_exp_div_sq_Ioi]
+  refine (sq_eq_sq₀ (by positivity) (by positivity)).1 ?_
+  rw [mul_pow, Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity)]
+  field_simp
 
 /-- **Lemma 4.3(2b)**: `𝔼 [blockMidSum a z π ℓ] ≤ (m - 2 ℓ) √(2 / π)`. -/
 theorem expect_blockMidSum_le {m ℓ : ℕ} (hm : 3 ≤ m) (hℓ : 2 * ℓ ≤ m) {a : ι → ℝ}
@@ -725,16 +593,12 @@ private theorem expect_cos_mul_cos_blockSum_le {m : ℕ} (hm : 4 ≤ m) (a : ι 
   rw [expect_cos_mul_cos_blockSum a hne, expect_cos_mul_blockSum, expect_cos_mul_blockSum,
     ← prod_mul_distrib]
   refine Finset.prod_le_prod₀ (fun i _ => ?_) (fun i _ => ?_)
-  · have hrew : 1 - (1 - Real.cos (s * a i)) / m - (1 - Real.cos (t * a i)) / m =
-        (m - (1 - Real.cos (s * a i)) - (1 - Real.cos (t * a i))) / m := by field_simp
-    rw [hrew]
-    exact div_nonneg
-      (by linarith [Real.neg_one_le_cos (s * a i), Real.neg_one_le_cos (t * a i)]) hmpos.le
-  · have h1 : 0 ≤ (1 - Real.cos (s * a i)) / m :=
-      div_nonneg (by linarith [Real.cos_le_one (s * a i)]) hmpos.le
-    have h2 : 0 ≤ (1 - Real.cos (t * a i)) / m :=
-      div_nonneg (by linarith [Real.cos_le_one (t * a i)]) hmpos.le
-    nlinarith
+  · have : (1 - Real.cos (s * a i)) / m + (1 - Real.cos (t * a i)) / m ≤ 1 := by
+      rw [← add_div, div_le_one hmpos]
+      linarith [Real.neg_one_le_cos (s * a i), Real.neg_one_le_cos (t * a i)]
+    linarith
+  · nlinarith [div_nonneg (sub_nonneg.mpr (Real.cos_le_one (s * a i))) hmpos.le,
+      div_nonneg (sub_nonneg.mpr (Real.cos_le_one (t * a i))) hmpos.le]
 
 /-- Pairwise negative correlation for absolute block sums `|W_{r₁}|` and `|W_{r₂}|`. -/
 private theorem expect_abs_blockSum_mul_le_mul {m : ℕ} (hm : 4 ≤ m) (a : ι → ℝ)
@@ -746,55 +610,39 @@ private theorem expect_abs_blockSum_mul_le_mul {m : ℕ} (hm : 4 ≤ m) (a : ι 
   let W : Fin m → (ι → Bool) → (ι → Fin m) → ℝ := fun r z π => blockSum a z π r
   let f : (ι → Bool) → (ι → Fin m) → ℝ → ℝ → ℝ := fun z π s t =>
     ((1 - Real.cos (s * W r₁ z π)) / s ^ 2) * ((1 - Real.cos (t * W r₂ z π)) / t ^ 2)
-  have hint_t (z : ι → Bool) (π : ι → Fin m) (s : ℝ) :
-      MeasureTheory.IntegrableOn (fun t => f z π s t) (Set.Ioi 0) :=
+  have hint_t z π s : MeasureTheory.IntegrableOn (f z π s) (Set.Ioi 0) :=
     (integrableOn_one_sub_cos_div_sq_Ioi _).const_mul _
-  have hint_s (z : ι → Bool) (π : ι → Fin m) :
+  have hint_s z π :
       MeasureTheory.IntegrableOn (fun s => ∫ t in Set.Ioi (0 : ℝ), f z π s t) (Set.Ioi 0) := by
     simp only [f, MeasureTheory.integral_const_mul]
     exact (integrableOn_one_sub_cos_div_sq_Ioi _).mul_const _
-  have hnc (s t : ℝ) :
-      (𝔼 z : ι → Bool, 𝔼 π : ι → Fin m,
-        (1 - Real.cos (s * W r₁ z π)) * (1 - Real.cos (t * W r₂ z π))) ≤
-        (1 - 𝔼 z : ι → Bool, 𝔼 π : ι → Fin m, Real.cos (s * W r₁ z π)) *
-          (1 - 𝔼 z : ι → Bool, 𝔼 π : ι → Fin m, Real.cos (t * W r₂ z π)) := by
-    have hpt (z : ι → Bool) (π : ι → Fin m) :
-        (1 - Real.cos (s * W r₁ z π)) * (1 - Real.cos (t * W r₂ z π)) =
-          1 - Real.cos (s * W r₁ z π) - Real.cos (t * W r₂ z π) +
-            Real.cos (s * W r₁ z π) * Real.cos (t * W r₂ z π) := by ring
-    simp only [hpt, expect_add_distrib, expect_sub_distrib, Fintype.expect_const]
-    linarith [expect_cos_mul_cos_blockSum_le hm a hne s t]
   let g₁ : ℝ → ℝ := fun s => (1 - 𝔼 z : ι → Bool, 𝔼 π : ι → Fin m, Real.cos (s * W r₁ z π)) / s ^ 2
   let g₂ : ℝ → ℝ := fun t => (1 - 𝔼 z : ι → Bool, 𝔼 π : ι → Fin m, Real.cos (t * W r₂ z π)) / t ^ 2
   have hprod_int (z : ι → Bool) (π : ι → Fin m) :
-      |W r₁ z π| * |W r₂ z π| =
+      |blockSum a z π r₁| * |blockSum a z π r₂| =
         (4 / Real.pi ^ 2) * ∫ s in Set.Ioi (0 : ℝ), ∫ t in Set.Ioi (0 : ℝ), f z π s t := by
     rw [abs_eq_two_div_pi_mul_integral, abs_eq_two_div_pi_mul_integral]
-    simp only [f, MeasureTheory.integral_const_mul, MeasureTheory.integral_mul_const]
+    simp only [f, W, MeasureTheory.integral_const_mul, MeasureTheory.integral_mul_const]
     ring
-  have hW_eq (z : ι → Bool) (π : ι → Fin m) :
-      |blockSum a z π r₁| * |blockSum a z π r₂| = |W r₁ z π| * |W r₂ z π| := rfl
-  simp only [hW_eq, hprod_int, ← mul_expect]
+  simp only [hprod_int, ← mul_expect]
   rw [expect2_integral_comm (fun z π s => ∫ t in Set.Ioi (0 : ℝ), f z π s t) hint_s,
     expect_abs_blockSum_eq_integral a r₁, expect_abs_blockSum_eq_integral a r₂]
-  calc (4 / Real.pi ^ 2) * ∫ s in Set.Ioi (0 : ℝ), 𝔼 z, 𝔼 π, ∫ t in Set.Ioi (0 : ℝ), f z π s t
-      ≤ (4 / Real.pi ^ 2) * ∫ s in Set.Ioi (0 : ℝ), g₁ s * ∫ t in Set.Ioi (0 : ℝ), g₂ t := by
-        refine mul_le_mul_of_nonneg_left (MeasureTheory.setIntegral_mono_on
-          (integrableOn_expect _ fun z => integrableOn_expect _ (hint_s z))
-          ((integrableOn_expect_one_sub_cos_div_sq a r₁).mul_const _)
-          measurableSet_Ioi fun s _ => ?_) (by positivity)
-        rw [expect2_integral_comm (fun z π t => f z π s t) (fun z π => hint_t z π s),
-          ← MeasureTheory.integral_const_mul]
-        refine MeasureTheory.setIntegral_mono_on
-          (integrableOn_expect _ fun z => integrableOn_expect _ (hint_t z · s))
-          ((integrableOn_expect_one_sub_cos_div_sq a r₂).const_mul (g₁ s))
-          measurableSet_Ioi fun t _ => ?_
-        simp only [f, g₁, g₂, div_mul_div_comm, ← Finset.expect_div]
-        exact div_le_div_of_nonneg_right (hnc s t) (by positivity)
-    _ = ((2 / Real.pi) * ∫ s in Set.Ioi (0 : ℝ), g₁ s) *
-          ((2 / Real.pi) * ∫ t in Set.Ioi (0 : ℝ), g₂ t) := by
-        rw [MeasureTheory.integral_mul_const]
-        ring
+  refine (mul_le_mul_of_nonneg_left (MeasureTheory.setIntegral_mono_on
+    (integrableOn_expect _ fun z => integrableOn_expect _ (hint_s z))
+    ((integrableOn_expect_one_sub_cos_div_sq a r₁).mul_const (∫ t in Set.Ioi (0 : ℝ), g₂ t))
+    measurableSet_Ioi fun s _ => ?_) (by positivity)).trans_eq ?_
+  · rw [expect2_integral_comm (fun z π t => f z π s t) (fun z π => hint_t z π s),
+      ← MeasureTheory.integral_const_mul]
+    refine MeasureTheory.setIntegral_mono_on
+      (integrableOn_expect _ fun z => integrableOn_expect _ (hint_t z · s))
+      ((integrableOn_expect_one_sub_cos_div_sq a r₂).const_mul (g₁ s))
+      measurableSet_Ioi fun t _ => ?_
+    simp only [f, g₂, div_mul_div_comm, ← Finset.expect_div]
+    refine div_le_div_of_nonneg_right ?_ (by positivity)
+    simp only [sub_mul, mul_sub, one_mul, mul_one, expect_sub_distrib, Fintype.expect_const]
+    linarith [expect_cos_mul_cos_blockSum_le hm a hne s t]
+  · rw [MeasureTheory.integral_mul_const]
+    ring
 
 /-- **Lemma 4.3(3a) (Pairwise negative correlation)**: `𝔼 [|W_{r₁}| * |W_{r₂}|] ≤ 2 / π`. -/
 theorem expect_abs_blockSum_mul_le {m : ℕ} (hm : 4 ≤ m) {a : ι → ℝ} (ha : ∑ i, a i ^ 2 = m)
@@ -814,24 +662,16 @@ theorem le_expect_blockPairDiffSqSum {m ℓ : ℕ} (hm : 4 ≤ m) (hℓ : 2 * �
   have : NeZero m := ⟨by omega⟩
   have hmpos : (0 : ℝ) < m := by exact_mod_cast (by omega : 0 < m)
   simp only [blockPairDiffSqSum, expect_sum_comm]
-  have hconst : (1 - 2 / Real.pi) * (2 * ℓ : ℝ) = ∑ _r : Fin ℓ, 2 * (1 - 2 / Real.pi) := by
-    sum_ring [Fintype.card_fin]
-  rw [hconst]
+  rw [show (1 - 2 / Real.pi) * (2 * ℓ : ℝ) = ∑ _r : Fin ℓ, 2 * (1 - 2 / Real.pi) by
+    sum_ring [Fintype.card_fin]]
   refine sum_le_sum fun r _ => ?_
-  have hr := r.isLt
-  have hne : (⟨r.val, by omega⟩ : Fin m) ≠ ⟨m - 1 - r.val, by omega⟩ := fun h => by
-    have hv := congrArg Fin.val h
-    dsimp only at hv
-    omega
-  have hsq (z : ι → Bool) (π : ι → Fin m) :
-      blockPairDiff a z π ℓ hℓ r ^ 2 =
-        blockSum a z π ⟨r.val, by omega⟩ ^ 2 + blockSum a z π ⟨m - 1 - r.val, by omega⟩ ^ 2 -
-          2 * (|blockSum a z π ⟨r.val, by omega⟩| *
-            |blockSum a z π ⟨m - 1 - r.val, by omega⟩|) := by
-    simp only [blockPairDiff, sq_abs]
-    have h1 := sq_abs (blockSum a z π ⟨r.val, by omega⟩)
-    have h2 := sq_abs (blockSum a z π ⟨m - 1 - r.val, by omega⟩)
-    nlinarith
+  have hne : (⟨r.val, by omega⟩ : Fin m) ≠ ⟨m - 1 - r.val, by omega⟩ :=
+    mt (congrArg Fin.val) (show r.val ≠ m - 1 - r.val by omega)
+  have hsq (z : ι → Bool) (π : ι → Fin m) : blockPairDiff a z π ℓ hℓ r ^ 2 =
+      blockSum a z π ⟨r.val, by omega⟩ ^ 2 + blockSum a z π ⟨m - 1 - r.val, by omega⟩ ^ 2 -
+        2 * (|blockSum a z π ⟨r.val, by omega⟩| * |blockSum a z π ⟨m - 1 - r.val, by omega⟩|) := by
+    simp only [blockPairDiff, sq_abs, sub_sq]
+    ring
   simp only [hsq, expect_sub_distrib, expect_add_distrib, ← mul_expect, expect_blockSum_sq,
     ha, div_self hmpos.ne']
   linarith [expect_abs_blockSum_mul_le hm ha hne]

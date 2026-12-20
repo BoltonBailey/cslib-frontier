@@ -45,7 +45,7 @@ This module establishes the shared zero-`Real` algebraic foundations for quadrat
   `IsAltSymBilin`, and the symplectic radical `polarRadical`;
 * admissible Dickson triples `ValidDicksonTriple`, canonical normal forms `dicksonNormalForm`, and
   shared `𝔽₂` coordinate-, direct-sum-, and hyperbolic-pair splitting linear equivalences
-  (`finSplitLinearEquiv`, `directSumSplitEquiv`, `kerSplitEquiv`, `sympSplitEquiv`).
+  (`finSplitLinearEquiv`, `kerSplitEquiv`, `sympSplitEquiv`).
 
 ## Main definitions
 
@@ -205,17 +205,6 @@ theorem fin_sum_two_mul {α : Type*} [AddCommMonoid α] (h : ℕ)
     rw [← Equiv.sum_comp (finCongr (Nat.mul_succ 2 h).symm),
       Fin.sum_univ_add, Fin.sum_univ_two, Fin.sum_univ_castSucc]
     exact congrArg (· + _) (ih fun j => g ⟨j.val, by omega⟩)
-
-theorem fin_fun_ext_shift {n : ℕ} {α : Type*} {k : ℕ} (hk : k ≤ n) {f g : Fin n → α}
-    (hhead : ∀ i : Fin n, i.val < k → f i = g i)
-    (htail : (fun j : Fin (n - k) => f ⟨j.val + k, by omega⟩) =
-      (fun j : Fin (n - k) => g ⟨j.val + k, by omega⟩)) : f = g := by
-  ext i
-  by_cases hi : i.val < k
-  · exact hhead i hi
-  · have hidx : (⟨i.val - k + k, by omega⟩ : Fin n) = i :=
-      Fin.ext (show i.val - k + k = i.val by omega)
-    simpa [hidx] using congrFun htail ⟨i.val - k, by omega⟩
 
 /-- Support `{i | x i ≠ 0}` of a binary vector `x : Fin n → ZMod 2`. -/
 @[expose] def vecSupp {n : ℕ} (x : Fin n → ZMod 2) : Finset (Fin n) :=
@@ -811,7 +800,7 @@ theorem finSplitLinearEquiv_symm_snd {n k : ℕ} (hk : k ≤ n)
 
 /-- Direct-sum linear equivalence `𝔽₂ᵏ × 𝔽₂^(n - k) ≃ₗ 𝔽₂ⁿ` induced by a linearly independent
 `k`-tuple `v` and a disjoint complementary subspace `W ≃ₗ 𝔽₂^(n - k)`. -/
-noncomputable def directSumSplitEquiv {n k : ℕ}
+private noncomputable def directSumSplitEquiv {n k : ℕ}
     (v : Fin k → Fin n → ZMod 2) (W : Submodule (ZMod 2) (Fin n → ZMod 2))
     (eW : (Fin (n - k) → ZMod 2) ≃ₗ[ZMod 2] W)
     (hli : LinearIndependent (ZMod 2) v)
@@ -844,7 +833,7 @@ noncomputable def directSumSplitEquiv {n k : ℕ}
         hli.fintype_card_le_finrank
     simp [Fintype.card_prod, Fintype.card_pi, ← pow_add, Nat.add_sub_of_le hk]⟩
 
-theorem directSumSplitEquiv_apply {n k : ℕ}
+private theorem directSumSplitEquiv_apply {n k : ℕ}
     (v : Fin k → Fin n → ZMod 2) (W : Submodule (ZMod 2) (Fin n → ZMod 2))
     (eW : (Fin (n - k) → ZMod 2) ≃ₗ[ZMod 2] W)
     (hli : LinearIndependent (ZMod 2) v)
@@ -852,22 +841,6 @@ theorem directSumSplitEquiv_apply {n k : ℕ}
     (p : (Fin k → ZMod 2) × (Fin (n - k) → ZMod 2)) :
     directSumSplitEquiv v W eW hli hdisj p = (∑ i : Fin k, p.fst i • v i) + (eW p.snd).val := by
   rfl
-
-theorem directSumSplitEquiv_single_zero {n k : ℕ}
-    (v : Fin k → Fin n → ZMod 2) (W : Submodule (ZMod 2) (Fin n → ZMod 2))
-    (eW : (Fin (n - k) → ZMod 2) ≃ₗ[ZMod 2] W)
-    (hli : LinearIndependent (ZMod 2) v)
-    (hdisj : Disjoint (Submodule.span (ZMod 2) (Set.range v)) W) (i : Fin k) :
-    directSumSplitEquiv v W eW hli hdisj (Pi.single i 1, 0) = v i := by
-  simp [directSumSplitEquiv_apply, Pi.single_apply]
-
-theorem directSumSplitEquiv_zero_snd {n k : ℕ}
-    (v : Fin k → Fin n → ZMod 2) (W : Submodule (ZMod 2) (Fin n → ZMod 2))
-    (eW : (Fin (n - k) → ZMod 2) ≃ₗ[ZMod 2] W)
-    (hli : LinearIndependent (ZMod 2) v)
-    (hdisj : Disjoint (Submodule.span (ZMod 2) (Set.range v)) W) (r : Fin (n - k) → ZMod 2) :
-    directSumSplitEquiv v W eW hli hdisj (0, r) = (eW r).val := by
-  simp [directSumSplitEquiv_apply]
 
 private theorem surjective_of_section {n k : ℕ}
     (φ : (Fin n → ZMod 2) →ₗ[ZMod 2] (Fin k → ZMod 2))

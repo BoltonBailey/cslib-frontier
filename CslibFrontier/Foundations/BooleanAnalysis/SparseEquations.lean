@@ -13,12 +13,8 @@ public import CslibFrontier.Foundations.Data.Polynomial.ParityAmplifier
 public import Mathlib.Algebra.Ring.Int.Parity
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 import Mathlib.Algebra.BigOperators.ModEq
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.CharP.Two
 import Mathlib.Combinatorics.Enumerative.DoubleCounting
-import Mathlib.Data.Fintype.Card
 import Mathlib.Tactic.Ring
 
 /-!
@@ -136,8 +132,7 @@ theorem monomialSum_singleton (R : Type*) [CommRing R] (M : Finset ι) (x : ι �
 theorem monomialSum_eq_card_filter (R : Type*) [CommRing R] (𝓜 : Finset (Finset ι))
     (x : ι → Bool) :
     monomialSum R 𝓜 x = (#{M ∈ 𝓜 | ∀ v ∈ M, x v = true} : R) := by
-  unfold monomialSum
-  simp only [monomial_apply, sum_boole]
+  simp only [monomialSum, monomial_apply, sum_boole]
 
 /-- A monomial sum vanishes in `ZMod 2` at `x` if and only if its integer lift `monomialSum ℤ 𝓜 x`
 is even. -/
@@ -159,9 +154,8 @@ instance instDecidableIsCommonZero (I : Finset κ) (P : κ → Finset (Finset ι
 /-- `x` is a common zero over `𝔽₂` if and only if all integer evaluations `monomialSum ℤ (P i) x`
 (`i ∈ I`) are even. -/
 theorem isCommonZero_iff_forall_even (I : Finset κ) (P : κ → Finset (Finset ι)) (x : ι → Bool) :
-    IsCommonZero I P x ↔ ∀ i ∈ I, Even (monomialSum ℤ (P i) x) := by
-  unfold IsCommonZero
-  exact forall₂_congr fun i _ => monomialSum_zmod_two_eq_zero_iff_even (P i) x
+    IsCommonZero I P x ↔ ∀ i ∈ I, Even (monomialSum ℤ (P i) x) :=
+  forall₂_congr fun i _ => monomialSum_zmod_two_eq_zero_iff_even (P i) x
 
 /-- The number of common zeros `x : ι → Bool` of the polynomial system `{P i}_{i ∈ I}` over `𝔽₂`. -/
 def commonZeroCount [Fintype ι] [DecidableEq ι] (I : Finset κ) (P : κ → Finset (Finset ι)) : ℕ :=
@@ -180,43 +174,28 @@ theorem sum_prod_even_monomialSum_eq_commonZeroCount [Fintype ι] [DecidableEq �
     (P : κ → Finset (Finset ι)) :
     (∑ x : ι → Bool, ∏ i ∈ I, if Even (monomialSum ℤ (P i) x) then (1 : ℤ) else 0) =
       commonZeroCount I P := by
-  calc
-    (∑ x : ι → Bool, ∏ i ∈ I, if Even (monomialSum ℤ (P i) x) then (1 : ℤ) else 0)
-      = ∑ x : ι → Bool, if IsCommonZero I P x then (1 : ℤ) else 0 := by
-        refine sum_congr rfl fun x _ => ?_
-        exact prod_even_monomialSum_eq_ite I P x
-    _ = commonZeroCount I P := by
-        rw [commonZeroCount, sum_boole]
+  simp only [prod_even_monomialSum_eq_ite, commonZeroCount, sum_boole]
 
 /-- An empty system of equations has `2 ^ Fintype.card ι` common zeros. -/
 @[simp]
 theorem commonZeroCount_empty [Fintype ι] [DecidableEq ι] (P : κ → Finset (Finset ι)) :
     commonZeroCount (∅ : Finset κ) P = 2 ^ Fintype.card ι := by
-  have htrue : ∀ x ∈ (univ : Finset (ι → Bool)), IsCommonZero (∅ : Finset κ) P x := by
-    intro x _ i hi
-    exact False.elim (notMem_empty i hi)
-  rw [commonZeroCount, filter_true_of_mem htrue, card_univ, Fintype.card_fun, Fintype.card_bool]
+  simp [commonZeroCount, IsCommonZero]
 
 /-- If some equation `i ∈ I` is the constant polynomial `1` (`P i = {∅}`), there are no common
 zeros. -/
 theorem commonZeroCount_eq_zero_of_singleton_empty [Fintype ι] [DecidableEq ι] {I : Finset κ}
     {P : κ → Finset (Finset ι)} {i : κ} (hi : i ∈ I) (hP : P i = {∅}) :
     commonZeroCount I P = 0 := by
-  rw [commonZeroCount, card_eq_zero, filter_eq_empty_iff]
-  intro x _ hcz
-  have h1 := hcz i hi
-  rw [hP, monomialSum_singleton, monomial_empty, Pi.one_apply] at h1
-  exact one_ne_zero h1
+  simp only [commonZeroCount, card_eq_zero, filter_eq_empty_iff]
+  exact fun x _ hcz => by simpa [hP] using hcz i hi
 
 /-- `commonZeroCount I P` is at most `2 ^ Fintype.card ι`. -/
 theorem commonZeroCount_le_two_pow [Fintype ι] [DecidableEq ι] (I : Finset κ)
     (P : κ → Finset (Finset ι)) :
     commonZeroCount I P ≤ 2 ^ Fintype.card ι := by
-  rw [commonZeroCount]
-  calc
-    #{x : ι → Bool | IsCommonZero I P x} ≤ #(univ : Finset (ι → Bool)) := card_filter_le _ _
-    _ = 2 ^ Fintype.card ι := by
-      rw [card_univ, Fintype.card_fun, Fintype.card_bool]
+  simpa [commonZeroCount, Fintype.card_fun] using
+    card_filter_le (univ : Finset (ι → Bool)) (IsCommonZero I P)
 
 /-! ### 2. Formal multilinear lifts and replacement total-degree bounds -/
 
@@ -245,10 +224,7 @@ theorem aeval_bitVal_monomialSumPoly (R : Type*) [CommRing R] (𝓜 : Finset (Fi
 theorem eval₂_monomialPoly {S : Type*} [CommSemiring R] [CommSemiring S] (f : R →+* S)
     (q : ι → S) (M : Finset ι) :
     (monomialPoly R M).eval₂ f q = ∏ v ∈ M, q v := by
-  unfold monomialPoly
-  rw [← coe_eval₂Hom, map_prod]
-  refine prod_congr rfl fun v _ => ?_
-  simp only [coe_eval₂Hom, eval₂_X]
+  simp only [monomialPoly, eval₂_prod, eval₂_X]
 
 /-- Substituting polynomials `q v` of total degree at most `d₀` into `monomialPoly R M` produces a
 polynomial of total degree at most `#M * d₀`. -/
@@ -265,8 +241,7 @@ theorem totalDegree_eval₂_monomialSumPoly_le [CommSemiring R] (f : R →+* MvP
     (hk : ∀ M ∈ 𝓜, #M ≤ k)
     (hq : ∀ M ∈ 𝓜, ∀ v ∈ M, (q v).totalDegree ≤ d₀) :
     ((monomialSumPoly R 𝓜).eval₂ f q).totalDegree ≤ k * d₀ := by
-  unfold monomialSumPoly
-  rw [← coe_eval₂Hom, map_sum]
+  rw [monomialSumPoly, eval₂_sum]
   exact totalDegree_finsetSum_le fun M hM =>
     (totalDegree_eval₂_monomialPoly_le f q (hq M hM)).trans (Nat.mul_le_mul_right d₀ (hk M hM))
 
@@ -291,10 +266,8 @@ theorem sumCoeffsBelow_sum {α A : Type*} [Semiring A] (s : Finset α) (ℓ : �
     (F : α → Polynomial A) :
     Polynomial.sumCoeffsBelow ℓ (∑ a ∈ s, F a) =
       ∑ a ∈ s, Polynomial.sumCoeffsBelow ℓ (F a) := by
-  unfold Polynomial.sumCoeffsBelow
-  rw [sum_comm]
-  refine sum_congr rfl fun j _ => ?_
-  rw [Polynomial.finsetSum_coeff]
+  simp only [Polynomial.sumCoeffsBelow, Polynomial.finsetSum_coeff]
+  exact sum_comm
 
 /-- **Equation (5.4) (congruence modulo `2 ^ ℓ`)**: summing the truncated product of parity factors
 of `monomialSum ℤ (P i) x` over `x : ι → Bool` recovers `commonZeroCount I P` modulo `2 ^ ℓ`. -/
@@ -315,17 +288,10 @@ theorem emod_sum_sumCoeffsBelow_prod_parityFactor_eq_commonZeroCount [Fintype ι
     (∑ x : ι → Bool,
       Polynomial.sumCoeffsBelow ℓ (∏ i ∈ I, Polynomial.parityFactor ℓ (monomialSum ℤ (P i) x))) %
       ((2 : ℤ) ^ ℓ) = commonZeroCount I P := by
-  have hmod :
-      (∑ x : ι → Bool,
-        Polynomial.sumCoeffsBelow ℓ (∏ i ∈ I, Polynomial.parityFactor ℓ (monomialSum ℤ (P i) x))) %
-        ((2 : ℤ) ^ ℓ) = (commonZeroCount I P : ℤ) % ((2 : ℤ) ^ ℓ) :=
-    sum_sumCoeffsBelow_prod_parityFactor_modEq_commonZeroCount I P ℓ
-  rw [hmod, Int.emod_eq_of_lt (Nat.cast_nonneg _)]
-  have hle : (commonZeroCount I P : ℤ) ≤ (2 : ℤ) ^ Fintype.card ι := by
-    exact_mod_cast commonZeroCount_le_two_pow I P
-  have hlt : (2 : ℤ) ^ Fintype.card ι < (2 : ℤ) ^ ℓ := by
-    exact_mod_cast Nat.pow_lt_pow_right (by omega : 1 < 2) hℓ
-  exact lt_of_le_of_lt hle hlt
+  rw [(sum_sumCoeffsBelow_prod_parityFactor_modEq_commonZeroCount I P ℓ).eq,
+    Int.emod_eq_of_lt (Nat.cast_nonneg _)]
+  exact_mod_cast (commonZeroCount_le_two_pow I P).trans_lt
+    (Nat.pow_lt_pow_right (by omega) hℓ)
 
 /-! ### 4. Heavy-variable incidence bounds (§5.5) -/
 
@@ -363,9 +329,8 @@ most `k * #F`. -/
 theorem totalIncidence_le_mul_card (F : Finset κ) (scope : κ → Finset ι) {k : ℕ}
     (hk : ∀ i ∈ F, #(scope i) ≤ k) :
     totalIncidence F scope ≤ k * #F := by
-  unfold totalIncidence
-  refine (sum_le_card_nsmul F (fun i => #(scope i)) k hk).trans ?_
-  rw [smul_eq_mul, mul_comm]
+  simpa only [totalIncidence, smul_eq_mul, mul_comm] using
+    sum_le_card_nsmul F (fun i => #(scope i)) k hk
 
 /-- The set of heavy variables in `U` whose incidence in `F` strictly exceeds `b₀`. -/
 def heavyVars [DecidableEq ι] (U : Finset ι) (F : Finset κ) (scope : κ → Finset ι)
@@ -375,25 +340,17 @@ def heavyVars [DecidableEq ι] (U : Finset ι) (F : Finset κ) (scope : κ → F
 /-- Markov / counting bound: `#(heavyVars U F scope b₀) * (b₀ + 1) ≤ totalIncidence F scope`. -/
 theorem card_heavyVars_mul_succ_le_totalIncidence [DecidableEq ι] (U : Finset ι) (F : Finset κ)
     (scope : κ → Finset ι) (b₀ : ℕ) :
-    #(heavyVars U F scope b₀) * (b₀ + 1) ≤ totalIncidence F scope := by
-  refine le_trans ?_ (sum_varIncidence_le_totalIncidence U F scope)
-  calc
-    #(heavyVars U F scope b₀) * (b₀ + 1)
-      = ∑ _v ∈ heavyVars U F scope b₀, (b₀ + 1) := by
-        rw [sum_const, smul_eq_mul]
-    _ ≤ ∑ v ∈ heavyVars U F scope b₀, varIncidence F scope v := by
-        refine sum_le_sum fun v hv => ?_
-        rw [heavyVars, mem_filter] at hv
-        exact hv.2
-    _ ≤ ∑ v ∈ U, varIncidence F scope v :=
-        sum_le_sum_of_subset (filter_subset _ U)
+    #(heavyVars U F scope b₀) * (b₀ + 1) ≤ totalIncidence F scope :=
+  (card_nsmul_le_sum _ _ _ fun _ hv => (mem_filter.mp hv).2).trans <|
+    (sum_le_sum_of_subset (filter_subset _ U)).trans
+      (sum_varIncidence_le_totalIncidence U F scope)
 
 /-- `#(heavyVars U F scope b₀) * b₀ ≤ totalIncidence F scope`. -/
 theorem card_heavyVars_mul_le_totalIncidence [DecidableEq ι] (U : Finset ι) (F : Finset κ)
     (scope : κ → Finset ι) (b₀ : ℕ) :
-    #(heavyVars U F scope b₀) * b₀ ≤ totalIncidence F scope := by
-  refine (Nat.mul_le_mul_left _ (Nat.le_succ b₀)).trans ?_
-  exact card_heavyVars_mul_succ_le_totalIncidence U F scope b₀
+    #(heavyVars U F scope b₀) * b₀ ≤ totalIncidence F scope :=
+  (Nat.mul_le_mul_left _ (Nat.le_succ b₀)).trans
+    (card_heavyVars_mul_succ_le_totalIncidence U F scope b₀)
 
 /-- **§5.5 (heavy-variable cardinality bound)**: for `b₀ > 0`, the number of heavy variables is at
 most `totalIncidence F scope / b₀`. -/
@@ -415,19 +372,12 @@ theorem varIncidence_sdiff_heavyVars_le [DecidableEq ι] (U : Finset ι) (F : Fi
     (scope : κ → Finset ι) (b₀ : ℕ) (hU : ∀ i ∈ F, scope i ⊆ U) (v : ι) :
     varIncidence F (fun i => scope i \ heavyVars U F scope b₀) v ≤ b₀ := by
   by_cases hv : v ∈ U \ heavyVars U F scope b₀
-  · have hsub : {i ∈ F | v ∈ scope i \ heavyVars U F scope b₀} ⊆ {i ∈ F | v ∈ scope i} := by
-      intro i hi
-      rw [mem_filter] at hi ⊢
-      exact ⟨hi.1, (mem_sdiff.mp hi.2).1⟩
-    exact (card_le_card hsub).trans (varIncidence_le_of_mem_sdiff_heavyVars hv)
-  · have hzero : varIncidence F (fun i => scope i \ heavyVars U F scope b₀) v = 0 := by
-      rw [varIncidence, card_eq_zero, filter_eq_empty_iff]
-      intro i hi hvi
-      rw [mem_sdiff] at hvi
-      apply hv
-      exact mem_sdiff.mpr ⟨hU i hi hvi.1, hvi.2⟩
-    rw [hzero]
-    exact Nat.zero_le _
+  · exact (card_le_card fun _ hi =>
+      mem_filter.mpr ⟨(mem_filter.mp hi).1, (mem_sdiff.mp (mem_filter.mp hi).2).1⟩).trans
+      (varIncidence_le_of_mem_sdiff_heavyVars hv)
+  · suffices varIncidence F (fun i => scope i \ heavyVars U F scope b₀) v = 0 by omega
+    rw [varIncidence, card_eq_zero, filter_eq_empty_iff]
+    exact fun i hi hvi => hv (mem_sdiff.mpr ⟨hU i hi (mem_sdiff.mp hvi).1, (mem_sdiff.mp hvi).2⟩)
 
 /-! ### 5. Exact branching on a variable subset `S` (§5.5)
 
@@ -440,27 +390,11 @@ theorem monomial_piecewise (R : Type*) [CommRing R] [DecidableEq ι] (S : Finset
     (b y : ι → Bool) (M : Finset ι) :
     monomial R M (S.piecewise b y) =
       (if ∀ v ∈ M ∩ S, b v = true then 1 else 0) * monomial R (M \ S) y := by
-  rw [monomial_apply, monomial_apply]
-  have hiff : (∀ v ∈ M, S.piecewise b y v = true) ↔
-      (∀ v ∈ M ∩ S, b v = true) ∧ (∀ v ∈ M \ S, y v = true) := by
-    constructor
-    · intro h
-      refine ⟨fun v hv => ?_, fun v hv => ?_⟩
-      · rw [mem_inter] at hv
-        simpa only [Finset.piecewise, hv.2, ↓reduceIte] using h v hv.1
-      · rw [mem_sdiff] at hv
-        simpa only [Finset.piecewise, hv.2, ↓reduceIte] using h v hv.1
-    · rintro ⟨h1, h2⟩ v hv
-      by_cases hvs : v ∈ S
-      · simp only [Finset.piecewise, hvs, ↓reduceIte]
-        exact h1 v (mem_inter.mpr ⟨hv, hvs⟩)
-      · simp only [Finset.piecewise, hvs, ↓reduceIte]
-        exact h2 v (mem_sdiff.mpr ⟨hv, hvs⟩)
-  by_cases h1 : ∀ v ∈ M ∩ S, b v = true
-  · by_cases h2 : ∀ v ∈ M \ S, y v = true
-    · rw [ite_eq_left (hiff.mpr ⟨h1, h2⟩), ite_eq_left h1, ite_eq_left h2, mul_one]
-    · rw [ite_eq_right (fun hc => h2 (hiff.mp hc).2), ite_eq_right h2, mul_zero]
-  · rw [ite_eq_right (fun hc => h1 (hiff.mp hc).1), ite_eq_right h1, zero_mul]
+  rw [← monomial_apply (R := R) (M ∩ S) b, monomial, monomial, monomial,
+    ← prod_inter_mul_prod_sdiff M S]
+  congr 1
+  · exact prod_congr rfl fun v hv => by simp [Finset.piecewise, (mem_inter.mp hv).2]
+  · exact prod_congr rfl fun v hv => by simp [Finset.piecewise, (mem_sdiff.mp hv).2]
 
 /-- The reduced family of monomials in the remaining variables after specializing `S` to `b` and
 combining duplicate restricted monomials `M \ S` modulo `2`. -/
@@ -472,8 +406,7 @@ def restrictMonomials [DecidableEq ι] (S : Finset ι) (b : ι → Bool)
 theorem disjoint_of_mem_restrictMonomials [DecidableEq ι] {S : Finset ι} {b : ι → Bool}
     {𝓜 : Finset (Finset ι)} {M' : Finset ι} (hM' : M' ∈ restrictMonomials S b 𝓜) :
     Disjoint M' S := by
-  rw [restrictMonomials, mem_filter, mem_image] at hM'
-  rcases hM'.1 with ⟨M, _, rfl⟩
+  rcases mem_image.mp (mem_filter.mp hM').1 with ⟨_, _, rfl⟩
   exact sdiff_disjoint
 
 /-- Specializing `S` never increases the degree of any monomial: if `∀ M ∈ 𝓜, #M ≤ k`, then
@@ -482,8 +415,7 @@ theorem card_le_of_mem_restrictMonomials [DecidableEq ι] {S : Finset ι} {b : �
     {𝓜 : Finset (Finset ι)} {k : ℕ} (hk : ∀ M ∈ 𝓜, #M ≤ k)
     {M' : Finset ι} (hM' : M' ∈ restrictMonomials S b 𝓜) :
     #M' ≤ k := by
-  rw [restrictMonomials, mem_filter, mem_image] at hM'
-  rcases hM'.1 with ⟨M, hM, rfl⟩
+  rcases mem_image.mp (mem_filter.mp hM').1 with ⟨M, hM, rfl⟩
   exact (card_le_card sdiff_subset).trans (hk M hM)
 
 /-- Specializing `S` and reducing modulo `2` never increases the number of monomials:
@@ -500,17 +432,10 @@ theorem monomialSum_piecewise_eq_sum_image (R : Type*) [CommRing R] [DecidableEq
     monomialSum R 𝓜 (S.piecewise b y) =
       ∑ M' ∈ 𝓜.image (· \ S),
         (#{M ∈ 𝓜 | M \ S = M' ∧ ∀ v ∈ M ∩ S, b v = true} : R) * monomial R M' y := by
-  unfold monomialSum
-  rw [← sum_fiberwise_of_maps_to (fun M hM => mem_image_of_mem (· \ S) hM)]
+  rw [monomialSum, ← sum_fiberwise_of_maps_to (fun M hM => mem_image_of_mem (· \ S) hM)]
   refine sum_congr rfl fun M' _ => ?_
-  have hcongr :
-      (∑ M ∈ {M ∈ 𝓜 | M \ S = M'}, monomial R M (S.piecewise b y)) =
-        ∑ M ∈ {M ∈ 𝓜 | M \ S = M'},
-          (if ∀ v ∈ M ∩ S, b v = true then (1 : R) else 0) * monomial R M' y := by
-    refine sum_congr rfl fun M hM => ?_
-    rw [mem_filter] at hM
-    rw [monomial_piecewise, hM.2]
-  rw [hcongr, ← sum_mul, sum_boole, filter_filter]
+  rw [← filter_filter, ← sum_boole, sum_mul]
+  exact sum_congr rfl fun M hM => by rw [monomial_piecewise, (mem_filter.mp hM).2]
 
 /-- **§5.5 (exact `𝔽₂` specialization)**: over `ZMod 2`, evaluating `restrictMonomials S b 𝓜` at
 `y` equals evaluating the original family `𝓜` at `S.piecewise b y`. -/
@@ -520,27 +445,18 @@ theorem monomialSum_zmod_two_restrictMonomials [DecidableEq ι] (S : Finset ι) 
       monomialSum (ZMod 2) 𝓜 (S.piecewise b y) := by
   rw [monomialSum_piecewise_eq_sum_image, monomialSum, restrictMonomials, sum_filter]
   refine sum_congr rfl fun M' _ => ?_
-  by_cases hodd : Odd #{M ∈ 𝓜 | M \ S = M' ∧ ∀ v ∈ M ∩ S, b v = true}
-  · have hcast : (#{M ∈ 𝓜 | M \ S = M' ∧ ∀ v ∈ M ∩ S, b v = true} : ZMod 2) = 1 := by
-      rcases hodd with ⟨m, hm⟩
-      have h2 : (2 : ZMod 2) = 0 := rfl
-      rw [hm, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one, h2, zero_mul, zero_add]
-    simp only [hodd, ↓reduceIte, hcast, one_mul]
-  · have heven : Even #{M ∈ 𝓜 | M \ S = M' ∧ ∀ v ∈ M ∩ S, b v = true} :=
-      Nat.not_odd_iff_even.mp hodd
-    have hcast : (#{M ∈ 𝓜 | M \ S = M' ∧ ∀ v ∈ M ∩ S, b v = true} : ZMod 2) = 0 :=
-      (ZMod.natCast_eq_zero_iff_even.mpr heven)
-    simp only [hodd, ↓reduceIte, hcast, zero_mul]
+  rcases Nat.even_or_odd #{M ∈ 𝓜 | M \ S = M' ∧ ∀ v ∈ M ∩ S, b v = true} with he | ⟨m, hm⟩
+  · rw [ite_eq_right (Nat.not_odd_iff_even.mpr he), ZMod.natCast_eq_zero_iff_even.mpr he, zero_mul]
+  · rw [ite_eq_left ⟨m, hm⟩, hm]
+    simp [CharTwo.two_eq_zero]
 
 /-- `S.piecewise b y` is a common zero of `P` if and only if `y` is a common zero of the
 specialized system `fun i => restrictMonomials S b (P i)`. -/
 theorem isCommonZero_piecewise_iff [DecidableEq ι] (S : Finset ι) (b y : ι → Bool)
     (I : Finset κ) (P : κ → Finset (Finset ι)) :
     IsCommonZero I P (S.piecewise b y) ↔
-      IsCommonZero I (fun i => restrictMonomials S b (P i)) y := by
-  unfold IsCommonZero
-  refine forall₂_congr fun i _ => ?_
-  rw [monomialSum_zmod_two_restrictMonomials]
+      IsCommonZero I (fun i => restrictMonomials S b (P i)) y :=
+  forall₂_congr fun i _ => by rw [monomialSum_zmod_two_restrictMonomials]
 
 /-- Canonical branch assignments supported on `S` (`false` outside `S`). -/
 def branchAssignments [Fintype ι] [DecidableEq ι] (S : Finset ι) : Finset (ι → Bool) :=
@@ -553,25 +469,16 @@ def subproblemAssignments [Fintype ι] [DecidableEq ι] (S : Finset ι) : Finset
 /-- There are `2 ^ #S` canonical branch assignments in `branchAssignments S`. -/
 theorem card_branchAssignments [Fintype ι] [DecidableEq ι] (S : Finset ι) :
     #(branchAssignments S) = 2 ^ #S := by
-  have hbij :
-      #(branchAssignments S) = #(univ : Finset (S → Bool)) := by
-    refine card_nbij' (fun b (v : S) => b v.val)
-      (fun g v => if hv : v ∈ S then g ⟨v, hv⟩ else false) ?_ ?_ ?_ ?_
-    · intro b _
-      exact mem_coe.mpr (mem_univ _)
-    · intro g _
-      rw [mem_coe, branchAssignments, mem_filter]
-      refine ⟨mem_univ _, fun v hv => dite_eq_right hv⟩
-    · intro b hb
-      rw [mem_coe, branchAssignments, mem_filter] at hb
-      funext v
-      by_cases hv : v ∈ S
-      · exact dite_eq_left hv
-      · exact (dite_eq_right hv).trans (hb.2 v hv).symm
-    · intro g _
-      funext ⟨v, hv⟩
-      exact dite_eq_left hv
-  rw [hbij, card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_coe]
+  trans #(univ : Finset (S → Bool))
+  · refine card_nbij' (fun b (v : S) => b v.val)
+      (fun g v => if hv : v ∈ S then g ⟨v, hv⟩ else false)
+      (fun _ _ => by simp)
+      (fun _ _ => mem_coe.mpr (mem_filter.mpr ⟨mem_univ _, fun _ hv => dite_eq_right hv⟩))
+      (fun b hb => funext fun v => by
+        simp only [mem_coe, branchAssignments, mem_filter, mem_univ, true_and] at hb
+        by_cases hv : v ∈ S <;> simp [hv, hb])
+      (fun _ _ => funext fun ⟨_, hv⟩ => dite_eq_left hv)
+  · simp
 
 /-- The variable scope `⋃ M ∈ 𝓜, M` of a family `𝓜` of monomials. -/
 def equationScope [DecidableEq ι] (𝓜 : Finset (Finset ι)) : Finset ι :=
@@ -589,13 +496,10 @@ theorem equationScope_restrictMonomials_subset_sdiff [DecidableEq ι] (S : Finse
     (b : ι → Bool) (𝓜 : Finset (Finset ι)) :
     equationScope (restrictMonomials S b 𝓜) ⊆ equationScope 𝓜 \ S := by
   intro v hv
-  rw [equationScope, mem_biUnion] at hv
-  rcases hv with ⟨M', hM', hvM'⟩
-  rw [restrictMonomials, mem_filter, mem_image] at hM'
-  rcases hM'.1 with ⟨M, hM, rfl⟩
-  rw [id_eq, mem_sdiff] at hvM'
-  rw [mem_sdiff, equationScope, mem_biUnion]
-  exact ⟨⟨M, hM, hvM'.1⟩, hvM'.2⟩
+  simp only [equationScope, restrictMonomials, mem_biUnion, mem_filter, mem_image,
+    id_eq, mem_sdiff] at hv ⊢
+  rcases hv with ⟨_, ⟨⟨M, hM, rfl⟩, _⟩, hvM⟩
+  exact ⟨⟨M, hM, (mem_sdiff.mp hvM).1⟩, (mem_sdiff.mp hvM).2⟩
 
 /-- **§5.5 (post-branching incidence bound)**: after branching on the heavy variables
 `S = heavyVars U F (fun i => equationScope (P i)) b₀`, every variable `v : ι` appears in at most
@@ -606,15 +510,9 @@ theorem varIncidence_equationScope_restrictMonomials_heavyVars_le [DecidableEq �
     varIncidence F
       (fun i => equationScope
         (restrictMonomials (heavyVars U F (fun i => equationScope (P i)) b₀) b (P i))) v ≤
-      b₀ := by
-  let S := heavyVars U F (fun i => equationScope (P i)) b₀
-  have hsub :
-      {i ∈ F | v ∈ equationScope (restrictMonomials S b (P i))} ⊆
-        {i ∈ F | v ∈ equationScope (P i) \ S} := by
-    intro i hi
-    rw [mem_filter] at hi ⊢
-    exact ⟨hi.1, equationScope_restrictMonomials_subset_sdiff S b (P i) hi.2⟩
-  exact (card_le_card hsub).trans
+      b₀ :=
+  (card_le_card fun i hi => mem_filter.mpr ⟨(mem_filter.mp hi).1,
+    equationScope_restrictMonomials_subset_sdiff _ b (P i) (mem_filter.mp hi).2⟩).trans
     (varIncidence_sdiff_heavyVars_le U F (fun i => equationScope (P i)) b₀ hU v)
 
 /-- **§5.5 (heavy-variable branch count bound)**: for `b₀ > 0`, the number of canonical branches on
@@ -636,43 +534,19 @@ theorem commonZeroCount_eq_sum_branches [Fintype ι] [DecidableEq ι] (S : Finse
         #{y ∈ subproblemAssignments S |
           IsCommonZero I (fun i => restrictMonomials S b (P i)) y} := by
   classical
-  have hbij :
-      #{x : ι → Bool | IsCommonZero I P x} =
-        ∑ p ∈ branchAssignments S ×ˢ subproblemAssignments S,
-          if IsCommonZero I P (S.piecewise p.1 p.2) then 1 else 0 := by
-    rw [card_filter]
-    refine sum_nbij' (fun x => (fun v => if v ∈ S then x v else false,
-        fun v => if v ∈ S then false else x v))
-      (fun p => S.piecewise p.1 p.2) ?_ ?_ ?_ ?_ ?_
-    · intro x _
-      rw [mem_product, branchAssignments, subproblemAssignments, mem_filter, mem_filter]
-      refine ⟨⟨mem_univ _, fun v hv => ite_eq_right hv⟩, ⟨mem_univ _, fun v hv => ite_eq_left hv⟩⟩
-    · intro p _
-      exact mem_univ _
-    · intro x _
-      funext v
-      by_cases hv : v ∈ S <;> simp only [Finset.piecewise, hv, ↓reduceIte]
-    · intro p hp
-      rw [mem_product, branchAssignments, subproblemAssignments, mem_filter, mem_filter] at hp
-      ext v
-      · by_cases hv : v ∈ S
-        · simp only [Finset.piecewise, hv, ↓reduceIte]
-        · simp only [hv, ↓reduceIte, (hp.1.2 v hv).symm]
-      · by_cases hv : v ∈ S
-        · simp only [hv, ↓reduceIte, (hp.2.2 v hv).symm]
-        · simp only [Finset.piecewise, hv, ↓reduceIte]
-    · intro x _
-      have hx :
-          S.piecewise (fun v => if v ∈ S then x v else false)
-            (fun v => if v ∈ S then false else x v) = x := by
-        funext v
-        by_cases hv : v ∈ S <;> simp only [Finset.piecewise, hv, ↓reduceIte]
-      rw [hx]
-  rw [commonZeroCount, hbij, sum_product]
-  refine sum_congr rfl fun b _ => ?_
-  rw [card_filter]
-  refine sum_congr rfl fun y _ => ?_
-  simp only [isCommonZero_piecewise_iff]
+  simp only [commonZeroCount, card_filter, ← isCommonZero_piecewise_iff, ← sum_product']
+  have hinv (x : ι → Bool) :
+      S.piecewise (S.piecewise x fun _ => false) (S.piecewise (fun _ => false) x) = x :=
+    funext fun v => by by_cases hv : v ∈ S <;> simp [Finset.piecewise, hv]
+  refine sum_nbij' (fun x => (S.piecewise x fun _ => false, S.piecewise (fun _ => false) x))
+    (fun p => S.piecewise p.1 p.2)
+    (fun _ _ => mem_product.mpr
+      ⟨mem_filter.mpr ⟨mem_univ _, fun _ hv => ite_eq_right hv⟩,
+       mem_filter.mpr ⟨mem_univ _, fun _ hv => ite_eq_left hv⟩⟩)
+    (fun _ _ => mem_univ _) (fun x _ => hinv x) (fun p hp => ?_) (fun x _ => by rw [hinv x])
+  simp only [mem_product, branchAssignments, subproblemAssignments, mem_filter,
+    mem_univ, true_and] at hp
+  ext v <;> by_cases hv : v ∈ S <;> simp [Finset.piecewise, hv, hp.1, hp.2]
 
 /-! ### 6. Cleared-denominator homogenization and `ℓ₁`-norm bounds (§5.4 & Appendix B.2) -/
 
@@ -688,10 +562,10 @@ theorem parityBaseDigitCleared_mul {A : Type*} [CommRing A] (ℓ j : ℕ) (Δ y 
     parityBaseDigitCleared ℓ j Δ (Δ * y) =
       Δ * Polynomial.evalInt y (Polynomial.parityBaseDigit ℓ j) := by
   conv_rhs =>
-    rw [Polynomial.evalInt, Polynomial.parityBaseDigit_eq_C_add_C_mul_X ℓ j, Polynomial.eval₂_add,
-      Polynomial.eval₂_mul, Polynomial.eval₂_X, Polynomial.eval₂_C, Polynomial.eval₂_C]
-  rw [parityBaseDigitCleared]
-  simp only [eq_intCast]
+    rw [Polynomial.evalInt, Polynomial.parityBaseDigit_eq_C_add_C_mul_X ℓ j,
+      Polynomial.eval₂_add, Polynomial.eval₂_mul, Polynomial.eval₂_C, Polynomial.eval₂_C,
+      Polynomial.eval₂_X]
+  simp only [parityBaseDigitCleared, eq_intCast]
   ring
 
 /-- Cleared-denominator evaluation `A_i * (A_i - Δ)` of `hPoly = X ^ 2 - X` at `L_i = A_i / Δ`. -/
@@ -733,19 +607,11 @@ theorem parityFactorCleared_mul {A : Type*} [CommRing A] {ℓ : ℕ} (hℓ : 1 �
   refine sum_congr rfl fun j hj => ?_
   rw [mem_range] at hj
   rw [parityBaseDigitCleared_mul, hPolyCleared_mul, mul_pow, ← pow_mul,
-    ← mul_assoc (Polynomial.C (Δ ^ (2 * ℓ - 1))), ← Polynomial.C_mul]
+    ← mul_assoc (Polynomial.C _), ← Polynomial.C_mul]
   congr 2
-  have hexp : 2 * (ℓ - 1 - j) + 1 + 2 * j = 2 * ℓ - 1 := by omega
-  calc
-    Δ ^ (2 * (ℓ - 1 - j)) * (Δ * Polynomial.evalInt y (Polynomial.parityBaseDigit ℓ j)) *
-        (Δ ^ (2 * j) * Polynomial.evalInt y Polynomial.hPoly ^ j)
-      = (Δ ^ (2 * (ℓ - 1 - j)) * Δ ^ 1 * Δ ^ (2 * j)) *
-          (Polynomial.evalInt y (Polynomial.parityBaseDigit ℓ j) *
-            Polynomial.evalInt y Polynomial.hPoly ^ j) := by ring
-    _ = Δ ^ (2 * ℓ - 1) *
-          (Polynomial.evalInt y (Polynomial.parityBaseDigit ℓ j) *
-            Polynomial.evalInt y Polynomial.hPoly ^ j) := by
-      rw [← pow_add, ← pow_add, hexp]
+  rw [← show 2 * (ℓ - 1 - j) + 1 + 2 * j = 2 * ℓ - 1 by omega]
+  simp only [pow_add, pow_one]
+  ring
 
 /-- **§5.4 & Appendix B.2 (product denominator clearing, $\Omega = \Gamma^{\#I}$)**: for `ℓ ≥ 1`,
 the product of cleared factors over `i ∈ I` equals `C ((Δ ^ (2 * ℓ - 1)) ^ #I)` times the product
@@ -754,21 +620,12 @@ theorem prod_parityFactorCleared_mul {A : Type*} [CommRing A] (I : Finset κ) {�
     (Δ : A) (y : κ → A) :
     (∏ i ∈ I, parityFactorCleared ℓ Δ (Δ * y i)) =
       Polynomial.C ((Δ ^ (2 * ℓ - 1)) ^ #I) * ∏ i ∈ I, Polynomial.parityFactor ℓ (y i) := by
-  classical
-  induction I using Finset.induction_on with
-  | empty =>
-    simp only [prod_empty, card_empty, pow_zero, map_one, one_mul]
-  | insert a I ha ih =>
-    rw [prod_insert ha, prod_insert ha, card_insert_of_notMem ha, pow_succ',
-      parityFactorCleared_mul hℓ Δ (y a), ih, map_mul]
-    ring
+  simp only [parityFactorCleared_mul hℓ, prod_mul_distrib, prod_const, map_pow]
 
 /-- Scaling a polynomial by `C c` scales `sumCoeffsBelow m` by `c`. -/
 theorem sumCoeffsBelow_C_mul {A : Type*} [CommRing A] (c : A) (p : Polynomial A) (m : ℕ) :
     (Polynomial.C c * p).sumCoeffsBelow m = c * p.sumCoeffsBelow m := by
-  rw [Polynomial.sumCoeffsBelow, Polynomial.sumCoeffsBelow, mul_sum]
-  refine sum_congr rfl fun j _ => ?_
-  exact Polynomial.coeff_C_mul p
+  simp only [Polynomial.sumCoeffsBelow, Polynomial.coeff_C_mul, mul_sum]
 
 /-- **§5.4 (truncated cleared-denominator product)**: for `ℓ ≥ 1`, the sum of the first `m`
 coefficients of `∏ i ∈ I, parityFactorCleared ℓ Δ (Δ * y i)` equals `(Δ ^ (2 * ℓ - 1)) ^ #I`
@@ -797,18 +654,10 @@ theorem coeffNorm1_clearedMonomialPoly_le {d_den : ℤ} {k B₀ : ℕ} {θ : ι 
     {M : Finset ι} (hd : d_den.natAbs ≤ B₀) (hM : #M ≤ k)
     (hθ : ∀ v ∈ M, Polynomial.coeffNorm1 (θ v) ≤ B₀) :
     Polynomial.coeffNorm1 (clearedMonomialPoly d_den k θ M) ≤ B₀ ^ k := by
-  unfold clearedMonomialPoly
-  calc
-    Polynomial.coeffNorm1 (Polynomial.C (d_den ^ (k - #M)) * ∏ v ∈ M, θ v)
-      ≤ (d_den ^ (k - #M)).natAbs * Polynomial.coeffNorm1 (∏ v ∈ M, θ v) :=
-        Polynomial.coeffNorm1_C_mul_le _ _
-    _ ≤ B₀ ^ (k - #M) * ∏ v ∈ M, Polynomial.coeffNorm1 (θ v) := by
-        rw [Int.natAbs_pow]
-        exact Nat.mul_le_mul (Nat.pow_le_pow_left hd _) (Polynomial.coeffNorm1_prod_le M θ)
-    _ ≤ B₀ ^ (k - #M) * ∏ _v ∈ M, B₀ :=
-        Nat.mul_le_mul_left _ (prod_le_prod hθ)
-    _ = B₀ ^ k := by
-        rw [prod_const, ← pow_add, Nat.sub_add_cancel hM]
+  refine (Polynomial.coeffNorm1_C_mul_le _ _).trans <|
+    (Nat.mul_le_mul (Int.natAbs_pow _ _ ▸ Nat.pow_le_pow_left hd _)
+      ((Polynomial.coeffNorm1_prod_le M θ).trans (prod_le_prod hθ))).trans_eq ?_
+  rw [prod_const, ← pow_add, Nat.sub_add_cancel hM]
 
 /-- **Appendix B.2 (equation numerator norm bound `∥Δ L_i∥₁ ≤ #𝓜 * B₀ ^ k`)**: under the same
 hypotheses for all `M ∈ 𝓜`, `coeffNorm1 (clearedMonomialSumPoly d_den k θ 𝓜) ≤ #𝓜 * B₀ ^ k`. -/
@@ -816,15 +665,8 @@ theorem coeffNorm1_clearedMonomialSumPoly_le {d_den : ℤ} {k B₀ : ℕ} {θ : 
     {𝓜 : Finset (Finset ι)} (hd : d_den.natAbs ≤ B₀) (hk : ∀ M ∈ 𝓜, #M ≤ k)
     (hθ : ∀ M ∈ 𝓜, ∀ v ∈ M, Polynomial.coeffNorm1 (θ v) ≤ B₀) :
     Polynomial.coeffNorm1 (clearedMonomialSumPoly d_den k θ 𝓜) ≤ #𝓜 * B₀ ^ k := by
-  unfold clearedMonomialSumPoly
-  calc
-    Polynomial.coeffNorm1 (∑ M ∈ 𝓜, clearedMonomialPoly d_den k θ M)
-      ≤ ∑ M ∈ 𝓜, Polynomial.coeffNorm1 (clearedMonomialPoly d_den k θ M) :=
-        Polynomial.coeffNorm1_sum_le 𝓜 _
-    _ ≤ ∑ _M ∈ 𝓜, B₀ ^ k :=
-        sum_le_sum fun M hM => coeffNorm1_clearedMonomialPoly_le hd (hk M hM) (hθ M hM)
-    _ = #𝓜 * B₀ ^ k := by
-        rw [sum_const, smul_eq_mul]
+  simpa only [clearedMonomialSumPoly, smul_eq_mul] using (Polynomial.coeffNorm1_sum_le 𝓜 _).trans
+    (sum_le_card_nsmul _ _ _ fun M hM => coeffNorm1_clearedMonomialPoly_le hd (hk M hM) (hθ M hM))
 
 /-- **Appendix B.2 (`∥Δ e_j(L_i)∥₁` bound)**: if `coeffNorm1 A_i ≤ B`, then
 `coeffNorm1 (parityBaseDigitCleared ℓ j (C Δ) A_i) ≤ coeffNorm1 (parityBaseDigit ℓ j) *
@@ -833,10 +675,7 @@ theorem coeffNorm1_parityBaseDigitCleared_le (ℓ j : ℕ) (Δ : ℤ) {A_i : Pol
     (hA : Polynomial.coeffNorm1 A_i ≤ B) :
     Polynomial.coeffNorm1 (parityBaseDigitCleared ℓ j (Polynomial.C Δ) A_i) ≤
       Polynomial.coeffNorm1 (Polynomial.parityBaseDigit ℓ j) * (B + Δ.natAbs) := by
-  rw [parityBaseDigitCleared]
-  have hcast : ∀ c : ℤ, (c : Polynomial ℤ) = Polynomial.C c := fun c =>
-    (eq_intCast Polynomial.C c).symm
-  rw [hcast, hcast]
+  rw [parityBaseDigitCleared, ← eq_intCast Polynomial.C, ← eq_intCast Polynomial.C]
   refine (Polynomial.coeffNorm1_add_le _ _).trans <| (add_le_add
     (Polynomial.coeffNorm1_C_mul_le _ _)
     ((Polynomial.coeffNorm1_C_mul_le _ _).trans (Nat.mul_le_mul_left _ hA))).trans ?_
@@ -847,12 +686,10 @@ theorem coeffNorm1_parityBaseDigitCleared_le (ℓ j : ℕ) (Δ : ℤ) {A_i : Pol
 `coeffNorm1 (hPolyCleared (C Δ) A_i) ≤ B * (B + Δ.natAbs)`. -/
 theorem coeffNorm1_hPolyCleared_le (Δ : ℤ) {A_i : Polynomial ℤ} {B : ℕ}
     (hA : Polynomial.coeffNorm1 A_i ≤ B) :
-    Polynomial.coeffNorm1 (hPolyCleared (Polynomial.C Δ) A_i) ≤ B * (B + Δ.natAbs) := by
-  unfold hPolyCleared
-  refine (Polynomial.coeffNorm1_mul_le _ _).trans <|
-    Nat.mul_le_mul hA <| (Polynomial.coeffNorm1_sub_le _ _).trans ?_
-  rw [Polynomial.coeffNorm1_C]
-  exact Nat.add_le_add_right hA _
+    Polynomial.coeffNorm1 (hPolyCleared (Polynomial.C Δ) A_i) ≤ B * (B + Δ.natAbs) :=
+  (Polynomial.coeffNorm1_mul_le _ _).trans <| Nat.mul_le_mul hA <|
+    (Polynomial.coeffNorm1_sub_le _ _).trans <|
+      Polynomial.coeffNorm1_C Δ ▸ Nat.add_le_add_right hA _
 
 /-- **Appendix B.2 (`∥[V ^ s] (Γ B_i)∥₁` bound)**: if `coeffNorm1 A_i ≤ B`, then every `V ^ s`-
 coefficient of `parityFactorCleared ℓ (C Δ) A_i` has `coeffNorm1` at most
@@ -863,22 +700,18 @@ theorem coeffNorm1_coeff_parityFactorCleared_le (ℓ : ℕ) (Δ : ℤ) {A_i : Po
       Polynomial.coeffNorm1 (Polynomial.parityBaseDigit ℓ s) * (B + Δ.natAbs) ^ (2 * ℓ - 1) := by
   rw [coeff_parityFactorCleared]
   split_ifs with hs
-  · have hpowΔ :
-        Polynomial.coeffNorm1 ((Polynomial.C Δ) ^ (2 * (ℓ - 1 - s))) ≤
-          (B + Δ.natAbs) ^ (2 * (ℓ - 1 - s)) := by
-      refine (Polynomial.coeffNorm1_pow_le (Polynomial.C Δ) _).trans ?_
-      rw [Polynomial.coeffNorm1_C]
-      exact Nat.pow_le_pow_left (Nat.le_add_left Δ.natAbs B) _
-    have hh : Polynomial.coeffNorm1 (hPolyCleared (Polynomial.C Δ) A_i ^ s) ≤
-        ((B + Δ.natAbs) * (B + Δ.natAbs)) ^ s :=
-      (Polynomial.coeffNorm1_pow_le _ s).trans <| Nat.pow_le_pow_left
-        ((coeffNorm1_hPolyCleared_le Δ hA).trans (Nat.mul_le_mul_right _ (Nat.le_add_right _ _))) s
-    refine (Polynomial.coeffNorm1_mul_le _ _).trans <| (Nat.mul_le_mul
-      ((Polynomial.coeffNorm1_mul_le _ _).trans
-        (Nat.mul_le_mul hpowΔ (coeffNorm1_parityBaseDigitCleared_le ℓ s Δ hA))) hh).trans_eq ?_
+  · refine (Polynomial.coeffNorm1_mul_le _ _).trans <| (Nat.mul_le_mul
+      ((Polynomial.coeffNorm1_mul_le _ _).trans (Nat.mul_le_mul
+        ((Polynomial.coeffNorm1_pow_le _ _).trans (show _ ≤ (B + Δ.natAbs) ^ _ from by
+          rw [Polynomial.coeffNorm1_C]
+          exact Nat.pow_le_pow_left (Nat.le_add_left Δ.natAbs B) _))
+        (coeffNorm1_parityBaseDigitCleared_le ℓ s Δ hA)))
+      ((Polynomial.coeffNorm1_pow_le _ s).trans <| Nat.pow_le_pow_left
+        ((coeffNorm1_hPolyCleared_le Δ hA).trans
+          (Nat.mul_le_mul_right _ (Nat.le_add_right B Δ.natAbs))) s)).trans_eq ?_
     rw [← show 2 * (ℓ - 1 - s) + 1 + 2 * s = 2 * ℓ - 1 by omega, ← sq, ← pow_mul]
     ring
-  · simp only [Polynomial.coeffNorm1_zero, zero_le]
+  · exact Nat.zero_le _
 
 /-- **Appendix B.2 (explicit `∥[V ^ s] (Γ B_i)∥₁` bound)**: combining
 `coeffNorm1_coeff_parityFactorCleared_le` with `coeffNorm1_parityBaseDigit_le` yields the explicit

@@ -160,16 +160,10 @@ theorem thresholdDegree_le_card (f : (ι → Bool) → Bool) :
   thresholdDegree_le_of_isPTF (isPTF_card f)
 
 /-- A constant Boolean function has threshold degree `0`. -/
-theorem thresholdDegree_const (b : Bool) : thresholdDegree (fun _ : ι → Bool => b) = 0 := by
-  refine Nat.le_zero.1 (thresholdDegree_le_iff.2 (isPTF_iff.2 ⟨fun _ => signVal b, ?_, ?_⟩))
-  · intro S hS
-    rw [fourierCoeff_const]
-    refine ite_eq_right_iff.2 fun h => ?_
-    subst h
-    simp at hS
-  · intro _
-    rw [signVal_mul_self]
-    exact one_pos
+theorem thresholdDegree_const (b : Bool) : thresholdDegree (fun _ : ι → Bool => b) = 0 :=
+  Nat.le_zero.1 <| thresholdDegree_le_iff.2 <| isPTF_iff.2 ⟨fun _ => signVal b,
+    fun S hS => by rw [fourierCoeff_const, ite_eq_right (card_pos.1 hS).ne_empty],
+    fun _ => (signVal_mul_self b).symm ▸ one_pos⟩
 
 /-- A Boolean function has threshold degree `0` if and only if it is constant. -/
 theorem thresholdDegree_eq_zero_iff {f : (ι → Bool) → Bool} :
@@ -178,99 +172,70 @@ theorem thresholdDegree_eq_zero_iff {f : (ι → Bool) → Bool} :
   · intro h0
     obtain ⟨p, hpdeg, hpsign⟩ := isPTF_iff.1 (h0 ▸ isPTF_thresholdDegree f)
     have hpconst (x : ι → Bool) : p x = fourierCoeff p ∅ := by
-      rw [← sum_fourierCoeff_mul_chi p x]
-      rw [sum_eq_single (∅ : Finset ι)]
-      · simp only [chi_empty, mul_one]
-      · intro S _ hSne
-        rw [hpdeg S (card_pos.2 (ne_empty_iff_nonempty.1 hSne)), zero_mul]
-      · intro h
-        exact absurd (mem_univ _) h
-    refine ⟨f (fun _ => false), fun x => ?_⟩
-    have h0' := hpsign (fun _ => false)
-    have hx' := hpsign x
-    rw [hpconst] at h0' hx'
-    by_contra hne
+      rw [← sum_fourierCoeff_mul_chi p x, sum_eq_single (∅ : Finset ι)
+          (fun S _ hSne => by rw [hpdeg S (card_pos.2 (ne_empty_iff_nonempty.1 hSne)), zero_mul])
+          (fun h => absurd (mem_univ _) h), chi_empty, mul_one]
+    refine ⟨f (fun _ => false), fun x => by_contra fun hne => ?_⟩
+    have h0' := hpconst (fun _ => false) ▸ hpsign (fun _ => false)
+    have hx' := hpconst x ▸ hpsign x
     rw [Bool.eq_not_of_ne hne, signVal_not, neg_mul] at hx'
     linarith
   · rintro ⟨b, hb⟩
-    have hf : f = fun _ => b := funext hb
-    rw [hf, thresholdDegree_const]
+    exact funext hb ▸ thresholdDegree_const b
 
 /-- Output negation preserves `thresholdDegree`. -/
 theorem thresholdDegree_not (f : (ι → Bool) → Bool) :
-    thresholdDegree (fun x => !f x) = thresholdDegree f := by
-  refine le_antisymm (thresholdDegree_le_iff.2 (isPTF_thresholdDegree f).not) ?_
-  have h := (isPTF_thresholdDegree fun x => !f x).not
-  simpa only [Bool.not_not] using thresholdDegree_le_iff.2 h
+    thresholdDegree (fun x => !f x) = thresholdDegree f :=
+  le_antisymm (thresholdDegree_le_iff.2 (isPTF_thresholdDegree f).not) <| by
+    simpa only [Bool.not_not] using
+      thresholdDegree_le_iff.2 (isPTF_thresholdDegree fun x => !f x).not
 
 /-- Complementing every input bit preserves `thresholdDegree`. -/
 theorem thresholdDegree_comp_not (f : (ι → Bool) → Bool) :
     thresholdDegree (fun x => f fun i => !x i) = thresholdDegree f := by
   have step (g : (ι → Bool) → Bool) :
       thresholdDegree (fun x => g fun i => !x i) ≤ thresholdDegree g := by
-    have h := (isPTF_thresholdDegree g).comp_add_comp (fun _ => true) id
-    refine thresholdDegree_le_of_isPTF ?_
-    convert h using 1
-    funext x
-    congr 1
-    funext i
-    simp only [Pi.add_apply, id_eq, Bool.add_eq_xor, Bool.true_xor]
-  refine le_antisymm (step f) ?_
-  simpa only [Bool.not_not] using step fun x => f fun i => !x i
+    have h : (fun x : ι → Bool => g fun i => !x i) =
+        fun x => g ((fun _ => true) + fun i => x (id i)) :=
+      funext fun x => congrArg g (funext fun i => by simp [Bool.add_eq_xor])
+    exact h ▸ thresholdDegree_le_of_isPTF
+      ((isPTF_thresholdDegree g).comp_add_comp (fun _ => true) id)
+  exact le_antisymm (step f) (by simpa only [Bool.not_not] using step fun x => f fun i => !x i)
 
 /-- Identifying or pulling back input coordinates along any map `π : ι' → ι` does not increase
 `thresholdDegree`. -/
 theorem thresholdDegree_comp_le {ι' : Type*} [Fintype ι'] [DecidableEq ι'] (π : ι' → ι)
     (f : (ι' → Bool) → Bool) :
-    thresholdDegree (fun x : ι → Bool => f (x ∘ π)) ≤ thresholdDegree f := by
-  have h := (isPTF_thresholdDegree f).comp_add_comp 0 π
-  refine thresholdDegree_le_of_isPTF ?_
-  convert h using 1
-  funext x
-  congr 1
-  funext i
-  simp only [Pi.add_apply, Pi.zero_apply, Bool.zero_eq_false, Bool.add_eq_xor, Bool.false_xor,
-    Function.comp_apply]
+    thresholdDegree (fun x : ι → Bool => f (x ∘ π)) ≤ thresholdDegree f :=
+  thresholdDegree_le_of_isPTF <| by
+    simpa only [zero_add, Function.comp_def] using (isPTF_thresholdDegree f).comp_add_comp 0 π
 
 /-- Reindexing coordinates along a bijection `e : ι' ≃ ι` preserves `thresholdDegree`. -/
 theorem thresholdDegree_comp_equiv {ι' : Type*} [Fintype ι'] [DecidableEq ι'] (e : ι' ≃ ι)
     (f : (ι' → Bool) → Bool) :
-    thresholdDegree (fun x : ι → Bool => f (x ∘ e)) = thresholdDegree f := by
-  refine le_antisymm (thresholdDegree_comp_le e f) ?_
-  have hrev := thresholdDegree_comp_le e.symm (fun x : ι → Bool => f (x ∘ e))
-  have hcomp : (fun x : ι' → Bool => f ((x ∘ e.symm) ∘ e)) = f := by
-    funext x
-    congr 1
-    funext i
-    simp only [Function.comp_apply, Equiv.symm_apply_apply]
-  rwa [hcomp] at hrev
+    thresholdDegree (fun x : ι → Bool => f (x ∘ e)) = thresholdDegree f :=
+  le_antisymm (thresholdDegree_comp_le e f) <| by
+    simpa only [Function.comp_assoc, Equiv.symm_comp_self, Function.comp_id] using
+      thresholdDegree_comp_le e.symm (fun x : ι → Bool => f (x ∘ e))
 
 /-- Fixing the coordinates outside a set `J` to `z` cannot increase `thresholdDegree`. -/
 theorem thresholdDegree_piecewise_le (f : (ι → Bool) → Bool) (J : Finset ι) (z : ι → Bool) :
     thresholdDegree (fun x => f (J.piecewise x z)) ≤ thresholdDegree f := by
   obtain ⟨p, hpdeg, hpsign⟩ := isPTF_iff.1 (isPTF_thresholdDegree f)
-  have hmem : (fun x => p (J.piecewise x z)) ∈ lowDegree ℝ ι (thresholdDegree f) := by
-    simpa only [piecewise_compl] using
-      piecewise_mem_lowDegree (mem_lowDegree_iff_fourierCoeff_eq_zero.2 hpdeg) Jᶜ z
-  exact thresholdDegree_le_of_isPTF (isPTF_iff.2 ⟨fun x => p (J.piecewise x z),
-    mem_lowDegree_iff_fourierCoeff_eq_zero.1 hmem, fun x => hpsign _⟩)
+  exact thresholdDegree_le_of_isPTF <| isPTF_iff.2 ⟨fun x => p (J.piecewise x z),
+    mem_lowDegree_iff_fourierCoeff_eq_zero.1 <| by
+      simpa only [piecewise_compl] using
+        piecewise_mem_lowDegree (mem_lowDegree_iff_fourierCoeff_eq_zero.2 hpdeg) Jᶜ z,
+    fun x => hpsign _⟩
 
 /-- Fixing coordinate `i` to `b` does not increase `thresholdDegree`. -/
 theorem thresholdDegree_le_of_restriction (f : (ι → Bool) → Bool) (i : ι) (b : Bool) :
     thresholdDegree (fun x => f (Function.update x i b)) ≤ thresholdDegree f := by
   have hfun : (fun x : ι → Bool => f (Function.update x i b)) =
-      fun x => f ((univ.erase i).piecewise x (fun _ => b)) := by
-    funext x
-    congr 1
-    funext j
-    by_cases hji : j = i
-    · subst hji
-      simp only [Function.update_self, notMem_erase, not_false_eq_true,
-        Finset.piecewise_eq_of_notMem]
-    · simp only [Function.update_of_ne hji, mem_erase, ne_eq, hji, not_false_eq_true, mem_univ,
-        and_self, Finset.piecewise_eq_of_mem]
-  rw [hfun]
-  exact thresholdDegree_piecewise_le f (univ.erase i) (fun _ => b)
+      fun x => f ((univ.erase i).piecewise x (fun _ => b)) :=
+    funext fun x => congrArg f (funext fun j => by
+      by_cases hji : j = i <;> simp [hji, Finset.piecewise])
+  exact hfun ▸ thresholdDegree_piecewise_le f (univ.erase i) (fun _ => b)
 
 /-! ### Exact values for canonical Boolean functions -/
 
@@ -291,26 +256,15 @@ theorem thresholdDegree_threshold_le_one (n j : ℕ) : thresholdDegree (threshol
 /-- Every nontrivial threshold function `threshold n j` (`1 ≤ j ≤ n`) has threshold degree `1`. -/
 theorem thresholdDegree_threshold_eq_one {n j : ℕ} (hj1 : 1 ≤ j) (hjn : j ≤ n) :
     thresholdDegree (threshold n j) = 1 := by
-  have hle := thresholdDegree_threshold_le_one n j
-  have hne : thresholdDegree (threshold n j) ≠ 0 := by
-    intro h0
-    obtain ⟨b, hb⟩ := thresholdDegree_eq_zero_iff.1 h0
-    have hfalse : threshold n j (fun _ => false) = false := by
-      rw [threshold_apply]
-      have hw : weight (fun _ : Fin n => false) = 0 := by
-        simp only [weight, Bool.false_eq_true, filter_false, card_empty]
-      rw [hw]
-      exact decide_eq_false (by omega)
-    have htrue : threshold n j (fun _ => true) = true := by
-      rw [threshold_apply]
-      have hw : weight (fun _ : Fin n => true) = n := by
-        simp only [weight, filter_true, card_univ, Fintype.card_fin]
-      rw [hw]
-      exact decide_eq_true hjn
-    have := (hb (fun _ => false)).trans (hb (fun _ => true)).symm
-    rw [hfalse, htrue] at this
-    exact Bool.false_ne_true this
-  omega
+  refine le_antisymm (thresholdDegree_threshold_le_one n j) (Nat.pos_of_ne_zero fun h0 => ?_)
+  obtain ⟨b, hb⟩ := thresholdDegree_eq_zero_iff.1 h0
+  have hfalse : threshold n j (fun _ => false) = false := by
+    rw [threshold_apply, show weight (fun _ : Fin n => false) = 0 by simp [weight]]
+    exact decide_eq_false (by omega)
+  have htrue : threshold n j (fun _ => true) = true := by
+    rw [threshold_apply, show weight (fun _ : Fin n => true) = n by simp [weight]]
+    exact decide_eq_true hjn
+  exact Bool.false_ne_true (hfalse ▸ htrue ▸ (hb (fun _ => false)).trans (hb (fun _ => true)).symm)
 
 /-- Conjunction `threshold n n` has threshold degree at most `1`. -/
 theorem thresholdDegree_and_le_one (n : ℕ) : thresholdDegree (threshold n n) ≤ 1 :=
@@ -345,52 +299,37 @@ theorem thresholdDegree_xor_le_one (b : Bool) (i : ι) :
 /-- Every literal `x ↦ b ^^ x i` has exact threshold degree `1`. -/
 theorem thresholdDegree_xor_eq_one (b : Bool) (i : ι) :
     thresholdDegree (fun x : ι → Bool => b ^^ x i) = 1 := by
-  have hle := thresholdDegree_xor_le_one b i
-  have hne : thresholdDegree (fun x : ι → Bool => b ^^ x i) ≠ 0 := by
-    intro h0
-    obtain ⟨c, hc⟩ := thresholdDegree_eq_zero_iff.1 h0
-    have h1 := hc (fun _ => false)
-    have h2 := hc (fun _ => true)
-    cases b <;> cases c <;> simp at h1 h2
-  omega
+  refine le_antisymm (thresholdDegree_xor_le_one b i) (Nat.pos_of_ne_zero fun h0 => ?_)
+  obtain ⟨c, hc⟩ := thresholdDegree_eq_zero_iff.1 h0
+  have h1 := hc (fun _ => false)
+  have h2 := hc (fun _ => true)
+  cases b <;> cases c <;> simp at h1 h2
 
 /-! ### Bridges to `QueryComplexity.degree`, `QueryComplexity.approxDegree`, and `signRound` -/
 
 /-- Threshold degree is at most exact polynomial degree: `thresholdDegree f ≤ degree f`. -/
 theorem thresholdDegree_le_degree {n : ℕ} (f : BooleanFunction n) :
-    thresholdDegree f ≤ degree f := by
-  refine thresholdDegree_le_of_isPTF (isPTF_iff.2 ⟨fun x => signVal (f x), ?_, fun x => ?_⟩)
-  · intro S hS
-    exact totalDegree_le_iff_fourierCoeff_eq_zero.1
-      (degree_eq_totalDegree_signVal f).symm.le S hS
-  · rw [signVal_mul_self]
-    exact one_pos
+    thresholdDegree f ≤ degree f :=
+  thresholdDegree_le_of_isPTF <| isPTF_iff.2 ⟨fun x => signVal (f x),
+    totalDegree_le_iff_fourierCoeff_eq_zero.1 (degree_eq_totalDegree_signVal f).symm.le,
+    fun x => (signVal_mul_self (f x)).symm ▸ one_pos⟩
 
 /-- For any error budget `ε < 1 / 2`, threshold degree is at most `ε`-approximate degree:
 `thresholdDegree f ≤ approxDegree ε f`. -/
 theorem thresholdDegree_le_approxDegree {n : ℕ} {ε : ℝ≥0} (hε : (ε : ℝ) < 1 / 2)
     (f : BooleanFunction n) : thresholdDegree f ≤ approxDegree ε f := by
   obtain ⟨p, hp_mem, hp_err⟩ := exists_mem_lowDegree_approxDegree (ε := ε) (f := f)
-  let q : BitString n → ℝ := fun x => 1 - 2 * p x
-  have hq_mem : q ∈ lowDegree ℝ (Fin n) (approxDegree ε f) := by
-    have hq_eq : q = 1 - (2 : ℝ) • p := funext fun x => by
-      simp only [q, Pi.sub_apply, Pi.one_apply, Pi.smul_apply, smul_eq_mul]
-    rw [hq_eq]
-    exact one_sub_mem_lowDegree (Submodule.smul_mem _ (2 : ℝ) hp_mem)
+  have hq_mem : 1 - (2 : ℝ) • p ∈ lowDegree ℝ (Fin n) (approxDegree ε f) :=
+    one_sub_mem_lowDegree (Submodule.smul_mem _ (2 : ℝ) hp_mem)
   refine thresholdDegree_le_of_isPTF
-    (isPTF_iff.2 ⟨q, mem_lowDegree_iff_fourierCoeff_eq_zero.1 hq_mem, fun x => ?_⟩)
-  have hdiff : signVal (f x) - q x = 2 * (p x - bitVal ℝ (f x)) := by
-    dsimp only [q]
-    rw [signVal_eq_one_sub_two_mul_bitVal]
+    (isPTF_iff.2 ⟨1 - (2 : ℝ) • p, mem_lowDegree_iff_fourierCoeff_eq_zero.1 hq_mem, fun x => ?_⟩)
+  have hdiff : signVal (f x) - (1 - (2 : ℝ) • p) x = 2 * (p x - bitVal ℝ (f x)) := by
+    simp only [Pi.sub_apply, Pi.one_apply, Pi.smul_apply, smul_eq_mul,
+      signVal_eq_one_sub_two_mul_bitVal]
     ring
-  have habs : |signVal (f x) - q x| ≤ 2 * (ε : ℝ) := by
-    rw [hdiff, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)]
-    linarith [hp_err x]
-  have hprod : signVal (f x) * (signVal (f x) - q x) ≤ 2 * (ε : ℝ) :=
-    (signVal_mul_le_abs (f x) (signVal (f x) - q x)).trans habs
-  have hident : signVal (f x) * (signVal (f x) - q x) = 1 - signVal (f x) * q x := by
-    rw [mul_sub, signVal_mul_self]
-  linarith
+  have hprod := signVal_mul_le_abs (f x) (signVal (f x) - (1 - (2 : ℝ) • p) x)
+  rw [mul_sub, signVal_mul_self, hdiff, abs_mul, abs_of_pos (by norm_num : (0 : ℝ) < 2)] at hprod
+  linarith [hp_err x]
 
 omit [Fintype ι] [DecidableEq ι] in
 /-- Pointwise equivalence between strict sign agreement `0 < signVal (f x) * p x` and
@@ -399,29 +338,15 @@ theorem pos_signVal_mul_iff_signRound (f : (ι → Bool) → Bool) (p : (ι → 
     (x : ι → Bool) : 0 < signVal (f x) * p x ↔ p x ≠ 0 ∧ signRound p x = f x := by
   cases hf : f x <;> simp only [signVal_false, signVal_true, one_mul, neg_one_mul, signRound_apply,
     decide_eq_false_iff_not, decide_eq_true_eq, not_lt]
-  · constructor
-    · intro h
-      exact ⟨h.ne', h.le⟩
-    · rintro ⟨hne, hle⟩
-      exact lt_of_le_of_ne hle hne.symm
-  · constructor
-    · intro h
-      exact ⟨by linarith, by linarith⟩
-    · rintro ⟨_, hlt⟩
-      linarith
+  · exact ⟨fun h => ⟨h.ne', h.le⟩, fun ⟨hne, hle⟩ => lt_of_le_of_ne hle hne.symm⟩
+  · exact ⟨fun h => ⟨by linarith, by linarith⟩, fun ⟨_, hlt⟩ => by linarith⟩
 
 /-- Exact bridge between `IsPTF d f` and nowhere-vanishing `signRound` representations. -/
 theorem isPTF_iff_exists_signRound {d : ℕ} {f : (ι → Bool) → Bool} :
     IsPTF d f ↔ ∃ p : (ι → Bool) → ℝ,
       (∀ S : Finset ι, d < #S → fourierCoeff p S = 0) ∧
       (∀ x, p x ≠ 0) ∧ ∀ x, signRound p x = f x := by
-  rw [isPTF_iff]
-  constructor
-  · rintro ⟨p, hpdeg, hpsign⟩
-    exact ⟨p, hpdeg, fun x => ((pos_signVal_mul_iff_signRound f p x).1 (hpsign x)).1,
-      fun x => ((pos_signVal_mul_iff_signRound f p x).1 (hpsign x)).2⟩
-  · rintro ⟨p, hpdeg, hpne, hpround⟩
-    exact ⟨p, hpdeg, fun x => (pos_signVal_mul_iff_signRound f p x).2 ⟨hpne x, hpround x⟩⟩
+  simp only [isPTF_iff, pos_signVal_mul_iff_signRound, forall_and]
 
 /-- **O'Donnell zeros-allowed equivalence**: for degree bounds `d`, allowing `p` to vanish
 (`signRound p x = false` when `p x = 0`) defines the exact same class as `IsPTF d f`, since adding
@@ -437,31 +362,23 @@ theorem isPTF_iff_exists_signRound_weak {d : ℕ} {f : (ι → Bool) → Bool} :
   · rintro ⟨p, hpdeg, hpround⟩
     let Sneg : Finset (ι → Bool) := univ.filter fun x => p x < 0
     have hshift (δ : ℝ) (hδpos : 0 < δ) (hδlt : ∀ x ∈ Sneg, δ < -p x) : IsPTF d f := by
-      refine isPTF_iff.2 ⟨fun x => p x + δ, fun S hS => ?_, fun x => ?_⟩
-      · rw [fourierCoeff_add, hpdeg S hS, fourierCoeff_const, zero_add]
-        refine ite_eq_right_iff.2 fun h => ?_
-        subst h
-        simp at hS
-      · have hr := hpround x
-        rw [signRound_apply] at hr
-        cases hf : f x
-        · rw [hf, decide_eq_false_iff_not, not_lt] at hr
-          simp only [signVal_false, one_mul]
-          linarith
-        · rw [hf, decide_eq_true_eq] at hr
-          have hxmem : x ∈ Sneg := mem_filter.2 ⟨mem_univ x, hr⟩
-          have hlt := hδlt x hxmem
-          simp only [signVal_true, neg_one_mul]
-          linarith
+      refine isPTF_iff.2 ⟨fun x => p x + δ, fun S hS => by
+        rw [fourierCoeff_add, hpdeg S hS, fourierCoeff_const, zero_add,
+          ite_eq_right (card_pos.1 (Nat.zero_lt_of_lt hS)).ne_empty], fun x => ?_⟩
+      have hr := signRound_apply p x ▸ hpround x
+      cases hf : f x
+      · rw [hf, decide_eq_false_iff_not, not_lt] at hr
+        rw [signVal_false, one_mul]
+        linarith
+      · rw [hf, decide_eq_true_eq] at hr
+        have := hδlt x (mem_filter.2 ⟨mem_univ x, hr⟩)
+        rw [signVal_true, neg_one_mul]
+        linarith
     rcases Sneg.eq_empty_or_nonempty with hempty | hne
     · exact hshift 1 one_pos fun x hx => absurd (hempty ▸ hx) (notMem_empty x)
     · obtain ⟨x₀, hx₀, hmin⟩ := Sneg.exists_min_image (fun x => -p x) hne
-      have hx₀pos : 0 < -p x₀ := by
-        have hlt : p x₀ < 0 := (mem_filter.1 hx₀).2
-        linarith
-      refine hshift ((-p x₀) / 2) (by linarith) fun x hx => ?_
-      have hle := hmin x hx
-      linarith
+      have hx₀lt : p x₀ < 0 := (mem_filter.1 hx₀).2
+      exact hshift ((-p x₀) / 2) (by linarith) fun x hx => by linarith [hmin x hx]
 
 end ThresholdDegree
 
@@ -505,10 +422,7 @@ theorem HasPureHighDegree.sum_mul_eq_zero {d : ℕ} {ψ p : (ι → Bool) → �
     ∑ x, ψ x * p x = 0 := by
   have h := hψ.expect_mul_eq_zero hp
   rw [expect_eq_sum_div_card, div_eq_zero_iff] at h
-  have hne : (#(univ : Finset (ι → Bool)) : ℝ) ≠ 0 := by
-    simp only [card_univ, Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
-    positivity
-  exact h.resolve_right hne
+  exact h.resolve_right (Nat.cast_ne_zero.2 univ_nonempty.card_ne_zero)
 
 /-- Pure high degree implies orthogonality to every `p ∈ lowDegree ℝ ι d`. -/
 theorem HasPureHighDegree.sum_mul_eq_zero_of_mem_lowDegree {d : ℕ} {ψ p : (ι → Bool) → ℝ}
@@ -523,19 +437,14 @@ theorem HasPureHighDegree.sum_eq_zero {d : ℕ} {ψ : (ι → Bool) → ℝ}
 
 /-- `ψ` has pure high degree `> d` if and only if `ψ` is orthogonal to `lowDegree ℝ ι d`. -/
 theorem hasPureHighDegree_iff_forall_lowDegree_sum_mul_eq_zero {d : ℕ} {ψ : (ι → Bool) → ℝ} :
-    HasPureHighDegree d ψ ↔ ∀ p ∈ lowDegree ℝ ι d, ∑ x, ψ x * p x = 0 := by
-  refine ⟨fun hψ p hp => hψ.sum_mul_eq_zero_of_mem_lowDegree hp, fun h S hS => ?_⟩
-  have hsum := h (chi ℝ S) (lowDegree_mono hS (chi_mem_lowDegree S))
-  rw [fourierCoeff_eq_sum, hsum, zero_div]
+    HasPureHighDegree d ψ ↔ ∀ p ∈ lowDegree ℝ ι d, ∑ x, ψ x * p x = 0 :=
+  ⟨fun hψ _ hp => hψ.sum_mul_eq_zero_of_mem_lowDegree hp, fun h S hS => by
+    rw [fourierCoeff_eq_sum, h (chi ℝ S) (lowDegree_mono hS (chi_mem_lowDegree S)), zero_div]⟩
 
 /-- A character `chi ℝ S` has pure high degree `> d` whenever `d < #S`. -/
 theorem hasPureHighDegree_chi {S : Finset ι} {d : ℕ} (h : d < #S) :
-    HasPureHighDegree d (chi ℝ S) := by
-  intro T hT
-  rw [fourierCoeff_chi]
-  refine ite_eq_right_iff.2 fun heq => ?_
-  subst heq
-  omega
+    HasPureHighDegree d (chi ℝ S) := fun T hT => by
+  rw [fourierCoeff_chi, ite_eq_right (ne_of_apply_ne Finset.card (by omega))]
 
 /-- Pure high degree is closed under addition. -/
 theorem HasPureHighDegree.add {d : ℕ} {ψ₁ ψ₂ : (ι → Bool) → ℝ}
@@ -546,9 +455,7 @@ theorem HasPureHighDegree.add {d : ℕ} {ψ₁ ψ₂ : (ι → Bool) → ℝ}
 /-- Pure high degree is closed under negation. -/
 theorem HasPureHighDegree.neg {d : ℕ} {ψ : (ι → Bool) → ℝ} (hψ : HasPureHighDegree d ψ) :
     HasPureHighDegree d (fun x => -ψ x) := fun S hS => by
-  have h := fourierCoeff_const_mul (-1 : ℝ) ψ S
-  simp only [neg_one_mul] at h
-  rw [h, hψ S hS, neg_zero]
+  simpa only [neg_one_mul, hψ S hS, mul_zero] using fourierCoeff_const_mul (-1 : ℝ) ψ S
 
 /-- Pure high degree is closed under scalar multiplication. -/
 theorem HasPureHighDegree.smul {d : ℕ} {ψ : (ι → Bool) → ℝ} (c : ℝ)
@@ -579,17 +486,11 @@ theorem hasSignDual_iff {d : ℕ} {f : (ι → Bool) → Bool} {ψ : (ι → Boo
 /-- Equivalent characterization of `HasSignDual` with existential strict positivity at a point. -/
 theorem hasSignDual_iff_exists_pos {d : ℕ} {f : (ι → Bool) → Bool} {ψ : (ι → Bool) → ℝ} :
     HasSignDual d f ψ ↔
-      HasPureHighDegree d ψ ∧ (∀ x, 0 ≤ signVal (f x) * ψ x) ∧ ∃ x, 0 < signVal (f x) * ψ x := by
-  constructor
-  · rintro ⟨hdeg, hnn, hpos⟩
-    refine ⟨hdeg, hnn, ?_⟩
-    by_contra hall
+      HasPureHighDegree d ψ ∧ (∀ x, 0 ≤ signVal (f x) * ψ x) ∧ ∃ x, 0 < signVal (f x) * ψ x :=
+  ⟨fun ⟨hdeg, hnn, hpos⟩ => ⟨hdeg, hnn, by_contra fun hall => by
     push Not at hall
-    have hzero : ∑ x, signVal (f x) * ψ x = 0 :=
-      sum_eq_zero fun x _ => le_antisymm (hall x) (hnn x)
-    linarith
-  · rintro ⟨hdeg, hnn, x₀, hx₀⟩
-    exact ⟨hdeg, hnn, sum_pos' (fun x _ => hnn x) ⟨x₀, mem_univ x₀, hx₀⟩⟩
+    linarith [sum_eq_zero (s := univ) fun x _ => le_antisymm (hall x) (hnn x)]⟩,
+   fun ⟨hdeg, hnn, x₀, hx₀⟩ => ⟨hdeg, hnn, sum_pos' (fun x _ => hnn x) ⟨x₀, mem_univ x₀, hx₀⟩⟩⟩
 
 /-- Extract pure high degree from `HasSignDual`. -/
 theorem HasSignDual.pureHighDegree {d : ℕ} {f : (ι → Bool) → Bool} {ψ : (ι → Bool) → ℝ}
@@ -622,19 +523,13 @@ theorem HasSignDual.not_isPTF {d : ℕ} {f : (ι → Bool) → Bool} {ψ : (ι �
     (h : HasSignDual d f ψ) : ¬ IsPTF d f := by
   intro hptf
   obtain ⟨p, hpdeg, hpsign⟩ := isPTF_iff.1 hptf
-  have horth : ∑ x, ψ x * p x = 0 := h.pureHighDegree.sum_mul_eq_zero hpdeg
   have hprod (x : ι → Bool) : ψ x * p x = (signVal (f x) * ψ x) * (signVal (f x) * p x) := by
-    calc ψ x * p x = (signVal (f x) * signVal (f x)) * (ψ x * p x) := by
-          rw [signVal_mul_self, one_mul]
-      _ = (signVal (f x) * ψ x) * (signVal (f x) * p x) := by ring
+    linear_combination -(ψ x * p x) * signVal_mul_self (f x)
   obtain ⟨x₀, hx₀⟩ := h.exists_pos
-  have hpos : 0 < ∑ x, ψ x * p x := by
-    refine sum_pos' (fun x _ => ?_) ⟨x₀, mem_univ x₀, ?_⟩
-    · rw [hprod x]
-      exact mul_nonneg (h.nonneg x) (hpsign x).le
-    · rw [hprod x₀]
-      exact mul_pos hx₀ (hpsign x₀)
-  linarith
+  have hpos : 0 < ∑ x, ψ x * p x :=
+    sum_pos' (fun x _ => hprod x ▸ mul_nonneg (h.nonneg x) (hpsign x).le)
+      ⟨x₀, mem_univ x₀, hprod x₀ ▸ mul_pos hx₀ (hpsign x₀)⟩
+  linarith [h.pureHighDegree.sum_mul_eq_zero hpdeg]
 
 /-- **Sign-degree dual soundness (degree form)**: `HasSignDual d f ψ → d < thresholdDegree f`. -/
 theorem HasSignDual.lt_thresholdDegree {d : ℕ} {f : (ι → Bool) → Bool} {ψ : (ι → Bool) → ℝ}
@@ -652,9 +547,8 @@ theorem hasSignDual_parityOn {S : Finset ι} {d : ℕ} (h : d < #S) :
     positivity
 
 /-- Explicit sign-degree dual certificate for `parity n`: `ψ = chi ℝ univ`. -/
-theorem hasSignDual_parity {n d : ℕ} (h : d < n) : HasSignDual d (parity n) (chi ℝ univ) := by
-  refine hasSignDual_parityOn ?_
-  simpa only [card_univ, Fintype.card_fin] using h
+theorem hasSignDual_parity {n d : ℕ} (h : d < n) : HasSignDual d (parity n) (chi ℝ univ) :=
+  hasSignDual_parityOn (by simpa only [card_univ, Fintype.card_fin] using h)
 
 /-! #### Hahn–Banach helpers shared by sign-degree and approximate-degree completeness -/
 
@@ -662,14 +556,9 @@ theorem hasSignDual_parity {n d : ℕ} (h : d < n) : HasSignDual d (parity n) (c
 standard basis indicators `Pi.single x 1`. -/
 private theorem strongDual_apply_eq_sum (L : StrongDual ℝ ((ι → Bool) → ℝ))
     (g : (ι → Bool) → ℝ) : L g = ∑ x, g x * L (Pi.single x 1) := by
-  have hdecomp : g = ∑ x : ι → Bool, g x • Pi.single x (1 : ℝ) := by
-    funext y
-    simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.single_apply, mul_ite, mul_one,
-      mul_zero, sum_ite_eq, mem_univ, ↓reduceIte]
-  conv_lhs => rw [hdecomp]
-  rw [map_sum]
-  refine sum_congr rfl fun x _ => ?_
-  rw [map_smul, smul_eq_mul]
+  conv_lhs => rw [show g = ∑ x : ι → Bool, g x • Pi.single x (1 : ℝ) from funext fun y => by
+    simp [Pi.single_apply]]
+  simp only [map_sum, map_smul, smul_eq_mul]
 
 omit [Fintype ι] [DecidableEq ι] in
 /-- A linear functional bounded above on every real multiple of `p` vanishes on `p`. -/
@@ -689,20 +578,15 @@ private theorem signVal_mul_nonneg_of_forall_signOrthant_pos {f : (ι → Bool) 
   by_contra hneg
   push Not at hneg
   let B : ℝ := ∑ x, |ψ x|
-  let M : ℝ := (B + 1) / (-(signVal (f x₀) * ψ x₀))
+  let M : ℝ := (B + 1) / -(signVal (f x₀) * ψ x₀)
   have hMpos : 0 < M := div_pos (by positivity) (by linarith)
   let gM : (ι → Bool) → ℝ := fun x => if x = x₀ then M * signVal (f x₀) else signVal (f x)
-  have hgM : ∀ x, 0 < signVal (f x) * gM x := fun x => by
+  have hgM (x : ι → Bool) : 0 < signVal (f x) * gM x := by
     dsimp only [gM]
     split_ifs with hx
-    · subst hx
-      have : signVal (f x) * (M * signVal (f x)) = M := by
-        rw [mul_left_comm, signVal_mul_self, mul_one]
-      rw [this]
+    · rw [hx, mul_left_comm, signVal_mul_self, mul_one]
       exact hMpos
-    · rw [signVal_mul_self]
-      exact one_pos
-  have hposM := hpos gM hgM
+    · exact (signVal_mul_self (f x)).symm ▸ one_pos
   have hsplit : ∑ x, ψ x * gM x =
       M * (signVal (f x₀) * ψ x₀) + ∑ x ∈ univ.erase x₀, signVal (f x) * ψ x := by
     rw [← add_sum_erase _ _ (mem_univ x₀)]
@@ -710,69 +594,55 @@ private theorem signVal_mul_nonneg_of_forall_signOrthant_pos {f : (ι → Bool) 
     · dsimp only [gM]
       rw [ite_eq_left rfl]
       ring
-    · refine sum_congr rfl fun x hx => ?_
-      dsimp only [gM]
-      rw [ite_eq_right (mem_erase.1 hx).1, mul_comm]
+    · exact sum_congr rfl fun x hx => by
+        dsimp only [gM]
+        rw [ite_eq_right (mem_erase.1 hx).1, mul_comm]
   have hMval : M * (signVal (f x₀) * ψ x₀) = -(B + 1) := by
     dsimp only [M]
     rw [div_neg, neg_mul, div_mul_cancel₀ _ hneg.ne]
   have hrest : ∑ x ∈ univ.erase x₀, signVal (f x) * ψ x ≤ B :=
     (sum_le_sum fun x _ => signVal_mul_le_abs (f x) (ψ x)).trans
-      (sum_le_sum_of_subset_of_nonneg (erase_subset _ _) fun x _ _ => abs_nonneg _)
-  linarith
+      (sum_le_sum_of_subset_of_nonneg (erase_subset _ _) fun _ _ _ => abs_nonneg _)
+  linarith [hpos gM hgM]
 
 /-- **Sign-degree dual completeness (Gordan / Hahn–Banach)**: if `¬ IsPTF d f`, then there exists
 a sign-degree dual polynomial `ψ` with `HasSignDual d f ψ`. -/
 theorem exists_hasSignDual_of_not_isPTF {d : ℕ} {f : (ι → Bool) → Bool} (h : ¬ IsPTF d f) :
     ∃ ψ : (ι → Bool) → ℝ, HasSignDual d f ψ := by
   let C : Set ((ι → Bool) → ℝ) := {g | ∀ x, 0 < signVal (f x) * g x}
-  let V : Set ((ι → Bool) → ℝ) := (lowDegree ℝ ι d : Set ((ι → Bool) → ℝ))
   have hC_conv : Convex ℝ C := fun g₁ hg₁ g₂ hg₂ a b ha hb hab x => by
     have hlin : signVal (f x) * (a • g₁ + b • g₂) x =
         a * (signVal (f x) * g₁ x) + b * (signVal (f x) * g₂ x) := by
       simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
       ring
     rw [hlin]
-    rcases lt_or_eq_of_le ha with hap | rfl
+    rcases ha.lt_or_eq with hap | rfl
     · exact add_pos_of_pos_of_nonneg (mul_pos hap (hg₁ x)) (mul_nonneg hb (hg₂ x).le)
-    · rw [zero_add] at hab
-      rw [hab, zero_mul, zero_add, one_mul]
-      exact hg₂ x
+    · nlinarith [hg₂ x]
   have hC_open : IsOpen C := by
-    have hC_eq : C = ⋂ x : ι → Bool,
-        (fun g : (ι → Bool) → ℝ => signVal (f x) * g x) ⁻¹' Set.Ioi 0 := by
-      ext g
-      simp only [C, Set.mem_ofPred_eq, Set.mem_iInter, Set.mem_preimage, Set.mem_Ioi]
-    rw [hC_eq]
-    refine isOpen_iInter_of_finite fun x => isOpen_Ioi.preimage ?_
-    exact continuous_const.mul (continuous_apply x)
-  have hdisj : Disjoint C V := Set.disjoint_left.2 fun p hpC hpV =>
-    h (isPTF_iff.2 ⟨p, mem_lowDegree_iff_fourierCoeff_eq_zero.1 hpV, hpC⟩)
+    rw [show C = ⋂ x : ι → Bool, (fun g : (ι → Bool) → ℝ => signVal (f x) * g x) ⁻¹' Set.Ioi 0
+      from Set.ext fun g => by simp [C]]
+    exact isOpen_iInter_of_finite fun x =>
+      isOpen_Ioi.preimage (continuous_const.mul (continuous_apply x))
+  have hdisj : Disjoint C (lowDegree ℝ ι d : Set ((ι → Bool) → ℝ)) :=
+    Set.disjoint_left.2 fun p hpC hpV =>
+      h (isPTF_iff.2 ⟨p, mem_lowDegree_iff_fourierCoeff_eq_zero.1 hpV, hpC⟩)
   obtain ⟨L, u, hLC, hLV⟩ :=
     geometric_hahn_banach_open hC_conv hC_open (lowDegree ℝ ι d).convex hdisj
   let ψ : (ι → Bool) → ℝ := fun x => -(L (Pi.single x 1))
   have hLsum (g : (ι → Bool) → ℝ) : ∑ x, ψ x * g x = -L g := by
     sum_ring [strongDual_apply_eq_sum L g, ψ]
-  have hLzero (p : (ι → Bool) → ℝ) (hp : p ∈ lowDegree ℝ ι d) : L p = 0 := by
-    have hneg := strongDual_eq_zero_of_forall_smul_le (-L) fun t => by
-      change -L (t • p) ≤ -u
-      linarith [hLV (t • p) (Submodule.smul_mem _ t hp)]
-    change -L p = 0 at hneg
-    linarith
-  have hu : u ≤ 0 := by
-    have h0 := hLV 0 (lowDegree ℝ ι d).zero_mem
-    rwa [map_zero] at h0
+  have hLzero (p : (ι → Bool) → ℝ) (hp : p ∈ lowDegree ℝ ι d) : L p = 0 :=
+    neg_eq_zero.1 <| strongDual_eq_zero_of_forall_smul_le (-L) fun t =>
+      neg_le_neg (hLV (t • p) (Submodule.smul_mem _ t hp))
+  have hu : u ≤ 0 := map_zero L ▸ hLV 0 (lowDegree ℝ ι d).zero_mem
   have hCpos : ∀ g : (ι → Bool) → ℝ, (∀ x, 0 < signVal (f x) * g x) → 0 < ∑ x, ψ x * g x :=
-    fun g hg => by
-      rw [hLsum g]
-      linarith [hLC g hg]
-  refine ⟨ψ, hasPureHighDegree_iff_forall_lowDegree_sum_mul_eq_zero.2 fun p hp => ?_,
+    fun g hg => by linarith [hLsum g, hLC g hg]
+  refine ⟨ψ, hasPureHighDegree_iff_forall_lowDegree_sum_mul_eq_zero.2 fun p hp => by
+      rw [hLsum p, hLzero p hp, neg_zero],
     signVal_mul_nonneg_of_forall_signOrthant_pos hCpos, ?_⟩
-  · rw [hLsum p, hLzero p hp, neg_zero]
-  · have hpos := hCpos (fun x => signVal (f x)) fun x => by
-      rw [signVal_mul_self]
-      exact one_pos
-    simpa only [mul_comm] using hpos
+  simpa only [mul_comm] using hCpos (fun x => signVal (f x)) fun x =>
+    (signVal_mul_self (f x)).symm ▸ one_pos
 
 /-- **Complete LP duality for threshold degree**: `d < thresholdDegree f` if and only if there
 exists a sign-degree dual polynomial `ψ` with `HasSignDual d f ψ`. -/
@@ -818,35 +688,27 @@ theorem HasApproxDual.exists_norm_one {ε : ℝ} {d : ℕ} {f : (ι → Bool) �
     ∃ ψ' : (ι → Bool) → ℝ, HasApproxDual ε d f ψ' ∧ ∑ x, |ψ' x| = 1 := by
   let s : ℝ := ∑ x, |ψ x|
   have hs : 0 < s := h.sum_abs_pos
-  let ψ' : (ι → Bool) → ℝ := fun x => s⁻¹ * ψ x
-  have hnorm : ∑ x, |ψ' x| = 1 := by
-    have hpt (x : ι → Bool) : |ψ' x| = s⁻¹ * |ψ x| := by
-      rw [abs_mul, abs_of_pos (inv_pos.2 hs)]
-    simp_rw [hpt]
-    rw [← mul_sum, inv_mul_cancel₀ hs.ne']
-  refine ⟨ψ', ⟨h.pureHighDegree.smul s⁻¹, by linarith, ?_⟩, hnorm⟩
-  have hcorr : ∑ x, bitVal ℝ (f x) * ψ' x = s⁻¹ * ∑ x, bitVal ℝ (f x) * ψ x := by
-    sum_ring [ψ']
-  rw [hnorm, mul_one, hcorr]
-  have hgt := h.corr_gt
+  have hnorm : ∑ x, |s⁻¹ * ψ x| = 1 := by
+    simp only [abs_mul, abs_of_pos (inv_pos.2 hs), ← mul_sum]
+    exact inv_mul_cancel₀ hs.ne'
+  refine ⟨fun x => s⁻¹ * ψ x, ⟨h.pureHighDegree.smul s⁻¹, by linarith, ?_⟩, hnorm⟩
+  rw [hnorm, mul_one,
+    show ∑ x, bitVal ℝ (f x) * (s⁻¹ * ψ x) = s⁻¹ * ∑ x, bitVal ℝ (f x) * ψ x by sum_ring]
   calc ε = s⁻¹ * (ε * s) := by rw [mul_left_comm, inv_mul_cancel₀ hs.ne', mul_one]
-    _ < s⁻¹ * ∑ x, bitVal ℝ (f x) * ψ x := mul_lt_mul_of_pos_left hgt (inv_pos.2 hs)
+    _ < s⁻¹ * ∑ x, bitVal ℝ (f x) * ψ x := mul_lt_mul_of_pos_left h.corr_gt (inv_pos.2 hs)
 
 /-- Every sign-degree dual polynomial induces an `ε`-approximate-degree dual polynomial (via `-ψ`)
 for every `ε < 1 / 2`. -/
 theorem HasSignDual.hasApproxDual {d : ℕ} {f : (ι → Bool) → Bool} {ψ : (ι → Bool) → ℝ}
     {ε : ℝ} (hε : ε < 1 / 2) (h : HasSignDual d f ψ) :
     HasApproxDual ε d f (fun x => -ψ x) := by
-  have hdeg : HasPureHighDegree d (fun x => -ψ x) := h.pureHighDegree.neg
   have habs : ∑ x, |-ψ x| = ∑ x, signVal (f x) * ψ x := by
-    simp only [abs_neg]
-    exact h.sum_abs_eq
+    simpa only [abs_neg] using h.sum_abs_eq
   have hcorr : ∑ x, bitVal ℝ (f x) * -ψ x = (1 / 2 : ℝ) * ∑ x, signVal (f x) * ψ x := by
     have hrel := h.pureHighDegree.sum_signVal_mul_eq_neg_two_mul_bitVal (f := f)
-    have hneg : ∑ x, bitVal ℝ (f x) * -ψ x = -∑ x, bitVal ℝ (f x) * ψ x := by
-      simp only [mul_neg, sum_neg_distrib]
+    simp only [mul_neg, sum_neg_distrib]
     linarith
-  refine ⟨hdeg, habs.symm ▸ h.sum_pos, ?_⟩
+  refine ⟨h.pureHighDegree.neg, habs.symm ▸ h.sum_pos, ?_⟩
   rw [habs, hcorr]
   exact mul_lt_mul_of_pos_right hε h.sum_pos
 
@@ -861,22 +723,20 @@ theorem HasApproxDual.not_exists_approx {ε : ℝ} {d : ℕ} {f : (ι → Bool) 
   have hle : ∑ x, bitVal ℝ (f x) * ψ x ≤ ε * ∑ x, |ψ x| := by
     calc ∑ x, bitVal ℝ (f x) * ψ x
         = ∑ x, (bitVal ℝ (f x) - p x) * ψ x := by
-          simp_rw [sub_mul]
-          rw [sum_sub_distrib, horth, sub_zero]
-      _ ≤ ∑ x, |bitVal ℝ (f x) - p x| * |ψ x| :=
-          sum_le_sum fun x _ => (le_abs_self _).trans_eq (abs_mul _ _)
+          simp only [sub_mul, sum_sub_distrib, horth, sub_zero]
       _ ≤ ∑ x, ε * |ψ x| := sum_le_sum fun x _ =>
-          mul_le_mul_of_nonneg_right (by rw [abs_sub_comm]; exact hp_err x) (abs_nonneg _)
+          (le_abs_self _).trans <| (abs_mul _ _).le.trans <|
+            mul_le_mul_of_nonneg_right
+              (abs_sub_comm (bitVal ℝ (f x)) (p x) ▸ hp_err x) (abs_nonneg _)
       _ = ε * ∑ x, |ψ x| := (mul_sum ..).symm
   linarith [h.corr_gt]
 
 /-- **Approximate-degree dual soundness**: `HasApproxDual (ε : ℝ) d f ψ → d < approxDegree ε f`. -/
 theorem HasApproxDual.lt_approxDegree {n d : ℕ} {ε : ℝ≥0} {f : BooleanFunction n}
-    {ψ : BitString n → ℝ} (h : HasApproxDual (ε : ℝ) d f ψ) : d < approxDegree ε f := by
-  by_contra hle
-  push Not at hle
-  obtain ⟨p, hp_mem, hp_err⟩ := exists_mem_lowDegree_approxDegree (ε := ε) (f := f)
-  exact h.not_exists_approx ⟨p, lowDegree_mono hle hp_mem, hp_err⟩
+    {ψ : BitString n → ℝ} (h : HasApproxDual (ε : ℝ) d f ψ) : d < approxDegree ε f :=
+  by_contra fun hle =>
+    let ⟨p, hp_mem, hp_err⟩ := exists_mem_lowDegree_approxDegree (ε := ε) (f := f)
+    h.not_exists_approx ⟨p, lowDegree_mono (not_lt.1 hle) hp_mem, hp_err⟩
 
 /-- **Approximate-degree dual completeness (Hahn–Banach, general cube)**: for `0 ≤ ε`, if no
 polynomial in `lowDegree ℝ ι d` uniformly `ε`-approximates `bitVal ℝ ∘ f`, then there exists a
@@ -885,36 +745,26 @@ theorem exists_hasApproxDual_of_not_exists_approx {ε : ℝ} {d : ℕ} {f : (ι 
     (hε : 0 ≤ ε) (hnot : ¬ ∃ p ∈ lowDegree ℝ ι d, ∀ x, |p x - bitVal ℝ (f x)| ≤ ε) :
     ∃ ψ : (ι → Bool) → ℝ, HasApproxDual ε d f ψ := by
   let E := (ι → Bool) → ℝ
-  let V : Set E := (lowDegree ℝ ι d : Set E)
   let B : Set E := Set.pi Set.univ fun _ : ι → Bool => Set.Icc (-ε) ε
-  let K : Set E := V + B
-  let fbit : E := fun x => bitVal ℝ (f x)
+  let K : Set E := (lowDegree ℝ ι d : Set E) + B
   have hK_conv : Convex ℝ K :=
     (lowDegree ℝ ι d).convex.add (convex_pi fun _ _ => convex_Icc (-ε) ε)
   have hK_closed : IsClosed K :=
     (Submodule.isClosed_of_finiteDimensional (lowDegree ℝ ι d)).add_right_of_isCompact
       (isCompact_univ_pi fun _ => isCompact_Icc)
-  have hf_not_mem : fbit ∉ K := by
+  have hf_not_mem : (fun x => bitVal ℝ (f x)) ∉ K := by
     rintro ⟨p, hpV, r, hrB, hpr⟩
     refine hnot ⟨p, hpV, fun x => ?_⟩
-    have hrx : r x ∈ Set.Icc (-ε) ε := hrB x (Set.mem_univ x)
     have hfx : p x + r x = bitVal ℝ (f x) := congrFun hpr x
     rw [show p x - bitVal ℝ (f x) = -r x by linarith, abs_neg, abs_le]
-    exact hrx
+    exact hrB x (Set.mem_univ x)
   obtain ⟨L, u, hLK, huLf⟩ := geometric_hahn_banach_closed_point hK_conv hK_closed hf_not_mem
   let ψ : (ι → Bool) → ℝ := fun x => L (Pi.single x 1)
-  have hB0 : (0 : (ι → Bool) → ℝ) ∈ B := fun x _ => by
-    simp only [Pi.zero_apply, Set.mem_Icc]
-    exact ⟨by linarith, hε⟩
+  have hB0 : (0 : E) ∈ B := fun _ _ => ⟨neg_nonpos.2 hε, hε⟩
   have hLzero (p : E) (hp : p ∈ lowDegree ℝ ι d) : L p = 0 :=
-    strongDual_eq_zero_of_forall_smul_le L fun t => by
-      have hmem : t • p ∈ K := ⟨t • p, Submodule.smul_mem _ t hp, 0, hB0, add_zero _⟩
-      exact (hLK _ hmem).le
+    strongDual_eq_zero_of_forall_smul_le L fun t =>
+      (hLK _ ⟨t • p, Submodule.smul_mem _ t hp, 0, hB0, add_zero _⟩).le
   let rmax : E := fun x => if 0 ≤ ψ x then ε else -ε
-  have hrmax_mem : rmax ∈ K := by
-    refine ⟨0, (lowDegree ℝ ι d).zero_mem, rmax, fun x _ => ?_, zero_add rmax⟩
-    dsimp only [rmax]
-    split_ifs <;> exact ⟨by linarith, by linarith⟩
   have hLrmax : L rmax = ε * ∑ x, |ψ x| := by
     rw [strongDual_apply_eq_sum L rmax, mul_sum]
     refine sum_congr rfl fun x _ => ?_
@@ -924,28 +774,27 @@ theorem exists_hasApproxDual_of_not_exists_approx {ε : ℝ} {d : ℕ} {f : (ι 
     · rw [abs_of_neg (not_le.1 hnn)]
       ring
   have hgt : ε * ∑ x, |ψ x| < ∑ x, bitVal ℝ (f x) * ψ x := by
-    have h1 := (hLK rmax hrmax_mem).trans huLf
-    rwa [hLrmax, strongDual_apply_eq_sum L fbit] at h1
+    have hrmax : rmax ∈ K := ⟨0, (lowDegree ℝ ι d).zero_mem, rmax, fun x _ => by
+      dsimp only [rmax]
+      split_ifs <;> exact ⟨by linarith, by linarith⟩, zero_add rmax⟩
+    have h1 := (hLK rmax hrmax).trans huLf
+    rwa [hLrmax, strongDual_apply_eq_sum L (fun x => bitVal ℝ (f x))] at h1
   have hpos : 0 < ∑ x, |ψ x| := by
-    rcases lt_or_eq_of_le (sum_nonneg fun x _ => abs_nonneg (ψ x)) with hlt | heq
-    · exact hlt
-    · have hψ0 (x : ι → Bool) : ψ x = 0 :=
-        abs_eq_zero.1 ((sum_eq_zero_iff_of_nonneg fun y _ => abs_nonneg (ψ y)).1 heq.symm x
-          (mem_univ x))
-      simp only [hψ0, abs_zero, sum_const_zero, mul_zero, lt_self_iff_false] at hgt
+    refine lt_of_le_of_ne (sum_nonneg fun x _ => abs_nonneg (ψ x)) fun heq => ?_
+    have hψ0 (x : ι → Bool) : ψ x = 0 :=
+      abs_eq_zero.1 ((sum_eq_zero_iff_of_nonneg fun y _ => abs_nonneg (ψ y)).1 heq.symm x
+        (mem_univ x))
+    simp only [hψ0, abs_zero, sum_const_zero, mul_zero, lt_self_iff_false] at hgt
   refine ⟨ψ, hasPureHighDegree_iff_forall_lowDegree_sum_mul_eq_zero.2 fun p hp => ?_, hpos, hgt⟩
-  have := hLzero p hp
-  rw [strongDual_apply_eq_sum L p] at this
-  simpa only [mul_comm] using this
+  simpa only [strongDual_apply_eq_sum L p, mul_comm] using hLzero p hp
 
 /-- **Complete LP duality for approximate degree**: `d < approxDegree ε f` if and only if there
 exists an `ε`-approximate-degree dual polynomial `ψ` with `HasApproxDual (ε : ℝ) d f ψ`. -/
 theorem lt_approxDegree_iff_exists_hasApproxDual {n d : ℕ} {ε : ℝ≥0} {f : BooleanFunction n} :
-    d < approxDegree ε f ↔ ∃ ψ : BitString n → ℝ, HasApproxDual (ε : ℝ) d f ψ := by
-  refine ⟨fun h => exists_hasApproxDual_of_not_exists_approx ε.coe_nonneg ?_,
+    d < approxDegree ε f ↔ ∃ ψ : BitString n → ℝ, HasApproxDual (ε : ℝ) d f ψ :=
+  ⟨fun h => exists_hasApproxDual_of_not_exists_approx ε.coe_nonneg fun ⟨_, hp_mem, hp_err⟩ =>
+      (not_le.2 h) (approxDegree_le_of_mem_lowDegree hp_mem hp_err),
     fun ⟨_, hψ⟩ => hψ.lt_approxDegree⟩
-  rintro ⟨p, hp_mem, hp_err⟩
-  exact (not_le.2 h) (approxDegree_le_of_mem_lowDegree hp_mem hp_err)
 
 end DualPolynomials
 
@@ -967,9 +816,8 @@ theorem orbitAverage_apply (G : Subgroup (Equiv.Perm ι)) [DecidablePred (· ∈
     (p : (ι → Bool) → ℝ) (x : ι → Bool) :
     orbitAverage G p x = 𝔼 π ∈ univ.filter (· ∈ G), p (fun i => x (π i)) := by
   classical
-  unfold orbitAverage
-  congr 1
-  exact filter_congr_decidable _ _ _
+  exact congrArg (fun s : Finset (Equiv.Perm ι) => 𝔼 π ∈ s, p fun i => x (π i))
+    (filter_congr_decidable _ _ _)
 
 /-- The finite set of elements of a subgroup `G ≤ Equiv.Perm ι` is nonempty (contains `1`). -/
 private theorem filter_subgroup_nonempty (G : Subgroup (Equiv.Perm ι))
@@ -982,17 +830,14 @@ theorem orbitAverage_perm (G : Subgroup (Equiv.Perm ι)) (p : (ι → Bool) → 
     orbitAverage G p (fun i => x (σ i)) = orbitAverage G p x := by
   classical
   simp only [orbitAverage_apply]
-  refine Finset.expect_equiv (Equiv.mulLeft σ) (fun π => ?_) (fun π _ => rfl)
-  simp only [mem_filter, mem_univ, true_and, Equiv.coe_mulLeft]
-  exact ⟨fun hπ => G.mul_mem hσ hπ, fun hσπ => by
-    simpa only [inv_mul_cancel_left] using G.mul_mem (G.inv_mem hσ) hσπ⟩
+  refine Finset.expect_equiv (Equiv.mulLeft σ) (fun π => ?_) (fun _ _ => rfl)
+  simp only [mem_filter, mem_univ, true_and, Equiv.coe_mulLeft, G.mul_mem_cancel_left hσ]
 
 /-- `orbitAverage G` fixes constant functions. -/
 theorem orbitAverage_const (G : Subgroup (Equiv.Perm ι)) (c : ℝ) (x : ι → Bool) :
     orbitAverage G (fun _ => c) x = c := by
   classical
-  rw [orbitAverage_apply]
-  exact expect_const (filter_subgroup_nonempty G) c
+  exact orbitAverage_apply G _ x ▸ expect_const (filter_subgroup_nonempty G) c
 
 /-- `orbitAverage G` is additive. -/
 theorem orbitAverage_add (G : Subgroup (Equiv.Perm ι)) (p q : (ι → Bool) → ℝ) (x : ι → Bool) :
@@ -1011,11 +856,8 @@ theorem orbitAverage_eq_of_invariant (G : Subgroup (Equiv.Perm ι)) {p : (ι →
     (hp : ∀ π ∈ G, ∀ x, p (fun i => x (π i)) = p x) (x : ι → Bool) :
     orbitAverage G p x = p x := by
   classical
-  rw [orbitAverage_apply]
-  calc 𝔼 π ∈ univ.filter (· ∈ G), p (fun i => x (π i))
-      = 𝔼 _π ∈ univ.filter (· ∈ G), p x :=
-        expect_congr rfl fun π hπ => hp π (mem_filter.1 hπ).2 x
-    _ = p x := expect_const (filter_subgroup_nonempty G) (p x)
+  rw [orbitAverage_apply, expect_congr rfl fun π hπ => hp π (mem_filter.1 hπ).2 x]
+  exact expect_const (filter_subgroup_nonempty G) (p x)
 
 /-- `orbitAverage G` is idempotent. -/
 theorem orbitAverage_idempotent (G : Subgroup (Equiv.Perm ι)) (p : (ι → Bool) → ℝ) :
@@ -1041,8 +883,7 @@ theorem fourierCoeff_orbitAverage_eq_zero (G : Subgroup (Equiv.Perm ι)) {d : �
     {S : Finset ι} (hS : d < #S) : fourierCoeff (orbitAverage G p) S = 0 := by
   classical
   rw [fourierCoeff_orbitAverage]
-  refine expect_eq_zero fun π _ => hp _ ?_
-  simpa only [card_map] using hS
+  exact expect_eq_zero fun _ _ => hp _ (by simpa only [card_map] using hS)
 
 /-- `orbitAverage G` preserves membership in `lowDegree ℝ ι d`. -/
 theorem orbitAverage_mem_lowDegree (G : Subgroup (Equiv.Perm ι)) {d : ℕ}
@@ -1058,8 +899,7 @@ theorem HasPureHighDegree.orbitAverage (G : Subgroup (Equiv.Perm ι)) {d : ℕ}
   classical
   intro S hS
   rw [fourierCoeff_orbitAverage]
-  refine expect_eq_zero fun π _ => hψ _ ?_
-  simpa only [card_map] using hS
+  exact expect_eq_zero fun _ _ => hψ _ (by simpa only [card_map] using hS)
 
 /-- `orbitAverage G` preserves strict sign agreement `0 < signVal (f x) * p x` whenever `f` is
 `G`-invariant. -/
@@ -1069,10 +909,8 @@ theorem orbitAverage_pos_signVal_mul (G : Subgroup (Equiv.Perm ι)) {f : (ι →
     0 < signVal (f x) * orbitAverage G p x := by
   classical
   rw [orbitAverage_apply, mul_expect]
-  have hpt : ∀ π ∈ univ.filter (· ∈ G), 0 < signVal (f x) * p (fun i => x (π i)) := by
-    intro π hπ
-    rw [← hf π (mem_filter.1 hπ).2 x]
-    exact hp _
+  have hpt : ∀ π ∈ univ.filter (· ∈ G), 0 < signVal (f x) * p (fun i => x (π i)) := fun π hπ =>
+    hf π (mem_filter.1 hπ).2 x ▸ hp _
   obtain ⟨π₀, hπ₀⟩ := filter_subgroup_nonempty G
   exact expect_pos' (fun π hπ => (hpt π hπ).le) ⟨π₀, hπ₀, hpt π₀ hπ₀⟩
 
@@ -1089,31 +927,32 @@ theorem exists_invariant_ptf_of_isPTF (G : Subgroup (Equiv.Perm ι)) {d : ℕ}
     fun _ hS => fourierCoeff_orbitAverage_eq_zero G hpdeg hS,
     orbitAverage_pos_signVal_mul G hf hpsign⟩
 
+/-- `orbitAverage G` preserves uniform `ℓ^∞` approximation error `≤ ε` to any `G`-invariant
+target function `g`. -/
+private theorem abs_orbitAverage_sub_le (G : Subgroup (Equiv.Perm ι)) {g p : (ι → Bool) → ℝ}
+    (hg : ∀ π ∈ G, ∀ x, g (fun i => x (π i)) = g x) {ε : ℝ}
+    (hp : ∀ x, |p x - g x| ≤ ε) (x : ι → Bool) :
+    |orbitAverage G p x - g x| ≤ ε := by
+  classical
+  have hne := filter_subgroup_nonempty G
+  rw [orbitAverage_apply, ← expect_const hne (g x), ← expect_sub_distrib]
+  exact (abs_expect_le _ _).trans (expect_le hne fun π hπ => hg π (mem_filter.1 hπ).2 x ▸ hp _)
+
 /-- `orbitAverage G` preserves uniform `ℓ^∞` approximation error `≤ ε` to `bitVal ℝ ∘ f` whenever
 `f` is `G`-invariant. -/
 theorem abs_orbitAverage_sub_bitVal_le (G : Subgroup (Equiv.Perm ι)) {f : (ι → Bool) → Bool}
     (hf : ∀ π ∈ G, ∀ x, f (fun i => x (π i)) = f x) {p : (ι → Bool) → ℝ} {ε : ℝ}
     (hp : ∀ x, |p x - bitVal ℝ (f x)| ≤ ε) (x : ι → Bool) :
-    |orbitAverage G p x - bitVal ℝ (f x)| ≤ ε := by
-  classical
-  have hne := filter_subgroup_nonempty G
-  rw [orbitAverage_apply, ← expect_const hne (bitVal ℝ (f x)), ← expect_sub_distrib]
-  refine (abs_expect_le _ _).trans (expect_le hne fun π hπ => ?_)
-  rw [← hf π (mem_filter.1 hπ).2 x]
-  exact hp _
+    |orbitAverage G p x - bitVal ℝ (f x)| ≤ ε :=
+  abs_orbitAverage_sub_le G (fun π hπ y => congrArg (bitVal ℝ) (hf π hπ y)) hp x
 
 /-- `orbitAverage G` preserves uniform `ℓ^∞` approximation error `≤ ε` to `signVal ∘ f` whenever
 `f` is `G`-invariant. -/
 theorem abs_orbitAverage_sub_signVal_le (G : Subgroup (Equiv.Perm ι)) {f : (ι → Bool) → Bool}
     (hf : ∀ π ∈ G, ∀ x, f (fun i => x (π i)) = f x) {p : (ι → Bool) → ℝ} {ε : ℝ}
     (hp : ∀ x, |p x - signVal (f x)| ≤ ε) (x : ι → Bool) :
-    |orbitAverage G p x - signVal (f x)| ≤ ε := by
-  classical
-  have hne := filter_subgroup_nonempty G
-  rw [orbitAverage_apply, ← expect_const hne (signVal (f x)), ← expect_sub_distrib]
-  refine (abs_expect_le _ _).trans (expect_le hne fun π hπ => ?_)
-  rw [← hf π (mem_filter.1 hπ).2 x]
-  exact hp _
+    |orbitAverage G p x - signVal (f x)| ≤ ε :=
+  abs_orbitAverage_sub_le G (fun π hπ y => congrArg signVal (hf π hπ y)) hp x
 
 /-- Orbit averaging preserves inner product with any `G`-invariant function `g`. -/
 private theorem sum_mul_orbitAverage_eq (G : Subgroup (Equiv.Perm ι)) {g : (ι → Bool) → ℝ}
@@ -1121,70 +960,52 @@ private theorem sum_mul_orbitAverage_eq (G : Subgroup (Equiv.Perm ι)) {g : (ι 
     ∑ x, g x * orbitAverage G ψ x = ∑ x, g x * ψ x := by
   classical
   simp only [orbitAverage_apply, mul_expect]
-  rw [← expect_sum_comm]
-  calc 𝔼 π ∈ univ.filter (· ∈ G), ∑ x, g x * ψ (fun i => x (π i))
-      = 𝔼 _π ∈ univ.filter (· ∈ G), ∑ x, g x * ψ x := by
-        refine expect_congr rfl fun π hπ => ?_
-        refine Fintype.sum_equiv (π.symm.arrowCongr (Equiv.refl Bool)) _ _ fun x => ?_
-        have harg : (fun i => x (π i)) = (π.symm.arrowCongr (Equiv.refl Bool)) x := rfl
-        rw [← hg π (mem_filter.1 hπ).2 x, harg]
-    _ = ∑ x, g x * ψ x := expect_const (filter_subgroup_nonempty G) _
+  rw [← expect_sum_comm, expect_congr rfl fun π hπ =>
+    Fintype.sum_equiv (π.symm.arrowCongr (Equiv.refl Bool)) _ (fun x => g x * ψ x) fun x => by
+      rw [← hg π (mem_filter.1 hπ).2 x]
+      rfl]
+  exact expect_const (filter_subgroup_nonempty G) _
 
 /-- Orbit averaging cannot increase the `ℓ¹` norm `∑ x, |ψ x|`. -/
 theorem sum_abs_orbitAverage_le (G : Subgroup (Equiv.Perm ι)) (ψ : (ι → Bool) → ℝ) :
     ∑ x, |orbitAverage G ψ x| ≤ ∑ x, |ψ x| := by
   classical
-  have h1 : ∑ x : ι → Bool, |orbitAverage G ψ x| ≤
-      ∑ x : ι → Bool, 𝔼 π ∈ univ.filter (· ∈ G), |ψ (fun i => x (π i))| :=
-    sum_le_sum fun x _ => by
-      rw [orbitAverage_apply]
-      exact abs_expect_le _ _
-  refine h1.trans_eq ?_
-  rw [← expect_sum_comm]
-  calc 𝔼 π ∈ univ.filter (· ∈ G), ∑ x : ι → Bool, |ψ (fun i => x (π i))|
-      = 𝔼 _π ∈ univ.filter (· ∈ G), ∑ x : ι → Bool, |ψ x| :=
-        expect_congr rfl fun π _ =>
-          Fintype.sum_equiv (π.symm.arrowCongr (Equiv.refl Bool)) _ _ fun _ => rfl
-    _ = ∑ x : ι → Bool, |ψ x| := expect_const (filter_subgroup_nonempty G) _
+  calc ∑ x, |orbitAverage G ψ x|
+      ≤ ∑ x, orbitAverage G (fun y => |ψ y|) x :=
+        sum_le_sum fun x _ => by
+          rw [orbitAverage_apply, orbitAverage_apply]
+          exact abs_expect_le _ _
+    _ = ∑ x, |ψ x| := by
+        simpa only [one_mul] using
+          sum_mul_orbitAverage_eq G (g := fun _ => 1) (fun _ _ _ => rfl) (fun y => |ψ y|)
 
 /-- `orbitAverage G` preserves `HasSignDual d f` whenever `f` is `G`-invariant. -/
 theorem HasSignDual.orbitAverage (G : Subgroup (Equiv.Perm ι)) {d : ℕ} {f : (ι → Bool) → Bool}
     (hf : ∀ π ∈ G, ∀ x, f (fun i => x (π i)) = f x) {ψ : (ι → Bool) → ℝ}
     (hψ : HasSignDual d f ψ) : HasSignDual d f (BooleanAnalysis.orbitAverage G ψ) := by
   classical
-  refine ⟨hψ.pureHighDegree.orbitAverage G, fun x => ?_, ?_⟩
-  · rw [orbitAverage_apply, mul_expect]
-    refine expect_nonneg fun π hπ => ?_
-    rw [← hf π (mem_filter.1 hπ).2 x]
-    exact hψ.nonneg _
-  · rw [sum_mul_orbitAverage_eq G (fun π hπ x => congrArg signVal (hf π hπ x)) ψ]
-    exact hψ.sum_pos
+  exact ⟨hψ.pureHighDegree.orbitAverage G, fun x => by
+      rw [orbitAverage_apply, mul_expect]
+      exact expect_nonneg fun π hπ => hf π (mem_filter.1 hπ).2 x ▸ hψ.nonneg _,
+    (sum_mul_orbitAverage_eq G (g := fun x => signVal (f x))
+      (fun π hπ x => congrArg signVal (hf π hπ x)) ψ).symm ▸ hψ.sum_pos⟩
 
 /-- `orbitAverage G` preserves `HasApproxDual ε d f` whenever `0 ≤ ε` and `f` is `G`-invariant. -/
 theorem HasApproxDual.orbitAverage (G : Subgroup (Equiv.Perm ι)) {ε : ℝ} (hε : 0 ≤ ε) {d : ℕ}
     {f : (ι → Bool) → Bool} (hf : ∀ π ∈ G, ∀ x, f (fun i => x (π i)) = f x)
     {ψ : (ι → Bool) → ℝ} (hψ : HasApproxDual ε d f ψ) :
     HasApproxDual ε d f (BooleanAnalysis.orbitAverage G ψ) := by
-  have hcorr : ∑ x, bitVal ℝ (f x) * BooleanAnalysis.orbitAverage G ψ x =
-      ∑ x, bitVal ℝ (f x) * ψ x :=
-    sum_mul_orbitAverage_eq G (fun π hπ x => congrArg (bitVal ℝ) (hf π hπ x)) ψ
-  have hl1 : ∑ x, |BooleanAnalysis.orbitAverage G ψ x| ≤ ∑ x, |ψ x| :=
-    sum_abs_orbitAverage_le G ψ
+  have hcorr := sum_mul_orbitAverage_eq G (g := fun x => bitVal ℝ (f x))
+    (fun π hπ x => congrArg (bitVal ℝ) (hf π hπ x)) ψ
   have hgt : ε * ∑ x, |BooleanAnalysis.orbitAverage G ψ x| <
-      ∑ x, bitVal ℝ (f x) * BooleanAnalysis.orbitAverage G ψ x := by
-    rw [hcorr]
-    exact (mul_le_mul_of_nonneg_left hl1 hε).trans_lt hψ.corr_gt
-  have hpos : 0 < ∑ x, |BooleanAnalysis.orbitAverage G ψ x| := by
-    have hle_abs : ∑ x, bitVal ℝ (f x) * BooleanAnalysis.orbitAverage G ψ x ≤
-        ∑ x, |BooleanAnalysis.orbitAverage G ψ x| :=
-      sum_le_sum fun x _ => by
-        cases f x
-        · simp only [bitVal_false, zero_mul, abs_nonneg]
-        · simp only [bitVal_true, one_mul, le_abs_self]
-    have h0le : 0 ≤ ε * ∑ x, |BooleanAnalysis.orbitAverage G ψ x| :=
-      mul_nonneg hε (sum_nonneg fun _ _ => abs_nonneg _)
-    linarith
-  exact ⟨hψ.pureHighDegree.orbitAverage G, hpos, hgt⟩
+      ∑ x, bitVal ℝ (f x) * BooleanAnalysis.orbitAverage G ψ x :=
+    hcorr ▸ (mul_le_mul_of_nonneg_left (sum_abs_orbitAverage_le G ψ) hε).trans_lt hψ.corr_gt
+  have hle_abs : ∑ x, bitVal ℝ (f x) * BooleanAnalysis.orbitAverage G ψ x ≤
+      ∑ x, |BooleanAnalysis.orbitAverage G ψ x| := sum_le_sum fun x _ => by
+    cases f x <;> simp [abs_nonneg, le_abs_self]
+  have h0le : 0 ≤ ε * ∑ x, |BooleanAnalysis.orbitAverage G ψ x| :=
+    mul_nonneg hε (sum_nonneg fun _ _ => abs_nonneg _)
+  exact ⟨hψ.pureHighDegree.orbitAverage G, by linarith, hgt⟩
 
 /-! #### Full symmetric-group symmetrization (`symmetrize`) -/
 
@@ -1196,10 +1017,8 @@ noncomputable def symmetrize (p : (ι → Bool) → ℝ) : (ι → Bool) → ℝ
 theorem symmetrize_apply (p : (ι → Bool) → ℝ) (x : ι → Bool) :
     symmetrize p x = 𝔼 π : Equiv.Perm ι, p (fun i => x (π i)) := by
   classical
-  rw [symmetrize, orbitAverage_apply]
-  have htop : univ.filter (· ∈ (⊤ : Subgroup (Equiv.Perm ι))) = univ :=
-    filter_true_of_mem fun _ _ => Subgroup.mem_top _
-  rw [htop]
+  rw [symmetrize, orbitAverage_apply,
+    filter_true_of_mem fun _ _ => Subgroup.mem_top _]
 
 /-- `symmetrize p` is invariant under every coordinate permutation. -/
 theorem symmetrize_perm (p : (ι → Bool) → ℝ) (σ : Equiv.Perm ι) (x : ι → Bool) :
@@ -1216,23 +1035,21 @@ theorem symmetrize_eq_of_weight_eq (p : (ι → Bool) → ℝ) {x y : ι → Boo
   obtain ⟨e₁⟩ := Fintype.card_eq.1 htrue
   obtain ⟨e₂⟩ := Fintype.card_eq.1 hfalse
   let σ : Equiv.Perm ι := e₁.subtypeCongr e₂
-  have hσ (i : ι) : x (σ i) = y i := by
-    by_cases hi : y i = true
-    · have hstep : σ i = (e₁ ⟨i, hi⟩ : ι) := by
-        simp only [σ, Equiv.subtypeCongr, Equiv.trans_apply, Equiv.sumCongr_apply]
-        rw [Equiv.sumCompl_symm_apply_of_pos (p := fun j => y j = true) hi]
-        rfl
-      rw [hi, hstep]
-      exact (e₁ ⟨i, hi⟩).property
-    · have hstep : σ i = (e₂ ⟨i, hi⟩ : ι) := by
-        simp only [σ, Equiv.subtypeCongr, Equiv.trans_apply, Equiv.sumCongr_apply]
-        rw [Equiv.sumCompl_symm_apply_of_neg (p := fun j => y j = true) hi]
-        rfl
-      have hfalse' : ¬ x (σ i) = true := hstep.symm ▸ (e₂ ⟨i, hi⟩).property
-      rw [Bool.eq_false_iff.2 hi, Bool.eq_false_iff.2 hfalse']
   rw [← symmetrize_perm p σ x]
-  congr 1
-  exact funext hσ
+  refine congrArg (symmetrize p) (funext fun i => ?_)
+  by_cases hi : y i = true
+  · have h1 : σ i = (e₁ ⟨i, hi⟩ : ι) := by
+      simp only [σ, Equiv.subtypeCongr, Equiv.trans_apply, Equiv.sumCongr_apply,
+        Equiv.sumCompl_symm_apply_of_pos (p := fun j => y j = true) hi]
+      rfl
+    rw [hi, h1]
+    exact (e₁ ⟨i, hi⟩).property
+  · have h2 : σ i = (e₂ ⟨i, hi⟩ : ι) := by
+      simp only [σ, Equiv.subtypeCongr, Equiv.trans_apply, Equiv.sumCongr_apply,
+        Equiv.sumCompl_symm_apply_of_neg (p := fun j => y j = true) hi]
+      rfl
+    have hfalse' : ¬ x (σ i) = true := h2.symm ▸ (e₂ ⟨i, hi⟩).property
+    rw [Bool.eq_false_iff.2 hi, Bool.eq_false_iff.2 hfalse']
 
 /-- Every symmetric `f : BooleanFunction n` is invariant under every permutation in `⊤`. -/
 private theorem isSymmetric_perm_invariant {n : ℕ} {f : BooleanFunction n} (hf : f.IsSymmetric)

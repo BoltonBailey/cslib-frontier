@@ -22,9 +22,7 @@ import CslibFrontier.Tactic.TotalDegree
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.FinIndex
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Algebra.MvPolynomial.CommRing
-import Mathlib.Algebra.Polynomial.Eval.Coeff
-import Mathlib.Tactic.ComputeDegree
+import Mathlib.Tactic.ComputeDegree -- shake: keep
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -107,14 +105,9 @@ private theorem le_natDegree_of_alt_sign {r : ℕ} {q : ℝ[X]} {pts : Fin (r + 
     r ≤ q.natDegree := by
   rcases Nat.eq_zero_or_pos r with rfl | hr
   · exact Nat.zero_le _
-  have hq0 : q ≠ 0 := fun hzero => by
-    have h0 := halt ⟨0, hr⟩
-    rw [hzero, eval_zero, zero_mul] at h0
-    exact lt_irrefl 0 h0
-  have hex : ∀ i : Fin r, ∃ z ∈ Set.Ioo (pts i.castSucc) (pts i.succ), q.eval z = 0 :=
-    fun i => Cslib.ForMathlib.Polynomial.exists_root_Ioo_of_mul_neg
-      (hmono Fin.castSucc_lt_succ) (halt i)
-  choose z hzIoo hzroot using hex
+  have hq0 : q ≠ 0 := fun h => by simpa [h] using halt ⟨0, hr⟩
+  choose z hzIoo hzroot using fun i =>
+    Cslib.ForMathlib.Polynomial.exists_root_Ioo_of_mul_neg (hmono Fin.castSucc_lt_succ) (halt i)
   have hzmono : StrictMono z := fun i j hij =>
     ((hzIoo i).2.trans_le (hmono.monotone (by fin_index))).trans (hzIoo j).1
   simpa only [Finset.card_univ, Fintype.card_fin] using
@@ -138,134 +131,47 @@ private def blockEquiv (w s : ℕ) : (Fin s → Fin w → Bool) ≃ BitString (s
 
 private theorem blockEquiv_apply {w s : ℕ} (y : Fin s → Fin w → Bool) (j : Fin s) (i : Fin w) :
     blockEquiv w s y (finProdFinEquiv (j, i)) = y j i := by
-  simp only [blockEquiv, Equiv.trans_apply, Equiv.arrowCongr_apply, Function.comp_apply,
-    Equiv.refl_apply, Equiv.curry_symm_apply, Function.uncurry_apply_pair,
-    Equiv.symm_apply_apply]
+  simp [blockEquiv]
 
 /-- The block-weight layer corresponds to the product of single-block weight layers. -/
 private theorem blockLayer_eq_map (w s : ℕ) (k : Fin s → ℕ) :
     blockLayer w s k =
-      (Fintype.piFinset fun j : Fin s => {z : Fin w → Bool | weight z = k j}).map
+      (Fintype.piFinset fun j : Fin s => weightLayer w (k j)).map
         (blockEquiv w s).toEmbedding := by
   ext x
-  simp only [blockLayer, mem_filter, mem_univ, true_and, mem_map, Fintype.mem_piFinset,
-    Equiv.toEmbedding_apply]
-  constructor
-  · intro hx
-    refine ⟨(blockEquiv w s).symm x, fun j => ?_, Equiv.apply_symm_apply _ _⟩
-    have hfun : (blockEquiv w s).symm x j = fun i : Fin w => x (finProdFinEquiv (j, i)) := by
-      funext i
-      rw [← blockEquiv_apply ((blockEquiv w s).symm x) j i, Equiv.apply_symm_apply]
-    rw [hfun]
-    exact hx j
-  · rintro ⟨y, hy, rfl⟩ j
-    have hfun : (fun i : Fin w => blockEquiv w s y (finProdFinEquiv (j, i))) = y j := by
-      funext i
-      exact blockEquiv_apply y j i
-    rw [hfun]
-    exact hy j
+  simp only [blockLayer, mem_filter, mem_univ, true_and, mem_map_equiv, Fintype.mem_piFinset,
+    mem_weightLayer]
+  rfl
 
 /-- Whenever every block weight `k j` is at most `w`, the layer `blockLayer w s k` is nonempty. -/
 theorem blockLayer_nonempty {w s : ℕ} {k : Fin s → ℕ} (hk : ∀ j, k j ≤ w) :
     (blockLayer w s k).Nonempty := by
-  refine ⟨blockEquiv w s (fun j i => decide (i.val < k j)), ?_⟩
-  simp only [blockLayer, mem_filter, mem_univ, true_and]
-  intro j
-  have hfun : (fun i : Fin w => blockEquiv w s (fun j' i' => decide (i'.val < k j'))
-      (finProdFinEquiv (j, i))) = fun i : Fin w => decide (i.val < k j) := by
-    funext i
-    exact blockEquiv_apply _ j i
-  rw [hfun, weight]
-  have hbij : #{i : Fin w | decide (i.val < k j) = true} = #(range (k j)) := by
-    refine card_bij (fun i _ => i.val) (fun i hi => ?_) (fun i₁ _ i₂ _ h => Fin.ext h)
-      (fun a ha => ?_)
-    · simp only [mem_filter, mem_univ, true_and, decide_eq_true_eq] at hi
-      exact mem_range.2 hi
-    · have ha' : a < k j := mem_range.1 ha
-      exact ⟨⟨a, lt_of_lt_of_le ha' (hk j)⟩,
-        mem_filter.2 ⟨mem_univ _, decide_eq_true ha'⟩, rfl⟩
-  rw [hbij, card_range]
+  rw [blockLayer_eq_map, map_nonempty]
+  exact Fintype.piFinset_nonempty.2 fun j => weightLayer_nonempty (hk j)
 
 /-- Product-expectation identity for `multiLayerAverage` of a product of block functions. -/
 private theorem multiLayerAverage_prod {w s : ℕ} (k : Fin s → ℕ)
     (g : Fin s → (Fin w → Bool) → ℝ) :
     multiLayerAverage w s (fun x => ∏ j, g j (fun i => x (finProdFinEquiv (j, i)))) k =
       ∏ j : Fin s, layerAverage (g j) (k j) := by
-  set L : Fin s → Finset (Fin w → Bool) := fun j => {z : Fin w → Bool | weight z = k j}
   rw [multiLayerAverage, blockLayer_eq_map, expect_eq_sum_div_card, sum_map, card_map]
-  have hcongr : ∀ y ∈ Fintype.piFinset L,
-      (∏ j : Fin s, g j (fun i => (blockEquiv w s).toEmbedding y (finProdFinEquiv (j, i)))) =
-        ∏ j : Fin s, g j (y j) := fun y _ =>
-    prod_congr rfl fun j _ => by
-      congr 1
-      funext i
-      exact blockEquiv_apply y j i
-  rw [sum_congr rfl hcongr]
-  simp only [layerAverage, expect_eq_sum_div_card]
-  have hsum : ∑ y ∈ Fintype.piFinset L, ∏ j : Fin s, g j (y j) =
-      ∏ j : Fin s, ∑ z ∈ L j, g j z := by
-    have hcoe : ∏ j : Fin s, ∑ z ∈ L j, g j z = ∏ j : Fin s, ∑ z : L j, g j z.val :=
-      prod_congr rfl fun j _ => (sum_coe_sort (L j) (g j)).symm
-    rw [hcoe, Fintype.prod_sum]
-    refine sum_bij (fun y hy => fun j => ⟨y j, Fintype.mem_piFinset.1 hy j⟩)
-      (fun _ _ => mem_univ _) ?_ ?_ (fun _ _ => rfl)
-    · intro y₁ _ y₂ _ heq
-      funext j
-      exact congrArg Subtype.val (congrFun heq j)
-    · intro f _
-      refine ⟨fun j => (f j).val, Fintype.mem_piFinset.2 fun j => (f j).property, ?_⟩
-      funext j
-      rfl
-  rw [hsum, Fintype.card_piFinset, Nat.cast_prod, ← prod_div_distrib]
+  simp only [Equiv.toEmbedding_apply, blockEquiv_apply, layerAverage, expect_eq_sum_div_card,
+    weightLayer, Fintype.card_piFinset, Nat.cast_prod, prod_div_distrib]
+  rw [Finset.prod_univ_sum]
 
 /-- A monomial on `Fin (s * w)` factors across the `s` tribes. -/
 private theorem monomial_eq_prod_tribePart {w s : ℕ} (T : Finset (Fin (s * w)))
     (x : BitString (s * w)) :
     monomial ℝ T x =
       ∏ j : Fin s, monomial ℝ (tribePart T j) (fun i => x (finProdFinEquiv (j, i))) := by
-  simp only [monomial]
-  have hpart : T = univ.biUnion (fun j : Fin s =>
-      (tribePart T j).map ⟨fun i => finProdFinEquiv (j, i), fun _ _ h =>
-        congrArg Prod.snd (finProdFinEquiv.injective h)⟩) := by
-    ext u
-    simp only [mem_biUnion, mem_univ, true_and, mem_map, mem_tribePart]
-    constructor
-    · intro hu
-      have heta : finProdFinEquiv ((finProdFinEquiv.symm u).1, (finProdFinEquiv.symm u).2) = u := by
-        rw [Prod.mk.eta, Equiv.apply_symm_apply]
-      exact ⟨(finProdFinEquiv.symm u).1, (finProdFinEquiv.symm u).2, heta.symm ▸ hu, heta⟩
-    · rintro ⟨j, i, hi, rfl⟩
-      exact hi
-  have hdisj : Set.PairwiseDisjoint (↑(univ : Finset (Fin s)))
-      (fun j : Fin s => (tribePart T j).map ⟨fun i => finProdFinEquiv (j, i), fun _ _ h =>
-        congrArg Prod.snd (finProdFinEquiv.injective h)⟩) := by
-    intro j₁ _ j₂ _ hne
-    dsimp only [Function.onFun]
-    rw [disjoint_left]
-    intro u hu₁ hu₂
-    obtain ⟨i₁, -, rfl⟩ := mem_map.1 hu₁
-    obtain ⟨i₂, -, heq⟩ := mem_map.1 hu₂
-    exact hne (congrArg Prod.fst (finProdFinEquiv.injective heq)).symm
-  conv_lhs => rw [hpart]
-  rw [prod_biUnion hdisj]
+  conv_lhs => rw [monomial, ← univ_inter T, ← prod_ite_mem]
+  rw [Fintype.prod_equiv finProdFinEquiv.symm _ (fun p : Fin s × Fin w =>
+      if finProdFinEquiv p ∈ T then bitVal ℝ (x (finProdFinEquiv p)) else 1)
+      (fun _ => by rw [Equiv.apply_symm_apply]),
+    Fintype.prod_prod_type]
   refine prod_congr rfl fun j _ => ?_
-  rw [prod_map]
-  rfl
-
-/-- Total degree of a univariate polynomial lifted to variable `j` of `MvPolynomial (Fin s) ℝ`. -/
-private theorem totalDegree_aeval_X_le {s : ℕ} (j : Fin s) (p : ℝ[X]) :
-    (Polynomial.aeval (MvPolynomial.X j : MvPolynomial (Fin s) ℝ) p).totalDegree ≤
-      p.natDegree := by
-  rw [Polynomial.aeval_eq_sum_range]
-  total_degree
-
-/-- Evaluating a univariate polynomial lifted to `MvPolynomial.X j` at a point `v`. -/
-private theorem eval_aeval_X {s : ℕ} (j : Fin s) (v : Fin s → ℝ) (p : ℝ[X]) :
-    MvPolynomial.eval v (Polynomial.aeval (MvPolynomial.X j) p) = p.eval (v j) := by
-  rw [Polynomial.aeval_eq_sum_range, Polynomial.eval_eq_sum_range, map_sum]
-  refine sum_congr rfl fun i _ => ?_
-  rw [Algebra.smul_def, map_mul, MvPolynomial.algebraMap_eq, MvPolynomial.eval_C, map_pow,
-    MvPolynomial.eval_X]
+  rw [monomial, ← univ_inter (tribePart T j), ← prod_ite_mem]
+  exact prod_congr rfl fun i _ => by simp [mem_tribePart]
 
 /-- **Multi-block Minsky–Papert symmetrization**: the block-layer averages of any function
 `f ∈ lowDegree ℝ (Fin (s * w)) D` are interpolated at all block-weight vectors `k : Fin s → ℕ`
@@ -285,85 +191,77 @@ theorem exists_mvPoly_totalDegree_le_eval_eq_multiLayerAverage {w s D : ℕ}
     refine ⟨∏ j : Fin s, Polynomial.aeval (MvPolynomial.X j) (q j), ?_, fun k hk => ?_⟩
     · refine (MvPolynomial.totalDegree_finsetProd _ _).trans ?_
       calc ∑ j : Fin s, (Polynomial.aeval (MvPolynomial.X j) (q j)).totalDegree
-          ≤ ∑ j : Fin s, (q j).natDegree := sum_le_sum fun j _ => totalDegree_aeval_X_le j (q j)
-        _ ≤ ∑ j : Fin s, #(tribePart T j) := sum_le_sum fun j _ =>
-            (natDegree_C_mul_le _ _).trans (Polynomial.natDegree_binomPoly_le ℝ _)
+          ≤ ∑ j : Fin s, #(tribePart T j) := sum_le_sum fun j _ =>
+            (show (Polynomial.aeval (MvPolynomial.X j) (q j)).totalDegree ≤ (q j).natDegree by
+              rw [Polynomial.aeval_eq_sum_range]
+              total_degree).trans <|
+              (natDegree_C_mul_le _ _).trans (Polynomial.natDegree_binomPoly_le ℝ _)
         _ = #T := (card_eq_sum_card_tribePart T).symm
         _ ≤ D := hT
-    · have hmon : monomial ℝ T = fun x =>
-          ∏ j : Fin s, monomial ℝ (tribePart T j) (fun i => x (finProdFinEquiv (j, i))) :=
-        funext (monomial_eq_prod_tribePart T)
-      rw [hmon, multiLayerAverage_prod, map_prod]
+    · rw [show monomial ℝ T = _ from funext (monomial_eq_prod_tribePart T),
+        multiLayerAverage_prod, map_prod]
       refine prod_congr rfl fun j _ => ?_
-      have hkj : k j ≤ Fintype.card (Fin w) := (hk j).trans_eq (Fintype.card_fin w).symm
-      rw [eval_aeval_X, layerAverage_monomial (tribePart T j) hkj, Fintype.card_fin]
-      dsimp only [q]
-      rw [eval_mul, eval_C, Polynomial.eval_binomPoly_natCast_of_charZero, div_eq_inv_mul]
-  | zero =>
-    exact ⟨0, by simp, fun _ _ => by simp [multiLayerAverage]⟩
-  | add f g _ _ hf hg =>
+      rw [show MvPolynomial.eval (fun j => (k j : ℝ)) (Polynomial.aeval (MvPolynomial.X j) (q j)) =
+          (q j).eval (k j : ℝ) by
+            simpa using (Polynomial.aeval_algHom_apply (MvPolynomial.aeval fun j => (k j : ℝ))
+              (MvPolynomial.X j) (q j)).symm,
+        layerAverage_monomial (tribePart T j) (by simpa using hk j), Fintype.card_fin]
+      simp [q, Polynomial.eval_binomPoly_natCast_of_charZero, div_eq_inv_mul]
+  | zero => exact ⟨0, by simp, fun _ _ => by simp [multiLayerAverage]⟩
+  | add _ _ _ _ hf hg =>
     obtain ⟨P, hP, hPf⟩ := hf
     obtain ⟨Q, hQ, hQg⟩ := hg
     exact ⟨P + Q, by total_degree, fun k hk => by
       simp [hPf k hk, hQg k hk, multiLayerAverage, expect_add_distrib]⟩
-  | smul a f _ hf =>
+  | smul a _ _ hf =>
     obtain ⟨P, hP, hPf⟩ := hf
     exact ⟨a • P, by total_degree, fun k hk => by
       simp [hPf k hk, multiLayerAverage, mul_expect]⟩
 
 /-! ### Exact Minsky–Papert threshold degree bounds for `tribes` -/
 
+private theorem tribes_eq_true_iff_exists_weight {w s : ℕ} {x : BitString (s * w)} :
+    tribes w s x = true ↔
+      ∃ j : Fin s, weight (fun i : Fin w => x (finProdFinEquiv (j, i))) = w := by
+  have h (z : BitString w) : (∀ i, z i = true) ↔ weight z = Fintype.card (Fin w) := by
+    rw [weight, card_eq_iff_eq_univ, eq_univ_iff_forall]
+    simp
+  simpa [tribes_eq_true_iff, Fintype.card_fin] using exists_congr fun j => h _
+
 /-- **PTF degree upper bound for Tribes**: `tribes w s` is a polynomial threshold function of
 degree at most `s`, witnessed by `(∏ j, (w - weight_j x)) - 1 / 2` [MinskyPapert1969]. -/
 theorem isPTF_tribes (w s : ℕ) : IsPTF s (tribes w s) := by
   let blockGap : Fin s → BitString (s * w) → ℝ := fun j x =>
-    ∑ i : Fin w, (1 - bitVal ℝ (x (finProdFinEquiv (j, i))))
+    (w : ℝ) - (weight (fun i : Fin w => x (finProdFinEquiv (j, i))) : ℝ)
   let p : BitString (s * w) → ℝ := fun x => (∏ j : Fin s, blockGap j x) - 1 / 2
-  have hgap_deg (j : Fin s) : blockGap j ∈ lowDegree ℝ (Fin (s * w)) 1 := by
-    have hfun : blockGap j =
-        ∑ i : Fin w, ((fun _ : BitString (s * w) => (1 : ℝ)) -
-          fun x => bitVal ℝ (x (finProdFinEquiv (j, i)))) := by
-      funext x
-      simp only [blockGap, Finset.sum_apply, Pi.sub_apply]
-    rw [hfun]
-    exact sum_mem_lowDegree _ fun i _ =>
-      sub_mem (const_mem_lowDegree 1 1) (bitVal_mem_lowDegree (finProdFinEquiv (j, i)))
+  have hgap_deg (j : Fin s) : blockGap j ∈ lowDegree ℝ (Fin (s * w)) 1 :=
+    sub_mem (const_mem_lowDegree 1 (w : ℝ))
+      (comp_mem_lowDegree (fun i => bitVal_mem_lowDegree (finProdFinEquiv (j, i)))
+        weight_mem_lowDegree)
   have hp_deg : p ∈ lowDegree ℝ (Fin (s * w)) s := by
-    have hfun : p = (∏ j : Fin s, blockGap j) - fun _ => (1 / 2 : ℝ) := by
-      funext x
-      simp only [p, Pi.sub_apply, Finset.prod_apply]
+    have hfun : p = (∏ j : Fin s, blockGap j) - fun _ => (1 / 2 : ℝ) :=
+      funext fun x => by simp [p, Finset.prod_apply]
     rw [hfun]
     refine sub_mem ?_ (const_mem_lowDegree s (1 / 2))
     simpa only [card_univ, Fintype.card_fin, mul_one] using
       prod_mem_lowDegree (univ : Finset (Fin s)) fun j _ => hgap_deg j
   refine isPTF_iff.2 ⟨p, mem_lowDegree_iff_fourierCoeff_eq_zero.1 hp_deg, fun x => ?_⟩
   by_cases h : tribes w s x = true
-  · obtain ⟨j₀, hj₀⟩ := tribes_eq_true_iff.1 h
-    have hzero : blockGap j₀ x = 0 :=
-      sum_eq_zero fun i _ => by rw [hj₀ i, bitVal_true, sub_self]
-    have hprod : ∏ j : Fin s, blockGap j x = 0 := prod_eq_zero (mem_univ j₀) hzero
-    rw [h, signVal_true]
-    dsimp only [p]
-    rw [hprod]
-    norm_num
-  · have hfalse : tribes w s x = false := Bool.eq_false_iff.2 h
-    have hge1 : ∀ j : Fin s, (1 : ℝ) ≤ blockGap j x := fun j => by
-      have hex : ∃ i : Fin w, x (finProdFinEquiv (j, i)) = false := by
-        by_contra hall
-        push Not at hall
-        exact h (tribes_eq_true_iff.2 ⟨j, fun i => Bool.eq_true_of_not_eq_false (hall i)⟩)
-      obtain ⟨i₀, hi₀⟩ := hex
-      have hnonneg : ∀ i ∈ (univ : Finset (Fin w)),
-          (0 : ℝ) ≤ 1 - bitVal ℝ (x (finProdFinEquiv (j, i))) := fun i _ => by
-        cases x (finProdFinEquiv (j, i)) <;> simp only [bitVal_false, bitVal_true] <;> norm_num
-      calc (1 : ℝ) = 1 - bitVal ℝ (x (finProdFinEquiv (j, i₀))) := by
-            rw [hi₀, bitVal_false, sub_zero]
-        _ ≤ ∑ i : Fin w, (1 - bitVal ℝ (x (finProdFinEquiv (j, i)))) :=
-            single_le_sum hnonneg (mem_univ i₀)
-    have hprod : (1 : ℝ) ≤ ∏ j : Fin s, blockGap j x :=
-      Finset.one_le_prod₀ fun j _ => hge1 j
-    rw [hfalse, signVal_false]
-    dsimp only [p]
+  · obtain ⟨j₀, hj₀⟩ := tribes_eq_true_iff_exists_weight.1 h
+    have hprod : ∏ j : Fin s, blockGap j x = 0 :=
+      prod_eq_zero (mem_univ j₀) (by simp [blockGap, hj₀])
+    simp [h, p, hprod]
+  · have hge1 : ∀ j : Fin s, (1 : ℝ) ≤ blockGap j x := fun j => by
+      have hne : weight (fun i : Fin w => x (finProdFinEquiv (j, i))) ≠ w := fun heq =>
+        h (tribes_eq_true_iff_exists_weight.2 ⟨j, heq⟩)
+      have hle : weight (fun i : Fin w => x (finProdFinEquiv (j, i))) + 1 ≤ w :=
+        lt_of_le_of_ne (weight_le_length _) hne
+      have hle' : (weight (fun i : Fin w => x (finProdFinEquiv (j, i))) : ℝ) + 1 ≤ w := by
+        exact_mod_cast hle
+      dsimp only [blockGap]
+      linarith
+    have hprod : (1 : ℝ) ≤ ∏ j : Fin s, blockGap j x := Finset.one_le_prod₀ fun j _ => hge1 j
+    simp only [Bool.eq_false_iff.2 h, signVal_false, one_mul, p]
     linarith
 
 /-- On any block-weight vector `k` with `∀ j, k j ≤ w` and some full block `k j = w`, every string
@@ -374,24 +272,9 @@ private theorem multiLayerAverage_neg_of_eq_width {w s : ℕ} {p : BitString (s 
     (hex : ∃ j, k j = w) : multiLayerAverage w s p k < 0 := by
   rw [multiLayerAverage, ← neg_pos, ← expect_neg_distrib]
   have hpt : ∀ x ∈ blockLayer w s k, 0 < -p x := fun x hx => by
-    have htribes : tribes w s x = true := by
-      obtain ⟨j, hj⟩ := hex
-      have hwx : weight (fun i : Fin w => x (finProdFinEquiv (j, i))) = w :=
-        hj ▸ (mem_filter.1 hx).2 j
-      refine tribes_eq_true_iff.2 ⟨j, fun i => ?_⟩
-      by_contra hfalse
-      have hlt : weight (fun i' : Fin w => x (finProdFinEquiv (j, i'))) < w := by
-        calc weight (fun i' : Fin w => x (finProdFinEquiv (j, i')))
-            < #(univ : Finset (Fin w)) :=
-              card_lt_card (Finset.ssubset_iff_subset_ne.2 ⟨subset_univ _, fun heq => by
-                have hmem : i ∈ ({i' : Fin w | x (finProdFinEquiv (j, i')) = true} :
-                    Finset (Fin w)) := heq.symm ▸ mem_univ i
-                exact hfalse (mem_filter.1 hmem).2⟩)
-          _ = w := by rw [card_univ, Fintype.card_fin]
-      omega
-    have hpos := hpsign x
-    rw [htribes, signVal_true, neg_one_mul] at hpos
-    exact hpos
+    have ht : tribes w s x = true :=
+      tribes_eq_true_iff_exists_weight.2 (hex.elim fun j hj => ⟨j, hj ▸ (mem_filter.1 hx).2 j⟩)
+    simpa [ht] using hpsign x
   obtain ⟨x₀, hx₀⟩ := blockLayer_nonempty hk
   exact expect_pos' (fun x hx => (hpt x hx).le) ⟨x₀, hx₀, hpt x₀ hx₀⟩
 
@@ -401,22 +284,13 @@ average over `blockLayer w s k`. -/
 private theorem multiLayerAverage_pos_of_lt_width {w s : ℕ} {p : BitString (s * w) → ℝ}
     (hpsign : ∀ x, 0 < signVal (tribes w s x) * p x) {k : Fin s → ℕ} (hk : ∀ j, k j < w) :
     0 < multiLayerAverage w s p k := by
-  have hkle : ∀ j, k j ≤ w := fun j => (hk j).le
   rw [multiLayerAverage]
   have hpt : ∀ x ∈ blockLayer w s k, 0 < p x := fun x hx => by
-    have htribes : tribes w s x = false := by
-      rw [Bool.eq_false_iff]
-      intro htrue
-      obtain ⟨j, hj⟩ := tribes_eq_true_iff.1 htrue
-      have hwx : weight (fun i : Fin w => x (finProdFinEquiv (j, i))) = w := by
-        rw [weight, filter_true_of_mem fun i _ => hj i, card_univ, Fintype.card_fin]
-      have hkj := (mem_filter.1 hx).2 j
-      have := hk j
-      omega
-    have hpos := hpsign x
-    rw [htribes, signVal_false, one_mul] at hpos
-    exact hpos
-  obtain ⟨x₀, hx₀⟩ := blockLayer_nonempty hkle
+    have hf : tribes w s x = false := Bool.eq_false_iff.2 fun h =>
+      let ⟨j, hj⟩ := tribes_eq_true_iff_exists_weight.1 h
+      (hk j).ne ((mem_filter.1 hx).2 j ▸ hj)
+    simpa [hf] using hpsign x
+  obtain ⟨x₀, hx₀⟩ := blockLayer_nonempty fun j => (hk j).le
   exact expect_pos' (fun x hx => (hpt x hx).le) ⟨x₀, hx₀, hpt x₀ hx₀⟩
 
 /-- Parabolic curve `u_j(t) = w - (t - (2 j + 1)) ^ 2` for `j < m`, `0` for `m ≤ j`. -/
@@ -436,17 +310,12 @@ private theorem eval_mpParabola_natCast {w s m t : ℕ} (hmw : (2 * m - 1) ^ 2 �
       ((if j.val < m then w - ((t : ℤ) - (2 * j.val + 1 : ℕ)).natAbs ^ 2 else 0 : ℕ) : ℝ) := by
   dsimp only [mpParabola]
   split_ifs with hjm
-  · have habs_le : ((t : ℤ) - (2 * j.val + 1 : ℕ)).natAbs ≤ 2 * m - 1 := by omega
-    have hsq_le : ((t : ℤ) - (2 * j.val + 1 : ℕ)).natAbs ^ 2 ≤ w :=
-      (Nat.pow_le_pow_left habs_le 2).trans hmw
-    simp only [eval_sub, eval_C, eval_pow, eval_X]
-    rw [Nat.cast_sub hsq_le, Nat.cast_pow]
-    congr 1
-    have hz : ((((t : ℤ) - (2 * j.val + 1 : ℕ)).natAbs : ℤ)) ^ 2 =
-        ((t : ℤ) - (2 * j.val + 1 : ℕ)) ^ 2 := Int.natAbs_sq _
-    have hz' := congrArg (Int.cast (R := ℝ)) hz
-    simpa only [Int.cast_pow, Int.cast_natCast, Int.cast_sub] using hz'.symm
-  · simp only [eval_zero, Nat.cast_zero]
+  · have hsq_le : ((t : ℤ) - (2 * j.val + 1 : ℕ)).natAbs ^ 2 ≤ w :=
+      (Nat.pow_le_pow_left (by omega : _ ≤ 2 * m - 1) 2).trans hmw
+    simp only [eval_sub, eval_C, eval_pow, eval_X, Nat.cast_sub hsq_le, Nat.cast_pow]
+    have hz := congrArg (Int.cast (R := ℝ)) (Int.natAbs_sq ((t : ℤ) - (2 * j.val + 1 : ℕ)))
+    simpa only [Int.cast_pow, Int.cast_natCast, Int.cast_sub] using congrArg ((w : ℝ) - ·) hz.symm
+  · simp
 
 /-- **Minsky–Papert (1969) parabolic-substitution lower bound**: if `m ≤ s` and
 `(2 * m - 1) ^ 2 ≤ w`, then any polynomial threshold function computing `tribes w s` has degree
@@ -477,57 +346,45 @@ theorem le_of_isPTF_tribes {w s m d : ℕ} (hms : m ≤ s) (hmw : (2 * m - 1) ^ 
       split_ifs <;> omega
     rw [hReval t ht, hQeval (kVec t) hkle]
     refine multiLayerAverage_neg_of_eq_width hpsign hkle ⟨⟨t / 2, by omega⟩, ?_⟩
-    have hlt : t / 2 < m := by omega
-    have hdiff : ((t : ℤ) - (2 * (t / 2) + 1 : ℕ)) = 0 := by omega
-    simp only [kVec, hlt, ↓reduceIte]
-    rw [hdiff]
-    simp
+    simp only [kVec, show t / 2 < m by omega, ↓reduceIte,
+      show (t : ℤ) - (2 * (t / 2) + 1 : ℕ) = 0 by omega, Int.natAbs_zero, zero_pow two_ne_zero,
+      Nat.sub_zero]
   have hReven (t : ℕ) (ht : t ≤ 2 * m) (heven : t % 2 = 0) : 0 < R.eval (t : ℝ) := by
     have hklt : ∀ j, kVec t j < w := fun j => by
       dsimp only [kVec]
-      split_ifs with hjm
-      · have hsq_pos : 1 ≤ ((t : ℤ) - (2 * j.val + 1 : ℕ)).natAbs ^ 2 :=
+      split_ifs
+      · have : 1 ≤ ((t : ℤ) - (2 * j.val + 1 : ℕ)).natAbs ^ 2 :=
           one_le_pow₀ (by omega : 1 ≤ ((t : ℤ) - (2 * j.val + 1 : ℕ)).natAbs)
         omega
       · omega
     rw [hReval t ht, hQeval (kVec t) fun j => (hklt j).le]
     exact multiLayerAverage_pos_of_lt_width hpsign hklt
-  have hpts_mono : StrictMono (fun i : Fin (2 * m + 1) => (i.val : ℝ)) := fun _ _ hij =>
-    Nat.cast_lt.2 hij
   have halt : ∀ i : Fin (2 * m),
       R.eval ((i.castSucc : Fin (2 * m + 1)).val : ℝ) *
         R.eval ((i.succ : Fin (2 * m + 1)).val : ℝ) < 0 := fun i => by
     simp only [Fin.val_castSucc, Fin.val_succ]
-    rcases Nat.mod_two_eq_zero_or_one i.val with hev | hod
-    · nlinarith [hReven i.val (by omega) hev, hRodd (i.val + 1) (by omega) (by omega)]
-    · nlinarith [hRodd i.val (by omega) hod, hReven (i.val + 1) (by omega) (by omega)]
-  have h2m : 2 * m ≤ R.natDegree := le_natDegree_of_alt_sign hpts_mono halt
+    rcases Nat.mod_two_eq_zero_or_one i.val with h | h
+    · nlinarith [hReven i.val (by omega) h, hRodd (i.val + 1) (by omega) (by omega)]
+    · nlinarith [hRodd i.val (by omega) h, hReven (i.val + 1) (by omega) (by omega)]
+  have := le_natDegree_of_alt_sign (fun _ _ hij => Nat.cast_lt.2 hij) halt
   omega
 
 /-- General `min s ((Nat.sqrt w + 1) / 2)` PTF degree lower bound for `tribes w s`
 [MinskyPapert1969]. -/
 theorem min_sqrt_le_of_isPTF_tribes {w s d : ℕ} (hptf : IsPTF d (tribes w s)) :
     min s ((Nat.sqrt w + 1) / 2) ≤ d := by
-  set m := min s ((Nat.sqrt w + 1) / 2)
   refine le_of_isPTF_tribes (min_le_left _ _) ?_ hptf
-  have hm : m ≤ (Nat.sqrt w + 1) / 2 := min_le_right _ _
-  have h2m : 2 * m - 1 ≤ Nat.sqrt w := by omega
-  calc (2 * m - 1) ^ 2 ≤ (Nat.sqrt w) ^ 2 := Nat.pow_le_pow_left h2m 2
-    _ = Nat.sqrt w * Nat.sqrt w := sq _
-    _ ≤ w := Nat.sqrt_le w
+  have : 2 * min s ((Nat.sqrt w + 1) / 2) - 1 ≤ Nat.sqrt w := by omega
+  exact ((Nat.pow_le_pow_left this 2).trans_eq (sq _)).trans (Nat.sqrt_le w)
 
 /-- **Minsky–Papert (1969) exact `Ω(n ^ (1 / 3))` lower bound**: for every `m : ℕ` and `d < m`,
 no polynomial threshold function of degree `d` computes `tribes (4 * m ^ 2) m` (which has
 `4 * m ^ 3` variables and depth-2 monotone DNF size `m + 1`) [MinskyPapert1969],
 [ODonnell2014]. -/
 theorem not_isPTF_minskyPapert_of_lt {m d : ℕ} (hd : d < m) :
-    ¬ IsPTF d (tribes (4 * m ^ 2) m) := by
-  intro hptf
-  have hmw : (2 * m - 1) ^ 2 ≤ 4 * m ^ 2 := by
-    calc (2 * m - 1) ^ 2 ≤ (2 * m) ^ 2 := Nat.pow_le_pow_left (Nat.sub_le _ _) 2
-      _ = 4 * m ^ 2 := by ring
-  have hle := le_of_isPTF_tribes le_rfl hmw hptf
-  omega
+    ¬ IsPTF d (tribes (4 * m ^ 2) m) := fun hptf =>
+  hd.not_ge (le_of_isPTF_tribes le_rfl
+    ((Nat.pow_le_pow_left (Nat.sub_le _ _) 2).trans_eq (by ring)) hptf)
 
 /-! ### Depth-2 AC⁰ separations against sub-`n ^ (1 / 3)` PTFs -/
 
@@ -548,13 +405,9 @@ noncomputable def minskyPapertLang : Language Bool :=
 private theorem minskyPapert_inj {m₁ m₂ : ℕ} (h : m₁ * (4 * m₁ ^ 2) = m₂ * (4 * m₂ ^ 2)) :
     m₁ = m₂ := by
   have hcube : m₁ ^ 3 = m₂ ^ 3 := by
-    have h1 : m₁ * (4 * m₁ ^ 2) = 4 * m₁ ^ 3 := by ring
-    have h2 : m₂ * (4 * m₂ ^ 2) = 4 * m₂ ^ 3 := by ring
+    have : 4 * m₁ ^ 3 = 4 * m₂ ^ 3 := by linarith
     omega
-  by_contra hne
-  rcases lt_or_gt_of_ne hne with hlt | hgt
-  · exact (Nat.pow_lt_pow_left hlt (by norm_num)).ne hcube
-  · exact (Nat.pow_lt_pow_left hgt (by norm_num)).ne' hcube
+  exact (Nat.pow_left_strictMono (by decide : 3 ≠ 0)).injective hcube
 
 private theorem tribes_cast_eq {m m' : ℕ} (hm : m' = m)
     (hspec : m' * (4 * m' ^ 2) = m * (4 * m ^ 2)) :
@@ -590,23 +443,18 @@ private theorem exists_tribesCircuit_cast {m n : ℕ} (hspec : m * (4 * m ^ 2) =
   · rw [Fin.eq_zero j, eval_tribesCircuit, single]
     rfl
   · rw [size_tribesCircuit]
-    have hm_le : m ≤ m * (4 * m ^ 2) := by
-      rcases Nat.eq_zero_or_pos m with rfl | hmpos
-      · exact le_rfl
-      · have h1 : 1 ≤ 4 * m ^ 2 := by
-          have : 1 ≤ m ^ 2 := one_le_pow₀ hmpos
-          omega
-        exact Nat.le_mul_of_pos_right m h1
-    omega
+    rcases Nat.eq_zero_or_pos m with rfl | hm
+    · simp
+    · exact Nat.add_le_add_right (Nat.le_mul_of_pos_right m (by positivity)) 1
 
 private theorem exists_constFalseCircuit (n : ℕ) :
     ∃ C : Circuit Unbounded.signature n 1,
       C.Computes Unbounded.interpretation (single fun _ : BitString n => false) ∧
-      C.depth ≤ 2 ∧ C.size ≤ n + 1 := by
-  refine ⟨Unbounded.constCircuit unboundedIdHom false, fun x => funext fun j => ?_,
+      C.depth ≤ 2 ∧ C.size ≤ n + 1 :=
+  ⟨Unbounded.constCircuit unboundedIdHom false,
+    fun _ => funext fun _ => by rw [Unbounded.eval_constCircuit, single],
     (Unbounded.depth_constCircuit_le (φ := unboundedIdHom) false).trans (by omega),
     (Unbounded.size_constCircuit (φ := unboundedIdHom) false).le.trans (Nat.le_add_left 1 n)⟩
-  rw [Unbounded.eval_constCircuit, single]
 
 /-- `minskyPapertLang` is decided by linear-size depth-2 unbounded fan-in circuits
 (`AC0GateDepth 2`). -/
@@ -614,22 +462,17 @@ theorem minskyPapertLang_mem_AC0GateDepth_two : minskyPapertLang ∈ AC0GateDept
   classical
   refine ⟨fun n => n + 1, by fun_prop, fun n => ?_⟩
   rw [minskyPapertLang, Language.slice_ofSlices, minskyPapertSlice]
-  by_cases h : ∃ m : ℕ, m * (4 * m ^ 2) = n
-  · rw [dite_eq_left h]
-    exact exists_tribesCircuit_cast (Nat.find_spec h)
-  · rw [dite_eq_right h]
-    exact exists_constFalseCircuit n
+  split_ifs with h
+  · exact exists_tribesCircuit_cast (Nat.find_spec h)
+  · exact exists_constFalseCircuit n
 
 /-- If `D (m * (4 * m ^ 2)) < m` for some `m`, then `minskyPapertLang` is not computed by
 degree-`D n` polynomial threshold functions. -/
 theorem not_forall_isPTF_minskyPapertLang {D : ℕ → ℕ}
     (hD : ∃ m : ℕ, D (m * (4 * m ^ 2)) < m) :
-    ¬ ∀ n, IsPTF (D n) (minskyPapertLang.slice n) := by
-  intro hall
-  obtain ⟨m, hm⟩ := hD
-  have hslice := hall (m * (4 * m ^ 2))
-  rw [minskyPapertLang_slice_cube m] at hslice
-  exact not_isPTF_minskyPapert_of_lt hm hslice
+    ¬ ∀ n, IsPTF (D n) (minskyPapertLang.slice n) := fun hall =>
+  let ⟨m, hm⟩ := hD
+  not_isPTF_minskyPapert_of_lt hm (minskyPapertLang_slice_cube m ▸ hall (m * (4 * m ^ 2)))
 
 /-- **AC⁰ depth-2 separation from `o(n ^ (1 / 3))`-degree PTFs**: no degree envelope `D` satisfying
 `D n = o(n ^ (1 / 3))` suffices to represent `minskyPapertLang ∈ AC0GateDepth 2` as polynomial
@@ -639,22 +482,15 @@ theorem not_forall_isPTF_minskyPapertLang_of_littleO {D : ℕ → ℕ}
     ¬ ∀ n, IsPTF (D n) (minskyPapertLang.slice n) := by
   obtain ⟨N, hN⟩ := hD (1 / 2) (by norm_num)
   set m := max N 1
-  have hcube_ge : N ≤ m * (4 * m ^ 2) := by
-    have hm1 : 1 ≤ m := le_max_right N 1
-    have h4 : 1 ≤ 4 * m ^ 2 := by
-      have : 1 ≤ m ^ 2 := one_le_pow₀ hm1
-      omega
-    exact (le_max_left N 1).trans (Nat.le_mul_of_pos_right m h4)
-  have hlt_real := hN (m * (4 * m ^ 2)) hcube_ge
+  have hm0 : 0 < m := lt_of_lt_of_le Nat.zero_lt_one (le_max_right N 1)
+  have hlt_real := hN (m * (4 * m ^ 2))
+    ((le_max_left N 1).trans (Nat.le_mul_of_pos_right m (by positivity)))
   have hrpow : ((m * (4 * m ^ 2) : ℕ) : ℝ) ^ ((1 : ℝ) / 3) ≤ 2 * (m : ℝ) := by
-    have hm0 : 0 < m := lt_of_lt_of_le Nat.zero_lt_one (le_max_right N 1)
     have h8 : ((m * (4 * m ^ 2) : ℕ) : ℝ) ≤ (2 * (m : ℝ)) ^ (3 : ℕ) := by
       push_cast
       nlinarith [sq_nonneg (m : ℝ)]
     real_log [h8]
-  have hDm_real : (D (m * (4 * m ^ 2)) : ℝ) < (m : ℝ) := by linarith
-  have hDm : D (m * (4 * m ^ 2)) < m := by exact_mod_cast hDm_real
-  exact not_forall_isPTF_minskyPapertLang ⟨m, hDm⟩
+  exact not_forall_isPTF_minskyPapertLang ⟨m, by exact_mod_cast (by linarith : (D _ : ℝ) < m)⟩
 
 /-- **Strict constant-degree PTF hierarchy inside `AC0GateDepth 2`**: for every `d : ℕ`, there is
 a depth-2 monotone DNF language in `AC0GateDepth 2` whose every slice is a degree-`(d + 1)` PTF
@@ -667,27 +503,22 @@ theorem exists_mem_AC0GateDepth_two_isPTF_succ_not_isPTF (d : ℕ) :
     if h : m * (4 * m ^ 2) = n then
       fun x => tribes (4 * m ^ 2) m (fun i => x (Fin.cast h i))
     else fun _ => false
-  refine ⟨Language.ofSlices sliceFn, ?_, ?_, ?_⟩
-  · refine ⟨fun n => n + 1, by fun_prop, fun n => ?_⟩
-    rw [Language.slice_ofSlices]
+  refine ⟨Language.ofSlices sliceFn, ⟨fun n => n + 1, by fun_prop, fun n => ?_⟩, fun n => ?_, ?_⟩
+  · rw [Language.slice_ofSlices]
     dsimp only [sliceFn]
-    by_cases h : m * (4 * m ^ 2) = n
-    · rw [dite_eq_left h]
-      exact exists_tribesCircuit_cast h
-    · rw [dite_eq_right h]
-      exact exists_constFalseCircuit n
-  · intro n
-    rw [Language.slice_ofSlices]
+    split_ifs with h
+    · exact exists_tribesCircuit_cast h
+    · exact exists_constFalseCircuit n
+  · rw [Language.slice_ofSlices]
     dsimp only [sliceFn]
     by_cases h : m * (4 * m ^ 2) = n
     · rw [dite_eq_left h]
       subst h
       exact isPTF_tribes (4 * m ^ 2) m
     · rw [dite_eq_right h]
-      refine isPTF_iff.2 ⟨fun _ => (1 : ℝ), fun S hS => ?_, fun _ => by
-        rw [signVal_false]
-        norm_num⟩
-      exact fourierCoeff_eq_zero_of_mem_lowDegree (const_mem_lowDegree (d + 1) (1 : ℝ)) hS
+      exact isPTF_iff.2 ⟨fun _ => 1, fun S hS =>
+        fourierCoeff_eq_zero_of_mem_lowDegree (const_mem_lowDegree (d + 1) 1) hS,
+        fun _ => by simp⟩
   · intro hall
     have hslice := hall (m * (4 * m ^ 2))
     rw [Language.slice_ofSlices] at hslice

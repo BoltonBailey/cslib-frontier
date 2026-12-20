@@ -17,9 +17,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.Hadamard
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.LinearAlgebra.Matrix.HadamardMatrix
-import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Data.Fintype.BigOperators
@@ -147,24 +145,15 @@ theorem one_le_signVal_mul_of_int_fourierCoeff {f : (ι → Bool) → Bool} {q :
     (hpos : ∀ x, 0 < signVal (f x) * q x) (x : ι → Bool) :
     1 ≤ signVal (f x) * q x := by
   choose z hz using hint
-  have hqx : q x = ((∑ S : Finset ι, z S * chi ℤ S x : ℤ) : ℝ) := by
-    rw [← sum_fourierCoeff_mul_chi q x]
-    push_cast
-    refine sum_congr rfl fun S _ => ?_
-    rw [hz S]
-    congr 1
-    simp only [chi, Int.cast_prod, Int.cast_pow, Int.cast_neg, Int.cast_one]
-  have hsx : signVal (f x) = ((if f x then (-1 : ℤ) else 1 : ℤ) : ℝ) := by
-    cases f x <;> simp only [signVal_false, signVal_true, Bool.false_eq_true, ↓reduceIte,
-      Int.cast_one, Int.cast_neg]
-  set m : ℤ := (if f x then (-1 : ℤ) else 1) * ∑ S : Finset ι, z S * chi ℤ S x
+  set m : ℤ := (if f x then -1 else 1) * ∑ S : Finset ι, z S * chi ℤ S x
   have hprod : signVal (f x) * q x = (m : ℝ) := by
-    rw [hsx, hqx, ← Int.cast_mul]
-  have hm_pos : (0 : ℤ) < m := by
-    exact_mod_cast (hprod ▸ hpos x)
-  have hm_ge : (1 : ℤ) ≤ m := hm_pos
+    rw [← sum_fourierCoeff_mul_chi q x]
+    simp only [m, hz, chi, Int.cast_mul, Int.cast_sum, Int.cast_prod, Int.cast_pow, Int.cast_neg,
+      Int.cast_one]
+    cases f x <;> simp
+  have hm : (0 : ℤ) < m := by exact_mod_cast hprod ▸ hpos x
   rw [hprod]
-  exact_mod_cast hm_ge
+  exact_mod_cast (hm : (1 : ℤ) ≤ m)
 
 /-- Every sign-basis integer PTF representation of weight at most `W` is a unit-margin real
 representation whose Fourier coefficients have absolute value at most `W`. -/
@@ -172,20 +161,18 @@ theorem HasIntPTFWeight.exists_isUnitMarginPTF {d W : ℕ} {f : (ι → Bool) �
     (hf : HasIntPTFWeight d W f) :
     ∃ q : (ι → Bool) → ℝ, IsUnitMarginPTF d f q ∧ ∀ S : Finset ι, |fourierCoeff q S| ≤ W := by
   obtain ⟨q, hdeg, hint, hpos⟩ := hf
-  refine ⟨q, ⟨hdeg, one_le_signVal_mul_of_int_fourierCoeff
-    (fun S => let ⟨z, hz, _⟩ := hint S; ⟨z, hz⟩) hpos⟩, fun S => ?_⟩
-  obtain ⟨z, hz, hzW⟩ := hint S
-  rw [hz]
-  exact_mod_cast hzW
+  exact ⟨q, ⟨hdeg, one_le_signVal_mul_of_int_fourierCoeff
+    (fun S => (hint S).imp fun _ h => h.1) hpos⟩,
+    fun S => let ⟨_, hz, hzW⟩ := hint S
+      hz ▸ by exact_mod_cast hzW⟩
 
 /-- A sign-basis integer degree-1 weight bound implies the linear weight bound. -/
 theorem HasIntPTFWeight.hasIntLTFLinearWeight {W : ℕ} {f : (ι → Bool) → Bool}
     (hf : HasIntPTFWeight 1 W f) : HasIntLTFLinearWeight W f := by
   obtain ⟨q, hdeg, hint, hpos⟩ := hf
-  refine ⟨q, hdeg, fun S => let ⟨z, hz, _⟩ := hint S; ⟨z, hz⟩, fun i => ?_, hpos⟩
-  obtain ⟨z, hz, hzW⟩ := hint {i}
-  rw [hz]
-  exact_mod_cast hzW
+  exact ⟨q, hdeg, fun S => (hint S).imp fun _ h => h.1,
+    fun i => let ⟨_, hz, hzW⟩ := hint {i}
+      hz ▸ by exact_mod_cast hzW, hpos⟩
 
 /-! ### Basis conversions between `{0, 1}ⁿ` and `{-1, +1}ⁿ` -/
 
@@ -198,75 +185,38 @@ theorem IsBitPTFRep.exists_isUnitMarginPTF {d : ℕ} (hd : 1 ≤ d) {f : (ι →
       ∀ S : Finset ι, #S = d →
         fourierCoeff q S = (-1 : ℝ) ^ d / 2 ^ (d - 1) * (a S : ℝ) := by
   let q : (ι → Bool) → ℝ := fun x =>
-    2 * (∑ T : Finset ι, (a T : ℝ) * monomial ℝ T x) - (2 * (θ : ℝ) - 1)
-  refine ⟨q, ⟨?_, ?_⟩, ?_⟩
-  · intro S hS
-    have hS_ne : S ≠ ∅ := by
-      intro h0
-      subst h0
-      simp only [card_empty] at hS
-      omega
-    have hq_eq : q = fun x =>
-        (∑ T : Finset ι, (2 * (a T : ℝ)) * monomial ℝ T x) - (2 * (θ : ℝ) - 1) := by
-      funext x
-      simp only [q, mul_sum, mul_assoc]
-    rw [hq_eq, fourierCoeff_sub, fourierCoeff_sum_mul, fourierCoeff_const]
-    simp only [hS_ne, ↓reduceIte, sub_zero]
-    refine sum_eq_zero fun T _ => ?_
-    rw [fourierCoeff_monomial]
-    by_cases hST : S ⊆ T
-    · have hTd : d < #T := lt_of_lt_of_le hS (card_le_card hST)
-      simp only [hrep.1 T (Or.inr hTd), Int.cast_zero, mul_zero, zero_mul]
-    · simp only [hST, ↓reduceIte, mul_zero]
-  · intro x
-    have hcast : ∑ T : Finset ι, (a T : ℝ) * monomial ℝ T x =
-        ((∑ T : Finset ι, a T * monomial ℤ T x : ℤ) : ℝ) := by
-      push_cast
-      refine sum_congr rfl fun T _ => ?_
-      congr 1
-      simp only [monomial, Int.cast_prod]
-      exact prod_congr rfl fun i _ => by cases x i <;> simp only [bitVal_true, bitVal_false,
-        Int.cast_one, Int.cast_zero]
-    cases hfx : f x
-    · have hle : (θ : ℝ) ≤ ∑ T : Finset ι, (a T : ℝ) * monomial ℝ T x := by
-        rw [hcast]
-        exact_mod_cast (hrep.2 x).1 hfx
-      simp only [q, signVal_false, one_mul]
-      linarith
-    · have hle : ∑ T : Finset ι, (a T : ℝ) * monomial ℝ T x ≤ (θ : ℝ) - 1 := by
-        rw [hcast]
-        exact_mod_cast (hrep.2 x).2 hfx
-      simp only [q, signVal_true, neg_one_mul]
-      linarith
-  · intro S hSd
-    have hS_ne : S ≠ ∅ := by
-      intro h0
-      subst h0
-      simp only [card_empty] at hSd
-      omega
-    have hq_eq : q = fun x =>
-        (∑ T : Finset ι, (2 * (a T : ℝ)) * monomial ℝ T x) - (2 * (θ : ℝ) - 1) := by
-      funext x
-      simp only [q, mul_sum, mul_assoc]
-    rw [hq_eq, fourierCoeff_sub, fourierCoeff_sum_mul, fourierCoeff_const]
-    simp only [hS_ne, ↓reduceIte, sub_zero]
-    rw [sum_eq_single S]
-    · rw [fourierCoeff_monomial]
-      simp only [subset_refl, ↓reduceIte, hSd]
-      have hpow : (2 : ℝ) ^ d = 2 * (2 : ℝ) ^ (d - 1) := by
-        rw [← pow_succ', Nat.sub_add_cancel hd]
-      rw [hpow]
-      field_simp
+    (∑ T : Finset ι, (2 * (a T : ℝ)) * monomial ℝ T x) - (2 * (θ : ℝ) - 1)
+  have hfc (S : Finset ι) (hS : d ≤ #S) :
+      fourierCoeff q S = 2 * (a S : ℝ) * ((-1 : ℝ) ^ #S / 2 ^ #S) := by
+    rw [fourierCoeff_sub, fourierCoeff_sum_mul, fourierCoeff_const,
+      ite_eq_right (card_pos.1 (by omega)).ne_empty, sub_zero, sum_eq_single S]
+    · rw [fourierCoeff_monomial, ite_eq_left subset_rfl]
     · intro T _ hTS
       rw [fourierCoeff_monomial]
       split_ifs with hST
-      · have hlt : d < #T := by
-          rw [← hSd]
-          exact card_lt_card (Finset.ssubset_iff_subset_ne.2 ⟨hST, hTS.symm⟩)
+      · have hlt : d < #T :=
+          hS.trans_lt (card_lt_card (Finset.ssubset_iff_subset_ne.2 ⟨hST, hTS.symm⟩))
         simp only [hrep.1 T (Or.inr hlt), Int.cast_zero, mul_zero, zero_mul]
       · simp only [mul_zero]
-    · intro hmem
-      exact absurd (mem_univ S) hmem
+    · exact fun h => absurd (mem_univ S) h
+  refine ⟨q, ⟨fun S hS => by
+      rw [hfc S hS.le, hrep.1 S (Or.inr hS), Int.cast_zero, mul_zero, zero_mul],
+    fun x => ?_⟩, fun S hSd => ?_⟩
+  · have hqx : q x = 2 * ((∑ T : Finset ι, a T * monomial ℤ T x : ℤ) : ℝ) - (2 * (θ : ℝ) - 1) := by
+      simp only [q, Int.cast_sum, Int.cast_mul, mul_sum, mul_assoc, monomial, Int.cast_prod,
+        bitVal, Int.cast_ite, Int.cast_one, Int.cast_zero]
+    cases hfx : f x
+    · have hle : (θ : ℝ) ≤ ((∑ T, a T * monomial ℤ T x : ℤ) : ℝ) := by
+        exact_mod_cast (hrep.2 x).1 hfx
+      rw [hqx, signVal_false, one_mul]
+      linarith
+    · have hle : ((∑ T, a T * monomial ℤ T x : ℤ) : ℝ) ≤ (θ : ℝ) - 1 := by
+        exact_mod_cast (hrep.2 x).2 hfx
+      rw [hqx, signVal_true, neg_one_mul]
+      linarith
+  · rw [hfc S hSd.ge, hSd,
+      show (2 : ℝ) ^ d = 2 * (2 : ℝ) ^ (d - 1) by rw [← pow_succ', Nat.sub_add_cancel hd]]
+    field_simp
 
 /-- Corollary of Lemma 0.2: any lower bound `L` on top-degree Fourier coefficients of unit-margin
 representations lifts to a `2 ^ (d - 1) * L` lower bound on `{0, 1}ⁿ`-basis integer weights. -/
@@ -278,12 +228,9 @@ theorem IsBitPTFRep.exists_top_coeff_ge_of_unitMargin {d : ℕ} (hd : 1 ≤ d)
   obtain ⟨q, hq, htop⟩ := hrep.exists_isUnitMarginPTF hd
   obtain ⟨S, hSd, hL⟩ := hLB q hq
   refine ⟨S, hSd, ?_⟩
-  have hcoeff := htop S hSd
-  have habs : |fourierCoeff q S| = |(a S : ℝ)| / (2 : ℝ) ^ (d - 1) := by
-    rw [hcoeff, abs_mul, abs_div, abs_pow, abs_neg, abs_one, one_pow, abs_pow,
-      abs_of_nonneg (by positivity : (0 : ℝ) ≤ 2)]
-    ring
-  rw [habs, le_div_iff₀ (by positivity : (0 : ℝ) < (2 : ℝ) ^ (d - 1))] at hL
+  rw [htop S hSd, abs_mul, abs_div, abs_pow, abs_neg, abs_one, one_pow,
+    abs_of_pos (by positivity : (0 : ℝ) < 2 ^ (d - 1)), one_div, inv_mul_eq_div,
+    le_div_iff₀ (by positivity)] at hL
   linarith
 
 omit [DecidableEq ι] in
@@ -291,20 +238,14 @@ private theorem sum_monomial_eq_sum_singletons {a : Finset ι → ℤ}
     (hzero : ∀ S : Finset ι, S = ∅ ∨ 1 < #S → a S = 0) (x : ι → Bool) :
     ∑ S : Finset ι, a S * monomial ℤ S x = ∑ i : ι, a {i} * bitVal ℤ (x i) := by
   classical
-  have hsub : ∑ S : Finset ι, a S * monomial ℤ S x =
-      ∑ S ∈ (univ : Finset ι).image (fun i => ({i} : Finset ι)), a S * monomial ℤ S x := by
-    symm
-    refine sum_subset (subset_univ _) fun S _ hS => ?_
-    have hcard : S = ∅ ∨ 1 < #S := by
-      by_contra h
-      push Not at h
-      have hpos : 0 < #S := card_pos.2 h.1
-      have h1 : #S = 1 := by omega
-      obtain ⟨i, rfl⟩ := card_eq_one.1 h1
-      exact hS (mem_image.2 ⟨i, mem_univ i, rfl⟩)
-    rw [hzero S hcard, zero_mul]
-  rw [hsub, sum_image (fun i _ j _ hij => singleton_injective hij)]
-  exact sum_congr rfl fun i _ => by rw [monomial_singleton]
+  rw [← sum_subset (subset_univ ((univ : Finset ι).image ({·}))) fun S _ hS => by
+      rcases S.eq_empty_or_nonempty with rfl | hne
+      · rw [hzero _ (Or.inl rfl), zero_mul]
+      · exact mul_eq_zero_of_left (hzero _ (Or.inr (lt_of_le_of_ne hne.card_pos fun h1 =>
+          let ⟨i, hi⟩ := card_eq_one.1 h1.symm
+          hS (mem_image.2 ⟨i, mem_univ i, hi.symm⟩)))) _,
+    sum_image fun _ _ _ _ h => singleton_injective h]
+  simp only [monomial_singleton]
 
 omit [DecidableEq ι] in
 /-- Every `{0, 1}`-basis integer degree-1 representation induces a real unit-margin bit-basis
@@ -314,23 +255,12 @@ theorem IsBitPTFRep.to_bitLTFUnitMarginRep {f : (ι → Bool) → Bool} {a : Fin
     IsBitLTFUnitMarginRep f (fun i => (a {i} : ℝ)) (θ : ℝ) := by
   classical
   intro x
-  have hsum := sum_monomial_eq_sum_singletons hrep.1 x
-  have hcast : ((∑ i : ι, a {i} * bitVal ℤ (x i) : ℤ) : ℝ) =
+  have hcast : ((∑ S : Finset ι, a S * monomial ℤ S x : ℤ) : ℝ) =
       ∑ i : ι, (a {i} : ℝ) * bitVal ℝ (x i) := by
-    push_cast
-    refine sum_congr rfl fun i _ => ?_
-    cases x i <;> simp only [bitVal_true, bitVal_false, Int.cast_one, Int.cast_zero]
-  constructor
-  · intro hfx
-    have h1 := (hrep.2 x).1 hfx
-    rw [hsum] at h1
-    rw [← hcast]
-    exact_mod_cast h1
-  · intro hfx
-    have h1 := (hrep.2 x).2 hfx
-    rw [hsum] at h1
-    rw [← hcast]
-    exact_mod_cast h1
+    rw [sum_monomial_eq_sum_singletons hrep.1 x]
+    simp only [Int.cast_sum, Int.cast_mul, bitVal, Int.cast_ite, Int.cast_one, Int.cast_zero]
+  exact ⟨fun hfx => hcast ▸ by exact_mod_cast (hrep.2 x).1 hfx,
+    fun hfx => hcast ▸ by exact_mod_cast (hrep.2 x).2 hfx⟩
 
 /-- **Lemma 0.1 (`d = 1` exact identity, sign-to-bit direction)**: every integer sign-basis LTF
 representation induces a `{0, 1}ⁿ`-basis integer LTF representation with negated linear weights
@@ -340,71 +270,42 @@ theorem hasBitPTFWeight_one_of_hasIntLTFLinearWeight {W : ℕ} {f : (ι → Bool
   obtain ⟨q, hdeg, hint, hW, hpos⟩ := hf
   choose z hz using hint
   let s : ℤ := z ∅ + ∑ i : ι, z {i}
-  let c : ℤ := s / 2
-  let θ : ℤ := if s % 2 = 0 then 1 - c else -c
-  let a : Finset ι → ℤ := fun S => if h : #S = 1 then -z S else 0
-  have ha_zero : ∀ S : Finset ι, S = ∅ ∨ 1 < #S → a S = 0 := by
-    intro S hS
-    rcases hS with rfl | hgt
-    · simp only [a, card_empty, zero_ne_one, ↓reduceDIte]
-    · simp only [a, ne_of_gt hgt, ↓reduceDIte]
-  have ha_sum (x : ι → Bool) :
-      ∑ S : Finset ι, a S * monomial ℤ S x = ∑ i : ι, (-z {i}) * bitVal ℤ (x i) := by
-    simpa only [a, card_singleton, ↓reduceDIte] using sum_monomial_eq_sum_singletons ha_zero x
+  let θ : ℤ := 1 - (s + 1) / 2
+  let a : Finset ι → ℤ := fun S => if #S = 1 then -z S else 0
+  have ha_zero : ∀ S : Finset ι, S = ∅ ∨ 1 < #S → a S = 0 := fun S hS =>
+    ite_eq_right (by rcases hS with rfl | hgt <;> simp_all [ne_of_gt])
   have hqx (x : ι → Bool) :
       q x = ((s + 2 * ∑ i : ι, (-z {i}) * bitVal ℤ (x i) : ℤ) : ℝ) := by
-    rw [← sum_fourierCoeff_mul_chi q x]
-    have hsub : ∑ S : Finset ι, fourierCoeff q S * chi ℝ S x =
-        ∑ S ∈ insert (∅ : Finset ι) ((univ : Finset ι).image (fun i => ({i} : Finset ι))),
-          fourierCoeff q S * chi ℝ S x := by
-      symm
-      refine sum_subset (subset_univ _) fun S _ hS => ?_
-      have hgt : 1 < #S := by
-        by_contra hle
-        rcases Nat.eq_zero_or_pos #S with h0 | hpos'
-        · exact hS (by rw [card_eq_zero.1 h0]; exact mem_insert_self _ _)
-        · have h1 : #S = 1 := by omega
-          obtain ⟨i, rfl⟩ := card_eq_one.1 h1
-          exact hS (mem_insert_of_mem (mem_image.2 ⟨i, mem_univ i, rfl⟩))
-      rw [hdeg S hgt, zero_mul]
-    rw [hsub, sum_insert (by simp), sum_image (fun i _ j _ hij => singleton_injective hij),
-      chi_empty, mul_one, hz ∅]
-    have hlin : ∑ i : ι, fourierCoeff q {i} * chi ℝ {i} x =
-        ∑ i : ι, (z {i} : ℝ) * (1 - 2 * bitVal ℝ (x i)) :=
-      sum_congr rfl fun i _ => by rw [hz {i}, chi_singleton, signVal_eq_one_sub_two_mul_bitVal]
-    have hbit (i : ι) : (bitVal ℤ (x i) : ℝ) = bitVal ℝ (x i) := by cases x i <;> simp
-    rw [hlin]
+    rw [← sum_fourierCoeff_mul_chi q x,
+      ← sum_subset (subset_univ (insert ∅ ((univ : Finset ι).image ({·})))) fun S _ hS => by
+        rcases S.eq_empty_or_nonempty with rfl | hne
+        · exact absurd (mem_insert_self _ _) hS
+        · exact mul_eq_zero_of_left (hdeg S (lt_of_le_of_ne hne.card_pos fun h1 =>
+            let ⟨i, hi⟩ := card_eq_one.1 h1.symm
+            hS (mem_insert_of_mem (mem_image.2 ⟨i, mem_univ i, hi.symm⟩)))) _,
+      sum_insert (by simp), sum_image fun _ _ _ _ h => singleton_injective h, chi_empty, mul_one]
+    have hbit (i : ι) : (bitVal ℤ (x i) : ℝ) = bitVal ℝ (x i) := by
+      simp only [bitVal, Int.cast_ite, Int.cast_one, Int.cast_zero]
     dsimp only [s]
     push_cast
-    sum_ring [hbit]
+    sum_ring [hz, chi_singleton, signVal_eq_one_sub_two_mul_bitVal, hbit]
   refine ⟨a, θ, ⟨ha_zero, fun x => ?_⟩, fun S => ?_⟩
-  · set L : ℤ := ∑ i : ι, (-z {i}) * bitVal ℤ (x i)
-    rw [ha_sum x]
-    have hrem : s % 2 = 0 ∨ s % 2 = 1 := by omega
-    constructor
-    · intro hfx
-      have hgtZ : (0 : ℤ) < s + 2 * L := by
-        exact_mod_cast (by simpa only [hfx, signVal_false, one_mul, hqx x] using hpos x :
-          (0 : ℝ) < ((s + 2 * L : ℤ) : ℝ))
-      simp only [θ]
-      rcases hrem with h0 | h1
-      · simp only [h0, ↓reduceIte]; omega
-      · simp only [h1, one_ne_zero, ↓reduceIte]; omega
-    · intro hfx
-      have hltZ : (0 : ℤ) < -(s + 2 * L) := by
-        exact_mod_cast (by simpa only [hfx, signVal_true, neg_one_mul, hqx x] using hpos x :
-          (0 : ℝ) < -((s + 2 * L : ℤ) : ℝ))
-      simp only [θ]
-      rcases hrem with h0 | h1
-      · simp only [h0, ↓reduceIte]; omega
-      · simp only [h1, one_ne_zero, ↓reduceIte]; omega
+  · rw [sum_monomial_eq_sum_singletons ha_zero x]
+    simp only [a, card_singleton, ↓reduceIte]
+    constructor <;> intro hfx
+    · have h := hpos x
+      rw [hfx, signVal_false, one_mul, hqx x] at h
+      have : (0 : ℤ) < s + 2 * ∑ i : ι, (-z {i}) * bitVal ℤ (x i) := by exact_mod_cast h
+      omega
+    · have h := hpos x
+      rw [hfx, signVal_true, neg_one_mul, hqx x, neg_pos] at h
+      have : s + 2 * ∑ i : ι, (-z {i}) * bitVal ℤ (x i) < 0 := by exact_mod_cast h
+      omega
   · by_cases h1 : #S = 1
     · obtain ⟨i, rfl⟩ := card_eq_one.1 h1
-      simp only [a, card_singleton, ↓reduceDIte, abs_neg]
-      have hi := hW i
-      rw [hz {i}] at hi
-      exact_mod_cast hi
-    · simp only [a, h1, ↓reduceDIte, abs_zero, Nat.cast_nonneg]
+      simp only [a, card_singleton, ↓reduceIte, abs_neg]
+      exact_mod_cast hz {i} ▸ hW i
+    · simp only [a, h1, ↓reduceIte, abs_zero, Nat.cast_nonneg]
 
 /-- **Lemma 0.1 (`d = 1` exact identity, bit-to-sign direction)**: every `{0, 1}ⁿ`-basis integer
 LTF representation of non-constant weight at most `W` induces an integer sign-basis LTF
@@ -417,48 +318,19 @@ theorem hasIntLTFLinearWeight_of_hasBitPTFWeight_one {W : ℕ} {f : (ι → Bool
     (z0 : ℝ) + ∑ i : ι, (-(a {i} : ℝ)) * chi ℝ {i} x
   have hfc (S : Finset ι) :
       fourierCoeff q S =
-        if S = ∅ then (z0 : ℝ)
-        else if #S = 1 then -(a S : ℝ)
-        else 0 := by
-    have hq' : q = fun x =>
-        (z0 : ℝ) + ∑ i : ι, (-(a {i} : ℝ)) * chi ℝ {i} x := rfl
-    rw [hq', fourierCoeff_add, fourierCoeff_const, fourierCoeff_sum_mul]
-    by_cases h0 : S = ∅
-    · subst h0
-      simp only [↓reduceIte, fourierCoeff_chi]
-      have hzero : ∑ i : ι, -(a {i} : ℝ) * (if ({i} : Finset ι) = ∅ then (1 : ℝ) else 0) = 0 :=
-        sum_eq_zero fun i _ => by simp only [(singleton_nonempty i).ne_empty, ↓reduceIte, mul_zero]
-      rw [hzero, add_zero]
-    · simp only [h0, ↓reduceIte, zero_add]
-      by_cases h1 : #S = 1
-      · obtain ⟨i, rfl⟩ := card_eq_one.1 h1
-        simp only [card_singleton, ↓reduceIte, fourierCoeff_chi]
-        rw [sum_eq_single i]
-        · simp only [↓reduceIte, mul_one]
-        · intro j _ hji
-          have hne : ({j} : Finset ι) ≠ {i} := fun h => hji (singleton_injective h)
-          simp only [hne, ↓reduceIte, mul_zero]
-        · intro hmem
-          exact absurd (mem_univ i) hmem
-      · simp only [h1, ↓reduceIte]
-        refine sum_eq_zero fun i _ => ?_
-        rw [fourierCoeff_chi]
-        have hne : ({i} : Finset ι) ≠ S := by
-          intro heq
-          exact h1 (heq ▸ card_singleton i)
-        simp only [hne, ↓reduceIte, mul_zero]
+        (if S = ∅ then (z0 : ℝ) else 0) + ∑ i : ι, if {i} = S then -(a {i} : ℝ) else 0 := by
+    simp only [q, fourierCoeff_add, fourierCoeff_const, fourierCoeff_sum_mul, fourierCoeff_chi,
+      mul_ite, mul_one, mul_zero]
   refine ⟨q, fun S hS => ?_, fun S => ?_, fun i => ?_, fun x => ?_⟩
-  · rw [hfc S]
-    have h0 : S ≠ ∅ := by intro h; subst h; simp only [card_empty] at hS; omega
-    have h1 : #S ≠ 1 := by omega
-    simp only [h0, h1, ↓reduceIte]
-  · rw [hfc S]
-    split_ifs
-    · exact ⟨z0, rfl⟩
-    · exact ⟨-a S, by push_cast; rfl⟩
-    · exact ⟨0, by simp only [Int.cast_zero]⟩
-  · rw [hfc {i}]
-    simp only [(singleton_nonempty i).ne_empty, card_singleton, ↓reduceIte, abs_neg]
+  · have hne : ∀ i : ι, ({i} : Finset ι) ≠ S := fun i h => by
+      rw [← h, card_singleton] at hS
+      omega
+    simp only [hfc, (card_pos.1 (by omega : 0 < #S)).ne_empty, hne, ↓reduceIte, sum_const_zero,
+      add_zero]
+  · refine ⟨(if S = ∅ then z0 else 0) + ∑ i : ι, if {i} = S then -a {i} else 0, ?_⟩
+    simp only [hfc, Int.cast_add, Int.cast_ite, Int.cast_zero, Int.cast_sum, Int.cast_neg]
+  · simp only [hfc, (singleton_nonempty i).ne_empty, ↓reduceIte, zero_add, singleton_inj,
+      sum_ite_eq', mem_univ, abs_neg]
     exact_mod_cast hW {i}
   · have hltf := hrep.to_bitLTFUnitMarginRep x
     have hqx : q x = 2 * (∑ i : ι, (a {i} : ℝ) * bitVal ℝ (x i)) - (2 * (θ : ℝ) - 1) := by
@@ -466,10 +338,10 @@ theorem hasIntLTFLinearWeight_of_hasBitPTFWeight_one {W : ℕ} {f : (ι → Bool
       push_cast
       sum_ring [chi_singleton, signVal_eq_one_sub_two_mul_bitVal]
     cases hfx : f x
-    · have hle := hltf.1 hfx
+    · have := hltf.1 hfx
       rw [signVal_false, one_mul, hqx]
       linarith
-    · have hle := hltf.2 hfx
+    · have := hltf.2 hfx
       rw [signVal_true, neg_one_mul, hqx]
       linarith
 
@@ -492,14 +364,11 @@ theorem IsPTF.comp_equiv {κ : Type*} [Fintype κ] [DecidableEq κ] {d : ℕ}
 theorem IsUnitMarginPTF.comp_equiv_symm {κ : Type*} [Fintype κ] [DecidableEq κ] {d : ℕ}
     {f : (ι → Bool) → Bool} (e : ι ≃ κ) {q : (κ → Bool) → ℝ}
     (hq : IsUnitMarginPTF d (fun y : κ → Bool => f fun i => y (e i)) q) :
-    IsUnitMarginPTF d f (fun x : ι → Bool => q fun j => x (e.symm j)) := by
-  refine ⟨fun S hS => ?_, fun x => ?_⟩
-  · rw [fourierCoeff_comp_arrowCongr e q S]
-    exact hq.1 _ (by simpa only [card_map] using hS)
-  · have hx : (fun i : ι => (fun j : κ => x (e.symm j)) (e i)) = x := by
-      funext i
-      simp only [Equiv.symm_apply_apply]
-    simpa only [hx] using hq.2 (fun j => x (e.symm j))
+    IsUnitMarginPTF d f (fun x : ι → Bool => q fun j => x (e.symm j)) :=
+  ⟨fun S hS => by
+    rw [fourierCoeff_comp_arrowCongr e q S]
+    exact hq.1 _ (by simpa only [card_map] using hS),
+  fun x => by simpa only [Equiv.symm_apply_apply] using hq.2 (fun j => x (e.symm j))⟩
 
 /-- Pad a Boolean function on `Fin n` to `Fin N` (`n ≤ N`) by ignoring the last `N - n` dummy
 coordinates. -/
@@ -510,12 +379,8 @@ coordinates. -/
 /-- Dummy-variable padding preserves `IsPTF d`. -/
 theorem IsPTF.padDummy {n N d : ℕ} (h : n ≤ N) {f : (Fin n → Bool) → Bool} (hf : IsPTF d f) :
     IsPTF d (BitString.padDummy h f) := by
-  have hfun : BitString.padDummy h f =
-      fun w : Fin N → Bool => f ((0 : Fin n → Bool) + fun i => w (Fin.castLE h i)) := by
-    funext w
-    simp only [BitString.padDummy, zero_add]
-  rw [hfun]
-  exact hf.comp_add_comp (0 : Fin n → Bool) (Fin.castLE h)
+  change IsPTF d fun w => f fun i => w (Fin.castLE h i)
+  simpa only [zero_add] using hf.comp_add_comp (0 : Fin n → Bool) (Fin.castLE h)
 
 /-- **Dummy-variable padding invariance**: averaging a unit-margin degree-`d` representation of
 `padDummy h f` over the `N - n` dummy coordinates yields a unit-margin degree-`d` representation
@@ -529,50 +394,27 @@ theorem exists_isUnitMarginPTF_of_padDummy {n N d : ℕ} (h : n ≤ N)
     finSumFinEquiv.trans (finCongr (Nat.add_sub_of_le h))
   have hsplit_inl (i : Fin n) : split (Sum.inl i) = Fin.castLE h i := by
     ext
-    simp only [split, Equiv.trans_apply, finSumFinEquiv_apply_left, finCongr_apply,
-      Fin.val_cast, Fin.val_castAdd, Fin.val_castLE]
+    simp [split]
   let merge : (Fin n → Bool) × (Fin (N - n) → Bool) ≃ (Fin N → Bool) :=
     (Equiv.sumArrowEquivProdArrow (Fin n) (Fin (N - n)) Bool).symm.trans
       (split.arrowCongr (Equiv.refl Bool))
   have hmerge_castLE (x : Fin n → Bool) (y : Fin (N - n) → Bool) (i : Fin n) :
       merge (x, y) (Fin.castLE h i) = x i := by
-    have hinv : split.symm (Fin.castLE h i) = Sum.inl i := by
-      rw [← hsplit_inl i, Equiv.symm_apply_apply]
     simp only [merge, Equiv.trans_apply, Equiv.arrowCongr_apply, Function.comp_apply,
-      Equiv.refl_apply, hinv, Equiv.sumArrowEquivProdArrow_symm_apply_inl]
+      Equiv.refl_apply, ← hsplit_inl i, Equiv.symm_apply_apply,
+      Equiv.sumArrowEquivProdArrow_symm_apply_inl]
   let q' : (Fin n → Bool) → ℝ := fun x => 𝔼 y : Fin (N - n) → Bool, q (merge (x, y))
   have hfc (S : Finset (Fin n)) :
       fourierCoeff q' S = fourierCoeff q (S.map (Fin.castLEEmb h)) := by
-    rw [fourierCoeff, fourierCoeff]
-    have h1 : 𝔼 x : Fin n → Bool, q' x * chi ℝ S x =
-        𝔼 p : (Fin n → Bool) × (Fin (N - n) → Bool),
-          q (merge p) * chi ℝ (S.map (Fin.castLEEmb h)) (merge p) := by
-      have hexp :
-          𝔼 x : Fin n → Bool, (𝔼 y : Fin (N - n) → Bool,
-              q (merge (x, y)) * chi ℝ (S.map (Fin.castLEEmb h)) (merge (x, y))) =
-            𝔼 p : (Fin n → Bool) × (Fin (N - n) → Bool),
-              q (merge p) * chi ℝ (S.map (Fin.castLEEmb h)) (merge p) := by
-        simp only [expect_eq_sum_div_card, card_univ, Fintype.card_prod, Nat.cast_mul,
-          ← sum_div, div_div, Fintype.sum_prod_type]
-        rw [mul_comm]
-      rw [← hexp]
-      refine expect_congr rfl fun x _ => ?_
-      simp only [q', expect_mul]
-      refine expect_congr rfl fun y _ => ?_
-      congr 1
-      simp only [chi, prod_map, Fin.castLEEmb_apply, hmerge_castLE]
-    rw [h1]
-    exact Fintype.expect_equiv merge _ _ fun _ => rfl
-  refine ⟨q', ⟨fun S hS => ?_, fun x => ?_⟩, hfc⟩
-  · rw [hfc S]
-    exact hq.1 _ (by simpa only [card_map] using hS)
-  · simp only [q', mul_expect]
-    have hpt (y : Fin (N - n) → Bool) : (1 : ℝ) ≤ signVal (f x) * q (merge (x, y)) := by
-      have hpad : padDummy h f (merge (x, y)) = f x := by
-        simp only [padDummy, hmerge_castLE]
-      rw [← hpad]
-      exact hq.2 (merge (x, y))
-    exact (expect_const univ_nonempty (1 : ℝ)).symm.le.trans (expect_le_expect fun y _ => hpt y)
+    rw [fourierCoeff, fourierCoeff, ← Fintype.expect_equiv merge _ _ fun _ => rfl]
+    simp only [q', expect_mul]
+    simp only [expect_eq_sum_div_card, card_univ, Fintype.card_prod, Nat.cast_mul, ← sum_div,
+      div_div, Fintype.sum_prod_type, mul_comm (Fintype.card (Fin n → Bool) : ℝ), chi, prod_map,
+      Fin.castLEEmb_apply, hmerge_castLE]
+  refine ⟨q', ⟨fun S hS => hfc S ▸ hq.1 _ (by simpa only [card_map] using hS), fun x => ?_⟩, hfc⟩
+  rw [mul_expect]
+  exact (expect_const univ_nonempty (1 : ℝ)).symm.le.trans (expect_le_expect fun y _ => by
+    simpa only [padDummy, hmerge_castLE] using hq.2 (merge (x, y)))
 
 end Weights
 
@@ -587,24 +429,21 @@ theorem isPTF_decide_lt_zero {ι : Type*} [Fintype ι] [DecidableEq ι] {d : ℕ
     IsPTF d (fun x => decide (P x < 0)) := by
   refine isPTF_iff.2 ⟨P, fun S hS => fourierCoeff_eq_zero_of_mem_lowDegree hdeg hS, fun x => ?_⟩
   by_cases hlt : P x < 0
-  · simp only [hlt, decide_true, signVal_true, neg_one_mul]; linarith
-  · have hgt : 0 < P x := lt_of_le_of_ne (not_lt.1 hlt) (hne x).symm
-    simp only [hlt, decide_false, signVal_false, one_mul]; exact hgt
+  · simp only [hlt, decide_true, signVal_true, neg_one_mul]
+    linarith
+  · simp only [hlt, decide_false, signVal_false, one_mul]
+    exact lt_of_le_of_ne (not_lt.1 hlt) (hne x).symm
 
 /-- Clearing denominators of a finite family of rationals by a positive common natural multiple. -/
 theorem exists_pos_nat_mul_rat_eq_int {α : Type*} [Finite α] (w : α → ℚ) :
     ∃ D : ℕ, 0 < D ∧ ∃ c : α → ℤ, ∀ i : α, (c i : ℚ) = (D : ℚ) * w i := by
-  have : Fintype α := Fintype.ofFinite α
+  have := Fintype.ofFinite α
   let D : ℕ := ∏ i : α, (w i).den
-  refine ⟨D, prod_pos fun i _ => (w i).pos, fun i => (w i).num * ((D / (w i).den : ℕ) : ℤ),
-    fun i => ?_⟩
-  have hdiv : ((D / (w i).den : ℕ) : ℚ) * ((w i).den : ℚ) = (D : ℚ) := by
+  refine ⟨D, prod_pos fun i _ => (w i).pos, fun i => (w i).num * (D / (w i).den : ℕ), fun i => ?_⟩
+  have hdiv : ((D / (w i).den : ℕ) : ℚ) * (w i).den = D := by
     exact_mod_cast Nat.div_mul_cancel (dvd_prod_of_mem _ (mem_univ i))
-  calc (((w i).num * ((D / (w i).den : ℕ) : ℤ) : ℤ) : ℚ)
-      = ((w i).num : ℚ) * ((D / (w i).den : ℕ) : ℚ) := by push_cast; rfl
-    _ = (w i * ((w i).den : ℚ)) * ((D / (w i).den : ℕ) : ℚ) := by rw [Rat.mul_den_eq_num]
-    _ = (((D / (w i).den : ℕ) : ℚ) * ((w i).den : ℚ)) * w i := by ring
-    _ = (D : ℚ) * w i := by rw [hdiv]
+  rw [Int.cast_mul, Int.cast_natCast, ← Rat.mul_den_eq_num, mul_assoc, mul_comm ((w i).den : ℚ),
+    hdiv, mul_comm]
 
 /-- Every integer cast to `ℝ` equals its absolute value times its `±1` sign. -/
 theorem int_cast_eq_abs_mul_sign_ite (c : ℤ) :
@@ -650,116 +489,49 @@ theorem upperShiftMatrix_mulVec {R : Type*} [Semiring R] {m : ℕ} (v : Fin m �
     (upperShiftMatrix R m).mulVec v i =
       if h : i.val + 1 < m then v ⟨i.val + 1, h⟩ else 0 := by
   simp only [Matrix.mulVec, dotProduct, upperShiftMatrix, ite_mul, one_mul, zero_mul]
-  by_cases h : i.val + 1 < m
-  · simp only [h, ↓reduceDIte]
-    rw [sum_eq_single ⟨i.val + 1, h⟩]
-    · simp only [↓reduceIte]
-    · intro j _ hne
-      have hval : i.val + 1 ≠ j.val := fun heq => hne (Fin.ext heq.symm)
-      simp only [hval, ↓reduceIte]
-    · intro hmem
-      exact absurd (mem_univ _) hmem
-  · simp only [h, ↓reduceDIte]
-    refine sum_eq_zero fun j _ => ?_
-    have hval : i.val + 1 ≠ j.val := by omega
-    simp only [hval, ↓reduceIte]
+  split_ifs with h
+  · rw [sum_eq_single ⟨i.val + 1, h⟩
+      (fun j _ hne => ite_eq_right fun heq => hne (Fin.ext heq.symm))
+      (fun hm => absurd (mem_univ _) hm), ite_eq_left rfl]
+  · exact sum_eq_zero fun j _ => ite_eq_right (by omega)
 
 /-- Left multiplication of `bidiagInv` by `I_m + ρ • N_m` equals `I_m`. -/
 theorem one_add_smul_upperShiftMatrix_mul_bidiagInv {R : Type*} [CommRing R] (m : ℕ) (ρ : R) :
     (1 + ρ • upperShiftMatrix R m) * bidiagInv R m ρ = 1 := by
   ext i j
-  rw [Matrix.mul_apply, Matrix.one_apply]
-  have hrow :
-      ∑ k : Fin m, (1 + ρ • upperShiftMatrix R m) i k * bidiagInv R m ρ k j =
-        bidiagInv R m ρ i j +
-          ρ * (upperShiftMatrix R m).mulVec (fun k => bidiagInv R m ρ k j) i := by
-    simp only [Matrix.add_apply, Matrix.one_apply, Matrix.smul_apply, smul_eq_mul, add_mul,
-      sum_add_distrib, ite_mul, one_mul, zero_mul, sum_ite_eq, mem_univ, ↓reduceIte,
-      Matrix.mulVec, dotProduct, mul_assoc, ← mul_sum]
-  rw [hrow, upperShiftMatrix_mulVec]
-  by_cases hij : i = j
-  · subst hij
-    simp only [↓reduceIte, bidiagInv, le_refl, Nat.sub_self, pow_zero]
-    split_ifs with h1 h2
-    · omega
-    · simp only [mul_zero, add_zero]
-    · simp only [mul_zero, add_zero]
-  · simp only [hij, ↓reduceIte, bidiagInv]
-    rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hij) with hlt | hgt
-    · have h1 : i.val + 1 < m := by omega
-      have h2 : i.val ≤ j.val := le_of_lt hlt
-      have h3 : i.val + 1 ≤ j.val := hlt
-      simp only [h1, h2, h3, ↓reduceIte, ↓reduceDIte]
-      have hsub : j.val - i.val = (j.val - (i.val + 1)) + 1 := by omega
-      rw [hsub, pow_succ']
-      ring
-    · have h2 : ¬ i.val ≤ j.val := by omega
-      simp only [h2, ↓reduceIte, zero_add]
-      split_ifs with h1 h3
-      · omega
-      · simp only [mul_zero]
-      · simp only [mul_zero]
+  rw [add_mul, one_mul, Matrix.smul_mul, Matrix.add_apply, Matrix.smul_apply, smul_eq_mul,
+    Matrix.one_apply]
+  change bidiagInv R m ρ i j +
+    ρ * (upperShiftMatrix R m).mulVec (fun k => bidiagInv R m ρ k j) i = _
+  rw [upperShiftMatrix_mulVec]
+  simp only [bidiagInv]
+  rcases lt_trichotomy i.val j.val with hlt | heq | hgt
+  · simp only [Fin.ne_of_lt hlt, hlt.le, show i.val + 1 < m by omega,
+      show i.val + 1 ≤ j.val from hlt, ↓reduceIte, ↓reduceDIte]
+    rw [show j.val - i.val = (j.val - (i.val + 1)) + 1 by omega, pow_succ']
+    ring
+  · obtain rfl := Fin.ext heq
+    simp only [le_refl, Nat.sub_self, pow_zero, ↓reduceIte]
+    split_ifs <;> first | omega | simp
+  · simp only [Fin.ne_of_gt hgt, not_le.2 hgt, ↓reduceIte, zero_add]
+    split_ifs <;> first | omega | simp
 
 /-- Right multiplication of a matrix by `upperShiftMatrix` shifts columns right by `1`. -/
 theorem mul_upperShiftMatrix_apply {R : Type*} [Semiring R] {m : ℕ}
     (M : Matrix (Fin m) (Fin m) R) (i j : Fin m) :
     (M * upperShiftMatrix R m) i j =
       if h : 0 < j.val then M i ⟨j.val - 1, by omega⟩ else 0 := by
-  rw [Matrix.mul_apply]
-  simp only [upperShiftMatrix, mul_ite, mul_one, mul_zero]
-  by_cases hj : 0 < j.val
-  · simp only [hj, ↓reduceDIte]
-    rw [sum_eq_single ⟨j.val - 1, by omega⟩]
-    · have hval : j.val - 1 + 1 = j.val := by omega
-      simp only [hval, ↓reduceIte]
-    · intro k _ hne
-      have hval : k.val + 1 ≠ j.val := by
-        intro heq
-        apply hne
-        exact Fin.ext (show k.val = j.val - 1 by omega)
-      simp only [hval, ↓reduceIte]
-    · intro hmem
-      exact absurd (mem_univ _) hmem
-  · simp only [hj, ↓reduceDIte]
-    refine sum_eq_zero fun k _ => ?_
-    have hval : k.val + 1 ≠ j.val := by omega
-    simp only [hval, ↓reduceIte]
+  simp only [Matrix.mul_apply, upperShiftMatrix, mul_ite, mul_one, mul_zero]
+  split_ifs with hj
+  · rw [sum_eq_single ⟨j.val - 1, by omega⟩
+      (fun k _ hne => ite_eq_right fun heq => hne (Fin.ext (show k.val = j.val - 1 by omega)))
+      (fun hm => absurd (mem_univ _) hm), ite_eq_left (Nat.sub_add_cancel hj)]
+  · exact sum_eq_zero fun k _ => ite_eq_right (by omega)
 
 /-- Right multiplication of `bidiagInv` by `I_m + ρ • N_m` equals `I_m`. -/
 theorem bidiagInv_mul_one_add_smul_upperShiftMatrix {R : Type*} [CommRing R] (m : ℕ) (ρ : R) :
-    bidiagInv R m ρ * (1 + ρ • upperShiftMatrix R m) = 1 := by
-  ext i j
-  rw [Matrix.mul_apply, Matrix.one_apply]
-  have hcol :
-      ∑ k : Fin m, bidiagInv R m ρ i k * (1 + ρ • upperShiftMatrix R m) k j =
-        bidiagInv R m ρ i j +
-          if h : 0 < j.val then ρ * bidiagInv R m ρ i ⟨j.val - 1, by omega⟩ else 0 := by
-    rw [← Matrix.mul_apply, mul_add, mul_one, Matrix.mul_smul, Matrix.add_apply,
-      Matrix.smul_apply, smul_eq_mul, mul_upperShiftMatrix_apply]
-    split_ifs <;> simp only [mul_zero]
-  rw [hcol]
-  by_cases hij : i = j
-  · subst hij
-    simp only [↓reduceIte, bidiagInv, le_refl, Nat.sub_self, pow_zero]
-    split_ifs with h1 h2
-    · omega
-    · simp only [mul_zero, add_zero]
-    · simp only [add_zero]
-  · simp only [hij, ↓reduceIte, bidiagInv]
-    rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hij) with hlt | hgt
-    · have h1 : 0 < j.val := by omega
-      have h2 : i.val ≤ j.val := le_of_lt hlt
-      have h3 : i.val ≤ j.val - 1 := by omega
-      simp only [h1, h2, h3, ↓reduceIte, ↓reduceDIte]
-      have hsub : j.val - i.val = (j.val - 1 - i.val) + 1 := by omega
-      rw [hsub, pow_succ']
-      ring
-    · have h2 : ¬ i.val ≤ j.val := by omega
-      simp only [h2, ↓reduceIte, zero_add]
-      split_ifs with h1 h3
-      · omega
-      · simp only [mul_zero]
-      · rfl
+    bidiagInv R m ρ * (1 + ρ • upperShiftMatrix R m) = 1 :=
+  mul_eq_one_comm.1 (one_add_smul_upperShiftMatrix_mul_bidiagInv m ρ)
 
 end UpperShift
 

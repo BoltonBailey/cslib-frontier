@@ -13,9 +13,6 @@ public import CslibFrontier.Foundations.Data.BitString.Balanced
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -136,13 +133,11 @@ theorem etaBits_div_two_pow (m : ℕ) (x : ℝ) :
 `etaBits (2 ^ m * x) = 2 ^ m * etaBits x - m * (2 ^ m * x)`. -/
 theorem etaBits_two_pow_mul (m : ℕ) (x : ℝ) :
     etaBits ((2 : ℝ) ^ m * x) = (2 : ℝ) ^ m * etaBits x - (m : ℝ) * ((2 : ℝ) ^ m * x) := by
-  have hlog2 : Real.log 2 ≠ 0 := ne_of_gt (Real.log_pos (by norm_num))
-  rw [etaBits_mul]
-  have h2 : etaBits ((2 : ℝ) ^ m) = -(m : ℝ) * (2 : ℝ) ^ m := by
-    simp only [etaBits, Real.negMulLog, Real.log_pow]
-    field_simp [hlog2]
-  rw [h2]
-  ring
+  have h := etaBits_div_two_pow m ((2 : ℝ) ^ m * x)
+  rw [mul_div_cancel_left₀ _ (pow_ne_zero m two_ne_zero)] at h
+  have h2 : (2 : ℝ) ^ m ≠ 0 := pow_ne_zero m two_ne_zero
+  field_simp at h
+  linarith
 
 /-- Product rule for `etaBits` over a finite set. -/
 theorem etaBits_prod {α : Type*} [DecidableEq α] (s : Finset α) (f : α → ℝ) :
@@ -150,13 +145,13 @@ theorem etaBits_prod {α : Type*} [DecidableEq α] (s : Finset α) (f : α → �
   induction s using Finset.induction_on with
   | empty => simp only [prod_empty, etaBits_one, sum_empty]
   | insert a s ha ih =>
-    rw [prod_insert ha, etaBits_mul, ih, sum_insert ha, erase_insert ha, mul_sum]
+    rw [prod_insert ha, etaBits_mul, ih, sum_insert ha, erase_insert ha, mul_sum,
+      mul_comm (etaBits (f a))]
     congr 1
-    · ring
-    · refine sum_congr rfl fun i hi => ?_
-      have hia : i ≠ a := ne_of_mem_of_not_mem hi ha
-      rw [erase_insert_of_ne hia.symm, prod_insert (fun h => ha (mem_of_mem_erase h))]
-      ring
+    refine sum_congr rfl fun i hi => ?_
+    rw [erase_insert_of_ne (ne_of_mem_of_not_mem hi ha).symm,
+      prod_insert fun h => ha (mem_of_mem_erase h)]
+    ring
 
 /-! ### Fourier entropy, balance, and FEI ratios -/
 
@@ -289,12 +284,10 @@ theorem notMem_substLeft (i₀ : ι) (U : Finset ({i : ι // i ≠ i₀} ⊕ κ)
 omit [Fintype ι] [Fintype κ] [DecidableEq κ] in
 /-- `substInl` and `substInr` are always disjoint. -/
 theorem disjoint_substInl_substInr (i₀ : ι) (S : Finset ι) (T : Finset κ) :
-    Disjoint (substInl i₀ S) (substInr i₀ T) := by
-  rw [Finset.disjoint_left]
-  intro u hL hR
-  simp only [substInr, mem_map, Embedding.coeFn_mk] at hR
-  obtain ⟨j, _, rfl⟩ := hR
-  exact notMem_substInl_inr i₀ S j hL
+    Disjoint (substInl i₀ S) (substInr i₀ T) :=
+  Finset.disjoint_left.2 fun _ hL hR => by
+    obtain ⟨j, _, rfl⟩ := mem_map.1 hR
+    exact notMem_substInl_inr i₀ S j hL
 
 omit [Fintype ι] [Fintype κ] [DecidableEq κ] in
 /-- Cardinality of `substInl i₀ S` when `i₀ ∉ S`. -/
@@ -391,21 +384,34 @@ theorem substCoord_monotone {g : (ι → Bool) → Bool} {h : (κ → Bool) → 
 
 private theorem sum_filter_mem_eq_notMem (i₀ : ι) (F : Finset ι → ℝ) :
     ∑ S ∈ univ.filter (fun S : Finset ι => i₀ ∈ S), F S =
-      ∑ S ∈ univ.filter (fun S : Finset ι => i₀ ∉ S), F (insert i₀ S) := by
-  refine sum_bij (fun S _ => S.erase i₀)
+      ∑ S ∈ univ.filter (fun S : Finset ι => i₀ ∉ S), F (insert i₀ S) :=
+  sum_nbij' (·.erase i₀) (insert i₀)
     (fun S _ => mem_filter.mpr ⟨mem_univ _, notMem_erase i₀ S⟩)
-    (fun S₁ h₁ S₂ h₂ heq => by
-      rw [← insert_erase (mem_filter.mp h₁).2, ← insert_erase (mem_filter.mp h₂).2, heq])
-    (fun S hS => ⟨insert i₀ S, mem_filter.mpr ⟨mem_univ _, mem_insert_self i₀ S⟩,
-      erase_insert (mem_filter.mp hS).2⟩)
+    (fun S _ => mem_filter.mpr ⟨mem_univ _, mem_insert_self i₀ S⟩)
+    (fun S hS => insert_erase (mem_filter.mp hS).2)
+    (fun S hS => erase_insert (mem_filter.mp hS).2)
     (fun S hS => by rw [insert_erase (mem_filter.mp hS).2])
 
 private theorem sum_filter_notMem_eq_subtype (i₀ : ι) (F : Finset ι → ℝ) :
     ∑ S ∈ univ.filter (fun S : Finset ι => i₀ ∉ S), F S =
-      ∑ S : {S : Finset ι // i₀ ∉ S}, F S.val := by
-  refine sum_bij (fun S hS => ⟨S, (mem_filter.mp hS).2⟩) (fun _ _ => mem_univ _)
-    (fun _ _ _ _ h => congrArg Subtype.val h)
-    (fun S _ => ⟨S.val, mem_filter.mpr ⟨mem_univ _, S.property⟩, rfl⟩) (fun _ _ => rfl)
+      ∑ S : {S : Finset ι // i₀ ∉ S}, F S.val :=
+  sum_subtype (univ.filter fun S : Finset ι => i₀ ∉ S)
+    (fun _ => by simp only [mem_filter, mem_univ, true_and]) F
+
+/-- Helper splitting a sum over `Finset ι` into `i₀ ∉ S` and `insert i₀ S`. -/
+theorem sum_finset_split_mem (i₀ : ι) (F : Finset ι → ℝ) :
+    ∑ S : Finset ι, F S =
+      ∑ S : {S : Finset ι // i₀ ∉ S}, (F S.val + F (insert i₀ S.val)) := by
+  rw [← sum_filter_add_sum_filter_not univ (fun S : Finset ι => i₀ ∈ S), add_comm,
+    sum_filter_mem_eq_notMem i₀, ← sum_add_distrib, sum_filter_notMem_eq_subtype]
+
+private theorem sum_substCombine (i₀ : ι) (F : Finset ({i : ι // i ≠ i₀} ⊕ κ) → ℝ) :
+    ∑ U, F U = ∑ S : {S : Finset ι // i₀ ∉ S}, ∑ T : Finset κ, F (substCombine i₀ S.val T) := by
+  rw [Fintype.sum_equiv (substFinsetEquiv i₀) F (fun p => F (substCombine i₀ p.1.val p.2))
+      fun U => by
+        dsimp only [substFinsetEquiv, Equiv.coe_fn_mk]
+        rw [substCombine_left_right],
+    Fintype.sum_prod_type]
 
 /-- Exact Fourier coefficients of `substCoord g i₀ h` when `h` is balanced. -/
 theorem fourierCoeff_substCoord (g : (ι → Bool) → Bool) (i₀ : ι)
@@ -419,94 +425,40 @@ theorem fourierCoeff_substCoord (g : (ι → Bool) → Bool) (i₀ : ι)
           fourierCoeff (fun z => signVal (h z)) (substRight i₀ U) := by
   let fg : (ι → Bool) → ℝ := fun y => signVal (g y)
   let fh : (κ → Bool) → ℝ := fun z => signVal (h z)
-  have hexp : (fun x => signVal (substCoord g i₀ h x)) = fun x =>
+  have hh0 : fourierCoeff fh ∅ = 0 := isBalanced_iff_fourierCoeff_empty.mp hh
+  suffices hexp : (fun x => signVal (substCoord g i₀ h x)) = fun x =>
       ∑ V : Finset ({i : ι // i ≠ i₀} ⊕ κ),
         (if substRight i₀ V = ∅ then fourierCoeff fg (substLeft i₀ V)
          else fourierCoeff fg (insert i₀ (substLeft i₀ V)) *
-           fourierCoeff fh (substRight i₀ V)) * chi ℝ V x := by
-    funext x
-    let y : ι → Bool := fun i =>
-      if hi : i = i₀ then h (fun j => x (Sum.inr j)) else x (Sum.inl ⟨i, hi⟩)
-    change fg y = _
-    rw [← sum_fourierCoeff_mul_chi fg y]
-    rw [← sum_filter_add_sum_filter_not univ (fun S : Finset ι => i₀ ∈ S)]
-    have hsplit := Fintype.sum_equiv (substFinsetEquiv (κ := κ) i₀)
-      (fun V => (if substRight i₀ V = ∅ then fourierCoeff fg (substLeft i₀ V)
-        else fourierCoeff fg (insert i₀ (substLeft i₀ V)) *
-          fourierCoeff fh (substRight i₀ V)) * chi ℝ V x)
-      (fun p => (if p.2 = ∅ then fourierCoeff fg p.1.val
-        else fourierCoeff fg (insert i₀ p.1.val) * fourierCoeff fh p.2) *
-          chi ℝ (substCombine i₀ p.1.val p.2) x)
-      (fun V => by
-        dsimp only [substFinsetEquiv, Equiv.coe_fn_mk]
-        rw [substCombine_left_right]
-        rfl)
-    rw [hsplit, Fintype.sum_prod_type]
-    have hRHS :
-        ∑ S : {S : Finset ι // i₀ ∉ S}, ∑ T : Finset κ,
-          (if T = ∅ then fourierCoeff fg S.val
-           else fourierCoeff fg (insert i₀ S.val) * fourierCoeff fh T) *
-            chi ℝ (substCombine i₀ S.val T) x =
-        (∑ S : {S : Finset ι // i₀ ∉ S}, fourierCoeff fg S.val *
-          chi ℝ (substInl i₀ S.val) x) +
-        (∑ S : {S : Finset ι // i₀ ∉ S}, fourierCoeff fg (insert i₀ S.val) *
-          (fh (fun j => x (Sum.inr j)) * chi ℝ (substInl i₀ S.val) x)) := by
-      rw [← sum_add_distrib]
-      refine sum_congr rfl fun S _ => ?_
-      rw [← sum_filter_add_sum_filter_not univ (fun T : Finset κ => T = ∅)]
-      have h0 : ∑ T ∈ univ.filter (fun T : Finset κ => T = ∅),
-          (if T = ∅ then fourierCoeff fg S.val
-           else fourierCoeff fg (insert i₀ S.val) * fourierCoeff fh T) *
-            chi ℝ (substCombine i₀ S.val T) x =
-          fourierCoeff fg S.val * chi ℝ (substInl i₀ S.val) x := by
-        simp only [filter_eq', mem_univ, ite_true, sum_singleton, substCombine, substInr,
-          map_empty, union_empty]
-      have h1 : ∑ T ∈ univ.filter (fun T : Finset κ => ¬T = ∅),
-          (if T = ∅ then fourierCoeff fg S.val
-           else fourierCoeff fg (insert i₀ S.val) * fourierCoeff fh T) *
-            chi ℝ (substCombine i₀ S.val T) x =
-          fourierCoeff fg (insert i₀ S.val) *
-            (fh (fun j => x (Sum.inr j)) * chi ℝ (substInl i₀ S.val) x) := by
-        have hstep : ∀ T ∈ univ.filter (fun T : Finset κ => ¬T = ∅),
-            (if T = ∅ then fourierCoeff fg S.val
-             else fourierCoeff fg (insert i₀ S.val) * fourierCoeff fh T) *
-              chi ℝ (substCombine i₀ S.val T) x =
-            fourierCoeff fg (insert i₀ S.val) *
-              ((fourierCoeff fh T * chi ℝ T (fun j => x (Sum.inr j))) *
-                chi ℝ (substInl i₀ S.val) x) := by
-          intro T hT
-          have hTne : T ≠ ∅ := (mem_filter.mp hT).2
-          rw [ite_eq_right hTne, substCombine, chi_union (disjoint_substInl_substInr i₀ S.val T),
-            chi_substInr]
-          ring
-        rw [sum_congr rfl hstep, ← mul_sum, ← sum_mul]
-        have hsumT : ∑ T ∈ univ.filter (fun T : Finset κ => ¬T = ∅),
-            fourierCoeff fh T * chi ℝ T (fun j => x (Sum.inr j)) =
-            fh (fun j => x (Sum.inr j)) := by
-          rw [← sum_fourierCoeff_mul_chi fh (fun j => x (Sum.inr j)),
-            ← sum_filter_add_sum_filter_not univ (fun T : Finset κ => T = ∅)]
-          have : ∑ T ∈ univ.filter (fun T : Finset κ => T = ∅),
-              fourierCoeff fh T * chi ℝ T (fun j => x (Sum.inr j)) = 0 := by
-            rw [filter_eq', ite_eq_left (mem_univ _), sum_singleton,
-              show fourierCoeff fh ∅ = 0 from
-          isBalanced_iff_fourierCoeff_empty.mp hh, zero_mul]
-          rw [this, zero_add]
-        rw [hsumT]
-      rw [h0, h1]
-    rw [hRHS, add_comm]
-    congr 1
-    · rw [sum_filter_notMem_eq_subtype]
-      refine sum_congr rfl fun S _ => ?_
-      rw [chi_substInl S.property x (h (fun j => x (Sum.inr j)))]
-    · rw [sum_filter_mem_eq_notMem i₀, sum_filter_notMem_eq_subtype]
-      refine sum_congr rfl fun S _ => ?_
-      have hchi : chi ℝ (insert i₀ S.val) y =
-          fh (fun j => x (Sum.inr j)) * chi ℝ (substInl i₀ S.val) x := by
-        rw [chi, prod_insert S.property, ← chi, ← signVal_eq_neg_one_pow,
-          chi_substInl S.property x (h (fun j => x (Sum.inr j)))]
-        simp only [y, dite_eq_left rfl, fh]
-      rw [hchi]
-  rw [hexp, fourierCoeff_sum_mul_chi]
+           fourierCoeff fh (substRight i₀ V)) * chi ℝ V x by
+    rw [hexp, fourierCoeff_sum_mul_chi]
+  funext x
+  let y : ι → Bool := fun i =>
+    if hi : i = i₀ then h (fun j => x (Sum.inr j)) else x (Sum.inl ⟨i, hi⟩)
+  change fg y = _
+  rw [← sum_fourierCoeff_mul_chi fg y, sum_finset_split_mem i₀, sum_substCombine i₀]
+  refine sum_congr rfl fun S _ => ?_
+  have hchiL : chi ℝ (substInl i₀ S.val) x = chi ℝ S.val y := chi_substInl S.property x _
+  have hchiI : chi ℝ (insert i₀ S.val) y = fh (fun j => x (Sum.inr j)) * chi ℝ S.val y := by
+    rw [chi, prod_insert S.property, ← chi, ← signVal_eq_neg_one_pow]
+    simp only [y, dite_eq_left rfl, fh]
+  have hT (T : Finset κ) :
+      (if substRight i₀ (substCombine i₀ S.val T) = ∅ then
+          fourierCoeff fg (substLeft i₀ (substCombine i₀ S.val T))
+       else fourierCoeff fg (insert i₀ (substLeft i₀ (substCombine i₀ S.val T))) *
+          fourierCoeff fh (substRight i₀ (substCombine i₀ S.val T))) *
+        chi ℝ (substCombine i₀ S.val T) x =
+      (if T = ∅ then fourierCoeff fg S.val * chi ℝ S.val y else 0) +
+        fourierCoeff fg (insert i₀ S.val) * chi ℝ S.val y *
+          (fourierCoeff fh T * chi ℝ T (fun j => x (Sum.inr j))) := by
+    rw [substLeft_substCombine S.property, substRight_substCombine, substCombine,
+      chi_union (disjoint_substInl_substInr i₀ S.val T), hchiL, chi_substInr]
+    split_ifs with hT0
+    · simp only [hT0, hh0, chi_empty, mul_zero, mul_one, add_zero]
+    · ring
+  simp only [hT, sum_add_distrib, sum_ite_eq', mem_univ, ↓reduceIte, ← mul_sum,
+    sum_fourierCoeff_mul_chi, hchiI]
+  ring
 
 /-- Exact Fourier coefficient on a combined set `substCombine i₀ S T` (`i₀ ∉ S`). -/
 theorem fourierCoeff_substCoord_combine (g : (ι → Bool) → Bool) {i₀ : ι}
@@ -521,18 +473,10 @@ theorem fourierCoeff_substCoord_combine (g : (ι → Bool) → Bool) {i₀ : ι}
 /-- Single-coordinate substitution preserves balancedness. -/
 theorem substCoord_isBalanced {g : (ι → Bool) → Bool} (i₀ : ι) {h : (κ → Bool) → Bool}
     (hg : IsBalanced g) (hh : IsBalanced h) : IsBalanced (substCoord g i₀ h) := by
-  have hL : substLeft (κ := κ) i₀ ∅ = ∅ := by simp [substLeft]
-  have hR : substRight (κ := κ) i₀ ∅ = ∅ := by simp [substRight]
-  rw [isBalanced_iff_fourierCoeff_empty, fourierCoeff_substCoord g i₀ hh, hR,
-    ite_eq_left rfl, hL]
+  rw [isBalanced_iff_fourierCoeff_empty, fourierCoeff_substCoord g i₀ hh,
+    show substRight (κ := κ) i₀ ∅ = ∅ by simp [substRight], ite_eq_left rfl,
+    show substLeft (κ := κ) i₀ ∅ = ∅ by simp [substLeft]]
   exact isBalanced_iff_fourierCoeff_empty.mp hg
-
-/-- Helper splitting a sum over `Finset ι` into `i₀ ∉ S` and `insert i₀ S`. -/
-theorem sum_finset_split_mem (i₀ : ι) (F : Finset ι → ℝ) :
-    ∑ S : Finset ι, F S =
-      ∑ S : {S : Finset ι // i₀ ∉ S}, (F S.val + F (insert i₀ S.val)) := by
-  rw [← sum_filter_add_sum_filter_not univ (fun S : Finset ι => i₀ ∈ S), add_comm,
-    sum_filter_mem_eq_notMem i₀, ← sum_add_distrib, sum_filter_notMem_eq_subtype]
 
 /-- Exact entropy formula for single-coordinate substitution with balanced `h`:
 `H(g ∘_{i₀} h) = H(g) + I_{i₀}(g) * H(h)`. -/
@@ -544,53 +488,24 @@ theorem fourierEntropy_substCoord (g : (ι → Bool) → Bool) (i₀ : ι)
           fourierEntropy (fun z => signVal (h z)) := by
   let fg : (ι → Bool) → ℝ := fun y => signVal (g y)
   let fh : (κ → Bool) → ℝ := fun z => signVal (h z)
-  have hsum : fourierEntropy (fun x => signVal (substCoord g i₀ h x)) =
-      ∑ S : {S : Finset ι // i₀ ∉ S}, ∑ T : Finset κ,
-        etaBits ((if T = ∅ then fourierCoeff fg S.val
-          else fourierCoeff fg (insert i₀ S.val) * fourierCoeff fh T) ^ 2) := by
-    rw [fourierEntropy, Fintype.sum_equiv (substFinsetEquiv (κ := κ) i₀) _
-      (fun p => etaBits ((if p.2 = ∅ then fourierCoeff fg p.1.val
-        else fourierCoeff fg (insert i₀ p.1.val) * fourierCoeff fh p.2) ^ 2))
-      (fun U => by
-        dsimp only [substFinsetEquiv, Equiv.coe_fn_mk]
-        rw [fourierCoeff_substCoord g i₀ hh]
-        rfl),
-      Fintype.sum_prod_type]
-  rw [hsum]
-  have hinner (S : {S : Finset ι // i₀ ∉ S}) :
-      ∑ T : Finset κ, etaBits ((if T = ∅ then fourierCoeff fg S.val
-          else fourierCoeff fg (insert i₀ S.val) * fourierCoeff fh T) ^ 2) =
-        (etaBits (fourierCoeff fg S.val ^ 2) + etaBits (fourierCoeff fg (insert i₀ S.val) ^ 2)) +
-          fourierCoeff fg (insert i₀ S.val) ^ 2 * fourierEntropy fh := by
-    rw [← sum_filter_add_sum_filter_not univ (fun T : Finset κ => T = ∅)]
-    have h0 : ∑ T ∈ univ.filter (fun T : Finset κ => T = ∅),
-        etaBits ((if T = ∅ then fourierCoeff fg S.val
-          else fourierCoeff fg (insert i₀ S.val) * fourierCoeff fh T) ^ 2) =
-        etaBits (fourierCoeff fg S.val ^ 2) := by
-      simp only [filter_eq', mem_univ, ite_true, sum_singleton]
-    have h1 : ∑ T ∈ univ.filter (fun T : Finset κ => ¬T = ∅),
-        etaBits ((if T = ∅ then fourierCoeff fg S.val
-          else fourierCoeff fg (insert i₀ S.val) * fourierCoeff fh T) ^ 2) =
-        ∑ T : Finset κ,
-            etaBits (fourierCoeff fg (insert i₀ S.val) ^ 2 * fourierCoeff fh T ^ 2) := by
-      rw [← sum_filter_add_sum_filter_not univ (fun T : Finset κ => T = ∅)]
-      have hz : ∑ T ∈ univ.filter (fun T : Finset κ => T = ∅),
-          etaBits (fourierCoeff fg (insert i₀ S.val) ^ 2 * fourierCoeff fh T ^ 2) = 0 := by
-        rw [filter_eq', ite_eq_left (mem_univ _), sum_singleton,
-          show fourierCoeff fh ∅ = 0 from
-          isBalanced_iff_fourierCoeff_empty.mp hh, zero_pow two_ne_zero, mul_zero, etaBits_zero]
-      rw [hz, zero_add]
-      refine sum_congr rfl fun T hT => ?_
-      rw [ite_eq_right (mem_filter.mp hT).2, mul_pow]
-    rw [h0, h1, ← mul_one (etaBits (fourierCoeff fg (insert i₀ S.val) ^ 2)),
-      ← sum_fourierCoeff_sq_signVal h]
-    sum_ring [etaBits_mul, fourierEntropy, fh]
-  rw [sum_congr rfl fun S _ => hinner S, sum_add_distrib, ← sum_mul]
-  congr 1
-  · exact (sum_finset_split_mem i₀ fun S => etaBits (fourierCoeff fg S ^ 2)).symm
-  · congr 1
-    rw [influence_eq_sum_fourierCoeff_sq, sum_filter_mem_eq_notMem i₀,
-      sum_filter_notMem_eq_subtype]
+  have hh0 : fourierCoeff fh ∅ = 0 := isBalanced_iff_fourierCoeff_empty.mp hh
+  rw [fourierEntropy, sum_substCombine i₀, fourierEntropy, sum_finset_split_mem i₀,
+    influence_eq_sum_fourierCoeff_sq, sum_filter_mem_eq_notMem i₀, sum_filter_notMem_eq_subtype,
+    sum_mul, ← sum_add_distrib]
+  refine sum_congr rfl fun S _ => ?_
+  have hT (T : Finset κ) :
+      etaBits (fourierCoeff (fun x => signVal (substCoord g i₀ h x))
+          (substCombine i₀ S.val T) ^ 2) =
+      (if T = ∅ then etaBits (fourierCoeff fg S.val ^ 2) else 0) +
+        etaBits (fourierCoeff fg (insert i₀ S.val) ^ 2 * fourierCoeff fh T ^ 2) := by
+    rw [fourierCoeff_substCoord_combine g hh S.property]
+    split_ifs with hT0
+    · simp only [hT0, hh0, zero_pow two_ne_zero, mul_zero, etaBits_zero, add_zero, fg]
+    · rw [zero_add, mul_pow]
+  rw [sum_congr rfl fun T _ => hT T]
+  simp only [sum_add_distrib, sum_ite_eq', mem_univ, ↓reduceIte]
+  rw [← mul_one (etaBits (fourierCoeff fg (insert i₀ S.val) ^ 2)), ← sum_fourierCoeff_sq_signVal h]
+  sum_ring [etaBits_mul, fourierEntropy, fg, fh]
 
 /-- Exact total-influence formula for single-coordinate substitution with balanced `h`:
 `I(g ∘_{i₀} h) = I(g) - I_{i₀}(g) + I_{i₀}(g) * I(h)`. -/
@@ -603,85 +518,32 @@ theorem totalInfluence_substCoord (g : (ι → Bool) → Bool) (i₀ : ι)
           totalInfluence (fun z => signVal (h z)) := by
   let fg : (ι → Bool) → ℝ := fun y => signVal (g y)
   let fh : (κ → Bool) → ℝ := fun z => signVal (h z)
-  rw [totalInfluence_eq_sum_card_mul_fourierCoeff_sq]
-  have hsum :
-      ∑ U : Finset ({i : ι // i ≠ i₀} ⊕ κ),
-        (#U : ℝ) * fourierCoeff (fun x => signVal (substCoord g i₀ h x)) U ^ 2 =
-      ∑ S : {S : Finset ι // i₀ ∉ S}, ∑ T : Finset κ,
+  have hh0 : fourierCoeff fh ∅ = 0 := isBalanced_iff_fourierCoeff_empty.mp hh
+  rw [totalInfluence_eq_sum_card_mul_fourierCoeff_sq, sum_substCombine i₀,
+    totalInfluence_eq_sum_card_mul_fourierCoeff_sq fg, sum_finset_split_mem i₀,
+    influence_eq_sum_fourierCoeff_sq, sum_filter_mem_eq_notMem i₀, sum_filter_notMem_eq_subtype,
+    sum_mul, ← sum_sub_distrib, ← sum_add_distrib]
+  refine sum_congr rfl fun S _ => ?_
+  have hT (T : Finset κ) :
+      (#(substCombine i₀ S.val T) : ℝ) *
+        fourierCoeff (fun x => signVal (substCoord g i₀ h x)) (substCombine i₀ S.val T) ^ 2 =
+      (if T = ∅ then (#S.val : ℝ) * fourierCoeff fg S.val ^ 2 else 0) +
         ((#S.val : ℝ) + (#T : ℝ)) *
-          (if T = ∅ then fourierCoeff fg S.val
-           else fourierCoeff fg (insert i₀ S.val) * fourierCoeff fh T) ^ 2 := by
-    rw [Fintype.sum_equiv (substFinsetEquiv (κ := κ) i₀) _
-      (fun p => ((#p.1.val : ℝ) + (#p.2 : ℝ)) *
-        (if p.2 = ∅ then fourierCoeff fg p.1.val
-         else fourierCoeff fg (insert i₀ p.1.val) * fourierCoeff fh p.2) ^ 2)
-      (fun U => by
-        dsimp only [substFinsetEquiv, Equiv.coe_fn_mk]
-        rw [fourierCoeff_substCoord g i₀ hh]
-        have hc : #U = #(substLeft i₀ U) + #(substRight i₀ U) := by
-          conv_lhs => rw [← substCombine_left_right i₀ U]
-          exact card_substCombine (notMem_substLeft i₀ U) _
-        rw [hc, Nat.cast_add]
-        rfl),
-      Fintype.sum_prod_type]
-  rw [hsum]
-  have hinner (S : {S : Finset ι // i₀ ∉ S}) :
-      ∑ T : Finset κ, ((#S.val : ℝ) + (#T : ℝ)) *
-          (if T = ∅ then fourierCoeff fg S.val
-           else fourierCoeff fg (insert i₀ S.val) * fourierCoeff fh T) ^ 2 =
-        ((#S.val : ℝ) * fourierCoeff fg S.val ^ 2 +
-          (#(insert i₀ S.val) : ℝ) * fourierCoeff fg (insert i₀ S.val) ^ 2) -
-          fourierCoeff fg (insert i₀ S.val) ^ 2 +
-          fourierCoeff fg (insert i₀ S.val) ^ 2 * totalInfluence fh := by
-    rw [← sum_filter_add_sum_filter_not univ (fun T : Finset κ => T = ∅)]
-    have h0 : ∑ T ∈ univ.filter (fun T : Finset κ => T = ∅),
-        ((#S.val : ℝ) + (#T : ℝ)) *
-          (if T = ∅ then fourierCoeff fg S.val
-           else fourierCoeff fg (insert i₀ S.val) * fourierCoeff fh T) ^ 2 =
-        (#S.val : ℝ) * fourierCoeff fg S.val ^ 2 := by
-      simp only [filter_eq', mem_univ, ite_true, sum_singleton, card_empty, Nat.cast_zero, add_zero]
-    have h1 : ∑ T ∈ univ.filter (fun T : Finset κ => ¬T = ∅),
-        ((#S.val : ℝ) + (#T : ℝ)) *
-          (if T = ∅ then fourierCoeff fg S.val
-           else fourierCoeff fg (insert i₀ S.val) * fourierCoeff fh T) ^ 2 =
-        ∑ T : Finset κ,
-          ((#S.val : ℝ) + (#T : ℝ)) *
-            (fourierCoeff fg (insert i₀ S.val) ^ 2 * fourierCoeff fh T ^ 2) := by
-      rw [← sum_filter_add_sum_filter_not univ (fun T : Finset κ => T = ∅)]
-      have hz : ∑ T ∈ univ.filter (fun T : Finset κ => T = ∅),
-          ((#S.val : ℝ) + (#T : ℝ)) *
-            (fourierCoeff fg (insert i₀ S.val) ^ 2 * fourierCoeff fh T ^ 2) = 0 := by
-        rw [filter_eq', ite_eq_left (mem_univ _), sum_singleton,
-          show fourierCoeff fh ∅ = 0 from
-          isBalanced_iff_fourierCoeff_empty.mp hh, zero_pow two_ne_zero, mul_zero, mul_zero]
-      rw [hz, zero_add]
-      refine sum_congr rfl fun T hT => ?_
-      rw [ite_eq_right (mem_filter.mp hT).2, mul_pow]
-    have hcard : (#(insert i₀ S.val) : ℝ) = (#S.val : ℝ) + 1 := by
-      rw [card_insert_of_notMem S.property, Nat.cast_add, Nat.cast_one]
-    rw [h0, h1, hcard, totalInfluence_eq_sum_card_mul_fourierCoeff_sq]
-    have hsplitT :
-        ∑ T : Finset κ, ((#S.val : ℝ) + (#T : ℝ)) *
-          (fourierCoeff fg (insert i₀ S.val) ^ 2 * fourierCoeff fh T ^ 2) =
-        (#S.val : ℝ) * fourierCoeff fg (insert i₀ S.val) ^ 2 * (∑ T : Finset κ,
-            fourierCoeff fh T ^ 2) +
-          fourierCoeff fg (insert i₀ S.val) ^ 2 *
-            (∑ T : Finset κ, (#T : ℝ) * fourierCoeff fh T ^ 2) := by sum_ring
-    rw [hsplitT, show ∑ T : Finset κ, fourierCoeff fh T ^ 2 = 1 from sum_fourierCoeff_sq_signVal h]
-    ring
-  rw [sum_congr rfl fun S _ => hinner S, sum_add_distrib, sum_sub_distrib, ← sum_mul]
-  have hI : ∑ S : {S : Finset ι // i₀ ∉ S}, fourierCoeff fg (insert i₀ S.val) ^ 2 =
-      influence i₀ fg := by
-    rw [influence_eq_sum_fourierCoeff_sq, sum_filter_mem_eq_notMem i₀,
-      sum_filter_notMem_eq_subtype]
-  have htot :
-      ∑ S : {S : Finset ι // i₀ ∉ S},
-        ((#S.val : ℝ) * fourierCoeff fg S.val ^ 2 +
-          (#(insert i₀ S.val) : ℝ) * fourierCoeff fg (insert i₀ S.val) ^ 2) =
-      totalInfluence fg := by
-    rw [totalInfluence_eq_sum_card_mul_fourierCoeff_sq]
-    exact (sum_finset_split_mem i₀ fun S => (#S : ℝ) * fourierCoeff fg S ^ 2).symm
-  rw [htot, hI]
+          (fourierCoeff fg (insert i₀ S.val) ^ 2 * fourierCoeff fh T ^ 2) := by
+    rw [card_substCombine S.property, Nat.cast_add, fourierCoeff_substCoord_combine g hh S.property]
+    split_ifs with hT0
+    · simp only [hT0, hh0, card_empty, Nat.cast_zero, add_zero, zero_pow two_ne_zero, mul_zero, fg]
+    · rw [zero_add, mul_pow]
+  rw [sum_congr rfl fun T _ => hT T]
+  simp only [sum_add_distrib, sum_ite_eq', mem_univ, ↓reduceIte,
+    card_insert_of_notMem S.property, Nat.cast_add, Nat.cast_one]
+  rw [show (#S.val : ℝ) * fourierCoeff fg S.val ^ 2 +
+      ((#S.val : ℝ) + 1) * fourierCoeff fg (insert i₀ S.val) ^ 2 -
+      fourierCoeff fg (insert i₀ S.val) ^ 2 =
+      (#S.val : ℝ) * fourierCoeff fg S.val ^ 2 +
+        (#S.val : ℝ) * fourierCoeff fg (insert i₀ S.val) ^ 2 * 1 by ring,
+    ← sum_fourierCoeff_sq_signVal h]
+  sum_ring [totalInfluence_eq_sum_card_mul_fourierCoeff_sq, fh]
 
 /-- Shifted influence identity for single-coordinate substitution:
 `I(g ∘_{i₀} h) - 1 = (I(g) - 1) + I_{i₀}(g) * (I(h) - 1)`. -/
@@ -735,14 +597,8 @@ omit [DecidableEq ι] in
 /-- Cardinality of `ofFibers T` is the sum of its fiber sizes. -/
 theorem card_ofFibers (T : ι → Finset κ) :
     #(ofFibers T) = ∑ i : ι, #(T i) := by
-  rw [ofFibers]
-  have h1 : #{p : ι × κ | p.2 ∈ T p.1} = ∑ p : ι × κ, if p.2 ∈ T p.1 then 1 else 0 := by
-    simpa only [Nat.cast_id] using (sum_boole (s := (univ : Finset (ι × κ)))
-      (p := fun p : ι × κ => p.2 ∈ T p.1) (R := ℕ)).symm
-  rw [h1, Fintype.sum_prod_type]
-  refine sum_congr rfl fun i _ => ?_
-  simpa only [Nat.cast_id, filter_mem_eq_inter, univ_inter] using
-    sum_boole (s := (univ : Finset κ)) (p := fun j => j ∈ T i) (R := ℕ)
+  rw [ofFibers, card_filter, Fintype.sum_prod_type]
+  exact sum_congr rfl fun i _ => by simp only [← card_filter, filter_mem_eq_inter, univ_inter]
 
 omit [DecidableEq ι] in
 /-- Character evaluation on `ofFibers T` factorizes across coordinates. -/
@@ -750,16 +606,72 @@ theorem chi_ofFibers (T : ι → Finset κ) (x : ι × κ → Bool) :
     chi ℝ (ofFibers T) x = ∏ i : ι, chi ℝ (T i) (fun j => x (i, j)) := by
   classical
   rw [chi_eq_prod_univ, Fintype.prod_prod_type]
-  refine prod_congr rfl fun i _ => ?_
-  rw [chi_eq_prod_univ]
-  refine prod_congr rfl fun j _ => ?_
-  simp only [ofFibers, mem_filter, mem_univ, true_and]
+  exact prod_congr rfl fun i _ => by
+    simp only [chi_eq_prod_univ, ofFibers, mem_filter, mem_univ, true_and]
 
 omit [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ] in
 /-- Monotonicity of full disjoint composition. -/
 theorem composeAll_monotone {g : (ι → Bool) → Bool} {h : (κ → Bool) → Bool}
     (hg : Monotone g) (hh : Monotone h) : Monotone (composeAll g h) :=
   fun _ _ hxy => hg fun i => hh fun j => hxy (i, j)
+
+private theorem sum_over_fibers_by_supp {F : (S : Finset ι) → (S → Finset κ) → ℝ}
+    (hzero : ∀ (S : Finset ι) (T : S → Finset κ), (∃ i, T i = ∅) → F S T = 0) :
+    ∑ U : Finset (ι × κ), F (fiberSupp (fiberSnd U)) (fun i => fiberSnd U i.val) =
+      ∑ S : Finset ι, ∑ T : S → Finset κ, F S T := by
+  have hmem (T : ι → Finset κ) (i : ι) : i ∈ fiberSupp T ↔ T i ≠ ∅ := by
+    simp only [fiberSupp, mem_filter, mem_univ, true_and]
+  rw [Fintype.sum_equiv finsetProdEquivFibers
+      (fun U => F (fiberSupp (fiberSnd U)) (fun i => fiberSnd U i.val))
+      (fun T => F (fiberSupp T) (fun i => T i.val)) fun _ => rfl,
+    ← sum_fiberwise_of_maps_to (g := fiberSupp) (t := univ) (fun _ _ => mem_univ _)]
+  refine sum_congr rfl fun S _ => ?_
+  rw [← sum_subset (filter_subset (fun T : S → Finset κ => ∀ i, T i ≠ ∅) univ) fun T _ hT => by
+    simp only [mem_filter, mem_univ, true_and, not_forall, not_not] at hT
+    exact hzero S T hT]
+  refine sum_nbij' (fun T i => T i.val) (fun T i => if hi : i ∈ S then T ⟨i, hi⟩ else ∅)
+    (fun T hT => by
+      simp only [mem_filter, mem_univ, true_and] at hT ⊢
+      exact fun ⟨i, hi⟩ => (hmem T i).1 (hT ▸ hi))
+    (fun T hT => by
+      simp only [mem_filter, mem_univ, true_and] at hT ⊢
+      ext i
+      rw [hmem]
+      split_ifs with hi
+      · exact ⟨fun _ => hi, fun _ => hT ⟨i, hi⟩⟩
+      · simp only [ne_eq, not_true_eq_false, hi])
+    (fun T hT => funext fun i => by
+      simp only [mem_filter, mem_univ, true_and] at hT
+      split_ifs with hi
+      · rfl
+      · exact (not_not.1 (mt (hmem T i).2 (hT ▸ hi))).symm)
+    (fun _ _ => funext fun ⟨_, hi⟩ => dite_eq_left hi)
+    (fun T hT => by
+      rcases (mem_filter.mp hT).2 with rfl
+      rfl)
+
+omit [Fintype ι] in
+private theorem sum_sum_mul_prod_erase {S : Finset ι} (h : (κ → Bool) → Bool)
+    (w : Finset κ → ℝ) :
+    ∑ T : S → Finset κ, ∑ i : S, w (T i) *
+        ∏ j ∈ univ.erase i, fourierCoeff (fun z => signVal (h z)) (T j) ^ 2 =
+      (#S : ℝ) * ∑ U : Finset κ, w U := by
+  let p : Finset κ → ℝ := fun U => fourierCoeff (fun z => signVal (h z)) U ^ 2
+  rw [sum_comm]
+  have hi (i : S) : ∑ T : S → Finset κ, w (T i) * ∏ j ∈ univ.erase i, p (T j) = ∑ U, w U := by
+    have hprod (T : S → Finset κ) :
+        w (T i) * ∏ j ∈ univ.erase i, p (T j) = ∏ j : S, if j = i then w (T j) else p (T j) := by
+      rw [← mul_prod_erase univ _ (mem_univ i), ite_eq_left rfl]
+      exact congrArg (w (T i) * ·)
+        (prod_congr rfl fun j hj => (ite_eq_right (ne_of_mem_erase hj)).symm)
+    rw [sum_congr rfl fun T _ => hprod T,
+      ← Fintype.prod_sum (fun (j : S) (U : Finset κ) => if j = i then w U else p U),
+      ← mul_prod_erase univ _ (mem_univ i),
+      prod_eq_one fun j hj => by
+        simpa only [ite_eq_right (ne_of_mem_erase hj)] using sum_fourierCoeff_sq_signVal h,
+      mul_one]
+    simp only [ite_true]
+  rw [sum_congr rfl fun i _ => hi i, sum_const, card_univ, Fintype.card_coe, nsmul_eq_mul]
 
 /-- Exact Fourier coefficients of `composeAll g h` for balanced `h`
 [ODonnellTan2013]. -/
@@ -770,133 +682,47 @@ theorem fourierCoeff_composeAll (g : (ι → Bool) → Bool)
         ∏ i ∈ fiberSupp (fiberSnd U), fourierCoeff (fun z => signVal (h z)) (fiberSnd U i) := by
   let fg : (ι → Bool) → ℝ := fun y => signVal (g y)
   let fh : (κ → Bool) → ℝ := fun z => signVal (h z)
-  have hexp : (fun x => signVal (composeAll g h x)) = fun x =>
-      ∑ S : Finset ι, fourierCoeff fg S * ∏ i ∈ S, fh (fun j => x (i, j)) := by
-    funext x
-    change fg (fun i => h fun j => x (i, j)) = _
-    rw [← sum_fourierCoeff_mul_chi fg]
-    refine sum_congr rfl fun S _ => ?_
-    rw [chi_eq_prod_signVal]
-  rw [hexp, fourierCoeff_sum_mul]
-  have hterm (S : Finset ι) :
-      fourierCoeff (fun x => ∏ i ∈ S, fh (fun j => x (i, j))) U =
-        if S = fiberSupp (fiberSnd U) then
-          ∏ i ∈ S, fourierCoeff fh (fiberSnd U i)
-        else 0 := by
-    have hU : U = ofFibers (fiberSnd U) := (finsetProdEquivFibers.left_inv U).symm
-    rw [fourierCoeff_eq_sum]
-    have hsum :
-        ∑ x : ι × κ → Bool, (∏ i ∈ S, fh (fun j => x (i, j))) * chi ℝ U x =
-          ∏ i : ι, ∑ z : κ → Bool,
-            (if i ∈ S then fh z else 1) * chi ℝ (fiberSnd U i) z := by
-      have heq := Fintype.sum_equiv (Equiv.curry ι κ Bool)
-        (fun x : ι × κ → Bool => (∏ i ∈ S, fh (fun j => x (i, j))) * chi ℝ U x)
-        (fun x : ι → κ → Bool =>
-          ∏ i : ι, (if i ∈ S then fh (x i) else 1) * chi ℝ (fiberSnd U i) (x i))
-        (fun x => by
-          conv_lhs => rw [hU]
-          rw [chi_ofFibers, prod_mul_distrib, prod_ite_mem, univ_inter]
-          rfl)
-      rw [heq, Fintype.prod_sum]
-    rw [hsum, Fintype.card_prod, mul_comm, pow_mul, ← card_univ (α := ι), ← prod_const,
-      ← prod_div_distrib]
-    have hfac (i : ι) :
-        (∑ z : κ → Bool, (if i ∈ S then fh z else 1) * chi ℝ (fiberSnd U i) z) /
-            (2 : ℝ) ^ Fintype.card κ =
-          if i ∈ S then fourierCoeff fh (fiberSnd U i)
-          else if fiberSnd U i = ∅ then 1 else 0 := by
-      by_cases hi : i ∈ S
-      · simp only [hi, ite_true, fourierCoeff_eq_sum]
-      · simp only [hi, ite_false, one_mul, sum_chi, ite_div, zero_div,
-          div_self (pow_ne_zero _ (two_ne_zero : (2 : ℝ) ≠ 0))]
-    rw [prod_congr rfl fun i _ => hfac i]
-    split_ifs with hSeq
-    · rw [← prod_mul_prod_compl S]
-      have hc : ∏ i ∈ Sᶜ, (if i ∈ S then fourierCoeff fh (fiberSnd U i)
-          else if fiberSnd U i = ∅ then 1 else 0) = 1 := by
-        refine prod_eq_one fun i hi => ?_
-        have hnotS : i ∉ S := mem_compl.mp hi
-        have hnil : fiberSnd U i = ∅ := by
-          rw [hSeq, fiberSupp, mem_filter, not_and, not_not] at hnotS
-          exact hnotS (mem_univ i)
-        simp only [hnotS, ite_false, hnil, ite_true]
-      rw [hc, mul_one]
-      exact prod_congr rfl fun i hi => ite_eq_left hi
-    · have hex : ∃ i : ι, (i ∈ S ∧ fiberSnd U i = ∅) ∨ (i ∉ S ∧ fiberSnd U i ≠ ∅) := by
-        by_contra hall
-        push Not at hall
-        apply hSeq
-        ext i
-        simp only [fiberSupp, mem_filter, mem_univ, true_and]
-        exact ⟨fun hi => ne_empty_iff_nonempty.mpr ((hall i).1 hi),
-          fun hne => by_contra fun hn => hne ((hall i).2 hn)⟩
-      obtain ⟨i, ⟨hi, hnil⟩ | ⟨hi, hne⟩⟩ := hex
-      · refine prod_eq_zero (mem_univ i) ?_
-        rw [ite_eq_left hi, hnil]
-        exact isBalanced_iff_fourierCoeff_empty.mp hh
-      · refine prod_eq_zero (mem_univ i) ?_
-        simp only [hi, ite_false, hne, ite_false]
-  simp only [hterm, mul_ite, mul_zero, sum_ite_eq', mem_univ, ite_true, fg, fh]
+  have hh0 : fourierCoeff fh ∅ = 0 := isBalanced_iff_fourierCoeff_empty.mp hh
+  suffices hexp : (fun x => signVal (composeAll g h x)) = fun x =>
+      ∑ V : Finset (ι × κ),
+        (fourierCoeff fg (fiberSupp (fiberSnd V)) *
+          ∏ i ∈ fiberSupp (fiberSnd V), fourierCoeff fh (fiberSnd V i)) * chi ℝ V x by
+    rw [hexp, fourierCoeff_sum_mul_chi]
+  funext x
+  let F : (S : Finset ι) → (S → Finset κ) → ℝ := fun S T =>
+    fourierCoeff fg S * ∏ i : S, (fourierCoeff fh (T i) * chi ℝ (T i) (fun j => x (i.val, j)))
+  have hRHS : ∑ V : Finset (ι × κ),
+        (fourierCoeff fg (fiberSupp (fiberSnd V)) *
+          ∏ i ∈ fiberSupp (fiberSnd V), fourierCoeff fh (fiberSnd V i)) * chi ℝ V x =
+      ∑ V : Finset (ι × κ), F (fiberSupp (fiberSnd V)) (fun i => fiberSnd V i.val) :=
+    sum_congr rfl fun V _ => by
+      have hV : chi ℝ V x =
+          ∏ i ∈ fiberSupp (fiberSnd V), chi ℝ (fiberSnd V i) (fun j => x (i, j)) := by
+        conv_lhs => rw [← show ofFibers (fiberSnd V) = V from finsetProdEquivFibers.left_inv V]
+        rw [chi_ofFibers, ← prod_subset (subset_univ (fiberSupp (fiberSnd V)))]
+        intro i _ hi
+        simp only [fiberSupp, mem_filter, mem_univ, true_and, not_not] at hi
+        rw [hi, chi_empty]
+      simp only [hV, F, mul_assoc, ← prod_mul_distrib]
+      rw [← prod_coe_sort (fiberSupp (fiberSnd V))]
+  rw [hRHS, sum_over_fibers_by_supp (F := F) fun S T ⟨i, hTi⟩ => by
+    dsimp only [F]
+    rw [prod_eq_zero (mem_univ i) (by rw [hTi, hh0, zero_mul]), mul_zero]]
+  change fg (fun i => h fun j => x (i, j)) = _
+  rw [← sum_fourierCoeff_mul_chi fg]
+  refine sum_congr rfl fun S _ => ?_
+  rw [chi_eq_prod_signVal, ← prod_coe_sort S,
+    prod_congr rfl fun i _ => (sum_fourierCoeff_mul_chi fh _).symm,
+    Fintype.prod_sum, mul_sum]
 
 /-- Balancedness is preserved by full disjoint composition. -/
 theorem composeAll_isBalanced {g : (ι → Bool) → Bool} {h : (κ → Bool) → Bool}
     (hg : IsBalanced g) (hh : IsBalanced h) : IsBalanced (composeAll g h) := by
-  have hfib : ∀ i : ι, fiberSnd (∅ : Finset (ι × κ)) i = ∅ := fun i => by simp [fiberSnd]
   have hsupp : fiberSupp (fiberSnd (∅ : Finset (ι × κ))) = ∅ := by
     ext i
-    simp [fiberSupp, hfib]
-  rw [isBalanced_iff_fourierCoeff_empty, fourierCoeff_composeAll g hh, hsupp,
-    prod_empty, mul_one]
+    simp [fiberSupp, fiberSnd]
+  rw [isBalanced_iff_fourierCoeff_empty, fourierCoeff_composeAll g hh, hsupp, prod_empty, mul_one]
   exact isBalanced_iff_fourierCoeff_empty.mp hg
-
-private theorem sum_over_fibers_by_supp {F : Finset ι → (ι → Finset κ) → ℝ}
-    (hzero : ∀ S (T : ι → Finset κ), (∃ i ∈ S, T i = ∅) → F S T = 0)
-    (hdep : ∀ S (T₁ T₂ : ι → Finset κ), (∀ i ∈ S, T₁ i = T₂ i) → F S T₁ = F S T₂) :
-    ∑ T : ι → Finset κ, F (fiberSupp T) T =
-      ∑ S : Finset ι, ∑ T : S → Finset κ, F S (fun i => if hi : i ∈ S then T ⟨i, hi⟩ else ∅) := by
-  rw [← sum_fiberwise_of_maps_to (g := fiberSupp) (t := univ) (fun _ _ => mem_univ _)]
-  refine sum_congr rfl fun S _ => ?_
-  have hsupp_eq : ∀ T ∈ univ.filter (fun T : ι → Finset κ => fiberSupp T = S),
-      F (fiberSupp T) T = F S T := fun T hT => by rw [(mem_filter.mp hT).2]
-  rw [sum_congr rfl hsupp_eq]
-  rw [← sum_filter_add_sum_filter_not univ (fun T : S → Finset κ => ∀ i : S, T i ≠ ∅)]
-  have hdrop : ∑ T ∈ univ.filter (fun T : S → Finset κ => ¬∀ i : S, T i ≠ ∅),
-      F S (fun i => if hi : i ∈ S then T ⟨i, hi⟩ else ∅) = 0 := by
-    refine sum_eq_zero fun T hT => ?_
-    have hnot := (mem_filter.mp hT).2
-    push Not at hnot
-    obtain ⟨⟨i, hi⟩, hTi⟩ := hnot
-    exact hzero S _ ⟨i, hi, by simp only [dite_eq_left hi, hTi]⟩
-  rw [hdrop, add_zero]
-  refine sum_bij (fun T _ i => T i.val) (fun T hT => ?_) (fun T₁ hT₁ T₂ hT₂ heq => ?_)
-    (fun T hT => ?_) (fun T hT => ?_)
-  · simp only [mem_filter, mem_univ, true_and] at hT ⊢
-    intro ⟨i, hi⟩
-    rw [← hT, fiberSupp, mem_filter] at hi
-    exact hi.2
-  · simp only [mem_filter, mem_univ, true_and] at hT₁ hT₂
-    funext i
-    by_cases hi : i ∈ S
-    · exact congrFun heq ⟨i, hi⟩
-    · have h1 : T₁ i = ∅ := by
-        rw [← hT₁, fiberSupp, mem_filter, not_and, not_not] at hi
-        exact hi (mem_univ i)
-      have h2 : T₂ i = ∅ := by
-        rw [← hT₂, fiberSupp, mem_filter, not_and, not_not] at hi
-        exact hi (mem_univ i)
-      rw [h1, h2]
-  · simp only [mem_filter, mem_univ, true_and] at hT
-    refine ⟨fun i => if hi : i ∈ S then T ⟨i, hi⟩ else ∅, ?_, ?_⟩
-    · simp only [mem_filter, mem_univ, true_and]
-      ext i
-      simp only [fiberSupp, mem_filter, mem_univ, true_and]
-      by_cases hi : i ∈ S
-      · rw [dite_eq_left hi]; exact ⟨fun _ => hi, fun _ => hT ⟨i, hi⟩⟩
-      · rw [dite_eq_right hi]; exact ⟨fun h => (h rfl).elim, fun h => (hi h).elim⟩
-    · funext ⟨i, hi⟩
-      simp only [dite_eq_left hi]
-  · refine hdep S _ _ fun i hi => ?_
-    simp only [dite_eq_left hi]
 
 /-- **O'Donnell-Tan entropy composition identity** [ODonnellTan2013]: for balanced `h`,
 `H(g ∘ h) = H(g) + I(g) * H(h)`. -/
@@ -908,80 +734,27 @@ theorem fourierEntropy_composeAll (g : (ι → Bool) → Bool)
           fourierEntropy (fun z => signVal (h z)) := by
   let fg : (ι → Bool) → ℝ := fun y => signVal (g y)
   let fh : (κ → Bool) → ℝ := fun z => signVal (h z)
-  let F : Finset ι → (ι → Finset κ) → ℝ := fun S T =>
-    etaBits (fourierCoeff fg S ^ 2 * ∏ i ∈ S, fourierCoeff fh (T i) ^ 2)
-  have hrew : fourierEntropy (fun x => signVal (composeAll g h x)) =
-      ∑ T : ι → Finset κ, F (fiberSupp T) T := by
-    rw [fourierEntropy]
-    refine Fintype.sum_equiv finsetProdEquivFibers _ _ fun U => ?_
-    simp only [finsetProdEquivFibers, Equiv.coe_fn_mk, fourierCoeff_composeAll g hh, F,
-      mul_pow, prod_pow, fg, fh]
-  rw [hrew, sum_over_fibers_by_supp]
-  · have hinner (S : Finset ι) :
-        ∑ T : S → Finset κ, F S (fun i => if hi : i ∈ S then T ⟨i, hi⟩ else ∅) =
-          etaBits (fourierCoeff fg S ^ 2) +
-            (#S : ℝ) * fourierCoeff fg S ^ 2 * fourierEntropy fh := by
-      have hsub (T : S → Finset κ) :
-          ∏ i ∈ S, fourierCoeff fh (if hi : i ∈ S then T ⟨i, hi⟩ else ∅) ^ 2 =
-            ∏ i : S, fourierCoeff fh (T i) ^ 2 := by
-        rw [← prod_coe_sort S]
-        exact prod_congr rfl fun i _ => by simp only [dite_eq_left i.property]
-      have hterm (T : S → Finset κ) :
-          F S (fun i => if hi : i ∈ S then T ⟨i, hi⟩ else ∅) =
-            (∏ i : S, fourierCoeff fh (T i) ^ 2) * etaBits (fourierCoeff fg S ^ 2) +
-              fourierCoeff fg S ^ 2 *
-                ∑ i : S, etaBits (fourierCoeff fh (T i) ^ 2) *
-                  ∏ j ∈ univ.erase i, fourierCoeff fh (T j) ^ 2 := by
-        dsimp only [F]
-        rw [hsub T, etaBits_mul, etaBits_prod]
-      rw [sum_congr rfl fun T _ => hterm T, sum_add_distrib, ← sum_mul, ← mul_sum]
-      have hparseval : ∑ T : S → Finset κ, ∏ i : S, fourierCoeff fh (T i) ^ 2 = 1 := by
-        rw [← Fintype.prod_sum (fun (_ : S) (U : Finset κ) => fourierCoeff fh U ^ 2)]
-        exact prod_eq_one fun _ _ => sum_fourierCoeff_sq_signVal h
-      have hent :
-          ∑ T : S → Finset κ, ∑ i : S, etaBits (fourierCoeff fh (T i) ^ 2) *
-              ∏ j ∈ univ.erase i, fourierCoeff fh (T j) ^ 2 =
-            (#S : ℝ) * fourierEntropy fh := by
-        rw [sum_comm]
-        have hi_eq (i : S) :
-            ∑ T : S → Finset κ, etaBits (fourierCoeff fh (T i) ^ 2) *
-                ∏ j ∈ univ.erase i, fourierCoeff fh (T j) ^ 2 =
-              fourierEntropy fh := by
-          have hprod (T : S → Finset κ) :
-              etaBits (fourierCoeff fh (T i) ^ 2) *
-                  ∏ j ∈ univ.erase i, fourierCoeff fh (T j) ^ 2 =
-                ∏ j : S, if j = i then etaBits (fourierCoeff fh (T j) ^ 2)
-                  else fourierCoeff fh (T j) ^ 2 := by
-            rw [← mul_prod_erase univ _ (mem_univ i), ite_eq_left rfl]
-            congr 1
-            exact prod_congr rfl fun j hj => (ite_eq_right (ne_of_mem_erase hj)).symm
-          rw [sum_congr rfl fun T _ => hprod T,
-            ← Fintype.prod_sum (fun (j : S) (U : Finset κ) =>
-              if j = i then etaBits (fourierCoeff fh U ^ 2) else fourierCoeff fh U ^ 2),
-            ← mul_prod_erase univ _ (mem_univ i)]
-          have hrest :
-              ∏ j ∈ univ.erase i, ∑ U : Finset κ,
-                (if j = i then etaBits (fourierCoeff fh U ^ 2) else fourierCoeff fh U ^ 2) = 1 := by
-            refine prod_eq_one fun j hj => ?_
-            simp only [ite_eq_right (ne_of_mem_erase hj)]
-            exact sum_fourierCoeff_sq_signVal h
-          rw [hrest, mul_one]
-          simp only [ite_true, fourierEntropy]
-        rw [sum_congr rfl fun i _ => hi_eq i, sum_const, card_univ, Fintype.card_coe, nsmul_eq_mul]
-      rw [hparseval, one_mul, hent]
-      ring
-    rw [sum_congr rfl fun S _ => hinner S, sum_add_distrib, ← sum_mul,
-      totalInfluence_eq_sum_card_mul_fourierCoeff_sq]
-    rfl
-  · intro S T ⟨i, hi, hTi⟩
-    simp only [F]
-    rw [prod_eq_zero hi (by rw [hTi, show fourierCoeff fh ∅ = 0 from
-          isBalanced_iff_fourierCoeff_empty.mp hh, zero_pow two_ne_zero]),
-      mul_zero, etaBits_zero]
-  · intro S T₁ T₂ hT
-    simp only [F]
-    congr 2
-    exact prod_congr rfl fun i hi => by rw [hT i hi]
+  have hh0 : fourierCoeff fh ∅ = 0 := isBalanced_iff_fourierCoeff_empty.mp hh
+  let F : (S : Finset ι) → (S → Finset κ) → ℝ := fun S T =>
+    etaBits (fourierCoeff fg S ^ 2 * ∏ i : S, fourierCoeff fh (T i) ^ 2)
+  rw [fourierEntropy,
+    show (∑ U : Finset (ι × κ),
+        etaBits (fourierCoeff (fun x => signVal (composeAll g h x)) U ^ 2)) =
+        ∑ U : Finset (ι × κ), F (fiberSupp (fiberSnd U)) (fun i => fiberSnd U i.val) from
+      sum_congr rfl fun U _ => by
+        simp only [fourierCoeff_composeAll g hh, F, mul_pow, prod_pow, fg, fh]
+        rw [← prod_coe_sort (fiberSupp (fiberSnd U))],
+    sum_over_fibers_by_supp (F := F) fun S T ⟨i, hTi⟩ => by
+      dsimp only [F]
+      rw [prod_eq_zero (mem_univ i) (by rw [hTi, hh0, zero_pow two_ne_zero]), mul_zero,
+        etaBits_zero],
+    fourierEntropy, totalInfluence_eq_sum_card_mul_fourierCoeff_sq, sum_mul, ← sum_add_distrib]
+  refine sum_congr rfl fun S _ => ?_
+  simp only [F, etaBits_mul, etaBits_prod, sum_add_distrib, ← sum_mul, ← mul_sum,
+    ← Fintype.prod_sum (fun (_ : S) (U : Finset κ) => fourierCoeff fh U ^ 2),
+    prod_eq_one fun _ _ => sum_fourierCoeff_sq_signVal h, one_mul,
+    sum_sum_mul_prod_erase h fun U => etaBits (fourierCoeff fh U ^ 2), fourierEntropy, fg, fh]
+  ring
 
 /-- **O'Donnell-Tan total-influence composition identity** [ODonnellTan2013]: for balanced `h`,
 `I(g ∘ h) = I(g) * I(h)`. -/
@@ -992,85 +765,39 @@ theorem totalInfluence_composeAll (g : (ι → Bool) → Bool)
         totalInfluence (fun z => signVal (h z)) := by
   let fg : (ι → Bool) → ℝ := fun y => signVal (g y)
   let fh : (κ → Bool) → ℝ := fun z => signVal (h z)
-  let F : Finset ι → (ι → Finset κ) → ℝ := fun S T =>
-    (∑ i ∈ S, (#(T i) : ℝ)) * (fourierCoeff fg S ^ 2 * ∏ i ∈ S, fourierCoeff fh (T i) ^ 2)
-  have hrew : totalInfluence (fun x => signVal (composeAll g h x)) =
-      ∑ T : ι → Finset κ, F (fiberSupp T) T := by
-    rw [totalInfluence_eq_sum_card_mul_fourierCoeff_sq]
-    refine Fintype.sum_equiv finsetProdEquivFibers _ _ fun U => ?_
-    simp only [finsetProdEquivFibers, Equiv.coe_fn_mk, fourierCoeff_composeAll g hh, F,
-      mul_pow, prod_pow, fg, fh]
-    congr 1
-    have hcard : #U = ∑ i ∈ fiberSupp (fiberSnd U), #(fiberSnd U i) := by
-      conv_lhs => rw [← finsetProdEquivFibers.left_inv U]
-      change #(ofFibers (fiberSnd U)) = _
-      rw [card_ofFibers, ← sum_subset (subset_univ (fiberSupp (fiberSnd U)))]
-      intro i _ hi
-      simp only [fiberSupp, mem_filter, mem_univ, true_and, not_not] at hi
-      rw [hi, card_empty]
-    rw [hcard, Nat.cast_sum]
-  rw [hrew, sum_over_fibers_by_supp]
-  · have hinner (S : Finset ι) :
-        ∑ T : S → Finset κ, F S (fun i => if hi : i ∈ S then T ⟨i, hi⟩ else ∅) =
-          (#S : ℝ) * fourierCoeff fg S ^ 2 * totalInfluence fh := by
-      have hterm (T : S → Finset κ) :
-          F S (fun i => if hi : i ∈ S then T ⟨i, hi⟩ else ∅) =
-            fourierCoeff fg S ^ 2 * ∑ i : S,
-              (#(T i) : ℝ) * fourierCoeff fh (T i) ^ 2 *
-                ∏ j ∈ univ.erase i, fourierCoeff fh (T j) ^ 2 := by
-        simp only [F]
-        have hs : ∑ i ∈ S, (#(if hi : i ∈ S then T ⟨i, hi⟩ else ∅) : ℝ) =
-            ∑ i : S, (#(T i) : ℝ) := by
-          rw [← sum_coe_sort S]
-          exact sum_congr rfl fun i _ => by simp only [dite_eq_left i.property]
-        have hp : ∏ i ∈ S, fourierCoeff fh (if hi : i ∈ S then T ⟨i, hi⟩ else ∅) ^ 2 =
-            ∏ i : S, fourierCoeff fh (T i) ^ 2 := by
-          rw [← prod_coe_sort S]
-          exact prod_congr rfl fun i _ => by simp only [dite_eq_left i.property]
-        rw [hs, hp, sum_mul, mul_sum]
-        refine sum_congr rfl fun i _ => ?_
-        rw [← mul_prod_erase univ (fun j : S => fourierCoeff fh (T j) ^ 2) (mem_univ i)]
-        ring
-      rw [sum_congr rfl fun T _ => hterm T, ← mul_sum, sum_comm]
-      have hi_eq (i : S) :
-          ∑ T : S → Finset κ, (#(T i) : ℝ) * fourierCoeff fh (T i) ^ 2 *
-              ∏ j ∈ univ.erase i, fourierCoeff fh (T j) ^ 2 =
-            totalInfluence fh := by
-        have hprod (T : S → Finset κ) :
-            (#(T i) : ℝ) * fourierCoeff fh (T i) ^ 2 *
-                ∏ j ∈ univ.erase i, fourierCoeff fh (T j) ^ 2 =
-              ∏ j : S, if j = i then (#(T j) : ℝ) * fourierCoeff fh (T j) ^ 2
-                else fourierCoeff fh (T j) ^ 2 := by
-          rw [← mul_prod_erase univ _ (mem_univ i), ite_eq_left rfl]
-          congr 1
-          exact prod_congr rfl fun j hj => (ite_eq_right (ne_of_mem_erase hj)).symm
-        rw [sum_congr rfl fun T _ => hprod T,
-          ← Fintype.prod_sum (fun (j : S) (U : Finset κ) =>
-            if j = i then (#U : ℝ) * fourierCoeff fh U ^ 2 else fourierCoeff fh U ^ 2),
-          ← mul_prod_erase univ _ (mem_univ i)]
-        have hrest :
-            ∏ j ∈ univ.erase i, ∑ U : Finset κ,
-              (if j = i then (#U : ℝ) * fourierCoeff fh U ^ 2 else fourierCoeff fh U ^ 2) = 1 := by
-          refine prod_eq_one fun j hj => ?_
-          simp only [ite_eq_right (ne_of_mem_erase hj)]
-          exact sum_fourierCoeff_sq_signVal h
-        rw [hrest, mul_one]
-        simp only [ite_true, totalInfluence_eq_sum_card_mul_fourierCoeff_sq]
-      rw [sum_congr rfl fun i _ => hi_eq i, sum_const, card_univ, Fintype.card_coe, nsmul_eq_mul]
-      ring
-    rw [sum_congr rfl fun S _ => hinner S, ← sum_mul,
-      totalInfluence_eq_sum_card_mul_fourierCoeff_sq fg]
-  · intro S T ⟨i, hi, hTi⟩
-    simp only [F]
-    rw [prod_eq_zero hi (by rw [hTi, show fourierCoeff fh ∅ = 0 from
-          isBalanced_iff_fourierCoeff_empty.mp hh, zero_pow two_ne_zero]),
-      mul_zero, mul_zero]
-  · intro S T₁ T₂ hT
-    simp only [F]
-    congr 1
-    · exact sum_congr rfl fun i hi => by rw [hT i hi]
-    · congr 1
-      exact prod_congr rfl fun i hi => by rw [hT i hi]
+  have hh0 : fourierCoeff fh ∅ = 0 := isBalanced_iff_fourierCoeff_empty.mp hh
+  let F : (S : Finset ι) → (S → Finset κ) → ℝ := fun S T =>
+    (∑ i : S, (#(T i) : ℝ)) * (fourierCoeff fg S ^ 2 * ∏ i : S, fourierCoeff fh (T i) ^ 2)
+  rw [totalInfluence_eq_sum_card_mul_fourierCoeff_sq,
+    show (∑ U : Finset (ι × κ),
+          (#U : ℝ) * fourierCoeff (fun x => signVal (composeAll g h x)) U ^ 2) =
+        ∑ U : Finset (ι × κ), F (fiberSupp (fiberSnd U)) (fun i => fiberSnd U i.val) from
+      sum_congr rfl fun U _ => by
+        have hcard : #U = ∑ i ∈ fiberSupp (fiberSnd U), #(fiberSnd U i) := by
+          conv_lhs => rw [← show ofFibers (fiberSnd U) = U from finsetProdEquivFibers.left_inv U]
+          rw [card_ofFibers, ← sum_subset (subset_univ (fiberSupp (fiberSnd U)))]
+          intro i _ hi
+          simp only [fiberSupp, mem_filter, mem_univ, true_and, not_not] at hi
+          rw [hi, card_empty]
+        simp only [fourierCoeff_composeAll g hh, F, mul_pow, prod_pow, hcard, Nat.cast_sum, fg, fh]
+        rw [← sum_coe_sort (fiberSupp (fiberSnd U)), ← prod_coe_sort (fiberSupp (fiberSnd U))],
+    sum_over_fibers_by_supp (F := F) fun S T ⟨i, hTi⟩ => by
+      dsimp only [F]
+      rw [prod_eq_zero (mem_univ i) (by rw [hTi, hh0, zero_pow two_ne_zero]), mul_zero, mul_zero],
+    totalInfluence_eq_sum_card_mul_fourierCoeff_sq fg, sum_mul]
+  refine sum_congr rfl fun S _ => ?_
+  have hterm (T : S → Finset κ) :
+      F S T = fourierCoeff fg S ^ 2 * ∑ i : S,
+        (#(T i) : ℝ) * fourierCoeff fh (T i) ^ 2 *
+          ∏ j ∈ univ.erase i, fourierCoeff fh (T j) ^ 2 := by
+    simp only [F, sum_mul, mul_sum]
+    refine sum_congr rfl fun i _ => ?_
+    rw [← mul_prod_erase univ (fun j : S => fourierCoeff fh (T j) ^ 2) (mem_univ i)]
+    ring
+  rw [sum_congr rfl fun T _ => hterm T, ← mul_sum,
+    sum_sum_mul_prod_erase h fun U => (#U : ℝ) * fourierCoeff fh U ^ 2,
+    ← totalInfluence_eq_sum_card_mul_fourierCoeff_sq]
+  ring
 
 /-! ### Iterated disjoint composition `iterCompose` -/
 
@@ -1123,7 +850,9 @@ theorem iterCompose_monotone {g : (ι → Bool) → Bool} (hg : Monotone g) :
 theorem totalInfluence_iterCompose {g : (ι → Bool) → Bool} (hg : IsBalanced g) :
     ∀ k : ℕ, totalInfluence (fun x => signVal (iterCompose g k x)) =
       totalInfluence (fun y => signVal (g y)) ^ (k + 1)
-  | 0 => by simp only [iterCompose, zero_add, pow_one]; rfl
+  | 0 => by
+    simp only [iterCompose, zero_add, pow_one]
+    rfl
   | k + 1 => by
     change totalInfluence (fun x => signVal (composeAll g (iterCompose g k) x)) = _
     rw [totalInfluence_composeAll g (iterCompose_isBalanced hg k),
@@ -1137,7 +866,9 @@ theorem fourierEntropy_iterCompose_mul {g : (ι → Bool) → Bool} (hg : IsBala
           (totalInfluence (fun y => signVal (g y)) - 1) =
         fourierEntropy (fun y => signVal (g y)) *
           (totalInfluence (fun y => signVal (g y)) ^ (k + 1) - 1)
-  | 0 => by simp only [iterCompose, zero_add, pow_one]; rfl
+  | 0 => by
+    simp only [iterCompose, zero_add, pow_one]
+    rfl
   | k + 1 => by
     change fourierEntropy (fun x => signVal (composeAll g (iterCompose g k) x)) * _ = _
     rw [fourierEntropy_composeAll g (iterCompose_isBalanced hg k), add_mul, mul_assoc,
@@ -1151,19 +882,14 @@ theorem feiRatio_iterCompose {g : (ι → Bool) → Bool} (hg : IsBalanced g)
     (hI : 1 < totalInfluence (fun y => signVal (g y))) (k : ℕ) :
     feiRatio (iterCompose g k) =
       feiAsympRatio g * (1 - (totalInfluence (fun y => signVal (g y)) ^ (k + 1))⁻¹) := by
-  have hIpos : 0 < totalInfluence (fun y => signVal (g y)) := by linarith
-  have hIpow : totalInfluence (fun y => signVal (g y)) ^ (k + 1) ≠ 0 :=
-    ne_of_gt (pow_pos hIpos _)
+  have hIpow : totalInfluence (fun y => signVal (g y)) ^ (k + 1) ≠ 0 := by
+    have : 0 < totalInfluence (fun y => signVal (g y)) := by linarith
+    exact (pow_pos this _).ne'
   have hIsub : totalInfluence (fun y => signVal (g y)) - 1 ≠ 0 := by linarith
+  have hH := fourierEntropy_iterCompose_mul hg k
   rw [feiRatio, feiAsympRatio, totalInfluence_iterCompose hg k]
-  have hH : fourierEntropy (fun x => signVal (iterCompose g k x)) =
-      fourierEntropy (fun y => signVal (g y)) *
-        (totalInfluence (fun y => signVal (g y)) ^ (k + 1) - 1) /
-        (totalInfluence (fun y => signVal (g y)) - 1) := by
-    rw [eq_div_iff hIsub]
-    exact fourierEntropy_iterCompose_mul hg k
-  rw [hH]
   field_simp [hIpow, hIsub]
+  linarith
 
 /-- Explicit `Fin (|ι| ^ (k + 1)) → Bool` repackaging of `iterCompose g k` preserving balance,
 monotonicity, and the exact raw FEI ratio. -/
