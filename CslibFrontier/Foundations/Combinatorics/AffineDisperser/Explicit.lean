@@ -15,10 +15,10 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import CslibFrontier.Foundations.FieldTheory.TensorBasis
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.FieldTheory.Finite.GaloisField
+import CslibFrontier.Foundations.FieldTheory.Finite.MinpolyRange
 import CslibFrontier.Foundations.FieldTheory.Finite.Subfield
 import Mathlib.Data.List.Nodup
 import Mathlib.FieldTheory.Minpoly.Field
-import Mathlib.RingTheory.AdjoinRoot
 
 /-!
 # An explicit affine disperser
@@ -106,14 +106,10 @@ open Polynomial
 /-- `leastIrreducible p` has a root in `𝔽_{2 ^ n}` when `p ∣ n`. -/
 theorem exists_aeval_leastIrreducible_eq_zero {p n : ℕ} (hp : p ≠ 0) (hn : n ≠ 0) (hpn : p ∣ n) :
     ∃ α : GaloisField 2 n, aeval α (leastIrreducible p) = 0 := by
-  have hdeg : finrank (ZMod 2) (AdjoinRoot (leastIrreducible p)) = p := by
-    rw [(AdjoinRoot.powerBasis (irreducible_leastIrreducible p).ne_zero).finrank,
-      AdjoinRoot.powerBasis_dim, natDegree_leastIrreducible hp]
-  obtain ⟨φ⟩ := FiniteField.nonempty_algHom_of_finrank_dvd
-    (F := ZMod 2) (K := AdjoinRoot (leastIrreducible p)) (L := GaloisField 2 n)
-    (by rw [hdeg, GaloisField.finrank 2 hn]; exact hpn)
-  exact ⟨φ (AdjoinRoot.root _), by rw [aeval_algHom_apply, AdjoinRoot.aeval_eq,
-    AdjoinRoot.mk_self, map_zero]⟩
+  obtain ⟨α, hα⟩ := (mem_range_minpoly_iff (L := GaloisField 2 n)).mpr
+    ⟨monic_leastIrreducible p, irreducible_leastIrreducible p,
+      by rwa [natDegree_leastIrreducible hp, GaloisField.finrank 2 hn]⟩
+  exact ⟨α, hα ▸ minpoly.aeval (ZMod 2) α⟩
 
 open Classical in
 /-- A root of `leastIrreducible p` in `𝔽_{2 ^ n}`, which exists when `p ∣ n` and `p, n ≠ 0`

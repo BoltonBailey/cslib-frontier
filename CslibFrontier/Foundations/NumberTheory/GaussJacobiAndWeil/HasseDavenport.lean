@@ -10,8 +10,10 @@ module
 public import CslibFrontier.Foundations.NumberTheory.GaussJacobiAndWeil.GaussJacobi
 public import Mathlib.RingTheory.Trace.Defs
 
+import CslibFrontier.Foundations.FieldTheory.Finite.MinpolyRange
 import CslibFrontier.Foundations.NumberTheory.FiniteField.MonicPolynomials
 import Mathlib.FieldTheory.Finite.GaloisField
+import Mathlib.FieldTheory.Minpoly.IsConjRoot
 import Mathlib.RingTheory.RootsOfUnity.AlgebraicallyClosed
 import Mathlib.RingTheory.Trace.Basic
 
@@ -379,25 +381,19 @@ private theorem prod_one_sub_zeta_pow_stride {K : Type*} [Field K] {m d : ℕ}
     rw [prod_one_sub_zeta_pow_mul hζd hs_pos (C c * X ^ d), mul_pow, ← map_pow, ← pow_mul]
   simp_rw [hinner, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
 
-private theorem norm_and_trace_of_minpoly_dvd {F : Type u} {E : Type v}
+private theorem norm_and_trace_of_minpoly {F : Type u} {E : Type v}
     [Field F] [Field E] [Algebra F E] [FiniteDimensional F E]
     (α : E) :
     let P := minpoly F α
     let d := P.natDegree
     let s := Module.finrank F E / d
-    d ∣ Module.finrank F E ∧
-      1 ≤ d ∧
-      Algebra.norm F α = ((-1 : F) ^ d * P.coeff 0) ^ s ∧
+    Algebra.norm F α = ((-1 : F) ^ d * P.coeff 0) ^ s ∧
       Algebra.trace F E α = s • (-P.nextCoeff) := by
   intro P d s
   have hx : IsIntegral F α := Algebra.IsIntegral.isIntegral α
-  have hd_eq : Module.finrank F F⟮α⟯ = d := IntermediateField.adjoin.finrank hx
-  have hmul : Module.finrank F F⟮α⟯ * Module.finrank F⟮α⟯ E = Module.finrank F E :=
-    Module.finrank_mul_finrank F F⟮α⟯ E
-  have hd_pos : 1 ≤ d := hd_eq ▸ Module.finrank_pos
-  have hd_dvd : d ∣ Module.finrank F E := ⟨Module.finrank F⟮α⟯ E, by rw [← hd_eq, ← hmul]⟩
   have hs_eq : Module.finrank F⟮α⟯ E = s := by
-    dsimp [s]; rw [← hmul, hd_eq, Nat.mul_div_cancel_left _ hd_pos]
+    rw [← Module.finrank_div_finrank_cancel_left_of_nontrivial F F⟮α⟯ E,
+      IntermediateField.adjoin.finrank hx]
   have hnorm : Algebra.norm F α = ((-1 : F) ^ d * P.coeff 0) ^ s := by
     rw [Algebra.norm_eq_norm_adjoin F α, hs_eq]; congr 1
     let pb := IntermediateField.adjoin.powerBasis hx
@@ -406,7 +402,7 @@ private theorem norm_and_trace_of_minpoly_dvd {F : Type u} {E : Type v}
     have hdim : pb.dim = d := IntermediateField.adjoin.powerBasis_dim hx
     have hmp : minpoly F pb.gen = P := by rw [← hgen, IntermediateField.minpoly_gen F α]
     rw [hgen, Algebra.PowerBasis.norm_gen_eq_coeff_zero_minpoly pb, hdim, hmp]
-  exact ⟨hd_dvd, hd_pos, hnorm, by rw [trace_eq_trace_adjoin F α, hs_eq, trace_adjoinSimpleGen hx]⟩
+  exact ⟨hnorm, by rw [trace_eq_trace_adjoin F α, hs_eq, trace_adjoinSimpleGen hx]⟩
 
 /-! ### Split sub-lemmas for `hasse_davenport_gaussSum` -/
 
@@ -703,39 +699,6 @@ private theorem euler_stride_prod_mod {F : Type u} {K : Type*} [Field F] [Fintyp
       generalize c₁ = x₁; generalize c₂ = x₂; rw [two_mul, pow_add, map_add, map_mul]; ring
     rw [hexp2, coeff_add, coeff_C_mul, coeff_X_pow, ite_eq_right (by omega), mul_zero, add_zero]
 
-private theorem minpoly_fiber_card {F : Type u} {E : Type v} [Field F] [Finite F]
-    [DecidableEq F] [Field E] [Fintype E] [Algebra F E]
-    {P : F[X]} (hmonP : P.Monic) (hirrP : Irreducible P)
-    (hd_dvd : P.natDegree ∣ Module.finrank F E) :
-    (Finset.univ.filter fun α : E => minpoly F α = P).card = P.natDegree := by
-  classical
-  have : Fintype F := Fintype.ofFinite F
-  have hfiber_eq : (Finset.univ.filter fun α : E => minpoly F α = P) =
-      (P.map (algebraMap F E)).roots.toFinset := by
-    ext α
-    rw [Finset.mem_filter, and_iff_right (Finset.mem_univ α), Multiset.mem_toFinset,
-      mem_roots (map_monic_ne_zero hmonP), IsRoot.def, eval_map, ← aeval_def]
-    exact ⟨fun h => h ▸ minpoly.aeval F α,
-      fun haev => (minpoly.eq_of_irreducible_of_monic hirrP haev hmonP).symm⟩
-  let K_P := AdjoinRoot P
-  have : Fact (Irreducible P) := ⟨hirrP⟩
-  let pbP := AdjoinRoot.powerBasis hirrP.ne_zero
-  have hfin_KP : Module.finrank F K_P = P.natDegree := by
-    rw [Module.finrank_eq_card_basis pbP.basis, Fintype.card_fin]
-    exact AdjoinRoot.powerBasis_dim hirrP.ne_zero
-  obtain ⟨ι_hom⟩ := FiniteField.nonempty_algHom_of_finrank_dvd (L := E) (hfin_KP.symm ▸ hd_dvd)
-  let α₀ : E := ι_hom (AdjoinRoot.root P)
-  have haev₀ : aeval α₀ P = 0 := by
-    rw [aeval_algHom_apply, AdjoinRoot.aeval_eq, AdjoinRoot.mk_self, map_zero]
-  have hmp₀ : minpoly F α₀ = P := (minpoly.eq_of_irreducible_of_monic hirrP haev₀ hmonP).symm
-  have hsplits : (P.map (algebraMap F E)).Splits :=
-    hmp₀ ▸ Normal.splits (inferInstance : Normal F E) α₀
-  have hsep : (minpoly F α₀).Separable := Algebra.IsSeparable.isSeparable F α₀
-  rw [hmp₀] at hsep
-  have hsepP : (P.map (algebraMap F E)).Separable := hsep.map
-  rw [hfiber_eq, Multiset.toFinset_card_of_nodup (nodup_roots hsepP),
-    splits_iff_card_roots.mp hsplits, natDegree_map]
-
 private theorem sum_div_deg_monicPolyChar_eq_gaussSum {F : Type u} {E : Type v} {K : Type*}
     [Field F] [Fintype F] [DecidableEq F] [Field E] [Fintype E] [Algebra F E]
     [Field K] (χK : MulChar F K) (ψK : AddChar F K) :
@@ -748,10 +711,10 @@ private theorem sum_div_deg_monicPolyChar_eq_gaussSum {F : Type u} {E : Type v} 
   rw [gaussSum]
   let T := (irredMonicLe F m).filter (fun P : F[X] => P.natDegree ∣ m)
   have hmin_mem : ∀ α : E, minpoly F α ∈ T := fun α => by
-    have hx := Algebra.IsIntegral.isIntegral (R := F) α
-    obtain ⟨hd_dvd, _, _, _⟩ := norm_and_trace_of_minpoly_dvd (F := F) α
-    exact Finset.mem_filter.mpr ⟨mem_irredMonicLe_iff.mpr ⟨minpoly.monic hx,
-      Nat.le_of_dvd (by omega) hd_dvd, minpoly.irreducible hx⟩, hd_dvd⟩
+    obtain ⟨hmP, hiP, hd⟩ :=
+      mem_range_minpoly_iff.mp (Set.mem_range_self (f := minpoly F) α)
+    exact Finset.mem_filter.mpr ⟨mem_irredMonicLe_iff.mpr
+      ⟨hmP, Nat.le_of_dvd hm hd, hiP⟩, hd⟩
   rw [← Finset.sum_fiberwise_of_maps_to (t := T) (g := fun α : E => minpoly F α)
     (fun α _ => hmin_mem α)]
   refine Finset.sum_congr rfl fun P hP => ?_
@@ -761,14 +724,21 @@ private theorem sum_div_deg_monicPolyChar_eq_gaussSum {F : Type u} {E : Type v} 
       liftFinMulChar F E χK α * liftFinAddChar F E ψK α =
         (monicPolyChar χK ψK P) ^ (m / P.natDegree) := fun α hα => by
     have hmp : minpoly F α = P := (Finset.mem_filter.mp hα).right
-    obtain ⟨_, _, hnorm_α, htrace_α⟩ := norm_and_trace_of_minpoly_dvd (F := F) α
+    obtain ⟨hnorm_α, htrace_α⟩ := norm_and_trace_of_minpoly (F := F) α
     simp only [hmp] at hnorm_α htrace_α
     unfold monicPolyChar; rw [mul_pow]; congr 1
     · rw [liftFinMulChar_apply, hnorm_α, map_pow]
     · rw [liftFinAddChar, AddChar.compAddMonoidHom_apply, LinearMap.toAddMonoidHom_coe, htrace_α,
         AddChar.map_nsmul_eq_pow]
-  rw [Finset.sum_congr rfl hval_fiber, Finset.sum_const, minpoly_fiber_card hmonP hirrP hd_dvd,
-    nsmul_eq_mul]
+  rw [Finset.sum_congr rfl hval_fiber, Finset.sum_const, nsmul_eq_mul]
+  obtain ⟨x, rfl⟩ := (mem_range_minpoly_iff (L := E)).mpr ⟨hmonP, hirrP, hd_dvd⟩
+  have hfiber : (Finset.univ.filter fun α : E => minpoly F α = minpoly F x) =
+      ((minpoly F x).rootSet E).toFinset := by
+    ext y
+    rw [Finset.mem_filter, and_iff_right (Finset.mem_univ y), Set.mem_toFinset,
+      ← isConjRoot_iff_mem_minpoly_rootSet (.of_finite F x), isConjRoot_def, eq_comm]
+  rw [hfiber, Set.toFinset_card, card_rootSet_eq_natDegree
+    (Algebra.IsSeparable.isSeparable F x) (Normal.splits inferInstance x)]
 
 private theorem bigProd_coeff_mod_one {F : Type u} {K : Type*} [Field F] [Fintype F]
     [DecidableEq F] [Field K] {χK : MulChar F K} (hχK : χK ≠ 1) (ψK : AddChar F K)
