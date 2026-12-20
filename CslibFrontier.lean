@@ -18714,6 +18714,7 @@ public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core.UnlinkF
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Structured
 public import CslibFrontier.MachineLearning.Boosting.AdaBoost
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TimeLittleO
+public import CslibFrontier.Foundations.Data.Code.CyclicBurst
 public import CslibFrontier.Logics.FirstOrder.QuantifierRank
 public import CslibFrontier.Foundations.Data.List.IsChain
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Proactive

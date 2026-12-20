@@ -166,7 +166,8 @@ private theorem wordToPolyF_natDegree_lt {n : ℕ} (hn : 1 ≤ n) (c : Fin n →
     omega
   · exact (Polynomial.natDegree_lt_iff_degree_lt hne).mpr (wordToPolyF_degree_lt c)
 
-private theorem wordToPolyF_injective {n : ℕ} :
+/-- A word is determined by its coefficient polynomial. -/
+theorem wordToPolyF_injective {n : ℕ} :
     Function.Injective (@wordToPolyF F _ n) := by
   intro a b hab
   ext i
