@@ -7151,6 +7151,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.EmptyCoalitionConcrete
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Sampling.Resources
 public import CslibFrontier.Computability.BranchingProgram.ReadK.ReedSolomon
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.ZModTwoSubspace
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.GlobalQPT.Lowering
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Plesnik.GridClauseContacts
 public import CslibFrontier.Algorithms.Lean.MaxCut.GoemansWilliamson
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Concrete

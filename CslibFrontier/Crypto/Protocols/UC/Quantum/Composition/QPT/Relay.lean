@@ -25,11 +25,12 @@ or one cannot admit a complete child reply.
 ## Main definitions
 
 * `ReplacementQPT.isChild` recognizes the child branch of a routed word.
-* `ReplacementQPT.relay` forwards a lowered device operation or child call.
+* `ReplacementQPT.relay` routes child calls on one channel and forwards the others unchanged.
 
 ## Main results
 
-* `ReplacementQPT.isChild_ppt` and `ReplacementQPT.relay_ppt` bound the word operations.
+* `ReplacementQPT.relay_ppt` bounds the relay uniformly in the input and reply cap.
+* `ReplacementQPT.simulate_relay_child` preserves decoding on the child branch.
 * `ReplacementQPT.lower_child` commutes lowering with the embedding of a child program.
 -/
 
@@ -63,39 +64,53 @@ private theorem embed_ppt : ComputableInPolyTime embed encBits encBits := by
 private theorem project_ppt : ComputableInPolyTime project encBits encBits :=
   ComputableInPolyTime.ite isChild_ppt (by realize_ppt) (.const [])
 
-/-- Relay one lowered query to the parent. Device operations retain their wire positions and
-read at most one bit. A child call adds two routing tags inside the request field and preserves
-the ordered wire list. Truncate the reply to `cap` bits before removing its routing tags. -/
-def relay (cap : ℕ) :
-    (DeviceOperation ⊕ Unit) × List Bool →
-      FunctionOracleComp (DeviceOperation ⊕ Unit) (List Bool)
-  | (.inl d, w) => DepLift.importWord (id : Unit → Unit) cap (.inl d, w)
-  | (.inr _, w) => project <$> DepLift.importWord id cap (.inr (), embed w)
+variable {Ch : Type} [DecidableEq Ch]
+
+/-- Add two routing tags to calls on `network`, preserving the ordered wire list. Truncate
+the reply to `cap` bits before removing its routing tags. Other channels, such as an
+authenticated setup, use the same cap without changing the request or stripping any tags.
+Device operations retain their wire positions and read at most one bit. -/
+def relay (network : Ch) (cap : ℕ) (q : (DeviceOperation ⊕ Ch) × List Bool) :
+    FunctionOracleComp (DeviceOperation ⊕ Ch) (List Bool) :=
+  if q.1 = .inr network then
+    project <$> DepLift.importWord id cap (.inr network, embed q.2)
+  else DepLift.importWord id cap q
 
 /-- The relay is uniformly polynomial time when the caller can compute the unary reply cap
 in polynomial time. The oracle may return a word of arbitrary length. -/
-theorem relay_ppt {α : Type} {input : α ↪ List Bool}
+theorem relay_ppt [Finite Ch] (network : Ch) {α : Type} {input : α ↪ List Bool}
     {cap : α → ℕ} (hcap : ComputableInPolyTime cap input encUnary) :
     IsOraclePPTOn
-      (encProd input (encProd (encFinite (DeviceOperation ⊕ Unit)) encBits)) encBits
-      (fun x => relay (cap x.1) x.2) := by
-  let enc := encProd input (encProd (encFinite (DeviceOperation ⊕ Unit)) encBits)
-  let X := α × ((DeviceOperation ⊕ Unit) × List Bool)
-  have hw : ComputableInPolyTime (fun x : X => x.2.2) enc encBits := by
-    unfold enc X
-    realize_ppt
-  refine IsOraclePPTOn.finite_cases (input := enc)
-    (tagEncoding := encFinite (DeviceOperation ⊕ Unit)) (tag := fun x : X => x.2.1)
-    (branch := fun ch (x : X) => relay (cap x.1) (ch, x.2.2))
-    (by
-      unfold enc X
-      realize_ppt) ?_
-  have h := DepLift.importWord_ppt (id : Unit → Unit) hcap
-  rintro (d | _)
-  · exact h.preprocess ((ComputableInPolyTime.fst _ _).prod
-      ((ComputableInPolyTime.const (.inl d)).prod hw))
-  · exact (h.preprocess ((ComputableInPolyTime.fst _ _).prod
-      ((ComputableInPolyTime.const (.inr ())).prod (embed_ppt.comp hw)))).map project_ppt
+      (encProd input (encProd (encFinite (DeviceOperation ⊕ Ch)) encBits)) encBits
+      (fun x => relay network (cap x.1) x.2) := by
+  have h := DepLift.importWord_ppt (id : Ch → Ch) hcap
+  unfold relay
+  refine IsOraclePPTOn.ite (condition := fun x => x.2.1 = .inr network) ?_ ?_ h
+  · exact ComputableInPolyTime.decide_eq' (encB := encFinite (DeviceOperation ⊕ Ch))
+      (by realize_ppt) (.const _)
+  · have hw : ComputableInPolyTime (fun x => x.2.2)
+        (encProd input (encProd (encFinite (DeviceOperation ⊕ Ch)) encBits)) encBits := by
+      realize_ppt
+    exact (h.preprocess ((ComputableInPolyTime.fst _ _).prod
+      ((ComputableInPolyTime.const (.inr network)).prod (embed_ppt.comp hw)))).map project_ppt
+
+/-- The relay preserves gates and measurements at the original wire positions. -/
+theorem simulate_relay_lowerOp (network : Ch) (cap : ℕ) {V : Type} (pos : WirePos V)
+    (op : QOp V) :
+    ProbOracleComp.simulate (relay network cap) (lowerOp pos op) = lowerOp pos op :=
+  simulate_lowerOp_of_remap (relay network cap)
+    id (List.take 1) (fun _ _ => rfl) (fun w => by simp) pos pos (fun _ => rfl) op
+
+/-- Outside the child network, a lowered call with a capped reply passes through the relay
+unchanged. The request word includes the ordered list of lent wires. -/
+theorem simulate_relay_other (network : Ch) (cap : ℕ) {c : Ch} (h : c ≠ network)
+    (w : List Bool) {α : Type} (decode : List Bool → α) :
+    (fun r => decode (List.take cap r)) <$> ProbOracleComp.query
+        (spec := fun _ : (DeviceOperation ⊕ Ch) × List Bool => List Bool) (.inr c, w) =
+      ProbOracleComp.simulate (relay network cap)
+        ((fun r => decode (List.take cap r)) <$> ProbOracleComp.query (.inr c, w)) := by
+  simp [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query, relay, h,
+    DepLift.importWord, Functor.map_map, List.take_take]
 
 variable {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
   (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
@@ -116,8 +131,22 @@ private theorem project_decode (hz : child.replyDecoder.decode [] = .inl none) (
   generalize w.take cap = v
   rcases v with _ | ⟨_ | _, _ | ⟨_ | _, t⟩⟩ <;> first | rfl | exact hz.symm
 
+/-- Decoding the tagged query on the parent port and projecting the reply gives the same
+result as decoding the relayed reply on the child port, even when the cap cuts a tag. -/
+theorem simulate_relay_child (network : Ch) (hz : child.replyDecoder.decode [] = .inl none)
+    (cap : ℕ) (w : List Bool) (loans : List ℕ) :
+    (fun r => subReply ((party.sum (net.sum child)).replyDecoder.decode (List.take cap r))) <$>
+        ProbOracleComp.query (spec := fun _ : (DeviceOperation ⊕ Ch) × List Bool => List Bool)
+          (.inr network, encProd encBits (encList encUnary) (true :: true :: w, loans)) =
+      ProbOracleComp.simulate (relay network cap)
+        ((fun r => child.replyDecoder.decode (List.take cap r)) <$>
+          ProbOracleComp.query (.inr network, encProd encBits (encList encUnary) (w, loans))) := by
+  simp only [ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
+    relay, ↓reduceIte, DepLift.importWord, embed, Decoder.decode_enc, Functor.map_map]
+  exact congrArg (fun f => f <$> _) (funext fun r => project_decode party net child hz r cap)
+
 /-- Lowering a child program after `liftChild` gives exactly the program obtained by lowering
-on the child port and simulating its queries with `relay`. The empty word must decode to
+on the child port and simulating its queries with `relay ()`. The empty word must decode to
 rejection because `subReply` rejects a reply on either outer branch. -/
 theorem lower_child {V α : Type} (lp : ∀ k x, LP k x ≃ Fin (cp k x))
     (ln : ∀ k x, LN k x ≃ Fin (cn k x)) (lc : ∀ k x, L k x ≃ Fin (c k x))
@@ -127,20 +156,16 @@ theorem lower_child {V α : Type} (lp : ∀ k x, LP k x ≃ Fin (cp k x))
     qLowerWith (WordInterface.net (party.sum (net.sum child)))
         (lendSum lp (lendSum ln lc) k) pos cap
         (ProbOracleComp.simulate (liftChild (LP k) (LN k) Out NetR) prog) =
-      ProbOracleComp.simulate (relay cap)
+      ProbOracleComp.simulate (relay () cap)
         (qLowerWith (WordInterface.net child) (lc k) pos cap prog) := by
   refine ProbOracleComp.simulate_simulate_congr _ _ _ _ prog fun q => ?_
   rcases q with op | ⟨r, e⟩
   · simp only [liftChild_inl, qLowerQuery, ProbOracleComp.simulate_query]
-    exact (simulate_lowerOp_of_remap (relay cap)
-      id (List.take 1) (fun _ _ => rfl) (fun w => by simp) pos pos (fun _ => rfl) op).symm
+    exact (simulate_relay_lowerOp () cap pos op).symm
   · simp only [liftChild_inr, qLowerQuery, ProbOracleComp.simulate_query,
       ProbOracleComp.simulate_map, Functor.map_map]
-    refine Eq.trans ?_
-      ((ProbOracleComp.simulate_map (relay cap) _ _).trans
-        (congrArg _ (ProbOracleComp.simulate_query (relay cap) _))).symm
-    simp only [relay, DepLift.importWord, embed, Decoder.decode_enc, Functor.map_map]
-    exact congrArg (fun f => f <$> _) (funext fun w => project_decode party net child hz w cap)
+    exact simulate_relay_child party net child () hz cap (child.query r)
+      (lentPositions pos (lc k r) e)
 
 end Cslib.Crypto.Protocols.UC.Quantum.ReplacementQPT
 end

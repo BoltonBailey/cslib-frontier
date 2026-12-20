@@ -112,7 +112,7 @@ private theorem step_at (p : PPTParam n) (w s : List Bool)
   rfl
 
 private abbrev original (p : PPTParam n) (w s : List Bool) :=
-  ProbOracleComp.simulate (relay p.replyBound)
+  ProbOracleComp.simulate (relay () p.replyBound)
     (qWordHandle S (WordInterface.net b) (WordInterface.net a) l₂ l₁ cert.own cert.codec
       p ((), w.tail.tail) s)
 
@@ -129,7 +129,7 @@ private theorem child_eq (hz : b.replyDecoder.decode [] = .inl none)
     (congrArg _ (lower_child party net b lp ln l₂ hz _ _ _ _)))).trans ?_
   refine (Functor.map_map _ _ _).trans (Eq.trans ?_
     (congrArg ((fun r : List Bool × List Bool => (true :: true :: r.1, r.2)) <$> ·)
-      (ProbOracleComp.simulate_map (relay p.replyBound) _ _)).symm)
+      (ProbOracleComp.simulate_map (relay () p.replyBound) _ _)).symm)
   exact (Functor.map_map (f := FunctionOracleComp _)
     (fun r : RoutedNetR SubOut NR₁ × (S p.secParam p.corrupted).State =>
       (a.reply r.1, (cert.codec p.secParam p.corrupted).enc r.2))
@@ -200,10 +200,10 @@ private theorem child_ppt :
   cert.handle.isOraclePPTOn_simulate
     (operationEncoding := encFinite (DeviceOperation ⊕ Unit))
     (prepare := fun x : Input n Unit => (x.1, ((), x.2.1.2.tail.tail), x.2.2))
-    (handler := fun x : Input n Unit => relay x.1.replyBound)
+    (handler := fun x : Input n Unit => relay () x.1.replyBound)
     (by
       unfold inputEnc encHandlerCall
-      realize_ppt) (relay_ppt cap_ppt)
+      realize_ppt) (relay_ppt () cap_ppt)
 
 variable (hc : HasLendCard n (.const (WordInterface.net (party.sum (net.sum a))))
     (fun k => Sum.elim (cp k) (Sum.elim (cn k) (c₁ k))))
