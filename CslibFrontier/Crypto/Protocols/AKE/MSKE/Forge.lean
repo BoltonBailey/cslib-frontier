@@ -387,6 +387,8 @@ key; `forBob = true` rejects uncorrupted Alice forgeries and attacks Bob's key).
 
 /-! ### Uniform strict oracle-PPT certificate (`isOraclePPT_mskeToEUFCMA`) -/
 
+attribute [local fun_prop] PrimeOrderGroupFamily.isPPTOn_sampleExp
+
 private theorem isOraclePPTOn_mskeForgeInit (F : PrimeOrderGroupFamily) (S : WordSignatureScheme)
     (sigBound : ℕ → ℕ → ℕ) (forBob : Bool) (st : Fin 2)
     (hsigBound : ComputableInPolyTime (fun p : ℕ × ℕ => sigBound p.1 p.2)
@@ -394,17 +396,6 @@ private theorem isOraclePPTOn_mskeForgeInit (F : PrimeOrderGroupFamily) (S : Wor
     IsOraclePPTOn (encProd (encMSKEForgeCtx F) encMSKEForgeState)
       (encProd encBits encMSKEForgeState)
       (fun ⟨ctx, fs⟩ => mskeForgeInit F S sigBound forBob st ctx fs) := by
-  have _ := decSignedShareMsg.computableInPolyTime
-  have _ := F.computableInPolyTime_smul
-  have _ := F.computableInPolyTime_encode_generator ComputableInPolyTime.id'
-  have _ := F.isPPTOn_sampleExp (ComputableInPolyTime.fst encUnary F.encDesc)
-    (ComputableInPolyTime.snd encUnary F.encDesc)
-  have _ := S.sign_ppt
-  have _ := hsigBound
-  have _ := ComputableInPolyTime.encoding_comp (input := encNat) ComputableInPolyTime.id'
-  have _ := ComputableInPolyTime.encoding_comp (input := encSignedShareMsg) ComputableInPolyTime.id'
-  have _ := ComputableInPolyTime.encoding_comp (input := encMSKEAuthPayload)
-    ComputableInPolyTime.id'
   cases forBob <;> fin_cases st <;>
     realize_ppt [mskeForgeInit, mskeInitBlocked, mskeInitTag, mskeBindInit,
       MSKEState.stageState, MSKEState.setStageState]
@@ -416,19 +407,7 @@ private theorem isOraclePPTOn_mskeForgeRespond (F : PrimeOrderGroupFamily)
     IsOraclePPTOn (encProd (encMSKEForgeCtx F) (encProd encBits encMSKEForgeState))
       (encProd encBits encMSKEForgeState)
       (fun ⟨ctx, req, fs⟩ => mskeForgeRespond F S sigBound forBob st ctx req fs) := by
-  have _ := decSignedShareMsg.computableInPolyTime
-  have _ := F.computableInPolyTime_smul
-  have _ := F.computableInPolyTime_encode_generator ComputableInPolyTime.id'
-  have _ := F.isPPTOn_sampleExp (ComputableInPolyTime.fst encUnary F.encDesc)
-    (ComputableInPolyTime.snd encUnary F.encDesc)
-  have _ := S.sign_ppt
-  have _ := S.verify_polyTime
-  have _ := hsigBound
-  have _ := ComputableInPolyTime.encoding_comp (input := encRespondReply)
-    ComputableInPolyTime.id'
-  have _ := ComputableInPolyTime.encoding_comp (input := encSignedShareMsg) ComputableInPolyTime.id'
-  have _ := ComputableInPolyTime.encoding_comp (input := encMSKEAuthPayload)
-    ComputableInPolyTime.id'
+  have _ := decSignedShareMsg.computableInPolyTime.encoding_comp
   cases forBob <;> fin_cases st <;>
     realize_ppt [mskeForgeRespond, mskeRespBlocked, mskeInitTag, mskeRespTag,
       mskeBindRespA, mskeBindRespB, mskeForgeCondA,
@@ -439,14 +418,7 @@ private theorem isOraclePPTOn_mskeForgeFinish (F : PrimeOrderGroupFamily) (S : W
     IsOraclePPTOn (encProd (encMSKEForgeCtx F) (encProd encBits encMSKEForgeState))
       (encProd encBits encMSKEForgeState)
       (fun ⟨ctx, req, fs⟩ => mskeForgeFinish F S forBob st ctx req fs) := by
-  have _ := decSignedShareMsg.computableInPolyTime
-  have _ := F.computableInPolyTime_smul
-  have _ := S.verify_polyTime
-  have _ := Decoder.nat.computableInPolyTime
-  have _ := ComputableInPolyTime.encoding_comp (input := encBool) ComputableInPolyTime.id'
-  have _ := ComputableInPolyTime.encoding_comp (input := encSignedShareMsg) ComputableInPolyTime.id'
-  have _ := ComputableInPolyTime.encoding_comp (input := encMSKEAuthPayload)
-    ComputableInPolyTime.id'
+  have _ := decSignedShareMsg.computableInPolyTime.encoding_comp
   cases forBob <;> fin_cases st <;>
     realize_ppt [mskeForgeFinish, mskeFinBlocked, mskeRespTag, mskeBindFinB, mskeForgeCondB,
       MSKEState.stageState, MSKEState.setStageState]
@@ -465,20 +437,6 @@ private theorem isOraclePPTOn_mskeForgeHandler (F : PrimeOrderGroupFamily) (S : 
   have _ := isOraclePPTOn_mskeForgeRespond F S sigBound forBob 1 hsigBound
   have _ := isOraclePPTOn_mskeForgeFinish F S forBob 0
   have _ := isOraclePPTOn_mskeForgeFinish F S forBob 1
-  have _ := decMSKEStageQuery.computableInPolyTime
-  have _ := decRole.computableInPolyTime
-  have _ := F.computableInPolyTime_smul
-  have _ := F.computableInPolyTime_encode_generator ComputableInPolyTime.id'
-  have _ := F.isPPTOn_sampleExp (ComputableInPolyTime.fst encUnary F.encDesc)
-    (ComputableInPolyTime.snd encUnary F.encDesc)
-  have _ : ∀ o : MSKEOp, ComputableInPolyTime (· == o) (encFinEnum MSKEOp) encBool :=
-    fun _ => ComputableInPolyTime.of_finite _
-  have _ : ComputableInPolyTime (· == Role.left) encRole encBool :=
-    ComputableInPolyTime.of_finite _
-  have _ := ComputableInPolyTime.encoding_comp (input := encSilentOption encBits)
-    ComputableInPolyTime.id'
-  have _ := ComputableInPolyTime.encoding_comp (input := encAKEPublic F.Desc F.encDesc)
-    ComputableInPolyTime.id'
   cases forBob <;> cases ideal <;> realize_ppt [mskeForgeHandler, mskeForgeOracleHandler]
 
 private theorem mskeForge_progress_setStage {fs : MSKEForgeState} {st : Fin 2}

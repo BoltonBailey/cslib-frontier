@@ -215,28 +215,20 @@ theorem dhpsiCanonWords_eq_self_of_pairwise {xs : List (List Bool)} (h : xs.Pair
 private theorem computableInPolyTime_insertSortedBits :
     ComputableInPolyTime (fun p : List (List Bool) × List Bool => insertSortedBits p.1 p.2)
       (encProd (encList encBits) encBits) (encList encBits) := by
-  let pId := ComputableInPolyTime.id' (encIn := encProd (encList encBits) encBits)
-  have hmem : ComputableInPolyTime (fun p : List (List Bool) × List Bool => decide (p.2 ∈ p.1))
-      (encProd (encList encBits) encBits) encBool :=
-    ComputableInPolyTime.decide_mem pId.fst' pId.snd'
   have hcnt : ComputableInPolyTime
       (fun p : List (List Bool) × List Bool =>
         p.1.countP fun y => decide (y ≤ p.2) && !decide (y = p.2))
-      (encProd (encList encBits) encBits) encUnary := by
-    refine ComputableInPolyTime.countPWithInput pId.fst' ?_
-    have hq := ComputableInPolyTime.id'
-      (encIn := encProd (encProd (encList encBits) encBits) encBits)
-    have hle := ComputableInPolyTime.bits_lex_le.comp (hq.snd'.prod hq.fst'.snd')
-    have hne : ComputableInPolyTime (fun q : (List (List Bool) × List Bool) × List Bool =>
-        !decide (q.2 = q.1.2))
-        (encProd (encProd (encList encBits) encBits) encBits) encBool := by fun_prop
-    exact ComputableInPolyTime.bool_and.comp (hle.prod hne)
-  have hins : ComputableInPolyTime (fun p : List (List Bool) × List Bool =>
-      let k := p.1.countP fun y => decide (y ≤ p.2) && !decide (y = p.2)
-      p.1.take k ++ p.2 :: p.1.drop k) (encProd (encList encBits) encBits) (encList encBits) :=
-    (ComputableInPolyTime.listTakeWithInput pId.fst' hcnt).listAppend'
-      (pId.snd'.cons' (ComputableInPolyTime.listDropWithInput pId.fst' hcnt))
-  exact ComputableInPolyTime.ite_decide hmem pId.fst' hins
+      (encProd (encList encBits) encBits) encUnary :=
+    ComputableInPolyTime.countPWithInput (.fst _ _)
+      (ComputableInPolyTime.bool_and'
+        (ComputableInPolyTime.bits_lex_le.comp
+          ((ComputableInPolyTime.snd _ _).prod ((ComputableInPolyTime.snd _ _).comp (.fst _ _))))
+        (by polytime))
+  exact ComputableInPolyTime.ite_decide (ComputableInPolyTime.decide_mem (.fst _ _) (.snd _ _))
+    (.fst _ _)
+    ((ComputableInPolyTime.listTakeWithInput (.fst _ _) hcnt).listAppend'
+      ((ComputableInPolyTime.snd _ _).cons'
+        (ComputableInPolyTime.listDropWithInput (.fst _ _) hcnt)))
 
 /-- Canonical lexicographic set normalization is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_dhpsiCanonWords {γ : Type} {encIn : γ ↪ List Bool}
@@ -382,10 +374,7 @@ canonical elements and maps invalid words to `F.encode d 0`. -/
     (hws : ComputableInPolyTime ws encIn (encList encBits)) :
     ComputableInPolyTime (fun c => dhpsiBlindWords F (d c) (e c) (ws c))
       encIn (encList encBits) := by
-  unfold dhpsiBlindWords
-  refine computableInPolyTime_dhpsiCanonWords (ComputableInPolyTime.mapWithInput hws ?_)
-  have hp := ComputableInPolyTime.id' (encIn := encProd encIn encBits)
-  exact computableInPolyTime_dhpsiBlindWord F (hd.comp hp.fst') (he.comp hp.fst') hp.snd'
+  polytime [dhpsiBlindWords]
 
 /-- Word-level double-blinding of a set `ws` under exponent `e`, returning pairs sorted by their
 canonical input word. -/
@@ -399,20 +388,7 @@ canonical input word. -/
     (hws : ComputableInPolyTime ws encIn (encList encBits)) :
     ComputableInPolyTime (fun c => dhpsiDoubleBlindWords F (d c) (e c) (ws c))
       encIn (encList encDHPSIDoubleBlindedWord) := by
-  unfold dhpsiDoubleBlindWords
-  have hcw := computableInPolyTime_dhpsiCanonWords hws
-  have hmap : ComputableInPolyTime (fun c => (dhpsiCanonWords (ws c)).map fun u =>
-      (u, dhpsiBlindWord F (d c) (e c) u)) encIn (encList (encProd encBits encBits)) := by
-    refine ComputableInPolyTime.mapWithInput hcw ?_
-    have hp := ComputableInPolyTime.id' (encIn := encProd encIn encBits)
-    exact hp.snd'.prod (computableInPolyTime_dhpsiBlindWord F (hd.comp hp.fst')
-      (he.comp hp.fst') hp.snd')
-  have hconv : ComputableInPolyTime
-      (fun l : List (List Bool × List Bool) => l.map fun p => ⟨p.1, p.2⟩)
-      (encList (encProd encBits encBits)) (encList encDHPSIDoubleBlindedWord) :=
-    ComputableInPolyTime.map (encDHPSIDoubleBlindedWord_mk_polyTime
-      (ComputableInPolyTime.fst encBits encBits) (ComputableInPolyTime.snd encBits encBits))
-  exact (hconv.comp hmap).of_enc_eq fun c => by simp [List.map_map, Function.comp_def]
+  polytime [dhpsiDoubleBlindWords]
 
 end WordAlgorithms
 
@@ -520,13 +496,9 @@ theorem isOraclePPTOn_dhpsiClientRound1Word {γ : Type} {encIn : γ ↪ List Boo
     (hA : ComputableInPolyTime A encIn (encList encBits)) :
     IsOraclePPTOn encIn (encList encBits)
       (fun c => dhpsiClientRound1Word F (limit c) (d c) (α c) (A c)) := by
-  have hq := isOraclePPTOn_dhpsiQueryHashes hlim hA
-  refine (hq.map_with (f := fun c h => dhpsiBlindWords F (d c) (α c) (h.map Prod.snd))
-    ?_).congr fun _ _ _ _ => by simp [dhpsiClientRound1Word, bind_pure_comp]
-  have hp := ComputableInPolyTime.id'
-    (encIn := encProd encIn (encList (encProd encBits encBits)))
-  exact computableInPolyTime_dhpsiBlindWords F (hd.comp hp.fst') (hα.comp hp.fst')
-    (ComputableInPolyTime.map (ComputableInPolyTime.snd encBits encBits) |>.comp hp.snd')
+  refine ((isOraclePPTOn_dhpsiQueryHashes hlim hA).map_with
+      (f := fun c h => dhpsiBlindWords F (d c) (α c) (h.map Prod.snd)) (by polytime)).congr
+    fun _ _ _ _ => by simp [dhpsiClientRound1Word, bind_pure_comp]
 
 theorem isOraclePPTOn_dhpsiServerRound2Word {γ : Type} {encIn : γ ↪ List Bool}
     {limit β : γ → ℕ} {d : γ → F.Desc} {msg₁ B : γ → List (List Bool)}
@@ -537,18 +509,10 @@ theorem isOraclePPTOn_dhpsiServerRound2Word {γ : Type} {encIn : γ ↪ List Boo
     (hB : ComputableInPolyTime B encIn (encList encBits)) :
     IsOraclePPTOn encIn encDHPSIServerResponseWord
       (fun c => dhpsiServerRound2Word F (limit c) (d c) (β c) (msg₁ c) (B c)) := by
-  have hq := isOraclePPTOn_dhpsiQueryHashes hlim hB
-  refine (hq.map_with (f := fun c h =>
+  refine ((isOraclePPTOn_dhpsiQueryHashes hlim hB).map_with (f := fun c h =>
       (⟨dhpsiDoubleBlindWords F (d c) (β c) (msg₁ c),
         dhpsiBlindWords F (d c) (β c) (h.map Prod.snd)⟩ : DHPSIServerResponseWord))
-    ?_).congr fun _ _ _ _ => by simp [dhpsiServerRound2Word, bind_pure_comp]
-  have hp := ComputableInPolyTime.id'
-    (encIn := encProd encIn (encList (encProd encBits encBits)))
-  have h1 := computableInPolyTime_dhpsiDoubleBlindWords F (hd.comp hp.fst') (hβ.comp hp.fst')
-    (hmsg.comp hp.fst')
-  have h2 := computableInPolyTime_dhpsiBlindWords F (hd.comp hp.fst') (hβ.comp hp.fst')
-    (ComputableInPolyTime.map (ComputableInPolyTime.snd encBits encBits) |>.comp hp.snd')
-  exact encDHPSIServerResponseWord_mk_polyTime h1 h2
+      (by polytime)).congr fun _ _ _ _ => by simp [dhpsiServerRound2Word, bind_pure_comp]
 
 @[fun_prop] theorem computableInPolyTime_dhpsiFinalizeWords {γ : Type} {encIn : γ ↪ List Bool}
     {d : γ → F.Desc} {e : γ → ℕ} {hSelf : γ → List (List Bool × List Bool)}
@@ -561,47 +525,7 @@ theorem isOraclePPTOn_dhpsiServerRound2Word {γ : Type} {encIn : γ ↪ List Boo
     ComputableInPolyTime
       (fun c => dhpsiFinalizeWords F (d c) (e c) (hSelf c) (echoed c) (peerBlinded c))
       encIn (encList encBits) := by
-  unfold dhpsiFinalizeWords
-  let parEnc := encProd (encProd F.encDesc encNat)
-    (encProd (encList encDHPSIDoubleBlindedWord) (encList encBits))
-  have hpar : ComputableInPolyTime
-      (fun c => ((d c, e c), (echoed c, dhpsiBlindWords F (d c) (e c) (peerBlinded c))))
-      encIn parEnc :=
-    (hd.prod he).prod (hecho.prod (computableInPolyTime_dhpsiBlindWords F hd he hpeer))
-  have hfilt : ComputableInPolyTime (fun c => (hSelf c).filter fun p =>
-      let u := dhpsiBlindWord F (d c) (e c) p.2
-      (echoed c).any fun pair => pair.inputWord == u &&
-        decide (pair.outputWord ∈ dhpsiBlindWords F (d c) (e c) (peerBlinded c)))
-      encIn (encList (encProd encBits encBits)) := by
-    refine ComputableInPolyTime.filterWith (test := fun q :
-        ((F.Desc × ℕ) × (List DHPSIDoubleBlindedWord × List (List Bool))) ×
-        (List Bool × List Bool) =>
-        q.1.2.1.any fun pair => pair.inputWord == dhpsiBlindWord F q.1.1.1 q.1.1.2 q.2.2 &&
-          decide (pair.outputWord ∈ q.1.2.2)) ?_ hpar hh
-    have hq := ComputableInPolyTime.id' (encIn := encProd parEnc (encProd encBits encBits))
-    have hu := computableInPolyTime_dhpsiBlindWord F
-      hq.fst'.fst'.fst' hq.fst'.fst'.snd' hq.snd'.snd'
-    have hpar2 : ComputableInPolyTime
-        (fun q : ((F.Desc × ℕ) × (List DHPSIDoubleBlindedWord × List (List Bool))) ×
-          (List Bool × List Bool) =>
-          (dhpsiBlindWord F q.1.1.1 q.1.1.2 q.2.2, q.1.2.2))
-        (encProd parEnc (encProd encBits encBits)) (encProd encBits (encList encBits)) :=
-      hu.prod hq.fst'.snd'.snd'
-    refine ComputableInPolyTime.anyWith (test := fun r :
-        (List Bool × List (List Bool)) × DHPSIDoubleBlindedWord =>
-        r.2.inputWord == r.1.1 && decide (r.2.outputWord ∈ r.1.2)) ?_ hpar2 hq.fst'.snd'.fst'
-    have hr := ComputableInPolyTime.id'
-      (encIn := encProd (encProd encBits (encList encBits)) encDHPSIDoubleBlindedWord)
-    have hin : ComputableInPolyTime (fun r => r.2.inputWord)
-        (encProd (encProd encBits (encList encBits)) encDHPSIDoubleBlindedWord) encBits := by
-      fun_prop
-    have hout : ComputableInPolyTime (fun r => r.2.outputWord)
-        (encProd (encProd encBits (encList encBits)) encDHPSIDoubleBlindedWord) encBits := by
-      fun_prop
-    exact ComputableInPolyTime.bool_and.comp
-      ((hin.beq hr.fst'.fst').prod (ComputableInPolyTime.decide_mem hr.fst'.snd' hout))
-  exact computableInPolyTime_dhpsiCanonWords
-    ((ComputableInPolyTime.map (ComputableInPolyTime.fst encBits encBits)).comp hfilt)
+  polytime [dhpsiFinalizeWords]
 
 @[fun_prop] theorem computableInPolyTime_dhpsiClientFinalizeWord {γ : Type} {encIn : γ ↪ List Bool}
     {d : γ → F.Desc} {α : γ → ℕ} {hA : γ → List (List Bool × List Bool)}

@@ -11,13 +11,12 @@ public import CslibFrontier.Crypto.Protocols.DHPSI.Security.Defs
 public import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 public import CslibFrontier.Computability.Probabilistic.UniformNat.ModIndex
 import CslibFrontier.Crypto.Protocols.DHPSI.Security.Oracle
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Probabilistic.Traverse
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
 /-!
@@ -337,29 +336,14 @@ abbrev dhpsiEntryD (st : List DHPSIROEntry) (q : List Bool) : DHPSIROEntry :=
       encIn (encSilentOption encDHPSIROEntry) := by
   polytime
 
+attribute [local fun_prop] PrimeOrderGroupFamily.isPPTOn_sampleExp
+
 private theorem isPPTOn_dhpsiPPTOracle (F : DecodablePrimeOrderGroupFamily) :
     IsPPTOn (encHandlerCall (encDHPSIROCaller F.Desc F.encDesc) dhpsiUnitEnc
         (encList encDHPSIROEntry))
       (encProd encBits (encList encDHPSIROEntry))
       (fun ⟨caller, request, st⟩ => dhpsiPPTOracle F caller request st) := by
-  let encIn := encHandlerCall (encDHPSIROCaller F.Desc F.encDesc) dhpsiUnitEnc
-    (encList encDHPSIROEntry)
-  have hcall := ComputableInPolyTime.id' (encIn := encIn)
-  have hlen := ComputableInPolyTime.length_list' hcall.snd'.snd'
-  have hidx := encDHPSIROCaller_idx_polyTime F.Desc F.encDesc hcall.fst'
-  have heq : ComputableInPolyTime (fun p : DHPSIROCaller F.Desc × (Unit × List Bool) ×
-      List DHPSIROEntry => decide (p.2.2.length = p.1.idx)) encIn encBool :=
-    ComputableInPolyTime.bool_and.comp ((ComputableInPolyTime.unary_le.comp (hlen.prod hidx)).prod
-      (ComputableInPolyTime.unary_le.comp (hidx.prod hlen))) |>.of_enc_eq fun _ => by
-        simp [Nat.eq_iff_le_and_ge]
-  unfold dhpsiPPTOracle
-  refine IsPPTOn.cond (by polytime) (by ppt) (IsPPTOn.cond heq (by ppt) ?_)
-  refine (F.isPPTOn_sampleExp (by polytime) (by polytime)).bind_with ?_
-  have ht : ComputableInPolyTime
-      (fun p : (DHPSIROCaller F.Desc × (Unit × List Bool) × List DHPSIROEntry) × ℕ =>
-        p.2 % F.order p.1.1.groupParameters) (encProd encIn encNat) encNat :=
-    ComputableInPolyTime.binary_mod' (by polytime) (by polytime)
-  ppt
+  realize_ppt [dhpsiPPTOracle, dhpsiEntryD]
 
 private noncomputable def dhpsiPPTOracleResources (F : DecodablePrimeOrderGroupFamily)
     (caller : DHPSIROCaller F.Desc) (req : List Bool) : ℕ :=
@@ -472,20 +456,19 @@ private theorem isPPTOn_runState_dhpsiPPTOracle (F : DecodablePrimeOrderGroupFam
     (hinv : ∀ c, dhpsiPPTOracleInv F (toCaller c) (init c) = true) :
     IsPPTOn encC (encProd encB (encList encDHPSIROEntry))
       (fun c => ((prog (prep c)).runState (dhpsiPPTOracle F (toCaller c))).run (init c)) := by
-  have hp1 := ComputableInPolyTime.id'
-    (encIn := encHandlerCall encC dhpsiUnitEnc (encList encDHPSIROEntry))
-  have hp2 := ComputableInPolyTime.id' (encIn := encProd encC encBits)
   refine IsOraclePPTOn.isPPTOn_runState (source := encA) (output := encB)
     (operationEncoding := dhpsiUnitEnc)
     (oracle := fun c req st => dhpsiPPTOracle F (toCaller c) req st)
     (resources := fun c req => dhpsiPPTOracleResources F (toCaller c) req)
     (invariant := fun c st => dhpsiPPTOracleInv F (toCaller c) st = true)
-    hprog hprep ((isPPTOn_dhpsiPPTOracle F).preprocess ((htc.comp hp1.fst').prod hp1.snd'))
-    hinit hinv ((computableInPolyTime_dhpsiPPTOracleResources F).comp
-      ((htc.comp hp2.fst').prod hp2.snd')) fun c req st hs res hmem => ?_
-  have hres := dhpsiPPTOracle_preserve F (toCaller c) req st
-    ((dhpsiPPTOracleInv_iff F (toCaller c) st).mp hs) res hmem
-  exact ⟨(dhpsiPPTOracleInv_iff F (toCaller c) res.2).mpr hres.1, hres.2.1, hres.2.2⟩
+    hprog hprep ?_ hinit hinv ?_ fun c req st hs res hmem => ?_
+  · have _ := isPPTOn_dhpsiPPTOracle F
+    realize_ppt
+  · have _ := computableInPolyTime_dhpsiPPTOracleResources F
+    realize_ppt
+  · have hres := dhpsiPPTOracle_preserve F (toCaller c) req st
+      ((dhpsiPPTOracleInv_iff F (toCaller c) st).mp hs) res hmem
+    exact ⟨(dhpsiPPTOracleInv_iff F (toCaller c) res.2).mpr hres.1, hres.2.1, hres.2.2⟩
 
 /-! ### Exact and unified chronological oracles and state-coupling simulation -/
 

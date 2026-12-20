@@ -208,6 +208,8 @@ private theorem length_encMSKEDDHSimState_eq (ds : MSKEDDHSimState) :
   have hb : ∀ b : Bool, (encBool b).length = 1 := fun b => by cases b <;> rfl
   simp only [encMSKEDDHSimState_apply, length_encProd, hb]
 
+attribute [local fun_prop] PrimeOrderGroupFamily.isPPTOn_sampleExp
+
 private theorem isPPTOn_mskeDDHStageOps (F : PrimeOrderGroupFamily) (S : WordSignatureScheme)
     (st : Fin 2) :
     IsPPTOn (encProd (encMSKEDDHSimCtx F) encMSKEDDHSimState)
@@ -218,23 +220,8 @@ private theorem isPPTOn_mskeDDHStageOps (F : PrimeOrderGroupFamily) (S : WordSig
     IsPPTOn (encProd (encMSKEDDHSimCtx F) (encProd encBits encMSKEDDHSimState))
       (encProd encBits encMSKEDDHSimState)
       (fun ⟨ctx, req, ds⟩ => mskeDDHFinish F S st ctx req ds) := by
-  have _ := decSignedShareMsg.computableInPolyTime
-  have _ := F.computableInPolyTime_smul
-  have _ := F.computableInPolyTime_encode_generator ComputableInPolyTime.id'
-  have _ := F.isPPTOn_sampleExp (ComputableInPolyTime.fst encUnary F.encDesc)
-    (ComputableInPolyTime.snd encUnary F.encDesc)
-  have _ := S.sign_ppt
-  have _ := S.verify_polyTime
-  have _ := Decoder.nat.computableInPolyTime
-  have _ : ComputableInPolyTime (fun k : Fin 2 => k == st) encFin2 encBool :=
-    ComputableInPolyTime.of_finite _
-  have _ := ComputableInPolyTime.encoding_comp (input := encNat) ComputableInPolyTime.id'
-  have _ := ComputableInPolyTime.encoding_comp (input := encBool) ComputableInPolyTime.id'
-  have _ := ComputableInPolyTime.encoding_comp (input := encSignedShareMsg) ComputableInPolyTime.id'
-  have _ := ComputableInPolyTime.encoding_comp (input := encMSKEAuthPayload)
-    ComputableInPolyTime.id'
-  have _ := ComputableInPolyTime.encoding_comp (input := encRespondReply)
-    ComputableInPolyTime.id'
+  have _ : ComputableInPolyTime encSignedShareMsg encSignedShareMsg encBits :=
+    ComputableInPolyTime.of_eq fun _ => rfl
   refine ⟨?_, ?_, ?_⟩
   · fin_cases st <;>
       realize_ppt [mskeDDHInit, mskeInitBlocked, mskeInitTag, mskeBindInit,
@@ -253,20 +240,6 @@ private theorem isPPTOn_mskeDDHHandler (F : PrimeOrderGroupFamily) (S : WordSign
       (fun ⟨ctx, q, ds⟩ => mskeDDHHandler F S ctx q ds) := by
   obtain ⟨_, _, _⟩ := isPPTOn_mskeDDHStageOps F S 0
   obtain ⟨_, _, _⟩ := isPPTOn_mskeDDHStageOps F S 1
-  have _ := ComputableInPolyTime.encoding_comp (input := encAKEPublic F.Desc F.encDesc)
-    ComputableInPolyTime.id'
-  have _ := decMSKEStageQuery.computableInPolyTime
-  have _ := decRole.computableInPolyTime
-  have _ : ∀ o : MSKEOp, ComputableInPolyTime (· == o) (encFinEnum MSKEOp) encBool :=
-    fun _ => ComputableInPolyTime.of_finite _
-  have _ : ComputableInPolyTime (· == Role.left) encRole encBool :=
-    ComputableInPolyTime.of_finite _
-  have _ : ComputableInPolyTime (fun p : Fin 2 × Fin 2 => p.1 == p.2)
-      (encProd encFin2 encFin2) encBool := ComputableInPolyTime.of_finite _
-  have _ : ComputableInPolyTime (fun p : Fin 2 × Fin 2 => p.1 != p.2)
-      (encProd encFin2 encFin2) encBool := ComputableInPolyTime.of_finite _
-  have _ := ComputableInPolyTime.encoding_comp (input := encSilentOption encBits)
-    ComputableInPolyTime.id'
   realize_ppt [mskeDDHHandler, mskeDDHOracleHandler]
 
 private theorem mskeDDHInit_progress {F : PrimeOrderGroupFamily} {S : WordSignatureScheme}
