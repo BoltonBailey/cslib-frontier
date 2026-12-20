@@ -141,8 +141,8 @@ theorem mem_posRoots {f : ℝ[X]} (hf : f ≠ 0) {x : ℝ} :
   simp [posRootsCard, posRoots]
 
 /-- Distinct positive roots are bounded by `f.support.card - 1`, derived directly from
-`Polynomial.signVariations_le_card_support_sub_one` (`SparseRealRoots`) and Mathlib's
-`Polynomial.roots_countP_pos_le_signVariations`. -/
+`Cslib.ForMathlib.Polynomial.signVariations_le_card_support_sub_one` (`SparseRealRoots`) and
+Mathlib's `Polynomial.roots_countP_pos_le_signVariations`. -/
 private theorem posRootsCard_le_support_card_sub_one (f : ℝ[X]) :
     posRootsCard f ≤ f.support.card - 1 := by
   have hsub : posRoots f = (f.roots.filter (fun x : ℝ => decide (0 < x))).toFinset :=
@@ -150,7 +150,7 @@ private theorem posRootsCard_le_support_card_sub_one (f : ℝ[X]) :
   rw [posRootsCard, hsub]
   exact ((Multiset.toFinset_card_le _).trans_eq (Multiset.countP_eq_card_filter _ _).symm).trans <|
     (Polynomial.roots_countP_pos_le_signVariations (P := f)).trans
-      (Polynomial.signVariations_le_card_support_sub_one f)
+      (Cslib.ForMathlib.Polynomial.signVariations_le_card_support_sub_one f)
 
 /-- Composing a nonzero polynomial with `-X` remains nonzero. -/
 private lemma comp_neg_X_ne_zero {f : ℝ[X]} (hf : f ≠ 0) : f.comp (-X) ≠ 0 := fun h0 =>
@@ -911,7 +911,7 @@ theorem realRoots_le_of_boundedDistinctSparseFactors {k u r : ℕ}
     posRootsCard_le_of_boundedDistinctSparseFactors h hh α c hf
   have hpos2 : posRootsCard (f.comp (-X)) ≤ boundedFactorPosBound k u r :=
     hcomp_eq ▸ posRootsCard_le_of_boundedDistinctSparseFactors (fun ν => (h ν).comp (-X))
-      (fun ν => (Polynomial.card_support_comp_neg_X (h ν)).le.trans (hh ν))
+      (fun ν => (Cslib.ForMathlib.Polynomial.card_support_comp_neg_X (h ν)).le.trans (hh ν))
       α c (hcomp_eq ▸ comp_neg_X_ne_zero hf)
   have htot : realRootsCard f ≤ posRootsCard f + posRootsCard (f.comp (-X)) + 1 :=
     realRootsCard_le_pos_add_neg_add_one hf

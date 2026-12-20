@@ -35,6 +35,8 @@ open Finset
 
 namespace Ports
 
+open Cslib.ForMathlib.Equiv.Perm
+
 private abbrev Slot := Bool × Fin 3
 private abbrev Aux := Fin 3 ⊕ Bool
 
@@ -254,7 +256,7 @@ private theorem recover {B : Type} (f : Occ R → B)
   have h (u : Occ R) : (rep f (f u)).elim 0 x = x (port u 0) := by
     rw [rep, Function.apply_extend (fun o : Option (Column R) => o.elim 0 x)]
     exact Function.FactorsThrough.extend_apply (fun a b hab =>
-      Equiv.Perm.apply_eq_of_sameCycle (f := fun i => x (port i 0)) (constant_read σ x hx)
+      apply_eq_of_sameCycle (f := fun i => x (port i 0)) (constant_read σ x hx)
         ((hc a b).2 hab)) _ u
   rw [h, h, h]
   have he := hx (.inl (r, 0)) (by rw [outer]; simp)

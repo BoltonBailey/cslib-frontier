@@ -23,15 +23,15 @@ import Mathlib.Tactic.Ring
 
 This module defines the adjacency matrix `Cslib.ForMathlib.Matrix.hypercubeAdj K n` of the
 `n`-dimensional hypercube on `Cslib.BitString n` over any ring-like type `K` with `0` and `1`, and
-proves an unconditional `Ω(n)` lower bound on its spiky rank (`Matrix.spikyRank`) over **every**
-field `K` (including finite fields such as `ZMod 2`, as well as `ℚ`, `ℝ`, and `ℂ`):
+proves an unconditional `Ω(n)` lower bound on its spiky rank (`Cslib.ForMathlib.Matrix.spikyRank`)
+over **every** field `K` (including finite fields such as `ZMod 2`, as well as `ℚ`, `ℝ`, and `ℂ`):
 
 * `n * 2 ^ n ≤ 2 * ∑ g ∈ I, (|supp(U g)| + |supp(V g)| - 1)` for every finite rank-1
   decomposition `hypercubeAdj K n = ∑ g ∈ I, U g ⊗ V g`
   (`Cslib.ForMathlib.Matrix.hypercubeAdj_rankOne_potential_bound`),
-* `n ≤ 4 * (Cslib.ForMathlib.Matrix.hypercubeAdj K n).spikyRank` for all `n : ℕ` and every field
+* `n ≤ 4 * spikyRank (Cslib.ForMathlib.Matrix.hypercubeAdj K n)` for all `n : ℕ` and every field
   `K` (`Cslib.ForMathlib.Matrix.hypercubeAdj_spikyRank_ge`), and
-* `∃ c > 0, ∃ N, ∀ n ≥ N, c * n ≤ (Cslib.ForMathlib.Matrix.hypercubeAdj ℝ n).spikyRank`
+* `∃ c > 0, ∃ N, ∀ n ≥ N, c * n ≤ spikyRank (Cslib.ForMathlib.Matrix.hypercubeAdj ℝ n)`
   (`Cslib.ForMathlib.Matrix.hypercubeAdj_spikyRank_real_linear`).
 
 The proof uses an elementary binary-trie induction on `n` splitting `BitString (n + 1)` along
@@ -51,7 +51,7 @@ crossing rank-1 terms by linear-algebraic rank over `K`), and the per-term poten
   `n * 2 ^ n ≤ 2 * ∑ g ∈ I, (|supp(U g)| + |supp(V g)| - 1)` for any rank-1 decomposition over
   any field `K`.
 * `Cslib.ForMathlib.Matrix.hypercubeAdj_spikyRank_ge`: all-field lower bound
-  `n ≤ 4 * (Cslib.ForMathlib.Matrix.hypercubeAdj K n).spikyRank`.
+  `n ≤ 4 * spikyRank (Cslib.ForMathlib.Matrix.hypercubeAdj K n)`.
 * `Cslib.ForMathlib.Matrix.hypercubeAdj_spikyRank_real_linear`: asymptotic linear lower bound over
   `ℝ`.
 
@@ -335,11 +335,11 @@ private theorem sum_sigma_suppCard_block_le {K : Type*} [Zero K] {k n : ℕ}
     _ = k * 2 ^ n := by simp
 
 /-- **All-field `Ω(n)` spiky-rank lower bound for the `n`-cube adjacency matrix:** over any field
-`K` and for every `n : ℕ`, `n ≤ 4 * (hypercubeAdj K n).spikyRank`. -/
+`K` and for every `n : ℕ`, `n ≤ 4 * spikyRank (hypercubeAdj K n)`. -/
 theorem hypercubeAdj_spikyRank_ge (K : Type*) [Field K] (n : ℕ) :
-    n ≤ 4 * (hypercubeAdj K n).spikyRank := by
+    n ≤ 4 * spikyRank (hypercubeAdj K n) := by
   classical
-  set k := (hypercubeAdj K n).spikyRank
+  set k := spikyRank (hypercubeAdj K n)
   obtain ⟨S, hS⟩ : ∃ S : Fin k → SpikyMatrix (Cslib.BitString n) (Cslib.BitString n) K,
       (∑ t, (S t).toMatrix) = hypercubeAdj K n :=
     exists_spikyDecomp_of_spikyRank_eq (hypercubeAdj K n)
@@ -394,12 +394,12 @@ theorem hypercubeAdj_spikyRank_ge (K : Type*) [Field K] (n : ℕ) :
 
 /-- **Linear real spiky-rank lower bound for the `n`-cube adjacency matrix:** there exist
 `c > 0` and `N : ℕ` (explicitly `c = 1 / 4`, `N = 0`) such that for all `n ≥ N`,
-`c * n ≤ (hypercubeAdj ℝ n).spikyRank`. -/
+`c * n ≤ spikyRank (hypercubeAdj ℝ n)`. -/
 theorem hypercubeAdj_spikyRank_real_linear :
     ∃ (c : ℝ) (N : ℕ), 0 < c ∧
-      ∀ n ≥ N, c * (n : ℝ) ≤ ((hypercubeAdj ℝ n).spikyRank : ℝ) := by
+      ∀ n ≥ N, c * (n : ℝ) ≤ (spikyRank (hypercubeAdj ℝ n) : ℝ) := by
   refine ⟨1 / 4, 0, by norm_num, fun n _ => ?_⟩
-  have hR : (n : ℝ) ≤ 4 * ((hypercubeAdj ℝ n).spikyRank : ℝ) := by
+  have hR : (n : ℝ) ≤ 4 * (spikyRank (hypercubeAdj ℝ n) : ℝ) := by
     exact_mod_cast hypercubeAdj_spikyRank_ge ℝ n
   linarith
 

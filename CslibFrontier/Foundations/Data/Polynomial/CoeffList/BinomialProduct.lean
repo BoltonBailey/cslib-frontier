@@ -24,17 +24,19 @@ includes the coefficient step in the packed-witness construction
 
 ## Main definitions
 
-* `Polynomial.CoeffList.mulBinomialTrunc`: truncated shifted subtraction for one factor.
-* `Polynomial.CoeffList.binomialProductTrunc`: the executable product table, with one entry per
-  degree through the cutoff (`length_binomialProductTrunc`).
-* `Polynomial.CoeffList.binomialFactor`: the polynomial represented by an exponent pair.
+* `Cslib.ForMathlib.Polynomial.CoeffList.mulBinomialTrunc`: truncated shifted subtraction for one
+  factor.
+* `Cslib.ForMathlib.Polynomial.CoeffList.binomialProductTrunc`: the executable product table, with
+  one entry per degree through the cutoff (`length_binomialProductTrunc`).
+* `Cslib.ForMathlib.Polynomial.CoeffList.binomialFactor`: the polynomial represented by an exponent
+  pair.
 
 ## Main results
 
-* `Polynomial.CoeffList.getD_binomialProductTrunc`: entries through the cutoff equal the formal
-  product coefficients.
-* `Polynomial.CoeffList.natAbs_getD_binomialProductTrunc_le`: the absolute values are at most two
-  to the number of factors.
+* `Cslib.ForMathlib.Polynomial.CoeffList.getD_binomialProductTrunc`: entries through the cutoff
+  equal the formal product coefficients.
+* `Cslib.ForMathlib.Polynomial.CoeffList.natAbs_getD_binomialProductTrunc_le`: the absolute values
+  are at most two to the number of factors.
 
 ## References
 
@@ -44,7 +46,9 @@ includes the coefficient step in the packed-witness construction
 
 public section
 
-namespace Polynomial.CoeffList
+namespace Cslib.ForMathlib.Polynomial.CoeffList
+
+open _root_.Polynomial
 
 /-- Multiply the coefficient table by `X^p - X^n`, retaining degrees through `S`. -/
 @[expose] def mulBinomialTrunc (S : ℕ) (f : ℕ × ℕ) (t : List ℤ) : List ℤ :=
@@ -94,4 +98,4 @@ theorem natAbs_getD_binomialProductTrunc_le (S : ℕ) (fs : List (ℕ × ℕ)) (
   · rw [List.getD_eq_default _ _ (by simp; omega)]
     simp
 
-end Polynomial.CoeffList
+end Cslib.ForMathlib.Polynomial.CoeffList

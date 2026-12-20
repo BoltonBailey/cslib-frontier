@@ -33,6 +33,8 @@ row because scaling the rows of each Hadamard power acts linearly on its column 
 
 namespace Matrix
 
+open Cslib.ForMathlib.Matrix
+
 /-- Applying a polynomial of degree at most `d` to each row of a rank-`r` matrix gives rank
 at most `(r + d).choose d`. The polynomial may depend arbitrarily on the row, including
 when the row index type is infinite. -/

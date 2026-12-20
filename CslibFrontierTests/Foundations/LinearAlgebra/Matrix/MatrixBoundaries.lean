@@ -37,10 +37,10 @@ Consolidated concrete executable (`decide`) and boundary/counterexample checks f
   from its transpose (`-6` vs `-35`).
 - `Matrix.QuadPTFMinimax`: concrete positive (`optQuadRatio = 1`, `minQuadSpecCorr = 1`) and
   negative (`¬ HasQuadPTF`) `QuadPTFCert` witnesses.
-- `Matrix.spikyRank`: negative boundary witnesses showing why `[NonAssocSemiring K]` and
-  `[Finite m]` are required for finite spiky decompositions (non-unital zero multiplication and
-  infinite block-diagonal Sylvester–Hadamard), plus an exact `M.spikyRank = 1` witness on
-  `Fin 2 × ℕ`.
+- `Cslib.ForMathlib.Matrix.spikyRank`: negative boundary witnesses showing why
+  `[NonAssocSemiring K]` and `[Finite m]` are required for finite spiky decompositions (non-unital
+  zero multiplication and infinite block-diagonal Sylvester–Hadamard), plus an exact
+  `spikyRank M = 1` witness on `Fin 2 × ℕ`.
 - `Matrix.AutonneTakagi`: explicit `2 × 2` Autonne–Takagi factorization of `!![0, 1; 1, 0]`,
   `exists_takagi` on non-Hermitian symmetric `!![0, I; I, 0]`, zero-matrix and `Fin 0`
   boundaries, and negative witness for Hermitian non-symmetric `!![1, I; -I, 1]`.
@@ -84,7 +84,7 @@ end GaussJordan
 
 section PartialTranspose
 
-open _root_.Matrix
+open _root_.Matrix Cslib.ForMathlib.Matrix
 open scoped Kronecker _root_.Matrix
 
 /-- Concrete asymmetric `2 × 2` Kronecker factors distinguish `partialTransposeRight`,
@@ -210,14 +210,14 @@ end PfaffianAndWick
 
 section RectPermanent
 
-open Equiv Equiv.Perm Finset _root_.Matrix
+open Equiv Equiv.Perm Finset _root_.Matrix Cslib.ForMathlib.Matrix
 
-example : !![(2 : ℤ), 3].rectPerm = 5 ∧ !![(2 : ℤ), 3].rectPermSurj {0} = 2 := by
+example : rectPerm !![(2 : ℤ), 3] = 5 ∧ rectPermSurj {0} !![(2 : ℤ), 3] = 2 := by
   refine ⟨by rw [rectPerm_eq_sum_injective]; decide, by rw [rectPermSurj_eq_sum_injective]; decide⟩
 
-example : !![(1 : ℤ), 2, 3; 4, 5, 6].rectPerm = 58 ∧
-    !![(1 : ℤ), 2, 3; 4, 5, 6].rectPermSurj {2} = 45 ∧
-    !![(1 : ℤ), 2, 3; 4, 5, 6].rectPermSurj {0, 2} = 18 := by
+example : rectPerm !![(1 : ℤ), 2, 3; 4, 5, 6] = 58 ∧
+    rectPermSurj {2} !![(1 : ℤ), 2, 3; 4, 5, 6] = 45 ∧
+    rectPermSurj {0, 2} !![(1 : ℤ), 2, 3; 4, 5, 6] = 18 := by
   refine ⟨?_, ?_, ?_⟩
   · rw [rectPerm_eq_sum_sign_prod_sameCycle]; decide
   · rw [rectPermSurj_eq_sum_sign_prod_sameCycle]; decide
@@ -401,15 +401,16 @@ example : ¬ HasQuadPTF (fun (_ : Bool) (_ : Fin 1) => (1 : ℝ)) id := by
 
 end QuadPTFMinimax
 
-/-! ### `Matrix.spikyRank` boundary witnesses -/
+/-! ### `Cslib.ForMathlib.Matrix.spikyRank` boundary witnesses -/
 
 section SpikyRank
 
-open Matrix
+open Matrix Cslib.ForMathlib.Matrix
 
 /-- Negative boundary witness (non-unital scalars): with zero multiplication `a * b = 0` on `ℤ`,
 the nonzero `1 × 1` matrix `[[1]]` admits no finite spiky decomposition (explaining why
-`Matrix.spikyRank` requires `[NonAssocSemiring K]` rather than bare `[AddCommMonoid K] [Mul K]`). -/
+`Cslib.ForMathlib.Matrix.spikyRank` requires `[NonAssocSemiring K]` rather than bare
+`[AddCommMonoid K] [Mul K]`). -/
 example :
     let zeroMul : Mul ℤ := ⟨fun _ _ => 0⟩
     let A : Matrix (Fin 1) (Fin 1) ℤ := Matrix.of fun _ _ => 1
@@ -428,8 +429,8 @@ example :
   exact one_ne_zero h0.symm
 
 /-- Negative boundary witness (infinite row index): the infinite block-diagonal Sylvester–Hadamard
-matrix over `ℚ` admits no finite spiky decomposition (explaining why `Matrix.spikyRank` requires
-`[Finite m]`). -/
+matrix over `ℚ` admits no finite spiky decomposition (explaining why
+`Cslib.ForMathlib.Matrix.spikyRank` requires `[Finite m]`). -/
 example :
     ¬ ∃ (k : ℕ)
       (S : Fin k → SpikyMatrix (Σ d : ℕ, Fin (2 ^ d)) (Σ d : ℕ, Fin (2 ^ d)) ℚ),
@@ -444,26 +445,26 @@ example :
     have hij := congrFun (congrFun hS (ι i)) (ι j)
     simpa only [Matrix.sum_apply, SpikyMatrix.toMatrix_submatrix, Matrix.submatrix_apply,
       Matrix.of_apply, ι, ↓reduceDIte] using hij
-  have hle : (sylvesterHadamard ℚ d).spikyRank ≤ k :=
+  have hle : spikyRank (sylvesterHadamard ℚ d) ≤ k :=
     spikyRank_le_of_sum_eq (fun t => (S t).submatrix ι ι) hsub
-  have hge : d ≤ 6 * (sylvesterHadamard ℚ d).spikyRank := sylvesterHadamard_spikyRank_ge ℚ d
+  have hge : d ≤ 6 * spikyRank (sylvesterHadamard ℚ d) := sylvesterHadamard_spikyRank_ge ℚ d
   omega
 
 /-- Positive boundary witness (finite rows, infinite columns): the nonzero rank-1 spiky matrix
-`M i j = (i + 1) * (j + 1)` on `Fin 2 × ℕ` over `ℚ` has exact `M.spikyRank = 1` (distinguishing it
+`M i j = (i + 1) * (j + 1)` on `Fin 2 × ℕ` over `ℚ` has exact `spikyRank M = 1` (distinguishing it
 from `0`). -/
 example :
-    (Matrix.of fun (i : Fin 2) (j : ℕ) => ((i.val + 1) * (j + 1) : ℚ)).spikyRank = 1 := by
+    spikyRank (Matrix.of fun (i : Fin 2) (j : ℕ) => ((i.val + 1) * (j + 1) : ℚ)) = 1 := by
   let M : Matrix (Fin 2) ℕ ℚ := Matrix.of fun i j => ((i.val + 1) * (j + 1) : ℚ)
-  have hspiky : M.IsSpiky :=
+  have hspiky : IsSpiky M :=
     ⟨⟨fun _ => 0, fun _ => 0, fun i => (i.val + 1 : ℚ), fun j => (j + 1 : ℚ)⟩, by
       ext i j
       simp [M, SpikyMatrix.toMatrix_apply]⟩
-  have hle : M.spikyRank ≤ 1 := spikyRank_le_one_of_isSpiky hspiky
+  have hle : spikyRank M ≤ 1 := spikyRank_le_one_of_isSpiky hspiky
   have hne : M ≠ 0 := fun h => by
     have h0 := congrFun (congrFun h 0) 0
     simp [M] at h0
-  have hpos : 0 < M.spikyRank :=
+  have hpos : 0 < spikyRank M :=
     Nat.pos_of_ne_zero fun hz => hne (spikyRank_eq_zero_iff.mp hz)
   exact le_antisymm hle hpos
 

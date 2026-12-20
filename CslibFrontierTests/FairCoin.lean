@@ -23,7 +23,7 @@ set_option linter.privateModule false
 namespace Section_FairCoinConfigurationReader
 namespace CslibFrontierTests.FairCoinConfigurationReader
 
-open Cslib.Turing Turing MultiTapeTM
+open Cslib.Turing Turing MultiTapeTM Cslib.ForMathlib.Matrix
 open MultiTapeNTM.ConfigurationGraph MultiTapePTM.ConfigurationGraph
 
 /-- With `different = true`, output the coin; otherwise both branches output true. -/
@@ -109,13 +109,13 @@ private theorem reader_counts (different : Bool) (input : List Bool) :
   change readLiveCount different input _ _ = _ at hlyy
   rw [hxy, hxx, hyy, hlyy]
   refine ⟨?_, ?_, ?_, ?_⟩
-  · simp only [MultiTapePTM.configMatrix, Matrix.coinStepMatrix, Fintype.sum_bool, x, y,
+  · simp only [MultiTapePTM.configMatrix, coinStepMatrix, Fintype.sum_bool, x, y,
       viewCoinStep_start, (stopped_injective input).eq_iff]
     cases different <;> decide
-  · simp [MultiTapePTM.configMatrix, Matrix.coinStepMatrix, x, viewCoinStep_start,
+  · simp [MultiTapePTM.configMatrix, coinStepMatrix, x, viewCoinStep_start,
       stopped_ne_start]
-  · simp [MultiTapePTM.configMatrix, Matrix.coinStepMatrix, MultiTapePTM.viewCoinStep, y, stopped]
-  · simp [MultiTapePTM.liveConfigMatrix, Matrix.liveCoinStepMatrix, y, stopped]
+  · simp [MultiTapePTM.configMatrix, coinStepMatrix, MultiTapePTM.viewCoinStep, y, stopped]
+  · simp [MultiTapePTM.liveConfigMatrix, liveCoinStepMatrix, y, stopped]
 
 -- The actual encoded reader sees one coin edge, including on the empty input boundary.
 example : readCount true [] ((machine true).toNTM.initView []) (stopped [] true) = 1 :=
@@ -169,7 +169,7 @@ end Section_FairCoinConfigurationReader
 namespace Section_FairCoinInput
 namespace CslibFrontierTests.FairCoinInput
 
-open Cslib.Turing Turing MultiTapeTM CounterProgram Instr Expr
+open Cslib.Turing Turing MultiTapeTM Cslib.ForMathlib.Matrix CounterProgram Instr Expr
 open MultiTapeNTM.ConfigurationGraph MultiTapePTM.ConfigurationGraph
 
 private def symbolProgram : CounterProgram where
@@ -334,7 +334,7 @@ end Section_FairCoinInput
 namespace Section_FairCoinTable
 namespace CslibFrontierTests.FairCoinTable
 
-open Cslib.Turing Turing MultiTapeTM CounterProgram Instr
+open Cslib.Turing Turing MultiTapeTM Cslib.ForMathlib.Matrix CounterProgram Instr
 open MultiTapeNTM.ConfigurationGraph MultiTapePTM.ConfigurationGraph
 
 private def machine (different : Bool) : MultiTapePTM 0 Bool Unit where

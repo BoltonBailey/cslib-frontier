@@ -45,7 +45,7 @@ public section
 
 namespace Turing.MultiTapePTM
 
-open MultiTapeNTM
+open MultiTapeNTM Cslib.ForMathlib.Matrix
 
 variable {k : ℕ} {State : Type} (machine : MultiTapePTM k Bool State)
 
@@ -114,7 +114,7 @@ theorem coinCountWithSymbol_eq_configMatrix {B : ℕ} {V : Finset (FiniteCfg k B
     · simp [he.mpr hb, hb]
     · simp [Bool.eq_false_iff.mpr (mt he.mp hb), hb]
   rw [coinCountWithSymbol, Nat.cast_add, hcoin false, hcoin true, configMatrix,
-    Matrix.coinStepMatrix, Fintype.sum_bool, add_comm]
+    coinStepMatrix, Fintype.sum_bool, add_comm]
 
 /-- The certified local count with halted rows removed is the actual live matrix entry. -/
 theorem liveCoinCountWithSymbol_eq_liveConfigMatrix {B : ℕ}
@@ -131,9 +131,9 @@ theorem liveCoinCountWithSymbol_eq_liveConfigMatrix {B : ℕ}
     else coinCountWithSymbol machine B x.val.input.length (vertexID B x.val) (vertexID B y.val)
       x.val.input[queryIndex (k := k) B (vertexID B x.val)]? : ℕ) : R) = _
   by_cases hs : x.val.state = none
-  · simp [hs, liveConfigMatrix, Matrix.liveCoinStepMatrix]
+  · simp [hs, liveConfigMatrix, liveCoinStepMatrix]
   · rw [ite_eq_right fun h => hs (stateCode_injective h), liveConfigMatrix,
-      Matrix.liveCoinStepMatrix, ite_eq_left hs]
+      liveCoinStepMatrix, ite_eq_left hs]
     exact coinCountWithSymbol_eq_configMatrix (R := R) machine x y hinput hx hy hfitX hfitY
 
 omit [Fintype State] in

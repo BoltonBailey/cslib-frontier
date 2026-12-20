@@ -44,6 +44,8 @@ public section
 
 namespace Cslib.Complexity.Graph.RotationSystem
 
+open Cslib.ForMathlib.Matrix
+
 private abbrev Vertex (G : Graph) (root : ℕ) := ↥(G.componentVertexSet root)
 private abbrev Edge (G : Graph) (root : ℕ) := ↥(G.componentEdgeSet root)
 
@@ -98,13 +100,13 @@ private theorem component_constant (G : Graph)
 private noncomputable def primalMatrix (G : Graph)
     (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) (d : Dart G) :
     Matrix (Vertex G d.vertex) (Edge G d.vertex) (ZMod 2) :=
-  Matrix.endpointIncidence (fun i => endpoint G d.vertex hG i false)
+  endpointIncidence (fun i => endpoint G d.vertex hG i false)
     (fun i => endpoint G d.vertex hG i true)
 
 private theorem rank_primalMatrix (G : Graph)
     (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) (d : Dart G) :
     (primalMatrix G hG d).rank + 1 = Fintype.card (Vertex G d.vertex) :=
-  Matrix.rank_endpointIncidence_add_one _ _ (rootVertex G hG d)
+  rank_endpointIncidence_add_one _ _ (rootVertex G hG d)
     (component_constant G hG d)
 
 private noncomputable def dualEndpoint {G : Graph} (r : RotationSystem G)
@@ -123,14 +125,14 @@ private theorem dualEndpoint_val {G : Graph} (r : RotationSystem G)
 private noncomputable def dualMatrix {G : Graph} (r : RotationSystem G)
     (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) (d : Dart G) :
     Matrix (Vertex r.dualGraph (r.dualDartEquiv d).vertex) (Edge G d.vertex) (ZMod 2) :=
-  Matrix.endpointIncidence (fun i => dualEndpoint r hG d i false)
+  endpointIncidence (fun i => dualEndpoint r hG d i false)
     (fun i => dualEndpoint r hG d i true)
 
 private theorem rank_dualMatrix {G : Graph} (r : RotationSystem G)
     (hG : ∀ v ∈ G.incidenceVertices, v ∈ G.vertices) (d : Dart G) :
     (dualMatrix r hG d).rank + 1 =
       Fintype.card (Vertex r.dualGraph (r.dualDartEquiv d).vertex) := by
-  refine Matrix.rank_endpointIncidence_add_one _ _
+  refine rank_endpointIncidence_add_one _ _
     (rootVertex r.dualGraph r.dualGraph_endpoints_declared (r.dualDartEquiv d)) fun s hs =>
     component_constant r.dualGraph r.dualGraph_endpoints_declared (r.dualDartEquiv d) s fun i => ?_
   obtain ⟨i, rfl⟩ := (r.componentEdgeDualEquiv hG d).surjective i
@@ -159,7 +161,7 @@ private theorem dualMatrix_mulVec_sum {G : Graph} (r : RotationSystem G)
   calc (dualMatrix r hG d).mulVec (fun i => x i.val) v
       = (∑ i : Fin G.edges.length, if r.faceId (i, false) = v.val then x i else 0) +
           ∑ i : Fin G.edges.length, if r.faceId (i, true) = v.val then x i else 0 := by
-        simp only [dualMatrix, Matrix.endpointIncidence, Matrix.mulVec, dotProduct, add_mul,
+        simp only [dualMatrix, endpointIncidence, Matrix.mulVec, dotProduct, add_mul,
           ite_mul, one_mul, zero_mul, Finset.sum_add_distrib, heq, hsum false, hsum true]
     _ = ∑ a : Dart G, if r.faceId a = v.val then x a.1 else 0 := by
         simp only [Dart, Fintype.sum_prod_type, Fintype.sum_bool, Finset.sum_add_distrib]
@@ -182,7 +184,7 @@ private theorem primalMatrix_gradient (G : Graph)
     (primalMatrix G hG d).transpose.mulVec s i =
       BitString.bitEquiv.symm
         (G.edgeGradient (fun v => BitString.bitEquiv (extend G d.vertex s v)) i.val) := by
-  rw [primalMatrix, Matrix.endpointIncidence_transpose_mulVec]
+  rw [primalMatrix, endpointIncidence_transpose_mulVec]
   apply BitString.bitEquiv.injective
   simp only [map_add, RingEquiv.apply_symm_apply, edgeGradient, ← Bool.add_eq_xor]
   rw [extend_endpoint G d.vertex hG s i false, extend_endpoint G d.vertex hG s i true]
@@ -226,7 +228,7 @@ theorem exists_vertexSpins_on_component {G : Graph} (r : RotationSystem G)
   classical
   have heuler := (r.numericalGenusZero_iff_component_cards hG).mp hgenus d
   rw [r.card_component_faces_eq_dual_vertices hG] at heuler
-  have heq := Matrix.range_transpose_eq_ker_of_euler (primalMatrix G hG d)
+  have heq := range_transpose_eq_ker_of_euler (primalMatrix G hG d)
     (dualMatrix r hG d) (matrix_product_zero r hG d)
     (rank_primalMatrix G hG d) (rank_dualMatrix r hG d)
     (by simpa only [Vertex, Edge, Fintype.card_coe] using heuler)
@@ -278,7 +280,7 @@ private theorem range_transpose_eq_ker_of_faceEven_lifts {G : Graph} (r : Rotati
     obtain ⟨spin, hspin⟩ := hlift x hx
     refine ⟨fun v => BitString.bitEquiv.symm (spin v.val), funext fun i => ?_⟩
     change (primalMatrix G hG d).transpose.mulVec _ i = y i
-    rw [primalMatrix, Matrix.endpointIncidence_transpose_mulVec]
+    rw [primalMatrix, endpointIncidence_transpose_mulVec]
     apply BitString.bitEquiv.injective
     simp only [map_add, RingEquiv.apply_symm_apply, Bool.add_eq_xor]
     simpa only [endpoint, edgeGradient, x, dite_eq_left i.property] using congrFun hspin i.val

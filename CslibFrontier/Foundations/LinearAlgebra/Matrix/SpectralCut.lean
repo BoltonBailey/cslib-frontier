@@ -31,10 +31,10 @@ These identities implement the diagonal-basis spectral-cut step of
 
 public section
 
-open MeasureTheory Set
+open MeasureTheory Set Matrix
 open scoped Matrix.Norms.Frobenius
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
 variable {ι : Type*}
 
@@ -380,4 +380,4 @@ theorem sum_diagonalCutWidth_norm_commutator_sq_le_of_agreement
     (mul_le_mul (Real.sqrt_le_sqrt hminus) (Real.sqrt_le_sqrt hplus)
       (Real.sqrt_nonneg _) (Real.sqrt_nonneg _))
 
-end Matrix
+end Cslib.ForMathlib.Matrix

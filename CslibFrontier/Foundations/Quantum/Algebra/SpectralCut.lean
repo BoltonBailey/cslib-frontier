@@ -23,7 +23,7 @@ toward [Vidick, Theorem 3.1][Vidick2022].
 
 public section
 
-open Matrix
+open Matrix Cslib.ForMathlib.Matrix
 open scoped MatrixOrder ComplexOrder
 
 namespace Cslib.Quantum.Measurement
@@ -43,7 +43,7 @@ theorem sum_norm_effect_row_sq_le_one (M : Measurement α (Matrix ι ι ℂ)) (i
     _ = ∑ a, ((M.effect a * M.effect a) i i).re := Finset.sum_congr rfl fun a _ => by
       have he := (Matrix.nonneg_iff_posSemidef.mp (M.nonneg a)).isHermitian.isSelfAdjoint
       simpa only [he.star_eq, M.norm_effect_entry_swap a _ i] using
-        (Matrix.re_star_mul_self_diag (M.effect a) i).symm
+        (re_star_mul_self_diag (M.effect a) i).symm
     _ ≤ ∑ a, (M.effect a i i).re := Finset.sum_le_sum fun a _ => sub_nonneg.mp <| by
       have hi := (Matrix.nonneg_iff_posSemidef.mp
         (sub_nonneg.mpr (M.effect_mul_self_le a))).diag_nonneg (i := i)
@@ -63,7 +63,7 @@ theorem sum_diagonalCutWidth_norm_commutator_sq_le (M : Measurement α (Matrix �
       2 * Real.sqrt (2 * δ) := by
   have hrow (i : ι) : ∑ j, ∑ a, ‖M.effect a i j‖ ^ 2 ≤ 1 :=
     Finset.sum_comm.trans_le (M.sum_norm_effect_row_sq_le_one i)
-  have h := Matrix.sum_diagonalCutWidth_norm_commutator_sq_le_of_agreement d hd (fun _ => 1)
+  have h := sum_diagonalCutWidth_norm_commutator_sq_le_of_agreement d hd (fun _ => 1)
     (fun _ => zero_le_one) M.effect δ
   simp only [one_mul, htrace, mul_one] at h
   have hbound := h hrow
@@ -122,7 +122,7 @@ theorem norm_sq_normalizedMatrixTrace (A : Matrix ι ι ℂ) :
   rw [AlgState.norm_sq, normalizedMatrixTrace_apply, ← Complex.ofReal_natCast,
     ← Complex.ofReal_inv, Complex.re_ofReal_mul, Matrix.trace, Complex.re_sum,
     show ∑ i, (Matrix.diag (star A * A) i).re = ‖A‖ ^ 2 by
-      simp only [Matrix.diag_apply, Matrix.re_star_mul_self_diag, Matrix.frobenius_norm_sq_eq_sum]
+      simp only [Matrix.diag_apply, re_star_mul_self_diag, frobenius_norm_sq_eq_sum]
       exact Finset.sum_comm, mul_comm, div_eq_mul_inv]
 
 end Cslib.Quantum.AlgState

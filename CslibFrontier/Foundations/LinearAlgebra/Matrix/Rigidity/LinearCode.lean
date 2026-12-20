@@ -29,25 +29,28 @@ of square `ZMod 2` matrices (`rank ≤ n_in ≤ N / 3`) with rigidity `Ω(N ^ 2 
 `r + 1 ≤ n_in / 2` (superlinear for `r = o(N)`) and `Ω(N ^ 2)` at logarithmic rank.
 
 1. **Disjoint-submatrix, linear-code, and distinct-rows rigidity bounds:**
-   * `Matrix.sum_submatrix_rigidity_le` and `Matrix.sum_submatrix_rigidity_rows_le`: pairwise
-     cell-disjoint (and row-disjoint) submatrices have additive rigidity.
-   * `Matrix.linearCode_rigidity_ge_div_mul_dist`: if every nonzero left linear combination `x ᵥ* G`
-     of an `m × n` generator matrix `G` over a field `K` has Hamming weight at least `d`, then
-     `(m / (r + 1)) * d ≤ G.rigidity r` for every `r` (every `(r + 1)`-row block of a rank-`≤ r`
-     approximation `B` has a nontrivial left-kernel vector).
-   * `Matrix.distinctRows_two_mul_rigidity_ge`: over a finite field `K`, if every pair of distinct
-     rows of `G` has Hamming distance at least `d`, then
+   * `Cslib.ForMathlib.Matrix.sum_submatrix_rigidity_le` and
+     `Cslib.ForMathlib.Matrix.sum_submatrix_rigidity_rows_le`: pairwise cell-disjoint (and
+     row-disjoint) submatrices have additive rigidity.
+   * `Cslib.ForMathlib.Matrix.linearCode_rigidity_ge_div_mul_dist`: if every nonzero left linear
+     combination `x ᵥ* G` of an `m × n` generator matrix `G` over a field `K` has Hamming weight at
+     least `d`, then `(m / (r + 1)) * d ≤ G.rigidity r` for every `r` (every `(r + 1)`-row block of
+     a rank-`≤ r` approximation `B` has a nontrivial left-kernel vector).
+   * `Cslib.ForMathlib.Matrix.distinctRows_two_mul_rigidity_ge`: over a finite field `K`, if every
+     pair of distinct rows of `G` has Hamming distance at least `d`, then
      `(m - Fintype.card K ^ r) * d ≤ 2 * G.rigidity r` (choosing in each equal-row fiber of `B` the
      row minimizing `hammingDist (G i) b` avoids any alphabet-dependent Plotkin bound).
-   * `Matrix.mul_rigidity_le_stackRows`: stacking `k` vertical copies of `G` inside an `N × n`
-     zero-padded matrix (`k * m ≤ N`) multiplies rigidity by at least `k`.
+   * `Cslib.ForMathlib.Matrix.mul_rigidity_le_stackRows`: stacking `k` vertical copies of `G` inside
+     an `N × n` zero-padded matrix (`k * m ≤ N`) multiplies rigidity by at least `k`.
 2. **Explicit square `ZMod 2` Justesen matrix family (`s ≥ 1`):**
-   * `Matrix.justesenGenMatrix s` (`8 s · 2 ^ (16 s)` rows by `N = 32 s · (2 ^ (16 s) - 1)` columns)
-     and `Matrix.justesenSquareMatrix s : Matrix (Fin N) (Fin N) (ZMod 2)` (three stacked vertical
-     copies of `justesenGenMatrix s`, zero-padded to `N` rows since `3 * n_in ≤ N`).
-   * `Matrix.justesenSquareMatrix_rigidity_allRank`: `3 * N ^ 2 ≤ 1024 * (r + 1) * R` for
-     `r + 1 ≤ n_in / 2`.
-   * `Matrix.justesenSquareMatrix_rigidity_logRank`: `3 * N ^ 2 ≤ 2048 * R` for
+   * `Cslib.ForMathlib.Matrix.justesenGenMatrix s` (`8 s · 2 ^ (16 s)` rows by
+     `N = 32 s · (2 ^ (16 s) - 1)` columns) and
+     `Cslib.ForMathlib.Matrix.justesenSquareMatrix s : Matrix (Fin N) (Fin N) (ZMod 2)` (three
+     stacked vertical copies of `justesenGenMatrix s`, zero-padded to `N` rows since
+     `3 * n_in ≤ N`).
+   * `Cslib.ForMathlib.Matrix.justesenSquareMatrix_rigidity_allRank`:
+     `3 * N ^ 2 ≤ 1024 * (r + 1) * R` for `r + 1 ≤ n_in / 2`.
+   * `Cslib.ForMathlib.Matrix.justesenSquareMatrix_rigidity_logRank`: `3 * N ^ 2 ≤ 2048 * R` for
      `r ≤ Nat.log 2 n_in / 2`.
 
 ## Baseline and scope
@@ -63,23 +66,25 @@ of square `ZMod 2` matrices (`rank ≤ n_in ≤ N / 3`) with rigidity `Ω(N ^ 2 
 
 ## Main definitions
 
-* `Matrix.stackRows`: vertical repetition of an `m × n` matrix `k` times inside `N × n`,
-  zero-padded.
-* `Matrix.justesenInDim`, `Matrix.justesenDim`: row count `8 s · 2 ^ (16 s)` and square dimension
-  `N = 32 s · (2 ^ (16 s) - 1)` of the scale-`s` Justesen family.
-* `Matrix.justesenGenMatrix`, `Matrix.justesenSquareMatrix`: explicit `ZMod 2` generator and square
-  matrices.
+* `Cslib.ForMathlib.Matrix.stackRows`: vertical repetition of an `m × n` matrix `k` times inside
+  `N × n`, zero-padded.
+* `Cslib.ForMathlib.Matrix.justesenInDim`, `Cslib.ForMathlib.Matrix.justesenDim`: row count
+  `8 s · 2 ^ (16 s)` and square dimension `N = 32 s · (2 ^ (16 s) - 1)` of the scale-`s` Justesen
+  family.
+* `Cslib.ForMathlib.Matrix.justesenGenMatrix`, `Cslib.ForMathlib.Matrix.justesenSquareMatrix`:
+  explicit `ZMod 2` generator and square matrices.
 
 ## Main results
 
-* `Matrix.sum_submatrix_rigidity_le`, `Matrix.sum_submatrix_rigidity_rows_le`,
-  `Matrix.exists_vecMul_eq_submatrix_of_injective`
-* `Matrix.linearCode_rigidity_ge_div_mul_dist`
-* `Matrix.distinctRows_two_mul_rigidity_ge`
-* `Matrix.mul_rigidity_le_stackRows`
-* `Matrix.justesenGenMatrix_dist`, `Matrix.justesenInDim_bounds`
-* `Matrix.justesenSquareMatrix_rigidity_allRank`
-* `Matrix.justesenSquareMatrix_rigidity_logRank`
+* `Cslib.ForMathlib.Matrix.sum_submatrix_rigidity_le`,
+  `Cslib.ForMathlib.Matrix.sum_submatrix_rigidity_rows_le`,
+  `Cslib.ForMathlib.Matrix.exists_vecMul_eq_submatrix_of_injective`
+* `Cslib.ForMathlib.Matrix.linearCode_rigidity_ge_div_mul_dist`
+* `Cslib.ForMathlib.Matrix.distinctRows_two_mul_rigidity_ge`
+* `Cslib.ForMathlib.Matrix.mul_rigidity_le_stackRows`
+* `Cslib.ForMathlib.Matrix.justesenGenMatrix_dist`, `Cslib.ForMathlib.Matrix.justesenInDim_bounds`
+* `Cslib.ForMathlib.Matrix.justesenSquareMatrix_rigidity_allRank`
+* `Cslib.ForMathlib.Matrix.justesenSquareMatrix_rigidity_logRank`
 
 ## References
 
@@ -91,9 +96,9 @@ of square `ZMod 2` matrices (`rank ≤ n_in ≤ N / 3`) with rigidity `Ω(N ^ 2 
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Finset Cslib Cslib.Code
+open _root_.Matrix Finset Cslib Cslib.Code
 open scoped Polynomial
 
 /-! ### Section 1: Disjoint submatrices, linear-code distance, and vertical stacking -/
@@ -579,4 +584,4 @@ theorem justesenSquareMatrix_rigidity_logRank {s : ℕ} (hs : 1 ≤ s) {r : ℕ}
   dsimp only [justesenSquareMatrix]
   nlinarith
 
-end Matrix
+end Cslib.ForMathlib.Matrix

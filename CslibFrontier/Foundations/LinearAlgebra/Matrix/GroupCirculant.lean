@@ -22,10 +22,10 @@ import CslibFrontier.Foundations.Data.BitString.Neg
 For a finite additive abelian group `G` and weight function `w : G → R`, Mathlib's
 `Matrix.circulant w : Matrix G G R` has `(x, y)`-entry `w (x - y)`. Every additive character
 `ψ : AddChar G R` is an eigenvector of `Matrix.circulant w` with eigenvalue
-`Matrix.circulantEigenvalue w ψ = ∑ g : G, w g * ψ (-g)`
+`Cslib.ForMathlib.Matrix.circulantEigenvalue w ψ = ∑ g : G, w g * ψ (-g)`
 (`Cslib.ForMathlib.Matrix.circulant_mulVec_addChar`), and multiplication of group-circulant matrices
 corresponds to pointwise multiplication of these character eigenvalues
-(`Matrix.circulantEigenvalue_mulVec`).
+(`Cslib.ForMathlib.Matrix.circulantEigenvalue_mulVec`).
 
 Assembling the characters as columns of `Cslib.ForMathlib.Matrix.addCharMatrix G L` and conjugate
 rows of `Cslib.ForMathlib.Matrix.dualAddCharMatrix G L` diagonalizes `Matrix.circulant w` over any
@@ -54,7 +54,7 @@ Specialization lemmas connect Boolean-cube circulants to the walk operator and g
 
 ## Main definitions
 
-* `Matrix.circulantEigenvalue`, defined in
+* `Cslib.ForMathlib.Matrix.circulantEigenvalue`, defined in
   `CslibFrontier/Foundations/LinearAlgebra/Matrix/GroupCirculant/Eigenvalues.lean`: eigenvalue
   `∑ g, w g * ψ (-g)` of `Matrix.circulant w` on `ψ`.
 * `Cslib.ForMathlib.Matrix.addCharMatrix`, `Cslib.ForMathlib.Matrix.dualAddCharMatrix`: character
@@ -66,9 +66,10 @@ Specialization lemmas connect Boolean-cube circulants to the walk operator and g
 
 ## Main results
 
-* `Cslib.ForMathlib.Matrix.circulant_mulVec_addChar` and `Matrix.circulantEigenvalue_mulVec`,
-  proved in `CslibFrontier/Foundations/LinearAlgebra/Matrix/GroupCirculant/Eigenvalues.lean`:
-  character eigenpairs and convolution multiplicativity.
+* `Cslib.ForMathlib.Matrix.circulant_mulVec_addChar` and
+  `Cslib.ForMathlib.Matrix.circulantEigenvalue_mulVec`, proved in
+  `CslibFrontier/Foundations/LinearAlgebra/Matrix/GroupCirculant/Eigenvalues.lean`: character
+  eigenpairs and convolution multiplicativity.
 * `Cslib.ForMathlib.Matrix.circulant_mul_addCharMatrix`,
   `Cslib.ForMathlib.Matrix.dualAddCharMatrix_mul_addCharMatrix`,
   `Cslib.ForMathlib.Matrix.diagonalize_circulant_of_card_addChar_eq`: character-matrix

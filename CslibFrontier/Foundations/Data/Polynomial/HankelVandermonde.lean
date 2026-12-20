@@ -47,28 +47,34 @@ All results hold over an arbitrary field `F` without requiring finiteness of `F`
 
 ## Main definitions
 
-* `Polynomial.powerSum`: the `m`-th Vandermonde power-sum syndrome `∑ u ∈ A, u ^ m • f u`.
-* `Polynomial.supportOn`: the filtered support `{u ∈ A | f u ≠ 0}`.
-* `Polynomial.vandermondeCols`: the column-transposed Vandermonde matrix `(v j ^ m.val)`.
-* `Polynomial.hankelMatrix`, `Polynomial.hankelSquare`, `Polynomial.hankelCofactor`: the
-  `r × (r + 1)` Hankel matrix, its leading `r × r` block, and its signed minor vector.
-* `Polynomial.hankelAnnEval`: the univariate annihilator polynomial in `Z` at a node `b ∈ F`.
+* `Cslib.ForMathlib.Polynomial.powerSum`: the `m`-th Vandermonde power-sum syndrome
+  `∑ u ∈ A, u ^ m • f u`.
+* `Cslib.ForMathlib.Polynomial.supportOn`: the filtered support `{u ∈ A | f u ≠ 0}`.
+* `Cslib.ForMathlib.Polynomial.vandermondeCols`: the column-transposed Vandermonde matrix
+  `(v j ^ m.val)`.
+* `Cslib.ForMathlib.Polynomial.hankelMatrix`, `Cslib.ForMathlib.Polynomial.hankelSquare`,
+  `Cslib.ForMathlib.Polynomial.hankelCofactor`: the `r × (r + 1)` Hankel matrix, its leading
+  `r × r` block, and its signed minor vector.
+* `Cslib.ForMathlib.Polynomial.hankelAnnEval`: the univariate annihilator polynomial in `Z` at a
+  node `b ∈ F`.
 
 ## Main results
 
-* `Polynomial.eqOn_of_powerSum_eq_of_card_support_le`: Vandermonde sparse uniqueness over an
-  arbitrary `F`-module.
-* `Polynomial.eqOn_of_powerSum_alg_eq_of_card_support_le`: Vandermonde sparse uniqueness over an
-  arbitrary commutative `F`-algebra.
-* `Polynomial.hankel_support_recovery`: exact support and polynomial recovery away from `B ⊆ R`.
-* `Polynomial.exists_sparse_poly_lift_of_card_gt`: global univariate polynomial lifting (`t = 1`).
+* `Cslib.ForMathlib.Polynomial.eqOn_of_powerSum_eq_of_card_support_le`: Vandermonde sparse
+  uniqueness over an arbitrary `F`-module.
+* `Cslib.ForMathlib.Polynomial.eqOn_of_powerSum_alg_eq_of_card_support_le`: Vandermonde sparse
+  uniqueness over an arbitrary commutative `F`-algebra.
+* `Cslib.ForMathlib.Polynomial.hankel_support_recovery`: exact support and polynomial recovery away
+  from `B ⊆ R`.
+* `Cslib.ForMathlib.Polynomial.exists_sparse_poly_lift_of_card_gt`: global univariate polynomial
+  lifting (`t = 1`).
 -/
 
 public section
 
-namespace Polynomial
+namespace Cslib.ForMathlib.Polynomial
 
-open Finset Matrix
+open _root_.Polynomial Finset Matrix
 
 /-- The `m`-th Vandermonde power-sum syndrome `∑ u ∈ A, u ^ m • f u` on nodes `A ⊆ F`. -/
 @[expose] def powerSum {F M : Type*} [Monoid F] [AddCommMonoid M] [DistribMulAction F M]
@@ -628,4 +634,4 @@ theorem exists_sparse_poly_lift_of_card_gt {F : Type*} [Field F] [DecidableEq F]
   simp only [powerSum, eval_finsetSum, smul_eq_C_mul, eval_mul, eval_C, smul_eq_mul]
   exact Finset.sum_congr rfl fun u hu => by rw [(hrec x hx).2 u hu]
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

@@ -21,7 +21,7 @@ estimate used to round the compressed effects in [Vidick, Theorem 3.1][Vidick202
 
 public section
 
-open Matrix Finset
+open Matrix Cslib.ForMathlib.Matrix Finset
 open scoped MatrixOrder ComplexOrder Matrix.Norms.Frobenius
 
 namespace Cslib.Quantum.Measurement

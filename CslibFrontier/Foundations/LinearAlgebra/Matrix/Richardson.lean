@@ -92,7 +92,7 @@ public section
 
 namespace Matrix
 
-open Finset
+open Finset Cslib.ForMathlib.Matrix
 
 /-! ### Exact algebraic Richardson identities -/
 

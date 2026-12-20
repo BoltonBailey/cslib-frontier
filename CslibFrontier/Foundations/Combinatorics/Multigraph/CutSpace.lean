@@ -27,9 +27,10 @@ multigraph the only sets with no edge leaving them are `∅` and the set of all 
 
 Identifying subsets of `E` with their `0`/`1` indicator vectors over `𝔽₂ = ZMod 2` (or `Bool` via
 `Cslib.BitString.submoduleZModIso`), the coboundary transpose of the `𝔽₂` vertex–edge incidence
-matrix `Cslib.Multigraph.incidenceMatrix` (which agrees with `Matrix.endpointIncidence` for any
-endpoint choice, dropping self-loops while retaining parallel edges) sends the indicator of `S` to
-the indicator of `edgeCut ends S` (`Cslib.Multigraph.incidenceMatrix_transpose_mulVec_indicator`).
+matrix `Cslib.Multigraph.incidenceMatrix` (which agrees with
+`Cslib.ForMathlib.Matrix.endpointIncidence` for any endpoint choice, dropping self-loops while
+retaining parallel edges) sends the indicator of `S` to the indicator of `edgeCut ends S`
+(`Cslib.Multigraph.incidenceMatrix_transpose_mulVec_indicator`).
 Its image `Cslib.Multigraph.cutSpace` consists of the indicator vectors of all edge cuts
 (`Cslib.Multigraph.mem_cutSpace_iff_exists_edgeCut`), is spanned over `𝔽₂` by the vertex incidence
 vectors (`Cslib.Multigraph.cutSpace_eq_span_incidence`), has dimension `|V| - 1` on every connected
@@ -58,7 +59,7 @@ degree lower bounds for Tseitin formulas in algebraic proof systems such as poly
 * `Cslib.Multigraph.eq_empty_or_eq_univ_of_edgeCut_eq_empty`: on a connected multigraph, only `∅`
   and the set of all vertices have empty edge cuts.
 * `Cslib.Multigraph.incidenceMatrix_eq_endpointIncidence`: `incidenceMatrix ends` agrees with
-  `Matrix.endpointIncidence u v` for any endpoint functions realizing `ends`.
+  `Cslib.ForMathlib.Matrix.endpointIncidence u v` for any endpoint functions realizing `ends`.
 * `Cslib.Multigraph.mem_cutSpace_iff_exists_edgeCut`,
   `Cslib.Multigraph.cutSpace_eq_span_incidence`: `cutSpace ends` consists of the indicator vectors
   of edge cuts and is spanned by the vertex incidence vectors `incidence ends v`.
@@ -79,7 +80,7 @@ public section
 
 namespace Cslib.Multigraph
 
-open Finset Matrix
+open Finset Matrix Cslib.ForMathlib.Matrix
 
 section Combinatorial
 
@@ -151,13 +152,13 @@ theorem incidenceMatrix_apply {V E : Type*} [DecidableEq V] (ends : E → Sym2 V
   rfl
 
 /-- For any endpoint functions `u v : E → V` realizing `ends e = s(u e, v e)`, `incidenceMatrix`
-equals `Matrix.endpointIncidence u v`: self-loops contribute `1 + 1 = 0` in `ZMod 2` while parallel
-edges retain distinct columns. -/
+equals `Cslib.ForMathlib.Matrix.endpointIncidence u v`: self-loops contribute `1 + 1 = 0` in
+`ZMod 2` while parallel edges retain distinct columns. -/
 theorem incidenceMatrix_eq_endpointIncidence {V E : Type*} [DecidableEq V] (ends : E → Sym2 V)
     {u v : E → V} (h : ∀ e, ends e = s(u e, v e)) :
-    incidenceMatrix ends = Matrix.endpointIncidence u v := by
+    incidenceMatrix ends = endpointIncidence u v := by
   ext a e
-  simp only [incidenceMatrix, of_apply, Matrix.endpointIncidence, h e, Sym2.mem_iff,
+  simp only [incidenceMatrix, of_apply, endpointIncidence, h e, Sym2.mem_iff,
     Sym2.mk_isDiag_iff]
   by_cases huv : u e = v e
   · rw [huv, CharTwo.add_self_eq_zero]
@@ -180,7 +181,7 @@ theorem incidenceMatrix_transpose_mulVec_indicator {V E : Type*} [Fintype V] [Fi
   have hends (e : E) : ends e = s((Quot.out (ends e)).1, (Quot.out (ends e)).2) :=
     (Quot.out_eq (ends e)).symm
   ext e
-  rw [incidenceMatrix_eq_endpointIncidence ends hends, Matrix.endpointIncidence_transpose_mulVec]
+  rw [incidenceMatrix_eq_endpointIncidence ends hends, endpointIncidence_transpose_mulVec]
   simp only [mem_edgeCut_of_ends_eq (hends e)]
   by_cases h1 : (Quot.out (ends e)).1 ∈ S <;> by_cases h2 : (Quot.out (ends e)).2 ∈ S <;>
     simp [h1, h2, CharTwo.add_self_eq_zero]
@@ -254,7 +255,7 @@ theorem finrank_cutSpace_add_one {V E : Type*} [Fintype V] [Finite E] [Decidable
   have hends (e : E) : ends e = s((Quot.out (ends e)).1, (Quot.out (ends e)).2) :=
     (Quot.out_eq (ends e)).symm
   obtain ⟨root⟩ := hG.nonempty
-  have hrank := Matrix.rank_endpointIncidence_add_one
+  have hrank := rank_endpointIncidence_add_one
     (fun e => (Quot.out (ends e)).1) (fun e => (Quot.out (ends e)).2) root fun s hs a b => by
       let S : Finset V := univ.filter fun x => s x = 1
       have hempty : edgeCut ends S = ∅ := by

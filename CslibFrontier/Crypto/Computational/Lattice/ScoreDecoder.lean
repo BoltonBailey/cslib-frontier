@@ -83,7 +83,8 @@ and SIVP and, quantumly, to LWE and GapSVP*), restated natively on Mathlib's `Eu
 public section
 
 open scoped BigOperators ENNReal NNReal Matrix.Norms.Frobenius
-open Matrix MeasureTheory ProbabilityTheory Cslib.ForMathlib.ProbabilityTheory Real Set Submodule
+open Matrix Cslib.ForMathlib.Matrix MeasureTheory ProbabilityTheory
+  Cslib.ForMathlib.ProbabilityTheory Real Set Submodule
 
 namespace Cslib.Crypto.ScoreDecoder
 
@@ -97,7 +98,7 @@ variable {α β γ : Type*} [Fintype α] [Fintype β] [Fintype γ]
 private theorem norm_col_le_frob (A : Matrix α β ℝ) (j : β) :
     ‖(WithLp.toLp 2 (A.col j) : EuclideanSpace ℝ α)‖ ≤ ‖A‖ := by
   refine le_of_sq_le_sq ?_ (norm_nonneg _)
-  rw [EuclideanSpace.real_norm_sq_eq, Matrix.frobenius_norm_sq_eq_sum]
+  rw [EuclideanSpace.real_norm_sq_eq, frobenius_norm_sq_eq_sum]
   refine Finset.sum_le_sum fun i _ => ?_
   simpa only [col_apply, Real.norm_eq_abs, sq_abs] using
     Finset.single_le_sum (f := fun k => ‖A i k‖ ^ 2) (fun _ _ => sq_nonneg _) (Finset.mem_univ j)
@@ -113,7 +114,7 @@ private theorem abs_trace_le_frob [DecidableEq α] (A : Matrix α α ℝ) :
 
 private theorem frob_sq_eq_sum_col (A : Matrix α β ℝ) :
     ‖A‖ ^ 2 = ∑ j : β, ‖(WithLp.toLp 2 (A.col j) : EuclideanSpace ℝ α)‖ ^ 2 := by
-  rw [Matrix.frobenius_norm_sq_eq_sum, Finset.sum_comm]
+  rw [frobenius_norm_sq_eq_sum, Finset.sum_comm]
   refine Finset.sum_congr rfl fun j _ => ?_
   rw [EuclideanSpace.real_norm_sq_eq]
   simp only [col_apply, Real.norm_eq_abs, sq_abs]
@@ -844,7 +845,7 @@ section ProbabilisticDecoding
 private theorem norm_ofFrobVec_sub {m n : ℕ} (x y : EuclideanSpace ℝ (Fin m × Fin n)) :
     ‖ofFrobVec x - ofFrobVec y‖ = dist x y := by
   refine (sq_eq_sq₀ (norm_nonneg _) dist_nonneg).mp ?_
-  rw [Matrix.frobenius_norm_sq_eq_sum, dist_eq_norm, EuclideanSpace.real_norm_sq_eq,
+  rw [frobenius_norm_sq_eq_sum, dist_eq_norm, EuclideanSpace.real_norm_sq_eq,
     Fintype.sum_prod_type]
   refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
   simp [ofFrobVec, Real.norm_eq_abs]

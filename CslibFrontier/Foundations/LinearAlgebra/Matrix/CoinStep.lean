@@ -18,37 +18,43 @@ import Mathlib.Data.Fin.Tuple.Basic
 # Transition matrices of coin-driven maps
 
 A map `next : α → Bool → α` moves a state to one of two successors, selected by a coin. On a finite
-set `s` of states closed under `next`, its *count matrix* `Matrix.coinStepMatrix next s` has as
-entry `(x, y)` the number of coins that move `x` to `y`. Its powers count coin strings
-(`Matrix.coinStepMatrix_pow_mulVec`): `(N ^ t *ᵥ f) x` is the sum of `f` over the endpoints of
-the `2 ^ t` coin strings of length `t` replayed from `x`. Halving the entries gives the stochastic
-matrix of the fair-coin random walk.
+set `s` of states closed under `next`, its *count matrix*
+`Cslib.ForMathlib.Matrix.coinStepMatrix next s` has as entry `(x, y)` the number of coins that move
+`x` to `y`. Its powers count coin strings (`Cslib.ForMathlib.Matrix.coinStepMatrix_pow_mulVec`):
+`(N ^ t *ᵥ f) x` is the sum of `f` over the endpoints of the `2 ^ t` coin strings of length `t`
+replayed from `x`. Halving the entries gives the stochastic matrix of the fair-coin random walk.
 
-Keeping only the rows of the *live* states gives `Matrix.liveCoinStepMatrix live next s`, which
-counts coin strings along which every state before the last is live
-(`Matrix.liveCoinStepMatrix_pow_mulVec`). When the other states are fixed by `next`, the walk
-stops at the first state that is not live, and every coin string is counted by the time it stops
-(`Matrix.coinStepMatrix_pow_mulVec_eq_sum`). When the live walks have bounded length, the live
-matrix is nilpotent, and `1 - S` has the inverse `∑ i < n, S ^ i`
-(`Matrix.inv_one_sub_eq_sum_pow`).
+Keeping only the rows of the *live* states gives
+`Cslib.ForMathlib.Matrix.liveCoinStepMatrix live next s`, which counts coin strings along which
+every state before the last is live (`Cslib.ForMathlib.Matrix.liveCoinStepMatrix_pow_mulVec`). When
+the other states are fixed by `next`, the walk stops at the first state that is not live, and every
+coin string is counted by the time it stops
+(`Cslib.ForMathlib.Matrix.coinStepMatrix_pow_mulVec_eq_sum`). When the live walks have bounded
+length, the live matrix is nilpotent, and `1 - S` has the inverse `∑ i < n, S ^ i`
+(`Cslib.ForMathlib.Matrix.inv_one_sub_eq_sum_pow`).
 
 ## Main definitions
 
-* `Matrix.coinStepMatrix`: the count matrix of a coin-driven map on a finite set.
-* `Matrix.liveCoinStepMatrix`: its rows at live states, zero rows elsewhere.
+* `Cslib.ForMathlib.Matrix.coinStepMatrix`: the count matrix of a coin-driven map on a finite set.
+* `Cslib.ForMathlib.Matrix.liveCoinStepMatrix`: its rows at live states, zero rows elsewhere.
 
 ## Main results
 
-* `Matrix.coinStepMatrix_pow_mulVec`: powers sum over coin strings.
-* `Matrix.liveCoinStepMatrix_pow_mulVec`: powers of the live matrix sum over live coin strings.
-* `Matrix.coinStepMatrix_pow_mulVec_eq_sum`: first-stop decomposition of the count matrix.
-* `Matrix.liveCoinStepMatrix_pow_eq_zero`: bounded live walks make the live matrix nilpotent.
-* `Matrix.inv_one_sub_eq_sum_pow`: the inverse of `1 - S` for nilpotent `S`.
+* `Cslib.ForMathlib.Matrix.coinStepMatrix_pow_mulVec`: powers sum over coin strings.
+* `Cslib.ForMathlib.Matrix.liveCoinStepMatrix_pow_mulVec`: powers of the live matrix sum over live
+  coin strings.
+* `Cslib.ForMathlib.Matrix.coinStepMatrix_pow_mulVec_eq_sum`: first-stop decomposition of the count
+  matrix.
+* `Cslib.ForMathlib.Matrix.liveCoinStepMatrix_pow_eq_zero`: bounded live walks make the live matrix
+  nilpotent.
+* `Cslib.ForMathlib.Matrix.inv_one_sub_eq_sum_pow`: the inverse of `1 - S` for nilpotent `S`.
 -/
 
 @[expose] public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 variable {α R : Type*} [DecidableEq α]
 
@@ -63,8 +69,8 @@ def coinStepMatrix : Matrix s s R :=
 
 variable (live : α → Prop) [DecidablePred live]
 
-/-- **The live count matrix**: the rows of `Matrix.coinStepMatrix` at states satisfying `live`,
-and zero rows at the other states. -/
+/-- **The live count matrix**: the rows of `Cslib.ForMathlib.Matrix.coinStepMatrix` at states
+satisfying `live`, and zero rows at the other states. -/
 def liveCoinStepMatrix : Matrix s s R :=
   fun x y => if live x then coinStepMatrix next s x y else 0
 
@@ -199,4 +205,4 @@ theorem inv_one_sub_eq_sum_pow {ι : Type*} [Fintype ι] [DecidableEq ι] [CommR
     (1 - S)⁻¹ = ∑ i ∈ Finset.range n, S ^ i :=
   inv_eq_right_inv (by rw [mul_neg_geom_sum, h, sub_zero])
 
-end Matrix
+end Cslib.ForMathlib.Matrix

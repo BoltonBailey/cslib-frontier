@@ -140,7 +140,7 @@ end CslibFrontierTests.MatrixRigidity
 
 namespace CslibFrontierTests.MatrixRigidityCauchy
 
-open Finset Matrix
+open Finset Matrix Cslib.ForMathlib.Matrix
 
 /-! ### The Kővári–Sós–Turán bound -/
 
@@ -200,7 +200,7 @@ noncomputable def cauchyRect : Matrix (Fin 4) (Fin 8) ℚ :=
 example : 6 ≤ cauchyRect.rigidity 2 := by
   have hA : cauchyRect.IsTotallyRegular :=
     (isTotallyRegular_cauchyNat 8).submatrix (Fin.castLE_injective _) Function.injective_id
-  have h := hA.le_rigidity (r := 2) (by decide) (by simp)
+  have h := IsTotallyRegular.le_rigidity hA (r := 2) (by decide) (by simp)
   have hL : Real.logb 2 4 = 2 := by
     rw [show (4 : ℝ) = 2 ^ (2 : ℝ) by norm_num, Real.logb_rpow (by norm_num) (by norm_num)]
   simp only [Fintype.card_fin] at h

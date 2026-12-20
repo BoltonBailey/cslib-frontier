@@ -27,23 +27,26 @@ on Kronecker products, and satisfy `partialTransposeLeft Z = (partialTransposeRi
 
 ## Main definitions
 
-* `Matrix.partialTransposeRight`: right-factor partial transpose on `Matrix (ι × κ) (ι × κ) R`.
-* `Matrix.partialTransposeLeft`: left-factor partial transpose on `Matrix (ι × κ) (ι × κ) R`.
+* `Cslib.ForMathlib.Matrix.partialTransposeRight`: right-factor partial transpose on
+  `Matrix (ι × κ) (ι × κ) R`.
+* `Cslib.ForMathlib.Matrix.partialTransposeLeft`: left-factor partial transpose on
+  `Matrix (ι × κ) (ι × κ) R`.
 
 ## Main results
 
-* `Matrix.partialTransposeRight_kronecker`, `Matrix.partialTransposeLeft_kronecker`: action on
-  Kronecker products.
-* `Matrix.partialTransposeLeft_eq_transpose_partialTransposeRight`: relation between left and right
-  partial transposes via full transpose.
-* `Matrix.isHermitian_partialTransposeRight`, `Matrix.isHermitian_partialTransposeLeft`:
-  preservation of Hermiticity.
+* `Cslib.ForMathlib.Matrix.partialTransposeRight_kronecker`,
+  `Cslib.ForMathlib.Matrix.partialTransposeLeft_kronecker`: action on Kronecker products.
+* `Cslib.ForMathlib.Matrix.partialTransposeLeft_eq_transpose_partialTransposeRight`: relation
+  between left and right partial transposes via full transpose.
+* `Cslib.ForMathlib.Matrix.isHermitian_partialTransposeRight`,
+  `Cslib.ForMathlib.Matrix.isHermitian_partialTransposeLeft`: preservation of Hermiticity.
 -/
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
+open _root_.Matrix
 open scoped Kronecker
 
 variable {ι κ R : Type*}
@@ -172,4 +175,4 @@ theorem isHermitian_partialTransposeLeft [Star R] {Z : Matrix (ι × κ) (ι × 
     (hZ : Z.IsHermitian) : (partialTransposeLeft Z).IsHermitian := by
   rw [Matrix.IsHermitian, partialTransposeLeft_conjTranspose, hZ.eq]
 
-end Matrix
+end Cslib.ForMathlib.Matrix

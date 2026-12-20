@@ -21,29 +21,29 @@ polynomials from Descartes' rule of signs (`Polynomial.roots_countP_pos_le_signV
 
 ## Main definitions
 
-* `Polynomial.InRealSPS`: representation of a univariate real polynomial as a sum of
-  `k` products of `m` real polynomials, each with support cardinality at most `t`.
+* `Cslib.ForMathlib.Polynomial.InRealSPS`: representation of a univariate real polynomial as a sum
+  of `k` products of `m` real polynomials, each with support cardinality at most `t`.
 
 ## Main results
 
-* `Polynomial.signVariations_le_card_support_sub_one`: the number of sign variations
-  of a real polynomial is at most `P.support.card - 1`.
-* `Polynomial.roots_countP_ne_zero_le`: every real polynomial `P` has at most
+* `Cslib.ForMathlib.Polynomial.signVariations_le_card_support_sub_one`: the number of sign
+  variations of a real polynomial is at most `P.support.card - 1`.
+* `Cslib.ForMathlib.Polynomial.roots_countP_ne_zero_le`: every real polynomial `P` has at most
   `2 * (P.support.card - 1)` nonzero real roots counted with multiplicity.
-* `Polynomial.card_roots_toFinset_le_of_support_card`: every nonzero real polynomial
-  `P` has at most `2 * P.support.card - 1` distinct real roots.
-* `Polynomial.real_roots_bound_k_eq_one`: a nonzero product of `m` real polynomials
-  each with at most `t` monomials has at most `2 * m * (t - 1) + 1` distinct real roots.
-* `Polynomial.real_roots_bound_general`: a nonzero sum of `k` products of `m` real
-  polynomials each with at most `t` monomials has at most `2 * k * t ^ m - 1`
-  distinct real roots.
+* `Cslib.ForMathlib.Polynomial.card_roots_toFinset_le_of_support_card`: every nonzero real
+  polynomial `P` has at most `2 * P.support.card - 1` distinct real roots.
+* `Cslib.ForMathlib.Polynomial.real_roots_bound_k_eq_one`: a nonzero product of `m` real
+  polynomials each with at most `t` monomials has at most `2 * m * (t - 1) + 1` distinct real
+  roots.
+* `Cslib.ForMathlib.Polynomial.real_roots_bound_general`: a nonzero sum of `k` products of `m` real
+  polynomials each with at most `t` monomials has at most `2 * k * t ^ m - 1` distinct real roots.
 -/
 
 public section
 
-namespace Polynomial
+namespace Cslib.ForMathlib.Polynomial
 
-open Finset
+open _root_.Polynomial Finset
 
 /-- A univariate real polynomial admits a `(k, m, t)` sum-of-products-of-sparse representation
 when it equals `∑ i : Fin k, ∏ j : Fin m, g i j` with each factor `g i j` having at most `t`
@@ -58,12 +58,6 @@ theorem inRealSPS_iff {k m t : ℕ} {f : Polynomial ℝ} :
       ∃ g : Fin k → Fin m → Polynomial ℝ,
         f = ∑ i, ∏ j, g i j ∧ ∀ i j, (g i j).support.card ≤ t :=
   Iff.rfl
-
-end Polynomial
-
-namespace Cslib.ForMathlib.Polynomial
-
-open _root_.Polynomial
 
 /-- The support cardinality of a finite sum of polynomials is at most the sum of their support
 cardinalities. -/
@@ -83,12 +77,6 @@ theorem card_support_prod_le {R : Type*} [CommSemiring R] {ι : Type*} (s : Fins
       · rw [← Polynomial.C_1, Polynomial.support_C one_ne_zero]
         simp)
     (fun _ _ => Polynomial.card_support_mul_le) s f
-
-end Cslib.ForMathlib.Polynomial
-
-namespace Polynomial
-
-open Cslib.ForMathlib.Polynomial (card_support_sum_le card_support_prod_le)
 
 /-- The number of sign variations of a real polynomial is at most `P.support.card - 1`. -/
 theorem signVariations_le_card_support_sub_one (P : Polynomial ℝ) :
@@ -221,4 +209,4 @@ theorem real_roots_bound_general {k m t : ℕ} {f : Polynomial ℝ} (hf : InReal
     exact Nat.mul_le_mul_left 2 hfSupp
   omega
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

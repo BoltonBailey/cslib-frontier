@@ -32,27 +32,29 @@ For `n₀ ≥ 2` and `x, w : Fin n₀ → F`, the system consists of `2 * n₀` 
 
 ## Main results
 
-* `Polynomial.twoNP_no_solution_of_odd_parity`: when `x : Fin n₀ → Bool` has odd parity, there
-  is no solution `w : Fin n₀ → F` to `IsTwoNPSolution`.
-* `Polynomial.twoNP_exact_two_solutions_of_even_parity`: when `x` has even parity, there are
-  exactly two distinct solutions `w₀ ≠ w₁ = 1 - w₀` in `Fin n₀ → F` (both `{0, 1}`-valued).
-* `Polynomial.twoNP_unique_solution_with_pin`: adjoining `w 0 - x 0 * x 1 = 0` selects a unique
-  solution over every field `F`.
-* `Polynomial.not_isSquare_five_zmod_257`: `5` is a quadratic non-residue in `ZMod 257`, proved
-  via Euler's criterion (`5 ^ 128 = -1 ≠ 1` in `ZMod 257`).
-* `Polynomial.twoNP_syndrome_collision_equivocation_prime`: general prime-field theorem for any
-  prime `p ≥ 5` with `¬ IsSquare (5 : ZMod p)`.
-* `Polynomial.twoNP_syndrome_collision_equivocation_257`: exact `ZMod 257` theorem showing the
-  two distinct witness tables `W_A, W_B` share `m = 0, 1` Vandermonde power-sum syndromes over
-  `H₂ = {1, 2, 3, 4}` while their 0-th coordinate bivariate Lagrange extension equals
-  `α₂ ^ 2 - 5 * α₂ + 5 ≠ 0` at every `(α₁, α₂) ∈ ZMod 257 × ZMod 257` (`257 ^ 2 = 66049` points).
+* `Cslib.ForMathlib.Polynomial.twoNP_no_solution_of_odd_parity`: when `x : Fin n₀ → Bool` has odd
+  parity, there is no solution `w : Fin n₀ → F` to `IsTwoNPSolution`.
+* `Cslib.ForMathlib.Polynomial.twoNP_exact_two_solutions_of_even_parity`: when `x` has even parity,
+  there are exactly two distinct solutions `w₀ ≠ w₁ = 1 - w₀` in `Fin n₀ → F` (both
+  `{0, 1}`-valued).
+* `Cslib.ForMathlib.Polynomial.twoNP_unique_solution_with_pin`: adjoining `w 0 - x 0 * x 1 = 0`
+  selects a unique solution over every field `F`.
+* `Cslib.ForMathlib.Polynomial.not_isSquare_five_zmod_257`: `5` is a quadratic non-residue in
+  `ZMod 257`, proved via Euler's criterion (`5 ^ 128 = -1 ≠ 1` in `ZMod 257`).
+* `Cslib.ForMathlib.Polynomial.twoNP_syndrome_collision_equivocation_prime`: general prime-field
+  theorem for any prime `p ≥ 5` with `¬ IsSquare (5 : ZMod p)`.
+* `Cslib.ForMathlib.Polynomial.twoNP_syndrome_collision_equivocation_257`: exact `ZMod 257` theorem
+  showing the two distinct witness tables `W_A, W_B` share `m = 0, 1` Vandermonde power-sum
+  syndromes over `H₂ = {1, 2, 3, 4}` while their 0-th coordinate bivariate Lagrange extension
+  equals `α₂ ^ 2 - 5 * α₂ + 5 ≠ 0` at every `(α₁, α₂) ∈ ZMod 257 × ZMod 257` (`257 ^ 2 = 66049`
+  points).
 -/
 
 public section
 
-namespace Polynomial
+namespace Cslib.ForMathlib.Polynomial
 
-open Finset
+open _root_.Polynomial Finset
 
 /-- Embedding of `Bool` into `{0, 1} ⊆ R`. -/
 @[expose] def embedBit {R : Type*} [Zero R] [One R] (b : Bool) : R :=
@@ -449,4 +451,4 @@ theorem twoNP_syndrome_collision_equivocation_257 {n₀ h₁ : ℕ}
   · simp only [H₂, Finset.mem_insert, Finset.mem_singleton] at hb
     rcases hb with rfl | rfl | rfl | rfl <;> decide
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

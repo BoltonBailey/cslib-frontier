@@ -33,63 +33,68 @@ This module proves four families of unconditional matrix rigidity lower bounds (
 [Lokam2009], Definition 2.1):
 
 1. **All-rank, all-field rigidity of totally regular matrices**
-   (`Matrix.IsTotallyRegular.mul_ceil_div_le_rigidity`): partitioning `n` columns into
-   `n / (r + 1)` disjoint blocks of size `r + 1` shows that every `m × n` totally regular matrix
-   over any field requires at least `(m - r) * (n / (r + 1))` entry changes to reduce its rank to
-   at most `r` for every `r : ℕ` (with `n / (r + 1) = ⌈(n - r) / (r + 1)⌉` when `r < n`, and `0`
-   when `min m n ≤ r`; cf. [Valiant1977]).
+   (`Cslib.ForMathlib.Matrix.IsTotallyRegular.mul_ceil_div_le_rigidity`): partitioning `n` columns
+   into `n / (r + 1)` disjoint blocks of size `r + 1` shows that every `m × n` totally regular
+   matrix over any field requires at least `(m - r) * (n / (r + 1))` entry changes to reduce its
+   rank to at most `r` for every `r : ℕ` (with `n / (r + 1) = ⌈(n - r) / (r + 1)⌉` when `r < n`,
+   and `0` when `min m n ≤ r`; cf. [Valiant1977]).
 2. **Unconditional Kővári–Sós–Turán and `K_{2, 2}`-free rank-`1` rigidity bounds**
-   (`Matrix.IsTotallyRegular.sub_rigidity_pow_le_kovariSosTuran`,
-   `Matrix.IsTotallyRegular.two_mul_sub_rigidity_one_le`): applying `Cslib.kovari_sos_turan`
-   ([Bollobas1998], §IV.2, Theorem 10; [Lokam2009], Lemma 2.3) to the uncorrupted entries of a
-   rank-`≤ r` approximation gives
+   (`Cslib.ForMathlib.Matrix.IsTotallyRegular.sub_rigidity_pow_le_kovariSosTuran`,
+   `Cslib.ForMathlib.Matrix.IsTotallyRegular.two_mul_sub_rigidity_one_le`): applying
+   `Cslib.kovari_sos_turan` ([Bollobas1998], §IV.2, Theorem 10; [Lokam2009], Lemma 2.3) to the
+   uncorrupted entries of a rank-`≤ r` approximation gives
    `((m * n - A.rigidity r - r * m) : ℝ) ^ (r + 1) ≤ r * m ^ r * (n - r) ^ (r + 1)` without rank
    upper-cutoff hypotheses, while double-counting ordered off-diagonal pairs of uncorrupted rows per
    column yields the sharp `K_{2, 2}`-free quadratic upper bound on `2 * (m * n - A.rigidity 1)`.
 3. **Zero-rank-loss Galois subfield row expansion and fixed-`ZMod p` square Cauchy matrices**
-   (`Matrix.galoisRowExpand`, `Matrix.rigidity_le_galoisRowExpand`, `Matrix.galoisCauchySquare`,
-   `Matrix.mul_rigidity_cauchy_le_galoisCauchySquare`, `Matrix.galoisCauchySquare_rigidity_lb`):
-   expanding each `E`-entry into `e` rows over `F` along a basis `b : Module.Basis (Fin e) F E`
-   preserves or increases rigidity at every target rank `r`, and tiling `e` horizontal copies of an
-   `M × M` Cauchy matrix (`Matrix.galoisCauchySquare b x y`) multiplies its rigidity by at least `e`
-   via `Matrix.sum_submatrix_rigidity_le`. Instantiating over `GaloisField p e` (`M = p ^ e / 2`,
-   `N = e * M`) establishes existence of `N × N` matrices over fixed `ZMod p` (including `ZMod 2`)
-   satisfying both `e * ((M - r) * (M / (r + 1))) ≤ C.rigidity r` and the scaled
-   Friedman–Shokrollahi–Spielman–Stemann bound
+   (`Cslib.ForMathlib.Matrix.galoisRowExpand`,
+   `Cslib.ForMathlib.Matrix.rigidity_le_galoisRowExpand`,
+   `Cslib.ForMathlib.Matrix.galoisCauchySquare`,
+   `Cslib.ForMathlib.Matrix.mul_rigidity_cauchy_le_galoisCauchySquare`,
+   `Cslib.ForMathlib.Matrix.galoisCauchySquare_rigidity_lb`): expanding each `E`-entry into `e` rows
+   over `F` along a basis `b : Module.Basis (Fin e) F E` preserves or increases rigidity at every
+   target rank `r`, and tiling `e` horizontal copies of an `M × M` Cauchy matrix
+   (`Cslib.ForMathlib.Matrix.galoisCauchySquare b x y`) multiplies its rigidity by at least `e` via
+   `Cslib.ForMathlib.Matrix.sum_submatrix_rigidity_le`. Instantiating over `GaloisField p e`
+   (`M = p ^ e / 2`, `N = e * M`) establishes existence of `N × N` matrices over fixed `ZMod p`
+   (including `ZMod 2`) satisfying both `e * ((M - r) * (M / (r + 1))) ≤ C.rigidity r` and the
+   scaled Friedman–Shokrollahi–Spielman–Stemann bound
    `(N ^ 2 / (4 * e * (r + 1))) * (log (M / r) / log 2) ≤ C.rigidity r` ([Friedman1993];
    [ShokrollahiSpielmanStemann1997]; [Lokam2009], Theorem 2.5; note `(log₂ (M / r)) / e < log₂ p`,
    so the `1 / e` factor cancels the extension degree `e` in `log₂ M` and gives `Θ_p(N ^ 2 / r)`).
 4. **Over-`ℤ` Paley character orthogonality and `RCLike` Frobenius / bounded-entry rigidity**
-   (`Matrix.paley_frobSq_and_bounded_rigidity`): for every finite field `F` of odd cardinality `q`
-   and every `RCLike` scalar field `K` (`ℝ` or `ℂ`), projecting `P - L` onto the orthogonal
-   complement of the row space of `L` and the all-ones vector and using `2 P u = Q u - u` on `(1)ᗮ`
-   for the `quadraticChar F` Jacobsthal matrix `Q` (`‖Q u‖₂² = q ‖u‖₂²`) gives
-   `((√q - 1) ^ 2 / 4) * (q - r - 1) ≤ ‖P - L‖_F ^ 2` and
+   (`Cslib.ForMathlib.Matrix.paley_frobSq_and_bounded_rigidity`): for every finite field `F` of odd
+   cardinality `q` and every `RCLike` scalar field `K` (`ℝ` or `ℂ`), projecting `P - L` onto the
+   orthogonal complement of the row space of `L` and the all-ones vector and using
+   `2 P u = Q u - u` on `(1)ᗮ` for the `quadraticChar F` Jacobsthal matrix `Q`
+   (`‖Q u‖₂² = q ‖u‖₂²`) gives `((√q - 1) ^ 2 / 4) * (q - r - 1) ≤ ‖P - L‖_F ^ 2` and
    `(√q - 1) ^ 2 * (q - r - 1) ≤ 4 * (θ + 1) ^ 2 * diffCount P L` whenever `∀ x y, ‖L x y‖ ≤ θ`.
 
 ## Main definitions
 
-* `Matrix.galoisRowExpand`: expands `A : Matrix α β E` into a `(Fin e × α) × β` matrix over a
-  subfield `F` via coordinates in `b : Module.Basis (Fin e) F E`.
-* `Matrix.galoisCauchySquare`: `(e * M) × (e * M)` matrix over `F` tiling `e` horizontal copies
-  of `galoisRowExpand b (cauchy x y)` for a caller-supplied basis `b` and nodes `x, y : Fin M → E`.
+* `Cslib.ForMathlib.Matrix.galoisRowExpand`: expands `A : Matrix α β E` into a `(Fin e × α) × β`
+  matrix over a subfield `F` via coordinates in `b : Module.Basis (Fin e) F E`.
+* `Cslib.ForMathlib.Matrix.galoisCauchySquare`: `(e * M) × (e * M)` matrix over `F` tiling `e`
+  horizontal copies of `galoisRowExpand b (cauchy x y)` for a caller-supplied basis `b` and nodes
+  `x, y : Fin M → E`.
 
 ## Main results
 
-* `Matrix.IsTotallyRegular.mul_ceil_div_le_rigidity`: `(m - r) * (n / (r + 1)) ≤ A.rigidity r`
-  for every `r : ℕ`.
-* `Matrix.IsTotallyRegular.sub_rigidity_pow_le_kovariSosTuran`: unconditional Kővári–Sós–Turán
-  power bound on `m * n - A.rigidity r - r * m`.
-* `Matrix.IsTotallyRegular.two_mul_sub_rigidity_one_le`: `K_{2, 2}`-free quadratic upper bound on
-  `2 * (m * n - A.rigidity 1)`.
-* `Matrix.rigidity_le_galoisRowExpand`: `A.rigidity r ≤ (galoisRowExpand b A).rigidity r`.
-* `Matrix.mul_rigidity_cauchy_le_galoisCauchySquare`:
+* `Cslib.ForMathlib.Matrix.IsTotallyRegular.mul_ceil_div_le_rigidity`:
+  `(m - r) * (n / (r + 1)) ≤ A.rigidity r` for every `r : ℕ`.
+* `Cslib.ForMathlib.Matrix.IsTotallyRegular.sub_rigidity_pow_le_kovariSosTuran`: unconditional
+  Kővári–Sós–Turán power bound on `m * n - A.rigidity r - r * m`.
+* `Cslib.ForMathlib.Matrix.IsTotallyRegular.two_mul_sub_rigidity_one_le`: `K_{2, 2}`-free quadratic
+  upper bound on `2 * (m * n - A.rigidity 1)`.
+* `Cslib.ForMathlib.Matrix.rigidity_le_galoisRowExpand`:
+  `A.rigidity r ≤ (galoisRowExpand b A).rigidity r`.
+* `Cslib.ForMathlib.Matrix.mul_rigidity_cauchy_le_galoisCauchySquare`:
   `e * (cauchy x y).rigidity r ≤ (galoisCauchySquare b x y).rigidity r`.
-* `Matrix.galoisCauchySquare_rigidity_lb`: existence of `N × N` matrices over fixed `ZMod p` with
-  `N = e * (p ^ e / 2)` achieving `(M - r) * (M / (r + 1)) * e` and `Θ_p(N ^ 2 / r)` rigidity
-  bounds (`(log₂ (M / r)) / e < log₂ p`).
-* `Matrix.paley_frobSq_and_bounded_rigidity`: Frobenius-norm and `θ`-bounded-entry rigidity of the
-  `{0, 1}` Paley quadratic-residue matrix over any `RCLike` field `K`.
+* `Cslib.ForMathlib.Matrix.galoisCauchySquare_rigidity_lb`: existence of `N × N` matrices over
+  fixed `ZMod p` with `N = e * (p ^ e / 2)` achieving `(M - r) * (M / (r + 1)) * e` and
+  `Θ_p(N ^ 2 / r)` rigidity bounds (`(log₂ (M / r)) / e < log₂ p`).
+* `Cslib.ForMathlib.Matrix.paley_frobSq_and_bounded_rigidity`: Frobenius-norm and `θ`-bounded-entry
+  rigidity of the `{0, 1}` Paley quadratic-residue matrix over any `RCLike` field `K`.
 
 ## References
 
@@ -104,9 +109,10 @@ This module proves four families of unconditional matrix rigidity lower bounds (
 
 public section
 
+open Matrix
 open scoped BigOperators
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
 /-! ### 1. All-rank and Kővári–Sós–Turán / `K_{2, 2}`-free rigidity of totally regular matrices -/
 
@@ -413,9 +419,9 @@ theorem galoisCauchySquare_rigidity_lb (p e : ℕ) [Fact p.Prime] (he : 2 ≤ e)
   let C : Matrix (Fin N) (Fin N) (ZMod p) := galoisCauchySquare b x y
   have hC_lb : ∀ r : ℕ, e * (cauchy x y).rigidity r ≤ C.rigidity r :=
     mul_rigidity_cauchy_le_galoisCauchySquare b x y
-  refine ⟨C, fun r => (Nat.mul_le_mul_left e (hA₀.mul_ceil_div_le_rigidity r)).trans (hC_lb r),
-    fun r hr1 h2r hM2 => ?_⟩
-  have hbase := hA₀.le_rigidity_of_le_two_pow (r := r) hr1
+  refine ⟨C, fun r => (Nat.mul_le_mul_left e <| IsTotallyRegular.mul_ceil_div_le_rigidity
+      hA₀ r).trans (hC_lb r), fun r hr1 h2r hM2 => ?_⟩
+  have hbase := IsTotallyRegular.le_rigidity_of_le_two_pow hA₀ (r := r) hr1
     (by simpa only [Fintype.card_fin] using hM2) (by simpa only [Fintype.card_fin] using h2r)
   simp only [Fintype.card_fin, Real.logb] at hbase
   have hmul := mul_le_mul_of_nonneg_left hbase (Nat.cast_nonneg e)
@@ -617,6 +623,6 @@ theorem paley_frobSq_and_bounded_rigidity {F K : Type*} [Field F] [Fintype F] [R
       _ = (θ + 1) ^ 2 * (D.card : ℝ) := by rw [Finset.sum_const, nsmul_eq_mul, mul_comm]
   linarith
 
-end Matrix
+end Cslib.ForMathlib.Matrix
 
 end

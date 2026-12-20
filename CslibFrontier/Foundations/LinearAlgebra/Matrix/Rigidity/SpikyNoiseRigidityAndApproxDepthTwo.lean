@@ -45,30 +45,36 @@ unbounded-weight approximate depth-`2` linear circuit wire lower bounds.
 
 ## Main definitions
 
-* `Matrix.spikyApproxErrorCount A L θ`: number of entries `(i, j)` with `θ < ‖A i j - L i j‖`.
-* `Matrix.spikyApproxRigidity A r θ`: minimum `spikyApproxErrorCount A L θ` over `L.rank ≤ r`.
-* `Matrix.cauchyAddOne K N`: the `N × N` Hilbert–Cauchy matrix `(i, j) ↦ 1 / (i + j + 1)`.
-* `Matrix.cauchyNoiseMargin N r`: explicit singular-perturbation tolerance margin for `(r + 1) ×
-  (r + 1)` submatrices of the `N × N` Hilbert–Cauchy matrix `Matrix.cauchyAddOne K N`.
+* `Cslib.ForMathlib.Matrix.spikyApproxErrorCount A L θ`: number of entries `(i, j)` with
+  `θ < ‖A i j - L i j‖`.
+* `Cslib.ForMathlib.Matrix.spikyApproxRigidity A r θ`: minimum `spikyApproxErrorCount A L θ` over
+  `L.rank ≤ r`.
+* `Cslib.ForMathlib.Matrix.cauchyAddOne K N`: the `N × N` Hilbert–Cauchy matrix
+  `(i, j) ↦ 1 / (i + j + 1)`.
+* `Cslib.ForMathlib.Matrix.cauchyNoiseMargin N r`: explicit singular-perturbation tolerance margin
+  for `(r + 1) × (r + 1)` submatrices of the `N × N` Hilbert–Cauchy matrix
+  `Cslib.ForMathlib.Matrix.cauchyAddOne K N`.
 
 ## Main results
 
-* `Matrix.spikyApproxRigidity_le`, `Matrix.exists_spikyApproxRigidity_eq`: upper-bound and
-  `sInf`-attainment interface for `Matrix.spikyApproxRigidity`.
-* `Matrix.unitaryFlat_spikeFree_rect_bound`: orthogonal-projection energy bound
+* `Cslib.ForMathlib.Matrix.spikyApproxRigidity_le`,
+  `Cslib.ForMathlib.Matrix.exists_spikyApproxRigidity_eq`: upper-bound and `sInf`-attainment
+  interface for `Cslib.ForMathlib.Matrix.spikyApproxRigidity`.
+* `Cslib.ForMathlib.Matrix.unitaryFlat_spikeFree_rect_bound`: orthogonal-projection energy bound
   `|U| |W| (1 - θ²) ≤ r N` on any `θ`-clean rectangle `U × W` of a flat scaled-unitary matrix.
-* `Matrix.unitaryFlat_spikyApproxRigidity_ge`: row-averaging `(r, s, θ)`-rigidity lower bound
-  `N² (1 - θ²) / (4 (r + 1 - θ²))` and exact `r = 0` value `N²`.
-* `Matrix.unitaryFlat_spikyApproxRigidity_kovariSosTuran`: Kővári–Sós–Turán polynomial trade-off
-  between `spikyApproxRigidity H r θ` and target rank `r`.
-* `Matrix.cauchyAddOne_spikyApproxRigidity_ge`: perturbed Cauchy determinant + Hadamard
-  inequality lower bounds `(N - r) (N / (r + 1))` and `(N² / (8 r)) log₂ (N / r)` on
-  `Matrix.cauchyAddOne K N` below `cauchyNoiseMargin N r`.
-* `Matrix.approx_depthTwo_factor_wires_ge_of_spikyApproxRigidity`,
-  `Matrix.approx_depthTwo_skip_wires_ge_of_spikyApproxRigidity`,
-  `Matrix.unitaryFlat_approx_depthTwo_wires_ge`: Abel-summation lower bounds on `diffCount` wire
-  size for unbounded-weight `θ`-approximate depth-`2` factorizations `A * B` and `A * B + S`,
-  giving `(1 / 2) √(1 - θ²) N log ⌊(1 - θ²) N / (8 max 1 (log N))⌋₊` on flat unitary matrices.
+* `Cslib.ForMathlib.Matrix.unitaryFlat_spikyApproxRigidity_ge`: row-averaging `(r, s, θ)`-rigidity
+  lower bound `N² (1 - θ²) / (4 (r + 1 - θ²))` and exact `r = 0` value `N²`.
+* `Cslib.ForMathlib.Matrix.unitaryFlat_spikyApproxRigidity_kovariSosTuran`: Kővári–Sós–Turán
+  polynomial trade-off between `spikyApproxRigidity H r θ` and target rank `r`.
+* `Cslib.ForMathlib.Matrix.cauchyAddOne_spikyApproxRigidity_ge`: perturbed Cauchy determinant +
+  Hadamard inequality lower bounds `(N - r) (N / (r + 1))` and `(N² / (8 r)) log₂ (N / r)` on
+  `Cslib.ForMathlib.Matrix.cauchyAddOne K N` below `cauchyNoiseMargin N r`.
+* `Cslib.ForMathlib.Matrix.approx_depthTwo_factor_wires_ge_of_spikyApproxRigidity`,
+  `Cslib.ForMathlib.Matrix.approx_depthTwo_skip_wires_ge_of_spikyApproxRigidity`,
+  `Cslib.ForMathlib.Matrix.unitaryFlat_approx_depthTwo_wires_ge`: Abel-summation lower bounds on
+  `diffCount` wire size for unbounded-weight `θ`-approximate depth-`2` factorizations `A * B` and
+  `A * B + S`, giving `(1 / 2) √(1 - θ²) N log ⌊(1 - θ²) N / (8 max 1 (log N))⌋₊` on flat unitary
+  matrices.
 
 ## References
 
@@ -94,10 +100,10 @@ unbounded-weight approximate depth-`2` linear circuit wire lower bounds.
 
 public section
 
-open Finset
+open Finset Matrix
 open scoped BigOperators
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
 open scoped Classical in
 /-- Number of outlier ("spike") entries `(i, j)` where `L` fails to approximate `A` within `θ`. -/
@@ -115,7 +121,7 @@ open scoped Classical in
 @[expose] def cauchyAddOne (K : Type*) [Field K] (N : ℕ) : Matrix (Fin N) (Fin N) K :=
   Matrix.of fun i j => 1 / ((i.val : K) + (j.val : K) + 1)
 
-/-- Entrywise formula for `Matrix.cauchyAddOne`. -/
+/-- Entrywise formula for `Cslib.ForMathlib.Matrix.cauchyAddOne`. -/
 @[simp] theorem cauchyAddOne_apply {K : Type*} [Field K] {N : ℕ} (i j : Fin N) :
     cauchyAddOne K N i j = 1 / ((i.val : K) + (j.val : K) + 1) :=
   rfl
@@ -1042,5 +1048,5 @@ theorem unitaryFlat_approx_depthTwo_wires_ge {K : Type*} [RCLike K] {N M : ℕ}
       real_log [C₀, show (0 : ℝ) < (N : ℝ) by exact_mod_cast hN_pos]
     rw [hsqrt_eq, Nat.cast_one, div_one]
 
-end Matrix
+end Cslib.ForMathlib.Matrix
 end

@@ -62,8 +62,9 @@ The formula is built from sum and product gates over finite sets of children
   Corollary 22 (p. 31:12), reducing them to permanents by Lemma 21 (p. 31:12) and expanding those
   by the partition form of the Binet–Minc identity, Theorem 13 (p. 31:10). The gadget here uses
   instead inclusion–exclusion in place of Lemma 21 and the permutation form of the Binet–Minc
-  identity in place of Theorem 13 (`Matrix.rectPermSurj_eq_sum_sign_prod_sameCycle`), and is
-  original, as are its explicit size bound and the formulas `sumOn` and `prodOn`.
+  identity in place of Theorem 13
+  (`Cslib.ForMathlib.Matrix.rectPermSurj_eq_sum_sign_prod_sameCycle`), and is original, as are its
+  explicit size bound and the formulas `sumOn` and `prodOn`.
 -/
 
 @[expose] public section

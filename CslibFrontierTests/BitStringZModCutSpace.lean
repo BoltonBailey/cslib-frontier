@@ -44,7 +44,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.BitStringZModCutSpace
 
-open Cslib Cslib.BitString Finset Matrix Module
+open Cslib Cslib.BitString Finset Matrix Cslib.ForMathlib.Matrix Module
 
 /-! ### 1. `ZModSpace`: subspaces, complements, and dual orthogonal dimension over `Bool` -/
 
@@ -144,10 +144,10 @@ private theorem connected_loopParallel :
     (Multigraph.toSimpleGraph loopParallelEnds).Connected :=
   (Multigraph.connected_toSimpleGraph_iff loopParallelEnds).2 ⟨⟨0⟩, by decide⟩
 
-/-- `incidenceMatrix` matches `Matrix.endpointIncidence uEnd vEnd`: the self-loop column `4`
-vanishes while the parallel edges `0` and `1` retain identical nonzero columns. -/
+/-- `incidenceMatrix` matches `Cslib.ForMathlib.Matrix.endpointIncidence uEnd vEnd`: the self-loop
+column `4` vanishes while the parallel edges `0` and `1` retain identical nonzero columns. -/
 private theorem incidenceMatrix_loopParallel :
-    Multigraph.incidenceMatrix loopParallelEnds = Matrix.endpointIncidence uEnd vEnd ∧
+    Multigraph.incidenceMatrix loopParallelEnds = endpointIncidence uEnd vEnd ∧
       (∀ v, Multigraph.incidenceMatrix loopParallelEnds v 4 = 0) ∧
       Multigraph.incidenceMatrix loopParallelEnds 0 0 = 1 ∧
       Multigraph.incidenceMatrix loopParallelEnds 0 1 = 1 :=

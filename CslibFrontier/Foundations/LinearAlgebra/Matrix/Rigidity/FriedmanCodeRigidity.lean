@@ -28,7 +28,8 @@ import Mathlib.Tactic.Ring
 
 For an `m × n` generator matrix `G` over a field whose nonzero left linear combinations `u ᵥ* G`
 have Hamming weight at least `d`, partitioning the rows into `(r + 1)`-row blocks yields the
-classical `Ω(m d / r)` Pudlák–Rödl bound (`Matrix.linearCode_rigidity_ge_div_mul_dist` in
+classical `Ω(m d / r)` Pudlák–Rödl bound
+(`Cslib.ForMathlib.Matrix.linearCode_rigidity_ge_div_mul_dist` in
 `CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.LinearCode`). Over a finite field `F` of
 cardinality `q = Fintype.card F`, Friedman [Friedman1993] sharpened this bound in the
 intermediate rank regime by pruning to the `(K + 1) / 2` sparsest rows of the error matrix `G - L`
@@ -36,18 +37,19 @@ and injecting the radius-`t` Hamming ball on those coordinates into the row spac
 corresponding submatrix of a rank-`≤ r` approximation `L`, forcing the `q`-ary Hamming-ball volume
 below `q ^ r`.
 
-Instantiating the resulting pure-`ℕ` bound on `Matrix.justesenGenMatrix s` and stacking three
-copies via `Matrix.justesenSquareMatrix s` [Justesen1972] proves
+Instantiating the resulting pure-`ℕ` bound on `Cslib.ForMathlib.Matrix.justesenGenMatrix s` and
+stacking three copies via `Cslib.ForMathlib.Matrix.justesenSquareMatrix s` [Justesen1972] proves
 `3 * h * N ^ 2 ≤ 2048 * (r + h) * (justesenSquareMatrix s).rigidity r` for
 `h = Nat.log 2 ((justesenInDim s + 1) / (4 * r)) ≥ 1` (`1 ≤ r ≤ (justesenInDim s + 1) / 8`),
 giving `Ω(min(N ^ 2, (N ^ 2 / r) log₂ (N / r)))` unconditionally over `ZMod 2`. Compared with
-`Matrix.justesenSquareMatrix_rigidity_logRank` (`3 * N ^ 2 ≤ 2048 * R` for
-`r ≤ Nat.log 2 (justesenInDim s) / 2`) and `Matrix.justesenSquareMatrix_rigidity_allRank`
-(`3 * N ^ 2 ≤ 1024 * (r + 1) * R` for `r + 1 ≤ justesenInDim s / 2`), this bound improves on
-`allRank` whenever `2 * (r + h) < h * (r + 1)` (requiring `3 ≤ r` and `3 ≤ h`; at `r = 1` or
-`h ∈ {1, 2}` the ratio `h * (r + 1) / (2 * (r + h))` is at most `1`), achieving `143 / 30 > 4.766×`
-at `s = 1, r = 64` (`h = 11`), `455 / 46 > 9.891×` at `s = 2, r = 64` (`h = 28`), and a
-multiplicative `Θ(log₂ (N / r))` gain across `Ω(log N) ≤ r = o(N)` (for instance `> 4 * s ×` at
+`Cslib.ForMathlib.Matrix.justesenSquareMatrix_rigidity_logRank` (`3 * N ^ 2 ≤ 2048 * R` for
+`r ≤ Nat.log 2 (justesenInDim s) / 2`) and
+`Cslib.ForMathlib.Matrix.justesenSquareMatrix_rigidity_allRank` (`3 * N ^ 2 ≤ 1024 * (r + 1) * R`
+for `r + 1 ≤ justesenInDim s / 2`), this bound improves on `allRank` whenever
+`2 * (r + h) < h * (r + 1)` (requiring `3 ≤ r` and `3 ≤ h`; at `r = 1` or `h ∈ {1, 2}` the ratio
+`h * (r + 1) / (2 * (r + h))` is at most `1`), achieving `143 / 30 > 4.766×` at `s = 1, r = 64`
+(`h = 11`), `455 / 46 > 9.891×` at `s = 2, r = 64` (`h = 28`), and a multiplicative
+`Θ(log₂ (N / r))` gain across `Ω(log N) ≤ r = o(N)` (for instance `> 4 * s ×` at
 `r = 2 ^ (8 * s)` for all `s ≥ 1`). Because `justesenSquareMatrix s` has rank at most
 `justesenInDim s ≤ N / 3`, rigidity vanishes at `r ≥ justesenInDim s`, so Valiant's linear-rank
 regime `r = Ω(N)` [Valiant1977] remains open.
@@ -398,10 +400,11 @@ theorem friedman_exists_row_hammingDist_ge {F : Type*} [Field F] [Fintype F] [De
 
 /-- **Friedman `Ω(min(N ^ 2, (N ^ 2 / r) log₂ (N / r)))` rigidity on explicit `ZMod 2` Justesen
 square matrices** (`1 ≤ r ≤ (justesenInDim s + 1) / 8`). Beats
-`Matrix.justesenSquareMatrix_rigidity_allRank` whenever `2 * (r + h) < h * (r + 1)` (`143 / 30 >
-4.766×` at `s = 1, r = 64` and `455 / 46 > 9.891×` at `s = 2, r = 64`), gaining `Θ(log₂ (N / r))`
-across `Ω(log N) ≤ r = o(N)` (whereas at `r = 1` or `h ∈ {1, 2}` the ratio `h * (r + 1) /
-(2 * (r + h))` is at most `1`, and `Matrix.justesenSquareMatrix_rigidity_logRank` already gives
+`Cslib.ForMathlib.Matrix.justesenSquareMatrix_rigidity_allRank` whenever
+`2 * (r + h) < h * (r + 1)` (`143 / 30 > 4.766×` at `s = 1, r = 64` and `455 / 46 > 9.891×` at
+`s = 2, r = 64`), gaining `Θ(log₂ (N / r))` across `Ω(log N) ≤ r = o(N)` (whereas at `r = 1` or
+`h ∈ {1, 2}` the ratio `h * (r + 1) / (2 * (r + h))` is at most `1`, and
+`Cslib.ForMathlib.Matrix.justesenSquareMatrix_rigidity_logRank` already gives
 `3 * N ^ 2 ≤ 2048 * R` for `r ≤ Nat.log 2 (justesenInDim s) / 2`). -/
 theorem justesenSquareMatrix_rigidity_friedman {s r : ℕ} (hr : 1 ≤ r)
     (hh : 1 ≤ Nat.log 2 ((justesenInDim s + 1) / (4 * r))) :

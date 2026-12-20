@@ -18,9 +18,9 @@ import Mathlib.Algebra.Polynomial.Eval.Degree
 /-!
 # Coefficientwise Supremum and Infimum on Univariate Polynomials
 
-This module defines the coefficientwise supremum `Polynomial.coeffMax` and
-coefficientwise infimum `Polynomial.coeffMin` on univariate polynomials `R[X]` over a
-semiring `R` equipped with a join-semilattice (`SemilatticeSup R`) or meet-semilattice
+This module defines the coefficientwise supremum `Cslib.ForMathlib.Polynomial.coeffMax` and
+coefficientwise infimum `Cslib.ForMathlib.Polynomial.coeffMin` on univariate polynomials `R[X]`
+over a semiring `R` equipped with a join-semilattice (`SemilatticeSup R`) or meet-semilattice
 (`SemilatticeInf R`). Because `0 ⊔ 0 = 0` and `0 ⊓ 0 = 0` hold by idempotence in any semilattice,
 both operations preserve finite support without assuming `0` is a bottom or top element.
 
@@ -30,24 +30,26 @@ and minorization bounds at nonnegative elements `0 ≤ x` of an ordered semiring
 
 ## Main definitions
 
-* `Polynomial.coeffMax`: polynomial with `n`-th coefficient `p.coeff n ⊔ q.coeff n`.
-* `Polynomial.coeffMin`: polynomial with `n`-th coefficient `p.coeff n ⊓ q.coeff n`.
+* `Cslib.ForMathlib.Polynomial.coeffMax`: polynomial with `n`-th coefficient
+  `p.coeff n ⊔ q.coeff n`.
+* `Cslib.ForMathlib.Polynomial.coeffMin`: polynomial with `n`-th coefficient
+  `p.coeff n ⊓ q.coeff n`.
 
 ## Main results
 
-* `Polynomial.coeff_coeffMax`, `Polynomial.coeff_coeffMin`: exact
+* `Cslib.ForMathlib.Polynomial.coeff_coeffMax`, `Cslib.ForMathlib.Polynomial.coeff_coeffMin`: exact
   coefficient formulas at every degree `n : ℕ`.
-* `Polynomial.natDegree_coeffMax_le`: degree bound
+* `Cslib.ForMathlib.Polynomial.natDegree_coeffMax_le`: degree bound
   `(coeffMax p q).natDegree ≤ max p.natDegree q.natDegree`.
-* `Polynomial.coeffMax_le_iff`, `Polynomial.le_coeffMin_iff`:
+* `Cslib.ForMathlib.Polynomial.coeffMax_le_iff`, `Cslib.ForMathlib.Polynomial.le_coeffMin_iff`:
   universal coefficientwise join and meet properties.
-* `Polynomial.sup_eval_le_eval_coeffMax`,
-  `Polynomial.eval_coeffMin_le_inf_eval`: evaluation bounds at nonnegative points.
+* `Cslib.ForMathlib.Polynomial.sup_eval_le_eval_coeffMax`,
+  `Cslib.ForMathlib.Polynomial.eval_coeffMin_le_inf_eval`: evaluation bounds at nonnegative points.
 -/
 
 public section
 
-namespace Polynomial
+namespace Cslib.ForMathlib.Polynomial
 
 private theorem eval_mono_of_coeff_le {R : Type*} [Semiring R] [PartialOrder R] [IsOrderedRing R]
     {p q : _root_.Polynomial R} (hpq : ∀ n, p.coeff n ≤ q.coeff n) {x : R} (hx : 0 ≤ x) :
@@ -223,4 +225,4 @@ theorem eval_coeffMin_le_inf_eval [IsOrderedRing R] (p q : _root_.Polynomial R) 
 
 end SemilatticeInf
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

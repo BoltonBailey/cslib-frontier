@@ -22,20 +22,22 @@ assumption is needed.
 
 ## Main definitions
 
-* `Matrix.circulantEigenvalue`: the eigenvalue at an additive character.
+* `Cslib.ForMathlib.Matrix.circulantEigenvalue`: the eigenvalue at an additive character.
 
 ## Main results
 
 * `Cslib.ForMathlib.Matrix.circulant_mulVec_addChar`: characters are eigenvectors.
-* `Matrix.circulantEigenvalue_mulVec`: convolution multiplies character eigenvalues.
-* `Matrix.circulantEigenvalue_trivial`: the trivial character gives the sum of entries.
+* `Cslib.ForMathlib.Matrix.circulantEigenvalue_mulVec`: convolution multiplies character
+  eigenvalues.
+* `Cslib.ForMathlib.Matrix.circulantEigenvalue_trivial`: the trivial character gives the sum of
+  entries.
 -/
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Finset
+open _root_.Matrix Finset
 open scoped BigOperators
 
 /-! ### Group-circulant eigenvectors and character eigenvalues -/
@@ -49,17 +51,6 @@ variable {G R : Type*} [AddCommGroup G] [Fintype G]
 @[expose] def circulantEigenvalue [CommSemiring R] (w : G → R) (ψ : AddChar G R) : R :=
   ∑ g : G, w g * ψ (-g)
 
-end Eigenvalues
-
-end Matrix
-
-namespace Cslib.ForMathlib.Matrix
-
-open _root_.Matrix Finset
-open scoped BigOperators
-
-variable {G R : Type*} [AddCommGroup G] [Fintype G]
-
 /-- Every additive character `ψ : AddChar G R` is an eigenvector of `Matrix.circulant w` with
 eigenvalue `circulantEigenvalue w ψ`. -/
 theorem circulant_mulVec_addChar [CommSemiring R] (w : G → R) (ψ : AddChar G R) :
@@ -71,17 +62,6 @@ theorem circulant_mulVec_addChar [CommSemiring R] (w : G → R) (ψ : AddChar G 
   have hψ : ψ y = ψ x * ψ (-(x - y)) :=
     (congrArg ψ (by abel : y = x + -(x - y))).trans (ψ.map_add_eq_mul _ _)
   rw [Equiv.subLeft_apply, hψ, mul_comm (ψ x), ← mul_assoc]
-
-end Cslib.ForMathlib.Matrix
-
-namespace Matrix
-
-open Finset
-open scoped BigOperators
-
-section Eigenvalues
-
-variable {G R : Type*} [AddCommGroup G] [Fintype G]
 
 @[simp]
 theorem circulantEigenvalue_zero [CommSemiring R] (ψ : AddChar G R) :
@@ -137,4 +117,4 @@ theorem map_circulantEigenvalue {S : Type*} [CommSemiring R] [CommSemiring S]
 
 end Eigenvalues
 
-end Matrix
+end Cslib.ForMathlib.Matrix

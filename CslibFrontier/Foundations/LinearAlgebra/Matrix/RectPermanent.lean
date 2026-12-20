@@ -36,29 +36,32 @@ orbits of size one.
 
 ## Main definitions
 
-* `Matrix.rectPerm`: the rectangular permanent [Forbes, Def. 11][Forbes2024].
-* `Matrix.rectPermSurj`: the permanent restricted to injections whose image contains a given set
-  of columns [Forbes, Def. 20][Forbes2024].
+* `Cslib.ForMathlib.Matrix.rectPerm`: the rectangular permanent [Forbes, Def. 11][Forbes2024].
+* `Cslib.ForMathlib.Matrix.rectPermSurj`: the permanent restricted to injections whose image
+  contains a given set of columns [Forbes, Def. 20][Forbes2024].
 
 ## Main results
 
-* `Equiv.Perm.sum_sign_filter_apply_eq`: the signed count of the permutations that fix the fibres
-  of `f : m → n` is `1` if `f` is injective and `0` otherwise.
-* `Matrix.prod_quotient_sameCycle_sum_eq`: expanding the product over the orbits of `π` gives the
-  sum over the functions that are constant on those orbits.
-* `Matrix.sum_injective_eq_sum_sign_prod_sameCycle`: the Binet–Minc identity for injections into
-  a given set of columns.
-* `Matrix.rectPerm_eq_sum_sign_prod_sameCycle`: the Binet–Minc identity in permutation form.
-* `Matrix.rectPermSurj_eq_sum_sign_prod_sameCycle`: its inclusion–exclusion extension.
-* `Matrix.rectPerm_eq_permanent`: on square matrices `rectPerm` is Mathlib's `Matrix.permanent`.
+* `Cslib.ForMathlib.Equiv.Perm.sum_sign_filter_apply_eq`: the signed count of the permutations that
+  fix the fibres of `f : m → n` is `1` if `f` is injective and `0` otherwise.
+* `Cslib.ForMathlib.Matrix.prod_quotient_sameCycle_sum_eq`: expanding the product over the orbits
+  of `π` gives the sum over the functions that are constant on those orbits.
+* `Cslib.ForMathlib.Matrix.sum_injective_eq_sum_sign_prod_sameCycle`: the Binet–Minc identity for
+  injections into a given set of columns.
+* `Cslib.ForMathlib.Matrix.rectPerm_eq_sum_sign_prod_sameCycle`: the Binet–Minc identity in
+  permutation form.
+* `Cslib.ForMathlib.Matrix.rectPermSurj_eq_sum_sign_prod_sameCycle`: its inclusion–exclusion
+  extension.
+* `Cslib.ForMathlib.Matrix.rectPerm_eq_permanent`: on square matrices `rectPerm` is Mathlib's
+  `Matrix.permanent`.
 
 ## Implementation notes
 
 The rows of `b : Matrix m n R` are indexed by `m` and the columns by `n`, following Mathlib. In
 Forbes's notation the matrix is `n × m`, with rows `[n]` and columns `[m]`. The definitions need
 no hypothesis `card m ≤ card n`: without it there are no injections and both sums are `0`
-(`Matrix.rectPerm_eq_zero_of_card_lt`). Forbes's Def. 20 requires the image to contain `[k]`; here
-any `Z : Finset n` is allowed.
+(`Cslib.ForMathlib.Matrix.rectPerm_eq_zero_of_card_lt`). Forbes's Def. 20 requires the image to
+contain `[k]`; here any `Z : Finset n` is allowed.
 
 [Forbes, Thm. 13][Forbes2024] states the Binet–Minc identity grouped by set partitions of the rows,
 with coefficient `(-1)^{n - |F|} ∏_{S ∈ F} (|S| - 1)!`. The permutation form proved here groups
@@ -76,7 +79,9 @@ evaluates the signed sum over the stabiliser of each function with a sign-revers
 
 open Finset Fintype
 
-namespace Equiv.Perm
+namespace Cslib.ForMathlib.Equiv.Perm
+
+open _root_.Equiv _root_.Equiv.Perm
 
 variable {m n : Type*}
 
@@ -120,11 +125,11 @@ instance instDecidableRelSameCycleSetoid [Fintype m] [DecidableEq m] (π : Perm 
     DecidableRel (SameCycle.setoid π).r :=
   inferInstanceAs (DecidableRel π.SameCycle)
 
-end Equiv.Perm
+end Cslib.ForMathlib.Equiv.Perm
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Equiv Equiv.Perm
+open _root_.Matrix _root_.Equiv _root_.Equiv.Perm Cslib.ForMathlib.Equiv.Perm
 
 variable {m n R : Type*} [Fintype m] [Fintype n]
 
@@ -156,38 +161,38 @@ private theorem sum_embedding_filter_eq (g : (m → n) → R) (p : (m → n) →
 
 /-- The rectangular permanent as a sum over injective functions. -/
 theorem rectPerm_eq_sum_injective (b : Matrix m n R) :
-    b.rectPerm = ∑ f : m → n with Function.Injective f, ∏ r, b r (f r) := by
+    rectPerm b = ∑ f : m → n with Function.Injective f, ∏ r, b r (f r) := by
   simpa [rectPerm] using sum_embedding_filter_eq (fun f => ∏ r, b r (f r)) (fun _ => True)
 
 /-- `rectPermSurj` as a sum over injective functions. -/
 theorem rectPermSurj_eq_sum_injective (Z : Finset n) (b : Matrix m n R) :
-    b.rectPermSurj Z =
+    rectPermSurj Z b =
       ∑ f : m → n with Function.Injective f ∧ Z ⊆ univ.image f, ∏ r, b r (f r) := by
   simp_rw [rectPermSurj, map_eq_image]
   exact sum_embedding_filter_eq (fun f => ∏ r, b r (f r)) (fun f => Z ⊆ univ.image f)
 
 omit [DecidableEq m] in
 @[simp]
-theorem rectPermSurj_empty (b : Matrix m n R) : b.rectPermSurj ∅ = b.rectPerm := by
+theorem rectPermSurj_empty (b : Matrix m n R) : rectPermSurj ∅ b = rectPerm b := by
   simp [rectPermSurj, rectPerm]
 
 omit [DecidableEq n] in
 /-- On square matrices the rectangular permanent is Mathlib's `Matrix.permanent`. -/
-theorem rectPerm_eq_permanent (M : Matrix m m R) : M.rectPerm = M.permanent := by
+theorem rectPerm_eq_permanent (M : Matrix m m R) : rectPerm M = M.permanent := by
   rw [← permanent_transpose, permanent, rectPerm]
   exact Fintype.sum_equiv (Equiv.embeddingEquivOfFinite m) _ _ fun σ => rfl
 
 omit [DecidableEq m] [DecidableEq n] in
 /-- The rectangular permanent vanishes when there are fewer columns than rows. -/
 theorem rectPerm_eq_zero_of_card_lt (b : Matrix m n R) (h : card n < card m) :
-    b.rectPerm = 0 := by
+    rectPerm b = 0 := by
   have := Function.Embedding.isEmpty_of_card_lt h
   simp [rectPerm]
 
 omit [DecidableEq m] in
 /-- `rectPermSurj Z` vanishes when `Z` has more columns than there are rows. -/
 theorem rectPermSurj_eq_zero_of_card_lt (Z : Finset n) (b : Matrix m n R) (h : card m < #Z) :
-    b.rectPermSurj Z = 0 := by
+    rectPermSurj Z b = 0 := by
   refine sum_eq_zero fun σ hσ => absurd (card_le_card (mem_filter.1 hσ).2) ?_
   simpa using h
 
@@ -237,7 +242,7 @@ over permutations `π` of the rows of the product over the orbits `q` of `π` of
 `∑_j ∏_{r ∈ q} b r j`. Original form; [Forbes, Thm. 13][Forbes2024] states the identity grouped
 by set partitions of the rows. -/
 theorem rectPerm_eq_sum_sign_prod_sameCycle (b : Matrix m n R) :
-    b.rectPerm = ∑ π : Perm m, sign π • ∏ q : Quotient (SameCycle.setoid π),
+    rectPerm b = ∑ π : Perm m, sign π • ∏ q : Quotient (SameCycle.setoid π),
       ∑ j, ∏ r with Quotient.mk _ r = q, b r j := by
   classical
   rw [rectPerm_eq_sum_injective, ← sum_injective_eq_sum_sign_prod_sameCycle, piFinset_univ]
@@ -245,9 +250,9 @@ theorem rectPerm_eq_sum_sign_prod_sameCycle (b : Matrix m n R) :
 /-- **Binet–Minc identity with inclusion–exclusion** (original): the sum over the injections whose
 image contains `Z` is the signed sum over permutations `π` of the rows of
 `∑_{Y ⊆ Z} (-1)^{|Y|} ∏_{q ∈ orbits π} ∑_{j ∉ Y} ∏_{r ∈ q} b r j`. For `Z = ∅` this is
-`Matrix.rectPerm_eq_sum_sign_prod_sameCycle`. -/
+`Cslib.ForMathlib.Matrix.rectPerm_eq_sum_sign_prod_sameCycle`. -/
 theorem rectPermSurj_eq_sum_sign_prod_sameCycle (Z : Finset n) (b : Matrix m n R) :
-    b.rectPermSurj Z = ∑ π : Perm m, sign π • ∑ Y ∈ Z.powerset, (-1) ^ #Y *
+    rectPermSurj Z b = ∑ π : Perm m, sign π • ∑ Y ∈ Z.powerset, (-1) ^ #Y *
       ∏ q : Quotient (SameCycle.setoid π), ∑ j ∈ Yᶜ, ∏ r with Quotient.mk _ r = q, b r j := by
   have h1 (Y : Finset n) :
       ∑ f ∈ piFinset (fun _ : m => Yᶜ) with Function.Injective f, ∏ r, b r (f r) =
@@ -280,4 +285,4 @@ theorem rectPermSurj_eq_sum_sign_prod_sameCycle (Z : Finset n) (b : Matrix m n R
 
 end CommRing
 
-end Matrix
+end Cslib.ForMathlib.Matrix

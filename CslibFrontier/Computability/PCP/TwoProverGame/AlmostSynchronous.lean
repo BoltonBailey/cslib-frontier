@@ -23,7 +23,7 @@ error on that cut.
 
 public section
 
-open Matrix Finset Cslib.Quantum
+open Matrix Cslib.ForMathlib.Matrix Finset Cslib.Quantum
 open scoped MatrixOrder ComplexOrder
 
 namespace Cslib.PCP.QuantumStrategy

@@ -67,7 +67,7 @@ open Cslib.Turing
 
 namespace Turing.MultiTapePTM
 
-open MultiTapeTM Matrix
+open MultiTapeTM Matrix Cslib.ForMathlib.Matrix
 
 variable {k : ℕ} {State : Type} (machine : MultiTapePTM k Bool State)
 

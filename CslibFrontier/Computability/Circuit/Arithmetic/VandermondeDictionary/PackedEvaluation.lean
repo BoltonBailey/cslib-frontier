@@ -36,7 +36,7 @@ public section
 
 namespace Cslib.Circuits.PackedCoefficient
 
-open Polynomial.CoeffList
+open Cslib.ForMathlib.Polynomial.CoeffList
 
 variable {n b : ℕ}
 

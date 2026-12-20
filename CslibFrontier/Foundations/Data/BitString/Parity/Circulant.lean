@@ -27,12 +27,12 @@ public section
 
 namespace Cslib.BitString
 
-open Matrix
+open Matrix Cslib.ForMathlib.Matrix
 
 /-- Cyclic convolution over the Boolean ring multiplies the parities of its factors. -/
 theorem parity_circulant_mulVec {n : ℕ} [NeZero n] (x y : BitString n) :
     parity n (Matrix.circulant x *ᵥ y) = (parity n x && parity n y) := by
   simpa [parity, parityOn_eq_sum, Bool.mul_eq_and] using
-    Matrix.circulantEigenvalue_mulVec x y (0 : AddChar (Fin n) Bool)
+    circulantEigenvalue_mulVec x y (0 : AddChar (Fin n) Bool)
 
 end Cslib.BitString

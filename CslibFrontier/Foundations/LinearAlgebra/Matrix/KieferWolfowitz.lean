@@ -32,43 +32,52 @@ This module builds on `CslibFrontier.Foundations.LinearAlgebra.Matrix.GramLevera
 `CslibFrontier.Foundations.Analysis.Convex.JohnEllipsoid` to formalize Kiefer–Wolfowitz duality
 over arbitrary finite coordinate types `ι`:
 
-* Cauchy–Binet `log det` convexity (`Matrix.convexOn_log_det_gramMatrix_exp`);
+* Cauchy–Binet `log det` convexity (`Cslib.ForMathlib.Matrix.convexOn_log_det_gramMatrix_exp`);
 * the 4-way Kiefer–Wolfowitz equivalence theorem (Kiefer and Wolfowitz, 1960, Theorem 1)
-  (`Matrix.kieferWolfowitz_tfae`), derived from `Matrix.exists_johnProb_leverageScore_le`;
-* exact Frank–Wolfe rank-one determinant-gain steps (`Matrix.kieferWolfowitz_frankWolfe_det_gain`),
-  complementary slackness, optimal Gram-matrix uniqueness, and sharp Carathéodory support reduction
-  `≤ d(d+1)/2` (`Matrix.exists_kieferWolfowitz_card_support_le`);
+  (`Cslib.ForMathlib.Matrix.kieferWolfowitz_tfae`), derived from
+  `Matrix.exists_johnProb_leverageScore_le`;
+* exact Frank–Wolfe rank-one determinant-gain steps
+  (`Cslib.ForMathlib.Matrix.kieferWolfowitz_frankWolfe_det_gain`), complementary slackness, optimal
+  Gram-matrix uniqueness, and sharp Carathéodory support reduction `≤ d(d+1)/2`
+  (`Cslib.ForMathlib.Matrix.exists_kieferWolfowitz_card_support_le`);
 * weak, strong, and quantitative `(1 + ε)` approximate duality & `ℓ₁` complementary slackness, plus
   the polar minimum-volume enclosing Löwner–John ellipsoid with Carathéodory sparse contact support
-  (`Matrix.exists_john_ellipsoid`, dual to `Matrix.exists_johnEllipsoid_symm`);
+  (`Cslib.ForMathlib.Matrix.exists_john_ellipsoid`, dual to `Matrix.exists_johnEllipsoid_symm`);
 * weight-free `L²(w)` correlation and constructive Gordan dual certificates for strict sign
-  representation (`Matrix.exists_unit_bounded_corr_of_strictSignRep`,
-  `Matrix.gordanDualWeight_cert`).
+  representation (`Cslib.ForMathlib.Matrix.exists_unit_bounded_corr_of_strictSignRep`,
+  `Cslib.ForMathlib.Matrix.gordanDualWeight_cert`).
 
 ## Main definitions
 
-* `Matrix.designSimplex`: the probability simplex `{w : X → ℝ | (∀ x, 0 ≤ w x) ∧ ∑ x, w x = 1}`.
-* `Matrix.gordanDualWeight`: constructive Gordan dual weight
+* `Cslib.ForMathlib.Matrix.designSimplex`: the probability simplex
+  `{w : X → ℝ | (∀ x, 0 ≤ w x) ∧ ∑ x, w x = 1}`.
+* `Cslib.ForMathlib.Matrix.gordanDualWeight`: constructive Gordan dual weight
   `w x * (1 - f x * (v x ⬝ᵥ projCoeff))` induced by a leverage-bounded measure.
 
 ## Main results
 
-* `Matrix.convexOn_log_det_gramMatrix_exp`.
-* `Matrix.kieferWolfowitz_frankWolfe_det_gain`, `Matrix.exists_kieferWolfowitz`,
-  `Matrix.kieferWolfowitz_tfae`, `Matrix.kieferWolfowitz_compl_slackness`,
-  `Matrix.kieferWolfowitz_cov_unique`, `Matrix.exists_kieferWolfowitz_card_support_le`.
-* `Matrix.kieferWolfowitz_weak_duality`, `Matrix.kieferWolfowitz_strong_duality`,
-  `Matrix.exists_john_ellipsoid`, `Matrix.kieferWolfowitz_approx_duality`,
-  `Matrix.kieferWolfowitz_approx_compl_slackness`.
-* `Matrix.exists_unit_bounded_corr_of_strictSignRep`, `Matrix.gordanDualWeight_cert`.
+* `Cslib.ForMathlib.Matrix.convexOn_log_det_gramMatrix_exp`.
+* `Cslib.ForMathlib.Matrix.kieferWolfowitz_frankWolfe_det_gain`,
+  `Cslib.ForMathlib.Matrix.exists_kieferWolfowitz`,
+  `Cslib.ForMathlib.Matrix.kieferWolfowitz_tfae`,
+  `Cslib.ForMathlib.Matrix.kieferWolfowitz_compl_slackness`,
+  `Cslib.ForMathlib.Matrix.kieferWolfowitz_cov_unique`,
+  `Cslib.ForMathlib.Matrix.exists_kieferWolfowitz_card_support_le`.
+* `Cslib.ForMathlib.Matrix.kieferWolfowitz_weak_duality`,
+  `Cslib.ForMathlib.Matrix.kieferWolfowitz_strong_duality`,
+  `Cslib.ForMathlib.Matrix.exists_john_ellipsoid`,
+  `Cslib.ForMathlib.Matrix.kieferWolfowitz_approx_duality`,
+  `Cslib.ForMathlib.Matrix.kieferWolfowitz_approx_compl_slackness`.
+* `Cslib.ForMathlib.Matrix.exists_unit_bounded_corr_of_strictSignRep`,
+  `Cslib.ForMathlib.Matrix.gordanDualWeight_cert`.
 -/
 
-open Finset
+open Finset Matrix
 open scoped BigOperators
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
 /-- Probability simplex of finite experimental design weights on `X`. -/
 @[expose] def designSimplex (X : Type*) [Fintype X] : Set (X → ℝ) :=
@@ -757,4 +766,4 @@ theorem gordanDualWeight_cert (v : X → ι → ℝ) {w : X → ℝ} (hw : w ∈
 
 end KieferWolfowitz
 
-end Matrix
+end Cslib.ForMathlib.Matrix

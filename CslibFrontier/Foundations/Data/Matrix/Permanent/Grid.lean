@@ -50,7 +50,7 @@ public section
 
 namespace Matrix
 
-open Finset MvPolynomial
+open Finset MvPolynomial Cslib.ForMathlib.Equiv.Perm
 
 section Coeff
 
@@ -343,7 +343,7 @@ private theorem sum_invariant [Fintype V] [DecidableEq V] {v : N → V} (hv : Fu
     (fun _ _ _ _ e => hv.injective_comp_right e) (fun s hs => ?_) fun _ _ => rfl
   simp only [mem_coe, mem_filter, mem_univ, true_and] at hs
   exact ⟨fun y => s (Function.surjInv hv y), mem_coe.mpr (mem_univ _),
-    funext fun n => Equiv.Perm.apply_eq_of_sameCycle hs ((hσ _ _).2 (Function.surjInv_eq hv _))⟩
+    funext fun n => apply_eq_of_sameCycle hs ((hσ _ _).2 (Function.surjInv_eq hv _))⟩
 
 /-- A sum over two families of bits is a permanent. -/
 private theorem exists_grid {K : Type*} [Fintype V] [DecidableEq V] [Fintype K] [DecidableEq K]

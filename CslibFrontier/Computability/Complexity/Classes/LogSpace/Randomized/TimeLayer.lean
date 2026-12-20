@@ -59,7 +59,7 @@ theorem Turing.FiniteCfg.acceptVec_mem_Icc {k : ℕ} {State : Type} {R : Type*}
 
 namespace Turing.MultiTapePTM
 
-open Matrix
+open Matrix Cslib.ForMathlib.Matrix
 
 variable {k : ℕ} {State : Type} (machine : MultiTapePTM k Bool State)
   {R : Type*} [Field R] {V : Finset (FiniteCfg k Bool State)}
@@ -82,7 +82,7 @@ theorem half_configMatrix_mulVec_one
     ((2 : R)⁻¹ • machine.configMatrix R V) *ᵥ 1 = 1 := by
   classical
   ext x
-  rw [Matrix.smul_mulVec, Pi.smul_apply, configMatrix, Matrix.coinStepMatrix_mulVec hV]
+  rw [Matrix.smul_mulVec, Pi.smul_apply, configMatrix, coinStepMatrix_mulVec hV]
   simp [smul_eq_mul]
 
 open scoped Classical in

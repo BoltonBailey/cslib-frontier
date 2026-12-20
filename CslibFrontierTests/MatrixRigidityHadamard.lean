@@ -40,7 +40,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.MatrixRigidityHadamard
 
-open Matrix
+open Matrix Cslib.ForMathlib.Matrix
 open scoped Kronecker
 
 /-! ### Target rank `r = 0` -/

@@ -89,7 +89,7 @@ form `(1 - S / 2)⁻¹` with a nilpotent substochastic matrix is the one of matr
 
 @[expose] public section
 
-open Cslib.Turing
+open Cslib.Turing Cslib.ForMathlib.Matrix
 
 namespace Turing
 
@@ -122,14 +122,14 @@ that move `x` to `y`. Half of it is the stochastic matrix of the run, with halte
 absorbing. -/
 noncomputable def configMatrix (R : Type*) [CommSemiring R] (V : Finset (FiniteCfg k Bool State)) :
     Matrix V V R :=
-  Matrix.coinStepMatrix machine.viewCoinStep V
+  coinStepMatrix machine.viewCoinStep V
 
 open scoped Classical in
 /-- **The live configuration matrix**: the rows of `Turing.MultiTapePTM.configMatrix` at running
 views, and zero rows at halted views. Half of it is substochastic. -/
 noncomputable def liveConfigMatrix (R : Type*) [CommSemiring R]
     (V : Finset (FiniteCfg k Bool State)) : Matrix V V R :=
-  Matrix.liveCoinStepMatrix machine.viewCoinStep V fun finite => finite.state ≠ none
+  liveCoinStepMatrix machine.viewCoinStep V fun finite => finite.state ≠ none
 
 variable {machine}
 
@@ -221,7 +221,7 @@ theorem acceptCoins_eq_configMatrix_pow_mulVec (R : Type*) [CommSemiring R] {inp
     (machine.acceptCoins input t : R) =
       (machine.configMatrix R V ^ t *ᵥ FiniteCfg.acceptVec R V) ⟨_, hinit⟩ := by
   classical
-  have := Matrix.coinStepMatrix_pow_mulVec (R := R) hV
+  have := coinStepMatrix_pow_mulVec (R := R) hV
     (fun finite : FiniteCfg k Bool State =>
       if finite.state = none ∧ finite.output = [true] then 1 else 0) t ⟨_, hinit⟩
   rw [configMatrix]
@@ -253,7 +253,7 @@ theorem acceptCoins_div_eq_sum_liveConfigMatrix (R : Type*) [Field R] [CharZero 
     (machine.acceptCoins input T : R) / 2 ^ T = ∑ t ∈ Finset.range (T + 1),
       (((2 : R)⁻¹ • machine.liveConfigMatrix R V) ^ t *ᵥ FiniteCfg.acceptVec R V) ⟨_, hinit⟩ := by
   classical
-  have h := Matrix.coinStepMatrix_pow_mulVec_eq_sum (R := R) hV
+  have h := coinStepMatrix_pow_mulVec_eq_sum (R := R) hV
     (live := fun finite : FiniteCfg k Bool State => finite.state ≠ none)
     (fun _ hfinite => viewCoinStep_of_halted (not_not.mp hfinite))
     (f := fun finite : FiniteCfg k Bool State =>
@@ -280,7 +280,7 @@ theorem liveConfigMatrix_pow_eq_zero (R : Type*) [CommSemiring R] {input : List 
       Relation.ReflTransGen machine.toNTM.ViewStep (machine.toNTM.initView input) finite) :
     machine.liveConfigMatrix R V ^ (T + 1) = 0 := by
   classical
-  refine Matrix.liveCoinStepMatrix_pow_eq_zero hV fun x hx w => ⟨Fin.last T, ?_⟩
+  refine liveCoinStepMatrix_pow_eq_zero hV fun x hx w => ⟨Fin.last T, ?_⟩
   obtain ⟨coins, hcoins⟩ := reflTransGen_viewStep_toNTM_iff.mp (hreach x hx)
   have h := viewRep_foldl_viewCoinStep (machine := machine)
     (MultiTapeNTM.viewRep_init (ntm := machine.toNTM) input) (coins ++ (List.ofFn w).take T)
@@ -302,7 +302,7 @@ theorem acceptCoins_div_eq_inv_mulVec (R : Type*) [Field R] [CharZero R] {input 
     (machine.acceptCoins input T : R) / 2 ^ T =
       ((1 - (2 : R)⁻¹ • machine.liveConfigMatrix R V)⁻¹ *ᵥ FiniteCfg.acceptVec R V)
         ⟨_, hinit⟩ := by
-  rw [Matrix.inv_one_sub_eq_sum_pow (n := T + 1) (by
+  rw [inv_one_sub_eq_sum_pow (n := T + 1) (by
       rw [smul_pow, liveConfigMatrix_pow_eq_zero R ht hV hreach, smul_zero]),
     Matrix.sum_mulVec, Finset.sum_apply, acceptCoins_div_eq_sum_liveConfigMatrix R hV hinit]
 

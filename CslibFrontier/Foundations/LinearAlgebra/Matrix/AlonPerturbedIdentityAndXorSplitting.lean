@@ -60,30 +60,31 @@ and Boolean XOR-splittings of the identity matrix:
 
 ## Main results
 
-* `Matrix.rank_hadamardPow_le_choose`: over any field `K`,
+* `Cslib.ForMathlib.Matrix.rank_hadamardPow_le_choose`: over any field `K`,
   `(M.map (· ^ k)).rank ≤ (M.rank + k - 1).choose k` for all `k : ℕ`.
-* `Matrix.rank_hadamardPow_charP_le_prod_digits`: in characteristic `p`, the Hadamard-power rank
-  factors across base-`p` digits of `k` for all `k : ℕ`.
-* `Matrix.card_le_choose_pow_succ_of_zeroDiag_offDiag_ne_zero` and
-  `Matrix.card_le_rank_pow_succ_of_zeroDiag_offDiag_ne_zero_charTwo`: sharp finite-field
-  zero-diagonal, off-diagonal-nonzero dimension bounds `N ≤ C(r + p - 2, p - 1) ^ f + 1` and
-  `N ≤ r ^ f + 1` over `𝔽_{2^f}`.
-* `Matrix.exists_zeroDiag_offDiag_ne_zero_rank_two_card_succ`: exact `ℙ¹(K)` rank-`2` attainment
-  of `N = |K| + 1` over every finite field `K`.
-* `Matrix.alon_perturbed_identity_choose_ge` and `Matrix.alon_perturbed_identity_rank_gt`: Alon's
-  perturbed-identity binomial and asymptotic rank lower bounds for `64 ≤ N`.
-* `Matrix.identity_xor_codegree_card_le`: sharp all-field `I_N = A ⊕ B` codegree rank lower
-  bound `N ≤ b₀ + (d + 2) * r ^ 2`.
-* `Matrix.exists_symplectic_identity_xor_zmodTwo_rank_le`: symplectic `W(2d - 1, 2 ^ m)` Boolean
-  XOR-splitting of `I_N` with `ZMod 2` rank at most `1 + (2 * d) ^ m`.
+* `Cslib.ForMathlib.Matrix.rank_hadamardPow_charP_le_prod_digits`: in characteristic `p`, the
+  Hadamard-power rank factors across base-`p` digits of `k` for all `k : ℕ`.
+* `Cslib.ForMathlib.Matrix.card_le_choose_pow_succ_of_zeroDiag_offDiag_ne_zero` and
+  `Cslib.ForMathlib.Matrix.card_le_rank_pow_succ_of_zeroDiag_offDiag_ne_zero_charTwo`: sharp
+  finite-field zero-diagonal, off-diagonal-nonzero dimension bounds
+  `N ≤ C(r + p - 2, p - 1) ^ f + 1` and `N ≤ r ^ f + 1` over `𝔽_{2^f}`.
+* `Cslib.ForMathlib.Matrix.exists_zeroDiag_offDiag_ne_zero_rank_two_card_succ`: exact `ℙ¹(K)`
+  rank-`2` attainment of `N = |K| + 1` over every finite field `K`.
+* `Cslib.ForMathlib.Matrix.alon_perturbed_identity_choose_ge` and
+  `Cslib.ForMathlib.Matrix.alon_perturbed_identity_rank_gt`: Alon's perturbed-identity binomial and
+  asymptotic rank lower bounds for `64 ≤ N`.
+* `Cslib.ForMathlib.Matrix.identity_xor_codegree_card_le`: sharp all-field `I_N = A ⊕ B` codegree
+  rank lower bound `N ≤ b₀ + (d + 2) * r ^ 2`.
+* `Cslib.ForMathlib.Matrix.exists_symplectic_identity_xor_zmodTwo_rank_le`: symplectic
+  `W(2d - 1, 2 ^ m)` Boolean XOR-splitting of `I_N` with `ZMod 2` rank at most `1 + (2 * d) ^ m`.
 -/
 
 public section
 
-namespace Matrix
-
-open Finset
+open Finset Matrix
 open scoped BigOperators Matrix
+
+namespace Cslib.ForMathlib.Matrix
 
 /-! ### Section 1: Hadamard-power rank bounds and finite-field zero-diagonal laws -/
 
@@ -777,5 +778,5 @@ theorem exists_symplectic_identity_xor_zmodTwo_rank_le (d m : ℕ) (hd : 2 ≤ d
     exact (Cslib.ForMathlib.Matrix.rank_add_le J _).trans
       (Nat.add_le_add (rank_allOnes_le_one E N) (hpow_rk.trans (Nat.pow_le_pow_left hWrank m)))
 
-end Matrix
+end Cslib.ForMathlib.Matrix
 end

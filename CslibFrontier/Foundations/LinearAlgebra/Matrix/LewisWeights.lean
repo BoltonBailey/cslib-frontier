@@ -32,8 +32,8 @@ compactness, Jacobi's formula, weighted AM–GM, and Cauchy–Binet convexity—
 infinite-dimensional Banach machinery or KKT constraint qualifications.
 
 Special care is taken with the two classical boundary hazards:
-1. **Zero rows for `p ∈ (0, 2)`:** `Matrix.lewisRowWeight` explicitly assigns `0` when `v x = 0`,
-   so negative exponents `1 - 2 / p < 0` never rely on `0 ^ (neg) = 0`.
+1. **Zero rows for `p ∈ (0, 2)`:** `Cslib.ForMathlib.Matrix.lewisRowWeight` explicitly assigns `0`
+   when `v x = 0`, so negative exponents `1 - 2 / p < 0` never rely on `0 ^ (neg) = 0`.
 2. **Primal non-concavity for `p ∈ (0, 2)`:** `M ↦ (p/2) log det M - ∑ (v_xᵀ M v_x)^{p/2}` is
    *not* concave when `p < 2`. Existence still follows from compactness + 1D Fermat stationarity
    of the unconstrained scale-invariant functional `Ψ_p(M)`. Uniqueness is split into three clean
@@ -41,46 +41,56 @@ Special care is taken with the two classical boundary hazards:
    * `p > 2`: exact primal–dual strong duality via Young's inequality and `log det` trace bounds;
    * `p = 2`: direct reduction to ordinary leverage scores `M = (gramMatrix v 1)⁻¹`;
    * `0 < p < 2`: strict global minimality in log-weight coordinates `y_x = log w_x` for
-     `lewisLogDualObj`, proved strictly convex via `Matrix.convexOn_log_det_gramMatrix_exp`
-     (Cauchy–Binet + weighted AM–GM) plus `strictConvexOn_exp`.
+     `lewisLogDualObj`, proved strictly convex via
+     `Cslib.ForMathlib.Matrix.convexOn_log_det_gramMatrix_exp` (Cauchy–Binet + weighted AM–GM) plus
+     `strictConvexOn_exp`.
 
 ## Main definitions
 
-* `Matrix.lewisRowWeight`: zero-row-safe weight `if v x = 0 then 0 else (w x) ^ (1 - 2 / p)`.
-* `Matrix.IsLewisPair`: exact `ℓ_p` Lewis ellipsoid and weight pair `(M, w)`.
-* `Matrix.lewisPrimalObj`, `Matrix.lewisDualObj`: primal and dual objectives for `p > 2`.
-* `Matrix.lewisLogDualObj`: strictly convex log-weight dual objective for `0 < p < 2`.
+* `Cslib.ForMathlib.Matrix.lewisRowWeight`: zero-row-safe weight
+  `if v x = 0 then 0 else (w x) ^ (1 - 2 / p)`.
+* `Cslib.ForMathlib.Matrix.IsLewisPair`: exact `ℓ_p` Lewis ellipsoid and weight pair `(M, w)`.
+* `Cslib.ForMathlib.Matrix.lewisPrimalObj`, `Cslib.ForMathlib.Matrix.lewisDualObj`: primal and dual
+  objectives for `p > 2`.
+* `Cslib.ForMathlib.Matrix.lewisLogDualObj`: strictly convex log-weight dual objective for
+  `0 < p < 2`.
 
 ## Main results
 
-* `Matrix.IsLewisPair.eq_weightedLeverage`, `Matrix.IsLewisPair.sum_weights_eq_card`,
-  `Matrix.IsLewisPair.weight_le_one`: fixed-point leverage characterization `w_x = τ_x`,
-  trace normalization `∑ x, w x = |ι|`, and `0 ≤ w x ≤ 1`.
-* `Matrix.IsLewisPair.map_mulVec`, `Matrix.IsLewisPair.smul_scale`: `GL(ι, ℝ)` and uniform
-  scaling invariance.
-* `Matrix.exists_lewisPair`: existence of `(M, w)` for every `p > 0` and spanning `v`, with
-  `M` globally maximizing `det` on `{N ⪰ 0 | ∑ (v_xᵀ N v_x)^{p/2} ≤ |ι|}`.
-* `Matrix.lewis_weak_duality_of_two_lt`, `Matrix.IsLewisPair.strong_duality_of_two_lt`:
-  exact weak and strong primal–dual inequality for `p > 2`.
-* `Matrix.strictConvexOn_lewisLogDualObj_of_lt_two`,
-  `Matrix.IsLewisPair.log_dual_strict_min_of_lt_two`: strict convexity and unique global
-  minimality of `y_x = log w_x` for `0 < p < 2`.
-* `Matrix.IsLewisPair.unique`, `Matrix.existsUnique_lewisPair`: full-range uniqueness (`p > 0`).
-* `Matrix.isLewisPair_two_iff`: identification at `p = 2` with ordinary leverage scores.
-* `Matrix.approx_lewis_bm_of_two_le`, `Matrix.approx_lewis_bm_of_le_two`: quantitative
-  multiplicative approximate Lewis Banach–Mazur & `ℓ_p` sensitivity certificates.
-* `Matrix.IsLewisPair.bm_of_two_le`, `Matrix.IsLewisPair.bm_of_le_two`:
-  exact Lewis (1978) `ℓ_p ↔ ℓ_2` change-of-measure and Cohen–Peng (2015) `ℓ_p` sensitivity bounds.
-* `Matrix.exists_lewis_weights_general`: rank-deficient extension via projection onto
-  `Submodule.span ℝ (Set.range v)` with `∑ x, w x = rank(v)`.
+* `Cslib.ForMathlib.Matrix.IsLewisPair.eq_weightedLeverage`,
+  `Cslib.ForMathlib.Matrix.IsLewisPair.sum_weights_eq_card`,
+  `Cslib.ForMathlib.Matrix.IsLewisPair.weight_le_one`: fixed-point leverage characterization
+  `w_x = τ_x`, trace normalization `∑ x, w x = |ι|`, and `0 ≤ w x ≤ 1`.
+* `Cslib.ForMathlib.Matrix.IsLewisPair.map_mulVec`,
+  `Cslib.ForMathlib.Matrix.IsLewisPair.smul_scale`: `GL(ι, ℝ)` and uniform scaling invariance.
+* `Cslib.ForMathlib.Matrix.exists_lewisPair`: existence of `(M, w)` for every `p > 0` and spanning
+  `v`, with `M` globally maximizing `det` on `{N ⪰ 0 | ∑ (v_xᵀ N v_x)^{p/2} ≤ |ι|}`.
+* `Cslib.ForMathlib.Matrix.lewis_weak_duality_of_two_lt`,
+  `Cslib.ForMathlib.Matrix.IsLewisPair.strong_duality_of_two_lt`: exact weak and strong primal–dual
+  inequality for `p > 2`.
+* `Cslib.ForMathlib.Matrix.strictConvexOn_lewisLogDualObj_of_lt_two`,
+  `Cslib.ForMathlib.Matrix.IsLewisPair.log_dual_strict_min_of_lt_two`: strict convexity and unique
+  global minimality of `y_x = log w_x` for `0 < p < 2`.
+* `Cslib.ForMathlib.Matrix.IsLewisPair.unique`, `Cslib.ForMathlib.Matrix.existsUnique_lewisPair`:
+  full-range uniqueness (`p > 0`).
+* `Cslib.ForMathlib.Matrix.isLewisPair_two_iff`: identification at `p = 2` with ordinary leverage
+  scores.
+* `Cslib.ForMathlib.Matrix.approx_lewis_bm_of_two_le`,
+  `Cslib.ForMathlib.Matrix.approx_lewis_bm_of_le_two`: quantitative multiplicative approximate
+  Lewis Banach–Mazur & `ℓ_p` sensitivity certificates.
+* `Cslib.ForMathlib.Matrix.IsLewisPair.bm_of_two_le`,
+  `Cslib.ForMathlib.Matrix.IsLewisPair.bm_of_le_two`: exact Lewis (1978) `ℓ_p ↔ ℓ_2`
+  change-of-measure and Cohen–Peng (2015) `ℓ_p` sensitivity bounds.
+* `Cslib.ForMathlib.Matrix.exists_lewis_weights_general`: rank-deficient extension via projection
+  onto `Submodule.span ℝ (Set.range v)` with `∑ x, w x = rank(v)`.
 -/
 
-open Finset Filter Topology
+open Finset Filter Topology Matrix
 open scoped BigOperators
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
 section Definitions
 
@@ -144,12 +154,12 @@ lemma lewisRowWeight_nonneg (v : X → ι → ℝ) (p : ℝ) {w : X → ℝ} (hw
   · exact lewisRowWeight_of_ne_zero v p w hx ▸ Real.rpow_nonneg (hw x) _
 
 omit [Fintype X] [DecidableEq ι] in
-private lemma PosSemidef.quad_nonneg {M : Matrix ι ι ℝ} (hM : M.PosSemidef) (u : ι → ℝ) :
+private lemma quad_nonneg {M : Matrix ι ι ℝ} (hM : M.PosSemidef) (u : ι → ℝ) :
     0 ≤ u ⬝ᵥ (M *ᵥ u) := by
   simpa only [star_trivial] using hM.dotProduct_mulVec_nonneg u
 
 omit [Fintype X] [DecidableEq ι] in
-private lemma PosDef.quad_pos {M : Matrix ι ι ℝ} (hM : M.PosDef) {u : ι → ℝ} (hu : u ≠ 0) :
+private lemma quad_pos {M : Matrix ι ι ℝ} (hM : M.PosDef) {u : ι → ℝ} (hu : u ≠ 0) :
     0 < u ⬝ᵥ (M *ᵥ u) := by
   simpa only [star_trivial] using hM.dotProduct_mulVec_pos hu
 
@@ -182,7 +192,7 @@ theorem eq_zero_of_row_zero {v : X → ι → ℝ} {p : ℝ} {M : Matrix ι ι �
 
 theorem pos_of_row_ne_zero {v : X → ι → ℝ} {p : ℝ} {M : Matrix ι ι ℝ} {w : X → ℝ}
     (h : IsLewisPair v p M w) {x : X} (hx : v x ≠ 0) : 0 < w x :=
-  h.weight_eq x ▸ Real.rpow_pos_of_pos (h.posDef.quad_pos hx) _
+  h.weight_eq x ▸ Real.rpow_pos_of_pos (quad_pos h.posDef hx) _
 
 theorem pos_iff {v : X → ι → ℝ} {p : ℝ} {M : Matrix ι ι ℝ} {w : X → ℝ}
     (h : IsLewisPair v p M w) (hp : 0 < p) (x : X) : 0 < w x ↔ v x ≠ 0 :=
@@ -197,7 +207,7 @@ theorem nonneg {v : X → ι → ℝ} {p : ℝ} {M : Matrix ι ι ℝ} {w : X �
 theorem quadForm_eq_rpow {v : X → ι → ℝ} {p : ℝ} {M : Matrix ι ι ℝ} {w : X → ℝ}
     (h : IsLewisPair v p M w) (hp : 0 < p) {x : X} (hx : v x ≠ 0) :
     v x ⬝ᵥ (M *ᵥ v x) = (w x) ^ (2 / p) := by
-  have hq := h.posDef.quad_pos hx
+  have hq := quad_pos h.posDef hx
   rw [h.weight_eq x]
   real_log
 
@@ -328,9 +338,9 @@ private theorem isCompact_lewisConstraint [Nonempty ι] (v : X → ι → ℝ)
     rw [Matrix.trace_mul_comm, trace_mul_gramMatrix]
     refine (Finset.sum_le_sum (g := fun _ => d ^ (2 / p)) fun x _ => ?_).trans_eq <| by
       simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    have hqnn := hNpsd.quad_nonneg (v x)
+    have hqnn := quad_nonneg hNpsd (v x)
     have hterm := (Finset.single_le_sum (f := fun y => (v y ⬝ᵥ (N *ᵥ v y)) ^ (p / 2))
-      (fun y _ => Real.rpow_nonneg (hNpsd.quad_nonneg (v y)) _) (mem_univ x)).trans hNsum
+      (fun y _ => Real.rpow_nonneg (quad_nonneg hNpsd (v y)) _) (mem_univ x)).trans hNsum
     rw [one_mul, ← Real.rpow_one (v x ⬝ᵥ (N *ᵥ v x)),
       show (1 : ℝ) = p / 2 * (2 / p) by field_simp, Real.rpow_mul hqnn]
     exact Real.rpow_le_rpow (Real.rpow_nonneg hqnn _) hterm (by positivity)
@@ -362,7 +372,7 @@ private theorem lewisSum_scale_eq [Nonempty ι] (v : X → ι → ℝ) {p : ℝ}
   refine ⟨hα_pos, hNpsd.smul hα_pos.le, ?_⟩
   rw [Finset.sum_congr rfl fun x _ => by
       rw [smul_mulVec, dotProduct_smul, smul_eq_mul,
-        Real.mul_rpow hα_pos.le (hNpsd.quad_nonneg (v x))],
+        Real.mul_rpow hα_pos.le (quad_nonneg hNpsd (v x))],
     ← Finset.mul_sum, show α ^ (p / 2) = Fintype.card ι / ∑ x, (v x ⬝ᵥ (N *ᵥ v x)) ^ (p / 2) by
       real_log [α],
     div_mul_cancel₀ _ hSN.ne']
@@ -385,7 +395,7 @@ private theorem hasDerivAt_lewisSum_add_smul (v : X → ι → ℝ) {p : ℝ} (h
       (fun t : ℝ => (v x ⬝ᵥ ((M + t • H) *ᵥ v x)) ^ (p / 2))
       ((p / 2) * (lewisRowWeight v p w x * (v x ⬝ᵥ (H *ᵥ v x)))) 0 := fun x hx => by
     have hvx : v x ≠ 0 := (Finset.mem_filter.mp hx).2
-    have hqx := hMpd.quad_pos hvx
+    have hqx := quad_pos hMpd hvx
     have hlin : HasDerivAt (fun t : ℝ => v x ⬝ᵥ ((M + t • H) *ᵥ v x)) (v x ⬝ᵥ (H *ᵥ v x)) 0 := by
       rw [show (fun t : ℝ => v x ⬝ᵥ ((M + t • H) *ᵥ v x)) =
           fun t => v x ⬝ᵥ (M *ᵥ v x) + t * (v x ⬝ᵥ (H *ᵥ v x)) from funext fun _ => by
@@ -426,8 +436,8 @@ theorem exists_lewisPair (v : X → ι → ℝ) (hv : ∀ u : ι → ℝ, (∀ x
     simp at h0
   have hS_pos : ∀ N : Matrix ι ι ℝ, N.PosDef → 0 < ∑ x, (v x ⬝ᵥ (N *ᵥ v x)) ^ (p / 2) := fun N hN =>
     let ⟨x₀, hx₀⟩ := hnz_ex
-    Finset.sum_pos' (fun x _ => Real.rpow_nonneg (hN.posSemidef.quad_nonneg (v x)) _)
-      ⟨x₀, mem_univ x₀, Real.rpow_pos_of_pos (hN.quad_pos hx₀) _⟩
+    Finset.sum_pos' (fun x _ => Real.rpow_nonneg (quad_nonneg hN.posSemidef (v x)) _)
+      ⟨x₀, mem_univ x₀, Real.rpow_pos_of_pos (quad_pos hN hx₀) _⟩
   obtain ⟨hc₀_pos, hM₀_psd, hM₀_sum⟩ := lewisSum_scale_eq v hp PosDef.one.posSemidef (hS_pos 1 .one)
   obtain ⟨M, ⟨hMpsd, hMsum⟩, hMmax⟩ :=
     (isCompact_lewisConstraint v hv hp).exists_isMaxOn ⟨_, ⟨hM₀_psd, hM₀_sum.le⟩⟩
@@ -502,7 +512,7 @@ theorem lewis_weak_duality_of_two_lt (v : X → ι → ℝ) {p : ℝ} (hp : 2 < 
     rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
     refine Finset.sum_le_sum fun x _ => ?_
     have hy := mul_le_mul_of_nonneg_left
-      (Real.young_inequality_of_nonneg (hM.posSemidef.quad_nonneg (v x)) (hu x) hpq)
+      (Real.young_inequality_of_nonneg (quad_nonneg hM.posSemidef (v x)) (hu x) hpq)
       (show 0 ≤ p / 2 by positivity)
     have hrhs : p / 2 * ((v x ⬝ᵥ (M *ᵥ v x)) ^ (p / 2) / (p / 2) +
         (u x) ^ (p / (p - 2)) / (p / (p - 2))) =
@@ -740,7 +750,7 @@ private theorem approx_lewis_pointwise_bound (v : X → ι → ℝ) {p c : ℝ} 
     |v x ⬝ᵥ u| ^ p ≤ c * w x * (u ⬝ᵥ (gramMatrix v (lewisRowWeight v p w) *ᵥ u)) ^ (p / 2) := by
   set G := gramMatrix v (lewisRowWeight v p w)
   set E := u ⬝ᵥ (G *ᵥ u)
-  have hE_nn : 0 ≤ E := hG.posSemidef.quad_nonneg u
+  have hE_nn : 0 ≤ E := quad_nonneg hG.posSemidef u
   rcases (abs_nonneg (v x ⬝ᵥ u)).eq_or_lt with h0 | hpos
   · rw [← h0, Real.zero_rpow hp.ne']
     exact mul_nonneg (mul_nonneg hc.le (hw x)) (Real.rpow_nonneg hE_nn _)
@@ -798,7 +808,7 @@ theorem approx_lewis_bm_of_two_le (v : X → ι → ℝ) {p c : ℝ} (hp : 2 ≤
     (∀ x, |v x ⬝ᵥ u| ^ p ≤ c * w x * S ^ (p / 2 - 1) * ∑ y, |v y ⬝ᵥ u| ^ p) := by
   intro G E S
   have hp0 : 0 < p := by linarith
-  have hE_nn : 0 ≤ E := hG.posSemidef.quad_nonneg u
+  have hE_nn : 0 ≤ E := quad_nonneg hG.posSemidef u
   have hS_nn : 0 ≤ S := Finset.sum_nonneg fun x _ => hw x
   have hpoint : ∀ x, |v x ⬝ᵥ u| ^ p ≤ c * w x * E ^ (p / 2) :=
     approx_lewis_pointwise_bound v hp0 hc hw hG hres u
@@ -868,7 +878,7 @@ theorem approx_lewis_bm_of_le_two (v : X → ι → ℝ) {p c : ℝ} (hp : 0 < p
     (∑ x, |v x ⬝ᵥ u| ^ p ≤ S ^ (1 - p / 2) * E ^ (p / 2)) ∧
     (∀ x, |v x ⬝ᵥ u| ^ p ≤ c ^ (2 / p) * w x * ∑ y, |v y ⬝ᵥ u| ^ p) := by
   intro G E S
-  have hE_nn : 0 ≤ E := hG.posSemidef.quad_nonneg u
+  have hE_nn : 0 ≤ E := quad_nonneg hG.posSemidef u
   have hpoint : ∀ x, |v x ⬝ᵥ u| ^ p ≤ c * w x * E ^ (p / 2) :=
     approx_lewis_pointwise_bound v hp hc hw hG hres u
   rcases hp2.eq_or_lt with rfl | hplt
@@ -1006,4 +1016,4 @@ theorem exists_lewis_weights_general (v : X → ι → ℝ) {p : ℝ} (hp : 0 < 
 
 end BanachMazurAndSensitivity
 
-end Matrix
+end Cslib.ForMathlib.Matrix

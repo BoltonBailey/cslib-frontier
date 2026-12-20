@@ -39,7 +39,8 @@ public section
 
 namespace Turing.MultiTapeTM.ComputableInPolyTime
 
-open Polynomial.CoeffList
+open Cslib.ForMathlib.Polynomial.CoeffList
+open Cslib.ForMathlib.Polynomial (CoeffList.binomialProductTrunc)
 
 private abbrev encExp := encProd encUnary encUnary
 private abbrev encTable := encList encIntBin
@@ -62,7 +63,7 @@ private theorem mulBinomialTrunc_polyTime :
   · apply intBin_sub' <;> apply shifted_polyTime <;> fun_prop
 
 private theorem length_encoded_table (S : ℕ) (fs : List (ℕ × ℕ)) :
-    (encTable (Polynomial.CoeffList.binomialProductTrunc S fs)).length ≤
+    (encTable (CoeffList.binomialProductTrunc S fs)).length ≤
       (S + 1) * (2 * (fs.length + 2) + 1) := by
   rw [← length_binomialProductTrunc S fs]
   apply length_encList_le
@@ -78,7 +79,7 @@ private theorem length_encoded_table (S : ℕ) (fs : List (ℕ × ℕ)) :
 cap and the list of exponent pairs. -/
 theorem binomialProductTrunc :
     ComputableInPolyTime
-      (fun p : ℕ × List (ℕ × ℕ) => Polynomial.CoeffList.binomialProductTrunc p.1 p.2)
+      (fun p : ℕ × List (ℕ × ℕ) => CoeffList.binomialProductTrunc p.1 p.2)
       (encProd encUnary (encList (encProd encUnary encUnary))) (encList encIntBin) := by
   let encIn := encProd encUnary (encList encExp)
   let init (s : ℕ) : List ℤ := (List.range (s + 1)).map fun k => if k = 0 then 1 else 0
@@ -100,11 +101,11 @@ theorem binomialProductTrunc :
     (fun p i _ => ?_)
   · convert h using 1
     funext p
-    simp [Polynomial.CoeffList.binomialProductTrunc, init, List.foldl_reverse]
+    simp [CoeffList.binomialProductTrunc, init, List.foldl_reverse]
   · let fs := (p.2.reverse.take i).reverse
     have hf : (p.2.reverse.take i).foldl (fun t f => mulBinomialTrunc p.1 f t) (init p.1) =
-        Polynomial.CoeffList.binomialProductTrunc p.1 fs := by
-      simp [fs, Polynomial.CoeffList.binomialProductTrunc, init, List.foldr_reverse]
+        CoeffList.binomialProductTrunc p.1 fs := by
+      simp [fs, CoeffList.binomialProductTrunc, init, List.foldr_reverse]
     rw [hf]
     refine (length_encoded_table p.1 fs).trans (Nat.mul_le_mul ?_ ?_)
     · simp only [encIn, length_encProd, encUnary_apply, List.length_replicate]

@@ -26,8 +26,8 @@ This module formalizes the elementary zero-`Real.log` (using only integer `Nat.l
 zero-measure-theory multi-scale block-label sampling contradiction for `2 ^ n × 2 ^ n` real
 Hadamard matrices:
 
-1. Nonzero-filtered rank-1 family extraction from a canonical `Matrix.spikyRank` decomposition
-   (`Matrix.exists_rankOne_of_spikyRank_le`), with total wire weight `≤ 2 * r * N`.
+1. Nonzero-filtered rank-1 family extraction from a canonical `Cslib.ForMathlib.Matrix.spikyRank`
+   decomposition (`Matrix.exists_rankOne_of_spikyRank_le`), with total wire weight `≤ 2 * r * N`.
 2. Dyadic scale partition, wire-weight identities, and division-free window averaging.
 3. Row-degree pruning (`A₀`), two-stage finite product Bernoulli distribution on
    `Mid.powerset × A₀.powerset`, and an `E[|X| · |Y|]` lower bound.
@@ -55,7 +55,7 @@ public section
 
 namespace Matrix
 
-open Finset
+open Finset Cslib.ForMathlib.Matrix
 
 /-! ### Part 1: Finite product Bernoulli weights on `Finset.powerset` -/
 
@@ -155,12 +155,12 @@ private theorem sum_card_filter_block_le {N : ℕ} (blk : Fin N → ℕ) (scale 
     all_goals contradiction]
   exact (Finset.card_le_univ _).trans_eq (Fintype.card_fin N)
 
-/-- From a spiky decomposition of `H : Matrix (Fin N) (Fin N) ℝ` with `H.spikyRank ≤ r`,
+/-- From a spiky decomposition of `H : Matrix (Fin N) (Fin N) ℝ` with `spikyRank H ≤ r`,
 extract a finite nonzero-filtered rank-1 family with total wire weight `≤ 2 * r * N`. -/
 theorem exists_rankOne_of_spikyRank_le {N r : ℕ} {H : Matrix (Fin N) (Fin N) ℝ}
-    (hr : H.spikyRank ≤ r) :
-    ∃ (I : Finset (Fin H.spikyRank × ℕ))
-      (rowVec colVec : (Fin H.spikyRank × ℕ) → Fin N → ℝ),
+    (hr : spikyRank H ≤ r) :
+    ∃ (I : Finset (Fin (spikyRank H) × ℕ))
+      (rowVec colVec : (Fin (spikyRank H) × ℕ) → Fin N → ℝ),
       (∀ e ∈ I, (Finset.univ.filter fun i => rowVec e i ≠ 0).Nonempty) ∧
       (∀ e ∈ I, (Finset.univ.filter fun j => colVec e j ≠ 0).Nonempty) ∧
       (∀ i j, H i j = ∑ e ∈ I, rowVec e i * colVec e j) ∧
@@ -168,19 +168,19 @@ theorem exists_rankOne_of_spikyRank_le {N r : ℕ} {H : Matrix (Fin N) (Fin N) �
                  (Finset.univ.filter fun j => colVec e j ≠ 0).card)) ≤ 2 * r * N := by
   classical
   obtain ⟨S, hsum⟩ := exists_spikyDecomp_of_spikyRank_eq H
-  let B_all : Finset ℕ := Finset.univ.biUnion fun t : Fin H.spikyRank =>
+  let B_all : Finset ℕ := Finset.univ.biUnion fun t : Fin (spikyRank H) =>
     Finset.univ.image (S t).rowBlock
-  let rowVec (e : Fin H.spikyRank × ℕ) (i : Fin N) : ℝ :=
+  let rowVec (e : Fin (spikyRank H) × ℕ) (i : Fin N) : ℝ :=
     if (S e.1).rowBlock i = e.2 then (S e.1).rowScale i else 0
-  let colVec (e : Fin H.spikyRank × ℕ) (j : Fin N) : ℝ :=
+  let colVec (e : Fin (spikyRank H) × ℕ) (j : Fin N) : ℝ :=
     if (S e.1).colBlock j = e.2 then (S e.1).colScale j else 0
-  let I : Finset (Fin H.spikyRank × ℕ) := (Finset.univ ×ˢ B_all).filter fun e =>
+  let I : Finset (Fin (spikyRank H) × ℕ) := (Finset.univ ×ˢ B_all).filter fun e =>
     (Finset.univ.filter fun i => rowVec e i ≠ 0).Nonempty ∧
       (Finset.univ.filter fun j => colVec e j ≠ 0).Nonempty
   refine ⟨I, rowVec, colVec, fun _ he => (Finset.mem_filter.mp he).2.1,
     fun _ he => (Finset.mem_filter.mp he).2.2, ?_, ?_⟩
   · intro i j
-    have hH : H i j = ∑ t : Fin H.spikyRank, (S t).toMatrix i j := by
+    have hH : H i j = ∑ t : Fin (spikyRank H), (S t).toMatrix i j := by
       simpa only [Matrix.sum_apply] using congrFun (congrFun hsum.symm i) j
     rw [hH, Finset.sum_subset (Finset.filter_subset _ _) fun e he₀ heI =>
         by_contra fun hmul => heI (Finset.mem_filter.mpr ⟨he₀,

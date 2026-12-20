@@ -22,7 +22,7 @@ halting bound exists. Zero horizons and the actual compact-count reader are chec
 
 namespace CslibFrontierTests.TimeLayer
 
-open Matrix Finset
+open Matrix Cslib.ForMathlib.Matrix Finset
 
 private def P : Matrix (Fin 2) (Fin 2) ℚ := ![![1 / 2, 1 / 2], ![0, 1]]
 private def e : Fin 2 → ℚ := ![0, 1]
@@ -124,7 +124,7 @@ private theorem loop_mulVec (g : views → ℚ) (done : Bool) :
       (⟨machine.viewCoinStep (vertex done) bit, closed _ (vertex done).property bit⟩ : views) =
         vertex (done || bit) := Subtype.ext (step_view done bit)
   rw [loopMatrix, Matrix.smul_mulVec, Pi.smul_apply, MultiTapePTM.configMatrix,
-    Matrix.coinStepMatrix_mulVec closed]
+    coinStepMatrix_mulVec closed]
   simp only [hcoin, Fintype.sum_bool, Bool.or_false, Bool.or_true, smul_eq_mul]
   ring
 
@@ -174,7 +174,7 @@ example :
     exact MultiTapeNTM.runsInSpace_zero_tapes _ _ _
   have hentry : timeLayer 2 loopMatrix (toLex (0, vertex false)) (toLex (1, vertex true)) =
       1 / 2 := by
-    norm_num [timeLayer, loopMatrix, MultiTapePTM.configMatrix, Matrix.coinStepMatrix,
+    norm_num [timeLayer, loopMatrix, MultiTapePTM.configMatrix, coinStepMatrix,
       Fintype.sum_bool, vertex, step_view, view_injective.eq_iff]
   have h := timeLayer_configMatrix_eq_coinCountWithSymbol_of_reachable (R := ℚ)
     machine 0 hs reachable (T := 2) 0 1 (vertex false) (vertex true)

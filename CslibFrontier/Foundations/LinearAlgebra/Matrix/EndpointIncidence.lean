@@ -24,17 +24,19 @@ No simple-graph edge-count convention is used.
 
 ## Main definitions
 
-* `Matrix.endpointIncidence`: the matrix of two indexed endpoint contributions.
+* `Cslib.ForMathlib.Matrix.endpointIncidence`: the matrix of two indexed endpoint contributions.
 
 ## Main results
 
-* `Matrix.rank_endpointIncidence_add_one`: rank of a connected endpoint system.
-* `Matrix.range_transpose_eq_ker_of_euler`: exactness from finite Euler counts.
+* `Cslib.ForMathlib.Matrix.rank_endpointIncidence_add_one`: rank of a connected endpoint system.
+* `Cslib.ForMathlib.Matrix.range_transpose_eq_ker_of_euler`: exactness from finite Euler counts.
 -/
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 variable {V E F : Type*} [Fintype V] [DecidableEq V]
 
@@ -100,4 +102,4 @@ theorem range_transpose_eq_ker_of_euler (B : Matrix V E (ZMod 2))
   rw [finrank_range_mulVecLin, rank_transpose]
   omega
 
-end Matrix
+end Cslib.ForMathlib.Matrix

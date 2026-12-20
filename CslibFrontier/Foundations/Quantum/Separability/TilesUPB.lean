@@ -21,7 +21,7 @@ import Mathlib.Tactic.Ring
 # The 3×3 Tiles Unextendible Product Basis and Bound Entanglement
 
 This module introduces the positive partial transpose predicate (`Cslib.Quantum.IsPPT`, over
-`Matrix.partialTransposeRight`) and separability of bipartite quantum
+`Cslib.ForMathlib.Matrix.partialTransposeRight`) and separability of bipartite quantum
 states (`Cslib.Quantum.IsSeparable`), and formalizes the `3 × 3` Tiles Unextendible Product Basis
 of [Bennett et al.][BennettDiVincenzoMorShorSmolinTerhal1999].
 
@@ -71,7 +71,7 @@ public section
 
 namespace Cslib.Quantum
 
-open _root_.Matrix Finset
+open _root_.Matrix Cslib.ForMathlib.Matrix Finset
 open scoped BigOperators Kronecker ComplexOrder
 
 variable {ι κ : Type*}
