@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Protocol
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Simulation
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Support
@@ -42,6 +43,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Circuits Cslib.Probability
+open scoped MaliciousGMW
 
 private def sendPartyInputs {n wIn wOut : ℕ} {AdvQ AdvR : Type} (x : Fin n → BitString wIn) :
     List (Fin n) →
@@ -100,8 +102,7 @@ private theorem runFrom_sendPartyInputs_real {n wIn wOut : ℕ}
   induction L generalizing st a with
   | nil => exact ⟨st, a, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl⟩
   | cons i rest ih =>
-    rw [List.nodup_cons] at hnodup
-    obtain ⟨hni, hnodup'⟩ := hnodup
+    obtain ⟨hni, hnodup'⟩ := List.nodup_cons.mp hnodup
     obtain ⟨hst0, hfree0, hin0, hov0⟩ := hfresh i List.mem_cons_self
     obtain ⟨a₁, hstep, _, haF⟩ := gmwRealMachine_handle_inl_notMem_input C κ ∅
       (Finset.notMem_empty i) (x i) st a hcap (fun _ => hfree0) (fun _ => hin0) (fun _ => hov0)
@@ -113,32 +114,76 @@ private theorem runFrom_sendPartyInputs_real {n wIn wOut : ℕ}
         exact ⟨by simp [Function.update_of_ne hji, hs], fun w => by simp [h1cmd, hji, hfc],
           fun w => by simp [h1in, hji, hfi], fun w r => by simp [h1ov, hji, hfo]⟩)
     refine ⟨st₂, a₂, ?_, hc2.trans h1c, hw2.trans h1w, ho2.trans h1o, hab2.trans h1ab,
-      fun w j => ?_, fun w j => ?_, fun w r j => ?_⟩
-    · dsimp only [sendPartyInputs, queryParty]
-      simp only [hst0, Bool.false_eq_true, ↓reduceIte] at hstep
-      uc_norm [hstep, hrun]
-    · by_cases hjr : j ∈ rest
-      · simp [hcmd2, hjr]
-      · by_cases hji : j = i <;> simp [hcmd2, h1cmd, hjr, hji]
-    · by_cases hjr : j ∈ rest
-      · simp [hin2, hjr]
-      · by_cases hji : j = i <;> simp [hin2, h1in, hjr, hji]
-    · by_cases hjr : j ∈ rest
-      · simp [hov2, hjr]
-      · by_cases hji : j = i <;> simp [hov2, h1ov, hjr, hji]
+      fun w j => by by_cases hjr : j ∈ rest <;> by_cases hji : j = i <;>
+        simp [hcmd2, h1cmd, hjr, hji],
+      fun w j => by by_cases hjr : j ∈ rest <;> by_cases hji : j = i <;>
+        simp [hin2, h1in, hjr, hji],
+      fun w r j => by by_cases hjr : j ∈ rest <;> by_cases hji : j = i <;>
+        simp [hov2, h1ov, hjr, hji]⟩
+    dsimp only [sendPartyInputs, queryParty]
+    simp only [hst0, Bool.false_eq_true, ↓reduceIte] at hstep
+    uc_norm [hstep, hrun]
 
-private theorem runFrom_sendBackdoor_real {n wIn wOut : ℕ}
+private theorem runFrom_sendBackdoor_map {n wIn wOut : ℕ} {α : Type}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (κ : ℕ)
-    (qs : List (AuthGMWBackQ n)) (st : Fin n → Bool) (a : AuthGMWState n) :
+    (f : α → AuthGMWBackQ n) (xs : List α) (st : Fin n → Bool) (a : AuthGMWState n) :
     (gmwRealMachine n wIn wOut C κ ∅).runFrom
-        (sendAdvQueries (qs.map fun q => Sum.inr (Sum.inr (Sum.inr q))))
+        (sendAdvQueries (xs.map fun y => Sum.inr (Sum.inr (Sum.inr (f y)))))
         (gmwRealState C κ ∅ st a) =
-      pure ((), gmwRealState C κ ∅ st (qs.foldl (fun s q => (s.onBackdoor q).2) a)) := by
-  induction qs generalizing a with
+      pure ((), gmwRealState C κ ∅ st (xs.foldl (fun s y => (s.onBackdoor (f y)).2) a)) := by
+  induction xs generalizing a with
   | nil => rfl
-  | cons q rest ih =>
+  | cons y rest ih =>
     simp only [List.map_cons, sendAdvQueries, queryAdv, List.foldl_cons]
-    uc_norm [gmwRealMachine_handle_inr_inr_inr_inr C κ ∅ q st a, ih (a.onBackdoor q).2]
+    uc_norm
+    rw [gmwRealMachine_handle_inr_inr_inr_inr]
+    uc_norm [ih (a.onBackdoor (f y)).2]
+
+private theorem deliverWire_step {n wIn wOut : ℕ}
+    {C : Circuit Boolean.signature (n * wIn) (n * wOut)} {x : Fin n → BitString wIn}
+    {a : AuthGMWState n} {w₀ : ℕ} {op₀ : AuthGMWWireOp n}
+    (hmem₀ : (w₀, op₀) ∈ gmwWireSpec n wIn wOut C)
+    (hcap : a.cap = gmwCapVal n wIn wOut C) (hab : a.aborted = false)
+    (hcmd₀ : ∀ i : Fin n, a.wireCmd w₀ i = some op₀)
+    (hin : ∀ i k, a.inputVal (gmwInputWire n wIn i k) i = some (x i k))
+    (hval : ∀ w b, a.wires w = some b → b = gmwExpectedVal n wIn wOut C x w)
+    (hdeps₀ : ∀ u ∈ op₀.deps, (a.wires u).isSome = true) :
+    let a₁ := (a.onBackdoor (.deliverWire w₀ op₀)).2
+    a₁.cap = a.cap ∧ a₁.aborted = false ∧ a₁.openVote = a.openVote ∧
+    a₁.opened = a.opened ∧ a₁.wireCmd = a.wireCmd ∧ a₁.inputVal = a.inputVal ∧
+    (a₁.wires w₀).isSome = true ∧
+    (∀ u, (a.wires u).isSome = true → (a₁.wires u).isSome = true) ∧
+    (∀ w b, a₁.wires w = some b → b = gmwExpectedVal n wIn wOut C x w) := by
+  have hbnd₀ := gmwWireSpec_inBounds hmem₀
+  have heval_some : (a.evalWireOp w₀ op₀).isSome = true := by
+    rw [a.evalWireOp_isSome_iff_deps]
+    cases op₀ with
+    | input owner =>
+      obtain ⟨hw, rfl⟩ := mem_gmwWireSpec_input_iff.mp hmem₀
+      have hpos : gmwInputWire n wIn (finProdFinEquiv.symm ⟨w₀, hw⟩).1
+          (finProdFinEquiv.symm ⟨w₀, hw⟩).2 = w₀ := by
+        simp only [gmwInputWire_eq, Prod.mk.eta, Equiv.apply_symm_apply]
+      have h' := hin (finProdFinEquiv.symm ⟨w₀, hw⟩).1 (finProdFinEquiv.symm ⟨w₀, hw⟩).2
+      rw [hpos] at h'
+      simp only [h', Option.isSome_some]
+    | gate _ => exact hdeps₀
+  obtain ⟨v₀, hv₀⟩ := Option.isSome_iff_exists.mp heval_some
+  dsimp only [AuthGMWState.onBackdoor]
+  by_cases hnone : (a.wires w₀).isNone = true
+  · rw [ite_eq_left ⟨hcap ▸ hbnd₀.1, hcap ▸ hbnd₀.2, by simp [hab], hnone, hcmd₀⟩, hv₀]
+    refine ⟨rfl, hab, rfl, rfl, rfl, rfl, by simp,
+      fun u hu => by by_cases h : u = w₀ <;> simp [h, hu],
+      fun w b hwb => ?_⟩
+    dsimp only at hwb
+    by_cases hww : w = w₀
+    · subst hww
+      simp only [↓reduceIte, Option.some.injEq] at hwb
+      exact hwb ▸ evalWireOp_eq_gmwExpectedVal
+        (fun i k b' hb' => Option.some.inj ((hin i k).symm.trans hb')) hval hmem₀ hv₀
+    · exact hval w b (by simpa [hww] using hwb)
+  · rw [ite_eq_right (fun hc => hnone hc.2.2.2.1)]
+    exact ⟨rfl, hab, rfl, rfl, rfl, rfl,
+      by cases hw : a.wires w₀ <;> simp [hw] at hnone ⊢, fun _ h => h, hval⟩
 
 private theorem foldl_deliverWire_sorted {n wIn wOut : ℕ}
     {C : Circuit Boolean.signature (n * wIn) (n * wOut)} {x : Fin n → BitString wIn}
@@ -161,62 +206,16 @@ private theorem foldl_deliverWire_sorted {n wIn wOut : ℕ}
     obtain ⟨w₀, op₀⟩ := hd
     simp only [List.map_cons, List.pairwise_cons, List.mem_map] at hsorted
     obtain ⟨hlt_rest, hsorted'⟩ := hsorted
-    have hmem₀ := hsub (w₀, op₀) List.mem_cons_self
-    have hbnd₀ := gmwWireSpec_inBounds hmem₀
-    have hcmd₀ := hcmd (w₀, op₀) List.mem_cons_self
     have hdeps₀ : ∀ u ∈ op₀.deps, (a.wires u).isSome = true := fun u hu => by
       rcases hdeps (w₀, op₀) List.mem_cons_self u hu with h | ⟨op', hmem, hlt⟩
       · exact h
       · rcases List.mem_cons.mp hmem with heq | hmem'
         · exact absurd ((Prod.mk.inj heq).1 ▸ hlt) (Nat.lt_irrefl _)
         · exact absurd (hlt_rest u ⟨(u, op'), hmem', rfl⟩) (Nat.not_lt_of_gt hlt)
-    have heval_some : (a.evalWireOp w₀ op₀).isSome = true := by
-      rw [a.evalWireOp_isSome_iff_deps]
-      cases op₀ with
-      | input owner =>
-        obtain ⟨hw, rfl⟩ := mem_gmwWireSpec_input_iff.mp hmem₀
-        have hpos : gmwInputWire n wIn (finProdFinEquiv.symm ⟨w₀, hw⟩).1
-            (finProdFinEquiv.symm ⟨w₀, hw⟩).2 = w₀ := by
-          rw [gmwInputWire_eq]
-          exact congrArg Fin.val (Equiv.apply_symm_apply finProdFinEquiv ⟨w₀, hw⟩)
-        have hin' := hin (finProdFinEquiv.symm ⟨w₀, hw⟩).1 (finProdFinEquiv.symm ⟨w₀, hw⟩).2
-        rw [hpos] at hin'
-        dsimp only
-        rw [hin']
-        rfl
-      | gate _ => exact hdeps₀
-    obtain ⟨v₀, hv₀⟩ := Option.isSome_iff_exists.mp heval_some
+    obtain ⟨ha1c, ha1ab, ha1ov, ha1o, ha1cmd, ha1in, ha1w0, ha1mono, ha1val⟩ :=
+      deliverWire_step (hsub (w₀, op₀) List.mem_cons_self) hcap hab
+        (hcmd (w₀, op₀) List.mem_cons_self) hin hval hdeps₀
     set a₁ := (a.onBackdoor (.deliverWire w₀ op₀)).2
-    have ha₁ : a₁.cap = a.cap ∧ a₁.aborted = false ∧ a₁.openVote = a.openVote ∧
-        a₁.opened = a.opened ∧ a₁.wireCmd = a.wireCmd ∧ a₁.inputVal = a.inputVal ∧
-        (a₁.wires w₀).isSome = true ∧
-        (∀ u, (a.wires u).isSome = true → (a₁.wires u).isSome = true) ∧
-        (∀ w b, a₁.wires w = some b → b = gmwExpectedVal n wIn wOut C x w) := by
-      dsimp only [a₁, AuthGMWState.onBackdoor]
-      by_cases hnone : (a.wires w₀).isNone = true
-      · have hcond : w₀ < a.cap ∧ op₀.inBounds a.cap = true ∧ (!a.aborted) = true ∧
-            (a.wires w₀).isNone = true ∧ ∀ i : Fin n, a.wireCmd w₀ i = some op₀ :=
-          ⟨hcap ▸ hbnd₀.1, hcap ▸ hbnd₀.2, by simp [hab], hnone, hcmd₀⟩
-        rw [ite_eq_left hcond, hv₀]
-        refine ⟨rfl, hab, rfl, rfl, rfl, rfl, by simp, fun u hu => ?_, fun w b hwb => ?_⟩
-        · by_cases huw : u = w₀ <;> simp [huw, hu]
-        · dsimp only at hwb
-          by_cases hww : w = w₀
-          · subst hww
-            simp only [↓reduceIte, Option.some.injEq] at hwb
-            subst hwb
-            exact evalWireOp_eq_gmwExpectedVal
-              (fun i k b' hb' => Option.some.inj ((hin i k).symm.trans hb')) hval hmem₀ hv₀
-          · simp only [hww, ↓reduceIte] at hwb
-            exact hval w b hwb
-      · have hsome : (a.wires w₀).isSome = true := by
-          cases hw : a.wires w₀ <;> simp [hw] at hnone ⊢
-        rw [ite_eq_right (fun hc => hnone hc.2.2.2.1)]
-        exact ⟨rfl, hab, rfl, rfl, rfl, rfl, hsome, fun _ h => h, hval⟩
-    obtain ⟨ha1c, ha1ab, ha1ov, ha1o, ha1cmd, ha1in, ha1w0, ha1mono, ha1val⟩ := ha₁
-    have hstep : ((w₀, op₀) :: rest).foldl (fun s p => (s.onBackdoor (.deliverWire p.1 p.2)).2) a =
-        rest.foldl (fun s p => (s.onBackdoor (.deliverWire p.1 p.2)).2) a₁ := rfl
-    rw [hstep]
     obtain ⟨hc, hab', hov, ho, hmono, hrest, hval'⟩ :=
       ih a₁ (fun p hp => hsub p (List.mem_cons_of_mem _ hp)) hsorted'
         (ha1c.trans hcap) ha1ab
@@ -253,18 +252,14 @@ private theorem foldl_deliverOpen_list {n : ℕ} (r : Fin n) (ws : List ℕ) (a 
     have ha₁ : a₁ = { a with
         opened := fun w' r' => if w' = w₀ ∧ r' = r then true else a.opened w' r' } := by
       simp [a₁, AuthGMWState.onBackdoor, hcond]
-    have hstep : (w₀ :: rest).foldl (fun s w => (s.onBackdoor (.deliverOpen w r)).2) a =
-        rest.foldl (fun s w => (s.onBackdoor (.deliverOpen w r)).2) a₁ := rfl
-    rw [hstep]
     obtain ⟨hc, hw, hab', hmono, hrest⟩ :=
       ih a₁ (fun u hu => ha₁.symm ▸ hbnd u (List.mem_cons_of_mem _ hu))
         (ha₁.symm ▸ hab) (fun u hu => ha₁.symm ▸ hdef u (List.mem_cons_of_mem _ hu))
         (fun u hu i => ha₁.symm ▸ hov u (List.mem_cons_of_mem _ hu) i)
     refine ⟨hc.trans (by rw [ha₁]), hw.trans (by rw [ha₁]), hab',
-      fun u hu => hmono u (by rw [ha₁]; dsimp only; split_ifs <;> [rfl; exact hu]),
-      fun u hu => ?_⟩
+      fun u hu => hmono u (by simp [ha₁, hu]), fun u hu => ?_⟩
     rcases List.mem_cons.mp hu with rfl | hu'
-    · exact hmono u (by rw [ha₁]; simp)
+    · exact hmono u (by simp [ha₁])
     · exact hrest u hu'
 
 /-- **Honest-run completeness of `maliciousGMWAuthProtocol`:** with `C = ∅`, all parties submitting
@@ -277,52 +272,37 @@ theorem eval_exec_maliciousGMWAuthHonestEnv (n wIn wOut : ℕ)
       (maliciousGMWAuthHonestEnv n wIn wOut C x target) κ z).eval = PMF.pure true := by
   rw [exec_dummyAdversary]
   dsimp only [exec, Machine.run, Machine.link, maliciousGMWAuthHonestEnv]
-  uc_norm [gmwRealMachine_init C κ ∅]
-  obtain ⟨st₁, a₁, hrun₁, hcap₁, hw₁, ho₁, hab₁, hcmd₁, hin₁, hov₁⟩ :=
+  uc_norm [gmwRealMachine_init]
+  obtain ⟨st₁, a₁, hrun₁, hcap₁, hw₁, _, hab₁, hcmd₁, hin₁, hov₁⟩ :=
     runFrom_sendPartyInputs_real C κ x (List.finRange n) (List.nodup_finRange n)
       (fun _ => false) { cap := gmwCapVal n wIn wOut C } rfl
       (fun _ _ => ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ => rfl⟩)
-  have hrun₂ := runFrom_sendBackdoor_real C κ
-    ((gmwWireSpec n wIn wOut C).map fun p => AuthGMWBackQ.deliverWire p.1 p.2) st₁ a₁
-  have hfold_w : ((gmwWireSpec n wIn wOut C).map fun p => AuthGMWBackQ.deliverWire p.1 p.2).foldl
-      (fun s q => (s.onBackdoor q).2) a₁ =
-      (gmwWireSpec n wIn wOut C).foldl (fun s p => (s.onBackdoor (.deliverWire p.1 p.2)).2) a₁ :=
-    List.foldl_map (f := fun p : ℕ × AuthGMWWireOp n => AuthGMWBackQ.deliverWire p.1 p.2)
-      (g := fun s q => (s.onBackdoor q).2) (init := a₁) (l := gmwWireSpec n wIn wOut C)
+  have hrun₂ := runFrom_sendBackdoor_map C κ
+    (fun p : ℕ × AuthGMWWireOp n => AuthGMWBackQ.deliverWire p.1 p.2) (gmwWireSpec n wIn wOut C)
+    st₁ a₁
   set a₂ := (gmwWireSpec n wIn wOut C).foldl (fun s p => (s.onBackdoor (.deliverWire p.1 p.2)).2) a₁
   obtain ⟨hw2c, hw2ab, hw2ov, _, _, hw2all, hw2val⟩ :=
     foldl_deliverWire_sorted (C := C) (x := x) (gmwWireSpec n wIn wOut C) a₁
       (fun _ h => h) (gmwWireSpec_sorted n wIn wOut C) hcap₁ hab₁
-      (fun p hp i => by simp [hcmd₁, gmwSpecOp_eq_some_iff.mpr hp])
+      (fun p hp i => by simp [hcmd₁, gmwSpecOp_eq_some_iff, hp])
       (fun i k => by
-        rw [hin₁]
-        simp only [List.mem_finRange, ↓reduceIte, gmwInputWire_eq, (finProdFinEquiv (i, k)).isLt,
-          ↓reduceDIte, Fin.eta, Equiv.symm_apply_apply])
+        simp only [hin₁, List.mem_finRange, ↓reduceIte, gmwInputWire_eq,
+          (finProdFinEquiv (i, k)).isLt, ↓reduceDIte, Fin.eta, Equiv.symm_apply_apply])
       (fun w b hw => nomatch hw₁ ▸ hw)
       (fun p hp u hu => Or.inr (let ⟨op', h'⟩ := gmwWireSpec_deps_mem hp hu
         ⟨op', h', (gmwWireSpec_mem_lt_cap hp).2 u hu⟩))
-  have hrun₃ := runFrom_sendBackdoor_real C κ
-    ((gmwPartyOpenWires n wIn wOut C target).map fun w => AuthGMWBackQ.deliverOpen w target) st₁ a₂
-  have hfold_o : ((gmwPartyOpenWires n wIn wOut C target).map fun w =>
-      AuthGMWBackQ.deliverOpen w target).foldl (fun s q => (s.onBackdoor q).2) a₂ =
-      (gmwPartyOpenWires n wIn wOut C target).foldl
-        (fun s w => (s.onBackdoor (.deliverOpen w target)).2) a₂ :=
-    List.foldl_map (f := fun w => AuthGMWBackQ.deliverOpen w target)
-      (g := fun s q => (s.onBackdoor q).2) (init := a₂)
-      (l := gmwPartyOpenWires n wIn wOut C target)
+  have hrun₃ := runFrom_sendBackdoor_map C κ (fun w => AuthGMWBackQ.deliverOpen w target)
+    (gmwPartyOpenWires n wIn wOut C target) st₁ a₂
   set a₃ := (gmwPartyOpenWires n wIn wOut C target).foldl
     (fun s w => (s.onBackdoor (.deliverOpen w target)).2) a₂
   have hop_def : ∀ w ∈ gmwPartyOpenWires n wIn wOut C target, (a₂.wires w).isSome = true := by
     intro w hw
     rcases mem_gmwPartyOpenWires_iff.mp hw with rfl | ⟨j, rfl⟩
-    · obtain ⟨op, hop⟩ := mem_gmwWireSpec_zeroBarrier n wIn wOut C
-      exact hw2all _ hop
-    · obtain ⟨op, hop⟩ := mem_gmwWireSpec_outWire n wIn wOut C target j
-      exact hw2all _ hop
+    · exact hw2all _ (mem_gmwWireSpec_zeroBarrier n wIn wOut C).choose_spec
+    · exact hw2all _ (mem_gmwWireSpec_outWire n wIn wOut C target j).choose_spec
   obtain ⟨ho3c, ho3w, _, _, ho3all⟩ :=
     foldl_deliverOpen_list target (gmwPartyOpenWires n wIn wOut C target) a₂
-      (fun w hw => (hw2c.trans hcap₁).symm ▸ gmwPartyOpenWires_lt_cap hw)
-      hw2ab hop_def
+      (fun w hw => by grind) hw2ab hop_def
       (fun w hw i => (congrFun (congrFun (congrFun hw2ov w) target) i).trans
         ((hov₁ w target i).trans (by simp [hw])))
   have hquery : ((gmwRealMachine n wIn wOut C κ ∅).handle (.inl (target, .query))).run
@@ -330,28 +310,12 @@ theorem eval_exec_maliciousGMWAuthHonestEnv (n wIn wOut : ℕ)
       pure (some (.output (MPC.circuitFunctionality n wIn wOut C x target)),
         gmwRealState C κ ∅ st₁ a₃) := by
     rw [gmwRealMachine_handle_inl_notMem_query C κ ∅ (Finset.notMem_empty target) st₁ a₃
-      (ho3c.trans (hw2c.trans hcap₁)) (fun w hw _ => ho3w ▸ hop_def w hw)]
-    rw [gmwDecodedOpenOut_eq_output ho3all fun j => ?_]
-    have hmem := mem_gmwPartyOpenWires_iff (C := C) (r := target).mpr (Or.inr ⟨j, rfl⟩)
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (hop_def _ hmem)
-    have hval := hw2val _ b hb
-    rw [gmwExpectedVal_outWire] at hval
-    rw [show a₃.wires = a₂.wires from ho3w, hb, hval]
-  have hmapW : ((gmwWireSpec n wIn wOut C).map fun p =>
-        (Sum.inr (Sum.inr (Sum.inr (AuthGMWBackQ.deliverWire p.1 p.2))) : GMWAuthRealQ n wIn)) =
-      ((gmwWireSpec n wIn wOut C).map fun p => AuthGMWBackQ.deliverWire p.1 p.2).map
-        (fun q => (Sum.inr (Sum.inr (Sum.inr q)) : GMWAuthRealQ n wIn)) :=
-    (List.map_map (g := fun q => (Sum.inr (Sum.inr (Sum.inr q)) : GMWAuthRealQ n wIn))
-      (f := fun p : ℕ × AuthGMWWireOp n => AuthGMWBackQ.deliverWire p.1 p.2)).symm
-  have hmapO : ((gmwPartyOpenWires n wIn wOut C target).map fun w =>
-        (Sum.inr (Sum.inr (Sum.inr (AuthGMWBackQ.deliverOpen w target))) : GMWAuthRealQ n wIn)) =
-      ((gmwPartyOpenWires n wIn wOut C target).map fun w =>
-        AuthGMWBackQ.deliverOpen w target).map
-        (fun q => (Sum.inr (Sum.inr (Sum.inr q)) : GMWAuthRealQ n wIn)) :=
-    (List.map_map (g := fun q => (Sum.inr (Sum.inr (Sum.inr q)) : GMWAuthRealQ n wIn))
-      (f := fun w => AuthGMWBackQ.deliverOpen w target)).symm
-  rw [hmapW, hmapO]
-  uc_norm [hrun₁, hrun₂, hfold_w, hrun₃, hfold_o, hquery]
+        (by grind) (fun w hw _ => ho3w ▸ hop_def w hw),
+      gmwDecodedOpenOut_eq_output ho3all fun j => ?_]
+    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp
+      (hop_def (gmwOutWire n wIn wOut C target j) (by grind))
+    rw [ho3w, hb, hw2val _ b hb, gmwExpectedVal_outWire]
+  uc_norm [hrun₁, hrun₂, hrun₃, hquery]
 
 private theorem isQueryBounded_sendPartyInputs {n wIn wOut : ℕ} {AdvQ AdvR : Type}
     (x : Fin n → BitString wIn) (L : List (Fin n)) :
@@ -359,7 +323,7 @@ private theorem isQueryBounded_sendPartyInputs {n wIn wOut : ℕ} {AdvQ AdvR : T
       (sendPartyInputs (AdvQ := AdvQ) (AdvR := AdvR) (wOut := wOut) x L) L.length := by
   induction L with
   | nil => exact OracleComp.IsCostBounded.pure _ 0
-  | cons i rest ih =>
+  | cons _ _ ih =>
     exact (OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ => ih).mono
       (by simp [Nat.add_comm])
 
@@ -369,7 +333,7 @@ private theorem isQueryBounded_sendAdvQueries {n wIn wOut : ℕ} {AdvQ AdvR : Ty
       (sendAdvQueries (n := n) (wIn := wIn) (wOut := wOut) (AdvR := AdvR) qs) qs.length := by
   induction qs with
   | nil => exact OracleComp.IsCostBounded.pure _ 0
-  | cons q rest ih =>
+  | cons _ _ ih =>
     exact (OracleComp.IsCostBounded.bind (OracleComp.IsCostBounded.query _) fun _ => ih).mono
       (by simp [Nat.add_comm])
 
@@ -413,20 +377,36 @@ private theorem runFrom_sendPartyInputs_fsfe {n wIn wOut : ℕ} {AdvQ AdvR : Typ
       (Function.update_of_ne (fun (h : j = i) => hni (h ▸ hj)) (some (x i)) sP.inputs).trans
         (hfree j (.tail i hj))
     refine ⟨sP', ?_, fun j hj => ?_, fun j hj => ?_⟩
-    · dsimp only [sendPartyInputs, queryParty]
-      erw [Machine.runFrom_bind, Machine.runFrom_query,
-        execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty i)]
+    · refine (Machine.runFrom_bind (execMachine (fsfe g).toProtocol S κ ∅) _ _ (sA, sP)).trans ?_
+      refine (congrArg (· >>= _) (Machine.runFrom_query
+        (execMachine (fsfe g).toProtocol S κ ∅) _ (sA, sP))).trans ?_
+      refine (congrArg (· >>= _) (execMachine_handle_inl_of_notMem (fsfe g).toProtocol S κ ∅
+        (Finset.notMem_empty i) (.input (x i)) (sA, sP))).trans ?_
       have hstep : (((fsfe g).toProtocol κ ∅).handle (.inl (i, SFEInput.input (x i)))).run sP =
           pure (none, sP₁) := by
-        dsimp only [IdealFunctionality.toProtocol, fsfe, StateT.run, SFEState.input, sP₁]
-        rw [hfree i List.mem_cons_self]
-        rfl
+        simp [IdealFunctionality.toProtocol, fsfe, StateT.run, SFEState.input, sP₁,
+          hfree i List.mem_cons_self]
       uc_norm [hstep, hrun]
     · rcases List.mem_cons.mp hj with rfl | hj'
       · simp [sP₁, hout' j hni]
       · exact hin' j hj'
     · rw [hout' j fun h => hj (.tail _ h)]
       exact Function.update_of_ne (fun (h : j = i) => hj (List.mem_cons.mpr (.inl h))) _ _
+
+private theorem decide_partyOutput_eq_false_of_ne {n wIn wOut : ℕ}
+    {g : (Fin n → BitString wIn) → (Fin n → BitString wOut)}
+    {x : Fin n → BitString wIn} {target : Fin n} {y : BitString wOut}
+    (hne : g x target ≠ y) {sP : SFEState n (BitString wIn)}
+    (hin : ∀ j : Fin n, sP.inputs j = some (x j)) :
+    decide (sP.partyOutput g target = some (.output y)) = false := by
+  dsimp only [SFEState.partyOutput]
+  by_cases hd : sP.delivered target = true
+  · simp only [hd, ↓reduceIte, SFEState.eval?]
+    split_ifs with hsome
+    · simpa [show (fun j => (sP.inputs j).get (hsome j)) = x from
+        funext fun j => by simp [hin j], SFEOutput.output.injEq] using hne
+    · exact False.elim (hsome fun j => by simp [hin j])
+  · by_cases hab : sP.aborted = true <;> simp [hd, hab]
 
 /-- If `g x target ≠ MPC.circuitFunctionality n wIn wOut C x target`, then against `fsfe g`
 with empty corruption set `∅`, NO adversary/simulator `S` can make
@@ -442,39 +422,38 @@ theorem eval_exec_fsfe_maliciousGMWAuthHonestEnv_ne {n wIn wOut : ℕ}
     (κ : ℕ) (z : List Bool) :
     (exec (fsfe g).toProtocol S ∅ (maliciousGMWAuthHonestEnv n wIn wOut C x target) κ z).eval =
       PMF.pure false := by
-  dsimp only [exec]
-  rw [Machine.eval_run_eq_bind_closeEval]
+  let M := execMachine (fsfe g).toProtocol S κ ∅
+  rw [exec, Machine.eval_run_eq_bind_closeEval]
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨sA₀, sP₀⟩ hinit => ?_
-  have hsP0 := (mem_support_execMachine_init hinit).2
-  simp only [IdealFunctionality.toProtocol, fsfe, ProbComp.eval_pure] at hsP0
-  erw [PMF.mem_support_pure_iff] at hsP0
-  subst hsP0
+  obtain rfl : sP₀ = ({} : SFEState n (BitString wIn)) :=
+    (PMF.mem_support_pure_iff _ _).mp (mem_support_execMachine_init hinit).2
   refine Probability.PMF.map_eq_pure_iff.mpr fun ⟨b', st'⟩ hclose => ?_
   obtain ⟨sP₁, hrun₁, hin₁, _⟩ := runFrom_sendPartyInputs_fsfe g S κ x
     (List.finRange n) (List.nodup_finRange n) sA₀ {} fun _ _ => rfl
   dsimp only [Machine.link, maliciousGMWAuthHonestEnv, queryParty] at hclose
-  erw [Machine.runFrom_bind, hrun₁, pure_bind, ← bind_assoc, Machine.runFrom_bind,
-    Machine.closeEval_bind, PMF.mem_support_bind_iff] at hclose
-  obtain ⟨⟨_, ⟨sA₃, sP₃⟩⟩, hadv, hq⟩ := hclose
+  let kq : Unit → ProbOracleComp (execSpec n (SFEInput (BitString wIn))
+      (SFEOutput (BitString wOut)) (GMWAuthRealQ n wIn) (GMWAuthRealR n wOut)) Bool := fun _ =>
+    ProbOracleComp.query (.inl (target, .query)) >>= fun out =>
+      pure (decide (out = some (.output (MPC.circuitFunctionality n wIn wOut C x target))))
+  have h2 : (b', st') ∈ (Machine.closeEval (M.runFrom
+      (sendAdvQueries (n := n) (wIn := wIn) (wOut := wOut) (AdvR := GMWAuthRealR n wOut) _ >>=
+        fun _ => sendAdvQueries _ >>= kq) (sA₀, sP₁))).support :=
+    pure_bind (m := ProbOracleComp OracleSpec.empty) ((), (sA₀, sP₁)) _ ▸ (hrun₁ ▸
+      (Machine.runFrom_bind M (sendPartyInputs x (List.finRange n)) _ (sA₀, {}) ▸ hclose))
+  have h3 := congrArg (fun p => (Machine.closeEval (M.runFrom p (sA₀, sP₁))).support)
+    (bind_assoc _ _ kq).symm ▸ h2
+  obtain ⟨⟨_, ⟨sA₃, sP₃⟩⟩, hadv, hq⟩ := (PMF.mem_support_bind_iff _ _ _).mp
+    (Machine.closeEval_bind _ _ ▸ (Machine.runFrom_bind M _ kq (sA₀, sP₁) ▸ h3))
   have hin₃ : ∀ j : Fin n, sP₃.inputs j = some (x j) := fun j =>
     (SFEState.monotone_of_mem_support_execMachine g S κ ∅ _ hadv).inputs_lock
       j (x j) (hin₁ j (List.mem_finRange j))
-  rw [Machine.runFrom_bind, Machine.runFrom_query,
-    execMachine_handle_inl_of_notMem _ _ _ _ (Finset.notMem_empty target)] at hq
-  have hstep : (((fsfe g).toProtocol κ ∅).handle (.inl (target, SFEInput.query))).run sP₃ =
-      pure (sP₃.partyOutput g target, sP₃) := rfl
-  uc_norm [hstep] at hq
-  erw [PMF.mem_support_pure_iff] at hq
-  obtain ⟨rfl, _⟩ := hq
-  dsimp only [SFEState.partyOutput]
-  by_cases hd : sP₃.delivered target = true
-  · simp only [hd, ↓reduceIte, SFEState.eval?]
-    split_ifs with hsome
-    · simpa [show (fun j => (sP₃.inputs j).get (hsome j)) = x from
-        funext fun j => by simp [hin₃ j], SFEOutput.output.injEq] using hne
-    · exact False.elim (hsome fun j => by simp [hin₃ j])
-  · simp only [hd, Bool.false_eq_true, ↓reduceIte]
-    cases sP₃.aborted <;> simp
+  have hstep : Machine.closeEval (M.runFrom (kq ()) (sA₃, sP₃)) =
+      PMF.pure (decide (sP₃.partyOutput g target =
+        some (.output (MPC.circuitFunctionality n wIn wOut C x target))), (sA₃, sP₃)) :=
+    (closeEval_execMachine_ideal_queryParty (fsfe g) S κ (Finset.notMem_empty target)
+      .query _ sA₃ sP₃).trans (by uc_norm [fsfe, SFEState.input, StateT.run])
+  obtain ⟨rfl, _⟩ := (PMF.mem_support_pure_iff _ _).mp (hstep ▸ hq)
+  exact decide_partyOutput_eq_false_of_ne hne hin₃
 
 /-! ### Concrete circuit witnesses (2-party AND and 3-party De Morgan circuit) -/
 
@@ -513,37 +492,19 @@ private example (κ : ℕ) (z : List Bool) :
       PMF.pure true := by
   intro Z
   rw [exec_maliciousGMWAuth_eq gmwExampleAnd2 {0} Z κ z]
-  dsimp only [exec, Machine.run, Machine.link, Z, queryParty, queryAdv]
-  let s1 : SFEState 2 (BitString 1) :=
-    { inputs := Function.update (fun _ => none) 1 (some fun _ => true) }
   have h1not : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
   have hne : ({0} : Finset (Fin 2)) ≠ Finset.univ := by decide
-  have h1 : ((gmwIdealMachine 2 1 1 gmwExampleAnd2 κ {0}).handle
-      (.inl (1, .input fun _ => true))).run ({}, {}) = pure (none, ({}, s1)) :=
-    gmwIdealMachine_handle_inl_notMem gmwExampleAnd2 κ {0} h1not (.input fun _ => true) {} {}
-  have h2 : ((gmwIdealMachine 2 1 1 gmwExampleAnd2 κ {0}).handle
-      (.inr (.inr (.inr (.inr .abort))))).run ({}, s1) =
-      pure (.inr (.inr (.inr .ack)),
-        (BoundedAuthState.ofAuthState (gmwCapVal 2 1 1 gmwExampleAnd2)
-          { gmwSimSyncHonest gmwExampleAnd2 {0} s1.status.submitted
-              ({} : BoundedAuthState 2 (gmwCapVal 2 1 1 gmwExampleAnd2)).toAuthState with
-            aborted := true },
-         { s1 with aborted := true })) := by
-    erw [gmwIdealMachine_handle_inr]
-    dsimp only [maliciousGMWAuthSim, StateT.run, liftNet, queryNet]
-    rw [ite_eq_right hne]
-    uc_norm [runFrom_gmwPollSFEStatus gmwExampleAnd2 κ {0} s1, corruptRouter_fsfe_handle_inr_run]
-  have h3 : ∀ b, ((gmwIdealMachine 2 1 1 gmwExampleAnd2 κ {0}).handle (.inl (1, .query))).run
-      (b, { s1 with aborted := true }) =
-      pure (some .aborted, (b, { s1 with aborted := true })) := fun b =>
-    gmwIdealMachine_handle_inl_notMem gmwExampleAnd2 κ {0} h1not .query b
-      { s1 with aborted := true }
-  uc_norm [gmwIdealMachine_init gmwExampleAnd2 κ {0}, h1]
-  erw [h2]
+  dsimp only [exec, Machine.run, Machine.link, Z, queryParty, queryAdv]
+  uc_norm [gmwIdealMachine_init]
+  refine (congrArg (fun p => (Machine.closeProgram p).eval.bind _)
+    (gmwIdealMachine_handle_inl_notMem gmwExampleAnd2 κ {0} h1not _ _ _)).trans ?_
+  uc_norm [SFEState.input, Option.isNone_none, ↓reduceIte]
+  refine (congrArg (fun p => (Machine.closeProgram p).eval.bind _)
+    (gmwIdealMachine_handle_abort gmwExampleAnd2 κ hne _ _)).trans ?_
   uc_norm
-  erw [h3]
-  uc_norm
-  simp
+  refine (congrArg (fun p => (Machine.closeProgram p).eval.bind _)
+    (gmwIdealMachine_handle_inl_notMem gmwExampleAnd2 κ {0} h1not _ _ _)).trans ?_
+  uc_norm [SFEState.input, SFEState.partyOutput, Bool.false_eq_true, ↓reduceIte]
 
 /-- Witness 3: 3-party De Morgan circuit `(x₀ || x₁) && !x₂` computes the intended Boolean formula
 and satisfies UC realization and honest completeness. -/

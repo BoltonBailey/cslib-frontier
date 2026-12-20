@@ -100,17 +100,11 @@ private theorem fAuthGMW_handle_map_state {n wIn wOut : ℕ}
     (((fAuthGMW n (gmwCap n wIn wOut C)).toProtocol κ Cset).handle q).run b.toAuthState =
       Prod.map _root_.id BoundedAuthState.toAuthState <$>
         (((fAuthGMWBounded n (gmwCapVal n wIn wOut C)).toProtocol κ Cset).handle q).run b := by
-  rcases q with ⟨i, x⟩ | bq
-  · change ProbOracleComp.sample (pure (b.toAuthState.onInput i x)) =
-      Prod.map _root_.id BoundedAuthState.toAuthState <$>
-        ProbOracleComp.sample (pure (b.stepInput i x))
-    rw [ProbOracleComp.sample_pure, ProbOracleComp.sample_pure, map_pure]
-    exact congrArg pure (Prod.ext rfl (BoundedAuthState.toAuthState_stepInput i x b).symm)
-  · change ProbOracleComp.sample (pure (b.toAuthState.onBackdoor bq)) =
-      Prod.map _root_.id BoundedAuthState.toAuthState <$>
-        ProbOracleComp.sample (pure (b.stepBackdoor bq))
-    rw [ProbOracleComp.sample_pure, ProbOracleComp.sample_pure, map_pure]
-    exact congrArg pure (Prod.ext rfl (BoundedAuthState.toAuthState_stepBackdoor bq b).symm)
+  rcases q with ⟨i, x⟩ | bq <;>
+    simp only [IdealFunctionality.toProtocol, fAuthGMW, fAuthGMWBounded, StateT.run,
+      ProbOracleComp.sample_pure, map_pure]
+  · exact congrArg pure (Prod.ext rfl (BoundedAuthState.toAuthState_stepInput i x b).symm)
+  · exact congrArg pure (Prod.ext rfl (BoundedAuthState.toAuthState_stepBackdoor bq b).symm)
 
 /-- `maliciousGMWAuthBoundedProtocol` and `maliciousGMWAuthProtocol` define the exact same `UC.exec`
 probabilistic computation for every adversary, corruption set, environment, security parameter, and
@@ -125,28 +119,24 @@ theorem exec_maliciousGMWAuthBounded_eq (n wIn wOut : ℕ)
     (Z : Environment n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut)) AdvQ AdvR)
     (κ : ℕ) (z : List Bool) :
     exec (maliciousGMWAuthBoundedProtocol n wIn wOut C) A Cset Z κ z =
-      exec (maliciousGMWAuthProtocol n wIn wOut C) A Cset Z κ z := by
-  let hSub := fAuthGMW_handle_map_state C κ Cset
-  let hSubR := handle_corruptRouter_map_state Cset
-    ((fAuthGMW n (gmwCap n wIn wOut C)).toProtocol κ Cset)
-    ((fAuthGMWBounded n (gmwCapVal n wIn wOut C)).toProtocol κ Cset)
-    BoundedAuthState.toAuthState hSub
-  let hProto := Machine.comp_handle_map_state
-    (hybridWrap (maliciousGMWAuthHybrid n wIn wOut C κ Cset))
-    (corruptRouter Cset ((fAuthGMW n (gmwCap n wIn wOut C)).toProtocol κ Cset))
-    (corruptRouter Cset ((fAuthGMWBounded n (gmwCapVal n wIn wOut C)).toProtocol κ Cset))
-    BoundedAuthState.toAuthState hSubR
-  let f : (maliciousGMWAuthBoundedProtocol n wIn wOut C κ Cset).State →
-      (maliciousGMWAuthProtocol n wIn wOut C κ Cset).State :=
-    Prod.map _root_.id BoundedAuthState.toAuthState
-  have hinit : (maliciousGMWAuthProtocol n wIn wOut C κ Cset).init =
-      f <$> (maliciousGMWAuthBoundedProtocol n wIn wOut C κ Cset).init := by
-    simp [maliciousGMWAuthProtocol, maliciousGMWAuthBoundedProtocol, compose, hybridWrap,
+      exec (maliciousGMWAuthProtocol n wIn wOut C) A Cset Z κ z :=
+  exec_eq_of_protocol_map_state (maliciousGMWAuthBoundedProtocol n wIn wOut C)
+    (maliciousGMWAuthProtocol n wIn wOut C) A Cset Z κ z
+    (Prod.map _root_.id BoundedAuthState.toAuthState)
+    (by simp [maliciousGMWAuthProtocol, maliciousGMWAuthBoundedProtocol, compose, hybridWrap,
       hybridWrapWith, maliciousGMWAuthHybrid, fAuthGMW, fAuthGMWBounded,
-      IdealFunctionality.toProtocol, corruptRouter, Machine.comp, f, gmwCap,
-      BoundedAuthState.toAuthState_empty]
-  exact exec_eq_of_protocol_map_state (maliciousGMWAuthBoundedProtocol n wIn wOut C)
-    (maliciousGMWAuthProtocol n wIn wOut C) A Cset Z κ z f hinit hProto
+      IdealFunctionality.toProtocol, corruptRouter, Machine.comp, gmwCap,
+      BoundedAuthState.toAuthState_empty])
+    (Machine.comp_handle_map_state
+      (hybridWrap (maliciousGMWAuthHybrid n wIn wOut C κ Cset))
+      (corruptRouter Cset ((fAuthGMW n (gmwCap n wIn wOut C)).toProtocol κ Cset))
+      (corruptRouter Cset ((fAuthGMWBounded n (gmwCapVal n wIn wOut C)).toProtocol κ Cset))
+      BoundedAuthState.toAuthState
+      (handle_corruptRouter_map_state Cset
+        ((fAuthGMW n (gmwCap n wIn wOut C)).toProtocol κ Cset)
+        ((fAuthGMWBounded n (gmwCapVal n wIn wOut C)).toProtocol κ Cset)
+        BoundedAuthState.toAuthState
+        (fAuthGMW_handle_map_state C κ Cset)))
 
 /-- Exact distributional equality between `exec (maliciousGMWAuthProtocol ...)` with any adversary
 `A` and `exec (fsfe ...).toProtocol` with `compSim (maliciousGMWAuthSim ...) A`. -/

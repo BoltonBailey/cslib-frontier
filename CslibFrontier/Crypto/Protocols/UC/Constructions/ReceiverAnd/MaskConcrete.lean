@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
@@ -169,9 +170,9 @@ private theorem noRecvMask_net_step (κ : ℕ) (q : RoutedNetQ 2 (OTInput Bool) 
         (.inr (.inr (.inr q)))).run ((), s) =
       pure (.inr (.inr r), ((), s')) := by
   rw [corruptRouter_handle_inr_inr]
-  erw [StateT.run_map]
-  dsimp only [compose, hybridWrap, Machine.comp, routeNet, queryAdv, queryNet, StateT.run,
-    StateT.lift]
+  refine (StateT.run_map _ _ _).trans ?_
+  dsimp only [compose, hybridWrap, hybridWrapWith, Machine.comp, routeNet, queryAdv, queryNet,
+    StateT.run, StateT.lift]
   uc_norm [hq]
 
 private theorem noRecvMask_party1_step (κ : ℕ) (x : SFEInput Bool) (s : OTState Bool)
@@ -202,36 +203,33 @@ theorem eval_exec_noRecvMaskSepEnv_real (κ : ℕ) (z : List Bool) :
   rw [exec_dummyAdversary]
   let R := corruptRouter ({0} : Finset (Fin 2)) (compose inOTNoRecvMask (fot Bool).toProtocol κ {0})
   rw [Machine.eval_run_of_init_pure R (noRecvMaskSepEnv κ z) rfl]
+  let s1 : R.State := ((), { senderMsgs := some ⟨true, false⟩ })
+  let s2 : R.State := ((), { senderMsgs := some ⟨true, false⟩, receiverChoice := some false })
+  let s3 : R.State := ((), ⟨some ⟨true, false⟩, some false, true, false⟩)
+  have h1 : (R.handle (.inr (.inr (.inr (.inl (0, .send ⟨true, false⟩)))))).run
+      ((), ({} : OTState Bool)) = pure (.inr (.inr (.inl none)), s1) :=
+    noRecvMask_net_step κ (.inl (0, .send ⟨true, false⟩)) {} (r := .inl none) (s' := s1.2) rfl
+  have h2 : (R.handle (.inl (1, .input false))).run s1 = pure (none, s2) :=
+    noRecvMask_party1_step κ (.input false) s1.2 (q := .choose false) (f := fun _ => none)
+      (r' := none) (s' := s2.2) rfl rfl
+  have h3 : (R.handle (.inr (.inr (.inr (.inr .deliver))))).run s2 =
+      pure (.inr (.inr (.inr .ack)), s3) :=
+    noRecvMask_net_step κ (.inr .deliver) s2.2 (r := .inr .ack) (s' := s3.2) rfl
+  have h4 : (R.handle (.inl (1, .query))).run s3 = pure (some (.output true), s3) :=
+    noRecvMask_party1_step κ .query s3.2 (q := .query) (r' := some (.delivered true))
+      (s' := s3.2) rfl (by simp [fot, OTState.receiverOutput, OTMessages.select, StateT.run, s3])
   dsimp only [noRecvMaskSepEnv]
-  have h1 := noRecvMask_net_step κ (.inl (0, .send ⟨true, false⟩)) ({} : OTState Bool)
-    (r := .inl none) (s' := { senderMsgs := some ⟨true, false⟩ }) rfl
-  have h2 := noRecvMask_party1_step κ (.input false) { senderMsgs := some ⟨true, false⟩ }
-    (q := .choose false) (f := fun _ => none) (r' := none)
-    (s' := { senderMsgs := some ⟨true, false⟩, receiverChoice := some false }) rfl rfl
-  have h3 := noRecvMask_net_step κ (.inr .deliver)
-    ({ senderMsgs := some ⟨true, false⟩, receiverChoice := some false } : OTState Bool)
-    (r := .inr .ack) (s' := ⟨some ⟨true, false⟩, some false, true, false⟩) rfl
-  have h4 := noRecvMask_party1_step κ .query
-    (⟨some ⟨true, false⟩, some false, true, false⟩ : OTState Bool)
-    (q := .query) (r' := some (.delivered true))
-    (s' := ⟨some ⟨true, false⟩, some false, true, false⟩) rfl (by
-      dsimp only [fot, OTState.receiverOutput, OTMessages.select, StateT.run]
-      simp)
-  erw [Machine.runFrom_query_bind_of_pure R h1, Machine.runFrom_query_bind_of_pure R h2,
-    Machine.runFrom_query_bind_of_pure R h3, Machine.runFrom_query_bind_of_pure R h4,
-    Machine.runFrom_pure, Machine.closeEval_pure]
-  simp
+  uc_norm [h1, h2, h3, h4]
 
 private def receiverFalseInv (s : SFEState 2 Bool) : Prop :=
   s.inputs 1 = some false ∨ (s.inputs 1 = none ∧ s.delivered 1 = false)
 
-private theorem receiverFalseInv_corruptRouter_step (κ : ℕ)
-    (q : RoutedNetQ 2 (SFEInput Bool) OTBackdoor) {s : SFEState 2 Bool}
-    {y : RoutedNetR (SFEOutput Bool) OTBackdoorReply × SFEState 2 Bool}
+private theorem receiverFalseInv_idealNet_step
+    (q : RoutedNetQ 2 (SFEInput Bool) OTBackdoor) {s : functionality.State}
+    {y : netSpec (RoutedNetQ 2 (SFEInput Bool) OTBackdoor)
+      (RoutedNetR (SFEOutput Bool) OTBackdoorReply) q × functionality.State}
     (hinv : receiverFalseInv s)
-    (hy : y ∈ (Machine.closeEval
-      (((corruptRouter ({0} : Finset (Fin 2)) (functionality.toProtocol κ {0})).handle
-        (.inr q)).run s)).support) :
+    (hy : y ∈ (idealNetOracle functionality ({0} : Finset (Fin 2)) q s).support) :
     receiverFalseInv y.2 := by
   have hpure {β : Type} {a b : β} {t t' : SFEState 2 Bool}
       (hy' : (b, t') ∈ (ProbComp.eval (pure (a, t))).support) (h : receiverFalseInv t) :
@@ -239,40 +237,29 @@ private theorem receiverFalseInv_corruptRouter_step (κ : ℕ)
     rw [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hy'
     exact hy'.2 ▸ h
   rcases q with ⟨i, x⟩ | bq
-  · by_cases hi : i ∈ ({0} : Finset (Fin 2))
-    · erw [closeEval_corruptRouter_inr_inl_mem ({0} : Finset (Fin 2)) _ hi] at hy
-      obtain ⟨⟨r, s'⟩, hy', rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
+  · rw [idealNetOracle_inl] at hy
+    by_cases hi : i ∈ ({0} : Finset (Fin 2))
+    · simp only [hi, ↓reduceIte, PMF.mem_support_map_iff] at hy
+      obtain ⟨⟨r, s'⟩, hy', rfl⟩ := hy
       obtain rfl : i = 0 := Finset.mem_singleton.mp hi
-      dsimp only [IdealFunctionality.toProtocol, StateT.run] at hy'
-      rw [Machine.closeEval_sample] at hy'
       cases x with
       | input a =>
         dsimp only [functionality, fsfe, SFEState.input, StateT.run] at hy'
         split_ifs at hy' <;> refine hpure hy' ?_
         · simpa only [receiverFalseInv, Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0)]
         · exact hinv
-      | query =>
-        dsimp only [functionality, StateT.run] at hy'
-        simp only [↓reduceIte] at hy'
-        exact hpure hy' hinv
-    · erw [closeEval_corruptRouter_inr_inl_notMem ({0} : Finset (Fin 2)) _ hi,
-        PMF.mem_support_pure_iff] at hy
-      subst hy
-      exact hinv
-  · erw [closeEval_corruptRouter_inr_inr] at hy
-    obtain ⟨⟨r, s'⟩, hy', rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
-    dsimp only [IdealFunctionality.toProtocol, StateT.run] at hy'
-    rw [Machine.closeEval_sample] at hy'
+      | query => exact hpure hy' hinv
+    · simp only [hi, ↓reduceIte, PMF.mem_support_pure_iff] at hy
+      exact hy ▸ hinv
+  · rw [idealNetOracle_inr, PMF.mem_support_map_iff] at hy
+    obtain ⟨⟨r, s'⟩, hy', rfl⟩ := hy
     cases bq with
-    | query =>
-      dsimp only [functionality, StateT.run] at hy'
-      exact hpure hy' hinv
+    | query => exact hpure hy' hinv
     | deliver =>
       dsimp only [functionality, fsfe, SFEState.backdoor, StateT.run] at hy'
       simp only [bind_pure_comp, map_pure] at hy'
       split_ifs at hy' with hdel <;> refine hpure hy' ?_
-      · refine hinv.elim Or.inl fun ⟨h1, _⟩ => absurd hdel ?_
-        simp [SFEState.allSubmitted, h1]
+      · exact hinv.elim Or.inl fun ⟨h1, _⟩ => absurd hdel (by simp [SFEState.allSubmitted, h1])
       · exact hinv
     | abort =>
       dsimp only [functionality, fsfe, SFEState.backdoor, StateT.run] at hy'
@@ -295,22 +282,20 @@ private theorem receiverFalseInv_party1_false (s : SFEState 2 Bool) (hinv : rece
 
 private theorem receiverFalseInv_adv_step
     (S : ExecAdversary 2 (SFEInput Bool) (SFEOutput Bool) OTBackdoor OTBackdoorReply NetQ NetR)
-    (κ : ℕ) (prog : NetQ) (sS : (S κ {0}).State) (s : SFEState 2 Bool)
-    {x : _ × ((S κ {0}).State × SFEState 2 Bool)}
+    (κ : ℕ) (prog : NetQ) (sS : (S κ {0}).State) (s : functionality.State)
+    {x : execSpec 2 (SFEInput Bool) (SFEOutput Bool) NetQ NetR (.inr prog) ×
+      (execMachine functionality.toProtocol S κ {0}).State}
     (hinv : receiverFalseInv s)
     (hx : x ∈ (Machine.closeEval
       (((execMachine functionality.toProtocol S κ {0}).handle (.inr prog)).run
         (sS, s))).support) :
     receiverFalseInv x.2.2 := by
-  erw [execMachine_handle_inr, StateT.run, Machine.closeEval_map] at hx
-  obtain ⟨⟨⟨r, sA'⟩, sP'⟩, hy, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
-  rw [closeEval_runFrom_liftNet] at hy
-  exact ProbOracleComp.runWith_invariant
-    (fun q t => Machine.closeEval
-      (((corruptRouter ({0} : Finset (Fin 2)) (functionality.toProtocol κ {0})).handle
-        (.inr q)).run t))
-    receiverFalseInv (fun q s' hs' _ _ hstep => receiverFalseInv_corruptRouter_step κ q hs' hstep)
+  have hx' := (closeEval_execMachine_ideal_inr functionality S κ {0} prog sS s) ▸ hx
+  obtain ⟨⟨⟨r, sA'⟩, sP'⟩, hy, hEq⟩ := (PMF.mem_support_map_iff _ _ _).mp hx'
+  have hinv' := ProbOracleComp.runWith_invariant (idealNetOracle functionality {0}) receiverFalseInv
+    (fun q _ hs' _ _ hstep => receiverFalseInv_idealNet_step q hs' hstep)
     (((S κ {0}).handle prog).run sS) s hinv (r, sA') sP' hy
+  exact hEq ▸ hinv'
 
 /-- Against `ReceiverAnd.functionality` and **every** simulator `S` at `C = {0}`,
 `noRecvMaskSepEnv` returns `true` with probability `0`. -/
@@ -319,34 +304,36 @@ theorem eval_exec_noRecvMaskSepEnv_ideal
     (κ : ℕ) (z : List Bool) :
     (exec functionality.toProtocol S {0} noRecvMaskSepEnv κ z).eval = PMF.pure false := by
   let M := execMachine functionality.toProtocol S κ {0}
+  have h1n : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
   change Machine.closeEval (M.link (noRecvMaskSepEnv κ z)) = PMF.pure false
   dsimp only [Machine.link, noRecvMaskSepEnv]
   have hinit : M.init =
       (S κ {0}).init >>= fun sS => pure ((sS, ({} : SFEState 2 Bool)) : M.State) := rfl
   uc_norm [hinit]
+  dsimp only [M]
   refine (PMF.bind_congr_on_support _ _ _ fun sS _ => ?_).trans (PMF.bind_const _ _)
-  have h0 : receiverFalseInv ({} : SFEState 2 Bool) := Or.inr ⟨rfl, rfl⟩
-  have h1n : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
-  have hparty1 : ∀ (x : SFEInput Bool) {r} {s s' : SFEState 2 Bool},
-      (functionality.onInput 1 x).run s = pure (r, s') →
-      ∀ sS' : (S κ {0}).State, (M.handle (.inl (1, x))).run (sS', s) = pure (r, (sS', s')) := by
-    intro x r s s' hx sS'
-    erw [execMachine_handle_inl_of_notMem _ _ _ _ h1n]
-    dsimp only [IdealFunctionality.toProtocol]
-    change (fun p => (p.1, (sS', p.2))) <$>
-      ProbOracleComp.sample ((functionality.onInput 1 x).run s) = _
-    erw [hx]
-    uc_norm
-  refine (PMF.bind_congr_on_support _ _ _ fun x1 hx1 => ?_).trans (PMF.bind_const _ _)
-  have hinv1 := receiverFalseInv_adv_step S κ _ sS {} h0 hx1
-  obtain ⟨s1', hs1', hs1_val⟩ := (receiverFalseInv_party1_false x1.2.2 hinv1).1
-  erw [hparty1 _ hs1' x1.2.1]
-  uc_norm
-  refine (PMF.bind_congr_on_support _ _ _ fun x2 hx2 => ?_).trans (PMF.bind_const _ _)
-  have hinv2 := receiverFalseInv_adv_step S κ _ x1.2.1 _ (Or.inl hs1_val) hx2
-  obtain ⟨r2, hr2, hr2_ne⟩ := (receiverFalseInv_party1_false x2.2.2 hinv2).2
-  erw [hparty1 _ hr2 x2.2.1]
-  uc_norm [hr2_ne]
+  refine (PMF.bind_congr_on_support _ _ _ fun ⟨_, sA1, sP1⟩ hx1 => ?_).trans (PMF.bind_const _ _)
+  obtain ⟨s1', hs1', hs1_val⟩ :=
+    (receiverFalseInv_party1_false sP1 (receiverFalseInv_adv_step S κ _ sS {} (Or.inr ⟨rfl, rfl⟩)
+      hx1)).1
+  have hstep1 : Machine.closeEval
+      (((execMachine functionality.toProtocol S κ {0}).handle (.inl (1, .input false))).run
+        ((sA1, sP1) : M.State)) = PMF.pure (none, ((sA1, s1') : M.State)) :=
+    (closeEval_execMachine_ideal_inl functionality S κ {0} 1 (.input false) (sA1, sP1)).trans
+      (by uc_norm [h1n, ↓reduceIte, hs1'])
+  rw [hstep1]
+  refine (PMF.pure_bind _ _).trans
+    ((PMF.bind_congr_on_support _ _ _ fun ⟨_, sA2, sP2⟩ hx2 => ?_).trans (PMF.bind_const _ _))
+  obtain ⟨r2, hr2, hr2_ne⟩ :=
+    (receiverFalseInv_party1_false sP2 (receiverFalseInv_adv_step S κ _ sA1 s1' (Or.inl hs1_val)
+      hx2)).2
+  have hstep2 : Machine.closeEval
+      (((execMachine functionality.toProtocol S κ {0}).handle (.inl (1, .query))).run
+        ((sA2, sP2) : M.State)) = PMF.pure (r2, ((sA2, sP2) : M.State)) :=
+    (closeEval_execMachine_ideal_inl functionality S κ {0} 1 .query (sA2, sP2)).trans
+      (by uc_norm [h1n, ↓reduceIte, hr2])
+  rw [hstep2]
+  exact (PMF.pure_bind _ _).trans (by simp only [hr2_ne, decide_false])
 
 /-- Exact concrete distinguishing advantage `1` separating `compose inOTNoRecvMask (fot Bool)` from
 `ReceiverAnd.functionality` against every simulator `S` in `4` deterministic queries. -/

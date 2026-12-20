@@ -153,11 +153,8 @@ theorem finite_sfeBackdoor (n : ℕ) : Finite (SFEBackdoor n) :=
 
 /-- `SFEStatus n` is finite for every fixed `n`. -/
 private theorem finite_sfeStatus (n : ℕ) : Finite (SFEStatus n) :=
-  Finite.of_equiv ((Fin n → Bool) × (Fin n → Bool) × Bool)
-    { toFun := fun (s, d, a) => ⟨s, d, a⟩
-      invFun := fun st => (st.submitted, st.delivered, st.aborted)
-      left_inv := fun ⟨_, _, _⟩ => rfl
-      right_inv := fun ⟨_, _, _⟩ => rfl }
+  Finite.of_equiv _ (port_equiv% (SFEStatus n ≃ (Fin n → Bool) × (Fin n → Bool) × Bool)
+    | ⟨s, d, a⟩ <=> (s, d, a)).symm
 
 /-- `SFEBackdoorReply n` is finite for every fixed `n`. -/
 private theorem finite_sfeBackdoorReply (n : ℕ) : Finite (SFEBackdoorReply n) := by
@@ -179,44 +176,27 @@ theorem finite_gmwAuthRealR (n wOut : ℕ) : Finite (GMWAuthRealR n wOut) := by
 
 /-- `FinGateOp M` is finite for every fixed `M`. -/
 theorem finite_finGateOp (M : ℕ) : Finite (FinGateOp M) :=
-  Finite.of_equiv (Bool ⊕ Fin M ⊕ (Fin M × Fin M) ⊕ (Fin M × Fin M))
-    { toFun
-        | .inl b => .const b
-        | .inr (.inl w) => .not w
-        | .inr (.inr (.inl (w₁, w₂))) => .xor w₁ w₂
-        | .inr (.inr (.inr (w₁, w₂))) => .and w₁ w₂
-      invFun
-        | .const b => .inl b
-        | .not w => .inr (.inl w)
-        | .xor w₁ w₂ => .inr (.inr (.inl (w₁, w₂)))
-        | .and w₁ w₂ => .inr (.inr (.inr (w₁, w₂)))
-      left_inv := fun x => by rcases x with _ | _ | ⟨_, _⟩ | ⟨_, _⟩ <;> rfl
-      right_inv := fun x => by cases x <;> rfl }
+  Finite.of_equiv _ (port_equiv% (FinGateOp M ≃ Bool ⊕ Fin M ⊕ (Fin M × Fin M) ⊕ (Fin M × Fin M))
+    | .const b <=> .inl b
+    | .not w <=> .inr (.inl w)
+    | .xor w₁ w₂ <=> .inr (.inr (.inl (w₁, w₂)))
+    | .and w₁ w₂ <=> .inr (.inr (.inr (w₁, w₂)))).symm
 
 /-- `FinWireOp n M` is finite for every fixed `n` and `M`. -/
 theorem finite_finWireOp (n M : ℕ) : Finite (FinWireOp n M) := by
   have := finite_finGateOp M
-  exact Finite.of_equiv (Fin n ⊕ FinGateOp M)
-    { toFun
-        | .inl i => .input i
-        | .inr op => .gate op
-      invFun
-        | .input i => .inl i
-        | .gate op => .inr op
-      left_inv := fun x => by rcases x with _ | _ <;> rfl
-      right_inv := fun x => by cases x <;> rfl }
+  exact Finite.of_equiv _ (port_equiv% (FinWireOp n M ≃ Fin n ⊕ FinGateOp M)
+    | .input i <=> .inl i
+    | .gate op <=> .inr op).symm
 
 /-- `BoundedAuthState n M` is finite for every fixed `n` and `M`. -/
 theorem finite_boundedAuthState (n M : ℕ) : Finite (BoundedAuthState n M) := by
   have := finite_finWireOp n M
-  exact Finite.of_equiv
-    ((Fin M → Option Bool) × (Fin M → Fin n → Option Bool) ×
+  exact Finite.of_equiv _ (port_equiv% (BoundedAuthState n M ≃
+      (Fin M → Option Bool) × (Fin M → Fin n → Option Bool) ×
       (Fin M → Fin n → Option (FinWireOp n M)) × (Fin M → Fin n → Fin n → Bool) ×
       (Fin M → Fin n → Bool) × Bool)
-    { toFun := fun (w, iv, wc, ov, op, ab) => ⟨w, iv, wc, ov, op, ab⟩
-      invFun := fun b => (b.wires, b.inputVal, b.wireCmd, b.openVote, b.opened, b.aborted)
-      left_inv := fun ⟨_, _, _, _, _, _⟩ => rfl
-      right_inv := fun ⟨_, _, _, _, _, _⟩ => rfl }
+    | ⟨w, iv, wc, ov, op, ab⟩ <=> (w, iv, wc, ov, op, ab)).symm
 
 /-- `BoundedAuthState n M` is nonempty for every `n` and `M`. -/
 theorem nonempty_boundedAuthState (n M : ℕ) : Nonempty (BoundedAuthState n M) := ⟨{}⟩

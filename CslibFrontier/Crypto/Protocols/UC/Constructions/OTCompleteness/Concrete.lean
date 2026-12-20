@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.ConcreteCalls
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW
 public import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSessionConcrete
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Support
 
@@ -347,32 +348,16 @@ theorem eval_exec_gmwAbortEnv_real {n wIn wOut : ℕ}
     (hi : i ∉ Cset) (κ : ℕ) (z : List Bool) :
     (exec (maliciousGMWAuthProtocol n wIn wOut C) (dummyAdversary n _ _) Cset
       (gmwAbortEnv n wIn wOut i) κ z).eval = PMF.pure true := by
+  have hne : Cset ≠ Finset.univ := fun h => hi (h ▸ Finset.mem_univ i)
   rw [exec_maliciousGMWAuth_eq C Cset (gmwAbortEnv n wIn wOut i) κ z]
   dsimp only [exec, Machine.run, Machine.link, gmwAbortEnv, queryParty, queryAdv]
-  let s0 : SFEState n (BitString wIn) := {}
-  have hne : Cset ≠ Finset.univ := fun h => hi (h ▸ Finset.mem_univ i)
-  have h1 : ((gmwIdealMachine n wIn wOut C κ Cset).handle
-      (.inr (.inr (.inr (.inr .abort))))).run ({}, s0) =
-      pure (.inr (.inr (.inr .ack)),
-        (BoundedAuthState.ofAuthState (gmwCapVal n wIn wOut C)
-          { gmwSimSyncHonest C Cset s0.status.submitted
-              ({} : BoundedAuthState n (gmwCapVal n wIn wOut C)).toAuthState with
-            aborted := true },
-         { s0 with aborted := true })) := by
-    erw [gmwIdealMachine_handle_inr]
-    dsimp only [maliciousGMWAuthSim, StateT.run, liftNet, queryNet]
-    rw [ite_eq_right hne]
-    uc_norm [runFrom_gmwPollSFEStatus C κ Cset s0, corruptRouter_fsfe_handle_inr_run]
-  have h2 : ∀ b, ((gmwIdealMachine n wIn wOut C κ Cset).handle (.inl (i, .query))).run
-      (b, { s0 with aborted := true }) =
-      pure (some .aborted, (b, { s0 with aborted := true })) := fun b =>
-    gmwIdealMachine_handle_inl_notMem C κ Cset hi .query b { s0 with aborted := true }
-  uc_norm [gmwIdealMachine_init C κ Cset]
-  erw [h1]
+  uc_norm [gmwIdealMachine_init]
+  refine (congrArg (fun p => (Machine.closeProgram p).eval.bind _)
+    (gmwIdealMachine_handle_abort C κ hne _ _)).trans ?_
   uc_norm
-  erw [h2]
-  uc_norm
-  simp
+  refine (congrArg (fun p => (Machine.closeProgram p).eval.bind _)
+    (gmwIdealMachine_handle_inl_notMem C κ Cset hi _ _ _)).trans ?_
+  uc_norm [SFEState.input, SFEState.partyOutput, Bool.false_eq_true, ↓reduceIte]
 
 /-- Against `fsfe f`, any simulator `S` whose activations at `(κ, Cset)` make `0` external
 network queries (even with arbitrary private coins) fails `gmwAbortEnv n wIn wOut i` with
@@ -385,49 +370,39 @@ theorem eval_exec_gmwAbortEnv_ideal_zero {n wIn wOut : ℕ}
     {κ : ℕ} (h0 : ∀ q sS, ProbOracleComp.IsQueryBounded (((S κ Cset).handle q).run sS) 0)
     (z : List Bool) :
     (exec (fsfe f).toProtocol S Cset (gmwAbortEnv n wIn wOut i) κ z).eval = PMF.pure false := by
-  dsimp only [exec]
-  rw [Machine.eval_run_eq_bind_closeEval]
+  let M := execMachine (fsfe f).toProtocol S κ Cset
+  rw [exec, Machine.eval_run_eq_bind_closeEval]
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨sA₀, sP₀⟩ hinit => ?_
-  have hsP0 := (mem_support_execMachine_init hinit).2
-  simp only [IdealFunctionality.toProtocol, fsfe, ProbComp.eval_pure] at hsP0
-  erw [PMF.mem_support_pure_iff] at hsP0
-  subst hsP0
+  obtain rfl : sP₀ = ({} : SFEState n (BitString wIn)) :=
+    (PMF.mem_support_pure_iff _ _).mp (mem_support_execMachine_init hinit).2
   refine Probability.PMF.map_eq_pure_iff.mpr fun ⟨b', st'⟩ hclose => ?_
   dsimp only [Machine.link, gmwAbortEnv, queryParty, queryAdv] at hclose
-  erw [Machine.runFrom_bind, Machine.closeEval_bind, PMF.mem_support_bind_iff] at hclose
-  obtain ⟨⟨_, ⟨sA₁, sP₁⟩⟩, hstep₁, hstep₂⟩ := hclose
-  erw [Machine.runFrom_query, execMachine_handle_inr, Machine.closeEval_map,
-    PMF.mem_support_map_iff] at hstep₁
-  obtain ⟨⟨⟨_, sA₁'⟩, sP₁''⟩, hlift, heq₁⟩ := hstep₁
+  obtain ⟨⟨_, ⟨sA₁, sP₁⟩⟩, hstep₁, hstep₂⟩ := (PMF.mem_support_bind_iff _ _ _).mp
+    (Machine.closeEval_bind _ _ ▸ (Machine.runFrom_bind M _ _ (sA₀, {}) ▸ hclose))
+  obtain ⟨⟨⟨_, sA₁'⟩, sP₁''⟩, hlift, heq₁⟩ := (PMF.mem_support_map_iff _ _ _).mp
+    (Machine.closeEval_map _ _ ▸ (congrArg Machine.closeEval
+      (execMachine_handle_inr (fsfe f).toProtocol S κ Cset (.inr (.inr (.inr .abort))) (sA₀, {})) ▸
+        (Machine.runFrom_query M _ (sA₀, {}) ▸ hstep₁)))
   cases heq₁
   have hLift0 : ProbOracleComp.IsQueryBounded (liftNet (n := n) (In := SFEInput (BitString wIn))
       (Out := SFEOutput (BitString wOut))
-      (((S κ Cset).handle (.inr (.inr (.inr AuthGMWBackQ.abort)))).run sA₀)) 0 :=
-    (h0 (.inr (.inr (.inr AuthGMWBackQ.abort))) sA₀).interpret
-      (by rintro (_ | _) <;> exact OracleComp.IsCostBounded.query _)
-  have hsP_eq : ({} : SFEState n (BitString wIn)) = sP₁ :=
+      (((S κ Cset).handle (.inr (.inr (.inr .abort)))).run sA₀)) 0 :=
+    (h0 (.inr (.inr (.inr .abort))) sA₀).interpret (by rintro (_ | _) <;> exact .query _)
+  obtain rfl : ({} : SFEState n (BitString wIn)) = sP₁ :=
     Machine.mem_support_closeEval_runFrom_invariant
       (corruptRouter Cset ((fsfe f).toProtocol κ Cset))
       (fun _ => False) Eq (fun _ => rfl) (fun h1 h2 => h1.trans h2) _
       (hLift0.of_le (by rintro (_ | _) <;> simp)) {} hlift fun _ _ {_} h _ => h.elim
-  subst hsP_eq
-  erw [Machine.runFrom_bind, Machine.runFrom_query] at hstep₂
-  have hstep' : (b', st') ∈
-      (PMF.pure (false, (sA₁, ({} : SFEState n (BitString wIn))))).support := by
-    by_cases hi : i ∈ Cset
-    · erw [execMachine_handle_inl_of_mem _ _ _ _ hi] at hstep₂
-      uc_norm at hstep₂
-      exact hstep₂
-    · erw [execMachine_handle_inl_of_notMem _ _ _ _ hi] at hstep₂
-      have hstep_q : (((fsfe f).toProtocol κ Cset).handle (.inl (i, .query))).run {} =
-          pure (none, {}) :=
-        congrArg (fun r => pure (r, ({} : SFEState n (BitString wIn))))
-          (by simp [SFEState.partyOutput] :
-            SFEState.partyOutput f ({} : SFEState n (BitString wIn)) i = none)
-      uc_norm [hstep_q] at hstep₂
-      exact hstep₂
-  erw [PMF.mem_support_pure_iff] at hstep'
-  exact (Prod.mk.inj hstep').1
+  have hq : Machine.closeEval ((M.handle (.inl (i, .query))).run (sA₁, {})) =
+      PMF.pure (none, (sA₁, {})) :=
+    (closeEval_execMachine_ideal_inl (fsfe f) S κ Cset i .query (sA₁, {})).trans (by
+      by_cases hi : i ∈ Cset <;>
+        uc_norm [hi, ↓reduceIte, fsfe, SFEState.input, SFEState.partyOutput, StateT.run])
+  have h2 : Machine.closeEval (M.runFrom (ProbOracleComp.query (.inl (i, SFEInput.query)) >>=
+      fun out => pure (decide (out = some .aborted))) (sA₁, {})) = PMF.pure (false, (sA₁, {})) := by
+    refine (Machine.closeEval_runFrom_query_bind M (.inl (i, .query)) _ (sA₁, {})).trans ?_
+    uc_norm [hq]
+  exact (Prod.mk.inj ((PMF.mem_support_pure_iff _ _).mp (h2 ▸ hstep₂))).1
 
 /-- Exact `= 1` distinguishing advantage of `gmwAbortEnv n wIn wOut i` between
 `maliciousGMWAuthProtocol` (against `dummyAdversary`) and `fsfe` (against any `0`-external-query
