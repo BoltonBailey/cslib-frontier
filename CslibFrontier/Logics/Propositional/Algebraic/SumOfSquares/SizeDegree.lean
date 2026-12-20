@@ -24,7 +24,6 @@ import CslibFrontier.Foundations.Data.Nat.SubPow
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.MultilinearRestriction
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.ThreeXORSeparation
 import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Tseitin
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
@@ -306,13 +305,12 @@ private lemma lift_factors_spec [DecidableEq V] {I : Set (MvPolynomial V R)} {S 
   classical
   have hinj : Set.InjOn liftF (F : Set (MvPolynomial V R)) := fun g₁ hg₁ g₂ hg₂ heq => by
     rw [← (hlift g₁ hg₁).2.2.2, ← (hlift g₂ hg₂).2.2.2, heq]
-  have hT_prop : ∀ f ∈ F.image liftF, f.totalDegree ≤ 1 ∧ f.vars ⊆ S := fun f hf => by
-    obtain ⟨g, hg, rfl⟩ := Finset.mem_image.mp hf; exact ⟨(hlift g hg).2.1, (hlift g hg).2.2.1⟩
+  have hT_prop : ∀ f ∈ F.image liftF, f.totalDegree ≤ 1 ∧ f.vars ⊆ S :=
+    Finset.forall_mem_image.2 fun g hg => ⟨(hlift g hg).2.1, (hlift g hg).2.2.1⟩
   have hT_card : #(F.image liftF) = #F := Finset.card_image_of_injOn hinj
   have hsum_deg_ge : #F ≤ ∑ g ∈ F, g.totalDegree :=
     (Finset.card_eq_sum_ones F).trans_le (Finset.sum_le_sum hpos)
-  refine ⟨fun f hf => by obtain ⟨g, hg, rfl⟩ := Finset.mem_image.mp hf; exact (hlift g hg).1,
-    hT_prop, hT_card, hsum_deg_ge,
+  refine ⟨Finset.forall_mem_image.2 fun g hg => (hlift g hg).1, hT_prop, hT_card, hsum_deg_ge,
     (Finset.sum_le_sum fun f hf => (hT_prop f hf).1).trans (by simp [hT_card, hsum_deg_ge]),
     by rw [Finset.prod_image hinj]; exact Finset.prod_congr rfl fun g hg => (hlift g hg).2.2.2⟩
 
@@ -344,16 +342,14 @@ private lemma exists_restrict_prod_diff [DecidableEq V] {S : Finset V}
       ((vars_mul _ _).trans <| Finset.union_subset
         ((vars_restrictPoly_subset v γ f).trans ((Finset.erase_subset v _).trans hf.2)) hQ'S)
     have hQdeg : Q.totalDegree + 1 ≤ #(insert f T) := by
-      have hcard : #(insert f T) = #T + 1 := Finset.card_insert_of_notMem hfT
+      rw [Finset.card_insert_of_notMem hfT, Nat.add_le_add_iff_right]
       have hprod_deg : (∏ g ∈ T, g).totalDegree ≤ #T :=
         (totalDegree_finsetProd_le_card_mul fun g hg =>
           (hT g (Finset.mem_insert_of_mem hg)).1).trans_eq (mul_one _)
-      have hd2 : (restrictPoly v γ f * Q').totalDegree ≤ #T := by
-        rcases T.eq_empty_or_nonempty with rfl | hTne
-        · simp [hQ'emp rfl]
-        · total_degree [(totalDegree_restrictPoly_le v γ f).trans hf.1, hQ'ne hTne]
-      have hQle : Q.totalDegree ≤ #T := by dsimp only [Q]; total_degree [hprod_deg, hd2]
-      omega
+      rcases T.eq_empty_or_nonempty with rfl | hTne
+      · simp [Q, hQ'emp rfl]
+      · dsimp only [Q]
+        total_degree [hprod_deg, (totalDegree_restrictPoly_le v γ f).trans hf.1, hQ'ne hTne]
     have hstep : f - restrictPoly v γ f = (if γ then 1 - X v else X v) * C c := by
       cases γ
       · simp only [c, Bool.false_eq_true, ↓reduceIte]; rw [affine_sub_restrict_false hf.1 v]; ring
@@ -410,8 +406,7 @@ private lemma cone_neg_one_sub_X_of_restrict_false
       have ht_new : (⟨t.factors.image liftF, t.weight, (1 - X v) * t.base⟩ : Summand V R).toPoly ∈
           cone I E (d + 2) := summand_toPoly_mem_cone hT_sub hw <| by
         simp only [Summand.degree_def] at hdeg ⊢
-        have : ((1 - X v) * t.base).totalDegree ≤ t.base.totalDegree + 1 := by total_degree
-        omega
+        linarith [show ((1 - X v) * t.base).totalDegree ≤ 1 + t.base.totalDegree by total_degree]
       have hQ_cone : (C t.weight * t.base ^ 2 * (1 - X v) * Q) * (X v ^ 2 - X v) ∈
           cone I E (d + 2) := mul_mem_cone_of_mem_E ⟨v, hv, rfl⟩ <| by
         rcases (t.factors.image liftF).eq_empty_or_nonempty with hTemp | hTne
@@ -420,10 +415,10 @@ private lemma cone_neg_one_sub_X_of_restrict_false
       convert add_mem_cone ht_new hQ_cone using 1
       simp only [Summand.toPoly_def]
       linear_combination -(C t.weight * t.base ^ 2 * (1 - X v) ^ 2) * hQeq
-    have hfix : (1 : MvPolynomial V R) * (X v ^ 2 - X v) ∈ cone I E (d + 2) :=
-      mul_mem_cone_of_mem_E ⟨v, hv, rfl⟩ (by total_degree)
-    convert add_mem_cone (add_mem_cone heq_cone hsum_cone) hfix using 1
-    rw [← mul_add, hsums'_eq, ref.eq]; ring
+    convert add_mem_cone (add_mem_cone heq_cone hsum_cone)
+      (mul_mem_cone_of_mem_E (h := (1 : MvPolynomial V R)) ⟨v, hv, rfl⟩ (by total_degree)) using 1
+    rw [← mul_add, hsums'_eq, ref.eq]
+    ring
 
 private lemma cone_neg_one_add_mul_of_restrict_true
     [DecidableEq V] {I₀ : Set (MvPolynomial V R)} {S : Finset V} {v : V} (hv : v ∈ S) {d : ℕ}
@@ -567,16 +562,20 @@ private lemma exists_sq_mul_finset_prod (L : List (MvPolynomial V R)) :
         by rw [List.prod_cons, hprod, Finset.prod_insert hfT]; ring,
         by rw [Finset.sum_insert hfT, List.map_cons, List.sum_cons]; omega⟩
 
+private structure ValidState
+    (S : Finset V) (I₀ : Set (MvPolynomial V R)) (sums : List (ListSummand V R)) (k : ℕ) :
+    Prop where
+  hI₀ : ∀ f ∈ I₀, f.totalDegree ≤ 1 ∧ f.vars ⊆ S
+  hfac : ∀ t ∈ sums, ∀ f ∈ t.factors, f ∈ I₀ ∪ boxIneqsOn S R
+  hw : ∀ t ∈ sums, 0 ≤ t.weight
+  hsupp : ∀ t ∈ sums, t.base.vars ⊆ S
+  hk : ∀ t ∈ sums, (t.factors.map totalDegree).sum ≤ k
+  hml : mlPoly (sums.map ListSummand.toPoly).sum = -1
+
 omit [IsStrictOrderedRing R] in
 private lemma refutableInDegree_of_wideMonoms_empty [DecidableEq V]
-    {I₀ : Set (MvPolynomial V R)} {S : Finset V} {k b : ℕ}
-    (hI₀ : ∀ f ∈ I₀, f.vars ⊆ S)
-    {sums : List (ListSummand V R)}
-    (hfac : ∀ t ∈ sums, ∀ f ∈ t.factors, f ∈ I₀ ∪ boxIneqsOn S R)
-    (hw : ∀ t ∈ sums, 0 ≤ t.weight)
-    (hsupp : ∀ t ∈ sums, t.base.vars ⊆ S)
-    (hk : ∀ t ∈ sums, (t.factors.map totalDegree).sum ≤ k)
-    (hml : mlPoly (sums.map ListSummand.toPoly).sum = -1)
+    {I₀ : Set (MvPolynomial V R)} {S : Finset V} {k b : ℕ} {sums : List (ListSummand V R)}
+    (hv : ValidState S I₀ sums k)
     (hempty : wideMonoms b (sums.map ListSummand.base) = ∅) :
     RefutableInDegree (I₀ ∪ boxIneqsOn S R) (boolAxiomsOn S R) (2 * b + k) := by
   classical
@@ -584,21 +583,19 @@ private lemma refutableInDegree_of_wideMonoms_empty [DecidableEq V]
     C t.weight * (mlPoly t.base) ^ 2 * t.factors.prod
   have hpoly_cone : ∀ t ∈ sums, polyOf t ∈
       cone (I₀ ∪ boxIneqsOn S R) (boolAxiomsOn S R) (2 * b + k) := fun t ht => by
-    have hbase_deg : (mlPoly t.base).totalDegree ≤ b := Finset.sup_le fun m hm => by
-      by_contra hgt; push Not at hgt
-      have hmem : m ∈ wideMonoms b (sums.map ListSummand.base) :=
-        mem_wideMonoms.2 ⟨⟨t.base, List.mem_map_of_mem ht, hm⟩, hgt⟩
-      simp [hempty] at hmem
+    have hbase_deg : (mlPoly t.base).totalDegree ≤ b := Finset.sup_le fun m hm =>
+      not_lt.1 fun hgt => Finset.notMem_empty m <|
+        hempty ▸ mem_wideMonoms.2 ⟨⟨t.base, List.mem_map_of_mem ht, hm⟩, hgt⟩
     obtain ⟨e, T, hTL, hprod, hTdeg⟩ := exists_sq_mul_finset_prod t.factors
     convert summand_toPoly_mem_cone (I := I₀ ∪ boxIneqsOn S R) (E := boolAxiomsOn S R)
       (d := 2 * b + k) (t := ⟨T, t.weight, mlPoly t.base * e⟩)
-      (fun f hf => hfac t ht f (hTL f hf)) (hw t ht) (by
+      (fun f hf => hv.hfac t ht f (hTL f hf)) (hv.hw t ht) (by
         simp only [Summand.degree_def]; have := totalDegree_mul (mlPoly t.base) e
-        have := hk t ht; omega) using 1
+        have := hv.hk t ht; omega) using 1
     simp only [polyOf, Summand.toPoly_def, hprod]; ring
   have hout_cone := list_sum_mem_cone (List.forall_mem_map.2 hpoly_cone)
   have hout_ml : mlPoly (sums.map polyOf).sum = -1 := by
-    rw [mlPoly_list_sum, List.map_map, ← hml, mlPoly_list_sum, List.map_map]
+    rw [mlPoly_list_sum, List.map_map, ← hv.hml, mlPoly_list_sum, List.map_map]
     exact congrArg List.sum (List.map_congr_left fun t _ =>
       mlPoly_mul_mlPoly_sq (C t.weight) t.base t.factors.prod)
   let Δ : MvPolynomial V R := (sums.map polyOf).sum + 1
@@ -609,10 +606,11 @@ private lemma refutableInDegree_of_wideMonoms_empty [DecidableEq V]
       have ht := List.getElem_mem i.isLt
       refine (vars_mul _ _).trans <| Finset.union_subset
         ((vars_mul _ _).trans <| Finset.union_subset (by simp [vars_C]) <|
-          (vars_pow _ _).trans ((vars_mlPoly_subset _).trans (hsupp _ ht))) ?_
+          (vars_pow _ _).trans ((vars_mlPoly_subset _).trans (hv.hsupp _ ht))) ?_
       rw [← Fin.prod_univ_getElem]
       exact (vars_prod _).trans <| Finset.biUnion_subset.2 fun j _ =>
-        (hfac _ ht _ (List.getElem_mem j.isLt)).elim (hI₀ _) vars_subset_of_mem_boxIneqsOn)
+        (hv.hfac _ ht _ (List.getElem_mem j.isLt)).elim (fun h => (hv.hI₀ _ h).2)
+          vars_subset_of_mem_boxIneqsOn)
     (by simp [vars_one])
   have hΔ_cone : -Δ ∈ cone (I₀ ∪ boxIneqsOn S R) (boolAxiomsOn S R) (2 * b + k) :=
     eqIdeal_le_cone <| neg_mem <| eqIdeal_mono Set.Subset.rfl
@@ -631,28 +629,17 @@ private noncomputable def restrictSums [DecidableEq V] (v : V) (γ : Bool)
       t.weight, restrictPoly v γ t.base⟩
 
 omit [IsStrictOrderedRing R] in
-private lemma restrictSums_spec [DecidableEq V]
+private lemma restrictSums_valid [DecidableEq V]
     {I₀ : Set (MvPolynomial V R)} {S : Finset V} {v : V} {k : ℕ} (γ : Bool)
-    {sums : List (ListSummand V R)}
-    (hfac : ∀ t ∈ sums, ∀ f ∈ t.factors, f ∈ I₀ ∪ boxIneqsOn S R)
-    (hw : ∀ t ∈ sums, 0 ≤ t.weight)
-    (hsupp : ∀ t ∈ sums, t.base.vars ⊆ S)
-    (hk : ∀ t ∈ sums, (t.factors.map totalDegree).sum ≤ k)
-    (hml : mlPoly (sums.map ListSummand.toPoly).sum = -1) :
-    let sums' := restrictSums v γ sums
-    (∀ t ∈ sums', ∀ f ∈ t.factors, f ∈ (restrictPoly v γ '' I₀) ∪ boxIneqsOn (S.erase v) R) ∧
-    (∀ t ∈ sums', 0 ≤ t.weight) ∧
-    (∀ t ∈ sums', t.base.vars ⊆ S.erase v) ∧
-    (∀ t ∈ sums', (t.factors.map totalDegree).sum ≤ k) ∧
-    mlPoly (sums'.map ListSummand.toPoly).sum = -1 ∧
-    (∀ t ∈ sums', ∃ s ∈ sums, t.base = restrictPoly v γ s.base) := by
+    {sums : List (ListSummand V R)} (hv : ValidState S I₀ sums k) :
+    ValidState (S.erase v) (restrictPoly v γ '' I₀) (restrictSums v γ sums) k ∧
+    ∀ q ∈ (restrictSums v γ sums).map ListSummand.base,
+      ∃ p ∈ sums.map ListSummand.base, q = restrictPoly v γ p := by
   classical
-  dsimp only
   let zeroBox : MvPolynomial V R := if γ then 1 - X v else X v
   let oneBox : MvPolynomial V R := if γ then X v else 1 - X v
   have hzeroBox : restrictPoly v γ zeroBox = 0 := by cases γ <;> simp [zeroBox, restrictPoly_X_eq]
   have honeBox : restrictPoly v γ oneBox = 1 := by cases γ <;> simp [oneBox, restrictPoly_X_eq]
-  have hC (c : R) : restrictPoly (V := V) v γ (C c) = C c := by simp [restrictPoly]
   have hprod_filt (fs : List (MvPolynomial V R)) :
       ((fs.filter fun f => !decide (f = oneBox)).map (restrictPoly v γ)).prod =
         (fs.map (restrictPoly v γ)).prod := by
@@ -661,7 +648,7 @@ private lemma restrictSums_spec [DecidableEq V]
     | cons f fs ih => by_cases hf : f = oneBox <;> simp [hf, honeBox, ih]
   have hsum_eq : ((restrictSums v γ sums).map ListSummand.toPoly).sum =
       restrictPoly v γ (sums.map ListSummand.toPoly).sum := by
-    clear hfac hw hsupp hk hml
+    clear hv
     induction sums with
     | nil => simp [restrictSums]
     | cons t L ih =>
@@ -673,19 +660,29 @@ private lemma restrictSums_spec [DecidableEq V]
             List.prod_eq_zero (List.mem_map.2 ⟨zeroBox, hz, hzeroBox⟩), mul_zero]
         simp [zeroBox, hz, ht0]
       · simp only [zeroBox, hz, decide_false, Bool.not_false, ↓reduceIte, List.map_cons,
-          List.sum_cons, ListSummand.toPoly, map_mul, map_pow, map_list_prod, hC, add_left_inj]
-        congr 1
-        exact hprod_filt t.factors
-  refine ⟨?_,
-    List.forall_mem_map.2 fun s hs => hw s (List.mem_filter.1 hs).1,
+          List.sum_cons, ListSummand.toPoly, map_mul, map_pow, map_list_prod,
+          ← algebraMap_eq, AlgHom.commutes, add_left_inj]
+        exact congrArg _ (hprod_filt t.factors)
+  refine ⟨⟨?_, ?_,
+    List.forall_mem_map.2 fun s hs => hv.hw s (List.mem_filter.1 hs).1,
     List.forall_mem_map.2 fun s hs => (vars_restrictPoly_subset v γ _).trans
-      (Finset.erase_subset_erase v (hsupp s (List.mem_filter.1 hs).1)),
-    ?_, ?_,
-    List.forall_mem_map.2 fun s hs => ⟨s, (List.mem_filter.1 hs).1, rfl⟩⟩
+      (Finset.erase_subset_erase v (hv.hsupp s (List.mem_filter.1 hs).1)),
+    List.forall_mem_map.2 fun s hs => by
+      rw [List.map_map]
+      exact ((List.sum_le_sum fun f _ => totalDegree_restrictPoly_le v γ f).trans
+        ((List.filter_sublist.map totalDegree).sum_le_sum fun _ _ => Nat.zero_le _)).trans
+        (hv.hk s (List.mem_filter.1 hs).1),
+    by
+      rw [hsum_eq]
+      cases γ <;> simp [mlPoly_restrictPoly_false, mlPoly_restrictPoly_true, hv.hml]⟩,
+    ?_⟩
+  · rintro _ ⟨f, hf, rfl⟩
+    exact ⟨(totalDegree_restrictPoly_le v γ f).trans (hv.hI₀ f hf).1,
+      (vars_restrictPoly_subset v γ f).trans (Finset.erase_subset_erase v (hv.hI₀ f hf).2)⟩
   · refine List.forall_mem_map.2 fun s hs => List.forall_mem_map.2 fun f hf => ?_
     have hs_nz : zeroBox ∉ s.factors := by simpa using (List.mem_filter.1 hs).2
     have hf_ne1 : f ≠ oneBox := by simpa using (List.mem_filter.1 hf).2
-    rcases hfac s (List.mem_filter.1 hs).1 f (List.mem_filter.1 hf).1 with hfI₀ | ⟨u, huS, hfu⟩
+    rcases hv.hfac s (List.mem_filter.1 hs).1 f (List.mem_filter.1 hf).1 with hfI₀ | ⟨u, huS, hfu⟩
     · exact Or.inl ⟨f, hfI₀, rfl⟩
     · have huv : u ≠ v := by
         rintro rfl
@@ -695,77 +692,32 @@ private lemma restrictSums_spec [DecidableEq V]
       rcases hfu with rfl | rfl
       · exact Or.inl (restrictPoly_X_ne huv γ)
       · exact Or.inr (by rw [map_sub, map_one, restrictPoly_X_ne huv γ])
-  · refine List.forall_mem_map.2 fun s hs => ?_
-    rw [List.map_map]
-    exact ((List.sum_le_sum fun f _ => totalDegree_restrictPoly_le v γ f).trans
-      ((List.filter_sublist.map totalDegree).sum_le_sum fun _ _ => Nat.zero_le _)).trans
-      (hk s (List.mem_filter.1 hs).1)
-  · rw [hsum_eq]
-    cases γ
-    · rw [mlPoly_restrictPoly_false, hml, map_neg, map_one]
-    · rw [mlPoly_restrictPoly_true, hml, map_neg, map_one]
+  · simp only [restrictSums, List.map_map, Function.comp_def, List.mem_map, List.mem_filter]
+    rintro _ ⟨s, ⟨hs, -⟩, rfl⟩
+    exact ⟨s.base, ⟨s, hs, rfl⟩, rfl⟩
 
 private theorem refutableInDegree_of_wideMonoms_mul_pow_lt [DecidableEq V]
     {N₀ b k h : ℕ} {S : Finset V} {I₀ : Set (MvPolynomial V R)}
-    {sums : List (ListSummand V R)}
-    (hSN₀ : S.card ≤ N₀)
-    (hI₀ : ∀ f ∈ I₀, f.totalDegree ≤ 1 ∧ f.vars ⊆ S)
-    (hfac : ∀ t ∈ sums, ∀ f ∈ t.factors, f ∈ I₀ ∪ boxIneqsOn S R)
-    (hw : ∀ t ∈ sums, 0 ≤ t.weight)
-    (hsupp : ∀ t ∈ sums, t.base.vars ⊆ S)
-    (hk : ∀ t ∈ sums, (t.factors.map totalDegree).sum ≤ k)
-    (hml : mlPoly (sums.map ListSummand.toPoly).sum = -1)
+    {sums : List (ListSummand V R)} (hSN₀ : S.card ≤ N₀) (hv : ValidState S I₀ sums k)
     (hlt : (wideMonoms b (sums.map ListSummand.base)).card * (N₀ - b) ^ h < N₀ ^ h) :
-    RefutableInDegree (I₀ ∪ boxIneqsOn S R) (boolAxiomsOn S R) (2 * b + k + 2 * h) := by
-  let Valid (S' : Finset V) (x : Set (MvPolynomial V R) × List (ListSummand V R)) : Prop :=
-    (∀ f ∈ x.1, f.totalDegree ≤ 1 ∧ f.vars ⊆ S') ∧
-    (∀ t ∈ x.2, ∀ f ∈ t.factors, f ∈ x.1 ∪ boxIneqsOn S' R) ∧
-    (∀ t ∈ x.2, 0 ≤ t.weight) ∧
-    (∀ t ∈ x.2, t.base.vars ⊆ S') ∧
-    (∀ t ∈ x.2, (t.factors.map totalDegree).sum ≤ k) ∧
-    mlPoly (x.2.map ListSummand.toPoly).sum = -1
-  refine wideMonoms_hitTree_induction (Valid := Valid)
+    RefutableInDegree (I₀ ∪ boxIneqsOn S R) (boolAxiomsOn S R) (2 * b + k + 2 * h) :=
+  wideMonoms_hitTree_induction
+    (Valid := fun S' (x : Set (MvPolynomial V R) × List (ListSummand V R)) =>
+      ValidState S' x.1 x.2 k)
     (polys := fun x => x.2.map ListSummand.base)
     (Goal := fun S' x h' => RefutableInDegree (x.1 ∪ boxIneqsOn S' R) (boolAxiomsOn S' R)
       (2 * b + k + 2 * h'))
     (d := b) (N₀ := N₀) (h := h) (S := S) (x := (I₀, sums))
-    (fun hx p hp => by obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hp; exact hx.2.2.2.1 t ht)
-    (fun hx hempty =>
-      (refutableInDegree_of_wideMonoms_empty (fun f hf => (hx.1 f hf).2)
-        hx.2.1 hx.2.2.1 hx.2.2.2.1 hx.2.2.2.2.1 hx.2.2.2.2.2 hempty).mono
-        Set.Subset.rfl Set.Subset.rfl (by omega))
-    (fun {S' x v h'} hx hvS => ?_) hSN₀ ⟨hI₀, hfac, hw, hsupp, hk, hml⟩ hlt
-  have hbr (γ : Bool) : Valid (S'.erase v) (restrictPoly v γ '' x.1, restrictSums v γ x.2) ∧
-      ∀ q ∈ (restrictSums v γ x.2).map ListSummand.base,
-        ∃ p ∈ x.2.map ListSummand.base, q = restrictPoly v γ p := by
-    obtain ⟨hf', hw', hs', hk', hml', hb'⟩ :=
-      restrictSums_spec γ hx.2.1 hx.2.2.1 hx.2.2.2.1 hx.2.2.2.2.1 hx.2.2.2.2.2
-    refine ⟨⟨by
-        rintro _ ⟨f, hf, rfl⟩
-        exact ⟨(totalDegree_restrictPoly_le v γ f).trans (hx.1 f hf).1,
-          (vars_restrictPoly_subset v γ f).trans (Finset.erase_subset_erase v (hx.1 f hf).2)⟩,
-      hf', hw', hs', hk', hml'⟩, fun q hq => by
-        obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hq
-        obtain ⟨s, hs, htb⟩ := hb' t ht; exact ⟨s.base, List.mem_map_of_mem hs, htb⟩⟩
-  exact ⟨(restrictPoly v false '' x.1, restrictSums v false x.2),
-    (restrictPoly v true '' x.1, restrictSums v true x.2),
-    (hbr false).1, (hbr false).2, (hbr true).1, (hbr true).2, fun href0 href1 =>
-      refutableInDegree_of_restrict_bool hvS hx.1 href0 href1⟩
-
-private lemma not_forall_eval_zero_base
-    {I : Set (MvPolynomial V R)} {d : ℕ} (r : Refutation I (booleanAxioms V R) d)
-    (hzero : ∀ t ∈ r.summands, eval (fun _ : V => (0 : R)) t.base = 0) : False := by
-  have hev := congrArg (eval (fun _ : V => (0 : R))) r.eq
-  rw [map_add, map_list_sum, map_list_sum, List.map_map, List.map_map, map_neg, map_one] at hev
-  have heq0 : (r.eqTerms.map (eval (fun _ : V => (0 : R)) ∘ fun p => p.1 * p.2)).sum = 0 :=
-    List.sum_eq_zero (List.forall_mem_map.2 fun p hp => by
-      obtain ⟨v, hv⟩ := mem_booleanAxioms.1 (r.eqTerm_mem p hp)
-      simp [← hv])
-  have hsum0 : (r.summands.map (eval (fun _ : V => (0 : R)) ∘ Summand.toPoly)).sum = 0 :=
-    List.sum_eq_zero (List.forall_mem_map.2 fun t ht => by
-      rw [Function.comp_apply, Summand.toPoly_def, map_mul, map_mul, map_pow, hzero t ht]; simp)
-  rw [heq0, hsum0, add_zero] at hev
-  linarith [zero_lt_one (α := R)]
+    (fun hx p hp => by obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hp; exact hx.hsupp t ht)
+    (fun hx hempty => (refutableInDegree_of_wideMonoms_empty hx hempty).mono
+      Set.Subset.rfl Set.Subset.rfl (by omega))
+    (fun {S' x v h'} hx hvS =>
+      let h0 := restrictSums_valid (v := v) false hx
+      let h1 := restrictSums_valid (v := v) true hx
+      ⟨(restrictPoly v false '' x.1, restrictSums v false x.2),
+       (restrictPoly v true '' x.1, restrictSums v true x.2),
+       h0.1, h0.2, h1.1, h1.2, refutableInDegree_of_restrict_bool hvS hx.hI₀⟩)
+    hSN₀ hv hlt
 
 omit [IsStrictOrderedRing R] in
 private lemma mlPoly_toListSummands_eq_neg_one
@@ -811,47 +763,52 @@ theorem exists_refutableInDegree_le_of_refutableInMonomialSize [Fintype V]
   have hbase_le : (r.summands.map fun t => t.base.support.card).sum ≤ s :=
     (Nat.le_add_left _ _).trans hrs
   let sums : List (ListSummand V R) := r.summands.map fun t => ⟨t.factors.toList, t.weight, t.base⟩
-  have hfac : ∀ t ∈ sums, ∀ f ∈ t.factors, f ∈ I₀ ∪ boxIneqsOn (Finset.univ : Finset V) R :=
-    List.forall_mem_map.2 fun t₀ ht₀ f hf =>
-      boxIneqsOn_univ (V := V) (R := R).symm ▸ r.factors_subset t₀ ht₀ (Finset.mem_toList.1 hf)
-  have hw : ∀ t ∈ sums, 0 ≤ t.weight := List.forall_mem_map.2 fun t₀ ht₀ => r.weight_nonneg t₀ ht₀
-  have hk_sums : ∀ t ∈ sums, (t.factors.map totalDegree).sum ≤ k :=
-    List.forall_mem_map.2 fun t₀ ht₀ => (Finset.sum_map_toList _ _).trans_le (hrk t₀ ht₀)
+  have hvalid : ValidState Finset.univ I₀ sums k :=
+    ⟨fun f hf => ⟨hI₀ f hf, Finset.subset_univ _⟩,
+      List.forall_mem_map.2 fun t₀ ht₀ f hf =>
+        boxIneqsOn_univ (V := V) (R := R).symm ▸ r.factors_subset t₀ ht₀ (Finset.mem_toList.1 hf),
+      List.forall_mem_map.2 fun t₀ ht₀ => r.weight_nonneg t₀ ht₀,
+      fun _ _ => Finset.subset_univ _,
+      List.forall_mem_map.2 fun t₀ ht₀ => (Finset.sum_map_toList _ _).trans_le (hrk t₀ ht₀),
+      mlPoly_toListSummands_eq_neg_one r⟩
   by_cases htriv : Fintype.card V = 0 ∨ s ≤ 1
   · have hempty : wideMonoms 0 (sums.map ListSummand.base) = ∅ := htriv.elim
       (fun hV0 => wideMonoms_eq_empty_of_card_le (fun _ _ => Finset.subset_univ _) (by simp [hV0]))
-      fun hs1' => by
+      fun hs1' => Finset.eq_empty_iff_forall_notMem.2 fun m hm => by
         let U := Finset.univ.biUnion fun i : Fin r.summands.length =>
           (mlPoly r.summands[i.val].base).support
         have hU_card : U.card ≤ 1 := Finset.card_biUnion_le.trans <|
           (Finset.sum_le_sum fun i _ => card_support_mlPoly_le _).trans <|
             (Fin.sum_univ_fun_getElem (l := r.summands)
               (f := fun t => t.base.support.card)).trans_le (hbase_le.trans hs1')
-        have h0U : 0 ∈ U := by
-          by_contra h0
-          refine not_forall_eval_zero_base r fun t ht => ?_
-          obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ht
-          rw [← eval_zero_mlPoly, show (fun _ : V => (0 : R)) = 0 from rfl, eval_zero,
-            constantCoeff_eq, ← MvPolynomial.notMem_support_iff]
-          exact fun hm0 => h0 (Finset.mem_biUnion.2 ⟨⟨i, hi⟩, Finset.mem_univ _, hm0⟩)
-        refine Finset.eq_empty_iff_forall_notMem.2 fun m hm => ?_
         obtain ⟨⟨_, hps, hmp⟩, hdeg⟩ := mem_wideMonoms.1 hm
-        simp only [sums, List.map_map, Function.comp_def, List.mem_map] at hps
-        obtain ⟨t₁, ht₁, rfl⟩ := hps
+        obtain ⟨t₁, ht₁, rfl⟩ := by simpa only [sums, List.map_map, Function.comp_def,
+          List.mem_map] using hps
         obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ht₁
-        have hm0 := Finset.card_le_one.1 hU_card m
-          (Finset.mem_biUnion.2 ⟨⟨i, hi⟩, Finset.mem_univ _, hmp⟩) 0 h0U
-        simp [hm0] at hdeg
-    have href := refutableInDegree_of_wideMonoms_empty (fun _ _ => Finset.subset_univ _)
-      hfac hw (fun _ _ => Finset.subset_univ _) hk_sums (mlPoly_toListSummands_eq_neg_one r) hempty
+        have hmU : m ∈ U := Finset.mem_biUnion.2 ⟨⟨i, hi⟩, Finset.mem_univ _, hmp⟩
+        have h0U : 0 ∉ U := fun h0 =>
+          absurd (Finset.card_le_one.1 hU_card m hmU 0 h0 ▸ hdeg) (by simp)
+        have hev := congrArg (eval (fun _ : V => (0 : R))) hvalid.hml
+        rw [eval_zero_mlPoly, map_list_sum, List.map_map, map_neg, map_one,
+          List.sum_eq_zero] at hev
+        · linarith [zero_lt_one (α := R)]
+        · rw [List.map_map]
+          refine List.forall_mem_map.2 fun t₀ ht₀ => ?_
+          obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem ht₀
+          have hzb : eval (fun _ : V => (0 : R)) r.summands[j].base = 0 := by
+            rw [← eval_zero_mlPoly, show (fun _ : V => (0 : R)) = 0 from rfl, eval_zero,
+              constantCoeff_eq, ← MvPolynomial.notMem_support_iff]
+            exact fun hm0 => h0U (Finset.mem_biUnion.2 ⟨⟨j, hj⟩, Finset.mem_univ _, hm0⟩)
+          simp only [Function.comp_apply, ListSummand.toPoly, map_mul, map_pow, hzb,
+            zero_pow two_ne_zero, mul_zero, zero_mul]
+    have href := refutableInDegree_of_wideMonoms_empty hvalid hempty
     rw [boxIneqsOn_univ, boolAxiomsOn_univ, mul_zero, zero_add] at href
     exact ⟨k, href, by linarith [Real.sqrt_nonneg ((Fintype.card V : ℝ) * Real.log s)]⟩
-  push Not at htriv
-  obtain ⟨hVpos, hs2⟩ := htriv
+  obtain ⟨hVpos, hs2⟩ := not_or.1 htriv
   set N := Fintype.card V
   set L : ℝ := (N : ℝ) * Real.log s
-  have hLpos : 0 < L :=
-    mul_pos (by exact_mod_cast Nat.pos_of_ne_zero hVpos) (Real.log_pos (by exact_mod_cast hs2))
+  have hLpos : 0 < L := mul_pos (by exact_mod_cast Nat.pos_of_ne_zero hVpos)
+    (Real.log_pos (by exact_mod_cast Nat.lt_of_not_le hs2))
   set b := ⌈√L⌉₊
   set h := ⌊L / b⌋₊ + 1
   have hsqrt : 0 < √L := Real.sqrt_pos.2 hLpos
@@ -866,19 +823,15 @@ theorem exists_refutableInDegree_le_of_refutableInMonomialSize [Fintype V]
   have hwide_le : (wideMonoms b (sums.map ListSummand.base)).card ≤ s :=
     (card_wideMonoms_le_sum_support b (sums.map ListSummand.base)).trans
       (by simpa only [sums, List.map_map, Function.comp_def] using hbase_le)
-  have href := refutableInDegree_of_wideMonoms_mul_pow_lt (S := Finset.univ) le_rfl
-    (fun f hf => ⟨hI₀ f hf, Finset.subset_univ _⟩) hfac hw (fun _ _ => Finset.subset_univ _)
-    hk_sums (mlPoly_toListSummands_eq_neg_one r)
+  have href := refutableInDegree_of_wideMonoms_mul_pow_lt (S := Finset.univ) le_rfl hvalid
     (lt_of_le_of_lt (Nat.mul_le_mul_right _ hwide_le) hsbh)
-  rw [boxIneqsOn_univ, boolAxiomsOn_univ] at href
-  refine ⟨2 * b + k + 2 * h, href, ?_⟩
+  refine ⟨2 * b + k + 2 * h,
+    boxIneqsOn_univ (V := V) (R := R) ▸ boolAxiomsOn_univ (V := V) (R := R) ▸ href, ?_⟩
   have hLb : L / b ≤ √L := (div_le_iff₀ hbpos).2 <|
     (Real.mul_self_sqrt hLpos.le).symm.trans_le (mul_le_mul_of_nonneg_left (Nat.le_ceil _) hsqrt.le)
-  have hb' : (b : ℝ) ≤ √L + 1 := (Nat.ceil_lt_add_one (Real.sqrt_nonneg L)).le
-  have hh' : (h : ℝ) ≤ √L + 1 := by
-    rw [show (h : ℝ) = (⌊L / b⌋₊ : ℝ) + 1 by simp only [h, Nat.cast_add, Nat.cast_one]]
-    linarith [(Nat.floor_le (div_nonneg hLpos.le hbpos.le)).trans hLb]
-  cast_linarith
+  have hh' : (⌊L / b⌋₊ : ℝ) ≤ √L := (Nat.floor_le (div_nonneg hLpos.le hbpos.le)).trans hLb
+  push_cast [h]
+  linarith [(Nat.ceil_lt_add_one (Real.sqrt_nonneg L)).le]
 
 /-- **Single-variable affine degree lower bounds imply exponential SoS/Psatz monomial-size lower
 bounds** (after [Atserias and Hakoniemi, Corollary 2, p. 24:7][AtseriasHakoniemi2019]): over every
@@ -957,6 +910,18 @@ end SOS.Psatz
 
 /-! ### 4. Unconditional `2 ^ Ω(n)` sparse `3-CNF` SoS size LBs & `NS/PC(𝔽₂)` separation -/
 
+private lemma div_le_sq_div_of_le_mul {n m A B x : ℝ}
+    (hn : 0 ≤ n) (hm : 0 < m) (hA : 0 < A) (hB : 0 < B)
+    (hmB : m ≤ B * n) (hx : n ≤ A * x) :
+    n / (16 * B * A ^ 2) ≤ x ^ 2 / (16 * m) := by
+  rw [div_le_div_iff₀ (by positivity) (by positivity)]
+  calc n * (16 * m) ≤ n * (16 * (B * n)) :=
+        mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hmB (by norm_num)) hn
+    _ = 16 * B * n ^ 2 := by ring
+    _ ≤ 16 * B * (A * x) ^ 2 :=
+        mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hn hx 2) (by positivity)
+    _ = x ^ 2 * (16 * B * A ^ 2) := by ring
+
 /-- **Unconditional `2 ^ Ω(n)` single-variable `0/1` SoS/Psatz monomial-size lower bound on sparse
 `3-CNFs` and exponential separation from `NS(𝔽₂)` and `PC(𝔽₂)`** (after [Atserias and Hakoniemi,
 Corollary 11, p. 24:12][AtseriasHakoniemi2019]; [Schoenebeck][Schoenebeck2008]): for every
@@ -992,43 +957,43 @@ theorem exists_threeXOR_psatz_exp_size_and_pc_separation (n : ℕ) (hn : 2 ^ 53 
           (SOS.Psatz.cnfIneqs (xorCNF H b) : Set (MvPolynomial (Fin n) R))
           (SOS.Psatz.booleanAxioms (Fin n) R) k s →
         Real.exp ((n : ℝ) / (2 ^ 102 : ℝ)) ≤ s) := by
-  obtain ⟨H, hk3, hExp⟩ := exists_threeXOR_boundaryExpander n (by omega)
-  obtain ⟨b, s, hunsat, hAT, hbs⟩ := exists_unsat_rhs_of_lt (Nat.lt_succ_self n) H
-  refine ⟨H, b, hk3, length_xorCNF_eq_four_mul hk3 b,
-    fun c hc => length_of_mem_xorCNF hk3 b hc,
-    fun ⟨a, ha⟩ => hunsat ⟨a, (eval_xorCNF_eq_true_iff H b a).1 ha⟩,
-    fun R _ _ =>
-      let ⟨P, hP, hsz, hdeg⟩ := exists_ns_refutation_xorCNF_of_charP_two (R := R) hk3 hAT hbs
-      ⟨P, hP, hdeg, hsz⟩,
-    fun R _ _ _ =>
-      let ⟨P, hP, hsz, hdeg⟩ := exists_ns_refutation_xorCNF_of_charP_two (R := R) hk3 hAT hbs
-      let ⟨ls, hls, h1, hls_sz, hls_deg⟩ := PC.exists_refutation_of_ns hP hsz hdeg
-      ⟨ls, hls, h1, hls_deg, hls_sz⟩,
-    fun R _ _ _ k sz hk hs => ?_⟩
+  obtain ⟨H, b, hk3, hlen, hcl, hunsat, -, hns, hpc, -, hpsatz⟩ :=
+    exists_threeXOR_ns_pc_vs_sos_separation.{u} n (by omega)
+  refine ⟨H, b, hk3, hlen, hcl, hunsat, hns, hpc, fun R _ _ _ k sz hk hs => ?_⟩
   set D : ℕ := n / 2 ^ 48 + 1
   have hD : ∀ d, SOS.Psatz.RefutableInDegree
       (SOS.Psatz.cnfIneqs (xorCNF H b) : Set (MvPolynomial (Fin n) R))
       (SOS.Psatz.booleanAxioms (Fin n) R) d → D ≤ d := fun d hd => by
     by_contra hlt
-    exact not_psatz_refutableInDegree_xorCNF (d := n / 2 ^ 48) hk3 hExp (by omega) b
-      (hd.mono Set.Subset.rfl Set.Subset.rfl (by omega))
+    exact hpsatz R (hd.mono Set.Subset.rfl Set.Subset.rfl (by omega))
   have hsz := SOS.Psatz.exp_le_of_cnf_refutableInMonomialSize hD (by dsimp only [D]; omega) hs
   refine le_trans (Real.exp_le_exp.mpr ?_) hsz
   rw [Fintype.card_fin]
   have hn_pos : (0 : ℝ) < n := by positivity
-  have hD_ge : (n : ℝ) / 2 ^ 48 ≤ D := by
-    have : n ≤ 2 ^ 48 * D := by dsimp only [D]; omega
-    cast_linarith
-  have hk_le : (k : ℝ) ≤ (n : ℝ) / 2 ^ 50 := by
-    have : k * 2 ^ 50 ≤ n := by have := Nat.div_mul_le_self n (2 ^ 50); nlinarith
-    cast_linarith
-  have hx : (n : ℝ) / 2 ^ 49 ≤ (D : ℝ) - k - 4 := by cast_linarith
-  have hsq := pow_le_pow_left₀ (by positivity) hx 2
-  rw [div_le_div_iff₀ (by positivity) (by positivity)]
-  have hident : (n : ℝ) * (16 * n) = ((n : ℝ) / 2 ^ 49) ^ 2 * (2 ^ 102 : ℝ) := by ring
-  nlinarith
+  have hx_nat : n + 2 ^ 49 * (k + 4) ≤ 2 ^ 49 * D := by
+    have hD_nat : n < 2 ^ 48 * D := by
+      dsimp only [D]
+      linarith [Nat.lt_div_mul_add (a := n) (b := 2 ^ 48) (by decide)]
+    have hk_nat : 2 ^ 50 * k ≤ n := by
+      rw [mul_comm]
+      exact (Nat.mul_le_mul_right _ hk).trans (Nat.div_mul_le_self n _)
+    linarith
+  have hx : (n : ℝ) ≤ (2 ^ 49 : ℝ) * ((D : ℝ) - k - 4) := by
+    have hR : (n : ℝ) + (2 ^ 49 : ℝ) * ((k : ℝ) + 4) ≤ (2 ^ 49 : ℝ) * D := by exact_mod_cast hx_nat
+    linarith
+  convert div_le_sq_div_of_le_mul (B := 1) hn_pos.le hn_pos (by positivity) one_pos (by linarith) hx
+    using 2
+  norm_num
 
 /-! ### 5. Bounded-degree Tseitin single-variable `0/1` `SOS.Psatz` exponential size lower bounds -/
+
+private lemma card_pos_of_minBalancedCut_ne_zero {V E : Type*} [Fintype V] [DecidableEq V]
+    [Fintype E] {ends : E → Sym2 V} (hV2 : 2 ≤ Fintype.card V)
+    (hcut : Multigraph.minBalancedCut ends ≠ 0) : 0 < Fintype.card E := by
+  by_contra h0
+  have : IsEmpty E := Fintype.card_eq_zero_iff.mp (by omega)
+  obtain ⟨S, -, -, hS⟩ := Multigraph.exists_card_edgeCut_eq_minBalancedCut ends hV2
+  exact hcut (by rw [← hS, Finset.eq_empty_of_isEmpty (Multigraph.edgeCut ends S)]; simp)
 
 namespace Tseitin
 
@@ -1051,8 +1016,10 @@ theorem exp_edgeExpansion_le_of_psatz_refutableInMonomialSize {V D : Type*} [Fin
     Real.exp ((G.edgeExpansion * Fintype.card V / (6 * Fintype.card D) - k - 4) ^ 2 /
       (16 * Fintype.card V * Fintype.card D)) ≤ s := by
   have hh : 0 < G.edgeExpansion := lt_of_le_of_ne G.edgeExpansion_nonneg fun h => by
-    rw [← h, zero_mul, zero_div] at hG; linarith [Nat.cast_nonneg (α := ℝ) k]
+    rw [← h, zero_mul, zero_div] at hG
+    linarith [Nat.cast_nonneg (α := ℝ) k]
   have hV2 : 2 ≤ Fintype.card V := G.two_le_card_of_edgeExpansion_pos hh
+  have hVpos : (0 : ℝ) < Fintype.card V := by exact_mod_cast (by omega : 0 < Fintype.card V)
   have hconn : (Multigraph.toSimpleGraph G.edgeEnds).Connected :=
     G.toSimpleGraph_edgeEnds ▸ G.connected_toSimpleGraph_of_edgeExpansion_pos hh
   let Δ := Fintype.card D
@@ -1064,33 +1031,29 @@ theorem exp_edgeExpansion_le_of_psatz_refutableInMonomialSize {V D : Type*} [Fin
     have hcut : G.edgeExpansion * Fintype.card V / 3 ≤ ((2 * Δ * d : ℕ) : ℝ) :=
       G.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le <|
         SOS.Psatz.minBalancedCut_le_of_tseitinFormula hconn hV2 G.card_incidence_edgeEnds_le hd
-    refine Nat.ceil_le.2 ?_
-    rw [div_le_iff₀ (by positivity)]
-    cast_nlinarith
+    rw [Nat.ceil_le, div_le_iff₀ (by positivity)]
+    rw [div_le_iff₀ (by norm_num)] at hcut
+    push_cast at hcut
+    linarith
   have hD₀_ge : G.edgeExpansion * Fintype.card V / (6 * Δ) ≤ D₀ := Nat.le_ceil _
   have hkD : k + 4 ≤ D₀ := by exact_mod_cast (hG.trans hD₀_ge : (k : ℝ) + 4 ≤ D₀)
   have hsz := SOS.Psatz.exp_le_of_cnf_refutableInMonomialSize hD₀ hkD hs
   refine le_trans (Real.exp_le_exp.mpr ?_) hsz
-  have hEpos : 0 < Fintype.card G.edges := by
-    by_contra h0
-    have : IsEmpty G.edges := Fintype.card_eq_zero_iff.mp (by omega)
-    obtain ⟨S, -, -, hS⟩ := Multigraph.exists_card_edgeCut_eq_minBalancedCut G.edgeEnds hV2
-    have hcut0 : Multigraph.minBalancedCut G.edgeEnds ≤ (0 : ℕ) := by
-      rw [← hS, Finset.eq_empty_of_isEmpty (Multigraph.edgeCut G.edgeEnds S)]; simp
-    have hle := G.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le hcut0
-    cast_nlinarith
+  have hEpos : 0 < Fintype.card G.edges := card_pos_of_minBalancedCut_ne_zero hV2 fun hcut0 => by
+    have hle := G.edgeExpansion_mul_card_div_three_le_of_minBalancedCut_le (k := 0) hcut0.le
+    have : 0 < G.edgeExpansion * Fintype.card V / 3 := by positivity
+    linarith [Nat.cast_zero (R := ℝ)]
   have hcard : (Fintype.card G.edges : ℝ) ≤ Fintype.card V * Δ := by
-    exact_mod_cast
-      (by rw [Fintype.card_coe]; exact G.card_edges_le : Fintype.card G.edges ≤ Fintype.card V * Δ)
+    exact_mod_cast (Fintype.card_coe G.edges).trans_le G.card_edges_le
   have hnum : (G.edgeExpansion * Fintype.card V / (6 * Δ) - k - 4) ^ 2 ≤
       ((D₀ : ℝ) - k - 4) ^ 2 :=
     pow_le_pow_left₀ (by linarith) (by linarith) 2
-  have hVDpos : (0 : ℝ) < 16 * Fintype.card V * Δ := by cast_linarith
   calc (G.edgeExpansion * Fintype.card V / (6 * Δ) - k - 4) ^ 2 / (16 * Fintype.card V * Δ)
       ≤ ((D₀ : ℝ) - k - 4) ^ 2 / (16 * Fintype.card V * Δ) :=
-        div_le_div_of_nonneg_right hnum hVDpos.le
+        div_le_div_of_nonneg_right hnum (by positivity)
     _ ≤ ((D₀ : ℝ) - k - 4) ^ 2 / (16 * Fintype.card G.edges) :=
-        div_le_div_of_nonneg_left (sq_nonneg _) (by positivity) (by linarith)
+        div_le_div_of_nonneg_left (sq_nonneg _) (by positivity)
+          (by rw [mul_assoc]; exact mul_le_mul_of_nonneg_left hcard (by norm_num))
 
 end Tseitin
 
@@ -1134,33 +1097,28 @@ theorem exists_forall_psatz_refutableInMonomialSize_exp_le :
           _ ≤ 18000 * (2 * (120 : ℕ∞) * d) := by
             gcongr; simpa only [Nat.cast_ofNat] using hle
           _ = ((4320000 * d : ℕ) : ℕ∞) := by push_cast; ring
-      have hnat : n ≤ 4320000 * d := Nat.cast_le.1 hbound
-      exact Nat.div_le_of_le_mul hnat
+      exact Nat.div_le_of_le_mul (Nat.cast_le.1 hbound)
     have hsz := SOS.Psatz.exp_le_of_cnf_refutableInMonomialSize hD₀ (by dsimp only [D₀]; omega) hs
     refine le_trans (Real.exp_le_exp.mpr ?_) hsz
     have hm_pos : 0 < m := by
-      by_contra h0
-      have : IsEmpty (Fin m) := Fintype.card_eq_zero_iff.mp (by simp; omega)
-      obtain ⟨S, -, -, hS⟩ :=
-        Multigraph.exists_card_edgeCut_eq_minBalancedCut ends (by simpa using (by omega : 2 ≤ n))
-      rw [← hS, Finset.eq_empty_of_isEmpty (Multigraph.edgeCut ends S), Finset.card_empty] at hcut
-      simp at hcut; omega
+      simpa only [Fintype.card_fin] using card_pos_of_minBalancedCut_ne_zero
+        (ends := ends) (by simpa using (by omega : 2 ≤ n)) (fun h0 => by simp [h0] at hcut; omega)
     rw [Fintype.card_fin]
-    have hD₀_R : (n : ℝ) / 4500000 - 3 ≤ D₀ := by
-      have h1 : (n / 4320000 : ℕ) * 4320000 + 4320000 > n := by
-        have := Nat.lt_div_mul_add (a := n) (b := 4320000) (by decide); omega
-      cast_linarith
-    have hkR : (k : ℝ) ≤ (n : ℝ) / 10 ^ 7 := by
-      have : k * 10 ^ 7 ≤ n := by have := Nat.div_mul_le_self n (10 ^ 7); nlinarith
-      cast_linarith
-    have hx : (n : ℝ) / (10 ^ 7 : ℝ) ≤ (D₀ : ℝ) - k - 4 := by cast_linarith
-    have hsq := pow_le_pow_left₀ (by positivity) hx 2
-    have hmR : (m : ℝ) ≤ 120 * n := by exact_mod_cast hm
-    have hmposR : (0 : ℝ) < m := by exact_mod_cast hm_pos
-    rw [div_le_div_iff₀ (by positivity) (by positivity)]
-    have h1 : (n : ℝ) * (16 * m) ≤ 1920 * n ^ 2 := by nlinarith
-    have h2 : 1920 * (n : ℝ) ^ 2 = ((n : ℝ) / 10 ^ 7) ^ 2 * (1920 * (10 ^ 7 : ℝ) ^ 2) := by ring
-    nlinarith
+    have hx_nat : n + 10 ^ 7 * (k + 4) ≤ 10 ^ 7 * D₀ := by
+      have hD_nat : n < 4320000 * D₀ + 4320000 := by
+        dsimp only [D₀]
+        linarith [Nat.lt_div_mul_add (a := n) (b := 4320000) (by decide)]
+      have hk_nat : 10 ^ 7 * k ≤ n := by
+        rw [mul_comm]
+        exact (Nat.mul_le_mul_right _ hk).trans (Nat.div_mul_le_self n _)
+      linarith
+    have hx : (n : ℝ) ≤ (10 ^ 7 : ℝ) * ((D₀ : ℝ) - k - 4) := by
+      have hR : (n : ℝ) + (10 ^ 7 : ℝ) * ((k : ℝ) + 4) ≤ (10 ^ 7 : ℝ) * D₀ := by
+        exact_mod_cast hx_nat
+      linarith
+    convert div_le_sq_div_of_le_mul (m := (m : ℝ)) (B := 120) (Nat.cast_nonneg n)
+      (by exact_mod_cast hm_pos) (by positivity) (by norm_num) (by exact_mod_cast hm) hx using 2
+    norm_num
 
 end CNF
 end Cslib.Logic.PL

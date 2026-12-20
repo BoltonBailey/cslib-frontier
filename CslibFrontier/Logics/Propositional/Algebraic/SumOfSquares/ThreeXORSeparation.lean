@@ -23,15 +23,7 @@ import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.UnitSum
-import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Nullstellensatz
-import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.TotalDegree
-import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
-import Mathlib.Algebra.CharP.Two
-import Mathlib.Algebra.MvPolynomial.Basic
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Nat.Choose.Basic
-import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -161,91 +153,72 @@ private lemma two_mul_card_biUnion_le {m n : ℕ} {H : Fin m → Finset (Fin n)}
     2 * #(S.biUnion H) ≤ 3 * #S + #(uniqueBoundary H S) := by
   have hdouble : ∑ v ∈ S.biUnion H, #{e ∈ S | v ∈ H e} = 3 * #S := by
     calc ∑ v ∈ S.biUnion H, #{e ∈ S | v ∈ H e}
-        = ∑ v ∈ S.biUnion H, ∑ e ∈ S, if v ∈ H e then 1 else 0 := by
-          refine Finset.sum_congr rfl fun v _ => ?_
-          rw [Finset.card_filter]
+        = ∑ v ∈ S.biUnion H, ∑ e ∈ S, if v ∈ H e then 1 else 0 := by simp_rw [Finset.card_filter]
       _ = ∑ e ∈ S, ∑ v ∈ S.biUnion H, if v ∈ H e then 1 else 0 := Finset.sum_comm
-      _ = ∑ e ∈ S, #(H e) := by
-          refine Finset.sum_congr rfl fun e he => ?_
-          rw [← Finset.card_filter]
-          congr 1
-          ext v
-          simp only [mem_filter, mem_biUnion]
-          exact ⟨fun h => h.2, fun hv => ⟨⟨e, he, hv⟩, hv⟩⟩
-      _ = 3 * #S := by
-          simp only [hk, Finset.sum_const, smul_eq_mul, mul_comm]
-  have hsub : uniqueBoundary H S ⊆ S.biUnion H := by
-    intro v hv
-    have h1 : #{e ∈ S | v ∈ H e} = 1 := (mem_filter.1 hv).2
-    obtain ⟨e, he⟩ := Finset.card_pos.1 (by omega : 0 < #{e ∈ S | v ∈ H e})
+      _ = ∑ e ∈ S, #(H e) := Finset.sum_congr rfl fun e he => by
+          rw [← Finset.card_filter, Finset.filter_mem_eq_inter,
+            Finset.inter_eq_right.2 (subset_biUnion_of_mem H he)]
+      _ = 3 * #S := by simp only [hk, Finset.sum_const, smul_eq_mul, mul_comm]
+  have hsub : uniqueBoundary H S ⊆ S.biUnion H := fun v hv => by
+    obtain ⟨e, he⟩ := Finset.card_pos.1 (by rw [(mem_filter.1 hv).2]; exact Nat.zero_lt_one)
     exact mem_biUnion.2 ⟨e, (mem_filter.1 he).1, (mem_filter.1 he).2⟩
   have hlow : ∑ v ∈ S.biUnion H, (if v ∈ uniqueBoundary H S then 1 else 2) ≤
       ∑ v ∈ S.biUnion H, #{e ∈ S | v ∈ H e} := by
     refine Finset.sum_le_sum fun v hv => ?_
     split_ifs with hvb
-    · have h1 : #{e ∈ S | v ∈ H e} = 1 := (mem_filter.1 hvb).2
-      omega
+    · have := (mem_filter.1 hvb).2; omega
     · obtain ⟨e, heS, hve⟩ := mem_biUnion.1 hv
-      have hpos : 1 ≤ #{e ∈ S | v ∈ H e} :=
-        Finset.card_pos.2 ⟨e, mem_filter.2 ⟨heS, hve⟩⟩
-      have hne1 : #{e ∈ S | v ∈ H e} ≠ 1 := fun h1 =>
-        hvb (mem_filter.2 ⟨mem_univ v, h1⟩)
+      have hpos : 1 ≤ #{e ∈ S | v ∈ H e} := Finset.card_pos.2 ⟨e, mem_filter.2 ⟨heS, hve⟩⟩
+      have hne1 : #{e ∈ S | v ∈ H e} ≠ 1 := fun h1 => hvb (mem_filter.2 ⟨mem_univ v, h1⟩)
       omega
   have hsplit : ∑ v ∈ S.biUnion H, (if v ∈ uniqueBoundary H S then 1 else 2) +
       #(uniqueBoundary H S) = 2 * #(S.biUnion H) := by
-    have h1 : ∑ v ∈ S.biUnion H, (if v ∈ uniqueBoundary H S then 1 else 2) +
-        ∑ v ∈ S.biUnion H, (if v ∈ uniqueBoundary H S then 1 else 0) =
-        ∑ _ ∈ S.biUnion H, 2 := by
-      rw [← Finset.sum_add_distrib]
-      refine Finset.sum_congr rfl fun v _ => by split_ifs <;> rfl
     have h2 : ∑ v ∈ S.biUnion H, (if v ∈ uniqueBoundary H S then 1 else 0) =
         #(uniqueBoundary H S) := by
-      rw [← Finset.card_filter]
-      congr 1
-      ext v
-      simp only [mem_filter]
-      exact ⟨fun h => h.2, fun hv => ⟨hsub hv, hv⟩⟩
-    rw [h2, Finset.sum_const, smul_eq_mul, mul_comm] at h1
-    exact h1
+      rw [← Finset.card_filter, Finset.filter_mem_eq_inter, Finset.inter_eq_right.2 hsub]
+    rw [← h2, ← Finset.sum_add_distrib]
+    calc ∑ v ∈ S.biUnion H, ((if v ∈ uniqueBoundary H S then 1 else 2) +
+            if v ∈ uniqueBoundary H S then 1 else 0)
+        = ∑ _ ∈ S.biUnion H, 2 := Finset.sum_congr rfl fun _ _ => by split_ifs <;> rfl
+      _ = 2 * #(S.biUnion H) := by simp [mul_comm]
   omega
 
 private lemma choose_three_div_le {u n : ℕ} (hn : 6 ≤ n) :
     (u.choose 3 : ℝ) / (n.choose 3 : ℝ) ≤ 2 * ((u : ℝ) / (n : ℝ)) ^ 3 := by
   have hchoose6 (a : ℕ) : 6 * a.choose 3 = a * (a - 1) * (a - 2) := by
     have h := Nat.descFactorial_eq_factorial_mul_choose a 3
-    have hfac : Nat.factorial 3 = 6 := rfl
-    rw [hfac, Nat.descFactorial_succ, Nat.descFactorial_succ, Nat.descFactorial_succ,
+    simp only [Nat.factorial_succ, Nat.factorial_zero, Nat.descFactorial_succ,
       Nat.descFactorial_zero, Nat.sub_zero, mul_one] at h
-    rw [← h]; ring
+    linarith
   have hu_le : (6 * u.choose 3 : ℝ) ≤ (u : ℝ) ^ 3 := by
-    have hnat : 6 * u.choose 3 ≤ u ^ 3 := by
+    exact_mod_cast (by
       rw [hchoose6]
       calc u * (u - 1) * (u - 2) ≤ u * u * u :=
             Nat.mul_le_mul (Nat.mul_le_mul_left u (Nat.sub_le u 1)) (Nat.sub_le u 2)
-        _ = u ^ 3 := by ring
-    exact_mod_cast hnat
+        _ = u ^ 3 := by ring : 6 * u.choose 3 ≤ u ^ 3)
   have hn_ge : (n : ℝ) ^ 3 ≤ 2 * (6 * n.choose 3 : ℝ) := by
-    have hnat : n ^ 3 ≤ 2 * (6 * n.choose 3) := by
+    have h1 : n * n ≤ 2 * (n - 1) * (n - 2) := by
+      obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hn
+      rw [show 6 + m - 1 = 5 + m by omega, show 6 + m - 2 = 4 + m by omega]
+      nlinarith
+    exact_mod_cast (by
       rw [hchoose6]
-      have h1 : 2 * (n - 1) * (n - 2) ≥ n * n := by
-        zify [show 1 ≤ n by omega, show 2 ≤ n by omega]
-        nlinarith
       calc n ^ 3 = n * (n * n) := by ring
         _ ≤ n * (2 * (n - 1) * (n - 2)) := Nat.mul_le_mul_left n h1
-        _ = 2 * (n * (n - 1) * (n - 2)) := by ring
-    exact_mod_cast hnat
+        _ = 2 * (n * (n - 1) * (n - 2)) := by ring : n ^ 3 ≤ 2 * (6 * n.choose 3))
   have hn_pos : (0 : ℝ) < n := by positivity
-  have hnc_pos : (0 : ℝ) < (n.choose 3 : ℝ) := by
-    have : 0 < n.choose 3 := Nat.choose_pos (by omega)
-    exact_mod_cast this
-  rw [div_pow, div_le_iff₀ hnc_pos]
-  have hmul : (u.choose 3 : ℝ) * (n : ℝ) ^ 3 ≤
-      2 * (u : ℝ) ^ 3 * (n.choose 3 : ℝ) := by
-    nlinarith
-  have hdiv : (u.choose 3 : ℝ) ≤ 2 * (u : ℝ) ^ 3 * (n.choose 3 : ℝ) / (n : ℝ) ^ 3 :=
-    (le_div_iff₀ (pow_pos hn_pos 3)).2 hmul
-  linarith [show 2 * ((u : ℝ) ^ 3 / (n : ℝ) ^ 3) * (n.choose 3 : ℝ) =
-    2 * (u : ℝ) ^ 3 * (n.choose 3 : ℝ) / (n : ℝ) ^ 3 by ring]
+  have hnc_pos : (0 : ℝ) < (n.choose 3 : ℝ) := by exact_mod_cast Nat.choose_pos (by omega : 3 ≤ n)
+  rw [div_pow, div_le_iff₀ hnc_pos,
+    show 2 * ((u : ℝ) ^ 3 / (n : ℝ) ^ 3) * (n.choose 3 : ℝ) =
+      2 * (u : ℝ) ^ 3 * (n.choose 3 : ℝ) / (n : ℝ) ^ 3 by ring,
+    le_div_iff₀ (pow_pos hn_pos 3)]
+  calc (u.choose 3 : ℝ) * (n : ℝ) ^ 3
+      ≤ (u.choose 3 : ℝ) * (2 * (6 * (n.choose 3 : ℝ))) :=
+        mul_le_mul_of_nonneg_left hn_ge (Nat.cast_nonneg _)
+    _ = 2 * (6 * (u.choose 3 : ℝ)) * (n.choose 3 : ℝ) := by ring
+    _ ≤ 2 * (u : ℝ) ^ 3 * (n.choose 3 : ℝ) :=
+        mul_le_mul_of_nonneg_right
+          (mul_le_mul_of_nonneg_left hu_le (by norm_num)) (Nat.cast_nonneg _)
 
 private lemma card_badThreeXORPair (n : ℕ) (S : Finset (Fin (n + 1))) (U : Finset (Fin n)) :
     #(Finset.univ.filter fun H : Fin (n + 1) → {t : Finset (Fin n) // #t = 3} =>
@@ -253,27 +226,24 @@ private lemma card_badThreeXORPair (n : ℕ) (S : Finset (Fin (n + 1))) (U : Fin
       ((#U).choose 3) ^ #S * (n.choose 3) ^ (n + 1 - #S) := by
   classical
   let Tri := {t : Finset (Fin n) // #t = 3}
-  let TriU := {t : Finset (Fin n) // t ⊆ U ∧ #t = 3}
+  let TriSub (A : Finset (Fin n)) := {t : Finset (Fin n) // t ⊆ A ∧ #t = 3}
+  have hcard_sub (A : Finset (Fin n)) : Fintype.card (TriSub A) = (#A).choose 3 := by
+    rw [← card_powersetCard, ← Fintype.card_coe]
+    exact Fintype.card_congr
+      { toFun := fun t => ⟨t.val, mem_powersetCard.2 t.property⟩
+        invFun := fun t => ⟨t.val, mem_powersetCard.1 t.property⟩
+        left_inv := fun _ => rfl
+        right_inv := fun _ => rfl }
   have hTri_card : Fintype.card Tri = n.choose 3 := by
-    have heq : Fintype.card Tri = #((Finset.univ : Finset (Fin n)).powersetCard 3) := by
-      rw [← Fintype.card_coe]
-      exact Fintype.card_congr
-        { toFun := fun t => ⟨t.val, mem_powersetCard.2 ⟨subset_univ _, t.property⟩⟩
-          invFun := fun t => ⟨t.val, (mem_powersetCard.1 t.property).2⟩
+    have heq : Fintype.card Tri = Fintype.card (TriSub Finset.univ) :=
+      Fintype.card_congr
+        { toFun := fun t => ⟨t.val, subset_univ _, t.property⟩
+          invFun := fun t => ⟨t.val, t.property.2⟩
           left_inv := fun _ => rfl
           right_inv := fun _ => rfl }
-    rw [heq, card_powersetCard, card_univ, Fintype.card_fin]
-  have hTriU_card : Fintype.card TriU = (#U).choose 3 := by
-    have heq : Fintype.card TriU = #(U.powersetCard 3) := by
-      rw [← Fintype.card_coe]
-      exact Fintype.card_congr
-        { toFun := fun t => ⟨t.val, mem_powersetCard.2 t.property⟩
-          invFun := fun t => ⟨t.val, mem_powersetCard.1 t.property⟩
-          left_inv := fun _ => rfl
-          right_inv := fun _ => rfl }
-    rw [heq, card_powersetCard]
+    rw [heq, hcard_sub, card_univ, Fintype.card_fin]
   have hbij : #(Finset.univ.filter fun H : Fin (n + 1) → Tri => ∀ e ∈ S, (H e).val ⊆ U) =
-      Fintype.card ((S → TriU) × (({e | e ∉ S} : Finset _) → Tri)) := by
+      Fintype.card ((S → TriSub U) × ((Sᶜ : Finset (Fin (n + 1))) → Tri)) := by
     rw [← Fintype.card_coe]
     refine Fintype.card_congr
       { toFun := fun H =>
@@ -282,26 +252,17 @@ private lemma card_badThreeXORPair (n : ℕ) (S : Finset (Fin (n + 1))) (U : Fin
            fun e => H.val e.val)
         invFun := fun p =>
           ⟨fun e => if he : e ∈ S then ⟨(p.1 ⟨e, he⟩).val, (p.1 ⟨e, he⟩).property.2⟩
-            else p.2 ⟨e, mem_filter.2 ⟨mem_univ e, he⟩⟩,
+            else p.2 ⟨e, mem_compl.2 he⟩,
            mem_filter.2 ⟨mem_univ _, fun e he => by
              simp only [he, ↓reduceDIte]
              exact (p.1 ⟨e, he⟩).property.1⟩⟩
-        left_inv := fun H => by
-          ext e
-          by_cases he : e ∈ S <;> simp only [he, ↓reduceDIte]
+        left_inv := fun H => by ext e; by_cases he : e ∈ S <;> simp only [he, ↓reduceDIte]
         right_inv := fun p => by
           ext e
           · simp only [e.property, ↓reduceDIte]
-          · have hne : e.val ∉ S := (mem_filter.1 e.property).2
-            simp only [hne, ↓reduceDIte] }
+          · simp only [mem_compl.1 e.property, ↓reduceDIte] }
   rw [hbij, Fintype.card_prod, Fintype.card_fun, Fintype.card_fun, Fintype.card_coe,
-    Fintype.card_coe, hTriU_card, hTri_card]
-  congr 2
-  have hcomp : #{e : Fin (n + 1) | e ∉ S} = #Sᶜ := by
-    congr 1
-    ext e
-    simp only [mem_filter, mem_univ, true_and, mem_compl]
-  rw [hcomp, card_compl, Fintype.card_fin]
+    Fintype.card_coe, hcard_sub, hTri_card, card_compl, Fintype.card_fin]
 
 private lemma threeXOR_unionBound_term_le {n s : ℕ} (hn : 2 ^ 48 ≤ n) (hs2 : 2 ≤ s)
     (hsr : s ≤ n / 2 ^ 44) :
@@ -316,8 +277,8 @@ private lemma threeXOR_unionBound_term_le {n s : ℕ} (hn : 2 ^ 48 ≤ n) (hs2 :
   have hn_pos : (0 : ℝ) < n := by positivity
   have h1 : ((n + 1).choose s : ℝ) ≤ (4 * (n : ℝ) / (s : ℝ)) ^ s := by
     refine (Nat.choose_le_three_mul_div_pow (n + 1) s).trans (pow_le_pow_left₀ (by positivity) ?_ s)
-    have h3n : 3 ≤ n := by omega
-    exact div_le_div_of_nonneg_right (by cast_linarith [h3n]) (by positivity)
+    refine div_le_div_of_nonneg_right ?_ hs_pos.le
+    exact_mod_cast (by omega : 3 * (n + 1) ≤ 4 * n)
   have h2 : (n.choose u : ℝ) ≤ (3 * (n : ℝ) / (u : ℝ)) ^ u :=
     Nat.choose_le_three_mul_div_pow n u
   have h3 : ((u.choose 3 : ℝ) / (n.choose 3 : ℝ)) ^ s ≤ (2 * ((u : ℝ) / (n : ℝ)) ^ 3) ^ s :=
@@ -330,18 +291,13 @@ private lemma threeXOR_unionBound_term_le {n s : ℕ} (hn : 2 ^ 48 ≤ n) (hs2 :
       rw [← pow_add, Nat.add_sub_cancel' (by omega)]
     have hn_split : (n : ℝ) ^ (3 * s) = (n : ℝ) ^ s * (n : ℝ) ^ u * (n : ℝ) ^ (2 * s - u) := by
       rw [← pow_add, ← pow_add, show s + u + (2 * s - u) = 3 * s by omega]
+    have h8 : (4 : ℝ) ^ s * (2 : ℝ) ^ s = (8 : ℝ) ^ s := by rw [← mul_pow]; norm_num
     rw [div_pow, mul_pow, div_pow, mul_pow, mul_pow, div_pow, div_pow, ← pow_mul, ← pow_mul,
       hu_split, hn_split]
     field_simp
-    have h8 : (4 : ℝ) ^ s * (2 : ℝ) ^ s = (8 : ℝ) ^ s := by
-      rw [← mul_pow]
-      norm_num
-    linarith [show (4 : ℝ) ^ s * (3 : ℝ) ^ u * (2 : ℝ) ^ s = (8 : ℝ) ^ s * (3 : ℝ) ^ u by
-      rw [← h8]
-      ring]
-  have h3u : (3 : ℝ) ^ u ≤ (9 : ℝ) ^ s := by
-    calc (3 : ℝ) ^ u ≤ (3 : ℝ) ^ (2 * s) := pow_le_pow_right₀ (by norm_num) hu_le_2s
-      _ = (9 : ℝ) ^ s := by rw [pow_mul]; norm_num
+    exact h8
+  have h3u : (3 : ℝ) ^ u ≤ (9 : ℝ) ^ s :=
+    (pow_le_pow_right₀ (by norm_num) hu_le_2s).trans_eq (by rw [pow_mul]; norm_num)
   have hu_pow : (u : ℝ) ^ (3 * s - u) ≤ (8 : ℝ) ^ s * (s : ℝ) ^ (3 * s - u) := by
     have hu2s : (u : ℝ) ≤ 2 * (s : ℝ) := by exact_mod_cast hu_le_2s
     calc (u : ℝ) ^ (3 * s - u) ≤ (2 * (s : ℝ)) ^ (3 * s - u) :=
@@ -355,14 +311,14 @@ private lemma threeXOR_unionBound_term_le {n s : ℕ} (hn : 2 ^ 48 ≤ n) (hs2 :
       (8 : ℝ) ^ s * ((s : ℝ) / (n : ℝ)) ^ (2 * s - u) := by
     have hss : (s : ℝ) ^ (3 * s - u) = (s : ℝ) ^ s * (s : ℝ) ^ (2 * s - u) := by
       rw [← pow_add, show s + (2 * s - u) = 3 * s - u by omega]
-    rw [div_pow]
     calc (u : ℝ) ^ (3 * s - u) / ((s : ℝ) ^ s * (n : ℝ) ^ (2 * s - u))
         ≤ ((8 : ℝ) ^ s * (s : ℝ) ^ (3 * s - u)) / ((s : ℝ) ^ s * (n : ℝ) ^ (2 * s - u)) :=
           div_le_div_of_nonneg_right hu_pow (by positivity)
-      _ = (8 : ℝ) ^ s * ((s : ℝ) ^ (2 * s - u) / (n : ℝ) ^ (2 * s - u)) := by rw [hss]; field_simp
+      _ = (8 : ℝ) ^ s * ((s : ℝ) / (n : ℝ)) ^ (2 * s - u) := by
+          rw [hss, mul_div_assoc, mul_div_mul_left _ _ (pow_ne_zero s hs_pos.ne'), div_pow]
   have hprod : ((n + 1).choose s : ℝ) * (n.choose u : ℝ) *
       ((u.choose 3 : ℝ) / (n.choose 3 : ℝ)) ^ s ≤
-      (1024 : ℝ) ^ s * ((s : ℝ) / (n : ℝ)) ^ (2 * s - u) := by
+      ((2 : ℝ) ^ 10) ^ s * ((s : ℝ) / (n : ℝ)) ^ (2 * s - u) := by
     calc ((n + 1).choose s : ℝ) * (n.choose u : ℝ) * ((u.choose 3 : ℝ) / (n.choose 3 : ℝ)) ^ s
         ≤ (4 * (n : ℝ) / (s : ℝ)) ^ s * (3 * (n : ℝ) / (u : ℝ)) ^ u *
             (2 * ((u : ℝ) / (n : ℝ)) ^ 3) ^ s :=
@@ -376,47 +332,41 @@ private lemma threeXOR_unionBound_term_le {n s : ℕ} (hn : 2 ^ 48 ≤ n) (hs2 :
       _ = (576 : ℝ) ^ s * ((s : ℝ) / (n : ℝ)) ^ (2 * s - u) := by
           rw [← mul_assoc, show (8 : ℝ) ^ s * (9 : ℝ) ^ s * (8 : ℝ) ^ s = (576 : ℝ) ^ s by
             rw [← mul_pow, ← mul_pow]; norm_num]
-      _ ≤ (1024 : ℝ) ^ s * ((s : ℝ) / (n : ℝ)) ^ (2 * s - u) :=
+      _ ≤ ((2 : ℝ) ^ 10) ^ s * ((s : ℝ) / (n : ℝ)) ^ (2 * s - u) :=
           mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (by norm_num) (by norm_num) s)
             (by positivity)
   refine hprod.trans (le_of_pow_le_pow_left₀ (by decide : 4 ≠ 0) (by positivity) ?_)
-  have hsn : (s : ℝ) / (n : ℝ) ≤ 1 / (2 ^ 44 : ℝ) := by
-    have hsr' : s * 2 ^ 44 ≤ n := by have := Nat.div_mul_le_self n (2 ^ 44); nlinarith
-    rw [div_le_div_iff₀ hn_pos (by positivity)]
-    cast_linarith [hsr']
-  calc ((1024 : ℝ) ^ s * ((s : ℝ) / (n : ℝ)) ^ (2 * s - u)) ^ 4
-      = ((1024 : ℝ) ^ 4) ^ s * ((s : ℝ) / (n : ℝ)) ^ (4 * (2 * s - u)) := by
-        rw [mul_pow, ← pow_mul, ← pow_mul, mul_comm s 4, pow_mul, mul_comm (2 * s - u) 4]
-    _ ≤ ((1024 : ℝ) ^ 4) ^ s * (1 / (2 ^ 44 : ℝ)) ^ (4 * (2 * s - u)) :=
+  have hsn : (s : ℝ) / (n : ℝ) ≤ 1 / ((2 : ℝ) ^ 44) := by
+    have hsr' : s * 2 ^ 44 ≤ n := (Nat.mul_le_mul_right _ hsr).trans (Nat.div_mul_le_self n _)
+    rw [div_le_div_iff₀ hn_pos (by positivity), one_mul]
+    exact_mod_cast hsr'
+  have h2_cancel : ((2 : ℝ) ^ 10) ^ 4 * (1 / (2 : ℝ) ^ 44) = (1 / 2 : ℝ) ^ 4 := by
+    rw [← pow_mul, show (44 : ℕ) = 40 + 4 from rfl, pow_add, one_div, mul_inv, ← mul_assoc,
+      mul_inv_cancel₀ (by positivity), one_mul]
+    norm_num
+  calc (((2 : ℝ) ^ 10) ^ s * ((s : ℝ) / (n : ℝ)) ^ (2 * s - u)) ^ 4
+      = (((2 : ℝ) ^ 10) ^ 4) ^ s * ((s : ℝ) / (n : ℝ)) ^ (4 * (2 * s - u)) := by
+        rw [mul_pow, ← pow_mul ((2 : ℝ) ^ 10), mul_comm s 4, pow_mul, ← pow_mul ((s : ℝ) / n),
+          mul_comm (2 * s - u) 4]
+    _ ≤ (((2 : ℝ) ^ 10) ^ 4) ^ s * (1 / (2 : ℝ) ^ 44) ^ (4 * (2 * s - u)) :=
         mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hsn _) (by positivity)
-    _ ≤ ((1024 : ℝ) ^ 4) ^ s * (1 / (2 ^ 44 : ℝ)) ^ s :=
+    _ ≤ (((2 : ℝ) ^ 10) ^ 4) ^ s * (1 / (2 : ℝ) ^ 44) ^ s :=
         mul_le_mul_of_nonneg_left
           (pow_le_pow_of_le_one (by positivity) (by norm_num) h4_exp) (by positivity)
-    _ = ((1024 : ℝ) ^ 4 * (1 / (2 ^ 44 : ℝ))) ^ s := (mul_pow _ _ s).symm
-    _ = ((1 / 2 : ℝ) ^ 4) ^ s := by norm_num
+    _ = (((2 : ℝ) ^ 10) ^ 4 * (1 / (2 : ℝ) ^ 44)) ^ s := (mul_pow _ _ s).symm
+    _ = ((1 / 2 : ℝ) ^ 4) ^ s := by rw [h2_cancel]
     _ = ((1 / 2 : ℝ) ^ s) ^ 4 := by rw [← pow_mul, ← pow_mul, mul_comm]
 
 private lemma sum_half_pow_Icc_le {k : ℕ} (hk : 1 ≤ k) :
     ∑ s ∈ Finset.Icc 2 k, (1 / 2 : ℝ) ^ s ≤ 1 / 2 - (1 / 2 : ℝ) ^ k := by
-  induction k with
-  | zero => omega
-  | succ k ih =>
-    by_cases hk0 : k = 0
-    · subst hk0
-      rw [Finset.Icc_eq_empty_of_lt (by decide : 1 < 2), sum_empty]
-      norm_num
-    · by_cases hk1 : k = 1
-      · subst hk1
-        simp only [Finset.Icc_self, sum_singleton]
-        norm_num
-      · have hsplit : Finset.Icc 2 (k + 1) = insert (k + 1) (Finset.Icc 2 k) := by
-          ext x
-          simp only [mem_Icc, mem_insert]
-          omega
-        rw [hsplit, sum_insert (by simp only [mem_Icc]; omega)]
-        have hih := ih (by omega)
-        have hpow : (1 / 2 : ℝ) ^ (k + 1) = (1 / 2) * (1 / 2 : ℝ) ^ k := pow_succ' _ _
-        linarith
+  induction k, hk using Nat.le_induction with
+  | base =>
+    rw [Finset.Icc_eq_empty_of_lt (by decide : 1 < 2), sum_empty]
+    norm_num
+  | succ k hk ih =>
+    rw [Finset.sum_Icc_succ_top (by omega)]
+    have hpow : (1 / 2 : ℝ) ^ (k + 1) = (1 / 2) * (1 / 2 : ℝ) ^ k := pow_succ' _ _
+    linarith
 
 private lemma isBoundaryExpander_of_not_contained {n r : ℕ} (hr : (7 * r - 1) / 4 ≤ n)
     (H : Fin (n + 1) → Finset (Fin n)) (hk : ∀ e, #(H e) = 3)
@@ -432,20 +382,8 @@ private lemma isBoundaryExpander_of_not_contained {n r : ℕ} (hr : (7 * r - 1) 
     obtain ⟨e, rfl⟩ := Finset.card_eq_one.1 (by omega : #S = 1)
     have hub : uniqueBoundary H {e} = H e := by
       ext v
-      simp only [uniqueBoundary, mem_filter, mem_univ, true_and]
-      by_cases hv : v ∈ H e
-      · have hfilt : ({e' ∈ ({e} : Finset _) | v ∈ H e'}) = {e} := by
-          ext e'
-          simp only [mem_filter, mem_singleton, and_iff_left_iff_imp]
-          rintro rfl
-          exact hv
-        simp only [hfilt, card_singleton, hv]
-      · have hfilt : ({e' ∈ ({e} : Finset _) | v ∈ H e'}) = ∅ := by
-          ext e'
-          simp only [mem_filter, mem_singleton, notMem_empty, iff_false, not_and]
-          rintro rfl
-          exact hv
-        simp only [hfilt, card_empty, zero_ne_one, hv]
+      simp only [uniqueBoundary, mem_filter, mem_univ, true_and, Finset.filter_singleton]
+      split_ifs with hv <;> simp [hv]
     rw [hub, hk e, card_singleton] at hlt
     omega
   have hbi := two_mul_card_biUnion_le hk S
@@ -513,15 +451,14 @@ theorem exists_threeXOR_boundaryExpander (n : ℕ) (hn : 2 ^ 48 ≤ n) :
       _ = ∑ s ∈ Finset.Icc 2 r,
             ((n + 1).choose s : ℝ) * (n.choose (uFn s) : ℝ) *
               ((uFn s).choose 3 / (n.choose 3 : ℝ)) ^ s := by
-          simp only [div_eq_mul_inv, Finset.sum_mul]
+          rw [div_eq_mul_inv, Finset.sum_mul]
           refine Finset.sum_congr rfl fun s hs => ?_
           have hsl : s ≤ n + 1 := by have := (mem_Icc.1 hs).2; omega
-          have hpow_split : (n.choose 3 : ℝ) ^ (n + 1) =
-              (n.choose 3 : ℝ) ^ s * (n.choose 3 : ℝ) ^ (n + 1 - s) := by
-            rw [← pow_add, Nat.add_sub_cancel' hsl]
           have hnc_r : (0 : ℝ) < (n.choose 3 : ℝ) := by positivity
-          rw [hpow_split, mul_pow, inv_pow, mul_inv]
-          field_simp
+          rw [← div_eq_mul_inv, show (n.choose 3 : ℝ) ^ (n + 1) =
+                (n.choose 3 : ℝ) ^ s * (n.choose 3 : ℝ) ^ (n + 1 - s) by
+              rw [← pow_add, Nat.add_sub_cancel' hsl],
+            mul_div_assoc, mul_div_mul_right _ _ (pow_ne_zero _ hnc_r.ne'), div_pow]
       _ ≤ ∑ s ∈ Finset.Icc 2 r, (1 / 2 : ℝ) ^ s :=
           Finset.sum_le_sum fun s hs =>
             threeXOR_unionBound_term_le hn (mem_Icc.1 hs).1 (mem_Icc.1 hs).2
@@ -547,16 +484,10 @@ private lemma parityOn_toZMod2 {ι : Type*} (S : Finset ι) (a : ι → Bool) :
     (if parityOn S a then (1 : ZMod 2) else 0) = ∑ i ∈ S, if a i then (1 : ZMod 2) else 0 := by
   classical
   induction S using Finset.induction_on with
-  | empty => simp only [parityOn_empty, Bool.false_eq_true, ↓reduceIte, sum_empty]
+  | empty => simp [parityOn_empty]
   | insert i S hi ih =>
-    rw [parityOn_insert hi, sum_insert hi]
-    cases a i <;> cases h : parityOn S a
-    · simp only [h, Bool.false_xor, Bool.false_eq_true, ↓reduceIte, zero_add] at ih ⊢; exact ih
-    · simp only [h, Bool.false_xor, Bool.false_eq_true, ↓reduceIte, zero_add] at ih ⊢; exact ih
-    · simp only [h, Bool.true_xor, Bool.not_false, Bool.false_eq_true, ↓reduceIte] at ih ⊢
-      rw [← ih, add_zero]
-    · simp only [h, Bool.true_xor, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at ih ⊢
-      rw [← ih]; rfl
+    rw [parityOn_insert hi, sum_insert hi, ← ih]
+    cases a i <;> cases parityOn S a <;> decide
 
 /-- Whenever there are strictly more equations than variables (`n < m`), pigeonhole on the
 transpose incidence map over `ZMod 2` produces a right-hand side `b : Fin m → Bool` and a kernel
@@ -574,60 +505,36 @@ theorem exists_unsat_rhs_of_lt {m n : ℕ} (hmn : n < m) (H : Fin m → Finset (
     exact Nat.pow_lt_pow_right (by decide) hmn
   obtain ⟨s₁, s₂, hne, heq⟩ := Fintype.exists_ne_map_eq_of_card_lt AT hcard_lt
   let s : Fin m → ZMod 2 := s₁ - s₂
-  have hs_ne0 : s ≠ 0 := sub_ne_zero.2 hne
-  have hex_e0 : ∃ e₀ : Fin m, s e₀ ≠ 0 := by
-    by_contra hall
-    push Not at hall
-    exact hs_ne0 (funext hall)
-  obtain ⟨e₀, he₀⟩ := hex_e0
-  have hse₀ : s e₀ = 1 := by
-    match h : s e₀ with
-    | ⟨0, _⟩ => exact absurd h he₀
-    | ⟨1, _⟩ => rfl
+  obtain ⟨e₀, he₀⟩ := Function.ne_iff.1 (sub_ne_zero.2 hne)
+  have hse₀ : s e₀ = 1 := Cslib.ForMathlib.ZMod.ne_zero_iff_eq_one.1 he₀
   let b : Fin m → Bool := fun e => decide (e = e₀)
   have hAT : ∀ v : Fin n, ∑ e : Fin m, (if v ∈ H e then s e else 0) = 0 := fun v => by
-    have hv : AT s₁ v = AT s₂ v := congrFun heq v
     have hsub : AT s v = AT s₁ v - AT s₂ v := by
       simp only [AT, s, Pi.sub_apply, ← Finset.sum_sub_distrib]
       exact Finset.sum_congr rfl fun e _ => by split_ifs <;> simp only [sub_zero]
-    rw [← show AT s v = ∑ e : Fin m, if v ∈ H e then s e else 0 from rfl, hsub, hv, sub_self]
+    exact hsub.trans (sub_eq_zero.2 (congrFun heq v))
   have hbs : ∑ e : Fin m, (if b e then s e else 0) = 1 := by
-    have h1 : (∑ e : Fin m, if b e then s e else 0) = s e₀ := by
-      simp only [b, decide_eq_true_eq, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-    rw [h1, hse₀]
+    simpa only [b, decide_eq_true_eq, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte] using hse₀
   refine ⟨b, s, ?_, hAT, hbs⟩
   rintro ⟨a, ha⟩
   have h1 : ∑ e : Fin m, s e * (if b e then (1 : ZMod 2) else 0) = 1 := by
     conv_rhs => rw [← hbs]
-    refine Finset.sum_congr rfl fun e _ => ?_
-    cases b e
-    · simp only [Bool.false_eq_true, ↓reduceIte, mul_zero]
-    · simp only [↓reduceIte, mul_one]
+    exact Finset.sum_congr rfl fun e _ => by cases b e <;> simp
   have h2 : ∑ e : Fin m, s e * (if b e then (1 : ZMod 2) else 0) = 0 := by
-    have hsub : ∀ e : Fin m, (if b e then (1 : ZMod 2) else 0) =
-        ∑ v ∈ H e, if a v then (1 : ZMod 2) else 0 := fun e => by
-      have hhe : parityOn (H e) a = b e := ha ⟨H e, b e⟩ (List.mem_ofFn.2 ⟨e, rfl⟩)
-      rw [← hhe, parityOn_toZMod2]
     calc ∑ e : Fin m, s e * (if b e then (1 : ZMod 2) else 0)
         = ∑ e : Fin m, ∑ v : Fin n,
             (if v ∈ H e then s e else 0) * (if a v then (1 : ZMod 2) else 0) := by
           refine Finset.sum_congr rfl fun e _ => ?_
-          rw [hsub e, Finset.mul_sum]
-          symm
-          calc ∑ v : Fin n, (if v ∈ H e then s e else 0) * (if a v then (1 : ZMod 2) else 0)
-              = ∑ v : Fin n, if v ∈ H e then s e * (if a v then (1 : ZMod 2) else 0) else 0 :=
-                Finset.sum_congr rfl fun v _ => by
-                  by_cases hv : v ∈ H e <;> simp only [hv, ↓reduceIte, zero_mul]
-            _ = ∑ v ∈ H e, s e * (if a v then (1 : ZMod 2) else 0) := by
-                rw [Finset.sum_ite_mem, Finset.univ_inter]
+          have hhe : parityOn (H e) a = b e := ha ⟨H e, b e⟩ (List.mem_ofFn.2 ⟨e, rfl⟩)
+          rw [← hhe, parityOn_toZMod2, Finset.mul_sum]
+          conv_lhs => rw [← Finset.univ_inter (H e), ← Finset.sum_ite_mem]
+          exact Finset.sum_congr rfl fun v _ => by split_ifs <;> simp
       _ = ∑ v : Fin n, (∑ e : Fin m, if v ∈ H e then s e else 0) *
             (if a v then (1 : ZMod 2) else 0) := by
           rw [Finset.sum_comm]
           exact Finset.sum_congr rfl fun v _ => (Finset.sum_mul _ _ _).symm
-      _ = 0 := by
-          simp only [hAT, zero_mul, Finset.sum_const_zero]
-  rw [h2] at h1
-  exact zero_ne_one h1
+      _ = 0 := by simp only [hAT, zero_mul, Finset.sum_const_zero]
+  exact zero_ne_one (h2.symm.trans h1)
 
 /-! ### 4. Width lower bound and linear `±1` `SOS` & `0/1` `SOS.Psatz` degree lower bounds -/
 
@@ -711,40 +618,23 @@ private lemma totalDegree_affineSub_le {n : ℕ} (p : MvPolynomial (Fin n) R) :
 private lemma totalDegree_eq_one_of_mem_cnfIneqs {m n : ℕ} {H : Fin m → Finset (Fin n)}
     (hk : ∀ e, #(H e) = 3) (b : Fin m → Bool) :
     ∀ f ∈ (SOS.Psatz.cnfIneqs (xorCNF H b) : Set (MvPolynomial (Fin n) R)), f.totalDegree = 1 := by
-  refine SOS.Psatz.forall_mem_cnfIneqs_iff.2 ⟨?_, ?_, ?_⟩
-  · intro c hc
-    refine le_antisymm c.toIneq.totalDegree_toPoly_le ?_
-    simp only [xorCNF, List.mem_flatMap, List.mem_finRange, true_and] at hc
-    obtain ⟨e, he⟩ := hc
-    obtain ⟨y, rfl⟩ := CNF.exists_eq_exclude_of_mem_parityOnEq he
-    obtain ⟨v₀, hv₀⟩ := Finset.card_pos.1 (by rw [hk e]; decide : 0 < #(H e))
-    have hcoeff :
-        ((Clause.exclude (H e) y).toIneq.toPoly : MvPolynomial (Fin n) R).coeff
-          (Finsupp.single v₀ 1) ≠ 0 := by
-      rw [Clause.toPoly_toIneq, AddMonoidAlgebra.coeff_sub_apply, coeff_one]
-      have h0 : Finsupp.single v₀ 1 ≠ (0 : Fin n →₀ ℕ) := Finsupp.single_ne_zero.2 one_ne_zero
-      rw [ite_eq_right h0, sub_zero, coeff_sum]
-      have hmem_fin : (v₀, !y v₀) ∈ (Clause.exclude (H e) y).toFinset :=
-        List.mem_toFinset.2 (Clause.mem_exclude.2 ⟨hv₀, rfl⟩)
-      rw [Finset.sum_eq_single (v₀, !y v₀)]
-      · cases hy : y v₀ <;> simp only [Bool.not_false, Bool.not_true, Bool.cond_true,
-          Bool.cond_false, coeff_X, AddMonoidAlgebra.coeff_sub_apply, coeff_one,
-          ite_eq_right h0, ↓reduceIte, zero_sub, ne_eq, one_ne_zero, neg_eq_zero,
-          not_false_eq_true]
-      · intro l hl hne
-        have hl' := Clause.mem_exclude.1 (List.mem_toFinset.1 hl)
-        have hvne : l.1 ≠ v₀ := fun hv => hne (Prod.ext hv (hl'.2.trans (by rw [hv])))
-        have hsing : Finsupp.single l.1 1 ≠ Finsupp.single v₀ 1 := fun hs =>
-          hvne ((Finsupp.single_left_inj one_ne_zero).1 hs)
-        cases l.2 <;> simp only [Bool.cond_false, Bool.cond_true, AddMonoidAlgebra.coeff_sub_apply,
-          coeff_one, coeff_X, ite_eq_right h0, ite_eq_right hsing.symm, sub_zero]
-      · intro hnot; exact absurd hmem_fin hnot
-    have hdeg := le_totalDegree (mem_support_iff.2 hcoeff)
-    simpa only [Finsupp.sum_single_index] using hdeg
-  · intro v
-    exact totalDegree_X v
-  · intro v
-    exact totalDegree_one_sub_X v
+  refine SOS.Psatz.forall_mem_cnfIneqs_iff.2 ⟨?_, totalDegree_X, totalDegree_one_sub_X⟩
+  intro c hc
+  refine le_antisymm c.toIneq.totalDegree_toPoly_le ?_
+  simp only [xorCNF, List.mem_flatMap, List.mem_finRange, true_and] at hc
+  obtain ⟨e, he⟩ := hc
+  obtain ⟨y, rfl⟩ := CNF.exists_eq_exclude_of_mem_parityOnEq he
+  obtain ⟨v₀, hv₀⟩ := Finset.card_pos.1 (by rw [hk e]; decide : 0 < #(H e))
+  refine SOS.Psatz.one_le_totalDegree_of_coeff_single_ne_zero (v := v₀) ?_
+  rw [Clause.toPoly_toIneq, ← lcoeff_apply, map_sub, map_sum, lcoeff_apply, coeff_one,
+    ite_eq_right (Finsupp.single_ne_zero.2 one_ne_zero), sub_zero,
+    Finset.sum_eq_single (v₀, !y v₀)]
+  · cases y v₀ <;> simp [map_sub, coeff_one]
+  · intro l hl hne
+    have hpol := (Clause.mem_exclude.1 (List.mem_toFinset.1 hl)).2
+    have hvne : l.1 ≠ v₀ := fun hv => hne (Prod.ext hv (hpol.trans (by rw [hv])))
+    cases l.2 <;> simp [map_sub, coeff_one, coeff_X, Finsupp.single_left_inj one_ne_zero, hvne.symm]
+  · exact fun h => absurd (List.mem_toFinset.2 (Clause.mem_exclude.2 ⟨hv₀, rfl⟩)) h
 
 private lemma C_mul_natCast_eq {n : ℕ} {a b : R} {k : ℕ} (h : a * (k : R) = b) :
     (C a : MvPolynomial (Fin n) R) * (k : MvPolynomial (Fin n) R) = C b := by
@@ -832,96 +722,82 @@ variable [LinearOrder R] [IsStrictOrderedRing R]
 
 private lemma exists_sq_mod_ideal_box {m n : ℕ} {H : Fin m → Finset (Fin n)} (b : Fin m → Bool)
     (v : Fin n) (σ : R) (hσ : σ ^ 2 = 1) :
-    ∃ (c : R) (u : MvPolynomial (Fin n) R)
-      (errs : List (MvPolynomial (Fin n) R × MvPolynomial (Fin n) R)),
+    ∃ (c : R) (u : MvPolynomial (Fin n) R),
       0 ≤ c ∧ u.totalDegree ≤ 1 ∧
-      (∀ p ∈ errs, p.2 ∈ (xorParitySystem H b).toPolys R ∧ (p.1 * p.2).totalDegree ≤ 4) ∧
-      C (1 / 2 : R) * (1 + C σ * X v) = C c * u ^ 2 + (errs.map fun p => p.1 * p.2).sum := by
-  refine ⟨1, C (1 / 2 : R) * (1 + C σ * X v), [(C (-1 / 4 : R), X v ^ 2 - 1)], by norm_num,
-    by total_degree, ?_, ?_⟩
-  · intro p hp
-    simp only [List.mem_singleton] at hp
-    subst hp
-    refine ⟨ParitySystem.X_sq_sub_one_mem_toPolys (xorParitySystem H b) v, ?_⟩
-    dsimp only
-    total_degree
-  · simp only [List.map_singleton, List.sum_singleton, map_one, one_mul]
-    have h14 : (C (1 / 2 : R) : MvPolynomial (Fin n) R) ^ 2 = C (1 / 4 : R) := by
-      rw [← map_pow]
-      norm_num
-    have h24 : (C (1 / 4 : R) : MvPolynomial (Fin n) R) * 2 = C (1 / 2 : R) :=
-      C_mul_natCast_eq (k := 2) (by norm_num)
-    have hσC : (C σ : MvPolynomial (Fin n) R) ^ 2 = 1 := by rw [← map_pow, hσ, map_one]
-    rw [neg_div, map_neg, mul_pow, h14]
+      C (1 / 2 : R) * (1 + C σ * X v) - C c * u ^ 2 ∈
+        SOS.Psatz.eqIdeal {g | g ∈ (xorParitySystem H b).toPolys R} 4 := by
+  refine ⟨1, C (1 / 2 : R) * (1 + C σ * X v), zero_le_one, by total_degree, ?_⟩
+  have h14 : (C (1 / 2 : R) : MvPolynomial (Fin n) R) ^ 2 = C (1 / 4 : R) := by
+    rw [← map_pow]; norm_num
+  have h24 : (C (1 / 4 : R) : MvPolynomial (Fin n) R) * 2 = C (1 / 2 : R) :=
+    C_mul_natCast_eq (k := 2) (by norm_num)
+  have hσC : (C σ : MvPolynomial (Fin n) R) ^ 2 = 1 := by rw [← map_pow, hσ, map_one]
+  have hid : C (1 / 2 : R) * (1 + C σ * X v) - C (1 : R) * (C (1 / 2 : R) * (1 + C σ * X v)) ^ 2 =
+      C (-1 / 4 : R) * (X v ^ 2 - 1) := by
+    rw [map_one, one_mul, neg_div, map_neg, mul_pow, h14]
     linear_combination (1 + C σ * X v) * h24.symm - C (1 / 4 : R) * X v ^ 2 * hσC
+  rw [hid]
+  exact SOS.Psatz.mul_mem_eqIdeal_of_mem
+    (ParitySystem.X_sq_sub_one_mem_toPolys (xorParitySystem H b) v) (by total_degree)
 
 private lemma exists_sq_mod_ideal_xorClause {m n : ℕ} {H : Fin m → Finset (Fin n)}
     (hk : ∀ e, #(H e) = 3) (b : Fin m → Bool) {e : Fin m} {A : Finset (Fin n)}
     (hA_par : parityOn (H e) (fun i => decide (i ∈ A)) ≠ b e) :
-    ∃ (c : R) (u : MvPolynomial (Fin n) R)
-      (errs : List (MvPolynomial (Fin n) R × MvPolynomial (Fin n) R)),
+    ∃ (c : R) (u : MvPolynomial (Fin n) R),
       0 ≤ c ∧ u.totalDegree ≤ 1 ∧
-      (∀ p ∈ errs, p.2 ∈ (xorParitySystem H b).toPolys R ∧ (p.1 * p.2).totalDegree ≤ 4) ∧
-      affineSub n R ((Clause.exclude (H e) fun i => decide (i ∈ A)).toIneq.toPoly) =
-        C c * u ^ 2 + (errs.map fun p => p.1 * p.2).sum := by
+      affineSub n R ((Clause.exclude (H e) fun i => decide (i ∈ A)).toIneq.toPoly) - C c * u ^ 2 ∈
+        SOS.Psatz.eqIdeal {g | g ∈ (xorParitySystem H b).toPolys R} 4 := by
   let P := xorParitySystem H b
   obtain ⟨v₁, v₂, v₃, h12, h13, h23, hHe⟩ := Finset.card_eq_three.1 (hk e)
   let σ (v : Fin n) : R := if v ∈ A then 1 else -1
   let Z (v : Fin n) : MvPolynomial (Fin n) R := C (σ v) * X v
   have hZ_sq (v : Fin n) : Z v ^ 2 - 1 = X v ^ 2 - 1 := by
-    have hσ : σ v ^ 2 = 1 := by
-      dsimp only [σ]
-      split_ifs <;> norm_num
-    dsimp only [Z]
-    rw [mul_pow, ← map_pow, hσ, map_one, one_mul]
+    have hσ : σ v ^ 2 = 1 := by dsimp only [σ]; split_ifs <;> norm_num
+    rw [show Z v = C (σ v) * X v from rfl, mul_pow, ← map_pow, hσ, map_one, one_mul]
   let pPar := ParitySystem.parityPoly R (H e) (b e)
   have hZ_par : Z v₁ * Z v₂ * Z v₃ - 1 = C ((-1 : R) ^ (b e).toNat) * pPar := by
     simpa only [pPar, hHe] using signed_prod_sub_one_eq_parityPoly h12 h13 h23 A (b e)
       (hHe ▸ hA_par)
-  let errs : List (MvPolynomial (Fin n) R × MvPolynomial (Fin n) R) := [
-    (C (-1 / 8 : R) + C (1 / 4 : R) * (Z v₂ * Z v₃), X v₁ ^ 2 - 1),
-    (C (-1 / 8 : R) + C (1 / 4 : R) * (Z v₁ * Z v₃), X v₂ ^ 2 - 1),
-    (C (-1 / 8 : R) + C (1 / 4 : R) * (Z v₁ * Z v₂), X v₃ ^ 2 - 1),
-    (C (-1 / 4 : R) * C ((-1 : R) ^ (b e).toNat) * (Z v₁ + Z v₂ + Z v₃), pPar)
-  ]
-  have hZ_err (a b c : Fin n) :
-      ((C (-1 / 8 : R) + C (1 / 4 : R) * (Z a * Z b)) * (X c ^ 2 - 1)).totalDegree ≤ 4 := by
-    total_degree
-  refine ⟨(1 / 8 : R), 1 + Z v₁ + Z v₂ + Z v₃, errs, by norm_num, by total_degree, ?_, ?_⟩
-  · intro p hp
-    simp only [errs, List.mem_cons, List.not_mem_nil, or_false] at hp
-    rcases hp with rfl | rfl | rfl | rfl
-    · exact ⟨ParitySystem.X_sq_sub_one_mem_toPolys P v₁, hZ_err v₂ v₃ v₁⟩
-    · exact ⟨ParitySystem.X_sq_sub_one_mem_toPolys P v₂, hZ_err v₁ v₃ v₂⟩
-    · exact ⟨ParitySystem.X_sq_sub_one_mem_toPolys P v₃, hZ_err v₁ v₂ v₃⟩
-    · refine ⟨ParitySystem.parityPoly_mem_toPolys (List.mem_ofFn.2 ⟨e, rfl⟩), ?_⟩
-      total_degree [ParitySystem.totalDegree_parityPoly_le, hk e]
-  · rw [hHe, affineSub_xorClause_eq h12 h13 h23 A]
-    simp only [errs, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero]
+  refine ⟨(1 / 8 : R), 1 + Z v₁ + Z v₂ + Z v₃, by norm_num, by total_degree, ?_⟩
+  have hterm (x y z : Fin n) :
+      (C (-1 / 8 : R) + C (1 / 4 : R) * (Z x * Z y)) * (X z ^ 2 - 1) ∈
+        SOS.Psatz.eqIdeal {g | g ∈ P.toPolys R} 4 :=
+    SOS.Psatz.mul_mem_eqIdeal_of_mem (ParitySystem.X_sq_sub_one_mem_toPolys P z) (by total_degree)
+  have hpar_mem :
+      (C (-1 / 4 : R) * C ((-1 : R) ^ (b e).toNat) * (Z v₁ + Z v₂ + Z v₃)) * pPar ∈
+        SOS.Psatz.eqIdeal {g | g ∈ P.toPolys R} 4 :=
+    SOS.Psatz.mul_mem_eqIdeal_of_mem
+      (ParitySystem.parityPoly_mem_toPolys (List.mem_ofFn.2 ⟨e, rfl⟩))
+      (by total_degree [ParitySystem.totalDegree_parityPoly_le, hk e])
+  have hid : affineSub n R ((Clause.exclude (H e) fun i => decide (i ∈ A)).toIneq.toPoly) -
+        C (1 / 8 : R) * (1 + Z v₁ + Z v₂ + Z v₃) ^ 2 =
+      (C (-1 / 8 : R) + C (1 / 4 : R) * (Z v₂ * Z v₃)) * (X v₁ ^ 2 - 1) +
+        (C (-1 / 8 : R) + C (1 / 4 : R) * (Z v₁ * Z v₃)) * (X v₂ ^ 2 - 1) +
+        (C (-1 / 8 : R) + C (1 / 4 : R) * (Z v₁ * Z v₂)) * (X v₃ ^ 2 - 1) +
+        (C (-1 / 4 : R) * C ((-1 : R) ^ (b e).toNat) * (Z v₁ + Z v₂ + Z v₃)) * pPar := by
+    rw [hHe, affineSub_xorClause_eq h12 h13 h23 A]
     have h18 : (C (1 / 8 : R) : MvPolynomial (Fin n) R) * 4 = C (1 / 2 : R) :=
       C_mul_natCast_eq (k := 4) (by norm_num)
     have h28 : (C (1 / 8 : R) : MvPolynomial (Fin n) R) * 2 = C (1 / 4 : R) :=
       C_mul_natCast_eq (k := 2) (by norm_num)
-    rw [neg_div, map_neg, neg_div, map_neg, ← hZ_sq v₁, ← hZ_sq v₂, ← hZ_sq v₃]
-    have hpar_rew : -C (1 / 4 : R) * C ((-1 : R) ^ (b e).toNat) * (Z v₁ + Z v₂ + Z v₃) * pPar =
-        -C (1 / 4 : R) * (Z v₁ + Z v₂ + Z v₃) * (Z v₁ * Z v₂ * Z v₃ - 1) := by
-      rw [hZ_par]
-      ring
-    rw [hpar_rew]
+    rw [neg_div, map_neg, neg_div, map_neg, ← hZ_sq v₁, ← hZ_sq v₂, ← hZ_sq v₃,
+      show -C (1 / 4 : R) * C ((-1 : R) ^ (b e).toNat) * (Z v₁ + Z v₂ + Z v₃) * pPar =
+        -C (1 / 4 : R) * (Z v₁ + Z v₂ + Z v₃) * (Z v₁ * Z v₂ * Z v₃ - 1) by rw [hZ_par]; ring]
     linear_combination (1 + Z v₁ + Z v₂ + Z v₃) * h18.symm +
       (Z v₁ * Z v₂ + Z v₁ * Z v₃ + Z v₂ * Z v₃ - Z v₁ - Z v₂ - Z v₃) * h28.symm
+  rw [hid]
+  exact add_mem (add_mem (add_mem (hterm v₂ v₃ v₁) (hterm v₁ v₃ v₂)) (hterm v₁ v₂ v₃)) hpar_mem
 
 /-- Every inequality `f ∈ cnfIneqs (xorCNF H b)` transforms under `X v ↦ (1 - X v) / 2` into a
-nonnegative multiple of a degree-`≤ 1` square plus a sum of degree-`≤ 4` multiples of equations in
+nonnegative multiple of a degree-`≤ 1` square modulo degree-`≤ 4` multiples of equations in
 `(xorParitySystem H b).toPolys R`. -/
 private lemma exists_sq_mod_ideal_of_mem_cnfIneqs {m n : ℕ} {H : Fin m → Finset (Fin n)}
     (hk : ∀ e, #(H e) = 3) (b : Fin m → Bool) :
     ∀ f ∈ (SOS.Psatz.cnfIneqs (xorCNF H b) : Set (MvPolynomial (Fin n) R)),
-    ∃ (c : R) (u : MvPolynomial (Fin n) R)
-      (errs : List (MvPolynomial (Fin n) R × MvPolynomial (Fin n) R)),
+    ∃ (c : R) (u : MvPolynomial (Fin n) R),
       0 ≤ c ∧ u.totalDegree ≤ 1 ∧
-      (∀ p ∈ errs, p.2 ∈ (xorParitySystem H b).toPolys R ∧ (p.1 * p.2).totalDegree ≤ 4) ∧
-      affineSub n R f = C c * u ^ 2 + (errs.map fun p => p.1 * p.2).sum := by
+      affineSub n R f - C c * u ^ 2 ∈
+        SOS.Psatz.eqIdeal {g | g ∈ (xorParitySystem H b).toPolys R} 4 := by
   refine SOS.Psatz.forall_mem_cnfIneqs_iff.2 ⟨?_, ?_, ?_⟩
   · intro cl hcl
     simp only [xorCNF, List.mem_flatMap, List.mem_finRange, true_and] at hcl
@@ -955,11 +831,9 @@ private theorem psatzPseudoExpectationOfSOS_map_mul_eq_zero {m n d : ℕ}
   have hbool : affineSub n R (X v ^ 2 - X v) = C (1 / 4 : R) * (X v ^ 2 - 1) := by
     rw [map_sub, map_pow, affineSub_X]
     have h14 : (C (1 / 2 : R) : MvPolynomial (Fin n) R) ^ 2 = C (1 / 4 : R) := by
-      rw [← map_pow]
-      norm_num
-    have h24 : (C (1 / 4 : R) : MvPolynomial (Fin n) R) * 2 = C (1 / 2 : R) := by
-      rw [show (2 : MvPolynomial (Fin n) R) = C 2 from rfl, ← map_mul]
-      norm_num
+      rw [← map_pow]; norm_num
+    have h24 : (C (1 / 4 : R) : MvPolynomial (Fin n) R) * 2 = C (1 / 2 : R) :=
+      C_mul_natCast_eq (k := 2) (by norm_num)
     rw [mul_pow, h14]
     linear_combination (-(1 - X v)) * h24.symm
   have hmul : affineSub n R (q * (X v ^ 2 - X v)) =
@@ -972,44 +846,6 @@ private theorem psatzPseudoExpectationOfSOS_map_mul_eq_zero {m n d : ℕ}
   rw [← hmul]
   exact (totalDegree_affineSub_le _).trans (hq.trans (by omega))
 
-omit [IsStrictOrderedRing R] in
-private theorem psatzPseudoExpectationOfSOS_err_sum_eq_zero {m n d : ℕ}
-    {H : Fin m → Finset (Fin n)} (hk : ∀ e, #(H e) = 3) (b : Fin m → Bool)
-    (E : SOS.PseudoExpectation ((xorParitySystem H b).toPolys R) (2 * d + 2))
-    {T : Finset (MvPolynomial (Fin n) R)} {t : MvPolynomial (Fin n) R}
-    {errs : List (MvPolynomial (Fin n) R × MvPolynomial (Fin n) R)}
-    (hT_in : (T : Set (MvPolynomial (Fin n) R)) ⊆ SOS.Psatz.cnfIneqs (xorCNF H b))
-    (herrs : ∀ p ∈ errs, p.2 ∈ (xorParitySystem H b).toPolys R ∧ (p.1 * p.2).totalDegree ≤ 4)
-    (ht : 2 * t.totalDegree + 2 * (#T + 1) ≤ 2 * d) :
-    E.toLinearMap (t ^ 2 * ((errs.map fun p => p.1 * p.2).sum *
-      ∏ g ∈ T, affineSub n R g)) = 0 := by
-  have hprod_deg : (∏ g ∈ T, affineSub n R g).totalDegree ≤ #T := by
-    have h1 : ∀ g ∈ T, (affineSub n R g).totalDegree ≤ 1 := fun g hg =>
-      (totalDegree_affineSub_le g).trans
-        (totalDegree_eq_one_of_mem_cnfIneqs hk b g (hT_in hg)).le
-    total_degree
-  have hrew_aux : ∀ (L : List (MvPolynomial (Fin n) R × MvPolynomial (Fin n) R))
-      (a b : MvPolynomial (Fin n) R),
-      a * ((L.map fun p => p.1 * p.2).sum * b) =
-        (L.map fun p => (a * b * p.1) * p.2).sum := by
-    intro L a b
-    induction L with
-    | nil => simp only [List.map_nil, List.sum_nil, zero_mul, mul_zero]
-    | cons p l ih =>
-      simp only [List.map_cons, List.sum_cons, add_mul, mul_add, ih]
-      ring
-  rw [hrew_aux errs (t ^ 2) (∏ g ∈ T, affineSub n R g), map_list_sum, List.map_map]
-  refine List.sum_eq_zero (List.forall_mem_map.2 fun p hp => ?_)
-  dsimp only [Function.comp_def]
-  obtain ⟨hp_mem, hp_deg⟩ := herrs p hp
-  refine E.map_mul_eq_zero p.2 hp_mem _ ?_
-  have hassoc : t ^ 2 * (∏ g ∈ T, affineSub n R g) * p.1 * p.2 =
-      t ^ 2 * (∏ g ∈ T, affineSub n R g) * (p.1 * p.2) := by ring
-  rw [hassoc]
-  have hd_all : (t ^ 2 * (∏ g ∈ T, affineSub n R g) * (p.1 * p.2)).totalDegree ≤
-      2 * t.totalDegree + #T + 4 := by total_degree
-  omega
-
 private theorem psatzPseudoExpectationOfSOS_map_sq_mul_prod_nonneg {m n d : ℕ}
     {H : Fin m → Finset (Fin n)} (hk : ∀ e, #(H e) = 3) (b : Fin m → Bool)
     (E : SOS.PseudoExpectation ((xorParitySystem H b).toPolys R) (2 * d + 2))
@@ -1020,9 +856,7 @@ private theorem psatzPseudoExpectationOfSOS_map_sq_mul_prod_nonneg {m n d : ℕ}
   classical
   simp only [LinearMap.comp_apply, AlgHom.toLinearMap_apply, map_mul, map_pow, map_prod]
   have hcardS : ∑ f ∈ S, f.totalDegree = #S := by
-    calc ∑ f ∈ S, f.totalDegree = ∑ _ ∈ S, 1 :=
-          Finset.sum_congr rfl fun f hf => totalDegree_eq_one_of_mem_cnfIneqs hk b f (hS hf)
-      _ = #S := by simp only [Finset.sum_const, smul_eq_mul, mul_one]
+    simpa using Finset.sum_congr rfl fun f hf => totalDegree_eq_one_of_mem_cnfIneqs hk b f (hS hf)
   rw [hcardS] at hdeg
   have hprod_nonneg : ∀ (T : Finset (MvPolynomial (Fin n) R)) (t : MvPolynomial (Fin n) R),
       (T : Set (MvPolynomial (Fin n) R)) ⊆ SOS.Psatz.cnfIneqs (xorCNF H b) →
@@ -1033,31 +867,31 @@ private theorem psatzPseudoExpectationOfSOS_map_sq_mul_prod_nonneg {m n d : ℕ}
     | empty =>
       intro t _ ht
       rw [prod_empty, mul_one]
-      refine E.map_sq_nonneg t ?_
       simp only [card_empty, mul_zero, add_zero] at ht
-      omega
+      exact E.map_sq_nonneg t (by omega)
     | insert f T hfT ih =>
       intro t hTsub ht
-      have hf_in : f ∈ (SOS.Psatz.cnfIneqs (xorCNF H b) : Set (MvPolynomial (Fin n) R)) :=
-        hTsub (mem_insert_self f T)
-      have hT_in : (T : Set (MvPolynomial (Fin n) R)) ⊆ SOS.Psatz.cnfIneqs (xorCNF H b) :=
-        fun g hg => hTsub (mem_insert_of_mem hg)
-      obtain ⟨c, u, errs, hc0, hu_deg, herrs, hf_eq⟩ :=
-        exists_sq_mod_ideal_of_mem_cnfIneqs (R := R) hk b f hf_in
-      rw [prod_insert hfT, hf_eq, add_mul, mul_add]
-      have hleft : t ^ 2 * (C c * u ^ 2 * ∏ g ∈ T, affineSub n R g) =
-          C c * ((t * u) ^ 2 * ∏ g ∈ T, affineSub n R g) := by ring
-      rw [map_add, hleft, C_mul', map_smul, smul_eq_mul]
+      have hT_in := Set.Subset.trans (Finset.coe_subset.2 (Finset.subset_insert f T)) hTsub
+      obtain ⟨c, u, hc0, hu_deg, hdiff⟩ :=
+        exists_sq_mod_ideal_of_mem_cnfIneqs (R := R) hk b f (hTsub (mem_insert_self f T))
       rw [card_insert_of_notMem hfT] at ht
-      have h1 : 0 ≤ c * E.toLinearMap ((t * u) ^ 2 * ∏ g ∈ T, affineSub n R g) := by
-        refine mul_nonneg hc0 (ih (t * u) hT_in ?_)
-        have htu : (t * u).totalDegree ≤ t.totalDegree + 1 := by total_degree
-        omega
-      have h2 := psatzPseudoExpectationOfSOS_err_sum_eq_zero hk b E hT_in herrs ht
-      linarith
-  exact hprod_nonneg S (affineSub n R s) hS (by
-    have := totalDegree_affineSub_le s
-    omega)
+      have hprod_deg : (∏ g ∈ T, affineSub n R g).totalDegree ≤ #T :=
+        (totalDegree_finsetProd_le (g := fun _ => 1) fun g hg =>
+          (totalDegree_affineSub_le g).trans
+            (totalDegree_eq_one_of_mem_cnfIneqs hk b g (hT_in hg)).le).trans_eq (by simp)
+      set p := t ^ 2 * ∏ g ∈ T, affineSub n R g
+      have herr_deg : p.totalDegree ≤ 2 * t.totalDegree + #T := by total_degree [hprod_deg]
+      have herr_zero : E.toLinearMap (p * (affineSub n R f - C c * u ^ 2)) = 0 := by
+        simpa using E.psatz.map_eq_zero_of_mem_eqIdeal
+          (SOS.Psatz.eqIdeal_mono Set.Subset.rfl (by omega) (SOS.Psatz.mul_mem_eqIdeal p hdiff))
+      have hsplit : t ^ 2 * ∏ g ∈ insert f T, affineSub n R g =
+          C c * ((t * u) ^ 2 * ∏ g ∈ T, affineSub n R g) + p * (affineSub n R f - C c * u ^ 2) := by
+        rw [prod_insert hfT]
+        ring
+      rw [hsplit, map_add, C_mul', map_smul, smul_eq_mul, herr_zero, add_zero]
+      exact mul_nonneg hc0 (ih (t * u) hT_in
+        (by linarith [(totalDegree_mul t u).trans (Nat.add_le_add_left hu_deg _)]))
+  exact hprod_nonneg S (affineSub n R s) hS (by linarith [totalDegree_affineSub_le s])
 
 /-- **Lifting a `±1` `SOS` pseudo-expectation to `0/1` `SOS.Psatz` on `xorCNF`**: over any strictly
 ordered field `R`, any degree-`(2 * d + 2)` `±1` pseudo-expectation for `xorParitySystem H b`

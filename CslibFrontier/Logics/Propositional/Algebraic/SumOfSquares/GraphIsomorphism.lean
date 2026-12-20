@@ -17,13 +17,8 @@ import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.LinearWidth
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.ColorRefinement
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.WeisfeilerLeman
-import CslibFrontier.Tactic.FinsetCard
-import CslibFrontier.Tactic.SumRing
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
-import Mathlib.Algebra.MvPolynomial.Variables
-import Mathlib.Data.Fin.Tuple.Basic
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
@@ -257,55 +252,38 @@ theorem eval_isoEval_mem_boxIneqs [LinearOrder R] [IsOrderedRing R]
     {G : SimpleGraph V} {H : SimpleGraph W} (e : G ≃g H)
     {f : MvPolynomial (V × W) R} (hf : f ∈ SOS.Psatz.boxIneqs (V × W) R) :
     0 ≤ eval (isoEval (R := R) e) f := by
-  rcases SOS.Psatz.mem_boxIneqs.1 hf with ⟨p, rfl⟩ | ⟨p, rfl⟩
-  · simp only [eval_X, isoEval]
-    split_ifs <;> simp
-  · simp only [map_sub, map_one, eval_X, isoEval]
-    split_ifs <;> simp
+  rcases SOS.Psatz.mem_boxIneqs.1 hf with ⟨p, rfl⟩ | ⟨p, rfl⟩ <;>
+    simp only [map_sub, map_one, eval_X, isoEval] <;> split_ifs <;> simp
 
 open Classical in
 theorem eval_isoEval_mem_isoEqs [Fintype V] [Fintype W]
     {G : SimpleGraph V} {H : SimpleGraph W} (e : G ≃g H)
     {g : MvPolynomial (V × W) R} (hg : g ∈ isoEqs G H) :
     eval (isoEval (R := R) e) g = 0 := by
+  have heq (w : W) (v' : V) : (if e v' = w then (1 : R) else 0) = if v' = e.symm w then 1 else 0 :=
+    by simp [e.eq_symm_apply]
   rcases hg with (((hbool | ⟨v, rfl⟩) | ⟨w, rfl⟩) | ⟨p, q, hinc, rfl⟩) | ⟨v, w, rfl⟩
-  · rw [SOS.Psatz.mem_booleanAxioms] at hbool
-    obtain ⟨p, rfl⟩ := hbool
+  · obtain ⟨p, rfl⟩ := SOS.Psatz.mem_booleanAxioms.1 hbool
     simp only [map_sub, map_pow, eval_X, isoEval]
     split_ifs <;> simp
   · simp only [isoRowPoly, map_sub, map_sum, map_one, eval_X, isoEval,
       Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte, sub_self]
-  · simp only [isoColPoly, map_sub, map_sum, map_one, eval_X, isoEval]
-    have hsum : (∑ v : V, if e v = w then (1 : R) else 0) = 1 := by
-      have : ∀ v : V, (if e v = w then (1 : R) else 0) = if v = e.symm w then 1 else 0 :=
-        fun v => by simp [e.eq_symm_apply]
-      simp [this]
-    rw [hsum, sub_self]
+  · simp only [isoColPoly, map_sub, map_sum, map_one, eval_X, isoEval, heq,
+      Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, sub_self]
   · simp only [map_mul, eval_X, isoEval]
-    by_cases hp : e p.1 = p.2
-    · by_cases hq : e q.1 = q.2
-      · exfalso
-        rcases hinc with ⟨h1, h2⟩ | ⟨h1, h2⟩ | hadj
-        · exact h2 (hp.symm.trans (congrArg e h1 |>.trans hq))
-        · exact h1 (e.injective (hp.trans (h2.trans hq.symm)))
-        · exact hadj (by rw [← hp, ← hq]; exact e.map_adj_iff.symm)
-      · simp [hq]
-    · simp [hp]
+    split_ifs with hp hq
+    · exfalso
+      rcases hinc with ⟨h1, h2⟩ | ⟨h1, h2⟩ | hadj
+      · exact h2 (hp.symm.trans ((congrArg e h1).trans hq))
+      · exact h1 (e.injective (hp.trans (h2.trans hq.symm)))
+      · exact hadj (by rw [← hp, ← hq]; exact e.map_adj_iff.symm)
+    all_goals simp
   · simp only [isoAdjPoly, map_sub, map_sum, eval_X, isoEval]
-    have h1 : (∑ v' ∈ Finset.univ.filter (G.Adj v), if e v' = w then (1 : R) else 0) =
-        if G.Adj v (e.symm w) then (1 : R) else 0 := by
-      have heq : ∀ v' : V, (if e v' = w then (1 : R) else 0) = if v' = e.symm w then 1 else 0 :=
-        fun v' => by simp [e.eq_symm_apply]
-      simp_rw [heq]
-      rw [Finset.sum_ite_eq']
-      simp
-    have h2 : (∑ w' ∈ Finset.univ.filter (H.Adj w), if e v = w' then (1 : R) else 0) =
-        if H.Adj w (e v) then (1 : R) else 0 := by
-      rw [Finset.sum_ite_eq]
-      simp
+    rw [Finset.sum_congr rfl fun v' _ => heq w v']
+    simp only [Finset.sum_ite_eq', Finset.sum_ite_eq, Finset.mem_filter, Finset.mem_univ, true_and]
     have hadj : G.Adj v (e.symm w) ↔ H.Adj w (e v) := by
       rw [← e.map_adj_iff, e.apply_symm_apply, H.adj_comm]
-    rw [h1, h2, hadj, sub_self]
+    rw [hadj, sub_self]
 
 private theorem exists_eq_one_of_eval_sum_X_sub_one {ι σ R : Type*} [Fintype ι] [CommRing R]
     [Nontrivial R] {x : σ → R} (hx01 : ∀ p, x p = 0 ∨ x p = 1) (f : ι → σ)
@@ -421,6 +399,25 @@ theorem totalDegree_isoAdjPoly_le [Fintype V] [Fintype W] (G : SimpleGraph V) (H
     (v : V) (w : W) : (isoAdjPoly (R := R) G H v w).totalDegree ≤ 1 := by
   total_degree [isoAdjPoly]
 
+private theorem refutableInDegree_of_neg_one_mem_eqIdeal {σ R : Type*} [CommRing R] [LinearOrder R]
+    {I E : Set (MvPolynomial σ R)} {d : ℕ} (h : (-1 : MvPolynomial σ R) ∈ SOS.Psatz.eqIdeal E d) :
+    RefutableInDegree I E d := by
+  have hex : ∀ p ∈ SOS.Psatz.eqIdeal E d,
+      ∃ eqs : List (MvPolynomial σ R × MvPolynomial σ R),
+        (∀ t ∈ eqs, t.2 ∈ E) ∧ (∀ t ∈ eqs, (t.1 * t.2).totalDegree ≤ d) ∧
+        (eqs.map fun t => t.1 * t.2).sum = p := fun _ hp =>
+    SOS.Psatz.eqIdeal_induction
+      (P := fun p => ∃ eqs : List (MvPolynomial σ R × MvPolynomial σ R),
+        (∀ t ∈ eqs, t.2 ∈ E) ∧ (∀ t ∈ eqs, (t.1 * t.2).totalDegree ≤ d) ∧
+        (eqs.map fun t => t.1 * t.2).sum = p)
+      ⟨[], by simp, by simp, by simp⟩
+      (fun ⟨lx, hxm, hxd, hxs⟩ ⟨ly, hym, hyd, hys⟩ =>
+        ⟨lx ++ ly, fun t ht => (List.mem_append.1 ht).elim (hxm t) (hym t),
+          fun t ht => (List.mem_append.1 ht).elim (hxd t) (hyd t), by simp [hxs, hys]⟩)
+      (fun {q g} hg hdeg => ⟨[(q, g)], by simp [hg], by simp [hdeg], by simp⟩) hp
+  obtain ⟨eqs, hm, hd, hs⟩ := hex (-1) h
+  exact RefutableInDegree.of_list eqs [] hm hd (by simp) (by simp) (by simp) (by simpa using hs)
+
 /-- Graphs of different vertex cardinalities are refuted in Sherali–Adams degree `1` over any
 strictly ordered field. -/
 theorem refutableInDegree_one_iso_of_card_ne {R : Type*} [Field R] [LinearOrder R]
@@ -429,37 +426,35 @@ theorem refutableInDegree_one_iso_of_card_ne {R : Type*} [Field R] [LinearOrder 
     RefutableInDegree (SOS.Psatz.boxIneqs (V × W) R) (isoEqs (R := R) G H) 1 := by
   let c : R := (Fintype.card W : R) - (Fintype.card V : R)
   have hc : c ≠ 0 := sub_ne_zero.2 fun h => hcard (Nat.cast_injective h.symm)
-  let eqTerms : List (MvPolynomial (V × W) R × MvPolynomial (V × W) R) :=
-    (Finset.univ.toList.map fun v : V => (C (-c⁻¹), isoRowPoly (W := W) (R := R) v)) ++
-      (Finset.univ.toList.map fun w : W => (C c⁻¹, isoColPoly (V := V) (R := R) w))
-  refine RefutableInDegree.of_list eqTerms [] ?_ ?_ (by simp) (by simp) (by simp) ?_
-  · intro p hp
-    simp only [eqTerms, List.mem_append, List.mem_map, Finset.mem_toList, Finset.mem_univ,
-      true_and] at hp
-    rcases hp with ⟨v, rfl⟩ | ⟨w, rfl⟩
-    · exact isoQuadEqs_subset_isoEqs G H (isoRowPoly_mem_isoQuadEqs G H v)
-    · exact isoQuadEqs_subset_isoEqs G H (isoColPoly_mem_isoQuadEqs G H w)
-  · intro p hp
-    simp only [eqTerms, List.mem_append, List.mem_map, Finset.mem_toList, Finset.mem_univ,
-      true_and] at hp
-    rcases hp with ⟨v, rfl⟩ | ⟨w, rfl⟩
-    · exact (totalDegree_C_mul_le _ _).trans (totalDegree_isoRowPoly_le v)
-    · exact (totalDegree_C_mul_le _ _).trans (totalDegree_isoColPoly_le w)
-  · simp only [eqTerms, List.map_append, List.sum_append, List.map_map, List.map_nil,
-      List.sum_nil, add_zero, Function.comp_def, Finset.sum_map_toList]
+  refine refutableInDegree_of_neg_one_mem_eqIdeal ?_
+  have hmem : (∑ v : V, C (-c⁻¹) * isoRowPoly (W := W) (R := R) v) +
+      (∑ w : W, C c⁻¹ * isoColPoly (V := V) (R := R) w) ∈
+      SOS.Psatz.eqIdeal (isoEqs (R := R) G H) 1 :=
+    add_mem
+      (sum_mem fun v _ => SOS.Psatz.mul_mem_eqIdeal_of_mem
+        (isoQuadEqs_subset_isoEqs G H (isoRowPoly_mem_isoQuadEqs G H v))
+        ((totalDegree_C_mul_le _ _).trans (totalDegree_isoRowPoly_le v)))
+      (sum_mem fun w _ => SOS.Psatz.mul_mem_eqIdeal_of_mem
+        (isoQuadEqs_subset_isoEqs G H (isoColPoly_mem_isoQuadEqs G H w))
+        ((totalDegree_C_mul_le _ _).trans (totalDegree_isoColPoly_le w)))
+  have hid : (∑ v : V, C (-c⁻¹) * isoRowPoly (W := W) (R := R) v) +
+      (∑ w : W, C c⁻¹ * isoColPoly (V := V) (R := R) w) = -1 := by
+    let S : MvPolynomial (V × W) R := ∑ v : V, ∑ w : W, X (v, w)
     have hrow : (∑ v : V, C (-c⁻¹) * isoRowPoly (W := W) (R := R) v) =
-        C (-c⁻¹) * ((∑ v : V, ∑ w : W, X (v, w)) - C (Fintype.card V : R)) := by
-      sum_ring [isoRowPoly, map_natCast]
+        C (-c⁻¹) * (S - C (Fintype.card V : R)) := by
+      simp only [isoRowPoly, S, ← Finset.mul_sum, Finset.sum_sub_distrib, Finset.sum_const,
+        Finset.card_univ, nsmul_eq_mul, mul_one, map_natCast]
     have hcol : (∑ w : W, C c⁻¹ * isoColPoly (V := V) (R := R) w) =
-        C c⁻¹ * ((∑ v : V, ∑ w : W, X (v, w)) - C (Fintype.card W : R)) := by
-      sum_ring [isoColPoly, map_natCast]
-    rw [hrow, hcol]
-    have hcancel : C (-c⁻¹) * ((∑ v : V, ∑ w : W, X (v, w)) - C (Fintype.card V : R)) +
-        C c⁻¹ * ((∑ v : V, ∑ w : W, X (v, w)) - C (Fintype.card W : R)) =
-        C (-c⁻¹ * c) := by
+        C c⁻¹ * (S - C (Fintype.card W : R)) := by
+      rw [← Finset.mul_sum]
+      simp only [isoColPoly, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ,
+        nsmul_eq_mul, mul_one, map_natCast]
+      rw [Finset.sum_comm]
+    rw [hrow, hcol, show C (-c⁻¹) * (S - C (Fintype.card V : R)) +
+        C c⁻¹ * (S - C (Fintype.card W : R)) = C (-c⁻¹ * c) by
       simp only [c, map_neg, map_mul, map_sub, map_natCast]
-      ring
-    rw [hcancel, neg_mul, inv_mul_cancel₀ hc, map_neg, map_one]
+      ring, neg_mul, inv_mul_cancel₀ hc, map_neg, map_one]
+  rwa [hid] at hmem
 
 open Classical in
 private theorem sum_filter_adj_eq {α σ R : Type*} [Fintype α] [CommRing R] (A : SimpleGraph α)
@@ -485,72 +480,57 @@ theorem refutableInDegree_one_iso_of_edgeCount_ne {R : Type*} [Field R] [LinearO
   let degG : V → ℕ := fun v => #(Finset.univ.filter (G.Adj v))
   let degH : W → ℕ := fun w => #(Finset.univ.filter (H.Adj w))
   let c : R := (∑ v : V, (degG v : R)) - (∑ w : W, (degH w : R))
-  have hc : c ≠ 0 := by
-    refine sub_ne_zero.2 fun h => hedge ?_
-    exact Nat.cast_injective (R := R) (by simpa [degG, degH] using h)
-  let eqTerms : List (MvPolynomial (V × W) R × MvPolynomial (V × W) R) :=
-    ((Finset.univ : Finset (V × W)).toList.map fun p =>
-        (C (-c⁻¹), isoAdjPoly (R := R) G H p.1 p.2)) ++
-      (Finset.univ.toList.map fun v : V =>
-        (C (c⁻¹ * (degG v : R)), isoRowPoly (W := W) (R := R) v)) ++
-      (Finset.univ.toList.map fun w : W =>
-        (C (-c⁻¹ * (degH w : R)), isoColPoly (V := V) (R := R) w))
-  refine RefutableInDegree.of_list eqTerms [] ?_ ?_ (by simp) (by simp) (by simp) ?_
-  · intro p hp
-    simp only [eqTerms, List.mem_append, List.mem_map, Finset.mem_toList, Finset.mem_univ,
-      true_and] at hp
-    rcases hp with (⟨e, rfl⟩ | ⟨v, rfl⟩) | ⟨w, rfl⟩
-    · exact isoAdjPoly_mem_isoEqs G H e.1 e.2
-    · exact isoQuadEqs_subset_isoEqs G H (isoRowPoly_mem_isoQuadEqs G H v)
-    · exact isoQuadEqs_subset_isoEqs G H (isoColPoly_mem_isoQuadEqs G H w)
-  · intro p hp
-    simp only [eqTerms, List.mem_append, List.mem_map, Finset.mem_toList, Finset.mem_univ,
-      true_and] at hp
-    rcases hp with (⟨e, rfl⟩ | ⟨v, rfl⟩) | ⟨w, rfl⟩
-    · exact (totalDegree_C_mul_le _ _).trans (totalDegree_isoAdjPoly_le G H e.1 e.2)
-    · exact (totalDegree_C_mul_le _ _).trans (totalDegree_isoRowPoly_le v)
-    · exact (totalDegree_C_mul_le _ _).trans (totalDegree_isoColPoly_le w)
-  · simp only [eqTerms, List.map_append, List.sum_append, List.map_map, List.map_nil,
-      List.sum_nil, add_zero, Function.comp_def, Finset.sum_map_toList]
+  have hc : c ≠ 0 := sub_ne_zero.2 fun h => hedge <|
+    Nat.cast_injective (R := R) (by simpa [degG, degH] using h)
+  refine refutableInDegree_of_neg_one_mem_eqIdeal ?_
+  have hmem : (∑ p : V × W, C (-c⁻¹) * isoAdjPoly (R := R) G H p.1 p.2) +
+      (∑ v : V, C (c⁻¹ * (degG v : R)) * isoRowPoly (W := W) (R := R) v) +
+      (∑ w : W, C (-c⁻¹ * (degH w : R)) * isoColPoly (V := V) (R := R) w) ∈
+      SOS.Psatz.eqIdeal (isoEqs (R := R) G H) 1 :=
+    add_mem (add_mem
+      (sum_mem fun p _ => SOS.Psatz.mul_mem_eqIdeal_of_mem (isoAdjPoly_mem_isoEqs G H p.1 p.2)
+        ((totalDegree_C_mul_le _ _).trans (totalDegree_isoAdjPoly_le G H p.1 p.2)))
+      (sum_mem fun v _ => SOS.Psatz.mul_mem_eqIdeal_of_mem
+        (isoQuadEqs_subset_isoEqs G H (isoRowPoly_mem_isoQuadEqs G H v))
+        ((totalDegree_C_mul_le _ _).trans (totalDegree_isoRowPoly_le v))))
+      (sum_mem fun w _ => SOS.Psatz.mul_mem_eqIdeal_of_mem
+        (isoQuadEqs_subset_isoEqs G H (isoColPoly_mem_isoQuadEqs G H w))
+        ((totalDegree_C_mul_le _ _).trans (totalDegree_isoColPoly_le w)))
+  have hid : (∑ p : V × W, C (-c⁻¹) * isoAdjPoly (R := R) G H p.1 p.2) +
+      (∑ v : V, C (c⁻¹ * (degG v : R)) * isoRowPoly (W := W) (R := R) v) +
+      (∑ w : W, C (-c⁻¹ * (degH w : R)) * isoColPoly (V := V) (R := R) w) = -1 := by
+    let SG : MvPolynomial (V × W) R := ∑ v : V, C (degG v : R) * ∑ w : W, X (v, w)
+    let SH : MvPolynomial (V × W) R := ∑ w : W, C (degH w : R) * ∑ v : V, X (v, w)
     have hsum_adjG : (∑ v : V, ∑ w : W, ∑ v' ∈ Finset.univ.filter (G.Adj v),
-        (X (v', w) : MvPolynomial (V × W) R)) =
-        ∑ v' : V, C (degG v' : R) * ∑ w : W, X (v', w) := by
+        (X (v', w) : MvPolynomial (V × W) R)) = SG := by
       rw [Finset.sum_comm]
-      have h1 : ∀ w : W, (∑ v : V, ∑ v' ∈ Finset.univ.filter (G.Adj v),
-          (X (v', w) : MvPolynomial (V × W) R)) = ∑ v' : V, C (degG v' : R) * X (v', w) :=
-        fun w => sum_filter_adj_eq G (fun v' => X (v', w))
-      sum_ring [h1]
+      simp_rw [sum_filter_adj_eq G (fun v' => (X (v', _) : MvPolynomial (V × W) R))]
+      rw [Finset.sum_comm]
+      exact Finset.sum_congr rfl fun _ _ => (Finset.mul_sum _ _ _).symm
     have hsum_adjH : (∑ v : V, ∑ w : W, ∑ w' ∈ Finset.univ.filter (H.Adj w),
-        (X (v, w') : MvPolynomial (V × W) R)) =
-        ∑ w' : W, C (degH w' : R) * ∑ v : V, X (v, w') := by
-      have h1 : ∀ v : V, (∑ w : W, ∑ w' ∈ Finset.univ.filter (H.Adj w),
-          (X (v, w') : MvPolynomial (V × W) R)) = ∑ w' : W, C (degH w' : R) * X (v, w') :=
-        fun v => sum_filter_adj_eq H (fun w' => X (v, w'))
-      sum_ring [h1]
+        (X (v, w') : MvPolynomial (V × W) R)) = SH := by
+      simp_rw [sum_filter_adj_eq H (fun w' => (X (_, w') : MvPolynomial (V × W) R))]
+      rw [Finset.sum_comm]
+      exact Finset.sum_congr rfl fun _ _ => (Finset.mul_sum _ _ _).symm
     have hadj_tot : (∑ p : V × W, C (-c⁻¹) * isoAdjPoly (R := R) G H p.1 p.2) =
-        C (-c⁻¹) * ((∑ v' : V, C (degG v' : R) * ∑ w : W, X (v', w)) -
-          (∑ w' : W, C (degH w' : R) * ∑ v : V, X (v, w'))) := by
+        C (-c⁻¹) * (SG - SH) := by
       rw [← Finset.mul_sum, Fintype.sum_prod_type]
       simp only [isoAdjPoly, Finset.sum_sub_distrib, hsum_adjG, hsum_adjH]
     have hrow_tot : (∑ v : V, C (c⁻¹ * (degG v : R)) * isoRowPoly (W := W) (R := R) v) =
-        C c⁻¹ * ((∑ v : V, C (degG v : R) * ∑ w : W, X (v, w)) -
-          C (∑ v : V, (degG v : R))) := by
-      sum_ring [isoRowPoly, map_sum, map_mul]
+        C c⁻¹ * (SG - C (∑ v : V, (degG v : R))) := by
+      simp only [isoRowPoly, SG, map_mul, mul_assoc, ← Finset.mul_sum, mul_sub, mul_one,
+        Finset.sum_sub_distrib, map_sum]
     have hcol_tot : (∑ w : W, C (-c⁻¹ * (degH w : R)) * isoColPoly (V := V) (R := R) w) =
-        C (-c⁻¹) * ((∑ w : W, C (degH w : R) * ∑ v : V, X (v, w)) -
-          C (∑ w : W, (degH w : R))) := by
-      sum_ring [isoColPoly, map_sum, map_mul]
-    rw [hadj_tot, hrow_tot, hcol_tot]
-    have hcomb :
-        C (-c⁻¹) * ((∑ v' : V, C (degG v' : R) * ∑ w : W, X (v', w)) -
-            ∑ w' : W, C (degH w' : R) * ∑ v : V, X (v, w')) +
-          C c⁻¹ * ((∑ v : V, C (degG v : R) * ∑ w : W, X (v, w)) - C (∑ v : V, (degG v : R))) +
-          C (-c⁻¹) * ((∑ w : W, C (degH w : R) * ∑ v : V, X (v, w)) -
-            C (∑ w : W, (degH w : R))) =
-        C (-c⁻¹ * c) := by
-      simp only [c, map_neg, map_mul, map_sub]
-      ring
-    rw [hcomb, neg_mul, inv_mul_cancel₀ hc, map_neg, map_one]
+        C (-c⁻¹) * (SH - C (∑ w : W, (degH w : R))) := by
+      simp only [isoColPoly, SH, map_mul, mul_assoc, ← Finset.mul_sum, mul_sub, mul_one,
+        Finset.sum_sub_distrib, map_sum]
+    rw [hadj_tot, hrow_tot, hcol_tot,
+      show C (-c⁻¹) * (SG - SH) + C c⁻¹ * (SG - C (∑ v : V, (degG v : R))) +
+          C (-c⁻¹) * (SH - C (∑ w : W, (degH w : R))) = C (-c⁻¹ * c) by
+        simp only [c, map_neg, map_mul, map_sub]
+        ring,
+      neg_mul, inv_mul_cancel₀ hc, map_neg, map_one]
+  rwa [hid] at hmem
 
 end IsoSystem
 
@@ -602,6 +582,16 @@ private def TupleWin (G : SimpleGraph V) (H : SimpleGraph W) (k : ℕ) {m : ℕ}
     (letI := G.structure; letI := H.structure
       BijPebbleWinsForever Language.graph (prefixSet k m) a b)
 
+private theorem tupleWin_iff_forall [Finite V] {G : SimpleGraph V} {H : SimpleGraph W}
+    {k m : ℕ} {u : Fin m → V} {w : Fin m → W} :
+    TupleWin G H k u w ↔
+      ∃ (a : Fin (k + 1) → V) (b : Fin (k + 1) → W),
+        (∀ j : Fin (k + 1), ∀ hj : j.val < m, a j = u ⟨j.val, hj⟩ ∧ b j = w ⟨j.val, hj⟩) ∧
+        ∀ n, (letI := G.structure; letI := H.structure
+          BijPebbleWins Language.graph n (prefixSet k m) a b) := by
+  let := G.structure; let := H.structure
+  simp only [TupleWin, BijPebbleWinsForever, genPebbleWinsForever_iff_forall_genPebbleWins]
+
 private theorem tupleWin_iff_pad [Finite V] {G : SimpleGraph V} {H : SimpleGraph W} {k m : ℕ}
     {u : Fin m → V} {w : Fin m → W} (v₀ : V) (w₀ : W) :
     TupleWin G H k u w ↔
@@ -612,16 +602,11 @@ private theorem tupleWin_iff_pad [Finite V] {G : SimpleGraph V} {H : SimpleGraph
   constructor
   · rintro ⟨a, b, hab, hwin⟩
     rw [BijPebbleWinsForever, genPebbleWinsForever_iff_forall_genPebbleWins] at hwin ⊢
-    intro n
-    refine genPebbleWins_congr (fun j hj => ?_) (fun j hj => ?_) (hwin n)
-    · have hj' : j.val < m := hj
-      simp only [padTuple, hj', ↓reduceDIte]
-      exact (hab j hj').1
-    · have hj' : j.val < m := hj
-      simp only [padTuple, hj', ↓reduceDIte]
-      exact (hab j hj').2
-  · intro hwin
-    exact ⟨padTuple k u v₀, padTuple k w w₀, fun j hj => by simp [padTuple, hj], hwin⟩
+    exact fun n => genPebbleWins_congr
+      (fun j hj => by rw [padTuple, dite_eq_left (show j.val < m from hj)]; exact (hab j hj).1)
+      (fun j hj => by rw [padTuple, dite_eq_left (show j.val < m from hj)]; exact (hab j hj).2)
+      (hwin n)
+  · exact fun hwin => ⟨padTuple k u v₀, padTuple k w w₀, fun j hj => by simp [padTuple, hj], hwin⟩
 
 private theorem TupleWin.refl [Nonempty V] {G : SimpleGraph V} {k m : ℕ} (u : Fin m → V) :
     TupleWin G G k u u := by
@@ -630,67 +615,45 @@ private theorem TupleWin.refl [Nonempty V] {G : SimpleGraph V} {k m : ℕ} (u : 
   refine ⟨padTuple k u v₀, padTuple k u v₀, fun j hj => by simp [padTuple, hj], ?_⟩
   exact genPebbleWinsForever_iff_exists_isGenPebbleBackAndForth.2
     ⟨fun _ a b => a = b,
-      ⟨fun {S a b} h => h ▸ PartialIsoOn.refl S a,
-        fun {S a b} h i => ⟨Equiv.refl V, fun c => h ▸ rfl⟩⟩, rfl⟩
+      ⟨fun h => h ▸ PartialIsoOn.refl _ _, fun h _ => ⟨Equiv.refl V, fun _ => h ▸ rfl⟩⟩, rfl⟩
 
 private theorem TupleWin.symm [Finite V] [Finite W] {G : SimpleGraph V} {H : SimpleGraph W}
     {k m : ℕ} {u : Fin m → V} {w : Fin m → W} (h : TupleWin G H k u w) :
     TupleWin H G k w u := by
   let := G.structure; let := H.structure
-  obtain ⟨a, b, hab, hwin⟩ := h
-  refine ⟨b, a, fun j hj => ⟨(hab j hj).2, (hab j hj).1⟩, ?_⟩
-  rw [BijPebbleWinsForever, genPebbleWinsForever_iff_forall_genPebbleWins] at hwin ⊢
-  exact fun n => (hwin n).symm
+  obtain ⟨a, b, hab, hwin⟩ := tupleWin_iff_forall.1 h
+  exact tupleWin_iff_forall.2 ⟨b, a, fun j hj => (hab j hj).symm, fun n => (hwin n).symm⟩
 
 private theorem TupleWin.trans [Finite V] [Finite W] {G : SimpleGraph V} {H : SimpleGraph W}
     {K : SimpleGraph U} {k m : ℕ} {u : Fin m → V} {w : Fin m → W} {z : Fin m → U}
     (h1 : TupleWin G H k u w) (h2 : TupleWin H K k w z) : TupleWin G K k u z := by
   let := G.structure; let := H.structure; let := K.structure
-  obtain ⟨a₁, b₁, hab₁, hwin₁⟩ := h1
-  obtain ⟨b₂, c₂, hbc₂, hwin₂⟩ := h2
-  refine ⟨a₁, c₂, fun j hj => ⟨(hab₁ j hj).1, (hbc₂ j hj).2⟩, ?_⟩
-  rw [BijPebbleWinsForever, genPebbleWinsForever_iff_forall_genPebbleWins] at hwin₁ hwin₂ ⊢
-  intro n
-  have hwin₂' : BijPebbleWins Language.graph n (prefixSet k m) b₁ c₂ :=
-    genPebbleWins_congr (fun j hj => ((hbc₂ j hj).1.trans (hab₁ j hj).2.symm))
-      (fun _ _ => rfl) (hwin₂ n)
-  exact (hwin₁ n).trans hwin₂'
+  obtain ⟨a₁, b₁, hab₁, hwin₁⟩ := tupleWin_iff_forall.1 h1
+  obtain ⟨b₂, c₂, hbc₂, hwin₂⟩ := tupleWin_iff_forall.1 h2
+  exact tupleWin_iff_forall.2 ⟨a₁, c₂, fun j hj => ⟨(hab₁ j hj).1, (hbc₂ j hj).2⟩, fun n =>
+    (hwin₁ n).trans <| genPebbleWins_congr
+      (fun j hj => (hbc₂ j hj).1.trans (hab₁ j hj).2.symm) (fun _ _ => rfl) (hwin₂ n)⟩
 
 private theorem TupleWin.partialIso {G : SimpleGraph V} {H : SimpleGraph W} {k m : ℕ}
     (hm : m ≤ k + 1) {u : Fin m → V} {w : Fin m → W} (h : TupleWin G H k u w) :
     ∀ i j : Fin m, (u i = u j ↔ w i = w j) ∧ (G.Adj (u i) (u j) ↔ H.Adj (w i) (w j)) := by
   let := G.structure; let := H.structure
   obtain ⟨a, b, hab, hwin⟩ := h
-  have hpiso := (hwin.genPebbleWins 0).partialIsoOn
-  rw [partialIsoOn_graph_iff] at hpiso
+  have hpiso := partialIsoOn_graph_iff.1 (hwin.genPebbleWins 0).partialIsoOn
   intro i j
   let i' : Fin (k + 1) := ⟨i.val, lt_of_lt_of_le i.isLt hm⟩
   let j' : Fin (k + 1) := ⟨j.val, lt_of_lt_of_le j.isLt hm⟩
-  have hi' : i' ∈ prefixSet k m := i.isLt
-  have hj' : j' ∈ prefixSet k m := j.isLt
-  have hres := hpiso i' hi' j' hj'
-  have hai := (hab i' hi').1
-  have hbi := (hab i' hi').2
-  have haj := (hab j' hj').1
-  have hbj := (hab j' hj').2
-  simpa only [hai, hbi, haj, hbj, Fin.eta] using hres
+  simpa only [(hab i' i.isLt).1, (hab i' i.isLt).2, (hab j' j.isLt).1, (hab j' j.isLt).2,
+    Fin.eta] using hpiso i' i.isLt j' j.isLt
 
 private theorem TupleWin.init [Finite V] {G : SimpleGraph V} {H : SimpleGraph W} {k m : ℕ}
     {u : Fin m → V} {v : V} {w : Fin m → W} {z : W}
     (h : TupleWin G H k (Fin.snoc u v) (Fin.snoc w z)) : TupleWin G H k u w := by
   let := G.structure; let := H.structure
-  obtain ⟨a, b, hab, hwin⟩ := h
-  refine ⟨a, b, fun j hj => ?_, ?_⟩
-  · have h1 := hab j (Nat.lt_succ_of_lt hj)
-    have hsnoc1 :
-        (Fin.snoc u v : Fin (m + 1) → V) ⟨j.val, Nat.lt_succ_of_lt hj⟩ = u ⟨j.val, hj⟩ := by
-      simp [Fin.snoc, hj]
-    have hsnoc2 :
-        (Fin.snoc w z : Fin (m + 1) → W) ⟨j.val, Nat.lt_succ_of_lt hj⟩ = w ⟨j.val, hj⟩ := by
-      simp [Fin.snoc, hj]
-    exact ⟨h1.1.trans hsnoc1, h1.2.trans hsnoc2⟩
-  · rw [BijPebbleWinsForever, genPebbleWinsForever_iff_forall_genPebbleWins] at hwin ⊢
-    exact fun n => (hwin n).of_subset (prefixSet_mono (Nat.le_succ m))
+  obtain ⟨a, b, hab, hwin⟩ := tupleWin_iff_forall.1 h
+  exact tupleWin_iff_forall.2 ⟨a, b, fun j hj => by
+      simpa [Fin.snoc, hj] using hab j (Nat.lt_succ_of_lt hj),
+    fun n => (hwin n).of_subset (prefixSet_mono (Nat.le_succ m))⟩
 
 private def extendFinEquiv {k m : ℕ} (hm : m ≤ k + 1) (σ : Fin m ≃ Fin m) :
     Fin (k + 1) ≃ Fin (k + 1) where
@@ -710,25 +673,23 @@ private def extendFinEquiv {k m : ℕ} (hm : m ≤ k + 1) (σ : Fin m ≃ Fin m)
 private theorem TupleWin.comp_equiv [Finite V] {G : SimpleGraph V} {H : SimpleGraph W} {k m : ℕ}
     (hm : m ≤ k + 1) (σ : Fin m ≃ Fin m) {u : Fin m → V} {w : Fin m → W}
     (h : TupleWin G H k u w) : TupleWin G H k (u ∘ σ) (w ∘ σ) := by
-  let := G.structure; let := H.structure
-  obtain ⟨a, b, hab, hwin⟩ := h
+  obtain ⟨a, b, hab, hwin⟩ := tupleWin_iff_forall.1 h
   let τ := extendFinEquiv hm σ
   have hpre : τ ⁻¹' prefixSet k m = prefixSet k m := by
     ext j
     simp only [Set.mem_preimage, prefixSet, Set.mem_ofPred_eq, τ, extendFinEquiv, Equiv.coe_fn_mk]
-    by_cases hj : j.val < m
+    split_ifs with hj
     · simp [hj, (σ ⟨j.val, hj⟩).isLt]
     · simp [hj]
-  refine ⟨a ∘ τ, b ∘ τ, fun j hj => ?_, ?_⟩
+  refine tupleWin_iff_forall.2 ⟨a ∘ τ, b ∘ τ, fun j hj => ?_, fun n => ?_⟩
   · have hτ : (τ j).val < m := by
       simp only [τ, extendFinEquiv, Equiv.coe_fn_mk, hj, ↓reduceDIte]
       exact (σ ⟨j.val, hj⟩).isLt
-    have h1 := hab (τ j) hτ
     have hidx : (⟨(τ j).val, hτ⟩ : Fin m) = σ ⟨j.val, hj⟩ := by
-      ext; simp [τ, extendFinEquiv, hj]
-    exact ⟨by simpa [hidx] using h1.1, by simpa [hidx] using h1.2⟩
-  · rw [BijPebbleWinsForever, genPebbleWinsForever_iff_forall_genPebbleWins] at hwin ⊢
-    intro n
+      ext
+      simp [τ, extendFinEquiv, hj]
+    simpa only [Function.comp_apply, hidx] using hab (τ j) hτ
+  · let := G.structure; let := H.structure
     rw [← hpre]
     exact (genPebbleWins_comp_equiv_iff τ).2 (hwin n)
 
@@ -881,22 +842,9 @@ private theorem card_winClassG_eq_of_tupleWin [Fintype V] [Fintype W] [Nonempty 
 open Classical in
 private theorem card_winClassG_comp_equiv [Fintype V] {G : SimpleGraph V} {k m : ℕ}
     (hm : m ≤ k + 1) (σ : Fin m ≃ Fin m) (u : Fin m → V) :
-    #(winClassG G k (u ∘ σ)) = #(winClassG G k u) := by
-  symm
-  refine Finset.card_bij (fun u' _ => u' ∘ σ) ?_ ?_ ?_
-  · intro u' hu'
-    rw [winClassG, Finset.mem_filter] at hu' ⊢
-    exact ⟨Finset.mem_univ _, hu'.2.comp_equiv hm σ⟩
-  · intro u₁ _ u₂ _ hEq
-    funext i
-    have := congrFun hEq (σ.symm i)
-    simpa using this
-  · intro u' hu'
-    rw [winClassG, Finset.mem_filter] at hu'
-    refine ⟨u' ∘ σ.symm, Finset.mem_filter.2 ⟨Finset.mem_univ _, ?_⟩, ?_⟩
-    · have h1 := hu'.2.comp_equiv hm σ.symm
-      simpa [Function.comp_assoc] using h1
-    · funext i; simp
+    #(winClassG G k (u ∘ σ)) = #(winClassG G k u) :=
+  card_filter_eq_of_equiv_iff (Equiv.arrowCongr σ.symm (Equiv.refl V)) fun _ =>
+    (TupleWin.comp_equiv_iff hm σ).symm
 
 open Classical in
 private theorem card_winExtH_eq_card_winExtG [Fintype V] [Fintype W] [Nonempty V] [Nonempty W]
@@ -1049,122 +997,89 @@ private theorem sum_mapWeightNat_insert [Fintype V] [Fintype W] [DecidableEq V] 
     ∑ ψ ∈ Finset.univ.filter (fun ψ : ↥(insert v A) → W =>
         ∀ a : ↥A, ψ ⟨a.val, Finset.mem_insert_of_mem a.property⟩ = φ a),
       mapWeightNat G H k (insert v A) ψ = mapWeightNat G H k A φ := by
-  have hAk : #A ≤ k := by rw [Finset.card_insert_of_notMem hv] at hA; omega
+  have hAk : #A ≤ k := by
+    rw [Finset.card_insert_of_notMem hv] at hA
+    omega
   let e : Fin (#A + 1) ≃ ↥(insert v A) :=
-    { toFun := fun i =>
-        if hi : i.val < #A then
-          ⟨(A.equivFin.symm ⟨i.val, hi⟩).val, Finset.mem_insert_of_mem (A.equivFin.symm _).property⟩
-        else ⟨v, Finset.mem_insert_self v A⟩
+    { toFun := Fin.lastCases ⟨v, Finset.mem_insert_self v A⟩ fun j =>
+        ⟨(A.equivFin.symm j).val, Finset.mem_insert_of_mem (A.equivFin.symm j).property⟩
       invFun := fun a =>
         if ha : a.val ∈ A then (A.equivFin ⟨a.val, ha⟩).castSucc else Fin.last #A
-      left_inv := fun i => by
-        by_cases hi : i.val < #A
-        · simp only [hi, ↓reduceDIte, (A.equivFin.symm ⟨i.val, hi⟩).property]
-          ext
-          simp only [Fin.val_castSucc, Subtype.coe_eta, Equiv.apply_symm_apply]
-        · simp only [hi, ↓reduceDIte, hv]
-          ext; dsimp; omega
+      left_inv := Fin.lastCases (by simp [hv]) fun j => by simp [(A.equivFin.symm j).property]
       right_inv := fun a => by
         by_cases ha : a.val ∈ A
-        · simp only [ha, ↓reduceDIte, Fin.val_castSucc, (A.equivFin ⟨a.val, ha⟩).isLt, Fin.eta,
-            Equiv.symm_apply_apply]
-        · have hav : a.val = v := (Finset.mem_insert.1 a.property).resolve_right ha
-          simp only [ha, ↓reduceDIte, Fin.val_last, lt_self_iff_false]
-          exact Subtype.ext hav.symm }
-  let extMap (z : W) : ↥(insert v A) → W := fun a =>
-    if ha : a.val ∈ A then φ ⟨a.val, ha⟩ else z
+        · simp [ha]
+        · exact Subtype.ext (by simp [(Finset.mem_insert.1 a.property).resolve_right ha, hv]) }
+  let extMap (z : W) : ↥(insert v A) → W := fun a => if ha : a.val ∈ A then φ ⟨a.val, ha⟩ else z
   have hsum_eq :
       ∑ ψ ∈ Finset.univ.filter (fun ψ : ↥(insert v A) → W =>
           ∀ a : ↥A, ψ ⟨a.val, Finset.mem_insert_of_mem a.property⟩ = φ a),
         mapWeightNat G H k (insert v A) ψ =
-      ∑ z : W, mapWeightNat G H k (insert v A) (extMap z) := by
-    symm
-    refine Finset.sum_bij (fun z _ => extMap z) ?_ ?_ ?_ ?_
-    · intro z _
-      refine Finset.mem_filter.2 ⟨Finset.mem_univ _, fun a => ?_⟩
-      simp [extMap, a.property]
-    · intro z₁ _ z₂ _ hEq
-      have := congrFun hEq ⟨v, Finset.mem_insert_self v A⟩
-      simpa [extMap, hv] using this
-    · intro ψ hψ
-      rw [Finset.mem_filter] at hψ
-      refine ⟨ψ ⟨v, Finset.mem_insert_self v A⟩, Finset.mem_univ _, ?_⟩
-      funext a
-      by_cases ha : a.val ∈ A
-      · simp only [extMap, ha, ↓reduceDIte]
-        exact (hψ.2 ⟨a.val, ha⟩).symm
-      · have hav : a.val = v := (Finset.mem_insert.1 a.property).resolve_right ha
-        have haeq : a = ⟨v, Finset.mem_insert_self v A⟩ := Subtype.ext hav
-        simp only [extMap, ha, ↓reduceDIte]
-        rw [haeq]
-    · intro _ _; rfl
+      ∑ z : W, mapWeightNat G H k (insert v A) (extMap z) :=
+    (Finset.sum_bij (fun z _ => extMap z)
+      (fun _ _ => Finset.mem_filter.2 ⟨Finset.mem_univ _, fun a => by simp [extMap, a.property]⟩)
+      (fun _ _ _ _ hEq => by simpa [extMap, hv] using congrFun hEq ⟨v, Finset.mem_insert_self v A⟩)
+      (fun ψ hψ => ⟨ψ ⟨v, Finset.mem_insert_self v A⟩, Finset.mem_univ _, funext fun a => by
+        by_cases ha : a.val ∈ A
+        · simpa [extMap, ha] using ((Finset.mem_filter.1 hψ).2 ⟨a.val, ha⟩).symm
+        · have hav : a = ⟨v, Finset.mem_insert_self v A⟩ :=
+            Subtype.ext ((Finset.mem_insert.1 a.property).resolve_right ha)
+          simp [extMap, hav, hv]⟩)
+      fun _ _ => rfl).symm
   rw [hsum_eq]
   have hterm (z : W) :
       mapWeightNat G H k (insert v A) (extMap z) =
         tupleWeightNat G H k (Fin.snoc (fun i : Fin (#A) => (A.equivFin.symm i).val) v)
           (Fin.snoc (fun i : Fin (#A) => φ (A.equivFin.symm i)) z) := by
     rw [mapWeightNat_eq_of_equiv (insert v A) hA e (extMap z)]
-    congr 1
-    · funext i
-      refine Fin.lastCases ?_ (fun j => ?_) i
-      · simp [e]
-      · simp [e, j.isLt]
-    · funext i
-      refine Fin.lastCases ?_ (fun j => ?_) i
-      · simp [e, extMap, hv]
-      · simp [e, extMap, j.isLt, (A.equivFin.symm j).property]
+    congr 1 <;> funext i <;> refine Fin.lastCases ?_ (fun j => ?_) i <;>
+      simp [e, extMap, hv, (A.equivFin.symm _).property]
   simp_rw [hterm]
   exact sum_tupleWeightNat_snoc hAk _ v _
 
 /-- **Peeling lemma**: summing `mapWeightNat` over all extensions of `φ : ↥A → W` to `A' ⊇ A`
 (with `#A' ≤ k + 1`) recovers `mapWeightNat G H k A φ`. -/
 private theorem sum_mapWeightNat_restrict [Fintype V] [Fintype W] [DecidableEq V] [DecidableEq W]
-    [Nonempty V] [Nonempty W] {G : SimpleGraph V} {H : SimpleGraph W} {k : ℕ} :
-    ∀ (n : ℕ) {A A' : Finset V} (hAA' : A ⊆ A'), #(A' \ A) = n → #A' ≤ k + 1 → ∀ (φ : ↥A → W),
-      ∑ ψ ∈ Finset.univ.filter (fun ψ : ↥A' → W => ∀ a : ↥A, ψ ⟨a.val, hAA' a.property⟩ = φ a),
-        mapWeightNat G H k A' ψ = mapWeightNat G H k A φ
-  | 0, A, A', hAA', hn, _, φ => by
-    have hsub : A' ⊆ A := Finset.sdiff_eq_empty_iff_subset.1 (Finset.card_eq_zero.1 hn)
-    have hEq : A = A' := Finset.Subset.antisymm hAA' hsub
-    subst hEq
+    [Nonempty V] [Nonempty W] {G : SimpleGraph V} {H : SimpleGraph W} {k : ℕ}
+    {A A' : Finset V} (hAA' : A ⊆ A') (hA' : #A' ≤ k + 1) (φ : ↥A → W) :
+    ∑ ψ ∈ Finset.univ.filter (fun ψ : ↥A' → W => ∀ a : ↥A, ψ ⟨a.val, hAA' a.property⟩ = φ a),
+      mapWeightNat G H k A' ψ = mapWeightNat G H k A φ := by
+  suffices ∀ D B (hAB : A ⊆ B), B = A ∪ D → Disjoint A D → #B ≤ k + 1 →
+      ∑ ψ ∈ Finset.univ.filter (fun ψ : ↥B → W => ∀ a : ↥A, ψ ⟨a.val, hAB a.property⟩ = φ a),
+        mapWeightNat G H k B ψ = mapWeightNat G H k A φ from
+    this (A' \ A) A' hAA' (Finset.union_sdiff_of_subset hAA').symm disjoint_sdiff_self_right hA'
+  intro D
+  induction D using Finset.induction_on with
+  | empty =>
+    intro B hAB hB _ _
+    rw [Finset.union_empty] at hB
+    subst B
     have hsing : (Finset.univ.filter fun ψ : ↥A → W => ∀ a : ↥A, ψ a = φ a) = {φ} := by
-      ext ψ; simp [funext_iff]
-    rw [hsing, Finset.sum_singleton]
-  | n + 1, A, A', hAA', hn, hA', φ => by
-    obtain ⟨v, hv⟩ := Finset.card_pos.1 (by omega : 0 < #(A' \ A))
-    have hvA' : v ∈ A' := (Finset.mem_sdiff.1 hv).1
-    have hvA : v ∉ A := (Finset.mem_sdiff.1 hv).2
-    let B : Finset V := A'.erase v
-    have hvB : v ∉ B := Finset.notMem_erase v A'
-    have hAB : A ⊆ B := fun x hx => Finset.mem_erase.2 ⟨fun hxv => hvA (hxv ▸ hx), hAA' hx⟩
-    have hins : insert v B = A' := Finset.insert_erase hvA'
-    have hBcard : #B ≤ k + 1 := by dsimp only [B]; finset_card
-    have hBsdiff : #(B \ A) = n := by dsimp only [B]; finset_card
-    have ih := sum_mapWeightNat_restrict (G := G) (H := H) n hAB hBsdiff hBcard φ
-    rw [← ih]
-    revert hAA' hA'
-    rw [← hins]
-    intro hAA' hA'
-    let res : (↥(insert v B) → W) → (↥B → W) := fun ψ b => ψ ⟨b.val,
-        Finset.mem_insert_of_mem b.property⟩
-    rw [← Finset.sum_fiberwise_of_maps_to (g := res)
-      (t := Finset.univ.filter fun ψ' : ↥B → W => ∀ a : ↥A, ψ' ⟨a.val, hAB a.property⟩ = φ a)
-      (fun ψ hψ => by
-        rw [Finset.mem_filter] at hψ ⊢
-        exact ⟨Finset.mem_univ _, fun a => hψ.2 a⟩)]
-    refine Finset.sum_congr rfl fun ψ' hψ' => ?_
-    rw [Finset.mem_filter] at hψ'
-    have hfilt :
-        (Finset.univ.filter fun ψ : ↥(insert v B) → W => ∀ a : ↥A, ψ ⟨a.val,
-            hAA' a.property⟩ = φ a).filter
-          (fun ψ => res ψ = ψ') =
-        Finset.univ.filter fun ψ : ↥(insert v B) → W =>
-          ∀ b : ↥B, ψ ⟨b.val, Finset.mem_insert_of_mem b.property⟩ = ψ' b := by
       ext ψ
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, funext_iff, res]
-      exact ⟨fun h => h.2, fun h => ⟨fun a => (h ⟨a.val, hAB a.property⟩).trans (hψ'.2 a), h⟩⟩
-    rw [hfilt]
-    exact sum_mapWeightNat_insert hvB hA' ψ'
+      simp [funext_iff]
+    rw [hsing, Finset.sum_singleton]
+  | insert v D hvD ih =>
+    intro B hAB hB hdisj hcard
+    rw [Finset.union_insert] at hB
+    subst hB
+    have hvAD : v ∉ A ∪ D := by
+      simp [Finset.disjoint_right.1 hdisj (Finset.mem_insert_self v D), hvD]
+    rw [← ih (A ∪ D) Finset.subset_union_left rfl (hdisj.mono_right (Finset.subset_insert v D))
+      ((Finset.card_le_card (Finset.subset_insert v (A ∪ D))).trans hcard)]
+    let res : (↥(insert v (A ∪ D)) → W) → (↥(A ∪ D) → W) :=
+      fun ψ b => ψ ⟨b.val, Finset.mem_insert_of_mem b.property⟩
+    rw [← Finset.sum_fiberwise_of_maps_to (g := res)
+      (t := Finset.univ.filter fun ψ' : ↥(A ∪ D) → W =>
+        ∀ a : ↥A, ψ' ⟨a.val, Finset.mem_union_left D a.property⟩ = φ a)
+      fun ψ hψ => by
+        exact Finset.mem_filter.2 ⟨Finset.mem_univ _, fun a => (Finset.mem_filter.1 hψ).2 a⟩]
+    refine Finset.sum_congr rfl fun ψ' hψ' => (Finset.sum_congr ?_ fun _ _ => rfl).trans
+      (sum_mapWeightNat_insert hvAD hcard ψ')
+    ext ψ
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, funext_iff, res]
+    exact ⟨fun h => h.2, fun h =>
+      ⟨fun a => (h ⟨a.val, Finset.mem_union_left D a.property⟩).trans
+        ((Finset.mem_filter.1 hψ').2 a), h⟩⟩
 
 open Classical in
 /-- The `{0, 1}` assignment on `V × W` induced by a partial vertex map `φ : ↥A → W`. -/
@@ -1199,12 +1114,9 @@ open Classical in
 private theorem wlMomNat_empty [Fintype V] [Nonempty V] {G : SimpleGraph V} {H : SimpleGraph W}
     {k : ℕ} (h0 : TupleWin G H k Fin.elim0 Fin.elim0) :
     wlMomNat G H k ∅ = wlDenom V k := by
-  rw [wlMomNat_eq_of_equiv (Nat.zero_le _) (Equiv.equivOfIsEmpty (Fin 0) ↥(∅ : Finset (V × W)))]
-  have h1 : (fun i : Fin 0 => ((Equiv.equivOfIsEmpty (Fin 0) ↥(∅ : Finset (V × W))) i).val.1) =
-      Fin.elim0 := funext fun i => Fin.elim0 i
-  have h2 : (fun i : Fin 0 => ((Equiv.equivOfIsEmpty (Fin 0) ↥(∅ : Finset (V × W))) i).val.2) =
-      Fin.elim0 := funext fun i => Fin.elim0 i
-  rw [h1, h2]
+  rw [wlMomNat_eq_of_equiv (Nat.zero_le _) (Equiv.equivOfIsEmpty (Fin 0) ↥(∅ : Finset (V × W))),
+    Subsingleton.elim (fun i : Fin 0 => _) Fin.elim0,
+    Subsingleton.elim (fun i : Fin 0 => _) Fin.elim0]
   exact tupleWeightNat_zero h0
 
 open Classical in
@@ -1287,7 +1199,7 @@ private theorem sum_mapWeightNat_filter_eq_wlMomNat [Fintype V] [Fintype W] [Dec
       fun p hp =>
         (isPartialIso_iff.1 hpi _ (hφS_mem ⟨p.1, Finset.mem_image_of_mem _ hp⟩) p hp).1.1 rfl
     refine (Finset.sum_congr ?_ fun _ _ => rfl).trans
-      ((sum_mapWeightNat_restrict #(A \ AS) hAS_sub rfl hA φS).trans ?_)
+      ((sum_mapWeightNat_restrict hAS_sub hA φS).trans ?_)
     · ext φ
       simp only [Finset.mem_filter, Finset.mem_univ, true_and]
       constructor
@@ -1377,42 +1289,37 @@ private theorem sum_wlMomNat_adj_eq [Fintype V] [Fintype W] [Nonempty V] [Nonemp
     {S : Finset (V × W)} (hS : #S + 1 ≤ k) (v : V) (w : W) :
     ∑ v' ∈ Finset.univ.filter (G.Adj v), wlMomNat G H k (insert (v', w) S) =
       ∑ w' ∈ Finset.univ.filter (H.Adj w), wlMomNat G H k (insert (v, w') S) := by
-  have hkillG (v' : V) (w' : W) (hG : G.Adj v v') (hH : ¬ H.Adj w w') :
-      wlMomNat G H k (insert (v, w') (insert (v', w) S)) = 0 := by
-    refine wlMomNat_eq_zero_of_not_isPartialIso fun hpi => ?_
-    have h1 := (isPartialIso_iff.1 hpi (v, w') (Finset.mem_insert_self _ _) (v', w)
-      (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _))).2
-    exact hH (h1.1 hG).symm
-  have hkillH (v' : V) (w' : W) (hH : H.Adj w w') (hG : ¬ G.Adj v v') :
-      wlMomNat G H k (insert (v', w) (insert (v, w') S)) = 0 := by
-    refine wlMomNat_eq_zero_of_not_isPartialIso fun hpi => ?_
-    have hmem : (v, w') ∈ insert (v', w) (insert (v, w') S) :=
-      Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)
-    have h1 := (isPartialIso_iff.1 hpi (v, w') hmem (v', w) (Finset.mem_insert_self _ _)).2
-    exact hG (h1.2 hH.symm)
+  have hkill (v' : V) (w' : W) (hne : ¬ (G.Adj v v' ↔ H.Adj w w')) :
+      wlMomNat G H k (insert (v, w') (insert (v', w) S)) = 0 :=
+    wlMomNat_eq_zero_of_not_isPartialIso fun hpi =>
+      have h1 := (isPartialIso_iff.1 hpi (v, w') (Finset.mem_insert_self _ _) (v', w)
+        (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _))).2
+      hne (h1.trans (H.adj_comm _ _))
   calc ∑ v' ∈ Finset.univ.filter (G.Adj v), wlMomNat G H k (insert (v', w) S)
       = ∑ v' ∈ Finset.univ.filter (G.Adj v), ∑ w' : W,
-          wlMomNat G H k (insert (v, w') (insert (v', w) S)) := by
-        refine Finset.sum_congr rfl fun v' _ => ?_
-        exact (sum_wlMomNat_insert_row ((Finset.card_insert_le _ _).trans hS) v).symm
+          wlMomNat G H k (insert (v, w') (insert (v', w) S)) :=
+        Finset.sum_congr rfl fun v' _ =>
+          (sum_wlMomNat_insert_row ((Finset.card_insert_le _ _).trans hS) v).symm
     _ = ∑ v' ∈ Finset.univ.filter (G.Adj v), ∑ w' ∈ Finset.univ.filter (H.Adj w),
           wlMomNat G H k (insert (v, w') (insert (v', w) S)) :=
         Finset.sum_congr rfl fun v' hv' =>
           (Finset.sum_filter_of_ne fun w' _ hne =>
-            by_contra fun hH => hne (hkillG v' w' (Finset.mem_filter.1 hv').2 hH)).symm
+            by_contra fun hH => hne (hkill v' w' (by simp [(Finset.mem_filter.1 hv').2, hH]))).symm
     _ = ∑ w' ∈ Finset.univ.filter (H.Adj w), ∑ v' ∈ Finset.univ.filter (G.Adj v),
           wlMomNat G H k (insert (v', w) (insert (v, w') S)) := by
         rw [Finset.sum_comm]
-        refine Finset.sum_congr rfl fun w' _ => Finset.sum_congr rfl fun v' _ => ?_
-        rw [Finset.insert_comm]
+        exact Finset.sum_congr rfl fun _ _ =>
+          Finset.sum_congr rfl fun _ _ => by rw [Finset.insert_comm]
     _ = ∑ w' ∈ Finset.univ.filter (H.Adj w), ∑ v' : V,
           wlMomNat G H k (insert (v', w) (insert (v, w') S)) :=
         Finset.sum_congr rfl fun w' hw' =>
           Finset.sum_filter_of_ne fun v' _ hne =>
-            by_contra fun hG => hne (hkillH v' w' (Finset.mem_filter.1 hw').2 hG)
-    _ = ∑ w' ∈ Finset.univ.filter (H.Adj w), wlMomNat G H k (insert (v, w') S) := by
-        refine Finset.sum_congr rfl fun w' _ => ?_
-        exact sum_wlMomNat_insert_col h0 ((Finset.card_insert_le _ _).trans hS) w
+            by_contra fun hG =>
+              hne (Finset.insert_comm (v', w) (v, w') S ▸
+                hkill v' w' (by simp [hG, (Finset.mem_filter.1 hw').2]))
+    _ = ∑ w' ∈ Finset.univ.filter (H.Adj w), wlMomNat G H k (insert (v, w') S) :=
+        Finset.sum_congr rfl fun w' _ =>
+          sum_wlMomNat_insert_col h0 ((Finset.card_insert_le _ _).trans hS) w
 
 open Classical in
 /-- Scaled multilinear linear map on `MvPolynomial (V × W) R` built from `wlMomNat`. -/
@@ -1477,66 +1384,49 @@ private theorem wlScaledMap_term_nonneg [Fintype V] [Finite W] {R : Type*} [Comm
     0 ≤ wlScaledMap (R := R) G H k (juntaPoly pos neg * factor.elim 1 id) := by
   classical
   let := Fintype.ofFinite W
-  let A₀ : Finset V := (pos ∪ neg).image Prod.fst
-  have hA₀_card : #A₀ ≤ #pos + #neg := Finset.card_image_le.trans (Finset.card_union_le pos neg)
+  let p : MvPolynomial (V × W) R := factor.elim 1 id
+  have hp_spec : #p.vars ≤ factor.elim 0 MvPolynomial.totalDegree ∧
+      ∀ x : V × W → R, (∀ e, x e = 0 ∨ x e = 1) → 0 ≤ eval x p := by
+    cases factor with
+    | none => exact ⟨by simp [p, vars_one], fun _ _ => by simp [p]⟩
+    | some f =>
+      rcases SOS.Psatz.mem_boxIneqs.1 (hf f rfl) with ⟨e₀, rfl⟩ | ⟨e₀, rfl⟩
+      · refine ⟨(Finset.card_le_card vars_X_subset).trans (by simp [totalDegree_X]),
+          fun x hx => by rcases hx e₀ with h | h <;> simp [p, h]⟩
+      · refine ⟨(Finset.card_le_card <| (vars_sub_subset _).trans <|
+            Finset.union_subset (by simp [vars_one]) vars_X_subset).trans
+              (by simp [totalDegree_one_sub_X]),
+          fun x hx => by rcases hx e₀ with h | h <;> simp [p, h]⟩
+  let A : Finset V := (pos ∪ neg ∪ p.vars).image Prod.fst
+  have hA : #A ≤ k + 1 := Finset.card_image_le.trans <|
+    (Finset.card_union_le _ _).trans <|
+      (Nat.add_le_add_right (Finset.card_union_le pos neg) _).trans (by have := hp_spec.1; omega)
   have hjunta_vars : (juntaPoly (R := R) pos neg).vars ⊆ pos ∪ neg := by
     rw [juntaPoly_def]
-    exact (vars_mul _ _).trans (Finset.union_subset_union
-      ((vars_prod _).trans (Finset.biUnion_subset.2 fun v hv => by simpa [vars_X] using hv))
-      ((vars_prod _).trans (Finset.biUnion_subset.2 fun w hw =>
-        (vars_sub_subset _).trans (Finset.union_subset (by simp [vars_one])
-          (by simpa [vars_X] using hw)))))
-  have heval_junta (A : Finset V) (φ : ↥A → W) :
-      0 ≤ eval (fun e => if assignOfMap A φ e then (1 : R) else 0) (juntaPoly pos neg) := by
-    rw [juntaPoly_def, map_mul, map_prod, map_prod]
-    refine mul_nonneg (Finset.prod_nonneg fun e _ => ?_) (Finset.prod_nonneg fun e _ => ?_)
-    · simp only [eval_X]; split_ifs <;> norm_num
-    · simp only [map_sub, map_one, eval_X]; split_ifs <;> norm_num
-  have hfrom (A : Finset V) (hA : #A ≤ k + 1) (hAsub : A₀ ⊆ A)
-      (hfvars : ∀ e ∈ (factor.elim (1 : MvPolynomial (V × W) R) id).vars, e.1 ∈ A)
-      (hfac : ∀ φ : ↥A → W,
-        0 ≤ eval (fun e => if assignOfMap A φ e then (1 : R) else 0) (factor.elim 1 id)) :
-      0 ≤ wlScaledMap (R := R) G H k (juntaPoly pos neg * factor.elim 1 id) := by
-    have hp' : ∀ α ∈ (juntaPoly (R := R) pos neg * factor.elim 1 id).support,
-        ∀ e ∈ α.support, e.1 ∈ A := by
-      intro α hα e he
-      have hmem : e ∈ (juntaPoly (R := R) pos neg * factor.elim 1 id).vars := by
-        rw [vars_def, Multiset.mem_toFinset, mem_degrees]
-        exact ⟨α, mem_support_iff.1 hα, he⟩
-      have hev := vars_mul (juntaPoly (R := R) pos neg) (factor.elim 1 id) hmem
-      rcases Finset.mem_union.1 hev with hj | hf'
-      · exact hAsub (Finset.mem_image_of_mem _ (hjunta_vars hj))
-      · exact hfvars e hf'
-    rw [wlScaledMap_eq_sum_eval A hA _ hp']
-    refine Finset.sum_nonneg fun φ _ => mul_nonneg (Nat.cast_nonneg _) ?_
-    rw [map_mul]
-    exact mul_nonneg (heval_junta A φ) (hfac φ)
-  cases factor with
-  | none =>
-    simp only [Option.elim_none] at hdeg
-    refine hfrom A₀ (hA₀_card.trans (by omega)) Finset.Subset.rfl ?_ (fun _ => by simp)
-    intro e he
-    simp [vars_one] at he
-  | some f =>
-    have hbox (e₀ : V × W) (h1deg : f.totalDegree = 1) (hfv : f.vars ⊆ {e₀})
-        (hfev : ∀ (A : Finset V) (φ : ↥A → W),
-          0 ≤ eval (fun e => if assignOfMap A φ e then (1 : R) else 0) f) :
-        0 ≤ wlScaledMap (R := R) G H k (juntaPoly pos neg * f) := by
-      simp only [Option.elim_some, h1deg] at hdeg
-      refine hfrom (insert e₀.1 A₀) ((Finset.card_insert_le _ _).trans (by omega))
-        (Finset.subset_insert _ _) ?_ (hfev _)
-      intro e he
-      rw [Finset.mem_singleton.1 (hfv he)]
-      exact Finset.mem_insert_self e₀.1 A₀
-    rcases SOS.Psatz.mem_boxIneqs.1 (hf f rfl) with ⟨e₀, rfl⟩ | ⟨e₀, rfl⟩
-    · refine hbox e₀ (totalDegree_X e₀) (by simp [vars_X]) fun _ _ => ?_
-      simp only [eval_X]
-      split_ifs <;> norm_num
-    · refine hbox e₀ (totalDegree_one_sub_X e₀)
-        ((vars_sub_subset _).trans (Finset.union_subset (by simp [vars_one]) (by simp [vars_X])))
-        fun _ _ => ?_
-      simp only [map_sub, map_one, eval_X]
-      split_ifs <;> norm_num
+    exact (vars_mul _ _).trans <| Finset.union_subset_union
+      ((vars_prod _).trans <| Finset.biUnion_subset.2 fun v hv => by simpa [vars_X] using hv)
+      ((vars_prod _).trans <| Finset.biUnion_subset.2 fun w hw =>
+        (vars_sub_subset _).trans <| Finset.union_subset (by simp [vars_one])
+          (by simpa [vars_X] using hw))
+  have hsupp : ∀ α ∈ (juntaPoly (R := R) pos neg * p).support, ∀ e ∈ α.support, e.1 ∈ A := by
+    intro α hα e he
+    have hmem : e ∈ (juntaPoly (R := R) pos neg * p).vars := by
+      rw [vars_def, Multiset.mem_toFinset, mem_degrees]
+      exact ⟨α, mem_support_iff.1 hα, he⟩
+    refine Finset.mem_image_of_mem _ ?_
+    rcases Finset.mem_union.1 (vars_mul _ _ hmem) with hj | hp'
+    · exact Finset.mem_union_left _ (hjunta_vars hj)
+    · exact Finset.mem_union_right _ hp'
+  rw [wlScaledMap_eq_sum_eval A hA _ hsupp]
+  refine Finset.sum_nonneg fun φ _ => mul_nonneg (Nat.cast_nonneg _) ?_
+  let x : V × W → R := fun e => if assignOfMap A φ e then 1 else 0
+  have hx01 (e : V × W) : x e = 0 ∨ x e = 1 := by simp only [x]; split_ifs <;> simp
+  rw [map_mul]
+  refine mul_nonneg ?_ (hp_spec.2 x hx01)
+  rw [juntaPoly_def, map_mul, map_prod, map_prod]
+  exact mul_nonneg
+    (Finset.prod_nonneg fun e _ => by simp only [eval_X]; split_ifs <;> simp)
+    (Finset.prod_nonneg fun e _ => by simp only [eval_X, map_sub, map_one]; split_ifs <;> simp)
 
 open Classical in
 private theorem wlScaledMap_mul_X [Fintype V] {R : Type*} [CommRing R] (G : SimpleGraph V)
@@ -1554,31 +1444,6 @@ private theorem wlScaledMap_mul_X [Fintype V] {R : Type*} [CommRing R] (G : Simp
   rw [hsupp]
 
 open Classical in
-private theorem coeff_sum_X_single {ι σ R : Type*} [CommRing R] (S : Finset ι) (f : ι → σ)
-    (hf : Function.Injective f) (e : σ) :
-    (∑ i ∈ S, (X (f i) : MvPolynomial σ R)).coeff (Finsupp.single e 1) =
-      if ∃ i ∈ S, f i = e then 1 else 0 := by
-  rw [coeff_sum]
-  simp only [MvPolynomial.coeff_X]
-  have hterm : ∀ i : ι,
-      (if Finsupp.single e 1 = Finsupp.single (f i) 1 then (1 : R) else 0) =
-        if f i = e then 1 else 0 := fun i => by
-    by_cases h : f i = e
-    · simp [h]
-    · have hne : Finsupp.single (f i) 1 ≠ Finsupp.single e 1 := fun heq => by
-        have := congrArg (fun g : σ →₀ ℕ => g (f i)) heq
-        simp [h] at this
-      simp [h, hne.symm]
-  simp_rw [hterm]
-  split_ifs with hex
-  · obtain ⟨i₀, hi₀, rfl⟩ := hex
-    rw [Finset.sum_eq_single i₀ (fun i _ hne => by simp [hf.ne hne]) (fun h => absurd hi₀ h)]
-    simp
-  · refine Finset.sum_eq_zero fun i hi => ?_
-    have hne : f i ≠ e := fun h => hex ⟨i, hi, h⟩
-    simp [hne]
-
-open Classical in
 private theorem wlScaledMap_mul_sum_X_sub_one_eq_zero [Fintype V] {ι R : Type*} [Fintype ι]
     [Nonempty ι] [CommRing R] [LinearOrder R] [IsStrictOrderedRing R]
     {G : SimpleGraph V} {H : SimpleGraph W} {k : ℕ}
@@ -1592,19 +1457,18 @@ private theorem wlScaledMap_mul_sum_X_sub_one_eq_zero [Fintype V] {ι R : Type*}
   · simp [hq0]
   · obtain ⟨i₀⟩ := ‹Nonempty ι›
     have h1deg : 1 ≤ ((∑ i : ι, (X (f i) : MvPolynomial (V × W) R)) - 1).totalDegree := by
-      have hmem : Finsupp.single (f i₀) 1 ∈
-          ((∑ i : ι, (X (f i) : MvPolynomial (V × W) R)) - 1).support := by
-        rw [mem_support_iff, AddMonoidAlgebra.coeff_sub_apply, MvPolynomial.coeff_one,
-            coeff_sum_X_single _ f hf]
-        have hne0 : (0 : V × W →₀ ℕ) ≠ Finsupp.single (f i₀) 1 :=
-          (Finsupp.single_ne_zero.2 Nat.one_ne_zero).symm
-        simp [hne0.symm]
-      simpa using MvPolynomial.le_totalDegree hmem
-    have hg0 : ((∑ i : ι, (X (f i) : MvPolynomial (V × W) R)) - 1) ≠ 0 := by
-      intro h0'; rw [h0', totalDegree_zero] at h1deg; omega
+      refine SOS.Psatz.one_le_totalDegree_of_coeff_single_ne_zero (v := f i₀) ?_
+      rw [AddMonoidAlgebra.coeff_sub_apply, coeff_sum, coeff_one,
+        ite_eq_right (Finsupp.single_ne_zero.2 one_ne_zero),
+        sub_zero, Finset.sum_eq_single i₀
+          (fun i _ hne => by
+            simp [coeff_X, Finsupp.single_left_inj one_ne_zero, (hf.ne hne).symm])
+          (fun h => absurd (Finset.mem_univ i₀) h)]
+      simp
+    have hg0 : ((∑ i : ι, (X (f i) : MvPolynomial (V × W) R)) - 1) ≠ 0 := fun h0' => by
+      rw [h0', totalDegree_zero] at h1deg; omega
     have hqdeg : q.totalDegree ≤ k := by
-      have hmul := totalDegree_mul_of_isDomain hq0 hg0
-      omega
+      have := totalDegree_mul_of_isDomain hq0 hg0; omega
     rw [q.as_sum, Finset.sum_mul, map_sum]
     refine Finset.sum_eq_zero fun α hα => ?_
     have hα_card : #α.support ≤ k := (card_support_le_totalDegree hα).trans hqdeg
@@ -1659,22 +1523,22 @@ private theorem wlScaledMap_mul_isoEqs_eq_zero [Fintype V] [Fintype W] {R : Type
   · by_cases hq0 : q = 0
     · simp [hq0]
     · by_cases hne : (∃ v', G.Adj v v') ∨ (∃ w', H.Adj w w')
-      · have h1deg : 1 ≤ (isoAdjPoly (R := R) G H v w).totalDegree := by
+      · have hcoeff (e : V × W) : (isoAdjPoly (R := R) G H v w).coeff (Finsupp.single e 1) =
+            (if G.Adj v e.1 then if w = e.2 then 1 else 0 else 0) -
+              (if v = e.1 then if H.Adj w e.2 then 1 else 0 else 0) := by
+          rw [isoAdjPoly, AddMonoidAlgebra.coeff_sub_apply, coeff_sum, coeff_sum]
+          simp [coeff_X, Finsupp.single_left_inj one_ne_zero, Prod.ext_iff, ite_and,
+            Finset.sum_ite_irrel, Finset.sum_ite_eq', eq_comm]
+        have h1deg : 1 ≤ (isoAdjPoly (R := R) G H v w).totalDegree := by
           rcases hne with ⟨v₀, hv₀⟩ | ⟨w₀, hw₀⟩
-          · have hmem : Finsupp.single (v₀, w) 1 ∈ (isoAdjPoly (R := R) G H v w).support := by
-              rw [mem_support_iff, isoAdjPoly, AddMonoidAlgebra.coeff_sub_apply,
-                coeff_sum_X_single _ (fun v' => (v', w)) (fun _ _ h => (Prod.mk.inj h).1),
-                coeff_sum_X_single _ (fun w' => (v, w')) (fun _ _ h => (Prod.mk.inj h).2)]
-              simp [hv₀, G.ne_of_adj hv₀]
-            simpa using MvPolynomial.le_totalDegree hmem
-          · have hmem : Finsupp.single (v, w₀) 1 ∈ (isoAdjPoly (R := R) G H v w).support := by
-              rw [mem_support_iff, isoAdjPoly, AddMonoidAlgebra.coeff_sub_apply,
-                coeff_sum_X_single _ (fun v' => (v', w)) (fun _ _ h => (Prod.mk.inj h).1),
-                coeff_sum_X_single _ (fun w' => (v, w')) (fun _ _ h => (Prod.mk.inj h).2)]
-              simp [hw₀, H.ne_of_adj hw₀]
-            simpa using MvPolynomial.le_totalDegree hmem
+          · exact SOS.Psatz.one_le_totalDegree_of_coeff_single_ne_zero (v := (v₀, w))
+              (by simp [hcoeff, hv₀, G.ne_of_adj hv₀])
+          · exact SOS.Psatz.one_le_totalDegree_of_coeff_single_ne_zero (v := (v, w₀))
+              (by simp [hcoeff, hw₀])
         have hg0 : (isoAdjPoly (R := R) G H v w) ≠ 0 := by
-          intro h0'; rw [h0', totalDegree_zero] at h1deg; omega
+          intro h0'
+          rw [h0', totalDegree_zero] at h1deg
+          omega
         have hqdeg : q.totalDegree + 1 ≤ k := by
           have hmul := totalDegree_mul_of_isDomain hq0 hg0
           omega
@@ -1690,13 +1554,16 @@ private theorem wlScaledMap_mul_isoEqs_eq_zero [Fintype V] [Fintype W] {R : Type
         rw [hadj, sub_self]
       · push Not at hne
         have hg0 : (isoAdjPoly (R := R) G H v w) = 0 := by
-          simp only [isoAdjPoly]
-          have h1 : Finset.univ.filter (G.Adj v) = ∅ := by
-            ext v'; simp [hne.1 v']
-          have h2 : Finset.univ.filter (H.Adj w) = ∅ := by
-            ext w'; simp [hne.2 w']
-          simp [h1, h2]
+          simp [isoAdjPoly, Finset.filter_false_of_mem fun _ _ => hne.1 _,
+            Finset.filter_false_of_mem fun _ _ => hne.2 _]
         rw [hg0, mul_zero, map_zero]
+
+private theorem wlScaledMap_one [Fintype V] {R : Type*} [CommRing R] [Nonempty V]
+    {G : SimpleGraph V} {H : SimpleGraph W} {k : ℕ}
+    (h0 : TupleWin G H k Fin.elim0 Fin.elim0) :
+    wlScaledMap (R := R) G H k 1 = (wlDenom V k : R) := by
+  rw [← C_1, ← monomial_zero', wlScaledMap, PseudoExpectation.multilinearMomentMap_monomial,
+    Finsupp.support_zero, wlMomNat_empty h0, one_mul]
 
 end Moments
 
@@ -1731,11 +1598,8 @@ private noncomputable def wlPseudoExpectationOfMap [Nonempty V] [Nonempty W]
     PseudoExpectation (SOS.Psatz.boxIneqs (V × W) R) eqs d where
   toLinearMap := ((wlDenom V k : R)⁻¹) • wlScaledMap (R := R) G H k
   map_one := by
-    simp only [LinearMap.smul_apply, smul_eq_mul]
-    have h1 : wlScaledMap (R := R) G H k 1 = (wlDenom V k : R) := by
-      rw [← C_1, ← monomial_zero', wlScaledMap, PseudoExpectation.multilinearMomentMap_monomial,
-        Finsupp.support_zero, wlMomNat_empty h0, one_mul]
-    rw [h1, inv_mul_cancel₀ (Nat.cast_ne_zero.2 (wlDenom_pos V k).ne')]
+    rw [LinearMap.smul_apply, smul_eq_mul, wlScaledMap_one h0,
+      inv_mul_cancel₀ (Nat.cast_ne_zero.2 (wlDenom_pos V k).ne')]
   map_term_nonneg pos neg _ factor hf hdeg := by
     simp only [LinearMap.smul_apply, smul_eq_mul]
     exact mul_nonneg (inv_nonneg.2 (Nat.cast_nonneg _))
@@ -1743,19 +1607,30 @@ private noncomputable def wlPseudoExpectationOfMap [Nonempty V] [Nonempty W]
   map_mul_eq_zero g hg q hdeg := by
     simp only [LinearMap.smul_apply, smul_eq_mul, hzero g hg q hdeg, mul_zero]
 
-private noncomputable def wlPseudoExpectationOfTupleWin [Nonempty V] [Nonempty W]
-    {G : SimpleGraph V} {H : SimpleGraph W} {k : ℕ}
-    (h0 : TupleWin G H k Fin.elim0 Fin.elim0) :
-    PseudoExpectation (SOS.Psatz.boxIneqs (V × W) R) (isoEqs (R := R) G H) k :=
-  wlPseudoExpectationOfMap h0 (Nat.le_succ k) fun _ hg q hd =>
-    wlScaledMap_mul_isoEqs_eq_zero h0 hg q hd
+private def emptyIso [IsEmpty V] [IsEmpty W] (G : SimpleGraph V) (H : SimpleGraph W) : G ≃g H where
+  toEquiv := Equiv.equivOfIsEmpty V W
+  map_rel_iff' {a} := isEmptyElim a
 
-private noncomputable def wlQuadPseudoExpectationOfTupleWin [Nonempty V] [Nonempty W]
-    {G : SimpleGraph V} {H : SimpleGraph W} {k : ℕ}
-    (h0 : TupleWin G H k Fin.elim0 Fin.elim0) :
-    PseudoExpectation (SOS.Psatz.boxIneqs (V × W) R) (isoQuadEqs (R := R) G H) (k + 1) :=
-  wlPseudoExpectationOfMap h0 le_rfl fun _ hg q hd =>
-    wlScaledMap_mul_isoQuadEqs_eq_zero h0 hg q hd
+open Classical in
+private noncomputable def wlPseudoExpectationAux {G : SimpleGraph V} {H : SimpleGraph W}
+    {k d : ℕ} (hd : d ≤ k + 1) {eqs : Set (MvPolynomial (V × W) R)}
+    (hsub : eqs ⊆ isoEqs (R := R) G H)
+    (hzero : [Nonempty V] → [Nonempty W] → TupleWin G H k Fin.elim0 Fin.elim0 →
+      ∀ g ∈ eqs, ∀ q : MvPolynomial (V × W) R, (q * g).totalDegree ≤ d →
+        wlScaledMap (R := R) G H k (q * g) = 0)
+    (h : ∀ n, G.wlHistogram k n = H.wlHistogram k n) :
+    PseudoExpectation (SOS.Psatz.boxIneqs (V × W) R) eqs d :=
+  if hV : Nonempty V then
+    have hcard : Fintype.card V = Fintype.card W := card_eq_of_wlHistogram_one_eq (h 1)
+    haveI : Nonempty W := Fintype.card_pos_iff.1 (hcard ▸ Fintype.card_pos)
+    let h0 := tupleWin_zero_of_wlHistogram_eq h
+    wlPseudoExpectationOfMap h0 hd (hzero h0)
+  else
+    haveI : IsEmpty V := not_nonempty_iff.1 hV
+    have hcard : Fintype.card V = Fintype.card W := card_eq_of_wlHistogram_one_eq (h 1)
+    haveI : IsEmpty W := Fintype.card_eq_zero_iff.1 (hcard.symm.trans Fintype.card_eq_zero)
+    let P := Iso.isoPseudoExpectation (R := R) (emptyIso G H) d
+    { P with map_mul_eq_zero := fun g hg q hq => P.map_mul_eq_zero g (hsub hg) q hq }
 
 open Classical in
 /-- **Degree-`k` Sherali–Adams `PseudoExpectation` for
@@ -1766,17 +1641,8 @@ noncomputable def wlPseudoExpectation
     {G : SimpleGraph V} {H : SimpleGraph W} {k : ℕ}
     (h : ∀ n, G.wlHistogram k n = H.wlHistogram k n) :
     PseudoExpectation (SOS.Psatz.boxIneqs (V × W) R) (isoEqs (R := R) G H) k :=
-  if hV : Nonempty V then
-    have hcard : Fintype.card V = Fintype.card W := card_eq_of_wlHistogram_one_eq (h 1)
-    haveI : Nonempty W := Fintype.card_pos_iff.1 (hcard ▸ Fintype.card_pos)
-    wlPseudoExpectationOfTupleWin (tupleWin_zero_of_wlHistogram_eq h)
-  else
-    haveI : IsEmpty V := not_nonempty_iff.1 hV
-    have hcard : Fintype.card V = Fintype.card W := card_eq_of_wlHistogram_one_eq (h 1)
-    haveI : IsEmpty W := Fintype.card_eq_zero_iff.1 (hcard.symm.trans Fintype.card_eq_zero)
-    Iso.isoPseudoExpectation
-      { toEquiv := Equiv.equivOfIsEmpty V W
-        map_rel_iff' := fun {a} => isEmptyElim a } k
+  wlPseudoExpectationAux (Nat.le_succ k) Set.Subset.rfl
+    (fun h0 _ hg q hd => wlScaledMap_mul_isoEqs_eq_zero h0 hg q hd) h
 
 open Classical in
 /-- **Degree-`(k + 1)` Sherali–Adams `PseudoExpectation` for
@@ -1787,23 +1653,8 @@ noncomputable def wlQuadPseudoExpectation
     {G : SimpleGraph V} {H : SimpleGraph W} {k : ℕ}
     (h : ∀ n, G.wlHistogram k n = H.wlHistogram k n) :
     PseudoExpectation (SOS.Psatz.boxIneqs (V × W) R) (isoQuadEqs (R := R) G H) (k + 1) :=
-  if hV : Nonempty V then
-    have hcard : Fintype.card V = Fintype.card W := card_eq_of_wlHistogram_one_eq (h 1)
-    haveI : Nonempty W := Fintype.card_pos_iff.1 (hcard ▸ Fintype.card_pos)
-    wlQuadPseudoExpectationOfTupleWin (tupleWin_zero_of_wlHistogram_eq h)
-  else
-    haveI : IsEmpty V := not_nonempty_iff.1 hV
-    have hcard : Fintype.card V = Fintype.card W := card_eq_of_wlHistogram_one_eq (h 1)
-    haveI : IsEmpty W := Fintype.card_eq_zero_iff.1 (hcard.symm.trans Fintype.card_eq_zero)
-    let e : G ≃g H :=
-      { toEquiv := Equiv.equivOfIsEmpty V W
-        map_rel_iff' := fun {a} => isEmptyElim a }
-    PseudoExpectation.ofEval (isoEval e)
-      (fun _ hf => eval_isoEval_mem_boxIneqs e hf)
-      (fun g hg q _ => by
-        rw [map_mul, eval_isoEval_mem_isoEqs e (isoQuadEqs_subset_isoEqs G H hg), mul_zero])
-      (fun p => ⟨by simpa using eval_isoEval_mem_boxIneqs (R := R) e (SOS.Psatz.X_mem_boxIneqs p),
-        by simpa using eval_isoEval_mem_boxIneqs (R := R) e (SOS.Psatz.one_sub_X_mem_boxIneqs p)⟩)
+  wlPseudoExpectationAux le_rfl (isoQuadEqs_subset_isoEqs G H)
+    (fun h0 _ hg q hd => wlScaledMap_mul_isoQuadEqs_eq_zero h0 hg q hd) h
 
 /-- The degree-`(k + 1)` quadratic and degree-`k` augmented WL pseudo-expectations agree as
 linear functionals on every polynomial. -/
@@ -1813,10 +1664,8 @@ theorem wlQuadPseudoExpectation_toLinearMap_eq
     (wlQuadPseudoExpectation (R := R) h).toLinearMap =
       (wlPseudoExpectation (R := R) h).toLinearMap := by
   classical
-  unfold wlQuadPseudoExpectation wlPseudoExpectation
-  split_ifs with hV
-  · rfl
-  · rw [PseudoExpectation.ofEval_toLinearMap, SheraliAdams.Iso.isoPseudoExpectation_toLinearMap]
+  unfold wlQuadPseudoExpectation wlPseudoExpectation wlPseudoExpectationAux
+  split_ifs <;> simp [wlPseudoExpectationOfMap, Iso.isoPseudoExpectation_toLinearMap]
 
 end PseudoExpectations
 
@@ -1836,12 +1685,8 @@ private theorem not_refutableInDegree_of_wlScaledMap {V W R : Type*} [Fintype V]
   rintro ⟨r⟩
   let φ := wlScaledMap (R := R) G H k
   have h := congrArg φ r.eq
-  rw [map_add, map_list_sum, map_list_sum, List.map_map, List.map_map, map_neg] at h
-  have h1 : φ 1 = (wlDenom V k : R) := by
-    change wlScaledMap (R := R) G H k 1 = _
-    rw [← C_1, ← monomial_zero', wlScaledMap, PseudoExpectation.multilinearMomentMap_monomial,
-      Finsupp.support_zero, wlMomNat_empty h0, one_mul]
-  rw [h1] at h
+  rw [map_add, map_list_sum, map_list_sum, List.map_map, List.map_map, map_neg,
+    wlScaledMap_one h0] at h
   dsimp only [Function.comp_def] at h
   have heq0 : (r.eqTerms.map fun p => φ (p.1 * p.2)).sum = 0 :=
     List.sum_eq_zero (List.forall_mem_map.2 fun p hp =>
@@ -1907,10 +1752,7 @@ private theorem not_refutableInDegree_of_wlHistogram_eq_aux
   have hcard : Fintype.card V = Fintype.card W := card_eq_of_wlHistogram_one_eq (h 1)
   rcases isEmpty_or_nonempty V with hV | hV
   · have : IsEmpty W := Fintype.card_eq_zero_iff.1 (hcard.symm.trans Fintype.card_eq_zero)
-    let e : G ≃g H :=
-      { toEquiv := Equiv.equivOfIsEmpty V W
-        map_rel_iff' := fun {a} => isEmptyElim a }
-    exact fun hr => (Iso.isoPseudoExpectation (R := R) e d).not_refutableInDegree
+    exact fun hr => (Iso.isoPseudoExpectation (R := R) (emptyIso G H) d).not_refutableInDegree
       (hr.mono Set.Subset.rfl hsub le_rfl)
   · have : Nonempty W := Fintype.card_pos_iff.1 (hcard ▸ Fintype.card_pos)
     exact hnonempty (tupleWin_zero_of_wlHistogram_eq h)
