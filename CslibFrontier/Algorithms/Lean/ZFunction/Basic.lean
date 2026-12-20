@@ -33,7 +33,7 @@ Machine-level `O(|s|)` and `O(|p| + |t|)` running-time bounds on word arrays are
 ## Main definitions
 
 * `Cslib.Algorithms.Lean.ZFunction.zFunction`: the specification
-  `z[i] = List.lcpLen s (s.drop i)`.
+  `z[i] = Cslib.ForMathlib.List.lcpLen s (s.drop i)`.
 * `Cslib.Algorithms.Lean.ZFunction.zArray`, `zAlgorithm`: the pure Z-algorithm on arrays and its
   list wrapper.
 
@@ -53,6 +53,7 @@ public section
 
 namespace Cslib.Algorithms.Lean.ZFunction
 
+open Cslib.ForMathlib.List
 variable {α : Type*} [DecidableEq α]
 
 /-! ## Specification -/
@@ -60,19 +61,19 @@ variable {α : Type*} [DecidableEq α]
 /-- The Z-function of `s`: at each position `i < |s|`, the length of the longest common prefix
 of `s` and `s.drop i`. -/
 @[expose] def zFunction (s : List α) : List ℕ :=
-  (List.range s.length).map fun i => List.lcpLen s (s.drop i)
+  (List.range s.length).map fun i => lcpLen s (s.drop i)
 
 @[simp] theorem length_zFunction (s : List α) : (zFunction s).length = s.length := by
   rw [zFunction, List.length_map, List.length_range]
 
 theorem getElem_zFunction (s : List α) (i : ℕ) (hi : i < (zFunction s).length) :
-    (zFunction s)[i]'hi = List.lcpLen s (s.drop i) := by
+    (zFunction s)[i]'hi = lcpLen s (s.drop i) := by
   simp only [zFunction, List.getElem_map, List.getElem_range]
 
 /-- The Z-function at `0` is the length of the word. -/
 theorem getElem_zFunction_zero (s : List α) (hs : 0 < (zFunction s).length) :
     (zFunction s)[0]'hs = s.length := by
-  rw [getElem_zFunction, List.drop_zero, List.lcpLen_self]
+  rw [getElem_zFunction, List.drop_zero, lcpLen_self]
 
 /-! ## The algorithm -/
 
@@ -103,24 +104,25 @@ def zAlgorithm (s : List α) : List ℕ :=
 /-! ## Correctness -/
 
 /-- **Z-box transfer lemma** (`[Gusfield1997]`, Section 1.4): if `[l, r)` repeats a prefix of `s`
-(`r ≤ l + List.lcpLen s (s.drop l)`) and `l ≤ i ≤ r`, then `s.drop (i - l)` and `s.drop i` agree on
+(`r ≤ l + Cslib.ForMathlib.List.lcpLen s (s.drop l)`) and `l ≤ i ≤ r`, then `s.drop (i - l)` and
+`s.drop i` agree on
 their longest common prefix with `s` up to `r - i`. -/
 theorem min_lcpLen_zBox (s : List α) {i l r : ℕ} (hli : l ≤ i) (hir : i ≤ r)
-    (hrl : r ≤ l + List.lcpLen s (s.drop l)) :
-    min (List.lcpLen s (s.drop (i - l))) (r - i) = min (List.lcpLen s (s.drop i)) (r - i) := by
+    (hrl : r ≤ l + lcpLen s (s.drop l)) :
+    min (lcpLen s (s.drop (i - l))) (r - i) = min (lcpLen s (s.drop i)) (r - i) := by
   obtain ⟨_, _, htake⟩ :=
-    List.le_lcpLen_iff.mp (show r - l ≤ List.lcpLen s (s.drop l) by omega)
-  apply List.min_lcpLen_eq_of_take_eq
+    le_lcpLen_iff.mp (show r - l ≤ lcpLen s (s.drop l) by omega)
+  apply min_lcpLen_eq_of_take_eq
   have hdrop : s.drop i = (s.drop l).drop (i - l) := by
     rw [List.drop_drop, Nat.add_sub_of_le hli]
   rw [hdrop, List.take_drop, List.take_drop, show i - l + (r - i) = r - l by omega, htake]
 
 private theorem z_push_getElem {s : Array α} {z : Array ℕ} {i v : ℕ} (hz : z.size = i)
-    (hzs : ∀ (j : ℕ) (hj : j < i), z[j]'(hz ▸ hj) = List.lcpLen s.toList (s.toList.drop j))
-    (hv : v = List.lcpLen s.toList (s.toList.drop i))
+    (hzs : ∀ (j : ℕ) (hj : j < i), z[j]'(hz ▸ hj) = lcpLen s.toList (s.toList.drop j))
+    (hv : v = lcpLen s.toList (s.toList.drop i))
     (j : ℕ) (hj : j < i + 1) :
     (z.push v)[j]'(by rw [Array.size_push, hz]; exact hj) =
-      List.lcpLen s.toList (s.toList.drop j) := by
+      lcpLen s.toList (s.toList.drop j) := by
   rw [Array.getElem_push]
   split_ifs with hji
   · exact hzs j (hz ▸ hji)
@@ -129,8 +131,8 @@ private theorem z_push_getElem {s : Array α} {z : Array ℕ} {i v : ℕ} (hz : 
 
 private theorem getD_sub_eq_lcpLen {s : Array α} {z : Array ℕ} {i l r : ℕ}
     (hi1 : 1 ≤ i) (hl0 : r = 0 ∨ 0 < l) (hir : i < r) (hz : z.size = i)
-    (hzs : ∀ (j : ℕ) (hj : j < i), z[j]'(hz ▸ hj) = List.lcpLen s.toList (s.toList.drop j)) :
-    z.getD (i - l) 0 = List.lcpLen s.toList (s.toList.drop (i - l)) := by
+    (hzs : ∀ (j : ℕ) (hj : j < i), z[j]'(hz ▸ hj) = lcpLen s.toList (s.toList.drop j)) :
+    z.getD (i - l) 0 = lcpLen s.toList (s.toList.drop (i - l)) := by
   have hil : i - l < i := by omega
   rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem (hz ▸ hil), Option.getD_some]
   exact hzs (i - l) hil
@@ -139,9 +141,9 @@ private theorem getD_sub_eq_lcpLen {s : Array α} {z : Array ℕ} {i l r : ℕ}
 prefix of `s` (`r ≤ l + z[l]`), and the box is empty when `l = 0`. -/
 private theorem zLoop_spec (s : Array α) (i l r : ℕ) (z : Array ℕ) (hi1 : 1 ≤ i)
     (hi : i ≤ s.size) (hz : z.size = i)
-    (hzs : ∀ (j : ℕ) (hj : j < i), z[j]'(hz ▸ hj) = List.lcpLen s.toList (s.toList.drop j))
+    (hzs : ∀ (j : ℕ) (hj : j < i), z[j]'(hz ▸ hj) = lcpLen s.toList (s.toList.drop j))
     (hl : l < i) (hl0 : r = 0 ∨ 0 < l)
-    (hrl : r ≤ l + List.lcpLen s.toList (s.toList.drop l)) (hr : r ≤ s.size) :
+    (hrl : r ≤ l + lcpLen s.toList (s.toList.drop l)) (hr : r ≤ s.size) :
     (zLoop s i l r z).toList = zFunction s.toList := by
   fun_induction zLoop s i l r z with
   | case3 i l r z his =>
@@ -151,22 +153,22 @@ private theorem zLoop_spec (s : Array α) (i l r : ℕ) (z : Array ℕ) (hi1 : 1
     rw [Array.getElem_toList, getElem_zFunction, hzs j (hz ▸ h1)]
   | case1 i l r z his hcopy ih =>
     have hir : i < r := by omega
-    have hval : z.getD (i - l) 0 = List.lcpLen s.toList (s.toList.drop i) := by
+    have hval : z.getD (i - l) 0 = lcpLen s.toList (s.toList.drop i) := by
       have := getD_sub_eq_lcpLen hi1 hl0 hir hz hzs
       have := min_lcpLen_zBox s.toList hl.le hir.le hrl
       grind
     exact ih (by omega) (by omega) (by rw [Array.size_push, hz]) (z_push_getElem hz hzs hval)
       (by omega) hl0 hrl hr
   | case2 i l r z his hncopy k ih =>
-    have hh : r - i ≤ List.lcpLen s.toList (s.toList.drop i) := by
+    have hh : r - i ≤ lcpLen s.toList (s.toList.drop i) := by
       by_cases hir : i < r
       · have := getD_sub_eq_lcpLen hi1 hl0 hir hz hzs
         have := min_lcpLen_zBox s.toList hl.le hir.le hrl
         grind
       · simp [Nat.sub_eq_zero_of_le (Nat.not_lt.mp hir)]
-    have hext : k = List.lcpLen s.toList (s.toList.drop i) := by
+    have hext : k = lcpLen s.toList (s.toList.drop i) := by
       simp [k, Array.extendLcp_eq_lcpLen, hh]
-    have hlen := List.lcpLen_le_length_right s.toList (s.toList.drop i)
+    have hlen := lcpLen_le_length_right s.toList (s.toList.drop i)
     simp only [List.length_drop, Array.length_toList] at hlen
     exact ih (by omega) (by omega) (by rw [Array.size_push, hz]) (z_push_getElem hz hzs hext)
       (by omega) (Or.inr (by omega)) (by rw [hext]) (by rw [hext]; omega)
@@ -180,14 +182,14 @@ theorem zArray_toList (s : Array α) : (zArray s).toList = zFunction s.toList :=
   · refine zLoop_spec s 1 0 0 #[s.size] (le_refl _) (by omega) rfl (fun j hj => ?_)
       Nat.zero_lt_one (Or.inl rfl) (Nat.zero_le _) (Nat.zero_le _)
     obtain rfl : j = 0 := by omega
-    rw [List.drop_zero, List.lcpLen_self, Array.length_toList]
+    rw [List.drop_zero, lcpLen_self, Array.length_toList]
     rfl
 
 @[simp] theorem size_zArray (s : Array α) : (zArray s).size = s.size := by
   rw [← Array.length_toList, zArray_toList, length_zFunction, Array.length_toList]
 
 theorem getElem_zArray (s : Array α) (i : ℕ) (hi : i < (zArray s).size) :
-    (zArray s)[i]'hi = List.lcpLen s.toList (s.toList.drop i) := by
+    (zArray s)[i]'hi = lcpLen s.toList (s.toList.drop i) := by
   rw [← Array.getElem_toList hi, ← getElem_zFunction s.toList i
     (by rwa [length_zFunction, Array.length_toList, ← size_zArray])]
   congr 1
@@ -196,14 +198,14 @@ theorem getElem_zArray (s : Array α) (i : ℕ) (hi : i < (zArray s).size) :
 /-- Reading the Z table with default zero gives the common prefix length at every position.
 At and beyond the end of the array the remaining suffix is empty. -/
 theorem getD_zArray (p : Array α) (j : ℕ) :
-    (zArray p).getD j 0 = List.lcpLen p.toList (p.toList.drop j) := by
+    (zArray p).getD j 0 = lcpLen p.toList (p.toList.drop j) := by
   rw [Array.getD_eq_getD_getElem?]
   by_cases hj : j < (zArray p).size
   · rw [Array.getElem?_eq_getElem hj, Option.getD_some, getElem_zArray]
   · have hlen : p.toList.length ≤ j := by
       simpa only [size_zArray, Array.length_toList, not_lt] using hj
     rw [Array.getElem?_eq_none (Nat.le_of_not_gt hj), Option.getD_none,
-      List.drop_eq_nil_of_le hlen, List.lcpLen_nil_right]
+      List.drop_eq_nil_of_le hlen, lcpLen_nil_right]
 
 /-- **Correctness of the Z-algorithm** on lists. -/
 theorem zAlgorithm_eq_zFunction (s : List α) : zAlgorithm s = zFunction s :=

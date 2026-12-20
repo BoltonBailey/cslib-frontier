@@ -19,9 +19,9 @@ public import Mathlib.RingTheory.MvPolynomial.EulerIdentity
 
 Fix a set `s` of variables. The bidegree of a monomial is the pair of its degree in the variables
 in `s` and its degree in the other variables. It is the weighted degree for the weight
-`MvPolynomial.bidegWeight s` with values in `ℕ × ℕ`, so the polynomials of bidegree `(a, b)` are
-the Mathlib submodule `weightedHomogeneousSubmodule R (bidegWeight s) (a, b)`. This is the space
-`H_V(a) ⊗ H_U(b)` of [OpenAI, §2][OpenAI2026DepthFive], without a tensor product.
+`Cslib.ForMathlib.MvPolynomial.bidegWeight s` with values in `ℕ × ℕ`, so the polynomials of
+bidegree `(a, b)` are the Mathlib submodule `weightedHomogeneousSubmodule R (bidegWeight s) (a, b)`.
+This is the space `H_V(a) ⊗ H_U(b)` of [OpenAI, §2][OpenAI2026DepthFive], without a tensor product.
 
 The slice of bidegree `(a, b)` has the monomials of that bidegree as a basis, so its dimension is
 a product of two multiset coefficients. The operator `MvPolynomial.mixedOp s Q` of a polynomial
@@ -31,26 +31,28 @@ degree `e` is the sum of its components of bidegree `(i, e - i)`.
 
 An endomorphism `T` of the polynomial ring that maps the polynomials of weight `m` to the
 polynomials of weight `m'` has a matrix in the monomial bases of these two slices,
-`MvPolynomial.sliceMatrix w m' m T`. Over a field, the rank of this matrix is the dimension of
-the image of the slice of weight `m`. For the operators `MvPolynomial.mixedOp s Q` the matrix
-commutes with a change of the coefficient ring, which is the comparison between fields of
+`Cslib.ForMathlib.MvPolynomial.sliceMatrix w m' m T`. Over a field, the rank of this matrix is the
+dimension of the image of the slice of weight `m`. For the operators `MvPolynomial.mixedOp s Q` the
+matrix commutes with a change of the coefficient ring, which is the comparison between fields of
 characteristic zero in [OpenAI, §6][OpenAI2026DepthFive].
 
 ## Main definitions
 
-* `MvPolynomial.bidegWeight`: the weight whose weighted degree is the bidegree.
-* `MvPolynomial.sliceMatrix`: the matrix of an endomorphism between two slices.
+* `Cslib.ForMathlib.MvPolynomial.bidegWeight`: the weight whose weighted degree is the bidegree.
+* `Cslib.ForMathlib.MvPolynomial.sliceMatrix`: the matrix of an endomorphism between two slices.
 
 ## Main results
 
-* `MvPolynomial.finrank_weightedHomogeneousSubmodule`: a weighted homogeneous slice has as
-  many dimensions as there are monomials of that weight.
-* `MvPolynomial.finrank_bihomogeneous`: the dimension of the slice of bidegree `(a, b)`.
-* `MvPolynomial.mixedOp_mem_bihomogeneous`: the action of `mixedOp` on bidegrees.
-* `MvPolynomial.IsHomogeneous.eq_sum_bidegree_component`: a homogeneous polynomial is the sum
-  of its bihomogeneous components.
-* `MvPolynomial.rank_sliceMatrix`: its rank is the dimension of the image of the slice.
-* `MvPolynomial.sliceMatrix_mixedOp_map`: naturality in the coefficient ring.
+* `Cslib.ForMathlib.MvPolynomial.finrank_weightedHomogeneousSubmodule`: a weighted homogeneous
+  slice has as many dimensions as there are monomials of that weight.
+* `Cslib.ForMathlib.MvPolynomial.finrank_bihomogeneous`: the dimension of the slice of bidegree
+  `(a, b)`.
+* `Cslib.ForMathlib.MvPolynomial.mixedOp_mem_bihomogeneous`: the action of `mixedOp` on bidegrees.
+* `Cslib.ForMathlib.MvPolynomial.IsHomogeneous.eq_sum_bidegree_component`: a homogeneous polynomial
+  is the sum of its bihomogeneous components.
+* `Cslib.ForMathlib.MvPolynomial.rank_sliceMatrix`: its rank is the dimension of the image of the
+  slice.
+* `Cslib.ForMathlib.MvPolynomial.sliceMatrix_mixedOp_map`: naturality in the coefficient ring.
 
 ## References
 
@@ -64,9 +66,9 @@ characteristic zero in [OpenAI, §6][OpenAI2026DepthFive].
 
 section
 
-open Finsupp
+open Finsupp _root_.MvPolynomial
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
 variable {R σ : Type*} [CommSemiring R]
 
@@ -237,7 +239,7 @@ theorem mixedOp_mem_bihomogeneous {Q p : MvPolynomial σ R} {i j a b : ℕ}
     mixedOp s Q p ∈ weightedHomogeneousSubmodule R (bidegWeight s) (a, b + j) := by
   rw [Q.as_sum, map_sum, LinearMap.sum_apply]
   refine Submodule.sum_mem _ fun d hd => ?_
-  have hd' := hQ (mem_support_iff.1 hd)
+  have hd' := hQ (_root_.MvPolynomial.mem_support_iff.1 hd)
   rw [← mul_one (Q.coeff d), ← smul_eq_mul, ← smul_monomial, map_smul, LinearMap.smul_apply]
   exact Submodule.smul_mem _ _ (by
     simpa only [hd'] using mixedOp_monomial_mem (s := s) d a b p (by rwa [hd']))
@@ -265,15 +267,15 @@ theorem IsHomogeneous.eq_sum_bidegree_component {Q : MvPolynomial σ R} {e : ℕ
         change _ = e - _
         omega))).symm
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
 
 end
 
 section
 
-open Finsupp
+open Finsupp _root_.MvPolynomial
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
 variable {R S K σ M : Type*} [CommSemiring R] [CommSemiring S] [Field K] [AddCommMonoid M]
   (w : σ → M) (m' m : M)
@@ -302,7 +304,7 @@ theorem rank_sliceMatrix (T : Module.End K (MvPolynomial σ K))
       (φ.submoduleMap ((weightedHomogeneousSubmodule K w m).map T)) := by
     rw [← LinearMap.ker_eq_bot, LinearMap.ker_eq_bot']
     rintro ⟨_, p, hp, rfl⟩ h
-    refine Subtype.ext (MvPolynomial.ext _ _ fun d => ?_)
+    refine Subtype.ext (_root_.MvPolynomial.ext _ _ fun d => ?_)
     by_cases hd : weight w d = m'
     · exact congrFun (congrArg Subtype.val h) ⟨d, hd⟩
     · exact (hT p hp).coeff_eq_zero d hd
@@ -323,6 +325,6 @@ theorem sliceMatrix_mixedOp_map (f : R →+* S) (Q : MvPolynomial σ R) :
   simp only [sliceMatrix, Matrix.map_apply, Matrix.of_apply]
   rw [← coeff_map, mixedOp_map, map_monomial, f.map_one]
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
 
 end

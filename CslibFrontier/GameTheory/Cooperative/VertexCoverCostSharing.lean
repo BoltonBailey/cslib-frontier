@@ -26,7 +26,8 @@ Mirrokni 2005):
 1. **Vertex cover cooperative cost-sharing game (`vertexCoverCostSharingGame`)**: agents are the
    edges `G.edgeSet` of a simple graph `G : SimpleGraph V`, and the cost `c(S)` of a finite edge
    coalition `S : Finset G.edgeSet` is the minimum size of a vertex cover of the spanning subgraph
-   `G.edgeSubgraph S` (via `SimpleGraph.edgeSubgraph` and Mathlib's `SimpleGraph.vertexCoverNum`).
+   `edgeSubgraph G S` (via `Cslib.ForMathlib.SimpleGraph.edgeSubgraph` and Mathlib's
+   `SimpleGraph.vertexCoverNum`).
    We prove nonnegativity, monotonicity, subadditivity, weak LP duality for vertex-cover dual
    feasible allocations (`IsVertexCoverDualFeasible.sum_le_cost`), and the tight-dual
    2-approximation bound (`IsVertexCoverDualFeasible.card_le_two_mul_sum_of_tight`).
@@ -97,7 +98,7 @@ public section
 
 namespace Cslib.GameTheory
 
-open Finset
+open Finset Cslib.ForMathlib.SimpleGraph
 
 /-! ## 1. Vertex cover cooperative cost-sharing game -/
 
@@ -105,18 +106,18 @@ section VertexCoverGame
 
 variable {V : Type*}
 
-/-- A set of vertices `c : Set V` is a vertex cover of `G.edgeSubgraph S` iff every edge
+/-- A set of vertices `c : Set V` is a vertex cover of `edgeSubgraph G S` iff every edge
 `e ∈ S` has an endpoint in `c`. -/
 theorem isVertexCover_edgeSubgraph_iff (G : SimpleGraph V) (S : Finset G.edgeSet)
     (c : Set V) :
-    (G.edgeSubgraph S).IsVertexCover c ↔ ∀ e ∈ S, ∃ v ∈ c, v ∈ e.val := by
+    (edgeSubgraph G S).IsVertexCover c ↔ ∀ e ∈ S, ∃ v ∈ c, v ∈ e.val := by
   refine ⟨fun hc ⟨e, hmem⟩ he => ?_, fun hc u w hadj => ?_⟩
   · induction e using Sym2.ind with
     | _ u w =>
-      rcases hc ((G.edgeSubgraph_adj S).2 ⟨⟨s(u, w), hmem⟩, he, rfl⟩) with hu | hw
+      rcases hc ((edgeSubgraph_adj G S).2 ⟨⟨s(u, w), hmem⟩, he, rfl⟩) with hu | hw
       · exact ⟨u, hu, Sym2.mem_mk_left u w⟩
       · exact ⟨w, hw, Sym2.mem_mk_right u w⟩
-  · obtain ⟨e, he, hval⟩ := (G.edgeSubgraph_adj S).1 hadj
+  · obtain ⟨e, he, hval⟩ := (edgeSubgraph_adj G S).1 hadj
     obtain ⟨v, hvc, hve⟩ := hc e he
     rcases Sym2.mem_iff.1 (hval ▸ hve) with rfl | rfl
     · exact Or.inl hvc
@@ -126,7 +127,7 @@ theorem isVertexCover_edgeSubgraph_iff (G : SimpleGraph V) (S : Finset G.edgeSet
 p. 410): agents are the edges `G.edgeSet`, and the cost `c(S)` of a coalition `S` is the minimum
 cardinality of a vertex cover of `S`. -/
 noncomputable def vertexCoverCostSharingGame (G : SimpleGraph V) : CostSharingGame G.edgeSet where
-  cost S := ((G.edgeSubgraph S).vertexCoverNum.toNat : ℝ)
+  cost S := ((edgeSubgraph G S).vertexCoverNum.toNat : ℝ)
   cost_empty := by simp
 
 theorem vertexCoverCostSharingGame_isNonneg (G : SimpleGraph V) :
@@ -136,10 +137,10 @@ theorem vertexCoverCostSharingGame_isNonneg (G : SimpleGraph V) :
 theorem vertexCoverCostSharingGame_cost_le_card (G : SimpleGraph V) {S : Finset G.edgeSet}
     {C : Finset V} (hC : ∀ e ∈ S, ∃ v ∈ C, v ∈ e.val) :
     (vertexCoverCostSharingGame G).cost S ≤ (C.card : ℝ) := by
-  have hvc : (G.edgeSubgraph S).IsVertexCover (C : Set V) :=
+  have hvc : (edgeSubgraph G S).IsVertexCover (C : Set V) :=
     (isVertexCover_edgeSubgraph_iff G S (C : Set V)).2 fun e he => by
       simpa only [Finset.mem_coe] using hC e he
-  have hle : (G.edgeSubgraph S).vertexCoverNum ≤ (C.card : ℕ∞) := by
+  have hle : (edgeSubgraph G S).vertexCoverNum ≤ (C.card : ℕ∞) := by
     simpa only [Set.encard_coe_eq_coe_finsetCard] using hvc.vertexCoverNum_le
   dsimp only [vertexCoverCostSharingGame]
   exact_mod_cast ENat.toNat_le_of_le_natCast hle
@@ -147,18 +148,18 @@ theorem vertexCoverCostSharingGame_cost_le_card (G : SimpleGraph V) {S : Finset 
 theorem exists_isVertexCover_card_eq_cost (G : SimpleGraph V) (S : Finset G.edgeSet) :
     ∃ C : Finset V, (∀ e ∈ S, ∃ v ∈ C, v ∈ e.val) ∧
       (C.card : ℝ) = (vertexCoverCostSharingGame G).cost S := by
-  obtain ⟨s, hs_card, hs_vc⟩ := (G.edgeSubgraph S).vertexCoverNum_exists
+  obtain ⟨s, hs_card, hs_vc⟩ := (edgeSubgraph G S).vertexCoverNum_exists
   have hfin : s.Finite := Set.encard_ne_top_iff.1
     (hs_card.symm ▸ SimpleGraph.vertexCoverNum_ne_top_of_finite_edgeSet
-      (G.edgeSet_edgeSubgraph_finite S))
+      (edgeSet_edgeSubgraph_finite G S))
   refine ⟨hfin.toFinset, fun e he => ?_, ?_⟩
   · obtain ⟨v, hvs, hve⟩ := (isVertexCover_edgeSubgraph_iff G S s).1 hs_vc e he
     exact ⟨v, hfin.mem_toFinset.2 hvs, hve⟩
-  · have hcard : (hfin.toFinset.card : ℕ∞) = (G.edgeSubgraph S).vertexCoverNum := by
+  · have hcard : (hfin.toFinset.card : ℕ∞) = (edgeSubgraph G S).vertexCoverNum := by
       rw [← Set.encard_coe_eq_coe_finsetCard, Set.Finite.coe_toFinset, hs_card]
     dsimp only [vertexCoverCostSharingGame]
     exact_mod_cast (by rw [← hcard, ENat.toNat_natCast] :
-      hfin.toFinset.card = (G.edgeSubgraph S).vertexCoverNum.toNat)
+      hfin.toFinset.card = (edgeSubgraph G S).vertexCoverNum.toNat)
 
 theorem vertexCoverCostSharingGame_cost_mono (G : SimpleGraph V) {S T : Finset G.edgeSet}
     (hST : S ⊆ T) :
@@ -168,8 +169,8 @@ theorem vertexCoverCostSharingGame_cost_mono (G : SimpleGraph V) {S T : Finset G
 
 theorem vertexCoverCostSharingGame_cost_le_edgeCard (G : SimpleGraph V) (S : Finset G.edgeSet) :
     (vertexCoverCostSharingGame G).cost S ≤ (S.card : ℝ) := by
-  have hle := (G.edgeSubgraph S).vertexCoverNum_le_encard_edgeSet
-  rw [G.edgeSet_edgeSubgraph S] at hle
+  have hle := (edgeSubgraph G S).vertexCoverNum_le_encard_edgeSet
+  rw [edgeSet_edgeSubgraph G S] at hle
   have hcard : (Subtype.val '' (S : Set G.edgeSet)).encard ≤ (S.card : ℕ∞) :=
     (Set.encard_image_le Subtype.val _).trans_eq (Set.encard_coe_eq_coe_finsetCard S)
   dsimp only [vertexCoverCostSharingGame]

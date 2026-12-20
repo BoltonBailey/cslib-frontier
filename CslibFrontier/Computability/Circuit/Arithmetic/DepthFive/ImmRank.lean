@@ -36,7 +36,7 @@ bound `exp (C₂ * √n)` for that sum is a hypothesis here.
 
 public section
 
-open MvPolynomial Cslib.Circuits.Arithmetic
+open MvPolynomial Cslib.ForMathlib.MvPolynomial Cslib.Circuits.Arithmetic
 open scoped Matrix
 
 namespace Cslib.Circuits.DepthFive

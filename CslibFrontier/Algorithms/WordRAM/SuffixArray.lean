@@ -12,8 +12,6 @@ public import CslibFrontier.Algorithms.Lean.SuffixArray.Kasai
 public import CslibFrontier.Algorithms.Lean.SuffixArray.Search
 public import CslibFrontier.Algorithms.WordRAM.BinarySearch
 public import CslibFrontier.Computability.WordRAM.ListOutput
-import CslibFrontier.Computability.WordRAM.Allocation
-import CslibFrontier.Computability.WordRAM.ListArray
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Tactic.UpdateSimp
@@ -97,6 +95,7 @@ public section
 
 namespace Cslib.Algorithms.WordRAM.SuffixArray
 
+open Cslib.ForMathlib.List
 open Cslib.WordRAM
 open Cslib.Algorithms.Lean
 open Cslib.Algorithms.Lean.SuffixArray
@@ -408,14 +407,14 @@ private theorem kasaiExt_spec (I : KasaiInput) {w : ℕ}
     (x : Data 20) (hrx : KasaiRegs I x) (hgo : x.regs go = 1)
     (htxt : Block.HoldsList 3 I.text x.mem) :
     ∃ y, ExecWithin w (.loop (.lt zero go) kasaiExtBody) x y
-        (14 * List.lcpLen (I.text.drop (x.regs regj + x.regs regh))
+        (14 * lcpLen (I.text.drop (x.regs regj + x.regs regh))
           (I.text.drop (x.regs regi + x.regs regh)) + 17) ∧
       y.regs regh = x.regs regh +
-        List.lcpLen (I.text.drop (x.regs regj + x.regs regh))
+        lcpLen (I.text.drop (x.regs regj + x.regs regh))
           (I.text.drop (x.regs regi + x.regs regh)) ∧
       y.mem = x.mem := by
   suffices ∀ (k : ℕ) (x : Data 20),
-      List.lcpLen (I.text.drop (x.regs regj + x.regs regh))
+      lcpLen (I.text.drop (x.regs regj + x.regs regh))
         (I.text.drop (x.regs regi + x.regs regh)) = k →
       KasaiRegs I x → x.regs go = 1 → Block.HoldsList 3 I.text x.mem →
       ∃ y, ExecWithin w (.loop (.lt zero go) kasaiExtBody) x y (14 * k + 17) ∧
@@ -433,7 +432,7 @@ private theorem kasaiExt_spec (I : KasaiInput) {w : ℕ}
       have hne : I.text[x.regs regj + x.regs regh] ≠ I.text[x.regs regi + x.regs regh] := by
         intro heq
         rw [List.drop_eq_getElem_cons hjh, List.drop_eq_getElem_cons hih, heq,
-          List.lcpLen_cons_cons_self] at hk
+          lcpLen_cons_cons_self] at hk
         omega
       wram_exec * [kasaiExtLoads, htxt.get _ hjh, htxt.get _ hih, hne]
       exact WP.loop_exit (by wram_simp [Cond.holds_lt, *]) ⟨by omega, by wram_simp, rfl⟩
@@ -441,15 +440,15 @@ private theorem kasaiExt_spec (I : KasaiInput) {w : ℕ}
     · exact WP.loop_exit (by wram_simp [Cond.holds_lt, *]) ⟨by omega, by wram_simp, rfl⟩
   | succ k ih =>
     intro x hk hrx hgo htxt
-    obtain ⟨hjh, hih, _⟩ := List.le_lcpLen_iff.mp (by omega : 1 ≤ List.lcpLen
+    obtain ⟨hjh, hih, _⟩ := le_lcpLen_iff.mp (by omega : 1 ≤ lcpLen
       (I.text.drop (x.regs regj + x.regs regh)) (I.text.drop (x.regs regi + x.regs regh)))
     simp only [List.length_drop] at hjh hih
     have hjh' : x.regs regj + x.regs regh < I.text.length := by omega
     have hih' : x.regs regi + x.regs regh < I.text.length := by omega
     rw [List.drop_eq_getElem_cons hjh', List.drop_eq_getElem_cons hih',
-      List.lcpLen_cons_cons] at hk
+      lcpLen_cons_cons] at hk
     split_ifs at hk with heq
-    have hk' : List.lcpLen (I.text.drop (x.regs regj + (x.regs regh + 1)))
+    have hk' : lcpLen (I.text.drop (x.regs regj + (x.regs regh + 1)))
         (I.text.drop (x.regs regi + (x.regs regh + 1))) = k := by
       simpa only [Nat.add_assoc] using Nat.succ.inj hk
     refine WP.exists_execWithin
@@ -525,11 +524,11 @@ private theorem kasaiBody_spec (I : KasaiInput) {w : ℕ}
     · unfold kasaiPotential; wram_simp; clear hlcp_eq hmem hrk_i_mem; omega
   · have hrk_le_m : rk[i]! ≤ m := getElem!_rankArray_le n I.sa hi
     set j_val := I.sa.toArray[rk[i]! - 1]!
-    set k := List.lcpLen (I.text.drop (j_val + h)) (I.text.drop (i + h))
+    set k := lcpLen (I.text.drop (j_val + h)) (I.text.drop (i + h))
     have hk_bound : 0 < k → h + k ≤ n - i := fun hk_pos => by
-      have hk_len := List.lcpLen_le_length_right (I.text.drop (j_val + h)) (I.text.drop (i + h))
+      have hk_len := lcpLen_le_length_right (I.text.drop (j_val + h)) (I.text.drop (i + h))
       simp only [List.length_drop] at hk_len
-      change 0 < List.lcpLen (I.text.drop (j_val + h)) (I.text.drop (i + h)) at hk_pos
+      change 0 < lcpLen (I.text.drop (j_val + h)) (I.text.drop (i + h)) at hk_pos
       omega
     have hh'_le_n : h + k - 1 ≤ n := by
       rcases Nat.eq_zero_or_pos k with hk0 | hkpos

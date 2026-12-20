@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.KMP.Search
 public import CslibFrontier.Algorithms.Lean.ZFunction.Basic
-import Mathlib.Data.List.Sort
 
 /-!
 # Exact pattern matching with the Z-algorithm
@@ -54,6 +53,7 @@ public section
 
 namespace Cslib.Algorithms.Lean.ZFunction
 
+open Cslib.ForMathlib.List
 open Cslib.Algorithms.Lean
 
 variable {α : Type*} [DecidableEq α]
@@ -74,7 +74,7 @@ theorem mem_zMatches_iff (p t : List α) (i : ℕ) :
     i ∈ zMatches p t ↔ i ≤ t.length ∧ p <+: t.drop i := by
   simp only [zMatches, zMatchesArray, List.mem_filter, List.mem_range, Nat.lt_succ_iff,
     decide_eq_true_eq, List.size_toArray, getD_zArray, Array.toList_append,
-    List.drop_length_add_append, List.length_le_lcpLen_append_iff]
+    List.drop_length_add_append, length_le_lcpLen_append_iff]
 
 /-- `zMatches p t` lists the shifts in strictly increasing order. -/
 theorem pairwise_lt_zMatches (p t : List α) : (zMatches p t).Pairwise (· < ·) :=

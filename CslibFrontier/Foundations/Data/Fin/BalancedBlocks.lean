@@ -23,20 +23,23 @@ positive `k`, not only when `k` divides `n`.
 
 ## Main definitions
 
-* `Fin.balancedBlockSize`: the size of block `i` in the balanced split of `n` into `k` blocks.
+* `Cslib.ForMathlib.Fin.balancedBlockSize`: the size of block `i` in the balanced split of `n` into
+  `k` blocks.
 
 ## Main results
 
-* `Fin.sum_balancedBlockSize`: the block sizes add up to `n` when `0 < k`.
-* `Fin.div_le_balancedBlockSize`, `Fin.balancedBlockSize_le_div_add_one`: every block has
-  size `n / k` or `n / k + 1`.
+* `Cslib.ForMathlib.Fin.sum_balancedBlockSize`: the block sizes add up to `n` when `0 < k`.
+* `Cslib.ForMathlib.Fin.div_le_balancedBlockSize`,
+  `Cslib.ForMathlib.Fin.balancedBlockSize_le_div_add_one`: every block has size `n / k` or
+  `n / k + 1`.
 * `Cslib.ForMathlib.Fin.balancedBlockSize_le_of_le_mul` bounds every block by a common capacity.
-* `Fin.sum_sq_balancedBlockSize` bounds the excess in the sum of squares by `k / 4`.
+* `Cslib.ForMathlib.Fin.sum_sq_balancedBlockSize` bounds the excess in the sum of squares by
+  `k / 4`.
 -/
 
 public section
 
-namespace Fin
+namespace Cslib.ForMathlib.Fin
 
 /-- The size of block `i` when `n` items are split into `k` contiguous blocks as evenly as
 possible: the first `n % k` blocks receive one extra item. -/
@@ -58,7 +61,7 @@ theorem sum_balancedBlockSize (n : ℕ) {k : ℕ} (hk : 0 < k) :
     ∑ i, balancedBlockSize n k i = n := by
   have hr : n % k ≤ k := (Nat.mod_lt n hk).le
   have hcount : (∑ i : Fin k, if i.val < n % k then 1 else 0) = n % k := by
-    rw [Finset.sum_boole, Nat.cast_id, Fin.card_filter_val_lt, min_eq_right hr]
+    rw [Finset.sum_boole, Nat.cast_id, _root_.Fin.card_filter_val_lt, min_eq_right hr]
   simp only [balancedBlockSize, Finset.sum_add_distrib, hcount, Finset.sum_const,
     Finset.card_univ, Fintype.card_fin, smul_eq_mul]
   exact Nat.div_add_mod n k
@@ -83,15 +86,13 @@ theorem sum_sq_balancedBlockSize {K : Type*} [Field K] [LinearOrder K] [IsStrict
   rw [add_mul ((b : K) ^ 2 / m), div_mul_cancel₀ _ hm'.ne']
   nlinarith [sq_nonneg ((b : K) - m * (q + 1 / 2))]
 
-end Fin
-
 /-- A total of at most `k * W` items gives at most `W` items in each balanced block. -/
-theorem Cslib.ForMathlib.Fin.balancedBlockSize_le_of_le_mul
+theorem balancedBlockSize_le_of_le_mul
     {n k W : ℕ} (i : Fin k) (hn : n ≤ k * W) :
-    Fin.balancedBlockSize n k i ≤ W := by
+    balancedBlockSize n k i ≤ W := by
   have hk : 0 < k := i.pos
   have div_le : n / k ≤ W := (Nat.div_le_div_right hn).trans_eq (Nat.mul_div_cancel_left W hk)
-  unfold Fin.balancedBlockSize
+  unfold balancedBlockSize
   split
   next h =>
     have hm := Nat.mod_add_div n k
@@ -100,3 +101,5 @@ theorem Cslib.ForMathlib.Fin.balancedBlockSize_le_of_le_mul
     rw [he] at hm
     omega
   next => omega
+
+end Cslib.ForMathlib.Fin

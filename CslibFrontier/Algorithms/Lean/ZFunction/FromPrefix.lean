@@ -31,6 +31,7 @@ public section
 
 namespace Cslib.Algorithms.Lean.ZFunction
 
+open Cslib.ForMathlib.List
 private def appendLetter (word : Array ℕ) (k : ℕ) : Array ℕ :=
   word.push (if h : 0 < k ∧ k ≤ word.size then word[k - 1]'(by omega) else word.size)
 
@@ -93,11 +94,11 @@ of representative indices. -/
 
 private theorem le_lcpLen_iff_letters {α : Type*} [DecidableEq α] (s : Array α)
     {t k : ℕ} (h : t + k ≤ s.size) :
-    k ≤ List.lcpLen s.toList (s.toList.drop t) ↔
+    k ≤ lcpLen s.toList (s.toList.drop t) ↔
       ∀ j (hj : j < k), s[j]'(by omega) = s[t + j]'(by omega) := by
   have hk : k ≤ s.size := by omega
   have hdrop : k ≤ s.size - t := by omega
-  simp only [List.le_lcpLen_iff, List.ext_getElem_iff, List.length_take, List.length_drop,
+  simp only [le_lcpLen_iff, List.ext_getElem_iff, List.length_take, List.length_drop,
     Array.length_toList, Nat.min_eq_left hk, Nat.min_eq_left hdrop, hk, hdrop, true_and,
     List.getElem_take, List.getElem_drop, Array.getElem_toList]
   exact ⟨fun h j hj => h j hj hj, fun h j hj _ => h j hj⟩
@@ -182,7 +183,7 @@ termination_by i
 decreasing_by exact hlt
 
 private theorem representative_match (s : Array α) {t k : ℕ} (ht : 0 < t)
-    (hlen : t + k ≤ s.size) (hs : k ≤ List.lcpLen s.toList (s.toList.drop t)) :
+    (hlen : t + k ≤ s.size) (hs : k ≤ lcpLen s.toList (s.toList.drop t)) :
     ∀ j < k, letter s j = letter s (t + j) := by
   have hmatch := (le_lcpLen_iff_letters s hlen).mp hs
   intro j hj
@@ -206,8 +207,8 @@ theorem fromPrefix_computePrefix (s : Array α) :
   · simp [ht0, hsize]
   have ht' : t < s.size := by simpa [hsize] using ht
   apply le_antisymm
-  · let k := List.lcpLen w.toList (w.toList.drop t)
-    have h := List.lcpLen_le_length_right w.toList (w.toList.drop t)
+  · let k := lcpLen w.toList (w.toList.drop t)
+    have h := lcpLen_le_length_right w.toList (w.toList.drop t)
     change k ≤ _ at h
     simp only [List.length_drop, Array.length_toList, hsize] at h
     have hlen : t + k ≤ s.size := by omega
@@ -221,8 +222,8 @@ theorem fromPrefix_computePrefix (s : Array α) :
       ((congrArg (fun a => s[a]?) heq).trans (decode_letter s (t + j) (by omega)))
     simpa only [Array.getElem?_eq_getElem (show j < s.size by omega),
       Array.getElem?_eq_getElem (show t + j < s.size by omega), Option.some.injEq] using hletters
-  · let k := List.lcpLen s.toList (s.toList.drop t)
-    have h := List.lcpLen_le_length_right s.toList (s.toList.drop t)
+  · let k := lcpLen s.toList (s.toList.drop t)
+    have h := lcpLen_le_length_right s.toList (s.toList.drop t)
     change k ≤ _ at h
     simp only [List.length_drop, Array.length_toList] at h
     have hlen : t + k ≤ s.size := by omega

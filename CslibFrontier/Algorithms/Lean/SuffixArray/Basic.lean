@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.List.CommonPrefix
 public import Mathlib.Data.List.Lex
-import Mathlib.Data.List.Nodup
 import Mathlib.Order.Fin.Basic
 
 /-!
@@ -19,7 +18,7 @@ import Mathlib.Order.Fin.Basic
 The suffix array of a word `w` over a linearly ordered alphabet lists the starting positions
 `0, …, |w| - 1` of its nonempty suffixes `w.drop i` in increasing lexicographic order
 (`[ManberMyers1993]`). Its LCP array records the length of the longest common prefix of every
-two suffixes adjacent in that order, measured by `List.lcpLen`
+two suffixes adjacent in that order, measured by `Cslib.ForMathlib.List.lcpLen`
 (`CslibFrontier.Foundations.Data.List.CommonPrefix`). This module gives the specifications, the
 uniqueness of suffix arrays, a reference construction by sorting, and the combinatorial lemma
 behind Kasai et al.'s linear-time LCP construction (`[KasaiLeeArimuraArikawaPark2001]`).
@@ -61,6 +60,7 @@ public section
 
 namespace Cslib.Algorithms.Lean.SuffixArray
 
+open Cslib.ForMathlib.List
 variable {α : Type*}
 
 /-! ## Suffix arrays -/
@@ -171,7 +171,7 @@ variable [DecidableEq α]
 is the length of the longest common prefix of the suffixes at `sa[r - 1]` and `sa[r]`. -/
 def lcpArray (w : List α) : List ℕ → List ℕ
   | [] => []
-  | i :: sa => 0 :: List.zipWith (fun j k => List.lcpLen (w.drop j) (w.drop k)) (i :: sa) sa
+  | i :: sa => 0 :: List.zipWith (fun j k => lcpLen (w.drop j) (w.drop k)) (i :: sa) sa
 
 @[simp] theorem length_lcpArray (w : List α) (sa : List ℕ) :
     (lcpArray w sa).length = sa.length := by
@@ -186,7 +186,7 @@ theorem getElem_lcpArray_zero (w : List α) (sa : List ℕ) (h : 0 < (lcpArray w
 theorem getElem_lcpArray_of_pos (w : List α) (sa : List ℕ) {r : ℕ}
     (hr : r < (lcpArray w sa).length) (hr0 : 0 < r) :
     (lcpArray w sa)[r] =
-      List.lcpLen (w.drop (sa[r - 1]'(by simp only [length_lcpArray] at hr; omega)))
+      lcpLen (w.drop (sa[r - 1]'(by simp only [length_lcpArray] at hr; omega)))
         (w.drop (sa[r]'(by simpa only [length_lcpArray] using hr))) := by
   cases sa with
   | nil => simp only [length_lcpArray, List.length_nil] at hr; omega
@@ -212,12 +212,12 @@ theorem IsSuffixArray.getElem_lcpArray_sub_one_le (h : IsSuffixArray w sa) {r r'
   rw [getElem_lcpArray_of_pos w sa _ hr0]
   set i := sa[r]
   set j := sa[r - 1]'(by omega)
-  set L := List.lcpLen (w.drop j) (w.drop i) with hL
+  set L := lcpLen (w.drop j) (w.drop i) with hL
   rcases Nat.lt_or_ge L 2 with hL2 | hL2
   · omega
   -- Both suffixes have length at least `L ≥ 2`, so `j + 1 < |w|`.
   have hjn : j + 1 < w.length := by
-    have := List.lcpLen_le_length_left (w.drop j) (w.drop i)
+    have := lcpLen_le_length_left (w.drop j) (w.drop i)
     simp only [List.length_drop] at this
     omega
   obtain ⟨q, hq, hqj⟩ := h.exists_getElem_eq hjn
@@ -230,7 +230,7 @@ theorem IsSuffixArray.getElem_lcpArray_sub_one_le (h : IsSuffixArray w sa) {r r'
     rw [List.drop_eq_getElem_cons hjw, List.drop_eq_getElem_cons hiw] at hlt hL
     have heq : w[j] = w[i] := by
       by_contra hne
-      simp only [List.lcpLen_cons_cons, hne, ↓reduceIte] at hL
+      simp only [lcpLen_cons_cons, hne, ↓reduceIte] at hL
       omega
     exact List.lex_cons_iff.mp (heq ▸ hlt)
   rw [getElem_lcpArray_of_pos w sa _ (by omega)]
@@ -238,9 +238,9 @@ theorem IsSuffixArray.getElem_lcpArray_sub_one_le (h : IsSuffixArray w sa) {r r'
     rcases (Nat.le_sub_one_of_lt hqr').lt_or_eq with hlt | heq
     · exact (h.drop_lt_drop hlt (by omega)).le
     · simp only [heq, le_refl]
-  have hmono := List.lcpLen_le_lcpLen_of_le_of_le_right hle1
+  have hmono := lcpLen_le_lcpLen_of_le_of_le_right hle1
     (h.drop_lt_drop (by omega) hr').le
-  have hshift := List.lcpLen_sub_one_le_lcpLen_tail (w.drop j) (w.drop i)
+  have hshift := lcpLen_sub_one_le_lcpLen_tail (w.drop j) (w.drop i)
   simp only [List.tail_drop, hsucc] at hshift
   rw [hqj] at hmono
   omega

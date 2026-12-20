@@ -98,7 +98,7 @@ theorem paddedField_le (first : Bool) {out : ℕ} (z : G.Motif → Demand → Fi
   · have h := S.supplyField_le O w hw m (z m) e (k m)
     apply le_trans _ h
     exact (single_le_sum (fun j _ => Nat.zero_le _) (mem_univ i)).trans_eq
-      (Fin.sum_balancedBlockSize ((k m).width e) i.pos)
+      (Cslib.ForMathlib.Fin.sum_balancedBlockSize ((k m).width e) i.pos)
   · exact Nat.zero_le _
 
 end ShrinkGrid

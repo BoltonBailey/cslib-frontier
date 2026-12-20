@@ -32,9 +32,10 @@ exactly from `Φ`, `ρ` and `P` by the checker), the certificates below are chec
   (`SchurCert.exists_check_iff_isSchurStable`).
 * **`Cslib.LinearAlgebra.PolytopeSchurCert`**: a rate `ρ ≥ 0`, a witness for `P ≻ 0` and, at each
   vertex `Φᵢ` of a list, a witness for `ρ ^ 2 P - Φᵢᵀ P Φᵢ ⪰ 0`. The inequality is convex in `Φ`
-  (`Matrix.posSemidef_stein_of_mem_convexHull`), so acceptance gives, for every `Φ` in the convex
-  hull of the vertices, the inequality itself (`PolytopeSchurCert.posSemidef_of_check`), hence
-  the energy bound `‖Φ ^ k x‖_P ≤ ρ ^ k ‖x‖_P` (`Matrix.dotProduct_mulVec_pow_le`), the spectral
+  (`Cslib.ForMathlib.Matrix.posSemidef_stein_of_mem_convexHull`), so acceptance gives, for every
+  `Φ` in the convex hull of the vertices, the inequality itself
+  (`PolytopeSchurCert.posSemidef_of_check`), hence the energy bound `‖Φ ^ k x‖_P ≤ ρ ^ k ‖x‖_P`
+  (`Cslib.ForMathlib.Matrix.dotProduct_mulVec_pow_le`), the spectral
   bound `ρ(Φ) ≤ ρ` (`PolytopeSchurCert.spectralRadius_le_of_check`), and Schur stability when
   `ρ < 1`; and
   geometric decay with one constant for every time-varying recursion `x (k + 1) = Φ k x k` with
@@ -45,13 +46,14 @@ exactly from `Φ`, `ρ` and `P` by the checker), the certificates below are chec
 * **`Cslib.LinearAlgebra.SchurInstabilityCert`**: for a symmetric, possibly indefinite `P`, a rate
   `μ > 0`, a vector `x₀` with `x₀ᵀ P x₀ < 0` and a witness for `μ ^ 2 P - Φᵀ P Φ ⪰ 0`. Acceptance
   proves these inequalities over `ℝ` (`SchurInstabilityCert.sound_of_check`), hence
-  `‖Φ ^ k x₀‖ ≥ c μ ^ k` with `c > 0` (`Matrix.sqrt_mul_pow_le_norm_pow_mulVec`), and an
-  eigenvalue of modulus at least `μ`
-  (`SchurInstabilityCert.exists_mem_spectrum_le_norm_of_check`); with `μ ≥ 1`, `Φ` is not Schur
-  stable. A `PolytopeSchurCert` with rate `ρ` and an instability certificate with rate `μ` bracket
-  the spectral radius, `μ ≤ ρ(Φ) ≤ ρ`. `SchurInstabilityCert.checkSegment` covers a segment
+  `‖Φ ^ k x₀‖ ≥ c μ ^ k` with `c > 0`
+  (`Cslib.ForMathlib.Matrix.sqrt_mul_pow_le_norm_pow_mulVec`), and an eigenvalue of modulus at
+  least `μ` (`SchurInstabilityCert.exists_mem_spectrum_le_norm_of_check`); with `μ ≥ 1`, `Φ` is not
+  Schur stable. A `PolytopeSchurCert` with rate `ρ` and an instability certificate with rate `μ`
+  bracket the spectral radius, `μ ≤ ρ(Φ) ≤ ρ`. `SchurInstabilityCert.checkSegment` covers a segment
   `[Φ₀, Φ₁]`, with one more witness, for `(Φ₀ - Φ₁)ᵀ P (Φ₀ - Φ₁) ⪰ 0`, since for an indefinite `P`
-  the inequality is not convex in `Φ` without it (`Matrix.posSemidef_stein_of_mem_segment`).
+  the inequality is not convex in `Φ` without it
+  (`Cslib.ForMathlib.Matrix.posSemidef_stein_of_mem_segment`).
 
 As for the continuous checkers, a rejection says nothing about `Φ`: only the absence of every
 certificate refutes stability.
@@ -89,7 +91,10 @@ fraction-free integer path of `LDLCert.factorsLyapunovResidual` is not used: the
 public section
 
 open Set Matrix Mathlib.Tactic.Matrix
-open Cslib.ForMathlib.Matrix (IsSchurStable)
+open Cslib.ForMathlib.Matrix (IsSchurStable exists_mem_spectrum_le_norm_of_posSemidef_stein
+  exists_norm_le_pow_of_posDef isSchurStable_of_posDef_stein isSchurStable_of_posSemidef_stein
+  not_isSchurStable_of_posSemidef_stein posSemidef_stein_of_mem_convexHull
+  posSemidef_stein_of_mem_segment spectralRadius_le_of_posSemidef_stein)
 
 namespace Cslib.LinearAlgebra
 

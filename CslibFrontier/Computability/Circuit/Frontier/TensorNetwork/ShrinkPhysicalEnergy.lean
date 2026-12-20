@@ -39,7 +39,7 @@ public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.Geometry.BundleOrder
 
-open SixPartyLayout Finset
+open SixPartyLayout Finset Cslib.ForMathlib.Fin
 
 variable {X T L : Type*} {d : ℕ} [AddGroup T] {G : Geometry X T L d} (O : G.BundleOrder)
     [Fintype X] [Fintype T] [Fintype L]
@@ -63,7 +63,7 @@ private theorem physical_cost (width : G.Motif → Supply → ℕ) (hd : 0 < d)
   intro K mass first
   have floor_eq (e) : ⌊p * (supplyMass e : ℝ) / mass⌋₊ = slotCount K d out e :=
     (slotCount_eq hK hd ho hp e).symm
-  let parts (w n : ℕ) := ∑ j : Fin n, (Fin.balancedBlockSize w n j : ℝ) ^ 2 / mass
+  let parts (w n : ℕ) := ∑ j : Fin n, (balancedBlockSize w n j : ℝ) ^ 2 / mass
   let cost (m : G.Motif) (e : Supply) := parts (width m e) (keptCount d out first e)
   have slots (m : G.Motif) (e : Supply) : cost m e =
       if firstGroup e = first then 0 else parts (width m e) (slotCount K d out e) := by

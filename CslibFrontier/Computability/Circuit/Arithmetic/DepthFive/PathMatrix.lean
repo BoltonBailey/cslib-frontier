@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.RankMeasu
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.Schedule
 import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.RankMeasureMap
 import Mathlib.Analysis.SpecialFunctions.Sqrt
-import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 
 /-!
 # The matrix of the operator of iterated matrix multiplication
@@ -49,7 +48,7 @@ characteristic zero [OpenAI, §6][OpenAI2026DepthFive].
 
 @[expose] public section
 
-open MvPolynomial Finsupp Cslib.Circuits.Arithmetic
+open MvPolynomial Cslib.ForMathlib.MvPolynomial Finsupp Cslib.Circuits.Arithmetic
 
 namespace Cslib.Circuits.DepthFive
 

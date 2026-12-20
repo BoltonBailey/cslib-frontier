@@ -42,13 +42,13 @@ identity holds for any common layout and any motif widths.
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.Geometry
 
-open SixPartyLayout Finset
+open SixPartyLayout Finset Cslib.ForMathlib.Fin
 
 variable {X T L : Type*} {d : ℕ} (G : Geometry X T L d) {first : Bool} {out : ℕ}
 
 /-- Width of an individual retained slot. Padding has width zero. -/
 def paddedWidth (w : G.Motif → Supply → ℕ) : G.PaddedSlot first out → ℕ
-  | .inl ⟨e, m, j⟩ => Fin.balancedBlockSize (w m e) (keptCount d out first e) j
+  | .inl ⟨e, m, j⟩ => balancedBlockSize (w m e) (keptCount d out first e) j
   | .inr _ => 0
 
 variable (w : G.Motif → Supply → ℕ) (positive : ∀ e : Shared first, 0 < keptCount d out first e)
@@ -59,7 +59,7 @@ def sharedSlotEquiv :
     ((m : G.Motif) → (e : Shared first) → BitString (w m e)) ≃
       ((a : G.PaddedSlot first out) → BitString (G.paddedWidth w a)) :=
   let pieces (m : G.Motif) (e : Shared first) :=
-    sliceAtWidth _ (Fin.sum_balancedBlockSize (w m e.val) (positive e))
+    sliceAtWidth _ (sum_balancedBlockSize (w m e.val) (positive e))
   { toFun := fun z a => match a with
       | .inl ⟨e, m, j⟩ => pieces m ⟨e, retained j⟩ (z m ⟨e, retained j⟩) j
       | .inr _ => fun j => j.elim0
@@ -134,7 +134,7 @@ private theorem placedFactor_congr (next : Equiv.Perm T)
   · rfl
   next he =>
     let edge : Shared first := ⟨e.val, he⟩
-    let pieces := sliceAtWidth _ (Fin.sum_balancedBlockSize (w m e.val) (positive edge))
+    let pieces := sliceAtWidth _ (sum_balancedBlockSize (w m e.val) (positive edge))
     apply congrArg pieces.symm
     funext j
     apply agree

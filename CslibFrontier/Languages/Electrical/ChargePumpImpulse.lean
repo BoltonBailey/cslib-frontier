@@ -56,8 +56,8 @@ map is exactly Gardner's linearized difference equations (A14)–(A15), p. 1857,
   `K τ₂ < (ωᵢ τ₂)² / (π (π + ωᵢ τ₂))`, with `K = K₀ Iₚ R₂ / (2 π)` and `τ₂ = R₂ C`
 
 (Eqs. 9–10, p. 1851), for positive parameters (`isSchurStable_gardnerMap_iff`). The proof is the
-Jury criterion for `2 × 2` matrices (`Matrix.isSchurStable_fin_two_iff`): the determinant is
-`1 - K₀ Iₚ R₂ / ωᵢ` and the trace `2 - K₀ Iₚ R₂ / ωᵢ - 2 π K₀ Iₚ / (ωᵢ² C)`.
+Jury criterion for `2 × 2` matrices (`Cslib.ForMathlib.Matrix.isSchurStable_fin_two_iff`): the
+determinant is `1 - K₀ Iₚ R₂ / ωᵢ` and the trace `2 - K₀ Iₚ R₂ / ωᵢ - 2 π K₀ Iₚ / (ωᵢ² C)`.
 
 ## Main definitions
 
@@ -164,7 +164,7 @@ theorem isSchurStable_gardnerMap_iff {K₀ Iₚ R₂ C ωᵢ : ℝ} (hK₀ : 0 <
         π * (R₂ ^ 2 * C) * (K₀ * Iₚ * (π + ωᵢ * R₂ * C)) by ring,
       show (ωᵢ * (R₂ * C)) ^ 2 * (2 * π) = π * (R₂ ^ 2 * C) * (2 * (ωᵢ ^ 2 * C)) by ring]
     exact mul_lt_mul_iff_right₀ hpos
-  rw [isSchurStable_fin_two_iff, hdet, htr, hrhs, abs_lt, abs_lt]
+  rw [Cslib.ForMathlib.Matrix.isSchurStable_fin_two_iff, hdet, htr, hrhs, abs_lt, abs_lt]
   have h4 : 2 * α + β < 4 ↔ K₀ * Iₚ * (π + ωᵢ * R₂ * C) < 2 * (ωᵢ ^ 2 * C) := by
     rw [hkey, div_lt_iff₀ (by positivity)]
     constructor <;> intro h <;> linarith

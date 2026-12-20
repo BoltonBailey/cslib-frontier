@@ -237,7 +237,7 @@ end Facts
 
 /-- The flagged list `(defined records) ++ (loaded records)` passed to the radix sort. -/
 @[expose] def lsN {P : Mach A M K} (L : ℕ) (tr : List P.Step) :
-    List (List.RadixSort.Rc (L + 1) (Bl K)) :=
+    List (Cslib.ForMathlib.List.RadixSort.Rc (L + 1) (Bl K)) :=
   ((dfN tr).map (kyN L)).map (fun k => (false, k)) ++
     ((tr.map Mach.ld).map (kyN L)).map fun k => (true, k)
 

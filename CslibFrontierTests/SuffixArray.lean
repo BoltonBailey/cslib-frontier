@@ -8,18 +8,12 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Init
-import CslibFrontier.Algorithms.Lean.Query.BinarySearch
 import CslibFrontier.Algorithms.Lean.KMP.Search
-import CslibFrontier.Algorithms.Lean.SuffixArray.Basic
-import CslibFrontier.Algorithms.Lean.SuffixArray.Kasai
-import CslibFrontier.Algorithms.Lean.SuffixArray.Search
-import CslibFrontier.Algorithms.WordRAM.BinarySearch
 import CslibFrontier.Algorithms.WordRAM.SuffixArray
 meta import CslibFrontier.Algorithms.Lean.KMP.Search
 meta import CslibFrontier.Algorithms.WordRAM.BinarySearch
 meta import CslibFrontier.Algorithms.WordRAM.SuffixArray
 meta import CslibFrontier.Computability.WordRAM.Structured.FastEval
-import Mathlib.Data.Char
 meta import Mathlib.Data.Char
 
 /-!
@@ -40,6 +34,7 @@ set_option linter.hashCommand false
 
 namespace Cslib.Algorithms.Lean.SuffixArray.Tests
 
+open Cslib.ForMathlib.List
 open Cslib.Algorithms.Lean
 open Cslib.Algorithms.Lean.SuffixArray
 open Cslib.Query
@@ -201,33 +196,33 @@ private theorem lcpArray_banana_eq : lcpArray [2, 1, 14, 1, 14, 1] [5, 3, 1, 0, 
   apply List.ext_getElem (by simp only [length_lcpArray, List.length_cons, List.length_nil])
   intro r hr1 _
   simp only [length_lcpArray, List.length_cons, List.length_nil] at hr1
-  have hle_eq {u v : List ℕ} {k : ℕ} (h1 : k ≤ List.lcpLen u v) (h2 : ¬(k + 1 ≤ List.lcpLen u v)) :
-      List.lcpLen u v = k := by omega
+  have hle_eq {u v : List ℕ} {k : ℕ} (h1 : k ≤ lcpLen u v) (h2 : ¬(k + 1 ≤ lcpLen u v)) :
+      lcpLen u v = k := by omega
   match r with
   | 0 => exact getElem_lcpArray_zero _ _ _
   | 1 =>
     rw [getElem_lcpArray_of_pos _ _ _ (by decide)]
     simp only [Nat.reduceSub, List.getElem_cons_zero, List.getElem_cons_succ]
-    exact hle_eq (List.le_lcpLen_iff.mpr ⟨by decide, by decide, rfl⟩)
-      (by rw [List.le_lcpLen_iff]; decide)
+    exact hle_eq (le_lcpLen_iff.mpr ⟨by decide, by decide, rfl⟩)
+      (by rw [le_lcpLen_iff]; decide)
   | 2 =>
     rw [getElem_lcpArray_of_pos _ _ _ (by decide)]
     simp only [Nat.reduceSub, List.getElem_cons_zero, List.getElem_cons_succ]
-    exact hle_eq (List.le_lcpLen_iff.mpr ⟨by decide, by decide, rfl⟩)
-      (by rw [List.le_lcpLen_iff]; decide)
+    exact hle_eq (le_lcpLen_iff.mpr ⟨by decide, by decide, rfl⟩)
+      (by rw [le_lcpLen_iff]; decide)
   | 3 =>
     rw [getElem_lcpArray_of_pos _ _ _ (by decide)]
     simp only [Nat.reduceSub, List.getElem_cons_zero, List.getElem_cons_succ]
-    exact hle_eq (Nat.zero_le _) (by rw [List.le_lcpLen_iff]; decide)
+    exact hle_eq (Nat.zero_le _) (by rw [le_lcpLen_iff]; decide)
   | 4 =>
     rw [getElem_lcpArray_of_pos _ _ _ (by decide)]
     simp only [Nat.reduceSub, List.getElem_cons_zero, List.getElem_cons_succ]
-    exact hle_eq (Nat.zero_le _) (by rw [List.le_lcpLen_iff]; decide)
+    exact hle_eq (Nat.zero_le _) (by rw [le_lcpLen_iff]; decide)
   | 5 =>
     rw [getElem_lcpArray_of_pos _ _ _ (by decide)]
     simp only [Nat.reduceSub, List.getElem_cons_zero, List.getElem_cons_succ]
-    exact hle_eq (List.le_lcpLen_iff.mpr ⟨by decide, by decide, rfl⟩)
-      (by rw [List.le_lcpLen_iff]; decide)
+    exact hle_eq (le_lcpLen_iff.mpr ⟨by decide, by decide, rfl⟩)
+      (by rw [le_lcpLen_iff]; decide)
   | _ + 6 => omega
 
 example : ∃ n, ExecutesList 5 kasaiProgram

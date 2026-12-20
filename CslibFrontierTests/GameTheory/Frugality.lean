@@ -8,7 +8,6 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.GameTheory.Mechanism.Frugality
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -42,6 +41,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.GameTheory.Frugality
 
 open Finset
+open Cslib.ForMathlib.SimpleGraph
 open Cslib.GameTheory.Mechanism.Frugality
 
 /-! ### Two parallel `n`-edge paths (`n = 3` and asymmetric `n = 4, n' = 1`) -/
@@ -199,24 +199,24 @@ private theorem triangle_spanningTree_vcg_eq_two :
     rw [mem_spanningTreeFamily_iff]
     set S : Finset G.edgeSet :=
       {⟨s(a, b), (G.mem_edgeSet).2 hab⟩, ⟨s(b, d), (G.mem_edgeSet).2 hbd⟩}
-    refine ⟨SimpleGraph.edgeSubgraph_le G S, ?_⟩
+    refine ⟨edgeSubgraph_le G S, ?_⟩
     rw [SimpleGraph.isTree_iff_connected_and_card, Nat.card_eq_fintype_card,
       Nat.card_eq_fintype_card, ← SimpleGraph.edgeFinset_card]
-    have hab_adj : (G.edgeSubgraph S).Adj a b :=
-      (G.edgeSubgraph_adj S).2 ⟨⟨s(a, b), (G.mem_edgeSet).2 hab⟩, by simp [S], rfl⟩
-    have hbd_adj : (G.edgeSubgraph S).Adj b d :=
-      (G.edgeSubgraph_adj S).2 ⟨⟨s(b, d), (G.mem_edgeSet).2 hbd⟩, by simp [S], rfl⟩
-    have hconnS : (G.edgeSubgraph S).Connected := by
+    have hab_adj : (edgeSubgraph G S).Adj a b :=
+      (edgeSubgraph_adj G S).2 ⟨⟨s(a, b), (G.mem_edgeSet).2 hab⟩, by simp [S], rfl⟩
+    have hbd_adj : (edgeSubgraph G S).Adj b d :=
+      (edgeSubgraph_adj G S).2 ⟨⟨s(b, d), (G.mem_edgeSet).2 hbd⟩, by simp [S], rfl⟩
+    have hconnS : (edgeSubgraph G S).Connected := by
       refine ⟨fun x y => ?_⟩
-      have hreach_b : ∀ z : Fin 3, (G.edgeSubgraph S).Reachable b z := fun z => by
+      have hreach_b : ∀ z : Fin 3, (edgeSubgraph G S).Reachable b z := fun z => by
         have htri : z = a ∨ z = b ∨ z = d := by omega
         rcases htri with hz | hz | hz
         · rw [hz]; exact hab_adj.symm.reachable
         · rw [hz]
         · rw [hz]; exact hbd_adj.reachable
       exact (hreach_b x).symm.trans (hreach_b y)
-    have hcardS : (G.edgeSubgraph S).edgeFinset.card + 1 = Fintype.card (Fin 3) := by
-      rw [SimpleGraph.card_edgeFinset_edgeSubgraph]
+    have hcardS : (edgeSubgraph G S).edgeFinset.card + 1 = Fintype.card (Fin 3) := by
+      rw [card_edgeFinset_edgeSubgraph]
       have hne_ab_bd : (⟨s(a, b), (G.mem_edgeSet).2 hab⟩ : G.edgeSet) ≠
           ⟨s(b, d), (G.mem_edgeSet).2 hbd⟩ := by
         intro hEq'

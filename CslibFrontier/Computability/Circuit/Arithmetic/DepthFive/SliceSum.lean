@@ -41,7 +41,7 @@ weak compositions.
 
 @[expose] public section
 
-open MvPolynomial Finsupp
+open MvPolynomial Cslib.ForMathlib.MvPolynomial Finsupp
 
 namespace Cslib.Circuits.DepthFive
 

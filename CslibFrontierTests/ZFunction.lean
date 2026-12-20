@@ -8,14 +8,9 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Init
-import CslibFrontier.Foundations.Data.Array.CommonPrefix
-import CslibFrontier.Algorithms.Lean.KMP.Search
-import CslibFrontier.Algorithms.Lean.ZFunction.Basic
-import CslibFrontier.Algorithms.Lean.ZFunction.Search
 import CslibFrontier.Algorithms.WordRAM.ZFunction
 meta import CslibFrontier.Algorithms.WordRAM.ZFunction
 meta import CslibFrontier.Computability.WordRAM.Structured.FastEval
-import Mathlib.Data.Char
 
 /-!
 # Z-algorithm tests
@@ -32,6 +27,7 @@ set_option linter.hashCommand false
 
 namespace Cslib.Algorithms.Lean.ZFunction.Tests
 
+open Cslib.ForMathlib.List
 open Cslib.Algorithms.Lean
 open Cslib.Algorithms.Lean.ZFunction
 open Cslib.WordRAM
@@ -64,16 +60,16 @@ private def gusfield : List Char := "aabcaabxaaz".toList
 #guard zAlgorithm "aaaa".toList = [4, 3, 2, 1]
 #guard zAlgorithm "aaaaaaaaab".toList = [10, 8, 7, 6, 5, 4, 3, 2, 1, 0]
 
--- Kernel-checked instance of `zFunction` via `List.le_lcpLen_iff` / `getElem_zFunction_zero`.
-private theorem lcpLen_zero_zero_one_one : List.lcpLen [0, 0, 1] [0, 1] = 1 := by
-  have hge : 1 ≤ List.lcpLen [0, 0, 1] [0, 1] := List.le_lcpLen_iff.mpr ⟨by decide, by decide, rfl⟩
-  have hlt : ¬(2 ≤ List.lcpLen [0, 0, 1] [0, 1]) := by
-    rw [List.le_lcpLen_iff]; decide
+-- Kernel-checked instance of `zFunction` via `le_lcpLen_iff` / `getElem_zFunction_zero`.
+private theorem lcpLen_zero_zero_one_one : lcpLen [0, 0, 1] [0, 1] = 1 := by
+  have hge : 1 ≤ lcpLen [0, 0, 1] [0, 1] := le_lcpLen_iff.mpr ⟨by decide, by decide, rfl⟩
+  have hlt : ¬(2 ≤ lcpLen [0, 0, 1] [0, 1]) := by
+    rw [le_lcpLen_iff]; decide
   omega
 
-private theorem lcpLen_zero_zero_one_two : List.lcpLen [0, 0, 1] [1] = 0 := by
-  have hlt : ¬(1 ≤ List.lcpLen [0, 0, 1] [1]) := by
-    rw [List.le_lcpLen_iff]; decide
+private theorem lcpLen_zero_zero_one_two : lcpLen [0, 0, 1] [1] = 0 := by
+  have hlt : ¬(1 ≤ lcpLen [0, 0, 1] [1]) := by
+    rw [le_lcpLen_iff]; decide
   omega
 
 private theorem zFunction_zero_zero_one : zFunction [0, 0, 1] = [3, 1, 0] := by
@@ -82,7 +78,7 @@ private theorem zFunction_zero_zero_one : zFunction [0, 0, 1] = [3, 1, 0] := by
   rw [getElem_zFunction]
   simp only [length_zFunction, List.length_cons, List.length_nil] at h1
   match i with
-  | 0 => simp only [List.drop_zero, List.lcpLen_self]; rfl
+  | 0 => simp only [List.drop_zero, lcpLen_self]; rfl
   | 1 => exact lcpLen_zero_zero_one_one
   | 2 => exact lcpLen_zero_zero_one_two
   | _ + 3 => omega
@@ -112,9 +108,9 @@ example (p t : List Char) : zMatches p t = KMP.kmpMatchesList p t :=
 
 /-! ## Longest common prefix -/
 
-#guard List.lcpLen "abcd".toList "abxd".toList = 2
-#guard List.lcpLen "abc".toList "abc".toList = 3
-#guard List.lcpLen ([] : List Char) "abc".toList = 0
+#guard lcpLen "abcd".toList "abxd".toList = 2
+#guard lcpLen "abc".toList "abc".toList = 3
+#guard lcpLen ([] : List Char) "abc".toList = 0
 
 /-! ## Word-RAM execution and linear running-time checks -/
 

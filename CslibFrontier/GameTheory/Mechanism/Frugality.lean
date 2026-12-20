@@ -117,7 +117,9 @@ No running-time claim is made in this module.
 -/
 
 open Finset
-open Cslib.ForMathlib.SimpleGraph (cycleMatroid cycleMatroid_ground cycleMatroid_isBase_iff)
+open Cslib.ForMathlib.SimpleGraph (cycleMatroid cycleMatroid_ground cycleMatroid_isBase_iff
+  edgeFinsetOfSubgraph edgeSet_edgeSubgraph edgeSubgraph edgeSubgraph_edgeFinsetOfSubgraph
+  edgeSubgraph_le mem_edgeFinsetOfSubgraph mem_edgeSet_edgeSubgraph)
 open scoped BigOperators
 
 public section
@@ -1339,21 +1341,21 @@ open Classical in
 its edge set `G.edgeSet` ([HartlineKarlin2007], Example 13.51, p. 351; Exercise 13.12, p. 361). -/
 @[expose] noncomputable def spanningTreeFamily (G : SimpleGraph V) [Fintype G.edgeSet] :
     Finset (Finset G.edgeSet) :=
-  Finset.univ.filter fun S => (G.edgeSubgraph S).IsTree
+  Finset.univ.filter fun S => (edgeSubgraph G S).IsTree
 
 theorem mem_spanningTreeFamily_iff {G : SimpleGraph V} [Fintype G.edgeSet]
     (S : Finset G.edgeSet) :
-    S ∈ spanningTreeFamily G ↔ SimpleGraph.IsSpanningTree G (G.edgeSubgraph S) := by
+    S ∈ spanningTreeFamily G ↔ SimpleGraph.IsSpanningTree G (edgeSubgraph G S) := by
   classical
   simp only [spanningTreeFamily, Finset.mem_filter, Finset.mem_univ, true_and,
-    SimpleGraph.IsSpanningTree, SimpleGraph.edgeSubgraph_le, true_and]
+    SimpleGraph.IsSpanningTree, edgeSubgraph_le, true_and]
 
 /-- Every finite connected simple graph has a nonempty spanning-tree family. -/
 theorem spanningTreeFamily_nonempty {G : SimpleGraph V} [Fintype G.edgeSet] (hconn : G.Connected) :
     (spanningTreeFamily G).Nonempty := by
   obtain ⟨T, hTG, hT⟩ := hconn.exists_isTree_le
-  refine ⟨G.edgeFinsetOfSubgraph T, (mem_spanningTreeFamily_iff _).2 ?_⟩
-  rw [SimpleGraph.edgeSubgraph_edgeFinsetOfSubgraph hTG]
+  refine ⟨edgeFinsetOfSubgraph G T, (mem_spanningTreeFamily_iff _).2 ?_⟩
+  rw [edgeSubgraph_edgeFinsetOfSubgraph hTG]
   exact ⟨hTG, hT⟩
 
 /-- A connected graph's spanning-tree family is monopoly-free if and only if `G` is bridgeless
@@ -1369,23 +1371,23 @@ theorem isMonopolyFree_spanningTreeFamily_iff {G : SimpleGraph V} [Fintype G.edg
       have heG : s(u, v) ∈ G.edgeSet := G.mem_edgeSet.2 (hbr.reachable_iff_adj.1 (hconn u v))
       obtain ⟨S, hSF, heS⟩ := hmono ⟨s(u, v), heG⟩
       have hST := (mem_spanningTreeFamily_iff S).1 hSF
-      have hsub : G.edgeSubgraph S ≤ G.deleteEdges {s(u, v)} := by
+      have hsub : edgeSubgraph G S ≤ G.deleteEdges {s(u, v)} := by
         intro x y hxy
         rw [SimpleGraph.deleteEdges_adj]
-        refine ⟨hST.1 hxy, fun heq => heS ((G.mem_edgeSet_edgeSubgraph S ⟨s(u, v), heG⟩).1 ?_)⟩
-        change s(u, v) ∈ (G.edgeSubgraph S).edgeSet
+        refine ⟨hST.1 hxy, fun heq => heS ((mem_edgeSet_edgeSubgraph G S ⟨s(u, v), heG⟩).1 ?_)⟩
+        change s(u, v) ∈ (edgeSubgraph G S).edgeSet
         rw [← heq]
-        exact (G.edgeSubgraph S).mem_edgeSet.2 hxy
+        exact (edgeSubgraph G S).mem_edgeSet.2 hxy
       exact (SimpleGraph.isBridge_iff.1 hbr) ((hST.2.connected u v).mono hsub)
   · intro hnobridge e
     have hconn' : (G.deleteEdges {e.val}).Connected :=
       hconn.preconnected.connected_deleteEdges_of_not_isBridge (hnobridge e.val)
     obtain ⟨T, hTle, hTree⟩ := hconn'.exists_isTree_le
     have hTG : T ≤ G := hTle.trans (SimpleGraph.deleteEdges_le _)
-    refine ⟨G.edgeFinsetOfSubgraph T, (mem_spanningTreeFamily_iff _).2 ?_, ?_⟩
-    · rw [SimpleGraph.edgeSubgraph_edgeFinsetOfSubgraph hTG]
+    refine ⟨edgeFinsetOfSubgraph G T, (mem_spanningTreeFamily_iff _).2 ?_, ?_⟩
+    · rw [edgeSubgraph_edgeFinsetOfSubgraph hTG]
       exact ⟨hTG, hTree⟩
-    · simp only [SimpleGraph.mem_edgeFinsetOfSubgraph]
+    · simp only [mem_edgeFinsetOfSubgraph]
       intro heT
       have hmem := SimpleGraph.edgeSet_mono hTle heT
       rw [SimpleGraph.edgeSet_deleteEdges] at hmem
@@ -1404,7 +1406,7 @@ theorem spanningTreeFamily_isMatroidBaseFamily [Finite V] {G : SimpleGraph V} [F
     ⟨(cycleMatroid G).comapOn Set.univ Subtype.val, Matroid.comapOn_ground_eq, fun S => ?_⟩
   rw [mem_spanningTreeFamily_iff, Matroid.comapOn_isBase_iff_of_bijOn hbij,
     and_iff_left (Set.subset_univ _), cycleMatroid_isBase_iff hconn,
-    ← G.edgeSet_edgeSubgraph S, SimpleGraph.fromEdgeSet_edgeSet, SimpleGraph.IsSpanningTree,
+    ← edgeSet_edgeSubgraph G S, SimpleGraph.fromEdgeSet_edgeSet, SimpleGraph.IsSpanningTree,
     SimpleGraph.edgeSet_subset_edgeSet]
 
 /-- **Exercise 13.12 ([HartlineKarlin2007], p. 361; Example 13.51, p. 351):**

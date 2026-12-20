@@ -36,7 +36,7 @@ public section
 namespace Cslib.Circuits.Arithmetic.Separation.Uni
 
 open Finset Cslib.Automata.Weighted Cslib.Circuits.Arithmetic.Separation.Tape
-open List.RadixSort (Rc pass srt chk chk_table length_srt)
+open Cslib.ForMathlib.List.RadixSort (Rc pass srt chk chk_table length_srt)
 
 variable {M K : Type} [Fintype K] [DecidableEq K] {n : ℕ}
 

@@ -28,6 +28,7 @@ public section
 
 namespace Cslib.Algorithms.Lean.ZFunction
 
+open Cslib.ForMathlib.List
 /-- Scan the Z table for the earliest positive start covering the prefix of length `t`.
 The entries in `acc` concern the shorter prefixes. A failed comparison advances the candidate
 start `j`; a successful one emits the border length and advances the prefix end. At `j = t`
@@ -64,9 +65,9 @@ variable {α : Type*} [DecidableEq α]
 /-- A proper border of a prefix is exactly a match of the same length at its starting position. -/
 theorem isProperBorderLen_take_iff_le_lcpLen {s : List α} {t k : ℕ} (ht : t ≤ s.length)
     (hk : k < t) :
-    KMP.IsProperBorderLen (s.take t) k ↔ k ≤ List.lcpLen s (s.drop (t - k)) := by
+    KMP.IsProperBorderLen (s.take t) k ↔ k ≤ lcpLen s (s.drop (t - k)) := by
   rw [KMP.isProperBorderLen_iff_take_eq_drop, List.length_take_of_le ht, List.take_take,
-    Nat.min_eq_left hk.le, List.le_lcpLen_iff, List.length_drop, List.take_drop,
+    Nat.min_eq_left hk.le, le_lcpLen_iff, List.length_drop, List.take_drop,
     Nat.sub_add_cancel hk.le]
   have hlen : k ≤ s.length := by omega
   have hdrop : k ≤ s.length - (t - k) := by omega

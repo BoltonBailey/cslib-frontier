@@ -55,6 +55,7 @@ public section
 
 namespace Cslib.Algorithms.Lean.SuffixArray
 
+open Cslib.ForMathlib.List
 variable {α : Type*}
 
 /-! ## Kasai et al.: the algorithm -/
@@ -165,7 +166,7 @@ theorem kasaiLoop_of_rk_zero (w : Array α) (sa rk : Array ℕ) {i : ℕ} (hi : 
 theorem kasaiLoop_of_rk_ne_zero (w : Array α) (sa rk : Array ℕ) {i : ℕ} (hi : i < w.size)
     (hr : rk[i]! ≠ 0) (h : ℕ) (lcp : Array ℕ) :
     kasaiLoop w sa rk i h lcp =
-      let h' := h + List.lcpLen (w.toList.drop (sa[rk[i]! - 1]! + h)) (w.toList.drop (i + h))
+      let h' := h + lcpLen (w.toList.drop (sa[rk[i]! - 1]! + h)) (w.toList.drop (i + h))
       kasaiLoop w sa rk (i + 1) (h' - 1) (lcp.set! rk[i]! h') := by
   rw [kasaiLoop, ite_eq_left hi, ite_eq_right hr, Array.extendLcp_eq_add_lcpLen]
 
@@ -246,7 +247,7 @@ private theorem kasaiLoop_spec {w : Array α} {sa rk : Array ℕ}
     rw [hrki] at hr0
     have hr1 : r - 1 < sa.size := by omega
     have hlcpr : (lcpArray w.toList sa.toList)[r]'(by simpa using hr) =
-        List.lcpLen (w.toList.drop sa[r - 1]) (w.toList.drop i) := by
+        lcpLen (w.toList.drop sa[r - 1]) (w.toList.drop i) := by
       rw [getElem_lcpArray_of_pos _ _ _ (Nat.pos_of_ne_zero hr0)]
       simp only [Array.getElem_toList, hri]
     have hext : h' = (lcpArray w.toList sa.toList)[r]'(by simpa using hr) := by

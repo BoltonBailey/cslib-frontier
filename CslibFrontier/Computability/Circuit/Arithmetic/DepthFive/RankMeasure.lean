@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.MvPolynomial.Bihomogeneous
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
 # A rank measure from differentiation and multiplication
@@ -16,8 +15,9 @@ import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 Split the variables into a set `s` and its complement. A polynomial `g` and a bidegree `km`
 give the operator `MvPolynomial.mixedOp s` of the component of `g` of bidegree `km`: it
 differentiates in the variables in `s` and multiplies by the others. The measure
-`MvPolynomial.rankMeasure s km ab g` is the rank of this operator on the polynomials of bidegree
-`ab`. This is the measure `R(g) = rank F_g` of [OpenAI, §2][OpenAI2026DepthFive].
+`Cslib.ForMathlib.MvPolynomial.rankMeasure s km ab g` is the rank of this operator on the
+polynomials of bidegree `ab`. This is the measure `R(g) = rank F_g` of
+[OpenAI, §2][OpenAI2026DepthFive].
 
 The measure is subadditive and does not grow under scaling, because the operator is linear in
 `g`. For a product `Q * P` with `P` of bidegree `(i, j)`, the operator factors through the
@@ -27,14 +27,16 @@ dimension of that slice. This is the factorization step of
 
 ## Main definitions
 
-* `MvPolynomial.rankMeasure`: the rank of `g_[km](∂_s, X_{sᶜ})` on a bihomogeneous slice.
+* `Cslib.ForMathlib.MvPolynomial.rankMeasure`: the rank of `g_[km](∂_s, X_{sᶜ})` on a
+  bihomogeneous slice.
 
 ## Main results
 
-* `MvPolynomial.rankMeasure_sum_le`: the measure is subadditive.
-* `MvPolynomial.finrank_map_mixedOp_mul_le`: the operator of a product factors through an
-  intermediate slice.
-* `MvPolynomial.rankMeasure_mul_le`: the resulting bound on the measure of a product.
+* `Cslib.ForMathlib.MvPolynomial.rankMeasure_sum_le`: the measure is subadditive.
+* `Cslib.ForMathlib.MvPolynomial.finrank_map_mixedOp_mul_le`: the operator of a product factors
+  through an intermediate slice.
+* `Cslib.ForMathlib.MvPolynomial.rankMeasure_mul_le`: the resulting bound on the measure of a
+  product.
 
 ## References
 
@@ -44,7 +46,9 @@ dimension of that slice. This is the factorization step of
 
 @[expose] public section
 
-namespace MvPolynomial
+open _root_.MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
 
 variable {K σ : Type*} [Field K] [Finite σ] (s : σ → Prop) [DecidablePred s]
 
@@ -119,4 +123,4 @@ theorem rankMeasure_mul_le {P Q : MvPolynomial σ K} {i j a b : ℕ}
   have h := finrank_map_mixedOp_mul_le hP Q (a - i) b
   rwa [Nat.sub_add_cancel hi, ← hQP.weightedHomogeneousComponent_same] at h
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

@@ -9,11 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Analysis.ODE.Scalar
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
-import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.ODE.ExistUnique
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Deriv
 
 /-!
 # Adler's equation: locking of a first-order phase-locked loop
@@ -33,8 +29,8 @@ are short relative to the beat period. The Lean results concern the resulting sc
 
 General (any `K`, `Δω`):
 * `Adler.lipschitzWith_field`: the field is globally Lipschitz, so the scalar results of
-  `Scalar.lean` apply (for instance `IsIntegralCurve.monotone_or_antitone`: each solution is
-  monotone).
+  `Scalar.lean` apply (for instance `Cslib.ForMathlib.IsIntegralCurve.monotone_or_antitone`: each
+  solution is monotone).
 * `Adler.exists_solution`, `Adler.eq_of_apply_eq`: solutions exist for all time from every
   initial phase and are unique.
 
@@ -96,7 +92,7 @@ Adler's mean beat frequency `√(Δω² - K²)` for `|Δω| > K` (Eq. (18a), p. 
 
 public section
 
-open Set Filter Topology Real
+open Set Filter Topology Real Cslib.ForMathlib.IsIntegralCurve
 
 namespace Adler
 
@@ -289,12 +285,12 @@ theorem tendsto_of_mem_Ioo (h : |Δω| ≤ K) (hφ : IsIntegralCurve φ (fun _ =
     simp only [ψ, Int.cast_neg]; constructor <;> linarith [h0.1, h0.2]
   have hlim : Tendsto ψ atTop (𝓝 a) := by
     rcases lt_trichotomy (ψ 0) a with hlt | heq | hgt
-    · exact hψ.tendsto_of_pos_of_eq_zero hL (t₀ := 0) hlt
+    · exact tendsto_of_pos_of_eq_zero hL hψ (t₀ := 0) hlt
         (fun y hy => field_pos hK h ⟨by linarith [hψ0.1, hy.1], hy.2⟩) ha
     · rw [show ψ = fun _ => a from funext fun t =>
         (hψ.eq_const_of_eq_zero hL (t₀ := 0) (by rw [heq]; exact ha) t).trans heq]
       exact tendsto_const_nhds
-    · exact hψ.tendsto_of_neg_of_eq_zero hL (t₀ := 0) hgt
+    · exact tendsto_of_neg_of_eq_zero hL hψ (t₀ := 0) hgt
         (fun y hy => field_neg_of_mem hK h ⟨hy.1, by linarith [hψ0.2, hy.2]⟩) ha
   simpa [ψ] using hlim.add_const (k * (2 * π))
 
@@ -308,7 +304,7 @@ theorem tendsto_equilibrium (h : |Δω| ≤ K) (hφ : IsIntegralCurve φ (fun _ 
   have h2 : (φ 0 - a) / (2 * π) < k + 1 := Int.lt_floor_add_one _
   rw [le_div_iff₀ hπ] at h1
   rw [div_lt_iff₀ hπ] at h2
-  obtain ⟨e, -, he, hl⟩ := hφ.exists_tendsto_of_mem_Icc (lipschitzWith_field K Δω) (t₀ := 0)
+  obtain ⟨e, -, he, hl⟩ := exists_tendsto_of_mem_Icc (lipschitzWith_field K Δω) hφ (t₀ := 0)
     (field_arcsin hK h k) (field_arcsin hK h (k + 1))
     ⟨by linarith, by push_cast; linarith⟩
   exact ⟨e, he, hl⟩
@@ -405,12 +401,12 @@ private theorem abs_sub_le (h : |Δω| < K) (hφ : IsIntegralCurve φ (fun _ => 
   -- Along the solution, `|φ t - a|` does not increase for `t ≥ 0`.
   have hmono : |φ t - a| ≤ |φ 0 - a| := by
     rcases lt_trichotomy (φ 0) a with hlt | heq | hgt
-    · have hm := (hφ.strictMono_of_pos hL (field_pos hK h.le ⟨by linarith, hlt⟩)).monotone ht
-      rw [abs_of_neg (by linarith [hφ.apply_lt_of_lt hL hea hlt t]), abs_of_neg (by linarith)]
+    · have hm := (strictMono_of_pos hL hφ (field_pos hK h.le ⟨by linarith, hlt⟩)).monotone ht
+      rw [abs_of_neg (by linarith [apply_lt_of_lt hL hφ hea hlt t]), abs_of_neg (by linarith)]
       linarith
     · rw [hφ.eq_const_of_eq_zero hL (t₀ := 0) (by rw [heq]; exact hea) t]
-    · have hm := (hφ.strictAnti_of_neg hL (field_neg_of_mem hK h.le ⟨hgt, by linarith⟩)).antitone ht
-      rw [abs_of_pos (by linarith [hφ.lt_apply_of_lt hL hea hgt t]), abs_of_pos (by linarith)]
+    · have hm := (strictAnti_of_neg hL hφ (field_neg_of_mem hK h.le ⟨hgt, by linarith⟩)).antitone ht
+      rw [abs_of_pos (by linarith [lt_apply_of_lt hL hφ hea hgt t]), abs_of_pos (by linarith)]
       linarith
   -- The denominator at time `0` is at most `-cos a / 2`.
   have hB0 : sin ((φ 0 - (π - a)) / 2) < -(cos a / 2) := by

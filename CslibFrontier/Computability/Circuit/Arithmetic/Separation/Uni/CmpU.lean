@@ -38,7 +38,7 @@ public section
 namespace Cslib.Circuits.Arithmetic.Separation.Uni
 
 open Finset Cslib.Automata.Weighted Cslib.Circuits.Arithmetic.Separation.Tape
-open List.RadixSort (Rc chk)
+open Cslib.ForMathlib.List.RadixSort (Rc chk)
 
 section Pure
 

@@ -29,7 +29,7 @@ public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking
 
-open Finset SixPartyLayout
+open Finset SixPartyLayout Cslib.ForMathlib.Fin
 
 variable {J : Type*} [Fintype J] {h q : ℕ}
 
@@ -42,7 +42,7 @@ rounding to whole bits. -/
 @[expose] noncomputable def survivingCost (w : J × Fin q → Supply → ℕ) (scale slot : ℝ) : ℝ :=
   let m (e : Supply) := ⌊scale * (supplyMass e : ℝ) / slot⌋₊
   ∑ j, ∑ e, if firstGroup e = cheaperLayout w then 0 else
-    ∑ i : Fin (m e), (Fin.balancedBlockSize (w j e) (m e) i : ℝ) ^ 2 / slot
+    ∑ i : Fin (m e), (balancedBlockSize (w j e) (m e) i : ℝ) ^ 2 / slot
 
 /-- The energy bound for every admitted joint term, with both integer-rounding
 errors explicit. Only the first term depends on the original widths. -/

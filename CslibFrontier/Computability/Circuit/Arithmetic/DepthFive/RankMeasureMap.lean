@@ -14,9 +14,9 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 /-!
 # The rank measure under a change of field
 
-The rank measure `MvPolynomial.rankMeasure` of a polynomial is the rank of the matrix of its
-operator in the monomial bases of two bihomogeneous slices. The entries of this matrix are
-polynomial expressions with integer coefficients in the coefficients of the polynomial, so the
+The rank measure `Cslib.ForMathlib.MvPolynomial.rankMeasure` of a polynomial is the rank of the
+matrix of its operator in the monomial bases of two bihomogeneous slices. The entries of this matrix
+are polynomial expressions with integer coefficients in the coefficients of the polynomial, so the
 measure does not change when the polynomial is mapped to a larger field. This is the transfer
 of the rank lower bound for `IMM` from the complex numbers to every field of characteristic
 zero in [OpenAI, §6][OpenAI2026DepthFive].
@@ -34,7 +34,7 @@ zero in [OpenAI, §6][OpenAI2026DepthFive].
 
 public section
 
-open Finsupp
+open Finsupp Cslib.ForMathlib.MvPolynomial
 
 namespace MvPolynomial
 

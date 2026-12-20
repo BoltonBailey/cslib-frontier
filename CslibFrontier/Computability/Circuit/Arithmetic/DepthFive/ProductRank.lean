@@ -39,7 +39,8 @@ public section
 
 namespace Cslib.Circuits.DepthFive
 
-open MvPolynomial Finset Params
+open MvPolynomial Cslib.ForMathlib.MvPolynomial Finset Params
+open Cslib.ForMathlib.MvPolynomial.IsHomogeneous (eq_sum_bidegree_component)
 
 variable {p : Params}
 
@@ -156,7 +157,7 @@ theorem rankMeasure_prod_le (hp : p.Good) (hv : Fintype.card {i // s i} = p.v)
   classical
   have hprod : ∏ j, Q j = ∑ f ∈ Fintype.piFinset fun j => range (e j + 1),
       ∏ j, weightedHomogeneousComponent (bidegWeight s) (f j, e j - f j) (Q j) :=
-    (prod_congr rfl fun j _ => (hQ j).eq_sum_bidegree_component).trans (prod_univ_sum _ _)
+    (prod_congr rfl fun j _ => eq_sum_bidegree_component (hQ j)).trans (prod_univ_sum _ _)
   rw [hprod, show ∏ j, p.H (e j) = _ from prod_univ_sum _ _, mul_sum]
   refine (Nat.cast_le.2 (rankMeasure_sum_le _ _)).trans ?_
   rw [Nat.cast_sum]

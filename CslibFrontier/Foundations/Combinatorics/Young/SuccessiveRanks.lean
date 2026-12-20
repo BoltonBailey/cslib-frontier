@@ -22,60 +22,64 @@ import Mathlib.Tactic.Linarith
 The *successive ranks* of a Young diagram `μ` with Durfee side `d` are the integers
 `μ.rowLen k - μ.colLen k` for `k < d`. In the one-indexed notation of partitions they are
 `r_k = π_k - π'_k` for `1 ≤ k ≤ d`, where `π'` is the conjugate partition. The list of these `d`
-integers is `μ.successiveRanks`.
+integers is `Cslib.ForMathlib.YoungDiagram.successiveRanks μ`.
 
-`YoungDiagram.basisDiagram d δ` is the diagram with Durfee side `d` whose row `i < d` has
-`d + ∑_{i ≤ j < d} max (δ j) 0` cells and whose column `i < d` has `d + ∑_{i ≤ j < d} max (-δ j) 0`
-cells. Its `k`-th successive rank is `∑_{k ≤ j < d} δ j` and it has `d² + ∑_{j < d} (j + 1) |δ j|`
-cells. Every other diagram with the same successive ranks has more cells: the ranks fix the
-differences between row and column lengths, and the columns of `basisDiagram d δ` are the shortest
-compatible with them. So every list `ρ` of integers is the list of successive ranks of exactly one
-diagram with the fewest cells, `YoungDiagram.ofSuccessiveRanks ρ`.
+`Cslib.ForMathlib.YoungDiagram.basisDiagram d δ` is the diagram with Durfee side `d` whose row
+`i < d` has `d + ∑_{i ≤ j < d} max (δ j) 0` cells and whose column `i < d` has
+`d + ∑_{i ≤ j < d} max (-δ j) 0` cells. Its `k`-th successive rank is `∑_{k ≤ j < d} δ j` and it
+has `d² + ∑_{j < d} (j + 1) |δ j|` cells. Every other diagram with the same successive ranks has
+more cells: the ranks fix the differences between row and column lengths, and the columns of
+`basisDiagram d δ` are the shortest compatible with them. So every list `ρ` of integers is the list
+of successive ranks of exactly one diagram with the fewest cells,
+`Cslib.ForMathlib.YoungDiagram.ofSuccessiveRanks ρ`.
 
 ## Main definitions
 
-* `YoungDiagram.successiveRanks`: the list of successive ranks.
-* `YoungDiagram.basisDiagram`: the diagram with the fewest cells for the ranks given by the
-  differences `δ`.
-* `YoungDiagram.ofSuccessiveRanks`: the diagram with the fewest cells for given successive ranks.
+* `Cslib.ForMathlib.YoungDiagram.successiveRanks`: the list of successive ranks.
+* `Cslib.ForMathlib.YoungDiagram.basisDiagram`: the diagram with the fewest cells for the ranks
+  given by the differences `δ`.
+* `Cslib.ForMathlib.YoungDiagram.ofSuccessiveRanks`: the diagram with the fewest cells for given
+  successive ranks.
 
 ## Main results
 
-* `YoungDiagram.card_basisDiagram`: `(basisDiagram d δ).card = d * d + ∑ j < d, (j + 1) * |δ j|`.
-* `YoungDiagram.card_basisDiagram_le`, `YoungDiagram.eq_basisDiagram_of_card_le`: a diagram with
-  the same successive ranks has at least as many cells, and equally many only if it is equal.
-* `YoungDiagram.successiveRanks_ofSuccessiveRanks`: every list of integers occurs.
+* `Cslib.ForMathlib.YoungDiagram.card_basisDiagram`:
+  `(basisDiagram d δ).card = d * d + ∑ j < d, (j + 1) * |δ j|`.
+* `Cslib.ForMathlib.YoungDiagram.card_basisDiagram_le`,
+  `Cslib.ForMathlib.YoungDiagram.eq_basisDiagram_of_card_le`: a diagram with the same successive
+  ranks has at least as many cells, and equally many only if it is equal.
+* `Cslib.ForMathlib.YoungDiagram.successiveRanks_ofSuccessiveRanks`: every list of integers occurs.
 -/
 
 public section
 
-namespace YoungDiagram
-
 open Finset
+
+namespace Cslib.ForMathlib.YoungDiagram
 
 variable {μ ν : YoungDiagram}
 
 /-- The successive ranks of `μ`: the list of the integers `μ.rowLen k - μ.colLen k` for
-`k < μ.durfeeSide`. With rows and columns numbered from `1`, the `k`-th entry is `π_k - π'_k`, the
+`k < durfeeSide μ`. With rows and columns numbered from `1`, the `k`-th entry is `π_k - π'_k`, the
 `k`-th part of the partition with diagram `μ` minus the `k`-th part of its conjugate. -/
 def successiveRanks (μ : YoungDiagram) : List ℤ :=
-  (List.range μ.durfeeSide).map fun k => (μ.rowLen k : ℤ) - μ.colLen k
+  (List.range (durfeeSide μ)).map fun k => (μ.rowLen k : ℤ) - μ.colLen k
 
 @[simp]
-theorem length_successiveRanks : μ.successiveRanks.length = μ.durfeeSide := by
+theorem length_successiveRanks : (successiveRanks μ).length = durfeeSide μ := by
   simp [successiveRanks]
 
-theorem getD_successiveRanks_of_lt {k : ℕ} (hk : k < μ.durfeeSide) :
-    μ.successiveRanks.getD k 0 = (μ.rowLen k : ℤ) - μ.colLen k := by
+theorem getD_successiveRanks_of_lt {k : ℕ} (hk : k < durfeeSide μ) :
+    (successiveRanks μ).getD k 0 = (μ.rowLen k : ℤ) - μ.colLen k := by
   rw [List.getD_eq_getElem _ _ (by simpa using hk)]
   simp [successiveRanks]
 
-theorem getD_successiveRanks_of_le {k : ℕ} (hk : μ.durfeeSide ≤ k) :
-    μ.successiveRanks.getD k 0 = 0 :=
+theorem getD_successiveRanks_of_le {k : ℕ} (hk : durfeeSide μ ≤ k) :
+    (successiveRanks μ).getD k 0 = 0 :=
   List.getD_eq_default _ _ (by simpa using hk)
 
 theorem successiveRanks_eq_iff {ρ : List ℤ} :
-    μ.successiveRanks = ρ ↔ μ.durfeeSide = ρ.length ∧
+    successiveRanks μ = ρ ↔ durfeeSide μ = ρ.length ∧
       ∀ k < ρ.length, (μ.rowLen k : ℤ) - μ.colLen k = ρ.getD k 0 := by
   constructor
   · rintro rfl
@@ -96,15 +100,16 @@ private theorem antitoneOn_add_sum (f : ℕ → ℕ) :
 
 /-- The Young diagram with Durfee side `d` whose row `i < d` has `d + ∑_{i ≤ j < d} max (δ j) 0`
 cells and whose column `i < d` has `d + ∑_{i ≤ j < d} max (-δ j) 0` cells. Its successive ranks are
-the tail sums `∑_{k ≤ j < d} δ j` (`YoungDiagram.getD_successiveRanks_basisDiagram`), and every
-diagram with the same successive ranks has at least as many cells
-(`YoungDiagram.card_basisDiagram_le`). -/
+the tail sums `∑_{k ≤ j < d} δ j`
+(`Cslib.ForMathlib.YoungDiagram.getD_successiveRanks_basisDiagram`), and every diagram with the
+same successive ranks has at least as many cells
+(`Cslib.ForMathlib.YoungDiagram.card_basisDiagram_le`). -/
 def basisDiagram : YoungDiagram :=
   ofDurfee d (fun i => d + ∑ j ∈ Ico i d, (δ j).toNat) (fun i => d + ∑ j ∈ Ico i d, (-δ j).toNat)
     (antitoneOn_add_sum d _) (antitoneOn_add_sum d _)
 
 @[simp]
-theorem durfeeSide_basisDiagram : (basisDiagram d δ).durfeeSide = d :=
+theorem durfeeSide_basisDiagram : durfeeSide (basisDiagram d δ) = d :=
   durfeeSide_ofDurfee fun _ _ => Nat.le_add_right _ _
 
 theorem rowLen_basisDiagram {i : ℕ} (hi : i < d) :
@@ -124,7 +129,7 @@ theorem rowLen_sub_colLen_basisDiagram {i : ℕ} (hi : i < d) :
 
 /-- The `k`-th successive rank of `basisDiagram d δ` is `∑_{k ≤ j < d} δ j`. -/
 theorem getD_successiveRanks_basisDiagram (k : ℕ) :
-    (basisDiagram d δ).successiveRanks.getD k 0 = ∑ j ∈ Ico k d, δ j := by
+    (successiveRanks (basisDiagram d δ)).getD k 0 = ∑ j ∈ Ico k d, δ j := by
   rcases lt_or_ge k d with hk | hk
   · rw [getD_successiveRanks_of_lt (by simpa using hk), rowLen_sub_colLen_basisDiagram d δ hk]
   · rw [getD_successiveRanks_of_le (by simpa using hk), Ico_eq_empty_of_le hk, sum_empty]
@@ -173,7 +178,7 @@ private theorem le_colLen_of_next {k a b : ℕ} (hk : k < d)
 
 /-- A diagram with Durfee side `d` and successive ranks `∑_{k ≤ j < d} δ j` has columns at least as
 long as those of `basisDiagram d δ`. -/
-private theorem colLen_le_of_ranks (hd : ν.durfeeSide = d)
+private theorem colLen_le_of_ranks (hd : durfeeSide ν = d)
     (hr : ∀ k < d, (ν.rowLen k : ℤ) - ν.colLen k = ∑ j ∈ Ico k d, δ j) {k : ℕ} (hk : k < d) :
     (basisDiagram d δ).colLen k ≤ ν.colLen k := by
   rw [colLen_basisDiagram d δ hk]
@@ -195,7 +200,7 @@ private theorem colLen_le_of_ranks (hd : ν.durfeeSide = d)
     exact le_colLen_of_next d δ (by omega) (hr k (by omega)) (ν.rowLen_anti _ _ k.le_succ)
       (ν.colLen_anti _ _ k.le_succ) (hr (k + 1) (by omega)) (ih (k + 1) (by omega))
 
-private theorem card_add_eq_sum (hd : ν.durfeeSide = d)
+private theorem card_add_eq_sum (hd : durfeeSide ν = d)
     (hr : ∀ k < d, (ν.rowLen k : ℤ) - ν.colLen k = ∑ j ∈ Ico k d, δ j) :
     (ν.card : ℤ) + d * d = ∑ i ∈ range d, (2 * (ν.colLen i : ℤ) + ∑ j ∈ Ico i d, δ j) := by
   have h : ((ν.card + d * d : ℕ) : ℤ) = ∑ i ∈ range d, ((ν.rowLen i + ν.colLen i : ℕ) : ℤ) := by
@@ -204,15 +209,15 @@ private theorem card_add_eq_sum (hd : ν.durfeeSide = d)
   rw [h]
   exact sum_congr rfl fun i hi => by linarith [hr i (mem_range.mp hi)]
 
-private theorem ranks_of_eq (h : ν.successiveRanks = (basisDiagram d δ).successiveRanks) :
-    ν.durfeeSide = d ∧ ∀ k < d, (ν.rowLen k : ℤ) - ν.colLen k = ∑ j ∈ Ico k d, δ j := by
+private theorem ranks_of_eq (h : successiveRanks ν = successiveRanks (basisDiagram d δ)) :
+    durfeeSide ν = d ∧ ∀ k < d, (ν.rowLen k : ℤ) - ν.colLen k = ∑ j ∈ Ico k d, δ j := by
   obtain ⟨hd, hr⟩ := successiveRanks_eq_iff.mp h
   simp only [length_successiveRanks, durfeeSide_basisDiagram,
     getD_successiveRanks_basisDiagram] at hd hr
   exact ⟨hd, hr⟩
 
 /-- The column-length sums that compare the sizes of `ν` and `basisDiagram d δ`. -/
-private theorem sum_colLen_le (hd : ν.durfeeSide = d)
+private theorem sum_colLen_le (hd : durfeeSide ν = d)
     (hr : ∀ k < d, (ν.rowLen k : ℤ) - ν.colLen k = ∑ j ∈ Ico k d, δ j) :
     ∀ i ∈ range d, 2 * ((basisDiagram d δ).colLen i : ℤ) + ∑ j ∈ Ico i d, δ j ≤
       2 * (ν.colLen i : ℤ) + ∑ j ∈ Ico i d, δ j := fun i hi => by
@@ -220,7 +225,7 @@ private theorem sum_colLen_le (hd : ν.durfeeSide = d)
   omega
 
 /-- A diagram with the same successive ranks as `basisDiagram d δ` has at least as many cells. -/
-theorem card_basisDiagram_le (h : ν.successiveRanks = (basisDiagram d δ).successiveRanks) :
+theorem card_basisDiagram_le (h : successiveRanks ν = successiveRanks (basisDiagram d δ)) :
     (basisDiagram d δ).card ≤ ν.card := by
   obtain ⟨hd, hr⟩ := ranks_of_eq d δ h
   have h1 := card_add_eq_sum d δ hd hr
@@ -232,7 +237,7 @@ theorem card_basisDiagram_le (h : ν.successiveRanks = (basisDiagram d δ).succe
 
 /-- A diagram with the same successive ranks as `basisDiagram d δ` and at most as many cells is
 `basisDiagram d δ`. -/
-theorem eq_basisDiagram_of_card_le (h : ν.successiveRanks = (basisDiagram d δ).successiveRanks)
+theorem eq_basisDiagram_of_card_le (h : successiveRanks ν = successiveRanks (basisDiagram d δ))
     (hc : ν.card ≤ (basisDiagram d δ).card) : ν = basisDiagram d δ := by
   obtain ⟨hd, hr⟩ := ranks_of_eq d δ h
   have h1 := card_add_eq_sum d δ hd hr
@@ -271,26 +276,26 @@ private theorem sum_Ico_getD_sub (ρ : List ℤ) {k : ℕ} (hk : k ≤ ρ.length
   rw [this, Nat.add_sub_cancel' hk, List.getD_eq_default _ _ le_rfl, sub_zero, add_zero]
 
 theorem successiveRanks_ofSuccessiveRanks (ρ : List ℤ) :
-    (ofSuccessiveRanks ρ).successiveRanks = ρ := by
+    successiveRanks (ofSuccessiveRanks ρ) = ρ := by
   refine successiveRanks_eq_iff.mpr ⟨durfeeSide_basisDiagram _ _, fun k hk => ?_⟩
   rw [ofSuccessiveRanks, rowLen_sub_colLen_basisDiagram _ _ hk, sum_Ico_getD_sub ρ hk.le]
 
 /-- A diagram with successive ranks `ρ` has at least as many cells as `ofSuccessiveRanks ρ`. -/
-theorem card_ofSuccessiveRanks_le {ρ : List ℤ} (h : ν.successiveRanks = ρ) :
+theorem card_ofSuccessiveRanks_le {ρ : List ℤ} (h : successiveRanks ν = ρ) :
     (ofSuccessiveRanks ρ).card ≤ ν.card :=
   card_basisDiagram_le _ _ (h.trans (successiveRanks_ofSuccessiveRanks ρ).symm)
 
 /-- A diagram with successive ranks `ρ` and at most as many cells as `ofSuccessiveRanks ρ` is
 `ofSuccessiveRanks ρ`. -/
-theorem eq_ofSuccessiveRanks_of_card_le {ρ : List ℤ} (h : ν.successiveRanks = ρ)
+theorem eq_ofSuccessiveRanks_of_card_le {ρ : List ℤ} (h : successiveRanks ν = ρ)
     (hc : ν.card ≤ (ofSuccessiveRanks ρ).card) : ν = ofSuccessiveRanks ρ :=
   eq_basisDiagram_of_card_le _ _ (h.trans (successiveRanks_ofSuccessiveRanks ρ).symm) hc
 
 theorem ofSuccessiveRanks_successiveRanks_basisDiagram (d : ℕ) (δ : ℕ → ℤ) :
-    ofSuccessiveRanks (basisDiagram d δ).successiveRanks = basisDiagram d δ := by
+    ofSuccessiveRanks (successiveRanks (basisDiagram d δ)) = basisDiagram d δ := by
   rw [ofSuccessiveRanks, length_successiveRanks, durfeeSide_basisDiagram]
   refine basisDiagram_congr d _ fun j hj => ?_
   rw [getD_successiveRanks_basisDiagram, getD_successiveRanks_basisDiagram,
     sum_eq_sum_Ico_succ_bot hj, add_sub_cancel_right]
 
-end YoungDiagram
+end Cslib.ForMathlib.YoungDiagram

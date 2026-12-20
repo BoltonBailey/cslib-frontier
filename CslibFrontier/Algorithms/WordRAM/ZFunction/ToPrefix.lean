@@ -29,6 +29,7 @@ public section
 
 namespace Cslib.Algorithms.WordRAM.ZFunction
 
+open Cslib.ForMathlib.List
 open Cslib.WordRAM
 open Cslib.Algorithms.Lean
 open Cslib.Algorithms.Lean.ZFunction
@@ -166,7 +167,7 @@ theorem toPrefixProgram_executes_zArray {α : Type*} [DecidableEq α] (p : Array
     refine ⟨(Array.length_toList.trans (size_zArray p)) ▸ by fits, fun v hv => ?_⟩
     obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hv
     rw [Array.getElem_toList, getElem_zArray]
-    fits [List.lcpLen_le_length_left p.toList (p.toList.drop i), Array.length_toList (xs := p)]
+    fits [lcpLen_le_length_left p.toList (p.toList.drop i), Array.length_toList (xs := p)]
   simpa only [zToPrefix_zArray, size_zArray] using
     toPrefixProgram_computesListInTime (zArray p) w (by simpa using hw) hi
 

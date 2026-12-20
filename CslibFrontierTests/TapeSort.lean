@@ -15,7 +15,7 @@ witness `XG` (`exists_cmpG`), and `IMU` tape-matching characterization (`imu_tab
 
 namespace CslibFrontierTests.TapeSort
 
-open List.RadixSort
+open Cslib.ForMathlib.List.RadixSort
 open Cslib.Circuits.Arithmetic.Separation.Uni
 
 /-! ### Radix sort and neighbour check -/

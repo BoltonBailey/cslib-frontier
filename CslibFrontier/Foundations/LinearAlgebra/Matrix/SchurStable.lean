@@ -30,35 +30,35 @@ diagonalizable or not.
 
 * **Energy decay.** If `ρ ^ 2 • P - Φᵀ * P * Φ ⪰ 0`, the energy `V x = xᵀ P x` satisfies
   `V (Φ x) ≤ ρ ^ 2 V x`, hence `V (Φ ^ k x) ≤ ρ ^ (2 k) V x`
-  (`Matrix.dotProduct_mulVec_pow_le`). No definiteness of `P` is needed, and the same bound holds
-  along a time-varying recursion `x (k + 1) = Φ k x k` whose matrices all satisfy the inequality
-  (`Matrix.dotProduct_mulVec_le_of_forall`).
+  (`Cslib.ForMathlib.Matrix.dotProduct_mulVec_pow_le`). No definiteness of `P` is needed, and the
+  same bound holds along a time-varying recursion `x (k + 1) = Φ k x k` whose matrices all satisfy
+  the inequality (`Cslib.ForMathlib.Matrix.dotProduct_mulVec_le_of_forall`).
 * **Decay, spectrum and spectral radius.** With `P ≻ 0` and `ρ ≥ 0` this gives
   `‖x k‖ ≤ C ρ ^ k ‖x 0‖` in the Euclidean norm, for a constant `C` that depends only on `P`
-  (`Matrix.exists_norm_le_pow_of_posDef`), and every eigenvalue `μ` of `Φ` over `ℂ` has
-  `‖μ‖ ≤ ρ` (`Matrix.norm_le_of_posSemidef_stein`), so the spectral radius is at most `ρ`
-  (`Matrix.spectralRadius_le_of_posSemidef_stein`).
+  (`Cslib.ForMathlib.Matrix.exists_norm_le_pow_of_posDef`), and every eigenvalue `μ` of `Φ` over
+  `ℂ` has `‖μ‖ ≤ ρ` (`Cslib.ForMathlib.Matrix.norm_le_of_posSemidef_stein`), so the spectral
+  radius is at most `ρ` (`Cslib.ForMathlib.Matrix.spectralRadius_le_of_posSemidef_stein`).
 * **The strict inequality.** If `P ≻ 0` and `P - Φᵀ * P * Φ ≻ 0`, some rate `ρ < 1` satisfies the
-  inequality above (`Matrix.exists_lt_one_posSemidef_stein`), so `Φ` is Schur stable and decays
-  geometrically. Conversely a Schur-stable `Φ` has such a `P`
-  (`Matrix.isSchurStable_iff_exists_posDef`), and a rational one has a rational `P`
-  (`Cslib.ForMathlib.Matrix.IsSchurStable.exists_posDef_stein_of_map_ratCast`).
+  inequality above (`Cslib.ForMathlib.Matrix.exists_lt_one_posSemidef_stein`), so `Φ` is Schur
+  stable and decays geometrically. Conversely a Schur-stable `Φ` has such a `P`
+  (`Cslib.ForMathlib.Matrix.isSchurStable_iff_exists_posDef`), and a rational one has a rational
+  `P` (`Cslib.ForMathlib.Matrix.IsSchurStable.exists_posDef_stein_of_map_ratCast`).
 * **Polytopes and segments.** With `P ⪰ 0`, the set of `Φ` with `c • P - Φᵀ * P * Φ ⪰ 0` is
-  convex (`Matrix.posSemidef_stein_of_mem_convexHull`), so checking the vertices of a polytope
-  suffices. For an indefinite `P` the same holds on a segment `[Φ₀, Φ₁]` with
-  `(Φ₀ - Φ₁)ᵀ * P * (Φ₀ - Φ₁) ⪰ 0` (`Matrix.posSemidef_stein_of_mem_segment`).
+  convex (`Cslib.ForMathlib.Matrix.posSemidef_stein_of_mem_convexHull`), so checking the vertices
+  of a polytope suffices. For an indefinite `P` the same holds on a segment `[Φ₀, Φ₁]` with
+  `(Φ₀ - Φ₁)ᵀ * P * (Φ₀ - Φ₁) ⪰ 0` (`Cslib.ForMathlib.Matrix.posSemidef_stein_of_mem_segment`).
 * **Jury conditions.** A Schur-stable `Φ` has `det (1 + Φ) > 0` and `det (1 - Φ) > 0`, the
   conditions `(-1) ^ n D (-1) > 0` and `D (1) > 0` on its characteristic polynomial
   (`Cslib.ForMathlib.Matrix.IsSchurStable.det_one_add_pos`,
   `Cslib.ForMathlib.Matrix.IsSchurStable.det_one_sub_pos`), and a `2 × 2`
   matrix is Schur stable exactly when `|det Φ| < 1` and `|tr Φ| < 1 + det Φ`
-  (`Matrix.isSchurStable_fin_two_iff`).
+  (`Cslib.ForMathlib.Matrix.isSchurStable_fin_two_iff`).
 * **Instability.** If `P` is indefinite, `x₀ᵀ P x₀ < 0` and `μ ^ 2 • P - Φᵀ * P * Φ ⪰ 0`, then
   `-(Φ ^ k x₀)ᵀ P (Φ ^ k x₀) ≥ μ ^ (2 k) (-(x₀ᵀ P x₀))`, so
-  `‖Φ ^ k x₀‖ ≥ √(-(x₀ᵀ P x₀) / ‖P‖) μ ^ k` (`Matrix.sqrt_mul_pow_le_norm_pow_mulVec`), and for
-  `μ > 0` some eigenvalue has modulus at least `μ`
-  (`Matrix.exists_mem_spectrum_le_norm_of_posSemidef_stein`); with `μ ≥ 1`, `Φ` is not Schur
-  stable.
+  `‖Φ ^ k x₀‖ ≥ √(-(x₀ᵀ P x₀) / ‖P‖) μ ^ k`
+  (`Cslib.ForMathlib.Matrix.sqrt_mul_pow_le_norm_pow_mulVec`), and for `μ > 0` some eigenvalue has
+  modulus at least `μ` (`Cslib.ForMathlib.Matrix.exists_mem_spectrum_le_norm_of_posSemidef_stein`);
+  with `μ ≥ 1`, `Φ` is not Schur stable.
 
 ## Proof route
 
@@ -72,8 +72,9 @@ the eigenvalue `(1 + λ) / (1 - λ)` of `Φ`, of modulus less than `1` exactly w
 solution `P ≻ 0` of `Aᵀ P + P A = -1`
 (`Cslib.ForMathlib.Matrix.IsHurwitz.existsUnique_posDef_lyapunov_eq`, and
 `Cslib.ForMathlib.Matrix.IsHurwitz.exists_lyapunov_eq_of_map_ratCast` for a rational `Φ`) then
-satisfies `P - Φᵀ P Φ = (Φ + 1)ᵀ (Φ + 1) / 2 ≻ 0` (`Matrix.stein_eq_of_lyapunov_eq_cayley`). So
-no theory of the discrete Stein equation is needed beyond the continuous one.
+satisfies `P - Φᵀ P Φ = (Φ + 1)ᵀ (Φ + 1) / 2 ≻ 0`
+(`Cslib.ForMathlib.Matrix.stein_eq_of_lyapunov_eq_cayley`). So no theory of the discrete Stein
+equation is needed beyond the continuous one.
 
 *Instability.* If every eigenvalue had modulus less than `μ`, then `μ⁻¹ Φ` would be Schur stable
 and decay to `0`, while the energy bound keeps `‖(μ⁻¹ Φ) ^ k x₀‖` away from `0`.
@@ -85,26 +86,30 @@ and decay to `0`, while the energy bound keeps `‖(μ⁻¹ Φ) ^ k x₀‖` awa
 
 ## Main results
 
-* `Matrix.dotProduct_mulVec_pow_le`, `Matrix.dotProduct_mulVec_le_of_forall`
-* `Matrix.exists_norm_le_pow_of_posDef`, `Matrix.norm_le_of_posSemidef_stein`,
-  `Matrix.spectralRadius_le_of_posSemidef_stein`
-* `Matrix.exists_lt_one_posSemidef_stein`, `Matrix.isSchurStable_of_posDef_stein`,
-  `Matrix.isSchurStable_iff_exists_posDef`,
+* `Cslib.ForMathlib.Matrix.dotProduct_mulVec_pow_le`,
+  `Cslib.ForMathlib.Matrix.dotProduct_mulVec_le_of_forall`
+* `Cslib.ForMathlib.Matrix.exists_norm_le_pow_of_posDef`,
+  `Cslib.ForMathlib.Matrix.norm_le_of_posSemidef_stein`,
+  `Cslib.ForMathlib.Matrix.spectralRadius_le_of_posSemidef_stein`
+* `Cslib.ForMathlib.Matrix.exists_lt_one_posSemidef_stein`,
+  `Cslib.ForMathlib.Matrix.isSchurStable_of_posDef_stein`,
+  `Cslib.ForMathlib.Matrix.isSchurStable_iff_exists_posDef`,
   `Cslib.ForMathlib.Matrix.IsSchurStable.exists_posDef_stein_of_map_ratCast`,
   `Cslib.ForMathlib.Matrix.IsSchurStable.exists_norm_le_pow`,
   `Cslib.ForMathlib.Matrix.IsSchurStable.spectralRadius_lt_one`
-* `Matrix.posSemidef_stein_of_mem_segment`, `Matrix.posSemidef_stein_of_mem_convexHull`
+* `Cslib.ForMathlib.Matrix.posSemidef_stein_of_mem_segment`,
+  `Cslib.ForMathlib.Matrix.posSemidef_stein_of_mem_convexHull`
 * `Cslib.ForMathlib.Matrix.IsSchurStable.det_one_add_pos`,
   `Cslib.ForMathlib.Matrix.IsSchurStable.det_one_sub_pos`,
-  `Matrix.isSchurStable_fin_two_iff`
-* `Matrix.sqrt_mul_pow_le_norm_pow_mulVec`,
-  `Matrix.exists_mem_spectrum_le_norm_of_posSemidef_stein`,
-  `Matrix.not_isSchurStable_of_posSemidef_stein`
+  `Cslib.ForMathlib.Matrix.isSchurStable_fin_two_iff`
+* `Cslib.ForMathlib.Matrix.sqrt_mul_pow_le_norm_pow_mulVec`,
+  `Cslib.ForMathlib.Matrix.exists_mem_spectrum_le_norm_of_posSemidef_stein`,
+  `Cslib.ForMathlib.Matrix.not_isSchurStable_of_posSemidef_stein`
 -/
 
 public section
 
-open Filter Set Topology
+open Filter Set Topology _root_.Matrix
 
 namespace Cslib.ForMathlib.Matrix
 
@@ -115,14 +120,6 @@ the spectrum of `Φ` read as a complex matrix, has modulus less than `1`. Repeat
 eigenvalues are allowed. -/
 @[expose] def IsSchurStable (Φ : _root_.Matrix n n ℝ) : Prop :=
   ∀ μ ∈ spectrum ℂ (Φ.map (algebraMap ℝ ℂ)), ‖μ‖ < 1
-
-end Cslib.ForMathlib.Matrix
-
-namespace Matrix
-
-open Cslib.ForMathlib.Matrix (IsHurwitz IsSchurStable)
-
-variable {n : Type*} [Fintype n] [DecidableEq n]
 
 /-! ### Energy bounds -/
 
@@ -346,14 +343,6 @@ private theorem mapMatrix_cayley {K L : Type*} [Field K] [Field L] (f : K →+* 
   rw [Cslib.ForMathlib.Matrix.map_nonsing_inv, ← RingHom.mapMatrix_apply (M := Φ + 1), map_add,
     map_one, RingHom.mapMatrix_apply]
 
-end Matrix
-
-namespace Cslib.ForMathlib.Matrix
-
-open _root_.Matrix
-
-variable {n : Type*} [Fintype n] [DecidableEq n]
-
 /-- `-1` is not an eigenvalue of a Schur-stable matrix, so `Φ + 1` is invertible. -/
 private theorem IsSchurStable.isUnit_det_add_one {Φ : Matrix n n ℝ} (h : IsSchurStable Φ) :
     IsUnit (Φ + 1).det := by
@@ -406,14 +395,6 @@ theorem IsSchurStable.isHurwitz_cayley {Φ : Matrix n n ℝ} (h : IsSchurStable 
     Complex.sub_im] at hsq
   nlinarith
 
-end Cslib.ForMathlib.Matrix
-
-namespace Matrix
-
-open Cslib.ForMathlib.Matrix (IsHurwitz IsSchurStable)
-
-variable {n : Type*} [Fintype n] [DecidableEq n]
-
 /-- **The Stein equation from the Lyapunov equation of the Cayley transform.** If `Φ + 1` is
 invertible and `P` solves `Aᵀ P + P A = -1` for `A = (Φ - 1) (Φ + 1)⁻¹`, then
 `P - Φᵀ P Φ = (Φ + 1)ᵀ (Φ + 1) / 2`. -/
@@ -422,18 +403,17 @@ theorem stein_eq_of_lyapunov_eq_cayley {K : Type*} [Field K] [NeZero (2 : K)]
     (hP : ((Φ - 1) * (Φ + 1)⁻¹)ᵀ * P + P * ((Φ - 1) * (Φ + 1)⁻¹) = -1) :
     P - Φᵀ * P * Φ = (2⁻¹ : K) • ((Φ + 1)ᵀ * (Φ + 1)) := by
   have hAB : (Φ - 1) * (Φ + 1)⁻¹ * (Φ + 1) = Φ - 1 := by
-    rw [Matrix.mul_assoc, nonsing_inv_mul _ hB, Matrix.mul_one]
+    rw [_root_.Matrix.mul_assoc, nonsing_inv_mul _ hB, _root_.Matrix.mul_one]
   have e : (Φ + 1)ᵀ * (((Φ - 1) * (Φ + 1)⁻¹)ᵀ * P + P * ((Φ - 1) * (Φ + 1)⁻¹)) * (Φ + 1) =
       ((Φ - 1) * (Φ + 1)⁻¹ * (Φ + 1))ᵀ * P * (Φ + 1) +
         (Φ + 1)ᵀ * P * ((Φ - 1) * (Φ + 1)⁻¹ * (Φ + 1)) := by
     rw [transpose_mul (_ * _)]
-    simp only [Matrix.mul_add, Matrix.add_mul, Matrix.mul_assoc]
+    simp only [_root_.Matrix.mul_add, _root_.Matrix.add_mul, _root_.Matrix.mul_assoc]
     abel
   rw [hP, hAB] at e
   have h2 : (2 : K) • (P - Φᵀ * P * Φ) = (Φ + 1)ᵀ * (Φ + 1) := by
-    simp only [transpose_add, transpose_sub, transpose_one, Matrix.mul_add, Matrix.add_mul,
-      Matrix.sub_mul, Matrix.mul_sub, Matrix.mul_one, Matrix.one_mul, Matrix.mul_neg,
-      Matrix.neg_mul, Matrix.mul_assoc] at e ⊢
+    simp only [transpose_add, transpose_sub, transpose_one, mul_add, add_mul, sub_mul, mul_sub,
+      mul_one, one_mul, mul_neg, neg_mul, mul_assoc] at e ⊢
     linear_combination (norm := module) e
   rw [← h2, smul_smul, inv_mul_cancel₀ two_ne_zero, one_smul]
 
@@ -445,14 +425,6 @@ private theorem posDef_half_transpose_mul_self {Φ : Matrix n n ℝ} (hB : IsUni
   exact PosDef.conjTranspose_mul_self _
     (mulVec_injective_iff_isUnit.2 ((isUnit_iff_isUnit_det _).2 hB))
 
-end Matrix
-
-namespace Cslib.ForMathlib.Matrix
-
-open _root_.Matrix
-
-variable {n : Type*} [Fintype n] [DecidableEq n]
-
 /-- **Completeness of the Stein inequality.** A Schur-stable real matrix `Φ` has `P ≻ 0` with
 `P - Φᵀ * P * Φ ≻ 0`: the solution of the Lyapunov equation `Aᵀ P + P A = -1` of the Cayley
 transform `A = (Φ - 1) (Φ + 1)⁻¹`. -/
@@ -463,27 +435,11 @@ theorem IsSchurStable.exists_posDef {Φ : Matrix n n ℝ} (h : IsSchurStable Φ)
   rw [stein_eq_of_lyapunov_eq_cayley h.isUnit_det_add_one hL]
   exact posDef_half_transpose_mul_self h.isUnit_det_add_one
 
-end Cslib.ForMathlib.Matrix
-
-namespace Matrix
-
-open Cslib.ForMathlib.Matrix (IsHurwitz IsSchurStable)
-
-variable {n : Type*} [Fintype n] [DecidableEq n]
-
 /-- **The Stein characterization of Schur stability.** A real square matrix `Φ` is Schur stable
 iff some `P ≻ 0` has `P - Φᵀ * P * Φ ≻ 0`. -/
 theorem isSchurStable_iff_exists_posDef {Φ : Matrix n n ℝ} :
     IsSchurStable Φ ↔ ∃ P : Matrix n n ℝ, P.PosDef ∧ (P - Φᵀ * P * Φ).PosDef :=
   ⟨IsSchurStable.exists_posDef, fun ⟨_, hP, hQ⟩ => isSchurStable_of_posDef_stein hP hQ⟩
-
-end Matrix
-
-namespace Cslib.ForMathlib.Matrix
-
-open _root_.Matrix
-
-variable {n : Type*} [Fintype n] [DecidableEq n]
 
 /-- **Rational data give a rational Stein solution.** If a rational matrix `Φ` is Schur stable
 over `ℝ`, some rational `P` has `P ≻ 0` and `P - Φᵀ * P * Φ ≻ 0` over `ℝ`: the rational
@@ -537,14 +493,6 @@ theorem IsSchurStable.spectralRadius_lt_one {Φ : Matrix n n ℝ} (h : IsSchurSt
   exact (spectralRadius_le_of_posSemidef_stein hP hρ hR).trans_lt
     (ENNReal.ofReal_lt_one.2 hρ1)
 
-end Cslib.ForMathlib.Matrix
-
-namespace Matrix
-
-open Cslib.ForMathlib.Matrix (IsHurwitz IsSchurStable)
-
-variable {n : Type*} [Fintype n] [DecidableEq n]
-
 /-! ### Polytopes and segments -/
 
 omit [DecidableEq n] in
@@ -556,8 +504,8 @@ private theorem stein_convex_comb (P Φ₀ Φ₁ : Matrix n n ℝ) (c a b : ℝ)
       a • (c • P - Φ₀ᵀ * P * Φ₀) + b • (c • P - Φ₁ᵀ * P * Φ₁) +
         (a * b) • ((Φ₀ - Φ₁)ᵀ * P * (Φ₀ - Φ₁)) := by
   obtain rfl : b = 1 - a := by linarith
-  simp only [transpose_add, transpose_smul, transpose_sub, Matrix.add_mul, Matrix.mul_add,
-    Matrix.sub_mul, Matrix.mul_sub, Matrix.smul_mul, Matrix.mul_smul]
+  simp only [transpose_add, transpose_smul, transpose_sub, add_mul, mul_add, sub_mul, mul_sub,
+    smul_mul_assoc, mul_smul_comm]
   module
 
 omit [DecidableEq n] in
@@ -640,7 +588,7 @@ theorem exists_mem_spectrum_le_norm_of_posSemidef_stein {Φ P : Matrix n n ℝ} 
     exact (mul_lt_iff_lt_one_right hμ).1 (by linarith)
   have hR : ((1 : ℝ) ^ 2 • P - Ψᵀ * P * Ψ).PosSemidef := by
     have heq : (1 : ℝ) ^ 2 • P - Ψᵀ * P * Ψ = (μ⁻¹ ^ 2) • (μ ^ 2 • P - Φᵀ * P * Φ) := by
-      simp only [Ψ, transpose_smul, Matrix.smul_mul, Matrix.mul_smul, smul_smul, smul_sub]
+      simp only [Ψ, transpose_smul, smul_mul_assoc, mul_smul_comm, smul_smul, smul_sub]
       rw [← mul_pow, inv_mul_cancel₀ hμ.ne', one_pow]
       congr 2
       ring
@@ -665,14 +613,6 @@ theorem not_isSchurStable_of_posSemidef_stein {Φ P : Matrix n n ℝ} {μ : ℝ}
   linarith [hS ν hν]
 
 /-! ### Necessary conditions and the `2 × 2` criterion -/
-
-end Matrix
-
-namespace Cslib.ForMathlib.Matrix
-
-open _root_.Matrix
-
-variable {n : Type*} [Fintype n] [DecidableEq n]
 
 /-- The negative of a Schur-stable matrix is Schur stable. -/
 theorem IsSchurStable.neg {Φ : Matrix n n ℝ} (h : IsSchurStable Φ) : IsSchurStable (-Φ) := by
@@ -715,14 +655,6 @@ theorem IsSchurStable.det_one_add_pos {Φ : Matrix n n ℝ} (h : IsSchurStable �
 theorem IsSchurStable.det_one_sub_pos {Φ : Matrix n n ℝ} (h : IsSchurStable Φ) :
     0 < (1 - Φ).det := by
   simpa [sub_eq_add_neg] using h.neg.det_one_add_pos
-
-end Cslib.ForMathlib.Matrix
-
-namespace Matrix
-
-open Cslib.ForMathlib.Matrix (IsSchurStable)
-
-variable {n : Type*} [Fintype n] [DecidableEq n]
 
 /-- The complex spectrum of a real `2 × 2` matrix is the set of roots of
 `μ ^ 2 - tr M μ + det M`. -/
@@ -798,4 +730,4 @@ theorem isSchurStable_fin_two_iff (M : Matrix (Fin 2) (Fin 2) ℝ) :
     · rintro ⟨⟨-, h⟩, -⟩
       exact ⟨h, h⟩
 
-end Matrix
+end Cslib.ForMathlib.Matrix

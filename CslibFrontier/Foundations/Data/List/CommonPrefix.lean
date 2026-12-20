@@ -14,31 +14,35 @@ import CslibFrontier.Foundations.Data.List.Lex
 /-!
 # Length of the longest common prefix of two lists
 
-`List.lcpLen u v` is the length of the longest common prefix of `u` and `v`. The string algorithms
-use it as a specification: suffix and LCP arrays
+`Cslib.ForMathlib.List.lcpLen u v` is the length of the longest common prefix of `u` and `v`. The
+string algorithms use it as a specification: suffix and LCP arrays
 (`CslibFrontier.Algorithms.Lean.SuffixArray`) and the Z-function
 (`CslibFrontier.Algorithms.Lean.ZFunction`).
 
 ## Main definitions
 
-* `List.lcpLen`: length of the longest common prefix of two lists.
+* `Cslib.ForMathlib.List.lcpLen`: length of the longest common prefix of two lists.
 
 ## Main results
 
-* `List.le_lcpLen_iff`: `k ≤ lcpLen u v` iff both lists have length at least `k` and agree on
-  their first `k` entries.
-* `List.lcpLen_eq_add_lcpLen_drop`: a known common prefix of length `h` splits off.
-* `List.min_lcpLen_eq_of_take_eq`: lists that agree on their first `m` entries have the same
-  longest common prefix with any list, up to `m`.
-* `List.length_le_lcpLen_append_iff`: `u ++ x` and `v` share `|u|` leading entries iff `u` is a
-  prefix of `v`.
-* `List.lcpLen_le_lcpLen_of_le_of_le_left` and `List.lcpLen_le_lcpLen_of_le_of_le_right`: a list
-  lexicographically between two others shares their longest common prefix.
+* `Cslib.ForMathlib.List.le_lcpLen_iff`: `k ≤ lcpLen u v` iff both lists have length at least `k`
+  and agree on their first `k` entries.
+* `Cslib.ForMathlib.List.lcpLen_eq_add_lcpLen_drop`: a known common prefix of length `h` splits
+  off.
+* `Cslib.ForMathlib.List.min_lcpLen_eq_of_take_eq`: lists that agree on their first `m` entries
+  have the same longest common prefix with any list, up to `m`.
+* `Cslib.ForMathlib.List.length_le_lcpLen_append_iff`: `u ++ x` and `v` share `|u|` leading
+  entries iff `u` is a prefix of `v`.
+* `Cslib.ForMathlib.List.lcpLen_le_lcpLen_of_le_of_le_left` and
+  `Cslib.ForMathlib.List.lcpLen_le_lcpLen_of_le_of_le_right`: a list lexicographically between two
+  others shares their longest common prefix.
 -/
 
 public section
 
-namespace List
+open _root_.List
+
+namespace Cslib.ForMathlib.List
 
 variable {α : Type*}
 
@@ -198,4 +202,4 @@ theorem lcpLen_le_lcpLen_of_le_of_le_right {u v x : List α} (huv : u ≤ v) (hv
 
 end order
 
-end List
+end Cslib.ForMathlib.List

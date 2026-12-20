@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Analysis.ODE.Autonomous
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
-import Mathlib.Topology.Order.IntermediateValue
-import Mathlib.Topology.Order.MonotoneConvergence
 
 /-!
 # Autonomous scalar ODEs: monotone solutions converge to an equilibrium or diverge
@@ -20,24 +18,27 @@ Let `f : ℝ → ℝ` be globally Lipschitz and let `x` be a global solution of 
 constant (`IsIntegralCurve.eq_const_of_eq_zero`), so a solution never crosses an equilibrium and
 `f ∘ x` never changes sign. Hence:
 
-* `IsIntegralCurve.lt_apply_of_lt`, `IsIntegralCurve.apply_lt_of_lt`: a solution that starts
-  strictly above (below) an equilibrium stays strictly above (below) it, for all `t : ℝ`;
-* `IsIntegralCurve.strictMono_of_pos`, `IsIntegralCurve.strictAnti_of_neg`: a solution is
-  strictly increasing if `f` is positive at one of its points, strictly decreasing if negative;
-  `IsIntegralCurve.monotone_or_antitone`: every solution is monotone;
-* `IsIntegralCurve.tendsto_of_pos_of_eq_zero`, `IsIntegralCurve.tendsto_of_neg_of_eq_zero`: if
-  `f > 0` on `[x t₀, e)` and `f e = 0`, the solution increases to `e`; symmetrically from above;
-* `IsIntegralCurve.tendsto_trichotomy`: every solution converges to an equilibrium or tends to
-  `+∞` or `-∞`;
-* `IsIntegralCurve.exists_tendsto_of_mem_Icc`: a solution that starts between two equilibria
-  converges to an equilibrium between them.
+* `Cslib.ForMathlib.IsIntegralCurve.lt_apply_of_lt`,
+  `Cslib.ForMathlib.IsIntegralCurve.apply_lt_of_lt`: a solution that starts strictly above (below)
+  an equilibrium stays strictly above (below) it, for all `t : ℝ`;
+* `Cslib.ForMathlib.IsIntegralCurve.strictMono_of_pos`,
+  `Cslib.ForMathlib.IsIntegralCurve.strictAnti_of_neg`: a solution is strictly increasing if `f`
+  is positive at one of its points, strictly decreasing if negative;
+  `Cslib.ForMathlib.IsIntegralCurve.monotone_or_antitone`: every solution is monotone;
+* `Cslib.ForMathlib.IsIntegralCurve.tendsto_of_pos_of_eq_zero`,
+  `Cslib.ForMathlib.IsIntegralCurve.tendsto_of_neg_of_eq_zero`: if `f > 0` on `[x t₀, e)` and
+  `f e = 0`, the solution increases to `e`; symmetrically from above;
+* `Cslib.ForMathlib.IsIntegralCurve.tendsto_trichotomy`: every solution converges to an
+  equilibrium or tends to `+∞` or `-∞`;
+* `Cslib.ForMathlib.IsIntegralCurve.exists_tendsto_of_mem_Icc`: a solution that starts between two
+  equilibria converges to an equilibrium between them.
 -/
 
 public section
 
 open Set Filter Topology
 
-namespace IsIntegralCurve
+namespace Cslib.ForMathlib.IsIntegralCurve
 
 variable {f : ℝ → ℝ} {x : ℝ → ℝ} {K : NNReal}
 
@@ -73,7 +74,7 @@ theorem lt_apply_of_lt (hf : LipschitzWith K f) (hx : IsIntegralCurve x (fun _ =
 (forward and backward). -/
 theorem apply_lt_of_lt (hf : LipschitzWith K f) (hx : IsIntegralCurve x (fun _ => f)) {e : ℝ}
     (he : f e = 0) {t₀ : ℝ} (h : x t₀ < e) (t : ℝ) : x t < e := by
-  have := lt_apply_of_lt (lipschitzWith_neg hf) hx.neg_comp (e := -e) (by simp [he]) (t₀ := t₀)
+  have := lt_apply_of_lt (lipschitzWith_neg hf) (neg_comp hx) (e := -e) (by simp [he]) (t₀ := t₀)
     (neg_lt_neg h) t
   linarith
 
@@ -98,7 +99,7 @@ theorem strictMono_of_pos (hf : LipschitzWith K f) (hx : IsIntegralCurve x (fun 
 /-- A solution along which `f` is negative somewhere is strictly decreasing. -/
 theorem strictAnti_of_neg (hf : LipschitzWith K f) (hx : IsIntegralCurve x (fun _ => f))
     {t₀ : ℝ} (h : f (x t₀) < 0) : StrictAnti x := by
-  have hpos := pos_of_pos (lipschitzWith_neg hf) hx.neg_comp (t₀ := t₀) (by simpa using h)
+  have hpos := pos_of_pos (lipschitzWith_neg hf) (neg_comp hx) (t₀ := t₀) (by simpa using h)
   exact strictAnti_of_hasDerivAt_neg hx fun t => by simpa using hpos t
 
 /-- Every solution is monotone: nondecreasing or nonincreasing. -/
@@ -130,7 +131,7 @@ solution decreases to `e`. -/
 theorem tendsto_of_neg_of_eq_zero (hf : LipschitzWith K f) (hx : IsIntegralCurve x (fun _ => f))
     {t₀ e : ℝ} (hlt : e < x t₀) (hneg : ∀ y ∈ Ioc e (x t₀), f y < 0) (he : f e = 0) :
     Tendsto x atTop (𝓝 e) := by
-  have h := tendsto_of_pos_of_eq_zero (lipschitzWith_neg hf) hx.neg_comp (t₀ := t₀) (e := -e)
+  have h := tendsto_of_pos_of_eq_zero (lipschitzWith_neg hf) (neg_comp hx) (t₀ := t₀) (e := -e)
     (neg_lt_neg hlt) (fun y hy => by
       have := hneg (-y) ⟨by linarith [hy.2], by linarith [hy.1]⟩
       linarith) (by simp [he])
@@ -172,4 +173,4 @@ theorem exists_tendsto_of_mem_Icc (hf : LipschitzWith K f) (hx : IsIntegralCurve
   · obtain ⟨t, ht⟩ := (hl.eventually_lt_atBot a).exists
     exact absurd (hmem t).1 (not_le.2 ht)
 
-end IsIntegralCurve
+end Cslib.ForMathlib.IsIntegralCurve

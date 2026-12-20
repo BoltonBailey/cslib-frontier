@@ -25,23 +25,23 @@ thick wires by a factor of at least three, we also control the increase in energ
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking
 
-open Finset SixPartyLayout PortRefresh
+open Finset SixPartyLayout PortRefresh Cslib.ForMathlib.Fin
 
 variable {h q : ℕ} {R : Type*} [CommMonoidWithZero R]
 
 /-- AB carries one balanced piece of the bundled thick wires, while CD carries the
 entire assigned old wire. -/
 def pairWidth (thick : Fin h → ℕ) (thin : Fin q → ℕ) (i : Fin q) : Demand → ℕ
-  | .ab => Fin.balancedBlockSize (∑ j, thick j) q i
+  | .ab => balancedBlockSize (∑ j, thick j) q i
   | .cd => thin i
 
 /-- Repartition the original strings into their balanced AB fields, without changing
 the order or number of bits. -/
 def bundlePieces (thick : Fin h → ℕ) (hq : 0 < q) :
     ((j : Fin h) → BitString (thick j)) ≃
-      ((i : Fin q) → BitString (Fin.balancedBlockSize (∑ j, thick j) q i)) :=
+      ((i : Fin q) → BitString (balancedBlockSize (∑ j, thick j) q i)) :=
   (sliceFields thick).symm.trans <|
-    sliceAtWidth _ (Fin.sum_balancedBlockSize (∑ j, thick j) hq)
+    sliceAtWidth _ (sum_balancedBlockSize (∑ j, thick j) hq)
 
 /-- The six exterior fields of a paired bundle demand. -/
 def pairFields (thick : Fin h → ℕ) (thin : Fin q → ℕ) (hq : 0 < q)
@@ -80,7 +80,7 @@ theorem pair_energy (thick : Fin h → ℕ) (thin : Fin q → ℕ)
   · simp only [univ_eq_empty, sum_empty]
     positivity
   let b := ∑ j, thick j
-  have split := Fin.sum_sq_balancedBlockSize (K := ℝ) b hq
+  have split := sum_sq_balancedBlockSize (K := ℝ) b hq
   have cs := sq_sum_le_card_mul_sum_sq (s := univ) (f := fun j => (thick j : ℝ))
   rw [card_univ, Fintype.card_fin, ← Nat.cast_sum] at cs
   have hqr : 0 < (q : ℝ) := by exact_mod_cast hq
@@ -91,7 +91,7 @@ theorem pair_energy (thick : Fin h → ℕ) (thin : Fin q → ℕ)
     linarith only [cs, mul_le_mul_of_nonneg_left hrel
       (show 0 ≤ ∑ j, (thick j : ℝ) ^ 2 by positivity)]
   simp only [demandEnergy, pairWidth, sum_add_distrib, ← mul_sum]
-  change 3 * (∑ i : Fin q, (Fin.balancedBlockSize b q i : ℝ) ^ 2) + _ ≤ _
+  change 3 * (∑ i : Fin q, (balancedBlockSize b q i : ℝ) ^ 2) + _ ≤ _
   linarith only [split, hcost]
 
 end Cslib.Circuits.Frontier.ShrinkPacking

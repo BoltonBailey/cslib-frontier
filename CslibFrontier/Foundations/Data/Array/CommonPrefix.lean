@@ -23,6 +23,8 @@ public section
 
 namespace Array
 
+open Cslib.ForMathlib.List
+
 variable {α : Type*} [DecidableEq α]
 
 /-- Starting with length `h`, compare entries at `i + h` and `j + h` and advance while they agree.
@@ -39,29 +41,29 @@ termination_by w.size - (j + h)
 
 /-- The returned length is the starting length plus the common prefix of the unexamined suffixes. -/
 theorem extendLcp_eq_add_lcpLen (w : Array α) (i j h : ℕ) :
-    extendLcp w i j h = h + List.lcpLen (w.toList.drop (i + h)) (w.toList.drop (j + h)) := by
+    extendLcp w i j h = h + lcpLen (w.toList.drop (i + h)) (w.toList.drop (j + h)) := by
   fun_induction extendLcp w i j h with
   | case1 h hlt heq ih =>
     rw [ih, List.drop_eq_getElem_cons hlt.1, List.drop_eq_getElem_cons hlt.2,
-      Array.getElem_toList, Array.getElem_toList, heq, List.lcpLen_cons_cons_self,
+      Array.getElem_toList, Array.getElem_toList, heq, lcpLen_cons_cons_self,
       ← Nat.add_assoc, ← Nat.add_assoc]
     omega
   | case2 h hlt hne =>
     rw [List.drop_eq_getElem_cons hlt.1, List.drop_eq_getElem_cons hlt.2,
-      Array.getElem_toList, Array.getElem_toList, List.lcpLen_cons_cons, ite_eq_right hne,
+      Array.getElem_toList, Array.getElem_toList, lcpLen_cons_cons, ite_eq_right hne,
       Nat.add_zero]
   | case3 h hlt =>
-    have h1 := List.lcpLen_le_length_left (w.toList.drop (i + h)) (w.toList.drop (j + h))
-    have h2 := List.lcpLen_le_length_right (w.toList.drop (i + h)) (w.toList.drop (j + h))
+    have h1 := lcpLen_le_length_left (w.toList.drop (i + h)) (w.toList.drop (j + h))
+    have h2 := lcpLen_le_length_right (w.toList.drop (i + h)) (w.toList.drop (j + h))
     simp only [List.length_drop, Array.length_toList] at h1 h2
     omega
 
 /-- Given a known common prefix of length `h`, resuming the scan returns the full common-prefix
 length of the suffixes at `i` and `j`. -/
 theorem extendLcp_eq_lcpLen (w : Array α) (i j h : ℕ)
-    (hh : h ≤ List.lcpLen (w.toList.drop i) (w.toList.drop j)) :
-    w.extendLcp i j h = List.lcpLen (w.toList.drop i) (w.toList.drop j) := by
+    (hh : h ≤ lcpLen (w.toList.drop i) (w.toList.drop j)) :
+    w.extendLcp i j h = lcpLen (w.toList.drop i) (w.toList.drop j) := by
   rw [extendLcp_eq_add_lcpLen]
-  simpa only [List.drop_drop] using (List.lcpLen_eq_add_lcpLen_drop hh).symm
+  simpa only [List.drop_drop] using (lcpLen_eq_add_lcpLen_drop hh).symm
 
 end Array

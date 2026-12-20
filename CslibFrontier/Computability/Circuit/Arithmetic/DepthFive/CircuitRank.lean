@@ -41,7 +41,7 @@ public section
 
 namespace Cslib.Circuits.DepthFive
 
-open MvPolynomial Finset
+open MvPolynomial Cslib.ForMathlib.MvPolynomial Finset
 
 variable {p : Params} {K σ : Type*} [Field K] [Fintype σ] {s : σ → Prop} [DecidablePred s]
 

@@ -47,7 +47,7 @@ is slightly stronger than the source's.
 
 public section
 
-open MvPolynomial Cslib.Circuits.Arithmetic
+open MvPolynomial Cslib.ForMathlib.MvPolynomial Cslib.Circuits.Arithmetic
 
 namespace Cslib.Circuits.DepthFive
 

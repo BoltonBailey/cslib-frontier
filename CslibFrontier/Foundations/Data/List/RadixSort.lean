@@ -11,10 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.List.Perm
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Data.Finset.Basic
-import Mathlib.Data.List.Nodup
-import Mathlib.Data.List.OfFn
 
 /-!
 # Radix sort and the check of neighbours
@@ -32,24 +28,28 @@ From *VP ≠ VNP over every field* [AnthropicVPVNP2026], module `Nc.Sort.Radix`.
 
 ## Main definitions
 
-* `List.RadixSort.Rc`: a record pairing a lookup/entry flag with a `Fin n → B` key.
-* `List.RadixSort.pass`: one stable distribution-and-collection pass along key coordinate `j`.
-* `List.RadixSort.srt`: iterate `pass` over the first `j` coordinates.
-* `List.RadixSort.keys`: all `j`-letter keys over `bs` in radix order.
-* `List.RadixSort.chk`, `List.RadixSort.headOk`: neighbour equality and leading-entry predicates.
+* `Cslib.ForMathlib.List.RadixSort.Rc`: a record pairing a lookup/entry flag with a `Fin n → B`
+  key.
+* `Cslib.ForMathlib.List.RadixSort.pass`: one stable distribution-and-collection pass along key
+  coordinate `j`.
+* `Cslib.ForMathlib.List.RadixSort.srt`: iterate `pass` over the first `j` coordinates.
+* `Cslib.ForMathlib.List.RadixSort.keys`: all `j`-letter keys over `bs` in radix order.
+* `Cslib.ForMathlib.List.RadixSort.chk`, `Cslib.ForMathlib.List.RadixSort.headOk`: neighbour
+  equality and leading-entry predicates.
 
 ## Main results
 
-* `List.RadixSort.srt_eq`: exact bucket-filter expansion of `srt`.
-* `List.RadixSort.chk_srt`: neighbour check after `n` passes equals `headOk` on every key group.
-* `List.RadixSort.chk_table`: after sorting a table followed by lookups, `chk` holds iff every
-  lookup is in the table.
-* `List.RadixSort.length_srt`: `srt` preserves list length.
+* `Cslib.ForMathlib.List.RadixSort.srt_eq`: exact bucket-filter expansion of `srt`.
+* `Cslib.ForMathlib.List.RadixSort.chk_srt`: neighbour check after `n` passes equals `headOk` on
+  every key group.
+* `Cslib.ForMathlib.List.RadixSort.chk_table`: after sorting a table followed by lookups, `chk`
+  holds iff every lookup is in the table.
+* `Cslib.ForMathlib.List.RadixSort.length_srt`: `srt` preserves list length.
 -/
 
 public section
 
-namespace List.RadixSort
+namespace Cslib.ForMathlib.List.RadixSort
 
 variable {n : ℕ} {B : Type*} [DecidableEq B]
 
@@ -227,4 +227,4 @@ theorem length_srt {bs : List B} (hbs : ∀ b, b ∈ bs) (hn : bs.Nodup)
     rw [srt]
     split_ifs <;> simp [length_pass hbs hn, ih]
 
-end List.RadixSort
+end Cslib.ForMathlib.List.RadixSort

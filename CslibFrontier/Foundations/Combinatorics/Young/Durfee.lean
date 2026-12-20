@@ -10,44 +10,46 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Combinatorics.Young.YoungDiagram
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # The Durfee square of a Young diagram
 
 The *Durfee square* of a Young diagram `μ` is the largest square of cells in its top-left corner.
-Its side `μ.durfeeSide` is the number of diagonal cells `(i, i)` of `μ`. Every cell of `μ` lies in
-one of the first `durfeeSide` rows or one of the first `durfeeSide` columns, so `μ` is determined
-by its Durfee side and the lengths of those rows and columns, and the cells counted twice are
-exactly those of the square.
+Its side `Cslib.ForMathlib.YoungDiagram.durfeeSide μ` is the number of diagonal cells `(i, i)` of
+`μ`. Every cell of `μ` lies in one of the first `durfeeSide` rows or one of the first `durfeeSide`
+columns, so `μ` is determined by its Durfee side and the lengths of those rows and columns, and the
+cells counted twice are exactly those of the square.
 
-Conversely, `YoungDiagram.ofDurfee d r c` is the union of the first `d` rows of lengths `r i` and
-the first `d` columns of lengths `c j`. When `r` and `c` are non-increasing below `d` and at least
-`d` there, its Durfee side is `d` and its first `d` rows and columns have exactly these lengths.
+Conversely, `Cslib.ForMathlib.YoungDiagram.ofDurfee d r c` is the union of the first `d` rows of
+lengths `r i` and the first `d` columns of lengths `c j`. When `r` and `c` are non-increasing below
+`d` and at least `d` there, its Durfee side is `d` and its first `d` rows and columns have exactly
+these lengths.
 
 ## Main definitions
 
-* `YoungDiagram.durfeeSide`: the side of the Durfee square.
-* `YoungDiagram.ofDurfee`: the Young diagram with given Durfee side and lengths of the first rows
-  and columns.
+* `Cslib.ForMathlib.YoungDiagram.durfeeSide`: the side of the Durfee square.
+* `Cslib.ForMathlib.YoungDiagram.ofDurfee`: the Young diagram with given Durfee side and lengths of
+  the first rows and columns.
 
 ## Main results
 
-* `YoungDiagram.mem_iff_lt_durfeeSide`: a cell lies in `μ` exactly when it lies in one of the
-  first `durfeeSide` rows or columns.
-* `YoungDiagram.ext_durfeeSide`: a Young diagram is determined by its Durfee side and the lengths
-  of its first `durfeeSide` rows and columns.
-* `YoungDiagram.card_add_durfeeSide_mul`: `μ.card + d * d = ∑ i < d, (μ.rowLen i + μ.colLen i)`.
-* `YoungDiagram.durfeeSide_ofDurfee`, `YoungDiagram.rowLen_ofDurfee`,
-  `YoungDiagram.colLen_ofDurfee`: the construction has the prescribed Durfee side and lengths.
+* `Cslib.ForMathlib.YoungDiagram.mem_iff_lt_durfeeSide`: a cell lies in `μ` exactly when it lies in
+  one of the first `durfeeSide` rows or columns.
+* `Cslib.ForMathlib.YoungDiagram.ext_durfeeSide`: a Young diagram is determined by its Durfee side
+  and the lengths of its first `durfeeSide` rows and columns.
+* `Cslib.ForMathlib.YoungDiagram.card_add_durfeeSide_mul`:
+  `μ.card + d * d = ∑ i < d, (μ.rowLen i + μ.colLen i)`.
+* `Cslib.ForMathlib.YoungDiagram.durfeeSide_ofDurfee`,
+  `Cslib.ForMathlib.YoungDiagram.rowLen_ofDurfee`, `Cslib.ForMathlib.YoungDiagram.colLen_ofDurfee`:
+  the construction has the prescribed Durfee side and lengths.
 -/
 
 public section
 
-namespace YoungDiagram
+open Finset _root_.YoungDiagram
 
-open Finset
+namespace Cslib.ForMathlib.YoungDiagram
 
 variable {μ : YoungDiagram}
 
@@ -56,36 +58,36 @@ private theorem exists_notMem_diag (μ : YoungDiagram) : ∃ d, (d, d) ∉ μ :=
 
 /-- The side of the Durfee square of `μ`, the largest square of cells in its top-left corner:
 the least `d` with `(d, d) ∉ μ`, which is also the number of diagonal cells of `μ`
-(`YoungDiagram.mem_diag_iff`). -/
+(`Cslib.ForMathlib.YoungDiagram.mem_diag_iff`). -/
 def durfeeSide (μ : YoungDiagram) : ℕ :=
-  Nat.find μ.exists_notMem_diag
+  Nat.find (exists_notMem_diag μ)
 
-theorem mem_diag_iff {i : ℕ} : (i, i) ∈ μ ↔ i < μ.durfeeSide := by
+theorem mem_diag_iff {i : ℕ} : (i, i) ∈ μ ↔ i < durfeeSide μ := by
   rw [durfeeSide, Nat.lt_find_iff]
   exact ⟨fun h j hj => not_not.mpr (μ.up_left_mem hj hj h), fun h => not_not.mp (h i le_rfl)⟩
 
 /-- The Durfee square lies in `μ`. -/
-theorem mem_of_lt_durfeeSide {i j : ℕ} (hi : i < μ.durfeeSide) (hj : j < μ.durfeeSide) :
+theorem mem_of_lt_durfeeSide {i j : ℕ} (hi : i < durfeeSide μ) (hj : j < durfeeSide μ) :
     (i, j) ∈ μ :=
-  μ.up_left_mem (i2 := μ.durfeeSide - 1) (j2 := μ.durfeeSide - 1) (by omega) (by omega)
+  μ.up_left_mem (i2 := durfeeSide μ - 1) (j2 := durfeeSide μ - 1) (by omega) (by omega)
     (mem_diag_iff.mpr (by omega))
 
-theorem durfeeSide_le_rowLen {i : ℕ} (hi : i < μ.durfeeSide) : μ.durfeeSide ≤ μ.rowLen i := by
-  have := mem_iff_lt_rowLen.mp (mem_of_lt_durfeeSide hi (j := μ.durfeeSide - 1) (by omega))
+theorem durfeeSide_le_rowLen {i : ℕ} (hi : i < durfeeSide μ) : durfeeSide μ ≤ μ.rowLen i := by
+  have := mem_iff_lt_rowLen.mp (mem_of_lt_durfeeSide hi (j := durfeeSide μ - 1) (by omega))
   omega
 
-theorem durfeeSide_le_colLen {j : ℕ} (hj : j < μ.durfeeSide) : μ.durfeeSide ≤ μ.colLen j := by
-  have := mem_iff_lt_colLen.mp (mem_of_lt_durfeeSide (i := μ.durfeeSide - 1) (by omega) hj)
+theorem durfeeSide_le_colLen {j : ℕ} (hj : j < durfeeSide μ) : durfeeSide μ ≤ μ.colLen j := by
+  have := mem_iff_lt_colLen.mp (mem_of_lt_durfeeSide (i := durfeeSide μ - 1) (by omega) hj)
   omega
 
 /-- Every cell of `μ` lies in one of the first `durfeeSide` rows or columns. -/
 theorem lt_durfeeSide_or_lt_durfeeSide {c : ℕ × ℕ} (h : c ∈ μ) :
-    c.1 < μ.durfeeSide ∨ c.2 < μ.durfeeSide := by
+    c.1 < durfeeSide μ ∨ c.2 < durfeeSide μ := by
   by_contra! hc
   exact lt_irrefl _ (mem_diag_iff.mp (μ.up_left_mem hc.1 hc.2 h))
 
 theorem mem_iff_lt_durfeeSide {i j : ℕ} :
-    (i, j) ∈ μ ↔ (i < μ.durfeeSide ∧ j < μ.rowLen i) ∨ (j < μ.durfeeSide ∧ i < μ.colLen j) := by
+    (i, j) ∈ μ ↔ (i < durfeeSide μ ∧ j < μ.rowLen i) ∨ (j < durfeeSide μ ∧ i < μ.colLen j) := by
   refine ⟨fun h => ?_, fun h => ?_⟩
   · rcases lt_durfeeSide_or_lt_durfeeSide h with hi | hj
     · exact Or.inl ⟨hi, mem_iff_lt_rowLen.mp h⟩
@@ -96,9 +98,9 @@ theorem mem_iff_lt_durfeeSide {i j : ℕ} :
 
 /-- A Young diagram is determined by its Durfee side and the lengths of its first `durfeeSide`
 rows and columns. -/
-theorem ext_durfeeSide {μ ν : YoungDiagram} (hd : μ.durfeeSide = ν.durfeeSide)
-    (hr : ∀ i < μ.durfeeSide, μ.rowLen i = ν.rowLen i)
-    (hc : ∀ j < μ.durfeeSide, μ.colLen j = ν.colLen j) : μ = ν := by
+theorem ext_durfeeSide {μ ν : YoungDiagram} (hd : durfeeSide μ = durfeeSide ν)
+    (hr : ∀ i < durfeeSide μ, μ.rowLen i = ν.rowLen i)
+    (hc : ∀ j < durfeeSide μ, μ.colLen j = ν.colLen j) : μ = ν := by
   refine SetLike.ext fun ⟨i, j⟩ => ?_
   rw [mem_iff_lt_durfeeSide, mem_iff_lt_durfeeSide, ← hd]
   exact or_congr (and_congr_right fun hi => by rw [hr i hi])
@@ -118,9 +120,9 @@ private theorem card_filter_lt (μ : YoungDiagram) (f : ℕ × ℕ → ℕ) (d :
 /-- The cells of `μ` are those of its first `d` rows and its first `d` columns, which overlap in
 the `d × d` Durfee square. -/
 theorem card_add_durfeeSide_mul (μ : YoungDiagram) :
-    μ.card + μ.durfeeSide * μ.durfeeSide =
-      ∑ i ∈ range μ.durfeeSide, (μ.rowLen i + μ.colLen i) := by
-  set d := μ.durfeeSide
+    μ.card + durfeeSide μ * durfeeSide μ =
+      ∑ i ∈ range (durfeeSide μ), (μ.rowLen i + μ.colLen i) := by
+  set d := durfeeSide μ
   have hU : {c ∈ μ.cells | c.1 < d} ∪ {c ∈ μ.cells | c.2 < d} = μ.cells := by
     rw [← filter_or]
     exact filter_true_of_mem fun c hc => lt_durfeeSide_or_lt_durfeeSide hc
@@ -138,8 +140,8 @@ theorem card_add_durfeeSide_mul (μ : YoungDiagram) :
 
 /-- The Durfee square has at most as many cells as `μ`. -/
 theorem durfeeSide_mul_self_le_card (μ : YoungDiagram) :
-    μ.durfeeSide * μ.durfeeSide ≤ μ.card := by
-  rw [← card_range μ.durfeeSide, ← card_product]
+    durfeeSide μ * durfeeSide μ ≤ μ.card := by
+  rw [← card_range (durfeeSide μ), ← card_product]
   exact card_le_card fun ⟨i, j⟩ h => by
     simp only [mem_product, mem_range] at h
     exact mem_of_lt_durfeeSide h.1 h.2
@@ -158,8 +160,9 @@ private theorem lowerSet_ofDurfee (hr : AntitoneOn r (Set.Iio d))
 /-- The Young diagram made of `d` rows of lengths `r 0, …, r (d - 1)` and `d` columns of lengths
 `c 0, …, c (d - 1)`, for `r` and `c` non-increasing below `d`. When `r` and `c` are at least `d`
 below `d`, this is the diagram with Durfee side `d` and these row and column lengths
-(`YoungDiagram.durfeeSide_ofDurfee`, `YoungDiagram.rowLen_ofDurfee`,
-`YoungDiagram.colLen_ofDurfee`). -/
+(`Cslib.ForMathlib.YoungDiagram.durfeeSide_ofDurfee`,
+`Cslib.ForMathlib.YoungDiagram.rowLen_ofDurfee`,
+`Cslib.ForMathlib.YoungDiagram.colLen_ofDurfee`). -/
 def ofDurfee (d : ℕ) (r c : ℕ → ℕ) (hr : AntitoneOn r (Set.Iio d))
     (hc : AntitoneOn c (Set.Iio d)) : YoungDiagram where
   cells := {x ∈ range d ×ˢ range (r 0) | x.2 < r x.1} ∪ {x ∈ range (c 0) ×ˢ range d | x.1 < c x.2}
@@ -187,7 +190,7 @@ theorem mem_ofDurfee {i j : ℕ} :
   · exact h.2.trans_le (hr (by simp; omega) (by simpa using h.1) (Nat.zero_le i))
   · exact h.2.trans_le (hc (by simp; omega) (by simpa using h.1) (Nat.zero_le j))
 
-theorem durfeeSide_ofDurfee (hrd : ∀ i < d, d ≤ r i) : (ofDurfee d r c hr hc).durfeeSide = d :=
+theorem durfeeSide_ofDurfee (hrd : ∀ i < d, d ≤ r i) : durfeeSide (ofDurfee d r c hr hc) = d :=
   eq_of_forall_lt_iff fun i => by
     rw [← mem_diag_iff, mem_ofDurfee]
     exact ⟨fun h => h.elim And.left And.left, fun h => Or.inl ⟨h, h.trans_le (hrd i h)⟩⟩
@@ -206,4 +209,4 @@ theorem colLen_ofDurfee {j : ℕ} (hj : j < d) (hcd : d ≤ c j) :
 
 end ofDurfee
 
-end YoungDiagram
+end Cslib.ForMathlib.YoungDiagram

@@ -31,7 +31,7 @@ public section
 
 namespace Cslib.Circuits.Frontier.SixPartyLayout
 
-open Finset
+open Finset Cslib.ForMathlib.Fin
 
 /-- The floor slot count is positive and captures the prescribed fraction of the wire mass
 when one slot is small enough. Its allocated mass also stays inside the original wire mass. -/
@@ -51,7 +51,7 @@ The additive cost is independent of the payload width. -/
 private theorem balanced_slots_energy (b : ℕ) {mass slot δ : ℝ} {m : ℕ}
     (hδ : 0 < 1 - δ) (hq : 0 < mass)
     (hc : (1 - δ) * mass ≤ (m : ℝ) * slot) :
-    ∑ i : Fin m, (Fin.balancedBlockSize b m i : ℝ) ^ 2 / slot ≤
+    ∑ i : Fin m, (balancedBlockSize b m i : ℝ) ^ 2 / slot ≤
       ((b : ℝ) ^ 2 / mass) / (1 - δ) + (m : ℝ) / (4 * slot) := by
   have hpos := (mul_pos hδ hq).trans_le hc
   have hp := pos_of_mul_pos_right hpos (Nat.cast_nonneg m)
@@ -59,7 +59,7 @@ private theorem balanced_slots_energy (b : ℕ) {mass slot δ : ℝ} {m : ℕ}
   rw [← sum_div]
   calc
     _ ≤ ((b : ℝ) ^ 2 / m + (m : ℝ) / 4) / slot :=
-      div_le_div_of_nonneg_right (Fin.sum_sq_balancedBlockSize (K := ℝ) b hm) hp.le
+      div_le_div_of_nonneg_right (sum_sq_balancedBlockSize (K := ℝ) b hm) hp.le
     _ = (b : ℝ) ^ 2 / (m * slot) + (m : ℝ) / (4 * slot) := by ring
     _ ≤ _ := by
       rw [div_div, mul_comm mass]
@@ -72,7 +72,7 @@ theorem cheaperLayout_slots_energy {J : Type*} [Fintype J] (w : J → Supply →
     (hsmall : ∀ e, slot ≤ δ * (scale * (supplyMass e : ℝ))) :
     let m (e : Supply) := ⌊scale * (supplyMass e : ℝ) / slot⌋₊
     (∑ j, ∑ e, if firstGroup e = cheaperLayout w then 0 else
-      ∑ i : Fin (m e), (Fin.balancedBlockSize (w j e) (m e) i : ℝ) ^ 2 / slot) ≤
+      ∑ i : Fin (m e), (balancedBlockSize (w j e) (m e) i : ℝ) ^ 2 / slot) ≤
       (∑ j, supplyEnergy (w j)) / (2 * scale * (1 - δ)) +
         (Fintype.card J : ℝ) * ∑ e, (m e : ℝ) / (4 * slot) := by
   let m (e : Supply) := ⌊scale * (supplyMass e : ℝ) / slot⌋₊
@@ -80,7 +80,7 @@ theorem cheaperLayout_slots_energy {J : Type*} [Fintype J] (w : J → Supply →
   have hden : 0 < scale * (1 - δ) := mul_pos hs (sub_pos.mpr hδ)
   have hedge (j : J) (e : Supply) :
       (if firstGroup e = f then 0 else
-        ∑ i : Fin (m e), (Fin.balancedBlockSize (w j e) (m e) i : ℝ) ^ 2 / slot) ≤
+        ∑ i : Fin (m e), (balancedBlockSize (w j e) (m e) i : ℝ) ^ 2 / slot) ≤
         (if firstGroup e = f then 0 else (w j e : ℝ) ^ 2 / (supplyMass e : ℝ)) /
           (scale * (1 - δ)) + (m e : ℝ) / (4 * slot) := by
     have hq : 0 < (supplyMass e : ℝ) := by exact_mod_cast supplyMass_pos e

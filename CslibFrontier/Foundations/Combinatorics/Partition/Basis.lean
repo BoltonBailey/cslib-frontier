@@ -12,12 +12,6 @@ public import Mathlib.Combinatorics.Enumerative.Partition.YoungDiagram
 public import Mathlib.RingTheory.PowerSeries.Inverse
 public import Mathlib.RingTheory.PowerSeries.PiTopology
 import CslibFrontier.Foundations.Combinatorics.Partition.RestrictedCount
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Intervals
-import Mathlib.Algebra.BigOperators.NatAntidiagonal
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Int.Interval
 
 /-!
@@ -25,8 +19,9 @@ import Mathlib.Data.Int.Interval
 
 The *rank vector* of a partition `π` of `n` is the list of its successive ranks `π_k - π'_k` for
 `1 ≤ k ≤ d`, where `π'` is the conjugate partition and `d` is the side of the Durfee square
-(`YoungDiagram.successiveRanks`). A partition is a *basis partition* if its size is the least among
-all partitions with the same rank vector; rank vectors of different lengths are different. This is
+(`Cslib.ForMathlib.YoungDiagram.successiveRanks`). A partition is a *basis partition* if its size
+is the least among all partitions with the same rank vector; rank vectors of different lengths are
+different. This is
 the definition of Nolan, Savage and Wilf [NolanSavageWilf1998, §1, pp. 1–2], who follow Gupta: the
 ranks run up to the side of the Durfee square, sizes are compared over partitions of every size,
 and the empty partition is a basis partition. [Andrews2021, §3, p. 76] does not state a definition
@@ -41,7 +36,7 @@ the sum over `d` is [Andrews2021, eq. (3.6), p. 76], which attributes it to them
 summand from a bijection of Gupta; the proof here counts differences of ranks instead. A basis
 partition with Durfee side `d` is determined by the differences `δ_k = r_k - r_{k+1}` of its
 consecutive ranks (with `r_{d+1} = 0`), any tuple `δ ∈ ℤ^d` occurs, and the partition has
-`d² + ∑_k k |δ_k|` cells (`YoungDiagram.card_basisDiagram`). The number of `δ` with
+`d² + ∑_k k |δ_k|` cells (`Cslib.ForMathlib.YoungDiagram.card_basisDiagram`). The number of `δ` with
 `∑_k k |δ_k| = m` is the coefficient of `q^m` in `∏_{k ≤ d} (1 + q^k) / (1 - q^k)`.
 
 `Cslib.ForMathlib.Nat.Partition.basisCount` computes `B n` by a recursion that the kernel can
@@ -57,7 +52,7 @@ evaluate (`Cslib.ForMathlib.Nat.Partition.card_basisPartitions`).
 ## Main results
 
 * `Cslib.ForMathlib.Nat.Partition.isBasis_iff`: a partition is a basis partition exactly when its
-  Young diagram is `YoungDiagram.ofSuccessiveRanks` of its rank vector.
+  Young diagram is `Cslib.ForMathlib.YoungDiagram.ofSuccessiveRanks` of its rank vector.
 * `Cslib.ForMathlib.Nat.Partition.existsUnique_isBasis`: every rank vector has exactly one basis
   partition.
 * `Cslib.ForMathlib.Nat.Partition.card_basisPartitions`: `#(basisPartitions n) = basisCount n`.
@@ -73,7 +68,8 @@ evaluate (`Cslib.ForMathlib.Nat.Partition.card_basisPartitions`).
 
 public section
 
-open Finset PowerSeries YoungDiagram Nat.Partition Cslib.ForMathlib.PowerSeries
+open Finset PowerSeries YoungDiagram Cslib.ForMathlib.YoungDiagram Nat.Partition
+  Cslib.ForMathlib.PowerSeries
 open scoped PowerSeries.WithPiTopology
 
 namespace Cslib.ForMathlib.Nat.Partition
@@ -85,18 +81,19 @@ variable {n : ℕ}
 the side of its Durfee square. These are the successive ranks of its Young diagram, whose rows have
 the lengths `π_1 ≥ π_2 ≥ ⋯`. -/
 def rankVector (p : n.Partition) : List ℤ :=
-  (ofPartition p).successiveRanks
+  successiveRanks (ofPartition p)
 
 /-- `p` is a basis partition [NolanSavageWilf1998, §1, pp. 1–2]: no partition with the same rank
 vector, whatever its size, is smaller. -/
 def IsBasis (p : n.Partition) : Prop :=
   ∀ ⦃m : ℕ⦄ (q : m.Partition), rankVector q = rankVector p → n ≤ m
 
-theorem length_rankVector (p : n.Partition) : (rankVector p).length = (ofPartition p).durfeeSide :=
+theorem length_rankVector (p : n.Partition) :
+    (rankVector p).length = durfeeSide (ofPartition p) :=
   length_successiveRanks
 
 theorem rankVector_toPartition {μ : YoungDiagram} (h : μ.card = n) :
-    rankVector (μ.toPartition h) = μ.successiveRanks := by
+    rankVector (μ.toPartition h) = successiveRanks μ := by
   rw [rankVector, ofPartition_toPartition]
 
 /-- A partition is a basis partition exactly when its diagram is the diagram with the fewest cells
@@ -246,7 +243,7 @@ private theorem sum_extendTuple {d : ℕ} (δ : Fin d → ℤ) :
 /-- The diagram of a basis partition with Durfee side `d` is `basisDiagram d` of the differences
 of its consecutive successive ranks. -/
 private theorem ofPartition_eq_basisDiagram {p : n.Partition} (hp : IsBasis p) :
-    ofPartition p = basisDiagram (ofPartition p).durfeeSide
+    ofPartition p = basisDiagram (durfeeSide (ofPartition p))
       fun k => (rankVector p).getD k 0 - (rankVector p).getD (k + 1) 0 := by
   have h := isBasis_iff.mp hp
   rwa [ofSuccessiveRanks_eq, length_rankVector] at h
@@ -260,7 +257,7 @@ private theorem toPartition_eq_of_eq {μ : YoungDiagram} {p : n.Partition}
 ranks. Their generating function is `q^(d²) ∏_{k ≤ d} (1 + q^k) / (1 - q^k)`
 [NolanSavageWilf1998, Corollary 2, eq. (3), p. 4]. -/
 private theorem card_basis_fiber (n d : ℕ) :
-    #{p ∈ basisPartitions n | (ofPartition p).durfeeSide = d} =
+    #{p ∈ basisPartitions n | durfeeSide (ofPartition p) = d} =
       if d * d ≤ n then gapCount d (n - d * d) else 0 := by
   split_ifs with hdn
   · rw [← card_gapTuples]
@@ -295,11 +292,11 @@ private theorem card_basis_fiber (n d : ℕ) :
 
 /-- The number of basis partitions of `n` is `basisCount n`. -/
 theorem card_basisPartitions (n : ℕ) : #(basisPartitions n) = basisCount n := by
-  rw [Finset.card_eq_sum_card_fiberwise (f := fun p => (ofPartition p).durfeeSide)
+  rw [Finset.card_eq_sum_card_fiberwise (f := fun p => durfeeSide (ofPartition p))
     (t := range (n + 1)) fun p _ => ?_]
   · exact sum_congr rfl fun d _ => card_basis_fiber n d
   · have h1 := durfeeSide_mul_self_le_card (ofPartition p)
-    have h2 := Nat.le_mul_self (ofPartition p).durfeeSide
+    have h2 := Nat.le_mul_self (durfeeSide (ofPartition p))
     rw [card_ofPartition] at h1
     simp only [coe_range, Set.mem_Iio]
     omega

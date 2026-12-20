@@ -15,7 +15,8 @@ import Mathlib.Tactic.Ring
 # Balanced square-root block sizes
 
 The partition used in [AroraBarak07], Chapter 11 Exercise 2, has `Nat.sqrt n` contiguous blocks
-of size approximately `sqrt n`. The quotient/remainder split `Fin.balancedBlockSize` covers every
+of size approximately `sqrt n`. The quotient/remainder split
+`Cslib.ForMathlib.Fin.balancedBlockSize` covers every
 input length, not just squares. For `n ≥ 4` every block has at least `Nat.sqrt n ≥ 2` and at most
 `3 * Nat.sqrt n` coordinates.
 
@@ -34,16 +35,18 @@ public section
 
 namespace Cslib.BitString
 
+open Cslib.ForMathlib.Fin
+
 /-- The sizes of the `Nat.sqrt n` balanced contiguous blocks of `n` coordinates: with
 `k = Nat.sqrt n`, `q = n / k` and `r = n % k`, block `i` has size `q + [i < r]`. -/
 @[expose] def sqrtBlockSizes (n : ℕ) : Fin (Nat.sqrt n) → ℕ :=
-  Fin.balancedBlockSize n (Nat.sqrt n)
+  balancedBlockSize n (Nat.sqrt n)
 
 /-- The square-root blocks cover every coordinate. For `n = 0` there are no blocks. -/
 theorem sum_sqrtBlockSizes (n : ℕ) : ∑ i, sqrtBlockSizes n i = n := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp
-  · exact Fin.sum_balancedBlockSize n (Nat.sqrt_pos.mpr hn)
+  · exact sum_balancedBlockSize n (Nat.sqrt_pos.mpr hn)
 
 /-- Each square-root block has at least `Nat.sqrt n` coordinates. -/
 theorem sqrt_le_sqrtBlockSizes (n : ℕ) (i : Fin (Nat.sqrt n)) :
@@ -51,7 +54,7 @@ theorem sqrt_le_sqrtBlockSizes (n : ℕ) (i : Fin (Nat.sqrt n)) :
   have hk : 0 < Nat.sqrt n := Fin.pos i
   have hq : Nat.sqrt n ≤ n / Nat.sqrt n :=
     (Nat.le_div_iff_mul_le hk).mpr (Nat.sqrt_le n)
-  exact hq.trans (Fin.div_le_balancedBlockSize _ _ _)
+  exact hq.trans (div_le_balancedBlockSize _ _ _)
 
 /-- For `n ≥ 4` each square-root block has room for an adjacent pair. -/
 theorem two_le_sqrtBlockSizes {n : ℕ} (hn : 4 ≤ n) (i : Fin (Nat.sqrt n)) :
@@ -61,7 +64,7 @@ theorem two_le_sqrtBlockSizes {n : ℕ} (hn : 4 ≤ n) (i : Fin (Nat.sqrt n)) :
 /-- Each square-root block has at most three times as many coordinates as there are blocks. -/
 theorem sqrtBlockSizes_le (n : ℕ) (i : Fin (Nat.sqrt n)) :
     sqrtBlockSizes n i ≤ 3 * Nat.sqrt n := by
-  unfold sqrtBlockSizes Fin.balancedBlockSize
+  unfold sqrtBlockSizes balancedBlockSize
   have hk : 0 < n.sqrt := Fin.pos i
   have hs : n < n.sqrt * (n.sqrt + 2) + 1 :=
     (show n < (n.sqrt + 1) * (n.sqrt + 1) from Nat.lt_succ_sqrt n).trans_eq (by ring)

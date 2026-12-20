@@ -40,7 +40,7 @@ public section
 
 namespace Cslib.Circuits.Arithmetic.Separation.Uni
 
-open Finset List.RadixSort
+open Finset Cslib.ForMathlib.List.RadixSort
 
 private theorem sum_Tp {K : Type} [Fintype K] (f : Tp K → ℕ) :
     ∑ s, f s =
@@ -118,7 +118,7 @@ theorem canon_length {M K : Type} [Fintype K] [DecidableEq K] {n : ℕ}
             (Subtype.val : NB M K → Sy M K)).length =
           ((srt (bsl K) l j).filter fun r => r.2 ⟨j, hj⟩ = b).length * (n + 3) := by
         rw [cps, toNB_val _ (bar_encW _), dOut_dl, length_encW_recs (by omega)]
-      rw [Finset.sum_congr rfl fun b _ => h3 b, ← Finset.sum_mul, List.RadixSort.sum_filter, hl]
+      rw [sum_congr rfl fun b _ => h3 b, ← sum_mul, ForMathlib.List.RadixSort.sum_filter, hl]
     · exact h2 p hp
 
 /-- Exact total emitted length on the sorting, bucket, and comparison tapes under `IMU`. -/
