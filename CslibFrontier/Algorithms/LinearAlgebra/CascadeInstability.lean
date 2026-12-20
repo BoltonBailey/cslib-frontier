@@ -17,7 +17,7 @@ import CslibFrontier.Foundations.Analysis.ODE.AcyclicStability
 
 A cascade `[[A₁, 0], [K, A₂]]` (stage 1 drives stage 2 through `K`) is unstable as soon as one
 stage is: a Lyapunov stable cascade has Lyapunov stable stages
-(`LTISystem.isLyapunovStable_of_series`). This module transfers the certificates
+(`Cslib.ForMathlib.LTISystem.isLyapunovStable_of_series`). This module transfers the certificates
 `Cslib.LinearAlgebra.InstabilityCert` of a stage to the cascade, which lift differently in the two
 positions. The certificate's condition is one matrix inequality on the whole state,
 `-((A - ε • 1)ᵀ P + P (A - ε • 1)) ⪰ 0` with `x₀ᵀ P x₀ < 0`.
@@ -41,12 +41,13 @@ rejected; `InstabilityCert.not_exists_check_of_quadForm_neg`, in
 `CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate`, turns a rational vector with a
 negative residual form into such a rejection). Instability carries over as a theorem instead:
 the states `(0, x₂)` are invariant, and the cascade's trajectory from them is stage 2's
-(`Matrix.exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero`), so the growth bound of stage 2's
-certificate holds for the cascade with the same constant
-(`InstabilityCert.sqrt_mul_exp_le_norm_series_right`). Loss of Lyapunov or asymptotic
-stability passes to the cascade from either stage, by the contrapositive of
-`LTISystem.isLyapunovStable_of_series` and `LTISystem.isAsymptoticallyStable_of_series`, and an
-eigenvalue of either stage is one of the cascade (`LTISystem.mem_spectrum_series_A_iff`).
+(`Cslib.ForMathlib.Matrix.exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero`), so the growth bound of
+stage 2's certificate holds for the cascade with the same constant
+(`InstabilityCert.sqrt_mul_exp_le_norm_series_right`). Loss of Lyapunov or asymptotic stability
+passes to the cascade from either stage, by the contrapositive of
+`Cslib.ForMathlib.LTISystem.isLyapunovStable_of_series` and
+`Cslib.ForMathlib.LTISystem.isAsymptoticallyStable_of_series`, and an eigenvalue of either stage is
+one of the cascade (`Cslib.ForMathlib.LTISystem.mem_spectrum_series_A_iff`).
 
 ## Feedback
 
@@ -68,6 +69,8 @@ realization directly.
 public section
 
 open Matrix Mathlib.Tactic.Matrix
+open Cslib.ForMathlib.LTISystem (series series_A)
+open Cslib.ForMathlib.Matrix (norm_exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero)
 
 namespace Cslib.LinearAlgebra
 
@@ -170,9 +173,10 @@ theorem sqrt_mul_exp_le_norm_series_right {c : InstabilityCert} {P : List (List 
         (ofLists n₂ n₂ P).map ((↑) : ℚ → ℝ) *ᵥ (fun i => ((ofList n₂ c.x₀ i : ℚ) : ℝ))) /
         ‖toEuclideanCLM (𝕜 := ℝ) ((ofLists n₂ n₂ P).map ((↑) : ℚ → ℝ))‖) *
         Real.exp (c.rate * t) ≤
-      ‖WithLp.toLp 2 (NormedSpace.exp (t • (G₁.toSystem.series G₂.toSystem).A) *ᵥ
+      ‖WithLp.toLp 2 (NormedSpace.exp
+        (t • (Cslib.ForMathlib.LTISystem.series G₁.toSystem G₂.toSystem).A) *ᵥ
         Sum.elim (0 : Fin n₁ → ℝ) (fun i => ((ofList n₂ c.x₀ i : ℚ) : ℝ)))‖ := by
-  rw [LTISystem.series_A, norm_exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero]
+  rw [series_A, norm_exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero]
   exact sqrt_mul_exp_le_norm_of_check h ht
 
 end InstabilityCert

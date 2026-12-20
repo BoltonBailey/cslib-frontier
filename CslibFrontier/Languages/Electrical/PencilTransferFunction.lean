@@ -20,11 +20,12 @@ which is untrusted data. Its transfer function from the input ports to the probe
 nevertheless that of the equations themselves: `H (s E - F)⁻¹ G`, with the probe rows `H`,
 wherever the pencil `s E - F` is invertible
 (`Cslib.Electrical.Netlist.sparseRealization_transferFunction_eq`, from
-`DescriptorSystem.IndexOneDecoupling.transferFunction_realization`).
+`Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling.transferFunction_realization`).
 
 For an accepted certificate of the text pipeline (`Cslib.Electrical.Text.NetlistCert`), the
 Lyapunov certificate makes the reduced state matrix Hurwitz, so the pencil is invertible on the
-closed right half-plane (`DescriptorSystem.IndexOneDecoupling.isUnit_pencil_iff`). There the
+closed right half-plane
+(`Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling.isUnit_pencil_iff`). There the
 transfer function is `H (s E - F)⁻¹ G` (`Cslib.Electrical.Text.NetlistCert.transferFunction_eq`).
 This does not mention the certificate, so all accepted certificates for the same circuit give
 the same transfer function there.
@@ -38,6 +39,9 @@ the same transfer function there.
 public section
 
 open Matrix Cslib.LinearAlgebra
+open Cslib.ForMathlib.DescriptorSystem (pencil)
+open Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling (transferFunction_realization
+  isUnit_pencil_iff)
 
 namespace Cslib.Electrical
 
@@ -50,12 +54,12 @@ an accepted structured decoupling `d` with accepted input data `e`, at every `s`
 theorem Netlist.sparseRealization_transferFunction_eq {d : SparseDecouplingCert}
     {e : SparseRealizationCert} (hd : d.check c.size c.eSparse c.fSparse = true)
     (he : e.check d c.size c.eSparse c.fSparse c.gSparse = true) (probes : List Probe) {s : ℂ}
-    (hs : IsUnit (c.mna.pencil s)) :
+    (hs : IsUnit (pencil c.mna s)) :
     (c.sparseRealization d e probes).transferFunction s =
       (realOfRows probes.length c.size (c.probeRows probes)).map (algebraMap ℝ ℂ) *
-        (c.mna.pencil s)⁻¹ * c.mna.G.map (algebraMap ℝ ℂ) := by
-  rw [← (SparseDecouplingCert.toDecoupling Netlist.mna_E_eq Netlist.mna_F_eq
-    hd).transferFunction_realization _ hs, ← realOfSparse_sparseOfRows,
+        (pencil c.mna s)⁻¹ * c.mna.G.map (algebraMap ℝ ℂ) := by
+  rw [← transferFunction_realization (SparseDecouplingCert.toDecoupling Netlist.mna_E_eq
+    Netlist.mna_F_eq hd) _ hs, ← realOfSparse_sparseOfRows,
     SparseRealizationCert.realization_toDecoupling Netlist.mna_E_eq Netlist.mna_F_eq
       Netlist.mna_G_eq hd he]
   rfl
@@ -67,17 +71,17 @@ namespace Text.NetlistCert
 invertible and the checked realization has the transfer function `H (s E - F)⁻¹ G`. -/
 theorem transferFunction_eq {cert : NetlistCert} (h : cert.check c = true) (probes : List Probe)
     {s : ℂ} (hs : 0 ≤ s.re) :
-    IsUnit (c.mna.pencil s) ∧
+    IsUnit (pencil c.mna s) ∧
       (c.sparseRealization cert.dec cert.real probes).transferFunction s =
         (realOfRows probes.length c.size (c.probeRows probes)).map (algebraMap ℝ ℂ) *
-          (c.mna.pencil s)⁻¹ * c.mna.G.map (algebraMap ℝ ℂ) := by
+          (pencil c.mna s)⁻¹ * c.mna.G.map (algebraMap ℝ ℂ) := by
   simp only [check, Bool.and_eq_true] at h
   obtain ⟨⟨⟨⟨-, hd⟩, he⟩, -⟩, hl⟩ := h
-  have hu : IsUnit (c.mna.pencil s) := by
-    refine (SparseDecouplingCert.toDecoupling Netlist.mna_E_eq Netlist.mna_F_eq
-      hd).isUnit_pencil_iff.2 ?_
+  have hu : IsUnit (pencil c.mna s) := by
+    refine (Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling.isUnit_pencil_iff
+      (SparseDecouplingCert.toDecoupling Netlist.mna_E_eq Netlist.mna_F_eq hd)).2 ?_
     rw [SparseDecouplingCert.A_toDecoupling]
-    exact LTISystem.isUnit_smul_one_sub_map_of_isHurwitz
+    exact Cslib.ForMathlib.LTISystem.isUnit_smul_one_sub_map_of_isHurwitz
       (isHurwitz_of_isExponentiallyStable (LyapunovCert.isExponentiallyStable_of_check hl)) hs
   exact ⟨hu, Netlist.sparseRealization_transferFunction_eq hd he probes hu⟩
 

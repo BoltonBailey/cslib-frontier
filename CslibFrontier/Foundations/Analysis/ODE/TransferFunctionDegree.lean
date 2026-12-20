@@ -17,9 +17,10 @@ import Mathlib.LinearAlgebra.Matrix.SchurComplement
 
 Every entry of the transfer function `H s = C (s I - A)⁻¹ B + D` of an LTI system with `n` states
 is a real-rational function `P(s) / χ(s)`, where `χ` is the characteristic polynomial of `A` and
-the numerator `P = LTISystem.numerator` has degree at most `n` (`natDegree_numerator_le`,
-`transferFunction_eq_div`). So the degree `max (deg P) (deg χ)` of this representation, and hence
-the degree of the reduced fraction, is at most the number of states.
+the numerator `P = Cslib.ForMathlib.LTISystem.numerator` has degree at most `n`
+(`Cslib.ForMathlib.LTISystem.natDegree_numerator_le`,
+`Cslib.ForMathlib.LTISystem.transferFunction_eq_div`). So the degree `max (deg P) (deg χ)` of this
+representation, and hence the degree of the reduced fraction, is at most the number of states.
 
 The numerator comes from the **matrix determinant lemma**: for the row `c` of `C` and the column
 `b` of `B`, `det (s I - (A - b c)) = det (s I - A) (1 + c (s I - A)⁻¹ b)`, so
@@ -27,26 +28,29 @@ The numerator comes from the **matrix determinant lemma**: for the row `c` of `C
 `n`, so no degree bound on the adjugate is needed.
 
 For a descriptor system `E ż = F z + G u + b`, every index-one decoupling has exactly `rank E`
-differential coordinates (`IndexOneDecoupling.card_eq_rank`): `P₁ E Q₁ = 1` gives `≥`, and
-`E = E Q₁ Q₁'` gives `≤`. The realization of the decoupling therefore has `rank E` states, whichever
-decoupling is chosen.
+differential coordinates (`Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling.card_eq_rank`):
+`P₁ E Q₁ = 1` gives `≥`, and `E = E Q₁ Q₁'` gives `≤`. The realization of the decoupling therefore
+has `rank E` states, whichever decoupling is chosen.
 
 ## Main definitions
 
-* `LTISystem.numerator`: the numerator polynomial of an entry of the transfer function.
+* `Cslib.ForMathlib.LTISystem.numerator`: the numerator polynomial of an entry of the transfer
+  function.
 
 ## Main results
 
-* `LTISystem.natDegree_numerator_le`: its degree is at most the number of states.
-* `LTISystem.transferFunction_eq_div`: off the roots of the characteristic polynomial,
-  `H s i j = P(s) / χ(s)`.
-* `DescriptorSystem.IndexOneDecoupling.card_eq_rank`: an index-one decoupling has `rank E`
-  differential coordinates.
+* `Cslib.ForMathlib.LTISystem.natDegree_numerator_le`: its degree is at most the number of states.
+* `Cslib.ForMathlib.LTISystem.transferFunction_eq_div`: off the roots of the characteristic
+  polynomial, `H s i j = P(s) / χ(s)`.
+* `Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling.card_eq_rank`: an index-one decoupling has
+  `rank E` differential coordinates.
 -/
 
 public section
 
 open Matrix Polynomial
+
+namespace Cslib.ForMathlib
 
 namespace LTISystem
 
@@ -61,7 +65,7 @@ variable {n m p : Type*} [Fintype n] [DecidableEq n] (S : LTISystem n m p)
 /-- The numerator of an entry of the transfer function has degree at most the number of
 states. -/
 theorem natDegree_numerator_le (i : p) (j : m) :
-    (S.numerator i j).natDegree ≤ Fintype.card n := by
+    (numerator S i j).natDegree ≤ Fintype.card n := by
   refine natDegree_add_le_of_degree_le ((natDegree_sub_le _ _).trans (max_le ?_ ?_)) ?_
   · exact (charpoly_natDegree_eq_dim _).le
   · exact (charpoly_natDegree_eq_dim _).le
@@ -77,7 +81,7 @@ private theorem aeval_charpoly (A : Matrix n n ℝ) (s : ℂ) :
 roots of the characteristic polynomial `χ` of `A` (the eigenvalues of `A`),
 `H s i j = P(s) / χ(s)` with `P = S.numerator i j`. -/
 theorem transferFunction_eq_div {s : ℂ} (hs : aeval s S.A.charpoly ≠ 0) (i : p) (j : m) :
-    S.transferFunction s i j = aeval s (S.numerator i j) / aeval s S.A.charpoly := by
+    S.transferFunction s i j = aeval s (numerator S i j) / aeval s S.A.charpoly := by
   set M := s • (1 : Matrix n n ℂ) - S.A.map (algebraMap ℝ ℂ)
   have hM : IsUnit M.det := by rw [← aeval_charpoly]; exact isUnit_iff_ne_zero.2 hs
   have hsub : s • (1 : Matrix n n ℂ) - (S.A - replicateCol Unit (fun k => S.B k j) *
@@ -122,3 +126,5 @@ theorem card_eq_rank (D : S.IndexOneDecoupling κ ρ) : Fintype.card κ = S.E.ra
       _ ≤ Fintype.card κ := rank_le_card_height _
 
 end DescriptorSystem.IndexOneDecoupling
+
+end Cslib.ForMathlib

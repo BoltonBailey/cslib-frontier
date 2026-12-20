@@ -13,8 +13,8 @@ import CslibFrontier.Probability.Distinguishing
 
 /-! # An LC supply filter and its ESR variant under a common held drive
 
-The client of `LTISystem.IsSolutionOffCountable.sum_sq_sampled_output_sub_le` and
-`LTISystem.responseKernel_sub`.
+The client of `Cslib.ForMathlib.LTISystem.IsSolutionOffCountable.sum_sq_sampled_output_sub_le` and
+`Cslib.ForMathlib.LTISystem.responseKernel_sub`.
 
 ## The two circuits
 
@@ -30,7 +30,8 @@ their certificates, and their checked realizations are `lcG` (`lc_realization`) 
 Both circuits draw the same load current: a DAC current sink on the rail holds the drive word
 `w k` (amperes) during the `k`-th clock period of length `T`, with `|w k| ≤ W`. The input jumps
 at the clock edges, so the circuits' states are taken to solve the state equations of the
-realizations away from a countable set (`LTISystem.IsSolutionOffCountable`), from rest. The
+realizations away from a countable set (`Cslib.ForMathlib.LTISystem.IsSolutionOffCountable`), from
+rest. The
 netlist semantics (`Netlist.IsTrajectoryOn`) and its realization theorem are stated for continuous
 inputs, so the link from the texts to the realizations is through the matrices only.
 
@@ -38,7 +39,8 @@ inputs, so the link from the texts to the realizations is through the matrices o
 
 * `esrDiff_l1`: the difference realization `diffG` (four states, `(i_L, v_C)` of each circuit,
   output `v_rail - v_rail'`) has `0.022067 ≤ ‖h - h'‖₁ ≤ 0.022139 Ω`. Its kernel is the
-  difference of the two kernels (`diffG_responseKernel`, from `LTISystem.responseKernel_sub`).
+  difference of the two kernels (`diffG_responseKernel`, from
+  `Cslib.ForMathlib.LTISystem.responseKernel_sub`).
   The certificate has 322 grid points up to about `0.84 ms`, Taylor order 10, and a decay
   certificate with rate `α = 10⁴ /s`; it was produced by an untrusted exact generator.
 * `esr_sampled_sub_le`: with `|D - D'| = 1 mΩ`, the rail voltages of board and reference,
@@ -63,6 +65,9 @@ namespace CslibFrontierTests.CommonDriveWaveforms
 
 open Set Matrix MeasureTheory ProbabilityTheory Cslib.Probability Mathlib.Tactic.Matrix
   Cslib.LinearAlgebra Cslib.Electrical Cslib.Electrical.Text CslibFrontierTests.L1GainCertificate
+open Cslib.ForMathlib.LTISystem (IsSolutionOffCountable zeroOrderHold
+  zeroOrderHold_eq_of_mem_Ico isSolutionOffCountable_zeroOrderHold reindexState
+  responseKernel_reindexState responseKernel_sub)
 open scoped NNReal
 
 /-! ### The board: the filter with a `6 mΩ` capacitor ESR -/
@@ -168,13 +173,14 @@ def diffG : RatLTI 4 1 1 where
   D := [[0]]
 
 /-- **The kernel of `diffG` is the difference of the two kernels.** `diffG` is the difference
-system `lcG - esrG` (`LTISystem.sub`) with its state relabelled by `finSumFinEquiv`. -/
+system `lcG - esrG` (`Cslib.ForMathlib.LTISystem.sub`) with its state relabelled by
+`finSumFinEquiv`. -/
 theorem diffG_responseKernel (t : ℝ) :
     diffG.toSystem.responseKernel t 0 0 =
       lcG.toSystem.responseKernel t 0 0 - esrG.toSystem.responseKernel t 0 0 := by
-  rw [← Matrix.sub_apply, ← LTISystem.responseKernel_sub,
-    ← LTISystem.responseKernel_reindexState finSumFinEquiv]
-  set R := (lcG.toSystem.sub esrG.toSystem).reindexState finSumFinEquiv
+  rw [← Matrix.sub_apply, ← responseKernel_sub,
+    ← responseKernel_reindexState finSumFinEquiv]
+  set R := reindexState finSumFinEquiv (Cslib.ForMathlib.LTISystem.sub lcG.toSystem esrG.toSystem)
   have e₀ : finSumFinEquiv.symm (0 : Fin (2 + 2)) = Sum.inl 0 := by decide
   have e₁ : finSumFinEquiv.symm (1 : Fin (2 + 2)) = Sum.inl 1 := by decide
   have e₂ : finSumFinEquiv.symm (2 : Fin (2 + 2)) = Sum.inr 0 := by decide
@@ -182,19 +188,19 @@ theorem diffG_responseKernel (t : ℝ) :
   have hA : R.A = diffG.toSystem.A := by
     ext a b
     fin_cases a <;> fin_cases b <;>
-      simp [R, e₀, e₁, e₂, e₃, LTISystem.sub, diffG, lcG, esrG, RatLTI.toSystem, ofLists_apply,
-        ofList_apply]
+      simp [R, e₀, e₁, e₂, e₃, Cslib.ForMathlib.LTISystem.sub, diffG, lcG, esrG, RatLTI.toSystem,
+        ofLists_apply, ofList_apply]
   have hB : R.B = diffG.toSystem.B := by
     ext a b
     fin_cases a <;> fin_cases b <;>
-      simp [R, e₀, e₁, e₂, e₃, LTISystem.sub, diffG, lcG, esrG, RatLTI.toSystem, ofLists_apply,
-        ofList_apply]
+      simp [R, e₀, e₁, e₂, e₃, Cslib.ForMathlib.LTISystem.sub, diffG, lcG, esrG, RatLTI.toSystem,
+        ofLists_apply, ofList_apply]
   have hC : R.C = diffG.toSystem.C := by
     ext a b
     fin_cases a
     fin_cases b <;>
-      simp [R, e₀, e₁, e₂, e₃, LTISystem.sub, diffG, lcG, esrG, RatLTI.toSystem, ofLists_apply,
-        ofList_apply, neg_div]
+      simp [R, e₀, e₁, e₂, e₃, Cslib.ForMathlib.LTISystem.sub, diffG, lcG, esrG, RatLTI.toSystem,
+        ofLists_apply, ofList_apply, neg_div]
   simp only [LTISystem.responseKernel_eq, hA, hB, hC]
 
 /-- The grid of `esrDiffL1Cert`: 322 points. -/
@@ -1016,14 +1022,14 @@ period `T` and `|w k| ≤ W`, their states solving the state equations away from
 Their rail voltages, sampled at rate `fs > 0` at `t₀ + k / fs` for `k < d`, differ by at most
 `d (ε W)²` in squared Euclidean norm, `ε = 0.001 + 0.022139 Ω`. -/
 theorem esr_sampled_sub_le {T : ℝ} {w : ℕ → Fin 1 → ℝ} {x x' : ℝ → Fin 2 → ℝ}
-    (hx : lcG.toSystem.IsSolutionOffCountable (LTISystem.zeroOrderHold T w) x)
-    (hx' : esrG.toSystem.IsSolutionOffCountable (LTISystem.zeroOrderHold T w) x')
+    (hx : IsSolutionOffCountable lcG.toSystem (zeroOrderHold T w) x)
+    (hx' : IsSolutionOffCountable esrG.toSystem (zeroOrderHold T w) x')
     (h₀ : x 0 = 0) (h₀' : x' 0 = 0) {W : ℝ} (hW : ∀ k, |w k 0| ≤ W) {fs : ℝ} (hfs : 0 < fs)
     {t₀ : ℝ} (ht₀ : 0 ≤ t₀) (d : ℕ) :
     ∑ k : Fin d, ((lcG.toSystem.C *ᵥ x (t₀ + k / fs) +
-          lcG.toSystem.D *ᵥ LTISystem.zeroOrderHold T w (t₀ + k / fs)) 0 -
+          lcG.toSystem.D *ᵥ zeroOrderHold T w (t₀ + k / fs)) 0 -
         (esrG.toSystem.C *ᵥ x' (t₀ + k / fs) +
-          esrG.toSystem.D *ᵥ LTISystem.zeroOrderHold T w (t₀ + k / fs)) 0) ^ 2 ≤
+          esrG.toSystem.D *ᵥ zeroOrderHold T w (t₀ + k / fs)) 0) ^ 2 ≤
       d * ((1/1000 + 11607/524288) * W) ^ 2 := by
   have hW0 : 0 ≤ W := (abs_nonneg _).trans (hW 0)
   refine hx.sum_sq_sampled_output_sub_le hx' h₀ h₀' (W := fun _ => W)
@@ -1041,30 +1047,30 @@ noncomputable def stepDrive : ℕ → Fin 1 → ℝ := fun k _ => if k = 0 then 
 the variation-of-constants curve. -/
 noncomputable def stepState (G : LTISystem (Fin 2) (Fin 1) (Fin 1)) (t : ℝ) : Fin 2 → ℝ :=
   NormedSpace.exp (t • G.A) *ᵥ 0 + ∫ s in 0..t,
-    NormedSpace.exp ((t - s) • G.A) *ᵥ (G.B *ᵥ LTISystem.zeroOrderHold 1 stepDrive s)
+    NormedSpace.exp ((t - s) • G.A) *ᵥ (G.B *ᵥ zeroOrderHold 1 stepDrive s)
 
 /-- The held `stepDrive` switches at the clock edge `1`: it is `0` on `[0, 1)` and already
 `1 mA` at `1`. -/
-example : LTISystem.zeroOrderHold 1 stepDrive (1 / 2) 0 = 0 ∧
-    LTISystem.zeroOrderHold 1 stepDrive 1 0 = 1 / 1000 := by
-  rw [LTISystem.zeroOrderHold_eq_of_mem_Ico one_pos _ (k := 0) ⟨by norm_num, by norm_num⟩,
-    LTISystem.zeroOrderHold_eq_of_mem_Ico one_pos _ (k := 1) ⟨by norm_num, by norm_num⟩]
+example : zeroOrderHold 1 stepDrive (1 / 2) 0 = 0 ∧
+    zeroOrderHold 1 stepDrive 1 0 = 1 / 1000 := by
+  rw [zeroOrderHold_eq_of_mem_Ico one_pos _ (k := 0) ⟨by norm_num, by norm_num⟩,
+    zeroOrderHold_eq_of_mem_Ico one_pos _ (k := 1) ⟨by norm_num, by norm_num⟩]
   simp [stepDrive]
 
 /-- **The hypotheses of `esr_sampled_sub_le` hold together** for a drive that switches: under the
 held `stepDrive` (clock period `1`, a `1 mA` step at the clock edge `1`), the
 variation-of-constants curves of both circuits from rest solve their state equations away from
-the clock edges (`LTISystem.isSolutionOffCountable_zeroOrderHold`), and the sampled bound applies
-to them. -/
+the clock edges (`Cslib.ForMathlib.LTISystem.isSolutionOffCountable_zeroOrderHold`), and the
+sampled bound applies to them. -/
 example {fs : ℝ} (hfs : 0 < fs) {t₀ : ℝ} (ht₀ : 0 ≤ t₀) (d : ℕ) :
     ∑ k : Fin d, ((lcG.toSystem.C *ᵥ stepState lcG.toSystem (t₀ + k / fs) +
-          lcG.toSystem.D *ᵥ LTISystem.zeroOrderHold 1 stepDrive (t₀ + k / fs)) 0 -
+          lcG.toSystem.D *ᵥ zeroOrderHold 1 stepDrive (t₀ + k / fs)) 0 -
         (esrG.toSystem.C *ᵥ stepState esrG.toSystem (t₀ + k / fs) +
-          esrG.toSystem.D *ᵥ LTISystem.zeroOrderHold 1 stepDrive (t₀ + k / fs)) 0) ^ 2 ≤
+          esrG.toSystem.D *ᵥ zeroOrderHold 1 stepDrive (t₀ + k / fs)) 0) ^ 2 ≤
       d * ((1/1000 + 11607/524288) * (1 / 1000)) ^ 2 :=
   esr_sampled_sub_le (x := stepState lcG.toSystem) (x' := stepState esrG.toSystem)
-    (lcG.toSystem.isSolutionOffCountable_zeroOrderHold 0 1 stepDrive)
-    (esrG.toSystem.isSolutionOffCountable_zeroOrderHold 0 1 stepDrive)
+    (isSolutionOffCountable_zeroOrderHold lcG.toSystem 0 1 stepDrive)
+    (isSolutionOffCountable_zeroOrderHold esrG.toSystem 0 1 stepDrive)
     (by simp [stepState]) (by simp [stepState])
     (fun k => by unfold stepDrive; split_ifs <;> norm_num) hfs ht₀ d
 
@@ -1074,22 +1080,22 @@ every sample, independent across traces, a test with advantage at least `1/2` be
 reference and the board needs `N ≥ 1868` traces. -/
 theorem esr_trace_count {N : ℕ} {T : ℝ} {w : Fin N → ℕ → Fin 1 → ℝ}
     {x x' : Fin N → ℝ → Fin 2 → ℝ}
-    (hx : ∀ r, lcG.toSystem.IsSolutionOffCountable (LTISystem.zeroOrderHold T (w r)) (x r))
-    (hx' : ∀ r, esrG.toSystem.IsSolutionOffCountable (LTISystem.zeroOrderHold T (w r)) (x' r))
+    (hx : ∀ r, IsSolutionOffCountable lcG.toSystem (zeroOrderHold T (w r)) (x r))
+    (hx' : ∀ r, IsSolutionOffCountable esrG.toSystem (zeroOrderHold T (w r)) (x' r))
     (h₀ : ∀ r, x r 0 = 0) (h₀' : ∀ r, x' r 0 = 0) (hW : ∀ r k, |w r k 0| ≤ 1 / 1000)
     {τ : Fin N → ℝ} (hτ : ∀ r, 0 ≤ τ r) {v : ℝ≥0} (hv : (1 / 10 ^ 6 : ℝ) ≤ v)
     {A : Set (Fin N → Fin 1 → ℝ)} (hA : MeasurableSet A)
     (hadv : (1 / 2 : ℝ) ≤ |(Measure.pi fun r => Measure.pi fun _ : Fin 1 => gaussianReal
           ((lcG.toSystem.C *ᵥ x r (τ r) +
-            lcG.toSystem.D *ᵥ LTISystem.zeroOrderHold T (w r) (τ r)) 0) v).real A -
+            lcG.toSystem.D *ᵥ zeroOrderHold T (w r) (τ r)) 0) v).real A -
         (Measure.pi fun r => Measure.pi fun _ : Fin 1 => gaussianReal
           ((esrG.toSystem.C *ᵥ x' r (τ r) +
-            esrG.toSystem.D *ᵥ LTISystem.zeroOrderHold T (w r) (τ r)) 0) v).real A|) :
+            esrG.toSystem.D *ᵥ zeroOrderHold T (w r) (τ r)) 0) v).real A|) :
     1868 ≤ N := by
   have hs : ∀ r, ∑ k : Fin 1, ((lcG.toSystem.C *ᵥ x r (τ r) +
-        lcG.toSystem.D *ᵥ LTISystem.zeroOrderHold T (w r) (τ r)) 0 -
+        lcG.toSystem.D *ᵥ zeroOrderHold T (w r) (τ r)) 0 -
       (esrG.toSystem.C *ᵥ x' r (τ r) +
-        esrG.toSystem.D *ᵥ LTISystem.zeroOrderHold T (w r) (τ r)) 0) ^ 2 ≤
+        esrG.toSystem.D *ᵥ zeroOrderHold T (w r) (τ r)) 0) ^ 2 ≤
       ((1/1000 + 11607/524288) * (1 / 1000)) ^ 2 := fun r => by
     have h := esr_sampled_sub_le (hx r) (hx' r) (h₀ r) (h₀' r) (hW r) one_pos (hτ r) 1
     simpa using h

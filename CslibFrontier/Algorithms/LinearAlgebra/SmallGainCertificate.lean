@@ -13,9 +13,9 @@ public import CslibFrontier.Foundations.Analysis.ODE.Feedback
 /-!
 # Kernel-checked small-gain certificates on frequency bands
 
-The small-gain theorem `LTISystem.feedback_isHurwitz_of_norm_loop_le` needs a bound
-`|σ H₂(iω) H₁(iω)| ≤ ρ < 1` for every real `ω`. For rational SISO models this module certifies
-such a bound band by band with the gain checks of
+The small-gain theorem `Cslib.ForMathlib.LTISystem.feedback_isHurwitz_of_norm_loop_le` needs a
+bound `|σ H₂(iω) H₁(iω)| ≤ ρ < 1` for every real `ω`. For rational SISO models this module
+certifies such a bound band by band with the gain checks of
 `CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate`.
 
 A list of bands with lower edges `lo₀ = 0, lo₁, …, lo_k` stands for `[lo₀, lo₁], [lo₁, lo₂], …,
@@ -30,7 +30,7 @@ them (`Cslib.LinearAlgebra.exists_mem_coverBands`).
   gains exceeds `1`.
 * **Gain below one** (`Cslib.LinearAlgebra.gainBelowOneCheck`). Each band carries a bound `g < 1`
   on `|H|²`; this certifies `|H(iω)| ≤ ρ < 1` for all `ω`, the hypothesis of the robust-stability
-  form `LTISystem.feedback_isHurwitz_of_norm_le`.
+  form `Cslib.ForMathlib.LTISystem.feedback_isHurwitz_of_norm_le`.
 
 Both checks are Boolean functions closed by `decide +kernel`. They concern the transfer functions
 only: the Hurwitz property of the two state matrices is a separate certificate (for instance
@@ -54,6 +54,7 @@ public section
 
 open Complex
 open Cslib.ForMathlib.Matrix (IsHurwitz)
+open Cslib.ForMathlib.LTISystem (WellPosed feedback)
 
 namespace Cslib.LinearAlgebra
 
@@ -112,7 +113,8 @@ accepted by `RatLTI.gainLe` and is below `1`. -/
 
 /-- **Loop gain from squared gain bounds.** If `‖z₁‖² ≤ g₁` and `‖z₂‖² ≤ g₂`, then
 `‖σ z₂ z₁‖² ≤ σ² g₁ g₂`, with the bound computed in `ℚ`. Applied to `z₁ = H₁(i ω)` and
-`z₂ = H₂(i ω)`, it bounds the loop gain of `LTISystem.feedback_isHurwitz_of_norm_loop_le`. -/
+`z₂ = H₂(i ω)`, it bounds the loop gain of
+`Cslib.ForMathlib.LTISystem.feedback_isHurwitz_of_norm_loop_le`. -/
 theorem sq_norm_ratCast_mul_mul_le {z₁ z₂ : ℂ} {σ g₁ g₂ : ℚ} (h₁ : ‖z₁‖ ^ 2 ≤ g₁)
     (h₂ : ‖z₂‖ ^ 2 ≤ g₂) : ‖((σ : ℝ) : ℂ) * (z₂ * z₁)‖ ^ 2 ≤ ((σ * σ * (g₁ * g₂) : ℚ) : ℝ) := by
   rw [norm_mul, norm_mul, mul_pow, mul_pow, Complex.norm_real, Real.norm_eq_abs, sq_abs]
@@ -162,12 +164,12 @@ theorem norm_le_of_gainBelowOneCheck {G : RatLTI n 1 1} {bands : List GainBand}
 the loop with sign (or gain) `σ` is well-posed, and the banded loop-gain check accepts, then the
 closed loop is internally stable: its state matrix is Hurwitz. -/
 theorem feedback_isHurwitz_of_loopGainCheck {G₁ : RatLTI n₁ 1 1} {G₂ : RatLTI n₂ 1 1}
-    {σ : ℚ} {bands : List LoopBand} (hw : G₁.toSystem.WellPosed G₂.toSystem σ)
+    {σ : ℚ} {bands : List LoopBand} (hw : WellPosed G₁.toSystem G₂.toSystem σ)
     (h₁ : IsHurwitz G₁.toSystem.A) (h₂ : IsHurwitz G₂.toSystem.A)
     (h : loopGainCheck G₁ G₂ σ bands = true) :
-    IsHurwitz (G₁.toSystem.feedback G₂.toSystem σ hw).A := by
+    IsHurwitz (feedback G₁.toSystem G₂.toSystem σ hw).A := by
   obtain ⟨ρ, hρ, hL⟩ := norm_loop_le_of_loopGainCheck h
-  exact LTISystem.feedback_isHurwitz_of_norm_loop_le hw h₁ h₂ hρ hL
+  exact Cslib.ForMathlib.LTISystem.feedback_isHurwitz_of_norm_loop_le hw h₁ h₂ hρ hL
 
 /-- **Banded small gain against a unit-bounded block.** If the state matrix of the SISO model
 `G` is Hurwitz and the check `|H| < 1` accepts, then for every SISO system `Δ` with a Hurwitz
@@ -175,15 +177,15 @@ state matrix and `|Δ(iω)| ≤ 1` for all `ω`, every well-posed feedback loop 
 `|σ| ≤ 1` is internally stable: the supplied realization has a Hurwitz state matrix. With `G` a
 model of `-W₂ T` this is the small-gain step of the sufficiency proof of the robust-stability
 test for multiplicative uncertainty; relating the realization to the perturbed plant–controller
-loop is client work (see `LTISystem.feedback_isHurwitz_of_norm_le`). -/
+loop is client work (see `Cslib.ForMathlib.LTISystem.feedback_isHurwitz_of_norm_le`). -/
 theorem feedback_isHurwitz_of_gainBelowOneCheck {G : RatLTI n 1 1} {bands : List GainBand}
     {k : Type*} [Fintype k] [DecidableEq k] {Δ : LTISystem k (Fin 1) (Fin 1)} {σ : ℝ}
-    (hw : G.toSystem.WellPosed Δ σ) (hG : IsHurwitz G.toSystem.A) (hΔ : IsHurwitz Δ.A)
+    (hw : WellPosed G.toSystem Δ σ) (hG : IsHurwitz G.toSystem.A) (hΔ : IsHurwitz Δ.A)
     (hσ : |σ| ≤ 1) (hΔ1 : ∀ ω : ℝ, ‖Δ.transferFunction (ω * I) 0 0‖ ≤ 1)
     (h : gainBelowOneCheck G bands = true) :
-    IsHurwitz (G.toSystem.feedback Δ σ hw).A := by
+    IsHurwitz (feedback G.toSystem Δ σ hw).A := by
   obtain ⟨ρ, hρ, hG1⟩ := norm_le_of_gainBelowOneCheck h
-  exact LTISystem.feedback_isHurwitz_of_norm_le hw hG hΔ hσ hρ hG1 hΔ1
+  exact Cslib.ForMathlib.LTISystem.feedback_isHurwitz_of_norm_le hw hG hΔ hσ hρ hG1 hΔ1
 
 end RatLTI
 

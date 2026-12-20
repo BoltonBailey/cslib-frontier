@@ -46,6 +46,7 @@ namespace CslibFrontierTests.SmallGain
 
 open Complex Matrix Cslib.LinearAlgebra Mathlib.Tactic.Matrix
 open Cslib.ForMathlib.Matrix (IsHurwitz)
+open Cslib.ForMathlib.LTISystem (WellPosed feedback wellPosed_of_D_eq_zero feedback_A_of_D_eq_zero)
 
 /-! ### Helpers -/
 
@@ -102,16 +103,16 @@ theorem D_lowPass : lowPass.toSystem.D = 0 := by
   simp [lowPass, RatLTI.toSystem, ofLists_apply, ofList_apply]
 
 theorem wellPosed_lowPass {k : ℕ} (G₂ : RatLTI k 1 1) (σ : ℚ) :
-    lowPass.toSystem.WellPosed G₂.toSystem σ :=
-  LTISystem.wellPosed_of_D_eq_zero _ _ D_lowPass
+    WellPosed lowPass.toSystem G₂.toSystem σ :=
+  wellPosed_of_D_eq_zero _ _ D_lowPass
 
 /-! ### The counterexample -/
 
 /-- The positive-feedback loop of two copies of `2 / (s + 1)` has the eigenvalue `1`. -/
 theorem not_isHurwitz_counterexample :
-    ¬ IsHurwitz (lowPass.toSystem.feedback lowPass.toSystem ((1 : ℚ) : ℝ)
+    ¬ IsHurwitz (feedback lowPass.toSystem lowPass.toSystem ((1 : ℚ) : ℝ)
       (wellPosed_lowPass lowPass 1)).A := by
-  rw [LTISystem.feedback_A_of_D_eq_zero _ _ _ D_lowPass]
+  rw [feedback_A_of_D_eq_zero _ _ _ D_lowPass]
   refine not_isHurwitz_of_mulVec_eq_zero (μ := 1) (by simp) (v := fun _ => 1)
     (fun h => one_ne_zero (congrFun h (Sum.inl 0))) ?_
   ext x
@@ -150,7 +151,7 @@ theorem splitBands_ok : loopGainCheck lowPass highPass 1 splitBands = true := by
 
 /-- **The banded loop is internally stable.** -/
 theorem isHurwitz_banded :
-    IsHurwitz (lowPass.toSystem.feedback highPass.toSystem ((1 : ℚ) : ℝ)
+    IsHurwitz (feedback lowPass.toSystem highPass.toSystem ((1 : ℚ) : ℝ)
       (wellPosed_lowPass highPass 1)).A :=
   RatLTI.feedback_isHurwitz_of_loopGainCheck _ isHurwitz_lowPass isHurwitz_highPass splitBands_ok
 
@@ -204,8 +205,8 @@ theorem D_lcFilter : lcFilter.toSystem.D = 0 := by
   simp [lcFilter, RatLTI.toSystem, ofLists_apply, ofList_apply]
 
 theorem wellPosed_lcFilter {k : ℕ} (G₂ : RatLTI k 1 1) (σ : ℚ) :
-    lcFilter.toSystem.WellPosed G₂.toSystem σ :=
-  LTISystem.wellPosed_of_D_eq_zero _ _ D_lcFilter
+    WellPosed lcFilter.toSystem G₂.toSystem σ :=
+  wellPosed_of_D_eq_zero _ _ D_lcFilter
 
 /-- The load's incremental conductance `g` as a system without state. -/
 def load (g : ℚ) : RatLTI 0 1 1 := ⟨[], [], [[]], [[g]]⟩
@@ -216,7 +217,7 @@ theorem lc_stable_ok : loopGainCheck lcFilter (load (-1 / 12)) (-1) [⟨0, 102, 
 
 /-- **The filter with the load `g = -1/12` is internally stable.** -/
 theorem isHurwitz_lc_stable :
-    IsHurwitz (lcFilter.toSystem.feedback (load (-1 / 12)).toSystem ((-1 : ℚ) : ℝ)
+    IsHurwitz (feedback lcFilter.toSystem (load (-1 / 12)).toSystem ((-1 : ℚ) : ℝ)
       (wellPosed_lcFilter _ _)).A :=
   RatLTI.feedback_isHurwitz_of_loopGainCheck _ isHurwitz_lcFilter (isHurwitz_fin_zero _)
     lc_stable_ok
@@ -224,11 +225,11 @@ theorem isHurwitz_lc_stable :
 /-- **The filter with the load `g = -1/5` is unstable**: the closed-loop state matrix
 `[[-1/10, -1], [1, 1/5]]` has trace `1/10 > 0`. -/
 theorem not_isHurwitz_lc_unstable :
-    ¬ IsHurwitz (lcFilter.toSystem.feedback (load (-1 / 5)).toSystem ((-1 : ℚ) : ℝ)
+    ¬ IsHurwitz (feedback lcFilter.toSystem (load (-1 / 5)).toSystem ((-1 : ℚ) : ℝ)
       (wellPosed_lcFilter _ _)).A := by
   intro h
   have ht := trace_nonpos_of_isHurwitz h
-  rw [LTISystem.feedback_A_of_D_eq_zero _ _ _ D_lcFilter, Matrix.trace_fromBlocks] at ht
+  rw [feedback_A_of_D_eq_zero _ _ _ D_lcFilter, Matrix.trace_fromBlocks] at ht
   simp [lcFilter, load, RatLTI.toSystem, ofLists_apply, ofList_apply, Matrix.trace,
     Fin.sum_univ_two, Matrix.mul_apply] at ht
   norm_num at ht
@@ -255,8 +256,8 @@ theorem halfLowPass_ok : gainBelowOneCheck halfLowPass [⟨0, 1 / 4⟩] = true :
 example {k : Type*} [Fintype k] [DecidableEq k] (Δ : LTISystem k (Fin 1) (Fin 1))
     (hΔ : IsHurwitz Δ.A) (hΔ1 : ∀ ω : ℝ, ‖Δ.transferFunction (ω * I) 0 0‖ ≤ 1) {σ : ℝ}
     (hσ : |σ| ≤ 1) :
-    IsHurwitz (halfLowPass.toSystem.feedback Δ σ
-      (LTISystem.wellPosed_of_D_eq_zero _ _ D_lowPass)).A :=
+    IsHurwitz (feedback halfLowPass.toSystem Δ σ
+      (wellPosed_of_D_eq_zero _ _ D_lowPass)).A :=
   RatLTI.feedback_isHurwitz_of_gainBelowOneCheck _
     (isHurwitz_of_isExponentiallyStable
       (LyapunovCert.isExponentiallyStable_of_check halfLowPassCert_ok)) hΔ hσ hΔ1 halfLowPass_ok

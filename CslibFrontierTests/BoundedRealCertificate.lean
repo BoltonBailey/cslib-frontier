@@ -71,7 +71,7 @@ example : ((199 / 100 : ℚ) : ℝ) < ‖rot.toSystem.transferFunction (((0 : �
 
 /-- **A nonsymmetric storage matrix.** For `P = [[1, 2], [0, 1]]` the recomputed rows of
 `-M = [[2 P - I, -P B], [-Bᵀ P, 2 I]]` have the lower-left block `-Bᵀ P = [[-1, -3], [1, 1]]`, as
-in `LTISystem.boundedRealMatrix`, and not `-(P B)ᵀ = [[-3, -1], [-1, -1]]`. -/
+in `Cslib.ForMathlib.LTISystem.boundedRealMatrix`, and not `-(P B)ᵀ = [[-3, -1], [-1, -1]]`. -/
 example : rot.boundedRealRows [[1, 2], [0, 1]] 2 =
     [[1, 4, -3, -1], [0, 1, -1, -1], [-1, -3, 2, 0], [1, 1, 0, 2]] := by
   decide +kernel
@@ -131,8 +131,9 @@ theorem g₁_wf : g₁.check = true := by decide +kernel
 
 /-- **The loop with gain `σ = -7/5` is internally stable**, by small gain:
 `σ² γ₁² γ₂² = 196/225 < 1`. -/
-example : Cslib.ForMathlib.Matrix.IsHurwitz (g₁.toSystem.feedback g₂.toSystem (-7 / 5 : ℚ)
-    (LTISystem.wellPosed_of_D_eq_zero _ _ (g₁.toSystem_D g₁_wf))).A := by
+example : Cslib.ForMathlib.Matrix.IsHurwitz (Cslib.ForMathlib.LTISystem.feedback g₁.toSystem
+    g₂.toSystem (-7 / 5 : ℚ)
+    (Cslib.ForMathlib.LTISystem.wellPosed_of_D_eq_zero _ _ (g₁.toSystem_D g₁_wf))).A := by
   refine BoundedRealCert.feedback_isHurwitz g₁_check g₂_check (by norm_num) _
 
 end CslibFrontierTests.BoundedRealCertificate
@@ -256,9 +257,11 @@ theorem upstream_unbounded :
 
 /-- **The cascade is not Lyapunov stable**, from the oscillator's certificate alone. -/
 theorem downstream_not_isLyapunovStable :
-    ¬(toEuclideanCLM (𝕜 := ℝ) (lag.toSystem.series osc.toSystem).A).IsLyapunovStable := fun hs =>
+    ¬(toEuclideanCLM (𝕜 := ℝ)
+      (Cslib.ForMathlib.LTISystem.series lag.toSystem osc.toSystem).A).IsLyapunovStable :=
+  fun hs =>
   InstabilityCert.not_isLyapunovStable_of_check certOsc_ok (by norm_num [certOsc])
-    (LTISystem.isLyapunovStable_of_series hs).2
+    (Cslib.ForMathlib.LTISystem.isLyapunovStable_of_series hs).2
 
 /-- **The oscillator's growth bound holds for the cascade** from `(0, x₀)`. -/
 theorem downstream_growth {t : ℝ} (ht : 0 ≤ t) :
@@ -266,7 +269,8 @@ theorem downstream_growth {t : ℝ} (ht : 0 ≤ t) :
         (ofLists 2 2 Posc).map ((↑) : ℚ → ℝ) *ᵥ (fun i => ((ofList 2 certOsc.x₀ i : ℚ) : ℝ))) /
         ‖toEuclideanCLM (𝕜 := ℝ) ((ofLists 2 2 Posc).map ((↑) : ℚ → ℝ))‖) *
         Real.exp (certOsc.rate * t) ≤
-      ‖WithLp.toLp 2 (NormedSpace.exp (t • (lag.toSystem.series osc.toSystem).A) *ᵥ
+      ‖WithLp.toLp 2 (NormedSpace.exp
+        (t • (Cslib.ForMathlib.LTISystem.series lag.toSystem osc.toSystem).A) *ᵥ
         Sum.elim 0 (fun i => ((ofList 2 certOsc.x₀ i : ℚ) : ℝ)))‖ :=
   InstabilityCert.sqrt_mul_exp_le_norm_series_right lag certOsc_ok ht
 

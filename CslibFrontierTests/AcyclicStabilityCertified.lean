@@ -28,8 +28,8 @@ numeric bound for the composite.
 * **Three stages.** A second RC section (`τ = 1/2000 s`) is driven by the Sallen–Key output, with
   coupling `(0, 2000)`. With `γ = 1000`, `δ = 250` and `c = 1/675 ≥ 1/(250 e)`, the cascade
   `(rc.series sk).series rc2` on `Fin 4` satisfies `‖x t‖ ≤ 94 exp (-500 t) ‖x 0‖`
-  (`Matrix.norm_le_of_sigma_stages`; the constant `cascadeConst` is `205166/2187 ≈ 93.8`,
-  computed in `ℚ`).
+  (`Cslib.ForMathlib.Matrix.norm_le_of_sigma_stages`; the constant
+  `Cslib.ForMathlib.Matrix.cascadeConst` is `205166/2187 ≈ 93.8`, computed in `ℚ`).
 
 Each `decide +kernel` check below takes at most about 40 ms (single-threaded profile: the
 Sallen–Key certificate 38 ms, the coupling check of the chain 41 ms, the others 5–24 ms).
@@ -40,6 +40,8 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.AcyclicStabilityCertified
 
 open Set Matrix Cslib.LinearAlgebra Mathlib.Tactic.Matrix
+open Cslib.ForMathlib.Matrix (cascadeConst cascadeConst_map norm_le_of_sigma_stages
+  norm_le_of_submatrix_equiv)
 
 /-- The `1 × 1` witness of the zero matrix. -/
 def zero₁ : LDLCert := ⟨[[1]], [0]⟩
@@ -124,9 +126,10 @@ theorem filter_coupling :
 theorem filter_norm_le_mul (x : ℝ → EuclideanSpace ℝ (Fin 3))
     (hx : (toEuclideanCLM (𝕜 := ℝ) filter.toSystem.A).IsTrajectoryOn x (Ici 0)) {t : ℝ}
     (ht : 0 ≤ t) : ‖x t‖ ≤ (11 / 3 + 40000 / 3 * t) * Real.exp (-(1000 * t)) * ‖x 0‖ := by
-  rw [filter, RatLTI.toSystem_series, LTISystem.reindexState_A] at hx
-  have h := norm_le_of_submatrix_equiv finSumFinEquiv.symm (LTISystem.norm_le_series
-    zero_le_one (by norm_num) (by norm_num) filter_coupling rc_bound sk_bound) x hx t ht
+  rw [filter, RatLTI.toSystem_series, Cslib.ForMathlib.LTISystem.reindexState_A] at hx
+  have h := norm_le_of_submatrix_equiv finSumFinEquiv.symm
+    (Cslib.ForMathlib.LTISystem.norm_le_series zero_le_one (by norm_num) (by norm_num)
+      filter_coupling rc_bound sk_bound) x hx t ht
   rw [show min (1000 : ℝ) 5000 = 1000 by norm_num] at h
   convert h using 3
   ring
@@ -136,10 +139,10 @@ theorem filter_norm_le_mul (x : ℝ → EuclideanSpace ℝ (Fin 3))
 theorem filter_norm_le (x : ℝ → EuclideanSpace ℝ (Fin 3))
     (hx : (toEuclideanCLM (𝕜 := ℝ) filter.toSystem.A).IsTrajectoryOn x (Ici 0)) {t : ℝ}
     (ht : 0 ≤ t) : ‖x t‖ ≤ 14 * Real.exp (-(500 * t)) * ‖x 0‖ := by
-  rw [filter, RatLTI.toSystem_series, LTISystem.reindexState_A] at hx
+  rw [filter, RatLTI.toSystem_series, Cslib.ForMathlib.LTISystem.reindexState_A] at hx
   have h := norm_le_of_submatrix_equiv finSumFinEquiv.symm
-    (LTISystem.norm_le_series_of_lt (α := 500) zero_le_one (by norm_num) (by norm_num)
-      filter_coupling rc_bound sk_bound (by norm_num)) x hx t ht
+    (Cslib.ForMathlib.LTISystem.norm_le_series_of_lt (α := 500) zero_le_one (by norm_num)
+      (by norm_num) filter_coupling rc_bound sk_bound (by norm_num)) x hx t ht
   rw [show min (1000 : ℝ) 5000 = 1000 by norm_num] at h
   refine h.trans ?_
   have he := Real.exp_one_gt_d9

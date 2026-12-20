@@ -36,11 +36,13 @@ Only index-one circuits are covered: the hypothesis is an index-one decoupling o
 The proof has two steps.
 
 * The state dimension of every index-one decoupling is `rank E`
-  (`DescriptorSystem.IndexOneDecoupling.card_eq_rank`), so it does not depend on the decoupling.
+  (`Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling.card_eq_rank`), so it does not depend on
+  the decoupling.
 * A row of `E` vanishes unless it is the element equation of a capacitor or an inductor, so
   `rank E ≤ #C + #L` (`Netlist.rank_E_le_reactiveCount`).
 
-The degree bound for a system with `rank E` states is `LTISystem.transferFunction_eq_div`.
+The degree bound for a system with `rank E` states is
+`Cslib.ForMathlib.LTISystem.transferFunction_eq_div`.
 
 `rank E` is the sharp count, and it can be smaller than `#C + #L`: two capacitors in parallel
 give one state (the tests check this). For RLC networks the classical count is the number of
@@ -80,6 +82,8 @@ formula is stated for RLC networks.
 public section
 
 open Matrix Polynomial Cslib.LinearAlgebra
+open Cslib.ForMathlib.LTISystem (numerator transferFunction_eq_div natDegree_numerator_le)
+open Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling (card_eq_rank)
 
 namespace Cslib.Electrical
 
@@ -138,10 +142,10 @@ theorem exists_transferFunction_eq_div_rank (D : c.mna.IndexOneDecoupling κ ρ)
     ∃ P Q : ℝ[X], Q = (D.realization H).A.charpoly ∧ P.natDegree ≤ c.mna.E.rank ∧
       Q.natDegree = c.mna.E.rank ∧ ∀ s : ℂ, aeval s Q ≠ 0 →
         (D.realization H).transferFunction s o q = aeval s P / aeval s Q := by
-  refine ⟨(D.realization H).numerator o q, (D.realization H).A.charpoly, rfl, ?_, ?_,
-    fun s hs => (D.realization H).transferFunction_eq_div hs o q⟩
-  · exact D.card_eq_rank ▸ (D.realization H).natDegree_numerator_le o q
-  · rw [charpoly_natDegree_eq_dim, D.card_eq_rank]
+  refine ⟨numerator (D.realization H) o q, (D.realization H).A.charpoly, rfl, ?_, ?_,
+    fun s hs => transferFunction_eq_div (D.realization H) hs o q⟩
+  · exact card_eq_rank D ▸ natDegree_numerator_le (D.realization H) o q
+  · rw [charpoly_natDegree_eq_dim, card_eq_rank D]
 
 /-- **Each transfer entry of an index-one linear circuit has degree at most `#C + #L`.** For an
 index-one decoupling `D` of a netlist's modified nodal equations and an output map `H`, each entry

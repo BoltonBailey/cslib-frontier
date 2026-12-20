@@ -14,9 +14,9 @@ import Mathlib.Analysis.Calculus.Deriv.Prod
 /-!
 # Explicit decay constants for acyclic networks of many stages
 
-`Matrix.norm_le_of_fromBlocks_zero₁₂_of_lt` bounds the trajectories of a two-block cascade
-`[[A₁, 0], [K, A₂]]` from decay bounds `‖xᵢ t‖ ≤ Mᵢ exp (-αᵢ t) ‖xᵢ 0‖` of the stages and a
-Frobenius bound on the coupling `K`. This file iterates it over a finite acyclic network of
+`Cslib.ForMathlib.Matrix.norm_le_of_fromBlocks_zero₁₂_of_lt` bounds the trajectories of a two-block
+cascade `[[A₁, 0], [K, A₂]]` from decay bounds `‖xᵢ t‖ ≤ Mᵢ exp (-αᵢ t) ‖xᵢ 0‖` of the stages and
+a Frobenius bound on the coupling `K`. This file iterates it over a finite acyclic network of
 `N + 1` stages, splitting off the last stage at each step: the first `a + 1` stages form a cascade
 whose output drives stage `a + 1`.
 
@@ -33,45 +33,48 @@ whose product grows like `2 ^ (N ^ 2 / 2)`.
 ## The constant
 
 With `c ≥ 1 / (e δ)` (stated as `1 ≤ e δ c`, so that `c` may be rational), the constant is the
-recursion `Matrix.cascadeConst M k c`:
+recursion `Cslib.ForMathlib.Matrix.cascadeConst M k c`:
 
 `C 0 = M 0`, `C (a + 1) = C a + M (a + 1) + C a M (a + 1) k (a + 1) c`,
 
 where `M a` is the decay constant of stage `a` and `k a` bounds the Frobenius norm of all the
 couplings into stage `a`. It is defined over any type with `+` and `*`, so a client computes it in
-`ℚ` and casts (`Matrix.cascadeConst_map`).
+`ℚ` and casts (`Cslib.ForMathlib.Matrix.cascadeConst_map`).
 
 ## Two forms
 
-* `Matrix.norm_le_of_blockTriangular_stages`: a state matrix on any `ι` with a stage map
-  `b : ι → ℕ`, block lower triangular (`A.BlockTriangular (OrderDual.toDual ∘ b)`: a state of
-  stage `b j` drives a state of stage `b i` only if `b j ≤ b i`), the stages being the diagonal
-  blocks `A.toSquareBlock b a`.
-* `Matrix.norm_le_of_sigma_stages`: the state `Σ a : Fin (N + 1), κ a` lists the states of each
-  stage, and the stages are the blocks `A.submatrix (Sigma.mk a) (Sigma.mk a)` on the stages' own
-  state types, which is the form a client with one certificate per stage uses.
+* `Cslib.ForMathlib.Matrix.norm_le_of_blockTriangular_stages`: a state matrix on any `ι` with a
+  stage map `b : ι → ℕ`, block lower triangular (`A.BlockTriangular (OrderDual.toDual ∘ b)`: a
+  state of stage `b j` drives a state of stage `b i` only if `b j ≤ b i`), the stages being the
+  diagonal blocks `A.toSquareBlock b a`.
+* `Cslib.ForMathlib.Matrix.norm_le_of_sigma_stages`: the state `Σ a : Fin (N + 1), κ a` lists the
+  states of each stage, and the stages are the blocks `A.submatrix (Sigma.mk a) (Sigma.mk a)` on
+  the stages' own state types, which is the form a client with one certificate per stage uses.
 
 Relabelling the state by an equivalence preserves decay bounds
-(`Matrix.norm_le_of_submatrix_equiv`); this moves bounds between `Fin n` and these forms, and
-through `LTISystem.reindexState`.
+(`Cslib.ForMathlib.Matrix.norm_le_of_submatrix_equiv`); this moves bounds between `Fin n` and
+these forms, and through `Cslib.ForMathlib.LTISystem.reindexState`.
 
 The qualitative statement needs nothing new: a block triangular matrix is Hurwitz iff its
-diagonal blocks are (`Matrix.BlockTriangular.isHurwitz_iff`), and it decays at every rate below
-the spectral abscissae of its blocks (`Matrix.BlockTriangular.exists_norm_le`), which decay
-bounds of the blocks provide through `Matrix.re_le_of_forall_norm_le`.
+diagonal blocks are (`Cslib.ForMathlib.Matrix.BlockTriangular.isHurwitz_iff`), and it decays at
+every rate below the spectral abscissae of its blocks
+(`Cslib.ForMathlib.Matrix.BlockTriangular.exists_norm_le`), which decay bounds of the blocks
+provide through `Matrix.re_le_of_forall_norm_le`.
 
 ## Main results
 
-* `Matrix.norm_le_of_submatrix_equiv`
-* `Matrix.cascadeConst`, `Matrix.cascadeConst_map`, `Matrix.cascadeConst_nonneg`
-* `Matrix.norm_le_of_blockTriangular_stages`, `Matrix.norm_le_of_sigma_stages`
+* `Cslib.ForMathlib.Matrix.norm_le_of_submatrix_equiv`
+* `Cslib.ForMathlib.Matrix.cascadeConst`, `Cslib.ForMathlib.Matrix.cascadeConst_map`,
+  `Cslib.ForMathlib.Matrix.cascadeConst_nonneg`
+* `Cslib.ForMathlib.Matrix.norm_le_of_blockTriangular_stages`,
+  `Cslib.ForMathlib.Matrix.norm_le_of_sigma_stages`
 -/
 
 public section
 
-open Set
+open Set Matrix
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
 variable {m n ι : Type*} [Fintype m] [DecidableEq m] [Fintype n] [DecidableEq n] [Fintype ι]
   [DecidableEq ι]
@@ -329,4 +332,4 @@ theorem norm_le_of_sigma_stages {N : ℕ} {κ : Fin (N + 1) → Type*} [∀ a, F
     rw [hmat]
     exact norm_le_of_submatrix_equiv _ (hS _)
 
-end Matrix
+end Cslib.ForMathlib.Matrix

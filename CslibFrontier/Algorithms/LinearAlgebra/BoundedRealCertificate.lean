@@ -43,7 +43,7 @@ bounded-real lemma of `CslibFrontier.Foundations.Analysis.ODE.BoundedReal`:
   (`BoundedRealCert.integrableOn_Ioi_and_integral_output_le`);
 * for two certified SISO systems with `σ² γ₁² γ₂² < 1`, internal stability of every well-posed
   feedback loop with sign or gain `σ` (`BoundedRealCert.feedback_isHurwitz`), by the small-gain
-  theorem `LTISystem.feedback_isHurwitz_of_norm_loop_le` and the loop-gain step
+  theorem `Cslib.ForMathlib.LTISystem.feedback_isHurwitz_of_norm_loop_le` and the loop-gain step
   `Cslib.LinearAlgebra.sq_norm_ratCast_mul_mul_le` of the banded small-gain checker.
 
 Unlike the per-entry checks of `CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate`,
@@ -149,7 +149,7 @@ with rows `P` and the squared gain `γsq`, recomputed blockwise. -/
 theorem map_ofLists_boundedRealRows (P : List (List ℚ)) (γsq : ℚ) :
     ((ofLists (n + m) (n + m) (G.boundedRealRows P γsq)).map ((↑) : ℚ → ℝ)).submatrix
         finSumFinEquiv finSumFinEquiv =
-      -G.toSystem.boundedRealMatrix ((ofLists n n P).map (↑)) γsq := by
+      -Cslib.ForMathlib.LTISystem.boundedRealMatrix G.toSystem ((ofLists n n P).map (↑)) γsq := by
   have hsub : ∀ {k l : ℕ} (X Y : List (List ℚ)),
       ofLists k l (rowsMap₂ (· - ·) k l X Y) = ofLists k l X - ofLists k l Y := fun X Y => by
     rw [ofLists_rowsMap₂]; rfl
@@ -159,7 +159,7 @@ theorem map_ofLists_boundedRealRows (P : List (List ℚ)) (γsq : ℚ) :
   have hγ : (γsq • (1 : Matrix (Fin m) (Fin m) ℚ)).map ((↑) : ℚ → ℝ) = (γsq : ℝ) • 1 := by
     ext i j; by_cases h : i = j <;> simp [h]
   rw [submatrix_map, boundedRealRows, submatrix_ofLists_ofFn, fromBlocks_map,
-    LTISystem.boundedRealMatrix, fromBlocks_neg]
+    Cslib.ForMathlib.LTISystem.boundedRealMatrix, fromBlocks_neg]
   simp only [hsub, hneg, ofLists_lyapunovResidual, ofLists_rowsGram, ofLists_rowsScalar,
     ofLists_rowsMul, ofLists_transpose, Matrix.map_sub _ Rat.cast_sub,
     Matrix.map_neg _ Rat.cast_neg, Matrix.map_add _ Rat.cast_add, Matrix.map_mul_ratCast,
@@ -202,7 +202,8 @@ variable {c G} {γsq : ℚ}
 `P ⪰ 0` and a negative semidefinite bounded-real matrix, over `ℝ`. -/
 theorem sound (h : c.check G γsq = true) :
     0 ≤ γsq ∧ IsHurwitz G.toSystem.A ∧ ((ofLists n n c.P).map ((↑) : ℚ → ℝ)).PosSemidef ∧
-      (-G.toSystem.boundedRealMatrix ((ofLists n n c.P).map (↑)) γsq).PosSemidef := by
+      (-Cslib.ForMathlib.LTISystem.boundedRealMatrix G.toSystem
+        ((ofLists n n c.P).map (↑)) γsq).PosSemidef := by
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨hγ, hs⟩, hP⟩, hM⟩ := h
   refine ⟨hγ, isHurwitz_of_isExponentiallyStable (LyapunovCert.isExponentiallyStable_of_check hs),
@@ -217,8 +218,8 @@ theorem sq_norm_transferFunction_mulVec_le (h : c.check G γsq = true) (ω : ℝ
     ‖WithLp.toLp 2 (G.toSystem.transferFunction (ω * I) *ᵥ v)‖ ^ 2 ≤
       γsq * ‖WithLp.toLp 2 v‖ ^ 2 :=
   have ⟨_, hA, _, hM⟩ := sound h
-  LTISystem.sq_norm_transferFunction_mulVec_le hM
-    (LTISystem.isUnit_smul_one_sub_map_of_isHurwitz hA (by simp)) v
+  Cslib.ForMathlib.LTISystem.sq_norm_transferFunction_mulVec_le hM
+    (Cslib.ForMathlib.LTISystem.isUnit_smul_one_sub_map_of_isHurwitz hA (by simp)) v
 
 open scoped Matrix.Norms.L2Operator in
 /-- **Imaginary-axis `H∞` bound from an accepted certificate: `∀ ω : ℝ, ‖H(i ω)‖ ≤ √γ²`.** If
@@ -227,7 +228,7 @@ every real `ω`. -/
 theorem norm_transferFunction_le (h : c.check G γsq = true) (ω : ℝ) :
     ‖G.toSystem.transferFunction (ω * I)‖ ≤ Real.sqrt γsq := by
   obtain ⟨hγ, hA, _, hM⟩ := sound h
-  refine LTISystem.norm_transferFunction_le hA (P := (ofLists n n c.P).map (↑)) ?_
+  refine Cslib.ForMathlib.LTISystem.norm_transferFunction_le hA (P := (ofLists n n c.P).map (↑)) ?_
     (Real.sqrt_nonneg _) ω
   rwa [Real.sq_sqrt (by exact_mod_cast hγ)]
 
@@ -245,7 +246,8 @@ theorem integrableOn_Ioi_and_integral_output_le (h : c.check G γsq = true)
           (G.toSystem.C *ᵥ x t + G.toSystem.D *ᵥ u t) ≤
         γsq * ∫ t in Ioi 0, u t ⬝ᵥ u t :=
   have ⟨hγ, _, hP, hM⟩ := sound h
-  LTISystem.integrableOn_Ioi_and_integral_output_le hP hM (by exact_mod_cast hγ) hx hu hx₀ hu₂
+  Cslib.ForMathlib.LTISystem.integrableOn_Ioi_and_integral_output_le hP hM (by exact_mod_cast hγ)
+    hx hu hx₀ hu₂
 
 /-- The single entry of a `1 × 1` transfer function is bounded by the certified gain. -/
 private theorem sq_norm_apply_le {G : RatLTI n 1 1} (h : c.check G γsq = true) (ω : ℝ) :
@@ -256,19 +258,19 @@ private theorem sq_norm_apply_le {G : RatLTI n 1 1} (h : c.check G γsq = true) 
 /-- **Small gain for two certified SISO systems.** If bounded-real certificates are accepted for
 `G₁` with `γ₁²` and for `G₂` with `γ₂²`, and `σ² γ₁² γ₂² < 1`, then every well-posed feedback
 loop of the two systems with sign or gain `σ` is internally stable: the state matrix of
-`LTISystem.feedback` is Hurwitz. -/
+`Cslib.ForMathlib.LTISystem.feedback` is Hurwitz. -/
 theorem feedback_isHurwitz {n₁ n₂ : ℕ} {G₁ : RatLTI n₁ 1 1} {G₂ : RatLTI n₂ 1 1}
     {c₁ c₂ : BoundedRealCert} {γ₁sq γ₂sq σ : ℚ} (h₁ : c₁.check G₁ γ₁sq = true)
     (h₂ : c₂.check G₂ γ₂sq = true) (hσ : σ * σ * (γ₁sq * γ₂sq) < 1)
-    (hw : G₁.toSystem.WellPosed G₂.toSystem σ) :
-    IsHurwitz (G₁.toSystem.feedback G₂.toSystem σ hw).A := by
+    (hw : Cslib.ForMathlib.LTISystem.WellPosed G₁.toSystem G₂.toSystem σ) :
+    IsHurwitz (Cslib.ForMathlib.LTISystem.feedback G₁.toSystem G₂.toSystem σ hw).A := by
   obtain ⟨-, hA₁, -, -⟩ := sound h₁
   obtain ⟨-, hA₂, -, -⟩ := sound h₂
   set ρ := Real.sqrt ((σ * σ * (γ₁sq * γ₂sq) : ℚ) : ℝ)
   have hρ : ρ < 1 := by
     rw [Real.sqrt_lt' one_pos, one_pow]
     exact_mod_cast hσ
-  exact LTISystem.feedback_isHurwitz_of_norm_loop_le hw hA₁ hA₂ hρ fun ω =>
+  exact Cslib.ForMathlib.LTISystem.feedback_isHurwitz_of_norm_loop_le hw hA₁ hA₂ hρ fun ω =>
     Real.le_sqrt_of_sq_le (sq_norm_ratCast_mul_mul_le (sq_norm_apply_le h₁ ω)
       (sq_norm_apply_le h₂ ω))
 

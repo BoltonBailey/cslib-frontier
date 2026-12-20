@@ -23,12 +23,12 @@ When stage 1 drives stage 2 and stage 2 cannot act back on stage 1, the state ma
 combination is block lower triangular, `[[A₁, 0], [C, A₂]]`, whatever the coupling `C`. Its
 characteristic polynomial is the product of those of the blocks
 (`Matrix.charpoly_fromBlocks_zero₁₂`), so its spectrum is the union of the blocks' spectra
-(`Matrix.spectrum_fromBlocks_zero₁₂`). With
-`Matrix.isHurwitz_iff_isExponentiallyStable`, a cascade (`LTISystem.series`) or a parallel
-connection (`LTISystem.parallel`) is exponentially stable exactly when both parts are
-(`LTISystem.isHurwitz_series_A_iff`, `LTISystem.isExponentiallyStable_series_iff`, and the
-parallel forms), for every coupling: each stage is certified once, and no certificate for the
-composite is needed.
+(`Cslib.ForMathlib.Matrix.spectrum_fromBlocks_zero₁₂`). With
+`Matrix.isHurwitz_iff_isExponentiallyStable`, a cascade (`Cslib.ForMathlib.LTISystem.series`) or a
+parallel connection (`Cslib.ForMathlib.LTISystem.parallel`) is exponentially stable exactly when
+both parts are (`Cslib.ForMathlib.LTISystem.isHurwitz_series_A_iff`,
+`Cslib.ForMathlib.LTISystem.isExponentiallyStable_series_iff`, and the parallel forms), for every
+coupling: each stage is certified once, and no certificate for the composite is needed.
 
 ## Finite acyclic networks
 
@@ -40,9 +40,9 @@ down the dual order `toDual ∘ b`. Since the order is arbitrary, we state the r
 `A.BlockTriangular b` and any linear order. The linear coupling between stages (the matrices
 `Bⱼ Kⱼᵢ Cᵢ`, including the paths through direct feedthroughs) only fills the off-diagonal blocks,
 and the diagonal blocks `A.toSquareBlock b a` are the stages' own state matrices. The network is
-Hurwitz iff every stage is (`Matrix.BlockTriangular.isHurwitz_iff`): the characteristic polynomial
-is the product of the blocks' (`Matrix.BlockTriangular.charpoly`, proved in Mathlib by induction
-on the stages in the topological order, splitting off the last stage).
+Hurwitz iff every stage is (`Cslib.ForMathlib.Matrix.BlockTriangular.isHurwitz_iff`): the
+characteristic polynomial is the product of the blocks' (`Matrix.BlockTriangular.charpoly`, proved
+in Mathlib by induction on the stages in the topological order, splitting off the last stage).
 
 This representation needs no new data structure: every realization of a network of stages with
 linear couplings, however it was assembled, has this form, and the hypothesis is a decidable
@@ -56,9 +56,9 @@ If every eigenvalue of `A` has real part below `-α`, then `ẋ = A x` decays at
 (`Matrix.exists_norm_le_of_forall_re_lt` in `Hurwitz.lean`), by stability of the shifted matrix
 `A + α • 1` (`Matrix.isHurwitz_sub_smul_one_iff`). For a cascade of stages decaying at the rates
 `α₁` and `α₂`, every eigenvalue of `Aᵢ` has `re μ ≤ -αᵢ` (`Matrix.re_le_of_forall_norm_le`), so the
-cascade decays at **every rate `α < min α₁ α₂`** (`Matrix.BlockTriangular.exists_norm_le` for
-networks; for two blocks `LTISystem.exists_norm_le_series` follows from the explicit constant
-below).
+cascade decays at **every rate `α < min α₁ α₂`**
+(`Cslib.ForMathlib.Matrix.BlockTriangular.exists_norm_le` for networks; for two blocks
+`Cslib.ForMathlib.LTISystem.exists_norm_le_series` follows from the explicit constant below).
 
 ## Explicit constants
 
@@ -68,53 +68,66 @@ operator norm and is checked entrywise. By variation of constants
 (`ContinuousLinearMap.eqOn_exp_smul_apply_add_integral_Ici`),
 `x₂ t = exp (t A₂) x₂ 0 + ∫ s in 0..t, exp ((t - s) A₂) (K x₁ s)`, so
 
-`‖x t‖ ≤ (M₁ + M₂ + M₁ M₂ k t) exp (-β t) ‖x 0‖`  (`LTISystem.norm_le_series`),
+`‖x t‖ ≤ (M₁ + M₂ + M₁ M₂ k t) exp (-β t) ‖x 0‖`  (`Cslib.ForMathlib.LTISystem.norm_le_series`),
 
 and with `t exp (-β t) ≤ exp (-α t) / (e (β - α))`, for every `α < β`,
 
 `‖x t‖ ≤ (M₁ + M₂ + M₁ M₂ k / (e (β - α))) exp (-α t) ‖x 0‖`
-(`LTISystem.norm_le_series_of_lt`).
+(`Cslib.ForMathlib.LTISystem.norm_le_series_of_lt`).
 
 The rate `β` itself holds only with the factor `t`: for two equal stages the cascade may have a
 Jordan block and the trajectory `t exp (-β t)`, which no bound `M exp (-β t)` covers (see the
 tests). A parallel connection has no coupling and loses nothing:
-`‖x t‖ ≤ max M₁ M₂ exp (-β t) ‖x 0‖` (`LTISystem.norm_le_parallel`).
+`‖x t‖ ≤ max M₁ M₂ exp (-β t) ‖x 0‖` (`Cslib.ForMathlib.LTISystem.norm_le_parallel`).
 
 ## Unstable stages
 
 Instability passes the other way. The flow of a cascade contains the flows of its stages: its
-first part is stage 1's flow (`Matrix.exp_smul_fromBlocks_zero₁₂_mulVec_comp_inl`), and the
-states `(0, x₂)` are invariant, with stage 2's flow on them
-(`Matrix.exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero`). So each stage's trajectory is bounded
-by a trajectory of the cascade from an initial state of the same norm
-(`Matrix.norm_exp_smul_mulVec_le_fromBlocks_zero₁₂`,
-`Matrix.norm_exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero`), and a Lyapunov stable or
-asymptotically stable cascade has stages of the same kind
-(`Matrix.isLyapunovStable_of_fromBlocks_zero₁₂`,
-`Matrix.isAsymptoticallyStable_of_fromBlocks_zero₁₂`, and for `LTISystem.series`
-`LTISystem.isLyapunovStable_of_series`, `LTISystem.isAsymptoticallyStable_of_series`). So an
-unstable stage in either position makes the cascade unstable. The converse fails for Lyapunov
-stability: two integrators, each Lyapunov stable, make the double integrator. The
-certificate-level forms are in `CslibFrontier.Algorithms.LinearAlgebra.CascadeInstability`.
+first part is stage 1's flow (`Cslib.ForMathlib.Matrix.exp_smul_fromBlocks_zero₁₂_mulVec_comp_inl`),
+and the states `(0, x₂)` are invariant, with stage 2's flow on them
+(`Cslib.ForMathlib.Matrix.exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero`). So each stage's
+trajectory is bounded by a trajectory of the cascade from an initial state of the same norm
+(`Cslib.ForMathlib.Matrix.norm_exp_smul_mulVec_le_fromBlocks_zero₁₂`,
+`Cslib.ForMathlib.Matrix.norm_exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero`), and a Lyapunov
+stable or asymptotically stable cascade has stages of the same kind
+(`Cslib.ForMathlib.Matrix.isLyapunovStable_of_fromBlocks_zero₁₂`,
+`Cslib.ForMathlib.Matrix.isAsymptoticallyStable_of_fromBlocks_zero₁₂`, and for
+`Cslib.ForMathlib.LTISystem.series` `Cslib.ForMathlib.LTISystem.isLyapunovStable_of_series`,
+`Cslib.ForMathlib.LTISystem.isAsymptoticallyStable_of_series`). So an unstable stage in either
+position makes the cascade unstable. The converse fails for Lyapunov stability: two integrators,
+each Lyapunov stable, make the double integrator. The certificate-level forms are in
+`CslibFrontier.Algorithms.LinearAlgebra.CascadeInstability`.
 
 ## Main results
 
-* `Matrix.spectrum_fromBlocks_zero₁₂`, `Cslib.ForMathlib.Matrix.spectrum_fromBlocks_zero₂₁`,
-  `Matrix.BlockTriangular.mem_spectrum_iff`, `Matrix.spectrum_submatrix_equiv`: the spectrum of a
-  block triangular or relabelled matrix, and `LTISystem.mem_spectrum_series_A_iff`.
-* `Matrix.isHurwitz_fromBlocks_zero₁₂_iff`, `Matrix.isHurwitz_fromBlocks_zero₂₁_iff`,
-  `Matrix.BlockTriangular.isHurwitz_iff`, `Matrix.isHurwitz_submatrix_equiv_iff`.
-* `LTISystem.isHurwitz_series_A_iff`, `LTISystem.isHurwitz_parallel_A_iff`,
-  `LTISystem.isHurwitz_reindexState_A_iff`.
-* `LTISystem.isExponentiallyStable_series_iff`, `LTISystem.isExponentiallyStable_parallel_iff`.
-* `LTISystem.exists_norm_le_series`, `Matrix.BlockTriangular.exists_norm_le`: the decay rates.
-* `Matrix.norm_le_of_fromBlocks_zero₁₂`, `Matrix.norm_le_of_fromBlocks_zero₁₂_of_lt`,
-  `Matrix.norm_le_of_fromBlocks_diagonal`, `LTISystem.norm_le_series`,
-  `LTISystem.norm_le_series_of_lt`, `LTISystem.norm_le_parallel`: explicit constants, with
-  `Matrix.norm_toLp_mulVec_le_of_sum_sq_le` for the coupling.
-* `Matrix.isLyapunovStable_of_fromBlocks_zero₁₂`,
-  `Matrix.isAsymptoticallyStable_of_fromBlocks_zero₁₂`, `LTISystem.isLyapunovStable_of_series`,
-  `LTISystem.isAsymptoticallyStable_of_series`: the stages of a stable cascade are stable.
+* `Cslib.ForMathlib.Matrix.spectrum_fromBlocks_zero₁₂`,
+  `Cslib.ForMathlib.Matrix.spectrum_fromBlocks_zero₂₁`,
+  `Cslib.ForMathlib.Matrix.BlockTriangular.mem_spectrum_iff`,
+  `Cslib.ForMathlib.Matrix.spectrum_submatrix_equiv`: the spectrum of a block triangular or
+  relabelled matrix, and `Cslib.ForMathlib.LTISystem.mem_spectrum_series_A_iff`.
+* `Cslib.ForMathlib.Matrix.isHurwitz_fromBlocks_zero₁₂_iff`,
+  `Cslib.ForMathlib.Matrix.isHurwitz_fromBlocks_zero₂₁_iff`,
+  `Cslib.ForMathlib.Matrix.BlockTriangular.isHurwitz_iff`,
+  `Cslib.ForMathlib.Matrix.isHurwitz_submatrix_equiv_iff`.
+* `Cslib.ForMathlib.LTISystem.isHurwitz_series_A_iff`,
+  `Cslib.ForMathlib.LTISystem.isHurwitz_parallel_A_iff`,
+  `Cslib.ForMathlib.LTISystem.isHurwitz_reindexState_A_iff`.
+* `Cslib.ForMathlib.LTISystem.isExponentiallyStable_series_iff`,
+  `Cslib.ForMathlib.LTISystem.isExponentiallyStable_parallel_iff`.
+* `Cslib.ForMathlib.LTISystem.exists_norm_le_series`,
+  `Cslib.ForMathlib.Matrix.BlockTriangular.exists_norm_le`: the decay rates.
+* `Cslib.ForMathlib.Matrix.norm_le_of_fromBlocks_zero₁₂`,
+  `Cslib.ForMathlib.Matrix.norm_le_of_fromBlocks_zero₁₂_of_lt`,
+  `Cslib.ForMathlib.Matrix.norm_le_of_fromBlocks_diagonal`,
+  `Cslib.ForMathlib.LTISystem.norm_le_series`,
+  `Cslib.ForMathlib.LTISystem.norm_le_series_of_lt`,
+  `Cslib.ForMathlib.LTISystem.norm_le_parallel`: explicit constants, with
+  `Cslib.ForMathlib.Matrix.norm_toLp_mulVec_le_of_sum_sq_le` for the coupling.
+* `Cslib.ForMathlib.Matrix.isLyapunovStable_of_fromBlocks_zero₁₂`,
+  `Cslib.ForMathlib.Matrix.isAsymptoticallyStable_of_fromBlocks_zero₁₂`,
+  `Cslib.ForMathlib.LTISystem.isLyapunovStable_of_series`,
+  `Cslib.ForMathlib.LTISystem.isAsymptoticallyStable_of_series`: the stages of a stable cascade are
+  stable.
 -/
 
 public section
@@ -122,7 +135,7 @@ public section
 open Set Matrix NormedSpace
 open Cslib.ForMathlib.Matrix (IsHurwitz)
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
 /-! ### Spectra of block triangular matrices -/
 
@@ -139,14 +152,6 @@ theorem spectrum_fromBlocks_zero₁₂ (A : Matrix m m K) (C : Matrix n m K) (D 
   simp only [Set.mem_union, mem_spectrum_iff_isRoot_charpoly, charpoly_fromBlocks_zero₁₂,
     Polynomial.root_mul]
 
-end Spectrum
-
-end Matrix
-
-namespace Cslib.ForMathlib.Matrix
-
-variable {K : Type*} [Field K] {m n : Type*} [Fintype m] [DecidableEq m] [Fintype n] [DecidableEq n]
-
 /-- The spectrum of a block upper triangular matrix is the union of the spectra of its diagonal
 blocks. -/
 theorem spectrum_fromBlocks_zero₂₁ (A : Matrix m m K) (B : Matrix m n K) (D : Matrix n n K) :
@@ -154,15 +159,6 @@ theorem spectrum_fromBlocks_zero₂₁ (A : Matrix m m K) (B : Matrix m n K) (D 
   ext μ
   simp only [Set.mem_union, mem_spectrum_iff_isRoot_charpoly, charpoly_fromBlocks_zero₂₁,
     Polynomial.root_mul]
-
-end Cslib.ForMathlib.Matrix
-
-namespace Matrix
-
-section Spectrum
-
-variable {K : Type*} [Field K] {m n ι α : Type*} [Fintype m] [DecidableEq m] [Fintype n]
-  [DecidableEq n] [Fintype ι] [DecidableEq ι]
 
 /-- **The spectrum of a block triangular matrix** is the union of the spectra of its diagonal
 blocks `A.toSquareBlock b a`. -/
@@ -207,8 +203,7 @@ private theorem mem_spectrum_map_fromBlocks_zero₂₁_iff (A : Matrix m m ℝ) 
     (D : Matrix n n ℝ) {μ : ℂ} :
     μ ∈ spectrum ℂ ((fromBlocks A B 0 D).map (algebraMap ℝ ℂ)) ↔
       μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)) ∨ μ ∈ spectrum ℂ (D.map (algebraMap ℝ ℂ)) := by
-  rw [fromBlocks_map, Matrix.map_zero _ (map_zero _),
-    Cslib.ForMathlib.Matrix.spectrum_fromBlocks_zero₂₁, Set.mem_union]
+  rw [fromBlocks_map, Matrix.map_zero _ (map_zero _), spectrum_fromBlocks_zero₂₁, Set.mem_union]
 
 /-- **A block lower triangular matrix is Hurwitz iff its diagonal blocks are**, whatever the
 off-diagonal block. -/
@@ -233,7 +228,7 @@ private theorem BlockTriangular.mem_spectrum_map_iff [LinearOrder α] {b : ι �
     {A : Matrix ι ι ℝ} (h : A.BlockTriangular b) {μ : ℂ} :
     μ ∈ spectrum ℂ (A.map (algebraMap ℝ ℂ)) ↔
       ∃ a, μ ∈ spectrum ℂ ((A.toSquareBlock b a).map (algebraMap ℝ ℂ)) :=
-  (h.map (algebraMap ℝ ℂ)).mem_spectrum_iff
+  BlockTriangular.mem_spectrum_iff (h.map (algebraMap ℝ ℂ))
 
 /-- **A finite acyclic network is Hurwitz iff every stage is.** If the state matrix is block
 triangular for the stage map `b`, a topological order of the stages, it is Hurwitz iff every
@@ -241,7 +236,7 @@ diagonal block, the state matrix of one stage, is Hurwitz; the coupling between 
 matter. -/
 theorem BlockTriangular.isHurwitz_iff [LinearOrder α] {b : ι → α} {A : Matrix ι ι ℝ}
     (h : A.BlockTriangular b) : IsHurwitz A ↔ ∀ a, IsHurwitz (A.toSquareBlock b a) := by
-  simp only [IsHurwitz, h.mem_spectrum_map_iff]
+  simp only [IsHurwitz, BlockTriangular.mem_spectrum_map_iff h]
   exact ⟨fun H a μ hμ => H μ ⟨a, hμ⟩, fun H μ ⟨a, hμ⟩ => H a μ hμ⟩
 
 /-- **The decay rate of a finite acyclic network.** If the state matrix is block triangular for
@@ -254,7 +249,7 @@ theorem BlockTriangular.exists_norm_le [LinearOrder α] {b : ι → α} {A : Mat
       (toEuclideanCLM (𝕜 := ℝ) A).IsTrajectoryOn x (Ici 0) →
         ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(r * t)) * ‖x 0‖ :=
   exists_norm_le_of_forall_re_lt fun μ hμ =>
-    let ⟨a, ha⟩ := h.mem_spectrum_map_iff.1 hμ
+    let ⟨a, ha⟩ := (BlockTriangular.mem_spectrum_map_iff h).1 hμ
     hr a μ ha
 
 end Hurwitz
@@ -637,11 +632,14 @@ theorem isAsymptoticallyStable_of_fromBlocks_zero₁₂ {A₁ : Matrix n₁ n₁
 
 end Stages
 
-end Matrix
+end Cslib.ForMathlib.Matrix
 
-namespace LTISystem
+namespace Cslib.ForMathlib.LTISystem
 
-open Matrix
+open Cslib.ForMathlib.Matrix (mem_spectrum_map_fromBlocks_zero₁₂_iff
+  isHurwitz_fromBlocks_zero₁₂_iff isHurwitz_submatrix_equiv_iff
+  isLyapunovStable_of_fromBlocks_zero₁₂ isAsymptoticallyStable_of_fromBlocks_zero₁₂
+  norm_le_of_fromBlocks_zero₁₂ norm_le_of_fromBlocks_zero₁₂_of_lt norm_le_of_fromBlocks_diagonal)
 
 variable {n₁ n₂ n m p q : Type*} [Fintype n₁] [DecidableEq n₁] [Fintype n₂] [DecidableEq n₂]
 
@@ -650,37 +648,37 @@ variable {n₁ n₂ n m p q : Type*} [Fintype n₁] [DecidableEq n₁] [Fintype 
 /-- The eigenvalues of a cascade are those of its two stages. -/
 theorem mem_spectrum_series_A_iff [Fintype p] (S₁ : LTISystem n₁ m p) (S₂ : LTISystem n₂ p q)
     {μ : ℂ} :
-    μ ∈ spectrum ℂ ((S₁.series S₂).A.map (algebraMap ℝ ℂ)) ↔
+    μ ∈ spectrum ℂ ((series S₁ S₂).A.map (algebraMap ℝ ℂ)) ↔
       μ ∈ spectrum ℂ (S₁.A.map (algebraMap ℝ ℂ)) ∨ μ ∈ spectrum ℂ (S₂.A.map (algebraMap ℝ ℂ)) :=
   mem_spectrum_map_fromBlocks_zero₁₂_iff _ _ _
 
 /-- **A cascade is internally stable iff both stages are**, for every coupling. -/
 theorem isHurwitz_series_A_iff [Fintype p] (S₁ : LTISystem n₁ m p) (S₂ : LTISystem n₂ p q) :
-    IsHurwitz (S₁.series S₂).A ↔ IsHurwitz S₁.A ∧ IsHurwitz S₂.A :=
+    IsHurwitz (series S₁ S₂).A ↔ IsHurwitz S₁.A ∧ IsHurwitz S₂.A :=
   isHurwitz_fromBlocks_zero₁₂_iff
 
 /-- **A parallel connection is internally stable iff both branches are.** -/
 theorem isHurwitz_parallel_A_iff (S₁ : LTISystem n₁ m p) (S₂ : LTISystem n₂ m p) :
-    IsHurwitz (S₁.parallel S₂).A ↔ IsHurwitz S₁.A ∧ IsHurwitz S₂.A :=
+    IsHurwitz (parallel S₁ S₂).A ↔ IsHurwitz S₁.A ∧ IsHurwitz S₂.A :=
   isHurwitz_fromBlocks_zero₁₂_iff
 
 /-- Relabelling the state preserves internal stability. -/
 theorem isHurwitz_reindexState_A_iff [Fintype n] [DecidableEq n] (e : n₁ ≃ n)
-    (S : LTISystem n₁ m p) : IsHurwitz (S.reindexState e).A ↔ IsHurwitz S.A :=
+    (S : LTISystem n₁ m p) : IsHurwitz (reindexState e S).A ↔ IsHurwitz S.A :=
   isHurwitz_submatrix_equiv_iff e.symm
 
 /-- **A cascade is exponentially stable iff both stages are**, for every coupling, in the
 Euclidean norm of the combined state. -/
 theorem isExponentiallyStable_series_iff [Fintype p] (S₁ : LTISystem n₁ m p)
     (S₂ : LTISystem n₂ p q) :
-    (toEuclideanCLM (𝕜 := ℝ) (S₁.series S₂).A).IsExponentiallyStable ↔
+    (toEuclideanCLM (𝕜 := ℝ) (series S₁ S₂).A).IsExponentiallyStable ↔
       (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsExponentiallyStable ∧
         (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsExponentiallyStable := by
   simp only [← isHurwitz_iff_isExponentiallyStable, isHurwitz_series_A_iff]
 
 /-- **A parallel connection is exponentially stable iff both branches are.** -/
 theorem isExponentiallyStable_parallel_iff (S₁ : LTISystem n₁ m p) (S₂ : LTISystem n₂ m p) :
-    (toEuclideanCLM (𝕜 := ℝ) (S₁.parallel S₂).A).IsExponentiallyStable ↔
+    (toEuclideanCLM (𝕜 := ℝ) (parallel S₁ S₂).A).IsExponentiallyStable ↔
       (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsExponentiallyStable ∧
         (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsExponentiallyStable := by
   simp only [← isHurwitz_iff_isExponentiallyStable, isHurwitz_parallel_A_iff]
@@ -689,10 +687,10 @@ theorem isExponentiallyStable_parallel_iff (S₁ : LTISystem n₁ m p) (S₂ : L
 contraposition, an unstable stage in either position makes the cascade unstable. For stage 1 the
 cascade's trajectory from `(x₁, 0)` contains the stage's; for stage 2 the states `(0, x₂)` are
 invariant and the cascade's trajectory from them is the stage's
-(`Matrix.exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero`). The converse fails: two integrators
-make the double integrator. -/
+(`Cslib.ForMathlib.Matrix.exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero`). The converse fails:
+two integrators make the double integrator. -/
 theorem isLyapunovStable_of_series [Fintype p] {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ p q}
-    (h : (toEuclideanCLM (𝕜 := ℝ) (S₁.series S₂).A).IsLyapunovStable) :
+    (h : (toEuclideanCLM (𝕜 := ℝ) (series S₁ S₂).A).IsLyapunovStable) :
     (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsLyapunovStable ∧
       (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsLyapunovStable :=
   isLyapunovStable_of_fromBlocks_zero₁₂ h
@@ -701,7 +699,7 @@ theorem isLyapunovStable_of_series [Fintype p] {S₁ : LTISystem n₁ m p} {S₂
 coupling. -/
 theorem isAsymptoticallyStable_of_series [Fintype p] {S₁ : LTISystem n₁ m p}
     {S₂ : LTISystem n₂ p q}
-    (h : (toEuclideanCLM (𝕜 := ℝ) (S₁.series S₂).A).IsAsymptoticallyStable) :
+    (h : (toEuclideanCLM (𝕜 := ℝ) (series S₁ S₂).A).IsAsymptoticallyStable) :
     (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsAsymptoticallyStable ∧
       (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsAsymptoticallyStable :=
   isAsymptoticallyStable_of_fromBlocks_zero₁₂ h
@@ -723,7 +721,8 @@ checked entrywise), then every trajectory of the cascade has
 `‖x t‖ ≤ (M₁ + M₂ + M₁ M₂ k t) exp (-β t) ‖x 0‖` with `β = min α₁ α₂`.
 
 The proof is by variation of constants on the second stage, which is driven by `K x₁`
-(`Matrix.norm_le_of_fromBlocks_zero₁₂`). The factor `t` cannot be dropped for equal rates. -/
+(`Cslib.ForMathlib.Matrix.norm_le_of_fromBlocks_zero₁₂`). The factor `t` cannot be dropped for
+equal rates. -/
 theorem norm_le_series [Fintype p] {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ p q}
     {M₁ M₂ α₁ α₂ k : ℝ} (hM₁ : 0 ≤ M₁) (hM₂ : 0 ≤ M₂) (hk : 0 ≤ k)
     (hK : ∑ i, ∑ j, (S₂.B * S₁.C) i j ^ 2 ≤ k ^ 2)
@@ -732,13 +731,13 @@ theorem norm_le_series [Fintype p] {S₁ : LTISystem n₁ m p} {S₂ : LTISystem
     (h₂ : ∀ x : ℝ → EuclideanSpace ℝ n₂, (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsTrajectoryOn x (Ici 0) →
       ∀ t ≥ 0, ‖x t‖ ≤ M₂ * Real.exp (-(α₂ * t)) * ‖x 0‖) :
     ∀ x : ℝ → EuclideanSpace ℝ (n₁ ⊕ n₂),
-      (toEuclideanCLM (𝕜 := ℝ) (S₁.series S₂).A).IsTrajectoryOn x (Ici 0) →
+      (toEuclideanCLM (𝕜 := ℝ) (series S₁ S₂).A).IsTrajectoryOn x (Ici 0) →
         ∀ t ≥ 0, ‖x t‖ ≤ (M₁ + M₂ + M₁ * M₂ * k * t) * Real.exp (-(min α₁ α₂ * t)) * ‖x 0‖ :=
   fun _ hx _ ht => norm_le_of_fromBlocks_zero₁₂ hM₁ hM₂ hk hK h₁ h₂ hx ht
 
 /-- **An explicit decay bound for a cascade at a lower rate.** Under the hypotheses of
-`LTISystem.norm_le_series`, for every `α < β = min α₁ α₂` every trajectory of the cascade has
-`‖x t‖ ≤ (M₁ + M₂ + M₁ M₂ k / (e (β - α))) exp (-α t) ‖x 0‖`, by
+`Cslib.ForMathlib.LTISystem.norm_le_series`, for every `α < β = min α₁ α₂` every trajectory of the
+cascade has `‖x t‖ ≤ (M₁ + M₂ + M₁ M₂ k / (e (β - α))) exp (-α t) ‖x 0‖`, by
 `t exp (-β t) ≤ exp (-α t) / (e (β - α))`. -/
 theorem norm_le_series_of_lt [Fintype p] {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ p q}
     {M₁ M₂ α₁ α₂ α k : ℝ} (hM₁ : 0 ≤ M₁) (hM₂ : 0 ≤ M₂) (hk : 0 ≤ k)
@@ -749,7 +748,7 @@ theorem norm_le_series_of_lt [Fintype p] {S₁ : LTISystem n₁ m p} {S₂ : LTI
       ∀ t ≥ 0, ‖x t‖ ≤ M₂ * Real.exp (-(α₂ * t)) * ‖x 0‖)
     (hα : α < min α₁ α₂) :
     ∀ x : ℝ → EuclideanSpace ℝ (n₁ ⊕ n₂),
-      (toEuclideanCLM (𝕜 := ℝ) (S₁.series S₂).A).IsTrajectoryOn x (Ici 0) →
+      (toEuclideanCLM (𝕜 := ℝ) (series S₁ S₂).A).IsTrajectoryOn x (Ici 0) →
         ∀ t ≥ 0, ‖x t‖ ≤ (M₁ + M₂ + M₁ * M₂ * k / (Real.exp 1 * (min α₁ α₂ - α))) *
           Real.exp (-(α * t)) * ‖x 0‖ :=
   fun _ hx _ ht => norm_le_of_fromBlocks_zero₁₂_of_lt hM₁ hM₂ hk hK h₁ h₂ hα hx ht
@@ -763,15 +762,17 @@ theorem norm_le_parallel {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ m p}
     (h₂ : ∀ x : ℝ → EuclideanSpace ℝ n₂, (toEuclideanCLM (𝕜 := ℝ) S₂.A).IsTrajectoryOn x (Ici 0) →
       ∀ t ≥ 0, ‖x t‖ ≤ M₂ * Real.exp (-(α₂ * t)) * ‖x 0‖) :
     ∀ x : ℝ → EuclideanSpace ℝ (n₁ ⊕ n₂),
-      (toEuclideanCLM (𝕜 := ℝ) (S₁.parallel S₂).A).IsTrajectoryOn x (Ici 0) →
+      (toEuclideanCLM (𝕜 := ℝ) (parallel S₁ S₂).A).IsTrajectoryOn x (Ici 0) →
         ∀ t ≥ 0, ‖x t‖ ≤ max M₁ M₂ * Real.exp (-(min α₁ α₂ * t)) * ‖x 0‖ :=
   fun _ hx _ ht => norm_le_of_fromBlocks_diagonal h₁ h₂ hx ht
 
 /-- **The decay rate of a cascade.** If the stages decay at the rates `α₁` and `α₂`,
 `‖xᵢ t‖ ≤ Mᵢ exp (-αᵢ t) ‖xᵢ 0‖`, the cascade decays at every rate `α < min α₁ α₂`, for every
-coupling: `‖x t‖ ≤ M exp (-α t) ‖x 0‖` for some `M`. `LTISystem.norm_le_series_of_lt` gives
-`M`, and `LTISystem.norm_le_series` the bound at the rate `min α₁ α₂` itself, with a constant
-`M₁ + M₂ + M₁ M₂ k t` growing linearly in `t`; for equal rates that growth cannot be dropped. -/
+coupling: `‖x t‖ ≤ M exp (-α t) ‖x 0‖` for some `M`.
+`Cslib.ForMathlib.LTISystem.norm_le_series_of_lt` gives `M`, and
+`Cslib.ForMathlib.LTISystem.norm_le_series` the bound at the rate `min α₁ α₂` itself, with a
+constant `M₁ + M₂ + M₁ M₂ k t` growing linearly in `t`; for equal rates that growth cannot be
+dropped. -/
 theorem exists_norm_le_series [Fintype p] {S₁ : LTISystem n₁ m p} {S₂ : LTISystem n₂ p q}
     {M₁ M₂ α₁ α₂ α : ℝ}
     (h₁ : ∀ x : ℝ → EuclideanSpace ℝ n₁, (toEuclideanCLM (𝕜 := ℝ) S₁.A).IsTrajectoryOn x (Ici 0) →
@@ -780,9 +781,9 @@ theorem exists_norm_le_series [Fintype p] {S₁ : LTISystem n₁ m p} {S₂ : LT
       ∀ t ≥ 0, ‖x t‖ ≤ M₂ * Real.exp (-(α₂ * t)) * ‖x 0‖)
     (hα : α < min α₁ α₂) :
     ∃ M : ℝ, ∀ x : ℝ → EuclideanSpace ℝ (n₁ ⊕ n₂),
-      (toEuclideanCLM (𝕜 := ℝ) (S₁.series S₂).A).IsTrajectoryOn x (Ici 0) →
+      (toEuclideanCLM (𝕜 := ℝ) (series S₁ S₂).A).IsTrajectoryOn x (Ici 0) →
         ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(α * t)) * ‖x 0‖ :=
   ⟨_, norm_le_series_of_lt (abs_nonneg M₁) (abs_nonneg M₂) (Real.sqrt_nonneg _)
     (Real.sq_sqrt (by positivity)).ge (decay_abs h₁) (decay_abs h₂) hα⟩
 
-end LTISystem
+end Cslib.ForMathlib.LTISystem

@@ -21,7 +21,8 @@ import CslibFrontier.Probability.Distinguishing.LinearSystem
 /-! # Sampled rail voltages of an LC supply filter in Gaussian noise
 
 The client of `Cslib.Probability.abs_measureReal_pi_gaussianReal_output_sub_le` and of
-`LTISystem.abs_zeroStateOutput_sub_apply_le_of_single`, on the LC supply filter `lcText` of
+`Cslib.ForMathlib.LTISystem.abs_zeroStateOutput_sub_apply_le_of_single`, on the LC supply filter
+`lcText` of
 `CslibFrontierTests.L1GainCertificate` (regulator, `1 µH` with `20 mΩ`, `100 µF` with `5 mΩ`
 ESR, the load current as the input and the rail voltage as the output).
 
@@ -91,7 +92,7 @@ theorem lc_rail_sub_le {u₀ u₁ : ℝ → Fin lcParsed.netlist.inputs → ℝ}
     (hi₁ : i₁ 0 1 = 0) (hφ₁ : φ₁ 0 2 = φ₁ 0 3) {t : ℝ} (ht : 0 ≤ t) :
     |φ₀ t 2 - φ₁ t 2| ≤ (1 / 200 + 33479 / 65536) * I := by
   rw [lc_rail_eq hu₀ h₀ hi₀ hφ₀ ht, lc_rail_eq hu₁ h₁ hi₁ hφ₁ ht]
-  exact lcG.toSystem.abs_zeroStateOutput_sub_apply_le_of_single ht
+  exact Cslib.ForMathlib.LTISystem.abs_zeroStateOutput_sub_apply_le_of_single (S := lcG.toSystem) ht
     (hu₀.mono Icc_subset_Ici_self) (hu₁.mono Icc_subset_Ici_self) (j := 0)
     (fun _ _ j' h => absurd (Fin.fin_one_eq_zero j') h) (fun s hs => hI s hs.1) 0 lc_l1.1
     lc_gain_le

@@ -58,6 +58,7 @@ rate.
 public section
 
 open Set Matrix NormedSpace Mathlib.Tactic.Matrix
+open Cslib.ForMathlib.Matrix.PosSemidef (exists_dotProduct_mulVec_eq_norm_sq)
 
 namespace Cslib.LinearAlgebra
 
@@ -171,7 +172,7 @@ theorem abs_sub_le (h : c.check G w = true) :
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨hd, hg⟩, hγ⟩, hs⟩ := h
   have hI := DecayCert.decayInequalities hd
-  obtain ⟨F, hF⟩ := hI.posSemidef.exists_dotProduct_mulVec_eq_norm_sq
+  obtain ⟨F, hF⟩ := exists_dotProduct_mulVec_eq_norm_sq hI.posSemidef
   have hz := stepsOk_nrm hF hI c.order c.steps w 0 (realOfList n w) (by simp) hs
   have hout := abs_output_le_nrm hF hI (o := o) hγ hg (exp ((c.time : ℝ) • G.toSystem.A) *ᵥ
     realOfList n w - realOfList n (lastC w c.steps))

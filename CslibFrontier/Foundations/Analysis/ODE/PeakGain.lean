@@ -20,29 +20,34 @@ the zero-state output is `y t = D u t + ∫₀ᵗ h (t - s) u s ds`
 
   `|y t i| ≤ ∑ⱼ (|D i j| + ∫₀^∞ |h τ i j| dτ) U j`
 
-(`LTISystem.abs_zeroStateOutput_apply_le`). With one input and one output and a uniform bound
-on the input over `[0, ∞)`, this gives `sup |y| ≤ (|D| + ‖h‖₁) sup |u|`. The kernel entries must be
-integrable on `(0, ∞)`; a certificate that bounds `∫₀^∞ |h τ i j| dτ` also proves that
-(`Cslib.LinearAlgebra.L1Cert.sound`).
+(`Cslib.ForMathlib.LTISystem.abs_zeroStateOutput_apply_le`). With one input and one output and a
+uniform bound on the input over `[0, ∞)`, this gives `sup |y| ≤ (|D| + ‖h‖₁) sup |u|`. The kernel
+entries must be integrable on `(0, ∞)`; a certificate that bounds `∫₀^∞ |h τ i j| dτ` also proves
+that (`Cslib.LinearAlgebra.L1Cert.sound`).
 
 The bound holds at every time `t ≥ 0` and needs the solution, the continuity of the input and
 the input bound only on `[0, t]`. By linearity
 it also bounds the difference of the outputs of two solutions with the same initial state by the
 same coefficient times a bound on the difference of their inputs
-(`LTISystem.IsSolutionOn.abs_output_sub_apply_le`).
+(`Cslib.ForMathlib.LTISystem.IsSolutionOn.abs_output_sub_apply_le`).
 
 ## Main results
 
-* `abs_intervalIntegral_mul_le`: `|∫₀ᵗ h (t - s) u s ds| ≤ (∫₀^∞ |h|) sup_{[0, t]} |u|`, for an
-  interval-integrable `u`.
-* `LTISystem.abs_zeroStateOutput_apply_le`: the entrywise bound on the zero-state output.
-* `LTISystem.IsSolutionOn.abs_output_apply_le`: the same for a solution started at rest.
-* `LTISystem.IsSolutionOn.abs_output_sub_apply_le`: the bound on the difference of two outputs.
+* `Cslib.ForMathlib.abs_intervalIntegral_mul_le`:
+  `|∫₀ᵗ h (t - s) u s ds| ≤ (∫₀^∞ |h|) sup_{[0, t]} |u|`, for an interval-integrable `u`.
+* `Cslib.ForMathlib.LTISystem.abs_zeroStateOutput_apply_le`: the entrywise bound on the zero-state
+  output.
+* `Cslib.ForMathlib.LTISystem.IsSolutionOn.abs_output_apply_le`: the same for a solution started at
+  rest.
+* `Cslib.ForMathlib.LTISystem.IsSolutionOn.abs_output_sub_apply_le`: the bound on the difference of
+  two outputs.
 -/
 
 public section
 
 open Set Matrix MeasureTheory
+
+namespace Cslib.ForMathlib
 
 /-- **The convolution with a bounded input.** If `h` is continuous on `[0, t]` with `|h|`
 integrable on `(0, ∞)`, and `|u s| ≤ U` on `[0, t]` for an input `u` interval integrable there,
@@ -137,7 +142,7 @@ theorem IsSolutionOn.abs_output_apply_le [Finite p] {t : ℝ} (hx : S.IsSolution
       ∑ j, (|S.D i j| + ∫ τ in Ioi 0, |S.responseKernel τ i j|) * U j := by
   have := Fintype.ofFinite p
   rw [hx.output_eq hu ⟨ht, le_rfl⟩, hx₀, mulVec_zero, mulVec_zero, zero_add]
-  exact S.abs_zeroStateOutput_apply_le ht hu hU i hi
+  exact abs_zeroStateOutput_apply_le S ht hu hU i hi
 
 omit [DecidableEq n] [Fintype p] in
 /-- The difference of two solutions solves the state equation for the difference of the
@@ -161,7 +166,10 @@ theorem IsSolutionOn.abs_output_sub_apply_le [Finite p] {u' : ℝ → m → ℝ}
     (hi : ∀ j, IntegrableOn (fun τ => S.responseKernel τ i j) (Ioi 0)) (ht : 0 ≤ t) :
     |(S.C *ᵥ x t + S.D *ᵥ u t) i - (S.C *ᵥ x' t + S.D *ᵥ u' t) i| ≤
       ∑ j, (|S.D i j| + ∫ τ in Ioi 0, |S.responseKernel τ i j|) * U j := by
-  have h := (hx.sub hx').abs_output_apply_le (hu.sub hu') (by simp [hx₀]) hU i hi ht
-  simpa only [Pi.sub_apply, mulVec_sub, Pi.add_apply, add_sub_add_comm] using h
+  simpa only [Pi.sub_apply, mulVec_sub, Pi.add_apply, add_sub_add_comm] using
+    IsSolutionOn.abs_output_apply_le (IsSolutionOn.sub hx hx') (hu.sub hu') (by simp [hx₀]) hU i
+      hi ht
 
 end LTISystem
+
+end Cslib.ForMathlib

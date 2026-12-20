@@ -57,8 +57,10 @@ by an untrusted generator; the kernel checks that its transfer function is `W`:
 * `droop_unique`: any linear system, of any state dimension, with transfer function
   `(1 + τ s)⁻¹ Z (s)` at real `s > ω` has the same step response as `droopLTI`. The step
   response is the output of the solution started at rest
-  (`LTISystem.IsSolutionOn.output_eq_stepResponse`), and the transfer function determines that
-  output (`LTISystem.IsSolutionOn.output_eq_of_transferFunction_eq`, by Lerch's theorem). So the
+  (`Cslib.ForMathlib.LTISystem.IsSolutionOn.output_eq_stepResponse`), and the transfer function
+  determines that output
+  (`Cslib.ForMathlib.LTISystem.IsSolutionOn.output_eq_of_transferFunction_eq`, by Lerch's theorem).
+  So the
   droop below is a property of the impedance of the netlist, not of the realization.
 
 ## Stability of the droop realization
@@ -135,6 +137,7 @@ namespace CslibFrontierTests.AM62PxPDNDroop
 open Set Filter Topology Matrix Polynomial Real Mathlib.Tactic.Matrix Cslib.LinearAlgebra
   Cslib.RealRoot Cslib.Electrical Cslib.Electrical.Text
 open CslibFrontierTests.AM62PxPDN
+open Cslib.ForMathlib.LTISystem (stepResponse stepResponse_def)
 
 /-! ### The droop realization -/
 
@@ -298,7 +301,7 @@ theorem droop_transferFunction_pdn {s : ℝ} (hs : 0 < s) :
   obtain ⟨-, hL, -, -, hpL, -⟩ := droop_checks
   have e : drivingPointImpedance pdnLTI.toSystem s = drivingPointImpedance lumpLTI.toSystem s := by
     unfold drivingPointImpedance
-    rw [pdn_transferFunction_eq (LTISystem.isUnit_smul_one_sub_map_of_isHurwitz
+    rw [pdn_transferFunction_eq (Cslib.ForMathlib.LTISystem.isUnit_smul_one_sub_map_of_isHurwitz
       (Matrix.isHurwitz_iff_isExponentiallyStable.2 pdnLTI_isExponentiallyStable)
       (by simpa using hs.le)) (isUnit_of_charCoeffs hL (aeval_ofReal_ne_zero hpL hs.le))]
   rw [droop_transferFunction_lump hs, pdn_realization]
@@ -314,7 +317,7 @@ theorem droop_unique {n : Type*} [Fintype n] [DecidableEq n] {S : LTISystem n (F
       (1 + ((loadTau : ℚ) : ℂ) * s)⁻¹ * drivingPointImpedance
         (lumpParsed.netlist.sparseRealization lumpCert.dec lumpCert.real lumpParsed.probes) s)
     (v : Fin 1 → ℝ) {t : ℝ} (ht : 0 ≤ t) :
-    S.stepResponse v t = droopLTI.toSystem.stepResponse v t := by
+    stepResponse S v t = stepResponse droopLTI.toSystem v t := by
   have hH : ∀ s : ℝ, max ω 0 < s →
       S.transferFunction s = droopLTI.toSystem.transferFunction s := fun s hs => by
     ext i j
@@ -324,8 +327,10 @@ theorem droop_unique {n : Type*} [Fintype n] [DecidableEq n] {S : LTISystem n (F
       (droop_transferFunction (lt_of_le_of_lt (le_max_right _ _) hs)).symm
   have hx := S.isSolutionOn_Ici (u := fun _ => v) 0 continuousOn_const
   have hx' := droopLTI.toSystem.isSolutionOn_Ici (u := fun _ => v) 0 continuousOn_const
-  rw [← hx.output_eq_stepResponse (by simp) ht, ← hx'.output_eq_stepResponse (by simp) ht]
-  exact hx.output_eq_of_transferFunction_eq hH (by simp) hx' (by simp) continuousOn_const ht
+  rw [← Cslib.ForMathlib.LTISystem.IsSolutionOn.output_eq_stepResponse hx (by simp) ht,
+    ← Cslib.ForMathlib.LTISystem.IsSolutionOn.output_eq_stepResponse hx' (by simp) ht]
+  exact Cslib.ForMathlib.LTISystem.IsSolutionOn.output_eq_of_transferFunction_eq hH hx (by simp)
+    hx' (by simp) continuousOn_const ht
 
 /-! ### The step band -/
 
@@ -776,7 +781,7 @@ theorem droop_stable : (toEuclideanCLM (𝕜 := ℝ) droopLTI.toSystem.A).IsExpo
 def droopD : ℚ := 483 / 569390
 
 /-- The step response of `droopLTI₀` to the input `1`. -/
-noncomputable def droop₀ (t : ℝ) : ℝ := droopLTI₀.toSystem.stepResponse (realOfList 1 [1]) t 0
+noncomputable def droop₀ (t : ℝ) : ℝ := stepResponse droopLTI₀.toSystem (realOfList 1 [1]) t 0
 
 /-- The band encloses `droop₀` on `[0, ∞)`. -/
 theorem droop₀_encloses : droopBand.Encloses droop₀ :=
@@ -785,7 +790,7 @@ theorem droop₀_encloses : droopBand.Encloses droop₀ :=
 /-- The **rail droop** `-ΔV (t)`, in volts, `t` seconds after the start of a load step of `ΔI`
 amperes with rise time constant `τ`: the step response of `droopLTI`, whose transfer function is
 `Z (s) / (1 + τ s)` (`droop_transferFunction`). -/
-noncomputable def droop (ΔI t : ℝ) : ℝ := droopLTI.toSystem.stepResponse (fun _ => ΔI) t 0
+noncomputable def droop (ΔI t : ℝ) : ℝ := stepResponse droopLTI.toSystem (fun _ => ΔI) t 0
 
 /-- The droop is `ΔI` times the feedthrough plus the step response of the strictly proper part. -/
 theorem droop_eq (ΔI t : ℝ) : droop ΔI t = ΔI * (droopD + droop₀ t) := by
@@ -801,7 +806,7 @@ theorem droop_eq (ΔI t : ℝ) : droop ΔI t = ΔI * (droopD + droop₀ t) := by
   have hD : (droopLTI.toSystem.D *ᵥ realOfList 1 [1]) 0 = droopD := by
     simp [RatLTI.toSystem, droopLTI, droopD, mulVec, dotProduct, realOfList, ofLists_apply,
       ofList_apply]
-  simp only [droop, droop₀, LTISystem.stepResponse_def, hv, mulVec_smul,
+  simp only [droop, droop₀, stepResponse_def, hv, mulVec_smul,
     intervalIntegral.integral_smul, hD0, zero_mulVec, zero_add, Pi.add_apply,
     Pi.smul_apply, smul_eq_mul, hD, Pi.zero_apply]
   rw [hK]
@@ -810,7 +815,7 @@ theorem droop_eq (ΔI t : ℝ) : droop ΔI t = ΔI * (droopD + droop₀ t) := by
 /-- **The droop at the start of the edge** is `ΔI · L_par / τ`, exactly: the inductive jump
 `L_par di/dt` with `di/dt = ΔI / τ` at `t = 0`. -/
 theorem droop_zero (ΔI : ℝ) : droop ΔI 0 = ΔI * (483 / 569390) := by
-  rw [droop_eq, droop₀, LTISystem.stepResponse_def, droopLTI₀.toSystem_D (by decide +kernel)]
+  rw [droop_eq, droop₀, stepResponse_def, droopLTI₀.toSystem_D (by decide +kernel)]
   simp [droopD]
 
 /-- **Bounds on `[0, ∞)`**: for `ΔI ≥ 0`, `0.5 mV/A · ΔI ≤ droop ΔI t ≤ 8 mV/A · ΔI` at every

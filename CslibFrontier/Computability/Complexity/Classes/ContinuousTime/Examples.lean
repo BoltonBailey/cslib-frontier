@@ -1161,7 +1161,7 @@ theorem mem_spectrum_maxJacobian_iff {m : ℕ} (c : Fin m → ℚ) (k : Fin m) {
     have hik : i ≠ k := fun h => by simp [b, h] at hij
     have hji : j ≠ i := fun h => by subst h; exact lt_irrefl _ hij
     simp [maxJacobian, hik, hji]
-  rw [hbt.mem_spectrum_iff]
+  rw [Cslib.ForMathlib.Matrix.BlockTriangular.mem_spectrum_iff hbt]
   constructor
   · rintro ⟨a, ha⟩
     by_cases hne : Nonempty {i : Fin m // b i = a}

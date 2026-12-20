@@ -161,10 +161,12 @@ private theorem abs_exp_smul_gain_le : ∀ t ∈ Ioi (0 : ℝ), ∀ i j,
 -- Measure transform captures `D = 2` while function kernel transform misses the impulse (`0`).
 example {s : ℂ} (hs : 0 < s.re) :
     Cslib.ForMathlib.MeasureTheory.Measure.laplace (Measure.dirac (0 : ℝ) + volume)
-      (fun t => (gain.impulseResponse t 0 0 : ℂ)) s = 2 ∧
+      (fun t => (Cslib.ForMathlib.LTISystem.impulseResponse gain t 0 0 : ℂ)) s = 2 ∧
     laplace (fun t => (gain.responseKernel t 0 0 : ℂ)) s = 0 :=
-  ⟨by rw [laplace_impulseResponse gain abs_exp_smul_gain_le hs]; simp [transferFunction],
-   by rw [laplace_responseKernel_eq_transferFunction_sub gain abs_exp_smul_gain_le hs]
+  ⟨by rw [Cslib.ForMathlib.LTISystem.laplace_impulseResponse gain abs_exp_smul_gain_le hs]
+      simp [transferFunction],
+   by rw [Cslib.ForMathlib.LTISystem.laplace_responseKernel_eq_transferFunction_sub gain
+        abs_exp_smul_gain_le hs]
       simp [transferFunction]⟩
 
 /-! ### Uniqueness (Lerch's theorem) and distinct RC realizations -/
@@ -198,9 +200,9 @@ example (τ : ℝ) {u x x' : ℝ → Fin 1 → ℝ}
     {t : ℝ} (ht : 0 ≤ t) :
     (rc τ).responseKernel t = (rc' τ).responseKernel t ∧
     (rc τ).C *ᵥ x t + (rc τ).D *ᵥ u t = (rc' τ).C *ᵥ x' t + (rc' τ).D *ᵥ u t :=
-  ⟨LTISystem.responseKernel_eq_of_transferFunction_eq (ω := 0)
+  ⟨Cslib.ForMathlib.LTISystem.responseKernel_eq_of_transferFunction_eq (ω := 0)
       (fun s _ => (transferFunction_rc' τ s).symm) ht,
-   hx.output_eq_of_transferFunction_eq (ω := 0) (fun s _ => (transferFunction_rc' τ s).symm)
-      hx₀ hx' hx'₀ hu ht⟩
+   Cslib.ForMathlib.LTISystem.IsSolutionOn.output_eq_of_transferFunction_eq (ω := 0)
+      (fun s _ => (transferFunction_rc' τ s).symm) hx hx₀ hx' hx'₀ hu ht⟩
 
 end CslibFrontierTests.LaplaceTransform

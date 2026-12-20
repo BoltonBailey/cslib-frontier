@@ -64,6 +64,7 @@ public section
 namespace Cslib.GameTheory.Market
 
 open Finset Filter
+open Cslib.ForMathlib (exists_hasDerivAt_Ici_of_isCompact_invariant)
 open scoped Topology
 
 /-! ### Scarf's 3-good, 3-consumer Leontief exchange market -/
@@ -537,7 +538,7 @@ theorem scarf_not_tendsto_of_ne {p : ℝ → Fin 3 → ℝ}
     intro hj
     have hzero : ∏ k : Fin 3, pStar k = 0 := Finset.prod_eq_zero (mem_univ j) hj.symm
     linarith [hprod_lim]
-  have hz0 := IsIntegralCurveOn.apply_eq_zero_of_tendsto_Ici
+  have hz0 := Cslib.ForMathlib.IsIntegralCurveOn.apply_eq_zero_of_tendsto_Ici
     (locallyLipschitzOn_scarfExcessDemand.continuousOn pStar hpStar_pos)
     hode.isIntegralCurveOn hp hlim
   have heq_star : IsWalrasianEquilibrium scarfExcessDemand pStar :=

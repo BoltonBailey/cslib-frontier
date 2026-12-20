@@ -25,8 +25,8 @@ Fix a real matrix `P ≻ 0` and a rate `α`. The **decay inequality**
 
 is linear in `A`, so the set of matrices that satisfy it is convex: if it holds at the vertices
 `A₁, …, A_N` of a polytope, it holds on their whole convex hull
-(`Matrix.posSemidef_lyapunov_of_mem_convexHull`). This is the vertex rule for a common quadratic
-Lyapunov function of a polytopic linear differential inclusion
+(`Cslib.ForMathlib.Matrix.posSemidef_lyapunov_of_mem_convexHull`). This is the vertex rule for a
+common quadratic Lyapunov function of a polytopic linear differential inclusion
 ([Boyd, El Ghaoui, Feron and Balakrishnan][BoydElGhaouiFeronBalakrishnan1994], §5.1: the
 quadratic stability condition (5.8), p. 62, and the decay-rate condition
 `Aᵢᵀ P + P Aᵢ + 2 α P ≤ 0` of §5.1.3, (5.20), p. 67).
@@ -34,14 +34,14 @@ quadratic stability condition (5.8), p. 62, and the decay-rate condition
 Along any solution of the **time-varying** system `ẋ (t) = A (t) x (t)` whose matrix satisfies
 the decay inequality at every `t ≥ 0`, the energy `V = xᵀ P x` has right derivative
 `xᵀ (A (t)ᵀ P + P A (t)) x ≤ -2 α V`, so `V (x t) ≤ exp (-2 α t) V (x 0)`
-(`Matrix.dotProduct_mulVec_le_exp_of_posSemidef`). With `P ≻ 0` this gives a uniform exponential
-bound `‖x t‖ ≤ M exp (-α t) ‖x 0‖` in the Euclidean norm, with one constant `M` that depends only
-on `P` and serves every admissible matrix function `A (·)` and every solution
-(`Matrix.exists_norm_le_exp_of_posDef`). So a common `P` proves **quadratic stability**: stability
-under arbitrarily time-varying parameters inside the polytope, not only for each frozen
-parameter value. No regularity of `t ↦ A t` is assumed. Solutions are continuous on `[0, ∞)`
-with right derivatives `A (t) x (t)` at every `t ≥ 0`, which covers right-continuous switching
-between matrices, where the solution has corners.
+(`Cslib.ForMathlib.Matrix.dotProduct_mulVec_le_exp_of_posSemidef`). With `P ≻ 0` this gives a
+uniform exponential bound `‖x t‖ ≤ M exp (-α t) ‖x 0‖` in the Euclidean norm, with one constant `M`
+that depends only on `P` and serves every admissible matrix function `A (·)` and every solution
+(`Cslib.ForMathlib.Matrix.exists_norm_le_exp_of_posDef`). So a common `P` proves **quadratic
+stability**: stability under arbitrarily time-varying parameters inside the polytope, not only for
+each frozen parameter value. No regularity of `t ↦ A t` is assumed. Solutions are continuous on
+`[0, ∞)` with right derivatives `A (t) x (t)` at every `t ≥ 0`, which covers right-continuous
+switching between matrices, where the solution has corners.
 
 Of the cited conditions, only the sufficient direction is proved, and only for these
 trajectories: the decay inequality at the vertices gives the exponential bound. The book states
@@ -52,17 +52,20 @@ with `m ‖y‖² ≤ yᵀ P y`, a constant that depends on `P`. It is not the c
 of the book's bound `‖x t‖ ≤ e^{-α t} κ (P) ^ (1 / 2) ‖x 0‖` on p. 66, which is not stated here.
 
 For a frozen matrix `A` the same constant bounds the trajectories of `ẋ = A x` at the rate `α`
-(`Matrix.exists_norm_le_exp_toEuclideanCLM_of_posSemidef_decay`), and with `α > 0` it is
-exponentially stable in the sense of `ContinuousLinearMap.IsExponentiallyStable`
-(`Matrix.isExponentiallyStable_toEuclideanCLM_of_posSemidef_decay`).
+(`Cslib.ForMathlib.Matrix.exists_norm_le_exp_toEuclideanCLM_of_posSemidef_decay`), and with `α > 0`
+it is exponentially stable in the sense of `ContinuousLinearMap.IsExponentiallyStable`
+(`Cslib.ForMathlib.Matrix.isExponentiallyStable_toEuclideanCLM_of_posSemidef_decay`).
 
 ## Main results
 
-* `Matrix.posSemidef_lyapunov_of_mem_convexHull`: the vertex rule.
-* `Matrix.dotProduct_mulVec_le_exp_of_posSemidef`: energy decay for time-varying matrices.
-* `Matrix.exists_norm_le_exp_of_posDef`: uniform exponential stability for time-varying matrices.
-* `Matrix.exists_norm_le_exp_toEuclideanCLM_of_posSemidef_decay`,
-  `Matrix.isExponentiallyStable_toEuclideanCLM_of_posSemidef_decay`: the frozen case.
+* `Cslib.ForMathlib.Matrix.posSemidef_lyapunov_of_mem_convexHull`: the vertex rule.
+* `Cslib.ForMathlib.Matrix.dotProduct_mulVec_le_exp_of_posSemidef`: energy decay for time-varying
+  matrices.
+* `Cslib.ForMathlib.Matrix.exists_norm_le_exp_of_posDef`: uniform exponential stability for
+  time-varying matrices.
+* `Cslib.ForMathlib.Matrix.exists_norm_le_exp_toEuclideanCLM_of_posSemidef_decay`,
+  `Cslib.ForMathlib.Matrix.isExponentiallyStable_toEuclideanCLM_of_posSemidef_decay`: the frozen
+  case.
 
 ## References
 
@@ -73,10 +76,10 @@ exponentially stable in the sense of `ContinuousLinearMap.IsExponentiallyStable`
 
 public section
 
-open Set Filter Topology
+open Set Filter Topology Matrix
 open scoped RealInnerProductSpace
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
 variable {n : Type*} [Fintype n]
 
@@ -223,4 +226,4 @@ theorem isExponentiallyStable_toEuclideanCLM_of_posSemidef_decay [DecidableEq n]
   rw [show -(Aᵀ * P + P * A) = -(Aᵀ * P + P * A + (2 * α) • P) + (2 * α) • P by abel]
   exact PosDef.posSemidef_add hA (hP.smul (by positivity : (0 : ℝ) < 2 * α))
 
-end Matrix
+end Cslib.ForMathlib.Matrix

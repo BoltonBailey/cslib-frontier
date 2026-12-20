@@ -21,18 +21,20 @@ import Mathlib.Tactic.Positivity
 This module develops autonomous vector fields `v : E → E` that are locally Lipschitz
 (`LocallyLipschitzOn`) on an open domain `U : Set E`:
 
-* `IsIntegralCurveOn.apply_eq_zero_of_tendsto_Ici`: if a forward solution in `U` converges to
-  `e` as `t → ∞` and `v` is continuous at `e` within `U`, then `v e = 0`.
-* `IsIntegralCurveOn.eqOn_Icc_of_locallyLipschitzOn` and
-  `IsIntegralCurveOn.eqOn_Ici_of_locallyLipschitzOn`: solutions inside `U` with a shared value
-  agree on `[a, b]` and `[t₀, ∞)`.
-* `exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn`: local Picard–Lindelöf solutions around
-  any `x₀ ∈ U`.
-* `exists_hasDerivAt_Ici_of_isCompact_invariant`: if `K ⊆ U` is compact and positively invariant
-  for local solutions inside `U`, then every `x₀ ∈ K` starts a global forward solution on
-  `[0, ∞)` staying in `K` (differentiable at `0` as well via a short backward extension).
-* `eq_zero_of_tendsto_subseq_of_lyapunov` and `exists_tendsto_of_lyapunov_family`: a LaSalle /
-  Lyapunov convergence principle for forward trajectories in a compact invariant set `K ⊆ U`.
+* `Cslib.ForMathlib.IsIntegralCurveOn.apply_eq_zero_of_tendsto_Ici`: if a forward solution in `U`
+  converges to `e` as `t → ∞` and `v` is continuous at `e` within `U`, then `v e = 0`.
+* `Cslib.ForMathlib.IsIntegralCurveOn.eqOn_Icc_of_locallyLipschitzOn` and
+  `Cslib.ForMathlib.IsIntegralCurveOn.eqOn_Ici_of_locallyLipschitzOn`: solutions inside `U` with a
+  shared value agree on `[a, b]` and `[t₀, ∞)`.
+* `Cslib.ForMathlib.exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn`: local Picard–Lindelöf
+  solutions around any `x₀ ∈ U`.
+* `Cslib.ForMathlib.exists_hasDerivAt_Ici_of_isCompact_invariant`: if `K ⊆ U` is compact and
+  positively invariant for local solutions inside `U`, then every `x₀ ∈ K` starts a global forward
+  solution on `[0, ∞)` staying in `K` (differentiable at `0` as well via a short backward
+  extension).
+* `Cslib.ForMathlib.eq_zero_of_tendsto_subseq_of_lyapunov` and
+  `Cslib.ForMathlib.exists_tendsto_of_lyapunov_family`: a LaSalle / Lyapunov convergence principle
+  for forward trajectories in a compact invariant set `K ⊆ U`.
 
 ## Main definitions
 
@@ -41,23 +43,28 @@ No new structures or definitions are introduced; this module builds directly on 
 
 ## Main results
 
-* `IsIntegralCurveOn.apply_eq_zero_of_tendsto_Ici`: convergent forward solutions tend to zeros of
-  the vector field.
-* `IsIntegralCurveOn.mem_ball_of_norm_le`: MVT ball-trapping estimate.
-* `IsIntegralCurveOn.eqOn_Icc_of_locallyLipschitzOn` and
-  `IsIntegralCurveOn.eqOn_Ici_of_locallyLipschitzOn`: uniqueness on `[a, b]` and `[t₀, ∞)`.
-* `exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn`, `exists_uniform_step_of_isCompact`,
-  `concat_integralCurveOn`, `exists_hasDerivAt_Ici_of_isCompact_invariant`: local Picard–Lindelöf
-  existence, uniform compact step, interval gluing, and global forward existence in a compact
-  positively invariant set.
-* `eq_zero_of_tendsto_subseq_of_lyapunov` and `exists_tendsto_of_lyapunov_family`: LaSalle /
-  Lyapunov cluster-point and trajectory convergence theorems.
+* `Cslib.ForMathlib.IsIntegralCurveOn.apply_eq_zero_of_tendsto_Ici`: convergent forward solutions
+  tend to zeros of the vector field.
+* `Cslib.ForMathlib.IsIntegralCurveOn.mem_ball_of_norm_le`: MVT ball-trapping estimate.
+* `Cslib.ForMathlib.IsIntegralCurveOn.eqOn_Icc_of_locallyLipschitzOn` and
+  `Cslib.ForMathlib.IsIntegralCurveOn.eqOn_Ici_of_locallyLipschitzOn`: uniqueness on `[a, b]` and
+  `[t₀, ∞)`.
+* `Cslib.ForMathlib.exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn`,
+  `Cslib.ForMathlib.exists_uniform_step_of_isCompact`, `Cslib.ForMathlib.concat_integralCurveOn`,
+  `Cslib.ForMathlib.exists_hasDerivAt_Ici_of_isCompact_invariant`: local Picard–Lindelöf existence,
+  uniform compact step, interval gluing, and global forward existence in a compact positively
+  invariant set.
+* `Cslib.ForMathlib.eq_zero_of_tendsto_subseq_of_lyapunov` and
+  `Cslib.ForMathlib.exists_tendsto_of_lyapunov_family`: LaSalle / Lyapunov cluster-point and
+  trajectory convergence theorems.
 -/
 
 public section
 
 open Set Filter Topology Metric
 open scoped NNReal
+
+namespace Cslib.ForMathlib
 
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 
@@ -301,7 +308,7 @@ theorem exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn {v : E → E} {U : Se
   rcases le_total t₀ t with ht_ge | ht_le
   · have hsub_Icc : Icc t₀ (t₀ + ε) ⊆ Icc (t₀ - ε) (t₀ + ε) :=
       fun s hs => ⟨by linarith [hs.1], hs.2⟩
-    exact ball_subset_closedBall <| (hαd'.mono hsub_Icc).mem_ball_of_norm_le
+    exact ball_subset_closedBall <| IsIntegralCurveOn.mem_ball_of_norm_le (hαd'.mono hsub_Icc)
       (hα0 ▸ hy) hnorm hLε_lt t ⟨ht_ge, ht.2⟩
   · let β : ℝ → E := fun s => α (t₀ - s)
     have hβ_deriv : IsIntegralCurveOn β (fun _ => -v) (Icc 0 ε) := fun s hs => by
@@ -317,7 +324,7 @@ theorem exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn {v : E → E} {U : Se
       simpa only [Pi.neg_apply, norm_neg] using hnorm x hx
     have hLε_lt' : (L : ℝ) * (ε - 0) < r - r / 2 := by
       simpa only [sub_zero, add_sub_cancel_left] using hLε_lt
-    have hmem := hβ_deriv.mem_ball_of_norm_le
+    have hmem := IsIntegralCurveOn.mem_ball_of_norm_le hβ_deriv
       (by simpa only [β, sub_zero, hα0] using hy) hβ_norm hLε_lt' (t₀ - t)
       ⟨sub_nonneg.2 ht_le, by linarith [ht.1]⟩
     simpa only [β, sub_sub_cancel] using ball_subset_closedBall hmem
@@ -548,7 +555,7 @@ private lemma tendsto_shift_of_tendsto_subseq {v : E → E} {x γ : ℝ → E} {
       simpa only [x_n, Function.comp_def, one_smul] using
         (hx (φ n + s) (hmaps hs)).scomp s hadd_d hmaps
     have hx_n_ball : ∀ s ∈ Icc 0 ε, x_n s ∈ closedBall y r := fun s hs =>
-      ball_subset_closedBall <| hx_n_deriv.mem_ball_of_norm_le
+      ball_subset_closedBall <| IsIntegralCurveOn.mem_ball_of_norm_le hx_n_deriv
         (by simpa only [x_n, add_zero] using hn) hnorm hLε s hs
     have hgr := dist_le_of_trajectories_ODE_of_mem (s := fun _ => closedBall y r)
       (fun _ _ => hlip) hx_n_deriv.continuousOn
@@ -652,3 +659,5 @@ theorem exists_tendsto_of_lyapunov_family {v : E → E} {U K : Set E} {V₀ : E 
   exact hcoerc (x t) (hxK t (le_trans (Nat.cast_nonneg (φ N)) ht)) (hle.trans_lt (hN N le_rfl))
 
 end LaSalle
+
+end Cslib.ForMathlib

@@ -33,8 +33,9 @@ hypotheses with advantage at most `√(N d (ε I)² / (4 σ²))`
 `d ε I ≠ 0`
 (`Cslib.Probability.four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_output_sub`).
 
-The proof composes the gain bound `LTISystem.IsSolutionOn.abs_output_sub_apply_le_of_single`,
-which bounds every sample difference by `ε I`, with the trace-count bound for sample-wise
+The proof composes the gain bound
+`Cslib.ForMathlib.LTISystem.IsSolutionOn.abs_output_sub_apply_le_of_single`, which bounds every
+sample difference by `ε I`, with the trace-count bound for sample-wise
 bounded differences, `Cslib.Probability.abs_measureReal_pi_gaussianReal_sub_le_of_abs_sub_le`.
 Every assumption is a hypothesis: the bound `I` on the difference of the inputs, the gain bound
 `ε`, the noise model (Gaussian, of variance at least `σ²`, independent across samples and traces)
@@ -81,8 +82,8 @@ theorem abs_measureReal_pi_gaussianReal_output_sub_le
           gaussianReal ((S.C *ᵥ x₁ r (τ r k) + S.D *ᵥ u₁ r (τ r k)) i) v).real A| ≤
       √(N * d * (ε * I) ^ 2 / (4 * σsq)) :=
   abs_measureReal_pi_gaussianReal_sub_le_of_abs_sub_le hσ hv (fun r k =>
-    (hx₀ r).abs_output_sub_apply_le_of_single (hx₁ r) (hu₀ r) (hu₁ r) (h₀ r) (hj r) (hI r) i hi
-      hε (hτ r k)) hA
+    Cslib.ForMathlib.LTISystem.IsSolutionOn.abs_output_sub_apply_le_of_single (hx₀ r) (hx₁ r)
+      (hu₀ r) (hu₁ r) (h₀ r) (hj r) (hI r) i hi hε (hτ r k)) hA
 
 /-- **Trace-count lower bound for sampled outputs of an LTI system in Gaussian noise.** In the
 setting of `abs_measureReal_pi_gaussianReal_output_sub_le`, a test with advantage at least
@@ -103,7 +104,7 @@ theorem four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_output_sub
           gaussianReal ((S.C *ᵥ x₁ r (τ r k) + S.D *ᵥ u₁ r (τ r k)) i) v).real A|) :
     4 * δ ^ 2 * σsq ≤ N * d * (ε * I) ^ 2 :=
   four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_sub_of_abs_sub_le hσ hv (fun r k =>
-    (hx₀ r).abs_output_sub_apply_le_of_single (hx₁ r) (hu₀ r) (hu₁ r) (h₀ r) (hj r) (hI r) i hi
-      hε (hτ r k)) hA hδ hadv
+    Cslib.ForMathlib.LTISystem.IsSolutionOn.abs_output_sub_apply_le_of_single (hx₀ r) (hx₁ r)
+      (hu₀ r) (hu₁ r) (h₀ r) (hj r) (hI r) i hi hε (hτ r k)) hA hδ hadv
 
 end Cslib.Probability

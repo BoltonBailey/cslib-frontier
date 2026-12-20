@@ -30,6 +30,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.ReactiveOrder
 
 open Matrix Mathlib.Tactic.Matrix Polynomial Cslib.LinearAlgebra Cslib.Electrical
+open Cslib.ForMathlib.LTISystem (numerator)
 
 /-! ### A two-capacitor RC ladder: degree exactly two -/
 
@@ -81,7 +82,7 @@ def o₀ : Fin ladderProbes.length := ⟨0, by decide⟩
 noncomputable abbrev ladderSys := ladder.realization ladderDec ladderProbes
 
 /-- The numerator of the ladder's transfer function is `1`. -/
-theorem ladder_numerator : ladderSys.numerator o₀ 0 = 1 := by
+theorem ladder_numerator : numerator ladderSys o₀ 0 = 1 := by
   obtain ⟨hB, hC, hD⟩ := ladder_rows
   have hA : ladderSys.A = !![-2, 1; 1, -1] := by
     ext i j; fin_cases i <;> fin_cases j <;> simp [Netlist.realization, ofLists_apply, ofList_apply]
@@ -94,7 +95,7 @@ theorem ladder_numerator : ladderSys.numerator o₀ 0 = 1 := by
     simp [Netlist.realization, hC, o₀, ofLists_apply, ofList_apply]
   have hD' : ladderSys.D o₀ 0 = 0 := by
     simp [Netlist.realization, hD, o₀, ofLists_apply, ofList_apply]
-  rw [LTISystem.numerator, hA, hB', hD', charpoly_fin_two, charpoly_fin_two]
+  rw [numerator, hA, hB', hD', charpoly_fin_two, charpoly_fin_two]
   simp [trace_fin_two, det_fin_two, Matrix.mul_apply, hC0, hC1]
 
 /-- **The ladder's transfer function has degree exactly two.** The bound `#C + #L = 2` is
@@ -114,7 +115,8 @@ theorem ladder_degree (P Q : ℝ[X]) (hQ : Q ≠ 0)
     simp only [Set.mem_compl_iff, Set.mem_ofPred_eq, IsRoot, Polynomial.map_mul, eval_mul,
       mul_eq_zero, not_or, eval_map_algebraMap] at hs ⊢
     have h1 := h s hs.1
-    rw [ladderSys.transferFunction_eq_div hs.2, ladder_numerator, map_one] at h1
+    rw [Cslib.ForMathlib.LTISystem.transferFunction_eq_div ladderSys hs.2, ladder_numerator,
+      map_one] at h1
     field_simp [hs.1, hs.2] at h1
     rw [h1.symm]
     exact div_mul_cancel₀ _ hs.2
@@ -169,8 +171,9 @@ theorem loop_reactiveCount : loop.reactiveCount = 2 := rfl
 
 /-- `rank E = 1` for the capacitor-only loop, below its two capacitors. -/
 theorem loop_rank : loop.mna.E.rank = 1 := by
-  have h := (DecouplingCert.toDecoupling (m := loop.inputs) (G := loop.gRows) (b := loop.bList)
-    loopDec_check).card_eq_rank
+  have h := Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling.card_eq_rank
+    (DecouplingCert.toDecoupling (m := loop.inputs) (G := loop.gRows) (b := loop.bList)
+      loopDec_check)
   rw [Fintype.card_fin] at h
   exact h.symm
 

@@ -66,7 +66,7 @@ theorem sys_C_mulVec (y : Fin 1 → ℝ) : sys.C *ᵥ y = y := funext fun i => b
 
 /-- **The gain of the linear part.** Every zero-state response of `ẏ = -2 y + w` with
 `|w| ≤ W` on `[0, T]` has `|y T| ≤ W / 2`. -/
-theorem sys_peakGainLE : sys.PeakGainLE (1 / 2) := by
+theorem sys_peakGainLE : Cslib.ForMathlib.LTISystem.PeakGainLE sys (1 / 2) := by
   intro T hT w e W hw he he0 hW
   have hW0 : 0 ≤ W := (norm_nonneg _).trans (hW 0 ⟨le_rfl, hT⟩)
   have hde : ∀ s ∈ Icc 0 T,
@@ -125,7 +125,7 @@ theorem squareLaw_follows_linear {u v vl : ℝ → ℝ} (hu : ContinuousOn u (Ic
       (fun s hs => by rw [pi_norm_const, Real.norm_eq_abs]; exact hU s hs.1)
     rw [norm_fin_one] at h ⊢
     simpa [sys, mulVec, dotProduct] using h.trans (by norm_num)
-  have h := LTISystem.firstExit_quadratic (S := sys) (x := fun s _ => v s)
+  have h := Cslib.ForMathlib.LTISystem.firstExit_quadratic (S := sys) (x := fun s _ => v s)
     (xl := fun s _ => vl s) (f := fun s _ => 2 + u s) (d := fun _ _ => 0)
     (R := fun y _ => r (y 0)) (v₀ := fun _ => 1) (U := 0) (M := 1) (ρ := 1 / 2)
     (δ₀ := 1 / 50) (δ₁ := 1 / 10) sys_peakGainLE

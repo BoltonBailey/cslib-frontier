@@ -17,20 +17,21 @@ import Mathlib.Analysis.Matrix.Order
 
 ## Step responses
 
-The *step response* of an LTI system `ẋ = A x + B u`, `y = C x + D u` to the constant input
-`v` is the zero-state output `LTISystem.stepResponse S v t = D v + ∫₀ᵗ h (t - τ) v dτ`, with the
-response kernel `h t = C exp (t A) B`. It is the output of every solution that starts at rest
-(`LTISystem.IsSolutionOn.output_eq_stepResponse`), by the output formula
+The *step response* of an LTI system `ẋ = A x + B u`, `y = C x + D u` to the constant input `v`
+is the zero-state output `Cslib.ForMathlib.LTISystem.stepResponse S v t = D v + ∫₀ᵗ h (t - τ) v dτ`,
+with the response kernel `h t = C exp (t A) B`. It is the output of every solution that starts at
+rest (`Cslib.ForMathlib.LTISystem.IsSolutionOn.output_eq_stepResponse`), by the output formula
 `LTISystem.IsSolutionOn.output_eq_Ici`. When `x∞` is an equilibrium for the input, `A x∞ + B v = 0`,
-the step response is `C x∞ + D v - C exp (t A) x∞` (`LTISystem.stepResponse_eq`): its distance
-from the final value is a free response. It tends to the final value `C x∞ + D v` when `A` is
-exponentially stable (`LTISystem.tendsto_stepResponse`).
+the step response is `C x∞ + D v - C exp (t A) x∞` (`Cslib.ForMathlib.LTISystem.stepResponse_eq`):
+its distance from the final value is a free response. It tends to the final value `C x∞ + D v` when
+`A` is exponentially stable (`Cslib.ForMathlib.LTISystem.tendsto_stepResponse`).
 
 ## Taylor enclosures
 
 For a real `P ⪰ 0` with `Aᵀ P + P A ⪯ 0`, the flow `exp (t A)` does not increase the
 seminorm `‖w‖_P = √(wᵀ P w)` for `t ≥ 0`. The Taylor remainder of `exp (s A) c` of order `K` is
-then bounded by the first omitted term (`Matrix.dotProduct_mulVec_exp_smul_sub_sum_le`):
+then bounded by the first omitted term
+(`Cslib.ForMathlib.Matrix.dotProduct_mulVec_exp_smul_sub_sum_le`):
 `‖exp (s A) c - ∑_{j < K} (s ^ j / j!) A ^ j c‖_P ≤ ‖(s ^ K / K!) A ^ K c‖_P` for `s ≥ 0`. The
 proof is by induction on `K`: the derivative of the remainder of order `K + 1` for `c` is the
 remainder of order `K` for `A c`, and a fencing argument (the mean value inequality with a
@@ -39,20 +40,22 @@ is used.
 
 ## Main results
 
-* `Matrix.PosSemidef.exists_dotProduct_mulVec_eq_norm_sq`: `wᵀ P w = ‖F w‖₂²` for some `F`.
-* `Matrix.dotProduct_mulVec_exp_smul_le`: the flow does not increase `wᵀ P w`.
-* `Matrix.dotProduct_mulVec_exp_smul_sub_sum_le`: the Taylor remainder bound.
-* `LTISystem.IsSolutionOn.output_eq_stepResponse`, `LTISystem.stepResponse_smul`,
-  `LTISystem.stepResponse_eq`, `LTISystem.tendsto_stepResponse`.
-* `LTISystem.IsSolutionOn.eq_add_exp_smul_mulVec`: a solution for a constant input is its
-  equilibrium plus a free response.
+* `Cslib.ForMathlib.Matrix.PosSemidef.exists_dotProduct_mulVec_eq_norm_sq`: `wᵀ P w = ‖F w‖₂²` for
+  some `F`.
+* `Cslib.ForMathlib.Matrix.dotProduct_mulVec_exp_smul_le`: the flow does not increase `wᵀ P w`.
+* `Cslib.ForMathlib.Matrix.dotProduct_mulVec_exp_smul_sub_sum_le`: the Taylor remainder bound.
+* `Cslib.ForMathlib.LTISystem.IsSolutionOn.output_eq_stepResponse`,
+  `Cslib.ForMathlib.LTISystem.stepResponse_smul`, `Cslib.ForMathlib.LTISystem.stepResponse_eq`,
+  `Cslib.ForMathlib.LTISystem.tendsto_stepResponse`.
+* `Cslib.ForMathlib.LTISystem.IsSolutionOn.eq_add_exp_smul_mulVec`: a solution for a constant input
+  is its equilibrium plus a free response.
 -/
 
 public section
 
-open Set Matrix NormedSpace Filter Topology
+open Set Matrix NormedSpace Filter Topology LTISystem
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
 variable {n : Type*} [Fintype n]
 
@@ -164,13 +167,13 @@ theorem dotProduct_mulVec_exp_smul_sub_sum_le (hP : P.PosSemidef)
     (exp (s • A) *ᵥ c - ∑ j ∈ Finset.range K, (s ^ j / j.factorial) • (A ^ j *ᵥ c)) ⬝ᵥ
         P *ᵥ (exp (s • A) *ᵥ c - ∑ j ∈ Finset.range K, (s ^ j / j.factorial) • (A ^ j *ᵥ c)) ≤
       ((s ^ K / K.factorial) • (A ^ K *ᵥ c)) ⬝ᵥ P *ᵥ ((s ^ K / K.factorial) • (A ^ K *ᵥ c)) := by
-  obtain ⟨F, hF⟩ := hP.exists_dotProduct_mulVec_eq_norm_sq
+  obtain ⟨F, hF⟩ := PosSemidef.exists_dotProduct_mulVec_eq_norm_sq hP
   rw [hF, hF, mulVec_smul, WithLp.toLp_smul, norm_smul, Real.norm_of_nonneg (by positivity)]
   exact pow_le_pow_left₀ (norm_nonneg _) (norm_rem_le hF hd K c hs) 2
 
-end Matrix
+end Cslib.ForMathlib.Matrix
 
-namespace LTISystem
+namespace Cslib.ForMathlib.LTISystem
 
 variable {n m p : Type*} [Fintype n] [DecidableEq n] [Fintype m] [Fintype p]
   (S : LTISystem n m p)
@@ -178,13 +181,13 @@ variable {n m p : Type*} [Fintype n] [DecidableEq n] [Fintype m] [Fintype p]
 /-- The **step response** of `S` to the constant input `v`: the zero-state output
 `D v + ∫₀ᵗ h (t - τ) v dτ` of the input that equals `v` from time `0` on, with the response
 kernel `h t = C exp (t A) B`. It is the output of every solution that starts at rest
-(`LTISystem.IsSolutionOn.output_eq_stepResponse`). -/
+(`Cslib.ForMathlib.LTISystem.IsSolutionOn.output_eq_stepResponse`). -/
 noncomputable def stepResponse (v : m → ℝ) (t : ℝ) : p → ℝ :=
   S.D *ᵥ v + ∫ τ in 0..t, S.responseKernel (t - τ) *ᵥ v
 
 /-- The defining equation of the step response. -/
 theorem stepResponse_def (v : m → ℝ) (t : ℝ) :
-    S.stepResponse v t = S.D *ᵥ v + ∫ τ in 0..t, S.responseKernel (t - τ) *ᵥ v := by
+    stepResponse S v t = S.D *ᵥ v + ∫ τ in 0..t, S.responseKernel (t - τ) *ᵥ v := by
   rfl
 
 variable {S}
@@ -192,7 +195,7 @@ variable {S}
 /-- **The step response is linear in the input**: the response to `a v` is `a` times the response
 to `v`. -/
 theorem stepResponse_smul (a : ℝ) (v : m → ℝ) (t : ℝ) :
-    S.stepResponse (a • v) t = a • S.stepResponse v t := by
+    stepResponse S (a • v) t = a • stepResponse S v t := by
   simp only [stepResponse_def, mulVec_smul, intervalIntegral.integral_smul, smul_add]
 
 /-- **The step response is the output of the system started at rest.** Every solution on
@@ -200,7 +203,7 @@ theorem stepResponse_smul (a : ℝ) (v : m → ℝ) (t : ℝ) :
 `t ≥ 0`. -/
 theorem IsSolutionOn.output_eq_stepResponse {v : m → ℝ} {x : ℝ → n → ℝ}
     (hx : S.IsSolutionOn (fun _ => v) x (Ici 0)) (hx₀ : x 0 = 0) {t : ℝ} (ht : 0 ≤ t) :
-    S.C *ᵥ x t + S.D *ᵥ v = S.stepResponse v t := by
+    S.C *ᵥ x t + S.D *ᵥ v = stepResponse S v t := by
   rw [hx.output_eq_Ici continuousOn_const ht, hx₀, mulVec_zero, mulVec_zero, zero_add,
     stepResponse]
 
@@ -226,14 +229,14 @@ theorem IsSolutionOn.eq_add_exp_smul_mulVec {v : m → ℝ} {xinf : n → ℝ}
 from the initial state `-x∞`. -/
 theorem stepResponse_eq {v : m → ℝ} {xinf : n → ℝ} (h : S.A *ᵥ xinf + S.B *ᵥ v = 0) {t : ℝ}
     (ht : 0 ≤ t) :
-    S.stepResponse v t = S.C *ᵥ xinf + S.D *ᵥ v - S.C *ᵥ (exp (t • S.A) *ᵥ xinf) := by
+    stepResponse S v t = S.C *ᵥ xinf + S.D *ᵥ v - S.C *ᵥ (exp (t • S.A) *ᵥ xinf) := by
   set x : ℝ → n → ℝ :=
     fun t => exp (t • S.A) *ᵥ 0 + ∫ s in 0..t, exp ((t - s) • S.A) *ᵥ (S.B *ᵥ v) with hxdef
   have hx : S.IsSolutionOn (fun _ => v) x (Ici 0) := S.isSolutionOn_Ici 0 continuousOn_const
   have hx₀ : x 0 = 0 := by simp [hxdef]
-  have e := hx.eq_add_exp_smul_mulVec h ht
+  have e := IsSolutionOn.eq_add_exp_smul_mulVec h hx ht
   rw [hx₀, zero_sub, mulVec_neg] at e
-  rw [← hx.output_eq_stepResponse hx₀ ht, e, mulVec_add, mulVec_neg]
+  rw [← IsSolutionOn.output_eq_stepResponse hx hx₀ ht, e, mulVec_add, mulVec_neg]
   abel
 
 /-- **The final value of the step response.** If `ẋ = A x` is exponentially stable and
@@ -241,7 +244,7 @@ theorem stepResponse_eq {v : m → ℝ} {xinf : n → ℝ} (h : S.A *ᵥ xinf + 
 theorem tendsto_stepResponse
     (hA : (toEuclideanCLM (𝕜 := ℝ) S.A).IsExponentiallyStable) {v : m → ℝ} {xinf : n → ℝ}
     (h : S.A *ᵥ xinf + S.B *ᵥ v = 0) :
-    Tendsto (S.stepResponse v) atTop (𝓝 (S.C *ᵥ xinf + S.D *ᵥ v)) := by
+    Tendsto (stepResponse S v) atTop (𝓝 (S.C *ᵥ xinf + S.D *ᵥ v)) := by
   have hlim : Tendsto (fun t : ℝ => S.C *ᵥ xinf + S.D *ᵥ v - S.C *ᵥ (exp (t • S.A) *ᵥ xinf)) atTop
       (𝓝 (S.C *ᵥ xinf + S.D *ᵥ v)) := by
     have h0 := (Continuous.matrix_mulVec (continuous_const (y := S.C))
@@ -252,4 +255,4 @@ theorem tendsto_stepResponse
   filter_upwards [eventually_ge_atTop (0 : ℝ)] with t ht
   exact (stepResponse_eq h ht).symm
 
-end LTISystem
+end Cslib.ForMathlib.LTISystem

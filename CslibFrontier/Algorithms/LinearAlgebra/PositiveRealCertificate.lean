@@ -96,6 +96,7 @@ public section
 
 open Matrix Mathlib.Tactic.Matrix Polynomial Complex
 open Cslib.ForMathlib.Matrix (IsHurwitz)
+open Cslib.ForMathlib.LTISystem (IsPassive positiveRealMatrix WellPosed feedback sinusoid)
 open scoped ComplexOrder
 
 namespace Cslib.LinearAlgebra
@@ -122,9 +123,9 @@ with rows `P`, recomputed blockwise. -/
 theorem map_ofLists_positiveRealRows (P : List (List ℚ)) :
     ((ofLists (n + m) (n + m) (G.positiveRealRows P)).map ((↑) : ℚ → ℝ)).submatrix
         finSumFinEquiv finSumFinEquiv =
-      -G.toSystem.positiveRealMatrix ((ofLists n n P).map (↑)) := by
+      -positiveRealMatrix G.toSystem ((ofLists n n P).map (↑)) := by
   rw [submatrix_map, positiveRealRows, submatrix_ofLists_ofFn, fromBlocks_map,
-    LTISystem.positiveRealMatrix, fromBlocks_neg]
+    positiveRealMatrix, fromBlocks_neg]
   simp only [ofLists_rowsMap₂, ofLists_lyapunovResidual, ofLists_rowsMul, ofLists_transpose]
   congr 1 <;> ext i j <;> simp [toSystem, Matrix.mul_apply]
 
@@ -157,7 +158,7 @@ variable {c G}
 semidefinite positive-real matrix, over `ℝ`. -/
 theorem sound (h : c.check G = true) :
     ((ofLists n n c.P).map ((↑) : ℚ → ℝ)).PosSemidef ∧
-      (-G.toSystem.positiveRealMatrix ((ofLists n n c.P).map (↑))).PosSemidef := by
+      (-positiveRealMatrix G.toSystem ((ofLists n n c.P).map (↑))).PosSemidef := by
   simp only [check, Bool.and_eq_true] at h
   refine ⟨c.storage.posSemidef_of_checkPosSemidef h.1, ?_⟩
   rw [← G.map_ofLists_positiveRealRows]
@@ -165,9 +166,9 @@ theorem sound (h : c.check G = true) :
 
 /-- **Passivity from an accepted certificate.** If the kernel accepts `c` for `G`, then
 `∫₀ᵀ ⟪u, y⟫ ≥ 0` for every solution from the zero initial state driven by a continuous input. -/
-theorem isPassive (h : c.check G = true) : G.toSystem.IsPassive :=
+theorem isPassive (h : c.check G = true) : IsPassive G.toSystem :=
   have ⟨hP, hM⟩ := sound h
-  LTISystem.isPassive_of_positiveReal hP hM
+  Cslib.ForMathlib.LTISystem.isPassive_of_positiveReal hP hM
 
 /-- **Positive realness at one frequency from an accepted certificate**: `H(i ω) + H(i ω)ᴴ ⪰ 0`
 wherever `i ω I - A` is invertible. No stability hypothesis is needed. -/
@@ -175,22 +176,22 @@ theorem posSemidef_transferFunction_add_conjTranspose_of_isUnit (h : c.check G =
     (hω : IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
       G.toSystem.A.map (algebraMap ℝ ℂ))) :
     (G.toSystem.transferFunction (ω * I) + (G.toSystem.transferFunction (ω * I))ᴴ).PosSemidef :=
-  LTISystem.posSemidef_transferFunction_add_conjTranspose_of_isUnit (sound h).2 hω
+  Cslib.ForMathlib.LTISystem.posSemidef_transferFunction_add_conjTranspose_of_isUnit (sound h).2 hω
 
 /-- **Positive realness on the whole axis from an accepted certificate.** If the kernel accepts
 `c` for `G` and `A` is Hurwitz, then `H(i ω) + H(i ω)ᴴ ⪰ 0` for every real `ω`. -/
 theorem posSemidef_transferFunction_add_conjTranspose (h : c.check G = true)
     (hA : IsHurwitz G.toSystem.A) (ω : ℝ) :
     (G.toSystem.transferFunction (ω * I) + (G.toSystem.transferFunction (ω * I))ᴴ).PosSemidef :=
-  LTISystem.posSemidef_transferFunction_add_conjTranspose hA (sound h).2 ω
+  Cslib.ForMathlib.LTISystem.posSemidef_transferFunction_add_conjTranspose hA (sound h).2 ω
 
 /-- **Negative feedback of two certified models is passive.** If positive-real certificates are
 accepted for `G₁` and `G₂`, every well-posed loop `u₁ = r₁ - y₂`, `u₂ = r₂ + y₁` is passive from
 `(r₁, r₂)` to `(y₁, y₂)`. -/
 theorem isPassive_feedback {n₁ n₂ : ℕ} {G₁ : RatLTI n₁ m m} {G₂ : RatLTI n₂ m m}
     {c₁ c₂ : PositiveRealCert} (h₁ : c₁.check G₁ = true) (h₂ : c₂.check G₂ = true)
-    (hw : G₁.toSystem.WellPosed G₂.toSystem (-1)) :
-    (G₁.toSystem.feedback G₂.toSystem (-1) hw).IsPassive :=
+    (hw : WellPosed G₁.toSystem G₂.toSystem (-1)) :
+    IsPassive (feedback G₁.toSystem G₂.toSystem (-1) hw) :=
   (isPassive h₁).feedback (isPassive h₂) hw
 
 end PositiveRealCert
@@ -248,7 +249,7 @@ theorem re_star_dotProduct_transferFunction_mulVec_lt_zero (h : w.checkPassivity
 theorem not_posSemidef_transferFunction_add_conjTranspose (h : w.checkPassivity G = true) :
     ¬ (G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I) +
       (G.toSystem.transferFunction (((w.ω : ℝ) : ℂ) * I))ᴴ).PosSemidef := by
-  rw [Matrix.posSemidef_add_conjTranspose_iff, not_forall]
+  rw [Cslib.ForMathlib.Matrix.posSemidef_add_conjTranspose_iff, not_forall]
   exact ⟨w.vec m, not_le.2 (re_star_dotProduct_transferFunction_mulVec_lt_zero h).2⟩
 
 /-- **An accepted passivity witness rules out every positive-real certificate**: if the kernel
@@ -270,20 +271,20 @@ private theorem real_or_ne_zero (hω : w.ω ≠ 0 ∨ ∀ j : Fin m, w.im.getD j
 /-- **An accepted passivity witness gives a violating input.** If the kernel accepts `w` for `G`,
 `A` is Hurwitz, and `ω ≠ 0` or the witness phasor `v` is real (every `w.im.getD j 0` is `0`),
 then the solution from the zero initial state driven by `u(t) = Re (v e^{i ω t})`
-(`LTISystem.sinusoid`) has `∫₀ᵀ ⟪u, y⟫ < 0` for every long enough horizon `T`. -/
+(`Cslib.ForMathlib.LTISystem.sinusoid`) has `∫₀ᵀ ⟪u, y⟫ < 0` for every long enough horizon `T`. -/
 theorem exists_integral_lt_zero (h : w.checkPassivity G = true) (hA : IsHurwitz G.toSystem.A)
     (hω : w.ω ≠ 0 ∨ ∀ j : Fin m, w.im.getD j 0 = 0) {x : ℝ → Fin n → ℝ}
-    (hx : G.toSystem.IsSolutionOn (LTISystem.sinusoid (w.vec m) w.ω) x (Set.Ici 0))
+    (hx : G.toSystem.IsSolutionOn (sinusoid (w.vec m) w.ω) x (Set.Ici 0))
     (hx₀ : x 0 = 0) :
-    ∃ T₀, ∀ T ≥ T₀, ∫ t in 0..T, LTISystem.sinusoid (w.vec m) w.ω t ⬝ᵥ
-      (G.toSystem.C *ᵥ x t + G.toSystem.D *ᵥ LTISystem.sinusoid (w.vec m) w.ω t) < 0 :=
-  LTISystem.exists_integral_lt_zero_of_re_lt_zero hA
+    ∃ T₀, ∀ T ≥ T₀, ∫ t in 0..T, sinusoid (w.vec m) w.ω t ⬝ᵥ
+      (G.toSystem.C *ᵥ x t + G.toSystem.D *ᵥ sinusoid (w.vec m) w.ω t) < 0 :=
+  Cslib.ForMathlib.LTISystem.exists_integral_lt_zero_of_re_lt_zero hA
     (re_star_dotProduct_transferFunction_mulVec_lt_zero h).2 (real_or_ne_zero hω) hx hx₀
 
 /-- **An accepted passivity witness refutes passivity** of a model with Hurwitz `A`. -/
 theorem not_isPassive (h : w.checkPassivity G = true) (hA : IsHurwitz G.toSystem.A) :
-    ¬ G.toSystem.IsPassive :=
-  LTISystem.not_isPassive_of_re_lt_zero hA
+    ¬ IsPassive G.toSystem :=
+  Cslib.ForMathlib.LTISystem.not_isPassive_of_re_lt_zero hA
     (re_star_dotProduct_transferFunction_mulVec_lt_zero h).2
 
 end GainWitness

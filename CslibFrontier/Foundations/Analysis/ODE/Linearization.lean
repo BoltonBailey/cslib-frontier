@@ -24,9 +24,9 @@ used.
 
 The hypotheses are:
 * **the remainder bound** on a declared range `‖v - v₀‖ ≤ ρ` (with `R` continuous there);
-* **the gain** `LTISystem.PeakGainLE S G`: every zero-state response with input bounded by `W` on
-  `[0, T]` has `‖C x T‖ ≤ G W`. A bound `G` on the `L¹` norm of the response kernel (row sums of
-  the entrywise `L¹` norms, for the sup norms used here) gives it;
+* **the gain** `Cslib.ForMathlib.LTISystem.PeakGainLE S G`: every zero-state response with input
+  bounded by `W` on `[0, T]` has `‖C x T‖ ≤ G W`. A bound `G` on the `L¹` norm of the response
+  kernel (row sums of the entrywise `L¹` norms, for the sup norms used here) gives it;
 * **the disturbance envelope** `‖d‖ ≤ U`;
 * **the linear trajectory's range:** `‖C x_lin t - v₀‖ ≤ ρ₀` for `t ≥ 0`. For an input `u` with
   `|u| ≤ U_u` this follows from the gain from `u`, which is how the client derives it.
@@ -41,21 +41,22 @@ zero-state response to the disturbance `d + R(C x)`, has `‖C (x - x_lin) T‖ 
 
 ## Main results
 
-* `LTISystem.norm_mulVec_sub_lt_of_firstExit`: the general form, with a uniform remainder bound
-  `K` on the enlarged range.
-* `LTISystem.firstExit_quadratic_lt`, `LTISystem.firstExit_quadratic`: the remainder bound
+* `Cslib.ForMathlib.LTISystem.norm_mulVec_sub_lt_of_firstExit`: the general form, with a uniform
+  remainder bound `K` on the enlarged range.
+* `Cslib.ForMathlib.LTISystem.firstExit_quadratic_lt`,
+  `Cslib.ForMathlib.LTISystem.firstExit_quadratic`: the remainder bound
   `‖R v‖ ≤ (M/2) ‖v - v₀‖²`. If `G (U + (M/2)(ρ₀ + δ)²) < δ` and `ρ₀ + δ ≤ ρ`, the solution stays
   in the range and `‖C x - C x_lin‖ < δ`. The sharp form bounds the deviation by any `δ₀` with
   `G (U + (M/2)(ρ₀ + δ₀)²) ≤ δ₀`, such as the small root of the quadratic, provided a second
   radius `δ₁ > δ₀` satisfies the strict condition `G (U + (M/2)(ρ₀ + δ₁)²) < δ₁` and
   `ρ₀ + δ₁ ≤ ρ`.
-* `LTISystem.firstExit_piecewiseLinear`: a remainder that vanishes on the range (`M = 0`): if the
-  linear trajectory stays within `ρ₀ < ρ`, the solution is the linear trajectory. This needs no
-  gain and holds for unstable `A` too.
-* `abs_le_max_abs_mul_of_sector`, `LTISystem.firstExit_sector`: a sector `[k₁, k₂]` gives
-  `|r(v)| ≤ max(|k₁|, |k₂|) |v - v₀|`, and a remainder bound `‖R v‖ ≤ k ‖v - v₀‖` with the small
-  gain condition `G k < 1` gives invariance and the deviation bound
-  `G (U + k ρ₀) / (1 - G k)`.
+* `Cslib.ForMathlib.LTISystem.firstExit_piecewiseLinear`: a remainder that vanishes on the range
+  (`M = 0`): if the linear trajectory stays within `ρ₀ < ρ`, the solution is the linear trajectory.
+  This needs no gain and holds for unstable `A` too.
+* `Cslib.ForMathlib.abs_le_max_abs_mul_of_sector`, `Cslib.ForMathlib.LTISystem.firstExit_sector`: a
+  sector `[k₁, k₂]` gives `|r(v)| ≤ max(|k₁|, |k₂|) |v - v₀|`, and a remainder bound
+  `‖R v‖ ≤ k ‖v - v₀‖` with the small gain condition `G k < 1` gives invariance and the deviation
+  bound `G (U + k ρ₀) / (1 - G k)`.
 
 The circle-criterion form of the sector case (#9015) is not part of this file.
 -/
@@ -64,7 +65,7 @@ public section
 
 open Set Matrix Filter Topology Metric
 
-namespace LTISystem
+namespace Cslib.ForMathlib.LTISystem
 
 variable {n m p : Type*} [Fintype n] [Fintype m] [Fintype p]
 
@@ -82,7 +83,7 @@ formula `LTISystem.IsSolutionOn.output_eq`. -/
 variable {S : LTISystem n m p} {G : ℝ}
 
 /-- A peak-to-peak gain bound is nonnegative. -/
-theorem PeakGainLE.nonneg (hG : S.PeakGainLE G) : 0 ≤ G := by
+theorem PeakGainLE.nonneg (hG : PeakGainLE S G) : 0 ≤ G := by
   have h := hG 0 le_rfl (fun _ => 0) (fun _ => 0) 1 continuousOn_const
     (fun t _ => by simpa using hasDerivWithinAt_const t (Icc (0 : ℝ) 0) (0 : n → ℝ)) rfl
     (fun _ _ => by simp)
@@ -124,7 +125,7 @@ The loop `ẋ = A x + f(t) + B (d(t) + R(C x))` and the linear trajectory `ẋ_l
 on `[0, ∞)` from the same initial state, with the gain `S.PeakGainLE G`, a continuous
 disturbance with `‖d‖ ≤ U` and the linear trajectory's range `‖C x_lin - v₀‖ ≤ ρ₀`. -/
 
-variable (hG : S.PeakGainLE G)
+variable (hG : PeakGainLE S G)
   (hx : ∀ t ∈ Ici (0 : ℝ),
     HasDerivWithinAt x (S.A *ᵥ x t + f t + S.B *ᵥ (d t + R (S.C *ᵥ x t))) (Ici 0) t)
   (hxl : ∀ t ∈ Ici (0 : ℝ), HasDerivWithinAt xl (S.A *ᵥ xl t + f t) (Ici 0) t)
@@ -277,7 +278,9 @@ theorem firstExit_piecewiseLinear
       (fun T hT hle => by simpa [hstep T hT hle] using hρ) ht
   exact hstep t ht fun s hs => (hlt s hs.1).le
 
-end LTISystem
+end Cslib.ForMathlib.LTISystem
+
+namespace Cslib.ForMathlib
 
 /-- **A sector bound is a linear remainder bound.** If `r v₀ = 0` and the slope
 `r v / (v - v₀)` lies in the sector `[k₁, k₂]` for `v ≠ v₀`, then
@@ -293,3 +296,5 @@ theorem abs_le_max_abs_mul_of_sector {r : ℝ → ℝ} {v₀ k₁ k₂ v : ℝ} 
           rw [← abs_mul, div_mul_cancel₀ _ hv']
       _ ≤ max |k₁| |k₂| * |v - v₀| :=
           mul_le_mul_of_nonneg_right (abs_le_max_abs_abs h₁ h₂) (abs_nonneg _)
+
+end Cslib.ForMathlib

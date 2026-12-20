@@ -115,6 +115,8 @@ and a box may be stable for frozen parameters but not for time-varying ones.
 public section
 
 open Set Function Matrix Mathlib.Tactic.Matrix
+open Cslib.ForMathlib.Matrix (posSemidef_lyapunov_of_mem_convexHull exists_norm_le_exp_of_posDef
+  isExponentiallyStable_toEuclideanCLM_of_posSemidef_decay)
 
 namespace Cslib.LinearAlgebra
 
@@ -175,7 +177,7 @@ private theorem posSemidef_of_mem_convexHull (h : c.check n As P = true)
     (hA : A ∈ convexHull ℝ {B | ∃ V ∈ As, B = (ofLists n n V).map ((↑) : ℚ → ℝ)}) :
     (-(Aᵀ * (ofLists n n P).map ((↑) : ℚ → ℝ) + (ofLists n n P).map ((↑) : ℚ → ℝ) * A +
       (2 * (c.rate : ℝ)) • (ofLists n n P).map ((↑) : ℚ → ℝ))).PosSemidef := by
-  refine Matrix.posSemidef_lyapunov_of_mem_convexHull ?_ hA
+  refine posSemidef_lyapunov_of_mem_convexHull ?_ hA
   rintro _ ⟨V, hV, rfl⟩
   exact (posSemidef_of_check h).2.2 V hV
 
@@ -190,7 +192,7 @@ theorem exists_norm_le_exp_of_check (h : c.check n As P = true) :
       ContinuousOn x (Ici 0) → (∀ t, 0 ≤ t → HasDerivWithinAt x (A t *ᵥ x t) (Ici t) t) →
       ∀ t, 0 ≤ t → ‖WithLp.toLp 2 (x t)‖ ≤
         M * Real.exp (-(c.rate * t)) * ‖WithLp.toLp 2 (x 0)‖ := by
-  obtain ⟨M, hM⟩ := Matrix.exists_norm_le_exp_of_posDef (posSemidef_of_check h).2.1 (c.rate : ℝ)
+  obtain ⟨M, hM⟩ := exists_norm_le_exp_of_posDef (posSemidef_of_check h).2.1 (c.rate : ℝ)
   exact ⟨M, fun A x hA hc hx => hM A x (fun t ht => posSemidef_of_mem_convexHull h (hA t ht))
     hc hx⟩
 
@@ -202,7 +204,7 @@ theorem isExponentiallyStable_of_check (h : c.check n As P = true)
     (hA : A ∈ convexHull ℝ {B | ∃ V ∈ As, B = (ofLists n n V).map ((↑) : ℚ → ℝ)}) :
     (toEuclideanCLM (𝕜 := ℝ) A).IsExponentiallyStable :=
   have ⟨hα, hP, _⟩ := posSemidef_of_check h
-  Matrix.isExponentiallyStable_toEuclideanCLM_of_posSemidef_decay hP (Rat.cast_pos.2 hα)
+  isExponentiallyStable_toEuclideanCLM_of_posSemidef_decay hP (Rat.cast_pos.2 hα)
     (posSemidef_of_mem_convexHull h hA)
 
 end PolytopeLyapunovCert

@@ -13,7 +13,8 @@ public import CslibFrontier.Foundations.Analysis.ODE.Interconnection
 /-!
 # Series and parallel connections of rational LTI models
 
-The executable counterparts of `LTISystem.series` and `LTISystem.parallel` on the rational models
+The executable counterparts of `Cslib.ForMathlib.LTISystem.series` and
+`Cslib.ForMathlib.LTISystem.parallel` on the rational models
 `Cslib.LinearAlgebra.RatLTI` of the impulse-response certificates. `RatLTI.series` and
 `RatLTI.parallel` compute the rows of the block realizations, with the products recomputed by the
 kernel-reducible `rowsMul`, so that the existing checkers (`EnergyCert`, `DecayCert`, ...) run on
@@ -36,9 +37,9 @@ nothing about the shapes of the parts.
 Read over `ℝ` (`RatLTI.toSystem`), the composite is the real interconnection of the real parts,
 with its state `Fin n₁ ⊕ Fin n₂` relabelled by `finSumFinEquiv` (`RatLTI.toSystem_series`,
 `RatLTI.toSystem_parallel`). Relabelling the state preserves the transfer function and the
-response kernel (`LTISystem.transferFunction_reindexState`,
-`LTISystem.responseKernel_reindexState`), so a certificate accepted for the composite model is a
-statement about the real interconnection.
+response kernel (`Cslib.ForMathlib.LTISystem.transferFunction_reindexState`,
+`Cslib.ForMathlib.LTISystem.responseKernel_reindexState`), so a certificate accepted for the
+composite model is a statement about the real interconnection.
 
 ## Main definitions
 
@@ -52,6 +53,7 @@ statement about the real interconnection.
 public section
 
 open Matrix Mathlib.Tactic.Matrix
+open Cslib.ForMathlib.LTISystem (reindexState)
 
 namespace Cslib.LinearAlgebra.RatLTI
 
@@ -86,23 +88,25 @@ states of `G₁` first. -/
 connection of two rational models is the series connection of their real systems, with the state
 `Fin n₁ ⊕ Fin n₂` relabelled as `Fin (n₁ + n₂)`. -/
 theorem toSystem_series (G₁ : RatLTI n₁ m p) (G₂ : RatLTI n₂ p q) :
-    (G₁.series G₂).toSystem = (G₁.toSystem.series G₂.toSystem).reindexState finSumFinEquiv := by
+    (G₁.series G₂).toSystem =
+      reindexState finSumFinEquiv (Cslib.ForMathlib.LTISystem.series G₁.toSystem G₂.toSystem) := by
   have map_mul {k l o : ℕ} (M : Matrix (Fin k) (Fin l) ℚ) (N : Matrix (Fin l) (Fin o) ℚ) :
       (M * N).map ((↑) : ℚ → ℝ) = M.map (↑) * N.map (↑) :=
     Matrix.map_mul (f := Rat.castHom ℝ)
-  simp only [toSystem, series, LTISystem.reindexState, LTISystem.series, ofLists_rows_ofMatrix,
-    ofLists_rowsMul, ← submatrix_map, fromBlocks_map, fromRows_map, fromCols_map,
-    Matrix.map_zero _ Rat.cast_zero, map_mul]
+  simp only [toSystem, series, reindexState, Cslib.ForMathlib.LTISystem.series,
+    ofLists_rows_ofMatrix, ofLists_rowsMul, ← submatrix_map, fromBlocks_map, fromRows_map,
+    fromCols_map, Matrix.map_zero _ Rat.cast_zero, map_mul]
 
 /-- **The rational parallel connection computes the real one.** Read over `ℝ`, the parallel
 connection of two rational models is the parallel connection of their real systems, with the
 state `Fin n₁ ⊕ Fin n₂` relabelled as `Fin (n₁ + n₂)`. -/
 theorem toSystem_parallel (G₁ : RatLTI n₁ m p) (G₂ : RatLTI n₂ m p) :
     (G₁.parallel G₂).toSystem =
-      (G₁.toSystem.parallel G₂.toSystem).reindexState finSumFinEquiv := by
-  simp only [toSystem, parallel, LTISystem.reindexState, LTISystem.parallel, ofLists_rows_ofMatrix,
-    ofLists_rowsMap₂, ← submatrix_map, fromBlocks_map, fromRows_map, fromCols_map,
-    Matrix.map_zero _ Rat.cast_zero]
+      reindexState finSumFinEquiv
+        (Cslib.ForMathlib.LTISystem.parallel G₁.toSystem G₂.toSystem) := by
+  simp only [toSystem, parallel, reindexState, Cslib.ForMathlib.LTISystem.parallel,
+    ofLists_rows_ofMatrix, ofLists_rowsMap₂, ← submatrix_map, fromBlocks_map, fromRows_map,
+    fromCols_map, Matrix.map_zero _ Rat.cast_zero]
   exact congrArg _ (Matrix.map_add _ Rat.cast_add _ _)
 
 end Cslib.LinearAlgebra.RatLTI

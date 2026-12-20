@@ -48,8 +48,8 @@ The proof goes through the reconstruction of the decoupling: along a trajectory 
 the differential state `x t = Uᵢ₁ (z t - z₀)` solves `ẋ = A x`, so `x t = exp (t A) x₀`, and
 `‖x t‖ ≤ ‖Uᵢ₁‖ ‖z t - z₀‖` turns the growth bound of the reduced system
 (`Cslib.LinearAlgebra.InstabilityCert.sqrt_mul_exp_le_norm_of_check`) into one for the circuit
-(`DescriptorSystem.IndexOneDecoupling.exists_mul_exp_le_norm`). The constant `C` is that
-of the reduced system divided by `‖Uᵢ₁‖ + 1`, so it is not computed.
+(`Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling.exists_mul_exp_le_norm`). The constant `C`
+is that of the reduced system divided by `‖Uᵢ₁‖ + 1`, so it is not computed.
 
 The two checkers are consistent: no netlist text is accepted both by `checkText` and
 `checkInstabilityText`
@@ -81,6 +81,7 @@ inconclusive; it is not a stability proof.
 public section
 
 open Set Matrix Filter Topology Cslib.LinearAlgebra
+open Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling (exists_mul_exp_le_norm)
 
 namespace Cslib.Electrical.Netlist
 
@@ -107,7 +108,7 @@ theorem exists_mul_exp_le_norm_of_decoupling {κ ρ : Type*} [Fintype κ] [Finty
         D.Q₁' *ᵥ (Fin.append (φ 0) (i 0) - z₀) = x₀ → ∀ t ≥ 0,
           C' * Real.exp (ε * t) ≤ ‖WithLp.toLp 2 (Fin.append (φ t) (i t) - z₀)‖ := by
   have hs := uniqueDiffOn_Ici (0 : ℝ)
-  obtain ⟨⟨z, hz, h0⟩, C', hC', hb⟩ := D.exists_mul_exp_le_norm heq hC hx
+  obtain ⟨⟨z, hz, h0⟩, C', hC', hb⟩ := exists_mul_exp_le_norm D heq hC hx
   refine ⟨?_, ⟨fun t j => z t (Fin.castAdd _ j), fun t b => z t (Fin.natAdd _ b), ?_, ?_⟩,
     C', hC', fun φ i h h₀ t ht => hb _ ((isTrajectoryOn_iff hc hs).1 h) h₀ t ht⟩
   · rw [isTrajectoryOn_iff hc hs]

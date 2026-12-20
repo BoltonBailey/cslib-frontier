@@ -55,7 +55,8 @@ milestone 2 with the two-sided intensity `s / 2`. The bounds of this module, sum
 covering `[0, ∞)`, are therefore upper bounds of that impulse energy, and conversely. This holds
 only for a **strictly proper** `H`: a direct feedthrough `D ≠ 0` makes `|H|²` tend to `|D|²`, the
 frequency integral diverges, and the impulse response has the atom `D δ₀`
-(`LTISystem.impulseResponse`), of infinite energy; only `H - D` has finite energy. The identity
+(`Cslib.ForMathlib.LTISystem.impulseResponse`), of infinite energy; only `H - D` has finite
+energy. The identity
 is not proved here: Mathlib has Plancherel's theorem on `L²` through Schwartz functions
 (`MeasureTheory.Lp.fourierTransformₗᵢ`), but not its agreement with the Fourier integral of an
 `L¹ ∩ L²` function such as `t ↦ C exp (t A) B` on `[0, ∞)`, nor the imaginary-axis value of the

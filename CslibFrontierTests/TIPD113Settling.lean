@@ -723,7 +723,8 @@ theorem sample_sub_eq {s : AcqStart} {φ : ℝ → Fin acqParsed.netlist.nodes �
     fin_cases j <;>
       simp [mulVec, dotProduct, Fin.sum_univ_five, realOfRows, ofLists_apply, ofList_apply,
         VdRows, VcRows, dP, dN] <;> ring
-  have e := hS.eq_add_exp_smul_mulVec (acq_equilibrium s) (t := tAcq) (by norm_num [tAcq])
+  have e := Cslib.ForMathlib.LTISystem.IsSolutionOn.eq_add_exp_smul_mulVec (acq_equilibrium s) hS
+    (t := tAcq) (by norm_num [tAcq])
   rw [hX0] at e
   have hf := free_sub dP dN
   have e7 := congrFun e 7

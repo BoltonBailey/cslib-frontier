@@ -52,7 +52,7 @@ vector `p`, every index-one decoupling of the modified nodal equations of `c.ins
 `k` to probe `o` is `numer (s, p) / den (s, p)`. `den (s, p) ≠ 0` is the only hypothesis on `s`:
 it makes the pencil invertible (`Cslib.LinearAlgebra.adjCheck_inv`), hence `s` not an
 eigenvalue of the realization's state matrix
-(`DescriptorSystem.IndexOneDecoupling.isUnit_pencil_iff`).
+(`Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling.isUnit_pencil_iff`).
 `ParamCert.sparseRealization_transferFunction_eq` is the same for the checked realization
 `Netlist.sparseRealization` of accepted structured certificates, the one of the text pipeline
 (`Cslib.Electrical.Text.NetlistCert`). `ParamCert.transferFunction_pencil` states the inversion
@@ -94,6 +94,8 @@ copied.
 public section
 
 open Matrix Mathlib.Tactic.Matrix Cslib.LinearAlgebra Cslib.LinearAlgebra.SymPoly
+open Cslib.ForMathlib.DescriptorSystem (pencil)
+open Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling (transferFunction_realization)
 
 namespace Cslib.Electrical
 
@@ -281,7 +283,7 @@ private theorem eval_symEntry {K : Type*} [CommRing K] [Algebra ℚ K]
 /-- **The symbolic pencil at a rational parameter vector** is the pencil of the modified nodal
 equations of `c.inst p`, entry by entry. -/
 theorem pencil_inst (p : ℕ → ℚ) (s : ℂ) :
-    (c.inst p).mna.pencil s = evalRows (pt s fun k => (p k : ℂ)) (c.inst p).size
+    pencil (c.inst p).mna s = evalRows (pt s fun k => (p k : ℂ)) (c.inst p).size
       (c.inst p).size c.pencilRows := by
   ext r j
   have hr : (r : ℕ) < c.netlist.size := size_inst p ▸ r.is_lt
@@ -289,7 +291,7 @@ theorem pencil_inst (p : ℕ → ℚ) (s : ℂ) :
   have e := eval_symEntry (K := ℂ) (c := c) (f := Netlist.eEntry) eEntry_inst s p r j
   have f := eval_symEntry (K := ℂ) (c := c) (f := Netlist.fEntry) fEntry_inst s p r j
   simp only [eq_ratCast] at e f
-  simp only [DescriptorSystem.pencil, Matrix.sub_apply, Matrix.smul_apply, Matrix.map_apply,
+  simp only [pencil, Matrix.sub_apply, Matrix.smul_apply, Matrix.map_apply,
     Netlist.E_apply,
     Netlist.F_apply, evalRows, of_apply, entry, pencilRows, pencilEntry,
     List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hr,
@@ -368,7 +370,7 @@ theorem transferFunction_eq (h : cert.check c = true) (p : ℕ → ℚ) {κ ρ :
     rw [ParamNetlist.size_inst]; exact h
   have hM := (adjCheck_inv h' hs).1
   rw [← ParamNetlist.pencil_inst] at hM
-  rw [D.transferFunction_realization _ hM, ParamNetlist.pencil_inst, numer,
+  rw [transferFunction_realization D _ hM, ParamNetlist.pencil_inst, numer,
     ← ParamNetlist.size_inst p, ← probeRows_inst p, ← gRows_inst p,
     ← adjCheck_sandwich h' hs]
   congr 3

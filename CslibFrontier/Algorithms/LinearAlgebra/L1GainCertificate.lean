@@ -20,7 +20,7 @@ For a rational model `G` (`Cslib.LinearAlgebra.RatLTI`, no direct feedthrough), 
 an input `j`, `Cslib.LinearAlgebra.L1Cert.check` checks rational bounds
 `lo ≤ ∫₀^∞ |h t| dt ≤ hi` on the entry `h t = (C exp (t A) B) o j` of the response kernel. The
 certified `hi` supplies an upper estimate of the kernel integral in the pointwise output
-bound `LTISystem.abs_zeroStateOutput_apply_le`. In the scalar case it gives
+bound `Cslib.ForMathlib.LTISystem.abs_zeroStateOutput_apply_le`. In the scalar case it gives
 `|y t| ≤ (|D| + hi) U` for continuous inputs bounded by `U` on `[0, t]`.
 
 ## The certificate
@@ -36,7 +36,7 @@ the exact Taylor sum `T`, its first omitted term `q = (H ^ K / K!) A ^ K cₖ` a
 On `[tₖ, tₖ₊₁]` the response is then within `g rₖ₊₁` of the Taylor polynomial
 `p s = ∑_{i < K} (s / H) ^ i yᵢ`, `yᵢ = (C (H ^ i / i!) A ^ i cₖ)_o`, for `s = t - tₖ`: the
 flow does not increase `‖·‖_P`, and the Taylor remainder at `s ≤ H` is at most `‖q‖_P`
-(`Matrix.dotProduct_mulVec_exp_smul_sub_sum_le`). Integrating,
+(`Cslib.ForMathlib.Matrix.dotProduct_mulVec_exp_smul_sub_sum_le`). Integrating,
 
 * `∫_{tₖ}^{tₖ₊₁} |h| ≤ ∑ᵢ |yᵢ| H / (i + 1) + H g rₖ₊₁`;
 * `∫_{tₖ}^{tₖ₊₁} |h| ≤ |∑ᵢ yᵢ H / (i + 1)| + H g rₖ₊₁` when `∑ᵢ |yᵢ| ≤ 2 |y₀|`, since `p` then
@@ -77,6 +77,8 @@ certificate proves nothing.
 public section
 
 open Set Matrix NormedSpace Filter Topology MeasureTheory Mathlib.Tactic.Matrix
+open Cslib.ForMathlib.Matrix (dotProduct_mulVec_exp_smul_sub_sum_le)
+open Cslib.ForMathlib.Matrix.PosSemidef (exists_dotProduct_mulVec_eq_norm_sq)
 
 namespace Cslib.LinearAlgebra
 
@@ -466,7 +468,7 @@ private theorem tail_bound {tN R : ℝ} (hR : energyNorm F (zf G j tN) ≤ R) {T
         intervalIntegral.integral_const_mul _ _
     _ ≤ c.g * R * (1 / c.decay.α) :=
         mul_le_mul_of_nonneg_left (by simpa only [neg_mul] using
-          LTISystem.integral_exp_neg_mul_le hα (T - tN)) (by positivity)
+          Cslib.ForMathlib.LTISystem.integral_exp_neg_mul_le hα (T - tN)) (by positivity)
     _ = c.g * R / c.decay.α := by ring
 
 end Sound
@@ -787,7 +789,7 @@ theorem sound {lo hi : ℚ} (h : c.check G o j lo hi = true) :
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨hd, hg⟩, hγ⟩, hc⟩, hhead⟩, hsums⟩ := h
   have hI := DecayCert.decayInequalities hd
-  obtain ⟨F, hF⟩ := hI.posSemidef.exists_dotProduct_mulVec_eq_norm_sq
+  obtain ⟨F, hF⟩ := exists_dotProduct_mulVec_eq_norm_sq hI.posSemidef
   cases hp : c.points with
   | nil => rw [hp] at hhead; simp [headOk] at hhead
   | cons q qs =>

@@ -671,7 +671,8 @@ theorem rlc_yinf : rlcCert.yinf rlcG 0 = 1 := by decide +kernel
 theorem rlcBand_peak : ∃ r ∈ rlcBand.rows, (114/100 : ℚ) ≤ r.lo := by decide +kernel
 
 /-- The unit-step response of the realization. -/
-noncomputable abbrev y (t : ℝ) : ℝ := rlcG.toSystem.stepResponse (realOfList 1 [1]) t 0
+noncomputable abbrev y (t : ℝ) : ℝ :=
+  Cslib.ForMathlib.LTISystem.stepResponse rlcG.toSystem (realOfList 1 [1]) t 0
 
 /-- **The certified step response of the model.** The band encloses `y` on `[0, ∞)`, `y` tends
 to `1`, stays below `1.18`, exceeds `1.14` somewhere, and stays within `2 %` of `1` from
@@ -725,7 +726,7 @@ theorem rlc_probe_eq {φ : ℝ → Fin rlcParsed.netlist.nodes → ℝ}
     Fin.coe_ofNat_eq_mod, Nat.reduceMod, List.getD_eq_getElem?_getD, zero_add, Nat.reduceLT,
     getElem?_pos, List.getElem_cons_succ, Option.getD_some, Rat.cast_zero, sub_self,
     Pi.sub_apply, Pi.add_apply] at this
-  rw [y, LTISystem.stepResponse_def, Pi.add_apply]
+  rw [y, Cslib.ForMathlib.LTISystem.stepResponse_def, Pi.add_apply]
   exact this
 
 /-- **The certified step response of the circuit.** For every trajectory driven by `1 V` from

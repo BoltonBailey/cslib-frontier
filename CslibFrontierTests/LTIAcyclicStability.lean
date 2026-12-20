@@ -20,7 +20,7 @@ import Mathlib.Analysis.Calculus.Deriv.Prod
   tests, buffered so that the second does not load the first. Each stage gets its own Lyapunov
   certificate (`LyapunovCert`, by `decide +kernel`); the cascade, computed on rows by
   `RatLTI.series`, is internally stable (hence exponentially stable) with no certificate of its
-  own, through `RatLTI.toSystem_series` and `LTISystem.isHurwitz_series_A_iff`.
+  own, through `RatLTI.toSystem_series` and `Cslib.ForMathlib.LTISystem.isHurwitz_series_A_iff`.
 * **Its decay rate.** Shifted certificates put the spectrum of the RC stage in `re μ < -999` and
   that of the Sallen–Key stage in `re μ < -4999` (the eigenvalues are `-1000` and
   `-5000 ± 5000 i`), so the cascade decays at the rate `999`: `‖x t‖ ≤ M exp (-999 t) ‖x 0‖`.
@@ -28,11 +28,12 @@ import Mathlib.Analysis.Calculus.Deriv.Prod
 * **The rate of the slower stage is not attained in general.** Two copies of the lag
   `ẋ = -x + u`, `y = x` each decay at the rate `1` with constant `1`, but their cascade has the
   trajectory `(exp (-t), t exp (-t))`, so no bound `M exp (-t)` holds for it. This is why
-  `LTISystem.exists_norm_le_series` asks for a rate strictly below the slower one.
+  `Cslib.ForMathlib.LTISystem.exists_norm_le_series` asks for a rate strictly below the slower one.
 * **A network that is not a cascade.** Three one-state stages with the edges `0 → 1`, `1 → 2`
   and `0 → 2`: the state matrix is block triangular for `toDual ∘ stage` (and not for `stage`),
   so it is Hurwitz and decays at the rate `9/10` from its diagonal entries `-1`, `-2`, `-3`
-  (`Matrix.BlockTriangular.isHurwitz_iff`, `Matrix.BlockTriangular.exists_norm_le`).
+  (`Cslib.ForMathlib.Matrix.BlockTriangular.isHurwitz_iff`,
+  `Cslib.ForMathlib.Matrix.BlockTriangular.exists_norm_le`).
 -/
 
 set_option linter.privateModule false
@@ -40,7 +41,8 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.LTIAcyclicStability
 
 open Set Matrix Cslib.LinearAlgebra Mathlib.Tactic.Matrix
-open Cslib.ForMathlib.Matrix (IsHurwitz)
+open Cslib.ForMathlib.Matrix (IsHurwitz spectrum_submatrix_equiv)
+open Cslib.ForMathlib.LTISystem (series)
 
 /-! ### RC low-pass driving a Sallen–Key stage -/
 
@@ -74,8 +76,8 @@ theorem isHurwitz_sk : IsHurwitz sk.toSystem.A :=
 
 /-- **The cascade is internally stable**, from the two stage certificates only. -/
 theorem isHurwitz_filter : IsHurwitz filter.toSystem.A := by
-  rw [filter, RatLTI.toSystem_series, LTISystem.isHurwitz_reindexState_A_iff,
-    LTISystem.isHurwitz_series_A_iff]
+  rw [filter, RatLTI.toSystem_series, Cslib.ForMathlib.LTISystem.isHurwitz_reindexState_A_iff,
+    Cslib.ForMathlib.LTISystem.isHurwitz_series_A_iff]
   exact ⟨isHurwitz_rc, isHurwitz_sk⟩
 
 /-! ### The decay rate of the cascade -/
@@ -101,8 +103,8 @@ theorem filter_decay : ∃ M : ℝ, ∀ x : ℝ → EuclideanSpace ℝ (Fin 3),
     (toEuclideanCLM (𝕜 := ℝ) filter.toSystem.A).IsTrajectoryOn x (Ici 0) →
       ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(999 * t)) * ‖x 0‖ := by
   refine exists_norm_le_of_forall_re_lt fun μ hμ => ?_
-  rw [filter, RatLTI.toSystem_series, LTISystem.reindexState_A, ← submatrix_map,
-    spectrum_submatrix_equiv, LTISystem.mem_spectrum_series_A_iff] at hμ
+  rw [filter, RatLTI.toSystem_series, Cslib.ForMathlib.LTISystem.reindexState_A, ← submatrix_map,
+    spectrum_submatrix_equiv, Cslib.ForMathlib.LTISystem.mem_spectrum_series_A_iff] at hμ
   rcases hμ with hμ | hμ
   · have := LyapunovCert.re_lt_of_check_shiftRows rcShift_ok μ hμ
     push_cast at this
@@ -142,12 +144,12 @@ theorem lag_decay (x : ℝ → EuclideanSpace ℝ (Fin 1))
 
 /-- **The cascade of two lags does not decay at the rate `1`.** -/
 theorem not_lag_series_decay : ¬ ∃ M : ℝ, ∀ x : ℝ → EuclideanSpace ℝ (Fin 1 ⊕ Fin 1),
-    (toEuclideanCLM (𝕜 := ℝ) (lag.series lag).A).IsTrajectoryOn x (Ici 0) →
+    (toEuclideanCLM (𝕜 := ℝ) (series lag lag).A).IsTrajectoryOn x (Ici 0) →
       ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(1 * t)) * ‖x 0‖ := by
   rintro ⟨M, hM⟩
   let y : ℝ → Fin 1 ⊕ Fin 1 → ℝ := fun t =>
     Sum.elim (fun _ => Real.exp (-t)) (fun _ => t * Real.exp (-t))
-  have hy : (toEuclideanCLM (𝕜 := ℝ) (lag.series lag).A).IsTrajectoryOn
+  have hy : (toEuclideanCLM (𝕜 := ℝ) (series lag lag).A).IsTrajectoryOn
       (fun t => WithLp.toLp 2 (y t)) (Ici 0) := by
     refine isTrajectoryOn_toEuclideanCLM_iff.2 fun t _ => ?_
     have h₁ : HasDerivAt (fun t => Real.exp (-t)) (-Real.exp (-t)) t := by
@@ -157,8 +159,8 @@ theorem not_lag_series_decay : ¬ ∃ M : ℝ, ∀ x : ℝ → EuclideanSpace �
       ring
     refine (hasDerivAt_pi.2 fun i => ?_).hasDerivWithinAt
     rcases i with i | i <;> fin_cases i
-    · simpa [y, lag, LTISystem.series, mulVec, dotProduct] using h₁
-    · simpa [y, lag, LTISystem.series, mulVec, dotProduct, add_comm] using h₂
+    · simpa [y, lag, series, mulVec, dotProduct] using h₁
+    · simpa [y, lag, series, mulVec, dotProduct, add_comm] using h₂
   set t := |M| + 1
   have h := hM _ hy t (by positivity)
   have h0 : ‖WithLp.toLp 2 (y 0)‖ = 1 := by
@@ -181,19 +183,19 @@ theorem lag_coupling : ∑ i, ∑ j, (lag.B * lag.C) i j ^ 2 ≤ (1 : ℝ) ^ 2 :
 /-- **The explicit bound at the equal rate**: `‖x t‖ ≤ (2 + t) exp (-t) ‖x 0‖` for the cascade
 of two lags, with `M₁ = M₂ = k = 1`. -/
 theorem lag_series_norm_le (x : ℝ → EuclideanSpace ℝ (Fin 1 ⊕ Fin 1))
-    (hx : (toEuclideanCLM (𝕜 := ℝ) (lag.series lag).A).IsTrajectoryOn x (Ici 0)) {t : ℝ}
+    (hx : (toEuclideanCLM (𝕜 := ℝ) (series lag lag).A).IsTrajectoryOn x (Ici 0)) {t : ℝ}
     (ht : 0 ≤ t) : ‖x t‖ ≤ (2 + t) * Real.exp (-t) * ‖x 0‖ := by
-  have h := LTISystem.norm_le_series zero_le_one zero_le_one zero_le_one lag_coupling
-    (fun x hx _ ht => lag_decay x hx ht) (fun x hx _ ht => lag_decay x hx ht) x hx t ht
+  have h := Cslib.ForMathlib.LTISystem.norm_le_series zero_le_one zero_le_one zero_le_one
+    lag_coupling (fun x hx _ ht => lag_decay x hx ht) (fun x hx _ ht => lag_decay x hx ht) x hx t ht
   convert h using 3 <;> norm_num
 
 /-- **The explicit bound at the rate `1 / 2`**: `‖x t‖ ≤ (2 + 2 / e) exp (-t / 2) ‖x 0‖`. -/
 theorem lag_series_norm_le_half (x : ℝ → EuclideanSpace ℝ (Fin 1 ⊕ Fin 1))
-    (hx : (toEuclideanCLM (𝕜 := ℝ) (lag.series lag).A).IsTrajectoryOn x (Ici 0)) {t : ℝ}
+    (hx : (toEuclideanCLM (𝕜 := ℝ) (series lag lag).A).IsTrajectoryOn x (Ici 0)) {t : ℝ}
     (ht : 0 ≤ t) : ‖x t‖ ≤ (2 + 2 / Real.exp 1) * Real.exp (-(t / 2)) * ‖x 0‖ := by
-  have h := LTISystem.norm_le_series_of_lt (α := 1 / 2) zero_le_one zero_le_one zero_le_one
-    lag_coupling (fun x hx _ ht => lag_decay x hx ht) (fun x hx _ ht => lag_decay x hx ht)
-    (by norm_num) x hx t ht
+  have h := Cslib.ForMathlib.LTISystem.norm_le_series_of_lt (α := 1 / 2) zero_le_one zero_le_one
+    zero_le_one lag_coupling (fun x hx _ ht => lag_decay x hx ht)
+    (fun x hx _ ht => lag_decay x hx ht) (by norm_num) x hx t ht
   rw [min_self] at h
   convert h using 3
   · field_simp
@@ -243,15 +245,18 @@ theorem net_stage_re_le (a : ℕᵒᵈ) :
     obtain ⟨i, -⟩ := i
     fin_cases i <;> norm_num [net]
 
-/-- **The network is Hurwitz**, stage by stage (`Matrix.BlockTriangular.isHurwitz_iff`). -/
+/-- **The network is Hurwitz**, stage by stage
+(`Cslib.ForMathlib.Matrix.BlockTriangular.isHurwitz_iff`). -/
 theorem isHurwitz_net : IsHurwitz net :=
-  net_blockTriangular.isHurwitz_iff.2 fun a μ hμ => (net_stage_re_le a μ hμ).trans_lt (by norm_num)
+  (Cslib.ForMathlib.Matrix.BlockTriangular.isHurwitz_iff net_blockTriangular).2 fun a μ hμ =>
+    (net_stage_re_le a μ hμ).trans_lt (by norm_num)
 
-/-- **The network decays at the rate `9/10`** (`Matrix.BlockTriangular.exists_norm_le`). -/
+/-- **The network decays at the rate `9/10`**
+(`Cslib.ForMathlib.Matrix.BlockTriangular.exists_norm_le`). -/
 theorem net_decay : ∃ M : ℝ, ∀ x : ℝ → EuclideanSpace ℝ (Fin 3),
     (toEuclideanCLM (𝕜 := ℝ) net).IsTrajectoryOn x (Ici 0) →
       ∀ t ≥ 0, ‖x t‖ ≤ M * Real.exp (-(9 / 10 * t)) * ‖x 0‖ :=
-  net_blockTriangular.exists_norm_le fun a μ hμ =>
+  Cslib.ForMathlib.Matrix.BlockTriangular.exists_norm_le net_blockTriangular fun a μ hμ =>
     (net_stage_re_le a μ hμ).trans_lt (by norm_num)
 
 end CslibFrontierTests.LTIAcyclicStability

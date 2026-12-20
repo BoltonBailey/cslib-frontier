@@ -23,25 +23,31 @@ the positive-real lemma (`CslibFrontier.Foundations.Analysis.ODE.PositiveReal`) 
 inequality into a frequency-domain and a time-domain statement. This file holds the two steps
 they share.
 
-* **Time domain** (`LTISystem.integral_nonneg_of_storage_rate_le`). If `P ⪰ 0` and the storage
-  rate along a solution on `[0, T]` from `x(0) = 0` is at most a continuous supply `s(t)`, then
-  `0 ≤ ∫₀ᵀ s`: integrating gives `V(x(T)) - V(x(0)) ≤ ∫₀ᵀ s`, with `V(x(0)) = 0 ≤ V(x(T))`.
-* **Frequency domain** (`LTISystem.exists_re_im_of_isUnit`). At `s = i ω` with `i ω I - A`
-  invertible, the phasor state `z = (i ω I - A)⁻¹ B v` of a complex input `v = c + i d` has real
-  and imaginary parts `a`, `b` with `A a + B c = -ω b` and `A b + B d = ω a`, and the real and
-  imaginary parts of `H(i ω) v` are `C a + D c` and `C b + D d`. For every `P`, the storage rates
-  at `(a, c)` and `(b, d)` then add up to `0` (`LTISystem.storage_rate_add_storage_rate`), so
-  adding the dissipation inequality at both points leaves a statement about `H(i ω) v` alone.
+* **Time domain** (`Cslib.ForMathlib.LTISystem.integral_nonneg_of_storage_rate_le`). If `P ⪰ 0`
+  and the storage rate along a solution on `[0, T]` from `x(0) = 0` is at most a continuous supply
+  `s(t)`, then `0 ≤ ∫₀ᵀ s`: integrating gives `V(x(T)) - V(x(0)) ≤ ∫₀ᵀ s`, with
+  `V(x(0)) = 0 ≤ V(x(T))`.
+* **Frequency domain** (`Cslib.ForMathlib.LTISystem.exists_re_im_of_isUnit`). At `s = i ω` with
+  `i ω I - A` invertible, the phasor state `z = (i ω I - A)⁻¹ B v` of a complex input `v = c + i d`
+  has real and imaginary parts `a`, `b` with `A a + B c = -ω b` and `A b + B d = ω a`, and the real
+  and imaginary parts of `H(i ω) v` are `C a + D c` and `C b + D d`. For every `P`, the storage
+  rates at `(a, c)` and `(b, d)` then add up to `0`
+  (`Cslib.ForMathlib.LTISystem.storage_rate_add_storage_rate`), so adding the dissipation inequality
+  at both points leaves a statement about `H(i ω) v` alone.
 
 ## Main results
 
-* `LTISystem.integral_nonneg_of_storage_rate_le`
-* `LTISystem.exists_re_im_of_isUnit`, `LTISystem.storage_rate_add_storage_rate`
+* `Cslib.ForMathlib.ContinuousOn.dotProduct`, `Cslib.ForMathlib.ContinuousOn.matrix_mulVec`
+* `Cslib.ForMathlib.LTISystem.integral_nonneg_of_storage_rate_le`
+* `Cslib.ForMathlib.LTISystem.exists_re_im_of_isUnit`,
+  `Cslib.ForMathlib.LTISystem.storage_rate_add_storage_rate`
 -/
 
 public section
 
-open Set Matrix Complex MeasureTheory
+open Set Matrix Complex MeasureTheory LTISystem
+
+namespace Cslib.ForMathlib
 
 /-- The dot product of two vector-valued functions continuous on `s` is continuous on `s`
 (`Continuous.dotProduct` for `ContinuousOn`). -/
@@ -78,11 +84,11 @@ theorem integral_nonneg_of_storage_rate_le (hP : P.PosSemidef) {u : ℝ → m �
   set w : ℝ → n → ℝ := fun t => S.A *ᵥ x t + S.B *ᵥ u t
   set V' : ℝ → ℝ := fun t => w t ⬝ᵥ (P *ᵥ x t) + x t ⬝ᵥ (P *ᵥ w t)
   have hxc : ContinuousOn x (Icc 0 T) := fun t ht => (hx t ht).continuousWithinAt
-  have hwc : ContinuousOn w (Icc 0 T) :=
-    (continuousOn_const.matrix_mulVec hxc).add (continuousOn_const.matrix_mulVec hu)
+  have hwc : ContinuousOn w (Icc 0 T) := (ContinuousOn.matrix_mulVec continuousOn_const hxc).add
+    (ContinuousOn.matrix_mulVec continuousOn_const hu)
   have hV'c : ContinuousOn V' (Icc 0 T) :=
-    (hwc.dotProduct (continuousOn_const.matrix_mulVec hxc)).add
-      (hxc.dotProduct (continuousOn_const.matrix_mulVec hwc))
+    (ContinuousOn.dotProduct hwc (ContinuousOn.matrix_mulVec continuousOn_const hxc)).add
+      (ContinuousOn.dotProduct hxc (ContinuousOn.matrix_mulVec continuousOn_const hwc))
   -- the storage `xᵀ P x` has derivative `V'`
   have hV : ∀ t ∈ Icc 0 T, HasDerivWithinAt (fun τ => x τ ⬝ᵥ (P *ᵥ x τ)) (V' t) (Icc 0 T) t :=
     fun t ht => hasDerivWithinAt_dotProduct_mulVec_of_hasDerivWithinAt (hx t ht)
@@ -170,3 +176,5 @@ theorem storage_rate_add_storage_rate {ω : ℝ} {a b : n → ℝ} {c d : m → 
   ring
 
 end LTISystem
+
+end Cslib.ForMathlib

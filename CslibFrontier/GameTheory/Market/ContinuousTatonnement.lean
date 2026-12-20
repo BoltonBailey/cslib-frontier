@@ -107,6 +107,8 @@ public section
 namespace Cslib.GameTheory.Market
 
 open Finset Filter Metric Set Topology
+open Cslib.ForMathlib (exists_hasDerivAt_Ici_of_isCompact_invariant
+  exists_tendsto_of_lyapunov_family)
 open scoped BigOperators NNReal
 
 section OrthantAndEquivalences
@@ -299,7 +301,7 @@ theorem exists_local_isContinuousTatonnementOn {Z : (G → ℝ) → G → ℝ}
       IsContinuousTatonnementOn Z (fun g z => α g * z) (Ioo (-ε) ε) p ∧
       ∀ t ∈ Ioo (-ε) ε, p t ∈ posOrthant G := by
   obtain ⟨r, hr, ε, hε, _, _, hsubU, _, _, hpl⟩ :=
-    exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn isOpen_posOrthant
+    Cslib.ForMathlib.exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn isOpen_posOrthant
       (locallyLipschitzOn_smul_speed α hLip) hp₀ 0
   obtain ⟨p, hp0, hpd, hpball⟩ := hpl p₀ (mem_closedBall_self (half_pos hr).le)
   refine ⟨ε, hε, p, hp0, fun t ht => ?_, fun t ht => ?_⟩
@@ -315,7 +317,7 @@ theorem eqOn_Ici_of_isContinuousTatonnementOn {Z : (G → ℝ) → G → ℝ}
     (hp_pos : ∀ t ≥ 0, p t ∈ posOrthant G)
     (hq_ode : IsContinuousTatonnementOn Z (fun g z => α g * z) (Ici 0) q)
     (h0 : p 0 = q 0) : EqOn p q (Ici 0) :=
-  IsIntegralCurveOn.eqOn_Ici_of_locallyLipschitzOn isOpen_posOrthant
+  Cslib.ForMathlib.IsIntegralCurveOn.eqOn_Ici_of_locallyLipschitzOn isOpen_posOrthant
     (locallyLipschitzOn_smul_speed α hLip) hp_ode.isIntegralCurveOn hp_pos
     hq_ode.isIntegralCurveOn h0
 
@@ -335,8 +337,8 @@ theorem eq_const_of_isContinuousTatonnementOn_isWalrasianEquilibrium {Z : (G →
       rw [mul_zero]
       exact hasDerivAt_const (x := t) (c := p t₀ g)
   have hsub : Ici t₀ ⊆ Ici 0 := Ici_subset_Ici.2 ht₀
-  exact fun t ht => (IsIntegralCurveOn.eqOn_Ici_of_locallyLipschitzOn isOpen_posOrthant
-    (locallyLipschitzOn_smul_speed α hLip) hconst.isIntegralCurveOn
+  exact fun t ht => (Cslib.ForMathlib.IsIntegralCurveOn.eqOn_Ici_of_locallyLipschitzOn
+    isOpen_posOrthant (locallyLipschitzOn_smul_speed α hLip) hconst.isIntegralCurveOn
     (fun _ _ => heq.1) (hode.isIntegralCurveOn.mono hsub) rfl ht).symm
 
 end LocalExistenceAndUniqueness
@@ -436,7 +438,7 @@ private lemma tatonnementLyapunov_strictDec_local {Z : (G → ℝ) → G → ℝ
   obtain ⟨r₀, hr₀, hball_ne⟩ := Metric.mem_nhds_iff.1 (hcont_at.preimage_mem_nhds
     (isOpen_ne.mem_nhds hyZ))
   obtain ⟨r₁, hr₁, _, _, _, L_v, _, _, hnorm, _⟩ :=
-    exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn isOpen_posOrthant
+    Cslib.ForMathlib.exists_isIntegralCurveOn_Icc_of_locallyLipschitzOn isOpen_posOrthant
       (locallyLipschitzOn_smul_speed α hLip) hyU 0
   set r : ℝ := min (r₀ / 2) r₁
   have hr : 0 < r := lt_min (half_pos hr₀) hr₁
@@ -452,7 +454,7 @@ private lemma tatonnementLyapunov_strictDec_local {Z : (G → ℝ) → G → ℝ
     have h2 : ((L_v : ℝ) / ((L_v : ℝ) + 1)) * (r / 2) < 1 * (r / 2) :=
       mul_lt_mul_of_pos_right ((div_lt_one (by positivity)).2 (by linarith)) (half_pos hr)
     linarith
-  have hγball := hγd.mem_ball_of_norm_le
+  have hγball := Cslib.ForMathlib.IsIntegralCurveOn.mem_ball_of_norm_le hγd
     (by simpa only [hγ0] using mem_closedBall_self le_rfl)
     (fun q hq => hnorm q (closedBall_subset_closedBall (min_le_right _ _) hq)) hLε
   have hnot : ∀ s ∈ Ioo 0 ε, ¬ IsWalrasianEquilibrium Z (γ s) := fun s hs heqs =>

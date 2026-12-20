@@ -172,7 +172,7 @@ private theorem exists_norm_le_exp_of_genLyapunovResidual {Â Q E : Matrix n n �
   have hP : (Eᵀ * Q * E).PosDef := by
     simpa [conjTranspose_eq_transpose_of_trivial] using
       hQ.conjTranspose_mul_mul_same (mulVec_injective_of_det_ne_zero (isUnit_iff_ne_zero.1 hE))
-  refine exists_norm_le_exp_toEuclideanCLM_of_posSemidef_decay hP ?_
+  refine Cslib.ForMathlib.Matrix.exists_norm_le_exp_toEuclideanCLM_of_posSemidef_decay hP ?_
   have hEE : (E⁻¹)ᵀ * Eᵀ = 1 := by rw [← transpose_mul, mul_nonsing_inv _ hE, transpose_one]
   have hAP : (E⁻¹ * Â)ᵀ * (Eᵀ * Q * E) = Âᵀ * Q * E :=
     calc (E⁻¹ * Â)ᵀ * (Eᵀ * Q * E) = Âᵀ * ((E⁻¹)ᵀ * Eᵀ) * Q * E := by

@@ -75,6 +75,7 @@ namespace CslibFrontierTests.PLLStepBand
 open Set Filter Topology Matrix Mathlib.Tactic.Matrix
 open Cslib.LinearAlgebra Cslib.Electrical Cslib.Electrical.Text
 open CslibFrontierTests.PLLBanerjee
+open Cslib.ForMathlib.LTISystem (stepResponse stepResponse_smul)
 
 /-! ### A step of the input, from the unit step -/
 
@@ -83,11 +84,11 @@ single-input, single-output system without direct feedthrough. -/
 theorem output_eq_mul_stepResponse {n : ℕ} {S : LTISystem (Fin n) (Fin 1) (Fin 1)}
     (hD : S.D = 0) {Δ : ℝ} {x : ℝ → Fin n → ℝ} (hx : S.IsSolutionOn (fun _ => ![Δ]) x (Ici 0))
     (h0 : x 0 = 0) {t : ℝ} (ht : 0 ≤ t) :
-    (S.C *ᵥ x t) 0 = Δ * S.stepResponse (realOfList 1 [1]) t 0 := by
-  have h := congrFun (hx.output_eq_stepResponse h0 ht) 0
+    (S.C *ᵥ x t) 0 = Δ * stepResponse S (realOfList 1 [1]) t 0 := by
+  have h := congrFun (Cslib.ForMathlib.LTISystem.IsSolutionOn.output_eq_stepResponse hx h0 ht) 0
   have e : (![Δ] : Fin 1 → ℝ) = Δ • realOfList 1 [1] := by
     ext j; fin_cases j; simp [realOfList, ofList_apply]
-  rw [hD, zero_mulVec, add_zero, e, LTISystem.stepResponse_smul] at h
+  rw [hD, zero_mulVec, add_zero, e, stepResponse_smul] at h
   simpa using h
 
 /-- **Settling after a step, from a step band.** If `c` certifies a band for the unit step of
@@ -104,8 +105,8 @@ theorem abs_output_sub_le_of_settles {n : ℕ} {G : RatLTI n 1 1} {c : StepBandC
     exact_mod_cast hs.1.1
   have h1 := (StepBandCert.encloses hc).abs_sub_le_of_settles hs ht
   rw [output_eq_mul_stepResponse (G.toSystem_D hG) hx h0 (hTs.trans ht)]
-  rw [show Δ * G.toSystem.stepResponse (realOfList 1 [1]) t 0 - Δ =
-    Δ * (G.toSystem.stepResponse (realOfList 1 [1]) t 0 - 1) by ring, abs_mul]
+  rw [show Δ * stepResponse G.toSystem (realOfList 1 [1]) t 0 - Δ =
+    Δ * (stepResponse G.toSystem (realOfList 1 [1]) t 0 - 1) by ring, abs_mul]
   push_cast at h1
   exact mul_le_mul hΔ h1 (abs_nonneg _) ((abs_nonneg Δ).trans hΔ)
 
@@ -502,11 +503,11 @@ theorem pllStepBand_claims :
 /-- The unit-step response of the checked realization of `pll2Text`, from `IREF` to the VCO
 frequency `f_VCO` (both in hertz). -/
 noncomputable def pllStep (t : ℝ) : ℝ :=
-  (pll2Parsed.netlist.sparseRealization pll2Cert.dec pll2Cert.real pll2Parsed.probes).stepResponse
+  stepResponse (pll2Parsed.netlist.sparseRealization pll2Cert.dec pll2Cert.real pll2Parsed.probes)
     (realOfList 1 [1]) t 0
 
 /-- `pllStep` through the rational model `pllLTI`. -/
-theorem pllStep_eq (t : ℝ) : pllStep t = pllLTI.toSystem.stepResponse (realOfList 1 [1]) t 0 := by
+theorem pllStep_eq (t : ℝ) : pllStep t = stepResponse pllLTI.toSystem (realOfList 1 [1]) t 0 := by
   rw [pllStep, pll2_realization]
   rfl
 
@@ -521,7 +522,7 @@ theorem pll2_step :
       (∃ t, 0 ≤ t ∧ 128 / 100 ≤ pllStep t) ∧
       (∀ t, 1 / 5000 ≤ t → |pllStep t - 1| ≤ 1 / 10000) := by
   have he := StepBandCert.encloses pllStep_check
-  have hy : pllStep = fun t => pllLTI.toSystem.stepResponse (realOfList 1 [1]) t 0 :=
+  have hy : pllStep = fun t => stepResponse pllLTI.toSystem (realOfList 1 [1]) t 0 :=
     funext pllStep_eq
   obtain ⟨h₁, h₂, h₃⟩ := pllStepBand_claims
   rw [hy]

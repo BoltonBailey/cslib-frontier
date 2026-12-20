@@ -2149,13 +2149,14 @@ theorem boardStepBand_settles₁ :
 /-- The unit-step response of the checked realization of `boardText` (`50 Ω` generator) at the
 probe J3, in volts. -/
 noncomputable def boardStep (t : ℝ) : ℝ :=
-  LTISystem.stepResponse
+  Cslib.ForMathlib.LTISystem.stepResponse
     (boardParsed.netlist.sparseRealization boardCert.dec boardCert.real boardParsed.probes)
     (realOfList 1 [1]) t 0
 
 /-- `boardStep` through the rational model `boardLTI`. -/
 theorem boardStep_eq (t : ℝ) :
-    boardStep t = boardLTI.toSystem.stepResponse (realOfList 1 [1]) t 0 := by
+    boardStep t = Cslib.ForMathlib.LTISystem.stepResponse boardLTI.toSystem (realOfList 1 [1]) t 0
+    := by
   rw [boardStep, board_realization]
   rfl
 
@@ -2174,7 +2175,8 @@ theorem boardStep_step :
       ∀ t, ((85 / 100000000 : ℚ) : ℝ) ≤ t →
         |boardStep t - boardStepDC| ≤ ((1 / 100 * boardStepDC : ℚ) : ℝ) := by
   have he := StepBandCert.encloses boardStep_check
-  have hy : boardStep = fun t => boardLTI.toSystem.stepResponse (realOfList 1 [1]) t 0 :=
+  have hy : boardStep = fun t =>
+      Cslib.ForMathlib.LTISystem.stepResponse boardLTI.toSystem (realOfList 1 [1]) t 0 :=
     funext boardStep_eq
   rw [hy]
   refine ⟨fun t ht => he.lo_le_and_le_hi ht, ?_, fun t ht => he.le_of_maxLe boardStepBand_maxLe ht,

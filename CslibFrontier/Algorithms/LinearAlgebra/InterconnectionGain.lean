@@ -69,6 +69,8 @@ two-port cascade (`CslibFrontier.Languages.Electrical.TwoPort`). The TIDA-060021
 public section
 
 open Matrix Complex
+open Cslib.ForMathlib.LTISystem (transferFunction_reindexState transferFunction_series
+  transferFunction_parallel)
 
 namespace Cslib.LinearAlgebra.RatLTI
 
@@ -84,8 +86,8 @@ theorem transferFunction_series_apply (G₁ : RatLTI n₁ m 1) (G₂ : RatLTI n�
     (i : Fin q) (j : Fin m) :
     (G₁.series G₂).toSystem.transferFunction s i j =
       G₂.toSystem.transferFunction s i 0 * G₁.toSystem.transferFunction s 0 j := by
-  rw [toSystem_series, LTISystem.transferFunction_reindexState,
-    LTISystem.transferFunction_series _ _ h₁ h₂, Matrix.mul_apply, Fin.sum_univ_one]
+  rw [toSystem_series, transferFunction_reindexState, transferFunction_series _ _ h₁ h₂,
+    Matrix.mul_apply, Fin.sum_univ_one]
 
 /-- **The transfer function of a parallel connection is the sum**, off the poles of both
 branches. -/
@@ -95,8 +97,8 @@ theorem transferFunction_parallel_apply (G₁ : RatLTI n₁ m p) (G₂ : RatLTI 
     (i : Fin p) (j : Fin m) :
     (G₁.parallel G₂).toSystem.transferFunction s i j =
       G₁.toSystem.transferFunction s i j + G₂.toSystem.transferFunction s i j := by
-  rw [toSystem_parallel, LTISystem.transferFunction_reindexState,
-    LTISystem.transferFunction_parallel _ _ h₁ h₂, Matrix.add_apply]
+  rw [toSystem_parallel, transferFunction_reindexState, transferFunction_parallel _ _ h₁ h₂,
+    Matrix.add_apply]
 
 /-! ### Series -/
 

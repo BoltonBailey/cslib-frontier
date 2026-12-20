@@ -27,13 +27,13 @@ within `ε` of a value from a stated time on (`StepBand.settles`), and the enclo
 time (`StepBand.Encloses.mem_rows`, for a lower bound on the peak).
 
 `Cslib.LinearAlgebra.StepBandCert.check` checks a band for the step response
-`LTISystem.stepResponse` of a rational model `G` (`Cslib.LinearAlgebra.RatLTI`, no direct
-feedthrough) to the constant input `v`, at output `o`. An untrusted tool supplies:
+`Cslib.ForMathlib.LTISystem.stepResponse` of a rational model `G` (`Cslib.LinearAlgebra.RatLTI`,
+no direct feedthrough) to the constant input `v`, at output `o`. An untrusted tool supplies:
 
 * a decay certificate (`Cslib.LinearAlgebra.DecayCert`) with matrix `P`, rate `α` and output gain
   `γ` (`Cᵀ C ⪯ γ P`), and a rational `g ≥ 0` with `γ ≤ g²`;
 * the final state `x∞`, checked exactly: `A x∞ + B v = 0`. The step response is then
-  `C x∞ + C z t` with `z t = exp (t A) (-x∞)` (`LTISystem.stepResponse_eq`);
+  `C x∞ + C z t` with `z t = exp (t A) (-x∞)` (`Cslib.ForMathlib.LTISystem.stepResponse_eq`);
 * for each grid time `tₖ`, a center `cₖ` (rounded, for instance to dyadic rationals), a radius
   `rₖ` and a slope bound `sₖ`.
 
@@ -41,9 +41,9 @@ The checker proves by induction that `‖z tₖ - cₖ‖_P ≤ rₖ`, where `�
 from `c₀ = -x∞` and `r₀ ≥ 0`. For a step `h = tₖ₊₁ - tₖ > 0` it computes exactly the Taylor sum
 `T = ∑_{j < K} (h ^ j / j!) A ^ j cₖ` and the first omitted term `q = (h ^ K / K!) A ^ K cₖ`, and
 checks `2 (dᵀ P d + qᵀ P q) ≤ (rₖ₊₁ - rₖ)²` for `d = T - cₖ₊₁`. This suffices: the flow does
-not increase `‖·‖_P` (`Matrix.dotProduct_mulVec_exp_smul_le`), the Taylor remainder is at most
-`‖q‖_P` (`Matrix.dotProduct_mulVec_exp_smul_sub_sum_le`), and `d` is the rounding error. The
-output at `tₖ` then lies within `g rₖ` of `C (x∞ + cₖ)`.
+not increase `‖·‖_P` (`Cslib.ForMathlib.Matrix.dotProduct_mulVec_exp_smul_le`), the Taylor
+remainder is at most `‖q‖_P` (`Cslib.ForMathlib.Matrix.dotProduct_mulVec_exp_smul_sub_sum_le`),
+and `d` is the rounding error. The output at `tₖ` then lies within `g rₖ` of `C (x∞ + cₖ)`.
 
 Between grid points the derivative of `y` is `C A z t = C exp (t A) (B v)`, so the decay
 certificate bounds it by `√(γ e^{-2 α tₖ} (B v)ᵀ P (B v)) ≤ sₖ` on `[tₖ, ∞)`; the check uses
@@ -105,6 +105,9 @@ integer rows into accepted rational rows, so `StepBandCert.encloses` applies unc
 public section
 
 open Set Matrix NormedSpace Filter Topology Mathlib.Tactic.Matrix
+open Cslib.ForMathlib.Matrix (dotProduct_mulVec_exp_smul_le dotProduct_mulVec_exp_smul_sub_sum_le)
+open Cslib.ForMathlib.Matrix.PosSemidef (exists_dotProduct_mulVec_eq_norm_sq)
+open Cslib.ForMathlib.LTISystem (stepResponse stepResponse_eq)
 
 namespace Cslib.LinearAlgebra
 
@@ -942,24 +945,24 @@ private theorem equilibrium_of_sumIsZero
 /-- The step response at output `o` is the curve of the proof, for `t ≥ 0`. -/
 private theorem stepResponse_eq_Yc (hG : G.check = true)
     (hX : G.toSystem.A *ᵥ realOfList n c.xinf + G.toSystem.B *ᵥ realOfList m v = 0) {t : ℝ}
-    (ht : 0 ≤ t) : G.toSystem.stepResponse (realOfList m v) t o = Yc c G o t := by
-  rw [LTISystem.stepResponse_eq hX ht, RatLTI.toSystem_D G hG, zero_mulVec, add_zero, Yc, zc,
+    (ht : 0 ≤ t) : stepResponse G.toSystem (realOfList m v) t o = Yc c G o t := by
+  rw [stepResponse_eq hX ht, RatLTI.toSystem_D G hG, zero_mulVec, add_zero, Yc, zc,
     mulVec_neg, mulVec_neg, yinf, cast_getD_rowsMulVec]
   simp only [Pi.sub_apply, Pi.neg_apply]
   rfl
 
 /-- **Soundness of the step-band checker.** If the kernel accepts `c` for the band `band`, the
 model `G`, the step input `v` and the output `o`, then `band` encloses the step response
-`t ↦ (LTISystem.stepResponse G.toSystem v t) o` of the real system of `G`: on each row's
-interval, and after the last row's time. -/
+`t ↦ (Cslib.ForMathlib.LTISystem.stepResponse G.toSystem v t) o` of the real system of `G`: on each
+row's interval, and after the last row's time. -/
 theorem encloses {band : StepBand} (h : c.check G v o band = true) :
-    band.Encloses fun t => G.toSystem.stepResponse (realOfList m v) t o := by
+    band.Encloses fun t => stepResponse G.toSystem (realOfList m v) t o := by
   simp only [check_eq, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨hd, hX⟩, hg⟩, hγ⟩, hhead⟩, hrows⟩ := h
   have hI := DecayCert.decayInequalities hd
   have hG := DecayCert.check_model_of_check hd
   have hX := equilibrium_of_sumIsZero hX
-  obtain ⟨F, hF⟩ := hI.posSemidef.exists_dotProduct_mulVec_eq_norm_sq
+  obtain ⟨F, hF⟩ := exists_dotProduct_mulVec_eq_norm_sq hI.posSemidef
   cases hb : band.rows with
   | nil => rw [hb] at hhead; simp [headOk] at hhead
   | cons b rest =>
@@ -981,13 +984,13 @@ theorem encloses {band : StepBand} (h : c.check G v o band = true) :
 /-- **The certified final value.** If the kernel accepts `c`, the step response at output `o`
 tends to the rational final value `c.yinf G o = (C x∞)_o`. -/
 theorem tendsto_stepResponse {band : StepBand} (h : c.check G v o band = true) :
-    Tendsto (fun t => G.toSystem.stepResponse (realOfList m v) t o) atTop
+    Tendsto (fun t => stepResponse G.toSystem (realOfList m v) t o) atTop
       (𝓝 (c.yinf G o : ℝ)) := by
   simp only [check_eq, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨hd, hX⟩, -⟩, -⟩, -⟩, -⟩ := h
   have hG := DecayCert.check_model_of_check hd
   have hX := equilibrium_of_sumIsZero hX
-  have := ((continuous_apply o).tendsto _).comp (LTISystem.tendsto_stepResponse
+  have := ((continuous_apply o).tendsto _).comp (Cslib.ForMathlib.LTISystem.tendsto_stepResponse
     (DecayCert.decayInequalities hd).isExponentiallyStable hX)
   rw [RatLTI.toSystem_D G hG, zero_mulVec, add_zero] at this
   rw [yinf, cast_getD_rowsMulVec]

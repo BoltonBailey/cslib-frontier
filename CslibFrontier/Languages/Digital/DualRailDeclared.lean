@@ -42,11 +42,12 @@ From the record, the supply currents on any two data values differ by at most
 `[Cmin, Cmax]` (`Cslib.Digital.DeclaredDualRail.abs_current_sub_le`, through
 `Cslib.Digital.abs_pulseTrain_sub_le`). When this current is one input of a linear
 time-invariant port with gain `ε` from that input to an output (`|D i j| + ∫ |h| ≤ ε`, as in
-`LTISystem.IsSolutionOn.abs_output_sub_apply_le_of_single`), the outputs differ by at most `ε I`
-at every `t ≥ 0`, so `d` samples of the output differ by at most `d (ε I)²` in squared Euclidean
-norm (`LTISystem.IsSolutionOn.sum_sq_output_sub_apply_le_of_single`, for any current bound `I`;
-`Cslib.Digital.DeclaredDualRail.sum_sq_output_sub_le` with `I` the bound above). That is the
-per-trace signal bound `∑ (μ - μ')² ≤ a²` of the Gaussian trace bounds.
+`Cslib.ForMathlib.LTISystem.IsSolutionOn.abs_output_sub_apply_le_of_single`), the outputs differ by
+at most `ε I` at every `t ≥ 0`, so `d` samples of the output differ by at most `d (ε I)²` in
+squared Euclidean norm
+(`Cslib.ForMathlib.LTISystem.IsSolutionOn.sum_sq_output_sub_apply_le_of_single`, for any current
+bound `I`; `Cslib.Digital.DeclaredDualRail.sum_sq_output_sub_le` with `I` the bound above). That is
+the per-trace signal bound `∑ (μ - μ')² ≤ a²` of the Gaussian trace bounds.
 
 ## Main definitions
 
@@ -174,8 +175,8 @@ other inputs being the same, from the same state. If the gain from input `j` to 
 most `ε` (`|D i j| + ∫₀^∞ |h τ i j| dτ ≤ ε`), the outputs at `i` sampled at `d` times `τ k ≥ 0`
 differ by at most `d * (ε * I)²` in squared Euclidean norm, with
 `I = (number of pairs) * (Cmax - Cmin) * V * P`: the bound
-`LTISystem.IsSolutionOn.sum_sq_output_sub_apply_le_of_single` for the current bound
-`abs_current_sub_le`. -/
+`Cslib.ForMathlib.LTISystem.IsSolutionOn.sum_sq_output_sub_apply_le_of_single` for the current
+bound `abs_current_sub_le`. -/
 theorem sum_sq_output_sub_le (hx₀ : S.IsSolutionOn u₀ x₀ (Ici 0))
     (hx₁ : S.IsSolutionOn u₁ x₁ (Ici 0)) (hu₀ : ContinuousOn u₀ (Ici 0))
     (hu₁ : ContinuousOn u₁ (Ici 0)) (h₀ : x₀ 0 = x₁ 0)
@@ -187,7 +188,7 @@ theorem sum_sq_output_sub_le (hx₀ : S.IsSolutionOn u₀ x₀ (Ici 0))
     (hτ : ∀ k, 0 ≤ τ k) :
     ∑ k, ((S.C *ᵥ x₀ (τ k) + S.D *ᵥ u₀ (τ k)) i - (S.C *ᵥ x₁ (τ k) + S.D *ᵥ u₁ (τ k)) i) ^ 2 ≤
       d * (ε * (R.pairs * (Cmax - Cmin) * R.V * R.P)) ^ 2 :=
-  hx₀.sum_sq_output_sub_apply_le_of_single hx₁ hu₀ hu₁ h₀ hj
+  Cslib.ForMathlib.LTISystem.IsSolutionOn.sum_sq_output_sub_apply_le_of_single hx₀ hx₁ hu₀ hu₁ h₀ hj
     (fun s hs => by rw [hR₀ s hs, hR₁ s hs]; exact R.abs_current_sub_le hC _ _ s) i hi hε hτ
 
 end DeclaredDualRail

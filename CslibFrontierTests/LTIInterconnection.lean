@@ -74,10 +74,14 @@ example : cascadeEnergy.check (rc₂.series rc₁) = false := by decide +kernel
 `∫₀^∞ h(t)² dt = 1/3`, with integrability, from the certificate checked on the rational
 composite. -/
 example : IntegrableOn
-      (fun t => (rc₁.toSystem.series rc₂.toSystem).responseKernel t 0 0 ^ 2) (Ioi 0) ∧
-    ∫ t in Ioi 0, (rc₁.toSystem.series rc₂.toSystem).responseKernel t 0 0 ^ 2 = 1/3 := by
+      (fun t => (Cslib.ForMathlib.LTISystem.series rc₁.toSystem rc₂.toSystem).responseKernel t 0 0
+        ^ 2) (Ioi 0) ∧
+    ∫ t in Ioi 0,
+        (Cslib.ForMathlib.LTISystem.series rc₁.toSystem rc₂.toSystem).responseKernel t 0 0 ^ 2 =
+      1 / 3 := by
   have h := EnergyCert.integrableOn_Ioi_and_integral_eq cascadeEnergy_ok
-  simp only [cascade, RatLTI.toSystem_series, LTISystem.responseKernel_reindexState] at h
+  simp only [cascade, RatLTI.toSystem_series,
+    Cslib.ForMathlib.LTISystem.responseKernel_reindexState] at h
   simpa [cascadeEnergy] using h
 
 /-! ### The parallel connection -/

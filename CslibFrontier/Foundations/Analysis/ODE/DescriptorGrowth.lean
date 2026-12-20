@@ -22,14 +22,14 @@ argument is the reconstruction of the decoupling: `x t = Q₁' (z t - z₀)` sol
 
 ## Main results
 
-* `DescriptorSystem.IndexOneDecoupling.exists_mul_exp_le_norm`.
+* `Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling.exists_mul_exp_le_norm`.
 -/
 
 public section
 
-open Set Matrix
+open Set Matrix DescriptorSystem.IndexOneDecoupling
 
-namespace DescriptorSystem.IndexOneDecoupling
+namespace Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling
 
 variable {ι m κ ρ : Type*} [Fintype ι] [Fintype m] [Fintype κ] [Fintype ρ] [DecidableEq ι]
   [DecidableEq κ] [DecidableEq ρ] {S : DescriptorSystem ι m} (D : S.IndexOneDecoupling κ ρ)
@@ -62,4 +62,4 @@ theorem exists_mul_exp_le_norm {z₀ : ι → ℝ} (hz₀ : S.IsEquilibrium z₀
     rw [div_mul_eq_mul_div]
     exact hQ _ _ (hxt ▸ hx t ht)
 
-end DescriptorSystem.IndexOneDecoupling
+end Cslib.ForMathlib.DescriptorSystem.IndexOneDecoupling

@@ -45,8 +45,9 @@ feedthrough `D = -RESR`: a step of load current moves the rail at once by `RESR`
   `∑ᵢ |yᵢ| H / (i + 1)` overestimates.
 * `lc_rail_le`: for every trajectory of the circuit from rest driven by a continuous load
   current with `|i_L (t)| ≤ I`, the rail deviation is `|v(rail) t| ≤ (0.005 + 0.51085) I` for all
-  `t ≥ 0`. This is the peak-to-peak gain bound of `LTISystem.abs_zeroStateOutput_apply_le`
-  with the feedthrough `|D| = 5 mΩ` added.
+  `t ≥ 0`. This is the peak-to-peak gain bound of
+  `Cslib.ForMathlib.LTISystem.abs_zeroStateOutput_apply_le` with the feedthrough `|D| = 5 mΩ`
+  added.
 * `lc_hinf_le`, `lc_hinf_gt`: the frequency-domain gain `|Z (i ω)|` is at most `0.4085 Ω` at every
   `ω` (a bounded-real certificate), and above `0.408 Ω` at `ω = 10⁵ rad/s` (an exact
   evaluation).
@@ -562,7 +563,8 @@ theorem lc_rail_le {u : ℝ → Fin lcParsed.netlist.inputs → ℝ} (hu : Conti
     {i : ℝ → Fin lcParsed.netlist.branches.length → ℝ}
     (h : lcParsed.netlist.IsTrajectoryOn u φ i (Ici 0)) (hi₀ : i 0 1 = 0) (hφ₀ : φ 0 2 = φ 0 3)
     {t : ℝ} (ht : 0 ≤ t) : |φ t 2| ≤ (1/200 + 33479/65536) * I := by
-  have hb := lcG.toSystem.abs_zeroStateOutput_apply_le ht (hu.mono Icc_subset_Ici_self)
+  have hb := Cslib.ForMathlib.LTISystem.abs_zeroStateOutput_apply_le lcG.toSystem ht
+    (hu.mono Icc_subset_Ici_self)
     (U := fun _ => I) (fun s hs j => by fin_cases j; exact hI s hs.1) 0
     (fun j => by fin_cases j; exact lc_l1.1)
   rw [lc_rail_eq hu h hi₀ hφ₀ ht]
