@@ -141,26 +141,27 @@ theorem matchedPorts_val (L : Layout) (m : ℕ → ℕ) (h : ConsumerTable L m)
 
 open Jobs PackedAddress Turing.MultiTapeTM Turing.MultiTapeTM.Universal
 
-/-- Decode a raw incidence number into its vertex index and port. -/
-def rawCoordinates (count : ℕ) : Fin (3 * count) ≃ Fin count × Fin 3 :=
-  (finCongr (Nat.mul_comm 3 count)).trans finProdFinEquiv.symm
+/-- Split an index into its block and offset, with `arity` entries per block. -/
+def rawCoordinates (arity count : ℕ) : Fin (arity * count) ≃ Fin count × Fin arity :=
+  (finCongr (Nat.mul_comm arity count)).trans finProdFinEquiv.symm
 
-/-- The raw port number is the vertex index times three plus the local port. -/
-theorem rawCoordinates_val (count : ℕ) (a : Fin (3 * count)) :
-    3 * (rawCoordinates count a).1.val + (rawCoordinates count a).2.val = a.val := by
+/-- The block and offset recover the original index. -/
+theorem rawCoordinates_val (arity count : ℕ) (a : Fin (arity * count)) :
+    arity * (rawCoordinates arity count a).1.val +
+      (rawCoordinates arity count a).2.val = a.val := by
   have hv := congrArg Fin.val
-    (Equiv.apply_symm_apply finProdFinEquiv ((finCongr (Nat.mul_comm 3 count)) a))
+    (Equiv.apply_symm_apply finProdFinEquiv ((finCongr (Nat.mul_comm arity count)) a))
   simpa only [rawCoordinates, Equiv.trans_apply, finProdFinEquiv_apply_val, Nat.add_comm,
     finCongr_apply, Fin.val_cast] using hv
 
-scoped grind_pattern rawCoordinates_val => rawCoordinates count a
+scoped grind_pattern rawCoordinates_val => rawCoordinates arity count a
 
 open scoped Nat in
 /-- Lower all distinct strand endpoints to their actual packed checker processor positions. -/
 @[expose] def matchedPackedPorts (L : Layout) (m : ℕ → ℕ) (h : ConsumerTable L m) (program : Desc)
     (n : ℕ) (hn : 24 ≤ n) (hfit : 2 * ((delimit (eDesc program)).length + 1) ≤ n) :
     (Fin L.count × Fin 4) ↪ Fin ((L.wireCount + L.count) ⌈/⌉ (n / 24)) × Fin n :=
-  (matchedPorts L m h).trans ((rawCoordinates (L.wireCount + L.count)).toEmbedding.trans
+  (matchedPorts L m h).trans ((rawCoordinates 3 (L.wireCount + L.count)).toEmbedding.trans
     (packedIncidenceSlot program n (L.wireCount + L.count) hn hfit))
 
 /-- Applying the native address computation to each emitted raw endpoint gives exactly the
@@ -183,7 +184,7 @@ theorem initializedCode_matching_terminal (w : ℕ) (L : Layout) (m : ℕ → �
   dsimp only
   rw [ha]
   refine ⟨hw.of_le (by grind), ?_⟩
-  let v := rawCoordinates (L.wireCount + L.count) a
+  let v := rawCoordinates 3 (L.wireCount + L.count) a
   have hm := endpoint_eq_packedIncidenceSlot program n _ hn hfit v.1 v.2
   rwa [rawCoordinates_val] at hm
 

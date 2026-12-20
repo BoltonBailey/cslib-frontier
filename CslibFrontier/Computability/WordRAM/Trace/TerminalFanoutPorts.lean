@@ -113,7 +113,7 @@ theorem terminalFanoutPorts_bit (L : Layout) (m : ℕ → ℕ) (bits : ℕ → B
 def packedTerminalFanoutPorts (L : Layout) (m : ℕ → ℕ) (program : Desc) (n : ℕ)
     (hn : 24 ≤ n) (hh : 2 * ((delimit (eDesc program)).length + 1) ≤ n) :
     Fin L.wireCount ↪ Fin ((L.wireCount + L.count) ⌈/⌉ (n / 24)) × Fin n :=
-  (terminalFanoutPorts L m).trans ((rawCoordinates (L.wireCount + L.count)).toEmbedding.trans
+  (terminalFanoutPorts L m).trans ((rawCoordinates 3 (L.wireCount + L.count)).toEmbedding.trans
     (packedIncidenceSlot program n (L.wireCount + L.count) hn hh))
 
 /-- The physical slots for dangling third ports are exactly the third-incidence slots
@@ -127,13 +127,13 @@ theorem packed_unmatched_third_port_iff (L : Layout) (m : ℕ → ℕ) (h : Cons
     ∃ w : Fin L.wireCount,
       packedTerminalFanoutPorts L m program n hn hh w =
         packedIncidenceSlot program n _ hn hh (v, 2) := by
-  have hp : ((rawCoordinates (L.wireCount + L.count)).symm (v, 2)).val = 3 * v.val + 2 := by
-    have hval := rawCoordinates_val (L.wireCount + L.count)
-      ((rawCoordinates (L.wireCount + L.count)).symm (v, 2))
+  have hp : ((rawCoordinates 3 (L.wireCount + L.count)).symm (v, 2)).val = 3 * v.val + 2 := by
+    have hval := rawCoordinates_val 3 (L.wireCount + L.count)
+      ((rawCoordinates 3 (L.wireCount + L.count)).symm (v, 2))
     simpa only [Equiv.apply_symm_apply, Fin.val_two] using hval.symm
   have he (q : Fin (3 * (L.wireCount + L.count))) :
       packedIncidenceSlot program n (L.wireCount + L.count) hn hh
-        (rawCoordinates (L.wireCount + L.count) q) =
+        (rawCoordinates 3 (L.wireCount + L.count) q) =
       packedIncidenceSlot program n (L.wireCount + L.count) hn hh (v, 2) ↔
         q.val = 3 * v.val + 2 := by
     rw [← hp, (packedIncidenceSlot ..).injective.eq_iff, ← Equiv.eq_symm_apply, Fin.ext_iff]
@@ -148,7 +148,7 @@ theorem packedTerminalFanoutPorts_third (L : Layout) (m : ℕ → ℕ) (program 
     ∃ v : Fin (L.wireCount + L.count),
       packedTerminalFanoutPorts L m program n hn hh w =
         packedIncidenceSlot program n _ hn hh (v, 2) := by
-  let q := rawCoordinates (L.wireCount + L.count) (terminalFanoutPorts L m w)
+  let q := rawCoordinates 3 (L.wireCount + L.count) (terminalFanoutPorts L m w)
   have hthird : q.2 = 2 := Fin.ext (by grind)
   exact ⟨q.1, congrArg (packedIncidenceSlot program n _ hn hh) (Prod.ext rfl hthird)⟩
 
