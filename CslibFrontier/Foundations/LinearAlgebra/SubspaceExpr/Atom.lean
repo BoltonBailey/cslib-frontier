@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.DimOfRank
 public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.Ops
+public import CslibFrontier.Foundations.LinearAlgebra.SubspaceExpr.SupplierThreshold
+import Mathlib.LinearAlgebra.Dimension.Constructions
 
 /-!
 # Atoms and column ranks
@@ -20,6 +22,13 @@ The *atom* `U_j` is the subspace expression of the subspace supplied at the labe
 dimension the threshold rank of the labeled matrix with columns `c_i` and labels `j_i`
 (`Cslib.SubspaceExpr.ThresholdRank.dim_addImg_atom`): this is the threshold rank `r_s(C)` of the
 columns of a matrix in [OpenAI2026HamiltonianPermanent, Section 10.3].
+
+For the dimension calculus of an additive supplier value
+(`Cslib.SubspaceExpr.AdditiveSupplierValue.toDimCalculus`), the column image of atoms has the rank
+of the column suppliers at their labels
+(`Cslib.SubspaceExpr.AdditiveSupplierValue.dim_addImg_atom`), an atom has the rank of its label on
+a line (`Cslib.SubspaceExpr.AdditiveSupplierValue.dim_atom`), and the whole space has dimension
+one (`Cslib.SubspaceExpr.AdditiveSupplierValue.dim_top`).
 
 ## References
 
@@ -77,3 +86,44 @@ theorem dim_addImg_atom {b N : Type} [Fintype b] [Fintype N] [DecidableEq b] [De
 end ThresholdRank
 
 end Cslib.SubspaceExpr
+
+namespace Cslib.SubspaceExpr.AdditiveSupplierValue
+
+universe u
+
+variable {K : Type u} [Field K] {Y : Type*} [TopologicalSpace Y] {C : SiteCone Y}
+  (V : AdditiveSupplierValue.{u, 0} K C)
+
+/-- **The column image of atoms has the threshold rank of the columns** at their labels. -/
+theorem dim_addImg_atom {b N : Type} [Fintype b] [Fintype N] [DecidableEq b] [DecidableEq N]
+    (lab : N → Y × ℝ) (c : N → b → K) :
+    V.toDimCalculus.dim (PPExpr.addImg (PPExpr.zero b) (fun i => PPExpr.atom (lab i)) c) =
+      V.rank (colSub (Matrix.of fun r i => c i r)) lab := by
+  change V.toThresholdRank.dim _ = _
+  rw [ThresholdRank.dim_addImg_atom]
+  rfl
+
+private theorem colSub_one :
+    colSub (1 : Matrix Unit Unit K) = fun _ => (⊤ : Submodule K (Unit → K)) :=
+  funext fun _ => (Submodule.span_singleton_eq_top_iff K _).mpr fun v => ⟨v (), by ext; simp⟩
+
+/-- **An atom has the rank of its label on a line.** -/
+theorem dim_atom (j : Y × ℝ) :
+    V.toDimCalculus.dim (PPExpr.atom j) =
+      V.rank (fun _ : Unit => (⊤ : Submodule K (Unit → K))) (fun _ => j) := by
+  change V.toThresholdRank.dim (PPExpr.atom j) = _
+  rw [V.toThresholdRank.dim_of_isEmpty_constraints]
+  change V.rank (colSub (1 : Matrix Unit Unit K)) (fun _ => labOf C (some j)) = _
+  rw [colSub_one]
+  rfl
+
+/-- **The expression of the whole space has dimension one.** -/
+theorem dim_top : V.toDimCalculus.dim (PPExpr.top : PPExpr K (Y × ℝ) Unit) = 1 := by
+  change V.toThresholdRank.dim PPExpr.top = _
+  rw [V.toThresholdRank.dim_of_isEmpty_constraints]
+  change V.rank (colSub (1 : Matrix Unit Unit K)) (fun _ => labOf C none) = _
+  rw [colSub_one, show (fun _ : Unit => labOf C none) = fun _ => (C.tip, 1) from rfl,
+    V.rank_tip _ zero_lt_one, iSup_const, finrank_top, Module.finrank_fintype_fun_eq_card,
+    Fintype.card_unit, Nat.cast_one]
+
+end Cslib.SubspaceExpr.AdditiveSupplierValue

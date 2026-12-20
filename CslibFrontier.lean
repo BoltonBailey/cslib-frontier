@@ -6198,6 +6198,7 @@ public import CslibFrontier.GameTheory.Cooperative.Nucleolus
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.TapePacket.Writable
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseOracle
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Circuit
+public import CslibFrontier.Probability.ExteriorStar
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSmallCsrProg.CsrLoops
 public import CslibFrontier.DataStructure.Dictionary.KickTree.Metadata
 public import CslibFrontier.Computability.Circuit.Arithmetic.SumROABPPit.Generator

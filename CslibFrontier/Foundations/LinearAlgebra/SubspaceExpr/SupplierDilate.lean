@@ -25,8 +25,10 @@ For a supplier value, we prove the following steps of [OpenAI2026HamiltonianPerm
   (`Cslib.SubspaceExpr.SupplierValue.rank_shorten_eq`). The proof adjoins a shortened copy
   `u_t = (A, t y, t θ)` of a supplier `u = (A, y, θ)`: at every root bias `s ≥ 0` the root absorbs
   `u_0` and `u` absorbs `u_1`, so by convexity along the segment `u_t` leaves the value unchanged;
-* the rank is monotone in the biases (`Cslib.SubspaceExpr.SupplierValue.rank_mono_bias`) and
-  right-continuous in the bias reduction (`Cslib.SubspaceExpr.SupplierValue.tendsto_rank_lower`).
+* suppliers at lower biases add no rank next to the same suppliers at higher biases
+  (`Cslib.SubspaceExpr.SupplierValue.rank_add_lower`), so the rank is monotone in the biases
+  (`Cslib.SubspaceExpr.SupplierValue.rank_mono_bias`); it is right-continuous in the bias reduction
+  (`Cslib.SubspaceExpr.SupplierValue.tendsto_rank_lower`).
 
 ## References
 
@@ -216,8 +218,10 @@ theorem rank_shorten_eq [DecidableEq σ] (i : σ) {t : ℝ} (ht : 0 < t) :
     shorten_one, Function.update_eq_self] at he
   exact he.symm
 
-/-- **Suppliers at lower biases are redundant** next to the same suppliers at higher biases. -/
-private theorem rank_add_lower (lab' : σ → Y × ℝ)
+/-- **Suppliers at lower biases are redundant** next to the same suppliers at higher biases: if
+each label of `lab` is that of `lab'` at a lower bias, adjoining the suppliers at `lab` to those at
+`lab'` leaves the rank unchanged. -/
+theorem rank_add_lower (lab' : σ → Y × ℝ)
     (h : ∀ s, (lab s).1 = (lab' s).1 ∧ (lab s).2 ≤ (lab' s).2) :
     V.rank (Sum.elim A A) (Sum.elim lab' lab) = V.rank A lab' := by
   have hroot : V.rootVal (Sum.elim A A) (Sum.elim lab' lab) = V.rootVal A lab' := funext fun s => by
