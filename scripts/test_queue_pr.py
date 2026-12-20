@@ -1224,8 +1224,25 @@ class ReviewRecordMainTests(unittest.TestCase):
         api.assert_not_called()
 
     def test_malformed_reviewer_is_rejected(self) -> None:
-        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
-            queue_pr.main(["12", SHA, "--reviewer", "two words"])
+        for bad in ("two words", "foo[bar]", "[bot]"):
+            with self.subTest(reviewer=bad), self.assertRaises(SystemExit), \
+                 contextlib.redirect_stderr(io.StringIO()):
+                queue_pr.main(["12", SHA, "--reviewer", bad])
+
+    def test_reviewer_flag_accepts_bot_suffix_for_own_claim(self) -> None:
+        bot_id = "cslib-frontier-auto-reviewer[bot]"
+        claim = post(f"CLAIM review head={SHA} by={bot_id} until=2026-11-25T05:30Z",
+                     "2026-11-25T04:50:00Z", author=bot_id)
+        approval = post(f"**APPROVE** at {SHA} by {bot_id}\n\nLooks right.",
+                        "2026-11-25T04:55:00Z", author=bot_id)
+        # An earlier claim without a later verdict is exempted by `--reviewer ...[bot]`.
+        result, out, _, _, api = self.run_main([[approve(), claim]], "--reviewer", bot_id)
+        self.assertEqual(result, 0, out)
+        api.assert_called_once_with(queue_pr.ENQUEUE, id="PR_1", sha=SHA)
+        # And the bot's own later verdict ends its claim even without `--reviewer`.
+        result, out, _, _, api = self.run_main([[claim, approval]])
+        self.assertEqual(result, 0, out)
+        api.assert_called_once_with(queue_pr.ENQUEUE, id="PR_1", sha=SHA)
 
 
 class RecordRefusalTests(unittest.TestCase):
@@ -1565,6 +1582,189 @@ class FetchReviewPostsTests(unittest.TestCase):
                         {**reviews[0], "user": user}]), ""),
                     NOT_A_USER]), self.assertRaises(queue_pr.GhError):
                 REAL_FETCH_REVIEW_POSTS("o", "r", 12)
+
+    def test_trusted_reviewer_bot_is_repo_scoped_and_skips_permission_lookup(self) -> None:
+        bot_login = "cslib-frontier-auto-reviewer[bot]"
+        mixed_bot_login = "CSLib-Frontier-Auto-Reviewer[bot]"
+        comments = [
+            {"id": 1, "html_url": "c-bot", "created_at": "2026-11-25T04:10:00Z",
+             "body": f"CLAIM review head={SHA} by={bot_login} until=2026-11-25T05:30Z",
+             "user": {"login": bot_login, "type": "Bot"}},
+            {"id": 2, "html_url": "c-copilot", "created_at": "2026-11-25T04:15:00Z",
+             "body": f"**APPROVE** at {SHA} by Copilot",
+             "user": {"login": "Copilot", "type": "Bot"}},
+            {"id": 3, "html_url": "c-other", "created_at": "2026-11-25T04:20:00Z",
+             "body": f"**APPROVE** at {SHA} by some-other-bot[bot]",
+             "user": {"login": "some-other-bot[bot]", "type": "Bot"}},
+            {"id": 4, "html_url": "c-empty-bot", "created_at": "2026-11-25T04:22:00Z",
+             "body": "empty", "user": {"login": "", "type": "Bot"}},
+        ]
+        reviews = [
+            {"id": 5, "html_url": "r-bot", "submitted_at": "2026-11-25T04:25:00Z",
+             "state": "APPROVED",
+             "body": f"**APPROVE** at {SHA} by {bot_login}\n\nLooks sound.",
+             "user": {"login": mixed_bot_login, "type": "Bot"}},
+        ]
+        for owner, name, expected_trusted in (
+                ("cslib-community", "cslib-frontier", True),
+                ("CSLib-Community", "CSLib-Frontier", True),
+                ("other-org", "other-repo", False)):
+            with self.subTest(repo=f"{owner}/{name}"), patch.object(
+                    queue_pr.subprocess, "run", side_effect=[
+                        subprocess.CompletedProcess([], 0, json.dumps(comments), ""),
+                        subprocess.CompletedProcess([], 0, json.dumps(reviews), ""),
+                    ]) as run:
+                posts = REAL_FETCH_REVIEW_POSTS(owner, name, 12)
+            # Zero `/collaborators/.../permission` lookups for any Bot account.
+            self.assertEqual([c.args[0] for c in run.call_args_list], [
+                ["gh", "api", "--paginate", f"repos/{owner}/{name}/issues/12/comments?per_page=100"],
+                ["gh", "api", "--paginate", f"repos/{owner}/{name}/pulls/12/reviews?per_page=100"],
+            ])
+            by_url = {p.url: p for p in posts}
+            self.assertIs(by_url["c-bot"].writer, expected_trusted)
+            self.assertIs(by_url["r-bot"].writer, expected_trusted)
+            self.assertFalse(by_url["c-copilot"].writer)
+            self.assertFalse(by_url["c-other"].writer)
+            self.assertFalse(by_url["c-empty-bot"].writer)
+            # On another repo, the bot's sole approval is refused by `review_record_check`.
+            refusals, _ = queue_pr.review_record_check(
+                [by_url["r-bot"]], SHA, now=NOW, since=HEAD_TIME)
+            if expected_trusted:
+                self.assertEqual(refusals, [])
+            else:
+                self.assertTrue(any("the only **APPROVE**" in r for r in refusals), refusals)
+            # Untrusted bots' sole approvals are refused even on `cslib-community/cslib-frontier`.
+            for url in ("c-copilot", "c-other"):
+                bot_refusals, _ = queue_pr.review_record_check(
+                    [by_url[url]], SHA, now=NOW, since=HEAD_TIME)
+                self.assertTrue(any("the only **APPROVE**" in r for r in bot_refusals),
+                                bot_refusals)
+        # Without `type == "Bot"`, even an allowlisted login still calls permission and fails closed.
+        for user in ({"login": bot_login, "type": "User"}, {"login": bot_login}):
+            with self.subTest(user=user), patch.object(queue_pr.subprocess, "run", side_effect=[
+                    subprocess.CompletedProcess([], 0, json.dumps([
+                        {**comments[0], "user": user}]), ""),
+                    subprocess.CompletedProcess([], 0, "[]", ""),
+                    NOT_A_USER]), self.assertRaises(queue_pr.GhError):
+                REAL_FETCH_REVIEW_POSTS("cslib-community", "cslib-frontier", 12)
+
+    def test_trusted_reviewer_bot_records_holds_claims_and_supersedes(self) -> None:
+        bot_login = "cslib-frontier-auto-reviewer[bot]"
+        bot_bare = "cslib-frontier-auto-reviewer"
+
+        def fetch_on_main(comment_bodies: list[tuple[str, str, str]]) -> list[queue_pr.ReviewPost]:
+            items = [
+                {"id": idx, "html_url": url, "created_at": posted, "body": body,
+                 "user": {"login": bot_login, "type": "Bot"}}
+                for idx, (url, posted, body) in enumerate(comment_bodies, 1)
+            ]
+            with patch.object(queue_pr.subprocess, "run", side_effect=[
+                    subprocess.CompletedProcess([], 0, json.dumps(items), ""),
+                    subprocess.CompletedProcess([], 0, "[]", ""),
+            ]) as run:
+                posts = REAL_FETCH_REVIEW_POSTS("cslib-community", "cslib-frontier", 12)
+            self.assertEqual(run.call_count, 2)
+            return posts
+
+        # CLAIM, HOLD, REQUEST_CHANGES, APPROVE, and Supersedes work for both `[bot]` and bare IDs.
+        for reviewer_id in (bot_login, bot_bare):
+            with self.subTest(reviewer_id=reviewer_id):
+                # Active CLAIM blocks until ended by verdict or CLAIM-RELEASED.
+                claim_posts = fetch_on_main([
+                    ("claim", "2026-11-25T04:50:00Z",
+                     f"CLAIM review head={SHA} by={reviewer_id} until=2026-11-25T05:30Z"),
+                ])
+                refusals, _ = queue_pr.review_record_check(
+                    [approve(), *claim_posts], SHA, now=NOW, since=HEAD_TIME)
+                self.assertTrue(any(f"`{reviewer_id}` claims review" in r for r in refusals),
+                                refusals)
+                ended = fetch_on_main([
+                    ("claim", "2026-11-25T04:50:00Z",
+                     f"CLAIM review head={SHA} by={reviewer_id} until=2026-11-25T05:30Z"),
+                    ("verdict", "2026-11-25T04:55:00Z",
+                     f"**APPROVE** at {SHA} by {reviewer_id}\n\nVerified."),
+                ])
+                self.assertEqual(
+                    queue_pr.review_record_check(ended, SHA, now=NOW, since=HEAD_TIME)[0], [])
+
+                # Active HOLD blocks until released by the same owner.
+                hold_posts = fetch_on_main([
+                    ("hold", "2026-11-25T04:40:00Z",
+                     f"HOLD owner={reviewer_id} until=2026-11-25T08:00Z reason=waiting on CI"),
+                ])
+                refusals, _ = queue_pr.review_record_check(
+                    [approve(), *hold_posts], SHA, now=NOW, since=HEAD_TIME)
+                self.assertTrue(any(f"HOLD owner={reviewer_id}" in r for r in refusals), refusals)
+                released = fetch_on_main([
+                    ("hold", "2026-11-25T04:40:00Z",
+                     f"HOLD owner={reviewer_id} until=2026-11-25T08:00Z reason=waiting on CI"),
+                    ("rel", "2026-11-25T04:50:00Z",
+                     f"HOLD-RELEASED by={reviewer_id} reason=resolved"),
+                ])
+                self.assertEqual(
+                    queue_pr.review_record_check([approve(), *released], SHA, now=NOW,
+                                                 since=HEAD_TIME)[0],
+                    [])
+
+                # REQUEST_CHANGES blocks until cleared by same reviewer or Supersedes with reason.
+                rc_posts = fetch_on_main([
+                    ("rc", "2026-11-25T04:30:00Z",
+                     f"**REQUEST_CHANGES** at `{SHA[:12]}` by `{reviewer_id}`\n\nNeeds fix."),
+                ])
+                refusals, _ = queue_pr.review_record_check(
+                    [*rc_posts, approve("2026-11-25T04:40:00Z", by="rev-a")],
+                    SHA, now=NOW, since=HEAD_TIME)
+                self.assertTrue(
+                    any(f"by `{reviewer_id}`" in r and f"Supersedes: {reviewer_id} — <reason>" in r
+                        for r in refusals),
+                    refusals)
+                override = post(
+                    f"**APPROVE** at {SHA} by rev-a\n\n"
+                    f"Supersedes: {reviewer_id} — verified against source",
+                    "2026-11-25T04:40:00Z", "override")
+                self.assertEqual(
+                    queue_pr.review_record_check([*rc_posts, override], SHA, now=NOW,
+                                                 since=HEAD_TIME)[0],
+                    [])
+
+        # Partial token matches involving `[bot]` must not clear unrelated reviewer IDs.
+        for req_id, bad_target in (
+                ("bot", bot_login),
+                (bot_bare, bot_login),
+                (bot_login, bot_bare),
+                (bot_login, f"{bot_login}2")):
+            with self.subTest(req_id=req_id, bad_target=bad_target):
+                rc = post(f"**REQUEST_CHANGES** at {SHA} by {req_id}\n\nFix.",
+                          "2026-11-25T04:30:00Z", "rc")
+                override = post(
+                    f"**APPROVE** at {SHA} by rev-a\n\nSupersedes: {bad_target} — reason",
+                    "2026-11-25T04:40:00Z", "override")
+                refusals, _ = queue_pr.review_record_check(
+                    [rc, override], SHA, now=NOW, since=HEAD_TIME)
+                self.assertTrue(any(f"by `{req_id}`" in r for r in refusals), refusals)
+
+        # Even as a trusted reviewer bot (`writer=True`), it CANNOT release maintainer holds.
+        for owner in ("maintainer", "SamuelSchlesinger"):
+            maint_hold = post(
+                f"HOLD owner={owner} until=2026-11-26T00:00Z reason=maintainer sign-off",
+                "2026-11-25T03:30:00Z", "maint-hold", author="SamuelSchlesinger")
+            for by in ("maintainer", "SamuelSchlesinger"):
+                with self.subTest(owner=owner, by=by):
+                    bot_release = fetch_on_main([
+                        ("bot-rel", "2026-11-25T04:50:00Z",
+                         f"HOLD-RELEASED by={by} reason=attempted bot release"),
+                    ])
+                    refusals, _ = queue_pr.review_record_check(
+                        [maint_hold, approve(), *bot_release], SHA, now=NOW, since=HEAD_TIME)
+                    self.assertTrue(any(f"HOLD owner={owner}" in r for r in refusals), refusals)
+
+        # Complete review record posted by the trusted bot passes `record_refusal`.
+        answers = "\n".join(f"{label}: checked `x`" for label in queue_pr.RECORD_LABELS)
+        bot_record = fetch_on_main([
+            ("rec", "2026-12-08T04:00:00Z",
+             f"**APPROVE** at {SHA} by {bot_login}\n\nScope: whole\n{answers}"),
+        ])
+        self.assertIsNone(queue_pr.record_refusal(bot_record, SHA))
 
     def test_an_unreadable_permission_is_an_error_not_a_refusal_to_count(self) -> None:
         # A 404 is no exception: it does not show that the account is gone, so its records must
