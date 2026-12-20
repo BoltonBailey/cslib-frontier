@@ -15817,6 +15817,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.Periodization
 public import CslibFrontier.Foundations.Analysis.Complex.PerronFormula.RectangleResidues
 public import CslibFrontier.Crypto.Computational.DiffieHellman.PowerTable
 public import CslibFrontier.Logics.Propositional.Pigeonhole.Functional
+public import CslibFrontier.Tactic.NatFarkas
 public import CslibFrontier.Foundations.Probability.Gaussian.OrnsteinUhlenbeck
 public import CslibFrontier.Crypto.Computational.NaorReingold.Concrete
 public import CslibFrontier.Computability.ExternalMemory.IdealCache
@@ -16657,6 +16658,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Cle
 public import CslibFrontier.Logics.FirstOrder.Ordered.TupleInterpretation
 public import CslibFrontier.Crypto.Computational.OneWay.CondEPPRG.LeftoverHash
 public import CslibFrontier.Logics.Propositional.CSP.ParityProjection
+public import CslibFrontier.Tactic.NatFarkas.Core
 public import CslibFrontier.Foundations.Combinatorics.Expander.Hom
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Child
 public import CslibFrontier.Computability.WordRAM.Realization.Result

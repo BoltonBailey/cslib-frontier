@@ -10,13 +10,12 @@ module
 public import CslibFrontier.DataStructure.RMQ.CartesianTree
 public import CslibFrontier.DataStructure.RMQ.WordRAM.PM1MicroTable
 
+import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.DataStructure.RMQ.WordRAM.EulerTour
 import CslibFrontier.DataStructure.RMQ.WordRAM.LCA
-import CslibFrontier.Foundations.Data.List.RowMajor
-import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Data.List.GetD
+import CslibFrontier.Tactic.NatFarkas
 
 /-!
 # Linear-Time Word-RAM Cartesian Tree and End-to-End `O(n + q)` General Array RMQ
@@ -196,7 +195,7 @@ private theorem cartesianPushCode_spec {w n arrBase ctBase : ℕ} {A : Fin n →
     (hinv.hpop hi_lt).symm.trans hstop
   have hst_R_i : st.right ⟨i, hi_lt⟩ = none := cartesianRun_right_eq_none A hi_lt
   have hrun : cartesianRun A (i + 1) hi_lt = cartesianStep A st ⟨i, hi_lt⟩ := rfl
-  have hr1 := hinv.hregs.of_eq_lt15 fun r hr => hregs_lt r (by omega)
+  have hr1 := hinv.hregs.of_eq_lt15 fun r hr => hregs_lt r (by nat_farkas)
   have hexec : ∃ z', ExecWithin w cartesianPushCode z1 z' 17 ∧
       (∀ r : Fin 28, r.val < 18 → z'.regs r = z1.regs r) ∧
       z'.regs w0 = i + 1 ∧ z'.regs w1 = rem.length + 1 ∧ z'.regs w2 = n ∧
@@ -208,11 +207,12 @@ private theorem cartesianPushCode_spec {w n arrBase ctBase : ℕ} {A : Fin n →
     cases hrem : rem with
     | nil =>
       subst hrem
-      wram_exec * [cartesianPushCode, hr1.h0, hr1.h1, hr1.hn, hr1.hL, hr1.hR, hr1.hS,
-        hw0, show z1.regs w1 = 0 from hw1, hw2]
+      wram_exec * (disch := nat_farkas_disch) [cartesianPushCode, hr1.h0, hr1.h1, hr1.hn, hr1.hL,
+        hr1.hR, hr1.hS, hw0, show z1.regs w1 = 0 from hw1, hw2]
       exact ⟨fun r hr18 => by
           simp (discharger := decide) only [Data.write_regs, regs_set_of_lt18 hr18],
-        by wram_simp, by wram_simp [List.length_nil], by wram_simp, by update_simp, by update_simp,
+        by wram_simp, by wram_simp [List.length_nil], by wram_simp,
+        by wram_simp (disch := nat_farkas_disch), by wram_simp (disch := nat_farkas_disch),
         by wram_simp [List.length_nil, Function.update_self],
         fun _ _ h => by simp at h, fun a h1 h2 h3 _ =>
           (Function.update_of_ne h3 _ _).trans ((Function.update_of_ne h2 _ _).trans
@@ -222,12 +222,14 @@ private theorem cartesianPushCode_spec {w n arrBase ctBase : ℕ} {A : Fin n →
       have hp_lt := hinv.hrem_lt p (by simp)
       have hmem_top : z1.mem (ctBase + 2 * n + ((p :: rest).length - 1)) = p.val :=
         hmem_eq.symm ▸ hinv.hstk_mem 0 (Nat.zero_lt_succ _)
-      wram_exec * [cartesianPushCode, hr1.h0, hr1.h1, hr1.hn, hr1.hL, hr1.hR, hr1.hS,
-        hw0, hw1, hw2, show 0 < (p :: rest).length from Nat.succ_pos _, hmem_top]
+      wram_exec * (disch := nat_farkas_disch) [cartesianPushCode, hr1.h0, hr1.h1, hr1.hn, hr1.hL,
+        hr1.hR, hr1.hS, hw0, hw1, hw2, show 0 < (p :: rest).length from Nat.succ_pos _, hmem_top]
       exact ⟨fun r hr18 => by
           simp (discharger := decide) only [Data.write_regs, regs_set_of_lt18 hr18],
-        by wram_simp, by wram_simp, by wram_simp, by update_simp, by update_simp, by update_simp,
-        fun _ _ heq => (List.cons.inj heq).1 ▸ (by update_simp),
+        by wram_simp, by wram_simp, by wram_simp,
+        by wram_simp (disch := nat_farkas_disch), by wram_simp (disch := nat_farkas_disch),
+        by wram_simp (disch := nat_farkas_disch),
+        fun _ _ heq => (List.cons.inj heq).1 ▸ (by wram_simp (disch := nat_farkas_disch)),
         fun a h1 h2 h3 h4 =>
           (Function.update_of_ne h3 _ _).trans ((Function.update_of_ne (h4 p rest rfl) _ _).trans
             ((Function.update_of_ne h2 _ _).trans ((Function.update_of_ne h1 _ _).trans
@@ -235,7 +237,7 @@ private theorem cartesianPushCode_spec {w n arrBase ctBase : ℕ} {A : Fin n →
   obtain ⟨z', he, hr', hw0', hw1', hw2', hmL, hmRi, hmS, hmRp, hmOther⟩ := hexec
   have hr_eq : ∀ r : Fin 28, r.val < 18 → z'.regs r = z.regs r := fun r hr =>
     (hr' r hr).trans (hregs_lt r hr)
-  refine ⟨z', he, ⟨hinv.hregs.of_eq_lt15 fun r hr => hr_eq r (by omega), hw0', hw1', hw2',
+  refine ⟨z', he, ⟨hinv.hregs.of_eq_lt15 fun r hr => hr_eq r (by nat_farkas), hw0', hw1', hw2',
       Nat.succ_le_succ hsp_le,
       fun u hu => (List.mem_cons.mp hu).elim (fun h => h ▸ Nat.lt_succ_self i)
         fun hu' => lt_trans (hinv.hrem_lt u hu') (Nat.lt_succ_self i),
@@ -245,10 +247,9 @@ private theorem cartesianPushCode_spec {w n arrBase ctBase : ℕ} {A : Fin n →
         | succ j =>
           have hj' : j < rem.length := Nat.lt_of_succ_lt_succ hj
           rw [show (⟨i, hi_lt⟩ :: rem).length - 1 - (j + 1) = rem.length - 1 - j by
-              rw [List.length_cons, Nat.add_sub_cancel, Nat.sub_sub, Nat.add_comm],
-            hmOther _ (by omega) (by omega) (by omega) fun p _ h => by
-              have := hinv.hrem_lt p (h ▸ List.mem_cons_self ..)
-              omega]
+              simp only [List.length_cons, Nat.add_sub_cancel, Nat.sub_sub, Nat.add_comm],
+            hmOther _ (by nat_farkas) (by nat_farkas) (by nat_farkas)
+              fun p _ h => by nat_farkas [hinv.hrem_lt p (h ▸ List.mem_cons_self ..)]]
           exact hinv.hstk_mem j hj',
       fun u hu => by
         simp only [hrun, cartesianStep, hpop_eq]
@@ -256,8 +257,8 @@ private theorem cartesianPushCode_spec {w n arrBase ctBase : ℕ} {A : Fin n →
         · subst hui
           simpa using hmL
         · rw [Function.update_of_ne (fun h => hui (congrArg Fin.val h))]
-          exact (hmOther _ (by omega) (by omega) (by omega) fun _ _ _ => by omega).trans
-            (hinv.hL_mem u (by omega)),
+          exact (hmOther _ (by nat_farkas) (by nat_farkas) (by nat_farkas)
+            fun _ _ _ => by nat_farkas).trans (hinv.hL_mem u (by nat_farkas)),
       fun u hu => by
         simp only [hrun, cartesianStep, hpop_eq]
         by_cases hui : u = i
@@ -270,25 +271,23 @@ private theorem cartesianPushCode_spec {w n arrBase ctBase : ℕ} {A : Fin n →
             simpa [Function.update_of_ne hne_p, hst_R_i, optFinVal] using hmRi
         · cases hrem : rem with
           | nil =>
-            exact (hmOther _ (by omega) (by omega) (by omega)
-              fun _ _ h => by simp [hrem] at h).trans (hinv.hR_mem u (by omega))
+            exact (hmOther _ (by nat_farkas) (by nat_farkas) (by nat_farkas)
+              fun _ _ h => by simp [hrem] at h).trans (hinv.hR_mem u (by nat_farkas))
           | cons p rest =>
             by_cases hup : u = p.val
             · simpa [show (⟨u, lt_of_lt_of_le hu hi_lt⟩ : Fin n) = p from Fin.ext hup, hup,
                 optFinVal] using hmRp p rest hrem
             · dsimp only
               rw [Function.update_of_ne (fun h => hup (congrArg Fin.val h))]
-              exact (hmOther _ (by omega) (by omega) (by omega) fun p' _ h => by
+              exact (hmOther _ (by nat_farkas) (by nat_farkas) (by nat_farkas) fun p' _ h => by
                 cases hrem.symm.trans h
-                omega).trans (hinv.hR_mem u (by omega)),
+                nat_farkas).trans (hinv.hR_mem u (by nat_farkas)),
       fun _ => by simp [hrun, cartesianStep, hpop_eq],
       fun _ => by simp [hrun, cartesianStep, hpop_eq],
-      fun a ha => (hmOther a (by omega) (by omega) (by omega) fun p _ h => by
-        have := hinv.hrem_lt p (h ▸ List.mem_cons_self ..)
-        omega).trans (hinv.hframe a ha)⟩,
-    fun r _ hr18 => hr_eq r hr18, by
-      rw [hw0', hw1', hinv.hi_reg, hinv.hsp_reg]
-      omega⟩
+      fun a ha => (hmOther a (by nat_farkas) (by nat_farkas) (by nat_farkas)
+        fun p _ h => by nat_farkas [hinv.hrem_lt p (h ▸ List.mem_cons_self ..)]).trans
+        (hinv.hframe a ha)⟩,
+    fun r _ hr18 => hr_eq r hr18, by nat_farkas [hw0', hw1', hinv.hi_reg, hinv.hsp_reg]⟩
 
 private theorem cartesianStepCode_spec {w n arrBase ctBase : ℕ} {A : Fin n → ℕ} {m0 : ℕ → ℕ}
     (harr_disj : arrBase + n ≤ ctBase) (hfit : Fits w (ctBase + 3 * n))
@@ -309,11 +308,11 @@ private theorem cartesianStepCode_spec {w n arrBase ctBase : ℕ} {A : Fin n →
   cases hrem : rem with
   | nil =>
     have hsp0 : z.regs w1 = 0 := by simpa [hrem] using hinv.hsp_reg
-    wram_exec [cartesianStepCode, hinv.hregs.h0, hsp0]
+    wram_exec (disch := nat_farkas_disch) [cartesianStepCode, hinv.hregs.h0, hsp0]
     refine WP.of_spec (cartesianPushCode_spec hfit (z := z) (hrem ▸ hinv) hi_lt rfl rfl
       (fun _ _ => rfl) hinv.hi_reg (by simpa [hrem] using hinv.hsp_reg) hinv.hlast_reg) ?_
     rintro z' ⟨hci, hfr, hd⟩
-    exact ⟨by omega, i + 1, hi_lt, [⟨i, hi_lt⟩], none, hci, hfr, hd⟩
+    exact ⟨by nat_farkas, i + 1, hi_lt, [⟨i, hi_lt⟩], none, hci, hfr, hd⟩
   | cons top rest =>
     subst hrem
     have hsp_eq : z.regs w1 = (top :: rest).length := hinv.hsp_reg
@@ -321,36 +320,35 @@ private theorem cartesianStepCode_spec {w n arrBase ctBase : ℕ} {A : Fin n →
     have hmem_top : z.mem (ctBase + 2 * n + ((top :: rest).length - 1)) = top.val :=
       hinv.hstk_mem 0 (Nat.zero_lt_succ _)
     have hmem_Ai : z.mem (arrBase + i) = A ⟨i, hi_lt⟩ := by
-      rw [hinv.hframe _ (by omega)]
+      rw [hinv.hframe _ (by nat_farkas)]
       exact harr_mem i hi_lt
     have hmem_At : z.mem (arrBase + top.val) = A top := by
-      rw [hinv.hframe _ (by omega)]
+      rw [hinv.hframe _ (by nat_farkas)]
       exact harr_mem top.val top.isLt
-    wram_exec * [cartesianStepCode, hinv.hregs.h0, hinv.hregs.h1, hinv.hregs.harr, hinv.hregs.hS,
-      hinv.hi_reg, hsp_eq, show 0 < (top :: rest).length from Nat.succ_pos _,
-      hmem_top, hmem_Ai, hmem_At]
+    wram_exec * (disch := nat_farkas_disch) [cartesianStepCode, hinv.hregs.h0, hinv.hregs.h1,
+      hinv.hregs.harr, hinv.hregs.hS, hinv.hi_reg, hsp_eq,
+      show 0 < (top :: rest).length from Nat.succ_pos _, hmem_top, hmem_Ai, hmem_At]
     · refine ⟨i, hi, rest, some top, ?_, fun r _ hr18 => by
           simp (discharger := decide) only [regs_set_of_lt18 hr18],
         by
           wram_simp [hinv.hi_reg, hsp_eq, List.length_cons]
-          omega⟩
+          nat_farkas⟩
       exact
         { hregs := hinv.hregs.of_eq_lt15 fun r hr => by
-            simp (discharger := decide) only [regs_set_of_lt18 (by omega : r.val < 18)]
+            simp (discharger := decide) only [regs_set_of_lt18 (by nat_farkas : r.val < 18)]
           hi_reg := by wram_simp [hinv.hi_reg]
           hsp_reg := by
             wram_simp
             simp
           hlast_reg := by wram_simp [optFinVal]
           hsp_le := by
-            simp at hsp_le_i
-            omega
+            simp only [List.length_cons] at hsp_le_i
+            nat_farkas
           hrem_lt := fun u hu => hinv.hrem_lt u (List.mem_cons_of_mem top hu)
           hstk_mem := fun j hj => by
             wram_simp
             have hidx : rest.length - 1 - j = (top :: rest).length - 1 - (j + 1) := by
-              simp
-              omega
+              rw [List.length_cons, Nat.add_sub_cancel, Nat.sub_sub, Nat.add_comm]
             rw [hidx]
             exact hinv.hstk_mem (j + 1) (Nat.succ_lt_succ hj)
           hL_mem := by
@@ -363,7 +361,7 @@ private theorem cartesianStepCode_spec {w n arrBase ctBase : ℕ} {A : Fin n →
             have h1 := hinv.hpop hlt
             dsimp only [popWhileGt] at h1
             simpa [hc] using h1
-          hdone := fun h => by omega
+          hdone := fun h => False.elim (by nat_farkas)
           hframe := by
             wram_simp
             exact hinv.hframe }
@@ -373,7 +371,7 @@ private theorem cartesianStepCode_spec {w n arrBase ctBase : ℕ} {A : Fin n →
         (fun r hr18 => by simp (discharger := decide) only [regs_set_of_lt18 hr18])
         (by wram_simp [hinv.hi_reg]) (by wram_simp [hsp_eq]) (by wram_simp [hinv.hlast_reg])) ?_
       rintro z' ⟨hci, hfr, hd⟩
-      exact ⟨by omega, i + 1, hi_lt, ⟨i, hi_lt⟩ :: top :: rest, none, hci, hfr, hd⟩
+      exact ⟨by nat_farkas, i + 1, hi_lt, ⟨i, hi_lt⟩ :: top :: rest, none, hci, hfr, hd⟩
 
 /-- **Linear-time Word-RAM Cartesian tree theorem:** `cartesianBuildCode` constructs the exact
 Cartesian tree of `A : Fin n → ℕ` (`1 ≤ n`) in `60 * n + 12` instructions, writing `left` and
@@ -391,7 +389,7 @@ theorem cartesianBuildCode_spec {w n arrBase ctBase : ℕ} (A : Fin n → ℕ) (
       (∀ u : Fin n, y.mem (ctBase + u.val) = optFinVal ((cartesianRun A n le_rfl).left u) ∧
         y.mem (ctBase + n + u.val) = optFinVal ((cartesianRun A n le_rfl).right u)) ∧
       (∀ a, ¬(ctBase ≤ a ∧ a < ctBase + 3 * n) → y.mem a = x.mem a) := by
-  wram_exec * [cartesianBuildCode, h0, h1, h2, hn_reg, hw0, hw1]
+  wram_exec * (disch := nat_farkas_disch) [cartesianBuildCode, h0, h1, h2, hn_reg, hw0, hw1]
   let I (z : Data 28) : Prop :=
     (∃ i, ∃ (hi : i ≤ n), ∃ rem last, CartBuildInv A arrBase ctBase x.mem i hi rem last z) ∧
     ∀ r : Fin 28, 15 ≤ r.val → r.val < 18 → z.regs r = x.regs r
@@ -409,22 +407,22 @@ theorem cartesianBuildCode_spec {w n arrBase ctBase : ℕ} (A : Fin n → ℕ) (
       { hregs := ⟨by wram_simp [h0], by wram_simp [h1], by wram_simp [h2], by wram_simp [hn_reg],
           by wram_simp, by wram_simp, by wram_simp, by
             wram_simp
-            omega⟩
+            nat_farkas⟩
         hi_reg := by wram_simp
         hsp_reg := by wram_simp [List.length_nil]
         hlast_reg := by wram_simp [optFinVal]
         hsp_le := Nat.zero_le 0
         hrem_lt := fun _ h => by simp at h
         hstk_mem := fun _ hj => by simp at hj
-        hL_mem := fun _ hu => by omega
-        hR_mem := fun _ hu => by omega
+        hL_mem := fun _ hu => False.elim (by nat_farkas)
+        hR_mem := fun _ hu => False.elim (by nat_farkas)
         hpop := fun _ => rfl
-        hdone := fun h => by omega
+        hdone := fun h => False.elim (by nat_farkas)
         hframe := fun _ _ => by wram_simp }
   · rintro y1 ⟨⟨⟨i, hi, rem, last, hinv⟩, hfr⟩, hstop⟩
     have hi_eq : i = n := by
       simp only [Cond.holds_lt, hinv.hi_reg, hinv.hregs.hn, not_lt] at hstop
-      omega
+      nat_farkas
     subst hi_eq
     have hrem_eq : rem = (cartesianRun A i le_rfl).stack := hinv.hdone rfl
     have hne : rem ≠ [] := hrem_eq.symm ▸ cartesianRun_stack_ne_nil A hn
@@ -435,11 +433,11 @@ theorem cartesianBuildCode_spec {w n arrBase ctBase : ℕ} (A : Fin n → ℕ) (
       rw [h0, ← List.getLast_eq_getElem hne, cartesianTree_root_eq]
       congr 1
       simp [hrem_eq]
-    wram_exec [hinv.hregs.hS, hinv.hregs.hL, hrt_mem]
+    wram_exec (disch := nat_farkas_disch) [hinv.hregs.hS, hinv.hregs.hL, hrt_mem]
     refine ⟨by
         dsimp only [meas]
         wram_simp
-        omega,
+        nat_farkas,
       by wram_simp [hinv.hregs.h0], by wram_simp [hinv.hregs.h1], by wram_simp [hinv.hregs.h2],
       by wram_simp [hinv.hregs.hn], by wram_simp, by wram_simp,
       fun r hr15 hr18 => by
@@ -483,7 +481,7 @@ private theorem emitOptChildCode_spec {w n : ℕ} (arrReg : Fin 28) (arrBase chB
   cases child with
   | none =>
     have hmem' : z.mem (arrBase + u) = n := hmem
-    wram_exec [emitOptChildCode, hn, harr, hw0, hmem', hf_arr]
+    wram_exec (disch := nat_farkas_disch) [emitOptChildCode, hn, harr, hw0, hmem', hf_arr]
     exact ⟨fun r hr => by
         have h4 : r ≠ w4 := fun h => by simp [h, w4] at hr
         rw [Data.set_regs_of_ne h4, Data.set_regs_of_ne h4, Data.set_regs_of_ne h4],
@@ -491,7 +489,8 @@ private theorem emitOptChildCode_spec {w n : ℕ} (arrReg : Fin 28) (arrBase chB
       fun _ hi => by simp at hi, fun _ _ => rfl⟩
   | some c =>
     have hmem' : z.mem (arrBase + u) = c.val := hmem
-    wram_exec [emitOptChildCode, h1, hn, harr, hch, hw0, hw1, hmem', c.isLt, hf_arr, hf_ch, hf_e1]
+    wram_exec (disch := nat_farkas_disch) [emitOptChildCode, h1, hn, harr, hch, hw0, hw1, hmem',
+      c.isLt, hf_arr, hf_ch, hf_e1]
     exact ⟨fun r hr => by
         have h1' : r ≠ w1 := fun h => by simp [h, w1] at hr
         have h4 : r ≠ w4 := fun h => by simp [h, w4] at hr
@@ -500,11 +499,11 @@ private theorem emitOptChildCode_spec {w n : ℕ} (arrReg : Fin 28) (arrBase chB
           Data.set_regs_of_ne h4, Data.set_regs_of_ne h4],
       by wram_simp [Option.toList_some, List.length_singleton], fun i hi => by
         have hi0 : i = 0 := by
-          simp at hi
-          omega
+          simp only [Option.toList_some, List.length_singleton] at hi
+          nat_farkas
         subst hi0
         simp only [Nat.add_zero, Option.toList_some, List.getElem_singleton]
-        update_simp,
+        wram_simp,
       fun a ha => Function.update_of_ne (ha (by simp)) _ _⟩
 
 /-- One step of `cartesianToCSRCode`: emits `offset[u]` and appends `left[u]` / `right[u]`
@@ -559,9 +558,9 @@ theorem cartesianToCSRCode_spec {w n ctBase : ℕ} (A : Fin n → ℕ) (hn : 1 �
   set st := cartesianRun A n le_rfl
   set offB := ctBase + 3 * n
   set chB := ctBase + 4 * n + 1
-  wram_exec * [cartesianToCSRCode, h0, h1, hn_reg, hw0]
-  have hoff_eq : ctBase + n + n + n = offB := by omega
-  have hch_eq_base : offB + n + 1 = chB := by omega
+  wram_exec * (disch := nat_farkas_disch) [cartesianToCSRCode, h0, h1, hn_reg, hw0]
+  have hoff_eq : ctBase + n + n + n = offB := by nat_farkas
+  have hch_eq_base : offB + n + 1 = chB := by nat_farkas
   wram_loop_count
     (fun u z => u ≤ n ∧ z.regs w1 = T.childOffset u ∧
       (∀ k < u, z.mem (offB + k) = T.childOffset k) ∧
@@ -579,12 +578,13 @@ theorem cartesianToCSRCode_spec {w n ctBase : ℕ} (A : Fin n → ℕ) (hn : 1 �
     have hch_len : (T.children ⟨u, hu_lt⟩).length = lc.toList.length + rc.toList.length :=
       hch_eq ▸ List.length_append
     have hoff_u1_le : T.childOffset (u + 1) ≤ n - 1 := T.childOffset_n ▸ T.childOffset_mono hu_lt
-    wram_exec * [cartesianToCSRStepCode, hoff_eq, hu, hze]
+    wram_exec * (disch := nat_farkas_disch) [cartesianToCSRStepCode, hoff_eq, hu, hze]
     refine WP.of_spec (emitOptChildCode_spec blkSize ctBase chB u (T.childOffset u) lc
       (by wram_simp [h1]) (by wram_simp [hn_reg]) (by wram_simp)
       (by wram_simp [hoff_eq, hch_eq_base]) (by wram_simp [hu]) (by wram_simp [hze])
-      (by update_simp using (hzout (ctBase + u) (by omega)).trans (hLR ⟨u, hu_lt⟩).1)
-      (hfit.of_le (by omega)) (hfit.of_le (by omega)) (hfit.of_le (by omega))) ?_
+      (by wram_simp (disch := nat_farkas_disch)
+        [hzout (ctBase + u) (by nat_farkas), (hLR ⟨u, hu_lt⟩).1, lc])
+      (by nat_farkas) (by nat_farkas) (by nat_farkas)) ?_
     rintro z1 ⟨hz1r, hz1w1, hz1mL, hz1oth⟩
     refine WP.seq <| WP.of_spec (emitOptChildCode_spec blkSq (ctBase + n) chB u
       (T.childOffset u + lc.toList.length) rc
@@ -593,52 +593,48 @@ theorem cartesianToCSRCode_spec {w n ctBase : ℕ} (A : Fin n → ℕ) (hn : 1 �
       ((hz1r blkSq (by decide)).trans (by wram_simp))
       ((hz1r padBase (by decide)).trans (by wram_simp [hoff_eq, hch_eq_base]))
       ((hz1r w0 (by decide)).trans (by wram_simp [hu])) hz1w1
-      (by
-        rw [hz1oth _ fun _ => by omega]
-        update_simp
-        rw [hzout _ (by omega)]
-        exact (hLR ⟨u, hu_lt⟩).2)
-      (hfit.of_le (by omega)) (hfit.of_le (by omega)) (hfit.of_le (by omega))) ?_
+      (by wram_simp (disch := nat_farkas_disch) [hz1oth (ctBase + n + u) fun _ => by nat_farkas,
+        hzout (ctBase + n + u) (by nat_farkas), (hLR ⟨u, hu_lt⟩).2, rc])
+      (by nat_farkas) (by nat_farkas) (by nat_farkas)) ?_
     rintro z2 ⟨hz2r, hz2w1, hz2mR, hz2oth⟩
-    wram_exec * [
+    wram_exec * (disch := nat_farkas_disch) [
       show z2.regs one = 1 from
         (hz2r one (by decide)).trans ((hz1r one (by decide)).trans (by wram_simp [h1])),
       show z2.regs w0 = u from
         (hz2r w0 (by decide)).trans ((hz1r w0 (by decide)).trans (by wram_simp [hu]))]
-    refine ⟨by wram_simp, by omega,
+    refine ⟨by wram_simp, by nat_farkas,
       by wram_simp [hz2w1, hoff_succ, hch_len, Nat.add_assoc],
       fun k hk => ?_, fun e he he_lt => ?_, fun a ha => ?_⟩
-    · rw [Data.set_mem, hz2oth _ fun _ => by omega, hz1oth _ fun _ => by omega]
+    · rw [Data.set_mem, hz2oth _ fun _ => by nat_farkas, hz1oth _ fun _ => by nat_farkas]
       by_cases hku : k = u
-      · subst hku
-        update_simp
-      · update_simp using hzoff k (by omega)
+      · exact hku ▸ by wram_simp
+      · wram_simp (disch := nat_farkas_disch) [hzoff k (by nat_farkas)]
     · by_cases he_old : e < T.childOffset u
-      · rw [Data.set_mem, hz2oth _ fun _ => by omega, hz1oth _ fun _ => by omega]
-        update_simp using hzch e he he_old
-      · have hj_lt : e - T.childOffset u < (T.children ⟨u, hu_lt⟩).length := by omega
-        have he_eq : T.childOffset u + (e - T.childOffset u) = e := by omega
+      · wram_simp (disch := nat_farkas_disch) [hz2oth (chB + e) fun _ => by nat_farkas,
+          hz1oth (chB + e) fun _ => by nat_farkas, hzch e he he_old]
+      · have hj_lt : e - T.childOffset u < (T.children ⟨u, hu_lt⟩).length := by nat_farkas
+        have he_eq : T.childOffset u + (e - T.childOffset u) = e := by nat_farkas
         rw [show (T.flatChildren[e]'(T.length_flatChildren.symm ▸ he)).val =
             ((T.children ⟨u, hu_lt⟩)[e - T.childOffset u]'hj_lt).val by
           simpa [he_eq] using congrArg Fin.val (T.flatChildren_getElem ⟨u, hu_lt⟩ hj_lt).2]
         by_cases heL : e < T.childOffset u + lc.toList.length
-        · have hle : e - T.childOffset u < lc.toList.length := by omega
-          rw [Data.set_mem, hz2oth _ fun _ => by omega]
+        · have hle : e - T.childOffset u < lc.toList.length := by nat_farkas
+          rw [Data.set_mem, hz2oth _ fun _ => by nat_farkas]
           simpa [hch_eq, List.getElem_append_left hle, he_eq] using hz1mL (e - T.childOffset u) hle
-        · have hre : e - (T.childOffset u + lc.toList.length) < rc.toList.length := by omega
-          have hge : lc.toList.length ≤ e - T.childOffset u := by omega
+        · have hre : e - (T.childOffset u + lc.toList.length) < rc.toList.length := by nat_farkas
+          have hge : lc.toList.length ≤ e - T.childOffset u := by nat_farkas
           simpa [Data.set_mem, hch_eq, List.getElem_append_right hge, Nat.sub_sub,
             show T.childOffset u + lc.toList.length +
-              (e - (T.childOffset u + lc.toList.length)) = e by omega]
+              (e - (T.childOffset u + lc.toList.length)) = e by nat_farkas]
             using hz2mR (e - (T.childOffset u + lc.toList.length)) hre
-    · rw [Data.set_mem, hz2oth a fun _ => by omega, hz1oth a fun _ => by omega]
-      update_simp using hzout a ha
+    · wram_simp (disch := nat_farkas_disch) [hz2oth a fun _ => by nat_farkas,
+        hz1oth a fun _ => by nat_farkas, hzout a ha]
   · intro vr mem _ ⟨_, hye, hyoff, hych, hyout⟩
-    wram_exec * [hn_reg, hoff_eq, hye]
+    wram_exec * (disch := nat_farkas_disch) [hn_reg, hoff_eq, hye]
     refine ⟨by wram_simp [h0], by wram_simp [h1], by wram_simp [h2], by wram_simp [hn_reg],
       fun r hr12 hr18 => ?_, fun u hu => ?_,
-      fun e he => by update_simp using hych e he (T.childOffset_n ▸ he),
-      fun a ha => by update_simp using hyout a ha⟩
+      fun e he => by wram_simp (disch := nat_farkas_disch) [hych e he (T.childOffset_n ▸ he)],
+      fun a ha => by wram_simp (disch := nat_farkas_disch) [hyout a ha]⟩
     · obtain ⟨hp, hw0', hw1', hw4', hblk, hblkSq, hnb, hpad⟩ :
           Code.Preserves r cartesianToCSRStepCode ∧ r ≠ w0 ∧ r ≠ w1 ∧ r ≠ w4 ∧ r ≠ blkSize ∧
           r ≠ blkSq ∧ r ≠ numBlk ∧ r ≠ padBase := by
@@ -646,10 +642,8 @@ theorem cartesianToCSRCode_spec {w n ctBase : ℕ} (A : Fin n → ℕ) (hn : 1 �
         decide +kernel
       wram_simp [hw0', hw1', hw4', hblk, hblkSq, hnb, hpad, Data.havoc_regs_of_preserves hp]
     · by_cases hun : u = n
-      · subst hun
-        update_simp
-      · update_simp
-        exact hyoff u (by omega)
+      · exact hun ▸ by wram_simp
+      · wram_simp (disch := nat_farkas_disch) [hyoff u (by nat_farkas)]
 
 /-! ### General Array Batch RMQ Program (`O(n + q)` time from `State.init`) -/
 
@@ -710,33 +704,21 @@ private theorem init_rmq_mem (inp : RMQInput) :
         inp.queries[j].1.val ∧
       (Data.init (encodeRMQInput inp) : Data 28).mem (3 + inp.n + 2 * j + 1) =
         inp.queries[j].2.val) := by
-  have hget2 : ∀ (a b : ℕ) (xs : List ℕ) (t : ℕ),
-      (a :: b :: xs).getD (2 + t) 0 = xs.getD t 0 := fun _ _ _ _ => by
-    rw [Nat.add_comm 2, List.getD_cons_succ, List.getD_cons_succ]
   refine ⟨by simp [encodeRMQInput], by simp [encodeRMQInput], fun u hu => ?_, fun j hj => ?_⟩
-  · rw [init_mem_of_pos _ (by omega)]
-    have hsub : 3 + u - 1 = 2 + u := by omega
-    rw [hsub, encodeRMQInput, List.append_assoc, List.cons_append, List.cons_append,
-      List.nil_append, hget2, List.getD_append _ _ _ _ (by simp [hu]),
-      List.getD_eq_getElem _ _ (by simp [hu])]
-    simp
-  · constructor
-    · rw [init_mem_of_pos _ (by omega)]
-      have hsub : 3 + inp.n + 2 * j - 1 = 2 + (inp.n + 2 * j) := by omega
-      rw [hsub, encodeRMQInput, List.append_assoc, List.cons_append, List.cons_append,
-        List.nil_append, hget2, List.getD_append_right _ _ _ _ (by simp)]
-      simp only [List.length_map, List.length_finRange, Nat.add_sub_cancel_left]
-      rw [List.getD_eq_getElem?_getD, show 2 * j = j * 2 + 0 by omega,
-        List.getElem?_flatMap_mul_add _ _ 2 (fun _ _ => rfl) hj (by omega)]
-      simp
-    · rw [init_mem_of_pos _ (by omega)]
-      have hsub : 3 + inp.n + 2 * j + 1 - 1 = 2 + (inp.n + (2 * j + 1)) := by omega
-      rw [hsub, encodeRMQInput, List.append_assoc, List.cons_append, List.cons_append,
-        List.nil_append, hget2, List.getD_append_right _ _ _ _ (by simp)]
-      simp only [List.length_map, List.length_finRange, Nat.add_sub_cancel_left]
-      rw [List.getD_eq_getElem?_getD, show 2 * j + 1 = j * 2 + 1 by omega,
-        List.getElem?_flatMap_mul_add _ _ 2 (fun _ _ => rfl) hj (by omega)]
-      simp
+  · have h := Data.init_mem_slice (r := 28) (encodeRMQInput inp) [inp.n, inp.queries.length]
+      ((List.finRange inp.n).map inp.arr)
+      (inp.queries.flatMap fun p => [p.1.val, p.2.val])
+      (addr := 3 + u) (i := u) (by simp [encodeRMQInput]) (by simp [hu]) rfl
+    simpa using h
+  · set hdr := [inp.n, inp.queries.length] ++ (List.finRange inp.n).map inp.arr
+    have hlen : hdr.length + 1 = 3 + inp.n := by
+      simp only [hdr, List.length_append, List.length_cons, List.length_nil, List.length_map,
+        List.length_finRange]
+      nat_farkas
+    have h := Data.init_mem_flatMap_pair (r := 28) hdr inp.queries
+      (fun p => p.1.val) (fun p => p.2.val) hj
+    simp only [hlen] at h
+    exact h
 
 /-- First half of `rmqCode`: reads header, builds the Cartesian tree, converts to CSR, and
 computes its Euler tour in `O(n)` time. -/
@@ -833,17 +815,17 @@ private theorem rmqBuildTourCode_spec {w : ℕ} (inp : RMQInput)
   set etBase := ctBase + 5 * n
   have hn : 1 ≤ n := inp.n_pos
   obtain ⟨hn1, hq2, harr_m, hq_m⟩ := init_rmq_mem inp
-  wram_exec * [rmqBuildTourCode, hn1, hq2]
+  wram_exec * (disch := nat_farkas_disch) [rmqBuildTourCode, hn1, hq2]
   refine WP.of_spec (cartesianBuildCode_spec inp.arr hn (arrBase := 3) (ctBase := ctBase)
-    (by omega) (hw.of_le (by omega)) harr_m (by wram_simp) (by wram_simp) (by wram_simp)
+    (by nat_farkas) (by nat_farkas) harr_m (by wram_simp) (by wram_simp) (by wram_simp)
     (by wram_simp [n]) (by wram_simp) (by wram_simp [ctBase, n, q])) ?_
   rintro y1 ⟨hy1_0, hy1_1, hy1_2, hy1_n, hy1_rt, hy1_ct, hy1_hi, hy1_LR, hy1_frame⟩
   have hy1_qb : y1.regs qBase = 3 + n :=
     (hy1_hi qBase (by decide) (by decide)).trans (by wram_simp [n])
   have hy1_qc : y1.regs qCount = q :=
     (hy1_hi qCount (by decide) (by decide)).trans (by wram_simp [q])
-  wram_exec [hy1_rt, hy1_ct]
-  refine WP.of_spec (cartesianToCSRCode_spec inp.arr hn (ctBase := ctBase) (hw.of_le (by omega))
+  wram_exec (disch := nat_farkas_disch) [hy1_rt, hy1_ct]
+  refine WP.of_spec (cartesianToCSRCode_spec inp.arr hn (ctBase := ctBase) (by nat_farkas)
     hy1_LR (by wram_simp [hy1_0]) (by wram_simp [hy1_1]) (by wram_simp [hy1_2])
     (by wram_simp [hy1_n]) (by wram_simp)) ?_
   rintro y2 ⟨hy2_0, hy2_1, hy2_2, hy2_n, hy2_hi, hy2_off, hy2_ch, hy2_frame⟩
@@ -855,23 +837,23 @@ private theorem rmqBuildTourCode_spec {w : ℕ} (inp : RMQInput)
     (hy2_hi qBase (by decide) (by decide)).trans (by wram_simp [hy1_qb])
   have hy2_qc : y2.regs qCount = q :=
     (hy2_hi qCount (by decide) (by decide)).trans (by wram_simp [hy1_qc])
-  wram_exec * [hy2_1, hy2_n, hy2_rt, hy2_ct]
+  wram_exec * (disch := nat_farkas_disch) [hy2_1, hy2_n, hy2_rt, hy2_ct]
   refine WP.of_spec (eulerTourCode_spec T (offBase := ctBase + 3 * n)
-    (childBase := ctBase + 4 * n + 1) (etBase := etBase) hn (by omega) (by omega)
-    (hw.of_le (by omega)) hy2_off hy2_ch (by wram_simp [hy2_0]) (by wram_simp [hy2_1])
+    (childBase := ctBase + 4 * n + 1) (etBase := etBase) hn (by nat_farkas) (by nat_farkas)
+    (by nat_farkas) hy2_off hy2_ch (by wram_simp [hy2_0]) (by wram_simp [hy2_1])
     (by wram_simp [hy2_2]) (by wram_simp [hy2_n]) (by wram_simp)
     (by
       wram_simp
-      omega)
+      nat_farkas)
     (by
       wram_simp
-      omega)
+      nat_farkas)
     (by
       wram_simp [etBase]
-      omega)) ?_
+      nat_farkas)) ?_
   rintro y3 ⟨hy3_0, hy3_1, hy3_2, hy3_n, hy3_m, hy3_tb, hy3_fb, hy3_hi, hy3_tour, hy3_first,
     hy3_frame⟩
-  refine ⟨by omega,
+  refine ⟨by nat_farkas,
     { h0 := hy3_0
       h1 := hy3_1
       h2 := hy3_2
@@ -884,11 +866,11 @@ private theorem rmqBuildTourCode_spec {w : ℕ} (inp : RMQInput)
       htour := hy3_tour
       hfirst := hy3_first
       hqs := fun j hj => by
-        rw [hy3_frame _ (by omega), hy3_frame _ (by omega)]
+        rw [hy3_frame _ (by nat_farkas), hy3_frame _ (by nat_farkas)]
         simp only [Data.set_mem]
-        rw [hy2_frame _ (by omega), hy2_frame _ (by omega)]
+        rw [hy2_frame _ (by nat_farkas), hy2_frame _ (by nat_farkas)]
         simp only [Data.set_mem]
-        rw [hy1_frame _ (by omega), hy1_frame _ (by omega)]
+        rw [hy1_frame _ (by nat_farkas), hy1_frame _ (by nat_farkas)]
         exact hq_m j hj }⟩
 
 /-- End-to-end execution theorem for `rmqCode`: computes `rmqBatchAnswers inp` in
@@ -904,18 +886,15 @@ theorem rmqCode_exec {w : ℕ} (inp : RMQInput)
   set T := cartesianTree inp.arr inp.n_pos
   set etBase := 3 + n + 2 * q + 5 * n
   have hn : 1 ≤ n := inp.n_pos
-  wram_exec [rmqCode]
+  wram_exec (disch := nat_farkas_disch) [rmqCode]
   refine WP.of_spec (rmqBuildTourCode_spec inp hw) ?_
   rintro y3 hy3
   refine WP.of_spec (lcaIndexAndQueryCode_spec T inp.queries (etBase := etBase)
-    (qBaseVal := 3 + n) hn (by omega)
-    (hw.of_le (by
-      dsimp only [etBase, q, n]
-      omega))
+    (qBaseVal := 3 + n) hn (by nat_farkas) (by nat_farkas)
     hy3.h0 hy3.h1 hy3.h2 hy3.hn hy3.hm hy3.htb hy3.hfb hy3.hqb hy3.hqc
     hy3.htour hy3.hfirst hy3.hqs) ?_
   rintro y ⟨hlist, hfit_out⟩
-  refine ⟨by omega, hlist, ?_⟩
+  refine ⟨by nat_farkas, hlist, ?_⟩
   rwa [length_rmqBatchAnswers]
 
 /-- **Canonical Word-RAM `ComputesListInTime` certificate for general array RMQ:** `rmqProgram`

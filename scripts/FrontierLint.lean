@@ -736,7 +736,7 @@ def mathlibPureTactics : List Name :=
 def cslibPureTactics : List Name :=
   (["CircuitBound", "CommuteLeft", "DecideParse", "DecideStepBand", "Degree", "ENNRealToNNReal",
     "ENNRealToReal", "EncLen", "FOOperator", "FinIndex", "FinsetCard", "FirstOrder", "Fits",
-    "GameHop", "LRATTauto", "LinarithCast", "LogSpace", "NatDegree", "NatLog", "Negligible",
+    "GameHop", "LRATTauto", "LinarithCast", "LogSpace", "NatDegree", "NatFarkas", "NatLog", "Negligible",
     "OptionMatch", "PMFSwap", "PPT", "PRHL", "PolyTime", "RealLog", "Realize", "RealizeOraclePPT",
     "RealizePPT", "RealizeRand", "Space", "StrideOmega", "SumMatch", "SumRing", "SuppCases",
     "Synthesis", "TotalDegree", "UniformRelabel", "UpdateSimp", "ValidProg", "WramOmega"

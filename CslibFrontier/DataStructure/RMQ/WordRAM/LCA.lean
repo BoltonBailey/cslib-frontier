@@ -11,15 +11,14 @@ public import CslibFrontier.DataStructure.RMQ.EulerTourLCA
 public import CslibFrontier.DataStructure.RMQ.WordRAM.PM1MicroTable
 
 import CslibFrontier.Computability.WordRAM.CountingLoop
+import CslibFrontier.Computability.WordRAM.InputArray
 import CslibFrontier.Computability.WordRAM.Notation -- shake: keep
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 import CslibFrontier.DataStructure.RMQ.WordRAM.EulerTour
 import CslibFrontier.DataStructure.RMQ.WordRAM.PM1Preproc
 import CslibFrontier.DataStructure.RMQ.WordRAM.PM1Query
 import CslibFrontier.Foundations.Data.List.Counting
-import CslibFrontier.Foundations.Data.List.RowMajor
-import CslibFrontier.Tactic.UpdateSimp
-import Mathlib.Data.List.GetD
+import CslibFrontier.Tactic.NatFarkas
 
 /-!
 # `O(1)` Word-RAM LCA Query and `O(n + q)` Batch Rooted-Tree LCA Program
@@ -98,7 +97,7 @@ theorem length_encodeLCAInput (inp : LCAInput) :
   rw [encodeLCAInput]
   simp only [List.length_cons, List.length_append, List.length_map, List.length_range,
     inp.tree.length_flatChildren, hflat]
-  omega
+  nat_farkas
 
 /-- Length of `lcaBatchAnswers inp` equals `inp.queries.length`. -/
 theorem length_lcaBatchAnswers (inp : LCAInput) :
@@ -162,7 +161,7 @@ theorem lcaQueryCode_spec {w n etBase pm1Base : ℕ} (T : RootedTree n) (u v : F
       y.regs w2 = (T.lca u v).val ∧
       (∀ reg : Fin 28, reg.val < 18 → y.regs reg = x.regs reg) := by
   have hn : 1 ≤ n := Nat.lt_of_le_of_lt (Nat.zero_le _) u.isLt
-  have hm : 1 ≤ 2 * n - 1 := by omega
+  have hm : 1 ≤ 2 * n - 1 := by nat_farkas
   have hfu_lt : T.firstOcc u < 2 * n - 1 :=
     T.length_eulerTour ▸ List.idxOf_lt_length_of_mem (T.mem_eulerTour u)
   have hfv_lt : T.firstOcc v < 2 * n - 1 :=
@@ -178,7 +177,8 @@ theorem lcaQueryCode_spec {w n etBase pm1Base : ℕ} (T : RootedTree n) (u v : F
         WP w (ram[ w3 ← tourBase + w2; w2 ← *w3 ]) z fun y T2 => Q y T1 T2 := by
     intro z0 l r Q hlr hr hmin hmax hzm0 hzr0 hzw0 hzw1 hQ
     refine WP.of_spec (pm1QueryCode_spec hm T.eulerDepth_pm1 hlr hr hfit_pm1
-      (hzm0.symm ▸ hpm1_mem) (hpm1_reg.of_eq_lt12 fun reg h => hzr0 reg (by omega)) hzw0 hzw1) ?_
+      (hzm0.symm ▸ hpm1_mem) (hpm1_reg.of_eq_lt12 fun reg h => hzr0 reg (by nat_farkas))
+      hzw0 hzw1) ?_
     rintro z ⟨hzm, hzw2, hzf⟩
     set k := pm1Query T.eulerDepth (2 * n - 1) l r
     have hrmq : IsRMQ T.eulerDepth (min (T.firstOcc u) (T.firstOcc v))
@@ -191,18 +191,18 @@ theorem lcaQueryCode_spec {w n etBase pm1Base : ℕ} (T : RootedTree n) (u v : F
       (hzf tourBase (by decide)).trans ((hzr0 tourBase (by decide)).trans htb)
     have hmem_k : z.mem (etBase + 2 * n + k) = (T.lca u v).val := by
       rw [hzm, hzm0, htour k hk_lt, hlca_eq]
-    wram_exec * [hztb, hzw2, hmem_k]
-    exact hQ _ _ _ le_rfl (by omega) (hzm.trans hzm0) (by wram_simp) fun reg hr18 => by
+    wram_exec * (disch := nat_farkas_disch) [hztb, hzw2, hmem_k]
+    exact hQ _ _ _ le_rfl (by nat_farkas) (hzm.trans hzm0) (by wram_simp) fun reg hr18 => by
       rw [regs_set_of_lt18 hr18 (by decide), regs_set_of_lt18 hr18 (by decide), hzf reg hr18]
       exact hzr0 reg hr18
-  wram_exec * [lcaQueryCode, htb, hfb, hw0, hw1, hfirst u, hfirst v]
+  wram_exec * (disch := nat_farkas_disch) [lcaQueryCode, htb, hfb, hw0, hw1, hfirst u, hfirst v]
   · exact htail (le_of_lt hc) hfu_lt (min_eq_right (le_of_lt hc)) (max_eq_left (le_of_lt hc)) rfl
       (fun reg hr18 => by simp (discharger := decide) only [regs_set_of_lt18 hr18])
-      (by wram_simp) (by wram_simp) fun _ _ _ _ _ hm hw hr => ⟨by omega, hm, hw, hr⟩
+      (by wram_simp) (by wram_simp) fun _ _ _ _ _ hm hw hr => ⟨by nat_farkas, hm, hw, hr⟩
   · have hle_uv : T.firstOcc u ≤ T.firstOcc v := Nat.le_of_not_lt hc
     exact htail hle_uv hfv_lt (min_eq_left hle_uv) (max_eq_right hle_uv) rfl
       (fun reg hr18 => by simp (discharger := decide) only [regs_set_of_lt18 hr18])
-      (by wram_simp) (by wram_simp) fun _ _ _ _ _ hm hw hr => ⟨by omega, hm, hw, hr⟩
+      (by wram_simp) (by wram_simp) fun _ _ _ _ _ hm hw hr => ⟨by nat_farkas, hm, hw, hr⟩
 
 /-! ### Shared Batch LCA Query Tail and Canonical Batch LCA Program -/
 
@@ -247,8 +247,8 @@ private theorem lcaBatchQueryLoop_spec {w n etBase pm1Base qBaseVal outBase : �
       y.regs out = outBase ∧
       outputList y.mem outBase = qs.map (fun p => (T.lca p.1 p.2).val) := by
   have hn : 1 ≤ n := Nat.lt_of_le_of_lt (Nat.zero_le _) T.root.isLt
-  have hfit_et : Fits w (etBase + 7 * n) := by fits
-  wram_exec * [lcaBatchQueryLoop, hpm1_reg.h0, hqc, hout]
+  have hfit_et : Fits w (etBase + 7 * n) := by nat_farkas
+  wram_exec * (disch := nat_farkas_disch) [lcaBatchQueryLoop, hpm1_reg.h0, hqc, hout]
   let P (j : ℕ) (z : Data 28) : Prop :=
     (∀ r : Fin 28, r ≠ nVerts → r.val < 18 → z.regs r = x.regs r) ∧
     z.mem outBase = qs.length ∧
@@ -267,25 +267,25 @@ private theorem lcaBatchQueryLoop_spec {w n etBase pm1Base qBaseVal outBase : �
     have hrqb : y.regs qBase = qBaseVal := (hry qBase (by decide) (by decide)).trans hqb
     have hrout : y.regs out = outBase := (hry out (by decide) (by decide)).trans hout
     have hqu : y.mem (qBaseVal + 2 * j) = qs[j].1.val := by
-      rw [hylow _ (by omega)]
+      rw [hylow _ (by nat_farkas)]
       exact (hqs _ hj_lt).1
     have hqv : y.mem (qBaseVal + 2 * j + 1) = qs[j].2.val := by
-      rw [hylow _ (by omega)]
+      rw [hylow _ (by nat_farkas)]
       exact (hqs _ hj_lt).2
     have hytour : ∀ i (hi : i < 2 * n - 1),
         y.mem (etBase + 2 * n + i) =
           (T.eulerTour[i]'(T.length_eulerTour.symm ▸ hi)).val := fun i hi => by
-      rw [hylow _ (by omega)]
+      rw [hylow _ (by nat_farkas)]
       exact htour i hi
     have hyfirst : ∀ v : Fin n, y.mem (etBase + 6 * n - 2 + v.val) = T.firstOcc v := fun v => by
-      rw [hylow _ (by omega)]
+      rw [hylow _ (by nat_farkas)]
       exact hfirst v
-    wram_exec * [hr1, hr2, hrqb, hj, hqu, hqv]
+    wram_exec * (disch := nat_farkas_disch) [hr1, hr2, hrqb, hj, hqu, hqv]
     refine WP.of_spec (lcaQueryCode_spec T qs[j].1 qs[j].2 hfit_et hfit_pm1
       (by simpa only [Data.set_mem] using hpm1_mem.of_eq_lt (hout_eq ▸ hylow))
       (hpm1_reg.of_eq_lt12 fun r hr => by
-        simp (discharger := decide) only [regs_set_of_lt18 (by omega : r.val < 18)]
-        exact hry r (fun he => by simp [he, nVerts] at hr) (by omega))
+        simp (discharger := decide) only [regs_set_of_lt18 (by nat_farkas : r.val < 18)]
+        exact hry r (Fin.ne_of_val_ne (by nat_farkas)) (by nat_farkas))
       (by wram_simp [hry tourBase (by decide) (by decide), htb])
       (by wram_simp [hry firstBase (by decide) (by decide), hfb])
       (by simpa only [Data.set_mem] using hytour)
@@ -295,14 +295,14 @@ private theorem lcaBatchQueryLoop_spec {w n etBase pm1Base qBaseVal outBase : �
     have hz'1 : z'.regs one = 1 := (hz'f one (by decide)).trans (by wram_simp [hr1])
     have hz'out : z'.regs out = outBase := (hz'f out (by decide)).trans (by wram_simp [hrout])
     have hz'nv : z'.regs nVerts = j := (hz'f nVerts (by decide)).trans (by wram_simp [hj])
-    wram_exec * [hz'1, hz'out, hz'nv, hz'w2]
+    wram_exec * (disch := nat_farkas_disch) [hz'1, hz'out, hz'nv, hz'w2]
     refine ⟨⟨fun r hrn hr18 => ?_,
       by
-        update_simp [hz'm]
+        wram_simp (disch := nat_farkas_disch) [hz'm]
         exact hylen,
       fun i hi hi' => ?_,
       fun a ha => by
-        update_simp [hz'm]
+        wram_simp (disch := nat_farkas_disch) [hz'm]
         exact hylow a ha⟩, by wram_simp⟩
     · rw [Data.set_regs_of_ne hrn _, Data.write_regs, regs_set_of_lt18 hr18 (by decide),
         regs_set_of_lt18 hr18 (by decide), hz'f r hr18]
@@ -310,15 +310,16 @@ private theorem lcaBatchQueryLoop_spec {w n etBase pm1Base qBaseVal outBase : �
       exact hry r hrn hr18
     · by_cases hie : i = j
       · subst hie
-        update_simp
-      · update_simp [hz'm]
-        exact hyans i hi (by omega)
+        wram_simp (disch := nat_farkas_disch)
+      · wram_simp (disch := nat_farkas_disch) [hz'm]
+        exact hyans i hi (by nat_farkas)
   · refine ⟨fun r hrn _ => by rw [Data.set_regs_of_ne hrn _, Data.write_regs],
-      by update_simp, fun _ _ hi => by wram_simp at hi, fun a ha => by update_simp⟩
+      by wram_simp (disch := nat_farkas_disch), fun _ _ hi => by wram_simp at hi,
+      fun a ha => by wram_simp (disch := nat_farkas_disch)⟩
   · rintro y ⟨⟨hry, hylen, hyans, _⟩, _⟩
     refine ⟨by
         wram_simp
-        omega,
+        nat_farkas,
       (hry out (by decide) (by decide)).trans hout, ?_⟩
     rw [outputList_eq_iff]
     refine ⟨by rw [hylen, List.length_map], fun i => ?_⟩
@@ -370,29 +371,29 @@ theorem lcaIndexAndQueryCode_spec {w n etBase qBaseVal : ℕ}
   set m := 2 * n - 1
   set pm1Base := etBase + 7 * n - 2
   set outBase := pm1Base + pm1IndexSpace m
-  have hm : 1 ≤ m := by omega
+  have hm : 1 ≤ m := by nat_farkas
   have hsp_le : pm1IndexSpace m ≤ 10 * m + 1 := pm1IndexSpace_le hm
-  wram_exec * [lcaIndexAndQueryCode, hn_r, hm_r, htb, hfb]
+  wram_exec * (disch := nat_farkas_disch) [lcaIndexAndQueryCode, hn_r, hm_r, htb, hfb]
   have hDfit : Fits w (T.eulerDepth (m - 1) + blockSize m) := by
     have hd_lt : T.eulerDepth (m - 1) < n := by
       unfold RootedTree.eulerDepth
       have hm1 : m - 1 < T.eulerTour.length := by
         rw [T.length_eulerTour]
-        omega
+        nat_farkas
       rw [List.getElem?_eq_getElem hm1]
       exact T.depth_lt _
     have hb_le : blockSize m ≤ m := blockSize_le hm
-    exact hfit.of_le (by omega)
+    nat_farkas
   refine WP.of_spec (pm1PreprocCode_spec (D := T.eulerDepth) (depthBase := etBase + 4 * n - 1)
-    (base := pm1Base) hm T.eulerDepth_pm1 (by omega) (hfit.of_le (by omega)) hDfit
+    (base := pm1Base) hm T.eulerDepth_pm1 (by nat_farkas) (by nat_farkas) hDfit
     (fun i hi => (htour i hi).2)
     (by wram_simp [h0]) (by wram_simp [h1]) (by wram_simp [h2]) (by wram_simp [hm_r])
     (by
       wram_simp
-      omega)
+      nat_farkas)
     (by
       wram_simp
-      omega)) ?_
+      nat_farkas)) ?_
   rintro y2 ⟨hpm1_mem, hpm1_reg, hy2_w2, hy2_hi, hy2_out⟩
   have hy2_tb : y2.regs tourBase = etBase + 2 * n :=
     (hy2_hi tourBase (by decide) (by decide)).trans (by wram_simp [htb])
@@ -404,40 +405,30 @@ theorem lcaIndexAndQueryCode_spec {w n etBase qBaseVal : ℕ}
     (hy2_hi qCount (by decide) (by decide)).trans (by wram_simp [hqc])
   wram_exec [hy2_w2]
   refine WP.of_spec (lcaBatchQueryLoop_spec T qs (etBase := etBase) (pm1Base := pm1Base)
-    (qBaseVal := qBaseVal) (outBase := outBase) (by omega)
-    (by
-      dsimp only [outBase, pm1Base]
-      omega) rfl
-    (hfit.of_le (by
-      dsimp only [outBase, pm1Base, m] at hsp_le ⊢
-      omega))
-    (hfit.of_le (by
-      dsimp only [pm1Base, m]
-      omega))
+    (qBaseVal := qBaseVal) (outBase := outBase) (by nat_farkas) (by nat_farkas) rfl
+    (by nat_farkas) (by nat_farkas)
     hpm1_mem
     (hpm1_reg.of_eq_lt12 fun r hr =>
-      Data.set_regs_of_ne (fun h => by simp [h, out] at hr) _)
+      Data.set_regs_of_ne (Fin.ne_of_val_ne (by nat_farkas)) _)
     (by wram_simp [hy2_tb]) (by wram_simp [hy2_fb]) (by wram_simp [hy2_qb])
     (by wram_simp [hy2_qc]) (by wram_simp [outBase])
     (fun i hi => by
       change y2.mem (etBase + 2 * n + i) = _
-      rw [hy2_out _ (by omega)]
+      rw [hy2_out _ (by nat_farkas)]
       exact (htour i hi).1)
     (fun v => by
       change y2.mem (etBase + 6 * n - 2 + v.val) = _
-      rw [hy2_out _ (by omega)]
+      rw [hy2_out _ (by nat_farkas)]
       exact hfirst v)
     (fun j hj => by
       change y2.mem (qBaseVal + 2 * j) = _ ∧ y2.mem (qBaseVal + 2 * j + 1) = _
-      rw [hy2_out _ (by omega), hy2_out _ (by omega)]
+      rw [hy2_out _ (by nat_farkas), hy2_out _ (by nat_farkas)]
       simp only [Data.set_mem]
       exact hqs j hj)) ?_
   rintro y ⟨hyout, hlist⟩
-  refine ⟨by omega, hyout ▸ hlist, ?_⟩
+  refine ⟨by nat_farkas, hyout ▸ hlist, ?_⟩
   rw [hyout]
-  exact hfit.of_le (by
-    dsimp only [outBase, pm1Base, m] at hsp_le ⊢
-    omega)
+  nat_farkas
 
 /-- Canonical structured Word-RAM program for batch rooted-tree LCA (`O(n + q)` time):
 computes the Euler tour (`eulerTourCode`), preprocesses `eulerDepth` (`pm1PreprocCode`), and
@@ -499,53 +490,36 @@ private theorem init_lca_mem (inp : LCAInput) :
       (Data.init (encodeLCAInput inp) : Data 28).mem (4 + 2 * inp.n + 2 * j + 1) =
         inp.queries[j].2.val) := by
   have hn : 1 ≤ inp.n := Nat.lt_of_le_of_lt (Nat.zero_le _) inp.tree.root.isLt
-  have hget3 : ∀ (a b c : ℕ) (xs : List ℕ) (t : ℕ),
-      (a :: b :: c :: xs).getD (3 + t) 0 = xs.getD t 0 := fun _ _ _ _ _ => by
-    rw [Nat.add_comm 3, List.getD_cons_succ, List.getD_cons_succ, List.getD_cons_succ]
+  set hdr := [inp.n, inp.tree.root.val, inp.queries.length]
+  set offs := (List.range (inp.n + 1)).map inp.tree.childOffset
+  set chs := inp.tree.flatChildren.map Fin.val
+  set qflat := inp.queries.flatMap fun p => [p.1.val, p.2.val]
+  have henc1 : encodeLCAInput inp = hdr ++ (offs ++ (chs ++ qflat)) := by
+    simp [encodeLCAInput, hdr, offs, chs, qflat]
+  have henc2 : encodeLCAInput inp = (hdr ++ offs) ++ (chs ++ qflat) := by
+    simp [encodeLCAInput, hdr, offs, chs, qflat]
+  have henc3 : encodeLCAInput inp =
+      (hdr ++ offs ++ chs) ++ inp.queries.flatMap fun p => [p.1.val, p.2.val] := by
+    simp [encodeLCAInput, hdr, offs, chs]
   refine ⟨rfl, rfl, rfl, fun u hu => ?_, fun e he => ?_, fun j hj => ?_⟩
-  · rw [init_mem_of_pos _ (by omega)]
-    have hsub : 4 + u - 1 = 3 + u := by omega
-    rw [hsub, encodeLCAInput, hget3, List.append_assoc,
-      List.getD_append _ _ _ _ (by
-        simp
-        omega),
-      List.getD_eq_getElem _ _ (by
-        simp
-        omega)]
-    simp
-  · rw [init_mem_of_pos _ (by omega)]
-    have hsub : 5 + inp.n + e - 1 = 3 + (inp.n + 1 + e) := by omega
-    rw [hsub, encodeLCAInput, hget3, List.append_assoc,
-      List.getD_append_right _ _ _ _ (by simp),
-      List.length_map, List.length_range, Nat.add_sub_cancel_left,
-      List.getD_append _ _ _ _ (by simp [inp.tree.length_flatChildren, he]),
-      List.getD_eq_getElem _ _ (by simp [inp.tree.length_flatChildren, he])]
-    simp
-  · constructor
-    · rw [init_mem_of_pos _ (by omega)]
-      have hsub : 4 + 2 * inp.n + 2 * j - 1 = 3 + (2 * inp.n + 2 * j) := by omega
-      rw [hsub, encodeLCAInput, hget3,
-        List.getD_append_right _ _ _ _ (by
-          simp [inp.tree.length_flatChildren]
-          omega)]
-      simp only [List.length_append, List.length_map, List.length_range,
-        inp.tree.length_flatChildren]
-      have hidx : 2 * inp.n + 2 * j - (inp.n + 1 + (inp.n - 1)) = j * 2 + 0 := by omega
-      rw [hidx, List.getD_eq_getElem?_getD,
-        List.getElem?_flatMap_mul_add _ _ 2 (fun _ _ => rfl) hj (by omega)]
-      simp
-    · rw [init_mem_of_pos _ (by omega)]
-      have hsub : 4 + 2 * inp.n + 2 * j + 1 - 1 = 3 + (2 * inp.n + (2 * j + 1)) := by omega
-      rw [hsub, encodeLCAInput, hget3,
-        List.getD_append_right _ _ _ _ (by
-          simp [inp.tree.length_flatChildren]
-          omega)]
-      simp only [List.length_append, List.length_map, List.length_range,
-        inp.tree.length_flatChildren]
-      have hidx : 2 * inp.n + (2 * j + 1) - (inp.n + 1 + (inp.n - 1)) = j * 2 + 1 := by omega
-      rw [hidx, List.getD_eq_getElem?_getD,
-        List.getElem?_flatMap_mul_add _ _ 2 (fun _ _ => rfl) hj (by omega)]
-      simp
+  · have h := Data.init_mem_slice (r := 28) (encodeLCAInput inp) hdr offs (chs ++ qflat)
+      (addr := 4 + u) (i := u) henc1
+      (by simp only [offs, List.length_map, List.length_range]; nat_farkas) rfl
+    simpa [offs] using h
+  · have h := Data.init_mem_slice (r := 28) (encodeLCAInput inp) (hdr ++ offs) chs qflat
+      (addr := 5 + inp.n + e) (i := e) henc2
+      (by simpa [chs, inp.tree.length_flatChildren] using he) (by
+        simp only [List.length_append, hdr, offs, List.length_cons, List.length_nil,
+          List.length_map, List.length_range]
+        nat_farkas)
+    simpa [chs] using h
+  · have h := Data.init_mem_flatMap_pair (r := 28) (hdr ++ offs ++ chs) inp.queries
+      (fun p => p.1.val) (fun p => p.2.val) hj
+    have hlen : (hdr ++ offs ++ chs).length + 1 = 4 + 2 * inp.n := by
+      simp only [List.length_append, hdr, offs, chs, List.length_cons, List.length_nil,
+        List.length_map, List.length_range, inp.tree.length_flatChildren]
+      nat_farkas
+    simpa only [← henc3, hlen] using h
 
 /-- **Structured batch LCA execution certificate:** runs in `558 * n + 87 * q + 110` Word-RAM
 instructions (`O(n + q)` time, `O(n + q)` space), writing `lcaBatchAnswers inp` at `y.regs out`. -/
@@ -561,26 +535,23 @@ theorem lcaCode_exec {w : ℕ} (inp : LCAInput)
   set etBase := 4 + 2 * n + 2 * q
   have hn : 1 ≤ n := Nat.lt_of_le_of_lt (Nat.zero_le _) T.root.isLt
   obtain ⟨hn1, hrt2, hq3, hoff_m, hch_m, hq_m⟩ := init_lca_mem inp
-  wram_exec * [lcaCode, hn1, hrt2, hq3]
+  wram_exec * (disch := nat_farkas_disch) [lcaCode, hn1, hrt2, hq3]
   refine WP.of_spec (eulerTourCode_spec T (offBase := 4) (childBase := 5 + n) (etBase := etBase)
-    hn (by omega) (by omega) (hw.of_le (by omega))
+    hn (by nat_farkas) (by nat_farkas) (by nat_farkas)
     hoff_m hch_m (by wram_simp) (by wram_simp) (by wram_simp) (by wram_simp [n])
     (by wram_simp [T]) (by wram_simp) (by wram_simp [n]) (by wram_simp [etBase, n, q])) ?_
   rintro y1 ⟨hy1_0, hy1_1, hy1_2, hy1_n, hy1_m, hy1_tb, hy1_fb, hy1_hi, hy1_tour, hy1_first,
     hy1_frame⟩
   refine WP.of_spec (lcaIndexAndQueryCode_spec T inp.queries (etBase := etBase)
-    (qBaseVal := 4 + 2 * n) hn (by omega)
-    (hw.of_le (by
-      dsimp only [etBase, q, n]
-      omega))
+    (qBaseVal := 4 + 2 * n) hn (by nat_farkas) (by nat_farkas)
     hy1_0 hy1_1 hy1_2 hy1_n hy1_m hy1_tb hy1_fb
     ((hy1_hi qBase (by decide) (by decide)).trans (by wram_simp [n]))
     ((hy1_hi qCount (by decide) (by decide)).trans (by wram_simp [q]))
     hy1_tour hy1_first (fun j hj => by
-      rw [hy1_frame _ (by omega), hy1_frame _ (by omega)]
+      rw [hy1_frame _ (by nat_farkas), hy1_frame _ (by nat_farkas)]
       exact hq_m j hj)) ?_
   rintro y ⟨hlist, hfit_out⟩
-  refine ⟨by omega, hlist, ?_⟩
+  refine ⟨by nat_farkas, hlist, ?_⟩
   rwa [length_lcaBatchAnswers]
 
 /-- **Canonical Word-RAM `ComputesListInTime` certificate for rooted-tree LCA:** `lcaProgram`

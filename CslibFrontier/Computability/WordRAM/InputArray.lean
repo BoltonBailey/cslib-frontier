@@ -24,8 +24,9 @@ import Mathlib.Data.List.GetD
   including the machine's length header.
 * `WordRAM.Data.init_mem_slice`: read entry `i` of a slice `mid` inside `Data.init (pre ++ (mid ++
   post))` at address `pre.length + 1 + i`.
-* `WordRAM.Data.init_mem_flatMap_finRange`, `WordRAM.InputFits.flatMap_finRange`: row-major lookup
-  in `Data.init` and `InputFits` after a header prefix.
+* `WordRAM.Data.init_mem_flatMap_finRange`, `WordRAM.Data.init_mem_flatMap_pair`,
+  `WordRAM.InputFits.flatMap_finRange`: row-major and flattened pair-array lookup in `Data.init`
+  and `InputFits` after a header prefix.
 
 This is a representation API for the existing `Data.init`, with no alternate input convention.
 It lives in a narrow input-array module to keep the list `getD` dependency and initialization
@@ -80,6 +81,24 @@ theorem Data.init_mem_flatMap_finRange {r n d : ℕ} (pre : List ℕ) (f : Fin n
       (List.finRange n).flatMap fun i' => List.ofFn (f i') := by
     simp only [List.ofFn_eq_map]
   rw [Data.init_mem_append, h, List.getD_flatMap_ofFn]
+
+/-- Reading both entries of pair `j` in a flattened pair array appended after `pre` in
+`Data.init`. -/
+theorem Data.init_mem_flatMap_pair {r : ℕ} {α : Type*} (pre : List ℕ) (xs : List α)
+    (f g : α → ℕ) {j : ℕ} (hj : j < xs.length) :
+    (Data.init (pre ++ xs.flatMap fun p => [f p, g p]) : Data r).mem (pre.length + 1 + 2 * j) =
+      f xs[j] ∧
+    (Data.init (pre ++ xs.flatMap fun p => [f p, g p]) : Data r).mem
+        (pre.length + 1 + 2 * j + 1) = g xs[j] := by
+  refine ⟨?_, ?_⟩
+  · rw [Data.init_mem_append, List.getD_eq_getElem?_getD, Nat.mul_comm 2 j,
+      ← Nat.add_zero (j * 2),
+      List.getElem?_flatMap_mul_add _ _ 2 (fun _ _ => rfl) hj (by decide)]
+    rfl
+  · rw [Nat.add_assoc (pre.length + 1), Data.init_mem_append, List.getD_eq_getElem?_getD,
+      Nat.mul_comm 2 j,
+      List.getElem?_flatMap_mul_add _ _ 2 (fun _ _ => rfl) hj (by decide)]
+    rfl
 
 /-- `InputFits` for a header prefix `pre` followed by a flattened `n × d` row-major block. -/
 theorem InputFits.flatMap_finRange {w n d : ℕ} (pre : List ℕ) (f : Fin n → Fin d → ℕ)
