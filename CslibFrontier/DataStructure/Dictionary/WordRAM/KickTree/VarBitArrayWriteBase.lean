@@ -1075,7 +1075,7 @@ private example : ∃ (d : VBARemoveInput) (s : Memory.State),
     VBARemovePre 266369 d s ∧ Memory.WellFormed 266369 s ∧
     RealizesBounded .exact vbaRemoveCoreGenProg vbaRemoveWords (WordEncoding.encode (α := Unit))
       VBARemovePre (fun _ _ => 0) := by
-  obtain ⟨vp, s, ⟨henv, _, hfrA, hfrM⟩, hwf, h32_aux, _⟩ := VBAPre.exists_witness
+  obtain ⟨vp, s, ⟨henv, _, hfrA, hfrM⟩, hwf, h32_aux, _, _, _⟩ := VBAPre.exists_witness
   have h32_fit : Fits 266369 (vp.frp.base + 32) := by fits [henv.fits_aux]
   have h32_fr : vp.frp.base + 32 ≤ s.frontier := by omega
   refine ⟨⟨vp.frp.base, vp.offAux, vp.regWords, vp.offMeta, vp.frp.w, vp.frp.b, vp.G,

@@ -1158,7 +1158,7 @@ private example : ∃ (d : VBAWriteInput) (s : Memory.State),
     VBAWritePre 266369 d s ∧ Memory.WellFormed 266369 s ∧
     RealizesBounded .exact vbaWriteGenProg vbaWriteWords (WordEncoding.encode (α := Unit))
       VBAWritePre (fun _ _ => 0) := by
-  obtain ⟨vp, s, hpre, hwf, h32_aux, _⟩ := VBAPre.exists_witness
+  obtain ⟨vp, s, hpre, hwf, h32_aux, _, _, _⟩ := VBAPre.exists_witness
   have hfr32 : vp.frp.base + 32 ≤ s.frontier := by
     have hfrA := hpre.2.2.1
     omega

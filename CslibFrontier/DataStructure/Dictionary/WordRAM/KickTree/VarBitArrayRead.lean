@@ -244,6 +244,11 @@ theorem VBAEnv.numCubbies_lt_two_pow_w (h : VBAEnv w vp) : vp.numCubbies < 2 ^ w
   lt_of_lt_of_le (Nat.lt_succ_self _)
     ((Nat.le_mul_of_pos_right _ Nat.one_le_two_pow).trans h.cubby_mul_lt_w.le)
 
+/-- Block width scaled by `64` fits in `2 ^ vp.ell`. -/
+theorem VBAEnv.sixtyFour_mul_b_le_two_pow_ell (h : VBAEnv w vp) : 64 * vp.frp.b ≤ 2 ^ vp.ell := by
+  have := (Nat.le_div_iff_mul_le (by decide : 0 < 64)).mp h.b_le_pow_div
+  omega
+
 /-- Number of sub-chunks per cubby is positive. -/
 theorem VBAEnv.scPerCubby_pos (h : VBAEnv w vp) : 0 < vbaScPerCubby vp :=
   Nat.div_pos (Nat.le_of_dvd (Nat.two_pow_pos _) h.G_dvd) ((by decide : 0 < 2).trans_le h.G_ge)
@@ -544,9 +549,8 @@ theorem VarBitArrayRep.congr_mem {vp : VBAParams} {arr : ℕ → MiniArray ℕ v
     have := henv.w_eq ▸ henv.pgoff_le_reg
     readPacked_congr hw (fun _ _ => haux _ ⟨by omega, by omega⟩) (vbaPageGOff_idx_lt hfc hlp)
   obtain ⟨locPagesOf, activeGlob, hsz, hfwd, hpoolG, hcub, hdisjG, hcardG⟩ := hrep
-  have hptr_s := (((Nat.le_div_iff_mul_le (by decide : 0 < 64)).mp henv.b_le_pow_div).trans'
-    (Nat.mul_comm ..).le).trans (Nat.pow_le_pow_right Nat.two_pos (Nat.le_mul_of_pos_left _
-    (by decide : 0 < 3)))
+  have hptr_s := henv.sixtyFour_mul_b_le_two_pow_ell.trans
+    (Nat.pow_le_pow_right Nat.two_pos (Nat.le_mul_of_pos_left _ (by decide : 0 < 3)))
   refine ⟨locPagesOf, activeGlob, hsz, congr_mem_fwd henv (fun _ hg => hpoolG.mem_lt hg) hrp0 hrp1
     hrp2 hmeta hfwd hcub, hhdr.1 ▸ hhdr.2 ▸ hpoolG.congr_next (fun g hg _ => (vbaReadPageSlice_congr
       hw hmeta (hg.trans_le hpoolG.bp_le) henv.ptrBits_lt_w.le (by rwa [zero_add])).symm),
@@ -1348,15 +1352,17 @@ private theorem vba_witness_base {b powB powBH rExp regW offPop ell w k389 k390 
     hpw, fun _ => Nat.two_pow_pos _⟩, hpg_le, hpw⟩
 
 /-- Non-vacuous witness inhabiting `VBAPre 266369`, `Memory.WellFormed 266369`,
-`vp.frp.base + 32 ≤ vp.frp.base + vp.offAux`, and `vp.offMeta = vp.offAux + 3 * vp.regWords`
-at `b = 4162`, `ell = 65`, `G = 2`, `numCubbies = 1`, `maxPages = 1`. -/
+`vp.frp.base + 32 ≤ vp.frp.base + vp.offAux`, `vp.offMeta = vp.offAux + 3 * vp.regWords`,
+`0 < vp.maxPages`, and `0 < vp.numCubbies` at `b = 4162`, `ell = 65`, `G = 2`, `numCubbies = 1`,
+`maxPages = 1`. -/
 theorem VBAPre.exists_witness :
     ∃ (vp : VBAParams) (s : Memory.State),
       VBAPre 266369 vp s ∧ Memory.WellFormed 266369 s ∧
         vp.frp.base + 32 ≤ vp.frp.base + vp.offAux ∧
-        vp.offMeta = vp.offAux + 3 * vp.regWords := by
+        vp.offMeta = vp.offAux + 3 * vp.regWords ∧
+        0 < vp.maxPages ∧ 0 < vp.numCubbies := by
   obtain ⟨_, hpre, hwf, _⟩ := vba_witness_base rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-  refine ⟨_, _, hpre, hwf, by decide, ?_⟩
+  refine ⟨_, _, hpre, hwf, by decide, ?_, by decide, by decide⟩
   dsimp only
 
 private theorem vba_witness {b powB powBH rExp regW ell w k389 k390 : ℕ} (hb : b = 4162)
