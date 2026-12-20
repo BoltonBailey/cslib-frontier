@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.GallaiMilgramGallaiRoyRobbinsAndKonig.GallaiRoy
 public import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
 
-import Mathlib.Data.Finset.Powerset
-
 /-!
 # Robbins's Strong Orientation Theorem
 
@@ -39,72 +37,60 @@ private def WalkDir {V : Type u} {H : SimpleGraph V} : ∀ {u v : V}, H.Walk u v
   | _, _, .cons (u := u) (v := v) _ p, a, b => (a = u ∧ b = v) ∨ WalkDir p a b
 
 private theorem walkDir_adj {V : Type u} {H : SimpleGraph V} {u v : V}
-    {p : H.Walk u v} {a b : V} (h : WalkDir p a b) : H.Adj a b := by
-  induction p with
-  | nil => exact False.elim h
-  | cons huv _ ih => exact h.elim (fun ⟨rfl, rfl⟩ => huv) ih
+    {p : H.Walk u v} {a b : V} : WalkDir p a b → H.Adj a b :=
+  match p with
+  | .nil => False.elim
+  | .cons huv _ => fun h => h.elim (fun ⟨rfl, rfl⟩ => huv) walkDir_adj
 
 private theorem walkDir_mem_support {V : Type u} {H : SimpleGraph V} {u v : V}
     {p : H.Walk u v} {a b : V} (h : WalkDir p a b) : a ∈ p.support ∧ b ∈ p.support := by
   induction p with
-  | nil => exact False.elim h
+  | nil => exact h.elim
   | cons _ p' ih =>
     rcases h with ⟨rfl, rfl⟩ | h'
     · exact ⟨List.mem_cons_self, List.mem_cons_of_mem _ p'.start_mem_support⟩
-    · exact ⟨List.mem_cons_of_mem _ (ih h').left, List.mem_cons_of_mem _ (ih h').right⟩
+    · exact ⟨List.mem_cons_of_mem _ (ih h').1, List.mem_cons_of_mem _ (ih h').2⟩
 
 private theorem walkDir_asym {V : Type u} {H : SimpleGraph V} {u v : V}
     {p : H.Walk u v} (hp : p.IsPath) {a b : V} (h1 : WalkDir p a b) : ¬ WalkDir p b a := by
   induction p with
-  | nil => exact False.elim h1
+  | nil => exact h1.elim
   | cons huv p' ih =>
-    have hu_not : _ ∉ p'.support := (List.nodup_cons.mp hp.support_nodup).left
     intro h2
-    rcases h1 with ⟨rfl, rfl⟩ | h1' <;> rcases h2 with ⟨hba, hab⟩ | h2'
+    rcases h1 with ⟨rfl, rfl⟩ | h1' <;> rcases h2 with ⟨hba, _⟩ | h2'
     · exact H.ne_of_adj huv hba.symm
-    · exact hu_not (walkDir_mem_support h2').right
-    · exact hu_not (hba ▸ (walkDir_mem_support h1').right)
+    · exact (List.nodup_cons.mp hp.support_nodup).1 (walkDir_mem_support h2').2
+    · exact (List.nodup_cons.mp hp.support_nodup).1 (hba ▸ (walkDir_mem_support h1').2)
     · exact ih hp.of_cons h1' h2'
 
 private theorem walkDir_reach {V : Type u} {H : SimpleGraph V} {u v : V}
     (p : H.Walk u v) {w : V} (hw : w ∈ p.support) :
     Relation.ReflTransGen (WalkDir p) u w ∧ Relation.ReflTransGen (WalkDir p) w v := by
   induction p generalizing w with
-  | nil =>
-    rw [SimpleGraph.Walk.support_nil, List.mem_singleton] at hw
-    subst hw
-    exact ⟨.refl, .refl⟩
+  | nil => exact List.mem_singleton.mp hw ▸ ⟨.refl, .refl⟩
   | cons _ p' ih =>
     rcases List.mem_cons.mp hw with rfl | hw'
-    · exact ⟨.refl, .head (Or.inl ⟨rfl, rfl⟩)
-        (Relation.ReflTransGen.mono (fun _ _ => Or.inr) _ _ (ih p'.start_mem_support).right)⟩
-    · exact ⟨.head (Or.inl ⟨rfl, rfl⟩)
-        (Relation.ReflTransGen.mono (fun _ _ => Or.inr) _ _ (ih hw').left),
-        Relation.ReflTransGen.mono (fun _ _ => Or.inr) _ _ (ih hw').right⟩
+    · exact ⟨.refl, .head (.inl ⟨rfl, rfl⟩)
+        (Relation.ReflTransGen.mono (fun _ _ => Or.inr) _ _ (ih p'.start_mem_support).2)⟩
+    · exact ⟨.head (.inl ⟨rfl, rfl⟩)
+        (Relation.ReflTransGen.mono (fun _ _ => Or.inr) _ _ (ih hw').1),
+        Relation.ReflTransGen.mono (fun _ _ => Or.inr) _ _ (ih hw').2⟩
 
 private theorem exists_ear_walk {V : Type u} {H : SimpleGraph V}
-    {S : Finset V} {a b : V} (p : H.Walk a b) (hp : p.IsPath) (ha : a ∉ S) (hb : b ∈ S) :
+    {S : Finset V} {a b : V} (p : H.Walk a b) (hp : p.IsPath) (hb : b ∈ S) :
     ∃ (z : V) (q : H.Walk a z), q.IsPath ∧ z ∈ S ∧
       (∀ w ∈ q.support, w ∈ p.support) ∧ ∀ w ∈ q.support, w ∈ S → w = z := by
-  classical
-  induction p with
-  | nil => exact absurd hb ha
-  | @cons u v _ huv p' ih =>
-    by_cases hv : v ∈ S
-    · refine ⟨v, .cons huv .nil,
-        SimpleGraph.Walk.IsPath.cons .nil (by simp [H.ne_of_adj huv]), hv,
-        fun w hw => (List.mem_cons.mp hw).elim (fun h => h ▸ List.mem_cons_self)
-          (fun hw' => List.mem_cons_of_mem _ (List.mem_singleton.mp hw' ▸ p'.start_mem_support)),
-        fun w hw hwS => (List.mem_cons.mp hw).elim (fun h => absurd (h ▸ hwS) ha)
-          List.mem_singleton.mp⟩
-    · obtain ⟨z, q, hq, hzS, hqsub, hqout⟩ := ih hp.of_cons hv hb
-      have hu_not : u ∉ q.support := fun hu =>
-        (List.nodup_cons.mp hp.support_nodup).left (hqsub u hu)
-      exact ⟨z, .cons huv q, SimpleGraph.Walk.IsPath.cons hq hu_not, hzS,
-        fun w hw => (List.mem_cons.mp hw).elim (fun h => h ▸ List.mem_cons_self)
-          (fun hw' => List.mem_cons_of_mem _ (hqsub w hw')),
-        fun w hw hwS => (List.mem_cons.mp hw).elim (fun h => absurd (h ▸ hwS) ha)
-          (fun hw' => hqout w hw' hwS)⟩
+  by_cases ha : a ∈ S
+  · exact ⟨a, .nil, .nil, ha, fun _ hw => List.mem_singleton.mp hw ▸ p.start_mem_support,
+      fun _ hw _ => List.mem_singleton.mp hw⟩
+  · cases p with
+    | nil => exact absurd hb ha
+    | cons huv p' =>
+      obtain ⟨z, q, hq, hzS, hsub, hout⟩ := exists_ear_walk p' hp.of_cons hb
+      exact ⟨z, .cons huv q, .cons hq fun hu => (List.nodup_cons.mp hp.support_nodup).1 (hsub _ hu),
+        hzS, fun _ hw => (List.mem_cons.mp hw).elim (· ▸ List.mem_cons_self)
+          fun hw' => List.mem_cons_of_mem _ (hsub _ hw'),
+        fun _ hw hwS => (List.mem_cons.mp hw).elim (fun h => absurd (h ▸ hwS) ha) (hout _ · hwS)⟩
 
 /-- A strongly connected orientation of the induced subgraph of `G` on `S`. -/
 private def IsStrongOrientedSub {V : Type u} (G : SimpleGraph V) (S : Finset V)
@@ -112,124 +98,77 @@ private def IsStrongOrientedSub {V : Type u} (G : SimpleGraph V) (S : Finset V)
   (∀ x ∈ S, ∀ y ∈ S, (G.Adj x y ↔ D x y ∨ D y x) ∧ ¬ (D x y ∧ D y x)) ∧
     ∀ x ∈ S, ∀ y ∈ S, Relation.ReflTransGen (fun a b => a ∈ S ∧ b ∈ S ∧ D a b) x y
 
-private theorem complete_sub_orientation {V : Type u} [Finite V] {G : SimpleGraph V}
-    {base : V → V → Prop} (hadj : ∀ a b, base a b → G.Adj a b)
-    (hasym : ∀ a b, base a b → ¬ base b a) :
-    ∃ D : V → V → Prop, IsGraphOrientation G D ∧ ∀ a b, base a b → D a b := by
-  have : Fintype V := Fintype.ofFinite V
-  classical
-  obtain ⟨enum⟩ := Fintype.truncEquivFin V
-  let D (a b : V) : Prop := base a b ∨ (G.Adj a b ∧ ¬ base a b ∧ ¬ base b a ∧ enum a < enum b)
-  refine ⟨D, ⟨fun a b => ⟨fun hab => ?_, ?_⟩, ?_⟩, fun _ _ => Or.inl⟩
-  · by_cases h1 : base a b
-    · exact Or.inl (Or.inl h1)
-    · by_cases h2 : base b a
-      · exact Or.inr (Or.inl h2)
-      · rcases lt_or_gt_of_ne (fun h => G.ne_of_adj hab (enum.injective h)) with hlt | hgt
-        · exact Or.inl (Or.inr ⟨hab, h1, h2, hlt⟩)
-        · exact Or.inr (Or.inr ⟨hab.symm, h2, h1, hgt⟩)
-  · rintro ((h | ⟨hab, _⟩) | (h | ⟨hba, _⟩))
-    · exact hadj a b h
-    · exact hab
-    · exact (hadj b a h).symm
-    · exact hba.symm
-  · rintro a b ⟨h1 | ⟨_, _, hnb1, hlt1⟩, h2 | ⟨_, _, hnb2, hlt2⟩⟩
-    · exact hasym a b h1 h2
-    · exact hnb2 h1
-    · exact hnb1 h2
-    · exact lt_asymm hlt1 hlt2
-
 private theorem extend_strong_orientation {V : Type u} [Finite V] [DecidableEq V]
     {G : SimpleGraph V} {S : Finset V} {DS : V → V → Prop}
     (hDS : IsStrongOrientedSub G S DS) {x y z : V} (hxS : x ∈ S) (hyS : y ∉ S) (hxy : G.Adj x y)
     (q : (G.deleteEdges {s(x, y)}).Walk y z) (hq : q.IsPath) (hzS : z ∈ S)
     (hqout : ∀ w ∈ q.support, w ∈ S → w = z) :
     ∃ DS', IsStrongOrientedSub G (S ∪ q.support.toFinset) DS' := by
-  let S' : Finset V := S ∪ q.support.toFinset
-  let earStep (a b : V) : Prop := (a = x ∧ b = y) ∨ WalkDir q a b
-  have hear_adj (a b : V) (h : earStep a b) : G.Adj a b :=
-    h.elim (fun ⟨rfl, rfl⟩ => hxy)
-      (fun hw => (SimpleGraph.deleteEdges_adj.mp (walkDir_adj hw)).left)
-  have hear_notS (a b : V) : earStep a b → ¬ (a ∈ S ∧ b ∈ S) := by
-    rintro (⟨rfl, rfl⟩ | hw) ⟨haS, hbS⟩
-    · exact hyS hbS
-    · have ha := hqout a (walkDir_mem_support hw).left haS
-      have hb := hqout b (walkDir_mem_support hw).right hbS
-      have hadj := hear_adj a b (Or.inr hw)
-      rw [ha, hb] at hadj
-      exact G.loopless.irrefl z hadj
-  have hear_asym (a b : V) (h1 : earStep a b) (h2 : earStep b a) : False := by
-    rcases h1 with ⟨rfl, rfl⟩ | h1' <;> rcases h2 with ⟨hbx, hay⟩ | h2'
-    · exact hyS (hbx ▸ hxS)
-    · exact (SimpleGraph.deleteEdges_adj.mp (walkDir_adj h2')).right Sym2.eq_swap
-    · subst hbx
-      subst hay
-      exact (SimpleGraph.deleteEdges_adj.mp (walkDir_adj h1')).right Sym2.eq_swap
-    · exact walkDir_asym hq h1' h2'
-  let base (a b : V) : Prop := (a ∈ S ∧ b ∈ S ∧ DS a b) ∨ earStep a b
-  obtain ⟨DS', hDS'_or, hbase_sub⟩ := complete_sub_orientation (G := G) (base := base)
-    (fun a b h => h.elim (fun ⟨ha, hb, hD⟩ => (hDS.left a ha b hb).left.mpr (Or.inl hD))
-      (hear_adj a b))
-    (fun a b h1 h2 => by
-      rcases h1 with ⟨haS, hbS, h1⟩ | h1 <;> rcases h2 with ⟨hbS', haS', h2⟩ | h2
-      · exact (hDS.left a haS b hbS).right ⟨h1, h2⟩
-      · exact hear_notS b a h2 ⟨hbS, haS⟩
-      · exact hear_notS a b h1 ⟨haS', hbS'⟩
-      · exact hear_asym a b h1 h2)
-  let step' (a b : V) : Prop := a ∈ S' ∧ b ∈ S' ∧ DS' a b
-  have hS_to_S (a : V) (ha : a ∈ S) (b : V) (hb : b ∈ S) : Relation.ReflTransGen step' a b :=
-    Relation.ReflTransGen.mono (fun _ _ h =>
-      ⟨Finset.mem_union_left _ h.left, Finset.mem_union_left _ h.right.left,
-        hbase_sub _ _ (Or.inl h)⟩) a b (hDS.right a ha b hb)
-  have hq_to_step' {a b : V} (h : WalkDir q a b) : step' a b :=
-    ⟨Finset.mem_union_right _ (List.mem_toFinset.mpr (walkDir_mem_support h).left),
-      Finset.mem_union_right _ (List.mem_toFinset.mpr (walkDir_mem_support h).right),
-      hbase_sub _ _ (Or.inr (Or.inr h))⟩
-  have hxy_step' : step' x y :=
-    ⟨Finset.mem_union_left _ hxS,
-      Finset.mem_union_right _ (List.mem_toFinset.mpr q.start_mem_support),
-      hbase_sub _ _ (Or.inr (Or.inl ⟨rfl, rfl⟩))⟩
-  have hfrom_x (w : V) (hw : w ∈ S') : Relation.ReflTransGen step' x w :=
-    (Finset.mem_union.mp hw).elim (hS_to_S x hxS w) fun hwm =>
-      .head hxy_step' (Relation.ReflTransGen.mono (fun _ _ => hq_to_step') _ _
-        (walkDir_reach q (List.mem_toFinset.mp hwm)).left)
-  have hto_z (w : V) (hw : w ∈ S') : Relation.ReflTransGen step' w z :=
-    (Finset.mem_union.mp hw).elim (fun hwS => hS_to_S w hwS z hzS) fun hwm =>
-      Relation.ReflTransGen.mono (fun _ _ => hq_to_step') _ _
-        (walkDir_reach q (List.mem_toFinset.mp hwm)).right
-  exact ⟨DS', fun a _ b _ => ⟨hDS'_or.left a b, hDS'_or.right a b⟩,
-    fun a ha b hb => (hto_z a ha).trans ((hS_to_S z hzS x hxS).trans (hfrom_x b hb))⟩
-
-private theorem exists_boundary_edge {V : Type u} {G : SimpleGraph V}
-    {S : Finset V} {a b : V} (p : G.Walk a b) (ha : a ∈ S) (hb : b ∉ S) :
-    ∃ x ∈ S, ∃ y ∉ S, G.Adj x y := by
+  have := Fintype.ofFinite V
   classical
-  induction p with
-  | nil => exact absurd ha hb
-  | @cons a c _ hac p' ih =>
-    by_cases hc : c ∈ S
-    · exact ih hc hb
-    · exact ⟨a, ha, c, hc, hac⟩
+  obtain ⟨enum⟩ := Fintype.truncEquivFin V
+  let S' : Finset V := S ∪ q.support.toFinset
+  let base (a b : V) : Prop := (a ∈ S ∧ b ∈ S ∧ DS a b) ∨ (a = x ∧ b = y) ∨ WalkDir q a b
+  have hq_notS {a b : V} (hw : WalkDir q a b) (haS : a ∈ S) (hbS : b ∈ S) : False :=
+    G.ne_of_adj (SimpleGraph.deleteEdges_adj.mp (walkDir_adj hw)).1
+      ((hqout a (walkDir_mem_support hw).1 haS).trans (hqout b (walkDir_mem_support hw).2 hbS).symm)
+  have hbase_adj {a b} (h : base a b) : G.Adj a b := h.elim
+    (fun ⟨ha, hb, hD⟩ => (hDS.1 _ ha _ hb).1.mpr (.inl hD))
+    (fun h => h.elim (fun ⟨rfl, rfl⟩ => hxy)
+      fun hw => (SimpleGraph.deleteEdges_adj.mp (walkDir_adj hw)).1)
+  have hbase_asym {a b} (h1 : base a b) (h2 : base b a) : False := by
+    rcases h1 with ⟨ha, hb, h1⟩ | ⟨rfl, rfl⟩ | h1' <;>
+      rcases h2 with ⟨hb', ha', h2⟩ | ⟨hbx, hay⟩ | h2'
+    · exact (hDS.1 _ ha _ hb).2 ⟨h1, h2⟩
+    · exact hyS (hay ▸ ha)
+    · exact hq_notS h2' hb ha
+    · exact hyS hb'
+    · exact hyS (hbx ▸ hxS)
+    · exact (SimpleGraph.deleteEdges_adj.mp (walkDir_adj h2')).2 Sym2.eq_swap
+    · exact hq_notS h1' ha' hb'
+    · exact (SimpleGraph.deleteEdges_adj.mp (walkDir_adj (hbx ▸ hay ▸ h1'))).2 Sym2.eq_swap
+    · exact walkDir_asym hq h1' h2'
+  let DS' (a b : V) : Prop := base a b ∨ (G.Adj a b ∧ ¬ base a b ∧ ¬ base b a ∧ enum a < enum b)
+  let step' (a b : V) : Prop := a ∈ S' ∧ b ∈ S' ∧ DS' a b
+  have hS_to_S {a b} (ha : a ∈ S) (hb : b ∈ S) : Relation.ReflTransGen step' a b :=
+    Relation.ReflTransGen.mono (fun _ _ h =>
+      ⟨Finset.mem_union_left _ h.1, Finset.mem_union_left _ h.2.1, .inl (.inl h)⟩)
+      a b (hDS.2 a ha b hb)
+  have hq_reach {a b} (h : Relation.ReflTransGen (WalkDir q) a b) :
+      Relation.ReflTransGen step' a b :=
+    Relation.ReflTransGen.mono (fun _ _ hw =>
+      ⟨Finset.mem_union_right _ (List.mem_toFinset.mpr (walkDir_mem_support hw).1),
+        Finset.mem_union_right _ (List.mem_toFinset.mpr (walkDir_mem_support hw).2),
+        .inl (.inr (.inr hw))⟩) a b h
+  exact ⟨DS', fun a _ b _ =>
+    ⟨⟨fun hab => (em (base a b)).elim (fun h => .inl (.inl h)) fun h1 =>
+        (em (base b a)).elim (fun h => .inr (.inl h)) fun h2 =>
+          (lt_or_gt_of_ne fun h => G.ne_of_adj hab (enum.injective h)).elim
+            (fun hlt => .inl (.inr ⟨hab, h1, h2, hlt⟩))
+            fun hgt => .inr (.inr ⟨hab.symm, h2, h1, hgt⟩),
+      fun h => h.elim (fun h => h.elim hbase_adj (·.1)) fun h => (h.elim hbase_adj (·.1)).symm⟩,
+      fun ⟨h1, h2⟩ => h1.elim (fun h1 => h2.elim (hbase_asym h1) (·.2.2.1 h1))
+        fun h1 => h2.elim (h1.2.2.1 ·) fun h2 => lt_asymm h1.2.2.2 h2.2.2.2⟩,
+    fun a ha b hb => ((Finset.mem_union.mp ha).elim (hS_to_S · hzS) fun hwm =>
+      hq_reach (walkDir_reach q (List.mem_toFinset.mp hwm)).2).trans
+      ((hS_to_S hzS hxS).trans ((Finset.mem_union.mp hb).elim (hS_to_S hxS) fun hwm =>
+        .head ⟨Finset.mem_union_left _ hxS,
+          Finset.mem_union_right _ (List.mem_toFinset.mpr q.start_mem_support),
+          .inl (.inr (.inl ⟨rfl, rfl⟩))⟩
+          (hq_reach (walkDir_reach q (List.mem_toFinset.mp hwm)).1)))⟩
 
 private theorem not_isBridge_of_strong_orient {V : Type u} {G : SimpleGraph V} {D : V → V → Prop}
     (hor : IsGraphOrientation G D) (hstrong : ∀ u v : V, Relation.ReflTransGen D u v)
-    {a b : V} (hDab : D a b) : ¬ G.IsBridge s(a, b) := by
-  intro hbr
-  have hdel : ∀ {x : V}, Relation.ReflTransGen D x a → (G.deleteEdges {s(a, b)}).Reachable x a := by
-    intro x h
+    {a b : V} (hDab : D a b) : ¬ G.IsBridge s(a, b) := fun hbr => by
+  have hdel : ∀ {x}, Relation.ReflTransGen D x a →
+      (G.deleteEdges {s(a, b)}).Reachable x a := fun h => by
     induction h using Relation.ReflTransGen.head_induction_on with
     | refl => exact .refl a
     | @head u v huv _ ih =>
-      by_cases hua : u = a
-      · subst u
-        exact .refl a
-      · refine SimpleGraph.Reachable.trans ?_ ih
-        refine SimpleGraph.Adj.reachable (SimpleGraph.deleteEdges_adj.mpr
-          ⟨(hor.left u v).mpr (Or.inl huv), ?_⟩)
-        simp only [Set.mem_singleton_iff, Sym2.eq_iff]
-        rintro (⟨hua', _⟩ | ⟨hub, hva⟩)
-        · exact hua hua'
-        · exact hor.right a b ⟨hDab, hub ▸ hva ▸ huv⟩
+      exact (em (u = a)).elim (· ▸ .refl _) fun hua =>
+        (SimpleGraph.Adj.reachable (SimpleGraph.deleteEdges_adj.mpr
+          ⟨(hor.1 u v).mpr (.inl huv), fun h => (Sym2.eq_iff.mp h).elim
+            (fun ⟨h1, _⟩ => hua h1) fun ⟨h1, h2⟩ => hor.2 _ _ ⟨hDab, h1 ▸ h2 ▸ huv⟩⟩)).trans ih
   exact (G.isBridge_iff.mp hbr) (hdel (hstrong b a)).symm
 
 /-- **Robbins's strong orientation theorem (1939):** a finite simple graph admits a strongly
@@ -237,60 +176,48 @@ connected orientation iff it is connected (or empty) and bridgeless. -/
 theorem robbins_strong_orientation_iff {V : Type u} [Finite V] (G : SimpleGraph V) :
     (∃ D : V → V → Prop, IsGraphOrientation G D ∧ ∀ u v : V, Relation.ReflTransGen D u v) ↔
       (G.Connected ∨ IsEmpty V) ∧ ∀ e : Sym2 V, ¬ G.IsBridge e := by
-  have : Fintype V := Fintype.ofFinite V
+  have := Fintype.ofFinite V
   classical
   constructor
   · rintro ⟨D, hor, hstrong⟩
     have hreach (u v : V) : G.Reachable u v := by
       induction hstrong u v with
       | refl => exact .refl u
-      | tail _ hbc ih => exact ih.trans ((hor.left _ _).mpr (Or.inl hbc)).reachable
-    refine ⟨?_, fun e he => ?_⟩
-    · by_cases hemp : IsEmpty V
-      · exact Or.inr hemp
-      · rw [not_isEmpty_iff] at hemp
-        exact Or.inl ⟨hreach⟩
+      | tail _ hbc ih => exact ih.trans ((hor.1 _ _).mpr (.inl hbc)).reachable
+    refine ⟨(isEmpty_or_nonempty V).elim .inr fun _ => .inl ⟨hreach⟩, fun e he => ?_⟩
     induction e using Sym2.ind with
     | _ u v =>
-      rcases (hor.left u v).mp (he.reachable_iff_adj.mp (hreach u v)) with hDuv | hDvu
-      · exact not_isBridge_of_strong_orient hor hstrong hDuv he
-      · exact not_isBridge_of_strong_orient hor hstrong hDvu (Sym2.eq_swap ▸ he)
+      exact ((hor.1 u v).mp (he.reachable_iff_adj.mp (hreach u v))).elim
+        (fun h => not_isBridge_of_strong_orient hor hstrong h he)
+        fun h => not_isBridge_of_strong_orient hor hstrong h (Sym2.eq_swap ▸ he)
   · rintro ⟨hconn | hemp, hnobridge⟩
     · rcases hconn.nonempty with ⟨v₀⟩
-      let Good (S : Finset V) : Prop := v₀ ∈ S ∧ ∃ D, IsStrongOrientedSub G S D
-      let Goods := (Finset.univ : Finset V).powerset.filter Good
-      have hGoods_ne : Goods.Nonempty := ⟨{v₀}, Finset.mem_filter.mpr
-        ⟨Finset.mem_powerset.mpr (Finset.subset_univ _), Finset.mem_singleton_self v₀,
-          fun _ _ => False,
-          ⟨fun x hx y hy => by
-              rw [Finset.mem_singleton.mp hx, Finset.mem_singleton.mp hy]
-              exact ⟨⟨fun h => absurd h (G.loopless.irrefl v₀),
-                fun h => h.elim False.elim False.elim⟩, And.left⟩,
-            fun x hx y hy => by rw [Finset.mem_singleton.mp hx, Finset.mem_singleton.mp hy]⟩⟩⟩
-      obtain ⟨S, hS_mem, hS_max⟩ := Finset.exists_max_image Goods Finset.card hGoods_ne
-      rcases (Finset.mem_filter.mp hS_mem).right with ⟨hv₀S, DS, hDS⟩
+      let Goods := (Finset.univ : Finset V).powerset.filter fun S =>
+        v₀ ∈ S ∧ ∃ D, IsStrongOrientedSub G S D
+      obtain ⟨S, hS_mem, hS_max⟩ := Finset.exists_max_image Goods Finset.card
+        ⟨{v₀}, Finset.mem_filter.mpr ⟨Finset.mem_powerset.mpr (Finset.subset_univ _),
+          Finset.mem_singleton_self v₀, fun _ _ => False,
+          by simp [IsStrongOrientedSub, Relation.ReflTransGen.refl]⟩⟩
+      rcases (Finset.mem_filter.mp hS_mem).2 with ⟨hv₀S, DS, hDS⟩
       by_cases hSuniv : S = Finset.univ
-      · exact ⟨DS, ⟨fun u v => (hDS.left u (hSuniv ▸ Finset.mem_univ u) v
-              (hSuniv ▸ Finset.mem_univ v)).left,
-            fun u v => (hDS.left u (hSuniv ▸ Finset.mem_univ u) v
-              (hSuniv ▸ Finset.mem_univ v)).right⟩,
-          fun u v => Relation.ReflTransGen.mono (fun _ _ h => h.right.right) u v
-            (hDS.right u (hSuniv ▸ Finset.mem_univ u) v (hSuniv ▸ Finset.mem_univ v))⟩
-      · exfalso
-        obtain ⟨u_out, hu_out⟩ : ∃ u : V, u ∉ S :=
-          by_contra fun hall => hSuniv (Finset.eq_univ_iff_forall.mpr (by simpa using hall))
+      · subst hSuniv
+        exact ⟨DS, ⟨fun u v => (hDS.1 u (Finset.mem_univ _) v (Finset.mem_univ _)).1,
+            fun u v => (hDS.1 u (Finset.mem_univ _) v (Finset.mem_univ _)).2⟩,
+          fun u v => Relation.ReflTransGen.mono (fun _ _ h => h.2.2) u v
+            (hDS.2 u (Finset.mem_univ _) v (Finset.mem_univ _))⟩
+      · obtain ⟨u_out, hu_out⟩ := not_forall.mp fun hall => hSuniv (Finset.eq_univ_of_forall hall)
         obtain ⟨w⟩ := hconn v₀ u_out
-        obtain ⟨x, hxS, y, hyS, hxy⟩ := exists_boundary_edge w hv₀S hu_out
-        obtain ⟨q_walk⟩ := (SimpleGraph.isBridge_iff.not.mp (hnobridge s(x, y)) |> not_not.mp).symm
+        obtain ⟨d, -, hxS, hyS⟩ := w.exists_boundary_dart (S : Set V) hv₀S hu_out
+        obtain ⟨q_walk⟩ := not_not.mp (SimpleGraph.isBridge_iff.not.mp (hnobridge d.edge))
         obtain ⟨z, q, hq, hzS, _, hqout⟩ :=
-          exists_ear_walk q_walk.toPath.val q_walk.toPath.property hyS hxS
-        obtain ⟨DS', hDS'⟩ := extend_strong_orientation hDS hxS hyS hxy q hq hzS hqout
-        have hle := hS_max (S ∪ q.support.toFinset) (Finset.mem_filter.mpr
-          ⟨Finset.mem_powerset.mpr (Finset.subset_univ _), Finset.mem_union_left _ hv₀S, DS', hDS'⟩)
-        have hlt : S.card < (S ∪ q.support.toFinset).card := Finset.card_lt_card
-          (Finset.ssubset_iff_subset_ne.mpr ⟨Finset.subset_union_left, fun heq => hyS
-            (heq ▸ Finset.mem_union_right _ (List.mem_toFinset.mpr q.start_mem_support))⟩)
-        omega
+          exists_ear_walk q_walk.reverse.toPath.val q_walk.reverse.toPath.property hxS
+        obtain ⟨DS', hDS'⟩ := extend_strong_orientation hDS hxS hyS d.adj q hq hzS hqout
+        exact absurd (hS_max _ (Finset.mem_filter.mpr
+            ⟨Finset.mem_powerset.mpr (Finset.subset_univ _),
+              Finset.mem_union_left _ hv₀S, DS', hDS'⟩))
+          (Finset.card_lt_card (s := S) (t := S ∪ q.support.toFinset)
+            (Finset.ssubset_iff_subset_ne.mpr ⟨Finset.subset_union_left, fun heq => hyS
+              (heq ▸ Finset.mem_union_right _ (List.mem_toFinset.mpr q.start_mem_support))⟩)).not_ge
     · exact ⟨fun _ _ => False, ⟨fun u => hemp.elim u, fun u => hemp.elim u⟩, fun u => hemp.elim u⟩
 
 end Cslib.Combinatorics.GallaiMilgramRobbins

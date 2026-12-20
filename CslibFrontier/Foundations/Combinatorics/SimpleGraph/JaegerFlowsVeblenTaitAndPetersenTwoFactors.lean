@@ -14,10 +14,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.JaegerFlowsVeb
 
 import CslibFrontier.Algorithms.Lean.Matroid.Union
 import CslibFrontier.Foundations.Combinatorics.Matroid.Graphic
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.JaegerFlowsVeblenTaitAndPetersenTwoFactors.Internal.Connectivity
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.JaegerFlowsVeblenTaitAndPetersenTwoFactors.Internal.EightFlowReduction
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.JaegerFlowsVeblenTaitAndPetersenTwoFactors.Internal.Flows
-import Mathlib.Tactic.Ring.RingNF
 
 /-!
 # Jaeger's 4-Flow and 8-Flow Theorems, Veblen, Tait, Petersen's Snark, and 2-Factorizations
@@ -89,47 +86,27 @@ open Cslib.ForMathlib.SimpleGraph (cycleMatroid cycleMatroid_eRk)
 /-- A finite edge set `F` is a forest in `G` iff deleting any edge of `F` disconnects its
 endpoints. -/
 theorem isMultiForest_iff_acyclic {n m : ℕ} (G : FinLoopMultigraph n m) (F : Finset (Fin m)) :
-    IsMultiForest G F ↔ ∀ e ∈ F, ¬ MultiEdgeConn G (F.erase e) (G.tail e) (G.head e) := by
-  constructor
-  · exact fun hF _ he => isMultiForest_acyclic hF he
-  · induction F using Finset.induction_on with
-    | empty =>
-      intro _
-      unfold IsMultiForest
-      rw [Finset.card_empty, multiCompCount_empty, zero_add]
-    | insert e s he ih =>
-      intro hacyc
-      rw [isMultiForest_insert_iff G he]
-      refine ⟨ih fun e' he' => ?_, ?_⟩
-      · have hsub : s.erase e' ⊆ (insert e s).erase e' := fun x hx =>
-          Finset.mem_erase.mpr ⟨(Finset.mem_erase.mp hx).left,
-            Finset.mem_insert_of_mem (Finset.mem_erase.mp hx).right⟩
-        exact fun hc => hacyc e' (Finset.mem_insert_of_mem he') (multiEdgeConn_mono hsub hc)
-      · simpa only [Finset.erase_insert he] using hacyc e (Finset.mem_insert_self e s)
+    IsMultiForest G F ↔ ∀ e ∈ F, ¬ MultiEdgeConn G (F.erase e) (G.tail e) (G.head e) :=
+  ⟨fun hF _ he => isMultiForest_acyclic hF he,
+   Finset.induction_on F (fun _ => by simp [IsMultiForest, multiCompCount_empty])
+     fun e s he ih hacyc => (isMultiForest_insert_iff G he).mpr
+       ⟨ih fun e' he' hc => hacyc e' (Finset.mem_insert_of_mem he')
+           (multiEdgeConn_mono (Finset.erase_subset_erase e' (Finset.subset_insert e s)) hc),
+         by simpa only [Finset.erase_insert he] using hacyc e (Finset.mem_insert_self e s)⟩⟩
 
 private theorem multiEdgeConn_iff_fromEdgeSet_reachable {n m : ℕ} (G : FinLoopMultigraph n m)
     (F : Finset (Fin m)) (u v : Fin n) :
     MultiEdgeConn G F u v ↔
       (SimpleGraph.fromEdgeSet
-        ((fun e : Fin m => s(G.tail e, G.head e)) '' (F : Set (Fin m)))).Reachable u v := by
-  let H := SimpleGraph.fromEdgeSet
-    ((fun e : Fin m => s(G.tail e, G.head e)) '' (F : Set (Fin m)))
-  constructor
-  · exact multiEdgeConn_ind (P := fun a b => H.Reachable a b) (fun _ => SimpleGraph.Reachable.rfl)
-      fun {x w y} ih ⟨e, he, hend⟩ => by
-        by_cases hwy : w = y
-        · exact hwy ▸ ih
-        · have hadj : H.Adj w y := by
-            rw [SimpleGraph.fromEdgeSet_adj]
-            exact ⟨⟨e, he, Sym2.eq_iff.mpr hend⟩, hwy⟩
-          exact ih.trans hadj.reachable
-  · rintro ⟨p⟩
-    induction p with
-    | nil => exact multiEdgeConn_refl G F _
-    | @cons _ _ _ hadj _ ih =>
-      rw [SimpleGraph.fromEdgeSet_adj] at hadj
-      rcases hadj.left with ⟨e, he, hs⟩
-      exact multiEdgeConn_trans (multiEdgeConn_of_adj ⟨e, he, Sym2.eq_iff.mp hs⟩) ih
+        ((fun e : Fin m => s(G.tail e, G.head e)) '' (F : Set (Fin m)))).Reachable u v :=
+  ⟨multiEdgeConn_ind (fun _ => .rfl) fun {x w y} ih ⟨e, he, hend⟩ =>
+      if hwy : w = y then hwy ▸ ih else
+        ih.trans (SimpleGraph.Adj.reachable (by
+          rw [SimpleGraph.fromEdgeSet_adj]
+          exact ⟨⟨e, he, Sym2.eq_iff.mpr hend⟩, hwy⟩)),
+   fun ⟨p⟩ => p.rec (multiEdgeConn_refl G F _) fun {a b c} hadj _ ih =>
+      let ⟨⟨e, he, hs⟩, _⟩ := (SimpleGraph.fromEdgeSet_adj _).mp hadj
+      multiEdgeConn_trans (multiEdgeConn_of_adj ⟨e, he, Sym2.eq_iff.mp hs⟩) ih⟩
 
 private theorem multiCycleMatroid_eRk {n m : ℕ} (G : FinLoopMultigraph n m)
     (F : Finset (Fin m)) :
@@ -138,75 +115,58 @@ private theorem multiCycleMatroid_eRk {n m : ℕ} (G : FinLoopMultigraph n m)
       ((n - multiCompCount G F : ℕ) : ℕ∞) := by
   rw [Matroid.comapOn, Matroid.restrict_eRk_eq _ (Set.subset_univ _), Matroid.eRk_comap,
     cycleMatroid_eRk, inf_top_eq, Nat.card_fin]
-  let H := SimpleGraph.fromEdgeSet
-    ((fun e : Fin m => s(G.tail e, G.head e)) '' (F : Set (Fin m)))
-  have hcc : Nat.card H.ConnectedComponent = multiCompCount G F := by
-    rw [multiCompCount_eq_card_compReps, ← Fintype.card_coe (compReps G F),
-      ← Nat.card_eq_fintype_card]
-    refine Nat.card_congr (Equiv.ofBijective
-      (fun c : H.ConnectedComponent =>
-        c.lift (fun v => (⟨multiCompRep G F v, multiCompRep_mem_compReps G F v⟩ :
-            {r // r ∈ compReps G F}))
-          fun u v p _ => Subtype.ext (multiCompRep_eq_of_conn
-            ((multiEdgeConn_iff_fromEdgeSet_reachable G F u v).mpr ⟨p⟩)))
-      ⟨fun c₁ c₂ => SimpleGraph.ConnectedComponent.ind₂ (fun u v h =>
-          SimpleGraph.ConnectedComponent.sound
-            ((multiEdgeConn_iff_fromEdgeSet_reachable G F u v).mp
-              (multiCompRep_eq_iff.mp (congrArg Subtype.val h)))) c₁ c₂,
-       fun ⟨r, hr⟩ => ⟨H.connectedComponentMk r, Subtype.ext (mem_compReps_iff.mp hr)⟩⟩)
-  exact congrArg (fun c : ℕ => ((n - c : ℕ) : ℕ∞)) hcc
+  refine congrArg (fun c : ℕ => ((n - c : ℕ) : ℕ∞)) ?_
+  rw [multiCompCount_eq_card_compReps, ← Fintype.card_coe (compReps G F),
+    ← Nat.card_eq_fintype_card]
+  exact Nat.card_congr <| Equiv.ofBijective
+    (SimpleGraph.ConnectedComponent.lift
+      (fun v => ⟨multiCompRep G F v, multiCompRep_mem_compReps G F v⟩)
+      fun u v p _ => Subtype.ext (multiCompRep_eq_of_conn
+        ((multiEdgeConn_iff_fromEdgeSet_reachable G F u v).mpr ⟨p⟩)))
+    ⟨SimpleGraph.ConnectedComponent.ind₂ fun u v h => SimpleGraph.ConnectedComponent.sound
+        ((multiEdgeConn_iff_fromEdgeSet_reachable G F u v).mp
+          (multiCompRep_eq_iff.mp (congrArg Subtype.val h))),
+     fun ⟨r, hr⟩ => ⟨SimpleGraph.connectedComponentMk _ r, Subtype.ext (mem_compReps_iff.mp hr)⟩⟩
 
 private theorem hasDisjointSpanningTrees_of_comp_bound {n m k : ℕ} (hn : 1 ≤ n) (hk : 0 < k)
     (G : FinLoopMultigraph n m)
     (hcut : ∀ A : Finset (Fin m), k * (multiCompCount G A - 1) ≤ (Finset.univ \ A).card) :
     HasDisjointSpanningTrees G k := by
   let M : Matroid (Fin m) :=
-    (cycleMatroid (⊤ : SimpleGraph (Fin n))).comapOn Set.univ
-      (fun e => s(G.tail e, G.head e))
+    (cycleMatroid (⊤ : SimpleGraph (Fin n))).comapOn Set.univ (fun e => s(G.tail e, G.head e))
   have huniv_one : multiCompCount G Finset.univ = 1 := by
-    have h0 := hcut Finset.univ
-    rw [Finset.sdiff_self, Finset.card_empty] at h0
-    have hpos := multiCompCount_pos hn G Finset.univ
-    have hsub0 : multiCompCount G Finset.univ - 1 = 0 :=
-      (Nat.mul_eq_zero.mp (Nat.eq_zero_of_le_zero h0)).resolve_left (Nat.ne_of_gt hk)
+    have h0 := Nat.mul_eq_zero.mp (Nat.eq_zero_of_le_zero
+      (by simpa only [Finset.sdiff_self, Finset.card_empty] using hcut Finset.univ))
+    have := multiCompCount_pos hn G Finset.univ
     omega
   have hRank : M.eRank = ((n - 1 : ℕ) : ℕ∞) := by
-    rw [Matroid.eRank_def, Matroid.comapOn_ground_eq, ← Finset.coe_univ,
-      multiCycleMatroid_eRk G Finset.univ, huniv_one]
-  have hpack : ∀ T ⊆ M.E, (k : ℕ∞) * M.eRank ≤ (M.E \ T).encard + (k : ℕ∞) * M.eRk T := by
-    intro T _
-    let A : Finset (Fin m) := (Set.toFinite T).toFinset
+    rw [Matroid.eRank_def, Matroid.comapOn_ground_eq, ← Finset.coe_univ, multiCycleMatroid_eRk,
+      huniv_one]
+  have hpk : ∀ T ⊆ M.E, (k : ℕ∞) * M.eRank ≤ (M.E \ T).encard + (k : ℕ∞) * M.eRk T := fun T _ => by
+    let A := (Set.toFinite T).toFinset
     have hTA : T = (A : Set (Fin m)) := (Set.toFinite T).coe_toFinset.symm
     rw [hRank, Matroid.comapOn_ground_eq, hTA, ← Finset.coe_univ, ← Finset.coe_sdiff,
-      Set.encard_coe_eq_coe_finsetCard, multiCycleMatroid_eRk G A]
-    have hApos := multiCompCount_pos hn G A
-    have hAle := multiCompCount_le G A
-    have hAb := hcut A
-    have hsplit : k * (n - 1) =
-        k * (multiCompCount G A - 1) + k * (n - multiCompCount G A) := by
-      rw [← Nat.mul_add]
-      congr 1
-      omega
-    exact_mod_cast (show k * (n - 1) ≤ (Finset.univ \ A).card + k * (n - multiCompCount G A)
-      by omega)
+      Set.encard_coe_eq_coe_finsetCard, multiCycleMatroid_eRk]
+    have := multiCompCount_pos hn G A
+    have := multiCompCount_le G A
+    have := hcut A
+    norm_cast
+    rw [show n - 1 = (multiCompCount G A - 1) + (n - multiCompCount G A) by omega, Nat.mul_add]
+    omega
   obtain ⟨B, hB, hdisj⟩ :=
-    (Cslib.Algorithms.Lean.Matroid.exists_disjoint_isBase_iff M (Set.toFinite M.E) k).mpr hpack
-  refine ⟨fun i => (Set.toFinite (B i)).toFinset, fun i => ?_, fun i j hij => ?_⟩
-  · set Ti := (Set.toFinite (B i)).toFinset
-    have hcard : Ti.card = n - 1 := by
-      have hc := (hB i).encard_eq_eRank
-      rw [hRank, ← (Set.toFinite (B i)).coe_toFinset, Set.encard_coe_eq_coe_finsetCard] at hc
-      exact_mod_cast hc
-    have hrk : n - multiCompCount G Ti = Ti.card := by
-      have hr := (hB i).indep.eRk_eq_encard
-      rw [← (Set.toFinite (B i)).coe_toFinset, multiCycleMatroid_eRk,
-        Set.encard_coe_eq_coe_finsetCard] at hr
-      exact_mod_cast hr
-    have hle := multiCompCount_le G Ti
-    exact ⟨show Ti.card + multiCompCount G Ti = n by omega,
-      show multiCompCount G Ti = 1 by omega⟩
-  · rw [← Finset.disjoint_coe, Set.Finite.coe_toFinset, Set.Finite.coe_toFinset]
-    exact hdisj hij
+    (Cslib.Algorithms.Lean.Matroid.exists_disjoint_isBase_iff M (Set.toFinite M.E) k).mpr hpk
+  refine ⟨fun i => (Set.toFinite (B i)).toFinset, fun i => ?_, fun i j hij =>
+    by simpa only [← Finset.disjoint_coe, Set.Finite.coe_toFinset] using hdisj hij⟩
+  set Ti := (Set.toFinite (B i)).toFinset
+  have hBi : B i = (Ti : Set (Fin m)) := (Set.toFinite (B i)).coe_toFinset.symm
+  have hcard : Ti.card = n - 1 := by
+    simpa only [hRank, hBi, Set.encard_coe_eq_coe_finsetCard, Nat.cast_inj] using
+      (hB i).encard_eq_eRank
+  have hrk : n - multiCompCount G Ti = Ti.card := by
+    simpa only [M, hBi, multiCycleMatroid_eRk, Set.encard_coe_eq_coe_finsetCard, Nat.cast_inj] using
+      (hB i).indep.eRk_eq_encard
+  have := multiCompCount_le G Ti
+  exact ⟨show Ti.card + multiCompCount G Ti = n by omega, show multiCompCount G Ti = 1 by omega⟩
 
 /-- Multigraph Nash-Williams–Tutte spanning-tree packing theorem (1961, `1 ≤ n`), powering the
 doubled-multigraph `2G` construction in Jaeger's `8`-flow theorem. -/
@@ -214,56 +174,41 @@ theorem nash_williams_tutte_tree_packing_iff {n m : ℕ} (hn : 1 ≤ n)
     (G : FinLoopMultigraph n m) (k : ℕ) :
     HasDisjointSpanningTrees G k ↔
       ∀ P : Finset (Finset (Fin n)), IsFinVertPartition n P →
-        k * (P.card - 1) ≤ crossMultiEdgeCount G P := by
-  constructor
-  · rintro ⟨T, hT, hdisj⟩ P hP
-    have hsum_le : ∑ i : Fin k, (T i ∩ crossMultiEdgeSet G P).card ≤ crossMultiEdgeCount G P := by
-      unfold crossMultiEdgeCount
-      rw [← Finset.card_biUnion]
-      · refine Finset.card_le_card fun e he => ?_
-        rcases Finset.mem_biUnion.mp he with ⟨_, _, hi⟩
-        exact (Finset.mem_inter.mp hi).right
-      · exact fun i _ j _ hij =>
-          Disjoint.mono Finset.inter_subset_left Finset.inter_subset_left (hdisj i j hij)
-    calc
-      k * (P.card - 1) = ∑ _i : Fin k, (P.card - 1) := by
-        rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-      _ ≤ ∑ i : Fin k, (T i ∩ crossMultiEdgeSet G P).card :=
-        Finset.sum_le_sum fun i _ => tree_cross_ge_of_partition (hT i) hP
-      _ ≤ crossMultiEdgeCount G P := hsum_le
-  · intro hpart
-    rcases Nat.eq_zero_or_pos k with rfl | hk
-    · exact ⟨Fin.elim0, fun i => i.elim0, fun i => i.elim0⟩
-    · refine hasDisjointSpanningTrees_of_comp_bound hn hk G fun A => ?_
-      rcases compPartition_spec G A with ⟨hPpart, hPcard, hcross_sub⟩
-      exact hPcard ▸ le_trans (hpart _ hPpart) (Finset.card_le_card hcross_sub)
+        k * (P.card - 1) ≤ crossMultiEdgeCount G P :=
+  ⟨fun ⟨T, hT, hdisj⟩ P hP => calc
+    k * (P.card - 1) = ∑ _i : Fin k, (P.card - 1) := by simp
+    _ ≤ ∑ i : Fin k, (T i ∩ crossMultiEdgeSet G P).card :=
+      Finset.sum_le_sum fun i _ => tree_cross_ge_of_partition (hT i) hP
+    _ = (Finset.univ.biUnion fun i => T i ∩ crossMultiEdgeSet G P).card :=
+      (Finset.card_biUnion fun i _ j _ hij =>
+        Disjoint.mono Finset.inter_subset_left Finset.inter_subset_left (hdisj i j hij)).symm
+    _ ≤ crossMultiEdgeCount G P :=
+      Finset.card_le_card (Finset.biUnion_subset.mpr fun _ _ => Finset.inter_subset_right),
+   fun hpart => (Nat.eq_zero_or_pos k).elim
+     (fun hk => hk ▸ ⟨Fin.elim0, fun i => i.elim0, fun i => i.elim0⟩)
+     fun hk => hasDisjointSpanningTrees_of_comp_bound hn hk G fun A =>
+       let ⟨hPpart, hPcard, hcross_sub⟩ := compPartition_spec G A
+       hPcard ▸ (hpart _ hPpart).trans (Finset.card_le_card hcross_sub)⟩
 
 /-- Every `2 k`-edge-connected multigraph on `n ≥ 1` vertices has `k` pairwise edge-disjoint
 spanning trees. -/
 theorem spanning_trees_of_two_mul_edgeConn {n m : ℕ} (hn : 1 ≤ n)
     (G : FinLoopMultigraph n m) {k : ℕ} (hc : IsMultiKEdgeConn G (2 * k)) :
-    HasDisjointSpanningTrees G k := by
-  rw [nash_williams_tutte_tree_packing_iff hn G k]
-  intro P hP
-  by_cases hP1 : P.card ≤ 1
-  · rw [show P.card - 1 = 0 by omega, Nat.mul_zero]
-    exact Nat.zero_le _
-  · rcases hP with ⟨hPne, hPdisj, hPcov⟩
-    have hge : ∀ B ∈ P, 2 * k ≤ cutMultiEdgeCount G B := fun B hB =>
-      hc B (hPne B hB) fun hBuniv => by
-        have hcard_er := Finset.card_erase_of_mem hB
-        rcases Finset.card_pos.mp (by omega : 0 < (P.erase B).card) with ⟨B', hB'⟩
-        rcases hPne B' (Finset.mem_erase.mp hB').right with ⟨v, hvB'⟩
-        exact Finset.disjoint_left.mp
-          (hPdisj B hB B' (Finset.mem_erase.mp hB').right (Finset.mem_erase.mp hB').left.symm)
-          (hBuniv.symm ▸ Finset.mem_univ v) hvB'
-    have hsum_cut : P.card * (2 * k) ≤ ∑ B ∈ P, cutMultiEdgeCount G B := by
-      simpa only [Finset.sum_const, smul_eq_mul] using Finset.sum_le_sum hge
-    have hdouble := sum_cutMultiEdgeCount_eq_two_mul_cross G ⟨hPne, hPdisj, hPcov⟩
-    have h1 : 2 * (k * (P.card - 1)) ≤ P.card * (2 * k) :=
-      (by ring : 2 * (k * (P.card - 1)) = (P.card - 1) * (2 * k)) ▸
-        Nat.mul_le_mul_right _ (Nat.sub_le P.card 1)
-    omega
+    HasDisjointSpanningTrees G k :=
+  (nash_williams_tutte_tree_packing_iff hn G k).mpr fun P ⟨hPne, hPdisj, hPcov⟩ =>
+    if hP1 : P.card ≤ 1 then by simp [Nat.sub_eq_zero_of_le hP1] else by
+      have hsum_cut : P.card * (2 * k) ≤ ∑ B ∈ P, cutMultiEdgeCount G B := by
+        simpa only [Finset.sum_const, smul_eq_mul] using Finset.sum_le_sum fun B hB =>
+          hc B (hPne B hB) fun hBuniv =>
+            let ⟨B', hB'P, hne⟩ := Finset.exists_mem_ne (by omega : 1 < P.card) B
+            let ⟨v, hvB'⟩ := hPne B' hB'P
+            Finset.disjoint_left.mp (hPdisj B hB B' hB'P hne.symm)
+              (hBuniv.symm ▸ Finset.mem_univ v) hvB'
+      have := sum_cutMultiEdgeCount_eq_two_mul_cross G ⟨hPne, hPdisj, hPcov⟩
+      have : 2 * (k * (P.card - 1)) ≤ P.card * (2 * k) :=
+        ((Nat.mul_assoc 2 k _).symm.trans (Nat.mul_comm _ _)).trans_le
+          (Nat.mul_le_mul_right _ (Nat.sub_le P.card 1))
+      omega
 
 /-! ### 2. Jaeger's `4`-flow and universal `8`-flow theorems -/
 
@@ -271,39 +216,33 @@ theorem spanning_trees_of_two_mul_edgeConn {n m : ℕ} (hn : 1 ≤ n)
 nowhere-zero `ZMod 2 × ZMod 2` flow and a nowhere-zero integer `4`-flow. -/
 theorem jaeger_four_flow_theorem {n m : ℕ} (G : FinLoopMultigraph n m)
     (hconn : IsMultiKEdgeConn G 4) :
-    HasNowhereZeroGroupFlow G (ZMod 2 × ZMod 2) ∧ HasNowhereZeroIntFlow G 4 := by
+    HasNowhereZeroGroupFlow G (ZMod 2 × ZMod 2) ∧ HasNowhereZeroIntFlow G 4 :=
   have hgrp : HasNowhereZeroGroupFlow G (ZMod 2 × ZMod 2) := by
     rcases Nat.eq_zero_or_pos n with rfl | hn
-    · exact ⟨fun e => Fin.elim0 (G.tail e), fun v => Fin.elim0 v, fun e => Fin.elim0 (G.tail e)⟩
-    · rcases spanning_trees_of_two_mul_edgeConn hn G (k := 2) hconn with ⟨T, hT, hdisj⟩
-      rcases exists_cotree_zmod2_flow (hT 0) with ⟨φ₀, hK₀, hnz₀⟩
-      rcases exists_cotree_zmod2_flow (hT 1) with ⟨φ₁, hK₁, hnz₁⟩
-      refine ⟨fun e => (φ₀ e, φ₁ e), isKirchhoffFlow_prod hK₀ hK₁, fun e h0 => ?_⟩
-      by_cases he0 : e ∈ T 0
-      · have he1 : e ∉ T 1 := Finset.disjoint_left.mp (hdisj 0 1 (by decide)) he0
-        exact absurd ((congrArg Prod.snd h0).symm.trans (hnz₁ e he1)) (by decide)
-      · exact absurd ((congrArg Prod.fst h0).symm.trans (hnz₀ e he0)) (by decide)
-  exact ⟨hgrp, exists_int_four_flow_of_zmod2_prod hgrp⟩
+    · exact ⟨fun e => (G.tail e).elim0, fun v => v.elim0, fun e => (G.tail e).elim0⟩
+    · obtain ⟨T, hT, hdisj⟩ := spanning_trees_of_two_mul_edgeConn hn G (k := 2) hconn
+      obtain ⟨φ₀, hK₀, hnz₀⟩ := exists_cotree_zmod2_flow (hT 0)
+      obtain ⟨φ₁, hK₁, hnz₁⟩ := exists_cotree_zmod2_flow (hT 1)
+      exact ⟨fun e => (φ₀ e, φ₁ e), isKirchhoffFlow_prod hK₀ hK₁, fun e h0 =>
+        if he0 : e ∈ T 0 then absurd ((congrArg Prod.snd h0).symm.trans
+          (hnz₁ e (Finset.disjoint_left.mp (hdisj 0 1 (by decide)) he0))) (by decide)
+        else absurd ((congrArg Prod.fst h0).symm.trans (hnz₀ e he0)) (by decide)⟩
+  ⟨hgrp, exists_int_four_flow_of_zmod2_prod hgrp⟩
 
 /-- F. Jaeger's universal `8`-flow theorem (1979): a finite multigraph admits a nowhere-zero
 `8`-flow (equivalently a `(ZMod 2)^3`-flow) if and only if it is bridgeless. -/
 theorem jaeger_eight_flow_iff_bridgeless {n m : ℕ} (G : FinLoopMultigraph n m) :
     (IsBridgelessMulti G ↔ HasNowhereZeroGroupFlow G (ZMod 2 × ZMod 2 × ZMod 2)) ∧
-      (IsBridgelessMulti G ↔ HasNowhereZeroIntFlow G 8) := by
-  have h3conn : ∀ {n' m' : ℕ}, 1 ≤ n' → ∀ (H : FinLoopMultigraph n' m'),
-      IsMultiKEdgeConn H 3 → HasNowhereZeroGroupFlow H Z2Cube := fun hn' H hconn => by
-    have hconn2 : IsMultiKEdgeConn (doubleMulti H) (2 * 3) := fun S hSne hSuniv => by
-      rw [cutMultiEdgeCount_doubleMulti]
-      have := hconn S hSne hSuniv
-      omega
-    exact jaeger_eight_flow_of_double_trees H (spanning_trees_of_two_mul_edgeConn hn' _ hconn2)
-  have h1 : IsBridgelessMulti G → HasNowhereZeroGroupFlow G Z2Cube :=
-    fun hbr => jaeger_eight_flow_strong_ind h3conn (n + m) G le_rfl hbr
-  have h2 : HasNowhereZeroGroupFlow G Z2Cube → IsBridgelessMulti G :=
-    (nowhereZeroFlow_flip_and_not_bridge G ∅ Z2Cube 8).right.right
-  have h3 : HasNowhereZeroIntFlow G 8 → IsBridgelessMulti G := fun ⟨φ, hK, hbd⟩ =>
-    (nowhereZeroFlow_flip_and_not_bridge G ∅ ℤ 8).right.right
-      ⟨φ, hK, fun e h0 => absurd (h0 ▸ (hbd e).left) (by decide)⟩
-  exact ⟨⟨h1, h2⟩, ⟨fun hbr => exists_int_eight_flow_of_z2Cube (h1 hbr), h3⟩⟩
+      (IsBridgelessMulti G ↔ HasNowhereZeroIntFlow G 8) :=
+  let h1 : IsBridgelessMulti G → HasNowhereZeroGroupFlow G Z2Cube :=
+    jaeger_eight_flow_strong_ind (fun hn' H hconn =>
+      jaeger_eight_flow_of_double_trees H <|
+        spanning_trees_of_two_mul_edgeConn hn' _ fun S hne hu =>
+          (cutMultiEdgeCount_doubleMulti H S).symm ▸ Nat.mul_le_mul_left 2 (hconn S hne hu))
+      (n + m) G le_rfl
+  ⟨⟨h1, (nowhereZeroFlow_flip_and_not_bridge G ∅ Z2Cube 8).2.2⟩,
+   ⟨fun hbr => exists_int_eight_flow_of_z2Cube (h1 hbr), fun ⟨φ, hK, hbd⟩ =>
+     (nowhereZeroFlow_flip_and_not_bridge G ∅ ℤ 8).2.2
+       ⟨φ, hK, fun e h0 => absurd (h0 ▸ (hbd e).1) (by decide)⟩⟩⟩
 
 end Cslib.Combinatorics.SimpleGraph.JaegerFlowsAndTwoFactors

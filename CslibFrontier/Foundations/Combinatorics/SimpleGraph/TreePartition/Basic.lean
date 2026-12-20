@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Basic
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
-import Mathlib.Combinatorics.SimpleGraph.Connectivity.Connected
-import Mathlib.Data.Finset.Card
-import Mathlib.Tactic.FinCases
 
 /-!
 # Tree partitions and tree-partition-width
@@ -115,8 +112,8 @@ theorem card_bag_le [Fintype ι] (P : G.TreePartition ι) (t : ι) :
 /-- Finitely many finite bags cover `V`, so a graph admitting a tree partition over a finite index
 type has a finite vertex type. -/
 theorem finite [Finite ι] (P : G.TreePartition ι) : Finite V :=
-  Set.finite_univ_iff.mp ((Set.finite_iUnion fun t => (P.bag t).finite_toSet).subset fun v _ =>
-    let ⟨t, ht⟩ := P.exists_mem_bag v; Set.mem_iUnion.mpr ⟨t, ht⟩)
+  Set.finite_univ_iff.mp <| (Set.finite_iUnion fun t => (P.bag t).finite_toSet).subset fun v _ =>
+    (P.exists_mem_bag v).elim fun t ht => Set.mem_iUnion.mpr ⟨t, ht⟩
 
 /-- Transport a tree partition along an equivalence of index types. -/
 def reindex (P : G.TreePartition ι) (e : ι ≃ κ) : G.TreePartition κ where
@@ -136,10 +133,9 @@ theorem reindex_bag (P : G.TreePartition ι) (e : ι ≃ κ) (a : κ) :
 
 @[simp]
 theorem width_reindex [Fintype ι] [Fintype κ] (P : G.TreePartition ι) (e : ι ≃ κ) :
-    (P.reindex e).width = P.width := by
-  refine le_antisymm ((P.reindex e).width_le_iff.mpr fun a => P.card_bag_le _)
-    (P.width_le_iff.mpr fun t => ?_)
-  simpa using (P.reindex e).card_bag_le (e t)
+    (P.reindex e).width = P.width :=
+  le_antisymm ((P.reindex e).width_le_iff.mpr fun _ => P.card_bag_le _)
+    (P.width_le_iff.mpr fun t => by simpa using (P.reindex e).card_bag_le (e t))
 
 /-- Pull a tree partition of `G` back along an injective graph homomorphism `H →g G`. -/
 noncomputable def comap (P : G.TreePartition ι) (f : H →g G) (hf : Function.Injective f) :
@@ -162,7 +158,7 @@ theorem mem_comap_bag (P : G.TreePartition ι) (f : H →g G) (hf : Function.Inj
 theorem width_comap_le [Fintype ι] (P : G.TreePartition ι) (f : H →g G)
     (hf : Function.Injective f) : (P.comap f hf).width ≤ P.width :=
   (P.comap f hf).width_le_iff.mpr fun t =>
-    (Finset.card_le_card_of_injOn f (fun _ hx => (P.mem_comap_bag f hf).mp hx) hf.injOn).trans
+    (Finset.card_le_card_of_injOn f (fun _ => (P.mem_comap_bag f hf).mp) hf.injOn).trans
       (P.card_bag_le t)
 
 /-- The single-bag tree partition of a finite graph, of width `Fintype.card V`. -/
@@ -235,15 +231,10 @@ noncomputable def toTreeDecomposition [DecidableEq V] (P : G.TreePartition ι) :
       exact (hreach i₁ hi₁).trans (hreach i₂ hi₂).symm }
 
 theorem width_toTreeDecomposition_le [DecidableEq V] [Fintype ι] (P : G.TreePartition ι) :
-    P.toTreeDecomposition.width ≤ 2 * P.width - 1 := by
-  rw [TreeDecomposition.width_le_iff]
-  intro t
-  let r : ι := P.isTree.connected.nonempty.some
-  have h1 := P.card_bag_le t
-  have h2 := P.card_bag_le (P.isTree.parent r t)
-  have hun := Finset.card_union_le (P.bag t) (P.bag (P.isTree.parent r t))
-  change (P.bag t ∪ P.bag (P.isTree.parent r t)).card ≤ 2 * P.width - 1 + 1
-  omega
+    P.toTreeDecomposition.width ≤ 2 * P.width - 1 :=
+  P.toTreeDecomposition.width_le_iff.mpr fun t =>
+    (Finset.card_union_le _ _).trans <|
+      (Nat.add_le_add (P.card_bag_le t) (P.card_bag_le _)).trans (by omega)
 
 end TreePartition
 
@@ -261,11 +252,11 @@ theorem etreePartitionWidth_le_width [Fintype ι] (P : G.TreePartition ι) :
   (iInf_le _ ⟨_, P.reindex (Fintype.equivFin ι)⟩).trans_eq (by simp)
 
 theorem exists_width_eq_etreePartitionWidth (h : G.etreePartitionWidth ≠ ⊤) :
-    ∃ n, ∃ P : G.TreePartition (Fin n), (P.width : ℕ∞) = G.etreePartitionWidth := by
+    ∃ n, ∃ P : G.TreePartition (Fin n), (P.width : ℕ∞) = G.etreePartitionWidth :=
   have : Nonempty (Σ n : ℕ, G.TreePartition (Fin n)) :=
     not_isEmpty_iff.mp fun _ => h (iInf_of_empty _)
-  obtain ⟨⟨n, P⟩, hP⟩ := ciInf_mem fun P : Σ n : ℕ, G.TreePartition (Fin n) => (P.2.width : ℕ∞)
-  exact ⟨n, P, hP⟩
+  let ⟨⟨n, P⟩, hP⟩ := ciInf_mem fun P : Σ n : ℕ, G.TreePartition (Fin n) => (P.2.width : ℕ∞)
+  ⟨n, P, hP⟩
 
 theorem le_etreePartitionWidth_iff {k : ℕ∞} :
     k ≤ G.etreePartitionWidth ↔ ∀ n (P : G.TreePartition (Fin n)), k ≤ P.width :=
@@ -281,7 +272,7 @@ theorem etreePartitionWidth_ne_top [Finite V] : G.etreePartitionWidth ≠ ⊤ :=
 /-- `G.etreePartitionWidth = ⊤` if and only if `V` is infinite. -/
 theorem etreePartitionWidth_eq_top_iff : G.etreePartitionWidth = ⊤ ↔ Infinite V :=
   ⟨fun h => Classical.byContradiction fun hV =>
-      have := not_infinite_iff_finite.mp hV; etreePartitionWidth_ne_top h,
+      @etreePartitionWidth_ne_top _ _ (not_infinite_iff_finite.mp hV) h,
     fun h => iInf_eq_top.mpr fun P => absurd P.2.finite (not_finite_iff_infinite.mpr h)⟩
 
 /-- The *tree-partition-width* of `G` [Seese1985], [Wood2009]: the minimum width of a tree
@@ -293,26 +284,24 @@ theorem coe_treePartitionWidth [Finite V] : (G.treePartitionWidth : ℕ∞) = G.
   ENat.natCast_toNat etreePartitionWidth_ne_top
 
 theorem treePartitionWidth_le_width [Finite V] [Fintype ι] (P : G.TreePartition ι) :
-    G.treePartitionWidth ≤ P.width := by
-  rw [← ENat.natCast_le_natCast, coe_treePartitionWidth]
-  exact etreePartitionWidth_le_width P
+    G.treePartitionWidth ≤ P.width :=
+  ENat.natCast_le_natCast.mp (coe_treePartitionWidth.trans_le (etreePartitionWidth_le_width P))
 
 theorem exists_width_eq_treePartitionWidth [Finite V] :
-    ∃ n, ∃ P : G.TreePartition (Fin n), P.width = G.treePartitionWidth := by
-  obtain ⟨n, P, hP⟩ := exists_width_eq_etreePartitionWidth (G := G) etreePartitionWidth_ne_top
-  exact ⟨n, P, ENat.natCast_inj.mp (hP.trans coe_treePartitionWidth.symm)⟩
+    ∃ n, ∃ P : G.TreePartition (Fin n), P.width = G.treePartitionWidth :=
+  let ⟨n, P, hP⟩ := exists_width_eq_etreePartitionWidth (G := G) etreePartitionWidth_ne_top
+  ⟨n, P, ENat.natCast_inj.mp (hP.trans coe_treePartitionWidth.symm)⟩
 
 theorem le_treePartitionWidth_iff [Finite V] {k : ℕ} :
-    k ≤ G.treePartitionWidth ↔ ∀ n (P : G.TreePartition (Fin n)), k ≤ P.width := by
-  refine ⟨fun h _ P => h.trans (treePartitionWidth_le_width P), fun h => ?_⟩
-  obtain ⟨n, P, hP⟩ := exists_width_eq_treePartitionWidth (G := G)
-  exact hP ▸ h n P
+    k ≤ G.treePartitionWidth ↔ ∀ n (P : G.TreePartition (Fin n)), k ≤ P.width :=
+  ⟨fun h _ P => h.trans (treePartitionWidth_le_width P), fun h =>
+    (exists_width_eq_treePartitionWidth (G := G)).elim fun n ⟨P, hP⟩ => hP ▸ h n P⟩
 
 theorem treePartitionWidth_le_iff [Finite V] {k : ℕ} :
-    G.treePartitionWidth ≤ k ↔ ∃ n, ∃ P : G.TreePartition (Fin n), P.width ≤ k := by
-  refine ⟨fun h => ?_, fun ⟨_, P, hP⟩ => (treePartitionWidth_le_width P).trans hP⟩
-  obtain ⟨n, P, hP⟩ := exists_width_eq_treePartitionWidth (G := G)
-  exact ⟨n, P, hP.trans_le h⟩
+    G.treePartitionWidth ≤ k ↔ ∃ n, ∃ P : G.TreePartition (Fin n), P.width ≤ k :=
+  ⟨fun h => (exists_width_eq_treePartitionWidth (G := G)).elim fun n ⟨P, hP⟩ =>
+      ⟨n, P, hP.trans_le h⟩,
+    fun ⟨_, P, hP⟩ => (treePartitionWidth_le_width P).trans hP⟩
 
 theorem treePartitionWidth_le_card [Fintype V] : G.treePartitionWidth ≤ Fintype.card V :=
   (treePartitionWidth_le_width (TreePartition.singleBag G)).trans_eq
@@ -341,21 +330,19 @@ theorem Iso.etreePartitionWidth_eq (e : G ≃g H) :
     (etreePartitionWidth_le_of_hom e.symm.toHom e.symm.injective)
 
 theorem Iso.treePartitionWidth_eq (e : G ≃g H) :
-    G.treePartitionWidth = H.treePartitionWidth := by
-  rw [treePartitionWidth, treePartitionWidth, e.etreePartitionWidth_eq]
+    G.treePartitionWidth = H.treePartitionWidth :=
+  congrArg ENat.toNat e.etreePartitionWidth_eq
 
 /-! ### Basic characterizations and Seese's treewidth lower bound -/
 
 /-- A finite graph has tree-partition-width `0` if and only if its vertex type is empty. -/
 theorem treePartitionWidth_eq_zero_iff [Finite V] : G.treePartitionWidth = 0 ↔ IsEmpty V := by
   cases nonempty_fintype V
-  refine ⟨fun h => ⟨fun v => ?_⟩, fun _ => Nat.eq_zero_of_le_zero <|
-    treePartitionWidth_le_card.trans (by simp)⟩
-  obtain ⟨_, P, hP⟩ := exists_width_eq_treePartitionWidth (G := G)
-  obtain ⟨t, ht⟩ := P.exists_mem_bag v
-  have hpos : 0 < (P.bag t).card := Finset.card_pos.mpr ⟨v, ht⟩
-  have hle := P.card_bag_le t
-  omega
+  exact ⟨fun h => ⟨fun v =>
+      let ⟨_, P, hP⟩ := exists_width_eq_treePartitionWidth (G := G)
+      let ⟨t, ht⟩ := P.exists_mem_bag v
+      (Finset.card_pos.mpr ⟨v, ht⟩).not_ge ((P.card_bag_le t).trans (hP.trans h).le)⟩,
+    fun _ => Nat.eq_zero_of_le_zero <| treePartitionWidth_le_card.trans (by simp)⟩
 
 theorem treePartitionWidth_pos [Finite V] [Nonempty V] : 0 < G.treePartitionWidth :=
   Nat.pos_of_ne_zero fun h => not_isEmpty_of_nonempty V (treePartitionWidth_eq_zero_iff.mp h)
@@ -364,24 +351,18 @@ theorem treePartitionWidth_pos [Finite V] [Nonempty V] : 0 < G.treePartitionWidt
 `G.treePartitionWidth ≤ 1` if and only if `G` is acyclic. -/
 theorem treePartitionWidth_le_one_iff [Finite V] : G.treePartitionWidth ≤ 1 ↔ G.IsAcyclic := by
   cases nonempty_fintype V
-  refine ⟨fun h => ?_, fun hG => ?_⟩
-  · obtain ⟨_, P, hP⟩ := treePartitionWidth_le_iff.mp h
-    let f : V → _ := fun v => (P.exists_mem_bag v).choose
-    have hf_mem : ∀ v, v ∈ P.bag (f v) := fun v => (P.exists_mem_bag v).choose_spec
-    have hf_inj : Function.Injective f := fun u v huv =>
-      Finset.card_le_one.mp ((P.card_bag_le (f u)).trans hP) u (hf_mem u) v (huv ▸ hf_mem v)
-    let hf_hom : G →g P.tree :=
-      ⟨f, fun {u v} hadj => (P.adj_or_eq hadj _ _ (hf_mem u) (hf_mem v)).resolve_left
-        fun heq => hadj.ne (hf_inj heq)⟩
-    exact fun _ c hc => P.isTree.isAcyclic (c.map hf_hom) (hc.map hf_inj)
-  · rcases isEmpty_or_nonempty V with hE | _
-    · rw [treePartitionWidth_eq_zero_iff.mpr hE]
-      exact Nat.zero_le 1
-    · obtain ⟨T, hGT, -, hT⟩ :=
-        (connected_top (V := V)).exists_isTree_le_of_le_of_isAcyclic le_top hG
-      exact (treePartitionWidth_mono hGT).trans
-        ((treePartitionWidth_le_width (TreePartition.ofIsTree hT)).trans_eq
-          (TreePartition.width_ofIsTree hT))
+  refine ⟨fun h => ?_, fun hG => (isEmpty_or_nonempty V).elim
+    (fun hE => (treePartitionWidth_eq_zero_iff.mpr hE).le.trans (Nat.zero_le 1)) fun _ =>
+      let ⟨_, hGT, _, hT⟩ := (connected_top (V := V)).exists_isTree_le_of_le_of_isAcyclic le_top hG
+      (treePartitionWidth_mono hGT).trans <|
+        (treePartitionWidth_le_width (TreePartition.ofIsTree hT)).trans_eq
+          (TreePartition.width_ofIsTree hT)⟩
+  obtain ⟨_, P, hP⟩ := treePartitionWidth_le_iff.mp h
+  choose f hf using P.exists_mem_bag
+  have hfi : Function.Injective f := fun u v huv =>
+    Finset.card_le_one.mp ((P.card_bag_le (f u)).trans hP) u (hf u) v (huv ▸ hf v)
+  exact fun _ c hc => P.isTree.isAcyclic (c.map ⟨f, fun hadj =>
+    (P.adj_or_eq hadj _ _ (hf _) (hf _)).resolve_left fun heq => hadj.ne (hfi heq)⟩) (hc.map hfi)
 
 /-- Every finite tree has tree-partition-width `1` [Wood2009]. -/
 theorem IsTree.treePartitionWidth_eq_one [Finite V] (hG : G.IsTree) :
@@ -395,122 +376,62 @@ theorem treewidth_le_two_mul_treePartitionWidth_sub_one [Finite V] (G : SimpleGr
     G.treewidth ≤ 2 * G.treePartitionWidth - 1 := by
   classical
   obtain ⟨_, P, hP⟩ := exists_width_eq_treePartitionWidth (G := G)
-  exact (treewidth_le_width P.toTreeDecomposition).trans
-    (P.width_toTreeDecomposition_le.trans_eq (by rw [hP]))
+  exact (treewidth_le_width P.toTreeDecomposition).trans (hP ▸ P.width_toTreeDecomposition_le)
 
 /-- Nonempty form of Seese's bound: `G.treewidth + 1 ≤ 2 * G.treePartitionWidth`
 [Seese1985], [Wood2009]. -/
 theorem treewidth_add_one_le_two_mul_treePartitionWidth [Finite V] [Nonempty V]
-    (G : SimpleGraph V) : G.treewidth + 1 ≤ 2 * G.treePartitionWidth := by
-  have h := G.treewidth_le_two_mul_treePartitionWidth_sub_one
-  have hpos : 0 < G.treePartitionWidth := treePartitionWidth_pos
-  omega
-
-private theorem treePartitionWidth_top_le [Fintype V] :
-    (⊤ : SimpleGraph V).treePartitionWidth ≤ (Fintype.card V + 1) / 2 := by
-  classical
-  set N := Fintype.card V
-  set m := (N + 1) / 2
-  let e : V ≃ Fin N := Fintype.equivFin V
-  have htree2 : (⊤ : SimpleGraph (Fin 2)).IsTree :=
-    ⟨connected_top, fun u c hc => by
-      have hlen := hc.three_le_length
-      have hsup : c.support.tail.Nodup := hc.support_nodup
-      have hcard := hsup.length_le_card
-      rw [List.length_tail, Walk.length_support, Fintype.card_fin] at hcard
-      omega⟩
-  let P₀ : (⊤ : SimpleGraph V).TreePartition (Fin 2) :=
-    { tree := ⊤
-      isTree := htree2
-      bag := fun t => if t = 0 then Finset.univ.filter fun v => (e v).val < m
-        else Finset.univ.filter fun v => m ≤ (e v).val
-      exists_mem_bag := fun v =>
-        if h : (e v).val < m then ⟨0, by simp [h]⟩ else ⟨1, by simp [Nat.le_of_not_lt h]⟩
-      pairwise_disjoint := fun s t hst => by
-        fin_cases s <;> fin_cases t
-        · exact absurd rfl hst
-        · exact Finset.disjoint_left.mpr fun v h0 h1 => by
-            dsimp only at h0 h1
-            rw [ite_eq_left (by decide), Finset.mem_filter] at h0
-            rw [ite_eq_right (by decide), Finset.mem_filter] at h1
-            omega
-        · exact Finset.disjoint_left.mpr fun v h1 h0 => by
-            dsimp only at h0 h1
-            rw [ite_eq_left (by decide), Finset.mem_filter] at h0
-            rw [ite_eq_right (by decide), Finset.mem_filter] at h1
-            omega
-        · exact absurd rfl hst
-      adj_or_eq := fun _ _ _ s t _ _ => em (s = t) }
-  refine (treePartitionWidth_le_width P₀).trans (P₀.width_le_iff.mpr fun t => ?_)
-  fin_cases t
-  · simpa [P₀] using Finset.card_le_card_of_injOn (fun v : V => (e v).val)
-      (fun v hv => Finset.mem_range.mpr (Finset.mem_filter.mp hv).2)
-      fun _ _ _ _ h => e.injective (Fin.ext h)
-  · have h1 : (Finset.univ.filter fun v : V => m ≤ (e v).val).card ≤
-        (Finset.range (N - m)).card :=
-      Finset.card_le_card_of_injOn (fun v : V => (e v).val - m)
-        (fun v hv => Finset.mem_coe.mpr (Finset.mem_range.mpr (by
-          dsimp only
-          have := (e v).isLt
-          have := (Finset.mem_filter.mp hv).2
-          omega)))
-        fun u hu v hv h => e.injective (Fin.ext (by
-          dsimp only at h
-          have := (Finset.mem_filter.mp hu).2
-          have := (Finset.mem_filter.mp hv).2
-          omega))
-    rw [Finset.card_range] at h1
-    have hbag1 : (P₀.bag 1).card ≤ N - m := h1
-    change (P₀.bag 1).card ≤ m
-    omega
-
-private theorem card_le_two_mul_width_top [Fintype V] {n : ℕ}
-    (P : (⊤ : SimpleGraph V).TreePartition (Fin n)) :
-    Fintype.card V ≤ 2 * P.width := by
-  classical
-  set N := Fintype.card V
-  let S : Finset (Fin n) := Finset.univ.filter fun t => (P.bag t).Nonempty
-  have hadjS : ∀ {s t}, s ∈ S → t ∈ S → s ≠ t → P.tree.Adj s t := fun {s t} hs ht hst => by
-    obtain ⟨u, hu⟩ := (Finset.mem_filter.mp hs).2
-    obtain ⟨v, hv⟩ := (Finset.mem_filter.mp ht).2
-    exact (P.adj_or_eq (fun huv => hst (P.eq_of_mem_bag hu (by rwa [huv]))) s t hu
-      hv).resolve_left hst
-  have hScard : S.card ≤ 2 := by
-    by_contra hgt
-    obtain ⟨T, hTS, hT3⟩ := Finset.exists_subset_card_eq (by omega : 3 ≤ S.card)
-    obtain ⟨a, b, c, hab, hac, hbc, rfl⟩ := Finset.card_eq_three.mp hT3
-    have ha : a ∈ S := hTS (by simp)
-    have hb : b ∈ S := hTS (by simp)
-    have hc : c ∈ S := hTS (by simp)
-    have hab' := hadjS ha hb hab
-    have hbc' := hadjS hb hc hbc
-    have hca' := hadjS hc ha hac.symm
-    have hp1 : (Walk.cons hab' (.cons hbc' .nil)).IsPath :=
-      Walk.IsPath.cons (Walk.IsPath.cons .nil (by simp [hbc])) (by simp [hab, hac])
-    have hp2 : (Walk.cons hca'.symm .nil).IsPath := Walk.IsPath.cons .nil (by simp [hac])
-    have heq := congrArg Walk.length ((P.isTree.existsUnique_path a c).unique hp1 hp2)
-    simp at heq
-  have hsum : N = ∑ t ∈ S, (P.bag t).card := by
-    rw [← Finset.card_biUnion (fun s _ t _ hst => P.pairwise_disjoint hst)]
-    dsimp only [N]
-    rw [← Finset.card_univ]
-    congr 1
-    ext v
-    simp only [Finset.mem_univ, Finset.mem_biUnion, S, Finset.mem_filter, true_and, true_iff]
-    obtain ⟨t, ht⟩ := P.exists_mem_bag v
-    exact ⟨t, ⟨v, ht⟩, ht⟩
-  have hle : N ≤ S.card * P.width := by
-    rw [hsum, ← smul_eq_mul]
-    exact Finset.sum_le_card_nsmul S _ P.width fun t _ => P.card_bag_le t
-  exact hle.trans (Nat.mul_le_mul_right P.width hScard)
+    (G : SimpleGraph V) : G.treewidth + 1 ≤ 2 * G.treePartitionWidth :=
+  Nat.add_le_of_le_sub (Nat.mul_pos two_pos treePartitionWidth_pos)
+    G.treewidth_le_two_mul_treePartitionWidth_sub_one
 
 /-- **Tree-partition-width of complete graphs**: `(⊤ : SimpleGraph V).treePartitionWidth` is
 `⌈|V| / 2⌉ = (Fintype.card V + 1) / 2`, witnessing tightness of Seese's bound for every even `|V|`.
 -/
 theorem treePartitionWidth_top [Fintype V] :
-    (⊤ : SimpleGraph V).treePartitionWidth = (Fintype.card V + 1) / 2 :=
-  le_antisymm treePartitionWidth_top_le <| le_treePartitionWidth_iff.mpr fun _ P => by
-    have h2 := card_le_two_mul_width_top P
+    (⊤ : SimpleGraph V).treePartitionWidth = (Fintype.card V + 1) / 2 := by
+  classical
+  set N := Fintype.card V
+  set m := (N + 1) / 2
+  refine le_antisymm ?_ (le_treePartitionWidth_iff.mpr fun _ P => ?_)
+  · obtain ⟨A, -, hA⟩ := Finset.exists_subset_card_eq (s := (Finset.univ : Finset V)) (n := m)
+      ((Finset.card_univ (α := V)).symm ▸ by omega)
+    let P₀ : (⊤ : SimpleGraph V).TreePartition Bool :=
+      { tree := ⊤
+        isTree := ⟨connected_top, fun _ c hc => by
+          have := hc.three_le_length
+          have := hc.support_nodup.length_le_card
+          rw [List.length_tail, Walk.length_support, Fintype.card_bool] at this
+          omega⟩
+        bag := fun t => if t then A else Aᶜ
+        exists_mem_bag := fun v =>
+          if hv : v ∈ A then ⟨true, by simp [hv]⟩ else ⟨false, by simp [hv]⟩
+        pairwise_disjoint := fun s t hst => by
+          cases s <;> cases t <;> simp [disjoint_compl_right, disjoint_compl_left] at hst ⊢
+        adj_or_eq := fun _ _ _ s t _ _ => em (s = t) }
+    refine (treePartitionWidth_le_width P₀).trans (P₀.width_le_iff.mpr fun t => ?_)
+    cases t <;> simp only [P₀, Bool.false_eq_true, ↓reduceIte, Finset.card_compl, hA] <;> omega
+  · let S := Finset.univ.filter fun t => (P.bag t).Nonempty
+    have hadjS {s t} (hs : s ∈ S) (ht : t ∈ S) (hst : s ≠ t) : P.tree.Adj s t :=
+      let ⟨u, hu⟩ := (Finset.mem_filter.1 hs).2
+      let ⟨v, hv⟩ := (Finset.mem_filter.1 ht).2
+      (P.adj_or_eq (fun huv : u = v => hst (P.eq_of_mem_bag hu (huv ▸ hv)))
+        _ _ hu hv).resolve_left hst
+    have hScard : S.card ≤ 2 := by
+      by_contra hgt
+      obtain ⟨T, hTS, hT3⟩ := Finset.exists_subset_card_eq (by omega : 3 ≤ S.card)
+      obtain ⟨a, b, c, hab, hac, hbc, rfl⟩ := Finset.card_eq_three.1 hT3
+      exact absurd (congrArg Walk.length ((P.isTree.existsUnique_path a c).unique
+        (show (Walk.cons (hadjS (hTS (by simp)) (hTS (by simp)) hab)
+          (.cons (hadjS (hTS (by simp)) (hTS (by simp)) hbc) .nil)).IsPath from
+            .cons (.cons .nil (by simp [hbc])) (by simp [hab, hac]))
+        (show (Walk.cons (hadjS (hTS (by simp)) (hTS (by simp)) hac) .nil).IsPath from
+          .cons .nil (by simp [hac])))) (by simp)
+    have h2 : N ≤ 2 * P.width := (Finset.card_le_card (t := S.biUnion P.bag) fun v _ =>
+      let ⟨t, ht⟩ := P.exists_mem_bag v
+      Finset.mem_biUnion.2 ⟨t, Finset.mem_filter.2 ⟨Finset.mem_univ _, v, ht⟩, ht⟩).trans <|
+      Finset.card_biUnion_le.trans <| (Finset.sum_le_sum fun t _ => P.card_bag_le t).trans <|
+      by simpa using Nat.mul_le_mul_right P.width hScard
     omega
 
 end SimpleGraph

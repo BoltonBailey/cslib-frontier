@@ -14,8 +14,6 @@ public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Combinatorics.SimpleGraph.Maps
 public import Mathlib.Combinatorics.SimpleGraph.Sum
 public import Mathlib.Data.Set.Card
-import Mathlib.Data.Fintype.Sum
-import Mathlib.Data.Multiset.Sum
 
 /-!
 # Color refinement
@@ -129,11 +127,10 @@ the same image under `g`. -/
 theorem _root_.Multiset.map_eq_map_of_ker_le {f : α → β} {g : α → γ}
     (h : Setoid.ker f ≤ Setoid.ker g) {s t : Multiset α} (hst : s.map f = t.map f) :
     s.map g = t.map g := by
-  have hfg : g.FactorsThrough f := fun _ _ hab => h hab
   rcases isEmpty_or_nonempty α with hα | ⟨⟨a⟩⟩
-  · rw [Multiset.eq_zero_of_forall_notMem (s := s) (fun x _ => hα.elim x),
-      Multiset.eq_zero_of_forall_notMem (s := t) (fun x _ => hα.elim x)]
-  · rw [← hfg.extend_comp (fun _ => g a), ← Multiset.map_map, ← Multiset.map_map, hst]
+  · simp [Multiset.eq_zero_of_forall_notMem fun x _ => hα.elim x]
+  · rw [← (show g.FactorsThrough f from fun _ _ hab => h hab).extend_comp (fun _ => g a),
+      ← Multiset.map_map, ← Multiset.map_map, hst]
 
 /-- One round of color refinement: the color of `v` together with the multiset of the colors of
 its neighbors. -/
@@ -197,17 +194,15 @@ theorem colorHistogram_eq [Fintype V] (n : ℕ) :
   rw [colorHistogram]
 
 theorem colorHistogram_zero_const [Fintype V] (c : α) :
-    G.colorHistogram (fun _ => c) 0 = Multiset.replicate (Fintype.card V) c := by
-  change (univ : Finset V).val.map (fun _ => c) = Multiset.replicate (Fintype.card V) c
-  rw [Multiset.map_const', Finset.card_val, Finset.card_univ]
+    G.colorHistogram (fun _ => c) 0 = Multiset.replicate (Fintype.card V) c :=
+  (Multiset.map_const' (univ : Finset V).val c).trans (by simp)
 
 theorem colorHistogram_zero_const_eq_iff [Fintype V] [Fintype W] {H : SimpleGraph W}
     [H.LocallyFinite] (c : α) :
     G.colorHistogram (fun _ => c) 0 = H.colorHistogram (fun _ => c) 0 ↔
       Fintype.card V = Fintype.card W := by
   rw [colorHistogram_zero_const, colorHistogram_zero_const]
-  exact ⟨fun h => by simpa only [Multiset.card_replicate] using congrArg Multiset.card h,
-    fun h => by rw [h]⟩
+  exact (Multiset.replicate_left_injective c).eq_iff
 
 theorem mem_colorHistogram [Fintype V] {n : ℕ} {c : RefinementColor α n} :
     c ∈ G.colorHistogram χ₀ n ↔ ∃ v, G.refinementColoring χ₀ n v = c := by
@@ -234,10 +229,10 @@ theorem ker_refineColoring_le (χ : V → β) : Setoid.ker (G.refineColoring χ)
 
 /-- A round of refinement is monotone in the partition. -/
 theorem ker_refineColoring_mono {χ : V → β} {ψ : V → γ} (h : Setoid.ker χ ≤ Setoid.ker ψ) :
-    Setoid.ker (G.refineColoring χ) ≤ Setoid.ker (G.refineColoring ψ) := by
-  intro v w hvw
-  obtain ⟨h1, h2⟩ := refineColoring_eq_refineColoring_iff.1 hvw
-  exact refineColoring_eq_refineColoring_iff.2 ⟨h h1, Multiset.map_eq_map_of_ker_le h h2⟩
+    Setoid.ker (G.refineColoring χ) ≤ Setoid.ker (G.refineColoring ψ) :=
+  fun _ _ hvw => refineColoring_eq_refineColoring_iff.2
+    ⟨h (refineColoring_eq_refineColoring_iff.1 hvw).1,
+      Multiset.map_eq_map_of_ker_le h (refineColoring_eq_refineColoring_iff.1 hvw).2⟩
 
 /-- A coloring is equitable exactly when a round of refinement does not split its classes. -/
 theorem isEquitable_iff_ker_le {χ : V → β} :
@@ -263,27 +258,20 @@ theorem isEquitable_iff_card_filter [DecidableEq β] {χ : V → β} :
     G.IsEquitable χ ↔ ∀ ⦃v w⦄, χ v = χ w → ∀ c,
       ((G.neighborFinset v).filter (χ · = c)).card =
         ((G.neighborFinset w).filter (χ · = c)).card := by
-  refine forall₂_congr fun v w => imp_congr_right fun _ => ?_
-  rw [Multiset.ext]
-  exact forall_congr' fun c => by
-    simp only [Multiset.count_map, Finset.card_def, Finset.filter_val, eq_comm (a := c)]
-
-private theorem encard_neighborSet_inter (v : V) (p : V → Prop) [DecidablePred p] :
-    (G.neighborSet v ∩ {x | p x}).encard = ((G.neighborFinset v).filter p).card := by
-  rw [← Set.encard_coe_eq_coe_finsetCard, Finset.coe_filter]
-  simp only [mem_neighborFinset]
-  rfl
+  simp only [IsEquitable, Multiset.ext, Multiset.count_map, Finset.card_def, Finset.filter_val,
+    eq_comm]
 
 /-- A partition is equitable exactly when its quotient map is an equitable coloring. -/
 theorem isEquitablePartition_iff_isEquitable_mk {r : Setoid V} :
     G.IsEquitablePartition r ↔ G.IsEquitable (Quotient.mk r) := by
   classical
-  rw [isEquitable_iff_card_filter]
-  refine forall₂_congr fun v w => imp_congr Quotient.eq.symm ⟨fun h c => ?_, fun h u => ?_⟩
-  · refine Quotient.inductionOn c fun u => ?_
-    simpa only [encard_neighborSet_inter, Nat.cast_inj, Quotient.eq, Setoid.comm' r] using h u
-  · simpa only [encard_neighborSet_inter, Nat.cast_inj, Quotient.eq, Setoid.comm' r] using
-      h (Quotient.mk r u)
+  have hcard (v : V) (p : V → Prop) : (G.neighborSet v ∩ {x | p x}).encard =
+      ((G.neighborFinset v).filter p).card := by
+    rw [← Set.encard_coe_eq_coe_finsetCard, Finset.coe_filter]
+    simp only [mem_neighborFinset]
+    rfl
+  simp only [IsEquitablePartition, isEquitable_iff_card_filter, Quotient.forall, Quotient.eq,
+    hcard, Nat.cast_inj, Setoid.comm' r]
 
 /-- The partition into the color classes of `χ` is equitable exactly when `χ` is. -/
 theorem isEquitablePartition_ker_iff {χ : V → β} :
@@ -323,19 +311,15 @@ theorem isEquitable_refinementColoring_iff {n : ℕ} :
 theorem ker_refinementColoring_eq_of_succ_eq {n : ℕ}
     (h : Setoid.ker (G.refinementColoring χ₀ (n + 1)) = Setoid.ker (G.refinementColoring χ₀ n))
     {m : ℕ} (hm : n ≤ m) :
-    Setoid.ker (G.refinementColoring χ₀ m) = Setoid.ker (G.refinementColoring χ₀ n) := by
-  induction m, hm using Nat.le_induction with
-  | base => rfl
-  | succ k _ ih =>
-    exact (le_antisymm (ker_refineColoring_mono ih.le) (ker_refineColoring_mono ih.ge)).trans h
+    Setoid.ker (G.refinementColoring χ₀ m) = Setoid.ker (G.refinementColoring χ₀ n) :=
+  Nat.le_induction rfl (fun _ _ ih =>
+    (le_antisymm (ker_refineColoring_mono ih.le) (ker_refineColoring_mono ih.ge)).trans h) m hm
 
 /-- An equitable partition refining the initial coloring refines the coloring of every round. -/
 theorem IsEquitable.ker_le_ker_refinementColoring {ψ : V → β} (hψ : G.IsEquitable ψ)
     (h : Setoid.ker ψ ≤ Setoid.ker χ₀) (n : ℕ) :
-    Setoid.ker ψ ≤ Setoid.ker (G.refinementColoring χ₀ n) := by
-  induction n with
-  | zero => exact h
-  | succ n ih => exact (isEquitable_iff_ker_le.1 hψ).trans (ker_refineColoring_mono ih)
+    Setoid.ker ψ ≤ Setoid.ker (G.refinementColoring χ₀ n) :=
+  Nat.rec h (fun _ ih => (isEquitable_iff_ker_le.1 hψ).trans (ker_refineColoring_mono ih)) n
 
 end Refinement
 
@@ -373,18 +357,14 @@ theorem ker_refinementColoring_eq {m : ℕ}
     rw [ker_refinementColoring_eq_of_succ_eq h (hi.trans hm),
       ker_refinementColoring_eq_of_succ_eq h hi]
   by_contra! hne
-  have key (i : ℕ) (hi : i ≤ N + 1) :
-      blocks (Setoid.ker χ₀) + i ≤ blocks (Setoid.ker (G.refinementColoring χ₀ i)) := by
-    induction i with
-    | zero => exact le_rfl
-    | succ i ih =>
-      have := blocks_ker_refinementColoring_lt_succ (hne i (by omega))
-      have := ih (by omega)
-      omega
-  have h1 := key (N + 1) le_rfl
-  have h2 := blocks_le_card (Setoid.ker (G.refinementColoring χ₀ (N + 1)))
-  have h3 := blocks_le_card (Setoid.ker χ₀)
-  rw [Nat.card_eq_fintype_card] at h2 h3
+  have key : ∀ i ≤ N + 1,
+      blocks (Setoid.ker χ₀) + i ≤ blocks (Setoid.ker (G.refinementColoring χ₀ i)) :=
+    Nat.rec (fun _ => le_rfl) fun i ih hi => Nat.succ_le_of_lt ((ih (by omega)).trans_lt
+      (blocks_ker_refinementColoring_lt_succ (hne i (by omega))))
+  have := key (N + 1) le_rfl
+  have := (Nat.card_eq_fintype_card (α := V)) ▸
+    blocks_le_card (Setoid.ker (G.refinementColoring χ₀ (N + 1)))
+  have := (Nat.card_eq_fintype_card (α := V)) ▸ blocks_le_card (Setoid.ker χ₀)
   omega
 
 /-- From round `|V|` on, the partition is that of the stable coloring. -/
@@ -411,11 +391,11 @@ theorem IsEquitable.ker_le_ker_stableColoring {ψ : V → β} (hψ : G.IsEquitab
 equitable partition refining the initial coloring. -/
 theorem isGreatest_ker_stableColoring :
     IsGreatest {r : Setoid V | r ≤ Setoid.ker χ₀ ∧ G.IsEquitablePartition r}
-      (Setoid.ker (G.stableColoring χ₀)) := by
-  refine ⟨⟨ker_stableColoring_le, isEquitablePartition_ker_iff.2 isEquitable_stableColoring⟩,
-    fun r ⟨hr, hq⟩ => ?_⟩
-  rw [← Setoid.ker_mk_eq r] at hr ⊢
-  exact (isEquitablePartition_iff_isEquitable_mk.1 hq).ker_le_ker_stableColoring hr
+      (Setoid.ker (G.stableColoring χ₀)) :=
+  ⟨⟨ker_stableColoring_le, isEquitablePartition_ker_iff.2 isEquitable_stableColoring⟩,
+    fun r ⟨hr, hq⟩ => Setoid.ker_mk_eq r ▸
+      (isEquitablePartition_iff_isEquitable_mk.1 hq).ker_le_ker_stableColoring
+        ((Setoid.ker_mk_eq r).symm ▸ hr)⟩
 
 end Stabilization
 
@@ -429,9 +409,8 @@ variable {G : SimpleGraph V} [G.LocallyFinite] {H : SimpleGraph W} [H.LocallyFin
 theorem Iso.neighborFinset_apply (e : G ≃g H) (v : V) :
     H.neighborFinset (e v) = (G.neighborFinset v).map e.toEquiv.toEmbedding := by
   ext w
-  obtain ⟨w, rfl⟩ := e.surjective w
-  simp only [mem_neighborFinset, mem_map_equiv, Iso.map_adj_iff]
-  erw [e.toEquiv.symm_apply_apply]
+  simpa [mem_map_equiv, ← RelIso.coe_fn_toEquiv] using
+    e.map_adj_iff (v := v) (w := e.toEquiv.symm w)
 
 /-- An embedding that maps the neighbors of every `v` onto the neighbors of its image transports
 every round of color refinement. -/
@@ -441,10 +420,7 @@ theorem refinementColoring_apply_of_neighborFinset_map (f : V ↪ W)
     H.refinementColoring ψ₀ n (f v) = G.refinementColoring χ₀ n v := by
   induction n generalizing v with
   | zero => exact h₀ v
-  | succ n ih =>
-    simp only [refinementColoring_succ, refineColoring, ih, hf, Finset.map_val, Multiset.map_map,
-      Function.comp_def]
-    rfl
+  | succ n ih => exact show (_, _) = (_, _) from Prod.ext (ih v) (by simp [hf, ih])
 
 /-- An isomorphism of colored graphs preserves the colors of every round. -/
 theorem Iso.refinementColoring_apply (e : G ≃g H) {χ₀ : V → α} {ψ₀ : W → α}
@@ -460,8 +436,7 @@ theorem Iso.colorHistogram_eq (e : G ≃g H) {χ₀ : V → α} {ψ₀ : W → �
     H.colorHistogram ψ₀ n = G.colorHistogram χ₀ n := by
   rw [colorHistogram, colorHistogram, ← Finset.map_univ_equiv e.toEquiv, Finset.map_val,
     Multiset.map_map]
-  congr 1
-  exact funext (e.refinementColoring_apply h₀ n)
+  exact congrArg (Multiset.map · univ.val) (funext (e.refinementColoring_apply h₀ n))
 
 /-- **Soundness of the color refinement test** for colored graphs: if the color histograms differ
 in some round, then no isomorphism preserves the initial colors. -/
@@ -530,10 +505,8 @@ variable {G : SimpleGraph V} [G.LocallyFinite]
 
 /-- The color of round `n + k` determines the color of round `n`. -/
 theorem truncate_refinementColoring (χ₀ : V → α) (n k : ℕ) (v : V) :
-    (G.refinementColoring χ₀ (n + k) v).truncate n k = G.refinementColoring χ₀ n v := by
-  induction k with
-  | zero => rfl
-  | succ k ih => exact ih
+    (G.refinementColoring χ₀ (n + k) v).truncate n k = G.refinementColoring χ₀ n v :=
+  Nat.rec rfl (fun _ ih => ih) k
 
 /-- Colors that agree in some round agree in every earlier round. -/
 theorem refinementColoring_eq_of_le {H : SimpleGraph W} [H.LocallyFinite] {χ₀ : V → α}
@@ -579,16 +552,14 @@ theorem forall_refinementColoring_eq_iff {χ₀ : V → α} {ψ₀ : W → α} {
       G.refinementColoring χ₀ (Fintype.card V + Fintype.card W) v =
         H.refinementColoring ψ₀ (Fintype.card V + Fintype.card W) w := by
   classical
-  refine ⟨fun h => h _, fun h m => ?_⟩
-  rcases le_total m (Fintype.card V + Fintype.card W) with hm | hm
-  · exact refinementColoring_eq_of_le hm h
-  let χ : V ⊕ W → α := Sum.elim χ₀ ψ₀
-  have hm' : (G ⊕g H).refinementColoring χ m (.inl v) =
-      (G ⊕g H).refinementColoring χ m (.inr w) :=
-    ker_refinementColoring_sum_le hm (by
+  refine ⟨fun h => h _, fun h m =>
+    (le_total m _).elim (refinementColoring_eq_of_le · h) fun hm => ?_⟩
+  have hle := ker_refinementColoring_sum_le (G := G) (H := H) (χ₀ := χ₀) (ψ₀ := ψ₀) hm
+  simpa only [Setoid.ker_def, refinementColoring_sum_inl, refinementColoring_sum_inr,
+    Sum.elim_comp_inl, Sum.elim_comp_inr] using
+    hle (show Setoid.ker _ (.inl v) (.inr w) by
       simpa only [Setoid.ker_def, refinementColoring_sum_inl, refinementColoring_sum_inr,
         Sum.elim_comp_inl, Sum.elim_comp_inr] using h)
-  rwa [refinementColoring_sum_inl, refinementColoring_sum_inr] at hm'
 
 /-- Color refinement distinguishes two graphs in some round exactly when it distinguishes them in
 round `|V| + |W|`. The proof runs color refinement on the disjoint union, whose partition is stable
@@ -598,18 +569,14 @@ theorem forall_colorHistogram_eq_iff {χ₀ : V → α} {ψ₀ : W → α} :
       G.colorHistogram χ₀ (Fintype.card V + Fintype.card W) =
         H.colorHistogram ψ₀ (Fintype.card V + Fintype.card W) := by
   classical
-  refine ⟨fun h => h _, fun h m => ?_⟩
-  rcases le_total m (Fintype.card V + Fintype.card W) with hm | hm
-  · exact colorHistogram_eq_of_le hm h
-  let χ : V ⊕ W → α := Sum.elim χ₀ ψ₀
-  have hG (n : ℕ) : G.colorHistogram χ₀ n =
-      ((univ : Finset V).val.map Sum.inl).map ((G ⊕g H).refinementColoring χ n) := by
-    simp [colorHistogram, Multiset.map_map, Function.comp_def, refinementColoring_sum_inl, χ]
-  have hH (n : ℕ) : H.colorHistogram ψ₀ n =
-      ((univ : Finset W).val.map Sum.inr).map ((G ⊕g H).refinementColoring χ n) := by
-    simp [colorHistogram, Multiset.map_map, Function.comp_def, refinementColoring_sum_inr, χ]
-  rw [hG, hH] at h ⊢
-  exact Multiset.map_eq_map_of_ker_le (ker_refinementColoring_sum_le hm) h
+  refine ⟨fun h => h _, fun h m => (le_total m _).elim (colorHistogram_eq_of_le · h) fun hm => ?_⟩
+  simpa [colorHistogram, Multiset.map_map, Function.comp_def,
+    refinementColoring_sum_inl, refinementColoring_sum_inr] using
+    Multiset.map_eq_map_of_ker_le (s := (univ : Finset V).val.map Sum.inl)
+      (t := (univ : Finset W).val.map Sum.inr)
+      (ker_refinementColoring_sum_le (G := G) (H := H) (χ₀ := χ₀) (ψ₀ := ψ₀) hm) (by
+      simpa [colorHistogram, Multiset.map_map, Function.comp_def,
+        refinementColoring_sum_inl, refinementColoring_sum_inr] using h)
 
 end Completeness
 
@@ -629,9 +596,8 @@ private theorem refinementColoring_of_isRegularOfDegree {G : SimpleGraph V} [G.L
   induction n generalizing v with
   | zero => rfl
   | succ n ih =>
-    simp only [refinementColoring_succ, refineColoring_apply, funext ih, Multiset.map_const',
-      Finset.card_val, card_neighborFinset_eq_degree, hG.degree_eq, regularColor]
-    rfl
+    exact show (_, _) = (_, _) from
+      Prod.ext (ih v) (by simp [ih, Multiset.map_const', hG.degree_eq])
 
 /-- **Incompleteness of the color refinement test**: two `d`-regular graphs with the same number of
 vertices have the same color histograms in every round. -/
@@ -639,10 +605,8 @@ theorem IsRegularOfDegree.colorHistogram_eq [Fintype V] [Fintype W] {G : SimpleG
     [G.LocallyFinite] {H : SimpleGraph W} [H.LocallyFinite] {d : ℕ} (hG : G.IsRegularOfDegree d)
     (hH : H.IsRegularOfDegree d) (hcard : Fintype.card V = Fintype.card W) (n : ℕ) :
     G.colorHistogram (fun _ => ()) n = H.colorHistogram (fun _ => ()) n := by
-  rw [colorHistogram, colorHistogram, funext (refinementColoring_of_isRegularOfDegree hG n),
-    funext (refinementColoring_of_isRegularOfDegree hH n), Multiset.map_const',
-    Multiset.map_const', Finset.card_val, Finset.card_val, Finset.card_univ, Finset.card_univ,
-    hcard]
+  simp [colorHistogram, refinementColoring_of_isRegularOfDegree hG,
+    refinementColoring_of_isRegularOfDegree hH, hcard]
 
 end Regular
 

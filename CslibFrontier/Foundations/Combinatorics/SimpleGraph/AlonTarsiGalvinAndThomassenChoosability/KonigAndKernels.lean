@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AlonTarsiGalvinAndThomassenChoosability.AlonTarsi
 
-import CslibFrontier.Tactic.FinsetCard
-import CslibFrontier.Tactic.UpdateSimp
-
 /-!
 # Kernel-Perfect Orientations and Kőnig's Bipartite Edge-Coloring Theorem
 
@@ -56,78 +53,51 @@ universe u
     (D : GraphOrientation G) : Prop :=
   ∀ S : Finset V, ∃ K : Finset V, D.IsKernel S K
 
-private lemma kernelPerfect_sdiff_list_bound {V : Type u} [DecidableEq V] {G : SimpleGraph V}
-    {D : GraphOrientation G} {S K : Finset V} {L : V → Finset ℕ} {a : ℕ}
-    (hL : ∀ v ∈ S, (S.filter fun w => D.arc v w = true).card + 1 ≤ (L v).card)
-    (hKS : K ⊆ S) (hKabs : ∀ u ∈ S.filter (fun v => a ∈ L v), u ∉ K → ∃ v ∈ K, D.arc u v = true) :
-    ∀ v ∈ S \ K,
-      ((S \ K).filter fun w => D.arc v w = true).card + 1 ≤ ((L v).erase a).card := by
-  intro v hv
-  have ⟨hvS, hvK⟩ := Finset.mem_sdiff.1 hv
-  have hsub : ((S \ K).filter fun w => D.arc v w = true) ⊆
-      (S.filter fun w => D.arc v w = true) :=
-    Finset.filter_subset_filter _ Finset.sdiff_subset
-  by_cases hav : a ∈ L v
-  · obtain ⟨w, hwK, hvw⟩ := hKabs v (Finset.mem_filter.2 ⟨hvS, hav⟩) hvK
-    have hw1 : w ∈ S.filter fun w => D.arc v w = true := Finset.mem_filter.2 ⟨hKS hwK, hvw⟩
-    have hw2 : w ∉ (S \ K).filter fun w => D.arc v w = true := fun h =>
-      (Finset.mem_sdiff.1 (Finset.mem_filter.1 h).left).right hwK
-    have hL_v := hL v hvS
-    finset_card
-  · rw [Finset.erase_eq_of_notMem hav]
-    exact (Nat.add_le_add_right (Finset.card_le_card hsub) 1).trans (hL v hvS)
-
 /-- Bondy–Boppana–Siegel kernel-perfect list-coloring lemma (`[Galvin1995]`): every
 kernel-perfect orientation `D` of `G` witnesses `(D.arcOutdeg + 1)`-choosability. -/
 theorem isSizeChoosable_of_isKernelPerfect {V : Type u} [Fintype V]
     {G : SimpleGraph V} (D : GraphOrientation G) (hkp : D.IsKernelPerfect) :
     IsSizeChoosable G fun v => D.arcOutdeg v + 1 := by
   classical
-  have hmain : ∀ n : ℕ, ∀ S : Finset V, S.card = n → ∀ L : V → Finset ℕ,
+  suffices ∀ S : Finset V, ∀ L : V → Finset ℕ,
       (∀ v ∈ S, (S.filter fun w => D.arc v w = true).card + 1 ≤ (L v).card) →
-      ∃ c : V → ℕ, (∀ v ∈ S, c v ∈ L v) ∧ ∀ u ∈ S, ∀ v ∈ S, G.Adj u v → c u ≠ c v := by
-    intro n
-    induction n using Nat.strong_induction_on with
-    | ind n ih =>
-      intro S hScard L hL
-      rcases S.eq_empty_or_nonempty with rfl | ⟨v₀, hv₀⟩
-      · exact ⟨fun _ => 0, fun _ h => absurd h (Finset.notMem_empty _),
-          fun _ h => absurd h (Finset.notMem_empty _)⟩
-      · obtain ⟨a, ha⟩ := Finset.card_pos.1 (show 0 < (L v₀).card by
-          have := hL v₀ hv₀
-          omega)
-        let Sa : Finset V := S.filter fun v => a ∈ L v
-        obtain ⟨K, hKSa, hKind, hKabs⟩ := hkp Sa
-        have hKS : K ⊆ S := hKSa.trans (Finset.filter_subset _ S)
-        have hKne : K.Nonempty := by
-          by_cases hv₀K : v₀ ∈ K
-          · exact ⟨v₀, hv₀K⟩
-          · obtain ⟨w, hwK, _⟩ := hKabs v₀ (Finset.mem_filter.2 ⟨hv₀, ha⟩) hv₀K
-            exact ⟨w, hwK⟩
-        have hlt : (S \ K).card < n := by
-          rw [← hScard]
-          finset_card
-        obtain ⟨c', hc'mem, hc'adj⟩ := ih (S \ K).card hlt (S \ K) rfl (fun v => (L v).erase a)
-          (kernelPerfect_sdiff_list_bound hL hKS hKabs)
-        let c : V → ℕ := fun v => if v ∈ K then a else c' v
-        refine ⟨c, fun v hv => ?_, fun u hu v hv huv => ?_⟩
-        · dsimp only [c]
-          split_ifs with hvK
-          · exact (Finset.mem_filter.1 (hKSa hvK)).right
-          · exact Finset.mem_of_mem_erase (hc'mem v (Finset.mem_sdiff.2 ⟨hv, hvK⟩))
-        · dsimp only [c]
-          by_cases huK : u ∈ K <;> by_cases hvK : v ∈ K <;> simp only [huK, hvK, ↓reduceIte]
-          · rcases (D.adj_iff_arc u v).1 huv with h | h <;>
-              simp [hKind _ huK _ hvK, hKind _ hvK _ huK] at h
-          · exact fun hEq =>
-              (Finset.mem_erase.1 (hc'mem v (Finset.mem_sdiff.2 ⟨hv, hvK⟩))).left hEq.symm
-          · exact fun hEq =>
-              (Finset.mem_erase.1 (hc'mem u (Finset.mem_sdiff.2 ⟨hu, huK⟩))).left hEq
-          · exact hc'adj u (Finset.mem_sdiff.2 ⟨hu, huK⟩) v (Finset.mem_sdiff.2 ⟨hv, hvK⟩) huv
-  intro L hL
-  obtain ⟨c, hcmem, hcadj⟩ := hmain (Finset.univ : Finset V).card Finset.univ rfl L fun v _ => hL v
-  exact ⟨c, fun v => hcmem v (Finset.mem_univ v),
-    fun u v huv => hcadj u (Finset.mem_univ u) v (Finset.mem_univ v) huv⟩
+      ∃ c : V → ℕ, (∀ v ∈ S, c v ∈ L v) ∧ ∀ u ∈ S, ∀ v ∈ S, G.Adj u v → c u ≠ c v from
+    fun L hL => by
+      simpa [IsProperListColoring, GraphOrientation.arcOutdeg] using
+        this Finset.univ L (by simpa [GraphOrientation.arcOutdeg] using hL)
+  refine Finset.strongInduction fun S ih L hL => ?_
+  rcases S.eq_empty_or_nonempty with rfl | ⟨v₀, hv₀⟩
+  · exact ⟨0, by simp⟩
+  · obtain ⟨a, ha⟩ := Finset.card_pos.1 (Nat.lt_of_lt_of_le (Nat.succ_pos _) (hL v₀ hv₀))
+    obtain ⟨K, hKSa, hKind, hKabs⟩ := hkp (S.filter fun v => a ∈ L v)
+    have hKS : K ⊆ S := hKSa.trans (Finset.filter_subset _ _)
+    have hKne : K.Nonempty := if h : v₀ ∈ K then ⟨v₀, h⟩ else
+      (hKabs v₀ (Finset.mem_filter.2 ⟨hv₀, ha⟩) h).imp fun _ => And.left
+    obtain ⟨c', hc'm, hc'a⟩ := ih (S \ K) (Finset.sdiff_ssubset hKS hKne)
+      (fun v => (L v).erase a) fun v hv => by
+        have ⟨hvS, hvK⟩ := Finset.mem_sdiff.1 hv
+        have hsub := Finset.filter_subset_filter (D.arc v · = true)
+          (Finset.sdiff_subset (s := S) (t := K))
+        have := hL v hvS
+        by_cases hav : a ∈ L v
+        · obtain ⟨w, hwK, hvw⟩ := hKabs v (Finset.mem_filter.2 ⟨hvS, hav⟩) hvK
+          have := Finset.card_lt_card (Finset.ssubset_iff_of_subset hsub |>.2
+            ⟨w, Finset.mem_filter.2 ⟨hKS hwK, hvw⟩, by simp [hwK]⟩)
+          have := Finset.card_erase_of_mem hav
+          omega
+        · rw [Finset.erase_eq_of_notMem hav]
+          have := Finset.card_le_card hsub
+          omega
+    refine ⟨fun v => if v ∈ K then a else c' v,
+      fun v hv => if hvK : v ∈ K then by simpa [hvK] using (Finset.mem_filter.1 (hKSa hvK)).2
+        else by simpa [hvK] using Finset.mem_of_mem_erase (hc'm v (Finset.mem_sdiff.2 ⟨hv, hvK⟩)),
+      fun u hu v hv huv => ?_⟩
+    dsimp only
+    split_ifs with huK hvK hvK
+    · rcases (D.adj_iff_arc u v).1 huv with h | h <;> grind
+    · exact Ne.symm (Finset.ne_of_mem_erase (hc'm v (Finset.mem_sdiff.2 ⟨hv, hvK⟩)))
+    · exact Finset.ne_of_mem_erase (hc'm u (Finset.mem_sdiff.2 ⟨hu, huK⟩))
+    · exact hc'a u (Finset.mem_sdiff.2 ⟨hu, huK⟩) v (Finset.mem_sdiff.2 ⟨hv, hvK⟩) huv
 
 /-- Maximum degree of a finite bipartite edge set `E : Finset (A × B)`. -/
 @[expose] def bipMaxDegree {A B : Type u} [Fintype A] [Fintype B] [DecidableEq A] [DecidableEq B]
@@ -140,18 +110,6 @@ private def IsBipEdgeColoring {A B : Type u} (E : Finset (A × B)) (Δ : ℕ)
   (∀ e ∈ E, col e < Δ) ∧
     ∀ e₁ ∈ E, ∀ e₂ ∈ E, e₁ ≠ e₂ → (e₁.fst = e₂.fst ∨ e₁.snd = e₂.snd) → col e₁ ≠ col e₂
 
-private lemma IsBipEdgeColoring.inj_fst {A B : Type u} {E : Finset (A × B)} {Δ : ℕ}
-    {col : A × B → ℕ} (h : IsBipEdgeColoring E Δ col) {a₁ a₂ : A} {b : B}
-    (h1 : (a₁, b) ∈ E) (h2 : (a₂, b) ∈ E) (hc : col (a₁, b) = col (a₂, b)) : a₁ = a₂ :=
-  by_contra fun hne => h.right (a₁, b) h1 (a₂, b) h2 (fun he => hne (congrArg Prod.fst he))
-    (Or.inr rfl) hc
-
-private lemma IsBipEdgeColoring.inj_snd {A B : Type u} {E : Finset (A × B)} {Δ : ℕ}
-    {col : A × B → ℕ} (h : IsBipEdgeColoring E Δ col) {a : A} {b₁ b₂ : B}
-    (h1 : (a, b₁) ∈ E) (h2 : (a, b₂) ∈ E) (hc : col (a, b₁) = col (a, b₂)) : b₁ = b₂ :=
-  by_contra fun hne => h.right (a, b₁) h1 (a, b₂) h2 (fun he => hne (congrArg Prod.snd he))
-    (Or.inl rfl) hc
-
 private lemma exists_missing_color_of_insert_sup_le {α β : Type*} [Fintype β]
     [DecidableEq α] [DecidableEq β] {E : Finset α} {e₀ : α} (he₀ : e₀ ∉ E)
     (col : α → ℕ) (f : α → β) {Δ : ℕ}
@@ -159,208 +117,83 @@ private lemma exists_missing_color_of_insert_sup_le {α β : Type*} [Fintype β]
       ((insert e₀ E).filter fun e => f e = y).card) ≤ Δ) :
     ∃ c < Δ, ∀ e ∈ E, f e = f e₀ → col e ≠ c := by
   have hle : ((insert e₀ E).filter fun e => f e = f e₀).card ≤ Δ :=
-    Finset.sup_le_iff.1 hsup (f e₀) (Finset.mem_univ (f e₀))
+    Finset.sup_le_iff.1 hsup (f e₀) (Finset.mem_univ _)
   rw [Finset.filter_insert, ite_eq_left rfl,
-    Finset.card_insert_of_notMem (fun h => he₀ (Finset.mem_filter.1 h).left)] at hle
-  have hcard : ((E.filter fun e => f e = f e₀).image col).card < (Finset.range Δ).card := by
-    rw [Finset.card_range]
-    exact Finset.card_image_le.trans_lt (by omega)
-  obtain ⟨c, hc⟩ := Finset.card_pos.1 (show 0 <
-      (Finset.range Δ \ (E.filter fun e => f e = f e₀).image col).card by finset_card)
-  exact ⟨c, Finset.mem_range.1 (Finset.mem_sdiff.1 hc).left, fun e he hfx hEq =>
-    (Finset.mem_sdiff.1 hc).right (Finset.mem_image.2 ⟨e, Finset.mem_filter.2 ⟨he, hfx⟩, hEq⟩)⟩
+    Finset.card_insert_of_notMem fun h => he₀ (Finset.mem_filter.1 h).1] at hle
+  obtain ⟨c, hc, hnc⟩ := Finset.exists_mem_notMem_of_card_lt_card
+    ((Finset.card_image_le.trans_lt hle).trans_eq (Finset.card_range Δ).symm)
+  exact ⟨c, Finset.mem_range.1 hc, fun e he hfx hEq =>
+    hnc (Finset.mem_image.2 ⟨e, Finset.mem_filter.2 ⟨he, hfx⟩, hEq⟩)⟩
 
 private lemma bipEdgeColoring_insert {A B : Type u} [DecidableEq A] [DecidableEq B]
     {E : Finset (A × B)} {a₀ : A} {b₀ : B} (he₀ : (a₀, b₀) ∉ E) {Δ c : ℕ}
     {col : A × B → ℕ} (hcol : IsBipEdgeColoring E Δ col) (hc_lt : c < Δ)
     (hcA : ∀ e ∈ E, e.fst = a₀ → col e ≠ c) (hcB : ∀ e ∈ E, e.snd = b₀ → col e ≠ c) :
-    ∃ col' : A × B → ℕ, IsBipEdgeColoring (insert (a₀, b₀) E) Δ col' := by
-  have hne_of {e} (he : e ∈ E) : e ≠ (a₀, b₀) := fun h => he₀ (h ▸ he)
-  refine ⟨Function.update col (a₀, b₀) c, fun e he => ?_, fun e₁ he₁ e₂ he₂ hne hsh => ?_⟩
-  · rcases Finset.mem_insert.1 he with rfl | heE
-    · simpa using hc_lt
-    · simpa [hne_of heE] using hcol.left e heE
-  · rcases Finset.mem_insert.1 he₁ with rfl | he₁E <;>
-      rcases Finset.mem_insert.1 he₂ with rfl | he₂E
-    · exact absurd rfl hne
-    · have := hne_of he₂E
-      update_simp
-      exact hsh.elim (fun hf => (hcA e₂ he₂E hf.symm).symm) (fun hs => (hcB e₂ he₂E hs.symm).symm)
-    · have := hne_of he₁E
-      update_simp
-      exact hsh.elim (fun hf => hcA e₁ he₁E hf) (fun hs => hcB e₁ he₁E hs)
-    · have := hne_of he₁E
-      have := hne_of he₂E
-      update_simp
-      exact hcol.right e₁ he₁E e₂ he₂E hne hsh
+    ∃ col' : A × B → ℕ, IsBipEdgeColoring (insert (a₀, b₀) E) Δ col' :=
+  ⟨fun e => if e = (a₀, b₀) then c else col e,
+    fun e he => (Finset.mem_insert.1 he).elim (by grind) (fun h => by grind [hcol.1 e h]),
+    fun e₁ h1 e₂ h2 hne hsh => by
+      rcases Finset.mem_insert.1 h1 with rfl | h1 <;>
+        rcases Finset.mem_insert.1 h2 with rfl | h2 <;> grind [hcol.2]⟩
 
-private lemma option_choose_eq_some_iff {X Y : Type*} (R : X → Y → Prop)
-    [DecidablePred fun x => ∃ y, R x y]
-    (huniq : ∀ x y₁ y₂, R x y₁ → R x y₂ → y₁ = y₂) (x : X) (y : Y) :
-    (if h : ∃ y', R x y' then some h.choose else none) = some y ↔ R x y := by
-  refine ⟨fun h => ?_, fun hxy => ?_⟩
-  · split_ifs at h with hex
-    cases h
-    exact hex.choose_spec
-  · have hex : ∃ y', R x y' := ⟨y, hxy⟩
-    rw [dite_eq_left hex]
-    exact congrArg some (huniq x hex.choose y hex.choose_spec hxy)
-
-private lemma kempe_chain_equiv {A B : Type u}
-    {E : Finset (A × B)} {a₀ : A} {b₀ : B} {Δ cA cB : ℕ} {col : A × B → ℕ}
-    (hcA_miss : ∀ e ∈ E, e.fst = a₀ → col e ≠ cA)
-    (hcB_miss : ∀ e ∈ E, e.snd = b₀ → col e ≠ cB)
-    (hcol : IsBipEdgeColoring E Δ col)
-    {nextB : A → Option B} {nextA : B → Option A}
-    (hnextB_iff : ∀ a b, nextB a = some b ↔ (a, b) ∈ E ∧ col (a, b) = cB)
-    (hnextA_iff : ∀ b a, nextA b = some a ↔ (a, b) ∈ E ∧ col (a, b) = cA) :
-    let seqA : ℕ → Option A := fun k =>
-      Nat.rec (some a₀) (fun _ prev => (prev.bind nextB).bind nextA) k
-    let seqB : ℕ → Option B := fun k => (seqA k).bind nextB
-    (∀ k : ℕ, seqB k ≠ some b₀) ∧
-      ∀ a b, (a, b) ∈ E → (col (a, b) = cA ∨ col (a, b) = cB) →
-        ((∃ k, seqA k = some a) ↔ (∃ k, seqB k = some b)) := by
-  intro seqA seqB
-  refine ⟨fun k hEq => ?_, fun a b hab hce => ?_⟩
-  · cases hA : seqA k with
-    | none => simp [seqB, hA] at hEq
-    | some a =>
-      simp only [seqB, hA, Option.bind_some] at hEq
-      have ⟨hab, hc⟩ := (hnextB_iff a b₀).1 hEq
-      exact hcB_miss (a, b₀) hab rfl hc
-  · rcases hce with hc1 | hc2
-    · refine ⟨fun ⟨k, hk⟩ => ?_, fun ⟨k, hk⟩ => ⟨k + 1, by
-        change (seqB k).bind nextA = some a
-        rw [hk, Option.bind_some, (hnextA_iff b a).2 ⟨hab, hc1⟩]⟩⟩
-      rcases k with _ | k
-      · exact absurd hc1 (hcA_miss (a, b) hab (Option.some.inj hk).symm)
-      · change (seqB k).bind nextA = some a at hk
-        cases hB : seqB k with
-        | none => simp [hB] at hk
-        | some b' =>
-          rw [hB, Option.bind_some] at hk
-          have ⟨hE1, h1⟩ := (hnextA_iff b' a).1 hk
-          exact ⟨k, hB.trans (congrArg some (hcol.inj_snd hE1 hab (h1.trans hc1.symm)))⟩
-    · refine ⟨fun ⟨k, hk⟩ => ⟨k, by simp [seqB, hk, (hnextB_iff a b).2 ⟨hab, hc2⟩]⟩,
-        fun ⟨k, hk⟩ => ?_⟩
-      cases hA : seqA k with
-      | none => simp [seqB, hA] at hk
-      | some a' =>
-        simp only [seqB, hA, Option.bind_some] at hk
-        have ⟨hE1, h1⟩ := (hnextB_iff a' b).1 hk
-        exact ⟨k, hA.trans (congrArg some (hcol.inj_fst hE1 hab (h1.trans hc2.symm)))⟩
-
-private lemma kempe_swap_coloring_valid {A B : Type u}
-    {E : Finset (A × B)} {Δ cA cB : ℕ} {col : A × B → ℕ}
-    (hcA_lt : cA < Δ) (hcB_lt : cB < Δ) (hcol : IsBipEdgeColoring E Δ col)
-    {inKA : A → Prop} {inKB : B → Prop}
-    (hKA_iff_KB : ∀ a b, (a, b) ∈ E → (col (a, b) = cA ∨ col (a, b) = cB) → (inKA a ↔ inKB b)) :
-    IsBipEdgeColoring E Δ fun e =>
-      @ite ℕ (inKA e.fst) (Classical.propDecidable _) (Equiv.swap cA cB (col e)) (col e) := by
-  let col1 : A × B → ℕ := fun e =>
-    @ite ℕ (inKA e.fst) (Classical.propDecidable _) (Equiv.swap cA cB (col e)) (col e)
-  change IsBipEdgeColoring E Δ col1
-  have heq_of_ne (e) (h1 : col e ≠ cA) (h2 : col e ≠ cB) : col1 e = col e := by
-    by_cases hK : inKA e.fst <;> simp [col1, hK, Equiv.swap_apply_of_ne_of_ne h1 h2]
-  have hmem (e) (h : col e = cA ∨ col e = cB) : col1 e = cA ∨ col1 e = cB := by
-    by_cases hK : inKA e.fst <;> rcases h with h | h <;> simp [col1, hK, h]
-  refine ⟨fun e he => ?_, fun e₁ he₁ e₂ he₂ hne hsh => ?_⟩
-  · by_cases hK : inKA e.fst
-    · simp only [col1, hK, ↓reduceIte, Equiv.swap_apply_def]
-      split_ifs <;> first | exact hcB_lt | exact hcA_lt | exact hcol.left e he
-    · simpa [col1, hK] using hcol.left e he
-  · have hne_old : col e₁ ≠ col e₂ := hcol.right e₁ he₁ e₂ he₂ hne hsh
-    rcases hsh with hfst | hsnd
-    · by_cases hK : inKA e₁.fst <;> simp [col1, ← hfst, hK, hne_old]
-    · by_cases h1 : col e₁ = cA ∨ col e₁ = cB <;> by_cases h2 : col e₂ = cA ∨ col e₂ = cB
-      · have hequiv : inKA e₁.fst ↔ inKA e₂.fst := by
-          rw [hKA_iff_KB e₁.fst e₁.snd he₁ h1, hsnd, ← hKA_iff_KB e₂.fst e₂.snd he₂ h2]
-        by_cases hK : inKA e₁.fst
-        · simp [col1, hK, hequiv.1 hK, hne_old]
-        · simp [col1, hK, mt hequiv.2 hK, hne_old]
-      · push Not at h2
-        rw [heq_of_ne e₂ h2.left h2.right]
-        exact (hmem e₁ h1).elim (· ▸ h2.left.symm) (· ▸ h2.right.symm)
-      · push Not at h1
-        rw [heq_of_ne e₁ h1.left h1.right]
-        exact (hmem e₂ h2).elim (· ▸ h1.left) (· ▸ h1.right)
-      · push Not at h1 h2
-        rw [heq_of_ne e₁ h1.left h1.right, heq_of_ne e₂ h2.left h2.right]
-        exact hne_old
-
-private lemma konig_insert_kempe_step {A B : Type u} [DecidableEq A] [DecidableEq B]
-    {E : Finset (A × B)} {a₀ : A} {b₀ : B} (he₀ : (a₀, b₀) ∉ E) {Δ cA cB : ℕ}
-    (hceq : cA ≠ cB) (hcA_lt : cA < Δ) (hcB_lt : cB < Δ) {col : A × B → ℕ}
-    (hcol : IsBipEdgeColoring E Δ col)
-    (hcA_miss : ∀ e ∈ E, e.fst = a₀ → col e ≠ cA)
-    (hcB_miss : ∀ e ∈ E, e.snd = b₀ → col e ≠ cB) :
-    ∃ col' : A × B → ℕ, IsBipEdgeColoring (insert (a₀, b₀) E) Δ col' := by
-  classical
-  let nextB : A → Option B := fun a =>
-    if h : ∃ b : B, (a, b) ∈ E ∧ col (a, b) = cB then some h.choose else none
-  let nextA : B → Option A := fun b =>
-    if h : ∃ a : A, (a, b) ∈ E ∧ col (a, b) = cA then some h.choose else none
-  have hnextB_iff (a : A) (b : B) : nextB a = some b ↔ (a, b) ∈ E ∧ col (a, b) = cB :=
-    option_choose_eq_some_iff (fun a b => (a, b) ∈ E ∧ col (a, b) = cB) (fun _ _ _ h1 h2 =>
-      hcol.inj_snd h1.left h2.left (h1.right.trans h2.right.symm)) a b
-  have hnextA_iff (b : B) (a : A) : nextA b = some a ↔ (a, b) ∈ E ∧ col (a, b) = cA :=
-    option_choose_eq_some_iff (fun b a => (a, b) ∈ E ∧ col (a, b) = cA) (fun _ _ _ h1 h2 =>
-      hcol.inj_fst h1.left h2.left (h1.right.trans h2.right.symm)) b a
-  have ⟨hseqB_ne_b₀, hKA_iff_KB⟩ :=
-    kempe_chain_equiv hcA_miss hcB_miss hcol hnextB_iff hnextA_iff
-  let seqA : ℕ → Option A := fun k =>
-    Nat.rec (some a₀) (fun _ prev => (prev.bind nextB).bind nextA) k
-  let col1 : A × B → ℕ := fun e =>
-    @ite ℕ (∃ k : ℕ, seqA k = some e.fst) (Classical.propDecidable _)
-      (Equiv.swap cA cB (col e)) (col e)
-  have hcol1 : IsBipEdgeColoring E Δ col1 := kempe_swap_coloring_valid hcA_lt hcB_lt hcol hKA_iff_KB
-  refine bipEdgeColoring_insert he₀ hcol1 hcB_lt (fun e he hfst => ?_) (fun e he hsnd => ?_)
-  · have hK : ∃ k : ℕ, seqA k = some e.fst := ⟨0, congrArg some hfst.symm⟩
-    simp only [col1, hK, ↓reduceIte, Equiv.swap_apply_def]
-    split_ifs with h1 h2
-    · exact absurd h1 (hcA_miss e he hfst)
-    · exact hceq
-    · exact h2
-  · rcases Classical.em (∃ k : ℕ, seqA k = some e.fst) with hK | hK
-    · simp only [col1, hK, ↓reduceIte, Equiv.swap_apply_def]
-      split_ifs with h1 h2
-      · obtain ⟨k, hk⟩ := (hKA_iff_KB e.fst e.snd he (Or.inl h1)).1 hK
-        exact absurd (hsnd ▸ hk) (hseqB_ne_b₀ k)
-      · exact hceq
-      · exact h2
-    · simp only [col1, hK, ↓reduceIte]
-      exact hcB_miss e he hsnd
+private inductive Kempe {A B : Type u} (E : Finset (A × B)) (col : A × B → ℕ)
+    (cA cB : ℕ) (a₀ : A) : A ⊕ B → Prop
+  | base : Kempe E col cA cB a₀ (.inl a₀)
+  | stepB {a b} : Kempe E col cA cB a₀ (.inl a) → (a, b) ∈ E → col (a, b) = cB →
+      Kempe E col cA cB a₀ (.inr b)
+  | stepA {a b} : Kempe E col cA cB a₀ (.inr b) → (a, b) ∈ E → col (a, b) = cA →
+      Kempe E col cA cB a₀ (.inl a)
 
 /-- Kőnig's line-coloring theorem (`[Konig1916]`) on a finite bipartite edge set `E`. -/
 theorem konig_bipartite_edgeColoring {A B : Type u} [Fintype A] [Fintype B]
     [DecidableEq A] [DecidableEq B] (E : Finset (A × B)) :
     ∃ col : A × B → ℕ, (∀ e ∈ E, col e < bipMaxDegree E) ∧
       ∀ e₁ ∈ E, ∀ e₂ ∈ E, e₁ ≠ e₂ → (e₁.fst = e₂.fst ∨ e₁.snd = e₂.snd) → col e₁ ≠ col e₂ := by
-  have hmain : ∀ E : Finset (A × B), ∀ Δ : ℕ, bipMaxDegree E ≤ Δ →
-      ∃ col : A × B → ℕ, IsBipEdgeColoring E Δ col := by
-    intro E
-    induction E using Finset.induction_on with
-    | empty =>
-      intro Δ _
-      exact ⟨fun _ => 0, fun _ h => absurd h (Finset.notMem_empty _),
-        fun _ h => absurd h (Finset.notMem_empty _)⟩
-    | insert e₀ E he₀ ih =>
-      intro Δ hΔ
-      rcases e₀ with ⟨a₀, b₀⟩
-      have hΔ_E : bipMaxDegree E ≤ Δ := le_trans
-        (max_le_max (Finset.sup_mono_fun fun _ _ => Finset.card_le_card
-            (Finset.filter_subset_filter _ (Finset.subset_insert _ _)))
-          (Finset.sup_mono_fun fun _ _ => Finset.card_le_card
-            (Finset.filter_subset_filter _ (Finset.subset_insert _ _)))) hΔ
-      obtain ⟨col, hcol⟩ := ih Δ hΔ_E
-      obtain ⟨cA, hcA_lt, hcA_miss⟩ :=
-        exists_missing_color_of_insert_sup_le he₀ col Prod.fst ((le_max_left _ _).trans hΔ)
-      obtain ⟨cB, hcB_lt, hcB_miss⟩ :=
-        exists_missing_color_of_insert_sup_le he₀ col Prod.snd ((le_max_right _ _).trans hΔ)
-      by_cases hceq : cA = cB
-      · subst hceq
-        exact bipEdgeColoring_insert he₀ hcol hcA_lt hcA_miss hcB_miss
-      · exact konig_insert_kempe_step he₀ hceq hcA_lt hcB_lt hcol hcA_miss hcB_miss
-  exact hmain E (bipMaxDegree E) le_rfl
+  suffices ∀ E : Finset (A × B), ∀ Δ : ℕ, bipMaxDegree E ≤ Δ →
+      ∃ col : A × B → ℕ, IsBipEdgeColoring E Δ col from this E (bipMaxDegree E) le_rfl
+  refine fun E => Finset.induction_on E (fun _ _ => ⟨0, by simp [IsBipEdgeColoring]⟩)
+    fun ⟨a₀, b₀⟩ E he₀ ih Δ hΔ => ?_
+  obtain ⟨col, hcol⟩ := ih Δ (le_trans (max_le_max
+    (Finset.sup_mono_fun fun _ _ => Finset.card_le_card
+      (Finset.filter_subset_filter _ (Finset.subset_insert _ _)))
+    (Finset.sup_mono_fun fun _ _ => Finset.card_le_card
+      (Finset.filter_subset_filter _ (Finset.subset_insert _ _)))) hΔ)
+  obtain ⟨cA, hcA_lt, hcA_miss⟩ :=
+    exists_missing_color_of_insert_sup_le he₀ col Prod.fst ((le_max_left _ _).trans hΔ)
+  obtain ⟨cB, hcB_lt, hcB_miss⟩ :=
+    exists_missing_color_of_insert_sup_le he₀ col Prod.snd ((le_max_right _ _).trans hΔ)
+  by_cases hceq : cA = cB
+  · exact bipEdgeColoring_insert he₀ hcol hcA_lt hcA_miss (hceq.symm ▸ hcB_miss)
+  · classical
+    let K := Kempe E col cA cB a₀
+    have hno_b₀ : ¬ K (.inr b₀) := fun | .stepB _ hab hc => hcB_miss _ hab rfl hc
+    have hK_iff {a b} (hab : (a, b) ∈ E) : col (a, b) = cA ∨ col (a, b) = cB →
+        (K (.inl a) ↔ K (.inr b))
+      | Or.inl hc => ⟨fun
+          | .base => absurd hc (hcA_miss _ hab rfl)
+          | .stepA (b := b') hb hab' hc' => (by_contra fun hne => hcol.2 _ hab' _ hab
+              (fun h => hne (congrArg Prod.snd h)) (Or.inl rfl) (hc'.trans hc.symm) : b' = b) ▸ hb,
+          fun h => .stepA h hab hc⟩
+      | Or.inr hc => ⟨fun h => .stepB h hab hc, fun
+          | .stepB (a := a') ha hab' hc' => (by_contra fun hne => hcol.2 _ hab' _ hab
+              (fun h => hne (congrArg Prod.fst h)) (Or.inr rfl) (hc'.trans hc.symm) : a' = a) ▸ ha⟩
+    let col1 : A × B → ℕ := fun e =>
+      if K (.inl e.1) then Equiv.swap cA cB (col e) else col e
+    have hcol1 : IsBipEdgeColoring E Δ col1 := ⟨fun e he => by
+        simp only [col1, Equiv.swap_apply_def]
+        split_ifs <;> first | exact hcB_lt | exact hcA_lt | exact hcol.1 e he,
+      fun e₁ h1 e₂ h2 hne hsh => by
+        have := hcol.2 e₁ h1 e₂ h2 hne hsh
+        have := hK_iff h1
+        have := hK_iff h2
+        simp only [col1, Equiv.swap_apply_def]
+        split_ifs <;> grind⟩
+    refine bipEdgeColoring_insert he₀ hcol1 hcB_lt (fun e he hf => ?_) (fun e he hs => ?_)
+    · have hK : K (.inl e.1) := hf ▸ .base
+      simp only [col1, hK, ↓reduceIte, Equiv.swap_apply_def]
+      split_ifs <;> grind
+    · have := hK_iff he
+      simp only [col1, Equiv.swap_apply_def]
+      split_ifs <;> grind
 
 end Cslib.Combinatorics.Choosability

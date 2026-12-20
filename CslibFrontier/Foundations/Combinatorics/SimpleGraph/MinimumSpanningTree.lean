@@ -11,10 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Finprod
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
-import Mathlib.Combinatorics.SimpleGraph.DeleteEdges
-import Mathlib.Data.Finset.Max
-import Mathlib.Data.Finset.SDiff
-import Mathlib.Data.Fintype.Powerset
 
 /-!
 # Cut Property (Blue Rule) and Minimum Spanning Tree Uniqueness on `SimpleGraph`
@@ -89,8 +85,7 @@ noncomputable def edgeWeightSum {V W : Type*} [AddCommMonoid W]
 theorem edgeWeightSum_eq_sum_edgeFinset {V W : Type*} [AddCommMonoid W]
     (H : SimpleGraph V) [Fintype H.edgeSet] (w : Sym2 V → W) :
     edgeWeightSum H w = ∑ e ∈ H.edgeFinset, w e := by
-  unfold edgeWeightSum
-  rw [← H.coe_edgeFinset, finsum_mem_coe_finset]
+  rw [edgeWeightSum, ← H.coe_edgeFinset, finsum_mem_coe_finset]
 
 /-- `T` is a minimum-weight spanning tree (MST) of `G` with respect to edge weights `w` if `T` is a
 spanning tree of `G` whose total edge weight is less than or equal to that of every spanning tree
@@ -116,15 +111,8 @@ theorem IsOutgoingEdge.mono {V : Type*} {H G : SimpleGraph V} (hle : H ≤ G) {S
 
 theorem isOutgoingEdge_mk {V : Type*} {G : SimpleGraph V} {S : Finset V} {u v : V} :
     IsOutgoingEdge G S s(u, v) ↔ G.Adj u v ∧ ((u ∈ S ∧ v ∉ S) ∨ (u ∉ S ∧ v ∈ S)) := by
-  constructor
-  · rintro ⟨hadj, a, ha, b, hb, heq⟩
-    rw [G.mem_edgeSet] at hadj
-    rcases Sym2.eq_iff.mp heq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact ⟨hadj, .inl ⟨ha, hb⟩⟩
-    · exact ⟨hadj, .inr ⟨hb, ha⟩⟩
-  · rintro ⟨hadj, ⟨hu, hv⟩ | ⟨hu, hv⟩⟩
-    · exact ⟨G.mem_edgeSet.mpr hadj, u, hu, v, hv, rfl⟩
-    · exact ⟨G.mem_edgeSet.mpr hadj, v, hv, u, hu, Sym2.eq_swap⟩
+  simp only [IsOutgoingEdge, mem_edgeSet, Sym2.eq_iff]
+  grind
 
 /-- Symmetry-preserving computable Boolean check testing whether `e : Sym2 V` has one endpoint in
 `S` and one outside `S`. -/
@@ -133,29 +121,6 @@ theorem isOutgoingEdge_mk {V : Type*} {G : SimpleGraph V} {S : Finset V} {u v : 
     ⟨fun u v => decide (u ∈ S) != decide (v ∈ S),
       fun u v => by dsimp only; cases decide (u ∈ S) <;> cases decide (v ∈ S) <;> rfl⟩
     e
-
-@[simp]
-private theorem crossesCut_mk {V : Type*} [DecidableEq V] (S : Finset V) (u v : V) :
-    crossesCut S s(u, v) = (decide (u ∈ S) != decide (v ∈ S)) :=
-  rfl
-
-private theorem crossesCut_eq_true_iff {V : Type*} [DecidableEq V] (S : Finset V) (e : Sym2 V) :
-    crossesCut S e = true ↔ ∃ u ∈ S, ∃ v ∉ S, e = s(u, v) := by
-  induction e using Sym2.ind with
-  | _ x y =>
-    simp only [crossesCut_mk, bne_iff_ne, ne_eq, decide_eq_decide]
-    constructor
-    · intro hiff
-      by_cases hx : x ∈ S
-      · exact ⟨x, hx, y, fun hy => hiff ⟨fun _ => hy, fun _ => hx⟩, rfl⟩
-      · have hy : y ∈ S := by
-          by_contra hy
-          exact hiff ⟨fun h => absurd h hx, fun h => absurd h hy⟩
-        exact ⟨y, hy, x, hx, Sym2.eq_swap⟩
-    · rintro ⟨u, hu, v, hv, heq⟩
-      rcases Sym2.eq_iff.mp heq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact fun h => hv (h.mp hu)
-      · exact fun h => hv (h.mpr hu)
 
 /-- Computable `Finset` of outgoing edges of `S` in `G`. -/
 @[expose] def outgoingEdges {V : Type*} [DecidableEq V] (G : SimpleGraph V) [Fintype G.edgeSet]
@@ -166,7 +131,11 @@ private theorem crossesCut_eq_true_iff {V : Type*} [DecidableEq V] (S : Finset V
 theorem mem_outgoingEdges {V : Type*} [DecidableEq V] (G : SimpleGraph V) [Fintype G.edgeSet]
     (S : Finset V) (e : Sym2 V) :
     e ∈ outgoingEdges G S ↔ IsOutgoingEdge G S e := by
-  rw [outgoingEdges, Finset.mem_filter, mem_edgeFinset, crossesCut_eq_true_iff, IsOutgoingEdge]
+  induction e using Sym2.ind with
+  | _ x y =>
+    rw [outgoingEdges, Finset.mem_filter, mem_edgeFinset, IsOutgoingEdge]
+    simp only [crossesCut, Sym2.lift_mk, bne_iff_ne, ne_eq, decide_eq_decide, Sym2.eq_iff]
+    by_cases hx : x ∈ S <;> by_cases hy : y ∈ S <;> grind
 
 /-- `e` is a minimum-weight outgoing edge (`MOE`) of `S` in `(G, w)` if `e` is an outgoing edge of
 `S` and its weight is at most that of every outgoing edge of `S`. -/
@@ -191,15 +160,11 @@ theorem IsMOE.unique_of_injOn {V W : Type*} [LinearOrder W] {G : SimpleGraph V}
 theorem exists_isOutgoingEdge {V : Type*} [Fintype V] {G : SimpleGraph V} (hconn : G.Connected)
     {S : Finset V} (hne : S.Nonempty) (hproper : S ≠ Finset.univ) :
     ∃ e, IsOutgoingEdge G S e := by
-  classical
   obtain ⟨u, hu⟩ := hne
-  obtain ⟨v, -, hv⟩ : ∃ v ∈ (Finset.univ : Finset V), v ∉ S :=
-    Finset.not_subset.mp fun hsub => hproper (Finset.eq_univ_of_forall fun x => hsub (by simp))
+  obtain ⟨v, hv⟩ := not_forall.mp fun h => hproper (Finset.eq_univ_of_forall h)
   obtain ⟨p⟩ := hconn u v
-  obtain ⟨d, -, hdfst, hdsnd⟩ :=
-    p.exists_boundary_dart (S : Set V) (Finset.mem_coe.mpr hu) (Finset.mem_coe.not.mpr hv)
-  exact ⟨d.edge, G.mem_edgeSet.mpr d.adj, d.fst, Finset.mem_coe.mp hdfst, d.snd,
-    Finset.mem_coe.not.mp hdsnd, rfl⟩
+  obtain ⟨d, -, hdfst, hdsnd⟩ := p.exists_boundary_dart (S : Set V) hu hv
+  exact ⟨d.edge, d.adj, d.fst, hdfst, d.snd, hdsnd, rfl⟩
 
 /-- Every nonempty proper subset `S` of a finite connected graph has a minimum-weight outgoing
 edge. -/
@@ -208,9 +173,9 @@ theorem exists_isMOE {V W : Type*} [Fintype V] [LinearOrder W] {G : SimpleGraph 
     (hproper : S ≠ Finset.univ) :
     ∃ e, IsMOE G w S e := by
   classical
-  obtain ⟨e₀, he₀⟩ := exists_isOutgoingEdge hconn hne hproper
-  have hfin : (outgoingEdges G S).Nonempty := ⟨e₀, (mem_outgoingEdges G S e₀).mpr he₀⟩
-  obtain ⟨e, he, hmin⟩ := Finset.exists_min_image (outgoingEdges G S) w hfin
+  let ⟨e₀, he₀⟩ := exists_isOutgoingEdge hconn hne hproper
+  let ⟨e, he, hmin⟩ := Finset.exists_min_image (outgoingEdges G S) w
+    ⟨e₀, (mem_outgoingEdges G S e₀).mpr he₀⟩
   exact ⟨e, (mem_outgoingEdges G S e).mp he,
     fun e' he' => hmin e' ((mem_outgoingEdges G S e').mpr he')⟩
 
@@ -219,65 +184,11 @@ connected graph has a unique minimum-weight outgoing edge. -/
 theorem existsUnique_isMOE_of_injOn {V W : Type*} [Fintype V] [LinearOrder W] {G : SimpleGraph V}
     (hconn : G.Connected) {w : Sym2 V → W} (hinj : Set.InjOn w G.edgeSet)
     {S : Finset V} (hne : S.Nonempty) (hproper : S ≠ Finset.univ) :
-    ∃! e, IsMOE G w S e := by
-  obtain ⟨e, he⟩ := exists_isMOE hconn w hne hproper
-  exact ⟨e, he, fun e' he' => he'.unique_of_injOn hinj he⟩
+    ∃! e, IsMOE G w S e :=
+  let ⟨e, he⟩ := exists_isMOE hconn w hne hproper
+  ⟨e, he, fun _ he' => he'.unique_of_injOn hinj he⟩
 
 /-! ### Fundamental cycle-exchange lemma on spanning trees -/
-
-/-- Adding an edge `s(u, v) ∉ T.edgeSet` (`u ≠ v`) to a finite tree `T` and deleting an edge
-`e' ∈ p.edges` along the unique `u`–`v` path `p` in `T` yields another tree on `V`, with edge-weight
-sum satisfying `edgeWeightSum T' w + w e' = edgeWeightSum T w + w s(u, v)`. -/
-private theorem isTree_sup_edge_deleteEdges_of_mem_path {V W : Type*} [Finite V]
-    [AddCommMonoid W] {T : SimpleGraph V} (hT : T.IsTree) {u v : V} (huv : u ≠ v)
-    (hnotMem : s(u, v) ∉ T.edgeSet) {p : T.Walk u v} (hp : p.IsPath)
-    {e' : Sym2 V} (he' : e' ∈ p.edges) (w : Sym2 V → W) :
-    let T' := (T ⊔ SimpleGraph.edge u v).deleteEdges {e'}
-    T'.IsTree ∧ e' ∈ T.edgeSet ∧ e' ≠ s(u, v) ∧
-      edgeWeightSum T' w + w e' = edgeWeightSum T w + w s(u, v) := by
-  have := Fintype.ofFinite V
-  classical
-  intro T'
-  have he'T : e' ∈ T.edgeSet := p.edges_subset_edgeSet he'
-  have hne_e : e' ≠ s(u, v) := fun h => hnotMem (h ▸ he'T)
-  have hadj_vu : (T ⊔ SimpleGraph.edge u v).Adj v u :=
-    (sup_adj T (SimpleGraph.edge u v) v u).mpr
-      (.inr ((edge_adj u v v u).mpr ⟨.inr ⟨rfl, rfl⟩, huv.symm⟩))
-  let p_sup : (T ⊔ SimpleGraph.edge u v).Walk u v := p.mapLe le_sup_left
-  have hp_sup : p_sup.IsPath := hp.mapLe le_sup_left
-  have hnot_p : s(v, u) ∉ p_sup.edges := by
-    simp only [p_sup, Walk.edges_mapLe_eq_edges]
-    rw [Sym2.eq_swap]
-    exact fun hm => hnotMem (p.edges_subset_edgeSet hm)
-  have hcyc : (Walk.cons hadj_vu p_sup).IsCycle := Path.cons_isCycle ⟨p_sup, hp_sup⟩ hadj_vu hnot_p
-  have he'_cyc : e' ∈ (Walk.cons hadj_vu p_sup).edges := by
-    rw [Walk.edges_cons]
-    exact List.mem_cons_of_mem _ (by simpa only [p_sup, Walk.edges_mapLe_eq_edges] using he')
-  have hnot_bridge : ¬ (T ⊔ SimpleGraph.edge u v).IsBridge e' := fun hb =>
-    hb.notMem_edges_of_isCycle hcyc he'_cyc
-  have hconn_sup : (T ⊔ SimpleGraph.edge u v).Connected := hT.connected.mono le_sup_left
-  have hconn' : T'.Connected :=
-    hconn_sup.preconnected.connected_deleteEdges_of_not_isBridge hnot_bridge
-  have hedge_fin : T'.edgeFinset = (insert s(u, v) T.edgeFinset).erase e' := by
-    ext z
-    have : z = s(u, v) → z ∉ Sym2.diagSet := by rintro rfl; simpa using huv
-    simp only [T', mem_edgeFinset, edgeSet_deleteEdges, edgeSet_sup, edgeSet_edge, Set.mem_sdiff,
-      Set.mem_union, Set.mem_singleton_iff, Finset.mem_erase, Finset.mem_insert]
-    tauto
-  have he'_ins : e' ∈ insert s(u, v) T.edgeFinset :=
-    Finset.mem_insert_of_mem (mem_edgeFinset.mpr he'T)
-  have hnot_fin : s(u, v) ∉ T.edgeFinset := mem_edgeFinset.not.mpr hnotMem
-  have hcard' : T'.edgeFinset.card + 1 = Fintype.card V := by
-    rw [hedge_fin, Finset.card_erase_of_mem he'_ins, Finset.card_insert_of_notMem hnot_fin,
-      Nat.add_sub_cancel, hT.card_edgeFinset]
-  have htree' : T'.IsTree := by
-    rw [isTree_iff_connected_and_card, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card,
-      ← edgeFinset_card]
-    exact ⟨hconn', hcard'⟩
-  have hsum : edgeWeightSum T' w + w e' = edgeWeightSum T w + w s(u, v) := by
-    rw [edgeWeightSum_eq_sum_edgeFinset, edgeWeightSum_eq_sum_edgeFinset, hedge_fin,
-      Finset.sum_erase_add _ _ he'_ins, Finset.sum_insert hnot_fin, add_comm (w s(u, v))]
-  exact ⟨htree', he'T, hne_e, hsum⟩
 
 /-- **Cycle-exchange lemma across a cut**: if `T` is a spanning tree of `G` on `[Finite V]` and
 `G.Adj u v` crosses `(S, Sᶜ)` (`u ∈ S`, `v ∉ S`) with `s(u, v) ∉ T.edgeSet`, there is an edge
@@ -291,19 +202,38 @@ theorem IsSpanningTree.swap_edge {V W : Type*} [Finite V] [AddCommMonoid W]
       IsSpanningTree G ((T ⊔ SimpleGraph.edge u v).deleteEdges {e'}) ∧
       edgeWeightSum ((T ⊔ SimpleGraph.edge u v).deleteEdges {e'}) w + w e' =
         edgeWeightSum T w + w s(u, v) := by
+  have := Fintype.ofFinite V
   classical
   obtain ⟨hTG, hTree⟩ := hT
   obtain ⟨p, hp⟩ := hTree.connected.exists_isPath u v
-  obtain ⟨d, hd, hdfst, hdsnd⟩ :=
-    p.exists_boundary_dart (S : Set V) (Finset.mem_coe.mpr hu) (Finset.mem_coe.not.mpr hv)
-  have hd_edges : d.edge ∈ p.edges := List.mem_map_of_mem hd
-  obtain ⟨htree', he'T, hne_e, hsum⟩ :=
-    isTree_sup_edge_deleteEdges_of_mem_path hTree hadj.ne hnotMem hp hd_edges w
-  have hout : IsOutgoingEdge T S d.edge :=
-    ⟨he'T, d.fst, Finset.mem_coe.mp hdfst, d.snd, Finset.mem_coe.not.mp hdsnd, rfl⟩
-  have hle' : (T ⊔ SimpleGraph.edge u v).deleteEdges {d.edge} ≤ G :=
-    (deleteEdges_le _).trans (sup_le hTG ((edge_le_iff _).2 (.inr hadj)))
-  exact ⟨d.edge, hout, hne_e, ⟨hle', htree'⟩, hsum⟩
+  obtain ⟨d, hd, hdfst, hdsnd⟩ := p.exists_boundary_dart (S : Set V) hu hv
+  have he'T : d.edge ∈ T.edgeSet := p.edges_subset_edgeSet (List.mem_map_of_mem hd)
+  have hadj_vu : (T ⊔ SimpleGraph.edge u v).Adj v u :=
+    Or.inr ((edge_adj u v v u).mpr ⟨.inr ⟨rfl, rfl⟩, hadj.ne.symm⟩)
+  have hcyc : (Walk.cons hadj_vu (p.mapLe le_sup_left)).IsCycle :=
+    Path.cons_isCycle ⟨_, hp.mapLe le_sup_left⟩ hadj_vu fun hm => hnotMem
+      (Sym2.eq_swap ▸ p.edges_subset_edgeSet (by simpa only [Walk.edges_mapLe_eq_edges] using hm))
+  let T' := (T ⊔ SimpleGraph.edge u v).deleteEdges {d.edge}
+  have hedge_fin : T'.edgeFinset = (insert s(u, v) T.edgeFinset).erase d.edge := by
+    ext z
+    have hdiag : s(u, v) ∉ Sym2.diagSet := by simpa using hadj.ne
+    simp only [T', mem_edgeFinset, edgeSet_deleteEdges, edgeSet_sup, edgeSet_edge, Set.mem_sdiff,
+      Set.mem_union, Set.mem_singleton_iff, Finset.mem_erase, Finset.mem_insert]
+    grind
+  have he'_ins : d.edge ∈ insert s(u, v) T.edgeFinset :=
+    Finset.mem_insert_of_mem (mem_edgeFinset.mpr he'T)
+  have hnot_fin : s(u, v) ∉ T.edgeFinset := mem_edgeFinset.not.mpr hnotMem
+  refine ⟨d.edge, ⟨he'T, d.fst, hdfst, d.snd, hdsnd, rfl⟩, fun h => hnotMem (h ▸ he'T),
+    ⟨(deleteEdges_le _).trans (sup_le hTG ((edge_le_iff _).2 (.inr hadj))),
+      isTree_iff_connected_and_card.mpr
+        ⟨(hTree.connected.mono le_sup_left).preconnected.connected_deleteEdges_of_not_isBridge
+          fun hb => hb.notMem_edges_of_isCycle hcyc ((Walk.edges_cons hadj_vu _).symm ▸
+            List.mem_cons_of_mem _ ((Walk.edges_mapLe_eq_edges _ _).symm ▸ List.mem_map_of_mem hd)),
+          by rw [Nat.card_eq_fintype_card, Nat.card_eq_fintype_card, ← edgeFinset_card, hedge_fin,
+            Finset.card_erase_of_mem he'_ins, Finset.card_insert_of_notMem hnot_fin,
+            Nat.add_sub_cancel, hTree.card_edgeFinset]⟩⟩, ?_⟩
+  rw [edgeWeightSum_eq_sum_edgeFinset, edgeWeightSum_eq_sum_edgeFinset, hedge_fin,
+    Finset.sum_erase_add _ _ he'_ins, Finset.sum_insert hnot_fin, add_comm (w s(u, v))]
 
 /-! ### Cut optimality (GHS Property 1) and distinct-weight blue rule -/
 
@@ -319,38 +249,18 @@ theorem IsMST.exists_sup_edge_of_isMOE {V W : Type*} [Finite V]
     ∃ T', IsMST G w T' ∧ H ⊔ SimpleGraph.edge u v ≤ T' := by
   by_cases hmem : s(u, v) ∈ T.edgeSet
   · exact ⟨T, hMST, sup_le hHT ((edge_le_iff _).2 (.inr (T.mem_edgeSet.mp hmem)))⟩
-  · obtain ⟨hadj, hcut⟩ := isOutgoingEdge_mk.mp hmoe.1
-    have swap_case : ∀ a b : V, a ∈ S → b ∉ S → G.Adj a b → s(a, b) = s(u, v) →
-        ∃ T', IsMST G w T' ∧ H ⊔ SimpleGraph.edge u v ≤ T' := by
-      intro a b ha hb hadj_ab heq_ab
-      have hnot_ab : s(a, b) ∉ T.edgeSet := heq_ab ▸ hmem
-      obtain ⟨e', houtT, hne_e, hST', hsum⟩ :=
-        hMST.1.swap_edge ha hb hadj_ab hnot_ab w
-      have hw_le : w s(a, b) ≤ w e' := by
-        rw [heq_ab]
-        exact hmoe.2 e' (houtT.mono hMST.1.1)
-      let T' := (T ⊔ SimpleGraph.edge a b).deleteEdges {e'}
-      have hT'_le_T : edgeWeightSum T' w ≤ edgeWeightSum T w :=
-        le_of_add_le_add_right (hsum.trans_le (add_le_add_right hw_le _))
-      have hMST' : IsMST G w T' :=
-        ⟨hST', fun T'' hT'' => hT'_le_T.trans (hMST.2 T'' hT'')⟩
-      have he'_not_H : e' ∉ H.edgeSet := by
-        rintro he'H
-        obtain ⟨_, x, hx, y, hy, rfl⟩ := houtT
-        exact hy (hHS (H.mem_edgeSet.mp he'H)).2
-      have hH_le : H ≤ T' := by
-        intro x y hxy
-        rw [deleteEdges_adj]
-        exact ⟨(le_sup_left : T ≤ T ⊔ SimpleGraph.edge a b) (hHT hxy),
-          fun heq => he'_not_H (heq ▸ H.mem_edgeSet.mpr hxy)⟩
-      have hadj_T' : T'.Adj u v := by
-        rw [← T'.mem_edgeSet, ← heq_ab, T'.mem_edgeSet, deleteEdges_adj]
-        exact ⟨(sup_adj T (SimpleGraph.edge a b) a b).mpr
-          (.inr ((edge_adj a b a b).mpr ⟨.inl ⟨rfl, rfl⟩, hadj_ab.ne⟩)), hne_e.symm⟩
-      exact ⟨T', hMST', sup_le hH_le ((edge_le_iff _).2 (.inr hadj_T'))⟩
-    rcases hcut with ⟨hu, hv⟩ | ⟨hu, hv⟩
-    · exact swap_case u v hu hv hadj rfl
-    · exact swap_case v u hv hu hadj.symm Sym2.eq_swap
+  · obtain ⟨hadj_uv, a, ha, b, hb, heq⟩ := hmoe.1
+    have hadj_ab : G.Adj a b := G.mem_edgeSet.mp (heq ▸ hadj_uv)
+    obtain ⟨e', houtT, hne_e, hST', hsum⟩ := hMST.1.swap_edge ha hb hadj_ab (heq ▸ hmem) w
+    let T' := (T ⊔ SimpleGraph.edge a b).deleteEdges {e'}
+    have hT'_le := le_of_add_le_add_right
+      (hsum.trans_le (add_le_add_right (heq ▸ hmoe.2 e' (houtT.mono hMST.1.1)) _))
+    refine ⟨T', ⟨hST', fun _ hT'' => hT'_le.trans (hMST.2 _ hT'')⟩, sup_le
+      (fun x y hxy => deleteEdges_adj.mpr ⟨Or.inl (hHT hxy), fun he' => by
+        obtain ⟨_, _, _, _, hq, rfl⟩ := houtT
+        exact hq (hHS (H.mem_edgeSet.mp (he'.symm ▸ H.mem_edgeSet.mpr hxy))).2⟩)
+      ((edge_le_iff _).2 (.inr (T'.mem_edgeSet.mp (heq ▸ deleteEdges_adj.mpr
+        ⟨Or.inr ((edge_adj a b a b).mpr ⟨.inl ⟨rfl, rfl⟩, hadj_ab.ne⟩), hne_e.symm⟩))))⟩
 
 /-- **Distinct-weight cut / blue-rule theorem**: when `w` is injective on `G.edgeSet`, the
 minimum-weight outgoing edge across any cut `S : Finset V` belongs to **every** minimum-weight
@@ -361,14 +271,12 @@ theorem IsMOE.mem_edgeSet_of_isMST_of_injOn {V W : Type*} [Finite V]
     {S : Finset V} {e : Sym2 V} (hmoe : IsMOE G w S e) (hMST : IsMST G w T) :
     e ∈ T.edgeSet := by
   by_contra hnotMem
-  obtain ⟨_, u, hu, v, hv, rfl⟩ := hmoe.1
-  have hadj : G.Adj u v := G.mem_edgeSet.mp hmoe.1.1
+  obtain ⟨hadj, u, hu, v, hv, rfl⟩ := hmoe.1
   obtain ⟨e', houtT, hne_e, hST', hsum⟩ := hMST.1.swap_edge hu hv hadj hnotMem w
-  have houtG : IsOutgoingEdge G S e' := houtT.mono hMST.1.1
-  have hw_le : w s(u, v) ≤ w e' := hmoe.2 e' houtG
-  have hw_ne : w s(u, v) ≠ w e' := fun heq => hne_e.symm (hinj hmoe.1.1 houtG.1 heq)
-  exact not_le_of_gt (lt_of_add_lt_add_right (hsum.trans_lt (add_lt_add_right
-    (lt_of_le_of_ne hw_le hw_ne) _))) (hMST.2 _ hST')
+  have hlt := lt_of_le_of_ne (hmoe.2 e' (houtT.mono hMST.1.1))
+    fun heq => hne_e.symm (hinj hadj (edgeSet_mono hMST.1.1 houtT.1) heq)
+  exact not_le_of_gt (lt_of_add_lt_add_right (hsum.trans_lt (add_lt_add_right hlt _)))
+    (hMST.2 _ hST')
 
 /-! ### Existence and distinct-weight uniqueness of the MST (GHS Property 2) -/
 
@@ -378,10 +286,9 @@ theorem exists_isMST {V W : Type*} [Finite V] [AddCommMonoid W] [LinearOrder W]
     ∃ T, IsMST G w T := by
   have := Fintype.ofFinite V
   classical
-  obtain ⟨T₀, hle₀, hT₀⟩ := hconn.exists_isTree_le
-  let trees : Finset (SimpleGraph V) := Finset.univ.filter (IsSpanningTree G)
-  have hne : trees.Nonempty := ⟨T₀, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hle₀, hT₀⟩⟩
-  obtain ⟨T, hTmem, hmin⟩ := Finset.exists_min_image trees (fun H => edgeWeightSum H w) hne
+  let ⟨T₀, hle₀, hT₀⟩ := hconn.exists_isTree_le
+  let ⟨T, hTmem, hmin⟩ := Finset.exists_min_image (Finset.univ.filter (IsSpanningTree G))
+    (fun H => edgeWeightSum H w) ⟨T₀, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hle₀, hT₀⟩⟩
   exact ⟨T, (Finset.mem_filter.mp hTmem).2,
     fun T' hT' => hmin T' (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hT'⟩)⟩
 
@@ -393,53 +300,35 @@ theorem IsMST.eq_of_injOn {V W : Type*} [Finite V]
     (h₁ : IsMST G w T₁) (h₂ : IsMST G w T₂) : T₁ = T₂ := by
   have := Fintype.ofFinite V
   classical
-  by_contra hne
-  have hdiff_ne : (symmDiff T₁.edgeFinset T₂.edgeFinset).Nonempty :=
-    Finset.symmDiff_nonempty.2 (mt edgeFinset_inj.1 hne)
-  obtain ⟨e, he_mem, he_min⟩ := Finset.exists_min_image _ w hdiff_ne
-  have symm_step : ∀ A B : SimpleGraph V, IsMST G w A → IsMST G w B →
-      (∀ z ∈ symmDiff A.edgeFinset B.edgeFinset, w e ≤ w z) →
-      e ∈ A.edgeSet → e ∉ B.edgeSet → False := by
-    intro A B hA hB hmin_AB heA heB
-    induction e using Sym2.ind with
-    | _ u v =>
-      have hadjA : A.Adj u v := A.mem_edgeSet.mp heA
-      obtain ⟨p, hp⟩ := hB.1.2.connected.exists_isPath u v
-      have hexists_notA : ∃ e' ∈ p.edges, e' ∉ A.edgeSet := by
-        by_contra! hallA
-        let pA : A.Walk u v := p.transfer A hallA
-        have he_not_pA : s(u, v) ∉ pA.edges := by
-          rw [Walk.edges_transfer]
-          exact fun hm => heB (p.edges_subset_edgeSet hm)
-        have hbridge : A.IsBridge s(u, v) := isAcyclic_iff_forall_isBridge.mp hA.1.2.isAcyclic heA
-        exact he_not_pA (isBridge_iff_forall_walk_mem_edges.mp hbridge pA)
-      obtain ⟨e', he'_edges, he'_notA⟩ := hexists_notA
-      have he'B : e' ∈ B.edgeSet := p.edges_subset_edgeSet he'_edges
-      obtain ⟨htreeB', _, hne_e', hsum⟩ :=
-        isTree_sup_edge_deleteEdges_of_mem_path hB.1.2 hadjA.ne heB hp he'_edges w
-      have hleB' : (B ⊔ SimpleGraph.edge u v).deleteEdges {e'} ≤ G :=
-        (deleteEdges_le _).trans (sup_le hB.1.1 ((edge_le_iff _).2 (.inr (hA.1.1 hadjA))))
-      have he'_diff : e' ∈ symmDiff A.edgeFinset B.edgeFinset := by
-        rw [Finset.mem_symmDiff, mem_edgeFinset, mem_edgeFinset]
-        exact .inr ⟨he'B, he'_notA⟩
-      have hw_le : w s(u, v) ≤ w e' := hmin_AB e' he'_diff
-      have hw_ne : w s(u, v) ≠ w e' := fun heq =>
-        hne_e'.symm (hinj (edgeSet_mono hA.1.1 heA) (edgeSet_mono hB.1.1 he'B) heq)
-      exact not_le_of_gt (lt_of_add_lt_add_right (hsum.trans_lt (add_lt_add_right
-        (lt_of_le_of_ne hw_le hw_ne) _))) (hB.2 _ ⟨hleB', htreeB'⟩)
-  rw [Finset.mem_symmDiff, mem_edgeFinset, mem_edgeFinset] at he_mem
-  rcases he_mem with ⟨he₁, he₂⟩ | ⟨he₂, he₁⟩
-  · exact symm_step T₁ T₂ h₁ h₂ he_min he₁ he₂
-  · exact symm_step T₂ T₁ h₂ h₁ (by simpa only [symmDiff_comm] using he_min) he₂ he₁
+  have hle : ∀ {A B : SimpleGraph V}, IsMST G w A → IsMST G w B → A ≤ B := fun {A B} hA hB =>
+    edgeSet_subset_edgeSet.mp fun e he => by
+      induction e using Sym2.ind with
+      | _ u v =>
+        let S : Finset V := Finset.univ.filter fun x => (A.deleteEdges {s(u, v)}).Reachable u x
+        have huniq {e'} : IsOutgoingEdge A S e' → e' = s(u, v) := by
+          rintro ⟨he'A, x, hx, y, hy, rfl⟩
+          exact by_contra fun hne => hy (Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+            (Finset.mem_filter.mp hx).2.trans (deleteEdges_adj.mpr ⟨he'A, hne⟩).reachable⟩)
+        refine IsMOE.mem_edgeSet_of_isMST_of_injOn hinj ⟨⟨edgeSet_mono hA.1.1 he, u,
+            Finset.mem_filter.mpr ⟨Finset.mem_univ _, .refl _⟩, v, fun h =>
+              (isBridge_iff.mp (isAcyclic_iff_forall_isBridge.mp hA.1.2.isAcyclic he))
+                (Finset.mem_filter.mp h).2, rfl⟩, fun f hf => ?_⟩ hB
+        by_cases hfA : f ∈ A.edgeSet
+        · exact (huniq ⟨hfA, hf.2⟩).symm ▸ le_rfl
+        · obtain ⟨hadj, a, ha, b, hb, rfl⟩ := hf
+          obtain ⟨e', houtA, -, hST', hsum⟩ := hA.1.swap_edge ha hb hadj hfA w
+          rw [huniq houtA] at hST' hsum
+          exact le_of_add_le_add_left ((add_le_add_left (hA.2 _ hST') (w s(u, v))).trans_eq hsum)
+  exact le_antisymm (hle h₁ h₂) (hle h₂ h₁)
 
 /-- On a finite connected graph with edge weights injective on `G.edgeSet`, there exists a unique
 minimum-weight spanning tree. -/
 theorem existsUnique_isMST_of_injOn {V W : Type*} [Finite V]
     [AddCancelCommMonoid W] [LinearOrder W] [IsOrderedCancelAddMonoid W]
     {G : SimpleGraph V} (hconn : G.Connected) {w : Sym2 V → W} (hinj : Set.InjOn w G.edgeSet) :
-    ∃! T, IsMST G w T := by
-  obtain ⟨T, hT⟩ := exists_isMST hconn w
-  exact ⟨T, hT, fun T' hT' => hT'.eq_of_injOn hinj hT⟩
+    ∃! T, IsMST G w T :=
+  let ⟨T, hT⟩ := exists_isMST hconn w
+  ⟨T, hT, fun _ hT' => hT'.eq_of_injOn hinj hT⟩
 
 /-! ### Cut-MOE subgraphs and acyclicity -/
 
@@ -449,11 +338,10 @@ theorem le_of_forall_isMOE_of_isMST_of_injOn {V W : Type*} [Finite V]
     [AddCancelCommMonoid W] [LinearOrder W] [IsOrderedCancelAddMonoid W]
     {G H T : SimpleGraph V} {w : Sym2 V → W} (hinj : Set.InjOn w G.edgeSet)
     (hMOE : ∀ e ∈ H.edgeSet, ∃ S : Finset V, IsMOE G w S e) (hMST : IsMST G w T) :
-    H ≤ T := by
-  rw [← edgeSet_subset_edgeSet]
-  intro e he
-  obtain ⟨S, hS⟩ := hMOE e he
-  exact hS.mem_edgeSet_of_isMST_of_injOn hinj hMST
+    H ≤ T :=
+  edgeSet_subset_edgeSet.mp fun e he =>
+    let ⟨_, hS⟩ := hMOE e he
+    hS.mem_edgeSet_of_isMST_of_injOn hinj hMST
 
 /-- On a finite connected graph with injective edge weights, any subgraph whose edges are all
 cut-MOEs is acyclic (since it is a subgraph of the unique MST). -/
@@ -461,9 +349,9 @@ theorem isAcyclic_of_forall_isMOE_of_injOn {V W : Type*} [Finite V]
     [AddCancelCommMonoid W] [LinearOrder W] [IsOrderedCancelAddMonoid W]
     {G H : SimpleGraph V} (hconn : G.Connected) {w : Sym2 V → W} (hinj : Set.InjOn w G.edgeSet)
     (hMOE : ∀ e ∈ H.edgeSet, ∃ S : Finset V, IsMOE G w S e) :
-    H.IsAcyclic := by
-  obtain ⟨T, hMST⟩ := exists_isMST hconn w
-  exact hMST.1.2.isAcyclic.anti (le_of_forall_isMOE_of_isMST_of_injOn hinj hMOE hMST)
+    H.IsAcyclic :=
+  let ⟨_, hMST⟩ := exists_isMST hconn w
+  hMST.1.2.isAcyclic.anti (le_of_forall_isMOE_of_isMST_of_injOn hinj hMOE hMST)
 
 /-- On a finite connected graph with injective edge weights, any connected graph `H` whose edges are
 all cut-MOEs of `(G, w)` is the unique minimum-weight spanning tree of `(G, w)`. -/
@@ -473,18 +361,11 @@ theorem isMST_of_forall_isMOE_of_connected_of_injOn {V W : Type*} [Finite V]
     (hHconn : H.Connected) (hMOE : ∀ e ∈ H.edgeSet, ∃ S : Finset V, IsMOE G w S e) :
     IsMST G w H := by
   have := Fintype.ofFinite V
+  classical
   obtain ⟨T, hMST⟩ := exists_isMST hconn w
-  have hHT : H ≤ T := le_of_forall_isMOE_of_isMST_of_injOn hinj hMOE hMST
+  have hHT := le_of_forall_isMOE_of_isMST_of_injOn hinj hMOE hMST
   have htreeH : H.IsTree := ⟨hHconn, hMST.1.2.isAcyclic.anti hHT⟩
-  have heq : H = T := by
-    classical
-    have hsub : H.edgeFinset ⊆ T.edgeFinset := edgeFinset_mono hHT
-    have hcard : H.edgeFinset.card = T.edgeFinset.card := by
-      have h1 := htreeH.card_edgeFinset
-      have h2 := hMST.1.2.card_edgeFinset
-      omega
-    have hfin_eq : H.edgeFinset = T.edgeFinset := Finset.eq_of_subset_of_card_le hsub hcard.ge
-    rw [← SimpleGraph.edgeSet_inj, ← H.coe_edgeFinset, ← T.coe_edgeFinset, hfin_eq]
-  exact heq ▸ hMST
+  exact edgeFinset_inj.mp (Finset.eq_of_subset_of_card_le (edgeFinset_mono hHT)
+    (Nat.succ_injective (htreeH.card_edgeFinset.trans hMST.1.2.card_edgeFinset.symm)).ge) ▸ hMST
 
 end SimpleGraph

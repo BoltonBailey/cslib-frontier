@@ -12,7 +12,6 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.HoffmanSinglet
 
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.HoffmanSingletonMooreAndFriendship.StronglyRegularRationality
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
-import Mathlib.Data.Nat.Prime.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 
@@ -83,45 +82,41 @@ degree `2`. -/
 @[expose] def IsWindmillGraph (G : SimpleGraph V) [DecidableRel G.Adj] : Prop :=
   ∃ u : V, (∀ w : V, w ≠ u → G.Adj u w) ∧ ∀ w : V, w ≠ u → G.degree w = 2
 
+private theorem IsFriendshipGraph.existsUnique_common {G : SimpleGraph V} [DecidableRel G.Adj]
+    (hF : IsFriendshipGraph G) {u w : V} (hne : u ≠ w) :
+    ∃! z : V, G.Adj u z ∧ G.Adj w z := by
+  obtain ⟨z, hz⟩ := Finset.card_eq_one.mp (hF u w hne)
+  have hz' : z ∈ Finset.univ.filter fun z => G.Adj u z ∧ G.Adj w z :=
+    hz ▸ Finset.mem_singleton_self z
+  exact ⟨z, (Finset.mem_filter.mp hz').2, fun y hy =>
+    Finset.mem_singleton.mp (hz ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ y, hy⟩)⟩
+
+private theorem neighborFinset_inter_universal [DecidableEq V] {G : SimpleGraph V}
+    [DecidableRel G.Adj] {u : V} (huniv : ∀ w : V, w ≠ u → G.Adj u w) (w : V) :
+    G.neighborFinset u ∩ G.neighborFinset w = (G.neighborFinset w).erase u := by
+  ext z
+  simp only [Finset.mem_inter, Finset.mem_erase, SimpleGraph.mem_neighborFinset]
+  exact ⟨fun ⟨huz, hwz⟩ => ⟨huz.ne', hwz⟩, fun ⟨hzu, hwz⟩ => ⟨huniv z hzu, hwz⟩⟩
+
 /-- In a friendship graph, `G.degree a ≤ G.degree b` for non-adjacent `a, b`. -/
 private theorem degree_le_of_nonadj_of_friendship
     {G : SimpleGraph V} [DecidableRel G.Adj] (hF : IsFriendshipGraph G)
     {a b : V} (hnab : ¬ G.Adj a b) :
     G.degree a ≤ G.degree b := by
   classical
-  have hex : ∀ x ∈ G.neighborFinset a, ∃ y ∈ G.neighborFinset b, G.Adj x y := by
-    intro x hx
-    have hax : G.Adj a x := (G.mem_neighborFinset a x).mp hx
-    have hxb : x ≠ b := fun h => hnab (h ▸ hax)
-    obtain ⟨y, hy⟩ := Finset.card_eq_one.mp (hF x b hxb)
-    have hym : y ∈ Finset.univ.filter fun z => G.Adj x z ∧ G.Adj b z := by
-      rw [hy]
-      exact Finset.mem_singleton_self y
-    obtain ⟨_, hxy, hby⟩ := Finset.mem_filter.mp hym
-    exact ⟨y, (G.mem_neighborFinset b y).mpr hby, hxy⟩
-  choose f hf_mem hf_adj using fun x (hx : x ∈ G.neighborFinset a) => hex x hx
-  let g : V → V := fun x => if hx : x ∈ G.neighborFinset a then f x hx else a
-  have hg_maps : Set.MapsTo g (G.neighborFinset a) (G.neighborFinset b) := by
-    intro x hx
-    rw [Finset.mem_coe] at hx ⊢
-    dsimp only [g]
-    simpa only [hx, ↓reduceDIte] using hf_mem x hx
-  have hg_inj : Set.InjOn g (G.neighborFinset a) := by
-    intro x₁ hx₁ x₂ hx₂ hg_eq
-    simp only [Finset.mem_coe] at hx₁ hx₂
-    dsimp only [g] at hg_eq
-    simp only [hx₁, hx₂, ↓reduceDIte] at hg_eq
-    let y := f x₁ hx₁
-    have hby : G.Adj b y := (G.mem_neighborFinset b y).mp (hf_mem x₁ hx₁)
-    have hay_ne : a ≠ y := fun h => hnab (h ▸ hby).symm
-    obtain ⟨c, hc⟩ := Finset.card_eq_one.mp (hF a y hay_ne)
-    have hx₁_c : x₁ ∈ ({c} : Finset V) := hc ▸ Finset.mem_filter.mpr
-      ⟨Finset.mem_univ _, (G.mem_neighborFinset a x₁).mp hx₁, (hf_adj x₁ hx₁).symm⟩
-    have hx₂_c : x₂ ∈ ({c} : Finset V) := hc ▸ Finset.mem_filter.mpr
-      ⟨Finset.mem_univ _, (G.mem_neighborFinset a x₂).mp hx₂, (hg_eq ▸ hf_adj x₂ hx₂).symm⟩
-    exact (Finset.mem_singleton.mp hx₁_c).trans (Finset.mem_singleton.mp hx₂_c).symm
-  simpa only [G.card_neighborFinset_eq_degree] using
-    Finset.card_le_card_of_injOn g hg_maps hg_inj
+  have hex (x : G.neighborFinset a) : ∃ y : G.neighborFinset b, G.Adj x.val y.val := by
+    obtain ⟨y, ⟨hxy, hby⟩, _⟩ := hF.existsUnique_common (u := x.val) (w := b)
+      fun h => hnab (h ▸ (G.mem_neighborFinset a x).mp x.property)
+    exact ⟨⟨y, (G.mem_neighborFinset b y).mpr hby⟩, hxy⟩
+  choose f hf using hex
+  simpa only [Fintype.card_coe, G.card_neighborFinset_eq_degree] using
+    Fintype.card_le_of_injective f fun x₁ x₂ heq => Subtype.ext <| by
+      have hby := (G.mem_neighborFinset b _).mp (f x₁).property
+      obtain ⟨_, _, huniq⟩ := hF.existsUnique_common (u := a) (w := (f x₁).val)
+        fun h => hnab (h ▸ hby).symm
+      exact (huniq x₁.val ⟨(G.mem_neighborFinset a _).mp x₁.property, (hf x₁).symm⟩).trans
+        (huniq x₂.val ⟨(G.mem_neighborFinset a _).mp x₂.property,
+          (congrArg Subtype.val heq ▸ hf x₂).symm⟩).symm
 
 /-- In a friendship graph, any two non-adjacent vertices have equal degree. -/
 private theorem degree_eq_of_nonadj_of_friendship
@@ -140,38 +135,19 @@ private theorem isRegular_of_friendship_no_universal [Nonempty V]
   classical
   obtain ⟨u₀⟩ := ‹Nonempty V›
   obtain ⟨w₀, hw₀_ne, hw₀_nadj⟩ := huniv u₀
-  let k : ℕ := G.degree u₀
-  obtain ⟨z₀, hz₀⟩ := Finset.card_eq_one.mp (hF u₀ w₀ hw₀_ne.symm)
-  have hz₀_mem : z₀ ∈ Finset.univ.filter fun z => G.Adj u₀ z ∧ G.Adj w₀ z := by
-    rw [hz₀]
-    exact Finset.mem_singleton_self z₀
-  obtain ⟨_, hu₀z₀, _⟩ := Finset.mem_filter.mp hz₀_mem
-  have hz₀_uniq : ∀ z : V, G.Adj u₀ z → G.Adj w₀ z → z = z₀ := fun z h1 h2 =>
-    Finset.mem_singleton.mp (hz₀ ▸ Finset.mem_filter.mpr ⟨Finset.mem_univ z, h1, h2⟩)
-  -- Every vertex other than `z₀` is non-adjacent to at least one of `u₀` or `w₀`.
-  have hdeg_ne_z₀ : ∀ x : V, x ≠ z₀ → G.degree x = k := by
-    intro x hxz
-    by_cases hxu : x = u₀
-    · rw [hxu]
-    · by_cases hxw : x = w₀
-      · rw [hxw]
-        exact (degree_eq_of_nonadj_of_friendship hF hw₀_nadj).symm
-      · by_cases hux : G.Adj u₀ x
-        · have hnwx : ¬ G.Adj w₀ x := fun hwx => hxz (hz₀_uniq x hux hwx)
-          exact (degree_eq_of_nonadj_of_friendship hF hnwx).symm.trans
-            (degree_eq_of_nonadj_of_friendship hF hw₀_nadj).symm
-        · exact (degree_eq_of_nonadj_of_friendship hF hux).symm
-  have hreg : G.IsRegularOfDegree k := by
-    intro x
-    by_cases hxz : x = z₀
-    · subst hxz
-      obtain ⟨y, hy_ne, hy_nadj⟩ := huniv x
-      exact (degree_eq_of_nonadj_of_friendship hF hy_nadj).trans (hdeg_ne_z₀ y hy_ne)
-    · exact hdeg_ne_z₀ x hxz
-  have hk1 : 1 ≤ k := hreg u₀ ▸ MooreAndFriendship.one_le_degree_of_adj hu₀z₀
-  have hkv : k + 1 < Fintype.card V :=
-    hreg u₀ ▸ MooreAndFriendship.degree_add_one_lt_card_of_nonadj hw₀_ne hw₀_nadj
-  exact ⟨k, hreg, hk1, hkv⟩
+  obtain ⟨z₀, ⟨hu₀z₀, _⟩, hz₀_uniq⟩ := hF.existsUnique_common hw₀_ne.symm
+  have hdeg_ne : ∀ x ≠ z₀, G.degree x = G.degree u₀ := fun x hxz =>
+    if hux : G.Adj u₀ x then
+      (degree_eq_of_nonadj_of_friendship hF fun hwx => hxz (hz₀_uniq x ⟨hux, hwx⟩)).symm.trans
+        (degree_eq_of_nonadj_of_friendship hF hw₀_nadj).symm
+    else (degree_eq_of_nonadj_of_friendship hF hux).symm
+  have hreg : G.IsRegularOfDegree (G.degree u₀) := fun x =>
+    if hxz : x = z₀ then
+      let ⟨y, hy_ne, hy_nadj⟩ := huniv x
+      (degree_eq_of_nonadj_of_friendship hF hy_nadj).trans (hdeg_ne y (hxz ▸ hy_ne))
+    else hdeg_ne x hxz
+  exact ⟨G.degree u₀, hreg, MooreAndFriendship.one_le_degree_of_adj hu₀z₀,
+    MooreAndFriendship.degree_add_one_lt_card_of_nonadj hw₀_ne hw₀_nadj⟩
 
 /-- Every windmill graph is a friendship graph: non-hub vertices partition into blade pairs whose
 only common neighbor with any other non-hub vertex is the hub. -/
@@ -180,77 +156,32 @@ private theorem isFriendshipGraph_of_isWindmillGraph
     IsFriendshipGraph G := by
   classical
   obtain ⟨u, huniv, hdeg2⟩ := hW
-  have hex_partner : ∀ w : V, w ≠ u →
-      ∃ p : V, p ≠ u ∧ (G.neighborFinset w).erase u = {p} := by
-    intro w hwu
-    have hu_in : u ∈ G.neighborFinset w := (G.mem_neighborFinset w u).mpr (huniv w hwu).symm
-    have hc1 : ((G.neighborFinset w).erase u).card = 1 := by
-      rw [Finset.card_erase_of_mem hu_in, G.card_neighborFinset_eq_degree, hdeg2 w hwu]
-    obtain ⟨p, hp⟩ := Finset.card_eq_one.mp hc1
-    have hp_mem : p ∈ (G.neighborFinset w).erase u := by
-      rw [hp]
-      exact Finset.mem_singleton_self p
-    exact ⟨p, (Finset.mem_erase.mp hp_mem).left, hp⟩
-  choose partner hp_ne_u hp_erase using hex_partner
-  have hnb_pair : ∀ w : V, (hw : w ≠ u) → G.neighborFinset w = {u, partner w hw} := by
-    intro w hw
-    have hu_in : u ∈ G.neighborFinset w := (G.mem_neighborFinset w u).mpr (huniv w hw).symm
-    rw [← Finset.insert_erase hu_in, hp_erase w hw]
-  have hp_invol : ∀ w : V, (hw : w ≠ u) → partner (partner w hw) (hp_ne_u w hw) = w := by
-    intro w hw
-    let p := partner w hw
-    have hp_in : p ∈ (G.neighborFinset w).erase u := by
-      rw [hp_erase w hw]
-      exact Finset.mem_singleton_self p
-    have hwp : G.Adj w p := (G.mem_neighborFinset w p).mp (Finset.mem_of_mem_erase hp_in)
-    have hw_in : w ∈ (G.neighborFinset p).erase u :=
-      Finset.mem_erase.mpr ⟨hw, (G.mem_neighborFinset p w).mpr hwp.symm⟩
-    rw [hp_erase p (hp_ne_u w hw)] at hw_in
-    exact (Finset.mem_singleton.mp hw_in).symm
-  have hub_inter_card : ∀ {w : V} (hw : w ≠ u),
-      (G.neighborFinset u ∩ G.neighborFinset w).card = 1 := by
-    intro w hw
-    have heq : G.neighborFinset u ∩ G.neighborFinset w = {partner w hw} := by
-      rw [hnb_pair w hw]
-      ext z
-      simp only [Finset.mem_inter, SimpleGraph.mem_neighborFinset, Finset.mem_insert,
-        Finset.mem_singleton]
-      refine ⟨fun ⟨huz, hzw⟩ => ?_, fun hz => ?_⟩
-      · rcases hzw with hzu | rfl
-        · rw [hzu] at huz
-          exact absurd huz (G.loopless.irrefl u)
-        · rfl
-      · rw [hz]
-        exact ⟨huniv _ (hp_ne_u w hw), Or.inr rfl⟩
-    rw [heq, Finset.card_singleton]
+  have hhub {w : V} (hw : w ≠ u) : (G.neighborFinset u ∩ G.neighborFinset w).card = 1 := by
+    rw [neighborFinset_inter_universal huniv w,
+      Finset.card_erase_of_mem ((G.mem_neighborFinset w u).mpr (huniv w hw).symm),
+      G.card_neighborFinset_eq_degree, hdeg2 w hw]
   intro x y hxy
   rw [MooreAndFriendship.commonNeighborCard_eq_card_inter]
   by_cases hxu : x = u
-  · rw [hxu]
-    exact hub_inter_card (hxu ▸ hxy.symm)
+  · exact hxu ▸ hhub (hxu ▸ hxy.symm)
   · by_cases hyu : y = u
     · rw [hyu, Finset.inter_comm]
-      exact hub_inter_card hxu
-    · have hp_ne : partner x hxu ≠ partner y hyu := fun h => by
-        have h1 := hp_invol x hxu
-        have h2 := hp_invol y hyu
-        have h3 : partner (partner x hxu) (hp_ne_u x hxu) =
-            partner (partner y hyu) (hp_ne_u y hyu) := by
-          congr 1
-        exact hxy (h1.symm.trans (h3.trans h2))
-      have heq : G.neighborFinset x ∩ G.neighborFinset y = {u} := by
-        rw [hnb_pair x hxu, hnb_pair y hyu]
-        ext z
-        simp only [Finset.mem_inter, Finset.mem_insert, Finset.mem_singleton]
-        refine ⟨fun ⟨h1, h2⟩ => ?_, fun hz => by
-          rw [hz]
-          exact ⟨Or.inl rfl, Or.inl rfl⟩⟩
-        rcases h1 with rfl | rfl
-        · rfl
-        · rcases h2 with h2 | h2
-          · exact h2
-          · exact absurd h2 hp_ne
-      rw [heq, Finset.card_singleton]
+      exact hhub hxu
+    · suffices G.neighborFinset x ∩ G.neighborFinset y = {u} by rw [this, Finset.card_singleton]
+      refine Finset.eq_singleton_iff_unique_mem.mpr
+        ⟨Finset.mem_inter.mpr ⟨(G.mem_neighborFinset _ _).mpr (huniv x hxu).symm,
+          (G.mem_neighborFinset _ _).mpr (huniv y hyu).symm⟩, fun z hz => by_contra fun hzu => ?_⟩
+      obtain ⟨hxz, hyz⟩ := Finset.mem_inter.mp hz
+      have hle := Finset.card_le_card (Finset.insert_subset
+        ((G.mem_neighborFinset z u).mpr (huniv z hzu).symm)
+        (Finset.insert_subset
+          ((G.mem_neighborFinset z x).mpr ((G.mem_neighborFinset x z).mp hxz).symm)
+          (Finset.singleton_subset_iff.mpr
+            ((G.mem_neighborFinset z y).mpr ((G.mem_neighborFinset y z).mp hyz).symm))))
+      rw [G.card_neighborFinset_eq_degree, hdeg2 z hzu,
+        Finset.card_insert_of_notMem (by simp [Ne.symm hxu, Ne.symm hyu]),
+        Finset.card_pair hxy] at hle
+      omega
 
 /-- **Erdős–Rényi–Sós Friendship Theorem (1966):** a finite nonempty simple graph is a friendship
 graph if and only if it is a windmill graph. -/
@@ -263,18 +194,11 @@ theorem erdos_renyi_sos_friendship_iff [Nonempty V]
   · -- Universal vertex case: every non-hub vertex has degree `2`.
     obtain ⟨u, hu⟩ := huniv
     refine ⟨u, hu, fun w hwu => ?_⟩
-    have hu_mem : u ∈ G.neighborFinset w := (G.mem_neighborFinset w u).mpr (hu w hwu).symm
-    have herase : (G.neighborFinset w).erase u =
-        Finset.univ.filter fun z => G.Adj u z ∧ G.Adj w z := by
-      ext z
-      simp only [Finset.mem_erase, SimpleGraph.mem_neighborFinset, Finset.mem_filter,
-        Finset.mem_univ, true_and]
-      exact ⟨fun ⟨hzu, hzw⟩ => ⟨hu z hzu, hzw⟩, fun ⟨huz, hzw⟩ => ⟨huz.ne', hzw⟩⟩
-    have hc := congrArg Finset.card herase
-    rw [Finset.card_erase_of_mem hu_mem, G.card_neighborFinset_eq_degree] at hc
-    have hc1 : (Finset.univ.filter fun z => G.Adj u z ∧ G.Adj w z).card = 1 :=
-      hF u w hwu.symm
-    have hpos : 1 ≤ G.degree w := MooreAndFriendship.one_le_degree_of_adj (hu w hwu).symm
+    have hc := hF u w hwu.symm
+    rw [MooreAndFriendship.commonNeighborCard_eq_card_inter, neighborFinset_inter_universal hu w,
+      Finset.card_erase_of_mem ((G.mem_neighborFinset w u).mpr (hu w hwu).symm),
+      G.card_neighborFinset_eq_degree] at hc
+    have := MooreAndFriendship.one_le_degree_of_adj (hu w hwu).symm
     omega
   · -- Non-universal case: `G` is `SRG(v, k, 1, 1)` with `k ≥ 3`, impossible by Tier 1 rationality.
     exfalso
@@ -285,35 +209,21 @@ theorem erdos_renyi_sos_friendship_iff [Nonempty V]
     obtain ⟨_, hrect, _, _, _⟩ := hSRG.degree_mul_eq_and_compl hk1 hkv
     have hk3 : 3 ≤ k := by
       by_contra hlt3
-      have hk12 : k = 1 ∨ k = 2 := by omega
-      rcases hk12 with hk_eq | hk_eq <;> rw [hk_eq] at hrect hkv <;> omega
+      rcases (by omega : k = 1 ∨ k = 2) with rfl | rfl <;> omega
     obtain ⟨_, hcases⟩ := hSRG.rationality_and_multiplicity_integrality hk1 hkv (by decide)
-    rcases hcases with ⟨_, _, _, _, hlam1⟩ | ⟨d, mp, mm, hd1, _, _, hdsq, _, htr⟩
+    rcases hcases with ⟨_, _, _, _, hlam1⟩ | ⟨d, mp, mm, _, _, _, hdsq, _, htr⟩
     · omega
     · simp only [srgDiscriminant, srgTraceOrth, Nat.cast_one, sub_self] at hdsq htr
-      have hdsq' : (d : ℤ) ^ 2 = 4 * ((k : ℤ) - 1) := by linarith
-      have htr' : (d : ℤ) * ((mp : ℤ) - (mm : ℤ)) = -2 * (k : ℤ) := by linarith
-      have hd_even : 2 ∣ d := by
-        have hd2_even : (2 : ℤ) ∣ (d : ℤ) ^ 2 := ⟨2 * ((k : ℤ) - 1), by linarith⟩
-        exact Nat.Prime.dvd_of_dvd_pow Nat.prime_two (Int.natCast_dvd_natCast.mp hd2_even)
-      obtain ⟨c, rfl⟩ := hd_even
-      have hc_sq : c ^ 2 + 1 = k := by
-        have h1 : (c : ℤ) ^ 2 + 1 = (k : ℤ) := by
-          push_cast at hdsq'
-          linarith
-        exact_mod_cast h1
-      have hc2 : 2 ≤ c := by nlinarith
-      have hc_dvd1 : (c : ℤ) ∣ 1 := by
-        refine ⟨(mm : ℤ) - (mp : ℤ) - (c : ℤ), ?_⟩
-        have h2 : (c : ℤ) * ((mp : ℤ) - (mm : ℤ)) = -((c : ℤ) ^ 2 + 1) := by
-          have hk_int : (k : ℤ) = (c : ℤ) ^ 2 + 1 := by exact_mod_cast hc_sq.symm
-          rw [hk_int] at htr'
-          push_cast at htr'
-          linarith
-        linear_combination h2
-      have hc_nat : c ∣ 1 := Int.natCast_dvd_natCast.mp hc_dvd1
-      have hc_le1 : c ≤ 1 := Nat.le_of_dvd (by decide) hc_nat
-      omega
+      rcases Nat.even_or_odd d with ⟨c, rfl⟩ | ⟨c, rfl⟩
+      · push_cast at hdsq htr
+        have hc_sq : (k : ℤ) = (c : ℤ) ^ 2 + 1 := by linarith
+        have h2 : (c : ℤ) * ((mp : ℤ) - (mm : ℤ)) = -((c : ℤ) ^ 2 + 1) := by linarith
+        have hc_le1 : c ≤ 1 := Nat.le_of_dvd one_pos <| Int.natCast_dvd_natCast.mp
+          ⟨(mm : ℤ) - (mp : ℤ) - (c : ℤ), by linear_combination h2⟩
+        nlinarith
+      · push_cast at hdsq
+        have : (4 : ℤ) * ((c : ℤ) ^ 2 + c - k + 1) = -1 := by linear_combination hdsq
+        omega
 
 /-- Every finite nonempty friendship graph has odd order `Odd (Fintype.card V)`. -/
 theorem IsFriendshipGraph.odd_card [Nonempty V]
@@ -321,29 +231,16 @@ theorem IsFriendshipGraph.odd_card [Nonempty V]
     Odd (Fintype.card V) := by
   classical
   obtain ⟨u, huniv, hdeg2⟩ := (erdos_renyi_sos_friendship_iff G).mp hG
-  have hu_deg : G.degree u = Fintype.card V - 1 := by
-    have hnb : G.neighborFinset u = Finset.univ.erase u := by
-      ext w
-      simp only [SimpleGraph.mem_neighborFinset, Finset.mem_erase, Finset.mem_univ, and_true]
-      exact ⟨fun h => h.ne', huniv w⟩
-    rw [← G.card_neighborFinset_eq_degree, hnb, Finset.card_erase_of_mem (Finset.mem_univ u),
-      Finset.card_univ]
-  have hsum : ∑ v : V, G.degree v = 3 * (Fintype.card V - 1) := by
-    rw [← Finset.insert_erase (Finset.mem_univ u), Finset.sum_insert (Finset.notMem_erase u _),
-      hu_deg]
-    have hrest : ∀ w ∈ Finset.univ.erase u, G.degree w = 2 :=
-      fun w hw => hdeg2 w (Finset.mem_erase.mp hw).left
-    rw [Finset.sum_congr rfl hrest, Finset.sum_const,
-      Finset.card_erase_of_mem (Finset.mem_univ u), Finset.card_univ, smul_eq_mul]
-    omega
+  have hnb : G.neighborFinset u = Finset.univ.erase u := Finset.ext fun w => by
+    simp only [SimpleGraph.mem_neighborFinset, Finset.mem_erase, Finset.mem_univ, and_true]
+    exact ⟨fun h => h.ne', huniv w⟩
   have h2e := G.sum_degrees_eq_twice_card_edges
-  rw [hsum] at h2e
-  have hpos : 1 ≤ Fintype.card V := Fintype.card_pos
-  have hdvd : 2 ∣ Fintype.card V - 1 := by
-    have h3 : 2 ∣ 3 * (Fintype.card V - 1) := ⟨G.edgeFinset.card, h2e⟩
-    exact (Nat.Coprime.dvd_of_dvd_mul_left (by decide : Nat.Coprime 2 3) h3)
-  obtain ⟨t, ht⟩ := hdvd
-  exact ⟨t, by omega⟩
+  rw [← Finset.insert_erase (Finset.mem_univ u), Finset.sum_insert (Finset.notMem_erase u _),
+    ← G.card_neighborFinset_eq_degree, hnb,
+    Finset.sum_congr rfl fun w hw => hdeg2 w (Finset.mem_erase.mp hw).1, Finset.sum_const,
+    Finset.card_erase_of_mem (Finset.mem_univ u), Finset.card_univ, smul_eq_mul] at h2e
+  have := Fintype.card_pos (α := V)
+  exact ⟨G.edgeFinset.card - (Fintype.card V - 1), by omega⟩
 
 end Friendship
 
@@ -369,32 +266,22 @@ instance instDecidableRelWindmillGraphAdj (t : ℕ) : DecidableRel (windmillGrap
 /-- Every `windmillGraph t` (`t : ℕ`) is a friendship graph. -/
 theorem isFriendshipGraph_windmillGraph (t : ℕ) :
     IsFriendshipGraph (windmillGraph t) := by
-  refine (erdos_renyi_sos_friendship_iff (windmillGraph t)).mpr ⟨0, ?_, ?_⟩
-  · intro w hw0
-    exact ⟨hw0.symm, Or.inl rfl⟩
-  · intro w hw0
-    have hw_pos : 1 ≤ w.val := Nat.pos_of_ne_zero fun h => hw0 (Fin.ext h)
-    let pval : ℕ := if w.val % 2 = 1 then w.val + 1 else w.val - 1
-    have hp_lt : pval < 2 * t + 1 := by
-      dsimp only [pval]
-      split_ifs <;> omega
-    let p : Fin (2 * t + 1) := ⟨pval, hp_lt⟩
-    have h0_ne_p : (0 : Fin (2 * t + 1)) ≠ p := by
-      intro h
-      have hv : 0 = pval := congrArg Fin.val h
-      dsimp only [pval] at hv
-      split_ifs at hv
-      omega
-    have hnb : (windmillGraph t).neighborFinset w = {0, p} := by
-      ext z
-      rw [SimpleGraph.mem_neighborFinset]
-      simp only [windmillGraph, Finset.mem_insert, Finset.mem_singleton, Fin.ext_iff,
-        Fin.val_zero]
-      dsimp only [p, pval]
-      have hw_lt : w.val < 2 * t + 1 := w.isLt
-      have hz_lt : z.val < 2 * t + 1 := z.isLt
-      split_ifs <;> omega
-    rw [← (windmillGraph t).card_neighborFinset_eq_degree, hnb, Finset.card_pair h0_ne_p]
+  refine (erdos_renyi_sos_friendship_iff (windmillGraph t)).mpr
+    ⟨0, fun w hw0 => ⟨hw0.symm, Or.inl rfl⟩, fun w hw0 => ?_⟩
+  have hw_pos : 1 ≤ w.val := Nat.pos_of_ne_zero (Fin.val_ne_of_ne hw0)
+  let p : Fin (2 * t + 1) :=
+    ⟨if w.val % 2 = 1 then w.val + 1 else w.val - 1, by split_ifs <;> omega⟩
+  have h0_ne_p : (0 : Fin (2 * t + 1)) ≠ p := fun h => by
+    have hv : 0 = if w.val % 2 = 1 then w.val + 1 else w.val - 1 := congrArg Fin.val h
+    split_ifs at hv
+    omega
+  have hnb : (windmillGraph t).neighborFinset w = {0, p} := by
+    ext z
+    rw [SimpleGraph.mem_neighborFinset]
+    simp only [windmillGraph, Finset.mem_insert, Finset.mem_singleton, Fin.ext_iff,
+      Fin.val_zero, p]
+    split_ifs <;> omega
+  rw [← (windmillGraph t).card_neighborFinset_eq_degree, hnb, Finset.card_pair h0_ne_p]
 
 end Windmill
 
