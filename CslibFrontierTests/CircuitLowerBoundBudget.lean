@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Complexity.FineGrained.CircuitLowerBoundBudget
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.SqrtLog.Budget
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.SqrtLog
 import CslibFrontier.Foundations.Data.Nat.SqrtLog.LowerBound
 import CslibFrontierTests.ContractionCircuitCounting
 import Mathlib.Tactic.NormNum.NatLog

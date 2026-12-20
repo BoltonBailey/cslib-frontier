@@ -7,7 +7,8 @@ Authors: Christian Reitwiessner, Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Routines
+import CslibFrontier.Tactic.Space
 
 /-!
 # Deterministic calls in a binary-choice query machine
@@ -15,6 +16,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 The adapter uses the false selector for each live deterministic step. A true selector at a
 live state enters the rejecting state `none`. The all-false replay preserves the original
 input and the deterministic state. At a known first halt, it is the unique successful replay.
+The adapted query, transition, and halt test preserve linear workspace when the deterministic
+operations do.
 -/
 
 public section
@@ -128,5 +131,30 @@ theorem withRejectingChoice_firstHalting_iff (M : QueryMachine σ) (input : List
     · rw [List.length_replicate] at hi
       rw [List.take_replicate, Nat.min_eq_left hi.le, M.withRejectingChoice_replay_false]
       exact hbefore i hi
+
+section Resource
+
+open MultiTapeTM MultiTapeTM.ComputableInSpaceWithOutput
+open NondeterministicQueryMachine (encReadChoice)
+
+/-- The rejecting-choice adapter preserves linear workspace for the query, transition and
+halt test. The transition input carries the original optional read and the binary selector. -/
+theorem withRejectingChoice_parts_inSpace {τ : Type} (M : QueryMachine τ)
+    (encS : τ ↪ List Bool)
+    (hq : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
+    (hn : ComputableInSpaceWithOutput M.next (encStateRead encS) encS fun p =>
+      (encStateRead encS p).length)
+    (hh : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length) :
+    let B := M.withRejectingChoice
+    let enc := encSilentOption encS
+    let encNext := encProd enc encReadChoice
+    ComputableInSpaceWithOutput B.query enc encNat (fun s => (enc s).length) ∧
+    ComputableInSpaceWithOutput B.next encNext enc (fun p => (encNext p).length) ∧
+    ComputableInSpaceWithOutput B.halted enc encBool (fun s => (enc s).length) := by
+  intro B enc encNext
+  exact ⟨by space [B, withRejectingChoice], by space [B, withRejectingChoice, Option.map],
+    by space [B, withRejectingChoice]⟩
+
+end Resource
 
 end Turing.QueryMachine

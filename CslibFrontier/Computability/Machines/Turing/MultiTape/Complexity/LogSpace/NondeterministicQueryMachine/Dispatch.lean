@@ -7,14 +7,17 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Routines
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
+import CslibFrontier.Tactic.Space
 
 /-!
 # Query-machine dispatch by entry state
 
 A caller selects one of two callback machines by tagging the entry state. The selected machine
 reads the original input and consumes exactly its own selectors. The tag remains fixed so the
-caller can decode the final state with the corresponding reply function.
+caller can decode the final state with the corresponding reply function. Linear-space callback
+steps yield a linear-space dispatched step with the same read and selector encoding.
 -/
 
 public section
@@ -64,5 +67,25 @@ theorem firstHalting_dispatch_inr (input bits : List Bool) (s : τ) :
     (left.dispatch right).FirstHalting input bits (.inr s) ↔ right.FirstHalting input bits s := by
   simp only [FirstHalting, replay_dispatch]
   rfl
+
+section Resource
+
+open MultiTapeTM ComputableInSpaceWithOutput
+
+/-- Linear-space callback steps give a linear-space dispatched step with the same read and
+selector encoding. -/
+theorem dispatch_next_inSpace {σ τ : Type}
+    (left : NondeterministicQueryMachine σ) (right : NondeterministicQueryMachine τ)
+    (encL : σ ↪ List Bool) (encR : τ ↪ List Bool)
+    (hleft : ComputableInSpaceWithOutput left.next (encProd encL encReadChoice) encL
+      fun p => (encProd encL encReadChoice p).length)
+    (hright : ComputableInSpaceWithOutput right.next (encProd encR encReadChoice) encR
+      fun p => (encProd encR encReadChoice p).length) :
+    ComputableInSpaceWithOutput (left.dispatch right).next
+      (encProd (encSum encL encR) encReadChoice)
+      (encSum encL encR) fun p => (encProd (encSum encL encR) encReadChoice p).length := by
+  space [dispatch]
+
+end Resource
 
 end Turing.NondeterministicQueryMachine

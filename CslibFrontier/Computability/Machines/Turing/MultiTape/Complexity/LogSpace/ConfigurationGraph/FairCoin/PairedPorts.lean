@@ -7,8 +7,8 @@ Authors: Jonathan Katz
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Deterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin.Clocked
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Deterministic
 import CslibFrontier.Foundations.Data.List.Sort
 import CslibFrontier.Tactic.Space
 
@@ -30,11 +30,10 @@ incoming predecessors and makes outgoing and incoming port lookups exact mutual 
 Lifting along `a ↦ (a / N, a % N)` yields explicit natural-number port and count functions
 `clockedOutPort`, `clockedInPort`, and `clockedOutCount` on clocked configuration IDs, together
 with native linear-workspace `ComputableInSpaceWithOutput` certificates on pre-queried input
-symbols. The
-raw and pre-queried variants supply their source lists to `clockedOutPortWithSources` and
-`clockedInPortWithSources`, which select the endpoint and its reverse rank. The standalone
+symbols. The raw and pre-queried variants supply their source lists to `clockedOutPortWithSources`
+and `clockedInPortWithSources`, which select the endpoint and its reverse rank. The standalone
 `QueryMachine` logspace certificates on `(w, a, p)` are proved in the companion module
-`FairCoin.PairedPorts.LogSpace`.
+`FairCoin.PairedPortsLogSpace`.
 
 ## Main definitions
 
@@ -95,24 +94,19 @@ private def pairSortedTargets : Option ℕ → Option ℕ → List ℕ
 
 private theorem mem_pairSortedTargets (a b : Option ℕ) (v : ℕ) :
     v ∈ pairSortedTargets a b ↔ a = some v ∨ b = some v := by
-  rcases a with _ | v₀ <;> rcases b with _ | v₁
-  · simp [pairSortedTargets]
-  · simp [pairSortedTargets, eq_comm]
-  · simp [pairSortedTargets, eq_comm]
-  · dsimp only [pairSortedTargets]
-    split_ifs with h₁ h₂
+  rcases a with _ | v₀ <;> rcases b with _ | v₁ <;> dsimp only [pairSortedTargets]
+  · simp
+  · simp [eq_comm]
+  · simp [eq_comm]
+  · split_ifs with h₁ h₂
     · simp [eq_comm]
     · simp [eq_comm, or_comm]
-    · have heq : v₀ = v₁ := by omega
-      subst heq
+    · obtain rfl : v₀ = v₁ := by omega
       simp [eq_comm]
 
 private theorem nodup_pairSortedTargets (a b : Option ℕ) : (pairSortedTargets a b).Nodup := by
-  rcases a with _ | v₀ <;> rcases b with _ | v₁ <;> dsimp only [pairSortedTargets]
-  · simp
-  · simp
-  · simp
-  · split_ifs with h₁ h₂ <;> simp [Nat.ne_of_lt, *]
+  rcases a with _ | v₀ <;> rcases b with _ | v₁ <;> dsimp only [pairSortedTargets] <;>
+    (try split_ifs) <;> simp [Nat.ne_of_lt, *]
 
 private theorem length_pairSortedTargets_le (a b : Option ℕ) :
     (pairSortedTargets a b).length ≤ 2 := by
@@ -301,8 +295,7 @@ private theorem findStepTarget_eq_some_imp {B n v : ℕ} {r : Register k → ℕ
   | t :: ts, h => by
     dsimp only [findStepTarget] at h
     split_ifs at h with hp
-    · rw [Option.some.injEq] at h
-      exact ⟨t, List.mem_cons_self, hp, h.symm⟩
+    · exact ⟨t, List.mem_cons_self, hp, (Option.some.inj h).symm⟩
     · obtain ⟨t', hmem, hp', hv⟩ := findStepTarget_eq_some_imp h
       exact ⟨t', List.mem_cons_of_mem t hmem, hp', hv⟩
 
@@ -316,9 +309,8 @@ private theorem findStepTarget_ne_none_of_mem {B n : ℕ} {r : Register k → �
     dsimp only [findStepTarget]
     split_ifs with hp₀
     · exact ⟨_, rfl⟩
-    · rcases List.mem_cons.mp hmem with rfl | hts
-      · exact absurd hp hp₀
-      · exact findStepTarget_ne_none_of_mem hts hp
+    · exact (List.mem_cons.mp hmem).elim (fun h => absurd (h ▸ hp) hp₀)
+        (fun hts => findStepTarget_ne_none_of_mem hts hp)
 
 /-- Compute the unique compact target ID (if any) of a deterministic machine step from `u` with
 supplied input symbol `symbol`. -/
@@ -469,8 +461,7 @@ theorem coinOutTargetsWithSymbol_eq_pair_of_gt (machine : MultiTapePTM k Bool St
     (ht : stepTargetWithSymbol (machine.withCoin true).toTM B n u symbol = some v₁)
     (hgt : v₁ < v₀) :
     coinOutTargetsWithSymbol machine B n u symbol = [v₁, v₀] := by
-  have hnot : ¬ v₀ < v₁ := Nat.not_lt.mpr (Nat.le_of_lt hgt)
-  simp [coinOutTargetsWithSymbol, pairSortedTargets, hf, ht, hnot, hgt]
+  simp [coinOutTargetsWithSymbol, pairSortedTargets, hf, ht, hgt, Nat.not_lt.mpr hgt.le]
 
 /-- A vertex `v` lies in `coinOutTargetsWithSymbol` iff its fair-coin edge multiplicity is positive.
 -/
@@ -621,14 +612,9 @@ private theorem predRegisters_eq_of_step {B n : ℕ} {r : Register k → ℕ} {s
       · simp [hn1]
       · have hle : r .inputPos + 1 ≤ n + 1 := by omega
         simp [hn1, Nat.min_eq_left hle]
-  | control =>
-    dsimp only [predRegisters]
-    exact hctrl.symm
-  | output =>
-    rfl
-  | head i =>
-    dsimp only [predRegisters]
-    exact (of_decide_eq_true (hheads _ ⟨i, rfl⟩)).symm
+  | control => exact hctrl.symm
+  | output => rfl
+  | head i => exact (of_decide_eq_true (hheads _ ⟨i, rfl⟩)).symm
   | left i =>
     dsimp only [predRegisters]
     rw [hrv (.head i), hrv (.left i)]
@@ -995,10 +981,8 @@ theorem clockedOutPort_eq_some_iff (machine : MultiTapePTM k Bool State)
           (length_coinInSources_le machine B w v) hout
       have hb_lt : b < clockedVertexBound (k := k) D d n :=
         (Nat.div_lt_iff_lt_mul (y := T + 1) (Nat.zero_lt_of_lt hv_lt)).1 (by omega)
-      have hb_cond : b < clockedVertexBound (k := k) D d n ∧ q < inPortBound machine ∧
-          0 < b / N := ⟨hb_lt, hq_lt, by rw [hb_div]; exact Nat.succ_pos _⟩
       dsimp only [clockedInPort, clockedInPortWithSources]
-      rw [ite_eq_left hb_cond, hb_mod, hget_in]
+      rw [ite_eq_left ⟨hb_lt, hq_lt, by rw [hb_div]; exact Nat.succ_pos _⟩, hb_mod, hget_in]
       simp only [Option.some.injEq, Prod.mk.injEq]
       exact ⟨by rw [hb_div, Nat.add_sub_cancel, Nat.mul_comm]; exact Nat.div_add_mod a N, hidx_out⟩
   · intro hin
@@ -1023,10 +1007,8 @@ theorem clockedOutPort_eq_some_iff (machine : MultiTapePTM k Bool State)
       have ha_div_lt : a / N < T := by omega
       have ha_lt : a < clockedVertexBound (k := k) D d n :=
         (Nat.div_lt_iff_lt_mul (y := T + 1) hN_pos).1 (by omega)
-      have ha_cond : a < clockedVertexBound (k := k) D d n ∧ p < 2 ∧ a / N < T :=
-        ⟨ha_lt, hp_lt, ha_div_lt⟩
       dsimp only [clockedOutPort, clockedOutPortWithSources]
-      rw [ite_eq_left ha_cond, ha_mod, hget_out]
+      rw [ite_eq_left ⟨ha_lt, hp_lt, ha_div_lt⟩, ha_mod, hget_out]
       simp only [Option.some.injEq, Prod.mk.injEq]
       refine ⟨?_, hidx_in⟩
       rw [ha_div, show b / N - 1 + 1 = b / N by omega, Nat.mul_comm]
@@ -1056,13 +1038,9 @@ theorem evalPredRecipe_budget (rec : PredRecipe k State) {B v : α → ℕ}
     | control => exact budget_const (stateCode (some t.state))
     | output => exact budget_const prevOutput.val
     | head i => exact budget_const (symbolCode (t.workTapes i))
-    | left i =>
+    | left i | right i =>
       have := hrv (.head i)
       have := hrv (.left i)
-      dsimp only [predRegisters]
-      cases (t.action.workTapes i).2 <;> space
-    | right i =>
-      have := hrv (.head i)
       have := hrv (.right i)
       dsimp only [predRegisters]
       cases (t.action.workTapes i).2 <;> space
@@ -1103,18 +1081,22 @@ theorem coinInSourcesWithSymbols_ofFn_budget (machine : MultiTapePTM k Bool Stat
     exact hrec (predRecipes machine) symAt hsym
   intro recs
   induction recs with
-  | nil =>
-    intro _ _
-    exact budget_const []
+  | nil => exact fun _ _ => budget_const []
   | cons rec recs ih =>
     intro f hf
     have hu := evalPredRecipe_budget rec hB hv
     have hrest := ih (fun j => f j.succ) (fun j => hf j.succ)
-    have hpos := budget_natLt (budget_const 0)
-      (coinCountWithSymbol_budget machine hB hn hu hv (hf 0))
-    have hins := insertSortedFuel_budget recs.length hu hrest
-    refine (budget_ite hpos hins hrest).of_enc_eq fun a => ?_
-    simp only [List.ofFn_succ, collectInSources, decide_eq_true_eq]
+    have := coinCountWithSymbol_budget machine hB hn hu hv (hf 0)
+    have := insertSortedFuel_budget recs.length hu hrest
+    refine (by space : ComputableInSpaceWithOutput (fun a =>
+      if 0 < coinCountWithSymbol machine (B a) (n a) (evalPredRecipe rec (B a) (v a)) (v a)
+          (f 0 a) then
+        insertSortedFuel recs.length (evalPredRecipe rec (B a) (v a))
+          (collectInSources machine (B a) (n a) (v a) recs (List.ofFn fun j => f j.succ a))
+      else
+        collectInSources machine (B a) (n a) (v a) recs (List.ofFn fun j => f j.succ a))
+      enc (encList encNat) S).of_enc_eq fun a => ?_
+    simp only [List.ofFn_succ, collectInSources]
     congr 1
     split_ifs
     · exact (insertSortedFuel_eq recs.length _ _

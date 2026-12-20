@@ -91,7 +91,7 @@ an almost-everywhere lower bound.
 
 This file proves the counter application and uses checked integer arithmetic. The rescaling
 inequality and polynomial-time computation of `s(n)` are proved in their respective
-`SqrtLog.LowerBound` and `PolyTime.Nat.SqrtLog.Budget` modules. The full separation is proved by
+`SqrtLog.LowerBound` and `PolyTime.Nat.SqrtLog` modules. The full separation is proved by
 `Cslib.Complexity.exists_mem_ENP_frequently_lt_circuitComplexity` in
 `AlgorithmsToLowerBounds.Quantitative`. Its canonical SAT witness uses a variable framed length
 between `n` and `d * n` at positive sizes. The proof compares that length to `d * n` and then

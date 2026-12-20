@@ -8,8 +8,8 @@ module
 -- upstream: local-only (tests)
 
 -- Narrowly scoped `import all` solely to verify bit-for-bit encoding invariance of the private
--- `PairedPorts.LogSpace` `NAP` `enc_structure` migration without exposing private declarations.
-import all CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin.PairedPorts.LogSpace
+-- `PairedPortsLogSpace` `NAP` `enc_structure` migration without exposing private declarations.
+import all CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin.PairedPortsLogSpace
 
 /-!
 # Encoding-word regression test for private `ConfigurationGraph.NAP`
