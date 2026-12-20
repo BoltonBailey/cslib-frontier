@@ -197,10 +197,15 @@ open scoped BigOperators ENNReal NNReal
     (List WordOTMsg2Slot)
   deriving DecidableEq
 
-private structure WordKemOTRecvSlot where
+/-- Word-encoded per-slot OT-Receiver transcript data shared by uniform hybrid reductions. -/
+@[ext] structure WordKemOTRecvSlot where
+  /-- Real KEM secret key on the chosen branch. -/
   sk : List Bool
+  /-- Oblivious sampling seed on the unchosen branch. -/
   fakeSeed : List Bool
+  /-- Per-slot first-flight public-key pair. -/
   msg1Slot : WordPKPair
+  /-- Per-slot second-flight ciphertext and masked-message pair. -/
   msg2Slot : WordOTMsg2Slot
   deriving DecidableEq
 
@@ -223,6 +228,12 @@ enc_structure encWordOTMsg2Slot : WordOTMsg2Slot where
 (`encList encBits`) is the trailing field. -/
 enc_structure encWordKemOTReceiverState : WordKemOTReceiverState where
   choices : encBits, sks : (encList encBits), fakeSeeds : (encList encBits)
+
+/-- Framed encoding of `WordKemOTRecvSlot` in field order `sk, fakeSeed, msg1Slot, msg2Slot`: the
+first three fields are length-framed via `encProd`, and `msg2Slot` (`encWordOTMsg2Slot`) is
+trailing. -/
+enc_structure encWordKemOTRecvSlot : WordKemOTRecvSlot where
+  sk : encBits, fakeSeed : encBits, msg1Slot : encWordPKPair, msg2Slot : encWordOTMsg2Slot
 
 /-- Framed encoding of `ObliviousEncapsChallenge Seed CT Msg` in field order `seed, ct, key`:
 `seed` (`eSeed`) and `ct` (`eCT`) are length-framed via `encProd`, and `key` (`eMsg`) is the
@@ -544,26 +555,31 @@ noncomputable def ObliviousKEMFamily.recvRandHybridDist (F : ObliviousKEMFamily)
     else
       pure false
 
-private noncomputable def wordSenderSlotReal (F : ObliviousKEMFamily) (n : ℕ) (b : Bool) :
+/-- Word-level single-slot real OT-Sender view (real public key at branch `b`, oblivious key at
+branch `!b`). -/
+noncomputable def wordSenderSlotReal (F : ObliviousKEMFamily) (n : ℕ) (b : Bool) :
     ProbComp WordPKPair := do
   let (pk, _) ← F.keyGen n
   let sFake ← BitString.sampleList (F.seedLen n)
   let fakePk := F.obliviousPk n sFake
   return if b then ⟨fakePk, pk⟩ else ⟨pk, fakePk⟩
 
-private noncomputable def wordSenderSlotSim (F : ObliviousKEMFamily) (n : ℕ) :
+/-- Word-level single-slot simulated OT-Sender view (two independent oblivious public keys). -/
+noncomputable def wordSenderSlotSim (F : ObliviousKEMFamily) (n : ℕ) :
     ProbComp WordPKPair := do
   let s0 ← BitString.sampleList (F.seedLen n)
   let s1 ← BitString.sampleList (F.seedLen n)
   return ⟨F.obliviousPk n s0, F.obliviousPk n s1⟩
 
-private noncomputable def wordSenderSlotChallenge (F : ObliviousKEMFamily) (n : ℕ) (b : Bool)
+/-- Word-level single-slot challenge OT-Sender view embedding `pk` at branch `b`. -/
+noncomputable def wordSenderSlotChallenge (F : ObliviousKEMFamily) (n : ℕ) (b : Bool)
     (pk : List Bool) : ProbComp WordPKPair := do
   let sFake ← BitString.sampleList (F.seedLen n)
   let fakePk := F.obliviousPk n sFake
   return if b then ⟨fakePk, pk⟩ else ⟨pk, fakePk⟩
 
-private noncomputable def wordRecvSlotReal (F : ObliviousKEMFamily) (n : ℕ) (pair : WordMsgPair)
+/-- Word-level single-slot real OT-Receiver transcript record. -/
+noncomputable def wordRecvSlotReal (F : ObliviousKEMFamily) (n : ℕ) (pair : WordMsgPair)
     (b : Bool) : ProbComp WordKemOTRecvSlot := do
   let (pk, sk) ← F.keyGen n
   let (realCT, realKey) ← F.encaps n pk
@@ -579,7 +595,9 @@ private noncomputable def wordRecvSlotReal (F : ObliviousKEMFamily) (n : ℕ) (p
     if b then ⟨fakeCT, fakePad, realCT, realPad⟩ else ⟨realCT, realPad, fakeCT, fakePad⟩
   return ⟨sk, sFake, msg1, msg2⟩
 
-private noncomputable def wordRecvSlotSim (F : ObliviousKEMFamily) (n : ℕ) (b : Bool)
+/-- Word-level single-slot simulated OT-Receiver transcript record replacing the unchosen branch's
+mask with a fresh uniform `F.msgLen n`-bit word. -/
+noncomputable def wordRecvSlotSim (F : ObliviousKEMFamily) (n : ℕ) (b : Bool)
     (chosen : List Bool) : ProbComp WordKemOTRecvSlot := do
   let (pk, sk) ← F.keyGen n
   let (realCT, realKey) ← F.encaps n pk
@@ -593,7 +611,9 @@ private noncomputable def wordRecvSlotSim (F : ObliviousKEMFamily) (n : ℕ) (b 
     if b then ⟨fakeCT, u, realCT, realPad⟩ else ⟨realCT, realPad, fakeCT, u⟩
   return ⟨sk, sFake, msg1, msg2⟩
 
-private noncomputable def wordRecvSlotChallenge (F : ObliviousKEMFamily) (n : ℕ)
+/-- Word-level single-slot challenge OT-Receiver transcript record embedding `chal` on branch `!b`.
+-/
+noncomputable def wordRecvSlotChallenge (F : ObliviousKEMFamily) (n : ℕ)
     (pair : WordMsgPair) (b : Bool)
     (chal : ObliviousEncapsChallenge (List Bool) (List Bool) (List Bool)) :
     ProbComp WordKemOTRecvSlot := do
@@ -623,7 +643,8 @@ private noncomputable def wordRecvHybridSlot (F : ObliviousKEMFamily)
   else
     wordRecvSlotReal F n pair bi
 
-private def packWordRecvTranscript (γ : List Bool) (slots : List WordKemOTRecvSlot) :
+/-- Repack per-slot word-level OT-Receiver records into a `TwoMsgBaseOTReceiverTranscript`. -/
+@[expose] def packWordRecvTranscript (γ : List Bool) (slots : List WordKemOTRecvSlot) :
     TwoMsgBaseOTReceiverTranscript (List WordPKPair) WordKemOTReceiverState
       (List WordOTMsg2Slot) :=
   ⟨⟨γ, slots.map (·.sk), slots.map (·.fakeSeed)⟩,
@@ -688,7 +709,8 @@ noncomputable def ObliviousKEMFamily.wordSimOTReceiver (F : ObliviousKEMFamily)
 
 /-! ## 5. Distributional Equivalence Between Word and Typed Programs -/
 
-private theorem eval_wordSenderSlotReal_eq (F : ObliviousKEMFamily) (n : ℕ) (b : Bool) :
+/-- Distributional agreement of `wordSenderSlotReal` with `(F.at n).senderSlotReal`. -/
+theorem eval_wordSenderSlotReal_eq (F : ObliviousKEMFamily) (n : ℕ) (b : Bool) :
     ProbComp.eval (wordSenderSlotReal F n b) =
       (ProbComp.eval ((F.at n).senderSlotReal b)).map encodeWordPKPair := by
   simp only [wordSenderSlotReal, ObliviousKEM.senderSlotReal, ObliviousKEMFamily.at,
@@ -696,14 +718,16 @@ private theorem eval_wordSenderSlotReal_eq (F : ObliviousKEMFamily) (n : ℕ) (b
     ProbComp.eval_uniform]
   cases b <;> simp
 
-private theorem eval_wordSenderSlotSim_eq (F : ObliviousKEMFamily) (n : ℕ) :
+/-- Distributional agreement of `wordSenderSlotSim` with `(F.at n).senderSlotSim`. -/
+theorem eval_wordSenderSlotSim_eq (F : ObliviousKEMFamily) (n : ℕ) :
     ProbComp.eval (wordSenderSlotSim F n) =
       (ProbComp.eval (F.at n).senderSlotSim).map encodeWordPKPair := by
   simp only [wordSenderSlotSim, ObliviousKEM.senderSlotSim, ObliviousKEMFamily.at,
     encodeWordPKPair, pmf_norm, BitString.eval_sampleList, BitString.uniformList,
     ProbComp.eval_uniform, Bool.false_eq_true, ↓reduceIte]
 
-private theorem eval_wordSenderSlotChallenge_eq (F : ObliviousKEMFamily) (n : ℕ) (b : Bool)
+/-- Distributional agreement of `wordSenderSlotChallenge` with the typed challenge slot. -/
+theorem eval_wordSenderSlotChallenge_eq (F : ObliviousKEMFamily) (n : ℕ) (b : Bool)
     (pk : List Bool) :
     ProbComp.eval (wordSenderSlotChallenge F n b pk) =
       (ProbComp.eval do
@@ -714,7 +738,8 @@ private theorem eval_wordSenderSlotChallenge_eq (F : ObliviousKEMFamily) (n : �
     BitString.eval_sampleList, BitString.uniformList, ProbComp.eval_uniform]
   cases b <;> simp
 
-private def encodeRecvSlot {sLen mLen : ℕ}
+/-- Encode a typed `KemOTRecvSlot` as a `WordKemOTRecvSlot`. -/
+@[expose] def encodeRecvSlot {sLen mLen : ℕ}
     (s : KemOTRecvSlot (List Bool) (List Bool) (BitString sLen) (List Bool) (BitString mLen)) :
     WordKemOTRecvSlot :=
   ⟨s.sk, List.ofFn s.fakeSeed, encodeWordPKPair s.msg1Slot, encodeWordOTMsg2Slot s.msg2Slot⟩
@@ -730,7 +755,8 @@ private theorem packWordRecvTranscript_ofFn {sLen mLen : ℕ} (γ : List Bool)
   congr 2
   exact List.ofFn_getElem.symm
 
-private theorem eval_wordRecvSlotReal_eq (F : ObliviousKEMFamily) (n : ℕ) (pair : WordMsgPair)
+/-- Distributional agreement of `wordRecvSlotReal` with `(F.at n).recvSlotReal`. -/
+theorem eval_wordRecvSlotReal_eq (F : ObliviousKEMFamily) (n : ℕ) (pair : WordMsgPair)
     (b : Bool) :
     ProbComp.eval (wordRecvSlotReal F n pair b) =
       (ProbComp.eval ((F.at n).recvSlotReal
@@ -741,7 +767,8 @@ private theorem eval_wordRecvSlotReal_eq (F : ObliviousKEMFamily) (n : ℕ) (pai
     BitString.uniformList, ProbComp.eval_uniform, BitString.listXor_pair]
   cases b <;> simp
 
-private theorem eval_wordRecvSlotSim_eq (F : ObliviousKEMFamily) (n : ℕ) (b : Bool)
+/-- Distributional agreement of `wordRecvSlotSim` with `(F.at n).recvSlotSim`. -/
+theorem eval_wordRecvSlotSim_eq (F : ObliviousKEMFamily) (n : ℕ) (b : Bool)
     (chosen : List Bool) :
     ProbComp.eval (wordRecvSlotSim F n b chosen) =
       (ProbComp.eval ((F.at n).recvSlotSim b (BitString.ofList (F.msgLen n) chosen))).map
@@ -751,7 +778,8 @@ private theorem eval_wordRecvSlotSim_eq (F : ObliviousKEMFamily) (n : ℕ) (b : 
     BitString.uniformList, ProbComp.eval_uniform, BitString.listXor_pair]
   cases b <;> simp
 
-private theorem eval_wordRecvSlotChallenge_eq (F : ObliviousKEMFamily) (n : ℕ)
+/-- Distributional agreement of `wordRecvSlotChallenge` with the typed challenge slot. -/
+theorem eval_wordRecvSlotChallenge_eq (F : ObliviousKEMFamily) (n : ℕ)
     (pair : WordMsgPair) (b : Bool)
     (chal : ObliviousEncapsChallenge (List Bool) (List Bool) (List Bool)) :
     ProbComp.eval (wordRecvSlotChallenge F n pair b chal) =
@@ -879,10 +907,8 @@ theorem ObliviousKEMFamily.eval_wordSimOTReceiver_eq (F : ObliviousKEMFamily) (n
 
 noncomputable section EfficiencyCertificates
 
-private enc_structure encWordKemOTRecvSlot : WordKemOTRecvSlot where
-  sk : encBits, fakeSeed : encBits, msg1Slot : encWordPKPair, msg2Slot : encWordOTMsg2Slot
-
-private theorem isPPTOn_wordSenderSlotReal {α : Type} {encIn : α ↪ List Bool}
+/-- Strict-PPT certificate for `wordSenderSlotReal`. -/
+theorem isPPTOn_wordSenderSlotReal {α : Type} {encIn : α ↪ List Bool}
     {F : ObliviousKEMFamily}
     (hseedLen : ComputableInPolyTime F.seedLen encUnary encUnary)
     (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) F.keyGen)
@@ -894,7 +920,8 @@ private theorem isPPTOn_wordSenderSlotReal {α : Type} {encIn : α ↪ List Bool
     IsPPTOn encIn encWordPKPair (fun a => wordSenderSlotReal F (param a) (bit a)) := by
   realize_ppt [wordSenderSlotReal]
 
-private theorem isPPTOn_wordSenderSlotSim {α : Type} {encIn : α ↪ List Bool}
+/-- Strict-PPT certificate for `wordSenderSlotSim`. -/
+theorem isPPTOn_wordSenderSlotSim {α : Type} {encIn : α ↪ List Bool}
     {F : ObliviousKEMFamily}
     (hseedLen : ComputableInPolyTime F.seedLen encUnary encUnary)
     (hobliviousPk : ComputableInPolyTime (fun p : ℕ × List Bool => F.obliviousPk p.1 p.2)
@@ -903,7 +930,8 @@ private theorem isPPTOn_wordSenderSlotSim {α : Type} {encIn : α ↪ List Bool}
     IsPPTOn encIn encWordPKPair (fun a => wordSenderSlotSim F (param a)) := by
   realize_ppt [wordSenderSlotSim]
 
-private theorem isPPTOn_wordSenderSlotChallenge {α : Type} {encIn : α ↪ List Bool}
+/-- Strict-PPT certificate for `wordSenderSlotChallenge`. -/
+theorem isPPTOn_wordSenderSlotChallenge {α : Type} {encIn : α ↪ List Bool}
     {F : ObliviousKEMFamily}
     (hseedLen : ComputableInPolyTime F.seedLen encUnary encUnary)
     (hobliviousPk : ComputableInPolyTime (fun p : ℕ × List Bool => F.obliviousPk p.1 p.2)
@@ -915,7 +943,8 @@ private theorem isPPTOn_wordSenderSlotChallenge {α : Type} {encIn : α ↪ List
     IsPPTOn encIn encWordPKPair (fun a => wordSenderSlotChallenge F (param a) (bit a) (pk a)) := by
   realize_ppt [wordSenderSlotChallenge]
 
-private theorem isPPTOn_wordRecvSlotReal {α : Type} {encIn : α ↪ List Bool}
+/-- Strict-PPT certificate for `wordRecvSlotReal`. -/
+theorem isPPTOn_wordRecvSlotReal {α : Type} {encIn : α ↪ List Bool}
     {F : ObliviousKEMFamily}
     (hseedLen : ComputableInPolyTime F.seedLen encUnary encUnary)
     (hmsgLen : ComputableInPolyTime F.msgLen encUnary encUnary)
@@ -932,7 +961,8 @@ private theorem isPPTOn_wordRecvSlotReal {α : Type} {encIn : α ↪ List Bool}
   have _ := hencaps.on
   realize_ppt [wordRecvSlotReal]
 
-private theorem isPPTOn_wordRecvSlotSim {α : Type} {encIn : α ↪ List Bool}
+/-- Strict-PPT certificate for `wordRecvSlotSim`. -/
+theorem isPPTOn_wordRecvSlotSim {α : Type} {encIn : α ↪ List Bool}
     {F : ObliviousKEMFamily}
     (hseedLen : ComputableInPolyTime F.seedLen encUnary encUnary)
     (hmsgLen : ComputableInPolyTime F.msgLen encUnary encUnary)
@@ -949,7 +979,8 @@ private theorem isPPTOn_wordRecvSlotSim {α : Type} {encIn : α ↪ List Bool}
   have _ := hencaps.on
   realize_ppt [wordRecvSlotSim]
 
-private theorem isPPTOn_wordRecvSlotChallenge {α : Type} {encIn : α ↪ List Bool}
+/-- Strict-PPT certificate for `wordRecvSlotChallenge`. -/
+theorem isPPTOn_wordRecvSlotChallenge {α : Type} {encIn : α ↪ List Bool}
     {F : ObliviousKEMFamily}
     (hseedLen : ComputableInPolyTime F.seedLen encUnary encUnary)
     (hmsgLen : ComputableInPolyTime F.msgLen encUnary encUnary)
@@ -968,7 +999,8 @@ private theorem isPPTOn_wordRecvSlotChallenge {α : Type} {encIn : α ↪ List B
   have _ := hencaps.on
   realize_ppt [wordRecvSlotChallenge]
 
-private theorem poly_packWordRecvTranscript {α : Type} {encIn : α ↪ List Bool}
+/-- Polynomial-time certificate for `packWordRecvTranscript`. -/
+theorem poly_packWordRecvTranscript {α : Type} {encIn : α ↪ List Bool}
     {γ : α → List Bool} {slots : α → List WordKemOTRecvSlot}
     (hγ : ComputableInPolyTime γ encIn encBits)
     (hslots : ComputableInPolyTime slots encIn (encList encWordKemOTRecvSlot)) :

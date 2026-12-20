@@ -3118,6 +3118,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWh
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAuthChannel.Invariant
 public import CslibFrontier.Foundations.Control.Monad.StateT
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Boundary
+public import CslibFrontier.Crypto.Protocols.OT.BaseOTFromKEM.Sampled
 public import CslibFrontier.DataStructure.WordRAM.Randomized.StateTransition
 public import CslibFrontier.Computability.Communication.NOF.BNSChung
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
@@ -6134,6 +6135,7 @@ public import CslibFrontier.Foundations.GroupTheory.SymplecticBruhat.ProjSpSimpl
 public import CslibFrontier.Computability.WordRAM.Realization.Random
 public import CslibFrontier.Foundations.Probability.Gaussian.QuadrantMono
 public import CslibFrontier.Languages.Digital.RoutingSignature
+public import CslibFrontier.Crypto.Protocols.OT.BaseOT.Sampled
 public import CslibFrontier.Crypto.Computational.MLDSA.CompressedKeyOnlyPolyTime
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogisticDifference
 public import CslibFrontier.GameTheory.ResourceAllocation.ProjectedEuler.CompactSelection

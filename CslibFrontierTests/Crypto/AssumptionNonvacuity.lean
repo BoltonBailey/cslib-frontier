@@ -24,6 +24,7 @@ import CslibFrontier.Crypto.Computational.RSAUnitInversion
 import CslibFrontier.Crypto.Computational.StrongRSA
 import CslibFrontier.Crypto.Computational.WeakPRF
 import CslibFrontier.Crypto.Primitives.PRG.Game
+import CslibFrontier.Crypto.Protocols.OT.BaseOT.Sampled
 import CslibFrontier.Crypto.Protocols.OT.BaseOTFromKEM.Uniform
 import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.UniformForward
 import CslibFrontier.Crypto.Protocols.VOLE.GilboaBaseVOLE.UniformReverse
@@ -75,10 +76,14 @@ pseudorandom generators, hard-core predicates and zero-knowledge assumptions are
 * **Strong RSA.** For a fixed modulus `N` and a fixed unit base `g`, `StrongRSA` fails for
   `fun _ => PMF.pure ⟨N, g⟩`: Euler's theorem gives the order multiple `φ(N)`, and the adversary
   of `not_strongRSA_of_orderMultiple` wins with probability `1`.
-* **Oblivious-KEM Base-OT assumptions.** A family whose honest public key is `[true]` while its
-  oblivious public key is `[false]` fails `ObliviousKEMFamily.ObliviousPkInd` with advantage `1`,
-  and well-formed `(n + 1)`-bit families whose encapsulated key equals either the oblivious seed
-  or the ciphertext fail `ObliviousKEMFamily.ObliviousEncapsInd` with advantage `1 / 2`.
+* **Oblivious-KEM Base-OT and sampled-input Base-OT assumptions.** A family whose honest public
+  key is `[true]` while its oblivious public key is `[false]` fails
+  `ObliviousKEMFamily.ObliviousPkInd` with advantage `1`, and well-formed `(n + 1)`-bit families
+  whose encapsulated key equals either the oblivious seed or the ciphertext fail
+  `ObliviousKEMFamily.ObliviousEncapsInd` with advantage `1 / 2`. Leaky `BaseOTFamily` instances
+  exposing choice bit `0` in `senderTranscript` or the unchosen message `m 0 true` in
+  `receiverTranscript` fail `BaseOTFamily.SampledOTSenderInd` and `BaseOTFamily.SampledOTRecvInd`
+  with advantage `1 / 2`.
 * **Reverse-Gilboa randomized-block Base-OT assumptions.** A 1-instance `ZMod 2` scheme leaking
   the choice bit in `senderTranscript` and the unchosen message in `receiverTranscript` fails
   `RevGilboaVOLEFamily.BlockOTSenderInd` and `RevGilboaVOLEFamily.BlockOTRecvInd` with advantage
@@ -949,6 +954,98 @@ theorem not_obliviousEncapsInd_ctLeaking : ¬ ctLeakingObliviousKEM.ObliviousEnc
     simp_rw [eval_sampleList_succ_eq_bit]
     exact PMF.bind_const _ _
   rw [hReal, hRand]
+
+/-- A `BaseOTFamily` whose `senderTranscript` exposes choice bit `0` (`[γ 0]`) while `simOTS`
+outputs `[false]`. -/
+noncomputable def leakySenderBaseOT :
+    BaseOTFamily (fun _ => BitString 1) (fun _ => 1) (fun _ => Equiv.refl _) where
+  d _ := 1
+  ot _ :=
+    { exec := fun m γ => pure ⟨[γ ⟨0, by decide⟩], fun i => m i (γ i), []⟩
+      failProb := 0
+      correct := fun _ _ => by
+        simp only [ProbComp.eval_pure, PMF.pure_map, ENNReal.coe_zero]
+        exact CloseTo.refl _ }
+  simOTS _ _ := pure [false]
+  simOTR _ _ _ := pure []
+  wordSimOTS _ _ := pure [false]
+  wordSimOTR _ _ _ := pure []
+  eval_wordSimOTS_eq _ _ := rfl
+  eval_wordSimOTR_eq _ _ _ := rfl
+
+/-- **`BaseOTFamily.SampledOTSenderInd` fails for `leakySenderBaseOT`**: sampling a uniform choice
+bit and comparing `c.trS.getD 0 false` against `c.choices.getD 0 false` achieves advantage `1 / 2`
+at every security parameter. -/
+theorem not_sampledOTSenderInd_leaky : ¬ leakySenderBaseOT.SampledOTSenderInd := by
+  intro hsec
+  let sample : ℕ → ProbComp WordSampledOTInput := fun _ => do
+    let bs ← BitString.sampleList 1
+    return ⟨[], [⟨[false], [true]⟩], bs⟩
+  let D : ℕ → WordSampledOTSenderChal → ProbComp Bool :=
+    fun _ c => pure (c.trS.getD 0 false == c.choices.getD 0 false)
+  have hsample : IsPPTOn encUnary encWordSampledOTInput sample := by
+    dsimp only [sample]
+    realize_ppt
+  have hD : IsPPTOn encSampledOTSenderChalInput encBool (fun p => D p.1 p.2) := by
+    dsimp only [D]
+    realize_ppt
+  refine not_negligible_const advantage_pure_true_uniformBool_ne_zero
+    (negligible_of_le (hsec sample hsample D hD) fun n => ?_)
+  have hReal : leakySenderBaseOT.sampledOTSenderRealGame sample D n = PMF.pure true := by
+    simp [BaseOTFamily.sampledOTSenderRealGame, BitString.ofList, leakySenderBaseOT,
+      sample, D, pmf_norm, PMF.map, Function.comp_def, PMF.bind_const]
+  have hIdeal :
+      leakySenderBaseOT.sampledOTSenderIdealGame sample D n = PMF.uniformOfFintype Bool := by
+    simpa [BaseOTFamily.sampledOTSenderIdealGame, BitString.ofList, leakySenderBaseOT,
+      sample, D, pmf_norm] using eval_sampleList_succ_eq_bit 0 false
+  rw [hReal, hIdeal]
+
+/-- A `BaseOTFamily` whose `receiverTranscript` exposes `m 0 true` (`[m 0 true 0]`) while `simOTR`
+outputs `[]`. -/
+noncomputable def leakyRecvBaseOT :
+    BaseOTFamily (fun _ => BitString 1) (fun _ => 1) (fun _ => Equiv.refl _) where
+  d _ := 1
+  ot _ :=
+    { exec := fun m γ => pure ⟨[], fun i => m i (γ i), [m ⟨0, by decide⟩ true ⟨0, by decide⟩]⟩
+      failProb := 0
+      correct := fun _ _ => by
+        simp only [ProbComp.eval_pure, PMF.pure_map, ENNReal.coe_zero]
+        exact CloseTo.refl _ }
+  simOTS _ _ := pure []
+  simOTR _ _ _ := pure []
+  wordSimOTS _ _ := pure []
+  wordSimOTR _ _ _ := pure []
+  eval_wordSimOTS_eq _ _ := rfl
+  eval_wordSimOTR_eq _ _ _ := rfl
+
+/-- **`BaseOTFamily.SampledOTRecvInd` fails for `leakyRecvBaseOT`**: sampling a uniform unchosen
+message `m1` with `choices := [false]` and comparing `c.trR.getD 0 false` against bit `0` of
+`(c.m.getD 0 ⟨[], []⟩).m1` achieves advantage `1 / 2` at every security parameter. -/
+theorem not_sampledOTRecvInd_leaky : ¬ leakyRecvBaseOT.SampledOTRecvInd := by
+  intro hsec
+  let sample : ℕ → ProbComp WordSampledOTInput := fun _ => do
+    let m1 ← BitString.sampleList 1
+    return ⟨[], [⟨[false], m1⟩], [false]⟩
+  let D : ℕ → WordSampledOTRecvChal → ProbComp Bool :=
+    fun _ c => pure (c.trR.getD 0 false == (c.m.getD 0 ⟨[], []⟩).m1.getD 0 false)
+  have hsample : IsPPTOn encUnary encWordSampledOTInput sample := by
+    dsimp only [sample]
+    realize_ppt
+  have hD : IsPPTOn encSampledOTRecvChalInput encBool (fun p => D p.1 p.2) := by
+    dsimp only [D]
+    realize_ppt
+  refine not_negligible_const advantage_pure_true_uniformBool_ne_zero
+    (negligible_of_le (hsec sample hsample D hD) fun n => ?_)
+  have hReal : leakyRecvBaseOT.sampledOTRecvRealGame sample D n = PMF.pure true := by
+    simp [BaseOTFamily.sampledOTRecvRealGame, BaseOTFamily.decodePairs, BaseOTFamily.encodePairs,
+      leakyRecvBaseOT, sample, D, BitString.ofList, pmf_norm, PMF.map, Function.comp_def,
+      PMF.bind_const]
+  have hIdeal :
+      leakyRecvBaseOT.sampledOTRecvIdealGame sample D n = PMF.uniformOfFintype Bool := by
+    simpa [BaseOTFamily.sampledOTRecvIdealGame, BaseOTFamily.decodePairs, BaseOTFamily.encodePairs,
+      leakyRecvBaseOT, sample, D, BitString.ofList, pmf_norm] using
+      eval_sampleList_succ_eq_bit 0 false
+  rw [hReal, hIdeal]
 
 end ObliviousKEMNonvacuity
 
