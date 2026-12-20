@@ -21,6 +21,11 @@ Recognized PR template grammar (linear `O(n)` scan; general Markdown is out of s
   or unindented prose after a blank line once any `Q1`–`Q5` list line has been seen.
 - Placeholders: empty text, ellipses/punctuation, stripped comments, bare labels, `<...>` (except
   `http(s)://`), `TODO`/`TBD`/etc., and status tags with empty/placeholder payloads.
+- Machine-verified refactor receipts: on signature-preserving refactor PRs, a valid 3-line
+  `cslib-check receipt:` block emitted by `scripts/cslib_check.py --pr-receipt` (with a clean hex
+  `head=` matching the PR head when known, `sig_unchanged: PASS (strict, N module(s)...)` for
+  `N >= 1`, `axioms: PASS (...)`, `proof_lengths: PASS|WARN (...)`, and `lint: PASS (...)`) is
+  accepted in place of a manual `Quality pass:` (`Q1`–`Q5`) block.
 - Other layouts (mentions of `Quality pass` or >=2 distinct `Q1`–`Q5` tags outside this form:
   `Quality pass: Q1–Q5`, inline prose, tables, `### Q1` headings, non-list blocks) get a
   non-blocking format advisory. `policy/review.md`'s author-review requirement still applies to
@@ -102,20 +107,55 @@ _LABELS = frozenset({
     "and", "or", "scope", "placement", "hygiene", "status",
 })
 
+RECEIPT_KEYS = ("sig_unchanged", "axioms", "proof_lengths", "lint")
+_RECEIPT_HDR_RE = re.compile(
+    r"^(?:(?:\*\*|`)?cslib-check[ \t]+receipt:(?:\*\*|`)?)(?P<rest>.*)$",
+    re.I,
+)
+_RECEIPT_HEAD_FIELD_RE = re.compile(r"\bhead=(?P<val>\S+)")
+_RECEIPT_BASE_FIELD_RE = re.compile(r"\bbase=(?P<val>\S+)")
+_RECEIPT_CHANGED_FIELD_RE = re.compile(r"\bchanged=(?P<val>\S+)")
+_HEX_SHA_RE = re.compile(r"^[0-9a-f]{7,40}$", re.I)
+_RECEIPT_KV_RE = re.compile(
+    r"^(?:\*\*|`)?(?P<key>sig_unchanged|axioms|proof_lengths|lint)(?:\*\*|`)?[ \t]*:[ \t]*(?P<val>.+)$",
+    re.I,
+)
+_RECEIPT_STATUS_RE = re.compile(r"^(?P<status>PASS|WARN|FAIL|SKIP|not-run)\b(?P<tail>.*)$", re.I)
+_STRICT_SIG_RE = re.compile(r"^\(\s*strict\s*,\s*[1-9]\d*\s+module(?:\(s\)|s)?\b", re.I)
+_ZERO_MODULES_RE = re.compile(r"\b0\s+module(?:\(s\)|s)?\b", re.I)
+_ADDED_COUNT_RE = re.compile(r"\b\d+\s+added\b", re.I)
+_DISALLOWED_SIG_TOKENS = (
+    "allow-added",
+    "allow_added",
+    "ignore-exposed",
+    "ignore_exposed",
+    "no-build-check",
+    "no_build_check",
+    "not-run",
+    "not_run",
+)
+
 
 @dataclass(frozen=True)
 class Report:
-    """Result of checking one PR description's `Quality pass:` block."""
+    """Result of checking one PR description's `Quality pass:` block or `cslib-check` receipt."""
 
     missing_block: bool
     format_advisory: bool
     missing_items: tuple[str, ...]
     placeholder_items: tuple[str, ...]
     missing_status_items: tuple[str, ...]
+    pr_receipt: bool = False
+    receipt_errors: tuple[str, ...] = ()
 
     @property
     def has_findings(self) -> bool:
-        return self.missing_block or bool(self.missing_items) or bool(self.placeholder_items)
+        return (
+            self.missing_block
+            or bool(self.missing_items)
+            or bool(self.placeholder_items)
+            or bool(self.receipt_errors)
+        )
 
     @property
     def needs_notice(self) -> bool:
@@ -368,7 +408,7 @@ def _extract_items(lines: list[str], start: int) -> tuple[dict[str, tuple[str, l
         line = lines[idx]
         if not line.strip():
             saw_blank = True
-        elif _is_header(line) or _is_hr(line):
+        elif _is_header(line) or _is_hr(line) or _match_receipt_header(line) is not None:
             break
         elif _ATX_RE.match(line):
             other = other or (not raw and bool(_Q_TAG_RE.search(line.upper())))
@@ -413,8 +453,144 @@ def _has_other_layout(cleaned: str) -> bool:
     return False
 
 
-def check_body(body: str) -> Report:
-    """Inspect a Markdown PR description for its newest standalone `Quality pass:` block."""
+def _match_receipt_header(line: str) -> str | None:
+    """Return the header trailing text if `line` is a column-0 `cslib-check receipt:` header."""
+    if not line or line[0] in " \t":
+        return None
+    s = line.rstrip(" \t")
+    if (atx := _ATX_RE.match(s)) is not None:
+        s = _ATX_CLOSE_RE.sub("", s[atx.end():])
+    m = _RECEIPT_HDR_RE.match(s)
+    return m.group("rest").strip() if m is not None else None
+
+
+def _parse_pr_receipt(
+    lines: list[str],
+    *,
+    expected_head: str | None = None,
+) -> tuple[bool, bool, tuple[str, ...]]:
+    """Inspect the newest `cslib-check receipt:` block in `lines`.
+
+    Returns `(found, valid, errors)`. A receipt is valid only for strict signature-preserving
+    refactors on a clean commit SHA (matching `expected_head` when provided).
+    """
+    last_idx: int | None = None
+    last_rest = ""
+    for idx in range(len(lines) - 1, -1, -1):
+        rest = _match_receipt_header(lines[idx])
+        if rest is not None:
+            last_idx = idx
+            last_rest = rest
+            break
+    if last_idx is None:
+        return False, False, ()
+
+    errors: list[str] = []
+    head_matches = _RECEIPT_HEAD_FIELD_RE.findall(last_rest)
+    base_matches = _RECEIPT_BASE_FIELD_RE.findall(last_rest)
+    changed_matches = _RECEIPT_CHANGED_FIELD_RE.findall(last_rest)
+
+    if len(head_matches) != 1:
+        errors.append("receipt header must contain exactly one `head=<sha>`")
+    else:
+        head_val = head_matches[0].strip("`*_,;")
+        if head_val.lower().endswith("-dirty"):
+            errors.append(f"receipt `head={head_val}` was generated from a dirty working tree")
+        elif not _HEX_SHA_RE.fullmatch(head_val):
+            errors.append(f"receipt `head={head_val}` is not a valid commit SHA")
+        elif expected_head is not None:
+            exp = expected_head.strip().lower()
+            got = head_val.lower()
+            if not _HEX_SHA_RE.fullmatch(exp):
+                errors.append(f"expected PR head `{expected_head}` is not a valid commit SHA")
+            elif not (exp.startswith(got) or got.startswith(exp)):
+                errors.append(
+                    f"receipt `head={head_val}` does not match current PR head `{exp[:12]}`"
+                )
+
+    if len(base_matches) != 1 or not _HEX_SHA_RE.fullmatch(base_matches[0].strip("`*_,;")):
+        errors.append("receipt header must contain exactly one valid `base=<sha>`")
+    if len(changed_matches) != 1:
+        errors.append("receipt header must contain exactly one numeric `changed=<N>`")
+    else:
+        changed_val = changed_matches[0].strip("`*_,;")
+        if not changed_val.isdigit() or int(changed_val) < 1:
+            errors.append("receipt header `changed=<N>` must be a positive integer")
+
+    fields: dict[str, str] = {}
+    duplicate_keys: set[str] = set()
+    saw_item = False
+    for idx in range(last_idx + 1, len(lines)):
+        line = lines[idx]
+        if not line.strip():
+            if saw_item:
+                break
+            continue
+        if _is_header(line) or _is_hr(line) or _ATX_RE.match(line) or _match_receipt_header(line) is not None:
+            break
+        bul = _BULLET_RE.match(line)
+        if bul is None:
+            break
+        saw_item = True
+        payload = line[bul.end():].strip()
+        for segment in payload.split("|"):
+            seg = segment.strip()
+            if not seg:
+                continue
+            kv = _RECEIPT_KV_RE.match(seg)
+            if kv is not None:
+                k = kv.group("key").lower()
+                if k in fields:
+                    duplicate_keys.add(k)
+                else:
+                    fields[k] = kv.group("val").strip()
+
+    for dup_key in sorted(duplicate_keys):
+        errors.append(f"receipt contains duplicate `{dup_key}` field")
+
+    for key in RECEIPT_KEYS:
+        val = fields.get(key)
+        if not val:
+            errors.append(f"receipt missing `{key}` field")
+            continue
+        if _is_bare_placeholder(val):
+            errors.append(f"receipt `{key}` contains placeholder text")
+            continue
+        sm = _RECEIPT_STATUS_RE.match(val)
+        if sm is None:
+            errors.append(f"receipt `{key}` has unrecognized status `{val}`")
+            continue
+        status = sm.group("status").upper()
+        tail = sm.group("tail").strip()
+        if not tail or _is_bare_placeholder(tail):
+            errors.append(f"receipt `{key}` missing detail summary")
+            continue
+        if key == "sig_unchanged":
+            lower_tail = tail.lower()
+            if status != "PASS":
+                errors.append(f"receipt `sig_unchanged` must be `PASS` (got `{status}`)")
+            elif (
+                not _STRICT_SIG_RE.match(tail)
+                or _ZERO_MODULES_RE.search(tail)
+                or _ADDED_COUNT_RE.search(tail)
+                or any(tok in lower_tail for tok in _DISALLOWED_SIG_TOKENS)
+            ):
+                errors.append(
+                    "receipt `sig_unchanged` must certify strict mode on >=1 module "
+                    "(`PASS (strict, N module(s), ...)`)"
+                )
+        elif key == "proof_lengths":
+            if status not in ("PASS", "WARN"):
+                errors.append(f"receipt `proof_lengths` must be `PASS` or `WARN` (got `{status}`)")
+        else:
+            if status != "PASS":
+                errors.append(f"receipt `{key}` must be `PASS` (got `{status}`)")
+
+    return True, not errors, tuple(errors)
+
+
+def check_body(body: str, *, expected_head: str | None = None) -> Report:
+    """Inspect a Markdown PR description for its newest `Quality pass:` or `cslib-check` receipt."""
     cleaned = strip_fences_and_comments(body)
     lines = cleaned.splitlines()
     next_nonblank_item = False
@@ -433,11 +609,23 @@ def check_body(body: str) -> Report:
             break
         if line.strip():
             next_nonblank_item = _match_q_item(line) is not None
+
+    receipt_found, receipt_valid, receipt_errors = _parse_pr_receipt(
+        lines, expected_head=expected_head
+    )
+
     if last_hdr is None:
-        return (Report(False, True, (), (), ()) if _has_other_layout(cleaned)
-                else Report(True, False, ITEMS, (), ()))
+        if receipt_valid:
+            return Report(False, False, (), (), (), pr_receipt=True)
+        if _has_other_layout(cleaned):
+            return Report(False, True, (), (), ())
+        if receipt_found:
+            return Report(True, False, ITEMS, (), (), pr_receipt=False, receipt_errors=receipt_errors)
+        return Report(True, False, ITEMS, (), ())
     raw, other = _extract_items(lines, body_start)
     if not raw and other:
+        if receipt_valid:
+            return Report(False, False, (), (), (), pr_receipt=True)
         return Report(False, True, (), (), ())
     missing, placeholders, missing_status = [], [], []
     for tag in ITEMS:
@@ -447,6 +635,21 @@ def check_body(body: str) -> Report:
             placeholders.append(tag)
         elif not has_status_tag(ans):
             missing_status.append(tag)
+    # If the PR leaves only unfilled template placeholders (or omits Q1–Q5) and supplies a valid
+    # strict `cslib-check receipt:`, accept the machine-verified refactor receipt cleanly.
+    if missing or placeholders:
+        if receipt_valid:
+            return Report(False, False, (), (), (), pr_receipt=True)
+        if receipt_found:
+            return Report(
+                False,
+                False,
+                tuple(missing),
+                tuple(placeholders),
+                tuple(missing_status),
+                pr_receipt=False,
+                receipt_errors=receipt_errors,
+            )
     return Report(False, False, tuple(missing), tuple(placeholders), tuple(missing_status))
 
 
@@ -455,8 +658,20 @@ def format_markdown(report: Report) -> str:
     tags = "`, `".join(STATUS_TAGS)
     lines = [f"### {TITLE} (advisory)", ""]
     if report.missing_block:
-        lines.append("No `Quality pass:` (`Q1`–`Q5`) block was found in the PR description "
-                     "for this post-`#10911` library PR.")
+        if report.receipt_errors:
+            lines.append(
+                "Found a `cslib-check receipt:` block, but it does not qualify as a strict "
+                "signature-preserving refactor receipt (and no `Quality pass:` block was found):"
+            )
+            for err in report.receipt_errors:
+                lines.append(f"- {err}.")
+            lines.append(
+                "- Either rerun `python3 -B scripts/cslib_check.py --pr-receipt --sig-before-lib-dir "
+                "<base_lib>` on a clean commit, or fill out `Quality pass:` (`Q1`–`Q5`)."
+            )
+        else:
+            lines.append("No `Quality pass:` (`Q1`–`Q5`) block was found in the PR description "
+                         "for this post-`#10911` library PR.")
     elif report.format_advisory:
         lines += [
             "Format advisory: this PR description mentions `Quality pass` / `Q1`–`Q5` in a layout "
@@ -477,6 +692,18 @@ def format_markdown(report: Report) -> str:
             joined = ", ".join(f"`{t}`" for t in report.missing_status_items)
             lines.append(f"- Template status tag (`{tags}`) not found at the start of: {joined} "
                          "(gentle reminder per `.github/pull_request_template.md`).")
+        if report.receipt_errors:
+            lines.append("")
+            lines.append(
+                "An accompanying `cslib-check receipt:` block was also found, but it does not "
+                "qualify as a strict signature-preserving refactor receipt:"
+            )
+            for err in report.receipt_errors:
+                lines.append(f"- {err}.")
+            lines.append(
+                "- Either rerun `python3 -B scripts/cslib_check.py --pr-receipt --sig-before-lib-dir "
+                "<base_lib>` on a clean commit, or complete `Quality pass:` (`Q1`–`Q5`)."
+            )
     lines += [
         "", "The repository's author-review requirement (`policy/review.md`, `#review-cycle`) "
         "still applies to every accepted format (reviewers judge non-template layouts directly). "
@@ -492,7 +719,13 @@ def format_markdown(report: Report) -> str:
 def format_notice_line(report: Report) -> str:
     """Format a single-line GitHub Actions `::notice` message."""
     if report.missing_block:
-        detail = "No `Quality pass:` (Q1–Q5) block found in PR description"
+        if report.receipt_errors:
+            detail = (
+                "Invalid `cslib-check receipt:` (" + "; ".join(report.receipt_errors)
+                + ") and no `Quality pass:` (Q1–Q5) block found"
+            )
+        else:
+            detail = "No `Quality pass:` (Q1–Q5) block found in PR description"
     elif report.format_advisory:
         detail = ("Non-template `Quality pass` layout detected (item checks skipped; "
                   "use standalone `Quality pass:` with `- Q1`..`- Q5` list lines)")
@@ -502,6 +735,12 @@ def format_notice_line(report: Report) -> str:
             ("empty/placeholder", report.placeholder_items),
             ("no leading template status tag on", report.missing_status_items),
         ) if xs]
+        if report.receipt_errors:
+            parts.append(
+                "accompanying `cslib-check receipt:` invalid ("
+                + "; ".join(report.receipt_errors)
+                + ")"
+            )
         detail = "; ".join(parts)
     return (f"{detail}. Advisory only (author-review requirement in policy/review.md applies to "
             "every accepted format; the description snapshot can miss a complete, current "
@@ -527,24 +766,31 @@ def _pr_has_library_file(pr: int, data: dict[str, object], root: Path) -> bool:
     return False
 
 
-def _load_input(args: argparse.Namespace, root: Path) -> tuple[str, str | None, bool]:
+def _load_input(args: argparse.Namespace, root: Path) -> tuple[str, str | None, bool, str | None]:
     if args.pr is not None:
         res = subprocess.run(
-            ["gh", "pr", "view", str(args.pr), "--json", "createdAt,body,files,changedFiles"],
+            ["gh", "pr", "view", str(args.pr), "--json",
+             "createdAt,body,files,changedFiles,headRefOid"],
             cwd=root, capture_output=True, text=True, check=True,
         )
         data = json.loads(res.stdout)
+        head_sha = args.head if args.head is not None else data.get("headRefOid")
         return (data.get("body") or "",
                 args.created_at if args.created_at is not None else data.get("createdAt"),
-                _pr_has_library_file(args.pr, data, root))
+                _pr_has_library_file(args.pr, data, root),
+                head_sha if isinstance(head_sha, str) and head_sha else None)
     if args.event is not None:
         pr = json.loads(Path(args.event).read_text(encoding="utf-8")).get("pull_request") or {}
+        event_head = (pr.get("head") or {}).get("sha") if isinstance(pr.get("head"), dict) else None
+        head_sha = args.head if args.head is not None else event_head
         return (pr.get("body") or "",
                 args.created_at if args.created_at is not None else pr.get("created_at"),
-                bool(changed_library_files(root, args.base or "origin/main")))
+                bool(changed_library_files(root, args.base or "origin/main")),
+                head_sha if isinstance(head_sha, str) and head_sha else None)
     body = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
-    return body, args.created_at, (bool(changed_library_files(root, args.base))
-                                   if args.base else True)
+    return (body, args.created_at,
+            (bool(changed_library_files(root, args.base)) if args.base else True),
+            args.head)
 
 
 def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
@@ -555,6 +801,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     src.add_argument("--file", help="check this Markdown file (`-` for standard input)")
     src.add_argument("--event", help="check the GitHub `pull_request` event JSON at this path")
     p.add_argument("--base", help="base ref for library diff (`--event` defaults to origin/main)")
+    p.add_argument("--head", help="optional expected PR head SHA for verifying `cslib-check receipt:`")
     p.add_argument("--root", type=Path, default=root, help="repository root")
     p.add_argument("--created-at", help="override PR creation timestamp (ISO-8601 UTC)")
     p.add_argument("--cutoff", default=TEMPLATE_CUTOFF, help=f"cutoff (default: {TEMPLATE_CUTOFF})")
@@ -564,7 +811,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
                         "(format advisories and missing status tags exit 0)")
     args = p.parse_args(argv)
     try:
-        body, created_at, is_lib = _load_input(args, args.root.resolve())
+        body, created_at, is_lib, expected_head = _load_input(args, args.root.resolve())
         if not is_lib or (created_at and not is_post_cutoff(created_at, args.cutoff)):
             return 0
     except (subprocess.SubprocessError, OSError, UnicodeDecodeError, ValueError) as err:
@@ -572,9 +819,12 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
             raise SystemExit(f"Quality pass check failed: {err}") from err
         print(f"Quality pass check skipped: {err}")
         return 0
-    report = check_body(body)
+    report = check_body(body, expected_head=expected_head)
     if not report.needs_notice:
-        print("Quality pass: Q1–Q5 present with template status tags.")
+        if report.pr_receipt:
+            print("Quality pass: valid strict `cslib-check receipt:` accepted.")
+        else:
+            print("Quality pass: Q1–Q5 present with template status tags.")
         return 0
     text = format_markdown(report)
     print(text, end="")

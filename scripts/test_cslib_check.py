@@ -20,6 +20,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import check_quality_pass as cqp  # noqa: E402
 import cslib_check  # noqa: E402
 
 
@@ -85,6 +86,7 @@ class EndToEndStubRepoTests(unittest.TestCase):
 
         self.log_dir = self.root / ".stub_logs"
         self.log_dir.mkdir()
+        (self.root / ".gitignore").write_text(".stub_logs/\n", encoding="utf-8")
         stub_common = (
             "import json, pathlib, sys\n"
             "log = pathlib.Path('.stub_logs') / (pathlib.Path(__file__).stem + '.jsonl')\n"
@@ -118,7 +120,36 @@ class EndToEndStubRepoTests(unittest.TestCase):
         )
         _write_stub(
             self.root / "scripts" / "proof_lengths.py",
-            stub_common + "print('0 added or lengthened proofs over 60 lines.')\n",
+            stub_common
+            + (
+                "import os\n"
+                "if '--file-totals' in sys.argv:\n"
+                "    print('File\\tProofs (before -> after)\\tBody lines (before -> after)\\tDelta')\n"
+                "    print('TOTAL\\t2 -> 2\\t120 -> 78\\t-42')\n"
+                "elif os.environ.get('STUB_PROOF_LEN_WARN') == '1':\n"
+                "    print('1 added or lengthened proofs over 60 lines.\\n- `Demo.demo` (78 lines)')\n"
+                "else:\n"
+                "    print('0 added or lengthened proofs over 60 lines.')\n"
+            ),
+        )
+        _write_stub(
+            self.root / "scripts" / "check_sig_unchanged.py",
+            stub_common
+            + (
+                "import os\n"
+                "if os.environ.get('STUB_SIG_FAIL') == '1':\n"
+                "    print(json.dumps({'certified': False, 'mode': 'strict', 'modules': ['CslibFrontier.Snap'], "
+                "'counts': {'modified': 1, 'unchanged': 0}}))\n"
+                "    sys.exit(1)\n"
+                "mode = 'allow-added-lemmas' if '--allow-added-lemmas' in sys.argv else 'strict'\n"
+                "print(json.dumps({\n"
+                "    'certified': True,\n"
+                "    'mode': mode,\n"
+                "    'modules': ['CslibFrontier.Demo'],\n"
+                "    'ignore_exposed_bodies': False,\n"
+                "    'counts': {'before': 4, 'after': 4, 'unchanged': 4, 'added_allowed': 0},\n"
+                "}))\n"
+            ),
         )
         _write_stub(
             self.root / "scripts" / "parallel_defs.py",
@@ -382,6 +413,272 @@ class EndToEndStubRepoTests(unittest.TestCase):
             )
         self.assertEqual(rc_bad_base, 2)
         self.assertIn("git diff", err3.getvalue())
+
+    def test_pr_receipt_round_trips_strict_with_check_quality_pass(self) -> None:
+        # Commit a real library refactor on a feature branch so tree is clean and changed=1.
+        _git(self.root, "checkout", "-b", "refactor/demo")
+        lean_file = self.root / "CslibFrontier" / "Demo.lean"
+        lean_file.parent.mkdir(parents=True, exist_ok=True)
+        lean_file.write_text("module\ntheorem demo : True := trivial\n", encoding="utf-8")
+        _git(self.root, "add", ".")
+        _git(self.root, "commit", "-m", "refactor demo")
+        head_sha = _git(self.root, "rev-parse", "HEAD")
+
+        with tempfile.TemporaryDirectory() as ext_tmp:
+            before_lib = Path(ext_tmp) / "before_lib"
+            before_lib.mkdir()
+
+            rc, out, err = self._run_cli("--pr-receipt", "--sig-before-lib-dir", str(before_lib))
+            self.assertEqual(rc, 0, out + err)
+            lines = out.strip().splitlines()
+            self.assertEqual(len(lines), 3, out)
+            self.assertTrue(
+                lines[0].startswith(f"cslib-check receipt: head={head_sha[:12]} "), lines[0]
+            )
+            self.assertIn("changed=1", lines[0])
+            self.assertIn("sig_unchanged: PASS (strict, 1 module(s), 4 decl(s) unchanged)", lines[1])
+            self.assertIn("proof_lengths: PASS (120 -> 78 (-42L), 0 >60L)", lines[2])
+            self.assertIn(
+                "lint: PASS (hygiene, changed-files, encoding, ratchets, docstrings)", lines[2]
+            )
+
+            # Exact round-trip into check_quality_pass.py accepts the strict receipt cleanly.
+            rep = cqp.check_body(out, expected_head=head_sha)
+            self.assertTrue(rep.pr_receipt, rep)
+            self.assertFalse(rep.needs_notice, rep)
+            self.assertFalse(rep.has_findings, rep)
+
+            # Verify no unsafe bypass flags were ever passed to check_sig_unchanged.py.
+            sig_calls = [
+                json.loads(line)
+                for line in (self.log_dir / "check_sig_unchanged.jsonl").read_text().splitlines()
+            ]
+            self.assertEqual(len(sig_calls), 1)
+            self.assertNotIn("--ignore-exposed-bodies", sig_calls[0])
+            self.assertNotIn("--no-build-check", sig_calls[0])
+            self.assertIn("--base", sig_calls[0])
+
+            # Advisory WARN in proof_lengths keeps lint=PASS and still passes check_quality_pass.
+            with mock.patch.dict("os.environ", {"STUB_PROOF_LEN_WARN": "1"}):
+                rc_w, out_w, err_w = self._run_cli(
+                    "--pr-receipt", "--sig-before-lib-dir", str(before_lib)
+                )
+            self.assertEqual(rc_w, 0, out_w + err_w)
+            self.assertIn(
+                "proof_lengths: WARN (120 -> 78 (-42L), advisory >60L/split/packing)", out_w
+            )
+            self.assertIn("lint: PASS (", out_w)
+            rep_w = cqp.check_body(out_w, expected_head=head_sha)
+            self.assertTrue(rep_w.pr_receipt, rep_w)
+            self.assertFalse(rep_w.needs_notice, rep_w)
+
+            # Non-strict --sig-allow-added-lemmas is reflected faithfully and rejected by check_quality_pass.
+            rc_a, out_a, _ = self._run_cli(
+                "--pr-receipt", "--sig-before-lib-dir", str(before_lib), "--sig-allow-added-lemmas"
+            )
+            self.assertEqual(rc_a, 0)
+            self.assertIn(
+                "sig_unchanged: PASS (allow-added-lemmas, 1 module(s), 4 decl(s) unchanged)", out_a
+            )
+            rep_a = cqp.check_body(out_a, expected_head=head_sha)
+            self.assertFalse(rep_a.pr_receipt)
+            self.assertTrue(rep_a.has_findings)
+
+            # --pr-receipt --json includes structured receipt + receipt_fields.
+            rc_j, out_j, err_j = self._run_cli(
+                "--pr-receipt", "--json", "--sig-before-lib-dir", str(before_lib)
+            )
+            self.assertEqual(rc_j, 0, err_j)
+            data = json.loads(out_j)
+            self.assertIn("receipt", data)
+            self.assertIn("receipt_fields", data)
+            self.assertEqual(data["receipt_fields"]["head"], head_sha[:12])
+
+            # Uncommitted edit marks receipt `-dirty` (rejected by check_quality_pass) with stderr note.
+            lean_file.write_text("module\ntheorem demo : True := by trivial\n", encoding="utf-8")
+            rc_d, out_d, err_d = self._run_cli(
+                "--pr-receipt", "--sig-before-lib-dir", str(before_lib)
+            )
+            self.assertEqual(rc_d, 0)
+            self.assertEqual(len(out_d.strip().splitlines()), 3)
+            self.assertIn(f"head={head_sha[:12]}-dirty", out_d)
+            self.assertIn("-dirty", err_d)
+            rep_d = cqp.check_body(out_d, expected_head=head_sha)
+            self.assertFalse(rep_d.pr_receipt)
+            self.assertTrue(rep_d.has_findings)
+
+    def test_pr_receipt_without_sig_flags_and_snapshot_forwarding(self) -> None:
+        _git(self.root, "checkout", "-b", "refactor/snaps")
+        lean_file = self.root / "CslibFrontier" / "Snap.lean"
+        lean_file.parent.mkdir(parents=True, exist_ok=True)
+        lean_file.write_text("module\ntheorem s : True := trivial\n", encoding="utf-8")
+        _git(self.root, "add", ".")
+        _git(self.root, "commit", "-m", "snap")
+
+        # Without --sig-before-*, sig_unchanged is reported honestly as not-run.
+        rc, out, _ = self._run_cli("--pr-receipt")
+        self.assertEqual(rc, 0)
+        self.assertIn("sig_unchanged: not-run (pass --sig-before-lib-dir or --sig-before-snapshot)", out)
+        self.assertFalse(cqp.check_body(out).pr_receipt)
+
+        # Dual pre-captured snapshots omit --base; non-default --sig-after-lib-dir adds --head HEAD.
+        with tempfile.TemporaryDirectory() as ext_tmp, mock.patch.dict(
+            "os.environ", {"STUB_SIG_FAIL": "1"}
+        ):
+            ext = Path(ext_tmp)
+            b_snap = ext / "before.json"
+            a_snap = ext / "after.json"
+            b_snap.write_text("{}", encoding="utf-8")
+            a_snap.write_text("{}", encoding="utf-8")
+            rc_s, out_s, err_s = self._run_cli(
+                "--pr-receipt",
+                "--sig-before-snapshot",
+                str(b_snap),
+                "--sig-after-snapshot",
+                str(a_snap),
+            )
+            self.assertEqual(rc_s, 1)
+            self.assertIn("sig_unchanged: FAIL (strict: 1 modified)", out_s)
+            self.assertIn("Overall: FAIL", err_s)
+
+            b_lib = ext / "b_lib"
+            a_lib = ext / "a_lib"
+            b_lib.mkdir()
+            a_lib.mkdir()
+            rc_l, _, _ = self._run_cli(
+                "--only",
+                "sig-unchanged",
+                "--sig-before-lib-dir",
+                str(b_lib),
+                "--sig-after-lib-dir",
+                str(a_lib),
+            )
+            self.assertEqual(rc_l, 1)
+
+        calls = [
+            json.loads(line)
+            for line in (self.log_dir / "check_sig_unchanged.jsonl").read_text().splitlines()
+        ]
+        self.assertEqual(len(calls), 2)
+        self.assertNotIn("--base", calls[0])
+        self.assertIn("--before-snapshot", calls[0])
+        self.assertIn("--after-snapshot", calls[0])
+        self.assertIn("--base", calls[1])
+        self.assertIn("--head", calls[1])
+        self.assertIn("HEAD", calls[1])
+
+    def test_sig_cli_argument_validation_exits_two(self) -> None:
+        b_lib = self.root / ".b_lib"
+        b_snap = self.root / "b.json"
+        for bad_args in (
+            ["--sig-before-lib-dir", str(b_lib), "--sig-before-snapshot", str(b_snap)],
+            ["--sig-after-lib-dir", str(b_lib)],
+            ["--sig-allow-added-lemmas"],
+        ):
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err), self.assertRaises(SystemExit) as ctx:
+                cslib_check.main(["--root", str(self.root), "--base", "main", *bad_args])
+            self.assertEqual(ctx.exception.code, 2, bad_args)
+
+    def test_fix_skips_cleanly_when_pr_coach_absent_and_delegates_when_present(self) -> None:
+        # Absent scripts/pr_coach.py -> clean SKIP and exit 0.
+        rc_skip, out_skip, err_skip = self._run_cli("--fix", "--only", "hygiene", "--json")
+        self.assertEqual(rc_skip, 0, err_skip)
+        data_skip = json.loads(out_skip)
+        self.assertTrue(data_skip["passed"])
+        self.assertEqual(data_skip["checks"][0]["name"], "fix")
+        self.assertEqual(data_skip["checks"][0]["status"], "SKIP")
+        self.assertIn("pr_coach.py not present", data_skip["checks"][0]["summary"])
+
+        # Present scripts/pr_coach.py -> runs BEFORE checks and re-scans fixed files!
+        lean_file = self.root / "CslibFrontier" / "FixMe.lean"
+        lean_file.parent.mkdir(parents=True, exist_ok=True)
+        lean_file.write_text("module\ntheorem t : True := by sorry\n", encoding="utf-8")
+
+        _write_stub(
+            self.root / "scripts" / "pr_coach.py",
+            (
+                "import json, pathlib, sys\n"
+                "log = pathlib.Path('.stub_logs') / 'pr_coach.jsonl'\n"
+                "with log.open('a', encoding='utf-8') as fh:\n"
+                "    fh.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+                "target = pathlib.Path('CslibFrontier/FixMe.lean')\n"
+                "target.write_text('module\\ntheorem t : True := trivial\\n', encoding='utf-8')\n"
+                "print(json.dumps({'files_scanned': ['CslibFrontier/FixMe.lean'], 'fixed_count': 1, "
+                "'remaining_count': 0, 'findings': []}))\n"
+            ),
+        )
+        rc_fix, out_fix, err_fix = self._run_cli("--fix", "--only", "axioms", "--json")
+        self.assertEqual(rc_fix, 0, out_fix + err_fix)
+        data_fix = json.loads(out_fix)
+        self.assertTrue(data_fix["passed"])
+        self.assertEqual(data_fix["checks"][0]["name"], "fix")
+        self.assertEqual(data_fix["checks"][0]["status"], "PASS")
+        self.assertIn("across 1 file(s)", data_fix["checks"][0]["summary"])
+        self.assertEqual(data_fix["checks"][1]["name"], "axioms")
+        self.assertEqual(data_fix["checks"][1]["status"], "PASS")
+        coach_calls = [
+            json.loads(line)
+            for line in (self.log_dir / "pr_coach.jsonl").read_text().splitlines()
+        ]
+        self.assertEqual(len(coach_calls), 1)
+        self.assertIn("--fix", coach_calls[0])
+        self.assertIn("--base", coach_calls[0])
+        self.assertIn("--root", coach_calls[0])
+        self.assertIn("--json", coach_calls[0])
+
+        # Remaining manual items using exact #19072 schema (`files_scanned: list[str]`, `path`).
+        _write_stub(
+            self.root / "scripts" / "pr_coach.py",
+            (
+                "import json, sys\n"
+                "print(json.dumps({'files_scanned': ['CslibFrontier/FixMe.lean'], 'fixed_count': 0, "
+                "'remaining_count': 1, 'findings': [{'rule': 'long-proof', 'severity': 'warning', "
+                "'path': 'CslibFrontier/FixMe.lean', 'line': 2, 'fixed': False, "
+                "'message': 'proof exceeds 60 lines'}]}))\n"
+                "sys.exit(1)\n"
+            ),
+        )
+        rc_warn, out_warn, _ = self._run_cli("--fix", "--only", "hygiene")
+        self.assertEqual(rc_warn, 0)
+        self.assertIn("WARN", out_warn)
+        self.assertIn("1 manual item(s) remaining across 1 file(s)", out_warn)
+        self.assertIn("CslibFrontier/FixMe.lean:2", out_warn)
+        rc_strict, _, _ = self._run_cli("--fix", "--only", "hygiene", "--strict")
+        self.assertEqual(rc_strict, 1)
+
+    def test_preflight_reconciles_receipt_head_sha_and_errors(self) -> None:
+        _git(self.root, "checkout", "-b", "refactor/body-receipt")
+        lean_file = self.root / "CslibFrontier" / "BodyCheck.lean"
+        lean_file.parent.mkdir(parents=True, exist_ok=True)
+        lean_file.write_text("module\ntheorem b : True := trivial\n", encoding="utf-8")
+        _git(self.root, "add", ".")
+        _git(self.root, "commit", "-m", "body check")
+        head_sha = _git(self.root, "rev-parse", "HEAD")
+
+        with tempfile.TemporaryDirectory() as ext_tmp:
+            body_file = Path(ext_tmp) / "pr_body.md"
+            stale_receipt = (
+                "cslib-check receipt: head=deadbeef1234 base=fedcba987654 changed=1\n"
+                "- sig_unchanged: PASS (strict, 1 module(s), 2 decl(s) unchanged) | "
+                "axioms: PASS (source scan 1 Lean file(s), TimeM)\n"
+                "- proof_lengths: PASS (20 -> 10 (-10L), 0 >60L) | "
+                "lint: PASS (hygiene, changed-files, encoding, ratchets)\n"
+            )
+            body_file.write_text(stale_receipt, encoding="utf-8")
+
+            # Even though stub pr_preflight.py returns PASS, cslib_check catches stale head SHA.
+            rc_stale, out_stale, _ = self._run_cli("--only", "preflight", "--body-file", str(body_file))
+            self.assertEqual(rc_stale, 1, out_stale)
+            self.assertIn("does not match current PR head", out_stale)
+
+            # Matching head SHA passes cleanly.
+            body_file.write_text(
+                stale_receipt.replace("head=deadbeef1234", f"head={head_sha[:12]}"),
+                encoding="utf-8",
+            )
+            rc_ok, out_ok, err_ok = self._run_cli("--only", "preflight", "--body-file", str(body_file))
+            self.assertEqual(rc_ok, 0, out_ok + err_ok)
 
 
 if __name__ == "__main__":

@@ -590,6 +590,11 @@ class LinearTimeTests(unittest.TestCase):
             "multi_angle_mismatch": "Quality pass:\n- Q1: " + "<a> " * 15_000 + "x",
             "unclosed_angles": "Quality pass:\n- Q1: " + "<a" * 30_000,
             "setext_underlines": "Quality pass\n" + "-" * 60_000 + "\n",
+            "receipt_long_sig": (
+                "cslib-check receipt: head=0123456789ab base=fedcba987654 changed=1\n"
+                "- sig_unchanged: PASS (" + " " * 30_000 + "1" * 15_000 + " | axioms: PASS (ok)\n"
+                "- proof_lengths: PASS (0 >60L) | lint: PASS (hygiene)\n"
+            ),
         }
         for name, text in payloads.items():
             t0 = time.perf_counter()
@@ -782,6 +787,248 @@ class CliTests(unittest.TestCase):
 
     def test_escape_workflow_command_chars(self):
         self.assertEqual(cqp.escape("100%\r\nok"), "100%25%0D%0Aok")
+
+
+VALID_RECEIPT = """\
+Refactor proof scripts without touching public signatures.
+
+cslib-check receipt: head=0123456789ab base=fedcba987654 changed=2
+- sig_unchanged: PASS (strict, 2 module(s), 14 decl(s) unchanged) | axioms: PASS (source scan 2 Lean file(s), TimeM)
+- proof_lengths: PASS (120 -> 78 (-42L), 0 >60L) | lint: PASS (hygiene, changed-files, encoding, ratchets, docstrings)
+"""
+
+
+class PrReceiptTests(unittest.TestCase):
+    def test_valid_strict_receipt_accepted_alone_and_with_template_placeholders(self):
+        rep = cqp.check_body(VALID_RECEIPT, expected_head="0123456789abcdef0123456789abcdef01234567")
+        self.assertTrue(rep.pr_receipt)
+        self.assertFalse(rep.needs_notice)
+        self.assertFalse(rep.has_findings)
+        self.assertEqual(rep.receipt_errors, ())
+
+        # Advisory `proof_lengths: WARN` is still accepted on strict refactors.
+        warn_pl = VALID_RECEIPT.replace(
+            "proof_lengths: PASS (120 -> 78 (-42L), 0 >60L)",
+            "proof_lengths: WARN (120 -> 78 (-42L), advisory >60L/split/packing)",
+        )
+        rep_warn = cqp.check_body(warn_pl, expected_head="0123456789abcdef")
+        self.assertTrue(rep_warn.pr_receipt)
+        self.assertFalse(rep_warn.needs_notice)
+
+        # Unfilled PR template placeholders + valid strict receipt is accepted cleanly.
+        template = (REPO / ".github/pull_request_template.md").read_text(encoding="utf-8")
+        rep_tpl = cqp.check_body(template + "\n" + VALID_RECEIPT, expected_head="0123456789ab")
+        self.assertTrue(rep_tpl.pr_receipt)
+        self.assertFalse(rep_tpl.needs_notice)
+
+        # Standalone ATX heading wrapping receipt header also works.
+        atx = VALID_RECEIPT.replace("cslib-check receipt:", "### cslib-check receipt:")
+        self.assertTrue(cqp.check_body(atx, expected_head="0123456789ab").pr_receipt)
+
+    def test_complete_quality_pass_with_informational_non_strict_receipt_passes(self):
+        info_receipt = (
+            "cslib-check receipt: head=0123456789ab base=fedcba987654 changed=2\n"
+            "- sig_unchanged: not-run (pass --sig-before-lib-dir) | axioms: PASS (source scan 2 Lean file(s), TimeM)\n"
+            "- proof_lengths: PASS (0 >60L) | lint: PASS (hygiene, changed-files, encoding, ratchets)\n"
+        )
+        rep = cqp.check_body(CLEAN_BODY + "\n" + info_receipt)
+        self.assertFalse(rep.needs_notice)
+        self.assertFalse(rep.has_findings)
+        self.assertFalse(rep.pr_receipt)
+        self.assertEqual(rep.receipt_errors, ())
+
+        # No blank line between Q5 and receipt header still keeps Q5 clean.
+        rep_tight = cqp.check_body(CLEAN_BODY.rstrip("\n") + "\n" + info_receipt)
+        self.assertFalse(rep_tight.needs_notice)
+
+    def test_invalid_receipts_are_strictly_rejected(self):
+        cases = {
+            "dirty_head": VALID_RECEIPT.replace("head=0123456789ab", "head=0123456789ab-dirty"),
+            "short_head": VALID_RECEIPT.replace("head=0123456789ab", "head=012345"),
+            "missing_base": VALID_RECEIPT.replace("base=fedcba987654 ", ""),
+            "zero_changed": VALID_RECEIPT.replace("changed=2", "changed=0"),
+            "sig_not_run": VALID_RECEIPT.replace(
+                "PASS (strict, 2 module(s), 14 decl(s) unchanged)",
+                "not-run (pass --sig-before-lib-dir or --sig-before-snapshot)",
+            ),
+            "sig_allow_added": VALID_RECEIPT.replace(
+                "(strict, 2 module(s), 14 decl(s) unchanged)",
+                "(allow-added-lemmas, 2 module(s), 14 decl(s) unchanged)",
+            ),
+            "sig_ignore_exposed": VALID_RECEIPT.replace(
+                "(strict, 2 module(s), 14 decl(s) unchanged)",
+                "(strict, ignore-exposed, 2 module(s), 14 decl(s) unchanged)",
+            ),
+            "sig_zero_modules": VALID_RECEIPT.replace("2 module(s)", "0 module(s)"),
+            "sig_zero_then_one_module": VALID_RECEIPT.replace(
+                "2 module(s), 14 decl(s) unchanged", "0 module(s), see 1 module"
+            ),
+            "sig_unanchored_strict": VALID_RECEIPT.replace(
+                "(strict, 2 module(s), 14 decl(s) unchanged)",
+                "(custom, 2 module(s), (strict))",
+            ),
+            "sig_underscore_allow_added": VALID_RECEIPT.replace(
+                "14 decl(s) unchanged", "14 decl(s), allow_added"
+            ),
+            "sig_underscore_ignore_exposed": VALID_RECEIPT.replace(
+                "14 decl(s) unchanged", "14 decl(s), ignore_exposed"
+            ),
+            "sig_underscore_no_build_check": VALID_RECEIPT.replace(
+                "14 decl(s) unchanged", "14 decl(s), no_build_check"
+            ),
+            "sig_added_count": VALID_RECEIPT.replace(
+                "14 decl(s) unchanged", "14 decl(s) unchanged, 2 added"
+            ),
+            "sig_strict_spoof": VALID_RECEIPT.replace("(strict,", "(strict-axioms,"),
+            "dup_head_token": VALID_RECEIPT.replace(
+                "head=0123456789ab", "head=0123456789ab head=0123456789ab-dirty"
+            ),
+            "dup_sig_key": VALID_RECEIPT.replace(
+                "- sig_unchanged: PASS (strict, 2 module(s), 14 decl(s) unchanged)",
+                "- sig_unchanged: FAIL (1 modified) | sig_unchanged: PASS (strict, 2 module(s), 14 decl(s) unchanged)",
+            ),
+            "axioms_fail": VALID_RECEIPT.replace(
+                "axioms: PASS (source scan 2 Lean file(s), TimeM)",
+                "axioms: FAIL (1 forbidden construct)",
+            ),
+            "proof_lengths_fail": VALID_RECEIPT.replace(
+                "proof_lengths: PASS (120 -> 78 (-42L), 0 >60L)",
+                "proof_lengths: FAIL (proof_lengths.py exited 1)",
+            ),
+            "lint_warn": VALID_RECEIPT.replace(
+                "lint: PASS (hygiene, changed-files, encoding, ratchets, docstrings)",
+                "lint: WARN (advisory)",
+            ),
+            "missing_lint": VALID_RECEIPT.replace(
+                " | lint: PASS (hygiene, changed-files, encoding, ratchets, docstrings)", ""
+            ),
+            "placeholder_detail": VALID_RECEIPT.replace(
+                "lint: PASS (hygiene, changed-files, encoding, ratchets, docstrings)",
+                "lint: PASS (TODO)",
+            ),
+        }
+        for label, body in cases.items():
+            rep = cqp.check_body(body)
+            self.assertFalse(rep.pr_receipt, label)
+            self.assertTrue(rep.has_findings, label)
+            self.assertTrue(rep.receipt_errors, label)
+            md = cqp.format_markdown(rep)
+            notice = cqp.format_notice_line(rep)
+            self.assertIn("cslib-check receipt:", md, label)
+            self.assertIn("Invalid `cslib-check receipt:`", notice, label)
+
+        # Head SHA mismatch, whitespace, and short expected_head are rejected.
+        for bad_exp in ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "   ", "0"):
+            rep_stale = cqp.check_body(VALID_RECEIPT, expected_head=bad_exp)
+            self.assertFalse(rep_stale.pr_receipt, bad_exp)
+            self.assertTrue(rep_stale.has_findings, bad_exp)
+            self.assertTrue(rep_stale.receipt_errors, bad_exp)
+
+        # Fenced receipt is stripped and treated as missing block.
+        fenced = f"```text\n{VALID_RECEIPT}\n```\n"
+        rep_fenced = cqp.check_body(fenced)
+        self.assertTrue(rep_fenced.missing_block)
+        self.assertFalse(rep_fenced.pr_receipt)
+
+        # Unfilled template + invalid receipt surfaces both placeholder Q1-Q5 and receipt_errors.
+        template = (REPO / ".github/pull_request_template.md").read_text(encoding="utf-8")
+        dirty = VALID_RECEIPT.replace("head=0123456789ab", "head=0123456789ab-dirty")
+        rep_mix = cqp.check_body(template + "\n" + dirty)
+        self.assertFalse(rep_mix.missing_block)
+        self.assertTrue(rep_mix.has_findings)
+        self.assertTrue(any("dirty" in e for e in rep_mix.receipt_errors))
+        md_mix = cqp.format_markdown(rep_mix)
+        notice_mix = cqp.format_notice_line(rep_mix)
+        self.assertIn("Empty or placeholder items", md_mix)
+        self.assertIn("dirty", md_mix)
+        self.assertNotIn("no `Quality pass:` (Q1–Q5) block found", notice_mix)
+        self.assertIn("empty/placeholder Q1", notice_mix)
+        self.assertIn("accompanying `cslib-check receipt:` invalid", notice_mix)
+
+        # Partial Quality pass (missing Q5) + informational receipt preserves Q5 finding cleanly.
+        partial_qp = (
+            "Quality pass:\n"
+            "- Q1: checked — reused `Foo`.\n- Q2: checked — used `simp`.\n"
+            "- Q3: checked — verified `n = 0`.\n- Q4: checked — 20 lines.\n\n"
+            + VALID_RECEIPT.replace(
+                "PASS (strict, 2 module(s), 14 decl(s) unchanged)",
+                "not-run (pass --sig-before-lib-dir)",
+            )
+        )
+        rep_part = cqp.check_body(partial_qp)
+        self.assertFalse(rep_part.missing_block)
+        self.assertEqual(rep_part.missing_items, ("Q5",))
+        self.assertIn("Missing items: `Q5`", cqp.format_markdown(rep_part))
+        self.assertIn("missing Q5", cqp.format_notice_line(rep_part))
+        self.assertNotIn("no `Quality pass:` (Q1–Q5) block found", cqp.format_notice_line(rep_part))
+
+        # Non-template Quality pass + informational receipt remains non-blocking format_advisory.
+        non_tpl_with_info = (
+            "Quality pass: Q1–Q5 checked manually.\n\n"
+            + VALID_RECEIPT.replace(
+                "PASS (strict, 2 module(s), 14 decl(s) unchanged)",
+                "not-run (pass --sig-before-lib-dir)",
+            )
+        )
+        rep_adv = cqp.check_body(non_tpl_with_info)
+        self.assertTrue(rep_adv.format_advisory)
+        self.assertFalse(rep_adv.has_findings)
+        self.assertFalse(rep_adv.missing_block)
+
+    def test_cli_event_and_pr_verify_receipt_head_sha(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            base = _write_and_commit(repo, {"CslibFrontier/A.lean": "def a := 1\n"}, init=True)
+            head = _write_and_commit(repo, {"CslibFrontier/A.lean": "def a := 2\n"})
+            receipt = VALID_RECEIPT.replace("head=0123456789ab", f"head={head[:12]}")
+
+            # Matching event head.sha passes under --strict.
+            ev = repo / "event.json"
+            ev.write_text(
+                json.dumps({
+                    "pull_request": {
+                        "body": receipt,
+                        "created_at": POST_CUTOFF,
+                        "head": {"sha": head},
+                    }
+                }),
+                encoding="utf-8",
+            )
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = cqp.main(["--event", str(ev), "--base", base, "--root", str(repo), "--strict"])
+            self.assertEqual(rc, 0, buf.getvalue())
+            self.assertIn("valid strict `cslib-check receipt:` accepted", buf.getvalue())
+
+            # Mismatched event head.sha fails under --strict.
+            ev.write_text(
+                json.dumps({
+                    "pull_request": {
+                        "body": receipt,
+                        "created_at": POST_CUTOFF,
+                        "head": {"sha": "deadbeef" * 5},
+                    }
+                }),
+                encoding="utf-8",
+            )
+            buf2 = io.StringIO()
+            with redirect_stdout(buf2):
+                rc2 = cqp.main(["--event", str(ev), "--base", base, "--root", str(repo), "--strict"])
+            self.assertEqual(rc2, 1)
+            self.assertIn("does not match current PR head", buf2.getvalue())
+
+            # `--pr` extracts `headRefOid` automatically.
+            pr_payload = json.dumps({
+                "createdAt": POST_CUTOFF,
+                "body": receipt,
+                "headRefOid": head,
+                "files": [{"path": "CslibFrontier/A.lean"}],
+            })
+            ok = subprocess.CompletedProcess([], 0, stdout=pr_payload, stderr="")
+            buf3 = io.StringIO()
+            with mock.patch.object(cqp.subprocess, "run", return_value=ok), redirect_stdout(buf3):
+                rc3 = cqp.main(["--pr", "19999", "--strict"])
+            self.assertEqual(rc3, 0, buf3.getvalue())
 
 
 if __name__ == "__main__":
