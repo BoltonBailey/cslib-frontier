@@ -169,54 +169,52 @@ private lemma permToSp4Mat_one : permToSp4Mat 1 = 1 := by
   simp only [permToSp4Mat, Matrix.of_apply, Matrix.one_apply]
   fin_cases i <;> fin_cases j <;> decide
 
+private lemma permAct6_decomp_dot (σ : Equiv.Perm (Fin 6)) {v : Fin 6 → ZMod 2}
+    (hv : ∑ x : Fin 6, v x = 0) (k : Fin 4) :
+    permAct6 σ v ⬝ᵥ sp4Basis6 (sp4JIdx k) =
+      ∑ i : Fin 4, (v ⬝ᵥ sp4Basis6 (sp4JIdx i)) * permToSp4Mat σ k i := by
+  have hlin : permAct6 σ
+      ((∑ i : Fin 4, (v ⬝ᵥ sp4Basis6 (sp4JIdx i)) • sp4Basis6 i) +
+        (v 0 + v 1 + v 5) • fun _ => (1 : ZMod 2)) =
+      (∑ i : Fin 4, (v ⬝ᵥ sp4Basis6 (sp4JIdx i)) • permAct6 σ (sp4Basis6 i)) +
+        (v 0 + v 1 + v 5) • fun _ => (1 : ZMod 2) := by
+    ext x
+    simp [permAct6]
+  have hconst0 : (fun _ : Fin 6 => (1 : ZMod 2)) ⬝ᵥ sp4Basis6 (sp4JIdx k) = 0 := by
+    simp [dotProduct, sp4Basis6_sum]
+  conv_lhs => rw [decomp_even6 v hv]
+  rw [hlin, add_dotProduct, smul_dotProduct, sum_dotProduct, hconst0, smul_zero, add_zero]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [smul_dotProduct, smul_eq_mul]
+  rfl
+
 private lemma permToSp4Mat_mul (σ τ : Equiv.Perm (Fin 6)) :
     permToSp4Mat (σ * τ) = permToSp4Mat σ * permToSp4Mat τ := by
   ext i j
   simp only [permToSp4Mat, Matrix.of_apply, Matrix.mul_apply]
-  have hact : permAct6 (σ * τ) (sp4Basis6 j) = permAct6 σ (permAct6 τ (sp4Basis6 j)) := by
-    ext x
-    simp [permAct6]
+  have hact : permAct6 (σ * τ) (sp4Basis6 j) = permAct6 σ (permAct6 τ (sp4Basis6 j)) :=
+    funext fun x => rfl
   have heven : ∑ x : Fin 6, permAct6 τ (sp4Basis6 j) x = 0 := by
     rw [permAct6_sum, sp4Basis6_sum]
-  conv_lhs => rw [hact, decomp_even6 (permAct6 τ (sp4Basis6 j)) heven]
-  have hlin : permAct6 σ
-      ((∑ k : Fin 4, (permAct6 τ (sp4Basis6 j) ⬝ᵥ sp4Basis6 (sp4JIdx k)) • sp4Basis6 k) +
-        (permAct6 τ (sp4Basis6 j) 0 + permAct6 τ (sp4Basis6 j) 1 +
-          permAct6 τ (sp4Basis6 j) 5) • fun _ => (1 : ZMod 2)) =
-      (∑ k : Fin 4, (permAct6 τ (sp4Basis6 j) ⬝ᵥ sp4Basis6 (sp4JIdx k)) •
-        permAct6 σ (sp4Basis6 k)) +
-        (permAct6 τ (sp4Basis6 j) 0 + permAct6 τ (sp4Basis6 j) 1 +
-          permAct6 τ (sp4Basis6 j) 5) • fun _ => (1 : ZMod 2) := by
-    ext x
-    simp [permAct6]
-  rw [hlin, add_dotProduct, smul_dotProduct, sum_dotProduct]
-  have hconst0 : (fun _ : Fin 6 => (1 : ZMod 2)) ⬝ᵥ sp4Basis6 (sp4JIdx i) = 0 := by
-    simp [dotProduct, sp4Basis6_sum]
-  rw [hconst0, smul_zero, add_zero]
-  refine Finset.sum_congr rfl fun k _ => ?_
-  rw [smul_dotProduct, smul_eq_mul, mul_comm]
+  rw [hact, permAct6_decomp_dot σ heven i]
+  refine Finset.sum_congr rfl fun k _ => mul_comm _ _
 
 private lemma permToSp4Mat_isSymp (σ : Equiv.Perm (Fin 6)) :
     IsSympMatrix (m := 2) (permToSp4Mat σ) := by
   unfold IsSympMatrix
   ext i j
-  have h1 : permAct6 σ (sp4Basis6 i) ⬝ᵥ permAct6 σ (sp4Basis6 j) =
-      darbouxSympForm 2 (ZMod 2) i j := by
-    rw [permAct6_dot, sp4Basis6_dot]
-  rw [← h1]
-  have hev_i : ∑ x : Fin 6, permAct6 σ (sp4Basis6 i) x = 0 := by
+  rw [← sp4Basis6_dot i j, ← permAct6_dot σ]
+  have hev (k : Fin 4) : ∑ x : Fin 6, permAct6 σ (sp4Basis6 k) x = 0 := by
     rw [permAct6_sum, sp4Basis6_sum]
-  have hev_j : ∑ x : Fin 6, permAct6 σ (sp4Basis6 j) x = 0 := by
-    rw [permAct6_sum, sp4Basis6_sum]
-  conv_rhs =>
-    rw [decomp_even6 (permAct6 σ (sp4Basis6 i)) hev_i,
-        decomp_even6 (permAct6 σ (sp4Basis6 j)) hev_j]
-  have hc0 : ∀ k : Fin 4, (fun _ : Fin 6 => (1 : ZMod 2)) ⬝ᵥ sp4Basis6 k = 0 := fun k => by
+  have hc0 (k : Fin 4) : (fun _ : Fin 6 => (1 : ZMod 2)) ⬝ᵥ sp4Basis6 k = 0 := by
     simp [dotProduct, sp4Basis6_sum]
-  have hc0' : ∀ k : Fin 4, sp4Basis6 k ⬝ᵥ (fun _ : Fin 6 => (1 : ZMod 2)) = 0 := fun k => by
+  have hc0' (k : Fin 4) : sp4Basis6 k ⬝ᵥ (fun _ : Fin 6 => (1 : ZMod 2)) = 0 := by
     rw [dotProduct_comm]
     exact hc0 k
   have hcc : (fun _ : Fin 6 => (1 : ZMod 2)) ⬝ᵥ (fun _ : Fin 6 => (1 : ZMod 2)) = 0 := by decide
+  conv_rhs =>
+    rw [decomp_even6 (permAct6 σ (sp4Basis6 i)) (hev i),
+        decomp_even6 (permAct6 σ (sp4Basis6 j)) (hev j)]
   simp only [add_dotProduct, dotProduct_add, sum_dotProduct, dotProduct_sum, smul_dotProduct,
     dotProduct_smul, smul_eq_mul, hc0, hc0', hcc, mul_zero, Finset.sum_const_zero, add_zero,
     sp4Basis6_dot]
@@ -230,56 +228,28 @@ private def permToSp4Hom : Equiv.Perm (Fin 6) →* SympMatGroup 2 (ZMod 2) where
   map_one' := Subtype.ext <| Units.ext <| by
     rw [sympMatrixToUnit_val]
     exact permToSp4Mat_one
-  map_mul' σ τ := Subtype.ext (Units.ext (by
+  map_mul' σ τ := Subtype.ext <| Units.ext <| by
     change (sympMatrixToUnit (m := 2) (permToSp4Mat (σ * τ)) _).val =
       (sympMatrixToUnit (m := 2) (permToSp4Mat σ) _).val *
         (sympMatrixToUnit (m := 2) (permToSp4Mat τ) _).val
     simp only [sympMatrixToUnit_val]
-    exact permToSp4Mat_mul σ τ))
+    exact permToSp4Mat_mul σ τ
 
 private lemma permToSp4Hom_injective : Function.Injective permToSp4Hom := by
   rw [injective_iff_map_eq_one]
   intro σ hσ
   have hmat : permToSp4Mat σ = 1 := by
-    have h := congrArg (fun g : SympMatGroup 2 (ZMod 2) => g.val.val) hσ
     simpa only [permToSp4Hom, MonoidHom.coe_mk, OneHom.coe_mk, sympMatrixToUnit_val,
-      Subgroup.coe_one, Units.val_one] using h
+      Subgroup.coe_one, Units.val_one] using
+      congrArg (fun g : SympMatGroup 2 (ZMod 2) => g.val.val) hσ
   let ones : Fin 6 → ZMod 2 := fun _ => 1
-  -- Any permutation in the kernel fixes every even-weight vector modulo `⟨ones⟩`.
   have hfix : ∀ v : Fin 6 → ZMod 2, ∑ x : Fin 6, v x = 0 →
       permAct6 σ v = v ∨ permAct6 σ v = v + ones := by
     intro v hv
-    have hcoord : ∀ k : Fin 4, permAct6 σ v ⬝ᵥ sp4Basis6 (sp4JIdx k) =
+    have hcoord (k : Fin 4) : permAct6 σ v ⬝ᵥ sp4Basis6 (sp4JIdx k) =
         v ⬝ᵥ sp4Basis6 (sp4JIdx k) := by
-      intro k
-      have hv_dec := decomp_even6 v hv
-      conv_lhs => rw [hv_dec]
-      have hlin : permAct6 σ
-          ((∑ i : Fin 4, (v ⬝ᵥ sp4Basis6 (sp4JIdx i)) • sp4Basis6 i) +
-            (v 0 + v 1 + v 5) • ones) =
-          (∑ i : Fin 4, (v ⬝ᵥ sp4Basis6 (sp4JIdx i)) • permAct6 σ (sp4Basis6 i)) +
-            (v 0 + v 1 + v 5) • ones := by
-        ext x
-        simp [permAct6, ones]
-      rw [hlin, add_dotProduct, smul_dotProduct, sum_dotProduct]
-      have hc0 : ones ⬝ᵥ sp4Basis6 (sp4JIdx k) = 0 := by
-        simp [ones, dotProduct, sp4Basis6_sum]
-      rw [hc0, smul_zero, add_zero]
-      have hterm : ∀ i : Fin 4, (v ⬝ᵥ sp4Basis6 (sp4JIdx i)) • permAct6 σ (sp4Basis6 i) ⬝ᵥ
-          sp4Basis6 (sp4JIdx k) =
-          (v ⬝ᵥ sp4Basis6 (sp4JIdx i)) * (if k = i then 1 else 0) := by
-        intro i
-        rw [smul_dotProduct, smul_eq_mul]
-        have hm := congrFun (congrFun hmat k) i
-        simp only [permToSp4Mat, Matrix.of_apply, Matrix.one_apply] at hm
-        rw [hm]
-      simp_rw [hterm]
-      rw [Finset.sum_eq_single k]
-      · simp
-      · intro i _ hik
-        simp [hik.symm]
-      · intro h
-        exact absurd (Finset.mem_univ _) h
+      rw [permAct6_decomp_dot σ hv k, hmat]
+      simp [Matrix.one_apply]
     have hv1 := decomp_even6 v hv
     have hv2 := decomp_even6 (permAct6 σ v) (by rw [permAct6_sum, hv])
     simp_rw [hcoord] at hv2
@@ -289,16 +259,15 @@ private lemma permToSp4Hom_injective : Function.Injective permToSp4Hom := by
       rw [hv2, hd, ← hv1]
     · right
       rw [hv2, hd, add_smul, one_smul, ← add_assoc, ← hv1]
-  -- Test on a weight-2 vector `e_a + e_c` supported on a moved point `a` and a third point `c`:
-  -- weight preservation rules out `v + ones` (weight 4), while `σ a ≠ a` rules out `v`.
+  -- Test on `e_a + e_c`: evaluating at `σ a` rules out `v`, and evaluating at a point outside
+  -- `{a, c, σ a, σ c}` rules out `v + ones`.
   by_contra hne
-  have hex : ∃ a : Fin 6, σ a ≠ a := by
+  obtain ⟨a, ha⟩ : ∃ a : Fin 6, σ a ≠ a := by
     by_contra hall
     push Not at hall
     exact hne (Equiv.ext hall)
-  obtain ⟨a, ha⟩ := hex
-  have hex_c_all : ∀ x y : Fin 6, ∃ c : Fin 6, c ≠ x ∧ c ≠ y := by decide
-  obtain ⟨c, hca, hcsa⟩ := hex_c_all a (σ a)
+  have hex_c : ∀ x y : Fin 6, ∃ c : Fin 6, c ≠ x ∧ c ≠ y := by decide
+  obtain ⟨c, hca, hcsa⟩ := hex_c a (σ a)
   let v : Fin 6 → ZMod 2 := Pi.single a 1 + Pi.single c 1
   have hv_sum : ∑ x : Fin 6, v x = 0 := by
     simp only [v, Pi.add_apply, Finset.sum_add_distrib, Pi.single_apply, Finset.sum_ite_eq',
@@ -306,45 +275,21 @@ private lemma permToSp4Hom_injective : Function.Injective permToSp4Hom := by
     decide
   rcases hfix v hv_sum with heq | heq
   · have hval := congrFun heq (σ a)
-    have hinv : σ⁻¹ (σ a) = a := σ.symm_apply_apply a
-    simp [permAct6, hinv, v, ha, hcsa.symm, hca.symm] at hval
-  · have hcard1 : (Finset.univ.filter fun x : Fin 6 => permAct6 σ v x = 1).card = 2 := by
-      have hset : (Finset.univ.filter fun x : Fin 6 => permAct6 σ v x = 1) = {σ a, σ c} := by
-        ext x
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-          Finset.mem_singleton, permAct6, v, Pi.add_apply, Pi.single_apply]
-        constructor
-        · intro hx
-          by_cases h1 : σ⁻¹ x = a
-          · left
-            exact (Equiv.symm_apply_eq σ).mp h1
-          · by_cases h2 : σ⁻¹ x = c
-            · right
-              exact (Equiv.symm_apply_eq σ).mp h2
-            · simp only [h1, h2, ↓reduceIte, add_zero] at hx
-              exact absurd hx zero_ne_one
-        · rintro (rfl | rfl)
-          · simp [hca.symm]
-          · simp [hca]
-      rw [hset, Finset.card_pair (fun h => hca (σ.injective h).symm)]
-    have hcard2 : (Finset.univ.filter fun x : Fin 6 => (v + ones) x = 1).card = 4 := by
-      have hcompl : (Finset.univ.filter fun x : Fin 6 => (v + ones) x = 1) =
-          ({a, c} : Finset (Fin 6))ᶜ := by
-        ext x
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_compl,
-          Finset.mem_insert, Finset.mem_singleton, Pi.add_apply, v, ones, Pi.single_apply]
-        by_cases h1 : x = a
-        · subst h1
-          simp only [↓reduceIte, hca.symm, add_zero, true_or, not_true_eq_false, iff_false]
-          decide
-        · by_cases h2 : x = c
-          · subst h2
-            simp only [h1, ↓reduceIte, zero_add, or_true, not_true_eq_false, iff_false]
-            decide
-          · simp [h1, h2]
-      rw [hcompl, Finset.card_compl, Fintype.card_fin, Finset.card_pair hca.symm]
-    rw [heq] at hcard1
-    omega
+    simp [permAct6, v, ha, hcsa.symm, hca.symm] at hval
+  · have hcard :
+        ({a, c, σ a, σ c} : Finset (Fin 6)).card < (Finset.univ : Finset (Fin 6)).card :=
+      calc ({a, c, σ a, σ c} : Finset (Fin 6)).card
+          ≤ 4 := (Finset.card_insert_le _ _).trans <| Nat.succ_le_succ <|
+            (Finset.card_insert_le _ _).trans <| Nat.succ_le_succ <|
+            (Finset.card_insert_le _ _).trans (by simp)
+        _ < (Finset.univ : Finset (Fin 6)).card := by decide
+    obtain ⟨d, _, hd⟩ := Finset.exists_mem_notMem_of_card_lt_card hcard
+    simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hd
+    obtain ⟨hda, hdc, hdsa, hdsc⟩ := hd
+    have hinv_a : σ.symm d ≠ a := fun h => hdsa ((Equiv.symm_apply_eq σ).mp h)
+    have hinv_c : σ.symm d ≠ c := fun h => hdsc ((Equiv.symm_apply_eq σ).mp h)
+    have hval := congrFun heq d
+    simp [permAct6, v, ones, hda, hdc, hinv_a, hinv_c] at hval
 
 end PermAction
 

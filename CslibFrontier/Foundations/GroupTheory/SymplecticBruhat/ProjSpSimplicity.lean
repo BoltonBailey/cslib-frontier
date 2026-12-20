@@ -78,29 +78,21 @@ variable {m : ℕ} {K : Type u} [CommRing K]
 
 /-- Block-diagonal symplectic matrix `diag(A, (A⁻¹)ᵀ)` in Darboux coordinates. -/
 private def sympBlockDiag (A : Matrix.GeneralLinearGroup (Fin m) K) : SympMatGroup m K :=
-  let e := darbouxEquiv m
-  let mkB (X Y : Matrix (Fin m) (Fin m) K) : Matrix (Fin (2 * m)) (Fin (2 * m)) K :=
-    (Matrix.fromBlocks X 0 0 Y).submatrix e.symm e.symm
-  have hBmul : ∀ X₁ Y₁ X₂ Y₂ : Matrix (Fin m) (Fin m) K,
-      mkB X₁ Y₁ * mkB X₂ Y₂ = mkB (X₁ * X₂) (Y₁ * Y₂) := fun X₁ Y₁ X₂ Y₂ => by
-    simp only [mkB, Matrix.submatrix_mul_equiv, Matrix.fromBlocks_multiply, Matrix.mul_zero,
-      Matrix.zero_mul, add_zero, zero_add]
-  have hAt : A.val.transpose * A.inv.transpose = 1 := by
-    rw [← Matrix.transpose_mul, A.inv_val, Matrix.transpose_one]
-  have hAt' : A.inv.transpose * A.val.transpose = 1 := by
-    rw [← Matrix.transpose_mul, A.val_inv, Matrix.transpose_one]
-  ⟨{ val := mkB A.val A.inv.transpose
-     inv := mkB A.inv A.val.transpose
+  ⟨{ val := (Matrix.fromBlocks A.val 0 0 A.inv.transpose).submatrix
+       (darbouxEquiv m).symm (darbouxEquiv m).symm
+     inv := (Matrix.fromBlocks A.inv 0 0 A.val.transpose).submatrix
+       (darbouxEquiv m).symm (darbouxEquiv m).symm
      val_inv := by
-       rw [hBmul, A.val_inv, hAt']
-       simp only [mkB, Matrix.fromBlocks_one, Matrix.submatrix_one_equiv]
+       rw [reindex_blockDiag_mul, A.val_inv, ← Matrix.transpose_mul, A.val_inv,
+         Matrix.transpose_one, Matrix.fromBlocks_one, Matrix.submatrix_one_equiv]
      inv_val := by
-       rw [hBmul, A.inv_val, hAt]
-       simp only [mkB, Matrix.fromBlocks_one, Matrix.submatrix_one_equiv] },
+       rw [reindex_blockDiag_mul, A.inv_val, ← Matrix.transpose_mul, A.inv_val,
+         Matrix.transpose_one, Matrix.fromBlocks_one, Matrix.submatrix_one_equiv] },
    (mem_sympMatGroup_iff _).mpr (by
-     change IsSympMatrix (mkB A.val A.inv.transpose)
+     change IsSympMatrix ((Matrix.fromBlocks A.val 0 0 A.inv.transpose).submatrix
+       (darbouxEquiv m).symm (darbouxEquiv m).symm)
      rw [isSympMatrix_iff_mem_symplecticGroup]
-     simp [mkB, e, SymplecticGroup.fromBlocks_mem_iff, ← Matrix.transpose_mul])⟩
+     simp [SymplecticGroup.fromBlocks_mem_iff, ← Matrix.transpose_mul])⟩
 
 /-- Upper-triangular Siegel matrix `[[1, S], [0, 1]]` in Darboux coordinates. -/
 private def sympBlockSiegelMat (S : Matrix (Fin m) (Fin m) K) :
@@ -130,27 +122,8 @@ private def sympBlockSiegel (S : Matrix (Fin m) (Fin m) K) (hS : S.transpose = S
 private lemma sympBlockSiegel_mul (S₁ S₂ : Matrix (Fin m) (Fin m) K)
     (h₁ : S₁.transpose = S₁) (h₂ : S₂.transpose = S₂) :
     sympBlockSiegel S₁ h₁ * sympBlockSiegel S₂ h₂ =
-      sympBlockSiegel (S₁ + S₂) (by rw [Matrix.transpose_add, h₁, h₂]) := by
-  apply Subtype.ext
-  apply Units.ext
-  exact sympBlockSiegelMat_mul S₁ S₂
-
-private lemma transvection_one_conj_sub_apply {i j : Fin m} (S : Matrix (Fin m) (Fin m) K)
-    (r s : Fin m) :
-    (Matrix.transvection i j (1 : K) * S * (Matrix.transvection i j (1 : K)).transpose - S) r s =
-      (if r = i then S j s else 0) + (if s = i then S r j else 0) +
-        if r = i ∧ s = i then S j j else 0 := by
-  have ht : (Matrix.transvection i j (1 : K)).transpose = 1 + Matrix.single j i 1 := by
-    rw [Matrix.transvection, Matrix.transpose_add, Matrix.transpose_one, Matrix.transpose_single]
-  have hexpand :
-      Matrix.transvection i j (1 : K) * S * (Matrix.transvection i j (1 : K)).transpose - S =
-      Matrix.single i j 1 * S + S * Matrix.single j i 1 +
-        Matrix.single i j 1 * S * Matrix.single j i 1 := by
-    rw [ht, Matrix.transvection]
-    simp only [Matrix.add_mul, Matrix.mul_add, Matrix.one_mul, Matrix.mul_one]
-    abel
-  rw [hexpand]
-  by_cases hr : r = i <;> by_cases hs : s = i <;> simp [hr, hs, eq_comm (a := i)]
+      sympBlockSiegel (S₁ + S₂) (by rw [Matrix.transpose_add, h₁, h₂]) :=
+  Subtype.ext (Units.ext (sympBlockSiegelMat_mul S₁ S₂))
 
 private lemma sympBlockDiag_conj_siegel (A : Matrix.GeneralLinearGroup (Fin m) K)
     (S : Matrix (Fin m) (Fin m) K) (hS : S.transpose = S) :
@@ -172,9 +145,7 @@ private lemma sympBlockDiag_conj_siegel (A : Matrix.GeneralLinearGroup (Fin m) K
 private lemma sympTransvec_e0_eq_siegel (hm : 1 ≤ m) (c : K) :
     sympTransvec (Pi.single (⟨0, by omega⟩ : Fin (2 * m)) (1 : K)) c =
       sympBlockSiegel (Matrix.single (⟨0, by omega⟩ : Fin m) ⟨0, by omega⟩ (-c))
-        (by
-          ext i j
-          simp only [Matrix.transpose_apply, Matrix.single_apply, and_comm]) := by
+        (Matrix.transpose_single _ _ _) := by
   apply Subtype.ext
   apply Units.ext
   rw [sympTransvec_val]
@@ -185,13 +156,7 @@ private lemma sympTransvec_e0_eq_siegel (hm : 1 ≤ m) (c : K) :
       -Pi.single ⟨m, by omega⟩ 1 := by
     funext b
     rw [darbouxSympForm_mulVec_apply, Pi.neg_apply]
-    split_ifs with hb
-    · have hne : (⟨b.val + m, by omega⟩ : Fin (2 * m)) ≠ ⟨0, by omega⟩ :=
-        Fin.ne_of_val_ne (show b.val + m ≠ 0 by omega)
-      have hne' : b ≠ ⟨m, by omega⟩ := Fin.ne_of_val_ne (show b.val ≠ m by omega)
-      simp [hne, hne']
-    · have hiff : b.val - m = 0 ↔ b.val = m := by omega
-      simp only [Pi.single_apply, Fin.ext_iff, hiff]
+    split_ifs <;> simp only [Pi.single_apply, Fin.ext_iff] <;> grind
   change (sympTransvecMat (Pi.single ⟨0, by omega⟩ 1) c).submatrix (darbouxEquiv m)
       (darbouxEquiv m) =
     (sympBlockSiegelMat (Matrix.single ⟨0, hm⟩ ⟨0, hm⟩ (-c))).submatrix (darbouxEquiv m)
@@ -204,13 +169,6 @@ private lemma sympTransvec_e0_eq_siegel (hm : 1 ≤ m) (c : K) :
       simp [-darbouxEquiv_inl, -darbouxEquiv_inr, ← he0, ← hf0, Pi.single_apply, hi, hj, eq_comm]
   · simp [-darbouxEquiv_inl, -darbouxEquiv_inr, ← he0, ← hf0, Pi.single_apply]
   · simp [-darbouxEquiv_inl, -darbouxEquiv_inr, ← he0, ← hf0, Matrix.one_apply, Pi.single_apply]
-
-private lemma sympTransvec_zero (c : K) : sympTransvec (0 : Fin (2 * m) → K) c = 1 := by
-  apply Subtype.ext
-  apply Units.ext
-  rw [sympTransvec_val]
-  ext i j
-  simp [sympTransvecMat]
 
 end SiegelBlocks
 
@@ -225,45 +183,33 @@ private lemma sympMatGroup_perfect_of_cond {m : ℕ} (hm : 2 ≤ m)
       Subgroup (SympMatGroup m K)) = ⊤ := by
   set D := (⁅(⊤ : Subgroup (SympMatGroup m K)), (⊤ : Subgroup (SympMatGroup m K))⁆ :
     Subgroup (SympMatGroup m K))
-  have hD_norm : D.Normal := Subgroup.commutator_normal ⊤ ⊤
   let e0 : Fin (2 * m) → K := Pi.single ⟨0, by omega⟩ 1
-  have he0_ne : e0 ≠ 0 := Pi.single_ne_zero_iff.mpr one_ne_zero
   let i0 : Fin m := ⟨0, by omega⟩
   let i1 : Fin m := ⟨1, by omega⟩
   have h01 : i0 ≠ i1 := Fin.ne_of_val_ne Nat.zero_ne_one
-  have hcomm_mem : ∀ (A : Matrix.GeneralLinearGroup (Fin m) K)
-      (S : Matrix (Fin m) (Fin m) K) (hS : S.transpose = S),
-      sympBlockSiegel (A.val * S * A.val.transpose - S)
-        (by rw [Matrix.transpose_sub, Matrix.transpose_mul, Matrix.transpose_mul,
-          Matrix.transpose_transpose, hS, Matrix.mul_assoc]) ∈ D := fun A S hS => by
-    rw [← sympBlockDiag_conj_siegel A S hS]
-    exact Subgroup.commutator_mem_commutator trivial trivial
   have hcomm_of_eq : ∀ (A : Matrix.GeneralLinearGroup (Fin m) K)
       (S T : Matrix (Fin m) (Fin m) K) (hS : S.transpose = S) (hT : T.transpose = T),
       A.val * S * A.val.transpose - S = T → sympBlockSiegel T hT ∈ D := by
     intro A S T hS hT hcalc
-    have heq : sympBlockSiegel T hT = sympBlockSiegel (A.val * S * A.val.transpose - S)
+    have hmem : sympBlockSiegel (A.val * S * A.val.transpose - S)
         (by rw [Matrix.transpose_sub, Matrix.transpose_mul, Matrix.transpose_mul,
-          Matrix.transpose_transpose, hS, Matrix.mul_assoc]) := by
-      apply Subtype.ext
-      apply Units.ext
-      change sympBlockSiegelMat _ = sympBlockSiegelMat _
-      rw [hcalc]
-    rw [heq]
-    exact hcomm_mem A S hS
+          Matrix.transpose_transpose, hS, Matrix.mul_assoc]) ∈ D := by
+      rw [← sympBlockDiag_conj_siegel A S hS]
+      exact Subgroup.commutator_mem_commutator trivial trivial
+    convert hmem using 1
+    refine Subtype.ext (Units.ext ?_)
+    change sympBlockSiegelMat _ = sympBlockSiegelMat _
+    rw [hcalc]
   have htransvec_of_eq : ∀ {i j : Fin m} (_ : i ≠ j)
       (S T : Matrix (Fin m) (Fin m) K) (hS : S.transpose = S) (hT : T.transpose = T),
-      (∀ r s, (if r = i then S j s else 0) + (if s = i then S r j else 0) +
-        (if r = i ∧ s = i then S j j else 0) = T r s) → sympBlockSiegel T hT ∈ D := by
+      Matrix.single i j (1 : K) * S + S * Matrix.single j i 1 +
+        Matrix.single i j 1 * S * Matrix.single j i 1 = T → sympBlockSiegel T hT ∈ D := by
     intro i j hij S T hS hT hcalc
-    refine hcomm_of_eq (Matrix.SpecialLinearGroup.toGL (.transvection hij 1))
-      S T hS hT (Matrix.ext fun r s => ?_)
+    refine hcomm_of_eq (Matrix.SpecialLinearGroup.toGL (.transvection hij 1)) S T hS hT ?_
     rw [Matrix.SpecialLinearGroup.coe_GL_coe_matrix, Matrix.SpecialLinearGroup.transvection_coe,
-      ← Matrix.transvection, transvection_one_conj_sub_apply]
-    exact hcalc r s
-  have hsingle_sym : ∀ (i : Fin m) (x : K),
-      (Matrix.single i i x).transpose = Matrix.single i i x := fun i x =>
-    Matrix.transpose_single i i x
+      Matrix.transpose_add, Matrix.transpose_one, Matrix.transpose_single, ← hcalc]
+    simp only [Matrix.add_mul, Matrix.mul_add, Matrix.one_mul, Matrix.mul_one]
+    abel
   have hpair_sym : ∀ (i j : Fin m) (x : K),
       (Matrix.single i j x + Matrix.single j i x).transpose =
         Matrix.single i j x + Matrix.single j i x := fun i j x => by
@@ -276,48 +222,33 @@ private lemma sympMatGroup_perfect_of_cond {m : ℕ} (hm : 2 ≤ m)
     · -- Case 1: `char K ≠ 2`, using a `2 × 2` transvection `A` and symmetric `S`.
       let t : K := (-c) * (2 : K)⁻¹
       refine htransvec_of_eq h01
-        (Matrix.single i0 i1 t + Matrix.single i1 i0 t) _ (hpair_sym i0 i1 t) _ fun r s => ?_
-      simp only [Matrix.add_apply, Matrix.single_apply, h01, false_and, and_false,
-        true_and, ↓reduceIte, zero_add, add_zero]
-      by_cases hr : r = i0 <;> by_cases hs : s = i0
-      · subst hr hs
-        simp only [and_self, ↓reduceIte, add_zero, t, i0]
-        rw [← two_mul, mul_comm (2 : K), mul_assoc, inv_mul_cancel₀ h2, mul_one]
-      · simp [hr, hs, Ne.symm hs, i0]
-      · simp [hr, hs, Ne.symm hr, i0]
-      · simp [hr, hs, Ne.symm hr, Ne.symm hs, i0]
+        (Matrix.single i0 i1 t + Matrix.single i1 i0 t) _ (hpair_sym i0 i1 t) _ ?_
+      simp only [Matrix.mul_add, Matrix.add_mul, Matrix.single_mul_single_same,
+        Matrix.single_mul_single_of_ne _ _ _ _ h01,
+        Matrix.single_mul_single_of_ne _ _ _ _ h01.symm,
+        one_mul, mul_one, zero_add, add_zero, ← Matrix.single_add]
+      congr 1
+      have : t + t = (-c) * ((2 : K) * (2 : K)⁻¹) := by ring
+      rw [this, mul_inv_cancel₀ h2, mul_one]
     · push Not at h2
-      have hchar2 : ∀ x : K, x + x = 0 := fun x => by
-        calc x + x = (2 : K) * x := by ring
-        _ = 0 := by rw [h2, zero_mul]
-      have hneg : ∀ x : K, -x = x := fun x =>
-        eq_of_sub_eq_zero (by linear_combination -hchar2 x)
+      have hchar2 : ∀ x : K, x + x = 0 := fun x => by linear_combination x * h2
       by_cases hex_a : ∃ a : K, a ≠ 0 ∧ a ≠ 1
       · -- Case 2: `char K = 2` and `|K| > 2`, using diagonal scaling by `a ∉ {0, 1}`.
         obtain ⟨a, ha0, ha1⟩ := hex_a
         have ha2 : a * a - 1 ≠ 0 := fun h0 => by
-          have hfac : (a - 1) * (a - 1) = 0 := by
-            have : (a - 1) * (a - 1) = a * a - 1 - (a + a) + 2 := by ring
-            rw [this, h0, hchar2 a, h2]
-            ring
+          have hfac : (a - 1) * (a - 1) = 0 := by linear_combination h0 - a * h2 + h2
           exact ha1 (sub_eq_zero.mp ((mul_eq_zero.mp hfac).elim id id))
         let A : Matrix.GeneralLinearGroup (Fin m) K :=
-          { val := Matrix.diagonal fun k => if k = i0 then a else 1
-            inv := Matrix.diagonal fun k => if k = i0 then a⁻¹ else 1
-            val_inv := by
-              rw [Matrix.diagonal_mul_diagonal]
-              ext r s
-              simp only [Matrix.diagonal_apply, Matrix.one_apply]
-              split_ifs <;> first | exact mul_inv_cancel₀ ha0 | exact mul_one 1 | rfl
-            inv_val := by
-              rw [Matrix.diagonal_mul_diagonal]
-              ext r s
-              simp only [Matrix.diagonal_apply, Matrix.one_apply]
-              split_ifs <;> first | exact inv_mul_cancel₀ ha0 | exact mul_one 1 | rfl }
-        refine hcomm_of_eq A (Matrix.single i0 i0 ((-c) * (a * a - 1)⁻¹)) _ (hsingle_sym i0 _) _ ?_
+          Matrix.GeneralLinearGroup.diagonal fun k => if k = i0 then Units.mk0 a ha0 else 1
+        refine hcomm_of_eq A (Matrix.single i0 i0 ((-c) * (a * a - 1)⁻¹)) _
+          (Matrix.transpose_single _ _ _) _ ?_
+        have hAval : A.val = Matrix.diagonal fun k => if k = i0 then a else 1 := by
+          ext r s
+          simp only [A, Matrix.GeneralLinearGroup.coe_diagonal_apply, Matrix.diagonal_apply]
+          split_ifs <;> simp
+        rw [hAval, Matrix.diagonal_transpose]
         ext r s
-        simp only [A, Matrix.diagonal_transpose, Matrix.diagonal_mul, Matrix.mul_diagonal,
-          Matrix.sub_apply, Matrix.single_apply]
+        simp only [Matrix.sub_apply, Matrix.diagonal_mul, Matrix.mul_diagonal, Matrix.single_apply]
         by_cases hr : r = i0 <;> by_cases hs : s = i0
         · subst hr hs
           simp only [↓reduceIte, and_self, i0]
@@ -337,27 +268,23 @@ private lemma sympMatGroup_perfect_of_cond {m : ℕ} (hm : 2 ≤ m)
         have h1_in : sympBlockSiegel (Matrix.single i0 i1 c + Matrix.single i1 i0 c)
             (hpair_sym i0 i1 c) ∈ D := by
           refine htransvec_of_eq h02
-            (Matrix.single i1 i2 c + Matrix.single i2 i1 c) _ (hpair_sym i1 i2 c) _ fun r s => ?_
-          simp only [Matrix.add_apply, Matrix.single_apply, h12, false_and, and_false,
-            true_and, ↓reduceIte, zero_add, add_zero]
-          by_cases hr : r = i0 <;> by_cases hs : s = i0 <;>
-            simp [hr, hs, h01.symm, eq_comm]
+            (Matrix.single i1 i2 c + Matrix.single i2 i1 c) _ (hpair_sym i1 i2 c) _ ?_
+          simp only [Matrix.mul_add, Matrix.add_mul, Matrix.single_mul_single_same,
+            Matrix.single_mul_single_of_ne _ _ _ _ h12,
+            Matrix.single_mul_single_of_ne _ _ _ _ h12.symm,
+            one_mul, mul_one, zero_add, add_zero]
         have h2_in : sympBlockSiegel
             (Matrix.single i0 i0 c + (Matrix.single i0 i1 c + Matrix.single i1 i0 c))
-            (by rw [Matrix.transpose_add, hsingle_sym, hpair_sym]) ∈ D := by
-          refine htransvec_of_eq h01 (Matrix.single i1 i1 c) _ (hsingle_sym i1 c) _ fun r s => ?_
-          simp only [Matrix.add_apply, Matrix.single_apply, ↓reduceIte, true_and]
-          by_cases hr : r = i0 <;> by_cases hs : s = i0 <;>
-            simp [hr, hs, h01.symm, eq_comm]
+            (by rw [Matrix.transpose_add, Matrix.transpose_single, hpair_sym]) ∈ D := by
+          refine htransvec_of_eq h01 (Matrix.single i1 i1 c) _ (Matrix.transpose_single _ _ _) _ ?_
+          simp only [Matrix.single_mul_single_same, one_mul, mul_one, add_comm]
         have hprod := D.mul_mem h2_in h1_in
         rw [sympBlockSiegel_mul] at hprod
         convert hprod using 1
-        apply Subtype.ext
-        apply Units.ext
-        change sympBlockSiegelMat _ = sympBlockSiegelMat _
-        congr 1
+        refine Subtype.ext (Units.ext (congrArg sympBlockSiegelMat ?_))
         ext r s
-        simp only [Matrix.add_apply, Matrix.single_apply, hneg c]
+        have hneg : -c = c := eq_of_sub_eq_zero (by linear_combination -hchar2 c)
+        simp only [Matrix.add_apply, Matrix.single_apply, hneg]
         rw [add_assoc, hchar2, add_zero]
   -- Conjugate `sympTransvec e₀ c ∈ D` to every nonzero vector `u` and apply transvection
   -- generation.
@@ -365,13 +292,12 @@ private lemma sympMatGroup_perfect_of_cond {m : ℕ} (hm : 2 ≤ m)
   rintro _ ⟨u, c, rfl⟩
   by_cases hu : u = 0
   · subst hu
-    rw [sympTransvec_zero]
+    rw [sympTransvec_zero_vec]
     exact D.one_mem
-  · obtain ⟨g, hg⟩ := sympMatGroup_transitive_nonzero m K e0 u he0_ne hu
-    have hconj := sympTransvec_conj g e0 c
-    rw [hg] at hconj
-    rw [← hconj]
-    exact hD_norm.conj_mem _ (he0_in c) g
+  · obtain ⟨g, hg⟩ := sympMatGroup_transitive_nonzero m K e0 u
+      (Pi.single_ne_zero_iff.mpr one_ne_zero) hu
+    rw [← hg, ← sympTransvec_conj]
+    exact (Subgroup.commutator_normal ⊤ ⊤).conj_mem _ (he0_in c) g
 
 end Perfectness
 
@@ -380,76 +306,45 @@ section ExceptionalField
 private lemma zmod2_ringEquiv_of_two_elems {K : Type u} [Field K]
     (h2 : ∀ a : K, a = 0 ∨ a = 1) : Nonempty (ZMod 2 ≃+* K) := by
   let _ : DecidableEq K := Classical.decEq K
-  have h11 : (1 : K) + 1 = 0 := by
-    rcases h2 (1 + 1) with h0 | h1
-    · exact h0
-    · exact absurd (add_left_cancel (h1.trans (add_zero (1 : K)).symm)) one_ne_zero
+  have h11 : (1 : K) + 1 = 0 :=
+    (h2 (1 + 1)).resolve_right fun h1 =>
+      one_ne_zero (add_left_cancel (h1.trans (add_zero (1 : K)).symm))
   have h10 : (1 : ZMod 2) ≠ 0 := by decide
+  have hz2 : ∀ x : ZMod 2, x = 0 ∨ x = 1 := by decide
+  have h11z : (1 : ZMod 2) + 1 = 0 := by decide
   let f : ZMod 2 → K := fun x => if x = 0 then 0 else 1
   let g : K → ZMod 2 := fun a => if a = 0 then 0 else 1
-  have hz2 : ∀ x : ZMod 2, x = 0 ∨ x = 1 := fun x => by
-    fin_cases x
-    · exact Or.inl rfl
-    · exact Or.inr rfl
-  have h11z : (1 : ZMod 2) + 1 = 0 := by decide
   refine ⟨⟨⟨f, g, fun x => ?_, fun a => ?_⟩, fun x y => ?_, fun x y => ?_⟩⟩
   · rcases hz2 x with rfl | rfl <;> simp [f, g, h10]
   · rcases h2 a with rfl | rfl <;> simp [g, f, h10]
   · rcases hz2 x with rfl | rfl <;> rcases hz2 y with rfl | rfl <;> simp [f, h10]
   · rcases hz2 x with rfl | rfl <;> rcases hz2 y with rfl | rfl <;> simp [f, h10, h11z, h11]
 
+private def sympMatGroupMapHom (m : ℕ) {R S : Type*} [CommRing R] [CommRing S] (f : R →+* S) :
+    SympMatGroup m R →* SympMatGroup m S where
+  toFun g :=
+    ⟨Matrix.GeneralLinearGroup.map f g.val,
+     (mem_sympMatGroup_iff _).mpr (by
+       change (g.val.val.map f).transpose * darbouxSympForm m S * g.val.val.map f =
+         darbouxSympForm m S
+       have hJ : (darbouxSympForm m R).map f = darbouxSympForm m S := by
+         ext i j
+         simp only [Matrix.map_apply, darbouxSympForm, Matrix.of_apply]
+         split_ifs <;> simp
+       rw [← hJ, ← Matrix.transpose_map, ← Matrix.map_mul, ← Matrix.map_mul,
+         sympMatGroup_isSymp g])⟩
+  map_one' := Subtype.ext (map_one (Matrix.GeneralLinearGroup.map f))
+  map_mul' a b := Subtype.ext (map_mul (Matrix.GeneralLinearGroup.map f) a.val b.val)
+
 private def sympMatGroupMapRingEquiv (m : ℕ) {R S : Type*} [CommRing R] [CommRing S]
     (e : R ≃+* S) : SympMatGroup m R ≃* SympMatGroup m S where
-  toFun g :=
-    ⟨{ val := g.val.val.map e
-       inv := g.val.inv.map e
-       val_inv := by
-         rw [← Matrix.map_mul, g.val.val_inv, Matrix.map_one e (map_zero e) (map_one e)]
-       inv_val := by
-         rw [← Matrix.map_mul, g.val.inv_val, Matrix.map_one e (map_zero e) (map_one e)] },
-     (mem_sympMatGroup_iff _).mpr (by
-       change (g.val.val.map e).transpose * darbouxSympForm m S * g.val.val.map e =
-         darbouxSympForm m S
-       have hJ : (darbouxSympForm m R).map e = darbouxSympForm m S := by
-         ext i j
-         simp only [Matrix.map_apply, darbouxSympForm, Matrix.of_apply]
-         split_ifs <;> simp
-       have hsymp : g.val.val.transpose * darbouxSympForm m R * g.val.val =
-           darbouxSympForm m R := sympMatGroup_isSymp g
-       rw [← hJ, ← Matrix.transpose_map, ← Matrix.map_mul, ← Matrix.map_mul, hsymp])⟩
-  invFun g :=
-    ⟨{ val := g.val.val.map e.symm
-       inv := g.val.inv.map e.symm
-       val_inv := by
-         rw [← Matrix.map_mul, g.val.val_inv,
-           Matrix.map_one e.symm (map_zero e.symm) (map_one e.symm)]
-       inv_val := by
-         rw [← Matrix.map_mul, g.val.inv_val,
-           Matrix.map_one e.symm (map_zero e.symm) (map_one e.symm)] },
-     (mem_sympMatGroup_iff _).mpr (by
-       change (g.val.val.map e.symm).transpose * darbouxSympForm m R * g.val.val.map e.symm =
-         darbouxSympForm m R
-       have hJ : (darbouxSympForm m S).map e.symm = darbouxSympForm m R := by
-         ext i j
-         simp only [Matrix.map_apply, darbouxSympForm, Matrix.of_apply]
-         split_ifs <;> simp
-       have hsymp : g.val.val.transpose * darbouxSympForm m S * g.val.val =
-           darbouxSympForm m S := sympMatGroup_isSymp g
-       rw [← hJ, ← Matrix.transpose_map, ← Matrix.map_mul, ← Matrix.map_mul, hsymp])⟩
-  left_inv g := by
-    apply Subtype.ext
-    apply Units.ext
-    ext i j
-    simp
-  right_inv g := by
-    apply Subtype.ext
-    apply Units.ext
-    ext i j
-    simp
-  map_mul' a b := by
-    apply Subtype.ext
-    apply Units.ext
-    exact Matrix.map_mul
+  toFun := sympMatGroupMapHom m e.toRingHom
+  invFun := sympMatGroupMapHom m e.symm.toRingHom
+  left_inv g := Subtype.ext <| Units.ext <| Matrix.ext fun i j => by
+    simp [sympMatGroupMapHom, Matrix.GeneralLinearGroup.map]
+  right_inv g := Subtype.ext <| Units.ext <| Matrix.ext fun i j => by
+    simp [sympMatGroupMapHom, Matrix.GeneralLinearGroup.map]
+  map_mul' := (sympMatGroupMapHom m e.toRingHom).map_mul
 
 /-- When `m = 2` and `K` has only two elements, `PSp_4(K)` is not simple and `Sp_4(K)` is not
 perfect (both transport from `Sp_4(𝔽_2) ≃* S_6`). -/
@@ -459,31 +354,26 @@ private lemma projSp_exceptional_two_elems {m : ℕ} {K : Type u} [Field K]
       (⁅(⊤ : Subgroup (SympMatGroup m K)), (⊤ : Subgroup (SympMatGroup m K))⁆ :
         Subgroup (SympMatGroup m K)) ≠ ⊤ := by
   push Not at hneg
-  obtain ⟨hm2, h2⟩ := hneg
-  subst hm2
-  have h2' : ∀ a : K, a = 0 ∨ a = 1 := fun a => by
+  obtain ⟨rfl, h2⟩ := hneg
+  obtain ⟨eR⟩ := zmod2_ringEquiv_of_two_elems fun (a : K) => by
     by_cases ha0 : a = 0
     · exact Or.inl ha0
     · exact Or.inr (h2 a ha0)
-  obtain ⟨eR⟩ := zmod2_ringEquiv_of_two_elems h2'
   let eG : SympMatGroup 2 (ZMod 2) ≃* SympMatGroup 2 K := sympMatGroupMapRingEquiv 2 eR
   have hZbot : Subgroup.center (SympMatGroup 2 K) = ⊥ := by
     have h11 : (-1 : K) = 1 := by
-      have h0 : (1 : K) + 1 = 0 := by
-        have hadd := map_add eR 1 1
-        have h11z : (1 : ZMod 2) + 1 = 0 := by decide
-        rw [h11z, map_zero, map_one] at hadd
-        exact hadd.symm
-      exact eq_of_sub_eq_zero (by linear_combination -h0)
+      have hadd := map_add eR 1 1
+      have h11z : (1 : ZMod 2) + 1 = 0 := by decide
+      rw [h11z, map_zero, map_one] at hadd
+      exact eq_of_sub_eq_zero (by linear_combination hadd)
     rw [eq_bot_iff]
     intro g hg
     rw [Subgroup.mem_bot]
-    apply Subtype.ext
-    apply Units.ext
+    refine Subtype.ext (Units.ext ?_)
     rcases (mem_center_sympMatGroup_iff (by decide : 1 ≤ 2) g).mp hg with h | h
     · exact h
     · rw [h]
-      change (-1 : Matrix (Fin 4) (Fin 4) K) = (1 : Matrix (Fin 4) (Fin 4) K)
+      change (-1 : Matrix (Fin 4) (Fin 4) K) = 1
       ext i j
       simp only [Matrix.neg_apply, Matrix.one_apply]
       split_ifs
@@ -491,21 +381,18 @@ private lemma projSp_exceptional_two_elems {m : ℕ} {K : Type u} [Field K]
       · exact neg_zero
   let eQ : ProjSp 2 K ≃* SympMatGroup 2 (ZMod 2) :=
     ((QuotientGroup.quotientMulEquivOfEq hZbot).trans QuotientGroup.quotientBot).trans eG.symm
-  constructor
-  · intro hS
-    exact not_isSimpleGroup_sympMatGroup_two_zmod2 eQ.symm.isSimpleGroup
-  · intro hperf
-    have hmap : (⁅(⊤ : Subgroup (SympMatGroup 2 (ZMod 2))), ⊤⁆ :
-        Subgroup (SympMatGroup 2 (ZMod 2))).map eG.toMonoidHom = ⊤ := by
-      rw [Subgroup.map_commutator, Subgroup.map_top_of_surjective _ eG.surjective, hperf]
-    have htop : (⁅(⊤ : Subgroup (SympMatGroup 2 (ZMod 2))), ⊤⁆ :
-        Subgroup (SympMatGroup 2 (ZMod 2))) = ⊤ := by
-      have hsub := Subgroup.comap_map_eq_self_of_injective (f := eG.toMonoidHom) eG.injective
-        (⁅(⊤ : Subgroup (SympMatGroup 2 (ZMod 2))), ⊤⁆ : Subgroup (SympMatGroup 2 (ZMod 2)))
-      rw [← hsub, hmap, Subgroup.comap_top]
-    have h360 := natCard_sympMatGroup_two_zmod2_derived
-    rw [htop, Subgroup.card_top, Nat.card_eq_fintype_card, sympMatGroup_two_zmod2_card] at h360
-    omega
+  refine ⟨fun hS => not_isSimpleGroup_sympMatGroup_two_zmod2 eQ.symm.isSimpleGroup, fun hperf => ?_⟩
+  have hmap : (⁅(⊤ : Subgroup (SympMatGroup 2 (ZMod 2))), ⊤⁆ :
+      Subgroup (SympMatGroup 2 (ZMod 2))).map eG.toMonoidHom = ⊤ := by
+    rw [Subgroup.map_commutator, Subgroup.map_top_of_surjective eG.toMonoidHom eG.surjective, hperf]
+  have htop : (⁅(⊤ : Subgroup (SympMatGroup 2 (ZMod 2))), ⊤⁆ :
+      Subgroup (SympMatGroup 2 (ZMod 2))) = ⊤ := by
+    have hsub := Subgroup.comap_map_eq_self_of_injective (f := eG.toMonoidHom) eG.injective
+      (⁅(⊤ : Subgroup (SympMatGroup 2 (ZMod 2))), ⊤⁆ : Subgroup (SympMatGroup 2 (ZMod 2)))
+    rw [← hsub, hmap, Subgroup.comap_top]
+  have h360 := natCard_sympMatGroup_two_zmod2_derived
+  rw [htop, Subgroup.card_top, Nat.card_eq_fintype_card, sympMatGroup_two_zmod2_card] at h360
+  omega
 
 end ExceptionalField
 
@@ -545,6 +432,15 @@ private lemma projSp_smul_mk {m : ℕ} (hm : 1 ≤ m) (g : SympMatGroup m K)
       Projectivization.mk K (g.val.val *ᵥ v) ((smul_ne_zero_iff_ne g).mpr hv) :=
   rfl
 
+private lemma projSp_smul_mk_eq_of_mulVec {m : ℕ} (hm : 1 ≤ m) (g : SympMatGroup m K)
+    {v w : Fin (2 * m) → K} (hv : v ≠ 0) (hw : w ≠ 0) (h : g.val.val *ᵥ v = w) :
+    let _ := projSpMulAction m K hm
+    (QuotientGroup.mk g : ProjSp m K) • Projectivization.mk K v hv =
+      Projectivization.mk K w hw := by
+  intro _
+  rw [projSp_smul_mk, Projectivization.mk_eq_mk_iff']
+  exact ⟨1, by rw [one_smul, h]⟩
+
 private abbrev projBasisLine (m : ℕ) (K : Type u) [Field K] (idx : Fin (2 * m)) :
     ℙ K (Fin (2 * m) → K) :=
   Projectivization.mk K (Pi.single idx (1 : K)) (Pi.single_ne_zero_iff.mpr one_ne_zero)
@@ -569,20 +465,16 @@ private lemma exists_symp_dual_orth {m : ℕ} (hm : 1 ≤ m) {w : Fin (2 * m) �
         sympFormPair w f = 0 := by
   let e0 : Fin (2 * m) → K := Pi.single ⟨0, by omega⟩ 1
   let f0 : Fin (2 * m) → K := Pi.single ⟨m, by omega⟩ 1
-  have he0_ne : e0 ≠ 0 := Pi.single_ne_zero_iff.mpr one_ne_zero
-  have hef0 : sympFormPair e0 f0 = 1 := sympFormPair_single_zero_m hm
   have hex_k : ∃ k : Fin (2 * m), k.val ≠ 0 ∧ w k ≠ 0 := by
     by_contra hall
     push Not at hall
     have hw_eq : w = w ⟨0, by omega⟩ • e0 := by
       ext k
-      by_cases hk : k.val = 0
-      · have hk' : k = ⟨0, by omega⟩ := Fin.ext hk
-        rw [hk']
+      by_cases hk : k = ⟨0, by omega⟩
+      · subst hk
         simp [e0]
-      · have hne : k ≠ ⟨0, by omega⟩ := fun h => hk (by rw [h])
-        simp [e0, hne, hall k hk]
-    exact hwx0 ((Projectivization.mk_eq_mk_iff' K w e0 hw he0_ne).mpr ⟨w ⟨0, by omega⟩, hw_eq.symm⟩)
+      · simp [e0, hk, hall k (Fin.val_ne_of_ne hk)]
+    exact hwx0 ((Projectivization.mk_eq_mk_iff' K w e0 hw _).mpr ⟨w ⟨0, by omega⟩, hw_eq.symm⟩)
   obtain ⟨k, hk0, hwk⟩ := hex_k
   let j : Fin (2 * m) := if h : k.val < m then ⟨k.val + m, by omega⟩ else ⟨k.val - m, by omega⟩
   let x : Fin (2 * m) → K := Pi.single j 1
@@ -612,7 +504,8 @@ private lemma exists_symp_dual_orth {m : ℕ} (hm : 1 ≤ m) {w : Fin (2 * m) �
       simp only [hj, ↓reduceDIte, hjk]
       exact neg_ne_zero.mpr hwk
   refine ⟨f0 - (sympFormPair w f0 * (sympFormPair w x)⁻¹) • x, ?_, ?_⟩
-  · rw [sympFormPair_sub_right, sympFormPair_smul_right, hef0, hBex, mul_zero, sub_zero]
+  · rw [sympFormPair_sub_right, sympFormPair_smul_right, sympFormPair_single_zero_m hm, hBex,
+      mul_zero, sub_zero]
   · rw [sympFormPair_sub_right, sympFormPair_smul_right, mul_assoc, inv_mul_cancel₀ hBwx,
       mul_one, sub_self]
 
@@ -630,11 +523,9 @@ private lemma projSp_stabilizer_trans_nonOrth {m : ℕ} (hm : 1 ≤ m)
     rw [sympFormPair_smul_right, inv_mul_cancel₀ hpair]
   obtain ⟨g, _, hge, hgv⟩ :=
     transvec_closure_trans_hyperbolic (sympFormPair_single_zero_m hm) h1
-  refine ⟨QuotientGroup.mk g, ?_, ?_⟩
-  · rw [MulAction.mem_stabilizer_iff, projSp_smul_mk, Projectivization.mk_eq_mk_iff']
-    exact ⟨1, by rw [one_smul, hge]⟩
-  · rw [projSp_smul_mk, Projectivization.mk_eq_mk_iff']
-    exact ⟨(sympFormPair e0 v)⁻¹, hgv.symm⟩
+  refine ⟨QuotientGroup.mk g, projSp_smul_mk_eq_of_mulVec hm g _ _ hge, ?_⟩
+  rw [projSp_smul_mk, Projectivization.mk_eq_mk_iff']
+  exact ⟨(sympFormPair e0 v)⁻¹, hgv.symm⟩
 
 /-- The stabilizer of `[e₀]` in `PSp_{2m}(K)` (`2 ≤ m`) acts transitively on the orthogonal
 suborbit `O₁ = {[v] ≠ [e₀] | ω(e₀, v) = 0}`. -/
@@ -652,8 +543,6 @@ private lemma projSp_stabilizer_trans_orth {m : ℕ} (hm : 2 ≤ m)
   obtain ⟨f₁, hf₁e, hf₁v⟩ := exists_symp_dual_orth (by omega) hv hvx0
   obtain ⟨t, _, hte, htf⟩ :=
     transvec_closure_trans_hyperbolic hf₁e (sympFormPair_single_zero_m (by omega))
-  have hte' : t.val.val *ᵥ e0 = e0 := hte
-  have htf' : t.val.val *ᵥ f₁ = f0 := htf
   set v' := t.val.val *ᵥ v
   have hv'0 : v' ⟨0, by omega⟩ = 0 := by
     have h : sympFormPair v' f0 = v' ⟨0, by omega⟩ := by
@@ -661,80 +550,58 @@ private lemma projSp_stabilizer_trans_orth {m : ℕ} (hm : 2 ≤ m)
       have hm_not : ¬ m < m := Nat.lt_irrefl m
       have hsub : (⟨m - m, by omega⟩ : Fin (2 * m)) = ⟨0, by omega⟩ := Fin.ext (Nat.sub_self m)
       simp only [hm_not, ↓reduceDIte, hsub, neg_neg]
-    rw [← h, ← htf', sympFormPair_mulVec (sympMatGroup_isSymp t), hf₁v]
+    rw [← h]
+    dsimp only [f0]
+    rw [← htf, sympFormPair_mulVec (sympMatGroup_isSymp t), hf₁v]
   have hv'm : v' ⟨m, by omega⟩ = 0 := by
     rw [← sympFormPair_single_zero (by omega) v', ← hte,
       sympFormPair_mulVec (sympMatGroup_isSymp t), hpair0]
   obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
-  let w_sub : Fin (2 * m') → K := fun k => v' (sympEmbIdx m' k)
-  let e1_sub : Fin (2 * m') → K := fun k => e1 (sympEmbIdx m' k)
-  have hw_ne : w_sub ≠ 0 := fun h0 => hv <| by
-    have hv'zero : v' = 0 := by
-      ext i
-      by_cases hi : i.val = 0 ∨ i.val = m' + 1
-      · rcases hi with h0' | hm1'
-        · exact (Fin.ext h0' : i = ⟨0, by omega⟩) ▸ hv'0
-        · exact (Fin.ext hm1' : i = ⟨m' + 1, by omega⟩) ▸ hv'm
-      · let k : Fin (2 * m') :=
-          if h : i.val < m' + 1 then ⟨i.val - 1, by omega⟩ else ⟨i.val - 2, by omega⟩
-        rw [← sympEmbIdx_unemb_right hi (i := i)]
-        exact congrFun h0 k
-    have h1 := congrArg (t.val.inv *ᵥ ·) hv'zero
-    rw [Matrix.mulVec_mulVec, t.val.inv_val, Matrix.one_mulVec, Matrix.mulVec_zero] at h1
-    exact h1
+  have hfin2 : ∀ a : Fin 2, a = 0 ∨ a = 1 := fun a => by fin_cases a <;> simp
+  have hv'_inl : ∀ a : Fin 2, v' (sympSplitEquiv m' (Sum.inl a)) = 0 := fun a => by
+    rcases hfin2 a with rfl | rfl
+    · simpa only [sympSplitEquiv_inl_zero] using hv'0
+    · simpa only [sympSplitEquiv_inl_one] using hv'm
+  let w_sub : Fin (2 * m') → K := v' ∘ sympEmbIdx m'
+  let e1_sub : Fin (2 * m') → K := e1 ∘ sympEmbIdx m'
+  have hw_ne : w_sub ≠ 0 := fun h0 => (smul_ne_zero_iff_ne t).mpr hv <| by
+    ext k
+    obtain ⟨a | i, rfl⟩ := (sympSplitEquiv m').surjective k
+    · exact hv'_inl a
+    · rw [sympSplitEquiv_inr]
+      exact congrFun h0 i
   have he1s_ne : e1_sub ≠ 0 := fun h0 => by
     have h := congrFun h0 ⟨0, by omega⟩
     have h0m : (0 : ℕ) < m' := by omega
-    have hemb0 : sympEmbIdx m' ⟨0, by omega⟩ = ⟨1, by omega⟩ := by simp [sympEmbIdx, h0m]
-    simp [e1_sub, hemb0, e1] at h
+    simp [e1_sub, sympEmbIdx, h0m, e1] at h
   obtain ⟨h', hh'⟩ := sympMatGroup_transitive_nonzero m' K e1_sub w_sub he1s_ne hw_ne
   have hlift_e1 : (sympLift m' K h').val.val *ᵥ e1 = v' := by
-    ext i
-    rw [sympLift_val]
-    simp only [Matrix.mulVec, dotProduct]
-    rw [fin_sum_symp_split]
-    · by_cases hi : i.val = 0 ∨ i.val = m' + 1
-      · have hvi : v' i = 0 :=
-          hi.elim (fun h => (Fin.ext h : i = ⟨0, by omega⟩) ▸ hv'0)
-            (fun h => (Fin.ext h : i = ⟨m' + 1, by omega⟩) ▸ hv'm)
-        rw [hvi]
-        refine Finset.sum_eq_zero fun k _ => ?_
-        have hne : i ≠ sympEmbIdx m' k := fun h => sympEmbIdx_ne k (h ▸ hi)
-        simp only [sympLiftMat, Matrix.of_apply, hi, hne, ↓reduceDIte, ↓reduceIte, zero_mul]
-      · let i' : Fin (2 * m') :=
-          if h : i.val < m' + 1 then ⟨i.val - 1, by omega⟩ else ⟨i.val - 2, by omega⟩
-        have hi' : sympEmbIdx m' i' = i := sympEmbIdx_unemb_right hi
-        rw [← hi']
-        have hterm : ∀ k : Fin (2 * m'),
-            sympLiftMat h'.val.val (sympEmbIdx m' i') (sympEmbIdx m' k) * e1 (sympEmbIdx m' k) =
-            h'.val.val i' k * e1_sub k := fun k => by rw [sympLiftMat_apply_emb]
-        simp_rw [hterm]
-        exact congrFun hh' i'
-    · have hne : (⟨0, by omega⟩ : Fin (2 * (m' + 1))) ≠ ⟨1, by omega⟩ :=
-        Fin.ne_of_val_ne Nat.zero_ne_one
-      simp only [e1, Pi.single_eq_of_ne hne, mul_zero]
-    · have hne : (⟨m' + 1, by omega⟩ : Fin (2 * (m' + 1))) ≠ ⟨1, by omega⟩ :=
-        Fin.ne_of_val_ne (show m' + 1 ≠ 1 by omega)
-      simp only [e1, Pi.single_eq_of_ne hne, mul_zero]
-  let s : SympMatGroup (m' + 1) K := t⁻¹ * sympLift m' K h'
+    ext k
+    obtain ⟨a | i, rfl⟩ := (sympSplitEquiv m').surjective k
+    · rw [sympLift_val, sympLiftMat_mulVec]
+      simp only [Function.comp_apply, Equiv.symm_apply_apply, Sum.elim_inl, hv'_inl]
+      rcases hfin2 a with rfl | rfl
+      · rw [sympSplitEquiv_inl_zero]
+        exact Pi.single_eq_of_ne (Fin.ne_of_val_ne (show 0 ≠ 1 by omega)) 1
+      · rw [sympSplitEquiv_inl_one]
+        exact Pi.single_eq_of_ne (Fin.ne_of_val_ne (show m' + 1 ≠ 1 by omega)) 1
+    · rw [sympLift_val, sympLiftMat_mulVec]
+      simp only [Function.comp_apply, Equiv.symm_apply_apply, Sum.elim_inr]
+      rw [sympSplitEquiv_inr]
+      exact congrFun hh' i
   have hfix_l := (mem_range_sympLift_iff (sympLift m' K h')).mp ⟨h', rfl⟩
-  refine ⟨QuotientGroup.mk s, ?_, ?_⟩
-  · rw [MulAction.mem_stabilizer_iff, projSp_smul_mk, Projectivization.mk_eq_mk_iff']
-    refine ⟨1, ?_⟩
-    rw [one_smul]
-    change e0 = (t⁻¹.val.val * (sympLift m' K h').val.val) *ᵥ e0
-    have hfe : (sympLift m' K h').val.val *ᵥ e0 = e0 := hfix_l.left
-    rw [← Matrix.mulVec_mulVec, hfe]
-    conv_rhs => rw [← hte']
+  refine ⟨QuotientGroup.mk (t⁻¹ * sympLift m' K h'),
+    projSp_smul_mk_eq_of_mulVec (by omega) _ _ _ ?_,
+    projSp_smul_mk_eq_of_mulVec (by omega) _ _ _ ?_⟩
+  · change (t⁻¹.val.val * (sympLift m' K h').val.val) *ᵥ e0 = e0
+    rw [← Matrix.mulVec_mulVec, hfix_l.left]
+    conv_lhs => rw [← hte]
     rw [Matrix.mulVec_mulVec]
-    change e0 = (t⁻¹.val * t.val).val *ᵥ e0
+    change (t⁻¹.val * t.val).val *ᵥ e0 = e0
     rw [Subgroup.coe_inv, inv_mul_cancel, Units.val_one, Matrix.one_mulVec]
-  · rw [projSp_smul_mk, Projectivization.mk_eq_mk_iff']
-    refine ⟨1, ?_⟩
-    rw [one_smul]
-    change v = (t⁻¹.val.val * (sympLift m' K h').val.val) *ᵥ e1
+  · change (t⁻¹.val.val * (sympLift m' K h').val.val) *ᵥ e1 = v
     rw [← Matrix.mulVec_mulVec, hlift_e1, Matrix.mulVec_mulVec]
-    change v = (t⁻¹.val * t.val).val *ᵥ v
+    change (t⁻¹.val * t.val).val *ᵥ v = v
     rw [Subgroup.coe_inv, inv_mul_cancel, Units.val_one, Matrix.one_mulVec]
 
 /-- Primitivity of `PSp_{2m}(K)` on `ℙ(K^{2m})` (`2 ≤ m`): any subgroup strictly containing the
@@ -749,51 +616,50 @@ private lemma projSp_stabilizer_isMaximal {m : ℕ} (hm : 2 ≤ m) (H : Subgroup
   let x₀ := projBasisLine m K ⟨0, by omega⟩
   let x₁ := projBasisLine m K ⟨1, by omega⟩
   let y₀ := projBasisLine m K ⟨m, by omega⟩
-  have hef0 : sympFormPair e0 f0 = 1 := sympFormPair_single_zero_m (by omega)
-  obtain ⟨h, hhH, hhS⟩ : ∃ h ∈ H, h ∉ MulAction.stabilizer (ProjSp m K) x₀ := by
-    by_contra hall
-    push Not at hall
-    exact hlt.ne (le_antisymm hlt.le hall)
   have hmem_of_fix : ∀ {h₀ t : ProjSp m K} {y : ℙ K (Fin (2 * m) → K)},
       h₀ ∈ H → h₀ • x₀ = y → t • y = y → t ∈ H := by
     intro h₀ t y hh₀ hy hfix
     have hconjS : h₀⁻¹ * t * h₀ ∈ MulAction.stabilizer (ProjSp m K) x₀ := by
       rw [MulAction.mem_stabilizer_iff, mul_smul, mul_smul, hy, hfix, ← hy, inv_smul_smul]
-    have heq : t = h₀ * (h₀⁻¹ * t * h₀) * h₀⁻¹ := by simp [mul_assoc]
-    rw [heq]
-    exact H.mul_mem (H.mul_mem hh₀ (hlt.le hconjS)) (H.inv_mem hh₀)
+    simpa [mul_assoc] using H.mul_mem (H.mul_mem hh₀ (hlt.le hconjS)) (H.inv_mem hh₀)
+  have h_orbit : ∀ y : ℙ K (Fin (2 * m) → K), y ≠ x₀ →
+      (∃ s ∈ MulAction.stabilizer (ProjSp m K) x₀, s • x₁ = y) ∨
+        (∃ s ∈ MulAction.stabilizer (ProjSp m K) x₀, s • y₀ = y) := by
+    intro y hy
+    induction y using Projectivization.ind with
+    | h v hv =>
+      by_cases hBv : sympFormPair e0 v = 0
+      · exact Or.inl (projSp_stabilizer_trans_orth hm hv hy hBv)
+      · exact Or.inr (projSp_stabilizer_trans_nonOrth (by omega) hv hBv)
   -- Suborbit switching `O₁ → O₂` via the transvection `τ_{f₀, 1}` fixing `[e₁]`.
   have hit_O1_to_O2 : (∃ h₁ ∈ H, h₁ • x₀ = x₁) → ∃ h₂ ∈ H, h₂ • x₀ = y₀ := by
     rintro ⟨h₁, hh₁H, hh₁e1⟩
     let τf : ProjSp m K := QuotientGroup.mk (sympTransvec f0 1)
-    have hτf_H : τf ∈ H := hmem_of_fix hh₁H hh₁e1 <| by
-      rw [projSp_smul_mk, Projectivization.mk_eq_mk_iff']
-      refine ⟨1, ?_⟩
-      rw [sympTransvec_val, sympTransvecMat_mulVec, one_smul]
-      have hB : sympFormPair e1 f0 = 0 := by
+    have hτf_H : τf ∈ H := hmem_of_fix hh₁H hh₁e1 <|
+      projSp_smul_mk_eq_of_mulVec (by omega) _ _ _ <| by
+        rw [sympTransvec_val, sympTransvecMat_mulVec]
         have h1m : (1 : ℕ) < m := by omega
-        have hne : (⟨1 + m, by omega⟩ : Fin (2 * m)) ≠ ⟨m, by omega⟩ :=
-          Fin.ne_of_val_ne (show 1 + m ≠ m by omega)
-        simp only [e1, f0, sympFormPair_single_left, darbouxSympForm_mulVec_apply, h1m,
-          ↓reduceDIte, Pi.single_eq_of_ne hne]
-      rw [hB, mul_zero, zero_smul, add_zero]
-    have hact : sympTransvecMat f0 1 *ᵥ e0 = e0 + f0 := by
-      rw [sympTransvecMat_mulVec, hef0, mul_one, one_smul]
+        have hB : sympFormPair e1 f0 = 0 := by
+          simp only [e1, f0, sympFormPair_single_left, darbouxSympForm_mulVec_apply, h1m,
+            ↓reduceDIte]
+          exact Pi.single_eq_of_ne (M := fun _ => K) (Fin.ne_of_val_ne (show 1 + m ≠ m by omega)) 1
+        rw [hB, mul_zero, zero_smul, add_zero]
+    have hact : (sympTransvec f0 1).val.val *ᵥ e0 = e0 + f0 := by
+      rw [sympTransvec_val, sympTransvecMat_mulVec, sympFormPair_single_zero_m (by omega),
+        mul_one, one_smul]
     have he0f0_ne : e0 + f0 ≠ 0 := fun h0 => by
       have h := congrFun h0 ⟨0, by omega⟩
       have hne : (⟨0, by omega⟩ : Fin (2 * m)) ≠ ⟨m, by omega⟩ :=
         Fin.ne_of_val_ne (show 0 ≠ m by omega)
       simp [e0, f0, hne] at h
     have hB_hit : sympFormPair e0 (e0 + f0) ≠ 0 := by
-      rw [sympFormPair_add_right, sympFormPair_self, zero_add, hef0]
+      rw [sympFormPair_add_right, sympFormPair_self, zero_add,
+        sympFormPair_single_zero_m (by omega)]
       exact one_ne_zero
     obtain ⟨s, hsS, hs_map⟩ := projSp_stabilizer_trans_nonOrth (by omega) he0f0_ne hB_hit
     refine ⟨s⁻¹ * τf, H.mul_mem (H.inv_mem (hlt.le hsS)) hτf_H, ?_⟩
-    rw [mul_smul]
-    have hτx0 : τf • x₀ = Projectivization.mk K (e0 + f0) he0f0_ne := by
-      rw [projSp_smul_mk, Projectivization.mk_eq_mk_iff']
-      exact ⟨1, by rw [sympTransvec_val, one_smul, hact]⟩
-    rw [hτx0, ← hs_map, inv_smul_smul]
+    rw [mul_smul, projSp_smul_mk_eq_of_mulVec (by omega) _ _ he0f0_ne hact, ← hs_map,
+      inv_smul_smul]
   -- Suborbit switching `O₂ → O₁` via a block-diagonal transvection fixing `[f₀]`.
   have hit_O2_to_O1 : (∃ h₂ ∈ H, h₂ • x₀ = y₀) → ∃ h₁ ∈ H, h₁ • x₀ = x₁ := by
     rintro ⟨h₂, hh₂H, hh₂f0⟩
@@ -816,9 +682,8 @@ private lemma projSp_stabilizer_isMaximal {m : ℕ} (hm : 2 ≤ m) (H : Subgroup
       | inr j => simp [A, Matrix.SpecialLinearGroup.toGL, -Matrix.SpecialLinearGroup.coe_inv,
           Matrix.SpecialLinearGroup.transvection_inv, Matrix.SpecialLinearGroup.transvection_coe,
           Matrix.one_apply, h10, eq_comm]
-    have hbD_H : bD ∈ H := hmem_of_fix hh₂H hh₂f0 <| by
-      rw [projSp_smul_mk, Projectivization.mk_eq_mk_iff']
-      exact ⟨1, by rw [one_smul, hbD_f0]⟩
+    have hbD_H : bD ∈ H := hmem_of_fix hh₂H hh₂f0 <|
+      projSp_smul_mk_eq_of_mulVec (by omega) _ _ _ hbD_f0
     have hbD_e0 : (sympBlockDiag A).val.val *ᵥ e0 = e0 + e1 := by
       funext k
       obtain ⟨x, rfl⟩ := (darbouxEquiv m).surjective k
@@ -831,66 +696,47 @@ private lemma projSp_stabilizer_isMaximal {m : ℕ} (hm : 2 ≤ m) (H : Subgroup
       | inr j => simp
     have he01_ne : e0 + e1 ≠ 0 := fun h0 => by
       have h := congrFun h0 ⟨0, by omega⟩
-      have hne : (⟨0, by omega⟩ : Fin (2 * m)) ≠ ⟨1, by omega⟩ :=
-        Fin.ne_of_val_ne Nat.zero_ne_one
-      simp [e0, e1, hne] at h
+      simp [e0, e1, Fin.ext_iff] at h
     have he01_x0 : Projectivization.mk K (e0 + e1) he01_ne ≠ x₀ := fun h => by
       obtain ⟨c, hc⟩ := (Projectivization.mk_eq_mk_iff' K (e0 + e1) e0 he01_ne _).mp h
       have h1 := congrFun hc ⟨1, by omega⟩
-      have hne : (⟨1, by omega⟩ : Fin (2 * m)) ≠ ⟨0, by omega⟩ :=
-        Fin.ne_of_val_ne Nat.one_ne_zero
-      simp [e0, e1, hne] at h1
+      simp [e0, e1, Fin.ext_iff] at h1
     have hBe01 : sympFormPair e0 (e0 + e1) = 0 := by
       rw [sympFormPair_single_zero (by omega)]
-      have hne0 : (⟨m, by omega⟩ : Fin (2 * m)) ≠ ⟨0, by omega⟩ :=
-        Fin.ne_of_val_ne (show m ≠ 0 by omega)
-      have hne1 : (⟨m, by omega⟩ : Fin (2 * m)) ≠ ⟨1, by omega⟩ :=
-        Fin.ne_of_val_ne (show m ≠ 1 by omega)
-      simp [e0, e1, hne0, hne1]
+      simp only [e0, e1, Pi.add_apply]
+      rw [Pi.single_eq_of_ne (M := fun _ => K) (Fin.ne_of_val_ne (show m ≠ 0 by omega)),
+        Pi.single_eq_of_ne (M := fun _ => K) (Fin.ne_of_val_ne (show m ≠ 1 by omega)), add_zero]
     obtain ⟨s, hsS, hs_map⟩ := projSp_stabilizer_trans_orth hm he01_ne he01_x0 hBe01
     refine ⟨s⁻¹ * bD, H.mul_mem (H.inv_mem (hlt.le hsS)) hbD_H, ?_⟩
-    rw [mul_smul]
-    have hbDx0 : bD • x₀ = Projectivization.mk K (e0 + e1) he01_ne := by
-      rw [projSp_smul_mk, Projectivization.mk_eq_mk_iff']
-      exact ⟨1, by rw [one_smul, hbD_e0]⟩
-    rw [hbDx0, ← hs_map, inv_smul_smul]
+    rw [mul_smul, projSp_smul_mk_eq_of_mulVec (by omega) _ _ he01_ne hbD_e0, ← hs_map,
+      inv_smul_smul]
   -- Combine both suborbits: `H` acts transitively on `ℙ(K^{2m})`, hence `H = ⊤`.
+  obtain ⟨h, hhH, hhS⟩ : ∃ h ∈ H, h • x₀ ≠ x₀ := by
+    by_contra hall
+    push Not at hall
+    exact hlt.ne (le_antisymm hlt.le hall)
   have hboth : (∃ h₁ ∈ H, h₁ • x₀ = x₁) ∧ (∃ h₂ ∈ H, h₂ • x₀ = y₀) := by
-    let v := (h • x₀).rep
-    have hv_ne : v ≠ 0 := (h • x₀).rep_ne_zero
-    have hv : Projectivization.mk K v hv_ne = h • x₀ := Projectivization.mk_rep (h • x₀)
-    by_cases hBv : sympFormPair e0 v = 0
-    · obtain ⟨s, hsS, hs_map⟩ := projSp_stabilizer_trans_orth hm hv_ne (hv.symm ▸ hhS) hBv
-      have h1 : ∃ h₁ ∈ H, h₁ • x₀ = x₁ :=
-        ⟨s⁻¹ * h, H.mul_mem (H.inv_mem (hlt.le hsS)) hhH, by
-          rw [mul_smul, ← hv, ← hs_map, inv_smul_smul]⟩
+    rcases h_orbit (h • x₀) hhS with ⟨s, hsS, hs_map⟩ | ⟨s, hsS, hs_map⟩
+    · have h1 : ∃ h₁ ∈ H, h₁ • x₀ = x₁ :=
+        ⟨s⁻¹ * h, H.mul_mem (H.inv_mem (hlt.le hsS)) hhH, by rw [mul_smul, ← hs_map, inv_smul_smul]⟩
       exact ⟨h1, hit_O1_to_O2 h1⟩
-    · obtain ⟨s, hsS, hs_map⟩ := projSp_stabilizer_trans_nonOrth (by omega) hv_ne hBv
-      have h2 : ∃ h₂ ∈ H, h₂ • x₀ = y₀ :=
-        ⟨s⁻¹ * h, H.mul_mem (H.inv_mem (hlt.le hsS)) hhH, by
-          rw [mul_smul, ← hv, ← hs_map, inv_smul_smul]⟩
+    · have h2 : ∃ h₂ ∈ H, h₂ • x₀ = y₀ :=
+        ⟨s⁻¹ * h, H.mul_mem (H.inv_mem (hlt.le hsS)) hhH, by rw [mul_smul, ← hs_map, inv_smul_smul]⟩
       exact ⟨hit_O2_to_O1 h2, h2⟩
   rw [eq_top_iff]
   intro q _
   by_cases hqx : q • x₀ = x₀
   · exact hlt.le hqx
-  · let v := (q • x₀).rep
-    have hv_ne : v ≠ 0 := (q • x₀).rep_ne_zero
-    have hv : Projectivization.mk K v hv_ne = q • x₀ := Projectivization.mk_rep (q • x₀)
-    have hexH : ∃ h' ∈ H, h' • x₀ = q • x₀ := by
-      by_cases hBv : sympFormPair e0 v = 0
+  · have hexH : ∃ h' ∈ H, h' • x₀ = q • x₀ := by
+      rcases h_orbit (q • x₀) hqx with ⟨s, hsS, hs_map⟩ | ⟨s, hsS, hs_map⟩
       · obtain ⟨h₁, hh₁H, hh₁⟩ := hboth.left
-        obtain ⟨s, hsS, hs_map⟩ := projSp_stabilizer_trans_orth hm hv_ne (hv.symm ▸ hqx) hBv
-        exact ⟨s * h₁, H.mul_mem (hlt.le hsS) hh₁H, by rw [mul_smul, hh₁, hs_map, hv]⟩
+        exact ⟨s * h₁, H.mul_mem (hlt.le hsS) hh₁H, by rw [mul_smul, hh₁, hs_map]⟩
       · obtain ⟨h₂, hh₂H, hh₂⟩ := hboth.right
-        obtain ⟨s, hsS, hs_map⟩ := projSp_stabilizer_trans_nonOrth (by omega) hv_ne hBv
-        exact ⟨s * h₂, H.mul_mem (hlt.le hsS) hh₂H, by rw [mul_smul, hh₂, hs_map, hv]⟩
+        exact ⟨s * h₂, H.mul_mem (hlt.le hsS) hh₂H, by rw [mul_smul, hh₂, hs_map]⟩
     obtain ⟨h', hh'H, hh'q⟩ := hexH
     have hrest : h'⁻¹ * q ∈ MulAction.stabilizer (ProjSp m K) x₀ := by
       rw [MulAction.mem_stabilizer_iff, mul_smul, ← hh'q, inv_smul_smul]
-    have hqeq : q = h' * (h'⁻¹ * q) := by simp
-    rw [hqeq]
-    exact H.mul_mem hh'H (hlt.le hrest)
+    simpa using H.mul_mem hh'H (hlt.le hrest)
 
 /-- The projective transvection root subgroup `A = {[τ_{e₀, c}] | c ∈ K}` is abelian, normalized by
 the stabilizer of `[e₀]`, and its conjugates generate `PSp_{2m}(K)`. -/
@@ -903,77 +749,45 @@ private lemma projSp_exists_iwasawa_transvec_subgroup {m : ℕ} (hm : 1 ≤ m) :
       Subgroup.closure {y : ProjSp m K | ∃ g : ProjSp m K, ∃ a ∈ A, y = g * a * g⁻¹} = ⊤ := by
   let _ := projSpMulAction m K hm
   let e0 : Fin (2 * m) → K := Pi.single ⟨0, by omega⟩ 1
-  have he0_ne : e0 ≠ 0 := Pi.single_ne_zero_iff.mpr one_ne_zero
   let π := QuotientGroup.mk' (Subgroup.center (SympMatGroup m K))
   let A_Sp : Subgroup (SympMatGroup m K) :=
     { carrier := {t | ∃ c : K, t = sympTransvec e0 c}
-      one_mem' := ⟨0, by
-        apply Subtype.ext
-        apply Units.ext
-        rw [sympTransvec_val]
-        exact (sympTransvecMat_zero e0).symm⟩
+      one_mem' := ⟨0, (sympTransvec_zero_coeff e0).symm⟩
       mul_mem' := by
         rintro _ _ ⟨c, rfl⟩ ⟨d, rfl⟩
         exact ⟨c + d, (sympTransvec_add e0 c d).symm⟩
       inv_mem' := by
         rintro _ ⟨c, rfl⟩
-        refine ⟨-c, ?_⟩
-        rw [inv_eq_iff_mul_eq_one, ← sympTransvec_add e0 c (-c), add_neg_cancel]
-        apply Subtype.ext
-        apply Units.ext
-        rw [sympTransvec_val]
-        exact sympTransvecMat_zero e0 }
+        exact ⟨-c, inv_eq_iff_mul_eq_one.mpr <| by
+          rw [← sympTransvec_add, add_neg_cancel, sympTransvec_zero_coeff]⟩ }
   refine ⟨A_Sp.map π, ?_, ?_, ?_⟩
   · rintro s hs _ ⟨_, ⟨c, rfl⟩, rfl⟩
     obtain ⟨g, rfl⟩ := QuotientGroup.mk_surjective s
     rw [MulAction.mem_stabilizer_iff, projSp_smul_mk, Projectivization.mk_eq_mk_iff'] at hs
     obtain ⟨r, hgr⟩ := hs
-    have hscale_t : sympTransvec (r • e0) c = sympTransvec e0 (c * r * r) := by
-      apply Subtype.ext
-      apply Units.ext
-      rw [sympTransvec_val, sympTransvec_val]
-      ext i j
-      simp only [sympTransvecMat, Matrix.add_apply, Matrix.of_apply, Pi.smul_apply,
-        Matrix.mulVec_smul, smul_eq_mul]
-      ring
     refine ⟨sympTransvec e0 (c * r * r), ⟨c * r * r, rfl⟩, ?_⟩
     change π (sympTransvec e0 (c * r * r)) = π g * π (sympTransvec e0 c) * (π g)⁻¹
-    rw [← hscale_t, ← hgr.symm, ← map_inv π, ← map_mul π, ← map_mul π, sympTransvec_conj g e0 c]
+    rw [← sympTransvec_smul, ← hgr.symm, ← map_inv π, ← map_mul π, ← map_mul π,
+      sympTransvec_conj g e0 c]
   · rintro _ ⟨_, ⟨c, rfl⟩, rfl⟩ _ ⟨_, ⟨d, rfl⟩, rfl⟩
-    rw [← map_mul, ← map_mul]
-    congr 1
-    rw [← sympTransvec_add e0 c d, ← sympTransvec_add e0 d c, add_comm]
-  · rw [eq_top_iff]
-    intro q _
-    obtain ⟨g, rfl⟩ := QuotientGroup.mk_surjective q
-    have hg_mem : g ∈ Subgroup.closure {t : SympMatGroup m K |
-        ∃ (u : Fin (2 * m) → K) (c : K), t = sympTransvec u c} := by
-      rw [sympMatGroup_eq_closure_transvec m K]
-      trivial
-    refine Subgroup.closure_induction
-      (p := fun x _ => (QuotientGroup.mk x : ProjSp m K) ∈
-        Subgroup.closure {y : ProjSp m K |
-          ∃ p : ProjSp m K, ∃ a ∈ A_Sp.map π, y = p * a * p⁻¹})
-      ?_ ?_ ?_ ?_ hg_mem
-    · rintro _ ⟨u, c, rfl⟩
+    rw [← map_mul, ← map_mul, ← sympTransvec_add, ← sympTransvec_add, add_comm]
+  · set C := Subgroup.closure {y : ProjSp m K |
+      ∃ p : ProjSp m K, ∃ a ∈ A_Sp.map π, y = p * a * p⁻¹}
+    have hcomap : C.comap π = ⊤ := by
+      rw [eq_top_iff, ← sympMatGroup_eq_closure_transvec m K, Subgroup.closure_le]
+      rintro _ ⟨u, c, rfl⟩
       by_cases hu : u = 0
       · subst hu
-        rw [sympTransvec_zero, QuotientGroup.mk_one]
-        exact Subgroup.one_mem _
-      · obtain ⟨h, hh⟩ := sympMatGroup_transitive_nonzero m K e0 u he0_ne hu
-        have hconj := sympTransvec_conj h e0 c
-        rw [hh] at hconj
+        simp
+      · obtain ⟨h, hh⟩ := sympMatGroup_transitive_nonzero m K e0 u
+          (Pi.single_ne_zero_iff.mpr one_ne_zero) hu
         apply Subgroup.subset_closure
         refine ⟨π h, π (sympTransvec e0 c), ⟨sympTransvec e0 c, ⟨c, rfl⟩, rfl⟩, ?_⟩
-        change π (sympTransvec u c) = π h * π (sympTransvec e0 c) * (π h)⁻¹
-        rw [← map_inv π, ← map_mul π, ← map_mul π, hconj]
-    · exact Subgroup.one_mem _
-    · intro x y _ _ hx hy
-      rw [QuotientGroup.mk_mul]
-      exact Subgroup.mul_mem _ hx hy
-    · intro x _ hx
-      rw [QuotientGroup.mk_inv]
-      exact Subgroup.inv_mem _ hx
+        rw [← map_inv π, ← map_mul π, ← map_mul π, sympTransvec_conj, hh]
+    rw [eq_top_iff]
+    intro q _
+    obtain ⟨g, rfl⟩ := QuotientGroup.mk_surjective q
+    exact (Subgroup.mem_comap (f := π)).mp (hcomap.symm ▸ trivial)
 
 /-- Jordan–Dickson–Dieudonné all-field simplicity dichotomy for `PSp_{2m}(K)` (`2 ≤ m`):
 `PSp_{2m}(K)` is simple if and only if `(m, |K|) ≠ (2, 2)`. -/
@@ -985,30 +799,25 @@ theorem projSp_isSimpleGroup_iff (m : ℕ) (K : Type u) [Field K] (hm : 2 ≤ m)
   let _ := projSpMulAction m K (by omega)
   let e0 : Fin (2 * m) → K := Pi.single ⟨0, by omega⟩ 1
   let f0 : Fin (2 * m) → K := Pi.single ⟨m, by omega⟩ 1
-  have he0_ne : e0 ≠ 0 := Pi.single_ne_zero_iff.mpr one_ne_zero
-  have hf0_ne : f0 ≠ 0 := Pi.single_ne_zero_iff.mpr one_ne_zero
-  let x₀ : ℙ K (Fin (2 * m) → K) := Projectivization.mk K e0 he0_ne
+  let x₀ := projBasisLine m K ⟨0, by omega⟩
   have hfaith : ∀ q : ProjSp m K, (∀ x : ℙ K (Fin (2 * m) → K), q • x = x) → q = 1 := by
     intro q hq
     obtain ⟨g, rfl⟩ := QuotientGroup.mk_surjective q
     rw [QuotientGroup.eq_one_iff, mem_center_sympMatGroup_iff (by omega)]
     refine symp_eq_one_or_neg_one_of_scale (by omega) g fun v hv => ?_
-    have hqv := hq (Projectivization.mk K v hv)
-    rw [projSp_smul_mk, Projectivization.mk_eq_mk_iff'] at hqv
-    obtain ⟨c, hc⟩ := hqv
+    obtain ⟨c, hc⟩ :=
+      (Projectivization.mk_eq_mk_iff' _ _ _ _ _).mp (hq (Projectivization.mk K v hv))
     exact ⟨c, hc.symm⟩
-  have htrans : ∀ x : ℙ K (Fin (2 * m) → K), ∃ q : ProjSp m K, q • x₀ = x := by
-    intro x
+  have htrans : ∀ x : ℙ K (Fin (2 * m) → K), ∃ q : ProjSp m K, q • x₀ = x := fun x => by
     induction x using Projectivization.ind with
     | h v hv =>
-      obtain ⟨g, hg⟩ := sympMatGroup_transitive_nonzero m K e0 v he0_ne hv
-      refine ⟨QuotientGroup.mk g, ?_⟩
-      rw [projSp_smul_mk, Projectivization.mk_eq_mk_iff']
-      exact ⟨1, by rw [one_smul, hg]⟩
+      obtain ⟨g, hg⟩ := sympMatGroup_transitive_nonzero m K e0 v
+        (Pi.single_ne_zero_iff.mpr one_ne_zero) hv
+      exact ⟨QuotientGroup.mk g, projSp_smul_mk_eq_of_mulVec (by omega) g _ hv hg⟩
   have hstab_ne_top : MulAction.stabilizer (ProjSp m K) x₀ ≠ ⊤ := fun htop => by
-    obtain ⟨q, hq⟩ := htrans (Projectivization.mk K f0 hf0_ne)
+    obtain ⟨q, hq⟩ := htrans (projBasisLine m K ⟨m, by omega⟩)
     have hfix : q • x₀ = x₀ := MulAction.mem_stabilizer_iff.mp (htop.symm ▸ trivial)
-    obtain ⟨c, hc⟩ := (Projectivization.mk_eq_mk_iff' K f0 e0 hf0_ne he0_ne).mp (hq.symm.trans hfix)
+    obtain ⟨c, hc⟩ := (Projectivization.mk_eq_mk_iff' K f0 e0 _ _).mp (hq.symm.trans hfix)
     have hm0 := congrFun hc ⟨m, by omega⟩
     have hne : (⟨m, by omega⟩ : Fin (2 * m)) ≠ ⟨0, by omega⟩ :=
       Fin.ne_of_val_ne (show m ≠ 0 by omega)
@@ -1052,13 +861,11 @@ theorem projSp_finite_card (m : ℕ) (F : Type u) [Field F] [Fintype F]
     let eZ : Subgroup.center (SympMatGroup m F) ≃ rootsOfUnity 2 F :=
       { toFun := fun g =>
           rootsOfUnity.mkOfPowEq (g.val.val.val ⟨0, by omega⟩ ⟨0, by omega⟩) (by
-            rcases (mem_center_sympMatGroup_iff hm g.val).mp g.property with h | h
-            · simp [h]
-            · simp [h])
+            rcases (mem_center_sympMatGroup_iff hm g.val).mp g.property with h | h <;> simp [h])
         invFun := fun c =>
           have hsq : (c.val.val : F) ^ 2 = 1 := by
-            have := congrArg Units.val ((mem_rootsOfUnity 2 c.val).mp c.property)
-            simpa only [Units.val_pow_eq_pow_val, Units.val_one] using this
+            simpa only [Units.val_pow_eq_pow_val, Units.val_one] using
+              congrArg Units.val ((mem_rootsOfUnity 2 c.val).mp c.property)
           have hsymp : IsSympMatrix (c.val.val • (1 : Matrix (Fin (2 * m)) (Fin (2 * m)) F)) := by
             rw [IsSympMatrix, Matrix.transpose_smul, Matrix.transpose_one, Matrix.smul_mul,
               Matrix.mul_smul, Matrix.one_mul, Matrix.mul_one, smul_smul, ← sq, hsq, one_smul]
@@ -1068,24 +875,15 @@ theorem projSp_finite_card (m : ℕ) (F : Type u) [Field F] [Fintype F]
             (mem_center_sympMatGroup_iff hm _).mpr (by
               rw [sympMatrixToUnit_val]
               rcases sq_eq_one_iff.mp hsq with h1 | h2
-              · left
-                rw [h1, one_smul]
-              · right
-                rw [h2, neg_one_smul])⟩
+              · exact Or.inl (by rw [h1, one_smul])
+              · exact Or.inr (by rw [h2, neg_one_smul]))⟩
         left_inv := fun g => by
-          apply Subtype.ext
-          apply Subtype.ext
-          apply Units.ext
+          refine Subtype.ext (Subtype.ext (Units.ext ?_))
           rw [sympMatrixToUnit_val]
-          rcases (mem_center_sympMatGroup_iff hm g.val).mp g.property with h | h
-          · change (g.val.val.val ⟨0, by omega⟩ ⟨0, by omega⟩) • 1 = g.val.val.val
-            rw [h, Matrix.one_apply_eq, one_smul]
-          · change (g.val.val.val ⟨0, by omega⟩ ⟨0, by omega⟩) • 1 = g.val.val.val
-            rw [h, Matrix.neg_apply, Matrix.one_apply_eq, neg_one_smul]
-        right_inv := fun c => by
-          apply Subtype.ext
-          apply Units.ext
-          simp [sympMatrixToUnit_val] }
+          rcases (mem_center_sympMatGroup_iff hm g.val).mp g.property with h | h <;> (
+            change (g.val.val.val ⟨0, by omega⟩ ⟨0, by omega⟩) • 1 = g.val.val.val
+            simp [h])
+        right_inv := fun c => Subtype.ext (Units.ext (by simp [sympMatrixToUnit_val])) }
     rw [Nat.card_congr eZ, nat_card_rootsOfUnity_eq_gcd 2]
   rw [← hcard_Z, ← Nat.card_eq_fintype_card]
   have hidx := Subgroup.index_mul_card (Subgroup.center (SympMatGroup m F))

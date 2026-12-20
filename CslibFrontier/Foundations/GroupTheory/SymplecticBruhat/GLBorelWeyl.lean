@@ -37,8 +37,10 @@ simple reflection set `glSimpleReflSet` and Bruhat cell `glBruhatCell`.
 
 ## Main results
 
-* `glPermUnit_val`, `mem_glBorelSubgroup_iff`, `mem_glMonomialSubgroup_iff`: specification lemmas
-  for permutation units, the Borel subgroup, and the monomial subgroup.
+* `glPermUnit_val`, `glPermUnit_mul_apply`, `mul_glPermUnit_apply`, `glPermUnit_conj_diagonal`,
+  `mul_transvection_apply`, `glBorel_mul_diag`: entrywise multiplication and conjugation laws.
+* `mem_glBorelSubgroup_iff`, `mem_glMonomialSubgroup_iff`: specification lemmas for the Borel and
+  monomial subgroups.
 * `glWeylMulEquiv_permUnit`: `glWeylMulEquiv` sends the coset of `P_π` to `π`.
 
 ## Implementation notes
@@ -92,19 +94,37 @@ theorem glPermUnit_val (K : Type u) [CommRing K] {n : ℕ} (π : Equiv.Perm (Fin
     (glPermUnit K π).val = Matrix.of fun i j => if i = π j then 1 else 0 := by
   rfl
 
+/-- Left multiplication by `glPermUnit K π` permutes rows by `π⁻¹`. -/
+theorem glPermUnit_mul_apply {n : ℕ} {K : Type u} [CommRing K]
+    (π : Equiv.Perm (Fin n)) (M : Matrix (Fin n) (Fin n) K) (i j : Fin n) :
+    ((glPermUnit K π).val * M) i j = M (π⁻¹ i) j := by
+  rw [Matrix.mul_apply, Finset.sum_eq_single (π⁻¹ i)]
+  · simp [Equiv.Perm.inv_def]
+  · intro k _ hk
+    have hne : i ≠ π k := fun h => hk (by rw [h, Equiv.Perm.inv_def, Equiv.symm_apply_apply])
+    simp [hne]
+  · intro h
+    exact absurd (Finset.mem_univ _) h
+
+/-- Right multiplication by `glPermUnit K π` permutes columns by `π`. -/
+private theorem mul_glPermUnit_apply {n : ℕ} {K : Type u} [CommRing K]
+    (π : Equiv.Perm (Fin n)) (M : Matrix (Fin n) (Fin n) K) (i j : Fin n) :
+    (M * (glPermUnit K π).val) i j = M i (π j) := by
+  rw [Matrix.mul_apply, Finset.sum_eq_single (π j)]
+  · simp
+  · intro k _ hk
+    simp [hk]
+  · intro h
+    exact absurd (Finset.mem_univ _) h
+
 /-- `glPermUnit K` is multiplicative in the permutation argument. -/
 theorem glPermUnit_mul (K : Type u) [CommRing K] {n : ℕ} (π σ : Equiv.Perm (Fin n)) :
     glPermUnit K (π * σ) = glPermUnit K π * glPermUnit K σ := by
   apply Units.ext
   ext i j
-  simp only [glPermUnit_val, Units.val_mul, Matrix.mul_apply, Matrix.of_apply,
-    Equiv.Perm.mul_apply]
-  rw [Finset.sum_eq_single (σ j)]
-  · by_cases h : i = π (σ j) <;> simp [h]
-  · intro k _ hk
-    simp only [hk, ↓reduceIte, mul_zero]
-  · intro h
-    exact absurd (Finset.mem_univ _) h
+  rw [Units.val_mul, mul_glPermUnit_apply]
+  simp only [glPermUnit_val, Matrix.of_apply, Equiv.Perm.mul_apply]
+  by_cases h : i = π (σ j) <;> simp [h]
 
 /-- `glPermUnit K 1` is the identity matrix unit. -/
 @[simp]
@@ -132,22 +152,25 @@ private theorem glPermUnit_mul_diagonal_apply {n : ℕ} {K : Type u} [CommRing K
 theorem glPermUnit_conj_apply {n : ℕ} {K : Type u} [CommRing K]
     (π : Equiv.Perm (Fin n)) (M : Matrix (Fin n) (Fin n) K) (i j : Fin n) :
     ((glPermUnit K π).val * M * (glPermUnit K π)⁻¹.val) i j = M (π⁻¹ i) (π⁻¹ j) := by
-  rw [← glPermUnit_inv]
-  simp only [glPermUnit_val, Matrix.mul_apply, Matrix.of_apply]
-  rw [Finset.sum_eq_single (π⁻¹ j)]
-  · simp only [↓reduceIte, mul_one]
-    rw [Finset.sum_eq_single (π⁻¹ i)]
-    · rw [Equiv.Perm.inv_def, Equiv.apply_symm_apply]
-      simp only [↓reduceIte, one_mul]
-    · intro k _ hk
-      have hne : i ≠ π k := fun h => hk (by rw [h, Equiv.Perm.inv_def, Equiv.symm_apply_apply])
-      simp only [hne, ↓reduceIte, zero_mul]
-    · intro h
-      exact absurd (Finset.mem_univ _) h
-  · intro k _ hk
-    simp only [hk, ↓reduceIte, mul_zero]
-  · intro h
-    exact absurd (Finset.mem_univ _) h
+  rw [← glPermUnit_inv, mul_glPermUnit_apply, glPermUnit_mul_apply]
+
+/-- Conjugating a diagonal matrix by `glPermUnit K π` permutes its diagonal by `π⁻¹`. -/
+theorem glPermUnit_conj_diagonal {n : ℕ} {K : Type u} [CommRing K]
+    (π : Equiv.Perm (Fin n)) (d : Fin n → K) :
+    (glPermUnit K π).val * Matrix.diagonal d * (glPermUnit K π)⁻¹.val =
+      Matrix.diagonal (fun i => d (π⁻¹ i)) := by
+  ext i j
+  rw [glPermUnit_conj_apply, Matrix.diagonal_apply, Matrix.diagonal_apply]
+  simp [π.symm.injective.eq_iff]
+
+/-- Entrywise right multiplication by an elementary transvection `I + c E_{i, j}`. -/
+theorem mul_transvection_apply {n : ℕ} {K : Type u} [CommRing K]
+    (M : Matrix (Fin n) (Fin n) K) (i j : Fin n) (c : K) (a b : Fin n) :
+    (M * Matrix.transvection i j c) a b = if b = j then M a j + M a i * c else M a b := by
+  by_cases hb : b = j
+  · subst hb
+    simp [Matrix.mul_transvection_apply_same, mul_comm]
+  · simp [hb, Matrix.mul_transvection_apply_of_ne _ _ _ _ hb]
 
 /-- Elementary transvection unit `I + c E_{i,j} ∈ GL_n(K)` for `i ≠ j`. -/
 def glTransvecUnit {n : ℕ} {K : Type u} [CommRing K]
@@ -169,16 +192,14 @@ theorem glTransvecUnit_val {n : ℕ} {K : Type u} [CommRing K]
 /-- Elementary transvection units with the same `(i, j)` add parameters on multiplication. -/
 theorem glTransvecUnit_mul_same {n : ℕ} {K : Type u} [CommRing K]
     (i j : Fin n) (hij : i ≠ j) (c₁ c₂ : K) :
-    glTransvecUnit i j hij c₁ * glTransvecUnit i j hij c₂ = glTransvecUnit i j hij (c₁ + c₂) := by
-  apply Units.ext
-  exact Matrix.transvection_mul_transvection_same i j hij c₁ c₂
+    glTransvecUnit i j hij c₁ * glTransvecUnit i j hij c₂ = glTransvecUnit i j hij (c₁ + c₂) :=
+  Units.ext (Matrix.transvection_mul_transvection_same i j hij c₁ c₂)
 
 /-- Elementary transvection unit with parameter `0` is the identity. -/
 @[simp]
 theorem glTransvecUnit_zero {n : ℕ} {K : Type u} [CommRing K] (i j : Fin n) (hij : i ≠ j) :
-    glTransvecUnit i j hij (0 : K) = 1 := by
-  apply Units.ext
-  exact Matrix.transvection_zero i j
+    glTransvecUnit i j hij (0 : K) = 1 :=
+  Units.ext (Matrix.transvection_zero i j)
 
 /-- Conjugation of an elementary transvection by a permutation unit `P_π`. -/
 theorem glPermUnit_conj_transvec {n : ℕ} {K : Type u} [CommRing K]
@@ -190,15 +211,8 @@ theorem glPermUnit_conj_transvec {n : ℕ} {K : Type u} [CommRing K]
   change ((glPermUnit K π).val * Matrix.transvection i j c * (glPermUnit K π)⁻¹.val) a b =
     Matrix.transvection (π i) (π j) c a b
   rw [glPermUnit_conj_apply]
-  simp only [Matrix.transvection, Matrix.add_apply, Matrix.one_apply, Matrix.single_apply]
-  have h1 : π⁻¹ a = π⁻¹ b ↔ a = b := π.symm.injective.eq_iff
-  have h2 : i = π⁻¹ a ↔ π i = a :=
-    ⟨fun h => by rw [h, Equiv.Perm.inv_def, Equiv.apply_symm_apply],
-     fun h => by rw [← h, Equiv.Perm.inv_def, Equiv.symm_apply_apply]⟩
-  have h3 : j = π⁻¹ b ↔ π j = b :=
-    ⟨fun h => by rw [h, Equiv.Perm.inv_def, Equiv.apply_symm_apply],
-     fun h => by rw [← h, Equiv.Perm.inv_def, Equiv.symm_apply_apply]⟩
-  simp only [h1, h2, h3]
+  simp only [Matrix.transvection, Matrix.add_apply, Matrix.one_apply, Matrix.single_apply,
+    π.symm.injective.eq_iff, Equiv.Perm.inv_def, Equiv.eq_symm_apply, eq_comm]
 
 /-- Invertible diagonal matrix unit in `GL_n(K)` from a nowhere-vanishing diagonal `d`. -/
 def glDiagUnit {n : ℕ} {K : Type u} [Field K] (d : Fin n → K) (hd : ∀ i, d i ≠ 0) :
@@ -234,8 +248,7 @@ variable {n : ℕ} {K : Type u} [Field K]
 private lemma upperTri_diag_ne_zero {g : Matrix.GeneralLinearGroup (Fin n) K}
     (hg : ∀ i j : Fin n, j < i → g.val i j = 0) (i : Fin n) : g.val i i ≠ 0 := by
   have hdet_ne : g.val.det ≠ 0 := (Matrix.isUnit_iff_isUnit_det g.val).mp g.isUnit |>.ne_zero
-  have htri : g.val.BlockTriangular id := fun a b hab => hg a b hab
-  have hdet : g.val.det = ∏ k : Fin n, g.val k k := Matrix.det_of_isUpperTriangular htri
+  have hdet : g.val.det = ∏ k : Fin n, g.val k k := Matrix.det_of_isUpperTriangular hg
   intro h0
   rw [hdet, Finset.prod_eq_zero (f := fun k => g.val k k) (Finset.mem_univ i) h0] at hdet_ne
   exact hdet_ne rfl
@@ -281,6 +294,19 @@ theorem mem_glBorelSubgroup_iff (g : Matrix.GeneralLinearGroup (Fin n) K) :
     g ∈ glBorelSubgroup n K ↔ ∀ i j : Fin n, j < i → g.val i j = 0 := by
   rfl
 
+/-- Diagonal entries of upper-triangular matrices in `B_n(K)` multiply entrywise. -/
+theorem glBorel_mul_diag {a b : Matrix.GeneralLinearGroup (Fin n) K}
+    (ha : a ∈ glBorelSubgroup n K) (hb : b ∈ glBorelSubgroup n K) (i : Fin n) :
+    (a * b).val i i = a.val i i * b.val i i := by
+  change (a.val * b.val) i i = _
+  rw [Matrix.mul_apply, Finset.sum_eq_single i]
+  · intro k _ hki
+    rcases lt_or_gt_of_ne hki with hlt | hgt
+    · rw [ha i k hlt, zero_mul]
+    · rw [hb k i hgt, mul_zero]
+  · intro h
+    exact absurd (Finset.mem_univ _) h
+
 /-- Every diagonal entry of an element of `glBorelSubgroup n K` is nonzero. -/
 theorem glBorel_diag_ne_zero {g : Matrix.GeneralLinearGroup (Fin n) K}
     (hg : g ∈ glBorelSubgroup n K) (i : Fin n) : g.val i i ≠ 0 :=
@@ -299,10 +325,14 @@ theorem glTransvecUnit_mem_borel {i j : Fin n} (hij : i < j) (c : K) :
   change (1 + Matrix.single i j c) a b = 0
   simp only [Matrix.add_apply, Matrix.one_apply, Matrix.single_apply, ne_of_gt hba, ↓reduceIte,
     zero_add]
-  have hne : ¬ (i = a ∧ j = b) := by
-    rintro ⟨rfl, rfl⟩
-    exact lt_asymm hij hba
-  simp [hne]
+  grind
+
+private lemma diagonal_mul_glPermUnit (d : Fin n → K) (τ : Equiv.Perm (Fin n)) :
+    Matrix.diagonal d * (glPermUnit K τ).val =
+      (glPermUnit K τ).val * Matrix.diagonal (fun j => d (τ j)) := by
+  ext i j
+  rw [mul_glPermUnit_apply, glPermUnit_mul_diagonal_apply, Matrix.diagonal_apply]
+  split_ifs with h <;> simp [h]
 
 private theorem glMonomial_mul_val {a b : Matrix.GeneralLinearGroup (Fin n) K}
     {σ τ : Equiv.Perm (Fin n)} {d e : Fin n → Kˣ}
@@ -311,17 +341,10 @@ private theorem glMonomial_mul_val {a b : Matrix.GeneralLinearGroup (Fin n) K}
     (a * b).val = (glPermUnit K (σ * τ)).val *
       Matrix.diagonal (fun j => (d (τ j) * e j).val) := by
   change a.val * b.val = _
-  rw [ha, hb]
-  ext i j
-  rw [Matrix.mul_apply, glPermUnit_mul_diagonal_apply]
-  simp_rw [glPermUnit_mul_diagonal_apply]
-  rw [Finset.sum_eq_single (τ j)]
-  · simp only [↓reduceIte, Equiv.Perm.mul_apply, Units.val_mul]
-    by_cases hi : i = σ (τ j) <;> simp [hi]
-  · intro k _ hk
-    simp [hk]
-  · intro h
-    exact absurd (Finset.mem_univ _) h
+  rw [ha, hb, glPermUnit_mul, Units.val_mul, Matrix.mul_assoc,
+    ← Matrix.mul_assoc (Matrix.diagonal _), diagonal_mul_glPermUnit, Matrix.mul_assoc,
+    Matrix.diagonal_mul_diagonal, ← Matrix.mul_assoc]
+  rfl
 
 private theorem glMonomial_inv_val {a : Matrix.GeneralLinearGroup (Fin n) K}
     {σ : Equiv.Perm (Fin n)} {d : Fin n → Kˣ}
@@ -330,22 +353,12 @@ private theorem glMonomial_inv_val {a : Matrix.GeneralLinearGroup (Fin n) K}
       Matrix.diagonal (fun j => ((d (σ⁻¹ j))⁻¹ : Kˣ).val) := by
   have hmul : a.val * ((glPermUnit K σ⁻¹).val *
       Matrix.diagonal (fun j => ((d (σ⁻¹ j))⁻¹ : Kˣ).val)) = 1 := by
-    rw [ha]
-    ext i j
-    rw [Matrix.mul_apply, Matrix.one_apply]
-    simp_rw [glPermUnit_mul_diagonal_apply]
-    rw [Finset.sum_eq_single (σ⁻¹ j)]
-    · have h2 : i = σ (σ⁻¹ j) ↔ i = j := by rw [Equiv.Perm.inv_def, Equiv.apply_symm_apply]
-      simp only [↓reduceIte, h2]
-      by_cases hij : i = j
-      · subst hij
-        simp only [↓reduceIte, Units.val_inv_eq_inv_val]
-        exact mul_inv_cancel₀ (d (σ⁻¹ i)).ne_zero
-      · simp [hij]
-    · intro k _ hk
-      simp only [hk, ↓reduceIte, mul_zero]
-    · intro h
-      exact absurd (Finset.mem_univ _) h
+    rw [ha, Matrix.mul_assoc, ← Matrix.mul_assoc (Matrix.diagonal _), diagonal_mul_glPermUnit,
+      Matrix.mul_assoc, Matrix.diagonal_mul_diagonal, ← Matrix.mul_assoc, ← Units.val_mul,
+      ← glPermUnit_mul, mul_inv_cancel, glPermUnit_one, Units.val_one, Matrix.one_mul]
+    have hfun : (fun j : Fin n => (d (σ⁻¹ j)).val * ((d (σ⁻¹ j))⁻¹ : Kˣ).val) = fun _ => 1 :=
+      funext fun j => Units.mul_inv (d (σ⁻¹ j))
+    rw [hfun, Matrix.diagonal_one]
   have heq := congrArg (a.inv * ·) hmul
   rw [← Matrix.mul_assoc, a.inv_val, Matrix.one_mul, Matrix.mul_one] at heq
   exact heq.symm
@@ -396,17 +409,13 @@ theorem mem_glTorus_iff (g : glMonomialSubgroup n K) :
   · intro hgB
     rw [Subgroup.mem_subgroupOf, mem_glBorelSubgroup_iff] at hgB
     obtain ⟨σ, d, hgN⟩ := (mem_glMonomialSubgroup_iff g.val).mp g.property
-    have hle : ∀ j : Fin n, σ j ≤ j := by
-      intro j
+    have hle : ∀ j : Fin n, σ j ≤ j := fun j => by
       by_contra hlt
-      have hgt : j < σ j := not_le.mp hlt
-      have h0 : g.val.val (σ j) j = 0 := hgB (σ j) j hgt
-      rw [hgN, glPermUnit_mul_diagonal_apply] at h0
-      simp only [↓reduceIte] at h0
+      have h0 : g.val.val (σ j) j = 0 := hgB (σ j) j (not_le.mp hlt)
+      rw [hgN, glPermUnit_mul_diagonal_apply, ite_eq_left rfl] at h0
       exact (d j).ne_zero h0
-    have hσ1 : σ = 1 := perm_eq_one_of_le σ hle
     refine ⟨d, ?_⟩
-    rw [hgN, hσ1, glPermUnit_one, Units.val_one, Matrix.one_mul]
+    rw [hgN, perm_eq_one_of_le σ hle, glPermUnit_one, Units.val_one, Matrix.one_mul]
   · rintro ⟨d, hd⟩
     rw [Subgroup.mem_subgroupOf, mem_glBorelSubgroup_iff]
     intro i j hji
@@ -421,23 +430,12 @@ instance instNormalGlTorusInMonomial (n : ℕ) (K : Type u) [Field K] :
     obtain ⟨d, hd⟩ := ht
     obtain ⟨σ, e, hg⟩ := (mem_glMonomialSubgroup_iff g.val).mp g.property
     refine ⟨fun i => d (σ⁻¹ i), ?_⟩
-    have hginv : g.val.inv =
+    have hginv : g.val⁻¹.val =
         Matrix.diagonal (fun i => ((e i)⁻¹ : Kˣ).val) * (glPermUnit K σ)⁻¹.val := by
-      have h1 : g.val.val *
-          (Matrix.diagonal (fun i => ((e i)⁻¹ : Kˣ).val) * (glPermUnit K σ)⁻¹.val) = 1 := by
-        rw [hg, Matrix.mul_assoc, ← Matrix.mul_assoc (Matrix.diagonal _),
-          Matrix.diagonal_mul_diagonal]
-        have hde : Matrix.diagonal (fun i => (e i).val * ((e i)⁻¹ : Kˣ).val) = 1 := by
-          have hfun : (fun i : Fin n => (e i).val * ((e i)⁻¹ : Kˣ).val) = fun _ => 1 :=
-            funext fun i => Units.mul_inv (e i)
-          rw [hfun, Matrix.diagonal_one]
-        rw [hde, Matrix.one_mul]
-        exact (glPermUnit K σ).val_inv
-      have h2 := congrArg (g.val.inv * ·) h1
-      rw [← Matrix.mul_assoc, g.val.inv_val, Matrix.one_mul, Matrix.mul_one] at h2
-      exact h2.symm
-    change (g.val.val * t.val.val) * g.val.inv = Matrix.diagonal (fun i => (d (σ⁻¹ i)).val)
-    rw [hg, hd, hginv]
+      rw [glMonomial_inv_val hg, ← glPermUnit_inv,
+        ← diagonal_mul_glPermUnit (fun i => ((e i)⁻¹ : Kˣ).val) σ⁻¹]
+    change (g.val.val * t.val.val) * g.val⁻¹.val = Matrix.diagonal (fun i => (d (σ⁻¹ i)).val)
+    rw [hg, hd, hginv, ← glPermUnit_conj_diagonal σ (fun i => (d i).val)]
     have hmid : Matrix.diagonal (fun i => (e i).val) * Matrix.diagonal (fun i => (d i).val) *
         Matrix.diagonal (fun i => ((e i)⁻¹ : Kˣ).val) = Matrix.diagonal (fun i => (d i).val) := by
       rw [Matrix.diagonal_mul_diagonal, Matrix.diagonal_mul_diagonal]
@@ -445,24 +443,16 @@ instance instNormalGlTorusInMonomial (n : ℕ) (K : Type u) [Field K] :
       funext i
       rw [Units.val_inv_eq_inv_val, mul_comm (e i).val, mul_assoc,
         mul_inv_cancel₀ (e i).ne_zero, mul_one]
-    have hconj : ((glPermUnit K σ).val * Matrix.diagonal (fun i => (e i).val) *
-        Matrix.diagonal (fun i => (d i).val)) *
-        (Matrix.diagonal (fun i => ((e i)⁻¹ : Kˣ).val) * (glPermUnit K σ)⁻¹.val) =
-        (glPermUnit K σ).val * Matrix.diagonal (fun i => (d i).val) * (glPermUnit K σ)⁻¹.val := by
-      calc
-        ((glPermUnit K σ).val * Matrix.diagonal (fun i => (e i).val) *
-            Matrix.diagonal (fun i => (d i).val)) *
-            (Matrix.diagonal (fun i => ((e i)⁻¹ : Kˣ).val) * (glPermUnit K σ)⁻¹.val)
-            = (glPermUnit K σ).val *
-                (Matrix.diagonal (fun i => (e i).val) * Matrix.diagonal (fun i => (d i).val) *
-                  Matrix.diagonal (fun i => ((e i)⁻¹ : Kˣ).val)) * (glPermUnit K σ)⁻¹.val := by
-              simp only [Matrix.mul_assoc]
-        _ = (glPermUnit K σ).val * Matrix.diagonal (fun i => (d i).val) *
-              (glPermUnit K σ)⁻¹.val := by rw [hmid]
-    rw [hconj]
-    ext i j
-    rw [glPermUnit_conj_apply, Matrix.diagonal_apply, Matrix.diagonal_apply]
-    simp [σ.symm.injective.eq_iff]
+    calc
+      (glPermUnit K σ).val * Matrix.diagonal (fun i => (e i).val) *
+          Matrix.diagonal (fun i => (d i).val) *
+          (Matrix.diagonal (fun i => ((e i)⁻¹ : Kˣ).val) * (glPermUnit K σ)⁻¹.val)
+          = (glPermUnit K σ).val *
+              (Matrix.diagonal (fun i => (e i).val) * Matrix.diagonal (fun i => (d i).val) *
+                Matrix.diagonal (fun i => ((e i)⁻¹ : Kˣ).val)) * (glPermUnit K σ)⁻¹.val := by
+            simp only [Matrix.mul_assoc]
+      _ = (glPermUnit K σ).val * Matrix.diagonal (fun i => (d i).val) *
+            (glPermUnit K σ)⁻¹.val := by rw [hmid]
 
 end BorelAndMonomial
 
@@ -474,16 +464,15 @@ private theorem monomialPerm_exists_row {n : ℕ} {K : Type u} [Field K]
     (g : glMonomialSubgroup n K) (j : Fin n) : ∃ i : Fin n, g.val.val i j ≠ 0 := by
   obtain ⟨σ, d, hg⟩ := (mem_glMonomialSubgroup_iff g.val).mp g.property
   refine ⟨σ j, ?_⟩
-  rw [hg, glPermUnit_mul_diagonal_apply]
-  simp only [↓reduceIte]
+  rw [hg, glPermUnit_mul_diagonal_apply, ite_eq_left rfl]
   exact (d j).ne_zero
 
 private theorem monomialPerm_exists_col {n : ℕ} {K : Type u} [Field K]
     (g : glMonomialSubgroup n K) (i : Fin n) : ∃ j : Fin n, g.val.val i j ≠ 0 := by
   obtain ⟨σ, d, hg⟩ := (mem_glMonomialSubgroup_iff g.val).mp g.property
   refine ⟨σ⁻¹ i, ?_⟩
-  rw [hg, glPermUnit_mul_diagonal_apply, Equiv.Perm.inv_def, Equiv.apply_symm_apply]
-  simp only [↓reduceIte]
+  rw [hg, glPermUnit_mul_diagonal_apply, Equiv.Perm.inv_def, Equiv.apply_symm_apply,
+    ite_eq_left rfl]
   exact (d (σ⁻¹ i)).ne_zero
 
 private theorem monomialPerm_find_row {n : ℕ} {K : Type u} [Field K] [DecidableEq K]
@@ -494,8 +483,7 @@ private theorem monomialPerm_find_row {n : ℕ} {K : Type u} [Field K] [Decidabl
   have hspec : g.val.val r j ≠ 0 := Fin.find_spec (monomialPerm_exists_row g j)
   rw [hg, glPermUnit_mul_diagonal_apply] at hspec
   by_contra hne
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hne)] at hspec
-  exact hspec rfl
+  exact hspec (ite_eq_right hne)
 
 private theorem monomialPerm_find_col {n : ℕ} {K : Type u} [Field K] [DecidableEq K]
     (g : glMonomialSubgroup n K) (σ : Equiv.Perm (Fin n)) (d : Fin n → Kˣ)
@@ -506,8 +494,7 @@ private theorem monomialPerm_find_col {n : ℕ} {K : Type u} [Field K] [Decidabl
   rw [hg, glPermUnit_mul_diagonal_apply] at hspec
   by_contra hne
   have hne' : i ≠ σ c := fun h => hne (by rw [h, Equiv.Perm.inv_def, Equiv.symm_apply_apply])
-  rw [ite_eq_right_of_eq_false _ _ (eq_false hne')] at hspec
-  exact hspec rfl
+  exact hspec (ite_eq_right hne')
 
 private def monomialPermHom (n : ℕ) (K : Type u) [Field K] [DecidableEq K] :
     glMonomialSubgroup n K →* Equiv.Perm (Fin n) where

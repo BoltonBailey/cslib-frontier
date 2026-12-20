@@ -104,38 +104,30 @@ theorem iwasawa_primitive_simplicity {G : Type u} {Ω : Type v} [Group G] [MulAc
     rw [Subgroup.mem_pointwise_smul_iff_inv_smul_mem, MulAut.smul_def, MulAut.inv_apply,
       MulAut.conj_symm_apply]
     refine ⟨fun hy => ?_, fun hy => ?_⟩
-    · have := hAnorm s hs _ hy
-      simpa only [mul_assoc, mul_inv_cancel_left, mul_inv_cancel, mul_one] using this
-    · have := hAnorm s⁻¹ ((MulAction.stabilizer G x₀).inv_mem hs) y hy
-      simpa only [inv_inv] using this
-  let T : Ω → Subgroup G := fun x =>
-    A.map ((MulDistribMulAction.toMonoidEnd (MulAut G) G) (MulAut.conj (htrans x).choose))
-  have hT_def : ∀ x : Ω, T x = MulAut.conj (htrans x).choose • A := fun x =>
-    (Subgroup.pointwise_smul_def A).symm
+    · simpa only [mul_assoc, mul_inv_cancel_left, mul_inv_cancel, mul_one] using hAnorm s hs _ hy
+    · simpa only [inv_inv] using hAnorm s⁻¹ ((MulAction.stabilizer G x₀).inv_mem hs) y hy
+  let T : Ω → Subgroup G := fun x => MulAut.conj (htrans x).choose • A
   have hT_eq : ∀ g : G, T (g • x₀) = MulAut.conj g • A := fun g => by
-    rw [hT_def]
     let h := (htrans (g • x₀)).choose
     have hs : g⁻¹ * h ∈ MulAction.stabilizer G x₀ := by
       rw [MulAction.mem_stabilizer_iff, mul_smul, (htrans (g • x₀)).choose_spec, inv_smul_smul]
-    have hfac : h = g * (g⁻¹ * h) := (mul_inv_cancel_left g h).symm
     change MulAut.conj h • A = MulAut.conj g • A
-    rw [hfac, map_mul, mul_smul, hconj_stab _ hs]
+    rw [← mul_inv_cancel_left g h, map_mul, mul_smul, hconj_stab _ hs]
   let iwa : MulAction.IwasawaStructure G Ω :=
     { T := T
-      is_comm := fun _ => Subgroup.map_isMulCommutative _ _
+      is_comm := fun x => by
+        rw [show T x = A.map ((MulDistribMulAction.toMonoidEnd (MulAut G) G)
+          (MulAut.conj (htrans x).choose)) from (Subgroup.pointwise_smul_def A).symm]
+        exact Subgroup.map_isMulCommutative _ _
       is_conj := fun g x => by
-        have hx : x = (htrans x).choose • x₀ := (htrans x).choose_spec.symm
-        conv_lhs => rw [hx, ← mul_smul, hT_eq]
-        rw [hT_def, map_mul, mul_smul]
+        conv_lhs => rw [← (htrans x).choose_spec, ← mul_smul, hT_eq]
+        rw [map_mul, mul_smul]
       is_generator := by
         rw [eq_top_iff, ← hAgen, Subgroup.closure_le]
         rintro _ ⟨g, a, ha, rfl⟩
-        refine Subgroup.mem_iSup_of_mem (g • x₀) ?_
-        rw [hT_eq g]
-        exact ⟨a, ha, rfl⟩ }
-  refine MulAction.IwasawaStructure.isSimpleGroup ?_ iwa inferInstance
-  rw [_root_.commutator_def]
-  exact hperf
+        exact Subgroup.mem_iSup_of_mem (g • x₀) (by rw [hT_eq g]; exact ⟨a, ha, rfl⟩) }
+  exact MulAction.IwasawaStructure.isSimpleGroup (by rw [_root_.commutator_def]; exact hperf)
+    iwa inferInstance
 
 end Iwasawa
 
@@ -207,18 +199,15 @@ private lemma sl_transvection_induction {ι : Type*} [Fintype ι] [DecidableEq �
     rcases eq_or_ne r s with rfl | hrs
     · by_cases hri : r = i
       · subst hri
-        simp only [hij.symm, ↓reduceIte, and_self, false_and]
-        ring
+        simp [hij.symm]
       · by_cases hrj : r = j
         · subst hrj
-          simp only [hri, hij, ↓reduceIte, and_self, false_and]
-          ring
-        · simp only [hri, hrj, Ne.symm hri, Ne.symm hrj, ↓reduceIte, and_self]
-          ring
-    · have hri : ¬ (i = r ∧ i = s) := fun h => hrs (h.left.symm.trans h.right)
-      have hrj : ¬ (j = r ∧ j = s) := fun h => hrs (h.left.symm.trans h.right)
-      simp only [hrs, hri, hrj, ↓reduceIte]
-      ring
+          simp [hij, hri]
+        · simp [hri, hrj, Ne.symm hri, Ne.symm hrj]
+    · have hi : ¬(i = r ∧ i = s) := fun h => hrs (h.1.symm.trans h.2)
+      have hj : ¬(j = r ∧ j = s) := fun h => hrs (h.1.symm.trans h.2)
+      simp only [hrs, hi, hj, ↓reduceIte]
+      split_ifs <;> ring
   rw [hdiag]
   exact hmul _ _
     (hmul _ _ (hmul _ _ (htransvec _ _ _ _) (htransvec _ _ _ _)) (htransvec _ _ _ _))
@@ -343,36 +332,28 @@ theorem natCard_sl_finite (n : ℕ) (F : Type u) [Field F] [Fintype F] (hn : 1 �
   have hq2 : 2 ≤ q := Fintype.one_lt_card
   have hprod_GL : ∏ i : Fin n, (q ^ n - q ^ i.val) =
       q ^ (n * (n - 1) / 2) * (q - 1) * ∏ k ∈ Finset.range (n - 1), (q ^ (k + 2) - 1) := by
-    have hfac : ∀ i : Fin n, q ^ n - q ^ i.val = q ^ i.val * (q ^ (n - i.val) - 1) := by
-      intro i
+    have hfac (i : Fin n) : q ^ n - q ^ i.val = q ^ i.val * (q ^ (n - i.val) - 1) := by
       rw [Nat.mul_sub, mul_one, ← pow_add, Nat.add_sub_of_le i.isLt.le]
     simp_rw [hfac]
-    rw [Finset.prod_mul_distrib, Finset.prod_pow_eq_pow_sum]
-    have hsum : ∑ i : Fin n, i.val = n * (n - 1) / 2 := by
-      rw [Fin.sum_univ_eq_sum_range (fun x => x) n, Finset.sum_range_id]
-    rw [hsum]
+    rw [Finset.prod_mul_distrib, Finset.prod_pow_eq_pow_sum,
+      Fin.sum_univ_eq_sum_range (fun x => x) n, Finset.sum_range_id]
     have hrev : ∏ i : Fin n, (q ^ (n - i.val) - 1) =
         ∏ j ∈ Finset.range n, (q ^ (j + 1) - 1) := by
       rw [Fin.prod_univ_eq_prod_range (fun i => q ^ (n - i) - 1) n,
         ← Finset.prod_range_reflect (fun j => q ^ (j + 1) - 1) n]
-      refine Finset.prod_congr rfl fun i hi => ?_
-      have hi' : i < n := Finset.mem_range.mp hi
-      congr 2
-      omega
+      exact Finset.prod_congr rfl fun i hi => by
+        have := Finset.mem_range.mp hi
+        congr 2
+        omega
     have hsplit : ∏ j ∈ Finset.range n, (q ^ (j + 1) - 1) =
         (q - 1) * ∏ k ∈ Finset.range (n - 1), (q ^ (k + 2) - 1) := by
       have hn_eq : n = (n - 1) + 1 := by omega
       rw [hn_eq, Finset.prod_range_succ']
-      simp only [zero_add, pow_one]
-      rw [mul_comm]
+      simp only [zero_add, pow_one, mul_comm]
       rfl
     rw [hrev, hsplit]
     ring
-  rw [Matrix.card_SL_field n, hprod_GL]
-  have hrew : q ^ (n * (n - 1) / 2) * (q - 1) * ∏ k ∈ Finset.range (n - 1), (q ^ (k + 2) - 1) =
-      (q ^ (n * (n - 1) / 2) * ∏ k ∈ Finset.range (n - 1), (q ^ (k + 2) - 1)) * (q - 1) := by
-    ring
-  rw [hrew, Nat.mul_div_cancel _ (by omega : 0 < q - 1)]
+  rw [Matrix.card_SL_field n, hprod_GL, mul_right_comm, Nat.mul_div_cancel _ (by omega : 0 < q - 1)]
 
 /-- Finite-field order of the center of `SL_n(F)` (`1 ≤ n`). -/
 theorem natCard_center_sl_finite (n : ℕ) (F : Type u) [Field F] [Fintype F] (hn : 1 ≤ n) :

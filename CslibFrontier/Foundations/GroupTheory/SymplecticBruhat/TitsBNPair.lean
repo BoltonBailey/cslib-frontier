@@ -32,6 +32,7 @@ exchange lemma, and the parabolic subgroup lattice order-isomorphism
 
 ## Main results
 
+* `bruhat_mem_iff_rep`: membership in `B w B` reduces to `B · nw · B` for any fixed lift `nw ∈ N`.
 * `titsBNPair_bruhat_existsUnique`: every `g : G` lies in a unique Bruhat double coset `B w B`.
 * `titsStandardParabolicOrderIso_apply`, `mem_titsStandardParabolic_iff`: unfolding specs for
   standard parabolics and the lattice order-isomorphism.
@@ -109,19 +110,31 @@ lemma bruhat_mul_B_right {w : TitsWeylGroup B N} {g : G} (b : B)
   rcases hg with ⟨b₁, b₂, nw, hnw, rfl⟩
   exact ⟨b₁, b₂ * b, nw, hnw, by simp [mul_assoc]⟩
 
-private lemma bruhat_one_iff (g : G) : g ∈ bruhatDoubleCoset B N 1 ↔ g ∈ B := by
+/-- Membership in `B w B` depends only on the Weyl coset `w`: any fixed lift `nw ∈ N` of `w`
+realizes `B w B = {b₁ * nw * b₂ | b₁, b₂ ∈ B}`. -/
+theorem bruhat_mem_iff_rep {w : TitsWeylGroup B N} {nw : N}
+    (hnw : (QuotientGroup.mk nw : TitsWeylGroup B N) = w) (g : G) :
+    g ∈ bruhatDoubleCoset B N w ↔ ∃ b₁ b₂ : B, g = b₁.val * nw.val * b₂.val := by
   constructor
-  · rintro ⟨b₁, b₂, nw, hnw, rfl⟩
-    have hmem : nw ∈ B.subgroupOf N := (QuotientGroup.eq_one_iff nw).mp hnw
-    exact B.mul_mem (B.mul_mem b₁.property hmem) b₂.property
+  · rintro ⟨b₁, b₂, nw', hnw', rfl⟩
+    have hrel : nw⁻¹ * nw' ∈ B.subgroupOf N := QuotientGroup.eq.mp (hnw.trans hnw'.symm)
+    refine ⟨b₁, ⟨(nw⁻¹ * nw').val, hrel⟩ * b₂, ?_⟩
+    simp [mul_assoc]
+  · rintro ⟨b₁, b₂, rfl⟩
+    exact ⟨b₁, b₂, nw, hnw, rfl⟩
+
+private lemma bruhat_one_iff (g : G) : g ∈ bruhatDoubleCoset B N 1 ↔ g ∈ B := by
+  rw [bruhat_mem_iff_rep (nw := 1) (QuotientGroup.mk_one _)]
+  constructor
+  · rintro ⟨b₁, b₂, rfl⟩
+    simpa only [Subgroup.coe_one, mul_one] using B.mul_mem b₁.property b₂.property
   · intro hg
-    exact ⟨⟨g, hg⟩, 1, 1, QuotientGroup.mk_one _, by simp⟩
+    exact ⟨⟨g, hg⟩, 1, by simp⟩
 
 private lemma bruhat_inv {w : TitsWeylGroup B N} {g : G}
     (hg : g ∈ bruhatDoubleCoset B N w) : g⁻¹ ∈ bruhatDoubleCoset B N w⁻¹ := by
   rcases hg with ⟨b₁, b₂, nw, hnw, rfl⟩
-  refine ⟨b₂⁻¹, b₁⁻¹, nw⁻¹, by rw [QuotientGroup.mk_inv, hnw], ?_⟩
-  simp [mul_assoc]
+  exact ⟨b₂⁻¹, b₁⁻¹, nw⁻¹, by rw [QuotientGroup.mk_inv, hnw], by simp [mul_assoc]⟩
 
 /-- Every representative `nw ∈ N` belongs to the double coset of its Weyl-group image. -/
 lemma bruhat_mem_of_rep (nw : N) :
@@ -138,17 +151,12 @@ private lemma bruhat_subset_of_mem {w : TitsWeylGroup B N} {P : Subgroup G} (hBP
     bruhatDoubleCoset B N w ⊆ P := by
   rcases hgC with ⟨b₁, b₂, nw, hnw, rfl⟩
   have hnwP : nw.val ∈ P := by
-    have heq : nw.val = b₁.val⁻¹ * (b₁.val * nw.val * b₂.val) * b₂.val⁻¹ := by
-      simp [mul_assoc]
+    have heq : nw.val = b₁.val⁻¹ * (b₁.val * nw.val * b₂.val) * b₂.val⁻¹ := by simp [mul_assoc]
     rw [heq]
     exact P.mul_mem (P.mul_mem (P.inv_mem (hBP b₁.property)) hgP) (P.inv_mem (hBP b₂.property))
-  rintro _ ⟨b₃, b₄, nw', hnw', rfl⟩
-  have hrel : nw⁻¹ * nw' ∈ B.subgroupOf N := (QuotientGroup.eq).mp (hnw.trans hnw'.symm)
-  have hnw'P : nw'.val ∈ P := by
-    have heq : nw'.val = nw.val * (nw⁻¹ * nw').val := by simp
-    rw [heq]
-    exact P.mul_mem hnwP (hBP hrel)
-  exact P.mul_mem (P.mul_mem (hBP b₃.property) hnw'P) (hBP b₄.property)
+  intro x hx
+  rcases (bruhat_mem_iff_rep hnw x).mp hx with ⟨b₃, b₄, rfl⟩
+  exact P.mul_mem (P.mul_mem (hBP b₃.property) hnwP) (hBP b₄.property)
 
 end DoubleCosetBasic
 
@@ -162,12 +170,23 @@ private lemma tits_s_inv (hBN : IsTitsBNPair B N S) {s : TitsWeylGroup B N} (hs 
   rw [inv_eq_iff_mul_eq_one, ← sq]
   exact hBN.sq_eq_one s hs
 
+private lemma tits_s_mul_cancel (hBN : IsTitsBNPair B N S) {s : TitsWeylGroup B N} (hs : s ∈ S)
+    (w : TitsWeylGroup B N) : s * (s * w) = w := by
+  rw [← mul_assoc, ← sq, hBN.sq_eq_one s hs, one_mul]
+
+private lemma tits_mul_s_cancel (hBN : IsTitsBNPair B N S) {s : TitsWeylGroup B N} (hs : s ∈ S)
+    (w : TitsWeylGroup B N) : w * s * s = w := by
+  rw [mul_assoc, ← sq, hBN.sq_eq_one s hs, mul_one]
+
 private lemma tits_s_ne_one (hBN : IsTitsBNPair B N S) {s : TitsWeylGroup B N} (hs : s ∈ S) :
-    s ≠ 1 := by
-  intro h1
-  apply hBN.not_conj_le s hs 1 (by rw [QuotientGroup.mk_one, h1])
-  intro b
-  simp [b.property]
+    s ≠ 1 := fun h1 =>
+  hBN.not_conj_le s hs 1 (by rw [QuotientGroup.mk_one, h1]) fun b => by simp [b.property]
+
+private lemma bruhat_inv_rep (hBN : IsTitsBNPair B N S) {s : TitsWeylGroup B N} (hs : s ∈ S)
+    {ns : N} (hns : (QuotientGroup.mk ns : TitsWeylGroup B N) = s) :
+    ns.val⁻¹ ∈ bruhatDoubleCoset B N s := by
+  rw [← tits_s_inv hBN hs, ← hns]
+  exact bruhat_inv (bruhat_mem_of_rep ns)
 
 private lemma tits_mul_doubleCoset (hBN : IsTitsBNPair B N S) {s : TitsWeylGroup B N} (hs : s ∈ S)
     {w : TitsWeylGroup B N} {g₁ g₂ : G}
@@ -180,33 +199,24 @@ private lemma tits_mul_doubleCoset (hBN : IsTitsBNPair B N S) {s : TitsWeylGroup
       b₁.val * (ns.val * (b₂ * b₃).val * nw.val * b₄.val) := by
     simp [mul_assoc]
   rw [heq]
-  rcases hmid with hm | hm
-  · exact Or.inl (bruhat_mul_B_left b₁ (bruhat_mul_B_right b₄ hm))
-  · exact Or.inr (bruhat_mul_B_left b₁ (bruhat_mul_B_right b₄ hm))
+  exact hmid.imp (fun hm => bruhat_mul_B_left b₁ (bruhat_mul_B_right b₄ hm))
+    (fun hm => bruhat_mul_B_left b₁ (bruhat_mul_B_right b₄ hm))
 
 private lemma tits_mul_doubleCoset_right (hBN : IsTitsBNPair B N S) {s : TitsWeylGroup B N}
     (hs : s ∈ S) {w : TitsWeylGroup B N} {g₁ g₂ : G}
     (hg₁ : g₁ ∈ bruhatDoubleCoset B N w) (hg₂ : g₂ ∈ bruhatDoubleCoset B N s) :
     g₁ * g₂ ∈ bruhatDoubleCoset B N w ∪ bruhatDoubleCoset B N (w * s) := by
-  have hg₂_inv : g₂⁻¹ ∈ bruhatDoubleCoset B N s := by
-    rw [← tits_s_inv hBN hs]
-    exact bruhat_inv hg₂
-  have hinv := tits_mul_doubleCoset hBN hs hg₂_inv (bruhat_inv hg₁)
-  rcases hinv with hm | hm
-  · have h := bruhat_inv hm
-    rw [mul_inv_rev, inv_inv, inv_inv, inv_inv] at h
-    exact Or.inl h
-  · have h := bruhat_inv hm
-    simp only [mul_inv_rev, inv_inv, tits_s_inv hBN hs] at h
-    exact Or.inr h
+  have hg₂_inv : g₂⁻¹ ∈ bruhatDoubleCoset B N s := tits_s_inv hBN hs ▸ bruhat_inv hg₂
+  rcases tits_mul_doubleCoset hBN hs hg₂_inv (bruhat_inv hg₁) with hm | hm
+  · exact Or.inl (by simpa only [mul_inv_rev, inv_inv] using bruhat_inv hm)
+  · exact Or.inr (by simpa only [mul_inv_rev, inv_inv, tits_s_inv hBN hs] using bruhat_inv hm)
 
 private lemma exists_list_of_mem_closure_invol {W : Type u} [Group W]
     {T : Set W} (hinv : ∀ t ∈ T, t⁻¹ = t) {w : W} (hw : w ∈ Subgroup.closure T) :
     ∃ l : List W, (∀ t ∈ l, t ∈ T) ∧ l.prod = w := by
   refine Subgroup.closure_induction
     (p := fun x _ => ∃ l : List W, (∀ t ∈ l, t ∈ T) ∧ l.prod = x) ?_ ?_ ?_ ?_ hw
-  · intro t ht
-    exact ⟨[t], by simp [ht], List.prod_singleton⟩
+  · exact fun t ht => ⟨[t], by simp [ht], List.prod_singleton⟩
   · exact ⟨[], by simp, List.prod_nil⟩
   · rintro _ _ _ _ ⟨l₁, h1, rfl⟩ ⟨l₂, h2, rfl⟩
     exact ⟨l₁ ++ l₂, fun t ht => (List.mem_append.mp ht).elim (h1 t) (h2 t), List.prod_append⟩
@@ -217,7 +227,7 @@ private lemma exists_list_of_mem_closure_invol {W : Type u} [Group W]
     | nil => simp
     | cons a t ih =>
       rw [List.reverse_cons, List.prod_append, List.prod_singleton, List.prod_cons, mul_inv_rev,
-        hinv a (hl a List.mem_cons_self), ih (fun x hx => hl x (List.mem_cons_of_mem a hx))]
+        hinv a (hl a List.mem_cons_self), ih fun x hx => hl x (List.mem_cons_of_mem a hx)]
 
 private theorem titsStandardParabolic_mul_mem (hBN : IsTitsBNPair B N S) (J : Set S)
     {g₁ g₂ : G}
@@ -234,46 +244,39 @@ private theorem titsStandardParabolic_mul_mem (hBN : IsTitsBNPair B N S) (J : Se
   rcases hg₁ with ⟨w₁, hw₁, hg₁⟩
   rcases hg₂ with ⟨w₂, hw₂, hg₂⟩
   obtain ⟨l, hl, rfl⟩ := exists_list_of_mem_closure_invol hinvJ hw₁
-  have hind : ∀ (l : List (TitsWeylGroup B N)), (∀ t ∈ l, t ∈ TJ) →
+  suffices hind : ∀ (l : List (TitsWeylGroup B N)), (∀ t ∈ l, t ∈ TJ) →
       ∀ (x : G), x ∈ bruhatDoubleCoset B N l.prod →
       ∀ (y : G) (u : TitsWeylGroup B N), u ∈ Subgroup.closure TJ →
         y ∈ bruhatDoubleCoset B N u →
-        ∃ w ∈ Subgroup.closure TJ, x * y ∈ bruhatDoubleCoset B N w := by
-    intro l
-    induction l with
-    | nil =>
-      intro _ x hx y u hu hy
-      rw [List.prod_nil, bruhat_one_iff] at hx
-      exact ⟨u, hu, bruhat_mul_B_left ⟨x, hx⟩ hy⟩
-    | cons t l ih =>
-      intro hl x hx y u hu hy
-      have htTJ : t ∈ TJ := hl t List.mem_cons_self
-      have htS : t ∈ S := by
-        rcases htTJ with ⟨s, _, rfl⟩
-        exact s.property
-      have hlTJ : ∀ z ∈ l, z ∈ TJ := fun z hz => hl z (List.mem_cons_of_mem t hz)
-      rcases hx with ⟨b₁, b₂, nw, hnw, rfl⟩
-      obtain ⟨nt, hnt⟩ := QuotientGroup.mk_surjective t
-      obtain ⟨nl, hnl⟩ := QuotientGroup.mk_surjective l.prod
-      have hrel : (nt * nl)⁻¹ * nw ∈ B.subgroupOf N := by
-        rw [← QuotientGroup.eq, QuotientGroup.mk_mul, hnt, hnl, hnw, List.prod_cons]
-      let b₀ : B := ⟨(nt * nl)⁻¹ * nw, hrel⟩
-      have hnw_eq : nw.val = nt.val * (nl.val * b₀.val) := by
-        simp [b₀, mul_assoc]
-      have htail_mem : nl.val * b₀.val * b₂.val ∈ bruhatDoubleCoset B N l.prod :=
-        ⟨1, b₀ * b₂, nl, hnl, by simp [mul_assoc]⟩
-      obtain ⟨w', hw', hmid⟩ := ih hlTJ _ htail_mem y u hu hy
-      have hstep := tits_mul_doubleCoset hBN htS
-        (bruhat_mul_B_left b₁ (bruhat_mem_of_mk_eq hnt)) hmid
-      have heq : b₁.val * nw.val * b₂.val * y =
-          (b₁.val * nt.val) * (nl.val * b₀.val * b₂.val * y) := by
-        rw [hnw_eq]
-        simp [mul_assoc]
-      rw [heq]
-      rcases hstep with h1 | h2
-      · exact ⟨w', hw', h1⟩
-      · exact ⟨t * w', Subgroup.mul_mem _ (Subgroup.subset_closure htTJ) hw', h2⟩
-  exact hind l hl g₁ hg₁ g₂ w₂ hw₂ hg₂
+        ∃ w ∈ Subgroup.closure TJ, x * y ∈ bruhatDoubleCoset B N w from
+    hind l hl g₁ hg₁ g₂ w₂ hw₂ hg₂
+  intro l
+  induction l with
+  | nil =>
+    intro _ x hx y u hu hy
+    rw [List.prod_nil, bruhat_one_iff] at hx
+    exact ⟨u, hu, bruhat_mul_B_left ⟨x, hx⟩ hy⟩
+  | cons t l ih =>
+    intro hl x hx y u hu hy
+    have htTJ : t ∈ TJ := hl t List.mem_cons_self
+    have htS : t ∈ S := by
+      rcases htTJ with ⟨s, _, rfl⟩
+      exact s.property
+    obtain ⟨nt, hnt⟩ := QuotientGroup.mk_surjective t
+    obtain ⟨nl, hnl⟩ := QuotientGroup.mk_surjective l.prod
+    have hntl : (QuotientGroup.mk (nt * nl) : TitsWeylGroup B N) = (t :: l).prod := by
+      rw [QuotientGroup.mk_mul, hnt, hnl, List.prod_cons]
+    rcases (bruhat_mem_iff_rep hntl x).mp hx with ⟨b₁, b₂, rfl⟩
+    obtain ⟨w', hw', hmid⟩ := ih (fun z hz => hl z (List.mem_cons_of_mem t hz)) (nl.val * b₂.val)
+      (bruhat_mul_B_right b₂ (bruhat_mem_of_mk_eq hnl)) y u hu hy
+    have hstep := tits_mul_doubleCoset hBN htS
+      (bruhat_mul_B_left b₁ (bruhat_mem_of_mk_eq hnt)) hmid
+    have heq : b₁.val * (nt * nl).val * b₂.val * y = (b₁.val * nt.val) * (nl.val * b₂.val * y) := by
+      simp [mul_assoc]
+    rw [heq]
+    rcases hstep with h1 | h2
+    · exact ⟨w', hw', h1⟩
+    · exact ⟨t * w', Subgroup.mul_mem _ (Subgroup.subset_closure htTJ) hw', h2⟩
 
 /-- Standard parabolic subgroup `P_J = ⋃_{w ∈ ⟨J⟩} B w B` indexed by `J : Set S`. -/
 def titsStandardParabolic (hBN : IsTitsBNPair B N S) (J : Set S) : Subgroup G where
@@ -292,11 +295,32 @@ private def HasTitsWordLen (S : Set (TitsWeylGroup B N)) (k : ℕ) (w : TitsWeyl
 private def IsTitsMinLen (S : Set (TitsWeylGroup B N)) (k : ℕ) (w : TitsWeylGroup B N) : Prop :=
   HasTitsWordLen S k w ∧ ∀ j < k, ¬ HasTitsWordLen S j w
 
+private lemma isTitsMinLen_zero_iff {w : TitsWeylGroup B N} :
+    IsTitsMinLen S 0 w ↔ w = 1 := by
+  constructor
+  · rintro ⟨⟨l, hlen, _, rfl⟩, _⟩
+    rw [List.length_eq_zero_iff.mp hlen, List.prod_nil]
+  · rintro rfl
+    exact ⟨⟨[], rfl, fun _ h => absurd h List.not_mem_nil, rfl⟩,
+      fun _ hj => absurd hj (Nat.not_lt_zero _)⟩
+
+private lemma hasTitsWordLen_mul_left {j : ℕ} {s x : TitsWeylGroup B N}
+    (hs : s ∈ S) (hx : HasTitsWordLen S j x) : HasTitsWordLen S (j + 1) (s * x) := by
+  rcases hx with ⟨l₀, hl₀, hl₀S, hl₀p⟩
+  exact ⟨s :: l₀, by rw [List.length_cons, hl₀],
+    fun y hy => (List.mem_cons.mp hy).elim (· ▸ hs) (hl₀S y), by rw [List.prod_cons, hl₀p]⟩
+
+private lemma hasTitsWordLen_mul_right {j : ℕ} {x t : TitsWeylGroup B N}
+    (hx : HasTitsWordLen S j x) (ht : t ∈ S) : HasTitsWordLen S (j + 1) (x * t) := by
+  rcases hx with ⟨l₀, hl₀, hl₀S, hl₀p⟩
+  exact ⟨l₀ ++ [t], by rw [List.length_append, List.length_singleton, hl₀],
+    fun y hy => (List.mem_append.mp hy).elim (hl₀S y)
+      (by simpa only [List.mem_singleton] using (· ▸ ht)),
+    by rw [List.prod_append, List.prod_singleton, hl₀p]⟩
+
 private lemma exists_titsMinLen (hBN : IsTitsBNPair B N S) (w : TitsWeylGroup B N) :
     ∃ k : ℕ, IsTitsMinLen S k w := by
-  have hw : w ∈ Subgroup.closure S := by
-    rw [hBN.closure_eq_top]
-    trivial
+  have hw : w ∈ Subgroup.closure S := hBN.closure_eq_top.symm ▸ trivial
   obtain ⟨l, hl, rfl⟩ := exists_list_of_mem_closure_invol (fun s hs => tits_s_inv hBN hs) hw
   exact Nat.exists_least (P := fun k => HasTitsWordLen S k l.prod) ⟨l.length, l, rfl, hl, rfl⟩
 
@@ -323,10 +347,7 @@ theorem titsBNPair_bruhat_existsUnique (hBN : IsTitsBNPair B N S) (g : G) :
       rw [hset, hBN.closure_eq_top]
       trivial
     have htop : P_top = ⊤ := eq_top_iff.mpr (hBN.sup_eq_top ▸ sup_le hB_le hN_le)
-    have hg : g ∈ P_top := by
-      rw [htop]
-      trivial
-    obtain ⟨w, _, hw⟩ := hg
+    obtain ⟨w, _, hw⟩ : g ∈ P_top := htop.symm ▸ trivial
     exact ⟨w, hw⟩
   obtain ⟨w₀, hw₀⟩ := hex
   refine ⟨w₀, hw₀, fun w₁ hw₁ => ?_⟩
@@ -354,67 +375,44 @@ theorem titsBNPair_bruhat_existsUnique (hBN : IsTitsBNPair B N S) (g : G) :
       rcases hxv with ⟨b₁, b₂, nv, hnv, rfl⟩
       have hnvB : nv ∈ B.subgroupOf N := by
         change nv.val ∈ B
-        have heq : nv.val = b₁.val⁻¹ * (b₁.val * nv.val * b₂.val) * b₂.val⁻¹ := by
-          simp [mul_assoc]
+        have heq : nv.val = b₁.val⁻¹ * (b₁.val * nv.val * b₂.val) * b₂.val⁻¹ := by simp [mul_assoc]
         rw [heq]
         exact B.mul_mem (B.mul_mem (B.inv_mem b₁.property) hxB) (B.inv_mem b₂.property)
       exact ((QuotientGroup.eq_one_iff nv).mpr hnvB).symm.trans hnv
     | cons s t =>
       have hsS : s ∈ S := hlS s List.mem_cons_self
-      have htS : ∀ y ∈ t, y ∈ S := fun y hy => hlS y (List.mem_cons_of_mem s hy)
-      have ht_len : HasTitsWordLen S t.length t.prod := ⟨t, rfl, htS, rfl⟩
+      have ht_len : HasTitsWordLen S t.length t.prod :=
+        ⟨t, rfl, fun y hy => hlS y (List.mem_cons_of_mem s hy), rfl⟩
       have ht_lt : t.length < k := by
         rw [← hlen, List.length_cons]
         omega
-      rw [List.prod_cons] at hxu ⊢
-      rcases hxu with ⟨b₁, b₂, nst, hnst, rfl⟩
       obtain ⟨ns, hns⟩ := QuotientGroup.mk_surjective s
       obtain ⟨nt, hnt⟩ := QuotientGroup.mk_surjective t.prod
-      have hrel : (ns * nt)⁻¹ * nst ∈ B.subgroupOf N := by
-        rw [← QuotientGroup.eq, QuotientGroup.mk_mul, hns, hnt, hnst]
-      let b₀ : B := ⟨(ns * nt)⁻¹ * nst, hrel⟩
-      have hnt_mem : nt.val ∈ bruhatDoubleCoset B N t.prod := by
-        rw [← hnt]
-        exact bruhat_mem_of_rep nt
-      have hprod_mem : ns.val⁻¹ * b₁.val⁻¹ * (b₁.val * nst.val * b₂.val) ∈
-          bruhatDoubleCoset B N v ∪ bruhatDoubleCoset B N (s * v) := by
-        have hnsinv : ns.val⁻¹ ∈ bruhatDoubleCoset B N s := by
-          rw [← tits_s_inv hBN hsS, ← hns]
-          exact bruhat_inv (bruhat_mem_of_rep ns)
-        exact tits_mul_doubleCoset hBN hsS (bruhat_mul_B_right b₁⁻¹ hnsinv) hxv
-      have heq_nt : ns.val⁻¹ * b₁.val⁻¹ * (b₁.val * nst.val * b₂.val) =
-          nt.val * (b₀.val * b₂.val) := by
-        have hnst_eq : nst.val = ns.val * nt.val * b₀.val := by
-          simp [b₀, mul_assoc]
-        rw [hnst_eq]
+      have hnst : (QuotientGroup.mk (ns * nt) : TitsWeylGroup B N) = (s :: t).prod := by
+        rw [QuotientGroup.mk_mul, hns, hnt, List.prod_cons]
+      rcases (bruhat_mem_iff_rep hnst x).mp hxu with ⟨b₁, b₂, rfl⟩
+      have hprod_mem := tits_mul_doubleCoset hBN hsS
+        (bruhat_mul_B_right b₁⁻¹ (bruhat_inv_rep hBN hsS hns)) hxv
+      have heq_nt : ns.val⁻¹ * b₁.val⁻¹ * (b₁.val * (ns * nt).val * b₂.val) * b₂.val⁻¹ =
+          nt.val := by
         simp [mul_assoc]
       have hnt_in : nt.val ∈ bruhatDoubleCoset B N v ∪ bruhatDoubleCoset B N (s * v) := by
-        rw [heq_nt] at hprod_mem
-        rcases hprod_mem with hm | hm
-        · have h := bruhat_mul_B_right (b₀ * b₂)⁻¹ hm
-          simp only [Subgroup.coe_inv, Subgroup.coe_mul, mul_assoc, mul_inv_rev,
-            mul_inv_cancel_left, mul_inv_cancel, mul_one] at h
-          exact Or.inl h
-        · have h := bruhat_mul_B_right (b₀ * b₂)⁻¹ hm
-          simp only [Subgroup.coe_inv, Subgroup.coe_mul, mul_assoc, mul_inv_rev,
-            mul_inv_cancel_left, mul_inv_cancel, mul_one] at h
-          exact Or.inr h
-      have hdisj_lt : ∀ z : TitsWeylGroup B N, nt.val ∈ bruhatDoubleCoset B N z →
-          t.prod = z := by
+        rw [← heq_nt]
+        exact hprod_mem.imp (bruhat_mul_B_right b₂⁻¹) (bruhat_mul_B_right b₂⁻¹)
+      have hdisj_lt : ∀ z : TitsWeylGroup B N, nt.val ∈ bruhatDoubleCoset B N z → t.prod = z := by
         intro z hz
         obtain ⟨m, hm_le, hm_or, hm_min⟩ := Nat.exists_least_le
           (P := fun m => HasTitsWordLen S m t.prod ∨ HasTitsWordLen S m z) (Or.inl ht_len)
         have hno : ∀ j < m, ¬ HasTitsWordLen S j t.prod ∧ ¬ HasTitsWordLen S j z := fun j hj =>
           not_or.mp (hm_min j hj)
         rcases hm_or with hm1 | hm2
-        · exact ih m (by omega) t.prod z hm1 hno ⟨nt.val, hnt_mem, hz⟩
+        · exact ih m (by omega) t.prod z hm1 hno ⟨nt.val, bruhat_mem_of_mk_eq hnt, hz⟩
         · exact (ih m (by omega) z t.prod hm2
-            (fun j hj => (hno j hj).symm) ⟨nt.val, hz, hnt_mem⟩).symm
+            (fun j hj => (hno j hj).symm) ⟨nt.val, hz, bruhat_mem_of_mk_eq hnt⟩).symm
+      rw [List.prod_cons]
       rcases hnt_in with hv_mem | hsv_mem
-      · have htv : t.prod = v := hdisj_lt v hv_mem
-        exact absurd (htv ▸ ht_len) (hmin t.length ht_lt).right
-      · have htsv : t.prod = s * v := hdisj_lt (s * v) hsv_mem
-        rw [htsv, ← mul_assoc, ← sq, hBN.sq_eq_one s hsS, one_mul]
+      · exact absurd (hdisj_lt v hv_mem ▸ ht_len) (hmin t.length ht_lt).right
+      · rw [hdisj_lt (s * v) hsv_mem, tits_s_mul_cancel hBN hsS]
 
 /-- Uniqueness helper: if `g` belongs to both `B w₁ B` and `B w₂ B`, then `w₁ = w₂`. -/
 lemma tits_bruhat_eq_of_mem (hBN : IsTitsBNPair B N S) {w₁ w₂ : TitsWeylGroup B N} {g : G}
@@ -436,49 +434,26 @@ private lemma tits_mul_step_core (hBN : IsTitsBNPair B N S) {s t u w : TitsWeylG
     g₁ * g₂ ∈ bruhatDoubleCoset B N (s * w) := by
   rcases tits_mul_doubleCoset hBN hs hg₁ hg₂ with hbad | hgood
   · exfalso
-    rcases hg₁ with ⟨b₁, b₂, ns, hns, rfl⟩
-    rcases hg₂ with ⟨b₃, b₄, nw, hnw, rfl⟩
     obtain ⟨nu, hnu⟩ := QuotientGroup.mk_surjective u
     obtain ⟨nt, hnt⟩ := QuotientGroup.mk_surjective t
-    have hrel : (nu * nt)⁻¹ * nw ∈ B.subgroupOf N := by
-      rw [← QuotientGroup.eq, QuotientGroup.mk_mul, hnu, hnt, ← hw_eq, hnw]
-    let b₀ : B := ⟨(nu * nt)⁻¹ * nw, hrel⟩
-    have hnw_eq : nw.val = nu.val * nt.val * b₀.val := by
-      simp [b₀, mul_assoc]
-    have h1 : (b₁.val * ns.val * b₂.val) * (b₃.val * nu.val) ∈
-        bruhatDoubleCoset B N (s * u) :=
-      hsu_mul _ _ ⟨b₁, b₂, ns, hns, rfl⟩ ⟨b₃, 1, nu, hnu, by simp⟩
-    have h2 : (b₁.val * ns.val * b₂.val) * (b₃.val * nu.val) ∈
-        bruhatDoubleCoset B N w ∪ bruhatDoubleCoset B N (w * t) := by
-      have hntinv : nt.val⁻¹ ∈ bruhatDoubleCoset B N t := by
-        rw [← tits_s_inv hBN ht, ← hnt]
-        exact bruhat_inv (bruhat_mem_of_rep nt)
-      have hmul := tits_mul_doubleCoset_right hBN ht
-        (bruhat_mul_B_right (b₀ * b₄)⁻¹ hbad) hntinv
-      have hprod_eq : b₁.val * ns.val * b₂.val * (b₃.val * nw.val * b₄.val) * (b₀ * b₄)⁻¹.val *
-          nt.val⁻¹ = (b₁.val * ns.val * b₂.val) * (b₃.val * nu.val) := by
-        rw [hnw_eq]
-        simp [mul_assoc]
+    have hnunt : (QuotientGroup.mk (nu * nt) : TitsWeylGroup B N) = w := by
+      rw [QuotientGroup.mk_mul, hnu, hnt, hw_eq]
+    rcases (bruhat_mem_iff_rep hnunt g₂).mp hg₂ with ⟨b₃, b₄, rfl⟩
+    have h1 : g₁ * (b₃.val * nu.val) ∈ bruhatDoubleCoset B N (s * u) :=
+      hsu_mul _ _ hg₁ (bruhat_mul_B_left b₃ (bruhat_mem_of_mk_eq hnu))
+    have hprod_eq : g₁ * (b₃.val * (nu * nt).val * b₄.val) * b₄.val⁻¹ * nt.val⁻¹ =
+        g₁ * (b₃.val * nu.val) := by
+      simp [mul_assoc]
+    have h2 : g₁ * (b₃.val * nu.val) ∈ bruhatDoubleCoset B N w ∪ bruhatDoubleCoset B N (w * t) := by
       rw [← hprod_eq]
-      exact hmul
+      exact tits_mul_doubleCoset_right hBN ht (bruhat_mul_B_right b₄⁻¹ hbad)
+        (bruhat_inv_rep hBN ht hnt)
     rcases h2 with h2w | h2wt
-    · have heq := tits_bruhat_eq_of_mem hBN h1 h2w
-      exact hsw_ne (by rw [← heq, ← mul_assoc, ← sq, hBN.sq_eq_one s hs, one_mul])
+    · exact hsw_ne (by rw [← tits_bruhat_eq_of_mem hBN h1 h2w, tits_s_mul_cancel hBN hs])
     · have heq := tits_bruhat_eq_of_mem hBN h1 h2wt
-      rw [hw_eq, mul_assoc, ← sq, hBN.sq_eq_one t ht, mul_one] at heq
+      rw [hw_eq, tits_mul_s_cancel hBN ht] at heq
       exact tits_s_ne_one hBN hs (mul_right_cancel (heq.trans (one_mul _).symm))
   · exact hgood
-
-private lemma hasTitsWordLen_mul_right {j : ℕ} {x t : TitsWeylGroup B N}
-    (hx : HasTitsWordLen S j x) (ht : t ∈ S) : HasTitsWordLen S (j + 1) (x * t) := by
-  rcases hx with ⟨l₀, hl₀, hl₀S, hl₀p⟩
-  exact ⟨l₀ ++ [t], by rw [List.length_append, List.length_singleton, hl₀],
-    fun y hy => (List.mem_append.mp hy).elim (hl₀S y)
-      (by
-        simp only [List.mem_singleton]
-        rintro rfl
-        exact ht),
-    by rw [List.prod_append, List.prod_singleton, hl₀p]⟩
 
 private lemma tits_minLen_split_last {k : ℕ} {w : TitsWeylGroup B N}
     (hw : IsTitsMinLen S (k + 1) w) :
@@ -498,8 +473,8 @@ private lemma tits_minLen_split_last {k : ℕ} {w : TitsWeylGroup B N}
   have hl'S : ∀ y ∈ l', y ∈ S := fun y hy => hlS y (hl_eq ▸ List.mem_append_left [t] hy)
   have hw_eq : w = l'.prod * t := by
     rw [← hprod, hl_eq, List.prod_append, List.prod_singleton]
-  refine ⟨l'.prod, t, htS, hw_eq, ⟨l', hl'_len, hl'S, rfl⟩, fun j hj hlt => ?_⟩
-  exact hw.right (j + 1) (by omega) (hw_eq ▸ hasTitsWordLen_mul_right hlt htS)
+  exact ⟨l'.prod, t, htS, hw_eq, ⟨l', hl'_len, hl'S, rfl⟩,
+    fun j hj hlt => hw.right (j + 1) (by omega) (hw_eq ▸ hasTitsWordLen_mul_right hlt htS)⟩
 
 private lemma tits_mul_eq_of_gt (hBN : IsTitsBNPair B N S) :
     ∀ k : ℕ, ∀ s ∈ S, ∀ w : TitsWeylGroup B N,
@@ -509,9 +484,8 @@ private lemma tits_mul_eq_of_gt (hBN : IsTitsBNPair B N S) :
   intro k
   induction k with
   | zero =>
-    intro s hs w hw _ g₁ g₂ hg₁ hg₂
-    rcases hw.left with ⟨l, hlen, _, rfl⟩
-    rw [List.length_eq_zero_iff.mp hlen, List.prod_nil] at hg₂ ⊢
+    intro s _ w hw _ g₁ g₂ hg₁ hg₂
+    rw [isTitsMinLen_zero_iff.mp hw] at hg₂ ⊢
     rw [mul_one]
     exact bruhat_mul_B_right ⟨g₂, (bruhat_one_iff g₂).mp hg₂⟩ hg₁
   | succ k ih =>
@@ -530,16 +504,11 @@ private lemma tits_exists_self_in_sq (hBN : IsTitsBNPair B N S) {s : TitsWeylGro
   have hnot := hBN.not_conj_le s hs ns hns
   push Not at hnot
   obtain ⟨b, hb⟩ := hnot
-  have hmem : ns.val * b.val * ns.val⁻¹ ∈
-      bruhatDoubleCoset B N 1 ∪ bruhatDoubleCoset B N s := by
-    have hnsinv : ns.val⁻¹ ∈ bruhatDoubleCoset B N s := by
-      rw [← tits_s_inv hBN hs, ← hns]
-      exact bruhat_inv (bruhat_mem_of_rep ns)
+  have hmem : ns.val * b.val * ns.val⁻¹ ∈ bruhatDoubleCoset B N s ∪ bruhatDoubleCoset B N 1 := by
     have hmul := tits_mul_doubleCoset hBN hs
-      (bruhat_mul_B_right b (bruhat_mem_of_mk_eq hns)) hnsinv
-    rw [← sq, hBN.sq_eq_one s hs] at hmul
-    exact hmul.symm
-  exact ⟨b, hmem.resolve_left (fun h1 => hb ((bruhat_one_iff _).mp h1))⟩
+      (bruhat_mul_B_right b (bruhat_mem_of_mk_eq hns)) (bruhat_inv_rep hBN hs hns)
+    rwa [← sq, hBN.sq_eq_one s hs] at hmul
+  exact ⟨b, hmem.resolve_right fun h1 => hb ((bruhat_one_iff _).mp h1)⟩
 
 private lemma tits_not_both_mul_eq (hBN : IsTitsBNPair B N S) {s : TitsWeylGroup B N}
     (hs : s ∈ S) (w : TitsWeylGroup B N) :
@@ -551,25 +520,17 @@ private lemma tits_not_both_mul_eq (hBN : IsTitsBNPair B N S) {s : TitsWeylGroup
   obtain ⟨ns, hns⟩ := QuotientGroup.mk_surjective s
   obtain ⟨nw, hnw⟩ := QuotientGroup.mk_surjective w
   obtain ⟨b, hb⟩ := tits_exists_self_in_sq hBN hs ns hns
-  have hns_mem : ns.val ∈ bruhatDoubleCoset B N s := by
-    rw [← hns]
-    exact bruhat_mem_of_rep ns
-  have hnw_mem : nw.val ∈ bruhatDoubleCoset B N w := by
-    rw [← hnw]
-    exact bruhat_mem_of_rep nw
   have hA : (ns.val * b.val * ns.val⁻¹) * nw.val ∈ bruhatDoubleCoset B N (s * w) :=
-    h1 _ _ hb hnw_mem
-  have hB : ns.val * (b.val * (ns.val⁻¹ * nw.val)) ∈ bruhatDoubleCoset B N w := by
-    have hnsinv : ns.val⁻¹ ∈ bruhatDoubleCoset B N s := by
-      rw [← tits_s_inv hBN hs, ← hns]
-      exact bruhat_inv (bruhat_mem_of_rep ns)
-    exact h2 _ _ hns_mem (bruhat_mul_B_left b (h1 _ _ hnsinv hnw_mem))
+    h1 _ _ hb (bruhat_mem_of_mk_eq hnw)
+  have hB : ns.val * (b.val * (ns.val⁻¹ * nw.val)) ∈ bruhatDoubleCoset B N w :=
+    h2 _ _ (bruhat_mem_of_mk_eq hns)
+      (bruhat_mul_B_left b (h1 _ _ (bruhat_inv_rep hBN hs hns) (bruhat_mem_of_mk_eq hnw)))
   have heq_el : (ns.val * b.val * ns.val⁻¹) * nw.val =
       ns.val * (b.val * (ns.val⁻¹ * nw.val)) := by
     simp [mul_assoc]
   rw [heq_el] at hA
-  exact tits_s_ne_one hBN hs (mul_right_cancel ((tits_bruhat_eq_of_mem hBN hA hB).trans
-    (one_mul w).symm))
+  exact tits_s_ne_one hBN hs
+    (mul_right_cancel ((tits_bruhat_eq_of_mem hBN hA hB).trans (one_mul w).symm))
 
 private lemma tits_minLen_mul_ne (hBN : IsTitsBNPair B N S) :
     ∀ k : ℕ, ∀ s ∈ S, ∀ w : TitsWeylGroup B N,
@@ -578,11 +539,8 @@ private lemma tits_minLen_mul_ne (hBN : IsTitsBNPair B N S) :
   induction k with
   | zero =>
     intro s hs w hw hsw
-    rcases hw.left with ⟨l, hlen, _, rfl⟩
-    rw [List.length_eq_zero_iff.mp hlen, List.prod_nil, mul_one] at hsw
-    rcases hsw.left with ⟨l', hlen', _, hl'⟩
-    rw [List.length_eq_zero_iff.mp hlen', List.prod_nil] at hl'
-    exact tits_s_ne_one hBN hs hl'.symm
+    rw [isTitsMinLen_zero_iff.mp hw, mul_one, isTitsMinLen_zero_iff] at hsw
+    exact tits_s_ne_one hBN hs hsw
   | succ k ih =>
     intro s hs w hw hsw
     have hstep : ∀ x : TitsWeylGroup B N, IsTitsMinLen S (k + 1) x →
@@ -595,21 +553,16 @@ private lemma tits_minLen_mul_ne (hBN : IsTitsBNPair B N S) :
         apply hsx.right (j' + 1) (by omega)
         rw [hx_eq, ← mul_assoc]
         exact hasTitsWordLen_mul_right hsuj' htS
-      have hsu_gt : ∀ j ≤ k, ¬ HasTitsWordLen S j (s * u) := fun j hj hsuj => by
-        rcases lt_or_eq_of_le hj with hlt | rfl
-        · exact hlt_mul j hlt hsuj
-        · exact ih s hs u hu_min ⟨hsuj, hlt_mul⟩
+      have hsu_gt : ∀ j ≤ k, ¬ HasTitsWordLen S j (s * u) := fun j hj hsuj =>
+        (lt_or_eq_of_le hj).elim (fun hlt => hlt_mul j hlt hsuj)
+          (fun heq => ih s hs u hu_min ⟨heq ▸ hsuj, hlt_mul⟩)
       exact tits_mul_step_core hBN hs htS hx_eq
         (fun hsx' => hsx.right k (Nat.lt_succ_self k) (hsx' ▸ hu_min.left))
         (tits_mul_eq_of_gt hBN k s hs u hu_min hsu_gt) hg₁ hg₂
-    have hsw_back : s * (s * w) = w := by
-      rw [← mul_assoc, ← sq, hBN.sq_eq_one s hs, one_mul]
-    have hsw_step : ∀ g₁ g₂, g₁ ∈ bruhatDoubleCoset B N s →
-        g₂ ∈ bruhatDoubleCoset B N (s * w) → g₁ * g₂ ∈ bruhatDoubleCoset B N w := by
-      intro g₁ g₂ hg₁ hg₂
+    have hsw_back := tits_s_mul_cancel hBN hs w
+    exact tits_not_both_mul_eq hBN hs w ⟨hstep w hw hsw, fun g₁ g₂ hg₁ hg₂ => by
       have h := hstep (s * w) hsw (hsw_back.symm ▸ hw) g₁ g₂ hg₁ hg₂
-      rwa [hsw_back] at h
-    exact tits_not_both_mul_eq hBN hs w ⟨hstep w hw hsw, hsw_step⟩
+      rwa [hsw_back] at h⟩
 
 /-- Length-step dichotomy: left multiplication by `s ∈ S` changes minimal word length by `±1`. -/
 private lemma tits_minLen_step (hBN : IsTitsBNPair B N S) {s : TitsWeylGroup B N} (hs : s ∈ S)
@@ -618,17 +571,11 @@ private lemma tits_minLen_step (hBN : IsTitsBNPair B N S) {s : TitsWeylGroup B N
   obtain ⟨m, hm⟩ := exists_titsMinLen hBN (s * w)
   have hm_le : m ≤ k + 1 := by
     by_contra hgt
-    rcases hw.left with ⟨l, hlen, hlS, hprod⟩
-    apply hm.right (k + 1) (by omega)
-    exact ⟨s :: l, by rw [List.length_cons, hlen], fun y hy =>
-      (List.mem_cons.mp hy).elim (· ▸ hs) (hlS y), by rw [List.prod_cons, hprod]⟩
+    exact hm.right (k + 1) (by omega) (hasTitsWordLen_mul_left hs hw.left)
   have hk_le : k ≤ m + 1 := by
     by_contra hgt
-    rcases hm.left with ⟨l, hlen, hlS, hprod⟩
-    apply hw.right (m + 1) (by omega)
-    refine ⟨s :: l, by rw [List.length_cons, hlen], fun y hy =>
-      (List.mem_cons.mp hy).elim (· ▸ hs) (hlS y), ?_⟩
-    rw [List.prod_cons, hprod, ← mul_assoc, ← sq, hBN.sq_eq_one s hs, one_mul]
+    exact hw.right (m + 1) (by omega)
+      (tits_s_mul_cancel hBN hs w ▸ hasTitsWordLen_mul_left hs hm.left)
   have hne : m ≠ k := fun h => tits_minLen_mul_ne hBN k s hs w hw (h ▸ hm)
   by_cases h1 : m = k + 1
   · exact Or.inl (h1 ▸ hm)
@@ -653,20 +600,13 @@ private lemma tits_exchange (hBN : IsTitsBNPair B N S) :
     have hl'_len : l'.length = k' := by
       rw [List.length_append, List.length_singleton] at hlen
       omega
-    have hprod_eq : (l' ++ [t]).prod = l'.prod * t := by
-      rw [List.prod_append, List.prod_singleton]
-    have hl'_min : IsTitsMinLen S l'.length l'.prod := by
-      refine ⟨⟨l', rfl, hl'S, rfl⟩, fun j hj ⟨l₀, hl₀, hl₀S, hl₀p⟩ => ?_⟩
-      have hjlt : j + 1 < (l' ++ [t]).length := by
-        rw [List.length_append, List.length_singleton]
-        omega
-      apply hmin.right (j + 1) hjlt
-      refine ⟨l₀ ++ [t], by rw [List.length_append, List.length_singleton, hl₀],
-        fun y hy => (List.mem_append.mp hy).elim (hl₀S y) (by
-          simp only [List.mem_singleton]
-          rintro rfl
-          exact htS),
-        by rw [List.prod_append, List.prod_singleton, hl₀p, ← hprod_eq]⟩
+    have hprod_eq : (l' ++ [t]).prod = l'.prod * t := by rw [List.prod_append, List.prod_singleton]
+    have hl'_min : IsTitsMinLen S l'.length l'.prod :=
+      ⟨⟨l', rfl, hl'S, rfl⟩, fun j hj hlt => by
+        apply hmin.right (j + 1)
+        · rw [List.length_append, List.length_singleton]
+          omega
+        · exact hprod_eq.symm ▸ hasTitsWordLen_mul_right hlt htS⟩
     rcases tits_minLen_step hBN hs hl'_min with hsl'_gt | ⟨k'', hk'', hsl'_lt⟩
     · -- Case 1: `ℓ(s l') = ℓ(l') + 1`, so deleting the last letter `t` works.
       have hsw_eq : s * l'.prod = l'.prod * t := by
@@ -678,42 +618,30 @@ private lemma tits_exchange (hBN : IsTitsBNPair B N S) :
         have hnx : (QuotientGroup.mk nx : TitsWeylGroup B N) = s * (l' ++ [t]).prod := by
           simp [nx, hns, hnw, hnt, hprod_eq, mul_assoc]
         have hsx_gt : ∀ j ≤ k', ¬ HasTitsWordLen S j (s * (s * (l' ++ [t]).prod)) := by
-          rw [← mul_assoc, ← sq, hBN.sq_eq_one s hs, one_mul]
-          intro j hj
-          exact hmin.right j (by omega)
-        have hz1 : (ns.val * b.val * ns.val⁻¹) * nx.val ∈
-            bruhatDoubleCoset B N (l'.prod * t) := by
+          rw [tits_s_mul_cancel hBN hs]
+          exact fun j hj => hmin.right j (by omega)
+        have hz1 : (ns.val * b.val * nw.val) * nt.val ∈ bruhatDoubleCoset B N (l'.prod * t) := by
           have h := tits_mul_eq_of_gt hBN k' s hs (s * (l' ++ [t]).prod) hsw_min hsx_gt _ _
             hb (bruhat_mem_of_mk_eq hnx)
-          rw [← mul_assoc, ← sq, hBN.sq_eq_one s hs, one_mul, hprod_eq] at h
-          exact h
-        have hz_eq : (ns.val * b.val * ns.val⁻¹) * nx.val =
-            (ns.val * b.val * nw.val) * nt.val := by
-          simp [nx, mul_assoc]
+          have heq : (ns.val * b.val * ns.val⁻¹) * nx.val = (ns.val * b.val * nw.val) * nt.val := by
+            simp [nx, mul_assoc]
+          rwa [tits_s_mul_cancel hBN hs, hprod_eq, heq] at h
         have hnsw : ns.val * b.val * nw.val ∈ bruhatDoubleCoset B N (s * l'.prod) :=
           tits_mul_eq_of_gt hBN l'.length s hs l'.prod hl'_min
             (fun j hj => hsl'_gt.right j (by omega)) _ _
-            (bruhat_mul_B_right b (bruhat_mem_of_mk_eq hns))
-            (bruhat_mem_of_mk_eq hnw)
-        have hz2 : (ns.val * b.val * nw.val) * nt.val ∈
-            bruhatDoubleCoset B N (s * l'.prod) ∪ bruhatDoubleCoset B N (s * l'.prod * t) :=
-          tits_mul_doubleCoset_right hBN htS hnsw (bruhat_mem_of_mk_eq hnt)
-        rw [hz_eq] at hz1
-        rcases hz2 with h2a | h2b
+            (bruhat_mul_B_right b (bruhat_mem_of_mk_eq hns)) (bruhat_mem_of_mk_eq hnw)
+        rcases tits_mul_doubleCoset_right hBN htS hnsw (bruhat_mem_of_mk_eq hnt) with h2a | h2b
         · exact (tits_bruhat_eq_of_mem hBN hz1 h2a).symm
         · have heq := tits_bruhat_eq_of_mem hBN hz1 h2b
           rw [mul_assoc] at heq
           exact absurd (mul_right_cancel (heq.symm.trans (one_mul _).symm)) (tits_s_ne_one hBN hs)
       refine ⟨l', [], t, htS, rfl, ?_⟩
-      rw [hprod_eq, ← mul_assoc, hsw_eq, mul_assoc, ← sq, hBN.sq_eq_one t htS, mul_one,
-        List.append_nil]
+      rw [hprod_eq, ← mul_assoc, hsw_eq, tits_mul_s_cancel hBN htS, List.append_nil]
     · -- Case 2: `ℓ(s l') = ℓ(l') - 1`, apply the induction hypothesis to `l'`.
       obtain ⟨l₁, l₂, u, huS, hl'_eq, hprod'⟩ := ih hl'S hl'_min s hs k'' hk'' hsl'_lt
-      refine ⟨l₁, l₂ ++ [t], u, huS, ?_, ?_⟩
-      · rw [hl'_eq]
-        simp
-      · rw [hprod_eq, ← mul_assoc, hprod']
-        simp [mul_assoc]
+      refine ⟨l₁, l₂ ++ [t], u, huS, by simp [hl'_eq], ?_⟩
+      rw [hprod_eq, ← mul_assoc, hprod']
+      simp [mul_assoc]
 
 /-- A simple reflection `s ∈ S` lies in `⟨J⟩` only if `s ∈ J`. -/
 private lemma tits_mem_J_of_mem_closure (hBN : IsTitsBNPair B N S) (J : Set S) (s : S)
@@ -726,87 +654,62 @@ private lemma tits_mem_J_of_mem_closure (hBN : IsTitsBNPair B N S) (J : Set S) (
   obtain ⟨r, ⟨l, hlen, hlTJ, hlprod⟩, hr_min⟩ :=
     Nat.exists_least (P := fun r => ∃ l : List (TitsWeylGroup B N),
       l.length = r ∧ (∀ t ∈ l, t ∈ TJ) ∧ l.prod = s.val) ⟨l₀.length, l₀, rfl, hl₀, hl₀p⟩
-  -- Every suffix of a minimum-length word in `TJ` is reduced in `S` (by exchange).
-  have hred : ∀ m ≤ l.length, IsTitsMinLen S m (l.drop (l.length - m)).prod := by
-    intro m hm
+  -- Any unreduced word in `TJ` can be strictly shortened within `TJ` by the exchange lemma.
+  have hshorten : ∀ m : List (TitsWeylGroup B N), (∀ t ∈ m, t ∈ TJ) →
+      ¬ IsTitsMinLen S m.length m.prod →
+      ∃ m' : List (TitsWeylGroup B N), m'.length < m.length ∧ (∀ t ∈ m', t ∈ TJ) ∧
+        m'.prod = m.prod := by
+    intro m
     induction m with
-    | zero =>
-      simp only [Nat.sub_zero, List.drop_length, List.prod_nil]
-      exact ⟨⟨[], rfl, fun _ h => absurd h List.not_mem_nil, rfl⟩,
-        fun _ hj => absurd hj (Nat.not_lt_zero _)⟩
-    | succ m ih =>
-      have hm' : m ≤ l.length := by omega
-      have hsub := ih hm'
-      have hidx : l.length - (m + 1) < l.length := by omega
-      set a := l[l.length - (m + 1)]'hidx
-      have hdrop : l.drop (l.length - (m + 1)) = a :: l.drop (l.length - m) := by
-        have h1 : l.length - m = (l.length - (m + 1)) + 1 := by omega
-        rw [h1, List.cons_getElem_drop_succ]
-      have haTJ : a ∈ TJ := hlTJ a (List.getElem_mem hidx)
+    | nil =>
+      intro _ hnot
+      exact absurd (isTitsMinLen_zero_iff.mpr rfl) hnot
+    | cons a tail ih =>
+      intro hm hnot
+      have haTJ : a ∈ TJ := hm a List.mem_cons_self
       have haS : a ∈ S := by
-        rcases haTJ with ⟨t, _, hta⟩
-        exact hta ▸ t.property
-      rw [hdrop, List.prod_cons]
-      rcases tits_minLen_step hBN haS hsub with hgt | ⟨k', hk', hlt⟩
-      · exact hgt
-      · exfalso
-        have htail_len : (l.drop (l.length - m)).length = m := by
-          rw [List.length_drop]
-          omega
-        have htailS : ∀ y ∈ l.drop (l.length - m), y ∈ S := fun y hy => by
-          rcases hlTJ y (List.mem_of_mem_drop hy) with ⟨t, _, rfl⟩
-          exact t.property
-        obtain ⟨l₁, l₂, u, _, htail_eq, hdel⟩ :=
-          tits_exchange hBN (l.drop (l.length - m)) htailS (htail_len.symm ▸ hsub) a haS k'
-            (htail_len.trans hk') hlt
-        let l_new := l.take (l.length - (m + 1)) ++ (l₁ ++ l₂)
-        have hnew_prod : l_new.prod = s.val := by
-          calc
-            l_new.prod
-                = (l.take (l.length - (m + 1))).prod * (l₁ ++ l₂).prod := List.prod_append
-            _ = (l.take (l.length - (m + 1))).prod * (a * (l.drop (l.length - m)).prod) := by
-                  rw [← hdel]
-            _ = (l.take (l.length - (m + 1)) ++ a :: l.drop (l.length - m)).prod := by
-                  rw [← List.prod_cons, ← List.prod_append]
-            _ = l.prod := by rw [← hdrop, List.take_append_drop]
-            _ = s.val := hlprod
-        have hnew_TJ : ∀ y ∈ l_new, y ∈ TJ := by
-          intro y hy
-          rcases List.mem_append.mp hy with h1 | h2
-          · exact hlTJ y (List.mem_of_mem_take h1)
-          · have hmem : y ∈ l.drop (l.length - m) := by
-              rw [htail_eq]
-              rcases List.mem_append.mp h2 with ha1 | ha2
-              · exact List.mem_append_left _ ha1
-              · exact List.mem_append_right _ (List.mem_cons_of_mem u ha2)
-            exact hlTJ y (List.mem_of_mem_drop hmem)
-        have hnew_len : l_new.length < r := by
-          have h1 : l₁.length + l₂.length + 1 = m := by
-            have := congrArg List.length htail_eq
-            rw [htail_len, List.length_append, List.length_cons] at this
+        rcases haTJ with ⟨t, _, rfl⟩
+        exact t.property
+      have htailTJ : ∀ z ∈ tail, z ∈ TJ := fun z hz => hm z (List.mem_cons_of_mem a hz)
+      have htailS : ∀ z ∈ tail, z ∈ S := fun z hz => by
+        rcases htailTJ z hz with ⟨t, _, rfl⟩
+        exact t.property
+      by_cases htail_min : IsTitsMinLen S tail.length tail.prod
+      · rcases tits_minLen_step hBN haS htail_min with hgt | ⟨k', hk', hlt⟩
+        · exact absurd (by simpa only [List.length_cons, List.prod_cons] using hgt) hnot
+        · obtain ⟨l₁, l₂, u, _, htail_eq, hdel⟩ :=
+            tits_exchange hBN tail htailS htail_min a haS k' hk' hlt
+          refine ⟨l₁ ++ l₂, ?_, ?_, by rw [← hdel, List.prod_cons]⟩
+          · have hlen_t := congrArg List.length htail_eq
+            simp only [List.length_append, List.length_cons] at hlen_t ⊢
             omega
-          simp only [l_new, List.length_append, List.length_take]
-          omega
-        exact hr_min l_new.length hnew_len ⟨l_new, rfl, hnew_TJ, hnew_prod⟩
-  -- Since `l` is reduced and represents `s.val` (length 1), `l = [s.val]`, hence `s ∈ J`.
+          · intro y hy
+            apply htailTJ y
+            rw [htail_eq]
+            rcases List.mem_append.mp hy with h1 | h2
+            · exact List.mem_append_left _ h1
+            · exact List.mem_append_right _ (List.mem_cons_of_mem u h2)
+      · obtain ⟨tail', hlen', hTJ', hprod'⟩ := ih htailTJ htail_min
+        exact ⟨a :: tail', Nat.succ_lt_succ hlen',
+          fun z hz => (List.mem_cons.mp hz).elim (· ▸ haTJ) (hTJ' z),
+          by rw [List.prod_cons, hprod', List.prod_cons]⟩
   have hl_min : IsTitsMinLen S r s.val := by
-    have h := hred l.length le_rfl
-    rw [Nat.sub_self, List.drop_zero, hlprod, hlen] at h
-    exact h
-  have hs_min : IsTitsMinLen S 1 s.val := by
-    refine ⟨⟨[s.val], rfl, fun y hy => (List.mem_singleton.mp hy) ▸ s.property,
-      List.prod_singleton⟩, fun j hj ⟨l', hlen', _, hprod'⟩ => ?_⟩
-    have hj0 : j = 0 := by omega
-    subst hj0
-    rw [List.length_eq_zero_iff.mp hlen', List.prod_nil] at hprod'
-    exact tits_s_ne_one hBN s.property hprod'.symm
-  have hr1 : r = 1 := titsMinLen_unique hl_min hs_min
-  rw [hr1] at hlen
+    rw [← hlen, ← hlprod]
+    by_contra hnot
+    obtain ⟨l', hlen', hTJ', hprod'⟩ := hshorten l hlTJ hnot
+    exact hr_min l'.length (hlen ▸ hlen') ⟨l', rfl, hTJ', hprod'.trans hlprod⟩
+  have hs_min : IsTitsMinLen S 1 s.val :=
+    ⟨⟨[s.val], rfl, fun y hy => (List.mem_singleton.mp hy) ▸ s.property, List.prod_singleton⟩,
+      fun j hj hlen' => by
+        have hj0 : j = 0 := by omega
+        subst hj0
+        exact tits_s_ne_one hBN s.property (isTitsMinLen_zero_iff.mp
+          ⟨hlen', fun _ h => absurd h (Nat.not_lt_zero _)⟩)⟩
+  rw [titsMinLen_unique hl_min hs_min] at hlen
   rcases List.length_eq_one_iff.mp hlen with ⟨a, rfl⟩
   rw [List.prod_singleton] at hlprod
   rcases hlTJ a List.mem_cons_self with ⟨t, htJ, hta⟩
-  have hts : t = s := Subtype.ext (hta.trans hlprod)
-  exact hts ▸ htJ
+  exact (Subtype.ext (hta.trans hlprod) : t = s) ▸ htJ
 
 /-- Every subgroup `P` containing `B` equals the standard parabolic `P_{J_P}`. -/
 private lemma tits_parabolic_eq_of_le (hBN : IsTitsBNPair B N S) (P : Subgroup G) (hBP : B ≤ P) :
@@ -821,14 +724,13 @@ private lemma tits_parabolic_eq_of_le (hBN : IsTitsBNPair B N S) (P : Subgroup G
     obtain ⟨w, hgw, _⟩ := titsBNPair_bruhat_existsUnique hBN g
     obtain ⟨k, hk⟩ := exists_titsMinLen hBN w
     suffices hmem : ∀ k : ℕ, ∀ w : TitsWeylGroup B N, IsTitsMinLen S k w →
-        ∀ x ∈ P, x ∈ bruhatDoubleCoset B N w → w ∈ Subgroup.closure TJ by
-      exact ⟨w, hmem k w hk g hgP hgw, hgw⟩
+        ∀ x ∈ P, x ∈ bruhatDoubleCoset B N w → w ∈ Subgroup.closure TJ from
+      ⟨w, hmem k w hk g hgP hgw, hgw⟩
     intro k
     induction k with
     | zero =>
       intro w hw _ _ _
-      rcases hw.left with ⟨l, hlen, _, rfl⟩
-      rw [List.length_eq_zero_iff.mp hlen, List.prod_nil]
+      rw [isTitsMinLen_zero_iff.mp hw]
       exact Subgroup.one_mem _
     | succ k ih =>
       intro w hw x hxP hxC
@@ -839,82 +741,61 @@ private lemma tits_parabolic_eq_of_le (hBN : IsTitsBNPair B N S) (P : Subgroup G
         omega
       | cons s t =>
         have hsS : s ∈ S := hlS s List.mem_cons_self
-        have htS : ∀ y ∈ t, y ∈ S := fun y hy => hlS y (List.mem_cons_of_mem s hy)
         have ht_len : t.length = k := by
           rw [List.length_cons] at hlen
           omega
-        have ht_min : IsTitsMinLen S k t.prod := by
-          refine ⟨⟨t, ht_len, htS, rfl⟩, fun j hj ⟨l₀, hl₀, hl₀S, hl₀p⟩ => ?_⟩
-          apply hw.right (j + 1) (by omega)
-          exact ⟨s :: l₀, by rw [List.length_cons, hl₀], fun y hy =>
-            (List.mem_cons.mp hy).elim (· ▸ hsS) (hl₀S y),
-            by rw [List.prod_cons, hl₀p, ← hprod, List.prod_cons]⟩
+        have hst_eq : s * t.prod = w := by rw [← hprod, List.prod_cons]
+        have ht_min : IsTitsMinLen S k t.prod :=
+          ⟨⟨t, ht_len, fun y hy => hlS y (List.mem_cons_of_mem s hy), rfl⟩, fun j hj hlt =>
+            hw.right (j + 1) (by omega) (hst_eq ▸ hasTitsWordLen_mul_left hsS hlt)⟩
         have hCw_sub : bruhatDoubleCoset B N w ⊆ P := bruhat_subset_of_mem hBP hxP hxC
         obtain ⟨ns, hns⟩ := QuotientGroup.mk_surjective s
         obtain ⟨nt, hnt⟩ := QuotientGroup.mk_surjective t.prod
-        have hst_eq : s * t.prod = w := by rw [← hprod, List.prod_cons]
         have hgt : ∀ j ≤ k, ¬ HasTitsWordLen S j (s * t.prod) := fun j hj =>
           hw.right j (by omega) ∘ (hst_eq ▸ ·)
-        have hconj_in : ∀ b : B, ns.val * b.val * ns.val⁻¹ ∈ P := by
-          intro b
-          have h1 : ns.val * b.val * nt.val ∈ P := hCw_sub (hst_eq ▸
+        have hnsntP : ns.val * nt.val ∈ P := hCw_sub (hst_eq ▸
+          tits_mul_eq_of_gt hBN k s hsS t.prod ht_min hgt _ _
+            (bruhat_mem_of_mk_eq hns) (bruhat_mem_of_mk_eq hnt))
+        obtain ⟨b₀, hb₀⟩ := tits_exists_self_in_sq hBN hsS ns hns
+        have hconjP : ns.val * b₀.val * ns.val⁻¹ ∈ P := by
+          have h1 : ns.val * b₀.val * nt.val ∈ P := hCw_sub (hst_eq ▸
             tits_mul_eq_of_gt hBN k s hsS t.prod ht_min hgt _ _
-              (bruhat_mul_B_right b (bruhat_mem_of_mk_eq hns))
-              (bruhat_mem_of_mk_eq hnt))
-          have h2 : ns.val * nt.val ∈ P := hCw_sub (hst_eq ▸
-            tits_mul_eq_of_gt hBN k s hsS t.prod ht_min hgt _ _
-              (bruhat_mem_of_mk_eq hns)
-              (bruhat_mem_of_mk_eq hnt))
-          have heq : ns.val * b.val * ns.val⁻¹ =
-              (ns.val * b.val * nt.val) * (ns.val * nt.val)⁻¹ := by
+              (bruhat_mul_B_right b₀ (bruhat_mem_of_mk_eq hns)) (bruhat_mem_of_mk_eq hnt))
+          have heq : ns.val * b₀.val * ns.val⁻¹ =
+              (ns.val * b₀.val * nt.val) * (ns.val * nt.val)⁻¹ := by
             simp [mul_assoc]
           rw [heq]
-          exact P.mul_mem h1 (P.inv_mem h2)
-        obtain ⟨b₀, hb₀⟩ := tits_exists_self_in_sq hBN hsS ns hns
-        have hCs_sub : bruhatDoubleCoset B N s ⊆ P := bruhat_subset_of_mem hBP (hconj_in b₀) hb₀
-        have hnsP : ns.val ∈ P := hCs_sub (bruhat_mem_of_mk_eq hns)
-        have hs_in : s ∈ TJ := ⟨⟨s, hsS⟩, ⟨ns, hns, hnsP⟩, rfl⟩
+          exact P.mul_mem h1 (P.inv_mem hnsntP)
+        have hnsP : ns.val ∈ P :=
+          bruhat_subset_of_mem hBP hconjP hb₀ (bruhat_mem_of_mk_eq hns)
         have hntP : nt.val ∈ P := by
-          have h2 : ns.val * nt.val ∈ P := hCw_sub (hst_eq ▸
-            tits_mul_eq_of_gt hBN k s hsS t.prod ht_min hgt _ _
-              (bruhat_mem_of_mk_eq hns)
-              (bruhat_mem_of_mk_eq hnt))
-          have heq : nt.val = ns.val⁻¹ * (ns.val * nt.val) := by simp
-          rw [heq]
-          exact P.mul_mem (P.inv_mem hnsP) h2
-        have ht_in : t.prod ∈ Subgroup.closure TJ :=
-          ih t.prod ht_min nt.val hntP (bruhat_mem_of_mk_eq hnt)
+          simpa using P.mul_mem (P.inv_mem hnsP) hnsntP
         rw [← hst_eq]
-        exact Subgroup.mul_mem _ (Subgroup.subset_closure hs_in) ht_in
+        exact Subgroup.mul_mem _ (Subgroup.subset_closure ⟨⟨s, hsS⟩, ⟨ns, hns, hnsP⟩, rfl⟩)
+          (ih t.prod ht_min nt.val hntP (bruhat_mem_of_mk_eq hnt))
   · -- Reverse inclusion `P_{J_P} ≤ P` by closure induction on `⟨TJ⟩`.
     rintro g ⟨w, hw, hgw⟩
-    have hsub : ∀ u ∈ Subgroup.closure TJ, bruhatDoubleCoset B N u ⊆ P := by
-      intro u hu
-      refine Subgroup.closure_induction (p := fun y _ => bruhatDoubleCoset B N y ⊆ P)
-        ?_ ?_ ?_ ?_ hu
-      · rintro _ ⟨s, ⟨ns, hns, hnsP⟩, rfl⟩
-        exact bruhat_subset_of_mem hBP hnsP (bruhat_mem_of_mk_eq hns)
-      · intro x hx
-        exact hBP ((bruhat_one_iff x).mp hx)
-      · intro u₁ u₂ _ _ h1 h2 x hx
-        rcases hx with ⟨b₁, b₂, nu, hnu, rfl⟩
-        obtain ⟨n₁, hn₁⟩ := QuotientGroup.mk_surjective u₁
-        obtain ⟨n₂, hn₂⟩ := QuotientGroup.mk_surjective u₂
-        have hrel : (n₁ * n₂)⁻¹ * nu ∈ B.subgroupOf N := by
-          rw [← QuotientGroup.eq, QuotientGroup.mk_mul, hn₁, hn₂, hnu]
-        have hnuP : nu.val ∈ P := by
-          have heq : nu.val = n₁.val * n₂.val * ((n₁ * n₂)⁻¹ * nu).val := by
-            simp [mul_assoc]
-          rw [heq]
-          exact P.mul_mem
-            (P.mul_mem (h1 (bruhat_mem_of_mk_eq hn₁)) (h2 (bruhat_mem_of_mk_eq hn₂))) (hBP hrel)
-        exact P.mul_mem (P.mul_mem (hBP b₁.property) hnuP) (hBP b₂.property)
-      · intro u₁ _ h1 x hx
-        have hinv := bruhat_inv hx
-        rw [inv_inv] at hinv
-        have := P.inv_mem (h1 hinv)
-        rwa [inv_inv] at this
-    exact hsub w hw hgw
+    suffices hsub : ∀ u ∈ Subgroup.closure TJ, bruhatDoubleCoset B N u ⊆ P from hsub w hw hgw
+    intro u hu
+    refine Subgroup.closure_induction (p := fun y _ => bruhatDoubleCoset B N y ⊆ P)
+      ?_ ?_ ?_ ?_ hu
+    · rintro _ ⟨s, ⟨ns, hns, hnsP⟩, rfl⟩
+      exact bruhat_subset_of_mem hBP hnsP (bruhat_mem_of_mk_eq hns)
+    · exact fun x hx => hBP ((bruhat_one_iff x).mp hx)
+    · intro u₁ u₂ _ _ h1 h2 x hx
+      obtain ⟨n₁, hn₁⟩ := QuotientGroup.mk_surjective u₁
+      obtain ⟨n₂, hn₂⟩ := QuotientGroup.mk_surjective u₂
+      have hn12 : (QuotientGroup.mk (n₁ * n₂) : TitsWeylGroup B N) = u₁ * u₂ := by
+        rw [QuotientGroup.mk_mul, hn₁, hn₂]
+      rcases (bruhat_mem_iff_rep hn12 x).mp hx with ⟨b₁, b₂, rfl⟩
+      exact P.mul_mem (P.mul_mem (hBP b₁.property)
+        (P.mul_mem (h1 (bruhat_mem_of_mk_eq hn₁)) (h2 (bruhat_mem_of_mk_eq hn₂))))
+        (hBP b₂.property)
+    · intro u₁ _ h1 x hx
+      have hinv := bruhat_inv hx
+      rw [inv_inv] at hinv
+      have hmem := P.inv_mem (h1 hinv)
+      rwa [inv_inv] at hmem
 
 /-- J. Tits's parabolic subgroup lattice order-isomorphism `Set S ≃o {P // B ≤ P}` (1962). -/
 def titsStandardParabolicOrderIso (hBN : IsTitsBNPair B N S) :
@@ -927,25 +808,20 @@ def titsStandardParabolicOrderIso (hBN : IsTitsBNPair B N S) :
     ext s
     constructor
     · rintro ⟨ns, hns, ⟨w, hw, hnsC⟩⟩
-      have hws : s.val = w := tits_bruhat_eq_of_mem hBN
-        (bruhat_mem_of_mk_eq hns) hnsC
-      exact tits_mem_J_of_mem_closure hBN J s (hws ▸ hw)
+      exact tits_mem_J_of_mem_closure hBN J s
+        ((tits_bruhat_eq_of_mem hBN (bruhat_mem_of_mk_eq hns) hnsC) ▸ hw)
     · intro hsJ
       obtain ⟨ns, hns⟩ := QuotientGroup.mk_surjective s.val
-      exact ⟨ns, hns, ⟨s.val, Subgroup.subset_closure ⟨s, hsJ, rfl⟩,
-        bruhat_mem_of_mk_eq hns⟩⟩
+      exact ⟨ns, hns, ⟨s.val, Subgroup.subset_closure ⟨s, hsJ, rfl⟩, bruhat_mem_of_mk_eq hns⟩⟩
   right_inv P := Subtype.ext (tits_parabolic_eq_of_le hBN P.val P.property).symm
   map_rel_iff' {J₁ J₂} := by
     constructor
     · intro hle s hs1
       obtain ⟨ns, hns⟩ := QuotientGroup.mk_surjective s.val
-      have hmem : ns.val ∈ titsStandardParabolic hBN J₂ :=
-        hle ⟨s.val, Subgroup.subset_closure ⟨s, hs1, rfl⟩,
-          bruhat_mem_of_mk_eq hns⟩
-      rcases hmem with ⟨w, hw, hnsC⟩
-      have hws : s.val = w := tits_bruhat_eq_of_mem hBN
-        (bruhat_mem_of_mk_eq hns) hnsC
-      exact tits_mem_J_of_mem_closure hBN J₂ s (hws ▸ hw)
+      rcases hle ⟨s.val, Subgroup.subset_closure ⟨s, hs1, rfl⟩, bruhat_mem_of_mk_eq hns⟩ with
+        ⟨w, hw, hnsC⟩
+      exact tits_mem_J_of_mem_closure hBN J₂ s
+        ((tits_bruhat_eq_of_mem hBN (bruhat_mem_of_mk_eq hns) hnsC) ▸ hw)
     · rintro hsub g ⟨w, hw, hgw⟩
       refine ⟨w, Subgroup.closure_mono ?_ hw, hgw⟩
       rintro _ ⟨s, hs, rfl⟩
