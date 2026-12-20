@@ -882,25 +882,45 @@ theorem wordSampleSimPair_eq_map (sys : WordTrapdoorPreimageSystem) (n bound : �
   refine PMF.bind_congr_on_support _ _ _ fun s hs => ?_
   simp [hbound s hs, encBitString_apply, BitString.ofFn_ofList (sys.eval_length n keys.1 s)]
 
-/-- Decoding a bounded-length word `PS` oracle reply recovers the encoded typed pair. -/
-theorem eval_bind_take_decodeWordPSReplyList
-    {tLen bound psB : ℕ} {α : Type}
-    {O_w : ProbComp (List Bool)} {O_t : ProbComp (BitString tLen × Option (BoundedWord bound))}
+/-- Encoding the target component of `(sys.toTyped n).sampleSimPair pk` reproduces the word-level
+`sys.wordSampleSimPair n pk` distribution. -/
+theorem eval_toTyped_sampleSimPair (sys : WordTrapdoorPreimageSystem)
+    (n : ℕ) (pk : List Bool) :
+    (ProbComp.eval ((sys.toTyped n).sampleSimPair pk)).map
+        (fun yx => (encBitString (sys.targetLen n) yx.1, yx.2)) =
+      ProbComp.eval (sys.wordSampleSimPair n pk) := by
+  simp only [TrapdoorPreimageSystem.sampleSimPair, WordTrapdoorPreimageSystem.toTyped,
+    WordTrapdoorPreimageSystem.wordSampleSimPair, pmf_norm]
+  refine PMF.bind_congr_on_support _ _ _ fun s _ => ?_
+  simp only [encBitString_apply, BitString.ofFn_ofList (sys.eval_length n pk s)]
+
+/-- Projecting the bounded preimage component of `(toBoundedTyped sys n bound).sampleSimPair pk`
+recovers `(sys.toTyped n).sampleSimPair pk` whenever all sampled preimages fit in `bound`. -/
+theorem toBoundedTyped_sampleSimPair_map (sys : WordTrapdoorPreimageSystem)
+    (n bound : ℕ) {pk : List Bool}
+    (hbound : ∀ s ∈ (ProbComp.eval (sys.samplePreimage n pk)).support, s.length ≤ bound) :
+    (ProbComp.eval ((toBoundedTyped sys n bound).sampleSimPair pk)).map
+        (fun yx => (yx.1, yx.2.map Subtype.val)) =
+      ProbComp.eval ((sys.toTyped n).sampleSimPair pk) := by
+  simp only [TrapdoorPreimageSystem.sampleSimPair, toBoundedTyped,
+    WordTrapdoorPreimageSystem.toTyped, pmf_norm]
+  refine PMF.bind_congr_on_support _ _ _ fun s hs => ?_
+  simp only [dite_eq_left (hbound s hs), Option.map_some]
+
+/-- Truncating to `psB` bits and decoding a word `PS` oracle reply recovers the typed reply
+mapped by `f` whenever every reply of `O_w` has length at most `psB`. -/
+theorem eval_map_take_decodeWordPSReply {tLen psB : ℕ} {Preimage : Type}
+    (f : Option Preimage → Option (List Bool))
+    {O_w : ProbComp (List Bool)} {O_t : ProbComp (BitString tLen × Option Preimage)}
     (hO_bound : ∀ w ∈ (ProbComp.eval O_w).support, w.length ≤ psB)
     (hO_eq : ProbComp.eval O_w =
-      (ProbComp.eval O_t).map fun yx =>
-        encProd encBits (encSilentOption encBits) (encBitString tLen yx.1, yx.2.map Subtype.val))
-    (k : List Bool × Option (List Bool) → PMF α) :
-    (ProbComp.eval O_w).bind
-      (fun yxWord => k (decodeWordPSReplyList tLen (List.take psB yxWord))) =
-    (ProbComp.eval O_t).bind
-      (fun yx => k (encBitString tLen yx.1, yx.2.map Subtype.val)) := by
-  rw [hO_eq, PMF.bind_map]
-  refine PMF.bind_congr_on_support _ _ _ fun yx hyx => ?_
+      (ProbComp.eval O_t).map fun yx => encWordOptPair (encBitString tLen yx.1, f yx.2)) :
+    (ProbComp.eval O_w).map (fun w => decodeWordPSReply tLen (List.take psB w)) =
+      (ProbComp.eval O_t).map fun yx => (yx.1, f yx.2) := by
+  rw [hO_eq, PMF.map_comp]
+  refine PMF.map_congr_on_support _ _ _ fun yx hyx => ?_
   have hlen := hO_bound _ (by rw [hO_eq, PMF.mem_support_map_iff]; exact ⟨yx, hyx, rfl⟩)
-  dsimp only [Function.comp_def]
-  rw [List.take_of_length_le hlen,
-    decodeWordPSReplyList_encProd _ (by simp [encBitString_apply])]
+  simp only [Function.comp_def, List.take_of_length_le hlen, decodeWordPSReply_encProd]
 
 /-- Preimage resistance (`WordPreimageResistant`) implies negligible inverse target-space size
 `2 ^ (-sys.targetLen n)`. -/
@@ -1062,48 +1082,11 @@ theorem eval_sampleDyadicIndex_eq_map_val (budget : ℕ) :
     rintro a b _ _ rfl; rfl
   exact hcast (Nat.sub_add_cancel (dyadicSize_pos budget)).symm
 
-/-- Reduce `wordTargetGame` of a dyadic-guessing word inverter against `Signature.targetExperiment`
-of a uniform-guessing typed inverter on `toBoundedTyped` to matching their inner
-`(pk, yStar, jStar)` distributions. -/
-theorem eval_wordTargetGame_eq_toBoundedTyped_of_dyadic
-    (sys : WordTrapdoorPreimageSystem) (n bound budget : ℕ)
-    (I_w : WordPreimageInverter)
-    (I_t : List Bool → BitString (sys.targetLen n) → ProbComp (Option (BoundedWord bound)))
-    (runW : List Bool → List Bool → ℕ → ProbComp (Option (List Bool)))
-    (runT : List Bool → BitString (sys.targetLen n) → Fin (dyadicSize budget - 1 + 1) →
-      ProbComp (Option (BoundedWord bound)))
-    (hI_w : ∀ pk y, I_w n (pk, y) = (do
-      let jVal ← ProbComp.sampleDyadicIndex budget
-      runW pk y jVal))
-    (hI_t : ∀ pk y, I_t pk y = (do
-      let jStar ← ProbComp.unifFin (dyadicSize budget - 1)
-      runT pk y jStar))
-    (hmatch : ∀ pk sk, (pk, sk) ∈ (ProbComp.eval (sys.keyGen n)).support →
-      ∀ (yStar : BitString (sys.targetLen n)) (jStar : Fin (dyadicSize budget - 1 + 1)),
-        (ProbComp.eval (runW pk (encBitString (sys.targetLen n) yStar) jStar.val)).bind
-          (fun xOpt => PMF.pure (sys.wordCheck n pk (encBitString (sys.targetLen n) yStar) xOpt)) =
-        (ProbComp.eval (runT pk yStar jStar)).bind
-          (fun xOpt => PMF.pure ((toBoundedTyped sys n bound).check pk yStar xOpt))) :
-    ProbComp.eval (wordTargetGame sys I_w n) =
-      ProbComp.eval (Signature.targetExperiment (toBoundedTyped sys n bound).toRawScheme
-        (fun _ => ProbComp.uniform (BitString (sys.targetLen n))) I_t) := by
-  simp only [wordTargetGame, Signature.targetExperiment, TrapdoorPreimageSystem.toRawScheme,
-    toBoundedTyped, hI_w, hI_t, ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-    ProbComp.eval_unifFin, BitString.eval_sampleList, BitString.uniformList, pmf_norm,
-    eval_sampleDyadicIndex_eq_map_val]
-  refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys =>
-    PMF.bind_congr_on_support _ _ _ fun yStar _ =>
-      PMF.bind_congr_on_support _ _ _ fun jStar _ =>
-        hmatch pk sk hkeys yStar jStar
-
 /-- Combined per-parameter length bound covering `sysInvBound`, `sys.samplePreimage`, and
 extracted preimages from replayed `savedWordReplay` / `savedCoinForger` outputs. -/
 theorem exists_savedWordReplay_forgePreimage_le (sys : WordTrapdoorPreimageSystem)
-    {keyC keyD c d k : ℕ} {Control : Type}
+    {keyC keyD c d k : ℕ} {Control : Type} [Finite Control]
     (machine : Turing.MultiTapePTM k Bool Control Bool)
-    (hreplay : IsOraclePPTOn ROMSignature.encReplayInput (encProd encBits encBits)
-      (ROMSignature.savedWordReplay machine (fun op w => ProbOracleComp.query (op, w))
-        c d keyC keyD))
     (extract : ℕ → List Bool → Option (List Bool))
     (hextract_le : ∀ n w x, extract n w = some x → x.length ≤ w.length) :
     ∃ bound : ℕ → ℕ,
@@ -1131,6 +1114,7 @@ theorem exists_savedWordReplay_forgePreimage_le (sys : WordTrapdoorPreimageSyste
             ((ROMSignature.savedCoinForger machine (encBitString (sys.targetLen n))
               c d keyC keyD n).forge keys.1 coins) s).support →
           ∀ x, extract n res.2 = some x → x.length ≤ bound n) := by
+  have hreplay := ROMSignature.isOraclePPTOn_savedWordReplay machine c d keyC keyD
   obtain ⟨keyBound, _, _, _, hkeyLen, _, _⟩ := sys.exists_bounds
   obtain ⟨cOut, dOut, hout⟩ := hreplay.length_le
   let inBound (n : ℕ) := 2 * n + 4 + 2 * keyBound n + savedCoinBudget c d keyC keyD n
