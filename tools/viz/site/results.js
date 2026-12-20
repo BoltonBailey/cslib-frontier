@@ -397,7 +397,11 @@
         links.push(`<a href="${esc(b.url)}" target="_blank" rel="noopener">Paper ↗</a>`);
       }
       if (bibKey) links.push(`<a href="${esc(V.apiRef(bibKey))}"><code>[${esc(bibKey)}]</code></a>`);
-      if (b.line && meta.repoUrl) links.push(`<a href="${esc(V.source("references.bib", b.line))}">bib#L${int(b.line)}</a>`);
+      if (b.line && meta.repoUrl) {
+        const bibFile = b.file || "references.bib";
+        const bibLabel = bibFile === "references.bib" ? `bib#L${int(b.line)}` : `${bibFile}#L${int(b.line)}`;
+        links.push(`<a href="${esc(V.source(bibFile, b.line))}">${esc(bibLabel)}</a>`);
+      }
     } else if (bibKey) {
       links.push(`<a href="${esc(V.apiRef(bibKey))}"><code>[${esc(bibKey)}]</code></a>`);
       if (meta.repoUrl) links.push(`<a href="${esc(V.source("references.bib"))}">references.bib</a>`);

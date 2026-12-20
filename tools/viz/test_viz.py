@@ -951,6 +951,43 @@ class RepoMetadataAndTrust(unittest.TestCase):
             self.assertEqual(g["authors"], "Goles, Fogelman-Soulié & Pellegrin")
             self.assertIn("–", g["title"])
             self.assertEqual(g["iacr"], "2020/123")
+            self.assertEqual(r["file"], "references.bib")
+
+    def test_bib_sharded_loading_and_duplicate_key_rejection(self):
+        import repo_meta as rm
+        with tempfile.TemporaryDirectory() as tmpdir:
+            repo = Path(tmpdir)
+            (repo / "references.bib").write_text(
+                "@article{Middle2020,\n  author = {Miller, Ada},\n  title = {Middle},\n  year = {2020}\n}\n",
+                encoding="utf-8",
+            )
+            bib_dir = repo / "bib"
+            bib_dir.mkdir()
+            (bib_dir / "crypto.bib").write_text(
+                "@article{Zeta2025,\n  author = {Zhang, Bo},\n  title = {Zeta},\n  year = {2025}\n}\n",
+                encoding="utf-8",
+            )
+            (bib_dir / "complexity.bib").write_text(
+                "@article{Alpha2024,\n  author = {Alon, Noga},\n  title = {Alpha},\n  year = {2024}\n}\n",
+                encoding="utf-8",
+            )
+            bib = rm.parse_bib(repo)
+            self.assertEqual(list(bib), ["Alpha2024", "Middle2020", "Zeta2025"])
+            self.assertEqual(bib["Alpha2024"]["file"], "bib/complexity.bib")
+            self.assertEqual(bib["Middle2020"]["file"], "references.bib")
+            self.assertEqual(bib["Zeta2025"]["file"], "bib/crypto.bib")
+
+            (bib_dir / "dup.bib").write_text(
+                "@article{middle2020,\n  author = {Dup},\n  title = {Dup},\n  year = {2020}\n}\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "Duplicate BibTeX key `middle2020`"):
+                rm.parse_bib(repo)
+            (bib_dir / "dup.bib").unlink()
+            outside = repo / "outside.bib"
+            outside.write_text("@article{Out2026,\n  title = {Out},\n  year = {2026}\n}\n", encoding="utf-8")
+            (bib_dir / "link.bib").symlink_to(outside)
+            self.assertNotIn("Out2026", rm.parse_bib(repo))
 
     def test_bib_corporate_authors_tex_math_boundaries_and_live_bib(self):
         import repo_meta as rm

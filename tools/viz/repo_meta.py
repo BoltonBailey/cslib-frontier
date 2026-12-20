@@ -391,85 +391,114 @@ def _parse_bib_fields(body: str) -> dict[str, str]:
     return fields
 
 
-def parse_bib(repo: Path) -> dict[str, dict]:
-    """Parse `references.bib` into formatted citation records keyed by BibTeX key."""
+def _discover_bib_files(repo: Path) -> list[tuple[str, Path]]:
+    """Return `(repo_rel, path)` pairs for `references.bib` plus sorted `bib/*.bib` shards."""
+    found: list[tuple[str, Path]] = []
     bib_path = repo / "references.bib"
-    if not bib_path.is_file():
+    if bib_path.is_file() and not bib_path.is_symlink():
+        found.append(("references.bib", bib_path))
+    shard_dir = repo / "bib"
+    if shard_dir.is_dir() and not shard_dir.is_symlink():
+        for shard in sorted(shard_dir.glob("*.bib"), key=lambda p: p.name):
+            if shard.is_file() and not shard.is_symlink():
+                found.append((f"bib/{shard.name}", shard))
+    return found
+
+
+def parse_bib(repo: Path) -> dict[str, dict]:
+    """Parse `references.bib` and optional `bib/*.bib` shards into formatted citation records.
+
+    Loads `references.bib` (if present) followed by `bib/*.bib` in deterministic filename order,
+    rejects duplicate case-folded keys across files, records each entry's `file` and `line`, and
+    returns entries sorted deterministically by case-folded BibTeX key.
+    """
+    bib_files = _discover_bib_files(repo)
+    if not bib_files:
         return {}
-    text = bib_path.read_text(encoding="utf-8", errors="replace")
-    # Precompute line offsets for O(log N) line lookups.
     out: dict[str, dict] = {}
-    matches = list(_BIB_ENTRY_RE.finditer(text))
-    line_no = 1
-    prev_pos = 0
-    for idx, m in enumerate(matches):
-        etype = m.group(1).lower()
-        if etype in ("comment", "preamble", "string"):
-            continue
-        key = m.group(2)
-        line_no += text.count("\n", prev_pos, m.start())
-        prev_pos = m.start()
-        end_pos = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
-        fields = _parse_bib_fields(text[m.end():end_pos])
-        authors = _format_authors(fields.get("author") or fields.get("editor") or "")
-        title = clean_tex(fields.get("title", ""))
-        year = clean_tex(fields.get("year", ""))
-        venue_raw = (
-            fields.get("journal")
-            or fields.get("booktitle")
-            or fields.get("series")
-            or fields.get("publisher")
-            or fields.get("school")
-            or fields.get("institution")
-            or fields.get("howpublished")
-            or ""
-        )
-        venue = clean_tex(venue_raw)
-        doi = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", fields.get("doi", "").strip()).strip()
-        eprint = fields.get("eprint", "").strip()
-        arch = fields.get("archiveprefix", "").strip().lower()
-        note_raw = fields.get("note", "")
-        note = clean_tex(note_raw)
-        arxiv = ""
-        iacr = ""
-        if eprint and (arch == "arxiv" or re.match(r"^(\d{4}\.\d{4,5}|[a-z-]+/\d{7})", eprint)):
-            arxiv = re.sub(r"^arXiv:", "", eprint, flags=re.I)
-        elif eprint and arch in ("iacr", "cryptology eprint archive"):
-            iacr = eprint
-        if not arxiv:
-            am = _ARXIV_IN_TEXT_RE.search(fields.get("howpublished", "") + " " + note_raw)
-            if am:
-                arxiv = am.group(1)
-        if not iacr:
-            im = _IACR_IN_TEXT_RE.search(fields.get("howpublished", "") + " " + note_raw)
-            if im:
-                iacr = im.group(1)
-        url = clean_tex(fields.get("url", ""))
-        if not url and not doi and not arxiv and not iacr:
-            um = _URL_IN_TEXT_RE.search(fields.get("howpublished", "") + " " + note_raw)
-            if um:
-                url = um.group(0).rstrip(".;:")
-        rec: dict = {
-            "line": line_no,
-            "authors": authors,
-            "title": title,
-            "year": year,
-            "ref": f"ref_{key}",
-        }
-        if venue:
-            rec["venue"] = venue
-        if doi:
-            rec["doi"] = doi
-        if arxiv:
-            rec["arxiv"] = arxiv
-        if iacr:
-            rec["iacr"] = iacr
-        if url and url.startswith(("https://", "http://")):
-            rec["url"] = url
-        if note:
-            rec["note"] = note
-        out[key] = rec
-    return out
+    seen_folded: dict[str, tuple[str, str, int]] = {}
+    for rel, bib_path in bib_files:
+        text = bib_path.read_text(encoding="utf-8", errors="replace")
+        matches = list(_BIB_ENTRY_RE.finditer(text))
+        line_no = 1
+        prev_pos = 0
+        for idx, m in enumerate(matches):
+            etype = m.group(1).lower()
+            if etype in ("comment", "preamble", "string"):
+                continue
+            key = m.group(2)
+            line_no += text.count("\n", prev_pos, m.start())
+            prev_pos = m.start()
+            folded = key.casefold()
+            if folded in seen_folded:
+                first_key, first_rel, first_line = seen_folded[folded]
+                raise ValueError(
+                    f"Duplicate BibTeX key `{key}` in {rel}:{line_no} "
+                    f"(conflicts with `{first_key}` in {first_rel}:{first_line})"
+                )
+            seen_folded[folded] = (key, rel, line_no)
+            end_pos = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
+            fields = _parse_bib_fields(text[m.end():end_pos])
+            authors = _format_authors(fields.get("author") or fields.get("editor") or "")
+            title = clean_tex(fields.get("title", ""))
+            year = clean_tex(fields.get("year", ""))
+            venue_raw = (
+                fields.get("journal")
+                or fields.get("booktitle")
+                or fields.get("series")
+                or fields.get("publisher")
+                or fields.get("school")
+                or fields.get("institution")
+                or fields.get("howpublished")
+                or ""
+            )
+            venue = clean_tex(venue_raw)
+            doi = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", fields.get("doi", "").strip()).strip()
+            eprint = fields.get("eprint", "").strip()
+            arch = fields.get("archiveprefix", "").strip().lower()
+            note_raw = fields.get("note", "")
+            note = clean_tex(note_raw)
+            arxiv = ""
+            iacr = ""
+            if eprint and (arch == "arxiv" or re.match(r"^(\d{4}\.\d{4,5}|[a-z-]+/\d{7})", eprint)):
+                arxiv = re.sub(r"^arXiv:", "", eprint, flags=re.I)
+            elif eprint and arch in ("iacr", "cryptology eprint archive"):
+                iacr = eprint
+            if not arxiv:
+                am = _ARXIV_IN_TEXT_RE.search(fields.get("howpublished", "") + " " + note_raw)
+                if am:
+                    arxiv = am.group(1)
+            if not iacr:
+                im = _IACR_IN_TEXT_RE.search(fields.get("howpublished", "") + " " + note_raw)
+                if im:
+                    iacr = im.group(1)
+            url = clean_tex(fields.get("url", ""))
+            if not url and not doi and not arxiv and not iacr:
+                um = _URL_IN_TEXT_RE.search(fields.get("howpublished", "") + " " + note_raw)
+                if um:
+                    url = um.group(0).rstrip(".;:")
+            rec: dict = {
+                "file": rel,
+                "line": line_no,
+                "authors": authors,
+                "title": title,
+                "year": year,
+                "ref": f"ref_{key}",
+            }
+            if venue:
+                rec["venue"] = venue
+            if doi:
+                rec["doi"] = doi
+            if arxiv:
+                rec["arxiv"] = arxiv
+            if iacr:
+                rec["iacr"] = iacr
+            if url and url.startswith(("https://", "http://")):
+                rec["url"] = url
+            if note:
+                rec["note"] = note
+            out[key] = rec
+    return {k: out[k] for k in sorted(out, key=lambda k: (k.casefold(), k))}
 
 
 # --------------------------------------------------------------------------------------------

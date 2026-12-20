@@ -560,6 +560,219 @@ class EndToEndAndCliTests(unittest.TestCase):
             self.assertIn("`brandnew26` does not match any entry", err.getvalue())
 
 
+class ShardedBibliographyTests(unittest.TestCase):
+    def _write_minimal_sources(self, root: Path, content: str) -> None:
+        (root / "manual").mkdir(parents=True, exist_ok=True)
+        (root / "manual" / "sources.md").write_text(content, encoding="utf-8")
+
+    def test_loads_references_bib_plus_sorted_bib_shards_deterministically(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "references.bib").write_text(
+                "@article{Middle2020,\n"
+                "  author = {Miller, Ada},\n"
+                "  title  = {Middle Paper},\n"
+                "  year   = {2020}\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            bib_dir = root / "bib"
+            bib_dir.mkdir()
+            (bib_dir / "crypto.bib").write_text(
+                "@inproceedings{Zeta2025,\n"
+                "  author    = {Zhang, Bo},\n"
+                "  title     = {Zero-Knowledge Shard},\n"
+                "  booktitle = {CRYPTO},\n"
+                "  year      = {2025},\n"
+                "  doi       = {10.1007/978-3-031-00001-0_1}\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            (bib_dir / "complexity.bib").write_text(
+                "@article{Alpha2024,\n"
+                "  author = {Alon, Noga},\n"
+                "  title  = {Alpha Complexity Shard},\n"
+                "  year   = {2024},\n"
+                "  eprint = {2401.99999},\n"
+                "  archivePrefix = {arXiv}\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            self._write_minimal_sources(
+                root,
+                "# Sources\n\n"
+                '<a id="alpha24"></a>\n## alpha24\n\n'
+                "Noga Alon.\n*Alpha Complexity Shard*, arXiv:2401.99999, 2024.\n\n"
+                '<a id="zeta25"></a>\n## zeta25\n\n'
+                "Bo Zhang.\n*Zero-Knowledge Shard*, https://doi.org/10.1007/978-3-031-00001-0_1 .\n",
+            )
+            mod = root / "CslibFrontier" / "Crypto" / "ShardDemo.lean"
+            mod.parent.mkdir(parents=True)
+            mod.write_text("/-! Cites [Alpha2024] and [Zeta2025]. -/\n", encoding="utf-8")
+
+            export_path = root / "export.json"
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = cbs.main(["--root", str(root), "--check", "--export-json", str(export_path)])
+            self.assertEqual((rc, err.getvalue()), (0, ""))
+            self.assertIn("3 bibliography entries (3 files)", out.getvalue())
+
+            exported = json.loads(export_path.read_text(encoding="utf-8"))
+            self.assertEqual(
+                exported["summary"]["bib_files"],
+                ["references.bib", "bib/complexity.bib", "bib/crypto.bib"],
+            )
+            self.assertEqual(
+                [e["key"] for e in exported["entries"]],
+                ["Alpha2024", "Middle2020", "Zeta2025"],
+            )
+            by_key = {e["key"]: e for e in exported["entries"]}
+            self.assertEqual(by_key["Alpha2024"]["file"], "bib/complexity.bib")
+            self.assertEqual(by_key["Middle2020"]["file"], "references.bib")
+            self.assertEqual(by_key["Zeta2025"]["file"], "bib/crypto.bib")
+            self.assertEqual(by_key["Zeta2025"]["citing_modules"], ["CslibFrontier/Crypto/ShardDemo.lean"])
+            self.assertEqual(by_key["Alpha2024"]["source_notes"][0]["source_id"], "alpha24")
+            self.assertEqual(by_key["Zeta2025"]["source_notes"][0]["source_id"], "zeta25")
+
+            # Verify tools/viz/repo_meta.py loads the same sharded layout deterministically.
+            viz_dir = cbs.ROOT / "tools" / "viz"
+            sys.path.insert(0, str(viz_dir))
+            try:
+                import repo_meta as rm  # noqa: E402
+            finally:
+                if sys.path and sys.path[0] == str(viz_dir):
+                    sys.path.pop(0)
+            viz_bib = rm.parse_bib(root)
+            self.assertEqual(list(viz_bib), ["Alpha2024", "Middle2020", "Zeta2025"])
+            self.assertEqual(viz_bib["Alpha2024"]["file"], "bib/complexity.bib")
+            self.assertEqual(viz_bib["Alpha2024"]["line"], 1)
+            self.assertEqual(viz_bib["Middle2020"]["file"], "references.bib")
+            self.assertEqual(viz_bib["Zeta2025"]["file"], "bib/crypto.bib")
+            self.assertEqual(viz_bib["Zeta2025"]["doi"], "10.1007/978-3-031-00001-0_1")
+
+    def test_rejects_cross_file_duplicate_keys_and_identifiers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "references.bib").write_text(
+                "@article{Regev2009,\n"
+                "  author = {Regev, Oded},\n"
+                "  title  = {On Lattices},\n"
+                "  year   = {2009},\n"
+                "  doi    = {10.1145/1568318.1568324}\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            bib_dir = root / "bib"
+            bib_dir.mkdir()
+            (bib_dir / "crypto.bib").write_text(
+                "@article{DuplicateDoi2009,\n"
+                "  author = {Regev, Oded},\n"
+                "  title  = {On Lattices Copy},\n"
+                "  year   = {2009},\n"
+                "  doi    = {10.1145/1568318.1568324}\n"
+                "}\n\n"
+                "@article{regev2009,\n"
+                "  author = {Regev, Oded},\n"
+                "  title  = {Case Folded Duplicate},\n"
+                "  year   = {2009}\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            self._write_minimal_sources(root, "# Sources\n")
+
+            index = cbs.analyze(root=root)
+            self.assertTrue(
+                any(
+                    "bib/crypto.bib:" in e
+                    and "duplicate key `regev2009`" in e
+                    and "references.bib:1" in e
+                    for e in index.errors
+                ),
+                index.errors,
+            )
+            self.assertTrue(
+                any(
+                    "duplicate DOI `10.1145/1568318.1568324`" in e
+                    and "references.bib:L1" in e
+                    and "bib/crypto.bib:L1" in e
+                    for e in index.errors
+                ),
+                index.errors,
+            )
+
+            viz_dir = cbs.ROOT / "tools" / "viz"
+            sys.path.insert(0, str(viz_dir))
+            try:
+                import repo_meta as rm  # noqa: E402
+            finally:
+                if sys.path and sys.path[0] == str(viz_dir):
+                    sys.path.pop(0)
+            with self.assertRaisesRegex(ValueError, "Duplicate BibTeX key `regev2009`"):
+                rm.parse_bib(root)
+
+    def test_rejects_unsorted_shard_nested_shard_and_symlinked_shard(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "references.bib").write_text(
+                "@book{Base2020, title = {Base}, year = {2020}}\n",
+                encoding="utf-8",
+            )
+            bib_dir = root / "bib"
+            (bib_dir / "nested").mkdir(parents=True)
+            (bib_dir / "misc.bib").write_text(
+                "@book{Zeta2020, title = {Z}, year = {2020}}\n"
+                "@book{Alpha2020, title = {A}, year = {2020}}\n",
+                encoding="utf-8",
+            )
+            (bib_dir / "nested" / "sub.bib").write_text(
+                "@book{Sub2020, title = {S}, year = {2020}}\n",
+                encoding="utf-8",
+            )
+            outside = root / "outside.bib"
+            outside.write_text("@book{Out2020, title = {O}, year = {2020}}\n", encoding="utf-8")
+            (bib_dir / "link.bib").symlink_to(outside)
+            self._write_minimal_sources(root, "# Sources\n")
+
+            index = cbs.analyze(root=root)
+            self.assertTrue(any("bib/misc.bib:2:" in e and "sorted" in e for e in index.errors), index.errors)
+            self.assertTrue(any("nested bibliography shards" in e for e in index.errors), index.errors)
+            self.assertTrue(any("bib/link.bib: bibliography shard must not be a symlink" in e for e in index.errors), index.errors)
+
+    def test_explicit_bib_override_stays_isolated_and_shards_only_layout_works(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bib_dir = root / "bib"
+            bib_dir.mkdir()
+            (bib_dir / "crypto.bib").write_text(
+                "@article{ShardOnly2026,\n"
+                "  author = {Doe, Jane},\n"
+                "  title  = {Shard Only Entry},\n"
+                "  year   = {2026}\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            custom = root / "single.bib"
+            custom.write_text(
+                "@article{SingleOnly2026,\n"
+                "  author = {Smith, Alex},\n"
+                "  title  = {Single Override},\n"
+                "  year   = {2026}\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            self._write_minimal_sources(root, "# Sources\n")
+
+            # Without references.bib, shards alone still load cleanly.
+            shard_index = cbs.analyze(root=root)
+            self.assertEqual(shard_index.errors, [])
+            self.assertEqual([e.key for e in shard_index.bib_entries], ["ShardOnly2026"])
+
+            # Passing `--bib` without `--bib-dir` loads only that file.
+            single_index = cbs.analyze(root=root, bib_path=custom)
+            self.assertEqual(single_index.errors, [])
+            self.assertEqual([e.key for e in single_index.bib_entries], ["SingleOnly2026"])
+
+
 class CommittedBibliographyTests(unittest.TestCase):
     def test_committed_bibliography_and_sources_pass_check(self) -> None:
         index = cbs.analyze(cbs.ROOT, include_citations=False)
