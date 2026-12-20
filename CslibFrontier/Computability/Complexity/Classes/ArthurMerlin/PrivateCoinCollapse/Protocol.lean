@@ -35,9 +35,6 @@ All definitions and theorems in this module are original formalizations.
 * `Cslib.Complexity.PrivateCoinCollapse.msg1OfCoins`, `verifierAccepts`, `honestProver`.
 -/
 
-set_option autoImplicit false
-set_option relaxedAutoImplicit false
-
 public section
 
 namespace Cslib.Complexity.PrivateCoinCollapse
@@ -599,7 +596,6 @@ structure Msg2 (q m : ℕ) where
 preimages in Batch B (`|S_pool| < 2^(ℓ - B)`) using only `msg : Msg1`. -/
 @[expose] noncomputable def honestProver (spec : InstanceSpec) (msg : Msg1 spec.q spec.m spec.P) :
     Msg2 spec.q spec.m :=
-  open Classical in
   let defaultPair : Fin spec.q × BitString spec.m := (⟨0, spec.hq⟩, fun _ => false)
   let aEntry (a : Fin (paramNA spec.q)) (i : Fin spec.q) :
       Bool × (Fin spec.q × BitString spec.m) :=

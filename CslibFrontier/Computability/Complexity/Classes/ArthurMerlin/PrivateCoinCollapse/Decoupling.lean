@@ -54,9 +54,6 @@ All definitions and theorems in this module are original formalizations.
   `exp_neg_four_log_le`.
 -/
 
-set_option autoImplicit false
-set_option relaxedAutoImplicit false
-
 public section
 
 namespace Cslib.Complexity.PrivateCoinCollapse

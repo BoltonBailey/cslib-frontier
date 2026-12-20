@@ -32,9 +32,6 @@ Provides reusable utilities shared by the completeness and soundness proofs of t
 All definitions and theorems in this module are original formalizations.
 -/
 
-set_option autoImplicit false
-set_option relaxedAutoImplicit false
-
 public section
 
 namespace Cslib.Complexity.PrivateCoinCollapse
@@ -866,11 +863,10 @@ lemma verifierAccepts_eq_false_of_real_bounds (spec : InstanceSpec)
   exact decide_eq_false (not_le_of_gt hnat)
 
 /-- Single-coordinate Batch-A honest response. -/
-@[expose] noncomputable def aHonestCoord (spec : InstanceSpec)
+@[expose] def aHonestCoord (spec : InstanceSpec)
     (piCoins : Fin (paramNpi spec.q spec.P) → PiTrialCoins spec.q spec.m spec.P)
     (j : Fin (paramR spec.q)) (i : Fin spec.q) (r : BitString spec.m)
     (H : BitString (paramWH spec.q spec.m)) (u : BitString (paramWu spec.q spec.m)) : Bool :=
-  open Classical in
   let ys := spec.Q i r
   if _ha : isActive spec piCoins j ys = true then
     let L := ellNat spec piCoins j (spec.tagOf ys)
@@ -881,7 +877,7 @@ lemma verifierAccepts_eq_false_of_real_bounds (spec : InstanceSpec)
   else spec.smallAns ys
 
 /-- Single-trial Batch-A answer produced by `honestProver`. -/
-@[expose] noncomputable def aHonest (spec : InstanceSpec)
+@[expose] def aHonest (spec : InstanceSpec)
     (piCoins : Fin (paramNpi spec.q spec.P) → PiTrialCoins spec.q spec.m spec.P)
     (j : Fin (paramR spec.q)) (ac : ATrialCoins spec.q spec.m) (i : Fin spec.q) : Bool :=
   aHonestCoord spec piCoins j i ac.rand (ac.hashSeeds i) (ac.hashTargets i)
@@ -891,7 +887,6 @@ lemma verifierAccepts_eq_false_of_real_bounds (spec : InstanceSpec)
     (piCoins : Fin (paramNpi spec.q spec.P) → PiTrialCoins spec.q spec.m spec.P)
     (j : Fin (paramR spec.q)) (i_b : Fin spec.q) (r_b : BitString spec.m)
     (s : BitString (paramWH spec.q spec.m)) : Bool :=
-  open Classical in
   let ys := spec.Q i_b r_b
   if _ha : isActive spec piCoins j ys = true then
     let L := ellNat spec piCoins j (spec.tagOf ys)
@@ -915,16 +910,12 @@ private lemma honestProver_a_some (spec : InstanceSpec) (msg : Msg1 spec.q spec.
     (H : BitString (L + paramMtot spec.q spec.m - 1)) (u : BitString L)
     (hmsg : msg.aActive a i = some (ys, List.ofFn H, List.ofFn u)) :
     ((honestProver spec msg).aHat a i, (honestProver spec msg).aWit a i) =
-      (open Classical in
-       if h : 2 ^ (L + paramB spec.q) ≤ #(spool spec ys) ∧
-           ∃ p ∈ spool spec ys, toeplitzMul H (embedIdx spec.q spec.m p.1 p.2) = u then
-         (true, Classical.choose h.2)
-       else (false, (⟨0, spec.hq⟩, fun _ => false))) := by
+      if h : 2 ^ (L + paramB spec.q) ≤ #(spool spec ys) ∧
+          ∃ p ∈ spool spec ys, toeplitzMul H (embedIdx spec.q spec.m p.1 p.2) = u then
+        (true, Classical.choose h.2)
+      else (false, (⟨0, spec.hq⟩, fun _ => false)) := by
   subst hL
-  dsimp only [honestProver]
-  rw [hmsg]
-  dsimp only
-  simp only [BitString.ofList_ofFn]
+  simp only [honestProver, hmsg, BitString.ofList_ofFn]
 
 private lemma honestProver_b_some (spec : InstanceSpec) (msg : Msg1 spec.q spec.m spec.P)
     (b : Fin (paramNB spec.q)) (ys : List Bool × ℕ) (L : ℕ)
@@ -932,22 +923,17 @@ private lemma honestProver_b_some (spec : InstanceSpec) (msg : Msg1 spec.q spec.
     (H : BitString (L + paramMtot spec.q spec.m - 1)) (u : BitString L)
     (hmsg : msg.bActive b = some (ys, List.ofFn H, List.ofFn u)) :
     (honestProver spec msg).bGuess b =
-      (open Classical in
-       if h : #(spool spec ys) < 2 ^ (L - paramB spec.q) ∧
-           ∃ p ∈ spool spec ys, toeplitzMul H (embedIdx spec.q spec.m p.1 p.2) = u then
-         Classical.choose h.2
-       else (⟨0, spec.hq⟩, fun _ => false)) := by
+      if h : #(spool spec ys) < 2 ^ (L - paramB spec.q) ∧
+          ∃ p ∈ spool spec ys, toeplitzMul H (embedIdx spec.q spec.m p.1 p.2) = u then
+        Classical.choose h.2
+      else (⟨0, spec.hq⟩, fun _ => false) := by
   subst hL
-  dsimp only [honestProver]
-  rw [hmsg]
-  dsimp only
-  simp only [BitString.ofList_ofFn]
+  simp only [honestProver, hmsg, BitString.ofList_ofFn]
 
 theorem tildeA_honestProver_eq (spec : InstanceSpec) (c : Coins spec.q spec.m spec.P)
     (a : Fin (paramNA spec.q)) (i : Fin spec.q) :
     tildeA spec c (honestProver spec (msg1OfCoins spec c)) a i =
       aHonest spec c.piTrials (modIdx (paramR_pos spec.hq) c.jCoin) (c.aTrials a) i := by
-  classical
   dsimp only [tildeA, aHonest, aHonestCoord]
   by_cases ha : isActive spec c.piTrials (modIdx (paramR_pos spec.hq) c.jCoin)
       (spec.Q i (c.aTrials a).rand) = true
@@ -958,11 +944,8 @@ theorem tildeA_honestProver_eq (spec : InstanceSpec) (c : Coins spec.q spec.m sp
       ((c.aTrials a).hashSeeds i)
     let u := takeBits (ellNat_le_Wu spec c.piTrials j (spec.tagOf ys))
       ((c.aTrials a).hashTargets i)
-    have hmsg : (msg1OfCoins spec c).aActive a i = some (ys, List.ofFn H, List.ofFn u) := by
-      dsimp only [msg1OfCoins]; simp only [ha, ↓reduceIte]; rfl
-    have hpro := honestProver_a_some spec (msg1OfCoins spec c) a i ys L rfl H u hmsg
-    have haHat : (honestProver spec (msg1OfCoins spec c)).aHat a i = _ := congrArg Prod.fst hpro
-    have haWit : (honestProver spec (msg1OfCoins spec c)).aWit a i = _ := congrArg Prod.snd hpro
+    have hpro := honestProver_a_some spec (msg1OfCoins spec c) a i ys L rfl H u
+      (by simp only [msg1OfCoins, ha, ↓reduceIte]; rfl)
     simp only [ha, ↓reduceIte, ↓reduceDIte]
     apply Bool.eq_iff_iff.mpr
     simp only [Bool.and_eq_true, decide_eq_true_eq]
@@ -973,12 +956,12 @@ theorem tildeA_honestProver_eq (spec : InstanceSpec) (c : Coins spec.q spec.m sp
           ((honestProver spec (msg1OfCoins spec c)).aWit a i).2) = u ↔
       2 ^ (L + paramB spec.q) ≤ #(spool spec ys) ∧
         ∃ p ∈ spool spec ys, toeplitzMul H (embedIdx spec.q spec.m p.1 p.2) = u
+    have haHat : (honestProver spec (msg1OfCoins spec c)).aHat a i = _ := congrArg Prod.fst hpro
+    have haWit : (honestProver spec (msg1OfCoins spec c)).aWit a i = _ := congrArg Prod.snd hpro
     rw [haHat, haWit]
     split_ifs with hp
     · have hch := Classical.choose_spec hp.2
-      have hQ : spec.Q (Classical.choose hp.2).1 (Classical.choose hp.2).2 = ys :=
-        (Finset.mem_filter.mp hch.1).2
-      exact iff_of_true ⟨⟨rfl, hQ⟩, hch.2⟩ hp
+      exact iff_of_true ⟨⟨rfl, (Finset.mem_filter.mp hch.1).2⟩, hch.2⟩ hp
     · exact iff_of_false (fun h => by cases h.1.1) hp
   · simp only [ha, ↓reduceIte, ↓reduceDIte, Bool.false_eq_true]
 
@@ -986,7 +969,6 @@ theorem zB_honestProver_eq (spec : InstanceSpec) (c : Coins spec.q spec.m spec.P
     (b : Fin (paramNB spec.q)) :
     zB spec c (honestProver spec (msg1OfCoins spec c)) b =
       zHonest spec c.piTrials (modIdx (paramR_pos spec.hq) c.jCoin) (c.bTrials b) := by
-  classical
   dsimp only [zB, zHonest, zHonestCoord]
   by_cases ha : isActive spec c.piTrials (modIdx (paramR_pos spec.hq) c.jCoin)
       (spec.Q (modIdx spec.hq (c.bTrials b).idx) (c.bTrials b).rand) = true
@@ -998,13 +980,10 @@ theorem zB_honestProver_eq (spec : InstanceSpec) (c : Coins spec.q spec.m spec.P
     let H := takeBits (ellNat_seed_le_WH spec c.piTrials j (spec.tagOf ys))
       (c.bTrials b).hashSeed
     let u := toeplitzMul H (embedIdx spec.q spec.m i_b r_b)
-    have hmsg : (msg1OfCoins spec c).bActive b = some (ys, List.ofFn H, List.ofFn u) := by
-      dsimp only [msg1OfCoins]; simp only [ha, ↓reduceIte]; rfl
-    have hpro := honestProver_b_some spec (msg1OfCoins spec c) b ys L rfl H u hmsg
-    simp only [ha, ↓reduceIte, ↓reduceDIte]
-    apply Bool.eq_iff_iff.mpr
-    rw [hpro]
-    split_ifs <;> simp only [decide_eq_true_eq]
+    have hpro := honestProver_b_some spec (msg1OfCoins spec c) b ys L rfl H u
+      (by simp only [msg1OfCoins, ha, ↓reduceIte]; rfl)
+    simp only [ha, ↓reduceIte, ↓reduceDIte, hpro]
+    split_ifs <;> rfl
   · simp only [ha, ↓reduceIte, ↓reduceDIte, Bool.false_eq_true]
 
 end Cslib.Complexity.PrivateCoinCollapse

@@ -371,15 +371,14 @@ private theorem computableInPolyTime_directRunState_struct (ρ : Polynomial ℕ)
   have hL : (encReplayInput p).length =
       2 * p.input.length + 1 + (2 * p.coins.length + 1 + p.advice.length) := by
     simp only [encReplayInput_apply, encReplayInputFields, length_encProd, encBits_apply]
-  have hs : (encAdviceState s).length =
-      2 * (encFiniteConfig s.config).length + 1 + (encHistory s.history).length := by
-    simp only [encAdviceState_apply, encAdviceStateFields, length_encProd]
-  rw [hs]
-  have h1 : (encFiniteConfig s.config).length ≤ cf * (3 * (encReplayInput p).length + 1) :=
-    hcfg.trans (Nat.mul_le_mul_left cf (by lia))
-  have h2 : (encHistory s.history).length ≤ (encReplayInput p).length *
-      (2 * (2 * (encReplayInput p).length + 2 * ρ.eval p.input.length + 2) + 1) :=
-    hhist.trans (Nat.mul_le_mul (by lia) (by lia))
+  rw [show (encAdviceState s).length =
+      2 * (encFiniteConfig s.config).length + 1 + (encHistory s.history).length by
+    simp only [encAdviceState_apply, encAdviceStateFields, length_encProd]]
+  have h1 := (hcf _ _ _ _ hspace).trans
+    (Nat.mul_le_mul_left cf (by lia : _ ≤ 3 * (encReplayInput p).length + 1))
+  have h2 := hhist.trans (Nat.mul_le_mul (by lia) (by lia) :
+    _ ≤ (encReplayInput p).length *
+      (2 * (2 * (encReplayInput p).length + 2 * ρ.eval p.input.length + 2) + 1))
   lia
 
 /-- **The replay is polynomial-time** in the input, the coins and the advice, when the replies are
@@ -433,23 +432,20 @@ theorem mem_MA_of_adviceProver {verifier : α → FunctionOracleComp Unit Bool}
       (∀ h q, (G (w, (h, q))).length ≤ ρ.eval (enc a).length) ∧
       2 / 3 ≤ acceptProb (verifier a) (Prover.ofHistoryFun fun h q => G (w, (h, q)))) :
     A ∈ MA enc := by
-  obtain ⟨k, Control, hfin, M, c, d, hreal⟩ := hppt.exists_halting_polyClock
-  have := hfin
-  obtain ⟨N, hNdef⟩ : ∃ N : Polynomial ℕ, N = 2 * ℓ + 1 := ⟨_, rfl⟩
-  obtain ⟨T, hTdef⟩ : ∃ T : Polynomial ℕ, T = Polynomial.C c * (Polynomial.X + 1) ^ d :=
-    ⟨_, rfl⟩
-  have hT (a : α) : T.eval (enc a).length = c * ((enc a).length + 1) ^ d := by simp [hTdef]
-  have hN (a : α) : N.eval (enc a).length = 2 * ℓ.eval (enc a).length + 1 := by simp [hNdef]
-  obtain ⟨V, hVdef⟩ : ∃ V : α × List Bool → Bool, V = fun z =>
+  obtain ⟨k, Control, _, M, c, d, hreal⟩ := hppt.exists_halting_polyClock
+  let N : Polynomial ℕ := 2 * ℓ + 1
+  let T : Polynomial ℕ := Polynomial.C c * (Polynomial.X + 1) ^ d
+  have hT (a : α) : T.eval (enc a).length = c * ((enc a).length + 1) ^ d := by simp [T]
+  have hN (a : α) : N.eval (enc a).length = 2 * ℓ.eval (enc a).length + 1 := by simp [N]
+  let V : α × List Bool → Bool := fun z =>
     decide ((directRun M (fun h q => (G (undelimit (z.2.take (N.eval (enc z.1).length)),
       (h, q))).take (ρ.eval (enc z.1).length)) (enc z.1)
-        (z.2.drop (N.eval (enc z.1).length))).tapes.output = [true]) := ⟨_, rfl⟩
+        (z.2.drop (N.eval (enc z.1).length))).tapes.output = [true])
   have hVeval (a : α) (y : Fin (N.eval (enc a).length) → Bool) (r : List Bool) :
       V (a, List.ofFn y ++ r) = decide ((directRun M (fun h q =>
         (G (undelimit (List.ofFn y), (h, q))).take (ρ.eval (enc a).length)) (enc a)
-          r).tapes.output =
-          [true]) := by
-    simp only [hVdef, List.take_left' List.length_ofFn, List.drop_left' List.length_ofFn]
+          r).tapes.output = [true]) := by
+    simp only [V, List.take_left' List.length_ofFn, List.drop_left' List.length_ofFn]
   have hcount (a : α) (y : Fin (N.eval (enc a).length) → Bool) :
       acceptProb (verifier a) (Prover.ofHistoryFun fun h q =>
         (G (undelimit (List.ofFn y), (h, q))).take (ρ.eval (enc a).length)) =
@@ -466,25 +462,23 @@ theorem mem_MA_of_adviceProver {verifier : α → FunctionOracleComp Unit Bool}
   · have hAcc := Interaction.computableInPolyTime_directRun_accept M hG ρ
     have _ : ComputableInPolyTime (fun z : α × List Bool => enc z.1) (encProd enc encBits)
         encBits := (ComputableInPolyTime.fst enc encBits).encoding_comp
-    rw [hVdef]
     exact hAcc.comp
       (Interaction.encReplayInput_mk_polyTime (by polytime) (by polytime) (by polytime))
   · obtain ⟨w, hw, hρw, hacc⟩ := hcomplete a ha
     have hlen : (BitString.padWord (ℓ.eval (enc a).length) w).length = N.eval (enc a).length := by
       rw [BitString.length_padWord hw, hN]
-    obtain ⟨y, hy⟩ : ∃ y : Fin (N.eval (enc a).length) → Bool, undelimit (List.ofFn y) = w :=
-      ⟨BitString.ofList _ (BitString.padWord (ℓ.eval (enc a).length) w), by
-        rw [BitString.ofFn_ofList hlen]
-        simp [BitString.padWord]⟩
-    subst hy
+    let y : Fin (N.eval (enc a).length) → Bool :=
+      BitString.ofList _ (BitString.padWord (ℓ.eval (enc a).length) w)
+    have hy : undelimit (List.ofFn y) = w := by
+      rw [BitString.ofFn_ofList hlen]
+      simp [BitString.padWord]
     refine ⟨y, ?_⟩
     have hfun : (fun h q => (G (undelimit (List.ofFn y), (h, q))).take (ρ.eval (enc a).length)) =
-        fun h q => G (undelimit (List.ofFn y), (h, q)) :=
-      funext fun h => funext fun q => List.take_of_length_le (hρw h q)
+        fun h q => G (w, (h, q)) :=
+      funext fun h => funext fun q => by rw [hy, List.take_of_length_le (hρw h q)]
     rw [← hfun, hcount a y,
       show (2 / 3 : ENNReal) = ((2 : ℕ) : ENNReal) / ((3 : ℕ) : ENNReal) by norm_num,
       ENNReal.natCast_div_le_natCast_div_iff (by norm_num) (hpos a)] at hacc
-    unfold BoundedErrorAt
     exact hacc.trans_eq (Nat.mul_comm _ _)
   · have h := hsound a ha (Prover.ofHistoryFun fun h q =>
       (G (undelimit (List.ofFn y), (h, q))).take (ρ.eval (enc a).length))
@@ -492,7 +486,6 @@ theorem mem_MA_of_adviceProver {verifier : α → FunctionOracleComp Unit Bool}
       show (1 / 3 : ENNReal) = ((1 : ℕ) : ENNReal) / ((3 : ℕ) : ENNReal) by norm_num,
       ENNReal.natCast_div_le_natCast_div_iff (hpos a) (by norm_num)] at h
     rw [boundedErrorAt_false_iff]
-    unfold acceptCount
     exact (Nat.mul_comm _ _).trans_le (h.trans_eq (Nat.one_mul _))
 
 end Cslib.Complexity

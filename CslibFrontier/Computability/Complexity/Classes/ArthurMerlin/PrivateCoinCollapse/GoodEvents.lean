@@ -35,9 +35,6 @@ Proves the structural concentration and counting results for
 All definitions and theorems in this module are original formalizations.
 -/
 
-set_option autoImplicit false
-set_option relaxedAutoImplicit false
-
 public section
 
 namespace Cslib.Complexity.PrivateCoinCollapse
@@ -853,37 +850,30 @@ private lemma badLight_tag_le (spec : InstanceSpec)
         isBadLight spec piHat j Ostar ys = true ∧ spec.tagOf ys = t) = ∅ := by
       rw [Finset.filter_eq_empty_iff]
       intro ys hys ⟨hbl, htag⟩
-      simp only [isBadLight, isActiveOfHat, Bool.and_eq_true, decide_eq_true_eq] at hbl
-      rw [htag] at hbl
+      simp only [isBadLight, isActiveOfHat, Bool.and_eq_true, decide_eq_true_eq, htag] at hbl
       have hsub0 : ellNatOfHat spec piHat j t - paramB spec.q = 0 := by
         dsimp only [ellNatOfHat]; omega
-      have hsp : #(spool spec ys) < 1 := by simpa [hsub0] using hbl.1.2
-      rw [Nat.lt_one_iff] at hsp
-      have hne : (#(spool spec ys)) ≠ 0 := by
-        rw [Finset.card_ne_zero]
-        obtain ⟨p, _, hp⟩ := Finset.mem_image.mp hys
-        exact ⟨p, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hp⟩⟩
-      exact hne hsp
+      have hsp : #(spool spec ys) = 0 := Nat.lt_one_iff.mp (by simpa [hsub0] using hbl.1.2)
+      obtain ⟨p, _, hp⟩ := Finset.mem_image.mp hys
+      exact (Finset.card_ne_zero.mpr ⟨p, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hp⟩⟩) hsp
     rw [hempty, Finset.sum_empty, Nat.cast_zero]
     have : 0 ≤ piTildeReal spec piCoins t := by
       dsimp only [piTildeReal, piTildeRealOfHat]; positivity
-    have : (0 : ℝ) ≤ spec.q := Nat.cast_nonneg _
     positivity
-  · have hB_lt_ell : (paramB spec.q : ℤ) < ellOfHat spec piHat j t := by omega
-    have hB24 := paramB_ge spec.q
-    have hell1 : 1 ≤ ellOfHat spec piHat j t := by omega
+  · have hB24 := paramB_ge spec.q
     have hlog27 : 27 ≤ logTermOfHat spec piHat t := by
       have hBz : (24 : ℤ) ≤ (paramB spec.q : ℤ) := Int.ofNat_le.mpr hB24
       have hjz : (0 : ℤ) ≤ (j.val : ℤ) := Int.natCast_nonneg _
       have hjB : (24 : ℤ) ≤ (2 * (j.val : ℤ) + 1) * (paramB spec.q : ℤ) := by nlinarith
-      dsimp only [ellOfHat] at hell1; omega
+      dsimp only [ellOfHat] at hell; omega
     have hpow_le_K : (2 : ℝ) ^ logTermOfHat spec piHat t ≤
         piTildeReal spec piCoins t * ((spec.q : ℝ) * (2 : ℝ) ^ spec.m) := by
-      have hK1 : 2 ^ logTermOfHat spec piHat t ≤ piTildeNum spec piCoins t * 2 ^ spec.m / D_q := by
-        refine Nat.pow_log_le_self 2 fun h0 => ?_
-        have h0' : piTildeNumOfHat spec.q spec.P piHat t * 2 ^ spec.m /
-            (5000 * spec.P * paramNpi spec.q spec.P) = 0 := h0
-        dsimp only [logTermOfHat] at hlog27; rw [h0', Nat.log_zero_right] at hlog27; omega
+      have hK1 : 2 ^ logTermOfHat spec piHat t ≤ piTildeNum spec piCoins t * 2 ^ spec.m / D_q :=
+        Nat.pow_log_le_self 2 fun h0 => by
+          dsimp only [logTermOfHat] at hlog27
+          rw [show piTildeNumOfHat spec.q spec.P piHat t * 2 ^ spec.m /
+            (5000 * spec.P * paramNpi spec.q spec.P) = 0 from h0, Nat.log_zero_right] at hlog27
+          omega
       have hK2 : (2 : ℝ) ^ logTermOfHat spec piHat t * (D_q : ℝ) ≤
           (piTildeNum spec piCoins t : ℝ) * (2 : ℝ) ^ spec.m := by
         exact_mod_cast (Nat.mul_le_mul_right D_q hK1).trans (Nat.div_mul_le_self _ D_q)
@@ -897,23 +887,14 @@ private lemma badLight_tag_le (spec : InstanceSpec)
         push_cast; field_simp
       rw [hrew, le_div_iff₀ (by exact_mod_cast hDq)]
       exact hK2
-    have hterm_lt (ys : List Bool × ℕ) (hys : ys ∈ (queryRange spec).filter fun ys =>
-        isBadLight spec piHat j Ostar ys = true ∧ spec.tagOf ys = t) :
-        #(spool spec ys) ≤ 2 ^ (ellNatOfHat spec piHat j t - paramB spec.q) := by
-      simp only [Finset.mem_filter, isBadLight, Bool.and_eq_true, decide_eq_true_eq] at hys
-      rw [hys.2.2] at hys; exact hys.2.1.1.2.le
     have hnat_le : (∑ ys ∈ (queryRange spec).filter (fun ys =>
         isBadLight spec piHat j Ostar ys = true ∧ spec.tagOf ys = t), #(spool spec ys)) ≤
-        2 ^ (spec.bWeight t + 1) * 2 ^ (ellNatOfHat spec piHat j t - paramB spec.q) := by
-      calc ∑ ys ∈ _, #(spool spec ys)
-          ≤ ∑ _ys ∈ _, 2 ^ (ellNatOfHat spec piHat j t - paramB spec.q) :=
-            Finset.sum_le_sum hterm_lt
-        _ = #((queryRange spec).filter fun ys =>
-              isBadLight spec piHat j Ostar ys = true ∧ spec.tagOf ys = t) *
-              2 ^ (ellNatOfHat spec piHat j t - paramB spec.q) := by
-            rw [Finset.sum_const, smul_eq_mul]
-        _ ≤ 2 ^ (spec.bWeight t + 1) * 2 ^ (ellNatOfHat spec piHat j t - paramB spec.q) :=
-            Nat.mul_le_mul_right _ hcnt.le
+        2 ^ (spec.bWeight t + 1) * 2 ^ (ellNatOfHat spec piHat j t - paramB spec.q) :=
+      (Finset.sum_le_sum (g := fun _ => 2 ^ (ellNatOfHat spec piHat j t - paramB spec.q))
+        fun ys hys => by
+          simp only [Finset.mem_filter, isBadLight, Bool.and_eq_true, decide_eq_true_eq] at hys
+          rw [hys.2.2] at hys; exact hys.2.1.1.2.le).trans <| by
+        rw [Finset.sum_const, smul_eq_mul]; exact Nat.mul_le_mul_right _ hcnt.le
     have hexp_eq : (spec.bWeight t + 1) + (ellNatOfHat spec piHat j t - paramB spec.q) +
         (1 + 2 * paramB spec.q) ≤ logTermOfHat spec piHat t := by
       have hell_z : (ellNatOfHat spec piHat j t : ℤ) = ellOfHat spec piHat j t := by
@@ -927,15 +908,12 @@ private lemma badLight_tag_le (spec : InstanceSpec)
         rw [hell_z]; dsimp only [ellOfHat]; ring
       have hdiff_z : ((ellNatOfHat spec piHat j t - paramB spec.q : ℕ) : ℤ) =
           (ellNatOfHat spec piHat j t : ℤ) - paramB spec.q := by omega
-      have htot_z : ((spec.bWeight t + 1 + (ellNatOfHat spec piHat j t - paramB spec.q) +
-          (1 + 2 * paramB spec.q) : ℕ) : ℤ) ≤ (logTermOfHat spec piHat t : ℤ) := by
-        push_cast; rw [hdiff_z]; linarith
-      exact_mod_cast htot_z
+      exact_mod_cast (by push_cast; rw [hdiff_z]; linarith :
+        ((spec.bWeight t + 1 + (ellNatOfHat spec piHat j t - paramB spec.q) +
+          (1 + 2 * paramB spec.q) : ℕ) : ℤ) ≤ (logTermOfHat spec piHat t : ℤ))
     have hpow_nat : 2 ^ (spec.bWeight t + 1) * 2 ^ (ellNatOfHat spec piHat j t - paramB spec.q) *
         (2 * 2 ^ (2 * paramB spec.q)) ≤ 2 ^ logTermOfHat spec piHat t := by
-      calc 2 ^ (spec.bWeight t + 1) * 2 ^ (ellNatOfHat spec piHat j t - paramB spec.q) *
-            (2 * 2 ^ (2 * paramB spec.q))
-          = 2 ^ ((spec.bWeight t + 1) + (ellNatOfHat spec piHat j t - paramB spec.q) +
+      calc _ = 2 ^ ((spec.bWeight t + 1) + (ellNatOfHat spec piHat j t - paramB spec.q) +
               (1 + 2 * paramB spec.q)) := by rw [pow_add, pow_add, pow_add, pow_one]; ring
         _ ≤ 2 ^ logTermOfHat spec piHat t := Nat.pow_le_pow_right Nat.two_pos hexp_eq
     have hpow_real : ((∑ ys ∈ (queryRange spec).filter (fun ys =>

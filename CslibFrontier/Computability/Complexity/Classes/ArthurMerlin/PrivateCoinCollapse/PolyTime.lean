@@ -47,9 +47,6 @@ All definitions and theorems in this module are original formalizations.
   `L ∈ AM enc ∩ coAM enc`.
 -/
 
-set_option autoImplicit false
-set_option relaxedAutoImplicit false
-
 public section
 
 namespace Cslib.Complexity.PrivateCoinCollapse

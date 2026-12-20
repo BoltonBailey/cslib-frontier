@@ -91,9 +91,9 @@ theorem run_interpret_popAnswer (O : Set (List Bool))
   induction program using PFunctor.FreeM.induction generalizing rest with
   | pure b => rfl
   | lift_bind q cont ih =>
-    erw [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
-      queriesWith_query_bind, interpret_id_query_bind]
-    rw [List.map_cons, List.cons_append]
+    rw [show (PFunctor.FreeM.lift q).bind cont = OracleComp.query q >>= cont from rfl,
+      OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
+      queriesWith_query_bind, interpret_id_query_bind, List.map_cons, List.cons_append]
     exact ih _ rest
 
 /-- Answer lists that agree once both are padded with `false` give the same result. -/
@@ -105,7 +105,8 @@ theorem run_interpret_popAnswer_congr (program : Complexity.WordQueryComp Operat
   | pure b => rfl
   | lift_bind q cont ih =>
     have h0 : s.headD false = s'.headD false := by cases s <;> cases s' <;> exact h 0
-    erw [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind, StateT.run_bind]
+    rw [show (PFunctor.FreeM.lift q).bind cont = OracleComp.query q >>= cont from rfl,
+      OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind, StateT.run_bind]
     change ((OracleComp.interpret popAnswer (cont [s.headD false])).run s.tail).1 =
       ((OracleComp.interpret popAnswer (cont [s'.headD false])).run s'.tail).1
     exact h0 ▸ ih _ fun i => by cases s <;> cases s' <;> exact h (i + 1)
@@ -312,10 +313,9 @@ theorem mem_FPSearch_of_computableInPolyTimeWithOracleQueries_of_two_pow_le (hR 
       rw [hcand_eq, OracleComp.run_interpret_popAnswer_congr (program a) (s' := answers ++ [])
         (fun i => by rw [getD_bits_foldr_bit, List.append_nil]),
         OracleComp.run_interpret_popAnswer, (hprog a).1, hw₀]
-    have hok_true : ok (a, answers.foldr Nat.bit 0) = true := by
-      simpa only [ok, hcand_true, Option.elim_some] using (hRV a w₀).1 ((hsolve a).1 w₀ hw₀)
     rcases hj : (List.range (N a)).find? (fun j => ok (a, j)) with _ | j
-    · exact List.find?_eq_none.mp hj _ (List.mem_range.mpr hlt) hok_true
+    · exact List.find?_eq_none.mp hj _ (List.mem_range.mpr hlt)
+        (by simpa only [ok, hcand_true, Option.elim_some] using (hRV a w₀).1 ((hsolve a).1 w₀ hw₀))
     · simp only [g, hj, Option.elim_some] at hw
       simpa [ok, hw] using List.find?_some hj
 

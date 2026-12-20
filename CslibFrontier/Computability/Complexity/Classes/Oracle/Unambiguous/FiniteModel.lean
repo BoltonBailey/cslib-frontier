@@ -86,11 +86,6 @@ private noncomputable def enabledAux (X : ∀ a, V a) (D : Finset R) : ℕ → R
   | _ + 1, .inl r => decide (r ∉ D)
   | ℓ + 1, .inr p => decide (∃ τ ∈ M.terms (.inl p), τ.Holds X (enabledAux X D ℓ))
 
-open Classical in
-private theorem enabledAux_inl (X : ∀ a, V a) (D : Finset R) (ℓ : ℕ) (r : R) :
-    M.enabledAux X D ℓ (.inl r) = decide (r ∉ D) := by
-  cases ℓ <;> rfl
-
 private theorem enabledAux_eq_of_lt (X : ∀ a, V a) (D : Finset R) :
     ∀ ℓ₁ ℓ₂, ∀ a, M.addrBelow ℓ₁ a → ℓ₁ ≤ ℓ₂ →
       M.enabledAux X D ℓ₁ a = M.enabledAux X D ℓ₂ a := by
@@ -98,30 +93,25 @@ private theorem enabledAux_eq_of_lt (X : ∀ a, V a) (D : Finset R) :
   intro ℓ₁
   induction ℓ₁ with
   | zero =>
-    intro ℓ₂ a ha _
-    cases a with
-    | inl r => rw [M.enabledAux_inl, M.enabledAux_inl]
-    | inr q => exact (Nat.not_lt_zero _ ha).elim
+    rintro ℓ₂ (r | q) ha _
+    · cases ℓ₂ <;> rfl
+    · exact (Nat.not_lt_zero _ ha).elim
   | succ k ih =>
-    intro ℓ₂ a ha hle
-    cases a with
-    | inl r => rw [M.enabledAux_inl, M.enabledAux_inl]
-    | inr p =>
-      obtain ⟨k', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : ℓ₂ ≠ 0)
+    rintro ℓ₂ (r | p) ha hle
+    · cases ℓ₂ <;> rfl
+    · obtain ⟨k', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : ℓ₂ ≠ 0)
       change decide (∃ τ ∈ M.terms (.inl p), τ.Holds X (M.enabledAux X D k)) =
         decide (∃ τ ∈ M.terms (.inl p), τ.Holds X (M.enabledAux X D k'))
       congr 1
       refine propext (exists_congr fun τ => and_congr_right fun hτ => ?_)
-      have hagree : ∀ b ∈ τ.addresses, M.enabledAux X D k b = M.enabledAux X D k' b := by
-        intro b hb
-        have hlt : M.addrBelow k b := by
+      have hagree : ∀ b ∈ τ.addresses, M.enabledAux X D k b = M.enabledAux X D k' b := fun b hb =>
+        ih k' b (by
           have := M.layered p τ hτ b hb
           cases b with
           | inl _ => trivial
-          | inr q => exact Nat.lt_of_lt_of_le this (Nat.lt_succ_iff.mp ha)
-        exact ih k' b hlt (Nat.le_of_succ_le_succ hle)
-      exact ⟨fun h => h.of_agree fun b hb => (hagree b hb).symm,
-        fun h => h.of_agree hagree⟩
+          | inr q => exact Nat.lt_of_lt_of_le this (Nat.lt_succ_iff.mp ha))
+          (Nat.le_of_succ_le_succ hle)
+      exact ⟨fun h => h.of_agree fun b hb => (hagree b hb).symm, fun h => h.of_agree hagree⟩
 
 /-- Address enablement in the finite oracle `A_{X, D}`. -/
 noncomputable def enabled (X : ∀ a, V a) (D : Finset R) : R ⊕ P → Bool :=
@@ -134,8 +124,8 @@ noncomputable def evalTest (X : ∀ a, V a) (D : Finset R) (g : P ⊕ Top) : Boo
 
 open Classical in
 @[simp] theorem enabled_inl (X : ∀ a, V a) (D : Finset R) (r : R) :
-    M.enabled X D (.inl r) = decide (r ∉ D) :=
-  M.enabledAux_inl X D d r
+    M.enabled X D (.inl r) = decide (r ∉ D) := by
+  cases d <;> rfl
 
 theorem enabled_inr (X : ∀ a, V a) (D : Finset R) (p : P) :
     M.enabled X D (.inr p) = M.evalTest X D (.inl p) := by
@@ -177,41 +167,32 @@ theorem enabled_update_disabled [DecidableEq (R ⊕ P)] (X : ∀ a, V a) (D : Fi
     M.enabled (Function.update X a v) D = M.enabled X D := by
   classical
   suffices h : ∀ ℓ, ∀ b, M.addrBelow ℓ b →
-      M.enabled (Function.update X a v) D b = M.enabled X D b by
-    funext b
-    cases b with
-    | inl r => simp
-    | inr p => exact h d (.inr p) (M.layer p).isLt
+      M.enabled (Function.update X a v) D b = M.enabled X D b from
+    funext fun
+      | .inl _ => by simp
+      | .inr p => h d (.inr p) (M.layer p).isLt
   intro ℓ
   induction ℓ with
   | zero =>
-    intro b hb
-    cases b with
-    | inl r => simp
-    | inr q => exact (Nat.not_lt_zero _ hb).elim
+    rintro (_ | q) hb
+    · simp
+    · exact (Nat.not_lt_zero _ hb).elim
   | succ k ih =>
-    intro b hb
-    cases b with
-    | inl r => simp
-    | inr p =>
-      rw [M.enabled_inr, M.enabled_inr, evalTest, evalTest]
+    rintro (_ | p) hb
+    · simp
+    · rw [M.enabled_inr, M.enabled_inr, evalTest, evalTest]
       congr 1
       refine propext (exists_congr fun τ => and_congr_right fun hτ => ?_)
       have hagree : ∀ c ∈ τ.addresses,
-          M.enabled (Function.update X a v) D c = M.enabled X D c := by
-        intro c hc
-        have hlt : M.addrBelow k c := by
+          M.enabled (Function.update X a v) D c = M.enabled X D c := fun c hc =>
+        ih c (by
           have := M.layered p τ hτ c hc
           cases c with
           | inl _ => trivial
-          | inr q => exact Nat.lt_of_lt_of_le this (Nat.lt_succ_iff.mp hb)
-        exact ih c hlt
-      constructor
-      · intro h
-        exact (term_holds_update_disabled τ X (M.enabled X D) a v ha).mp
-          (h.of_agree fun c hc => (hagree c hc).symm)
-      · intro h
-        exact ((term_holds_update_disabled τ X (M.enabled X D) a v ha).mpr h).of_agree hagree
+          | inr q => exact Nat.lt_of_lt_of_le this (Nat.lt_succ_iff.mp hb))
+      exact ⟨fun h => (term_holds_update_disabled τ X (M.enabled X D) a v ha).mp
+          (h.of_agree fun c hc => (hagree c hc).symm),
+        fun h => ((term_holds_update_disabled τ X (M.enabled X D) a v ha).mpr h).of_agree hagree⟩
 
 /-- Changing the value at a disabled address preserves every test output. -/
 theorem evalTest_update_disabled [DecidableEq (R ⊕ P)] (X : ∀ a, V a) (D : Finset R)
@@ -221,7 +202,6 @@ theorem evalTest_update_disabled [DecidableEq (R ⊕ P)] (X : ∀ a, V a) (D : F
   simp only [evalTest, M.enabled_update_disabled X D a v ha,
     term_holds_update_disabled _ X _ a v ha]
 
-open Classical in
 private theorem exists_expanded_aux (T D : Finset R) (hTD : T ⊆ D) (X : ∀ a, V a) :
     ∀ ℓ, ∀ g : P ⊕ Top, M.testLayer g ≤ ℓ → M.evalTest X D g = true →
       ∃ τ : Term V,
@@ -230,6 +210,7 @@ private theorem exists_expanded_aux (T D : Finset R) (hTD : T ⊆ D) (X : ∀ a,
         τ.Holds X (M.enabled X D) ∧
         (∀ Z D', T ⊆ D' → τ.Holds Z (M.enabled Z D') → M.evalTest Z D' g = true) ∧
         (∀ Z, τ.Active Z → τ.hits Z = ∅ → M.evalTest Z T g = true) := by
+  classical
   intro ℓ
   induction ℓ using Nat.strong_induction_on with
   | ind ℓ ih =>
@@ -245,29 +226,21 @@ private theorem exists_expanded_aux (T D : Finset R) (hTD : T ⊆ D) (X : ∀ a,
       cases ha : p.1 with
       | inl r =>
         refine ⟨⟨∅, ∅⟩, by simp, by simp [Term.addresses], by simp [Term.Holds], fun Z _ _ => ?_⟩
-        have hrD : r ∉ D := by
-          have := (hh₀.1 p hp).1
-          rw [ha, M.enabled_inl, decide_eq_true_iff] at this
-          exact this
-        rw [M.enabled_inl, decide_eq_true_iff]
-        exact fun h => hrD (hTD h)
+        have hrD : r ∉ D := by simpa [ha] using (hh₀.1 p hp).1
+        exact (M.enabled_inl Z T r).trans (decide_eq_true fun h => hrD (hTD h))
       | inr q =>
         have hqlayer : (M.layer q).val < M.testLayer g := by
-          have := M.layered_test g hτ₀ (Term.mem_addresses_of_mem_pos hp)
-          rwa [ha] at this
+          simpa [ha, addrBelow] using M.layered_test g hτ₀ (Term.mem_addresses_of_mem_pos hp)
         obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : ℓ ≠ 0)
         have hqacc : M.evalTest X D (.inl q) = true := by
-          have := (hh₀.1 p hp).1
-          rwa [ha, M.enabled_inr] at this
+          simpa [ha, M.enabled_inr] using (hh₀.1 p hp).1
         obtain ⟨σ, hwσ, _, hadσ, hhσ, _, hTσ⟩ :=
           ih k (Nat.lt_succ_self k) (.inl q) (Nat.lt_succ_iff.mp (hqlayer.trans_le hg)) hqacc
-        refine ⟨σ, hwσ, fun a ha' => ?_, hhσ, fun Z hactZ hhitsZ => ?_⟩
-        · have := hadσ a ha'
-          cases a with
-          | inl _ => trivial
-          | inr q' => exact Nat.lt_trans this hqlayer
-        · rw [M.enabled_inr]
-          exact hTσ Z hactZ hhitsZ
+        refine ⟨σ, hwσ, fun a ha' => ?_, hhσ, fun Z hactZ hhitsZ =>
+          (M.enabled_inr Z T q).trans (hTσ Z hactZ hhitsZ)⟩
+        cases a with
+        | inl _ => trivial
+        | inr q' => exact Nat.lt_trans (hadσ (.inr q') ha') hqlayer
     choose σ hσw hσaddr hσholds hσT using fun p : τ₀.pos => hjust p.val p.property
     let τ : Term V := ⟨τ₀.pos ∪ τ₀.pos.attach.biUnion fun p => (σ p).pos,
       τ₀.neg ∪ τ₀.pos.attach.biUnion fun p => (σ p).neg⟩
@@ -279,18 +252,16 @@ private theorem exists_expanded_aux (T D : Finset R) (hTD : T ⊆ D) (X : ∀ a,
       have hsum : (∑ p ∈ τ₀.pos.attach, #(σ p).pos) + (∑ p ∈ τ₀.pos.attach, #(σ p).neg) ≤
           #τ₀.pos * prevW := by
         rw [← sum_add_distrib]
-        refine (sum_le_card_nsmul _ _ prevW fun p _ => hσw p).trans ?_
-        rw [card_attach, smul_eq_mul]
+        simpa only [card_attach, smul_eq_mul] using
+          sum_le_card_nsmul τ₀.pos.attach _ prevW fun p _ => hσw p
       have hτ₀w := M.width_le g τ₀ hτ₀
       have hmul : #τ₀.pos * prevW ≤ w * prevW := Nat.mul_le_mul_right _ (by omega)
       cases ℓ <;> simp only [widthSum, prevW, mul_zero] at hsum hmul ⊢ <;> omega
     have hholds : τ.Holds X (M.enabled X D) :=
       ⟨fun p hp => (mem_union.mp hp).elim (hh₀.1 p) fun hpb => by
-        obtain ⟨q, _, hqp⟩ := mem_biUnion.mp hpb
-        exact (hσholds q).1 p hqp,
+        obtain ⟨q, _, hqp⟩ := mem_biUnion.mp hpb; exact (hσholds q).1 p hqp,
        fun p hp => (mem_union.mp hp).elim (hh₀.2 p) fun hpb => by
-        obtain ⟨q, _, hqp⟩ := mem_biUnion.mp hpb
-        exact (hσholds q).2 p hqp⟩
+        obtain ⟨q, _, hqp⟩ := mem_biUnion.mp hpb; exact (hσholds q).2 p hqp⟩
     have haddr : ∀ a ∈ τ.addresses, M.addrBelow (M.testLayer g) a := by
       intro a ha
       rcases Term.mem_addresses.mp ha with ⟨p, hp, rfl⟩ | ⟨p, hp, rfl⟩
@@ -309,20 +280,14 @@ private theorem exists_expanded_aux (T D : Finset R) (hTD : T ⊆ D) (X : ∀ a,
     refine (M.evalTest_eq_true_iff Z T g).mpr ⟨τ₀, hτ₀, fun p hp => ?_, ?_⟩
     · let q : τ₀.pos := ⟨p, hp⟩
       refine ⟨hσT q Z (fun r hr => hactZ r (mem_union_right _ (mem_biUnion.mpr
-        ⟨q, mem_attach _ q, hr⟩))) ?_, hactZ p (mem_union_left _ hp)⟩
-      ext a
-      simp only [notMem_empty, iff_false]
-      intro ha
-      have ha' : a ∈ τ.hits Z := Term.mem_hits.mpr (mem_union_right _ (mem_biUnion.mpr
-        ⟨q, mem_attach _ q, Term.mem_hits.mp ha⟩))
-      rw [hhitsZ] at ha'
-      exact notMem_empty a ha'
+        ⟨q, mem_attach _ q, hr⟩))) (eq_empty_iff_forall_notMem.mpr fun a ha => ?_),
+        hactZ p (mem_union_left _ hp)⟩
+      exact notMem_empty a (hhitsZ ▸ Term.mem_hits.mpr
+        (mem_union_right _ (mem_biUnion.mpr ⟨q, mem_attach _ q, Term.mem_hits.mp ha⟩)))
     · rintro ⟨a, y⟩ hp ⟨_, hZ⟩
       change Z a = y at hZ
       subst y
-      have ha' : a ∈ τ.hits Z := Term.mem_hits.mpr (mem_union_left _ hp)
-      rw [hhitsZ] at ha'
-      exact notMem_empty a ha'
+      exact notMem_empty a (hhitsZ ▸ Term.mem_hits.mpr (mem_union_left _ hp))
 
 section Expansion
 
@@ -370,26 +335,18 @@ theorem hits_nonempty_of_evalTest_false {m : ℕ} {g : P ⊕ Top} {T : Finset R}
     (hact : τ.Active X) : (τ.hits X).Nonempty := by
   classical
   by_contra hemp
-  rw [not_nonempty_iff_eq_empty] at hemp
-  have hacc := (mem_filter.mp hτ).2.2.2.2.2 X hact hemp
-  rw [hrej] at hacc
-  exact Bool.false_ne_true hacc
+  exact Bool.false_ne_true (hrej.symm.trans
+    ((mem_filter.mp hτ).2.2.2.2.2 X hact (not_nonempty_iff_eq_empty.mp hemp)))
 
 /-- Acceptance on any extension `D ⊇ T` is equivalent to some expanded term holding. -/
 theorem evalTest_iff_exists_expanded {m : ℕ} (hm : widthSum w d ≤ m)
     {g : P ⊕ Top} {T D : Finset R} (hTD : T ⊆ D) (X : ∀ a, V a) :
     M.evalTest X D g = true ↔ ∃ τ ∈ M.expanded m g T, τ.Holds X (M.enabled X D) := by
   classical
-  constructor
-  · intro hacc
-    have hlayer : M.testLayer g ≤ d := by
-      cases g with
-      | inl p => exact (M.layer p).isLt.le
-      | inr _ => exact le_rfl
-    obtain ⟨τ, hw, hdisj, haddr, hholds, hD, hT⟩ := M.exists_expanded_aux T D hTD X d g hlayer hacc
-    exact ⟨τ, mem_filter.mpr ⟨mem_univ _, hw.trans hm, hdisj, haddr, hD, hT⟩, hholds⟩
-  · rintro ⟨τ, hτ, hholds⟩
-    exact M.evalTest_of_mem_expanded hτ hTD hholds
+  refine ⟨fun hacc => ?_, fun ⟨_, hτ, hholds⟩ => M.evalTest_of_mem_expanded hτ hTD hholds⟩
+  obtain ⟨τ, hw, hdisj, haddr, hholds, hD, hT⟩ := M.exists_expanded_aux T D hTD X d g
+    (match g with | .inl p => (M.layer p).isLt.le | .inr _ => le_rfl) hacc
+  exact ⟨τ, mem_filter.mpr ⟨mem_univ _, hw.trans hm, hdisj, haddr, hD, hT⟩, hholds⟩
 
 end Expansion
 

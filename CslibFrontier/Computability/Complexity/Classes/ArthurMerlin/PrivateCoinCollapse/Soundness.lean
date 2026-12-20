@@ -27,9 +27,6 @@ that every deterministic prover is accepted on at most `1 / 3` of all coins.
 All definitions and theorems in this module are original formalizations.
 -/
 
-set_option autoImplicit false
-set_option relaxedAutoImplicit false
-
 public section
 
 namespace Cslib.Complexity.PrivateCoinCollapse

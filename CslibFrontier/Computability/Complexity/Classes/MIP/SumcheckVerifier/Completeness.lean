@@ -31,12 +31,10 @@ open Interactive.Sumcheck
 
 private theorem roundPoly_cast_length {p n i : ℕ} [Fact p.Prime]
     (P : MvPolynomial (Fin n) (ZMod p)) (rs : List ℕ) (z : Fin i → ℕ)
-    (hlen : rs.length = i) (hz : ∀ j, rs.get j = z (j.cast hlen)) :
+    (hlen : rs.length = i) (hz : ∀ j : Fin rs.length, rs[j.val] = z (j.cast hlen)) :
     roundPoly P (fun j => (rs.get j : ZMod p)) = roundPoly P (fun j => (z j : ZMod p)) := by
   subst i
-  congr 1
-  funext j
-  exact congrArg (Nat.cast : ℕ → ZMod p) (hz j)
+  exact congrArg (roundPoly P) (funext fun j => congrArg (Nat.cast : ℕ → ZMod p) (hz j))
 
 /-- With honest rows and a zero Boolean-cube sum, every tape of `n` challenges passes all
 consistency checks, and the final claim is `P` at the point represented by the tape. -/
@@ -58,30 +56,25 @@ theorem transcript_complete {p n d width : ℕ} [Fact p.Prime] (π : List Bool �
   | zero =>
     rw [List.ofFn_zero, transcript_nil]
     refine ⟨rfl, ?_⟩
-    simp only [Nat.cast_zero]
-    convert hzero.symm using 2
+    simpa only [Nat.cast_zero, Matrix.empty_eq] using hzero.symm
   | succ i ih =>
     let xs := List.ofFn fun j => ys (Fin.castSucc j)
     let r := ys (Fin.last i)
-    have hlen : xs.length = i := List.length_ofFn
-    have hx : List.ofFn ys = xs ++ [r] := by
-      simpa only [List.concat_eq_append] using List.ofFn_succ' ys
     have hround : rowPolynomial π p ext xs d width =
         roundPoly P (fun j => (ys (Fin.castSucc j) : ZMod p)) :=
-      (hπ xs (by omega)).trans
-        (roundPoly_cast_length P xs (fun j => ys (Fin.castSucc j)) hlen (by
-          intro j
-          simp only [xs, List.get_eq_getElem, List.getElem_ofFn]
-          rfl))
+      (hπ xs (by simp [xs]; omega)).trans
+        (roundPoly_cast_length P xs (fun j => ys (Fin.castSucc j)) List.length_ofFn fun j => by
+          simp only [xs, List.getElem_ofFn]
+          rfl)
     have hdegree := natDegree_rowPolynomial_le π p ext xs d width
     have ⟨hok, hv⟩ := ih (by omega) (fun j => ys (Fin.castSucc j))
-    rw [hx, transcript_snoc, transcript_challenges]
-    constructor
-    · refine (WordState.advance_ok_iff _ _ _ hdegree).mpr ⟨hok, hdegree, ?_⟩
-      change (rowPolynomial π p ext xs d width).eval 0 +
+    rw [show List.ofFn ys = xs ++ [r] by
+        simpa only [List.concat_eq_append] using List.ofFn_succ' ys,
+      transcript_snoc, transcript_challenges]
+    refine ⟨(WordState.advance_ok_iff _ _ _ hdegree).mpr ⟨hok, hdegree, ?_⟩, ?_⟩
+    · change (rowPolynomial π p ext xs d width).eval 0 +
         (rowPolynomial π p ext xs d width).eval 1 = _
-      rw [hround, roundPoly_eval_zero_add_one P (by omega)]
-      exact hv.symm
+      rw [hround, roundPoly_eval_zero_add_one P (by omega), hv]
     · change (Polynomial.evalCoeffListMod p r (row π ext xs d width) : ZMod p) = _
       rw [Polynomial.natCast_evalCoeffListMod]
       change (rowPolynomial π p ext xs d width).eval (r : ZMod p) = _

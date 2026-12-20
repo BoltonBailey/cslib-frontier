@@ -909,13 +909,8 @@ theorem mem_queriesWith_bisectProgram {α : Type}
       · have hhi' := hhi hlt
         rw [OracleComp.interpret_map]
         cases (OracleComp.interpret (m := Id) answer
-          (queryBit (req a ((iv.lo + iv.hi) / 2))) : Bool)
-        · refine ⟨hlo, fun _ => ?_⟩
-          dsimp only [Functor.map]
-          simp only [Bool.false_eq_true, ↓reduceIte]; omega
-        · refine ⟨?_, fun _ => hhi'⟩
-          dsimp only [Functor.map]
-          simp only [↓reduceIte]; omega
+          (queryBit (req a ((iv.lo + iv.hi) / 2))) : Bool) <;>
+          refine ⟨by dsimp [Functor.map]; omega, fun _ => by dsimp [Functor.map]; omega⟩
       · exact ⟨hlo, hhi⟩) hq
   unfold bisectStepProgram at hq_step
   split_ifs at hq_step with hlt
@@ -1304,9 +1299,8 @@ def recoverProgram (q : MaxSATQuery) : WordQueryComp Unit (List Bool) :=
   (fun answers => q.formula.vars.map (lookupVar answers)) <$>
     OracleComp.iterate q.formula.numVars (recoverStepProgram q) []
 
-open Classical in
 /-- Pure witness-recovery function matching `recoverProgram` against `MaxSATThreshold`. -/
-noncomputable def recoverBits (D : MaxSATQuery → Bool) (q : MaxSATQuery) : List Bool :=
+def recoverBits (D : MaxSATQuery → Bool) (q : MaxSATQuery) : List Bool :=
   q.formula.vars.map
     (lookupVar ((recoverStep D q)^[q.formula.numVars] []))
 
@@ -1565,7 +1559,6 @@ def solveMaxSATProgram (φ : CNF ℕ) : WordQueryComp Unit MaxSATSolution := do
   let bits ← recoverProgram ⟨φ, opt⟩
   return ⟨opt, bits⟩
 
-open Classical in
 /-- Pure function computed by `solveMaxSATProgram` against an oracle language `A`. -/
 noncomputable def solveMaxSAT (A : Set (List Bool)) (φ : CNF ℕ) : MaxSATSolution :=
   OracleComp.interpret (m := Id) (languageOracle A) (solveMaxSATProgram φ)
@@ -1598,13 +1591,8 @@ theorem solveMaxSATProgram_query_bounds (answer : Unit × List Bool → List Boo
       unfold bisectStepProgram
       split_ifs with hlt
       · rw [OracleComp.interpret_map]
-        cases (OracleComp.interpret (m := Id) answer _ : Bool)
-        · refine ih _ h1 ?_
-          dsimp only [Functor.map]
-          simp only [Bool.false_eq_true, ↓reduceIte]; omega
-        · refine ih _ ?_ h2
-          dsimp only [Functor.map]
-          simp only [↓reduceIte]; omega
+        cases (OracleComp.interpret (m := Id) answer _ : Bool) <;>
+          exact ih _ (by dsimp [Functor.map]; omega) (by dsimp [Functor.map]; omega)
       · exact ih iv h1 h2
   refine ⟨?_, fun req hreq => ?_⟩
   · have h1 := length_queriesWith_bisectProgram_le answer

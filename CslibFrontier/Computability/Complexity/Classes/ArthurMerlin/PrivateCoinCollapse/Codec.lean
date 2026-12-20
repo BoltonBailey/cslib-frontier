@@ -43,9 +43,6 @@ All definitions and theorems in this module are original formalizations.
   padded transcripts.
 -/
 
-set_option autoImplicit false
-set_option relaxedAutoImplicit false
-
 public section
 
 namespace Cslib.Complexity.PrivateCoinCollapse

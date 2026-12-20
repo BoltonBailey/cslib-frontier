@@ -25,9 +25,6 @@ prover convinces the verifier on at least `2 / 3` of all coins.
 All definitions and theorems in this module are original formalizations.
 -/
 
-set_option autoImplicit false
-set_option relaxedAutoImplicit false
-
 public section
 
 namespace Cslib.Complexity.PrivateCoinCollapse
@@ -402,20 +399,17 @@ private lemma zHonest_collision_prob_lt_aux (spec : InstanceSpec) (L : ℕ)
         if toeplitzMul H (embedIdx spec.q spec.m p.1 p.2) =
             toeplitzMul H (embedIdx spec.q spec.m i r) then (1 : ℝ) else 0) /
           (2 : ℝ) ^ (L + paramMtot spec.q spec.m - 1) = (2 : ℝ)⁻¹ ^ L := by
-    have hne : p ≠ (i, r) := (Finset.mem_erase.mp hp).1
-    have hne_z : embedIdx spec.q spec.m p.1 p.2 ≠ embedIdx spec.q spec.m i r :=
-      fun h => hne (embedIdx_injective spec.q spec.m h)
-    have hdens := dens_filter_toeplitzMul_eq (L := L) hne_z
+    have hdens := dens_filter_toeplitzMul_eq (L := L)
+      (fun h => (Finset.mem_erase.mp hp).1 (embedIdx_injective spec.q spec.m h))
     have hdensR : (Finset.dens {H : BitString (L + paramMtot spec.q spec.m - 1) |
         toeplitzMul H (embedIdx spec.q spec.m p.1 p.2) =
         toeplitzMul H (embedIdx spec.q spec.m i r)} : ℝ) = (2 : ℝ)⁻¹ ^ L := by
       rw [hdens, NNRat.cast_inv, NNRat.cast_pow, NNRat.cast_ofNat, inv_pow]
     rw [Finset.dens_eq_card_div_card, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast]
       at hdensR
-    simp only [Finset.card_filter, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+    simpa only [Finset.card_filter, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
       Nat.cast_sum, Nat.cast_ite, Nat.cast_one, Nat.cast_zero, Nat.cast_pow, Nat.cast_ofNat]
-      at hdensR
-    exact hdensR
+      using hdensR
   have hunion : (∑ H : BitString (L + paramMtot spec.q spec.m - 1),
       if ∃ p ∈ (spool spec (spec.Q i r)).erase (i, r),
           toeplitzMul H (embedIdx spec.q spec.m p.1 p.2) =
@@ -428,31 +422,26 @@ private lemma zHonest_collision_prob_lt_aux (spec : InstanceSpec) (L : ℕ)
     refine Finset.sum_le_sum fun H _ => ?_
     split_ifs with hex
     · obtain ⟨p, hp, hpeq⟩ := hex
-      calc (1 : ℝ) = if toeplitzMul H (embedIdx spec.q spec.m p.1 p.2) =
-            toeplitzMul H (embedIdx spec.q spec.m i r) then 1 else 0 := by
-              split_ifs; rfl
-        _ ≤ ∑ q ∈ (spool spec (spec.Q i r)).erase (i, r),
-              if toeplitzMul H (embedIdx spec.q spec.m q.1 q.2) =
-                  toeplitzMul H (embedIdx spec.q spec.m i r) then (1 : ℝ) else 0 :=
-            Finset.single_le_sum (f := fun q : Fin spec.q × BitString spec.m =>
-              if toeplitzMul H (embedIdx spec.q spec.m q.1 q.2) =
-                  toeplitzMul H (embedIdx spec.q spec.m i r) then (1 : ℝ) else 0)
-              (fun _ _ => by split_ifs <;> norm_num) hp
+      refine (show (1 : ℝ) = if toeplitzMul H (embedIdx spec.q spec.m p.1 p.2) =
+            toeplitzMul H (embedIdx spec.q spec.m i r) then 1 else 0 from
+          (ite_eq_left hpeq).symm).trans_le
+        (Finset.single_le_sum (f := fun q : Fin spec.q × BitString spec.m =>
+          if toeplitzMul H (embedIdx spec.q spec.m q.1 q.2) =
+              toeplitzMul H (embedIdx spec.q spec.m i r) then (1 : ℝ) else 0)
+          (fun _ _ => by split_ifs <;> norm_num) hp)
     · exact Finset.sum_nonneg fun _ _ => by split_ifs <;> norm_num
   have h2pos : (0 : ℝ) < (2 : ℝ) ^ (L + paramMtot spec.q spec.m - 1) := by positivity
   have hcard_er : ((spool spec (spec.Q i r)).erase (i, r)).card < 2 ^ (L - paramB spec.q) :=
     lt_of_le_of_lt (Finset.card_le_card (Finset.erase_subset _ _)) hlt
   have hB : paramB spec.q ≤ L := by
     by_contra hltB
-    have hsub0 : L - paramB spec.q = 0 := by omega
-    rw [hsub0, pow_zero] at hlt
     have hsp1 : 1 ≤ #(spool spec (spec.Q i r)) :=
       Finset.card_pos.mpr ⟨(i, r), query_mem_spool spec i r⟩
+    rw [show L - paramB spec.q = 0 by omega, pow_zero] at hlt
     omega
   calc (∑ H, _) / (2 : ℝ) ^ (L + paramMtot spec.q spec.m - 1)
       ≤ (∑ p ∈ (spool spec (spec.Q i r)).erase (i, r), ∑ H, _) /
-          (2 : ℝ) ^ (L + paramMtot spec.q spec.m - 1) :=
-        div_le_div_of_nonneg_right hunion h2pos.le
+          (2 : ℝ) ^ (L + paramMtot spec.q spec.m - 1) := div_le_div_of_nonneg_right hunion h2pos.le
     _ = ∑ p ∈ (spool spec (spec.Q i r)).erase (i, r), (∑ H, _) /
           (2 : ℝ) ^ (L + paramMtot spec.q spec.m - 1) := Finset.sum_div _ _ _
     _ = (((spool spec (spec.Q i r)).erase (i, r)).card : ℝ) * (2 : ℝ)⁻¹ ^ L := by

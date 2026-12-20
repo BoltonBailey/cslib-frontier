@@ -158,8 +158,7 @@ theorem Hausdorff.of_succ {j : ℕ} (hH : Hausdorff f b (j + 1)) : Hausdorff f b
     hstep.1.trans hb⟩
   have hne := hstep.2.2
   rw [hf, decide_even_succ] at hne
-  revert hne
-  cases f v <;> cases decide (Even j) <;> simp
+  cases hv : f v <;> cases he : decide (Even j) <;> simp_all
 
 theorem Hausdorff.mono {i j : ℕ} (hij : i ≤ j) (hH : Hausdorff f b j) : Hausdorff f b i := by
   induction j, hij using Nat.le_induction with
@@ -185,8 +184,7 @@ theorem eq_decide_even_of_hausdorff {j : ℕ} (hj : Hausdorff f b j)
     · exact ⟨hb, heq, hf ▸ Ne.symm hne⟩
     · exact hc p hp
   · rw [decide_even_succ]
-    revert hne
-    cases f b <;> cases decide (Even j) <;> simp
+    cases hb : f b <;> cases he : decide (Even j) <;> simp_all
 
 /-- **The Hausdorff decomposition of a truth table**: `f b = true` exactly when `b` lies in the
 `2 d`-th Hausdorff set but not in the next one, for some `d < D`, provided `b` has fewer than
@@ -199,8 +197,7 @@ theorem eq_true_iff_exists_hausdorff {D : ℕ} (hb : b.length < 2 * D) :
   obtain ⟨j, -, -, hj, hj'⟩ :=
     Nat.exists_and_not_succ (P := Hausdorff f b) (Nat.zero_le (b.length + 1)) h0
       fun h => absurd (le_length_of_hausdorff h) (by omega)
-  have heven : Even j := by simpa [hf] using (eq_decide_even_of_hausdorff hj hj').symm
-  obtain ⟨d, rfl⟩ := heven
+  obtain ⟨d, rfl⟩ : Even j := by simpa [hf] using (eq_decide_even_of_hausdorff hj hj').symm
   have := le_length_of_hausdorff hj
   exact ⟨d, by omega, by rwa [two_mul], by rwa [two_mul]⟩
 
@@ -221,9 +218,11 @@ theorem forall₂_le_truthTableAnswers_iff {α : Type} {A : Set (α × ℕ)} {r 
     fun ⟨hlen, h⟩ => ⟨by simpa only [truthTableAnswers, List.length_ofFn] using hlen,
       fun i h₁ _ => ?_⟩⟩
   · obtain ⟨hi', hvi⟩ := List.getElem?_eq_some_iff.1 hi
-    simpa only [List.get_eq_getElem, hvi, truthTableAnswers, List.getElem_ofFn, Bool.le_iff_imp,
-      decide_eq_true_eq, forall_const] using h i hi' (hlen ▸ hi')
-  · simpa only [List.get_eq_getElem, truthTableAnswers, List.getElem_ofFn, Bool.le_iff_imp,
+    have hi_le : v[i] ≤ (truthTableAnswers A r a)[i]'(hlen ▸ hi') := h i hi' (hlen ▸ hi')
+    simpa only [hvi, truthTableAnswers, List.getElem_ofFn, Bool.le_iff_imp,
+      decide_eq_true_eq, forall_const] using hi_le
+  · change v[i] ≤ (truthTableAnswers A r a)[i]
+    simpa only [truthTableAnswers, List.getElem_ofFn, Bool.le_iff_imp,
       decide_eq_true_eq] using fun hv => h i (List.getElem?_eq_some_iff.2 ⟨h₁, hv⟩)
 
 /-! ### Conjunctive reductions of the Hausdorff sets -/

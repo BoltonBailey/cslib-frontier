@@ -188,8 +188,8 @@ private theorem run_handler_honest (π : List Bool → Bool) (j : ℕ) (q : Unit
       (Prover.independent fun _ : Fin 2 => Prover.ofProof π).run
         (ProbOracleComp.query (i, msg)) t = PMF.pure ([π msg], t) := by
     rw [Prover.run_query]
-    change PMF.map _ (PMF.pure _) = _
-    erw [PMF.pure_map]
+    change PMF.map (fun x => (x.1, Function.update t i x.2)) (PMF.pure ([π msg], ())) = _
+    rw [PMF.pure_map]
     congr 2
   simp only [handler, Prover.run_bind, h0, PMF.pure_bind, List.headD_cons]
   split_ifs
@@ -216,16 +216,16 @@ private theorem run_composite_honest (π : List Bool → Bool) (j : ℕ)
         (Prod.map id fun st => st.check.disagreed) =
         ((flagged π).respond q).run st.check.disagreed := by
     intro q st
-    change PMF.map _ (PMF.map _ ((Prover.independent _).run (handler j q st.check) st.provers)) = _
-    rw [run_handler_honest]
-    erw [PMF.map_comp, PMF.pure_map]
+    change PMF.map (Prod.map id fun st : CompositeState _ => st.check.disagreed)
+      (PMF.map _ ((Prover.independent _).run (handler j q st.check) st.provers)) = _
+    rw [run_handler_honest, PMF.pure_map, PMF.pure_map]
     rfl
   have hsim₂ : ∀ q (st : (Prover.ofProof π : Prover Unit).State),
       (((Prover.ofProof π : Prover Unit).respond q).run st).map (Prod.map id fun _ => false) =
         ((flagged π).respond q).run false := by
     intro q st
-    change PMF.map _ (PMF.pure _) = PMF.pure _
-    erw [PMF.pure_map]
+    change PMF.map (Prod.map id fun _ => false) (PMF.pure ([π q.2], ())) = PMF.pure _
+    rw [PMF.pure_map]
     rfl
   exact (ProbOracleComp.runWith_map_state (composite j fun _ => Prover.ofProof π).respond
     (flagged π).respond
@@ -245,19 +245,15 @@ theorem acceptProb_round_honest (V : FunctionOracleComp Unit Bool) (T : ℕ) (π
     have key := congrArg (PMF.map (fun y : Bool × Bool => y.1 && !y.2)) (run_composite_honest π j V)
     simp only [PMF.map_comp] at key
     simp only [Prover.run_pure]
-    erw [PMF.bind_pure_comp]
-    simp only [PMF.map_comp]
-    have hf : (Prod.fst ∘ (fun x : (Bool × CheckState) ×
-          (Prover.independent fun _ : Fin 2 => Prover.ofProof π).State =>
-          (x.1.1 && !x.1.2.disagreed, x.2)) ∘
-        fun x : Bool × (composite j fun _ => Prover.ofProof π).State =>
-          ((x.1, x.2.check), x.2.provers)) =
-        ((fun y : Bool × Bool => y.1 && !y.2) ∘ Prod.map id fun st => st.check.disagreed) := rfl
+    change (PMF.map Prod.fst (PMF.bind _ (PMF.pure ∘
+      fun x : (Bool × CheckState) × (Prover.independent fun _ : Fin 2 => Prover.ofProof π).State =>
+        (x.1.1 && !x.1.2.disagreed, x.2)))) true = _
+    rw [PMF.bind_pure_comp, PMF.map_comp, PMF.map_comp]
+    have key' := congrFun (congrArg DFunLike.coe key) true
     have hg : ((fun y : Bool × Bool => y.1 && !y.2) ∘ Prod.map id fun _ : Unit => false) =
-        Prod.fst := by
-      funext x
-      simp
-    erw [hf, key, hg]
+        Prod.fst := funext fun x => by simp
+    rw [hg] at key'
+    exact key'
   simp only [hj, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
 /-! #### Soundness -/
@@ -348,13 +344,11 @@ private theorem exists_log_eq_append (P : Prover Unit) {β : Type} (W : Function
     obtain ⟨ext, hext⟩ := ih y.1 y.2 hxy
     cases q with
     | inl n =>
-      have h1 := run_uniform_query (logged P) n s
-      rw [h1, PMF.mem_support_map_iff] at hy
+      rw [run_uniform_query (logged P) n s, PMF.mem_support_map_iff] at hy
       obtain ⟨b, -, rfl⟩ := hy
       exact ⟨ext, hext⟩
     | inr q =>
-      have h1 := run_logged_query P q s
-      rw [h1, PMF.mem_support_map_iff] at hy
+      rw [run_logged_query P q s, PMF.mem_support_map_iff] at hy
       obtain ⟨r, -, rfl⟩ := hy
       exact ⟨ext ++ [(q.2, r.1.headD false)], by simp [hext]⟩
 
@@ -373,13 +367,11 @@ private theorem length_log_le (P : Prover Unit) {β : Type} {W : FunctionOracleC
     have := ih y.1 y.2 hxy
     cases q with
     | inl m =>
-      have h1 := run_uniform_query (logged P) m s
-      rw [h1, PMF.mem_support_map_iff] at hy
+      rw [run_uniform_query (logged P) m s, PMF.mem_support_map_iff] at hy
       obtain ⟨b, -, rfl⟩ := hy
       simpa using this
     | inr q =>
-      have h1 := run_logged_query P q s
-      rw [h1, PMF.mem_support_map_iff] at hy
+      rw [run_logged_query P q s, PMF.mem_support_map_iff] at hy
       obtain ⟨r, -, rfl⟩ := hy
       simp only [List.length_cons, Sum.elim_inr] at this ⊢
       omega
@@ -436,9 +428,9 @@ private theorem run_composite_after (j : ℕ) (P : Fin 2 → Prover Unit) (bad :
     cases heq
     simp only [List.length_cons]
     omega
-  · change PMF.map _ (PMF.map _ _) = PMF.map _ ((Prover.independent P).run (handler j q _) _)
-    rw [run_handler_of_ne P q _ (by simp only; omega), PMF.map_comp]
-    erw [PMF.map_comp]
+  · change PMF.map _ (PMF.map _ (((P 0).respond ((), q.2)).run st.prover)) =
+      PMF.map _ ((Prover.independent P).run (handler j q _) _)
+    rw [run_handler_of_ne P q _ (by simp only; omega), PMF.map_comp, PMF.map_comp]
     simp only [Function.update_self, Function.update_idem]
     rfl
 
@@ -584,22 +576,17 @@ private theorem answerProb_le_one (P : Prover Unit) (q : List Bool) (b : Bool)
 private theorem answerProb_le_half (P : Prover Unit) {q : List Bool} {b : Bool}
     (hb : b ≠ likely P q) :
     answerProb P q b ≤ 1 / 2 := by
-  have hsum := answerProb_add P q
   have hle : answerProb P q b ≤ answerProb P q (!b) := by
     unfold likely at hb
     by_cases h : answerProb P q false ≤ answerProb P q true
-    · rw [decide_eq_true h] at hb
-      obtain rfl : b = false := by simpa using hb
+    · obtain rfl : b = false := by simpa [decide_eq_true h] using hb
       exact h
-    · rw [decide_eq_false h] at hb
-      obtain rfl : b = true := by simpa using hb
+    · obtain rfl : b = true := by simpa [decide_eq_false h] using hb
       exact (not_le.mp h).le
-  have h2 : 2 * answerProb P q b ≤ 1 := by
-    calc 2 * answerProb P q b = answerProb P q b + answerProb P q b := two_mul _
-      _ ≤ answerProb P q b + answerProb P q (!b) := add_le_add_right hle _
-      _ = 1 := by cases b <;> simpa [add_comm] using hsum
   rw [ENNReal.le_div_iff_mul_le (by simp) (by simp), mul_comm]
-  exact h2
+  calc 2 * answerProb P q b = answerProb P q b + answerProb P q b := two_mul _
+    _ ≤ answerProb P q b + answerProb P q (!b) := add_le_add_right hle _
+    _ = 1 := by cases b <;> simpa [add_comm] using answerProb_add P q
 
 private theorem weight_le_one (P : Prover Unit) (j : ℕ) (log : List (List Bool × Bool)) :
     weight P j log ≤ 1 := by
@@ -654,8 +641,10 @@ theorem acceptProb_checked (V : FunctionOracleComp Unit Bool) (j : ℕ) (P : Fin
   simp only [List.length_nil, hupd] at h
   rw [← h, acceptProb, Prover.run_bind, run_checked]
   simp only [Prover.run_pure]
-  erw [PMF.bind_pure_comp]
-  simp only [PMF.map_comp, PMF.map_apply]
+  change (PMF.map Prod.fst (PMF.bind _ (PMF.pure ∘
+    fun x : (Bool × CheckState) × (Prover.independent P).State =>
+      (x.1.1 && !x.1.2.disagreed, x.2)))) true = _
+  rw [PMF.bind_pure_comp, PMF.map_comp, PMF.map_comp, PMF.map_apply]
   refine tsum_congr fun x => ?_
   by_cases h1 : x.1 = true <;> by_cases h2 : x.2.check.disagreed = false <;> simp [h1, h2]
 
@@ -707,22 +696,15 @@ theorem acceptProb_round_le (V : FunctionOracleComp Unit Bool) (T : ℕ) (hT : V
         L y * (ι y * ∑ j : Fin (T + 1), weight (P 1) j y.2.history) + L y * (ι y * c y) * 2⁻¹ ≤
           ((T : ENNReal) + 1) * (L y * (ι y * (1 - c y)) + L y * (ι y * c y)) := by
       by_cases hy : y ∈ L.support
-      · have hlen := length_log_le (P 0) hT ⟨(P 0).init, []⟩ y hy
-        have hw := sum_weight_le (P 1) (log := y.2.history) (by simpa using hlen)
+      · have hw := sum_weight_le (P 1) (log := y.2.history)
+          (by simpa using length_log_le (P 0) hT ⟨(P 0).init, []⟩ y hy)
         by_cases h1 : y.1 = true
-        · by_cases h2 : Consistent (likely (P 1)) y.2.history
-          · simp only [ι, c, ite_eq_left h1, ite_eq_left h2, add_zero] at hw ⊢
-            simp only [one_mul, mul_zero, zero_mul, add_zero, tsub_zero, mul_one]
-            calc L y * ∑ j : Fin (T + 1), weight (P 1) j y.2.history ≤ L y * ((T : ENNReal) + 1) :=
-                mul_le_mul' le_rfl hw
-              _ = _ := mul_comm _ _
-          · simp only [ι, c, ite_eq_left h1, ite_eq_right h2] at hw ⊢
-            simp only [one_mul, mul_one, tsub_self, mul_zero, zero_add]
-            calc L y * ∑ j : Fin (T + 1), weight (P 1) j y.2.history + L y * 2⁻¹ =
-                L y * (∑ j : Fin (T + 1), weight (P 1) j y.2.history + 1 / 2) := by
-                  rw [mul_add, one_div]
-              _ ≤ L y * ((T : ENNReal) + 1) := mul_le_mul' le_rfl hw
-              _ = _ := mul_comm _ _
+        · by_cases h2 : Consistent (likely (P 1)) y.2.history <;>
+            simp only [ι, c, ite_eq_left h1, h2, ↓reduceIte, add_zero, one_mul, mul_one, mul_zero,
+              zero_mul, tsub_zero, tsub_self, zero_add] at hw ⊢
+          · exact (mul_le_mul' le_rfl hw).trans_eq (mul_comm _ _)
+          · rw [← one_div, ← mul_add]
+            exact (mul_le_mul' le_rfl hw).trans_eq (mul_comm _ _)
         · simp [ι, h1]
       · rw [(PMF.apply_eq_zero_iff _ _).mpr hy]
         simp
@@ -758,17 +740,12 @@ at most `1 / 3`. -/
 private theorem pow_round_le (T : ℕ) :
     ENNReal.ofReal (1 - 1 / (4 * ((T : ℝ) + 1))) ^ (8 * (T + 1)) ≤ 1 / 3 := by
   have hpos : (0 : ℝ) < (T : ℝ) + 1 := by positivity
-  have hy : 1 / (4 * ((T : ℝ) + 1)) ≤ 1 := by
-    rw [div_le_one (by positivity)]
-    linarith [(Nat.cast_nonneg T : (0 : ℝ) ≤ T)]
+  have hy : 1 / (4 * ((T : ℝ) + 1)) ≤ 1 := (div_le_one (by positivity)).mpr (by linarith)
   rw [← ENNReal.ofReal_pow (by linarith)]
-  have hreal : (1 - 1 / (4 * ((T : ℝ) + 1))) ^ (8 * (T + 1)) ≤ 1 / 3 :=
-    Real.pow_le_one_third (by linarith) le_rfl (by push_cast; field_simp; norm_num)
-  calc ENNReal.ofReal ((1 - 1 / (4 * ((T : ℝ) + 1))) ^ (8 * (T + 1)))
-      ≤ ENNReal.ofReal (1 / 3) := ENNReal.ofReal_le_ofReal hreal
-    _ = 1 / 3 := by
-        rw [ENNReal.ofReal_div_of_pos (by norm_num), ENNReal.ofReal_one]
-        norm_num
+  refine (ENNReal.ofReal_le_ofReal (Real.pow_le_one_third (by linarith) le_rfl
+    (by push_cast; field_simp; norm_num))).trans_eq ?_
+  rw [ENNReal.ofReal_div_of_pos (by norm_num), ENNReal.ofReal_one]
+  norm_num
 
 /-- **The oracularized round with a coin-sampled check index**: the index is the value of `m`
 fair bits. -/

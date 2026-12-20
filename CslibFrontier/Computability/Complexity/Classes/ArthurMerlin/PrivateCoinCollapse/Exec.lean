@@ -36,9 +36,6 @@ All definitions and theorems in this module are original formalizations.
   `verifierAccepts` on the deserialized prover reply.
 -/
 
-set_option autoImplicit false
-set_option relaxedAutoImplicit false
-
 public section
 
 namespace Cslib.Complexity.PrivateCoinCollapse

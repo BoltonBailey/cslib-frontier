@@ -25,9 +25,6 @@ bounds used by `Soundness`.
 All definitions and theorems in this module are original formalizations.
 -/
 
-set_option autoImplicit false
-set_option relaxedAutoImplicit false
-
 public section
 
 namespace Cslib.Complexity.PrivateCoinCollapse
@@ -38,12 +35,11 @@ open scoped BigOperators
 /-! ### Batch A and Batch B prover-independent observables -/
 
 /-- Prover-independent Batch-A coordinate upper bound `ā_{a,i}`. -/
-@[expose] noncomputable def aBarCoord (spec : InstanceSpec)
+@[expose] def aBarCoord (spec : InstanceSpec)
     (piCoins : Fin (paramNpi spec.q spec.P) → PiTrialCoins spec.q spec.m spec.P)
     (j : Fin (paramR spec.q)) (Ostar : List Bool × ℕ → Bool)
     (i : Fin spec.q) (r : BitString spec.m)
     (H : BitString (paramWH spec.q spec.m)) (u : BitString (paramWu spec.q spec.m)) : Bool :=
-  open Classical in
   let ys := spec.Q i r
   if _ha : isActive spec piCoins j ys = true then
     if Ostar ys = true then true
@@ -54,7 +50,7 @@ open scoped BigOperators
   else spec.smallAns ys
 
 /-- Prover-independent Batch-A trial vector `ā_a`. -/
-@[expose] noncomputable def aBar (spec : InstanceSpec)
+@[expose] def aBar (spec : InstanceSpec)
     (piCoins : Fin (paramNpi spec.q spec.P) → PiTrialCoins spec.q spec.m spec.P)
     (j : Fin (paramR spec.q)) (Ostar : List Bool × ℕ → Bool)
     (ac : ATrialCoins spec.q spec.m) (i : Fin spec.q) : Bool :=
@@ -70,17 +66,16 @@ open scoped BigOperators
       (aBar spec piCoins j Ostar (aTrials a)) : ℝ)) / (paramNA spec.q : ℝ)
 
 /-- Prover-independent Batch-B error indicator `U_b` at `(i_b, r_b)`. -/
-@[expose] noncomputable def uBCoord (spec : InstanceSpec)
+@[expose] def uBCoord (spec : InstanceSpec)
     (piCoins : Fin (paramNpi spec.q spec.P) → PiTrialCoins spec.q spec.m spec.P)
     (j : Fin (paramR spec.q)) (Ostar : List Bool × ℕ → Bool)
     (i : Fin spec.q) (r : BitString spec.m) : Bool :=
-  open Classical in
   decide (Ostar (spec.Q i r) = false ∨
     inMidBand spec (piHatNum spec piCoins) j (spec.Q i r) = true ∨
     isBadLight spec (piHatNum spec piCoins) j Ostar (spec.Q i r) = true)
 
 /-- Prover-independent Batch-B indicator `U_b` on `BTrialCoins`. -/
-@[expose] noncomputable def uB (spec : InstanceSpec)
+@[expose] def uB (spec : InstanceSpec)
     (piCoins : Fin (paramNpi spec.q spec.P) → PiTrialCoins spec.q spec.m spec.P)
     (j : Fin (paramR spec.q)) (Ostar : List Bool × ℕ → Bool)
     (bc : BTrialCoins spec.q spec.m spec.P) : Bool :=

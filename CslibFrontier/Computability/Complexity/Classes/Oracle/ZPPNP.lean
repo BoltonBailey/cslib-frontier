@@ -713,38 +713,30 @@ private theorem isOraclePolyTimeOn_simZPPOracle {A : Set (List Bool)} (Tpoly pO 
   rw [hiter]
   rfl
 
-open Classical in
 /-- Zero-error soundness of `simZPPOracle`: on any query `q` of length at most `Tpoly.eval n`,
 every definitive answer `some b` equals the true oracle answer `decide (q ∈ O)`. -/
-private theorem simZPPOracle_sound {O : Set (List Bool)} {Tpoly pO : Polynomial ℕ}
-    {VO : List Bool × List Bool → Option Bool} (hVO_dec : DecidesWithZeroError encBits pO VO O)
+private theorem simZPPOracle_sound {O : Set (List Bool)} [DecidablePred (· ∈ O)]
+    {Tpoly pO : Polynomial ℕ} {VO : List Bool × List Bool → Option Bool}
+    (hVO_dec : DecidesWithZeroError encBits pO VO O)
     (n : ℕ) (s : List Bool) (q : List Bool) (hq : q.length ≤ Tpoly.eval n) {b : Bool}
     (hb : simZPPOracle Tpoly pO VO (n, s) q = some b) :
     b = decide (q ∈ O) := by
-  have hq_le : pO.eval q.length ≤ pO.eval (Tpoly.eval n) := Polynomial.monotone_eval pO hq
   have hrow_sound (j : ℕ) (b' : Bool)
       (hj : VO (q, (BitString.listRow (pO.eval (Tpoly.eval n)) j s).take (pO.eval q.length)) =
         some b') : b' = decide (q ∈ O) := by
     have hlen : ((BitString.listRow (pO.eval (Tpoly.eval n)) j s).take (pO.eval q.length)).length =
         pO.eval q.length := by
-      rw [List.length_take, BitString.length_listRow, Nat.min_eq_left hq_le]
+      rw [List.length_take, BitString.length_listRow,
+        Nat.min_eq_left (Polynomial.monotone_eval pO hq)]
     let u : BitString (pO.eval q.length) :=
-      BitString.ofList (pO.eval q.length)
-        ((BitString.listRow (pO.eval (Tpoly.eval n)) j s).take (pO.eval q.length))
-    have hu : List.ofFn u =
-        (BitString.listRow (pO.eval (Tpoly.eval n)) j s).take (pO.eval q.length) :=
-      BitString.ofFn_ofList hlen
-    rw [← hu] at hj
+      BitString.ofList _ ((BitString.listRow (pO.eval (Tpoly.eval n)) j s).take (pO.eval q.length))
+    rw [← BitString.ofFn_ofList hlen] at hj
     exact Bool.eq_iff_iff.mpr ((hVO_dec q).1 u b' hj |>.trans decide_eq_true_iff.symm)
   dsimp only [simZPPOracle] at hb
-  split_ifs at hb with ht hf
-  · cases hb
-    rw [List.any_eq_true] at ht
-    obtain ⟨j, -, hj⟩ := ht
+  split_ifs at hb with ht hf <;> cases hb
+  · obtain ⟨j, -, hj⟩ := List.any_eq_true.mp ht
     exact hrow_sound j true (beq_iff_eq.mp hj)
-  · cases hb
-    rw [List.any_eq_true] at hf
-    obtain ⟨j, -, hj⟩ := hf
+  · obtain ⟨j, -, hj⟩ := List.any_eq_true.mp hf
     exact hrow_sound j false (beq_iff_eq.mp hj)
 
 /-- Single-query `none`-probability bound for `simZPPOracle`: on any query `q` of length at most
@@ -852,12 +844,11 @@ private theorem snd_zppSimStep_imp {k m : ℕ} (machine : MultiTapePTM k Bool (F
   · exact (Bool.and_eq_true _ _ |>.mp h).2
   · exact h
 
-open Classical in
 /-- Zero-error exactness of `zppSimStep`: if the validity flag stays `true` after `j ≤ Tpoly n`
 steps, then the simulated configuration equals the exact configuration against the true oracle `O`.
 -/
-private theorem iterate_zppSimStep_eq_of_snd {O : Set (List Bool)} {k m : ℕ}
-    (machine : MultiTapePTM k Bool (Fin m) Unit) {Tpoly pO : Polynomial ℕ}
+private theorem iterate_zppSimStep_eq_of_snd {O : Set (List Bool)} [DecidablePred (· ∈ O)]
+    {k m : ℕ} (machine : MultiTapePTM k Bool (Fin m) Unit) {Tpoly pO : Polynomial ℕ}
     {VO : List Bool × List Bool → Option Bool} (hVO_dec : DecidesWithZeroError encBits pO VO O)
     (n : ℕ) (s input : List Bool) :
     ∀ j ≤ Tpoly.eval n,
@@ -874,8 +865,7 @@ private theorem iterate_zppSimStep_eq_of_snd {O : Set (List Bool)} {k m : ℕ}
     intro hj hok
     rw [Function.iterate_succ_apply'] at hok ⊢
     rw [Function.iterate_succ_apply']
-    have hprev_ok := snd_zppSimStep_imp machine Tpoly pO VO (n, s) _ hok
-    have hprev_eq := ih (Nat.le_of_succ_le hj) hprev_ok
+    have hprev_eq := ih (Nat.le_of_succ_le hj) (snd_zppSimStep_imp machine Tpoly pO VO (n, s) _ hok)
     have hsb := spaceBound_iterate_zppSimStep machine Tpoly pO VO (n, s) input j
     set st := (zppSimStep machine Tpoly pO VO (n, s))^[j]
       (FiniteConfig.init machine.initial input, true)
@@ -885,17 +875,16 @@ private theorem iterate_zppSimStep_eq_of_snd {O : Set (List Bool)} {k m : ℕ}
     · cases ho : simZPPOracle Tpoly pO VO (n, s) (machine.pendingRequest st.1) with
       | none => simp only [ho, Option.isSome_none, Bool.false_and, Bool.false_eq_true] at hok
       | some b =>
-        have hlen : (machine.pendingRequest st.1).length ≤ Tpoly.eval n :=
-          (machine.length_pendingRequest_le hsb).trans (Nat.le_of_succ_le hj)
-        have hb := simZPPOracle_sound hVO_dec n s (machine.pendingRequest st.1) hlen ho
+        have hb := simZPPOracle_sound hVO_dec n s (machine.pendingRequest st.1)
+          ((machine.length_pendingRequest_le hsb).trans (Nat.le_of_succ_le hj)) ho
         simp only [Option.getD_some, hb]
     · rfl
 
-open Classical in
 /-- Completeness of `zppSimStep`: if `simZPPOracle` never returns `none` on any of the first `j`
 canonical queries of the true `O`-oracle run, then `zppSimStep` reproduces the true configuration
 with validity flag `true`. -/
-private theorem iterate_zppSimStep_eq_true_of_ne_none {O : Set (List Bool)} {k m : ℕ}
+private theorem iterate_zppSimStep_eq_true_of_ne_none {O : Set (List Bool)}
+    [DecidablePred (· ∈ O)] {k m : ℕ}
     (machine : MultiTapePTM k Bool (Fin m) Unit) {Tpoly pO : Polynomial ℕ}
     {VO : List Bool × List Bool → Option Bool} (hVO_dec : DecidesWithZeroError encBits pO VO O)
     (n : ℕ) (s input : List Bool) :
@@ -915,11 +904,7 @@ private theorem iterate_zppSimStep_eq_true_of_ne_none {O : Set (List Bool)} {k m
     rw [Function.iterate_succ_apply', Function.iterate_succ_apply']
     have hprev := ih (Nat.le_of_succ_le hj) fun i hi => hne i (Nat.lt_succ_of_lt hi)
     rw [hprev]
-    have hsb : FiniteConfig.SpaceBound input.length j 1
-        ((machine.answerStep (fun q => [decide (q.2 ∈ O)]))^[j]
-          (FiniteConfig.init machine.initial input)) := by
-      have h := spaceBound_iterate_zppSimStep machine Tpoly pO VO (n, s) input j
-      rwa [hprev] at h
+    have hsb := hprev ▸ spaceBound_iterate_zppSimStep machine Tpoly pO VO (n, s) input j
     set cfg := (machine.answerStep (fun q => [decide (q.2 ∈ O)]))^[j]
       (FiniteConfig.init machine.initial input)
     rw [machine.answerStep_bit (fun w => decide (w ∈ O))]
@@ -928,9 +913,8 @@ private theorem iterate_zppSimStep_eq_true_of_ne_none {O : Set (List Bool)} {k m
     · cases ho : simZPPOracle Tpoly pO VO (n, s) (machine.pendingRequest cfg) with
       | none => exact absurd ho (hne j (Nat.lt_succ_self j))
       | some b =>
-        have hlen : (machine.pendingRequest cfg).length ≤ Tpoly.eval n :=
-          (machine.length_pendingRequest_le hsb).trans (Nat.le_of_succ_le hj)
-        have hb := simZPPOracle_sound hVO_dec n s (machine.pendingRequest cfg) hlen ho
+        have hb := simZPPOracle_sound hVO_dec n s (machine.pendingRequest cfg)
+          ((machine.length_pendingRequest_le hsb).trans (Nat.le_of_succ_le hj)) ho
         simp only [Option.getD_some, Option.isSome_some, Bool.true_and, hb]
     · rfl
 
@@ -1059,11 +1043,10 @@ private theorem computableInPolyTimeWithOracle_zppSimVerifier {A : Set (List Boo
       (FiniteConfig.init machine.initial (inputWord x), true)
     final.2 && final.1.tapes.output.headD false) hstep_eq
 
-open Classical in
 /-- Zero false positives of `zppSimVerifier`: when `V` never accepts a non-member `a ∉ L` and `VO`
 decides `O` with zero error, `zppSimVerifier` rejects `a` on every random string. -/
-private theorem zppSimVerifier_false_of_notMem {O : Set (List Bool)} {k m : ℕ}
-    {enc : α ↪ List Bool} (machine : MultiTapePTM k Bool (Fin m) Unit)
+private theorem zppSimVerifier_false_of_notMem {O : Set (List Bool)} [DecidablePred (· ∈ O)]
+    {k m : ℕ} {enc : α ↪ List Bool} (machine : MultiTapePTM k Bool (Fin m) Unit)
     {p Tpoly pO : Polynomial ℕ} {V : α × List Bool → Bool}
     {VO : List Bool × List Bool → Option Bool} (hVO_dec : DecidesWithZeroError encBits pO VO O)
     {a : α}
@@ -1078,24 +1061,22 @@ private theorem zppSimVerifier_false_of_notMem {O : Set (List Bool)} {k m : ℕ}
   set ms := (zppSimSpoly Tpoly pO).eval (enc a).length
   have hlen : (p + zppSimSpoly Tpoly pO).eval (enc a).length = mr + ms := Polynomial.eval_add
   let x' : Fin (mr + ms) → Bool := fun i => x (i.cast hlen.symm)
-  have hx' : List.ofFn x' = List.ofFn x := (List.ofFn_congr hlen x).symm
   let r : Fin mr → Bool := fun i => x' (Fin.castLE (Nat.le_add_right mr ms) i)
-  have hr : List.ofFn r = (List.ofFn x').take mr := by
-    rw [List.ofFn_add, List.take_left' List.length_ofFn]
-  rw [← hx', ← Bool.not_eq_true]
+  rw [List.ofFn_congr hlen x, ← Bool.not_eq_true]
   intro hacc
   dsimp only [zppSimVerifier] at hacc
-  rw [Bool.and_eq_true, ← hr] at hacc
+  rw [Bool.and_eq_true, ← show List.ofFn r = (List.ofFn x').take mr by
+    rw [List.ofFn_add, List.take_left' List.length_ofFn]] at hacc
   have hcfg := iterate_zppSimStep_eq_of_snd machine hVO_dec (enc a).length
     ((List.ofFn x').drop mr) (encProd enc encBits (a, List.ofFn r))
     (Tpoly.eval (enc a).length) le_rfl hacc.1
   rw [hcfg, htrue_out r, hVno r] at hacc
   exact Bool.false_ne_true hacc.2
 
-open Classical in
 /-- Row completeness of `zppSimVerifier`: on any accepting outer random string `r`, `zppSimVerifier`
 accepts on at least `3 / 4` of the inner oracle-simulation strings `s`. -/
-private theorem three_mul_two_pow_le_four_mul_card_zppSimVerifier {O : Set (List Bool)} {k m : ℕ}
+private theorem three_mul_two_pow_le_four_mul_card_zppSimVerifier {O : Set (List Bool)}
+    [DecidablePred (· ∈ O)] {k m : ℕ}
     {enc : α ↪ List Bool} (machine : MultiTapePTM k Bool (Fin m) Unit)
     {p Tpoly pO : Polynomial ℕ} {V : α × List Bool → Bool}
     {VO : List Bool × List Bool → Option Bool} (hVO_dec : DecidesWithZeroError encBits pO VO O)
@@ -1124,68 +1105,44 @@ private theorem three_mul_two_pow_le_four_mul_card_zppSimVerifier {O : Set (List
         rw [Function.iterate_succ_apply']
         exact machine.spaceBound_answerStep (fun w => decide (w ∈ O)) ih
     exact (machine.length_pendingRequest_le hsb).trans i.isLt.le
-  have hbad_sub :
-      (univ.filter fun s : BitString (Spoly.eval n) =>
-          zppSimVerifier enc machine p Tpoly pO VO (a, List.ofFn r ++ List.ofFn s) = false) ⊆
-        univ.biUnion fun i : Fin N =>
-          univ.filter fun s : BitString (Spoly.eval n) =>
-            simZPPOracle Tpoly pO VO (n, List.ofFn s) (qAt i) = none := by
+  let bad := univ.filter fun s : BitString (Spoly.eval n) =>
+    zppSimVerifier enc machine p Tpoly pO VO (a, List.ofFn r ++ List.ofFn s) = false
+  have hbad_sub : bad ⊆ univ.biUnion fun i : Fin N =>
+      univ.filter fun s : BitString (Spoly.eval n) =>
+        simZPPOracle Tpoly pO VO (n, List.ofFn s) (qAt i) = none := by
     intro s hs
-    simp only [mem_filter, mem_univ, true_and] at hs
+    simp only [bad, mem_filter, mem_univ, true_and] at hs
     by_contra hall
     simp only [mem_biUnion, mem_univ, mem_filter, true_and, not_exists] at hall
     have hst := iterate_zppSimStep_eq_true_of_ne_none machine hVO_dec n (List.ofFn s) input N
       le_rfl fun i hi => hall ⟨i, hi⟩
-    have hWacc :
-        zppSimVerifier enc machine p Tpoly pO VO (a, List.ofFn r ++ List.ofFn s) = true := by
-      dsimp only [zppSimVerifier]
-      rw [List.take_left' (List.length_ofFn (f := r)),
-        List.drop_left' (List.length_ofFn (f := r))]
-      change ((zppSimStep machine Tpoly pO VO (n, List.ofFn s))^[N] (init, true)).2 &&
-        ((zppSimStep machine Tpoly pO VO (n, List.ofFn s))^[N]
-          (init, true)).1.tapes.output.headD false = true
-      rw [hst, Bool.true_and]
-      exact htrue_out.trans hVr
-    exact Bool.false_ne_true (hs.symm.trans hWacc)
-  have hunion :
-      2 ^ (N + 2) * (univ.filter fun s : BitString (Spoly.eval n) =>
-          zppSimVerifier enc machine p Tpoly pO VO (a, List.ofFn r ++ List.ofFn s) = false).card ≤
-        2 ^ N * 2 ^ Spoly.eval n := by
-    calc 2 ^ (N + 2) * (univ.filter fun s : BitString (Spoly.eval n) =>
-            zppSimVerifier enc machine p Tpoly pO VO (a, List.ofFn r ++ List.ofFn s) = false).card
-        ≤ 2 ^ (N + 2) * ∑ i : Fin N,
-            (univ.filter fun s : BitString (Spoly.eval n) =>
-              simZPPOracle Tpoly pO VO (n, List.ofFn s) (qAt i) = none).card :=
+    refine Bool.false_ne_true (hs.symm.trans ?_)
+    dsimp only [zppSimVerifier]
+    rw [List.take_left' (List.length_ofFn (f := r)), List.drop_left' (List.length_ofFn (f := r))]
+    change ((zppSimStep machine Tpoly pO VO (n, List.ofFn s))^[N] (init, true)).2 &&
+      ((zppSimStep machine Tpoly pO VO (n, List.ofFn s))^[N]
+        (init, true)).1.tapes.output.headD false = true
+    rw [hst, Bool.true_and]
+    exact htrue_out.trans hVr
+  have h4 : 4 * bad.card ≤ 2 ^ Spoly.eval n := by
+    refine Nat.le_of_mul_le_mul_left ?_ (Nat.two_pow_pos N)
+    calc 2 ^ N * (4 * bad.card) = 2 ^ (N + 2) * bad.card := by rw [pow_add]; ring
+      _ ≤ 2 ^ (N + 2) * ∑ i : Fin N, (univ.filter fun s : BitString (Spoly.eval n) =>
+            simZPPOracle Tpoly pO VO (n, List.ofFn s) (qAt i) = none).card :=
           Nat.mul_le_mul_left _ ((card_le_card hbad_sub).trans card_biUnion_le)
-      _ = ∑ i : Fin N, 2 ^ (N + 2) *
-            (univ.filter fun s : BitString (Spoly.eval n) =>
-              simZPPOracle Tpoly pO VO (n, List.ofFn s) (qAt i) = none).card := mul_sum ..
+      _ = ∑ i : Fin N, 2 ^ (N + 2) * (univ.filter fun s : BitString (Spoly.eval n) =>
+            simZPPOracle Tpoly pO VO (n, List.ofFn s) (qAt i) = none).card := mul_sum ..
       _ ≤ ∑ _i : Fin N, 2 ^ Spoly.eval n :=
           sum_le_sum fun i _ => simZPPOracle_none_bound hVO_dec n (qAt i) (hqAt_len i)
-      _ = N * 2 ^ Spoly.eval n := by
-          simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
+      _ = N * 2 ^ Spoly.eval n := by simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
       _ ≤ 2 ^ N * 2 ^ Spoly.eval n := Nat.mul_le_mul_right _ Nat.lt_two_pow_self.le
-  have h4 : 4 * (univ.filter fun s : BitString (Spoly.eval n) =>
-      zppSimVerifier enc machine p Tpoly pO VO (a, List.ofFn r ++ List.ofFn s) = false).card ≤
-      2 ^ Spoly.eval n := by
-    refine Nat.le_of_mul_le_mul_left ?_ (Nat.two_pow_pos N)
-    calc 2 ^ N * (4 * (univ.filter fun s : BitString (Spoly.eval n) =>
-            zppSimVerifier enc machine p Tpoly pO VO (a, List.ofFn r ++ List.ofFn s) = false).card)
-        = 2 ^ (N + 2) * (univ.filter fun s : BitString (Spoly.eval n) =>
-            zppSimVerifier enc machine p Tpoly pO VO
-              (a, List.ofFn r ++ List.ofFn s) = false).card := by
-          rw [pow_add]; ring
-      _ ≤ 2 ^ N * 2 ^ Spoly.eval n := hunion
   have hpart := card_filter_add_card_filter_not
     (s := (univ : Finset (BitString (Spoly.eval n))))
     (fun s => zppSimVerifier enc machine p Tpoly pO VO (a, List.ofFn r ++ List.ofFn s) = true)
-  have hflip :
-      (univ.filter fun s : BitString (Spoly.eval n) =>
-        ¬ zppSimVerifier enc machine p Tpoly pO VO (a, List.ofFn r ++ List.ofFn s) = true) =
-      univ.filter fun s : BitString (Spoly.eval n) =>
-        zppSimVerifier enc machine p Tpoly pO VO (a, List.ofFn r ++ List.ofFn s) = false := by
-    ext s; simp only [mem_filter, mem_univ, true_and, Bool.not_eq_true]
-  rw [hflip, card_univ, BitString.card] at hpart
+  rw [show (univ.filter fun s : BitString (Spoly.eval n) =>
+        ¬ zppSimVerifier enc machine p Tpoly pO VO (a, List.ofFn r ++ List.ofFn s) = true) = bad by
+      ext s; simp only [bad, mem_filter, mem_univ, true_and, Bool.not_eq_true],
+    card_univ, BitString.card] at hpart
   dsimp only [n, Spoly] at hpart h4
   omega
 
