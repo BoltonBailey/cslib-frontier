@@ -101,6 +101,29 @@ variable {Symbol : Type u}
   start := {s | A.start s = true}
   accept := {s | A.accept s = true}
 
+/-- Transition relation of `A.toBuchi`. -/
+@[simp, scoped grind =] theorem toBuchi_Tr (A : FinBuchi Symbol) (s : Fin A.numStates)
+    (a : Symbol) (t : Fin A.numStates) : A.toBuchi.Tr s a t ↔ A.step s a t = true := Iff.rfl
+
+/-- Start-state membership in `A.toBuchi`. -/
+@[simp, scoped grind =] theorem mem_toBuchi_start (A : FinBuchi Symbol) (s : Fin A.numStates) :
+    s ∈ A.toBuchi.start ↔ A.start s = true := Iff.rfl
+
+/-- Accepting-state membership in `A.toBuchi`. -/
+@[simp, scoped grind =] theorem mem_toBuchi_accept (A : FinBuchi Symbol) (s : Fin A.numStates) :
+    s ∈ A.toBuchi.accept ↔ A.accept s = true := Iff.rfl
+
+/-- Membership in the accepted ω-language of `A.toBuchi`. -/
+@[scoped grind =] theorem mem_toBuchi_language (A : FinBuchi Symbol) {w : ωSequence Symbol} :
+    w ∈ language A.toBuchi ↔
+      ∃ ss : ωSequence (Fin A.numStates),
+        A.start (ss 0) = true ∧ (∀ k, A.step (ss k) (w k) (ss (k + 1)) = true) ∧
+        ∃ᶠ k in Filter.atTop, A.accept (ss k) = true :=
+  ⟨fun ⟨ss, ⟨h0, ht⟩, hi⟩ => ⟨ss, (mem_toBuchi_start A _).1 h0,
+      fun k => (toBuchi_Tr A _ _ _).1 (ht k), hi.mono fun _ => (mem_toBuchi_accept A _).1⟩,
+   fun ⟨ss, h0, ht, hi⟩ => ⟨ss, ⟨(mem_toBuchi_start A _).2 h0,
+      fun k => (toBuchi_Tr A _ _ _).2 (ht k)⟩, hi.mono fun _ => (mem_toBuchi_accept A _).2⟩⟩
+
 /-- Empty 0-state `FinBuchi`. -/
 @[expose] def bot : FinBuchi Symbol where
   numStates := 0
@@ -109,12 +132,8 @@ variable {Symbol : Type u}
   step s := s.elim0
 
 /-- `FinBuchi.bot` accepts the empty ω-language. -/
-theorem bot_language_eq : language (bot (Symbol := Symbol)).toBuchi = ⊥ := by
-  apply ωLanguage.mem_ext
-  intro w
-  simp only [ωLanguage.notMem_bot, iff_false]
-  rintro ⟨ss, -, -⟩
-  exact (ss 0).elim0
+theorem bot_language_eq : language (bot (Symbol := Symbol)).toBuchi = ⊥ :=
+  ωLanguage.mem_ext fun _ => ⟨fun ⟨ss, _⟩ => (ss 0).elim0, False.elim⟩
 
 /-- Universal 1-state `FinBuchi`. -/
 @[expose] def top : FinBuchi Symbol where
@@ -124,12 +143,10 @@ theorem bot_language_eq : language (bot (Symbol := Symbol)).toBuchi = ⊥ := by
   step _ _ _ := true
 
 /-- `FinBuchi.top` accepts every ω-word. -/
-theorem top_language_eq : language (top (Symbol := Symbol)).toBuchi = ⊤ := by
-  apply ωLanguage.mem_ext
-  intro w
-  simp only [ωLanguage.mem_top, iff_true]
-  exact ⟨ωSequence.const ⟨0, Nat.zero_lt_one⟩, ⟨rfl, fun _ => rfl⟩,
-    Filter.Frequently.of_forall fun _ => rfl⟩
+theorem top_language_eq : language (top (Symbol := Symbol)).toBuchi = ⊤ :=
+  ωLanguage.mem_ext fun _ =>
+    ⟨fun _ => trivial,
+     fun _ => ⟨ωSequence.const ⟨0, Nat.zero_lt_one⟩, ⟨rfl, fun _ => rfl⟩, .of_forall fun _ => rfl⟩⟩
 
 /-- 1-state `FinBuchi` accepting ω-words where every letter satisfies `p`. -/
 @[expose] def forallPred (p : Symbol → Bool) : FinBuchi Symbol where
@@ -139,12 +156,10 @@ theorem top_language_eq : language (top (Symbol := Symbol)).toBuchi = ⊤ := by
   step _ a _ := p a
 
 private theorem forallPred_language_eq (p : Symbol → Bool) :
-    language (forallPred p).toBuchi = ⟨{w | ∀ k, p (w k) = true}⟩ := by
-  apply ωLanguage.mem_ext
-  intro w
-  simp only [ωLanguage.mem_def, Set.mem_ofPred_eq]
-  exact ⟨fun ⟨_, ⟨_, htr⟩, _⟩ k => htr k, fun hw =>
-    ⟨ωSequence.const ⟨0, Nat.zero_lt_one⟩, ⟨rfl, hw⟩, Filter.Frequently.of_forall fun _ => rfl⟩⟩
+    language (forallPred p).toBuchi = ⟨{w | ∀ k, p (w k) = true}⟩ :=
+  ωLanguage.mem_ext fun _ =>
+    ⟨fun ⟨_, ⟨_, ht⟩, _⟩ => ht,
+     fun hw => ⟨ωSequence.const ⟨0, Nat.zero_lt_one⟩, ⟨rfl, hw⟩, .of_forall fun _ => rfl⟩⟩
 
 /-- 2-state `FinBuchi` accepting ω-words where a unique position satisfies `p`. -/
 @[expose] def existsUniquePred (p : Symbol → Bool) : FinBuchi Symbol where
@@ -157,86 +172,56 @@ private theorem forallPred_language_eq (p : Symbol → Bool) :
     else
       if t.val == 1 then !p a else false
 
-private theorem exists_succ_find_eq {State : Type*} [DecidableEq State] {ss : ωSequence State}
-    {s : State} (h0 : ss 0 ≠ s) (hex : ∃ k, ss k = s) :
-    ∃ i, Nat.find hex = i + 1 ∧ ss (i + 1) = s ∧ ∀ j ≤ i, ss j ≠ s := by
+private theorem exists_succ_find_eq {State : Type*} [DecidableEq State] {f : ℕ → State}
+    {s : State} (h0 : f 0 ≠ s) (hex : ∃ k, f k = s) :
+    ∃ i, Nat.find hex = i + 1 ∧ f (i + 1) = s ∧ ∀ j ≤ i, f j ≠ s := by
   cases h : Nat.find hex with
   | zero => exact absurd (h ▸ Nat.find_spec hex) h0
-  | succ i =>
-    exact ⟨i, rfl, h ▸ Nat.find_spec hex, fun j hj => Nat.find_min hex (by omega)⟩
+  | succ i => exact ⟨i, rfl, h ▸ Nat.find_spec hex, fun j hj => Nat.find_min hex (by omega)⟩
+
+private theorem existsUniquePred_step_spec (p : Symbol → Bool) (s t : Fin 2) (a : Symbol)
+    (h : (existsUniquePred p).step s a t = true) :
+    s.val ≤ t.val ∧ (p a = true ↔ s.val = 0 ∧ t.val = 1) := by
+  rcases s with ⟨_ | _ | _, _⟩ <;> rcases t with ⟨_ | _ | _, _⟩ <;> cases hp : p a <;>
+    first | omega | simp_all [existsUniquePred]
 
 private theorem existsUniquePred_mem_of_run (p : Symbol → Bool) {w : ωSequence Symbol}
     (hw : w ∈ language (existsUniquePred p).toBuchi) : ∃! k : ℕ, p (w k) = true := by
-  let s0 : Fin (existsUniquePred p).numStates := ⟨0, Nat.zero_lt_two⟩
-  let s1 : Fin (existsUniquePred p).numStates := ⟨1, Nat.one_lt_two⟩
-  rcases hw with ⟨ss, ⟨hinit, htr⟩, hinf⟩
-  obtain ⟨m, -, hm⟩ := Filter.frequently_atTop.1 hinf 0
-  have hex : ∃ n, ss n = s1 := ⟨m, Fin.ext (beq_iff_eq.1 hm)⟩
   classical
-  let k := Nat.find hex
-  have hk : ss k = s1 := Nat.find_spec hex
-  have hstay : ∀ n, k ≤ n → ss n = s1 := fun n hn => by
-    induction n with
-    | zero => exact (Nat.eq_zero_of_le_zero hn) ▸ hk
-    | succ n ih =>
-      by_cases hkn : k ≤ n
-      · have hstep : (existsUniquePred p).step (ss n) (w n) (ss (n + 1)) = true := htr n
-        rw [ih hkn] at hstep
-        rcases hnext : ss (n + 1) with ⟨_ | _ | _, hv⟩
-        · rw [hnext] at hstep
-          exact Bool.noConfusion hstep
-        · rfl
-        · change _ < 2 at hv
-          omega
-      · exact (show n + 1 = k by omega) ▸ hk
-  obtain ⟨i, hk0, hsi1, hne_le⟩ :=
-    exists_succ_find_eq (fun h => absurd (beq_iff_eq.1 hinit) (by simp [h, s1])) hex
-  have hk_eq : k = i + 1 := hk0
-  have hlt_zero : ∀ j ≤ i, ss j = s0 := fun j hj => by
-    have hne : ss j ≠ s1 := hne_le j hj
-    rcases h : ss j with ⟨_ | _ | _, hv⟩
-    · rfl
-    · exact absurd (h.symm ▸ rfl) hne
-    · change _ < 2 at hv
+  obtain ⟨ss₀, hinit, htr, hinf⟩ := (mem_toBuchi_language _).1 hw
+  let ss : ωSequence (Fin 2) := ⟨fun k => ss₀ k⟩
+  obtain ⟨m, -, hm⟩ := Filter.frequently_atTop.1 hinf 0
+  have hinit' : (ss 0).val = 0 := beq_iff_eq.1 hinit
+  have hstep (k : ℕ) := existsUniquePred_step_spec p (ss k) (ss (k + 1)) (w k) (htr k)
+  obtain ⟨i, -, hsi1, hne⟩ :=
+    exists_succ_find_eq (f := fun n => (ss n).val) (by omega) ⟨m, beq_iff_eq.1 hm⟩
+  have hmono : Monotone fun n => (ss n).val := monotone_nat_of_le_succ fun n => (hstep n).1
+  have hval (n : ℕ) : (ss n).val = if i < n then 1 else 0 := by
+    have hbd : (ss n).val < 2 := (ss n).isLt
+    split_ifs with h
+    · have : (ss (i + 1)).val ≤ (ss n).val := hmono h
       omega
-  have hi_step : (existsUniquePred p).step (ss i) (w i) (ss (i + 1)) = true := htr i
-  rw [hlt_zero i le_rfl, hsi1] at hi_step
-  refine ⟨i, hi_step, fun j hj => ?_⟩
-  by_contra hne
-  have hstep : (existsUniquePred p).step (ss j) (w j) (ss (j + 1)) = true := htr j
-  rcases lt_or_gt_of_ne hne with hji | hij
-  · rw [hlt_zero j (by omega), hlt_zero (j + 1) (by omega)] at hstep
-    dsimp only [existsUniquePred, s0] at hstep
-    rw [hj] at hstep
-    exact Bool.noConfusion hstep
-  · rw [hstay j (by omega), hstay (j + 1) (by omega)] at hstep
-    dsimp only [existsUniquePred, s1] at hstep
-    rw [hj] at hstep
-    exact Bool.noConfusion hstep
+    · have := hne n (by omega)
+      omega
+  refine ⟨i, (hstep i).2.2 (by simp [hval]), fun j hj => ?_⟩
+  obtain ⟨h0, h1⟩ := (hstep j).2.1 hj
+  simp only [hval] at h0 h1
+  split_ifs at h0 h1
+  omega
 
 private theorem existsUniquePred_run_of_mem (p : Symbol → Bool) {w : ωSequence Symbol}
     (hw : ∃! k : ℕ, p (w k) = true) : w ∈ language (existsUniquePred p).toBuchi := by
-  let s0 : Fin (existsUniquePred p).numStates := ⟨0, Nat.zero_lt_two⟩
-  let s1 : Fin (existsUniquePred p).numStates := ⟨1, Nat.one_lt_two⟩
   rcases hw with ⟨i, hi, huniq⟩
-  let ss : ωSequence (Fin (existsUniquePred p).numStates) := ⟨fun k => if i < k then s1 else s0⟩
-  refine ⟨ss, ⟨rfl, fun k => ?_⟩, Filter.frequently_atTop.2 fun n =>
-    ⟨max n (i + 1), le_max_left _ _, by
-      change ((if i < max n (i + 1) then s1 else s0).val == 1) = true
-      have hgt : i < max n (i + 1) := by omega
-      simp [hgt, s1]⟩⟩
-  change (existsUniquePred p).step (if i < k then s1 else s0) (w k)
-    (if i < k + 1 then s1 else s0) = true
-  by_cases h1 : i < k
-  · have h2 : i < k + 1 := by omega
-    have hpk : p (w k) = false := Bool.eq_false_iff.2 fun h => absurd (huniq k h) (by omega)
-    simp [existsUniquePred, h1, h2, hpk, s1]
-  · by_cases h2 : i < k + 1
-    · have heq : k = i := by omega
-      subst k
-      simp [existsUniquePred, hi, s0, s1]
-    · have hpk : p (w k) = false := Bool.eq_false_iff.2 fun h => absurd (huniq k h) (by omega)
-      simp [existsUniquePred, h1, h2, hpk, s0]
+  let f : ℕ → Fin 2 := fun k => if i < k then 1 else 0
+  refine (mem_toBuchi_language _).2 ⟨⟨f⟩, rfl, fun k => ?_,
+    Filter.frequently_atTop.2 fun n => ⟨max n (i + 1), le_max_left _ _, by
+      change ((f (max n (i + 1))).val == 1) = true
+      dsimp only [f]
+      split_ifs <;> grind⟩⟩
+  have hpk : k ≠ i → p (w k) = false := fun h => Bool.eq_false_iff.2 fun hp => h (huniq k hp)
+  change (existsUniquePred p).step (f k) (w k) (f (k + 1)) = true
+  dsimp only [existsUniquePred, f]
+  split_ifs <;> grind
 
 private theorem existsUniquePred_language_eq (p : Symbol → Bool) :
     language (existsUniquePred p).toBuchi = ⟨{w | ∃! k : ℕ, p (w k) = true}⟩ :=
@@ -256,80 +241,48 @@ private theorem existsUniquePred_language_eq (p : Symbol → Bool) :
     | 2, 2 => true
     | _, _ => false
 
+private theorem existsLtPred_step_spec (p q : Symbol → Bool) (s t : Fin 3) (a : Symbol)
+    (h : (existsLtPred p q).step s a t = true) :
+    (t.val = 2 → s.val ≠ 2 → s.val = 1 ∧ q a = true) ∧
+    (t.val = 1 → s.val ≠ 1 → s.val ≠ 2 → p a = true) := by
+  rcases s with ⟨_ | _ | _ | _, _⟩ <;> rcases t with ⟨_ | _ | _ | _, _⟩ <;>
+    first | omega | simp_all [existsLtPred]
+
 private theorem existsLtPred_mem_of_run (p q : Symbol → Bool) {w : ωSequence Symbol}
     (hw : w ∈ language (existsLtPred p q).toBuchi) :
     ∃ i j : ℕ, i < j ∧ p (w i) = true ∧ q (w j) = true := by
-  let s1 : Fin (existsLtPred p q).numStates := ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ 1)⟩
-  let s2 : Fin (existsLtPred p q).numStates := ⟨2, Nat.lt_succ_self 2⟩
-  rcases hw with ⟨ss, ⟨hinit, htr⟩, hinf⟩
-  obtain ⟨m, -, hm⟩ := Filter.frequently_atTop.1 hinf 0
-  have hex2 : ∃ n, ss n = s2 := ⟨m, Fin.ext (beq_iff_eq.1 hm)⟩
   classical
-  obtain ⟨j, -, hsj1, hne2_le⟩ :=
-    exists_succ_find_eq (fun h => absurd (beq_iff_eq.1 hinit) (by simp [h, s2])) hex2
-  have hj_step : (existsLtPred p q).step (ss j) (w j) (ss (j + 1)) = true := htr j
-  rw [hsj1] at hj_step
-  have hj1 : ss j = s1 ∧ q (w j) = true := by
-    rcases h : ss j with ⟨_ | _ | _ | _, hlt⟩
-    · rw [h] at hj_step
-      exact Bool.noConfusion hj_step
-    · rw [h] at hj_step
-      exact ⟨rfl, hj_step⟩
-    · exact absurd h (hne2_le j le_rfl)
-    · change _ < 3 at hlt
-      omega
-  have hex1 : ∃ n, ss n = s1 := ⟨j, hj1.1⟩
+  obtain ⟨ss₀, hinit, htr, hinf⟩ := (mem_toBuchi_language _).1 hw
+  let ss : ωSequence (Fin 3) := ⟨fun k => ss₀ k⟩
+  have hinit' : (ss 0).val = 0 := beq_iff_eq.1 hinit
+  obtain ⟨m, -, hm⟩ := Filter.frequently_atTop.1 hinf 0
+  obtain ⟨j, -, hsj1, hne2⟩ :=
+    exists_succ_find_eq (f := fun n => (ss n).val) (by omega) ⟨m, beq_iff_eq.1 hm⟩
+  have hj1 := (existsLtPred_step_spec p q (ss j) (ss (j + 1)) (w j) (htr j)).1 hsj1 (hne2 j le_rfl)
+  have hex1 : ∃ n, (ss n).val = 1 := ⟨j, hj1.1⟩
   have hk1_le : Nat.find hex1 ≤ j := Nat.find_min' hex1 hj1.1
-  obtain ⟨i, hk1_eq, hsi1, hne1_le⟩ :=
-    exists_succ_find_eq (fun h => absurd (beq_iff_eq.1 hinit) (by simp [h, s1])) hex1
-  have hi_step : (existsLtPred p q).step (ss i) (w i) (ss (i + 1)) = true := htr i
-  rw [hsi1] at hi_step
-  have hi0 : p (w i) = true := by
-    rcases h : ss i with ⟨_ | _ | _ | _, hlt⟩
-    · rw [h] at hi_step
-      exact hi_step
-    · exact absurd h (hne1_le i le_rfl)
-    · exact absurd h (hne2_le i (by omega))
-    · change _ < 3 at hlt
-      omega
+  obtain ⟨i, hk1, hsi1, hne1⟩ := exists_succ_find_eq (f := fun n => (ss n).val) (by omega) hex1
+  have hi0 := (existsLtPred_step_spec p q (ss i) (ss (i + 1)) (w i) (htr i)).2 hsi1
+    (hne1 i le_rfl) (hne2 i (by omega))
   exact ⟨i, j, by omega, hi0, hj1.2⟩
 
 private theorem existsLtPred_run_of_mem (p q : Symbol → Bool) {w : ωSequence Symbol}
     (hw : ∃ i j : ℕ, i < j ∧ p (w i) = true ∧ q (w j) = true) :
     w ∈ language (existsLtPred p q).toBuchi := by
-  let s0 : Fin (existsLtPred p q).numStates := ⟨0, Nat.zero_lt_succ 2⟩
-  let s1 : Fin (existsLtPred p q).numStates := ⟨1, Nat.succ_lt_succ (Nat.zero_lt_succ 1)⟩
-  let s2 : Fin (existsLtPred p q).numStates := ⟨2, Nat.lt_succ_self 2⟩
   rcases hw with ⟨i, j, hij, hi, hj⟩
-  let ss : ωSequence (Fin (existsLtPred p q).numStates) :=
-    ⟨fun k => if k ≤ i then s0 else if k ≤ j then s1 else s2⟩
-  refine ⟨ss, ⟨rfl, fun k => ?_⟩, Filter.frequently_atTop.2 fun n =>
-    ⟨max n (j + 1), le_max_left _ _, by
-      change ((if max n (j + 1) ≤ i then s0 else if max n (j + 1) ≤ j then s1 else s2).val == 2) =
-        true
-      have h1 : ¬ max n (j + 1) ≤ i := by omega
-      have h2 : ¬ max n (j + 1) ≤ j := by omega
-      simp [h1, h2, s2]⟩⟩
-  change (existsLtPred p q).step (if k ≤ i then s0 else if k ≤ j then s1 else s2) (w k)
-    (if k + 1 ≤ i then s0 else if k + 1 ≤ j then s1 else s2) = true
-  by_cases hk1 : k ≤ i
-  · by_cases hk2 : k + 1 ≤ i
-    · simp [existsLtPred, hk1, hk2, s0]
-    · have heq : k = i := by omega
-      subst k
-      have hk2' : i + 1 ≤ j := by omega
-      simp [existsLtPred, hk2', hi, s0, s1]
-  · by_cases hk2 : k ≤ j
-    · by_cases hk3 : k + 1 ≤ j
-      · have hk1' : ¬ k + 1 ≤ i := by omega
-        simp [existsLtPred, hk1, hk2, hk1', hk3, s1]
-      · have heq : k = j := by omega
-        subst k
-        have hk1' : ¬ j + 1 ≤ i := by omega
-        simp [existsLtPred, hk1, hk1', hj, s1, s2]
-    · have hk1' : ¬ k + 1 ≤ i := by omega
-      have hk2' : ¬ k + 1 ≤ j := by omega
-      simp [existsLtPred, hk1, hk2, hk1', hk2', s2]
+  let f : ℕ → Fin 3 := fun k => if k ≤ i then 0 else if k ≤ j then 1 else 2
+  refine (mem_toBuchi_language _).2 ⟨⟨f⟩, rfl, fun k => ?_,
+    Filter.frequently_atTop.2 fun n => ⟨max n (j + 1), le_max_left _ _, by
+      change ((f (max n (j + 1))).val == 2) = true
+      dsimp only [f]
+      split_ifs <;> grind⟩⟩
+  change (existsLtPred p q).step (f k) (w k) (f (k + 1)) = true
+  dsimp only [existsLtPred, f]
+  split_ifs <;> first
+    | rfl
+    | omega
+    | exact (show k = i by omega) ▸ hi
+    | exact (show k = j by omega) ▸ hj
 
 private theorem existsLtPred_language_eq (p q : Symbol → Bool) :
     language (existsLtPred p q).toBuchi =
@@ -342,43 +295,40 @@ end Cslib.Logic.WordMSO
 
 namespace Cslib.ωLanguage
 
+open Logic.WordMSO.FinBuchi in
 private theorem isRegular_setOf_forall {Symbol : Type*} (p : Symbol → Prop) :
     (⟨{w : ωSequence Symbol | ∀ k, p (w k)}⟩ : ωLanguage Symbol).IsRegular := by
   classical
-  refine ⟨_, inferInstance,
-    (Logic.WordMSO.FinBuchi.forallPred fun a => decide (p a)).toBuchi, ?_⟩
-  simpa only [decide_eq_true_eq] using
-    Logic.WordMSO.FinBuchi.forallPred_language_eq (fun a : Symbol => decide (p a))
+  exact ⟨_, inferInstance, (forallPred fun a => decide (p a)).toBuchi,
+    by simpa only [decide_eq_true_eq] using forallPred_language_eq (fun a : Symbol => decide (p a))⟩
 
+open Logic.WordMSO.FinBuchi in
 private theorem isRegular_setOf_existsUnique {Symbol : Type*} (p : Symbol → Prop) :
     (⟨{w : ωSequence Symbol | ∃! k : ℕ, p (w k)}⟩ : ωLanguage Symbol).IsRegular := by
   classical
-  refine ⟨_, inferInstance,
-    (Logic.WordMSO.FinBuchi.existsUniquePred fun a => decide (p a)).toBuchi, ?_⟩
-  simpa only [decide_eq_true_eq] using
-    Logic.WordMSO.FinBuchi.existsUniquePred_language_eq (fun a : Symbol => decide (p a))
+  exact ⟨_, inferInstance, (existsUniquePred fun a => decide (p a)).toBuchi,
+    by simpa only [decide_eq_true_eq] using
+      existsUniquePred_language_eq (fun a : Symbol => decide (p a))⟩
 
+open Logic.WordMSO.FinBuchi in
 private theorem isRegular_setOf_exists_lt {Symbol : Type*} (p q : Symbol → Prop) :
     (⟨{w : ωSequence Symbol | ∃ i j : ℕ, i < j ∧ p (w i) ∧ q (w j)}⟩ :
       ωLanguage Symbol).IsRegular := by
   classical
-  refine ⟨_, inferInstance, (Logic.WordMSO.FinBuchi.existsLtPred
-    (fun a => decide (p a)) (fun a => decide (q a))).toBuchi, ?_⟩
-  simpa only [decide_eq_true_eq] using Logic.WordMSO.FinBuchi.existsLtPred_language_eq
-    (fun a : Symbol => decide (p a)) (fun a : Symbol => decide (q a))
+  exact ⟨_, inferInstance,
+    (existsLtPred (fun a => decide (p a)) (fun a => decide (q a))).toBuchi,
+    by simpa only [decide_eq_true_eq] using
+      existsLtPred_language_eq (fun a : Symbol => decide (p a)) (fun a : Symbol => decide (q a))⟩
 
 private theorem isRegular_setOf_forall_index {Symbol ι : Type*} [Finite ι]
     {P : ι → ωSequence Symbol → Prop}
     (h : ∀ i, (⟨{w | P i w}⟩ : ωLanguage Symbol).IsRegular) :
-    (⟨{w | ∀ i, P i w}⟩ : ωLanguage Symbol).IsRegular := by
-  have heq : (⟨{w | ∀ i, P i w}⟩ : ωLanguage Symbol) =
-      ⨅ i ∈ (Set.univ : Set ι), (⟨{w | P i w}⟩ : ωLanguage Symbol) := by
-    apply ωLanguage.mem_ext
-    intro w
+    (⟨{w | ∀ i, P i w}⟩ : ωLanguage Symbol).IsRegular :=
+  (ωLanguage.mem_ext fun _ => by
     simp only [ωLanguage.mem_iInf, Set.mem_univ, forall_const]
-    rfl
-  rw [heq]
-  exact IsRegular.iInf fun i _ => h i
+    rfl : (⟨{w | ∀ i, P i w}⟩ : ωLanguage Symbol) =
+      ⨅ i ∈ (Set.univ : Set ι), (⟨{w | P i w}⟩ : ωLanguage Symbol)) ▸
+    IsRegular.iInf fun i _ => h i
 
 end Cslib.ωLanguage
 
@@ -409,19 +359,19 @@ section OmegaRealize
 
 variable {m n : ℕ} {w : ωSequence α} {v : Fin m → ℕ} {V : Fin n → Set ℕ}
 
-@[simp] theorem omegaRealize_letter (a : α) (x : Fin m) :
+@[simp, scoped grind =] theorem omegaRealize_letter (a : α) (x : Fin m) :
     (letter a x : Formula α m n).OmegaRealize w v V ↔ w (v x) = a := Iff.rfl
 
-@[simp] theorem omegaRealize_lt (x y : Fin m) :
+@[simp, scoped grind =] theorem omegaRealize_lt (x y : Fin m) :
     (lt x y : Formula α m n).OmegaRealize w v V ↔ v x < v y := Iff.rfl
 
-@[simp] theorem omegaRealize_mem (x : Fin m) (X : Fin n) :
+@[simp, scoped grind =] theorem omegaRealize_mem (x : Fin m) (X : Fin n) :
     (mem x X : Formula α m n).OmegaRealize w v V ↔ v x ∈ V X := Iff.rfl
 
-@[simp] theorem omegaRealize_falsum :
+@[simp, scoped grind =] theorem omegaRealize_falsum :
     (falsum : Formula α m n).OmegaRealize w v V ↔ False := Iff.rfl
 
-@[simp] theorem omegaRealize_imp {φ ψ : Formula α m n} :
+@[simp, scoped grind =] theorem omegaRealize_imp {φ ψ : Formula α m n} :
     (imp φ ψ).OmegaRealize w v V ↔ (φ.OmegaRealize w v V → ψ.OmegaRealize w v V) := Iff.rfl
 
 @[simp] theorem omegaRealize_ex {φ : Formula α (m + 1) n} :
@@ -430,21 +380,16 @@ variable {m n : ℕ} {w : ωSequence α} {v : Fin m → ℕ} {V : Fin n → Set 
 @[simp] theorem omegaRealize_exSet {φ : Formula α m (n + 1)} :
     (exSet φ).OmegaRealize w v V ↔ ∃ S : Set ℕ, φ.OmegaRealize w v (Fin.snoc V S) := Iff.rfl
 
-@[simp] theorem omegaRealize_not {φ : Formula α m n} :
-    (not φ).OmegaRealize w v V ↔ ¬ φ.OmegaRealize w v V := by rfl
+@[simp, scoped grind =] theorem omegaRealize_not {φ : Formula α m n} :
+    (not φ).OmegaRealize w v V ↔ ¬ φ.OmegaRealize w v V := Iff.rfl
 
-@[simp] theorem omegaRealize_top : (top : Formula α m n).OmegaRealize w v V := by
-  exact fun h => h
+@[simp] theorem omegaRealize_top : (top : Formula α m n).OmegaRealize w v V := id
 
-@[simp] theorem omegaRealize_and {φ ψ : Formula α m n} :
-    (and φ ψ).OmegaRealize w v V ↔ φ.OmegaRealize w v V ∧ ψ.OmegaRealize w v V := by
-  simp only [and, omegaRealize_not, omegaRealize_imp]
-  tauto
+@[simp, scoped grind =] theorem omegaRealize_and {φ ψ : Formula α m n} :
+    (and φ ψ).OmegaRealize w v V ↔ φ.OmegaRealize w v V ∧ ψ.OmegaRealize w v V := by grind [and]
 
-@[simp] theorem omegaRealize_or {φ ψ : Formula α m n} :
-    (or φ ψ).OmegaRealize w v V ↔ φ.OmegaRealize w v V ∨ ψ.OmegaRealize w v V := by
-  simp only [or, omegaRealize_not, omegaRealize_imp]
-  tauto
+@[simp, scoped grind =] theorem omegaRealize_or {φ ψ : Formula α m n} :
+    (or φ ψ).OmegaRealize w v V ↔ φ.OmegaRealize w v V ∨ ψ.OmegaRealize w v V := by grind [or]
 
 @[simp] theorem omegaRealize_all {φ : Formula α (m + 1) n} :
     (all φ).OmegaRealize w v V ↔ ∀ i : ℕ, φ.OmegaRealize w (Fin.snoc v i) V := by
@@ -454,22 +399,16 @@ variable {m n : ℕ} {w : ωSequence α} {v : Fin m → ℕ} {V : Fin n → Set 
     (allSet φ).OmegaRealize w v V ↔ ∀ S : Set ℕ, φ.OmegaRealize w v (Fin.snoc V S) := by
   simp only [allSet, omegaRealize_not, omegaRealize_exSet, not_exists, not_not]
 
-@[simp] theorem omegaRealize_eq (x y : Fin m) :
-    (eq x y : Formula α m n).OmegaRealize w v V ↔ v x = v y := by
-  simp only [eq, omegaRealize_and, omegaRealize_not, omegaRealize_lt, not_lt]
-  exact ⟨fun ⟨h₁, h₂⟩ => le_antisymm h₂ h₁, fun h => ⟨h.ge, h.le⟩⟩
+@[simp, scoped grind =] theorem omegaRealize_eq (x y : Fin m) :
+    (eq x y : Formula α m n).OmegaRealize w v V ↔ v x = v y := by grind [eq]
 
 private theorem omegaRealize_foldr_and (l : List (Formula α m n)) :
     (l.foldr and top).OmegaRealize w v V ↔ ∀ φ ∈ l, φ.OmegaRealize w v V := by
-  induction l with
-  | nil => simp
-  | cons φ l ih => simp [ih]
+  induction l with | nil => simp | cons _ _ ih => simp [ih]
 
 private theorem omegaRealize_foldr_or (l : List (Formula α m n)) :
     (l.foldr or falsum).OmegaRealize w v V ↔ ∃ φ ∈ l, φ.OmegaRealize w v V := by
-  induction l with
-  | nil => simp
-  | cons φ l ih => simp [ih]
+  induction l with | nil => simp | cons _ _ ih => simp [ih]
 
 @[simp] theorem omegaRealize_iInf {ι : Type*} (s : Finset ι) (φ : ι → Formula α m n) :
     (iInf s φ).OmegaRealize w v V ↔ ∀ i ∈ s, (φ i).OmegaRealize w v V := by
@@ -483,23 +422,21 @@ private theorem omegaRealize_foldr_or (l : List (Formula α m n)) :
     (first x : Formula α m n).OmegaRealize w v V ↔ v x = 0 := by
   simp only [first, omegaRealize_all, omegaRealize_not, omegaRealize_lt, Fin.snoc_last,
     Fin.snoc_castSucc, not_lt]
-  exact ⟨fun h => Nat.eq_zero_of_le_zero (h 0), fun h i => by omega⟩
+  exact ⟨fun h => Nat.eq_zero_of_le_zero (h 0), fun h _ => by omega⟩
 
 @[simp] theorem omegaRealize_succ (x y : Fin m) :
     (succ x y : Formula α m n).OmegaRealize w v V ↔ v y = v x + 1 := by
   simp only [succ, omegaRealize_and, omegaRealize_lt, omegaRealize_all, omegaRealize_not,
     Fin.snoc_last, Fin.snoc_castSucc]
-  refine ⟨fun ⟨hxy, h⟩ => ?_, fun h => ⟨by omega, fun i ⟨h₁, h₂⟩ => by omega⟩⟩
-  by_contra hne
-  exact h (v x + 1) ⟨by omega, by omega⟩
+  exact ⟨fun ⟨hxy, h⟩ => Classical.byContradiction fun hne => h (v x + 1) ⟨by omega, by omega⟩,
+    fun h => ⟨by omega, fun _ ⟨_, _⟩ => by omega⟩⟩
 
 @[simp] theorem omegaRealize_exSets {V : Fin 0 → Set ℕ} (φ : Formula α m n) :
     (exSets φ).OmegaRealize w v V ↔ ∃ W : Fin n → Set ℕ, φ.OmegaRealize w v W := by
   induction n with
   | zero => exact ⟨fun h => ⟨V, h⟩, fun ⟨W, h⟩ => Subsingleton.elim V W ▸ h⟩
   | succ n ih =>
-    rw [exSets, ih]
-    simp only [omegaRealize_exSet]
+    simp only [exSets, ih, omegaRealize_exSet]
     exact ⟨fun ⟨_, _, h⟩ => ⟨_, h⟩,
       fun ⟨W, h⟩ => ⟨Fin.init W, W (Fin.last n), by rwa [Fin.snoc_init_self]⟩⟩
 
@@ -512,8 +449,7 @@ end Formula
   ⟨{w | φ.OmegaRealize w Fin.elim0 Fin.elim0}⟩
 
 @[simp] theorem Sentence.mem_omegaLanguage {α : Type u} {φ : Sentence α} {w : ωSequence α} :
-    w ∈ φ.omegaLanguage ↔ φ.OmegaRealize w Fin.elim0 Fin.elim0 :=
-  Iff.rfl
+    w ∈ φ.omegaLanguage ↔ φ.OmegaRealize w Fin.elim0 Fin.elim0 := Iff.rfl
 
 /-- An ω-language is **`S1S`-definable** (`OmegaDefinable`) when it is the ω-language of some
 `WordMSO.Sentence α`. -/
@@ -536,8 +472,7 @@ and whose underlying ω-word and encoded assignment satisfy `φ`. -/
 theorem mem_omegaExtLanguage {φ : Formula α m n} {u : ωSequence (ExtLetter α m n)} :
     u ∈ φ.omegaExtLanguage ↔
       ∃ v : Fin m → ℕ, (∀ i x, (u i).vars x = true ↔ v x = i) ∧
-        φ.OmegaRealize (u.map ExtLetter.letter) v (fun X => {i | (u i).sets X = true}) :=
-  Iff.rfl
+        φ.OmegaRealize (u.map ExtLetter.letter) v (fun X => {i | (u i).sets X = true}) := Iff.rfl
 
 private def OmegaMarks (u : ωSequence (ExtLetter α m n)) (v : Fin m → ℕ) : Prop :=
   ∀ i x, (u i).vars x = true ↔ v x = i
@@ -550,95 +485,58 @@ private theorem OmegaMarks.unique {u : ωSequence (ExtLetter α m n)} {v v' : Fi
   funext fun x => ((hv' (v x) x).1 ((hv (v x) x).2 rfl)).symm
 
 private theorem omegaValid_iff (u : ωSequence (ExtLetter α m n)) :
-    OmegaValid u ↔ ∀ x : Fin m, ∃! i : ℕ, (u i).vars x = true := by
-  constructor
-  · rintro ⟨v, hv⟩ x
-    exact ⟨v x, (hv _ x).2 rfl, fun i hi => ((hv i x).1 hi).symm⟩
-  · intro h
-    choose v hv huniq using h
-    exact ⟨v, fun i x => ⟨fun hi => (huniq x i hi).symm, fun hi => hi ▸ hv x⟩⟩
+    OmegaValid u ↔ ∀ x : Fin m, ∃! i : ℕ, (u i).vars x = true :=
+  ⟨fun ⟨v, hv⟩ x => ⟨v x, (hv _ x).2 rfl, fun i hi => ((hv i x).1 hi).symm⟩,
+   fun h => by
+     choose v hv huniq using h
+     exact ⟨v, fun i x => ⟨fun hi => (huniq x i hi).symm, fun hi => hi ▸ hv x⟩⟩⟩
 
 private theorem isRegular_omegaValid :
     (⟨{u : ωSequence (ExtLetter α m n) | OmegaValid u}⟩ :
-      ωLanguage (ExtLetter α m n)).IsRegular := by
-  have heq : (⟨{u : ωSequence (ExtLetter α m n) | OmegaValid u}⟩ :
-      ωLanguage (ExtLetter α m n)) =
-      ⟨{u | ∀ x : Fin m, ∃! i : ℕ, (u i).vars x = true}⟩ :=
-    ωLanguage.mem_ext fun u => omegaValid_iff u
-  rw [heq]
-  exact ωLanguage.isRegular_setOf_forall_index fun x =>
-    ωLanguage.isRegular_setOf_existsUnique fun e : ExtLetter α m n => e.vars x = true
+      ωLanguage (ExtLetter α m n)).IsRegular :=
+  (ωLanguage.mem_ext fun u => omegaValid_iff u :
+    (⟨{u : ωSequence (ExtLetter α m n) | OmegaValid u}⟩ : ωLanguage _) =
+      ⟨{u | ∀ x : Fin m, ∃! i : ℕ, (u i).vars x = true}⟩) ▸
+    ωLanguage.isRegular_setOf_forall_index fun x =>
+      ωLanguage.isRegular_setOf_existsUnique fun e : ExtLetter α m n => e.vars x = true
+
+private theorem omegaExt_at_var (x : Fin m) {P : ExtLetter α m n → Prop} {φ : Formula α m n}
+    (hφ : ∀ (u : ωSequence (ExtLetter α m n)) (v : Fin m → ℕ),
+      φ.OmegaRealize (u.map ExtLetter.letter) v (fun X => {i | (u i).sets X = true}) ↔
+        P (u (v x))) :
+    φ.omegaExtLanguage = ⟨{u | OmegaValid u}⟩ ⊓ ⟨{u | ∀ i, (u i).vars x = true → P (u i)}⟩ :=
+  ωLanguage.mem_ext fun u =>
+    ⟨fun ⟨v, hv, h⟩ => ⟨⟨v, hv⟩, fun i hi => (hv i x).1 hi ▸ (hφ u v).1 h⟩,
+     fun ⟨⟨v, hv⟩, h⟩ => ⟨v, hv, (hφ u v).2 (h (v x) ((hv _ x).2 rfl))⟩⟩
 
 private theorem omegaExt_letter (a : α) (x : Fin m) :
     (letter a x : Formula α m n).omegaExtLanguage =
-      ⟨{u | OmegaValid u}⟩ ⊓ ⟨{u | ∀ i, (u i).vars x = true → (u i).letter = a}⟩ := by
-  apply ωLanguage.mem_ext
-  intro u
-  rw [mem_omegaExtLanguage, ωLanguage.mem_inf]
-  change (∃ v : Fin m → ℕ, OmegaMarks u v ∧ (u (v x)).letter = a) ↔
-    OmegaValid u ∧ ∀ i, (u i).vars x = true → (u i).letter = a
-  constructor
-  · rintro ⟨v, hv, ha⟩
-    exact ⟨⟨v, hv⟩, fun i hi => (hv i x).1 hi ▸ ha⟩
-  · rintro ⟨⟨v, hv⟩, ha⟩
-    exact ⟨v, hv, ha (v x) ((hv _ x).2 rfl)⟩
+      ⟨{u | OmegaValid u}⟩ ⊓ ⟨{u | ∀ i, (u i).vars x = true → (u i).letter = a}⟩ :=
+  omegaExt_at_var x (P := fun e => e.letter = a) fun _ _ => Iff.rfl
 
 private theorem omegaExt_lt (x y : Fin m) :
     (lt x y : Formula α m n).omegaExtLanguage =
       ⟨{u | OmegaValid u}⟩ ⊓
-        ⟨{u | ∃ i j : ℕ, i < j ∧ (u i).vars x = true ∧ (u j).vars y = true}⟩ := by
-  apply ωLanguage.mem_ext
-  intro u
-  rw [mem_omegaExtLanguage, ωLanguage.mem_inf]
-  change (∃ v : Fin m → ℕ, OmegaMarks u v ∧ v x < v y) ↔
-    OmegaValid u ∧ ∃ i j : ℕ, i < j ∧ (u i).vars x = true ∧ (u j).vars y = true
-  constructor
-  · rintro ⟨v, hv, hlt⟩
-    exact ⟨⟨v, hv⟩, v x, v y, hlt, (hv _ x).2 rfl, (hv _ y).2 rfl⟩
-  · rintro ⟨⟨v, hv⟩, i, j, hij, hi, hj⟩
-    refine ⟨v, hv, ?_⟩
-    rwa [(hv i x).1 hi, (hv j y).1 hj]
+        ⟨{u | ∃ i j : ℕ, i < j ∧ (u i).vars x = true ∧ (u j).vars y = true}⟩ :=
+  ωLanguage.mem_ext fun _ =>
+    ⟨fun ⟨v, hv, h⟩ => ⟨⟨v, hv⟩, v x, v y, h, (hv _ x).2 rfl, (hv _ y).2 rfl⟩,
+     fun ⟨⟨v, hv⟩, i, j, hij, hi, hj⟩ =>
+       ⟨v, hv, show v x < v y from ((hv i x).1 hi).symm ▸ ((hv j y).1 hj).symm ▸ hij⟩⟩
 
 private theorem omegaExt_mem (x : Fin m) (X : Fin n) :
     (mem x X : Formula α m n).omegaExtLanguage =
-      ⟨{u | OmegaValid u}⟩ ⊓ ⟨{u | ∀ i, (u i).vars x = true → (u i).sets X = true}⟩ := by
-  apply ωLanguage.mem_ext
-  intro u
-  rw [mem_omegaExtLanguage, ωLanguage.mem_inf]
-  change (∃ v : Fin m → ℕ, OmegaMarks u v ∧ (u (v x)).sets X = true) ↔
-    OmegaValid u ∧ ∀ i, (u i).vars x = true → (u i).sets X = true
-  constructor
-  · rintro ⟨v, hv, hX⟩
-    exact ⟨⟨v, hv⟩, fun i hi => (hv i x).1 hi ▸ hX⟩
-  · rintro ⟨⟨v, hv⟩, hX⟩
-    exact ⟨v, hv, hX (v x) ((hv _ x).2 rfl)⟩
+      ⟨{u | OmegaValid u}⟩ ⊓ ⟨{u | ∀ i, (u i).vars x = true → (u i).sets X = true}⟩ :=
+  omegaExt_at_var x (P := fun e => e.sets X = true) fun _ _ => Iff.rfl
 
-private theorem omegaExt_falsum : (falsum : Formula α m n).omegaExtLanguage = ⊥ := by
-  apply ωLanguage.mem_ext
-  intro u
-  simp [mem_omegaExtLanguage]
+private theorem omegaExt_falsum : (falsum : Formula α m n).omegaExtLanguage = ⊥ :=
+  ωLanguage.mem_ext fun _ => by simp [mem_omegaExtLanguage]
 
 private theorem omegaExt_imp (φ ψ : Formula α m n) :
     (imp φ ψ).omegaExtLanguage =
       ⟨{u | OmegaValid u}⟩ ⊓ (φ.omegaExtLanguageᶜ ⊔ ψ.omegaExtLanguage) := by
   classical
-  apply ωLanguage.mem_ext
-  intro u
-  rw [mem_omegaExtLanguage, ωLanguage.mem_inf, ωLanguage.mem_sup, ωLanguage.mem_compl,
-    mem_omegaExtLanguage, mem_omegaExtLanguage]
-  change (∃ v, OmegaMarks u v ∧
-      (φ.OmegaRealize (u.map ExtLetter.letter) v (fun X => {i | (u i).sets X = true}) →
-        ψ.OmegaRealize (u.map ExtLetter.letter) v (fun X => {i | (u i).sets X = true}))) ↔
-    OmegaValid u ∧
-      ((¬ ∃ v, OmegaMarks u v ∧
-          φ.OmegaRealize (u.map ExtLetter.letter) v (fun X => {i | (u i).sets X = true})) ∨
-        ∃ v, OmegaMarks u v ∧
-          ψ.OmegaRealize (u.map ExtLetter.letter) v (fun X => {i | (u i).sets X = true}))
-  constructor
-  · rintro ⟨v, hv, himp⟩
-    refine ⟨⟨v, hv⟩, ?_⟩
-    by_cases hφ : ∃ v', OmegaMarks u v' ∧
-        φ.OmegaRealize (u.map ExtLetter.letter) v' (fun X => {i | (u i).sets X = true})
+  refine ωLanguage.mem_ext fun u => ⟨fun ⟨v, hv, himp⟩ => ⟨⟨v, hv⟩, ?_⟩, ?_⟩
+  · by_cases hφ : u ∈ φ.omegaExtLanguage
     · obtain ⟨v', hv', hφ'⟩ := hφ
       exact Or.inr ⟨v, hv, himp ((OmegaMarks.unique hv hv').symm ▸ hφ')⟩
     · exact Or.inl hφ
@@ -649,137 +547,71 @@ private theorem omegaExt_imp (φ ψ : Formula α m n) :
 private theorem omegaExt_ex (φ : Formula α (m + 1) n) :
     (ex φ).omegaExtLanguage = φ.omegaExtLanguage.map ExtLetter.dropVar := by
   classical
-  apply ωLanguage.mem_ext
-  intro u'
-  rw [mem_omegaExtLanguage, ωLanguage.mem_def, ωLanguage.map_def]
-  simp only [Set.mem_image, ← ωLanguage.mem_def, mem_omegaExtLanguage, omegaRealize_ex]
-  constructor
+  refine ωLanguage.mem_ext fun u' => ⟨?_, ?_⟩
   · rintro ⟨v, hv, j, hφ⟩
     let u : ωSequence (ExtLetter α (m + 1) n) :=
       ⟨fun i => ⟨(u' i).letter, Fin.snoc (u' i).vars (decide (i = j)), (u' i).sets⟩⟩
-    have hu : ∀ i, u i = ⟨(u' i).letter, Fin.snoc (u' i).vars (decide (i = j)), (u' i).sets⟩ :=
-      fun _ => rfl
-    have hmap : u.map ExtLetter.dropVar = u' := by
-      ext i
-      rw [ωSequence.get_map, hu]
-      simp [ExtLetter.dropVar, Fin.init_snoc]
-    have hlet : u.map ExtLetter.letter = u'.map ExtLetter.letter := by
-      ext i
-      rfl
-    refine ⟨u, ⟨Fin.snoc v j, fun i x => ?_, ?_⟩, hmap⟩
-    · rw [hu]
-      refine Fin.lastCases ?_ (fun x => ?_) x
-      · simp [eq_comm]
-      · simpa only [Fin.snoc_castSucc] using hv i x
-    · rw [hlet]
-      exact hφ
+    exact ⟨u, ⟨Fin.snoc v j, fun i => Fin.lastCases (by simp [u, eq_comm])
+        (fun x => by simpa [u] using hv i x),
+      (show u.map ExtLetter.letter = u'.map ExtLetter.letter from ωSequence.ext fun _ => rfl) ▸ hφ⟩,
+      ωSequence.ext fun i => by simp [u, ExtLetter.dropVar, Fin.init_snoc]⟩
   · rintro ⟨u, ⟨v, hv, hφ⟩, rfl⟩
     refine ⟨Fin.init v, fun i x => hv i x.castSucc, v (Fin.last m), ?_⟩
-    have hlet : (u.map ExtLetter.dropVar).map ExtLetter.letter = u.map ExtLetter.letter := by
-      ext i
-      rfl
-    rw [hlet, Fin.snoc_init_self]
-    exact hφ
+    rwa [show (u.map ExtLetter.dropVar).map ExtLetter.letter = u.map ExtLetter.letter from
+      ωSequence.ext fun _ => rfl, Fin.snoc_init_self]
 
 private theorem omegaExt_exSet (φ : Formula α m (n + 1)) :
     (exSet φ).omegaExtLanguage = φ.omegaExtLanguage.map ExtLetter.dropSet := by
   classical
-  apply ωLanguage.mem_ext
-  intro u'
-  rw [mem_omegaExtLanguage, ωLanguage.mem_def, ωLanguage.map_def]
-  simp only [Set.mem_image, ← ωLanguage.mem_def, mem_omegaExtLanguage, omegaRealize_exSet]
-  constructor
+  refine ωLanguage.mem_ext fun u' => ⟨?_, ?_⟩
   · rintro ⟨v, hv, S, hφ⟩
     let u : ωSequence (ExtLetter α m (n + 1)) :=
       ⟨fun i => ⟨(u' i).letter, (u' i).vars, Fin.snoc (u' i).sets (decide (i ∈ S))⟩⟩
-    have hu : ∀ i, u i = ⟨(u' i).letter, (u' i).vars, Fin.snoc (u' i).sets (decide (i ∈ S))⟩ :=
-      fun _ => rfl
-    have hmap : u.map ExtLetter.dropSet = u' := by
-      ext i
-      rw [ωSequence.get_map, hu]
-      simp [ExtLetter.dropSet, Fin.init_snoc]
-    have hlet : u.map ExtLetter.letter = u'.map ExtLetter.letter := by
-      ext i
-      rfl
-    refine ⟨u, ⟨v, hv, ?_⟩, hmap⟩
-    rw [hlet]
-    have hsets : (fun X : Fin (n + 1) => {i | (u i).sets X = true}) =
-        Fin.snoc (fun X : Fin n => {i | (u' i).sets X = true}) S := by
-      funext X
-      refine Fin.lastCases ?_ (fun X => ?_) X
-      · simp only [Fin.snoc_last]
-        ext i
-        simp [u]
-      · simp only [Fin.snoc_castSucc]
-        ext i
-        simp [u]
-    rwa [hsets]
+    refine ⟨u, ⟨v, hv, ?_⟩, ωSequence.ext fun i => by simp [u, ExtLetter.dropSet, Fin.init_snoc]⟩
+    rwa [show u.map ExtLetter.letter = u'.map ExtLetter.letter from ωSequence.ext fun _ => rfl,
+      show (fun X => {i | (u i).sets X = true}) =
+          Fin.snoc (fun X => {i | (u' i).sets X = true}) S from
+        funext <| Fin.lastCases (Set.ext fun i => by simp [u])
+          (fun X => Set.ext fun i => by simp [u])]
   · rintro ⟨u, ⟨v, hv, hφ⟩, rfl⟩
     refine ⟨v, hv, {i | (u i).sets (Fin.last n) = true}, ?_⟩
-    have hlet : (u.map ExtLetter.dropSet).map ExtLetter.letter = u.map ExtLetter.letter := by
-      ext i
-      rfl
-    rw [hlet]
-    have hsets : Fin.snoc (fun X : Fin n => {i | (u.map ExtLetter.dropSet i).sets X = true})
-        {i | (u i).sets (Fin.last n) = true} =
-        fun X : Fin (n + 1) => {i | (u i).sets X = true} := by
-      funext X
-      refine Fin.lastCases ?_ (fun X => ?_) X
-      · simp only [Fin.snoc_last]
-      · simp only [Fin.snoc_castSucc]
-        rfl
-    rwa [hsets]
+    rwa [show (u.map ExtLetter.dropSet).map ExtLetter.letter = u.map ExtLetter.letter from
+      ωSequence.ext fun _ => rfl,
+      show Fin.snoc (fun X => {i | (u.map ExtLetter.dropSet i).sets X = true})
+          {i | (u i).sets (Fin.last n) = true} = fun X => {i | (u i).sets X = true} from
+        funext <| Fin.lastCases (Fin.snoc_last _ _) (fun X => Fin.snoc_castSucc _ _ X)]
 
 /-- **`S1S ⇒ ω-regular`, with free variables.** The extended-alphabet ω-language of any MSO formula
 over any alphabet `α : Type u` is ω-regular [Buchi1962], [Thomas1997]. -/
 theorem isRegular_omegaExtLanguage {α : Type u} :
     ∀ {m n : ℕ} (φ : Formula α m n), φ.omegaExtLanguage.IsRegular
-  | _, _, .letter a x => by
-    rw [omegaExt_letter]
-    exact isRegular_omegaValid.inf (ωLanguage.isRegular_setOf_forall fun e : ExtLetter α _ _ =>
-      e.vars x = true → e.letter = a)
-  | _, _, .lt x y => by
-    rw [omegaExt_lt]
-    exact isRegular_omegaValid.inf (ωLanguage.isRegular_setOf_exists_lt
-      (fun e : ExtLetter α _ _ => e.vars x = true)
-      (fun e : ExtLetter α _ _ => e.vars y = true))
-  | _, _, .mem x X => by
-    rw [omegaExt_mem]
-    exact isRegular_omegaValid.inf (ωLanguage.isRegular_setOf_forall fun e : ExtLetter α _ _ =>
-      e.vars x = true → e.sets X = true)
-  | _, _, .falsum => by
-    rw [omegaExt_falsum]
-    exact ωLanguage.IsRegular.bot
-  | _, _, .imp φ ψ => by
-    rw [omegaExt_imp]
-    exact isRegular_omegaValid.inf
+  | _, _, .letter a x => omegaExt_letter a x ▸ isRegular_omegaValid.inf
+      (ωLanguage.isRegular_setOf_forall fun e : ExtLetter α _ _ => e.vars x = true → e.letter = a)
+  | _, _, .lt x y => omegaExt_lt x y ▸ isRegular_omegaValid.inf
+      (ωLanguage.isRegular_setOf_exists_lt (fun e : ExtLetter α _ _ => e.vars x = true)
+        (fun e : ExtLetter α _ _ => e.vars y = true))
+  | _, _, .mem x X => omegaExt_mem x X ▸ isRegular_omegaValid.inf
+      (ωLanguage.isRegular_setOf_forall fun e : ExtLetter α _ _ =>
+        e.vars x = true → e.sets X = true)
+  | _, _, .falsum => omegaExt_falsum ▸ ωLanguage.IsRegular.bot
+  | _, _, .imp φ ψ => omegaExt_imp φ ψ ▸ isRegular_omegaValid.inf
       ((isRegular_omegaExtLanguage φ).compl_kv.sup (isRegular_omegaExtLanguage ψ))
-  | _, _, .ex φ => by
-    rw [omegaExt_ex]
-    exact (isRegular_omegaExtLanguage φ).map ExtLetter.dropVar
-  | _, _, .exSet φ => by
-    rw [omegaExt_exSet]
-    exact (isRegular_omegaExtLanguage φ).map ExtLetter.dropSet
+  | _, _, .ex φ => omegaExt_ex φ ▸ (isRegular_omegaExtLanguage φ).map ExtLetter.dropVar
+  | _, _, .exSet φ => omegaExt_exSet φ ▸ (isRegular_omegaExtLanguage φ).map ExtLetter.dropSet
 
 end Formula
 
 private theorem Sentence.omegaLanguage_eq_map {α : Type u} (φ : Sentence α) :
-    φ.omegaLanguage = φ.omegaExtLanguage.map ExtLetter.letter := by
-  apply ωLanguage.mem_ext
-  intro w
-  rw [Sentence.mem_omegaLanguage, ωLanguage.mem_def, ωLanguage.map_def]
-  simp only [Set.mem_image, ← ωLanguage.mem_def, Formula.mem_omegaExtLanguage]
-  constructor
-  · intro h
+    φ.omegaLanguage = φ.omegaExtLanguage.map ExtLetter.letter :=
+  ωLanguage.mem_ext fun w => ⟨fun h => by
     let u : ωSequence (ExtLetter α 0 0) := ⟨fun i => ⟨w i, Fin.elim0, Fin.elim0⟩⟩
-    have hlet : u.map ExtLetter.letter = w := by
-      ext i
-      rfl
+    have hlet : u.map ExtLetter.letter = w := ωSequence.ext fun _ => rfl
     refine ⟨u, ⟨Fin.elim0, fun _ x => x.elim0, ?_⟩, hlet⟩
-    rwa [hlet, Subsingleton.elim (fun X : Fin 0 => {i | (u i).sets X = true}) Fin.elim0]
-  · rintro ⟨u, ⟨v, -, h⟩, rfl⟩
-    rwa [Subsingleton.elim v Fin.elim0,
-      Subsingleton.elim (fun X : Fin 0 => {i | (u i).sets X = true}) Fin.elim0] at h
+    rwa [hlet, Subsingleton.elim (fun X : Fin 0 => {i | (u i).sets X = true}) Fin.elim0],
+    fun ⟨u, ⟨v, _, h⟩, hw⟩ => by
+      subst hw
+      rwa [Subsingleton.elim v Fin.elim0,
+        Subsingleton.elim (fun X : Fin 0 => {i | (u i).sets X = true}) Fin.elim0] at h⟩
 
 /-- **`S1S ⇒ ω-regular`.** The ω-language of every `S1S` sentence over any alphabet `α : Type u` is
 ω-regular [Buchi1962]. -/
@@ -789,9 +621,9 @@ theorem Sentence.isRegular_omegaLanguage {α : Type u} (φ : Sentence α) :
 
 /-- **`S1S`-definable ω-languages are ω-regular**, over any alphabet `α : Type u`. -/
 theorem OmegaDefinable.isRegular {α : Type u} {p : ωLanguage α} (h : OmegaDefinable p) :
-    p.IsRegular := by
-  obtain ⟨φ, rfl⟩ := h
-  exact φ.isRegular_omegaLanguage
+    p.IsRegular :=
+  let ⟨φ, hφ⟩ := h
+  hφ ▸ φ.isRegular_omegaLanguage
 
 /-! #### Direction 2: `ω-regular ⇒ S1S` and Büchi's theorem -/
 
@@ -839,11 +671,9 @@ noncomputable def buchiSentence {σ α : Type*} [Fintype σ] [Fintype α]
 theorem buchiSentence_omegaLanguage {σ α : Type*} [Fintype σ] [Fintype α]
     (na : NA.Buchi σ α) : (buchiSentence na).omegaLanguage = language na := by
   classical
-  apply ωLanguage.mem_ext
-  intro w
+  refine ωLanguage.mem_ext fun w => ?_
   rw [Sentence.mem_omegaLanguage, mem_language, Accepts]
   let X : σ → Fin (Fintype.card σ) := Fintype.equivFin σ
-  have hX : ∀ q q' : σ, X q = X q' ↔ q = q' := fun q q' => (Fintype.equivFin σ).apply_eq_iff_eq
   simp only [buchiSentence, omegaRealize_exSets, omegaRealize_and, omegaRealize_all,
     omegaRealize_iSup, omegaRealize_iInf, omegaRealize_not, omegaRealize_imp, omegaRealize_first,
     omegaRealize_succ, omegaRealize_ex, omegaRealize_lt, omegaRealize_mem, omegaRealize_letter,
@@ -851,40 +681,32 @@ theorem buchiSentence_omegaLanguage {σ α : Type*} [Fintype σ] [Fintype α]
   constructor
   · rintro ⟨W, hcov, hdisj, hinit, htrans, hacc⟩
     choose ss hss using hcov
-    have huniq : ∀ (i : ℕ) (q : σ), i ∈ W (X q) → q = ss i := fun i q hq => by
-      by_contra hne
-      exact hdisj i (ss i) q hne ⟨hss i, hq⟩
+    have huniq (i : ℕ) (q : σ) (hq : i ∈ W (X q)) : q = ss i :=
+      by_contra fun hne => hdisj i (ss i) q hne ⟨hss i, hq⟩
     refine ⟨⟨ss⟩, ⟨?_, fun i => ?_⟩, Filter.frequently_atTop.2 fun n => ?_⟩
-    · change ss 0 ∈ na.start
-      obtain ⟨q0, hq0_s, hq0_m⟩ := hinit 0 rfl
-      exact huniq 0 q0 hq0_m ▸ hq0_s
-    · change na.Tr (ss i) (w i) (ss (i + 1))
-      obtain ⟨q', htr, hq'm⟩ := htrans i (i + 1) rfl (ss i) (w i) ⟨hss i, rfl⟩
-      exact huniq (i + 1) q' hq'm ▸ htr
+    · obtain ⟨q0, hq0_s, hq0_m⟩ := hinit 0 rfl
+      exact show ss 0 ∈ na.start from huniq 0 q0 hq0_m ▸ hq0_s
+    · obtain ⟨q', htr, hq'm⟩ := htrans i (i + 1) rfl (ss i) (w i) ⟨hss i, rfl⟩
+      exact show na.Tr (ss i) (w i) (ss (i + 1)) from huniq (i + 1) q' hq'm ▸ htr
     · obtain ⟨j, hj_gt, q, hq_a, hq_m⟩ := hacc n
-      refine ⟨j, by omega, ?_⟩
-      change ss j ∈ na.accept
-      exact huniq j q hq_m ▸ hq_a
+      exact ⟨j, by omega, show ss j ∈ na.accept from huniq j q hq_m ▸ hq_a⟩
   · rintro ⟨ss, ⟨hinit, htrans⟩, hinf⟩
     refine ⟨fun c => {i : ℕ | X (ss i) = c}, fun i => ⟨ss i, rfl⟩,
-      fun i q q' hne ⟨h1, h2⟩ => hne (((hX _ _).1 h2).symm.trans ((hX _ _).1 h1)),
-      fun i hi => ?_, fun i j hij q a ⟨hq, ha⟩ => ?_, fun i => ?_⟩
-    · subst hi
-      exact ⟨ss 0, hinit, rfl⟩
-    · subst hij ha
-      obtain rfl := (hX _ _).1 hq
-      exact ⟨ss (i + 1), htrans i, rfl⟩
-    · obtain ⟨j, hj, hj_acc⟩ := Filter.frequently_atTop.1 hinf (i + 1)
-      exact ⟨j, by omega, ss j, hj_acc, rfl⟩
+      fun i q q' hne ⟨h1, h2⟩ => hne ((Fintype.equivFin σ).injective (h2.symm.trans h1)),
+      fun _ hi => hi ▸ ⟨ss 0, hinit, rfl⟩,
+      fun i _ hij q _ ⟨hq, ha⟩ =>
+        hij ▸ ha ▸ (Fintype.equivFin σ).injective hq ▸ ⟨ss (i + 1), htrans i, rfl⟩,
+      fun i => let ⟨j, hj, hj_acc⟩ := Filter.frequently_atTop.1 hinf (i + 1)
+        ⟨j, by omega, ss j, hj_acc, rfl⟩⟩
 
 /-- **`ω-regular ⇒ S1S`.** Every ω-regular language over a finite alphabet `α : Type u` is
 `S1S`-definable [Buchi1962]. -/
-theorem omegaDefinable_of_isRegular {α : Type u} [Finite α] {p : ωLanguage α} (h : p.IsRegular) :
-    OmegaDefinable p := by
+theorem omegaDefinable_of_isRegular {α : Type u} [Finite α] {p : ωLanguage α}
+    (h : p.IsRegular) : OmegaDefinable p :=
   have := Fintype.ofFinite α
-  obtain ⟨σ, hfin, na, rfl⟩ := h
+  let ⟨σ, _, na, hna⟩ := h
   have := Fintype.ofFinite σ
-  exact ⟨buchiSentence na, buchiSentence_omegaLanguage na⟩
+  ⟨buchiSentence na, (buchiSentence_omegaLanguage na).trans hna⟩
 
 /-- **Büchi's theorem (1962).** Over a finite alphabet `α : Type u`, an ω-language is
 `S1S`-definable if and only if it is ω-regular (accepted by a finite nondeterministic Büchi
@@ -905,12 +727,8 @@ section ComputableEncodings
   toFun e := (e.letter, BitString.equivFin m e.vars, BitString.equivFin n e.sets)
   invFun := fun (a, x, y) =>
     ⟨a, (BitString.equivFin m).symm x, (BitString.equivFin n).symm y⟩
-  left_inv e := by
-    cases e
-    simp only [Equiv.symm_apply_apply]
-  right_inv p := by
-    rcases p with ⟨a, x, y⟩
-    simp only [Equiv.apply_symm_apply]
+  left_inv := fun ⟨_, _, _⟩ => by simp
+  right_inv := fun ⟨_, _, _⟩ => by simp
 
 /-- Computable `Fintype` instance on `ExtLetter α m n` via `extLetterEquivFin`. -/
 @[instance_reducible, expose] def extLetterFintype {α : Type u} [Fintype α] (m n : ℕ) :
@@ -970,17 +788,9 @@ private theorem mem_language_of_embed {A B : FinBuchi Symbol}
     (f : Fin A.numStates → Fin B.numStates) (h0 : ∀ s, B.start (f s) = A.start s)
     (ht : ∀ s a t, B.step (f s) a (f t) = A.step s a t) (ha : ∀ s, B.accept (f s) = A.accept s)
     {w : ωSequence Symbol} (hw : w ∈ language A.toBuchi) : w ∈ language B.toBuchi := by
-  obtain ⟨ss, ⟨hinit, htr⟩, hinf⟩ := hw
-  refine ⟨ss.map f, ⟨?_, fun k => ?_⟩, hinf.mono fun k hk => ?_⟩
-  · change B.start (f (ss 0)) = true
-    rw [h0]
-    exact hinit
-  · change B.step (f (ss k)) (w k) (f (ss (k + 1))) = true
-    rw [ht]
-    exact htr k
-  · change B.accept (f (ss k)) = true
-    rw [ha]
-    exact hk
+  obtain ⟨ss, hinit, htr, hinf⟩ := (mem_toBuchi_language A).1 hw
+  exact (mem_toBuchi_language B).2 ⟨ss.map f, by simpa [h0] using hinit,
+    fun k => by simpa [ht] using htr k, hinf.mono fun k hk => by simpa [ha] using hk⟩
 
 private theorem mem_left_of_union_run {A B : FinBuchi Symbol} {w : ωSequence Symbol}
     {ss : ωSequence (Fin (A.numStates + B.numStates))}
@@ -989,7 +799,7 @@ private theorem mem_left_of_union_run {A B : FinBuchi Symbol} {w : ωSequence Sy
     (hinf : ∃ᶠ k in Filter.atTop, (A.union B).accept (ss k) = true)
     {s₀ : Fin A.numStates} (h0 : finSumFinEquiv.symm (ss 0) = .inl s₀) :
     w ∈ language A.toBuchi := by
-  have hleft : ∀ k, ∃ s, finSumFinEquiv.symm (ss k) = .inl s := fun k => by
+  have hleft (k : ℕ) : ∃ s, finSumFinEquiv.symm (ss k) = .inl s := by
     induction k with
     | zero => exact ⟨s₀, h0⟩
     | succ k ih =>
@@ -999,55 +809,40 @@ private theorem mem_left_of_union_run {A B : FinBuchi Symbol} {w : ωSequence Sy
       rw [hsk] at hstep
       cases hk1 : finSumFinEquiv.symm (ss (k + 1)) with
       | inl tk => exact ⟨tk, rfl⟩
-      | inr tk =>
-        rw [hk1] at hstep
-        exact Bool.noConfusion hstep
+      | inr _ => simp [hk1] at hstep
   choose ss₁ hss₁ using hleft
-  refine ⟨⟨ss₁⟩, ⟨?_, fun k => ?_⟩, hinf.mono fun k hk => ?_⟩
-  · dsimp only [union] at hinit
-    rwa [hss₁ 0] at hinit
-  · have hstep := htr k
-    dsimp only [union] at hstep
-    rwa [hss₁ k, hss₁ (k + 1)] at hstep
-  · dsimp only [union] at hk
-    rwa [hss₁ k] at hk
+  exact (mem_toBuchi_language A).2 ⟨⟨ss₁⟩, by simpa [union, hss₁ 0] using hinit,
+    fun k => by simpa [union, hss₁ k, hss₁ (k + 1)] using htr k,
+    hinf.mono fun k hk => by simpa [union, hss₁ k] using hk⟩
 
 /-- `A.union B` accepts the union of the ω-languages of `A` and `B`. -/
 theorem union_language_eq (A B : FinBuchi Symbol) :
     language (A.union B).toBuchi = language A.toBuchi ⊔ language B.toBuchi := by
-  apply ωLanguage.mem_ext
-  intro w
+  refine ωLanguage.mem_ext fun w => ?_
   rw [ωLanguage.mem_sup]
-  constructor
-  · rintro ⟨ss₀, ⟨hinit, htr⟩, hinf⟩
-    let ss : ωSequence (Fin (A.numStates + B.numStates)) := ⟨fun k => ss₀ k⟩
-    change (A.union B).start (ss 0) = true at hinit
-    change ∀ k, (A.union B).step (ss k) (w k) (ss (k + 1)) = true at htr
-    change ∃ᶠ k in Filter.atTop, (A.union B).accept (ss k) = true at hinf
-    cases h0 : finSumFinEquiv.symm (ss 0) with
-    | inl s₀ => exact Or.inl (mem_left_of_union_run hinit htr hinf h0)
-    | inr s₀ =>
-      let sw : Fin (A.numStates + B.numStates) → Fin (B.numStates + A.numStates) :=
-        fun s => finSumFinEquiv (Sum.swap (finSumFinEquiv.symm s))
-      refine Or.inr (mem_left_of_union_run (ss := ss.map sw) ?_ (fun k => ?_)
-        (hinf.mono fun k hk => ?_) (s₀ := s₀) ?_)
-      · dsimp only [union] at hinit ⊢
-        simp only [ωSequence.get_map, sw, Equiv.symm_apply_apply, h0, Sum.swap_inr]
-        rwa [h0] at hinit
-      · have hstep := htr k
-        dsimp only [union] at hstep ⊢
-        simp only [ωSequence.get_map, sw, Equiv.symm_apply_apply]
-        cases h1 : finSumFinEquiv.symm (ss k) <;> cases h2 : finSumFinEquiv.symm (ss (k + 1)) <;>
-          simp_all
-      · dsimp only [union] at hk ⊢
-        simp only [ωSequence.get_map, sw, Equiv.symm_apply_apply]
-        cases h1 : finSumFinEquiv.symm (ss k) <;> simp_all
-      · simp [sw, h0]
-  · rintro (h | h)
-    · exact mem_language_of_embed (fun s => finSumFinEquiv (.inl s))
-        (fun s => by simp [union]) (fun s a t => by simp [union]) (fun s => by simp [union]) h
-    · exact mem_language_of_embed (fun s => finSumFinEquiv (.inr s))
-        (fun s => by simp [union]) (fun s a t => by simp [union]) (fun s => by simp [union]) h
+  refine ⟨fun hw => ?_, fun h => h.elim
+    (mem_language_of_embed (fun s => finSumFinEquiv (.inl s))
+      (fun _ => by simp [union]) (fun _ _ _ => by simp [union]) (fun _ => by simp [union]))
+    (mem_language_of_embed (fun s => finSumFinEquiv (.inr s))
+      (fun _ => by simp [union]) (fun _ _ _ => by simp [union]) (fun _ => by simp [union]))⟩
+  obtain ⟨ss₀, hinit, htr, hinf⟩ := (mem_toBuchi_language (A.union B)).1 hw
+  let ss : ωSequence (Fin (A.numStates + B.numStates)) := ⟨fun k => ss₀ k⟩
+  cases h0 : finSumFinEquiv.symm (ss 0) with
+  | inl s₀ => exact Or.inl (mem_left_of_union_run hinit htr hinf h0)
+  | inr s₀ =>
+    let sw : Fin (A.numStates + B.numStates) → Fin (B.numStates + A.numStates) :=
+      fun s => finSumFinEquiv (Sum.swap (finSumFinEquiv.symm s))
+    have hsw (s) : (B.union A).start (sw s) = (A.union B).start s ∧
+        (B.union A).accept (sw s) = (A.union B).accept s ∧
+        ∀ a t, (B.union A).step (sw s) a (sw t) = (A.union B).step s a t := by
+      simp only [union, sw, Equiv.symm_apply_apply]
+      exact ⟨by cases finSumFinEquiv.symm s <;> rfl, by cases finSumFinEquiv.symm s <;> rfl,
+        fun _ t => by cases finSumFinEquiv.symm s <;> cases finSumFinEquiv.symm t <;> rfl⟩
+    exact Or.inr (mem_left_of_union_run (ss := ss.map sw)
+      ((hsw (ss 0)).1.trans hinit)
+      (fun k => ((hsw (ss k)).2.2 (w k) (ss (k + 1))).trans (htr k))
+      (hinf.mono fun k hk => (hsw (ss k)).2.1.trans hk)
+      (s₀ := s₀) (by simp [ωSequence.get_map, sw, h0]))
 
 /-- Computable 2-flag product intersection of two `FinBuchi` automata. -/
 @[expose] def inter (A B : FinBuchi Symbol) : FinBuchi Symbol :=
@@ -1067,148 +862,87 @@ theorem union_language_eq (A B : FinBuchi Symbol) :
       let nextFlag := if flag then !B.accept s₂ else A.accept s₁
       A.step s₁ a t₁ && B.step s₂ a t₂ && (flag' == nextFlag) }
 
+private abbrev interEquiv (m n : ℕ) : (Fin m × Fin n) × Bool ≃ Fin (m * n * 2) :=
+  (Equiv.prodCongr finProdFinEquiv finTwoEquiv.symm).trans finProdFinEquiv
+
 private theorem inter_mem_of_run (A B : FinBuchi Symbol) {w : ωSequence Symbol}
     (hw : w ∈ language (A.inter B).toBuchi) :
     w ∈ language A.toBuchi ∧ w ∈ language B.toBuchi := by
-  let eqv : (Fin A.numStates × Fin B.numStates) × Bool ≃
-      Fin ((A.numStates * B.numStates) * 2) :=
-    (Equiv.prodCongr finProdFinEquiv finTwoEquiv.symm).trans finProdFinEquiv
-  rcases hw with ⟨ss, ⟨hinit, htr⟩, hinf⟩
-  let s₁ : ωSequence (Fin A.numStates) := ⟨fun k => (eqv.symm (ss k)).1.1⟩
-  let s₂ : ωSequence (Fin B.numStates) := ⟨fun k => (eqv.symm (ss k)).1.2⟩
-  let fl : ℕ → Bool := fun k => (eqv.symm (ss k)).2
-  have hinit' : A.start (s₁ 0) = true ∧ B.start (s₂ 0) = true ∧ fl 0 = false := by
-    change (A.start (s₁ 0) && B.start (s₂ 0) && !fl 0) = true at hinit
-    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hinit
-    exact ⟨hinit.1.1, hinit.1.2, hinit.2⟩
-  have htr' : ∀ k, A.step (s₁ k) (w k) (s₁ (k + 1)) = true ∧
-      B.step (s₂ k) (w k) (s₂ (k + 1)) = true ∧
-      fl (k + 1) = (if fl k then !B.accept (s₂ k) else A.accept (s₁ k)) := fun k => by
-    have hk := htr k
-    change (A.step (s₁ k) (w k) (s₁ (k + 1)) && B.step (s₂ k) (w k) (s₂ (k + 1)) &&
-      (fl (k + 1) == (if fl k then !B.accept (s₂ k) else A.accept (s₁ k)))) = true at hk
-    simp only [Bool.and_eq_true, beq_iff_eq] at hk
-    exact ⟨hk.1.1, hk.1.2, hk.2⟩
-  have hinf' : ∃ᶠ k in Filter.atTop, fl k = false ∧ A.accept (s₁ k) = true := hinf.mono fun k hk =>
-    by
-      change (!fl k && A.accept (s₁ k)) = true at hk
-      simp only [Bool.and_eq_true, Bool.not_eq_true'] at hk
-      exact hk
-  refine ⟨⟨s₁, ⟨hinit'.1, fun k => (htr' k).1⟩, hinf'.mono fun k hk => hk.2⟩,
-    ⟨s₂, ⟨hinit'.2.1, fun k => (htr' k).2.1⟩, Filter.frequently_atTop.2 fun N => ?_⟩⟩
-  obtain ⟨k₁, hk₁_ge, hfl₁, hacc₁⟩ := Filter.frequently_atTop.1 hinf' N
-  have hfl_next : fl (k₁ + 1) = true := by
-    rw [(htr' k₁).2.2, hfl₁]
-    simpa using hacc₁
-  obtain ⟨k₂, hk₂_ge, hfl₂, -⟩ := Filter.frequently_atTop.1 hinf' (k₁ + 1)
-  have hex : ∃ d, fl (k₁ + 1 + d) = false := ⟨k₂ - (k₁ + 1), by
-    have : k₁ + 1 + (k₂ - (k₁ + 1)) = k₂ := by omega
-    rwa [this]⟩
   classical
-  let d := Nat.find hex
-  have hd_f : fl (k₁ + 1 + d) = false := Nat.find_spec hex
-  cases hd0 : d with
-  | zero =>
-    rw [hd0, add_zero] at hd_f
-    exact Bool.noConfusion (hfl_next.symm.trans hd_f)
-  | succ d' =>
-    have hd'_t : fl (k₁ + 1 + d') = true := by
-      have hne : fl (k₁ + 1 + d') ≠ false := Nat.find_min hex (by omega)
-      cases h : fl (k₁ + 1 + d') <;> simp_all
-    have hstep := (htr' (k₁ + 1 + d')).2.2
-    rw [hd'_t, show k₁ + 1 + d' + 1 = k₁ + 1 + d by omega, hd_f] at hstep
-    simp only [↓reduceIte] at hstep
-    refine ⟨k₁ + 1 + d', by omega, ?_⟩
-    change B.accept (s₂ (k₁ + 1 + d')) = true
-    cases h : B.accept (s₂ (k₁ + 1 + d'))
-    · rw [h] at hstep
-      exact Bool.noConfusion hstep
-    · rfl
+  obtain ⟨ss, hinit, htr, hinf⟩ := (mem_toBuchi_language (A.inter B)).1 hw
+  let s₁ : ωSequence (Fin A.numStates) := ⟨fun k => ((interEquiv _ _).symm (ss k)).1.1⟩
+  let s₂ : ωSequence (Fin B.numStates) := ⟨fun k => ((interEquiv _ _).symm (ss k)).1.2⟩
+  let fl : ℕ → Bool := fun k => ((interEquiv _ _).symm (ss k)).2
+  dsimp only [inter] at hinit htr hinf
+  simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at hinit htr hinf
+  refine ⟨(mem_toBuchi_language A).2 ⟨s₁, hinit.1.1, fun k => (htr k).1.1,
+      hinf.mono fun _ hk => hk.2⟩,
+    (mem_toBuchi_language B).2 ⟨s₂, hinit.1.2, fun k => (htr k).1.2,
+      Filter.frequently_atTop.2 fun N => ?_⟩⟩
+  obtain ⟨k₁, hk₁, hfl₁, hacc₁⟩ := Filter.frequently_atTop.1 hinf N
+  have hfl_next : fl (k₁ + 1) = true := by
+    have h : fl (k₁ + 1) = if fl k₁ then !B.accept (s₂ k₁) else A.accept (s₁ k₁) := (htr k₁).2
+    rw [show fl k₁ = false from hfl₁, show A.accept (s₁ k₁) = true from hacc₁] at h
+    simpa only [Bool.false_eq_true, ↓reduceIte] using h
+  obtain ⟨k₂, hk₂, hfl₂, -⟩ := Filter.frequently_atTop.1 hinf (k₁ + 1)
+  obtain ⟨d, -, hd1, hne⟩ := exists_succ_find_eq (f := fun d => fl (k₁ + 1 + d)) (s := false)
+    (by simp [hfl_next]) ⟨k₂ - (k₁ + 1), by rwa [Nat.add_sub_of_le hk₂]⟩
+  have hstep := (htr (k₁ + 1 + d)).2
+  change fl (k₁ + 1 + d + 1) =
+    (if fl (k₁ + 1 + d) then !B.accept (s₂ (k₁ + 1 + d)) else A.accept (s₁ (k₁ + 1 + d))) at hstep
+  rw [Bool.eq_true_of_not_eq_false (hne d le_rfl),
+    show k₁ + 1 + d + 1 = k₁ + 1 + (d + 1) by omega, hd1] at hstep
+  exact ⟨k₁ + 1 + d, by omega, by simpa using hstep.symm⟩
 
 private theorem inter_flag_frequently_accept (p q : ℕ → Bool)
     (hp : ∃ᶠ k in Filter.atTop, p k = true) (hq : ∃ᶠ k in Filter.atTop, q k = true) :
     let fl : ℕ → Bool := Nat.rec false fun k prev => if prev then !q k else p k
     ∃ᶠ k in Filter.atTop, fl k = false ∧ p k = true := by
-  intro fl
-  have hflS : ∀ k, fl (k + 1) = if fl k then !q k else p k := fun _ => rfl
-  rw [Filter.frequently_atTop]
-  intro N
-  have hreach_false : ∃ m ≥ N, fl m = false := by
-    cases hN : fl N with
-    | false => exact ⟨N, le_rfl, hN⟩
-    | true =>
-      obtain ⟨j, hj_ge, hj_acc⟩ := Filter.frequently_atTop.1 hq N
-      by_cases hex : ∃ m, N ≤ m ∧ m ≤ j ∧ fl m = false
-      · obtain ⟨m, hm1, -, hm3⟩ := hex
-        exact ⟨m, hm1, hm3⟩
-      · have hj_t : fl j = true := by
-          cases h : fl j with
-          | false => exact absurd ⟨j, hj_ge, le_rfl, h⟩ hex
-          | true => rfl
-        refine ⟨j + 1, by omega, ?_⟩
-        rw [hflS j, hj_t]
-        simp [hj_acc]
-  obtain ⟨m, hm_ge, hm_f⟩ := hreach_false
-  obtain ⟨r, hr_ge, hr_acc⟩ := Filter.frequently_atTop.1 hp m
-  have hex : ∃ d, p (m + d) = true := ⟨r - m, by
-    have : m + (r - m) = r := by omega
-    rwa [this]⟩
   classical
-  let d := Nat.find hex
-  have hd_acc : p (m + d) = true := Nat.find_spec hex
-  have hd_fl : ∀ j ≤ d, fl (m + j) = false := by
-    intro j hj
+  intro fl
+  have hflS (k : ℕ) : fl (k + 1) = if fl k then !q k else p k := rfl
+  refine Filter.frequently_atTop.2 fun N => ?_
+  obtain ⟨j, hj, hqj⟩ := Filter.frequently_atTop.1 hq N
+  obtain ⟨m, hm, hm_f⟩ : ∃ m ≥ N, fl m = false := by
+    cases hfj : fl j
+    · exact ⟨j, hj, hfj⟩
+    · exact ⟨j + 1, by omega, by grind⟩
+  obtain ⟨r, hr, hpr⟩ := Filter.frequently_atTop.1 hp m
+  have hex : ∃ d, p (m + d) = true := ⟨r - m, by rwa [Nat.add_sub_of_le hr]⟩
+  have hd_fl (j : ℕ) (hj : j ≤ Nat.find hex) : fl (m + j) = false := by
     induction j with
     | zero => simpa using hm_f
     | succ j ih =>
-      have hprev := ih (by omega)
-      have hnot : p (m + j) ≠ true := Nat.find_min hex (by omega)
-      have hfalse : p (m + j) = false := by
-        cases h : p (m + j) <;> simp_all
-      rw [← Nat.add_assoc, hflS (m + j), hprev, hfalse]
-      rfl
-  exact ⟨m + d, by omega, hd_fl d le_rfl, hd_acc⟩
+      have := ih (by omega)
+      have := Bool.eq_false_iff.2 (Nat.find_min hex (show j < Nat.find hex by omega))
+      grind
+  exact ⟨m + Nat.find hex, by omega, hd_fl _ le_rfl, Nat.find_spec hex⟩
 
 private theorem inter_run_of_mem (A B : FinBuchi Symbol) {w : ωSequence Symbol}
     (hw : w ∈ language A.toBuchi ∧ w ∈ language B.toBuchi) :
     w ∈ language (A.inter B).toBuchi := by
-  let eqv : (Fin A.numStates × Fin B.numStates) × Bool ≃
-      Fin ((A.numStates * B.numStates) * 2) :=
-    (Equiv.prodCongr finProdFinEquiv finTwoEquiv.symm).trans finProdFinEquiv
-  rcases hw with ⟨⟨s₁, ⟨hinit₁, htr₁⟩, hinf₁⟩, ⟨s₂, ⟨hinit₂, htr₂⟩, hinf₂⟩⟩
+  obtain ⟨s₁, hinit₁, htr₁, hinf₁⟩ := (mem_toBuchi_language A).1 hw.1
+  obtain ⟨s₂, hinit₂, htr₂, hinf₂⟩ := (mem_toBuchi_language B).1 hw.2
   let fl : ℕ → Bool :=
     Nat.rec false fun k prev => if prev then !B.accept (s₂ k) else A.accept (s₁ k)
-  let ss : ωSequence (Fin ((A.numStates * B.numStates) * 2)) :=
-    ⟨fun k => eqv ((s₁ k, s₂ k), fl k)⟩
-  have hss : ∀ k, eqv.symm (ss k) = ((s₁ k, s₂ k), fl k) := fun k => eqv.symm_apply_apply _
-  refine ⟨ss, ⟨?_, ?_⟩, ?_⟩
-  · change (A.start (eqv.symm (ss 0)).1.1 && B.start (eqv.symm (ss 0)).1.2 &&
-      !(eqv.symm (ss 0)).2) = true
-    rw [hss 0]
-    have h1 : A.start (s₁ 0) = true := hinit₁
-    have h2 : B.start (s₂ 0) = true := hinit₂
-    simp [fl, h1, h2]
-  · intro k
-    change (A.step (eqv.symm (ss k)).1.1 (w k) (eqv.symm (ss (k + 1))).1.1 &&
-      B.step (eqv.symm (ss k)).1.2 (w k) (eqv.symm (ss (k + 1))).1.2 &&
-      ((eqv.symm (ss (k + 1))).2 ==
-        (if (eqv.symm (ss k)).2 then !B.accept (eqv.symm (ss k)).1.2
-         else A.accept (eqv.symm (ss k)).1.1))) = true
-    rw [hss k, hss (k + 1)]
-    have h1 : A.step (s₁ k) (w k) (s₁ (k + 1)) = true := htr₁ k
-    have h2 : B.step (s₂ k) (w k) (s₂ (k + 1)) = true := htr₂ k
-    simp [fl, h1, h2]
-  · refine (inter_flag_frequently_accept (fun k => A.accept (s₁ k)) (fun k => B.accept (s₂ k))
-      hinf₁ hinf₂).mono fun k ⟨hfl, hacc⟩ => ?_
-    change (!(eqv.symm (ss k)).2 && A.accept (eqv.symm (ss k)).1.1) = true
-    simp [hss k, fl, hfl, hacc]
+  let f (k : ℕ) := interEquiv A.numStates B.numStates ((s₁ k, s₂ k), fl k)
+  let p (k : ℕ) := (interEquiv A.numStates B.numStates).symm (f k)
+  have hf (k : ℕ) : p k = ((s₁ k, s₂ k), fl k) := (interEquiv _ _).symm_apply_apply _
+  refine (mem_toBuchi_language (A.inter B)).2 ⟨⟨f⟩, ?_, fun k => ?_,
+    (inter_flag_frequently_accept (fun k => A.accept (s₁ k)) (fun k => B.accept (s₂ k))
+      hinf₁ hinf₂).mono fun k ⟨hfl, hacc⟩ => ?_⟩
+  · change (A.start (p 0).1.1 && B.start (p 0).1.2 && !(p 0).2) = true
+    simp [hf 0, fl, hinit₁, hinit₂]
+  · change (A.step (p k).1.1 (w k) (p (k + 1)).1.1 && B.step (p k).1.2 (w k) (p (k + 1)).1.2 &&
+      ((p (k + 1)).2 == if (p k).2 then !B.accept (p k).1.2 else A.accept (p k).1.1)) = true
+    simp [hf k, hf (k + 1), fl, htr₁ k, htr₂ k]
+  · change (!(p k).2 && A.accept (p k).1.1) = true
+    simp [hf k, fl, hfl, hacc]
 
 /-- `A.inter B` accepts the intersection of the ω-languages of `A` and `B`. -/
 theorem inter_language_eq (A B : FinBuchi Symbol) :
     language (A.inter B).toBuchi = language A.toBuchi ⊓ language B.toBuchi :=
-  ωLanguage.mem_ext fun _ => by
-    rw [ωLanguage.mem_inf]
-    exact ⟨inter_mem_of_run A B, inter_run_of_mem A B⟩
+  ωLanguage.mem_ext fun _ => ⟨inter_mem_of_run A B, inter_run_of_mem A B⟩
 
 private theorem language_eq_map_of_step {Symbol' : Type u} (A : FinBuchi Symbol)
     (step' : Fin A.numStates → Symbol' → Fin A.numStates → Bool) (f : Symbol → Symbol')
@@ -1216,10 +950,9 @@ private theorem language_eq_map_of_step {Symbol' : Type u} (A : FinBuchi Symbol)
     language (FinBuchi.mk A.numStates A.start A.accept step').toBuchi =
       (language A.toBuchi).map f := by
   rw [← NA.Buchi.map_language_eq f A.toBuchi]
-  apply ωLanguage.mem_ext
-  intro w
-  simp only [mem_language, Accepts, toBuchi, NA.Buchi.map]
-  exact exists_congr fun ss =>
+  refine ωLanguage.mem_ext fun w => ?_
+  simp only [mem_language, Accepts, NA.Buchi.map, toBuchi_Tr, mem_toBuchi_accept]
+  exact exists_congr fun _ =>
     and_congr ⟨fun ⟨h0, ht⟩ => ⟨h0, fun k => (htr _ _ _).1 (ht k)⟩,
       fun ⟨h0, ht⟩ => ⟨h0, fun k => (htr _ _ _).2 (ht k)⟩⟩ Iff.rfl
 
@@ -1229,19 +962,14 @@ private theorem language_eq_map_of_boolLift {Symbol' : Type u} (A : FinBuchi Sym
     language (FinBuchi.mk A.numStates A.start A.accept
       (fun s b t => A.step s (lift b false) t || A.step s (lift b true) t)).toBuchi =
       (language A.toBuchi).map f := by
-  refine language_eq_map_of_step A _ f fun s b t => ?_
-  rw [Bool.or_eq_true]
-  refine ⟨?_, ?_⟩
-  · rintro (h | h)
-    · exact ⟨lift b false, hlift b false, h⟩
-    · exact ⟨lift b true, hlift b true, h⟩
+  refine language_eq_map_of_step A _ f fun s b t => ⟨?_, ?_⟩
+  · rw [Bool.or_eq_true]
+    rintro (h | h) <;> exact ⟨_, hlift _ _, h⟩
   · rintro ⟨a, rfl, ha⟩
-    have h := hret a
+    rw [Bool.or_eq_true]
     cases hb : bitOf a
-    · rw [hb] at h
-      exact Or.inl (by rwa [h])
-    · rw [hb] at h
-      exact Or.inr (by rwa [h])
+    · exact Or.inl (by simpa [← hb, hret] using ha)
+    · exact Or.inr (by simpa [← hb, hret] using ha)
 
 /-- Computable `O(2)` projection forgetting the last first-order variable bit. -/
 @[expose] def projVar {α : Type u} {m n : ℕ} (A : FinBuchi (ExtLetter α (m + 1) n)) :
@@ -1289,10 +1017,9 @@ private theorem projSet_language_eq {α : Type u} {m n : ℕ}
 private theorem unext_language_eq {α : Type u} (A : FinBuchi (ExtLetter α 0 0)) :
     language A.unext.toBuchi = (language A.toBuchi).map ExtLetter.letter :=
   language_eq_map_of_step A _ ExtLetter.letter fun s a t =>
-    ⟨fun h => ⟨⟨a, Fin.elim0, Fin.elim0⟩, rfl, h⟩, fun ⟨⟨_, vs, ss⟩, rfl, he⟩ => by
-      cases Subsingleton.elim vs Fin.elim0
-      cases Subsingleton.elim ss Fin.elim0
-      exact he⟩
+    ⟨fun h => ⟨⟨a, Fin.elim0, Fin.elim0⟩, rfl, h⟩,
+     fun ⟨⟨_, vs, ss⟩, rfl, he⟩ => by rwa [Subsingleton.elim vs Fin.elim0,
+       Subsingleton.elim ss Fin.elim0] at he⟩
 
 /-! #### Computable Büchi complementation via transition-matrix congruence and infinite Ramsey -/
 
@@ -1313,41 +1040,26 @@ private theorem unext_language_eq {α : Type u} (A : FinBuchi (ExtLetter α 0 0)
 private def evalProfile (A : FinBuchi Symbol) (u : List Symbol) : BuchiProfile A.numStates :=
   u.foldl (fun P a => profMul P (A.profChar a)) A.profOne
 
+private theorem evalProfile_append_singleton (A : FinBuchi Symbol) (u : List Symbol) (a : Symbol) :
+    A.evalProfile (u ++ [a]) = profMul (A.evalProfile u) (A.profChar a) :=
+  List.foldl_append ..
+
 private theorem profChar_spec (A : FinBuchi Symbol) (a : Symbol) :
     (∀ s t, (A.profChar a).1 s t = true ↔ [a] ∈ A.toBuchi.pairLang s t) ∧
     (∀ s t, (A.profChar a).2 s t = true ↔
       [a] ∈ A.toBuchi.pairViaLang A.toBuchi.accept s t) := by
-  refine ⟨fun s t => ?_, fun s t => ?_⟩
-  · simp only [profChar, LTS.mem_pairLang, LTS.MTr.cons_iff, LTS.MTr.nil_iff, exists_eq_right]
-    rfl
-  · simp only [profChar, Bool.and_eq_true, Bool.or_eq_true, LTS.mem_pairViaLang]
-    constructor
-    · rintro ⟨hst, hs | ht⟩
-      · exact ⟨s, hs, [], [a], LTS.MTr.refl, LTS.MTr.stepL hst LTS.MTr.refl, rfl⟩
-      · exact ⟨t, ht, [a], [], LTS.MTr.stepL hst LTS.MTr.refl, LTS.MTr.refl, by simp⟩
-    · rintro ⟨r, hr, u₁, u₂, h₁, h₂, heq⟩
-      cases u₁ with
-      | nil =>
-        have hu₂ : u₂ = [a] := by simpa using heq
-        subst hu₂
-        have hsr : s = r := (LTS.MTr.nil_iff A.toBuchi.toLTS _ _).1 h₁
-        subst hsr
-        obtain ⟨u, htr, hut⟩ := LTS.MTr.cons_iff.1 h₂
-        have hut' : u = t := (LTS.MTr.nil_iff A.toBuchi.toLTS _ _).1 hut
-        subst hut'
-        exact ⟨htr, Or.inl hr⟩
-      | cons x xs =>
-        simp only [List.cons_append, List.cons.injEq] at heq
-        obtain ⟨rfl, hnil⟩ := heq
-        have hxs : xs = [] := (List.append_eq_nil_iff.1 hnil).1
-        have hu₂ : u₂ = [] := (List.append_eq_nil_iff.1 hnil).2
-        subst hxs hu₂
-        have hrt : r = t := (LTS.MTr.nil_iff A.toBuchi.toLTS _ _).1 h₂
-        subst hrt
-        obtain ⟨u, htr, hur⟩ := LTS.MTr.cons_iff.1 h₁
-        have hur' : u = r := (LTS.MTr.nil_iff A.toBuchi.toLTS _ _).1 hur
-        subst hur'
-        exact ⟨htr, Or.inr hr⟩
+  refine ⟨fun s t => by simp [profChar, LTS.mem_pairLang, LTS.MTr.cons_iff, LTS.MTr.nil_iff],
+    fun s t => ?_⟩
+  simp only [profChar, Bool.and_eq_true, Bool.or_eq_true, LTS.mem_pairViaLang]
+  refine ⟨?_, ?_⟩
+  · rintro ⟨hst, hs | ht⟩
+    · exact ⟨s, hs, [], [a], .refl, .stepL hst .refl, rfl⟩
+    · exact ⟨t, ht, [a], [], .stepL hst .refl, .refl, by simp⟩
+  · rintro ⟨r, hr, u₁, u₂, h₁, h₂, heq⟩
+    rcases (show (u₁ = [] ∧ u₂ = [a]) ∨ (u₁ = [a] ∧ u₂ = []) by cases u₁ <;> simp_all) with
+      ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
+      simp only [LTS.MTr.nil_iff, LTS.MTr.cons_iff, exists_eq_right, toBuchi_Tr] at h₁ h₂ <;>
+      grind
 
 private theorem profMul_char_spec (A : FinBuchi Symbol) {P : BuchiProfile A.numStates}
     {v : List Symbol}
@@ -1357,69 +1069,38 @@ private theorem profMul_char_spec (A : FinBuchi Symbol) {P : BuchiProfile A.numS
     (∀ s t, (profMul P (A.profChar a)).2 s t = true ↔
       v ++ [a] ∈ A.toBuchi.pairViaLang A.toBuchi.accept s t) := by
   have ⟨hchar1, hchar2⟩ := A.profChar_spec a
-  refine ⟨fun s t => ?_, fun s t => ?_⟩
-  · simp only [profMul, decide_eq_true_eq, hP1, hchar1]
-    exact ⟨fun ⟨r, h1, h2⟩ => LTS.pairLang_append h1 h2, fun h => LTS.pairLang_split h⟩
-  · simp only [profMul, decide_eq_true_eq, hP1, hP2, hchar1, hchar2]
-    constructor
-    · rintro ⟨r, ⟨h1, h2⟩ | ⟨h1, h2⟩⟩
-      · exact LTS.pairViaLang_append_pairLang h1 h2
-      · exact LTS.pairLang_append_pairViaLang h1 h2
-    · exact LTS.pairViaLang_split
+  refine ⟨fun s t => by
+    simp only [profMul, decide_eq_true_eq, hP1, hchar1]
+    exact ⟨fun ⟨_, h1, h2⟩ => LTS.pairLang_append h1 h2, LTS.pairLang_split⟩,
+    fun s t => by
+      simp only [profMul, decide_eq_true_eq, hP1, hP2, hchar1, hchar2]
+      exact ⟨fun ⟨_, h⟩ => h.elim (fun ⟨h1, h2⟩ => LTS.pairViaLang_append_pairLang h1 h2)
+        (fun ⟨h1, h2⟩ => LTS.pairLang_append_pairViaLang h1 h2), LTS.pairViaLang_split⟩⟩
 
 private theorem evalProfile_spec (A : FinBuchi Symbol) (u : List Symbol) :
     (∀ s t, (A.evalProfile u).1 s t = true ↔ u ∈ A.toBuchi.pairLang s t) ∧
     (∀ s t, (A.evalProfile u).2 s t = true ↔ u ∈ A.toBuchi.pairViaLang A.toBuchi.accept s t) := by
-  have hgen : ∀ (w v : List Symbol) (P : BuchiProfile A.numStates),
-      ((∀ s t, P.1 s t = true ↔ v ∈ A.toBuchi.pairLang s t) ∧
-       (∀ s t, P.2 s t = true ↔ v ∈ A.toBuchi.pairViaLang A.toBuchi.accept s t)) →
-      (∀ s t, (w.foldl (fun Q a => profMul Q (A.profChar a)) P).1 s t = true ↔
-        v ++ w ∈ A.toBuchi.pairLang s t) ∧
-      (∀ s t, (w.foldl (fun Q a => profMul Q (A.profChar a)) P).2 s t = true ↔
-        v ++ w ∈ A.toBuchi.pairViaLang A.toBuchi.accept s t) := by
-    intro w
-    induction w with
-    | nil =>
-      intro v P hP
-      simpa using hP
-    | cons a w ih =>
-      intro v P ⟨hP1, hP2⟩
-      simp only [List.foldl_cons]
-      have h' := ih (v ++ [a]) (profMul P (A.profChar a)) (A.profMul_char_spec hP1 hP2 a)
-      simpa [List.append_assoc] using h'
-  have hone : (∀ s t, A.profOne.1 s t = true ↔ [] ∈ A.toBuchi.pairLang s t) ∧
-      (∀ s t, A.profOne.2 s t = true ↔ [] ∈ A.toBuchi.pairViaLang A.toBuchi.accept s t) := by
-    refine ⟨fun s t => ?_, fun s t => ?_⟩
-    · simp only [profOne, decide_eq_true_eq, LTS.mem_pairLang, LTS.MTr.nil_iff]
-    · simp only [profOne, decide_eq_true_eq, LTS.mem_pairViaLang, List.append_eq_nil_iff]
-      constructor
-      · rintro ⟨rfl, hs⟩
-        exact ⟨s, hs, [], [], LTS.MTr.refl, LTS.MTr.refl, rfl, rfl⟩
-      · rintro ⟨r, hr, u₁, u₂, h₁, h₂, rfl, rfl⟩
-        have h1 : s = r := (LTS.MTr.nil_iff A.toBuchi.toLTS _ _).1 h₁
-        have h2 : r = t := (LTS.MTr.nil_iff A.toBuchi.toLTS _ _).1 h₂
-        subst h1 h2
-        exact ⟨rfl, hr⟩
-  simpa [evalProfile] using hgen u [] A.profOne hone
-
-private theorem evalProfile_append_singleton (A : FinBuchi Symbol) (u : List Symbol) (a : Symbol) :
-    A.evalProfile (u ++ [a]) = profMul (A.evalProfile u) (A.profChar a) := by
-  simp [evalProfile, List.foldl_append]
+  induction u using List.reverseRecOn with
+  | nil =>
+    refine ⟨fun s t => by simp [evalProfile, profOne, LTS.mem_pairLang, LTS.MTr.nil_iff],
+      fun s t => ?_⟩
+    simp only [evalProfile, List.foldl_nil, profOne, decide_eq_true_eq, LTS.mem_pairViaLang,
+      List.append_eq_nil_iff]
+    exact ⟨fun ⟨h, hs⟩ => h ▸ ⟨s, hs, [], [], .refl, .refl, rfl, rfl⟩,
+      fun ⟨r, hr, _, _, h₁, h₂, rfl, rfl⟩ => by
+        simp only [LTS.MTr.nil_iff] at h₁ h₂
+        grind⟩
+  | append_singleton u a ih =>
+    exact evalProfile_append_singleton A u a ▸ A.profMul_char_spec ih.1 ih.2 a
 
 private theorem evalProfile_eq_iff_buchiCongruence (A : FinBuchi Symbol) (u v : List Symbol) :
     A.evalProfile u = A.evalProfile v ↔ A.toBuchi.BuchiCongruence.eq u v := by
-  have hu := A.evalProfile_spec u
-  have hv := A.evalProfile_spec v
-  constructor
-  · intro heq s t
-    rw [← hu.1, ← hu.2, ← hv.1, ← hv.2, heq]
-    exact ⟨Iff.rfl, Iff.rfl⟩
-  · intro hcong
-    apply Prod.ext <;> funext s t <;> apply Bool.eq_iff_iff.2
-    · rw [hu.1, hv.1]
-      exact (hcong s t).1
-    · rw [hu.2, hv.2]
-      exact (hcong s t).2
+  have ⟨hu1, hu2⟩ := A.evalProfile_spec u
+  have ⟨hv1, hv2⟩ := A.evalProfile_spec v
+  exact ⟨fun h s t => by simp [← hu1, ← hu2, ← hv1, ← hv2, h],
+    fun h => Prod.ext
+      (funext₂ fun s t => Bool.eq_iff_iff.2 ((hu1 s t).trans ((h s t).1.trans (hv1 s t).symm)))
+      (funext₂ fun s t => Bool.eq_iff_iff.2 ((hu2 s t).trans ((h s t).2.trans (hv2 s t).symm)))⟩
 
 /-- State-encoding equivalence for `FinBuchi.profileClass`. -/
 @[expose] def profileClassStateEquiv (n : ℕ) :
@@ -1455,180 +1136,135 @@ state `inr (profOne, true)` is visited precisely at block boundaries. -/
         decide ((R' = next ∧ b' = false) ∨ (next = Q ∧ R' = A.profOne ∧ b' = true))
       | .inr _, .inl _ => false }
 
-private theorem profileClass_prefix_eval (A : FinBuchi Symbol) (P Q : BuchiProfile A.numStates)
-    {w : ωSequence Symbol}
-    {ss : ωSequence (Fin (2 ^ (A.numStates * A.numStates) * 2 ^ (A.numStates * A.numStates) +
-      2 ^ (A.numStates * A.numStates) * 2 ^ (A.numStates * A.numStates) * 2))}
+private abbrev profileClassNumStates (n : ℕ) : ℕ :=
+  2 ^ (n * n) * 2 ^ (n * n) + 2 ^ (n * n) * 2 ^ (n * n) * 2
+
+section ProfileClass
+
+variable (A : FinBuchi Symbol) (P Q : BuchiProfile A.numStates)
+
+private theorem profileClass_accept_iff (s : Fin (profileClassNumStates A.numStates)) :
+    (A.profileClass P Q).accept s = true ↔
+      (profileClassStateEquiv A.numStates).symm s = .inr (A.profOne, true) := by
+  dsimp only [profileClass]
+  rcases (profileClassStateEquiv A.numStates).symm s with _ | ⟨R, b⟩ <;> simp
+
+private theorem profileClass_start_iff (s : Fin (profileClassNumStates A.numStates)) :
+    (A.profileClass P Q).start s = true ↔
+      (profileClassStateEquiv A.numStates).symm s = .inl A.profOne ∨
+      (P = A.profOne ∧ (profileClassStateEquiv A.numStates).symm s = .inr (A.profOne, true)) := by
+  dsimp only [profileClass]
+  rcases (profileClassStateEquiv A.numStates).symm s with R | ⟨R, b⟩ <;> simp
+
+private theorem profileClass_step_inl {s t : Fin (profileClassNumStates A.numStates)}
+    {a : Symbol} {R : BuchiProfile A.numStates}
+    (hs : (profileClassStateEquiv A.numStates).symm s = .inl R) :
+    (A.profileClass P Q).step s a t = true ↔
+      (profileClassStateEquiv A.numStates).symm t = .inl (profMul R (A.profChar a)) ∨
+      (profMul R (A.profChar a) = P ∧
+        (profileClassStateEquiv A.numStates).symm t = .inr (A.profOne, true)) := by
+  dsimp only [profileClass]
+  rw [hs]
+  rcases (profileClassStateEquiv A.numStates).symm t with R' | ⟨R', b'⟩
+  · simp [eq_comm]
+  · simp
+
+private theorem profileClass_step_inr {s t : Fin (profileClassNumStates A.numStates)}
+    {a : Symbol} {R : BuchiProfile A.numStates} {b : Bool}
+    (hs : (profileClassStateEquiv A.numStates).symm s = .inr (R, b)) :
+    (A.profileClass P Q).step s a t = true ↔
+      (profileClassStateEquiv A.numStates).symm t = .inr (profMul R (A.profChar a), false) ∨
+      (profMul R (A.profChar a) = Q ∧
+        (profileClassStateEquiv A.numStates).symm t = .inr (A.profOne, true)) := by
+  dsimp only [profileClass]
+  rw [hs]
+  rcases (profileClassStateEquiv A.numStates).symm t with _ | ⟨R', b'⟩ <;> simp
+
+private theorem profileClass_prefix_eval {w : ωSequence Symbol}
+    {ss : ωSequence (Fin (profileClassNumStates A.numStates))}
     (hinit : (A.profileClass P Q).start (ss 0) = true)
     (htr : ∀ k, (A.profileClass P Q).step (ss k) (w k) (ss (k + 1)) = true) {k₀ : ℕ}
     (hk₀ : (profileClassStateEquiv A.numStates).symm (ss k₀) = .inr (A.profOne, true))
     (hmin : ∀ i < k₀, (profileClassStateEquiv A.numStates).symm (ss i) ≠ .inr (A.profOne, true)) :
     A.evalProfile (w.take k₀) = P := by
-  have hpre_inl : ∀ i < k₀,
-      ∃ R, (profileClassStateEquiv A.numStates).symm (ss i) = .inl R ∧
-        R = A.evalProfile (w.take i) := by
-    intro i hi
+  have hpre (i : ℕ) (hi : i < k₀) :
+      (profileClassStateEquiv A.numStates).symm (ss i) = .inl (A.evalProfile (w.take i)) := by
     induction i with
     | zero =>
-      dsimp only [profileClass] at hinit
-      cases h0 : (profileClassStateEquiv A.numStates).symm (ss 0) with
-      | inl R =>
-        rw [h0] at hinit
-        simp only [decide_eq_true_eq] at hinit
-        exact ⟨R, rfl, by simp [hinit, evalProfile, ωSequence.take]⟩
-      | inr Rb =>
-        rcases Rb with ⟨R, b⟩
-        rw [h0] at hinit
-        simp only [decide_eq_true_eq] at hinit
-        exact absurd (by rw [h0, hinit.2.1, hinit.2.2]) (hmin 0 hi)
+      rcases (profileClass_start_iff A P Q (ss 0)).1 hinit with h | ⟨_, h⟩
+      · simpa [evalProfile, ωSequence.take] using h
+      · exact absurd h (hmin 0 hi)
     | succ i ih =>
-      obtain ⟨R, hRi, hReq⟩ := ih (by omega)
-      have hstep := htr i
-      dsimp only [profileClass] at hstep
-      rw [hRi] at hstep
-      cases hnext : (profileClassStateEquiv A.numStates).symm (ss (i + 1)) with
-      | inl R' =>
-        rw [hnext] at hstep
-        simp only [decide_eq_true_eq] at hstep
-        refine ⟨R', rfl, ?_⟩
-        rw [ωSequence.take_succ', evalProfile_append_singleton, ← hReq, hstep]
-      | inr Rb =>
-        rcases Rb with ⟨R', b'⟩
-        rw [hnext] at hstep
-        simp only [decide_eq_true_eq] at hstep
-        exact absurd (by rw [hnext, hstep.2.1, hstep.2.2]) (hmin (i + 1) hi)
+      rcases (profileClass_step_inl A P Q (ih (by omega))).1 (htr i) with h | ⟨_, h⟩
+      · rwa [← evalProfile_append_singleton, ← ωSequence.take_succ'] at h
+      · exact absurd h (hmin (i + 1) hi)
   cases k₀ with
   | zero =>
-    dsimp only [profileClass] at hinit
-    rw [hk₀] at hinit
-    simp only [decide_eq_true_eq] at hinit
-    simp [evalProfile, ωSequence.take, hinit.1]
+    rcases (profileClass_start_iff A P Q (ss 0)).1 hinit with h | ⟨hP, _⟩
+    · simp [hk₀] at h
+    · simpa [evalProfile, ωSequence.take] using hP.symm
   | succ i =>
-    obtain ⟨R, hRi, hReq⟩ := hpre_inl i (Nat.lt_succ_self i)
-    have hstep := htr i
-    dsimp only [profileClass] at hstep
-    rw [hRi, hk₀] at hstep
-    simp only [decide_eq_true_eq] at hstep
-    rw [ωSequence.take_succ', evalProfile_append_singleton, ← hReq, hstep.1]
+    rcases (profileClass_step_inl A P Q (hpre i (Nat.lt_succ_self i))).1 (htr i) with h | ⟨hP, _⟩
+    · simp [hk₀] at h
+    · rw [ωSequence.take_succ', evalProfile_append_singleton, hP]
 
-private theorem profileClass_next_visit (A : FinBuchi Symbol) (P Q : BuchiProfile A.numStates)
-    {w : ωSequence Symbol}
-    {ss : ωSequence (Fin (2 ^ (A.numStates * A.numStates) * 2 ^ (A.numStates * A.numStates) +
-      2 ^ (A.numStates * A.numStates) * 2 ^ (A.numStates * A.numStates) * 2))}
+private theorem profileClass_next_visit {w : ωSequence Symbol}
+    {ss : ωSequence (Fin (profileClassNumStates A.numStates))}
     (htr : ∀ k, (A.profileClass P Q).step (ss k) (w k) (ss (k + 1)) = true)
     (hinf' : ∃ᶠ k in Filter.atTop,
       (profileClassStateEquiv A.numStates).symm (ss k) = .inr (A.profOne, true))
     {a : ℕ} (hss_a : (profileClassStateEquiv A.numStates).symm (ss a) = .inr (A.profOne, true)) :
     ∃ b > a, (profileClassStateEquiv A.numStates).symm (ss b) = .inr (A.profOne, true) ∧
       A.evalProfile (w.extract a b) = Q := by
-  have hinr_after : ∀ d,
-      ∃ R b, (profileClassStateEquiv A.numStates).symm (ss (a + d)) = .inr (R, b) := fun d => by
-    induction d with
-    | zero => exact ⟨A.profOne, true, by simpa using hss_a⟩
-    | succ d ih =>
-      obtain ⟨R, b, hR⟩ := ih
-      have hstep := htr (a + d)
-      dsimp only [profileClass] at hstep
-      rw [hR] at hstep
-      cases hnext : (profileClassStateEquiv A.numStates).symm (ss (a + d + 1)) with
-      | inl _ =>
-        rw [hnext] at hstep
-        exact Bool.noConfusion hstep
-      | inr Rb => exact ⟨Rb.1, Rb.2, rfl⟩
   obtain ⟨m, hm_ge, hm_acc⟩ := Filter.frequently_atTop.1 hinf' (a + 1)
   obtain ⟨b, hab, -, hss_b, hb_min⟩ := Nat.exists_least_between
     (P := fun b => (profileClassStateEquiv A.numStates).symm (ss b) = .inr (A.profOne, true))
     hm_ge hm_acc
-  have hmid : ∀ d, a + d < b →
+  have hmid (d : ℕ) (hd : a + d < b) :
       (profileClassStateEquiv A.numStates).symm (ss (a + d)) =
         .inr (A.evalProfile (w.extract a (a + d)), decide (d = 0)) := by
-    intro d hd
     induction d with
     | zero => simpa [evalProfile, ωSequence.extract, ωSequence.take] using hss_a
     | succ d ih =>
-      have hprev := ih (by omega)
-      have hstep := htr (a + d)
-      dsimp only [profileClass] at hstep
-      obtain ⟨R', b', hnext⟩ := hinr_after (d + 1)
-      rw [← Nat.add_assoc] at hnext
-      rw [hprev, hnext] at hstep
-      simp only [decide_eq_true_eq] at hstep
-      rcases hstep with ⟨hR', hb'⟩ | ⟨-, hR', hb'⟩
+      rcases (profileClass_step_inr A P Q (ih (by omega))).1 (htr (a + d)) with h | ⟨-, h⟩
       · rw [← Nat.add_assoc, ωSequence.extract_succ_right (Nat.le_add_right a d),
           evalProfile_append_singleton]
-        simpa [hR', hb'] using hnext
-      · exact absurd (by rw [hnext, hR', hb'])
-          (hb_min (a + d + 1) (by omega) (by omega))
-  refine ⟨b, hab, hss_b, ?_⟩
+        simpa using h
+      · exact absurd h (hb_min (a + d + 1) (by omega) (by omega))
   obtain ⟨d, hd_eq⟩ : ∃ d, b = a + d + 1 := ⟨b - a - 1, by omega⟩
-  have hprev := hmid d (by omega)
-  have hstep := htr (a + d)
-  dsimp only [profileClass] at hstep
-  rw [hprev, ← hd_eq, hss_b] at hstep
-  simp only [decide_eq_true_eq] at hstep
-  rcases hstep with ⟨-, hcontra⟩ | ⟨hQ, -, -⟩
-  · exact Bool.noConfusion hcontra
-  · rw [hd_eq, ωSequence.extract_succ_right (Nat.le_add_right a d), evalProfile_append_singleton]
-    exact hQ
+  refine ⟨b, hab, hss_b, ?_⟩
+  rcases (profileClass_step_inr A P Q (hmid d (by omega))).1 (htr (a + d)) with h | ⟨hQ, -⟩
+  · simp [← hd_eq, hss_b] at h
+  · rw [hd_eq, ωSequence.extract_succ_right (Nat.le_add_right a d),
+      evalProfile_append_singleton, hQ]
 
-private theorem profileClass_mem_of_run (A : FinBuchi Symbol)
-    (P Q : BuchiProfile A.numStates) {w : ωSequence Symbol}
+private theorem profileClass_mem_of_run {w : ωSequence Symbol}
     (hw : w ∈ language (A.profileClass P Q).toBuchi) :
     ∃ k₀, A.evalProfile (w.take k₀) = P ∧
       ∃ g : ℕ → ℕ, StrictMono g ∧ g 0 = 0 ∧
         ∀ m, A.evalProfile ((w.drop k₀).extract (g m) (g (m + 1))) = Q := by
-  rcases hw with ⟨ss₀, ⟨hinit, htr⟩, hinf⟩
-  let ss : ωSequence (Fin (2 ^ (A.numStates * A.numStates) * 2 ^ (A.numStates * A.numStates) +
-      2 ^ (A.numStates * A.numStates) * 2 ^ (A.numStates * A.numStates) * 2)) :=
-    ⟨fun k => ss₀ k⟩
-  change (A.profileClass P Q).start (ss 0) = true at hinit
-  change ∀ k, (A.profileClass P Q).step (ss k) (w k) (ss (k + 1)) = true at htr
-  change ∃ᶠ k in Filter.atTop, (A.profileClass P Q).accept (ss k) = true at hinf
-  have hinf' : ∃ᶠ k in Filter.atTop,
-      (profileClassStateEquiv A.numStates).symm (ss k) = .inr (A.profOne, true) :=
-    hinf.mono fun k hk => by
-      dsimp only [profileClass] at hk
-      cases h : (profileClassStateEquiv A.numStates).symm (ss k) with
-      | inl _ =>
-        rw [h] at hk
-        exact Bool.noConfusion hk
-      | inr Rb =>
-        rcases Rb with ⟨R, b⟩
-        rw [h] at hk
-        simp only [decide_eq_true_eq] at hk
-        rw [hk.1, hk.2]
-  obtain ⟨m0, -, hm0⟩ := Filter.frequently_atTop.1 hinf' 0
   classical
+  obtain ⟨ss₀, hinit, htr, hinf⟩ := (mem_toBuchi_language (A.profileClass P Q)).1 hw
+  let ss : ωSequence (Fin (profileClassNumStates A.numStates)) := ⟨fun k => ss₀ k⟩
+  have hinf' := hinf.mono fun k => (profileClass_accept_iff A P Q (ss k)).1
+  obtain ⟨m0, -, hm0⟩ := Filter.frequently_atTop.1 hinf' 0
   have hex0 : ∃ n, (profileClassStateEquiv A.numStates).symm (ss n) = .inr (A.profOne, true) :=
     ⟨m0, hm0⟩
   let k₀ := Nat.find hex0
-  have hk₀ : (profileClassStateEquiv A.numStates).symm (ss k₀) = .inr (A.profOne, true) :=
-    Nat.find_spec hex0
-  have hu_eq : A.evalProfile (w.take k₀) = P :=
-    profileClass_prefix_eval A P Q hinit htr hk₀ fun i hi => Nat.find_min hex0 hi
-  let stepPair :
-      (p : {a : ℕ // k₀ ≤ a ∧
-        (profileClassStateEquiv A.numStates).symm (ss a) = .inr (A.profOne, true)}) →
-      {b : ℕ // k₀ ≤ b ∧
-        (profileClassStateEquiv A.numStates).symm (ss b) = .inr (A.profOne, true)} := fun p =>
-    let h := profileClass_next_visit A P Q htr hinf' p.property.2
-    ⟨Classical.choose h, by have := (Classical.choose_spec h).1; omega,
-      (Classical.choose_spec h).2.1⟩
-  let gSub : ℕ → {a : ℕ // k₀ ≤ a ∧
-      (profileClassStateEquiv A.numStates).symm (ss a) = .inr (A.profOne, true)} :=
-    Nat.rec ⟨k₀, le_rfl, hk₀⟩ (fun _ prev => stepPair prev)
-  refine ⟨k₀, hu_eq, fun m => (gSub m).val - k₀, ?_, by simp [gSub], fun m => ?_⟩
-  · refine strictMono_nat_of_lt_succ fun m => ?_
-    have hgt : (gSub m).val < (gSub (m + 1)).val :=
-      (Classical.choose_spec (profileClass_next_visit A P Q htr hinf' (gSub m).property.2)).1
-    have hge := (gSub m).property.1
-    omega
-  · have hge1 := (gSub m).property.1
-    have hge2 := (gSub (m + 1)).property.1
-    have hspec :=
-      (Classical.choose_spec (profileClass_next_visit A P Q htr hinf' (gSub m).property.2)).2.2
-    rw [ωSequence.extract_drop, Nat.add_sub_of_le hge1, Nat.add_sub_of_le hge2]
-    exact hspec
+  let Acc := {a : ℕ // k₀ ≤ a ∧
+    (profileClassStateEquiv A.numStates).symm (ss a) = .inr (A.profOne, true)}
+  let next (p : Acc) := profileClass_next_visit A P Q htr hinf' p.property.2
+  let gSub : ℕ → Acc := Nat.rec ⟨k₀, le_rfl, Nat.find_spec hex0⟩ fun _ p =>
+    ⟨Classical.choose (next p), le_trans p.property.1 (le_of_lt (Classical.choose_spec (next p)).1),
+      (Classical.choose_spec (next p)).2.1⟩
+  refine ⟨k₀,
+    profileClass_prefix_eval A P Q hinit htr (Nat.find_spec hex0) fun _ => Nat.find_min hex0,
+    fun m => (gSub m).val - k₀, strictMono_nat_of_lt_succ fun m =>
+      Nat.sub_lt_sub_right (gSub m).property.1 (Classical.choose_spec (next (gSub m))).1,
+    by simp [gSub], fun m => ?_⟩
+  rw [ωSequence.extract_drop, Nat.add_sub_of_le (gSub m).property.1,
+    Nat.add_sub_of_le (gSub (m + 1)).property.1]
+  exact (Classical.choose_spec (next (gSub m))).2.2
 
 private theorem strictMono_block_index {k₀ : ℕ} {g : ℕ → ℕ} (hg_mono : StrictMono g)
     (hg0 : g 0 = 0) :
@@ -1638,146 +1274,111 @@ private theorem strictMono_block_index {k₀ : ℕ} {g : ℕ → ℕ} (hg_mono :
       (∀ n, k₀ ≤ n → n + 1 ≠ k₀ + g (idx n + 1) → idx (n + 1) = idx n) ∧
       (∀ N, g (idx (k₀ + g N)) = g N) := by
   classical
-  have hg_le : ∀ m, m ≤ g m := hg_mono.id_le
-  let idx (n : ℕ) : ℕ :=
-    if k₀ ≤ n then
-      Nat.find (⟨n - k₀ + 1, by have := hg_le (n - k₀ + 1); omega⟩ : ∃ m, n < k₀ + g m) - 1
-    else 0
-  have hspec : ∀ n, k₀ ≤ n → k₀ + g (idx n) ≤ n ∧ n < k₀ + g (idx n + 1) := fun n hn => by
-    have hex : ∃ m, n < k₀ + g m := ⟨n - k₀ + 1, by have := hg_le (n - k₀ + 1); omega⟩
-    let r := Nat.find hex
-    have hr_gt : n < k₀ + g r := Nat.find_spec hex
-    have hr_pos : 0 < r := by
-      by_contra h0
-      have hr0 : r = 0 := by omega
-      rw [hr0, hg0, add_zero] at hr_gt
-      omega
-    have hr_min : ¬ n < k₀ + g (r - 1) := Nat.find_min hex (by omega)
-    have hidx_eq : idx n = r - 1 := by simp [idx, hn, r]
-    rw [hidx_eq]
+  have hgt (n : ℕ) : ∃ m, n < k₀ + g m :=
+    ⟨n - k₀ + 1, Nat.lt_of_lt_of_le (by omega)
+      (Nat.add_le_add_left (show n - k₀ + 1 ≤ g (n - k₀ + 1) from hg_mono.id_le _) k₀)⟩
+  let idx (n : ℕ) : ℕ := if k₀ ≤ n then Nat.find (hgt n) - 1 else 0
+  have hspec (n : ℕ) (hn : k₀ ≤ n) : k₀ + g (idx n) ≤ n ∧ n < k₀ + g (idx n + 1) := by
+    let r := Nat.find (hgt n)
+    have hr_gt : n < k₀ + g r := Nat.find_spec (hgt n)
+    have hr_pos : 0 < r := Nat.pos_of_ne_zero fun h0 => by grind
+    have hr_min : ¬ n < k₀ + g (r - 1) := Nat.find_min (hgt n) (by omega)
+    rw [show idx n = r - 1 by simp [idx, hn, r]]
     exact ⟨by omega, by rwa [Nat.sub_add_cancel hr_pos]⟩
-  have huniq : ∀ n m, k₀ ≤ n → k₀ + g m ≤ n → n < k₀ + g (m + 1) → idx n = m :=
-    fun n m hn hm1 hm2 => by
-      obtain ⟨h1, h2⟩ := hspec n hn
-      have hle1 : m ≤ idx n := by
-        by_contra hlt
-        have : g (idx n + 1) ≤ g m := hg_mono.monotone (by omega)
-        omega
-      have hle2 : idx n ≤ m := by
-        by_contra hgt
-        have : g (m + 1) ≤ g (idx n) := hg_mono.monotone (by omega)
-        omega
-      omega
-  refine ⟨idx, hspec, fun n hn hbd => ?_, fun n hn hbd => ?_, fun N => ?_⟩
-  · exact huniq (n + 1) (idx n + 1) (by omega) (by omega)
-      (by have := hg_mono (Nat.lt_add_one (idx n + 1)); omega)
-  · obtain ⟨h1, h2⟩ := hspec n hn
-    exact huniq (n + 1) (idx n) (by omega) (by omega) (by omega)
-  · exact congrArg g (huniq (k₀ + g N) N (Nat.le_add_right _ _) le_rfl
-      (by have := hg_mono (Nat.lt_add_one N); omega))
+  have huniq (n m : ℕ) (hn : k₀ ≤ n) (hm1 : k₀ + g m ≤ n) (hm2 : n < k₀ + g (m + 1)) :
+      idx n = m := by
+    obtain ⟨h1, h2⟩ := hspec n hn
+    exact le_antisymm (Nat.lt_add_one_iff.1 (hg_mono.lt_iff_lt.1 (by omega)))
+      (Nat.lt_add_one_iff.1 (hg_mono.lt_iff_lt.1 (by omega)))
+  refine ⟨idx, hspec, fun n hn hbd => huniq (n + 1) (idx n + 1) (by omega) (by omega)
+      (lt_of_eq_of_lt hbd (Nat.add_lt_add_left (hg_mono (Nat.lt_add_one _)) k₀)),
+    fun n hn hbd =>
+      let ⟨_, _⟩ := hspec n hn
+      huniq (n + 1) (idx n) (by omega) (by omega) (by omega),
+    fun N => congrArg g (huniq (k₀ + g N) N (Nat.le_add_right _ _) le_rfl
+      (Nat.add_lt_add_left (hg_mono (Nat.lt_add_one N)) k₀))⟩
 
-private theorem profileClass_run_step (A : FinBuchi Symbol)
-    (P Q : BuchiProfile A.numStates) {w : ωSequence Symbol} {k₀ : ℕ}
+private def profileClassStateOf (w : ωSequence Symbol) (k₀ : ℕ) (g idx : ℕ → ℕ) (m : ℕ) :
+    BuchiProfile A.numStates ⊕ (BuchiProfile A.numStates × Bool) :=
+  if k₀ ≤ m then
+    let a := k₀ + g (idx m)
+    .inr (A.evalProfile (w.extract a m), decide (m = a))
+  else .inl (A.evalProfile (w.take m))
+
+private theorem profileClass_run_step {w : ωSequence Symbol} {k₀ : ℕ}
     (hu_eq : A.evalProfile (w.take k₀) = P) {g idx : ℕ → ℕ}
     (hg_eval : ∀ m, A.evalProfile ((w.drop k₀).extract (g m) (g (m + 1))) = Q)
     (hidx_spec : ∀ n, k₀ ≤ n → k₀ + g (idx n) ≤ n ∧ n < k₀ + g (idx n + 1))
     (hidx_step : ∀ n, k₀ ≤ n → n + 1 = k₀ + g (idx n + 1) → idx (n + 1) = idx n + 1)
     (hidx_stay : ∀ n, k₀ ≤ n → n + 1 ≠ k₀ + g (idx n + 1) → idx (n + 1) = idx n)
     (n : ℕ) :
-    let stateOf (m : ℕ) : BuchiProfile A.numStates ⊕ (BuchiProfile A.numStates × Bool) :=
-      if k₀ ≤ m then
-        let a := k₀ + g (idx m)
-        .inr (A.evalProfile (w.extract a m), decide (m = a))
-      else .inl (A.evalProfile (w.take m))
-    (A.profileClass P Q).step ((profileClassStateEquiv A.numStates) (stateOf n)) (w n)
-      ((profileClassStateEquiv A.numStates) (stateOf (n + 1))) = true := by
-  intro stateOf
+    (A.profileClass P Q).step
+      ((profileClassStateEquiv A.numStates) (A.profileClassStateOf w k₀ g idx n)) (w n)
+      ((profileClassStateEquiv A.numStates) (A.profileClassStateOf w k₀ g idx (n + 1))) = true := by
   dsimp only [profileClass]
-  rw [(profileClassStateEquiv A.numStates).symm_apply_apply,
-    (profileClassStateEquiv A.numStates).symm_apply_apply]
+  rw [Equiv.symm_apply_apply, Equiv.symm_apply_apply]
   by_cases hn : k₀ ≤ n
   · have hn1 : k₀ ≤ n + 1 := by omega
     obtain ⟨ha1, _⟩ := hidx_spec n hn
-    simp only [stateOf, hn, hn1, ↓reduceIte, decide_eq_true_eq]
+    simp only [profileClassStateOf, hn, hn1, ↓reduceIte, decide_eq_true_eq]
     by_cases hbd : n + 1 = k₀ + g (idx n + 1)
-    · right
-      have hidx_next := hidx_step n hn hbd
-      have hQ_eq : profMul (A.evalProfile (w.extract (k₀ + g (idx n)) n)) (A.profChar (w n)) =
-          Q := by
-        rw [← evalProfile_append_singleton, ← ωSequence.extract_succ_right ha1, hbd,
-          ← ωSequence.extract_drop]
-        exact hg_eval (idx n)
-      refine ⟨hQ_eq, ?_, ?_⟩
-      · rw [hidx_next, ← hbd]
-        simp [ωSequence.extract, evalProfile]
-      · rw [hidx_next, ← hbd]
-    · left
-      rw [hidx_stay n hn hbd, ωSequence.extract_succ_right ha1, evalProfile_append_singleton]
-      exact ⟨rfl, decide_eq_false (by omega)⟩
+    · refine Or.inr ⟨?_, by simp [hidx_step n hn hbd, ← hbd, ωSequence.extract, evalProfile],
+        by simp [hidx_step n hn hbd, ← hbd]⟩
+      rw [← evalProfile_append_singleton, ← ωSequence.extract_succ_right ha1, hbd,
+        ← ωSequence.extract_drop]
+      exact hg_eval (idx n)
+    · rw [hidx_stay n hn hbd, ωSequence.extract_succ_right ha1, evalProfile_append_singleton]
+      exact Or.inl ⟨rfl, decide_eq_false (by omega)⟩
   · by_cases hn1 : k₀ ≤ n + 1
     · have heq : n + 1 = k₀ := by omega
-      have hidx_k0 : g (idx (n + 1)) = 0 := by
-        have := hidx_spec (n + 1) hn1
-        omega
-      simp only [stateOf, hn, hn1, ↓reduceIte, decide_eq_true_eq]
-      refine ⟨?_, ?_, ?_⟩
-      · rw [← evalProfile_append_singleton, ← ωSequence.take_succ', heq]
-        exact hu_eq
-      · rw [hidx_k0, add_zero, heq]
-        simp [ωSequence.extract, evalProfile]
-      · rw [hidx_k0, add_zero, heq]
-    · simp only [stateOf, hn, hn1, ↓reduceIte, decide_eq_true_eq]
+      have hidx_k0 : g (idx (n + 1)) = 0 :=
+        Nat.eq_zero_of_le_zero (Nat.le_of_add_le_add_left (a := k₀)
+          (by simpa [heq] using (hidx_spec (n + 1) hn1).1))
+      simp only [profileClassStateOf, hn, hn1, ↓reduceIte, decide_eq_true_eq]
+      exact ⟨by rw [← evalProfile_append_singleton, ← ωSequence.take_succ', heq, hu_eq],
+        by simp [heq, ωSequence.extract, evalProfile], by rw [hidx_k0, add_zero, heq]⟩
+    · simp only [profileClassStateOf, hn, hn1, ↓reduceIte, decide_eq_true_eq]
       rw [ωSequence.take_succ', evalProfile_append_singleton]
 
-private theorem profileClass_run_of_mem (A : FinBuchi Symbol)
-    (P Q : BuchiProfile A.numStates) {w : ωSequence Symbol} {k₀ : ℕ}
+private theorem profileClass_run_of_mem {w : ωSequence Symbol} {k₀ : ℕ}
     (hu_eq : A.evalProfile (w.take k₀) = P) {g : ℕ → ℕ} (hg_mono : StrictMono g) (hg0 : g 0 = 0)
     (hg_eval : ∀ m, A.evalProfile ((w.drop k₀).extract (g m) (g (m + 1))) = Q) :
     w ∈ language (A.profileClass P Q).toBuchi := by
-  obtain ⟨idx, hidx_spec, hidx_step, hidx_stay, hidx_g⟩ := strictMono_block_index (k₀ := k₀)
-    hg_mono hg0
-  let stateOf (n : ℕ) : BuchiProfile A.numStates ⊕ (BuchiProfile A.numStates × Bool) :=
-    if k₀ ≤ n then
-      let a := k₀ + g (idx n)
-      .inr (A.evalProfile (w.extract a n), decide (n = a))
-    else .inl (A.evalProfile (w.take n))
-  let ss : ωSequence (Fin (2 ^ (A.numStates * A.numStates) * 2 ^ (A.numStates * A.numStates) +
-      2 ^ (A.numStates * A.numStates) * 2 ^ (A.numStates * A.numStates) * 2)) :=
-    ⟨fun n => (profileClassStateEquiv A.numStates) (stateOf n)⟩
-  have hss : ∀ n, (profileClassStateEquiv A.numStates).symm (ss n) = stateOf n :=
-    fun n => (profileClassStateEquiv A.numStates).symm_apply_apply _
-  refine ⟨ss, ⟨?_, fun n => profileClass_run_step A P Q hu_eq hg_eval hidx_spec hidx_step
-      hidx_stay n⟩, Filter.frequently_atTop.2 fun N => ?_⟩
-  · change (A.profileClass P Q).start (ss 0) = true
-    dsimp only [profileClass]
-    rw [hss 0]
-    by_cases hk0 : k₀ = 0
-    · subst hk0
-      have h0 := hidx_spec 0 le_rfl
-      have hidx0 : g (idx 0) = 0 := by omega
-      simp only [stateOf, le_rfl, ↓reduceIte, zero_add, hidx0, ωSequence.extract, tsub_self,
-        ωSequence.take, evalProfile, List.foldl_nil, decide_true, decide_eq_true_eq, and_true]
-      simpa [ωSequence.take, evalProfile] using hu_eq.symm
-    · have hnot : ¬ k₀ ≤ 0 := by omega
-      simp [stateOf, hnot, ωSequence.take, evalProfile]
-  · refine ⟨k₀ + g N, by have : N ≤ g N := hg_mono.id_le N; omega, ?_⟩
-    change (A.profileClass P Q).accept (ss (k₀ + g N)) = true
-    dsimp only [profileClass]
-    rw [hss (k₀ + g N)]
-    simp [stateOf, hidx_g N, ωSequence.extract, evalProfile]
+  obtain ⟨idx, hidx_spec, hidx_step, hidx_stay, hidx_g⟩ :=
+    strictMono_block_index (k₀ := k₀) hg_mono hg0
+  let ss : ωSequence (Fin (profileClassNumStates A.numStates)) :=
+    ⟨fun n => (profileClassStateEquiv A.numStates) (A.profileClassStateOf w k₀ g idx n)⟩
+  have hss (n : ℕ) : (profileClassStateEquiv A.numStates).symm (ss n) =
+      A.profileClassStateOf w k₀ g idx n := (profileClassStateEquiv A.numStates).symm_apply_apply _
+  refine (mem_toBuchi_language (A.profileClass P Q)).2
+    ⟨ss, ?_, profileClass_run_step A P Q hu_eq hg_eval hidx_spec hidx_step hidx_stay,
+      Filter.frequently_atTop.2 fun N => ⟨k₀ + g N,
+        Nat.le_trans (hg_mono.id_le N) (Nat.le_add_left _ _),
+        (profileClass_accept_iff A P Q (ss (k₀ + g N))).2 (by
+          rw [hss]
+          simp [profileClassStateOf, hidx_g N, ωSequence.extract, evalProfile])⟩⟩
+  change (A.profileClass P Q).start (ss 0) = true
+  rw [profileClass_start_iff A P Q (ss 0), hss 0]
+  by_cases hk0 : k₀ = 0
+  · subst hk0
+    have hidx0 : g (idx 0) = 0 := Nat.eq_zero_of_le_zero (by simpa using (hidx_spec 0 le_rfl).1)
+    exact Or.inr ⟨by simpa [ωSequence.take, evalProfile] using hu_eq.symm,
+      by simp [profileClassStateOf, hidx0, ωSequence.extract, evalProfile]⟩
+  · exact Or.inl
+      (by simp [profileClassStateOf, show ¬ k₀ ≤ 0 by omega, ωSequence.take, evalProfile])
 
-private theorem profileClass_language_eq [Inhabited Symbol] (A : FinBuchi Symbol)
-    (P Q : BuchiProfile A.numStates) :
+private theorem profileClass_language_eq [Inhabited Symbol] :
     let LP : Language Symbol := {u | A.evalProfile u = P}
     let LQ : Language Symbol := {v | A.evalProfile v = Q}
     language (A.profileClass P Q).toBuchi = LP * LQ^ω := by
   intro LP LQ
-  apply ωLanguage.mem_ext
-  intro w
+  refine ωLanguage.mem_ext fun _ => ?_
   rw [ωLanguage.hmul_seq_prop]
   simp only [ωLanguage.mem_def, Set.mem_ofPred_eq, ωLanguage.omegaPow_seq_prop]
   exact ⟨profileClass_mem_of_run A P Q, fun ⟨_, hu, _, hmono, h0, heval⟩ =>
     profileClass_run_of_mem A P Q hu hmono h0 heval⟩
+
+end ProfileClass
 
 /-- Computable union of a list of `FinBuchi` automata. -/
 @[expose] def unionList : List (FinBuchi Symbol) → FinBuchi Symbol
@@ -1787,23 +1388,10 @@ private theorem profileClass_language_eq [Inhabited Symbol] (A : FinBuchi Symbol
 private theorem unionList_language_eq (As : List (FinBuchi Symbol)) :
     language (unionList As).toBuchi = ⨆ A ∈ As, language A.toBuchi := by
   induction As with
-  | nil =>
-    rw [unionList, bot_language_eq]
-    apply ωLanguage.mem_ext
-    intro w
-    simp
+  | nil => exact (bot_language_eq (Symbol := Symbol)).trans (ωLanguage.mem_ext fun _ => by simp)
   | cons A rest ih =>
     rw [unionList, union_language_eq, ih]
-    apply ωLanguage.mem_ext
-    intro w
-    simp only [ωLanguage.mem_sup, ωLanguage.mem_iSup, List.mem_cons]
-    constructor
-    · rintro (h | ⟨B, hB, hw⟩)
-      · exact ⟨A, Or.inl rfl, h⟩
-      · exact ⟨B, Or.inr hB, hw⟩
-    · rintro ⟨B, rfl | hB, hw⟩
-      · exact Or.inl hw
-      · exact Or.inr ⟨B, hB, hw⟩
+    exact ωLanguage.mem_ext fun _ => by simp [ωLanguage.mem_sup, ωLanguage.mem_iSup]
 
 /-- **Computable Büchi complementation**: eagerly filters all transition-profile pairs `(P, Q)` to
 those disjoint from `A` (evaluating `FinBuchi.isNonempty` once per pair via `List.filterMap`) and
@@ -1822,71 +1410,43 @@ private theorem profileClass_eq_buchiFamily {Symbol : Type} [Inhabited Symbol]
     (A : FinBuchi Symbol) (a b : Quotient A.toBuchi.BuchiCongruence.eq) :
     language (A.profileClass (A.evalProfile a.out) (A.evalProfile b.out)).toBuchi =
       A.toBuchi.buchiFamily (a, b) := by
-  rw [profileClass_language_eq]
-  let LP : Language Symbol := {u | A.evalProfile u = A.evalProfile a.out}
-  let LQ : Language Symbol := {v | A.evalProfile v = A.evalProfile b.out}
   have heqv (c : Quotient A.toBuchi.BuchiCongruence.eq) :
       ({u | A.evalProfile u = A.evalProfile c.out} : Language Symbol) =
-        A.toBuchi.BuchiCongruence.eqvCls c := by
-    ext u
-    change A.evalProfile u = A.evalProfile c.out ↔ ⟦u⟧ = c
-    rw [evalProfile_eq_iff_buchiCongruence]
-    exact ⟨fun h => (Quotient.sound h).trans (Quotient.out_eq c),
-      fun h => Quotient.exact (h.trans (Quotient.out_eq c).symm)⟩
-  change LP * LQ^ω = _
-  have hP : LP = _ := heqv a
-  have hQ : LQ = _ := heqv b
-  rw [hP, hQ]
-  rfl
+        A.toBuchi.BuchiCongruence.eqvCls c :=
+    Set.ext fun u => (evalProfile_eq_iff_buchiCongruence A u c.out).trans
+      ⟨fun h => (Quotient.sound h).trans (Quotient.out_eq c),
+       fun h => Quotient.exact (h.trans (Quotient.out_eq c).symm)⟩
+  rw [profileClass_language_eq]
+  exact congrArg₂ (· * ·^ω) (heqv a) (heqv b)
 
 /-- **Correctness of computable Büchi complementation** (via Büchi's transition-profile congruence
 and infinite Ramsey's theorem `NA.Buchi.buchiFamily_cover` / `buchiFamily_saturation`)
 [Buchi1962]. -/
 theorem compl_language_eq {Symbol : Type} [Fintype Symbol] (A : FinBuchi Symbol) :
     language A.compl.toBuchi = (language A.toBuchi)ᶜ := by
-  rcases isEmpty_or_nonempty Symbol with hE | hN
-  · rw [ωLanguage.eq_bot_ofIsEmpty (language A.compl.toBuchi),
-      ωLanguage.eq_bot_ofIsEmpty (language A.toBuchi)ᶜ]
+  rcases isEmpty_or_nonempty Symbol with _ | hN
+  · simp [ωLanguage.eq_bot_ofIsEmpty]
   · have : Inhabited Symbol := Classical.inhabited_of_nonempty hN
-    let M := 2 ^ (A.numStates * A.numStates) * 2 ^ (A.numStates * A.numStates)
-    let eqP : BuchiProfile A.numStates ≃ Fin M := buchiProfileEquivFin A.numStates
-    have hsat := NA.Buchi.buchiFamily_saturation (na := A.toBuchi)
-    have hcov := NA.Buchi.buchiFamily_cover (na := A.toBuchi)
-    apply ωLanguage.mem_ext
-    intro w
-    rw [ωLanguage.mem_compl]
-    unfold compl
-    rw [unionList_language_eq]
+    refine ωLanguage.mem_ext fun w => ?_
+    rw [ωLanguage.mem_compl, compl, unionList_language_eq]
     simp only [ωLanguage.mem_iSup, List.mem_filterMap, List.mem_finRange, true_and]
     constructor
     · rintro ⟨C, ⟨idx, hfilt⟩, hw⟩ hwA
       split_ifs at hfilt with hne
       cases hfilt
-      have hnonempty : (language ((A.profileClass (eqP.symm (finProdFinEquiv.symm idx).1)
-          (eqP.symm (finProdFinEquiv.symm idx).2)).inter A).toBuchi).toSet.Nonempty := by
-        refine ⟨w, ?_⟩
-        rw [← ωLanguage.mem_def, inter_language_eq, ωLanguage.mem_inf]
-        exact ⟨hw, hwA⟩
-      exact hne ((isNonempty_eq_true_iff _).2 hnonempty)
+      exact hne ((isNonempty_eq_true_iff _).2 ⟨w, (inter_language_eq _ _).symm ▸ ⟨hw, hwA⟩⟩)
     · intro hnotA
-      have hw_top : w ∈ ⨆ ab, A.toBuchi.buchiFamily ab := by
-        rw [hcov]
-        exact ωLanguage.mem_top w
-      rw [ωLanguage.mem_iSup] at hw_top
-      obtain ⟨⟨a, b⟩, hw_ab⟩ := hw_top
-      let P := A.evalProfile a.out
-      let Q := A.evalProfile b.out
+      obtain ⟨⟨a, b⟩, hw_ab⟩ :=
+        ωLanguage.mem_iSup.1 (NA.Buchi.buchiFamily_cover (na := A.toBuchi) ▸ ωLanguage.mem_top w)
       have hclass_eq := profileClass_eq_buchiFamily A a b
-      have hdisj : ¬ ((A.profileClass P Q).inter A).isNonempty = true := by
-        rw [isNonempty_eq_true_iff]
-        rintro ⟨w', hw'⟩
+      have hdisj : ¬ ((A.profileClass (A.evalProfile a.out)
+          (A.evalProfile b.out)).inter A).isNonempty = true := fun h => by
+        obtain ⟨w', hw'⟩ := (isNonempty_eq_true_iff _).1 h
         rw [← ωLanguage.mem_def, inter_language_eq, ωLanguage.mem_inf, hclass_eq] at hw'
-        exact hnotA (hsat (a, b) ⟨w', hw'.1, hw'.2⟩ hw_ab)
-      refine ⟨A.profileClass P Q, ⟨finProdFinEquiv (eqP P, eqP Q), ?_⟩, ?_⟩
-      · rw [Equiv.symm_apply_apply]
-        dsimp only
-        rw [Equiv.symm_apply_apply, Equiv.symm_apply_apply, ite_eq_right hdisj]
-      · rwa [hclass_eq]
+        exact hnotA (NA.Buchi.buchiFamily_saturation (na := A.toBuchi) (a, b) ⟨w', hw'⟩ hw_ab)
+      exact ⟨_, ⟨finProdFinEquiv (buchiProfileEquivFin _ (A.evalProfile a.out),
+        buchiProfileEquivFin _ (A.evalProfile b.out)), by
+        simp [Equiv.symm_apply_apply, ite_eq_right hdisj]⟩, hclass_eq.symm ▸ hw_ab⟩
 
 end FinBuchi
 
@@ -1911,52 +1471,25 @@ private theorem validFinBuchiAux_language_eq (α : Type) (m n : ℕ) :
       language (validFinBuchiAux α m n k hk).toBuchi =
         ⟨{u : ωSequence (ExtLetter α m n) |
           ∀ j (hj : j < k), ∃! i : ℕ, (u i).vars ⟨j, by omega⟩ = true}⟩
-  | 0, _ => by
-    rw [validFinBuchiAux, FinBuchi.top_language_eq]
-    apply ωLanguage.mem_ext
-    intro u
-    simp only [ωLanguage.mem_def, Set.mem_ofPred_eq, ωLanguage.top_def, Set.mem_univ, true_iff]
-    intro j hj
-    omega
-  | 1, hk => by
-    rw [validFinBuchiAux, FinBuchi.existsUniquePred_language_eq]
-    apply ωLanguage.mem_ext
-    intro u
-    simp only [ωLanguage.mem_def, Set.mem_ofPred_eq]
-    constructor
-    · intro h j hj
-      have hj0 : j = 0 := by omega
-      subst hj0
-      exact h
-    · intro h
-      exact h 0 Nat.zero_lt_one
+  | 0, _ => FinBuchi.top_language_eq.trans <|
+      ωLanguage.mem_ext fun _ => ⟨fun _ _ hj => by omega, fun _ => trivial⟩
+  | 1, _ => (FinBuchi.existsUniquePred_language_eq _).trans <|
+      ωLanguage.mem_ext fun _ =>
+        ⟨fun h j hj => (show j = 0 by omega) ▸ h, fun h => h 0 Nat.zero_lt_one⟩
   | k + 2, hk => by
     rw [validFinBuchiAux, FinBuchi.inter_language_eq, FinBuchi.existsUniquePred_language_eq,
       validFinBuchiAux_language_eq α m n (k + 1) (by omega)]
-    apply ωLanguage.mem_ext
-    intro u
-    rw [ωLanguage.mem_inf]
-    simp only [ωLanguage.mem_def, Set.mem_ofPred_eq]
-    constructor
-    · rintro ⟨hk1, hprev⟩ j hj
-      by_cases hlt : j < k + 1
-      · exact hprev j hlt
-      · have heq : j = k + 1 := by omega
-        subst heq
-        exact hk1
-    · intro h
-      exact ⟨h (k + 1) (Nat.lt_succ_self _), fun j hj => h j (by omega)⟩
+    exact ωLanguage.mem_ext fun _ =>
+      ⟨fun ⟨hk1, hprev⟩ j hj =>
+          if hlt : j < k + 1 then hprev j hlt else (show j = k + 1 by omega) ▸ hk1,
+       fun h => ⟨h (k + 1) (Nat.lt_succ_self _), fun j hj => h j (by omega)⟩⟩
 
 private theorem validFinBuchi_language_eq (α : Type) (m n : ℕ) :
     language (validFinBuchi α m n).toBuchi =
-      ⟨{u : ωSequence (ExtLetter α m n) | Formula.OmegaValid u}⟩ := by
-  rw [validFinBuchi, validFinBuchiAux_language_eq]
-  apply ωLanguage.mem_ext
-  intro u
-  rw [ωLanguage.mem_def, ωLanguage.mem_def]
-  change (∀ j (hj : j < m), ∃! i : ℕ, (u i).vars ⟨j, hj⟩ = true) ↔ Formula.OmegaValid u
-  rw [Formula.omegaValid_iff]
-  exact ⟨fun h x => h x.val x.isLt, fun h j hj => h ⟨j, hj⟩⟩
+      ⟨{u : ωSequence (ExtLetter α m n) | Formula.OmegaValid u}⟩ :=
+  (validFinBuchiAux_language_eq α m n m le_rfl).trans <| ωLanguage.mem_ext fun u =>
+    ⟨fun h => (Formula.omegaValid_iff u).2 fun x => h x.val x.isLt,
+     fun h j hj => (Formula.omegaValid_iff u).1 h ⟨j, hj⟩⟩
 
 /-- **Computable `S1S` → `FinBuchi` compiler**: translates any `WordMSO.Formula α m n` over a
 finite decidable alphabet `α : Type` into an equivalent computable `FinBuchi (ExtLetter α m n)`. -/
@@ -1982,55 +1515,40 @@ finite decidable alphabet `α : Type` into an equivalent computable `FinBuchi (E
   | _, _, .ex φ => (formulaToFinBuchi φ).projVar
   | _, _, .exSet φ => (formulaToFinBuchi φ).projSet
 
+private theorem forallPred_imp_eq {α : Type u} {m n : ℕ} (x : Fin m)
+    (q : ExtLetter α m n → Bool) :
+    language (FinBuchi.forallPred fun e : ExtLetter α m n => !e.vars x || q e).toBuchi =
+      ⟨{u | ∀ i, (u i).vars x = true → q (u i) = true}⟩ := by
+  rw [FinBuchi.forallPred_language_eq]
+  exact ωLanguage.mem_ext fun u => forall_congr' fun i => by cases (u i).vars x <;> simp
+
 /-- Correctness of the computable `S1S` → `FinBuchi` compiler for arbitrary open formulas. -/
 theorem formulaToFinBuchi_language_eq {α : Type} [Fintype α] [DecidableEq α] :
     ∀ {m n : ℕ} (φ : Formula α m n),
       language (formulaToFinBuchi φ).toBuchi = φ.omegaExtLanguage
-  | m, n, .letter a x => by
+  | _, _, .letter _ _ => by
     rw [formulaToFinBuchi, FinBuchi.inter_language_eq, validFinBuchi_language_eq,
-      FinBuchi.forallPred_language_eq, Formula.omegaExt_letter]
-    congr 1
-    apply ωLanguage.mem_ext
-    intro u
-    simp only [ωLanguage.mem_def, Set.mem_ofPred_eq, Bool.or_eq_true, Bool.not_eq_true',
-      decide_eq_true_eq]
-    refine forall_congr' fun i => ?_
-    cases (u i).vars x <;> simp
-  | m, n, .lt x y => by
-    rw [formulaToFinBuchi, FinBuchi.inter_language_eq, validFinBuchi_language_eq,
-      FinBuchi.existsLtPred_language_eq, Formula.omegaExt_lt]
-  | m, n, .mem x X => by
-    rw [formulaToFinBuchi, FinBuchi.inter_language_eq, validFinBuchi_language_eq,
-      FinBuchi.forallPred_language_eq, Formula.omegaExt_mem]
-    congr 1
-    apply ωLanguage.mem_ext
-    intro u
-    simp only [ωLanguage.mem_def, Set.mem_ofPred_eq, Bool.or_eq_true, Bool.not_eq_true']
-    refine forall_congr' fun i => ?_
-    cases (u i).vars x <;> simp
-  | _, _, .falsum => by
-    rw [formulaToFinBuchi, FinBuchi.bot_language_eq, Formula.omegaExt_falsum]
-  | 0, n, .imp φ ψ => by
-    rw [formulaToFinBuchi, FinBuchi.union_language_eq,
-      @FinBuchi.compl_language_eq _ (extLetterFintype 0 n),
+      forallPred_imp_eq, Formula.omegaExt_letter]
+    simp only [decide_eq_true_eq]
+  | _, _, .lt _ _ => by rw [formulaToFinBuchi, FinBuchi.inter_language_eq,
+      validFinBuchi_language_eq, FinBuchi.existsLtPred_language_eq, Formula.omegaExt_lt]
+  | _, _, .mem _ _ => by rw [formulaToFinBuchi, FinBuchi.inter_language_eq,
+      validFinBuchi_language_eq, forallPred_imp_eq, Formula.omegaExt_mem]
+  | _, _, .falsum => by rw [formulaToFinBuchi, FinBuchi.bot_language_eq, Formula.omegaExt_falsum]
+  | 0, n, .imp φ ψ => by rw [formulaToFinBuchi, FinBuchi.union_language_eq,
+      @FinBuchi.compl_language_eq _ (extLetterFintype 0 n), formulaToFinBuchi_language_eq φ,
+      formulaToFinBuchi_language_eq ψ, Formula.omegaExt_imp,
+      show (⟨{u : ωSequence (ExtLetter α 0 n) | Formula.OmegaValid u}⟩ : ωLanguage _) = ⊤ from
+        ωLanguage.mem_ext fun _ => ⟨fun _ => trivial, fun _ => ⟨Fin.elim0, fun _ x => x.elim0⟩⟩,
+      top_inf_eq]
+  | m + 1, n, .imp φ ψ => by rw [formulaToFinBuchi, FinBuchi.inter_language_eq,
+      validFinBuchi_language_eq, FinBuchi.union_language_eq,
+      @FinBuchi.compl_language_eq _ (extLetterFintype (m + 1) n),
       formulaToFinBuchi_language_eq φ, formulaToFinBuchi_language_eq ψ, Formula.omegaExt_imp]
-    have htop : (⟨{u : ωSequence (ExtLetter α 0 n) | Formula.OmegaValid u}⟩ :
-        ωLanguage (ExtLetter α 0 n)) = ⊤ := by
-      apply ωLanguage.mem_ext
-      intro u
-      simp only [ωLanguage.mem_def, Set.mem_ofPred_eq, ωLanguage.top_def, Set.mem_univ, iff_true]
-      exact ⟨Fin.elim0, fun _ x => x.elim0⟩
-    rw [htop, top_inf_eq]
-  | m + 1, n, .imp φ ψ => by
-    rw [formulaToFinBuchi, FinBuchi.inter_language_eq, validFinBuchi_language_eq,
-      FinBuchi.union_language_eq, @FinBuchi.compl_language_eq _ (extLetterFintype (m + 1) n),
-      formulaToFinBuchi_language_eq φ, formulaToFinBuchi_language_eq ψ, Formula.omegaExt_imp]
-  | _, _, .ex φ => by
-    rw [formulaToFinBuchi, FinBuchi.projVar_language_eq, formulaToFinBuchi_language_eq φ,
-      Formula.omegaExt_ex]
-  | _, _, .exSet φ => by
-    rw [formulaToFinBuchi, FinBuchi.projSet_language_eq, formulaToFinBuchi_language_eq φ,
-      Formula.omegaExt_exSet]
+  | _, _, .ex φ => by rw [formulaToFinBuchi, FinBuchi.projVar_language_eq,
+      formulaToFinBuchi_language_eq φ, Formula.omegaExt_ex]
+  | _, _, .exSet φ => by rw [formulaToFinBuchi, FinBuchi.projSet_language_eq,
+      formulaToFinBuchi_language_eq φ, Formula.omegaExt_exSet]
 
 /-- Computable compiler from an `S1S` sentence `φ : Sentence α` to an equivalent `FinBuchi α`. -/
 @[expose] def sentenceToFinBuchi {α : Type} [Fintype α] [DecidableEq α] (φ : Sentence α) :
@@ -2062,18 +1580,9 @@ iff its negation `φ → ⊥` is unsatisfiable. -/
 theorem s1sValidTest_eq_true_iff {α : Type} [Fintype α] [DecidableEq α] (φ : Sentence α) :
     s1sValidTest φ = true ↔ φ.omegaLanguage = ⊤ := by
   rw [s1sValidTest, Bool.not_eq_true', Bool.eq_false_iff, ne_eq, s1sSatTest_eq_true_iff]
-  constructor
-  · intro h
-    apply ωLanguage.mem_ext
-    intro w
-    simp only [ωLanguage.mem_top, iff_true, Sentence.mem_omegaLanguage]
-    by_contra hnw
-    exact h ⟨w, hnw⟩
-  · rintro h ⟨w, hw⟩
-    have hw' : w ∈ φ.omegaLanguage := by
-      rw [h]
-      exact ωLanguage.mem_top w
-    exact hw hw'
+  exact ⟨fun h => ωLanguage.mem_ext fun w =>
+      ⟨fun _ => trivial, fun _ => Classical.byContradiction fun hnw => h ⟨w, hnw⟩⟩,
+    fun h ⟨w, hw⟩ => hw (show w ∈ φ.omegaLanguage from h ▸ ωLanguage.mem_top w)⟩
 
 /-- Computable decidability of `S1S` satisfiability over any finite alphabet [Buchi1962]. -/
 @[expose] def decidableS1SSatisfiable {α : Type} [Fintype α] [DecidableEq α] (φ : Sentence α) :
