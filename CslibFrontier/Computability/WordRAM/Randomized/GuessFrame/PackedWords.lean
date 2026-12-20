@@ -64,13 +64,6 @@ private theorem replicateFin_eval {α : Type} [Fintype α] [Nonempty α] {coin :
     ProbComp.eval (replicateFin n coin) = PMF.uniformOfFintype (Fin n → α) := by
   rw [ProbComp.eval_replicateFin, h, PMF.pi_uniformOfFintype]
 
-private theorem depth_bounded {α : Type} {m : ProbComp α} {d : ℕ} (h : AtDepth d m) :
-    m.IsQueryBounded d := by
-  induction h with
-  | pure a => exact .pure a 0
-  | @bit n next _ ih =>
-    simpa only [Nat.add_comm] using (ProbComp.isQueryBounded_unifFin 1).bind ih
-
 private noncomputable def fairBit : ProbComp Bool := finTwoEquiv <$> ProbComp.unifFin 1
 
 private theorem fairBit_depth : AtDepth 1 fairBit := by
@@ -427,7 +420,7 @@ theorem exec (w d base n : ℕ) (mem : ℕ → ℕ) (hd : d ≤ w) (hfit : Fits 
     replicateFin n (orderedBits d)
   have he : ExecRand w code (initial d base n mem) m := wordsLoop_exec n q hd rfl hfit
   have hdepth : AtDepth (d * n) m := (replicateFin_depth (orderedBits_depth d) n).map _
-  refine ⟨⟨m, he, depth_bounded hdepth, ?_, ?_⟩, he.codeComp_eq.symm ▸ hdepth⟩
+  refine ⟨⟨m, he, hdepth.isQueryBounded, ?_, ?_⟩, he.codeComp_eq.symm ▸ hdepth⟩
   · intro z hz
     obtain ⟨bits, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz
     exact ⟨fun j hj => (wordsState_spec q bits).2 j hj, le_rfl⟩

@@ -35,6 +35,8 @@ reach a terminal observation is the law's mass there times `2 ^ n`.
 
 ## Main results
 
+* `Cslib.WordRAM.RegisterTrace.BinaryChoice.AtDepth.isQueryBounded`: a computation at depth `n`
+  makes at most `n` requests on every path.
 * `Cslib.WordRAM.RegisterTrace.BinaryChoice.AtDepth.eval_mul_eq_count`: at depth `n`, the mass
   of a value times `2 ^ n` is the number of branches ending at it.
 * `Cslib.WordRAM.RegisterTrace.BinaryChoice.AtDepth.sum_map_interpret_eq_sum`: when every value
@@ -91,6 +93,14 @@ theorem bindMap {α β γ : Type} {n m : ℕ} {p : ProbComp α} {k : α → Prob
       Pure.pure (f a b)) := by
   refine h.bind fun a ha => ?_
   simpa only [← bind_pure_comp, Function.comp_apply] using (hk a ha).map (f a)
+
+/-- A computation at depth `n` makes at most `n` fair binary requests on every path. -/
+theorem isQueryBounded {α : Type} {n : ℕ} {p : ProbComp α} (h : AtDepth n p) :
+    p.IsQueryBounded n := by
+  induction h with
+  | pure a => exact .pure a 0
+  | @bit n next _ ih =>
+    simpa only [Nat.add_comm] using (ProbComp.isQueryBounded_unifFin 1).bind ih
 
 /-- On a fixed-depth binary computation, terminal mass times the full binary box size
 is the integer count of matching completed occurrences. -/

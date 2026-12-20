@@ -1842,6 +1842,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.SparseLookup
 public import CslibFrontier.Foundations.Combinatorics.MajorityTree
 public import CslibFrontier.Crypto.Protocols.ThresholdPRF.Concrete
 public import CslibFrontier.Computability.Complexity.CookLevin.Parameters
+public import CslibFrontier.Computability.WordRAM.Trace.LinkerWords
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.VerticalAxis
 public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.AnchoredReduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Reversible.BoundaryNormalForm
