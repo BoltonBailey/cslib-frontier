@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Complexity.Classes.BQP.Nondeterministic
 import CslibFrontier.Computability.Complexity.Classes.PP.SignWeights
 import CslibFrontier.Computability.Complexity.Classes.BQP.Counting
 import CslibFrontier.Computability.Complexity.Classes.PP.Characterization
+import CslibFrontier.Computability.Complexity.Classes.PP.Closure
 
 /-!
 # Postselected quantum polynomial time
@@ -41,6 +42,7 @@ gives the required conditional decision bounds and proves Theorem 4 for the nati
 ## Main results
 
 * `PostBQP_eq_PP` identifies bounded-error postselected quantum computation with strict majority.
+* `Cslib.Complexity.compl_mem_PostBQP`: closure under complement.
 
 ## References
 
@@ -135,5 +137,10 @@ theorem PostBQP_eq_PP : PostBQP enc = PP enc := by
     linarith
   · have h : 2 * y ≤ n := two_mul_sq_le ((hsep a).2 ha).2
     linarith
+
+/-- **`PostBQP` is closed under complement**, via `PostBQP = PP` and complement closure of `PP`. -/
+theorem compl_mem_PostBQP {A : Set α} (hA : A ∈ PostBQP enc) : Aᶜ ∈ PostBQP enc := by
+  rw [PostBQP_eq_PP] at hA ⊢
+  exact compl_mem_PP hA
 
 end Cslib.Complexity

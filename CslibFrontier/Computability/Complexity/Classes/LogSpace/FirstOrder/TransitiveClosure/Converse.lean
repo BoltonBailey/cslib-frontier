@@ -52,6 +52,8 @@ the original input universe.
   `Cslib.Logic.FO.Ordered.tcDefinable_iff_encodedLanguage_mem_NL`: FO(positive TC) and FO(TC)
   capture native `NL`.
 * `Cslib.Logic.FO.Ordered.tcDefinable_iff_posTCDefinable`: negated closures add nothing.
+* `Cslib.Logic.FO.Ordered.PosTCDefinable.compl`: FO(positive TC) definability is closed under
+  complement.
 
 ## References
 
@@ -271,5 +273,11 @@ theorem tcDefinable_iff_posTCDefinable {L : Language} [L.IsRelational] (v : Voca
     (K : Query L) : TCDefinable K ↔ PosTCDefinable K :=
   (tcDefinable_iff_encodedLanguage_mem_NL v K).trans
     (posTCDefinable_iff_encodedLanguage_mem_NL v K).symm
+
+/-- **FO(positive TC) is closed under complement** on canonically ordered structures over a finite
+relational vocabulary, via `FO(TC) = FO(positive TC)` ([Immerman1988], Corollary 3). -/
+theorem PosTCDefinable.compl {L : Language} [L.IsRelational] (v : Vocabulary L) {K : Query L}
+    (hK : PosTCDefinable K) : PosTCDefinable Kᶜ :=
+  (tcDefinable_iff_posTCDefinable v Kᶜ).mp hK.tcDefinable.compl
 
 end Cslib.Logic.FO.Ordered

@@ -32,6 +32,7 @@ encoding serializes no numeric tables: the canonical numeric vocabulary is suppl
 
 * `Cslib.Logic.FO.Ordered.Structure.ext`: equality of ordered structures through a size cast.
 * `Cslib.Logic.FO.Ordered.mem_encodedLanguage_encode`: exact canonical encoding membership.
+* `Cslib.Logic.FO.Ordered.Definable.compl`: first-order definability is closed under complement.
 
 ## References
 
@@ -90,6 +91,12 @@ abbrev Query (L : Language.{u, v}) := Set (Structure L)
 structure. -/
 @[expose] def Definable {L : Language.{u, v}} (K : Query L) : Prop :=
   ∃ φ : (language L).Sentence, ∀ M : Structure L, M ∈ K ↔ φ.Realize M
+
+/-- The complement of a first-order definable ordered query is first-order definable. -/
+theorem Definable.compl {L : Language.{u, v}} {K : Query L} (hK : Definable K) :
+    Definable Kᶜ := by
+  obtain ⟨φ, hφ⟩ := hK
+  exact ⟨φ.not, fun M => by rw [Set.mem_compl_iff, hφ M, Sentence.realize_not]⟩
 
 /-- Decode a source-only input with a universe of size at least two. -/
 @[expose] def decoded {L : Language} [L.IsRelational] (v : Vocabulary L) (a : EncodedStructure)

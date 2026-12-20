@@ -74,6 +74,7 @@ gives **Toda's theorem `PH ⊆ P^PP`** [Toda][Toda1991]
 * `Cslib.Complexity.PWithOracle_subset_PWithPPOracle`,
   `Cslib.Complexity.exists_mem_PP_mem_PWithOracle_image`: `P^A ⊆ P^PP` for `A ∈ PP`, and `P^PP`
   lies in `P` relative to the codes of a `PP` problem.
+* `Cslib.Complexity.compl_mem_PWithPPOracle`: closure under complement.
 * `Cslib.Complexity.setOf_le_mem_PP`: comparing with a `#P` value is in `PP`.
 * `Cslib.Complexity.BinarySearch.interpret_id_search`,
   `Cslib.Complexity.BinarySearch.isOraclePPTOn_search`: binary search with an oracle is correct
@@ -142,6 +143,17 @@ theorem exists_mem_PP_mem_PWithOracle_image (hL : L ∈ PWithPPOracle enc) :
   obtain ⟨β, encβ, B, hB, hL⟩ := hL
   exact ⟨β, encβ, B, hB,
     hL.exists_computableInPolyTimeWithOracle fun _ => encβ.injective.mem_set_image⟩
+
+/-- **`P^PP` is closed under complement**: negate the deterministic oracle decider's output bit. -/
+theorem compl_mem_PWithPPOracle {A : Set α} (hA : A ∈ PWithPPOracle enc) :
+    Aᶜ ∈ PWithPPOracle enc := by
+  obtain ⟨β, encβ, B, hB, program, hcert, hprog⟩ := hA
+  refine ⟨β, encβ, B, hB, fun a => Bool.not <$> program a, hcert.map .bool_not, fun O hO a => ?_⟩
+  have ha := hprog O hO a
+  dsimp only at ha ⊢
+  rw [OracleComp.interpret_map]
+  change a ∉ A ↔ Bool.not (OracleComp.interpret (m := Id) (languageOracle O) (program a)) = true
+  rw [ha, Bool.not_eq_true', Bool.eq_false_iff]
 
 /-! ### Comparing with a `#P` value -/
 

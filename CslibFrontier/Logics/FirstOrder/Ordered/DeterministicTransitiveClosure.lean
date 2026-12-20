@@ -33,6 +33,7 @@ depth and has any fixed width, including zero.
   definable.
 * `Cslib.Logic.FO.Ordered.DTCDefinable.tcDefinable`: FO(DTC) definable queries are FO(TC)
   definable.
+* `Cslib.Logic.FO.Ordered.DTCDefinable.compl`: FO(DTC) definability is closed under complement.
 
 ## References
 
@@ -66,5 +67,11 @@ theorem DTCDefinable.tcDefinable {L : Language} {K : Query L} (hK : DTCDefinable
     TCDefinable K :=
   let ⟨φ, hφ⟩ := hK
   ⟨DTC.toTC φ, fun M => (hφ M).trans (DTC.realize_toTC φ _ _).symm⟩
+
+/-- FO(DTC) definability is closed under complement. -/
+theorem DTCDefinable.compl {L : Language} {K : Query L} (hK : DTCDefinable K) :
+    DTCDefinable Kᶜ :=
+  let ⟨φ, hφ⟩ := hK
+  ⟨.neg φ, fun M => (not_congr (hφ M)).trans (Operator.Formula.realize_neg ..).symm⟩
 
 end Cslib.Logic.FO.Ordered

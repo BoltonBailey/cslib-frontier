@@ -60,6 +60,8 @@ unordered (`Cslib.Logic.SO.definable_iff_exists_sigmaOneDefinable`) and canonica
 * `Cslib.Logic.SO.definable_iff_exists_sigmaOneDefinable`,
   `Cslib.Logic.SO.Ordered.soDefinable_iff_exists_sigmaOneDefinable`: `SO = ⋃ k, Σ_k^1` on both
   unordered and ordered finite structures.
+* `Cslib.Logic.SO.Ordered.SODefinable.compl`: ordered second-order definability is closed under
+  complement.
 
 ## References
 
@@ -1323,6 +1325,11 @@ theorem soDefinable_iff_exists_piOneDefinable (K : FO.Ordered.Query L) :
   rw [soDefinable_iff_exists_sigmaOneDefinable]
   exact ⟨fun ⟨k, h⟩ => ⟨k + 1, h.to_piOneDefinable_succ⟩,
     fun ⟨k, h⟩ => ⟨k + 1, h.to_sigmaOneDefinable_succ⟩⟩
+
+/-- Ordered second-order definability is closed under complement. -/
+theorem SODefinable.compl (hK : SODefinable K) : SODefinable Kᶜ := by
+  obtain ⟨k, hk⟩ := (soDefinable_iff_exists_sigmaOneDefinable K).mp hK
+  exact (compl_piOneDefinable_iff_sigmaOneDefinable.mpr hk).toSODefinable
 
 end Ordered
 

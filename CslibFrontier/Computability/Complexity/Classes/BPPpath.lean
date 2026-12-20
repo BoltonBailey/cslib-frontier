@@ -38,6 +38,7 @@ count `f` with an FP threshold `k` and an amplified gap is turned into the path 
 * `Cslib.Complexity.BPP_subset_BPPpath`, `Cslib.Complexity.BPPpath_subset_PP`.
 * `Cslib.Complexity.PolyTimeReducible.mem_BPPpath`: closure under polynomial-time many-one
   reductions.
+* `Cslib.Complexity.compl_mem_BPPpath`: closure under complement.
 
 ## References
 
@@ -100,5 +101,12 @@ theorem PolyTimeReducible.mem_BPPpath {β : Type} {encB : β ↪ List Bool} {B :
   obtain ⟨acc, hacc, rej, hrej, hB⟩ := hB
   exact ⟨acc ∘ r, SharpP.comp_mem hacc hr, rej ∘ r, SharpP.comp_mem hrej hr, fun a => by
     simpa only [Function.comp_apply, ← hAB a] using hB (r a)⟩
+
+/-- **`BPPpath` is closed under complement**: swap the accepting and rejecting path counts. -/
+theorem compl_mem_BPPpath (hA : A ∈ BPPpath enc) : Aᶜ ∈ BPPpath enc := by
+  obtain ⟨acc, hacc, rej, hrej, h⟩ := hA
+  refine ⟨rej, hrej, acc, hacc, fun a => ?_⟩
+  obtain ⟨hpos, hmem, hnot⟩ := h a
+  exact ⟨add_comm (acc a) (rej a) ▸ hpos, hnot, fun hna => hmem (not_not.mp hna)⟩
 
 end Cslib.Complexity

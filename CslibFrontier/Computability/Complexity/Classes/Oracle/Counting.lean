@@ -55,6 +55,7 @@ is in it, by a program making one query
 * `Cslib.Complexity.mem_PWithOracle_bitGraph`: `P^#P` lies in polynomial time relative to the
   bit graph of a function in `#P`.
 * `Cslib.Complexity.P_subset_PWithSharpPOracle`: `P ⊆ P^#P`.
+* `Cslib.Complexity.compl_mem_PWithSharpPOracle`: closure under complement.
 * `Cslib.Complexity.mem_PWithSharpPOracle_of_testBit`: one bit of a `#P` value is in `P^#P`.
 
 ## References
@@ -159,5 +160,16 @@ theorem mem_PWithSharpPOracle_of_testBit {f : α → ℕ} (hf : f ∈ SharpP enc
       (ComputableInPolyTime.id'.prod (ComputableInPolyTime.unary_to_binary.comp (by polytime)))
   exact ⟨α, enc, f, hf, .of_query hq fun A hA a =>
     (h a).trans ((hA a (p.eval (enc a).length)).symm.trans decide_eq_true_iff.symm)⟩
+
+/-- **`P^#P` is closed under complement**: negate the deterministic oracle decider's output bit. -/
+theorem compl_mem_PWithSharpPOracle {A : Set α} (hA : A ∈ PWithSharpPOracle enc) :
+    Aᶜ ∈ PWithSharpPOracle enc := by
+  obtain ⟨β, encβ, f, hf, program, hcert, hprog⟩ := hA
+  refine ⟨β, encβ, f, hf, fun a => Bool.not <$> program a, hcert.map .bool_not, fun O hO a => ?_⟩
+  have ha := hprog O hO a
+  dsimp only at ha ⊢
+  rw [OracleComp.interpret_map]
+  change a ∉ A ↔ Bool.not (OracleComp.interpret (m := Id) (languageOracle O) (program a)) = true
+  rw [ha, Bool.not_eq_true', Bool.eq_false_iff]
 
 end Cslib.Complexity

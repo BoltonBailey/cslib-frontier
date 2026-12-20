@@ -45,6 +45,7 @@ into an existential second-order sentence with the same meaning (`ESO.Horn.Sente
   queries are `HornDefinable`.
 * `Cslib.Logic.FO.Ordered.hornDefinable_iff_encodedLanguage_mem_P`: **Grädel's theorem** —
   `SO∃-Horn` captures native polynomial time on canonically ordered finite structures.
+* `Cslib.Logic.FO.Ordered.HornDefinable.compl`: `SO∃-Horn` definability is closed under complement.
 * `Cslib.Logic.FO.Ordered.ESODefinable.of_horn`,
   `Cslib.Logic.FO.Ordered.HornDefinable.esoDefinable`: SO∃-Horn definability implies ordered
   ESO definability.
@@ -109,6 +110,14 @@ theorem hornDefinable_iff_encodedLanguage_mem_P [L.IsRelational]
     (v : Vocabulary L) (K : Query L) :
     HornDefinable K ↔ K.encodedLanguage v ∈ P encStructure :=
   ⟨fun h => h.encodedLanguage_mem_P v, HornDefinable.of_encodedLanguage_mem_P v⟩
+
+/-- **SO∃-Horn definability is closed under complement** on canonically ordered structures over a
+finite relational vocabulary, via `SO∃-Horn ⊆ FO(LFP) ⊆ P = SO∃-Horn`. -/
+theorem HornDefinable.compl [L.IsRelational] (v : Vocabulary L) {K : Query L}
+    (hK : HornDefinable K) : HornDefinable Kᶜ := by
+  obtain ⟨φ, hφ⟩ := hK.lfpDefinable
+  have hcompl : LFPDefinable Kᶜ := ⟨⟨.neg φ.val, φ.property⟩, fun M => not_congr (hφ M)⟩
+  exact HornDefinable.of_encodedLanguage_mem_P v (hcompl.encodedLanguage_mem_P v)
 
 /-- A query defined by an SO∃-Horn sentence over the ordered vocabulary is ESO definable. -/
 theorem ESODefinable.of_horn {K : Query L} (Φ : ESO.Horn.Sentence (language L))

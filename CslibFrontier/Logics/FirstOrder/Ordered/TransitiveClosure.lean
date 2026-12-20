@@ -29,6 +29,7 @@ zero.
 
 * `Cslib.Logic.FO.Ordered.Definable.posTCDefinable`: first-order definable queries are
   FO(positive TC) definable.
+* `Cslib.Logic.FO.Ordered.TCDefinable.compl`: FO(TC) definability is closed under complement.
 
 ## References
 
@@ -63,5 +64,10 @@ theorem Definable.posTCDefinable {L : Language} {K : Query L} (hK : Definable K)
   refine ⟨.ofFO φ, trivial, fun M => ?_⟩
   simpa only [Operator.Formula.realize_ofFO, Sentence.Realize,
     Unique.eq_default (Empty.elim : Empty → M)] using hφ M
+
+/-- FO(TC) definability is closed under complement. -/
+theorem TCDefinable.compl {L : Language} {K : Query L} (hK : TCDefinable K) : TCDefinable Kᶜ :=
+  let ⟨φ, hφ⟩ := hK
+  ⟨.neg φ, fun M => (not_congr (hφ M)).trans (Operator.Formula.realize_neg ..).symm⟩
 
 end Cslib.Logic.FO.Ordered

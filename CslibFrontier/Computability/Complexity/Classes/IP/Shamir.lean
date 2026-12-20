@@ -52,7 +52,8 @@ the instances.
 
 ## Main results
 
-* `Cslib.Complexity.PSPACE_subset_IP`, `Cslib.Complexity.IP_eq_PSPACE`.
+* `Cslib.Complexity.PSPACE_subset_IP`, `Cslib.Complexity.IP_eq_PSPACE`,
+  `Cslib.Complexity.compl_mem_IP`.
 * `Cslib.Complexity.PH_subset_IP`, `Cslib.Complexity.coNP_subset_IP`.
 * `Cslib.Complexity.SharpSATExact_mem_IP`: `#SAT_D ∈ IP`.
 * `Cslib.Complexity.PolyTimeTuringReducible.mem_IP`: `IP` is closed under polynomial-time Turing
@@ -91,6 +92,11 @@ theorem PSPACE_subset_IP : PSPACE enc ⊆ IP enc :=
 [Shamir][Shamir1992], [Shen][Shen1992]. -/
 theorem IP_eq_PSPACE : IP enc = PSPACE enc :=
   (IP_subset_PSPACE enc).antisymm (PSPACE_subset_IP enc)
+
+/-- **`IP` is closed under complement**, via `IP = PSPACE` and complement closure of `PSPACE`. -/
+theorem compl_mem_IP {enc : α ↪ List Bool} {A : Set α} (hA : A ∈ IP enc) : Aᶜ ∈ IP enc := by
+  rw [IP_eq_PSPACE] at hA ⊢
+  exact compl_mem_PSPACE hA
 
 /-- **Every class of the polynomial hierarchy has interactive proofs.** -/
 theorem PH_subset_IP : PH enc ⊆ IP enc :=

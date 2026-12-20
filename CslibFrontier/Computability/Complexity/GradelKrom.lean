@@ -68,6 +68,7 @@ ordered structures.
 * `Cslib.Logic.FO.Ordered.kromDefinable_iff_tcDefinable`,
   `Cslib.Logic.FO.Ordered.kromDefinable_iff_posTCDefinable`: `SO∃-Krom` coincides with `FO(TC)`
   and `FO(positive TC)`.
+* `Cslib.Logic.FO.Ordered.KromDefinable.compl`: `SO∃-Krom` definability is closed under complement.
 * `Cslib.Logic.FO.Ordered.ESODefinable.of_krom`,
   `Cslib.Logic.FO.Ordered.KromDefinable.esoDefinable`: `SO∃-Krom` definability implies ordered
   `ESO` definability.
@@ -113,10 +114,7 @@ full-tuple interpretation, pulling back the three-clause unary cut sentence `rea
 theorem KromDefinable.of_encodedLanguage_mem_NL [L.IsRelational]
     (v : Vocabulary L) {K : Query L} (hK : K.encodedLanguage v ∈ NL encStructure) :
     KromDefinable K := by
-  have htc : TCDefinable K := (tcDefinable_iff_encodedLanguage_mem_NL v K).mpr hK
-  obtain ⟨φ, hφ⟩ := htc
-  have htcCompl : TCDefinable Kᶜ :=
-    ⟨.neg φ, fun M => (not_congr (hφ M)).trans (Operator.Formula.realize_neg ..).symm⟩
+  have htcCompl : TCDefinable Kᶜ := ((tcDefinable_iff_encodedLanguage_mem_NL v K).mpr hK).compl
   have hComplNL : Kᶜ.encodedLanguage v ∈ NL encStructure :=
     htcCompl.encodedLanguage_mem_NL v
   obtain ⟨d, hd, I, hI⟩ :=
@@ -151,6 +149,12 @@ theorem kromDefinable_iff_posTCDefinable [L.IsRelational] (v : Vocabulary L) (K 
     KromDefinable K ↔ PosTCDefinable K :=
   (kromDefinable_iff_encodedLanguage_mem_NL v K).trans
     (posTCDefinable_iff_encodedLanguage_mem_NL v K).symm
+
+/-- **SO∃-Krom definability is closed under complement** on canonically ordered structures over a
+finite relational vocabulary, via `SO∃-Krom = FO(TC)` and complement closure of `FO(TC)`. -/
+theorem KromDefinable.compl [L.IsRelational] (v : Vocabulary L) {K : Query L}
+    (hK : KromDefinable K) : KromDefinable Kᶜ :=
+  (kromDefinable_iff_tcDefinable v Kᶜ).mpr hK.tcDefinable.compl
 
 /-- A query defined by an SO∃-Krom sentence over the ordered vocabulary is ESO definable. -/
 theorem ESODefinable.of_krom {K : Query L} (Φ : ESO.Krom.Sentence (language L))
