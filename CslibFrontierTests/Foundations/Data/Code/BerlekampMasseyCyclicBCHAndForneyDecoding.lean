@@ -37,6 +37,7 @@ Strict `module` client tests verifying:
   and `t = 0`), `ZMod 2` (`CharP 2`), and `ℚ`, plus concrete `2`-error decoding witnesses for
   `bch_key_equation_unique_up_to_unit`, `sugiyamaKeySolve_eq_locator_evaluator`, and
   `bmForneyDecode_eq_of_weight_le` over 𝔽₈ (`CharP E 2` / `2 = 0`), `ZMod 7`, and `ℚ`;
+* direct recovery with a zero locator and an already correct erasure;
 * a `2`-error instance of `bmForneyDecode_eq_of_mem_cyclicCodeOfGen` for the length-`6` code of
   multiples of the polynomial of `cwF7` over `ZMod 7`;
 * recovery of `cwF7` after shortening and puncturing, with an error and an erasure.
@@ -666,6 +667,27 @@ theorem zmod7_two_error_decode_witness :
     exact bch_key_equation_unique_up_to_unit locF7 hloc_ne hloc_inj 1 2 hcw (le_of_eq hwt) _ _
       hlam_ne hlam_deg homg_deg hcop2 hkey2
   exact ⟨hcw, hwt, hdec, hsug, huniq⟩
+
+namespace MarkedRecovery
+
+-- The first two locators are distinct. Outside them one repeats and one weight vanishes.
+private def x : Fin 4 → ZMod 7 := ![0, 1, 1, 3]
+private def v : Fin 4 → ZMod 7 := ![2, 3, 0, 1]
+private def c : Fin 4 → ZMod 7 := ![1, 6, 4, 1]
+private def w : Fin 4 → ZMod 7 := ![5, 6, 4, 1]
+
+example : recoverOn x v {0, 1} w = c := by
+  apply recoverOn_eq
+  · decide +kernel
+  · have h : ∀ i ∈ ({0, 1} : Finset (Fin 4)), ∀ j ∈ ({0, 1} : Finset (Fin 4)),
+        x i = x j → i = j := by decide +kernel
+    exact fun i hi j hj => h i hi j hj
+  · decide +kernel
+  · decide +kernel
+
+example : recoverOn x v {0, 1} w = ![1, 6, 4, 1] := by decide +kernel
+
+end MarkedRecovery
 
 def locQ6 : Fin 6 → ℚ := ![1, 2, -1, 3, -2, 4]
 def errQ6 : Fin 6 → ℚ := ![0, 5, 0, 0, -7, 0]

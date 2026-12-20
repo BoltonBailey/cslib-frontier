@@ -28,6 +28,9 @@ the locator of the erasures together with the errors.
 
 ## Main results
 
+* `Cslib.Code.BerlekampMasseyBCHForney.recoverOn_eq`: an original application for known
+  erasure positions. Only the marked weights must be nonzero. The executable product
+  formula isolates one marked symbol at a time without building polynomials.
 * `Cslib.Code.BerlekampMasseyBCHForney.erasureBM_eq_locator`: when twice the number of errors
   plus the number of erasures is at most `r`, the erasure-initialized recurrence returns the
   locator of the union of the erased and the erroneous positions, and its length is the size of
@@ -108,6 +111,55 @@ private theorem coeff_locator_mul_syndrome {S : F[X]} {w : Fin n → F}
     rw [scaleErasures, scaleErasures, eval_nodal, eval_nodal, prod_insert ha,
       ← Nat.add_assoc, pow_succ]
     ring
+
+/-- Correct the positions in `U` from consecutive power checks with column weights `v`.
+Only values outside `U` need to be reliable. -/
+@[expose] def recoverOn (loc v : Fin n → F) (U : Finset (Fin n))
+    (w : Fin n → F) (i : Fin n) : F :=
+  if i ∈ U then
+    let weight := fun j => v j * ∏ a ∈ U.erase i, (loc j - loc a)
+    w i - (∑ j, w j * weight j) / weight i
+  else w i
+
+/-- Direct recovery needs distinct locators and nonzero weights only at marked
+positions. The first `U.card` weighted checks suffice, even when some marked symbols
+are already correct. -/
+theorem recoverOn_eq {v c w : Fin n → F} {U : Finset (Fin n)}
+    (hne : ∀ i ∈ U, v i ≠ 0) (hinj : Set.InjOn loc U)
+    (hc : ∀ j < U.card, ∑ i, (c * v) i * loc i ^ j = 0)
+    (cover : ∀ i, w i ≠ c i → i ∈ U) :
+    recoverOn loc v U w = c := by
+  funext i
+  by_cases hi : i ∈ U
+  · let weight := fun j => v j * ∏ a ∈ U.erase i, (loc j - loc a)
+    have hi' : weight i ≠ 0 := by
+      refine mul_ne_zero (hne i hi) ?_
+      simpa only [nodalWeight_eq_eval_nodal_erase_inv, eval_nodal, ne_eq, inv_eq_zero] using
+        nodalWeight_ne_zero hinj hi
+    have hz : ∑ j, c j * weight j = 0 := by
+      have hS (j : ℕ) (hj : j < U.card) :
+          (0 : F[X]).coeff j = ∑ k, (c * v) k * loc k ^ (0 + j) := by
+        rw [zero_add, hc j hj, coeff_zero]
+      have h := coeff_locator_mul_syndrome hS (U.erase i) 0 (by
+        simpa only [add_zero] using card_erase_lt_of_mem hi)
+      simpa only [weight, scaleErasures, Pi.mul_apply, eval_nodal, zero_add, pow_zero,
+        mul_one, mul_zero, coeff_zero, mul_assoc] using h.symm
+    have eq : ∑ j, w j * weight j = (w i - c i) * weight i := by
+      rw [← sub_zero (∑ j, w j * weight j), ← hz, ← sum_sub_distrib, sub_mul]
+      apply sum_eq_single i _ (by simp)
+      intro j _ hji
+      by_cases h : w j = c j
+      · rw [h, sub_self]
+      have hj : j ∈ U.erase i := mem_erase.mpr ⟨hji, cover j h⟩
+      have zero : weight j = 0 := by
+        dsimp only [weight]
+        rw [← eval_nodal, eval_nodal_at_node hj, mul_zero]
+      rw [zero, mul_zero, mul_zero, sub_self]
+    rw [recoverOn, ite_eq_left hi]
+    change w i - (∑ j, w j * weight j) / weight i = _
+    rw [eq, mul_div_cancel_right₀ _ hi', sub_sub_cancel]
+  · rw [recoverOn, ite_eq_right hi]
+    exact not_ne_iff.mp fun h => hi (cover i h)
 
 private theorem scale_ne_zero (hinj : Function.Injective loc) {E : Finset (Fin n)}
     {i : Fin n} (hi : i ∉ E) : (nodal E loc).eval (loc i) ≠ 0 :=
