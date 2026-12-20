@@ -11773,6 +11773,7 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Refinement
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Internal.UnitaryHelpers
 public import CslibFrontier.Crypto.Protocols.OPRF.RFC9497.WireFormat
 public import CslibFrontier.Foundations.Combinatorics.Discrepancy.LowerBounds
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.AdviceLink
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.Samples
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.NLogNGap
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.FallbackDemoteProg
