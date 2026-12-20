@@ -107,12 +107,9 @@ blocks from `z`. -/
 theorem block_piecewise (i : Fin m) (x z : Fin (m * k) → α) (j : Fin m) :
     block ((blockBits k i).piecewise x z) j = if j = i then block x j else block z j := by
   funext b
-  have hmem : finProdFinEquiv (j, b) ∈ blockBits k j := by simp [mem_blockBits]
-  by_cases hj : j = i
-  · subst hj
-    simp only [block, ↓reduceIte, Finset.piecewise_eq_of_mem _ _ _ hmem]
-  · have hmem' : finProdFinEquiv (j, b) ∉ blockBits k i := by simp [mem_blockBits, hj]
-    simp only [block, hj, ↓reduceIte, Finset.piecewise_eq_of_notMem _ _ _ hmem']
+  split_ifs with hj
+  · exact Finset.piecewise_eq_of_mem _ _ _ (mem_blockBits.2 (by simp [hj]))
+  · exact Finset.piecewise_eq_of_notMem _ _ _ (by simp [mem_blockBits, hj])
 
 /-- Block `i` of `k` entries of a list: the `k` entries from position `i * k` on. -/
 def listBlock (k : ℕ) (z : List α) (i : ℕ) : List α := (z.drop (i * k)).take k
@@ -126,10 +123,7 @@ theorem listBlock_ofFn (z : Fin (m * k) → α) (i : Fin m) :
     rw [Nat.add_mul] at hi
     omega) fun j h₁ h₂ => ?_
   simp only [listBlock, List.getElem_take, List.getElem_drop, List.getElem_ofFn, block_apply]
-  congr 1
-  ext
-  simp only [finProdFinEquiv_apply_val]
-  rw [Nat.mul_comm, Nat.add_comm]
+  exact congrArg z <| Fin.ext (by simp [finProdFinEquiv_apply_val, Nat.mul_comm, Nat.add_comm])
 
 /-- Block `i` of a concatenation of blocks of uniform length `k` is block `i` itself. -/
 theorem listBlock_flatMap {β : Type*} (f : β → List α) (hf : ∀ b, (f b).length = k)
@@ -149,11 +143,9 @@ theorem listBlock_flatMap {β : Type*} (f : β → List α) (hf : ∀ b, (f b).l
 theorem ofFn_blocksEquiv_symm (z : Fin m → Fin k → α) :
     List.ofFn (blocksEquiv.symm z) = (List.ofFn fun i => List.ofFn (z i)).flatten := by
   rw [List.ofFn_mul]
-  congr 1
-  refine List.ofFn_inj.2 (funext fun i => List.ofFn_inj.2 (funext fun j => ?_))
+  refine congrArg List.flatten <|
+    List.ofFn_inj.2 (funext fun i => List.ofFn_inj.2 (funext fun j => ?_))
   rw [← congrFun (congrFun (block_blocksEquiv_symm z) i) j, block_apply]
-  refine congrArg _ (Fin.ext ?_)
-  simp only [finProdFinEquiv_apply_val]
-  rw [Nat.add_comm, Nat.mul_comm]
+  exact congrArg _ <| Fin.ext (by simp [finProdFinEquiv_apply_val, Nat.add_comm, Nat.mul_comm])
 
 end Cslib.BitString

@@ -8,21 +8,12 @@ module
 -- upstream: candidate
 
 public import Cslib.Foundations.Data.BitString
-public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
-public import Mathlib.Algebra.Group.Hom.Defs
-public import Mathlib.Data.Finset.Card
+public import Mathlib.Algebra.Ring.BooleanRing
 public import Mathlib.Data.Finset.Density
-public import Mathlib.Data.Finset.SymmDiff
-public import Mathlib.Data.Finset.Union
-public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Logic.Function.Const
-public import Mathlib.Logic.Function.DependsOn
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.GroupTheory.Index
 
 /-!
 # The parity function
@@ -88,9 +79,8 @@ private theorem natCast_bool (k : ℕ) : (k : Bool) = decide (k % 2 = 1) := by
   induction k with
   | zero => rfl
   | succ k ih =>
-    rw [Nat.cast_succ, ih, Bool.add_eq_xor]
-    rcases Nat.mod_two_eq_zero_or_one k with h | h <;>
-      simp [h, Nat.succ_mod_two_eq_one_iff, Bool.one_eq_true]
+    rw [Nat.cast_succ, ih, Bool.add_eq_xor, Bool.one_eq_true]
+    rcases Nat.mod_two_eq_zero_or_one k with h | h <;> simp [h, Nat.add_mod]
 
 /-- **The parity is the sum of the bits** in the Boolean ring `Bool`. -/
 theorem parityOn_eq_sum (s : Finset ι) (x : ι → Bool) : parityOn s x = ∑ i ∈ s, x i := by
@@ -171,10 +161,9 @@ theorem parityOn_sdiff (h : s ⊆ t) (x : ι → Bool) :
 sets are counted twice. -/
 theorem parityOn_symmDiff (s t : Finset ι) (x : ι → Bool) :
     parityOn (symmDiff s t) x = (parityOn s x ^^ parityOn t x) := by
-  have hsdiff := sum_sdiff (f := x) (inter_subset_union : s ∩ t ⊆ s ∪ t)
-  have hunion := sum_union_inter (s₁ := s) (s₂ := t) (f := x)
-  rw [symmDiff_eq_sup_sdiff_inf, parityOn_eq_sum, parityOn_eq_sum, parityOn_eq_sum,
-    ← Bool.add_eq_xor, ← hunion, ← hsdiff, add_assoc, BooleanRing.add_self, add_zero]
+  simp only [symmDiff_eq_sup_sdiff_inf, parityOn_sdiff inter_subset_union, parityOn_eq_sum,
+    ← Bool.add_eq_xor]
+  exact sum_union_inter
 
 /-- The parity of a union of pairwise disjoint blocks is the parity of the parities of the
 blocks. -/
@@ -211,19 +200,16 @@ value on half of the inputs. Being additive, it has fibers of equal size. -/
 theorem card_filter_parityOn_eq (hs : s.Nonempty) (b : Bool) :
     #{x : ι → Bool | parityOn s x = b} = 2 ^ (Fintype.card ι - 1) := by
   obtain ⟨i, hi⟩ := hs
-  have hrange (c : Bool) : c ∈ Set.range (parityOnAddMonoidHom s) := by
-    cases c
-    · exact ⟨0, map_zero _⟩
-    · have h0 : parityOn s 0 = false := map_zero (parityOnAddMonoidHom s)
-      have h := parityOn_update_not hi 0
-      rw [h0] at h
-      exact ⟨_, h⟩
-  have hfib (c : Bool) : #{x : ι → Bool | parityOn s x = c} =
-      #{x : ι → Bool | parityOn s x = b} :=
-    AddMonoidHom.card_fiber_eq_of_mem_range _ (hrange c) (hrange b)
+  have heq : #{x : ι → Bool | parityOn s x = b} = #{x : ι → Bool | parityOn s x = !b} :=
+    card_nbij' (fun x => update x i !x i) (fun x => update x i !x i)
+      (fun x hx => by simp_all [parityOn_update_not hi])
+      (fun x hx => by simp_all [parityOn_update_not hi])
+      (fun x _ => by simp only [update_self, Bool.not_not, update_idem, update_eq_self])
+      (fun x _ => by simp only [update_self, Bool.not_not, update_idem, update_eq_self])
+  have hneg (c : Bool) : (¬c = b) ↔ c = !b := by cases c <;> cases b <;> decide
   have htotal := card_filter_add_card_filter_not (s := (univ : Finset (ι → Bool)))
-    fun x => parityOn s x = true
-  simp only [Bool.not_eq_true, card_univ, Fintype.card_fun, Fintype.card_bool, hfib] at htotal
+    fun x => parityOn s x = b
+  simp only [hneg, card_univ, Fintype.card_fun, Fintype.card_bool, ← heq] at htotal
   have := Nat.two_pow_pred_mul_two (Fintype.card_pos_iff.2 ⟨i⟩)
   omega
 
@@ -258,10 +244,10 @@ theorem not_dependsOn_parityOn (hi : i ∈ s) (c : Bool) :
   classical
   have h' := h (x := update (fun _ => false) i true) (y := fun _ => false) fun j hj =>
     update_of_ne (by simpa using hj) _ _
-  have := parityOn_update_not hi (fun _ => false)
-  simp only [Bool.not_false] at this
-  simp only [this] at h'
-  cases parityOn s fun _ => false <;> cases c <;> simp at h'
+  have hflip := parityOn_update_not hi (fun _ => false)
+  simp only [Bool.not_false] at hflip
+  simp only [hflip] at h'
+  cases parityOn s (fun _ => false) <;> cases c <;> simp at h'
 
 /-- The parity of a nonempty set of bits, possibly negated, is not constant. -/
 theorem not_isConst_parityOn (hs : s.Nonempty) (c : Bool) :
@@ -276,9 +262,7 @@ theorem BitString.exists_eq_parityOn_iff [Finite ι] {f : (ι → Bool) → Bool
     (∃ S, f = parityOn S) ↔ ∀ x y, f (x + y) = (f x ^^ f y) := by
   classical
   have := Fintype.ofFinite ι
-  refine ⟨?_, fun hf => ?_⟩
-  · rintro ⟨S, rfl⟩
-    exact parityOn_add S
+  refine ⟨fun ⟨S, hS⟩ => hS ▸ parityOn_add S, fun hf => ?_⟩
   -- `a i` is the value of `f` at the unit vector of `i`.
   set a : ι → Bool := fun i => f (Pi.single i true)
   have hT (T : Finset ι) : f (fun j => decide (j ∈ T)) = parityOn T a := by
@@ -290,12 +274,8 @@ theorem BitString.exists_eq_parityOn_iff [Finite ι] {f : (ι → Bool) → Bool
       exact h0
     | insert i T hi ih =>
       have h : (fun j => decide (j ∈ insert i T)) =
-          Pi.single i true + fun j => decide (j ∈ T) := by
-        funext j
-        by_cases hj : j = i
-        · subst hj
-          simp [hi, Bool.add_eq_xor]
-        · simp [hj, Bool.add_eq_xor, Bool.zero_eq_false]
+          Pi.single i true + fun j => decide (j ∈ T) := funext fun j => by
+        by_cases hj : j = i <;> simp [hj, hi, Bool.add_eq_xor, Bool.zero_eq_false]
       rw [h, hf, ih, parityOn_insert hi]
   refine ⟨({i | a i = true} : Finset ι), funext fun x => ?_⟩
   calc f x = f fun j => decide (j ∈ ({j | x j = true} : Finset ι)) := by simp
@@ -305,31 +285,17 @@ theorem BitString.exists_eq_parityOn_iff [Finite ι] {f : (ι → Bool) → Bool
 /-- Folding `xor` over a Boolean word computes `parity` of its slice. -/
 theorem foldl_bne_eq_parity (w : List Bool) :
     w.foldl bne false = parity w.length (fun i => w[i]) := by
-  have hcount : w.foldl bne false = decide (w.count true % 2 = 1) := by
-    have hgen (b : Bool) (l : List Bool) :
-        l.foldl bne b = (b != decide (l.count true % 2 = 1)) := by
-      induction l generalizing b with
-      | nil => cases b <;> simp
-      | cons a l ih =>
-        rw [List.foldl_cons, ih, List.count_cons]
-        cases a <;> cases b <;>
-        · by_cases h : l.count true % 2 = 1
-          · have h0 : (l.count true + 1) % 2 = 0 := by omega
-            simp [h, h0]
-          · have h1 : (l.count true + 1) % 2 = 1 := by omega
-            simp [h, h1]
-    simpa using hgen false w
-  rw [hcount, parity, parityOn, Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq,
-    Finset.card_filter]
-  have hcard (l : List Bool) :
-      (∑ i : Fin l.length, if l[i] = true then 1 else 0) = l.count true := by
-    induction l with
-    | nil => rfl
+  have hgen (b : Bool) (l : List Bool) :
+      l.foldl bne b = (b ^^ parity l.length (fun i => l[i])) := by
+    induction l generalizing b with
+    | nil => simp [parity]
     | cons a l ih =>
-      rw [List.count_cons, ← ih]
-      refine (Fin.sum_univ_succ fun i : Fin (l.length + 1) =>
-        if (a :: l)[i] = true then (1 : ℕ) else 0).trans ?_
-      cases a <;> simp [Nat.add_comm]
-  rw [hcard w]
+      rw [List.foldl_cons, ih]
+      have hcons : parity (a :: l).length (fun i => (a :: l)[i]) =
+          (a ^^ parity l.length (fun i => l[i])) := by
+        simp only [List.length_cons, parity, parityOn_eq_sum, Fin.sum_univ_succ, Bool.add_eq_xor]
+        rfl
+      rw [hcons, Bool.xor_assoc]
+  simpa using hgen false w
 
 end Cslib

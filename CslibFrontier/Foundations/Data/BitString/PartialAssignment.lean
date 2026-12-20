@@ -11,7 +11,6 @@ public import Cslib.Foundations.Data.BitString
 public import Mathlib.Data.Finset.Piecewise
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Part
-public import Mathlib.Logic.Function.DependsOn
 
 /-!
 # Partial assignments
@@ -92,11 +91,13 @@ def fill (ρ : PartialAssignment ι) (x : ι → Bool) : ι → Bool :=
   fun i => (ρ i).getD (x i)
 
 /-- At a coordinate left free by `ρ`, `ρ.fill x` takes the bit of `x`. -/
-@[simp] theorem fill_of_eq_none (hi : ρ i = none) (x : ι → Bool) : ρ.fill x i = x i := by
+@[simp] theorem fill_of_eq_none (hi : ρ i = none) (x : ι → Bool) :
+    ρ.fill x i = x i := by
   simp [fill, hi]
 
 /-- At a coordinate that `ρ` fixes to `b`, `ρ.fill x` is `b`. -/
-@[simp] theorem fill_of_eq_some (hi : ρ i = some b) (x : ι → Bool) : ρ.fill x i = b := by
+@[simp] theorem fill_of_eq_some (hi : ρ i = some b) (x : ι → Bool) :
+    ρ.fill x i = b := by
   simp [fill, hi]
 
 /-- Fixing nothing changes nothing. -/
@@ -118,11 +119,9 @@ instance [Fintype ι] (ρ : PartialAssignment ι) (x : ι → Bool) : Decidable 
   inferInstanceAs (Decidable (∀ i b, ρ i = some b → x i = b))
 
 /-- An input agrees with `ρ` exactly when filling it from `ρ` does not change it. -/
-theorem agrees_iff_fill_eq {x : ι → Bool} : ρ.Agrees x ↔ ρ.fill x = x := by
-  refine ⟨fun h => funext fun i => ?_, fun h i b hi => by rw [← h, fill_of_eq_some hi]⟩
-  cases hρ : ρ i with
-  | none => exact fill_of_eq_none hρ x
-  | some c => rw [fill_of_eq_some hρ, h i c hρ]
+theorem agrees_iff_fill_eq {x : ι → Bool} : ρ.Agrees x ↔ ρ.fill x = x :=
+  ⟨fun h => funext fun i => by cases hρ : ρ i <;> simp [hρ, h i],
+    fun h i b hi => by rw [← h, fill_of_eq_some hi]⟩
 
 /-- A filled input agrees with the partial assignment it was filled from. -/
 theorem agrees_fill (ρ : PartialAssignment ι) (x : ι → Bool) : ρ.Agrees (ρ.fill x) :=
@@ -191,7 +190,7 @@ def assign (ρ : PartialAssignment ι) (S : Finset ι) (a : ι → Bool) : Parti
   piecewise_eq_of_mem _ _ _ hi
 
 /-- `ρ.assign S a` agrees with `ρ` outside `S`. -/
-@[simp] theorem assign_of_notMem {S : Finset ι} (hi : i ∉ S) (a : ι → Bool) :
+@[simp, scoped grind =] theorem assign_of_notMem {S : Finset ι} (hi : i ∉ S) (a : ι → Bool) :
     ρ.assign S a i = ρ i :=
   piecewise_eq_of_notMem _ _ _ hi
 
@@ -211,11 +210,13 @@ def unassign (ρ : PartialAssignment ι) (S : Finset ι) : PartialAssignment ι 
   S.piecewise empty ρ
 
 /-- `ρ.unassign S` leaves the coordinates of `S` free. -/
-@[simp] theorem unassign_of_mem {S : Finset ι} (hi : i ∈ S) : ρ.unassign S i = none :=
+@[simp, scoped grind =] theorem unassign_of_mem {S : Finset ι} (hi : i ∈ S) :
+    ρ.unassign S i = none :=
   piecewise_eq_of_mem _ _ _ hi
 
 /-- `ρ.unassign S` agrees with `ρ` outside `S`. -/
-@[simp] theorem unassign_of_notMem {S : Finset ι} (hi : i ∉ S) : ρ.unassign S i = ρ i :=
+@[simp, scoped grind =] theorem unassign_of_notMem {S : Finset ι} (hi : i ∉ S) :
+    ρ.unassign S i = ρ i :=
   piecewise_eq_of_notMem _ _ _ hi
 
 /-- Freeing no coordinates changes nothing. -/
@@ -246,7 +247,7 @@ def free (ρ : PartialAssignment ι) : Finset ι :=
   {i | ρ i = none}
 
 /-- A coordinate is free in `ρ` exactly when `ρ` maps it to `none`. -/
-@[simp] theorem mem_free : i ∈ ρ.free ↔ ρ i = none := by
+@[simp, scoped grind =] theorem mem_free : i ∈ ρ.free ↔ ρ i = none := by
   simp [free]
 
 /-- The partial assignment fixing nothing leaves every coordinate free. -/
@@ -273,14 +274,10 @@ def support (ρ : PartialAssignment ι) : Finset ι :=
 
 /-- A restricted function `f ∘ ρ.fill` depends only on the free coordinates of `ρ`. -/
 theorem dependsOn_comp_fill_free {β : Type*} (f : (ι → Bool) → β) (ρ : PartialAssignment ι) :
-    DependsOn (f ∘ ρ.fill) ρ.free := by
-  intro x y h
-  simp only [comp_apply]
-  congr 1 with i : 1
-  by_cases hi : i ∈ ρ.free
-  · rw [fill_of_eq_none (mem_free.1 hi), fill_of_eq_none (mem_free.1 hi), h i hi]
-  · obtain ⟨b, hb⟩ := Option.ne_none_iff_exists'.1 fun h' => hi (mem_free.2 h')
-    rw [fill_of_eq_some hb, fill_of_eq_some hb]
+    DependsOn (f ∘ ρ.fill) ρ.free := fun x y h => congrArg f <| funext fun i => by
+  cases hρ : ρ i with
+  | none => simp [hρ, h i (mem_free.2 hρ)]
+  | some b => simp [hρ]
 
 variable [DecidableEq ι]
 
@@ -313,19 +310,15 @@ theorem compl_support (ρ : PartialAssignment ι) : ρ.supportᶜ = ρ.free := b
 
 /-- Fixing free coordinates to the values of `x` does not change the input filled from `x`. -/
 theorem fill_assign {S : Finset ι} (hS : S ⊆ ρ.free) {a x : ι → Bool}
-    (h : ∀ i ∈ S, a i = x i) : (ρ.assign S a).fill x = ρ.fill x := by
-  funext i
+    (h : ∀ i ∈ S, a i = x i) : (ρ.assign S a).fill x = ρ.fill x := funext fun i => by
   by_cases hi : i ∈ S
   · simp [fill, hi, h i hi, mem_free.1 (hS hi)]
   · simp [fill, hi]
 
 /-- Fixing free coordinates and freeing them again gives back the partial assignment. -/
 theorem unassign_union_assign {S Q : Finset ι} (hS : S ⊆ ρ.free) (a : ι → Bool) :
-    (ρ.assign S a).unassign (Q ∪ S) = ρ.unassign Q := by
-  funext i
-  by_cases hiS : i ∈ S
-  · by_cases hiQ : i ∈ Q <;> simp [hiS, hiQ, mem_free.1 (hS hiS)]
-  · by_cases hiQ : i ∈ Q <;> simp [hiS, hiQ]
+    (ρ.assign S a).unassign (Q ∪ S) = ρ.unassign Q := funext fun i => by
+  grind
 
 /-- The free coordinates of `outside Y z` are exactly those of `Y`. -/
 @[simp] theorem free_outside (Y : Finset ι) (z : ι → Bool) : (outside Y z).free = Y := by
@@ -381,11 +374,10 @@ theorem Extends.agrees {ρ ρ' : PartialAssignment ι} (h : ρ'.Extends ρ) {x :
 
 /-- Filling from an extension of `ρ` is not changed by filling from `ρ`. -/
 theorem fill_fill_of_extends {ρ ρ' : PartialAssignment ι} (h : ρ'.Extends ρ) (x : ι → Bool) :
-    ρ.fill (ρ'.fill x) = ρ'.fill x := by
-  funext i
+    ρ.fill (ρ'.fill x) = ρ'.fill x := funext fun i => by
   cases hρ : ρ i with
-  | none => simp [fill, hρ]
-  | some b => simp [fill, hρ, h i b hρ]
+  | none => simp [hρ]
+  | some b => simp [hρ, h i b hρ]
 
 section Fintype
 
@@ -393,32 +385,30 @@ variable [Fintype ι]
 
 /-- A free coordinate of an extension is free in the partial assignment it extends. -/
 theorem Extends.free_subset {ρ ρ' : PartialAssignment ι} (h : ρ'.Extends ρ) : ρ'.free ⊆ ρ.free :=
-  fun i hi => mem_free.2 <| by
-    cases hρ : ρ i with
-    | none => rfl
-    | some b => exact absurd (h i b hρ) (by rw [mem_free.1 hi]; simp)
+  fun i hi => by cases hρ : ρ i <;> grind [Extends]
 
 variable [DecidableEq ι]
 
 /-- Fixing free coordinates extends a partial assignment. -/
 theorem extends_assign {S : Finset ι} (hS : S ⊆ ρ.free) (a : ι → Bool) :
     (ρ.assign S a).Extends ρ := fun i b hi => by
-  have : i ∉ S := fun h => by simp [mem_free.1 (hS h)] at hi
-  simpa [this] using hi
+  grind
+
+private theorem Extends.update_of_mem_free {ρ₀ ρ : PartialAssignment ι} (h : ρ.Extends ρ₀) {i : ι}
+    (hi : i ∈ ρ₀.free) (v : Option Bool) : Extends (update ρ i v) ρ₀ := fun j c hj => by
+  rw [update_of_ne fun (hji : j = i) =>
+    Option.some_ne_none c (hj.symm.trans (hji ▸ mem_free.1 hi))]
+  exact h j c hj
 
 /-- Fixing a coordinate of `ρ` that is free in `ρ₀` preserves extending `ρ₀`. -/
 theorem Extends.update_some {ρ₀ ρ : PartialAssignment ι} (h : ρ.Extends ρ₀) {i : ι}
     (hi : i ∈ ρ₀.free) (b : Bool) : Extends (update ρ i (some b)) ρ₀ :=
-  fun j c hj => by
-    rw [update_of_ne (by rintro rfl; simp [mem_free.1 hi] at hj)]
-    exact h j c hj
+  h.update_of_mem_free hi (some b)
 
 /-- Freeing a coordinate of `ρ` that is free in `ρ₀` preserves extending `ρ₀`. -/
 theorem Extends.update_none {ρ₀ ρ : PartialAssignment ι} (h : ρ.Extends ρ₀) {i : ι}
     (hi : i ∈ ρ₀.free) : Extends (update ρ i none) ρ₀ :=
-  fun j c hj => by
-    rw [update_of_ne (by rintro rfl; simp [mem_free.1 hi] at hj)]
-    exact h j c hj
+  h.update_of_mem_free hi none
 
 end Fintype
 

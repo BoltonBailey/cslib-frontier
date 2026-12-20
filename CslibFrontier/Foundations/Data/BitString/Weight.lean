@@ -9,15 +9,8 @@ module
 
 public import Cslib.Foundations.Data.BitString
 public import Mathlib.Algebra.Ring.BooleanRing
-public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
-public import Mathlib.Data.Fintype.Sum
-public import Mathlib.Data.Nat.Choose.Basic
 public import Mathlib.InformationTheory.Hamming
-import CslibFrontier.Foundations.Data.BitString.Neg
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Group.Finset.Basic
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Fintype.Powerset
 
 /-!
 # Hamming weight and binary Hamming balls
@@ -84,7 +77,7 @@ theorem weight_eq_hammingNorm (x : ι → Bool) : weight x = hammingNorm x := by
 /-- The Hamming distance between two bit strings is the weight of their sum. -/
 theorem hammingDist_eq_weight_add (x y : ι → Bool) : hammingDist x y = weight (x + y) := by
   rw [hammingDist_eq_hammingNorm, weight_eq_hammingNorm]
-  exact congrArg hammingNorm (BitString.sub_eq_add x y)
+  exact congrArg hammingNorm (funext fun i => BooleanRing.sub_eq_add (x i) (y i))
 
 /-- The weight is at most the number of coordinates. -/
 theorem weight_le (x : ι → Bool) : weight x ≤ Fintype.card ι :=
@@ -112,22 +105,18 @@ theorem card_filter_eq_false_eq_card_sub_weight (x : ι → Bool) :
   simp
 
 /-- The weight is monotone in the pointwise order: setting bits cannot lower it. -/
-theorem monotone_weight : Monotone (weight : (ι → Bool) → ℕ) := fun x y hxy =>
-  card_le_card fun i hi => by
-    have hxi : x i = true := (mem_filter.1 hi).2
-    exact mem_filter.2 ⟨mem_univ i, le_antisymm (Bool.le_true _) (hxi ▸ hxy i)⟩
+theorem monotone_weight : Monotone (weight : (ι → Bool) → ℕ) := fun _ _ hxy =>
+  card_le_card fun i hi =>
+    mem_filter.2 ⟨mem_univ i, le_antisymm (Bool.le_true _) ((mem_filter.1 hi).2 ▸ hxy i)⟩
 
 /-- Comparable Boolean vectors with equal weights are equal. -/
 theorem eq_of_le_of_weight_eq {x y : ι → Bool} (hxy : x ≤ y)
     (hw : weight x = weight y) : x = y := by
-  have hsub : univ.filter (fun i => x i = true) ⊆ univ.filter (fun i => y i = true) := by
-    intro i hi
-    have hxi : x i = true := (mem_filter.1 hi).2
-    exact mem_filter.2 ⟨mem_univ i, le_antisymm (Bool.le_true _) (hxi ▸ hxy i)⟩
-  have heq := eq_of_subset_of_card_le hsub hw.ge
+  have heq := eq_of_subset_of_card_le (fun i hi =>
+    mem_filter.2 ⟨mem_univ i, le_antisymm (Bool.le_true _) ((mem_filter.1 hi).2 ▸ hxy i)⟩) hw.ge
   funext i
-  apply Bool.eq_iff_iff.mpr
-  simpa only [mem_filter, mem_univ, true_and] using (Finset.ext_iff.mp heq i)
+  exact Bool.eq_iff_iff.mpr <| by
+    simpa only [mem_filter, mem_univ, true_and] using Finset.ext_iff.mp heq i
 
 /-- The weight of a vector on `ι ⊕ κ` glued from `x` and `y` is the sum of their weights. -/
 @[simp] theorem weight_sum_elim {κ : Type*} [Fintype κ] (x : ι → Bool) (y : κ → Bool) :
@@ -154,53 +143,34 @@ theorem count_true_ofFn {n : ℕ} (x : BitString n) :
 theorem weight_update_true [DecidableEq ι] {x : ι → Bool} {i : ι} (hi : x i = false) :
     weight (Function.update x i true) = weight x + 1 := by
   have he : ({j | Function.update x i true j = true} : Finset ι) =
-      insert i ({j | x j = true} : Finset ι) := by
-    ext j
-    by_cases hj : j = i
-    · subst hj; simp
-    · simp [hj]
+      insert i ({j | x j = true} : Finset ι) :=
+    Finset.ext fun j => by by_cases hj : j = i <;> simp [hj]
   rw [weight, he, card_insert_of_notMem (by simp [hi]), weight]
 
 /-- Setting a true coordinate to false takes one from the weight. -/
 theorem weight_update_false [DecidableEq ι] {x : ι → Bool} {i : ι} (hi : x i = true) :
     weight (Function.update x i false) + 1 = weight x := by
   have he : ({j | Function.update x i false j = true} : Finset ι) =
-      ({j | x j = true} : Finset ι).erase i := by
-    ext j
-    by_cases hj : j = i
-    · subst hj; simp
-    · simp [hj]
+      ({j | x j = true} : Finset ι).erase i :=
+    Finset.ext fun j => by by_cases hj : j = i <;> simp [hj]
   rw [weight, he, weight]
   exact card_erase_add_one (by simp [hi])
 
 /-- The number of true bits outside `i` is the weight of the string with bit `i` cleared. -/
 theorem card_filter_erase_eq_weight_update_false [DecidableEq ι] (i : ι) (x : ι → Bool) :
-    #{j ∈ univ.erase i | x j = true} = weight (Function.update x i false) := by
-  rw [weight]
-  congr 1
-  ext j
-  by_cases hj : j = i
-  · subst hj; simp
-  · simp [hj]
+    #{j ∈ univ.erase i | x j = true} = weight (Function.update x i false) :=
+  congrArg Finset.card <| Finset.ext fun j => by by_cases hj : j = i <;> simp [hj]
 
 /-- The words `ι → Bool` of weight `r` number `|ι|.choose r`: they are the indicators of the
 `r`-element sets of coordinates. -/
 theorem card_filter_weight_eq [DecidableEq ι] (r : ℕ) :
     #{x : ι → Bool | weight x = r} = (Fintype.card ι).choose r := by
-  refine (?_ : #{x : ι → Bool | weight x = r} = #(powersetCard r (univ : Finset ι))).trans
-    (by rw [card_powersetCard, card_univ])
-  refine card_nbij' (fun x => ({i | x i = true} : Finset ι)) (fun s i => decide (i ∈ s))
-    (fun x hx => ?_) (fun s hs => ?_) (fun x _ => ?_) (fun s _ => ?_)
-  · exact mem_powersetCard.2 ⟨subset_univ _, (mem_filter.1 hx).2⟩
-  · refine mem_filter.2 ⟨mem_univ _, ?_⟩
-    rw [← (mem_powersetCard.1 hs).2, weight]
-    congr 1
-    ext i
-    simp
-  · funext i
-    simp
-  · ext i
-    simp
+  rw [← card_univ, ← card_powersetCard]
+  exact card_nbij' (fun x => ({i | x i = true} : Finset ι)) (fun s i => decide (i ∈ s))
+    (fun x hx => mem_powersetCard.2 ⟨subset_univ _, (mem_filter.1 hx).2⟩)
+    (fun s hs => mem_filter.2 ⟨mem_univ _, by simpa [weight] using (mem_powersetCard.1 hs).2⟩)
+    (fun _ _ => funext fun _ => by simp)
+    (fun _ _ => Finset.ext fun _ => by simp)
 
 /-- The words of weight at most `e` form a Hamming ball with the exact binomial-sum size.
 The radius may exceed the number of coordinates. -/
@@ -220,11 +190,7 @@ def ballSize (q e : ℕ) : ℕ :=
 /-- The Hamming ball of any radius in the cube of dimension `0` has one point. -/
 @[simp]
 theorem ballSize_zero_left (e : ℕ) : ballSize 0 e = 1 := by
-  induction e with
-  | zero => simp [ballSize]
-  | succ e ih =>
-    rw [ballSize, sum_range_succ, Nat.choose_zero_succ, add_zero]
-    exact ih
+  simp [ballSize, sum_range_succ']
 
 /-- The Hamming ball of radius `0` has one point. -/
 @[simp]
@@ -275,13 +241,10 @@ theorem card_image_le_sum_choose {α : Type*} (s : Finset α) (f : α → ι →
     (h : ∀ x ∈ s, weight (f x) ≤ e) :
     (s.image f).card ≤ ∑ j ∈ range (e + 1), (Fintype.card ι).choose j := by
   classical
-  calc
-    _ ≤ #{z : ι → Bool | weight z ≤ e} := by
-      apply card_le_card
-      intro z hz
-      obtain ⟨x, hx, rfl⟩ := mem_image.mp hz
-      exact mem_filter.mpr ⟨mem_univ _, h x hx⟩
-    _ = _ := card_filter_weight_le e
+  rw [← card_filter_weight_le]
+  exact card_le_card fun z hz => by
+    obtain ⟨x, hx, rfl⟩ := mem_image.mp hz
+    exact mem_filter.mpr ⟨mem_univ _, h x hx⟩
 
 /-- The *layer* of weight `k` of the cube: the strings of `n` bits with `k` true bits. -/
 def weightLayer (n k : ℕ) : Finset (BitString n) :=
@@ -297,6 +260,6 @@ theorem card_weightLayer (n k : ℕ) : #(weightLayer n k) = n.choose k := by
 
 /-- The layer of weight `k` of the cube of `n` bits is nonempty when `k ≤ n`. -/
 theorem weightLayer_nonempty {n k : ℕ} (hk : k ≤ n) : (weightLayer n k).Nonempty :=
-  card_pos.1 (by rw [card_weightLayer]; exact Nat.choose_pos hk)
+  card_pos.1 (card_weightLayer n k ▸ Nat.choose_pos hk)
 
 end Cslib.BitString

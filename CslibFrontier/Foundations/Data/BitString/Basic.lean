@@ -10,9 +10,7 @@ module
 public import Cslib.Foundations.Data.BitString
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Algebra.Ring.BooleanRing
-public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Nat.Log
-import Mathlib.Data.Fintype.BigOperators
 
 /-!
 # Counting, numbering and adding bit strings
@@ -74,46 +72,32 @@ the least significant bit first. -/
 def equivFin : BitString n ≃ Fin (2 ^ n) :=
   (Equiv.arrowCongr (Equiv.refl (Fin n)) finTwoEquiv.symm).trans finFunctionFinEquiv
 
+/-- The unsigned value of an `n`-bit word (least significant bit first) as an explicit sum. -/
+theorem val_equivFin_eq_sum (x : BitString n) :
+    (BitString.equivFin n x : ℕ) = ∑ i : Fin n, (x i).toNat * 2 ^ (i : ℕ) := by
+  simp only [equivFin, Equiv.trans_apply, finFunctionFinEquiv_apply, Equiv.arrowCongr_apply,
+    Function.comp_apply, Equiv.refl_symm, Equiv.refl_apply]
+  exact Finset.sum_congr rfl fun i _ => by cases x i <;> rfl
+
 /-- A new first bit is the least significant digit of the number of a bit string. -/
 theorem val_equivFin_cons (b : Bool) (z : BitString n) :
     (equivFin (n + 1) (Fin.cons b z : BitString (n + 1)) : ℕ) = b.toNat + 2 * equivFin n z := by
-  have hbit (b : Bool) : ((finTwoEquiv.symm b : Fin 2) : ℕ) = b.toNat := by cases b <;> rfl
-  simp only [equivFin, Equiv.trans_apply, finFunctionFinEquiv_apply, Fin.sum_univ_succ,
-    Equiv.arrowCongr_apply, Function.comp_apply, Equiv.refl_symm, Equiv.refl_apply, hbit,
-    Fin.val_zero, pow_zero, Nat.mul_one, Fin.val_succ, pow_succ, Fin.cons_zero, Fin.cons_succ,
-    Finset.mul_sum]
+  simp only [val_equivFin_eq_sum, Fin.sum_univ_succ, Fin.val_zero, pow_zero, Nat.mul_one,
+    Fin.val_succ, pow_succ', Fin.cons_zero, Fin.cons_succ, Finset.mul_sum]
   congr 1
-  exact Finset.sum_congr rfl fun i _ => by
-    rw [Nat.mul_comm (2 ^ (i : ℕ)) 2, Nat.mul_left_comm]
+  exact Finset.sum_congr rfl fun i _ => Nat.mul_left_comm ..
 
 /-- The number of a word of `n + 1` bits is the number of its first `n` bits plus its last bit
 times `2 ^ n`. -/
 theorem val_equivFin_succ (x : BitString (n + 1)) :
     (BitString.equivFin (n + 1) x : ℕ) =
       BitString.equivFin n (Fin.init x) + (x (Fin.last n)).toNat * 2 ^ n := by
-  simp only [BitString.equivFin, Equiv.trans_apply, finFunctionFinEquiv_apply,
-    Fin.sum_univ_castSucc, Equiv.arrowCongr_apply, Function.comp_apply, Equiv.refl_symm,
-    Equiv.refl_apply, Fin.init, Fin.val_last]
-  congr 1
-  cases x (Fin.last n) <;> rfl
-
-/-- The unsigned value of an `n`-bit word (least significant bit first) as an explicit sum. -/
-theorem val_equivFin_eq_sum (x : BitString n) :
-    (BitString.equivFin n x : ℕ) = ∑ i : Fin n, (x i).toNat * 2 ^ (i : ℕ) := by
-  induction n with
-  | zero =>
-    have h := (BitString.equivFin 0 x).isLt
-    simp only [pow_zero, Nat.lt_one_iff] at h
-    simp
-  | succ n ih =>
-    rw [BitString.val_equivFin_succ, ih, Fin.sum_univ_castSucc, Fin.val_last]
-    rfl
+  simp only [val_equivFin_eq_sum, Fin.sum_univ_castSucc, Fin.val_castSucc, Fin.val_last, Fin.init]
 
 /-- The zero word of `n` bits has unsigned value zero. -/
 @[simp] theorem val_equivFin_false (n : ℕ) :
     (BitString.equivFin n (fun _ => false) : ℕ) = 0 := by
-  rw [val_equivFin_eq_sum]
-  simp
+  simp [val_equivFin_eq_sum]
 
 /-- The first `a` bits of an `(a + b)`-bit word. -/
 def fstBits {a b : ℕ} (x : BitString (a + b)) : BitString a :=
@@ -172,11 +156,8 @@ theorem last_zeroExtend_succ {d k : ℕ} (hk : k < d) (x : BitString d) :
 
 /-- Extension by zeros from `BitString d` to `BitString d'` is injective when `d ≤ d'`. -/
 theorem zeroExtend_injective {d d' : ℕ} (h : d ≤ d') :
-    Function.Injective (zeroExtend (d := d) (d' := d')) := by
-  intro x y hxy
-  funext i
-  have := congrFun hxy ⟨i.val, by omega⟩
-  simpa [zeroExtend, i.isLt] using this
+    Function.Injective (zeroExtend (d := d) (d' := d')) := fun _ _ hxy => funext fun i => by
+  simpa [zeroExtend, i.isLt] using congrFun hxy ⟨i.val, by omega⟩
 
 /-- Comparing words of `n + 1` bits: `x ≤ y` when the last bit of `x` is below that of `y`, or when
 they are equal and `x ≤ y` on the first `n` bits. -/
@@ -186,20 +167,10 @@ theorem decide_equivFin_le_succ (x y : BitString (n + 1)) :
         decide (BitString.equivFin n (Fin.init x) ≤ BitString.equivFin n (Fin.init y)))) := by
   have hx := (BitString.equivFin n (Fin.init x)).isLt
   have hy := (BitString.equivFin n (Fin.init y)).isLt
-  have e : BitString.equivFin (n + 1) x ≤ BitString.equivFin (n + 1) y ↔
-      (BitString.equivFin n (Fin.init x) : ℕ) + (x (Fin.last n)).toNat * 2 ^ n ≤
-        BitString.equivFin n (Fin.init y) + (y (Fin.last n)).toNat * 2 ^ n := by
-    rw [Fin.le_iff_val_le_val, BitString.val_equivFin_succ, BitString.val_equivFin_succ]
-  rw [Bool.eq_iff_iff, decide_eq_true_iff, e]
-  simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_iff, Fin.le_iff_val_le_val]
-  generalize (BitString.equivFin n (Fin.init x) : ℕ) = a at hx ⊢
-  generalize (BitString.equivFin n (Fin.init y) : ℕ) = b at hy ⊢
-  generalize 2 ^ n = P at hx hy ⊢
-  cases x (Fin.last n) <;> cases y (Fin.last n) <;>
-    simp only [Bool.toNat_false, Bool.toNat_true, zero_mul, one_mul, add_zero,
-      Bool.not_false, Bool.not_true, Bool.false_eq_true, and_false, or_false, true_and,
-      false_or, and_self, or_self, true_or, iff_true, false_and, iff_false, not_le,
-      add_le_add_iff_right, and_true, or_true] <;> omega
+  rw [Bool.eq_iff_iff]
+  simp only [decide_eq_true_eq, Fin.le_iff_val_le_val, val_equivFin_succ, Bool.or_eq_true,
+    Bool.and_eq_true, Bool.not_eq_true']
+  cases x (Fin.last n) <;> cases y (Fin.last n) <;> simp <;> omega
 
 /-- The binary numeral of `i : Fin n` in `⌈log₂ n⌉` bits. -/
 def indexBits (i : Fin n) : BitString (Nat.clog 2 n) :=
