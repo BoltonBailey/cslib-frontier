@@ -30,6 +30,8 @@ support has `P(X > t) > 0` for every `t`.
 
 ## Main results
 
+* `Cslib.Probability.PMF.toOuterMeasure_Ici_eq_Ioi_add`: splitting a closed upper tail into the
+  strict upper tail and the point mass.
 * `Cslib.Probability.PMF.exists_tail_quantile`: an upper quantile exists at every
   positive level.
 -/
@@ -40,6 +42,18 @@ namespace Cslib.Probability.PMF
 
 open scoped ENNReal NNReal
 open MeasureTheory Set Filter
+
+/-- The upper closed tail of a discrete law splits into the strict upper tail plus the atom at
+`τ`. -/
+theorem toOuterMeasure_Ici_eq_Ioi_add {α : Type*} [LinearOrder α] (μ : PMF α) (τ : α) :
+    μ.toOuterMeasure (Ici τ) = μ.toOuterMeasure (Ioi τ) + μ τ := by
+  rw [PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply,
+    show μ τ = ∑' x, ({τ} : Set α).indicator μ x by simp [Set.indicator_apply], ← tsum_add]
+  refine tsum_congr fun x => ?_
+  rcases lt_trichotomy τ x with h | rfl | h
+  · simp [h, h.le, h.ne']
+  · simp
+  · simp [not_le.mpr h, not_lt.mpr h.le, h.ne]
 
 /-- **Tail quantiles exist.** For every level `0 < q ≤ 1` there is a cutoff `τ` with
 `P(X > τ) ≤ q ≤ P(X ≥ τ)`. -/

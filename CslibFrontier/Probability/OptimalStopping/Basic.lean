@@ -120,14 +120,13 @@ theorem stopIndex_lt (stop : List α → Bool) :
     ∀ (past xs : List α) {k : ℕ}, stopIndex stop past xs = some k → k < xs.length
   | _, [], _, h => by simp [stopIndex] at h
   | past, x :: future, k, h => by
-      by_cases hs : stop (x :: past)
-      · simp only [stopIndex, hs, ite_true, Option.some.injEq] at h
-        simp [← h]
-      · simp only [stopIndex, hs, Bool.false_eq_true, ite_false, Option.map_eq_some_iff] at h
-        obtain ⟨j, hj, rfl⟩ := h
-        have := stopIndex_lt stop (x :: past) future hj
-        simp only [List.length_cons]
-        omega
+      cases hs : stop (x :: past) <;>
+        simp only [stopIndex, hs, Bool.false_eq_true, ↓reduceIte, Option.map_eq_some_iff,
+          Option.some.injEq] at h
+      · obtain ⟨j, hj, rfl⟩ := h
+        exact Nat.succ_lt_succ (stopIndex_lt stop (x :: past) future hj)
+      · subst h
+        exact Nat.succ_pos _
 
 /-- `stopIndex stop p xs = some m` (for `m < xs.length`) iff `stop` rejects every strict prefix
 before position `m` and accepts at position `m`. -/
@@ -138,28 +137,13 @@ theorem stopIndex_eq_some_iff (stop : List α → Bool) :
         stop ((xs.take (m + 1)).reverse ++ p) = true)
   | _, _, [], h => by simp at h
   | 0, p, a :: tl, _ => by
-      simp only [stopIndex, List.take_succ_cons, List.take_zero, List.reverse_cons,
-        List.reverse_nil, List.nil_append, List.singleton_append]
-      cases stop (a :: p) <;> simp [Option.map_eq_some_iff]
+      cases hs : stop (a :: p) <;> simp [stopIndex, hs]
   | m + 1, p, a :: tl, h => by
       simp only [List.length_cons, Nat.succ_lt_succ_iff] at h
-      simp only [stopIndex]
-      cases hst : stop (a :: p)
-      · simp only [Bool.false_eq_true, ↓reduceIte, Option.map_eq_some_iff,
-          Nat.add_right_cancel_iff, exists_eq_right, stopIndex_eq_some_iff stop m (a :: p) tl h]
-        refine ⟨fun ⟨hall, htrue⟩ => ⟨fun j hj => ?_, by
-            simpa [List.take_succ_cons, List.reverse_cons] using htrue⟩,
-          fun ⟨hall, htrue⟩ => ⟨fun j hj => by
-            simpa [List.take_succ_cons, List.reverse_cons] using hall (j + 1) (Nat.succ_lt_succ hj),
-            by simpa [List.take_succ_cons, List.reverse_cons] using htrue⟩⟩
-        cases j with
-        | zero => simpa using hst
-        | succ j =>
-          simpa [List.take_succ_cons, List.reverse_cons] using hall j (Nat.lt_of_succ_lt_succ hj)
-      · simp only [↓reduceIte, Option.some.injEq, Nat.zero_ne_add_one, false_iff, not_and]
-        intro hall
-        have h0 := hall 0 (Nat.succ_pos m)
-        simp [hst] at h0
+      rw [Nat.forall_lt_succ_left]
+      cases hst : stop (a :: p) <;>
+        simp [stopIndex, hst, List.take_succ_cons, List.reverse_cons,
+          stopIndex_eq_some_iff stop m (a :: p) tl h]
 
 /-- The payoff is the reward at the stopping time, and `0` if the rule never stops. -/
 theorem payoff_eq_stopIndex (stop : List α → Bool) (reward : List α → List α → ℝ≥0∞) :
@@ -168,13 +152,11 @@ theorem payoff_eq_stopIndex (stop : List α → Bool) (reward : List α → List
         fun k => reward ((xs.take (k + 1)).reverse ++ past) (xs.drop (k + 1))
   | _, [] => by simp [payoff, stopIndex]
   | past, x :: future => by
-      by_cases hs : stop (x :: past)
+      cases hs : stop (x :: past)
+      · simp only [payoff, stopIndex, hs, Bool.false_eq_true, ite_false,
+          payoff_eq_stopIndex stop reward (x :: past) future]
+        cases stopIndex stop (x :: past) future <;> simp [List.take_succ_cons, List.reverse_cons]
       · simp [payoff, stopIndex, hs]
-      · simp only [payoff, stopIndex, hs, Bool.false_eq_true, ite_false]
-        rw [payoff_eq_stopIndex stop reward (x :: past) future]
-        cases stopIndex stop (x :: past) future with
-        | none => rfl
-        | some k => simp [List.take_succ_cons, List.reverse_cons]
 
 /-- The backward-induction value of the remaining observations with laws `laws` after the history
 `past`: on observing `x`, the better of stopping, with expected reward over the remaining
@@ -185,8 +167,8 @@ observations, and continuing optimally. -/
   | μ :: laws, past => ∑' x, μ x *
       max (∑' xs, jointLaw laws xs * reward (x :: past) xs) (valueFrom reward laws (x :: past))
 
-theorem payoff_nil (stop : List α → Bool) (reward : List α → List α → ℝ≥0∞) (past : List α) :
-    payoff stop reward past [] = 0 := rfl
+theorem payoff_nil (stop : List α → Bool) (reward : List α → List α → ℝ≥0∞)
+    (past : List α) : payoff stop reward past [] = 0 := rfl
 
 theorem payoff_cons (stop : List α → Bool) (reward : List α → List α → ℝ≥0∞)
     (past : List α) (x : α) (future : List α) :
@@ -197,8 +179,8 @@ theorem payoff_cons (stop : List α → Bool) (reward : List α → List α → 
 theorem valueFrom_nil (reward : List α → List α → ℝ≥0∞) (past : List α) :
     valueFrom reward [] past = 0 := rfl
 
-theorem valueFrom_cons (reward : List α → List α → ℝ≥0∞) (μ : PMF α) (laws : List (PMF α))
-    (past : List α) :
+theorem valueFrom_cons (reward : List α → List α → ℝ≥0∞) (μ : PMF α)
+    (laws : List (PMF α)) (past : List α) :
     valueFrom reward (μ :: laws) past = ∑' x, μ x *
       max (∑' xs, jointLaw laws xs * reward (x :: past) xs) (valueFrom reward laws (x :: past)) :=
   rfl
@@ -208,16 +190,14 @@ value. -/
 theorem tsum_payoff_le_valueFrom (stop : List α → Bool) (reward : List α → List α → ℝ≥0∞) :
     ∀ (laws : List (PMF α)) (past : List α),
       ∑' xs, jointLaw laws xs * payoff stop reward past xs ≤ valueFrom reward laws past
-  | [], past => by simp [payoff, valueFrom]
+  | [], past => by simp [payoff_nil, valueFrom_nil]
   | μ :: laws, past => by
-      rw [tsum_jointLaw_cons_mul, valueFrom]
-      refine tsum_le_tsum fun x => ?_
-      gcongr
-      by_cases h : stop (x :: past)
-      · simp only [payoff, h, ite_true]
-        exact le_max_left _ _
-      · simp only [payoff, h, Bool.false_eq_true, ite_false]
-        exact (tsum_payoff_le_valueFrom stop reward laws (x :: past)).trans (le_max_right _ _)
+      rw [tsum_jointLaw_cons_mul, valueFrom_cons]
+      refine tsum_le_tsum fun x => mul_le_mul_right ?_ _
+      cases h : stop (x :: past)
+      · simpa only [payoff_cons, h, Bool.false_eq_true, ↓reduceIte] using
+          (tsum_payoff_le_valueFrom stop reward laws (x :: past)).trans (le_max_right _ _)
+      · simpa only [payoff_cons, h, ↓reduceIte] using le_max_left _ _
 
 /-- The backward-induction rule for the observation laws `laws`: on the history `h` (most recent
 first), with the laws `laws.drop h.length` still to come, stop exactly when stopping is at least
@@ -236,25 +216,15 @@ private theorem tsum_payoff_optimalRule_aux (reward : List α → List α → �
   | [], pre, past, _ => by rw [tsum_jointLaw_nil_mul, payoff_nil, valueFrom_nil]
   | μ :: rest, pre, past, hlen => by
       rw [tsum_jointLaw_cons_mul, valueFrom_cons]
-      refine tsum_congr fun x => ?_
-      congr 1
+      refine tsum_congr fun x => congrArg (μ x * ·) ?_
       have hsplit : pre ++ μ :: rest = (pre ++ [μ]) ++ rest := by simp
       have hdrop : (pre ++ μ :: rest).drop (x :: past).length = rest := by
         rw [hsplit]
         exact List.drop_left' (by simp [hlen])
-      simp only [payoff_cons]
-      by_cases h : valueFrom reward rest (x :: past) ≤
-          ∑' xs, jointLaw rest xs * reward (x :: past) xs
-      · have hr : optimalRule reward (pre ++ μ :: rest) (x :: past) = true := by
-          rw [optimalRule, hdrop]
-          exact decide_eq_true h
-        simp only [hr, ite_true]
-        exact (max_eq_left h).symm
-      · have hr : optimalRule reward (pre ++ μ :: rest) (x :: past) = false := by
-          rw [optimalRule, hdrop]
-          exact decide_eq_false h
-        simp only [hr, Bool.false_eq_true, ite_false]
-        rw [hsplit,
+      simp only [payoff_cons, optimalRule, hdrop, decide_eq_true_eq]
+      split_ifs with h
+      · exact (max_eq_left h).symm
+      · rw [hsplit,
           tsum_payoff_optimalRule_aux reward rest (pre ++ [μ]) (x :: past) (by simp [hlen])]
         exact (max_eq_right (not_le.mp h).le).symm
 

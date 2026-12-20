@@ -12,11 +12,8 @@ public import CslibFrontier.Probability.OptimalStopping.Prophet
 public import Mathlib.Combinatorics.Matroid.Basic
 public import Mathlib.Combinatorics.Matroid.Minor.Contract
 import CslibFrontier.Probability.OptimalStopping.ProphetSample
-import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Combinatorics.Matroid.Circuit
-import Mathlib.Combinatorics.Matroid.IndepAxioms
 
 /-!
 # The matroid prophet inequality
@@ -103,14 +100,6 @@ namespace Cslib.Probability.OptimalStopping.MatroidProphet
 open Cslib.Probability.PMF
 open Cslib.Probability.OptimalStopping
 open scoped ENNReal NNReal
-
-private theorem tsum_finset_sum_ennreal {ι α : Type*} (s : Finset ι) (f : ι → α → ℝ≥0∞) :
-    ∑' a, ∑ i ∈ s, f i a = ∑ i ∈ s, ∑' a, f i a := by
-  classical
-  induction s using Finset.induction with
-  | empty => simp
-  | insert i s hi ih =>
-    simp only [Finset.sum_insert hi, tsum_add, ih]
 
 /-! ### Matroid contraction optimum and submodularity -/
 
@@ -217,135 +206,73 @@ private theorem optWeight_add_contract_pair_le {N : Matroid E} {e f : E}
   have hf_ind : N.Indep ({f} : Set E) := hpair.subset (by simp)
   obtain ⟨B₀, hB₀, hB₀w⟩ := exists_isBase_optWeight N w
   obtain ⟨Bef, hBef, hBefw⟩ := exists_isBase_optWeight (N.contract ({e, f} : Set E)) w
-  have hBef_prop : N.IsBase ((Bef : Set E) ∪ ({e, f} : Set E)) ∧
-      Disjoint (Bef : Set E) ({e, f} : Set E) :=
-    (hpair.contract_isBase_iff).mp hBef
-  have he_not_Bef : e ∉ Bef := fun h =>
-    Set.disjoint_left.mp hBef_prop.2 h (Set.mem_insert e {f})
-  have hf_not_Bef : f ∉ Bef := fun h =>
-    Set.disjoint_left.mp hBef_prop.2 h (Set.mem_insert_of_mem e (Set.mem_singleton f))
+  have hBef_prop := (hpair.contract_isBase_iff).mp hBef
+  have he_not_Bef : e ∉ Bef := fun h => Set.disjoint_left.mp hBef_prop.2 h (by simp)
+  have hf_not_Bef : f ∉ Bef := fun h => Set.disjoint_left.mp hBef_prop.2 h (by simp)
+  have hexch : ∃ x ∈ B₀, x ∉ Bef ∧ x ≠ f ∧ (e = x ∨ e ∉ B₀) ∧
+      N.Indep (insert e ((B₀ : Set E) \ {x})) ∧
+      N.Indep (insert x (((Bef : Set E) ∪ ({e, f} : Set E)) \ {e})) := by
+    by_cases he0 : e ∈ B₀
+    · refine ⟨e, he0, he_not_Bef, hef, Or.inl rfl, ?_, ?_⟩
+      · simpa [Set.insert_sdiff_singleton, Set.insert_eq_of_mem he0] using hB₀.indep
+      · have he_mem : e ∈ (Bef : Set E) ∪ ({e, f} : Set E) := Or.inr (Set.mem_insert e {f})
+        simpa [Set.insert_sdiff_singleton, Set.insert_eq_of_mem he_mem] using hBef_prop.1.indep
+    · obtain ⟨x, hxB₀, hxB₂, hBe, hBf⟩ :=
+        exists_symm_exchange hB₀ hBef_prop.1 (Or.inr (Set.mem_insert e {f})) he0
+      exact ⟨x, hxB₀, fun h => hxB₂ (Or.inl h), fun h => hxB₂ (Or.inr (by simp [h])),
+        Or.inr he0, hBe.indep, hBf.indep⟩
+  obtain ⟨x, hxB₀, hx_not_Bef, hxf, hex, hBe, hBf⟩ := hexch
+  have h1 : (N.contract ({e} : Set E)).Indep ((B₀.erase x : Finset E) : Set E) := by
+    rw [he_ind.contract_indep_iff]
+    refine ⟨by rcases hex with rfl | he0 <;> simp [*], ?_⟩
+    simpa [Set.union_singleton] using hBe
+  have h2 : (N.contract ({f} : Set E)).Indep ((insert x Bef : Finset E) : Set E) := by
+    rw [hf_ind.contract_indep_iff]
+    refine ⟨by simp [hxf.symm, hf_not_Bef], ?_⟩
+    have hset : ((insert x Bef : Finset E) : Set E) ∪ {f} =
+        insert x (((Bef : Set E) ∪ ({e, f} : Set E)) \ {e}) := by
+      ext z
+      simp only [Finset.coe_insert, Set.union_singleton, Set.mem_insert_iff, Finset.mem_coe,
+        Set.mem_sdiff, Set.mem_union, Set.mem_singleton_iff]
+      grind
+    rwa [hset]
   rw [← hB₀w, ← hBefw]
-  by_cases he0 : e ∈ B₀
-  · have h1 : (N.contract ({e} : Set E)).Indep ((B₀.erase e : Finset E) : Set E) := by
-      rw [he_ind.contract_indep_iff]
-      refine ⟨by simp, ?_⟩
-      have : ((B₀.erase e : Finset E) : Set E) ∪ {e} = (B₀ : Set E) := by
-        ext z; simp [he0]
-      rw [this]
-      exact hB₀.indep
-    have h2 : (N.contract ({f} : Set E)).Indep ((insert e Bef : Finset E) : Set E) := by
-      rw [hf_ind.contract_indep_iff]
-      refine ⟨by simp [hef.symm, hf_not_Bef], ?_⟩
-      have : ((insert e Bef : Finset E) : Set E) ∪ {f} = (Bef : Set E) ∪ {e, f} := by
-        ext z; simp [or_left_comm]
-      rw [this]
-      exact hBef_prop.1.indep
-    calc ∑ x ∈ B₀, w x + ∑ x ∈ Bef, w x
-        = ∑ x ∈ B₀.erase e, w x + ∑ x ∈ insert e Bef, w x := by
-            rw [Finset.sum_insert he_not_Bef, ← Finset.add_sum_erase B₀ w he0]
-            ring
-      _ ≤ optWeight (N.contract ({e} : Set E)) w + optWeight (N.contract ({f} : Set E)) w :=
-            add_le_add (sum_le_optWeight h1) (sum_le_optWeight h2)
-  · by_cases hf0 : f ∈ B₀
-    · have h1 : (N.contract ({e} : Set E)).Indep ((insert f Bef : Finset E) : Set E) := by
-        rw [he_ind.contract_indep_iff]
-        refine ⟨by simp [hef, he_not_Bef], ?_⟩
-        have : ((insert f Bef : Finset E) : Set E) ∪ {e} = (Bef : Set E) ∪ {e, f} := by
-          ext z; simp
-        rw [this]
-        exact hBef_prop.1.indep
-      have h2 : (N.contract ({f} : Set E)).Indep ((B₀.erase f : Finset E) : Set E) := by
-        rw [hf_ind.contract_indep_iff]
-        refine ⟨by simp, ?_⟩
-        have : ((B₀.erase f : Finset E) : Set E) ∪ {f} = (B₀ : Set E) := by
-          ext z; simp [hf0]
-        rw [this]
-        exact hB₀.indep
-      calc ∑ x ∈ B₀, w x + ∑ x ∈ Bef, w x
-          = ∑ x ∈ insert f Bef, w x + ∑ x ∈ B₀.erase f, w x := by
-              rw [Finset.sum_insert hf_not_Bef, ← Finset.add_sum_erase B₀ w hf0]
-              ring
-        _ ≤ optWeight (N.contract ({e} : Set E)) w + optWeight (N.contract ({f} : Set E)) w :=
-              add_le_add (sum_le_optWeight h1) (sum_le_optWeight h2)
-    · have heB₂ : e ∈ (Bef : Set E) ∪ ({e, f} : Set E) := Or.inr (Set.mem_insert e {f})
-      obtain ⟨x, hxB₀, hxB₂, hBe, hBf⟩ :=
-        exists_symm_exchange hB₀ hBef_prop.1 heB₂ he0
-      have hx_not_Bef : x ∉ Bef := fun h => hxB₂ (Or.inl h)
-      have hxf : x ≠ f := fun h => hxB₂ (Or.inr (by simp [h]))
-      have h1 : (N.contract ({e} : Set E)).Indep ((B₀.erase x : Finset E) : Set E) := by
-        rw [he_ind.contract_indep_iff]
-        refine ⟨by simp [he0], ?_⟩
-        have : ((B₀.erase x : Finset E) : Set E) ∪ {e} = insert e ((B₀ : Set E) \ {x}) := by
-          ext z; simp
-        rw [this]
-        exact hBe.indep
-      have h2 : (N.contract ({f} : Set E)).Indep ((insert x Bef : Finset E) : Set E) := by
-        rw [hf_ind.contract_indep_iff]
-        refine ⟨by simp [hxf.symm, hf_not_Bef], ?_⟩
-        have : ((insert x Bef : Finset E) : Set E) ∪ {f} =
-            insert x (((Bef : Set E) ∪ ({e, f} : Set E)) \ {e}) := by
-          ext z
-          simp only [Finset.coe_insert, Set.union_singleton, Set.mem_insert_iff,
-            Finset.mem_coe, Set.mem_sdiff, Set.mem_union, Set.mem_singleton_iff]
-          constructor
-          · rintro (rfl | rfl | hz)
-            · exact Or.inr ⟨Or.inr (Or.inr rfl), hef.symm⟩
-            · exact Or.inl rfl
-            · exact Or.inr ⟨Or.inl hz, fun h => he_not_Bef (h ▸ hz)⟩
-          · rintro (rfl | ⟨hz | (rfl | rfl), hze⟩)
-            · exact Or.inr (Or.inl rfl)
-            · exact Or.inr (Or.inr hz)
-            · exact absurd rfl hze
-            · exact Or.inl rfl
-        rw [this]
-        exact hBf.indep
-      have hxB₀' : x ∈ B₀ := hxB₀
-      calc ∑ y ∈ B₀, w y + ∑ y ∈ Bef, w y
-          = ∑ y ∈ B₀.erase x, w y + ∑ y ∈ insert x Bef, w y := by
-              rw [Finset.sum_insert hx_not_Bef, ← Finset.add_sum_erase B₀ w hxB₀']
-              ring
-        _ ≤ optWeight (N.contract ({e} : Set E)) w + optWeight (N.contract ({f} : Set E)) w :=
-              add_le_add (sum_le_optWeight h1) (sum_le_optWeight h2)
+  calc ∑ y ∈ B₀, w y + ∑ y ∈ Bef, w y
+      = ∑ y ∈ B₀.erase x, w y + ∑ y ∈ insert x Bef, w y := by
+          rw [Finset.sum_insert hx_not_Bef, ← Finset.add_sum_erase B₀ w hxB₀]
+          ring
+    _ ≤ optWeight (N.contract ({e} : Set E)) w + optWeight (N.contract ({f} : Set E)) w :=
+          add_le_add (sum_le_optWeight h1) (sum_le_optWeight h2)
 
 /-- Adding one element `f` to `A` can only increase the marginal loss of `e`. -/
 private theorem marginalLoss_le_insert [DecidableEq E] {M : Matroid E} {A : Finset E} {e f : E}
     (hef : e ≠ f) (heA : e ∉ A) (hfA : f ∉ A)
     (hind : M.Indep ((insert e (insert f A) : Finset E) : Set E)) (w : E → ℝ≥0) :
     marginalLoss M A e w ≤ marginalLoss M (insert f A) e w := by
-  have hA : M.Indep (A : Set E) :=
-    hind.subset (Finset.coe_subset.mpr
-      ((Finset.subset_insert f A).trans (Finset.subset_insert e _)))
-  have hAe : M.Indep ((insert e A : Finset E) : Set E) := by
-    refine hind.subset ?_
-    intro z hz
-    simp only [Finset.coe_insert, Set.mem_insert_iff, Finset.mem_coe] at hz ⊢
-    rcases hz with rfl | hzA
-    · exact Or.inl rfl
-    · exact Or.inr (Or.inr hzA)
+  have hA : M.Indep (A : Set E) := hind.subset <|
+    Finset.coe_subset.mpr ((Finset.subset_insert f A).trans (Finset.subset_insert e _))
+  have hAe : M.Indep ((insert e A : Finset E) : Set E) :=
+    hind.subset (Finset.coe_subset.mpr (Finset.insert_subset_insert e (Finset.subset_insert f A)))
   have hpair : (M.contract (A : Set E)).Indep ({e, f} : Set E) := by
     rw [hA.contract_indep_iff]
     refine ⟨by simp [heA, hfA], ?_⟩
-    have : ({e, f} : Set E) ∪ (A : Set E) = ((insert e (insert f A) : Finset E) : Set E) := by
-      ext z; simp [or_assoc]
-    rw [this]
-    exact hind
+    simpa [Set.insert_union, Finset.coe_insert] using hind
   have hsub := optWeight_add_contract_pair_le hef hpair w
   have hc (x : E) : (M.contract (A : Set E)).contract ({x} : Set E) =
       M.contract ((insert x A : Finset E) : Set E) := by
-    rw [Matroid.contract_contract]
-    congr 1; ext z; simp
+    rw [Matroid.contract_contract, Set.union_comm, Set.singleton_union, Finset.coe_insert]
   have hc3 : (M.contract (A : Set E)).contract ({e, f} : Set E) =
       M.contract ((insert e (insert f A) : Finset E) : Set E) := by
-    rw [Matroid.contract_contract]
-    congr 1; ext z; simp
+    rw [Matroid.contract_contract, Set.union_comm]
+    congr 1
+    ext z
+    simp [or_assoc]
   rw [hc e, hc f, hc3] at hsub
-  change residualOpt M A w - residualOpt M (insert e A) w ≤
-    residualOpt M (insert f A) w - residualOpt M (insert e (insert f A)) w
   have hle₁ : residualOpt M (insert e A) w ≤ residualOpt M A w :=
     residualOpt_anti hAe (Finset.subset_insert e A) w
   have hle₂ : residualOpt M (insert e (insert f A)) w ≤ residualOpt M (insert f A) w :=
     residualOpt_anti hind (Finset.subset_insert e (insert f A)) w
-  rw [← NNReal.coe_le_coe, NNReal.coe_sub hle₁, NNReal.coe_sub hle₂]
+  rw [marginalLoss, marginalLoss, ← NNReal.coe_le_coe, NNReal.coe_sub hle₁, NNReal.coe_sub hle₂]
   dsimp only [residualOpt]
   cast_linarith only [hsub]
 
@@ -365,24 +292,17 @@ private theorem marginalLoss_mono [DecidableEq E] {M : Matroid E} {A B : Finset 
   | empty => intro _ _ _; simp
   | insert f D' hfD' ih =>
     intro hdisj heAD hind'
-    have hdisj' : Disjoint A D' := hdisj.mono_right (Finset.subset_insert f D')
     have hfA : f ∉ A := Finset.disjoint_right.mp hdisj (Finset.mem_insert_self f D')
     have hfAD' : f ∉ A ∪ D' := by simp [hfA, hfD']
-    have heAD' : e ∉ A ∪ D' := fun h => heAD (by
-      rcases Finset.mem_union.mp h with h | h
-      · exact Finset.mem_union_left _ h
-      · exact Finset.mem_union_right _ (Finset.mem_insert_of_mem h))
-    have hef : e ≠ f := fun h => heAD (by simp [h])
     have hunion : A ∪ insert f D' = insert f (A ∪ D') := by ext z; simp
-    rw [hunion] at hind' ⊢
-    have hind_sub : M.Indep ((insert e (A ∪ D') : Finset E) : Set E) := by
-      refine hind'.subset ?_
-      intro z hz
-      simp only [Finset.coe_insert, Set.mem_insert_iff, Finset.mem_coe] at hz ⊢
-      rcases hz with rfl | hz
-      · exact Or.inl rfl
-      · exact Or.inr (Or.inr hz)
-    exact (ih hdisj' heAD' hind_sub).trans (marginalLoss_le_insert hef heAD' hfAD' hind' w)
+    rw [hunion] at heAD hind' ⊢
+    have heAD' : e ∉ A ∪ D' := fun h => heAD (Finset.mem_insert_of_mem h)
+    have hef : e ≠ f := fun h => heAD (by subst h; exact Finset.mem_insert_self _ _)
+    have hind_sub : M.Indep ((insert e (A ∪ D') : Finset E) : Set E) :=
+      hind'.subset (Finset.coe_subset.mpr
+        (Finset.insert_subset_insert e (Finset.subset_insert f _)))
+    exact (ih (hdisj.mono_right (Finset.subset_insert f D')) heAD' hind_sub).trans
+      (marginalLoss_le_insert hef heAD' hfAD' hind' w)
 
 /-- Summing marginal losses over any independent set `I` of `M.contract A` is at most
 `residualOpt M A w`. -/
@@ -399,34 +319,19 @@ private theorem sum_marginalLoss_le_residualOpt [DecidableEq E] {M : Matroid E} 
     have hI' := (hA.contract_indep_iff).mp hI
     have heA : e ∉ A := Set.disjoint_left.mp hI'.1 (by simp)
     have heAJ : e ∉ A ∪ J := by simp [heA, heJ]
-    have hAI_eq : A ∪ insert e J = insert e (A ∪ J) := by ext z; simp
     have hind_all : M.Indep ((insert e (A ∪ J) : Finset E) : Set E) := by
-      have hset : ((insert e (A ∪ J) : Finset E) : Set E) =
-          ((insert e J : Finset E) : Set E) ∪ (A : Set E) := by
-        ext z; simp [or_comm, or_left_comm]
-      rw [hset]
-      exact hI'.2
+      simpa [Finset.coe_insert, Finset.coe_union, Set.union_comm (A : Set E),
+        Set.insert_union] using hI'.2
     have hind_AJ : M.Indep ((A ∪ J : Finset E) : Set E) :=
       hind_all.subset (Finset.coe_subset.mpr (Finset.subset_insert e (A ∪ J)))
-    have hstep := marginalLoss_mono Finset.subset_union_left heAJ hind_all w
-    have hih := ih hJ
-    rw [Finset.sum_insert heJ, hAI_eq]
-    have hle1 : residualOpt M (A ∪ J) w ≤ residualOpt M A w :=
-      residualOpt_anti hind_AJ Finset.subset_union_left w
-    have hle2 : residualOpt M (insert e (A ∪ J)) w ≤ residualOpt M (A ∪ J) w :=
-      residualOpt_anti hind_all (Finset.subset_insert e (A ∪ J)) w
-    have hle3 : residualOpt M (insert e (A ∪ J)) w ≤ residualOpt M A w := hle2.trans hle1
-    rw [← NNReal.coe_le_coe]
-    have h1 : (marginalLoss M A e w : ℝ) ≤
-        (residualOpt M (A ∪ J) w : ℝ) - (residualOpt M (insert e (A ∪ J)) w : ℝ) := by
-      rw [← NNReal.coe_sub hle2]
-      exact NNReal.coe_le_coe.mpr hstep
-    have h2 : ((∑ x ∈ J, marginalLoss M A x w : ℝ≥0) : ℝ) ≤
-        (residualOpt M A w : ℝ) - (residualOpt M (A ∪ J) w : ℝ) := by
-      have := NNReal.coe_le_coe.mpr hih
-      rwa [NNReal.coe_sub hle1] at this
-    rw [NNReal.coe_add, NNReal.coe_sub hle3]
-    linarith
+    rw [Finset.sum_insert heJ, Finset.union_insert]
+    calc marginalLoss M A e w + ∑ x ∈ J, marginalLoss M A x w
+        ≤ marginalLoss M (A ∪ J) e w + (residualOpt M A w - residualOpt M (A ∪ J) w) :=
+          add_le_add (marginalLoss_mono Finset.subset_union_left heAJ hind_all w) (ih hJ)
+      _ = residualOpt M A w - residualOpt M (insert e (A ∪ J)) w := by
+          rw [marginalLoss, add_comm,
+            tsub_add_tsub_cancel (residualOpt_anti hind_AJ Finset.subset_union_left w)
+              (residualOpt_anti hind_all (Finset.subset_insert e (A ∪ J)) w)]
 
 end MatroidSubmodularity
 
@@ -514,15 +419,25 @@ private noncomputable def thresholdRev {E : Type*} [DecidableEq E]
       (if M.Indep ((insert e A : Finset E) : Set E) ∧ τ A e ≤ w e then (τ A e : ℝ≥0∞) else 0) +
         thresholdRev M τ w (onlineThresholdStep M τ w A e) rest
 
+/-- State before step `k` of running `onlineThresholdStep` along `L` from `A`. -/
+private noncomputable def prefixState {E : Type*} [DecidableEq E]
+    (M : Matroid E) (τ : Finset E → E → ℝ≥0) (w : E → ℝ≥0) (A : Finset E) (L : List E)
+    (k : ℕ) : Finset E :=
+  (L.take k).foldl (onlineThresholdStep M τ w) A
+
+/-- Excess utility contributed at element `e` from state `A` under valuation `y`. -/
+private noncomputable def stepExcess {E : Type*} [DecidableEq E]
+    (M : Matroid E) (τ : Finset E → E → ℝ≥0) (A : Finset E) (e : E) (y : ℝ≥0) : ℝ≥0∞ :=
+  open scoped Classical in
+  if M.Indep ((insert e A : Finset E) : Set E) then ((y - τ A e : ℝ≥0) : ℝ≥0∞) else 0
+
 /-- Excess utility accumulated during `L.foldl (onlineThresholdStep M τ w) A`, evaluated on
 weights `w'` for the excess while running the trajectory on `w`. -/
 private noncomputable def excessUtil {E : Type*} [DecidableEq E]
     (M : Matroid E) (τ : Finset E → E → ℝ≥0) (w w' : E → ℝ≥0) : Finset E → List E → ℝ≥0∞
   | _, [] => 0
   | A, e :: rest =>
-      open scoped Classical in
-      (if M.Indep ((insert e A : Finset E) : Set E) then ((w' e - τ A e : ℝ≥0) : ℝ≥0∞) else 0) +
-        excessUtil M τ w w' (onlineThresholdStep M τ w A e) rest
+      stepExcess M τ A e (w' e) + excessUtil M τ w w' (onlineThresholdStep M τ w A e) rest
 
 /-- Exact pointwise decomposition of the weight collected during `L` into threshold revenue and
 excess utility. -/
@@ -543,7 +458,7 @@ private theorem sum_foldl_eq_add_thresholdRev_excessUtil {E : Type*} [DecidableE
       simp only [onlineThresholdStep]
       split_ifs <;> simp [hxA, hxe]
     rw [List.foldl_cons, sum_foldl_eq_add_thresholdRev_excessUtil M τ w rest _ hnd' hdisj',
-      thresholdRev, excessUtil]
+      thresholdRev, excessUtil, stepExcess]
     simp only [onlineThresholdStep]
     by_cases h1 : M.Indep ((insert e A : Finset E) : Set E)
     · by_cases h2 : τ A e ≤ w e
@@ -552,36 +467,21 @@ private theorem sum_foldl_eq_add_thresholdRev_excessUtil {E : Type*} [DecidableE
           rw [← ENNReal.coe_add, add_tsub_cancel_of_le h2]
         rw [hw]
         ring
-      · have hzero : (w e - τ A e : ℝ≥0) = 0 := tsub_eq_zero_of_le (le_of_not_ge h2)
-        simp only [h1, h2, and_false, ↓reduceIte, hzero, ENNReal.coe_zero, zero_add]
+      · simp only [h1, h2, and_false, ↓reduceIte, tsub_eq_zero_of_le (le_of_not_ge h2),
+          ENNReal.coe_zero, zero_add]
     · simp only [h1, false_and, ↓reduceIte, zero_add]
 
-open scoped Classical in
 /-- Rewriting `excessUtil` as a sum over positions in `L`. -/
 private theorem excessUtil_eq_sum_fin {E : Type*} [DecidableEq E]
     (M : Matroid E) (τ : Finset E → E → ℝ≥0) (w w' : E → ℝ≥0) :
     ∀ (L : List E) (A : Finset E),
       excessUtil M τ w w' A L =
-        ∑ k : Fin L.length,
-          if M.Indep ((insert L[k.val] ((L.take k.val).foldl (onlineThresholdStep M τ w) A) :
-              Finset E) : Set E) then
-            ((w' L[k.val] - τ ((L.take k.val).foldl (onlineThresholdStep M τ w) A) L[k.val] :
-              ℝ≥0) : ℝ≥0∞)
-          else 0
+        ∑ k : Fin L.length, stepExcess M τ (prefixState M τ w A L k.val) L[k.val] (w' L[k.val])
   | [], A => by simp [excessUtil]
   | e :: rest, A => by
-    rw [excessUtil, excessUtil_eq_sum_fin M τ w w' rest (onlineThresholdStep M τ w A e)]
-    change _ = ∑ k : Fin (rest.length + 1),
-      if M.Indep ((insert (e :: rest)[k.val]
-          (((e :: rest).take k.val).foldl (onlineThresholdStep M τ w) A) : Finset E) : Set E) then
-        ((w' (e :: rest)[k.val] -
-          τ (((e :: rest).take k.val).foldl (onlineThresholdStep M τ w) A) (e :: rest)[k.val] :
-            ℝ≥0) : ℝ≥0∞)
-      else 0
+    change _ = ∑ k : Fin (rest.length + 1), _
     rw [Fin.sum_univ_succ]
-    simp only [Fin.val_zero, List.getElem_cons_zero, List.take_zero, List.foldl_nil,
-      Fin.val_succ, List.getElem_cons_succ, List.take_succ_cons, List.foldl_cons]
-    rfl
+    simp [excessUtil, prefixState, excessUtil_eq_sum_fin]
 
 variable {E : Type*} [Fintype E]
 
@@ -623,23 +523,25 @@ noncomputable def expectedOnlineWeight [DecidableEq E] (M : Matroid E) (τ : Fin
 
 variable [DecidableEq E]
 
+private theorem two_mul_balancedThreshold_eq_sub {M : Matroid E} {μ : E → PMF ℝ≥0}
+    (hOpt : expectedOpt M μ ≠ ⊤) {A : Finset E} {e : E}
+    (hind : M.Indep ((insert e A : Finset E) : Set E)) :
+    2 * (balancedThreshold M μ A e : ℝ≥0∞) =
+      expectedResidualOpt M μ A - expectedResidualOpt M μ (insert e A) := by
+  have hA : M.Indep (A : Set E) := hind.subset (Finset.coe_subset.mpr (Finset.subset_insert e A))
+  have hsub_ne_top : expectedResidualOpt M μ A - expectedResidualOpt M μ (insert e A) ≠ ⊤ :=
+    ENNReal.sub_ne_top (expectedResidualOpt_ne_top hOpt hA)
+  rw [balancedThreshold, ENNReal.coe_toNNReal (ENNReal.div_ne_top hsub_ne_top two_ne_zero),
+    ENNReal.mul_div_cancel two_ne_zero ENNReal.ofNat_ne_top]
+
 /-- Twice the balanced threshold equals the expected marginal loss when `expectedOpt M μ < ⊤`. -/
 private theorem two_mul_balancedThreshold_eq {M : Matroid E} {μ : E → PMF ℝ≥0}
     (hOpt : expectedOpt M μ ≠ ⊤) {A : Finset E} {e : E}
     (hind : M.Indep ((insert e A : Finset E) : Set E)) :
     2 * (balancedThreshold M μ A e : ℝ≥0∞) =
       ∑' w, piFintype μ w * (marginalLoss M A e w : ℝ≥0∞) := by
-  have hA : M.Indep (A : Set E) := hind.subset (Finset.coe_subset.mpr (Finset.subset_insert e A))
-  have hfinA := expectedResidualOpt_ne_top hOpt hA
-  have hfinAe := expectedResidualOpt_ne_top hOpt hind
-  have hsub_ne_top : expectedResidualOpt M μ A - expectedResidualOpt M μ (insert e A) ≠ ⊤ :=
-    ENNReal.sub_ne_top hfinA
-  have h2 : 2 * (balancedThreshold M μ A e : ℝ≥0∞) =
-      expectedResidualOpt M μ A - expectedResidualOpt M μ (insert e A) := by
-    rw [balancedThreshold, ENNReal.coe_toNNReal (ENNReal.div_ne_top hsub_ne_top two_ne_zero),
-      ENNReal.mul_div_cancel two_ne_zero ENNReal.ofNat_ne_top]
-  rw [h2]
-  refine ENNReal.sub_eq_of_eq_add hfinAe ?_
+  rw [two_mul_balancedThreshold_eq_sub hOpt hind]
+  refine ENNReal.sub_eq_of_eq_add (expectedResidualOpt_ne_top hOpt hind) ?_
   rw [expectedResidualOpt, expectedResidualOpt, ← tsum_add]
   refine tsum_congr fun w => ?_
   rw [← mul_add, ← ENNReal.coe_add, marginalLoss,
@@ -652,12 +554,7 @@ private theorem two_mul_balancedThreshold_add {M : Matroid E} {μ : E → PMF �
     (hind : M.Indep ((insert e A : Finset E) : Set E)) :
     2 * (balancedThreshold M μ A e : ℝ≥0∞) + expectedResidualOpt M μ (insert e A) =
       expectedResidualOpt M μ A := by
-  have hA : M.Indep (A : Set E) := hind.subset (Finset.coe_subset.mpr (Finset.subset_insert e A))
-  have hfinA := expectedResidualOpt_ne_top hOpt hA
-  have hsub_ne_top : expectedResidualOpt M μ A - expectedResidualOpt M μ (insert e A) ≠ ⊤ :=
-    ENNReal.sub_ne_top hfinA
-  rw [balancedThreshold, ENNReal.coe_toNNReal (ENNReal.div_ne_top hsub_ne_top two_ne_zero),
-    ENNReal.mul_div_cancel two_ne_zero ENNReal.ofNat_ne_top,
+  rw [two_mul_balancedThreshold_eq_sub hOpt hind,
     tsub_add_cancel_of_le (expectedResidualOpt_anti μ hind (Finset.subset_insert e A))]
 
 private theorem balancedThreshold_mono {M : Matroid E} {μ : E → PMF ℝ≥0}
@@ -670,9 +567,7 @@ private theorem balancedThreshold_mono {M : Matroid E} {μ : E → PMF ℝ≥0}
       2 * (balancedThreshold M μ B e : ℝ≥0∞) := by
     rw [two_mul_balancedThreshold_eq hOpt hindA, two_mul_balancedThreshold_eq hOpt hind]
     exact tsum_le_tsum fun w => by gcongr; exact marginalLoss_mono hAB heB hind w
-  have hcoe : (balancedThreshold M μ A e : ℝ≥0∞) ≤ (balancedThreshold M μ B e : ℝ≥0∞) :=
-    (ENNReal.mul_le_mul_iff_right (a := 2) two_ne_zero ENNReal.ofNat_ne_top).mp h2le
-  exact_mod_cast hcoe
+  exact_mod_cast (ENNReal.mul_le_mul_iff_right (a := 2) two_ne_zero ENNReal.ofNat_ne_top).mp h2le
 
 private theorem two_mul_sum_balancedThreshold_le {M : Matroid E} {μ : E → PMF ℝ≥0}
     (hOpt : expectedOpt M μ ≠ ⊤) {A I : Finset E}
@@ -681,21 +576,15 @@ private theorem two_mul_sum_balancedThreshold_le {M : Matroid E} {μ : E → PMF
   have hI' := (hA.contract_indep_iff).mp hI
   calc 2 * ∑ e ∈ I, (balancedThreshold M μ A e : ℝ≥0∞)
       = ∑ e ∈ I, 2 * (balancedThreshold M μ A e : ℝ≥0∞) := Finset.mul_sum ..
-    _ = ∑ e ∈ I, ∑' w, piFintype μ w * (marginalLoss M A e w : ℝ≥0∞) := by
-          refine Finset.sum_congr rfl fun e he => two_mul_balancedThreshold_eq hOpt ?_
-          refine hI'.2.subset ?_
-          intro z hz
-          simp only [Finset.coe_insert, Set.mem_insert_iff, Finset.mem_coe] at hz
-          rcases hz with rfl | hzA
-          · exact Or.inl he
-          · exact Or.inr hzA
+    _ = ∑ e ∈ I, ∑' w, piFintype μ w * (marginalLoss M A e w : ℝ≥0∞) :=
+          Finset.sum_congr rfl fun e he => two_mul_balancedThreshold_eq hOpt <|
+            hI'.2.subset (by
+              rw [Finset.coe_insert]
+              exact Set.insert_subset (Or.inl he) Set.subset_union_right)
     _ = ∑' w, ∑ e ∈ I, piFintype μ w * (marginalLoss M A e w : ℝ≥0∞) :=
-          (tsum_finset_sum_ennreal I _).symm
-    _ = ∑' w, piFintype μ w * ((∑ e ∈ I, marginalLoss M A e w : ℝ≥0) : ℝ≥0∞) := by
-          refine tsum_congr fun w => ?_
-          rw [← Finset.mul_sum]
-          push_cast
-          rfl
+          (Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable).symm
+    _ = ∑' w, piFintype μ w * ((∑ e ∈ I, marginalLoss M A e w : ℝ≥0) : ℝ≥0∞) :=
+          tsum_congr fun w => by rw [← Finset.mul_sum]; push_cast; rfl
     _ ≤ expectedResidualOpt M μ A :=
           tsum_le_tsum fun w => by gcongr; exact sum_marginalLoss_le_residualOpt hA hI w
 
@@ -709,15 +598,12 @@ private theorem two_mul_thresholdRev_add_expectedResidualOpt {M : Matroid E} {μ
   | [], A, _ => by simp [thresholdRev]
   | e :: rest, A, hA => by
     classical
-    rw [List.foldl_cons, thresholdRev, mul_add]
-    have hstep_ind : M.Indep ((onlineThresholdStep M (balancedThreshold M μ) w A e : Finset E) :
-        Set E) := by
-      simp only [onlineThresholdStep]
-      split_ifs with h
-      · exact h.1
-      · exact hA
-    have ih := two_mul_thresholdRev_add_expectedResidualOpt hOpt w rest _ hstep_ind
-    rw [add_assoc, ih]
+    rw [List.foldl_cons, thresholdRev, mul_add, add_assoc,
+      two_mul_thresholdRev_add_expectedResidualOpt hOpt w rest _ (by
+        simp only [onlineThresholdStep]
+        split_ifs with h
+        · exact h.1
+        · exact hA)]
     simp only [onlineThresholdStep]
     split_ifs with h
     · exact two_mul_balancedThreshold_add hOpt h.1
@@ -728,48 +614,17 @@ private theorem tsum_excessUtil_eq_decoupled (M : Matroid E) (τ : Finset E → 
     (μ : E → PMF ℝ≥0) {L : List E} (hnd : L.Nodup) :
     ∑' w, piFintype μ w * excessUtil M τ w w ∅ L =
       ∑' w, piFintype μ w * ∑' w', piFintype μ w' * excessUtil M τ w w' ∅ L := by
-  classical
-  have h1 : ∑' w, piFintype μ w * excessUtil M τ w w ∅ L =
-      ∑ k : Fin L.length, ∑' w, piFintype μ w *
-        (if M.Indep ((insert L[k.val] ((L.take k.val).foldl (onlineThresholdStep M τ w) ∅) :
-            Finset E) : Set E) then
-          ((w L[k.val] - τ ((L.take k.val).foldl (onlineThresholdStep M τ w) ∅) L[k.val] :
-            ℝ≥0) : ℝ≥0∞)
-        else 0) := by
-    rw [← tsum_finset_sum_ennreal]
-    refine tsum_congr fun w => ?_
-    rw [excessUtil_eq_sum_fin, Finset.mul_sum]
-  have h2 : ∑' w, piFintype μ w * ∑' w', piFintype μ w' * excessUtil M τ w w' ∅ L =
-      ∑ k : Fin L.length, ∑' w, piFintype μ w * ∑' w', piFintype μ w' *
-        (if M.Indep ((insert L[k.val] ((L.take k.val).foldl (onlineThresholdStep M τ w) ∅) :
-            Finset E) : Set E) then
-          ((w' L[k.val] - τ ((L.take k.val).foldl (onlineThresholdStep M τ w) ∅) L[k.val] :
-            ℝ≥0) : ℝ≥0∞)
-        else 0) := by
-    rw [← tsum_finset_sum_ennreal]
-    refine tsum_congr fun w => ?_
-    rw [← Finset.mul_sum, ← tsum_finset_sum_ennreal]
-    congr 1
-    refine tsum_congr fun w' => ?_
-    rw [excessUtil_eq_sum_fin, Finset.mul_sum]
-  rw [h1, h2]
+  simp only [excessUtil_eq_sum_fin, Finset.mul_sum,
+    Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
   refine Finset.sum_congr rfl fun k _ => ?_
-  have hnotmem : L[k.val] ∉ L.take k.val := by
-    intro hm
-    rw [List.mem_iff_getElem] at hm
-    obtain ⟨j, hj, hget⟩ := hm
-    have hjlt : j < k.val := by
-      have := List.length_take_le k.val L
-      omega
+  have hnotmem : L[k.val] ∉ L.take k.val := fun hm => by
+    obtain ⟨j, hj, hget⟩ := List.mem_iff_getElem.mp hm
+    have hjlt : j < k.val := lt_of_lt_of_le hj (List.length_take_le k.val L)
     rw [List.getElem_take] at hget
-    have hjeq := hnd.getElem_inj_iff.mp hget
-    omega
-  refine tsum_piFintype_decouple μ L[k.val] (fun w y =>
-    if M.Indep ((insert L[k.val] ((L.take k.val).foldl (onlineThresholdStep M τ w) ∅) :
-        Finset E) : Set E) then
-      ((y - τ ((L.take k.val).foldl (onlineThresholdStep M τ w) ∅) L[k.val] : ℝ≥0) : ℝ≥0∞)
-    else 0) fun w y z => ?_
-  rw [foldl_onlineThresholdStep_update_of_notMem M τ w z ∅ hnotmem]
+    exact hjlt.ne (hnd.getElem_inj_iff.mp hget)
+  exact tsum_piFintype_decouple μ L[k.val]
+    (fun w y => stepExcess M τ (prefixState M τ w ∅ L k.val) L[k.val] y) fun w y z => by
+      simp only [prefixState, foldl_onlineThresholdStep_update_of_notMem M τ w z ∅ hnotmem]
 
 /-- Pointwise lower bound on the decoupled excess utility for a fixed pair `(w, w')`. -/
 private theorem two_mul_residualOpt_le_excessUtil_add {M : Matroid E} {μ : E → PMF ℝ≥0}
@@ -784,69 +639,53 @@ private theorem two_mul_residualOpt_le_excessUtil_add {M : Matroid E} {μ : E �
   obtain ⟨I, hIbase, hIw'⟩ := exists_isBase_optWeight (M.contract (A : Set E)) w'
   have hI : (M.contract (A : Set E)).Indep (I : Set E) := hIbase.indep
   have hI' := (hA.contract_indep_iff).mp hI
-  have hlen : (arrivalList σ).length = Fintype.card E := by simp [arrivalList]
-  let F : Fin (arrivalList σ).length → ℝ≥0∞ := fun k =>
-    if M.Indep ((insert (arrivalList σ)[k.val]
-        (((arrivalList σ).take k.val).foldl (onlineThresholdStep M τ w) ∅) : Finset E) : Set E)
-    then
-      ((w' (arrivalList σ)[k.val] -
-        τ (((arrivalList σ).take k.val).foldl (onlineThresholdStep M τ w) ∅)
-          (arrivalList σ)[k.val] : ℝ≥0) : ℝ≥0∞)
-    else 0
-  let emb : E ↪ Fin (arrivalList σ).length :=
-    ⟨fun e => ⟨(σ.symm e).val, by rw [hlen]; exact (σ.symm e).isLt⟩, fun e₁ e₂ h => by
-      have hval : (σ.symm e₁).val = (σ.symm e₂).val := by simpa using congrArg Fin.val h
-      exact σ.symm.injective (Fin.ext hval)⟩
-  have hterm : ∀ e ∈ I, (w' e : ℝ≥0∞) ≤ F (emb e) + (τ A e : ℝ≥0∞) := by
+  let L := arrivalList σ
+  have hlen : L.length = Fintype.card E := by simp [L, arrivalList]
+  let emb : E ↪ Fin L.length :=
+    ⟨fun e => ⟨(σ.symm e).val, hlen.symm ▸ (σ.symm e).isLt⟩, fun e₁ e₂ h =>
+      σ.symm.injective (Fin.ext (by simpa using congrArg Fin.val h))⟩
+  have hterm : ∀ e ∈ I, (w' e : ℝ≥0∞) ≤
+      stepExcess M τ (prefixState M τ w ∅ L (emb e).val) L[(emb e).val] (w' L[(emb e).val]) +
+        (τ A e : ℝ≥0∞) := by
     intro e heI
-    set k : Fin (arrivalList σ).length := emb e
-    have hget : (arrivalList σ)[k.val] = e := by
-      change ((List.finRange (Fintype.card E)).map σ)[(σ.symm e).val]'(by
-        simp) = e
-      simp
-    set Ak := ((arrivalList σ).take k.val).foldl (onlineThresholdStep M τ w) ∅
+    have hget : L[(emb e).val] = e := by
+      change (arrivalList σ)[(σ.symm e).val]'(hlen.symm ▸ (σ.symm e).isLt) = e
+      simp [arrivalList]
+    set Ak := prefixState M τ w ∅ L (emb e).val
     have hAkA : Ak ⊆ A := by
-      have hsplit : arrivalList σ = (arrivalList σ).take k.val ++ (arrivalList σ).drop k.val :=
-        (List.take_append_drop k.val _).symm
-      change Ak ⊆ (arrivalList σ).foldl (onlineThresholdStep M τ w) ∅
-      rw [hsplit, List.foldl_append]
+      change (L.take (emb e).val).foldl (onlineThresholdStep M τ w) ∅ ⊆
+        L.foldl (onlineThresholdStep M τ w) ∅
+      conv_rhs => rw [← List.take_append_drop (emb e).val L]
+      rw [List.foldl_append]
       exact subset_foldl_onlineThresholdStep M τ w Ak _
     have heA : e ∉ A := Set.disjoint_left.mp hI'.1 heI
-    have hindAe : M.Indep ((insert e A : Finset E) : Set E) := by
-      refine hI'.2.subset ?_
-      intro z hz
-      simp only [Finset.coe_insert, Set.mem_insert_iff, Finset.mem_coe] at hz
-      rcases hz with rfl | hzA
-      · exact Or.inl heI
-      · exact Or.inr hzA
+    have hindAe : M.Indep ((insert e A : Finset E) : Set E) :=
+      hI'.2.subset (by
+        rw [Finset.coe_insert]
+        exact Set.insert_subset (Or.inl heI) Set.subset_union_right)
     have hindAke : M.Indep ((insert e Ak : Finset E) : Set E) :=
       hindAe.subset (Finset.coe_subset.mpr (Finset.insert_subset_insert e hAkA))
     have hmono : τ Ak e ≤ τ A e := balancedThreshold_mono hOpt hAkA heA hindAe
-    have hF : F (emb e) = ((w' e - τ Ak e : ℝ≥0) : ℝ≥0∞) := by
-      change (if M.Indep ((insert (arrivalList σ)[k.val] Ak : Finset E) : Set E) then
-        ((w' (arrivalList σ)[k.val] - τ Ak (arrivalList σ)[k.val] : ℝ≥0) : ℝ≥0∞) else 0) = _
-      rw [hget]
-      exact ite_eq_left_iff.mpr fun h => absurd hindAke h
-    rw [hF, ← ENNReal.coe_add]
-    have hnn : w' e ≤ (w' e - τ Ak e) + τ A e :=
-      calc w' e ≤ (w' e - τ Ak e) + τ Ak e := le_tsub_add
-        _ ≤ (w' e - τ Ak e) + τ A e := by gcongr
-    exact_mod_cast hnn
+    rw [hget, stepExcess, ite_eq_left hindAke, ← ENNReal.coe_add]
+    exact_mod_cast le_tsub_add.trans (add_le_add_right hmono _)
   have hsumI : (residualOpt M A w' : ℝ≥0∞) ≤
-      excessUtil M τ w w' ∅ (arrivalList σ) + ∑ e ∈ I, (τ A e : ℝ≥0∞) := by
+      excessUtil M τ w w' ∅ L + ∑ e ∈ I, (τ A e : ℝ≥0∞) := by
     rw [residualOpt, ← hIw']
     push_cast
     calc ∑ e ∈ I, (w' e : ℝ≥0∞)
-        ≤ ∑ e ∈ I, (F (emb e) + (τ A e : ℝ≥0∞)) := Finset.sum_le_sum hterm
-      _ = (∑ e ∈ I, F (emb e)) + ∑ e ∈ I, (τ A e : ℝ≥0∞) := Finset.sum_add_distrib
-      _ ≤ excessUtil M τ w w' ∅ (arrivalList σ) + ∑ e ∈ I, (τ A e : ℝ≥0∞) := by
-            gcongr
-            rw [excessUtil_eq_sum_fin, ← Finset.sum_map I emb F]
-            exact Finset.sum_le_sum_of_subset (Finset.subset_univ _)
+        ≤ (∑ e ∈ I, stepExcess M τ (prefixState M τ w ∅ L (emb e).val) L[(emb e).val]
+            (w' L[(emb e).val])) + ∑ e ∈ I, (τ A e : ℝ≥0∞) :=
+          (Finset.sum_le_sum hterm).trans_eq (Finset.sum_add_distrib)
+      _ ≤ excessUtil M τ w w' ∅ L + ∑ e ∈ I, (τ A e : ℝ≥0∞) := by
+          gcongr
+          rw [excessUtil_eq_sum_fin,
+            ← Finset.sum_map I emb (fun k : Fin L.length =>
+              stepExcess M τ (prefixState M τ w ∅ L k.val) L[k.val] (w' L[k.val]))]
+          exact Finset.sum_le_sum_of_subset (Finset.subset_univ _)
   calc 2 * (residualOpt M A w' : ℝ≥0∞)
-      ≤ 2 * (excessUtil M τ w w' ∅ (arrivalList σ) + ∑ e ∈ I, (τ A e : ℝ≥0∞)) := by gcongr
-    _ = 2 * excessUtil M τ w w' ∅ (arrivalList σ) + 2 * ∑ e ∈ I, (τ A e : ℝ≥0∞) := mul_add ..
-    _ ≤ 2 * excessUtil M τ w w' ∅ (arrivalList σ) + expectedResidualOpt M μ A := by
+      ≤ 2 * (excessUtil M τ w w' ∅ L + ∑ e ∈ I, (τ A e : ℝ≥0∞)) := by gcongr
+    _ = 2 * excessUtil M τ w w' ∅ L + 2 * ∑ e ∈ I, (τ A e : ℝ≥0∞) := mul_add ..
+    _ ≤ 2 * excessUtil M τ w w' ∅ L + expectedResidualOpt M μ A := by
           gcongr
           exact two_mul_sum_balancedThreshold_le hOpt hA hI
 
@@ -1040,6 +879,42 @@ private theorem balancedThreshold_uniformMatroid_one_empty {E : Type*} [Fintype 
     simp [expectedResidualOpt, residualOpt_uniformMatroid_one_singleton]
   rw [h0, tsub_zero]
 
+private theorem optWeight_uniformMatroid_comp_equiv_le {α β : Type*} [Fintype α] [Fintype β]
+    (e : α ≃ β) (k : ℕ) (w : β → ℝ≥0) :
+    optWeight (uniformMatroid α k) (w ∘ e) ≤ optWeight (uniformMatroid β k) w := by
+  classical
+  refine Finset.sup_le fun I hI => ?_
+  have hcard : (I.map e.toEmbedding).card ≤ k := by
+    simpa using uniformMatroid_indep_finset_iff.mp (Finset.mem_filter.mp hI).2
+  simpa [Finset.sum_map] using
+    sum_le_optWeight (M := uniformMatroid β k) (w := w) (uniformMatroid_indep_finset_iff.mpr hcard)
+
+/-- Reindexing a `k`-uniform matroid along an equivalence preserves `optWeight`. -/
+theorem optWeight_uniformMatroid_comp_equiv {α β : Type*} [Fintype α] [Fintype β]
+    (e : α ≃ β) (k : ℕ) (w : β → ℝ≥0) :
+    optWeight (uniformMatroid α k) (w ∘ e) = optWeight (uniformMatroid β k) w := by
+  refine le_antisymm (optWeight_uniformMatroid_comp_equiv_le e k w) ?_
+  have hback := optWeight_uniformMatroid_comp_equiv_le e.symm k (w ∘ e)
+  rwa [show (w ∘ e) ∘ e.symm = w by funext x; simp] at hback
+
+/-- Reindexing a `k`-uniform matroid along an equivalence preserves `expectedOpt`. -/
+theorem expectedOpt_uniformMatroid_comp_equiv {α β : Type*} [Fintype α] [Fintype β]
+    (e : α ≃ β) (k : ℕ) (μ : β → PMF ℝ≥0) :
+    expectedOpt (uniformMatroid α k) (μ ∘ e) = expectedOpt (uniformMatroid β k) μ := by
+  rw [expectedOpt, expectedOpt,
+    ← (Equiv.arrowCongr e (Equiv.refl ℝ≥0)).tsum_eq
+      (fun w => piFintype μ w * (optWeight (uniformMatroid β k) w : ℝ≥0∞))]
+  refine tsum_congr fun v => ?_
+  have hpi : piFintype μ (fun y => v (e.symm y)) = piFintype (μ ∘ e) v := by
+    simp only [piFintype_apply, Function.comp_apply]
+    exact (Fintype.prod_equiv e (fun x => μ (e x) (v x)) (fun y => μ y (v (e.symm y)))
+      fun x => by simp).symm
+  have hopt := optWeight_uniformMatroid_comp_equiv e k (fun y => v (e.symm y))
+  rw [show (fun y => v (e.symm y)) ∘ e = v by funext x; simp] at hopt
+  change _ = piFintype μ (fun y => v (e.symm y)) *
+    (optWeight (uniformMatroid β k) (fun y => v (e.symm y)) : ℝ≥0∞)
+  rw [hpi, ← hopt]
+
 private theorem sum_onlineThresholdRun_uniformMatroid_one {E : Type*} [DecidableEq E]
     (t : ℝ≥0) (τ : Finset E → E → ℝ≥0) (hτ0 : ∀ e, τ ∅ e = t) (w : E → ℝ≥0) :
     ∀ (L : List E) (past : List ℝ≥0),
@@ -1049,24 +924,20 @@ private theorem sum_onlineThresholdRun_uniformMatroid_one {E : Type*} [Decidable
   | e :: rest, past => by
     classical
     rw [onlineThresholdRun, List.foldl_cons, List.map_cons, payoff_cons]
-    have hnl : (uniformMatroid E 1).IsNonloop e := by
-      rw [← Matroid.indep_singleton, ← Finset.coe_singleton, uniformMatroid_indep_finset_iff]
-      simp
     have hstep : onlineThresholdStep (uniformMatroid E 1) τ w ∅ e =
         if t ≤ w e then {e} else ∅ := by
+      have hnl : (uniformMatroid E 1).IsNonloop e := by
+        rw [← Matroid.indep_singleton, ← Finset.coe_singleton, uniformMatroid_indep_finset_iff]
+        simp
       simp [onlineThresholdStep, hτ0 e, hnl]
     rw [hstep]
     by_cases htw : t ≤ w e
-    · have hrule : Prophet.thresholdRule t (w e :: past) = true := by
-        simp [Prophet.thresholdRule, Prophet.acceptRule, htw]
-      simp only [htw, ↓reduceIte, hrule, Prophet.reward]
-      have hstay : ∀ (M' : List E), M'.foldl (onlineThresholdStep (uniformMatroid E 1) τ w) {e} =
-          {e} := by
+    · have hstay : ∀ M' : List E,
+          M'.foldl (onlineThresholdStep (uniformMatroid E 1) τ w) {e} = {e} := by
         intro M'
         induction M' with
         | nil => rfl
         | cons x xs ih =>
-          rw [List.foldl_cons]
           have hno : onlineThresholdStep (uniformMatroid E 1) τ w {e} x = {e} := by
             simp only [onlineThresholdStep, uniformMatroid_indep_finset_iff]
             by_cases hxe : x = e
@@ -1075,12 +946,10 @@ private theorem sum_onlineThresholdRun_uniformMatroid_one {E : Type*} [Decidable
                 rw [Finset.card_insert_of_notMem (by simp [hxe]), Finset.card_singleton]
                 omega
               simp [h2]
-          rw [hno]
-          exact ih
-      rw [hstay rest, Finset.sum_singleton]
-    · have hrule : Prophet.thresholdRule t (w e :: past) = false := by
-        simp [Prophet.thresholdRule, Prophet.acceptRule, htw]
-      simp only [htw, ↓reduceIte, hrule, Bool.false_eq_true]
+          rw [List.foldl_cons, hno, ih]
+      simp [htw, hstay rest, Prophet.thresholdRule, Prophet.acceptRule, Prophet.reward]
+    · simp only [htw, ↓reduceIte, Prophet.thresholdRule, Prophet.acceptRule, decide_false,
+        Bool.false_eq_true]
       exact sum_onlineThresholdRun_uniformMatroid_one t τ hτ0 w rest (w e :: past)
 
 /-- **Rank-1 specialization**: on `uniformMatroid E 1`, the expected weight collected by the

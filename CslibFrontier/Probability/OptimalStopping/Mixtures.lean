@@ -13,6 +13,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Option
 import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Product
 
@@ -176,17 +177,15 @@ private theorem randomizedStopIndex_cons_some_succ (rule : BehavioralRule α) (p
     randomizedStopIndex rule past (x :: future) (some (k + 1)) =
       rule (x :: past) false * randomizedStopIndex rule (x :: past) future (some k) := by
   rw [randomizedStopIndex_cons_apply, PMF.pure_apply_of_ne _ _ (by simp), mul_zero, zero_add]
-  congr 1
-  exact Cslib.Probability.PMF.map_apply_eq_of_unique _ rfl fun a _ h => by
-    cases a <;> simp_all
+  exact congrArg (rule (x :: past) false * ·) <|
+    Cslib.Probability.PMF.map_apply_eq_of_unique _ rfl fun a _ h => by cases a <;> simp_all
 
 private theorem randomizedStopIndex_cons_none (rule : BehavioralRule α) (past : List α) (x : α)
     (future : List α) :
     randomizedStopIndex rule past (x :: future) none =
       rule (x :: past) false * randomizedStopIndex rule (x :: past) future none := by
-  rw [randomizedStopIndex_cons_apply, PMF.pure_apply_of_ne _ _ (by simp), mul_zero, zero_add]
-  congr 1
-  exact Cslib.Probability.PMF.map_optionMap_apply_none _ _
+  rw [randomizedStopIndex_cons_apply, PMF.pure_apply_of_ne _ _ (by simp), mul_zero, zero_add,
+    Cslib.Probability.PMF.map_optionMap_apply_none]
 
 /-- The expected payoff of a behavioral rule is the expectation of the reward evaluated at its
 stopping-time distribution. -/
@@ -202,12 +201,9 @@ theorem randomizedPayoff_eq_tsum_randomizedStopIndex (rule : BehavioralRule α)
         future, randomizedStopIndex_cons, Cslib.Probability.PMF.tsum_bind_mul, tsum_bool, add_comm]
       simp only [↓reduceIte, Bool.false_eq_true, Cslib.Probability.PMF.tsum_pure_mul,
         Cslib.Probability.PMF.tsum_map_mul]
-      congr 1
-      congr 1
+      congr 2
       refine tsum_congr fun o => ?_
-      cases o with
-      | none => simp
-      | some k => simp [List.take_succ_cons, List.reverse_cons]
+      cases o <;> simp [List.take_succ_cons, List.reverse_cons]
 
 /-! ### Canonical `Uniform[0, 1)` quantile coupling -/
 
@@ -229,13 +225,6 @@ private theorem survProb_nonneg (rule : BehavioralRule α) :
     ∀ h : List α, 0 ≤ survProb rule h
   | [] => zero_le_one
   | _ :: past => mul_nonneg (survProb_nonneg rule past) ENNReal.toReal_nonneg
-
-private theorem survProb_le_one (rule : BehavioralRule α) :
-    ∀ h : List α, survProb rule h ≤ 1
-  | [] => le_rfl
-  | _ :: past =>
-      (mul_le_of_le_one_right (survProb_nonneg rule past)
-        (Cslib.Probability.PMF.toReal_apply_le_one _ false)).trans (survProb_le_one rule past)
 
 private theorem survProb_cons_le (rule : BehavioralRule α) (x : α) (past : List α) :
     survProb rule (x :: past) ≤ survProb rule past :=
@@ -259,76 +248,101 @@ lies below the cumulative stopping probability `1 - survProb rule h`. -/
 @[expose] noncomputable def quantileRule (rule : BehavioralRule α) (u : ℝ) : List α → Bool :=
   fun h => decide (u < 1 - survProb rule h)
 
+/-- Quantile subinterval of `[1 - survProb rule past, 1)` on which `quantileRule rule u` stops at
+position `o` along `xs` after `past`. -/
+private noncomputable def quantileInterval (rule : BehavioralRule α) (past xs : List α) :
+    Option ℕ → Set ℝ
+  | none => Set.Ico (1 - survProb rule (xs.reverse ++ past)) 1
+  | some k =>
+      if k < xs.length then
+        Set.Ico (1 - survProb rule ((xs.take k).reverse ++ past))
+          (1 - survProb rule ((xs.take (k + 1)).reverse ++ past))
+      else ∅
+
+private theorem measurableSet_quantileInterval (rule : BehavioralRule α) (past xs : List α)
+    (o : Option ℕ) : MeasurableSet (quantileInterval rule past xs o) := by
+  cases o <;> simp only [quantileInterval]
+  · exact measurableSet_Ico
+  · split_ifs
+    · exact measurableSet_Ico
+    · exact MeasurableSet.empty
+
+private theorem quantileInterval_subset_Ico (rule : BehavioralRule α) (past xs : List α)
+    (o : Option ℕ) : quantileInterval rule past xs o ⊆ Set.Ico (1 - survProb rule past) 1 := by
+  cases o with
+  | none =>
+      exact Set.Ico_subset_Ico_left (sub_le_sub_left (survProb_append_le rule _ past) 1)
+  | some k =>
+      simp only [quantileInterval]
+      split_ifs
+      · exact Set.Ico_subset_Ico (sub_le_sub_left (survProb_append_le rule _ past) 1)
+          (sub_le_self 1 (survProb_nonneg rule _))
+      · exact Set.empty_subset _
+
 private theorem stopIndex_quantileRule_iff (rule : BehavioralRule α) :
     ∀ (past xs : List α) (u : ℝ) (o : Option ℕ),
-      1 - survProb rule past ≤ u → u < 1 →
-      (stopIndex (quantileRule rule u) past xs = o ↔
-        match o with
-        | none => 1 - survProb rule (xs.reverse ++ past) ≤ u
-        | some k =>
-            k < xs.length ∧
-              1 - survProb rule ((xs.take k).reverse ++ past) ≤ u ∧
-              u < 1 - survProb rule ((xs.take (k + 1)).reverse ++ past))
-  | past, [], u, o, hlo, _ => by
-      cases o with
-      | none => simp [stopIndex, hlo]
-      | some k => simp [stopIndex]
-  | past, x :: future, u, o, hlo, hhi => by
-      cases o with
-      | none =>
-        simp only [stopIndex, quantileRule, List.reverse_cons, List.append_assoc,
-          List.singleton_append]
-        by_cases hu : u < 1 - survProb rule (x :: past)
-        · simp only [hu, decide_true, ↓reduceIte, reduceCtorEq, false_iff, not_le]
-          linarith [survProb_append_le rule future.reverse (x :: past)]
-        · have hu' : 1 - survProb rule (x :: past) ≤ u := not_lt.mp hu
-          simp only [hu, decide_false, Bool.false_eq_true, ↓reduceIte, Option.map_eq_none_iff]
-          exact stopIndex_quantileRule_iff rule (x :: past) future u none hu' hhi
-      | some k =>
-        cases k with
-        | zero =>
-          simp only [stopIndex, quantileRule, List.length_cons, Nat.zero_lt_succ, List.take_zero,
-            List.reverse_nil, List.nil_append, List.take_succ_cons, List.reverse_cons,
-            List.singleton_append, true_and, hlo]
-          by_cases hu : u < 1 - survProb rule (x :: past) <;> simp [hu]
-        | succ k =>
-          simp only [stopIndex, quantileRule, List.length_cons, Nat.add_lt_add_iff_right,
-            List.take_succ_cons, List.reverse_cons, List.append_assoc, List.singleton_append]
-          by_cases hu : u < 1 - survProb rule (x :: past)
-          · simp only [hu, decide_true, ↓reduceIte, Option.some.injEq, Nat.zero_ne_add_one,
-              false_iff, not_and]
-            intro _ hge
-            linarith [survProb_append_le rule (future.take k).reverse (x :: past)]
-          · have hu' : 1 - survProb rule (x :: past) ≤ u := not_lt.mp hu
-            simp only [hu, decide_false, Bool.false_eq_true, ↓reduceIte, Option.map_eq_some_iff,
-              Nat.add_right_cancel_iff, exists_eq_right]
-            exact stopIndex_quantileRule_iff rule (x :: past) future u (some k) hu' hhi
+      u ∈ Set.Ico (1 - survProb rule past) 1 →
+      (stopIndex (quantileRule rule u) past xs = o ↔ u ∈ quantileInterval rule past xs o)
+  | past, [], u, none, hu => by simp [stopIndex, quantileInterval, hu.1, hu.2]
+  | _, [], _, some _, _ => by simp [stopIndex, quantileInterval]
+  | past, x :: future, u, none, hu => by
+      simp only [stopIndex, quantileRule, quantileInterval, List.reverse_cons, List.append_assoc,
+        List.singleton_append, Set.mem_Ico]
+      by_cases hx : u < 1 - survProb rule (x :: past)
+      · simp only [hx, decide_true, ↓reduceIte, reduceCtorEq, false_iff, not_and]
+        intro hge
+        linarith [survProb_append_le rule future.reverse (x :: past)]
+      · simp only [hx, decide_false, Bool.false_eq_true, ↓reduceIte, Option.map_eq_none_iff]
+        exact stopIndex_quantileRule_iff rule (x :: past) future u none ⟨not_lt.mp hx, hu.2⟩
+  | past, x :: future, u, some 0, hu => by
+      simp only [stopIndex, quantileRule, quantileInterval, List.length_cons, Nat.zero_lt_succ,
+        ↓reduceIte, List.take_zero, List.reverse_nil, List.nil_append, List.take_succ_cons,
+        List.reverse_cons, List.singleton_append, Set.mem_Ico, hu.1, true_and]
+      by_cases hx : u < 1 - survProb rule (x :: past) <;> simp [hx]
+  | past, x :: future, u, some (k + 1), hu => by
+      simp only [stopIndex, quantileRule, quantileInterval, List.length_cons,
+        Nat.add_lt_add_iff_right, List.take_succ_cons, List.reverse_cons, List.append_assoc,
+        List.singleton_append]
+      by_cases hx : u < 1 - survProb rule (x :: past)
+      · simp only [hx, decide_true, ↓reduceIte, Option.some.injEq, Nat.zero_ne_add_one, false_iff]
+        split_ifs with hk
+        · intro hmem
+          linarith [hmem.1, survProb_append_le rule (future.take k).reverse (x :: past)]
+        · exact Set.notMem_empty u
+      · simp only [hx, decide_false, Bool.false_eq_true, ↓reduceIte, Option.map_eq_some_iff,
+          Nat.add_right_cancel_iff, exists_eq_right]
+        exact stopIndex_quantileRule_iff rule (x :: past) future u (some k) ⟨not_lt.mp hx, hu.2⟩
+
+private theorem stopIndex_quantileRule_inter_eq (rule : BehavioralRule α) (past xs : List α)
+    (o : Option ℕ) :
+    {u | stopIndex (quantileRule rule u) past xs = o} ∩ Set.Ico (1 - survProb rule past) 1 =
+      quantileInterval rule past xs o := by
+  ext u
+  constructor
+  · rintro ⟨hs, hu⟩
+    exact (stopIndex_quantileRule_iff rule past xs u o hu).mp hs
+  · intro hu
+    have hI := quantileInterval_subset_Ico rule past xs o hu
+    exact ⟨(stopIndex_quantileRule_iff rule past xs u o hI).mpr hu, hI⟩
 
 private theorem survProb_mul_randomizedStopIndex (rule : BehavioralRule α) :
     ∀ (past xs : List α) (o : Option ℕ),
       ENNReal.ofReal (survProb rule past) * randomizedStopIndex rule past xs o =
-        match o with
-        | none => ENNReal.ofReal (survProb rule (xs.reverse ++ past))
-        | some k =>
-            if k < xs.length then
-              ENNReal.ofReal
-                ((1 - survProb rule ((xs.take (k + 1)).reverse ++ past)) -
-                  (1 - survProb rule ((xs.take k).reverse ++ past)))
-            else 0
-  | past, [], none => by simp [randomizedStopIndex]
-  | past, [], some k => by simp [randomizedStopIndex]
+        volume (quantileInterval rule past xs o)
+  | past, [], none => by simp [randomizedStopIndex, quantileInterval, Real.volume_Ico]
+  | _, [], some _ => by simp [randomizedStopIndex, quantileInterval]
   | past, x :: future, none => by
       rw [randomizedStopIndex_cons_none, ← mul_assoc,
         ← ENNReal.ofReal_toReal (PMF.apply_ne_top _ _),
         ← ENNReal.ofReal_mul (survProb_nonneg rule past)]
-      simpa [survProb, List.reverse_cons, List.append_assoc] using
+      simpa [survProb, quantileInterval, List.reverse_cons, List.append_assoc] using
         survProb_mul_randomizedStopIndex rule (x :: past) future none
   | past, x :: future, some 0 => by
       rw [randomizedStopIndex_cons_some_zero, ← ENNReal.ofReal_toReal (PMF.apply_ne_top _ _),
         ← ENNReal.ofReal_mul (survProb_nonneg rule past)]
-      simp only [List.length_cons, Nat.zero_lt_succ, ↓reduceIte, List.take_succ_cons,
-        List.take_zero, List.reverse_cons, List.reverse_nil, List.nil_append,
-        List.singleton_append]
+      simp only [quantileInterval, List.length_cons, Nat.zero_lt_succ, ↓reduceIte,
+        List.take_succ_cons, List.take_zero, List.reverse_cons, List.reverse_nil, List.nil_append,
+        List.singleton_append, Real.volume_Ico]
       congr 1
       rw [← survProb_sub_cons]
       ring
@@ -336,7 +350,8 @@ private theorem survProb_mul_randomizedStopIndex (rule : BehavioralRule α) :
       rw [randomizedStopIndex_cons_some_succ, ← mul_assoc,
         ← ENNReal.ofReal_toReal (PMF.apply_ne_top _ _),
         ← ENNReal.ofReal_mul (survProb_nonneg rule past)]
-      simpa [survProb, List.take_succ_cons, List.reverse_cons, List.append_assoc] using
+      simpa [survProb, quantileInterval, List.take_succ_cons, List.reverse_cons,
+        List.append_assoc] using
         survProb_mul_randomizedStopIndex rule (x :: past) future (some k)
 
 /-- **General mixtures theorem (stopping-time distribution)**: for any observation type `α`, any
@@ -348,53 +363,9 @@ theorem randomizedStopIndex_eq_unitUniform_quantileRule (rule : BehavioralRule �
     randomizedStopIndex rule [] xs o =
       unitUniform {u | stopIndex (quantileRule rule u) [] xs = o} := by
   have h1 := survProb_mul_randomizedStopIndex rule [] xs o
-  simp only [survProb, ENNReal.ofReal_one, one_mul, List.append_nil] at h1
-  rw [h1, unitUniform, Measure.restrict_apply']
-  · cases o with
-    | none =>
-      have hset : {u | stopIndex (quantileRule rule u) [] xs = none} ∩ Set.Ico 0 1 =
-          Set.Ico (1 - survProb rule xs.reverse) 1 := by
-        ext u
-        simp only [Set.mem_inter_iff, Set.mem_ofPred_eq, Set.mem_Ico]
-        constructor
-        · rintro ⟨hs, hu0, hu1⟩
-          have hiff := (stopIndex_quantileRule_iff rule [] xs u none
-            (by simpa [survProb] using hu0) hu1).mp hs
-          simpa using And.intro hiff hu1
-        · rintro ⟨hlo, hu1⟩
-          have hu0 : 0 ≤ u := by linarith [survProb_le_one rule xs.reverse]
-          exact ⟨(stopIndex_quantileRule_iff rule [] xs u none
-            (by simpa [survProb] using hu0) hu1).mpr (by simpa using hlo), hu0, hu1⟩
-      rw [hset, Real.volume_Ico, sub_sub_cancel]
-    | some k =>
-      by_cases hk : k < xs.length
-      · simp only [hk, ↓reduceIte]
-        have hset : {u | stopIndex (quantileRule rule u) [] xs = some k} ∩ Set.Ico 0 1 =
-            Set.Ico (1 - survProb rule (xs.take k).reverse)
-              (1 - survProb rule (xs.take (k + 1)).reverse) := by
-          ext u
-          simp only [Set.mem_inter_iff, Set.mem_ofPred_eq, Set.mem_Ico]
-          constructor
-          · rintro ⟨hs, hu0, hu1⟩
-            have hiff := (stopIndex_quantileRule_iff rule [] xs u (some k)
-              (by simpa [survProb] using hu0) hu1).mp hs
-            simpa using hiff.2
-          · rintro ⟨hlo, hhi⟩
-            have hu0 : 0 ≤ u := by linarith [survProb_le_one rule (xs.take k).reverse]
-            have hu1 : u < 1 := by linarith [survProb_nonneg rule (xs.take (k + 1)).reverse]
-            exact ⟨(stopIndex_quantileRule_iff rule [] xs u (some k)
-              (by simpa [survProb] using hu0) hu1).mpr ⟨hk, by simpa using hlo, by simpa using hhi⟩,
-              hu0, hu1⟩
-        rw [hset, Real.volume_Ico]
-      · simp only [hk, ↓reduceIte]
-        have hset : {u | stopIndex (quantileRule rule u) [] xs = some k} ∩ Set.Ico 0 1 = ∅ := by
-          ext u
-          simp only [Set.mem_inter_iff, Set.mem_ofPred_eq, Set.mem_Ico, Set.mem_empty_iff_false,
-            iff_false, not_and]
-          intro hs
-          exact absurd (stopIndex_lt _ [] xs hs) hk
-        rw [hset, measure_empty]
-  · exact measurableSet_Ico
+  have h2 := stopIndex_quantileRule_inter_eq rule [] xs o
+  simp only [survProb, ENNReal.ofReal_one, one_mul, sub_self] at h1 h2
+  rw [h1, unitUniform, Measure.restrict_apply' measurableSet_Ico, h2]
 
 private theorem measurable_payoff_quantileRule (rule : BehavioralRule α)
     (reward : List α → List α → ℝ≥0∞) :
@@ -407,39 +378,6 @@ private theorem measurable_payoff_quantileRule (rule : BehavioralRule α)
       exact Measurable.ite measurableSet_Iio measurable_const
         (measurable_payoff_quantileRule rule reward (x :: past) future)
 
-private theorem measurableSet_stopIndex_quantileRule (rule : BehavioralRule α) :
-    ∀ (past xs : List α) (o : Option ℕ),
-      MeasurableSet {u : ℝ | stopIndex (quantileRule rule u) past xs = o}
-  | _, [], none => by simp [stopIndex]
-  | _, [], some _ => by simp [stopIndex]
-  | past, x :: future, o => by
-      have hset : {u : ℝ | stopIndex (quantileRule rule u) past (x :: future) = o} =
-          ({u : ℝ | u < 1 - survProb rule (x :: past)} ∩ {u | some 0 = o}) ∪
-          ({u : ℝ | u < 1 - survProb rule (x :: past)}ᶜ ∩
-            {u | (stopIndex (quantileRule rule u) (x :: past) future).map (· + 1) = o}) := by
-        ext u
-        by_cases hu : u < 1 - survProb rule (x :: past) <;>
-          simp [stopIndex, quantileRule, hu]
-      rw [hset]
-      refine (measurableSet_Iio.inter (MeasurableSet.const _)).union
-        (measurableSet_Iio.compl.inter ?_)
-      cases o with
-      | none =>
-        simpa [Option.map_eq_none_iff] using
-          measurableSet_stopIndex_quantileRule rule (x :: past) future none
-      | some k =>
-        cases k with
-        | zero =>
-          have h0 : {u : ℝ | (stopIndex (quantileRule rule u) (x :: past) future).map (· + 1) =
-              some 0} = ∅ := by
-            ext u
-            simp [Option.map_eq_some_iff]
-          rw [h0]
-          exact MeasurableSet.empty
-        | succ k =>
-          simpa only [Option.map_eq_some_iff, Nat.add_right_cancel_iff, exists_eq_right] using
-            measurableSet_stopIndex_quantileRule rule (x :: past) future (some k)
-
 /-- **Trajectory payoff equivalence under the quantile coupling**: on every observation sequence
 `xs`, the expected payoff of a behavioral rule equals the `Uniform[0, 1)` average of the payoffs of
 the deterministic quantile rules `quantileRule rule u`. -/
@@ -450,20 +388,27 @@ theorem randomizedPayoff_eq_lintegral_quantileRule (rule : BehavioralRule α)
   rw [randomizedPayoff_eq_tsum_randomizedStopIndex]
   let r : Option ℕ → ℝ≥0∞ :=
     fun o => o.elim 0 fun k => reward ((xs.take (k + 1)).reverse ++ []) (xs.drop (k + 1))
-  have hdecomp (u : ℝ) :
+  have hcongr : ∀ u ∈ Set.Ico (0 : ℝ) 1,
       payoff (quantileRule rule u) reward [] xs =
-        ∑' o : Option ℕ, Set.indicator {v | stopIndex (quantileRule rule v) [] xs = o}
-          (fun _ => r o) u := by
+        ∑' o : Option ℕ, (quantileInterval rule [] xs o).indicator (fun _ => r o) u := by
+    intro u hu
+    have hu' : u ∈ Set.Ico (1 - survProb rule []) 1 := by simpa [survProb] using hu
     rw [payoff_eq_stopIndex, tsum_eq_single (stopIndex (quantileRule rule u) [] xs)]
-    · simp [r]
+    · rw [Set.indicator_of_mem ((stopIndex_quantileRule_iff rule [] xs u _ hu').mp rfl)]
     · intro o ho
-      simp [Ne.symm ho]
-  simp_rw [hdecomp]
-  rw [lintegral_tsum fun o => (measurable_const.indicator
-      (measurableSet_stopIndex_quantileRule rule [] xs o)).aemeasurable]
+      exact Set.indicator_of_notMem
+        (fun hm => ho ((stopIndex_quantileRule_iff rule [] xs u o hu').mpr hm).symm) _
+  rw [unitUniform, setLIntegral_congr_fun measurableSet_Ico hcongr,
+    lintegral_tsum fun o => (measurable_const.indicator
+      (measurableSet_quantileInterval rule [] xs o)).aemeasurable]
   refine tsum_congr fun o => ?_
-  rw [lintegral_indicator_const (measurableSet_stopIndex_quantileRule rule [] xs o),
-    randomizedStopIndex_eq_unitUniform_quantileRule, mul_comm]
+  have hsub : quantileInterval rule [] xs o ⊆ Set.Ico 0 1 := by
+    simpa [survProb] using quantileInterval_subset_Ico rule [] xs o
+  have hvol := survProb_mul_randomizedStopIndex rule [] xs o
+  simp only [survProb, ENNReal.ofReal_one, one_mul] at hvol
+  rw [lintegral_indicator_const (measurableSet_quantileInterval rule [] xs o),
+    Measure.restrict_apply (measurableSet_quantileInterval rule [] xs o),
+    Set.inter_eq_left.mpr hsub, hvol, mul_comm]
 
 /-- **General mixtures theorem (expected payoff)**: for any observation type `α`, any observation
 law `μ : PMF (List α)` (not necessarily independent), any reward function, and any behavioral
@@ -524,73 +469,46 @@ private theorem pi_map_pair_of_indep {ι β : Type*} [Fintype ι]
     (Cslib.Probability.PMF.pi p).map (fun x => (x i₀, g x)) =
       (p i₀).bind fun a => ((Cslib.Probability.PMF.pi p).map g).map fun y => (a, y) := by
   classical
-  ext ⟨a, b⟩
-  rw [Cslib.Probability.PMF.bind_map_apply_eq_of_unique _ rfl fun _ _ _ _ h => Prod.mk.inj h,
-    PMF.map_apply, PMF.map_apply, ← ENNReal.tsum_mul_left, tsum_fintype, tsum_fintype]
-  have hsum_split : ∀ f : (ι → Bool) → ℝ≥0∞,
-      ∑ x : ι → Bool, f x =
-        ∑ y : {i : ι // i ≠ i₀} → Bool,
-          (f (fun i => if h : i = i₀ then true else y ⟨i, h⟩) +
-           f (fun i => if h : i = i₀ then false else y ⟨i, h⟩)) := by
-    intro f
-    let e : (Bool × ({i : ι // i ≠ i₀} → Bool)) ≃ (ι → Bool) :=
-      { toFun := fun ⟨c, y⟩ i => if h : i = i₀ then c else y ⟨i, h⟩
-        invFun := fun x => (x i₀, fun i => x i.val)
-        left_inv := fun ⟨c, y⟩ => by
-          ext
-          · simp
-          · rename_i j
-            simp [j.property]
-        right_inv := fun x => by
-          funext i
-          by_cases h : i = i₀ <;> simp [h] }
-    rw [← Fintype.sum_equiv e _ _ fun _ => rfl, Fintype.sum_prod_type_right]
-    refine Finset.sum_congr rfl fun y _ => ?_
-    rw [Fintype.sum_bool]
-    rfl
-  rw [hsum_split, hsum_split]
-  refine Finset.sum_congr rfl fun y _ => ?_
-  let xOf (c : Bool) : ι → Bool := fun i => if h : i = i₀ then c else y ⟨i, h⟩
-  set xT : ι → Bool := fun i => if h : i = i₀ then true else y ⟨i, h⟩
-  set xF : ι → Bool := fun i => if h : i = i₀ then false else y ⟨i, h⟩
-  have hgx : g xT = g xF := hg xT xF fun i hi => by simp [xT, xF, hi]
-  have hpi (c : Bool) : Cslib.Probability.PMF.pi p (xOf c) =
-      p i₀ c * ∏ i ∈ Finset.univ.erase i₀,
-        (if h : i = i₀ then 1 else p i (y ⟨i, h⟩)) := by
-    rw [Cslib.Probability.PMF.pi_apply, ← Finset.mul_prod_erase _ _ (Finset.mem_univ i₀)]
-    simp only [xOf, ↓reduceDIte]
-    congr 1
-    refine Finset.prod_congr rfl fun i hi => ?_
-    simp [(Finset.mem_erase.mp hi).1]
-  have hxOf (c : Bool) : xOf c i₀ = c := by simp [xOf]
-  rw [show xT i₀ = true from hxOf true, show xF i₀ = false from hxOf false, hgx,
-    show Cslib.Probability.PMF.pi p xT = _ from hpi true,
-    show Cslib.Probability.PMF.pi p xF = _ from hpi false]
-  by_cases hb : b = g xF
-  · subst hb
-    cases a <;>
-      simp only [Prod.mk.injEq, and_true, ↓reduceIte, Bool.false_eq_true, Bool.true_eq_false,
-        zero_add, add_zero] <;>
-      rw [← mul_add, ← add_mul, Cslib.Probability.PMF.apply_true_add_apply_false, one_mul]
-  · simp [hb]
+  have hupd (a : Bool) :
+      Cslib.Probability.PMF.pi (Function.update p i₀ (PMF.pure a)) =
+        (Cslib.Probability.PMF.pi p).map fun x => Function.update x i₀ a := by
+    let f (i : ι) : Bool → Bool := if i = i₀ then Function.const Bool a else id
+    have hfun : (fun x : ι → Bool => fun i => f i (x i)) =
+        fun x => Function.update x i₀ a :=
+      funext fun x => funext fun i => by by_cases h : i = i₀ <;> simp [f, h]
+    rw [← hfun, ← Cslib.Probability.PMF.pi_map p f]
+    refine congrArg Cslib.Probability.PMF.pi (funext fun i => ?_)
+    by_cases h : i = i₀ <;> simp [f, h, PMF.map_const, PMF.map_id]
+  calc (Cslib.Probability.PMF.pi p).map (fun x => (x i₀, g x))
+      = ((Cslib.Probability.PMF.pi p).map fun x => (x i₀, x)).map (fun q => (q.1, g q.2)) := by
+          rw [PMF.map_comp]
+          rfl
+    _ = ((p i₀).bind fun a =>
+          (Cslib.Probability.PMF.pi (Function.update p i₀ (PMF.pure a))).map (a, ·)).map
+            (fun q => (q.1, g q.2)) := by
+          rw [← Cslib.Probability.PMF.pi_bind_update_pair p i₀]
+    _ = (p i₀).bind fun a => ((Cslib.Probability.PMF.pi p).map g).map fun y => (a, y) := by
+          simp only [PMF.map_bind, hupd, PMF.map_comp, Function.comp_def]
+          refine congrArg (PMF.bind (p i₀)) (funext fun a =>
+            congrArg (PMF.map · (Cslib.Probability.PMF.pi p)) (funext fun x => ?_))
+          exact congrArg (a, ·) (hg _ _ fun i hi => Function.update_of_ne hi _ _)
 
 private theorem stopIndex_ruleOfCoins_congr {n : ℕ} (c₁ c₂ : HistCode α n → Bool) :
     ∀ (past xs : List α), (∀ code : HistCode α n, past.length ≤ code.1.val → c₁ code = c₂ code) →
       stopIndex (ruleOfCoins n c₁) past xs = stopIndex (ruleOfCoins n c₂) past xs
   | _, [], _ => rfl
   | past, x :: future, hEq => by
-      simp only [stopIndex]
       have hcur : ruleOfCoins n c₁ (x :: past) = ruleOfCoins n c₂ (x :: past) := by
         simp only [ruleOfCoins]
         split_ifs with hh
         · exact hEq (histToCode (x :: past) hh.1 hh.2) (by simp [histToCode])
         · rfl
-      rw [hcur]
+      simp only [stopIndex, hcur]
       split_ifs
       · rfl
-      · congr 1
-        exact stopIndex_ruleOfCoins_congr c₁ c₂ (x :: past) future fun code hc =>
-          hEq code (by simp only [List.length_cons] at hc; omega)
+      · exact congrArg (Option.map (· + 1)) <|
+          stopIndex_ruleOfCoins_congr c₁ c₂ (x :: past) future fun code hc =>
+            hEq code (by simp only [List.length_cons] at hc; omega)
 
 private theorem randomizedStopIndex_eq_map_pi [Fintype α] (n : ℕ) (rule : BehavioralRule α) :
     ∀ (past xs : List α), past.length + xs.length ≤ n →
@@ -608,31 +526,24 @@ private theorem randomizedStopIndex_eq_map_pi [Fintype α] (n : ℕ) (rule : Beh
       let p : HistCode α n → PMF Bool := fun c => rule (codeToHist c)
       let g : (HistCode α n → Bool) → Option ℕ :=
         fun coins => stopIndex (ruleOfCoins n coins) (x :: past) future
-      have hg : ∀ coins₁ coins₂, (∀ c, c ≠ c₀ → coins₁ c = coins₂ c) → g coins₁ = g coins₂ := by
-        intro coins₁ coins₂ hEq
-        refine stopIndex_ruleOfCoins_congr coins₁ coins₂ (x :: past) future fun code hc => ?_
-        apply hEq
-        intro heq
-        subst heq
-        simp only [c₀, histToCode, List.length_cons] at hc
-        omega
-      have hind := pi_map_pair_of_indep p c₀ g hg
+      have hg : ∀ coins₁ coins₂, (∀ c, c ≠ c₀ → coins₁ c = coins₂ c) → g coins₁ = g coins₂ :=
+        fun coins₁ coins₂ hEq =>
+          stopIndex_ruleOfCoins_congr coins₁ coins₂ (x :: past) future fun code hc =>
+            hEq code fun heq => by
+              subst heq
+              simp only [c₀, histToCode, List.length_cons] at hc
+              omega
       have hf : (fun coins => stopIndex (ruleOfCoins n coins) past (x :: future)) =
-          (fun pair : Bool × Option ℕ =>
-            if pair.1 then some 0 else pair.2.map (· + 1)) ∘
-            (fun coins => (coins c₀, g coins)) := by
-        funext coins
+          (fun pair : Bool × Option ℕ => if pair.1 then some 0 else pair.2.map (· + 1)) ∘
+            (fun coins => (coins c₀, g coins)) := funext fun coins => by
         simp only [Function.comp_apply, stopIndex, g, ruleOfCoins, hh1, hhn, and_self, ↓reduceDIte,
           c₀]
-      rw [hf, ← PMF.map_comp, hind, PMF.map_bind]
-      have hpc₀ : p c₀ = rule (x :: past) := by
-        simp only [p, c₀, codeToHist_histToCode]
-      rw [hpc₀]
       have ih := randomizedStopIndex_eq_map_pi n rule (x :: past) future
         (by simp only [List.length_cons] at hlen ⊢; omega)
-      rw [randomizedStopIndex_cons]
-      refine congrArg (PMF.bind (rule (x :: past))) ?_
-      funext b
+      rw [hf, ← PMF.map_comp, pi_map_pair_of_indep p c₀ g hg, PMF.map_bind,
+        show p c₀ = rule (x :: past) by simp only [p, c₀, codeToHist_histToCode],
+        randomizedStopIndex_cons]
+      refine congrArg (PMF.bind (rule (x :: past))) (funext fun b => ?_)
       cases b
       · simp only [Bool.false_eq_true, ↓reduceIte, PMF.map_comp, Function.comp_def, ih]
         rfl
@@ -656,17 +567,12 @@ private theorem expectedRandomizedPayoff_eq_tsum_of_stopIndex_eq (rule : Behavio
       randomizedStopIndex rule [] xs = ν.map fun stop => stopIndex stop [] xs) :
     ∑' xs, μ xs * randomizedPayoff rule reward [] xs =
       ∑' stop, ν stop * ∑' xs, μ xs * payoff stop reward [] xs := by
-  have htraj (xs : List α) (hxs : xs ∈ μ.support) :
-      randomizedPayoff rule reward [] xs = ∑' stop, ν stop * payoff stop reward [] xs := by
-    rw [randomizedPayoff_eq_tsum_randomizedStopIndex, hstop xs hxs,
-      Cslib.Probability.PMF.tsum_map_mul]
-    exact tsum_congr fun stop => by rw [payoff_eq_stopIndex]
   calc ∑' xs, μ xs * randomizedPayoff rule reward [] xs
-      = ∑' xs, μ xs * ∑' stop, ν stop * payoff stop reward [] xs := by
-          refine tsum_congr fun xs => ?_
-          by_cases h0 : μ xs = 0
-          · simp [h0]
-          · rw [htraj xs (Function.mem_support.mpr h0)]
+      = ∑' xs, μ xs * ∑' stop, ν stop * payoff stop reward [] xs :=
+          Cslib.Probability.PMF.tsum_mul_congr_support μ fun xs hxs => by
+            rw [randomizedPayoff_eq_tsum_randomizedStopIndex, hstop xs hxs,
+              Cslib.Probability.PMF.tsum_map_mul]
+            exact tsum_congr fun stop => by rw [payoff_eq_stopIndex]
     _ = ∑' xs, ∑' stop, ν stop * (μ xs * payoff stop reward [] xs) :=
           tsum_congr fun xs => (ENNReal.tsum_mul_left).symm.trans (tsum_congr fun _ => by ring)
     _ = ∑' stop, ∑' xs, ν stop * (μ xs * payoff stop reward [] xs) := tsum_comm
@@ -755,39 +661,24 @@ private theorem survMass_mul_randomizedStopIndex_behavioralOfMixed (ν : PMF (Li
       survMass ν past * randomizedStopIndex (behavioralOfMixed ν) past xs o =
         ∑' stop, ν stop * if survived stop past = true ∧ stopIndex stop past xs = o then 1 else 0
   | past, [], o => by
-      cases o with
-      | none => simp [randomizedStopIndex, stopIndex, survMass]
-      | some k => simp [randomizedStopIndex, stopIndex]
+      cases o <;> simp [randomizedStopIndex, stopIndex, survMass]
   | past, x :: future, o => by
       by_cases h0 : survMass ν past = 0
       · rw [h0, zero_mul]
-        symm
-        refine tsum_eq_zero_iff.mpr fun stop => ?_
-        by_cases hsurv : survived stop past = true
-        · have hν0 : ν stop = 0 := by
-            have hle :
-                ν stop * (if survived stop past then (1 : ℝ≥0∞) else 0) ≤ survMass ν past :=
-              le_tsum (f := fun s => ν s * if survived s past then 1 else 0) stop
-            simp only [hsurv, ↓reduceIte, mul_one, h0, nonpos_iff_eq_zero] at hle
-            exact hle
-          simp [hν0]
-        · simp [hsurv]
-      · have htrue : behavioralOfMixed ν (x :: past) true =
-            stopMass ν x past / survMass ν past := by
-          simp [behavioralOfMixed, h0]
-        have hfalse : behavioralOfMixed ν (x :: past) false =
-            survMass ν (x :: past) / survMass ν past := by
-          simp [behavioralOfMixed, h0]
-        have hcancel : survMass ν past * behavioralOfMixed ν (x :: past) false =
+        refine (tsum_eq_zero_iff.mpr fun stop => ?_).symm
+        have hstop0 := tsum_eq_zero_iff.mp h0 stop
+        by_cases hsurv : survived stop past = true <;> simp_all
+      · have hcancel : survMass ν past * behavioralOfMixed ν (x :: past) false =
             survMass ν (x :: past) := by
-          rw [hfalse, ENNReal.mul_div_cancel h0 (survMass_ne_top ν past)]
+          simp only [behavioralOfMixed, h0, ↓reduceDIte, PMF.ofFintype_apply, Bool.cond_false]
+          exact ENNReal.mul_div_cancel h0 (survMass_ne_top ν past)
         match o with
         | some 0 =>
-          rw [randomizedStopIndex_cons_some_zero, htrue,
-            ENNReal.mul_div_cancel h0 (survMass_ne_top ν past), stopMass]
+          rw [randomizedStopIndex_cons_some_zero]
+          simp only [behavioralOfMixed, h0, ↓reduceDIte, PMF.ofFintype_apply, Bool.cond_true]
+          rw [ENNReal.mul_div_cancel h0 (survMass_ne_top ν past), stopMass]
           refine tsum_congr fun stop => congrArg (ν stop * ·) ?_
-          cases hst : stop (x :: past) <;>
-            simp [stopIndex, hst]
+          cases hst : stop (x :: past) <;> simp [stopIndex, hst]
         | none =>
           rw [randomizedStopIndex_cons_none, ← mul_assoc, hcancel,
             survMass_mul_randomizedStopIndex_behavioralOfMixed ν (x :: past) future none]

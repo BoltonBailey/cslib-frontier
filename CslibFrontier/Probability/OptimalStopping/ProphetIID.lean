@@ -9,10 +9,11 @@ module
 
 public import CslibFrontier.Probability.OptimalStopping.Prophet
 public import Mathlib.Analysis.SpecialFunctions.Exponential
-import CslibFrontier.Probability.PMF.TailQuantile
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.SupportTsum
+import CslibFrontier.Probability.PMF.TailQuantile
 
 /-!
 # The i.i.d. prophet inequality with one randomized threshold
@@ -115,9 +116,7 @@ private theorem payoff_tieRule (τ : ℝ≥0) :
     ∀ past os, payoff (tieRule τ) coinReward past os = tiePayoff τ os
   | _, [] => rfl
   | past, o :: os => by
-      rw [payoff_cons, tiePayoff]
-      change (if tieAccept τ o = true then (o.1 : ℝ≥0∞) else _) = _
-      rw [payoff_tieRule τ (o :: past) os]
+      simp only [payoff_cons, tieRule, coinReward, tiePayoff, payoff_tieRule τ (o :: past) os]
 
 /-- An expectation under `withCoin coin μ` averages over the value and the independent coin. -/
 theorem tsum_withCoin_mul (coin : PMF Bool) (μ : PMF ℝ≥0) (f : ℝ≥0 × Bool → ℝ≥0∞) :
@@ -129,52 +128,56 @@ theorem tsum_withCoin_mul (coin : PMF Bool) (μ : PMF ℝ≥0) (f : ℝ≥0 × B
   rw [Cslib.Probability.PMF.tsum_bind_mul, tsum_fintype, Fintype.sum_bool]
   simp only [Cslib.Probability.PMF.tsum_pure_mul]
 
+/-- Pointwise mass of `withCoin coin μ`. -/
+@[simp] theorem withCoin_apply (coin : PMF Bool) (μ : PMF ℝ≥0) (x : ℝ≥0) (b : Bool) :
+    withCoin coin μ (x, b) = μ x * coin b := by
+  have h := tsum_withCoin_mul coin μ (fun o => if o = (x, b) then (1 : ℝ≥0∞) else 0)
+  rw [tsum_eq_single (x, b) (fun o ho => by simp [ho]),
+    tsum_eq_single x (fun x' hx' => by simp [hx'])] at h
+  cases b <;> simpa using h
+
 private theorem tsum_withCoin_mul_fst (coin : PMF Bool) (μ : PMF ℝ≥0) (g : ℝ≥0 → ℝ≥0∞) :
     ∑' o, withCoin coin μ o * g o.1 = ∑' x, μ x * g x := by
   rw [tsum_withCoin_mul]
   refine tsum_congr fun x => ?_
   rw [← add_mul, PMF.apply_true_add_apply_false, one_mul]
 
-private theorem toOuterMeasure_eq_tsum_bool {α : Type*} (p : PMF α) (a : α → Bool) :
-    p.toOuterMeasure {o | a o = true} = ∑' o, p o * (if a o then 1 else 0) := by
-  rw [PMF.toOuterMeasure_apply]
-  refine tsum_congr fun o => ?_
-  by_cases h : a o = true <;> simp [h]
+/-- The acceptance and rejection probabilities of `tieAccept τ` sum to `1`. -/
+theorem toOuterMeasure_tieAccept_add_reject (τ : ℝ≥0) (coin : PMF Bool) (μ : PMF ℝ≥0) :
+    (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = true} +
+      (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = false} = 1 := by
+  have hcompl : {o | tieAccept τ o = false} = {o | tieAccept τ o = true}ᶜ := by
+    ext o
+    simp
+  rw [hcompl]
+  exact Cslib.Probability.PMF.toOuterMeasure_add_compl_ennreal (withCoin coin μ) _
+
+/-- The rejection probability of `tieAccept τ` is `1` minus its acceptance probability. -/
+theorem toOuterMeasure_tieReject (τ : ℝ≥0) (coin : PMF Bool) (μ : PMF ℝ≥0) :
+    (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = false} =
+      1 - (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = true} := by
+  have hcompl : {o | tieAccept τ o = false} = {o | tieAccept τ o = true}ᶜ := by
+    ext o
+    simp
+  rw [hcompl]
+  exact Cslib.Probability.PMF.toOuterMeasure_compl (withCoin coin μ) _
 
 /-- The probability that `tieAccept τ` accepts a value is `P(X > τ) + P(coin) P(X = τ)`. -/
 theorem toOuterMeasure_tieAccept (τ : ℝ≥0) (coin : PMF Bool) (μ : PMF ℝ≥0) :
     (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = true} =
       μ.toOuterMeasure (Ioi τ) + coin true * μ τ := by
-  rw [toOuterMeasure_eq_tsum_bool, tsum_withCoin_mul, PMF.toOuterMeasure_apply]
+  rw [Cslib.Probability.PMF.toOuterMeasure_eq_tsum_mul_indicator, tsum_withCoin_mul,
+    PMF.toOuterMeasure_apply]
   have hτ : coin true * μ τ = ∑' x, μ x * (if x = τ then coin true else 0) := by
     rw [tsum_eq_single τ fun x hx => by simp [hx]]
     simp [mul_comm]
   rw [hτ, ← tsum_add]
   refine tsum_congr fun x => ?_
   have hcoin := PMF.apply_true_add_apply_false coin
-  rcases lt_trichotomy τ x with h | h | h
+  rcases lt_trichotomy τ x with h | rfl | h
   · simp [tieAccept, h, h.ne', hcoin]
-  · subst h
-    simp [tieAccept]
+  · simp [tieAccept]
   · simp [tieAccept, h.ne, not_lt.mpr h.le]
-
-private theorem accept_value_eq (τ : ℝ≥0) (o : ℝ≥0 × Bool) :
-    (if tieAccept τ o then (o.1 : ℝ≥0∞) else 0) =
-      τ * (if tieAccept τ o then 1 else 0) + ((o.1 - τ : ℝ≥0) : ℝ≥0∞) := by
-  by_cases h : tieAccept τ o = true
-  · have hle : τ ≤ o.1 := by
-      simp only [tieAccept, Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true] at h
-      rcases h with h | ⟨h, -⟩
-      · exact h.le
-      · exact h.ge
-    simp only [h, ↓reduceIte, mul_one]
-    rw [← ENNReal.coe_add, add_tsub_cancel_of_le hle]
-  · have hle : o.1 ≤ τ := by
-      simp only [tieAccept, Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, not_or,
-        not_and] at h
-      exact not_lt.mp h.1
-    have h' : tieAccept τ o = false := by simpa using h
-    simp [h', tsub_eq_zero_of_le hle]
 
 /-- The expected value collected by `tieAccept τ` from one observation `(X, b)` decomposes as
 `τ · P(tieAccept τ) + E[(X - τ)₊]`. -/
@@ -182,11 +185,14 @@ theorem tsum_withCoin_mul_ite_tieAccept (τ : ℝ≥0) (coin : PMF Bool) (μ : P
     ∑' o, withCoin coin μ o * (if tieAccept τ o then (o.1 : ℝ≥0∞) else 0) =
       (τ : ℝ≥0∞) * (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = true} +
         ∑' x, μ x * ((x - τ : ℝ≥0) : ℝ≥0∞) := by
-  rw [toOuterMeasure_eq_tsum_bool, ← tsum_withCoin_mul_fst coin μ, ← ENNReal.tsum_mul_left,
-    ← tsum_add]
-  refine tsum_congr fun o => ?_
-  rw [accept_value_eq, mul_add]
-  ring
+  rw [tsum_mul_ite_accept (v := Prod.fst) (t := τ) (withCoin coin μ)
+      (fun o h => by simp [tieAccept, h])
+      (fun o h => by
+        simp only [tieAccept, Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true] at h
+        rcases h with h | ⟨h, -⟩
+        · exact h.le
+        · exact h.ge),
+    tsum_withCoin_mul_fst coin μ (fun x => ((x - τ : ℝ≥0) : ℝ≥0∞))]
 
 /-- One-step recurrence for `tieExpectedReward`: either the first observation is accepted, or it
 is rejected and `tieRule τ` continues on the remaining laws. -/
@@ -195,18 +201,11 @@ theorem tieExpectedReward_cons (τ : ℝ≥0) (coin : PMF Bool) (μ : PMF ℝ≥
       (∑' o, withCoin coin μ o * (if tieAccept τ o then (o.1 : ℝ≥0∞) else 0)) +
         (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = false} *
           tieExpectedReward τ coin rest := by
-  simp only [tieExpectedReward, List.map_cons, payoff_tieRule, tsum_jointLaw_cons_mul]
-  have hrej : (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = false} =
-      ∑' o, withCoin coin μ o * (if tieAccept τ o = false then (1 : ℝ≥0∞) else 0) := by
-    simpa only [Bool.not_eq_true'] using
-      toOuterMeasure_eq_tsum_bool (withCoin coin μ) (fun o => !tieAccept τ o)
-  rw [hrej, ← ENNReal.tsum_mul_right, ← tsum_add]
+  simp only [tieExpectedReward, List.map_cons, payoff_tieRule, tsum_jointLaw_cons_mul,
+    Cslib.Probability.PMF.toOuterMeasure_eq_tsum_mul_indicator, ← ENNReal.tsum_mul_right,
+    ← tsum_add]
   refine tsum_congr fun o => ?_
   cases h : tieAccept τ o <;> simp [tiePayoff, h, tsum_mul_const]
-
-private theorem geom_step (A R : ℝ≥0∞) (n : ℕ) :
-    A + R * (A * ∑ i ∈ Finset.range n, R ^ i) = A * ∑ i ∈ Finset.range (n + 1), R ^ i := by
-  rw [geom_sum_succ]; ring
 
 private theorem tieExpectedReward_replicate (τ : ℝ≥0) (coin : PMF Bool) (μ : PMF ℝ≥0) :
     ∀ n : ℕ, tieExpectedReward τ coin (List.replicate n μ) =
@@ -215,7 +214,8 @@ private theorem tieExpectedReward_replicate (τ : ℝ≥0) (coin : PMF Bool) (μ
   | 0 => by simp [tieExpectedReward, payoff_nil]
   | n + 1 => by
       rw [List.replicate_succ, tieExpectedReward_cons, tieExpectedReward_replicate τ coin μ n,
-        geom_step]
+        geom_sum_succ]
+      ring
 
 private theorem geom_identity {p r : ℝ≥0∞} (h : p + r = 1) (n : ℕ) :
     p * ∑ i ∈ Finset.range n, r ^ i + r ^ n = 1 := by
@@ -233,33 +233,27 @@ theorem one_sub_pow_mul_expectedMax_le {n : ℕ} (hn : 1 ≤ n) (μ : PMF ℝ≥
     (1 - (1 - (n : ℝ≥0∞)⁻¹) ^ n) * expectedMax (List.replicate n μ) ≤
       tieExpectedReward τ coin (List.replicate n μ) := by
   have hn0 : n ≠ 0 := by omega
-  set ν := withCoin coin μ with hν
-  set p := ν.toOuterMeasure {o | tieAccept τ o = true} with hp_def
-  set r := ν.toOuterMeasure {o | tieAccept τ o = false} with hr_def
-  set A := ∑' o, ν o * (if tieAccept τ o then (o.1 : ℝ≥0∞) else 0) with hA_def
-  set B := ∑' x, μ x * ((x - τ : ℝ≥0) : ℝ≥0∞) with hB_def
-  have hpr : p + r = 1 := by
-    have hr' : r = ∑' o, ν o * (if tieAccept τ o = false then (1 : ℝ≥0∞) else 0) := by
-      simpa only [Bool.not_eq_true'] using toOuterMeasure_eq_tsum_bool ν (fun o => !tieAccept τ o)
-    rw [hp_def, toOuterMeasure_eq_tsum_bool, hr', ← tsum_add, ← ν.tsum_coe]
-    refine tsum_congr fun o => ?_
-    cases tieAccept τ o <;> simp
-  have hpne : p ≠ ⊤ := by rw [hacc]; exact ENNReal.inv_ne_top.mpr (by exact_mod_cast hn0)
-  have hr : r = 1 - (n : ℝ≥0∞)⁻¹ := by
-    rw [← hacc]; exact ENNReal.eq_sub_of_add_eq hpne (by rw [add_comm]; exact hpr)
-  have hA : A = τ * p + B := tsum_withCoin_mul_ite_tieAccept τ coin μ
+  set ν := withCoin coin μ
+  set p := ν.toOuterMeasure {o | tieAccept τ o = true}
+  set r := ν.toOuterMeasure {o | tieAccept τ o = false}
+  set A := ∑' o, ν o * (if tieAccept τ o then (o.1 : ℝ≥0∞) else 0)
+  have hpr : p + r = 1 := toOuterMeasure_tieAccept_add_reject τ coin μ
+  have hr : r = 1 - (n : ℝ≥0∞)⁻¹ := hacc ▸ toOuterMeasure_tieReject τ coin μ
   have hnp : (n : ℝ≥0∞) * p = 1 := by
     rw [hacc]
     exact ENNReal.mul_inv_cancel (by exact_mod_cast hn0) (by simp)
+  have hA : A = τ * p + ∑' x, μ x * ((x - τ : ℝ≥0) : ℝ≥0∞) :=
+    tsum_withCoin_mul_ite_tieAccept τ coin μ
   have hM : expectedMax (List.replicate n μ) ≤ n * A := by
-    calc expectedMax (List.replicate n μ) ≤ τ + n * B := expectedMax_replicate_le τ μ n
-      _ = n * A := by
-        rw [hA]
-        calc (τ : ℝ≥0∞) + n * B = τ * (n * p) + n * B := by rw [hnp, mul_one]
-          _ = n * (τ * p + B) := by ring
+    refine (expectedMax_replicate_le τ μ n).trans_eq ?_
+    rw [hA]
+    calc (τ : ℝ≥0∞) + n * ∑' x, μ x * ((x - τ : ℝ≥0) : ℝ≥0∞)
+        = τ * (n * p) + n * ∑' x, μ x * ((x - τ : ℝ≥0) : ℝ≥0∞) := by rw [hnp, mul_one]
+      _ = n * (τ * p + ∑' x, μ x * ((x - τ : ℝ≥0) : ℝ≥0∞)) := by ring
   have hgeom : 1 - r ^ n = p * ∑ i ∈ Finset.range n, r ^ i :=
-    ENNReal.sub_eq_of_eq_add (ENNReal.pow_ne_top (ne_top_of_le_ne_top ENNReal.one_ne_top
-      (by rw [← hpr]; exact le_add_self))) (geom_identity hpr n).symm
+    ENNReal.sub_eq_of_eq_add
+      (ENNReal.pow_ne_top (Cslib.Probability.PMF.toOuterMeasure_ne_top _ _))
+      (geom_identity hpr n).symm
   rw [tieExpectedReward_replicate, ← hr, hgeom]
   calc p * (∑ i ∈ Finset.range n, r ^ i) * expectedMax (List.replicate n μ)
       ≤ p * (∑ i ∈ Finset.range n, r ^ i) * (n * A) := by gcongr
@@ -298,11 +292,7 @@ theorem exists_tieAccept_eq (μ : PMF ℝ≥0) {q : ℝ≥0∞} (hq : 0 < q) (hq
     ∃ (τ : ℝ≥0) (coin : PMF Bool),
       (withCoin coin μ).toOuterMeasure {o | tieAccept τ o = true} = q := by
   obtain ⟨τ, hgt, hge⟩ := PMF.exists_tail_quantile μ hq hq1
-  have hIci : μ.toOuterMeasure (Ici τ) = μ.toOuterMeasure (Ioi τ) + μ τ := by
-    simp only [← PMF.toMeasure_apply_eq_toOuterMeasure]
-    rw [← Ioi_union_left, MeasureTheory.measure_union (by simp) (measurableSet_singleton τ),
-      PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton τ)]
-  rw [hIci] at hge
+  rw [PMF.toOuterMeasure_Ici_eq_Ioi_add] at hge
   rcases eq_or_ne (μ τ) 0 with h0 | h0
   · refine ⟨τ, PMF.pure false, ?_⟩
     rw [toOuterMeasure_tieAccept, h0, mul_zero, add_zero]
@@ -337,22 +327,19 @@ private theorem tsum_tiePayoff_le_valueFrom (τ : ℝ≥0) (coin : PMF Bool) :
   | [], _ => by simp [tiePayoff]
   | μ :: laws, past => by
       rw [List.map_cons, tsum_jointLaw_cons_mul, tsum_withCoin_mul, valueFrom_cons]
-      refine tsum_le_tsum fun x => ?_
-      gcongr μ x * ?_
-      have hstop : ∑' xs, jointLaw laws xs * reward (x :: past) xs = x :=
-        tsum_mul_const _ _
-      have hle : ∀ b, ∑' os, jointLaw (laws.map (withCoin coin)) os * tiePayoff τ ((x, b) :: os) ≤
-          max (∑' xs, jointLaw laws xs * reward (x :: past) xs)
-            (valueFrom reward laws (x :: past)) := by
-        intro b
-        by_cases h : tieAccept τ (x, b) = true
-        · simp only [tiePayoff, h, ↓reduceIte, tsum_mul_const]
-          exact hstop.symm.le.trans (le_max_left _ _)
-        · have h' : tieAccept τ (x, b) = false := by simpa using h
-          simp only [tiePayoff, h', Bool.false_eq_true, ↓reduceIte]
-          exact (tsum_tiePayoff_le_valueFrom τ coin laws (x :: past)).trans (le_max_right _ _)
-      simpa only [tsum_bool, add_comm] using
-        Cslib.Probability.PMF.tsum_mul_le_of_forall_le coin hle
+      refine tsum_le_tsum fun x => mul_le_mul_right ?_ _
+      have hle (b : Bool) :
+          ∑' os, jointLaw (laws.map (withCoin coin)) os * tiePayoff τ ((x, b) :: os) ≤
+            max (∑' xs, jointLaw laws xs * reward (x :: past) xs)
+              (valueFrom reward laws (x :: past)) := by
+        cases h : tieAccept τ (x, b)
+        · simpa only [tiePayoff, h, Bool.false_eq_true, ↓reduceIte] using
+            (tsum_tiePayoff_le_valueFrom τ coin laws (x :: past)).trans (le_max_right _ _)
+        · simpa only [tiePayoff, h, ↓reduceIte, tsum_mul_const, reward] using le_max_left _ _
+      calc coin true * _ + coin false * _
+          ≤ coin true * max _ _ + coin false * max _ _ :=
+            add_le_add (mul_le_mul_right (hle true) _) (mul_le_mul_right (hle false) _)
+        _ = max _ _ := by rw [← add_mul, PMF.apply_true_add_apply_false, one_mul]
 
 /-- A randomized threshold collects no more than the optimal deterministic gambler. -/
 theorem tieExpectedReward_le_valueFrom (τ : ℝ≥0) (coin : PMF Bool) (laws : List (PMF ℝ≥0)) :
