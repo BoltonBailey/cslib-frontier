@@ -28,8 +28,8 @@ p. 555), and preimages of solid codes under non-erasing morphisms are solid code
 (`IsSolid.preimage`, the first part of Theorem 11.6, p. 591).
 
 Theorem 11.1 concerns finite words (`S(X*)`, pp. 519, 586) and assumes `K ⊆ X⁺`. The Lean
-equivalence also covers `[] ∈ K`, when neither side holds. The extension to infinite word
-schemata in Theorem 11.2 is outside this module.
+equivalence also covers `[] ∈ K`, when neither side holds. The extension to right-infinite words
+in Theorem 11.2 is in `CslibFrontier.Computability.Languages.Code.SolidOmega`.
 
 ## Main definitions
 

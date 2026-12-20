@@ -69,6 +69,7 @@ register_result "solid-codes-unique-error-decomposition" where
     w = u₀k₁u₁⋯kₙuₙ with all kᵢ ∈ K and no word of K an infix of any uᵢ (both sides are false \
     when [] ∈ K). Every word has an error decomposition over any language of nonempty words, \
     and preimages of solid codes under non-erasing morphisms are solid codes. \
-    Theorem 11.1 concerns finite words. The extension in Theorem 11.2 is omitted. \
+    Theorem 11.1 concerns finite words. The extension in Theorem 11.2 to right-infinite words \
+    is formalized in entry solid-codes-omega-error-decompositions. \
     The second part of Theorem 11.6 (when direct images of solid codes are solid) is \
     formalized in entry solid-codes-morphic-images."
