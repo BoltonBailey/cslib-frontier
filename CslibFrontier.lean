@@ -12968,6 +12968,7 @@ public import CslibFrontier.Foundations.NumberTheory.FareySequencesSternBrocotCa
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Instance.StepPolyTime
 public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Barrier
 public import CslibFrontier.Computability.Circuit.Arithmetic.HamiltonianCycle.SwitchGadget
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativePayloadAdmission
 public import CslibFrontier.Computability.Circuit.Quantum.Input
 public import CslibFrontier.Algorithms.WordRAM.KargerStein
 public import CslibFrontier.Languages.Probabilistic.Memoize
