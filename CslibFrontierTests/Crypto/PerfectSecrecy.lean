@@ -7,22 +7,22 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Characterization
+import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Equivocation
 import CslibFrontier.Crypto.Protocols.PerfectSecrecy.ShannonCiphers
 import CslibFrontier.Probability.PMF.Map
 import Cslib.Crypto.Protocols.PerfectSecrecy.OneTimePad
-import Mathlib.Data.ZMod.Defs
 
 /-!
 # Characterizations of perfect security and Boneh–Shoup §2.1 ciphers: checked instances
 
-Checks for `CslibFrontier.Crypto.Protocols.PerfectSecrecy.Characterization` and
-`CslibFrontier.Crypto.Protocols.PerfectSecrecy.ShannonCiphers`:
+Checks for the perfect secrecy characterizations, Shannon ciphers and key equivocation.
 * counting criterion (`N_c = 2`, `N_c = 1` on `otp` and additive OTP over `ZMod 6`, failure on
   the identity cipher);
 * necessity of full support in Theorem 2.4 (`idCipher` under point-mass vs. uniform message law);
 * concrete evaluation and sharpness boundaries for the variable-length one-time pad (`0 < L`
   sharp) and the substitution cipher (`2 ≤ L` and `Nontrivial α` both sharp).
+* entropic secrecy and key ambiguity, including randomized encryption, impossible
+  observations and the zero and infinite endpoints of unicity distance.
 -/
 
 set_option linter.privateModule false
@@ -138,5 +138,106 @@ example : (substitutionCipher (Fin 2) 2).ciphertextDist (fun _ => 0) ![0, 1] = 0
   · refine (EncScheme.ciphertextIndist_ofPure_uniformOfFintype_iff _ _ _).mpr fun c =>
       ⟨1, fun m => ?_⟩
     rw [Nat.card_eq_fintype_card, Fintype.card_subtype]; revert m c; decide
+
+/-! ### Entropy and finite ambiguity -/
+
+/-- All priors work for the additive pad. -/
+example (p : PMF (ZMod 6)) : mutualInfo ((additiveOTP (ZMod 6)).jointDist p) = 0 :=
+  (EncScheme.perfectlySecret_iff_mutualInfo_eq_zero _).mp (additiveOTP_perfectlySecret _) p
+
+/-- A two-letter substitution cipher fails the all-priors criterion. -/
+example : ¬ ∀ p, mutualInfo ((substitutionCipher Bool 2).jointDist p) = 0 :=
+  mt (EncScheme.perfectlySecret_iff_mutualInfo_eq_zero _).mpr
+    (not_perfectlySecret_substitutionCipher (by decide))
+
+/-- One random key bit is completely unused. Even the message-ciphertext pair leaves
+one bit of key uncertainty, which cannot be added again to the deterministic identity. -/
+example :
+    let s := EncScheme.ofPure (uniformOfFintype Bool) (fun _ (m : Unit) => m)
+      (fun _ c => c) (fun _ _ => rfl)
+    let j := s.jointKeyCiphertextDist (PMF.pure ())
+    conditionalEntropy j = 1 ∧
+      conditionalEntropy (j.map fun z => ((s.dec z.2 z.1, z.1), z.2)) = 1 := by
+  intro s j
+  have h := s.keyEquivocation_eq_add (PMF.pure ())
+  have hmsg : conditionalEntropy ((s.jointDist (PMF.pure ())).map Prod.swap) = 0 := by
+    unfold conditionalEntropy
+    rw [entropy_eq_zero_of_subsingleton_support _ Set.subsingleton_of_subsingleton,
+      entropy_eq_zero_of_subsingleton_support _ Set.subsingleton_of_subsingleton, sub_zero]
+  have hj : conditionalEntropy j = 1 := by
+    unfold j s
+    rw [EncScheme.keyEquivocation_ofPure, entropy_uniform, Fintype.card_bool, Nat.cast_ofNat,
+      Real.logb_self_eq_one (by norm_num), entropy_pure,
+      entropy_eq_zero_of_subsingleton_support _ Set.subsingleton_of_subsingleton]
+    ring
+  rw [hmsg, zero_add] at h
+  exact ⟨hj, h.symm.trans hj⟩
+
+/-- Encryption can append an independent coin. With a constant message and key the
+randomized lower bound is strictly below the actual key equivocation. -/
+example :
+    let s : EncScheme Unit Unit Bool :=
+      ⟨PMF.pure (), fun _ _ => uniformOfFintype Bool, fun _ _ => (), fun _ _ _ _ _ => rfl⟩
+    let p := PMF.pure ()
+    entropy s.gen + entropy p - entropy (s.marginalCiphertextDist p) <
+      conditionalEntropy (s.jointKeyCiphertextDist p) := by
+  intro s p
+  have hc : s.marginalCiphertextDist p = uniformOfFintype Bool := by
+    change p.bind (fun _ => s.gen.bind fun _ => uniformOfFintype Bool) = _
+    rw [PMF.bind_const, PMF.bind_const]
+  refine lt_of_lt_of_le ?_ (conditionalEntropy_nonneg _)
+  rw [hc, entropy_uniform, Fintype.card_bool, Nat.cast_ofNat, Real.logb_self_eq_one (by norm_num)]
+  change entropy (PMF.pure ()) + entropy (PMF.pure ()) - 1 < 0
+  norm_num
+
+/-- A zero-length word leaves positive error even at the one-bit boundary. -/
+example (g : (Fin 0 → Bool) → Equiv.Perm Bool) :
+    0 < (((substitutionCipher Bool 0).jointKeyCiphertextDist
+      (PMF.pure fun _ => false)).toOuterMeasure {z | g z.1 ≠ z.2}).toReal := by
+  apply EncScheme.keyError_pos
+  simp only [substitutionCipher, EncScheme.ofPure, entropy_uniform, entropy_pure,
+    Fintype.card_perm, Fintype.card_bool]
+  norm_num [Real.logb_self_eq_one, Nat.factorial]
+
+/-- With two keys and a constant plaintext, an impossible ciphertext has no extra
+keys, while the supported one has exactly one. -/
+example : spuriousKeyCount (fun (_ : Bool) (m : Bool) => m) {false} true = 0 ∧
+    spuriousKeyCount (fun (_ : Bool) (m : Bool) => m) {false} false = 1 := by
+  have he (c : Bool) : consistentKeys (fun (_ : Bool) (m : Bool) => m) {false} c =
+      if c then ∅ else Finset.univ := by
+    ext k
+    cases c <;> simp
+  simp [spuriousKeyCount_eq, he]
+
+/-- The finite bound is positive for the same unused bit under full message support. -/
+example :
+    1 ≤ EncScheme.expectedSpuriousKeyCount (fun (_ : Bool) (m : Bool) => m) Finset.univ
+      (fun _ c => c) (fun _ _ => rfl) Finset.univ_nonempty := by
+  have h := EncScheme.le_expectedSpuriousKeyCount (fun (_ : Bool) (m : Bool) => m)
+    Finset.univ (fun _ c => c) (fun _ _ => rfl) Finset.univ_nonempty
+  norm_num only [Finset.card_univ, Fintype.card_bool] at h
+  exact h
+
+/-- Two keys and a singleton alphabet give no finite unicity distance. -/
+example :
+    EncScheme.unicityDistance (P := fun _ => Unit) (A := Unit)
+      (fun _ (_ : Bool) _ _ => ()) (fun _ _ _ => ()) (fun _ _ _ => rfl)
+      (fun _ => {()}) (fun _ => Finset.singleton_nonempty _) = ⊤ := by
+  apply top_unique
+  apply EncScheme.le_unicityDistance
+  intro n _
+  simp
+
+/-- With just one key, even length zero has no extra keys. -/
+example :
+    EncScheme.unicityDistance (P := fun _ => Unit) (A := Unit)
+      (fun _ (_ : Unit) _ _ => ()) (fun _ _ _ => ()) (fun _ _ _ => rfl)
+      (fun _ => {()}) (fun _ => Finset.singleton_nonempty _) = 0 := by
+  refine le_antisymm ?_ bot_le
+  refine EncScheme.unicityDistance_le (n := 0) _ _ _ _ _ ?_
+  refine Finset.sum_eq_zero fun c _ => ?_
+  have hcard := Finset.card_le_univ (consistentKeys (fun (_ : Unit) (_ : Unit) (_ : Fin 0) =>
+    ()) {()} c)
+  rw [spuriousKeyCount_eq, Nat.sub_eq_zero_of_le (by simpa using hcard), Nat.cast_zero, mul_zero]
 
 end CslibFrontierTests.Crypto.PerfectSecrecy

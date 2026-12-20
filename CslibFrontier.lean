@@ -3346,6 +3346,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Ranked
 public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.Perceptron
 public import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeTrieProg
+public import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Equivocation
 public import CslibFrontier.Crypto.Primitives.PRG.ModReduction
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PacketEvaluator
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
