@@ -14,10 +14,7 @@ public import Mathlib.LinearAlgebra.Matrix.Trace
 public import Mathlib.GroupTheory.SpecificGroups.Alternating
 public import Mathlib.Data.ZMod.Basic
 import Mathlib.FieldTheory.Finite.GaloisField
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.NoncommRing
-import Mathlib.Tactic.Ring
 
 /-!
 # The explicit field `GF4` and the isomorphism `SL₂(𝔽₄) ≃* A₅`
@@ -178,14 +175,14 @@ theorem add_self (x : GF4) : x + x = 0 := by
 abbrev SL2 : Type := Matrix.SpecialLinearGroup (Fin 2) GF4
 
 theorem card_SL2 : Fintype.card SL2 = 60 := by
-  let e : SL2 ≃ { t : GF4 × GF4 × GF4 × GF4 //
-      match t with | (a, b, c, d) => a * d - b * c = 1 } :=
+  let e : SL2 ≃ { t : GF4 × GF4 × GF4 × GF4 // t.1 * t.2.2.2 - t.2.1 * t.2.2.1 = 1 } :=
     { toFun := fun M => ⟨(M.val 0 0, M.val 0 1, M.val 1 0, M.val 1 1), by
         simpa only [Matrix.det_fin_two] using M.property⟩
       invFun := fun ⟨(a, b, c, d), h⟩ => ⟨!![a, b; c, d], by
         simpa [Matrix.det_fin_two] using h⟩
-      left_inv := fun M => Subtype.ext (by ext i j; fin_cases i <;> fin_cases j <;> rfl)
-      right_inv := fun ⟨(a, b, c, d), _⟩ => Subtype.ext rfl }
+      left_inv := fun M =>
+        Subtype.ext (Matrix.ext fun i j => by fin_cases i <;> fin_cases j <;> rfl)
+      right_inv := fun ⟨(_, _, _, _), _⟩ => rfl }
   rw [Fintype.card_congr e]
   decide
 
@@ -209,70 +206,41 @@ private def projLine (v : Fin 2 → GF4) : Fin 5 :=
     | omegaSq => 4
 
 private theorem projLine_p1Rep (i : Fin 5) : projLine (p1Rep i) = i := by
-  fin_cases i <;> decide
+  fin_cases i <;> simp only [p1Rep, Fin.zero_eta, Fin.mk_one, Fin.reduceFinMk] <;> decide
 
 private theorem projLine_smul {c : GF4} (hc : c ≠ 0) (v : Fin 2 → GF4) :
     projLine (c • v) = projLine v := by
-  unfold projLine
-  simp only [Pi.smul_apply, smul_eq_mul]
-  by_cases hv1 : v 1 = 0
-  · simp [hv1]
-  · have hcv : c * v 1 ≠ 0 := mul_ne_zero hc hv1
-    rw [ite_eq_right hcv, ite_eq_right hv1]
-    have hdiv : c * v 0 * (c * v 1)⁻¹ = v 0 * (v 1)⁻¹ := by
-      rw [mul_inv, mul_comm c⁻¹, ← mul_assoc, mul_comm (c * v 0), ← mul_assoc]
-      have : (v 1)⁻¹ * c * v 0 * c⁻¹ = v 0 * (v 1)⁻¹ * (c * c⁻¹) := by ring
-      rw [this, mul_inv_cancel₀ hc, mul_one]
-    rw [hdiv]
+  have hv : v = ![v 0, v 1] := funext fun i => by fin_cases i <;> rfl
+  rw [hv]
+  exact (by decide : ∀ c a b : GF4, c ≠ 0 → projLine (c • ![a, b]) = projLine ![a, b])
+    c (v 0) (v 1) hc
 
 private theorem exists_smul_p1Rep (v : Fin 2 → GF4) (hv : v ≠ 0) :
     ∃ c : GF4, c ≠ 0 ∧ v = c • p1Rep (projLine v) := by
-  unfold projLine
-  by_cases hv1 : v 1 = 0
-  · rw [ite_eq_left hv1]
-    have hv0 : v 0 ≠ 0 := fun h0 => hv (funext fun i => by fin_cases i <;> assumption)
-    refine ⟨v 0, hv0, funext fun i => ?_⟩
-    fin_cases i <;> simp [p1Rep, hv1]
-  · rw [ite_eq_right hv1]
-    refine ⟨v 1, hv1, ?_⟩
-    have hmul : v 1 * (v 0 * (v 1)⁻¹) = v 0 := by
-      calc v 1 * (v 0 * (v 1)⁻¹) = v 0 * (v 1 * (v 1)⁻¹) := by ring
-        _ = v 0 := by rw [mul_inv_cancel₀ hv1, mul_one]
-    have h0 : zero = (0 : GF4) := rfl
-    have h1 : one = (1 : GF4) := rfl
-    cases hq : v 0 * (v 1)⁻¹ <;> rw [hq] at hmul <;>
-      (funext i; fin_cases i <;> simp [p1Rep, ← hmul, h0, h1])
+  have h : v = ![v 0, v 1] := funext fun i => by fin_cases i <;> rfl
+  rw [h] at hv ⊢
+  exact (by decide : ∀ a b : GF4, ![a, b] ≠ (0 : Fin 2 → GF4) →
+    ∃ c : GF4, c ≠ 0 ∧ ![a, b] = c • p1Rep (projLine ![a, b])) (v 0) (v 1) hv
 
 private theorem mulVec_p1Rep_ne_zero (A : SL2) (i : Fin 5) : A.val *ᵥ p1Rep i ≠ 0 := by
   intro h
-  have h1 : (A⁻¹).val *ᵥ (A.val *ᵥ p1Rep i) = 0 := by rw [h, Matrix.mulVec_zero]
-  rw [Matrix.mulVec_mulVec] at h1
-  have hinv : (A⁻¹).val * A.val = 1 := by
-    have := congrArg Subtype.val (inv_mul_cancel A)
-    exact this
-  rw [hinv, Matrix.one_mulVec] at h1
-  have hne : p1Rep i ≠ 0 := by
-    fin_cases i <;> intro hz <;> first
-      | exact absurd (congrFun hz 0) (by decide)
-      | exact absurd (congrFun hz 1) (by decide)
-  exact hne h1
+  have h1 : p1Rep i = 0 := by
+    simpa only [Matrix.mulVec_mulVec, ← Matrix.SpecialLinearGroup.coe_mul, inv_mul_cancel,
+      Matrix.SpecialLinearGroup.coe_one, Matrix.one_mulVec, Matrix.mulVec_zero] using
+      congrArg ((A⁻¹).val *ᵥ ·) h
+  exact (by decide : ∀ k : Fin 5, p1Rep k ≠ 0) i h1
 
 /-- Action of `A ∈ SL₂(𝔽₄)` on the 5 projective lines `ℙ¹(𝔽₄)`. -/
 private def actP1Fun (A : SL2) (i : Fin 5) : Fin 5 :=
   projLine (A.val *ᵥ p1Rep i)
 
 private theorem actP1Fun_one (i : Fin 5) : actP1Fun 1 i = i := by
-  unfold actP1Fun
-  change projLine ((1 : Matrix (Fin 2) (Fin 2) GF4) *ᵥ p1Rep i) = i
-  rw [Matrix.one_mulVec, projLine_p1Rep]
+  simp only [actP1Fun, Matrix.SpecialLinearGroup.coe_one, Matrix.one_mulVec, projLine_p1Rep]
 
 private theorem actP1Fun_mul (A B : SL2) (i : Fin 5) :
     actP1Fun (A * B) i = actP1Fun A (actP1Fun B i) := by
-  unfold actP1Fun
-  change projLine ((A.val * B.val) *ᵥ p1Rep i) =
-      projLine (A.val *ᵥ p1Rep (projLine (B.val *ᵥ p1Rep i)))
-  rw [← Matrix.mulVec_mulVec]
   obtain ⟨c, hc, hBv⟩ := exists_smul_p1Rep (B.val *ᵥ p1Rep i) (mulVec_p1Rep_ne_zero B i)
+  simp only [actP1Fun, Matrix.SpecialLinearGroup.coe_mul, ← Matrix.mulVec_mulVec]
   conv_lhs => rw [hBv]
   rw [Matrix.mulVec_smul, projLine_smul hc]
 
@@ -289,50 +257,13 @@ private def actP1Perm : SL2 →* Perm (Fin 5) where
 private theorem actP1Perm_injective : Function.Injective actP1Perm := by
   rw [injective_iff_map_eq_one]
   intro A hA
-  have h0 : actP1Fun A 0 = 0 := congrFun (congrArg DFunLike.coe hA) 0
-  have h1 : actP1Fun A 1 = 1 := congrFun (congrArg DFunLike.coe hA) 1
-  have h2 : actP1Fun A 2 = 2 := congrFun (congrArg DFunLike.coe hA) 2
-  have hproj : ∀ (v : Fin 2 → GF4) (q : GF4),
-      projLine v = (match q with | zero => 1 | one => 2 | omega => 3 | omegaSq => 4) →
-      v 0 = q * v 1 := by
-    intro v q h
-    unfold projLine at h
-    by_cases hv1 : v 1 = 0
-    · rw [ite_eq_left hv1] at h
-      cases q <;> exact absurd h (by decide)
-    · rw [ite_eq_right hv1] at h
-      have hq : v 0 * (v 1)⁻¹ = q := by
-        generalize v 0 * (v 1)⁻¹ = r at h ⊢
-        revert r q h
-        decide
-      calc v 0 = v 0 * (v 1)⁻¹ * v 1 := by rw [mul_assoc, inv_mul_cancel₀ hv1, mul_one]
-        _ = q * v 1 := by rw [hq]
-  have hA10 : A.val 1 0 = 0 := by
-    unfold actP1Fun projLine at h0
-    have hm : (A.val *ᵥ p1Rep 0) 1 = A.val 1 0 := by
-      simp [p1Rep, Matrix.mulVec, dotProduct, Fin.sum_univ_two]
-    rw [hm] at h0
-    by_contra hne
-    rw [ite_eq_right hne] at h0
-    cases hq : (A.val *ᵥ p1Rep 0) 0 *
-        (A.val 1 0)⁻¹ <;> rw [hq] at h0 <;> exact absurd h0 (by decide)
-  have hA01 : A.val 0 1 = 0 := by
-    have h := hproj (A.val *ᵥ p1Rep 1) zero h1
-    simpa [p1Rep, Matrix.mulVec, dotProduct, Fin.sum_univ_two, show zero = (0 : GF4) from rfl]
-      using h
-  have hA00_eq : A.val 0 0 = A.val 1 1 := by
-    have h := hproj (A.val *ᵥ p1Rep 2) one h2
-    simpa [p1Rep, Matrix.mulVec, dotProduct, Fin.sum_univ_two, hA01, hA10,
-      show one = (1 : GF4) from rfl] using h
-  have hdet : A.val 0 0 * A.val 0 0 = 1 := by
-    have hd := A.property
-    rw [Matrix.det_fin_two, hA10, hA01, mul_zero, sub_zero, ← hA00_eq] at hd
-    exact hd
-  have hdiag : A.val 0 0 = 1 := by
-    cases h : A.val 0 0 <;> rw [h] at hdet <;> first | rfl | exact absurd hdet (by decide)
-  apply Subtype.ext
-  ext i j
-  fin_cases i <;> fin_cases j <;> simp [hA10, hA01, ← hA00_eq, hdiag]
+  have hM : A.val = !![A.val 0 0, A.val 0 1; A.val 1 0, A.val 1 1] :=
+    Matrix.ext fun r s => by fin_cases r <;> fin_cases s <;> rfl
+  refine Subtype.ext (hM.trans ((by decide : ∀ a b c d : GF4, a * d - b * c = 1 →
+      (∀ i : Fin 5, projLine (!![a, b; c, d] *ᵥ p1Rep i) = i) → !![a, b; c, d] = 1)
+    _ _ _ _ (by simpa only [Matrix.det_fin_two] using A.property) fun i => ?_))
+  have hi : projLine (A.val *ᵥ p1Rep i) = i := congrFun (congrArg DFunLike.coe hA) i
+  rwa [← hM]
 
 /-- Symplectic transvection matrix `I + c • u * (u 1, u 0)` over `GF4`. -/
 @[expose] def sympTransvection (u : Fin 2 → GF4) (c : GF4) : Matrix (Fin 2) (Fin 2) GF4 :=
@@ -341,16 +272,9 @@ private theorem actP1Perm_injective : Function.Injective actP1Perm := by
 
 theorem det_sympTransvection (u : Fin 2 → GF4) (c : GF4) :
     (sympTransvection u c).det = 1 := by
-  unfold sympTransvection
-  rw [Matrix.det_fin_two]
-  simp only [Matrix.of_apply, ↓reduceIte, Fin.zero_ne_one, one_ne_zero]
-  have hsub : ∀ x y : GF4, x - y = x + y := fun _ _ => rfl
-  rw [hsub]
-  have : (1 + c * u 0 * u 1) * (1 + c * u 1 * u 0) +
-      (0 + c * u 0 * u 0) * (0 + c * u 1 * u 1) =
-      1 + (c * u 0 * u 1 + c * u 0 * u 1) +
-        (c * c * u 0 * u 0 * u 1 * u 1 + c * c * u 0 * u 0 * u 1 * u 1) := by ring
-  rw [this, GF4.add_self, GF4.add_self, add_zero, add_zero]
+  have hu : u = ![u 0, u 1] := funext fun i => by fin_cases i <;> rfl
+  rw [hu]
+  exact (by decide : ∀ a b c : GF4, (sympTransvection ![a, b] c).det = 1) (u 0) (u 1) c
 
 /-- Symplectic transvection as an element of `SL₂(𝔽₄)`. -/
 @[expose] def sympTransvectionSL (u : Fin 2 → GF4) (c : GF4) : SL2 :=
@@ -359,127 +283,68 @@ theorem det_sympTransvection (u : Fin 2 → GF4) (c : GF4) :
 /-- The perturbation `sympTransvection u c - 1` is nilpotent (`D * D = 0`). -/
 theorem sympTransvection_sub_one_sq (u : Fin 2 → GF4) (c : GF4) :
     (sympTransvection u c - 1) * (sympTransvection u c - 1) = 0 := by
-  ext i j
-  simp only [Matrix.mul_apply, Matrix.sub_apply, Matrix.one_apply, sympTransvection,
-    Matrix.of_apply, Matrix.zero_apply, Fin.sum_univ_two, add_sub_cancel_left, ↓reduceIte,
-    one_ne_zero]
-  have heq :
-      c * u i * u 1 * (c * u 0 * (if j = 0 then u 1 else u 0)) =
-      c * u i * u 0 * (c * u 1 * (if j = 0 then u 1 else u 0)) := by ring
-  rw [heq]
-  exact GF4.add_self _
+  have hu : u = ![u 0, u 1] := funext fun i => by fin_cases i <;> rfl
+  rw [hu]
+  exact (by decide : ∀ a b c : GF4,
+    (sympTransvection ![a, b] c - 1) * (sympTransvection ![a, b] c - 1) = 0) (u 0) (u 1) c
 
 /-- Every symplectic transvection squares to `1` in `SL₂(𝔽₄)`. -/
 theorem sympTransvectionSL_mul_self (u : Fin 2 → GF4) (c : GF4) :
     sympTransvectionSL u c * sympTransvectionSL u c = 1 := by
   apply Subtype.ext
-  have hsq := sympTransvection_sub_one_sq u c
-  have hchar : ∀ M : Matrix (Fin 2) (Fin 2) GF4, M + M = 0 := fun M => by
-    ext i j; exact GF4.add_self (M i j)
-  have h1 : (sympTransvection u c - 1) * (sympTransvection u c - 1) =
-      sympTransvection u c * sympTransvection u c - 1 := by
-    calc (sympTransvection u c - 1) * (sympTransvection u c - 1)
-        = sympTransvection u c * sympTransvection u c -
-            (sympTransvection u c + sympTransvection u c) + 1 := by noncomm_ring
-      _ = sympTransvection u c * sympTransvection u c + 1 := by rw [hchar, sub_zero]
-      _ = sympTransvection u c * sympTransvection u c - 1 := rfl
-  rw [h1] at hsq
-  exact sub_eq_zero.mp hsq
-
-private theorem exists_sympTransvection_of_trace_zero (M : SL2)
-    (htr : M.val 0 0 + M.val 1 1 = 0) :
-    ∃ (i : Fin 5) (c : GF4), M = sympTransvectionSL (p1Rep i) c := by
-  have hdet := M.property
-  rw [Matrix.det_fin_two] at hdet
-  have hM : M.val = !![M.val 0 0, M.val 0 1; M.val 1 0, M.val 1 1] := by
-    ext r s; fin_cases r <;> fin_cases s <;> rfl
-  have hcheck : ∀ a b c d : GF4, a * d - b * c = 1 → a + d = 0 →
-      ∃ (i : Fin 5) (k : GF4),
-        !![a, b; c, d] = sympTransvection (p1Rep i) k := by
-    decide
-  obtain ⟨i, k, hik⟩ := hcheck (M.val 0 0) (M.val 0 1) (M.val 1 0) (M.val 1 1) hdet htr
-  exact ⟨i, k, Subtype.ext (hM.trans hik)⟩
+  have hu : u = ![u 0, u 1] := funext fun i => by fin_cases i <;> rfl
+  rw [hu]
+  exact (by decide : ∀ a b c : GF4,
+    sympTransvection ![a, b] c * sympTransvection ![a, b] c = 1) (u 0) (u 1) c
 
 /-- **Symplectic transvection generation (length ≤ 2):** every element of `SL₂(𝔽₄)` is a product
 of two symplectic transvections along lines of `ℙ¹(𝔽₄)`. -/
 theorem exists_eq_mul_two_sympTransvections (A : SL2) :
     ∃ (i₁ i₂ : Fin 5) (c₁ c₂ : GF4),
       A = sympTransvectionSL (p1Rep i₁) c₁ * sympTransvectionSL (p1Rep i₂) c₂ := by
-  have hstep : ∃ (i₁ : Fin 5) (c₁ : GF4),
-      (sympTransvectionSL (p1Rep i₁) c₁ * A).val 0 0 +
-        (sympTransvectionSL (p1Rep i₁) c₁ * A).val 1 1 = 0 := by
-    have htr (u : Fin 2 → GF4) (c : GF4) :
-        (sympTransvectionSL u c * A).val 0 0 + (sympTransvectionSL u c * A).val 1 1 =
-        (A.val 0 0 + A.val 1 1) +
-          c * (u 0 * u 1 * (A.val 0 0 + A.val 1 1) + u 0 * u 0 * A.val 1 0 +
-              u 1 * u 1 * A.val 0 1) := by
-      change (sympTransvection u c * A.val) 0 0 + (sympTransvection u c * A.val) 1 1 = _
-      simp only [Matrix.mul_apply, Fin.sum_univ_two, sympTransvection, Matrix.of_apply,
-        ↓reduceIte, Fin.zero_ne_one, one_ne_zero]
-      ring
-    by_cases h10 : A.val 1 0 = 0
-    · by_cases h01 : A.val 0 1 = 0
-      · refine ⟨2, 1, ?_⟩
-        rw [htr]
-        simp only [p1Rep, Matrix.cons_val_zero, Matrix.cons_val_one, h10, h01, mul_one, one_mul,
-          mul_zero, add_zero]
-        exact GF4.add_self _
-      · refine ⟨1, (A.val 0 0 + A.val 1 1) * (A.val 0 1)⁻¹, ?_⟩
-        rw [htr]
-        simp only [p1Rep, Matrix.cons_val_zero, Matrix.cons_val_one, zero_mul, one_mul, zero_add]
-        rw [mul_assoc, inv_mul_cancel₀ h01, mul_one]
-        exact GF4.add_self _
-    · refine ⟨0, (A.val 0 0 + A.val 1 1) * (A.val 1 0)⁻¹, ?_⟩
-      rw [htr]
-      simp only [p1Rep, Matrix.cons_val_zero, Matrix.cons_val_one, mul_zero, zero_mul, one_mul,
-        zero_add, add_zero]
-      rw [mul_assoc, inv_mul_cancel₀ h10, mul_one]
-      exact GF4.add_self _
-  obtain ⟨i₁, c₁, htr⟩ := hstep
-  obtain ⟨i₂, c₂, hM⟩ := exists_sympTransvection_of_trace_zero _ htr
+  have hM : A.val = !![A.val 0 0, A.val 0 1; A.val 1 0, A.val 1 1] :=
+    Matrix.ext fun r s => by fin_cases r <;> fin_cases s <;> rfl
+  obtain ⟨i₁, c₁, htr⟩ := (by decide : ∀ a b c d : GF4, a * d - b * c = 1 →
+      ∃ (i₁ : Fin 5) (c₁ : GF4),
+        (sympTransvection (p1Rep i₁) c₁ * !![a, b; c, d]) 0 0 +
+          (sympTransvection (p1Rep i₁) c₁ * !![a, b; c, d]) 1 1 = 0)
+    _ _ _ _ (by simpa only [Matrix.det_fin_two] using A.property)
+  set B : SL2 := sympTransvectionSL (p1Rep i₁) c₁ * A
+  have hB : B.val = !![B.val 0 0, B.val 0 1; B.val 1 0, B.val 1 1] :=
+    Matrix.ext fun r s => by fin_cases r <;> fin_cases s <;> rfl
+  rw [← hM] at htr
+  obtain ⟨i₂, c₂, hB_eq⟩ := (by decide : ∀ a b c d : GF4, a * d - b * c = 1 → a + d = 0 →
+      ∃ (i₂ : Fin 5) (c₂ : GF4), !![a, b; c, d] = sympTransvection (p1Rep i₂) c₂)
+    (B.val 0 0) (B.val 0 1) (B.val 1 0) (B.val 1 1)
+    (by simpa only [Matrix.det_fin_two] using B.property) htr
   refine ⟨i₁, i₂, c₁, c₂, ?_⟩
-  calc A = (sympTransvectionSL (p1Rep i₁) c₁ * sympTransvectionSL (p1Rep i₁) c₁) * A := by
-        rw [sympTransvectionSL_mul_self, one_mul]
-    _ = sympTransvectionSL (p1Rep i₁) c₁ * (sympTransvectionSL (p1Rep i₁) c₁ * A) :=
-        mul_assoc _ _ _
-    _ = sympTransvectionSL (p1Rep i₁) c₁ * sympTransvectionSL (p1Rep i₂) c₂ := by rw [hM]
+  have hBeq : B = sympTransvectionSL (p1Rep i₂) c₂ := Subtype.ext (hB.trans hB_eq)
+  rw [← hBeq, ← mul_assoc, sympTransvectionSL_mul_self, one_mul]
 
 private theorem actP1Perm_sympTransvection_mem_alternatingGroup (i : Fin 5) (c : GF4) :
     actP1Perm (sympTransvectionSL (p1Rep i) c) ∈ alternatingGroup (Fin 5) := by
-  have hT0 : actP1Perm (sympTransvectionSL (p1Rep 0) 1) ∈ alternatingGroup (Fin 5) := by
-    have heq : actP1Perm (sympTransvectionSL (p1Rep 0) 1) =
-        Equiv.swap (1 : Fin 5) 2 * Equiv.swap (3 : Fin 5) 4 := by
-      refine Perm.ext fun k => ?_
-      change actP1Fun (sympTransvectionSL (p1Rep 0) 1) k = _
-      fin_cases k <;> decide
-    rw [heq]
-    exact Perm.mul_mem_alternatingGroup_of_isSwap ⟨1, 2, by decide, rfl⟩ ⟨3, 4, by decide, rfl⟩
   by_cases hc : c = 0
   · subst hc
-    have h1 : sympTransvectionSL (p1Rep i) 0 = 1 := by
-      apply Subtype.ext
-      ext r s
-      simp [sympTransvectionSL, sympTransvection, Matrix.one_apply]
+    have h1 : sympTransvectionSL (p1Rep i) 0 = 1 :=
+      Subtype.ext (Matrix.ext fun r s => by
+        simp [sympTransvectionSL, sympTransvection, Matrix.one_apply])
     rw [h1, map_one]
     exact one_mem _
-  · let gMat : Fin 5 → GF4 → Matrix (Fin 2) (Fin 2) GF4 := fun j k =>
+  · have hT0 : actP1Perm (sympTransvectionSL (p1Rep 0) 1) ∈ alternatingGroup (Fin 5) := by
+      rw [show actP1Perm (sympTransvectionSL (p1Rep 0) 1) =
+          Equiv.swap (1 : Fin 5) 2 * Equiv.swap (3 : Fin 5) 4 from
+        Perm.ext fun k => by fin_cases k <;> decide]
+      exact Perm.mul_mem_alternatingGroup_of_isSwap ⟨1, 2, by decide, rfl⟩ ⟨3, 4, by decide, rfl⟩
+    let gMat (j : Fin 5) (k : GF4) : Matrix (Fin 2) (Fin 2) GF4 :=
       let s : GF4 := k * k
       let v : Fin 2 → GF4 := if j = 0 then ![0, 1] else ![1, 0]
       !![s * p1Rep j 0, s⁻¹ * v 0; s * p1Rep j 1, s⁻¹ * v 1]
-    have hgdet : ∀ j : Fin 5, ∀ k : GF4, k ≠ 0 → (gMat j k).det = 1 := by
-      intro j k hk
-      fin_cases j <;> cases k <;> first | exact absurd rfl hk | decide
-    let g : SL2 := ⟨gMat i c, hgdet i c hc⟩
-    have hconj : sympTransvectionSL (p1Rep i) c = g * sympTransvectionSL (p1Rep 0) 1 * g⁻¹ := by
-      apply eq_mul_inv_of_mul_eq
-      apply Subtype.ext
-      have hmul : ∀ j : Fin 5, ∀ k : GF4, k ≠ 0 →
-          sympTransvection (p1Rep j) k * gMat j k = gMat j k * sympTransvection (p1Rep 0) 1 := by
-        intro j k hk
-        fin_cases j <;> cases k <;> first | exact absurd rfl hk | decide
-      exact hmul i c hc
-    rw [hconj, map_mul, map_mul, map_inv, Perm.mem_alternatingGroup]
-    rw [map_mul, map_mul, map_inv, Perm.mem_alternatingGroup.mp hT0, mul_one, mul_inv_cancel]
+    let g : SL2 := ⟨gMat i c, (by decide : ∀ j k, k ≠ 0 → (gMat j k).det = 1) i c hc⟩
+    have hconj : sympTransvectionSL (p1Rep i) c = g * sympTransvectionSL (p1Rep 0) 1 * g⁻¹ :=
+      eq_mul_inv_of_mul_eq (Subtype.ext ((by decide : ∀ j k, k ≠ 0 →
+        sympTransvection (p1Rep j) k * gMat j k = gMat j k * sympTransvection (p1Rep 0) 1) i c hc))
+    rw [hconj, map_mul, map_mul, map_inv, Perm.mem_alternatingGroup, map_mul, map_mul, map_inv,
+      Perm.mem_alternatingGroup.mp hT0, mul_one, mul_inv_cancel]
 
 private theorem actP1Perm_mem_alternatingGroup (A : SL2) :
     actP1Perm A ∈ alternatingGroup (Fin 5) := by
@@ -520,12 +385,9 @@ theorem trace_sigmaSL2 : sigmaSL2.val.trace = omega := by decide
 theorem isFiveCycle_sigmaSL2 :
     IsFiveCycle
       ((sl2GF4EquivAlternatingGroup sigmaSL2 : alternatingGroup (Fin 5)) : Perm (Fin 5)) := by
-  have hperm : ((sl2GF4EquivAlternatingGroup sigmaSL2 : alternatingGroup (Fin 5)) : Perm (Fin 5)) =
-      ([0, 1, 4, 2, 3] : List (Fin 5)).formPerm := by
-    refine Perm.ext fun i => ?_
-    change actP1Fun sigmaSL2 i = _
-    fin_cases i <;> decide
-  rw [hperm]
+  rw [show ((sl2GF4EquivAlternatingGroup sigmaSL2 : alternatingGroup (Fin 5)) : Perm (Fin 5)) =
+      ([0, 1, 4, 2, 3] : List (Fin 5)).formPerm from
+    Perm.ext fun i => by fin_cases i <;> decide]
   exact isFiveCycle_formPerm (by decide) rfl
 
 /-- Canonical order-2 transvection `![![1, 1], ![0, 1]] ∈ SL₂(𝔽₄)` (`(0, 1)`-entry is `1`). -/

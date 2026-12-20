@@ -112,17 +112,11 @@ private theorem isCompFactor_of_mulEquiv_mp {S : Type u} {G₁ : Type v} {G₂ :
     IsCompFactor S G₂ := by
   obtain ⟨s, i, hs, ⟨eS⟩⟩ := h
   let s' := mapSubnormalChain e s
-  have hlen : s'.series.length = s.series.length := rfl
-  have hfac : ∀ j : Fin s'.series.length,
-      Nonempty (s.factor (j.cast hlen) ≃* s'.factor j) := fun j => by
-    have hAB : s.series (j.cast hlen).castSucc ≤ s.series (j.cast hlen).succ :=
-      (s.series.step (j.cast hlen)).1
-    have : (((s.series (j.cast hlen).castSucc).map e.toMonoidHom).subgroupOf
-        ((s.series (j.cast hlen).succ).map e.toMonoidHom)).Normal :=
-      subgroup_map_step_normal e.toMonoidHom hAB
-    exact ⟨mapFactorEquiv e.toMonoidHom e.injective hAB⟩
-  refine ⟨s', i.cast hlen.symm, fun j => ?_, ⟨eS.trans (hfac (i.cast hlen.symm)).some⟩⟩
-  have : IsSimpleGroup (s.factor (j.cast hlen)) := hs (j.cast hlen)
+  have hfac (j : Fin s'.series.length) : Nonempty (s.factor (j.cast rfl) ≃* s'.factor j) := by
+    have := subgroup_map_step_normal e.toMonoidHom (s.series.step (j.cast rfl)).1
+    exact ⟨mapFactorEquiv e.toMonoidHom e.injective (s.series.step (j.cast rfl)).1⟩
+  refine ⟨s', i.cast rfl, fun j => ?_, ⟨eS.trans (hfac (i.cast rfl)).some⟩⟩
+  have := hs (j.cast rfl)
   exact (hfac j).some.symm.isSimpleGroup
 
 /-- Composition-factor membership is invariant under group isomorphism `G₁ ≃* G₂`. -/
@@ -137,15 +131,14 @@ theorem isCompFactor_iff_forall_composition {S : Type u} {G : Type v}
     [Group S] [Group G] [Finite G] :
     IsCompFactor S G ↔
       ∀ s : SubnormalChain G, s.IsComposition →
-        ∃ i : Fin s.series.length, Nonempty (S ≃* s.factor i) := by
-  constructor
-  · rintro ⟨s₀, i₀, hs₀, ⟨e₀⟩⟩ s hs
-    obtain ⟨σ, hσ⟩ := jordan_holder_uniqueness s₀ s hs₀ hs
-    exact ⟨σ i₀, ⟨e₀.trans (hσ i₀).some⟩⟩
-  · intro hall
-    obtain ⟨s₀, hs₀⟩ := exists_composition_subnormalChain G
-    obtain ⟨i₀, he⟩ := hall s₀ hs₀
-    exact ⟨s₀, i₀, hs₀, he⟩
+        ∃ i : Fin s.series.length, Nonempty (S ≃* s.factor i) :=
+  ⟨fun ⟨s₀, i₀, hs₀, ⟨e₀⟩⟩ s hs =>
+    let ⟨σ, hσ⟩ := jordan_holder_uniqueness s₀ s hs₀ hs
+    ⟨σ i₀, (hσ i₀).map e₀.trans⟩,
+   fun hall =>
+    let ⟨s₀, hs₀⟩ := exists_composition_subnormalChain G
+    let ⟨i₀, he⟩ := hall s₀ hs₀
+    ⟨s₀, i₀, hs₀, he⟩⟩
 
 /-- A trivial (subsingleton) group has no composition factors. -/
 theorem IsCompFactor.not_subsingleton {S : Type u} {G : Type v}
@@ -186,11 +179,8 @@ private theorem comapQuotient_step {G : Type v} [Group G] (N : Subgroup G) [N.No
     obtain ⟨x, rfl⟩ := QuotientGroup.mk'_surjective N b
     exact ⟨⟨x, hb⟩, rfl⟩
   have hker : ψ.ker =
-      (A.comap (QuotientGroup.mk' N)).subgroupOf (B.comap (QuotientGroup.mk' N)) := by
-    ext ⟨x, hx⟩
-    change QuotientGroup.mk (s := A.subgroupOf B) (⟨QuotientGroup.mk' N x, hx⟩ : B) = 1 ↔ _
-    rw [QuotientGroup.eq_one_iff]
-    rfl
+      (A.comap (QuotientGroup.mk' N)).subgroupOf (B.comap (QuotientGroup.mk' N)) :=
+    Subgroup.ext fun _ => QuotientGroup.eq_one_iff _
   have : ((A.comap (QuotientGroup.mk' N)).subgroupOf (B.comap (QuotientGroup.mk' N))).Normal :=
     hker ▸ MonoidHom.normal_ker ψ
   exact ⟨inferInstance, ⟨(QuotientGroup.quotientMulEquivOfEq hker.symm).trans
@@ -213,13 +203,9 @@ private def pullSubSeries {G : Type v} [Group G] (N : Subgroup G) [N.Normal]
 private theorem liftPull_connect {G : Type v} [Group G] (N : Subgroup G) [N.Normal]
     (sN : SubnormalChain N) (sQ : SubnormalChain (G ⧸ N)) :
     (liftSubSeries N sN).last = (pullSubSeries N sQ).head := by
-  change (sN.series (Fin.last _)).map N.subtype = (sQ.series 0).comap (QuotientGroup.mk' N)
-  have h1 : sN.series (Fin.last _) = ⊤ := sN.last_eq_top
-  have h2 : sQ.series 0 = ⊥ := sQ.head_eq_bot
-  rw [h1, h2, Subgroup.map_top, Subgroup.range_subtype]
-  ext x
-  simp only [Subgroup.mem_comap, Subgroup.mem_bot, QuotientGroup.mk'_apply,
-    QuotientGroup.eq_one_iff]
+  change (sN.series.last).map N.subtype = (sQ.series.head).comap (QuotientGroup.mk' N)
+  rw [sN.last_eq_top, sQ.head_eq_bot, Subgroup.map_top, Subgroup.range_subtype,
+    MonoidHom.comap_bot, QuotientGroup.ker_mk']
 
 private def smashNormalChain {G : Type v} [Group G] (N : Subgroup G) [N.Normal]
     (sN : SubnormalChain N) (sQ : SubnormalChain (G ⧸ N)) : SubnormalChain G where
@@ -245,31 +231,15 @@ private theorem smashNormalChain_factors {G : Type v} [Group G] (N : Subgroup G)
       Nonempty (sQ.factor j ≃* s.factor ((j.natAdd sN.series.length).cast hlen.symm))) := by
   intro s hlen
   refine ⟨fun j => ?_, fun j => ?_⟩
-  · have hAB : sN.series j.castSucc ≤ sN.series j.succ := (sN.series.step j).1
-    have : ((sN.series j.castSucc).map N.subtype |>.subgroupOf
-        ((sN.series j.succ).map N.subtype)).Normal :=
-      subgroup_map_step_normal N.subtype hAB
-    have h0 : (sN.series j.castSucc).map N.subtype =
-        s.series ((j.castAdd sQ.series.length).cast hlen.symm).castSucc :=
-      (RelSeries.smash_castAdd (p := liftSubSeries N sN) (q := pullSubSeries N sQ)
-        (liftPull_connect N sN sQ) j).symm
-    have h1 : (sN.series j.succ).map N.subtype =
-        s.series ((j.castAdd sQ.series.length).cast hlen.symm).succ :=
-      (RelSeries.smash_succ_castAdd (p := liftSubSeries N sN) (q := pullSubSeries N sQ)
-        (liftPull_connect N sN sQ) j).symm
-    exact ⟨(mapFactorEquiv N.subtype Subtype.coe_injective hAB).trans
-      (QuotientGroup.equivQuotientSubgroupOfOfEq h0 h1)⟩
-  · obtain ⟨_, ⟨eQ⟩⟩ := comapQuotient_step N
-      (A := sQ.series j.castSucc) (B := sQ.series j.succ)
-    have h0 : (sQ.series j.castSucc).comap (QuotientGroup.mk' N) =
-        s.series ((j.natAdd sN.series.length).cast hlen.symm).castSucc :=
-      (RelSeries.smash_natAdd (p := liftSubSeries N sN) (q := pullSubSeries N sQ)
-        (liftPull_connect N sN sQ) j).symm
-    have h1 : (sQ.series j.succ).comap (QuotientGroup.mk' N) =
-        s.series ((j.natAdd sN.series.length).cast hlen.symm).succ :=
-      (RelSeries.smash_succ_natAdd (p := liftSubSeries N sN) (q := pullSubSeries N sQ)
-        (liftPull_connect N sN sQ) j).symm
-    exact ⟨eQ.symm.trans (QuotientGroup.equivQuotientSubgroupOfOfEq h0 h1)⟩
+  · have := subgroup_map_step_normal N.subtype (sN.series.step j).1
+    exact ⟨(mapFactorEquiv N.subtype Subtype.coe_injective (sN.series.step j).1).trans
+      (QuotientGroup.equivQuotientSubgroupOfOfEq
+        (RelSeries.smash_castAdd (liftPull_connect N sN sQ) j).symm
+        (RelSeries.smash_succ_castAdd (liftPull_connect N sN sQ) j).symm)⟩
+  · obtain ⟨_, ⟨eQ⟩⟩ := comapQuotient_step N (A := sQ.series j.castSucc) (B := sQ.series j.succ)
+    exact ⟨eQ.symm.trans (QuotientGroup.equivQuotientSubgroupOfOfEq
+      (RelSeries.smash_natAdd (liftPull_connect N sN sQ) j).symm
+      (RelSeries.smash_succ_natAdd (liftPull_connect N sN sQ) j).symm)⟩
 
 /-- Extension closure of composition factors: for a normal subgroup `N` of a finite group `G`,
 `S` is a composition factor of `G` iff `S` is a composition factor of `N` or of `G ⧸ N`. -/
@@ -281,27 +251,19 @@ theorem isCompFactor_of_normal_or_quotient {S : Type u} {G : Type v}
   let s := smashNormalChain N sN sQ
   have hlen : s.series.length = sN.series.length + sQ.series.length := rfl
   obtain ⟨hL, hR⟩ := smashNormalChain_factors N sN sQ
-  have hs : s.IsComposition := fun i => by
-    have hi : i = (i.cast hlen).cast hlen.symm := by ext; rfl
-    rw [hi]
-    exact Fin.addCases (m := sN.series.length) (n := sQ.series.length)
-      (motive := fun k => IsSimpleGroup (s.factor (k.cast hlen.symm)))
-      (fun j => have := hsN j; (hL j).some.symm.isSimpleGroup)
-      (fun j => have := hsQ j; (hR j).some.symm.isSimpleGroup) (i.cast hlen)
-  constructor
-  · intro hS
-    obtain ⟨i, ⟨e⟩⟩ := (isCompFactor_iff_forall_composition.mp hS) s hs
-    have hi : i = (i.cast hlen).cast hlen.symm := by ext; rfl
-    rw [hi] at e
-    exact Fin.addCases (m := sN.series.length) (n := sQ.series.length)
-      (motive := fun k => (S ≃* s.factor (k.cast hlen.symm)) →
-        IsCompFactor S N ∨ IsCompFactor S (G ⧸ N))
+  have hs : s.IsComposition := fun i =>
+    Fin.addCases (motive := fun k => IsSimpleGroup (s.factor (k.cast hlen.symm)))
+      (fun j => @MulEquiv.isSimpleGroup _ _ _ _ (hsN j) (hL j).some.symm)
+      (fun j => @MulEquiv.isSimpleGroup _ _ _ _ (hsQ j) (hR j).some.symm) (i.cast hlen)
+  refine ⟨fun hS => ?_, fun h => ?_⟩
+  · obtain ⟨i, ⟨e⟩⟩ := isCompFactor_iff_forall_composition.mp hS s hs
+    exact Fin.addCases (motive := fun k => (S ≃* s.factor (k.cast hlen.symm)) → _)
       (fun j e' => Or.inl ⟨sN, j, hsN, ⟨e'.trans (hL j).some.symm⟩⟩)
       (fun j e' => Or.inr ⟨sQ, j, hsQ, ⟨e'.trans (hR j).some.symm⟩⟩) (i.cast hlen) e
-  · rintro (hN | hQ)
-    · obtain ⟨j, ⟨e⟩⟩ := (isCompFactor_iff_forall_composition.mp hN) sN hsN
+  · rcases h with hN | hQ
+    · obtain ⟨j, ⟨e⟩⟩ := isCompFactor_iff_forall_composition.mp hN sN hsN
       exact ⟨s, (j.castAdd _).cast hlen.symm, hs, ⟨e.trans (hL j).some⟩⟩
-    · obtain ⟨j, ⟨e⟩⟩ := (isCompFactor_iff_forall_composition.mp hQ) sQ hsQ
+    · obtain ⟨j, ⟨e⟩⟩ := isCompFactor_iff_forall_composition.mp hQ sQ hsQ
       exact ⟨s, (j.natAdd _).cast hlen.symm, hs, ⟨e.trans (hR j).some⟩⟩
 
 /-- Exact composition-factor split along a surjective homomorphism `f : G →* Q`. -/
@@ -325,13 +287,9 @@ theorem isCompFactor_map_quotient_equiv {S : Type u} {G : Type v} [Group S] [Gro
     IsCompFactor S (H ⧸ N.subgroupOf H) ↔ IsCompFactor S (H.map (QuotientGroup.mk' N)) := by
   let φ : H →* G ⧸ N := (QuotientGroup.mk' N).comp H.subtype
   have hker : φ.ker = N.subgroupOf H := by
-    ext ⟨x, hx⟩
-    simp only [MonoidHom.mem_ker, MonoidHom.comp_apply, Subgroup.coe_subtype,
-      QuotientGroup.mk'_apply, QuotientGroup.eq_one_iff, Subgroup.mem_subgroupOf, φ]
+    rw [← MonoidHom.comap_ker, QuotientGroup.ker_mk', Subgroup.subgroupOf]
   have hrange : φ.range = H.map (QuotientGroup.mk' N) := by
-    ext q
-    simp only [MonoidHom.mem_range, MonoidHom.comp_apply, Subgroup.coe_subtype,
-      Subgroup.mem_map, Subtype.exists, exists_prop, φ]
+    rw [MonoidHom.range_comp, Subgroup.range_subtype]
   rw [← isCompFactor_of_mulEquiv (QuotientGroup.quotientMulEquivOfEq hker),
     isCompFactor_of_mulEquiv (QuotientGroup.quotientKerEquivRange φ),
     isCompFactor_of_mulEquiv (MulEquiv.subgroupCongr hrange)]
@@ -341,7 +299,6 @@ theorem isCompFactor_map_quotient_equiv {S : Type u} {G : Type v} [Group S] [Gro
 theorem isCompFactor_quotient_le_iff {S : Type u} {G : Type v}
     [Group S] [Group G] [Finite G] {M R : Subgroup G} [M.Normal] [hR : R.Normal] (hMR : M ≤ R) :
     IsCompFactor S (G ⧸ M) ↔ IsCompFactor S (R ⧸ M.subgroupOf R) ∨ IsCompFactor S (G ⧸ R) := by
-  have : (R.map (QuotientGroup.mk' M)).Normal := hR.map _ (QuotientGroup.mk'_surjective M)
   rw [isCompFactor_of_normal_or_quotient (R.map (QuotientGroup.mk' M)),
     ← isCompFactor_map_quotient_equiv R M,
     isCompFactor_of_mulEquiv (QuotientGroup.quotientQuotientEquivQuotient M R hMR)]

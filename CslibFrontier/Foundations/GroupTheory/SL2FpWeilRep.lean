@@ -12,10 +12,7 @@ public import CslibFrontier.Foundations.GroupTheory.SL2FpPrincipalSeries
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.RepresentationTheory.Basic
 import CslibFrontier.Tactic.SumRing
-import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.NumberTheory.GaussSum
-import Mathlib.NumberTheory.LegendreSymbol.AddCharacter
-import Mathlib.RingTheory.RootsOfUnity.Complex
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.LinearCombination
@@ -42,102 +39,26 @@ private lemma weilAddChar_isPrimitive (p : ℕ) [hp : Fact p.Prime] :
     (weilAddChar p).IsPrimitive :=
   AddChar.zmodChar_primitive_of_primitive_root p (Complex.isPrimitiveRoot_exp p hp.out.ne_zero)
 
-private lemma weilAddChar_ne_zero (p : ℕ) [Fact p.Prime] (a : ZMod p) : weilAddChar p a ≠ 0 :=
-  ((weilAddChar p).val_isUnit a).ne_zero
-
 private noncomputable def weilGaussSum (p : ℕ) [Fact p.Prime] : ℂ :=
   gaussSum (quadCharComplex p) (weilAddChar p)
-
-private lemma weilGaussSum_sq {p : ℕ} [Fact p.Prime] (hp : p ≠ 2) :
-    weilGaussSum p ^ 2 = quadCharComplex p (-1) * (p : ℂ) := by
-  simpa [weilGaussSum, ZMod.card] using
-    gaussSum_sq (quadCharComplex_ne_one p hp) (quadCharComplex_isQuadratic p)
-      (weilAddChar_isPrimitive p)
 
 private lemma weilGaussSum_ne_zero {p : ℕ} [hp : Fact p.Prime] (h2 : p ≠ 2) :
     weilGaussSum p ≠ 0 :=
   gaussSum_ne_zero_of_nontrivial (by simpa [ZMod.card] using hp.out.ne_zero)
     (quadCharComplex_ne_one p h2) (weilAddChar_isPrimitive p)
 
-private lemma sum_sq_eq_sum_one_add_quadChar {p : ℕ} [Fact p.Prime] (hp : p ≠ 2)
-    (f : ZMod p → ℂ) :
-    ∑ x : ZMod p, f (x ^ 2) = ∑ t : ZMod p, (1 + quadCharComplex p t) * f t := by
-  have hchar : ringChar (ZMod p) ≠ 2 := by rw [ZMod.ringChar_zmod_n]; exact hp
-  have h2ne : (2 : ZMod p) ≠ 0 := Ring.two_ne_zero hchar
-  rw [← Finset.sum_fiberwise Finset.univ (fun x : ZMod p => x ^ 2) (fun x => f (x ^ 2))]
-  refine Finset.sum_congr rfl fun t _ => ?_
-  have hfib : ∑ x ∈ Finset.univ.filter (fun x : ZMod p => x ^ 2 = t), f (x ^ 2) =
-      ((Finset.univ.filter (fun x : ZMod p => x ^ 2 = t)).card : ℂ) * f t := by
-    rw [Finset.sum_congr rfl fun x hx => by rw [(Finset.mem_filter.mp hx).2],
-      Finset.sum_const, nsmul_eq_mul]
-  rw [hfib]; congr 1
-  by_cases ht : t = 0
-  · subst ht
-    have hset : Finset.univ.filter (fun x : ZMod p => x ^ 2 = 0) = {0} := by
-      ext x; simp
-    rw [hset, Finset.card_singleton, MulChar.map_zero]; norm_num
-  · by_cases hsq : IsSquare t
-    · obtain ⟨r, hr⟩ := hsq
-      have hr2 : r ^ 2 = t := by rw [sq, ← hr]
-      have hr0 : r ≠ 0 := fun h0 => ht (by rw [← hr2, h0, zero_pow two_ne_zero])
-      have hrneg : r ≠ -r := fun h => hr0 <|
-        (mul_eq_zero.mp (show (2 : ZMod p) * r = 0 by linear_combination h)).resolve_left h2ne
-      have hset : Finset.univ.filter (fun x : ZMod p => x ^ 2 = t) = {r, -r} := by
-        ext x; simp [← hr2, sq_eq_sq_iff_eq_or_eq_neg]
-      rw [hset, Finset.card_pair hrneg, quadCharComplex, MulChar.ringHomComp_apply,
-        (quadraticChar_one_iff_isSquare ht).mpr ⟨r, hr⟩]
-      norm_num
-    · have hset : Finset.univ.filter (fun x : ZMod p => x ^ 2 = t) = ∅ := by
-        ext x; simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.notMem_empty,
-          iff_false]
-        intro hx; exact hsq ⟨x, by rw [← hx, sq]⟩
-      rw [hset, Finset.card_empty, quadCharComplex, MulChar.ringHomComp_apply,
-        quadraticChar_neg_one_iff_not_isSquare.mpr hsq]
-      norm_num
-
-private lemma sum_weilAddChar_mul_sq {p : ℕ} [Fact p.Prime] (hp : p ≠ 2)
-    {a : ZMod p} (ha : a ≠ 0) :
-    ∑ x : ZMod p, weilAddChar p (a * x ^ 2) = quadCharComplex p a * weilGaussSum p := by
-  rw [sum_sq_eq_sum_one_add_quadChar hp (fun t => weilAddChar p (a * t))]
-  simp_rw [add_mul, one_mul, Finset.sum_add_distrib]
-  have hsum0 : ∑ t : ZMod p, weilAddChar p (a * t) = 0 := by
-    simp_rw [mul_comm a]
-    simpa [ha] using AddChar.sum_mulShift (R' := ℂ) a (weilAddChar_isPrimitive p)
-  rw [hsum0, zero_add]
-  have hgs : ∑ t : ZMod p, quadCharComplex p t * weilAddChar p (a * t) =
-      gaussSum (quadCharComplex p) ((weilAddChar p).mulShift a) := by
-    refine Finset.sum_congr rfl fun t _ => ?_
-    simp [AddChar.mulShift_apply, mul_comm]
-  rw [hgs, ← Units.val_mk0 ha, gaussSum_mulShift_eq, (quadCharComplex_isQuadratic p).inv,
-    Units.val_mk0, weilGaussSum]
-
-private lemma sum_weilAddChar_quad {p : ℕ} [Fact p.Prime] (hp : p ≠ 2)
-    {α : ZMod p} (hα : α ≠ 0) (β : ZMod p) :
-    ∑ z : ZMod p, weilAddChar p (α * z ^ 2 + β * z) =
-      weilAddChar p (-(β ^ 2) / (4 * α)) * quadCharComplex p α * weilGaussSum p := by
-  have hchar : ringChar (ZMod p) ≠ 2 := by rw [ZMod.ringChar_zmod_n]; exact hp
-  have h2ne : (2 : ZMod p) ≠ 0 := Ring.two_ne_zero hchar
-  have h4ne : (4 : ZMod p) ≠ 0 := by
-    rw [show (4 : ZMod p) = 2 * 2 by ring]; exact mul_ne_zero h2ne h2ne
-  let u : ZMod p := β / (2 * α)
-  have hshift : ∑ z : ZMod p, weilAddChar p (α * z ^ 2 + β * z) =
-      ∑ w : ZMod p, weilAddChar p (α * (w - u) ^ 2 + β * (w - u)) :=
-    (Fintype.sum_equiv (Equiv.subRight u) _ _ fun _ => rfl).symm
-  rw [hshift]
-  have hcomp : ∀ w : ZMod p,
-      α * (w - u) ^ 2 + β * (w - u) = -(β ^ 2) / (4 * α) + α * w ^ 2 := fun w => by
-    dsimp only [u]; field_simp [h2ne, h4ne, hα]; ring
-  simp_rw [hcomp, AddChar.map_add_eq_mul, ← Finset.mul_sum, sum_weilAddChar_mul_sq hp hα, mul_assoc]
-
-private lemma sl2_det_eq_one {p : ℕ} (g : SL2ZMod p) :
-    g.val 0 0 * g.val 1 1 - g.val 0 1 * g.val 1 0 = 1 := by
-  rw [← Matrix.det_fin_two]; exact g.prop
-
 private lemma sl2_upper_diag_ne_zero {p : ℕ} [Fact p.Prime] {g : SL2ZMod p}
     (hc : g.val 1 0 = 0) : g.val 0 0 * g.val 1 1 = 1 ∧ g.val 0 0 ≠ 0 ∧ g.val 1 1 ≠ 0 := by
-  have hd := sl2_det_eq_one g; rw [hc, mul_zero, sub_zero] at hd
-  exact ⟨hd, fun h => by rw [h, zero_mul] at hd; exact zero_ne_one hd,
-    fun h => by rw [h, mul_zero] at hd; exact zero_ne_one hd⟩
+  have hd : g.val 0 0 * g.val 1 1 - g.val 0 1 * g.val 1 0 = 1 :=
+    Matrix.det_fin_two g.val ▸ g.prop
+  rw [hc, mul_zero, sub_zero] at hd
+  exact ⟨hd, left_ne_zero_of_mul_eq_one hd, right_ne_zero_of_mul_eq_one hd⟩
+
+private def sl2S (p : ℕ) : SL2ZMod p :=
+  ⟨!![0, -1; 1, 0], by simp [Matrix.det_fin_two]⟩
+
+private def sl2U (p : ℕ) (s : ZMod p) : SL2ZMod p :=
+  ⟨!![1, s; 0, 1], by simp [Matrix.det_fin_two]⟩
 
 private noncomputable def weilOp (p : ℕ) [Fact p.Prime] (g : SL2ZMod p) :
     (ZMod p → ℂ) →ₗ[ℂ] (ZMod p → ℂ) where
@@ -154,235 +75,261 @@ private noncomputable def weilOp (p : ℕ) [Fact p.Prime] (g : SL2ZMod p) :
     by_cases hc : g.val 1 0 = 0 <;> simp [hc, mul_add, Finset.sum_add_distrib]
   map_smul' _ _ := funext fun x => by
     by_cases hc : g.val 1 0 = 0
-    · simp only [hc, ↓reduceIte, Pi.smul_apply, smul_eq_mul, RingHom.id_apply]; ring
+    · simp only [hc, ↓reduceIte, Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
+      ring
     · sum_ring [hc, ↓reduceIte, Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
 
-private lemma weilOp_mul_zero_zero {p : ℕ} [Fact p.Prime] {g₁ g₂ : SL2ZMod p}
-    (hc₁ : g₁.val 1 0 = 0) (hc₂ : g₂.val 1 0 = 0) (f : ZMod p → ℂ) (x : ZMod p) :
-    weilOp p (g₁ * g₂) f x = weilOp p g₁ (weilOp p g₂ f) x := by
-  obtain ⟨hd₂, _, _⟩ := sl2_upper_diag_ne_zero hc₂
-  have hc : (g₁ * g₂).val 1 0 = 0 := by
-    simp [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two, hc₁, hc₂]
-  have ha : (g₁ * g₂).val 0 0 = g₁.val 0 0 * g₂.val 0 0 := by
-    simp [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two, hc₂]
-  have hb : (g₁ * g₂).val 0 1 = g₁.val 0 0 * g₂.val 0 1 + g₁.val 0 1 * g₂.val 1 1 := by
-    simp [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two]
-  have hexp : (g₁ * g₂).val 0 0 * (g₁ * g₂).val 0 1 * x ^ 2 =
-      g₁.val 0 0 * g₁.val 0 1 * x ^ 2 + g₂.val 0 0 * g₂.val 0 1 * (g₁.val 0 0 * x) ^ 2 := by
-    rw [ha, hb]; linear_combination g₁.val 0 0 * g₁.val 0 1 * x ^ 2 * hd₂
-  simp only [weilOp, LinearMap.coe_mk, AddHom.coe_mk, hc, hc₁, hc₂, ↓reduceIte]
-  rw [hexp, ha, AddChar.map_add_eq_mul, map_mul,
-    show g₂.val 0 0 * (g₁.val 0 0 * x) = g₁.val 0 0 * g₂.val 0 0 * x by ring]; ring
-
-private lemma weilOp_mul_zero_ne {p : ℕ} [Fact p.Prime] {g₁ g₂ : SL2ZMod p}
-    (hc₁ : g₁.val 1 0 = 0) (hc₂ : g₂.val 1 0 ≠ 0) (f : ZMod p → ℂ) (x : ZMod p) :
-    weilOp p (g₁ * g₂) f x = weilOp p g₁ (weilOp p g₂ f) x := by
+private lemma weilOp_mul_left_upper {p : ℕ} [Fact p.Prime] {g₁ g₂ : SL2ZMod p}
+    (hc₁ : g₁.val 1 0 = 0) : weilOp p (g₁ * g₂) = weilOp p g₁ * weilOp p g₂ := by
+  refine LinearMap.ext fun f => funext fun x => ?_
   obtain ⟨hd₁, ha₁, hd₁0⟩ := sl2_upper_diag_ne_zero hc₁
-  have hc : (g₁ * g₂).val 1 0 = g₁.val 1 1 * g₂.val 1 0 := by
-    simp [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two, hc₁]
-  have hc0 : (g₁ * g₂).val 1 0 ≠ 0 := by rw [hc]; exact mul_ne_zero hd₁0 hc₂
   have ha : (g₁ * g₂).val 0 0 = g₁.val 0 0 * g₂.val 0 0 + g₁.val 0 1 * g₂.val 1 0 := by
     simp [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two]
+  have hb : (g₁ * g₂).val 0 1 = g₁.val 0 0 * g₂.val 0 1 + g₁.val 0 1 * g₂.val 1 1 := by
+    simp [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two]
+  have hc : (g₁ * g₂).val 1 0 = g₁.val 1 1 * g₂.val 1 0 := by
+    simp [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two, hc₁]
   have hd : (g₁ * g₂).val 1 1 = g₁.val 1 1 * g₂.val 1 1 := by
     simp [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two, hc₁]
-  have hχ : quadCharComplex p (g₁.val 1 1) = quadCharComplex p (g₁.val 0 0) := by
-    have h1 : quadCharComplex p (g₁.val 0 0) * quadCharComplex p (g₁.val 1 1) = 1 := by
-      rw [← map_mul, hd₁, map_one]
-    linear_combination quadCharComplex p (g₁.val 0 0) * h1 -
-      quadCharComplex p (g₁.val 1 1) * quadCharComplex_sq p ha₁
-  simp only [weilOp, LinearMap.coe_mk, AddHom.coe_mk, hc₁, hc₂, hc0, ↓reduceIte, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun y _ => ?_
-  have hexp : ((g₁ * g₂).val 1 0)⁻¹ * ((g₁ * g₂).val 0 0 * x ^ 2 - 2 * x * y +
-      (g₁ * g₂).val 1 1 * y ^ 2) = g₁.val 0 0 * g₁.val 0 1 * x ^ 2 +
-      (g₂.val 1 0)⁻¹ * (g₂.val 0 0 * (g₁.val 0 0 * x) ^ 2 - 2 * (g₁.val 0 0 * x) * y +
-        g₂.val 1 1 * y ^ 2) := by
-    rw [hc, ha, hd]; field_simp [hd₁0, hc₂]
-    linear_combination (2 * x * y - g₁.val 0 0 * g₂.val 0 0 * x ^ 2 -
-      g₁.val 0 1 * g₂.val 1 0 * x ^ 2) * hd₁
-  rw [hexp, AddChar.map_add_eq_mul, hc, map_mul, hχ]; ring
-
-private lemma weilOp_mul_ne_zero {p : ℕ} [Fact p.Prime] {g₁ g₂ : SL2ZMod p}
-    (hc₁ : g₁.val 1 0 ≠ 0) (hc₂ : g₂.val 1 0 = 0) (f : ZMod p → ℂ) (x : ZMod p) :
-    weilOp p (g₁ * g₂) f x = weilOp p g₁ (weilOp p g₂ f) x := by
-  obtain ⟨hd₂, ha₂, _⟩ := sl2_upper_diag_ne_zero hc₂
-  have hc : (g₁ * g₂).val 1 0 = g₁.val 1 0 * g₂.val 0 0 := by
-    simp [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two, hc₂]
-  have hc0 : (g₁ * g₂).val 1 0 ≠ 0 := by rw [hc]; exact mul_ne_zero hc₁ ha₂
-  have ha : (g₁ * g₂).val 0 0 = g₁.val 0 0 * g₂.val 0 0 := by
-    simp [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two, hc₂]
-  have hd : (g₁ * g₂).val 1 1 = g₁.val 1 0 * g₂.val 0 1 + g₁.val 1 1 * g₂.val 1 1 := by
-    simp [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two]
-  simp only [weilOp, LinearMap.coe_mk, AddHom.coe_mk, hc₁, hc₂, hc0, ↓reduceIte]
-  rw [Finset.mul_sum, Finset.mul_sum]
-  refine (Fintype.sum_equiv (Equiv.mulLeft₀ (g₂.val 0 0) ha₂) _ _ fun z => ?_).symm
-  have hexp : ((g₁ * g₂).val 1 0)⁻¹ * ((g₁ * g₂).val 0 0 * x ^ 2 - 2 * x * (g₂.val 0 0 * z) +
-      (g₁ * g₂).val 1 1 * (g₂.val 0 0 * z) ^ 2) =
-      (g₁.val 1 0)⁻¹ * (g₁.val 0 0 * x ^ 2 - 2 * x * z + g₁.val 1 1 * z ^ 2) +
-        g₂.val 0 0 * g₂.val 0 1 * z ^ 2 := by
-    rw [hc, ha, hd]; field_simp [hc₁, ha₂]
-    linear_combination g₁.val 1 1 * z ^ 2 * hd₂
-  simp only [Equiv.mulLeft₀_apply]
-  rw [hexp, AddChar.map_add_eq_mul, hc, map_mul (quadCharComplex p)]; ring
-
-private lemma weilOp_mul_ne_ne_rhs {p : ℕ} [Fact p.Prime] {g₁ g₂ : SL2ZMod p}
-    (hc₁ : g₁.val 1 0 ≠ 0) (hc₂ : g₂.val 1 0 ≠ 0) (f : ZMod p → ℂ) (x : ZMod p) :
-    weilOp p g₁ (weilOp p g₂ f) x =
-      quadCharComplex p (g₁.val 1 0 * g₂.val 1 0) / weilGaussSum p ^ 2 *
-        ∑ y : ZMod p, f y * weilAddChar p ((g₁.val 1 0)⁻¹ * g₁.val 0 0 * x ^ 2 +
-          (g₂.val 1 0)⁻¹ * g₂.val 1 1 * y ^ 2) *
-          ∑ z : ZMod p, weilAddChar p (((g₁.val 1 0 * g₂.val 1 0)⁻¹ * (g₁ * g₂).val 1 0) * z ^ 2 +
-            (-2 * ((g₁.val 1 0)⁻¹ * x + (g₂.val 1 0)⁻¹ * y)) * z) := by
-  have hc_eq : (g₁ * g₂).val 1 0 = g₁.val 1 0 * g₂.val 0 0 + g₁.val 1 1 * g₂.val 1 0 := by
-    simp [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two]
-  have hexp (y z : ZMod p) :
-      weilAddChar p ((g₁.val 1 0)⁻¹ * (g₁.val 0 0 * x ^ 2 - 2 * x * z + g₁.val 1 1 * z ^ 2)) *
-        weilAddChar p ((g₂.val 1 0)⁻¹ * (g₂.val 0 0 * z ^ 2 - 2 * z * y + g₂.val 1 1 * y ^ 2)) =
-      weilAddChar p ((g₁.val 1 0)⁻¹ * g₁.val 0 0 * x ^ 2 + (g₂.val 1 0)⁻¹ * g₂.val 1 1 * y ^ 2) *
-        weilAddChar p (((g₁.val 1 0 * g₂.val 1 0)⁻¹ * (g₁ * g₂).val 1 0) * z ^ 2 +
-          (-2 * ((g₁.val 1 0)⁻¹ * x + (g₂.val 1 0)⁻¹ * y)) * z) := by
-    rw [← AddChar.map_add_eq_mul, ← AddChar.map_add_eq_mul]
-    congr 1
-    rw [hc_eq]
-    field_simp [hc₁, hc₂]
+  by_cases hc₂ : g₂.val 1 0 = 0
+  · obtain ⟨hd₂, _, _⟩ := sl2_upper_diag_ne_zero hc₂
+    have hc0 : (g₁ * g₂).val 1 0 = 0 := by rw [hc, hc₂, mul_zero]
+    have ha0 : (g₁ * g₂).val 0 0 = g₁.val 0 0 * g₂.val 0 0 := by rw [ha, hc₂, mul_zero, add_zero]
+    have hexp : (g₁ * g₂).val 0 0 * (g₁ * g₂).val 0 1 * x ^ 2 =
+        g₁.val 0 0 * g₁.val 0 1 * x ^ 2 + g₂.val 0 0 * g₂.val 0 1 * (g₁.val 0 0 * x) ^ 2 := by
+      rw [ha0, hb]
+      linear_combination g₁.val 0 0 * g₁.val 0 1 * x ^ 2 * hd₂
+    simp only [mul_apply_eq_comp, weilOp, LinearMap.coe_mk, AddHom.coe_mk, hc0, hc₁, hc₂,
+      ↓reduceIte]
+    rw [hexp, ha0, AddChar.map_add_eq_mul, map_mul,
+      show g₂.val 0 0 * (g₁.val 0 0 * x) = g₁.val 0 0 * g₂.val 0 0 * x by ring]
     ring
-  calc weilOp p g₁ (weilOp p g₂ f) x
-      = ∑ y : ZMod p, ∑ z : ZMod p,
-          quadCharComplex p (g₁.val 1 0 * g₂.val 1 0) / weilGaussSum p ^ 2 * f y *
-            (weilAddChar p ((g₁.val 1 0)⁻¹ *
-                (g₁.val 0 0 * x ^ 2 - 2 * x * z + g₁.val 1 1 * z ^ 2)) *
-              weilAddChar p ((g₂.val 1 0)⁻¹ *
-                (g₂.val 0 0 * z ^ 2 - 2 * z * y + g₂.val 1 1 * y ^ 2))) := by
-          sum_ring [weilOp, LinearMap.coe_mk, AddHom.coe_mk, hc₁, hc₂, ↓reduceIte,
-            map_mul (quadCharComplex p), div_eq_mul_inv]
-    _ = _ := by
-          simp_rw [hexp]
-          sum_ring
+  · have hc0 : (g₁ * g₂).val 1 0 ≠ 0 := hc ▸ mul_ne_zero hd₁0 hc₂
+    have hχ : quadCharComplex p (g₁.val 1 1) = quadCharComplex p (g₁.val 0 0) :=
+      mul_left_cancel₀ (left_ne_zero_of_mul_eq_one (quadCharComplex_sq p ha₁)) <| by
+        rw [← map_mul, hd₁, map_one, quadCharComplex_sq p ha₁]
+    simp only [mul_apply_eq_comp, weilOp, LinearMap.coe_mk, AddHom.coe_mk, hc₁, hc₂, hc0,
+      ↓reduceIte, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun y _ => ?_
+    have hexp : ((g₁ * g₂).val 1 0)⁻¹ * ((g₁ * g₂).val 0 0 * x ^ 2 - 2 * x * y +
+        (g₁ * g₂).val 1 1 * y ^ 2) = g₁.val 0 0 * g₁.val 0 1 * x ^ 2 +
+        (g₂.val 1 0)⁻¹ * (g₂.val 0 0 * (g₁.val 0 0 * x) ^ 2 - 2 * (g₁.val 0 0 * x) * y +
+          g₂.val 1 1 * y ^ 2) := by
+      rw [hc, ha, hd]
+      field_simp [hd₁0, hc₂]
+      linear_combination (2 * x * y - g₁.val 0 0 * g₂.val 0 0 * x ^ 2 -
+        g₁.val 0 1 * g₂.val 1 0 * x ^ 2) * hd₁
+    rw [hexp, AddChar.map_add_eq_mul, hc, map_mul, hχ]
+    ring
 
-private lemma weilOp_mul_ne_ne_zero {p : ℕ} [Fact p.Prime] (hp : p ≠ 2) {g₁ g₂ : SL2ZMod p}
-    (hc₁ : g₁.val 1 0 ≠ 0) (hc₂ : g₂.val 1 0 ≠ 0) (hc0 : (g₁ * g₂).val 1 0 = 0)
-    (f : ZMod p → ℂ) (x : ZMod p) :
-    weilOp p (g₁ * g₂) f x = weilOp p g₁ (weilOp p g₂ f) x := by
-  have hd₁ := sl2_det_eq_one g₁; have hd₂ := sl2_det_eq_one g₂
-  have h2ne : (2 : ZMod p) ≠ 0 := Ring.two_ne_zero (by rw [ZMod.ringChar_zmod_n]; exact hp)
-  have hc_eq : g₁.val 1 0 * g₂.val 0 0 + g₁.val 1 1 * g₂.val 1 0 = 0 := by
-    simpa [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two] using hc0
-  have ha_eq : (g₁ * g₂).val 0 0 = g₁.val 0 0 * g₂.val 0 0 + g₁.val 0 1 * g₂.val 1 0 := by
-    simp [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two]
-  have hca : g₁.val 1 0 * (g₁ * g₂).val 0 0 + g₂.val 1 0 = 0 := by
-    rw [ha_eq]; linear_combination g₁.val 0 0 * hc_eq - g₂.val 1 0 * hd₁
-  rw [weilOp_mul_ne_ne_rhs hc₁ hc₂]
-  have hinner : ∀ y : ZMod p,
-      ∑ z : ZMod p, weilAddChar p (((g₁.val 1 0 * g₂.val 1 0)⁻¹ * (g₁ * g₂).val 1 0) * z ^ 2 +
-        (-2 * ((g₁.val 1 0)⁻¹ * x + (g₂.val 1 0)⁻¹ * y)) * z) =
-      if y = (g₁ * g₂).val 0 0 * x then (p : ℂ) else 0 := fun y => by
-    have hsimp : ∀ z : ZMod p, ((g₁.val 1 0 * g₂.val 1 0)⁻¹ * (g₁ * g₂).val 1 0) * z ^ 2 +
-        (-2 * ((g₁.val 1 0)⁻¹ * x + (g₂.val 1 0)⁻¹ * y)) * z =
-        z * (-2 * ((g₁.val 1 0)⁻¹ * x + (g₂.val 1 0)⁻¹ * y)) := fun z => by
-      rw [hc0]; ring
-    simp_rw [hsimp]
+private lemma weilOp_mul_right_upper {p : ℕ} [Fact p.Prime] {g₁ g₂ : SL2ZMod p}
+    (hc₂ : g₂.val 1 0 = 0) : weilOp p (g₁ * g₂) = weilOp p g₁ * weilOp p g₂ := by
+  by_cases hc₁ : g₁.val 1 0 = 0
+  · exact weilOp_mul_left_upper hc₁
+  · refine LinearMap.ext fun f => funext fun x => ?_
+    obtain ⟨hd₂, ha₂, _⟩ := sl2_upper_diag_ne_zero hc₂
+    have ha : (g₁ * g₂).val 0 0 = g₁.val 0 0 * g₂.val 0 0 := by
+      simp [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two, hc₂]
+    have hc : (g₁ * g₂).val 1 0 = g₁.val 1 0 * g₂.val 0 0 := by
+      simp [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two, hc₂]
+    have hd : (g₁ * g₂).val 1 1 = g₁.val 1 0 * g₂.val 0 1 + g₁.val 1 1 * g₂.val 1 1 := by
+      simp [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two]
+    have hc0 : (g₁ * g₂).val 1 0 ≠ 0 := hc ▸ mul_ne_zero hc₁ ha₂
+    simp only [mul_apply_eq_comp, weilOp, LinearMap.coe_mk, AddHom.coe_mk, hc₁, hc₂, hc0,
+      ↓reduceIte, Finset.mul_sum]
+    refine (Fintype.sum_equiv (Equiv.mulLeft₀ (g₂.val 0 0) ha₂) _ _ fun z => ?_).symm
+    have hexp : ((g₁ * g₂).val 1 0)⁻¹ * ((g₁ * g₂).val 0 0 * x ^ 2 - 2 * x * (g₂.val 0 0 * z) +
+        (g₁ * g₂).val 1 1 * (g₂.val 0 0 * z) ^ 2) =
+        (g₁.val 1 0)⁻¹ * (g₁.val 0 0 * x ^ 2 - 2 * x * z + g₁.val 1 1 * z ^ 2) +
+          g₂.val 0 0 * g₂.val 0 1 * z ^ 2 := by
+      rw [hc, ha, hd]
+      field_simp [hc₁, ha₂]
+      linear_combination g₁.val 1 1 * z ^ 2 * hd₂
+    simp only [Equiv.mulLeft₀_apply]
+    rw [hexp, AddChar.map_add_eq_mul, hc, map_mul (quadCharComplex p)]
+    ring
+
+private lemma weilOp_one (p : ℕ) [Fact p.Prime] : weilOp p 1 = 1 :=
+  LinearMap.ext fun f => funext fun x => by simp [weilOp, map_one, AddChar.map_zero_eq_one]
+
+private lemma weilOp_S_apply {p : ℕ} [Fact p.Prime] (h : ZMod p → ℂ) (u : ZMod p) :
+    weilOp p (sl2S p) h u =
+      (1 / weilGaussSum p) * ∑ y : ZMod p, weilAddChar p (-(2 * u * y)) * h y := by
+  simp [weilOp, sl2S, map_one]
+
+private lemma weilOp_S_mul_S {p : ℕ} [Fact p.Prime] (hp : p ≠ 2) :
+    weilOp p (sl2S p * sl2S p) = weilOp p (sl2S p) * weilOp p (sl2S p) := by
+  refine LinearMap.ext fun f => funext fun x => ?_
+  have h2ne : (2 : ZMod p) ≠ 0 := Ring.two_ne_zero ((ZMod.ringChar_zmod_n p).trans_ne hp)
+  have hSS : (sl2S p * sl2S p).val = !![-1, 0; 0, -1] := by
+    ext i j
+    rw [Matrix.SpecialLinearGroup.coe_mul]
+    fin_cases i <;> fin_cases j <;> simp [sl2S, Matrix.mul_apply, Fin.sum_univ_two]
+  have hrhs : (weilOp p (sl2S p) * weilOp p (sl2S p)) f x =
+      1 / weilGaussSum p ^ 2 * ∑ z : ZMod p, f z *
+        ∑ y : ZMod p, weilAddChar p (y * (-2 * (x + z))) := by
+    rw [show (weilOp p (sl2S p) * weilOp p (sl2S p)) f x =
+        ∑ z : ZMod p, ∑ y : ZMod p, 1 / weilGaussSum p ^ 2 * f z *
+          (weilAddChar p (-(2 * x * y)) * weilAddChar p (-(2 * y * z))) by
+      sum_ring [mul_apply_eq_comp, weilOp_S_apply, div_eq_mul_inv]]
+    simp_rw [← AddChar.map_add_eq_mul,
+      show ∀ y z : ZMod p, -(2 * x * y) + -(2 * y * z) = y * (-2 * (x + z)) from fun _ _ => by ring]
+    sum_ring
+  have hinner (z : ZMod p) :
+      ∑ y : ZMod p, weilAddChar p (y * (-2 * (x + z))) = if z = -x then (p : ℂ) else 0 := by
     rw [AddChar.sum_mulShift _ (weilAddChar_isPrimitive p), ZMod.card]
-    have hiff : -2 * ((g₁.val 1 0)⁻¹ * x + (g₂.val 1 0)⁻¹ * y) = 0 ↔
-        y = (g₁ * g₂).val 0 0 * x := by
-      rw [mul_eq_zero, or_iff_right (neg_ne_zero.mpr h2ne)]
-      constructor <;> intro h
-      · have h1 : g₂.val 1 0 * x + g₁.val 1 0 * y = 0 := by
-          have := congrArg (· * (g₁.val 1 0 * g₂.val 1 0)) h
-          field_simp [hc₁, hc₂] at this; linear_combination this
-        exact sub_eq_zero.mp ((mul_eq_zero.mp (show g₁.val 1 0 * (y - (g₁ * g₂).val 0 0 * x) = 0 by
-          linear_combination h1 - x * hca)).resolve_left hc₁)
-      · rw [h]; field_simp [hc₁, hc₂]; linear_combination x * hca
+    have hiff : -2 * (x + z) = 0 ↔ z = -x := by
+      rw [mul_eq_zero, or_iff_right (neg_ne_zero.mpr h2ne), add_eq_zero_iff_eq_neg']
     simp only [hiff, apply_ite Nat.cast, Nat.cast_zero]
+  rw [hrhs]
   simp_rw [hinner, mul_ite, mul_zero]
-  simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-  have hb_eq : (g₁ * g₂).val 0 1 = g₁.val 0 0 * g₂.val 0 1 + g₁.val 0 1 * g₂.val 1 1 := by
-    simp [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two]
-  have hexp : (g₁.val 1 0)⁻¹ * g₁.val 0 0 * x ^ 2 +
-      (g₂.val 1 0)⁻¹ * g₂.val 1 1 * ((g₁ * g₂).val 0 0 * x) ^ 2 =
-      (g₁ * g₂).val 0 0 * (g₁ * g₂).val 0 1 * x ^ 2 := by
-    have ha' : (g₁ * g₂).val 0 0 = -g₂.val 1 0 * (g₁.val 1 0)⁻¹ := by
-      field_simp [hc₁]; linear_combination hca
-    rw [ha', hb_eq]; field_simp [hc₁, hc₂]
-    linear_combination (g₁.val 0 0 * g₂.val 1 1 * x ^ 2) * hc_eq -
-      (g₁.val 0 0 * g₁.val 1 0 * x ^ 2) * hd₂ - (g₂.val 1 0 * g₂.val 1 1 * x ^ 2) * hd₁
-  have hχ : quadCharComplex p (g₁.val 1 0 * g₂.val 1 0) / weilGaussSum p ^ 2 * (p : ℂ) =
-      quadCharComplex p ((g₁ * g₂).val 0 0) := by
-    have hneg : -(g₁.val 1 0 * g₂.val 1 0) = g₁.val 1 0 ^ 2 * (g₁ * g₂).val 0 0 := by
-      linear_combination -g₁.val 1 0 * hca
-    have hχneg := quadCharComplex_sq p (show (-1 : ZMod p) ≠ 0 from neg_ne_zero.mpr one_ne_zero)
-    have hp0 : (p : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : p.Prime).ne_zero
-    rw [weilGaussSum_sq hp]
-    have h1 : quadCharComplex p (g₁.val 1 0 * g₂.val 1 0) * quadCharComplex p (-1) =
-        quadCharComplex p ((g₁ * g₂).val 0 0) := by
-      rw [← map_mul, mul_neg_one, hneg, sq, map_mul, map_mul, quadCharComplex_sq p hc₁, one_mul]
-    field_simp [hp0, (show quadCharComplex p (-1) ≠ 0 from fun h => by
-      rw [h, zero_mul] at hχneg; exact zero_ne_one hχneg)]
-    linear_combination h1 * quadCharComplex p (-1) -
-      quadCharComplex p (g₁.val 1 0 * g₂.val 1 0) * hχneg
-  simp only [weilOp, LinearMap.coe_mk, AddHom.coe_mk, hc0, ↓reduceIte, hexp]
-  rw [← hχ]; ring
+  simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte, weilOp, LinearMap.coe_mk,
+    AddHom.coe_mk, hSS, Matrix.of_apply, Matrix.cons_val', Matrix.cons_val_zero,
+    Matrix.cons_val_one, mul_zero, zero_mul, AddChar.map_zero_eq_one, mul_one, neg_one_mul]
+  have hgs : weilGaussSum p ^ 2 = quadCharComplex p (-1) * (p : ℂ) := by
+    simpa [weilGaussSum, ZMod.card] using gaussSum_sq (quadCharComplex_ne_one p hp)
+      (quadCharComplex_isQuadratic p) (weilAddChar_isPrimitive p)
+  have hχneg := quadCharComplex_sq p (neg_ne_zero.mpr one_ne_zero)
+  rw [hgs]
+  field_simp [Nat.cast_ne_zero.mpr (Fact.out : p.Prime).ne_zero, left_ne_zero_of_mul_eq_one hχneg]
+  linear_combination f (-x) * hχneg
 
-private lemma weilOp_mul_ne_ne_ne {p : ℕ} [Fact p.Prime] (hp : p ≠ 2) {g₁ g₂ : SL2ZMod p}
-    (hc₁ : g₁.val 1 0 ≠ 0) (hc₂ : g₂.val 1 0 ≠ 0) (hc0 : (g₁ * g₂).val 1 0 ≠ 0)
-    (f : ZMod p → ℂ) (x : ZMod p) :
-    weilOp p (g₁ * g₂) f x = weilOp p g₁ (weilOp p g₂ f) x := by
-  have hd₁ := sl2_det_eq_one g₁; have hd₂ := sl2_det_eq_one g₂
-  have h2ne : (2 : ZMod p) ≠ 0 := Ring.two_ne_zero (by rw [ZMod.ringChar_zmod_n]; exact hp)
-  have h4ne : (4 : ZMod p) ≠ 0 := by
-    rw [show (4 : ZMod p) = 2 * 2 by ring]; exact mul_ne_zero h2ne h2ne
-  have hGne : weilGaussSum p ≠ 0 := weilGaussSum_ne_zero hp
-  set c := (g₁ * g₂).val 1 0
-  have hc_eq : c = g₁.val 1 0 * g₂.val 0 0 + g₁.val 1 1 * g₂.val 1 0 := by
-    simp [c, Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two]
-  have ha_eq : (g₁ * g₂).val 0 0 = g₁.val 0 0 * g₂.val 0 0 + g₁.val 0 1 * g₂.val 1 0 := by
-    simp [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two]
-  have hd_eq : (g₁ * g₂).val 1 1 = g₁.val 1 0 * g₂.val 0 1 + g₁.val 1 1 * g₂.val 1 1 := by
-    simp [Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two]
-  have hα : (g₁.val 1 0 * g₂.val 1 0)⁻¹ * c ≠ 0 :=
-    mul_ne_zero (inv_ne_zero (mul_ne_zero hc₁ hc₂)) hc0
-  have hχ : quadCharComplex p (g₁.val 1 0 * g₂.val 1 0) *
-      quadCharComplex p ((g₁.val 1 0 * g₂.val 1 0)⁻¹ * c) = quadCharComplex p c := by
-    rw [← map_mul, ← mul_assoc, mul_inv_cancel₀ (mul_ne_zero hc₁ hc₂), one_mul]
-  rw [weilOp_mul_ne_ne_rhs hc₁ hc₂]
-  have hc0' : (g₁ * g₂).val 1 0 ≠ 0 := hc0
-  simp only [weilOp, LinearMap.coe_mk, AddHom.coe_mk, hc0', ↓reduceIte]
-  rw [Finset.mul_sum, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun y _ => ?_
-  rw [sum_weilAddChar_quad hp hα]
-  have hexp : (g₁.val 1 0)⁻¹ * g₁.val 0 0 * x ^ 2 + (g₂.val 1 0)⁻¹ * g₂.val 1 1 * y ^ 2 +
-      -((-2 * ((g₁.val 1 0)⁻¹ * x + (g₂.val 1 0)⁻¹ * y)) ^ 2) /
-        (4 * ((g₁.val 1 0 * g₂.val 1 0)⁻¹ * c)) =
-      c⁻¹ * ((g₁ * g₂).val 0 0 * x ^ 2 - 2 * x * y + (g₁ * g₂).val 1 1 * y ^ 2) := by
-    rw [ha_eq, hd_eq]; field_simp [hc₁, hc₂, hc0, h4ne]
-    linear_combination (4 * g₂.val 1 0 ^ 2 * x ^ 2) * hd₁ +
-      (4 * g₁.val 1 0 ^ 2 * y ^ 2) * hd₂ +
-      (4 * g₂.val 1 0 * g₁.val 0 0 * x ^ 2 + 4 * g₁.val 1 0 * g₂.val 1 1 * y ^ 2) * hc_eq
-  calc _ = (quadCharComplex p c / weilGaussSum p) *
-        weilAddChar p (c⁻¹ * ((g₁ * g₂).val 0 0 * x ^ 2 - 2 * x * y +
-          (g₁ * g₂).val 1 1 * y ^ 2)) * f y := by ring
-    _ = _ := by
-        rw [← hexp, AddChar.map_add_eq_mul, ← hχ]; field_simp [hGne]
+private lemma weilOp_S_mul_unip_mul_S {p : ℕ} [Fact p.Prime] (hp : p ≠ 2) {s : ZMod p}
+    (hs : s ≠ 0) :
+    weilOp p (sl2S p * sl2U p s * sl2S p) =
+      weilOp p (sl2S p) * weilOp p (sl2U p s) * weilOp p (sl2S p) := by
+  refine LinearMap.ext fun f => funext fun x => ?_
+  have hchar : ringChar (ZMod p) ≠ 2 := (ZMod.ringChar_zmod_n p).trans_ne hp
+  have hSuS : (sl2S p * sl2U p s * sl2S p).val = !![-1, 0; s, -1] := by
+    ext i j
+    rw [Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_mul]
+    fin_cases i <;> fin_cases j <;> simp [sl2S, sl2U, Matrix.mul_apply, Fin.sum_univ_two]
+  have hU_app (h : ZMod p → ℂ) (u : ZMod p) :
+      weilOp p (sl2U p s) h u = weilAddChar p (s * u ^ 2) * h u := by
+    simp [weilOp, sl2U, map_one]
+  have hrhs : (weilOp p (sl2S p) * weilOp p (sl2U p s) * weilOp p (sl2S p)) f x =
+      1 / weilGaussSum p ^ 2 * ∑ z : ZMod p, f z *
+        ∑ y : ZMod p, weilAddChar p (s * y ^ 2 + (-2 * (x + z)) * y) := by
+    rw [show (weilOp p (sl2S p) * weilOp p (sl2U p s) * weilOp p (sl2S p)) f x =
+        ∑ z : ZMod p, ∑ y : ZMod p, 1 / weilGaussSum p ^ 2 * f z *
+          (weilAddChar p (-(2 * x * y)) *
+            (weilAddChar p (s * y ^ 2) * weilAddChar p (-(2 * y * z)))) by
+      sum_ring [mul_apply_eq_comp, weilOp_S_apply, hU_app, div_eq_mul_inv]]
+    simp_rw [← AddChar.map_add_eq_mul,
+      show ∀ y z : ZMod p, -(2 * x * y) + (s * y ^ 2 + -(2 * y * z)) =
+        s * y ^ 2 + (-2 * (x + z)) * y from fun _ _ => by ring]
+    sum_ring
+  have hsq : ∑ w : ZMod p, weilAddChar p (s * w ^ 2) = quadCharComplex p s * weilGaussSum p := by
+    rw [← Finset.sum_fiberwise Finset.univ (fun w : ZMod p => w ^ 2)
+      (fun w => weilAddChar p (s * w ^ 2))]
+    have hfib (t : ZMod p) :
+        ∑ w ∈ Finset.univ.filter (fun w : ZMod p => w ^ 2 = t), weilAddChar p (s * w ^ 2) =
+          weilAddChar p (s * t) + quadCharComplex p t * weilAddChar p (s * t) := by
+      rw [Finset.sum_congr rfl fun w hw => by rw [(Finset.mem_filter.mp hw).2],
+        Finset.sum_const, nsmul_eq_mul]
+      have hcard := congrArg (Int.cast (R := ℂ)) (quadraticChar_card_sqrts (F := ZMod p) hchar t)
+      simp only [Set.toFinset_ofPred, Int.cast_natCast, Int.cast_add, Int.cast_one] at hcard
+      rw [hcard, add_comm, add_mul, one_mul, quadCharComplex, MulChar.ringHomComp_apply, eq_intCast]
+    simp_rw [hfib, Finset.sum_add_distrib]
+    have hsum0 : ∑ t : ZMod p, weilAddChar p (s * t) = 0 := by
+      simp_rw [mul_comm s]
+      simpa [hs] using AddChar.sum_mulShift (R' := ℂ) s (weilAddChar_isPrimitive p)
+    rw [hsum0, zero_add, show ∑ t : ZMod p, quadCharComplex p t * weilAddChar p (s * t) =
+        gaussSum (quadCharComplex p) ((weilAddChar p).mulShift s) from
+      Finset.sum_congr rfl fun t _ => by simp [AddChar.mulShift_apply, mul_comm],
+      ← Units.val_mk0 hs, gaussSum_mulShift_eq, (quadCharComplex_isQuadratic p).inv,
+      Units.val_mk0, weilGaussSum]
+  rw [hrhs]
+  simp only [weilOp, LinearMap.coe_mk, AddHom.coe_mk, hSuS, Matrix.of_apply, Matrix.cons_val',
+    Matrix.cons_val_zero, Matrix.cons_val_one, hs, ↓reduceIte, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun z _ => ?_
+  have hcomp (w : ZMod p) :
+      s * (w + (x + z) / s) ^ 2 + (-2 * (x + z)) * (w + (x + z) / s) =
+      s⁻¹ * (-1 * x ^ 2 - 2 * x * z + -1 * z ^ 2) + s * w ^ 2 := by
+    field_simp [hs]
+    ring
+  rw [← Fintype.sum_equiv (Equiv.addRight ((x + z) / s)) _ _ fun _ => rfl]
+  simp_rw [Equiv.coe_addRight, hcomp, AddChar.map_add_eq_mul, ← Finset.mul_sum, hsq]
+  field_simp [weilGaussSum_ne_zero hp]
+
+private theorem weilOp_mul {p : ℕ} [Fact p.Prime] (hp : p ≠ 2) (g₁ g₂ : SL2ZMod p) :
+    weilOp p (g₁ * g₂) = weilOp p g₁ * weilOp p g₂ := by
+  by_cases hc₁ : g₁.val 1 0 = 0
+  · exact weilOp_mul_left_upper hc₁
+  by_cases hc₂ : g₂.val 1 0 = 0
+  · exact weilOp_mul_right_upper hc₂
+  have hbruhat {g : SL2ZMod p} (hc : g.val 1 0 ≠ 0) :
+      ∃ u v : SL2ZMod p, u.val 1 0 = 0 ∧ v.val 1 0 = 0 ∧ g = u * sl2S p * v := by
+    let u : SL2ZMod p := sl2U p (g.val 0 0 * (g.val 1 0)⁻¹)
+    let v : SL2ZMod p :=
+      ⟨!![g.val 1 0, g.val 1 1; 0, (g.val 1 0)⁻¹], by simp [Matrix.det_fin_two, hc]⟩
+    refine ⟨u, v, rfl, rfl, Subtype.ext ?_⟩
+    rw [Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_mul]
+    have hdet : g.val 0 0 * g.val 1 1 - g.val 0 1 * g.val 1 0 = 1 :=
+      Matrix.det_fin_two g.val ▸ g.prop
+    ext i j
+    fin_cases i <;> fin_cases j <;>
+      simp [u, v, sl2S, sl2U, Matrix.mul_apply, Fin.sum_univ_two, hc]
+    linear_combination -(g.val 1 0)⁻¹ * hdet - g.val 0 1 * mul_inv_cancel₀ hc
+  obtain ⟨u₁, v₁, hu₁, hv₁, rfl⟩ := hbruhat hc₁
+  obtain ⟨u₂, v₂, hu₂, hv₂, rfl⟩ := hbruhat hc₂
+  set b := v₁ * u₂
+  have hb : b.val 1 0 = 0 := by
+    simp [b, Matrix.SpecialLinearGroup.coe_mul, Matrix.mul_apply, Fin.sum_univ_two, hv₁, hu₂]
+  obtain ⟨hd, _, _⟩ := sl2_upper_diag_ne_zero hb
+  let D₁ : SL2ZMod p := ⟨!![b.val 0 0, 0; 0, b.val 1 1], by simp [Matrix.det_fin_two, hd]⟩
+  let D₂ : SL2ZMod p := ⟨!![b.val 1 1, 0; 0, b.val 0 0], by simp [Matrix.det_fin_two, mul_comm, hd]⟩
+  let s : ZMod p := b.val 1 1 * b.val 0 1
+  have hb_eq : b = D₁ * sl2U p s := Subtype.ext <| by
+    rw [Matrix.SpecialLinearGroup.coe_mul D₁ (sl2U p s)]
+    ext i j
+    fin_cases i <;> fin_cases j <;> simp [D₁, sl2U, s, Matrix.mul_apply, Fin.sum_univ_two, hb]
+    linear_combination -b.val 0 1 * hd
+  have hSD : sl2S p * D₁ = D₂ * sl2S p := Subtype.ext <| by
+    rw [Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_mul]
+    ext i j
+    fin_cases i <;> fin_cases j <;> simp [sl2S, D₁, D₂, Matrix.mul_apply, Fin.sum_univ_two]
+  have hSuS_op : weilOp p (sl2S p * sl2U p s * sl2S p) =
+      weilOp p (sl2S p) * weilOp p (sl2U p s) * weilOp p (sl2S p) := by
+    by_cases hs : s = 0
+    · rw [show sl2U p s = 1 from Subtype.ext <| Matrix.ext fun i j => by
+          fin_cases i <;> fin_cases j <;> simp [sl2U, hs],
+        mul_one, weilOp_one, mul_one, weilOp_S_mul_S hp]
+    · exact weilOp_S_mul_unip_mul_S hp hs
+  have hprod : u₁ * sl2S p * v₁ * (u₂ * sl2S p * v₂) =
+      u₁ * (D₂ * ((sl2S p * sl2U p s * sl2S p) * v₂)) := by
+    simp only [mul_assoc]
+    rw [← mul_assoc v₁ u₂, show v₁ * u₂ = b from rfl, hb_eq, mul_assoc D₁,
+      ← mul_assoc (sl2S p) D₁, hSD]
+    simp only [mul_assoc]
+  have hSD_op : weilOp p D₂ * weilOp p (sl2S p) = weilOp p (sl2S p) * weilOp p D₁ :=
+    (weilOp_mul_left_upper (g₁ := D₂) rfl).symm.trans (hSD ▸ weilOp_mul_right_upper (g₂ := D₁) rfl)
+  have hb_op : weilOp p D₁ * weilOp p (sl2U p s) = weilOp p v₁ * weilOp p u₂ :=
+    (weilOp_mul_left_upper (g₁ := D₁) rfl).symm.trans (hb_eq ▸ weilOp_mul_left_upper hv₁)
+  rw [hprod, weilOp_mul_left_upper hu₁, weilOp_mul_left_upper (g₁ := D₂) rfl,
+    weilOp_mul_right_upper hv₂, hSuS_op, mul_assoc u₁, mul_assoc u₂, weilOp_mul_left_upper hu₁,
+    weilOp_mul_right_upper hv₁, weilOp_mul_left_upper hu₂, weilOp_mul_right_upper hv₂]
+  simp only [mul_assoc]
+  rw [← mul_assoc (weilOp p D₂), hSD_op, mul_assoc (weilOp p (sl2S p)),
+    ← mul_assoc (weilOp p D₁), hb_op]
+  simp only [mul_assoc]
 
 private noncomputable def weilRep (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) :
     Representation ℂ (SL2ZMod p) (ZMod p → ℂ) where
   toFun := weilOp p
-  map_one' := LinearMap.ext fun f => funext fun x => by
-    simp [weilOp, map_one, AddChar.map_zero_eq_one]
-  map_mul' g₁ g₂ := LinearMap.ext fun f => funext fun x => by
-    by_cases hc₁ : g₁.val 1 0 = 0 <;> by_cases hc₂ : g₂.val 1 0 = 0
-    · exact weilOp_mul_zero_zero hc₁ hc₂ f x
-    · exact weilOp_mul_zero_ne hc₁ hc₂ f x
-    · exact weilOp_mul_ne_zero hc₁ hc₂ f x
-    · by_cases hc0 : (g₁ * g₂).val 1 0 = 0
-      · exact weilOp_mul_ne_ne_zero hp hc₁ hc₂ hc0 f x
-      · exact weilOp_mul_ne_ne_ne hp hc₁ hc₂ hc0 f x
+  map_one' := weilOp_one p
+  map_mul' := weilOp_mul hp
 
 private def oddFunSubmodule (p : ℕ) : Submodule ℂ (ZMod p → ℂ) where
   carrier := {f | ∀ x, f (-x) = -f x}
   add_mem' {f g} hf hg x := by
-    simp only [Set.mem_ofPred_eq, Pi.add_apply] at hf hg ⊢; rw [hf, hg, neg_add]
+    simp only [Set.mem_ofPred_eq, Pi.add_apply] at hf hg ⊢
+    rw [hf, hg, neg_add]
   zero_mem' _ := by simp
   smul_mem' r {f} hf x := by
-    simp only [Set.mem_ofPred_eq, Pi.smul_apply, smul_eq_mul] at hf ⊢; rw [hf]; ring
+    simp only [Set.mem_ofPred_eq, Pi.smul_apply, smul_eq_mul] at hf ⊢
+    rw [hf]
+    ring
 
 private noncomputable def oddWeilSubrep (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) :
     Subrepresentation (weilRep p hp) where
@@ -394,7 +341,8 @@ private noncomputable def oddWeilSubrep (p : ℕ) [Fact p.Prime] (hp : p ≠ 2) 
     · simp only [weilOp, LinearMap.coe_mk, AddHom.coe_mk, hc, ↓reduceIte, neg_sq, mul_neg, hodd]
     · simp only [weilOp, LinearMap.coe_mk, AddHom.coe_mk, hc, ↓reduceIte]
       rw [← mul_neg, ← Finset.sum_neg_distrib]
-      congr 1; refine (Fintype.sum_equiv (Equiv.neg (ZMod p)) _ _ fun y => ?_).symm
+      congr 1
+      refine (Fintype.sum_equiv (Equiv.neg (ZMod p)) _ _ fun y => ?_).symm
       simp only [Equiv.neg_apply, neg_sq, mul_neg, neg_mul, sub_neg_eq_add, hodd]
       rw [show g.val 0 0 * x ^ 2 + -(2 * x * y) + g.val 1 1 * y ^ 2 =
         g.val 0 0 * x ^ 2 - 2 * x * y + g.val 1 1 * y ^ 2 by ring]
@@ -408,18 +356,16 @@ private def oddFunEquiv (p : ℕ) [hp : Fact p.Prime] (h2 : p ≠ 2) :
       else if hx : x.val ≤ (p - 1) / 2 then v ⟨x.val - 1, by omega⟩
       else -v ⟨p - x.val - 1, by have := ZMod.val_lt x; omega⟩, fun x => by
         by_cases hx : x = 0
-        · subst hx; simp
+        · simp [hx]
         · have : NeZero x := ⟨hx⟩
           have hx0 : x.val ≠ 0 := (ZMod.val_eq_zero x).not.mpr hx
           have hnx0 : (-x).val ≠ 0 := (ZMod.val_eq_zero (-x)).not.mpr (neg_ne_zero.mpr hx)
           have hval : (-x).val = p - x.val := ZMod.val_neg_of_ne_zero x
           have hlt : x.val < p := ZMod.val_lt x
           by_cases hle : x.val ≤ (p - 1) / 2
-          · have hnle : ¬(-x).val ≤ (p - 1) / 2 := by omega
-            simp only [hx0, hnx0, hle, hnle, ↓reduceDIte]
+          · simp only [hx0, hnx0, hle, show ¬(-x).val ≤ (p - 1) / 2 by omega, ↓reduceDIte]
             exact congrArg (fun i => -v i) (Fin.ext (by dsimp only; omega))
-          · have hnle : (-x).val ≤ (p - 1) / 2 := by omega
-            simp only [hx0, hnx0, hle, hnle, ↓reduceDIte, neg_neg]
+          · simp only [hx0, hnx0, hle, show (-x).val ≤ (p - 1) / 2 by omega, ↓reduceDIte, neg_neg]
             exact congrArg v (Fin.ext (by dsimp only; omega))⟩
     map_add' _ _ := rfl
     map_smul' _ _ := rfl
@@ -427,140 +373,90 @@ private def oddFunEquiv (p : ℕ) [hp : Fact p.Prime] (h2 : p ≠ 2) :
       have hlt : x.val < p := ZMod.val_lt x
       by_cases hx0 : x.val = 0
       · have hx : x = 0 := (ZMod.val_eq_zero x).mp hx0
-        have hf0 : f.val 0 = 0 := by
-          have h := f.prop 0; rw [neg_zero] at h
-          exact (mul_eq_zero.mp (show (2 : ℂ) * f.val 0 = 0 by linear_combination h)).resolve_left
-            two_ne_zero
+        have hf0 : f.val 0 = 0 :=
+          CharZero.eq_neg_self_iff.mp (by simpa only [neg_zero] using f.prop 0)
         simp [hx, hf0]
       · by_cases hle : x.val ≤ (p - 1) / 2
-        · simp only [hx0, hle, ↓reduceDIte]
-          have hcast : ((x.val - 1 + 1 : ℕ) : ZMod p) = x := by
-            rw [Nat.sub_add_cancel (by omega), ZMod.natCast_zmod_val]
-          rw [hcast]
-        · simp only [hx0, hle, ↓reduceDIte]
-          have : NeZero x := ⟨(ZMod.val_eq_zero x).not.mp hx0⟩
-          have hcast : ((p - x.val - 1 + 1 : ℕ) : ZMod p) = -x := by
-            rw [Nat.sub_add_cancel (by omega), ← ZMod.val_neg_of_ne_zero x, ZMod.natCast_zmod_val]
-          rw [hcast, f.prop, neg_neg]
+        · simp only [hx0, hle, ↓reduceDIte, Nat.sub_add_cancel (show 1 ≤ x.val by omega),
+            ZMod.natCast_zmod_val]
+        · have : NeZero x := ⟨(ZMod.val_eq_zero x).not.mp hx0⟩
+          simp only [hx0, hle, ↓reduceDIte]
+          rw [Nat.sub_add_cancel (by omega), ← ZMod.val_neg_of_ne_zero x, ZMod.natCast_zmod_val,
+            f.prop, neg_neg]
     right_inv v := funext fun i => by
-      have hval : (((i.val + 1 : ℕ) : ZMod p)).val = i.val + 1 :=
-        ZMod.val_natCast_of_lt (by omega)
-      have h0 : (((i.val + 1 : ℕ) : ZMod p)).val ≠ 0 := by omega
-      have hle : (((i.val + 1 : ℕ) : ZMod p)).val ≤ (p - 1) / 2 := by omega
-      simp only [h0, hle, ↓reduceDIte]
-      congr 1; ext; dsimp only; rw [hval]; omega }
-
-private lemma quadCharComplex_neg_one_one_mod_four {p : ℕ} [Fact p.Prime] (hp4 : p % 4 = 1) :
-    quadCharComplex p (-1) = 1 := by
-  have hchar : ringChar (ZMod p) ≠ 2 := by rw [ZMod.ringChar_zmod_n]; omega
-  simp [quadCharComplex, quadraticChar_neg_one hchar, ZMod.card, ZMod.χ₄_nat_one_mod_four hp4]
+      have hval : (((i.val + 1 : ℕ) : ZMod p)).val = i.val + 1 := ZMod.val_natCast_of_lt (by omega)
+      simp only [show (((i.val + 1 : ℕ) : ZMod p)).val ≠ 0 by omega,
+        show (((i.val + 1 : ℕ) : ZMod p)).val ≤ (p - 1) / 2 by omega, ↓reduceDIte]
+      exact congrArg v (Fin.ext (by dsimp only; omega)) }
 
 private def oddDeltaFun (p : ℕ) : oddFunSubmodule p :=
   ⟨fun x => (if x = 1 then 1 else 0) - (if x = -1 then 1 else 0),
     fun x => by simp [neg_eq_iff_eq_neg]⟩
-
-private lemma oddWeilSubrep_lowerLeft_eq_zero {p : ℕ} [hp : Fact p.Prime] (hp4 : p % 4 = 1)
-    {g : SL2ZMod p} (hfix2 : weilOp p g (oddDeltaFun p).val 2 = (oddDeltaFun p).val 2) :
-    g.val 1 0 = 0 := by
-  have h2p : p ≠ 2 := by omega
-  have hp5 : 5 ≤ p := by have := hp.out.two_le; omega
-  have h2ne : (2 : ZMod p) ≠ 0 := Ring.two_ne_zero (by rw [ZMod.ringChar_zmod_n]; omega)
-  by_contra hc
-  have h2v : weilOp p g (oddDeltaFun p).val 2 = 0 := by
-    rw [hfix2]
-    have h21 : (2 : ZMod p) ≠ 1 := fun h => one_ne_zero (show (1 : ZMod p) = 0 by
-      linear_combination h)
-    have h2n1 : (2 : ZMod p) ≠ -1 := fun h => by
-      have h30 : (3 : ZMod p) = 0 := by linear_combination h
-      have hdvd : p ∣ 3 := (ZMod.natCast_eq_zero_iff 3 p).mp (by simpa using h30)
-      exact absurd (Nat.le_of_dvd (by decide) hdvd) (by omega)
-    simp [oddDeltaFun, h21, h2n1]
-  simp only [weilOp, LinearMap.coe_mk, AddHom.coe_mk, hc, ↓reduceIte, oddDeltaFun, mul_sub,
-    mul_ite, mul_one, mul_zero, Finset.sum_sub_distrib, Finset.sum_ite_eq', Finset.mem_univ] at h2v
-  rw [← mul_sub] at h2v
-  have hχc : quadCharComplex p (g.val 1 0) ≠ 0 := fun h => by
-    have := quadCharComplex_sq p hc; rw [h, zero_mul] at this; exact zero_ne_one this
-  have hdiff :
-      weilAddChar p ((g.val 1 0)⁻¹ * (g.val 0 0 * 2 ^ 2 - 2 * 2 + g.val 1 1 * 1 ^ 2)) =
-      weilAddChar p
-        ((g.val 1 0)⁻¹ * (g.val 0 0 * 2 ^ 2 - 2 * 2 * (-1) + g.val 1 1 * (-1) ^ 2)) :=
-    sub_eq_zero.mp ((mul_eq_zero.mp h2v).resolve_left
-      (div_ne_zero hχc (weilGaussSum_ne_zero h2p)))
-  have h8 : weilAddChar p ((g.val 1 0)⁻¹ * 8) = 1 := by
-    have hsub := congrArg (· * weilAddChar p (-((g.val 1 0)⁻¹ *
-      (g.val 0 0 * 2 ^ 2 - 2 * 2 + g.val 1 1 * 1 ^ 2)))) hdiff.symm
-    rw [← AddChar.map_add_eq_mul, ← AddChar.map_add_eq_mul, add_neg_cancel,
-      AddChar.map_zero_eq_one] at hsub
-    convert hsub using 2; ring
-  have h8z : (g.val 1 0)⁻¹ * (8 : ZMod p) = 0 :=
-    ((weilAddChar_isPrimitive p).zmod_char_eq_one_iff p _).mp h8
-  have h8ne : (8 : ZMod p) ≠ 0 := by
-    rw [show (8 : ZMod p) = 2 * 2 * 2 by ring]; exact mul_ne_zero (mul_ne_zero h2ne h2ne) h2ne
-  exact absurd ((mul_eq_zero.mp h8z).resolve_right h8ne) (inv_ne_zero hc)
-
-private lemma oddWeilSubrep_injective {p : ℕ} [hp : Fact p.Prime] (hp4 : p % 4 = 1) :
-    Function.Injective (oddWeilSubrep p (by omega)).toRepresentation := by
-  have h2p : p ≠ 2 := by omega
-  have h2ne : (2 : ZMod p) ≠ 0 := Ring.two_ne_zero (by rw [ZMod.ringChar_zmod_n]; omega)
-  have hχneg : quadCharComplex p (-1) = 1 := quadCharComplex_neg_one_one_mod_four hp4
-  have h1ne : (1 : ZMod p) ≠ -1 := fun h => h2ne (show (2 : ZMod p) = 0 by linear_combination h)
-  have hδ1 : (oddDeltaFun p).val 1 = 1 := by simp [oddDeltaFun, h1ne]
-  refine (injective_iff_map_eq_one _).mpr fun g hg => ?_
-  have hfix : ∀ x : ZMod p, weilOp p g (oddDeltaFun p).val x = (oddDeltaFun p).val x := fun x =>
-    congrArg (fun φ : oddFunSubmodule p →ₗ[ℂ] oddFunSubmodule p => (φ (oddDeltaFun p)).val x) hg
-  have hc0 : g.val 1 0 = 0 := oddWeilSubrep_lowerLeft_eq_zero hp4 (hfix 2)
-  obtain ⟨hd, ha0, _⟩ := sl2_upper_diag_ne_zero hc0
-  have ha_pm : g.val 0 0 = 1 ∨ g.val 0 0 = -1 := by
-    have hval := hfix (g.val 0 0)⁻¹
-    simp only [weilOp, LinearMap.coe_mk, AddHom.coe_mk, hc0, ↓reduceIte,
-      mul_inv_cancel₀ ha0, hδ1, mul_one] at hval
-    have hne : (oddDeltaFun p).val (g.val 0 0)⁻¹ ≠ 0 := by
-      rw [← hval]
-      have hχa : quadCharComplex p (g.val 0 0) ≠ 0 := fun h => by
-        have := quadCharComplex_sq p ha0; rw [h, zero_mul] at this; exact zero_ne_one this
-      exact mul_ne_zero hχa (weilAddChar_ne_zero p _)
-    by_cases h1 : (g.val 0 0)⁻¹ = 1
-    · left; exact inv_eq_one.mp h1
-    · by_cases hm1 : (g.val 0 0)⁻¹ = -1
-      · right; exact (inv_eq_iff_eq_inv.mp hm1).trans inv_neg_one
-      · exact absurd (by simp [oddDeltaFun, h1, hm1]) hne
-  have ha1 : g.val 0 0 = 1 := ha_pm.resolve_right fun ham1 => by
-    have hval := hfix 1
-    simp only [weilOp, LinearMap.coe_mk, AddHom.coe_mk, hc0, ↓reduceIte, ham1, hχneg, one_mul,
-      mul_one, one_pow, neg_one_mul, oddDeltaFun, h1ne, ↓reduceIte, h1ne.symm, zero_sub] at hval
-    have hψm1 : weilAddChar p (-g.val 0 1) = -1 := by linear_combination -hval
-    have hpow := congrArg (· ^ p) hψm1
-    rw [← AddChar.map_nsmul_eq_pow, nsmul_eq_mul, ZMod.natCast_self, zero_mul,
-      AddChar.map_zero_eq_one,
-      Odd.neg_one_pow (Nat.odd_iff.mpr (hp.out.eq_two_or_odd.resolve_left h2p))] at hpow
-    norm_num at hpow
-  have hd1 : g.val 1 1 = 1 := by rw [ha1, one_mul] at hd; exact hd
-  have hb0 : g.val 0 1 = 0 := by
-    have hval := hfix 1
-    simp only [weilOp, LinearMap.coe_mk, AddHom.coe_mk, hc0, ↓reduceIte, ha1, map_one, one_mul,
-      mul_one, one_pow, hδ1] at hval
-    exact ((weilAddChar_isPrimitive p).zmod_char_eq_one_iff p _).mp hval
-  apply Subtype.ext; ext i j; fin_cases i <;> fin_cases j <;> simp [ha1, hb0, hc0, hd1]
 
 /-- For every prime `p ≡ 1 (mod 4)`, the odd Weil half-representation gives a faithful
 `((p - 1) / 2)`-dimensional complex representation of `SL₂(𝔽_p)` with `ρ (-1) = -id`. -/
 theorem exists_weilOdd_faithful_rep (p : ℕ) [Fact p.Prime] (hp4 : p % 4 = 1) :
     ∃ ρ : Representation ℂ (SL2ZMod p) (Fin ((p - 1) / 2) → ℂ),
       Function.Injective ρ ∧ ∀ v, ρ (-1) v = -v := by
-  have h2 : p ≠ 2 := by omega
-  have hχneg : quadCharComplex p (-1) = 1 := quadCharComplex_neg_one_one_mod_four hp4
-  let eW := oddFunEquiv p h2
-  let ρW := (oddWeilSubrep p h2).toRepresentation
-  refine ⟨transportRep ρW eW, transportRep_injective eW (oddWeilSubrep_injective hp4), fun v => ?_⟩
-  have hneg : ρW (-1) (eW.symm v) = -(eW.symm v) := Subtype.ext <| funext fun x => by
-    change weilOp p (-1) (eW.symm v).val x = -(eW.symm v).val x
-    have hc : (-1 : SL2ZMod p).val 1 0 = 0 := by simp
-    have ha : (-1 : SL2ZMod p).val 0 0 = -1 := by simp
-    have hb : (-1 : SL2ZMod p).val 0 1 = 0 := by simp
-    simp only [weilOp, LinearMap.coe_mk, AddHom.coe_mk, hc, ha, hb, ↓reduceIte, hχneg, one_mul,
-      mul_zero, zero_mul, AddChar.map_zero_eq_one, neg_one_mul]
-    exact (eW.symm v).prop x
-  change eW (ρW (-1) (eW.symm v)) = -v
-  rw [hneg, map_neg, LinearEquiv.apply_symm_apply]
+  have hp2 : 2 ≤ p := (Fact.out : p.Prime).two_le
+  have h2p : p ≠ 2 := by omega
+  have h2ne : (2 : ZMod p) ≠ 0 := Ring.two_ne_zero ((ZMod.ringChar_zmod_n p).trans_ne h2p)
+  have hχneg : quadCharComplex p (-1) = 1 := by
+    simp [quadCharComplex, quadraticChar_neg_one ((ZMod.ringChar_zmod_n p).trans_ne h2p),
+      ZMod.card, ZMod.χ₄_nat_one_mod_four hp4]
+  let eW := oddFunEquiv p h2p
+  let ρW := (oddWeilSubrep p h2p).toRepresentation
+  refine ⟨transportRep ρW eW, transportRep_injective eW <| (injective_iff_map_eq_one _).mpr
+      fun g hg => ?_, fun v => ?_⟩
+  · have h1ne : (1 : ZMod p) ≠ -1 := fun h => h2ne (by linear_combination h)
+    have hδ1 : (oddDeltaFun p).val 1 = 1 := by simp [oddDeltaFun, h1ne]
+    have hfix (x : ZMod p) : weilOp p g (oddDeltaFun p).val x = (oddDeltaFun p).val x :=
+      congrArg (fun φ : oddFunSubmodule p →ₗ[ℂ] oddFunSubmodule p => (φ (oddDeltaFun p)).val x) hg
+    have hc0 : g.val 1 0 = 0 := by
+      by_contra hc
+      have h2v := hfix 2
+      have h2n1 : (2 : ZMod p) ≠ -1 := fun h => Nat.not_dvd_of_pos_of_lt (by decide) (by omega)
+        ((ZMod.natCast_eq_zero_iff 3 p).mp
+          (by simpa using show (3 : ZMod p) = 0 by linear_combination h))
+      simp only [weilOp, LinearMap.coe_mk, AddHom.coe_mk, hc, ↓reduceIte, oddDeltaFun,
+        show (2 : ZMod p) ≠ 1 from fun h => one_ne_zero (by linear_combination h), h2n1,
+        sub_self, mul_sub, mul_ite, mul_one, mul_zero, Finset.sum_sub_distrib, Finset.sum_ite_eq',
+        Finset.mem_univ] at h2v
+      rw [← mul_sub] at h2v
+      have hdiff := sub_eq_zero.mp ((mul_eq_zero.mp h2v).resolve_left
+        (div_ne_zero (left_ne_zero_of_mul_eq_one (quadCharComplex_sq p hc))
+          (weilGaussSum_ne_zero h2p)))
+      have h8 : weilAddChar p ((g.val 1 0)⁻¹ * 8) = 1 := by
+        have h1 := (mul_inv_eq_one₀ ((weilAddChar p).val_isUnit _).ne_zero).mpr hdiff.symm
+        rw [← AddChar.map_neg_eq_inv, ← AddChar.map_add_eq_mul] at h1
+        convert h1 using 2
+        ring
+      exact inv_ne_zero hc ((mul_eq_zero.mp
+        (((weilAddChar_isPrimitive p).zmod_char_eq_one_iff p _).mp h8)).resolve_right
+          (by simpa [show (8 : ZMod p) = 2 ^ 3 by ring] using pow_ne_zero 3 h2ne))
+    obtain ⟨hd, _⟩ := sl2_upper_diag_ne_zero hc0
+    have h1 := hfix 1
+    simp only [weilOp, LinearMap.coe_mk, AddHom.coe_mk, hc0, ↓reduceIte, one_pow, mul_one,
+      hδ1] at h1
+    by_cases ha1 : g.val 0 0 = 1
+    · have hb0 : g.val 0 1 = 0 := ((weilAddChar_isPrimitive p).zmod_char_eq_one_iff p _).mp <| by
+        simpa only [ha1, map_one, one_mul, hδ1, mul_one] using h1
+      exact Subtype.ext <| Matrix.ext fun i j => by
+        fin_cases i <;> fin_cases j <;> simp [ha1, hb0, hc0, (one_mul _).symm.trans (ha1 ▸ hd)]
+    · by_cases ham1 : g.val 0 0 = -1
+      · have hpow := congrArg (· ^ p) (show weilAddChar p (-g.val 0 1) = -1 by
+          simp only [ham1, hχneg, one_mul, neg_one_mul, oddDeltaFun, h1ne.symm, ↓reduceIte,
+            zero_sub] at h1
+          linear_combination -h1)
+        rw [← AddChar.map_nsmul_eq_pow, nsmul_eq_mul, ZMod.natCast_self, zero_mul,
+          AddChar.map_zero_eq_one,
+          Odd.neg_one_pow (Nat.odd_iff.mpr (by omega))] at hpow
+        norm_num at hpow
+      · simp [oddDeltaFun, ha1, ham1] at h1
+  · have hneg : ρW (-1) (eW.symm v) = -(eW.symm v) := Subtype.ext <| funext fun x => by
+      change weilOp p (-1) (eW.symm v).val x = -(eW.symm v).val x
+      simpa [weilOp, hχneg, AddChar.map_zero_eq_one] using (eW.symm v).prop x
+    change eW (ρW (-1) (eW.symm v)) = -v
+    rw [hneg, map_neg, LinearEquiv.apply_symm_apply]
 
 end Cslib.GroupTheory

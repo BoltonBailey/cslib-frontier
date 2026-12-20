@@ -19,9 +19,6 @@ public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.LinearAlgebra.Matrix.SpecialLinearGroup
 public import Mathlib.LinearAlgebra.Matrix.Trace
 import CslibFrontier.Foundations.GroupTheory.SL2F4Steinberg
-import Mathlib.Algebra.Group.Units.Hom
-import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.Prod
 import Mathlib.GroupTheory.SpecificGroups.Alternating.Simple
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -124,16 +121,10 @@ theorem frobNormSq_mul_le {d : ℕ} (A B : Matrix (Fin d) (Fin d) ℝ) :
 /-- **Frobenius Cauchy–Schwarz inequality over `ℝ`:** `(A * Bᵀ).trace² ≤ ‖A‖_F² * ‖B‖_F²`. -/
 theorem trace_mul_transpose_sq_le {d : ℕ} (A B : Matrix (Fin d) (Fin d) ℝ) :
     (A * Bᵀ).trace ^ 2 ≤ frobNormSq A * frobNormSq B := by
-  have htr : (A * Bᵀ).trace = ∑ p : Fin d × Fin d, A p.1 p.2 * B p.1 p.2 := by
-    rw [Fintype.sum_prod_type]
-    simp only [Matrix.trace, Matrix.diag_apply, Matrix.mul_apply, Matrix.transpose_apply]
-  have hf : ∀ M : Matrix (Fin d) (Fin d) ℝ,
-      frobNormSq M = ∑ p : Fin d × Fin d, M p.1 p.2 ^ 2 := fun M => by
-    rw [Fintype.sum_prod_type]
-    simp only [frobNormSq, sq]
-  rw [htr, hf A, hf B]
-  exact Finset.sum_mul_sq_le_sq_mul_sq univ (fun p : Fin d × Fin d => A p.1 p.2)
-    (fun p : Fin d × Fin d => B p.1 p.2)
+  simpa only [Fintype.sum_prod_type, Matrix.trace, Matrix.diag_apply, Matrix.mul_apply,
+    Matrix.transpose_apply, frobNormSq, sq] using
+    Finset.sum_mul_sq_le_sq_mul_sq univ (fun p : Fin d × Fin d => A p.1 p.2)
+      (fun p : Fin d × Fin d => B p.1 p.2)
 
 /-! ### Section 2: Orthonormalized 4D and 5D real irreps of `SL₂(𝔽₄)` -/
 
@@ -191,28 +182,22 @@ theorem trace_symTracelessRep5OrthSL2 (g : GF4.SL2) :
 private theorem sl2GF4_regularChar_eq (g : GF4.SL2) :
     (∑ i : Fin 5, (sl2GF4IrrepDim i : ℝ) * (sl2GF4IrrepRep i g).trace) =
       if g = 1 then 60 else 0 := by
+  rw [Fin.sum_univ_five]
   have htr0 : (sl2GF4IrrepRep 0 g).trace = 1 := by
-    dsimp only [sl2GF4IrrepRep]
-    rw [MonoidHom.one_apply, Matrix.trace_one, Fintype.card_fin]
-    norm_num [sl2GF4IrrepDim]
+    change (1 : Matrix (Fin 1) (Fin 1) ℝ).trace = 1
+    simp
   have htr1 : (sl2GF4IrrepRep 1 g).trace = (icosahedralRepSL2 g).val.trace := rfl
   have htr2 : (sl2GF4IrrepRep 2 g).trace = (icosahedralConjRepSL2 g).val.trace := rfl
   have htr3 : (sl2GF4IrrepRep 3 g).trace = (stdPermRep4SL2 g).val.trace :=
     trace_stdPermRep4OrthSL2 g
   have htr4 : (sl2GF4IrrepRep 4 g).trace = (symTracelessRep5SL2 g).val.trace :=
     trace_symTracelessRep5OrthSL2 g
-  rw [Fin.sum_univ_five, htr0, htr1, htr2, htr3, htr4]
-  simp only [sl2GF4IrrepDim, Nat.cast_one, Nat.cast_ofNat]
-  have hreg := regularChar_a5 (sl2GF4EquivAlternatingGroup g)
-  have hiff : sl2GF4EquivAlternatingGroup g = 1 ↔ g = 1 :=
-    map_eq_one_iff _ sl2GF4EquivAlternatingGroup.injective
-  simp only [icosahedralRepSL2, icosahedralConjRepSL2, stdPermRep4SL2, symTracelessRep5SL2,
-    MonoidHom.comp_apply, MulEquiv.coe_toMonoidHom] at hreg ⊢
-  rw [one_mul, hreg]
-  by_cases hg : g = 1
-  · subst hg
-    simp only [map_one, ↓reduceIte]
-  · simp only [mt hiff.mp hg, hg, ↓reduceIte]
+  rw [htr0, htr1, htr2, htr3, htr4]
+  simp only [sl2GF4IrrepDim, Nat.cast_one, Nat.cast_ofNat, one_mul, icosahedralRepSL2,
+    icosahedralConjRepSL2, stdPermRep4SL2, symTracelessRep5SL2, MonoidHom.comp_apply,
+    MulEquiv.coe_toMonoidHom]
+  rw [regularChar_a5]
+  simp only [map_eq_one_iff _ sl2GF4EquivAlternatingGroup.injective]
 
 /-- Canonical real `UnitaryFourierSystem` on `SL₂(𝔽₄)` (`1² + 3² + 3² + 4² + 5² = 60`). -/
 @[expose] noncomputable def sl2GF4UnitaryFourierSystem :
@@ -251,16 +236,12 @@ theorem peterWeyl_inversion_sl2GF4 (f : GF4.SL2 → ℝ) (g : GF4.SL2) :
       5 * (fourierMat symTracelessRep5OrthSL2 f * (symTracelessRep5OrthSL2 g)ᵀ).trace := by
   have h := sl2GF4UnitaryFourierSystem.peterWeyl_inversion f g
   rw [Fin.sum_univ_five] at h
-  have h0 :
-      sl2GF4UnitaryFourierSystem.weight 0 *
-          (fourierMat (sl2GF4UnitaryFourierSystem.rep 0) f *
-            (sl2GF4UnitaryFourierSystem.rep 0 g)ᴴ).trace =
-        ∑ x : GF4.SL2, f x := by
-    change ((1 : ℕ) : ℝ) *
-      (fourierMat (1 : GF4.SL2 →* Matrix (Fin 1) (Fin 1) ℝ) f *
-        (1 : Matrix (Fin 1) (Fin 1) ℝ)ᴴ).trace = _
-    simp only [Matrix.conjTranspose_one, MatrixFourier.fourierMat_one_rep, Matrix.trace_smul,
-      Matrix.trace_one, Fintype.card_fin, Nat.cast_one, one_mul, smul_eq_mul, mul_one]
+  have h0 : sl2GF4UnitaryFourierSystem.weight 0 *
+      (fourierMat (sl2GF4UnitaryFourierSystem.rep 0) f *
+        (sl2GF4UnitaryFourierSystem.rep 0 g)ᴴ).trace = ∑ x : GF4.SL2, f x := by
+    change ((1 : ℕ) : ℝ) * (fourierMat (1 : GF4.SL2 →* Matrix (Fin 1) (Fin 1) ℝ) f *
+      (1 : Matrix (Fin 1) (Fin 1) ℝ)ᴴ).trace = _
+    simp [MatrixFourier.fourierMat_one_rep]
   rw [h0] at h
   simp only [card_SL2, sl2GF4UnitaryFourierSystem, sl2GF4IrrepDim, sl2GF4IrrepRep,
     Matrix.conjTranspose_eq_transpose_of_trivial] at h
@@ -280,25 +261,16 @@ theorem plancherel_inner_sl2GF4 (f h : GF4.SL2 → ℝ) :
         (fourierMat symTracelessRep5OrthSL2 h)ᵀ).trace := by
   have hp := sl2GF4UnitaryFourierSystem.plancherel_convInner h f
   rw [Fin.sum_univ_five] at hp
-  have hlhs : convInner h f = ∑ g : GF4.SL2, f g * h g := by
-    simp only [convInner, star_trivial]
-    exact Finset.sum_congr rfl fun _ _ => mul_comm _ _
-  have h0 :
-      sl2GF4UnitaryFourierSystem.weight 0 *
-          frobInner (fourierMat (sl2GF4UnitaryFourierSystem.rep 0) h)
-            (fourierMat (sl2GF4UnitaryFourierSystem.rep 0) f) =
-        (∑ x : GF4.SL2, f x) * (∑ y : GF4.SL2, h y) := by
-    change ((1 : ℕ) : ℝ) *
-      frobInner (fourierMat (1 : GF4.SL2 →* Matrix (Fin 1) (Fin 1) ℝ) h)
-        (fourierMat (1 : GF4.SL2 →* Matrix (Fin 1) (Fin 1) ℝ) f) = _
-    simp only [frobInner_eq_sum, MatrixFourier.fourierMat_one_rep, Fin.sum_univ_one,
-      Matrix.smul_apply, Matrix.one_apply_eq, smul_eq_mul, mul_one, star_trivial, Nat.cast_one,
-      one_mul]
-    exact mul_comm _ _
-  have hcomm : ∀ {m : ℕ} (A B : Matrix (Fin m) (Fin m) ℝ),
-      frobInner B A = (A * Bᵀ).trace := fun A B => by
+  have h0 : sl2GF4UnitaryFourierSystem.weight 0 *
+      frobInner (fourierMat (sl2GF4UnitaryFourierSystem.rep 0) h)
+        (fourierMat (sl2GF4UnitaryFourierSystem.rep 0) f) =
+      (∑ x : GF4.SL2, f x) * (∑ y : GF4.SL2, h y) := by
+    change ((1 : ℕ) : ℝ) * frobInner (fourierMat (1 : GF4.SL2 →* Matrix (Fin 1) (Fin 1) ℝ) h)
+      (fourierMat (1 : GF4.SL2 →* Matrix (Fin 1) (Fin 1) ℝ) f) = _
+    simp [frobInner_eq_sum, MatrixFourier.fourierMat_one_rep, mul_comm]
+  have hcomm {m : ℕ} (A B : Matrix (Fin m) (Fin m) ℝ) : frobInner B A = (A * Bᵀ).trace := by
     rw [frobInner, Matrix.conjTranspose_eq_transpose_of_trivial, Matrix.trace_mul_comm]
-  rw [hlhs, h0] at hp
+  rw [show convInner h f = ∑ g : GF4.SL2, f g * h g by simp [convInner, mul_comm], h0] at hp
   simp only [card_SL2, hcomm, sl2GF4UnitaryFourierSystem, sl2GF4IrrepDim, sl2GF4IrrepRep] at hp
   norm_num at hp
   exact hp
@@ -326,32 +298,23 @@ theorem three_le_dim_of_nontrivial_rep_sl2GF4
     (ρ : GF4.SL2 →* Matrix (Fin d) (Fin d) K) (hρ : ∃ g : GF4.SL2, ρ g ≠ 1) :
     3 ≤ d := by
   by_contra hlt
-  have hle : d ≤ 2 := by omega
   let φ : GF4.SL2 →* Matrix.GeneralLinearGroup (Fin d) K := MonoidHom.toHomUnits ρ
   let ψ : alternatingGroup (Fin 5) →* Matrix.GeneralLinearGroup (Fin d) K :=
     φ.comp sl2GF4EquivAlternatingGroup.symm.toMonoidHom
-  have hker_ne_top : ψ.ker ≠ ⊤ := by
+  have hsimp : IsSimpleGroup (alternatingGroup (Fin 5)) :=
+    alternatingGroup.isSimpleGroup (by rw [Nat.card_fin])
+  have hker : ψ.ker = ⊥ := (hsimp.eq_bot_or_eq_top_of_normal ψ.ker).resolve_right fun htop => by
     obtain ⟨g, hg⟩ := hρ
-    intro htop
-    have hmem : sl2GF4EquivAlternatingGroup g ∈ ψ.ker := htop ▸ Subgroup.mem_top _
-    rw [MonoidHom.mem_ker] at hmem
-    have hval : ρ g = 1 := by
-      have := congrArg Units.val hmem
+    have hmem : ψ (sl2GF4EquivAlternatingGroup g) = 1 :=
+      MonoidHom.mem_ker.mp (htop ▸ Subgroup.mem_top _)
+    exact hg (by
       simpa only [ψ, φ, MonoidHom.comp_apply, MulEquiv.coe_toMonoidHom,
-        MulEquiv.symm_apply_apply, MonoidHom.coe_toHomUnits, Units.val_one] using this
-    exact hg hval
-  have hker_bot : ψ.ker = ⊥ := by
-    have hsimp : IsSimpleGroup (alternatingGroup (Fin 5)) :=
-      alternatingGroup.isSimpleGroup (by rw [Nat.card_fin])
-    have _ : ψ.ker.Normal := ψ.normal_ker
-    exact (hsimp.eq_bot_or_eq_top_of_normal ψ.ker).resolve_right hker_ne_top
-  have hψ_inj : Function.Injective ψ := (MonoidHom.ker_eq_bot_iff ψ).mp hker_bot
-  have hφ_inj : Function.Injective φ := fun a b hab => by
-    apply sl2GF4EquivAlternatingGroup.injective
-    apply hψ_inj
-    simpa only [ψ, MonoidHom.comp_apply, MulEquiv.coe_toMonoidHom, MulEquiv.symm_apply_apply]
-      using hab
-  exact not_exists_injective_hom_sl2GF4_gl_of_char_ne_two K d hle ⟨φ, hφ_inj⟩
+        MulEquiv.symm_apply_apply, MonoidHom.coe_toHomUnits, Units.val_one] using
+        congrArg Units.val hmem)
+  have hφ_inj : Function.Injective φ := fun a b hab => sl2GF4EquivAlternatingGroup.injective
+    ((MonoidHom.ker_eq_bot_iff ψ).mp hker (by simpa only [ψ, MonoidHom.comp_apply,
+      MulEquiv.coe_toMonoidHom, MulEquiv.symm_apply_apply] using hab))
+  exact not_exists_injective_hom_sl2GF4_gl_of_char_ne_two K d (by omega) ⟨φ, hφ_inj⟩
 
 /-! ### Section 5: Gowers (2008) quasirandomness and Babai–Nikolov–Pyber triple products -/
 
@@ -395,32 +358,24 @@ theorem gowers_mixing_sl2GF4 (f g h : GF4.SL2 → ℝ) :
       Real.sqrt ((∑ x : GF4.SL2, f x ^ 2) / 60) *
         Real.sqrt ((∑ y : GF4.SL2, g y ^ 2) / 60) *
         Real.sqrt ((∑ z : GF4.SL2, h z ^ 2) / 60) / Real.sqrt 3 := by
-  have hvar_nn : ∀ u : GF4.SL2 → ℝ,
-      0 ≤ 60 * (∑ x : GF4.SL2, u x ^ 2) - (∑ x : GF4.SL2, u x) ^ 2 := fun u => by
+  have hvar (u : GF4.SL2 → ℝ) :
+      0 ≤ 60 * (∑ x : GF4.SL2, u x ^ 2) - (∑ x : GF4.SL2, u x) ^ 2 ∧
+      60 * (∑ x : GF4.SL2, u x ^ 2) - (∑ x : GF4.SL2, u x) ^ 2 ≤ 60 * (∑ x : GF4.SL2, u x ^ 2) := by
     have hcs := Finset.sum_mul_sq_le_sq_mul_sq (Finset.univ : Finset GF4.SL2) (fun _ => (1 : ℝ)) u
     simp only [one_mul, one_pow, Finset.sum_const, Finset.card_univ, card_SL2, nsmul_eq_mul,
       mul_one, Nat.cast_ofNat] at hcs
-    linarith
-  have hvar_le : ∀ u : GF4.SL2 → ℝ,
-      60 * (∑ x : GF4.SL2, u x ^ 2) - (∑ x : GF4.SL2, u x) ^ 2 ≤
-        60 * (∑ x : GF4.SL2, u x ^ 2) := fun u => by
-    linarith [sq_nonneg (∑ x : GF4.SL2, u x)]
-  have hsq_nn : ∀ u : GF4.SL2 → ℝ, 0 ≤ ∑ x : GF4.SL2, u x ^ 2 := fun u =>
+    exact ⟨by linarith, by linarith [sq_nonneg (∑ x : GF4.SL2, u x)]⟩
+  have hsq (u : GF4.SL2 → ℝ) : 0 ≤ ∑ x : GF4.SL2, u x ^ 2 :=
     Finset.sum_nonneg fun _ _ => sq_nonneg _
-  have huncent :
-      3 * (60 * (∑ x : GF4.SL2, ∑ y : GF4.SL2, f x * g y * h (x * y)) -
-            (∑ x : GF4.SL2, f x) * (∑ y : GF4.SL2, g y) * (∑ z : GF4.SL2, h z)) ^ 2 ≤
-        (60 * (∑ x : GF4.SL2, f x ^ 2)) * (60 * (∑ y : GF4.SL2, g y ^ 2)) *
-          (60 * (∑ z : GF4.SL2, h z ^ 2)) :=
-    (gowers_mixing_centered_sq_sl2GF4 f g h).trans (mul_le_mul
-      (mul_le_mul (hvar_le f) (hvar_le g) (hvar_nn g) (mul_nonneg (by norm_num) (hsq_nn f)))
-      (hvar_le h) (hvar_nn h)
-      (mul_nonneg (mul_nonneg (by norm_num) (hsq_nn f)) (mul_nonneg (by norm_num) (hsq_nn g))))
+  have huncent := (gowers_mixing_centered_sq_sl2GF4 f g h).trans (mul_le_mul
+    (mul_le_mul (hvar f).2 (hvar g).2 (hvar g).1 (mul_nonneg (by norm_num) (hsq f)))
+    (hvar h).2 (hvar h).1
+    (mul_nonneg (mul_nonneg (by norm_num) (hsq f)) (mul_nonneg (by norm_num) (hsq g))))
   refine le_of_sq_le_sq ?_ (by positivity)
   rw [sq_abs, div_pow, mul_pow, mul_pow,
-    Real.sq_sqrt (div_nonneg (hsq_nn f) (by norm_num)),
-    Real.sq_sqrt (div_nonneg (hsq_nn g) (by norm_num)),
-    Real.sq_sqrt (div_nonneg (hsq_nn h) (by norm_num)),
+    Real.sq_sqrt (div_nonneg (hsq f) (by norm_num)),
+    Real.sq_sqrt (div_nonneg (hsq g) (by norm_num)),
+    Real.sq_sqrt (div_nonneg (hsq h) (by norm_num)),
     Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 3)]
   linarith
 
@@ -433,33 +388,26 @@ theorem card_mul_le_of_disjoint_mul_sl2GF4 (A B C : Finset GF4.SL2)
   · rcases hzero with h | h | h <;> simp [h]
   push Not at hzero
   obtain ⟨hA0, hB0, hC0⟩ := hzero
-  let ind : Finset GF4.SL2 → GF4.SL2 → ℝ := fun S x => if x ∈ S then 1 else 0
-  have hind_sum : ∀ S : Finset GF4.SL2, (∑ x : GF4.SL2, ind S x) = (S.card : ℝ) := fun S => by
+  let ind (S : Finset GF4.SL2) (x : GF4.SL2) : ℝ := if x ∈ S then 1 else 0
+  have hind_sum (S : Finset GF4.SL2) : (∑ x : GF4.SL2, ind S x) = (S.card : ℝ) := by
     simp only [ind, Finset.sum_boole, Finset.filter_mem_eq_inter, Finset.univ_inter]
-  have hind_sq : ∀ S : Finset GF4.SL2, (∑ x : GF4.SL2, ind S x ^ 2) = (S.card : ℝ) := fun S => by
-    have hsq : ∀ x : GF4.SL2, ind S x ^ 2 = ind S x := fun x => by
-      dsimp only [ind]; split_ifs <;> norm_num
-    simp_rw [hsq, hind_sum]
-  have htriple : (∑ x : GF4.SL2, ∑ y : GF4.SL2, ind A x * ind B y * ind C (x * y)) = 0 := by
-    refine Finset.sum_eq_zero fun x _ => Finset.sum_eq_zero fun y _ => ?_
-    dsimp only [ind]
-    split_ifs with hx hy hxy <;> first | exact absurd hxy (hdisj x hx y hy) | norm_num
+  have hind_sq (S : Finset GF4.SL2) : (∑ x : GF4.SL2, ind S x ^ 2) = (S.card : ℝ) := by
+    simpa only [ind, apply_ite (· ^ 2), one_pow, zero_pow two_ne_zero] using hind_sum S
+  have htriple : (∑ x : GF4.SL2, ∑ y : GF4.SL2, ind A x * ind B y * ind C (x * y)) = 0 :=
+    Finset.sum_eq_zero fun x _ => Finset.sum_eq_zero fun y _ => by
+      dsimp only [ind]
+      split_ifs with hx hy hxy <;> first | exact absurd hxy (hdisj x hx y hy) | norm_num
   have hmix := gowers_mixing_centered_sq_sl2GF4 (ind A) (ind B) (ind C)
-  rw [htriple, hind_sum A, hind_sum B, hind_sum C, hind_sq A, hind_sq B, hind_sq C] at hmix
+  rw [htriple, hind_sum, hind_sum, hind_sum, hind_sq, hind_sq, hind_sq] at hmix
   have hpos : (0 : ℝ) < (A.card : ℝ) * (B.card : ℝ) * (C.card : ℝ) := by positivity
-  have hreal :
-      3 * (A.card : ℝ) * (B.card : ℝ) * (C.card : ℝ) ≤
-        (60 - (A.card : ℝ)) * (60 - (B.card : ℝ)) * (60 - (C.card : ℝ)) := by
-    nlinarith
-  have hAle : A.card ≤ 60 := (Finset.card_le_univ A).trans_eq card_SL2
-  have hBle : B.card ≤ 60 := (Finset.card_le_univ B).trans_eq card_SL2
-  have hCle : C.card ≤ 60 := (Finset.card_le_univ C).trans_eq card_SL2
-  have hcast :
+  have hle (S : Finset GF4.SL2) : S.card ≤ 60 := (Finset.card_le_univ S).trans_eq card_SL2
+  have hreal : (3 * A.card * B.card * C.card : ℝ) ≤
+      (60 - A.card : ℝ) * (60 - B.card : ℝ) * (60 - C.card : ℝ) := by nlinarith
+  exact_mod_cast (by
+    simpa only [Nat.cast_mul, Nat.cast_ofNat, Nat.cast_sub (hle A), Nat.cast_sub (hle B),
+      Nat.cast_sub (hle C)] using hreal :
       ((3 * A.card * B.card * C.card : ℕ) : ℝ) ≤
-        (((60 - A.card) * (60 - B.card) * (60 - C.card) : ℕ) : ℝ) := by
-    simpa only [Nat.cast_mul, Nat.cast_ofNat, Nat.cast_sub hAle, Nat.cast_sub hBle,
-      Nat.cast_sub hCle] using hreal
-  exact_mod_cast hcast
+        (((60 - A.card) * (60 - B.card) * (60 - C.card) : ℕ) : ℝ))
 
 /-- **Centered Gowers product-free bound on `SL₂(𝔽₄)`:** every product-free subset `A` of
 `SL₂(𝔽₄)` has cardinality at most `24` (`3 * 25³ = 46875 > 42875 = 35³`). -/
@@ -468,12 +416,8 @@ theorem card_le_twentyFour_of_productFree_sl2GF4 (A : Finset GF4.SL2)
     A.card ≤ 24 := by
   have h := card_mul_le_of_disjoint_mul_sl2GF4 A A A hpf
   by_contra hgt
-  have h25 : 25 ≤ A.card := by omega
-  have h35 : 60 - A.card ≤ 35 := by omega
-  have hlhs : 3 * 25 * 25 * 25 ≤ 3 * A.card * A.card * A.card :=
-    Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul_left 3 h25) h25) h25
-  have hrhs : (60 - A.card) * (60 - A.card) * (60 - A.card) ≤ 35 * 35 * 35 :=
-    Nat.mul_le_mul (Nat.mul_le_mul h35 h35) h35
+  have hlhs : 3 * 25 * 25 * 25 ≤ 3 * A.card * A.card * A.card := by gcongr <;> omega
+  have hrhs : (60 - A.card) * (60 - A.card) * (60 - A.card) ≤ 35 * 35 * 35 := by gcongr <;> omega
   omega
 
 /-- **Babai–Nikolov–Pyber (2008) triple-product coverage on `SL₂(𝔽₄)`:** whenever
@@ -487,16 +431,12 @@ theorem mul_triple_eq_univ_sl2GF4 {A B C : Finset GF4.SL2}
   by_contra hno
   push Not at hno
   let C' : Finset GF4.SL2 := C.image fun c => g * c⁻¹
-  have hC'_card : C'.card = C.card :=
-    Finset.card_image_of_injective C fun c₁ c₂ h =>
-      inv_injective (mul_left_cancel h)
   have hdisj : ∀ a ∈ A, ∀ b ∈ B, a * b ∉ C' := by
     intro a ha b hb hab
     obtain ⟨c, hc, hcg⟩ := Finset.mem_image.mp hab
-    apply hno a ha b hb c hc
-    rw [← hcg, inv_mul_cancel_right]
+    exact hno a ha b hb c hc (by rw [← hcg, inv_mul_cancel_right])
   have hle := card_mul_le_of_disjoint_mul_sl2GF4 A B C' hdisj
-  rw [hC'_card] at hle
+  rw [Finset.card_image_of_injective C fun _ _ h => inv_injective (mul_left_cancel h)] at hle
   omega
 
 /-- **Symmetric threshold form of Babai–Nikolov–Pyber on `SL₂(𝔽₄)`:** any three subsets of size at
@@ -505,13 +445,8 @@ theorem mul_triple_eq_univ_of_card_ge_twentyFive_sl2GF4 {A B C : Finset GF4.SL2}
     (hA : 25 ≤ A.card) (hB : 25 ≤ B.card) (hC : 25 ≤ C.card) (g : GF4.SL2) :
     ∃ a ∈ A, ∃ b ∈ B, ∃ c ∈ C, a * b * c = g := by
   refine mul_triple_eq_univ_sl2GF4 ?_ g
-  have hA35 : 60 - A.card ≤ 35 := by omega
-  have hB35 : 60 - B.card ≤ 35 := by omega
-  have hC35 : 60 - C.card ≤ 35 := by omega
-  have hlhs : (60 - A.card) * (60 - B.card) * (60 - C.card) ≤ 35 * 35 * 35 :=
-    Nat.mul_le_mul (Nat.mul_le_mul hA35 hB35) hC35
-  have hrhs : 3 * 25 * 25 * 25 ≤ 3 * A.card * B.card * C.card :=
-    Nat.mul_le_mul (Nat.mul_le_mul (Nat.mul_le_mul_left 3 hA) hB) hC
+  have hlhs : (60 - A.card) * (60 - B.card) * (60 - C.card) ≤ 35 * 35 * 35 := by gcongr <;> omega
+  have hrhs : 3 * 25 * 25 * 25 ≤ 3 * A.card * B.card * C.card := by gcongr
   omega
 
 end GF4

@@ -103,66 +103,18 @@ universe u
 
 /-! ### 1. Zassenhaus (1934) butterfly lemma, Schreier (1928) refinement, & Jordan–Hölder -/
 
-private theorem conj_mem_of_subgroupOf_normal {G : Type u} [Group G] {A₀ A : Subgroup G}
-    [hAN : (A₀.subgroupOf A).Normal] (hA : A₀ ≤ A) {x a : G} (hx : x ∈ A) (ha : a ∈ A₀) :
-    x * a * x⁻¹ ∈ A₀ := by
-  have hmem : (⟨a, hA ha⟩ : A) ∈ A₀.subgroupOf A := ha
-  exact hAN.conj_mem ⟨a, hA ha⟩ hmem ⟨x, hx⟩
-
-private theorem le_normalizer_of_subgroupOf_normal {G : Type u} [Group G] {A₀ A B : Subgroup G}
-    [hAN : (A₀.subgroupOf A).Normal] (hA : A₀ ≤ A) (hBA : B ≤ A) :
-    B ≤ Subgroup.normalizer (A₀ : Set G) := by
-  intro x hx
-  rw [Subgroup.mem_normalizer_iff]
-  intro a
-  constructor
-  · intro ha
-    exact conj_mem_of_subgroupOf_normal hA (hBA hx) ha
-  · intro ha
-    have hconj := conj_mem_of_subgroupOf_normal hA (A.inv_mem (hBA hx)) ha
-    have hEq : x⁻¹ * (x * a * x⁻¹) * (x⁻¹)⁻¹ = a := by group
-    rwa [hEq] at hconj
-
-private theorem mem_sup_iff_exists_mul {G : Type u} [Group G] {N H : Subgroup G}
-    (hLE : H ≤ Subgroup.normalizer (N : Set G)) (g : G) :
-    g ∈ N ⊔ H ↔ ∃ a ∈ N, ∃ x ∈ H, g = a * x := by
-  rw [← SetLike.mem_coe, Subgroup.coe_mul_of_right_le_normalizer_left N H hLE, Set.mem_mul]
-  exact ⟨fun ⟨a, ha, x, hx, hEq⟩ => ⟨a, ha, x, hx, hEq.symm⟩,
-    fun ⟨a, ha, x, hx, hEq⟩ => ⟨a, ha, x, hx, hEq.symm⟩⟩
-
 /-- **Zassenhaus Butterfly Lemma (left normality)**: if `A₀ ⊴ A` and `B₀ ⊴ B`, then
 `A₀ ⊔ (A ⊓ B₀)` is normal in `A₀ ⊔ (A ⊓ B)`. -/
 theorem zassenhaus_butterfly_normal_left {G : Type u} [Group G]
     (A₀ A B₀ B : Subgroup G) [hAN : (A₀.subgroupOf A).Normal]
     [hBN : (B₀.subgroupOf B).Normal] (hA : A₀ ≤ A) (hB : B₀ ≤ B) :
     ((A₀ ⊔ (A ⊓ B₀)).subgroupOf (A₀ ⊔ (A ⊓ B))).Normal := by
-  have hp := mem_sup_iff_exists_mul
-    (le_normalizer_of_subgroupOf_normal hA (inf_le_left : A ⊓ B ≤ A))
-  have hp0 := mem_sup_iff_exists_mul
-    (le_normalizer_of_subgroupOf_normal hA (inf_le_left : A ⊓ B₀ ≤ A))
-  constructor
-  rintro ⟨u, hu⟩ hu0 ⟨g, hg⟩
-  change g * u * g⁻¹ ∈ A₀ ⊔ (A ⊓ B₀)
-  obtain ⟨a, ha, x, hx, rfl⟩ := (hp g).mp hg
-  obtain ⟨a', ha', y, hy, rfl⟩ := (hp0 u).mp hu0
-  have hx_a' : x * a' * x⁻¹ ∈ A₀ := conj_mem_of_subgroupOf_normal hA hx.left ha'
-  have hx_y : x * y * x⁻¹ ∈ A ⊓ B₀ :=
-    ⟨A.mul_mem (A.mul_mem hx.left hy.left) (A.inv_mem hx.left),
-      conj_mem_of_subgroupOf_normal hB hx.right hy.right⟩
-  have hstep1 : x * (a' * y) * x⁻¹ ∈ A₀ ⊔ (A ⊓ B₀) := by
-    have : x * (a' * y) * x⁻¹ = (x * a' * x⁻¹) * (x * y * x⁻¹) := by group
-    rw [this]
-    exact Subgroup.mul_mem _ (Subgroup.mem_sup_left hx_a') (Subgroup.mem_sup_right hx_y)
-  obtain ⟨a'', ha'', y', hy', hstep1_eq⟩ := (hp0 _).mp hstep1
-  have hy'_a : y' * a⁻¹ * y'⁻¹ ∈ A₀ := conj_mem_of_subgroupOf_normal hA hy'.left (A₀.inv_mem ha)
-  have hfinal : a * x * (a' * y) * (a * x)⁻¹ = (a * a'' * (y' * a⁻¹ * y'⁻¹)) * y' := by
-    have : a * x * (a' * y) * (a * x)⁻¹ = a * (x * (a' * y) * x⁻¹) * a⁻¹ := by group
-    rw [this, hstep1_eq]
-    group
-  rw [hfinal]
-  exact Subgroup.mul_mem _
-    (Subgroup.mem_sup_left (A₀.mul_mem (A₀.mul_mem ha ha'') hy'_a))
-    (Subgroup.mem_sup_right hy')
+  rw [Subgroup.normal_subgroupOf_iff_le_normalizer (sup_le_sup_left (inf_le_inf_left A hB) A₀)]
+  have := Subgroup.inf_subgroupOf_inf_normal_of_right A B₀ B
+  exact sup_le (le_sup_left.trans Subgroup.le_normalizer)
+    ((le_inf (inf_le_left.trans (Subgroup.le_normalizer_of_normal_subgroupOf hA))
+      (Subgroup.le_normalizer_of_normal_subgroupOf (inf_le_inf_left A hB))).trans
+      (Subgroup.inf_normalizer_le_normalizer_sup _ _))
 
 /-- **Zassenhaus Butterfly Lemma (right normality)**: if `A₀ ⊴ A` and `B₀ ⊴ B`, then
 `B₀ ⊔ (A₀ ⊓ B)` is normal in `B₀ ⊔ (A ⊓ B)`. -/
@@ -179,18 +131,16 @@ theorem zassenhaus_butterfly_inf_left {G : Type u} [Group G]
     (A₀ A B₀ B : Subgroup G) [hAN : (A₀.subgroupOf A).Normal]
     (hA : A₀ ≤ A) (hB : B₀ ≤ B) :
     (A ⊓ B) ⊓ (A₀ ⊔ (A ⊓ B₀)) = (A₀ ⊓ B) ⊔ (A ⊓ B₀) := by
-  have hp0 := mem_sup_iff_exists_mul
-    (le_normalizer_of_subgroupOf_normal hA (inf_le_left : A ⊓ B₀ ≤ A))
   apply le_antisymm
-  · intro z ⟨hzAB, hzSup⟩
-    obtain ⟨a, ha, y, hy, rfl⟩ := (hp0 z).mp hzSup
-    have haB : a ∈ B := by
-      have h1 : a * y * y⁻¹ ∈ B := B.mul_mem hzAB.right (B.inv_mem (hB hy.right))
-      simpa [mul_assoc] using h1
+  · intro z hz
+    obtain ⟨hzAB, hzSup⟩ := Subgroup.mem_inf.mp hz
+    rw [← SetLike.mem_coe, Subgroup.coe_mul_of_right_le_normalizer_left _ _
+      (inf_le_left.trans (Subgroup.le_normalizer_of_normal_subgroupOf hA))] at hzSup
+    obtain ⟨a, ha, y, hy, rfl⟩ := hzSup
+    have haB : a ∈ B := by simpa [mul_assoc] using B.mul_mem hzAB.2 (B.inv_mem (hB hy.2))
     exact Subgroup.mul_mem _ (Subgroup.mem_sup_left ⟨ha, haB⟩) (Subgroup.mem_sup_right hy)
-  · refine sup_le ?_ ?_
-    · exact le_inf (inf_le_inf_right B hA) (le_trans inf_le_left le_sup_left)
-    · exact le_inf (inf_le_inf_left A hB) le_sup_right
+  · exact sup_le (le_inf (inf_le_inf_right B hA) (inf_le_left.trans le_sup_left))
+      (le_inf (inf_le_inf_left A hB) le_sup_right)
 
 /-- **Zassenhaus Butterfly Lemma (right Dedekind intersection)**:
 `(A ⊓ B) ⊓ (B₀ ⊔ (A₀ ⊓ B)) = (A₀ ⊓ B) ⊔ (A ⊓ B₀)`. -/
@@ -209,30 +159,18 @@ private theorem butterfly_hom_surj_and_ker {G : Type u} [Group G]
       (QuotientGroup.mk' _).comp (Subgroup.inclusion le_sup_right)
     Function.Surjective φ ∧ φ.ker = ((A₀ ⊓ B) ⊔ (A ⊓ B₀)).subgroupOf (A ⊓ B) := by
   have := zassenhaus_butterfly_normal_left A₀ A B₀ B hA hB
-  intro φ
-  have hprod := mem_sup_iff_exists_mul
-    (le_normalizer_of_subgroupOf_normal hA (inf_le_left : A ⊓ B ≤ A))
-  refine ⟨?_, ?_⟩
-  · intro q
-    obtain ⟨⟨g, hg⟩, rfl⟩ := QuotientGroup.mk'_surjective _ q
-    obtain ⟨a, ha, x, hx, rfl⟩ := (hprod g).mp hg
-    refine ⟨⟨x, hx⟩, ?_⟩
-    change (QuotientGroup.mk ⟨x, Subgroup.mem_sup_right hx⟩ :
-        ↥(A₀ ⊔ (A ⊓ B)) ⧸ (A₀ ⊔ (A ⊓ B₀)).subgroupOf (A₀ ⊔ (A ⊓ B))) =
-      QuotientGroup.mk ⟨a * x, hg⟩
-    rw [QuotientGroup.eq]
-    change x⁻¹ * (a * x) ∈ A₀ ⊔ (A ⊓ B₀)
-    have hconj := conj_mem_of_subgroupOf_normal hA (A.inv_mem hx.left) ha
-    rw [inv_inv, mul_assoc] at hconj
-    exact Subgroup.mem_sup_left hconj
+  refine ⟨fun q => ?_, ?_⟩
+  · obtain ⟨⟨g, hg⟩, rfl⟩ := QuotientGroup.mk'_surjective _ q
+    rw [sup_comm, ← SetLike.mem_coe, Subgroup.coe_mul_of_left_le_normalizer_right _ _
+      (inf_le_left.trans (Subgroup.le_normalizer_of_normal_subgroupOf hA))] at hg
+    obtain ⟨x, hx, a, ha, rfl⟩ := hg
+    refine ⟨⟨x, hx⟩, QuotientGroup.eq.mpr ?_⟩
+    simpa only [Subgroup.mem_subgroupOf, Subgroup.coe_mul, InvMemClass.coe_inv,
+      Subgroup.coe_inclusion, inv_mul_cancel_left] using Subgroup.mem_sup_left ha
   · ext ⟨x, hx⟩
-    change (QuotientGroup.mk ⟨x, Subgroup.mem_sup_right hx⟩ :
-        ↥(A₀ ⊔ (A ⊓ B)) ⧸ (A₀ ⊔ (A ⊓ B₀)).subgroupOf (A₀ ⊔ (A ⊓ B))) = 1 ↔
-      x ∈ (A₀ ⊓ B) ⊔ (A ⊓ B₀)
-    rw [QuotientGroup.eq_one_iff]
-    change x ∈ A₀ ⊔ (A ⊓ B₀) ↔ x ∈ (A₀ ⊓ B) ⊔ (A ⊓ B₀)
-    rw [← zassenhaus_butterfly_inf_left A₀ A B₀ B hA hB]
-    exact ⟨fun h => ⟨hx, h⟩, fun h => h.right⟩
+    simp only [MonoidHom.mem_ker, MonoidHom.comp_apply, Subgroup.coe_inclusion,
+      QuotientGroup.mk'_apply, QuotientGroup.eq_one_iff, Subgroup.mem_subgroupOf,
+      ← zassenhaus_butterfly_inf_left A₀ A B₀ B hA hB, Subgroup.mem_inf, hx, true_and]
 
 /-- **Zassenhaus Butterfly Lemma (middle normality)**:
 `(A₀ ⊓ B) ⊔ (A ⊓ B₀)` is normal in `A ⊓ B`. -/
@@ -264,28 +202,17 @@ noncomputable def zassenhausButterflyEquiv {G : Type u} [Group G]
   have hker_eq : φL.ker = φR.ker := by
     rw [hφL.right]
     ext ⟨x, hx⟩
-    change x ∈ (A₀ ⊓ B) ⊔ (A ⊓ B₀) ↔
-      (QuotientGroup.mk ⟨x, Subgroup.mem_sup_right hx⟩ :
-        ↥(B₀ ⊔ (A ⊓ B)) ⧸ (B₀ ⊔ (A₀ ⊓ B)).subgroupOf (B₀ ⊔ (A ⊓ B))) = 1
-    rw [QuotientGroup.eq_one_iff]
-    change x ∈ (A₀ ⊓ B) ⊔ (A ⊓ B₀) ↔ x ∈ B₀ ⊔ (A₀ ⊓ B)
-    rw [← zassenhaus_butterfly_inf_right A₀ A B₀ B hA hB]
-    exact ⟨fun h => h.right, fun h => ⟨hx, h⟩⟩
-  have hsurjR : Function.Surjective φR := by
-    intro q
+    simp only [MonoidHom.mem_ker, MonoidHom.comp_apply, Subgroup.coe_inclusion,
+      QuotientGroup.mk'_apply, QuotientGroup.eq_one_iff, Subgroup.mem_subgroupOf,
+      ← zassenhaus_butterfly_inf_right A₀ A B₀ B hA hB, Subgroup.mem_inf, hx, true_and, φR]
+  have hsurjR : Function.Surjective φR := fun q => by
     obtain ⟨⟨g, hg⟩, rfl⟩ := QuotientGroup.mk'_surjective _ q
-    have hprodR := mem_sup_iff_exists_mul
-      (le_normalizer_of_subgroupOf_normal hB (inf_le_right : A ⊓ B ≤ B))
-    obtain ⟨b, hb, x, hx, rfl⟩ := (hprodR g).mp hg
-    refine ⟨⟨x, hx⟩, ?_⟩
-    change (QuotientGroup.mk ⟨x, Subgroup.mem_sup_right hx⟩ :
-        ↥(B₀ ⊔ (A ⊓ B)) ⧸ (B₀ ⊔ (A₀ ⊓ B)).subgroupOf (B₀ ⊔ (A ⊓ B))) =
-      QuotientGroup.mk ⟨b * x, hg⟩
-    rw [QuotientGroup.eq]
-    change x⁻¹ * (b * x) ∈ B₀ ⊔ (A₀ ⊓ B)
-    have hconj := conj_mem_of_subgroupOf_normal hB (B.inv_mem hx.right) hb
-    rw [inv_inv, mul_assoc] at hconj
-    exact Subgroup.mem_sup_left hconj
+    rw [sup_comm, ← SetLike.mem_coe, Subgroup.coe_mul_of_left_le_normalizer_right _ _
+      (inf_le_right.trans (Subgroup.le_normalizer_of_normal_subgroupOf hB))] at hg
+    obtain ⟨x, hx, b, hb, rfl⟩ := hg
+    refine ⟨⟨x, hx⟩, QuotientGroup.eq.mpr ?_⟩
+    simpa only [Subgroup.mem_subgroupOf, Subgroup.coe_mul, InvMemClass.coe_inv,
+      Subgroup.coe_inclusion, inv_mul_cancel_left] using Subgroup.mem_sup_left hb
   exact (QuotientGroup.quotientKerEquivOfSurjective φL hφL.left).symm.trans
     ((QuotientGroup.quotientMulEquivOfEq hker_eq).trans
       (QuotientGroup.quotientKerEquivOfSurjective φR hsurjR))
@@ -308,34 +235,27 @@ theorem zassenhausButterflyEquiv_apply {G : Type u} [Group G]
   have heqL : (QuotientGroup.mk
         ⟨a * x, Subgroup.mul_mem _ (Subgroup.mem_sup_left ha) (Subgroup.mem_sup_right hx)⟩ :
         ↥(A₀ ⊔ (A ⊓ B)) ⧸ (A₀ ⊔ (A ⊓ B₀)).subgroupOf (A₀ ⊔ (A ⊓ B))) =
-      QuotientGroup.mk ⟨x, Subgroup.mem_sup_right hx⟩ := by
-    rw [QuotientGroup.eq]
-    change (a * x)⁻¹ * x ∈ A₀ ⊔ (A ⊓ B₀)
-    have hconj := conj_mem_of_subgroupOf_normal hA (A.inv_mem hx.left) (A₀.inv_mem ha)
-    have : (a * x)⁻¹ * x = x⁻¹ * a⁻¹ * x := by group
-    rw [inv_inv] at hconj
-    exact this ▸ Subgroup.mem_sup_left hconj
+      QuotientGroup.mk ⟨x, Subgroup.mem_sup_right hx⟩ :=
+    QuotientGroup.eq.mpr <| by
+      have h := (Subgroup.normal_subgroupOf_iff hA).mp hAN _ _ (A₀.inv_mem ha) (A.inv_mem hx.1)
+      simpa only [Subgroup.mem_subgroupOf, Subgroup.coe_mul, InvMemClass.coe_inv, mul_inv_rev,
+        inv_inv] using Subgroup.mem_sup_left h
   have heqR : (QuotientGroup.mk ⟨x, Subgroup.mem_sup_right hx⟩ :
         ↥(B₀ ⊔ (A ⊓ B)) ⧸ (B₀ ⊔ (A₀ ⊓ B)).subgroupOf (B₀ ⊔ (A ⊓ B))) =
       QuotientGroup.mk
-        ⟨b * x, Subgroup.mul_mem _ (Subgroup.mem_sup_left hb) (Subgroup.mem_sup_right hx)⟩ := by
-    rw [QuotientGroup.eq]
-    change x⁻¹ * (b * x) ∈ B₀ ⊔ (A₀ ⊓ B)
-    have hconj := conj_mem_of_subgroupOf_normal hB (B.inv_mem hx.right) hb
-    rw [inv_inv, mul_assoc] at hconj
-    exact Subgroup.mem_sup_left hconj
+        ⟨b * x, Subgroup.mul_mem _ (Subgroup.mem_sup_left hb) (Subgroup.mem_sup_right hx)⟩ :=
+    QuotientGroup.eq.mpr <| by
+      have h := (Subgroup.normal_subgroupOf_iff hB).mp hBN _ _ hb (B.inv_mem hx.2)
+      simpa only [Subgroup.mem_subgroupOf, Subgroup.coe_mul, InvMemClass.coe_inv, inv_inv,
+        mul_assoc] using Subgroup.mem_sup_left h
   rw [heqL, ← heqR]
   unfold zassenhausButterflyEquiv
   simp only [MulEquiv.trans_apply]
-  have hφL := butterfly_hom_surj_and_ker A₀ A B₀ B hA hB
-  let φL : ↥(A ⊓ B) →* ↥(A₀ ⊔ (A ⊓ B)) ⧸ (A₀ ⊔ (A ⊓ B₀)).subgroupOf (A₀ ⊔ (A ⊓ B)) :=
-    (QuotientGroup.mk' _).comp (Subgroup.inclusion le_sup_right)
-  have h1 : (QuotientGroup.quotientKerEquivOfSurjective φL hφL.left).symm
-      (QuotientGroup.mk ⟨x, Subgroup.mem_sup_right hx⟩) =
-      QuotientGroup.mk ⟨x, hx⟩ := by
-    apply (QuotientGroup.quotientKerEquivOfSurjective φL hφL.left).injective
-    rw [MulEquiv.apply_symm_apply]
-    rfl
+  have h1 : (QuotientGroup.quotientKerEquivOfSurjective
+      ((QuotientGroup.mk' _).comp (Subgroup.inclusion le_sup_right))
+      (butterfly_hom_surj_and_ker A₀ A B₀ B hA hB).1).symm
+      (QuotientGroup.mk ⟨x, Subgroup.mem_sup_right hx⟩) = QuotientGroup.mk ⟨x, hx⟩ :=
+    (QuotientGroup.quotientKerEquivOfSurjective _ _).symm_apply_eq.mpr rfl
   rw [h1]
   rfl
 
@@ -390,190 +310,119 @@ theorem schreier_subnormal_refinement {G : Type u} [Group G]
     ∃ S' T' : SubnormalChain G,
       S.IsRefinement S' ∧ T.IsRefinement T' ∧ S'.IsEquivalent T' := by
   have href0 : ∀ {X Y : SubnormalChain G}, X.series.length = 0 → X.IsRefinement Y :=
-    fun {X Y} hX0 => ⟨fun _ => 0, fun a b hab => by omega, fun k => by
-      have hk0 : k = 0 := Fin.ext (by omega)
-      rw [hk0]
-      exact Y.head_eq_bot.trans X.head_eq_bot.symm⟩
+    fun {X Y} hX0 => ⟨fun _ => 0, fun _ _ hab => by omega, fun k =>
+      (Fin.ext (by omega) : k = 0) ▸ Y.head_eq_bot.trans X.head_eq_bot.symm⟩
   by_cases hm0 : S.series.length = 0
   · exact ⟨T, T, href0 hm0, ⟨id, strictMono_id, fun _ => rfl⟩,
       ⟨Equiv.refl _, fun _ => ⟨MulEquiv.refl _⟩⟩⟩
-  · by_cases hn0 : T.series.length = 0
-    · exact ⟨S, S, ⟨id, strictMono_id, fun _ => rfl⟩, href0 hn0,
-        ⟨Equiv.refl _, fun _ => ⟨MulEquiv.refl _⟩⟩⟩
-    · set m := S.series.length
-      set n := T.series.length
-      have hm : 1 ≤ m := Nat.pos_of_ne_zero hm0
-      have hn : 1 ≤ n := Nat.pos_of_ne_zero hn0
-      have hdiv_lt : ∀ {a b k : ℕ}, k < a * b → k / b < a := fun {a b _} hk =>
-        Nat.div_lt_of_lt_mul (mul_comm a b ▸ hk)
-      let buildRefineSub : ∀ (X Y : SubnormalChain G), 1 ≤ Y.series.length →
-          Fin (X.series.length * Y.series.length + 1) → Subgroup G :=
-        fun X Y hY k =>
-          if hk : k.val < X.series.length * Y.series.length then
-            X.series ⟨k.val / Y.series.length, Nat.lt_succ_of_lt (hdiv_lt hk)⟩ ⊔
-            (X.series ⟨k.val / Y.series.length + 1, Nat.succ_lt_succ (hdiv_lt hk)⟩ ⊓
-              Y.series ⟨k.val % Y.series.length, Nat.lt_succ_of_lt (Nat.mod_lt k.val hY)⟩)
-          else ⊤
-      have hbuildRefine_succ : ∀ (X Y : SubnormalChain G) (hY : 1 ≤ Y.series.length)
-          (k : Fin (X.series.length * Y.series.length)),
-          buildRefineSub X Y hY k.succ =
-            X.series ⟨k.val / Y.series.length, Nat.lt_succ_of_lt (hdiv_lt k.isLt)⟩ ⊔
-            (X.series ⟨k.val / Y.series.length + 1, Nat.succ_lt_succ (hdiv_lt k.isLt)⟩ ⊓
-              Y.series ⟨k.val % Y.series.length + 1, Nat.succ_lt_succ (Nat.mod_lt k.val hY)⟩) := by
-        intro X Y hY k
-        set i := k.val / Y.series.length
-        set j := k.val % Y.series.length
-        have hi : i < X.series.length := hdiv_lt k.isLt
-        have hj : j < Y.series.length := Nat.mod_lt k.val hY
-        have hdiv : i * Y.series.length + j = k.val := by
-          rw [mul_comm]
-          exact Nat.div_add_mod k.val Y.series.length
-        by_cases hlt : j + 1 < Y.series.length
-        · have hk1 : k.val + 1 < X.series.length * Y.series.length := by
-            have hmul_le : (i + 1) * Y.series.length ≤ X.series.length * Y.series.length :=
-              Nat.mul_le_mul_right _ hi
-            rw [Nat.add_mul, one_mul] at hmul_le
-            omega
-          simp only [buildRefineSub, Fin.val_succ, hk1, ↓reduceDIte]
-          have hq : (k.val + 1) / Y.series.length = i := by
-            rw [← hdiv, add_assoc, mul_comm i Y.series.length, Nat.mul_add_div hY,
-              Nat.div_eq_of_lt hlt, add_zero]
-          have hr : (k.val + 1) % Y.series.length = j + 1 := by
-            rw [← hdiv, add_assoc, Nat.add_mod, Nat.mul_mod_left, zero_add,
-              Nat.mod_mod, Nat.mod_eq_of_lt hlt]
-          simp only [hq, hr]
-          rfl
-        · have hj_eq : j + 1 = Y.series.length := by omega
-          have hYtop : Y.series ⟨j + 1, by omega⟩ = ⊤ :=
-            (congrArg Y.series (Fin.ext hj_eq)).trans Y.last_eq_top
-          have hrhs : X.series ⟨i, Nat.lt_succ_of_lt hi⟩ ⊔
-              (X.series ⟨i + 1, Nat.succ_lt_succ hi⟩ ⊓ Y.series ⟨j + 1, by omega⟩) =
-              X.series ⟨i + 1, Nat.succ_lt_succ hi⟩ := by
-            rw [hYtop, inf_top_eq]
-            exact sup_eq_right.mpr (X.series.step ⟨i, hi⟩).1
-          rw [hrhs]
-          have hk1_eq : k.val + 1 = (i + 1) * Y.series.length := by
-            rw [Nat.add_mul, one_mul]
-            omega
-          by_cases hk1 : k.val + 1 < X.series.length * Y.series.length
-          · simp only [buildRefineSub, Fin.val_succ, hk1, ↓reduceDIte]
-            have hq : (k.val + 1) / Y.series.length = i + 1 := by
-              rw [hk1_eq, Nat.mul_div_cancel _ hY]
-            have hr : (k.val + 1) % Y.series.length = 0 := by
-              rw [hk1_eq, Nat.mul_mod_left]
-            have hYbot : Y.series ⟨(k.val + 1) % Y.series.length, by omega⟩ = ⊥ :=
-              (congrArg Y.series (Fin.ext hr)).trans Y.head_eq_bot
-            simp only [hq, hYbot, inf_bot_eq, sup_bot_eq]
-          · simp only [buildRefineSub, Fin.val_succ, hk1, ↓reduceDIte]
-            have hi1 : i + 1 = X.series.length :=
-              le_antisymm hi (Nat.le_of_mul_le_mul_right (by omega) hY)
-            exact ((congrArg X.series (Fin.ext hi1)).trans X.last_eq_top).symm
-      let buildRefine : ∀ (X Y : SubnormalChain G),
-          1 ≤ X.series.length → 1 ≤ Y.series.length → SubnormalChain G :=
-        fun X Y hX hY =>
-        { series :=
-            { length := X.series.length * Y.series.length
-              toFun := buildRefineSub X Y hY
-              step := fun k => by
-                set i := k.val / Y.series.length
-                set j := k.val % Y.series.length
-                have hi : i < X.series.length := hdiv_lt k.isLt
-                have hj : j < Y.series.length := Nat.mod_lt k.val hY
-                have hcast : buildRefineSub X Y hY k.castSucc =
-                    X.series ⟨i, Nat.lt_succ_of_lt hi⟩ ⊔
-                      (X.series ⟨i + 1, Nat.succ_lt_succ hi⟩ ⊓
-                        Y.series ⟨j, Nat.lt_succ_of_lt hj⟩) := by
-                  simp only [buildRefineSub, Fin.val_castSucc, k.isLt, ↓reduceDIte, i, j]
-                change buildRefineSub X Y hY k.castSucc ≤ buildRefineSub X Y hY k.succ ∧
-                  ((buildRefineSub X Y hY k.castSucc).subgroupOf
-                    (buildRefineSub X Y hY k.succ)).Normal
-                rw [hcast, hbuildRefine_succ X Y hY k]
-                have : ((X.series ⟨i, Nat.lt_succ_of_lt hi⟩).subgroupOf
-                    (X.series ⟨i + 1, Nat.succ_lt_succ hi⟩)).Normal := (X.series.step ⟨i, hi⟩).2
-                have : ((Y.series ⟨j, Nat.lt_succ_of_lt hj⟩).subgroupOf
-                    (Y.series ⟨j + 1, Nat.succ_lt_succ hj⟩)).Normal := (Y.series.step ⟨j, hj⟩).2
-                exact ⟨sup_le_sup_left (inf_le_inf_left _ (Y.series.step ⟨j, hj⟩).1) _,
-                  zassenhaus_butterfly_normal_left _ _ _ _
-                    (X.series.step ⟨i, hi⟩).1 (Y.series.step ⟨j, hj⟩).1⟩ }
-          head_eq_bot := by
-            have h0 : 0 < X.series.length * Y.series.length := Nat.mul_pos hX hY
-            change buildRefineSub X Y hY 0 = ⊥
-            simp only [buildRefineSub, Fin.val_zero, h0, ↓reduceDIte, Nat.zero_div, Nat.zero_mod]
-            have hX0 : X.series ⟨0, by omega⟩ = ⊥ := X.head_eq_bot
-            have hY0 : Y.series ⟨0, by omega⟩ = ⊥ := Y.head_eq_bot
-            rw [hY0, inf_bot_eq, sup_bot_eq, hX0]
-          last_eq_top := by
-            change buildRefineSub X Y hY (Fin.last _) = ⊤
-            simp only [buildRefineSub, Fin.val_last, lt_irrefl, ↓reduceDIte] }
-      let S' := buildRefine S T hm hn
-      let T' := buildRefine T S hn hm
-      have hRef : ∀ (X Y : SubnormalChain G) (hX : 1 ≤ X.series.length) (hY : 1 ≤ Y.series.length),
-          X.IsRefinement (buildRefine X Y hX hY) := fun X Y _ hY => by
-        refine ⟨fun r => ⟨r.val * Y.series.length, Nat.lt_succ_of_le
-            (Nat.mul_le_mul_right Y.series.length (Nat.le_of_lt_succ r.isLt))⟩,
-          fun _ _ hab => Fin.mk_lt_mk.mpr (Nat.mul_lt_mul_of_pos_right hab hY), fun r => ?_⟩
-        by_cases hr : r.val < X.series.length
-        · have hmul : r.val * Y.series.length < X.series.length * Y.series.length :=
-            Nat.mul_lt_mul_of_pos_right hr hY
-          change buildRefineSub X Y hY ⟨r.val * Y.series.length, _⟩ = X.series r
-          simp only [buildRefineSub, hmul, ↓reduceDIte, Nat.mul_div_cancel _ hY,
-            Nat.mul_mod_left]
-          have hY0 : Y.series ⟨0, by omega⟩ = ⊥ := Y.head_eq_bot
-          rw [hY0, inf_bot_eq, sup_bot_eq]
-        · have hr_eq : r.val = X.series.length := by omega
-          have hmul : ¬ r.val * Y.series.length < X.series.length * Y.series.length := by
-            rw [hr_eq]
-            exact lt_irrefl _
-          change buildRefineSub X Y hY ⟨r.val * Y.series.length, _⟩ = X.series r
-          simp only [buildRefineSub, hmul, ↓reduceDIte]
-          exact ((congrArg X.series (Fin.ext hr_eq)).trans X.last_eq_top).symm
-      have hEquiv : S'.IsEquivalent T' := by
-        let σ : Fin S'.series.length ≃ Fin T'.series.length :=
-          finProdFinEquiv.symm.trans ((Equiv.prodComm (Fin m) (Fin n)).trans finProdFinEquiv)
-        refine ⟨σ, fun k => ?_⟩
-        set i := k.val / n
-        set j := k.val % n
-        have hi : i < m := hdiv_lt k.isLt
-        have hj : j < n := Nat.mod_lt k.val hn
-        have hσ_val : (σ k).val = j * m + i := by
-          change i + m * j = j * m + i
-          rw [add_comm, mul_comm]
-        have hσ_div : (σ k).val / m = j := by
-          rw [hσ_val, mul_comm j m, Nat.mul_add_div hm, Nat.div_eq_of_lt hi, add_zero]
-        have hσ_mod : (σ k).val % m = i := by
-          rw [hσ_val, Nat.add_mod, Nat.mul_mod_left, zero_add, Nat.mod_mod, Nat.mod_eq_of_lt hi]
-        let A₀ := S.series ⟨i, Nat.lt_succ_of_lt hi⟩
-        let A := S.series ⟨i + 1, Nat.succ_lt_succ hi⟩
-        let B₀ := T.series ⟨j, Nat.lt_succ_of_lt hj⟩
-        let B := T.series ⟨j + 1, Nat.succ_lt_succ hj⟩
-        have hA : A₀ ≤ A := (S.series.step ⟨i, hi⟩).1
-        have hB : B₀ ≤ B := (T.series.step ⟨j, hj⟩).1
-        have : (A₀.subgroupOf A).Normal := (S.series.step ⟨i, hi⟩).2
-        have : (B₀.subgroupOf B).Normal := (T.series.step ⟨j, hj⟩).2
-        have := zassenhaus_butterfly_normal_left A₀ A B₀ B hA hB
-        have := zassenhaus_butterfly_normal_right A₀ A B₀ B hA hB
-        have hklt : k.val < S.series.length * T.series.length := k.isLt
-        have hσlt : (σ k).val < T.series.length * S.series.length := (σ k).isLt
-        have hS0 : S'.series k.castSucc = A₀ ⊔ (A ⊓ B₀) := by
-          change buildRefineSub S T hn k.castSucc = _
-          simp only [buildRefineSub, Fin.val_castSucc, hklt, ↓reduceDIte, A₀, A, B₀, i, j, n]
-        have hS1 : S'.series k.succ = A₀ ⊔ (A ⊓ B) := hbuildRefine_succ S T hn k
-        have hT0 : T'.series (σ k).castSucc = B₀ ⊔ (A₀ ⊓ B) := by
-          change buildRefineSub T S hm (σ k).castSucc = _
-          simp only [buildRefineSub, Fin.val_castSucc, hσlt, ↓reduceDIte, hσ_div, hσ_mod,
-            B₀, B, A₀, m]
-          rw [inf_comm B A₀]
-        have hT1 : T'.series (σ k).succ = B₀ ⊔ (A ⊓ B) := by
-          change buildRefineSub T S hm (σ k).succ = _
-          rw [hbuildRefine_succ T S hm (σ k)]
-          simp only [hσ_div, hσ_mod, B₀, B, A, m]
-          rw [inf_comm B A]
-        have := (S'.series.step k).2
-        have := (T'.series.step (σ k)).2
-        exact ⟨(QuotientGroup.equivQuotientSubgroupOfOfEq hS0 hS1).trans
-          ((zassenhausButterflyEquiv A₀ A B₀ B hA hB).trans
-            (QuotientGroup.equivQuotientSubgroupOfOfEq hT0.symm hT1.symm))⟩
-      exact ⟨S', T', hRef S T hm hn, hRef T S hn hm, hEquiv⟩
+  by_cases hn0 : T.series.length = 0
+  · exact ⟨S, S, ⟨id, strictMono_id, fun _ => rfl⟩, href0 hn0,
+      ⟨Equiv.refl _, fun _ => ⟨MulEquiv.refl _⟩⟩⟩
+  have hm : 0 < S.series.length := Nat.pos_of_ne_zero hm0
+  have hn : 0 < T.series.length := Nat.pos_of_ne_zero hn0
+  let refineTerm (X Y : SubnormalChain G)
+      (i : Fin X.series.length) (j : Fin (Y.series.length + 1)) : Subgroup G :=
+    X.series i.castSucc ⊔ (X.series i.succ ⊓ Y.series j)
+  let refineFun (X Y : SubnormalChain G) :
+      Fin (X.series.length * Y.series.length + 1) → Subgroup G :=
+    Fin.lastCases ⊤ fun k => refineTerm X Y k.divNat k.modNat.castSucc
+  have hterm0 (X Y : SubnormalChain G) (i : Fin X.series.length) :
+      refineTerm X Y i 0 = X.series i.castSucc := by
+    have hY0 : Y.series 0 = ⊥ := Y.head_eq_bot
+    simp only [refineTerm, hY0, inf_bot_eq, sup_bot_eq]
+  have hpair (X Y : SubnormalChain G) (a : Fin X.series.length) (b : Fin Y.series.length) :
+      refineFun X Y (finProdFinEquiv (a, b)).castSucc = refineTerm X Y a b.castSucc := by
+    have heq := finProdFinEquiv.symm_apply_apply (a, b)
+    exact (Fin.lastCases_castSucc (finProdFinEquiv (a, b))).trans <|
+      congrArg₂ (refineTerm X Y) (congrArg Prod.fst heq)
+        (congrArg Fin.castSucc (congrArg Prod.snd heq))
+  have hRef_eq (X Y : SubnormalChain G) (hY : 0 < Y.series.length)
+      (r : Fin (X.series.length + 1)) :
+      refineFun X Y ⟨r.val * Y.series.length, Nat.lt_succ_of_le
+        (Nat.mul_le_mul_right _ (Nat.le_of_lt_succ r.isLt))⟩ = X.series r :=
+    Fin.lastCases ((Fin.lastCases_last : refineFun X Y (Fin.last _) = ⊤).trans X.last_eq_top.symm)
+      (fun r => by
+        have hr : (⟨r.castSucc.val * Y.series.length, Nat.lt_succ_of_le
+              (Nat.mul_le_mul_right _ (Nat.le_of_lt_succ r.castSucc.isLt))⟩ :
+              Fin (X.series.length * Y.series.length + 1)) =
+              (finProdFinEquiv (r, ⟨0, hY⟩)).castSucc :=
+          Fin.ext (show r.val * Y.series.length = 0 + Y.series.length * r.val by
+            rw [zero_add, mul_comm])
+        exact (congrArg (refineFun X Y) hr).trans ((hpair X Y r ⟨0, hY⟩).trans (hterm0 X Y r))) r
+  have hrefineFun_succ (X Y : SubnormalChain G) (hY : 0 < Y.series.length)
+      (k : Fin (X.series.length * Y.series.length)) :
+      refineFun X Y k.succ = refineTerm X Y k.divNat k.modNat.succ := by
+    set i := k.divNat
+    set j := k.modNat
+    have hdiv : j.val + Y.series.length * i.val = k.val := Nat.mod_add_div k.val Y.series.length
+    by_cases hj : j.val + 1 < Y.series.length
+    · have hk : k.succ = (finProdFinEquiv (i, ⟨j.val + 1, hj⟩)).castSucc :=
+        Fin.ext (show k.val + 1 = j.val + 1 + Y.series.length * i.val by omega)
+      rw [hk, hpair]
+      rfl
+    · have hYtop : Y.series j.succ = ⊤ :=
+        (congrArg Y.series (Fin.ext (show j.val + 1 = Y.series.length by omega))).trans
+          Y.last_eq_top
+      have hterm : refineTerm X Y i j.succ = X.series i.succ := by
+        simp only [refineTerm, hYtop, inf_top_eq, sup_eq_right]
+        exact (X.series.step i).1
+      have hk : k.succ = ⟨i.succ.val * Y.series.length, Nat.lt_succ_of_le
+            (Nat.mul_le_mul_right _ (Nat.le_of_lt_succ i.succ.isLt))⟩ :=
+        Fin.ext (show k.val + 1 = (i.val + 1) * Y.series.length by
+          rw [add_mul, one_mul, mul_comm i.val Y.series.length]
+          omega)
+      exact (congrArg (refineFun X Y) hk).trans ((hRef_eq X Y hY i.succ).trans hterm.symm)
+  let buildRefine (X Y : SubnormalChain G) (hY : 0 < Y.series.length) : SubnormalChain G :=
+    { series :=
+        { length := X.series.length * Y.series.length
+          toFun := refineFun X Y
+          step := fun k => by
+            have := (X.series.step k.divNat).2
+            have := (Y.series.step k.modNat).2
+            change refineFun X Y k.castSucc ≤ refineFun X Y k.succ ∧
+              ((refineFun X Y k.castSucc).subgroupOf (refineFun X Y k.succ)).Normal
+            rw [hrefineFun_succ X Y hY k, show refineFun X Y k.castSucc =
+              refineTerm X Y k.divNat k.modNat.castSucc from Fin.lastCases_castSucc k]
+            exact ⟨sup_le_sup_left (inf_le_inf_left _ (Y.series.step k.modNat).1) _,
+              zassenhaus_butterfly_normal_left _ _ _ _
+                (X.series.step k.divNat).1 (Y.series.step k.modNat).1⟩ }
+      head_eq_bot := (congrArg (refineFun X Y) (Fin.ext (zero_mul _).symm)).trans
+        ((hRef_eq X Y hY 0).trans X.head_eq_bot)
+      last_eq_top := (Fin.lastCases_last : refineFun X Y (Fin.last _) = ⊤) }
+  have hRef (X Y : SubnormalChain G) (hY : 0 < Y.series.length) :
+      X.IsRefinement (buildRefine X Y hY) :=
+    ⟨fun r => ⟨r.val * Y.series.length,
+        Nat.lt_succ_of_le (Nat.mul_le_mul_right _ (Nat.le_of_lt_succ r.isLt))⟩,
+      fun _ _ hab => Fin.mk_lt_mk.mpr (Nat.mul_lt_mul_of_pos_right hab hY), hRef_eq X Y hY⟩
+  let S' := buildRefine S T hn
+  let T' := buildRefine T S hm
+  let σ : Fin S'.series.length ≃ Fin T'.series.length :=
+    finProdFinEquiv.symm.trans ((Equiv.prodComm _ _).trans finProdFinEquiv)
+  refine ⟨S', T', hRef S T hn, hRef T S hm, σ, fun k => ?_⟩
+  have hσ : ((σ k).divNat, (σ k).modNat) = (k.modNat, k.divNat) :=
+    finProdFinEquiv.symm_apply_apply (k.modNat, k.divNat)
+  have := (S.series.step k.divNat).2
+  have := (T.series.step k.modNat).2
+  have := zassenhaus_butterfly_normal_left _ _ _ _
+    (S.series.step k.divNat).1 (T.series.step k.modNat).1
+  have := zassenhaus_butterfly_normal_right _ _ _ _
+    (S.series.step k.divNat).1 (T.series.step k.modNat).1
+  have hS0 : S'.series k.castSucc = refineTerm S T k.divNat k.modNat.castSucc :=
+    (Fin.lastCases_castSucc k : refineFun S T k.castSucc = _)
+  have hS1 : S'.series k.succ = refineTerm S T k.divNat k.modNat.succ := hrefineFun_succ S T hn k
+  have hT0 : T'.series (σ k).castSucc =
+      T.series k.modNat.castSucc ⊔ (S.series k.divNat.castSucc ⊓ T.series k.modNat.succ) :=
+    (hpair T S k.modNat k.divNat).trans (congrArg (T.series k.modNat.castSucc ⊔ ·) (inf_comm _ _))
+  have hT1 : T'.series (σ k).succ =
+      T.series k.modNat.castSucc ⊔ (S.series k.divNat.succ ⊓ T.series k.modNat.succ) := by
+    change refineFun T S (σ k).succ = _
+    rw [hrefineFun_succ T S hm, (Prod.mk.inj hσ).1, (Prod.mk.inj hσ).2]
+    exact congrArg (T.series k.modNat.castSucc ⊔ ·) (inf_comm _ _)
+  have := (S'.series.step k).2
+  have := (T'.series.step (σ k)).2
+  exact ⟨(QuotientGroup.equivQuotientSubgroupOfOfEq hS0 hS1).trans
+    ((zassenhausButterflyEquiv _ _ _ _ (S.series.step k.divNat).1 (T.series.step k.modNat).1).trans
+      (QuotientGroup.equivQuotientSubgroupOfOfEq hT0.symm hT1.symm))⟩
 
 /-! ### Scoped `JordanHolderLattice (Subgroup G)` routing Jordan–Hölder through Mathlib -/
 
@@ -583,12 +432,11 @@ private theorem secondIso_inf_sup {G : Type u} [Group G] (H₁ H₂ : Subgroup G
       Nonempty ((H₁ ⧸ (H₁ ⊓ H₂).subgroupOf H₁) ≃*
         ((H₁ ⊔ H₂ : Subgroup G) ⧸ H₂.subgroupOf (H₁ ⊔ H₂))) := by
   have hLE : H₁ ≤ Subgroup.normalizer (H₂ : Set G) :=
-    le_normalizer_of_subgroupOf_normal le_sup_right le_sup_left
+    le_sup_left.trans (Subgroup.le_normalizer_of_normal_subgroupOf le_sup_right)
   have := Subgroup.normal_subgroupOf_of_le_normalizer hLE
   have := Subgroup.normal_subgroupOf_sup_of_le_normalizer hLE
   have hsubEq : (H₁ ⊓ H₂).subgroupOf H₁ = H₂.subgroupOf H₁ := by
-    ext ⟨x, hx⟩
-    simp [Subgroup.mem_subgroupOf]
+    rw [inf_comm, Subgroup.inf_subgroupOf_right]
   have hNinf : ((H₁ ⊓ H₂).subgroupOf H₁).Normal := hsubEq ▸ inferInstance
   exact ⟨hNinf, ⟨(QuotientGroup.quotientMulEquivOfEq hsubEq).trans
     (QuotientGroup.quotientInfEquivProdNormalizerQuotient H₁ H₂ hLE)⟩⟩
@@ -652,13 +500,9 @@ private theorem jordanHolderIso_implies_mulEquiv {G : Type u} [Group G]
   let R : Subgroup G × Subgroup G → Subgroup G × Subgroup G → Prop := fun a b =>
     (∃ (_ : (a.1.subgroupOf a.2).Normal) (_ : (b.1.subgroupOf b.2).Normal),
       Nonempty (a.2 ⧸ a.1.subgroupOf a.2 ≃* b.2 ⧸ b.1.subgroupOf b.2)) ∨ a = b
-  have hR : R p q := JordanHolderLattice.Iso.rel R
-    (fun {_} => Or.inr rfl)
-    (fun {a b} h => by
-      rcases h with ⟨ha, hb, ⟨e⟩⟩ | rfl
-      · exact Or.inl ⟨hb, ha, ⟨e.symm⟩⟩
-      · exact Or.inr rfl)
-    (fun {a b c} hab hbc => by
+  have hR : R p q := JordanHolderLattice.Iso.rel R (fun {_} => Or.inr rfl)
+    (fun h => h.elim (fun ⟨ha, hb, ⟨e⟩⟩ => Or.inl ⟨hb, ha, ⟨e.symm⟩⟩) (fun h => Or.inr h.symm))
+    (fun hab hbc => by
       rcases hab with ⟨ha, hb1, ⟨e1⟩⟩ | rfl
       · rcases hbc with ⟨hb2, hc, ⟨e2⟩⟩ | rfl
         · cases Subsingleton.elim hb1 hb2
@@ -667,22 +511,18 @@ private theorem jordanHolderIso_implies_mulEquiv {G : Type u} [Group G]
       · exact hbc)
     (fun {x y} hmax => by
       rcases hmax with ⟨_, hNx, _⟩
-      have hNx' : (x.subgroupOf (y ⊔ x)).Normal := sup_comm y x ▸ hNx
+      have : (x.subgroupOf (y ⊔ x)).Normal := sup_comm y x ▸ hNx
       obtain ⟨hNyx, ⟨e1⟩⟩ := secondIso_inf_sup y x
       have hNxy : ((x ⊓ y).subgroupOf y).Normal := inf_comm x y ▸ hNyx
-      let e0 : (y ⧸ (x ⊓ y).subgroupOf y) ≃* (y ⧸ (y ⊓ x).subgroupOf y) :=
-        QuotientGroup.equivQuotientSubgroupOfOfEq (inf_comm x y) rfl
-      let e2 : ((y ⊔ x : Subgroup G) ⧸ x.subgroupOf (y ⊔ x)) ≃*
-          ((x ⊔ y : Subgroup G) ⧸ x.subgroupOf (x ⊔ y)) :=
-        QuotientGroup.equivQuotientSubgroupOfOfEq rfl (sup_comm y x)
-      exact Or.inl ⟨hNx, hNxy, ⟨((e0.trans e1).trans e2).symm⟩⟩)
+      exact Or.inl ⟨hNx, hNxy,
+        ⟨(((QuotientGroup.equivQuotientSubgroupOfOfEq (inf_comm x y) rfl).trans e1).trans
+          (QuotientGroup.equivQuotientSubgroupOfOfEq rfl (sup_comm y x))).symm⟩⟩)
     hiso
-  rcases hR with ⟨hp', hq', ⟨e⟩⟩ | heq
+  rcases hR with ⟨hp', hq', ⟨e⟩⟩ | rfl
   · cases Subsingleton.elim hp hp'
     cases Subsingleton.elim hq hq'
     exact ⟨e⟩
-  · cases heq
-    exact ⟨MulEquiv.refl _⟩
+  · exact ⟨MulEquiv.refl _⟩
 
 /-- **C. Jordan (1869) and O. Hölder's (1889) Theorem** over arbitrary (finite or infinite)
 groups, routed through Mathlib's `CompositionSeries.jordan_holder`: any two composition series of
@@ -691,18 +531,11 @@ theorem jordan_holder_uniqueness {G : Type u} [Group G]
     (S T : SubnormalChain G) (hS : S.IsComposition) (hT : T.IsComposition) :
     S.IsEquivalent T := by
   let s₁ : CompositionSeries (Subgroup G) :=
-    { length := S.series.length
-      toFun := S.series
-      step := fun i => ⟨(S.series.step i).1, (S.series.step i).2, hS i⟩ }
+    ⟨S.series.length, S.series, fun i => ⟨(S.series.step i).1, (S.series.step i).2, hS i⟩⟩
   let s₂ : CompositionSeries (Subgroup G) :=
-    { length := T.series.length
-      toFun := T.series
-      step := fun i => ⟨(T.series.step i).1, (T.series.step i).2, hT i⟩ }
-  have hEq : s₁.Equivalent s₂ :=
-    CompositionSeries.jordan_holder s₁ s₂
-      (S.head_eq_bot.trans T.head_eq_bot.symm)
-      (S.last_eq_top.trans T.last_eq_top.symm)
-  obtain ⟨σ, hσ⟩ := hEq
+    ⟨T.series.length, T.series, fun i => ⟨(T.series.step i).1, (T.series.step i).2, hT i⟩⟩
+  obtain ⟨σ, hσ⟩ := CompositionSeries.jordan_holder s₁ s₂
+    (S.head_eq_bot.trans T.head_eq_bot.symm) (S.last_eq_top.trans T.last_eq_top.symm)
   exact ⟨σ, fun i =>
     jordanHolderIso_implies_mulEquiv (S.series.step i).2 (T.series.step (σ i)).2 (hσ i)⟩
 
@@ -716,10 +549,9 @@ theorem subnormalChain_card_prod {G : Type u} [Group G] (S : SubnormalChain G) :
     induction k with
     | zero =>
       intro _
-      simp only [Finset.univ_eq_empty, Finset.prod_empty]
-      have h0 : S.series ⟨0, by omega⟩ = ⊥ := S.head_eq_bot
-      rw [h0]
-      exact (Nat.card_eq_one_iff_unique.mpr ⟨inferInstance, inferInstance⟩).symm
+      rw [Finset.univ_eq_empty, Finset.prod_empty]
+      change 1 = Nat.card S.series.head
+      rw [S.head_eq_bot, Subgroup.card_bot]
     | succ k ih =>
       intro hk
       rw [Fin.prod_univ_castSucc]
@@ -728,42 +560,26 @@ theorem subnormalChain_card_prod {G : Type u} [Group G] (S : SubnormalChain G) :
       let i : Fin S.series.length := ⟨k, by omega⟩
       have hcard := Subgroup.card_eq_card_quotient_mul_card_subgroup
         ((S.series i.castSucc).subgroupOf (S.series i.succ))
-      have hsub : Nat.card ((S.series i.castSucc).subgroupOf (S.series i.succ)) =
-          Nat.card (S.series i.castSucc) :=
-        Nat.card_congr (Subgroup.subgroupOfEquivOfLe (S.series.step i).1).toEquiv
-      rw [hsub, mul_comm] at hcard
+      rw [Nat.card_congr (Subgroup.subgroupOfEquivOfLe (S.series.step i).1).toEquiv,
+        mul_comm] at hcard
       exact hcard.symm
   have h := hprefix S.series.length le_rfl
-  have hlast : S.series ⟨S.series.length, Nat.lt_succ_self _⟩ = ⊤ := S.last_eq_top
-  rw [hlast] at h
-  have htop : Nat.card (⊤ : Subgroup G) = Nat.card G :=
-    Nat.card_congr Subgroup.topEquiv.toEquiv
-  rw [htop] at h
+  change _ = Nat.card S.series.last at h
+  rw [S.last_eq_top, Nat.card_congr Subgroup.topEquiv.toEquiv] at h
   exact h
 
 /-- A composition series has length `0` iff `G` is a subsingleton (without `[Finite G]`). -/
 theorem SubnormalChain.length_eq_zero_iff_subsingleton {G : Type u} [Group G]
     {S : SubnormalChain G} (hS : S.IsComposition) :
     S.series.length = 0 ↔ Subsingleton G := by
-  constructor
-  · intro h0
-    have hbt : (⊥ : Subgroup G) = ⊤ := by
+  refine ⟨fun h0 => ?_, fun _ => by_contra fun hne => ?_⟩
+  · have hbt : (⊥ : Subgroup G) = ⊤ := by
       rw [← S.head_eq_bot, ← S.last_eq_top]
       exact congrArg S.series (Fin.ext h0.symm)
-    refine ⟨fun a b => ?_⟩
-    have ha : a = 1 := Subgroup.mem_bot.mp (hbt ▸ Subgroup.mem_top a)
-    have hb : b = 1 := Subgroup.mem_bot.mp (hbt ▸ Subgroup.mem_top b)
-    exact ha.trans hb.symm
-  · intro hsub
-    by_contra hne
-    have hi : 0 < S.series.length := Nat.pos_of_ne_zero hne
-    have := (hS ⟨0, hi⟩).toNontrivial
-    have hsubF : Subsingleton (S.factor ⟨0, hi⟩) := by
-      refine ⟨fun a b => ?_⟩
-      obtain ⟨⟨x, _⟩, rfl⟩ := QuotientGroup.mk_surjective a
-      obtain ⟨⟨y, _⟩, rfl⟩ := QuotientGroup.mk_surjective b
-      exact congrArg QuotientGroup.mk (Subtype.ext (Subsingleton.elim x y))
-    exact not_subsingleton (S.factor ⟨0, hi⟩) hsubF
+    exact Subgroup.subsingleton_iff.mp (subsingleton_iff_bot_eq_top.mp hbt)
+  · have := (hS ⟨0, Nat.pos_of_ne_zero hne⟩).toNontrivial
+    exact not_subsingleton (S.factor ⟨0, Nat.pos_of_ne_zero hne⟩)
+      (Quotient.instSubsingletonQuotient _)
 
 /-- Every simple group admits a length-`1` composition series whose sole factor is isomorphic to
 `G` (without `[Finite G]`). -/
@@ -772,23 +588,12 @@ theorem exists_composition_subnormalChain_of_isSimpleGroup (G : Type u) [Group G
     ∃ S : SubnormalChain G, S.IsComposition ∧ S.series.length = 1 ∧
       ∀ i : Fin S.series.length, Nonempty (S.factor i ≃* G) := by
   let S : SubnormalChain G :=
-    { series :=
-        { length := 1
-          toFun := fun k => if k.val = 0 then ⊥ else ⊤
-          step := fun i => by
-            fin_cases i
-            exact ⟨bot_le, Subgroup.normal_bot.comap (⊤ : Subgroup G).subtype⟩ }
-      head_eq_bot := rfl
-      last_eq_top := rfl }
-  have hker : (⊤ : Subgroup G).subtype.ker = (⊥ : Subgroup G).subgroupOf ⊤ := by
-    ext ⟨x, _⟩
-    simp
-  have : ((⊥ : Subgroup G).subgroupOf ⊤).Normal :=
-    Subgroup.normal_bot.comap (⊤ : Subgroup G).subtype
+    ⟨(RelSeries.singleton (subnormalRel G) ⊥).snoc ⊤
+      ⟨bot_le, show ((⊥ : Subgroup G).subgroupOf ⊤).Normal from Subgroup.normal_subgroupOf⟩,
+      rfl, rfl⟩
   let e : (↥(⊤ : Subgroup G) ⧸ (⊥ : Subgroup G).subgroupOf ⊤) ≃* G :=
-    (QuotientGroup.quotientMulEquivOfEq hker.symm).trans
-      (QuotientGroup.quotientKerEquivOfSurjective (⊤ : Subgroup G).subtype
-        fun x => ⟨⟨x, trivial⟩, rfl⟩)
+    (QuotientGroup.quotientMulEquivOfEq (Subgroup.bot_subgroupOf ⊤)).trans
+      (QuotientGroup.quotientBot.trans Subgroup.topEquiv)
   refine ⟨S, fun i => ?_, rfl, fun i => ?_⟩
   · fin_cases i
     exact e.isSimpleGroup
@@ -797,11 +602,8 @@ theorem exists_composition_subnormalChain_of_isSimpleGroup (G : Type u) [Group G
 
 private theorem card_lt_of_ne_top {G : Type u} [Group G] [Finite G]
     {K : Subgroup G} (hne : K ≠ ⊤) : Nat.card K < Nat.card G := by
-  have hnt : Nontrivial (G ⧸ K) := QuotientGroup.nontrivial_iff.mpr hne
-  have h1 : 1 < Nat.card (G ⧸ K) := Finite.one_lt_card
-  have hmul := Subgroup.card_eq_card_quotient_mul_card_subgroup K
-  have hpos : 0 < Nat.card K := Nat.card_pos
-  nlinarith
+  simpa only [Nat.card_congr Subgroup.topEquiv.toEquiv] using
+    Subgroup.card_lt_of_lt (lt_top_iff_ne_top.mpr hne)
 
 /-- Existence of a composition series in every finite group `G`. -/
 theorem exists_composition_subnormalChain (G : Type u) [Group G] [Finite G] :
@@ -814,125 +616,80 @@ theorem exists_composition_subnormalChain (G : Type u) [Group G] [Finite G] :
     | ind m ih =>
       intro H _ _ hcard
       by_cases hsub : Subsingleton H
-      · refine ⟨{
-          series := RelSeries.singleton (subnormalRel H) ⊥
-          head_eq_bot := rfl
-          last_eq_top := Subsingleton.elim ⊥ ⊤ }, fun i => Fin.elim0 i⟩
-      · have hnt : Nontrivial H := not_subsingleton_iff_nontrivial.mp hsub
-        have hfin_sub : Finite (Subgroup H) :=
-          Finite.of_injective (fun K : Subgroup H => (K : Set H)) SetLike.coe_injective
-        let _ : Fintype (Subgroup H) := Fintype.ofFinite (Subgroup H)
-        let properNorm : Finset (Subgroup H) :=
-          Finset.univ.filter fun N : Subgroup H => N.Normal ∧ N ≠ ⊤
-        have hpn_ne : properNorm.Nonempty :=
-          ⟨⊥, Finset.mem_filter.mpr ⟨Finset.mem_univ _, Subgroup.normal_bot, bot_ne_top⟩⟩
-        obtain ⟨N, hN_mem, hN_max⟩ :=
-          Finset.exists_max_image properNorm (fun K => Nat.card K) hpn_ne
-        have hN_norm : N.Normal := (Finset.mem_filter.mp hN_mem).right.left
-        have hN_ne_top : N ≠ ⊤ := (Finset.mem_filter.mp hN_mem).right.right
-        have hN_lt : Nat.card N < m := hcard ▸ card_lt_of_ne_top hN_ne_top
+      · exact ⟨⟨RelSeries.singleton (subnormalRel H) ⊥, rfl, Subsingleton.elim ⊥ ⊤⟩,
+          fun i => Fin.elim0 i⟩
+      · have : Nontrivial H := not_subsingleton_iff_nontrivial.mp hsub
+        have : Finite (Subgroup H) := Finite.of_injective _ SetLike.coe_injective
+        obtain ⟨N, hN_max⟩ := (Set.toFinite {K : Subgroup H | K.Normal ∧ K ≠ ⊤}).exists_maximal
+          ⟨⊥, Subgroup.normal_bot, bot_ne_top⟩
+        have hN_norm : N.Normal := hN_max.prop.1
+        have hN_ne_top : N ≠ ⊤ := hN_max.prop.2
         have hQ_simple : IsSimpleGroup (H ⧸ N) := by
           have : Nontrivial (H ⧸ N) := QuotientGroup.nontrivial_iff.mpr hN_ne_top
           refine ⟨fun K hK => ?_⟩
-          let M : Subgroup H := K.comap (QuotientGroup.mk' N)
-          have hNM : N ≤ M := fun x hx => by
-            change QuotientGroup.mk' N x ∈ K
-            rw [QuotientGroup.mk'_apply, (QuotientGroup.eq_one_iff x).mpr hx]
-            exact K.one_mem
-          by_cases hMtop : M = ⊤
-          · right
-            ext q
-            obtain ⟨x, rfl⟩ := QuotientGroup.mk'_surjective N q
-            exact ⟨fun _ => trivial, fun _ => show x ∈ M from hMtop ▸ Subgroup.mem_top x⟩
-          · left
-            have hMN : M = N := (Subgroup.eq_of_le_of_card_ge hNM
-              (hN_max M (Finset.mem_filter.mpr
-                ⟨Finset.mem_univ _, hK.comap (QuotientGroup.mk' N), hMtop⟩))).symm
-            ext q
-            obtain ⟨x, rfl⟩ := QuotientGroup.mk'_surjective N q
-            change QuotientGroup.mk' N x ∈ K ↔ QuotientGroup.mk' N x = 1
-            rw [QuotientGroup.mk'_apply, QuotientGroup.eq_one_iff]
-            exact ⟨fun h => hMN ▸ (show x ∈ M from h), fun h => hNM h⟩
-        obtain ⟨SN, hSN_comp⟩ := ih (Nat.card N) hN_lt N rfl
-        let f : Fin (SN.series.length + 2) → Subgroup H := fun k =>
-          if hk : k.val ≤ SN.series.length then
-            (SN.series ⟨k.val, Nat.lt_succ_of_le hk⟩).map N.subtype
-          else ⊤
-        have hf_le : ∀ {k : Fin (SN.series.length + 2)} (hk : k.val ≤ SN.series.length),
-            f k = (SN.series ⟨k.val, Nat.lt_succ_of_le hk⟩).map N.subtype :=
-          fun hk => dite_eq_left hk
-        have hf_last_prev : f ⟨SN.series.length, by omega⟩ = N := by
-          rw [hf_le le_rfl]
-          have hlast : SN.series ⟨SN.series.length, Nat.lt_succ_self _⟩ = ⊤ := SN.last_eq_top
-          rw [hlast, Subgroup.map_top, Subgroup.range_subtype]
-        have hf_top : f (Fin.last _) = ⊤ := dite_eq_right (Nat.not_succ_le_self _)
+          by_cases hM : K.comap (QuotientGroup.mk' N) = ⊤
+          · exact Or.inr (Subgroup.comap_injective (QuotientGroup.mk'_surjective N)
+              (hM.trans (Subgroup.comap_top _).symm))
+          · have hMN : K.comap (QuotientGroup.mk' N) = N :=
+              hN_max.eq_of_ge ⟨hK.comap _, hM⟩ (QuotientGroup.le_comap_mk' N K)
+            exact Or.inl (Subgroup.comap_injective (QuotientGroup.mk'_surjective N)
+              (by rw [hMN, MonoidHom.comap_bot, QuotientGroup.ker_mk']))
+        obtain ⟨SN, hSN_comp⟩ := ih (Nat.card N) (hcard ▸ card_lt_of_ne_top hN_ne_top) N rfl
+        let lift : RelSeries (subnormalRel H) :=
+          { length := SN.series.length
+            toFun := fun k => (SN.series k).map N.subtype
+            step := fun i =>
+              ⟨Subgroup.map_mono (SN.series.step i).1,
+                Subgroup.normal_subgroupOf_of_le_normalizer
+                  ((Subgroup.map_mono ((Subgroup.normal_subgroupOf_iff_le_normalizer
+                    (SN.series.step i).1).mp (SN.series.step i).2)).trans
+                    ((SN.series i.castSucc).le_normalizer_map N.subtype))⟩ }
+        have hlast : lift.last = N := by
+          change (SN.series.last).map N.subtype = N
+          rw [SN.last_eq_top, Subgroup.map_top, Subgroup.range_subtype]
+        have hrel : (lift.last, ⊤) ∈ subnormalRel H := ⟨le_top, hlast ▸ Subgroup.normal_subgroupOf⟩
         let S : SubnormalChain H :=
-          { series :=
-              { length := SN.series.length + 1
-                toFun := f
-                step := fun i => by
-                  by_cases hi : i.val + 1 ≤ SN.series.length
-                  · let i' : Fin SN.series.length := ⟨i.val, by omega⟩
-                    have hi0 : i.castSucc.val ≤ SN.series.length := by
-                      rw [Fin.val_castSucc]
-                      omega
-                    rw [hf_le hi0, hf_le hi]
-                    refine ⟨Subgroup.map_mono (SN.series.step i').1, ⟨?_⟩⟩
-                    rintro ⟨_, a, ha, rfl⟩ hx0 ⟨_, b, hb, rfl⟩
-                    obtain ⟨a', ha', ha'eq⟩ := hx0
-                    have ha0 : a ∈ SN.series i'.castSucc := (Subtype.ext ha'eq) ▸ ha'
-                    exact ⟨b * a * b⁻¹, (SN.series.step i').2.conj_mem ⟨a, ha⟩ ha0 ⟨b, hb⟩, by simp⟩
-                  · have hi_eq : i.val = SN.series.length := by omega
-                    have h0 : f i.castSucc = N :=
-                      (congrArg f (Fin.ext hi_eq)).trans hf_last_prev
-                    have h1 : f i.succ = ⊤ :=
-                      (congrArg f (Fin.ext (by simp [hi_eq]))).trans hf_top
-                    change f i.castSucc ≤ f i.succ ∧ ((f i.castSucc).subgroupOf (f i.succ)).Normal
-                    rw [h0, h1]
-                    exact ⟨le_top, hN_norm.comap (⊤ : Subgroup H).subtype⟩ }
+          { series := lift.snoc ⊤ hrel
             head_eq_bot := by
-              change f 0 = ⊥
-              rw [hf_le (Nat.zero_le _)]
-              change (SN.series ⟨0, Nat.zero_lt_succ _⟩).map N.subtype = ⊥
-              have h0 : SN.series ⟨0, Nat.zero_lt_succ _⟩ = ⊥ := SN.head_eq_bot
-              rw [h0, Subgroup.map_bot]
-            last_eq_top := hf_top }
+              rw [RelSeries.head_snoc]
+              change (SN.series.head).map N.subtype = ⊥
+              rw [SN.head_eq_bot, Subgroup.map_bot]
+            last_eq_top := RelSeries.last_snoc _ _ _ }
         refine ⟨S, fun i => ?_⟩
         have := (S.series.step i).2
-        by_cases hi : i.val + 1 ≤ SN.series.length
-        · let i' : Fin SN.series.length := ⟨i.val, by omega⟩
-          have hi0 : i.castSucc.val ≤ SN.series.length := by
-            rw [Fin.val_castSucc]
-            omega
-          have hS0 : S.series i.castSucc = (SN.series i'.castSucc).map N.subtype := hf_le hi0
-          have hS1 : S.series i.succ = (SN.series i'.succ).map N.subtype := hf_le hi
-          let e₁ : SN.series i'.succ ≃* S.series i.succ :=
-            (Subgroup.equivMapOfInjective (SN.series i'.succ) N.subtype Subtype.coe_injective).trans
-              (MulEquiv.subgroupCongr hS1.symm)
-          have hmap : ((SN.series i'.castSucc).subgroupOf (SN.series i'.succ)).map e₁.toMonoidHom =
-              (S.series i.castSucc).subgroupOf (S.series i.succ) := by
-            ext ⟨x, hx⟩
-            rw [Subgroup.mem_map, Subgroup.mem_subgroupOf, hS0]
-            constructor
-            · rintro ⟨⟨a, ha⟩, ha0, hEq⟩
-              exact ⟨a, ha0, congrArg Subtype.val hEq⟩
-            · rintro ⟨a, ha0, rfl⟩
-              exact ⟨⟨a, (SN.series.step i').1 ha0⟩, ha0, Subtype.ext rfl⟩
-          have : IsSimpleGroup (SN.factor i') := hSN_comp i'
-          exact (QuotientGroup.congr _ _ e₁ hmap).symm.isSimpleGroup
-        · have hi_lt : i.val < SN.series.length + 1 := i.isLt
-          have hi_eq : i.val = SN.series.length := by omega
-          have hS0 : S.series i.castSucc = N := (congrArg f (Fin.ext hi_eq)).trans hf_last_prev
-          have hS1 : S.series i.succ = ⊤ := (congrArg f (Fin.ext (by simp [hi_eq]))).trans hf_top
-          let e₁ : H ≃* S.series i.succ :=
-            Subgroup.topEquiv.symm.trans (MulEquiv.subgroupCongr hS1.symm)
-          have hmap : N.map e₁.toMonoidHom =
-              (S.series i.castSucc).subgroupOf (S.series i.succ) := by
-            ext ⟨x, hx⟩
-            rw [Subgroup.mem_map, Subgroup.mem_subgroupOf, hS0]
-            exact ⟨fun ⟨y, hy, hEq⟩ => (congrArg Subtype.val hEq) ▸ hy,
-              fun hxN => ⟨x, hxN, Subtype.ext rfl⟩⟩
-          exact (QuotientGroup.congr _ _ e₁ hmap).symm.isSimpleGroup
+        by_cases hi : i.val < SN.series.length
+        · let j : Fin SN.series.length := ⟨i.val, hi⟩
+          have h0 : S.series i.castSucc = (SN.series j.castSucc).map N.subtype :=
+            (congrArg S.series (Fin.ext rfl)).trans (RelSeries.snoc_castSucc lift ⊤ hrel j.castSucc)
+          have h1 : S.series i.succ = (SN.series j.succ).map N.subtype :=
+            (congrArg S.series (Fin.ext rfl)).trans (RelSeries.snoc_castSucc lift ⊤ hrel j.succ)
+          have := (lift.step j).2
+          have hmap : ((SN.series j.castSucc).subgroupOf (SN.series j.succ)).map
+              (Subgroup.equivMapOfInjective _ N.subtype Subtype.coe_injective).toMonoidHom =
+              ((SN.series j.castSucc).map N.subtype).subgroupOf
+                ((SN.series j.succ).map N.subtype) := by
+            ext ⟨x, _⟩
+            rw [Subgroup.mem_map, Subgroup.mem_subgroupOf]
+            exact ⟨fun ⟨⟨a, _⟩, ha, hEq⟩ => ⟨a, ha, congrArg Subtype.val hEq⟩,
+              fun ⟨a, ha, hEq⟩ => ⟨⟨a, (SN.series.step j).1 ha⟩, ha, Subtype.ext hEq⟩⟩
+          have := hSN_comp j
+          exact ((QuotientGroup.congr _ _ (Subgroup.equivMapOfInjective _ N.subtype
+            Subtype.coe_injective) hmap).trans
+            (QuotientGroup.equivQuotientSubgroupOfOfEq h0.symm h1.symm)).symm.isSimpleGroup
+        · have hi_eq : i.val = SN.series.length :=
+            Nat.eq_of_le_of_lt_succ (Nat.not_lt.mp hi) i.isLt
+          have h0 : S.series i.castSucc = N :=
+            (congrArg S.series (Fin.ext hi_eq)).trans
+              ((RelSeries.snoc_castSucc lift ⊤ hrel (Fin.last _)).trans hlast)
+          have h1 : S.series i.succ = ⊤ :=
+            (congrArg S.series (Fin.ext (congrArg (· + 1) hi_eq))).trans
+              (RelSeries.last_snoc' lift ⊤ hrel)
+          have hmap : N.map Subgroup.topEquiv.symm.toMonoidHom = N.subgroupOf ⊤ := by
+            ext ⟨x, _⟩
+            rw [Subgroup.mem_map, Subgroup.mem_subgroupOf]
+            exact ⟨fun ⟨y, hy, hEq⟩ => congrArg Subtype.val hEq ▸ hy, fun hx => ⟨x, hx, rfl⟩⟩
+          exact ((QuotientGroup.congr N (N.subgroupOf ⊤) Subgroup.topEquiv.symm hmap).trans
+            (QuotientGroup.equivQuotientSubgroupOfOfEq h0.symm h1.symm)).symm.isSimpleGroup
   exact hex (Nat.card G) G rfl
 
 private theorem isCyclic_and_prime_card_of_isSimple_isSolvable {Q : Type u} [Group Q]
@@ -953,9 +710,9 @@ private theorem isSolvable_of_composition_prime_cyclic {G : Type u} [Group G]
     induction k with
     | zero =>
       intro _
-      have h0 : S.series ⟨0, by omega⟩ = ⊥ := S.head_eq_bot
-      rw [h0]
-      exact Group.isSolvable_of_comm fun a b => Subsingleton.elim _ _
+      change Group.IsSolvable S.series.head
+      rw [S.head_eq_bot]
+      infer_instance
     | succ k ih =>
       intro hk
       let i : Fin S.series.length := ⟨k, by omega⟩
@@ -964,22 +721,17 @@ private theorem isSolvable_of_composition_prime_cyclic {G : Type u} [Group G]
         Group.isSolvable_of_isSolvable_injective
           (f := (Subgroup.subgroupOfEquivOfLe (S.series.step i).1).toMonoidHom)
           (Subgroup.subgroupOfEquivOfLe (S.series.step i).1).injective
-      have : IsCyclic (S.factor i) := (hcyc i).left
+      have : IsCyclic (S.factor i) := (hcyc i).1
       have hsolvQ : Group.IsSolvable (S.factor i) :=
-        Group.isSolvable_of_comm fun a b => by
-          obtain ⟨g, hg⟩ := IsCyclic.exists_generator (α := S.factor i)
-          obtain ⟨n, rfl⟩ := hg a
-          obtain ⟨m, rfl⟩ := hg b
-          rw [← zpow_add, add_comm, zpow_add]
+        Group.isSolvable_of_comm (IsCyclic.commGroup (α := S.factor i)).mul_comm
       exact @Group.isSolvable_of_subgroup_quotient _ _
         ((S.series i.castSucc).subgroupOf (S.series i.succ)) (S.series.step i).2 hsolvN hsolvQ
   have htopS : Group.IsSolvable (⊤ : Subgroup G) := by
     have := hprefix S.series.length le_rfl
-    have hlast : S.series ⟨S.series.length, Nat.lt_succ_self _⟩ = ⊤ := S.last_eq_top
-    rwa [hlast] at this
+    change Group.IsSolvable S.series.last at this
+    rwa [S.last_eq_top] at this
   exact Group.isSolvable_of_surjective
-    (f := (Subgroup.topEquiv : (⊤ : Subgroup G) ≃* G).toMonoidHom)
-    Subgroup.topEquiv.surjective
+    (f := (Subgroup.topEquiv : (⊤ : Subgroup G) ≃* G).toMonoidHom) Subgroup.topEquiv.surjective
 
 /-- **Solvability via composition factors (universal form)**: a finite group `G` is solvable iff
 every composition series has exclusively prime-order cyclic composition factors. -/
@@ -1010,60 +762,78 @@ theorem isSolvable_iff_exists_composition_prime_cyclic (G : Type u) [Group G] [F
 
 /-! ### 2. Schur (1904) — Zassenhaus (1937) two-sided complement conjugacy -/
 
-private theorem isComplement'_of_normal_of_disjoint_sup {G : Type u} [Group G]
-    (N H : Subgroup G) [N.Normal] (hdisj : N ⊓ H = ⊥) (hsup : N ⊔ H = ⊤) :
-    N.IsComplement' H := by
-  refine Subgroup.isComplement'_of_disjoint_and_mul_eq_univ (disjoint_iff.mpr hdisj) ?_
-  rw [← Subgroup.normal_mul, hsup, Subgroup.coe_top]
+private theorem map_conj_comm {G G' : Type u} [Group G] [Group G'] (f : G →* G')
+    (H : Subgroup G) (g : G) :
+    (H.map (MulAut.conj g).toMonoidHom).map f =
+      (H.map f).map (MulAut.conj (f g)).toMonoidHom := by
+  simp only [Subgroup.map_map]
+  congr 1
+  ext x
+  simp
 
-private theorem isComplement'_mul_exists {G : Type u} [Group G]
-    {N H : Subgroup G} (hcomp : N.IsComplement' H) (g : G) :
-    ∃ a ∈ N, ∃ h ∈ H, g = a * h := by
-  obtain ⟨⟨⟨a, ha⟩, ⟨h, hh⟩⟩, hmul⟩ := hcomp.2 g
-  exact ⟨a, ha, h, hh, hmul.symm⟩
+private theorem map_conj_mul {G : Type u} [Group G] (H : Subgroup G) (x y : G) :
+    (H.map (MulAut.conj y).toMonoidHom).map (MulAut.conj x).toMonoidHom =
+      H.map (MulAut.conj (x * y)).toMonoidHom := by
+  rw [Subgroup.map_map]
+  congr 1
+  ext z
+  simp [MulAut.conj_apply, mul_assoc]
 
 private theorem isComplement'_map_conj {G : Type u} [Group G]
     {N H : Subgroup G} [hN : N.Normal] (hcomp : N.IsComplement' H) (g : G) :
     N.IsComplement' (H.map (MulAut.conj g).toMonoidHom) := by
-  have hNconj : N.map (MulAut.conj g).toMonoidHom = N := by
-    ext x
-    simp only [Subgroup.mem_map, MulEquiv.coe_toMonoidHom, MulAut.conj_apply]
-    constructor
-    · rintro ⟨y, hy, rfl⟩
-      exact hN.conj_mem y hy g
-    · intro hx
-      refine ⟨g⁻¹ * x * g, ?_, by group⟩
-      have hconj := hN.conj_mem x hx g⁻¹
-      simpa only [inv_inv] using hconj
-  refine isComplement'_of_normal_of_disjoint_sup N _ ?_ ?_
-  · apply le_antisymm ?_ bot_le
-    rintro x ⟨hxN, y, hyH, rfl⟩
-    have hxN' : g * y * g⁻¹ ∈ N := hxN
-    have hyN : y ∈ N := by
-      have : y = g⁻¹ * (g * y * g⁻¹) * g := by group
-      rw [this]
-      have hconj := hN.conj_mem _ hxN' g⁻¹
-      simpa only [inv_inv] using hconj
-    have hy1 : y = 1 := Subgroup.mem_bot.mp ((disjoint_iff.mp hcomp.disjoint) ▸ ⟨hyN, hyH⟩)
-    rw [Subgroup.mem_bot]
-    simp only [MulEquiv.coe_toMonoidHom, MulAut.conj_apply, hy1, mul_one, mul_inv_cancel]
-  · rw [← hNconj, ← Subgroup.map_sup, hcomp.sup_eq_top]
-    exact Subgroup.map_top_of_surjective _ (MulAut.conj g).surjective
+  have hNconj : N.map (MulAut.conj g).toMonoidHom = N := Subgroup.Normal.map_conj_eq N g
+  refine Subgroup.isComplement'_of_disjoint_and_mul_eq_univ ?_ ?_
+  · rw [disjoint_iff, ← hNconj, ← Subgroup.map_inf _ _ _ (MulAut.conj g).injective,
+      disjoint_iff.mp hcomp.disjoint, Subgroup.map_bot]
+  · rw [← Subgroup.normal_mul, ← hNconj, ← Subgroup.map_sup, hcomp.sup_eq_top,
+      Subgroup.map_top_of_surjective _ (MulAut.conj g).surjective, Subgroup.coe_top]
+
+private theorem isComplement'_subgroupOf {G : Type u} [Group G] {A B K : Subgroup G}
+    (hcomp : A.IsComplement' B) (hAK : A ≤ K) :
+    (A.subgroupOf K).IsComplement' (B.subgroupOf K) := by
+  refine ⟨fun ⟨⟨a₁, ha₁⟩, ⟨b₁, hb₁⟩⟩ ⟨⟨a₂, ha₂⟩, ⟨b₂, hb₂⟩⟩ h => ?_, fun ⟨x, hxK⟩ => ?_⟩
+  · have hEq := hcomp.1 (a₁ := (⟨a₁.val, ha₁⟩, ⟨b₁.val, hb₁⟩))
+      (a₂ := (⟨a₂.val, ha₂⟩, ⟨b₂.val, hb₂⟩)) (congrArg Subtype.val h)
+    exact Prod.ext (Subtype.ext (Subtype.ext (congrArg (Subtype.val ∘ Prod.fst) hEq)))
+      (Subtype.ext (Subtype.ext (congrArg (Subtype.val ∘ Prod.snd) hEq)))
+  · obtain ⟨⟨⟨a, ha⟩, ⟨b, hb⟩⟩, (hmul : a * b = x)⟩ := hcomp.2 x
+    have hbK : b ∈ K := eq_inv_mul_of_mul_eq hmul ▸ K.mul_mem (K.inv_mem (hAK ha)) hxK
+    exact ⟨(⟨⟨a, hAK ha⟩, ha⟩, ⟨⟨b, hbK⟩, hb⟩), Subtype.ext hmul⟩
+
+private theorem isComplement'_map_mk' {G : Type u} [Group G] {A B D : Subgroup G}
+    [D.Normal] (hcomp : A.IsComplement' B) (hDA : D ≤ A) :
+    (A.map (QuotientGroup.mk' D)).IsComplement' (B.map (QuotientGroup.mk' D)) := by
+  let π := QuotientGroup.mk' D
+  refine ⟨?_, fun q => ?_⟩
+  · rintro ⟨⟨_, a₁, ha₁, rfl⟩, ⟨_, b₁, hb₁, rfl⟩⟩ ⟨⟨_, a₂, ha₂, rfl⟩, ⟨_, b₂, hb₂, rfl⟩⟩ h
+    change π a₁ * π b₁ = π a₂ * π b₂ at h
+    have hq : π (b₂ * b₁⁻¹) = π (a₂⁻¹ * a₁) := by
+      simp only [map_mul, map_inv]
+      rw [eq_inv_mul_iff_mul_eq, ← mul_assoc, mul_inv_eq_iff_eq_mul]
+      exact h.symm
+    have hmemA : (b₂ * b₁⁻¹)⁻¹ ∈ A := by
+      have hd : (b₂ * b₁⁻¹)⁻¹ * (a₂⁻¹ * a₁) ∈ D := QuotientGroup.eq.mp hq
+      have hrew : (b₂ * b₁⁻¹)⁻¹ = ((b₂ * b₁⁻¹)⁻¹ * (a₂⁻¹ * a₁)) * (a₂⁻¹ * a₁)⁻¹ := by group
+      exact hrew ▸ A.mul_mem (hDA hd) (A.inv_mem (A.mul_mem (A.inv_mem ha₂) ha₁))
+    have hb1 : (b₂ * b₁⁻¹)⁻¹ = 1 := Subgroup.mem_bot.mp
+      ((disjoint_iff.mp hcomp.disjoint) ▸ ⟨hmemA, B.inv_mem (B.mul_mem hb₂ (B.inv_mem hb₁))⟩)
+    have hbEq : b₁ = b₂ := (mul_inv_eq_one.mp (inv_eq_one.mp hb1)).symm
+    subst hbEq
+    exact Prod.ext (Subtype.ext (mul_right_cancel h)) rfl
+  · obtain ⟨g, rfl⟩ := QuotientGroup.mk'_surjective D q
+    obtain ⟨⟨⟨a, ha⟩, ⟨b, hb⟩⟩, (rfl : a * b = g)⟩ := hcomp.2 g
+    exact ⟨(⟨π a, a, ha, rfl⟩, ⟨π b, b, hb, rfl⟩), (map_mul π a b).symm⟩
 
 private theorem conj_by_mem_of_conj_complement {G : Type u} [Group G]
     {N H₁ H₂ : Subgroup G} (h₁ : N.IsComplement' H₁) {g : G}
     (hconj : H₂ = H₁.map (MulAut.conj g).toMonoidHom) :
     ∃ a ∈ N, H₂ = H₁.map (MulAut.conj a).toMonoidHom := by
-  obtain ⟨a, ha, h, hh, rfl⟩ := isComplement'_mul_exists h₁ g
-  refine ⟨a, ha, ?_⟩
-  rw [hconj]
-  ext x
-  simp only [Subgroup.mem_map, MulEquiv.coe_toMonoidHom, MulAut.conj_apply]
-  constructor
-  · rintro ⟨y, hy, rfl⟩
-    refine ⟨h * y * h⁻¹, H₁.mul_mem (H₁.mul_mem hh hy) (H₁.inv_mem hh), by group⟩
-  · rintro ⟨y, hy, rfl⟩
-    refine ⟨h⁻¹ * y * h, H₁.mul_mem (H₁.mul_mem (H₁.inv_mem hh) hy) hh, by group⟩
+  obtain ⟨⟨⟨a, ha⟩, ⟨h, hh⟩⟩, (rfl : a * h = g)⟩ := h₁.2 g
+  refine ⟨a, ha, hconj.trans ?_⟩
+  have hH1 : H₁.map (MulAut.conj h).toMonoidHom = H₁ :=
+    Subgroup.mem_normalizer_iff_map_conj_eq.mp (Subgroup.le_normalizer hh)
+  rw [← map_conj_mul, hH1]
 
 private theorem schur_zassenhaus_abelian_conj {G : Type u} [Group G] [Finite G]
     (N : Subgroup G) [hN : N.Normal] (hab : ∀ x y : N, x * y = y * x)
@@ -1072,75 +842,44 @@ private theorem schur_zassenhaus_abelian_conj {G : Type u} [Group G] [Finite G]
     ∃ a ∈ N, H₂ = H₁.map (MulAut.conj a).toMonoidHom := by
   let _ : CommGroup N := { (inferInstance : Group N) with mul_comm := hab }
   let _ : Fintype (G ⧸ N) := Fintype.ofFinite (G ⧸ N)
-  let e₁ : G ⧸ N ≃* H₁ := h₁.symm.QuotientMulEquiv
-  let e₂ : G ⧸ N ≃* H₂ := h₂.symm.QuotientMulEquiv
+  let e₁ := h₁.symm.QuotientMulEquiv
+  let e₂ := h₂.symm.QuotientMulEquiv
   let t₁ : G ⧸ N →* G := H₁.subtype.comp e₁.toMonoidHom
   let t₂ : G ⧸ N →* G := H₂.subtype.comp e₂.toMonoidHom
-  have ht₁_mk : ∀ q : G ⧸ N, QuotientGroup.mk (t₁ q) = q := fun q => e₁.symm_apply_apply q
-  have ht₂_mk : ∀ q : G ⧸ N, QuotientGroup.mk (t₂ q) = q := fun q => e₂.symm_apply_apply q
-  have hz_mem : ∀ q : G ⧸ N, t₂ q * (t₁ q)⁻¹ ∈ N := fun q => by
+  have hz_mem (q : G ⧸ N) : t₂ q * (t₁ q)⁻¹ ∈ N := by
     rw [← QuotientGroup.eq_one_iff]
     change (QuotientGroup.mk (t₂ q) : G ⧸ N) * (QuotientGroup.mk (t₁ q) : G ⧸ N)⁻¹ = 1
-    rw [ht₂_mk, ht₁_mk, mul_inv_cancel]
-  let z : G ⧸ N → N := fun q => ⟨t₂ q * (t₁ q)⁻¹, hz_mem q⟩
-  let φ : G ⧸ N → N →* N := fun p =>
-    { toFun := fun x => ⟨t₁ p * x.val * (t₁ p)⁻¹, hN.conj_mem x.val x.property (t₁ p)⟩
-      map_one' := Subtype.ext (by simp only [OneMemClass.coe_one, mul_one, mul_inv_cancel])
-      map_mul' := fun x y => Subtype.ext (by
-        simp only [MulMemClass.coe_mul]
-        group) }
-  have hcocycle : ∀ p q : G ⧸ N, z (p * q) = z p * φ p (z q) := fun p q => by
-    apply Subtype.ext
-    change t₂ (p * q) * (t₁ (p * q))⁻¹ =
-      (t₂ p * (t₁ p)⁻¹) * (t₁ p * (t₂ q * (t₁ q)⁻¹) * (t₁ p)⁻¹)
+    rw [show (QuotientGroup.mk (t₂ q) : G ⧸ N) = q from e₂.symm_apply_apply q,
+      show (QuotientGroup.mk (t₁ q) : G ⧸ N) = q from e₁.symm_apply_apply q, mul_inv_cancel]
+  let z (q : G ⧸ N) : N := ⟨t₂ q * (t₁ q)⁻¹, hz_mem q⟩
+  let φ (p : G ⧸ N) : N →* N := (MulAut.conjNormal (t₁ p)).toMonoidHom
+  have hcocycle (p q : G ⧸ N) : z (p * q) = z p * φ p (z q) := Subtype.ext <| by
+    change t₂ (p * q) * (t₁ (p * q))⁻¹ = (t₂ p * (t₁ p)⁻¹) * (t₁ p * (t₂ q * (t₁ q)⁻¹) * (t₁ p)⁻¹)
     rw [map_mul t₂, map_mul t₁]
     group
   let w : N := ∏ q : G ⧸ N, z q
-  have hw_eq : ∀ p : G ⧸ N, z p ^ N.index * φ p w = w := fun p => by
-    have hidx : N.index = Fintype.card (G ⧸ N) := by
-      rw [Subgroup.index_eq_card, Nat.card_eq_fintype_card]
-    rw [hidx, ← Finset.card_univ, ← Finset.prod_const, map_prod, ← Finset.prod_mul_distrib]
-    calc ∏ q : G ⧸ N, z p * φ p (z q)
-        = ∏ q : G ⧸ N, z (p * q) := Finset.prod_congr rfl fun q _ => (hcocycle p q).symm
-      _ = ∏ q : G ⧸ N, z q := Fintype.prod_equiv (Equiv.mulLeft p) _ _ fun _ => rfl
+  have hw_eq (p : G ⧸ N) : z p ^ N.index * φ p w = w := by
+    rw [Subgroup.index_eq_card, Nat.card_eq_fintype_card, ← Finset.card_univ, ← Finset.prod_const,
+      map_prod, ← Finset.prod_mul_distrib]
+    exact (Finset.prod_congr rfl fun q _ => (hcocycle p q).symm).trans
+      (Fintype.prod_equiv (Equiv.mulLeft p) _ _ fun _ => rfl)
   let a : N := (powCoprime hcop).symm w
   have ha_pow : a ^ N.index = w := (powCoprime hcop).apply_symm_apply w
-  have hz_coboundary : ∀ p : G ⧸ N, z p = a * (φ p a)⁻¹ := fun p => by
-    apply (powCoprime hcop).injective
+  have hz_coboundary (p : G ⧸ N) : z p = a * (φ p a)⁻¹ := (powCoprime hcop).injective <| by
     change z p ^ N.index = (a * (φ p a)⁻¹) ^ N.index
-    have hw_inv : z p ^ N.index = w * (φ p w)⁻¹ := eq_mul_inv_of_mul_eq (hw_eq p)
-    rw [hw_inv, ← ha_pow, map_pow, mul_pow, inv_pow]
-  have ht_conj : ∀ p : G ⧸ N, t₂ p = a.val * t₁ p * a.val⁻¹ := fun p => by
-    have h := congrArg Subtype.val (hz_coboundary p)
-    change t₂ p * (t₁ p)⁻¹ = a.val * (t₁ p * a.val * (t₁ p)⁻¹)⁻¹ at h
-    calc t₂ p = (t₂ p * (t₁ p)⁻¹) * t₁ p := by group
-      _ = (a.val * (t₁ p * a.val * (t₁ p)⁻¹)⁻¹) * t₁ p := by rw [h]
-      _ = a.val * t₁ p * a.val⁻¹ := by group
-  refine ⟨a.val, a.property, ?_⟩
-  ext x
-  simp only [Subgroup.mem_map, MulEquiv.coe_toMonoidHom, MulAut.conj_apply]
-  constructor
-  · intro hx
-    refine ⟨t₁ (e₂.symm ⟨x, hx⟩), (e₁ _).property, ?_⟩
-    rw [← ht_conj]
-    exact congrArg Subtype.val (e₂.apply_symm_apply ⟨x, hx⟩)
-  · rintro ⟨y, hy, rfl⟩
-    have hy_eq : t₁ (e₁.symm ⟨y, hy⟩) = y := congrArg Subtype.val (e₁.apply_symm_apply ⟨y, hy⟩)
-    rw [← hy_eq, ← ht_conj]
-    exact (e₂ _).property
-
-private theorem le_sup_of_map_mk'_le {G : Type u} [Group G] {N' A B : Subgroup G} [N'.Normal]
-    (hmap : A.map (QuotientGroup.mk' N') ≤ B.map (QuotientGroup.mk' N')) :
-    A ≤ N' ⊔ B := by
-  intro h hh
-  obtain ⟨b, hb, hEq⟩ := hmap ⟨h, hh, rfl⟩
-  have hdiff : h * b⁻¹ ∈ N' := by
-    have h1 : QuotientGroup.mk' N' (h * b⁻¹) = 1 := by
-      rw [map_mul, map_inv, hEq, mul_inv_cancel]
-    exact (QuotientGroup.eq_one_iff _).mp h1
-  have : h = (h * b⁻¹) * b := by group
-  rw [this]
-  exact Subgroup.mul_mem _ (Subgroup.mem_sup_left hdiff) (Subgroup.mem_sup_right hb)
+    rw [eq_mul_inv_of_mul_eq (hw_eq p), ← ha_pow, map_pow, mul_pow, inv_pow]
+  have ht_eq : t₂ = (MulAut.conj a.val).toMonoidHom.comp t₁ := MonoidHom.ext fun p => by
+    have h : t₂ p * (t₁ p)⁻¹ = a.val * (t₁ p * a.val * (t₁ p)⁻¹)⁻¹ :=
+      congrArg Subtype.val (hz_coboundary p)
+    have h2 : a.val * (t₁ p * a.val * (t₁ p)⁻¹)⁻¹ = (a.val * t₁ p * a.val⁻¹) * (t₁ p)⁻¹ := by group
+    exact mul_right_cancel (h.trans h2)
+  have hr₁ : t₁.range = H₁ := by
+    rw [MonoidHom.range_comp, MonoidHom.range_eq_top.mpr e₁.surjective,
+      Subgroup.map_top, Subgroup.range_subtype]
+  have hr₂ : t₂.range = H₂ := by
+    rw [MonoidHom.range_comp, MonoidHom.range_eq_top.mpr e₂.surjective,
+      Subgroup.map_top, Subgroup.range_subtype]
+  exact ⟨a.val, a.property, by rw [← hr₂, ht_eq, MonoidHom.range_comp, hr₁]⟩
 
 private theorem schur_zassenhaus_conjugate_finite {G : Type u} [Group G] [Finite G]
     (N : Subgroup G) [N.Normal] (hcop : Nat.Coprime (Nat.card N) N.index)
@@ -1148,412 +887,194 @@ private theorem schur_zassenhaus_conjugate_finite {G : Type u} [Group G] [Finite
     {H₁ H₂ : Subgroup G} (h₁ : N.IsComplement' H₁) (h₂ : N.IsComplement' H₂) :
     ∃ a ∈ N, H₂ = H₁.map (MulAut.conj a).toMonoidHom := by
   have hcard_quot_lt : ∀ {H : Type u} [Group H] [Finite H] (A : Subgroup H) [A.Normal],
-      A ≠ ⊥ → Nat.card (H ⧸ A) < Nat.card H := fun {H} _ _ A _ hne => by
-    have hnt : Nontrivial A := by
-      by_contra hsub
-      have hss : Subsingleton A := not_nontrivial_iff_subsingleton.mp hsub
-      exact hne (le_antisymm
-        (fun x hx => Subgroup.mem_bot.mpr
-          (congrArg (Subtype.val : A → H) (Subsingleton.elim ⟨x, hx⟩ (1 : A))))
-        bot_le)
-    have h1 : 1 < Nat.card A := Finite.one_lt_card
-    have hmul := Subgroup.card_eq_card_quotient_mul_card_subgroup A
-    have hpos : 0 < Nat.card (H ⧸ A) := Nat.card_pos
-    nlinarith
+      A ≠ ⊥ → Nat.card (H ⧸ A) < Nat.card H := fun A _ hne =>
+    A.card_eq_card_quotient_mul_card_subgroup ▸
+      lt_mul_of_one_lt_right Nat.card_pos (A.one_lt_card_iff_ne_bot.mpr hne)
   have hsolv_map : ∀ {A B : Type u} [Group A] [Group B] {S : Subgroup A} [Group.IsSolvable S]
       (f : A →* B), Group.IsSolvable (S.map f) := fun {A B} _ _ S _ f =>
     Group.isSolvable_of_surjective
       (f := (f.comp S.subtype).codRestrict (S.map f) fun ⟨a, ha⟩ => ⟨a, ha, rfl⟩)
       fun ⟨_, a, ha, hEq⟩ => ⟨⟨a, ha⟩, Subtype.ext hEq⟩
-  have hmain : ∀ m : ℕ, ∀ (G : Type u) [Group G] [Finite G], Nat.card G = m →
+  have hsolv_comp : ∀ {A : Type u} [Group A] {N H : Subgroup A} [N.Normal],
+      N.IsComplement' H → (Group.IsSolvable (A ⧸ N) ↔ Group.IsSolvable H) := fun h =>
+    ⟨fun _ => Group.isSolvable_of_surjective (f := h.symm.QuotientMulEquiv.toMonoidHom)
+        h.symm.QuotientMulEquiv.surjective,
+     fun _ => Group.isSolvable_of_surjective (f := h.symm.QuotientMulEquiv.symm.toMonoidHom)
+        h.symm.QuotientMulEquiv.symm.surjective⟩
+  have hsolv_sub : ∀ {A : Type u} [Group A] {S B K : Subgroup A} [Group.IsSolvable B],
+      S ≤ B → Group.IsSolvable (S.subgroupOf K) := fun {A} _ {S B K} _ hSB =>
+    Group.isSolvable_of_isSolvable_injective
+      (f := (K.subtype.comp (S.subgroupOf K).subtype).codRestrict B fun ⟨_, hx⟩ => hSB hx)
+      fun _ _ h => Subtype.ext (Subtype.ext (congrArg (Subtype.val : B → A) h))
+  have hcard_sub : ∀ {A : Type u} [Group A] (S K : Subgroup A),
+      Nat.card (S.subgroupOf K) ∣ Nat.card S := fun S K =>
+    Subgroup.card_comap_dvd_of_injective S K.subtype Subtype.coe_injective
+  have hcop_dvd : ∀ {A B : Type u} [Group A] [Group B] {N H : Subgroup A} {N' H' : Subgroup B},
+      Nat.Coprime (Nat.card N) N.index → N.IsComplement' H → N'.IsComplement' H' →
+      Nat.card N' ∣ Nat.card N → Nat.card H' ∣ Nat.card H →
+      Nat.Coprime (Nat.card N') N'.index := fun hc h h' hdN hdH =>
+    (hc.coprime_dvd_left hdN).coprime_dvd_right
+      (by rwa [h'.symm.index_eq_card, h.symm.index_eq_card])
+  have hlift_conj : ∀ {A : Type u} [Group A] {K H₁ H₂ : Subgroup A} {g : A} {k : K},
+      H₁.map (MulAut.conj g).toMonoidHom ≤ K → H₂ ≤ K →
+      H₂.subgroupOf K =
+        ((H₁.map (MulAut.conj g).toMonoidHom).subgroupOf K).map (MulAut.conj k).toMonoidHom →
+      H₂ = H₁.map (MulAut.conj (k.val * g)).toMonoidHom := fun {A} _ {K H₁ H₂ g k} h1K h2K hk => by
+    have h := congrArg (Subgroup.map K.subtype) hk
+    rwa [Subgroup.subgroupOf_map_subtype, inf_eq_left.mpr h2K, map_conj_comm,
+      Subgroup.subgroupOf_map_subtype, inf_eq_left.mpr h1K, map_conj_mul] at h
+  suffices hmain : ∀ m : ℕ, ∀ (G : Type u) [Group G] [Finite G], Nat.card G = m →
       ∀ (N : Subgroup G) [N.Normal], Nat.Coprime (Nat.card N) N.index →
       (Group.IsSolvable N ∨ Group.IsSolvable (G ⧸ N)) →
       ∀ {H₁ H₂ : Subgroup G}, N.IsComplement' H₁ → N.IsComplement' H₂ →
-      ∃ g : G, H₂ = H₁.map (MulAut.conj g).toMonoidHom := by
-    intro m
-    induction m using Nat.strongRecOn with
-    | ind m ih =>
-      intro G _ _ hcardG N hN hcop hsolv H₁ H₂ h₁ h₂
-      rcases hsolv with hsolvN | hsolvQ
-      · -- Branch 1: `N` is solvable.
-        by_cases hNbot : N = ⊥
-        · subst hNbot
-          have hH1 : H₁ = ⊤ := Subgroup.isComplement'_bot_left.mp h₁
-          have hH2 : H₂ = ⊤ := Subgroup.isComplement'_bot_left.mp h₂
-          exact ⟨1, by rw [hH1, hH2, Subgroup.map_top_of_surjective _ (MulAut.conj 1).surjective]⟩
-        · let N' : Subgroup G := ⁅N, N⁆
-          have hN'_le : N' ≤ N := Subgroup.commutator_le_self N
-          have hN'_norm : N'.Normal := Subgroup.commutator_normal N N
-          have hN'_ne : N' ≠ N := by
-            have htop_ne : (⊤ : Subgroup N) ≠ ⊥ := fun h => hNbot <| le_antisymm
-              (fun x hx => by
-                have h1 : (⟨x, hx⟩ : N) = 1 :=
-                  Subgroup.mem_bot.mp (h ▸ Subgroup.mem_top (⟨x, hx⟩ : N))
-                exact Subgroup.mem_bot.mpr (congrArg Subtype.val h1)) bot_le
-            have hlt : ⁅(⊤ : Subgroup N), (⊤ : Subgroup N)⁆ < ⊤ :=
-              Group.IsSolvable.commutator_lt_of_ne_bot htop_ne
-            intro heq
-            apply hlt.ne
-            apply Subgroup.map_subtype_inj.mp
-            rw [Subgroup.map_commutator, Subgroup.map_top, Subgroup.range_subtype]
-            exact heq
-          by_cases hN'_bot : N' = ⊥
-          · have hab : ∀ x y : N, x * y = y * x := fun x y => by
-              have hcomm : x.val * y.val * x.val⁻¹ * y.val⁻¹ ∈ N' :=
-                Subgroup.commutator_mem_commutator x.property y.property
-              rw [hN'_bot, Subgroup.mem_bot] at hcomm
-              exact Subtype.ext (commutatorElement_eq_one_iff_mul_comm.mp hcomm)
-            obtain ⟨a, _, ha_conj⟩ := schur_zassenhaus_abelian_conj N hab hcop h₁ h₂
-            exact ⟨a, ha_conj⟩
-          · -- Proper nontrivial `⊥ < N' < N`: descend to `G ⧸ N'`, then restrict to `N' ⊔ H₂`.
-            let π := QuotientGroup.mk' N'
-            have hsurjπ : Function.Surjective π := QuotientGroup.mk'_surjective N'
-            have hcardQ_lt : Nat.card (G ⧸ N') < m := hcardG ▸ hcard_quot_lt N' hN'_bot
-            let Nbar : Subgroup (G ⧸ N') := N.map π
-            have hNbar_norm : Nbar.Normal := hN.map π hsurjπ
-            have hcomp_bar : ∀ {H : Subgroup G}, N.IsComplement' H →
-                Nbar.IsComplement' (H.map π) := fun {H} hH => by
-              refine isComplement'_of_normal_of_disjoint_sup Nbar (H.map π) ?_ ?_
-              · apply le_antisymm ?_ bot_le
-                rintro q ⟨⟨a, ha, rfl⟩, ⟨h, hh, hEq⟩⟩
-                have hdiff : a⁻¹ * h ∈ N' := (QuotientGroup.eq_one_iff _).mp
-                  (by rw [← QuotientGroup.mk'_apply, map_mul, map_inv, hEq, inv_mul_cancel])
-                have hhN : h ∈ N := by
-                  have : h = a * (a⁻¹ * h) := by group
-                  rw [this]
-                  exact N.mul_mem ha (hN'_le hdiff)
-                have hh1 : h = 1 :=
-                  Subgroup.mem_bot.mp ((disjoint_iff.mp hH.disjoint) ▸ ⟨hhN, hh⟩)
-                rw [Subgroup.mem_bot, ← hEq, hh1, map_one]
-              · rw [← Subgroup.map_sup, hH.sup_eq_top]
-                exact Subgroup.map_top_of_surjective π hsurjπ
-            have h1bar : Nbar.IsComplement' (H₁.map π) := hcomp_bar h₁
-            have h2bar : Nbar.IsComplement' (H₂.map π) := hcomp_bar h₂
-            have hcop_bar : Nat.Coprime (Nat.card Nbar) Nbar.index := by
-              have hidx : Nbar.index ∣ N.index := by
-                rw [h1bar.symm.index_eq_card, h₁.symm.index_eq_card]
-                exact Subgroup.card_map_dvd H₁ π
-              exact (hcop.coprime_dvd_left (Subgroup.card_map_dvd N π)).coprime_dvd_right hidx
-            obtain ⟨gbar, hgbar⟩ := ih (Nat.card (G ⧸ N')) hcardQ_lt (G ⧸ N') rfl
-              Nbar hcop_bar (Or.inl (hsolv_map π)) h1bar h2bar
-            obtain ⟨g, rfl⟩ := hsurjπ gbar
-            let H₁' := H₁.map (MulAut.conj g).toMonoidHom
-            have h1' : N.IsComplement' H₁' := isComplement'_map_conj h₁ g
-            have hbar_eq : H₂.map π = H₁'.map π := by
-              rw [hgbar]
-              ext q
-              simp only [H₁', Subgroup.mem_map, MulEquiv.coe_toMonoidHom, MulAut.conj_apply]
-              constructor
-              · rintro ⟨_, ⟨h, hh, rfl⟩, rfl⟩
-                exact ⟨g * h * g⁻¹, ⟨h, hh, rfl⟩, by simp only [map_mul, map_inv]⟩
-              · rintro ⟨_, ⟨h, hh, rfl⟩, rfl⟩
-                exact ⟨π h, ⟨h, hh, rfl⟩, by simp only [map_mul, map_inv]⟩
-            let K : Subgroup G := N' ⊔ H₂
-            have hH1'_le_K : H₁' ≤ K := le_sup_of_map_mk'_le (le_of_eq hbar_eq.symm)
-            have hK_ne_top : K ≠ ⊤ := fun hKtop => hN'_ne <| le_antisymm hN'_le fun a ha => by
-              have hKprod : N'.IsComplement' H₂ :=
-                isComplement'_of_normal_of_disjoint_sup N' H₂
-                  (le_antisymm
-                    ((inf_le_inf_right H₂ hN'_le).trans (le_of_eq (disjoint_iff.mp h₂.disjoint)))
-                    bot_le) hKtop
-              obtain ⟨a', ha', h, hh, hEq⟩ := isComplement'_mul_exists hKprod a
-              have hhN : h ∈ N := eq_inv_mul_of_mul_eq hEq.symm ▸
-                N.mul_mem (N.inv_mem (hN'_le ha')) ha
-              have hh1 : h = 1 := Subgroup.mem_bot.mp ((disjoint_iff.mp h₂.disjoint) ▸ ⟨hhN, hh⟩)
-              rwa [hEq, hh1, mul_one]
-            have hcardK_lt : Nat.card K < m := hcardG ▸ card_lt_of_ne_top hK_ne_top
-            let N'_K : Subgroup K := N'.subgroupOf K
-            let H₁'_K : Subgroup K := H₁'.subgroupOf K
-            let H₂_K : Subgroup K := H₂.subgroupOf K
-            have hN'_K_norm : N'_K.Normal := hN'_norm.comap K.subtype
-            have hcomp_K : ∀ {H : Subgroup G}, N.IsComplement' H → H ≤ K → N' ⊔ H = K →
-                N'_K.IsComplement' (H.subgroupOf K) := fun {H} hH hHK hKeq => by
-              refine isComplement'_of_normal_of_disjoint_sup N'_K (H.subgroupOf K) ?_ ?_
-              · apply le_antisymm ?_ bot_le
-                rintro ⟨x, _⟩ ⟨hxN', hxH⟩
-                exact Subgroup.mem_bot.mpr (Subtype.ext
-                  (Subgroup.mem_bot.mp ((disjoint_iff.mp hH.disjoint) ▸ ⟨hN'_le hxN', hxH⟩)))
-              · apply Subgroup.map_subtype_inj.mp
-                rw [Subgroup.map_sup, Subgroup.map_top, Subgroup.range_subtype]
-                change (N'.comap K.subtype).map K.subtype ⊔ (H.comap K.subtype).map K.subtype = K
-                rw [Subgroup.map_comap_eq, Subgroup.map_comap_eq, Subgroup.range_subtype,
-                  inf_eq_right.mpr (le_sup_left : N' ≤ K), inf_eq_right.mpr hHK, hKeq]
-            have h2K : N'_K.IsComplement' H₂_K := hcomp_K h₂ le_sup_right rfl
-            have h1'K : N'_K.IsComplement' H₁'_K := hcomp_K h1' hH1'_le_K
-              (le_antisymm (sup_le le_sup_left hH1'_le_K)
-                (sup_le le_sup_left (le_sup_of_map_mk'_le (le_of_eq hbar_eq))))
-            have hcopK : Nat.Coprime (Nat.card N'_K) N'_K.index := by
-              have hcardN'K : Nat.card N'_K ∣ Nat.card N := by
-                rw [Nat.card_congr (Subgroup.subgroupOfEquivOfLe (le_sup_left : N' ≤ K)).toEquiv,
-                  ← Nat.card_congr (Subgroup.subgroupOfEquivOfLe hN'_le).toEquiv]
-                exact Subgroup.card_subgroup_dvd_card (N'.subgroupOf N)
-              have hidxK : N'_K.index = N.index := by
-                rw [h2K.symm.index_eq_card, h₂.symm.index_eq_card]
-                exact Nat.card_congr (Subgroup.subgroupOfEquivOfLe (le_sup_right : H₂ ≤ K)).toEquiv
-              rw [hidxK]
-              exact hcop.coprime_dvd_left hcardN'K
-            have hsolvK : Group.IsSolvable N'_K :=
-              Group.isSolvable_of_isSolvable_injective
-                (f := (Subgroup.inclusion hN'_le).comp
-                  (Subgroup.subgroupOfEquivOfLe (le_sup_left : N' ≤ K)).toMonoidHom)
-                ((Subgroup.inclusion_injective hN'_le).comp
-                  (Subgroup.subgroupOfEquivOfLe _).injective)
-            obtain ⟨k, hk⟩ := ih (Nat.card K) hcardK_lt K rfl N'_K hcopK (Or.inl hsolvK) h1'K h2K
-            refine ⟨k.val * g, ?_⟩
-            ext x
-            simp only [Subgroup.mem_map, MulEquiv.coe_toMonoidHom, MulAut.conj_apply]
-            constructor
-            · intro hx2
-              have hx2K : (⟨x, Subgroup.mem_sup_right hx2⟩ : K) ∈ H₂_K := hx2
-              rw [hk] at hx2K
-              obtain ⟨⟨_, _⟩, ⟨z, hz1, rfl⟩, hyEq⟩ := hx2K
-              refine ⟨z, hz1, ?_⟩
-              have hval : k.val * (g * z * g⁻¹) * k.val⁻¹ = x := congrArg Subtype.val hyEq
-              rw [← hval]
-              group
-            · rintro ⟨z, hz1, rfl⟩
-              have hgz : g * z * g⁻¹ ∈ H₁' := ⟨z, hz1, rfl⟩
-              have hconjK : (MulAut.conj k ⟨g * z * g⁻¹, hH1'_le_K hgz⟩ : K) ∈ H₂_K :=
-                hk.symm ▸ ⟨⟨g * z * g⁻¹, hH1'_le_K hgz⟩, hgz, rfl⟩
-              have hEq : (MulAut.conj k ⟨g * z * g⁻¹, hH1'_le_K hgz⟩ : K).val =
-                  k.val * g * z * (k.val * g)⁻¹ := by
-                change k.val * (g * z * g⁻¹) * k.val⁻¹ = _
-                group
-              exact hEq ▸ hconjK
-      · -- Branch 2: `G ⧸ N` is solvable.
-        by_cases hsubQ : Subsingleton (G ⧸ N)
-        · have hNtop : N = ⊤ := QuotientGroup.subgroup_eq_top_of_subsingleton N hsubQ
-          subst hNtop
-          rw [Subgroup.isComplement'_top_left.mp h₁, Subgroup.isComplement'_top_left.mp h₂]
-          exact ⟨1, by rw [Subgroup.map_bot]⟩
-        · have hntQ : Nontrivial (G ⧸ N) := not_subsingleton_iff_nontrivial.mp hsubQ
-          by_cases hsimpQ : IsSimpleGroup (G ⧸ N)
-          · -- `G ⧸ N` is simple & solvable, so prime order `p`; `H₁, H₂` are Sylow `p`-subgroups.
-            have hp : (Nat.card (G ⧸ N)).Prime :=
-              (isCyclic_and_prime_card_of_isSimple_isSolvable hsolvQ).2
-            let p := N.index
-            have hp' : p.Prime := by
-              change N.index.Prime
-              rwa [Subgroup.index_eq_card]
-            have : Fact p.Prime := ⟨hp'⟩
-            have hcard1 : Nat.card H₁ = p := h₁.symm.index_eq_card.symm
-            have hcard2 : Nat.card H₂ = p := h₂.symm.index_eq_card.symm
-            obtain ⟨P₁, hH₁P₁⟩ := (IsPGroup.of_card (hcard1.trans (pow_one p).symm)).exists_le_sylow
-            obtain ⟨P₂, hH₂P₂⟩ := (IsPGroup.of_card (hcard2.trans (pow_one p).symm)).exists_le_sylow
-            have hSylow_eq : ∀ (H : Subgroup G) (P : Sylow p G), H ≤ P.toSubgroup →
-                Nat.card H = p → P.toSubgroup = H := fun H P hHP hcardH => by
-              obtain ⟨k, hk⟩ := IsPGroup.iff_card.mp P.isPGroup
-              have hdvdG : p ^ k ∣ Nat.card N * p := by
-                rw [← hk, N.card_mul_index]
-                exact Subgroup.card_subgroup_dvd_card P.toSubgroup
-              have hle_p : Nat.card P.toSubgroup ≤ p :=
-                hk ▸ Nat.le_of_dvd hp'.pos ((hcop.pow_right k).symm.dvd_of_dvd_mul_left hdvdG)
-              exact (Subgroup.eq_of_le_of_card_ge hHP (hle_p.trans_eq hcardH.symm)).symm
-            obtain ⟨g, hg⟩ := MulAction.exists_smul_eq G P₁ P₂
-            refine ⟨g, ?_⟩
-            have hsub_eq : (g • P₁).toSubgroup = P₂.toSubgroup := congrArg Sylow.toSubgroup hg
-            rw [Sylow.coe_subgroup_smul, Subgroup.pointwise_smul_def,
-              hSylow_eq H₁ P₁ hH₁P₁ hcard1, hSylow_eq H₂ P₂ hH₂P₂ hcard2] at hsub_eq
-            exact hsub_eq.symm
-          · -- Composite solvable `G ⧸ N`: pick proper nontrivial normal `R ⊴ G ⧸ N`.
-            have hexR : ∃ R : Subgroup (G ⧸ N), R.Normal ∧ R ≠ ⊥ ∧ R ≠ ⊤ := by
-              by_contra hnone
-              push Not at hnone
-              exact hsimpQ ⟨fun R hR => or_iff_not_imp_left.mpr (hnone R hR)⟩
-            obtain ⟨R, hR_norm, hR_ne_bot, hR_ne_top⟩ := hexR
-            let πN := QuotientGroup.mk' N
-            have hsurjN : Function.Surjective πN := QuotientGroup.mk'_surjective N
-            let K : Subgroup G := R.comap πN
-            have hK_norm : K.Normal := hR_norm.comap πN
-            have hNK : N ≤ K := fun x hx => by
-              change πN x ∈ R
-              rw [QuotientGroup.mk'_apply, (QuotientGroup.eq_one_iff x).mpr hx]
-              exact R.one_mem
-            have hK_ne_top : K ≠ ⊤ := fun htop => hR_ne_top <| le_antisymm le_top fun q _ => by
-              obtain ⟨g, rfl⟩ := hsurjN q
-              exact show g ∈ K from htop ▸ Subgroup.mem_top g
-            have hcardK_lt : Nat.card K < m := hcardG ▸ card_lt_of_ne_top hK_ne_top
-            let N_K : Subgroup K := N.subgroupOf K
-            let L₁_K : Subgroup K := H₁.subgroupOf K
-            have hNK_norm : N_K.Normal := hN.comap K.subtype
-            have hcompK : ∀ {H : Subgroup G}, N.IsComplement' H →
-                N_K.IsComplement' (H.subgroupOf K) := fun {H} hH => by
-              refine isComplement'_of_normal_of_disjoint_sup N_K _ ?_ ?_
-              · apply le_antisymm ?_ bot_le
-                rintro ⟨x, _⟩ ⟨hxN, hxH⟩
-                exact Subgroup.mem_bot.mpr
-                  (Subtype.ext (Subgroup.mem_bot.mp ((disjoint_iff.mp hH.disjoint) ▸ ⟨hxN, hxH⟩)))
-              · apply le_antisymm le_top
-                rintro ⟨x, hxK⟩ _
-                obtain ⟨a, ha, h, hh, hEq⟩ := isComplement'_mul_exists hH x
-                have hhK : h ∈ K := eq_inv_mul_of_mul_eq hEq.symm ▸
-                  K.mul_mem (K.inv_mem (hNK ha)) hxK
-                have hprod : (⟨x, hxK⟩ : K) = ⟨a, hNK ha⟩ * ⟨h, hhK⟩ := Subtype.ext hEq
-                rw [hprod]
-                exact Subgroup.mul_mem _ (Subgroup.mem_sup_left ha) (Subgroup.mem_sup_right hh)
-            have hL1K := hcompK h₁
-            have hL2K := hcompK h₂
-            have hcop_NK : Nat.Coprime (Nat.card N_K) N_K.index := by
-              have hcardNK : Nat.card N_K = Nat.card N :=
-                Nat.card_congr (Subgroup.subgroupOfEquivOfLe hNK).toEquiv
-              have hidxNK : N_K.index ∣ N.index := by
-                rw [hL1K.symm.index_eq_card, h₁.symm.index_eq_card]
-                exact Subgroup.card_comap_dvd_of_injective H₁ K.subtype Subtype.coe_injective
-              rw [hcardNK]
-              exact hcop.coprime_dvd_right hidxNK
-            have hsolv_NK : Group.IsSolvable (K ⧸ N_K) := by
-              have hsolvH1 : Group.IsSolvable H₁ := Group.isSolvable_of_isSolvable_injective
-                (f := h₁.symm.QuotientMulEquiv.symm.toMonoidHom)
-                h₁.symm.QuotientMulEquiv.symm.injective
-              have hsolvL1 : Group.IsSolvable L₁_K := Group.isSolvable_of_isSolvable_injective
-                (f := (K.subtype.comp L₁_K.subtype).codRestrict H₁ fun ⟨⟨_, _⟩, hx⟩ => hx)
-                fun a b h => Subtype.ext (Subtype.ext (congrArg (Subtype.val : H₁ → G) h))
-              exact Group.isSolvable_of_surjective
-                (f := hL1K.symm.QuotientMulEquiv.symm.toMonoidHom)
-                hL1K.symm.QuotientMulEquiv.symm.surjective
-            obtain ⟨x, hx⟩ := ih (Nat.card K) hcardK_lt K rfl N_K hcop_NK (Or.inr hsolv_NK)
-              hL1K hL2K
-            let H₁' := H₁.map (MulAut.conj x.val).toMonoidHom
-            have h1' : N.IsComplement' H₁' := isComplement'_map_conj h₁ x.val
-            let L : Subgroup G := H₂ ⊓ K
-            have hL_eq : H₁' ⊓ K = L := by
-              ext z
-              constructor
-              · rintro ⟨⟨w, hw1, rfl⟩, hzK⟩
-                have hwK : w ∈ K := by
-                  have h1 : x.val⁻¹ * (x.val * w * x.val⁻¹) * x.val = w := by group
-                  rw [← h1]
-                  exact K.mul_mem (K.mul_mem (K.inv_mem x.property) hzK) x.property
-                have hconjK : (MulAut.conj x ⟨w, hwK⟩ : K) ∈ H₂.subgroupOf K :=
-                  hx.symm ▸ ⟨⟨w, hwK⟩, hw1, rfl⟩
-                exact ⟨hconjK, hzK⟩
-              · rintro ⟨hz2, hzK⟩
-                have hzL2 : (⟨z, hzK⟩ : K) ∈ H₂.subgroupOf K := hz2
-                rw [hx] at hzL2
-                obtain ⟨⟨w, _⟩, hw1, hwEq⟩ := hzL2
-                exact ⟨⟨w, hw1, congrArg Subtype.val hwEq⟩, hzK⟩
-            have hL_ne_bot : L ≠ ⊥ := fun hLbot => hR_ne_bot <| le_antisymm (fun q hqR => by
-              obtain ⟨g, rfl⟩ := hsurjN q
-              obtain ⟨a, ha, h, hh, hEq⟩ := isComplement'_mul_exists h₂ g
-              have hhK : h ∈ K := eq_inv_mul_of_mul_eq hEq.symm ▸
-                K.mul_mem (K.inv_mem (hNK ha)) hqR
-              have hh1 : h = 1 := Subgroup.mem_bot.mp (hLbot ▸ ⟨hh, hhK⟩)
-              rw [hEq, hh1, mul_one, Subgroup.mem_bot, QuotientGroup.mk'_apply,
-                QuotientGroup.eq_one_iff]
-              exact ha) bot_le
-            let M : Subgroup G := Subgroup.normalizer (L : Set G)
-            have hL_le_M : L ≤ M := Subgroup.le_normalizer
-            have hH_le_M : ∀ H : Subgroup G, H ⊓ K = L → H ≤ M := fun H hHK h hh => by
-              rw [Subgroup.mem_normalizer_iff]
-              intro z
-              simp only [← hHK, Subgroup.mem_inf]
-              constructor
-              · rintro ⟨hzH, hzK⟩
-                exact ⟨H.mul_mem (H.mul_mem hh hzH) (H.inv_mem hh), hK_norm.conj_mem z hzK h⟩
-              · rintro ⟨hzH, hzK⟩
-                have h2conj : h⁻¹ * (h * z * h⁻¹) * h = z := by group
-                refine ⟨h2conj ▸ H.mul_mem (H.mul_mem (H.inv_mem hh) hzH) hh, ?_⟩
-                simpa only [inv_inv, h2conj] using hK_norm.conj_mem _ hzK h⁻¹
-            have hH2_le_M : H₂ ≤ M := hH_le_M H₂ rfl
-            have hH1'_le_M : H₁' ≤ M := hH_le_M H₁' hL_eq
-            let L_M : Subgroup M := L.subgroupOf M
-            have hLM_norm : L_M.Normal := Subgroup.normal_subgroupOf_of_le_normalizer le_rfl
-            let πL := QuotientGroup.mk' L_M
-            have hsurjL : Function.Surjective πL := QuotientGroup.mk'_surjective L_M
-            have hcardMbar_lt : Nat.card (M ⧸ L_M) < m := by
-              rw [← hcardG]
-              have hLM_ne : L_M ≠ ⊥ := fun hbot => hL_ne_bot <| le_antisymm (fun z hz => by
-                have h1 : (⟨z, hL_le_M hz⟩ : M) = 1 :=
-                  Subgroup.mem_bot.mp (hbot ▸ (show (⟨z, hL_le_M hz⟩ : M) ∈ L_M from hz))
-                exact Subgroup.mem_bot.mpr (congrArg Subtype.val h1)) bot_le
-              exact lt_of_lt_of_le (hcard_quot_lt L_M hLM_ne)
-                (Nat.le_of_dvd Nat.card_pos (Subgroup.card_subgroup_dvd_card M))
-            let N_M : Subgroup M := N.subgroupOf M
-            have hNM_norm : N_M.Normal := hN.comap M.subtype
-            let Nbar : Subgroup (M ⧸ L_M) := N_M.map πL
-            have hNbar_norm : Nbar.Normal := hNM_norm.map πL hsurjL
-            let H₁'' : Subgroup (M ⧸ L_M) := (H₁'.subgroupOf M).map πL
-            let H₂'' : Subgroup (M ⧸ L_M) := (H₂.subgroupOf M).map πL
-            have hcomp_Mbar : ∀ {H : Subgroup G}, N.IsComplement' H → H ≤ M → L ≤ H →
-                Nbar.IsComplement' ((H.subgroupOf M).map πL) := fun {H} hH hHM hLH => by
-              refine isComplement'_of_normal_of_disjoint_sup Nbar _ ?_ ?_
-              · apply le_antisymm ?_ bot_le
-                rintro q ⟨⟨⟨a, haM⟩, haN, rfl⟩, ⟨⟨h, hhM⟩, hhH, hEq⟩⟩
-                have hdiff : a⁻¹ * h ∈ L :=
-                  (QuotientGroup.eq_one_iff (N := L_M) (⟨a, haM⟩⁻¹ * ⟨h, hhM⟩)).mp (by
-                    change πL (⟨a, haM⟩⁻¹ * ⟨h, hhM⟩) = 1
-                    rw [map_mul, map_inv, hEq, inv_mul_cancel])
-                have haH : a ∈ H := by
-                  have : a = h * (a⁻¹ * h)⁻¹ := by group
-                  rw [this]
-                  exact H.mul_mem hhH (H.inv_mem (hLH hdiff))
-                have hMk : (⟨a, haM⟩ : M) = 1 := Subtype.ext
-                  (Subgroup.mem_bot.mp ((disjoint_iff.mp hH.disjoint) ▸ ⟨haN, haH⟩))
-                rw [Subgroup.mem_bot, hMk, map_one]
-              · apply le_antisymm le_top
-                intro q _
-                obtain ⟨⟨g, hgM⟩, rfl⟩ := hsurjL q
-                obtain ⟨a, ha, h, hh, hEq⟩ := isComplement'_mul_exists hH g
-                have haM : a ∈ M := eq_mul_inv_of_mul_eq hEq.symm ▸
-                  M.mul_mem hgM (M.inv_mem (hHM hh))
-                have hg_prod : (⟨g, hgM⟩ : M) = ⟨a, haM⟩ * ⟨h, hHM hh⟩ := Subtype.ext hEq
-                rw [hg_prod, map_mul]
-                exact Subgroup.mul_mem _
-                  (Subgroup.mem_sup_left ⟨⟨a, haM⟩, ha, rfl⟩)
-                  (Subgroup.mem_sup_right ⟨⟨h, hHM hh⟩, hh, rfl⟩)
-            have h1'' : Nbar.IsComplement' H₁'' :=
-              hcomp_Mbar h1' hH1'_le_M (hL_eq ▸ inf_le_left)
-            have h2'' : Nbar.IsComplement' H₂'' := hcomp_Mbar h₂ hH2_le_M inf_le_left
-            have hcop_Mbar : Nat.Coprime (Nat.card Nbar) Nbar.index := by
-              have hd1 : Nat.card Nbar ∣ Nat.card N :=
-                (Subgroup.card_map_dvd N_M πL).trans
-                  (Subgroup.card_comap_dvd_of_injective N M.subtype Subtype.coe_injective)
-              have hd2 : Nbar.index ∣ N.index := by
-                rw [h2''.symm.index_eq_card, h₂.symm.index_eq_card]
-                exact (Subgroup.card_map_dvd (H₂.subgroupOf M) πL).trans
-                  (Subgroup.card_comap_dvd_of_injective H₂ M.subtype Subtype.coe_injective)
-              exact (hcop.coprime_dvd_left hd1).coprime_dvd_right hd2
-            have hsolv_Mbar : Group.IsSolvable ((M ⧸ L_M) ⧸ Nbar) := by
-              have hsolvH2 : Group.IsSolvable H₂ := Group.isSolvable_of_isSolvable_injective
-                (f := h₂.symm.QuotientMulEquiv.symm.toMonoidHom)
-                h₂.symm.QuotientMulEquiv.symm.injective
-              have hsolvH2M : Group.IsSolvable (H₂.subgroupOf M) :=
-                Group.isSolvable_of_isSolvable_injective
-                  (f := (Subgroup.subgroupOfEquivOfLe hH2_le_M).toMonoidHom)
-                  (Subgroup.subgroupOfEquivOfLe hH2_le_M).injective
-              have : Group.IsSolvable H₂'' := hsolv_map πL
-              exact Group.isSolvable_of_surjective
-                (f := h2''.symm.QuotientMulEquiv.symm.toMonoidHom)
-                h2''.symm.QuotientMulEquiv.symm.surjective
-            obtain ⟨ybar, hybar⟩ := ih (Nat.card (M ⧸ L_M)) hcardMbar_lt (M ⧸ L_M) rfl
-              Nbar hcop_Mbar (Or.inr hsolv_Mbar) h1'' h2''
-            obtain ⟨y, rfl⟩ := hsurjL ybar
-            refine ⟨y.val * x.val, ?_⟩
-            have hle : H₁.map (MulAut.conj (y.val * x.val)).toMonoidHom ≤ H₂ := by
-              rintro _ ⟨h, hh1, rfl⟩
-              have hxH : x.val * h * x.val⁻¹ ∈ H₁' := ⟨h, hh1, rfl⟩
-              let u : M := ⟨x.val * h * x.val⁻¹, hH1'_le_M hxH⟩
-              have hq2 : MulAut.conj (πL y) (πL u) ∈ H₂'' :=
-                hybar.symm ▸ ⟨πL u, ⟨u, hxH, rfl⟩, rfl⟩
-              obtain ⟨⟨h₂, hh₂M⟩, hh₂, hEq⟩ := hq2
-              have hdiff : (y.val * u.val * y.val⁻¹) * h₂⁻¹ ∈ L :=
-                (QuotientGroup.eq_one_iff (N := L_M) (y * u * y⁻¹ * ⟨h₂, hh₂M⟩⁻¹)).mp (by
-                  rw [← QuotientGroup.mk'_apply, map_mul, map_mul, map_mul, map_inv, map_inv]
-                  exact mul_inv_eq_one.mpr hEq.symm)
-              have hrew : (MulAut.conj (y.val * x.val)).toMonoidHom h =
-                  ((y.val * u.val * y.val⁻¹) * h₂⁻¹) * h₂ := by
-                change y.val * x.val * h * (y.val * x.val)⁻¹ = _
-                dsimp only [u]
-                group
-              exact hrew ▸ H₂.mul_mem hdiff.left hh₂
-            have hcard_eq : Nat.card (H₁.map (MulAut.conj (y.val * x.val)).toMonoidHom) =
-                Nat.card H₂ := by
-              let φc := MulAut.conj (y.val * x.val)
-              rw [← Nat.card_congr (Subgroup.equivMapOfInjective H₁ φc.toMonoidHom
-                φc.injective).toEquiv, ← h₁.symm.index_eq_card, ← h₂.symm.index_eq_card]
-            exact (Subgroup.eq_of_le_of_card_ge hle hcard_eq.ge).symm
-  obtain ⟨g, hg⟩ := hmain (Nat.card G) G rfl N hcop hsolv h₁ h₂
-  exact conj_by_mem_of_conj_complement h₁ hg
+      ∃ g : G, H₂ = H₁.map (MulAut.conj g).toMonoidHom from
+    conj_by_mem_of_conj_complement h₁ (hmain (Nat.card G) G rfl N hcop hsolv h₁ h₂).choose_spec
+  intro m
+  induction m using Nat.strongRecOn with
+  | ind m ih =>
+    intro G _ _ hcardG N hN hcop hsolv H₁ H₂ h₁ h₂
+    rcases hsolv with hsolvN | hsolvQ
+    · by_cases hNbot : N = ⊥
+      · subst hNbot
+        rw [Subgroup.isComplement'_bot_left.mp h₁, Subgroup.isComplement'_bot_left.mp h₂]
+        exact ⟨1, (Subgroup.map_top_of_surjective _ (MulAut.conj 1).surjective).symm⟩
+      · let N' : Subgroup G := ⁅N, N⁆
+        have hN'_le : N' ≤ N := Subgroup.commutator_le_self N
+        have hN'_norm : N'.Normal := Subgroup.commutator_normal N N
+        have : Nontrivial N := (Subgroup.nontrivial_iff_ne_bot N).mpr hNbot
+        have hN'_lt : N' < N := by
+          change ⁅N, N⁆ < N
+          conv_rhs => rw [← N.range_subtype, MonoidHom.range_eq_map]
+          rw [← Subgroup.map_subtype_commutator, Subgroup.map_subtype_lt_map_subtype]
+          exact Group.IsSolvable.commutator_lt_top_of_nontrivial N
+        by_cases hN'_bot : N' = ⊥
+        · obtain ⟨a, _, ha⟩ := schur_zassenhaus_abelian_conj N
+            (Subgroup.commutator_self_eq_bot_iff.mp hN'_bot).is_comm.comm hcop h₁ h₂
+          exact ⟨a, ha⟩
+        · let π := QuotientGroup.mk' N'
+          let Nbar := N.map π
+          have h1bar := isComplement'_map_mk' h₁ hN'_le
+          have h2bar := isComplement'_map_mk' h₂ hN'_le
+          obtain ⟨gbar, hgbar⟩ := ih (Nat.card (G ⧸ N')) (hcardG ▸ hcard_quot_lt N' hN'_bot)
+            (G ⧸ N') rfl Nbar (hcop_dvd hcop h₁ h1bar (Subgroup.card_map_dvd N π)
+              (Subgroup.card_map_dvd H₁ π)) (Or.inl (hsolv_map π)) h1bar h2bar
+          obtain ⟨g, rfl⟩ := QuotientGroup.mk'_surjective N' gbar
+          let H₁' := H₁.map (MulAut.conj g).toMonoidHom
+          have h1' : N.IsComplement' H₁' := isComplement'_map_conj h₁ g
+          have hbar_eq : H₂.map π = H₁'.map π := hgbar.trans (map_conj_comm π H₁ g).symm
+          let K : Subgroup G := N' ⊔ H₂
+          have hH1'_le_K : H₁' ≤ K :=
+            (Subgroup.map_le_iff_le_comap.mp hbar_eq.symm.le).trans_eq
+              (QuotientGroup.comap_map_mk' N' H₂)
+          have hN_inf_K : N ⊓ K = N' := SetLike.coe_injective <| by
+            rw [Subgroup.coe_inf, Set.inter_comm, Subgroup.normal_mul,
+              ← Subgroup.mul_inf_assoc N' H₂ N hN'_le, inf_comm, disjoint_iff.mp h₂.disjoint,
+              Subgroup.coe_bot, Set.singleton_one, mul_one]
+          have hNK_eq : N.subgroupOf K = N'.subgroupOf K :=
+            (Subgroup.inf_subgroupOf_right N K).symm.trans (congrArg (·.subgroupOf K) hN_inf_K)
+          have hK_ne_top : K ≠ ⊤ := fun hKtop => hN'_lt.ne (by rw [← hN_inf_K, hKtop, inf_top_eq])
+          have h1'K : (N'.subgroupOf K).IsComplement' (H₁'.subgroupOf K) :=
+            hNK_eq ▸ (isComplement'_subgroupOf h1'.symm hH1'_le_K).symm
+          have h2K : (N'.subgroupOf K).IsComplement' (H₂.subgroupOf K) :=
+            hNK_eq ▸ (isComplement'_subgroupOf h₂.symm le_sup_right).symm
+          have hcopK := hcop_dvd hcop h₂ h2K
+            ((hcard_sub N' K).trans (Subgroup.card_dvd_of_le hN'_le)) (hcard_sub H₂ K)
+          obtain ⟨k, hk⟩ := ih (Nat.card K) (hcardG ▸ card_lt_of_ne_top hK_ne_top) K rfl
+            (N'.subgroupOf K) hcopK (Or.inl (hsolv_sub hN'_le)) h1'K h2K
+          exact ⟨k.val * g, hlift_conj hH1'_le_K le_sup_right hk⟩
+    · by_cases hsubQ : Subsingleton (G ⧸ N)
+      · have hNtop : N = ⊤ := QuotientGroup.subgroup_eq_top_of_subsingleton N hsubQ
+        subst hNtop
+        rw [Subgroup.isComplement'_top_left.mp h₁, Subgroup.isComplement'_top_left.mp h₂]
+        exact ⟨1, (Subgroup.map_bot _).symm⟩
+      · have : Nontrivial (G ⧸ N) := not_subsingleton_iff_nontrivial.mp hsubQ
+        by_cases hsimpQ : IsSimpleGroup (G ⧸ N)
+        · let p := N.index
+          have hp : p.Prime := (show p = Nat.card (G ⧸ N) from Subgroup.index_eq_card N) ▸
+            (isCyclic_and_prime_card_of_isSimple_isSolvable hsolvQ).2
+          have : Fact p.Prime := ⟨hp⟩
+          let mkSyl : ∀ {H : Subgroup G}, N.IsComplement' H → Sylow p G := fun hH =>
+            (IsPGroup.of_card (hH.symm.index_eq_card.symm.trans (pow_one p).symm)).toSylow
+              fun hdvd => hp.not_dvd_one
+                (hcop.gcd_eq_one ▸ Nat.dvd_gcd (hH.index_eq_card ▸ hdvd) dvd_rfl)
+          obtain ⟨g, hg⟩ := MulAction.exists_smul_eq G (mkSyl h₁) (mkSyl h₂)
+          exact ⟨g, (congrArg Sylow.toSubgroup hg).symm⟩
+        · obtain ⟨R, hR_norm, hR_ne_bot, hR_ne_top⟩ :
+              ∃ R : Subgroup (G ⧸ N), R.Normal ∧ R ≠ ⊥ ∧ R ≠ ⊤ := by
+            by_contra! hnone
+            exact hsimpQ ⟨fun R hR => or_iff_not_imp_left.mpr (hnone R hR)⟩
+          let πN := QuotientGroup.mk' N
+          let K : Subgroup G := R.comap πN
+          have hNK : N ≤ K := QuotientGroup.le_comap_mk' N R
+          have hK_ne_top : K ≠ ⊤ := fun h =>
+            hR_ne_top (Subgroup.comap_injective (QuotientGroup.mk'_surjective N)
+              (h.trans (Subgroup.comap_top _).symm))
+          have hL1K := isComplement'_subgroupOf h₁ hNK
+          have hL2K := isComplement'_subgroupOf h₂ hNK
+          have hcop_NK := hcop_dvd hcop h₁ hL1K (hcard_sub N K) (hcard_sub H₁ K)
+          have : Group.IsSolvable H₁ := (hsolv_comp h₁).mp hsolvQ
+          have : Group.IsSolvable (H₁.subgroupOf K) := hsolv_sub le_rfl
+          obtain ⟨x, hx⟩ := ih (Nat.card K) (hcardG ▸ card_lt_of_ne_top hK_ne_top) K rfl
+            (N.subgroupOf K) hcop_NK (Or.inr ((hsolv_comp hL1K).mpr inferInstance)) hL1K hL2K
+          let H₁' := H₁.map (MulAut.conj x.val).toMonoidHom
+          have h1' : N.IsComplement' H₁' := isComplement'_map_conj h₁ x.val
+          let L : Subgroup G := H₂ ⊓ K
+          have hL_eq : H₁' ⊓ K = L := by
+            have hlift := congrArg (Subgroup.map K.subtype) hx
+            rw [Subgroup.subgroupOf_map_subtype, map_conj_comm, Subgroup.subgroupOf_map_subtype,
+              Subgroup.map_inf _ _ _ (MulAut.conj (K.subtype x)).injective,
+              show K.map (MulAut.conj (K.subtype x)).toMonoidHom = K from
+                Subgroup.Normal.map_conj_eq K (K.subtype x)] at hlift
+            exact hlift.symm
+          have hL_ne_bot : L ≠ ⊥ := fun hLbot => hR_ne_bot <| by
+            have hH2K : H₂.subgroupOf K = ⊥ :=
+              Subgroup.subgroupOf_eq_bot.mpr (disjoint_iff.mpr hLbot)
+            have hKN : K ≤ N := fun g hg =>
+              show (⟨g, hg⟩ : K) ∈ N.subgroupOf K from
+                (Subgroup.isComplement'_bot_right.mp (hH2K ▸ hL2K)).symm ▸ Subgroup.mem_top _
+            rw [← Subgroup.map_comap_eq_self_of_surjective (QuotientGroup.mk'_surjective N) R,
+              Subgroup.map_eq_bot_iff, QuotientGroup.ker_mk']
+            exact hKN
+          let M : Subgroup G := Subgroup.normalizer (L : Set G)
+          have hH_le_M : ∀ {H : Subgroup G}, H ⊓ K = L → H ≤ M := fun hHK =>
+            show _ ≤ Subgroup.normalizer (L : Set G) from hHK ▸
+              (le_inf Subgroup.le_normalizer
+                ((Subgroup.normalizer_eq_top (H := K)).symm ▸ le_top)).trans
+                Subgroup.inf_normalizer_le_normalizer_inf
+          have hH2_le_M : H₂ ≤ M := hH_le_M rfl
+          have hH1'_le_M : H₁' ≤ M := hH_le_M hL_eq
+          let L_M : Subgroup M := L.subgroupOf M
+          have hLM_norm : L_M.Normal := Subgroup.normal_subgroupOf_of_le_normalizer le_rfl
+          let πL := QuotientGroup.mk' L_M
+          have hLM_ne : L_M ≠ ⊥ := fun hbot => hL_ne_bot <|
+            (inf_eq_left.mpr (Subgroup.le_normalizer : L ≤ M)).symm.trans
+              (disjoint_iff.mp (Subgroup.subgroupOf_eq_bot.mp hbot))
+          let Nbar : Subgroup (M ⧸ L_M) := (N.subgroupOf M).map πL
+          have hL_le1 : L_M ≤ H₁'.subgroupOf M := Subgroup.comap_mono (hL_eq ▸ inf_le_left)
+          have hL_le2 : L_M ≤ H₂.subgroupOf M := Subgroup.comap_mono inf_le_left
+          have h1'' :=
+            (isComplement'_map_mk' (D := L_M)
+              (isComplement'_subgroupOf h1'.symm hH1'_le_M) hL_le1).symm
+          have h2'' :=
+            (isComplement'_map_mk' (D := L_M)
+              (isComplement'_subgroupOf h₂.symm hH2_le_M) hL_le2).symm
+          have hcop_Mbar := hcop_dvd hcop h₂ h2''
+            ((Subgroup.card_map_dvd _ πL).trans (hcard_sub N M))
+            ((Subgroup.card_map_dvd _ πL).trans (hcard_sub H₂ M))
+          have : Group.IsSolvable H₂ := (hsolv_comp h₂).mp hsolvQ
+          have : Group.IsSolvable (H₂.subgroupOf M) := hsolv_sub le_rfl
+          have : Group.IsSolvable ((H₂.subgroupOf M).map πL) := hsolv_map πL
+          obtain ⟨ybar, hybar⟩ := ih (Nat.card (M ⧸ L_M))
+            (hcardG ▸ lt_of_lt_of_le (hcard_quot_lt L_M hLM_ne)
+              (Nat.le_of_dvd Nat.card_pos (Subgroup.card_subgroup_dvd_card M)))
+            (M ⧸ L_M) rfl Nbar hcop_Mbar (Or.inr ((hsolv_comp h2'').mpr inferInstance)) h1'' h2''
+          obtain ⟨y, rfl⟩ := QuotientGroup.mk'_surjective L_M ybar
+          rw [← map_conj_comm πL] at hybar
+          have hM_eq := congrArg (Subgroup.comap πL) hybar
+          rw [QuotientGroup.comap_map_mk', QuotientGroup.comap_map_mk', sup_eq_right.mpr hL_le2,
+            sup_eq_right.mpr ((show L_M.map (MulAut.conj y).toMonoidHom = L_M from
+              Subgroup.Normal.map_conj_eq L_M y) ▸ Subgroup.map_mono hL_le1)] at hM_eq
+          exact ⟨y.val * x.val, hlift_conj hH1'_le_M hH2_le_M hM_eq⟩
 
 /-- **Schur–Zassenhaus Two-Sided Conjugacy Theorem** (unconditional in finiteness): if `N ⊴ G`
 satisfies `Nat.Coprime (Nat.card N) N.index` and either `N` or `G ⧸ N` is solvable, then any two
@@ -1563,53 +1084,30 @@ theorem schur_zassenhaus_conjugate {G : Type u} [Group G]
     (hsolv : Group.IsSolvable N ∨ Group.IsSolvable (G ⧸ N))
     {H₁ H₂ : Subgroup G} (h₁ : N.IsComplement' H₁) (h₂ : N.IsComplement' H₂) :
     ∃ a ∈ N, H₂ = H₁.map (MulAut.conj a).toMonoidHom := by
-  by_cases hfin : Finite G
-  · exact schur_zassenhaus_conjugate_finite N hcop hsolv h₁ h₂
-  · have hinf : Infinite G := not_finite_iff_infinite.mp hfin
-    have hmul : Nat.card N * N.index = 0 := by
-      rw [N.card_mul_index, Nat.card_eq_zero_of_infinite]
-    rcases mul_eq_zero.mp hmul with hN0 | hidx0
-    · rw [hN0, Nat.coprime_zero_left] at hcop
-      have hNtop : N = ⊤ := Subgroup.index_eq_one.mp hcop
-      subst hNtop
-      rw [Subgroup.isComplement'_top_left.mp h₁, Subgroup.isComplement'_top_left.mp h₂]
-      exact ⟨1, Subgroup.one_mem _, by rw [Subgroup.map_bot]⟩
-    · rw [hidx0, Nat.coprime_zero_right] at hcop
-      have hsub : Subsingleton N := (Nat.card_eq_one_iff_unique.mp hcop).left
-      have hNbot : N = ⊥ := le_antisymm
-        (fun x hx => Subgroup.mem_bot.mpr
-          (congrArg (Subtype.val : N → G) (Subsingleton.elim ⟨x, hx⟩ (1 : N))))
-        bot_le
-      subst hNbot
-      rw [Subgroup.isComplement'_bot_left.mp h₁, Subgroup.isComplement'_bot_left.mp h₂]
-      exact ⟨1, Subgroup.one_mem _,
-        (Subgroup.map_top_of_surjective _ (MulAut.conj 1).surjective).symm⟩
+  by_cases hN0 : Nat.card N = 0
+  · rw [hN0, Nat.coprime_zero_left, Subgroup.index_eq_one] at hcop
+    subst hcop
+    rw [Subgroup.isComplement'_top_left.mp h₁, Subgroup.isComplement'_top_left.mp h₂]
+    exact ⟨1, Subgroup.one_mem _, (Subgroup.map_bot _).symm⟩
+  by_cases hidx0 : N.index = 0
+  · rw [hidx0, Nat.coprime_zero_right, Nat.card_eq_one_iff_unique] at hcop
+    have := hcop.1
+    rw [N.eq_bot_of_subsingleton] at h₁ h₂ ⊢
+    rw [Subgroup.isComplement'_bot_left.mp h₁, Subgroup.isComplement'_bot_left.mp h₂]
+    exact ⟨1, Subgroup.one_mem _,
+      (Subgroup.map_top_of_surjective _ (MulAut.conj 1).surjective).symm⟩
+  have : Finite G := Nat.finite_of_card_ne_zero (N.card_mul_index ▸ mul_ne_zero hN0 hidx0)
+  exact schur_zassenhaus_conjugate_finite N hcop hsolv h₁ h₂
 
 /-! ### 3. Fitting's (1938) theorem, `fittingSubgrp G`, `O_p(G)` cores, & self-centralizer -/
 
 private theorem commutator_le_of_iSup_left {G : Type u} [Group G] {ι : Type*}
-    {A : ι → Subgroup G} {B C : Subgroup G} [hC : C.Normal]
+    {A : ι → Subgroup G} {B C : Subgroup G} [C.Normal]
     (h : ∀ i, ⁅A i, B⁆ ≤ C) : ⁅⨆ i, A i, B⁆ ≤ C := by
-  rw [Subgroup.commutator_le]
-  let S : Subgroup G :=
-    { carrier := {a | ∀ b ∈ B, a * b * a⁻¹ * b⁻¹ ∈ C}
-      one_mem' := fun b _ => by
-        rw [one_mul, inv_one, mul_one, mul_inv_cancel]
-        exact C.one_mem
-      mul_mem' := fun {x y} hx hy b hb => by
-        have hEq : (x * y) * b * (x * y)⁻¹ * b⁻¹ =
-            (x * (y * b * y⁻¹ * b⁻¹) * x⁻¹) * (x * b * x⁻¹ * b⁻¹) := by group
-        rw [hEq]
-        exact C.mul_mem (hC.conj_mem _ (hy b hb) x) (hx b hb)
-      inv_mem' := fun {x} hx b hb => by
-        have hEq : x⁻¹ * b * x⁻¹⁻¹ * b⁻¹ = x⁻¹ * (x * b * x⁻¹ * b⁻¹)⁻¹ * x := by group
-        rw [hEq]
-        have hconj := hC.conj_mem _ (C.inv_mem (hx b hb)) x⁻¹
-        simpa only [inv_inv] using hconj }
-  have hle : ⨆ i, A i ≤ S := iSup_le fun i a ha b hb =>
-    h i (Subgroup.commutator_mem_commutator ha hb)
-  intro a ha b hb
-  exact hle ha b hb
+  simp_rw [← QuotientGroup.ker_mk' C, ← Subgroup.map_eq_bot_iff,
+    Subgroup.map_commutator, Subgroup.commutator_eq_bot_iff_le_centralizer] at h ⊢
+  rw [Subgroup.map_iSup]
+  exact iSup_le h
 
 /-- **H. Fitting's (1938) Theorem (sharp class bound)** over arbitrary groups: if normal subgroups
 `H, K ⊴ G` have nilpotency classes at most `c` and `d`, then `H ⊔ K` has nilpotency class at most
@@ -1619,79 +1117,62 @@ theorem fitting_sup_lowerCentralSeries_eq_bot {G : Type u} [Group G]
     (hc : Subgroup.lowerCentralSeries (⊤ : Subgroup H) c = ⊥)
     (hd : Subgroup.lowerCentralSeries (⊤ : Subgroup K) d = ⊥) :
     Subgroup.lowerCentralSeries (⊤ : Subgroup ↥(H ⊔ K)) (c + d) = ⊥ := by
-  let Γ : Subgroup G → ℕ → Subgroup G := fun A n =>
-    match n with
+  let Γ (A : Subgroup G) : ℕ → Subgroup G
     | 0 => ⊤
     | n + 1 => A.lowerCentralSeries n
-  have hΓ_norm : ∀ (A : Subgroup G) [A.Normal] (n : ℕ), (Γ A n).Normal := by
-    intro A hA n
-    match n with
-    | 0 => exact Subgroup.normal_top
-    | n + 1 =>
-      induction n with
-      | zero => exact hA
-      | succ n ih => exact Subgroup.commutator_normal (A.lowerCentralSeries n) A
-  have hΓ_comm_le : ∀ (A : Subgroup G) [A.Normal] (n : ℕ), ⁅Γ A n, A⁆ ≤ Γ A (n + 1) := by
-    intro A hA n
-    match n with
-    | 0 =>
-      rw [Subgroup.commutator_le]
-      intro g _ a ha
-      exact A.mul_mem (hA.conj_mem a ha g) (A.inv_mem ha)
-    | n + 1 => exact le_rfl
-  have hΓ_anti : ∀ (A : Subgroup G) [A.Normal], Antitone (Γ A) := fun A _ =>
-    antitone_nat_of_succ_le fun n => match n with
+  have hΓ_norm : ∀ (A : Subgroup G) [A.Normal] (n : ℕ), (Γ A n).Normal
+    | _, _, 0 => Subgroup.normal_top
+    | _, _, _ + 1 => inferInstance
+  have hΓ_comm_le : ∀ (A : Subgroup G) [A.Normal] (n : ℕ), ⁅Γ A n, A⁆ ≤ Γ A (n + 1)
+    | A, _, 0 => Subgroup.commutator_le_right ⊤ A
+    | _, _, _ + 1 => le_rfl
+  have hΓ_anti (A : Subgroup G) : Antitone (Γ A) :=
+    antitone_nat_of_succ_le fun
       | 0 => le_top
       | n + 1 => A.lowerCentralSeries_antitone (Nat.le_succ n)
-  let M : ℕ → Subgroup G := fun n =>
+  let M (n : ℕ) : Subgroup G :=
     ⨆ p : {q : ℕ × ℕ // q.fst + q.snd = n + 1}, Γ H p.val.fst ⊓ Γ K p.val.snd
-  have hM_norm : ∀ n : ℕ, (M n).Normal := fun n =>
-    @Subgroup.iSup_normal _ _ _ _ fun p => by
+  have hM_norm (n : ℕ) : (M n).Normal :=
+    @Subgroup.iSup_normal _ _ _ _ fun p =>
       have := hΓ_norm H p.val.fst
       have := hΓ_norm K p.val.snd
-      exact Subgroup.normal_inf_normal _ _
-  have hM_step : ∀ n : ℕ, ⁅M n, H ⊔ K⁆ ≤ M (n + 1) := fun n => by
-    have := hM_norm n
-    have := hM_norm (n + 1)
-    rw [Subgroup.commutator_sup_left]
-    refine sup_le (commutator_le_of_iSup_left fun p => ?_) (commutator_le_of_iSup_left fun p => ?_)
-    · have := hΓ_norm K p.val.snd
-      exact (le_inf ((Subgroup.commutator_mono inf_le_left le_rfl).trans (hΓ_comm_le H p.val.fst))
-        ((Subgroup.commutator_mono inf_le_right le_rfl).trans
-          (Subgroup.commutator_le_left (Γ K p.val.snd) H))).trans
-        (le_iSup (fun q : {r : ℕ × ℕ // r.fst + r.snd = n + 2} =>
-          Γ H q.val.fst ⊓ Γ K q.val.snd) ⟨(p.val.fst + 1, p.val.snd), by omega⟩)
-    · have := hΓ_norm H p.val.fst
-      exact (le_inf ((Subgroup.commutator_mono inf_le_left le_rfl).trans
-          (Subgroup.commutator_le_left (Γ H p.val.fst) K))
-        ((Subgroup.commutator_mono inf_le_right le_rfl).trans (hΓ_comm_le K p.val.snd))).trans
-        (le_iSup (fun q : {r : ℕ × ℕ // r.fst + r.snd = n + 2} =>
-          Γ H q.val.fst ⊓ Γ K q.val.snd) ⟨(p.val.fst, p.val.snd + 1), by omega⟩)
+      Subgroup.normal_inf_normal _ _
   have hbound : ∀ n : ℕ, (H ⊔ K).lowerCentralSeries n ≤ M n := by
     intro n
     induction n with
     | zero =>
-      rw [Subgroup.lowerCentralSeries_zero]
-      refine sup_le ?_ ?_
-      · exact (inf_top_eq H).symm ▸ le_iSup (fun q : {r : ℕ × ℕ // r.fst + r.snd = 1} =>
-          Γ H q.val.fst ⊓ Γ K q.val.snd) ⟨(1, 0), rfl⟩
-      · exact (top_inf_eq K).symm ▸ le_iSup (fun q : {r : ℕ × ℕ // r.fst + r.snd = 1} =>
-          Γ H q.val.fst ⊓ Γ K q.val.snd) ⟨(0, 1), rfl⟩
-    | succ n ihn =>
-      rw [Subgroup.lowerCentralSeries_succ]
-      exact (Subgroup.commutator_mono ihn le_rfl).trans (hM_step n)
-  have hMcd : M (c + d) = ⊥ := le_antisymm (iSup_le fun p => by
-    have hsum : p.val.fst + p.val.snd = c + d + 1 := p.property
+      exact sup_le (le_iSup_of_le ⟨(1, 0), rfl⟩ (by simp [Γ]))
+        (le_iSup_of_le ⟨(0, 1), rfl⟩ (by simp [Γ]))
+    | succ n ih =>
+      have := hM_norm n
+      have := hM_norm (n + 1)
+      refine (Subgroup.commutator_mono ih le_rfl).trans ?_
+      rw [Subgroup.commutator_sup_left]
+      refine sup_le (commutator_le_of_iSup_left fun p => ?_)
+        (commutator_le_of_iSup_left fun p => ?_)
+      · have := hΓ_norm K p.val.snd
+        exact le_iSup_of_le ⟨(p.val.fst + 1, p.val.snd), by omega⟩ <|
+          le_inf ((Subgroup.commutator_mono inf_le_left le_rfl).trans (hΓ_comm_le H p.val.fst))
+            ((Subgroup.commutator_mono inf_le_right le_rfl).trans (Subgroup.commutator_le_left _ _))
+      · have := hΓ_norm H p.val.fst
+        exact le_iSup_of_le ⟨(p.val.fst, p.val.snd + 1), by omega⟩ <|
+          le_inf ((Subgroup.commutator_mono inf_le_left le_rfl).trans
+              (Subgroup.commutator_le_left _ _))
+            ((Subgroup.commutator_mono inf_le_right le_rfl).trans (hΓ_comm_le K p.val.snd))
+  have hMcd : M (c + d) ≤ ⊥ := iSup_le fun p => by
     by_cases hci : c + 1 ≤ p.val.fst
-    · exact (inf_le_left.trans (hΓ_anti H hci)).trans (le_of_eq (by
-        change H.lowerCentralSeries c = ⊥
-        rw [← Subgroup.top_subtype_lowerCentralSeries, hc, Subgroup.map_bot]))
-    · exact (inf_le_right.trans (hΓ_anti K (show d + 1 ≤ p.val.snd by omega))).trans (le_of_eq (by
-        change K.lowerCentralSeries d = ⊥
-        rw [← Subgroup.top_subtype_lowerCentralSeries, hd, Subgroup.map_bot]))) bot_le
+    · refine (inf_le_left.trans (hΓ_anti H hci)).trans (le_of_eq ?_)
+      change H.lowerCentralSeries c = ⊥
+      rw [← Subgroup.top_subtype_lowerCentralSeries, hc, Subgroup.map_bot]
+    · have hdi : d + 1 ≤ p.val.snd := by
+        have := p.property
+        omega
+      refine (inf_le_right.trans (hΓ_anti K hdi)).trans (le_of_eq ?_)
+      change K.lowerCentralSeries d = ⊥
+      rw [← Subgroup.top_subtype_lowerCentralSeries, hd, Subgroup.map_bot]
   apply Subgroup.map_subtype_inj.mp
   rw [Subgroup.top_subtype_lowerCentralSeries, Subgroup.map_bot]
-  exact le_antisymm ((hbound (c + d)).trans (le_of_eq hMcd)) bot_le
+  exact le_bot_iff.mp ((hbound (c + d)).trans hMcd)
 
 /-- **H. Fitting's (1938) Theorem**: the join `H ⊔ K` of two normal nilpotent subgroups is
 nilpotent. -/
@@ -1730,37 +1211,21 @@ instance instCharacteristicFittingSubgrp (G : Type u) [Group G] :
 theorem fittingSubgrp_isNilpotent (G : Type u) [Group G] [Finite G] :
     Group.IsNilpotent (fittingSubgrp G) := by
   classical
-  have hfin_sub : Finite (Subgroup G) :=
-    Finite.of_injective (fun K : Subgroup G => (K : Set G)) SetLike.coe_injective
-  let _ : Fintype (Subgroup G) := Fintype.ofFinite (Subgroup G)
-  let S : Finset (Subgroup G) :=
-    Finset.univ.filter fun K : Subgroup G => K.Normal ∧ Group.IsNilpotent K
-  have hsup_prop : ∀ T : Finset (Subgroup G), (∀ K ∈ T, K.Normal ∧ Group.IsNilpotent K) →
-      (T.sup (id : Subgroup G → Subgroup G)).Normal ∧
-        Group.IsNilpotent ↥(T.sup (id : Subgroup G → Subgroup G)) := by
-    intro T
-    induction T using Finset.induction_on with
-    | empty =>
-      intro _
-      rw [Finset.sup_empty]
-      exact ⟨Subgroup.normal_bot, Group.isNilpotent_of_subsingleton⟩
-    | @insert A T hAT ih =>
-      intro hall
-      rw [Finset.sup_insert]
-      have hA := hall A (Finset.mem_insert_self A T)
-      have hT := ih fun K hK => hall K (Finset.mem_insert_of_mem hK)
-      have := hA.left
-      have := hT.left
-      exact ⟨Subgroup.sup_normal A _,
-        fitting_sup_isNilpotent A (T.sup (id : Subgroup G → Subgroup G)) hA.right hT.right⟩
-  have hSeq : S.sup (id : Subgroup G → Subgroup G) = fittingSubgrp G := le_antisymm
+  have : Finite (Subgroup G) := Finite.of_injective _ SetLike.coe_injective
+  let S := (Set.toFinite {K : Subgroup G | K.Normal ∧ Group.IsNilpotent K}).toFinset
+  have hSeq : S.sup id = fittingSubgrp G := le_antisymm
     (Finset.sup_le fun K hK => le_iSup
       (fun L : {M : Subgroup G // M.Normal ∧ Group.IsNilpotent M} => L.val)
-      ⟨K, (Finset.mem_filter.mp hK).right⟩)
-    (iSup_le fun H => Finset.le_sup (f := (id : Subgroup G → Subgroup G))
-      (Finset.mem_filter.mpr ⟨Finset.mem_univ _, H.property⟩))
+      ⟨K, (Set.Finite.mem_toFinset _).mp hK⟩)
+    (iSup_le fun H => Finset.le_sup (f := id) ((Set.Finite.mem_toFinset _).mpr H.property))
   rw [← hSeq]
-  exact (hsup_prop S fun K hK => (Finset.mem_filter.mp hK).right).right
+  exact (Finset.sup_induction (p := fun K : Subgroup G => K.Normal ∧ Group.IsNilpotent K)
+    ⟨Subgroup.normal_bot, Group.isNilpotent_of_subsingleton⟩
+    (fun A hA B hB =>
+      have := hA.1
+      have := hB.1
+      ⟨Subgroup.sup_normal A B, fitting_sup_isNilpotent A B hA.2 hB.2⟩)
+    (fun K hK => (Set.Finite.mem_toFinset _).mp hK)).2
 
 /-- In every finite group `G`, a normal subgroup is nilpotent iff it is contained in
 `fittingSubgrp G`. -/
@@ -1808,84 +1273,35 @@ theorem le_sylowPCore_of_normal_isPGroup {p : ℕ} {G : Type u} [Group G] [Finit
     K ≤ sylowPCore p G := by
   refine le_iInf fun P => ?_
   obtain ⟨Q, hKQ⟩ := hKpg.exists_le_sylow
-  obtain ⟨g, hg⟩ := MulAction.exists_smul_eq G Q P
-  have hQP : Q.toSubgroup.map (MulAut.conj g).toMonoidHom = P.toSubgroup := by
-    have hsub := congrArg Sylow.toSubgroup hg
-    rwa [Sylow.coe_subgroup_smul, Subgroup.pointwise_smul_def] at hsub
-  intro x hxK
-  have hx' : g⁻¹ * x * g ∈ K := by
-    simpa only [inv_inv] using hK.conj_mem x hxK g⁻¹
-  have hmem : MulAut.conj g (g⁻¹ * x * g) ∈ P.toSubgroup := hQP ▸ ⟨g⁻¹ * x * g, hKQ hx', rfl⟩
-  have hEq : MulAut.conj g (g⁻¹ * x * g) = x := by
-    change g * (g⁻¹ * x * g) * g⁻¹ = x
-    group
-  rwa [hEq] at hmem
+  obtain ⟨g, rfl⟩ := MulAction.exists_smul_eq G Q P
+  rw [Sylow.coe_subgroup_smul, Subgroup.pointwise_smul_def, ← Subgroup.Normal.map_conj_eq K g]
+  exact Subgroup.map_mono hKQ
 
 /-- In every finite group `G`, the Fitting subgroup decomposes as the join of its Sylow `p`-cores:
 `fittingSubgrp G = ⨆ p, sylowPCore p G`. -/
 theorem fittingSubgrp_eq_iSup_sylowPCore (G : Type u) [Group G] [Finite G] :
     fittingSubgrp G = ⨆ p : {q : ℕ // q.Prime}, sylowPCore p.val G := by
   let U : Subgroup G := ⨆ p : {q : ℕ // q.Prime}, sylowPCore p.val G
-  have hU_le_F : U ≤ fittingSubgrp G := iSup_le fun p => by
+  refine le_antisymm ?_ (iSup_le fun p =>
     have : Fact p.val.Prime := ⟨p.property⟩
-    exact (le_fittingSubgrp_iff_isNilpotent inferInstance).mp (sylowPCore_isNilpotent p.val G)
-  have hF_le_U : fittingSubgrp G ≤ U := by
-    let F := fittingSubgrp G
-    have : Group.IsNilpotent F := fittingSubgrp_isNilpotent G
-    let U_F : Subgroup F := U.subgroupOf F
-    by_contra hnot
-    have hUF_ne_top : U_F ≠ ⊤ := fun htop =>
-      hnot fun x hxF => show (⟨x, hxF⟩ : F) ∈ U_F from htop.symm ▸ Subgroup.mem_top _
-    have hntQ : Nontrivial (F ⧸ U_F) := QuotientGroup.nontrivial_iff.mpr hUF_ne_top
-    have h1Q : 1 < Nat.card (F ⧸ U_F) := Finite.one_lt_card
-    let p := (Nat.card (F ⧸ U_F)).minFac
-    have hp : p.Prime := Nat.minFac_prime (by omega)
-    have : Fact p.Prime := ⟨hp⟩
-    obtain ⟨Q⟩ := (Sylow.nonempty : Nonempty (Sylow p F))
-    have hQ_norm_F : Q.toSubgroup.Normal := inferInstance
-    have hQ_norm_G : (Q.toSubgroup.map F.subtype).Normal := by
-      constructor
-      rintro _ ⟨a, haQ, rfl⟩ g
-      have hF_norm : F.Normal := inferInstance
-      let φ : MulAut F :=
-        { toFun := fun x => ⟨g * x.val * g⁻¹, hF_norm.conj_mem x.val x.property g⟩
-          invFun := fun x => ⟨g⁻¹ * x.val * g, by
-            simpa only [inv_inv] using hF_norm.conj_mem x.val x.property g⁻¹⟩
-          left_inv := fun x => Subtype.ext (by
-            change g⁻¹ * (g * x.val * g⁻¹) * g = x.val
-            group)
-          right_inv := fun x => Subtype.ext (by
-            change g * (g⁻¹ * x.val * g) * g⁻¹ = x.val
-            group)
-          map_mul' := fun x y => Subtype.ext (by
-            change g * (x.val * y.val) * g⁻¹ = (g * x.val * g⁻¹) * (g * y.val * g⁻¹)
-            group) }
-      obtain ⟨b, hb⟩ := MulAction.exists_smul_eq F Q (φ • Q)
-      have hQ_eq : (φ • Q).toSubgroup = Q.toSubgroup := by
-        have h1 := congrArg Sylow.toSubgroup hb.symm
-        rw [Sylow.coe_subgroup_smul, Subgroup.pointwise_smul_def] at h1
-        rw [h1]
-        ext y
-        refine ⟨fun ⟨z, hz, hEq⟩ => hEq ▸ hQ_norm_F.conj_mem z hz b, fun hy =>
-          ⟨b⁻¹ * y * b, by
-            have hconj := hQ_norm_F.conj_mem y hy b⁻¹
-            rw [inv_inv] at hconj
-            exact hconj, by
-            change b * (b⁻¹ * y * b) * b⁻¹ = y
-            group⟩⟩
-      have hmem : φ a ∈ Q.toSubgroup := by
-        rw [← hQ_eq, Sylow.pointwise_smul_def, Subgroup.pointwise_smul_def]
-        exact ⟨a, haQ, rfl⟩
-      exact ⟨φ a, hmem, rfl⟩
-    have hQ_le_core : Q.toSubgroup.map F.subtype ≤ sylowPCore p G :=
-      le_sylowPCore_of_normal_isPGroup hQ_norm_G (Q.isPGroup.map F.subtype)
-    have hQ_le_UF : Q.toSubgroup ≤ U_F := fun a haQ =>
-      (le_iSup (fun q : {r : ℕ // r.Prime} => sylowPCore q.val G) ⟨p, hp⟩)
-        (hQ_le_core ⟨a, haQ, rfl⟩)
-    have hdvd_idx : U_F.index ∣ Q.toSubgroup.index := Subgroup.index_dvd_of_le hQ_le_UF
-    rw [Subgroup.index_eq_card] at hdvd_idx
-    exact Q.not_dvd_index ((Nat.minFac_dvd _).trans hdvd_idx)
-  exact le_antisymm hF_le_U hU_le_F
+    (le_fittingSubgrp_iff_isNilpotent inferInstance).mp (sylowPCore_isNilpotent p.val G))
+  let F := fittingSubgrp G
+  have : Group.IsNilpotent F := fittingSubgrp_isNilpotent G
+  let U_F : Subgroup F := U.subgroupOf F
+  by_contra hnot
+  have hUF_ne_top : U_F ≠ ⊤ := fun htop =>
+    hnot fun x hxF => show (⟨x, hxF⟩ : F) ∈ U_F from htop.symm ▸ Subgroup.mem_top _
+  have : Nontrivial (F ⧸ U_F) := QuotientGroup.nontrivial_iff.mpr hUF_ne_top
+  let p := (Nat.card (F ⧸ U_F)).minFac
+  have hp : p.Prime := Nat.minFac_prime (Finite.one_lt_card (α := F ⧸ U_F)).ne'
+  have : Fact p.Prime := ⟨hp⟩
+  obtain ⟨Q⟩ := (Sylow.nonempty : Nonempty (Sylow p F))
+  have : Q.toSubgroup.Characteristic := Sylow.characteristic_of_normal Q inferInstance
+  have hQ_le_UF : Q.toSubgroup ≤ U_F := fun a haQ =>
+    (le_iSup (fun q : {r : ℕ // r.Prime} => sylowPCore q.val G) ⟨p, hp⟩)
+      (le_sylowPCore_of_normal_isPGroup inferInstance (Q.isPGroup.map F.subtype) ⟨a, haQ, rfl⟩)
+  exact Q.not_dvd_index ((Nat.minFac_dvd _).trans
+    (Subgroup.index_eq_card U_F ▸ Subgroup.index_dvd_of_le hQ_le_UF))
 
 /-- Distinct prime Sylow cores intersect trivially: `O_p(G) ⊓ O_q(G) = ⊥`. -/
 theorem sylowPCore_inf_eq_bot {G : Type u} [Group G] {p q : ℕ}
@@ -1912,72 +1328,49 @@ theorem fitting_centralizer_le_of_isSolvable (G : Type u) [Group G] [Finite G]
   classical
   let F := fittingSubgrp G
   let C := Subgroup.centralizer (F : Set G)
-  have hC_norm : C.Normal := Subgroup.normal_centralizer
   by_contra hnot
-  let D : ℕ → Subgroup G := fun k => (Subgroup.derivedSeries C k).map C.subtype
+  let D (k : ℕ) : Subgroup G := (Subgroup.derivedSeries C k).map C.subtype
   have hD_zero : D 0 = C := by
     change (⊤ : Subgroup C).map C.subtype = C
     rw [Subgroup.map_top, Subgroup.range_subtype]
-  have hD_succ : ∀ k : ℕ, D (k + 1) = ⁅D k, D k⁆ := fun k => Subgroup.map_commutator _ _ C.subtype
-  have hD_norm : ∀ k : ℕ, (D k).Normal := by
-    intro k
-    induction k with
-    | zero => exact hD_zero ▸ hC_norm
-    | succ k _ => exact hD_succ k ▸ Subgroup.commutator_normal (D k) (D k)
   have hex_le : ∃ k : ℕ, D k ≤ F := by
     obtain ⟨n, hn⟩ := (inferInstance : Group.IsSolvable C)
-    refine ⟨n, ?_⟩
-    change (Subgroup.derivedSeries C n).map C.subtype ≤ F
-    rw [hn, Subgroup.map_bot]
-    exact bot_le
+    exact ⟨n, by simp only [D, hn, Subgroup.map_bot, bot_le]⟩
   let m := Nat.find hex_le
   have hm_le : D m ≤ F := Nat.find_spec hex_le
-  have hm_pos : 0 < m := by
-    by_contra hm0
-    have h0 : m = 0 := by omega
-    rw [h0, hD_zero] at hm_le
-    exact hnot hm_le
+  have hm_pos : 0 < m := Nat.pos_of_ne_zero fun h0 => hnot (by rwa [h0, hD_zero] at hm_le)
   let A := D (m - 1)
-  have hA_comm_le : ⁅A, A⁆ ≤ F := by
-    rw [← hD_succ (m - 1), show m - 1 + 1 = m by omega]
-    exact hm_le
-  have hA_lcs2 : Subgroup.lowerCentralSeries (⊤ : Subgroup A) 2 = ⊥ := by
-    apply Subgroup.map_subtype_inj.mp
-    rw [Subgroup.top_subtype_lowerCentralSeries, Subgroup.map_bot]
-    change ⁅⁅A, A⁆, A⁆ = ⊥
-    rw [Subgroup.commutator_eq_bot_iff_le_centralizer]
-    exact hA_comm_le.trans fun u hu a ha =>
-      (Subgroup.mem_centralizer_iff.mp (Subgroup.map_subtype_le _ ha) u hu).symm
   have hA_nilp : Group.IsNilpotent A :=
-    Subgroup.nilpotent_iff_lowerCentralSeries.mpr ⟨2, hA_lcs2⟩
-  exact Nat.find_min hex_le (by omega)
-    ((le_fittingSubgrp_iff_isNilpotent (hD_norm (m - 1))).mp hA_nilp)
+    Subgroup.isNilpotent_of_lowerCentralSeries_eq_bot (n := 2) <| by
+    rw [Subgroup.lowerCentralSeries_succ, Subgroup.lowerCentralSeries_succ,
+      Subgroup.lowerCentralSeries_zero, Subgroup.commutator_eq_bot_iff_le_centralizer]
+    have hcomm : ⁅A, A⁆ ≤ F := by
+      rw [← Subgroup.map_commutator]
+      exact (congrArg D (Nat.sub_add_cancel hm_pos)).trans_le hm_le
+    exact hcomm.trans ((Subgroup.le_centralizer_iff.mp le_rfl).trans
+      (Subgroup.centralizer_le (Subgroup.map_subtype_le _)))
+  exact Nat.find_min hex_le (Nat.sub_lt hm_pos one_pos)
+    ((le_fittingSubgrp_iff_isNilpotent inferInstance).mp hA_nilp)
 
 /-- **Sharpness of solvability in Fitting's theorem**: every non-solvable simple group `G`
 (finite or infinite) has trivial Fitting subgroup `fittingSubgrp G = ⊥`. -/
 theorem fittingSubgrp_eq_bot_of_isSimpleGroup_not_isSolvable (G : Type u) [Group G]
     [hG : IsSimpleGroup G] (hnsolv : ¬ Group.IsSolvable G) :
-    fittingSubgrp G = ⊥ := by
-  apply le_antisymm ?_ bot_le
-  refine iSup_le fun H => ?_
-  have : H.val.Normal := H.property.1
-  rcases hG.eq_bot_or_eq_top_of_normal H.val with hbot | htop
-  · exact le_of_eq hbot
-  · exfalso
-    have : Group.IsNilpotent (⊤ : Subgroup G) := htop ▸ H.property.2
-    have : Group.IsNilpotent G := Group.isNilpotent_top.mp this
-    exact hnsolv inferInstance
+    fittingSubgrp G = ⊥ :=
+  le_bot_iff.mp <| iSup_le fun H => by
+    have := H.property.left
+    rcases hG.eq_bot_or_eq_top_of_normal H.val with hbot | htop
+    · exact le_of_eq hbot
+    · have : Group.IsNilpotent G := Group.isNilpotent_top.mp (htop ▸ H.property.right)
+      exact absurd (inferInstance : Group.IsSolvable G) hnsolv
 
 /-- In every non-solvable simple group `G`, the Fitting self-centralizer inclusion fails:
 `¬ (Subgroup.centralizer (fittingSubgrp G : Set G) ≤ fittingSubgrp G)`. -/
 theorem centralizer_fittingSubgrp_not_le_of_isSimpleGroup_not_isSolvable (G : Type u) [Group G]
     [hG : IsSimpleGroup G] (hnsolv : ¬ Group.IsSolvable G) :
     ¬ (Subgroup.centralizer (fittingSubgrp G : Set G) ≤ fittingSubgrp G) := by
-  rw [fittingSubgrp_eq_bot_of_isSimpleGroup_not_isSolvable G hnsolv]
-  intro hle
-  obtain ⟨a, b, hab⟩ := hG.toNontrivial
-  have hmem : ∀ c : G, c ∈ Subgroup.centralizer ((⊥ : Subgroup G) : Set G) := fun c x hx => by
-    rw [Subgroup.mem_bot.mp hx, one_mul, mul_one]
-  exact hab ((Subgroup.mem_bot.mp (hle (hmem a))).trans (Subgroup.mem_bot.mp (hle (hmem b))).symm)
+  rw [fittingSubgrp_eq_bot_of_isSimpleGroup_not_isSolvable G hnsolv,
+    Subgroup.centralizer_eq_top_iff_subset.mpr (by simp)]
+  exact fun h => bot_ne_top (le_antisymm bot_le h)
 
 end Cslib.GroupTheory.JordanHolderAndSchurZassenhaus

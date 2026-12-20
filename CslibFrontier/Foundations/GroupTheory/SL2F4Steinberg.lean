@@ -15,13 +15,7 @@ public import Mathlib.LinearAlgebra.Matrix.SpecialLinearGroup
 public import Mathlib.LinearAlgebra.Matrix.Trace
 import CslibFrontier.Foundations.RepresentationTheory.SL2CentralInvolution
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Matrix.Basis
-import Mathlib.GroupTheory.OrderOfElement
-import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
-import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
-import Mathlib.LinearAlgebra.Matrix.Kronecker
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Ring
 
@@ -168,28 +162,15 @@ theorem steinbergRep_injective : Function.Injective steinbergRep := by
   rw [injective_iff_map_eq_one]
   intro g hg
   have hmat : steinbergMat g = 1 := congrArg Subtype.val hg
-  have h00 : g.val 0 0 * frob (g.val 0 0) = 1 := congrFun (congrFun hmat 0) 0
-  have h01 : g.val 0 0 * frob (g.val 0 1) = 0 := congrFun (congrFun hmat 0) 1
-  have h10 : g.val 0 0 * frob (g.val 1 0) = 0 := congrFun (congrFun hmat 1) 0
-  have h11 : g.val 0 0 * frob (g.val 1 1) = 1 := congrFun (congrFun hmat 1) 1
-  have ha0 : g.val 0 0 ≠ 0 := fun h => by rw [h, zero_mul] at h00; exact absurd h00 (by decide)
-  have hb : g.val 0 1 = 0 := by
-    have hfb : frob (g.val 0 1) = 0 := (mul_eq_zero.mp h01).resolve_left ha0
-    exact frob.injective (hfb.trans (map_zero frob).symm)
-  have hc : g.val 1 0 = 0 := by
-    have hfc : frob (g.val 1 0) = 0 := (mul_eq_zero.mp h10).resolve_left ha0
-    exact frob.injective (hfc.trans (map_zero frob).symm)
-  have hdet : g.val 0 0 * g.val 1 1 = 1 := by
-    have hd := g.property
-    rw [Matrix.det_fin_two, hb, hc, mul_zero, sub_zero] at hd
-    exact hd
-  have had : g.val 0 0 = 1 ∧ g.val 1 1 = 1 := by
-    generalize g.val 0 0 = a at hdet h11 ⊢
-    generalize g.val 1 1 = d at hdet h11 ⊢
-    revert a d hdet h11
-    decide
+  obtain ⟨ha, hb, hc, hd⟩ := (by decide : ∀ a b c d : GF4, a * d - b * c = 1 →
+      (a * frob a = 1 ∧ a * frob b = 0 ∧ a * frob c = 0 ∧ a * frob d = 1) →
+      a = 1 ∧ b = 0 ∧ c = 0 ∧ d = 1)
+    (g.val 0 0) (g.val 0 1) (g.val 1 0) (g.val 1 1)
+    (by simpa only [Matrix.det_fin_two] using g.property)
+    ⟨congrFun (congrFun hmat 0) 0, congrFun (congrFun hmat 0) 1,
+      congrFun (congrFun hmat 1) 0, congrFun (congrFun hmat 1) 1⟩
   refine Subtype.ext (Matrix.ext fun i j => ?_)
-  fin_cases i <;> fin_cases j <;> simp [had.1, had.2, hb, hc]
+  fin_cases i <;> fin_cases j <;> simp [ha, hb, hc, hd]
 
 /-- Trace formula for the Steinberg representation: `trace (St(g)) = trace(g) * frob (trace(g))`. -/
 theorem trace_steinbergRep (g : GF4.SL2) :
@@ -207,108 +188,52 @@ theorem span_range_steinbergRep_eq_top :
     Submodule.span GF4 (Set.range fun g : GF4.SL2 => (steinbergRep g).val)
   have hmem (g : GF4.SL2) : steinbergMat g ∈ S := Submodule.subset_span ⟨g, rfl⟩
   have hmul_left (g : GF4.SL2) {M : Matrix (Fin 4) (Fin 4) GF4} (hM : M ∈ S) :
-      steinbergMat g * M ∈ S := by
-    refine Submodule.span_induction
-      (p := fun N _ => steinbergMat g * N ∈ S) ?_ ?_ ?_ ?_ hM
-    · rintro _ ⟨h, rfl⟩
-      rw [show steinbergMat g * (steinbergRep h).val = steinbergMat (g * h) from
-        (steinbergMat_mul g h).symm]
-      exact hmem (g * h)
-    · rw [Matrix.mul_zero]; exact S.zero_mem
-    · intro A B _ _ hA hB; rw [Matrix.mul_add]; exact S.add_mem hA hB
-    · intro c A _ hA; rw [Matrix.mul_smul]; exact S.smul_mem c hA
+      steinbergMat g * M ∈ S :=
+    Submodule.span_induction
+      (fun _ ⟨h, hh⟩ => hh ▸ steinbergMat_mul g h ▸ hmem (g * h))
+      (by simpa only [Matrix.mul_zero] using S.zero_mem)
+      (fun _ _ _ _ hA hB => by
+        rw [Matrix.mul_add]
+        exact S.add_mem hA hB)
+      (fun c _ _ hA => by
+        rw [Matrix.mul_smul]
+        exact S.smul_mem c hA) hM
   have hmul_right {M : Matrix (Fin 4) (Fin 4) GF4} (hM : M ∈ S) (g : GF4.SL2) :
-      M * steinbergMat g ∈ S := by
-    refine Submodule.span_induction
-      (p := fun N _ => N * steinbergMat g ∈ S) ?_ ?_ ?_ ?_ hM
-    · rintro _ ⟨h, rfl⟩
-      rw [show (steinbergRep h).val * steinbergMat g = steinbergMat (h * g) from
-        (steinbergMat_mul h g).symm]
-      exact hmem (h * g)
-    · rw [Matrix.zero_mul]; exact S.zero_mem
-    · intro A B _ _ hA hB; rw [Matrix.add_mul]; exact S.add_mem hA hB
-    · intro c A _ hA; rw [Matrix.smul_mul]; exact S.smul_mem c hA
+      M * steinbergMat g ∈ S :=
+    Submodule.span_induction
+      (fun _ ⟨h, hh⟩ => hh ▸ steinbergMat_mul h g ▸ hmem (h * g))
+      (by simpa only [Matrix.zero_mul] using S.zero_mem)
+      (fun _ _ _ _ hA hB => by
+        rw [Matrix.add_mul]
+        exact S.add_mem hA hB)
+      (fun c _ _ hA => by
+        rw [Matrix.smul_mul]
+        exact S.smul_mem c hA) hM
   let u (x : GF4) : GF4.SL2 := ⟨!![1, x; 0, 1], by cases x <;> decide⟩
   let v (y : GF4) : GF4.SL2 := ⟨!![1, 0; y, 1], by cases y <;> decide⟩
-  -- Step 1: isolate `E_{0, 3} = E_{0,1} ⊗ E_{0,1}` by summing `u(x)` over `GF4`.
-  have hE03 : Matrix.single (0 : Fin 4) (3 : Fin 4) (1 : GF4) ∈ S := by
-    have heq :
-        steinbergMat (u 1) + steinbergMat (u omega) + steinbergMat (u omegaSq) + steinbergMat 1 =
-          Matrix.single (0 : Fin 4) (3 : Fin 4) (1 : GF4) := by
-      decide
-    rw [← heq]
-    exact S.add_mem (S.add_mem (S.add_mem (hmem (u 1)) (hmem (u omega))) (hmem (u omegaSq)))
-      (hmem 1)
-  -- Step 2: isolate `E_{i, 3}` for every `i : Fin 4` by left multiplication with `v(y)`.
-  have hEi3 (i : Fin 4) : Matrix.single i (3 : Fin 4) (1 : GF4) ∈ S := by
-    fin_cases i
-    · exact hE03
-    · have heq :
-          steinbergMat (v 1) * Matrix.single 0 3 1 +
-            omega • (steinbergMat (v omega) * Matrix.single 0 3 1) +
-            omegaSq • (steinbergMat (v omegaSq) * Matrix.single 0 3 1) =
-            Matrix.single (1 : Fin 4) (3 : Fin 4) (1 : GF4) := by
-        decide
-      exact heq ▸ S.add_mem (S.add_mem (hmul_left (v 1) hE03)
-        (S.smul_mem omega (hmul_left (v omega) hE03)))
-        (S.smul_mem omegaSq (hmul_left (v omegaSq) hE03))
-    · have heq :
-          steinbergMat (v 1) * Matrix.single 0 3 1 +
-            omegaSq • (steinbergMat (v omega) * Matrix.single 0 3 1) +
-            omega • (steinbergMat (v omegaSq) * Matrix.single 0 3 1) =
-            Matrix.single (2 : Fin 4) (3 : Fin 4) (1 : GF4) := by
-        decide
-      exact heq ▸ S.add_mem (S.add_mem (hmul_left (v 1) hE03)
-        (S.smul_mem omegaSq (hmul_left (v omega) hE03)))
-        (S.smul_mem omega (hmul_left (v omegaSq) hE03))
-    · have heq :
-          steinbergMat (v 1) * Matrix.single 0 3 1 +
-            steinbergMat (v omega) * Matrix.single 0 3 1 +
-            steinbergMat (v omegaSq) * Matrix.single 0 3 1 +
-            Matrix.single 0 3 1 =
-            Matrix.single (3 : Fin 4) (3 : Fin 4) (1 : GF4) := by
-        decide
-      exact heq ▸ S.add_mem (S.add_mem (S.add_mem (hmul_left (v 1) hE03)
-        (hmul_left (v omega) hE03)) (hmul_left (v omegaSq) hE03)) hE03
-  -- Step 3: isolate `E_{i, j}` for all `i, j : Fin 4` by right multiplication with `v(z)`.
-  have hEij (i j : Fin 4) : Matrix.single i j (1 : GF4) ∈ S := by
-    fin_cases j
-    · have heq :
-          Matrix.single i 3 1 * steinbergMat (v 1) +
-            Matrix.single i 3 1 * steinbergMat (v omega) +
-            Matrix.single i 3 1 * steinbergMat (v omegaSq) +
-            Matrix.single i 3 1 =
-            Matrix.single i (0 : Fin 4) (1 : GF4) := by
-        fin_cases i <;> decide
-      exact heq ▸ S.add_mem (S.add_mem (S.add_mem (hmul_right (hEi3 i) (v 1))
-        (hmul_right (hEi3 i) (v omega))) (hmul_right (hEi3 i) (v omegaSq))) (hEi3 i)
-    · have heq :
-          Matrix.single i 3 1 * steinbergMat (v 1) +
-            omegaSq • (Matrix.single i 3 1 * steinbergMat (v omega)) +
-            omega • (Matrix.single i 3 1 * steinbergMat (v omegaSq)) =
-            Matrix.single i (1 : Fin 4) (1 : GF4) := by
-        fin_cases i <;> decide
-      exact heq ▸ S.add_mem (S.add_mem (hmul_right (hEi3 i) (v 1))
-        (S.smul_mem omegaSq (hmul_right (hEi3 i) (v omega))))
-        (S.smul_mem omega (hmul_right (hEi3 i) (v omegaSq)))
-    · have heq :
-          Matrix.single i 3 1 * steinbergMat (v 1) +
-            omega • (Matrix.single i 3 1 * steinbergMat (v omega)) +
-            omegaSq • (Matrix.single i 3 1 * steinbergMat (v omegaSq)) =
-            Matrix.single i (2 : Fin 4) (1 : GF4) := by
-        fin_cases i <;> decide
-      exact heq ▸ S.add_mem (S.add_mem (hmul_right (hEi3 i) (v 1))
-        (S.smul_mem omega (hmul_right (hEi3 i) (v omega))))
-        (S.smul_mem omegaSq (hmul_right (hEi3 i) (v omegaSq)))
-    · exact hEi3 i
+  let coeff (k : Fin 4) (x : GF4) : GF4 :=
+    match k with
+    | 0 => if x = 0 then 1 else 0
+    | 1 => x
+    | 2 => frob x
+    | 3 => 1
+  have hE03 : Matrix.single (0 : Fin 4) (3 : Fin 4) (1 : GF4) ∈ S :=
+    (by decide : ∑ x : GF4, steinbergMat (u x) = Matrix.single 0 3 1) ▸
+      S.sum_mem fun x _ => hmem (u x)
+  have hEi3 (i : Fin 4) : Matrix.single i (3 : Fin 4) (1 : GF4) ∈ S :=
+    (by fin_cases i <;> decide :
+      ∑ y : GF4, coeff i y • (steinbergMat (v y) * Matrix.single 0 3 1) = Matrix.single i 3 1) ▸
+      S.sum_mem fun y _ => S.smul_mem _ (hmul_left (v y) hE03)
+  have hEij (i j : Fin 4) : Matrix.single i j (1 : GF4) ∈ S :=
+    (by fin_cases i <;> fin_cases j <;> decide :
+      ∑ y : GF4, coeff ⟨3 - j.val, by omega⟩ y • (Matrix.single i 3 1 * steinbergMat (v y)) =
+        Matrix.single i j 1) ▸
+      S.sum_mem fun y _ => S.smul_mem _ (hmul_right (hEi3 i) (v y))
   rw [eq_top_iff]
   intro M _
   rw [Matrix.matrix_eq_sum_single M]
   refine S.sum_mem fun i _ => S.sum_mem fun j _ => ?_
-  have hs : Matrix.single i j (M i j) = M i j • Matrix.single i j (1 : GF4) := by
-    rw [Matrix.smul_single, smul_eq_mul, mul_one]
-  rw [hs]
-  exact S.smul_mem (M i j) (hEij i j)
+  simpa only [Matrix.smul_single, smul_eq_mul, mul_one] using S.smul_mem (M i j) (hEij i j)
 
 /-! ### Section 3: Reducibility and invariant-flag contrast (`V ⊗ V` vs. `St = V ⊗ V⁽²⁾`) -/
 
@@ -322,26 +247,13 @@ theorem span_range_steinbergRep_eq_top :
 (the 1-dimensional determinant line). -/
 theorem tensorSelfMat_mulVec_detLine (g : GF4.SL2) :
     tensorSelfMat g *ᵥ ![0, 1, 1, 0] = ![0, 1, 1, 0] := by
-  have hsub : ∀ x y : GF4, x - y = x + y := fun _ _ => rfl
-  have hdet : g.val 0 0 * g.val 1 1 + g.val 0 1 * g.val 1 0 = 1 := by
-    have hd := g.property
-    rw [Matrix.det_fin_two, hsub] at hd
-    exact hd
+  obtain ⟨h0, h1, h2, h3⟩ := (by decide : ∀ a b c d : GF4, a * d - b * c = 1 →
+      a * b + b * a = 0 ∧ a * d + b * c = 1 ∧ c * b + d * a = 1 ∧ c * d + d * c = 0)
+    (g.val 0 0) (g.val 0 1) (g.val 1 0) (g.val 1 1)
+    (by simpa only [Matrix.det_fin_two] using g.property)
   ext i
-  fin_cases i
-  · suffices g.val 0 0 * g.val 0 1 + g.val 0 1 * g.val 0 0 = 0 by
-      simpa [Matrix.mulVec, dotProduct, Fin.sum_univ_four, tensorSelfMat] using this
-    rw [mul_comm (g.val 0 1) (g.val 0 0)]
-    exact GF4.add_self _
-  · simpa [Matrix.mulVec, dotProduct, Fin.sum_univ_four, tensorSelfMat] using hdet
-  · suffices g.val 1 0 * g.val 0 1 + g.val 1 1 * g.val 0 0 = 1 by
-      simpa [Matrix.mulVec, dotProduct, Fin.sum_univ_four, tensorSelfMat] using this
-    rw [mul_comm (g.val 1 0) (g.val 0 1), mul_comm (g.val 1 1) (g.val 0 0), add_comm]
-    exact hdet
-  · suffices g.val 1 0 * g.val 1 1 + g.val 1 1 * g.val 1 0 = 0 by
-      simpa [Matrix.mulVec, dotProduct, Fin.sum_univ_four, tensorSelfMat] using this
-    rw [mul_comm (g.val 1 1) (g.val 1 0)]
-    exact GF4.add_self _
+  fin_cases i <;>
+    simp [Matrix.mulVec, dotProduct, Fin.sum_univ_four, tensorSelfMat, h0, h1, h2, h3]
 
 /-- Every `g ∈ SL₂(𝔽₄)` preserves the 3-dimensional symmetric subspace `{v | v 1 = v 2}` under
 `V ⊗ V` (which contains the 1-dimensional fixed determinant line `![0, 1, 1, 0]`). -/
@@ -412,19 +324,8 @@ private def swap12Mat : Matrix (Fin 4) (Fin 4) GF4 :=
 
 private theorem swap12Mat_mul_mul_apply (M : Matrix (Fin 4) (Fin 4) GF4) (i j : Fin 4) :
     (swap12Mat * M * swap12Mat) i j = M (swap12 i) (swap12 j) := by
-  simp only [Matrix.mul_apply, swap12Mat, Matrix.of_apply]
-  rw [Finset.sum_eq_single (swap12 j)]
-  · have hj : swap12 (swap12 j) = j := by fin_cases j <;> rfl
-    rw [ite_eq_left hj, mul_one, Finset.sum_eq_single (swap12 i)]
-    · rw [ite_eq_left rfl, one_mul]
-    · intro k _ hk; rw [ite_eq_right (Ne.symm hk), zero_mul]
-    · intro h; exact absurd (mem_univ _) h
-  · intro k _ hk
-    have hne : swap12 k ≠ j := fun h => hk (by
-      have : swap12 (swap12 k) = k := by fin_cases k <;> rfl
-      rw [← this, h])
-    rw [ite_eq_right hne, mul_zero]
-  · intro h; exact absurd (mem_univ _) h
+  fin_cases i <;> fin_cases j <;>
+    simp [Matrix.mul_apply, Fin.sum_univ_four, swap12Mat, swap12]
 
 private theorem map_frob_steinbergMat (g : GF4.SL2) :
     (steinbergMat g).map frob = swap12Mat * steinbergMat g * swap12Mat := by
@@ -445,13 +346,9 @@ theorem map_frob_conj_steinbergRep (g : GF4.SL2) :
   change (steinbergBasisInv * steinbergMat g * steinbergBasis).map frob =
     steinbergBasisInv * steinbergMat g * steinbergBasis
   rw [Matrix.map_mul, Matrix.map_mul, hPinv, map_frob_steinbergMat, hP]
-  calc steinbergBasisInv * swap12Mat * (swap12Mat * steinbergMat g * swap12Mat) *
-          (swap12Mat * steinbergBasis)
-      = steinbergBasisInv * (swap12Mat * swap12Mat) * steinbergMat g *
-          (swap12Mat * swap12Mat) * steinbergBasis := by
-          simp only [Matrix.mul_assoc]
-    _ = steinbergBasisInv * steinbergMat g * steinbergBasis := by
-          rw [hswap, Matrix.mul_one, Matrix.mul_one]
+  simp only [Matrix.mul_assoc]
+  rw [← Matrix.mul_assoc swap12Mat swap12Mat, hswap, Matrix.one_mul,
+    ← Matrix.mul_assoc swap12Mat swap12Mat, hswap, Matrix.one_mul]
 
 private def steinbergMatF2 (g : GF4.SL2) : Matrix (Fin 4) (Fin 4) (ZMod 2) :=
   (steinbergBasisInv * (steinbergRep g).val * steinbergBasis).map fun x => if x = 0 then 0 else 1
@@ -467,19 +364,11 @@ private theorem map_ofZMod2_matrix_injective {n : Type} :
     Function.Injective (fun M : Matrix n n (ZMod 2) => M.map ofZMod2) := fun _ _ h =>
   Matrix.ext fun i j => ofZMod2.injective (congrFun (congrFun h i) j)
 
-private theorem det_eq_one_of_map_ofZMod2 {n : Type} [Fintype n] [DecidableEq n]
-    {A : Matrix n n (ZMod 2)} {B : Matrix n n GF4}
-    (hAB : A.map ofZMod2 = B) (hB : B.det = 1) : A.det = 1 :=
-  ofZMod2.injective <| by
-    calc ofZMod2 A.det = (ofZMod2.mapMatrix A).det := RingHom.map_det ofZMod2 A
-      _ = (A.map ofZMod2).det := by rw [RingHom.mapMatrix_apply]
-      _ = B.det := by rw [hAB]
-      _ = ofZMod2 1 := by rw [hB, map_one]
-
 private theorem det_steinbergMatF2 (g : GF4.SL2) : (steinbergMatF2 g).det = 1 :=
-  det_eq_one_of_map_ofZMod2 (map_ofZMod2_steinbergMatF2 g) (by
-    rw [Matrix.det_mul, Matrix.det_mul, (steinbergRep g).property, mul_one, ← Matrix.det_mul,
-      steinbergBasisInv_mul, Matrix.det_one])
+  ofZMod2.injective <| by
+    rw [RingHom.map_det, RingHom.mapMatrix_apply, map_ofZMod2_steinbergMatF2, Matrix.det_mul,
+      Matrix.det_mul, (steinbergRep g).property, mul_one, ← Matrix.det_mul, steinbergBasisInv_mul,
+      Matrix.det_one, map_one]
 
 private theorem steinbergMatF2_one : steinbergMatF2 1 = 1 :=
   map_ofZMod2_matrix_injective (by
@@ -493,14 +382,9 @@ private theorem steinbergMatF2_mul (g h : GF4.SL2) :
     dsimp only
     rw [map_ofZMod2_steinbergMatF2, Matrix.map_mul, map_ofZMod2_steinbergMatF2,
       map_ofZMod2_steinbergMatF2, map_mul, Matrix.SpecialLinearGroup.coe_mul]
-    calc steinbergBasisInv * ((steinbergRep g).val * (steinbergRep h).val) * steinbergBasis
-        = steinbergBasisInv * (steinbergRep g).val * (steinbergBasis * steinbergBasisInv) *
-            (steinbergRep h).val * steinbergBasis := by
-            rw [steinbergBasis_mul_inv, Matrix.mul_one]
-            simp only [Matrix.mul_assoc]
-      _ = steinbergBasisInv * (steinbergRep g).val * steinbergBasis *
-            (steinbergBasisInv * (steinbergRep h).val * steinbergBasis) := by
-            simp only [Matrix.mul_assoc])
+    simp only [Matrix.mul_assoc]
+    rw [← Matrix.mul_assoc steinbergBasis steinbergBasisInv, steinbergBasis_mul_inv,
+      Matrix.one_mul])
 
 /-- **Explicit `𝔽₂` (`ZMod 2`) descent of the 4D modular Steinberg representation:**
 `SL₂(𝔽₄) →* SL₄(𝔽₂)`, obtained by conjugating `steinbergRep` by `steinbergBasis`. -/
@@ -522,23 +406,13 @@ theorem map_ofZMod2_steinbergRepF2 (g : GF4.SL2) :
 /-- The `SL₄(𝔽₂)` Steinberg representation `steinbergRepF2` is faithful. -/
 theorem steinbergRepF2_injective : Function.Injective steinbergRepF2 := by
   intro g h hgh
-  apply steinbergRep_injective
-  apply Subtype.ext
   have hm : steinbergBasisInv * (steinbergRep g).val * steinbergBasis =
       steinbergBasisInv * (steinbergRep h).val * steinbergBasis := by
     rw [← map_ofZMod2_steinbergRepF2, ← map_ofZMod2_steinbergRepF2, hgh]
-  calc (steinbergRep g).val
-      = (steinbergBasis * steinbergBasisInv) * (steinbergRep g).val *
-          (steinbergBasis * steinbergBasisInv) := by
-          rw [steinbergBasis_mul_inv, Matrix.one_mul, Matrix.mul_one]
-    _ = steinbergBasis * (steinbergBasisInv * (steinbergRep g).val * steinbergBasis) *
-          steinbergBasisInv := by simp only [Matrix.mul_assoc]
-    _ = steinbergBasis * (steinbergBasisInv * (steinbergRep h).val * steinbergBasis) *
-          steinbergBasisInv := by rw [hm]
-    _ = (steinbergBasis * steinbergBasisInv) * (steinbergRep h).val *
-          (steinbergBasis * steinbergBasisInv) := by simp only [Matrix.mul_assoc]
-    _ = (steinbergRep h).val := by
-          rw [steinbergBasis_mul_inv, Matrix.one_mul, Matrix.mul_one]
+  have heq := congrArg (fun M => steinbergBasis * M * steinbergBasisInv) hm
+  simp only [Matrix.mul_assoc, steinbergBasis_mul_inv, Matrix.mul_one] at heq
+  simp only [← Matrix.mul_assoc, steinbergBasis_mul_inv, Matrix.one_mul] at heq
+  exact steinbergRep_injective (Subtype.ext heq)
 
 /-- Every nontrivial element of `SL_w(ZMod 2)` is non-scalar over `ZMod 2`. -/
 theorem sl_zmod2_not_scalar {w : ℕ} {σ : Matrix.SpecialLinearGroup (Fin w) (ZMod 2)}
@@ -549,11 +423,10 @@ theorem sl_zmod2_not_scalar {w : ℕ} {σ : Matrix.SpecialLinearGroup (Fin w) (Z
   · intro h
     have : Nonempty (Fin w) := ⟨⟨0, hw⟩⟩
     rcases (by decide : ∀ x : ZMod 2, x = 0 ∨ x = 1) c with rfl | rfl
-    · have hdet : σ.val.det = 1 := σ.property
+    · have hdet := σ.property
       rw [h, zero_smul, Matrix.det_zero] at hdet
       exact absurd hdet (by decide)
-    · rw [one_smul] at h
-      exact hσ (Subtype.ext h)
+    · exact hσ (Subtype.ext (by simpa only [one_smul, Matrix.SpecialLinearGroup.coe_one] using h))
 
 /-- Every nontrivial element of `SL₂(𝔽₄)` maps under `steinbergRepF2` to a non-scalar matrix
 over `ZMod 2`. -/
@@ -569,19 +442,6 @@ theorem trace_steinbergRepF2_sigmaSL2 : (steinbergRepF2 sigmaSL2).val.trace = 1 
 
 /-! ### Section 5: Sharp minimum faithful representation dimension triad for `SL₂(𝔽₄)` -/
 
-/-- Over any field `K` of characteristic `≠ 2`, every involution in `SL₂(K)` is `±1`. -/
-private theorem eq_one_or_neg_one_of_det_one_mul_self {K : Type*} [Field K] [NeZero (2 : K)]
-    {M : Matrix (Fin 2) (Fin 2) K} (hdet : M.det = 1) (hsq : M * M = 1) :
-    M = 1 ∨ M = -1 := by
-  let g : Matrix.SpecialLinearGroup (Fin 2) K := ⟨M, hdet⟩
-  have hg : g ^ 2 = 1 := Subtype.ext (by
-    rw [sq, Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_one]
-    exact hsq)
-  rcases (Cslib.RepresentationTheory.SL2CentralInvolution.eq_one_or_neg_one_of_sq_eq_one
-      (NeZero.ne (2 : K)) g).mp hg with h1 | hm1
-  · exact Or.inl (congrArg Subtype.val h1)
-  · exact Or.inr (congrArg Subtype.val hm1)
-
 /-- **Sharp minimum faithful dimension lower bound over fields of characteristic `≠ 2`:**
 for any field `K` with `2 ≠ 0` (including `ℝ`, `ℚ`, `ℂ`, and odd prime fields `𝔽_p`) and any
 `w ≤ 2`, there is no injective group homomorphism `SL₂(𝔽₄) →* GL_w(K)`. Together with
@@ -594,58 +454,44 @@ theorem not_exists_injective_hom_sl2GF4_gl_of_char_ne_two
   | 0, _, φ, hφ =>
     exact involutionT0_ne_one (hφ (Units.ext (Matrix.ext fun i => Fin.elim0 i)))
   | 1, _, φ, hφ =>
-    have hnc : sigmaSL2 * involutionT0 ≠ involutionT0 * sigmaSL2 := by decide
-    apply hnc
-    apply hφ
-    rw [map_mul, map_mul]
-    apply Units.ext
+    refine (by decide : sigmaSL2 * involutionT0 ≠ involutionT0 * sigmaSL2) (hφ (Units.ext ?_))
     ext i j
-    fin_cases i; fin_cases j
-    change ((φ sigmaSL2).val * (φ involutionT0).val) 0 0 =
-        ((φ involutionT0).val * (φ sigmaSL2).val) 0 0
-    simp only [Matrix.mul_apply, Fin.sum_univ_one]
+    fin_cases i
+    fin_cases j
+    simp only [map_mul, Units.val_mul, Matrix.mul_apply, Fin.sum_univ_one]
     exact mul_comm _ _
   | 2, _, φ, hφ =>
-    -- `w = 2`: the three conjugate Sylow-2 involutions satisfy `involutionT0 * t₂ = t₃`, forcing
-    -- `det = 1` and hence `φ involutionT0 = -1 = φ t₂`, contradicting injectivity.
     let t₂ : GF4.SL2 := ⟨!![1, omega; 0, 1], by decide⟩
     let t₃ : GF4.SL2 := ⟨!![1, omegaSq; 0, 1], by decide⟩
     let d : GF4.SL2 := ⟨!![omega, 0; 0, omegaSq], by decide⟩
-    have hc1 : d * involutionT0 * d⁻¹ = t₃ := by
-      symm; apply eq_mul_inv_of_mul_eq; exact Subtype.ext (by decide)
-    have hc2 : d * t₃ * d⁻¹ = t₂ := by
-      symm; apply eq_mul_inv_of_mul_eq; exact Subtype.ext (by decide)
-    have hmul : involutionT0 * t₂ = t₃ := Subtype.ext (by decide)
-    have hsq2 : t₂ * t₂ = 1 := Subtype.ext (by decide)
-    have hne2 : t₂ ≠ 1 := fun h => absurd (congrFun (congrFun (congrArg Subtype.val h) 0) 1) (by
-      decide)
-    have hne12 : involutionT0 ≠ t₂ := fun h =>
-      absurd (congrFun (congrFun (congrArg Subtype.val h) 0) 1) (by decide)
-    let detHom : Matrix.GeneralLinearGroup (Fin 2) K →* Kˣ := Matrix.GeneralLinearGroup.det
-    have hdet13 : detHom (φ t₃) = detHom (φ involutionT0) := by
-      rw [← hc1, map_mul, map_mul, map_inv, map_mul, map_mul, map_inv, mul_comm (detHom (φ d)),
-        mul_assoc, mul_inv_cancel, mul_one]
-    have hdet23 : detHom (φ t₂) = detHom (φ t₃) := by
-      rw [← hc2, map_mul, map_mul, map_inv, map_mul, map_mul, map_inv, mul_comm (detHom (φ d)),
-        mul_assoc, mul_inv_cancel, mul_one]
-    have hdet_mul : detHom (φ involutionT0) * detHom (φ t₂) = detHom (φ involutionT0) := by
-      rw [← map_mul, ← map_mul, hmul, hdet13]
-    have hdet2_u : detHom (φ t₂) = 1 := mul_left_cancel (hdet_mul.trans (mul_one _).symm)
-    have hdet1_u : detHom (φ involutionT0) = 1 := hdet13.symm.trans (hdet23.symm.trans hdet2_u)
-    have hdet1 : (φ involutionT0).val.det = 1 := congrArg Units.val hdet1_u
-    have hdet2 : (φ t₂).val.det = 1 := congrArg Units.val hdet2_u
-    have hmsq1 : (φ involutionT0).val * (φ involutionT0).val = 1 :=
-      congrArg Units.val (by
-        rw [← map_mul, involutionT0_mul_self, map_one] : φ involutionT0 * φ involutionT0 = 1)
-    have hmsq2 : (φ t₂).val * (φ t₂).val = 1 :=
-      congrArg Units.val (by rw [← map_mul, hsq2, map_one] : φ t₂ * φ t₂ = 1)
-    have h1_neg : (φ involutionT0).val = -1 :=
-      (eq_one_or_neg_one_of_det_one_mul_self hdet1 hmsq1).resolve_left fun h =>
-        involutionT0_ne_one (hφ (by rw [map_one]; exact Units.ext h))
-    have h2_neg : (φ t₂).val = -1 :=
-      (eq_one_or_neg_one_of_det_one_mul_self hdet2 hmsq2).resolve_left fun h =>
-        hne2 (hφ (by rw [map_one]; exact Units.ext h))
-    exact hne12 (hφ (Units.ext (h1_neg.trans h2_neg.symm)))
+    have hc1 : d * involutionT0 * d⁻¹ = t₃ := mul_inv_eq_iff_eq_mul.mpr (Subtype.ext (by decide))
+    have hc2 : d * t₃ * d⁻¹ = t₂ := mul_inv_eq_iff_eq_mul.mpr (Subtype.ext (by decide))
+    let detHom : GF4.SL2 →* Kˣ := Matrix.GeneralLinearGroup.det.comp φ
+    have hdet13 : detHom t₃ = detHom involutionT0 := by
+      rw [← hc1, map_mul, map_mul, map_inv, mul_inv_cancel_comm]
+    have hdet23 : detHom t₂ = detHom t₃ := by
+      rw [← hc2, map_mul, map_mul, map_inv, mul_inv_cancel_comm]
+    have hdet2 : detHom t₂ = 1 := by
+      have h := congrArg detHom (Subtype.ext (by decide) : involutionT0 * t₂ = t₃)
+      rw [map_mul, hdet13] at h
+      exact mul_left_cancel (h.trans (mul_one _).symm)
+    have hneg (g : GF4.SL2) (hne : g ≠ 1) (hsq : g * g = 1) (hdet : detHom g = 1) :
+        (φ g).val = -1 := by
+      let m : Matrix.SpecialLinearGroup (Fin 2) K := ⟨(φ g).val, congrArg Units.val hdet⟩
+      have hm : m ^ 2 = 1 := Subtype.ext (by
+        rw [sq, Matrix.SpecialLinearGroup.coe_mul, Matrix.SpecialLinearGroup.coe_one]
+        exact congrArg Units.val (by rw [← map_mul, hsq, map_one] : φ g * φ g = 1))
+      rcases (Cslib.RepresentationTheory.SL2CentralInvolution.eq_one_or_neg_one_of_sq_eq_one
+          (NeZero.ne (2 : K)) m).mp hm with h1 | hm1
+      · exact absurd (hφ ((Units.ext (congrArg Subtype.val h1)).trans (map_one φ).symm)) hne
+      · exact congrArg Subtype.val hm1
+    have h1 := hneg involutionT0 involutionT0_ne_one involutionT0_mul_self
+      (hdet13.symm.trans (hdet23.symm.trans hdet2))
+    have h2 := hneg t₂
+      (fun h => absurd (congrFun (congrFun (congrArg Subtype.val h) 0) 1) (by decide))
+      (Subtype.ext (by decide)) hdet2
+    exact (fun h => absurd (congrFun (congrFun (congrArg Subtype.val h) 0) 1) (by decide))
+      (hφ (Units.ext (h1.trans h2.symm)))
   | _ + 3, hw, _, _ => omega
 
 /-- **Sharp minimum faithful dimension lower bound over `𝔽₂ = ZMod 2`:**
@@ -656,13 +502,10 @@ Together with `Cslib.GF4.steinbergRepF2`, this establishes `w = 4` as the exact 
 theorem not_exists_injective_hom_sl2GF4_gl_zmod2 (w : ℕ) (hw : w ≤ 3) :
     ¬ ∃ φ : GF4.SL2 →* Matrix.GeneralLinearGroup (Fin w) (ZMod 2), Function.Injective φ := by
   rintro ⟨φ, hφ⟩
-  have hord5 : orderOf sigmaSL2 = 5 := by
-    have hpow : sigmaSL2 ^ 5 = 1 := by decide
-    have hne : sigmaSL2 ≠ 1 := by decide
-    have : Fact (Nat.Prime 5) := ⟨Nat.prime_five⟩
-    exact orderOf_eq_prime hpow hne
+  have : Fact (Nat.Prime 5) := ⟨Nat.prime_five⟩
   have hdvd : 5 ∣ Fintype.card (Matrix.GeneralLinearGroup (Fin w) (ZMod 2)) := by
-    rw [← hord5, ← orderOf_injective φ hφ sigmaSL2]
+    rw [← orderOf_eq_prime (by decide : sigmaSL2 ^ 5 = 1) (by decide),
+      ← orderOf_injective φ hφ sigmaSL2]
     exact orderOf_dvd_card
   rw [← Nat.card_eq_fintype_card, Matrix.card_GL_field] at hdvd
   rcases w with _ | _ | _ | _ | w' <;> first | exact absurd hdvd (by decide) | omega
