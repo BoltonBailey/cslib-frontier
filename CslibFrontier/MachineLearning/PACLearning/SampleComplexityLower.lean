@@ -80,15 +80,8 @@ private lemma measurable_graph_of_bool {c : α → Bool} (hc : Measurable c) :
   Measurable.prodMk measurable_id hc
 
 private lemma measurableSet_ne_bool (h : α → Bool) (hh : Measurable h) :
-    MeasurableSet {p : α × Bool | h p.1 ≠ p.2} := by
-  have hrewrite : {p : α × Bool | h p.1 ≠ p.2} =
-      ({x | h x = true} ×ˢ ({false} : Set Bool)) ∪
-        ({x | h x = false} ×ˢ ({true} : Set Bool)) := by
-    ext ⟨x, b⟩
-    cases b <;> cases h x <;> simp
-  rw [hrewrite]
-  exact ((hh (measurableSet_singleton true)).prod (measurableSet_singleton false)).union
-    ((hh (measurableSet_singleton false)).prod (measurableSet_singleton true))
+    MeasurableSet {p : α × Bool | h p.1 ≠ p.2} :=
+  (measurableSet_eq_fun (hh.comp measurable_fst) measurable_snd).compl
 
 open Classical in
 /-- The pi-product of pushforwards along `(x ↦ (x, decide (x ∈ c)))` equals the
@@ -162,27 +155,23 @@ private lemma error_map_eq_hypothesisError_set_finite_supp
     {c : α → Bool} (hc_meas : Measurable c) (h : α → Bool) :
     error (P.map (fun x : α => (x, c x))) h =
       hypothesisError P (h ⁻¹' {true}) (c ⁻¹' {true}) := by
-  have hmeasf := measurable_graph_of_bool hc_meas
   let V : Finset (α × Bool) := W.image (fun x : α => (x, c x))
-  have hVc_null : (P.map (fun x : α => (x, c x))) (↑V : Set (α × Bool))ᶜ = 0 :=
-    map_graph_supportedOn_image hP_supp hc_meas
-  have hSV_meas : MeasurableSet ({p : α × Bool | h p.1 ≠ p.2} ∩ ↑V) :=
-    -- vendored: `fun _ hx => hx.2` no longer elaborates against the pinned Mathlib.
-    (V.finite_toSet.subset Set.inter_subset_right).measurableSet
   have hSnull : NullMeasurableSet {p : α × Bool | h p.1 ≠ p.2}
       (P.map (fun x : α => (x, c x))) := by
     rw [← Set.inter_union_sdiff {p : α × Bool | h p.1 ≠ p.2} (↑V)]
-    exact hSV_meas.nullMeasurableSet.union
-      (NullMeasurableSet.of_null (measure_mono_null (fun _ hx => hx.2) hVc_null))
-  simp only [error, hypothesisError]
-  rw [Measure.map_apply₀ hmeasf.aemeasurable hSnull]
+    -- vendored: `fun _ hx => hx.2` no longer elaborates against the pinned Mathlib.
+    exact (V.finite_toSet.subset Set.inter_subset_right).measurableSet.nullMeasurableSet.union <|
+      NullMeasurableSet.of_null <| measure_mono_null (fun _ hx => hx.2)
+        (map_graph_supportedOn_image hP_supp hc_meas)
+  rw [error, hypothesisError,
+    Measure.map_apply₀ (measurable_graph_of_bool hc_meas).aemeasurable hSnull]
   congr 1
   ext x
   -- vendored: `sup_eq_union` is ambiguous with `Finset.sup_eq_union` under the pinned Mathlib,
   -- which also deprecates `Set.mem_setOf_eq` and `Set.mem_diff`.
   simp only [Set.mem_preimage, Set.mem_ofPred_eq, symmDiff_def, Set.mem_union, Set.mem_sdiff,
     Set.mem_singleton_iff]
-  cases hhx : h x <;> cases hcx : c x <;> simp
+  cases h x <;> cases c x <;> simp
 
 open Classical in
 /-- Pointwise equality of joint and marginal failure measures under a
@@ -205,42 +194,27 @@ private lemma joint_failure_eq_marginal
             ((A (sampleOf (c ⁻¹' {true}) xs)) ⁻¹' {true})
             (c ⁻¹' {true}) > ε} := by
   have hc_set : MeasurableSet (c ⁻¹' {true}) := hc_meas (measurableSet_singleton true)
-  have hgraph_eq : (fun x : α => (x, c x)) =
-      (fun x : α => (x, decide (x ∈ c ⁻¹' {true}))) := by
-    funext x
-    simp only [Set.mem_preimage, Set.mem_singleton_iff]
-    cases h : c x <;> simp
   have hπ_eq : Measure.pi (fun _ : Fin m => P.map (fun x : α => (x, c x))) =
       (Measure.pi (fun _ : Fin m => P)).map (sampleOf (c ⁻¹' {true})) := by
-    rw [hgraph_eq]; exact pi_map_sampleOf P hc_set
-  -- Pointwise: error D h = hypErr P (h⁻¹'{true}) (c⁻¹'{true}) for ANY h.
+    rw [show (fun x : α => (x, c x)) = fun x : α => (x, decide (x ∈ c ⁻¹' {true})) from
+      funext fun x => by
+        simp only [Set.mem_preimage, Set.mem_singleton_iff]
+        cases c x <;> simp]
+    exact pi_map_sampleOf P hc_set
   have hev_rewrite :
-      {S : LabeledSample α Bool m |
-          error (P.map (fun x : α => (x, c x))) (A S) > ε} =
-      {S : LabeledSample α Bool m |
-          hypothesisError P ((A S) ⁻¹' {true}) (c ⁻¹' {true}) > ε} := by
-    ext S
-    -- vendored: `Set.mem_setOf_eq` is deprecated in the pinned Mathlib; `Set.mem_ofPred_eq`.
-    rw [Set.mem_ofPred_eq, Set.mem_ofPred_eq,
-      error_map_eq_hypothesisError_set_finite_supp hP_supp hc_meas (A S)]
+      {S : LabeledSample α Bool m | error (P.map (fun x : α => (x, c x))) (A S) > ε} =
+      {S : LabeledSample α Bool m | hypothesisError P ((A S) ⁻¹' {true}) (c ⁻¹' {true}) > ε} :=
+    Set.ext fun S => by
+      -- vendored: `Set.mem_setOf_eq` is deprecated in the pinned Mathlib; `Set.mem_ofPred_eq`.
+      rw [Set.mem_ofPred_eq, Set.mem_ofPred_eq,
+        error_map_eq_hypothesisError_set_finite_supp hP_supp hc_meas (A S)]
+  -- vendored: local `IsProbabilityMeasure (P.map _)` instance dropped, as above.
   rw [hev_rewrite, hπ_eq]
-  -- Now apply Measure.map_apply₀ to the rewritten event.
-  have hmeasSampleOf :
-      Measurable (sampleOf (c ⁻¹' {true}) : (Fin m → α) → LabeledSample α Bool m) :=
-    measurable_pi_iff.mpr fun i =>
-      (measurable_pi_apply i).prodMk ((measurable_decide_mem hc_set).comp (measurable_pi_apply i))
-  -- The rewritten event is null-measurable w.r.t. the pushforward measure
-  -- (which equals `D^m`, a finitely-supported pi-product).
-  have hnull : NullMeasurableSet
-      {S : LabeledSample α Bool m |
-        hypothesisError P ((A S) ⁻¹' {true}) (c ⁻¹' {true}) > ε}
-      ((Measure.pi (fun _ : Fin m => P)).map (sampleOf (c ⁻¹' {true}))) := by
-    rw [← hπ_eq]
-    -- vendored: local `IsProbabilityMeasure (P.map _)` instance dropped, as above.
-    exact nullMeasurableSet_pi_of_finite_support
-      (map_graph_supportedOn_image hP_supp hc_meas) _
-  rw [Measure.map_apply₀ hmeasSampleOf.aemeasurable hnull]
-  rfl
+  exact Measure.map_apply₀
+    (measurable_pi_iff.mpr fun i =>
+      (measurable_pi_apply i).prodMk ((measurable_decide_mem hc_set).comp
+        (measurable_pi_apply i))).aemeasurable
+    (hπ_eq ▸ nullMeasurableSet_pi_of_finite_support (map_graph_supportedOn_image hP_supp hc_meas) _)
 
 /-! ### Headline EHKV lower bound -/
 
@@ -270,58 +244,33 @@ theorem sample_complexity_lower_bound_randomized
   by_contra h
   push Not at h
   let εE : ℝ≥0∞ := ε.val
-  let δE : ℝ≥0∞ := δ.val
-  have hεE_pos : 0 < εE := ENNReal.coe_pos.mpr ε.property.1
-  have hεE_le : (ε.val : ℝ≥0∞) ≤ ENNReal.ofReal (1 / 8) := by ennreal_to_real using hε_le
-  have hδE_lt : (δ.val : ℝ≥0∞) < ENNReal.ofReal (1 / 14) := by ennreal_to_real using hδ_lt
-  have hm_ennreal : (↑m : ℝ≥0∞) < ENNReal.ofReal
-      ((W.card - 1 : ℝ) / (32 * ENNReal.toReal εE)) := by ennreal_to_real using h
-  -- Project `C` to `Set α` via the characteristic-set map and verify shattering.
-  set C_set : Set (Set α) := {s | ∃ c ∈ C, c ⁻¹' {true} = s}
-  have hW_set : ∀ W' ⊆ (↑W : Set α), ∃ s ∈ C_set, s ∩ ↑W = W' := fun W' hW' =>
-    let ⟨c, hc, hc_eq⟩ := hW W' hW'
-    ⟨c ⁻¹' {true}, ⟨c, hc, rfl⟩, hc_eq⟩
-  -- Extract the randomized learner.
-  obtain ⟨Ω, mΩ, Q, hQ, A, hA⟩ := hlearn
-  -- Set-valued projection of the learner.
-  let A_set : Ω → LabeledSample α Bool m → Set α :=
-    fun ω S => (A ω S) ⁻¹' {true}
-  -- For any realizable `c ∈ C`, the PAC bound at the realizable pushforward
-  -- `D = P.map (x ↦ (x, c x))` collapses `optimalError = 0`.
+  obtain ⟨Ω, _, Q, _, A, hA⟩ := hlearn
+  let A_set : Ω → LabeledSample α Bool m → Set α := fun ω S => (A ω S) ⁻¹' {true}
   have collapsed : ∀ (P : Measure α) [IsProbabilityMeasure P] {c : α → Bool}, c ∈ C →
       AEMeasurable (fun ω => (Measure.pi (fun _ : Fin m => P.map (fun x => (x, c x))))
-        {S : LabeledSample α Bool m |
-          error (P.map (fun x => (x, c x))) (A ω S) > εE}) Q ∧
+        {S : LabeledSample α Bool m | error (P.map (fun x => (x, c x))) (A ω S) > εE}) Q ∧
       ∫⁻ ω, (Measure.pi (fun _ : Fin m => P.map (fun x => (x, c x))))
-        {S : LabeledSample α Bool m |
-          error (P.map (fun x => (x, c x))) (A ω S) > εE} ∂Q ≤ ↑δ.val := by
-    intro P hP_prob c hc
-    -- vendored: local `IsProbabilityMeasure (P.map _)` instance dropped, as above.
-    simpa only [optimalError_realizable_eq_zero P hc (hC_meas c hc), zero_add] using
-      hA _ (h_real P hP_prob c hc)
-  -- AE-measurability of marginal failure (for `P` supported on `↑W`) from
-  -- joint AE-measurability via `joint_failure_eq_marginal`.
-  have hA_aem : ∀ (P : Measure α) [IsProbabilityMeasure P],
-      P (↑W : Set α)ᶜ = 0 → ∀ s ∈ C_set,
-        AEMeasurable (fun ω => (Measure.pi (fun _ : Fin m => P))
-          {xs : Fin m → α |
-            hypothesisError P ((A_set ω) (sampleOf s xs)) s > εE}) Q := by
-    rintro P hP_prob hP_supp _ ⟨c_bool, hc_bool_mem, rfl⟩
-    exact (collapsed P hc_bool_mem).1.congr (Filter.Eventually.of_forall fun ω =>
-      joint_failure_eq_marginal (m := m) hP_supp (hC_meas c_bool hc_bool_mem) (A ω) εE)
-  -- Apply the EHKV witness lemma.
-  obtain ⟨P, hP_prob, hP_supp, c_set, hc_set_mem, hbad⟩ :=
-    exists_bad_concept_marginal hW_set hW_card hεE_pos hεE_le hδE_lt
-      hm_ennreal Q A_set hA_aem
+        {S : LabeledSample α Bool m | error (P.map (fun x => (x, c x))) (A ω S) > εE} ∂Q ≤ ↑δ.val :=
+    fun P hP_prob c hc => by
+      -- vendored: local `IsProbabilityMeasure (P.map _)` instance dropped, as above.
+      simpa only [optimalError_realizable_eq_zero P hc (hC_meas c hc), zero_add] using
+        hA _ (h_real P hP_prob c hc)
+  obtain ⟨P, hP_prob, hP_supp, _, ⟨c_bool, hc_bool_mem, rfl⟩, hbad⟩ :=
+    exists_bad_concept_marginal (C_set := {s | ∃ c ∈ C, c ⁻¹' {true} = s}) (δ := ↑δ.val)
+      (fun W' hW' =>
+        let ⟨c, hc, hc_eq⟩ := hW W' hW'
+        ⟨c ⁻¹' {true}, ⟨c, hc, rfl⟩, hc_eq⟩)
+      hW_card (ENNReal.coe_pos.mpr ε.property.1) (by ennreal_to_real using hε_le)
+      (by ennreal_to_real using hδ_lt) (by ennreal_to_real using h) Q A_set
+      (by
+        rintro P hP_prob hP_supp _ ⟨c_bool, hc_bool_mem, rfl⟩
+        exact (collapsed P hc_bool_mem).1.congr (Filter.Eventually.of_forall fun ω =>
+          joint_failure_eq_marginal (m := m) hP_supp (hC_meas c_bool hc_bool_mem) (A ω) εE))
   -- vendored: `haveI` becomes `have` (the pinned Mathlib's `haveI` style linter).
   have := hP_prob
-  obtain ⟨c_bool, hc_bool_mem, rfl⟩ := hc_set_mem
-  obtain ⟨_, hPAC⟩ := collapsed P hc_bool_mem
-  -- Bridge: pointwise equality joint = marginal, hence the integrals agree.
   have hint_eq := lintegral_congr (μ := Q) fun ω =>
     joint_failure_eq_marginal hP_supp (hC_meas c_bool hc_bool_mem) (A ω) εE
-  -- Combine: ∫ marginal ≤ δE  (from PAC + bridge) contradicts δE < ∫ marginal.
-  exact absurd (hint_eq ▸ hPAC) (not_le.mpr hbad)
+  exact absurd (hint_eq ▸ (collapsed P hc_bool_mem).2) (not_le.mpr hbad)
 
 /-- Deterministic specialization via `IsPACLearnerFor.toIsRPACLearnerFor`. -/
 theorem sample_complexity_lower_bound

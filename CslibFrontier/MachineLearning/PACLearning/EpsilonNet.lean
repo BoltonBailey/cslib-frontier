@@ -100,14 +100,9 @@ private theorem card_filter_swap_mul_two_pow_le {m k : ℕ} (a b : Fin m → Boo
   obtain ⟨h0, hk⟩ := (Finset.mem_filter.1 hσ₀).2
   have hfilt : (Finset.univ.filter fun i => (if σ₀ i then a i else b i) = true) =
       Finset.univ.filter fun i => (a i || b i) = true :=
-    Finset.filter_congr fun i _ => by
-      have := h0 i
-      revert this
-      cases σ₀ i <;> cases a i <;> cases b i <;> decide
-  rw [hfilt] at hk
-  -- Count the swaps compatible with the first sample coordinate by coordinate.
-  let A (i : Fin m) : Finset Bool := Finset.univ.filter fun bit =>
-    (if bit then b i else a i) = false
+    Finset.filter_congr fun i _ => by grind
+  let A (i : Fin m) : Finset Bool :=
+    Finset.univ.filter fun bit => (if bit then b i else a i) = false
   have hsub : Good ⊆ Fintype.piFinset A := fun σ hσ =>
     Fintype.mem_piFinset.2 fun i =>
       Finset.mem_filter.2 ⟨Finset.mem_univ _, (Finset.mem_filter.1 hσ).2.1 i⟩
@@ -117,6 +112,7 @@ private theorem card_filter_swap_mul_two_pow_le {m k : ℕ} (a b : Fin m → Boo
   calc Good.card * 2 ^ k
       ≤ (Fintype.piFinset A).card *
           2 ^ (Finset.univ.filter fun i => (a i || b i) = true).card := by
+        rw [hfilt] at hk
         gcongr
     _ = ∏ i, ((A i).card * 2 ^ (if (a i || b i) = true then 1 else 0)) := by
         rw [Fintype.card_piFinset, Finset.prod_mul_distrib, Finset.prod_pow_eq_pow_sum,
@@ -141,47 +137,32 @@ private theorem card_filter_swapSamples_mem_mul_two_pow_le (G : ConceptClass Z B
     (Finset.univ.filter fun σ : Fin m → Bool =>
         swapSamples σ z ∈ doubleSampleEvent G m k).card * 2 ^ k ≤
       growthFunction G (m + m) * 2 ^ m := by
-  classical
-  set Good := Finset.univ.filter fun σ : Fin m → Bool =>
-    swapSamples σ z ∈ doubleSampleEvent G m k
   set x : Fin (m + m) → Z := Fin.append z.1 z.2
-  have hw : ∀ σ ∈ Good, ∃ g ∈ G, (∀ i, g ((swapSamples σ z).1 i) = false) ∧
-      k ≤ (Finset.univ.filter fun i => g ((swapSamples σ z).2 i) = true).card :=
-    fun σ hσ => (Finset.mem_filter.1 hσ).2
-  -- Each good swap determines a labeling of the `2m` points realized by `G`.
-  let v : (Fin m → Bool) → (Fin (m + m) → Bool) := fun σ =>
-    if hσ : σ ∈ Good then fun j => (hw σ hσ).choose (x j) else fun _ => false
-  have hvR : ∀ σ ∈ Good, v σ ∈ restriction G x := fun σ hσ =>
-    mem_restriction.2 ⟨(hw σ hσ).choose, (hw σ hσ).choose_spec.1,
-      fun j => by simp only [v, hσ, ↓reduceDIte]⟩
-  -- Each labeling is compatible with at most `2 ^ (m - k)` swaps.
-  have hfib : ∀ w ∈ Good.image v, (Good.filter fun σ => v σ = w).card * 2 ^ k ≤ 2 ^ m := by
-    intro w _
-    refine le_trans (Nat.mul_le_mul_right _ (Finset.card_le_card ?_))
-      (card_filter_swap_mul_two_pow_le (k := k) (fun i => w (Fin.castAdd m i))
-        (fun i => w (Fin.natAdd m i)))
-    intro σ hσ
-    obtain ⟨hσG, rfl⟩ := Finset.mem_filter.1 hσ
-    obtain ⟨-, h1, h2⟩ := (hw σ hσG).choose_spec
-    refine Finset.mem_filter.2 ⟨Finset.mem_univ _, fun i => ?_,
-      h2.trans_eq (congrArg Finset.card (Finset.filter_congr fun i _ => ?_))⟩
-    · simpa only [v, hσG, ↓reduceDIte, x, Fin.append_left, Fin.append_right,
-        fst_swapSamples_apply, apply_ite (hw σ hσG).choose] using h1 i
-    · simp only [v, hσG, ↓reduceDIte, x, Fin.append_left, Fin.append_right,
-        snd_swapSamples_apply, apply_ite (hw σ hσG).choose]
-  have himg : (Good.image v).card ≤ growthFunction G (m + m) := by
-    calc (Good.image v).card = ((Good.image v : Finset _) : Set (Fin (m + m) → Bool)).ncard :=
-          (Set.ncard_coe_finset _).symm
-      _ ≤ (restriction G x).ncard := Set.ncard_le_ncard (fun w hw' => by
-            obtain ⟨σ, hσ, rfl⟩ := Finset.mem_image.1 (Finset.mem_coe.1 hw')
-            exact hvR σ hσ) (Set.toFinite _)
-      _ ≤ growthFunction G (m + m) := ncard_restriction_le_growthFunction G x
-  calc Good.card * 2 ^ k
-      = ∑ w ∈ Good.image v, (Good.filter fun σ => v σ = w).card * 2 ^ k := by
-        rw [Finset.card_eq_sum_card_image v Good, Finset.sum_mul]
-    _ ≤ ∑ _w ∈ Good.image v, 2 ^ m := Finset.sum_le_sum hfib
-    _ = (Good.image v).card * 2 ^ m := by rw [Finset.sum_const, smul_eq_mul]
-    _ ≤ growthFunction G (m + m) * 2 ^ m := Nat.mul_le_mul_right _ himg
+  set R : Finset (Fin (m + m) → Bool) := (Set.toFinite (restriction G x)).toFinset
+  let fib (w : Fin (m + m) → Bool) : Finset (Fin m → Bool) :=
+    Finset.univ.filter fun σ =>
+      (∀ i, (if σ i then w (Fin.natAdd m i) else w (Fin.castAdd m i)) = false) ∧
+        k ≤ (Finset.univ.filter fun i =>
+          (if σ i then w (Fin.castAdd m i) else w (Fin.natAdd m i)) = true).card
+  have hcover : (Finset.univ.filter fun σ : Fin m → Bool =>
+        swapSamples σ z ∈ doubleSampleEvent G m k) ⊆ R.biUnion fib := fun σ hσ => by
+    obtain ⟨g, hg, h1, h2⟩ := (Finset.mem_filter.1 hσ).2
+    refine Finset.mem_biUnion.2 ⟨fun j => g (x j),
+      (Set.Finite.mem_toFinset _).2 (mem_restriction.2 ⟨g, hg, fun _ => rfl⟩),
+      Finset.mem_filter.2 ⟨Finset.mem_univ _, fun i => ?_, ?_⟩⟩
+    · simpa only [x, Fin.append_left, Fin.append_right, fst_swapSamples_apply, apply_ite g]
+        using h1 i
+    · simpa only [x, Fin.append_left, Fin.append_right, snd_swapSamples_apply, apply_ite g]
+        using h2
+  have hR : R.card ≤ growthFunction G (m + m) := by
+    rw [← Set.ncard_eq_toFinset_card]
+    exact ncard_restriction_le_growthFunction G x
+  calc _ ≤ (∑ w ∈ R, (fib w).card) * 2 ^ k :=
+        Nat.mul_le_mul_right _ ((Finset.card_le_card hcover).trans Finset.card_biUnion_le)
+    _ = ∑ w ∈ R, (fib w).card * 2 ^ k := Finset.sum_mul ..
+    _ ≤ ∑ _w ∈ R, 2 ^ m := Finset.sum_le_sum fun w _ => card_filter_swap_mul_two_pow_le ..
+    _ = R.card * 2 ^ m := by rw [Finset.sum_const, smul_eq_mul]
+    _ ≤ growthFunction G (m + m) * 2 ^ m := Nat.mul_le_mul_right _ hR
 
 /-! ### The explicit sample size -/
 
@@ -197,16 +178,16 @@ theorem le_of_vcSampleSize_le {d m : ℕ} {ε δ N : ℝ} (hε : 0 < ε) (hε1 :
     (hδ1 : δ ≤ 1) (hm : vcSampleSize d ε δ ≤ m)
     (hN : N ≤ Real.exp (((m + m : ℕ) : ℝ) / (48 / ε)) * (48 / ε) ^ d) :
     8 ≤ ε * m ∧ 2 * N ≤ δ * 2 ^ ⌈ε * m / 2⌉₊ := by
-  have hlog4 : 1 ≤ Real.log (4 / δ) := by
-    rw [Real.le_log_iff_exp_le (by positivity)]
-    calc Real.exp 1 ≤ 4 := by linarith [Real.exp_one_lt_d9]
-      _ ≤ 4 / δ := by rw [le_div_iff₀ hδ]; nlinarith
+  have hlog4 : 1 ≤ Real.log (4 / δ) := (Real.le_log_iff_exp_le (by positivity)).2 <|
+    (by linarith [Real.exp_one_lt_d9] : Real.exp 1 ≤ 4).trans ((le_div_iff₀ hδ).2 (by nlinarith))
   rw [vcSampleSize, div_mul_eq_mul_div, div_le_iff₀ hε] at hm
   have hdlog : 0 ≤ (d : ℝ) * Real.log (48 / ε) :=
-    mul_nonneg (Nat.cast_nonneg d) (Real.log_nonneg (by rw [le_div_iff₀ hε]; linarith))
-  have h8 : 8 ≤ ε * m := by linarith
-  refine ⟨h8, (mul_le_mul_of_nonneg_left hN (by norm_num)).trans ?_⟩
-  have hexp : ((m + m : ℕ) : ℝ) / (48 / ε) = ε * m / 24 := by push_cast; field_simp; ring
+    mul_nonneg (Nat.cast_nonneg d) (Real.log_nonneg ((le_div_iff₀ hε).2 (by linarith)))
+  refine ⟨by linarith, (mul_le_mul_of_nonneg_left hN (by norm_num)).trans ?_⟩
+  have hexp : ((m + m : ℕ) : ℝ) / (48 / ε) = ε * m / 24 := by
+    push_cast
+    field_simp
+    ring
   have hceil : ε * m / 2 ≤ (⌈ε * m / 2⌉₊ : ℝ) := Nat.le_ceil _
   have hlog2 := Real.log_two_gt_d9
   have h4 : (4 : ℝ) = 2 ^ 2 := by norm_num
@@ -221,7 +202,7 @@ theorem growthFunction_le_of_vcSampleSize_le {G : ConceptClass Z Bool} {d : ℕ}
     (hε1 : ε ≤ 1) (hδ : 0 < δ) (hδ1 : δ ≤ 1) (hm : vcSampleSize d ε δ ≤ m) :
     8 ≤ ε * m ∧ 2 * (growthFunction G (m + m) : ℝ) ≤ δ * 2 ^ ⌈ε * m / 2⌉₊ :=
   le_of_vcSampleSize_le hε hε1 hδ hδ1 hm
-    (growthFunction_le_exp_mul_pow hG _ (by rw [le_div_iff₀ hε]; linarith))
+    (growthFunction_le_exp_mul_pow hG _ ((le_div_iff₀ hε).2 (by linarith)))
 
 /-! ### ε-nets -/
 
@@ -256,36 +237,30 @@ private theorem measure_pi_card_lt_le_half (μ : Measure Z) [IsProbabilityMeasur
     Measure.pi (fun _ : Fin m => μ)
         {T | ((Finset.univ.filter fun i => g (T i) = true).card : ℝ) < ε * m / 2} ≤ 1 / 2 := by
   classical
-  -- Push the samples forward to their labels, an i.i.d. sample of a Bernoulli distribution.
   set q : PMF Bool := (μ.map g).toPMF
+  set score : Fin m → Bool → ℝ := fun _ b => if b = true then 1 else 0
   have hmap : (Measure.pi fun _ : Fin m => μ).map (fun T i => g (T i)) =
       (Cslib.Probability.PMF.pi fun _ : Fin m => q).toMeasure :=
     Cslib.Probability.PMF.map_measurePi_eq_toMeasure_pi _ fun _ =>
       (measurable_of_countable g).aemeasurable
-  have hgm : Measurable fun (T : Fin m → Z) i => g (T i) := measurable_of_countable _
   change Measure.pi _ ((fun T i => g (T i)) ⁻¹'
     {b : Fin m → Bool | ((Finset.univ.filter fun i => b i = true).card : ℝ) < ε * m / 2}) ≤ _
-  rw [← Measure.map_apply hgm (Set.toFinite _).measurableSet, hmap,
+  rw [← Measure.map_apply (measurable_of_countable _) (Set.toFinite _).measurableSet, hmap,
     PMF.toMeasure_apply_eq_toOuterMeasure]
-  set score : Fin m → Bool → ℝ := fun _ b => if b = true then 1 else 0
-  have hscore : ∀ i b, b ∈ q.support → score i b ∈ Set.Icc (0 : ℝ) 1 := fun i b _ => by
-    cases b <;> simp [score]
   have hqt : q true = μ {z | g z = true} :=
     (Measure.toPMF_apply _ _).trans
       (Measure.map_apply (measurable_of_countable g) (measurableSet_singleton _))
-  have hεq : ε ≤ (q true).toReal := by
-    rw [hqt]
-    ennreal_to_real using hε
   have hmean : ε * m ≤ ∑ i : Fin m, ∑ a, (q a).toReal * score i a := by
+    have hεq : ε ≤ (q true).toReal := by
+      rw [hqt]
+      ennreal_to_real using hε
     simp only [score, Fintype.sum_bool, ite_true, mul_one, Bool.false_eq_true, ite_false,
       mul_zero, add_zero, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
     nlinarith
-  -- The Chernoff lower tail at relative deviation `1 / 2`.
-  have hch := Cslib.Probability.PMF.pi_sum_le_one_sub_mul (fun _ : Fin m => q) score hscore
-    hmean (by norm_num : (0 : ℝ) ≤ 1 / 2)
+  have hch := Cslib.Probability.PMF.pi_sum_le_one_sub_mul (fun _ : Fin m => q) score
+    (fun _ b _ => by cases b <;> simp [score]) hmean (by norm_num : (0 : ℝ) ≤ 1 / 2)
   have hsub : {b : Fin m → Bool | ((Finset.univ.filter fun i => b i = true).card : ℝ) <
-      ε * m / 2} ⊆ {b | ∑ i, score i (b i) ≤ (1 - 1 / 2) * (ε * m)} := by
-    intro b hb
+      ε * m / 2} ⊆ {b | ∑ i, score i (b i) ≤ (1 - 1 / 2) * (ε * m)} := fun b hb => by
     simp only [Set.mem_ofPred_eq, score, ← Finset.sum_boole] at hb ⊢
     linarith
   have hexp : Real.exp (-((1 / 2) ^ 2 * (ε * m) / 2)) < 1 / 2 := by
@@ -302,12 +277,12 @@ private theorem measure_doubleSampleEvent_mul_two_pow_le (μ : Measure Z)
     (Measure.pi (fun _ : Fin m => μ)).prod (Measure.pi fun _ : Fin m => μ)
         (doubleSampleEvent G m k) * 2 ^ k ≤ growthFunction G (m + m) := by
   classical
-  have hpow_ne_zero : (2 : ℝ≥0∞) ^ k ≠ 0 := pow_ne_zero _ two_ne_zero
-  have hpow_ne_top : (2 : ℝ≥0∞) ^ k ≠ ⊤ := ENNReal.pow_ne_top ENNReal.ofNat_ne_top
-  rw [← ENNReal.le_div_iff_mul_le (.inl hpow_ne_zero) (.inl hpow_ne_top)]
+  have h0 : (2 : ℝ≥0∞) ^ k ≠ 0 := pow_ne_zero _ two_ne_zero
+  have ht : (2 : ℝ≥0∞) ^ k ≠ ⊤ := ENNReal.pow_ne_top ENNReal.ofNat_ne_top
+  rw [← ENNReal.le_div_iff_mul_le (.inl h0) (.inl ht)]
   refine measure_prod_le_of_card_filter_swapSamples_mem_le μ .of_discrete _ fun z => ?_
-  rw [← ENNReal.mul_le_mul_iff_left hpow_ne_zero hpow_ne_top, mul_assoc,
-    ENNReal.div_mul_cancel hpow_ne_zero hpow_ne_top, mul_comm ((2 : ℝ≥0∞) ^ m)]
+  rw [← ENNReal.mul_le_mul_iff_left h0 ht, mul_assoc, ENNReal.div_mul_cancel h0 ht,
+    mul_comm ((2 : ℝ≥0∞) ^ m)]
   exact_mod_cast card_filter_swapSamples_mem_mul_two_pow_le G k z
 
 /-- **The ε-net theorem** on a countable domain [ShalevShwartzBenDavid2014, Section 28.3; see
@@ -318,30 +293,29 @@ theorem measure_pi_not_isEpsNet_mul_two_pow_le (μ : Measure Z) [IsProbabilityMe
     Measure.pi (fun _ : Fin m => μ) {S | ¬ IsEpsNet μ G ε S} * 2 ^ ⌈ε * m / 2⌉₊ ≤
       2 * growthFunction G (m + m) := by
   classical
-  set ν := Measure.pi (fun _ : Fin m => μ) with hν
-  set k := ⌈ε * m / 2⌉₊ with hk
-  set B := {S : Fin m → Z | ¬ IsEpsNet μ G ε S}
-  set J := doubleSampleEvent G m k
-  -- A sample missing a heavy `g` extends to the double-sample event with probability `≥ 1 / 2`.
-  have hfib : ∀ S ∈ B, 1 / 2 ≤ ν (Prod.mk S ⁻¹' J) := by
-    intro S hS
+  set ν := Measure.pi (fun _ : Fin m => μ)
+  set k := ⌈ε * m / 2⌉₊
+  have hfib : ∀ S ∈ {S : Fin m → Z | ¬ IsEpsNet μ G ε S},
+      1 / 2 ≤ ν (Prod.mk S ⁻¹' doubleSampleEvent G m k) := fun S hS => by
     obtain ⟨g, hg, hgε, hgS⟩ := not_isEpsNet_iff.1 hS
-    have hsub : {T : Fin m → Z | k ≤ (Finset.univ.filter fun i => g (T i) = true).card} ⊆
-        Prod.mk S ⁻¹' J := fun T hT => ⟨g, hg, hgS, hT⟩
-    have hcompl : {T : Fin m → Z | k ≤ (Finset.univ.filter fun i => g (T i) = true).card}ᶜ =
-        {T | ((Finset.univ.filter fun i => g (T i) = true).card : ℝ) < ε * m / 2} := by
-      ext T
-      simp only [Set.mem_compl_iff, Set.mem_ofPred_eq, not_le, hk, Nat.lt_ceil]
-    have hlow := measure_pi_card_lt_le_half μ g hgε hm
-    rw [← hcompl, prob_compl_eq_one_sub .of_discrete] at hlow
-    refine (ENNReal.le_of_add_le_add_left (a := 1 / 2) (by simp) ?_).trans (measure_mono hsub)
-    rw [ENNReal.add_halves]
-    exact tsub_le_iff_right.1 hlow
-  have hJB := measure_le_two_mul_measure_prod ν ν B .of_discrete hfib
-  have hρJ := measure_doubleSampleEvent_mul_two_pow_le μ G m k
-  calc ν B * 2 ^ k
-      ≤ 2 * (ν.prod ν J) * 2 ^ k := by gcongr
-    _ ≤ 2 * growthFunction G (m + m) := by rw [mul_assoc]; gcongr
+    have hsub : {T : Fin m → Z | ((Finset.univ.filter fun i => g (T i) = true).card : ℝ) <
+          ε * m / 2} = {T | k ≤ (Finset.univ.filter fun i => g (T i) = true).card}ᶜ :=
+      Set.ext fun _ => by simp only [Set.mem_compl_iff, Set.mem_ofPred_eq, not_le, k, Nat.lt_ceil]
+    have hlow : 1 - ν {T | k ≤ (Finset.univ.filter fun i => g (T i) = true).card} ≤ 1 / 2 := by
+      rw [← prob_compl_eq_one_sub .of_discrete, ← hsub]
+      exact measure_pi_card_lt_le_half μ g hgε hm
+    refine (ENNReal.le_of_add_le_add_left (a := 1 / 2) (by simp)
+      ((ENNReal.add_halves 1).trans_le (tsub_le_iff_right.1 hlow))).trans
+      (measure_mono (s := {T : Fin m → Z | k ≤ (Finset.univ.filter fun i => g (T i) = true).card})
+        fun _ hT => ⟨g, hg, hgS, hT⟩)
+  calc ν {S | ¬ IsEpsNet μ G ε S} * 2 ^ k
+      ≤ 2 * (ν.prod ν (doubleSampleEvent G m k)) * 2 ^ k := by
+        gcongr
+        exact measure_le_two_mul_measure_prod ν ν _ .of_discrete hfib
+    _ ≤ 2 * growthFunction G (m + m) := by
+        rw [mul_assoc]
+        gcongr
+        exact measure_doubleSampleEvent_mul_two_pow_le μ G m k
 
 /-- The ε-net theorem in `δ` form: if `8 ≤ εm` and `2 Π_G(2m) ≤ δ 2 ^ ⌈εm/2⌉`, then `m` i.i.d.
 samples fail to be an ε-net with probability at most `δ`. -/

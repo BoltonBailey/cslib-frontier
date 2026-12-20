@@ -132,32 +132,16 @@ Assouad's dual VC bound `d* ≤ 2 ^ (d + 1) - 1` (`O(d · 2 ^ d)`). -/
 @[expose] noncomputable def moranYehudayoffVCCompressionSize (d : ℕ) : ℕ :=
   moranYehudayoffCompressionSize d (2 ^ (d + 1) - 1)
 
-private theorem exp_five_gt_144 : (144 : ℝ) < Real.exp 5 := by
+private theorem log_lt_div_two_of_sq_lt {a : ℝ} (n : ℕ) (ha : 0 < a)
+    (h : a ^ 2 < (2.718 : ℝ) ^ n) : Real.log a < (n : ℝ) / 2 := by
   have he : (2.718 : ℝ) < Real.exp 1 := lt_trans (by norm_num) Real.exp_one_gt_d9
-  have h144 : (144 : ℝ) < (2.718 : ℝ) ^ 5 := by norm_num
-  real_log [h144, he]
-
-private theorem log_144_lt_five : Real.log 144 < 5 := by real_log [exp_five_gt_144]
-
-private theorem log_lt_half_of_sq_lt_exp {a : ℝ} (n : ℕ) (ha : 0 < a)
-    (h : a ^ 2 < Real.exp (n : ℝ)) : Real.log a < (n : ℝ) / 2 := by
-  real_log [h]
-
-private theorem log_8_lt_five_div_two : Real.log 8 < 5 / 2 :=
-  log_lt_half_of_sq_lt_exp 5 (by norm_num) (by cast_linarith [exp_five_gt_144])
-
-private theorem log_60_lt_nine_div_two : Real.log 60 < 9 / 2 := by
-  have he : (2.718 : ℝ) < Real.exp 1 := lt_trans (by norm_num) Real.exp_one_gt_d9
-  have h60 : (60 : ℝ) ^ 2 < (2.718 : ℝ) ^ 9 := by norm_num
-  real_log [h60, he]
+  real_log [h, he]
 
 private theorem vcSampleSize_one_third_half_pos (d : ℕ) :
     0 < vcSampleSize d (1 / 3) (1 / 2) := by
   rw [vcSampleSize]
   have h1 : 0 ≤ Real.log (48 / (1 / 3)) := Real.log_nonneg (by norm_num)
   have h2 : 0 < Real.log (4 / (1 / 2)) := Real.log_pos (by norm_num)
-  have hd : (0 : ℝ) ≤ d := Nat.cast_nonneg d
-  have hmul : 0 ≤ (d : ℝ) * Real.log (48 / (1 / 3)) := mul_nonneg hd h1
   positivity
 
 private theorem uniformConvergenceSampleSize_one_sixth_half_pos (dStar : ℕ) :
@@ -165,8 +149,6 @@ private theorem uniformConvergenceSampleSize_one_sixth_half_pos (dStar : ℕ) :
   rw [uniformConvergenceSampleSize]
   have h1 : 0 ≤ Real.log (10 / (1 / 6)) := Real.log_nonneg (by norm_num)
   have h2 : 0 < Real.log (4 / (1 / 2)) := Real.log_pos (by norm_num)
-  have hd : (0 : ℝ) ≤ dStar := Nat.cast_nonneg dStar
-  have hmul : 0 ≤ 2 * (dStar : ℝ) * Real.log (10 / (1 / 6)) := by positivity
   positivity
 
 /-- The subsample size `moranYehudayoffSubsampleSize d` is strictly positive. -/
@@ -179,25 +161,19 @@ theorem moranYehudayoffMajoritySize_pos (dStar : ℕ) : 0 < moranYehudayoffMajor
 
 /-- Explicit linear bound `moranYehudayoffSubsampleSize d ≤ 120 * d + 60`. -/
 theorem moranYehudayoffSubsampleSize_le (d : ℕ) :
-    moranYehudayoffSubsampleSize d ≤ 120 * d + 60 := by
-  refine Nat.ceil_le.2 ?_
-  rw [vcSampleSize]
-  have h144 : (48 : ℝ) / (1 / 3) = 144 := by norm_num
-  have h8 : (4 : ℝ) / (1 / 2) = 8 := by norm_num
-  have h24 : (8 : ℝ) / (1 / 3) = 24 := by norm_num
-  rw [h144, h8, h24]
-  cast_nlinarith [log_144_lt_five, log_8_lt_five_div_two]
+    moranYehudayoffSubsampleSize d ≤ 120 * d + 60 :=
+  Nat.ceil_le.2 <| by
+    rw [vcSampleSize]
+    cast_nlinarith [log_lt_div_two_of_sq_lt (a := 48 / (1 / 3)) 10 (by norm_num) (by norm_num),
+      log_lt_div_two_of_sq_lt (a := 4 / (1 / 2)) 5 (by norm_num) (by norm_num)]
 
 /-- Explicit linear bound `moranYehudayoffMajoritySize dStar ≤ 5184 * dStar + 1440`. -/
 theorem moranYehudayoffMajoritySize_le (dStar : ℕ) :
-    moranYehudayoffMajoritySize dStar ≤ 5184 * dStar + 1440 := by
-  refine Nat.ceil_le.2 ?_
-  rw [uniformConvergenceSampleSize]
-  have h60 : (10 : ℝ) / (1 / 6) = 60 := by norm_num
-  have h8 : (4 : ℝ) / (1 / 2) = 8 := by norm_num
-  have h576 : (16 : ℝ) / (1 / 6) ^ 2 = 576 := by norm_num
-  rw [h60, h8, h576]
-  cast_nlinarith [log_60_lt_nine_div_two, log_8_lt_five_div_two]
+    moranYehudayoffMajoritySize dStar ≤ 5184 * dStar + 1440 :=
+  Nat.ceil_le.2 <| by
+    rw [uniformConvergenceSampleSize]
+    cast_nlinarith [log_lt_div_two_of_sq_lt (a := 10 / (1 / 6)) 9 (by norm_num) (by norm_num),
+      log_lt_div_two_of_sq_lt (a := 4 / (1 / 2)) 5 (by norm_num) (by norm_num)]
 
 /-- Explicit bilinear bound `moranYehudayoffCompressionSize d dStar = O(d* · d)`. -/
 theorem moranYehudayoffCompressionSize_le (d dStar : ℕ) :
@@ -246,15 +222,12 @@ private theorem majorityReconstruct_map_flattenSubsamples {m t s : ℕ}
       decide (t < 2 * (Finset.univ.filter fun j : Fin t => A (S ∘ B j) x = true).card) := by
   have hlen : ((flattenSubsamples B).map S).length = t * s := by
     rw [List.length_map, length_flattenSubsamples]
-  unfold majorityReconstruct
-  rw [dite_eq_left_of_eq_true (eq_true hlen)]
-  have hsub : ∀ j : Fin t,
-      (fun u : Fin s => ((flattenSubsamples B).map S)[(finProdFinEquiv (j, u)).val]'(by
-        rw [hlen]; exact (finProdFinEquiv (j, u)).isLt)) = S ∘ B j := fun j => funext fun u => by
-    simp only [flattenSubsamples, List.getElem_map, List.getElem_ofFn, Function.comp_apply,
-      Fin.eta, Equiv.symm_apply_apply]
-  refine congrArg (fun n => decide (t < 2 * n)) (congrArg Finset.card ?_)
-  exact Finset.filter_congr fun j _ => by dsimp only; rw [hsub j]
+  rw [majorityReconstruct, dite_eq_left hlen]
+  refine congrArg (fun k => decide (t < 2 * k)) (congrArg Finset.card
+    (Finset.filter_congr fun j _ => iff_of_eq <| congrArg (fun f => A f x = true) <|
+      funext fun u => by
+        simp only [flattenSubsamples, List.getElem_map, List.getElem_ofFn, Function.comp_apply,
+          Fin.eta, Equiv.symm_apply_apply]))
 
 /-- A canonical consistent learner for `C`: picks an arbitrary concept of `C` consistent with a
 realizable sample, and `fun _ => false` otherwise. -/
@@ -268,12 +241,16 @@ private theorem isConsistent_canonicalConsistentLearner (C : ConceptClass α Boo
     IsConsistent (canonicalConsistentLearner C s) C := by
   intro T hT
   have hdef : canonicalConsistentLearner C s T = Classical.choose hT := by
-    unfold canonicalConsistentLearner
-    split_ifs
-    rfl
+    simp only [canonicalConsistentLearner, dite_eq_left hT]
   rw [hdef]
-  obtain ⟨hc, hcT⟩ := Classical.choose_spec hT
-  exact ⟨hc, fun i => (hcT i).symm⟩
+  exact ⟨(Classical.choose_spec hT).1, fun i => ((Classical.choose_spec hT).2 i).symm⟩
+
+private theorem card_filter_true_add_false {t : ℕ} (f : Fin t → Bool) :
+    (Finset.univ.filter fun j => f j = true).card +
+      (Finset.univ.filter fun j => f j = false).card = t := by
+  simpa only [Bool.not_eq_true, Finset.card_univ, Fintype.card_fin] using
+    Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin t)))
+      (p := fun j => f j = true)
 
 /-- **Existence of a majority-voting ensemble of subsamples** [MoranYehudayoff2016, Claim 3.1]
 (locator unverified). Let `C` be a binary concept class whose finite shattered sets have size at
@@ -294,72 +271,52 @@ theorem exists_majority_subsamples_of_dualVCDim {C : ConceptClass α Bool} {d dS
       ∀ i : Fin m,
         t < 2 * (Finset.univ.filter fun j : Fin t => A (S ∘ B j) (S i).1 = (S i).2).card := by
   classical
-  -- Step 1: minimax distribution `μ` on length-`s` index tuples (`error ≤ 1/3` at every `i`).
   obtain ⟨μ, hμ⟩ := hA.exists_pmf_subsample_toOuterMeasure_le hC
     (ε := 1 / 3) (δ := 1 / 2) (by norm_num) (by norm_num) (by norm_num) (by norm_num) hs hm hS
-  -- Every subsample `S ∘ b` is realized by `C`, so `A (S ∘ b) ∈ C`.
   obtain ⟨c₀, hc₀, hc₀S⟩ := hS
-  have hA_mem (b : Fin s → Fin m) : A (S ∘ b) ∈ C :=
-    (hA (S ∘ b) ⟨c₀, hc₀, fun u => hc₀S (b u)⟩).1
-  let φ : (Fin s → Fin m) → ↥C := fun b => ⟨A (S ∘ b), hA_mem b⟩
+  let φ : (Fin s → Fin m) → ↥C := fun b =>
+    ⟨A (S ∘ b), (hA (S ∘ b) ⟨c₀, hc₀, fun u => hc₀S (b u)⟩).1⟩
   let G : ConceptClass (Fin s → Fin m) Bool := (fun g => g ∘ φ) '' dualClass C
-  -- Step 2: equip the finite space `Fin s → Fin m` with the discrete measurable space.
   let _ : MeasurableSpace (Fin s → Fin m) := ⊤
   have _ : MeasurableSingletonClass (Fin s → Fin m) := ⟨fun _ => trivial⟩
-  have hG : ∀ W : Finset (Fin s → Fin m), SetShatters G ↑W → W.card ≤ dStar :=
-    fun W hW => SetShatters.card_le_of_comp hdual hW
-  -- Step 3: `1/6`-approximation `B` of size `t` for `G` under `μ.toMeasure`.
-  obtain ⟨B, hB⟩ := exists_isEpsApprox_of_uniformConvergenceSampleSize_le
-    μ.toMeasure hG (ε := 1 / 6) (δ := 1 / 2)
+  obtain ⟨B, hB⟩ := exists_isEpsApprox_of_uniformConvergenceSampleSize_le μ.toMeasure
+    (fun W hW => SetShatters.card_le_of_comp hdual hW) (ε := 1 / 6) (δ := 1 / 2)
     (by norm_num) (by norm_num) (by norm_num) (by norm_num) ht
   refine ⟨B, fun i => ?_⟩
   have htpos : (0 : ℝ) < t :=
     lt_of_lt_of_le (uniformConvergenceSampleSize_one_sixth_half_pos dStar) ht
   let g : (Fin s → Fin m) → Bool := (fun c : ↥C => (c : α → Bool) (S i).1) ∘ φ
-  have hgG : g ∈ G :=
-    ⟨fun c : ↥C => (c : α → Bool) (S i).1, mem_dualClass.2 ⟨(S i).1, rfl⟩, rfl⟩
-  have happrox := abs_lt.1 (hB g hgG)
-  set c := (Finset.univ.filter fun j => g (B j) = true).card with hc
+  have happrox := abs_lt.1 (hB g ⟨_, mem_dualClass.2 ⟨(S i).1, rfl⟩, rfl⟩)
+  set c := (Finset.univ.filter fun j => g (B j) = true).card
   have hμi : (μ.toMeasure {b | A (S ∘ b) (S i).1 ≠ (S i).2}).toReal ≤ 1 / 3 := by
     rw [PMF.toMeasure_apply_eq_toOuterMeasure]
     exact ENNReal.toReal_le_of_le_ofReal (by norm_num) (hμ i)
   cases hy : (S i).2
-  · -- When `(S i).2 = false`, `{g = true}` is the error set, so `μ {g = true} ≤ 1/3`.
-    have hset : {b : Fin s → Fin m | g b = true} = {b | A (S ∘ b) (S i).1 ≠ (S i).2} := by
-      ext b; simp [g, φ, hy]
-    have hprob : (μ.toMeasure {b | g b = true}).toReal ≤ 1 / 3 := hset ▸ hμi
-    have hlt := (div_lt_iff₀ htpos).1 (by linarith [happrox.2] : (c : ℝ) / t < 1 / 2)
-    have hlt_nat : 2 * c < t := by exact_mod_cast (by linarith : (2 * c : ℝ) < t)
-    have hcard_sum :
-        (Finset.univ.filter fun j : Fin t => A (S ∘ B j) (S i).1 = false).card + c = t := by
-      rw [hc, add_comm]
-      simpa only [g, φ, Function.comp_apply, Bool.not_eq_true, Finset.card_univ,
-        Fintype.card_fin] using Finset.card_filter_add_card_filter_not
-          (s := (Finset.univ : Finset (Fin t))) (p := fun j => g (B j) = true)
+  · have hset : {b : Fin s → Fin m | g b = true} = {b | A (S ∘ b) (S i).1 ≠ (S i).2} :=
+      Set.ext fun _ => by simp [g, φ, hy]
+    have hlt_r : (c : ℝ) / t < 1 / 2 := by linarith [happrox.2, hset ▸ hμi]
+    have hlt_nat : 2 * c < t := by
+      exact_mod_cast (by linarith [(div_lt_iff₀ htpos).1 hlt_r] : (2 * c : ℝ) < t)
+    have hsum : c + (Finset.univ.filter fun j => A (S ∘ B j) (S i).1 = false).card = t :=
+      card_filter_true_add_false fun j => A (S ∘ B j) (S i).1
     omega
-  · -- When `(S i).2 = true`, `{g = true}` is the error set's complement, so `μ {g = true} ≥ 2/3`.
-    have hcompl : {b : Fin s → Fin m | g b = true} =
-        ({b | A (S ∘ b) (S i).1 ≠ (S i).2})ᶜ := by
-      ext b; simp [g, φ, hy]
-    have hcompl_eq : (μ.toMeasure {b | g b = true}).toReal =
+  · have hcompl_eq : (μ.toMeasure {b | g b = true}).toReal =
         1 - (μ.toMeasure {b | A (S ∘ b) (S i).1 ≠ (S i).2}).toReal := by
-      rw [hcompl, ← measureReal_def, measureReal_compl (Set.toFinite _).measurableSet,
-        probReal_univ, measureReal_def]
-    have hgt := (lt_div_iff₀ htpos).1 (by linarith [happrox.1] : 1 / 2 < (c : ℝ) / t)
-    have hlt_nat : t < 2 * c := by exact_mod_cast (by linarith : (t : ℝ) < 2 * c)
-    simpa only [hc, g, φ, Function.comp_apply] using hlt_nat
+      rw [show {b : Fin s → Fin m | g b = true} = ({b | A (S ∘ b) (S i).1 ≠ (S i).2})ᶜ from
+          Set.ext fun _ => by simp [g, φ, hy],
+        ← measureReal_def, measureReal_compl (Set.toFinite _).measurableSet, probReal_univ,
+        measureReal_def]
+    have hgt_r : 1 / 2 < (c : ℝ) / t := by linarith [happrox.1, hcompl_eq, hμi]
+    exact_mod_cast (by linarith [(lt_div_iff₀ htpos).1 hgt_r] : (t : ℝ) < 2 * c)
 
 /-- Strict majority correctness expressed via `decide (t < 2 * count_true) = (S i).2`. -/
 private theorem decide_majority_eq_label {t : ℕ} (f : Fin t → Bool) (y : Bool)
     (h : t < 2 * (Finset.univ.filter fun j => f j = y).card) :
     decide (t < 2 * (Finset.univ.filter fun j => f j = true).card) = y := by
   cases y
-  · have hsum : (Finset.univ.filter fun j => f j = true).card +
-        (Finset.univ.filter fun j => f j = false).card = t := by
-      simpa only [Bool.not_eq_true, Finset.card_univ, Fintype.card_fin] using
-        Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin t)))
-          (p := fun j => f j = true)
-    exact decide_eq_false (by omega)
+  · exact decide_eq_false (by
+      have := card_filter_true_add_false f
+      omega)
   · exact decide_eq_true h
 
 /-- Sample-independent decoder from an unordered `Finset (α × Bool)` and fixed side-information
@@ -403,41 +360,27 @@ theorem exists_finset_compression_of_dualVCDim {C : ConceptClass α Bool} {d dSt
   rcases Nat.eq_zero_or_pos m with rfl | hm
   · exact ⟨∅, fun _ _ => ⟨0, Nat.mul_pos ht_pos hs_pos⟩,
       fun _ hz => (Finset.notMem_empty _ hz).elim, Nat.zero_le _, fun i => i.elim0⟩
-  · obtain ⟨B, hB⟩ := exists_majority_subsamples_of_dualVCDim hC hdual hA hs ht hm hS
-    let T : Finset (α × Bool) :=
-      Finset.univ.biUnion fun j : Fin t => Finset.univ.image (S ∘ B j)
-    have hmem (j : Fin t) (u : Fin s) : S (B j u) ∈ T :=
-      Finset.mem_biUnion.2
-        ⟨j, Finset.mem_univ _, Finset.mem_image_of_mem _ (Finset.mem_univ u)⟩
-    have hT_sub : ∀ z ∈ T, ∃ i : Fin m, S i = z := by
-      intro z hz
-      obtain ⟨j, -, hu⟩ := Finset.mem_biUnion.1 hz
-      obtain ⟨u, -, rfl⟩ := Finset.mem_image.1 hu
-      exact ⟨B j u, rfl⟩
-    have hT_card : T.card ≤ t * s := Finset.card_biUnion_le.trans <|
-      (Finset.sum_le_sum fun _ _ => Finset.card_image_le).trans_eq (by simp)
-    have hT_pos : 0 < T.card :=
-      Finset.card_pos.2 ⟨S (B ⟨0, ht_pos⟩ ⟨0, hs_pos⟩), hmem _ _⟩
-    let e : T ≃ Fin T.card := Fintype.equivFinOfCardEq (Fintype.card_coe T)
-    let info : Fin t → Fin s → Fin (t * s) := fun j u =>
-      ⟨(e ⟨S (B j u), hmem j u⟩).val, lt_of_lt_of_le (e ⟨S (B j u), hmem j u⟩).isLt hT_card⟩
-    refine ⟨T, info, hT_sub, hT_card, fun i => ?_⟩
-    have hsub : ∀ j : Fin t,
-        (fun u : Fin s => (e.symm ⟨(info j u).val % T.card, Nat.mod_lt _ hT_pos⟩).val) =
-          S ∘ B j := fun j => funext fun u => by
-      have hfin : (⟨(info j u).val % T.card, Nat.mod_lt _ hT_pos⟩ : Fin T.card) =
-          e ⟨S (B j u), hmem j u⟩ := Fin.ext (Nat.mod_eq_of_lt (e ⟨S (B j u), hmem j u⟩).isLt)
-      rw [hfin, Equiv.symm_apply_apply]
-      rfl
-    have heval : finsetSideReconstruct A t T info (S i).1 =
-        decide (t < 2 * (Finset.univ.filter fun j : Fin t =>
-          A (S ∘ B j) (S i).1 = true).card) := by
-      unfold finsetSideReconstruct
-      rw [dite_eq_left_of_eq_true (eq_true hT_pos)]
-      refine congrArg (fun n => decide (t < 2 * n)) (congrArg Finset.card ?_)
-      exact Finset.filter_congr fun j _ => by dsimp only; rw [hsub j]
-    rw [heval]
-    exact decide_majority_eq_label _ (S i).2 (hB i)
+  obtain ⟨B, hB⟩ := exists_majority_subsamples_of_dualVCDim hC hdual hA hs ht hm hS
+  let T : Finset (α × Bool) := Finset.univ.biUnion fun j : Fin t => Finset.univ.image (S ∘ B j)
+  have hmem (j : Fin t) (u : Fin s) : S (B j u) ∈ T :=
+    Finset.mem_biUnion.2 ⟨j, Finset.mem_univ _, Finset.mem_image_of_mem _ (Finset.mem_univ u)⟩
+  have hT_card : T.card ≤ t * s := Finset.card_biUnion_le.trans <|
+    (Finset.sum_le_sum fun _ _ => Finset.card_image_le).trans_eq (by simp)
+  have hT_pos : 0 < T.card := Finset.card_pos.2 ⟨S (B ⟨0, ht_pos⟩ ⟨0, hs_pos⟩), hmem _ _⟩
+  let e : T ≃ Fin T.card := Fintype.equivFinOfCardEq (Fintype.card_coe T)
+  let info : Fin t → Fin s → Fin (t * s) := fun j u =>
+    ⟨(e ⟨S (B j u), hmem j u⟩).val, lt_of_lt_of_le (e ⟨S (B j u), hmem j u⟩).isLt hT_card⟩
+  refine ⟨T, info, fun z hz => by
+      obtain ⟨j, -, u, -, rfl⟩ := by simpa only [T, Finset.mem_biUnion, Finset.mem_image] using hz
+      exact ⟨B j u, rfl⟩, hT_card, fun i => ?_⟩
+  rw [finsetSideReconstruct, dite_eq_left hT_pos]
+  refine (congrArg (fun k => decide (t < 2 * k)) (congrArg Finset.card
+    (Finset.filter_congr fun j _ => iff_of_eq <| congrArg (fun f => A f (S i).1 = true) <|
+      funext fun u => by
+        have hfin : (⟨(info j u).val % T.card, Nat.mod_lt _ hT_pos⟩ : Fin T.card) =
+            e ⟨S (B j u), hmem j u⟩ := Fin.ext (Nat.mod_eq_of_lt (e ⟨S (B j u), hmem j u⟩).isLt)
+        rw [hfin, Equiv.symm_apply_apply]
+        rfl))).trans (decide_majority_eq_label _ (S i).2 (hB i))
 
 /-! ### The Moran–Yehudayoff sample compression scheme -/
 
@@ -453,31 +396,27 @@ noncomputable def moranYehudayoffScheme {C : ConceptClass α Bool} {d dStar : �
   let A := canonicalConsistentLearner C (moranYehudayoffSubsampleSize d)
   have hA : IsConsistent A C :=
     isConsistent_canonicalConsistentLearner C (moranYehudayoffSubsampleSize d)
-  have hs : vcSampleSize d (1 / 3) (1 / 2) ≤ (moranYehudayoffSubsampleSize d : ℝ) :=
-    Nat.le_ceil _
-  have ht : uniformConvergenceSampleSize dStar (1 / 6) (1 / 2) ≤
-      (moranYehudayoffMajoritySize dStar : ℝ) := Nat.le_ceil _
   { compress := fun {m} S =>
       letI := Classical.propDecidable
       if h : 0 < m ∧ Realizable C S then
         flattenSubsamples (Classical.choose
-          (exists_majority_subsamples_of_dualVCDim hC hdual hA hs ht h.1 h.2))
-      else
-        []
+          (exists_majority_subsamples_of_dualVCDim hC hdual hA (Nat.le_ceil _) (Nat.le_ceil _)
+            h.1 h.2))
+      else []
     reconstruct := majorityReconstruct A (moranYehudayoffMajoritySize dStar)
-    length_compress_le := fun {m} S hS => by
-      by_cases h : 0 < m ∧ Realizable C S
-      · rw [dite_eq_left_of_eq_true (eq_true h), length_flattenSubsamples]
+    length_compress_le := fun {m} S _ => by
+      split_ifs
+      · rw [length_flattenSubsamples]
         exact le_rfl
-      · rw [dite_eq_right_of_eq_false (eq_false h), List.length_nil]
-        exact Nat.zero_le _
+      · exact Nat.zero_le _
     reconstruct_correct := fun {m} S hS i => by
       have hcond : 0 < m ∧ Realizable C S := ⟨Fin.pos i, hS⟩
-      rw [dite_eq_left_of_eq_true (eq_true hcond),
-        majorityReconstruct_map_flattenSubsamples]
-      have hB := Classical.choose_spec
-        (exists_majority_subsamples_of_dualVCDim hC hdual hA hs ht hcond.1 hcond.2) i
-      exact decide_majority_eq_label _ (S i).2 hB }
+      rw [dite_eq_left hcond]
+      exact (majorityReconstruct_map_flattenSubsamples A S _ (S i).1).trans
+        (decide_majority_eq_label _ (S i).2
+          (Classical.choose_spec
+            (exists_majority_subsamples_of_dualVCDim hC hdual hA (Nat.le_ceil _) (Nat.le_ceil _)
+              hcond.1 hcond.2) i)) }
 
 /-- **Moran–Yehudayoff sample compression scheme parameterized by VC dimension `d`**
 [MoranYehudayoff2016, Theorem 1.3] (locator unverified). Combines `moranYehudayoffScheme` with

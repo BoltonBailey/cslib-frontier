@@ -85,44 +85,41 @@ theorem markov_bad_samples
   -- vendored: `haveI` becomes `have` and `Set.mem_setOf_eq` becomes `Set.mem_ofPred_eq` in this
   -- proof, for the pinned Mathlib's `haveI` style linter and deprecation.
   have hμ_prob : IsProbabilityMeasure μ := Measure.pi.instIsProbabilityMeasure _
-  have hd_pos : 0 < d := by rw [hd_def, hW'_def, card_erase_of_mem hw₀]; omega
-  have hp_nonneg : (0 : ℝ) ≤ 8 * ε' / d := by positivity
+  have hd_pos : 0 < d := by
+    rw [hd_def, hW'_def, card_erase_of_mem hw₀]
+    omega
   have hp_le_one : 8 * ε' / d ≤ 1 :=
     (div_le_one (Nat.cast_pos.mpr hd_pos)).mpr (by linarith [(Nat.one_le_cast (α := ℝ)).mpr hd_pos])
   have hf_meas : Measurable (fun xs : Fin m → α => ((seenElements W' xs).card : ℝ≥0∞)) :=
     measurable_seenElements_card W'
-  set good : Set (Fin m → α) := {xs | (seenElements W' xs).card ≤ d / 2}
   set bad : Set (Fin m → α) := {xs | d / 2 < (seenElements W' xs).card}
-  have hgood_compl_bad : good = badᶜ := by
-    ext xs; simp only [good, bad, Set.mem_compl_iff, Set.mem_ofPred_eq, not_lt]
+  have hgood_compl_bad : {xs : Fin m → α | (seenElements W' xs).card ≤ d / 2} = badᶜ :=
+    Set.ext fun _ => by simp only [bad, Set.mem_compl_iff, Set.mem_ofPred_eq, not_lt]
   have hbad_meas : MeasurableSet bad := by
     simpa only [bad, ← Nat.cast_lt (α := ℝ≥0∞)] using measurableSet_lt measurable_const hf_meas
-  have hE_bound : ∫⁻ xs, ((seenElements W' xs).card : ℝ≥0∞) ∂μ
-      ≤ ENNReal.ofReal (8 * ↑m * ε') :=
-    calc ∫⁻ xs, ((seenElements W' xs).card : ℝ≥0∞) ∂μ
-        ≤ ENNReal.ofReal (↑d * (↑m * (8 * ε' / ↑d))) :=
-          expected_seenElements_le hp_nonneg hp_le_one P hP_w
-      _ = ENNReal.ofReal (8 * ↑m * ε') := by congr 1; field_simp
+  have hE_bound : ∫⁻ xs, ((seenElements W' xs).card : ℝ≥0∞) ∂μ ≤ ENNReal.ofReal (8 * ↑m * ε') :=
+    (expected_seenElements_le (by positivity) hp_le_one P hP_w).trans_eq <| congrArg ENNReal.ofReal
+      (by
+        rw [← hd_def]
+        field_simp)
   set k := d / 2 + 1
-  have hk_pos : (0 : ℝ) < (k : ℝ) := Nat.cast_pos.mpr (by omega)
-  have hbad_eq : bad = {xs | (k : ℝ≥0∞) ≤ ((seenElements W' xs).card : ℝ≥0∞)} := by
-    ext xs; simp only [bad, Set.mem_ofPred_eq, Nat.cast_le]; omega
   have hbad_bound : μ bad ≤ ENNReal.ofReal (8 * ↑m * ε') / ↑k := by
-    rw [hbad_eq]
+    rw [show bad = {xs | (k : ℝ≥0∞) ≤ ((seenElements W' xs).card : ℝ≥0∞)} from Set.ext fun _ => by
+      simp only [bad, Set.mem_ofPred_eq, Nat.cast_le]
+      omega]
     exact (meas_ge_le_lintegral_div hf_meas.aemeasurable
       (by exact_mod_cast (show k ≠ 0 by omega)) (ENNReal.natCast_ne_top k)).trans
       (ENNReal.div_le_div_right hE_bound _)
   have hsum := prob_add_prob_compl (μ := μ) hbad_meas
   rw [hgood_compl_bad]
   ennreal_to_real at hbad_bound hsum ⊢
-  have h8mε : 8 * (m : ℝ) * ε' < (↑d : ℝ) / 4 := by
-    calc 8 * (m : ℝ) * ε' < 8 * ((↑d : ℝ) / (32 * ε')) * ε' := by gcongr
-      _ = ↑d / 4 := by field_simp; ring
-  have h2k : (d : ℝ) < 2 * ↑k := by norm_cast; omega
-  have harith : 8 * ↑m * ε' / ↑k < 1 / 2 := by
-    rw [div_lt_iff₀ hk_pos]
-    linarith
-  linarith
+  have h8mε : 8 * (m : ℝ) * ε' < (↑d : ℝ) / 4 :=
+    (mul_lt_mul_of_pos_right (mul_lt_mul_of_pos_left hm (by norm_num)) hε'_pos).trans_eq <| by
+      field_simp
+      ring
+  have h2k : (d : ℝ) < 2 * ↑k := by exact_mod_cast (by omega : d < 2 * k)
+  linarith [(div_lt_iff₀ (Nat.cast_pos.mpr (by omega : 0 < k))).2
+    (by linarith : 8 * ↑m * ε' < (1 / 2) * ↑k)]
 
 open Classical in
 /-- Per-learner half-fraction sum lower bound: for any set-valued learner `A'`
@@ -155,64 +152,53 @@ theorem ehkv_sum_lower_bound
   set W' := W.erase w₀ with hW'_def
   set d := W'.card with hd_def
   set μ := Measure.pi (fun _ : Fin m => P)
-  have hd_pos : 0 < d := by rw [hd_def, hW'_def, card_erase_of_mem hw₀]; omega
+  have hd_pos : 0 < d := by
+    rw [hd_def, hW'_def, card_erase_of_mem hw₀]
+    omega
   let cMap : (S : Finset α) → S ∈ W'.powerset → Set α := fun S _ => concepts S
   set fail : Set α → Set (Fin m → α) :=
     fun c => {xs | hypothesisError P (A' (sampleOf c xs)) c > ENNReal.ofReal ε'} with hfail_def
   set B := {xs : Fin m → α | (seenElements W' xs).card ≤ d / 2}
-  set Wm := {xs : Fin m → α | ∀ i, xs i ∈ (↑W : Set α)}
-  have hWm_ae : Wm ∈ (ae μ) := mem_ae_iff.mpr (pi_measure_compl_zero hP_supp)
-  have hnull_meas : ∀ (S : Set (Fin m → α)), NullMeasurableSet S μ :=
-    nullMeasurableSet_pi_of_finite_support hP_supp
-  have hhalf_fraction : ∀ xs, xs ∈ B → xs ∈ Wm →
+  have hnull_meas := nullMeasurableSet_pi_of_finite_support (m := m) hP_supp
+  have hhalf_fraction : ∀ xs, xs ∈ B → xs ∈ {xs : Fin m → α | ∀ i, xs i ∈ (↑W : Set α)} →
       (2 ^ d / 2 : ℕ) ≤ (W'.powerset.filter (fun S => xs ∈ fail (concepts S))).card := by
     intro xs hxs_bad hxs_Wm
     let T := seenElements W' xs
     let U := W' \ T
     let σ : Finset α → Finset α := fun S => (S ∩ T) ∪ (U \ S)
-    have hσ_self : ∀ S, S ∈ W'.powerset → σ (σ S) = S := by
-      intro S hS; rw [Finset.mem_powerset] at hS
-      ext x; simp only [σ, U, Finset.mem_union, Finset.mem_inter, Finset.mem_sdiff]; tauto
-    have hσ_mem : ∀ S ∈ W'.powerset, σ S ∈ W'.powerset := by
-      intro S hS; rw [Finset.mem_powerset] at hS ⊢
-      exact union_subset (inter_subset_left.trans hS) (sdiff_subset.trans sdiff_subset)
-    have hσ_agree_T (S : Finset α) : σ S ∩ T = S ∩ T := Finset.ext fun x => by
-      simp only [σ, U, Finset.mem_inter, Finset.mem_union, Finset.mem_sdiff]; tauto
+    have hσ_self : ∀ S, S ∈ W'.powerset → σ (σ S) = S := fun S hS => Finset.ext fun x => by
+      have : x ∈ S → x ∈ W' := fun hx => Finset.mem_powerset.mp hS hx
+      simp only [σ, U, Finset.mem_union, Finset.mem_inter, Finset.mem_sdiff]
+      tauto
+    have hσ_mem : ∀ S ∈ W'.powerset, σ S ∈ W'.powerset := fun S hS =>
+      Finset.mem_powerset.mpr <| union_subset (inter_subset_left.trans (Finset.mem_powerset.mp hS))
+        (sdiff_subset.trans sdiff_subset)
     have hpairing : ∀ S ∈ W'.powerset,
-        xs ∈ fail (concepts S) ∨ xs ∈ fail (concepts (σ S)) := by
-      intro S hS
+        xs ∈ fail (concepts S) ∨ xs ∈ fail (concepts (σ S)) := fun S hS => by
       have hσS_mem := hσ_mem S hS
-      have h_sample_agree : ∀ i, xs i ∈ concepts S ↔ xs i ∈ concepts (σ S) :=
-        concepts_agree_of_seen_inter cMap hconcepts_eq hS hσS_mem
-          (by rw [Finset.inter_comm, hσ_agree_T, Finset.inter_comm]) hxs_Wm
       have h_same_sample : sampleOf (concepts S) xs = sampleOf (concepts (σ S)) xs :=
-        sampleOf_eq_of_agree h_sample_agree
+        sampleOf_eq_of_agree <| concepts_agree_of_seen_inter cMap hconcepts_eq hS hσS_mem
+          (Finset.ext fun _ => by
+            simp only [σ, U, Finset.mem_inter, Finset.mem_union, Finset.mem_sdiff]
+            tauto) hxs_Wm
       set h₀_local := A' (sampleOf (concepts S) xs)
       have hU_sub_symmDiff : (↑U : Set α) ⊆
-          symmDiff h₀_local (concepts S) ∪ symmDiff h₀_local (concepts (σ S)) := by
-        intro w hwU
+          symmDiff h₀_local (concepts S) ∪ symmDiff h₀_local (concepts (σ S)) := fun w hwU => by
         have hwU' := mem_coe.mp hwU
-        have hwW : w ∈ (↑W : Set α) :=
-          mem_coe.mpr (erase_subset _ _ (Finset.sdiff_subset hwU'))
-        have hw_ne_w₀ : w ≠ w₀ := Finset.ne_of_mem_erase (Finset.sdiff_subset hwU')
-        -- For any S' ∈ W'.powerset and w ≠ w₀ with w ∈ W: w ∈ concepts S' ↔ w ∈ S'.
         have hmem_iff {S' : Finset α} (hS' : S' ∈ W'.powerset) : w ∈ concepts S' ↔ w ∈ S' := by
-          simpa [hwW, hw_ne_w₀] using Set.ext_iff.mp (hconcepts_eq S' hS') w
-        have hσ_iff : w ∈ concepts (σ S) ↔ w ∉ S :=
-          (hmem_iff hσS_mem).trans (by
-            simp only [σ, U, Finset.mem_union, Finset.mem_inter, Finset.mem_sdiff] at *; tauto)
-        -- Place w in the appropriate symmDiff based on its h₀_local membership.
+          simpa [mem_coe.mpr (erase_subset _ _ (Finset.sdiff_subset hwU')),
+            Finset.ne_of_mem_erase (Finset.sdiff_subset hwU')] using
+            Set.ext_iff.mp (hconcepts_eq S' hS') w
+        have hσ_iff : w ∈ concepts (σ S) ↔ w ∉ S := (hmem_iff hσS_mem).trans <| by
+          simp only [σ, U, Finset.mem_union, Finset.mem_inter, Finset.mem_sdiff] at hwU' ⊢
+          tauto
         by_cases hwh : w ∈ h₀_local <;> by_cases hwS : w ∈ S <;>
-          simp only [Set.mem_union, Set.mem_symmDiff, hmem_iff hS, hσ_iff, hwh, hwS,
-            not_true_eq_false, not_false_eq_true, and_self, and_false, false_and, or_self,
-            or_true, true_or]
-      have h2U : d ≤ 2 * U.card := by
-        have : U.card = d - T.card := card_sdiff_of_subset (filter_subset _ _)
-        have : T.card ≤ d / 2 := hxs_bad
-        omega
-      have hP_U : ENNReal.ofReal (4 * ε') ≤ P (↑U) :=
-        unseen_measure_ge hε'_pos (by omega) h2U
-          (fun w hw => hP_w w (Finset.sdiff_subset hw))
+          simp [Set.mem_symmDiff, hmem_iff hS, hσ_iff, hwh, hwS]
+      have hP_U : ENNReal.ofReal (4 * ε') ≤ P (↑U) := unseen_measure_ge hε'_pos (by omega)
+        (by
+          have : U.card = d - T.card := card_sdiff_of_subset (filter_subset _ _)
+          have : T.card ≤ d / 2 := hxs_bad
+          omega) fun w hw => hP_w w (Finset.sdiff_subset hw)
       by_contra h_neither
       rcases not_or.mp h_neither with ⟨hS_ok, hσS_ok⟩
       -- vendored: `Set.mem_setOf_eq` is deprecated in the pinned Mathlib; `Set.mem_ofPred_eq`.
@@ -224,17 +210,17 @@ theorem ehkv_sum_lower_bound
   have hsum_eq_integral :
       ∑ S ∈ W'.powerset, μ (fail (concepts S)) =
       ∫⁻ xs, ∑ S ∈ W'.powerset, (fail (concepts S)).indicator 1 xs ∂μ :=
-    (sum_congr rfl fun S _ => (lintegral_indicator_one₀ (hnull_meas _)).symm).trans
-      (lintegral_finsetSum' _ fun S _ =>
+    (sum_congr rfl fun _ _ => (lintegral_indicator_one₀ (hnull_meas _)).symm).trans
+      (lintegral_finsetSum' _ fun _ _ =>
         (aemeasurable_indicator_const_iff (1 : ℝ≥0∞)).mpr (hnull_meas _)).symm
   rw [hsum_eq_integral, nsmul_eq_mul, ← lintegral_indicator_const₀ (hnull_meas B)]
-  apply lintegral_mono_ae
-  filter_upwards [hWm_ae] with xs hxs_Wm
+  refine lintegral_mono_ae ?_
+  filter_upwards [mem_ae_iff.mpr (pi_measure_compl_zero hP_supp)] with xs hxs_Wm
   by_cases hxs_B : xs ∈ B
-  · simp only [Set.indicator_apply, hxs_B, ite_true, Pi.one_apply]
-    rw [Finset.sum_boole]
+  · simp only [Set.indicator_apply, hxs_B, ite_true, Pi.one_apply, Finset.sum_boole]
     exact_mod_cast hhalf_fraction xs hxs_B hxs_Wm
-  · simp only [Set.indicator_apply, hxs_B, ite_false]; exact bot_le
+  · simp only [Set.indicator_apply, hxs_B, ite_false]
+    exact bot_le
 
 /-- The final arithmetic contradiction in the EHKV argument: if `(2^d/2) • μ(B) <
 `2^d • (1/14)` but `1/2 < μ(B)`, then `μ(B) ≤ 1/7 < 1/2`, a contradiction. -/
@@ -246,14 +232,11 @@ theorem ehkv_final_contradiction
     Nat.eq_mul_of_div_eq_right (dvd_pow_self 2 hd_pos.ne') rfl
   have hpos : 0 < 2 ^ d / 2 := Nat.div_pos (Nat.le_self_pow hd_pos.ne' 2) (by norm_num)
   rw [nsmul_eq_mul, nsmul_eq_mul] at h_combined
-  have hμB : μB ≠ ⊤ := by
-    intro htop
-    rw [htop, ENNReal.mul_top (Nat.cast_ne_zero.mpr hpos.ne')] at h_combined
-    exact not_top_lt h_combined
+  have hμB : μB ≠ ⊤ := fun htop =>
+    not_top_lt (by rwa [htop, ENNReal.mul_top (Nat.cast_ne_zero.mpr hpos.ne')] at h_combined)
   ennreal_to_real at hB_prob h_combined
   have h2dR : ((2 ^ d : ℕ) : ℝ) = 2 * (2 ^ d / 2 : ℕ) := by exact_mod_cast h2d
-  have hposR : (0 : ℝ) < (2 ^ d / 2 : ℕ) := Nat.cast_pos.mpr hpos
-  nlinarith
+  nlinarith [show (0 : ℝ) < (2 ^ d / 2 : ℕ) from Nat.cast_pos.mpr hpos]
 
 open Classical in
 /-- **Marginal-space EHKV witness lemma**: If the sample size `m` is strictly
@@ -294,12 +277,13 @@ theorem exists_bad_concept_marginal
   obtain ⟨w₀, hw₀⟩ : W.Nonempty := card_pos.mp (by omega)
   set W' := W.erase w₀ with hW'_def
   set d := W'.card with hd_def
-  have hd : 1 ≤ W'.card := by rw [hW'_def, card_erase_of_mem hw₀]; omega
+  have hd : 1 ≤ W'.card := by
+    rw [hW'_def, card_erase_of_mem hw₀]
+    omega
   set P := adversarialMeasure W w₀ ε'
-  have hP_prob : IsProbabilityMeasure P :=
-    adversarialMeasure_isProbabilityMeasure hε'_pos hε'_le hd
+  have hP_prob : IsProbabilityMeasure P := adversarialMeasure_isProbabilityMeasure hε'_pos hε'_le hd
   have hP_w : ∀ w ∈ W', P {w} = ENNReal.ofReal (8 * ε' / W'.card) :=
-    fun w hw => adversarialMeasure_singleton hw
+    fun _ hw => adversarialMeasure_singleton hw
   have hP_supp : P (↑W : Set α)ᶜ = 0 := adversarialMeasure_support hw₀
   have hm_real : (m : ℝ) < (W'.card : ℝ) / (32 * ε') := by
     ennreal_to_real at hm
@@ -309,43 +293,29 @@ theorem exists_bad_concept_marginal
   set μ := Measure.pi (fun _ : Fin m => P)
   refine ⟨P, hP_prob, hP_supp, ?_⟩
   by_contra! h_neg
-  have hcMap : ∀ S ∈ W'.powerset, ∃ c ∈ C_set, c ∩ ↑W = {w₀} ∪ ↑S := fun S hS =>
-    hW _ (Set.union_subset (Set.singleton_subset_iff.mpr (mem_coe.mpr hw₀))
+  choose cMap hcMap_mem hcMap_eq using fun S (hS : S ∈ W'.powerset) =>
+    hW ({w₀} ∪ ↑S) (Set.union_subset (Set.singleton_subset_iff.mpr (mem_coe.mpr hw₀))
       ((coe_subset.mpr (Finset.mem_powerset.mp hS)).trans (coe_subset.mpr (erase_subset _ _))))
-  choose cMap hcMap_mem hcMap_eq using hcMap
-  set concepts : Finset α → Set α :=
-    fun S => if h : S ∈ W'.powerset then cMap S h else ∅
+  set concepts : Finset α → Set α := fun S => if h : S ∈ W'.powerset then cMap S h else ∅
   -- vendored: `dif_pos` is deprecated in the pinned core; `dite_eq_left`.
   have hconcepts_eq (S) (hS : S ∈ W'.powerset) : concepts S ∩ ↑W = {w₀} ∪ ↑S := by
     simpa only [concepts, dite_eq_left hS] using hcMap_eq S hS
   have hconcepts_mem (S) (hS : S ∈ W'.powerset) : concepts S ∈ C_set := by
     simpa only [concepts, dite_eq_left hS] using hcMap_mem S hS
   set B := {xs : Fin m → α | (seenElements W' xs).card ≤ d / 2}
-  have hB_prob : ENNReal.ofReal (1 / 2) < μ B :=
-    markov_bad_samples hw₀ hW_card hε'_pos hε'_le hm_real P hP_w
   have hintegrate : (2 ^ d / 2 : ℕ) • μ B ≤
       ∑ S ∈ W'.powerset, ∫⁻ ω, μ {xs : Fin m → α |
         hypothesisError P ((A ω) (sampleOf (concepts S) xs)) (concepts S) > ε} ∂Q := by
-    calc (2 ^ d / 2 : ℕ) • μ B
-        = ∫⁻ _ : Ω, ((2 ^ d / 2 : ℕ) • μ B : ℝ≥0∞) ∂Q := by
-          rw [lintegral_const, measure_univ, mul_one]
-      _ ≤ ∫⁻ ω, ∑ S ∈ W'.powerset, μ {xs : Fin m → α |
-            hypothesisError P ((A ω) (sampleOf (concepts S) xs)) (concepts S) > ε} ∂Q :=
-          lintegral_mono fun ω => by
-            simpa only [hε_eq] using
-              ehkv_sum_lower_bound hW_card hw₀ hε'_pos (A ω) P hP_w hP_supp concepts hconcepts_eq
-      _ = ∑ S ∈ W'.powerset, ∫⁻ ω, μ {xs : Fin m → α |
-            hypothesisError P ((A ω) (sampleOf (concepts S) xs)) (concepts S) > ε} ∂Q :=
-          lintegral_finsetSum' _ (fun S hS => hA_aem P hP_supp (concepts S) (hconcepts_mem S hS))
-  have h_combined : (2 ^ d / 2 : ℕ) • μ B < (2 ^ d : ℕ) • ENNReal.ofReal (1 / 14) :=
-    lt_of_le_of_lt hintegrate (by
-      calc ∑ S ∈ W'.powerset, ∫⁻ ω, μ {xs : Fin m → α |
-              hypothesisError P ((A ω) (sampleOf (concepts S) xs)) (concepts S) > ε} ∂Q
-          < ∑ _S ∈ W'.powerset, ENNReal.ofReal (1 / 14) :=
-            ENNReal.sum_lt_sum_of_nonempty W'.powerset_nonempty fun S hS =>
-              (h_neg (concepts S) (hconcepts_mem S hS)).trans_lt hδ_lt
-        _ = (2 ^ d : ℕ) • ENNReal.ofReal (1 / 14) := by rw [Finset.sum_const, card_powerset])
-  exact ehkv_final_contradiction hd hB_prob h_combined
+    rw [← lintegral_finsetSum' _ (fun S hS => hA_aem P hP_supp (concepts S) (hconcepts_mem S hS)),
+      ← mul_one ((2 ^ d / 2 : ℕ) • μ B), ← measure_univ (μ := Q), ← lintegral_const]
+    exact lintegral_mono fun ω => by
+      simpa only [hε_eq] using
+        ehkv_sum_lower_bound hW_card hw₀ hε'_pos (A ω) P hP_w hP_supp concepts hconcepts_eq
+  exact ehkv_final_contradiction hd
+    (markov_bad_samples hw₀ hW_card hε'_pos hε'_le hm_real P hP_w) <|
+    hintegrate.trans_lt <| (ENNReal.sum_lt_sum_of_nonempty W'.powerset_nonempty fun S hS =>
+      (h_neg (concepts S) (hconcepts_mem S hS)).trans_lt hδ_lt).trans_eq
+      (by rw [Finset.sum_const, card_powerset])
 
 end EHKVProof
 

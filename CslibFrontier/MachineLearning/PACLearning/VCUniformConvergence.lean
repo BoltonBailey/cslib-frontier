@@ -106,14 +106,13 @@ private theorem card_filter_le_abs_sum_mul_sub_half_le_of_abs_le {m : ℕ} (w : 
   rcases Nat.eq_zero_or_pos m with rfl | hm
   · simp only [Nat.cast_zero, zero_mul, pow_zero, zero_div, neg_zero, Real.exp_zero, mul_one]
     exact_mod_cast ((Finset.card_le_univ _).trans_eq (by simp)).trans (by norm_num : 1 ≤ 2)
-  have hc_pos : 0 < ∑ _i : Fin m, (2 : ℝ) ^ 2 := by
-    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-    positivity
-  have h := Cslib.BitString.card_filter_le_abs_sum_mul_sub_half_le_of_abs_le w (fun _ => 2) hw
-    hc_pos (t := m * ε / 2) (by positivity)
   have hexp : 2 * ((m : ℝ) * ε / 2) ^ 2 / (m * 2 ^ 2) = m * ε ^ 2 / 8 := by
-    field_simp [Nat.cast_ne_zero.mpr hm.ne']; ring
-  simpa only [Fintype.card_fin, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hexp] using h
+    field_simp [Nat.cast_ne_zero.mpr hm.ne']
+    ring
+  simpa only [Fintype.card_fin, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hexp] using
+    Cslib.BitString.card_filter_le_abs_sum_mul_sub_half_le_of_abs_le w (fun _ => 2) hw
+      (Finset.sum_pos (fun _ _ => by positivity) (Finset.univ_nonempty_iff.mpr ⟨⟨0, hm⟩⟩))
+      (t := m * ε / 2) (by positivity)
 
 /-- The double-sample event: some `g ∈ G` has counts on the two samples that differ by at least
 `m ε / 2`. -/
@@ -131,42 +130,36 @@ private theorem card_filter_swapSamples_mem_gapEvent_le {Z : Type*} (G : Concept
       growthFunction G (m + m) * (2 * 2 ^ m * Real.exp (-(m * ε ^ 2 / 8))) := by
   set x : Fin (m + m) → Z := Fin.append z.1 z.2
   set R : Finset (Fin (m + m) → Bool) := (Set.toFinite (restriction G x)).toFinset
-  -- The weight of coordinate `i` under the labeling `v` of the `2m` points.
-  set w : (Fin (m + m) → Bool) → Fin m → ℝ := fun v i =>
+  let w (v : Fin (m + m) → Bool) (i : Fin m) : ℝ :=
     2 * (((v (Fin.natAdd m i)).toNat : ℝ) - (v (Fin.castAdd m i)).toNat)
-  have hw : ∀ v i, |w v i| ≤ 2 := fun v i => by
-    simp only [w]
-    cases v (Fin.natAdd m i) <;> cases v (Fin.castAdd m i) <;> norm_num
-  -- After the swap `σ`, the count difference of `g` is a weighted bit sum.
-  have hkey : ∀ (g : Z → Bool) (σ : Fin m → Bool),
+  have hkey (g : Z → Bool) (σ : Fin m → Bool) :
       ((Finset.univ.filter fun i => g ((swapSamples σ z).1 i) = true).card : ℝ) -
           (Finset.univ.filter fun i => g ((swapSamples σ z).2 i) = true).card =
-        ∑ i, w (fun j => g (x j)) i * (((σ i).toNat : ℝ) - 1 / 2) := fun g σ => by
+        ∑ i, w (fun j => g (x j)) i * (((σ i).toNat : ℝ) - 1 / 2) := by
     simp only [← Finset.sum_boole, ← Finset.sum_sub_distrib]
     refine Finset.sum_congr rfl fun i _ => ?_
     simp only [w, x, Fin.append_left, Fin.append_right, fst_swapSamples_apply,
       snd_swapSamples_apply]
-    cases hσ : σ i <;> cases h1 : g (z.1 i) <;> cases h2 : g (z.2 i) <;> norm_num [h1, h2]
-  -- Each swap in the event is caught by the labeling of one realized pattern.
+    cases σ i <;> cases h1 : g (z.1 i) <;> cases h2 : g (z.2 i) <;> norm_num [h1, h2]
   have hcover : (Finset.univ.filter fun σ : Fin m → Bool => swapSamples σ z ∈ gapEvent G m ε) ⊆
       R.biUnion fun v => Finset.univ.filter fun σ : Fin m → Bool =>
         m * ε / 2 ≤ |∑ i, w v i * (((σ i).toNat : ℝ) - 1 / 2)| := fun σ hσ => by
     obtain ⟨g, hg, hgap⟩ := (Finset.mem_filter.1 hσ).2
-    refine Finset.mem_biUnion.2 ⟨fun j => g (x j), ?_, Finset.mem_filter.2 ⟨Finset.mem_univ _, ?_⟩⟩
-    · exact (Set.Finite.mem_toFinset _).2 (mem_restriction.2 ⟨g, hg, fun _ => rfl⟩)
-    · rwa [← hkey]
+    exact Finset.mem_biUnion.2 ⟨fun j => g (x j),
+      (Set.Finite.mem_toFinset _).2 (mem_restriction.2 ⟨g, hg, fun _ => rfl⟩),
+      Finset.mem_filter.2 ⟨Finset.mem_univ _, by rwa [← hkey]⟩⟩
   have hR : (R.card : ℝ) ≤ growthFunction G (m + m) := by
     rw [← Set.ncard_eq_toFinset_card]
     exact_mod_cast ncard_restriction_le_growthFunction G x
-  calc ((Finset.univ.filter fun σ : Fin m → Bool => swapSamples σ z ∈ gapEvent G m ε).card : ℝ)
-      ≤ ∑ v ∈ R, ((Finset.univ.filter fun σ : Fin m → Bool =>
-          m * ε / 2 ≤ |∑ i, w v i * (((σ i).toNat : ℝ) - 1 / 2)|).card : ℝ) := by
-        exact_mod_cast (Finset.card_le_card hcover).trans Finset.card_biUnion_le
-    _ ≤ R.card • (2 * 2 ^ m * Real.exp (-(m * ε ^ 2 / 8))) := Finset.sum_le_card_nsmul _ _ _
-        fun v _ => card_filter_le_abs_sum_mul_sub_half_le_of_abs_le (w v) (hw v) hε
-    _ ≤ growthFunction G (m + m) * (2 * 2 ^ m * Real.exp (-(m * ε ^ 2 / 8))) := by
-        rw [nsmul_eq_mul]
-        gcongr
+  refine (Nat.cast_le.2 ((Finset.card_le_card hcover).trans Finset.card_biUnion_le)).trans ?_
+  rw [Nat.cast_sum]
+  refine (Finset.sum_le_card_nsmul _ _ _ fun v _ =>
+    card_filter_le_abs_sum_mul_sub_half_le_of_abs_le (w v)
+      (fun i => by
+        dsimp only [w]
+        cases v (Fin.natAdd m i) <;> cases v (Fin.castAdd m i) <;> norm_num) hε).trans ?_
+  rw [nsmul_eq_mul]
+  gcongr
 
 /-! ### Uniform convergence -/
 
@@ -194,54 +187,47 @@ theorem measure_pi_exists_le_abs_card_filter_div_sub_measure_le_of_card_filter_s
         {S | ∃ g ∈ G, ε ≤ |((Finset.univ.filter fun i => g (S i) = true).card : ℝ) / m -
           (μ {z | g z = true}).toReal|} ≤
       ENNReal.ofReal (2 * β) := by
-  set ν := Measure.pi (fun _ : Fin m => μ) with hν
-  set B := {S : Fin m → Z | ∃ g ∈ G, ε ≤ |((Finset.univ.filter fun i => g (S i) = true).card : ℝ) /
-    m - (μ {z | g z = true}).toReal|}
-  set J := gapEvent G m ε
-  have hm : 0 < m := Nat.pos_of_ne_zero fun h => by subst h; norm_num at hexp
-  have hmR : (0 : ℝ) < m := Nat.cast_pos.2 hm
-  have hexp2 : 2 * Real.exp (-2 * m * (ε / 2) ^ 2) ≤ 1 / 2 := by
-    rw [show -2 * (m : ℝ) * (ε / 2) ^ 2 = -(m * ε ^ 2 / 2) by ring]
-    linarith
-  have hJ : MeasurableSet J := .of_discrete
-  -- Ghost sample: a deviation on `S` extends to the double-sample event with probability `≥ 1 / 2`.
-  have hfib : ∀ S ∈ B, 1 / 2 ≤ ν (Prod.mk S ⁻¹' J) := by
+  set ν := Measure.pi (fun _ : Fin m => μ)
+  have hmR : (0 : ℝ) < m := Nat.cast_pos.2 <| Nat.pos_of_ne_zero fun h => by
+    subst h
+    norm_num at hexp
+  have hfib : ∀ S ∈ {S : Fin m → Z | ∃ g ∈ G, ε ≤
+      |((Finset.univ.filter fun i => g (S i) = true).card : ℝ) / m - (μ {z | g z = true}).toReal|},
+      1 / 2 ≤ ν (Prod.mk S ⁻¹' gapEvent G m ε) := by
     rintro S ⟨g, hg, hgS⟩
     set A := {T : Fin m → Z | ε / 2 ≤ |((Finset.univ.filter fun i => g (T i) = true).card : ℝ) /
       m - (μ {z | g z = true}).toReal|}
-    have hA : ν A ≤ 1 / 2 := by
-      refine (measure_pi_le_abs_card_filter_div_sub_measure μ (measurable_of_countable g) m
-        (by positivity)).trans ?_
-      rw [show (1 / 2 : ℝ≥0∞) = ENNReal.ofReal (1 / 2) by
-        rw [ENNReal.ofReal_div_of_pos (by norm_num), ENNReal.ofReal_one, ENNReal.ofReal_ofNat]]
-      exact ENNReal.ofReal_le_ofReal hexp2
-    have hsub : Aᶜ ⊆ Prod.mk S ⁻¹' J := fun T hT => by
+    have hA : ν A ≤ 1 / 2 := (measure_pi_le_abs_card_filter_div_sub_measure μ
+      (measurable_of_countable g) m (by positivity)).trans <| by
+        rw [show (1 / 2 : ℝ≥0∞) = ENNReal.ofReal (1 / 2) by
+          rw [ENNReal.ofReal_div_of_pos zero_lt_two, ENNReal.ofReal_one, ENNReal.ofReal_ofNat]]
+        exact ENNReal.ofReal_le_ofReal (by
+          rw [show -2 * (m : ℝ) * (ε / 2) ^ 2 = -(m * ε ^ 2 / 2) by ring]
+          linarith)
+    have hsub : Aᶜ ⊆ Prod.mk S ⁻¹' gapEvent G m ε := fun T hT => by
       simp only [A, Set.mem_compl_iff, Set.mem_ofPred_eq, not_le] at hT
-      simp only [J, gapEvent, Set.mem_preimage, Set.mem_ofPred_eq]
       refine ⟨g, hg, ?_⟩
       set a := ((Finset.univ.filter fun i => g (S i) = true).card : ℝ)
       set b := ((Finset.univ.filter fun i => g (T i) = true).card : ℝ)
-      have hab : ε / 2 ≤ |a / m - b / m| := by
-        linarith [abs_sub_le (a / m) (b / m) (μ {z | g z = true}).toReal]
       rw [show a - b = m * (a / m - b / m) by field_simp, abs_mul, abs_of_pos hmR]
-      linarith [mul_le_mul_of_nonneg_left hab hmR.le]
-    calc (1 / 2 : ℝ≥0∞) = 1 - 1 / 2 := by rw [one_div, ENNReal.one_sub_inv_two]
-      _ ≤ 1 - ν A := tsub_le_tsub_left hA 1
-      _ = ν Aᶜ := (prob_compl_eq_one_sub .of_discrete).symm
-      _ ≤ ν (Prod.mk S ⁻¹' J) := measure_mono hsub
-  -- Swaps: the double-sample event has probability at most `β`.
-  have hK : ∀ z, ((Finset.univ.filter fun σ : Fin m → Bool => swapSamples σ z ∈ J).card :
-      ℝ≥0∞) ≤ 2 ^ m * ENNReal.ofReal β := fun z => by
+      linarith [mul_le_mul_of_nonneg_left
+        (show ε / 2 ≤ |a / m - b / m| by
+          linarith [abs_sub_le (a / m) (b / m) (μ {z | g z = true}).toReal])
+        hmR.le]
+    exact (show (1 / 2 : ℝ≥0∞) ≤ 1 - ν A by
+      simpa only [one_div, ENNReal.one_sub_inv_two] using tsub_le_tsub_left hA 1).trans
+      ((prob_compl_eq_one_sub .of_discrete).symm.trans_le (measure_mono hsub))
+  have hK (z : (Fin m → Z) × (Fin m → Z)) :
+      ((Finset.univ.filter fun σ : Fin m → Bool => swapSamples σ z ∈ gapEvent G m ε).card :
+        ℝ≥0∞) ≤ 2 ^ m * ENNReal.ofReal β := by
     rw [← ENNReal.ofReal_natCast, show (2 : ℝ≥0∞) ^ m = ENNReal.ofReal (2 ^ m) by
       rw [ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat],
       ← ENNReal.ofReal_mul (by positivity)]
     exact ENNReal.ofReal_le_ofReal (hβ z)
-  calc ν B ≤ 2 * ν.prod ν J := measure_le_two_mul_measure_prod ν ν B hJ hfib
-    _ ≤ 2 * ENNReal.ofReal β := by
-        gcongr
-        exact measure_prod_le_of_card_filter_swapSamples_mem_le μ hJ _ hK
-    _ = ENNReal.ofReal (2 * β) := by
-        rw [ENNReal.ofReal_mul (by norm_num), ENNReal.ofReal_ofNat]
+  exact (measure_le_two_mul_measure_prod ν ν _ .of_discrete hfib).trans <|
+    (mul_le_mul_right
+      (measure_prod_le_of_card_filter_swapSamples_mem_le μ .of_discrete _ hK) 2).trans_eq
+      (by rw [ENNReal.ofReal_mul (by norm_num), ENNReal.ofReal_ofNat])
 
 /-- **Uniform convergence of relative frequencies** on a countable domain [VapnikChervonenkis1971;
 AnthonyBartlett1999, Theorem 4.3]: under `m` i.i.d. samples from `μ`, the probability that the
@@ -254,15 +240,12 @@ theorem measure_pi_exists_le_abs_card_filter_div_sub_measure_le (μ : Measure Z)
           (μ {z | g z = true}).toReal|} ≤
       ENNReal.ofReal (4 * growthFunction G (m + m) * Real.exp (-(m * ε ^ 2 / 8))) := by
   classical
-  -- The bound is trivial when it is at least one.
   by_cases hbig : 1 ≤ 4 * (growthFunction G (m + m) : ℝ) * Real.exp (-(m * ε ^ 2 / 8))
-  · exact prob_le_one.trans (by rw [← ENNReal.ofReal_one]; exact ENNReal.ofReal_le_ofReal hbig)
+  · exact prob_le_one.trans (ENNReal.ofReal_one ▸ ENNReal.ofReal_le_ofReal hbig)
   push Not at hbig
-  set B := {S : Fin m → Z | ∃ g ∈ G, ε ≤ |((Finset.univ.filter fun i => g (S i) = true).card : ℝ) /
-    m - (μ {z | g z = true}).toReal|} with hBdef
-  rcases B.eq_empty_or_nonempty with hB | ⟨S₀, g₀, hg₀, -⟩
+  rcases ({S : Fin m → Z | ∃ g ∈ G, ε ≤ |((Finset.univ.filter fun i => g (S i) = true).card : ℝ) /
+      m - (μ {z | g z = true}).toReal|}).eq_empty_or_nonempty with hB | ⟨S₀, g₀, hg₀, -⟩
   · simp [hB]
-  -- Otherwise `G` is nonempty, so `Π_G(2m) ≥ 1`, which forces `exp (-m ε² / 8) < 1 / 4`.
   have hN : (1 : ℝ) ≤ growthFunction G (m + m) := mod_cast
     (((Set.ncard_pos (Set.toFinite _)).2 ⟨fun i => g₀ (Fin.append S₀ S₀ i),
       mem_restriction.2 ⟨g₀, hg₀, fun _ => rfl⟩⟩).trans_le
@@ -271,10 +254,10 @@ theorem measure_pi_exists_le_abs_card_filter_div_sub_measure_le (μ : Measure Z)
     have hexp_le : Real.exp (-(m * ε ^ 2 / 2)) ≤ Real.exp (-(m * ε ^ 2 / 8)) :=
       Real.exp_le_exp.2 (by linarith [mul_nonneg (Nat.cast_nonneg m : (0 : ℝ) ≤ m) (sq_nonneg ε)])
     linarith [le_mul_of_one_le_left (Real.exp_pos (-(m * ε ^ 2 / 8))).le hN]
-  refine (measure_pi_exists_le_abs_card_filter_div_sub_measure_le_of_card_filter_swapSamples_le μ G
-    m hε hexp (β := 2 * growthFunction G (m + m) * Real.exp (-(m * ε ^ 2 / 8))) fun z =>
-      (card_filter_swapSamples_mem_gapEvent_le G hε z).trans_eq (by ring)).trans_eq
-    (by congr 1; ring)
+  simpa only [← mul_assoc, show (2 : ℝ) * 2 = 4 by norm_num] using
+    measure_pi_exists_le_abs_card_filter_div_sub_measure_le_of_card_filter_swapSamples_le μ G
+      m hε hexp (β := 2 * growthFunction G (m + m) * Real.exp (-(m * ε ^ 2 / 8))) fun z =>
+        (card_filter_swapSamples_mem_gapEvent_le G hε z).trans_eq (by ring)
 
 end Countable
 
@@ -291,18 +274,14 @@ theorem measure_pi_exists_le_abs_empiricalMiscount_div_sub_error_le (D : Measure
     Measure.pi (fun _ : Fin m => D)
         {S | ∃ h ∈ C, ε ≤ |(empiricalMiscount h S : ℝ) / m - (error D h).toReal|} ≤
       ENNReal.ofReal (4 * growthFunction C (m + m) * Real.exp (-(m * ε ^ 2 / 8))) := by
-  have hsub : {S : LabeledSample α Bool m |
-        ∃ h ∈ C, ε ≤ |(empiricalMiscount h S : ℝ) / m - (error D h).toReal|} ⊆
-      {S | ∃ g ∈ lossClass C, ε ≤ |((Finset.univ.filter fun i => g (S i) = true).card : ℝ) / m -
-        (D {z | g z = true}).toReal|} := by
-    rintro S ⟨h, hh, hS⟩
-    refine ⟨fun p => decide (h p.1 ≠ p.2), mem_lossClass.2 ⟨h, hh, rfl⟩, ?_⟩
-    simpa only [empiricalMiscount, error, decide_eq_true_eq] using hS
-  refine (measure_mono hsub).trans
-    ((measure_pi_exists_le_abs_card_filter_div_sub_measure_le D (lossClass C) m hε).trans ?_)
-  refine ENNReal.ofReal_le_ofReal ?_
-  gcongr
-  exact_mod_cast growthFunction_lossClass_le C _
+  refine le_trans (measure_mono fun S hS => ?_)
+    ((measure_pi_exists_le_abs_card_filter_div_sub_measure_le D (lossClass C) m hε).trans <|
+      ENNReal.ofReal_le_ofReal <| by
+        gcongr
+        exact_mod_cast growthFunction_lossClass_le C _)
+  obtain ⟨h, hh, hS⟩ := hS
+  exact ⟨fun p => decide (h p.1 ≠ p.2), mem_lossClass.2 ⟨h, hh, rfl⟩,
+    by simpa only [empiricalMiscount, error, decide_eq_true_eq] using hS⟩
 
 /-- **Uniform convergence for a class with a bounded growth function** on a countable domain
 [VapnikChervonenkis1971; AnthonyBartlett1999, Theorem 4.3]: `m` i.i.d. examples fail to be
@@ -336,18 +315,16 @@ theorem four_mul_growthFunction_mul_exp_le_of_uniformConvergenceSampleSize_le
     {m : ℕ} {ε δ : ℝ} (hε : 0 < ε) (hε10 : ε ≤ 10) (hδ : 0 < δ)
     (hm : uniformConvergenceSampleSize d ε δ ≤ m) :
     4 * (growthFunction G (m + m) : ℝ) * Real.exp (-(m * ε ^ 2 / 8)) ≤ δ := by
-  have hT : 1 ≤ (10 / ε) ^ 2 := one_le_pow₀ (by rw [le_div_iff₀ hε]; linarith)
+  have hT : 1 ≤ (10 / ε) ^ 2 := one_le_pow₀ ((le_div_iff₀ hε).2 (by linarith))
   have hexp : ((m + m : ℕ) : ℝ) / (10 / ε) ^ 2 = m * ε ^ 2 / 50 := by
     push_cast
-    field_simp; ring
-  calc 4 * (growthFunction G (m + m) : ℝ) * Real.exp (-(m * ε ^ 2 / 8))
-      ≤ 4 * (Real.exp (((m + m : ℕ) : ℝ) / (10 / ε) ^ 2) * ((10 / ε) ^ 2) ^ d) *
-          Real.exp (-(m * ε ^ 2 / 8)) := by
-        gcongr
-        exact growthFunction_le_exp_mul_pow hG _ hT
-    _ ≤ δ := by
-        rw [hexp]
-        real_log [uniformConvergenceSampleSize, hm]
+    field_simp
+    ring
+  refine (mul_le_mul_of_nonneg_right
+    (mul_le_mul_of_nonneg_left (growthFunction_le_exp_mul_pow hG _ hT) (by norm_num))
+    (Real.exp_pos _).le).trans ?_
+  rw [hexp]
+  real_log [uniformConvergenceSampleSize, hm]
 
 end SampleSize
 

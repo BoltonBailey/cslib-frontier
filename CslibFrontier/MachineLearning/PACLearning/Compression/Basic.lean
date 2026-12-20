@@ -167,6 +167,62 @@ theorem measurableReconstruction_of_measurable [MeasurableEq β] {ρ : List (α 
     MeasurableReconstruction ρ :=
   fun j => measurableSet_misclassified (hρ j)
 
+/-- If `g` has a jointly measurable misclassification set, then `S ↦ error D (g S)` is
+measurable. -/
+theorem measurable_error_of_uncurry (D : Measure (α × β)) [SFinite D] {m : ℕ}
+    {g : LabeledSample α β m → α → β}
+    (hgm : MeasurableSet {q : (LabeledSample α β m × α) × β | Function.uncurry g q.1 ≠ q.2}) :
+    Measurable fun S => error D (g S) :=
+  measurable_measure_prodMk_left <|
+    hgm.preimage (f := fun q : LabeledSample α β m × (α × β) => ((q.1, q.2.1), q.2.2))
+      (by fun_prop)
+
+/-- **Conditional hold-out slicing bound.** If `g` depends only on the coordinates in `J` and has
+jointly measurable misclassification sets, and on every fixed-`J` slice (where `g` outputs a fixed
+hypothesis `h` with measurable misclassification set) the event `T` projects into a hold-out event
+`U` on `Fin (m - J.card)` i.i.d. examples of probability at most `bound`, then `T` has probability
+at most `bound` under `D ^ m`. -/
+theorem measure_pi_le_of_dependsOn_holdout (D : Measure (α × β)) [IsProbabilityMeasure D]
+    {m : ℕ} (J : Finset (Fin m)) {g : LabeledSample α β m → α → β}
+    (hg : DependsOn g (J : Set (Fin m)))
+    (hgm : MeasurableSet {q : (LabeledSample α β m × α) × β | Function.uncurry g q.1 ≠ q.2})
+    {T : Set (LabeledSample α β m)} (hT : MeasurableSet T) (bound : ℝ≥0∞)
+    (hslice : ∀ (h : α → β), MeasurableSet {p : α × β | h p.1 ≠ p.2} →
+      ∀ (eqv : Fin (m - J.card) ≃ {i : Fin m // i ∉ J}),
+      ∃ U : Set (LabeledSample α β (m - J.card)),
+        (∀ S ∈ T, g S = h → (fun j => S (eqv j).val) ∈ U) ∧
+        Measure.pi (fun _ : Fin (m - J.card) => D) U ≤ bound) :
+    Measure.pi (fun _ : Fin m => D) T ≤ bound := by
+  classical
+  set e := MeasurableEquiv.piEquivPiSubtypeProd (fun _ : Fin m => α × β) (· ∈ J)
+  have he := measurePreserving_piEquivPiSubtypeProd (fun _ : Fin m => D) (· ∈ J)
+  rw [← he.symm.measure_preimage_equiv T, Measure.prod_apply (e.symm.measurable hT)]
+  have hcard : Fintype.card {i : Fin m // i ∉ J} = m - J.card := by
+    rw [Fintype.card_subtype_compl, Fintype.card_fin, Fintype.card_coe]
+  let eqv : Fin (m - J.card) ≃ {i : Fin m // i ∉ J} := (Fintype.equivFinOfCardEq hcard).symm
+  let reidx : ((i : {i // i ∉ J}) → α × β) ≃ᵐ LabeledSample α β (m - J.card) :=
+    MeasurableEquiv.piCongrLeft (fun _ => α × β) eqv.symm
+  have hmp := measurePreserving_piCongrLeft (fun _ : Fin (m - J.card) => D) eqv.symm
+  have hbound (u : (i : {i // i ∈ J}) → α × β) :
+      Measure.pi (fun _ : {i // i ∉ J} => D) (Prod.mk u ⁻¹' (e.symm ⁻¹' T)) ≤ bound := by
+    rcases (Prod.mk u ⁻¹' (e.symm ⁻¹' T)).eq_empty_or_nonempty with h0 | ⟨v₀, _⟩
+    · simp only [h0, measure_empty, zero_le]
+    set h := g (e.symm (u, v₀))
+    have hh : MeasurableSet {p : α × β | h p.1 ≠ p.2} :=
+      hgm.preimage (f := fun p : α × β => ((e.symm (u, v₀), p.1), p.2)) (by fun_prop)
+    obtain ⟨U, hTU, hU⟩ := hslice h hh eqv
+    have hpre : Prod.mk u ⁻¹' (e.symm ⁻¹' T) ⊆ reidx ⁻¹' U := fun v hv => by
+      have hconst : g (e.symm (u, v)) = h := hg fun i hi => by
+        simp only [e, MeasurableEquiv.piEquivPiSubtypeProd_symm_apply, Finset.mem_coe.1 hi,
+          dite_true]
+      have hfn : (fun j => e.symm (u, v) (eqv j).val) = reidx v := funext fun j => by
+        simp only [e, reidx, MeasurableEquiv.piEquivPiSubtypeProd_symm_apply, (eqv j).property,
+          dite_false, Subtype.coe_eta, MeasurableEquiv.coe_piCongrLeft,
+          Equiv.piCongrLeft_apply_eq_cast, Equiv.symm_symm, cast_eq]
+      simpa only [mem_preimage, ← hfn] using hTU _ hv hconst
+    exact (measure_mono hpre).trans ((hmp.measure_preimage_equiv U).trans_le hU)
+  exact (lintegral_mono hbound).trans_eq (by rw [lintegral_const, measure_univ, mul_one])
+
 /-- **Hold-out bound.** Let `g` be a learner whose hypothesis depends only on the examples indexed
 by `J`, with measurable misclassification sets. Then, on `m` i.i.d. examples from `D`, the
 probability that `g` has error greater than `ε` and still labels every example outside `J`
@@ -179,63 +235,55 @@ theorem measure_pi_lt_error_and_forall_notMem_apply_eq_le (D : Measure (α × β
     Measure.pi (fun _ : Fin m => D)
         {S | ε < error D (g S) ∧ ∀ i ∉ J, g S (S i).1 = (S i).2} ≤ (1 - ε) ^ (m - J.card) := by
   classical
-  set T := {S : LabeledSample α β m | ε < error D (g S) ∧ ∀ i ∉ J, g S (S i).1 = (S i).2}
-  -- Each hypothesis `g S` has a measurable misclassification set, its error is measurable in `S`,
-  -- and so is the event `T`.
-  have hslice (S : LabeledSample α β m) : MeasurableSet {p : α × β | g S p.1 ≠ p.2} :=
-    hgm.preimage (f := fun p : α × β => ((S, p.1), p.2)) (by fun_prop)
-  have herr : Measurable fun S => error D (g S) := measurable_measure_prodMk_left
-    (hgm.preimage (f := fun q : LabeledSample α β m × (α × β) => ((q.1, q.2.1), q.2.2))
-      (by fun_prop))
-  have hT : MeasurableSet T := by
-    change MeasurableSet ({S | ε < error D (g S)} ∩
-      {S : LabeledSample α β m | ∀ i ∉ J, g S (S i).1 = (S i).2})
-    refine (measurableSet_lt measurable_const herr).inter ?_
-    have : {S : LabeledSample α β m | ∀ i ∉ J, g S (S i).1 = (S i).2} =
+  have hT : MeasurableSet
+      {S : LabeledSample α β m | ε < error D (g S) ∧ ∀ i ∉ J, g S (S i).1 = (S i).2} := by
+    refine (measurableSet_lt measurable_const (measurable_error_of_uncurry D hgm)).inter
+      (s₁ := {S | ε < error D (g S)})
+      (s₂ := {S : LabeledSample α β m | ∀ i ∉ J, g S (S i).1 = (S i).2}) ?_
+    have heq : {S : LabeledSample α β m | ∀ i ∉ J, g S (S i).1 = (S i).2} =
         ⋂ i ∈ (Jᶜ : Finset (Fin m)), {S | g S (S i).1 = (S i).2} := by
       ext S
       simp only [mem_ofPred_eq, mem_iInter, Finset.mem_compl]
-    rw [this]
+    rw [heq]
     refine Finset.measurableSet_biInter _ fun i _ => ?_
-    have := (hgm.preimage (f := fun S : LabeledSample α β m => ((S, (S i).1), (S i).2))
-      (by fun_prop)).compl
     simpa only [preimage_compl, preimage_ofPred_eq, Function.uncurry_apply_pair, ne_eq, not_not,
-      compl_ofPred] using this
-  -- Split the coordinates into those in `J` and the others.
-  set e := MeasurableEquiv.piEquivPiSubtypeProd (fun _ : Fin m => α × β) (· ∈ J)
-  have he := measurePreserving_piEquivPiSubtypeProd (fun _ : Fin m => D) (· ∈ J)
-  rw [← he.symm.measure_preimage_equiv T, Measure.prod_apply (e.symm.measurable hT)]
-  -- For fixed coordinates in `J`, the hypothesis is fixed, so each slice is the event that a
-  -- fixed hypothesis of error greater than `ε` labels the other coordinates correctly.
-  have hbound (u : (i : {i // i ∈ J}) → α × β) :
-      Measure.pi (fun _ : {i // i ∉ J} => D) (Prod.mk u ⁻¹' (e.symm ⁻¹' T)) ≤
-        (1 - ε) ^ (m - J.card) := by
-    rcases (Prod.mk u ⁻¹' (e.symm ⁻¹' T)).eq_empty_or_nonempty with h0 | ⟨v₀, hv₀⟩
-    · simp [h0]
-    set h := g (e.symm (u, v₀))
-    have hconst (v : (i : {i // i ∉ J}) → α × β) : g (e.symm (u, v)) = h :=
-      hg fun i hi => by
-        simp only [e, MeasurableEquiv.piEquivPiSubtypeProd_symm_apply, Finset.mem_coe.1 hi,
-          dite_true]
-    have hsub : Prod.mk u ⁻¹' (e.symm ⁻¹' T) ⊆ {v | ∀ i, h (v i).1 = (v i).2} := by
-      intro v hv i
-      have := hv.2 i i.property
-      rw [hconst v] at this
-      simpa only [e, MeasurableEquiv.piEquivPiSubtypeProd_symm_apply, i.property, dite_false,
-        Subtype.coe_eta] using this
-    have hh : ε ≤ error D h := (hv₀.1.trans_eq (congrArg (error D) (hconst v₀))).le
-    calc Measure.pi (fun _ : {i // i ∉ J} => D) (Prod.mk u ⁻¹' (e.symm ⁻¹' T))
-        ≤ Measure.pi (fun _ : {i // i ∉ J} => D) {v | ∀ i, h (v i).1 = (v i).2} :=
-          measure_mono hsub
-      _ = (1 - error D h) ^ Fintype.card {i // i ∉ J} :=
-          measure_pi_forall_apply_eq_eq_pow_card D (hslice _)
-      _ ≤ (1 - ε) ^ (m - J.card) := by
-          rw [Fintype.card_subtype_compl, Fintype.card_fin, Fintype.card_coe]
-          gcongr
-  refine (lintegral_mono hbound).trans_eq ?_
-  rw [lintegral_const, measure_univ, mul_one]
+      compl_ofPred] using
+      (hgm.preimage (f := fun S : LabeledSample α β m => ((S, (S i).1), (S i).2))
+        (by fun_prop)).compl
+  refine measure_pi_le_of_dependsOn_holdout D J hg hgm hT _ fun h hh eqv => ?_
+  by_cases hε : ε < error D h
+  · refine ⟨{w | ∀ j, h (w j).1 = (w j).2},
+      fun S hS hgS j => hgS ▸ hS.2 (eqv j).val (eqv j).property, ?_⟩
+    rw [measure_pi_forall_apply_eq_eq_pow_card D hh, Fintype.card_fin]
+    gcongr
+  · exact ⟨∅, fun S hS hgS => hε (hgS ▸ hS.1), by simp⟩
 
 namespace SampleCompressionScheme
+
+omit [MeasurableSpace α] [MeasurableSpace β] in
+/-- Reconstructing from the sub-sample indexed by `r : Fin j → Fin m` depends only on the
+coordinates in `Finset.univ.image r`. -/
+theorem dependsOn_reconstruct_ofFn {m j : ℕ} (ρ : List (α × β) → α → β) (r : Fin j → Fin m) :
+    DependsOn (fun S : LabeledSample α β m => ρ (List.ofFn (S ∘ r)))
+      ((Finset.univ.image r : Finset (Fin m)) : Set (Fin m)) :=
+  fun _ _ h => congrArg (fun L => ρ (List.ofFn L)) <|
+    funext fun t => h _ (Finset.mem_image_of_mem _ (Finset.mem_univ t))
+
+/-- A measurable reconstruction map pulled back along `r : Fin j → Fin m` has jointly measurable
+misclassification set on `m`-samples. -/
+theorem measurableSet_uncurry_reconstruct_ofFn {m j : ℕ} {ρ : List (α × β) → α → β}
+    (hρ : MeasurableReconstruction ρ) (r : Fin j → Fin m) :
+    MeasurableSet {q : (LabeledSample α β m × α) × β |
+      Function.uncurry (fun S : LabeledSample α β m => ρ (List.ofFn (S ∘ r))) q.1 ≠ q.2} :=
+  (hρ j).preimage (f := fun q : (LabeledSample α β m × α) × β => ((q.1.1 ∘ r, q.1.2), q.2))
+    (by fun_prop)
+
+omit [MeasurableSpace α] [MeasurableSpace β] in
+/-- The image of a length-`≤ k` index list has cardinality at most `k`. -/
+theorem card_image_le_of_fin_succ {k m : ℕ} (ι : Σ j : Fin (k + 1), Fin j → Fin m) :
+    (Finset.univ.image ι.2).card ≤ k :=
+  Finset.card_image_le.trans (by
+    simpa only [Finset.card_univ, Fintype.card_fin] using Nat.lt_succ_iff.1 ι.1.isLt)
 
 omit [MeasurableSpace α] [MeasurableSpace β] in
 /-- Union bound over all index lists of length at most `k` into `Fin m` (count `≤ (m + 1) ^ k`). -/
@@ -244,15 +292,14 @@ theorem measure_iUnion_indexLists_le {Ω : Type*} [MeasurableSpace Ω] (μ : Mea
     (hB : ∀ ι, μ (B ι) ≤ bound) :
     μ (⋃ ι, B ι) ≤ ((m + 1) ^ k : ℕ) * bound := by
   have hcard : Fintype.card (Σ j : Fin (k + 1), Fin j → Fin m) ≤ (m + 1) ^ k := by
-    simp only [Fintype.card_sigma, Fintype.card_fun, Fintype.card_fin]
-    rw [Fin.sum_univ_eq_sum_range (fun j => m ^ j)]
-    exact Cslib.sum_range_pow_le_add_one_pow m k
+    simpa only [Fintype.card_sigma, Fintype.card_fun, Fintype.card_fin,
+      Fin.sum_univ_eq_sum_range] using Cslib.sum_range_pow_le_add_one_pow m k
   calc μ (⋃ ι, B ι)
       ≤ ∑ ι, μ (B ι) := measure_iUnion_fintype_le μ B
     _ ≤ ∑ _ι : Σ j : Fin (k + 1), Fin j → Fin m, bound := Finset.sum_le_sum fun ι _ => hB ι
-    _ = Fintype.card (Σ j : Fin (k + 1), Fin j → Fin m) * bound := by
+    _ ≤ ((m + 1) ^ k : ℕ) * bound := by
         rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    _ ≤ ((m + 1) ^ k : ℕ) * bound := by gcongr
+        gcongr
 
 variable {C : ConceptClass α β} {k : ℕ}
 
@@ -266,34 +313,22 @@ theorem measure_pi_lt_error_learner_le (κ : SampleCompressionScheme C k)
     Measure.pi (fun _ : Fin m => D) {S | ε < error D (κ.learner S)} ≤
       ((m + 1) ^ k : ℕ) * (1 - ε) ^ (m - k) := by
   classical
-  set μ := Measure.pi (fun _ : Fin m => D)
-  -- An index list of length at most `k`, the hypothesis reconstructed from it, and the indices
-  -- it reads.
   let g (ι : Σ j : Fin (k + 1), Fin j → Fin m) (S : LabeledSample α β m) : α → β :=
     κ.reconstruct (List.ofFn (S ∘ ι.2))
-  let J (ι : Σ j : Fin (k + 1), Fin j → Fin m) : Finset (Fin m) := Finset.univ.image ι.2
   let B (ι : Σ j : Fin (k + 1), Fin j → Fin m) : Set (LabeledSample α β m) :=
-    {S | ε < error D (g ι S) ∧ ∀ i ∉ J ι, g ι S (S i).1 = (S i).2}
-  -- On a realizable sample, the compressed sample is one of the index lists.
-  have hsub : {S | ε < error D (κ.learner S)} ≤ᵐ[μ] ⋃ ι, B ι := by
+    {S | ε < error D (g ι S) ∧ ∀ i ∉ Finset.univ.image ι.2, g ι S (S i).1 = (S i).2}
+  have hsub : {S | ε < error D (κ.learner S)} ≤ᵐ[Measure.pi fun _ : Fin m => D] ⋃ ι, B ι := by
     filter_upwards [hD.ae_realizable m] with S hS hlt
-    set L := κ.compress S
-    have hL : L.length < k + 1 := Nat.lt_succ_of_le (κ.length_compress_le S hS)
-    let ι : Σ j : Fin (k + 1), Fin j → Fin m := ⟨⟨L.length, hL⟩, L.get⟩
+    let ι : Σ j : Fin (k + 1), Fin j → Fin m :=
+      ⟨⟨(κ.compress S).length, Nat.lt_succ_of_le (κ.length_compress_le S hS)⟩, (κ.compress S).get⟩
     have hgS : g ι S = κ.learner S := by
-      simp only [g, ι, learner_apply, L]
-      rw [← List.map_ofFn, List.ofFn_get]
-    exact mem_iUnion.2 ⟨ι, by rw [hgS]; exact hlt,
-      fun i _ => by rw [hgS]; exact κ.learner_apply_eq hS i⟩
-  have hJ (ι : Σ j : Fin (k + 1), Fin j → Fin m) : (J ι).card ≤ k :=
-    Finset.card_image_le.trans (by simpa using Nat.lt_succ_iff.1 ι.1.isLt)
-  refine (measure_mono_ae hsub).trans (measure_iUnion_indexLists_le μ B fun ι => ?_)
-  refine (measure_pi_lt_error_and_forall_notMem_apply_eq_le D (J ι) (g := g ι) ?_ ?_ ε).trans
-    (pow_le_pow_right_of_le_one tsub_le_self (Nat.sub_le_sub_left (hJ ι) m))
-  · exact fun S S' hSS' => congrArg (fun L => κ.reconstruct (List.ofFn L))
-      (funext fun t => hSS' _ (Finset.mem_image_of_mem _ (Finset.mem_univ t)))
-  · exact (hκ ι.1).preimage (f := fun q : (LabeledSample α β m × α) × β =>
-      ((q.1.1 ∘ ι.2, q.1.2), q.2)) (by fun_prop)
+      simp only [g, ι, learner_apply, ← List.map_ofFn, List.ofFn_get]
+    exact mem_iUnion.2 ⟨ι, hgS ▸ hlt, fun i _ => hgS ▸ κ.learner_apply_eq hS i⟩
+  refine (measure_mono_ae hsub).trans (measure_iUnion_indexLists_le _ B fun ι => ?_)
+  exact (measure_pi_lt_error_and_forall_notMem_apply_eq_le D (Finset.univ.image ι.2)
+    (dependsOn_reconstruct_ofFn κ.reconstruct ι.2)
+    (measurableSet_uncurry_reconstruct_ofFn hκ ι.2) ε).trans
+    (pow_le_pow_right_of_le_one tsub_le_self (Nat.sub_le_sub_left (card_image_le_of_fin_succ ι) m))
 
 /-- **Sample compression schemes give PAC learners**: the learner of a scheme of size `k` with
 measurable reconstruction is an `(ε, δ)`-PAC learner over the distributions realizable by `C`
@@ -305,16 +340,13 @@ theorem isPACLearnerFor (κ : SampleCompressionScheme C k)
   refine ⟨κ.learner, fun D _ hD => ?_⟩
   rw [IsRealizableBy.optimalError_eq_zero hD, zero_add]
   refine (κ.measure_pi_lt_error_learner_le hκ hD m _).trans ?_
-  have hε : ε.val ≤ 1 := ε.property.2.le
   have hm' : ((m + 1) ^ k : ℝ≥0) * (1 - ε.val) ^ (m - k) ≤ δ.val := by
     rw [← NNReal.coe_le_coe]
-    push_cast [NNReal.coe_sub hε]
+    push_cast [NNReal.coe_sub ε.property.2.le]
     exact hm
-  calc (((m + 1) ^ k : ℕ) : ℝ≥0∞) * (1 - (ε.val : ℝ≥0∞)) ^ (m - k)
-      = (((m + 1) ^ k * (1 - ε.val) ^ (m - k) : ℝ≥0) : ℝ≥0∞) := by
-        push_cast [ENNReal.coe_sub]
-        rfl
-    _ ≤ δ.val := ENNReal.coe_le_coe.2 hm'
+  simpa only [ENNReal.coe_mul, ENNReal.coe_pow, ENNReal.coe_add, ENNReal.coe_natCast,
+    ENNReal.coe_one, ENNReal.coe_sub, Nat.cast_pow, Nat.cast_add, Nat.cast_one] using
+    ENNReal.coe_le_coe.2 hm'
 
 /-- The compression bound in logarithmic form: the learner of a scheme of size `k` with
 measurable reconstruction is an `(ε, δ)`-PAC learner over the distributions realizable by `C`
@@ -325,20 +357,20 @@ theorem isPACLearnerFor_of_log_le (κ : SampleCompressionScheme C k)
     IsPACLearnerFor m ε δ C (realizableDistributions C) := by
   refine κ.isPACLearnerFor hκ ?_
   have hδ : (0 : ℝ) < δ.val := by exact_mod_cast δ.property.1
-  have hsub : (1 - (ε.val : ℝ)) ^ (m - k) ≤ Real.exp (-(ε.val * (m - k : ℕ))) :=
-    Real.one_sub_pow_le_exp (by exact_mod_cast ε.property.2.le) (by rw [mul_comm])
-  exact (mul_le_mul_of_nonneg_left hsub (by positivity)).trans (by real_log [hm])
+  exact (mul_le_mul_of_nonneg_left
+    (Real.one_sub_pow_le_exp (by exact_mod_cast ε.property.2.le) (by rw [mul_comm]))
+    (by positivity)).trans (by real_log [hm])
 
 /-- For `0 < r < 1`, `(m + 1) ^ k r ^ (m - k) ≤ δ` for some `m`. -/
 private theorem exists_pow_mul_pow_le (k : ℕ) {r δ : ℝ} (hr0 : 0 < r) (hr1 : r < 1)
     (hδ : 0 < δ) : ∃ m : ℕ, ((m : ℝ) + 1) ^ k * r ^ (m - k) ≤ δ := by
-  have hlim : Tendsto (fun n : ℕ => ((n + (k + 1) : ℕ) : ℝ) ^ k * r ^ (n + (k + 1)))
-      atTop (𝓝 0) :=
-    (tendsto_pow_const_mul_const_pow_of_abs_lt_one k (by rwa [abs_of_pos hr0])).comp
-      (tendsto_add_atTop_nat (k + 1))
-  have hlim' := hlim.const_mul (r ^ (k + 1))⁻¹
-  rw [mul_zero] at hlim'
-  obtain ⟨n, hn⟩ := (hlim'.eventually (ge_mem_nhds hδ)).exists
+  have hlim : Tendsto
+      (fun n : ℕ => ((n + (k + 1) : ℕ) : ℝ) ^ k * r ^ (n + (k + 1)) * (r ^ (k + 1))⁻¹)
+      atTop (𝓝 0) := by
+    simpa only [Function.comp_def, zero_mul] using
+      ((tendsto_pow_const_mul_const_pow_of_abs_lt_one k (by rwa [abs_of_pos hr0])).comp
+        (tendsto_add_atTop_nat (k + 1))).mul_const (r ^ (k + 1))⁻¹
+  obtain ⟨n, hn⟩ := (hlim.eventually (ge_mem_nhds hδ)).exists
   refine ⟨n + k, le_of_eq_of_le ?_ hn⟩
   have hrk : r ^ (k + 1) ≠ 0 := pow_ne_zero _ hr0.ne'
   simp only [Nat.add_sub_cancel]
@@ -352,9 +384,8 @@ learnable in the realizable setting [LittlestoneWarmuth1986]. -/
 theorem isPACLearnable (κ : SampleCompressionScheme C k)
     (hκ : MeasurableReconstruction κ.reconstruct) :
     IsPACLearnable C (realizableDistributions C) := fun ε δ => by
-  have hε0 : (0 : ℝ) < 1 - ε.val := sub_pos.2 (by exact_mod_cast ε.property.2)
-  have hε1 : 1 - (ε.val : ℝ) < 1 := sub_lt_self _ (by exact_mod_cast ε.property.1)
-  obtain ⟨m, hm⟩ := exists_pow_mul_pow_le k hε0 hε1 (by exact_mod_cast δ.property.1)
+  obtain ⟨m, hm⟩ := exists_pow_mul_pow_le k (sub_pos.2 (by exact_mod_cast ε.property.2))
+    (sub_lt_self _ (by exact_mod_cast ε.property.1)) (by exact_mod_cast δ.property.1)
   exact ⟨m, κ.isPACLearnerFor hκ hm⟩
 
 end SampleCompressionScheme

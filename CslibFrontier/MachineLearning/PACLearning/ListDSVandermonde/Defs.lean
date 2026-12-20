@@ -113,35 +113,44 @@ theorem listOneInclusionExcess_eq {ι β : Type*} [Fintype ι] (L : ℕ) (C : Fi
   refine Finset.sum_congr rfl fun i _ => ?_
   convert rfl
 
+/-- Two functions agreeing at coordinate `i` and at every coordinate `j ≠ i` are equal. -/
+theorem eq_of_eval_eq_of_ne {ι β : Type*} {i : ι} {f g : ι → β}
+    (hi : f i = g i) (hne : ∀ j, j ≠ i → f j = g j) : f = g := by
+  funext j
+  by_cases hji : j = i
+  · subst hji
+    exact hi
+  · exact hne j hji
+
+/-- Two functions agreeing at coordinate `i` and on all other coordinates (`dropCoord i`) are
+equal. -/
+theorem eq_of_eval_eq_of_dropCoord_eq {ι β : Type*} {i : ι} {f g : ι → β}
+    (hi : f i = g i) (hdrop : dropCoord i f = dropCoord i g) : f = g :=
+  eq_of_eval_eq_of_ne hi fun j hji => congrFun hdrop ⟨j, hji⟩
+
 /-- On any subset of a `dropCoord i`-fiber, the number of functions whose `i`-th label lies in `S`
 is at most `S.card`. -/
 theorem card_filter_eval_mem_le_of_dropCoord_eq {ι β : Type*} [DecidableEq β]
     {i : ι} {u : {j : ι // j ≠ i} → β} {fib : Finset (ι → β)}
     (hfib : ∀ f ∈ fib, dropCoord i f = u) (S : Finset β) :
     (fib.filter fun f => f i ∈ S).card ≤ S.card := by
-  have hinj : Set.InjOn (fun f : ι → β => f i) ((fib.filter fun f => f i ∈ S) : Set _) := by
-    intro f₁ hf₁ f₂ hf₂ hEq
-    funext j
-    by_cases hji : j = i
-    · subst hji; exact hEq
-    · exact (congrFun (hfib f₁ (Finset.mem_filter.mp hf₁).1) ⟨j, hji⟩).trans
-        (congrFun (hfib f₂ (Finset.mem_filter.mp hf₂).1) ⟨j, hji⟩).symm
-  calc (fib.filter fun f => f i ∈ S).card
-      = ((fib.filter fun f => f i ∈ S).image fun f => f i).card :=
-          (Finset.card_image_of_injOn hinj).symm
-    _ ≤ S.card := Finset.card_le_card fun y hy => by
-          rcases Finset.mem_image.mp hy with ⟨f, hf, rfl⟩
-          exact (Finset.mem_filter.mp hf).2
+  have hinj : Set.InjOn (fun f : ι → β => f i) ((fib.filter fun f => f i ∈ S) : Set _) :=
+    fun f₁ hf₁ f₂ hf₂ hEq => eq_of_eval_eq_of_dropCoord_eq hEq
+      ((hfib f₁ (Finset.mem_filter.mp hf₁).1).trans (hfib f₂ (Finset.mem_filter.mp hf₂).1).symm)
+  rw [← Finset.card_image_of_injOn hinj]
+  exact Finset.card_le_card fun y hy => by
+    rcases Finset.mem_image.mp hy with ⟨f, hf, rfl⟩
+    exact (Finset.mem_filter.mp hf).2
 
 /-- Filtering `s.attach` by a predicate depending only on `.val` preserves cardinality. -/
 theorem card_attach_filter {α : Type*} (s : Finset α) (P : α → Prop) [DecidablePred P] :
     (s.attach.filter fun x => P x.val).card = (s.filter P).card := by
-  refine Finset.card_bij (fun x _ => x.val) ?_ ?_ ?_
-  · intro x hx; exact Finset.mem_filter.mpr ⟨x.property, (Finset.mem_filter.mp hx).2⟩
-  · intro x₁ _ x₂ _ h; exact Subtype.ext h
-  · intro x hx
-    exact ⟨⟨x, (Finset.mem_filter.mp hx).1⟩,
-      Finset.mem_filter.mpr ⟨Finset.mem_attach _ _, (Finset.mem_filter.mp hx).2⟩, rfl⟩
+  rw [← Finset.card_map ⟨Subtype.val, Subtype.val_injective⟩]
+  congr 1
+  ext x
+  simp only [Finset.mem_map, Finset.mem_filter, Finset.mem_attach, true_and,
+    Function.Embedding.coeFn_mk]
+  exact ⟨fun ⟨y, hy, hyx⟩ => hyx ▸ ⟨y.property, hy⟩, fun ⟨hx, hP⟩ => ⟨⟨x, hx⟩, hP, rfl⟩⟩
 
 /-- Expected `L`-list error of a deterministic learner `A` on target `c` under a discrete
 distribution `p : α → ℝ` supported on `D : Finset α`. -/
@@ -202,51 +211,35 @@ theorem isListPseudoCube_one_iff_isPseudoCube {ι β : Type*} {P : Finset (ι �
     refine ⟨hPne, fun f hfP i => ?_⟩
     obtain ⟨S, hSP, hScard, hSeq⟩ := hPfib f hfP i
     obtain ⟨g₁, hg₁S, g₂, hg₂S, hne⟩ := Finset.one_lt_card.mp (by omega : 1 < S.card)
-    have hne_i : g₁ i ≠ g₂ i := by
-      intro hEq
-      apply hne
-      funext j
-      by_cases hji : j = i
-      · subst hji; exact hEq
-      · exact (hSeq g₁ hg₁S j hji).trans (hSeq g₂ hg₂S j hji).symm
+    have hne_i : g₁ i ≠ g₂ i := fun hEq =>
+      hne (eq_of_eval_eq_of_ne hEq fun j hji =>
+        (hSeq g₁ hg₁S j hji).trans (hSeq g₂ hg₂S j hji).symm)
     by_cases h1 : g₁ i ≠ f i
     · exact ⟨g₁, hSP hg₁S, h1, hSeq g₁ hg₁S⟩
-    · have h2 : g₂ i ≠ f i := fun heq => hne_i ((not_ne_iff.mp h1).trans heq.symm)
-      exact ⟨g₂, hSP hg₂S, h2, hSeq g₂ hg₂S⟩
+    · exact ⟨g₂, hSP hg₂S, fun heq => hne_i ((not_ne_iff.mp h1).trans heq.symm), hSeq g₂ hg₂S⟩
   · rintro ⟨hPne, hPnbr⟩
     refine ⟨hPne, fun f hfP i => ?_⟩
     obtain ⟨g, hgP, hgi, hgj⟩ := hPnbr f hfP i
-    have hfg : f ≠ g := fun h => hgi (congrFun h.symm i)
-    refine ⟨{f, g}, Finset.insert_subset hfP (Finset.singleton_subset_iff.mpr hgP), ?_, ?_⟩
-    · rw [Finset.card_pair hfg]
-    · intro h hh j hji
-      rcases Finset.mem_insert.mp hh with rfl | hh'
-      · rfl
-      · rcases Finset.mem_singleton.mp hh' with rfl
-        exact hgj j hji
+    refine ⟨{f, g}, Finset.insert_subset hfP (Finset.singleton_subset_iff.mpr hgP),
+      by rw [Finset.card_pair fun h => hgi (congrFun h.symm i)], fun h hh j hji => ?_⟩
+    rcases Finset.mem_insert.mp hh with rfl | hh'
+    · rfl
+    · exact (Finset.mem_singleton.mp hh') ▸ hgj j hji
 
 /-- `1`-list DS shattering coincides with canonical `DSShatters` on finite sets. -/
 theorem listDSShatters_one_iff_dsShatters {α β : Type*} {C : ConceptClass α β} {W : Finset α} :
-    ListDSShatters 1 C W ↔ DSShatters C ↑W := by
-  constructor
-  · rintro ⟨P, hPcube, hPmem⟩
-    refine ⟨P, fun f hf => ?_, isListPseudoCube_one_iff_isPseudoCube.mp hPcube⟩
-    obtain ⟨c, hcC, hcf⟩ := hPmem f (Finset.mem_coe.mp hf)
-    exact ⟨c, hcC, funext hcf⟩
-  · rintro ⟨P, hPsub, hPcube⟩
-    refine ⟨P, isListPseudoCube_one_iff_isPseudoCube.mpr hPcube, fun f hf => ?_⟩
-    obtain ⟨c, hcC, hcf⟩ := hPsub (Finset.mem_coe.mpr hf)
-    exact ⟨c, hcC, fun x => congrFun hcf x⟩
+    ListDSShatters 1 C W ↔ DSShatters C ↑W :=
+  ⟨fun ⟨P, hPcube, hPmem⟩ => ⟨P, fun f hf =>
+      let ⟨c, hcC, hcf⟩ := hPmem f (Finset.mem_coe.mp hf)
+      ⟨c, hcC, funext hcf⟩, isListPseudoCube_one_iff_isPseudoCube.mp hPcube⟩,
+   fun ⟨P, hPsub, hPcube⟩ => ⟨P, isListPseudoCube_one_iff_isPseudoCube.mpr hPcube, fun _ hf =>
+      let ⟨c, hcC, hcf⟩ := hPsub (Finset.mem_coe.mpr hf)
+      ⟨c, hcC, congrFun hcf⟩⟩⟩
 
 /-- `HasListDSDimLe 1 d C` is equivalent to `dsDim C ≤ d`. -/
 theorem hasListDSDimLe_one_iff_dsDim_le {α β : Type*} {d : ℕ} {C : ConceptClass α β} :
     HasListDSDimLe 1 d C ↔ dsDim C ≤ d := by
-  rw [HasListDSDimLe, dsDim_le_iff]
-  constructor
-  · intro h W hW
-    exact Nat.cast_le.mpr (h W (listDSShatters_one_iff_dsShatters.mpr hW))
-  · intro h W hW
-    exact Nat.cast_le.mp (h W (listDSShatters_one_iff_dsShatters.mp hW))
+  simp only [HasListDSDimLe, dsDim_le_iff, listDSShatters_one_iff_dsShatters, Nat.cast_le]
 
 /-! ### Shared combinatorial and pseudo-cube helpers -/
 
@@ -256,41 +249,55 @@ theorem sum_filter_card_le_eq_sum_range {ι : Type*} [Fintype ι]
     ∑ A ∈ (Finset.univ : Finset (Finset ι)).filter (fun A => A.card ≤ k), g A.card =
       ∑ r ∈ Finset.range (k + 1), (Fintype.card ι).choose r * g r := by
   classical
-  have hfib : (Finset.univ : Finset (Finset ι)).filter (fun A => A.card ≤ k) =
-      (Finset.range (k + 1)).biUnion
-        (fun r => (Finset.univ : Finset (Finset ι)).filter (fun A => A.card = r)) := by
+  rw [← Finset.sum_fiberwise_of_maps_to (g := Finset.card) (t := Finset.range (k + 1))
+    fun _ hA => Finset.mem_range.2 (Nat.lt_succ_of_le (Finset.mem_filter.1 hA).2)]
+  refine Finset.sum_congr rfl fun r hr => ?_
+  have hEq : ((Finset.univ : Finset (Finset ι)).filter fun A => A.card ≤ k).filter
+      (fun A => A.card = r) = Finset.powersetCard r Finset.univ := by
     ext A
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_biUnion,
-      Finset.mem_range, Nat.lt_succ_iff]
-    exact ⟨fun h => ⟨A.card, h, rfl⟩, fun ⟨_, hr, hEq⟩ => hEq ▸ hr⟩
-  rw [hfib, Finset.sum_biUnion]
-  · refine Finset.sum_congr rfl fun r _ => ?_
-    have hconst : ∑ A ∈ (Finset.univ : Finset (Finset ι)).filter (fun A => A.card = r), g A.card =
-        ∑ _A ∈ (Finset.univ : Finset (Finset ι)).filter (fun A => A.card = r), g r :=
-      Finset.sum_congr rfl fun A hA => by rw [(Finset.mem_filter.mp hA).2]
-    rw [hconst, Finset.sum_const, smul_eq_mul]
-    have hcard_r : ((Finset.univ : Finset (Finset ι)).filter (fun A => A.card = r)).card =
-        (Fintype.card ι).choose r := by
-      have hEq : (Finset.univ : Finset (Finset ι)).filter (fun A => A.card = r) =
-          Finset.powersetCard r (Finset.univ : Finset ι) := by
-        ext A
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_powersetCard,
-          Finset.subset_univ]
-      rw [hEq, Finset.card_powersetCard, Finset.card_univ]
-    rw [hcard_r]
-  · intro r₁ _ r₂ _ hne
-    refine Finset.disjoint_left.mpr fun A h1 h2 =>
-      hne ((Finset.mem_filter.mp h1).2.symm.trans (Finset.mem_filter.mp h2).2)
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_powersetCard,
+      Finset.subset_univ, and_iff_right_iff_imp]
+    intro h
+    exact h ▸ Nat.lt_succ_iff.1 (Finset.mem_range.1 hr)
+  rw [Finset.sum_congr rfl fun A hA => by rw [(Finset.mem_filter.1 hA).2],
+    Finset.sum_const, smul_eq_mul, hEq, Finset.card_powersetCard, Finset.card_univ]
 
 /-- For `k < n`, the truncated binomial sum `∑_{r ≤ k} C(n, r)` is strictly less than `2 ^ n`. -/
 theorem sum_range_choose_lt_two_pow {n k : ℕ} (hk : k < n) :
-    ∑ r ∈ Finset.range (k + 1), n.choose r < 2 ^ n := by
-  rw [← Nat.sum_range_choose n]
-  exact Finset.sum_lt_sum_of_subset (Finset.range_mono (by omega))
-    (Finset.mem_range.mpr (Nat.lt_succ_self n))
-    (by simp only [Finset.mem_range]; omega)
-    (by simp only [Nat.choose_self, Nat.zero_lt_one])
-    (fun _ _ _ => Nat.zero_le _)
+    ∑ r ∈ Finset.range (k + 1), n.choose r < 2 ^ n :=
+  (Nat.sum_range_choose n) ▸ Finset.sum_lt_sum_of_subset (Finset.range_mono (by omega))
+    (Finset.mem_range.mpr (Nat.lt_succ_self n)) (Finset.mem_range.not.mpr (by omega))
+    (by simp only [Nat.choose_self, Nat.zero_lt_one]) fun _ _ _ => Nat.zero_le _
+
+/-- On any finite coordinate set `ι` and label type `β` with `L + 1 ≤ |β|`, the full cube
+`Finset.univ : Finset (ι → β)` is an `(L + 1)`-pseudo-cube. -/
+theorem isListPseudoCube_univ {ι β : Type*} [Fintype ι] [DecidableEq ι] [Fintype β]
+    {L : ℕ} (hβ : L + 1 ≤ Fintype.card β) :
+    IsListPseudoCube L (Finset.univ : Finset (ι → β)) := by
+  classical
+  have : Nonempty β := Fintype.card_pos_iff.mp (by omega)
+  refine ⟨Finset.univ_nonempty, fun f _ i =>
+    ⟨Finset.univ.image (Function.update f i), Finset.subset_univ _, ?_, fun g hg j hji => ?_⟩⟩
+  · rw [Finset.card_image_of_injective _ fun _ _ h => by
+      simpa only [Function.update_self] using congrFun h i, Finset.card_univ]
+    exact hβ
+  · rcases Finset.mem_image.mp hg with ⟨y, _, rfl⟩
+    exact Function.update_of_ne hji y f
+
+private theorem isListPseudoCube_image_precomp {ι κ β : Type*} [DecidableEq (κ → β)] {L : ℕ}
+    {P : Finset (ι → β)} (hP : IsListPseudoCube L P) {e : κ → ι} (he : Function.Injective e) :
+    IsListPseudoCube L (P.image (· ∘ e)) := by
+  classical
+  refine ⟨hP.1.image _, fun u hu k => ?_⟩
+  rcases Finset.mem_image.mp hu with ⟨f, hfP, rfl⟩
+  obtain ⟨S, hSP, hScard, hSeq⟩ := hP.2 f hfP (e k)
+  have hinjS : Set.InjOn (· ∘ e) (S : Set (ι → β)) := fun g₁ hg₁ g₂ hg₂ hEq =>
+    eq_of_eval_eq_of_ne (congrFun hEq k) fun j hje =>
+      (hSeq g₁ hg₁ j hje).trans (hSeq g₂ hg₂ j hje).symm
+  refine ⟨S.image (· ∘ e), Finset.image_subset_image hSP,
+    by rwa [Finset.card_image_of_injOn hinjS], fun v hv k' hk' => ?_⟩
+  rcases Finset.mem_image.mp hv with ⟨g, hgS, rfl⟩
+  exact hSeq g hgS (e k') (he.ne hk')
 
 /-- Transfer of `L`-DS shattering forward along any coordinate embedding `e : κ ↪ α`. -/
 theorem listDSShatters_map_of_embedding {κ α β : Type*} {L : ℕ}
@@ -299,59 +306,40 @@ theorem listDSShatters_map_of_embedding {κ α β : Type*} {L : ℕ}
     (hW : ListDSShatters L U W) :
     ListDSShatters L C (W.map e) := by
   classical
-  rcases hW with ⟨P, ⟨hPne, hPfib⟩, hPmem⟩
-  let W' : Finset α := W.map e
-  let eqv : W ≃ W' :=
+  rcases hW with ⟨P, hPcube, hPmem⟩
+  let eqv : W ≃ W.map e :=
     { toFun := fun x => ⟨e x.val, Finset.mem_map.mpr ⟨x.val, x.property, rfl⟩⟩
       invFun := fun y =>
-        ⟨(Finset.mem_map.mp y.property).choose,
-          (Finset.mem_map.mp y.property).choose_spec.1⟩
-      left_inv := fun x => by
-        apply Subtype.ext
-        have hmem : e x.val ∈ W.map e := Finset.mem_map.mpr ⟨x.val, x.property, rfl⟩
-        exact e.injective (Finset.mem_map.mp hmem).choose_spec.2
-      right_inv := fun y => by
-        apply Subtype.ext
-        exact (Finset.mem_map.mp y.property).choose_spec.2 }
-  have heqv_val : ∀ y : W', e (eqv.symm y).val = y.val := fun y =>
-    (Finset.mem_map.mp y.property).choose_spec.2
-  let mapFn : (W → β) → (W' → β) := fun f y => f (eqv.symm y)
-  have hinj : Function.Injective mapFn := by
-    intro f₁ f₂ h
-    funext x
-    simpa only [mapFn, Equiv.symm_apply_apply] using congrFun h (eqv x)
-  refine ⟨P.image mapFn, ⟨hPne.image _, fun f' hf' y => ?_⟩, fun f' hf' => ?_⟩
-  · rcases Finset.mem_image.mp hf' with ⟨f, hfP, rfl⟩
-    obtain ⟨S, hSP, hScard, hSeq⟩ := hPfib f hfP (eqv.symm y)
-    refine ⟨S.image mapFn, Finset.image_subset_image hSP, ?_, fun g' hg' w hw => ?_⟩
-    · rwa [Finset.card_image_of_injective _ hinj]
-    · rcases Finset.mem_image.mp hg' with ⟨g, hgS, rfl⟩
-      refine hSeq g hgS (eqv.symm w) fun h => hw ?_
-      simpa only [Equiv.apply_symm_apply] using congrArg eqv h
-  · rcases Finset.mem_image.mp hf' with ⟨f, hfP, rfl⟩
-    obtain ⟨u, huU, huf⟩ := hPmem f hfP
-    obtain ⟨c, hcC, hcu⟩ := hUC u huU
-    refine ⟨c, hcC, fun y => ?_⟩
-    rw [← heqv_val y, hcu, huf]
+        ⟨(Finset.mem_map.mp y.property).choose, (Finset.mem_map.mp y.property).choose_spec.1⟩
+      left_inv := fun x => Subtype.ext <|
+        e.injective (Finset.mem_map.mp (Finset.mem_map.mpr ⟨x.val, x.property, rfl⟩)).choose_spec.2
+      right_inv := fun y => Subtype.ext (Finset.mem_map.mp y.property).choose_spec.2 }
+  refine ⟨P.image (· ∘ eqv.symm), isListPseudoCube_image_precomp hPcube eqv.symm.injective,
+    fun f' hf' => ?_⟩
+  rcases Finset.mem_image.mp hf' with ⟨f, hfP, rfl⟩
+  obtain ⟨u, huU, huf⟩ := hPmem f hfP
+  obtain ⟨c, hcC, hcu⟩ := hUC u huU
+  exact ⟨c, hcC, fun y =>
+    (congrArg c (Finset.mem_map.mp y.property).choose_spec.2).symm.trans
+      ((hcu _).trans (huf (eqv.symm y)))⟩
 
 /-- Dropping coordinate `i` does not increase `L`-list DS dimension. -/
 theorem hasListDSDimLe_image_dropCoord {ι β : Type*}
     {L d : ℕ} {C : Finset (ι → β)} (hC : HasListDSDimLe L d (↑C : ConceptClass ι β)) (i : ι)
     [DecidableEq ({j : ι // j ≠ i} → β)] :
-    HasListDSDimLe L d (↑(C.image (dropCoord i)) : ConceptClass {j : ι // j ≠ i} β) := by
-  intro W hW
-  have hsh := listDSShatters_map_of_embedding ⟨Subtype.val, Subtype.val_injective⟩
-    (fun u hu => by
-      rcases Finset.mem_image.mp (Finset.mem_coe.mp hu) with ⟨c, hcC, rfl⟩
-      exact ⟨c, Finset.mem_coe.mpr hcC, fun _ => rfl⟩) hW
-  simpa only [Finset.card_map] using hC _ hsh
+    HasListDSDimLe L d (↑(C.image (dropCoord i)) : ConceptClass {j : ι // j ≠ i} β) :=
+  fun _ hW => by
+  simpa only [Finset.card_map] using hC _ <|
+    listDSShatters_map_of_embedding ⟨Subtype.val, Subtype.val_injective⟩
+      (fun u hu => by
+        rcases Finset.mem_image.mp (Finset.mem_coe.mp hu) with ⟨c, hcC, rfl⟩
+        exact ⟨c, Finset.mem_coe.mpr hcC, fun _ => rfl⟩) hW
 
 /-- Active labels of a coordinate projection lie inside the active labels of `C`. -/
 theorem activeLabels_image_dropCoord_subset {ι β : Type*} [Fintype ι] [DecidableEq ι]
     [DecidableEq β] (C : Finset (ι → β)) (i : ι) [DecidableEq ({j : ι // j ≠ i} → β)] :
-    activeLabels (C.image (dropCoord i)) ⊆ activeLabels C := by
-  intro y hy
-  rcases Finset.mem_biUnion.mp hy with ⟨u, hu, hyu⟩
+    activeLabels (C.image (dropCoord i)) ⊆ activeLabels C := fun _ hy => by
+  rcases Finset.mem_biUnion.mp hy with ⟨_, hu, hyu⟩
   rcases Finset.mem_image.mp hu with ⟨c, hcC, rfl⟩
   rcases Finset.mem_image.mp hyu with ⟨j, _, rfl⟩
   exact Finset.mem_biUnion.mpr ⟨c, hcC, Finset.mem_image.mpr ⟨j.val, Finset.mem_univ _, rfl⟩⟩
@@ -361,75 +349,40 @@ theorem listDSShatters_univ_of_isListPseudoCube {ι β : Type*} [Fintype ι]
     {L : ℕ} {C P : Finset (ι → β)} (hPC : P ⊆ C) (hP : IsListPseudoCube L P) :
     ListDSShatters L (↑C : ConceptClass ι β) Finset.univ := by
   classical
-  let U : Finset ι := Finset.univ
-  let mapFn : (ι → β) → (U → β) := fun f x => f x.val
-  have hinj : Function.Injective mapFn := fun f₁ f₂ h =>
-    funext fun i => congrFun h ⟨i, Finset.mem_univ i⟩
-  refine ⟨P.image mapFn, ⟨hP.1.image _, fun f' hf' x => ?_⟩, fun f' hf' => ?_⟩
-  · rcases Finset.mem_image.mp hf' with ⟨f, hfP, rfl⟩
-    obtain ⟨S, hSP, hScard, hSeq⟩ := hP.2 f hfP x.val
-    refine ⟨S.image mapFn, Finset.image_subset_image hSP, ?_, fun g' hg' y hy => ?_⟩
-    · rwa [Finset.card_image_of_injective _ hinj]
-    · rcases Finset.mem_image.mp hg' with ⟨g, hgS, rfl⟩
-      exact hSeq g hgS y.val (fun h => hy (Subtype.ext h))
-  · rcases Finset.mem_image.mp hf' with ⟨f, hfP, rfl⟩
-    exact ⟨f, Finset.mem_coe.mpr (hPC hfP), fun _ => rfl⟩
+  refine ⟨P.image (· ∘ Subtype.val), isListPseudoCube_image_precomp hP Subtype.val_injective,
+    fun f' hf' => ?_⟩
+  rcases Finset.mem_image.mp hf' with ⟨f, hfP, rfl⟩
+  exact ⟨f, Finset.mem_coe.mpr (hPC hfP), fun _ => rfl⟩
 
 /-- Dropping any coordinate of an `(L + 1)`-pseudo-cube preserves `IsListPseudoCube`. -/
 theorem IsListPseudoCube.image_dropCoord {ι β : Type*} {L : ℕ} {P : Finset (ι → β)}
     (hP : IsListPseudoCube L P) (i : ι) [DecidableEq ({j : ι // j ≠ i} → β)] :
-    IsListPseudoCube L (P.image (dropCoord i)) := by
-  classical
-  refine ⟨hP.1.image _, fun u hu j => ?_⟩
-  rcases Finset.mem_image.mp hu with ⟨f, hfP, rfl⟩
-  obtain ⟨S, hSP, hScard, hSeq⟩ := hP.2 f hfP j.val
-  have hinjS : Set.InjOn (dropCoord i) (S : Set (ι → β)) := by
-    intro g₁ hg₁ g₂ hg₂ hEq
-    funext k
-    by_cases hkj : k = j.val
-    · subst hkj
-      simpa only [dropCoord] using congrFun hEq j
-    · exact (hSeq g₁ hg₁ k hkj).trans (hSeq g₂ hg₂ k hkj).symm
-  refine ⟨S.image (dropCoord i), Finset.image_subset_image hSP, ?_, fun v hv k hk => ?_⟩
-  · rwa [Finset.card_image_of_injOn hinjS]
-  · rcases Finset.mem_image.mp hv with ⟨g, hgS, rfl⟩
-    exact hSeq g hgS k.val (fun h => hk (Subtype.ext h))
+    IsListPseudoCube L (P.image (dropCoord i)) :=
+  isListPseudoCube_image_precomp hP Subtype.val_injective
 
 private theorem isListPseudoCube_card_ge_aux {β : Type*} {L : ℕ} :
     ∀ n : ℕ, ∀ {ι : Type*} [Fintype ι], Fintype.card ι = n →
-      ∀ (P : Finset (ι → β)), IsListPseudoCube L P → (L + 1) ^ n ≤ P.card := by
-  intro n
-  induction n with
-  | zero =>
-    intro ι _ _ P hP
+      ∀ (P : Finset (ι → β)), IsListPseudoCube L P → (L + 1) ^ n ≤ P.card
+  | 0, _, _, _, _, hP => by
     simpa only [pow_zero, Nat.one_le_iff_ne_zero, Finset.card_ne_zero] using hP.1
-  | succ m ih =>
-    intro ι _ hcard P hP
+  | m + 1, ι, _, hcard, P, hP => by
     classical
     obtain ⟨i₀⟩ : Nonempty ι := Fintype.card_pos_iff.mp (by omega)
-    let ι' := {j : ι // j ≠ i₀}
-    have hcard' : Fintype.card ι' = m := by
-      have h1 := Fintype.card_subtype_compl (fun j : ι => j = i₀)
-      have h2 : Fintype.card {j : ι // j = i₀} = 1 := Fintype.card_unique
-      change Fintype.card {j : ι // ¬ j = i₀} = m
-      omega
-    let P' : Finset (ι' → β) := P.image (dropCoord i₀)
-    have hP'cube : IsListPseudoCube L P' := hP.image_dropCoord i₀
-    have hfib_ge : ∀ u ∈ P', L + 1 ≤ (P.filter fun f => dropCoord i₀ f = u).card := by
-      intro u hu
+    let P' := P.image (dropCoord i₀)
+    have hfib_ge : ∀ u ∈ P', L + 1 ≤ (P.filter fun f => dropCoord i₀ f = u).card := fun u hu => by
       rcases Finset.mem_image.mp hu with ⟨f, hfP, rfl⟩
       obtain ⟨S, hSP, hScard, hSeq⟩ := hP.2 f hfP i₀
-      have hsub : S ⊆ P.filter (fun g => dropCoord i₀ g = dropCoord i₀ f) := fun g hgS =>
+      exact hScard.trans <| Finset.card_le_card fun g hgS =>
         Finset.mem_filter.mpr ⟨hSP hgS, funext fun j => hSeq g hgS j.val j.property⟩
-      exact hScard.trans (Finset.card_le_card hsub)
-    calc (L + 1) ^ (m + 1)
-        = (L + 1) ^ m * (L + 1) := by ring
-      _ ≤ P'.card * (L + 1) := Nat.mul_le_mul_right (L + 1) (ih hcard' P' hP'cube)
+    calc (L + 1) ^ (m + 1) = (L + 1) ^ m * (L + 1) := by ring
+      _ ≤ P'.card * (L + 1) := Nat.mul_le_mul_right _ <|
+          isListPseudoCube_card_ge_aux m (by
+            simp only [ne_eq, Fintype.card_subtype_compl, Fintype.card_unique, hcard]
+            omega) P' (hP.image_dropCoord i₀)
       _ = ∑ _u ∈ P', (L + 1) := by rw [Finset.sum_const, smul_eq_mul]
       _ ≤ ∑ u ∈ P', (P.filter fun f => dropCoord i₀ f = u).card := Finset.sum_le_sum hfib_ge
-      _ = P.card :=
-          (Finset.card_eq_sum_card_fiberwise (f := dropCoord i₀) (s := P) (t := P')
-            fun f hf => Finset.mem_image_of_mem _ hf).symm
+      _ = P.card := (Finset.card_eq_sum_card_fiberwise
+          fun f hf => Finset.mem_image_of_mem _ hf).symm
 
 /-- Every `(L + 1)`-pseudo-cube on a finite coordinate set `ι` has at least `(L + 1) ^ |ι|`
 elements (generalizing `IsPseudoCube.two_pow_card_le_card`). -/

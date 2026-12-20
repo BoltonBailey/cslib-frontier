@@ -103,43 +103,34 @@ private theorem card_filter_exists_le_sum_mul_signVal_le {ι : Type*} {m : ℕ} 
     (hE : 𝔼 σ : Fin m → Bool, ⨆ j, ∑ i, b j i * signVal (σ i) ≤ m * ε / 4) :
     (#{σ : Fin m → Bool | ∃ j, m * ε / 2 ≤ ∑ i, b j i * signVal (σ i)} : ℝ) ≤
       2 ^ m * Real.exp (-(m * ε ^ 2 / 32)) := by
-  set F : (Fin m → Bool) → ℝ := fun σ => ⨆ j, ∑ i, b j i * signVal (σ i) with hFdef
-  have hbdd (σ : Fin m → Bool) : BddAbove (Set.range fun j => ∑ i, b j i * signVal (σ i)) := by
-    refine ⟨m, ?_⟩
-    rintro _ ⟨j, rfl⟩
-    calc ∑ i, b j i * signVal (σ i) ≤ ∑ _i : Fin m, (1 : ℝ) := Finset.sum_le_sum fun i _ =>
-          calc b j i * signVal (σ i) ≤ |b j i * signVal (σ i)| := le_abs_self _
-            _ = |b j i| := by rw [abs_mul, abs_signVal, mul_one]
-            _ ≤ 1 := hb j i
-      _ = m := by simp
-  -- Changing one sign changes the maximal correlation by at most `2`.
+  set F : (Fin m → Bool) → ℝ := fun σ => ⨆ j, ∑ i, b j i * signVal (σ i)
+  have hbdd (σ : Fin m → Bool) : BddAbove (Set.range fun j => ∑ i, b j i * signVal (σ i)) :=
+    ⟨m, by
+      rintro _ ⟨j, rfl⟩
+      exact (Finset.sum_le_sum fun i _ => (le_abs_self _).trans <| by
+        simpa only [abs_mul, abs_signVal, mul_one] using hb j i).trans_eq (by simp)⟩
   have hF : Probability.HasBoundedDifferences (α := fun _ : Fin m => Bool) F fun _ => 2 :=
     Probability.HasBoundedDifferences.ciSup (fun _ => by norm_num)
       (fun j => Probability.hasBoundedDifferences_sum (α := fun _ : Fin m => Bool)
         (score := fun i c => b j i * signVal c) fun i c c' => by
           rw [← mul_sub, abs_mul]
-          calc |b j i| * |signVal c - signVal c'| ≤ 1 * 2 := by
-                gcongr
-                · exact hb j i
-                · cases c <;> cases c' <;> norm_num [signVal]
-            _ = 2 := one_mul 2) hbdd
+          refine (mul_le_mul (hb j i) ?_ (abs_nonneg _) zero_le_one).trans_eq (one_mul 2)
+          cases c <;> cases c' <;> norm_num [signVal]) hbdd
   rcases Nat.eq_zero_or_pos m with rfl | hm
   · simp only [Nat.cast_zero, zero_mul, pow_zero, zero_div, neg_zero, Real.exp_zero, mul_one]
     exact_mod_cast (Finset.card_le_univ _).trans_eq (by simp)
   have hsum : ∑ _i : Fin m, (2 : ℝ) ^ 2 = m * 4 := by
     rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
     norm_num
-  have hsum_pos : 0 < ∑ _i : Fin m, (2 : ℝ) ^ 2 := by rw [hsum]; positivity
-  have hmc := card_filter_expect_add_le_le hF hsum_pos (t := m * ε / 4) (by positivity)
-  have hexp : 2 * ((m : ℝ) * ε / 4) ^ 2 / (m * 4) = m * ε ^ 2 / 32 := by
-    have : (0 : ℝ) < m := Nat.cast_pos.2 hm
-    field_simp
-    ring
-  rw [hsum, Fintype.card_fin, hexp] at hmc
-  refine (Nat.cast_le.2 (Finset.card_le_card fun σ hσ => ?_)).trans hmc
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hσ ⊢
-  obtain ⟨j, hj⟩ := hσ
-  linarith [le_ciSup (hbdd σ) j]
+  have hmc := card_filter_expect_add_le_le hF (hsum ▸ by positivity) (t := m * ε / 4)
+    (by positivity)
+  rw [hsum, Fintype.card_fin, show 2 * ((m : ℝ) * ε / 4) ^ 2 / (m * 4) = m * ε ^ 2 / 32 by
+    field_simp [Nat.cast_ne_zero.mpr hm.ne']
+    ring] at hmc
+  exact (Nat.cast_le.2 (Finset.card_le_card fun σ hσ => by
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hσ ⊢
+    obtain ⟨j, hj⟩ := hσ
+    linarith [le_ciSup (hbdd σ) j])).trans hmc
 
 open Classical in
 /-- **Counting bad swaps by chaining**: if every finite set shattered by `G` has at most `d` points
@@ -153,10 +144,8 @@ theorem card_filter_swapSamples_exists_le_abs_le {Z : Type*} {G : ConceptClass Z
         |((Finset.univ.filter fun i => g ((swapSamples σ z).1 i) = true).card : ℝ) -
           (Finset.univ.filter fun i => g ((swapSamples σ z).2 i) = true).card|} : ℝ) ≤
       2 ^ m * (2 * Real.exp (-(m * ε ^ 2 / 32))) := by
-  set x : Fin (m + m) → Z := Fin.append z.1 z.2 with hx
+  set x : Fin (m + m) → Z := Fin.append z.1 z.2
   set a : (Z → Bool) → Fin m → ℝ := fun g i => ((g (z.1 i)).toNat : ℝ) - (g (z.2 i)).toNat
-    with ha
-  -- After the swap `σ`, the count difference of `g` is the correlation of `a g` with the signs.
   have hkey (g : Z → Bool) (σ : Fin m → Bool) :
       ((Finset.univ.filter fun i => g ((swapSamples σ z).1 i) = true).card : ℝ) -
           (Finset.univ.filter fun i => g ((swapSamples σ z).2 i) = true).card =
@@ -164,63 +153,43 @@ theorem card_filter_swapSamples_exists_le_abs_le {Z : Type*} {G : ConceptClass Z
     simp only [← Finset.sum_boole, ← Finset.sum_sub_distrib]
     refine Finset.sum_congr rfl fun i _ => ?_
     simp only [a, fst_swapSamples_apply, snd_swapSamples_apply]
-    cases hσ : σ i <;> cases h1 : g (z.1 i) <;> cases h2 : g (z.2 i) <;>
-      simp [signVal, h1, h2]
-  -- The Hamming distance of two labelings of the double sample, split over its halves.
-  have hham (g g' : Z → Bool) : (hammingDist (fun j => g (x j)) (fun j => g' (x j)) : ℝ) =
-      ∑ i, ((if g (z.1 i) ≠ g' (z.1 i) then 1 else 0 : ℝ) +
-        if g (z.2 i) ≠ g' (z.2 i) then 1 else 0) := by
-    rw [hammingDist, Finset.card_filter]
-    push_cast
-    rw [Fin.sum_univ_add, ← Finset.sum_add_distrib]
-    simp only [x, Fin.append_left, Fin.append_right]
+    cases σ i <;> cases h1 : g (z.1 i) <;> cases h2 : g (z.2 i) <;> simp [signVal, h1, h2]
   have hb (s : ℝ) (hs : s ^ 2 = 1) (g : G) (i : Fin m) : |s * a g i| ≤ 1 :=
     (sq_le_one_iff_abs_le_one _).1 <| by
       rw [mul_pow, hs, one_mul]
       simp only [a]
       cases g.val (z.1 i) <;> cases g.val (z.2 i) <;> norm_num
-  have hnorm (s : ℝ) (hs : s ^ 2 = 1) (g : G) : ∑ i, (s * a g i) ^ 2 ≤ √m ^ 2 := by
-    rw [Real.sq_sqrt (Nat.cast_nonneg m)]
-    calc ∑ i, (s * a g i) ^ 2 ≤ ∑ _i : Fin m, (1 : ℝ) :=
-          Finset.sum_le_sum fun i _ => (sq_le_one_iff_abs_le_one _).2 (hb s hs g i)
-      _ = m := by simp
-  have hdist (s : ℝ) (hs : s ^ 2 = 1) (g g' : G) :
-      ∑ i, (s * a g i - s * a g' i) ^ 2 ≤
-        4 * √m ^ 2 / ((m + m : ℕ) : ℝ) *
-          hammingDist (fun j => g.val (x j)) (fun j => g'.val (x j)) := by
-    rcases Nat.eq_zero_or_pos m with rfl | hm
-    · simp
-    have hmR : (0 : ℝ) < m := Nat.cast_pos.2 hm
-    have h4 : 4 * (m : ℝ) / ((m + m : ℕ) : ℝ) = 2 := by
-      push_cast
-      field_simp
-      ring
-    rw [Real.sq_sqrt hmR.le, h4, hham, Finset.mul_sum]
-    refine Finset.sum_le_sum fun i _ => ?_
-    rw [← mul_sub, mul_pow, hs, one_mul]
-    simp only [a]
-    cases g.val (z.1 i) <;> cases g'.val (z.1 i) <;>
-      cases g.val (z.2 i) <;> cases g'.val (z.2 i) <;>
-      norm_num
-  -- Chaining: the expected maximal correlation is at most `32 √(m d) ≤ m ε / 4`.
   have hE (s : ℝ) (hs : s ^ 2 = 1) :
       𝔼 σ : Fin m → Bool, ⨆ g : G, ∑ i, s * a g i * signVal (σ i) ≤ m * ε / 4 := by
     refine (expect_ciSup_sum_mul_signVal_le_of_hammingDist hG x (fun (g : G) j => g.val (x j))
       (fun g => mem_restriction.2 ⟨g.val, g.property, fun _ => rfl⟩) (fun g i => s * a g i)
-      (r := √m) (Real.sqrt_nonneg _) (hnorm s hs) (hdist s hs)).trans ?_
-    have hm0 : (0 : ℝ) ≤ m := Nat.cast_nonneg m
-    have h1 : 128 * √d ≤ √m * ε := by
-      rw [← Real.sqrt_sq hε, ← Real.sqrt_mul hm0, show (128 : ℝ) = √(128 ^ 2) by
-        rw [Real.sqrt_sq (by norm_num)], ← Real.sqrt_mul (show (0 : ℝ) ≤ 128 ^ 2 by norm_num) d]
-      exact Real.sqrt_le_sqrt (by norm_num; linarith)
-    calc 32 * √m * √d = √m * (128 * √d) / 4 := by ring
-      _ ≤ √m * (√m * ε) / 4 := by gcongr
-      _ = m * ε / 4 := by rw [← mul_assoc, Real.mul_self_sqrt hm0]
-  -- McDiarmid for `a` and for `-a`.
-  have h1 := card_filter_exists_le_sum_mul_signVal_le (fun (g : G) i => 1 * a g i)
-    (hb 1 (by norm_num)) hε (hE 1 (by norm_num))
-  have h2 := card_filter_exists_le_sum_mul_signVal_le (fun (g : G) i => -1 * a g i)
-    (hb (-1) (by norm_num)) hε (hE (-1) (by norm_num))
+      (r := √m) (Real.sqrt_nonneg _)
+      (fun g => (Finset.sum_le_sum fun i _ => (sq_le_one_iff_abs_le_one _).2 (hb s hs g i)).trans_eq
+        (by simp [Real.sq_sqrt (Nat.cast_nonneg m)]))
+      (fun g g' => by
+        rcases Nat.eq_zero_or_pos m with rfl | hm0
+        · simp
+        have hmR : (0 : ℝ) < m := Nat.cast_pos.2 hm0
+        rw [Real.sq_sqrt hmR.le,
+          show 4 * (m : ℝ) / ((m + m : ℕ) : ℝ) = 2 by
+            push_cast
+            field_simp [hmR.ne']
+            ring,
+          hammingDist, Finset.card_filter, Nat.cast_sum, Fin.sum_univ_add, ← Finset.sum_add_distrib,
+          Finset.mul_sum]
+        refine Finset.sum_le_sum fun i _ => ?_
+        rw [← mul_sub, mul_pow, hs, one_mul]
+        simp only [a, x, Fin.append_left, Fin.append_right]
+        cases g.val (z.1 i) <;> cases g'.val (z.1 i) <;>
+          cases g.val (z.2 i) <;> cases g'.val (z.2 i) <;> norm_num)).trans <| by
+      have h1 : 128 * √d ≤ √m * ε :=
+        (pow_le_pow_iff_left₀ (by positivity) (by positivity) two_ne_zero).1 <| by
+          rw [mul_pow, mul_pow, Real.sq_sqrt (Nat.cast_nonneg d), Real.sq_sqrt (Nat.cast_nonneg m)]
+          linarith
+      exact (by ring : 32 * √m * √d = √m * (128 * √d) / 4).trans_le <|
+        (div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left h1 (Real.sqrt_nonneg _))
+          (by norm_num)).trans_eq <| by
+            rw [← mul_assoc, Real.mul_self_sqrt (Nat.cast_nonneg m)]
   have hsub : (Finset.univ.filter fun σ : Fin m → Bool => ∃ g ∈ G, m * ε / 2 ≤
         |((Finset.univ.filter fun i => g ((swapSamples σ z).1 i) = true).card : ℝ) -
           (Finset.univ.filter fun i => g ((swapSamples σ z).2 i) = true).card|) ⊆
@@ -230,9 +199,13 @@ theorem card_filter_swapSamples_exists_le_abs_le {Z : Type*} {G : ConceptClass Z
         ∃ g : G, m * ε / 2 ≤ ∑ i, -1 * a g i * signVal (σ i) := fun σ hσ => by
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union] at hσ ⊢
     obtain ⟨g, hg, hgap⟩ := hσ
-    rw [hkey] at hgap
-    exact (le_abs.1 hgap).imp (fun h => ⟨⟨g, hg⟩, by simpa only [one_mul] using h⟩)
+    exact (le_abs.1 (hkey g σ ▸ hgap)).imp
+      (fun h => ⟨⟨g, hg⟩, by simpa only [one_mul] using h⟩)
       (fun h => ⟨⟨g, hg⟩, by simpa only [neg_mul, one_mul, Finset.sum_neg_distrib] using h⟩)
+  have h1 := card_filter_exists_le_sum_mul_signVal_le (fun (g : G) i => 1 * a g i)
+    (hb 1 (by norm_num)) hε (hE 1 (by norm_num))
+  have h2 := card_filter_exists_le_sum_mul_signVal_le (fun (g : G) i => -1 * a g i)
+    (hb (-1) (by norm_num)) hε (hE (-1) (by norm_num))
   cast_linarith [(Finset.card_le_card hsub).trans (Finset.card_union_le _ _)]
 
 /-! ### Uniform convergence -/
@@ -256,12 +229,12 @@ theorem measure_pi_exists_le_abs_card_filter_div_sub_measure_le_exp (μ : Measur
       ENNReal.ofReal (4 * Real.exp (-(m * ε ^ 2 / 32))) := by
   by_cases hbig : 1 ≤ 4 * Real.exp (-(m * ε ^ 2 / 32))
   · exact prob_le_one.trans (ENNReal.ofReal_one ▸ ENNReal.ofReal_le_ofReal hbig)
-  have hexp : 4 * Real.exp (-(m * ε ^ 2 / 2)) ≤ 1 := by
-    linarith [Real.exp_le_exp.2 (show -(m * ε ^ 2 / 2) ≤ -(m * ε ^ 2 / 32) by
-      cast_nlinarith [sq_nonneg ε])]
-  exact (measure_pi_exists_le_abs_card_filter_div_sub_measure_le_of_card_filter_swapSamples_le μ G
-    m hε hexp (β := 2 * Real.exp (-(m * ε ^ 2 / 32)))
-    fun z => card_filter_swapSamples_exists_le_abs_le hG hε hm z).trans_eq (by congr 1; ring)
+  simpa only [← mul_assoc, show (2 : ℝ) * 2 = 4 by norm_num] using
+    measure_pi_exists_le_abs_card_filter_div_sub_measure_le_of_card_filter_swapSamples_le μ G m hε
+      (by linarith [Real.exp_le_exp.2 (show -(m * ε ^ 2 / 2) ≤ -(m * ε ^ 2 / 32) by
+        cast_nlinarith [sq_nonneg ε])])
+      (β := 2 * Real.exp (-(m * ε ^ 2 / 32)))
+      fun z => card_filter_swapSamples_exists_le_abs_le hG hε hm z
 
 end Countable
 
@@ -301,8 +274,8 @@ theorem measure_pi_not_isRepresentative_le_of_chainingSampleSize_le_of_lossClass
     (hε : 0 < ε) (hδ : 0 < δ) (hm : chainingSampleSize d ε δ ≤ m) :
     Measure.pi (fun _ : Fin m => D) {S | ¬ IsRepresentative D C ε S} ≤ ENNReal.ofReal δ := by
   rcases le_or_gt 1 δ with hδ1 | hδ1
-  · exact prob_le_one.trans (by rw [← ENNReal.ofReal_one]; exact ENNReal.ofReal_le_ofReal hδ1)
-  have hlog : 0 ≤ Real.log (4 / δ) := Real.log_nonneg (by rw [le_div_iff₀ hδ]; linarith)
+  · exact prob_le_one.trans (ENNReal.ofReal_one ▸ ENNReal.ofReal_le_ofReal hδ1)
+  have hlog : 0 ≤ Real.log (4 / δ) := Real.log_nonneg ((le_div_iff₀ hδ).2 (by linarith))
   rw [chainingSampleSize, div_le_iff₀ (by positivity)] at hm
   refine (measure_pi_not_isRepresentative_le_exp_of_lossClass D hloss hε.le
     (by cast_linarith)).trans (ENNReal.ofReal_le_ofReal ?_)
@@ -349,7 +322,7 @@ theorem IsERM.measure_pi_lt_error_le_exp (D : Measure (α × Bool)) [IsProbabili
       ENNReal.ofReal (4 * Real.exp (-(m * ε ^ 2 / 128))) := by
   refine (measure_mono fun S hS => ?_).trans
     ((measure_pi_not_isRepresentative_le_exp D hC (ε := ε / 2) (by positivity)
-      (by rw [show (m : ℝ) * (ε / 2) ^ 2 = m * ε ^ 2 / 4 by ring]; linarith)).trans_eq
+      (by linarith [show (m : ℝ) * (ε / 2) ^ 2 = m * ε ^ 2 / 4 by ring])).trans_eq
       (by rw [show (m : ℝ) * (ε / 2) ^ 2 / 32 = m * ε ^ 2 / 128 by ring]))
   exact fun hrep => (not_le.2 hS) (hrep.error_le_optimalError_add hA)
 

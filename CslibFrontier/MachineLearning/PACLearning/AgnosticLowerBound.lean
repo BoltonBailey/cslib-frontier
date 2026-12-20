@@ -108,25 +108,16 @@ private theorem one_sub_dist_ge_bhattacharyya_sq_div_two {β : Type*} [Fintype �
     (p q : PMF β) :
     Cslib.Probability.PMF.bhattacharyya p q ^ 2 / 2 ≤ 1 - dist p q := by
   set B := Cslib.Probability.PMF.bhattacharyya p q
-  have hB0 : 0 ≤ B := Cslib.Probability.PMF.bhattacharyya_nonneg p q
-  have hB1 : B ≤ 1 := Cslib.Probability.PMF.bhattacharyya_le_one p q
-  have hsq : dist p q ^ 2 ≤ 1 - B ^ 2 := by
-    have h := Cslib.Probability.PMF.dist_sq_le_hellingerSq_mul_two_sub p q
-    rw [Cslib.Probability.PMF.hellingerSq_eq_one_sub_bhattacharyya] at h
-    nlinarith
-  have hdist : dist p q ≤ 1 - B ^ 2 / 2 := by
-    have hnonneg : 0 ≤ 1 - B ^ 2 / 2 := by nlinarith
-    have hsq2 : dist p q ^ 2 ≤ (1 - B ^ 2 / 2) ^ 2 := by nlinarith
-    nlinarith [dist_nonneg (x := p) (y := q)]
-  linarith
+  have h := Cslib.Probability.PMF.dist_sq_le_hellingerSq_mul_two_sub p q
+  rw [Cslib.Probability.PMF.hellingerSq_eq_one_sub_bhattacharyya] at h
+  have hsq2 : dist p q ^ 2 ≤ (1 - B ^ 2 / 2) ^ 2 := by
+    nlinarith [Cslib.Probability.PMF.bhattacharyya_nonneg p q,
+      Cslib.Probability.PMF.bhattacharyya_le_one p q]
+  nlinarith [dist_nonneg (x := p) (y := q), Cslib.Probability.PMF.bhattacharyya_le_one p q]
 
 private theorem one_sub_sqrt_one_sub_le {u : ℝ} (hu0 : 0 ≤ u) (hu1 : u ≤ 1) :
     1 - Real.sqrt (1 - u) ≤ u := by
-  have h1u : 0 ≤ 1 - u := sub_nonneg.mpr hu1
-  have hle : 1 - u ≤ Real.sqrt (1 - u) := by
-    refine Real.le_sqrt_of_sq_le ?_
-    nlinarith
-  linarith
+  linarith [Real.le_sqrt_of_sq_le (show (1 - u) ^ 2 ≤ 1 - u by nlinarith)]
 
 private theorem measure_pi_toMeasure_eq_iid_toMeasure {β : Type*} [Finite β]
     [MeasurableSpace β] [MeasurableSingletonClass β] (p : PMF β) (m : ℕ) :
@@ -145,66 +136,46 @@ private theorem pmf_toMeasure_toReal_eq_sum_ite {β : Type*} [Fintype β]
   rw [pmf_toMeasure_apply_eq_toOuterMeasure,
     Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite]
 
-private theorem two_point_lintegral_le {Ω : Type*} [MeasurableSpace Ω] (Q : Measure Ω)
-    [IsProbabilityMeasure Q] {f₀ f₁ : Ω → ℝ≥0∞} {c δ : ℝ}
-    (hδ0 : 0 ≤ δ) (hf₀_m : AEMeasurable f₀ Q)
-    (hf₀ : ∫⁻ ω, f₀ ω ∂Q ≤ ENNReal.ofReal δ)
-    (hf₁ : ∫⁻ ω, f₁ ω ∂Q ≤ ENNReal.ofReal δ)
-    (hpt : ∀ ω, ENNReal.ofReal c ≤ f₀ ω + f₁ ω) :
-    c ≤ 2 * δ := by
-  have hint : ENNReal.ofReal c ≤ ENNReal.ofReal (2 * δ) :=
-    calc ENNReal.ofReal c
-        = ∫⁻ _ : Ω, ENNReal.ofReal c ∂Q := by rw [lintegral_const, measure_univ, mul_one]
-      _ ≤ ∫⁻ ω, (f₀ ω + f₁ ω) ∂Q := lintegral_mono hpt
-      _ = (∫⁻ ω, f₀ ω ∂Q) + ∫⁻ ω, f₁ ω ∂Q := lintegral_add_left' hf₀_m _
-      _ ≤ ENNReal.ofReal δ + ENNReal.ofReal δ := add_le_add hf₀ hf₁
-      _ = ENNReal.ofReal (2 * δ) := by
-          rw [← ENNReal.ofReal_add hδ0 hδ0, two_mul]
-  exact (ENNReal.ofReal_le_ofReal_iff (by positivity)).mp hint
-
 private theorem finset_lintegral_le {Ω ι : Type*} [MeasurableSpace Ω] (Q : Measure Ω)
     [IsProbabilityMeasure Q] [Fintype ι] {F : ι → Ω → ℝ≥0∞} {c δ : ℝ}
     (hδ0 : 0 ≤ δ) (hF_m : ∀ v, AEMeasurable (F v) Q)
     (hF : ∀ v, ∫⁻ ω, F v ω ∂Q ≤ ENNReal.ofReal δ)
     (hpt : ∀ ω, ENNReal.ofReal c ≤ ∑ v : ι, F v ω) :
-    c ≤ (Fintype.card ι : ℝ) * δ := by
-  classical
-  have hsum : ∀ t : Finset ι,
-      ∫⁻ ω, (∑ v ∈ t, F v ω) ∂Q = ∑ v ∈ t, ∫⁻ ω, F v ω ∂Q := by
-    intro t
-    induction t using Finset.induction_on with
-    | empty => simp
-    | insert a s ha ih =>
-        simp_rw [Finset.sum_insert ha]
-        rw [lintegral_add_left' (hF_m a), ih]
-  have hint : ENNReal.ofReal c ≤ ENNReal.ofReal ((Fintype.card ι : ℝ) * δ) :=
+    c ≤ (Fintype.card ι : ℝ) * δ :=
+  (ENNReal.ofReal_le_ofReal_iff (by positivity)).mp <|
     calc ENNReal.ofReal c
         = ∫⁻ _ : Ω, ENNReal.ofReal c ∂Q := by rw [lintegral_const, measure_univ, mul_one]
       _ ≤ ∫⁻ ω, (∑ v : ι, F v ω) ∂Q := lintegral_mono hpt
-      _ = ∑ v : ι, ∫⁻ ω, F v ω ∂Q := hsum Finset.univ
+      _ = ∑ v : ι, ∫⁻ ω, F v ω ∂Q := lintegral_finsetSum' Finset.univ fun v _ => hF_m v
       _ ≤ ∑ _v : ι, ENNReal.ofReal δ := Finset.sum_le_sum fun v _ => hF v
-      _ = (Fintype.card ι : ℝ≥0∞) * ENNReal.ofReal δ := by
-          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
       _ = ENNReal.ofReal ((Fintype.card ι : ℝ) * δ) := by
-          rw [ENNReal.ofReal_mul (Nat.cast_nonneg _), ENNReal.ofReal_natCast]
-  exact (ENNReal.ofReal_le_ofReal_iff (by positivity)).mp hint
+          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+            ENNReal.ofReal_mul (Nat.cast_nonneg _), ENNReal.ofReal_natCast]
+
+private theorem two_point_lintegral_le {Ω : Type*} [MeasurableSpace Ω] (Q : Measure Ω)
+    [IsProbabilityMeasure Q] {f₀ f₁ : Ω → ℝ≥0∞} {c δ : ℝ}
+    (hδ0 : 0 ≤ δ) (hf₀_m : AEMeasurable f₀ Q) (hf₁_m : AEMeasurable f₁ Q)
+    (hf₀ : ∫⁻ ω, f₀ ω ∂Q ≤ ENNReal.ofReal δ)
+    (hf₁ : ∫⁻ ω, f₁ ω ∂Q ≤ ENNReal.ofReal δ)
+    (hpt : ∀ ω, ENNReal.ofReal c ≤ f₀ ω + f₁ ω) :
+    c ≤ 2 * δ := by
+  simpa only [Fintype.card_bool, Nat.cast_ofNat] using
+    finset_lintegral_le (ι := Bool) (F := fun b => if b then f₀ else f₁) Q hδ0
+      (fun b => by cases b <;> assumption) (fun b => by cases b <;> assumption)
+      (fun ω => by simpa only [Fintype.sum_bool, ↓reduceIte, Bool.false_eq_true] using hpt ω)
 
 private theorem eval_eq_bool_of_inter_eq {α : Type*} {c : α → Bool} {W T : Set α}
     (h : c ⁻¹' {true} ∩ W = T) {x : α} (hx : x ∈ W) :
     (c x = true) ↔ x ∈ T := by
-  have hmem := congrArg (x ∈ ·) h
   simpa only [Set.mem_inter_iff, Set.mem_preimage, Set.mem_singleton_iff, hx, and_true,
-    eq_iff_iff] using hmem
+    eq_iff_iff] using congrArg (x ∈ ·) h
 
 private theorem exists_setShatters_card_eq_vcDim {α : Type*} {C : ConceptClass α Bool}
     (hbdd : HasFiniteVCDim C) {k : ℕ} (hk : 1 ≤ k) (hvc : k ≤ vcDim C) :
-    ∃ W : Finset α, W.card = vcDim C ∧ SetShatters C ↑W := by
-  have hne : {n : ℕ | ∃ W : Finset α, W.card = n ∧ SetShatters C ↑W}.Nonempty :=
-    Set.ne_empty_iff_nonempty.mp fun h => by
-      have hle : k ≤ 0 := by simpa [vcDim, h] using hvc
-      omega
-  obtain ⟨W, hWcard, hW⟩ := Nat.sSup_mem hne hbdd
-  exact ⟨W, hWcard, hW⟩
+    ∃ W : Finset α, W.card = vcDim C ∧ SetShatters C ↑W :=
+  Nat.sSup_mem (Set.ne_empty_iff_nonempty.mp fun h => by
+    have : k ≤ 0 := by simpa [vcDim, h] using hvc
+    omega) hbdd
 
 end Helpers
 
@@ -243,29 +214,24 @@ theorem realizable_log_lower_bound_of_dom [Finite α] {C : ConceptClass α Bool}
       hne.symm, Cslib.Probability.PMF.coin_apply, q2ε, zero_add]
   let D₀ : PMF (α × Bool) := μ.map fun x => (x, c₀ x)
   let D₁ : PMF (α × Bool) := μ.map fun x => (x, c₁ x)
-  have hD_apply : ∀ (g : α → Bool) (x : α) (y : Bool),
+  have hD_apply (g : α → Bool) (x : α) (y : Bool) :
       (μ.map fun u => (u, g u)) (x, y) = if y = g x then μ x else 0 := by
-    intro g x y
-    rw [PMF.map_apply, tsum_fintype, Finset.sum_eq_single x]
-    · by_cases hyg : y = g x <;> simp [hyg]
-    · intro u _ hux
-      have hne' : x ≠ u := fun h => hux h.symm
-      simp [hne']
-    · intro h; exact absurd (Finset.mem_univ x) h
-  have hD_real : ∀ (g : α → Bool), g ∈ C →
-      IsRealizableBy (μ.map fun u => (u, g u)).toMeasure C := fun g hg => by
-    refine ⟨g, hg, ?_⟩
+    rw [PMF.map_apply, tsum_fintype, Finset.sum_eq_single x
+      (fun _ _ hux => by simp [Ne.symm hux]) (fun h => absurd (Finset.mem_univ x) h)]
+    by_cases hyg : y = g x <;> simp [hyg]
+  have hD_real (g : α → Bool) (hg : g ∈ C) :
+      IsRealizableBy (μ.map fun u => (u, g u)).toMeasure C := ⟨g, hg, by
     rw [error, pmf_toMeasure_apply_eq_toOuterMeasure, PMF.toOuterMeasure_apply_fintype]
-    refine Finset.sum_eq_zero fun ⟨x, y⟩ _ => ?_
-    by_cases hxy : y = g x <;> simp [Set.indicator_apply, hD_apply, hxy]
+    exact Finset.sum_eq_zero fun ⟨x, y⟩ _ => by
+      by_cases hxy : y = g x <;> simp [Set.indicator_apply, hD_apply, hxy]⟩
   let S₁ : LabeledSample α Bool m := fun _ => (x₁, c₀ x₁)
-  have hS₁_D : ∀ g : α → Bool, g x₁ = c₀ x₁ →
+  have hS₁_D (g : α → Bool) (hg : g x₁ = c₀ x₁) :
       Cslib.Probability.PMF.iid (μ.map fun u => (u, g u)) m S₁ =
-        ENNReal.ofReal ((1 - 2 * (ε : ℝ)) ^ m) := fun g hg => by
-    rw [Cslib.Probability.PMF.iid_apply]
-    have hpt : ∀ i : Fin m, (μ.map fun u => (u, g u)) (S₁ i) = ENNReal.ofReal (1 - 2 * (ε : ℝ)) :=
-      fun _ => by simp only [S₁, hg, hD_apply, ↓reduceIte, hμ₁]
-    simp_rw [hpt, Finset.prod_const, Finset.card_univ, Fintype.card_fin,
+        ENNReal.ofReal ((1 - 2 * (ε : ℝ)) ^ m) := by
+    rw [Cslib.Probability.PMF.iid_apply,
+      Finset.prod_congr rfl (g := fun _ => ENNReal.ofReal (1 - 2 * (ε : ℝ))) fun _ _ => by
+        simp only [S₁, hg, hD_apply, ↓reduceIte, hμ₁],
+      Finset.prod_const, Finset.card_univ, Fintype.card_fin,
       ENNReal.ofReal_pow (by linarith : (0 : ℝ) ≤ 1 - 2 * (ε : ℝ))]
   have hε_lt : (↑ε.val : ℝ≥0∞) < ENNReal.ofReal (2 * (ε : ℝ)) := by
     rw [← ENNReal.ofReal_coe_nnreal]
@@ -273,41 +239,33 @@ theorem realizable_log_lower_bound_of_dom [Finite α] {C : ConceptClass α Bool}
   have hG₀ := hG D₀.toMeasure (h𝒟 (hD_real c₀ hc₀))
   have hG₁ := hG D₁.toMeasure (h𝒟 (hD_real c₁ hc₁))
   have hpow_le : (1 - 2 * (ε : ℝ)) ^ m ≤ 2 * (δ : ℝ) := by
-    have hfail_ge : ∀ (g : α → Bool) (ω : Ω), g ∈ C → g x₁ = c₀ x₁ → A ω S₁ x₀ ≠ g x₀ →
+    have hfail_ge (g : α → Bool) (ω : Ω) (hg : g ∈ C) (hg1 : g x₁ = c₀ x₁)
+        (hne' : A ω S₁ x₀ ≠ g x₀) :
         ENNReal.ofReal ((1 - 2 * (ε : ℝ)) ^ m) ≤
           (Measure.pi fun _ : Fin m => (μ.map fun u => (u, g u)).toMeasure)
             {S : LabeledSample α Bool m |
               optimalError (μ.map fun u => (u, g u)).toMeasure C + ↑ε.val <
-                error (μ.map fun u => (u, g u)).toMeasure (A ω S)} := fun g ω hg hg1 hne' => by
+                error (μ.map fun u => (u, g u)).toMeasure (A ω S)} := by
       have herr : ENNReal.ofReal (2 * (ε : ℝ)) ≤
-          error (μ.map fun u => (u, g u)).toMeasure (A ω S₁) :=
-        calc ENNReal.ofReal (2 * (ε : ℝ))
-            = (μ.map fun u => (u, g u)) (x₀, g x₀) := by simp [hD_apply, hμ₀]
-          _ = (μ.map fun u => (u, g u)).toMeasure {(x₀, g x₀)} := by
-              rw [PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _)]
-          _ ≤ _ := measure_mono (Set.singleton_subset_iff.mpr hne')
-      have hSmem : S₁ ∈ {S : LabeledSample α Bool m |
-          optimalError (μ.map fun u => (u, g u)).toMeasure C + ↑ε.val <
-            error (μ.map fun u => (u, g u)).toMeasure (A ω S)} := by
-        simp only [Set.mem_ofPred_eq, (hD_real g hg).optimalError_eq_zero, zero_add]
-        exact hε_lt.trans_le herr
+          error (μ.map fun u => (u, g u)).toMeasure (A ω S₁) := by
+        rw [← hμ₀, ← show (μ.map fun u => (u, g u)) (x₀, g x₀) = μ x₀ by simp [hD_apply],
+          ← PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _)]
+        exact measure_mono (Set.singleton_subset_iff.mpr hne')
       rw [measure_pi_toMeasure_eq_iid_toMeasure, ← hS₁_D g hg1,
         ← PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton _)]
-      exact measure_mono (Set.singleton_subset_iff.mpr hSmem)
-    refine two_point_lintegral_le Q hδ0.le hG₀.1
+      exact measure_mono <| Set.singleton_subset_iff.mpr <| by
+        simpa only [Set.mem_ofPred_eq, (hD_real g hg).optimalError_eq_zero, zero_add] using
+          hε_lt.trans_le herr
+    refine two_point_lintegral_le Q hδ0.le hG₀.1 hG₁.1
       (by simpa [ENNReal.ofReal_coe_nnreal] using hG₀.2.1)
       (by simpa [ENNReal.ofReal_coe_nnreal] using hG₁.2.1) fun ω => ?_
     by_cases h0 : A ω S₁ x₀ ≠ c₀ x₀
     · exact ((hfail_ge c₀ ω hc₀ rfl h0).trans (hG₀.2.2 ω)).trans le_self_add
-    · push Not at h0
-      exact ((hfail_ge c₁ ω hc₁ heq.symm (by rw [h0]; exact hdiff)).trans (hG₁.2.2 ω)).trans
+    · exact ((hfail_ge c₁ ω hc₁ heq.symm (not_ne_iff.mp h0 ▸ hdiff)).trans (hG₁.2.2 ω)).trans
         le_add_self
-  have h1 : Real.exp (-(4 * (ε : ℝ))) ≤ 1 - 2 * (ε : ℝ) :=
-    (Real.exp_neg_le_one_sub_div_two (x := 4 * (ε : ℝ)) (by positivity) (by linarith)).trans_eq
-      (by ring)
-  have h2 := (pow_le_pow_left₀ (Real.exp_nonneg _) h1 m).trans hpow_le
-  have hδ0 : (0 : ℝ) < δ := NNReal.coe_pos.2 δ.property.1
-  have hε0 : (0 : ℝ) < ε := NNReal.coe_pos.2 ε.property.1
+  have h2 := (pow_le_pow_left₀ (Real.exp_nonneg _)
+    ((Real.exp_neg_le_one_sub_div_two (x := 4 * (ε : ℝ)) (by positivity) (by linarith)).trans_eq
+      (by ring)) m).trans hpow_le
   real_log [h2]
 
 /-- **Realizable confidence lower bound `Ω(log (1 / δ) / ε)`**
@@ -322,15 +280,12 @@ theorem realizable_log_lower_bound_randomized.{u} {C : ConceptClass α Bool}
     {𝒟 : Set (Measure (α × Bool))} (h𝒟 : realizableDistributions C ⊆ 𝒟)
     (hlearn : IsRPACLearnerFor.{_, _, u} m ε δ C 𝒟) :
     Real.log (1 / (2 * (δ : ℝ))) / (4 * (ε : ℝ)) ≤ m := by
-  set s : Set α := {x₀, x₁}
-  have hs_fin : s.Finite := Set.toFinite s
-  let _ : Fintype s := hs_fin.fintype
-  have hlearn' : IsRPACLearnerFor.{_, _, u} m ε δ (restrictDomain C s)
-      (realizableDistributions (restrictDomain C s)) :=
-    hlearn.restrictDomain fun _ hD => h𝒟 (isRealizableBy_map_inclusion hD)
-  obtain ⟨Ω, _, Q, _, A, hA⟩ := hlearn'
+  obtain ⟨Ω, _, Q, _, A, hA⟩ :=
+    hlearn.restrictDomain (s := ({x₀, x₁} : Set α))
+      (𝒟' := realizableDistributions (restrictDomain C ({x₀, x₁} : Set α)))
+      fun _ hD => h𝒟 (isRealizableBy_map_inclusion hD)
   exact realizable_log_lower_bound_of_dom
-    (x₀ := (⟨x₀, by simp [s]⟩ : s)) (x₁ := (⟨x₁, by simp [s]⟩ : s))
+    (x₀ := (⟨x₀, by simp⟩ : ({x₀, x₁} : Set α))) (x₁ := (⟨x₁, by simp⟩ : ({x₀, x₁} : Set α)))
     (mem_restrictDomain.mpr ⟨c₀, hc₀, rfl⟩) (mem_restrictDomain.mpr ⟨c₁, hc₁, rfl⟩)
     heq hdiff hε subset_rfl Q A _ fun D _ hD =>
       ⟨(hA D hD).1, (hA D hD).2, fun _ => le_rfl⟩
@@ -358,15 +313,12 @@ theorem realizable_log_lower_bound_of_setShatters_randomized.{u} {C : ConceptCla
   obtain ⟨x₀, hx₀, x₁, hx₁, hne⟩ := Finset.one_lt_card.mp (by omega : 1 < W.card)
   obtain ⟨c₀, hc₀, h0⟩ := hW ∅ (Set.empty_subset _)
   obtain ⟨c₁, hc₁, h1⟩ := hW {x₀} (Set.singleton_subset_iff.mpr hx₀)
-  have hc0_x₀ : c₀ x₀ = false :=
-    Bool.eq_false_iff.mpr fun hc => Set.notMem_empty _ ((eval_eq_bool_of_inter_eq h0 hx₀).mp hc)
-  have hc0_x₁ : c₀ x₁ = false :=
-    Bool.eq_false_iff.mpr fun hc => Set.notMem_empty _ ((eval_eq_bool_of_inter_eq h0 hx₁).mp hc)
-  have hc1_x₀ : c₁ x₀ = true := (eval_eq_bool_of_inter_eq h1 hx₀).mpr rfl
-  have hc1_x₁ : c₁ x₁ = false :=
-    Bool.eq_false_iff.mpr fun hc => hne.symm ((eval_eq_bool_of_inter_eq h1 hx₁).mp hc)
-  exact realizable_log_lower_bound_randomized hc₀ hc₁ (by rw [hc0_x₁, hc1_x₁])
-    (by rw [hc0_x₀, hc1_x₀]; decide) hε h𝒟 hlearn
+  have h00 : c₀ x₀ = false := by simpa using eval_eq_bool_of_inter_eq h0 hx₀
+  have h01 : c₀ x₁ = false := by simpa using eval_eq_bool_of_inter_eq h0 hx₁
+  have h10 : c₁ x₀ = true := by simpa using eval_eq_bool_of_inter_eq h1 hx₀
+  have h11 : c₁ x₁ = false := by simpa [hne.symm] using eval_eq_bool_of_inter_eq h1 hx₁
+  exact realizable_log_lower_bound_randomized hc₀ hc₁ (by rw [h01, h11])
+    (by rw [h00, h10]; decide) hε h𝒟 hlearn
 
 /-- **Combined realizable PAC lower bound `Ω((d + log (1 / δ)) / ε)`**
 [ShalevShwartzBenDavid2014, Theorem 6.8] [EHKV1989, §3, Theorem 1]: if `C` shatters a finite set
@@ -436,26 +388,13 @@ private theorem pointCoin_error [Finite α] (x₀ : α) (p : I) (h : α → Bool
       if h x₀ then ENNReal.ofReal (1 - (p : ℝ)) else ENNReal.ofReal (p : ℝ) := by
   classical
   let _ : Fintype α := Fintype.ofFinite α
-  have hq (x : α) (y : Bool) : ((Cslib.Probability.PMF.coin p).map (x₀, ·)) (x, y) =
-      if x = x₀ then Cslib.Probability.PMF.coin p y else 0 := by
-    rw [PMF.map_apply, tsum_fintype, Fintype.sum_bool]
-    by_cases hxx : x = x₀
-    · subst hxx
-      cases y <;> simp
-    · simp [hxx]
   rw [error, pmf_toMeasure_apply_eq_toOuterMeasure, PMF.toOuterMeasure_apply_fintype]
   simp only [Set.indicator_apply, Set.mem_ofPred_eq]
-  have hsum : (∑ z : α × Bool, if h z.1 ≠ z.2 then
-      ((Cslib.Probability.PMF.coin p).map (x₀, ·)) z else 0) =
-      ∑ y : Bool, if h x₀ ≠ y then Cslib.Probability.PMF.coin p y else 0 := by
-    rw [Fintype.sum_prod_type, Finset.sum_eq_single x₀]
-    · exact Finset.sum_congr rfl fun y _ => by simp [hq]
-    · intro x _ hx
-      exact Finset.sum_eq_zero fun y _ => by simp [hq, hx]
-    · intro h0
-      exact absurd (Finset.mem_univ x₀) h0
-  rw [hsum, Fintype.sum_bool]
-  cases h x₀ <;> simp [Cslib.Probability.PMF.coin_apply]
+  rw [Fintype.sum_prod_type, Finset.sum_eq_single x₀
+      (fun _ _ hx => Finset.sum_eq_zero fun _ _ => by simp [hx])
+      (fun h0 => absurd (Finset.mem_univ x₀) h0),
+    Fintype.sum_bool]
+  by_cases hx : h x₀ = true <;> simp [hx, Cslib.Probability.PMF.coin_apply]
 
 omit [MeasurableSpace α] [MeasurableSingletonClass α] in
 /-- Bhattacharyya affinity of two opposite-bias single-point coin laws `(1/2 ± ε)` equals
@@ -468,25 +407,17 @@ private theorem pointCoin_bhattacharyya [Finite α] (x₀ : α)
       Real.sqrt (1 - 4 * ε ^ 2) := by
   classical
   let _ : Fintype α := Fintype.ofFinite α
-  have hq (p : I) (x : α) (y : Bool) : ((Cslib.Probability.PMF.coin p).map (x₀, ·)) (x, y) =
-      if x = x₀ then Cslib.Probability.PMF.coin p y else 0 := by
-    rw [PMF.map_apply, tsum_fintype, Fintype.sum_bool]
-    by_cases hxx : x = x₀
-    · subst hxx
-      cases y <;> simp
-    · simp [hxx]
-  rw [Cslib.Probability.PMF.bhattacharyya_eq_sum, Fintype.sum_prod_type, Finset.sum_eq_single x₀]
-  · simp only [hq, ↓reduceIte, Fintype.sum_bool, Cslib.Probability.PMF.coin_apply_toReal,
-      Bool.false_eq_true]
-    have hprod : (1 / 2 - ε) * (1 / 2 + ε) = (1 - 4 * ε ^ 2) / 4 := by ring
-    have hprod' : (1 - (1 / 2 - ε)) * (1 - (1 / 2 + ε)) = (1 - 4 * ε ^ 2) / 4 := by ring
-    rw [hprod, hprod', Real.sqrt_div (by nlinarith : (0 : ℝ) ≤ 1 - 4 * ε ^ 2),
-      show Real.sqrt 4 = 2 by rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]]
-    ring
-  · intro x _ hx
-    exact Finset.sum_eq_zero fun y _ => by simp [hq, hx]
-  · intro h0
-    exact absurd (Finset.mem_univ x₀) h0
+  rw [Cslib.Probability.PMF.bhattacharyya_eq_sum, Fintype.sum_prod_type, Finset.sum_eq_single x₀
+      (fun _ _ hx => Finset.sum_eq_zero fun _ _ => by simp [hx])
+      (fun h0 => absurd (Finset.mem_univ x₀) h0)]
+  simp only [Fintype.sum_bool, PMF.map_apply, tsum_fintype, Prod.mk.injEq, true_and,
+    ↓reduceIte, Bool.true_eq_false, Bool.false_eq_true, add_zero, zero_add,
+    Cslib.Probability.PMF.coin_apply_toReal]
+  rw [show (1 / 2 - ε) * (1 / 2 + ε) = (1 - 4 * ε ^ 2) / 4 by ring,
+    show (1 - (1 / 2 - ε)) * (1 - (1 / 2 + ε)) = (1 - 4 * ε ^ 2) / 4 by ring,
+    Real.sqrt_div (by nlinarith : (0 : ℝ) ≤ 1 - 4 * ε ^ 2),
+    show Real.sqrt 4 = 2 by rw [show (4 : ℝ) = 2 ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]]
+  ring
 
 /-- Finite-domain agnostic confidence lower bound under an `AEMeasurable` dominating family `G` of
 failure probabilities. -/
@@ -503,12 +434,9 @@ theorem agnostic_log_lower_bound_of_dom [Finite α] {C : ConceptClass α Bool}
   classical
   have hε0 : (0 : ℝ) < ε := NNReal.coe_pos.2 ε.property.1
   have hδ0 : (0 : ℝ) < δ := NNReal.coe_pos.2 δ.property.1
-  have hmem_val : ∀ b : Bool, ∃ c ∈ C, c x₀ = b := fun b => by
-    cases h0 : c₀ x₀ <;> cases h1 : c₁ x₀
-    · exact absurd (h0.trans h1.symm) hdiff
-    · cases b <;> [exact ⟨c₀, hc₀, h0⟩; exact ⟨c₁, hc₁, h1⟩]
-    · cases b <;> [exact ⟨c₁, hc₁, h1⟩; exact ⟨c₀, hc₀, h0⟩]
-    · exact absurd (h0.trans h1.symm) hdiff
+  have hmem_val (b : Bool) : ∃ c ∈ C, c x₀ = b := by
+    cases h0 : c₀ x₀ <;> cases h1 : c₁ x₀ <;> cases b <;>
+      first | exact absurd (h0.trans h1.symm) hdiff | exact ⟨c₀, hc₀, h0⟩ | exact ⟨c₁, hc₁, h1⟩
   let _ : Fintype α := Fintype.ofFinite α
   let pLo : I := ⟨1 / 2 - (ε : ℝ), by linarith, by linarith⟩
   let pHi : I := ⟨1 / 2 + (ε : ℝ), by linarith, by linarith⟩
@@ -517,20 +445,22 @@ theorem agnostic_log_lower_bound_of_dom [Finite α] {C : ConceptClass α Bool}
   have hopt_q (p : I) (b : Bool) (hb : (if b then 1 - (p : ℝ) else (p : ℝ)) = 1 / 2 - (ε : ℝ))
       (hnb : (if !b then 1 - (p : ℝ) else (p : ℝ)) = 1 / 2 + (ε : ℝ)) :
       optimalError ((Cslib.Probability.PMF.coin p).map (x₀, ·)).toMeasure C =
-        ENNReal.ofReal (1 / 2 - (ε : ℝ)) := by
-    apply le_antisymm
-    · obtain ⟨c, hc, hcx⟩ := hmem_val b
-      exact (iInf₂_le c hc).trans_eq (by rw [pointCoin_error, hcx]; cases b <;> simp_all)
-    · refine le_iInf₂ fun h _ => ?_
-      rw [pointCoin_error]
-      cases hb' : b <;> cases h x₀ <;>
-        simp only [hb', Bool.not_false, Bool.not_true, Bool.false_eq_true,
-          ↓reduceIte] at hb hnb ⊢ <;>
-        exact ENNReal.ofReal_le_ofReal (by linarith)
+        ENNReal.ofReal (1 / 2 - (ε : ℝ)) :=
+    le_antisymm
+      (let ⟨c, hc, hcx⟩ := hmem_val b
+       (iInf₂_le c hc).trans_eq <| by
+         rw [pointCoin_error, hcx]
+         cases b <;> simp_all)
+      (le_iInf₂ fun h _ => by
+        rw [pointCoin_error]
+        cases hb' : b <;> cases h x₀ <;>
+          simp only [hb', Bool.not_false, Bool.not_true, Bool.false_eq_true,
+            ↓reduceIte] at hb hnb ⊢ <;>
+          exact ENNReal.ofReal_le_ofReal (by linarith))
   have hopt₀ : optimalError q₀.toMeasure C = ENNReal.ofReal (1 / 2 - (ε : ℝ)) :=
-    hopt_q pLo false rfl (by dsimp [pLo]; ring)
+    hopt_q pLo false (by simp [pLo]) (by simp [pLo]; ring)
   have hopt₁ : optimalError q₁.toMeasure C = ENNReal.ofReal (1 / 2 - (ε : ℝ)) :=
-    hopt_q pHi true (by dsimp [pHi]; ring) rfl
+    hopt_q pHi true (by simp [pHi]; ring) (by simp [pHi])
   have hbc_iid : Cslib.Probability.PMF.bhattacharyya
       (Cslib.Probability.PMF.iid q₀ m) (Cslib.Probability.PMF.iid q₁ m) ^ 2 =
       (1 - 4 * (ε : ℝ) ^ 2) ^ m := by
@@ -539,7 +469,7 @@ theorem agnostic_log_lower_bound_of_dom [Finite α] {C : ConceptClass α Bool}
   have hG₀ := hG q₀.toMeasure
   have hG₁ := hG q₁.toMeasure
   have hle_2δ : (1 - 4 * (ε : ℝ) ^ 2) ^ m / 2 ≤ 2 * (δ : ℝ) := by
-    refine two_point_lintegral_le Q hδ0.le hG₀.1
+    refine two_point_lintegral_le Q hδ0.le hG₀.1 hG₁.1
       (by simpa [ENNReal.ofReal_coe_nnreal] using hG₀.2.1)
       (by simpa [ENNReal.ofReal_coe_nnreal] using hG₁.2.1) fun ω => ?_
     set E₀ : Set (LabeledSample α Bool m) :=
@@ -548,44 +478,35 @@ theorem agnostic_log_lower_bound_of_dom [Finite α] {C : ConceptClass α Bool}
       {S | optimalError q₁.toMeasure C + ↑ε.val < error q₁.toMeasure (A ω S)}
     have hsep (S : LabeledSample α Bool m) :
         (1 : ℝ) ≤ (if S ∈ E₀ then 1 else 0) + (if S ∈ E₁ then 1 else 0) := by
-      cases hval : A ω S x₀
-      · have hmem₁ : S ∈ E₁ := by
-          simp only [E₁, Set.mem_ofPred_eq, hopt₁, q₁, pointCoin_error, hval, Bool.false_eq_true,
-            ↓reduceIte, pHi, ← ENNReal.ofReal_coe_nnreal,
-            ← ENNReal.ofReal_add (by linarith : (0 : ℝ) ≤ 1 / 2 - ε) hε0.le]
-          exact (ENNReal.ofReal_lt_ofReal_iff (by linarith)).mpr (by linarith)
-        simp only [hmem₁, ↓reduceIte]
-        split_ifs <;> norm_num
-      · have hmem₀ : S ∈ E₀ := by
-          simp only [E₀, Set.mem_ofPred_eq, hopt₀, q₀, pointCoin_error, hval, ↓reduceIte, pLo,
-            ← ENNReal.ofReal_coe_nnreal,
-            ← ENNReal.ofReal_add (by linarith : (0 : ℝ) ≤ 1 / 2 - ε) hε0.le]
-          exact (ENNReal.ofReal_lt_ofReal_iff (by linarith)).mpr (by linarith)
-        simp only [hmem₀, ↓reduceIte]
-        split_ifs <;> norm_num
+      have hlt : ENNReal.ofReal (1 / 2 - (ε : ℝ)) + ↑ε.val < ENNReal.ofReal (1 / 2 + (ε : ℝ)) := by
+        rw [← ENNReal.ofReal_coe_nnreal,
+          ← ENNReal.ofReal_add (by linarith : (0 : ℝ) ≤ 1 / 2 - ε) hε0.le]
+        exact (ENNReal.ofReal_lt_ofReal_iff (by linarith)).mpr (by linarith)
+      have hmem : S ∈ E₀ ∨ S ∈ E₁ := by
+        cases hval : A ω S x₀
+        · exact Or.inr (by simpa only [E₁, Set.mem_ofPred_eq, hopt₁, q₁, pointCoin_error, hval,
+            Bool.false_eq_true, ↓reduceIte, pHi] using hlt)
+        · exact Or.inl (by simpa only [E₀, Set.mem_ofPred_eq, hopt₀, q₀, pointCoin_error, hval,
+            ↓reduceIte, pLo, show 1 - (1 / 2 - (ε : ℝ)) = 1 / 2 + (ε : ℝ) by ring] using hlt)
+      rcases hmem with h | h <;> simp only [h, ↓reduceIte] <;> split_ifs <;> norm_num
     have hlecam := Cslib.Probability.PMF.leCam_add_ge
       (Cslib.Probability.PMF.iid q₀ m) (Cslib.Probability.PMF.iid q₁ m)
       (fun _ => by split_ifs <;> norm_num) (fun _ => by split_ifs <;> norm_num) hsep
     rw [one_mul, ← pmf_toMeasure_toReal_eq_sum_ite, ← pmf_toMeasure_toReal_eq_sum_ite,
       ← measure_pi_toMeasure_eq_iid_toMeasure, ← measure_pi_toMeasure_eq_iid_toMeasure] at hlecam
-    have hreal : (1 - 4 * (ε : ℝ) ^ 2) ^ m / 2 ≤
-        ((Measure.pi fun _ : Fin m => q₀.toMeasure) E₀).toReal +
-          ((Measure.pi fun _ : Fin m => q₁.toMeasure) E₁).toReal :=
-      (hbc_iid ▸ one_sub_dist_ge_bhattacharyya_sq_div_two _ _).trans hlecam
     calc ENNReal.ofReal ((1 - 4 * (ε : ℝ) ^ 2) ^ m / 2)
         ≤ ENNReal.ofReal (((Measure.pi fun _ : Fin m => q₀.toMeasure) E₀).toReal +
             ((Measure.pi fun _ : Fin m => q₁.toMeasure) E₁).toReal) :=
-          ENNReal.ofReal_le_ofReal hreal
-      _ = (Measure.pi fun _ : Fin m => q₀.toMeasure) E₀ +
-            (Measure.pi fun _ : Fin m => q₁.toMeasure) E₁ := by
+          ENNReal.ofReal_le_ofReal
+            ((hbc_iid ▸ one_sub_dist_ge_bhattacharyya_sq_div_two _ _).trans hlecam)
+      _ ≤ G q₀.toMeasure ω + G q₁.toMeasure ω := by
           rw [ENNReal.ofReal_add ENNReal.toReal_nonneg ENNReal.toReal_nonneg,
             ENNReal.ofReal_toReal (measure_ne_top _ _), ENNReal.ofReal_toReal (measure_ne_top _ _)]
-      _ ≤ G q₀.toMeasure ω + G q₁.toMeasure ω := add_le_add (hG₀.2.2 ω) (hG₁.2.2 ω)
+          exact add_le_add (hG₀.2.2 ω) (hG₁.2.2 ω)
   have h1 := (Real.exp_neg_le_one_sub_div_two (x := 8 * (ε : ℝ) ^ 2) (by positivity)
     (by nlinarith)).trans_eq (show 1 - 8 * (ε : ℝ) ^ 2 / 2 = 1 - 4 * (ε : ℝ) ^ 2 by ring)
   have h2 : Real.exp (-(8 * (ε : ℝ) ^ 2)) ^ m ≤ 4 * (δ : ℝ) :=
     (pow_le_pow_left₀ (Real.exp_nonneg _) h1 m).trans (by linarith)
-  have hδ0 : (0 : ℝ) < δ := NNReal.coe_pos.2 δ.property.1
   real_log [h2]
 
 /-- **Agnostic confidence lower bound `Ω(log (1 / δ) / ε²)`**
@@ -597,13 +518,9 @@ theorem agnostic_log_lower_bound_randomized.{u} {C : ConceptClass α Bool}
     {m : ℕ} {ε δ : Set.Ioo (0 : ℝ≥0) 1} (hε : (ε : ℝ) ≤ 1 / 4)
     (hlearn : IsRPACLearnerFor.{_, _, u} m ε δ C Set.univ) :
     Real.log (1 / (4 * (δ : ℝ))) / (8 * (ε : ℝ) ^ 2) ≤ m := by
-  set s : Set α := {x₀}
-  have hs_fin : s.Finite := Set.toFinite s
-  let _ : Fintype s := hs_fin.fintype
-  have hlearn' : IsRPACLearnerFor.{_, _, u} m ε δ (restrictDomain C s) Set.univ :=
-    hlearn.restrictDomain fun _ _ => Set.mem_univ _
-  obtain ⟨Ω, _, Q, _, A, hA⟩ := hlearn'
-  exact agnostic_log_lower_bound_of_dom (x₀ := (⟨x₀, rfl⟩ : s))
+  obtain ⟨Ω, _, Q, _, A, hA⟩ :=
+    hlearn.restrictDomain (s := ({x₀} : Set α)) fun _ _ => Set.mem_univ _
+  exact agnostic_log_lower_bound_of_dom (x₀ := (⟨x₀, rfl⟩ : ({x₀} : Set α)))
     (mem_restrictDomain.mpr ⟨c₀, hc₀, rfl⟩) (mem_restrictDomain.mpr ⟨c₁, hc₁, rfl⟩)
     hdiff hε Q A _ fun D _ =>
       ⟨(hA D (Set.mem_univ _)).1, (hA D (Set.mem_univ _)).2, fun _ => le_rfl⟩
@@ -627,10 +544,9 @@ theorem agnostic_log_lower_bound_of_setShatters_randomized.{u} {C : ConceptClass
   obtain ⟨x₀, hx₀⟩ := hWne
   obtain ⟨c₀, hc₀, h0⟩ := hW ∅ (Set.empty_subset _)
   obtain ⟨c₁, hc₁, h1⟩ := hW {x₀} (Set.singleton_subset_iff.mpr hx₀)
-  have hc0_x₀ : c₀ x₀ = false :=
-    Bool.eq_false_iff.mpr fun hc => Set.notMem_empty _ ((eval_eq_bool_of_inter_eq h0 hx₀).mp hc)
-  have hc1_x₀ : c₁ x₀ = true := (eval_eq_bool_of_inter_eq h1 hx₀).mpr rfl
-  exact agnostic_log_lower_bound_randomized hc₀ hc₁ (by rw [hc0_x₀, hc1_x₀]; decide) hε hlearn
+  have h0' : c₀ x₀ = false := by simpa using eval_eq_bool_of_inter_eq h0 hx₀
+  have h1' : c₁ x₀ = true := by simpa using eval_eq_bool_of_inter_eq h1 hx₀
+  exact agnostic_log_lower_bound_randomized hc₀ hc₁ (by rw [h0', h1']; decide) hε hlearn
 
 end AgnosticLog
 
@@ -651,16 +567,14 @@ private theorem biasedLabelPMF_apply {ι : Type*} [Fintype ι] [Nonempty ι]
       (Fintype.card ι : ℝ≥0∞)⁻¹ *
         if y = v x then ENNReal.ofReal (pHi : ℝ) else ENNReal.ofReal (1 - (pHi : ℝ)) := by
   classical
-  rw [biasedLabelPMF, PMF.bind_apply, tsum_fintype, Finset.sum_eq_single x]
-  · rw [Cslib.Probability.PMF.uniformOfFintype_apply, PMF.map_apply, tsum_fintype,
-      Fintype.sum_bool]
-    congr 1
-    cases hy : y <;> cases hv : v x <;> simp [Cslib.Probability.PMF.coin_apply]
-  · intro u _ hux
-    rw [PMF.map_apply, tsum_fintype, Fintype.sum_bool]
-    have hne : x ≠ u := fun h => hux h.symm
-    simp [hne]
-  · intro h; exact absurd (Finset.mem_univ x) h
+  rw [biasedLabelPMF, PMF.bind_apply, tsum_fintype, Finset.sum_eq_single x
+      (fun u _ hux => by
+        rw [PMF.map_apply, tsum_fintype, Fintype.sum_bool]
+        simp [Ne.symm hux])
+      (fun h => absurd (Finset.mem_univ x) h),
+    Cslib.Probability.PMF.uniformOfFintype_apply, PMF.map_apply, tsum_fintype, Fintype.sum_bool]
+  congr 1
+  cases y <;> cases v x <;> simp [Cslib.Probability.PMF.coin_apply]
 
 private theorem biasedLabelPMF_apply_toReal {ι : Type*} [Fintype ι] [Nonempty ι]
     (pHi : I) (v : ι → Bool) (x : ι) (y : Bool) :
@@ -683,20 +597,17 @@ private theorem error_biasedLabelPMF_toReal {ι : Type*} [Fintype ι] [Nonempty 
   have hd_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
   rw [error, pmf_toMeasure_apply_eq_toOuterMeasure,
     Cslib.Probability.PMF.toOuterMeasure_apply_toReal, Fintype.sum_prod_type]
-  have hcoord : ∀ x : ι,
+  have hcoord (x : ι) :
       (∑ y : Bool, if (x, y) ∈ {p : ι × Bool | h p.1 ≠ p.2} then
           (biasedLabelPMF pHi v (x, y)).toReal else 0) =
         (Fintype.card ι : ℝ)⁻¹ * (1 / 2 - η) +
-          if h x ≠ v x then 2 * η / (Fintype.card ι : ℝ) else 0 := fun x => by
+          if h x ≠ v x then 2 * η / (Fintype.card ι : ℝ) else 0 := by
     rw [Fintype.sum_bool]
     simp only [Set.mem_ofPred_eq, biasedLabelPMF_apply_toReal, pHi]
-    cases hx : h x <;> cases vx : v x <;>
-      simp only [ne_eq, Bool.false_eq_true, Bool.true_eq_false, not_false_eq_true,
-        not_true_eq_false, ↓reduceIte] <;> field_simp [hd_pos.ne'] <;> ring
-  rw [Finset.sum_congr rfl fun x _ => by convert hcoord x, Finset.sum_add_distrib, Finset.sum_const,
-    Finset.card_univ, nsmul_eq_mul]
-  congr 1
-  field_simp [hd_pos.ne']
+    cases h x <;> cases v x <;> simp <;> field_simp [hd_pos.ne'] <;> ring
+  rw [Finset.sum_congr rfl fun x _ => by convert hcoord x,
+    Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+    ← mul_assoc, mul_inv_cancel₀ hd_pos.ne', one_mul]
 
 private theorem hellingerSq_biasedLabelPMF_update_le {ι : Type*} [Fintype ι] [Nonempty ι]
     [DecidableEq ι] {η : ℝ} (hη0 : 0 ≤ η) (hη : η ≤ 1 / 2) (v : ι → Bool) (i : ι) :
@@ -707,37 +618,28 @@ private theorem hellingerSq_biasedLabelPMF_update_le {ι : Type*} [Fintype ι] [
   intro pHi
   set v' := Function.update v i (!v i)
   have hd_pos : (0 : ℝ) < Fintype.card ι := Nat.cast_pos.mpr Fintype.card_pos
-  have hcoord_eq : ∀ x : ι, x ≠ i →
+  have hcoord_eq (x : ι) (hxi : x ≠ i) :
       (∑ y : Bool, Real.sqrt ((biasedLabelPMF pHi v (x, y)).toReal *
-          (biasedLabelPMF pHi v' (x, y)).toReal)) = (Fintype.card ι : ℝ)⁻¹ := fun x hxi => by
-    have hvx : v' x = v x := Function.update_of_ne hxi _ v
+          (biasedLabelPMF pHi v' (x, y)).toReal)) = (Fintype.card ι : ℝ)⁻¹ := by
     rw [Fintype.sum_bool]
-    simp only [biasedLabelPMF_apply_toReal, hvx, pHi]
-    cases vx : v x <;> simp only [Bool.true_eq_false, Bool.false_eq_true, ↓reduceIte]
-    · rw [Real.sqrt_mul_self (mul_nonneg (by positivity) (by linarith)),
-        Real.sqrt_mul_self (mul_nonneg (by positivity) (by linarith))]
-      ring
-    · rw [Real.sqrt_mul_self (mul_nonneg (by positivity) (by linarith)),
-        Real.sqrt_mul_self (mul_nonneg (by positivity) (by linarith))]
-      ring
+    simp only [biasedLabelPMF_apply_toReal, show v' x = v x from Function.update_of_ne hxi _ v, pHi]
+    cases v x <;> simp only [Bool.true_eq_false, Bool.false_eq_true, ↓reduceIte] <;>
+      rw [Real.sqrt_mul_self (mul_nonneg (by positivity) (by linarith)),
+        Real.sqrt_mul_self (mul_nonneg (by positivity) (by linarith))] <;> ring
   have hcoord_i :
       (∑ y : Bool, Real.sqrt ((biasedLabelPMF pHi v (i, y)).toReal *
           (biasedLabelPMF pHi v' (i, y)).toReal)) =
         (Fintype.card ι : ℝ)⁻¹ * Real.sqrt (1 - 4 * η ^ 2) := by
-    have hvi : v' i = !v i := Function.update_self i _ v
     rw [Fintype.sum_bool]
-    simp only [biasedLabelPMF_apply_toReal, hvi, pHi]
-    have h1 : (Fintype.card ι : ℝ)⁻¹ * (1 / 2 + η) * ((Fintype.card ι : ℝ)⁻¹ *
-        (1 - (1 / 2 + η))) =
+    simp only [biasedLabelPMF_apply_toReal, show v' i = !v i from Function.update_self i _ v, pHi]
+    have hprod : (Fintype.card ι : ℝ)⁻¹ * (1 / 2 + η) *
+        ((Fintype.card ι : ℝ)⁻¹ * (1 - (1 / 2 + η))) =
         ((Fintype.card ι : ℝ)⁻¹ / 2) ^ 2 * (1 - 4 * η ^ 2) := by ring
-    have h2 : (Fintype.card ι : ℝ)⁻¹ * (1 - (1 / 2 + η)) *
-        ((Fintype.card ι : ℝ)⁻¹ * (1 / 2 + η)) =
-        ((Fintype.card ι : ℝ)⁻¹ / 2) ^ 2 * (1 - 4 * η ^ 2) := by ring
-    cases vi : v i <;> simp only [Bool.not_false, Bool.not_true, Bool.true_eq_false,
-      Bool.false_eq_true, ↓reduceIte]
-    · rw [h1, h2, Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq (by positivity)]
-      ring
-    · rw [h1, h2, Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq (by positivity)]
+    cases v i <;>
+      simp only [Bool.not_false, Bool.not_true, Bool.true_eq_false, Bool.false_eq_true,
+        ↓reduceIte, mul_comm ((Fintype.card ι : ℝ)⁻¹ * (1 - (1 / 2 + η))), hprod,
+        Real.sqrt_mul (sq_nonneg _),
+        Real.sqrt_sq (by positivity : (0 : ℝ) ≤ (Fintype.card ι : ℝ)⁻¹ / 2)] <;>
       ring
   have hbc : Cslib.Probability.PMF.bhattacharyya (biasedLabelPMF pHi v) (biasedLabelPMF pHi v') =
       1 - (1 - Real.sqrt (1 - 4 * η ^ 2)) / (Fintype.card ι : ℝ) := by
@@ -752,6 +654,11 @@ private theorem hellingerSq_biasedLabelPMF_update_le {ι : Type*} [Fintype ι] [
   exact div_le_div_of_nonneg_right (one_sub_sqrt_one_sub_le (by positivity) (by nlinarith))
     hd_pos.le
 
+private theorem error_eq_ofReal_toReal {ι : Type*} [MeasurableSpace ι]
+    (D : Measure (ι × Bool)) [IsFiniteMeasure D] (h : ι → Bool) :
+    error D h = ENNReal.ofReal (error D h).toReal :=
+  (ENNReal.ofReal_toReal (measure_ne_top D _)).symm
+
 /-- Optimal risk over a shattered concept class on the biased-label distribution
 `biasedLabelPMF ⟨1/2 + η, _⟩ v` equals `1/2 - η`. -/
 private theorem optimalError_biasedLabelPMF [Fintype α] [Nonempty α]
@@ -762,25 +669,18 @@ private theorem optimalError_biasedLabelPMF [Fintype α] [Nonempty α]
   classical
   have hvC : v ∈ C := by
     obtain ⟨c, hc, hcv⟩ := hshat {x : α | v x = true} (Set.subset_univ _)
-    have heq : c = v := funext fun x => by
-      have hx := congrArg (x ∈ ·) hcv
-      simp only [Set.mem_inter_iff, Set.mem_preimage, Set.mem_singleton_iff, Set.mem_univ,
-        and_true, Set.mem_ofPred_eq] at hx
-      cases hcx : c x <;> cases hvx : v x <;> simp_all
-    rwa [← heq]
-  apply le_antisymm
-  · calc optimalError _ C ≤ error _ v := iInf₂_le v hvC
-      _ = ENNReal.ofReal (error _ v).toReal := (ENNReal.ofReal_toReal (measure_ne_top _ _)).symm
-      _ = ENNReal.ofReal (1 / 2 - η) := by
-          rw [error_biasedLabelPMF_toReal hη0 hη v v]
-          simp
-  · refine le_iInf₂ fun h _ => ?_
-    have hne : error (biasedLabelPMF ⟨1 / 2 + η, by linarith, by linarith⟩ v).toMeasure h ≠ ⊤ :=
-      measure_ne_top _ _
-    rw [← ENNReal.ofReal_toReal hne, error_biasedLabelPMF_toReal hη0 hη v h]
-    exact ENNReal.ofReal_le_ofReal (by
-      linarith [Finset.sum_nonneg fun x (_ : x ∈ Finset.univ) =>
-        show 0 ≤ if h x ≠ v x then 2 * η / (Fintype.card α : ℝ) else 0 by split_ifs <;> positivity])
+    rwa [show c = v from funext fun x =>
+      Bool.eq_iff_iff.mpr (eval_eq_bool_of_inter_eq hcv (Set.mem_univ x))] at hc
+  refine le_antisymm
+    ((iInf₂_le v hvC).trans_eq <| by
+      rw [error_eq_ofReal_toReal, error_biasedLabelPMF_toReal hη0 hη v v]
+      simp)
+    (le_iInf₂ fun h _ => by
+      rw [error_eq_ofReal_toReal, error_biasedLabelPMF_toReal hη0 hη v h]
+      exact ENNReal.ofReal_le_ofReal <| by
+        linarith [Finset.sum_nonneg fun x (_ : x ∈ Finset.univ) =>
+          show 0 ≤ if h x ≠ v x then 2 * η / (Fintype.card α : ℝ) else 0 by
+            split_ifs <;> positivity])
 
 /-- Per-vertex Markov inequality converting excess Hamming loss under `biasedLabelPMF` into the
 `ε`-excess-risk failure probability of a deterministic learner `L`. -/
@@ -800,7 +700,7 @@ private theorem biasedLabelPMF_markov [Fintype α] [Nonempty α]
   intro η P
   have hε0 : (0 : ℝ) < ε := NNReal.coe_pos.2 ε.property.1
   have hη0 : 0 < η := by positivity
-  have hη_le : η ≤ 1 / 2 := by dsimp [η]; linarith
+  have hη_le : η ≤ 1 / 2 := by linarith
   have hd_pos : (0 : ℝ) < Fintype.card α := Nat.cast_pos.mpr Fintype.card_pos
   set Ev : Set (LabeledSample α Bool m) :=
     {S | optimalError P.toMeasure C + ↑ε.val < error P.toMeasure (L S)}
@@ -810,29 +710,22 @@ private theorem biasedLabelPMF_markov [Fintype α] [Nonempty α]
     by_cases hS : S ∈ Ev
     · simp only [hS, ↓reduceIte, mul_one]
       have hloss_le : (∑ x : α, if L S x ≠ v x then 2 * η / (Fintype.card α : ℝ) else 0) ≤
-          2 * η :=
-        (Finset.sum_le_sum fun x _ => show (if L S x ≠ v x then 2 * η / (Fintype.card α : ℝ)
-          else 0) ≤ 2 * η / (Fintype.card α : ℝ) by split_ifs <;> [exact le_rfl; positivity]).trans
-          (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_div_cancel₀ _ hd_pos.ne'])
+          2 * η := (Finset.sum_le_sum fun x _ => by split_ifs <;> [exact le_rfl; positivity]).trans
+        (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_div_cancel₀ _ hd_pos.ne'])
       linarith
     · simp only [hS, ↓reduceIte, mul_zero, add_zero]
       have hnot : ¬ (optimalError P.toMeasure C + ↑ε.val < error P.toMeasure (L S)) := hS
-      have hne : error P.toMeasure (L S) ≠ ⊤ := measure_ne_top _ _
       rw [not_lt, optimalError_biasedLabelPMF hshat hη0.le hη_le v, ← ENNReal.ofReal_coe_nnreal,
         ← ENNReal.ofReal_add (by linarith : (0 : ℝ) ≤ 1 / 2 - η) hε0.le,
-        ← ENNReal.ofReal_toReal hne, error_biasedLabelPMF_toReal hη0.le hη_le v (L S)] at hnot
+        error_eq_ofReal_toReal, error_biasedLabelPMF_toReal hη0.le hη_le v (L S)] at hnot
       linarith [(ENNReal.ofReal_le_ofReal_iff (by linarith)).mp hnot]
-  calc _ ≤ ∑ S : LabeledSample α Bool m, (Cslib.Probability.PMF.iid P m S).toReal *
-          ((ε : ℝ) + 2 * η * if S ∈ Ev then (1 : ℝ) else 0) :=
-        Finset.sum_le_sum fun S _ => mul_le_mul_of_nonneg_left (hS_le S) ENNReal.toReal_nonneg
-    _ = (ε : ℝ) * (∑ S, (Cslib.Probability.PMF.iid P m S).toReal) +
-          2 * η * (∑ S, (Cslib.Probability.PMF.iid P m S).toReal *
-            if S ∈ Ev then (1 : ℝ) else 0) := by
-        simp_rw [mul_add, Finset.sum_add_distrib, Finset.mul_sum]
-        congr 1 <;> exact Finset.sum_congr rfl fun _ _ => by ring
-    _ = _ := by
-        rw [Cslib.Probability.PMF.sum_toReal, mul_one, ← pmf_toMeasure_toReal_eq_sum_ite,
-          ← measure_pi_toMeasure_eq_iid_toMeasure]
+  exact (Finset.sum_le_sum fun S _ =>
+      mul_le_mul_of_nonneg_left (hS_le S) ENNReal.toReal_nonneg).trans_eq <| by
+    simp_rw [mul_add, Finset.sum_add_distrib]
+    rw [show (∑ S : LabeledSample α Bool m, (Cslib.Probability.PMF.iid P m S).toReal * (ε : ℝ)) =
+        (ε : ℝ) by rw [← Finset.sum_mul, Cslib.Probability.PMF.sum_toReal, one_mul],
+      measure_pi_toMeasure_eq_iid_toMeasure, pmf_toMeasure_toReal_eq_sum_ite, Finset.mul_sum]
+    exact congrArg ((ε : ℝ) + ·) (Finset.sum_congr rfl fun _ _ => by ring)
 
 /-- Pointwise Assouad + Markov bound for a deterministic learner `L` on the hypercube of
 biased-label distributions `biasedLabelPMF ⟨1/2 + 2ε, _⟩ v`. -/
@@ -855,7 +748,6 @@ private theorem biasedLabelPMF_assouad_markov [Fintype α] [DecidableEq α] [Non
   set τ : ℝ := Real.sqrt (8 * m * η ^ 2 / (Fintype.card α : ℝ))
   let coordLoss (x : α) (h v : α → Bool) : ℝ :=
     if h x ≠ v x then 2 * η / (Fintype.card α : ℝ) else 0
-  let loss (h v : α → Bool) : ℝ := ∑ x : α, coordLoss x h v
   have hdist_edge (i : α) (v : α → Bool) :
       dist (Cslib.Probability.PMF.iid (P v) m)
         (Cslib.Probability.PMF.iid (P (Function.update v i (!v i))) m) ≤ τ := by
@@ -863,56 +755,39 @@ private theorem biasedLabelPMF_assouad_markov [Fintype α] [DecidableEq α] [Non
       (P v) (P (Function.update v i (!v i))) m
     rw [Cslib.Probability.PMF.hellingerDist_eq_sqrt_hellingerSq,
       ← Real.sqrt_mul (by positivity)] at h1
-    refine h1.trans (Real.sqrt_le_sqrt ?_)
-    have h2 := hellingerSq_biasedLabelPMF_update_le hη0.le hη_le v i
-    calc 2 * (m : ℝ) * Cslib.Probability.PMF.hellingerSq (P v) (P (Function.update v i (!v i)))
-        ≤ 2 * (m : ℝ) * (4 * η ^ 2 / (Fintype.card α : ℝ)) :=
-          mul_le_mul_of_nonneg_left h2 (by positivity)
-      _ = 8 * (m : ℝ) * η ^ 2 / (Fintype.card α : ℝ) := by ring
+    exact h1.trans <| Real.sqrt_le_sqrt <|
+      (mul_le_mul_of_nonneg_left (hellingerSq_biasedLabelPMF_update_le hη0.le hη_le v i)
+        (by positivity)).trans_eq (by ring)
   have hass := Cslib.Probability.PMF.assouad_avg_ge
     (fun v => Cslib.Probability.PMF.iid (P v) m)
-    (coordLoss := coordLoss) (loss := loss) (sep := 2 * η / (Fintype.card α : ℝ))
-    (fun _ _ _ => by dsimp [coordLoss]; split_ifs <;> positivity) (fun _ _ => le_rfl)
+    (coordLoss := coordLoss) (loss := fun h v => ∑ x : α, coordLoss x h v)
+    (sep := 2 * η / (Fintype.card α : ℝ))
+    (fun _ _ _ => by
+      dsimp only [coordLoss]
+      split_ifs <;> positivity)
+    (fun _ _ => le_rfl)
     (fun x h v => by
-      dsimp [coordLoss]
+      dsimp only [coordLoss]
       rw [Function.update_self]
       cases h x <;> cases v x <;> simp) L
   have hlhs : η * (1 - τ) ≤ (2 * η / (Fintype.card α : ℝ) / 2) * ∑ i : α,
       (1 - (Fintype.card (α → Bool) : ℝ)⁻¹ * ∑ v : α → Bool,
         dist (Cslib.Probability.PMF.iid (P v) m)
-          (Cslib.Probability.PMF.iid (P (Function.update v i (!v i))) m)) := by
-    have hterm (i : α) : 1 - τ ≤ 1 - (Fintype.card (α → Bool) : ℝ)⁻¹ * ∑ v : α → Bool,
-        dist (Cslib.Probability.PMF.iid (P v) m)
-          (Cslib.Probability.PMF.iid (P (Function.update v i (!v i))) m) := by
-      have hsum_le : ∑ v : α → Bool, dist (Cslib.Probability.PMF.iid (P v) m)
-          (Cslib.Probability.PMF.iid (P (Function.update v i (!v i))) m) ≤
-          (Fintype.card (α → Bool) : ℝ) * τ := by
-        simpa only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul] using
-          Finset.sum_le_sum fun v (_ : v ∈ Finset.univ) => hdist_edge i v
-      have havg := (inv_mul_le_iff₀ hcube_pos).mpr hsum_le
-      linarith
-    calc η * (1 - τ) = (2 * η / (Fintype.card α : ℝ) / 2) * ∑ _i : α, (1 - τ) := by
-          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-          field_simp [hd_pos.ne']
-      _ ≤ _ := mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => hterm i) (by positivity)
-  have havg_markov : (Fintype.card (α → Bool) : ℝ)⁻¹ * ∑ v : α → Bool,
-      ∑ S : LabeledSample α Bool m, (Cslib.Probability.PMF.iid (P v) m S).toReal * loss (L S) v ≤
-      (ε : ℝ) + 2 * η * ((Fintype.card (α → Bool) : ℝ)⁻¹ * ∑ v : α → Bool,
-        ((Measure.pi fun _ : Fin m => (P v).toMeasure)
-          {S : LabeledSample α Bool m |
-            optimalError (P v).toMeasure C + ↑ε.val < error (P v).toMeasure (L S)}).toReal) := by
-    calc _ ≤ (Fintype.card (α → Bool) : ℝ)⁻¹ * ∑ v : α → Bool, ((ε : ℝ) + 2 * η *
-            ((Measure.pi fun _ : Fin m => (P v).toMeasure)
-              {S : LabeledSample α Bool m |
-                optimalError (P v).toMeasure C + ↑ε.val < error (P v).toMeasure (L S)}).toReal) :=
-          mul_le_mul_of_nonneg_left
-            (Finset.sum_le_sum fun v _ => biasedLabelPMF_markov hshat hε L v)
-            (inv_nonneg.mpr hcube_pos.le)
-      _ = _ := by
-          rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-            ← Finset.mul_sum, mul_add, inv_mul_cancel_left₀ hcube_pos.ne']
-          ring
-  exact hlhs.trans (hass.trans havg_markov)
+          (Cslib.Probability.PMF.iid (P (Function.update v i (!v i))) m)) :=
+    (show η * (1 - τ) = (2 * η / (Fintype.card α : ℝ) / 2) * ∑ _i : α, (1 - τ) by
+        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+        field_simp [hd_pos.ne']).trans_le <|
+      mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => by
+        linarith [(inv_mul_le_iff₀ hcube_pos).mpr <|
+          (Finset.sum_le_sum fun v _ => hdist_edge i v).trans_eq
+            (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul])]) (by positivity)
+  exact hlhs.trans <| hass.trans <|
+    (mul_le_mul_of_nonneg_left
+      (Finset.sum_le_sum fun v _ => biasedLabelPMF_markov hshat hε L v)
+      (inv_nonneg.mpr hcube_pos.le)).trans_eq <| by
+        rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+          ← Finset.mul_sum, mul_add, inv_mul_cancel_left₀ hcube_pos.ne']
+        ring
 
 /-- Finite-domain agnostic VC-dimension lower bound under an `AEMeasurable` dominating family `G`
 of failure probabilities. -/
@@ -939,48 +814,27 @@ theorem agnostic_vc_lower_bound_of_dom [Fintype α] {C : ConceptClass α Bool}
     biasedLabelPMF ⟨1 / 2 + η, by linarith, by linarith⟩
   set τ : ℝ := Real.sqrt (8 * m * η ^ 2 / (Fintype.card α : ℝ))
   have hmain : (Fintype.card (α → Bool) : ℝ) * ((η * (1 - τ) - (ε : ℝ)) / (2 * η)) ≤
-      (Fintype.card (α → Bool) : ℝ) * (δ : ℝ) := by
-    refine finset_lintegral_le Q hδ0.le (fun v => (hG (P v).toMeasure).1)
-      (fun v => by simpa [ENNReal.ofReal_coe_nnreal] using (hG (P v).toMeasure).2.1) fun ω => ?_
-    have h1 := biasedLabelPMF_assouad_markov hshat hε (A ω)
-    have hdiv : (η * (1 - τ) - (ε : ℝ)) / (2 * η) ≤
-        (Fintype.card (α → Bool) : ℝ)⁻¹ * ∑ v : α → Bool,
-          ((Measure.pi fun _ : Fin m => (P v).toMeasure)
-            {S : LabeledSample α Bool m |
-              optimalError (P v).toMeasure C + ↑ε.val < error (P v).toMeasure (A ω S)}).toReal := by
-      rw [div_le_iff₀ (by positivity)]
-      linarith
-    have hsum_le : (Fintype.card (α → Bool) : ℝ) * ((η * (1 - τ) - (ε : ℝ)) / (2 * η)) ≤
-        ∑ v : α → Bool, ((Measure.pi fun _ : Fin m => (P v).toMeasure)
-          {S : LabeledSample α Bool m |
-            optimalError (P v).toMeasure C + ↑ε.val < error (P v).toMeasure (A ω S)}).toReal := by
-      rwa [← le_inv_mul_iff₀ hcube_pos]
-    calc ENNReal.ofReal ((Fintype.card (α → Bool) : ℝ) * ((η * (1 - τ) - (ε : ℝ)) / (2 * η)))
-        ≤ ENNReal.ofReal (∑ v : α → Bool, ((Measure.pi fun _ : Fin m => (P v).toMeasure)
-            {S : LabeledSample α Bool m |
-              optimalError (P v).toMeasure C + ↑ε.val < error (P v).toMeasure (A ω S)}).toReal) :=
-          ENNReal.ofReal_le_ofReal hsum_le
-      _ = ∑ v : α → Bool, (Measure.pi fun _ : Fin m => (P v).toMeasure)
-            {S : LabeledSample α Bool m |
-              optimalError (P v).toMeasure C + ↑ε.val < error (P v).toMeasure (A ω S)} := by
-          rw [ENNReal.ofReal_sum_of_nonneg fun _ _ => ENNReal.toReal_nonneg]
-          exact Finset.sum_congr rfl fun _ _ => ENNReal.ofReal_toReal (measure_ne_top _ _)
-      _ ≤ ∑ v : α → Bool, G (P v).toMeasure ω :=
-          Finset.sum_le_sum fun v _ => (hG (P v).toMeasure).2.2 ω
+      (Fintype.card (α → Bool) : ℝ) * (δ : ℝ) :=
+    finset_lintegral_le Q hδ0.le (fun v => (hG (P v).toMeasure).1)
+      (fun v => by simpa [ENNReal.ofReal_coe_nnreal] using (hG (P v).toMeasure).2.1) fun ω => by
+        have h1 := biasedLabelPMF_assouad_markov hshat hε (A ω)
+        have hsum_le : (Fintype.card (α → Bool) : ℝ) * ((η * (1 - τ) - (ε : ℝ)) / (2 * η)) ≤
+            ∑ v : α → Bool, ((Measure.pi fun _ : Fin m => (P v).toMeasure)
+              {S : LabeledSample α Bool m |
+                optimalError (P v).toMeasure C + ↑ε.val < error (P v).toMeasure (A ω S)}).toReal :=
+          (le_inv_mul_iff₀ hcube_pos).mp ((div_le_iff₀ (by positivity)).mpr (by linarith))
+        refine (ENNReal.ofReal_le_ofReal hsum_le).trans <| ?_
+        rw [ENNReal.ofReal_sum_of_nonneg fun _ _ => ENNReal.toReal_nonneg]
+        exact Finset.sum_le_sum fun v _ =>
+          (ENNReal.ofReal_toReal (measure_ne_top _ _)).trans_le ((hG (P v).toMeasure).2.2 ω)
   have hfinal : η * (1 - τ) ≤ (ε : ℝ) + 2 * η * (δ : ℝ) := by
-    have hdiv := le_of_mul_le_mul_left hmain hcube_pos
-    rw [div_le_iff₀ (by positivity)] at hdiv
-    linarith
-  have h14 : 1 - 4 * (δ : ℝ) ≤ 2 * τ := by
-    dsimp [η] at hfinal
-    nlinarith
-  have hsq : (1 - 4 * (δ : ℝ)) ^ 2 ≤ 32 * (m : ℝ) * η ^ 2 / (Fintype.card α : ℝ) := by
-    have hle : (1 - 4 * (δ : ℝ)) ^ 2 ≤ (2 * τ) ^ 2 := pow_le_pow_left₀ (by linarith) h14 2
-    rw [mul_pow, Real.sq_sqrt (by positivity)] at hle
-    exact hle.trans_eq (by ring)
+    linarith [(div_le_iff₀ (by positivity)).mp (le_of_mul_le_mul_left hmain hcube_pos)]
+  have hsq : (1 - 4 * (δ : ℝ)) ^ 2 ≤ 32 * (m : ℝ) * η ^ 2 / (Fintype.card α : ℝ) :=
+    (pow_le_pow_left₀ (by linarith) (by nlinarith : 1 - 4 * (δ : ℝ) ≤ 2 * τ) 2).trans_eq <| by
+      rw [mul_pow, Real.sq_sqrt (by positivity)]
+      ring
   rw [div_le_iff₀ (by positivity)]
   rw [le_div_iff₀ hd_pos] at hsq
-  dsimp [η] at hsq
   linarith
 
 /-- **Agnostic VC-dimension lower bound `Ω(d / ε²)`** [ShalevShwartzBenDavid2014, Theorem 6.8]
@@ -992,15 +846,8 @@ theorem agnostic_vc_lower_bound_randomized.{u} {C : ConceptClass α Bool}
     {m : ℕ} {ε δ : Set.Ioo (0 : ℝ≥0) 1} (hε : (ε : ℝ) ≤ 1 / 4) (hδ : (δ : ℝ) ≤ 1 / 4)
     (hlearn : IsRPACLearnerFor.{_, _, u} m ε δ C Set.univ) :
     (1 - 4 * (δ : ℝ)) ^ 2 * (W.card : ℝ) / (128 * (ε : ℝ) ^ 2) ≤ m := by
-  set s : Set α := ↑W
-  have hs_fin : s.Finite := W.finite_toSet
-  let _ : Fintype s := hs_fin.fintype
-  have hcard : Fintype.card s = W.card := by
-    rw [← Nat.card_eq_fintype_card, Nat.card_coe_set_eq, Set.ncard_coe_finset]
-  have hlearn' : IsRPACLearnerFor.{_, _, u} m ε δ (restrictDomain C s) Set.univ :=
-    hlearn.restrictDomain fun _ _ => Set.mem_univ _
-  obtain ⟨Ω, _, Q, _, A, hA⟩ := hlearn'
-  rw [← hcard]
+  obtain ⟨Ω, _, Q, _, A, hA⟩ := hlearn.restrictDomain (s := (↑W : Set α)) fun _ _ => Set.mem_univ _
+  rw [← Fintype.card_coe W]
   exact agnostic_vc_lower_bound_of_dom hW.restrictDomain hε hδ Q A _ fun D _ =>
     ⟨(hA D (Set.mem_univ _)).1, (hA D (Set.mem_univ _)).2, fun _ => le_rfl⟩
 

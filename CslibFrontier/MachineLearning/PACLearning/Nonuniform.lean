@@ -118,18 +118,18 @@ probability measure `D ∈ 𝒟`, the error of `A m` exceeds `error D h + ε` wi
 /-- Nonuniform learnability is antitone in the distribution family. -/
 theorem IsNonuniformLearnable.antitone_family {C : ConceptClass α β}
     {𝒟 𝒟' : Set (Measure (α × β))} (h𝒟 : 𝒟 ⊆ 𝒟') (hC : IsNonuniformLearnable C 𝒟') :
-    IsNonuniformLearnable C 𝒟 := fun ε δ => by
-  obtain ⟨A, hA⟩ := hC ε δ
-  exact ⟨A, fun h hh => by
-    obtain ⟨m₀, hm₀⟩ := hA h hh
-    exact ⟨m₀, fun m hm D _ hD => hm₀ m hm D (h𝒟 hD)⟩⟩
+    IsNonuniformLearnable C 𝒟 := fun ε δ =>
+  let ⟨A, hA⟩ := hC ε δ
+  ⟨A, fun h hh =>
+    let ⟨m₀, hm₀⟩ := hA h hh
+    ⟨m₀, fun m hm D _ hD => hm₀ m hm D (h𝒟 hD)⟩⟩
 
 /-- Nonuniform learnability is antitone in the class. -/
 theorem IsNonuniformLearnable.antitone_C {C C' : ConceptClass α β}
     {𝒟 : Set (Measure (α × β))} (hCC' : C ⊆ C') (hC : IsNonuniformLearnable C' 𝒟) :
-    IsNonuniformLearnable C 𝒟 := fun ε δ => by
-  obtain ⟨A, hA⟩ := hC ε δ
-  exact ⟨A, fun h hh => hA h (hCC' hh)⟩
+    IsNonuniformLearnable C 𝒟 := fun ε δ =>
+  let ⟨A, hA⟩ := hC ε δ
+  ⟨A, fun h hh => hA h (hCC' hh)⟩
 
 /-- **Countable unions of uniformly convergent classes are nonuniformly learnable**
 [ShalevShwartzBenDavid2014, Theorems 7.3 and 7.5]: if each class `H i` of a countable family has
@@ -154,42 +154,37 @@ theorem isNonuniformLearnable_iUnion [DecidableEq β] [Nonempty (α → β)] {ι
   obtain ⟨e, he⟩ := exists_injective_nat ι
   obtain ⟨w⟩ := Weighting.nonempty (ι := ι)
   intro ε₀ δ₀
-  set δ : ℝ := (δ₀.val : ℝ)
-  have hδ : 0 < δ := by exact_mod_cast δ₀.property.1
-  -- The penalty of class `i` at sample size `m`.
-  set pen : ℕ → ι → ℝ := fun m i => max (ε i m (w i * δ)) 0 + (e i : ℝ) / m
-  have hpen_top : ∀ m, 0 < m → Tendsto (pen m) cofinite atTop := fun m hm => by
-    have hm' : (0 : ℝ) < m := by exact_mod_cast hm
-    refine Tendsto.nonneg_add_atTop (fun i => le_max_right _ _) (Tendsto.atTop_div_const hm' ?_)
-    exact tendsto_natCast_atTop_atTop.comp (Nat.cofinite_eq_atTop ▸ he.tendsto_cofinite)
+  have hδ : (0 : ℝ) < δ₀.val := by exact_mod_cast δ₀.property.1
+  set pen : ℕ → ι → ℝ := fun m i => max (ε i m (w i * δ₀.val)) 0 + (e i : ℝ) / m
   have hSRM : ∀ m, 0 < m → (∃ i, (H i).Nonempty) → ∃ A : Learner α β m, IsSRM A H (pen m) :=
-    fun m hm hne => exists_isSRM hne (hpen_top m hm)
+    fun m hm hne => exists_isSRM hne <| Tendsto.nonneg_add_atTop (fun i => le_max_right _ _)
+      (Tendsto.atTop_div_const (by exact_mod_cast hm)
+        (tendsto_natCast_atTop_atTop.comp (Nat.cofinite_eq_atTop ▸ he.tendsto_cofinite)))
   let A : (m : ℕ) → Learner α β m := fun m =>
     if h : 0 < m ∧ ∃ i, (H i).Nonempty then Classical.choose (hSRM m h.1 h.2)
     else fun _ => Classical.arbitrary _
   refine ⟨A, fun h hh => ?_⟩
   obtain ⟨i, hi⟩ := mem_iUnion.1 hh
   have hne : ∃ i, (H i).Nonempty := ⟨i, h, hi⟩
-  -- Eventually `2 · pen m i < ε₀`.
   have hlim : Tendsto (fun m => 2 * pen m i) atTop (𝓝 0) := by
-    have h1 : Tendsto (fun m => max (ε i m (w i * δ)) 0) atTop (𝓝 0) := by
+    have h1 : Tendsto (fun m => max (ε i m (w i * δ₀.val)) 0) atTop (𝓝 0) := by
       simpa using (hε i _ (mul_pos (w.pos i) hδ)).max (tendsto_const_nhds (x := (0 : ℝ)))
-    simpa using ((h1.add (tendsto_const_div_atTop_nhds_zero_nat (e i : ℝ))).const_mul 2)
-  have hε₀ : (0 : ℝ) < ε₀.val := by exact_mod_cast ε₀.property.1
-  obtain ⟨m₀, hm₀⟩ := eventually_atTop.1 (hlim.eventually_lt_const hε₀)
+    simpa using (h1.add (tendsto_const_div_atTop_nhds_zero_nat (e i : ℝ))).const_mul 2
+  obtain ⟨m₀, hm₀⟩ :=
+    eventually_atTop.1 (hlim.eventually_lt_const (by exact_mod_cast ε₀.property.1))
   refine ⟨max m₀ 1, fun m hmm D _ hD => ?_⟩
   have hm : 0 < m := lt_of_lt_of_le one_pos (le_of_max_le_right hmm)
   have hAm : IsSRM (A m) H (pen m) := by
-    simp only [A, dite_eq_left (And.intro hm hne)]
-    exact Classical.choose_spec (hSRM m hm hne)
-  have hbound := hAm.measure_pi_exists_lt_error_le hH w hm hδ (fun j => le_max_left _ _ |>.trans
-    (le_add_of_nonneg_right (by positivity))) D hD
-  refine (measure_mono fun S hS => ?_).trans (hbound.trans_eq ENNReal.ofReal_coe_nnreal)
+    simpa only [A, dite_eq_left (And.intro hm hne)] using Classical.choose_spec (hSRM m hm hne)
+  refine (measure_mono fun S hS => ?_).trans
+    ((hAm.measure_pi_exists_lt_error_le hH w hm hδ
+      (fun j => (le_max_left _ _).trans (le_add_of_nonneg_right (by positivity))) D hD).trans_eq
+      ENNReal.ofReal_coe_nnreal)
   replace hS : error D h + ↑ε₀.val < error D (A m S) := hS
-  refine ⟨i, h, hi, ?_⟩
-  have hfin : ∀ g : α → β, error D g ≠ ⊤ := fun g => measure_ne_top _ _
+  rw [← ENNReal.ofReal_coe_nnreal] at hS
+  have hfin : ∀ g : α → β, error D g ≠ ⊤ := fun _ => measure_ne_top _ _
   ennreal_to_real at hS
-  linarith [hm₀ m (le_of_max_le_left hmm)]
+  exact ⟨i, h, hi, lt_trans (add_lt_add_of_le_of_lt le_rfl (hm₀ m (le_of_max_le_left hmm))) hS⟩
 
 /-- **Countable classes are nonuniformly learnable** [ShalevShwartzBenDavid2014, Section 7.3]:
 every countable class whose hypotheses have measurable misclassification sets is nonuniformly
@@ -215,29 +210,14 @@ private theorem measurePreserving_samplePrefix {Z : Type*} [MeasurableSpace Z]
     (D : Measure Z) [IsProbabilityMeasure D] {m₀ m : ℕ} (hm : m₀ ≤ m) :
     MeasurePreserving (fun (S : Fin m → Z) (i : Fin m₀) => S (Fin.castLE hm i))
       (Measure.pi fun _ : Fin m => D) (Measure.pi fun _ : Fin m₀ => D) := by
-  have hmeas : Measurable (fun (S : Fin m → Z) (i : Fin m₀) => S (Fin.castLE hm i)) :=
-    Measurable.of_eval fun i => measurable_pi_apply _
-  refine ⟨hmeas, (Measure.pi_eq fun s hs => ?_).symm⟩
-  rw [Measure.map_apply hmeas (MeasurableSet.univ_pi hs)]
-  have hpre : (fun (S : Fin m → Z) (i : Fin m₀) => S (Fin.castLE hm i)) ⁻¹' Set.univ.pi s =
-      Set.univ.pi (fun j : Fin m => if hj : j.val < m₀ then s ⟨j.val, hj⟩ else Set.univ) := by
-    ext S
-    simp only [Set.mem_preimage, Set.mem_pi, Set.mem_univ, true_implies]
-    refine ⟨fun h j => ?_, fun h i => by simpa [i.isLt] using h (Fin.castLE hm i)⟩
-    split_ifs with hj
-    · exact h ⟨j.val, hj⟩
-    · trivial
-  rw [hpre, Measure.pi_pi]
-  have hprod : (∏ j : Fin m, D (if hj : j.val < m₀ then s ⟨j.val, hj⟩ else Set.univ)) =
-      ∏ j ∈ Finset.univ.image (Fin.castLE hm),
-        D (if hj : j.val < m₀ then s ⟨j.val, hj⟩ else Set.univ) := by
-    refine (Finset.prod_subset (Finset.subset_univ _) fun j _ hj => ?_).symm
-    have hnot : ¬ j.val < m₀ := fun hlt =>
-      hj (Finset.mem_image.mpr ⟨⟨j.val, hlt⟩, Finset.mem_univ _, Fin.ext rfl⟩)
-    simp only [dite_eq_right hnot, measure_univ]
-  rw [hprod, Finset.prod_image (fun _ _ _ _ h => Fin.castLE_injective hm h)]
-  refine Finset.prod_congr rfl fun i _ => ?_
-  simp only [Fin.val_castLE, i.isLt, ↓reduceDIte, Fin.eta]
+  let eqv : {j : Fin m // j.val < m₀} ≃ Fin m₀ :=
+    { toFun := fun j => ⟨j.val.val, j.property⟩
+      invFun := fun i => ⟨Fin.castLE hm i, i.isLt⟩
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
+  exact (measurePreserving_piCongrLeft (fun _ : Fin m₀ => D) eqv).comp
+    (measurePreserving_fst.comp
+      (measurePreserving_piEquivPiSubtypeProd (fun _ : Fin m => D) (·.val < m₀)))
 
 /-- **PAC learnability implies nonuniform learnability** [ShalevShwartzBenDavid2014, Section 7.1]:
 a PAC learner for sample size `m₀` yields a nonuniform learner by ignoring coordinates beyond `m₀`
@@ -253,20 +233,14 @@ theorem IsPACLearnable.isNonuniformLearnable [Nonempty (α → β)] {C : Concept
   have hmp := measurePreserving_samplePrefix D hm
   let B : Set (LabeledSample α β m₀) := {S₀ | optimalError D C + ↑ε.val < error D (A₀ S₀)}
   have hsub : {S : LabeledSample α β m | error D c + ↑ε.val < error D (A m S)} ⊆
-      (fun (S : LabeledSample α β m) (i : Fin m₀) => S (Fin.castLE hm i)) ⁻¹' B := by
-    intro S hS
+      (fun (S : LabeledSample α β m) (i : Fin m₀) => S (Fin.castLE hm i)) ⁻¹' B := fun S hS => by
     simp only [Set.mem_ofPred_eq, A, dite_eq_left hm] at hS
     have hopt : optimalError D C ≤ error D c := iInf₂_le c hc
     exact lt_of_le_of_lt (add_le_add hopt le_rfl) hS
-  calc Measure.pi (fun _ : Fin m => D) {S | error D c + ↑ε.val < error D (A m S)}
-      ≤ Measure.pi (fun _ : Fin m => D)
-          ((fun (S : LabeledSample α β m) (i : Fin m₀) => S (Fin.castLE hm i)) ⁻¹' B) :=
-        measure_mono hsub
-    _ ≤ ((Measure.pi fun _ : Fin m => D).map
-          (fun (S : LabeledSample α β m) (i : Fin m₀) => S (Fin.castLE hm i))) B :=
-        Measure.le_map_apply hmp.measurable.aemeasurable B
-    _ = Measure.pi (fun _ : Fin m₀ => D) B := by rw [hmp.map_eq]
-    _ ≤ ↑δ.val := hA₀ D hD
+  exact (measure_mono hsub).trans
+    ((Measure.le_map_apply hmp.measurable.aemeasurable B).trans <| by
+      rw [hmp.map_eq]
+      exact hA₀ D hD)
 
 /-! ### Characterization of nonuniform learnability (Theorem 7.2) -/
 
@@ -282,55 +256,40 @@ theorem HasUniformConvergence.exists_hasUniformConvergenceRate [DecidableEq β]
     ∀ (D : Measure (α × β)) [IsProbabilityMeasure D], D ∈ 𝒟 →
       Measure.pi (fun _ : Fin m => D) {S | ¬ IsRepresentative D H (1 / (k + 1 : ℝ)) S} ≤
         ENNReal.ofReal δ
-  have hSbdd (m : ℕ) (δ : ℝ) : BddAbove {k : ℕ | k ≤ m ∧ good m δ k} :=
-    ⟨m, fun _ hk => hk.1⟩
+  have hSbdd (m : ℕ) (δ : ℝ) : BddAbove {k : ℕ | k ≤ m ∧ good m δ k} := ⟨m, fun _ hk => hk.1⟩
   let K (m : ℕ) (δ : ℝ) : ℕ := sSup {k : ℕ | k ≤ m ∧ good m δ k}
   let ε (m : ℕ) (δ : ℝ) : ℝ := 1 / (K m δ + 1 : ℝ)
-  have hgood0 : ∀ m, 0 < m → ∀ δ : ℝ, 0 < δ → good m δ 0 := by
-    intro m hm δ _ D _ _
-    have hemp : {S : LabeledSample α β m | ¬ IsRepresentative D H 1 S} = ∅ := by
-      ext s
-      simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_not, IsRepresentative]
-      intro h _
-      have hmis : (empiricalMiscount h s : ℝ) / m ≤ 1 := by
-        rw [div_le_one (by exact_mod_cast hm)]
-        exact_mod_cast (Finset.card_filter_le _ _).trans_eq (Finset.card_fin m)
-      have herr : (error D h).toReal ≤ 1 := by
-        rw [error]
-        simpa only [ENNReal.toReal_one] using
-          ENNReal.toReal_mono ENNReal.one_ne_top (prob_le_one (μ := D))
-      exact abs_sub_le_iff.mpr ⟨by linarith [ENNReal.toReal_nonneg (a := error D h)],
-        by linarith [show (0 : ℝ) ≤ (empiricalMiscount h s : ℝ) / m by positivity]⟩
+  have hgood0 : ∀ m, 0 < m → ∀ δ : ℝ, 0 < δ → good m δ 0 := fun m hm _ _ D _ _ => by
+    have hemp : {S : LabeledSample α β m | ¬ IsRepresentative D H 1 S} = ∅ :=
+      Set.eq_empty_of_forall_notMem fun s hs => hs fun h _ => by
+        have h1 : (empiricalMiscount h s : ℝ) / m ≤ 1 :=
+          (div_le_one (by exact_mod_cast hm : (0 : ℝ) < m)).2
+            (by exact_mod_cast (Finset.card_filter_le _ _).trans_eq (Finset.card_fin m))
+        have h2 : (error D h).toReal ≤ 1 := by
+          simpa only [error, ENNReal.toReal_one] using
+            ENNReal.toReal_mono ENNReal.one_ne_top (prob_le_one (μ := D) (s := {p | h p.1 ≠ p.2}))
+        exact abs_sub_le_iff.mpr
+          ⟨by linarith [ENNReal.toReal_nonneg (a := error D h)],
+           by linarith [show (0 : ℝ) ≤ (empiricalMiscount h s : ℝ) / m by positivity]⟩
     simp only [Nat.cast_zero, zero_add, div_one, hemp, measure_empty, zero_le]
   refine ⟨ε, fun D _ hD m hm δ hδ =>
     (Nat.sSup_mem (s := {k : ℕ | k ≤ m ∧ good m δ k})
       ⟨0, Nat.zero_le m, hgood0 m hm δ hδ⟩ (hSbdd m δ)).2 D hD, fun δ hδ => ?_⟩
   rw [Metric.tendsto_atTop]
   intro η hη
+  obtain ⟨n, hn⟩ := exists_nat_one_div_lt hη
+  have hdist (m k : ℕ) (hk : k ≤ K m δ) (hkn : n ≤ k) : dist (ε m δ) 0 < η := by
+    rw [Real.dist_eq, sub_zero, abs_of_pos (by positivity : 0 < ε m δ)]
+    exact (one_div_le_one_div_of_le (by positivity)
+      (by exact_mod_cast Nat.add_le_add_right (hkn.trans hk) 1)).trans_lt hn
   by_cases hδ1 : 1 ≤ δ
-  · obtain ⟨m₀, hm₀⟩ := exists_nat_one_div_lt hη
-    refine ⟨m₀ + 1, fun m hm => ?_⟩
-    have hm_le : m ≤ K m δ := le_csSup (hSbdd m δ) ⟨le_rfl, fun D _ _ =>
-      prob_le_one.trans (by rw [← ENNReal.ofReal_one]; exact ENNReal.ofReal_le_ofReal hδ1)⟩
-    rw [Real.dist_eq, sub_zero, abs_of_pos (by positivity : 0 < ε m δ)]
-    exact (one_div_le_one_div_of_le (by positivity)
-      (by exact_mod_cast Nat.add_le_add_right (le_trans (by omega : m₀ ≤ m) hm_le) 1)).trans_lt hm₀
+  · exact ⟨n, fun m hm => hdist m m (le_csSup (hSbdd m δ) ⟨le_rfl, fun D _ _ =>
+      prob_le_one.trans (ENNReal.ofReal_one ▸ ENNReal.ofReal_le_ofReal hδ1)⟩) hm⟩
   · push Not at hδ1
-    obtain ⟨n, hn⟩ := exists_nat_one_div_lt hη
-    let k₀ : ℕ := max n 1
-    have hk₀_lt : 1 / (k₀ + 1 : ℝ) < η :=
-      (one_div_le_one_div_of_le (by positivity)
-        (by exact_mod_cast Nat.add_le_add_right (le_max_left n 1) 1)).trans_lt hn
-    have hk₀_lt1 : 1 / (k₀ + 1 : ℝ) < 1 := by
-      rw [div_lt_one (by positivity)]
-      cast_linarith [show 1 ≤ k₀ from le_max_right n 1]
-    obtain ⟨m₀, hm₀⟩ := hH (1 / (k₀ + 1 : ℝ)) δ (by positivity) hk₀_lt1 hδ hδ1
-    refine ⟨max m₀ k₀, fun m hm => ?_⟩
-    have hk₀_le : k₀ ≤ K m δ := le_csSup (hSbdd m δ)
-      ⟨le_of_max_le_right hm, fun D _ hD => hm₀ m (le_of_max_le_left hm) D hD⟩
-    rw [Real.dist_eq, sub_zero, abs_of_pos (by positivity : 0 < ε m δ)]
-    exact (one_div_le_one_div_of_le (by positivity)
-      (by exact_mod_cast Nat.add_le_add_right hk₀_le 1)).trans_lt hk₀_lt
+    obtain ⟨m₀, hm₀⟩ := hH (1 / (max n 1 + 1 : ℝ)) δ (by positivity)
+      ((div_lt_one (by positivity)).2 (by cast_linarith [le_max_right n 1])) hδ hδ1
+    exact ⟨max m₀ (max n 1), fun m hm => hdist m (max n 1) (le_csSup (hSbdd m δ)
+      ⟨le_of_max_le_right hm, fun D _ hD => hm₀ m (le_of_max_le_left hm) D hD⟩) (le_max_left n 1)⟩
 
 /-- A countable union of classes with the uniform convergence property over `𝒟` is nonuniformly
 learnable over `𝒟`. -/
@@ -361,31 +320,23 @@ theorem IsNonuniformLearnable.exists_hasFiniteVCDim_iUnion [MeasurableSingletonC
     {h ∈ C | ∀ (D : Measure (α × Bool)) [IsProbabilityMeasure D], D ∈ 𝒟 →
       Measure.pi (fun _ : Fin n => D)
         {S | error D h + ↑nonuniformEighth.val < error D (A n S)} ≤ ↑nonuniformFifteenth.val}
-  refine ⟨H, ?_, fun n => ?_⟩
-  · ext h
-    simp only [Set.mem_iUnion, H, Set.mem_ofPred_eq]
+  refine ⟨H, Set.ext fun h => ?_, fun n => hasFiniteVCDim_iff.mpr ⟨4 * n + 1, fun W hW => ?_⟩⟩
+  · simp only [Set.mem_iUnion, H, Set.mem_ofPred_eq]
     refine ⟨fun hh => ?_, fun ⟨_, hh, _⟩ => hh⟩
     obtain ⟨m₀, hm₀⟩ := hA h hh
     exact ⟨m₀, hh, fun D _ hD => hm₀ m₀ le_rfl D hD⟩
-  · have hHsub : H n ⊆ C := fun _ hh => hh.1
-    have hPAC : IsPACLearnerFor n nonuniformEighth nonuniformFifteenth (H n)
-        (realizableDistributions (H n)) := by
-      refine ⟨A n, fun D _ hD => ?_⟩
-      obtain ⟨h, hh, herr0⟩ := hD
-      have hopt : optimalError D (H n) = error D h := by
-        rw [herr0]
-        exact IsRealizableBy.optimalError_eq_zero ⟨h, hh, herr0⟩
-      rw [hopt]
-      exact hh.2 D (h𝒟 (IsRealizableBy.mono hHsub ⟨h, hh, herr0⟩))
-    refine hasFiniteVCDim_iff.mpr ⟨4 * n + 1, fun W hW => ?_⟩
+  · have hPAC : IsPACLearnerFor n nonuniformEighth nonuniformFifteenth (H n)
+        (realizableDistributions (H n)) := ⟨A n, fun D _ ⟨h, hh, herr0⟩ => by
+      rw [IsRealizableBy.optimalError_eq_zero ⟨h, hh, herr0⟩, ← herr0]
+      exact hh.2 D (h𝒟 (IsRealizableBy.mono (C := H n) (C' := C) (fun _ hx => hx.1)
+        ⟨h, hh, herr0⟩))⟩
     have hle := card_le_of_isPACLearnerFor hW (by norm_num [nonuniformEighth])
       (by norm_num [nonuniformFifteenth]) subset_rfl hPAC
     have hnum : (32 : ℝ) * (nonuniformEighth : ℝ) * n + 1 = ((4 * n + 1 : ℕ) : ℝ) := by
       simp only [nonuniformEighth, Set.Ioo, NNReal.coe_div, NNReal.coe_one, NNReal.coe_ofNat]
       push_cast
       ring
-    rw [hnum] at hle
-    exact_mod_cast hle
+    exact_mod_cast hnum ▸ hle
 
 /-- **Characterization of nonuniform learnability** [ShalevShwartzBenDavid2014, Theorem 7.2,
 pp. 84–85]: on a countable domain with measurable singletons, a binary concept class is
@@ -394,11 +345,10 @@ dimension. -/
 theorem isNonuniformLearnable_univ_iff [Countable α] [MeasurableSingletonClass α]
     {C : ConceptClass α Bool} :
     IsNonuniformLearnable C Set.univ ↔
-      ∃ H : ℕ → ConceptClass α Bool, C = ⋃ n, H n ∧ ∀ n, HasFiniteVCDim (H n) := by
-  refine ⟨fun h => h.exists_hasFiniteVCDim_iUnion (Set.subset_univ _), ?_⟩
-  rintro ⟨H, rfl, hH⟩
-  exact isNonuniformLearnable_iUnion_of_hasUniformConvergence fun n =>
-    hasUniformConvergence_univ_of_hasFiniteVCDim (hH n)
+      ∃ H : ℕ → ConceptClass α Bool, C = ⋃ n, H n ∧ ∀ n, HasFiniteVCDim (H n) :=
+  ⟨fun h => h.exists_hasFiniteVCDim_iUnion (Set.subset_univ _),
+    fun ⟨_, hC, hH⟩ => hC ▸ isNonuniformLearnable_iUnion_of_hasUniformConvergence fun n =>
+      hasUniformConvergence_univ_of_hasFiniteVCDim (hH n)⟩
 
 /-- **Characterization of nonuniform learnability via PAC learnability**
 [ShalevShwartzBenDavid2014, Theorem 7.2, pp. 84–85]: on a countable domain with measurable
@@ -427,53 +377,39 @@ theorem not_exists_hasFiniteVCDim_iUnion_of_setShatters_infinite {γ : Type*}
     change offset n < offset n + (vcDim (H n) + 1)
     omega
   let W : ℕ → Finset γ := fun n => (Finset.Ico (offset n) (offset (n + 1))).map e
-  have hW_sub : ∀ n, (W n : Set γ) ⊆ S := by
-    intro n x hx
-    simp only [W, Finset.mem_coe, Finset.mem_map] at hx
-    obtain ⟨k, _, rfl⟩ := hx
+  have hW_sub (n : ℕ) : (W n : Set γ) ⊆ S := fun _ hx => by
+    obtain ⟨k, _, rfl⟩ := by simpa only [W, Finset.mem_coe, Finset.mem_map] using hx
     exact (Infinite.natEmbedding S k).property
-  have hW_card : ∀ n, (W n).card = vcDim (H n) + 1 := fun n => by
-    simp only [W, Finset.card_map, Nat.card_Ico]
-    change offset n + (vcDim (H n) + 1) - offset n = vcDim (H n) + 1
+  have hW_disj {n m : ℕ} (hnm : n ≠ m) : Disjoint (W n : Set γ) (W m : Set γ) :=
+    Set.disjoint_left.2 fun _ hxn hxm => by
+      obtain ⟨k₁, ⟨hk₁l, hk₁r⟩, rfl⟩ := by
+        simpa only [W, Finset.mem_coe, Finset.mem_map, Finset.mem_Ico] using hxn
+      obtain ⟨k₂, ⟨hk₂l, hk₂r⟩, heq⟩ := by
+        simpa only [W, Finset.mem_coe, Finset.mem_map, Finset.mem_Ico] using hxm
+      have hk12 := e.injective heq
+      rcases lt_or_gt_of_ne hnm with hlt | hgt
+      · have hoff := hoffset_mono.monotone (by omega : n + 1 ≤ m)
+        omega
+      · have hoff := hoffset_mono.monotone (by omega : m + 1 ≤ n)
+        omega
+  have hbad (n : ℕ) : ∃ T ⊆ (W n : Set γ), ∀ h ∈ H n, h ⁻¹' {true} ∩ (W n : Set γ) ≠ T := by
+    by_contra hno
+    push Not at hno
+    have hle := SetShatters.card_le_vcDim (hH n) hno
+    simp only [W, Finset.card_map, Nat.card_Ico] at hle
+    change offset n + (vcDim (H n) + 1) - offset n ≤ vcDim (H n) at hle
     omega
-  have hW_disj : ∀ {n m}, n ≠ m → Disjoint (W n : Set γ) (W m : Set γ) := by
-    intro n m hnm
-    rw [Set.disjoint_left]
-    intro x hxn hxm
-    simp only [W, Finset.mem_coe, Finset.mem_map, Finset.mem_Ico] at hxn hxm
-    obtain ⟨k₁, hk₁, rfl⟩ := hxn
-    obtain ⟨k₂, hk₂, heq⟩ := hxm
-    have hkk : k₂ = k₁ := e.injective heq
-    subst hkk
-    rcases lt_or_gt_of_ne hnm with hlt | hgt
-    · have : offset (n + 1) ≤ offset m := hoffset_mono.monotone (Nat.succ_le_of_lt hlt)
-      omega
-    · have : offset (m + 1) ≤ offset n := hoffset_mono.monotone (Nat.succ_le_of_lt hgt)
-      omega
-  have hbad : ∀ n, ∃ T ⊆ (W n : Set γ), ∀ h ∈ H n, h ⁻¹' {true} ∩ (W n : Set γ) ≠ T := by
-    intro n
-    have hnot : ¬ SetShatters (H n) (W n : Set γ) := fun hsh => by
-      have hle := hsh.card_le_vcDim (hH n)
-      rw [hW_card n] at hle
-      omega
-    unfold SetShatters at hnot
-    push Not at hnot
-    exact hnot
   choose T hTsub hTbad using hbad
-  have hUsub : (⋃ n, T n) ⊆ S := Set.iUnion_subset fun n => (hTsub n).trans (hW_sub n)
-  obtain ⟨h, hh, hhS⟩ := hS (⋃ n, T n) hUsub
-  rw [hC, Set.mem_iUnion] at hh
-  obtain ⟨n, hn⟩ := hh
-  apply hTbad n h hn
-  have h1 : (h ⁻¹' {true} ∩ S) ∩ (W n : Set γ) = h ⁻¹' {true} ∩ (W n : Set γ) := by
-    rw [Set.inter_assoc, Set.inter_eq_right.mpr (hW_sub n)]
-  rw [← h1, hhS, Set.iUnion_inter]
-  ext x
-  simp only [Set.mem_iUnion, Set.mem_inter_iff]
-  refine ⟨fun ⟨m, hxmT, hxmW⟩ => ?_, fun hx => ⟨n, hx, hTsub n hx⟩⟩
-  by_cases hmn : m = n
-  · exact hmn ▸ hxmT
-  · exact absurd (hTsub m hxmT) (Set.disjoint_left.mp (hW_disj (Ne.symm hmn)) hxmW)
+  obtain ⟨h, hh, hhS⟩ := hS (⋃ n, T n) (Set.iUnion_subset fun n => (hTsub n).trans (hW_sub n))
+  obtain ⟨n, hn⟩ := Set.mem_iUnion.1 (hC ▸ hh)
+  refine hTbad n h hn ?_
+  rw [← Set.inter_eq_right.mpr (hW_sub n), ← Set.inter_assoc, hhS, Set.iUnion_inter]
+  exact Set.ext fun x =>
+    ⟨fun ⟨_, ⟨m, rfl⟩, hxmT, hxmW⟩ => by
+      by_cases hmn : m = n
+      · exact hmn ▸ hxmT
+      · exact absurd (hTsub m hxmT) (Set.disjoint_left.mp (hW_disj (Ne.symm hmn)) hxmW),
+     fun hx => Set.mem_iUnion.2 ⟨n, hx, hTsub n hx⟩⟩
 
 /-- **Nonuniform no-free-lunch** [ShalevShwartzBenDavid2014, Exercise 7.5.3, p. 98]: on any domain
 with measurable singletons, a binary concept class shattering an infinite set is not nonuniformly
@@ -616,24 +552,20 @@ private theorem error_toReal_sub_le_finset_sum_add_tail [Countable α] [Measurab
     rw [hD_eq, ENNReal.tsum_toReal_eq fun _ => by split_ifs <;> simp [measure_ne_top]]
     exact tsum_congr fun _ => by split_ifs <;> simp [p]
   have hsum_f (f : α → β) : Summable (fun q : α × β => if f q.1 ≠ q.2 then p q else 0) :=
-    hp_summable.of_nonneg_of_le (fun _ => by split_ifs <;> simp [p, ENNReal.toReal_nonneg])
+    hp_summable.of_nonneg_of_le (fun _ => by split_ifs <;> positivity)
       (fun _ => by split_ifs <;> simp [p, ENNReal.toReal_nonneg])
-  let K : Finset (α × β) := F ×ˢ Finset.univ
   rw [herr_tsum g, herr_tsum h, ← (hsum_f g).tsum_sub (hsum_f h),
-    ← ((hsum_f g).sub (hsum_f h)).sum_add_tsum_compl (s := K)]
-  have hsum_eq :
-      (∑ q ∈ K, ((if g q.1 ≠ q.2 then p q else 0) - (if h q.1 ≠ q.2 then p q else 0))) =
-        ∑ x ∈ F, (p (x, h x) - p (x, g x)) := by
-    rw [Finset.sum_product]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    have hcalc (f : α → β) :
-        (∑ y : β, if f x ≠ y then p (x, y) else 0) = (∑ y : β, p (x, y)) - p (x, f x) := by
-      rw [← Finset.sum_erase_eq_sub (Finset.mem_univ (f x)), ← Finset.sum_filter]
-      refine Finset.sum_congr (Finset.ext fun y => ?_) fun _ _ => rfl
-      simp [ne_comm]
-    rw [Finset.sum_sub_distrib, hcalc g, hcalc h]
-    ring
-  rw [hsum_eq]
+    ← ((hsum_f g).sub (hsum_f h)).sum_add_tsum_compl (s := F ×ˢ Finset.univ),
+    show (∑ q ∈ F ×ˢ (Finset.univ : Finset β),
+        ((if g q.1 ≠ q.2 then p q else 0) - (if h q.1 ≠ q.2 then p q else 0))) =
+      ∑ x ∈ F, (p (x, h x) - p (x, g x)) by
+        rw [Finset.sum_product]
+        refine Finset.sum_congr rfl fun x _ => ?_
+        simp only [show ∀ y : β, (if g x ≠ y then p (x, y) else 0) -
+            (if h x ≠ y then p (x, y) else 0) = (if h x = y then p (x, y) else 0) -
+              (if g x = y then p (x, y) else 0) from fun y => by
+            by_cases hg : g x = y <;> by_cases hh : h x = y <;> simp [hg, hh],
+          Finset.sum_sub_distrib, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]]
   exact add_le_add le_rfl ((((hsum_f g).sub (hsum_f h)).subtype _).tsum_le_tsum
     (fun q => by split_ifs <;> linarith [ENNReal.toReal_nonneg (a := D {q.val})])
     (hp_summable.subtype _))
@@ -654,7 +586,6 @@ theorem measure_pi_memorize_error_le [Countable α] [MeasurableSingletonClass α
       ENNReal.ofReal ((F.card * Fintype.card β : ℕ) * (2 * Real.exp (-2 * m * η ^ 2))) := by
   let p : α × β → ℝ := fun q => (D {q}).toReal
   let K : Finset (α × β) := F ×ˢ Finset.univ
-  have hmR : (0 : ℝ) < m := by exact_mod_cast hm
   have hsub : {S : LabeledSample α β m | (error D h).toReal + (F.card : ℝ) * (2 * η) +
         ∑' q : ↥((K : Set (α × β))ᶜ), p q.val < (error D (memorize m S)).toReal} ⊆
       ⋃ q ∈ K, {S : LabeledSample α β m |
@@ -663,28 +594,22 @@ theorem measure_pi_memorize_error_le [Countable α] [MeasurableSingletonClass α
     simp only [Set.mem_iUnion, Set.mem_ofPred_eq]
     by_contra! hall
     have hsum_F : (∑ x ∈ F, (p (x, h x) - p (x, memorize m S x))) ≤ (F.card : ℝ) * (2 * η) := by
-      calc (∑ x ∈ F, (p (x, h x) - p (x, memorize m S x)))
-          ≤ ∑ _x ∈ F, (2 * η) := Finset.sum_le_sum fun x hx => by
-            have h1 := (abs_le.1 (hall (x, h x)
-              (Finset.mem_product.mpr ⟨hx, Finset.mem_univ _⟩)).le).1
-            have h2 := (abs_le.1 (hall (x, memorize m S x)
-              (Finset.mem_product.mpr ⟨hx, Finset.mem_univ _⟩)).le).2
-            have hmem := div_le_div_of_nonneg_right
-              (Nat.cast_le.mpr (card_filter_le_memorize S x (h x))) hmR.le
-            linarith
-        _ = (F.card : ℝ) * (2 * η) := by rw [Finset.sum_const, nsmul_eq_mul]
+      rw [← nsmul_eq_mul]
+      refine Finset.sum_le_card_nsmul _ _ _ fun x hx => ?_
+      have h1 := (abs_le.1 (hall (x, h x) (Finset.mem_product.2 ⟨hx, Finset.mem_univ _⟩)).le).1
+      have h2 := (abs_le.1
+        (hall (x, memorize m S x) (Finset.mem_product.2 ⟨hx, Finset.mem_univ _⟩)).le).2
+      have hmem := div_le_div_of_nonneg_right
+        ((Nat.cast_le (α := ℝ)).2 (card_filter_le_memorize S x (h x))) (Nat.cast_pos.2 hm).le
+      linarith
     linarith [error_toReal_sub_le_finset_sum_add_tail D F (memorize m S) h, hS.out]
   refine (measure_mono hsub).trans ((measure_biUnion_finset_le _ _).trans ?_)
-  calc ∑ q ∈ K, Measure.pi (fun _ : Fin m => D)
-        {S | η ≤ |((Finset.univ.filter fun i : Fin m => S i = q).card : ℝ) / m - p q|}
-      ≤ ∑ _q ∈ K, ENNReal.ofReal (2 * Real.exp (-2 * m * η ^ 2)) :=
-        Finset.sum_le_sum fun q _ => by
-          simpa only [decide_eq_true_eq, Set.ofPred_eq_eq_singleton, p] using
-            measure_pi_le_abs_card_filter_div_sub_measure D
-              (measurable_of_countable fun r : α × β => decide (r = q)) m hη
-    _ = ENNReal.ofReal ((F.card * Fintype.card β : ℕ) * (2 * Real.exp (-2 * m * η ^ 2))) := by
-        rw [Finset.sum_const, nsmul_eq_mul, ← ENNReal.ofReal_natCast,
-          ← ENNReal.ofReal_mul (Nat.cast_nonneg _), Finset.card_product, Finset.card_univ]
+  refine (Finset.sum_le_sum fun q _ => by
+    simpa only [decide_eq_true_eq, Set.ofPred_eq_eq_singleton, p] using
+      measure_pi_le_abs_card_filter_div_sub_measure D
+        (measurable_of_countable fun r : α × β => decide (r = q)) m hη).trans_eq ?_
+  rw [Finset.sum_const, nsmul_eq_mul, ← ENNReal.ofReal_natCast,
+    ← ENNReal.ofReal_mul (Nat.cast_nonneg _), Finset.card_product, Finset.card_univ]
 
 /-- **Memorize is universally consistent** [ShalevShwartzBenDavid2014, Example 7.4, p. 92; Exercise
 7.6, pp. 98–99]: on any countable domain with measurable singletons and any finite nonempty label
@@ -696,45 +621,38 @@ theorem isConsistentRule_memorize [Countable α] [MeasurableSingletonClass α] [
   intro ε δ h _ D _ _
   let p : α × β → ℝ := fun q => (D {q}).toReal
   have hhasSum : HasSum p 1 := hasSum_measure_singleton_toReal D
-  have hε_pos : (0 : ℝ) < ε.val := NNReal.coe_pos.mpr ε.property.1
-  have hδ_pos : (0 : ℝ) < δ.val := NNReal.coe_pos.mpr δ.property.1
+  have hε_pos : (0 : ℝ) < ε.val := NNReal.coe_pos.2 ε.property.1
   obtain ⟨K₀, hK₀⟩ := eventually_atTop.1
     (hhasSum.eventually (Ioi_mem_nhds (by linarith : 1 - (ε.val : ℝ) / 2 < 1)))
   let F : Finset α := K₀.image Prod.fst
   let K : Finset (α × β) := F ×ˢ Finset.univ
   have htail : ∑' q : ↥((K : Set (α × β))ᶜ), p q.val ≤ (ε.val : ℝ) / 2 := by
-    have hK₀_sub : K₀ ⊆ K := fun q hq =>
-      Finset.mem_product.mpr ⟨Finset.mem_image.mpr ⟨q, hq, rfl⟩, Finset.mem_univ _⟩
-    have hsum_le : ∑ q ∈ K₀, p q ≤ ∑ q ∈ K, p q :=
-      Finset.sum_le_sum_of_subset_of_nonneg hK₀_sub fun _ _ _ => ENNReal.toReal_nonneg
-    have hsplit := hhasSum.summable.sum_add_tsum_compl (s := K)
-    rw [hhasSum.tsum_eq] at hsplit
-    linarith [hK₀ K₀ subset_rfl]
+    have hsum_le : ∑ q ∈ K₀, p q ≤ ∑ q ∈ K, p q := Finset.sum_le_sum_of_subset_of_nonneg
+      (fun q hq => Finset.mem_product.2 ⟨Finset.mem_image.2 ⟨q, hq, rfl⟩, Finset.mem_univ _⟩)
+      fun _ _ _ => ENNReal.toReal_nonneg
+    linarith [hhasSum.tsum_eq ▸ hhasSum.summable.sum_add_tsum_compl (s := K), hK₀ K₀ subset_rfl]
   let η : ℝ := (ε.val : ℝ) / (4 * (F.card + 1 : ℕ))
-  have hη_pos : 0 < η := by positivity
   have hlim : Tendsto (fun m : ℕ =>
       ((F.card * Fintype.card β : ℕ) : ℝ) * (2 * Real.exp (-2 * m * η ^ 2))) atTop (𝓝 0) := by
-    have hmul : Tendsto (fun m : ℕ => -(2 * η ^ 2) * (m : ℝ)) atTop atBot :=
-      Tendsto.const_mul_atTop_of_neg (neg_lt_zero.mpr (by positivity)) tendsto_natCast_atTop_atTop
     have hexp : Tendsto (fun m : ℕ => Real.exp (-2 * (m : ℝ) * η ^ 2)) atTop (𝓝 0) :=
-      (Real.tendsto_exp_atBot.comp hmul).congr fun m => by
-        dsimp only [Function.comp_apply]
-        ring_nf
+      (Real.tendsto_exp_atBot.comp (Tendsto.const_mul_atTop_of_neg
+        (neg_lt_zero.2 (by positivity : 0 < 2 * η ^ 2)) tendsto_natCast_atTop_atTop)).congr
+        fun _ => congrArg Real.exp (by ring)
     simpa only [mul_zero] using (hexp.const_mul 2).const_mul ((F.card * Fintype.card β : ℕ) : ℝ)
-  obtain ⟨m₀, hm₀⟩ := eventually_atTop.1 (hlim.eventually_lt_const hδ_pos)
-  refine ⟨max m₀ 1, fun m hm => ?_⟩
-  have hm_pos : 0 < m := lt_of_lt_of_le one_pos (le_of_max_le_right hm)
+  obtain ⟨m₀, hm₀⟩ := eventually_atTop.1 (hlim.eventually_lt_const (NNReal.coe_pos.2 δ.property.1))
+  refine ⟨max m₀ 1, fun m hm => (measure_mono fun S hS => ?_).trans
+    ((measure_pi_memorize_error_le D F h (lt_of_lt_of_le one_pos (le_of_max_le_right hm))
+      (η := η) (by positivity)).trans <| by
+        rw [← ENNReal.ofReal_coe_nnreal]
+        exact ENNReal.ofReal_le_ofReal (hm₀ m (le_of_max_le_left hm)).le)⟩
   have hFη : (F.card : ℝ) * (2 * η) ≤ (ε.val : ℝ) / 2 := by
-    dsimp only [η]
-    rw [mul_div_assoc', mul_div_assoc', div_le_div_iff₀ (by positivity) (by norm_num)]
+    rw [show η = (ε.val : ℝ) / (4 * (F.card + 1 : ℕ)) from rfl, mul_div_assoc', mul_div_assoc',
+      div_le_div_iff₀ (by positivity) (by norm_num)]
     cast_nlinarith
-  refine (measure_mono fun S hS => ?_).trans
-    ((measure_pi_memorize_error_le D F h hm_pos hη_pos.le).trans ?_)
-  · have hfin : ∀ g : α → β, error D g ≠ ⊤ := fun g => measure_ne_top _ _
-    simp only [Set.mem_ofPred_eq] at hS ⊢
-    ennreal_to_real at hS
-    linarith
-  · rw [← ENNReal.ofReal_coe_nnreal]
-    exact ENNReal.ofReal_le_ofReal (hm₀ m (le_of_max_le_left hm)).le
+  have hfin : ∀ g : α → β, error D g ≠ ⊤ := fun _ => measure_ne_top _ _
+  simp only [Set.mem_ofPred_eq] at hS ⊢
+  rw [← ENNReal.ofReal_coe_nnreal] at hS
+  ennreal_to_real at hS
+  linarith
 
 end Cslib.MachineLearning.PACLearning
