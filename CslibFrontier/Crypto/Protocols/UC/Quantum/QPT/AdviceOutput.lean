@@ -17,12 +17,17 @@ import CslibFrontier.Tactic.RealizePPT
 
 `QuantumAdvice` supplies a single initial state for each security parameter. Its width
 has a polynomial bound. The state may be mixed and need not have an efficient preparation.
-Changing the classical input or the reply bound cannot select a different state.
+For a fixed advice family, changing the classical input or reply bound leaves the state unchanged.
 
 A typed environment has its own wire labels. `QuantumAdvice.Placed` compares its entire
 initial register with the advice at the chosen positions, padding unused wires with zeros.
 `DepQEnvironmentOn.IsQPTWithAdvice` combines this requirement with the same uniform
 controller and elementary gates used by an ordinary strict-QPT environment.
+
+`DepQEnvironmentOn.IsQPTWithPolyAdvice` also admits nonuniform advice chosen as a
+function of the auxiliary word. One width schedule works for all words. The state
+on additional work wires is zero. `DepQEnvironmentOn.IsQPTWithFullRegister` allows
+arbitrary initial states on an entire polynomially bounded register layout.
 
 For a closed device, `IsQPTWithAdvice` bounds the additional workspace by a polynomial.
 `exists_advised_output` gives one such polynomial for every advice family supplied to a
@@ -127,6 +132,53 @@ theorem IsQPT.withEmptyAdvice {Z : DepQEnvironmentOn L S} {iS : DepWordInterface
   obtain ⟨own, hp, helem, hz⟩ := h
   refine ⟨own, hp, helem, fun κ z m hm hw => ?_⟩
   rw [hz, padState_zero, QuantumAdvice.empty_extend]
+
+variable {cardS : ∀ κ, ι κ → ℕ}
+
+/-- A strict-QPT controller with a polynomially bounded register layout. The entire
+initial register can be in an arbitrary state depending on the parameter and auxiliary word. -/
+@[expose] def IsQPTWithFullRegister (Z : DepQEnvironmentOn L S) (iS : DepWordInterface S)
+    (lendS : ∀ k s, L k s ≃ Fin (cardS k s)) : Prop :=
+  Z.HasQPTController iS lendS fun own =>
+    ∃ size : ℕ → ℕ, PolynomiallyBounded size ∧ ∀ k v, own k v < size k
+
+/-- A strict-QPT controller with polynomial-width quantum advice. The initial advice
+may depend arbitrarily on the parameter and auxiliary word, with no preparation algorithm.
+The controller, wire placement and width schedule are fixed across **all** word families.
+Any additional work wires start at zero, as witnessed by `QuantumAdvice.Placed`. -/
+@[expose] def IsQPTWithPolyAdvice (Z : DepQEnvironmentOn L S) (iS : DepWordInterface S)
+    (lendS : ∀ k s, L k s ≃ Fin (cardS k s)) : Prop :=
+  Z.HasQPTController iS lendS fun own =>
+    ∃ width : ℕ → ℕ, PolynomiallyBounded width ∧ ∀ z : ℕ → List Bool,
+      ∃ a : QuantumAdvice, a.width = width ∧ ∀ k, a.Placed k (own k) (Z.init k (z k))
+
+variable {Z : DepQEnvironmentOn L S} {iS : DepWordInterface S}
+  {lendS : ∀ k s, L k s ≃ Fin (cardS k s)}
+
+/-- A polynomially bounded register layout supplies a common advice width. -/
+theorem IsQPTWithFullRegister.toPolyAdvice
+    (h : Z.IsQPTWithFullRegister iS lendS) : Z.IsQPTWithPolyAdvice iS lendS := by
+  obtain ⟨own, hp, helem, size, hpoly, hsize⟩ := h
+  exact ⟨own, hp, helem, size, hpoly,
+    fun z => QuantumAdvice.exists_placed own size hpoly hsize (fun κ => Z.init κ (z κ))⟩
+
+/-- A single advice state per parameter also works for testers that ignore the
+auxiliary word when preparing their register. Fresh work wires may be present. -/
+theorem IsQPTWithAdvice.toPolyAdvice {a : QuantumAdvice}
+    (h : Z.IsQPTWithAdvice iS lendS a) : Z.IsQPTWithPolyAdvice iS lendS := by
+  obtain ⟨own, hp, helem, hi⟩ := h
+  exact ⟨own, hp, helem, a.width, a.poly, fun z => ⟨a, rfl, fun k => hi k (z k)⟩⟩
+
+/-- Fixing an auxiliary word family gives a single advice state per parameter.
+Only initialization is frozen. The controller still reads the actual input word. -/
+theorem IsQPTWithPolyAdvice.specialize
+    (h : Z.IsQPTWithPolyAdvice iS lendS) (z : ℕ → List Bool) :
+    ∃ advice : QuantumAdvice,
+      ({ Z with init := fun k _ => Z.init k (z k) } : DepQEnvironmentOn L S).IsQPTWithAdvice
+        iS lendS advice := by
+  obtain ⟨own, hp, helem, _, _, hinit⟩ := h
+  obtain ⟨a, _, ha⟩ := hinit z
+  exact ⟨a, own, hp, helem, fun k _ => ha k⟩
 
 end DepQEnvironmentOn
 

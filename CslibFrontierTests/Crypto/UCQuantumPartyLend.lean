@@ -11,6 +11,7 @@ import CslibFrontier.Crypto.Protocols.UC.GlobalSetup.Local
 import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Classical
 import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.Local
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalDummyCertificate
+import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalGlobal
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalTester
 import CslibFrontier.Crypto.Protocols.UC.Quantum.ComputationalCounters
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Reply
@@ -27,6 +28,7 @@ import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.Finite
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ParallelBase
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ParallelPair
 import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.ParallelRight
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Finite
 import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Circuit
 import CslibFrontierTests.Crypto.UCPPT
@@ -751,6 +753,21 @@ example (k : ℕ) :
       pure (.inl (some true), ()) := by
   rfl
 
+-- Both testers send a routed bit on their control channel and decode the capped reply.
+private theorem queryBit_ppt {Ch : Type} [Finite Ch] [DecidableEq Ch] (control : Ch)
+    (request : Bool → RoutedNetQ 1 Bool Bool) :
+    IsOraclePPTOn (Operation := DeviceOperation ⊕ Ch) encEnvParam encBool (fun e =>
+      (readAnswer ∘ routedBit.replyDecoder.decode) <$> (List.take e.replyBound <$>
+        ProbOracleComp.query (.inr control, encProd encBits (encList encUnary)
+          (routedBit.query (request (e.aux.headD false)), [])))) := by
+  have hq := IsOraclePPTOn.query_take (.inr control : DeviceOperation ⊕ Ch)
+    ((ComputableInPolyTime.of_finite (encIn := encBool) (encOut := encBits)
+      (fun b => encProd encBits (encList encUnary) (routedBit.query (request b), []))).comp
+        (g := fun e : EnvParam => e.aux.headD false) (by polytime))
+    (limit := EnvParam.replyBound) (by polytime)
+  exact hq.map ((ComputableInPolyTime.of_finite (encIn := routedBit.reply) (encOut := encBool)
+    readAnswer).comp routedBit.replyDecoder.computableInPolyTime)
+
 private noncomputable abbrev askNetwork :
     QEnvironment 1 Bool Bool (RoutedNetQ 1 Bool Bool) (RoutedNetR Bool Bool)
       (fun _ _ => Empty) routeWire where
@@ -773,13 +790,7 @@ example (C : Corruptions 1) :
   have hZ : askNetwork.IsQPT (WordInterface.exec partyBit routedBit)
       (lendSum noLend order) := by
     refine ⟨fun _ => Function.Embedding.ofIsEmpty, ?_, ?_, fun _ _ => rfl⟩
-    · have hq := IsOraclePPTOn.query_take (.inr (.inr ()) : DeviceOperation ⊕ (Unit ⊕ Unit))
-        ((ComputableInPolyTime.of_finite (encIn := encBool) (encOut := encBits)
-          (fun b => encProd encBits (encList encUnary) (routedBit.query (routeRequest b), []))).comp
-            (g := fun e : EnvParam => e.aux.headD false) (by polytime))
-        (limit := EnvParam.replyBound) (by polytime)
-      exact hq.map ((ComputableInPolyTime.of_finite (encIn := routedBit.reply) (encOut := encBool)
-        readAnswer).comp routedBit.replyDecoder.computableInPolyTime)
+    · exact queryBit_ppt (.inr () : Unit ⊕ Unit) routeRequest
     · intro k z
       exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
         ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure _⟩
@@ -794,6 +805,129 @@ example (C : Corruptions 1) :
     · exact Nat.zero_le _
     · exact Nat.le_refl _
   · exact Nat.le_succ 1
+
+/-! ### Authenticated setup and full-register advice
+
+The adversary uses its own origin to forward a bit to the setup. The tester calls that
+adversary with the first bit of its auxiliary word and has one initial advice qubit.
+-/
+
+noncomputable section
+namespace AuthenticatedBit
+
+open Cslib.Crypto.Protocols.UC.GlobalPort
+open scoped Cslib.OracleSpec
+
+private abbrev deployment : Global.Deployment 1 where
+  position _ := Unit
+  held _ := Set.univ
+  owner _ _ := some 0
+  query _ := Bool
+  reply _ _ := Bool
+  lend _ _ _ := Empty
+  port :=
+    let _ : Finite (Caller Unit) := Finite.of_injective
+      (fun c => match c with
+        | Caller.environment => (none : Option Bool)
+        | .adversary => some true
+        | .component _ => some false)
+      (by rintro (_ | _ | ⟨⟩) (_ | _ | ⟨⟩) h <;> cases h <;> rfl)
+    let _ : Nonempty (Caller Unit) := ⟨.adversary⟩
+    ⟨.const (.net (WordPort.ofDecoder (Decoder.finite (Caller Unit × Bool)) Decoder.bool)),
+      fun _ _ => 0, noLend⟩
+
+private abbrev profile : Global.Profile deployment boundaryBit networkBit :=
+  Global.Profile.all w
+
+private abbrev forwarder : Global.Adversary deployment boundaryBit networkBit := fun _ => {
+  Reg _ := Empty
+  machine k C := {
+    State := Unit
+    init := pure ()
+    handle q s :=
+      let P := access (deployment.held k) (deployment.owner k) C
+      let b := Sum.elim Prod.snd id q
+      (fun r => (Sum.inr r, s)) <$> ProbOracleComp.query
+        (spec := QPorts (Empty ⊕ routeWire k q)
+          (Sum.elim (routeWire k) (Inside P (deployment.lend k k)))
+          (netSpec (RoutedNetQ 1 Bool Bool) (RoutedNetR Bool Bool) ⊕ₒ
+            Inside P (deployment.reply k)))
+        (.inr ⟨.inr (⟨.adversary, trivial⟩, b), Function.Embedding.ofIsEmpty⟩) } }
+
+private theorem forwarder_eligible : profile.Eligible forwarder := by
+  let M := Quantum.GlobalPort.routeAccess (forwarder 0)
+  let I := netSpec (RoutedNetQ 1 Bool Bool) (RoutedNetR Bool Bool) ⊕ₒ
+    Stamped Unit (fun _ : Bool => Bool)
+  let _ : ∀ i, Finite (I i)
+    | .inl _ => inferInstanceAs (Finite (RoutedNetR Bool Bool))
+    | .inr _ => inferInstanceAs (Finite Bool)
+  let _ : ∀ C, Finite (M 0 C).State := fun _ => inferInstanceAs (Finite Unit)
+  refine ⟨⟨fixedFiniteQPTCertificate (I := I) (M 0)
+    ((w.words.sum deployment.port.words).atParam 0) (.net routedBit)
+    (lendSum w.lend deployment.port.lend 0) (order 0)
+    (Function.Embedding.ofIsEmpty : Empty ↪ ℕ) ?_ ?_ ?_⟩,
+    trivial⟩
+  · intro C
+    exact OracleComp.QueriesSatisfy.pure _
+  all_goals
+    intro C q s
+    exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
+      ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure _⟩
+
+private abbrev reader (C : Corruptions 1) : Global.Tester deployment boundaryBit C :=
+  fun _ => {
+    Reg _ := Fin 1
+    init _ z := basis fun _ => z.headD false
+    prog k z :=
+      let P := outside (deployment.held k) (deployment.owner k) C
+      readAnswer <$> ProbOracleComp.query
+        (spec := QPorts (Fin 1)
+          (Sum.elim (Sum.elim (fun _ => Empty) (routeWire k)) (Inside P (deployment.lend k k)))
+          (execSpec 1 Bool Bool (RoutedNetQ 1 Bool Bool) (RoutedNetR Bool Bool) ⊕ₒ
+            Inside P (deployment.reply k)))
+        (.inr ⟨.inl (.inr (.inr (z.headD false))), Function.Embedding.ofIsEmpty⟩) }
+
+private theorem reader_fullTests (C : Corruptions 1) :
+    profile.FullTests forwarder C (reader C) := by
+  refine ⟨⟨fun _ => Fin.valEmbedding, ?_, ?_, fun _ => 1, .const 1, fun _ v => v.isLt⟩, trivial⟩
+  · exact queryBit_ppt (.inl (.inr ()) : (Unit ⊕ Unit) ⊕ Unit) Sum.inr
+  · intro k z
+    exact OracleComp.QueriesSatisfy.liftBind_iff.mpr
+      ⟨trivial, fun _ => OracleComp.QueriesSatisfy.pure _⟩
+
+private theorem reader_tests (C : Corruptions 1) :
+    profile.Tests forwarder C (reader C) :=
+  (reader_fullTests C).tests
+
+private abbrev setup : Global.Setup deployment := fun _ _ => {
+  State := Unit
+  init := pure ()
+  handle q s := pure (q.2, s) }
+
+private abbrev family : Global.Family deployment boundaryBit networkBit where
+  reg _ _ := Empty
+  protocol _ _ _ := {
+    State := Unit
+    init := pure ()
+    handle
+      | .inl (_, b) => fun s => pure (some b, s)
+      | .inr b => fun s => pure (b, s) }
+
+private theorem self_emulation : Global.EmulatesOn setup profile profile family family := by
+  intro A ha
+  refine ⟨A, ha, fun _ _ hz => hz, ?_⟩
+  intro C Z _ z _
+  simp only [Game.advantage_self]
+  exact negligible_zero
+
+example (C : Corruptions 1) :
+    ∃ S, Global.Witness setup profile profile family family forwarder S ∧
+      profile.Tests S C (reader C) := by
+  obtain ⟨S, h⟩ := self_emulation forwarder forwarder_eligible
+  exact ⟨S, h, h.carry C _ (reader_tests C)⟩
+
+end AuthenticatedBit
+end
 
 end Computational
 
