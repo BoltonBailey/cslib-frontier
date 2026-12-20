@@ -62,7 +62,8 @@ namespace Cslib.Combinatorics.MatroidDuality
 
 open scoped BigOperators
 open Cslib.ForMathlib.SimpleGraph
-  (cycleMatroid cycleMatroid_indep_iff cycleMatroid_isBase_iff cycleMatroid_eRk)
+  (cycleMatroid cycleMatroid_indep_iff cycleMatroid_isBase_iff cycleMatroid_eRk
+    fromEdgeSet_le_of_subset)
 
 universe u
 
@@ -113,7 +114,7 @@ theorem cycleMatroid_eRk_finset (G : SimpleGraph V) {F : Finset (Sym2 V)}
       ((Fintype.card V -
         Fintype.card (SimpleGraph.fromEdgeSet (F : Set (Sym2 V))).ConnectedComponent : ℕ) :
           ℕ∞) := by
-  rw [cycleMatroid_eRk, inf_of_le_left (SimpleGraph.fromEdgeSet_le_of_subset hF),
+  rw [cycleMatroid_eRk, inf_of_le_left (fromEdgeSet_le_of_subset hF),
     Nat.card_eq_fintype_card, Nat.card_eq_fintype_card]
 
 /-- Adjacent vertices `u, w` in `H` lie in a common connected-component part of
@@ -169,7 +170,7 @@ theorem exists_disjoint_spanningTree_iff_isBase {V : Type u} [Finite V]
   · rintro ⟨B, hBase, hDisjB⟩
     have hB i := (cycleMatroid_isBase_iff hGconn).mp (hBase i)
     refine ⟨fun i => SimpleGraph.fromEdgeSet (B i),
-      fun i => ⟨SimpleGraph.fromEdgeSet_le_of_subset (hB i).1, (hB i).2⟩, fun i j hij => ?_⟩
+      fun i => ⟨fromEdgeSet_le_of_subset (hB i).1, (hB i).2⟩, fun i j hij => ?_⟩
     dsimp only
     rw [Cslib.ForMathlib.SimpleGraph.edgeSet_fromEdgeSet_of_subset (hB i).1,
       Cslib.ForMathlib.SimpleGraph.edgeSet_fromEdgeSet_of_subset (hB j).1]
@@ -404,7 +405,7 @@ theorem exists_forest_partition_iff_cycleMatroid {V : Type u} [Fintype V] [Decid
   · rintro ⟨I, hInd, hDisjI, hUnionI⟩
     have hI i := (cycleMatroid_indep_iff G).mp (hInd i)
     refine ⟨fun i => SimpleGraph.fromEdgeSet (I i : Set (Sym2 V)),
-      fun i => ⟨SimpleGraph.fromEdgeSet_le_of_subset (hI i).1, (hI i).2⟩, fun i j hij => ?_, ?_⟩
+      fun i => ⟨fromEdgeSet_le_of_subset (hI i).1, (hI i).2⟩, fun i j hij => ?_, ?_⟩
     · dsimp only
       rw [Cslib.ForMathlib.SimpleGraph.edgeSet_fromEdgeSet_of_subset (hI i).1,
         Cslib.ForMathlib.SimpleGraph.edgeSet_fromEdgeSet_of_subset (hI j).1]

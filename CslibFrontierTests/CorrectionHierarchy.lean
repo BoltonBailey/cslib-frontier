@@ -11,7 +11,7 @@ import CslibFrontier.Computability.LogSpaceDerandomization.CorrectionHierarchy
 
 namespace CslibFrontierTests.CorrectionHierarchy
 
-open Matrix Cslib.LogSpaceDerandomization
+open Matrix Cslib.ForMathlib.Matrix Cslib.LogSpaceDerandomization
 
 /-- A walk on three time layers: from `0` to `1` and from `1` to `2`, each with probability
 `1 / 2`; it stops otherwise. -/
@@ -52,7 +52,7 @@ private theorem inv_one_sub_C : (1 - C)⁻¹ = 1 + C + C * C :=
 -- The acceptance probabilities of the corrected walk with the corrected reward are those of
 -- the original walk: `1 / 4` from `0`.
 example : ((1 - (C - E + E * C))⁻¹ *ᵥ (e + E *ᵥ e)) 0 = 1 / 4 := by
-  rw [E_strict.inv_one_sub_correction_mulVec, inv_one_sub_C]
+  rw [IsStrictUpperTriangular.inv_one_sub_correction_mulVec E_strict, inv_one_sub_C]
   simp [C, e, mulVec, dotProduct, Fin.sum_univ_three, Matrix.one_apply]
   norm_num
 

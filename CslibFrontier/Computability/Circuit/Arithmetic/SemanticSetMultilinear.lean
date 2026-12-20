@@ -37,7 +37,7 @@ The normalization works by structural induction on the formula:
 * at a product gate computing a nonzero set-multilinear polynomial on `S`, the block-degree
   characterization `MvPolynomial.sum_mem_range_blockMonomial_iff` forces the children's block sets
   to form a pairwise disjoint partition of `S`
-  (`MvPolynomial.IsSetMultilinear.blockSplits_of_prod`).
+  (`Cslib.ForMathlib.MvPolynomial.IsSetMultilinear.blockSplits_of_prod`).
 
 Sum flattening (`SPFormula.flatten`) preserves semantic set-multilinearity
 (`SPFormula.IsSemSetMultilinear.flatten`), so unfolding a semantically set-multilinear simple
@@ -55,8 +55,8 @@ bound for `IMM_{n,d}` over every field `K`
 
 ## Main results
 
-* `MvPolynomial.IsSetMultilinear.blockSplits_of_prod`: if a product of set-multilinear polynomials
-  is nonzero and set-multilinear on `S`, their block sets partition `S`.
+* `Cslib.ForMathlib.MvPolynomial.IsSetMultilinear.blockSplits_of_prod`: if a product of
+  set-multilinear polynomials is nonzero and set-multilinear on `S`, their block sets partition `S`.
 * `Cslib.Circuits.Arithmetic.SPFormula.IsSetMultilinear.toSemSetMultilinear`: syntactic
   set-multilinearity implies semantic set-multilinearity.
 * `Cslib.Circuits.Arithmetic.SPFormula.IsSemSetMultilinear.exists_isSetMultilinear`:
@@ -82,7 +82,7 @@ open MvPolynomial
 
 /-! ### Support splitting for products of set-multilinear polynomials -/
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
 variable {σ K : Type*} {d : ℕ} [CommSemiring K]
 
@@ -135,7 +135,7 @@ theorem IsSetMultilinear.blockSplits_of_prod {blk : σ → Fin d} {ι : Type*} [
   rw [hTeq]
   exact mem_blockSplits.mp hT'
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial
 
 namespace Cslib.Circuits.Arithmetic
 
@@ -233,7 +233,7 @@ private theorem exists_isSetMultilinear_mul {m : ℕ} (args : Fin m → SPFormul
       MvPolynomial.IsSetMultilinear blk Tj (args j).polynomial :=
     fun j => (hargs j).exists_isSetMultilinear_polynomial
   choose T hT using hchildSem
-  have hsplit := MvPolynomial.IsSetMultilinear.blockSplits_of_prod
+  have hsplit := Cslib.ForMathlib.MvPolynomial.IsSetMultilinear.blockSplits_of_prod
     (by simpa only [polynomial_mul] using hpoly)
     (by simpa only [polynomial_mul] using hne) hT
   have hchild : ∀ j : Fin m, ∃ G : SPFormula K n,

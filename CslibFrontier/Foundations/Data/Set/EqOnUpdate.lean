@@ -14,18 +14,20 @@ public import Mathlib.Data.Set.Function
 # Agreement on a set after updating a function
 
 Two functions that agree on a set `s` still agree on `insert i s` after both are updated at `i`
-to the same value (`Set.EqOn.update_insert`). The pebble games of finite-variable logic use this
-to move a pebble in two positions that agree on the placed pebbles.
+to the same value (`Cslib.ForMathlib.Set.EqOn.update_insert`). The pebble games of finite-variable
+logic use this to move a pebble in two positions that agree on the placed pebbles.
 
 ## Main results
 
-* `Set.EqOn.update_insert`: updating two functions that agree on `s` at `i` to the same value
-  gives functions that agree on `insert i s`.
+* `Cslib.ForMathlib.Set.EqOn.update_insert`: updating two functions that agree on `s` at `i` to the
+  same value gives functions that agree on `insert i s`.
 -/
 
 public section
 
-namespace Set
+namespace Cslib.ForMathlib.Set
+
+open _root_.Set
 
 variable {ι α : Type*} [DecidableEq ι]
 
@@ -40,4 +42,4 @@ theorem EqOn.update_insert {s : Set ι} {f g : ι → α} (h : EqOn f g s) (i : 
   · rw [Function.update_of_ne hji, Function.update_of_ne hji]
     exact h ((mem_insert_iff.1 hj).resolve_left hji)
 
-end Set
+end Cslib.ForMathlib.Set

@@ -45,18 +45,14 @@ assert_not_exists Complex
 
 public section
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
+
+open _root_.SimpleGraph
 
 /-- If `I ⊆ G.edgeSet`, then `SimpleGraph.fromEdgeSet I` is a subgraph of `G`. -/
 theorem fromEdgeSet_le_of_subset {V : Type*} {G : SimpleGraph V} {I : Set (Sym2 V)}
     (hI : I ⊆ G.edgeSet) : fromEdgeSet I ≤ G :=
   G.fromEdgeSet_le.mpr (Set.sdiff_subset.trans hI)
-
-end SimpleGraph
-
-namespace Cslib.ForMathlib.SimpleGraph
-
-open _root_.SimpleGraph
 
 /-- If `I ⊆ G.edgeSet`, then `I` contains no diagonal elements, so
 `(SimpleGraph.fromEdgeSet I).edgeSet = I`. -/

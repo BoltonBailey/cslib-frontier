@@ -81,6 +81,7 @@ both predicates run in time polylogarithmic in `N`.
 public section
 
 open Finset SimpleGraph Cslib.ForMathlib.SimpleGraph Turing.MultiTapeTM
+open Cslib.ForMathlib.List (isSortedLT isSortedLT_iff)
 
 namespace Cslib.ExplicitRamsey
 
@@ -104,7 +105,7 @@ enc_structure encSubsetLabelQuery : SubsetLabelQuery where
 /-- Recognizes names of `d`-subsets of `Fin n`: strictly increasing lists of length `d` with
 entries below `n`. -/
 @[expose] def isSubsetLabel (q : SubsetLabelQuery) : Bool :=
-  decide (q.entries.length = q.size) && q.entries.isSortedLT &&
+  decide (q.entries.length = q.size) && isSortedLT q.entries &&
     q.entries.all fun x => decide (x < q.bound)
 
 /-- A query asking whether vertex labels `first` and `second` are adjacent in the Frankl–Wilson
@@ -194,7 +195,7 @@ theorem range_subsetLabel (n d : ℕ) :
       {l | isSubsetLabel { bound := n, size := d, entries := l } = true} := by
   ext l
   simp only [Set.mem_range, Set.mem_ofPred_eq, isSubsetLabel, Bool.and_eq_true, decide_eq_true_eq,
-    List.isSortedLT_iff, List.all_eq_true]
+    isSortedLT_iff, List.all_eq_true]
   constructor
   · rintro ⟨s, rfl⟩
     refine ⟨⟨?_, sortedLT_subsetLabel s⟩, fun x hx => ?_⟩
@@ -244,7 +245,7 @@ theorem franklWilsonGraph_adj_iff_franklWilsonAdj {p : ℕ}
 /-- Names are recognized in polynomial time in the binary lengths of `n`, `d` and the name. -/
 theorem computableInPolyTime_isSubsetLabel :
     ComputableInPolyTime isSubsetLabel encSubsetLabelQuery encBool := by
-  unfold isSubsetLabel List.isSortedLT
+  unfold isSubsetLabel isSortedLT
   fun_prop
 
 /-- Adjacency on names is polynomial time in the binary lengths of `p`, `d` and the two names. -/

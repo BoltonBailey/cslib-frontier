@@ -25,8 +25,9 @@ property under powers.
 
 ## Main results
 
-* `Matrix.sum_abs_pow_sub_pow_le`: `∑ⱼ |(A ^ m - B ^ m)ᵢⱼ| ≤ m δ`.
-* `Matrix.sum_pow_apply_le_one`: powers of substochastic matrices are substochastic.
+* `Cslib.ForMathlib.Matrix.sum_abs_pow_sub_pow_le`: `∑ⱼ |(A ^ m - B ^ m)ᵢⱼ| ≤ m δ`.
+* `Cslib.ForMathlib.Matrix.sum_pow_apply_le_one`: powers of substochastic matrices are
+  substochastic.
 
 ## References
 
@@ -37,11 +38,13 @@ property under powers.
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-open scoped Matrix.Norms.Operator in
+open scoped _root_.Matrix.Norms.Operator in
 private theorem linfty_opNorm_le_iff {A : Matrix ι ι ℝ} {δ : ℝ} (hδ : 0 ≤ δ) :
     ‖A‖ ≤ δ ↔ ∀ i, ∑ j, |A i j| ≤ δ := by
   rw [linfty_opNorm_def]
@@ -51,7 +54,7 @@ private theorem linfty_opNorm_le_iff {A : Matrix ι ι ℝ} {δ : ℝ} (hδ : 0 
   simp only [Finset.mem_univ, true_implies, ← NNReal.coe_le_coe, NNReal.coe_sum, coe_nnNorm,
     Real.norm_eq_abs]
 
-open scoped Matrix.Norms.Operator in
+open scoped _root_.Matrix.Norms.Operator in
 /-- **Perturbation of powers.** If every row of `A` and of `B` has absolute sum at most `1` and
 every row of `A - B` has absolute sum at most `δ`, then every row of `A ^ m - B ^ m` has absolute
 sum at most `m δ`. This is `norm_pow_sub_pow_le_of_norm_le_one` for the matrix `∞`-norm. -/
@@ -75,10 +78,10 @@ theorem sum_pow_apply_le_one {A : Matrix ι ι ℝ} (h0 : ∀ i j, 0 ≤ A i j)
     (h1 : ∀ i, ∑ j, A i j ≤ 1) (m : ℕ) (i : ι) : ∑ j, (A ^ m) i j ≤ 1 := by
   induction m generalizing i with
   | zero =>
-    simp [Matrix.one_apply]
+    simp [_root_.Matrix.one_apply]
   | succ m ih =>
     calc ∑ j, (A ^ (m + 1)) i j = ∑ k, (A ^ m) i k * ∑ j, A k j := by
-          simp only [_root_.pow_succ, Matrix.mul_apply, Finset.mul_sum]
+          simp only [_root_.pow_succ, _root_.Matrix.mul_apply, Finset.mul_sum]
           exact Finset.sum_comm
       _ ≤ ∑ k, (A ^ m) i k * 1 := by
           gcongr with k
@@ -86,4 +89,4 @@ theorem sum_pow_apply_le_one {A : Matrix ι ι ℝ} (h0 : ∀ i j, 0 ≤ A i j)
           · exact h1 k
       _ ≤ 1 := by simpa using ih i
 
-end Matrix
+end Cslib.ForMathlib.Matrix

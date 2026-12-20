@@ -18,7 +18,7 @@ import Mathlib.Topology.Algebra.Order.Floor
 
 Let `C` be a strictly upper triangular transition matrix with nonnegative entries at most `f`
 and rows summing to at most one. A *cutoff correction* chooses the correction `E` of
-`Matrix.one_sub_correction_mulVec` entrywise from the corrected input,
+`Cslib.ForMathlib.Matrix.one_sub_correction_mulVec` entrywise from the corrected input,
 `E x y = φ y ((C + E C) x y)`, where each cutoff `φ y` is monotone, `L`-Lipschitz and leaves at
 least `θ f` behind: `0 ≤ φ y t ≤ max (t - θ f) 0`. In the OpenAI preprint (2026-09-23), idea 3 in
 issue #474, `φ y t = f Q (t / f) g y` for a smooth ramp `Q` and a column multiplier `g`
@@ -81,6 +81,7 @@ open Finset
 
 namespace Cslib.LogSpaceDerandomization
 open Matrix
+open Cslib.ForMathlib.Matrix (correction_mulVec_one_le)
 
 variable {V R : Type*} [Fintype V]
 

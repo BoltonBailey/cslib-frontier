@@ -24,6 +24,7 @@ public section
 namespace Cslib.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime
 
 open Cslib.WordRAM
+open Cslib.ForMathlib.Nat (two_pow_mul_clog_le_pow)
 
 private theorem scalarSum_le_pow {n d g p A B κ : ℕ} (values : List ℤ)
     (hlen : values.length = 3 * (n * n)) (hv : ∀ z ∈ values, z.natAbs ≤ A)
@@ -85,7 +86,7 @@ theorem windowSize_le_pow_of_le {n d g p A B κ : ℕ} (values : List ℤ)
     windowSize n d g p (rawTotal n values) ≤ B ^ (12332 * (κ + 9)) :=
   (Nat.pow_le_pow_right (by decide)
     (sourceWidth_le_log_of_le values hlen hv hn hd hg hp hA)).trans
-    (Nat.two_pow_mul_clog_le_pow (by omega) (by omega))
+    (two_pow_mul_clog_le_pow (by omega) (by omega))
 
 /-- The real runtime reservation is polynomial, without any physical-width parameter. -/
 theorem windowSize_le_pow {n d g p A κ : ℕ} (values : List ℤ)

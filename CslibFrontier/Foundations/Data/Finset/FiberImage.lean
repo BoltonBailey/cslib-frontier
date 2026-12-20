@@ -20,13 +20,15 @@ cardinalities over first-label fibres to the pair-image cardinality.
 
 ## Main results
 
-* `Finset.sum_card_image_filter_eq_card_image_prod`: summing second-label image cardinalities across
-  first-label fibres equals the cardinality of the pair image.
+* `Cslib.ForMathlib.Finset.sum_card_image_filter_eq_card_image_prod`: summing second-label image
+  cardinalities across first-label fibres equals the cardinality of the pair image.
 -/
 
 public section
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
 
 /-- Sum the number of distinct second labels in each first-label fibre. This counts the distinct
 ordered pairs of labels, even when several source elements carry the same pair. -/
@@ -42,10 +44,10 @@ theorem sum_card_image_filter_eq_card_image_prod {α β γ : Type*}
       (P.filter fun p => p.1 = b).card := by
     have himg : (P.filter fun p => p.1 = b).image Prod.snd =
         (S.filter fun x => f x = b).image g := by
-      rw [Finset.filter_image, Finset.image_image]
+      rw [filter_image, image_image]
       rfl
     rw [← himg]
-    exact Finset.card_image_of_injOn fun _ hp _ hq h =>
+    exact card_image_of_injOn fun _ hp _ hq h =>
       Prod.ext ((mem_filter.mp hp).2.trans (mem_filter.mp hq).2.symm) h
   calc
     _ = ∑ b ∈ P.image Prod.fst, (P.filter fun p => p.1 = b).card := by
@@ -53,4 +55,4 @@ theorem sum_card_image_filter_eq_card_image_prod {α β γ : Type*}
       exact sum_congr rfl fun b _ => hfibre b
     _ = P.card := (card_eq_sum_card_image Prod.fst P).symm
 
-end Finset
+end Cslib.ForMathlib.Finset

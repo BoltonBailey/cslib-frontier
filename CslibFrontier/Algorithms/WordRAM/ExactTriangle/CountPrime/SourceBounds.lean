@@ -26,6 +26,7 @@ public section
 namespace Cslib.Algorithms.WordRAM.ExactTriangle.CountPrime
 
 open Cslib.WordRAM
+open Cslib.ForMathlib.Nat (two_pow_clog_le_sq)
 
 private theorem envelope_le_pow {n p A κ : ℕ}
     (hp : p ≤ (n + 2) ^ κ) (hA : A ≤ (n + 2) ^ κ) :
@@ -40,7 +41,7 @@ private theorem envelope_le_pow {n p A κ : ℕ}
   have hle (j : ℕ) (hj : j ≤ κ + 12) : b ^ j ≤ b ^ e := Nat.pow_le_pow_right (by omega) hj
   have htwo : 2 ^ k ≤ b ^ 2 :=
     (Nat.pow_le_pow_right (by decide) (Nat.clog_mono_right 2 (Nat.le_add_right n 2))).trans
-      (Nat.two_pow_clog_le_sq (by omega))
+      (two_pow_clog_le_sq (by omega))
   have hfour : 4 ^ k ≤ b ^ 4 := by
     calc
       _ = (2 ^ k) ^ 2 := by simp only [pow_two, ← mul_pow]; norm_num

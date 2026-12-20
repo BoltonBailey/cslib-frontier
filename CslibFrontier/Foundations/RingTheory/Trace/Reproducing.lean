@@ -27,8 +27,9 @@ pure-power quotient residue trace identity.
 
 public section
 
-namespace Algebra
+namespace Cslib.ForMathlib.Algebra
 
+open _root_.Algebra
 open scoped BigOperators
 
 variable {S A κ : Type*} [CommRing S] [CommRing A] [Algebra S A]
@@ -48,4 +49,4 @@ theorem trace_eq_of_reproducing (L : A →ₗ[S] S) (s : Finset κ) (c m : κ �
     LinearMap.mul_apply', ← map_sum, Finset.mul_sum]
   exact congrArg L (Finset.sum_congr rfl fun i _ => by ring)
 
-end Algebra
+end Cslib.ForMathlib.Algebra

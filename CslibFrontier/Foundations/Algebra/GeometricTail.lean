@@ -24,7 +24,8 @@ tails.
 
 ## Main results
 
-* `geom_sum_Ico_lt_of_lt_one`: the strict bound for `∑ i ∈ Ico m n, x ^ i` when `0 < x < 1`.
+* `Cslib.ForMathlib.geom_sum_Ico_lt_of_lt_one`: the strict bound for `∑ i ∈ Ico m n, x ^ i` when
+  `0 < x < 1`.
 
 ## References
 
@@ -39,6 +40,8 @@ public section
 @[expose] def Cslib.powVec {M : Type*} [Monoid M] (n : ℕ) (y : M) : Fin n → M :=
   fun i => y ^ (i : ℕ)
 
+namespace Cslib.ForMathlib
+
 /-- For `0 < x < 1`, `∑ i ∈ Ico m n, x ^ i < x ^ m / (1 - x)`. Mathlib's
 `geom_sum_Ico_le_of_lt_one` has `≤`, for `0 ≤ x`. -/
 theorem geom_sum_Ico_lt_of_lt_one {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
@@ -50,3 +53,5 @@ theorem geom_sum_Ico_lt_of_lt_one {K : Type*} [Field K] [LinearOrder K] [IsStric
     exact div_lt_div_of_pos_right (sub_lt_self _ (pow_pos hx n)) hpos
   · rw [Finset.Ico_eq_empty_of_le hnm, Finset.sum_empty]
     exact div_pos (pow_pos hx m) hpos
+
+end Cslib.ForMathlib

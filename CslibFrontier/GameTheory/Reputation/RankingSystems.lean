@@ -112,6 +112,7 @@ open Finset
 namespace Cslib.GameTheory.Reputation
 
 open Cslib.WeightedCut
+open Cslib.ForMathlib.Matrix (sum_pow_apply_le_one)
 
 /-! ### Substochastic trust graphs and row normalization (§27.5, p. 689) -/
 
@@ -168,7 +169,7 @@ end TrustGraph
 private theorem weight_pow_le_one {V : Type*} [Fintype V] [DecidableEq V] {G : TrustGraph V}
     (hG : G.IsSubstochastic) (k : ℕ) (u v : V) : (Matrix.of G.weight ^ k) u v ≤ 1 :=
   (single_le_sum (fun w _ => Matrix.pow_apply_nonneg G.weight_nonneg k u w) (mem_univ v)).trans
-    (Matrix.sum_pow_apply_le_one G.weight_nonneg hG k u)
+    (sum_pow_apply_le_one G.weight_nonneg hG k u)
 
 private theorem weight_pow_relabel {V V' : Type*} [Fintype V] [DecidableEq V]
     [Fintype V'] [DecidableEq V'] (e : V ≃ V') (G : TrustGraph V) (k : ℕ) (u v : V) :

@@ -44,6 +44,8 @@ public section
 
 namespace Cslib.BitString.Graph
 
+open Cslib.ForMathlib.SimpleGraph
+
 /-- Whether the graph encoded by the edge bits is connected. The vertex set is all of `Fin n`,
 including isolated vertices. -/
 noncomputable def connectivity (n : ℕ) : BooleanFunction (edgeCount n) :=
@@ -84,7 +86,7 @@ private theorem free_card_le_depth {n : ℕ} (t : DecisionTree (Fin (edgeCount n
       ((ht (ρ.fill fun _ => false) (ρ.agrees_fill _)).symm.trans
         (ht (ρ.fill fun _ => true) (ρ.agrees_fill _))).trans (connectivity_eq_true.mpr hU)
     have hwords := graph_injective <|
-      hL.preconnected.eq_of_forall_isBridge (lowerGraph_le_upperGraph ρ) hbridge
+      Preconnected.eq_of_forall_isBridge hL.preconnected (lowerGraph_le_upperGraph ρ) hbridge
     have hfree : ρ.free = ∅ := Finset.eq_empty_iff_forall_notMem.mpr fun i hi => by
       simpa [PartialAssignment.fill, PartialAssignment.mem_free.mp hi] using congrFun hwords i
     simp [hfree]

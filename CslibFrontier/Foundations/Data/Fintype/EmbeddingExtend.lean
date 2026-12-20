@@ -14,16 +14,19 @@ public import Mathlib.Data.Fintype.Sum
 # Extending embeddings of finite types
 
 An embedding `x : α ↪ γ` into a finite type extends along an embedding `e : α ↪ β` whenever `β` is
-at most as large as `γ` (`Function.Embedding.exists_extend_of_card_le`). The proof extends `x` to
-an equivalence between `β` and a subset of `γ` of the same size, with
+at most as large as `γ` (`Cslib.ForMathlib.Function.Embedding.exists_extend_of_card_le`). The proof
+extends `x` to an equivalence between `β` and a subset of `γ` of the same size, with
 `Set.MapsTo.exists_equiv_extend_of_card_eq`, next to which it belongs in Mathlib.
 
 ## Main results
 
-* `Function.Embedding.exists_extend_of_card_le`: extending an embedding along an embedding.
+* `Cslib.ForMathlib.Function.Embedding.exists_extend_of_card_le`: extending an embedding along an
+  embedding.
 -/
 
 public section
+
+namespace Cslib.ForMathlib
 
 /-- An embedding `x : α ↪ γ` into a finite type extends along an embedding `e : α ↪ β` of
 finite types, when `β` is at most as large as `γ`. -/
@@ -50,3 +53,5 @@ theorem Function.Embedding.exists_extend_of_card_le {α β γ : Type*} [Finite �
     (by rintro _ ⟨a, rfl⟩ _ ⟨b, rfl⟩ hab; simp only [hf] at hab; rw [x.injective hab])
   exact ⟨g.toEmbedding.trans (Function.Embedding.subtype _), fun a => by
     simp [hg (e a) ⟨a, rfl⟩, hf]⟩
+
+end Cslib.ForMathlib

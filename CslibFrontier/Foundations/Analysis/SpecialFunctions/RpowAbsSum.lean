@@ -24,7 +24,7 @@ nearest-integer bound of [OpenAI, §3][OpenAI2026DepthFive].
 
 ## Main results
 
-* `Real.sum_range_rpow_abs_sub_le`: the bound by the two terms nearest to `x`.
+* `Cslib.ForMathlib.Real.sum_range_rpow_abs_sub_le`: the bound by the two terms nearest to `x`.
 
 ## References
 
@@ -34,9 +34,9 @@ nearest-integer bound of [OpenAI, §3][OpenAI2026DepthFive].
 
 public section
 
-namespace Real
+namespace Cslib.ForMathlib.Real
 
-open Finset
+open _root_.Real Finset
 
 /-- The sum of `q ^ |i - x|` over `i < N` is at most `1 + 2 q` times the sum of the two terms
 on either side of `x`. -/
@@ -63,4 +63,4 @@ theorem sum_range_rpow_abs_sub_le {q x : ℝ} (hq : 0 < q) (hq' : q ≤ 1 / 2) (
         gcongr <;> exact hgeom _
     _ = _ := by ring
 
-end Real
+end Cslib.ForMathlib.Real

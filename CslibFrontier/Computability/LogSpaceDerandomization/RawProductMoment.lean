@@ -28,7 +28,7 @@ public section
 open Finset
 open scoped BigOperators
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
 
 /-- The fourth power of a sparse sum, with no ambient cardinality cost. -/
 theorem abs_sum_pow_four_le {α : Type*} (T : Finset α) (v : α → ℝ) {K : ℕ}
@@ -42,9 +42,11 @@ theorem abs_sum_pow_four_le {α : Type*} (T : Finset α) (v : α → ℝ) {K : �
         (fun _ _ => abs_nonneg _) 3)
     _ ≤ _ := by gcongr
 
-end Finset
+end Cslib.ForMathlib.Finset
 
 namespace Cslib
+
+open Cslib.ForMathlib.Finset (abs_sum_pow_four_le)
 
 variable {Ω V : Type*} [Fintype Ω] [Fintype V]
   {N u f : ℝ} {X Z Y : Ω → V → Prop}

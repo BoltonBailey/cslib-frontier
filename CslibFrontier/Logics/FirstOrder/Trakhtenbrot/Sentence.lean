@@ -27,54 +27,55 @@ is decidable — or even recursively enumerable — in exactly the same monadic 
   the binary case): when `L` has a relation symbol `R` of arity `l ≥ 2`, finite satisfiability is
   r.e. but undecidable, and finite validity is co-r.e. but not r.e., so no effective proof system is
   sound and complete for truth in all finite structures. A raw formula is reduced along
-  `FirstOrder.Language.Sentence.singleRel R`: turned into a raw sentence over the single symbol
-  `encode ⟨l, R⟩` of arity `l` (`Cslib.Logic.FO.RawFormula.singleRel`), renamed into level-named
-  form (`Cslib.Logic.FO.RawFormula.levels`) and decoded as an `L.Sentence`
-  (`FirstOrder.Language.BoundedFormula.fromRaw`).
+  `Cslib.ForMathlib.FirstOrder.Language.Sentence.singleRel R`: turned into a raw sentence over the
+  single symbol `encode ⟨l, R⟩` of arity `l` (`Cslib.Logic.FO.RawFormula.singleRel`), renamed into
+  level-named form (`Cslib.Logic.FO.RawFormula.levels`) and decoded as an `L.Sentence`
+  (`Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.fromRaw`).
 * **Decidable monadic side** ([Lowenheim1915]): when every relation symbol of `L` has arity at most
   `1` (allowing both unary and nullary symbols), a finitely satisfiable sentence `φ` of quantifier
   rank `q` has a model on `Fin (n + 1)` with `n + 1 ≤ max q 1 * 2 ^ k` for `k` unary symbols
   (`Cslib.Logic.FO.Monadic.exists_fin_realize`; the explicit bound is proved there). Combining that
   bound with the primitive recursive fixed-size evaluator `Cslib.Logic.FO.RawFormula.SatOnFin` and
-  primitive recursive quantifier rank (`FirstOrder.Language.BoundedFormula.primrec_quantifierRank`)
-  makes `FinSat` and `FinValid` primitive recursive and hence decidable.
+  primitive recursive quantifier rank
+  (`Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.primrec_quantifierRank`) makes `FinSat` and
+  `FinValid` primitive recursive and hence decidable.
 
 The statements use the raw coding of sentences,
-`FirstOrder.Language.BoundedFormula.primcodableRaw`, through its scoped instance
-(`open scoped FirstOrder.Language.BoundedFormula.RawCoding`). Its hypotheses are
+`Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.primcodableRaw`, through its scoped instance
+(`open scoped Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.RawCoding`). Its hypotheses are
 `[L.IsRelational]`, `[Encodable (Σ l, L.Relations l)]` and `[Finite (Σ l, L.Relations l)]`; the
 coding does not depend on the choice of encoding up to primitive recursive equivalence
-(`FirstOrder.Language.BoundedFormula.primrec_id_primcodableRaw`).
+(`Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.primrec_id_primcodableRaw`).
 
 **Scope.** The language must be relational with finitely many relation symbols. Languages with
 function symbols and infinite vocabularies are not covered here.
 
 ## Main definitions
 
-* `FirstOrder.Language.Sentence.singleRel`: the reduction from raw formulas to sentences over a
-  single relation symbol of arity at least `2`.
+* `Cslib.ForMathlib.FirstOrder.Language.Sentence.singleRel`: the reduction from raw formulas to
+  sentences over a single relation symbol of arity at least `2`.
 
 ## Main results
 
-* `FirstOrder.Language.Sentence.toRaw_singleRel`,
-  `FirstOrder.Language.Sentence.finSat_singleRel`,
-  `FirstOrder.Language.Sentence.primrec_singleRel`: the reduction.
+* `Cslib.ForMathlib.FirstOrder.Language.Sentence.toRaw_singleRel`,
+  `Cslib.ForMathlib.FirstOrder.Language.Sentence.finSat_singleRel`,
+  `Cslib.ForMathlib.FirstOrder.Language.Sentence.primrec_singleRel`: the reduction.
 * `FirstOrder.Language.Sentence.rePred_finSat`,
-  `FirstOrder.Language.Sentence.rePred_not_finValid`: finite satisfiability and finite non-validity
-  are r.e.
+  `Cslib.ForMathlib.FirstOrder.Language.Sentence.rePred_not_finValid`: finite satisfiability and
+  finite non-validity are r.e.
 * `FirstOrder.Language.Sentence.not_computablePred_finSat`: **Trakhtenbrot's theorem** for arity
   `l ≥ 2`.
 * `FirstOrder.Language.Sentence.not_rePred_finValid`,
-  `FirstOrder.Language.Sentence.not_computablePred_finValid`,
-  `FirstOrder.Language.Sentence.not_rePred_not_finSat`: finite validity is not r.e. for arity
-  `l ≥ 2`.
-* `FirstOrder.Language.Sentence.exists_finValid_not_of_rePred`,
+  `Cslib.ForMathlib.FirstOrder.Language.Sentence.not_computablePred_finValid`,
+  `Cslib.ForMathlib.FirstOrder.Language.Sentence.not_rePred_not_finSat`: finite validity is not r.e.
+  for arity `l ≥ 2`.
+* `Cslib.ForMathlib.FirstOrder.Language.Sentence.exists_finValid_not_of_rePred`,
   `FirstOrder.Language.Sentence.exists_finValid_unprovable`: no sound and complete effective proof
   system for finite validity when a symbol has arity `l ≥ 2`.
-* `FirstOrder.Language.Sentence.finSat_iff_exists_lt_satOnFin`,
-  `FirstOrder.Language.Sentence.primrecPred_finSat_of_monadic`,
+* `Cslib.ForMathlib.FirstOrder.Language.Sentence.finSat_iff_exists_lt_satOnFin`,
+  `Cslib.ForMathlib.FirstOrder.Language.Sentence.primrecPred_finSat_of_monadic`,
   `FirstOrder.Language.Sentence.computablePred_finSat_of_monadic`,
-  `FirstOrder.Language.Sentence.primrecPred_finValid_of_monadic`,
+  `Cslib.ForMathlib.FirstOrder.Language.Sentence.primrecPred_finValid_of_monadic`,
   `FirstOrder.Language.Sentence.computablePred_finValid_of_monadic`: **Löwenheim's decidability**
   for monadic finite relational languages.
 * `FirstOrder.Language.Sentence.computablePred_finSat_iff`,
@@ -93,17 +94,19 @@ function symbols and infinite vocabularies are not covered here.
 
 public section
 
-namespace FirstOrder.Language.Sentence
+namespace Cslib.ForMathlib.FirstOrder.Language.Sentence
 
-open Encodable Cslib.Logic.FO BoundedFormula
-open scoped BoundedFormula.RawCoding
+open _root_.FirstOrder _root_.FirstOrder.Language _root_.FirstOrder.Language.BoundedFormula
+  _root_.FirstOrder.Language.Sentence Encodable Cslib.Logic.FO
+  Cslib.ForMathlib.FirstOrder.Language.BoundedFormula
+open scoped Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.RawCoding
 
 variable {L : Language} [Encodable (Σ l, L.Relations l)]
 
 /-- **The reduction from raw formulas to `L.Sentence`**: the sentence over the relation symbol `R`
 (of arity `l ≥ 2`) decoded from the level-named form of
 `Cslib.Logic.FO.RawFormula.singleRel (encode ⟨l, R⟩) l ψ`. When `2 ≤ l`, the decoding always
-succeeds (`FirstOrder.Language.Sentence.toRaw_singleRel`); `⊥` is a default. -/
+succeeds (`Cslib.ForMathlib.FirstOrder.Language.Sentence.toRaw_singleRel`); `⊥` is a default. -/
 def singleRel {l : ℕ} (R : L.Relations l) (ψ : RawFormula) : L.Sentence :=
   (fromRaw 0 (RawFormula.levels
     (RawFormula.singleRel (encode (⟨l, R⟩ : Σ l, L.Relations l)) l ψ))).getD ⊥
@@ -131,7 +134,7 @@ theorem finSat_singleRel {l : ℕ} (R : L.Relations l) (hl : 2 ≤ l) (ψ : RawF
 /-- A sentence holds in some `L`-structure on `Fin (n + 1)` iff its raw formula satisfies
 `SatOnFin n`. -/
 theorem exists_structure_fin_realize_iff_satOnFin (n : ℕ) (φ : L.Sentence) :
-    (∃ _ : L.Structure (Fin (n + 1)), Fin (n + 1) ⊨ φ) ↔ RawFormula.SatOnFin n φ.toRaw :=
+    (∃ _ : L.Structure (Fin (n + 1)), Fin (n + 1) ⊨ φ) ↔ RawFormula.SatOnFin n (toRaw φ) :=
   (exists_structure_realize_iff_toRaw (Fin (n + 1)) φ).trans RawFormula.satOnFin_iff.symm
 
 /-- **Bounded finite-model search for monadic sentences.** In a monadic language with finitely many
@@ -143,7 +146,7 @@ theorem finSat_iff_exists_lt_satOnFin [Finite (L.Relations 1)]
     (hmon : ∀ l, 2 ≤ l → IsEmpty (L.Relations l)) (φ : L.Sentence) :
     FinSat φ ↔
       ∃ n < max (quantifierRank φ) 1 * 2 ^ Nat.card (L.Relations 1),
-        RawFormula.SatOnFin n φ.toRaw := by
+        RawFormula.SatOnFin n (toRaw φ) := by
   constructor
   · rintro ⟨M, _, _, _, hM⟩
     obtain ⟨n, hn, hfin⟩ := Cslib.Logic.FO.Monadic.exists_fin_realize hmon hM
@@ -158,64 +161,12 @@ theorem primrec_singleRel {l : ℕ} (R : L.Relations l) : Primrec (singleRel R) 
   Primrec.option_getD.comp (primrec_fromRaw.comp (RawFormula.primrec_levels.comp
     (RawFormula.primrec_singleRel _ _))) (Primrec.const ⊥)
 
-/-- **Finite satisfiability is r.e.** ([Libkin2004], Chapter 9), for sentences of a finite
-relational language. -/
-theorem rePred_finSat : REPred (FinSat (L := L)) :=
-  (RawFormula.rePred_finSat.comp (primrec_toRaw (L := L) (α := Empty) (n := 0)).to_comp).of_eq
-    fun φ => (finSat_iff_toRaw φ).symm
-
-/-- Finite non-validity is r.e. -/
-theorem rePred_not_finValid : REPred fun φ : L.Sentence => ¬FinValid φ :=
-  (rePred_finSat.comp primrec_not.to_comp).of_eq fun φ => by
-    rw [finValid_iff_not_finSat_not, not_not]
-
-/-- **Trakhtenbrot's theorem** (extending [Libkin2004], Theorem 9.2): for a finite relational
-language with a relation symbol `R` of arity `l ≥ 2`, finite satisfiability of sentences is
-undecidable. -/
-theorem not_computablePred_finSat {l : ℕ} (R : L.Relations l) (hl : 2 ≤ l) :
-    ¬ComputablePred (FinSat (L := L)) :=
-  fun h => RawFormula.not_computablePred_finSat <|
-    (h.comp (primrec_singleRel R).to_comp).of_eq fun ψ => finSat_singleRel R hl ψ
-
 /-- Finite unsatisfiability is not r.e., for a finite relational language with a relation symbol `R`
 of arity `l ≥ 2`. -/
 theorem not_rePred_not_finSat {l : ℕ} (R : L.Relations l) (hl : 2 ≤ l) :
     ¬REPred fun φ : L.Sentence => ¬FinSat φ :=
   fun h => RawFormula.not_rePred_not_finSat <|
     (h.comp (primrec_singleRel R).to_comp).of_eq fun ψ => by rw [finSat_singleRel R hl]
-
-/-- **Finite validity is not r.e.** (extending [Libkin2004], Corollary 9.3), for a finite relational
-language with a relation symbol `R` of arity `l ≥ 2`. -/
-theorem not_rePred_finValid {l : ℕ} (R : L.Relations l) (hl : 2 ≤ l) :
-    ¬REPred (FinValid (L := L)) :=
-  fun h => not_rePred_not_finSat R hl <| (h.comp primrec_not.to_comp).of_eq fun φ =>
-    finValid_not_iff φ
-
-/-- Finite validity is undecidable, for a finite relational language with a relation symbol `R` of
-arity `l ≥ 2`. -/
-theorem not_computablePred_finValid {l : ℕ} (R : L.Relations l) (hl : 2 ≤ l) :
-    ¬ComputablePred (FinValid (L := L)) :=
-  fun h => not_rePred_finValid R hl h.to_re
-
-/-- **Incompleteness for finite validity.** For a finite relational language with a relation symbol
-`R` of arity `l ≥ 2`, every r.e. set of finitely valid sentences misses some finitely valid
-sentence. -/
-theorem exists_finValid_not_of_rePred {l : ℕ} (R : L.Relations l) (hl : 2 ≤ l)
-    {S : L.Sentence → Prop} (hS : REPred S) (hsound : ∀ φ, S φ → FinValid φ) :
-    ∃ φ, FinValid φ ∧ ¬S φ :=
-  hS.exists_not_of_not_rePred (not_rePred_finValid R hl) hsound
-
-/-- **No sound and complete proof system for finite validity.** For a finite relational language
-with a relation symbol `R` of arity `l ≥ 2`: if `P φ π` ("`π` is a proof of `φ`") is a decidable
-relation and only finitely valid sentences have proofs, then some finitely valid sentence has no
-proof. -/
-theorem exists_finValid_unprovable {l : ℕ} (R : L.Relations l) (hl : 2 ≤ l)
-    {β : Type*} [Primcodable β] {P : L.Sentence → β → Prop}
-    (hP : ComputablePred (Function.uncurry P)) (hsound : ∀ φ π, P φ π → FinValid φ) :
-    ∃ φ, FinValid φ ∧ ∀ π, ¬P φ π :=
-  hP.exists_forall_not_of_not_rePred (not_rePred_finValid R hl) hsound
-
-/-! ### Monadic decidability and the Trakhtenbrot–Löwenheim dichotomy -/
 
 /-- **Löwenheim's theorem for finite satisfiability** ([Lowenheim1915]; explicit bound proved in
 `CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.Monadic`): for a finite relational language
@@ -233,19 +184,104 @@ theorem primrecPred_finSat_of_monadic (hmon : ∀ l, 2 ≤ l → IsEmpty (L.Rela
     (Primrec.list_range.comp hB) primrec_toRaw).of_eq fun φ => by
       simp only [List.mem_range, finSat_iff_exists_lt_satOnFin hmon φ]
 
-/-- **Löwenheim's theorem for finite satisfiability** [Lowenheim1915]: for a finite relational
-language whose relation symbols all have arity at most `1`, finite satisfiability of sentences is
-decidable. -/
-theorem computablePred_finSat_of_monadic (hmon : ∀ l, 2 ≤ l → IsEmpty (L.Relations l)) :
-    ComputablePred (FinSat (L := L)) :=
-  (primrecPred_finSat_of_monadic hmon).computablePred
-
 /-- For a finite relational language whose relation symbols all have arity at most `1`, finite
 validity of sentences is primitive recursive. -/
 theorem primrecPred_finValid_of_monadic (hmon : ∀ l, 2 ≤ l → IsEmpty (L.Relations l)) :
     PrimrecPred (FinValid (L := L)) :=
   (((primrecPred_finSat_of_monadic hmon).comp primrec_not).not).of_eq fun φ =>
     (finValid_iff_not_finSat_not φ).symm
+
+end Cslib.ForMathlib.FirstOrder.Language.Sentence
+
+namespace FirstOrder.Language.Sentence
+
+open Encodable Cslib.Logic.FO Cslib.ForMathlib.FirstOrder.Language.BoundedFormula
+  Cslib.ForMathlib.FirstOrder.Language.Sentence
+open scoped Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.RawCoding
+
+variable {L : Language} [Encodable (Σ l, L.Relations l)] [L.IsRelational]
+  [Finite (Σ l, L.Relations l)]
+
+/-- **Finite satisfiability is r.e.** ([Libkin2004], Chapter 9), for sentences of a finite
+relational language. -/
+theorem rePred_finSat : REPred (FinSat (L := L)) :=
+  (RawFormula.rePred_finSat.comp (primrec_toRaw (L := L) (α := Empty) (n := 0)).to_comp).of_eq
+    fun φ => (finSat_iff_toRaw φ).symm
+
+/-- **Trakhtenbrot's theorem** (extending [Libkin2004], Theorem 9.2): for a finite relational
+language with a relation symbol `R` of arity `l ≥ 2`, finite satisfiability of sentences is
+undecidable. -/
+theorem not_computablePred_finSat {l : ℕ} (R : L.Relations l) (hl : 2 ≤ l) :
+    ¬ComputablePred (FinSat (L := L)) :=
+  fun h => RawFormula.not_computablePred_finSat <|
+    (h.comp (primrec_singleRel R).to_comp).of_eq fun ψ => finSat_singleRel R hl ψ
+
+/-- **Finite validity is not r.e.** (extending [Libkin2004], Corollary 9.3), for a finite relational
+language with a relation symbol `R` of arity `l ≥ 2`. -/
+theorem not_rePred_finValid {l : ℕ} (R : L.Relations l) (hl : 2 ≤ l) :
+    ¬REPred (FinValid (L := L)) :=
+  fun h => not_rePred_not_finSat R hl <| (h.comp primrec_not.to_comp).of_eq fun φ =>
+    finValid_not_iff φ
+
+/-- **No sound and complete proof system for finite validity.** For a finite relational language
+with a relation symbol `R` of arity `l ≥ 2`: if `P φ π` ("`π` is a proof of `φ`") is a decidable
+relation and only finitely valid sentences have proofs, then some finitely valid sentence has no
+proof. -/
+theorem exists_finValid_unprovable {l : ℕ} (R : L.Relations l) (hl : 2 ≤ l)
+    {β : Type*} [Primcodable β] {P : L.Sentence → β → Prop}
+    (hP : ComputablePred (Function.uncurry P)) (hsound : ∀ φ π, P φ π → FinValid φ) :
+    ∃ φ, FinValid φ ∧ ∀ π, ¬P φ π :=
+  hP.exists_forall_not_of_not_rePred (not_rePred_finValid R hl) hsound
+
+end FirstOrder.Language.Sentence
+
+namespace Cslib.ForMathlib.FirstOrder.Language.Sentence
+
+open _root_.FirstOrder _root_.FirstOrder.Language _root_.FirstOrder.Language.Sentence Encodable
+  Cslib.Logic.FO Cslib.ForMathlib.FirstOrder.Language.BoundedFormula
+open scoped Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.RawCoding
+
+variable {L : Language} [Encodable (Σ l, L.Relations l)] [L.IsRelational]
+  [Finite (Σ l, L.Relations l)]
+
+/-- Finite non-validity is r.e. -/
+theorem rePred_not_finValid : REPred fun φ : L.Sentence => ¬FinValid φ :=
+  (rePred_finSat.comp primrec_not.to_comp).of_eq fun φ => by
+    rw [finValid_iff_not_finSat_not, not_not]
+
+/-- Finite validity is undecidable, for a finite relational language with a relation symbol `R` of
+arity `l ≥ 2`. -/
+theorem not_computablePred_finValid {l : ℕ} (R : L.Relations l) (hl : 2 ≤ l) :
+    ¬ComputablePred (FinValid (L := L)) :=
+  fun h => not_rePred_finValid R hl h.to_re
+
+/-- **Incompleteness for finite validity.** For a finite relational language with a relation symbol
+`R` of arity `l ≥ 2`, every r.e. set of finitely valid sentences misses some finitely valid
+sentence. -/
+theorem exists_finValid_not_of_rePred {l : ℕ} (R : L.Relations l) (hl : 2 ≤ l)
+    {S : L.Sentence → Prop} (hS : REPred S) (hsound : ∀ φ, S φ → FinValid φ) :
+    ∃ φ, FinValid φ ∧ ¬S φ :=
+  hS.exists_not_of_not_rePred (not_rePred_finValid R hl) hsound
+
+end Cslib.ForMathlib.FirstOrder.Language.Sentence
+
+namespace FirstOrder.Language.Sentence
+
+open Encodable Cslib.Logic.FO Cslib.ForMathlib.FirstOrder.Language.BoundedFormula
+  Cslib.ForMathlib.FirstOrder.Language.Sentence
+open scoped Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.RawCoding
+
+variable {L : Language} [Encodable (Σ l, L.Relations l)] [L.IsRelational]
+  [Finite (Σ l, L.Relations l)]
+
+/-! ### Monadic decidability and the Trakhtenbrot–Löwenheim dichotomy -/
+
+/-- **Löwenheim's theorem for finite satisfiability** [Lowenheim1915]: for a finite relational
+language whose relation symbols all have arity at most `1`, finite satisfiability of sentences is
+decidable. -/
+theorem computablePred_finSat_of_monadic (hmon : ∀ l, 2 ≤ l → IsEmpty (L.Relations l)) :
+    ComputablePred (FinSat (L := L)) :=
+  (primrecPred_finSat_of_monadic hmon).computablePred
 
 /-- For a finite relational language whose relation symbols all have arity at most `1`, finite
 validity of sentences is decidable. -/

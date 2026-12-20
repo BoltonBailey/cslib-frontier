@@ -36,6 +36,7 @@ counts and identities; they give no native program or instruction-cost certifica
 @[expose] public section
 
 open Finset
+open Cslib.ForMathlib (geom_sum_Ico_lt_of_lt_one)
 
 namespace Cslib.Algorithms.MatrixMultiplication.Schonhage
 

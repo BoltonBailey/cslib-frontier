@@ -18,13 +18,15 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 For unit vectors `x` and `y`, `InnerProductGeometry.angle x y = Real.arccos ⟪x, y⟫`
 (`Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one`). More generally, for
 vectors `u` and `v` of equal norm whose sum is nonzero, the half-angle formula expresses `angle u v`
-as `2 * Real.arctan (‖v - u‖ / ‖u + v‖)` (`InnerProductGeometry.angle_eq_two_mul_arctan`).
+as `2 * Real.arctan (‖v - u‖ / ‖u + v‖)`
+(`Cslib.ForMathlib.InnerProductGeometry.angle_eq_two_mul_arctan`).
 
 ## Main results
 
 * `Cslib.ForMathlib.InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one`: the angle between
   unit vectors is `arccos` of their inner product.
-* `InnerProductGeometry.angle_eq_two_mul_arctan`: the half-angle formula for vectors of equal norm.
+* `Cslib.ForMathlib.InnerProductGeometry.angle_eq_two_mul_arctan`: the half-angle formula for
+  vectors of equal norm.
 -/
 
 public section
@@ -40,10 +42,6 @@ namespace Cslib.ForMathlib.InnerProductGeometry
 theorem angle_eq_arccos_inner_of_norm_eq_one {x y : V} (hx : ‖x‖ = 1) (hy : ‖y‖ = 1) :
     angle x y = arccos ⟪x, y⟫ := by
   simp [angle, hx, hy]
-
-end Cslib.ForMathlib.InnerProductGeometry
-
-namespace InnerProductGeometry
 
 /-- **The half-angle formula.** Two vectors of equal norm whose sum is nonzero make the angle
 `2 arctan (‖v - u‖ / ‖u + v‖)`. -/
@@ -72,4 +70,4 @@ theorem angle_eq_two_mul_arctan {u v : V} (huv : ‖u‖ = ‖v‖) (hne : u + v
   rw [hsub, hadd, mul_div_mul_left _ _ (sqrt_pos.2 (by positivity)).ne',
     ← arccos_eq_two_mul_arctan hc1, angle, ← huv]
 
-end InnerProductGeometry
+end Cslib.ForMathlib.InnerProductGeometry

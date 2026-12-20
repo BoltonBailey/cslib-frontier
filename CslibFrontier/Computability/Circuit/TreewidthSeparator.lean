@@ -32,7 +32,7 @@ Defines:
   `fullInterpretation_simulatesWithCost`.
 * `Cslib.Circuits.backwardCone`, `Cslib.Circuits.residualWireDep`,
   `Cslib.Circuits.gateCheckWireDep`, and `Cslib.Circuits.exists_circuit_treewidth_separator`:
-  lifting `SimpleGraph.exists_treewidth_separator_cut` to fan-in-`≤ 2` circuits.
+  lifting `Cslib.ForMathlib.SimpleGraph.exists_treewidth_separator_cut` to fan-in-`≤ 2` circuits.
 
 **Model note:** `gateGraph` contains gates only (inputs excluded). Excluding inputs can only reduce
 undirected `SimpleGraph.treewidth` and preserves `SimpleGraph.IsSeriesParallel`, so lower bounds
@@ -61,6 +61,7 @@ public section
 namespace Cslib.Circuits
 
 open SimpleGraph
+open Cslib.ForMathlib.SimpleGraph (exists_treewidth_separator_cut)
 
 /-! ### Circuit gate graph, treewidth, and linear-size circuit classes -/
 
@@ -272,9 +273,9 @@ private theorem card_residualWireDep_gate_le (C : Circuit σ n 1) (hfan : C.FanI
     _ = 2 * (backwardCone C Cut (.gate j)).card := by simp [mul_comm]
 
 /-- **Bounded-treewidth circuit separator lemma** (proved directly from
-`SimpleGraph.exists_treewidth_separator_cut`): every fan-in-`≤ 2` circuit `C` of canonical
-gate-graph treewidth at most `tw` and threshold `L` admits a gate cut `Cut` of size at most
-`(C.size / (L + 1)) * (tw + 1)` such that:
+`Cslib.ForMathlib.SimpleGraph.exists_treewidth_separator_cut`): every fan-in-`≤ 2` circuit `C` of
+canonical gate-graph treewidth at most `tw` and threshold `L` admits a gate cut `Cut` of size at
+most `(C.size / (L + 1)) * (tw + 1)` such that:
 1. every non-cut gate `v` has backward cone of size at most `2 * L`,
 2. every wire `w` has at most `4 * L + 1` cut-bounded boundary dependencies,
 3. every gate `j` has at most `8 * L + 2` cut-bounded check dependencies. -/

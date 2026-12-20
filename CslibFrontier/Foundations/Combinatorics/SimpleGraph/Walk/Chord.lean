@@ -14,9 +14,9 @@ public import Mathlib.Combinatorics.SimpleGraph.Walk.Chord
 # Reversing and extending chordless walks
 
 `Cslib.ForMathlib.SimpleGraph.Walk.IsChordless.reverse` reverses a chordless walk.
-`Walk.IsChordless.cons` prepends an edge when the new initial vertex has no neighbors in the old
-support except the old initial vertex. Together with `Walk.IsPath`, these lemmas support
-induced-path arguments without a new predicate.
+`Cslib.ForMathlib.SimpleGraph.Walk.IsChordless.cons` prepends an edge when the new initial vertex
+has no neighbors in the old support except the old initial vertex. Together with `Walk.IsPath`,
+these lemmas support induced-path arguments without a new predicate.
 -/
 
 public section
@@ -32,11 +32,7 @@ theorem IsChordless.reverse (hp : p.IsChordless) : p.reverse.IsChordless := by
   rw [isChordless_iff_forall_mem_edges] at hp ⊢
   simpa only [support_reverse, List.mem_reverse, edges_reverse] using hp
 
-end Cslib.ForMathlib.SimpleGraph.Walk
-
-namespace SimpleGraph.Walk
-
-variable {V : Type*} {G : SimpleGraph V} {u v w : V} {p : G.Walk u v}
+variable {w : V}
 
 /-- Prepending an edge preserves chordlessness when the new vertex is adjacent to no other
 vertex in the walk's support. -/
@@ -56,4 +52,4 @@ theorem IsChordless.cons (hp : p.IsChordless) (hwu : G.Adj w u)
       rw [hadj _ ha hab.symm, Sym2.eq_swap]
     · exact Or.inr (hp.mem_edges ha hb hab)
 
-end SimpleGraph.Walk
+end Cslib.ForMathlib.SimpleGraph.Walk

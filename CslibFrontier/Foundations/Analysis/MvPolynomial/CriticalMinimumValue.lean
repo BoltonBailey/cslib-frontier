@@ -32,6 +32,7 @@ public section
 namespace MvPolynomial.CriticalSystem
 
 open Set Filter PurePower
+open Cslib.ForMathlib (continuous_sInf_range_of_compact_sublevels)
 
 variable {n : ℕ}
 

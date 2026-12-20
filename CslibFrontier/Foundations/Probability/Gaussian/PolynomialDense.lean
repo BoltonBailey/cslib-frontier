@@ -54,6 +54,7 @@ so they are equal and `f = 0` almost everywhere.
 public section
 
 open MeasureTheory Real
+open Cslib.ForMathlib.MeasureTheory.L2 (topologicalClosure_span_toLp_eq_top)
 open scoped ENNReal Nat
 
 namespace ProbabilityTheory
@@ -201,7 +202,7 @@ measure. -/
 theorem topologicalClosure_span_prod_pow_pi_gaussianReal :
     (Submodule.span ℝ (Set.range fun k : ι → ℕ =>
       (memLp_prod_pow_pi_gaussianReal k).toLp _)).topologicalClosure = ⊤ :=
-  L2.topologicalClosure_span_toLp_eq_top _ fun _ hf h =>
+  topologicalClosure_span_toLp_eq_top _ fun _ hf h =>
     ae_eq_zero_of_forall_integral_mul_prod_pow_eq_zero_pi_gaussianReal hf h
 
 /-- **Polynomials are dense in `L²(γⁿ)`** [O'Donnell, Theorem 11.22][ODonnell2014], for `p = 2`:

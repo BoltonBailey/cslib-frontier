@@ -18,7 +18,7 @@ For a product `∏ j, f j` of polynomials, `MvPolynomial.smProj_prod` writes the
 blocks as a sum over the ordered splits of `S` into one part for each factor. A factor that gets
 the empty part contributes its constant term, so grouping the splits by their nonempty parts
 writes it as a sum over the set partitions `P` of `S` and the injections `e` of the parts of `P`
-into the factors (`MvPolynomial.smProj_prod_eq_sum_finpartition`):
+into the factors (`Cslib.ForMathlib.MvPolynomial.smProj_prod_eq_sum_finpartition`):
 
 `π_S(∏ j, f j) = ∑_P ∑_{e : P ↪ ι} ∏_{T ∈ P} π_T(f (e T)) · ∏_{j ∉ im e} f_j(0)`.
 
@@ -28,20 +28,21 @@ injections whose image contains `Z` (`Cslib.ForMathlib.Matrix.rectPermSurj`), an
 identity with inclusion–exclusion
 (`Cslib.ForMathlib.Matrix.rectPermSurj_eq_sum_sign_prod_sameCycle`) expands it as a signed sum
 over the permutations of the parts of `P` and the subsets of `Z`
-(`MvPolynomial.smProj_prod_eq_sum_sign`). This is the expansion of the proof of
+(`Cslib.ForMathlib.MvPolynomial.smProj_prod_eq_sum_sign`). This is the expansion of the proof of
 [Forbes2024, Lemma 26], pp. 31:13–31:14, with inclusion–exclusion in place of [Forbes2024,
 Lemma 21] (p. 31:12) and the permutation form of the Binet–Minc identity in place of its partition
 form [Forbes2024, Theorem 13] (p. 31:10). Its number of products of sums is bounded in terms of
 `#S` and `#Z` only, not of the number of factors. If `#S < #Z` the part is `0`
-(`MvPolynomial.smProj_prod_eq_zero_of_card_lt`).
+(`Cslib.ForMathlib.MvPolynomial.smProj_prod_eq_zero_of_card_lt`).
 
 ## Main results
 
-* `MvPolynomial.smProj_prod_eq_sum_finpartition`: the part of a product, by set partitions.
-* `MvPolynomial.smProj_prod_eq_zero_of_card_lt`: it vanishes when more than `#S` factors have
-  constant term `0`.
-* `MvPolynomial.smProj_prod_eq_sum_sign`: the part of a product over a field, by the Binet–Minc
-  identity.
+* `Cslib.ForMathlib.MvPolynomial.smProj_prod_eq_sum_finpartition`: the part of a product, by set
+  partitions.
+* `Cslib.ForMathlib.MvPolynomial.smProj_prod_eq_zero_of_card_lt`: it vanishes when more than `#S`
+  factors have constant term `0`.
+* `Cslib.ForMathlib.MvPolynomial.smProj_prod_eq_sum_sign`: the part of a product over a field, by
+  the Binet–Minc identity.
 
 ## References
 
@@ -56,9 +57,9 @@ public section
 
 open Finset
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Equiv Equiv.Perm Cslib.ForMathlib.Matrix
+open _root_.MvPolynomial _root_.Equiv _root_.Equiv.Perm Cslib.ForMathlib.Matrix
 
 variable {σ K ι : Type*} {d : ℕ}
 
@@ -259,4 +260,4 @@ theorem smProj_prod_eq_sum_sign (blk : σ → Fin d) (S : Finset (Fin d))
 
 end Field
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

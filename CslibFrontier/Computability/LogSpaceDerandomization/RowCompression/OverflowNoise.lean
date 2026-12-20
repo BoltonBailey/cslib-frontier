@@ -41,6 +41,7 @@ propagation weights and convergence of their final series remain separate.
 public section
 
 open Finset
+open Cslib.ForMathlib.Finset (sum_ite_Ico_le_sum_range)
 open scoped BigOperators
 
 namespace Cslib.RowCompression

@@ -22,7 +22,9 @@ consumer uses uniqueness of the actual first-overflow index.
 
 public section
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
 
 /-- If at most one starting index is selected, its nonnegative tail is bounded by the full sum.
 The endpoint `m` is excluded from both sums. -/
@@ -47,4 +49,4 @@ theorem sum_ite_Ico_le_sum_range {M : Type*} [AddCommMonoid M] [Preorder M] [Add
       · exact le_rfl
       · exact sum_nonneg fun i hi => hf i (mem_range.mp hi)
 
-end Finset
+end Cslib.ForMathlib.Finset

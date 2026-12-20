@@ -85,6 +85,7 @@ Gaussian noise operator acts diagonally, `(U_ρ f)^(α) = ρ ^ |α| f̂(α)`, so
 public section
 
 open MeasureTheory ProbabilityTheory Real Polynomial
+open Cslib.ForMathlib.MeasureTheory.L2 (inner_toLp_toLp topologicalClosure_span_toLp_eq_top)
 open scoped Nat InnerProductSpace
 
 namespace Cslib.ForMathlib.ProbabilityTheory
@@ -141,7 +142,7 @@ theorem orthonormal_multiHermite :
     Orthonormal ℝ fun α : ι → ℕ => (memLp_multiHermite α).toLp (multiHermite α) := by
   classical
   exact orthonormal_iff_ite.2 fun _ _ => by
-    simp only [L2.inner_toLp_toLp, conj_trivial, integral_multiHermite_mul_multiHermite]
+    simp only [inner_toLp_toLp, conj_trivial, integral_multiHermite_mul_multiHermite]
 
 /-- **Completeness of the Hermite polynomials** [O'Donnell, Proposition 11.33][ODonnell2014]: the
 multivariate Hermite polynomials `h_α` span a dense subspace of `L²(γⁿ)`. The one-dimensional case,
@@ -149,7 +150,7 @@ multivariate Hermite polynomials `h_α` span a dense subspace of `L²(γⁿ)`. T
 theorem topologicalClosure_span_multiHermite :
     (Submodule.span ℝ (Set.range fun α : ι → ℕ =>
       (memLp_multiHermite α).toLp (multiHermite α))).topologicalClosure = ⊤ :=
-  L2.topologicalClosure_span_toLp_eq_top _ fun _ =>
+  topologicalClosure_span_toLp_eq_top _ fun _ =>
     ae_eq_zero_of_forall_integral_mul_multiHermite_eq_zero
 
 /-- The **Hermite basis** of `L²(γⁿ)` [O'Donnell, Proposition 11.33][ODonnell2014]: the
@@ -178,7 +179,7 @@ theorem orthonormal_normalizedHermite :
     Orthonormal ℝ fun j : ℕ => (memLp_normalizedHermite j).toLp (normalizedHermite j) := by
   classical
   refine orthonormal_iff_ite.2 fun j k => ?_
-  simp only [L2.inner_toLp_toLp, conj_trivial, integral_normalizedHermite_mul_normalizedHermite]
+  simp only [inner_toLp_toLp, conj_trivial, integral_normalizedHermite_mul_normalizedHermite]
 
 /-- **Completeness of the Hermite polynomials in one dimension**
 [O'Donnell, Proposition 11.30][ODonnell2014]: the normalized Hermite polynomials `h_j` span a
@@ -187,7 +188,7 @@ dense subspace of `L²(γ)`. A function orthogonal to every `h_j` becomes, throu
 theorem topologicalClosure_span_normalizedHermite :
     (Submodule.span ℝ (Set.range fun j : ℕ =>
       (memLp_normalizedHermite j).toLp (normalizedHermite j))).topologicalClosure = ⊤ := by
-  refine L2.topologicalClosure_span_toLp_eq_top _ fun f hf h => ?_
+  refine topologicalClosure_span_toLp_eq_top _ fun f hf h => ?_
   have he := measurePreserving_funUnique (gaussianReal 0 1) Unit
   have hg :
       f ∘ MeasurableEquiv.funUnique Unit ℝ =ᵐ[Measure.pi fun _ : Unit => gaussianReal 0 1] 0 :=
@@ -300,7 +301,7 @@ theorem hermiteCoeff_sum_mul_prod [DecidableEq ι] (s : Finset (Finset ι)) (c :
 theorem hermiteBasis_repr {f : (ι → ℝ) → ℝ}
     (hf : MemLp f 2 (Measure.pi fun _ : ι => gaussianReal 0 1)) (α : ι → ℕ) :
     (hermiteBasis ι).repr (hf.toLp f) α = hermiteCoeff f α := by
-  rw [HilbertBasis.repr_apply_apply, hermiteBasis_apply, L2.inner_toLp_toLp, hermiteCoeff]
+  rw [HilbertBasis.repr_apply_apply, hermiteBasis_apply, inner_toLp_toLp, hermiteCoeff]
   simp only [conj_trivial, mul_comm]
 
 /-- The Hermite coefficients of an element `v` of `L²(γⁿ)` are its coordinates in the Hermite
@@ -392,7 +393,7 @@ theorem hasSum_hermiteCoeff_mul_hermiteCoeff {f g : (ι → ℝ) → ℝ}
     HasSum (fun α => hermiteCoeff f α * hermiteCoeff g α)
       (∫ z, f z * g z ∂Measure.pi fun _ : ι => gaussianReal 0 1) := by
   have h := ((hermiteBasis ι).summable_inner_mul_inner (hf.toLp f) (hg.toLp g)).hasSum
-  rw [(hermiteBasis ι).tsum_inner_mul_inner, L2.inner_toLp_toLp] at h
+  rw [(hermiteBasis ι).tsum_inner_mul_inner, inner_toLp_toLp] at h
   simpa only [conj_trivial, ← hermiteBasis_repr hf, ← hermiteBasis_repr hg,
     HilbertBasis.repr_apply_apply, real_inner_comm] using h
 

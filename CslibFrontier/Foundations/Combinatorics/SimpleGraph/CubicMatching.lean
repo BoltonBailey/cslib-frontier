@@ -18,10 +18,10 @@ import Mathlib.Data.Fintype.Card
 # `7/8` vertex-coverage matchings in `3`-regular simple graphs
 
 From the Tutte–Berge deficiency formula
-`SimpleGraph.exists_isMatching_ncard_verts_add_ncard_oddComponents_eq`, every finite `3`-regular
-simple graph has a matching covering at least `7/8` of its vertices: in the Tutte–Berge maximizer
-`U`, any odd component `C` of `G - U` with a single boundary edge to `U` satisfies
-`3 |C| - 1 ≤ |C| (|C| - 1)` with `|C|` odd, forcing `|C| ≥ 5`.
+`Cslib.ForMathlib.SimpleGraph.exists_isMatching_ncard_verts_add_ncard_oddComponents_eq`, every
+finite `3`-regular simple graph has a matching covering at least `7/8` of its vertices: in the
+Tutte–Berge maximizer `U`, any odd component `C` of `G - U` with a single boundary edge to `U`
+satisfies `3 |C| - 1 ≤ |C| (|C| - 1)` with `|C|` odd, forcing `|C| ≥ 5`.
 
 ## Main results
 
@@ -35,6 +35,8 @@ public section
 
 namespace SimpleGraph
 
+open Cslib.ForMathlib.SimpleGraph (exists_isMatching_ncard_verts_add_ncard_oddComponents_eq)
+
 /-- **Every finite `3`-regular simple graph has a matching covering at least `7/8` of its
 vertices.** In the Tutte–Berge maximizer `U`, every odd component `C` of `G - U` has an odd number
 `b_C`
@@ -45,7 +47,7 @@ theorem exists_isMatching_mul_eight_ge {V : Type*} [Finite V] (H : SimpleGraph V
     ∃ M : H.Subgraph, M.IsMatching ∧ 7 * Nat.card V ≤ 8 * M.verts.ncard := by
   classical
   have := Fintype.ofFinite V
-  obtain ⟨M, U, hM, hTB⟩ := H.exists_isMatching_ncard_verts_add_ncard_oddComponents_eq
+  obtain ⟨M, U, hM, hTB⟩ := exists_isMatching_ncard_verts_add_ncard_oddComponents_eq H
   refine ⟨M, hM, ?_⟩
   set G' := ((⊤ : H.Subgraph).deleteVerts U).coe
   set OddC := G'.oddComponents

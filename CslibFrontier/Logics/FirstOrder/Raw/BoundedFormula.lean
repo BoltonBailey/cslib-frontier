@@ -21,79 +21,90 @@ For a relational language `L` with an `Encodable` set of relation symbols, this 
 Mathlib's `L.BoundedFormula α n` into the raw syntax `Cslib.Logic.FO.RawFormula` and back, and
 uses the translation to make bounded formulas `Primcodable`.
 
-`FirstOrder.Language.BoundedFormula.toRaw` renames variables by parity: the bound variable `&i` is
-the raw variable `2 * i`, a free variable `a` is `2 * encode a + 1`, the `all` at depth `k` binds
-`2 * k`, and a relation symbol `R : L.Relations l` is the number `encode ⟨l, R⟩`. Its image at
-depth `n` is the set of raw formulas that are level-named in the sense of
+`Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.toRaw` renames variables by parity: the bound
+variable `&i` is the raw variable `2 * i`, a free variable `a` is `2 * encode a + 1`, the `all` at
+depth `k` binds `2 * k`, and a relation symbol `R : L.Relations l` is the number `encode ⟨l, R⟩`.
+Its image at depth `n` is the set of raw formulas that are level-named in the sense of
 `Cslib.Logic.FO.RawFormula.WellScoped`, with free names in the range of `encode` and symbol codes of
-the right arity (`FirstOrder.Language.BoundedFormula.isSome_fromRaw`). The structural partial
-inverse `FirstOrder.Language.BoundedFormula.fromRaw` is computable, so no choice is involved.
+the right arity (`Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.isSome_fromRaw`). The
+structural partial inverse `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.fromRaw` is
+computable, so no choice is involved.
 
-`FirstOrder.Language.BoundedFormula.primcodableRaw` codes `φ` by the code of `toRaw φ`; it needs
-`[L.IsRelational]`, `[Encodable (Σ l, L.Relations l)]` and `[Finite (Σ l, L.Relations l)]`, the last
-so that the set of symbol codes of a given arity is primitive recursive. It is a definition, not a
-global instance: Mathlib has no `Primcodable` instance for bounded formulas, and if it gains one
-(`Mathlib/ModelTheory/Encoding.lean` lists one as a TODO), a global instance here would form a
-diamond. Clients write `open scoped FirstOrder.Language.BoundedFormula.RawCoding` to use it as an
+`Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.primcodableRaw` codes `φ` by the code of
+`toRaw φ`; it needs `[L.IsRelational]`, `[Encodable (Σ l, L.Relations l)]` and
+`[Finite (Σ l, L.Relations l)]`, the last so that the set of symbol codes of a given arity is
+primitive recursive. It is a definition, not a global instance: Mathlib has no `Primcodable`
+instance for bounded formulas, and if it gains one (`Mathlib/ModelTheory/Encoding.lean` lists one as
+a TODO), a global instance here would form a diamond. Clients write
+`open scoped Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.RawCoding` to use it as an
 instance. Up to primitive recursive equivalence the coding does not depend on the encoding of the
 symbols: `id` is primitive recursive between the codings induced by two `Encodable` instances
-(`FirstOrder.Language.BoundedFormula.primrec_id_primcodableRaw`).
+(`Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.primrec_id_primcodableRaw`).
 
 The semantics agree: `toRaw φ` holds under a raw interpretation compatible with a structure, and an
 assignment that sends `2 * i` and `2 * encode a + 1` to the values of `&i` and `a`, iff `φ` holds
-(`FirstOrder.Language.BoundedFormula.realize_toRaw`). In particular a sentence is finitely
-satisfiable, or finitely valid, iff its raw code is
-(`FirstOrder.Language.Sentence.finSat_iff_toRaw`,
-`FirstOrder.Language.Sentence.finValid_iff_toRaw`).
+(`Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.realize_toRaw`). In particular a sentence is
+finitely satisfiable, or finitely valid, iff its raw code is
+(`Cslib.ForMathlib.FirstOrder.Language.Sentence.finSat_iff_toRaw`,
+`Cslib.ForMathlib.FirstOrder.Language.Sentence.finValid_iff_toRaw`).
 Trakhtenbrot's theorem for `L.Sentence` is derived from these in
 `CslibFrontier/Logics/FirstOrder/Trakhtenbrot/Sentence.lean`.
 
 ## Main definitions
 
-* `FirstOrder.Language.BoundedFormula.rawVar`, `FirstOrder.Language.BoundedFormula.varOfRaw`: raw
-  names of variables.
-* `FirstOrder.Language.BoundedFormula.toRaw`, `FirstOrder.Language.BoundedFormula.fromRaw`: the
-  translation and its structural partial inverse.
-* `FirstOrder.Language.BoundedFormula.primcodableRaw`: the `Primcodable` coding of bounded formulas,
-  a scoped instance in `FirstOrder.Language.BoundedFormula.RawCoding`.
-* `FirstOrder.Language.Sentence.FinSat`, `FirstOrder.Language.Sentence.FinValid`: truth in some or
-  every finite nonempty structure.
+* `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.rawVar`,
+  `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.varOfRaw`: raw names of variables.
+* `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.toRaw`,
+  `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.fromRaw`: the translation and its structural
+  partial inverse.
+* `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.primcodableRaw`: the `Primcodable` coding of
+  bounded formulas, a scoped instance in
+  `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.RawCoding`.
+* `Cslib.ForMathlib.FirstOrder.Language.Sentence.FinSat`,
+  `Cslib.ForMathlib.FirstOrder.Language.Sentence.FinValid`: truth in some or every finite nonempty
+  structure.
 
 ## Main results
 
-* `FirstOrder.Language.BoundedFormula.fromRaw_toRaw`,
-  `FirstOrder.Language.BoundedFormula.toRaw_of_fromRaw`,
-  `FirstOrder.Language.BoundedFormula.isSome_fromRaw`: `fromRaw` inverts `toRaw` on its image.
-* `FirstOrder.Language.BoundedFormula.primrec_iff_primrec_toRaw`,
-  `FirstOrder.Language.BoundedFormula.primrec_toRaw`,
-  `FirstOrder.Language.BoundedFormula.primrec_fromRaw`: primitive recursiveness at the coding.
-* `FirstOrder.Language.BoundedFormula.primrec_imp`,
-  `FirstOrder.Language.BoundedFormula.primrec_all`,
-  `FirstOrder.Language.BoundedFormula.primrec_not`, `FirstOrder.Language.BoundedFormula.primrec_ex`,
-  `FirstOrder.Language.BoundedFormula.primrec_rel`,
-  `FirstOrder.Language.BoundedFormula.primrec_equal`,
-  `FirstOrder.Language.BoundedFormula.primrec_quantifierRank`: the constructors and quantifier rank
-  are primitive recursive.
-* `FirstOrder.Language.BoundedFormula.quantifierDepth_toRaw`: the quantifier depth of `toRaw φ` is
-  the quantifier rank of `φ`.
-* `FirstOrder.Language.BoundedFormula.primrec_id_primcodableRaw`: the coding does not depend on the
-  choice of symbol encoding, up to primitive recursive equivalence.
-* `FirstOrder.Language.BoundedFormula.realize_toRaw`: the translation preserves meaning.
-* `FirstOrder.Language.Sentence.exists_structure_realize_iff_toRaw`,
-  `FirstOrder.Language.Sentence.finSat_iff_toRaw`,
-  `FirstOrder.Language.Sentence.finValid_iff_toRaw`: satisfaction on a given nonempty carrier,
-  finite satisfiability and finite validity transfer.
+* `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.fromRaw_toRaw`,
+  `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.toRaw_of_fromRaw`,
+  `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.isSome_fromRaw`: `fromRaw` inverts `toRaw` on
+  its image.
+* `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.primrec_iff_primrec_toRaw`,
+  `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.primrec_toRaw`,
+  `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.primrec_fromRaw`: primitive recursiveness at
+  the coding.
+* `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.primrec_imp`,
+  `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.primrec_all`,
+  `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.primrec_not`,
+  `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.primrec_ex`,
+  `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.primrec_rel`,
+  `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.primrec_equal`,
+  `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.primrec_quantifierRank`: the constructors and
+  quantifier rank are primitive recursive.
+* `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.quantifierDepth_toRaw`: the quantifier depth
+  of `toRaw φ` is the quantifier rank of `φ`.
+* `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.primrec_id_primcodableRaw`: the coding does
+  not depend on the choice of symbol encoding, up to primitive recursive equivalence.
+* `Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.realize_toRaw`: the translation preserves
+  meaning.
+* `Cslib.ForMathlib.FirstOrder.Language.Sentence.exists_structure_realize_iff_toRaw`,
+  `Cslib.ForMathlib.FirstOrder.Language.Sentence.finSat_iff_toRaw`,
+  `Cslib.ForMathlib.FirstOrder.Language.Sentence.finValid_iff_toRaw`: satisfaction on a given
+  nonempty carrier, finite satisfiability and finite validity transfer.
 -/
 
 public section
 
-namespace FirstOrder.Language
+namespace Cslib.ForMathlib.FirstOrder.Language
 
-open Encodable Cslib.Logic.FO
+open _root_.FirstOrder _root_.FirstOrder.Language Encodable Cslib.Logic.FO
 
 variable {L : Language} {α : Type*} {n : ℕ}
 
 namespace BoundedFormula
+
+open _root_.FirstOrder.Language.BoundedFormula
 
 /-! ### Raw names of variables -/
 
@@ -241,33 +252,34 @@ def toRaw : ∀ {n}, L.BoundedFormula α n → RawFormula
   | n, all φ => .all (2 * n) (toRaw φ)
 
 @[simp]
-theorem toRaw_falsum : (falsum : L.BoundedFormula α n).toRaw = .falsum := rfl
+theorem toRaw_falsum : toRaw (falsum : L.BoundedFormula α n) = .falsum := rfl
 
 @[simp]
-theorem toRaw_bot : (⊥ : L.BoundedFormula α n).toRaw = .falsum := rfl
+theorem toRaw_bot : toRaw (⊥ : L.BoundedFormula α n) = .falsum := rfl
 
 @[simp]
 theorem toRaw_equal (t₁ t₂ : L.Term (α ⊕ Fin n)) :
-    (equal t₁ t₂).toRaw = .equal (rawTerm t₁) (rawTerm t₂) := rfl
+    toRaw (equal t₁ t₂) = .equal (rawTerm t₁) (rawTerm t₂) := rfl
 
 @[simp]
 theorem toRaw_rel {l : ℕ} (R : L.Relations l) (ts : Fin l → L.Term (α ⊕ Fin n)) :
-    (rel R ts).toRaw =
+    toRaw (rel R ts) =
       .rel (encode (⟨l, R⟩ : Σ l, L.Relations l)) (List.ofFn fun i => rawTerm (ts i)) :=
   rfl
 
 @[simp]
-theorem toRaw_imp (φ ψ : L.BoundedFormula α n) : (imp φ ψ).toRaw = .imp φ.toRaw ψ.toRaw := rfl
+theorem toRaw_imp (φ ψ : L.BoundedFormula α n) :
+    toRaw (imp φ ψ) = .imp (toRaw φ) (toRaw ψ) := rfl
 
 @[simp]
-theorem toRaw_all (φ : L.BoundedFormula α (n + 1)) : (all φ).toRaw = .all (2 * n) φ.toRaw := rfl
+theorem toRaw_all (φ : L.BoundedFormula α (n + 1)) : toRaw (all φ) = .all (2 * n) (toRaw φ) := rfl
 
 @[simp]
-theorem toRaw_not (φ : L.BoundedFormula α n) : φ.not.toRaw = RawFormula.neg φ.toRaw := rfl
+theorem toRaw_not (φ : L.BoundedFormula α n) : toRaw φ.not = RawFormula.neg (toRaw φ) := rfl
 
 @[simp]
 theorem quantifierDepth_toRaw : ∀ {n} (φ : L.BoundedFormula α n),
-    φ.toRaw.quantifierDepth = quantifierRank φ
+    (toRaw φ).quantifierDepth = quantifierRank φ
   | _, falsum => quantifierRank_falsum.symm
   | _, equal _ _ => (quantifierRank_equal _ _).symm
   | _, rel _ _ => (quantifierRank_rel _ _).symm
@@ -279,7 +291,7 @@ theorem quantifierDepth_toRaw : ∀ {n} (φ : L.BoundedFormula α n),
       quantifierDepth_toRaw φ]
 
 /-- `fromRaw n` is a left inverse to `toRaw`. -/
-theorem fromRaw_toRaw : ∀ {n} (φ : L.BoundedFormula α n), fromRaw n φ.toRaw = some φ
+theorem fromRaw_toRaw : ∀ {n} (φ : L.BoundedFormula α n), fromRaw n (toRaw φ) = some φ
   | _, falsum => rfl
   | n, equal t₁ t₂ => by
     rcases term_eq_var t₁, term_eq_var t₂ with ⟨⟨v, rfl⟩, ⟨w, rfl⟩⟩
@@ -299,7 +311,7 @@ theorem fromRaw_toRaw : ∀ {n} (φ : L.BoundedFormula α n), fromRaw n φ.toRaw
 
 /-- `toRaw` inverts `fromRaw n` wherever `fromRaw n` is defined. -/
 theorem toRaw_of_fromRaw :
-    ∀ {n} {χ : RawFormula} {φ : L.BoundedFormula α n}, fromRaw n χ = some φ → φ.toRaw = χ
+    ∀ {n} {χ : RawFormula} {φ : L.BoundedFormula α n}, fromRaw n χ = some φ → toRaw φ = χ
   | _, .falsum, _, rfl => rfl
   | n, .equal x y, _, h => by
     obtain ⟨v, w, hv, hw, rfl⟩ := Option.map₂_eq_some_iff.1 h
@@ -348,8 +360,8 @@ private theorem primrecRel_isRelCode :
 
 /-- **The raw coding of bounded formulas**: `φ` is coded by the code of `toRaw φ`. It is a
 definition, available as an instance after
-`open scoped FirstOrder.Language.BoundedFormula.RawCoding`; see the module documentation for why it
-is not a global instance. -/
+`open scoped Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.RawCoding`; see the module
+documentation for why it is not a global instance. -/
 @[instance_reducible]
 def primcodableRaw : Primcodable (L.BoundedFormula α n) :=
   letI := encodableRaw (L := L) (α := α) (n := n)
@@ -366,7 +378,7 @@ def primcodableRaw : Primcodable (L.BoundedFormula α n) :=
       split_ifs with h
       · obtain ⟨φ, hφ⟩ := Option.isSome_iff_exists.1 (isSome_fromRaw.2 h)
         rw [hφ, encode_some]
-        change _ = encode φ.toRaw + 1
+        change _ = encode (toRaw φ) + 1
         rw [toRaw_of_fromRaw hφ, Denumerable.encode_ofNat]
       · rw [Option.not_isSome_iff_eq_none.1 (mt isSome_fromRaw.1 h)]
         rfl }
@@ -380,13 +392,13 @@ end RawCoding
 
 open scoped RawCoding
 
-/-- Under `RawCoding`, the code of a bounded formula `φ` is the code of `φ.toRaw`. -/
-theorem encode_eq_encode_toRaw (φ : L.BoundedFormula α n) : encode φ = encode φ.toRaw := by
+/-- Under `RawCoding`, the code of a bounded formula `φ` is the code of `toRaw φ`. -/
+theorem encode_eq_encode_toRaw (φ : L.BoundedFormula α n) : encode φ = encode (toRaw φ) := by
   rfl
 
 /-- A function into bounded formulas is primitive recursive iff its raw formulas are. -/
 theorem primrec_iff_primrec_toRaw {β : Type*} [Primcodable β] {f : β → L.BoundedFormula α n} :
-    Primrec f ↔ Primrec fun b => (f b).toRaw :=
+    Primrec f ↔ Primrec fun b => toRaw (f b) :=
   Primrec.encode_iff.symm.trans (by simpa only [encode_eq_encode_toRaw] using Primrec.encode_iff)
 
 /-- The translation `toRaw` is primitive recursive under `RawCoding`. -/
@@ -409,11 +421,13 @@ theorem primrec_all : Primrec (all : L.BoundedFormula α (n + 1) → L.BoundedFo
   primrec_iff_primrec_toRaw.2 (RawFormula.primrec_all (Primrec.const _) primrec_toRaw)
 
 /-- Negation `BoundedFormula.not` is primitive recursive under `RawCoding`. -/
-theorem primrec_not : Primrec (BoundedFormula.not : L.BoundedFormula α n → _) :=
+theorem primrec_not :
+    Primrec (_root_.FirstOrder.Language.BoundedFormula.not : L.BoundedFormula α n → _) :=
   primrec_iff_primrec_toRaw.2 (RawFormula.primrec_neg primrec_toRaw)
 
 /-- Existential quantification `BoundedFormula.ex` is primitive recursive under `RawCoding`. -/
-theorem primrec_ex : Primrec (BoundedFormula.ex : L.BoundedFormula α (n + 1) → _) :=
+theorem primrec_ex :
+    Primrec (_root_.FirstOrder.Language.BoundedFormula.ex : L.BoundedFormula α (n + 1) → _) :=
   primrec_not.comp (primrec_all.comp primrec_not)
 
 /-- Encoding a variable reference via `rawVar` is primitive recursive. -/
@@ -503,10 +517,10 @@ theorem realize_toRaw {I : ℕ → List M → Prop}
     (hI : ∀ {l} (R : L.Relations l) (xs : Fin l → M),
       I (encode (⟨l, R⟩ : Σ l, L.Relations l)) (List.ofFn xs) ↔ Structure.RelMap R xs) :
     ∀ {n} (φ : L.BoundedFormula α n) {ρ : ℕ → M} {v : α → M} {xs : Fin n → M},
-      (∀ w, ρ (rawVar w) = Sum.elim v xs w) → (φ.toRaw.Realize I ρ ↔ φ.Realize v xs)
+      (∀ w, ρ (rawVar w) = Sum.elim v xs w) → ((toRaw φ).Realize I ρ ↔ φ.Realize v xs)
   | _, falsum, _, _, _, _ => Iff.rfl
   | _, equal _ _, _, _, _, hρ => by
-    simp only [toRaw_equal, RawFormula.realize_equal, rawTerm_realize hρ, BoundedFormula.Realize]
+    simp only [toRaw_equal, RawFormula.realize_equal, rawTerm_realize hρ, Realize]
   | _, rel R _, _, _, _, hρ => by
     simp only [toRaw_rel, RawFormula.realize_rel, List.map_ofFn, Function.comp_def,
       rawTerm_realize hρ]
@@ -530,6 +544,8 @@ end BoundedFormula
 /-! ### Finite satisfiability and finite validity of sentences -/
 
 namespace Sentence
+
+open _root_.FirstOrder.Language.Sentence
 
 /-- A sentence is **finitely satisfiable** when it holds in some finite nonempty structure. The
 structure's carrier ranges over `Type`, which loses nothing since every finite structure has an
@@ -556,13 +572,13 @@ theorem finValid_iff_not_finSat_not (φ : L.Sentence) : FinValid φ ↔ ¬FinSat
 
 variable [Encodable (Σ l, L.Relations l)] [L.IsRelational]
 
-open BoundedFormula
+open Cslib.ForMathlib.FirstOrder.Language.BoundedFormula
 
 /-- A sentence holds in some `L`-structure on a nonempty type `M` iff its raw formula holds on `M`
 under some raw interpretation and assignment. -/
 theorem exists_structure_realize_iff_toRaw (M : Type*) [Nonempty M] (φ : L.Sentence) :
     (∃ _ : L.Structure M, M ⊨ φ) ↔
-      ∃ (I : ℕ → List M → Prop) (ρ : ℕ → M), φ.toRaw.Realize I ρ := by
+      ∃ (I : ℕ → List M → Prop) (ρ : ℕ → M), (toRaw φ).Realize I ρ := by
   constructor
   · rintro ⟨_, h⟩
     obtain ⟨m⟩ := ‹Nonempty M›
@@ -596,4 +612,4 @@ theorem finValid_iff_toRaw (φ : L.Sentence) : FinValid φ ↔ RawFormula.FinVal
 
 end Sentence
 
-end FirstOrder.Language
+end Cslib.ForMathlib.FirstOrder.Language

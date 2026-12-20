@@ -29,7 +29,7 @@ The auxiliary total-relation bound `ecomplexity_le_mul_oneOut` has a separate ou
 The proof follows the source. A protocol `p` of depth `d` for `OneOut_k(R)` answers only at the
 coordinates named at its leaves (`leafIndices`), at most `2 ^ d` of them. Restricting to these
 `r` coordinates, and filling the other coordinates with fixed distinct inputs
-(`Function.Embedding.exists_extend_of_card_le`), solves `OneOut_r(R)` in depth `d`
+(`Cslib.ForMathlib.Function.Embedding.exists_extend_of_card_le`), solves `OneOut_r(R)` in depth `d`
 (`exists_solves_leafIndices`). Theorem 1.2 with arity `r` then costs `18 ⌈log₂ r⌉ ≤ 18 d`.
 
 The formula-depth half of Corollary 1.4 is `Cslib.Circuits.Boolean.partialFormulaDepth_le_mul`.
@@ -51,6 +51,7 @@ public section
 namespace Cslib.Communication.OneOut
 
 open Protocol
+open Cslib.ForMathlib.Function.Embedding (exists_extend_of_card_le)
 
 variable {X Y Z : Type*} {k : ℕ}
 
@@ -96,13 +97,13 @@ theorem exists_solves_leafIndices [Fintype X] [Fintype Y]
   have he (j : Fin I.card) : e j = (σ j : Fin k) := rfl
   have hcard : Fintype.card (Fin k) = k := Fintype.card_fin k
   let extX (x : Fin I.card ↪ X) : Fin k ↪ X :=
-    (Function.Embedding.exists_extend_of_card_le e x (hcard.trans_le hX)).choose
+    (exists_extend_of_card_le e x (hcard.trans_le hX)).choose
   let extY (y : Fin I.card ↪ Y) : Fin k ↪ Y :=
-    (Function.Embedding.exists_extend_of_card_le e y (hcard.trans_le hY)).choose
+    (exists_extend_of_card_le e y (hcard.trans_le hY)).choose
   have hextX (x : Fin I.card ↪ X) (j) : extX x (e j) = x j :=
-    (Function.Embedding.exists_extend_of_card_le e x (hcard.trans_le hX)).choose_spec j
+    (exists_extend_of_card_le e x (hcard.trans_le hX)).choose_spec j
   have hextY (y : Fin I.card ↪ Y) (j) : extY y (e j) = y j :=
-    (Function.Embedding.exists_extend_of_card_le e y (hcard.trans_le hY)).choose_spec j
+    (exists_extend_of_card_le e y (hcard.trans_le hY)).choose_spec j
   let back (i : Fin k) : Fin I.card :=
     if h : i ∈ I then σ.symm ⟨i, h⟩ else ⟨0, card_leafIndices_pos p⟩
   have hback {i : Fin k} (h : i ∈ I) : e (back i) = i := by

@@ -78,6 +78,8 @@ that the kernel can evaluate `validate` in importing modules. -/
 
 namespace validate
 
+open Cslib.ForMathlib.List (isSortedLT)
+
 /-- The text of a natural number. -/
 @[expose] def numName (k : ℕ) : String := String.ofList (Nat.toDecimal k)
 
@@ -155,7 +157,7 @@ theorem Indexed.probeCheck_ofPart {P : DecompositionPart}
     msg "node map sends a node to the ground or out of range"
   else if !P.inputMap.all (· < N.netlist.inputs) then
     msg "input map sends a port out of range"
-  else if !(List.sortBy (fun a b => decide (a ≤ b)) P.nodeMap).isSortedLT then
+  else if !isSortedLT (List.sortBy (fun a b => decide (a ≤ b)) P.nodeMap) then
     msg "node map is not injective"
   else none
 

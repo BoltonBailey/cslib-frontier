@@ -23,6 +23,8 @@ homomorphism.
 
 public section
 
+namespace Cslib.ForMathlib
+
 /-- The free algebra with an involution fixing the generators and acting by the scalar
 involution on coefficients. -/
 @[expose] def FreeSelfAdjoint (R X : Type*) [CommRing R] := FreeAlgebra R X
@@ -137,3 +139,5 @@ omit [StarModule R B] in
   exact DFunLike.ext f g fun a => congrArg (fun F : FreeSelfAdjoint R X →ₐ[R] B => F a) he
 
 end FreeSelfAdjoint
+
+end Cslib.ForMathlib

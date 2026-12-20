@@ -78,6 +78,7 @@ public section
 universe u v w w' w''
 
 open FirstOrder Language Structure
+open Cslib.ForMathlib.Set.EqOn (update_insert)
 
 namespace Cslib.Logic.FO
 
@@ -295,7 +296,7 @@ theorem genPebbleWins_congr :
   | 0, _, _, _, _, _, ha, hb, h => genPebbleWins_zero.2 (h.partialIsoOn.congr ha hb)
   | _ + 1, _, _, _, _, _, ha, hb, h => genPebbleWins_succ.2 ⟨h.partialIsoOn.congr ha hb,
       fun i => QuantGameStep.step_mono (fun c d h' =>
-        genPebbleWins_congr (ha.update_insert i c) (hb.update_insert i d) h') (h.step i)⟩
+        genPebbleWins_congr (update_insert ha i c) (update_insert hb i d) h') (h.step i)⟩
 
 private theorem preimage_insert_equiv {k' : ℕ} (σ : Fin k' ≃ Fin k) (i : Fin k')
     (S : Set (Fin k)) : insert i (σ ⁻¹' S) = σ ⁻¹' insert (σ i) S := by

@@ -43,12 +43,15 @@ peeling bound `∑_{L ≥ t} μ ≤ d / t` (see [Forster2002], [AlonMoranYehuday
 
 ## Main results
 
-* `Matrix.exists_johnEllipsoid_symm`: existence, volume maximality, and `√d`-rounding of the
-  Loewner–John ellipsoid for any closed convex symmetric body `K ⊆ ℝᵈ` with `B(0, r) ⊆ K ⊆ B(0, R)`.
-* `Matrix.johnEllipsoid_unique`: uniqueness of the maximum-volume origin-centered ellipsoid in `K`.
-* `Matrix.exists_johnWeights_of_spanning`: John KKT decomposition `gramMatrix φ w = A⁻¹` with
-  complementary slackness, `∑ x, w x = d`, and `leverageScore φ w x ≤ 1`.
-* `Matrix.exists_johnProb_leverageScore_le`: probability measure `μ` with
+* `Cslib.ForMathlib.Matrix.exists_johnEllipsoid_symm`: existence, volume maximality, and
+  `√d`-rounding of the Loewner–John ellipsoid for any closed convex symmetric body `K ⊆ ℝᵈ` with
+  `B(0, r) ⊆ K ⊆ B(0, R)`.
+* `Cslib.ForMathlib.Matrix.johnEllipsoid_unique`: uniqueness of the maximum-volume origin-centered
+  ellipsoid in `K`.
+* `Cslib.ForMathlib.Matrix.exists_johnWeights_of_spanning`: John KKT decomposition
+  `gramMatrix φ w = A⁻¹` with complementary slackness, `∑ x, w x = d`, and
+  `leverageScore φ w x ≤ 1`.
+* `Cslib.ForMathlib.Matrix.exists_johnProb_leverageScore_le`: probability measure `μ` with
   `leverageScore φ μ x ≤ d` everywhere.
 
 The general `[Fintype ι]` weighted Gram-matrix and leverage-score API (`Matrix.gramMatrix`,
@@ -70,9 +73,9 @@ set_option autoImplicit false
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Finset MeasureTheory Set
+open _root_.Matrix Finset MeasureTheory Set
 open scoped BigOperators MatrixOrder
 
 section LoewnerJohn
@@ -127,7 +130,7 @@ private lemma mem_ellipsoid_mul_transpose_iff {B : Matrix (Fin d) (Fin d) ℝ}
     (hB : IsUnit B.det) (x : Fin d → ℝ) :
     x ∈ ellipsoid (B * Bᵀ) 0 ↔ ∃ u : Fin d → ℝ, u ⬝ᵥ u ≤ 1 ∧ B *ᵥ u = x := by
   have hdot (v : Fin d → ℝ) : v ⬝ᵥ ((B * Bᵀ)⁻¹ *ᵥ v) = (B⁻¹ *ᵥ v) ⬝ᵥ (B⁻¹ *ᵥ v) := by
-    rw [Matrix.mul_inv_rev, ← transpose_nonsing_inv, ← mulVec_mulVec,
+    rw [_root_.Matrix.mul_inv_rev, ← transpose_nonsing_inv, ← mulVec_mulVec,
       dotProduct_transpose_mulVec, dotProduct_comm]
   refine ⟨fun hx => ⟨B⁻¹ *ᵥ x, by simpa only [mem_ellipsoid, sub_zero, hdot] using hx,
     by rw [mulVec_mulVec, mul_nonsing_inv _ hB, one_mulVec]⟩, ?_⟩
@@ -153,9 +156,9 @@ private lemma rankOneStretch_det_eq {d : ℕ} (hd : 1 ≤ d) {z : Fin d → ℝ}
   have hfac : c • (1 : Matrix (Fin d) (Fin d) ℝ) + ((a - c) / (z ⬝ᵥ z)) • vecMulVec z z =
       c • ((1 : Matrix (Fin d) (Fin d) ℝ) + ((a - c) / ((z ⬝ᵥ z) * c)) • vecMulVec z z) := by
     ext i j
-    simp only [Matrix.add_apply, Matrix.smul_apply, smul_eq_mul]
+    simp only [_root_.Matrix.add_apply, _root_.Matrix.smul_apply, smul_eq_mul]
     field_simp
-  rw [hfac, det_smul, Cslib.ForMathlib.Matrix.det_add_smul_vecMulVec (by simp),
+  rw [hfac, det_smul, det_add_smul_vecMulVec (by simp),
     Fintype.card_fin, det_one, one_mul, inv_one, one_mulVec]
   obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : d ≠ 0)
   rw [Nat.succ_sub_one, pow_succ']
@@ -381,7 +384,7 @@ theorem exists_johnEllipsoid_symm {K : Set (Fin d → ℝ)}
     gcongr
   · intro x hx
     have hdot_eq : x ⬝ᵥ (A⁻¹ *ᵥ x) = (B⁻¹ *ᵥ x) ⬝ᵥ (B⁻¹ *ᵥ x) := by
-      rw [Matrix.mul_inv_rev, ← transpose_nonsing_inv, ← mulVec_mulVec,
+      rw [_root_.Matrix.mul_inv_rev, ← transpose_nonsing_inv, ← mulVec_mulVec,
         dotProduct_transpose_mulVec, dotProduct_comm]
     rw [hdot_eq]
     by_contra! hgt
@@ -541,29 +544,29 @@ private lemma johnPolytope_exists_ellipsoid {X : Type*} [Finite X] {d : ℕ}
 
 private noncomputable def symmQuadMap {X : Type*} {d : ℕ} (φ : X → Fin d → ℝ) :
     (Fin d × Fin d → ℝ) →ₗ[ℝ] (X → ℝ) where
-  toFun M x := φ x ⬝ᵥ (((1 / 2 : ℝ) • (Matrix.of (Function.curry M) +
-    (Matrix.of (Function.curry M))ᵀ)) *ᵥ φ x)
+  toFun M x := φ x ⬝ᵥ (((1 / 2 : ℝ) • (of (Function.curry M) +
+    (of (Function.curry M))ᵀ)) *ᵥ φ x)
   map_add' M₁ M₂ := by
     ext x
-    have h1 : Matrix.of (Function.curry (M₁ + M₂)) =
-        Matrix.of (Function.curry M₁) + Matrix.of (Function.curry M₂) := rfl
+    have h1 : of (Function.curry (M₁ + M₂)) =
+        of (Function.curry M₁) + of (Function.curry M₂) := rfl
     rw [h1, transpose_add]
     simp only [Pi.add_apply, add_add_add_comm, smul_add, add_mulVec, dotProduct_add]
   map_smul' c M := by
     ext x
-    have h1 : Matrix.of (Function.curry (c • M)) = c • Matrix.of (Function.curry M) := rfl
+    have h1 : of (Function.curry (c • M)) = c • of (Function.curry M) := rfl
     rw [h1, transpose_smul, ← smul_add, smul_smul, mul_comm (1 / 2 : ℝ) c, ← smul_smul]
     simp only [Pi.smul_apply, RingHom.id_apply, smul_mulVec, dotProduct_smul, smul_eq_mul]
 
 private lemma symmQuadMap_single {X : Type*} {d : ℕ} (φ : X → Fin d → ℝ)
     (i j : Fin d) (x : X) :
     symmQuadMap φ (fun p => if p = (i, j) then 1 else 0) x = φ x i * φ x j := by
-  have hME : Matrix.of (Function.curry (fun p : Fin d × Fin d =>
-      if p = (i, j) then (1 : ℝ) else 0)) = Matrix.single i j 1 := by
+  have hME : of (Function.curry (fun p : Fin d × Fin d =>
+      if p = (i, j) then (1 : ℝ) else 0)) = single i j 1 := by
     ext a b
-    simp only [Matrix.of_apply, Function.curry_apply, Matrix.single_apply, Prod.ext_iff, eq_comm]
-  have hsingle (a b : Fin d) : φ x ⬝ᵥ (Matrix.single a b (1 : ℝ) *ᵥ φ x) = φ x a * φ x b := by
-    simp only [dotProduct, mulVec, Matrix.single_apply, ite_and, ite_mul, zero_mul, one_mul,
+    simp only [of_apply, Function.curry_apply, single_apply, Prod.ext_iff, eq_comm]
+  have hsingle (a b : Fin d) : φ x ⬝ᵥ (single a b (1 : ℝ) *ᵥ φ x) = φ x a * φ x b := by
+    simp only [dotProduct, mulVec, single_apply, ite_and, ite_mul, zero_mul, one_mul,
       sum_ite_irrel, sum_const_zero, mul_ite, mul_zero, sum_ite_eq, Finset.mem_univ, ite_true]
   simp only [symmQuadMap, LinearMap.coe_mk, AddHom.coe_mk, hME, transpose_single, smul_mulVec,
     dotProduct_smul, smul_eq_mul, add_mulVec, dotProduct_add, hsingle]
@@ -572,7 +575,7 @@ private lemma symmQuadMap_single {X : Type*} {d : ℕ} (φ : X → Fin d → ℝ
 private lemma symmQuadMap_of_posDef {X : Type*} {d : ℕ} (φ : X → Fin d → ℝ)
     {A : Matrix (Fin d) (Fin d) ℝ} (hA_pd : A.PosDef) (x : X) :
     symmQuadMap φ (fun p => A p.1 p.2) x = φ x ⬝ᵥ (A *ᵥ φ x) := by
-  have hAsymm : Matrix.of (Function.curry (fun p : Fin d × Fin d => A p.1 p.2)) = A := rfl
+  have hAsymm : of (Function.curry (fun p : Fin d × Fin d => A p.1 p.2)) = A := rfl
   have hH : (1 / 2 : ℝ) • (A + Aᵀ) = A := by
     rw [hA_pd.isHermitian.isSymm.eq, ← two_smul ℝ A, smul_smul]
     norm_num
@@ -587,7 +590,7 @@ private lemma johnPolytope_kkt_gradient {X : Type*} [Finite X] {d : ℕ}
       (∀ x, symmQuadMap φ (fun p => A p.1 p.2) x = 1 → symmQuadMap φ dir x ≤ 0) →
       (fun p => A⁻¹ p.2 p.1) ⬝ᵥ dir ≤ 0 := by
   intro dir hdir
-  set M : Matrix (Fin d) (Fin d) ℝ := Matrix.of (Function.curry dir)
+  set M : Matrix (Fin d) (Fin d) ℝ := of (Function.curry dir)
   set H : Matrix (Fin d) (Fin d) ℝ := (1 / 2 : ℝ) • (M + Mᵀ)
   have hH_symm : Hᵀ = H := by
     simp only [H, transpose_smul, transpose_add, transpose_transpose, add_comm]
@@ -609,10 +612,10 @@ private lemma johnPolytope_kkt_gradient {X : Type*} [Finite X] {d : ℕ}
     rw [← trace_transpose, transpose_mul, transpose_transpose, hA_pd.inv.isHermitian.isSymm.eq,
       trace_mul_comm]
   have htr_eq : (A⁻¹ * H).trace = (fun p : Fin d × Fin d => A⁻¹ p.2 p.1) ⬝ᵥ dir := by
-    rw [show H = (1 / 2 : ℝ) • (M + Mᵀ) from rfl, Matrix.mul_smul, Matrix.trace_smul,
-      smul_eq_mul, Matrix.mul_add, Matrix.trace_add, htr_T, ← two_mul, ← mul_assoc,
+    rw [show H = (1 / 2 : ℝ) • (M + Mᵀ) from rfl, _root_.Matrix.mul_smul, trace_smul,
+      smul_eq_mul, _root_.Matrix.mul_add, trace_add, htr_T, ← two_mul, ← mul_assoc,
       one_div_mul_cancel two_ne_zero, one_mul]
-    simp only [Matrix.trace, Matrix.diag, Matrix.mul_apply, M, Matrix.of_apply,
+    simp only [trace, _root_.Matrix.diag, _root_.Matrix.mul_apply, M, of_apply,
       Function.curry_apply, dotProduct, Fintype.sum_prod_type]
     exact Finset.sum_comm
   rw [htr_eq] at hnonpos
@@ -689,4 +692,4 @@ theorem exists_johnProb_leverageScore_le {X : Type*} [Fintype X] {d : ℕ} (hd :
 
 end JohnWeights
 
-end Matrix
+end Cslib.ForMathlib.Matrix

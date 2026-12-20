@@ -31,8 +31,8 @@ Stages can be chained. If `C` is strictly upper triangular, so is the residual `
 step is strictly upper triangular for the lexicographic order on the copies `Lex (V × Fin (m + 1))`,
 which is linearly ordered (`Cslib.LogSpaceDerandomization.copyStage_isStrictUpperTriangular`). Its
 rows sum to at most one (`Cslib.LogSpaceDerandomization.copyStage_mulVec_one_le` with
-`Matrix.correction_mulVec_one_le`) and its entries are nonnegative under the cutoff assumptions
-`0 ≤ χ ≤ 1` (`Cslib.LogSpaceDerandomization.copyStage_nonneg` with
+`Cslib.ForMathlib.Matrix.correction_mulVec_one_le`) and its entries are nonnegative under the
+cutoff assumptions `0 ≤ χ ≤ 1` (`Cslib.LogSpaceDerandomization.copyStage_nonneg` with
 `Cslib.LogSpaceDerandomization.cutoffCorrection_residual_nonneg`), so it satisfies the input
 hypotheses of the next stage.
 

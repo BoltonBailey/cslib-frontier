@@ -19,22 +19,22 @@ import Mathlib.Tactic.Linarith
 
 For real weights `w` on a finite type and a fractional selection `0 ≤ c ≤ 1` of total mass
 `∑ c = d`, some set `S` of exactly `d` elements has `∑ w c ≤ ∑_{i ∈ S} w`
-(`Finset.exists_card_eq_sum_mul_le`). Take `S` maximizing `∑_S w` among the `d`-sets: every weight
-outside `S` is at most every weight inside, by exchange, and a threshold between them bounds the
-difference. Equivalently, a linear function on the hypersimplex `{c ∈ [0,1]ⁿ | ∑ c = d}` attains its
-maximum at a `0/1` vertex.
+(`Cslib.ForMathlib.Finset.exists_card_eq_sum_mul_le`). Take `S` maximizing `∑_S w` among the
+`d`-sets: every weight outside `S` is at most every weight inside, by exchange, and a threshold
+between them bounds the difference. Equivalently, a linear function on the hypersimplex
+`{c ∈ [0,1]ⁿ | ∑ c = d}` attains its maximum at a `0/1` vertex.
 
 ## Main results
 
-* `Finset.exists_card_eq_sum_mul_le`: the `d` largest weights beat every fractional selection of
-  mass `d`.
+* `Cslib.ForMathlib.Finset.exists_card_eq_sum_mul_le`: the `d` largest weights beat every fractional
+  selection of mass `d`.
 -/
 
 public section
 
-open Finset
+namespace Cslib.ForMathlib.Finset
 
-namespace Finset
+open _root_.Finset
 
 /-- The `d` largest weights beat every fractional selection of total mass `d`. -/
 theorem exists_card_eq_sum_mul_le {N : Type*} [Fintype N] (w c : N → ℝ)
@@ -85,4 +85,4 @@ theorem exists_card_eq_sum_mul_le {N : Type*} [Fintype N] (w c : N → ℝ)
       sum_const, nsmul_eq_mul] at hsum
     linarith
 
-end Finset
+end Cslib.ForMathlib.Finset

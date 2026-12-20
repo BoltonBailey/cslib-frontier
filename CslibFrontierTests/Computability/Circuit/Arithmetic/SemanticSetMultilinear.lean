@@ -21,6 +21,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.SemanticSetMultilinear
 
 open Cslib.Circuits Cslib.Circuits.Arithmetic MvPolynomial
+open Cslib.ForMathlib.MvPolynomial.IsSetMultilinear (blockSplits_of_prod)
 
 /-- `1 * x₀ + 0 * x₁` over `ZMod 2`: semantically set-multilinear on `{0}`, but not syntactically
 set-multilinear on `{0}` when `x₀` and `x₁` lie in distinct blocks `0` and `1`. -/
@@ -87,7 +88,7 @@ example : Pairwise (Function.onFun Disjoint (fun j : Fin 2 => ({j} : Finset (Fin
     intro h0
     have hev := congrArg (MvPolynomial.eval (fun _ : Fin 2 => (1 : ZMod 2))) h0
     simp only [map_prod, eval_X, Finset.prod_const_one, map_zero, one_ne_zero] at hev
-  exact MvPolynomial.IsSetMultilinear.blockSplits_of_prod hprod hne fun j => isSetMultilinear_X id j
+  exact blockSplits_of_prod hprod hne fun j => isSetMultilinear_X id j
 
 /-- Concrete semantically set-multilinear simple circuit over `ZMod 3` computing `X 0 * X 1`. -/
 private def prodCircuit : SPCircuit (ZMod 3) 2 :=

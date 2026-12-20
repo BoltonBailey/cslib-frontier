@@ -41,6 +41,7 @@ namespace Cslib.CartierRow.BranchEvaluation
 
 open AddMonoidAlgebra Finset MvPolynomial
 open Cslib.ForMathlib.LaurentSeries (cartier cartier_pow_mul cartier_parameter_zpow)
+open Cslib.ForMathlib.MvPolynomial (coeff_shift_mul_prod_pow_sub_one)
 open scoped LaurentSeries
 
 section Evaluation

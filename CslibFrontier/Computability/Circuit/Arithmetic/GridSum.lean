@@ -26,11 +26,10 @@ incidences of one bit `r b` are affine in one common variable is an affine proje
 
 The permanent is complete for grid sums with blow-up `3` when `2 ≠ 0`
 (`gridComplete_permFamily`), and the Hamiltonian cycle polynomial with blow-up `40` in every
-characteristic (`gridComplete_hcFamily`), by the matrix forms
-`Matrix.exists_permanent_eq_gridSum` and `Matrix.exists_hamiltonianCycleSum_eq_gridSum`. Sums of
-products of *clauses*, weights that apply when all their literals hold (`clauseSum`), are grid
-sums, hence affine projections of every family complete for grid sums
-(`GridComplete.isAffineProjection_clauseSum`).
+characteristic (`gridComplete_hcFamily`), by the matrix forms `Matrix.exists_permanent_eq_gridSum`
+and `Cslib.ForMathlib.Matrix.exists_hamiltonianCycleSum_eq_gridSum`. Sums of products of *clauses*,
+weights that apply when all their literals hold (`clauseSum`), are grid sums, hence affine
+projections of every family complete for grid sums (`GridComplete.isAffineProjection_clauseSum`).
 
 ## Main definitions
 
@@ -54,6 +53,7 @@ public section
 namespace Cslib.Circuits.Arithmetic
 
 open MvPolynomial Finset
+open Cslib.ForMathlib.Matrix (exists_hamiltonianCycleSum_eq_gridSum)
 
 variable {K : Type} [Field K] {ι : Type*}
 
@@ -129,7 +129,7 @@ characteristic [Claude, *VP ≠ VNP over every field*][AnthropicVPVNP2026], Prop
 prop:hc-grid. -/
 theorem gridComplete_hcFamily : GridComplete (hcFamily K) 40 := by
   intro ι N V W' _ _ _ _ _ v w hv hw W o hW S hS
-  obtain ⟨M, hM, hp⟩ := Matrix.exists_hamiltonianCycleSum_eq_gridSum v w hv hw W hS
+  obtain ⟨M, hM, hp⟩ := exists_hamiltonianCycleSum_eq_gridSum v w hv hw W hS
   refine ⟨entries M, fun q => ?_, by
     change aeval _ (genericMatrix K S).hamiltonianCycleSum = _
     rw [AlgHom.map_hamiltonianCycleSum, map_aeval_genericMatrix, hp]⟩

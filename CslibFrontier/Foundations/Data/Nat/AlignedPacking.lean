@@ -17,8 +17,8 @@ import Mathlib.Data.Finset.Max
 
 Blocks of sizes `b ^ ℓ i`, for `i` in a finite set `s`, fit side by side into
 `[0, ∑ i ∈ s, b ^ ℓ i)` so that every block starts at a multiple of its own size
-(`Nat.exists_aligned_packing`). Place the blocks in decreasing order of size: each starting point is
-then a sum of larger powers of `b`, all divisible by the next block's size.
+(`Cslib.ForMathlib.Nat.exists_aligned_packing`). Place the blocks in decreasing order of size: each
+starting point is then a sum of larger powers of `b`, all divisible by the next block's size.
 
 For `b = 2` an aligned block is a binary address prefix: the numbers in the block of `i` are those
 whose bits above position `ℓ i` are the bits of its start. A circuit reading a table of all the
@@ -27,15 +27,15 @@ offset bits below, with no addition.
 
 ## Main results
 
-* `Nat.exists_aligned_packing`: blocks of sizes `b ^ ℓ i` pack into their total size with aligned
-  starting points.
+* `Cslib.ForMathlib.Nat.exists_aligned_packing`: blocks of sizes `b ^ ℓ i` pack into their total
+  size with aligned starting points.
 -/
 
 public section
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
 
-open Finset
+open _root_.Nat Finset
 
 /-- **Aligned packing.** Blocks of sizes `b ^ ℓ i`, for `i ∈ s`, can be placed at pairwise disjoint
 positions `o i` inside `[0, ∑ i ∈ s, b ^ ℓ i)` so that each starts at a multiple of its size:
@@ -74,4 +74,4 @@ theorem exists_aligned_packing {ι : Type*} (b : ℕ) (ℓ : ι → ℕ) (s : Fi
         rw [Function.update_of_ne (fun h : j = a => ha (h ▸ hj'))] at hj₁ hj₂
         exact hdisj i hi' j hj' t hi₁ hi₂ hj₁ hj₂
 
-end Nat
+end Cslib.ForMathlib.Nat

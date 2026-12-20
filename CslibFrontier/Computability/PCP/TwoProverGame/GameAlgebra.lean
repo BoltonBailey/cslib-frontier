@@ -38,6 +38,8 @@ public section
 
 namespace Cslib.PCP.TwoProverGame
 
+open Cslib.ForMathlib (FreeSelfAdjoint)
+
 variable {X A : Type*}
 
 /-- Equal questions require equal answers. -/

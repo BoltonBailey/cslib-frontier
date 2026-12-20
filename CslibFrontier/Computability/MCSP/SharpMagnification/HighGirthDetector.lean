@@ -52,6 +52,7 @@ public section
 namespace Cslib.MCSP.SharpMagnification
 
 open Cslib.Circuits Cslib.BitString Cslib.Probability Finset
+open Cslib.ForMathlib.Finset (perm_image_card_eq_subset_card_mul)
 open scoped NNReal
 
 section HighGirthGraph

@@ -29,7 +29,7 @@ one empty Boolean assignment.
 
 ## Main results
 
-* `Matrix.permanent_eq_ryser_bool`: Ryser's formula as a sum over `ι → Bool`.
+* `Cslib.ForMathlib.Matrix.permanent_eq_ryser_bool`: Ryser's formula as a sum over `ι → Bool`.
 
 ## References
 
@@ -40,9 +40,9 @@ The proof is adapted from the saved Complexitylib development at revision `5b8ac
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Equiv Equiv.Perm Finset Fintype
+open _root_.Matrix Equiv Equiv.Perm Finset Fintype
 
 variable {n : Type*} [Fintype n] [DecidableEq n] {R : Type*} [CommRing R]
 
@@ -97,4 +97,4 @@ theorem permanent_eq_ryser_bool (A : Matrix n n R) :
       (Finite.surjective_iff_bijective.mp (Finset.mem_filter.mp hf).2), Finset.mem_univ _, rfl⟩)
     fun _ _ => rfl
 
-end Matrix
+end Cslib.ForMathlib.Matrix

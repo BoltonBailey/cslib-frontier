@@ -33,8 +33,9 @@ matrices. It holds for transvections because `(a + c * b) ^ (p - 1) * b ^ (p - 1
 
 ## Main results
 
-* `MvPolynomial.coeff_shift_mul_prod_pow_sub_one`: the top coefficient after shifting to a
-  common zero is the value of `f` times the `(p - 1)`-st power of the Jacobian determinant.
+* `Cslib.ForMathlib.MvPolynomial.coeff_shift_mul_prod_pow_sub_one`: the top coefficient after
+  shifting to a common zero is the value of `f` times the `(p - 1)`-st power of the Jacobian
+  determinant.
 
 ## References
 
@@ -50,10 +51,10 @@ the ambient coordinates and for `q = p`, is a direct substitute for that change 
 
 public section
 
-namespace MvPolynomial
+namespace Cslib.ForMathlib.MvPolynomial
 
-open Finset
-open scoped Matrix
+open _root_.MvPolynomial Finset
+open scoped _root_.Matrix
 
 variable {ι K : Type*} [Fintype ι] [DecidableEq ι] [Field K]
 
@@ -204,4 +205,4 @@ theorem coeff_shift_mul_prod_pow_sub_one (p : ℕ) [ExpChar K p] (x : ι → K)
     coeff_mul_prod_pow_sub_one_of_linear p (shift x f) (fun i => shift x (g i))
       (Matrix.of fun i j => eval x (pderiv j (g i))) fun i => shift_sub_linear_mem x (g i) (hx i)
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

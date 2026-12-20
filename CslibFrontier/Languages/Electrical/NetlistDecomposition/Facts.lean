@@ -43,6 +43,7 @@ well-formedness, KCL terminal-current aggregation, branch-law equivalence, and p
 public section
 
 open Finset
+open Cslib.ForMathlib.List (isSortedLT isSortedLT_iff)
 
 namespace Cslib.Electrical.Text.Decomposition
 
@@ -58,7 +59,7 @@ private theorem checkPart_eq_none {P : DecompositionPart} {p : ℕ} (h : checkPa
     P.nodeMap.length = P.netlist.nodes ∧ P.branchMap.length = P.netlist.branches.length ∧
       P.netlist.check = true ∧ (∀ g ∈ P.nodeMap, g ≠ 0 ∧ g ≤ N.netlist.nodes) ∧
       (∀ g ∈ P.inputMap, g < N.netlist.inputs) ∧
-      (List.sortBy (fun a b => decide (a ≤ b)) P.nodeMap).isSortedLT = true ∧
+      isSortedLT (List.sortBy (fun a b => decide (a ≤ b)) P.nodeMap) = true ∧
       ∀ k ∈ P.terminals, k ≠ 0 ∧ k ≤ P.netlist.nodes := by
   simp only [checkPart] at h
   split_ifs at h
@@ -142,7 +143,7 @@ structure Facts (N : ParsedNetlist) (D : Decomposition) : Prop where
   /-- Every input map entry is in range of `N.netlist.inputs`. -/
   inputMap_range : ∀ P ∈ D.parts, ∀ g ∈ P.inputMap, g < N.netlist.inputs
   /-- Each part's sorted node map is strictly increasing. -/
-  sorted : ∀ P ∈ D.parts, (List.sortBy (fun a b => decide (a ≤ b)) P.nodeMap).isSortedLT = true
+  sorted : ∀ P ∈ D.parts, isSortedLT (List.sortBy (fun a b => decide (a ≤ b)) P.nodeMap) = true
   /-- The renamed part branches form a permutation of the indexed global branches. -/
   branches : (branchEntries D).Perm
     ((List.range N.netlist.branches.length).zip N.netlist.branches)
@@ -175,7 +176,7 @@ theorem facts (h : D.check N = true) : Facts N D := by
 /-- **The node maps of a checked decomposition are injective.** -/
 theorem nodup_nodeMap_of_check (h : D.check N = true) : ∀ P ∈ D.parts, P.nodeMap.Nodup :=
   fun P hP => (List.perm_sortBy _ P.nodeMap).nodup_iff.1
-    ((List.isSortedLT_iff _).1 ((facts h).sorted P hP)).nodup
+    ((isSortedLT_iff _).1 ((facts h).sorted P hP)).nodup
 
 /-- **The parts of a checked decomposition are well-formed** (`Cslib.Electrical.Netlist.check`:
 their branches refer to existing local nodes and inputs and have supported values), and their

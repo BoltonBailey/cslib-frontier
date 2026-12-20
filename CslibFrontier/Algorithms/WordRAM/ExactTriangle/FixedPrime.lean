@@ -47,6 +47,7 @@ namespace Cslib.Algorithms.WordRAM.ExactTriangle.FixedPrime
 
 open Cslib.WordRAM Cslib.Matrix Cslib.Algorithms.ExactTriangle
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
+open Cslib.ForMathlib.Nat (two_pow_mul_clog_le_pow)
 
 /-- A polynomial envelope for ordinal and accumulated scan-counter arithmetic. -/
 @[expose] def counterEnvelope (n p : ℕ) : ℕ :=
@@ -154,6 +155,6 @@ theorem wordBound_le_pow {n D g p A κ : ℕ} (hn : 1 ≤ n)
     (hD : D ≤ n) (hg : g ≤ n) (hp : p ≤ n) (hA : A ≤ (n + 2) ^ κ) :
     wordBound n D g p A ≤ (n + 2) ^ (514 * κ + 11818) :=
   (Nat.pow_le_pow_right (by decide) (admissionWidth_le_log hn hD hg hp hA)).trans
-    (Nat.two_pow_mul_clog_le_pow (by omega) (by omega))
+    (two_pow_mul_clog_le_pow (by omega) (by omega))
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.FixedPrime

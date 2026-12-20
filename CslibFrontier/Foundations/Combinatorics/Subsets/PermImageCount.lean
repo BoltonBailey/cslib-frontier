@@ -22,25 +22,25 @@ A uniform permutation of `Fin n` maps a `k`-element subset `S_x` to each `k`-ele
 equally often, `k! * (n - k)!` times (`Equiv.Perm.card_filter_image_eq`). Consequently, the number
 of permutations `σ` whose image `S_x.image σ` satisfies a predicate `P` equals the number of
 `k`-element subsets satisfying `P` multiplied by `k! * (n - k)!`
-(`Finset.perm_image_card_eq_subset_card_mul`).
+(`Cslib.ForMathlib.Finset.perm_image_card_eq_subset_card_mul`).
 -/
 
 public section
 
-open Finset
+namespace Cslib.ForMathlib.Finset
 
-namespace Finset
+open _root_.Finset
 
 /-- Counting permutations of `Fin n` whose image on a `k`-element subset `S_x` satisfies `P`. -/
 theorem perm_image_card_eq_subset_card_mul {n k : ℕ} (S_x : Finset (Fin n)) (hSx : S_x.card = k)
     (P : Finset (Fin n) → Prop) [DecidablePred P] :
-    (Finset.univ.filter fun σ : Equiv.Perm (Fin n) => P (S_x.image (σ : Fin n → Fin n))).card =
-      (Finset.univ.filter fun U : Finset (Fin n) => U.card = k ∧ P U).card *
+    (univ.filter fun σ : Equiv.Perm (Fin n) => P (S_x.image (σ : Fin n → Fin n))).card =
+      (univ.filter fun U : Finset (Fin n) => U.card = k ∧ P U).card *
         (k.factorial * (n - k).factorial) := by
-  let U_set := Finset.univ.filter fun U : Finset (Fin n) => U.card = k ∧ P U
-  have hpart := Finset.card_eq_sum_card_fiberwise
+  let U_set := univ.filter fun U : Finset (Fin n) => U.card = k ∧ P U
+  have hpart := card_eq_sum_card_fiberwise
     (f := fun σ : Equiv.Perm (Fin n) => S_x.image (σ : Fin n → Fin n))
-    (s := Finset.univ.filter fun σ : Equiv.Perm (Fin n) => P (S_x.image (σ : Fin n → Fin n)))
+    (s := univ.filter fun σ : Equiv.Perm (Fin n) => P (S_x.image (σ : Fin n → Fin n)))
     (t := U_set) (fun σ hσ => by
       refine mem_filter.mpr ⟨mem_univ _, ?_, (mem_filter.mp hσ).2⟩
       rw [card_image_of_injective _ σ.injective, hSx])
@@ -49,14 +49,14 @@ theorem perm_image_card_eq_subset_card_mul {n k : ℕ} (S_x : Finset (Fin n)) (h
   have hUk : U.card = k := (mem_filter.mp hU).2.1
   have hPU : P U := (mem_filter.mp hU).2.2
   have hfiber_filter :
-      ((Finset.univ.filter fun σ : Equiv.Perm (Fin n) =>
+      ((univ.filter fun σ : Equiv.Perm (Fin n) =>
           P (S_x.image (σ : Fin n → Fin n))).filter
         fun σ : Equiv.Perm (Fin n) => S_x.image (σ : Fin n → Fin n) = U) =
-      Finset.univ.filter fun σ : Equiv.Perm (Fin n) => S_x.image (σ : Fin n → Fin n) = U := by
+      univ.filter fun σ : Equiv.Perm (Fin n) => S_x.image (σ : Fin n → Fin n) = U := by
     ext σ
     simp only [mem_filter, mem_univ, true_and, and_iff_right_iff_imp]
     exact fun h => h ▸ hPU
   rw [hfiber_filter, Equiv.Perm.card_filter_image_eq, ite_eq_left (hSx.trans hUk.symm), hSx,
     Fintype.card_fin]
 
-end Finset
+end Cslib.ForMathlib.Finset

@@ -35,14 +35,15 @@ over arbitrary finite coordinate types `ι`:
 * Cauchy–Binet `log det` convexity (`Cslib.ForMathlib.Matrix.convexOn_log_det_gramMatrix_exp`);
 * the 4-way Kiefer–Wolfowitz equivalence theorem (Kiefer and Wolfowitz, 1960, Theorem 1)
   (`Cslib.ForMathlib.Matrix.kieferWolfowitz_tfae`), derived from
-  `Matrix.exists_johnProb_leverageScore_le`;
+  `Cslib.ForMathlib.Matrix.exists_johnProb_leverageScore_le`;
 * exact Frank–Wolfe rank-one determinant-gain steps
   (`Cslib.ForMathlib.Matrix.kieferWolfowitz_frankWolfe_det_gain`), complementary slackness, optimal
   Gram-matrix uniqueness, and sharp Carathéodory support reduction `≤ d(d+1)/2`
   (`Cslib.ForMathlib.Matrix.exists_kieferWolfowitz_card_support_le`);
 * weak, strong, and quantitative `(1 + ε)` approximate duality & `ℓ₁` complementary slackness, plus
   the polar minimum-volume enclosing Löwner–John ellipsoid with Carathéodory sparse contact support
-  (`Cslib.ForMathlib.Matrix.exists_john_ellipsoid`, dual to `Matrix.exists_johnEllipsoid_symm`);
+  (`Cslib.ForMathlib.Matrix.exists_john_ellipsoid`, dual to
+  `Cslib.ForMathlib.Matrix.exists_johnEllipsoid_symm`);
 * weight-free `L²(w)` correlation and constructive Gordan dual certificates for strict sign
   representation (`Cslib.ForMathlib.Matrix.exists_unit_bounded_corr_of_strictSignRep`,
   `Cslib.ForMathlib.Matrix.gordanDualWeight_cert`).
@@ -266,7 +267,8 @@ private theorem det_le_of_quadForm_le (v : X → ι → ℝ) {w : X → ℝ}
     rwa [det_smul] at hle
 
 /-- Existence of a D-optimal probability weight on `designSimplex X` for spanning vectors `v`,
-lifted from `Matrix.exists_johnProb_leverageScore_le` (`JohnEllipsoid.lean`) to `[Fintype ι]`. -/
+lifted from `Cslib.ForMathlib.Matrix.exists_johnProb_leverageScore_le` (`JohnEllipsoid.lean`) to
+`[Fintype ι]`. -/
 theorem exists_kieferWolfowitz [Nonempty X] (v : X → ι → ℝ)
     (hv : ∀ u : ι → ℝ, (∀ x, v x ⬝ᵥ u = 0) → u = 0) :
     ∃ w ∈ designSimplex X, (gramMatrix v w).PosDef ∧
@@ -583,7 +585,8 @@ theorem kieferWolfowitz_strong_duality [Nonempty X] (v : X → ι → ℝ)
   rw [det_nonsing_inv, Ring.inverse_eq_inv', Real.log_inv, neg_neg]
 
 /-- **Polar symmetric Löwner–John minimum-volume enclosing ellipsoid** (John, 1948), dual to the
-inscribed maximum-volume ellipsoid `Matrix.exists_johnEllipsoid_symm` (`JohnEllipsoid.lean`):
+inscribed maximum-volume ellipsoid `Cslib.ForMathlib.Matrix.exists_johnEllipsoid_symm`
+(`JohnEllipsoid.lean`):
 for a spanning finite family `v : X → ι → ℝ` in dimension `d = |ι| ≥ 1`, there exist a unique
 positive definite shape matrix `E = d • gramMatrix v w` and Carathéodory-sparse contact weights
 `w ∈ designSimplex X` (with `#{x | w x ≠ 0} ≤ d * (d + 1) / 2`) such that:

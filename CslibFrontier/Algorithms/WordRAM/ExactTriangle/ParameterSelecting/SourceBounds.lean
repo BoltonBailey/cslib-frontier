@@ -25,6 +25,7 @@ public section
 namespace Cslib.Algorithms.WordRAM.ExactTriangle.ParameterSelecting
 
 open Cslib.WordRAM Cslib.Algorithms.ExactTriangle
+open Cslib.ForMathlib.Nat (two_pow_clog_le_sq)
 
 private theorem le_pow_of_le_two_pow {B c k : ℕ} (hB : 2 ≤ B) (hc : c ≤ 2 ^ k) : c ≤ B ^ k :=
   hc.trans (Nat.pow_le_pow_left hB k)
@@ -59,7 +60,7 @@ theorem envelope_le_pow {n F b ap bp cp B κ β : ℕ} (values : List ℤ)
   have hk : k ≤ n := Nat.clog_le_of_le_pow (Nat.lt_two_pow_self.le)
   have htwo : 2 ^ k ≤ B ^ 2 :=
     (Nat.pow_le_pow_right (by decide) (Nat.clog_mono_right 2 hnB)).trans
-      (Nat.two_pow_clog_le_sq (by omega))
+      (two_pow_clog_le_sq (by omega))
   have hfour : 4 ^ k ≤ B ^ 4 := by
     calc
       _ = (2 ^ k) ^ 2 := by rw [pow_two, ← mul_pow]; rfl

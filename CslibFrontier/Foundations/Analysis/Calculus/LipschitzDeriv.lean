@@ -28,10 +28,10 @@ A differentiable function `f : E → ℝ` whose derivative is `β`-Lipschitz (a 
 * `Cslib.ForMathlib.image_le_of_lipschitzOnWith_hasFDerivWithinAt`: the convex-domain quadratic
   upper bound `f y ≤ f x + f' x (y - x) + β/2 ‖y - x‖²` for `HasFDerivWithinAt` and
   `LipschitzOnWith` on a convex set `s`.
-* `image_le_of_lipschitzWith_hasFDerivAt`: the global quadratic upper bound
+* `Cslib.ForMathlib.image_le_of_lipschitzWith_hasFDerivAt`: the global quadratic upper bound
   `f y ≤ f x + f' x (y - x) + β/2 ‖y - x‖²` [ShalevShwartzBenDavid2014, (12.5)].
-* `norm_sq_le_of_lipschitzWith_hasFDerivAt`: *self-boundedness*: if moreover `f ≥ 0`, then
-  `‖f' x‖² ≤ 2β f x` [ShalevShwartzBenDavid2014, (12.6)].
+* `Cslib.ForMathlib.norm_sq_le_of_lipschitzWith_hasFDerivAt`: *self-boundedness*: if moreover
+  `f ≥ 0`, then `‖f' x‖² ≤ 2β f x` [ShalevShwartzBenDavid2014, (12.6)].
 
 ## References
 
@@ -92,15 +92,13 @@ theorem image_le_of_lipschitzOnWith_hasFDerivWithinAt {s : Set E} {f : E → ℝ
   simp only [φ, B, seg, one_smul, one_mul, one_pow, mul_one, h, add_sub_cancel] at key
   linarith
 
-end Cslib.ForMathlib
-
 /-- **The quadratic upper bound for a Lipschitz derivative** [ShalevShwartzBenDavid2014, (12.5)]:
 if `f` has derivative `f' x` at every `x` and `f'` is `β`-Lipschitz, then
 `f y ≤ f x + f' x (y - x) + β/2 ‖y - x‖²`. -/
 theorem image_le_of_lipschitzWith_hasFDerivAt {f : E → ℝ} {f' : E → E →L[ℝ] ℝ} {β : NNReal}
     (hf : ∀ x, HasFDerivAt f (f' x) x) (hlip : LipschitzWith β f') (x y : E) :
     f y ≤ f x + f' x (y - x) + β / 2 * ‖y - x‖ ^ 2 :=
-  Cslib.ForMathlib.image_le_of_lipschitzOnWith_hasFDerivWithinAt convex_univ
+  image_le_of_lipschitzOnWith_hasFDerivWithinAt convex_univ
     (fun z _ => (hf z).hasFDerivWithinAt) hlip.lipschitzOnWith (mem_univ x) (mem_univ y)
 
 /-- **Self-boundedness** [ShalevShwartzBenDavid2014, (12.6)]: if `f ≥ 0` has derivative `f' x` at
@@ -126,3 +124,5 @@ theorem norm_sq_le_of_lipschitzWith_hasFDerivAt {f : E → ℝ} {f' : E → E �
       Real.norm_eq_abs _ ▸ hdir h
   calc ‖f' x‖ ^ 2 ≤ √(2 * β * f x) ^ 2 := by gcongr
     _ = 2 * β * f x := Real.sq_sqrt (by positivity)
+
+end Cslib.ForMathlib

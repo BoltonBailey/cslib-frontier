@@ -59,7 +59,7 @@ public section
 
 namespace Cslib.Algorithms.Lean.LexBFS
 
-open SimpleGraph Cslib.ForMathlib.SimpleGraph
+open SimpleGraph Cslib.ForMathlib.SimpleGraph Cslib.ForMathlib.SimpleGraph.Walk
 
 variable {α : Type*} {G : SimpleGraph α} {σ : List α}
 
@@ -138,7 +138,7 @@ private theorem HasLexBFSFourPointProperty.descent
       hG.exists_adj_of_isPath_induce hp hc hlen hpσ hdσ hdp hdx hdy
     exact hdint v hv hvx hvy hdv
   have hcrev := Cslib.ForMathlib.SimpleGraph.Walk.IsChordless.reverse hc
-  have hcons : (p.reverse.cons hdy).IsChordless := hcrev.cons hdy fun v hv hdv => by
+  have hcons : (p.reverse.cons hdy).IsChordless := IsChordless.cons hcrev hdy fun v hv hdv => by
     have hvp : v ∈ p.support := by simpa only [Walk.support_reverse, List.mem_reverse] using hv
     by_contra hvy
     by_cases hvx : v = x
@@ -183,11 +183,11 @@ private theorem HasLexBFSFourPointProperty.adj_of_lt
   let p : G.Walk σ[a] σ[b] := .cons hxz hcb.toWalk
   have hp : p.IsPath :=
     hcb.isPath_toWalk.cons (by simp [G.ne_of_adj hxz, hxy])
-  have hpchordless : p.IsChordless := hcb.isChordless_toWalk.cons hxz fun v hv hadj => by
+  have hpchordless : p.IsChordless := IsChordless.cons hcb.isChordless_toWalk hxz fun v hv h => by
     simp only [Adj.support_toWalk, List.mem_cons, List.not_mem_nil, or_false] at hv
     rcases hv with rfl | rfl
     · rfl
-    · exact (hnab hadj).elim
+    · exact (hnab h).elim
   refine h.descent hnd hG _ σ[a] σ[b] σ[c] p rfl ?_ hp hpchordless (by simp [p]) rfl
     (by rw [hidx, hidx]; omega) (by rw [hidx, hidx]; omega) ?_ ?_
   · intro v hv

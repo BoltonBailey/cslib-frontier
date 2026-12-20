@@ -20,7 +20,7 @@ any `RCLike` scalar field `𝕜` (`ℝ` or `ℂ`).
 ## Main results
 
 * `Cslib.ForMathlib.Matrix.l2_opNorm_kronecker_le`: `‖A ⊗ₖ B‖ ≤ ‖A‖ * ‖B‖`.
-* `Matrix.l2_opNorm_one_kronecker_le`: `‖(1 : Matrix k k 𝕜) ⊗ₖ B‖ ≤ ‖B‖`.
+* `Cslib.ForMathlib.Matrix.l2_opNorm_one_kronecker_le`: `‖(1 : Matrix k k 𝕜) ⊗ₖ B‖ ≤ ‖B‖`.
 * `Matrix.l2_opNorm_kronecker_one_le`: `‖A ⊗ₖ (1 : Matrix k k 𝕜)‖ ≤ ‖A‖`.
 * `Matrix.l2_opNorm_submatrix_equiv`: `‖B.submatrix σ τ‖ = ‖B‖` for equivalences `σ, τ`.
 -/
@@ -75,20 +75,20 @@ theorem l2_opNorm_kronecker_le {𝕜 X₁ Y₁ X₂ Y₂ : Type*} [RCLike 𝕜]
     _ ≤ ‖A‖ ^ 2 * (‖B‖ ^ 2 * ‖v‖ ^ 2) := mul_le_mul_of_nonneg_left hstepB (sq_nonneg _)
     _ = (‖A‖ * ‖B‖ * ‖v‖) ^ 2 := by ring
 
-end Cslib.ForMathlib.Matrix
-
-namespace Matrix
-
 /-- Left tensoring by an identity matrix does not increase the `ℓ²` (`L2Operator`) norm:
 `‖(1 : Matrix k k 𝕜) ⊗ₖ B‖ ≤ ‖B‖`. -/
 theorem l2_opNorm_one_kronecker_le {𝕜 k m n : Type*} [RCLike 𝕜]
     [Fintype k] [DecidableEq k] [Fintype m] [Fintype n] [DecidableEq n] (B : Matrix m n 𝕜) :
     ‖(1 : Matrix k k 𝕜) ⊗ₖ B‖ ≤ ‖B‖ := by
   have h1 : ‖(1 : Matrix k k 𝕜)‖ ≤ 1 := by
-    rw [← Matrix.diagonal_one, Matrix.l2_opNorm_diagonal]
+    rw [← diagonal_one, l2_opNorm_diagonal]
     exact (pi_norm_le_iff_of_nonneg zero_le_one).mpr fun _ => by simp
-  exact (Cslib.ForMathlib.Matrix.l2_opNorm_kronecker_le (1 : Matrix k k 𝕜) B).trans
+  exact (l2_opNorm_kronecker_le (1 : Matrix k k 𝕜) B).trans
     ((mul_le_mul_of_nonneg_right h1 (norm_nonneg B)).trans_eq (one_mul _))
+
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
 
 /-- Right tensoring by an identity matrix does not increase the `ℓ²` (`L2Operator`) norm:
 `‖A ⊗ₖ (1 : Matrix k k 𝕜)‖ ≤ ‖A‖`. -/

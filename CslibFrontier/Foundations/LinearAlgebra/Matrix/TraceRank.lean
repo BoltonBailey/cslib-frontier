@@ -19,13 +19,15 @@ import Mathlib.LinearAlgebra.Matrix.PosDef
 For a real matrix `A`, the Gram matrix `H = Aᵀ * A` is symmetric of the same rank as `A`, with
 real eigenvalues. Its trace is the sum of the nonzero eigenvalues and the trace of `H * H` is the
 sum of their squares, so the Cauchy–Schwarz inequality gives
-`(tr H) ^ 2 ≤ rank A * tr (H * H)` (`Matrix.sq_trace_le_rank_mul_trace_sq`). This bounds the rank
-of `A` from below by the first two trace moments of `H`. It is the last step of the rank lower
-bound for `IMM` in [OpenAI, §5][OpenAI2026DepthFive], stated there with the conjugate transpose.
+`(tr H) ^ 2 ≤ rank A * tr (H * H)` (`Cslib.ForMathlib.Matrix.sq_trace_le_rank_mul_trace_sq`). This
+bounds the rank of `A` from below by the first two trace moments of `H`. It is the last step of the
+rank lower bound for `IMM` in [OpenAI, §5][OpenAI2026DepthFive], stated there with the conjugate
+transpose.
 
 ## Main results
 
-* `Matrix.sq_trace_le_rank_mul_trace_sq`: `(tr AᵀA) ^ 2 ≤ rank A * tr ((AᵀA) * (AᵀA))`.
+* `Cslib.ForMathlib.Matrix.sq_trace_le_rank_mul_trace_sq`:
+  `(tr AᵀA) ^ 2 ≤ rank A * tr ((AᵀA) * (AᵀA))`.
 
 ## References
 
@@ -35,7 +37,9 @@ bound for `IMM` in [OpenAI, §5][OpenAI2026DepthFive], stated there with the con
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
 
 variable {m n : Type*} [Fintype m] [Fintype n]
 
@@ -55,4 +59,4 @@ theorem sq_trace_le_rank_mul_trace_sq (A : Matrix m n ℝ) :
   refine sq_sum_le_card_mul_sum_sq.trans (mul_le_mul_of_nonneg_left ?_ (Nat.cast_nonneg _))
   exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) fun i _ _ => sq_nonneg _
 
-end Matrix
+end Cslib.ForMathlib.Matrix

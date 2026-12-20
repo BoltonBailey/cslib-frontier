@@ -25,25 +25,25 @@ Adapted from `SimpleEigenvalueCharacter` and `CharacterOfEigenline` in lean-cann
 
 public section
 
-namespace Algebra
+namespace Cslib.ForMathlib.Algebra
 
-open Module
+open _root_.Algebra Module
 
 variable {K A : Type*} [Field K] [CommRing A] [Algebra K A] [Module.Finite K A]
 
 /-- A simple characteristic root of multiplication by `v` is the image of `v` under
 an algebra homomorphism to the base field. -/
 theorem exists_algHom_of_rootMultiplicity_lmul_eq_one (v : A) {η : K}
-    (hsimple : (Algebra.lmul K A v).charpoly.rootMultiplicity η = 1) :
+    (hsimple : (lmul K A v).charpoly.rootMultiplicity η = 1) :
     ∃ χ : A →ₐ[K] K, χ v = η := by
-  let φ := Algebra.lmul K A v
+  let φ := lmul K A v
   have hroot : φ.charpoly.IsRoot η :=
     (Polynomial.rootMultiplicity_pos (LinearMap.charpoly_monic φ).ne_zero).mp
       (hsimple.symm ▸ Nat.zero_lt_one)
   have heigen := (Module.End.hasEigenvalue_iff_isRoot_charpoly φ η).mpr hroot
   obtain ⟨w, hw⟩ := heigen.exists_hasEigenvector
   have hvw : v * w = η • w := by
-    simpa only [φ, Algebra.coe_lmul_eq_mul, LinearMap.mul_apply'] using hw.apply_eq_smul
+    simpa only [φ, coe_lmul_eq_mul, LinearMap.mul_apply'] using hw.apply_eq_smul
   let w' : φ.eigenspace η := ⟨w, hw.1⟩
   have hw' : w' ≠ 0 := fun h => hw.2 (congrArg Subtype.val h)
   have hdim : finrank K (φ.eigenspace η) = 1 :=
@@ -68,7 +68,7 @@ theorem exists_algHom_of_rootMultiplicity_lmul_eq_one (v : A) {η : K}
               rw [hc, add_smul, hc, hc, add_mul])
             commutes' := fun t => hinj (by
               change c (algebraMap K A t) • w = t • w
-              rw [hc, Algebra.smul_def]) },
+              rw [hc, smul_def]) },
     hinj ((hc v).trans hvw)⟩
 
-end Algebra
+end Cslib.ForMathlib.Algebra

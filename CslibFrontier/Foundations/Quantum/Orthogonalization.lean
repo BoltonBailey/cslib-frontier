@@ -37,7 +37,8 @@ The proof follows §3 of the paper, with its two lemmas made explicit in finite 
   projections `q_a` onto the selected eigenvectors commute with `M_a`, have total rank `|ι|`, and
   satisfy `φ(∑_a M_a²) ≤ φ(∑_a q_a M_a)`: the eigenvalues form a fractional selection of total
   mass `|ι|`, and the largest weights beat every such selection
-  (`Finset.exists_card_eq_sum_mul_le`). This replaces the paper's Krein–Milman argument.
+  (`Cslib.ForMathlib.Finset.exists_card_eq_sum_mul_le`). This replaces the paper's Krein–Milman
+  argument.
 * **Polar decomposition** (Lemma 3.2). The rows `√λ_{a,k} (U_a e_k)ᴴ` of the selected pairs form a
   square matrix `y` with `yᴴ y = ∑_a q_a M_a`. Its polar decomposition `y = R |y|`, with `R`
   unitary (`Matrix.exists_polar`), gives the projective measurement
@@ -63,6 +64,7 @@ The proof follows §3 of the paper, with its two lemmas made explicit in finite 
 public section
 
 open Matrix Finset
+open Cslib.ForMathlib.Finset (exists_card_eq_sum_mul_le)
 open scoped MatrixOrder ComplexOrder BigOperators
 
 namespace Cslib.Quantum
@@ -152,7 +154,7 @@ theorem exists_isProjective_sum_norm_sub_sq_le (φ : AlgState (Matrix ι ι ℂ)
     exact_mod_cast h
   -- Select the `|ι|` largest weights.
   set w : α × ι → ℝ := fun p => lam p.1 p.2 * (φ (conjDiag (U p.1) (Pi.single p.2 1))).re
-  obtain ⟨S, hS, hSw⟩ := Finset.exists_card_eq_sum_mul_le w (fun p => lam p.1 p.2)
+  obtain ⟨S, hS, hSw⟩ := exists_card_eq_sum_mul_le w (fun p => lam p.1 p.2)
     (fun p => hl0 _ _) (fun p => hl1 _ _) hsum
   set sel : α → ι → ℝ := fun a k => if (a, k) ∈ S then 1 else 0
   set q : α → Matrix ι ι ℂ := fun a => conjDiag (U a) (sel a)

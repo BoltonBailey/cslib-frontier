@@ -18,19 +18,21 @@ threshold bounded by the gap width times the number of elements.
 
 ## Main results
 
-* `Finset.exists_gap_le_mul_card`: find a bounded threshold such that every element lies at
-  least the prescribed distance below it or strictly above it.
+* `Cslib.ForMathlib.Finset.exists_gap_le_mul_card`: find a bounded threshold such that every element
+  lies at least the prescribed distance below it or strictly above it.
 -/
 
 public section
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
 
 /-- A finite set of natural numbers has a threshold at most `d * s.card` such that every element
 lies at least `d` below the threshold or strictly above it. -/
 theorem exists_gap_le_mul_card (s : Finset ℕ) (d : ℕ) :
     ∃ D ≤ d * s.card, ∀ t ∈ s, t + d ≤ D ∨ D < t := by
-  induction s using Finset.induction_on_max with
+  induction s using induction_on_max with
   | empty => exact ⟨0, by simp, by simp⟩
   | insert m s hm ih =>
     rw [card_insert_of_notMem fun h => lt_irrefl m (hm m h), Nat.mul_succ]
@@ -41,4 +43,4 @@ theorem exists_gap_le_mul_card (s : Finset ℕ) (d : ℕ) :
       exact ⟨D, hD.trans (Nat.le_add_right _ _),
         (forall_mem_insert _ _ _).2 ⟨Or.inr (hD.trans_lt (not_le.1 h)), hgap⟩⟩
 
-end Finset
+end Cslib.ForMathlib.Finset

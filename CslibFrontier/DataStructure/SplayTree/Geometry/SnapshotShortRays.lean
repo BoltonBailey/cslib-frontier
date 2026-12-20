@@ -50,6 +50,7 @@ public section
 namespace Cslib.DataStructure.SplayTree.Geometry
 
 open Cslib.PermutationPattern
+open Cslib.ForMathlib.Finset (sum_card_image_filter_eq_card_image_prod)
 
 /-! ### Occupied and early-empty parent-source losses -/
 
@@ -222,7 +223,7 @@ private theorem sum_card_child_vertices_in_parent_key_bands {n D d : ℕ}
       ((representativesInKeyBand (D * d) E K).image (sourceVertex X D G)).card) =
       (E.image (childVertexParentKey X G D d)).card := by
   unfold representativesInKeyBand
-  rw [Finset.sum_card_image_filter_eq_card_image_prod E
+  rw [sum_card_image_filter_eq_card_image_prod E
     (fun p => uniformKeyBand (D * d) p.1) (sourceVertex X D G)]
   rw [← Finset.card_image_of_injective _ (@Prod.swap_injective ℕ (ℕ × ℕ))]
   rw [Finset.image_image]

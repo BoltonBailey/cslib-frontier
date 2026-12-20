@@ -24,19 +24,21 @@ eigenvalues of `M`.
 
 ## Main results
 
-* `Matrix.continuous_compoundMatrix`: continuity of `compoundMatrix k` over a topological ring.
-* `Matrix.PosSemidef.compoundMatrix`, `Matrix.compoundMatrix_mem_unitaryGroup`: preservation of
-  positive semidefiniteness and unitarity over `ℂ`.
-* `Matrix.PosSemidef.l2_opNorm_compoundMatrix_eq_prod_sortDesc`: the `L2Operator` norm of
-  `compoundMatrix k M` for positive semidefinite `M : Matrix (Fin d) (Fin d) ℂ` (`k ≤ d`) is the
-  product of the `k` largest eigenvalues of `M`.
+* `Cslib.ForMathlib.Matrix.continuous_compoundMatrix`: continuity of `compoundMatrix k` over a
+  topological ring.
+* `Cslib.ForMathlib.Matrix.PosSemidef.compoundMatrix`,
+  `Cslib.ForMathlib.Matrix.compoundMatrix_mem_unitaryGroup`: preservation of positive
+  semidefiniteness and unitarity over `ℂ`.
+* `Cslib.ForMathlib.Matrix.PosSemidef.l2_opNorm_compoundMatrix_eq_prod_sortDesc`: the `L2Operator`
+  norm of `compoundMatrix k M` for positive semidefinite `M : Matrix (Fin d) (Fin d) ℂ` (`k ≤ d`)
+  is the product of the `k` largest eigenvalues of `M`.
 -/
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Finset Set.powersetCard
+open _root_.Matrix Finset Set.powersetCard
 
 section CommRing
 
@@ -62,7 +64,7 @@ variable {ι : Type*} [LinearOrder ι]
 
 /-- `compoundMatrix k` preserves positive semidefiniteness of complex matrices. -/
 theorem PosSemidef.compoundMatrix [Finite ι] (k : ℕ) {M : Matrix ι ι ℂ} (hM : M.PosSemidef) :
-    (Matrix.compoundMatrix k M).PosSemidef := by
+    (compoundMatrix k M).PosSemidef := by
   cases nonempty_fintype ι
   let C := CFC.sqrt M
   have hC : C.PosSemidef := nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg M)
@@ -161,4 +163,4 @@ theorem PosSemidef.l2_opNorm_compoundMatrix_eq_prod_sortDesc {d k : ℕ} (hk : k
 
 end Complex
 
-end Matrix
+end Cslib.ForMathlib.Matrix

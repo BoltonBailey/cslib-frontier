@@ -57,6 +57,7 @@ revision `5b8acca7`; the synthesis proof and explicit gate bound are new.
 namespace Cslib.Circuits.Arithmetic
 
 open MvPolynomial Finset
+open Cslib.ForMathlib.Matrix (permanent_eq_ryser_bool)
 
 universe u
 
@@ -153,7 +154,7 @@ private theorem ryserFamily_mem_VP : ryserFamily R ∈ VP R :=
 the permanent of `genericMatrix R n`. -/
 theorem booleanSum_ryserPoly (n : ℕ) :
     booleanSum n (ryserPoly R n) = (genericMatrix R n).permanent := by
-  rw [Matrix.permanent_eq_ryser_bool, booleanSum]
+  rw [permanent_eq_ryser_bool, booleanSum]
   refine Finset.sum_congr rfl fun e _ => ?_
   rw [ryserPoly, map_mul, map_prod, map_prod]
   congr 1

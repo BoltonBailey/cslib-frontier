@@ -33,6 +33,7 @@ public section
 namespace Cslib.Probability.PlantedClique
 
 open Finset Real
+open Cslib.ForMathlib.SimpleGraph (clique_eq_of_outside_degree_le_of_no_outside_clique)
 
 /-- The probability that a fixed set disjoint from the planted set is a clique. -/
 theorem prob_isClique_of_disjoint {n : ℕ} (S T : Finset (Fin n))
@@ -125,7 +126,7 @@ theorem dens_exists_clique_ne_le {n : ℕ} (S : Finset (Fin n)) (r : ℕ)
     by_contra hnot
     simp only [mem_union, D, O, mem_filter, mem_univ, true_and, not_or, not_exists, not_and,
       not_lt] at hnot
-    exact hne ((sample S ω).clique_eq_of_outside_degree_le_of_no_outside_clique
+    exact hne (clique_eq_of_outside_degree_le_of_no_outside_clique (sample S ω)
       hnot.1 hr hnot.2 hQ hcard)
   calc
     _ ≤ (dens (D ∪ O) : ℝ) := by exact_mod_cast dens_le_dens hsub

@@ -167,6 +167,7 @@ namespace Cslib.Algorithms.WordRAM.ThreeSum.Decision
 
 open Cslib.WordRAM
 open Cslib.Algorithms.ThreeSum (HasSolution)
+open Cslib.ForMathlib.Nat (two_pow_mul_clog_le_pow)
 
 /-- The complete charged budget always includes the seven small-branch instructions. -/
 theorem seven_le_cost {r : ℕ} (κ : ℕ) (c : Host.Callee r) (n : ℕ) : 7 ≤ cost κ c n := by
@@ -240,7 +241,7 @@ theorem runs_input {κ w r : ℕ} (input : List ℤ) (c : Host.Callee r)
 /-- The fixed minimum-width word universe has polynomial magnitude in the original length. -/
 theorem two_pow_width_le (κ d n : ℕ) :
     2 ^ width κ d n ≤ (n + 2) ^ (2 * widthCoefficient κ d) :=
-  Nat.two_pow_mul_clog_le_pow (by omega) le_rfl
+  two_pow_mul_clog_le_pow (by omega) le_rfl
 
 /-- Every prefix has polynomial words and zero memory above the same envelope, uniformly
 at every admitted physical width. -/

@@ -73,6 +73,7 @@ public section
 namespace Cslib.MachineLearning
 
 open MeasureTheory Filter Topology Module Metric
+open Cslib.ForMathlib (isLittleO_sub_sub_half_apply_of_hasFDerivAt)
 open scoped ENNReal
 
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteDimensional ℝ E]

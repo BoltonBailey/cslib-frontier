@@ -66,7 +66,8 @@ density at most `w ^ 2 (2 ^ d ε + 2 ^ (-d))` in `zᵢ` by Lemma A.3 (`dens_snap
 hybrid argument over the rounds sums these bounds. For the deterministic
 error, snapping a nonnegative matrix changes each row by at most `w 2 ^ (1 - d)` in absolute sum,
 which is the per-step bound of [ChattopadhyayLiao2020, proof of Lemma A.4], and the `n₁`-th power
-is `n₁`-Lipschitz on the unit ball of the matrix `∞`-norm (`Matrix.sum_abs_pow_sub_pow_le`). So the
+is `n₁`-Lipschitz on the unit ball of the matrix `∞`-norm
+(`Cslib.ForMathlib.Matrix.sum_abs_pow_sub_pow_le`). So the
 error `Eᵢ` satisfies `Eᵢ ≤ w 2 ^ (1 - d) + n₁ Eᵢ₋₁`. This recursion and its exact solution are
 derived here; [ChattopadhyayLiao2020] states only the per-step bound and then cites Lemma 5.4 of
 [SaksZhou1999] for the conclusion.
@@ -102,6 +103,7 @@ public section
 namespace Cslib.Probability.SaksZhou
 
 open Finset
+open Cslib.ForMathlib.Matrix (sum_abs_pow_sub_pow_le sum_pow_apply_le_one)
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
@@ -163,11 +165,11 @@ theorem isDyadicSubstochastic_snapIter (d n₁ : ℕ) {M : Matrix ι ι ℝ}
   induction n with
   | zero =>
     exact isDyadicSubstochastic_snapMatrix d (Matrix.pow_apply_nonneg h0 n₁)
-      (Matrix.sum_pow_apply_le_one h0 h1 n₁) _
+      (sum_pow_apply_le_one h0 h1 n₁) _
   | succ n ih =>
     have h := ih (Fin.init z)
     exact isDyadicSubstochastic_snapMatrix d (Matrix.pow_apply_nonneg h.nonneg n₁)
-      (Matrix.sum_pow_apply_le_one h.nonneg h.sum_le_one n₁) _
+      (sum_pow_apply_le_one h.nonneg h.sum_le_one n₁) _
 
 private theorem snapIter_nonneg_sum (d n₁ : ℕ) {M : Matrix ι ι ℝ}
     (h0 : ∀ i j, 0 ≤ M i j) (h1 : ∀ i, ∑ j, M i j ≤ 1) :
@@ -182,7 +184,8 @@ private theorem snapIter_nonneg_sum (d n₁ : ℕ) {M : Matrix ι ι ℝ}
 absolute sum at most `(∑_{k < n} n₁ ^ k) w 2 ^ (1 - d)`, where `w = |ι|`. This solves the
 recursion `Eᵢ ≤ w 2 ^ (1 - d) + n₁ Eᵢ₋₁`, derived here from the per-step snapping bound of
 [ChattopadhyayLiao2020, proof of Lemma A.4] and the power perturbation bound
-`Matrix.sum_abs_pow_sub_pow_le`; [ChattopadhyayLiao2020] cites Lemma 5.4 of [SaksZhou1999] for
+`Cslib.ForMathlib.Matrix.sum_abs_pow_sub_pow_le`; [ChattopadhyayLiao2020] cites Lemma 5.4 of
+[SaksZhou1999] for
 this step. -/
 theorem sum_abs_snapIter_sub_pow_le (d n₁ : ℕ) {M : Matrix ι ι ℝ}
     (h0 : ∀ i j, 0 ≤ M i j) (h1 : ∀ i, ∑ j, M i j ≤ 1) (n : ℕ)
@@ -198,13 +201,13 @@ theorem sum_abs_snapIter_sub_pow_le (d n₁ : ℕ) {M : Matrix ι ι ℝ}
       (Finset.sum_congr rfl fun j _ => abs_of_nonneg (hR0 i j)).trans_le (hR1 i)
     have hM : ∀ i, ∑ j, |(M ^ n₁ ^ n) i j| ≤ 1 := fun i =>
       (Finset.sum_congr rfl fun j _ => abs_of_nonneg (Matrix.pow_apply_nonneg h0 _ i j)).trans_le
-        (Matrix.sum_pow_apply_le_one h0 h1 _ i)
+        (sum_pow_apply_le_one h0 h1 _ i)
     have hstep : ∀ i, ∑ j, |snapIter d (· ^ n₁) M (n + 1) z i j - (R ^ n₁) i j| ≤
         Fintype.card ι * (2 / 2 ^ d) := fun i => by
       simpa using Finset.sum_le_card_nsmul univ _ (2 / 2 ^ d : ℝ) fun j _ => by
         rw [snapIter_succ, snapMatrix_apply]
         exact abs_snap_sub_le d (Matrix.pow_apply_nonneg hR0 n₁ i j) _
-    have hpow := Matrix.sum_abs_pow_sub_pow_le hR hM (fun i => ih (Fin.init z) i) n₁ i
+    have hpow := sum_abs_pow_sub_pow_le hR hM (fun i => ih (Fin.init z) i) n₁ i
     rw [← pow_mul, ← pow_succ] at hpow
     calc ∑ j, |snapIter d (· ^ n₁) M (n + 1) z i j - (M ^ n₁ ^ (n + 1)) i j|
         ≤ ∑ j, (|snapIter d (· ^ n₁) M (n + 1) z i j - (R ^ n₁) i j| +

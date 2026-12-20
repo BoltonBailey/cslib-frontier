@@ -44,6 +44,7 @@ end Cslib.ForMathlib.Polynomial
 namespace Polynomial
 
 open Set Cslib.ForMathlib.Polynomial
+open Cslib.ForMathlib.Finset (exists_short_coordinate_selector)
 
 private theorem sign_eval_eq_on_Icc (p : Polynomial ℝ) {a b : ℝ}
     (hs : SignType.sign (p.eval a) = SignType.sign (p.eval b))
@@ -120,7 +121,7 @@ theorem exists_short_derivativeSign_selector (p : Polynomial ℝ) (hp : p ≠ 0)
     ∃ L : List (Fin D × SignType), L.length ≤ N ∧
       ∃ x ∈ S, ∀ y ∈ S, (∀ c ∈ L, derivativeSign p y (c.1.val + 1) = c.2) ↔ y = x := by
   classical
-  exact Finset.exists_short_coordinate_selector hS
+  exact exists_short_coordinate_selector hS
     ((p.injOn_derivativeSign_roots hp hD).mono fun x hx => hroots x hx)
     ((card_le_degree_of_subset_roots fun x hx => (mem_roots hp).mpr (hroots x hx)).trans
       (hD.trans hDN))

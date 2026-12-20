@@ -27,21 +27,22 @@ zero-measure-theory multi-scale block-label sampling contradiction for `2 ^ n ×
 Hadamard matrices:
 
 1. Nonzero-filtered rank-1 family extraction from a canonical `Cslib.ForMathlib.Matrix.spikyRank`
-   decomposition (`Matrix.exists_rankOne_of_spikyRank_le`), with total wire weight `≤ 2 * r * N`.
+   decomposition (`Cslib.ForMathlib.Matrix.exists_rankOne_of_spikyRank_le`), with total wire weight
+   `≤ 2 * r * N`.
 2. Dyadic scale partition, wire-weight identities, and division-free window averaging.
 3. Row-degree pruning (`A₀`), two-stage finite product Bernoulli distribution on
    `Mid.powerset × A₀.powerset`, and an `E[|X| · |Y|]` lower bound.
 4. Pointwise Hadamard submatrix rank upper bound `E[|X| · |Y|] ≤ N · (|Large| + α |Mid|)`.
 5. Contradiction under the six finite parameter hypotheses
-   (`Matrix.core_block_sampling_contradiction`).
+   (`Cslib.ForMathlib.Matrix.core_block_sampling_contradiction`).
 
 ## Main results
 
-* `Matrix.exists_rankOne_of_spikyRank_le`: extracts a finite nonzero-filtered rank-1 family with
-  total wire weight `≤ 2 * r * N` from a matrix of spiky rank `≤ r`.
-* `Matrix.core_block_sampling_contradiction`: no `2 ^ n × 2 ^ n` real Hadamard matrix admits a
-  finite nonzero-filtered rank-1 decomposition whose wire count satisfies the six block-sampling
-  parameter hypotheses.
+* `Cslib.ForMathlib.Matrix.exists_rankOne_of_spikyRank_le`: extracts a finite nonzero-filtered
+  rank-1 family with total wire weight `≤ 2 * r * N` from a matrix of spiky rank `≤ r`.
+* `Cslib.ForMathlib.Matrix.core_block_sampling_contradiction`: no `2 ^ n × 2 ^ n` real Hadamard
+  matrix admits a finite nonzero-filtered rank-1 decomposition whose wire count satisfies the six
+  block-sampling parameter hypotheses.
 
 ## References
 
@@ -53,9 +54,9 @@ Hadamard matrices:
 
 public section
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Finset Cslib.ForMathlib.Matrix
+open _root_.Matrix Finset
 
 /-! ### Part 1: Finite product Bernoulli weights on `Finset.powerset` -/
 
@@ -181,7 +182,7 @@ theorem exists_rankOne_of_spikyRank_le {N r : ℕ} {H : Matrix (Fin N) (Fin N) �
     fun _ he => (Finset.mem_filter.mp he).2.2, ?_, ?_⟩
   · intro i j
     have hH : H i j = ∑ t : Fin (spikyRank H), (S t).toMatrix i j := by
-      simpa only [Matrix.sum_apply] using congrFun (congrFun hsum.symm i) j
+      simpa only [_root_.Matrix.sum_apply] using congrFun (congrFun hsum.symm i) j
     rw [hH, Finset.sum_subset (Finset.filter_subset _ _) fun e he₀ heI =>
         by_contra fun hmul => heI (Finset.mem_filter.mpr ⟨he₀,
           ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ _, left_ne_zero_of_mul hmul⟩⟩,
@@ -838,11 +839,11 @@ private theorem expected_product_upper_bound {ι : Type*} [DecidableEq ι]
       ((X Z Wset).card : ℝ) * ((Y Z Wset).card : ℝ) ≤
         (N : ℝ) * ((Large.card : ℝ) + (Z.card : ℝ)) := by
     let R_e (e : ι) : Matrix (X Z Wset) (Y Z Wset) ℝ :=
-      Matrix.of fun i j => rowVec e i.val * colVec e j.val
+      of fun i j => rowVec e i.val * colVec e j.val
     have hMsub_eq : H.submatrix (Subtype.val : X Z Wset → Fin N) (Subtype.val : Y Z Wset → Fin N) =
         (∑ e ∈ Large, R_e e) + (∑ e ∈ Z, R_e e) := by
       ext ⟨i, hi⟩ ⟨j, hj⟩
-      simp only [Matrix.submatrix_apply, Matrix.add_apply, Matrix.sum_apply, R_e, Matrix.of_apply,
+      simp only [submatrix_apply, _root_.Matrix.add_apply, _root_.Matrix.sum_apply, R_e, of_apply,
         hH_eq i j, hpartI, Finset.sum_union hd1, Finset.sum_union hd2]
       have hSmall_zero : ∑ e ∈ Small, rowVec e i * colVec e j = 0 :=
         Finset.sum_eq_zero fun e he => by_contra fun hne =>
@@ -855,15 +856,15 @@ private theorem expected_product_upper_bound {ι : Type*} [DecidableEq ι]
             ⟨heM, Finset.mem_filter.mpr ⟨Finset.mem_univ _, left_ne_zero_of_mul hne⟩⟩))).symm
       rw [hSmall_zero, zero_add, hMid_eq_Z, add_comm]
     have hrank_sum (S : Finset ι) : (∑ e ∈ S, R_e e).rank ≤ S.card :=
-      (Matrix.rank_finset_sum_le _ _).trans <| by
-        simpa using Finset.sum_le_sum fun e (_ : e ∈ S) => Matrix.rank_outer_le_one
+      (rank_finset_sum_le _ _).trans <| by
+        simpa using Finset.sum_le_sum fun e (_ : e ∈ S) => rank_outer_le_one
           (fun i : X Z Wset => rowVec e i.val) (fun j : Y Z Wset => colVec e j.val)
     have hHad := hH.card_mul_le_rank_submatrix
       (f := (Subtype.val : X Z Wset → Fin N)) (g := (Subtype.val : Y Z Wset → Fin N))
       Subtype.val_injective Subtype.val_injective
     simp only [Fintype.card_coe, Fintype.card_fin] at hHad
     exact_mod_cast hHad.trans (Nat.mul_le_mul_left N (hMsub_eq ▸
-      (Cslib.ForMathlib.Matrix.rank_add_le _ _).trans
+      (rank_add_le _ _).trans
         (Nat.add_le_add (hrank_sum Large) (hrank_sum Z))))
   calc ∑ Z ∈ Mid.powerset, ∑ Wset ∈ A₀.powerset,
         μZ Z * μW Wset * ((X Z Wset).card : ℝ) * ((Y Z Wset).card : ℝ)
@@ -961,4 +962,4 @@ theorem core_block_sampling_contradiction {ι : Type*}
     (mul_le_mul_of_nonneg_left (pow_le_pow_right₀ (by norm_num) hk_lo) (by positivity)).trans hpowD
   linarith only [hHyp6, hcontra]
 
-end Matrix
+end Cslib.ForMathlib.Matrix

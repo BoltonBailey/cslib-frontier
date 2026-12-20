@@ -16,7 +16,7 @@ import Mathlib.Tactic.Ring
 A *grid sum* `∑ x, ∑ r, ∏ n, W n (x (v n)) (r (w n))` over two families of bits, for surjections
 `v : N → V` and `w : N → K` of finite types (see `Matrix.exists_permanent_eq_gridSum`), is the
 Hamiltonian cycle sum of a matrix of size `40 * |N|` with entries `0`, `1` and single weights, in
-every commutative semiring (`Matrix.exists_hamiltonianCycleSum_eq_gridSum`).
+every commutative semiring (`Cslib.ForMathlib.Matrix.exists_hamiltonianCycleSum_eq_gridSum`).
 
 The matrix is the weighted adjacency matrix of a graph built from a *row of segments*: the
 segments are closed to a cycle, and every segment offers some *options*, each a path from the head
@@ -30,7 +30,8 @@ Padding segments fill up any larger size.
 
 ## Main results
 
-* `Matrix.exists_hamiltonianCycleSum_eq_gridSum`: grid sums are Hamiltonian cycle sums.
+* `Cslib.ForMathlib.Matrix.exists_hamiltonianCycleSum_eq_gridSum`: grid sums are Hamiltonian cycle
+  sums.
 
 ## References
 
@@ -712,9 +713,9 @@ theorem card_gridVtx :
 
 end Matrix.HamiltonianCycleGrid
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
-open Finset HamiltonianCycleGrid
+open _root_.Matrix Finset _root_.Matrix.HamiltonianCycleGrid
 
 /-- **Grid sums are Hamiltonian cycle sums** [Claude, *VP ≠ VNP over every
 field*][AnthropicVPVNP2026], Proposition prop:hc-grid. In every commutative semiring, for
@@ -738,7 +739,7 @@ public theorem exists_hamiltonianCycleSum_eq_gridSum {R : Type*} [CommSemiring R
     omega
   let e := Fintype.equivOfCardEq hcard
   let T := gridRow v w next
-  refine ⟨(Matrix.of (T.weight (gridWeight W))).submatrix e.symm e.symm, fun i j => ?_,
+  refine ⟨(_root_.Matrix.of (T.weight (gridWeight W))).submatrix e.symm e.symm, fun i j => ?_,
     (hamiltonianCycleSum_submatrix_equiv e.symm _).trans (hamiltonianCycleSum_grid hv hw hnext W)⟩
   simp only [submatrix_apply, of_apply]
   generalize e.symm i = a, e.symm j = b
@@ -761,4 +762,4 @@ public theorem exists_hamiltonianCycleSum_eq_gridSum {R : Type*} [CommSemiring R
 
 
 
-end Matrix
+end Cslib.ForMathlib.Matrix

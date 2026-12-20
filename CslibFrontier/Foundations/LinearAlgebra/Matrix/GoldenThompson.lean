@@ -79,6 +79,8 @@ public section
 namespace Matrix
 
 open Finset Filter Topology
+open Cslib.ForMathlib.Matrix (continuous_compoundMatrix)
+open Cslib.ForMathlib.Matrix.PosSemidef (l2_opNorm_compoundMatrix_eq_prod_sortDesc)
 open scoped Matrix.Norms.L2Operator MatrixOrder ComplexOrder
 
 /-! ### Square-root Cordes inequality and shared dyadic norm bound -/
@@ -310,10 +312,10 @@ private theorem trace_exp_add_le_trace_exp_mul_exp_fin {d : ℕ}
     rw [sum_filter_lt_log_eq_log_prod hk (fun _ => hP_pos _),
       sum_filter_lt_log_eq_log_prod hk (fun _ => hQ_pos _)]
     have hck := l2_opNorm_map_exp_add_le (compoundMatrix k) (compoundMatrix_one k)
-      (compoundMatrix_mul k) (compoundMatrix_conjTranspose k) (PosSemidef.compoundMatrix k)
-      (continuous_compoundMatrix k) hA hB
-    rw [hP.l2_opNorm_compoundMatrix_eq_prod_sortDesc hk,
-      hQ.l2_opNorm_compoundMatrix_eq_prod_sortDesc hk] at hck
+      (compoundMatrix_mul k) (compoundMatrix_conjTranspose k)
+      (Cslib.ForMathlib.Matrix.PosSemidef.compoundMatrix k) (continuous_compoundMatrix k) hA hB
+    rw [l2_opNorm_compoundMatrix_eq_prod_sortDesc hk hP,
+      l2_opNorm_compoundMatrix_eq_prod_sortDesc hk hQ] at hck
     exact Real.log_le_log (prod_pos fun _ _ => hP_pos _) hck
   have hkar := sum_exp_le_of_antitone_of_sum_le
     (fun _ _ hij => Real.log_le_log (hP_pos _)

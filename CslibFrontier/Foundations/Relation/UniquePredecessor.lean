@@ -20,13 +20,15 @@ remove edges into the source and all other sinks.
 
 ## Main results
 
-* `Relation.reflTransGen_iff_cut_of_unique_predecessor` reduces directed reachability
-  to one undirected connectivity test.
+* `Cslib.ForMathlib.Relation.reflTransGen_iff_cut_of_unique_predecessor` reduces directed
+  reachability to one undirected connectivity test.
 -/
 
 public section
 
-namespace Relation
+namespace Cslib.ForMathlib.Relation
+
+open _root_.Relation
 
 /-- Suppose every vertex with a successor has at most one predecessor. Delete
 edges entering the source and those entering any sink other than the target.
@@ -64,4 +66,4 @@ theorem reflTransGen_iff_cut_of_unique_predecessor {α : Type*} {R : α → α �
       · exact .inr hit
   exact ⟨fun h => forward h (.inl rfl), fun h => (backward h).elim id id⟩
 
-end Relation
+end Cslib.ForMathlib.Relation

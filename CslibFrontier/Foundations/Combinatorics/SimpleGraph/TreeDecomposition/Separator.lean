@@ -19,17 +19,20 @@ import Mathlib.Tactic.Ring
 Proves directly from `SimpleGraph.NiceTreeDecomposition` that every finite simple graph `G` of
 canonical `SimpleGraph.treewidth` at most `tw` and threshold `L` admits a vertex separator `Cut`
 of cardinality at most `(Fintype.card V / (L + 1)) * (tw + 1)` splitting `V \ Cut` into connected
-components of cardinality at most `2 * L` (`SimpleGraph.exists_treewidth_separator_cut`).
+components of cardinality at most `2 * L`
+(`Cslib.ForMathlib.SimpleGraph.exists_treewidth_separator_cut`).
 
 ## Main results
 
-* `SimpleGraph.exists_treewidth_separator_cut`: greedy bottom-up vertex separator bound on finite
-  graphs of bounded treewidth.
+* `Cslib.ForMathlib.SimpleGraph.exists_treewidth_separator_cut`: greedy bottom-up vertex separator
+  bound on finite graphs of bounded treewidth.
 -/
 
 public section
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
+
+open _root_.SimpleGraph
 
 section TreewidthSeparatorRec
 
@@ -342,4 +345,4 @@ private example :
           ∃ p : (⊥ : SimpleGraph (Fin 5)).Walk v u, ∀ w ∈ p.support, w ∉ Cut).card ≤ 2 * 2 :=
   exists_treewidth_separator_cut (⊥ : SimpleGraph (Fin 5)) (by rw [treewidth_bot]) 2
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

@@ -62,6 +62,7 @@ namespace Cslib.Algorithms.WordRAM.ExactTriangle.RecordWitness
 open Cslib.WordRAM Cslib.Matrix Cslib.Algorithms.ExactTriangle
 open Cslib.Algorithms.MatrixMultiplication.Schonhage
 open Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage
+open Cslib.ForMathlib.Nat (two_pow_mul_clog_le_pow)
 
 private theorem consume_preserves (j : Fin 400) (hj : j.val < 320) : consume.Preserves j := by
   have hne {k : Fin 400} (hk : 320 ≤ k.val) : Option.some k ≠ Option.some j :=
@@ -626,6 +627,6 @@ theorem wordBound_le_pow {n D g p A κ : ℕ} (hn : 1 ≤ n)
     (hD : D ≤ n) (hg : g ≤ n) (hp : p ≤ n) (hA : A ≤ (n + 2) ^ κ) :
     wordBound n D g p A ≤ (n + 2) ^ (514 * κ + 11818) :=
   (Nat.pow_le_pow_right (by decide) (admissionWidth_le_log hn hD hg hp hA)).trans
-    (Nat.two_pow_mul_clog_le_pow (by omega) (by omega))
+    (two_pow_mul_clog_le_pow (by omega) (by omega))
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.RecordWitness

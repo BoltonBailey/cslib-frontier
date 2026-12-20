@@ -28,8 +28,8 @@ analysis are the library's own, and [Hirahara2022] fixes only the shape of the p
 
 **The Yes circuit.** Pack the blocks of the functions `f v`, `v ∈ S`, into one table `F` on
 `L = ⌈log₂ (2 θ λ)⌉` inputs. This works because `∑_{v ∈ S} 2 ^ ℓ v ≤ 2 λ w(S) ≤ 2 θ λ ≤ 2 ^ L`, and
-because the blocks can be placed at aligned starting points (`Nat.exists_aligned_packing`). On an
-input with formula index `j`:
+because the blocks can be placed at aligned starting points
+(`Cslib.ForMathlib.Nat.exists_aligned_packing`). On an input with formula index `j`:
 
 1. choose a term `t` of `φ_j` whose variables all lie in `S`;
 2. for each occupied slot `(t, q)` and each seed `i`, read `F` at the address whose bits above
@@ -71,6 +71,7 @@ namespace Cslib.PartialMCSP.FromCMMSA
 
 open Cslib.Complexity Cslib.Logic.PL Cslib.Circuits Cslib.Circuits.Boolean
   Cslib.Circuits.Boolean.MassProduction Finset Filter
+open Cslib.ForMathlib.Nat (exists_aligned_packing)
 
 variable {I : CMMSAInstance} {Δ k lam : ℕ}
 
@@ -340,7 +341,7 @@ theorem exists_toInstance_mem_PartialMCSP (Δ k P : ℕ) (hP : 0 < P) :
   obtain ⟨hUhlig, hpoly, hL1⟩ := hL₀ L hLL₀
   have haL : a ≤ L := Nat.clog_le_of_le_pow (le_trans (by nlinarith) hm2)
   have ha : 2 ^ a ≤ 2 * (m + 1) := Nat.two_pow_clog_two_le m
-  obtain ⟨o, hfit, hdisj⟩ := Nat.exists_aligned_packing 2 (varLength I lam) S
+  obtain ⟨o, hfit, hdisj⟩ := exists_aligned_packing 2 (varLength I lam) S
   have hfit' : ∀ v ∈ S, 2 ^ varLength I lam v ∣ o v ∧ o v + 2 ^ varLength I lam v ≤ 2 ^ L :=
     fun v hv => ⟨(hfit v hv).1, (hfit v hv).2.trans (sum_two_pow_varLength_le hS hwf hw hlam1)⟩
   obtain ⟨τ, hτ⟩ := exists_satTerm hwf.monotone hsat

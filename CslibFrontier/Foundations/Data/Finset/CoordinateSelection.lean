@@ -23,7 +23,9 @@ Adapted from `SparseSelection` in lean-canny at
 
 public section
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
+
+open _root_.Finset
 
 variable {α ι β : Type*}
 
@@ -62,4 +64,4 @@ theorem exists_short_coordinate_selector {S : Finset α} (hS : S.Nonempty)
     fun hxy => hxy ▸ ⟨(mem_filter.mp hx).2, (hsel x hx).mpr rfl⟩⟩
 termination_by N
 
-end Finset
+end Cslib.ForMathlib.Finset

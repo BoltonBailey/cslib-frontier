@@ -24,7 +24,9 @@ even if it tries seeds that do not lie in the planted set before a successful pl
 
 public section
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
+
+open _root_.SimpleGraph
 
 variable {V : Type*}
 variable (G : SimpleGraph V) [DecidableRel G.Adj]
@@ -52,4 +54,4 @@ theorem clique_eq_of_outside_degree_le_of_no_outside_clique
   intro v hv w hw hvw
   exact hQ (Finset.mem_sdiff.mp (hT hv)).1 (Finset.mem_sdiff.mp (hT hw)).1 hvw
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

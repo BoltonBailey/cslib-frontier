@@ -119,7 +119,10 @@ end RawAndBinary
 section Sentence
 
 open FirstOrder FirstOrder.Language FirstOrder.Language.BoundedFormula Cslib.Logic.FO
-open scoped FirstOrder.Language.BoundedFormula.RawCoding
+  Cslib.ForMathlib.FirstOrder.Language.BoundedFormula
+open Cslib.ForMathlib.FirstOrder.Language.Sentence (FinSat FinValid finValid_iff_toRaw
+  primrecPred_finSat_of_monadic exists_structure_fin_realize_iff_satOnFin)
+open scoped Cslib.ForMathlib.FirstOrder.Language.BoundedFormula.RawCoding
 
 private def graphSymbols : (Σ l, Language.graph.Relations l) ≃ Unit where
   toFun _ := ()
@@ -188,10 +191,10 @@ private def noLoop : Language.graph.Structure Unit := (⊥ : SimpleGraph Unit).s
 private def loop : Language.graph.Structure Unit where
   RelMap _ _ := True
 
-example : Sentence.FinSat irrefl ∧ ¬Sentence.FinValid irrefl ∧
-    Sentence.FinValid (∀' (&0 =' &0) : Language.graph.Sentence) := by
+example : FinSat irrefl ∧ ¬FinValid irrefl ∧
+    FinValid (∀' (&0 =' &0) : Language.graph.Sentence) := by
   refine ⟨⟨Unit, noLoop, inferInstance, inferInstance, ?_⟩, fun h => ?_,
-    (Sentence.finValid_iff_toRaw _).2 fun M _ _ I ρ => by simp [Term.bdEqual]⟩
+    (finValid_iff_toRaw _).2 fun M _ _ I ρ => by simp [Term.bdEqual]⟩
   · simp only [irrefl, Sentence.Realize, Formula.Realize, realize_all, realize_not, realize_rel₂]
     exact fun _ h => h
   · have := @h Unit loop _ _
@@ -217,8 +220,8 @@ private instance : Encodable (Σ l, ternaryLang.Relations l) :=
 private instance : Finite (Σ l, ternaryLang.Relations l) :=
   .of_equiv Unit ternarySymbols.symm
 
-example : ¬ComputablePred (Sentence.FinSat (L := ternaryLang)) ∧
-    ¬REPred (Sentence.FinValid (L := ternaryLang)) :=
+example : ¬ComputablePred (FinSat (L := ternaryLang)) ∧
+    ¬REPred (FinValid (L := ternaryLang)) :=
   ⟨Sentence.not_computablePred_finSat (TernaryRel.rel3 : ternaryLang.Relations 3) (by decide),
     Sentence.not_rePred_finValid (TernaryRel.rel3 : ternaryLang.Relations 3) (by decide)⟩
 
@@ -273,17 +276,17 @@ private def fourColorStruct : monadicLang.Structure (Fin 4) where
 
 /-- Rank-0 boundary and tight `2 ^ 2 = 4` small-model threshold for `monadicLang`. -/
 example : quantifierRank flagSentence = 0 ∧ quantifierRank allFourColors = 1 ∧
-    ¬RawFormula.SatOnFin 2 allFourColors.toRaw ∧ RawFormula.SatOnFin 3 allFourColors.toRaw ∧
-    PrimrecPred (Sentence.FinSat (L := monadicLang)) := by
+    ¬RawFormula.SatOnFin 2 (toRaw allFourColors) ∧ RawFormula.SatOnFin 3 (toRaw allFourColors) ∧
+    PrimrecPred (FinSat (L := monadicLang)) := by
   refine ⟨by
       rw [← quantifierDepth_toRaw]
       decide,
     by
       rw [← quantifierDepth_toRaw]
       decide,
-    ?_, ?_, Sentence.primrecPred_finSat_of_monadic monadicLang_monadic⟩
+    ?_, ?_, primrecPred_finSat_of_monadic monadicLang_monadic⟩
   · intro h
-    obtain ⟨S, hS⟩ := (Sentence.exists_structure_fin_realize_iff_satOnFin 2 allFourColors).2 h
+    obtain ⟨S, hS⟩ := (exists_structure_fin_realize_iff_satOnFin 2 allFourColors).2 h
     simp only [allFourColors, Sentence.Realize, Formula.Realize, realize_inf, realize_ex,
       realize_not] at hS
     obtain ⟨⟨⟨a, ha0, ha1⟩, ⟨b, hb0, hb1⟩⟩, ⟨⟨c, hc0, hc1⟩, ⟨d, hd0, hd1⟩⟩⟩ := hS
@@ -294,7 +297,7 @@ example : quantifierRank flagSentence = 0 ∧ quantifierRank allFourColors = 1 �
     have hbd : b.val ≠ d.val := fun heq => hd0 (Fin.ext heq ▸ hb0)
     have hcd : c.val ≠ d.val := fun heq => hd1 (Fin.ext heq ▸ hc1)
     omega
-  · refine (Sentence.exists_structure_fin_realize_iff_satOnFin 3 allFourColors).1
+  · refine (exists_structure_fin_realize_iff_satOnFin 3 allFourColors).1
       ⟨fourColorStruct, ?_⟩
     simp only [allFourColors, Sentence.Realize, Formula.Realize, realize_inf, realize_ex,
       realize_not]

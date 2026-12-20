@@ -39,6 +39,7 @@ public section
 namespace Cslib.Complexity
 
 open Relation Turing.MultiTapeTM
+open Cslib.ForMathlib.Relation (reflTransGen_iff_cut_of_unique_predecessor)
 
 private theorem undirected_iff_eqvGen (I : STCONInstance) (R : ℕ → ℕ → Prop)
     (h : ∀ x y : Fin I.n, I.Adj x y ↔ R x y) :

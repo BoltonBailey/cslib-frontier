@@ -58,6 +58,7 @@ namespace Cslib.Kolmogorov.KtNonBlackBox
 
 open Cslib Cslib.Complexity Cslib.Kolmogorov
 open _root_.Turing.MultiTapeTM ComputableInPolyTime
+open Cslib.ForMathlib.Nat (two_pow_mul_clog_le_pow)
 
 /-- Concrete superlinear `GapMINKT` size gap paired with `sudanHadamardNWScheme`. -/
 @[expose] def sudanHadamardSigma (n s : ℕ) : ℕ :=
@@ -532,7 +533,7 @@ private theorem sudanHadamard_minkt_eventually
       show M = n + t + 2 from rfl, Nat.mul_le_mul (by omega : s + 1 ≤ 2 * M) (by omega : L ≤ M)]
   refine (Nat.mul_le_mul (Nat.mul_le_mul (by omega : C_take ≤ M) (Nat.pow_le_pow_left
     ((Nat.pow_le_pow_right two_pos hmax_K).trans
-      (Nat.two_pow_mul_clog_le_pow (by omega : M ≠ 0) le_rfl)) D_take))
+      (two_pow_mul_clog_le_pow (by omega : M ≠ 0) le_rfl)) D_take))
     (Nat.pow_le_pow_left hB_M D_take)).trans ?_
   simp only [← pow_mul, ← pow_add, ← pow_succ']
   exact Nat.pow_le_pow_right (by omega)

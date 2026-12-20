@@ -52,6 +52,7 @@ public section
 namespace Cslib.Circuits.DepthFive.Params
 
 open Finset
+open Cslib.ForMathlib.Real (sum_range_rpow_abs_sub_le)
 
 variable {p : Params}
 
@@ -94,7 +95,7 @@ theorem Good.H_nonneg (hp : p.Good) (e : ℕ) : 0 ≤ p.H e :=
 theorem Good.H_le_of_mid (hp : p.Good) {e i₀ : ℕ} (h₀ : i₀ + 3 / 8 ≤ p.lam * e)
     (h₁ : p.lam * e ≤ i₀ + 5 / 8) : p.H e ≤ p.q ^ (1 / 8 : ℝ) := by
   have hq := hp.q_pos
-  have h := Real.sum_range_rpow_abs_sub_le hq hp.q_le_half (e + 1) (i₀ := i₀)
+  have h := sum_range_rpow_abs_sub_le hq hp.q_le_half (e + 1) (i₀ := i₀)
     (x := p.lam * e) (by linarith) (by linarith)
   have ha : p.q ^ (p.lam * e - i₀) ≤ p.q ^ (3 / 8 : ℝ) :=
     Real.rpow_le_rpow_of_exponent_ge hq hp.q_le_one (by linarith)
@@ -146,7 +147,7 @@ theorem Good.H_le_of_low (hp : p.Good) {e : ℕ} (he : 4 * p.s * e < p.n) :
   · rcases c with _ | c
     · simp [H]
     push_cast at hlam hε0 hε1 hexp ⊢
-    have h := Real.sum_range_rpow_abs_sub_le hq hp.q_le_half (2 * (c + 1) + 1) (i₀ := c)
+    have h := sum_range_rpow_abs_sub_le hq hp.q_le_half (2 * (c + 1) + 1) (i₀ := c)
       (x := p.lam * (2 * (c + 1))) (by linarith) (by linarith)
     have hE := rpow_add_rpow_le hq hp.q_le_one hp.q_rpow_quarter_le hε0 hε1.le
     rw [show p.lam * (2 * (c + 1)) - c = 1 - p.s * (2 * (c + 1)) / (2 * p.n) by linarith,
@@ -178,7 +179,7 @@ theorem Good.H_le_exp (hp : p.Good) (e : ℕ) : p.H e ≤ Real.exp (132 * e / �
   · exact (hp.H_le_of_low he).trans (mul_le_of_le_one_left (Real.exp_nonneg _)
       (Real.rpow_le_one hq.le hp.q_le_one (by positivity)))
   · have hx : (0 : ℝ) ≤ p.lam * e := mul_nonneg (le_trans (by norm_num) hp.lam_ge) e.cast_nonneg
-    have h := Real.sum_range_rpow_abs_sub_le hq hp.q_le_half (e + 1) (Nat.floor_le hx)
+    have h := sum_range_rpow_abs_sub_le hq hp.q_le_half (e + 1) (Nat.floor_le hx)
       (Nat.lt_floor_add_one _).le
     have ha : p.q ^ (p.lam * e - ⌊p.lam * e⌋₊) ≤ 1 :=
       Real.rpow_le_one hq.le hp.q_le_one (sub_nonneg.2 (Nat.floor_le hx))

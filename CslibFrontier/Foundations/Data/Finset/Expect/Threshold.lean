@@ -46,10 +46,12 @@ private lemma integral_expect_crossing {I : Type*} [Fintype I] (a b : I → ℝ)
   simp only [expect_eq_sum_div_card, integral_div,
     integral_finsetSum univ fun i _ => integrable_crossing (a i) (b i), integral_crossing]
 
+namespace Cslib.ForMathlib.Fintype
+
 /-- Comparing the mean distances of two finite families of pairs for every placement into
 `X` also compares their mean distances on the real line. Two points of `X` at positive
 distance suffice. -/
-theorem Fintype.expect_abs_sub_le_of_forall_expect_dist_le {V I J X : Type*}
+theorem expect_abs_sub_le_of_forall_expect_dist_le {V I J X : Type*}
     [Fintype I] [Fintype J] [PseudoMetricSpace X] (a b : I → V) (c d : J → V)
     {K : ℝ} (h : ∀ f : V → X, (𝔼 i, dist (f (a i)) (f (b i))) ≤
       K * 𝔼 j, dist (f (c j)) (f (d j))) {x y : X} (hxy : 0 < dist x y) (u : V → ℝ) :
@@ -67,3 +69,5 @@ theorem Fintype.expect_abs_sub_le_of_forall_expect_dist_le {V I J X : Type*}
   have hint := integral_mono (integrable_expect_crossing (u ∘ a) (u ∘ b))
     ((integrable_expect_crossing (u ∘ c) (u ∘ d)).const_mul K) hcut
   simpa only [integral_const_mul, integral_expect_crossing, Function.comp_apply] using hint
+
+end Cslib.ForMathlib.Fintype

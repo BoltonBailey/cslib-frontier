@@ -73,6 +73,7 @@ public section
 namespace Cslib.Analysis.Grothendieck
 
 open Finset Matrix
+open Cslib.ForMathlib.Matrix (l2_opNorm_one_kronecker_le)
 open scoped BigOperators Kronecker Matrix.Norms.L2Operator
 
 /-! ### Block extraction and Kronecker operator-norm helpers -/
@@ -219,7 +220,7 @@ theorem opNorm_le_cbNorm (Φ : Matrix m m ℂ →ₗ[ℂ] Matrix n n ℂ) :
         rw [LinearMap.coe_toContinuousLinearMap', ← hamp, Matrix.l2_opNorm_submatrix_equiv]
     _ ≤ cbNorm Φ * ‖Z‖ := norm_matrixAmplify_le_cbNorm 0 Φ Z
     _ ≤ cbNorm Φ * ‖X‖ :=
-        mul_le_mul_of_nonneg_left (Matrix.l2_opNorm_one_kronecker_le X) (cbNorm_nonneg Φ)
+        mul_le_mul_of_nonneg_left (l2_opNorm_one_kronecker_le X) (cbNorm_nonneg Φ)
 
 /-! ### Kraus operators and completely positive identity at `1` -/
 
@@ -278,7 +279,7 @@ private theorem sum_norm_sq_kronecker_conjTranspose_mulVec_le {ι : Type*} [Fint
     _ ≤ ‖S‖ := by
           rw [hx, one_mul]
           exact (Matrix.l2_opNorm_mulVec S x).trans_eq (by rw [hx, mul_one])
-    _ ≤ ‖∑ t : ι, V t * (V t)ᴴ‖ := Matrix.l2_opNorm_one_kronecker_le _
+    _ ≤ ‖∑ t : ι, V t * (V t)ᴴ‖ := l2_opNorm_one_kronecker_le _
 
 omit [DecidableEq m] [Fintype n] [DecidableEq n] in
 private theorem matrixAmplify_krausMap_eq {ι : Type*} [Fintype ι] (k : ℕ)
@@ -574,9 +575,9 @@ theorem bilinOpNorm_le_bilinCBNorm (B : Matrix m m ℂ →ₗ[ℂ] Matrix n n �
       exact ciSup_le fun X => ciSup_le (norm_bilinAmplify_unit_le B k X)⟩
   refine bilinOpNorm_le B fun X Y hX hY => ?_
   let X' : {Z : Matrix (Fin 1 × m) (Fin 1 × m) ℂ // ‖Z‖ ≤ 1} :=
-    ⟨(1 : Matrix (Fin 1) (Fin 1) ℂ) ⊗ₖ X, (Matrix.l2_opNorm_one_kronecker_le X).trans hX⟩
+    ⟨(1 : Matrix (Fin 1) (Fin 1) ℂ) ⊗ₖ X, (l2_opNorm_one_kronecker_le X).trans hX⟩
   let Y' : {Z : Matrix (Fin 1 × n) (Fin 1 × n) ℂ // ‖Z‖ ≤ 1} :=
-    ⟨(1 : Matrix (Fin 1) (Fin 1) ℂ) ⊗ₖ Y, (Matrix.l2_opNorm_one_kronecker_le Y).trans hY⟩
+    ⟨(1 : Matrix (Fin 1) (Fin 1) ℂ) ⊗ₖ Y, (l2_opNorm_one_kronecker_le Y).trans hY⟩
   have hbx : BddAbove (Set.range fun X : {Z : Matrix (Fin 1 × m) (Fin 1 × m) ℂ // ‖Z‖ ≤ 1} =>
       ⨆ Y : {Z : Matrix (Fin 1 × n) (Fin 1 × n) ℂ // ‖Z‖ ≤ 1},
         ‖bilinAmplify 1 B X.val Y.val‖) :=
@@ -644,7 +645,7 @@ theorem norm_bilinAmplify_sandwiched_le (k : ℕ) (ξ : m → ℂ) (M : Matrix m
         rw [Matrix.l2_opNorm_conjTranspose]
         gcongr
         · exact l2_opNorm_colDiag_le ξ
-        · exact Matrix.l2_opNorm_one_kronecker_le M
+        · exact l2_opNorm_one_kronecker_le M
         · exact l2_opNorm_colDiag_le η
     _ = _ := by ring
 

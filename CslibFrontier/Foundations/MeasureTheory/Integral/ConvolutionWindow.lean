@@ -20,7 +20,8 @@ Let `g p : ℝ → ℝ`, with `p` integrable and `p s = 0` for `s > a`, and put
 `y t = ∫ s, g (t - s) * p s` (Mathlib's convolution `p ⋆ g` for the multiplication pairing). For
 `t` in a window `[a + T, a + T + W]`, only the values of `g` on `(T, ∞)` enter `y t`, since
 `t - s > T` whenever `s ≤ a` and `t > a + T`. If `g` is square integrable on `(T, ∞)` with
-`∫_T^∞ g² ≤ E`, then (`MeasureTheory.intervalIntegrable_and_integral_abs_le_of_tail`)
+`∫_T^∞ g² ≤ E`, then
+(`Cslib.ForMathlib.MeasureTheory.intervalIntegrable_and_integral_abs_le_of_tail`)
 
 `∫_{a+T}^{a+T+W} |y| ≤ ‖p‖₁ √(W E)`,
 
@@ -38,10 +39,10 @@ reaches a measurement window that opens `T` after the input stops.
 
 public section
 
-open Set MeasureTheory
-open scoped ENNReal
+namespace Cslib.ForMathlib.MeasureTheory
 
-namespace MeasureTheory
+open Set _root_.MeasureTheory
+open scoped ENNReal
 
 variable {g p : ℝ → ℝ} {a T W E : ℝ}
 
@@ -148,4 +149,4 @@ theorem intervalIntegrable_and_integral_abs_le_of_tail (hg : AEStronglyMeasurabl
   exact ENNReal.toReal_le_of_le_ofReal
     (mul_nonneg (integral_nonneg fun _ => abs_nonneg _) (Real.sqrt_nonneg _)) hlin
 
-end MeasureTheory
+end Cslib.ForMathlib.MeasureTheory

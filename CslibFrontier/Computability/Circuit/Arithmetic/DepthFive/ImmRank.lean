@@ -37,6 +37,7 @@ bound `exp (C₂ * √n)` for that sum is a hypothesis here.
 public section
 
 open MvPolynomial Cslib.ForMathlib.MvPolynomial Cslib.Circuits.Arithmetic
+open Cslib.ForMathlib.Matrix (sq_trace_le_rank_mul_trace_sq)
 open scoped Matrix
 
 namespace Cslib.Circuits.DepthFive
@@ -70,7 +71,7 @@ theorem rankMeasure_imm_ge (hp : p.Good)
   have hT := first_trace_ge hp hcard
   have hT₂ := (second_trace_le hp hcard hadj).trans
     (mul_le_mul_of_nonneg_left hword (by positivity))
-  have hR := Matrix.sq_trace_le_rank_mul_trace_sq (pathMatrix p)
+  have hR := sq_trace_le_rank_mul_trace_sq (pathMatrix p)
   rw [rank_pathMatrix_eq K hcard hp.k_le_a] at hR
   have hpow : (1 + p.β) ^ p.m ≤ Real.exp (2 * √(p.n : ℝ)) := by
     have hm : (p.m : ℝ) ≤ p.n := by exact_mod_cast (by have := p.hkm; omega : p.m ≤ p.n)

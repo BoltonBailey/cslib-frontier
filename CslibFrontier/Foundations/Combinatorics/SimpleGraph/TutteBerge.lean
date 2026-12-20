@@ -34,13 +34,13 @@ Here it is stated with vertex counts: a matching `M` covers `2|M|` vertices, so 
 
 ## Main results
 
-* `SimpleGraph.Subgraph.IsMatching.ncard_verts_add_ncard_oddComponents_le`: weak duality,
-  `|V(M)| + o(G - U) ≤ |V| + |U|` for every matching `M` and vertex set `U`.
-* `SimpleGraph.exists_isMatching_ncard_verts_add_ncard_oddComponents_eq`: strong duality, some
-  matching and some vertex set attain equality.
-* `IsMatching.isMaximumMatching_iff_exists_ncard_verts_add_ncard_oddComponents_eq` (in namespace
-  `SimpleGraph.Subgraph`): a matching is maximum iff some `U` attains equality, so `U` certifies
-  maximality.
+* `Cslib.ForMathlib.SimpleGraph.Subgraph.IsMatching.ncard_verts_add_ncard_oddComponents_le`: weak
+  duality, `|V(M)| + o(G - U) ≤ |V| + |U|` for every matching `M` and vertex set `U`.
+* `Cslib.ForMathlib.SimpleGraph.exists_isMatching_ncard_verts_add_ncard_oddComponents_eq`: strong
+  duality, some matching and some vertex set attain equality.
+* `IsMatching.isMaximumMatching_iff_exists_ncard_verts_add_ncard_oddComponents_eq`: (in namespace
+  `Cslib.ForMathlib.SimpleGraph.Subgraph`) a matching is maximum iff some `U` attains equality, so
+  `U` certifies maximality.
 * `Cslib.ForMathlib.SimpleGraph.Subgraph.IsMaximumMatching.isLeast_two_mul_ncard_edgeSet`: **the
   Tutte–Berge formula**. Twice the size of a maximum matching is the least value of
   `|V| + |U| - o(G - U)`.
@@ -55,9 +55,9 @@ Here it is stated with vertex counts: a matching `M` covers `2|M|` vertices, so 
 
 public section
 
-open SimpleGraph
-
 namespace Cslib.ForMathlib.SimpleGraph
+
+open _root_.SimpleGraph
 
 variable {V : Type*}
 
@@ -74,11 +74,7 @@ theorem Iso.ncard_oddComponents_eq {W : Type*} {G : SimpleGraph V}
     rwa [← Nat.card_coe_set_eq, Nat.card_congr (ConnectedComponent.isoEquivSupp φ _),
       Equiv.apply_symm_apply, Nat.card_coe_set_eq]
 
-end Cslib.ForMathlib.SimpleGraph
-
-namespace SimpleGraph
-
-variable {V : Type*} {G : SimpleGraph V}
+variable {G : SimpleGraph V}
 
 /-- Deleting `U` from a finite graph leaves `|V| - |U|` vertices. -/
 theorem card_verts_deleteVerts_top [Finite V] (U : Set V) :
@@ -89,6 +85,8 @@ theorem card_verts_deleteVerts_top [Finite V] (U : Set V) :
   omega
 
 namespace Subgraph
+
+open _root_.SimpleGraph.Subgraph
 
 variable {M : G.Subgraph}
 
@@ -111,7 +109,7 @@ theorem IsMatching.exists_of_mem_oddComponents [Finite V] (hM : M.IsMatching) {U
       exact (ConnectedComponent.connectedComponentMk_eq_of_adj
         (Subgraph.Adj.coe (deleteVerts_adj.mpr ⟨trivial, hv'.2, trivial, hwU, M.adj_sub hw⟩))).symm
     exact ⟨w, ⟨⟨⟨v, hv'⟩, hv, rfl⟩, ⟨⟨w, trivial, hwU⟩, hwc, rfl⟩, hw⟩, fun y hy => hwu y hy.2.2⟩
-  have hcard := Cslib.ForMathlib.SimpleGraph.Subgraph.IsMatching.ncard_verts_eq_two_mul hmatch
+  have hcard := IsMatching.ncard_verts_eq_two_mul hmatch
   rw [induce_verts, Set.ncard_image_of_injective _ Subtype.val_injective] at hcard
   exact Nat.not_even_iff_odd.mpr (hcard ▸ show Odd c.supp.ncard from hc) (even_two_mul _)
 
@@ -122,7 +120,7 @@ theorem IsMatching.ncard_verts_add_ncard_oddComponents_le [Finite V] (hM : M.IsM
     M.verts.ncard + ((⊤ : G.Subgraph).deleteVerts U).coe.oddComponents.ncard ≤
       Nat.card V + U.ncard := by
   choose g hgmem v hvc hv using fun c : ((⊤ : G.Subgraph).deleteVerts U).coe.oddComponents =>
-    hM.exists_of_mem_oddComponents c.val c.property
+    IsMatching.exists_of_mem_oddComponents hM c.val c.property
   have hnot (c) (hc' : (v c : V) = g c) : g c ∉ M.verts :=
     (hgmem c).elim id fun h => absurd (hc' ▸ h) (v c).property.2
   have hinj : Function.Injective fun c => (⟨g c, hgmem c⟩ : (M.vertsᶜ ∪ U : Set V)) := by
@@ -169,7 +167,7 @@ of `G` minus the corresponding vertex set. -/
 private def deleteVertsAddUniversalVertsIso {d : ℕ} (U' : Set (V ⊕ Fin d))
     (hU' : Set.range Sum.inr ⊆ U') :
     ((⊤ : G.Subgraph).deleteVerts (Sum.inl ⁻¹' U')).coe ≃g
-      ((⊤ : (G.addUniversalVerts d).Subgraph).deleteVerts U').coe where
+      ((⊤ : (addUniversalVerts G d).Subgraph).deleteVerts U').coe where
   toFun v := ⟨.inl v.val, trivial, v.property.2⟩
   invFun x := match x with
     | ⟨.inl v, hv⟩ => ⟨v, trivial, hv.2⟩
@@ -184,16 +182,15 @@ private def deleteVertsAddUniversalVertsIso {d : ℕ} (U' : Set (V ⊕ Fin d))
     exact ⟨fun h => ⟨v.property, w.property, h.2.2⟩,
       fun h => ⟨⟨trivial, v.property.2⟩, ⟨trivial, w.property.2⟩, h.2.2⟩⟩
 
-/-- If `U'` contains all the new vertices of `G.addUniversalVerts d`, then deleting it leaves as
+/-- If `U'` contains all the new vertices of `addUniversalVerts G d`, then deleting it leaves as
 many odd components as deleting its trace `Sum.inl ⁻¹' U'` from `G`, and `U'` has `d` more
 vertices than its trace. -/
 private theorem ncard_oddComponents_deleteVerts_addUniversalVerts [Finite V] {d : ℕ}
     {U' : Set (V ⊕ Fin d)} (hU' : Set.range Sum.inr ⊆ U') :
-    ((⊤ : (G.addUniversalVerts d).Subgraph).deleteVerts U').coe.oddComponents.ncard =
+    ((⊤ : (addUniversalVerts G d).Subgraph).deleteVerts U').coe.oddComponents.ncard =
         ((⊤ : G.Subgraph).deleteVerts (Sum.inl ⁻¹' U')).coe.oddComponents.ncard ∧
       U'.ncard = (Sum.inl ⁻¹' U' : Set V).ncard + d := by
-  refine ⟨(Cslib.ForMathlib.SimpleGraph.Iso.ncard_oddComponents_eq
-    (deleteVertsAddUniversalVertsIso U' hU')).symm, ?_⟩
+  refine ⟨(Iso.ncard_oddComponents_eq (deleteVertsAddUniversalVertsIso U' hU')).symm, ?_⟩
   have hU'eq : U' = Sum.inl '' (Sum.inl ⁻¹' U') ∪ Set.range Sum.inr := by
     ext (_ | i)
     · simp
@@ -206,14 +203,14 @@ private theorem ncard_oddComponents_deleteVerts_addUniversalVerts [Finite V] {d 
     rintro _ ⟨_, -, rfl⟩ ⟨_, hi⟩
     exact Sum.inr_ne_inl hi
 
-/-- If `U'` misses a new vertex of `G.addUniversalVerts d`, then deleting `U'` leaves a connected
+/-- If `U'` misses a new vertex of `addUniversalVerts G d`, then deleting `U'` leaves a connected
 graph, since the missed vertex is adjacent to every other remaining vertex: there is at most one
 odd component. -/
 private theorem ncard_oddComponents_deleteVerts_addUniversalVerts_le_one {d : ℕ}
     {U' : Set (V ⊕ Fin d)} {i : Fin d} (hi : Sum.inr i ∉ U') :
-    ((⊤ : (G.addUniversalVerts d).Subgraph).deleteVerts U').coe.oddComponents.ncard ≤ 1 := by
-  set H := ((⊤ : (G.addUniversalVerts d).Subgraph).deleteVerts U').coe
-  have hreach (x : ((⊤ : (G.addUniversalVerts d).Subgraph).deleteVerts U').verts) :
+    ((⊤ : (addUniversalVerts G d).Subgraph).deleteVerts U').coe.oddComponents.ncard ≤ 1 := by
+  set H := ((⊤ : (addUniversalVerts G d).Subgraph).deleteVerts U').coe
+  have hreach (x : ((⊤ : (addUniversalVerts G d).Subgraph).deleteVerts U').verts) :
       H.Reachable x ⟨_, trivial, hi⟩ := by
     by_cases h : x = ⟨_, trivial, hi⟩
     · rw [h]
@@ -227,14 +224,14 @@ private theorem ncard_oddComponents_deleteVerts_addUniversalVerts_le_one {d : �
   exact Set.ncard_le_one_iff_subsingleton.mpr Set.subsingleton_of_subsingleton
 
 /-- **No Tutte violator.** Let `U₀` maximize the deficiency `o(G - U) - |U|`, with maximum `d`.
-Then `G.addUniversalVerts d` satisfies Tutte's condition: a set containing all the new vertices
+Then `addUniversalVerts G d` satisfies Tutte's condition: a set containing all the new vertices
 has the deficiency of its trace minus `d ≤ 0`, and any other set leaves at most one odd component,
 which parity excludes when the set is empty. -/
 private theorem not_isTutteViolator_addUniversalVerts [Finite V] {U₀ : Set V} {d : ℕ}
     (hmax : ∀ U : Set V, ((⊤ : G.Subgraph).deleteVerts U).coe.oddComponents.ncard + U₀.ncard ≤
       ((⊤ : G.Subgraph).deleteVerts U₀).coe.oddComponents.ncard + U.ncard)
     (hd : ((⊤ : G.Subgraph).deleteVerts U₀).coe.oddComponents.ncard = U₀.ncard + d)
-    (U' : Set (V ⊕ Fin d)) : ¬(G.addUniversalVerts d).IsTutteViolator U' := by
+    (U' : Set (V ⊕ Fin d)) : ¬(addUniversalVerts G d).IsTutteViolator U' := by
   classical
   have := Fintype.ofFinite V
   intro hU'
@@ -253,8 +250,8 @@ private theorem not_isTutteViolator_addUniversalVerts [Finite V] {U₀ : Set V} 
     have hU₀V := Set.ncard_le_card U₀
     rw [Set.ncard_empty] at hU'
     have h := odd_ncard_oddComponents
-      ((⊤ : (G.addUniversalVerts d).Subgraph).deleteVerts (∅ : Set (V ⊕ Fin d))).coe
-    have h1 : ((⊤ : (G.addUniversalVerts d).Subgraph).deleteVerts
+      ((⊤ : (addUniversalVerts G d).Subgraph).deleteVerts (∅ : Set (V ⊕ Fin d))).coe
+    have h1 : ((⊤ : (addUniversalVerts G d).Subgraph).deleteVerts
         (∅ : Set (V ⊕ Fin d))).coe.oddComponents.ncard = 1 := by omega
     rw [h1, card_verts_deleteVerts_top, Set.ncard_empty, Nat.card_sum,
       Nat.card_eq_fintype_card (α := Fin d), Fintype.card_fin] at h
@@ -263,11 +260,11 @@ private theorem not_isTutteViolator_addUniversalVerts [Finite V] {U₀ : Set V} 
   · have := (Set.ncard_pos (Set.toFinite _)).mpr hne
     omega
 
-/-- **Restricting the perfect matching.** A perfect matching of `G.addUniversalVerts d` restricts
+/-- **Restricting the perfect matching.** A perfect matching of `addUniversalVerts G d` restricts
 to a matching of `G` that misses at most `d` vertices: the partners of the missed vertices are
 distinct new vertices. -/
 private theorem exists_isMatching_ncard_compl_le_of_isPerfectMatching {d : ℕ}
-    {M' : (G.addUniversalVerts d).Subgraph} (hM' : M'.IsPerfectMatching) :
+    {M' : (addUniversalVerts G d).Subgraph} (hM' : M'.IsPerfectMatching) :
     ∃ M : G.Subgraph, M.IsMatching ∧ M.vertsᶜ.ncard ≤ d := by
   classical
   let M : G.Subgraph :=
@@ -290,6 +287,7 @@ private theorem exists_isMatching_ncard_compl_le_of_isPerfectMatching {d : ℕ}
     · exact absurd ⟨w, hpv ▸ hp (.inl v)⟩ hv
     · exact ⟨i, rfl⟩
 
+open Cslib.ForMathlib.SimpleGraph.Subgraph.IsMatching (ncard_verts_add_ncard_oddComponents_le) in
 /-- **Tutte–Berge, strong duality** ([Berge1958]; [Schrijver2017], Theorem 5.1): a finite graph
 has a matching `M` and a vertex set `U` with `|V(M)| + o(G - U) = |V| + |U|`. -/
 theorem exists_isMatching_ncard_verts_add_ncard_oddComponents_eq [Finite V] (G : SimpleGraph V) :
@@ -313,19 +311,19 @@ theorem exists_isMatching_ncard_verts_add_ncard_oddComponents_eq [Finite V] (G :
     rw [Set.ncard_empty] at this
     omega
   obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le hle
-  -- `G.addUniversalVerts d` has a perfect matching; restrict it to `G`
-  obtain ⟨M', hM'⟩ := (tutte (G := G.addUniversalVerts d)).mpr
+  -- `addUniversalVerts G d` has a perfect matching; restrict it to `G`
+  obtain ⟨M', hM'⟩ := (tutte (G := addUniversalVerts G d)).mpr
     (not_isTutteViolator_addUniversalVerts hmax hd)
   obtain ⟨M, hM, hunc⟩ := exists_isMatching_ncard_compl_le_of_isPerfectMatching hM'
-  refine ⟨M, U₀, hM, le_antisymm (hM.ncard_verts_add_ncard_oddComponents_le U₀) ?_⟩
+  refine ⟨M, U₀, hM, le_antisymm (ncard_verts_add_ncard_oddComponents_le hM U₀) ?_⟩
   have := Set.ncard_add_ncard_compl M.verts
   omega
 
-end SimpleGraph
+namespace Subgraph
 
-namespace Cslib.ForMathlib.SimpleGraph.Subgraph
+open IsMatching (ncard_verts_add_ncard_oddComponents_le)
 
-variable {V : Type*} {G : SimpleGraph V} {M : G.Subgraph}
+variable {M : G.Subgraph}
 
 /-- A maximum matching attains the Tutte–Berge bound: some vertex set `U` has
 `|V(M)| + o(G - U) = |V| + |U|`. -/
@@ -333,9 +331,9 @@ theorem IsMaximumMatching.exists_ncard_verts_add_ncard_oddComponents_eq [Finite 
     (hM : IsMaximumMatching M) :
     ∃ U : Set V, M.verts.ncard + ((⊤ : G.Subgraph).deleteVerts U).coe.oddComponents.ncard =
       Nat.card V + U.ncard := by
-  obtain ⟨M₀, U, hM₀, heq⟩ := G.exists_isMatching_ncard_verts_add_ncard_oddComponents_eq
+  obtain ⟨M₀, U, hM₀, heq⟩ := exists_isMatching_ncard_verts_add_ncard_oddComponents_eq G
   have := (IsMatching.isMaximumMatching_iff_ncard_verts hM.isMatching).mp hM M₀ hM₀
-  exact ⟨U, le_antisymm (hM.isMatching.ncard_verts_add_ncard_oddComponents_le U) (by omega)⟩
+  exact ⟨U, le_antisymm (ncard_verts_add_ncard_oddComponents_le hM.isMatching U) (by omega)⟩
 
 /-- **The Tutte–Berge formula** ([Berge1958]; [Schrijver2017], Theorem 5.1): twice the size of a
 maximum matching `M` of a finite graph is the least value of `|V| + |U| - o(G - U)` over vertex
@@ -348,16 +346,8 @@ theorem IsMaximumMatching.isLeast_two_mul_ncard_edgeSet [Finite V] (hM : IsMaxim
   obtain ⟨U, hU⟩ := hM.exists_ncard_verts_add_ncard_oddComponents_eq
   refine ⟨⟨U, by dsimp only; omega⟩, ?_⟩
   rintro _ ⟨U', rfl⟩
-  have := hM.isMatching.ncard_verts_add_ncard_oddComponents_le U'
+  have := IsMatching.ncard_verts_add_ncard_oddComponents_le hM.isMatching U'
   dsimp only; omega
-
-end Cslib.ForMathlib.SimpleGraph.Subgraph
-
-namespace SimpleGraph.Subgraph
-
-open Cslib.ForMathlib.SimpleGraph.Subgraph
-
-variable {V : Type*} {G : SimpleGraph V} {M : G.Subgraph}
 
 /-- A matching of a finite graph is maximum iff some vertex set `U` attains the Tutte–Berge bound
 `|V(M)| + o(G - U) = |V| + |U|`. Such a `U` certifies that `M` is maximum. -/
@@ -368,7 +358,9 @@ theorem IsMatching.isMaximumMatching_iff_exists_ncard_verts_add_ncard_oddCompone
         Nat.card V + U.ncard :=
   ⟨IsMaximumMatching.exists_ncard_verts_add_ncard_oddComponents_eq, fun ⟨U, hU⟩ =>
     (IsMatching.isMaximumMatching_iff_ncard_verts hM).mpr fun _ hM' => by
-      have := hM'.ncard_verts_add_ncard_oddComponents_le U
+      have := IsMatching.ncard_verts_add_ncard_oddComponents_le hM' U
       omega⟩
 
-end SimpleGraph.Subgraph
+end Subgraph
+
+end Cslib.ForMathlib.SimpleGraph

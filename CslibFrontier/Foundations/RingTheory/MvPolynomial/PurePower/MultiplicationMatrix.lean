@@ -46,6 +46,9 @@ public section
 
 namespace MvPolynomial.PurePower
 
+open Cslib.ForMathlib.Algebra
+  (trace_eq_of_reproducing exists_algHom_of_rootMultiplicity_lmul_eq_one)
+
 variable {S T : Type*} [CommRing S] [CommRing T] {n ell : ℕ}
 
 /-- The Jacobian determinant of the relations `X i ^ ell - r i`. -/
@@ -131,7 +134,7 @@ theorem trace_eq_residue (d : ℕ) (hd : 1 ≤ d)
   let : Module.Finite S A := Module.Finite.of_basis b
   calc
     _ = L (π v * ∑ e ∈ K.support, c e * m e) :=
-      Algebra.trace_eq_of_reproducing L K.support c m hrep (π v)
+      trace_eq_of_reproducing L K.support c m hrep (π v)
     _ = _ := by rw [heuler, ← map_mul, quotientFunctional_projection]
 
 end Trace
@@ -261,7 +264,7 @@ theorem exists_common_zero_of_rootMultiplicity_multiplicationMatrix_eq_one {K : 
     change (Algebra.leftMulMatrix b (π v)).charpoly = _
     rw [Algebra.leftMulMatrix_apply, LinearMap.charpoly_toMatrix]
   rw [hchar] at hsimple
-  obtain ⟨χ, hχ⟩ := Algebra.exists_algHom_of_rootMultiplicity_lmul_eq_one (π v) hsimple
+  obtain ⟨χ, hχ⟩ := exists_algHom_of_rootMultiplicity_lmul_eq_one (π v) hsimple
   let x : Fin n → K := fun i => χ (π (X i))
   have hcomp : χ.comp π = aeval x := by
     apply MvPolynomial.algHom_ext

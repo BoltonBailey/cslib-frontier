@@ -14,26 +14,29 @@ public import Mathlib.MeasureTheory.Function.L2Space
 # Inner products of `L²` classes of functions
 
 The inner product in `L²(μ)` of the classes of two square-integrable functions `f` and `g` is
-`∫ conj (f a) * g a dμ` (`MeasureTheory.L2.inner_toLp_toLp`). Mathlib states this only for
-continuous and bounded continuous functions (`ContinuousMap.inner_toLp`,
+`∫ conj (f a) * g a dμ` (`Cslib.ForMathlib.MeasureTheory.L2.inner_toLp_toLp`). Mathlib states this
+only for continuous and bounded continuous functions (`ContinuousMap.inner_toLp`,
 `BoundedContinuousFunction.inner_toLp`).
 
 Consequently a family `v k` of real `L²(μ)` functions spans a dense subspace as soon as every
 `f ∈ L²(μ)` with `∫ f (v k) dμ = 0` for all `k` vanishes almost everywhere
-(`MeasureTheory.L2.topologicalClosure_span_toLp_eq_top`).
+(`Cslib.ForMathlib.MeasureTheory.L2.topologicalClosure_span_toLp_eq_top`).
 
 ## Main results
 
-* `MeasureTheory.L2.inner_toLp_toLp`: the inner product of `hf.toLp f` and `hg.toLp g`.
-* `MeasureTheory.L2.topologicalClosure_span_toLp_eq_top`: density of the span of a family whose
-  orthogonal complement is trivial.
+* `Cslib.ForMathlib.MeasureTheory.L2.inner_toLp_toLp`: the inner product of `hf.toLp f` and
+  `hg.toLp g`.
+* `Cslib.ForMathlib.MeasureTheory.L2.topologicalClosure_span_toLp_eq_top`: density of the span of
+  a family whose orthogonal complement is trivial.
 -/
 
 public section
 
 open scoped InnerProductSpace
 
-namespace MeasureTheory.L2
+namespace Cslib.ForMathlib.MeasureTheory.L2
+
+open _root_.MeasureTheory _root_.MeasureTheory.L2
 
 variable {α 𝕜 : Type*} [RCLike 𝕜] {m : MeasurableSpace α} {μ : Measure α}
 
@@ -59,4 +62,4 @@ theorem topologicalClosure_span_toLp_eq_top {κ : Type*} {v : κ → α → ℝ}
   rw [← Lp.toLp_coeFn F (Lp.memLp F), inner_toLp_toLp, Lp.toLp_coeFn]
   simp only [conj_trivial, mul_comm]
 
-end MeasureTheory.L2
+end Cslib.ForMathlib.MeasureTheory.L2

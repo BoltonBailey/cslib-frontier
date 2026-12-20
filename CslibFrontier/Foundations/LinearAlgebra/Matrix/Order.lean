@@ -14,15 +14,16 @@ public import Mathlib.Analysis.Matrix.Order
 # Loewner order on matrices
 
 Multiplication by a nonnegative rational is monotone for the matrix order
-(`MatrixOrder.instPosSMulMonoNNRat`), letting uniform averages use the Loewner order with the usual
-scalar action on matrices. Also provides upward closure of positive definiteness
-(`Cslib.ForMathlib.Matrix.posDef_of_le`), operator antitonicity of inversion on positive
-definite matrices (`Cslib.ForMathlib.Matrix.inv_le_inv_of_le`), and Loewner congruence monotonicity
-(`Cslib.ForMathlib.Matrix.conj_le_conj`) over any `[RCLike 𝕜]`.
+(`Cslib.ForMathlib.Matrix.instPosSMulMonoNNRat`), letting uniform averages use the Loewner
+order with the usual scalar action on matrices. Also provides upward closure of positive
+definiteness (`Cslib.ForMathlib.Matrix.posDef_of_le`), operator antitonicity of inversion on
+positive definite matrices (`Cslib.ForMathlib.Matrix.inv_le_inv_of_le`), and Loewner congruence
+monotonicity (`Cslib.ForMathlib.Matrix.conj_le_conj`) over any `[RCLike 𝕜]`.
 
 ## Main results
 
-* `MatrixOrder.instPosSMulMonoNNRat`: nonnegative rational scaling preserves the Loewner order.
+* `Cslib.ForMathlib.Matrix.instPosSMulMonoNNRat`: nonnegative rational scaling preserves the
+  Loewner order.
 * `Cslib.ForMathlib.Matrix.posDef_of_le`: positive definiteness is upward-closed in the Loewner
   order.
 * `Cslib.ForMathlib.Matrix.inv_le_inv_of_le`: `A.PosDef` and `A ≤ B` implies `B⁻¹ ≤ A⁻¹`.
@@ -31,26 +32,20 @@ definite matrices (`Cslib.ForMathlib.Matrix.inv_le_inv_of_le`), and Loewner cong
 
 public section
 
-namespace MatrixOrder
-
-open scoped ComplexOrder MatrixOrder
-
-/-- Nonnegative rational scaling preserves the Loewner order. -/
-scoped instance instPosSMulMonoNNRat {n 𝕜 : Type*} [RCLike 𝕜] :
-    PosSMulMono ℚ≥0 (Matrix n n 𝕜) :=
-  .of_smul_nonneg fun q _ M hM => by
-    rw [← NNRat.cast_smul_eq_nnqsmul 𝕜, Matrix.nonneg_iff_posSemidef]
-    have hq : 0 ≤ (q : 𝕜) := by
-      rw [← RCLike.ofReal_nnratCast (K := 𝕜), RCLike.ofReal_nonneg]
-      exact q.cast_nonneg
-    exact (Matrix.nonneg_iff_posSemidef.mp hM).smul hq
-
-end MatrixOrder
-
 namespace Cslib.ForMathlib.Matrix
 
 open _root_.Matrix
 open scoped ComplexOrder MatrixOrder
+
+/-- Nonnegative rational scaling preserves the Loewner order. -/
+theorem instPosSMulMonoNNRat {n 𝕜 : Type*} [RCLike 𝕜] :
+    PosSMulMono ℚ≥0 (Matrix n n 𝕜) :=
+  .of_smul_nonneg fun q _ M hM =>
+    NNRat.cast_smul_eq_nnqsmul 𝕜 q M ▸ nonneg_iff_posSemidef.mpr
+      ((nonneg_iff_posSemidef.mp hM).smul
+        (RCLike.ofReal_nnratCast (K := 𝕜) q ▸ RCLike.ofReal_nonneg.mpr q.cast_nonneg))
+
+scoped[MatrixOrder] attribute [instance] Cslib.ForMathlib.Matrix.instPosSMulMonoNNRat
 
 /-- Positive definiteness is upward-closed in the Loewner order. -/
 theorem posDef_of_le {n 𝕜 : Type*} [RCLike 𝕜] {A B : Matrix n n 𝕜} (hA : A.PosDef) (hAB : A ≤ B) :
@@ -76,22 +71,17 @@ theorem inv_le_inv_of_le {n 𝕜 : Type*} [Fintype n] [DecidableEq n] [RCLike �
         Sum.elim_inl, Sum.elim_inr, Pi.zero_apply, mul_zero, Finset.sum_const_zero,
         Pi.star_apply, Function.comp_apply] using
         (Matrix.le_iff.mp hAB).dotProduct_mulVec_nonneg (v ∘ Sum.inl)
-  have hblkB : (fromBlocks B (1 : Matrix n n 𝕜) 1 A⁻¹).PosSemidef := by
-    simpa only [fromBlocks_add, add_sub_cancel, add_zero] using hblkA.add hblkdiff
   have hres := (PosDef.fromBlocks₁₁ (1 : Matrix n n 𝕜) A⁻¹ hB).mp <| by
-    simpa only [conjTranspose_one] using hblkB
-  simp only [conjTranspose_one, one_mul, mul_one] at hres
-  exact Matrix.le_iff.mpr hres
+    simpa only [fromBlocks_add, add_sub_cancel, add_zero, conjTranspose_one] using
+      hblkA.add hblkdiff
+  exact Matrix.le_iff.mpr <| by simpa only [conjTranspose_one, one_mul, mul_one] using hres
 
 /-- Congruence by `Cᴴ * · * C` preserves the Loewner order:
 if `A ≤ B`, then `Cᴴ * A * C ≤ Cᴴ * B * C`. -/
 theorem conj_le_conj {n m 𝕜 : Type*} [Fintype n] [RCLike 𝕜] {A B : Matrix n n 𝕜}
     (hAB : A ≤ B) (C : Matrix n m 𝕜) :
     Cᴴ * A * C ≤ Cᴴ * B * C := by
-  rw [Matrix.le_iff] at hAB ⊢
-  have heq : Cᴴ * B * C - Cᴴ * A * C = Cᴴ * (B - A) * C := by
-    simp only [Matrix.mul_sub, Matrix.sub_mul]
-  rw [heq]
-  exact hAB.conjTranspose_mul_mul_same C
+  rw [Matrix.le_iff, ← Matrix.sub_mul, ← Matrix.mul_sub]
+  exact (Matrix.le_iff.mp hAB).conjTranspose_mul_mul_same C
 
 end Cslib.ForMathlib.Matrix

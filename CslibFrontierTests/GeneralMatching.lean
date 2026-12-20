@@ -22,7 +22,8 @@ import Mathlib.Combinatorics.SimpleGraph.Star
 
 namespace CslibFrontierTests.GeneralMatching
 
-open SimpleGraph SimpleGraph.Subgraph Cslib.ForMathlib.SimpleGraph.Subgraph
+open SimpleGraph SimpleGraph.Subgraph Cslib.ForMathlib.SimpleGraph
+  Cslib.ForMathlib.SimpleGraph.Subgraph
 
 /-- In a graph with no edges every vertex is its own component, so a finite such graph has at
 least as many odd components as vertices. -/
@@ -126,7 +127,7 @@ example : IsMaximumMatching cycleMatching := by
   have hverts : cycleMatching.verts.ncard = 4 := by
     rw [cycleMatching, Set.ncard_coe_finset]
     rfl
-  have hle := cycleMatching_isMatching.ncard_verts_add_ncard_oddComponents_le ∅
+  have hle := IsMatching.ncard_verts_add_ncard_oddComponents_le cycleMatching_isMatching ∅
   have hodd := (odd_ncard_oddComponents ((⊤ : (cycleGraph 5).Subgraph).deleteVerts ∅).coe).mpr
     (by rw [card_verts_deleteVerts_top, Set.ncard_empty, Nat.card_eq_fintype_card,
       Fintype.card_fin]; decide)
@@ -144,10 +145,11 @@ def starMatching : (starGraph (0 : Fin 4)).Subgraph :=
 three isolated vertices, so `|V(M)| + o(G - U) = 2 + 3 = 4 + |U|`. -/
 example : IsMaximumMatching starMatching := by
   have hM : starMatching.IsMatching := IsMatching.subgraphOfAdj _
-  refine hM.isMaximumMatching_iff_exists_ncard_verts_add_ncard_oddComponents_eq.mpr ⟨{0}, ?_⟩
+  refine (IsMatching.isMaximumMatching_iff_exists_ncard_verts_add_ncard_oddComponents_eq hM).mpr
+    ⟨{0}, ?_⟩
   have hverts : starMatching.verts.ncard = 2 := by
     rw [starMatching, subgraphOfAdj_verts, Set.ncard_pair (by decide)]
-  have hle := hM.ncard_verts_add_ncard_oddComponents_le {0}
+  have hle := IsMatching.ncard_verts_add_ncard_oddComponents_le hM {0}
   have hge := card_le_ncard_oddComponents_of_forall_not_adj
     (H := ((⊤ : (starGraph (0 : Fin 4)).Subgraph).deleteVerts {0}).coe) fun x y hxy => by
       rw [Subgraph.coe_adj, deleteVerts_adj, Subgraph.top_adj, starGraph_adj] at hxy

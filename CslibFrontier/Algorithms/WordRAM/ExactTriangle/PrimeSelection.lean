@@ -68,6 +68,7 @@ public section
 namespace Cslib.Algorithms.WordRAM.ExactTriangle.PrimeSelection
 
 open Cslib.WordRAM
+open Cslib.ForMathlib.Nat (two_pow_mul_clog_le_pow)
 
 /-- Reuse the actual native matrix header and move its six arguments into selector metadata. -/
 @[expose] def header : Code .standard 160 :=
@@ -301,7 +302,7 @@ private theorem threshold_pow_le {n D A κ : ℕ} (hDn : D ≤ n) (hκ : 1 ≤ �
     (hA : A ≤ (n + 2) ^ κ) :
     2 ^ admissionWidth n D A ≤ (n + 2) ^ (2 * κ + 60) :=
   (Nat.pow_le_pow_right (by decide) (admissionWidth_le_log hDn hκ hA)).trans
-    (Nat.two_pow_mul_clog_le_pow (by omega) (by omega))
+    (two_pow_mul_clog_le_pow (by omega) (by omega))
 
 /-- Every actual prefix at every admitted source-regime physical width has polynomial
 words and support independently of that physical width. -/

@@ -19,20 +19,22 @@ import Mathlib.Analysis.Calculus.FDeriv.Mul
 If `K : E → ℝ` is differentiable near `w₀` with derivative `K'`, and `K'` is differentiable at `w₀`
 with derivative `H`, then
 `K w = K w₀ + K' w₀ (w - w₀) + H (w - w₀) (w - w₀) / 2 + o(‖w - w₀‖ ^ 2)`
-(`isLittleO_sub_sub_half_apply_of_hasFDerivAt`). This is the second-order Taylor expansion with a
-Peano remainder, on any real normed space. The proof applies the mean value estimate
-`Convex.isLittleO_pow_succ` to `K` minus its quadratic Taylor polynomial, whose derivative is small
-because `H` is symmetric (`second_derivative_symmetric_of_eventually_of_real`).
+(`Cslib.ForMathlib.isLittleO_sub_sub_half_apply_of_hasFDerivAt`). This is the second-order Taylor
+expansion with a Peano remainder, on any real normed space. The proof applies the mean value
+estimate `Convex.isLittleO_pow_succ` to `K` minus its quadratic Taylor polynomial, whose derivative
+is small because `H` is symmetric (`second_derivative_symmetric_of_eventually_of_real`).
 
 ## Main results
 
-* `isLittleO_sub_sub_half_apply_of_hasFDerivAt`: the second-order Taylor expansion with a Peano
-  remainder.
+* `Cslib.ForMathlib.isLittleO_sub_sub_half_apply_of_hasFDerivAt`: the second-order Taylor expansion
+  with a Peano remainder.
 -/
 
 public section
 
 open Filter Topology Asymptotics Metric
+
+namespace Cslib.ForMathlib
 
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 
@@ -72,3 +74,5 @@ theorem isLittleO_sub_sub_half_apply_of_hasFDerivAt {K : E → ℝ} {K' : E → 
   refine hmain.congr_left fun w => ?_
   simp [hg_def]
   ring
+
+end Cslib.ForMathlib

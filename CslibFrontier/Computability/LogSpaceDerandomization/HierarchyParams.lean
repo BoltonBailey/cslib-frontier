@@ -87,6 +87,7 @@ open Finset Cslib.Probability
 
 namespace Cslib.LogSpaceDerandomization
 open Matrix
+open Cslib.ForMathlib.Matrix (correction_mulVec_one_le)
 
 /-- **The reduced algebraic-stage parameters** of the hierarchy, for the density divisor `q` and
 the channel constants `cπ, Cπ, Cpair, Cvar`, together with additional detector-cutoff data

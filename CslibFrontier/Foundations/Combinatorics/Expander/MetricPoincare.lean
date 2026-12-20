@@ -39,6 +39,7 @@ scalar comparison on integrating over the threshold.
 public section
 
 open Finset
+open Cslib.ForMathlib.Fintype (expect_abs_sub_le_of_forall_expect_dist_le)
 open scoped BigOperators
 
 namespace Cslib
@@ -152,7 +153,7 @@ theorem expect_dist_sq_le_of_forall_expect_dist_le {V D X : Type*} [Fintype V] [
   obtain ⟨x, y, hxy⟩ : ∃ x y : X, dist x y ≠ 0 := by simpa using hzero
   refine G.expect_dist_sq_le_of_expect_dist_le f hK (h f) fun u => ?_
   rw [← Fintype.expect_prod_type fun p : V × V => |u p.1 - u p.2|]
-  exact Fintype.expect_abs_sub_le_of_forall_expect_dist_le Prod.fst Prod.snd
+  exact expect_abs_sub_le_of_forall_expect_dist_le Prod.fst Prod.snd
     Prod.fst (fun p => (G.rot p).1) (fun g => (Fintype.expect_prod_type _).le.trans (h g))
     (lt_of_le_of_ne dist_nonneg (Ne.symm hxy)) u
 

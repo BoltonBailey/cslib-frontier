@@ -14,7 +14,7 @@ import Mathlib.Algebra.Order.Star.Real -- shake: keep (StarOrderedRing ℝ for P
 
 namespace CslibFrontierTests.JohnEllipsoid
 
-open Matrix Finset
+open Matrix Finset Cslib.ForMathlib.Matrix
 
 /-- On the unit square `K = [-1, 1]² ⊆ ℝ²`, the unit disk `ellipsoid 1 0` is the unique
 maximum-volume origin-centered ellipsoid in `K`, and the `√2`-rounding bound `x ⬝ᵥ (1⁻¹ *ᵥ x) ≤ 2`

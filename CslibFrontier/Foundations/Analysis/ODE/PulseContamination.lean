@@ -54,6 +54,7 @@ the squared bound `(∫ y)² ≤ ‖p‖₁² W E_T` is a rational inequality.
 public section
 
 open Set MeasureTheory Matrix NormedSpace
+open Cslib.ForMathlib.MeasureTheory (intervalIntegrable_and_integral_abs_le_of_tail)
 
 namespace LTISystem
 

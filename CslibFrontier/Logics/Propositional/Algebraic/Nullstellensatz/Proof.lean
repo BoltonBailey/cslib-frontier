@@ -70,6 +70,8 @@ public section
 
 namespace Cslib.Logic.PL.NS
 
+open Cslib.ForMathlib.Finset (exists_gap_le_mul_card)
+
 variable {V R : Type*} [CommSemiring R]
 
 /-! ### Complexity measures -/
@@ -279,7 +281,7 @@ theorem exists_degree_le_mul_size {F : List (MvPolynomial V R)}
         exact Finset.card_image_le.trans (by
           simpa using Nat.mul_le_mul_right (P i).support.card
             (Finset.card_pos.mpr (MvPolynomial.support_nonempty.mpr hi)))
-  obtain ⟨D, hD, hgap⟩ := T.exists_gap_le_mul_card d₀
+  obtain ⟨D, hD, hgap⟩ := exists_gap_le_mul_card T d₀
   have hD' : D ≤ d₀ * size F P := hD.trans (Nat.mul_le_mul_left d₀ hcard)
   have hgap' (i : Fin F.length) (hi : F.get i ≠ 0) (m) (hm : m ∈ (P i).support) :
       m.degree + (F.get i).totalDegree ≤ D ∨ D < m.degree :=

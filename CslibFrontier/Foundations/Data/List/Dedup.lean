@@ -19,12 +19,15 @@ removes all of them together.
 
 ## Main results
 
-* `List.dedup_filter`: removing duplicates after filtering is filtering after removing duplicates.
+* `Cslib.ForMathlib.List.dedup_filter`: removing duplicates after filtering is filtering after
+  removing duplicates.
 -/
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
+
+open _root_.List
 
 variable {α : Type*} [DecidableEq α]
 
@@ -36,4 +39,4 @@ theorem dedup_filter (p : α → Bool) (l : List α) : (l.filter p).dedup = l.de
     by_cases ha : a ∈ l <;> by_cases hp : p a <;>
       simp [dedup_cons_of_mem, dedup_cons_of_notMem, ha, hp, ih]
 
-end List
+end Cslib.ForMathlib.List

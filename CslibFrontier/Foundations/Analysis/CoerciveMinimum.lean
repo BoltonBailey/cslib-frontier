@@ -25,6 +25,8 @@ public section
 open Filter Set
 open scoped Topology
 
+namespace Cslib.ForMathlib
+
 /-- If a jointly continuous objective has a common lower bound with compact sublevels,
 its infimum over the nonempty decision space varies continuously with the parameter. -/
 theorem continuous_sInf_range_of_compact_sublevels {A X R : Type*}
@@ -57,3 +59,5 @@ theorem continuous_sInf_range_of_compact_sublevels {A X R : Type*}
       _ ≤ B := hp.le
       _ ≤ G y := le_of_not_ge hy
       _ ≤ H p y := hdom p y
+
+end Cslib.ForMathlib

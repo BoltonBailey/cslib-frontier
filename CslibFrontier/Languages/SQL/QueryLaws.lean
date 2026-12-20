@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.Fin.AddFlip
 public import CslibFrontier.Foundations.Data.List.Product
 public import CslibFrontier.Languages.SQL.QueryEquiv
--- `List.dedup_filter`
+-- `Cslib.ForMathlib.List.dedup_filter`
 import CslibFrontier.Foundations.Data.List.Dedup
 -- `Fin.append_comp_castAdd` and `Fin.append_comp_natAdd`
 import Cslib.Computability.Circuit.Composition
@@ -416,7 +416,7 @@ theorem select_distinct (p : Expr n) (q : Query S n) :
   · rfl
   simp only [Except.ok_bind, pure_bind, Except.toOption_bind, Except.toOption_pure,
     Expr.toOption_filterRows, List.mem_dedup]
-  split_ifs <;> simp [List.dedup_filter]
+  split_ifs <;> simp [Cslib.ForMathlib.List.dedup_filter]
 
 end Query
 

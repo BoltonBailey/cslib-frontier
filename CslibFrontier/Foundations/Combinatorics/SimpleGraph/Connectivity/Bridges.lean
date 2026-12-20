@@ -19,13 +19,15 @@ The statement requires neither finiteness nor a nonempty vertex type.
 
 ## Main results
 
-* `SimpleGraph.Preconnected.eq_of_forall_isBridge`: a preconnected spanning subgraph of
-  ambient bridges is the entire graph.
+* `Cslib.ForMathlib.SimpleGraph.Preconnected.eq_of_forall_isBridge`: a preconnected spanning
+  subgraph of ambient bridges is the entire graph.
 -/
 
 public section
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
+
+open _root_.SimpleGraph
 
 /-- A preconnected spanning subgraph consisting of bridges of the ambient graph
 is the whole ambient graph. No finiteness or nonemptiness hypothesis is needed. -/
@@ -46,4 +48,4 @@ theorem Preconnected.eq_of_forall_isBridge
   rw [Walk.edges_cons, Walk.edges_mapLe_eq_edges]
   exact List.mem_cons_of_mem _ he
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph
