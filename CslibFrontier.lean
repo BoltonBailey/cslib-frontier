@@ -6816,6 +6816,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBoun
 public import CslibFrontier.Crypto.Computational.Falcon.Compression
 public import CslibFrontier.Probability.PMF.Pullback
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.SubdivisionEmbedding
+public import CslibFrontier.Foundations.FieldTheory.Finite.MinpolyReciprocal
 public import CslibFrontier.Foundations.Data.BitString.WeightInterval
 public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.BentDuality
 public import CslibFrontier.Foundations.Data.Code.HypergraphProduct
@@ -16215,6 +16216,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.PeresBlockMoments.ChainC
 public import CslibFrontier.Crypto.Negligible.Dyadic
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Components
 public import CslibFrontier.Computability.MCSP.PermOBDDAndAffineSubspace.AffineCharacterization
+public import CslibFrontier.Foundations.Data.Code.BinaryReciprocal
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Walk.Map
 public import CslibFrontier.Computability.RAM.Squaring
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoff
