@@ -65,39 +65,12 @@ open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeMachine
 
 /-! ### KMPS Theorem 7 catalytic oracle step machine (`modes 27, 36, 37, 39`) -/
 
-/-- Non-oracle base transition function underlying `kmpsThm7Machine`: implements the full
-`IsKMPSGenLoopMachine` shell (`modes 0..24, 33..35, 40..56`, parameterized by `sInit`) and makes
-every aligned oracle mode (`27, 36..39`) a fixed point so minimal `KMPSGenReaches` paths avoid
-them. -/
-private def kmpsThm7BaseStep {k : ℕ} {State : Type} [Fintype State]
+/-- Non-oracle base `CatalyticStepMachine` underlying `kmpsThm7Machine`, delegating directly to
+`kmpsGenBaseMachine`. -/
+@[expose] def kmpsThm7Base {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
-    (sInit : Option (ℕ → ℕ)) (x : StepInput KMPSState) : StepAction KMPSState :=
-  let st := x.state
-  let D_c := kmpsGenCatFactor k (Fintype.card State)
-  if st.head.mode = 0 then kmpsGenStepInit M eS D_c sInit x
-  else if st.head.inPos < st.head.tgtIn then
-    .cont { st with head := { st.head with inPos := st.head.inPos + 1 } } .right false .stay
-  else if st.head.tgtIn < st.head.inPos then
-    .cont { st with head := { st.head with inPos := st.head.inPos - 1 } } .left false .stay
-  else if st.head.catPos < st.head.tgtCat then
-    .cont { st with head := { st.head with catPos := st.head.catPos + 1 } } .stay false .right
-  else if st.head.tgtCat < st.head.catPos then
-    .cont { st with head := { st.head with catPos := st.head.catPos - 1 } } .stay false .left
-  else if st.head.mode ≤ 4 then kmpsGenStepInit M eS D_c sInit x
-  else if st.head.mode ≤ 13 then kmpsStepTour M eS x
-  else if st.head.mode ≤ 17 then kmpsStepBits x
-  else if st.head.mode ≤ 24 then kmpsStepQuery M eS x
-  else if st.head.mode ≤ 32 then .cont st .stay false .stay
-  else if st.head.mode ≤ 35 then kmpsGenStepLocate x
-  else if st.head.mode ≤ 39 then .cont st .stay false .stay
-  else kmpsGenStepComp x
-
-/-- Non-oracle base `CatalyticStepMachine` corresponding to `kmpsThm7BaseStep`. -/
-def kmpsThm7Base {k : ℕ} {State : Type} [Fintype State]
-    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
-    (sInit : Option (ℕ → ℕ)) : CatalyticStepMachine KMPSState where
-  init := kmpsInitState
-  step := kmpsThm7BaseStep M eS sInit
+    (sInit : Option (ℕ → ℕ)) : CatalyticStepMachine KMPSState :=
+  kmpsGenBaseMachine M eS (kmpsGenCatFactor k (Fintype.card State)) sInit
 
 /-- Predicate identifying the aligned oracle-streaming modes (`27` and `36..39`). -/
 private def isThm7OracleMode (st : KMPSState) : Bool :=
@@ -190,87 +163,18 @@ def kmpsThm7Machine {k : ℕ} {State : Type} [Fintype State]
   step x :=
     if isThm7OracleMode x.state then kmpsThm7OracleStep safeReply sInit.isSome x
     else OracleStepAction.ofStepAction
-      (kmpsThm7BaseStep M eS sInit ⟨x.state, x.inSym, x.catSym⟩)
+      (kmpsGenBaseStep M eS (kmpsGenCatFactor k (Fintype.card State)) sInit
+        ⟨x.state, x.inSym, x.catSym⟩)
 
 /-- `kmpsThm7Base` satisfies `IsKMPSGenLoopMachine`. -/
 theorem isKMPSGenLoopMachine_kmpsThm7Base {k : ℕ} {State : Type} [Fintype State]
     (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
     (sInit : Option (ℕ → ℕ)) :
     IsKMPSGenLoopMachine M eS (kmpsGenCatFactor k (Fintype.card State))
-      (kmpsThm7Base M eS sInit) sInit where
-  align_in_right x hm0 hlt := by simp [kmpsThm7Base, kmpsThm7BaseStep, hm0, hlt]
-  align_in_left x hm0 hlt := by simp [kmpsThm7Base, kmpsThm7BaseStep, hm0, hlt, not_lt.mpr hlt.le]
-  align_cat_right x hm0 hi hlt := by simp [kmpsThm7Base, kmpsThm7BaseStep, hm0, hi, hlt]
-  align_cat_left x hm0 hi hlt := by
-    simp [kmpsThm7Base, kmpsThm7BaseStep, hm0, hi, hlt, not_lt.mpr hlt.le]
-  tour_eq x h5 h13 hi hc := by
-    have h0 : ¬ x.state.head.mode = 0 := by omega
-    have h4 : ¬ x.state.head.mode ≤ 4 := by omega
-    simp [kmpsThm7Base, kmpsThm7BaseStep, h0, hi, hc, h4, h13]
-  bits_eq x h14 h17 hi hc := by
-    have h0 : ¬ x.state.head.mode = 0 := by omega
-    have h4 : ¬ x.state.head.mode ≤ 4 := by omega
-    have h13 : ¬ x.state.head.mode ≤ 13 := by omega
-    simp [kmpsThm7Base, kmpsThm7BaseStep, h0, hi, hc, h4, h13, h17]
-  query_eq x h18 h24 hi hc := by
-    have h0 : ¬ x.state.head.mode = 0 := by omega
-    have h4 : ¬ x.state.head.mode ≤ 4 := by omega
-    have h13 : ¬ x.state.head.mode ≤ 13 := by omega
-    have h17 : ¬ x.state.head.mode ≤ 17 := by omega
-    simp [kmpsThm7Base, kmpsThm7BaseStep, h0, hi, hc, h4, h13, h17, h24]
-  comp_eq x h40 h54 hi hc := by
-    have h0 : ¬ x.state.head.mode = 0 := by omega
-    have h4 : ¬ x.state.head.mode ≤ 4 := by omega
-    have h13 : ¬ x.state.head.mode ≤ 13 := by omega
-    have h17 : ¬ x.state.head.mode ≤ 17 := by omega
-    have h24 : ¬ x.state.head.mode ≤ 24 := by omega
-    have h32 : ¬ x.state.head.mode ≤ 32 := by omega
-    have h35 : ¬ x.state.head.mode ≤ 35 := by omega
-    have h39 : ¬ x.state.head.mode ≤ 39 := by omega
-    have hnot54 : ¬ (x.state.head.mode = 54 ∧ x.state.comp.compT = 0) := fun ⟨h1, h2⟩ =>
-      by have := h54 h1; omega
-    simp [kmpsThm7Base, kmpsThm7BaseStep, kmpsGenStepComp, h0, hi, hc, h4, h13, h17, h24,
-      h32, h35, h39, hnot54]
-  init_eq := rfl
-  init_mode0_eq x h0 := by simp [kmpsThm7Base, kmpsThm7BaseStep, h0]
-  init_aligned_eq x h1 h4 hi hc := by
-    have h0 : ¬ x.state.head.mode = 0 := by omega
-    simp [kmpsThm7Base, kmpsThm7BaseStep, h0, hi, hc, h4]
-  locate_eq x h33 h35 hi hc := by
-    have h0 : ¬ x.state.head.mode = 0 := by omega
-    have h4 : ¬ x.state.head.mode ≤ 4 := by omega
-    have h13 : ¬ x.state.head.mode ≤ 13 := by omega
-    have h17 : ¬ x.state.head.mode ≤ 17 := by omega
-    have h24 : ¬ x.state.head.mode ≤ 24 := by omega
-    have h32 : ¬ x.state.head.mode ≤ 32 := by omega
-    simp [kmpsThm7Base, kmpsThm7BaseStep, h0, hi, hc, h4, h13, h17, h24, h32, h35]
-  comp54_zero_eq x h54 _ hi hc := by
-    simp [kmpsThm7Base, kmpsThm7BaseStep, h54, hi, hc]
+      (kmpsThm7Base M eS sInit) sInit :=
+  isKMPSGenLoopMachine_kmpsGenBaseMachine M eS (kmpsGenCatFactor k (Fintype.card State)) sInit
 
 /-! ### Linear-space transition certificates -/
-
-private theorem kmpsThm7BaseStep_inSpace {k : ℕ} {State : Type} [Fintype State]
-    (M : MultiTapePTM (k + 1) Bool State) (eS : State ≃ Fin (Fintype.card State))
-    (sInit : Option (ℕ → ℕ))
-    (hsInit : ∀ f, sInit = some f →
-      ComputableInSpaceWithOutput f encNat encNat fun n => (encNat n).length) :
-    ComputableInSpaceWithOutput (kmpsThm7BaseStep M eS sInit) (encStepInput eKMPSState)
-      (encStepAction eKMPSState) fun x => (encStepInput eKMPSState x).length := by
-  have hst := computableInSpace_stepInput_state eKMPSState
-  have := kmpsGenStepInit_inSpace M eS (kmpsGenCatFactor k (Fintype.card State)) sInit hsInit
-  have := kmpsStepTour_inSpace M eS
-  have := kmpsStepBits_inSpace
-  have := kmpsStepQuery_inSpace M eS
-  have := kmpsGenStepLocate_inSpace
-  have := kmpsGenStepComp_inSpace
-  have hcont (id cd : StepDir) {f : StepInput KMPSState → KMPSState}
-      (hf : ComputableInSpaceWithOutput f (encStepInput eKMPSState) eKMPSState
-        fun x => (encStepInput eKMPSState x).length) :
-      ComputableInSpaceWithOutput (fun x => StepAction.cont (f x) id false cd)
-        (encStepInput eKMPSState) (encStepAction eKMPSState)
-        fun x => (encStepInput eKMPSState x).length :=
-    computableInSpace_stepAction_cont_const eKMPSState hf id false cd
-  space [kmpsThm7BaseStep]
 
 private theorem kmpsThm7OracleStep_inSpace (safeReply singleQuery : Bool) :
     ComputableInSpaceWithOutput (kmpsThm7OracleStep safeReply singleQuery)
@@ -309,7 +213,8 @@ theorem kmpsThm7Machine_inSpace {k : ℕ} {State : Type} [Fintype State]
       fun x => (encOracleStepInput eKMPSState x).length := by
   have hst := computableInSpace_oracleStepInput_state eKMPSState
   have hbase := computableInSpace_oracleStepAction_ofStepAction
-    (ComputableInSpaceWithOutput.budget_comp_linear (kmpsThm7BaseStep_inSpace M eS sInit hsInit)
+    (ComputableInSpaceWithOutput.budget_comp_linear
+      (kmpsGenBaseStep_inSpace M eS (kmpsGenCatFactor k (Fintype.card State)) sInit hsInit)
       (computableInSpace_oracleStepInput_toStepInput eKMPSState))
   have hor := kmpsThm7OracleStep_inSpace safeReply sInit.isSome
   space [kmpsThm7Machine, isThm7OracleMode]
@@ -420,10 +325,10 @@ private theorem baseMacroStep_fixed_of_oracleMode {k : ℕ} {State : Type} [Fint
   obtain ⟨hi, hc, hmode⟩ : st.head.inPos = st.head.tgtIn ∧ st.head.catPos = st.head.tgtCat ∧
       (st.head.mode = 27 ∨ (36 ≤ st.head.mode ∧ st.head.mode ≤ 39)) := by
     simpa [isThm7OracleMode] using hor
-  have hstep : kmpsThm7BaseStep M eS sInit ⟨st, inputSymAt w c.inPos, c.catTape c.catPos⟩ =
-      .cont st .stay false .stay := by
+  have hstep : kmpsGenBaseStep M eS (kmpsGenCatFactor k (Fintype.card State)) sInit
+      ⟨st, inputSymAt w c.inPos, c.catTape c.catPos⟩ = .cont st .stay false .stay := by
     rcases hmode with h27 | ⟨h36, h39⟩
-    · simp [kmpsThm7BaseStep, h27, hi, hc]
+    · simp [kmpsGenBaseStep, h27, hi, hc]
     · have h0 : ¬ st.head.mode = 0 := by omega
       have h4 : ¬ st.head.mode ≤ 4 := by omega
       have h13 : ¬ st.head.mode ≤ 13 := by omega
@@ -431,13 +336,13 @@ private theorem baseMacroStep_fixed_of_oracleMode {k : ℕ} {State : Type} [Fint
       have h24 : ¬ st.head.mode ≤ 24 := by omega
       have h32 : ¬ st.head.mode ≤ 32 := by omega
       have h35 : ¬ st.head.mode ≤ 35 := by omega
-      simp [kmpsThm7BaseStep, h0, hi, hc, h4, h13, h17, h24, h32, h35, h39]
+      simp [kmpsGenBaseStep, h0, hi, hc, h4, h13, h17, h24, h32, h35, h39]
   rcases c with ⟨state, out, inPos, catTape, catPos⟩
   dsimp only at hst hout
   subst hst
   subst hout
-  simp only [CatalyticStepMachine.macroStep, kmpsThm7Base, hstep, moveInputPos_stay, StepDir.toInt,
-    Bool.false_eq_true, ↓reduceIte, add_zero]
+  simp only [CatalyticStepMachine.macroStep, kmpsThm7Base, kmpsGenBaseMachine, hstep,
+    moveInputPos_stay, StepDir.toInt, Bool.false_eq_true, ↓reduceIte, add_zero]
 
 /-- **Universal zero-query lift**: EVERY `KMPSGenReaches` of `kmpsThm7Base` lifts directly into
 `OracleKMPSReaches` of `kmpsThm7Machine` preserving `qBuf`, `ans`, and `queriesMade` identically. -/
@@ -485,8 +390,9 @@ theorem OracleKMPSReaches.ofGen {k : ℕ} {State : Type} [Fintype State]
       rw [hst]
       dsimp only
       simp only [hnotOr, Bool.false_eq_true, ↓reduceIte]
-      cases hact : kmpsThm7BaseStep M eS sInit ⟨st, inputSymAt w ct.inPos, ct.catTape ct.catPos⟩ <;>
-        simp [base, kmpsThm7Base, hact]
+      cases hact : kmpsGenBaseStep M eS (kmpsGenCatFactor k (Fintype.card State)) sInit
+          ⟨st, inputSymAt w ct.inPos, ct.catTape ct.catPos⟩ <;>
+        simp [base, kmpsThm7Base, kmpsGenBaseMachine, hact]
   refine ⟨T₀, by rw [hstep_eq T₀ le_rfl, hT₀_end], fun t ht => ?_, fun t ht => ?_, fun t ht => ?_⟩
   · rw [hstep_eq t ht.le]
     exact hRunB t (lt_of_lt_of_le ht hT₀_le)
