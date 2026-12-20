@@ -83,7 +83,7 @@ public section
 
 namespace Matrix
 
-open Cslib.ForMathlib.Matrix (continuousOn_spectrum_matrix inv_le_inv_of_le)
+open Cslib.ForMathlib.Matrix (conj_le_conj continuousOn_spectrum_matrix inv_le_inv_of_le)
 open Finset Real
 open scoped BigOperators InnerProductSpace MatrixOrder Matrix.Norms.L2Operator
 
@@ -114,15 +114,6 @@ private theorem trace_mul_mono_right {A B C : Matrix ι ι ℝ} (hA : A.PosSemid
   have h := hA.trace_mul_nonneg (Matrix.le_iff.mp hBC)
   rw [Matrix.mul_sub, Matrix.trace_sub] at h
   linarith
-
-omit [DecidableEq ι] [Fintype κ] [DecidableEq κ] in
-private theorem conj_le_conj_of_le {A B : Matrix ι ι ℝ} (hAB : A ≤ B) (X : Matrix κ ι ℝ) :
-    X * A * Xᵀ ≤ X * B * Xᵀ := by
-  rw [Matrix.le_iff] at hAB ⊢
-  have heq : X * B * Xᵀ - X * A * Xᵀ = X * (B - A) * Xᴴ := by
-    simp only [Matrix.mul_sub, Matrix.sub_mul, conjTranspose_eq_transpose_of_trivial]
-  rw [heq]
-  exact hAB.mul_mul_conjTranspose_same X
 
 private theorem sqrt_facts {A : Matrix ι ι ℝ} (hA : A.PosDef) :
     ∃ R : Matrix ι ι ℝ, R = CFC.sqrt A ∧ R.PosDef ∧ R * R = A ∧ Rᵀ = R ∧ R⁻¹ᵀ = R⁻¹ ∧
@@ -216,17 +207,17 @@ private theorem conj_inv_compression_le {N : Matrix ι ι ℝ} (hN : N.PosDef)
         Matrix.mul_one, hPP]
       abel
     exact hsq ▸ posSemidef_conjTranspose_mul_self (1 - P)
-  have hconj := conj_le_conj_of_le hPle R⁻¹
-  have hL : R⁻¹ * P * R⁻¹ᵀ = Cᵀ * (C * N * Cᵀ)⁻¹ * C := by
-    rw [hRinvT]
+  have hconj := conj_le_conj hPle R⁻¹
+  have hL : R⁻¹ᴴ * P * R⁻¹ = Cᵀ * (C * N * Cᵀ)⁻¹ * C := by
+    rw [conjTranspose_eq_transpose_of_trivial, hRinvT]
     dsimp only [P]
     rw [hAA]
     simp only [A, Matrix.transpose_mul, hRT]
     calc R⁻¹ * (R * Cᵀ * (C * N * Cᵀ)⁻¹ * (C * R)) * R⁻¹
         = (R⁻¹ * R) * Cᵀ * (C * N * Cᵀ)⁻¹ * C * (R * R⁻¹) := by simp only [Matrix.mul_assoc]
       _ = Cᵀ * (C * N * Cᵀ)⁻¹ * C := by rw [hRinv, hRmul, Matrix.one_mul, Matrix.mul_one]
-  have hR : R⁻¹ * 1 * R⁻¹ᵀ = N⁻¹ := by
-    rw [Matrix.mul_one, hRinvT, ← hRsq, Matrix.mul_inv_rev]
+  have hR : R⁻¹ᴴ * 1 * R⁻¹ = N⁻¹ := by
+    rw [conjTranspose_eq_transpose_of_trivial, hRinvT, Matrix.mul_one, ← hRsq, Matrix.mul_inv_rev]
   rwa [hL, hR] at hconj
 
 end Aux
@@ -622,8 +613,8 @@ theorem invPotential_sqrt_mul_one_add_le {c : ℝ} {N D : Matrix ι ι ℝ} (hc 
   obtain ⟨R, hReq, -, hRsq, hRT, -, hRinv, hRmul⟩ := sqrt_facts hN
   rw [← hReq]
   have hNle : N ≤ R * (1 + D) * R := by
-    simpa only [Matrix.mul_one, hRT, hRsq] using
-      conj_le_conj_of_le (le_add_of_nonneg_right hD.nonneg : (1 : Matrix ι ι ℝ) ≤ 1 + D) R
+    simpa only [conjTranspose_eq_transpose_of_trivial, hRT, Matrix.mul_one, hRsq] using
+      conj_le_conj (le_add_of_nonneg_right hD.nonneg : (1 : Matrix ι ι ℝ) ≤ 1 + D) R
   set E : Matrix ι ι ℝ := 1 + c • N⁻¹
   set E' : Matrix ι ι ℝ := 1 + c • (R * (1 + D) * R)⁻¹
   have hEpd : E.PosDef := posDef_one_add_smul_inv hc.le hN

@@ -10504,6 +10504,7 @@ public import CslibFrontier.Computability.Complexity.Problems.TermGraphUnificati
 public import CslibFrontier.Crypto.Protocols.EdDSABUFF
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 public import CslibFrontier.Computability.Communication.Equality
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.KuboAndoMeans
 public import CslibFrontier.Computability.Communication.Grothendieck.MarginComplexity
 public import CslibFrontier.Languages.Electrical.TwoPort
 public import CslibFrontier.Algorithms.Lean.Huffman.Kraft

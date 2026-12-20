@@ -16,8 +16,9 @@ public import Mathlib.Analysis.Matrix.Order
 Multiplication by a nonnegative rational is monotone for the matrix order
 (`MatrixOrder.instPosSMulMonoNNRat`), letting uniform averages use the Loewner order with the usual
 scalar action on matrices. Also provides upward closure of positive definiteness
-(`Cslib.ForMathlib.Matrix.posDef_of_le`) and operator antitonicity of inversion on positive
-definite matrices (`Cslib.ForMathlib.Matrix.inv_le_inv_of_le`) over any `[RCLike 𝕜]`.
+(`Cslib.ForMathlib.Matrix.posDef_of_le`), operator antitonicity of inversion on positive
+definite matrices (`Cslib.ForMathlib.Matrix.inv_le_inv_of_le`), and Loewner congruence monotonicity
+(`Cslib.ForMathlib.Matrix.conj_le_conj`) over any `[RCLike 𝕜]`.
 
 ## Main results
 
@@ -25,6 +26,7 @@ definite matrices (`Cslib.ForMathlib.Matrix.inv_le_inv_of_le`) over any `[RCLike
 * `Cslib.ForMathlib.Matrix.posDef_of_le`: positive definiteness is upward-closed in the Loewner
   order.
 * `Cslib.ForMathlib.Matrix.inv_le_inv_of_le`: `A.PosDef` and `A ≤ B` implies `B⁻¹ ≤ A⁻¹`.
+* `Cslib.ForMathlib.Matrix.conj_le_conj`: `A ≤ B` implies `Cᴴ * A * C ≤ Cᴴ * B * C`.
 -/
 
 public section
@@ -80,5 +82,16 @@ theorem inv_le_inv_of_le {n 𝕜 : Type*} [Fintype n] [DecidableEq n] [RCLike �
     simpa only [conjTranspose_one] using hblkB
   simp only [conjTranspose_one, one_mul, mul_one] at hres
   exact Matrix.le_iff.mpr hres
+
+/-- Congruence by `Cᴴ * · * C` preserves the Loewner order:
+if `A ≤ B`, then `Cᴴ * A * C ≤ Cᴴ * B * C`. -/
+theorem conj_le_conj {n m 𝕜 : Type*} [Fintype n] [RCLike 𝕜] {A B : Matrix n n 𝕜}
+    (hAB : A ≤ B) (C : Matrix n m 𝕜) :
+    Cᴴ * A * C ≤ Cᴴ * B * C := by
+  rw [Matrix.le_iff] at hAB ⊢
+  have heq : Cᴴ * B * C - Cᴴ * A * C = Cᴴ * (B - A) * C := by
+    simp only [Matrix.mul_sub, Matrix.sub_mul]
+  rw [heq]
+  exact hAB.conjTranspose_mul_mul_same C
 
 end Cslib.ForMathlib.Matrix
