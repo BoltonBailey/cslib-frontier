@@ -5,7 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Foundations.Data.Code.BCHCode
-import CslibFrontier.Foundations.Data.Code.BerlekampWelch
+import CslibFrontier.Foundations.Data.Code.BerlekampWelch.Shortening
 import CslibFrontier.Foundations.Data.Code.CyclicHamming
 import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
 import CslibFrontier.Foundations.Data.Code.ErasureDistance
@@ -36,7 +36,8 @@ decoding below half its distance; shortening versus puncturing; weighted recover
 one erasure and one error over
 `ZMod 5`; a ternary BCH code attaining its designed distance and the
 effect of shifting its first root; the distance of a Reed–Muller code over `ZMod 3`; and a
-complete Berlekamp–Welch decoding over `ZMod 7` with two errors, the largest number it corrects
+shortened Berlekamp–Welch example over `ZMod 5`; a complete decoding over `ZMod 7`
+with two errors, the largest number it corrects
 at that length and dimension; and the bound of `16` words on a binary code of length `8` and
 minimum distance `4`, from the Hamming bound at length `7` through the parity extension.
 -/
@@ -378,6 +379,48 @@ example {f g : (Fin 3 → ZMod 3) → ZMod 3} (hf : f ∈ reedMuller (ZMod 3) 3 
   · have := card_sub_mul_pow_le_mul_hammingDist_of_mem_reedMuller hf hg hfg
     simp only [ZMod.card] at this
     omega
+
+/-! ### A shortened Berlekamp–Welch code over `ZMod 5` -/
+
+namespace ShortenedWelch
+
+private def w : Fin 4 → ZMod 5 := ![0, 1, 2, 3]
+private def c : Fin 5 → ZMod 5 := fun i => points5 i - 1
+
+private theorem pad : extend (Fin.natAddEmb 1) w = ![0, 0, 1, 2, 3] := by
+  funext i
+  refine Fin.addCases (m := 1) (n := 4) (fun j => ?_) (fun j => ?_) i
+  · fin_cases j
+    exact (extend_of_notMem (Fin.natAddEmb 1) w (by decide +kernel)).trans rfl
+  · exact (extend_emb (Fin.natAddEmb 1) w j).trans (by fin_cases j <;> rfl)
+
+private theorem decoded : berlekampWelchEval points5 1 2 (extend (Fin.natAddEmb 1) w) = some c := by
+  have hc : c ∈ reedSolomon points5 2 := by
+    rw [mem_reedSolomon]
+    refine ⟨X - C 1, ?_, ?_⟩
+    · rw [degree_X_sub_C]; norm_num
+    · unfold c; simp
+  apply berlekampWelchEval_eq_some_of_mem_reedSolomon points5_injective (by decide) hc
+  rw [pad]
+  decide +kernel
+
+/-- The decoder returns the evaluations of `X - 1`. Its first data symbol is correct,
+but the shortened coordinate is nonzero. Checking only the data would accept. -/
+example :
+    berlekampWelchEval points5 1 2 (extend (Fin.natAddEmb 1) w) = some c ∧ c 1 = 0 ∧ c 0 ≠ 0 ∧
+      ¬ (∃ v, berlekampWelchEval points5 1 2 (extend (Fin.natAddEmb 1) w) = some v ∧
+        v 0 = 0 ∧ v 1 = 0) := by
+  refine ⟨decoded, by decide, by decide, ?_⟩
+  have hx : extend (Fin.natAddEmb 1) (0 : Fin 4 → ZMod 5) ∈ reedSolomon points5 2 := by
+    rw [← extendLinearMap_apply (ZMod 5), map_zero]
+    exact Submodule.zero_mem _
+  rintro ⟨v, hv, h0, h1⟩
+  have bad := (berlekampWelchEval_shortened_iff (m := 1) (e := 1) (n := 4) (z := 1)
+    (k := 2) points5_injective (by decide) (by decide) (by decide) hx (d := 0) (fun _ => rfl) w).mp
+      ⟨v, hv, (fun j => by fin_cases j; exact h0), (fun j => by fin_cases j; exact h1)⟩
+  exact (by decide +kernel : ¬ hammingDist w 0 ≤ 1) bad
+
+end ShortenedWelch
 
 /-! ### Berlekamp–Welch decoding over `ZMod 7` -/
 

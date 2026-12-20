@@ -19735,6 +19735,7 @@ public import CslibFrontier.Computability.Communication.LogRankDiscrepancyProtoc
 public import CslibFrontier.Foundations.Data.Matrix.Permanent.Line
 public import CslibFrontier.Crypto.Computational.Falcon.QROM.GPVTrapdoor
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.MultiSession.Reduction.IdealWorld
+public import CslibFrontier.Foundations.Data.Code.BerlekampWelch.Shortening
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Request
 public import CslibFrontier.Probability.PMF.UniformEval
 public import CslibFrontier.Foundations.Combinatorics.SetFamily.KruskalKatonaAndHarperIsoperimetry.HarperVertex
