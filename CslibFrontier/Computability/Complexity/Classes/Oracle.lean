@@ -11,9 +11,8 @@ public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Program
 public import CslibFrontier.Languages.Probabilistic.QueriesWith.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Deterministic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Run
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 
 /-!
 # Polynomial time relative to an oracle language
@@ -218,10 +217,11 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolyTime.isOraclePolyTimeOn
     {f : α → β} {input : α ↪ List Bool} {output : β ↪ List Bool}
     (h : ComputableInPolyTime f input output) :
     IsOraclePolyTimeOn (Operation := Operation) input output (fun a => pure (f a)) := by
-  obtain ⟨c, d, k, State, hfinite, machine, hmachine⟩ := Internal.NormalForm.polyTime h
-  refine ⟨inferInstance, k, State, hfinite,
-    Turing.MultiTapeMachine.ofDeterministic machine, c, d, fun a => ?_⟩
-  rw [map_pure, Turing.MultiTapeMachine.run_ofDeterministic, (hmachine a).runFrom_initCfg.2]
+  obtain ⟨t, s, ht, -, k, State, hfinite, machine, hmachine⟩ := h
+  obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp ht
+  refine ⟨inferInstance, k, State, hfinite, .ofDeterministic machine, c, d, fun a => ?_⟩
+  simp only [map_pure, Turing.MultiTapeMachine.run_ofDeterministic,
+    ((hmachine a).runFrom_of_le (hcd _)).2]
 
 /-- `f` is computable in polynomial time relative to the oracle language `A`: a deterministic
 word-query program computes `f` against `A`, and one finite deterministic oracle machine under one

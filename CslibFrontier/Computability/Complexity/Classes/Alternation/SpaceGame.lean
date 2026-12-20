@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Alternation.Space
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.WordGame
 import CslibFrontier.Computability.Circuit.Boolean.Tableau.ValueGame
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StreamFold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
@@ -67,19 +67,6 @@ namespace Cslib.Complexity
 
 open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeATM
 
-/-- A polynomial-space certificate gives one tidy machine within a monotone polynomial space bound
-and some time. -/
-private theorem tidy_of_polySpace {α β : Type} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
-    {f : α → β} (h : ComputableInPolySpace f encIn encOut) :
-    ∃ (c d : ℕ) (k : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM k Bool State)
-      (t : α → ℕ), ∀ a, tm.ComputesTidilyInTimeAndSpace (encIn a) (encOut (f a)) (t a)
-        (c * ((encIn a).length + 1) ^ d) := by
-  obtain ⟨t, s, hs, hc, -⟩ := h
-  obtain ⟨c₀, k, State, hfin, tm, htm⟩ := hc.exists_computableTidilyInTimeAndSpace
-  have hp : PolynomiallyBounded fun n => c₀ * (s n + 1) := by fun_prop
-  obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp hp
-  exact ⟨c, d, k, State, hfin, tm, _, fun a => (htm a).mono le_rfl (hcd _)⟩
-
 variable {α : Type} {enc : α ↪ List Bool}
 
 /-- **Word games with a polynomial-space update are in `APSPACE`.** Let the initial position `I a`
@@ -99,8 +86,17 @@ theorem mem_APSPACE_of_wins_polySpace {π : Type} {encPos : π ↪ List Bool} {A
     (hends : ∀ a, ∃ n, WordGame.Ends U n (I a))
     (hA : ∀ a, a ∈ A ↔ WordGame.Wins U (I a)) : A ∈ APSPACE enc := by
   classical
-  obtain ⟨cI, dI, kI, SI, _, TI, tI, hTI⟩ := tidy_of_polySpace hI
-  obtain ⟨cU, dU, kU, SU, _, TU, tU, hTU⟩ := tidy_of_polySpace hF
+  have norm {γ : Type} {e : γ ↪ List Bool} {f : γ → List Bool}
+      (h : ComputableInPolySpace f e encBits) : ∃ (c d k : ℕ) (S : Type) (_ : Finite S)
+        (tm : MultiTapeTM k Bool S) (t : γ → ℕ), ∀ a,
+          tm.ComputesTidilyInTimeAndSpace (e a) (f a) (t a) (c * ((e a).length + 1) ^ d) := by
+    obtain ⟨_, s, hs, hc, -⟩ := h
+    obtain ⟨c₀, -, _, _, hfin, tm, htm⟩ := Internal.NormalForm.exactBounds hc
+    obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp
+      (by fun_prop : PolynomiallyBounded fun n => c₀ * (s n + 1))
+    exact ⟨c, d, _, _, hfin, tm, _, fun a => (htm a).mono le_rfl (hcd _)⟩
+  obtain ⟨cI, dI, kI, SI, _, TI, tI, hTI⟩ := norm hI
+  obtain ⟨cU, dU, kU, SU, _, TU, tU, hTU⟩ := norm hF
   -- the tapes: the position on `N`, the next position on `O`, a flag on `M`
   set K := kI + kU + 3 with hK
   let N : Fin K := ⟨0, by omega⟩
@@ -123,11 +119,9 @@ theorem mem_APSPACE_of_wins_polySpace {π : Type} {encPos : π ↪ List Bool} {A
       (fun _ _ ws' em => ws' = Function.update (fun _ => []) N (F p) ∧ em = []) t
       (cU * ((encPos p).length + 1) ^ dU + 3 * (encPos p).length + 7 * (F p).length + 5 * K +
         3 * kU + 40) := by
-    have hNm := (hTU p).onWords_extendTapes true heUi heUo
-    simp only [encBits_apply] at hNm
     exact ⟨_, (transformsTapes_frozenRound hNO hNM hOM
-      (fun inp ws out _ => transformsTapes_nop _ Bool inp ws out trivial) hNm).mono le_rfl
-        (by omega)⟩
+      (fun inp ws out _ => transformsTapes_nop _ Bool inp ws out trivial)
+      ((hTU p).onWords_extendTapes true heUi heUo)).mono le_rfl (by omega)⟩
   choose tp htp using hround
   -- a common time bound for the rounds of an instance, over the finitely many short words
   let tRw : List Bool → ℕ := Function.extend encPos tp 0

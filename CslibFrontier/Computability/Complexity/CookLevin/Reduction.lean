@@ -7,10 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Run
+public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
 public import CslibFrontier.Computability.Complexity.CookLevin.Correctness
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import Mathlib.Logic.Equiv.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelFacts
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 
 /-!
 # The Cook–Levin reduction
@@ -163,6 +165,6 @@ theorem reduce_mem_SAT_iff_of_computesTidily {enc : α ↪ List Bool} {A : Set �
     (htm : tm.ComputesFunTidilyInTimeAndSpace (encProd enc encBits) encBool V
       (fun x => c * ((encProd enc encBits x).length + 1) ^ d) s) (a : α) :
     reduce tm p c d enc a ∈ SAT ↔ a ∈ A :=
-  reduce_mem_SAT_iff hV a fun w _ => (htm (a, w)).runFrom_initCfg
+  reduce_mem_SAT_iff hV a fun w _ => (htm (a, w)).computesInTimeAndSpace.runFrom_of_le le_rfl
 
 end Cslib.Complexity.CookLevin

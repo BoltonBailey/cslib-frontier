@@ -11,7 +11,8 @@ public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Formula
 public import CslibFrontier.Computability.Complexity.CookLevin.Correctness
 public import CslibFrontier.Computability.Complexity.CookLevin.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Savitch
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Run
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelFacts
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 
 /-!
 # The reduction to `TQBF`
@@ -311,7 +312,7 @@ theorem reduce_mem_TQBF_iff {kV : ℕ} {StateV : Type} [Fintype StateV] [Decidab
         reach ntm.codeEdge w 0 (block σ w 0 0) (block σ w 1 0) := by
     set z := block σ w 0 0 ++ block σ w 1 0
     have hz : z.length = 2 * w := by simp only [z, List.length_append, length_block]; omega
-    have hrun := (htm (a, z)).runFrom_initCfg
+    have hrun := (htm (a, z)).computesInTimeAndSpace.runFrom_of_le le_rfl
     have hlen : (encProd enc encBits (a, z)).length = 2 * (enc a).length + 2 * w + 1 := by
       rw [length_encProd, encBits_apply, hz]
       dsimp only

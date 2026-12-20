@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Basic
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Ring
 
@@ -593,7 +592,7 @@ theorem queryMachine_computableInOFrom {α β : Type}
       (fun a => Ti a + R a + time a * ((enc a).length + 1) * (R a + L a ^ 2 + 1))
       (fun a => Si a + Q a + L a) := by
   open QueryMachine.Simulation in
-  obtain ⟨_, hI, -⟩ := Internal.NormalForm.inO
+  obtain ⟨_, hI, -⟩ :=
     ((encPass_mk_inO encS hinit (ComputableInOWithOutput.constZero 0)
         (ComputableInOWithOutput.constZero (none : Option Bool))).mono 2
       (fun _ => by omega) (fun _ => by omega) :
@@ -603,16 +602,11 @@ theorem queryMachine_computableInOFrom {α β : Type}
     (encIn := encProd (encPass encS) encBool) (encOut := encBits) ([] : List Bool)
   obtain ⟨_, hPE⟩ := computableInTimeAndSpace_of_const
     (encIn := encPass encS) (encOut := encBits) ([] : List Bool)
-  obtain ⟨_, hN, -⟩ := Internal.NormalForm.inO (queryMachine_passNext_inO M hquery)
-  obtain ⟨_, hPN, -⟩ := Internal.NormalForm.inO (queryMachine_passEnd_inO M hnext hhalted)
-  obtain ⟨_, hC, -⟩ := Internal.NormalForm.inO (queryMachine_passCont_inO M hhalted)
-  obtain ⟨_, hF, -⟩ := Internal.NormalForm.inO (queryMachine_passFinish_inO M hfinish)
-  exact queryMachine_multiPass_unpacked M hemit
-    (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace hI) hE hPE
-    (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace hN)
-    (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace hPN)
-    (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace hC)
-    (ComputableTidilyInTimeAndSpace.computableInTimeAndSpace hF)
+  obtain ⟨_, hN, -⟩ := queryMachine_passNext_inO M hquery
+  obtain ⟨_, hPN, -⟩ := queryMachine_passEnd_inO M hnext hhalted
+  obtain ⟨_, hC, -⟩ := queryMachine_passCont_inO M hhalted
+  obtain ⟨_, hF, -⟩ := queryMachine_passFinish_inO M hfinish
+  exact queryMachine_multiPass_unpacked M hemit hI hE hPE hN hPN hC hF
     time R Q L htime_pos hhalt hpre hf hlog hsize hR hQ hTf hSf hLout
 
 end PassSimulation

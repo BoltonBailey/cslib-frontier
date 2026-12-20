@@ -19,7 +19,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 
 /-!
 # Games of polynomially many moves reduce to `TQBF`
@@ -277,7 +279,7 @@ theorem gameReduce_mem_TQBF_iff {V : α × List Bool → Bool} {kV : ℕ} {State
     eval_gameFormula]
   refine alternation_congr_of_length fun z hz => ?_
   rw [sum_replicate_one] at hz
-  have hrun := (htm (a, z)).runFrom_initCfg
+  have hrun := (htm (a, z)).computesInTimeAndSpace.runFrom_of_le le_rfl
   have hlen : (encProd enc encBits (a, z)).length = 2 * (enc a).length + 2 * w + 1 := by
     rw [length_encProd, encBits_apply, hz]
     dsimp only; omega

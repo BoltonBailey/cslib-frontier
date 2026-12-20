@@ -10,13 +10,11 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.NP.Nondeterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Clock
 import CslibFrontier.Computability.Probabilistic.Sampling.Verifier
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyNormalForm
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Run
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
@@ -437,22 +435,16 @@ theorem preimage_mem_NTIME_of_mem_NP {B : Set (List Bool)} {g : α → List Bool
     {S : α → ℕ} (hB : B ∈ NP encBits)
     (hg : Turing.MultiTapeTM.ComputableInOWithOutput g enc encBits (fun a => T₀ (enc a).length) S) :
     ∃ d, g ⁻¹' B ∈ NTIME enc fun n => (T₀ n + 1) ^ d := by
-  obtain ⟨c₀, ⟨k₀, State₀, hfinite₀, tm, htm⟩, -⟩ := Turing.MultiTapeTM.Internal.NormalForm.inO hg
+  obtain ⟨c₀, ⟨k₀, State₀, hfinite₀, tm, htm⟩, -⟩ := hg
   set t₁ : α → ℕ := fun a => c₀ * (T₀ (enc a).length + 1)
-  have htm_run (a : α) :
-      tm.runFrom (tm.initCfg (enc a)) (t₁ a) = wordsCfg (enc a) none (fun _ => []) (g a) :=
-    (htm a).runFrom_initCfg_eq
-  have hg_len (a : α) : (g a).length ≤ t₁ a := (htm a).length_output_le
+  have htm_run (a : α) := (htm a).runFrom_of_le le_rfl
   let M_pad : MultiTapePTM k₀ Bool State₀ := MultiTapePTM.ofDeterministic tm
-  have hfirst (a : α) :
-      ∀ final ∈ (ProbComp.eval
-        (M_pad.runClosedConfigFrom (t₁ a) (M_pad.initialConfig (enc a)))).support,
-        final.tapes.state = none := by
-    intro final hfinal
-    rw [MultiTapePTM.eval_runClosedConfigFrom_ofDeterministic, PMF.mem_support_pure_iff] at hfinal
-    exact hfinal ▸ congrArg (·.state) (htm_run a)
+  have hfirst (a : α) := MultiTapePTM.ofDeterministic_halted tm
+    (cfg := M_pad.initialConfig (enc a)) (htm_run a).1
   have hout₁ (a : α) : ProbComp.eval (M_pad.runClosed (t₁ a) (enc a)) = PMF.pure (g a) := by
-    rw [MultiTapePTM.eval_runClosed_ofDeterministic, htm_run a]; rfl
+    rw [MultiTapePTM.eval_runClosed_ofDeterministic, (htm_run a).2]; rfl
+  have hg_len (a : α) : (g a).length ≤ t₁ a :=
+    M_pad.length_output_eval_runClosed_le (t₁ a) (enc a) (g a) (by simp [hout₁ a])
   -- Unpack `B ∈ NP encBits` into a halting fair-coin machine `M_NP`
   obtain ⟨p, V, hV, hVer⟩ := Cslib.Complexity.mem_NP.1 hB
   obtain ⟨k₁, State₁, hfinite₁, M_NP, c₁, d₁, heval₂, hhalt₂⟩ :=

@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Tabl
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Parsing
 import CslibFrontier.Computability.Complexity.Classes.PH.Projection
 import CslibFrontier.Computability.Complexity.CookLevin.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -85,8 +85,8 @@ theorem exists_normalFormReduction {α : Type} {enc : α ↪ List Bool} {A : Set
   have hW : ComputableInPolyTime W (encProd enc encBits) encBool := by
     unfold W
     cases r <;> fun_prop
-  obtain ⟨c, d, k, State, hfinite, tm, htm⟩ :=
-    Turing.MultiTapeTM.Internal.NormalForm.polyTime hW
+  obtain ⟨t, s, ht, -, k, State, hfinite, tm, htm⟩ := hW
+  obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp ht
   have := Fintype.ofFinite State
   classical
   let width (a : α) := i * p.eval (enc a).length
@@ -126,7 +126,7 @@ theorem exists_normalFormReduction {α : Type} {enc : α ↪ List Bool} {A : Set
   refine (eval_certBlocks (width a) _ i hmul true _ fun σ => ?_).symm
   let z := block σ (width a) 0 0 ++ block σ (width a) 1 0
   have hz : z.length = 2 * width a := by simp [z, length_block, two_mul]
-  have hrun := (htm (a, z)).runFrom_initCfg
+  have hrun := (htm (a, z)).runFrom_of_le (hcd _)
   have hlen : (encProd enc encBits (a, z)).length = 2 * (enc a).length + 2 * width a + 1 := by
     enc_len [hz]
   rw [hlen, encProd_apply, encBits_apply] at hrun

@@ -20,7 +20,7 @@ import CslibFrontier.Computability.Complexity.CookLevin.Reduction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Foundations.Data.Nat.Radix.Unique
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Tactic.EncLen
@@ -1315,8 +1315,8 @@ theorem IndivisibleOrderMatching_sigmaPHard_two :
     rw [hAV₀ a, htrim, List.length_replicate]
     simp only [List.replicate_succ, List.replicate_zero, alternation_true_cons,
       alternation_false_cons, alternation_nil, List.append_nil, W, trim, Bool.not_eq_false']
-  obtain ⟨c, d, k, State, hfin, tm, htm⟩ :=
-    Turing.MultiTapeTM.Internal.NormalForm.polyTime hW
+  obtain ⟨t, s, ht, -, k, State, hfin, tm, htm⟩ := hW
+  obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp ht
   have := Fintype.ofFinite State
   classical
   let m (a : α) : ℕ := p.eval (enc a).length
@@ -1345,7 +1345,7 @@ theorem IndivisibleOrderMatching_sigmaPHard_two :
         ∃ τ : CookLevin.Var k State → Bool,
           CookLevin.certWord τ (2 * m a) = u ++ v ∧ (tab a).eval τ = true := by
     have hlen_z : (u ++ v).length = 2 * m a := by simp [hu', hv, two_mul]
-    have hrun := (htm (a, u ++ v)).runFrom_initCfg
+    have hrun := (htm (a, u ++ v)).runFrom_of_le (hcd _)
     have hlen_enc : (encProd enc encBits (a, u ++ v)).length =
         2 * (enc a).length + 2 * m a + 1 := by
       enc_len [hlen_z]

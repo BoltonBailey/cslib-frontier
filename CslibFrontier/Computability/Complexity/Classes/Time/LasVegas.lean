@@ -9,14 +9,15 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Time.ZeroError
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Phase
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IterateWhile
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop.ExpectedTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 
 /-!
@@ -56,21 +57,22 @@ public section
 
 namespace Cslib.Complexity
 
-open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM
-open _root_.Turing.MultiTapePTM.Internal.Oracle Cslib.Probability
+open _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM Cslib.Probability
 open scoped ENNReal
 
 variable {α : Type} {enc : α ↪ List Bool}
 
-/-- A tidy computation of a constant word halts within its clock with that word as output. -/
-private theorem eval_runClosedConfigFrom_of_computesTidily_pure {k : ℕ} {State : Type}
-    {machine : MultiTapePTM k Bool State} {x w : List Bool} {t : ℕ}
-    (h : machine.ComputesTidily x t (pure w)) :
-    ProbComp.eval (machine.runClosedConfigFrom t (machine.initialConfig x)) =
-      PMF.pure { tapes := wordsCfg x none (fun _ => []) w, channels := Empty.elim } := by
-  rw [RunsWords.eval_runClosedConfigFrom (p := pure w) (h []) _ (Cfg.init_eq_wordsCfg _ _),
-    ProbComp.eval_pure, PMF.pure_map]
-  rfl
+/-- A polynomial-time function is realized by a deterministic machine halting within a monotone
+polynomial clock. -/
+private theorem exists_polyClock_runFrom {α β : Type} {encIn : α ↪ List Bool}
+    {encOut : β ↪ List Bool} {f : α → β} (h : ComputableInPolyTime f encIn encOut) :
+    ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM k Bool State) (c d : ℕ),
+      ∀ a J, c * ((encIn a).length + 1) ^ d ≤ J →
+        (tm.runFrom (tm.initCfg (encIn a)) J).Halted ∧
+          (tm.runFrom (tm.initCfg (encIn a)) J).output = encOut (f a) := by
+  obtain ⟨t, s, ht, -, k, State, hfin, tm, htm⟩ := h
+  obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp ht
+  exact ⟨k, State, hfin, tm, c, d, fun a _ hJ => (htm a).runFrom_of_le ((hcd _).trans hJ)⟩
 
 /-- A zero-error verifier gives no answer on at most half of the random strings. -/
 private theorem toOuterMeasure_none_le {p : Polynomial ℕ} {V : α × List Bool → Option Bool}
@@ -104,35 +106,24 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
   let encode : α × Option Bool ↪ List Bool := encProd enc (encSilentOption encBool)
   let sv (a : α) : ProbComp (Option Bool) :=
     (fun w => V (a, w)) <$> BitString.sampleList (p.eval (enc a).length)
-  have hsv : IsPPTOn enc (encSilentOption encBool) sv := IsPPTOn.of_seeded
-    ((ComputableInPolyTime.unary_eval p).comp (ComputableInPolyTime.encoding_length enc)) hV
+  have hsv : IsPPTOn enc (encSilentOption encBool) sv := IsPPTOn.of_seeded (by realize_ppt) hV
   let body (pair : α × Option Bool) : FunctionOracleComp Empty (List Bool) :=
     if decide (pair.2 = none) then
       (fun v => encode (pair.1, v)) <$> ProbOracleComp.sample (sv pair.1)
     else pure []
   have hencW : ComputableInPolyTime encode encode encBits := .of_eq fun _ => rfl
-  have hencode : ComputableInPolyTime (fun x : (α × Option Bool) × Option Bool =>
-      encode (x.1.1, x.2)) (encProd encode (encSilentOption encBool)) encBits :=
-    hencW.comp (by fun_prop)
-  have hbody : IsTidyOraclePPTOn encode encBits body :=
-    IsTidyOraclePPTOn.cond (ComputableInPolyTime.decide_eq'
-        (ComputableInPolyTime.snd enc (encSilentOption encBool)) (.const none))
-      (((hsv.isOraclePPTOn (Operation := Empty)).oraclePhase.preprocess
-        (ComputableInPolyTime.fst enc (encSilentOption encBool))).map_with hencode)
-      (IsTidyOraclePPTOn.of_computableInPolyTime (.const []))
-  obtain ⟨_, kB, Body, _, bodyM, cB, dB, hbodyM⟩ := hbody
+  have hbody : IsOraclePPTOn encode encBits body := by
+    unfold body
+    realize_ppt
+  obtain ⟨_, kB, Body, _, bodyM, cB, dB, hbodyM⟩ := hbody.oraclePhase
   -- preparing the first word and extracting the answer
-  obtain ⟨_, kp, Prep, _, prepM, cp, dp, hprepM⟩ :=
-    IsTidyOraclePPTOn.of_computableInPolyTime (Operation := Empty) (input := enc)
-      (output := encBits) (f := fun a => encode (a, none))
-      (hencW.comp ((ComputableInPolyTime.id' (encIn := enc)).prod (.const none)))
-  obtain ⟨_, ke, Ext, _, extM, ce, de, hextM⟩ :=
-    IsTidyOraclePPTOn.of_computableInPolyTime (Operation := Empty) (input := encode)
-      (output := encBits) (f := fun pair => [pair.2.getD false])
-      ((ComputableInPolyTime.of_finite (encIn := encSilentOption encBool) (encOut := encBits)
-        fun v : Option Bool => [v.getD false]).comp
-        (ComputableInPolyTime.snd enc (encSilentOption encBool)))
+  obtain ⟨kp, Prep, _, prepTM, cp, dp, hprepTM⟩ := exists_polyClock_runFrom
+    (encIn := enc) (encOut := encBits) (f := fun a => encode (a, none)) (by realize_ppt)
+  obtain ⟨ke, Ext, _, extTM, ce, de, hextTM⟩ := exists_polyClock_runFrom
+    (encIn := encode) (encOut := encBits) (f := fun pair => [pair.2.getD false]) (by realize_ppt)
   -- the machine: prepare `(a, none)`, iterate rounds, extract the answer
+  let prepM : MultiTapePTM kp Bool Prep := ofDeterministic prepTM
+  let extM : MultiTapePTM ke Bool Ext := ofDeterministic extTM
   let IW := bodyM.iterateWhile true
   let mid := IW.comp prepM true
   let Z := extM.comp mid true
@@ -191,9 +182,8 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
         (Prep ⊕ (MarkWorkState ⊕ RewindWorkState) ⊕ IterateWhile.MachineState Body) Empty
         (enc a)) :=
       {r | r.tapes.state = none ∧ r.tapes.output = ans}
-    have hprep : ProbComp.eval (prepM.runClosedConfigFrom (tp a) (prepM.initialConfig (enc a))) =
-        PMF.pure { tapes := wordsCfg (enc a) none (fun _ => []) w₀, channels := Empty.elim } :=
-      eval_runClosedConfigFrom_of_computesTidily_pure (by simpa [encBits_apply] using hprepM a)
+    have hprep := eval_runClosedConfigFrom_ofDeterministic prepTM (tp a)
+      (prepM.initialConfig (enc a))
     have hmid (s : ℕ) :
         (ProbComp.eval (mid.runClosedConfigFrom ((tp a + (tp a + 4)) + s)
           (mid.initialConfig (enc a)))).toOuterMeasure good₁ᶜ ≤
@@ -203,8 +193,11 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
       refine (toOuterMeasure_compl_comp_le_of_halted prepM IW true (good := good₁)
         (fun c hc => hc.1) (tp a) s fun r hr => ?_).trans_eq ?_
       · rw [hprep, PMF.mem_support_pure_iff] at hr
-        exact hr ▸ rfl
+        exact hr ▸ (hprepTM a (tp a) le_rfl).1
       · rw [hprep, PMF.pure_bind, PMF.toOuterMeasure_map_apply]
+        rcases h : prepTM.runFrom (prepM.initialConfig (enc a)).tapes (tp a) with
+          ⟨_, _, _, _, out⟩
+        obtain rfl : out = w₀ := (congrArg Cfg.output h).symm.trans (hprepTM a (tp a) le_rfl).2
         refine congrArg _ (Set.ext fun c => ?_)
         change ¬(((c.tapes.state.map Sum.inr).map Sum.inr = none) ∧ c.tapes.output = ans) ↔
           ¬(c.tapes.state = none ∧ c.tapes.output ∈ ({ans} : Set (List Bool)))
@@ -222,12 +215,12 @@ theorem exists_mem_ZTIME_pow_of_mem_ZPP {A : Set α} (hA : A ∈ ZPP enc) :
         (good := {final | final.tapes.state = none ∧
           final.tapes.output = [MultiTapeTM.indicator A a]}) (fun c hc => hc.1)
         (good₁ := good₁) (fun r hr => ⟨hr.1, hr.2 ▸ (hlen a _).2⟩) (te a)
-        (fun r hr final hfinal => ?_) s
-      have hspec : extM.ComputesTidily r.tapes.output (te a) (pure [MultiTapeTM.indicator A a]) :=
-        hr.2.symm ▸ ((hextM (a, some _)).mono (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left
-          (Nat.add_le_add_right (hlen a _).2 1) de))).congr fun _ _ _ => by simp
-      rw [eval_runClosedConfigFrom_of_computesTidily_pure hspec, PMF.mem_support_pure_iff] at hfinal
-      exact hfinal ▸ ⟨rfl, rfl⟩
+        (fun ⟨⟨_, _, _, _, out⟩, _⟩ hr final hfinal => ?_) s
+      obtain rfl : out = ans := hr.2
+      rw [eval_runClosedConfigFrom_ofDeterministic, PMF.mem_support_pure_iff] at hfinal
+      obtain ⟨hh, ho⟩ := hextTM (a, some (MultiTapeTM.indicator A a)) (te a)
+        (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (Nat.add_le_add_right (hlen a _).2 1) de))
+      exact hfinal ▸ ⟨congrArg (Option.map Sum.inr ∘ Option.map Sum.inr) hh, ho⟩
     -- the sums
     have hsumMid := tsum_le_add_of_shift (tp a + (tp a + 4))
       (fun s => PMF.toOuterMeasure_le_one
