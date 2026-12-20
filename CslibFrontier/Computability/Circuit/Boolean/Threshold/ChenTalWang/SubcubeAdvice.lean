@@ -27,6 +27,7 @@ the choice of `a(X, r)` in the proof of [Chen, Tal, Wang, Lemma 5.1][ChenTalWang
 
 ## Main results
 
+* `Cslib.Circuits.Boolean.ChenTalWang.weightOn_eq_add_fixedWeight`
 * `Cslib.Circuits.Boolean.ChenTalWang.abs_subcubeAdvice_le`
 * `Cslib.Circuits.Boolean.ChenTalWang.eval_layerPoly_subcubeAdvice`
 
@@ -51,10 +52,12 @@ private theorem fixedWeight_le (L : Finset (Fin m)) (ρ : PartialAssignment (Fin
     fixedWeight L ρ ≤ m :=
   (card_filter_le _ _).trans ((card_le_univ L).trans (by simp))
 
-private theorem weightOn_eq_add_fixedWeight (L : Finset (Fin m)) (ρ : PartialAssignment (Fin m))
+/-- For `x` agreeing with a partial assignment `ρ`, the weight of `x` on `L` splits into the
+weight on free coordinates `L ∩ ρ.free` plus the number of coordinates of `L` fixed to `true`. -/
+theorem weightOn_eq_add_fixedWeight (L : Finset (Fin m)) (ρ : PartialAssignment (Fin m))
     (x : BitString m) (hx : ρ.Agrees x) :
-    weightOn L x = weightOn (L ∩ ρ.free) x + fixedWeight L ρ := by
-  unfold weightOn fixedWeight
+    weightOn L x = weightOn (L ∩ ρ.free) x + #{i ∈ L | ρ i = some true} := by
+  unfold weightOn
   rw [← card_union_of_disjoint]
   · congr 1
     ext i
@@ -102,13 +105,13 @@ theorem eval_layerPoly_subcubeAdvice (layer : ℕ → Finset (Fin m))
     eval (fun i => bitVal (ZMod 2) (x i)) (layerPoly layer (subcubeAdvice layer ρ K) w K K s) =
       if weightOn (layer 0) x = s then 1 else 0 := by
   refine eval_layerPoly layer (subcubeAdvice layer ρ K) w K x ?_ (fun k hk => ?_) s
-  · rw [weightOn_eq_add_fixedWeight _ ρ x hx, subcubeAdvice]
+  · rw [weightOn_eq_add_fixedWeight _ ρ x hx, subcubeAdvice, fixedWeight]
     simp only [lt_irrefl, ↓reduceIte]
     rw [abs_le]
     constructor <;> push_cast <;> omega
   · have := hB k hk
     rw [LayerCondition, weightOn_eq_add_fixedWeight _ ρ x hx,
-      weightOn_eq_add_fixedWeight (layer (k + 1)) ρ x hx, subcubeAdvice]
+      weightOn_eq_add_fixedWeight (layer (k + 1)) ρ x hx, subcubeAdvice, fixedWeight, fixedWeight]
     simp only [hk, ↓reduceIte]
     convert this using 2
     push_cast

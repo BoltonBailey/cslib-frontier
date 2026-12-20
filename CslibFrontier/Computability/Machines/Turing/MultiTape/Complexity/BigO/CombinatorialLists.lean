@@ -15,10 +15,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Rad
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
+import CslibFrontier.Foundations.Data.List.IterateFlatMap
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
@@ -119,21 +121,6 @@ theorem nodup_allMasks (b : ℕ) : (allMasks b).Nodup := by
   exact List.nodup_range.map_on fun _ ha _ hc hab =>
     lowBits_injective_of_lt (List.mem_range.mp ha) (List.mem_range.mp hc) hab
 
-private theorem flatMap_iterate_append {α : Type*} (f : α → List α) (k : ℕ) (l₁ l₂ : List α) :
-    (fun L : List α => L.flatMap f)^[k] (l₁ ++ l₂) =
-      ((fun L : List α => L.flatMap f)^[k] l₁) ++ ((fun L : List α => L.flatMap f)^[k] l₂) := by
-  induction k generalizing l₁ l₂ with
-  | zero => rfl
-  | succ k ih =>
-    simp only [Function.iterate_succ_apply, List.flatMap_append]
-    exact ih _ _
-
-private theorem flatMap_iterate_nil {α : Type*} (f : α → List α) (k : ℕ) :
-    (fun L : List α => L.flatMap f)^[k] [] = [] := by
-  induction k with
-  | zero => rfl
-  | succ k ih => simp [Function.iterate_succ_apply, ih]
-
 /-! ### 2. Iterative `k`-sublist enumeration (`sublistsOfLen`) -/
 
 /-- One `flatMap` step of iterative `k`-sublist generation on `(remaining, tail, picked)`. -/
@@ -174,12 +161,12 @@ private theorem sublistsStep_iter_succ_cons (k d a : ℕ) (rest mon : List ℕ) 
       List.length_cons, List.range_succ_eq_map, List.map_cons, List.map_map, Function.comp_def,
       List.drop_succ_cons, List.drop_zero, List.getD_cons_zero, List.getD_cons_succ,
       List.singleton_append]
-  rw [h1, flatMap_iterate_append]
+  rw [h1, Cslib.ForMathlib.List.flatMap_iterate_append]
 
 private theorem sublistsStep_iter_succ_nil (k d : ℕ) (mon : List ℕ) :
     (fun L => L.flatMap sublistsStep)^[k + 1] [(d + 1, [], mon)] = [] := by
   rw [Function.iterate_succ_apply]
-  simpa [sublistsStep] using flatMap_iterate_nil sublistsStep k
+  simpa [sublistsStep] using Cslib.ForMathlib.List.flatMap_iterate_nil sublistsStep k
 
 /-- Exact correspondence between `sublistsStep` iteration and Mathlib's `List.sublistsLen`: for
 any `d ≤ m` and suffix `mon`, iterating `sublistsStep` `m` times from `[(d, xs, mon)]` produces
@@ -539,9 +526,7 @@ theorem computableInO_allBaseTuples_box {ι : Type} {encIn : ι ↪ List Bool}
   have hstep : ComputableInPolyTime baseTupleStep encSt (encList encSt) := by
     have hrange : ComputableInPolyTime (fun st : ℕ × List ℕ => List.range st.1)
         encSt (encList encNat) :=
-      ((ComputableInPolyTime.map unary_to_binary).comp
-        (ComputableInPolyTime.range.comp (ComputableInPolyTime.fst _ _))).of_enc_eq fun _ =>
-          congrArg (encList encNat) (by simp)
+      ComputableInPolyTime.range_binary' (ComputableInPolyTime.fst _ _)
     exact ComputableInPolyTime.mapWithInput hrange (by polytime)
   obtain ⟨_, hinit⟩ := computableInO_comp_polyTime_box hbase
     (by polytime : ComputableInPolyTime (fun b : ℕ => [(b, ([] : List ℕ))])

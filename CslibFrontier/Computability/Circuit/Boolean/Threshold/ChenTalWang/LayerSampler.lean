@@ -36,6 +36,7 @@ arbitrary limited-independence sampler, with an explicit error. The clause that 
 
 ## Main results
 
+* `Cslib.Circuits.Boolean.ChenTalWang.dens_layerCondition_fail_le`
 * `Cslib.Circuits.Boolean.ChenTalWang.dens_layerPoly_ne_le`
 
 ## References
@@ -57,6 +58,13 @@ def sampledLayer (ι : Fin m ↪ F) (sel : ℕ → Finset F) (H : Ω → F → F
     Finset (Fin m) :=
   {i | H ω (ι i) ∈ sel k}
 
+omit [Fintype Ω] [Fintype F] in
+/-- Membership characterization for `sampledLayer`. -/
+@[simp, scoped grind =]
+theorem mem_sampledLayer (ι : Fin m ↪ F) (sel : ℕ → Finset F) (H : Ω → F → F) (ω : Ω) (k : ℕ)
+    (i : Fin m) : i ∈ sampledLayer ι sel H ω k ↔ H ω (ι i) ∈ sel k := by
+  simp [sampledLayer]
+
 /-- The free coordinates of `ρ` on which `x` is `1`. -/
 private def onesFree (ρ : PartialAssignment (Fin m)) (x : BitString m) : Finset (Fin m) :=
   {i ∈ ρ.free | x i = true}
@@ -70,19 +78,18 @@ private theorem weightOn_inter_free (L : Finset (Fin m)) (ρ : PartialAssignment
   tauto
 
 open Classical in
-/-- **List approximation on a subcube, explicit error.** Let the layers be sampled from a
-`2r`-wise independent hash family with `sel 0 = univ` and `#(sel k) = |F| / 2^k` for `k ≤ K`.
-For `x` in the subcube `ρ` with free coordinates `J`, if `|J| / 2^K ≤ 2w/3`, then the fraction of
-seeds on which some output of the layer polynomial with advice `subcubeAdvice` differs from
-`1hotSUM(x)` is at most `(K + 1) · r (r² max(|J|, 1) / (w/3)²)^r`. -/
-theorem dens_layerPoly_ne_le {H : Ω → F → F} {r K : ℕ} (hr : 1 ≤ r)
+/-- **Layer-condition failure density bound.** Under a `2r`-wise independent hash family with
+`#(sel k) / |F| = 1 / 2^k` for `k ≤ K` and `|free ρ| / 2^K ≤ 2w/3`, the fraction of seeds `ω` on
+which the free-coordinate layer conditions fail for `x` is at most
+`(K + 1) · r (r² max(|free ρ|, 1) / (w/3)²)^r`. -/
+theorem dens_layerCondition_fail_le {H : Ω → F → F} {r K : ℕ} (hr : 1 ≤ r)
     (hH : IsKWiseIndependentHash (2 * r) H) (ι : Fin m ↪ F) (sel : ℕ → Finset F)
     (hsel : ∀ k ≤ K, (#(sel k) : ℝ) / Fintype.card F = 1 / 2 ^ k)
-    (ρ : PartialAssignment (Fin m)) (x : BitString m) (hx : ρ.Agrees x) (w : ℕ) (hw : 0 < w)
+    (ρ : PartialAssignment (Fin m)) (x : BitString m) (w : ℕ) (hw : 0 < w)
     (hμ : (#ρ.free : ℝ) / 2 ^ K ≤ 2 * w / 3) :
-    (dens {ω | ∃ s, eval (fun i => bitVal (ZMod 2) (x i))
-        (layerPoly (sampledLayer ι sel H ω) (subcubeAdvice (sampledLayer ι sel H ω) ρ K) w K K s)
-          ≠ if weight x = s then 1 else 0} : ℝ) ≤
+    (dens {ω | ¬ (weightOn (sampledLayer ι sel H ω K ∩ ρ.free) x ≤ w ∧
+        ∀ k < K, |(weightOn (sampledLayer ι sel H ω k ∩ ρ.free) x : ℤ) -
+          2 * weightOn (sampledLayer ι sel H ω (k + 1) ∩ ρ.free) x| ≤ w)} : ℝ) ≤
       (K + 1) * (r * (r ^ 2 * max (#ρ.free : ℝ) 1 / ((w : ℝ) / 3) ^ 2) ^ r) := by
   classical
   set T := onesFree ρ x
@@ -90,22 +97,15 @@ theorem dens_layerPoly_ne_le {H : Ω → F → F} {r K : ℕ} (hr : 1 ≤ r)
   have ha : 0 < a := div_pos (by exact_mod_cast hw) (by norm_num)
   set dev : Ω → ℕ → ℝ := fun ω k =>
     (#(T ∩ sampledLayer ι sel H ω k) : ℝ) - #T * ((#(sel k) : ℝ) / Fintype.card F)
-  have hsel0 : sel 0 = univ := by
-    have h := hsel 0 (Nat.zero_le K)
-    have hF : (Fintype.card F : ℝ) ≠ 0 := fun h0 => by simp [h0] at h
-    rw [pow_zero, div_one, div_eq_one_iff_eq hF] at h
-    exact eq_univ_of_card _ (by exact_mod_cast h)
   have hTJ : (#T : ℝ) ≤ #ρ.free := by exact_mod_cast card_filter_le _ _
-  -- bad seeds lie in the union of the deviation events
-  have hsub : ({ω | ∃ s, eval (fun i => bitVal (ZMod 2) (x i))
-        (layerPoly (sampledLayer ι sel H ω) (subcubeAdvice (sampledLayer ι sel H ω) ρ K) w K K s)
-          ≠ if weight x = s then 1 else 0} : Finset Ω) ⊆
+  have hsub : ({ω | ¬ (weightOn (sampledLayer ι sel H ω K ∩ ρ.free) x ≤ w ∧
+        ∀ k < K, |(weightOn (sampledLayer ι sel H ω k ∩ ρ.free) x : ℤ) -
+          2 * weightOn (sampledLayer ι sel H ω (k + 1) ∩ ρ.free) x| ≤ w)} : Finset Ω) ⊆
       (range (K + 1)).biUnion (fun k => ({ω | a ≤ |dev ω k|} : Finset Ω)) := by
     intro ω hω
     by_contra hnot
     simp only [mem_biUnion, mem_range, mem_filter, mem_univ, true_and, not_exists, not_and,
       not_le] at hnot
-    obtain ⟨s, hs⟩ := (mem_filter.1 hω).2
     have hdev : ∀ k ≤ K, |dev ω k| < a := fun k hk => hnot k (by omega)
     have hcnt : ∀ k ≤ K, (weightOn (sampledLayer ι sel H ω k ∩ ρ.free) x : ℝ) =
         dev ω k + #T / 2 ^ k := by
@@ -113,13 +113,8 @@ theorem dens_layerPoly_ne_le {H : Ω → F → F} {r K : ℕ} (hr : 1 ≤ r)
       rw [weightOn_inter_free]
       simp only [dev, hsel k hk]
       ring
-    have hlay0 : sampledLayer ι sel H ω 0 = univ := by
-      ext i
-      simp [sampledLayer, hsel0]
-    apply hs
-    change _ = if weightOn univ x = s then 1 else 0
-    rw [← hlay0]
-    refine eval_layerPoly_subcubeAdvice _ ρ w K x hx ?_ (fun k hk => ?_) s
+    apply (mem_filter.1 hω).2
+    refine ⟨?_, fun k hk => ?_⟩
     · have h1 := hcnt K le_rfl
       have h2 := (abs_lt.1 (hdev K le_rfl)).2
       have h3 : (#T : ℝ) / 2 ^ K ≤ 2 * w / 3 :=
@@ -140,7 +135,6 @@ theorem dens_layerPoly_ne_le {H : Ω → F → F} {r K : ℕ} (hr : 1 ≤ r)
         rw [key, abs_le]
         constructor <;> linarith
       exact_mod_cast this
-  -- union bound
   have hbound : ∀ k ∈ range (K + 1), ((({ω | a ≤ |dev ω k|} : Finset Ω)).dens : ℝ) ≤
       r * (r ^ 2 * max (#ρ.free : ℝ) 1 / a ^ 2) ^ r := by
     intro k hk
@@ -182,5 +176,37 @@ theorem dens_layerPoly_ne_le {H : Ω → F → F} {r K : ℕ} (hr : 1 ≤ r)
         rw [sum_const, card_range, nsmul_eq_mul]
         push_cast
         ring
+
+open Classical in
+/-- **List approximation on a subcube, explicit error.** Let the layers be sampled from a
+`2r`-wise independent hash family with `sel 0 = univ` and `#(sel k) = |F| / 2^k` for `k ≤ K`.
+For `x` in the subcube `ρ` with free coordinates `J`, if `|J| / 2^K ≤ 2w/3`, then the fraction of
+seeds on which some output of the layer polynomial with advice `subcubeAdvice` differs from
+`1hotSUM(x)` is at most `(K + 1) · r (r² max(|J|, 1) / (w/3)²)^r`. -/
+theorem dens_layerPoly_ne_le {H : Ω → F → F} {r K : ℕ} (hr : 1 ≤ r)
+    (hH : IsKWiseIndependentHash (2 * r) H) (ι : Fin m ↪ F) (sel : ℕ → Finset F)
+    (hsel : ∀ k ≤ K, (#(sel k) : ℝ) / Fintype.card F = 1 / 2 ^ k)
+    (ρ : PartialAssignment (Fin m)) (x : BitString m) (hx : ρ.Agrees x) (w : ℕ) (hw : 0 < w)
+    (hμ : (#ρ.free : ℝ) / 2 ^ K ≤ 2 * w / 3) :
+    (dens {ω | ∃ s, eval (fun i => bitVal (ZMod 2) (x i))
+        (layerPoly (sampledLayer ι sel H ω) (subcubeAdvice (sampledLayer ι sel H ω) ρ K) w K K s)
+          ≠ if weight x = s then 1 else 0} : ℝ) ≤
+      (K + 1) * (r * (r ^ 2 * max (#ρ.free : ℝ) 1 / ((w : ℝ) / 3) ^ 2) ^ r) := by
+  classical
+  have hsel0 : sel 0 = univ := by
+    have h := hsel 0 (Nat.zero_le K)
+    have hF : (Fintype.card F : ℝ) ≠ 0 := fun h0 => by simp [h0] at h
+    rw [pow_zero, div_one, div_eq_one_iff_eq hF] at h
+    exact eq_univ_of_card _ (by exact_mod_cast h)
+  refine (NNRat.cast_le.mpr (dens_le_dens fun ω hω => ?_)).trans
+    (dens_layerCondition_fail_le hr hH ι sel hsel ρ x w hw hμ)
+  simp only [mem_filter, mem_univ, true_and] at hω ⊢
+  rintro ⟨hK, hB⟩
+  obtain ⟨s, hs⟩ := hω
+  have hlay0 : sampledLayer ι sel H ω 0 = univ := by ext i; simp [sampledLayer, hsel0]
+  apply hs
+  change _ = if weightOn univ x = s then 1 else 0
+  rw [← hlay0]
+  exact eval_layerPoly_subcubeAdvice _ ρ w K x hx hK hB s
 
 end Cslib.Circuits.Boolean.ChenTalWang

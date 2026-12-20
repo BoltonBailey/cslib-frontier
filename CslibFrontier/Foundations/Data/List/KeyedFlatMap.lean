@@ -8,14 +8,14 @@ module
 -- upstream: candidate (Mathlib Data/List)
 
 public import CslibFrontier.Init
-import Mathlib.Data.List.Nodup
 
 /-!
 # Selecting a unique keyed block in a flat map
 
 Scanning a list for a unique key and returning that entry's block reads exactly the selected
 entry. Values and blocks may repeat; only keys must be distinct. Also provides
-`List.zipIdx_filter_snd_beq` for selecting a single index from `List.zipIdx`.
+`Cslib.ForMathlib.List.filter_flatMap_tagged` for recovering a keyed payload block after filtering a
+tagged flat map and `List.zipIdx_filter_snd_beq` for selecting a single index from `List.zipIdx`.
 -/
 
 public section
@@ -77,3 +77,18 @@ theorem zipIdx_filter_snd_beq {α : Type*} (L : List α) (i : ℕ) :
   simpa only [Nat.zero_le, Nat.sub_zero, true_and] using zipIdx_filter_snd_beq_from L 0 i
 
 end List
+
+namespace Cslib.ForMathlib.List
+
+/-- Filtering a duplicate-free tagged `flatMap` by a unique key recovers its payload list. -/
+theorem filter_flatMap_tagged {α β : Type*} [DecidableEq α] (key : α)
+    (l : List α) (f : α → List β) (hnd : l.Nodup) (hmem : key ∈ l) :
+    ((l.flatMap fun p => (f p).map fun z => (p, z)).filter fun e => decide (e.1 = key)).map
+      Prod.snd = f key := by
+  rw [List.filter_flatMap, List.flatMap_eq_if_mem_of_eq_nil hnd _ key fun b _ hne =>
+    List.filter_eq_nil_iff.mpr fun e he => by
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
+      simp [hne]]
+  simp [hmem, List.filter_map, Function.comp_def]
+
+end Cslib.ForMathlib.List

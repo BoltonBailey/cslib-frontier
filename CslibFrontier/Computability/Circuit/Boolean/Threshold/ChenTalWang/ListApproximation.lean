@@ -30,7 +30,8 @@ This file assembles the pieces of the proof:
 * `dens_listApproxPoly_ne_le`: the explicit error bound for all parameters;
 * `eventually_exists_oneHotSum_listApprox`: the parameters of the paper. This is a named step, not
   Lemma 5.1 itself: the lemma also bounds the time to output the polynomials and to compute the
-  advice, and these running-time clauses are not formalized here.
+  advice; those running-time clauses are formalized in
+  `CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.AlgorithmicListApprox`.
 
 The proof uses `2 (⌊log₂ n⌋ + 1) + 1` layers (the paper: `2 log n + 1`), coordinates of the hash
 field of size `2^L` with `L = 3 (⌊log₂ n⌋ + 1)`, independence `2 ⌊n^(ε/200)⌋₊`, and
@@ -113,17 +114,18 @@ theorem dens_listApproxPoly_ne_le (L r K : ℕ) (hF : Fintype.card F = 2 ^ L) (h
     (fun k hk => decodeAdvice_encodeAdvice _ ρ K hk)] at hs
 
 open Classical in
-/-- **Low-degree list approximation of `1hotSUM`, without running times.** This is not
-[Chen, Tal, Wang, Lemma 5.1][ChenTalWang2026], which stays open here: the lemma also asserts that
-the collection `{P_{r,a}}` can be output in deterministic time `O(2^(n^(1-ε/6)))` and that the
-advice `a(X,r)` can be computed in deterministic polynomial time from `X` and `r`; those clauses
-are not formalized, and the remaining gap is tracked in issue #16252. What is proved are the
-remaining clauses with the parameters of the paper (`log` read as `log₂`): for `0 < ε < 4`,
-every `C`, all large `n` and every `m ≤ C · n^(2.5-ε)`, there are a nonempty seed set of size at
-most `2^(n^(ε/100))`, an advice set of size at most `n^(10 log₂ n)` and polynomials of degree at
-most `n^(1-ε/6)` such that, on every subcube with at most `n^(2-ε/2)` free coordinates, a
-seed-dependent advice gets every output coordinate right for all but a `2^(-n^(ε/500))` fraction
-of the seeds. -/
+/-- **Low-degree list approximation of `1hotSUM`, existential (non-algorithmic) core.** This proves
+the combinatorial and polynomial-degree clauses of [Chen, Tal, Wang, Lemma 5.1][ChenTalWang2026];
+an intermediate native `MultiTapeTM` algorithmic step toward `#16252` — outputting the collection
+`{P_{r,a}}` in deterministic `MultiTapeTM` time `O(2^(n^(1-ε/6)))` and computing the subcube
+advice `a(X,r)` in deterministic polynomial time — is provided in
+`Cslib.Circuits.Boolean.ChenTalWang.exists_algorithmic_oneHotSum_listApprox`
+(`AlgorithmicListApprox.lean`), prior to standalone results-inventory registration. What is proved
+here are the parameters of the paper (`log` read as `log₂`): for `0 < ε < 4`, every `C`, all large
+`n` and every `m ≤ C · n^(2.5-ε)`, there are a nonempty seed set of size at most `2^(n^(ε/100))`,
+an advice set of size at most `n^(10 log₂ n)` and polynomials of degree at most `n^(1-ε/6)` such
+that, on every subcube with at most `n^(2-ε/2)` free coordinates, a seed-dependent advice gets
+every output coordinate right for all but a `2^(-n^(ε/500))` fraction of the seeds. -/
 theorem eventually_exists_oneHotSum_listApprox {ε : ℝ} (hε : 0 < ε) (hε4 : ε < 4) (C : ℝ) :
     ∀ᶠ n : ℕ in atTop, ∀ m : ℕ, (m : ℝ) ≤ C * (n : ℝ) ^ (5 / 2 - ε) →
       ∃ (Seed Advice : Type) (_ : Fintype Seed) (_ : Nonempty Seed) (_ : Fintype Advice)

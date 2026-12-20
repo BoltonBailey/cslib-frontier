@@ -19,7 +19,9 @@ Executable exclusive-or folding agrees with addition in the Boolean ring and wit
 finite-tuple `Cslib.parityOn`. The empty word has parity zero. These bridges let list-based
 programs reuse the finite-coordinate parity API without changing the mathematical relation.
 `foldl_xor_sort_eq_sum` does the same for an exclusive-or fold over the sorted elements of a
-finite set of names, and `foldl_xor_range` does the same over `List.range n`.
+finite set of names, and `foldl_xor_range` does the same over `List.range n`. Also provides basic
+algebraic lemmas for `List.foldl xor` (`foldl_xor_init`, `foldl_xor_append`, `foldl_xor_eq_false`,
+`foldl_xor_map_xor`, `foldl_xor_eq_countP_mod2`, `foldl_xor_map_and`).
 -/
 
 public section
@@ -65,5 +67,59 @@ theorem foldl_xor_range (g : ℕ → Bool) (b : Bool) (n : ℕ) :
     rw [List.range_succ, List.foldl_append, ih, Fin.sum_univ_castSucc, List.foldl_cons,
       List.foldl_nil, ← Bool.add_eq_xor, add_assoc]
     rfl
+
+/-- Folding `xor` from an initial Boolean `b` splits off `b` on the left. -/
+theorem foldl_xor_init (b : Bool) (l : List Bool) :
+    l.foldl xor b = (b ^^ l.foldl xor false) := by
+  induction l generalizing b with
+  | nil => simp
+  | cons a l ih =>
+    simp only [List.foldl_cons, Bool.false_xor]
+    rw [ih (b ^^ a), ih a, Bool.xor_assoc]
+
+/-- Folding `xor` over a concatenation equals the `xor` of the two folds. -/
+theorem foldl_xor_append (l₁ l₂ : List Bool) :
+    (l₁ ++ l₂).foldl xor false = (l₁.foldl xor false ^^ l₂.foldl xor false) := by
+  rw [List.foldl_append, foldl_xor_init]
+
+/-- Folding `xor` over a list of `false` values yields `false`. -/
+theorem foldl_xor_eq_false {l : List Bool} (hl : ∀ b ∈ l, b = false) :
+    l.foldl xor false = false := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    rw [List.foldl_cons, hl a List.mem_cons_self, Bool.false_xor]
+    exact ih fun b hb => hl b (List.mem_cons_of_mem a hb)
+
+/-- Pointwise XOR of two maps distributes over `List.foldl xor false`. -/
+theorem foldl_xor_map_xor {α : Type*} (l : List α) (f g : α → Bool) :
+    (l.map fun a => f a ^^ g a).foldl xor false =
+      ((l.map f).foldl xor false ^^ (l.map g).foldl xor false) := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    simp only [List.map_cons, List.foldl_cons, Bool.false_xor]
+    rw [foldl_xor_init (f a ^^ g a), foldl_xor_init (f a), foldl_xor_init (g a), ih]
+    cases f a <;> cases g a <;> cases (l.map f).foldl xor false <;>
+      cases (l.map g).foldl xor false <;> rfl
+
+/-- Folding `xor` over a list of Booleans equals parity of the number of `true` entries. -/
+theorem foldl_xor_eq_countP_mod2 (l : List Bool) :
+    l.foldl xor false = decide (l.countP id % 2 = 1) := by
+  induction l with
+  | nil => rfl
+  | cons a l ih =>
+    rw [List.foldl_cons, Bool.false_xor, foldl_xor_init, ih, List.countP_cons]
+    cases a
+    · simp only [Bool.false_xor, id_eq, Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
+    · simp only [Bool.true_xor, id_eq, ↓reduceIte]
+      rcases Nat.mod_two_eq_zero_or_one (l.countP id) with h | h <;> simp [Nat.add_mod, h]
+
+/-- Distributing a constant Boolean `&&` across an XOR fold. -/
+theorem foldl_xor_map_and (c : Bool) (l : List Bool) :
+    (l.map (c && ·)).foldl xor false = (c && l.foldl xor false) := by
+  cases c
+  · exact foldl_xor_eq_false fun b hb => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hb; rfl
+  · simp
 
 end Cslib.BitString
