@@ -249,6 +249,16 @@ theorem eval_traceCheck (d a w : ℕ) (rows : Fin (2 ^ d) → Probe) (m : ℕ �
   simp only [payloadPin, packRows, keyedRow, Function.comp_apply, Equiv.symm_apply_apply, hbit,
     Equiv.apply_symm_apply, Fin.append_right]
 
+/-- Width bounds for the probes of the trace and for the initial word at address zero bound
+every reserved row. -/
+theorem reservedRows_fits {a w d : ℕ} {ts : List Probe} {m : ℕ → ℕ}
+    (hs : ∀ q ∈ ts, Fits a q.address ∧ Fits w q.value) (hm : Fits w (m 0)) (i : Fin (2 ^ d)) :
+    Fits a (reservedRows d ts m i).address ∧ Fits w (reservedRows d ts m i).value := by
+  rcases reservedRows_eq_or_mem d ts m i with h | h
+  · rw [h]
+    exact ⟨Nat.two_pow_pos _, hm⟩
+  · exact hs _ h
+
 /-- Padding an arbitrary finite trace to the least power-of-two length preserves the
 circuit verdict. Only the addresses and words actually encoded require width bounds. -/
 theorem eval_traceCheck_padded (a w : ℕ) (ts : List Probe) (m : ℕ → ℕ)
@@ -258,10 +268,7 @@ theorem eval_traceCheck_padded (a w : ℕ) (ts : List Probe) (m : ℕ → ℕ)
     (traceCheck d a w).eval interpretation (traceInput d a w (paddedRows ts m) m) 0 = true ↔
       (replayMemory ts m).isSome := by
   let rows := paddedRows ts m
-  have hrow (i) : rows i = read 0 (m 0) ∨ rows i ∈ ts := by
-    have hi : rows i ∈ List.ofFn rows := List.mem_ofFn.mpr ⟨i, rfl⟩
-    rw [ofFn_paddedRows, padded] at hi
-    exact (List.mem_append.mp hi).imp_left List.eq_of_mem_replicate
+  have hrow (i) : rows i = read 0 (m 0) ∨ rows i ∈ ts := reservedRows_eq_or_mem _ ts m i
   have hsize (i) : (rows i).address < 2 ^ a ∧ (rows i).value < 2 ^ w ∧
       m (rows i).address < 2 ^ w := by
     rcases hrow i with h | h

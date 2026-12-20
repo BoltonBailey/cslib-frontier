@@ -22,7 +22,7 @@ for any additive weight assigned to the accepted job lists.
 
 * `nativeJobs` records commands during native random execution.
 * `generateWith` builds a trace from a single-tick function. `generate` uses `nativeEvent`.
-* `clockRows` pads the log to a public length. `sortGenerated` checks it with a circuit.
+* `sortGenerated` pads the log to a power of two fixed by the clock and checks it with a circuit.
 * `verifyJobs` combines generation and sorting. `JobPath.accepted` decodes successful jobs.
 
 ## Main results
@@ -31,6 +31,7 @@ for any additive weight assigned to the accepted job lists.
 * `generate_log_bound` bounds the probe count, addresses and values.
 * `sortGenerated_eq_replay` characterizes acceptance by memory replay.
 * `sum_verifyJobs` identifies the slot sum with the native execution sum.
+* `verifyJobs_map_native` reduces verification of an ordinary program to native replay.
 * `JobPath.accepted_cost` bounds the encoded size of accepted jobs.
 
 ## References
@@ -350,33 +351,16 @@ theorem generate_log_bound (w : ℕ) (p : List (Instruction B r)) (t : ℕ) (xs 
 
 open Circuits.Boolean Probe
 
-/-- Pad the chronological log to the next power of two determined by the clock. -/
-@[expose] def clockRows (t : ℕ) (log : List Probe) (m : ℕ → ℕ) : Fin (2 ^ Nat.clog 2 t) → Probe :=
-  fun i => ((padded (Nat.clog 2 t) log m)[i.val]?).getD (.read 0 (m 0))
-
-private theorem ofFn_clockRows (t : ℕ) (log : List Probe) (m : ℕ → ℕ) (h : log.length ≤ t) :
-    List.ofFn (clockRows t log m) = padded (Nat.clog 2 t) log m := by
-  have hlen : (padded (Nat.clog 2 t) log m).length = 2 ^ Nat.clog 2 t := by
-    simp [padded, Nat.sub_add_cancel (h.trans (Nat.le_pow_clog (by decide : 1 < 2) t))]
-  apply List.ext_getElem (by simp [hlen])
-  intro i hi hj
-  simp [clockRows, List.getElem?_eq_getElem hj]
-
-private theorem eval_clockRows (w t : ℕ) (log : List Probe) (m : ℕ → ℕ) (hm : ∀ a, Fits w (m a))
-    (hlen : log.length ≤ t) (hs : ∀ a ∈ log, Fits w a.address ∧ Fits w a.value) :
+private theorem eval_reservedRows (w t : ℕ) (log : List Probe) (m : ℕ → ℕ)
+    (hm : ∀ a, Fits w (m a)) (hlen : log.length ≤ t)
+    (hs : ∀ a ∈ log, Fits w a.address ∧ Fits w a.value) :
     let d := Nat.clog 2 t
-    (traceCheck d w w).eval interpretation (traceInput d w w (clockRows t log m) m) 0 = true ↔
+    (traceCheck d w w).eval interpretation (traceInput d w w (reservedRows d log m) m) 0 = true ↔
       (replayMemory log m).isSome := by
-  have hrow (i) : (clockRows t log m i) = .read 0 (m 0) ∨ clockRows t log m i ∈ log := by
-    have hh := List.mem_ofFn.mpr (show ∃ j, clockRows t log m j = clockRows t log m i from ⟨i, rfl⟩)
-    rw [ofFn_clockRows _ _ _ hlen, padded] at hh
-    exact (List.mem_append.mp hh).imp_left List.eq_of_mem_replicate
-  have hfit (i) : Fits w (clockRows t log m i).address ∧ Fits w (clockRows t log m i).value := by
-    rcases hrow i with h | h
-    · rw [h]; exact ⟨Nat.two_pow_pos _, hm 0⟩
-    · exact hs _ h
-  simpa only [ofFn_clockRows _ _ _ hlen, replayMemory_padded] using eval_traceCheck _ w w
-    (clockRows t log m) m (fun i => (hfit i).1) (fun i => (hfit i).2) (fun _ => hm _)
+  have hfit := reservedRows_fits (d := Nat.clog 2 t) (m := m) hs (hm 0)
+  have hrows := ofFn_reservedRows _ log m (hlen.trans (Nat.le_pow_clog (by decide : 1 < 2) t))
+  simpa only [hrows, replayMemory_padded] using
+    eval_traceCheck _ w w _ m (fun i => (hfit i).1) (fun i => (hfit i).2) (fun _ => hm _)
 
 /-- Apply the public clock's sorter to a supplied chronological path and retain its
 issued commands when the shared memory check accepts. -/
@@ -384,7 +368,7 @@ issued commands when the shared memory check accepts. -/
     (o : Option (Generated r)) : Option (JobPath r) := do
   let z ← o
   let d := Nat.clog 2 t
-  if (traceCheck d w w).eval interpretation (traceInput d w w (clockRows t z.log m) m) 0 then
+  if (traceCheck d w w).eval interpretation (traceInput d w w (reservedRows d z.log m) m) 0 then
     some z.toJobPath else none
 
 /-- The padded checker retains a generated path exactly when its bounded probe log replays. -/
@@ -399,7 +383,7 @@ theorem sortGenerated_eq_replay (w t : ℕ) (m : ℕ → ℕ) (o : Option (Gener
   | some z =>
     obtain ⟨hl, hb⟩ := ho z rfl
     simp only [sortGenerated, Option.bind_eq_bind, Option.bind_some]
-    exact if_congr (eval_clockRows w t z.log m hm hl hb) rfl rfl
+    exact if_congr (eval_reservedRows w t z.log m hm hl hb) rfl rfl
 
 /-- Verify every generated memory access with one Boolean sorting and adjacency
 circuit. Its depth parameter depends only on the clock, even across differing branches. -/
@@ -424,6 +408,41 @@ theorem sum_verifyJobs {M : Type*} [AddCommMonoid M] (w : ℕ) (p : List (Instru
       ((OracleComp.interpret (spec := unifSpec) answers
         (nativeJobs w p t (.running (s.attach m)))).map (fun o => o.elim 0 f)).sum := by
   simpa only [verifyJobs_eq w p t _ s m hs] using sum_replayJobs w p t (.running (s.attach m)) hs f
+
+private theorem erase_map_native (p : Program B r) : erase (p.map .native) = p := by
+  apply List.ext_getElem?
+  intro i
+  rw [getElem?_erase, List.getElem?_map]
+  cases p[i]? <;> rfl
+
+private theorem emitAt_map_native (p : Program B r) (u : Result r) :
+    emitAt (p.map .native) u = some [] := by
+  cases u with
+  | next s =>
+    simp only [emitAt, emit, List.getElem?_map]
+    cases p[s.pc]? <;> rfl
+  | halt | fault => rfl
+
+private theorem replayJobs_map_native (w : ℕ) (p : Program B r) (t : ℕ) (xs : Fin t → Slot w)
+    (c : RandCfg r) :
+    replayJobs w (p.map .native) t xs c = (replay w p t xs c).map (fun q => ⟨view q, []⟩) := by
+  induction t generalizing c with
+  | zero => rfl
+  | succ t ih =>
+    simp only [replayJobs, emitAt_map_native, Option.bind_some, erase_map_native, replay]
+    cases checkSlot w p c (xs 0) with
+    | none => rfl
+    | some d =>
+      simp only [Option.bind_some, ih]
+      cases replay w p t (Fin.tail xs) d <;> rfl
+
+/-- A program of ordinary instructions issues no commands, so verifying it along a slot
+assignment gives the terminal view of native replay, with an empty command list. -/
+theorem verifyJobs_map_native (w : ℕ) (p : Program B r) (t : ℕ) (xs : Fin t → Slot w)
+    (s : Registers r) (m : ℕ → ℕ) (hs : (s.attach m).data.Bounded w) :
+    verifyJobs w (p.map .native) t xs s m =
+      (replay w p t xs (.running (s.attach m))).map (fun q => ⟨view q, []⟩) := by
+  rw [verifyJobs_eq w _ t xs s m hs, replayJobs_map_native]
 
 /-- The issued private inputs on a successful public path. Require output one and
 parse the entire path's command stream under its private input bound. -/
