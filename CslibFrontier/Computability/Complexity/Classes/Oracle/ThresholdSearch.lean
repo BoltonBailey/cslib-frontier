@@ -18,25 +18,8 @@ public import CslibFrontier.Logics.Propositional.CNF.ModelCount
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Logics.Propositional.CNF.Eval
-import CslibFrontier.Computability.Complexity.Classes.NP.Closure
-import CslibFrontier.Computability.Complexity.Classes.NP.Image
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Monotone
-import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Complexity.Problems.SAT.Units
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -140,9 +123,7 @@ theorem OracleComp.mem_queriesWith_iterate {ι State : Type} {spec : OracleSpec.
   | zero => simp at hq
   | succ n ih =>
     rw [iterate_succ_bind, queriesWith_bind, List.mem_append] at hq
-    rcases hq with hfirst | hrest
-    · exact ⟨st₀, hinv0, hfirst⟩
-    · exact ih (hpres st₀ hinv0) hrest
+    exact hq.elim (fun h => ⟨st₀, hinv0, h⟩) (ih (hpres st₀ hinv0))
 
 namespace Complexity
 
@@ -183,19 +164,14 @@ def encOracleThresholdQuery {α : Type} (encA : α ↪ List Bool) :
     encOracleThresholdQuery encA q = encProd encA encNat (q.inst, q.target) :=
   rfl
 
-private theorem computableInDegree_thresholdQueryFields {α : Type} (encA : α ↪ List Bool) :
-    ComputableInDegree (fun q : OracleThresholdQuery α => (q.inst, q.target))
-      (encOracleThresholdQuery encA) (encProd encA encNat) 1 1 :=
-  ComputableInDegree.of_eq fun _ => rfl
-
 /-- Projecting `OracleThresholdQuery.inst` is polynomial-time. -/
 @[scoped fun_prop]
 theorem encOracleThresholdQuery_inst_polyTime {α γ : Type} {encA : α ↪ List Bool}
     {encIn : γ ↪ List Bool} {g : γ → OracleThresholdQuery α}
     (h : ComputableInPolyTime g encIn (encOracleThresholdQuery encA)) :
     ComputableInPolyTime (fun a => (g a).inst) encIn encA :=
-  (ComputableInDegree.fst' (computableInDegree_thresholdQueryFields encA)).computableInPolyTime.comp
-    h
+  (h.of_enc_eq (encD := encProd encA encNat)
+    (g := fun a => ((g a).inst, (g a).target)) fun _ => rfl).fst'
 
 /-- Projecting `OracleThresholdQuery.target` is polynomial-time. -/
 @[scoped fun_prop]
@@ -203,8 +179,8 @@ theorem encOracleThresholdQuery_target_polyTime {α γ : Type} {encA : α ↪ Li
     {encIn : γ ↪ List Bool} {g : γ → OracleThresholdQuery α}
     (h : ComputableInPolyTime g encIn (encOracleThresholdQuery encA)) :
     ComputableInPolyTime (fun a => (g a).target) encIn encNat :=
-  (ComputableInDegree.snd' (computableInDegree_thresholdQueryFields encA)).computableInPolyTime.comp
-    h
+  (h.of_enc_eq (encD := encProd encA encNat)
+    (g := fun a => ((g a).inst, (g a).target)) fun _ => rfl).snd'
 
 /-- Constructing an `OracleThresholdQuery` from polynomial-time components is polynomial-time. -/
 @[scoped fun_prop]
@@ -235,18 +211,14 @@ def encOptSolution {β : Type} (encB : β ↪ List Bool) : OptSolution β ↪ Li
     encOptSolution encB s = encProd encNat encB (s.optValue, s.witness) :=
   rfl
 
-private theorem computableInDegree_optSolutionFields {β : Type} (encB : β ↪ List Bool) :
-    ComputableInDegree (fun s : OptSolution β => (s.optValue, s.witness))
-      (encOptSolution encB) (encProd encNat encB) 1 1 :=
-  ComputableInDegree.of_eq fun _ => rfl
-
 /-- Projecting `OptSolution.optValue` is polynomial-time. -/
 @[scoped fun_prop]
 theorem encOptSolution_optValue_polyTime {β γ : Type} {encB : β ↪ List Bool}
     {encIn : γ ↪ List Bool} {g : γ → OptSolution β}
     (h : ComputableInPolyTime g encIn (encOptSolution encB)) :
     ComputableInPolyTime (fun a => (g a).optValue) encIn encNat :=
-  (ComputableInDegree.fst' (computableInDegree_optSolutionFields encB)).computableInPolyTime.comp h
+  (h.of_enc_eq (encD := encProd encNat encB)
+    (g := fun a => ((g a).optValue, (g a).witness)) fun _ => rfl).fst'
 
 /-- Projecting `OptSolution.witness` is polynomial-time. -/
 @[scoped fun_prop]
@@ -254,7 +226,8 @@ theorem encOptSolution_witness_polyTime {β γ : Type} {encB : β ↪ List Bool}
     {encIn : γ ↪ List Bool} {g : γ → OptSolution β}
     (h : ComputableInPolyTime g encIn (encOptSolution encB)) :
     ComputableInPolyTime (fun a => (g a).witness) encIn encB :=
-  (ComputableInDegree.snd' (computableInDegree_optSolutionFields encB)).computableInPolyTime.comp h
+  (h.of_enc_eq (encD := encProd encNat encB)
+    (g := fun a => ((g a).optValue, (g a).witness)) fun _ => rfl).snd'
 
 /-- Constructing an `OptSolution` from polynomial-time components is polynomial-time. -/
 @[scoped fun_prop]
@@ -274,19 +247,17 @@ def bisectStep (test : ℕ → Bool) (iv : BisectInterval) : BisectInterval :=
     if test mid then ⟨mid + 1, iv.hi⟩ else ⟨iv.lo, mid⟩
   else iv
 
-private theorem bisectStep_width_le (test : ℕ → Bool) (iv : BisectInterval) :
-    (bisectStep test iv).hi - (bisectStep test iv).lo ≤ (iv.hi - iv.lo) / 2 := by
-  unfold bisectStep; dsimp only
-  split_ifs <;> first | omega | (dsimp only; omega)
-
-private theorem iterate_bisectStep_width_le (test : ℕ → Bool) (k : ℕ) (iv : BisectInterval) :
-    ((bisectStep test)^[k] iv).hi - ((bisectStep test)^[k] iv).lo ≤ (iv.hi - iv.lo) / 2 ^ k := by
-  induction k generalizing iv with
-  | zero => simp
-  | succ k ih =>
-    rw [Function.iterate_succ_apply]
-    exact (ih _).trans ((Nat.div_le_div_right (bisectStep_width_le test iv)).trans
-      (by rw [Nat.div_div_eq_div_mul, ← pow_succ']))
+private theorem iterate_bisectStep_bounds (t : ℕ → Bool) (lo hi s : ℕ) :
+    let iv := (bisectStep t)^[s] ⟨lo, hi⟩
+    lo ≤ iv.lo ∧ iv.lo ≤ max lo hi ∧ (iv.lo < iv.hi → iv.hi ≤ hi) ∧
+      iv.hi - iv.lo ≤ (hi - lo) / 2 ^ s := by
+  induction s with
+  | zero => exact ⟨le_rfl, le_max_left _ _, fun _ => le_rfl, by simp⟩
+  | succ s ih =>
+    obtain ⟨h1, h2, h3, hw⟩ := ih
+    rw [Function.iterate_succ_apply', bisectStep]
+    have hdiv := (Nat.div_le_div_right hw).trans_eq (by rw [Nat.div_div_eq_div_mul, ← pow_succ])
+    split_ifs <;> grind
 
 /-- **Correctness of fixed-count bisection.** If `test` is antitone on `[lo, hi)`, iterating
 `bisectStep test` `(hi - lo).size` times from `⟨lo, hi⟩` yields an index `k` in `[lo, max lo hi]`
@@ -299,46 +270,35 @@ theorem iterate_bisectStep_spec {test : ℕ → Bool} {lo hi : ℕ}
       (∀ m, k ≤ m → m < hi → test m = false) := by
   have hinv : ∀ s,
       let iv := (bisectStep test)^[s] ⟨lo, hi⟩
-      lo ≤ iv.lo ∧ iv.lo ≤ max lo hi ∧ (iv.lo < iv.hi → iv.hi ≤ hi) ∧
-        (∀ m, lo ≤ m → m < iv.lo → test m = true) ∧
+      (∀ m, lo ≤ m → m < iv.lo → test m = true) ∧
         (∀ m, max iv.lo iv.hi ≤ m → m < hi → test m = false) := fun s => by
     induction s with
-    | zero => exact ⟨le_rfl, le_max_left _ _, fun _ => le_rfl, fun _ h1 h2 => by simp at *; omega,
-        fun _ h1 h2 => by simp at *; omega⟩
+    | zero => exact ⟨fun _ _ _ => by simp at *; omega, fun _ _ _ => by simp at *; omega⟩
     | succ s ih =>
-      obtain ⟨h1, h2, h3, h4, h5⟩ := ih
-      rw [Function.iterate_succ_apply']
+      obtain ⟨h1, -, h3, -⟩ := iterate_bisectStep_bounds test lo hi s
+      rw [Function.iterate_succ_apply', bisectStep]
       set iv := (bisectStep test)^[s] ⟨lo, hi⟩
-      unfold bisectStep; dsimp only; split_ifs with hlt hb
-      · have hhi := h3 hlt; simp only
-        refine ⟨by omega, by omega, fun _ => hhi, fun m hm hmk => ?_, fun m hm => h5 m (by omega)⟩
-        rcases Nat.lt_or_ge m iv.lo with hmlo | hmge
-        · exact h4 m hm hmlo
-        · exact hmono m ((iv.lo + iv.hi) / 2) hm (by omega) (by omega) hb
-      · have hhi := h3 hlt; simp only
-        refine ⟨h1, h2, fun _ => by omega, h4, fun m hm hmk => ?_⟩
-        rcases Nat.lt_or_ge m iv.hi with hmhi | _
-        · exact Bool.eq_false_iff.mpr fun htm =>
-            hb (hmono ((iv.lo + iv.hi) / 2) m (by omega) (by omega) hmk htm)
-        · exact h5 m (by omega) hmk
-      · exact ⟨h1, h2, h3, h4, h5⟩
-  obtain ⟨h1, h2, -, h4, h5⟩ := hinv (hi - lo).size
-  have hw := (iterate_bisectStep_width_le test (hi - lo).size ⟨lo, hi⟩).trans_eq
-    (Nat.div_eq_of_lt (Nat.lt_size_self (hi - lo)))
+      dsimp only
+      split_ifs with hlt hb <;> try dsimp only
+      · refine ⟨fun m hm hmk => if h : m < iv.lo then ih.1 m hm h else
+            hmono m _ hm (by omega) (by have := h3 hlt; omega) hb,
+          fun m hm => ih.2 m (by omega)⟩
+      · refine ⟨ih.1, fun m hm hmk => if h : m < max iv.lo iv.hi then
+            Bool.eq_false_iff.mpr fun htm => hb (hmono _ m (by omega) (by omega) hmk htm)
+          else ih.2 m (by omega) hmk⟩
+      · exact ih
+  obtain ⟨h1, h2, -, hw⟩ := iterate_bisectStep_bounds test lo hi (hi - lo).size
+  obtain ⟨h4, h5⟩ := hinv (hi - lo).size
+  have := Nat.div_eq_of_lt (Nat.lt_size_self (hi - lo))
   exact ⟨h1, h2, h4, fun m hm hmk => h5 m (by omega) hmk⟩
 
 /-- **Fixed-count bisection equals `lowerBound`** on every antitone test. -/
 theorem iterate_bisectStep_eq_lowerBound (t : ℕ → Bool) {lo hi : ℕ}
     (hmono : ∀ m m', lo ≤ m → m ≤ m' → m' < hi → t m' = true → t m = true) :
     ((bisectStep t)^[(hi - lo).size] ⟨lo, hi⟩).lo = lowerBound t lo hi := by
-  obtain ⟨h1, h2, h3, h4⟩ := iterate_bisectStep_spec (test := t) hmono
-  obtain ⟨g1, g2, g3, g4⟩ := lowerBound_spec t hmono
-  rcases Nat.lt_or_ge lo hi with hlt | hge
-  · by_contra hne
-    rcases Nat.lt_or_gt_of_ne hne with hk | hk
-    · exact Bool.noConfusion ((g3 _ h1 hk).symm.trans (h4 _ le_rfl (by omega)))
-    · exact Bool.noConfusion ((h3 _ g1 hk).symm.trans (g4 _ le_rfl (by omega)))
-  · omega
+  have := iterate_bisectStep_spec (test := t) hmono
+  have := lowerBound_spec t hmono
+  grind
 
 /-! ### Bounded maximization and minimization in the threshold-probe query model -/
 
@@ -402,14 +362,11 @@ def atLeast (x : α) (q : ℕ) : Prop :=
   ∃ w, S.valid x w ∧ q ≤ S.score x w
 
 theorem atLeast_antitone {x : α} {q q' : ℕ} (hle : q ≤ q') (hq' : S.atLeast x q') :
-    S.atLeast x q := by
-  obtain ⟨w, hw, hsc⟩ := hq'
-  exact ⟨w, hw, hle.trans hsc⟩
+    S.atLeast x q :=
+  hq'.imp fun _ h => ⟨h.1, hle.trans h.2⟩
 
-theorem not_atLeast_succ_bound (x : α) : ¬ S.atLeast x (S.bound x + 1) := by
-  rintro ⟨w, hw, hsc⟩
-  have := S.score_le_bound x w hw
-  omega
+theorem not_atLeast_succ_bound (x : α) : ¬ S.atLeast x (S.bound x + 1) :=
+  fun ⟨w, hw, hsc⟩ => Nat.not_lt.mpr (S.score_le_bound x w hw) hsc
 
 /-- Pure bisection for the exact maximum score of `x` (or `none` if `x` has no valid witness) on
 `[0, S.bound x + 1)`. -/
@@ -424,28 +381,23 @@ theorem maxOpt_spec {probe : α → ℕ → Bool} {x : α}
     (S.maxOpt probe x = none ↔ ¬ ∃ w, S.valid x w) ∧
       ∀ v, S.maxOpt probe x = some v →
         v ≤ S.bound x ∧ S.atLeast x v ∧ ∀ w, S.valid x w → S.score x w ≤ v := by
-  obtain ⟨hlo, hhi, htrue, hfalse⟩ := lowerBound_spec (probe x) (lo := 0) (hi := S.bound x + 1)
+  obtain ⟨_, hhi, htrue, hfalse⟩ := lowerBound_spec (probe x) (lo := 0) (hi := S.bound x + 1)
     fun m m' _ hmm' hm' ht => (hprobe m (by omega)).mpr
       (S.atLeast_antitone hmm' ((hprobe m' (by omega)).mp ht))
-  unfold maxOpt
-  dsimp only
-  set k := lowerBound (probe x) 0 (S.bound x + 1)
-  refine ⟨?_, fun v hv => ?_⟩
-  · split_ifs with hk0
-    · exact iff_of_true rfl fun ⟨w, hw⟩ => Bool.noConfusion
-        (((hprobe 0 (Nat.zero_le _)).mpr ⟨w, hw, Nat.zero_le _⟩).symm.trans
-          (hfalse 0 (by omega) (by omega)))
-    · refine ⟨by simp, fun hno => ?_⟩
-      obtain ⟨w, hw, -⟩ := (hprobe 0 (Nat.zero_le _)).mp (htrue 0 (Nat.zero_le _) (by omega))
-      exact hno ⟨w, hw⟩
-  · split_ifs at hv with hk0
-    rcases Option.some.inj hv with rfl
-    refine ⟨by omega, (hprobe (k - 1) (by omega)).mp (htrue (k - 1) (Nat.zero_le _) (by omega)),
-      fun w hw => ?_⟩
-    by_contra! hgt
-    have := S.score_le_bound x w hw
-    exact Bool.noConfusion
-      (((hprobe k (by omega)).mpr ⟨w, hw, by omega⟩).symm.trans (hfalse k le_rfl (by omega)))
+  dsimp only [maxOpt]
+  split_ifs with hk0
+  · simpa only [true_iff, reduceCtorEq, IsEmpty.forall_iff, implies_true, and_true] using
+      fun ⟨w, hw⟩ =>
+      Bool.false_ne_true <| (hfalse 0 (by omega) (by omega)).symm.trans
+        ((hprobe 0 (Nat.zero_le _)).mpr ⟨w, hw, Nat.zero_le _⟩)
+  · simpa only [reduceCtorEq, false_iff, Option.some.injEq, forall_eq'] using
+      ⟨fun hno => ((hprobe 0 (Nat.zero_le _)).mp (htrue 0 (Nat.zero_le _) (by omega))).elim
+          fun w h => hno ⟨w, h.1⟩,
+        by omega, (hprobe _ (by omega)).mp (htrue _ (Nat.zero_le _) (by omega)),
+        fun w hw => Nat.le_of_not_lt fun hgt => by
+          have := S.score_le_bound x w hw
+          exact Bool.false_ne_true <| (hfalse _ le_rfl (by omega)).symm.trans
+            ((hprobe _ (by omega)).mpr ⟨w, hw, by omega⟩)⟩
 
 /-- Pure recovery of both the maximum score and an optimal witness by running `maxOpt` and invoking
 `findWitness` once at the optimal threshold. -/
@@ -466,15 +418,12 @@ theorem maxOptWitness_spec {probe : α → ℕ → Bool} {findWitness : α → �
           S.score x sol.witness = sol.optValue ∧
           ∀ w, S.valid x w → S.score x w ≤ sol.optValue := by
   obtain ⟨hnone, hsome⟩ := S.maxOpt_spec hprobe
-  unfold maxOptWitness
   cases hm : S.maxOpt probe x with
-  | none =>
-    simp only [true_iff, reduceCtorEq, IsEmpty.forall_iff, implies_true, and_true]
-    exact hnone.mp hm
+  | none => simp [maxOptWitness, hm, hnone.mp hm]
   | some v =>
     obtain ⟨hv_le, hat, hmax⟩ := hsome v hm
     obtain ⟨hvw, hvsc⟩ := hwit v hv_le hat
-    simp only [reduceCtorEq, false_iff, Option.some.injEq, forall_eq']
+    simp only [maxOptWitness, hm, reduceCtorEq, false_iff, Option.some.injEq, forall_eq']
     exact ⟨fun hno => hno ⟨_, hvw⟩, hv_le, hvw, le_antisymm (hmax _ hvw) hvsc, hmax⟩
 
 /-- Query-monad maximization program on `[0, S.bound x + 1)` over `ProbeQuery`. -/
@@ -508,7 +457,7 @@ query (`countInr`, `0` when infeasible). -/
         (fun _ q => oracle (.inr (.find q))) x := by
   simp only [maxOptWitnessQ, maxOptWitness, maxOpt, FreeM.eval_bind, eval_lowerBoundBy,
     FreeM.eval_lift]
-  split_ifs <;> simp only [FreeM.eval_pure, FreeM.eval_map, FreeM.eval_lift]
+  split_ifs <;> simp
 
 /-- Exact witness-query count of `maxOptWitnessQ`: `1` when a valid witness is returned
 (`eval = some _`), and `0` when infeasible (`eval = none`). -/
@@ -516,46 +465,14 @@ query (`countInr`, `0` when infeasible). -/
     (x : α) :
     SumQuery.countInr oracle (S.maxOptWitnessQ x) =
       if ((S.maxOptWitnessQ x).eval oracle).isSome then 1 else 0 := by
-  have hinr_bisect : SumQuery.countInr oracle
+  have hinr0 : SumQuery.countInr oracle
       (lowerBoundBy (fun q => SumQuery.liftInl (.probe q)) 0 (S.bound x + 1)) = 0 :=
-    Nat.eq_zero_of_le_zero <| by
-      simpa only [SumQuery.countInr, zero_mul] using
-        cost_lowerBoundBy_le oracle SumQuery.weightInr
-          (fun q => SumQuery.liftInl (.probe q)) (c := 0) (lo := 0) (hi := S.bound x + 1)
-          fun _ _ _ => by simp only [FreeM.cost_lift, SumQuery.weightInr, le_rfl]
+    Nat.eq_zero_of_le_zero <| (cost_lowerBoundBy_le oracle SumQuery.weightInr _ (c := 0)
+      fun _ _ _ => le_rfl).trans_eq (zero_mul _)
   simp only [maxOptWitnessQ, SumQuery.countInr_bind, FreeM.eval_bind, eval_lowerBoundBy,
-    FreeM.eval_lift, hinr_bisect, zero_add]
-  by_cases hk : lowerBound (fun m => oracle (.inl (.probe m))) 0 (S.bound x + 1) = 0
-  · simp only [hk, ↓reduceIte, SumQuery.countInr_pure, FreeM.eval_pure, Option.isSome_none,
-      Bool.false_eq_true]
-  · simp only [hk, ↓reduceIte, SumQuery.countInr_map, SumQuery.countInr_liftInr, FreeM.eval_map,
-      FreeM.eval_lift, Option.isSome_some]
-
-/-- **Query-complexity bounds for `maxOptWitnessQ`**: at most `Nat.log 2 (S.bound x + 1) + 1`
-threshold decision queries (`countInl`), at most `1` witness query (`countInr`), and at most
-`Nat.log 2 (S.bound x + 1) + 2` total queries. -/
-theorem maxOptWitnessQ_query_bounds (oracle : {ι : Type} → ThresholdWitnessQuery β ι → ι)
-    (x : α) :
-    SumQuery.countInl oracle (S.maxOptWitnessQ x) ≤ Nat.log 2 (S.bound x + 1) + 1 ∧
-      SumQuery.countInr oracle (S.maxOptWitnessQ x) ≤ 1 ∧
-      (S.maxOptWitnessQ x).countQueries oracle ≤ Nat.log 2 (S.bound x + 1) + 2 := by
-  have hinl_bisect : SumQuery.countInl oracle
-      (lowerBoundBy (fun q => SumQuery.liftInl (.probe q)) 0 (S.bound x + 1)) ≤
-      Nat.log 2 (S.bound x + 1) + 1 := by
-    simpa only [SumQuery.countInl, one_mul, Nat.sub_zero] using
-      cost_lowerBoundBy_le oracle SumQuery.weightInl
-        (fun q => SumQuery.liftInl (.probe q)) (c := 1) (lo := 0) (hi := S.bound x + 1)
-        fun _ _ _ => by simp only [FreeM.cost_lift, SumQuery.weightInl, le_rfl]
-  have hinl : SumQuery.countInl oracle (S.maxOptWitnessQ x) ≤ Nat.log 2 (S.bound x + 1) + 1 := by
-    simp only [maxOptWitnessQ, SumQuery.countInl_bind, eval_lowerBoundBy, FreeM.eval_lift]
-    split_ifs <;>
-      simp only [SumQuery.countInl_pure, SumQuery.countInl_map, SumQuery.countInl_liftInr,
-        add_zero, hinl_bisect]
-  have hinr : SumQuery.countInr oracle (S.maxOptWitnessQ x) ≤ 1 := by
-    rw [S.countInr_maxOptWitnessQ oracle x]
-    split_ifs <;> omega
-  have htot := SumQuery.countInl_add_countInr oracle (S.maxOptWitnessQ x)
-  exact ⟨hinl, hinr, by omega⟩
+    FreeM.eval_lift, hinr0, zero_add]
+  by_cases hk : lowerBound (fun m => oracle (.inl (.probe m))) 0 (S.bound x + 1) = 0 <;>
+    simp [hk, SumQuery.countInr_pure, SumQuery.countInr_map, SumQuery.countInr_liftInr]
 
 /-- **Weighted query-cost bound for `maxOptWitnessQ`**: if decision probes at `q ≤ S.bound x` have
 weight at most `cp` and witness queries at `q ≤ S.bound x` have weight at most `cw`, then
@@ -566,23 +483,34 @@ theorem cost_maxOptWitnessQ_le (oracle : {ι : Type} → ThresholdWitnessQuery �
     (hcw : ∀ q, q ≤ S.bound x → weight (.inr (.find q)) ≤ cw) :
     (S.maxOptWitnessQ x).cost oracle weight ≤
       cp * (Nat.log 2 (S.bound x + 1) + 1) + cw := by
-  have hbase : (lowerBoundBy (fun q => SumQuery.liftInl (.probe q)) 0 (S.bound x + 1)).cost
-      oracle weight ≤ cp * (Nat.log 2 (S.bound x + 1) + 1) := by
-    simpa only [Nat.sub_zero] using
-      cost_lowerBoundBy_le oracle weight (fun q => SumQuery.liftInl (.probe q))
-        (c := cp) (lo := 0) (hi := S.bound x + 1) fun m _ hm => by
-        simpa only [FreeM.cost_lift] using hcp m (by omega)
-  simp only [maxOptWitnessQ, FreeM.cost_bind, eval_lowerBoundBy, FreeM.eval_lift]
+  have hbase := cost_lowerBoundBy_le oracle weight (fun q => SumQuery.liftInl (.probe q))
+    (c := cp) (lo := 0) (hi := S.bound x + 1) fun m _ hm => by
+    simpa only [FreeM.cost_lift] using hcp m (by omega)
+  have hk_hi := (lowerBound_bounds (fun m => oracle (.inl (.probe m))) 0 (S.bound x + 1)).2
+  simp only [maxOptWitnessQ, FreeM.cost_bind, eval_lowerBoundBy, FreeM.eval_lift,
+    Nat.sub_zero] at hbase ⊢
   set k := lowerBound (fun m => oracle (.inl (.probe m))) 0 (S.bound x + 1)
-  have hk_hi : k ≤ S.bound x + 1 := by
-    have := (lowerBound_bounds (fun m => oracle (.inl (.probe m))) 0 (S.bound x + 1)).2
-    omega
   split_ifs with hk0
-  · simp only [FreeM.cost_pure, add_zero]
-    omega
-  · simp only [FreeM.cost_map, FreeM.cost_lift]
-    have hw := hcw (k - 1) (by omega)
-    omega
+  · simp only [FreeM.cost_pure, add_zero]; omega
+  · have := hcw (k - 1) (by omega)
+    simp only [FreeM.cost_map, FreeM.cost_lift]; omega
+
+/-- **Query-complexity bounds for `maxOptWitnessQ`**: at most `Nat.log 2 (S.bound x + 1) + 1`
+threshold decision queries (`countInl`), at most `1` witness query (`countInr`), and at most
+`Nat.log 2 (S.bound x + 1) + 2` total queries. -/
+theorem maxOptWitnessQ_query_bounds (oracle : {ι : Type} → ThresholdWitnessQuery β ι → ι)
+    (x : α) :
+    SumQuery.countInl oracle (S.maxOptWitnessQ x) ≤ Nat.log 2 (S.bound x + 1) + 1 ∧
+      SumQuery.countInr oracle (S.maxOptWitnessQ x) ≤ 1 ∧
+      (S.maxOptWitnessQ x).countQueries oracle ≤ Nat.log 2 (S.bound x + 1) + 2 := by
+  have hinl : SumQuery.countInl oracle (S.maxOptWitnessQ x) ≤ Nat.log 2 (S.bound x + 1) + 1 := by
+    simpa only [SumQuery.countInl, one_mul, add_zero] using
+      S.cost_maxOptWitnessQ_le oracle SumQuery.weightInl (cp := 1) (cw := 0)
+        (fun _ _ => le_rfl) (fun _ _ => le_rfl)
+  have hinr : SumQuery.countInr oracle (S.maxOptWitnessQ x) ≤ 1 := by
+    rw [S.countInr_maxOptWitnessQ]; split_ifs <;> omega
+  have := SumQuery.countInl_add_countInr oracle (S.maxOptWitnessQ x)
+  exact ⟨hinl, hinr, by omega⟩
 
 end MaxThresholdSpec
 
@@ -608,9 +536,8 @@ def atMost (x : α) (q : ℕ) : Prop :=
   ∃ w, S.valid x w ∧ S.cost x w ≤ q
 
 theorem atMost_monotone {x : α} {q q' : ℕ} (hle : q ≤ q') (hq : S.atMost x q) :
-    S.atMost x q' := by
-  obtain ⟨w, hw, hc⟩ := hq
-  exact ⟨w, hw, hc.trans hle⟩
+    S.atMost x q' :=
+  hq.imp fun _ h => ⟨h.1, h.2.trans hle⟩
 
 /-- Pure bisection for the exact minimum cost of `x` (or `none` if `x` has no valid witness) by
 bisecting the negated threshold predicate on `[0, S.bound x + 1)`. -/
@@ -627,27 +554,24 @@ theorem minOpt_spec {probe : α → ℕ → Bool} {x : α}
         v ≤ S.bound x ∧ S.atMost x v ∧ ∀ w, S.valid x w → v ≤ S.cost x w := by
   obtain ⟨-, hhi, htrue, hfalse⟩ := lowerBound_spec (fun q => !(probe x q))
     (lo := 0) (hi := S.bound x + 1) fun m m' _ hmm' hm' ht => by
-      simp only [Bool.not_eq_true'] at ht ⊢
-      exact Bool.eq_false_iff.mpr fun hm => Bool.noConfusion
-        (ht.symm.trans ((hprobe m' (by omega)).mpr (S.atMost_monotone hmm'
-          ((hprobe m (by omega)).mp hm))))
-  set k := lowerBound (fun q => !(probe x q)) 0 (S.bound x + 1) with hk_def
-  have hge_k : ∀ w, S.valid x w → k ≤ S.cost x w := fun w hw => Nat.le_of_not_lt fun hlt => by
-    have ht := htrue (S.cost x w) (Nat.zero_le _) hlt
-    simp only [Bool.not_eq_true'] at ht
-    exact Bool.noConfusion
-      (ht.symm.trans ((hprobe _ (S.cost_le_bound x w hw)).mpr ⟨w, hw, le_rfl⟩))
-  unfold minOpt
-  dsimp only
-  rw [← hk_def]
+      have := hprobe m (by omega)
+      have := hprobe m' (by omega)
+      have := S.atMost_monotone (x := x) hmm'
+      grind
+  have hge_k : ∀ w, S.valid x w →
+      lowerBound (fun q => !(probe x q)) 0 (S.bound x + 1) ≤ S.cost x w :=
+    fun w hw => Nat.le_of_not_lt fun hlt => by
+      have := htrue (S.cost x w) (Nat.zero_le _) hlt
+      have := (hprobe _ (S.cost_le_bound x w hw)).mpr ⟨w, hw, le_rfl⟩
+      grind
+  dsimp only [minOpt]
   split_ifs with hle
-  · have hf := hfalse k le_rfl (by omega)
-    simp only [Bool.not_eq_false'] at hf
-    obtain ⟨w₀, hw₀, hcw₀⟩ := (hprobe k hle).mp hf
-    simp only [false_iff, Option.some.injEq, forall_eq']
-    exact ⟨fun hne => hne ⟨w₀, hw₀⟩, hle, ⟨w₀, hw₀, hcw₀⟩, hge_k⟩
-  · simp only [true_iff, IsEmpty.forall_iff, implies_true, and_true]
-    exact fun ⟨w, hw⟩ => absurd (le_trans (hge_k w hw) (S.cost_le_bound x w hw)) hle
+  · have := hfalse _ le_rfl (by omega)
+    obtain ⟨w₀, hw₀, hcw₀⟩ := (hprobe _ hle).mp (by grind)
+    simpa only [false_iff, Option.some.injEq, forall_eq'] using
+      ⟨fun hne => hne ⟨w₀, hw₀⟩, hle, ⟨w₀, hw₀, hcw₀⟩, hge_k⟩
+  · simpa only [true_iff, IsEmpty.forall_iff, implies_true, and_true] using
+      fun ⟨w, hw⟩ => absurd (le_trans (hge_k w hw) (S.cost_le_bound x w hw)) hle
 
 /-- Pure recovery of both the minimum cost and an optimal witness. -/
 @[expose] def minOptWitness (probe : α → ℕ → Bool) (findWitness : α → ℕ → β) (x : α) :
@@ -667,15 +591,12 @@ theorem minOptWitness_spec {probe : α → ℕ → Bool} {findWitness : α → �
           S.cost x sol.witness = sol.optValue ∧
           ∀ w, S.valid x w → sol.optValue ≤ S.cost x w := by
   obtain ⟨hnone, hsome⟩ := S.minOpt_spec hprobe
-  unfold minOptWitness
   cases hm : S.minOpt probe x with
-  | none =>
-    simp only [true_iff, reduceCtorEq, IsEmpty.forall_iff, implies_true, and_true]
-    exact hnone.mp hm
+  | none => simp [minOptWitness, hm, hnone.mp hm]
   | some v =>
     obtain ⟨hv_le, hat, hmin⟩ := hsome v hm
     obtain ⟨hvw, hvsc⟩ := hwit v hv_le hat
-    simp only [reduceCtorEq, false_iff, Option.some.injEq, forall_eq']
+    simp only [minOptWitness, hm, reduceCtorEq, false_iff, Option.some.injEq, forall_eq']
     exact ⟨fun hno => hno ⟨_, hvw⟩, hv_le, hvw, le_antisymm hvsc (hmin _ hvw), hmin⟩
 
 /-- Query-monad minimization program on `[0, S.bound x + 1)` over `ProbeQuery`. -/
@@ -692,8 +613,7 @@ theorem countQueries_minOptQ_le (oracle : {ι : Type} → ProbeQuery ι → ι) 
     (S.minOptQ x).countQueries oracle ≤ Nat.log 2 (S.bound x + 1) + 1 := by
   simpa only [minOptQ, FreeM.countQueries_map, one_mul, Nat.sub_zero] using
     countQueries_lowerBoundBy_le oracle (fun q => Bool.not <$> ProbeQuery.ask q)
-      (c := 1) (lo := 0) (hi := S.bound x + 1) fun _ _ _ => by
-      simp only [FreeM.countQueries_map, FreeM.countQueries_lift, le_rfl]
+      (c := 1) (lo := 0) (hi := S.bound x + 1) fun _ _ _ => le_rfl
 
 /-- Query-monad minimization with witness recovery over `ThresholdWitnessQuery β`: makes at most
 `Nat.log 2 (S.bound x + 1) + 1` threshold decision queries (`countInl`) and at most `1` witness
@@ -712,7 +632,7 @@ query (`countInr`, `0` when infeasible). -/
         (fun _ q => oracle (.inr (.find q))) x := by
   simp only [minOptWitnessQ, minOptWitness, minOpt, FreeM.eval_bind, eval_lowerBoundBy,
     FreeM.eval_map, FreeM.eval_lift]
-  split_ifs <;> simp only [FreeM.eval_map, FreeM.eval_lift, FreeM.eval_pure]
+  split_ifs <;> simp
 
 /-- Exact witness-query count of `minOptWitnessQ`: `1` when a valid witness is returned
 (`eval = some _`), and `0` when infeasible (`eval = none`). -/
@@ -720,49 +640,14 @@ query (`countInr`, `0` when infeasible). -/
     (x : α) :
     SumQuery.countInr oracle (S.minOptWitnessQ x) =
       if ((S.minOptWitnessQ x).eval oracle).isSome then 1 else 0 := by
-  have hinr_bisect : SumQuery.countInr oracle
+  have hinr0 : SumQuery.countInr oracle
       (lowerBoundBy (fun q => Bool.not <$> SumQuery.liftInl (.probe q)) 0 (S.bound x + 1)) = 0 :=
-    Nat.eq_zero_of_le_zero <| by
-      simpa only [SumQuery.countInr, zero_mul] using
-        cost_lowerBoundBy_le oracle SumQuery.weightInr
-          (fun q => Bool.not <$> SumQuery.liftInl (.probe q))
-          (c := 0) (lo := 0) (hi := S.bound x + 1) fun _ _ _ => by
-          simp only [FreeM.cost_map, FreeM.cost_lift, SumQuery.weightInr, le_rfl]
+    Nat.eq_zero_of_le_zero <| (cost_lowerBoundBy_le oracle SumQuery.weightInr _ (c := 0)
+      fun _ _ _ => le_rfl).trans_eq (zero_mul _)
   simp only [minOptWitnessQ, SumQuery.countInr_bind, FreeM.eval_bind, eval_lowerBoundBy,
-    FreeM.eval_map, FreeM.eval_lift, hinr_bisect, zero_add]
-  by_cases hk : lowerBound (fun m => !oracle (.inl (.probe m))) 0 (S.bound x + 1) ≤ S.bound x
-  · simp only [hk, ↓reduceIte, SumQuery.countInr_map, SumQuery.countInr_liftInr, FreeM.eval_map,
-      FreeM.eval_lift, Option.isSome_some]
-  · simp only [hk, ↓reduceIte, SumQuery.countInr_pure, FreeM.eval_pure, Option.isSome_none,
-      Bool.false_eq_true]
-
-/-- **Query-complexity bounds for `minOptWitnessQ`**: at most `Nat.log 2 (S.bound x + 1) + 1`
-threshold decision queries (`countInl`), at most `1` witness query (`countInr`), and at most
-`Nat.log 2 (S.bound x + 1) + 2` total queries. -/
-theorem minOptWitnessQ_query_bounds (oracle : {ι : Type} → ThresholdWitnessQuery β ι → ι)
-    (x : α) :
-    SumQuery.countInl oracle (S.minOptWitnessQ x) ≤ Nat.log 2 (S.bound x + 1) + 1 ∧
-      SumQuery.countInr oracle (S.minOptWitnessQ x) ≤ 1 ∧
-      (S.minOptWitnessQ x).countQueries oracle ≤ Nat.log 2 (S.bound x + 1) + 2 := by
-  have hinl_bisect : SumQuery.countInl oracle
-      (lowerBoundBy (fun q => Bool.not <$> SumQuery.liftInl (.probe q)) 0 (S.bound x + 1)) ≤
-      Nat.log 2 (S.bound x + 1) + 1 := by
-    simpa only [SumQuery.countInl, one_mul, Nat.sub_zero] using
-      cost_lowerBoundBy_le oracle SumQuery.weightInl
-        (fun q => Bool.not <$> SumQuery.liftInl (.probe q))
-        (c := 1) (lo := 0) (hi := S.bound x + 1) fun _ _ _ => by
-        simp only [FreeM.cost_map, FreeM.cost_lift, SumQuery.weightInl, le_rfl]
-  have hinl : SumQuery.countInl oracle (S.minOptWitnessQ x) ≤ Nat.log 2 (S.bound x + 1) + 1 := by
-    simp only [minOptWitnessQ, SumQuery.countInl_bind, eval_lowerBoundBy, FreeM.eval_map,
-      FreeM.eval_lift]
-    split_ifs <;>
-      simp only [SumQuery.countInl_pure, SumQuery.countInl_map, SumQuery.countInl_liftInr,
-        add_zero, hinl_bisect]
-  have hinr : SumQuery.countInr oracle (S.minOptWitnessQ x) ≤ 1 := by
-    rw [S.countInr_minOptWitnessQ oracle x]
-    split_ifs <;> omega
-  have htot := SumQuery.countInl_add_countInr oracle (S.minOptWitnessQ x)
-  exact ⟨hinl, hinr, by omega⟩
+    FreeM.eval_map, FreeM.eval_lift, hinr0, zero_add]
+  by_cases hk : lowerBound (fun m => !oracle (.inl (.probe m))) 0 (S.bound x + 1) ≤ S.bound x <;>
+    simp [hk, SumQuery.countInr_pure, SumQuery.countInr_map, SumQuery.countInr_liftInr]
 
 /-- **Weighted query-cost bound for `minOptWitnessQ`**: if decision probes at `q ≤ S.bound x` have
 weight at most `cp` and witness queries at `q ≤ S.bound x` have weight at most `cw`, then
@@ -773,20 +658,32 @@ theorem cost_minOptWitnessQ_le (oracle : {ι : Type} → ThresholdWitnessQuery �
     (hcw : ∀ q, q ≤ S.bound x → weight (.inr (.find q)) ≤ cw) :
     (S.minOptWitnessQ x).cost oracle weight ≤
       cp * (Nat.log 2 (S.bound x + 1) + 1) + cw := by
-  have hbase : (lowerBoundBy (fun q => Bool.not <$> SumQuery.liftInl (.probe q))
-      0 (S.bound x + 1)).cost oracle weight ≤ cp * (Nat.log 2 (S.bound x + 1) + 1) := by
-    simpa only [Nat.sub_zero] using
-      cost_lowerBoundBy_le oracle weight
-        (fun q => Bool.not <$> SumQuery.liftInl (.probe q))
-        (c := cp) (lo := 0) (hi := S.bound x + 1) fun m _ hm => by
-        simpa only [FreeM.cost_map, FreeM.cost_lift] using hcp m (by omega)
-  simp only [minOptWitnessQ, FreeM.cost_bind, eval_lowerBoundBy, FreeM.eval_map, FreeM.eval_lift]
+  have hbase := cost_lowerBoundBy_le oracle weight
+    (fun q => Bool.not <$> SumQuery.liftInl (.probe q)) (c := cp) (lo := 0) (hi := S.bound x + 1)
+    fun m _ hm => by simpa only [FreeM.cost_map, FreeM.cost_lift] using hcp m (by omega)
+  simp only [minOptWitnessQ, FreeM.cost_bind, eval_lowerBoundBy, FreeM.eval_map,
+    FreeM.eval_lift, Nat.sub_zero] at hbase ⊢
   split_ifs with hle
-  · simp only [FreeM.cost_map, FreeM.cost_lift]
-    have hw := hcw _ hle
-    omega
-  · simp only [FreeM.cost_pure, add_zero]
-    omega
+  · have := hcw _ hle
+    simp only [FreeM.cost_map, FreeM.cost_lift]; omega
+  · simp only [FreeM.cost_pure, add_zero]; omega
+
+/-- **Query-complexity bounds for `minOptWitnessQ`**: at most `Nat.log 2 (S.bound x + 1) + 1`
+threshold decision queries (`countInl`), at most `1` witness query (`countInr`), and at most
+`Nat.log 2 (S.bound x + 1) + 2` total queries. -/
+theorem minOptWitnessQ_query_bounds (oracle : {ι : Type} → ThresholdWitnessQuery β ι → ι)
+    (x : α) :
+    SumQuery.countInl oracle (S.minOptWitnessQ x) ≤ Nat.log 2 (S.bound x + 1) + 1 ∧
+      SumQuery.countInr oracle (S.minOptWitnessQ x) ≤ 1 ∧
+      (S.minOptWitnessQ x).countQueries oracle ≤ Nat.log 2 (S.bound x + 1) + 2 := by
+  have hinl : SumQuery.countInl oracle (S.minOptWitnessQ x) ≤ Nat.log 2 (S.bound x + 1) + 1 := by
+    simpa only [SumQuery.countInl, one_mul, add_zero] using
+      S.cost_minOptWitnessQ_le oracle SumQuery.weightInl (cp := 1) (cw := 0)
+        (fun _ _ => le_rfl) (fun _ _ => le_rfl)
+  have hinr : SumQuery.countInr oracle (S.minOptWitnessQ x) ≤ 1 := by
+    rw [S.countInr_minOptWitnessQ]; split_ifs <;> omega
+  have := SumQuery.countInl_add_countInr oracle (S.minOptWitnessQ x)
+  exact ⟨hinl, hinr, by omega⟩
 
 end MinThresholdSpec
 
@@ -809,16 +706,15 @@ theorem bind_with {α β γ : Type} {A : Set (List Bool)} {r₁ r₂ midLen : �
     (hmid : ∀ a, (encProd input middle (a, f a)).length ≤ midLen (input a).length) :
     ComputableInPolyTimeWithOracleQueries A (fun n => r₁ n + r₂ (midLen n))
       (fun a => g a (f a)) input output := by
-  obtain ⟨p₁, hp₁_cert, hp₁⟩ := hf
-  obtain ⟨p₂, hp₂_cert, hp₂⟩ := hg
-  refine ⟨fun a => p₁ a >>= fun b => p₂ (a, b), ?_, fun a => ⟨?_, ?_⟩⟩
-  · simpa only [OracleComp.interpret_bind] using hp₁_cert.bind_with hp₂_cert
-  · rw [OracleComp.interpret_bind]
-    change OracleComp.interpret (m := Id) (languageOracle A)
-      (p₂ (a, OracleComp.interpret (m := Id) (languageOracle A) (p₁ a))) = g a (f a)
-    rw [(hp₁ a).1, (hp₂ (a, f a)).1]
-  · rw [OracleComp.queriesWith_bind, List.length_append, (hp₁ a).1]
-    exact Nat.add_le_add (hp₁ a).2 ((hp₂ (a, f a)).2.trans (hr₂ (hmid a)))
+  obtain ⟨p₁, hc₁, hp₁⟩ := hf
+  obtain ⟨p₂, hc₂, hp₂⟩ := hg
+  refine ⟨fun a => p₁ a >>= fun b => p₂ (a, b),
+    by simpa only [OracleComp.interpret_bind] using hc₁.bind_with hc₂, fun a =>
+      ⟨by
+        erw [OracleComp.interpret_bind, (hp₁ a).1]
+        exact (hp₂ (a, f a)).1, by
+        rw [OracleComp.queriesWith_bind, List.length_append, (hp₁ a).1]
+        exact Nat.add_le_add (hp₁ a).2 ((hp₂ (a, f a)).2.trans (hr₂ (hmid a)))⟩⟩
 
 /-- Preprocess the input of a query-bounded oracle computation when the preprocessing map stretches
 encoded lengths by at most `stretch`. -/
@@ -855,17 +751,23 @@ def bisectProgram {α : Type} (req : α → ℕ → List Bool) (lo hi : α → �
   BisectInterval.lo <$>
     OracleComp.iterate ((hi a - lo a).size) (bisectStepProgram req a) ⟨lo a, hi a⟩
 
+private theorem interpret_id_bisectStepProgram {α : Type} (answer : Unit × List Bool → List Bool)
+    (req : α → ℕ → List Bool) (a : α) (iv : BisectInterval) :
+    OracleComp.interpret (m := Id) answer (bisectStepProgram req a iv) =
+      bisectStep (fun m => OracleComp.interpret (m := Id) answer (queryBit (req a m))) iv := by
+  unfold bisectStepProgram bisectStep
+  split_ifs
+  · exact OracleComp.interpret_map ..
+  · rfl
+
 open Classical in
 /-- Against `languageOracle A`, one step of `bisectStepProgram` is `bisectStep`. -/
 theorem interpret_bisectStepProgram {α : Type} (A : Set (List Bool)) (req : α → ℕ → List Bool)
     (a : α) (iv : BisectInterval) :
     OracleComp.interpret (m := Id) (languageOracle A) (bisectStepProgram req a iv) =
       bisectStep (fun m => decide (req a m ∈ A)) iv := by
-  unfold bisectStepProgram bisectStep
-  split_ifs
-  · rw [OracleComp.interpret_map, interpret_queryBit]
-    rfl
-  · rfl
+  rw [interpret_id_bisectStepProgram]
+  simp only [interpret_queryBit]
 
 open Classical in
 /-- Against `languageOracle A`, `bisectProgram` computes
@@ -875,10 +777,8 @@ theorem interpret_bisectProgram {α : Type} (A : Set (List Bool)) (req : α → 
     OracleComp.interpret (m := Id) (languageOracle A) (bisectProgram req lo hi a) =
       ((bisectStep (fun m => decide (req a m ∈ A)))^[(hi a - lo a).size] ⟨lo a, hi a⟩).lo := by
   rw [bisectProgram, OracleComp.interpret_map, OracleComp.interpret_id_iterate]
-  have hfun : (fun iv => OracleComp.interpret (m := Id) (languageOracle A)
-      (bisectStepProgram req a iv)) = bisectStep (fun m => decide (req a m ∈ A)) :=
-    funext (interpret_bisectStepProgram A req a)
-  exact congrArg (fun f => (f^[(hi a - lo a).size] ⟨lo a, hi a⟩).lo) hfun
+  exact congrArg (fun f => (f^[(hi a - lo a).size] ⟨lo a, hi a⟩).lo)
+    (funext (interpret_bisectStepProgram A req a))
 
 /-- `bisectProgram` makes at most `(hi a - lo a).size` requests (hence at most
 `Nat.log 2 (hi a - lo a) + 1`). -/
@@ -886,12 +786,9 @@ theorem length_queriesWith_bisectProgram_le {α : Type}
     (answer : Unit × List Bool → List Bool) (req : α → ℕ → List Bool) (lo hi : α → ℕ) (a : α) :
     (OracleComp.queriesWith answer (bisectProgram req lo hi a)).length ≤ (hi a - lo a).size := by
   rw [bisectProgram, OracleComp.queriesWith_map]
-  have hstep : ∀ iv, (OracleComp.queriesWith answer (bisectStepProgram req a iv)).length ≤ 1 := by
-    intro iv
-    unfold bisectStepProgram
-    split_ifs <;> simp
-  simpa using OracleComp.length_queriesWith_iterate_le answer hstep ((hi a - lo a).size)
-    ⟨lo a, hi a⟩
+  simpa using OracleComp.length_queriesWith_iterate_le answer (step := bisectStepProgram req a)
+    (r := 1) (fun iv => by unfold bisectStepProgram; split_ifs <;> simp)
+    ((hi a - lo a).size) ⟨lo a, hi a⟩
 
 /-- Every word queried by `bisectProgram` is `req a m` for a midpoint `lo a ≤ m < hi a`. -/
 theorem mem_queriesWith_bisectProgram {α : Type}
@@ -900,26 +797,18 @@ theorem mem_queriesWith_bisectProgram {α : Type}
     (hq : q ∈ OracleComp.queriesWith answer (bisectProgram req lo hi a)) :
     ∃ m, lo a ≤ m ∧ m < hi a ∧ q = ((), req a m) := by
   rw [bisectProgram, OracleComp.queriesWith_map] at hq
-  obtain ⟨iv, ⟨hlo, hhi⟩, hq_step⟩ := Cslib.OracleComp.mem_queriesWith_iterate answer
+  obtain ⟨iv, ⟨hlo, hhi⟩, hstep⟩ := Cslib.OracleComp.mem_queriesWith_iterate answer
     (inv := fun iv : BisectInterval => lo a ≤ iv.lo ∧ (iv.lo < iv.hi → iv.hi ≤ hi a))
-    ⟨le_rfl, fun _ => le_rfl⟩
-    (fun iv ⟨hlo, hhi⟩ => by
-      unfold bisectStepProgram
-      split_ifs with hlt
-      · have hhi' := hhi hlt
-        rw [OracleComp.interpret_map]
-        cases (OracleComp.interpret (m := Id) answer
-          (queryBit (req a ((iv.lo + iv.hi) / 2))) : Bool) <;>
-          refine ⟨by dsimp [Functor.map]; omega, fun _ => by dsimp [Functor.map]; omega⟩
-      · exact ⟨hlo, hhi⟩) hq
-  unfold bisectStepProgram at hq_step
-  split_ifs at hq_step with hlt
+    ⟨le_rfl, fun _ => le_rfl⟩ (fun iv ⟨h1, h3⟩ => by
+      rw [interpret_id_bisectStepProgram, bisectStep]
+      split_ifs <;> grind) hq
+  unfold bisectStepProgram at hstep
+  split_ifs at hstep with hlt
   · simp only [queryBit, OracleComp.queriesWith_map, OracleComp.queriesWith_query,
-      List.mem_singleton] at hq_step
-    exact ⟨(iv.lo + iv.hi) / 2, by omega, by have := hhi hlt; omega, hq_step⟩
-  · simp at hq_step
+      List.mem_singleton] at hstep
+    exact ⟨(iv.lo + iv.hi) / 2, by omega, by have := hhi hlt; omega, hstep⟩
+  · simp at hstep
 
-open ComputableInPolyTime in
 private theorem isOraclePPTOn_bisectStepProgram {α : Type} {encA : α ↪ List Bool}
     {req : α → ℕ → List Bool}
     (hreq : ComputableInPolyTime (fun q : OracleThresholdQuery α => req q.inst q.target)
@@ -929,37 +818,18 @@ private theorem isOraclePPTOn_bisectStepProgram {α : Type} {encA : α ↪ List 
         (bisectStepProgram req pair.1 pair.2)) := by
   have hmid : ComputableInPolyTime (fun p : α × BisectInterval => (p.2.lo + p.2.hi) / 2)
       (encProd encA encBisectInterval) encNat :=
-    (binary_shiftRight' (binary_add' (encBisectInterval_lo_polyTime (snd _ _))
-      (encBisectInterval_hi_polyTime (snd _ _))) (const 1)).of_enc_eq fun _ => by
-      rw [Nat.shiftRight_eq_div_pow, pow_one]
-  have hword : ComputableInPolyTime
-      (fun p : α × BisectInterval => req p.1 ((p.2.lo + p.2.hi) / 2))
-      (encProd encA encBisectInterval) encBits :=
-    hreq.comp (encOracleThresholdQuery_mk_polyTime (fst _ _) hmid)
-  have hcond : ComputableInPolyTime (fun p : α × BisectInterval => decide (p.2.lo < p.2.hi))
-      (encProd encA encBisectInterval) encBool :=
-    binary_lt' (encBisectInterval_lo_polyTime (snd _ _)) (encBisectInterval_hi_polyTime (snd _ _))
-  have hmid' := hmid.comp (fst (encProd encA encBisectInterval) encBool)
-  have hbranch : ComputableInPolyTime
-      (fun p : (α × BisectInterval) × Bool =>
-        let mid := (p.1.2.lo + p.1.2.hi) / 2
-        if p.2 then BisectInterval.mk (mid + 1) p.1.2.hi else ⟨p.1.2.lo, mid⟩)
-      (encProd (encProd encA encBisectInterval) encBool) encBisectInterval :=
-    (ite' (snd _ _)
-      (encBisectInterval_mk_polyTime (binary_add' hmid' (const 1))
-        (encBisectInterval_hi_polyTime ((snd _ _).comp (fst _ _))))
-      (encBisectInterval_mk_polyTime
-        (encBisectInterval_lo_polyTime ((snd _ _).comp (fst _ _))) hmid')).of_enc_eq fun p => by
-      cases p.2 <;> rfl
-  have hyes := (isOraclePPTOn_queryBit hword).map_with
-    (f := fun (p : α × BisectInterval) (b : Bool) =>
-      let mid := (p.2.lo + p.2.hi) / 2
-      if b then BisectInterval.mk (mid + 1) p.2.hi else BisectInterval.mk p.2.lo mid)
-    hbranch
-  refine (IsOraclePPTOn.ite (condition := fun p : α × BisectInterval => p.2.lo < p.2.hi)
-    hcond hyes (snd encA encBisectInterval).isOraclePPTOn).congr fun p State oracle s => ?_
-  unfold bisectStepProgram
-  split_ifs <;> simp only [OracleComp.interpret_map, OracleComp.interpret_pure]
+    (by realize_ppt : ComputableInPolyTime (fun p : α × BisectInterval => (p.2.lo + p.2.hi) >>> 1)
+      (encProd encA encBisectInterval) encNat).of_enc_eq fun _ => by
+        simp [Nat.shiftRight_eq_div_pow]
+  have _ := isOraclePPTOn_queryBit (hreq.comp (encOracleThresholdQuery_mk_polyTime (.fst _ _) hmid))
+  refine (show IsOraclePPTOn (encProd encA encBisectInterval) encBisectInterval (fun p =>
+      if p.2.lo < p.2.hi then
+        (fun b => if b then BisectInterval.mk ((p.2.lo + p.2.hi) / 2 + 1) p.2.hi
+          else ⟨p.2.lo, (p.2.lo + p.2.hi) / 2⟩) <$>
+          OracleComp.interpret ProbOracleComp.query (queryBit (req p.1 ((p.2.lo + p.2.hi) / 2)))
+      else pure p.2) by realize_ppt).congr fun _ _ _ _ => by
+    unfold bisectStepProgram
+    split_ifs <;> simp only [OracleComp.interpret_map, OracleComp.interpret_pure]
 
 /-- `bisectProgram` is strict oracle PPT whenever `lo`, `hi`, and the threshold request builder
 `req` are polynomial-time. -/
@@ -971,38 +841,30 @@ theorem isOraclePPTOn_bisectProgram {α : Type} {encA : α ↪ List Bool}
     (hhi : ComputableInPolyTime hi encA encNat) :
     IsOraclePPTOn encA encNat
       (fun a => OracleComp.interpret ProbOracleComp.query (bisectProgram req lo hi a)) := by
-  open ComputableInPolyTime in
   obtain ⟨cL, dL, hlenL⟩ := hlo.polyBounded_length.exists_le
   obtain ⟨cH, dH, hlenH⟩ := hhi.polyBounded_length.exists_le
-  have hsize : PolyBounded (fun a => (encA a).length)
-      (fun a => 4 * (cL * ((encA a).length + 1) ^ dL + cH * ((encA a).length + 1) ^ dH) + 4) := by
-    growth_poly
-  have hit := IsOraclePPTOn.iterateWith_spec (input := encA)
-    (stateEncoding := encBisectInterval)
-    (count := fun a => (hi a - lo a).size)
-    (initial := fun a => BisectInterval.mk (lo a) (hi a))
+  have hit := IsOraclePPTOn.iterateWith_spec (input := encA) (stateEncoding := encBisectInterval)
+    (count := fun a => (hi a - lo a).size) (initial := fun a => BisectInterval.mk (lo a) (hi a))
     (step := fun a iv => OracleComp.interpret ProbOracleComp.query (bisectStepProgram req a iv))
-    (binary_size.comp (binary_sub' hhi hlo)) (encBisectInterval_mk_polyTime hlo hhi)
-    (isOraclePPTOn_bisectStepProgram hreq)
+    (by realize_ppt) (by realize_ppt) (isOraclePPTOn_bisectStepProgram hreq)
     (fun a _ iv => iv.lo ≤ max (lo a) (hi a) ∧ iv.hi ≤ max (lo a) (hi a))
     (fun a => ⟨le_max_left _ _, le_max_right _ _⟩)
     (fun a _ iv _ ⟨h1, h2⟩ next hnext => by
-      unfold bisectStepProgram at hnext; split_ifs at hnext with hlt
+      unfold bisectStepProgram at hnext
+      split_ifs at hnext with hlt
       · rw [OracleComp.interpret_map] at hnext
         obtain ⟨b, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
-        cases b <;> simp only [↓reduceIte, Bool.false_eq_true] <;> exact ⟨by omega, by omega⟩
-      · simp only [OracleComp.interpret_pure] at hnext
-        exact (by simpa [OracleComp.support] using hnext : next = iv) ▸ ⟨h1, h2⟩)
-    hsize
+        cases b <;> exact ⟨by dsimp; omega, by dsimp; omega⟩
+      · exact (by simpa [OracleComp.support] using hnext : next = iv) ▸ ⟨h1, h2⟩)
+    (by growth_poly : PolyBounded (fun a => (encA a).length)
+      (fun a => 4 * (cL * ((encA a).length + 1) ^ dL + cH * ((encA a).length + 1) ^ dH) + 4))
     (fun a _ iv _ ⟨h1, h2⟩ => by
-      have hcap : (encNat (max (lo a) (hi a))).length ≤
-          cL * ((encA a).length + 1) ^ dL + cH * ((encA a).length + 1) ^ dH := by
-        rcases max_choice (lo a) (hi a) with heq | heq <;> rw [heq]
-        · exact (hlenL a).trans (Nat.le_add_right _ _)
-        · exact (hlenH a).trans (Nat.le_add_left _ _)
-      have h1' := (length_encNat_mono h1).trans hcap
-      have h2' := (length_encNat_mono h2).trans hcap
-      simp only [encBisectInterval_apply, encBisectIntervalFields]; enc_len)
+      have hcap := (max_choice (lo a) (hi a)).elim
+        (fun h => h ▸ (hlenL a).trans (Nat.le_add_right _ _))
+        (fun h => h ▸ (hlenH a).trans (Nat.le_add_left _ _))
+      have := (length_encNat_mono h1).trans hcap
+      have := (length_encNat_mono h2).trans hcap
+      enc_len [encBisectInterval_apply, encBisectIntervalFields])
   simpa only [bisectProgram, OracleComp.interpret_map, OracleComp.interpret_iterate] using
     hit.1.map (by fun_prop : ComputableInPolyTime BisectInterval.lo encBisectInterval encNat)
 
@@ -1073,27 +935,24 @@ theorem isVerifier_threshold :
     ∀ a, a ∈ MaxSATThreshold ↔
       ∃ w : List Bool, w.length = Polynomial.X.eval (encMaxSATQuery a).length ∧
       thresholdVerifier (a, w) = true := by
-  refine mem_iff_exists_certificate_of_padding (fun q w _ h => ?_) fun q hq => ?_
-  · simp only [thresholdVerifier, decide_eq_true_eq] at h
-    exact ⟨_, h⟩
-  · obtain ⟨σ, hσ⟩ := hq
-    have hvars : q.formula.vars.length ≤ (encMaxSATQuery q).length := by
-      have h1 := SAT.length_vars_le q.formula
-      simp only [encMaxSATQuery_apply, encMaxSATQueryFields]
-      exact h1.trans (length_le_encProd_left encCNF encNat (q.formula, q.target))
-    refine ⟨q.formula.vars.map σ, by simpa using hvars, fun k => ?_⟩
-    simp only [thresholdVerifier, decide_eq_true_eq]
-    refine hσ.trans (CNF.countP_eval_congr fun v hv => ?_).le
-    exact (SAT.assignment_vars_map_append _ σ _ hv).symm
+  refine mem_iff_exists_certificate_of_padding (fun q w _ h => ⟨_, of_decide_eq_true h⟩)
+    fun q ⟨σ, hσ⟩ => ?_
+  have hvars : q.formula.vars.length ≤ (encMaxSATQuery q).length :=
+    (SAT.length_vars_le q.formula).trans
+      (length_le_encProd_left encCNF encNat (q.formula, q.target))
+  refine ⟨q.formula.vars.map σ, by simpa using hvars, fun k => decide_eq_true ?_⟩
+  exact hσ.trans
+    (CNF.countP_eval_congr fun v hv => (SAT.assignment_vars_map_append _ σ _ hv).symm).le
 
 @[fun_prop]
 theorem computableInPolyTime_thresholdVerifier :
     ComputableInPolyTime thresholdVerifier (encProd encMaxSATQuery encBits) encBool := by
-  open ComputableInPolyTime in
-  have hφ := encMaxSATQuery_formula_polyTime (fst encMaxSATQuery encBits)
-  exact binary_le' (encMaxSATQuery_target_polyTime (fst _ _)) (unary_to_binary.comp
-    (countPWithInput hφ (SAT.computableInPolyTime_clause.comp
-      (((hφ.comp (fst _ _)).prod ((snd _ _).comp (fst _ _))).prod (snd _ _)))))
+  have heq : thresholdVerifier = fun p : MaxSATQuery × List Bool =>
+      decide (p.1.target ≤
+        (p.1.formula.filter (Clause.eval (SAT.assignment p.1.formula p.2))).length) :=
+    funext fun p => by simp only [thresholdVerifier, List.countP_eq_length_filter]
+  rw [heq]
+  realize_ppt
 
 /-- `MaxSATThreshold` belongs to `NP`. -/
 theorem mem_NP_threshold : MaxSATThreshold ∈ NP encMaxSATQuery :=
@@ -1126,29 +985,23 @@ theorem maxClauseScore_spec (φ : CNF ℕ) :
       (∃ σ : ℕ → Bool, φ.countP (Clause.eval σ) = maxClauseScore φ) ∧
       ∀ σ : ℕ → Bool, φ.countP (Clause.eval σ) ≤ maxClauseScore φ := by
   classical
-  set t : ℕ → Bool := fun q => decide (MaxSATQuery.mk φ q ∈ MaxSATThreshold)
-  obtain ⟨hlo, hhi, htrue, hfalse⟩ := lowerBound_spec t (lo := 1) (hi := φ.length + 1)
+  obtain ⟨hlo, hhi, htrue, hfalse⟩ := lowerBound_spec
+    (fun q => decide (MaxSATQuery.mk φ q ∈ MaxSATThreshold)) (lo := 1) (hi := φ.length + 1)
     fun _ _ _ hmm' _ ht => maxSATThreshold_mono φ hmm' ht
-  set k := lowerBound t 1 (φ.length + 1)
-  have hupper (σ : ℕ → Bool) : φ.countP (Clause.eval σ) ≤ k - 1 := by
-    by_contra! hgt
+  set k := lowerBound (fun q => decide (MaxSATQuery.mk φ q ∈ MaxSATThreshold)) 1 (φ.length + 1)
+  have hupper (σ : ℕ → Bool) : φ.countP (Clause.eval σ) ≤ k - 1 := Nat.le_of_not_lt fun hgt => by
     have := List.countP_le_length (l := φ) (p := Clause.eval σ)
-    have hf := hfalse k le_rfl (by omega)
-    simp only [t, decide_eq_false_iff_not, mem_MaxSATThreshold_iff] at hf
-    exact hf ⟨σ, by omega⟩
-  obtain ⟨σ, hσ⟩ : ∃ σ : ℕ → Bool, k - 1 ≤ φ.countP (Clause.eval σ) := by
-    rcases Nat.eq_or_lt_of_le hlo with hk1 | hgt1
-    · exact ⟨fun _ => false, by omega⟩
-    · simpa only [t, decide_eq_true_eq, mem_MaxSATThreshold_iff] using
-        htrue (k - 1) (by omega) (by omega)
+    exact of_decide_eq_false (hfalse k le_rfl (by omega)) ⟨σ, by dsimp; omega⟩
+  obtain ⟨σ, hσ⟩ : ∃ σ : ℕ → Bool, k - 1 ≤ φ.countP (Clause.eval σ) :=
+    (Nat.eq_or_lt_of_le hlo).elim (fun h => ⟨fun _ => false, by omega⟩)
+      fun h => of_decide_eq_true (htrue (k - 1) (by omega) (by omega))
   exact ⟨by change k - 1 ≤ φ.length; omega, ⟨σ, le_antisymm (hupper σ) hσ⟩, hupper⟩
 
 /-- Every declared-range assignment score is below `maxClauseScore φ`, for any declared variable
 count `n`. -/
-theorem optimum_le_maxClauseScore (n : ℕ) (φ : CNF ℕ) : optimum ⟨n, φ⟩ ≤ maxClauseScore φ := by
-  obtain ⟨x, hx⟩ := exists_score_eq_optimum ⟨n, φ⟩
-  rw [← hx]
-  exact (maxClauseScore_spec φ).2.2 (assignment n x)
+theorem optimum_le_maxClauseScore (n : ℕ) (φ : CNF ℕ) : optimum ⟨n, φ⟩ ≤ maxClauseScore φ :=
+  let ⟨x, hx⟩ := exists_score_eq_optimum ⟨n, φ⟩
+  hx ▸ (maxClauseScore_spec φ).2.2 (assignment n x)
 
 /-- When every variable of `φ` is below `n`, the binary-search value `maxClauseScore φ` over
 `ℕ → Bool` equals the declared-variable optimum `MaxSAT.optimum ⟨n, φ⟩` over `BitString n` from
@@ -1156,11 +1009,11 @@ theorem optimum_le_maxClauseScore (n : ℕ) (φ : CNF ℕ) : optimum ⟨n, φ⟩
 `MaxSAT.score`, so the inequality `optimum_le_maxClauseScore` can be strict. -/
 theorem maxClauseScore_eq_optimum {n : ℕ} {φ : CNF ℕ} (hφ : ∀ v ∈ φ.vars, v < n) :
     maxClauseScore φ = optimum ⟨n, φ⟩ := by
-  refine le_antisymm ?_ (optimum_le_maxClauseScore n φ)
   obtain ⟨-, ⟨σ, hσ⟩, -⟩ := maxClauseScore_spec φ
+  refine le_antisymm ?_ (optimum_le_maxClauseScore n φ)
   rw [← hσ]
-  refine le_of_eq_of_le ?_ (score_le_optimum ⟨n, φ⟩ fun i => σ i)
-  exact CNF.countP_eval_congr fun v hv => by simp [assignment, hφ v hv]
+  exact le_of_eq_of_le (CNF.countP_eval_congr fun v hv => by simp [assignment, hφ v hv])
+    (score_le_optimum ⟨n, φ⟩ fun i => σ i)
 
 /-! ### Variable-by-variable witness recovery under partial assignments -/
 
@@ -1182,45 +1035,37 @@ def lookupVar (answers : List (Literal ℕ)) (v : ℕ) : Bool :=
 private theorem lookupVar_eq_of_mem {answers : List (Literal ℕ)}
     (hnodup : (answers.map Prod.fst).Nodup) {v : ℕ} {b : Bool} (hmem : (v, b) ∈ answers) :
     lookupVar answers v = b := by
-  have hlookup : lookupVar answers v =
-      ((answers.find? fun l => l.1 == v).map Prod.snd).getD false := by
-    unfold lookupVar
-    cases answers.find? (fun l => l.1 == v) <;> rfl
-  simp only [hlookup, BEq.comm (b := v), ← List.lookup_eq_map_find?,
+  have h : lookupVar answers v = ((answers.find? fun l => l.1 == v).map Prod.snd).getD false := by
+    unfold lookupVar; cases answers.find? (fun l => l.1 == v) <;> rfl
+  simp only [h, BEq.comm (b := v), ← List.lookup_eq_map_find?,
     (List.lookup_eq_some_iff_mem hnodup).mpr hmem, Option.getD_some]
 
 private theorem countP_eval_eq_satisfiedBy_add_applyPartial {answers : List (Literal ℕ)}
     {σ : ℕ → Bool} (hagree : ∀ l ∈ answers, σ l.1 = l.2) (φ : CNF ℕ) :
     φ.countP (Clause.eval σ) =
       satisfiedBy answers φ + (applyPartial answers φ).countP (Clause.eval σ) := by
+  have hsat (c : Clause ℕ) (h : (c.any fun l => answers.any (· == l)) = true) :
+      Clause.eval σ c = true := by
+    simp only [List.any_eq_true, beq_iff_eq] at h
+    obtain ⟨_, hlc, l, hla, rfl⟩ := h
+    exact (Clause.eval_eq_true_iff σ c).mpr ⟨l, hlc, by simp [hagree l hla]⟩
+  have hfilt (c : Clause ℕ) :
+      Clause.eval σ (c.filter fun l => !answers.any (· == (l.1, !l.2))) = Clause.eval σ c :=
+    Bool.eq_iff_iff.mpr <| by
+      simp only [Clause.eval_eq_true_iff, List.mem_filter, Bool.not_eq_true', List.any_eq_false,
+        beq_iff_eq]
+      exact ⟨fun ⟨l, h, hl⟩ => ⟨l, h.1, hl⟩, fun ⟨l, hlc, hl⟩ => ⟨l, ⟨hlc, fun l' hl'a heq => by
+        have := hagree l' hl'a
+        simp [heq, hl] at this⟩, hl⟩⟩
+  rw [applyPartial, List.countP_map]
+  simp only [Function.comp_def, hfilt, satisfiedBy]
   induction φ with
   | nil => rfl
   | cons c cs ih =>
-    simp only [satisfiedBy, applyPartial] at ih ⊢
-    by_cases hsat : (c.any fun l => answers.any (· == l)) = true
-    · obtain ⟨l, hlc, hla⟩ := List.any_eq_true.mp hsat
-      obtain ⟨l', hl'a, heq⟩ := List.any_eq_true.mp hla
-      obtain rfl : l' = l := beq_iff_eq.mp heq
-      have heval_c : Clause.eval σ c = true := (Clause.eval_eq_true_iff σ c).mpr
-        ⟨l', hlc, by have := hagree l' hl'a; rcases l' with ⟨_, false | true⟩ <;> simp_all⟩
-      rw [List.filter_cons_of_neg
-        (p := fun c : Clause ℕ => !c.any fun l => answers.any (· == l)) (by simp [hsat])]
-      simp only [List.countP_cons, heval_c, hsat, ↓reduceIte]
-      omega
-    · have hsatF : (c.any fun l => answers.any (· == l)) = false := Bool.eq_false_iff.mpr hsat
-      have heval_eq :
-          Clause.eval σ (c.filter fun l => !answers.any (· == (l.1, !l.2))) = Clause.eval σ c := by
-        refine Bool.eq_iff_iff.mpr ?_
-        simp only [Clause.eval_eq_true_iff, List.mem_filter, Bool.not_eq_true', List.any_eq_false]
-        refine ⟨fun ⟨l, ⟨hlc, _⟩, hl⟩ => ⟨l, hlc, hl⟩, fun ⟨l, hlc, hl⟩ => ?_⟩
-        refine ⟨l, ⟨hlc, fun l' hl'a hcontra => ?_⟩, hl⟩
-        obtain rfl : l' = (l.1, !l.2) := beq_iff_eq.mp hcontra
-        have := hagree (l.1, !l.2) hl'a; cases l.2 <;> simp [this] at hl
-      rw [List.filter_cons_of_pos
-        (p := fun c : Clause ℕ => !c.any fun l => answers.any (· == l)) (by simp [hsatF]),
-        List.map_cons]
-      simp only [List.countP_cons, hsatF, Bool.false_eq_true, ↓reduceIte, heval_eq]
-      omega
+    simp only [List.filter_cons, List.countP_cons]
+    cases h : c.any fun l => answers.any (· == l)
+    · simp only [Bool.not_false, Bool.false_eq_true, ↓reduceIte, List.countP_cons]; omega
+    · simp only [hsat c h, Bool.not_true, Bool.false_eq_true, ↓reduceIte]; omega
 
 private theorem not_mem_vars_applyPartial {answers : List (Literal ℕ)} {φ : CNF ℕ} {v : ℕ}
     (hv : v ∈ answers.map Prod.fst) : v ∉ (applyPartial answers φ).vars := by
@@ -1229,12 +1074,11 @@ private theorem not_mem_vars_applyPartial {answers : List (Literal ℕ)} {φ : C
   obtain ⟨_, hc', b', hb'⟩ := CNF.mem_vars.mp hcontra
   simp only [applyPartial, List.mem_map, List.mem_filter, Bool.not_eq_true',
     List.any_eq_false] at hc'
-  obtain ⟨c, ⟨_, hnot_sat⟩, rfl⟩ := hc'
+  obtain ⟨c, ⟨_, hns⟩, rfl⟩ := hc'
   simp only [List.mem_filter, Bool.not_eq_true', List.any_eq_false] at hb'
-  rcases eq_or_ne b b' with rfl | hne
-  · exact hnot_sat (v', b) hb'.1 (List.any_eq_true.mpr ⟨(v', b), hmem, beq_iff_eq.mpr rfl⟩)
-  · refine hb'.2 (v', !b') ?_ (beq_iff_eq.mpr rfl)
-    cases b <;> cases b' <;> simp_all
+  cases b <;> cases b' <;>
+    first | exact hns _ hb'.1 (List.any_eq_true.mpr ⟨_, hmem, beq_iff_eq.mpr rfl⟩)
+          | exact hb'.2 _ hmem (beq_iff_eq.mpr rfl)
 
 /-- Querying `MaxSATThreshold` on `(applyPartial answers φ, target - satisfiedBy answers φ)`
 characterizes whether `answers` extends to a full assignment satisfying at least `target`
@@ -1248,10 +1092,8 @@ theorem mem_MaxSATThreshold_applyPartial_iff {answers : List (Literal ℕ)}
     have hagree : ∀ l ∈ answers, σ l.1 = l.2 := fun ⟨u, b⟩ hm => by
       simp only [σ, List.mem_map_of_mem (f := Prod.fst) hm, ↓reduceIte,
         lookupVar_eq_of_mem hnodup hm]
-    have hcongr : (applyPartial answers φ).countP (Clause.eval σ) =
-        (applyPartial answers φ).countP (Clause.eval τ) :=
-      CNF.countP_eval_congr fun u hu =>
-        ite_eq_right_iff.mpr fun hm => absurd hm (fun h => not_mem_vars_applyPartial h hu)
+    have hcongr := CNF.countP_eval_congr (φ := applyPartial answers φ) (σ := σ) (τ := τ)
+      fun u hu => ite_eq_right_iff.mpr fun hm => absurd hm fun h => not_mem_vars_applyPartial h hu
     exact ⟨σ, hagree, by
       dsimp only at hτ; rw [countP_eval_eq_satisfiedBy_add_applyPartial hagree φ, hcongr]; omega⟩
   · dsimp only; rw [countP_eval_eq_satisfiedBy_add_applyPartial hagree φ] at hσ; omega
@@ -1270,12 +1112,11 @@ def recoverQuery (q : MaxSATQuery) (answers : List (Literal ℕ)) : MaxSATQuery 
 
 theorem length_encMaxSATQuery_recoverQuery_le (q : MaxSATQuery) (answers : List (Literal ℕ)) :
     (encMaxSATQuery (recoverQuery q answers)).length ≤ (encMaxSATQuery q).length := by
-  simp only [recoverQuery, encMaxSATQuery_apply, encMaxSATQueryFields]
   have h1 := length_encCNF_applyPartial_le
     (answers ++ [(q.formula.distinctVars.getD answers.length 0, true)]) q.formula
   have h2 := length_encNat_mono (Nat.sub_le q.target
     (satisfiedBy (answers ++ [(q.formula.distinctVars.getD answers.length 0, true)]) q.formula))
-  enc_len
+  enc_len [recoverQuery, encMaxSATQuery_apply, encMaxSATQueryFields]
 
 /-- Pure step of `MaxSAT` witness recovery over `q.formula.distinctVars`. -/
 def recoverStep (D : MaxSATQuery → Bool) (q : MaxSATQuery) (answers : List (Literal ℕ)) :
@@ -1309,26 +1150,20 @@ theorem interpret_recoverProgram (A : Set (List Bool)) (q : MaxSATQuery) :
     OracleComp.interpret (m := Id) (languageOracle A) (recoverProgram q) =
       recoverBits (fun r => decide (encMaxSATQuery r ∈ A)) q := by
   rw [recoverProgram, OracleComp.interpret_map, OracleComp.interpret_id_iterate, recoverBits]
-  have hfun : (fun answers => OracleComp.interpret (m := Id) (languageOracle A)
-      (recoverStepProgram q answers)) =
-      recoverStep (fun r => decide (encMaxSATQuery r ∈ A)) q := by
-    funext answers
-    unfold recoverStepProgram recoverStep
-    split_ifs
-    · rw [OracleComp.interpret_map, interpret_queryBit]
-      rfl
-    · rfl
-  exact congrArg (fun f => q.formula.vars.map (lookupVar (f^[q.formula.numVars] []))) hfun
+  refine congrArg (fun f => q.formula.vars.map (lookupVar (f^[q.formula.numVars] [])))
+    (funext fun ans => ?_)
+  unfold recoverStepProgram recoverStep
+  split_ifs
+  · exact (OracleComp.interpret_map ..).trans (congrArg _ (interpret_queryBit ..))
+  · rfl
 
 theorem length_queriesWith_recoverProgram_le
     (answer : Unit × List Bool → List Bool) (q : MaxSATQuery) :
     (OracleComp.queriesWith answer (recoverProgram q)).length ≤ CNF.numVars q.formula := by
   rw [recoverProgram, OracleComp.queriesWith_map]
-  have hstep : ∀ ans, (OracleComp.queriesWith answer (recoverStepProgram q ans)).length ≤ 1 := by
-    intro ans
-    unfold recoverStepProgram
-    split_ifs <;> simp
-  simpa using OracleComp.length_queriesWith_iterate_le answer hstep (CNF.numVars q.formula) []
+  simpa using OracleComp.length_queriesWith_iterate_le answer (step := recoverStepProgram q)
+    (r := 1) (fun ans => by unfold recoverStepProgram; split_ifs <;> simp)
+    (CNF.numVars q.formula) []
 
 theorem mem_queriesWith_recoverProgram_length_le
     (answer : Unit × List Bool → List Bool) (q : MaxSATQuery) {req : Unit × List Bool}
@@ -1341,8 +1176,7 @@ theorem mem_queriesWith_recoverProgram_length_le
   split_ifs at hstep
   · simp only [queryBit, OracleComp.queriesWith_map, OracleComp.queriesWith_query,
       List.mem_singleton] at hstep
-    subst hstep
-    exact length_encMaxSATQuery_recoverQuery_le q ans
+    exact hstep ▸ length_encMaxSATQuery_recoverQuery_le q ans
   · simp at hstep
 
 private theorem recover_append_map_fst {ans : List (Literal ℕ)} {φ : CNF ℕ} {i : ℕ}
@@ -1351,11 +1185,9 @@ private theorem recover_append_map_fst {ans : List (Literal ℕ)} {φ : CNF ℕ}
     (ans ++ [(φ.distinctVars.getD ans.length 0, b)]).map Prod.fst =
       φ.distinctVars.take (i + 1) := by
   have hlen : ans.length = i := by
-    have := congrArg List.length hinv
-    rw [List.length_map, List.length_take] at this; omega
+    rw [← List.length_map (f := Prod.fst), hinv, List.length_take, Nat.min_eq_left (by omega)]
   rw [List.map_append, hinv, List.map_singleton, List.take_add_one, hlen,
-    List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some,
-    Option.toList_some]
+    List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some, Option.toList_some]
 
 /-- If `q ∈ MaxSATThreshold` and `D` decides `MaxSATThreshold` on queries no longer than `q`,
 `recoverBits D q` yields an assignment satisfying at least `q.target` clauses of `q.formula`. -/
@@ -1364,191 +1196,100 @@ theorem target_le_countP_recoverBits {D : MaxSATQuery → Bool} {q : MaxSATQuery
       (D r = true ↔ r ∈ MaxSATThreshold))
     (hq : q ∈ MaxSATThreshold) :
     q.target ≤ q.formula.countP (Clause.eval (SAT.assignment q.formula (recoverBits D q))) := by
-  have hnodup_dv : q.formula.distinctVars.Nodup := CNF.nodup_distinctVars q.formula
-  have hloop : ∀ i, i ≤ q.formula.distinctVars.length →
+  have hnodup_dv := CNF.nodup_distinctVars q.formula
+  have hloop : ∀ i ≤ q.formula.distinctVars.length,
       let ans := (recoverStep D q)^[i] []
       ans.map Prod.fst = q.formula.distinctVars.take i ∧
-        ∃ σ : ℕ → Bool, (∀ l ∈ ans, σ l.1 = l.2) ∧
-          q.target ≤ q.formula.countP (Clause.eval σ) := fun i hi => by
-    induction i with
-    | zero => obtain ⟨σ, hσ⟩ := hq; exact ⟨rfl, σ, fun _ h => by simp at h, hσ⟩
-    | succ i ih =>
-      obtain ⟨hfst, σ, hagree, hσ⟩ := ih (by omega)
-      set ans := (recoverStep D q)^[i] []
-      have hlen : ans.length = i := by
-        have := congrArg List.length hfst; rw [List.length_map, List.length_take] at this; omega
-      have hlt : i < q.formula.distinctVars.length := by omega
-      have hlt_a : ans.length < q.formula.distinctVars.length := by omega
-      rw [Function.iterate_succ_apply', recoverStep, ite_eq_left hlt_a]
-      have hstep := fun b => recover_append_map_fst hlt hfst b
-      have hnodup_cand : ((ans ++ [(q.formula.distinctVars.getD ans.length 0, true)]).map
-          Prod.fst).Nodup := hstep true ▸ hnodup_dv.take
-      have hqlen := length_encMaxSATQuery_recoverQuery_le q ans
-      refine ⟨hstep _, ?_⟩
-      cases hb : D (recoverQuery q ans)
-      · have hnot : recoverQuery q ans ∉ MaxSATThreshold :=
-          fun hm => Bool.noConfusion (hb.symm.trans ((hD _ hqlen).mpr hm))
-        rw [recoverQuery, mem_MaxSATThreshold_applyPartial_iff hnodup_cand] at hnot
-        have hagree_ext : ∀ b, σ (q.formula.distinctVars.getD ans.length 0) = b →
-            ∀ l ∈ ans ++ [(q.formula.distinctVars.getD ans.length 0, b)], σ l.1 = l.2 :=
-          fun b hbv l hl => (List.mem_append.mp hl).elim (hagree l) fun hm => by
-            obtain rfl := List.mem_singleton.mp hm; exact hbv
-        have hσv : σ (q.formula.distinctVars.getD ans.length 0) = false :=
-          Bool.eq_false_iff.mpr fun ht => hnot ⟨σ, hagree_ext true ht, hσ⟩
-        exact ⟨σ, hagree_ext false hσv, hσ⟩
-      · exact (mem_MaxSATThreshold_applyPartial_iff hnodup_cand _ _).mp ((hD _ hqlen).mp hb)
-  have hnv : q.formula.numVars = q.formula.distinctVars.length :=
-    (CNF.length_distinctVars q.formula).symm
+        ∃ σ : ℕ → Bool, (∀ l ∈ ans, σ l.1 = l.2) ∧ q.target ≤ q.formula.countP (Clause.eval σ) :=
+    fun i hi => by
+      induction i with
+      | zero => exact ⟨rfl, hq.imp fun σ hσ => ⟨by simp, hσ⟩⟩
+      | succ i ih =>
+        obtain ⟨hfst, σ, hagree, hσ⟩ := ih (by omega)
+        rw [Function.iterate_succ_apply', recoverStep]
+        set ans := (recoverStep D q)^[i] []
+        have hlen : ans.length = i := by
+          rw [← List.length_map (f := Prod.fst), hfst, List.length_take, Nat.min_eq_left (by omega)]
+        rw [ite_eq_left (by omega)]
+        have hstep (b : Bool) := recover_append_map_fst (by omega) hfst b
+        have hnodup := hstep true ▸ hnodup_dv.take
+        have hqlen := length_encMaxSATQuery_recoverQuery_le q ans
+        refine ⟨hstep _, ?_⟩
+        cases hb : D (recoverQuery q ans)
+        · have hnot := (mem_MaxSATThreshold_applyPartial_iff hnodup _ _).not.mp fun hm =>
+            Bool.false_ne_true (hb.symm.trans ((hD _ hqlen).mpr hm))
+          have hσv : σ (q.formula.distinctVars.getD ans.length 0) = false :=
+            Bool.eq_false_iff.mpr fun ht => hnot ⟨σ, fun l hl => by
+              rcases List.mem_append.mp hl with h | h <;> grind, hσ⟩
+          exact ⟨σ, fun l hl => by rcases List.mem_append.mp hl with h | h <;> grind, hσ⟩
+        · exact (mem_MaxSATThreshold_applyPartial_iff hnodup _ _).mp ((hD _ hqlen).mp hb)
+  have hnv := (CNF.length_distinctVars q.formula).symm
   obtain ⟨hfst, σ, hagree, hσ⟩ := hloop q.formula.numVars (by omega)
   rw [hnv, List.take_length, ← hnv] at hfst
-  set ans := (recoverStep D q)^[q.formula.numVars] []
-  have hcongr : q.formula.countP (Clause.eval (SAT.assignment q.formula (recoverBits D q))) =
-      q.formula.countP (Clause.eval σ) := CNF.countP_eval_congr fun v hv => by
-    have hbits : SAT.assignment q.formula (recoverBits D q) v = lookupVar ans v :=
-      SAT.assignment_vars_map _ _ hv
-    rw [hbits]
-    obtain ⟨⟨v', b⟩, hmem, rfl⟩ := List.mem_map.mp (hfst ▸ CNF.mem_distinctVars.mpr hv)
-    exact (lookupVar_eq_of_mem (hfst ▸ hnodup_dv) hmem).trans (hagree (v', b) hmem).symm
-  exact hcongr ▸ hσ
+  refine hσ.trans (CNF.countP_eval_congr fun v hv => ?_).symm.le
+  rw [recoverBits, SAT.assignment_vars_map _ _ hv]
+  obtain ⟨⟨v', b⟩, hmem, rfl⟩ := List.mem_map.mp (hfst ▸ CNF.mem_distinctVars.mpr hv)
+  exact (lookupVar_eq_of_mem (hfst ▸ hnodup_dv) hmem).trans (hagree (v', b) hmem).symm
 
-open ComputableInPolyTime in
-private theorem computableInPolyTime_nextRecoverVar :
-    ComputableInPolyTime
-      (fun p : MaxSATQuery × List (Literal ℕ) => p.1.formula.distinctVars.getD p.2.length 0)
-      (encProd encMaxSATQuery (encList (encProd encNat encBool))) encNat :=
-  listGetDWithInput
-    (SAT.computableInPolyTime_distinctVars.comp (encMaxSATQuery_formula_polyTime (fst _ _)))
-    ((length_list _).comp (snd _ _)) 0
-
-open ComputableInPolyTime in
 private theorem computableInPolyTime_recoverQuery :
     ComputableInPolyTime (fun p : MaxSATQuery × List (Literal ℕ) => recoverQuery p.1 p.2)
       (encProd encMaxSATQuery (encList (encProd encNat encBool))) encMaxSATQuery := by
-  let ELit := encProd encNat encBool
-  let E := encProd encMaxSATQuery (encList ELit)
-  have hφ : ComputableInPolyTime (fun p : MaxSATQuery × List (Literal ℕ) => p.1.formula)
-      E (encList (encList ELit)) :=
-    encMaxSATQuery_formula_polyTime (fst _ _)
-  have hcand : ComputableInPolyTime (fun p : MaxSATQuery × List (Literal ℕ) =>
-      p.2 ++ [(p.1.formula.distinctVars.getD p.2.length 0, true)]) E (encList ELit) :=
-    listAppend' (snd _ _) (cons' (computableInPolyTime_nextRecoverVar.prod (const true)) (const []))
-  have hlitEq : ComputableInPolyTime (fun x : Literal ℕ × Literal ℕ => x.1 == x.2)
-      (encProd ELit ELit) encBool :=
-    (bool_and' (decide_eq' (encB := encNat) (fst ELit ELit).fst' (snd ELit ELit).fst')
-      (decide_eq' (encB := encBool) (fst ELit ELit).snd' (snd ELit ELit).snd')).of_enc_eq
-      fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => congrArg encBool (Bool.eq_iff_iff.mpr (by simp))
-  have hclauseSat : ComputableInPolyTime
-      (fun x : List (Literal ℕ) × Clause ℕ => x.2.any fun l => x.1.any (· == l))
-      (encProd (encList ELit) (encList ELit)) encBool :=
-    anyWithInput (snd _ _) (anyWithInput ((fst _ _).comp (fst _ _))
-      (hlitEq.comp ((snd _ _).prod ((snd _ _).comp (fst _ _)))))
-  have hf1 := filterWithInput
-    (test := fun (p : MaxSATQuery × List (Literal ℕ)) (c : Clause ℕ) =>
-      !c.any fun l =>
-        (p.2 ++ [(p.1.formula.distinctVars.getD p.2.length 0, true)]).any (· == l))
-    hφ (bool_not.comp (hclauseSat.comp ((hcand.comp (fst _ _)).prod (snd _ _))))
-  have hnegLit : ComputableInPolyTime (fun y : ((MaxSATQuery × List (Literal ℕ)) × Clause ℕ) ×
-      Literal ℕ => (y.2.1, !y.2.2)) (encProd (encProd E (encList ELit)) ELit) ELit :=
-    (snd _ _).fst'.prod (bool_not.comp (snd _ _).snd')
-  have hkeepLit := bool_not.comp (anyWithInput
-    (test := fun (y : ((MaxSATQuery × List (Literal ℕ)) × Clause ℕ) × Literal ℕ)
-      (m : Literal ℕ) => m == (y.2.1, !y.2.2))
-    ((hcand.comp (fst _ _)).comp (fst _ _)) (hlitEq.comp ((snd _ _).prod (hnegLit.comp (fst _ _)))))
-  have hap : ComputableInPolyTime (fun p : MaxSATQuery × List (Literal ℕ) =>
-      applyPartial (p.2 ++ [(p.1.formula.distinctVars.getD p.2.length 0, true)]) p.1.formula)
-      E (encList (encList ELit)) :=
-    mapWithInput hf1 (filterWithInput (snd _ _) hkeepLit)
-  exact encMaxSATQuery_mk_polyTime hap
-    (binary_sub' (encMaxSATQuery_target_polyTime (fst _ _))
-      (unary_to_binary.comp (countPWith hclauseSat hcand hφ)))
+  simp only [recoverQuery, applyPartial, satisfiedBy, List.countP_eq_length_filter]
+  realize_ppt
 
-open ComputableInPolyTime in
 private theorem isOraclePPTOn_recoverStepProgram :
     IsOraclePPTOn (encProd encMaxSATQuery (encList (encProd encNat encBool)))
       (encList (encProd encNat encBool))
       (fun pair => OracleComp.interpret ProbOracleComp.query
         (recoverStepProgram pair.1 pair.2)) := by
-  let EL := encList (encProd encNat encBool)
-  have hcond : ComputableInPolyTime
-      (fun p : MaxSATQuery × List (Literal ℕ) =>
-        decide (p.2.length < p.1.formula.distinctVars.length))
-      (encProd encMaxSATQuery EL) encBool :=
-    unary_lt.comp (((length_list _).comp (snd _ _)).prod ((length_list _).comp
-      (SAT.computableInPolyTime_distinctVars.comp (encMaxSATQuery_formula_polyTime (fst _ _)))))
-  have hpost : ComputableInPolyTime
-      (fun p : (MaxSATQuery × List (Literal ℕ)) × Bool =>
-        p.1.2 ++ [(p.1.1.formula.distinctVars.getD p.1.2.length 0, p.2)])
-      (encProd (encProd encMaxSATQuery EL) encBool) EL :=
-    listAppend' ((snd _ _).comp (fst _ _))
-      (cons' ((computableInPolyTime_nextRecoverVar.comp (fst _ _)).prod (snd _ _)) (const []))
-  refine (IsOraclePPTOn.ite (condition := fun p : MaxSATQuery × List (Literal ℕ) =>
-      p.2.length < p.1.formula.distinctVars.length) hcond
-    ((isOraclePPTOn_queryBit computableInPolyTime_recoverQuery.encoding_comp).map_with
-      (f := fun p b => p.2 ++ [(p.1.formula.distinctVars.getD p.2.length 0, b)]) hpost)
-    (snd encMaxSATQuery EL).isOraclePPTOn).congr fun p State oracle s => ?_
-  unfold recoverStepProgram; split_ifs <;>
-    simp only [OracleComp.interpret_map, OracleComp.interpret_pure]
+  have _ := isOraclePPTOn_queryBit computableInPolyTime_recoverQuery.encoding_comp
+  refine (show IsOraclePPTOn (encProd encMaxSATQuery (encList (encProd encNat encBool)))
+      (encList (encProd encNat encBool)) (fun p =>
+      if p.2.length < p.1.formula.distinctVars.length then
+        (fun b => p.2 ++ [(p.1.formula.distinctVars.getD p.2.length 0, b)]) <$>
+          OracleComp.interpret ProbOracleComp.query
+            (queryBit (encMaxSATQuery (recoverQuery p.1 p.2)))
+      else pure p.2) by realize_ppt).congr fun p State oracle s => ?_
+  unfold recoverStepProgram
+  split_ifs <;> simp only [OracleComp.interpret_map, OracleComp.interpret_pure]
 
-open ComputableInPolyTime in
 /-- `recoverProgram` is strict oracle PPT on `encMaxSATQuery`. -/
 theorem isOraclePPTOn_recoverProgram :
     IsOraclePPTOn encMaxSATQuery encBits
       (fun q => OracleComp.interpret ProbOracleComp.query (recoverProgram q)) := by
   let EL := encList (encProd encNat encBool)
-  have hsize : PolyBounded (fun q : MaxSATQuery => (encMaxSATQuery q).length)
-      (fun q => (encMaxSATQuery q).length * (4 * (encMaxSATQuery q).length + 5)) := by growth_poly
   have hit := IsOraclePPTOn.iterateWith_spec (input := encMaxSATQuery) (stateEncoding := EL)
     (count := fun q => CNF.numVars q.formula) (initial := fun _ => [])
     (step := fun q ans => OracleComp.interpret ProbOracleComp.query (recoverStepProgram q ans))
-    (SAT.computableInPolyTime_numVars.comp (encMaxSATQuery_formula_polyTime id'))
-    (const []) isOraclePPTOn_recoverStepProgram
+    (by realize_ppt) (.const []) isOraclePPTOn_recoverStepProgram
     (fun q i ans => ans.map Prod.fst = q.formula.distinctVars.take i) (fun _ => rfl)
     (fun q i ans hi hinv next hnext => by
-      have hnv := (CNF.length_distinctVars q.formula).symm
+      have hnv := CNF.length_distinctVars q.formula
       have hlen : ans.length = i := by
-        have := congrArg List.length hinv; rw [List.length_map, List.length_take] at this; omega
+        rw [← List.length_map (f := Prod.fst), hinv, List.length_take, Nat.min_eq_left (by omega)]
       unfold recoverStepProgram at hnext
       rw [ite_eq_left (by omega), OracleComp.interpret_map] at hnext
       obtain ⟨b, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hnext
       exact recover_append_map_fst (by omega) hinv b)
-    hsize
+    (by growth_poly : PolyBounded (fun q : MaxSATQuery => (encMaxSATQuery q).length)
+      (fun q => (encMaxSATQuery q).length * (4 * (encMaxSATQuery q).length + 5)))
     (fun q i ans hi hinv => by
-      have hnv := (CNF.length_distinctVars q.formula).symm
       have hlen : ans.length ≤ CNF.numVars q.formula := by
-        have := congrArg List.length hinv; rw [List.length_map, List.length_take] at this; omega
+        have := CNF.length_distinctVars q.formula
+        rw [← List.length_map (f := Prod.fst), hinv, List.length_take]; omega
       have hcnf_le : (encCNF q.formula).length ≤ (encMaxSATQuery q).length :=
         length_le_encProd_left encCNF encNat (q.formula, q.target)
       have hnv_le : CNF.numVars q.formula ≤ (encMaxSATQuery q).length :=
         ((CNF.numVars_le_length_vars q.formula).trans (SAT.length_vars_le q.formula)).trans hcnf_le
-      have hmem : ∀ l ∈ ans, l.1 ∈ q.formula.vars := fun l hl =>
-        CNF.mem_distinctVars.mp (List.mem_of_mem_take (hinv ▸ List.mem_map_of_mem hl))
-      exact (SAT.length_encList_le_of_mem_vars hmem).trans
+      exact (SAT.length_encList_le_of_mem_vars fun l hl =>
+        CNF.mem_distinctVars.mp (List.mem_of_mem_take (hinv ▸ List.mem_map_of_mem hl))).trans
         (Nat.mul_le_mul (hlen.trans hnv_le) (by omega)))
-  have heq_var : ComputableInPolyTime
-      (fun p : ((MaxSATQuery × List (Literal ℕ)) × ℕ) × Literal ℕ => p.2.1 == p.1.2)
-      (encProd (encProd (encProd encMaxSATQuery EL) encNat) (encProd encNat encBool)) encBool :=
-    (decide_eq' (encB := encNat) ((fst encNat encBool).comp (snd _ _))
-      ((snd (encProd encMaxSATQuery EL) encNat).comp (fst _ _))).of_enc_eq fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ =>
-      congrArg encBool (Bool.eq_iff_iff.mpr (by simp))
-  have hget : ComputableInPolyTime
-      (fun o : Option (Literal ℕ) => match o with | some l => l.2 | none => false)
-      (encSilentOption (encProd encNat encBool)) encBool :=
-    (ite' (by fun_prop : ComputableInPolyTime Option.isSome
-        (encSilentOption (encProd encNat encBool)) encBool)
-      (by fun_prop : ComputableInPolyTime (fun o : Option (Literal ℕ) => (o.getD (0, false)).2)
-        (encSilentOption (encProd encNat encBool)) encBool)
-      (const false)).of_enc_eq fun o => by cases o <;> rfl
-  have hlookup := hget.comp (findWithInput
-    (test := fun (x : (MaxSATQuery × List (Literal ℕ)) × ℕ) (l : Literal ℕ) => l.1 == x.2)
-    (list := fun x : (MaxSATQuery × List (Literal ℕ)) × ℕ => x.1.2)
-    ((snd encMaxSATQuery (encList (encProd encNat encBool))).comp (fst _ _)) heq_var)
-  have hpost : ComputableInPolyTime
-      (fun p : MaxSATQuery × List (Literal ℕ) => p.1.formula.vars.map (lookupVar p.2))
-      (encProd encMaxSATQuery EL) encBits :=
-    listToBits.comp (mapWithInput
-      (SAT.computableInPolyTime_vars.comp (encMaxSATQuery_formula_polyTime (fst _ _))) hlookup)
   simpa only [recoverProgram, OracleComp.interpret_map, OracleComp.interpret_iterate] using
-    hit.1.map_with (f := fun q ans => q.formula.vars.map (lookupVar ans)) hpost
+    hit.1.map_with (f := fun q ans => q.formula.vars.map (lookupVar ans)) <|
+      (by realize_ppt : ComputableInPolyTime (fun p : MaxSATQuery × List (Literal ℕ) =>
+        p.1.formula.vars.map fun v => ((p.2.find? fun l => l.1 == v).getD (0, false)).2)
+        (encProd encMaxSATQuery EL) encBits).of_enc_eq fun p => congrArg encBits <|
+        List.map_congr_left fun v _ => by unfold lookupVar; cases p.2.find? _ <;> rfl
 
 /-- Combined adaptive oracle program solving Max-SAT optimization and optimal witness recovery:
 bisect on `[1, φ.length + 1)`, subtract `1` for `optValue`, and run
@@ -1576,40 +1317,22 @@ theorem solveMaxSATProgram_query_bounds (answer : Unit × List Bool → List Boo
   set k : ℕ := OracleComp.interpret (m := Id) answer
     (bisectProgram (fun ψ m => encMaxSATQuery ⟨ψ, m⟩) (fun _ => 1) (fun ψ => ψ.length + 1) φ)
   have hk_bound : k ≤ φ.length + 1 := by
-    suffices ∀ s (iv : BisectInterval), iv.lo ≤ φ.length + 1 → iv.hi ≤ φ.length + 1 →
-        ((fun st => OracleComp.interpret (m := Id) answer
-          (bisectStepProgram (fun ψ m => encMaxSATQuery ⟨ψ, m⟩) φ st))^[s] iv).lo ≤
-          φ.length + 1 by
-      simp only [k, bisectProgram, OracleComp.interpret_map, OracleComp.interpret_id_iterate]
-      exact this _ _ (Nat.le_add_left 1 φ.length) le_rfl
-    intro s
-    induction s with
-    | zero => exact fun _ h1 _ => h1
-    | succ s ih =>
-      intro iv h1 h2
-      rw [Function.iterate_succ_apply]
-      unfold bisectStepProgram
-      split_ifs with hlt
-      · rw [OracleComp.interpret_map]
-        cases (OracleComp.interpret (m := Id) answer _ : Bool) <;>
-          exact ih _ (by dsimp [Functor.map]; omega) (by dsimp [Functor.map]; omega)
-      · exact ih iv h1 h2
-  refine ⟨?_, fun req hreq => ?_⟩
-  · have h1 := length_queriesWith_bisectProgram_le answer
-      (fun ψ m => encMaxSATQuery ⟨ψ, m⟩) (fun _ => 1) (fun ψ => ψ.length + 1) φ
-    simp only [Nat.add_sub_cancel] at h1
-    rw [List.length_append, OracleComp.queriesWith_bind, OracleComp.queriesWith_pure,
-      List.append_nil]
-    exact Nat.add_le_add h1 (length_queriesWith_recoverProgram_le answer ⟨φ, k - 1⟩)
-  · rcases List.mem_append.mp hreq with h1 | h2
-    · obtain ⟨m, _, hm_lt, rfl⟩ := mem_queriesWith_bisectProgram answer
-        (fun ψ m => encMaxSATQuery ⟨ψ, m⟩) (fun _ => 1) (fun ψ => ψ.length + 1) φ h1
-      have hm_le := length_encNat_mono (show m ≤ φ.length by omega)
-      simp only [encMaxSATQuery_apply, encMaxSATQueryFields]; enc_len
-    · rw [OracleComp.queriesWith_bind, OracleComp.queriesWith_pure, List.append_nil] at h2
-      refine (mem_queriesWith_recoverProgram_length_le answer ⟨φ, k - 1⟩ h2).trans ?_
-      have hk_enc := length_encNat_mono (show k - 1 ≤ φ.length by omega)
-      simp only [encMaxSATQuery_apply, encMaxSATQueryFields]; enc_len
+    simp only [k, bisectProgram, OracleComp.interpret_map, OracleComp.interpret_id_iterate,
+      interpret_id_bisectStepProgram]
+    exact (iterate_bisectStep_bounds _ 1 (φ.length + 1) _).2.1.trans (by omega)
+  refine ⟨?_, fun req hreq => (List.mem_append.mp hreq).elim (fun h1 => by
+      obtain ⟨m, _, _, rfl⟩ := mem_queriesWith_bisectProgram answer _ _ _ φ h1
+      have := length_encNat_mono (show m ≤ φ.length by omega)
+      enc_len [encMaxSATQuery_apply, encMaxSATQueryFields]) fun h2 => by
+      simp only [OracleComp.queriesWith_bind, OracleComp.queriesWith_pure, List.append_nil] at h2
+      have := length_encNat_mono (show k - 1 ≤ φ.length by omega)
+      exact (mem_queriesWith_recoverProgram_length_le answer ⟨φ, k - 1⟩ h2).trans
+        (by enc_len [encMaxSATQuery_apply, encMaxSATQueryFields])⟩
+  have h1 := length_queriesWith_bisectProgram_le answer
+    (fun ψ m => encMaxSATQuery ⟨ψ, m⟩) (fun _ => 1) (fun ψ => ψ.length + 1) φ
+  simp only [Nat.add_sub_cancel, List.length_append, OracleComp.queriesWith_bind,
+    OracleComp.queriesWith_pure, List.append_nil] at h1 ⊢
+  exact Nat.add_le_add h1 (length_queriesWith_recoverProgram_le answer ⟨φ, k - 1⟩)
 
 /-- **Correctness of `solveMaxSAT` against `encMaxSATQuery '' MaxSATThreshold`.** Recovers both
 `optValue = maxClauseScore φ` and an assignment achieving `maxClauseScore φ`. -/
@@ -1620,24 +1343,24 @@ theorem solveMaxSAT_spec (φ : CNF ℕ) :
       ∀ σ : ℕ → Bool, φ.countP (Clause.eval σ) ≤ sol.optValue := by
   classical
   set A := encMaxSATQuery '' MaxSATThreshold
-  have hmem_iff (r : MaxSATQuery) : decide (encMaxSATQuery r ∈ A) = true ↔ r ∈ MaxSATThreshold := by
-    rw [decide_eq_true_iff, encMaxSATQuery.injective.mem_set_image]
-  set k_val : ℕ := OracleComp.interpret (m := Id) (languageOracle A)
+  have hmem_iff (r : MaxSATQuery) : decide (encMaxSATQuery r ∈ A) = true ↔ r ∈ MaxSATThreshold :=
+    decide_eq_true_iff.trans encMaxSATQuery.injective.mem_set_image
+  set k : ℕ := OracleComp.interpret (m := Id) (languageOracle A)
     (bisectProgram (fun ψ m => encMaxSATQuery ⟨ψ, m⟩) (fun _ => 1) (fun ψ => ψ.length + 1) φ)
-  have hbisect : k_val - 1 = maxClauseScore φ := by
-    have hfn : (fun m => decide (encMaxSATQuery ⟨φ, m⟩ ∈ A)) =
-        fun m => decide (MaxSATQuery.mk φ m ∈ MaxSATThreshold) :=
-      funext fun m => Bool.eq_iff_iff.mpr
-        ((hmem_iff ⟨φ, m⟩).trans decide_eq_true_iff.symm)
-    rw [show k_val = _ from interpret_bisectProgram A _ _ _ φ, maxClauseScore, hfn,
+  have hbisect : k - 1 = maxClauseScore φ := by
+    rw [show k = _ from interpret_bisectProgram A _ _ _ φ, maxClauseScore,
+      show (fun m => decide (encMaxSATQuery ⟨φ, m⟩ ∈ A)) =
+        fun m => decide (MaxSATQuery.mk φ m ∈ MaxSATThreshold) from
+      funext fun m => Bool.eq_iff_iff.mpr ((hmem_iff ⟨φ, m⟩).trans decide_eq_true_iff.symm),
       iterate_bisectStep_eq_lowerBound _ fun _ _ _ hmm' _ ht => maxSATThreshold_mono φ hmm' ht]
   have hsol : solveMaxSAT A φ =
       ⟨maxClauseScore φ, recoverBits (fun r => decide (encMaxSATQuery r ∈ A))
         ⟨φ, maxClauseScore φ⟩⟩ := by
-    rw [← hbisect]; simp only [solveMaxSAT, solveMaxSATProgram, OracleComp.interpret_bind,
-      interpret_recoverProgram, OracleComp.interpret_pure]; rfl
-  dsimp only; rw [hsol]
+    simp only [solveMaxSAT, solveMaxSATProgram, OracleComp.interpret_bind,
+      interpret_recoverProgram, OracleComp.interpret_pure, ← hbisect]
+    rfl
   obtain ⟨_, ⟨σ₀, hσ₀⟩, hupper⟩ := maxClauseScore_spec φ
+  rw [hsol]
   exact ⟨rfl, le_antisymm (hupper _)
     (target_le_countP_recoverBits (q := ⟨φ, maxClauseScore φ⟩)
       (fun r _ => hmem_iff r) ⟨σ₀, hσ₀.symm.le⟩), hupper⟩
@@ -1647,28 +1370,24 @@ at most `2 * |encCNF φ| + 1` requests (and per-instance `φ.length.size + φ.nu
 theorem computableInPolyTimeWithOracleQueries_solveMaxSAT (A : Set (List Bool)) :
     ComputableInPolyTimeWithOracleQueries A (fun n => 2 * n + 1) (solveMaxSAT A)
       encCNF encMaxSATSolution := by
-  have hb_cert := isOraclePPTOn_bisectProgram (req := fun ψ m => encMaxSATQuery ⟨ψ, m⟩)
-    (by realize_ppt) (.const 1)
-    (ComputableInPolyTime.binary_add'
-      (ComputableInPolyTime.unary_to_binary.comp (SAT.computableInPolyTime_length .id')) (.const 1))
-  have hrec := isOraclePPTOn_recoverProgram
+  have _ := isOraclePPTOn_bisectProgram (req := fun ψ m => encMaxSATQuery ⟨ψ, m⟩)
+    (hi := fun ψ => ψ.length + 1) (by realize_ppt) (.const 1) (by realize_ppt)
+  have _ := isOraclePPTOn_recoverProgram
   refine ⟨solveMaxSATProgram, (show IsOraclePPTOn encCNF encMaxSATSolution (fun ψ => do
       let k ← OracleComp.interpret ProbOracleComp.query
         (bisectProgram (fun ψ m => encMaxSATQuery ⟨ψ, m⟩) 1 (ψ.length + 1) ψ)
       let bits ← OracleComp.interpret ProbOracleComp.query (recoverProgram ⟨ψ, k - 1⟩)
-      pure (MaxSATSolution.mk (k - 1) bits)) by realize_ppt).congr fun _ _ _ _ => ?_,
+      pure (MaxSATSolution.mk (k - 1) bits)) by realize_ppt).congr fun _ _ _ _ => by
+      simp only [solveMaxSATProgram, OracleComp.interpret_bind, OracleComp.interpret_pure]; rfl,
     fun φ => ⟨rfl, ?_⟩⟩
-  · simp only [solveMaxSATProgram, OracleComp.interpret_bind, OracleComp.interpret_pure]
-    rfl
-  · have hqb := (solveMaxSATProgram_query_bounds (languageOracle A) φ).1
-    have hlen_le : φ.length ≤ (encCNF φ).length := SizedListEncoding.length_le (encA :=
-      encList (encProd encNat encBool)) (encL := encList (encList (encProd encNat encBool))) φ
-    have hsize_le : φ.length.size ≤ (encCNF φ).length :=
-      (Nat.size_le_size hlen_le).trans (Nat.size_le.mpr Nat.lt_two_pow_self)
-    have hnv_le : CNF.numVars φ ≤ (encCNF φ).length :=
-      (CNF.numVars_le_length_vars φ).trans (SAT.length_vars_le φ)
-    dsimp only
-    omega
+  have := (solveMaxSATProgram_query_bounds (languageOracle A) φ).1
+  have : φ.length.size ≤ (encCNF φ).length :=
+    (Nat.size_le_size (SizedListEncoding.length_le (encA := encList (encProd encNat encBool))
+      (encL := encList (encList (encProd encNat encBool))) φ)).trans
+      (Nat.size_le.mpr Nat.lt_two_pow_self)
+  have := (CNF.numVars_le_length_vars φ).trans (SAT.length_vars_le φ)
+  dsimp only
+  omega
 
 /-- If `encMaxSATQuery '' MaxSATThreshold ∈ P encBits`, then `solveMaxSAT` computes both the exact
 maximum satisfied-clause count and an optimal assignment in polynomial time. -/

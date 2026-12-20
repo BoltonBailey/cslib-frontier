@@ -18,7 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.ShortWords
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 
 /-!
 # Polynomial space relative to an oracle language (`PSPACEWithOracle`)
@@ -145,9 +145,8 @@ theorem ComputableInPolySpaceWithOracle.comp_embedding {A : Set (List Bool)}
     ComputableInPolySpaceWithOracle A (fun a => f (enc a)) enc output := by
   obtain ⟨k, State, hfin, machine, S, hS, hrun⟩ := hf
   obtain ⟨c, d, hS_le⟩ := hS.exists_le
-  refine ⟨k, State, hfin, machine, fun a => S (enc a),
-    PolyBounded.of_forall_le c d (fun a => hS_le (enc a)), fun a => ?_⟩
-  simpa only [encBits_apply] using hrun (enc a)
+  exact ⟨k, State, hfin, machine, fun a => S (enc a),
+    PolyBounded.of_forall_le c d fun a => hS_le (enc a), fun a => hrun (enc a)⟩
 
 /-! ### Unrelativized lower bound and `PSPACE`-oracle upper bound -/
 
@@ -161,52 +160,35 @@ private theorem answerStep_ofDeterministic_iterate {k : ℕ} {State : Type}
         ((tm.runFrom (tm.initCfg x) m).workTapes tape)
         ((tm.runFrom (tm.initCfg x) m).workTapePos tape)) ∧
       finCfg.channels = fun _ => ([], Cslib.Turing.BiTape.nil) := by
-  suffices ∀ m,
-      ∃ (finCfg : MultiTapeMachine.FiniteConfig k Bool State Unit) (h : finCfg.tapes.input = x),
-        finCfg = ((MultiTapePTM.ofDeterministic (Oracle := Unit) tm).answerStep
-          (languageOracle A))^[m] (MultiTapeMachine.FiniteConfig.init tm.q₀ x) ∧
-        finCfg.tapes.Represents (h.symm ▸ tm.runFrom (tm.initCfg x) m) ∧
-        finCfg.channels = fun _ => ([], Cslib.Turing.BiTape.nil) by
-    obtain ⟨finCfg, h, hfeq, hrep, hch⟩ := this m
-    subst h
-    rw [← hfeq]
+  let step := (MultiTapePTM.ofDeterministic (Oracle := Unit) tm).answerStep (languageOracle A)
+  let init := MultiTapeMachine.FiniteConfig.init (k := k) (Oracle := Unit) tm.q₀ x
+  suffices h : ∃ h : (step^[m] init).tapes.input = x,
+      (step^[m] init).tapes.Represents (h.symm ▸ tm.runFrom (tm.initCfg x) m) ∧
+      (step^[m] init).channels = fun _ => ([], Cslib.Turing.BiTape.nil) by
+    generalize step^[m] init = finCfg at h ⊢
+    obtain ⟨rfl, hrep, hch⟩ := h
     exact ⟨hrep.state, hrep.output, hrep.workTapes, hch⟩
-  intro m
   induction m with
-  | zero =>
-    exact ⟨MultiTapeMachine.FiniteConfig.init tm.q₀ x, rfl, rfl,
-      FiniteCfg.represents_init tm.q₀ x, rfl⟩
+  | zero => exact ⟨rfl, FiniteCfg.represents_init tm.q₀ x, rfl⟩
   | succ m ih =>
-    obtain ⟨finCfg, hin, hfin_eq, hrep, hch⟩ := ih
-    subst hin
-    dsimp only at hrep
-    let natCfg := tm.runFrom (tm.initCfg finCfg.tapes.input) m
-    have hst : finCfg.tapes.state = natCfg.state := hrep.state
-    have hinp : finCfg.tapes.inputSymbol = natCfg.inputSymbol := hrep.inputSymbol
-    have hwork : finCfg.tapes.workTapeSymbols = natCfg.workTapeSymbols := hrep.workTapeSymbols
+    rw [Function.iterate_succ_apply']
+    generalize step^[m] init = finCfg at ih ⊢
+    obtain ⟨rfl, hrep, hch⟩ := ih
     cases hfs : finCfg.tapes.state with
     | none =>
-      have hans_eq : (MultiTapePTM.ofDeterministic (Oracle := Unit) tm).answerStep
-          (languageOracle A) finCfg = finCfg := by
-        simp only [MultiTapePTM.answerStep, hfs]
-      have hhalt : natCfg.Halted := hst.symm.trans hfs
-      refine ⟨finCfg, rfl, ?_, ?_, hch⟩
-      · rw [Function.iterate_succ_apply', ← hfin_eq, hans_eq]
-      · rw [MultiTapeTM.runFrom_succ, MultiTapeTM.step_of_halt hhalt]
-        exact hrep
+      rw [show step finCfg = finCfg by simp only [step, MultiTapePTM.answerStep, hfs]]
+      exact ⟨rfl, by simpa only [MultiTapeTM.runFrom_succ,
+        MultiTapeTM.step_of_halt (hrep.state.symm.trans hfs)] using hrep, hch⟩
     | some q =>
-      let act := tm.tr q finCfg.tapes.inputSymbol finCfg.tapes.workTapeSymbols
-      have hans_eq : (MultiTapePTM.ofDeterministic (Oracle := Unit) tm).answerStep
-          (languageOracle A) finCfg = finCfg.step act (fun _ => none) (fun _ => 0) := by
-        simp only [MultiTapePTM.answerStep, hfs, MultiTapePTM.ofDeterministic, act]
-      have hnat_st : natCfg.state = some q := hst.symm.trans hfs
-      refine ⟨finCfg.step act (fun _ => none) (fun _ => 0), rfl, ?_, ?_, ?_⟩
-      · rw [Function.iterate_succ_apply', ← hfin_eq, hans_eq]
-      · rw [MultiTapeTM.runFrom_succ, MultiTapeTM.step_of_state hnat_st, ← hinp, ← hwork]
-        exact hrep.step act
-      · funext u
-        simp only [MultiTapeMachine.FiniteConfig.step, hch, Option.toList, List.append_nil,
-          Cslib.Turing.BiTape.step, Option.elim_none]
+      rw [show step finCfg = finCfg.step
+          (tm.tr q finCfg.tapes.inputSymbol finCfg.tapes.workTapeSymbols)
+          (fun _ => none) (fun _ => 0) by
+        simp only [step, MultiTapePTM.answerStep, MultiTapePTM.ofDeterministic, hfs]]
+      refine ⟨rfl, ?_, funext fun _ => by
+        simp [MultiTapeMachine.FiniteConfig.step, hch, Cslib.Turing.BiTape.step]⟩
+      simp only [MultiTapeTM.runFrom_succ, MultiTapeTM.step_of_state (hrep.state.symm.trans hfs),
+        ← hrep.inputSymbol, ← hrep.workTapeSymbols]
+      exact hrep.step _
 
 /-- Unrelativized polynomial-space functions are computable in polynomial space relative to every
 oracle language `A`. -/
@@ -218,46 +200,33 @@ theorem _root_.Turing.MultiTapeTM.ComputableInPolySpace.computableInPolySpaceWit
   refine ⟨k, State, hfin, MultiTapePTM.ofDeterministic tm,
     fun a => 4 * s (input a).length + 1, by growth_poly, fun a => ?_⟩
   obtain ⟨⟨u, hhalt, hout⟩, -, hspace⟩ := htm a
-  refine ⟨⟨u, ?_⟩, by dsimp only; exact (hout_len a).trans (by omega), fun m => ?_⟩
-  · obtain ⟨hst_u, hout_u, -, -⟩ := answerStep_ofDeterministic_iterate tm A (input a) u
-    exact ⟨hst_u.trans hhalt, hout_u.trans hout⟩
-  · obtain ⟨-, -, hwork_m, hch_m⟩ := answerStep_ofDeterministic_iterate tm A (input a) m
-    refine ⟨fun tape => ?_, ?_, ?_⟩
-    · let p := MultiTapeNTM.ComputationPath.ofDeterministic tm (input a) m
-      have hp_sp : MultiTapeNTM.RunPath.space p.toRunPath ≤ s (input a).length := hspace p
-      have hle : MultiTapeNTM.RunPath.spaceUsedByTape p.toRunPath tape ≤ s (input a).length :=
-        (Finset.single_le_sum (f := fun i => MultiTapeNTM.RunPath.spaceUsedByTape p.toRunPath i)
-          (fun _ _ => Nat.zero_le _) (Finset.mem_univ tape)).trans hp_sp
-      obtain ⟨hhead, hcells⟩ := MultiTapeNTM.RunPath.natAbs_lt_spaceUsedByTape p.toRunPath tape
-        (fun z => by rw [p.head_eq]; rfl) (by rw [p.head_eq]; rfl)
-      have hlast : p.last = tm.runFrom (tm.initCfg (input a)) m :=
-        MultiTapeTM.computationPath_last_eq_runFrom p
-      rw [hlast] at hhead hcells
-      exact (hwork_m tape).spaceUsed_le (hhead.trans_le hle)
-        (fun z hz => (hcells z hz).trans_le hle)
-    · have hq0 : (MultiTapePTM.ofDeterministic (Oracle := Unit) tm).initial = tm.q₀ := rfl
-      rw [hq0, hch_m]
-      exact Nat.zero_le _
-    · have hq0 : (MultiTapePTM.ofDeterministic (Oracle := Unit) tm).initial = tm.q₀ := rfl
-      rw [hq0, hch_m]
-      simp [Cslib.Turing.BiTape.spaceUsed, Cslib.Turing.BiTape.nil]
+  obtain ⟨hst_u, hout_u, -, -⟩ := answerStep_ofDeterministic_iterate tm A (input a) u
+  refine ⟨⟨u, hst_u.trans hhalt, hout_u.trans hout⟩,
+    (hout_len a).trans (by dsimp only; omega), fun m => ?_⟩
+  obtain ⟨-, -, hwork_m, hch_m⟩ := answerStep_ofDeterministic_iterate tm A (input a) m
+  have hq0 : (MultiTapePTM.ofDeterministic (Oracle := Unit) tm).initial = tm.q₀ := rfl
+  refine ⟨fun tape => ?_, by simp [hq0, hch_m],
+    by simp [hq0, hch_m, Cslib.Turing.BiTape.spaceUsed, Cslib.Turing.BiTape.nil]⟩
+  let p := MultiTapeNTM.ComputationPath.ofDeterministic tm (input a) m
+  have hle := (Finset.single_le_sum (f := MultiTapeNTM.RunPath.spaceUsedByTape p.toRunPath)
+    (fun _ _ => Nat.zero_le _) (Finset.mem_univ tape)).trans (hspace p)
+  obtain ⟨hhead, hcells⟩ := MultiTapeNTM.RunPath.natAbs_lt_spaceUsedByTape p.toRunPath tape
+    (fun _ => p.head_eq ▸ rfl) (p.head_eq ▸ rfl)
+  rw [MultiTapeTM.computationPath_last_eq_runFrom p] at hhead hcells
+  exact (hwork_m tape).spaceUsed_le (hhead.trans_le hle) fun z hz => (hcells z hz).trans_le hle
 
 /-- Unrelativized `PSPACE` lies inside `PSPACE` relative to every oracle. -/
 theorem PSPACE_subset_PSPACEWithOracle (A : Set (List Bool)) (enc : α ↪ List Bool) :
     PSPACE enc ⊆ PSPACEWithOracle A enc := fun _ ⟨f, hf, hL⟩ =>
   ⟨f, hf.computableInPolySpaceWithOracle A, hL⟩
 
-private theorem answerStep_of_halted {k : ℕ} {State : Type}
-    (machine : MultiTapePTM k Bool State Unit) (ans : Unit × List Bool → List Bool)
-    (cfg : MultiTapeMachine.FiniteConfig k Bool State Unit) (h : cfg.tapes.state = none) :
-    machine.answerStep ans cfg = cfg := by
-  simp only [MultiTapePTM.answerStep, h]
-
 private theorem iterate_answerStep_of_halted {k : ℕ} {State : Type}
     (machine : MultiTapePTM k Bool State Unit) (ans : Unit × List Bool → List Bool)
-    (cfg : MultiTapeMachine.FiniteConfig k Bool State Unit) (h : cfg.tapes.state = none) (m : ℕ) :
-    (machine.answerStep ans)^[m] cfg = cfg :=
-  Function.iterate_fixed (answerStep_of_halted machine ans cfg h) m
+    {cfg : MultiTapeMachine.FiniteConfig k Bool State Unit} {t m : ℕ}
+    (h : ((machine.answerStep ans)^[t] cfg).tapes.state = none) (hle : t ≤ m) :
+    (machine.answerStep ans)^[m] cfg = (machine.answerStep ans)^[t] cfg := by
+  rw [show m = (m - t) + t by omega, Function.iterate_add_apply]
+  exact Function.iterate_fixed (by simp only [MultiTapePTM.answerStep, h]) (m - t)
 
 private theorem input_iterate_answerStep {k : ℕ} {State : Type}
     (machine : MultiTapePTM k Bool State Unit) (ans : Unit × List Bool → List Bool)
@@ -267,65 +236,8 @@ private theorem input_iterate_answerStep {k : ℕ} {State : Type}
   induction m with
   | zero => rfl
   | succ m ih =>
-    rw [Function.iterate_succ_apply']
-    unfold MultiTapePTM.answerStep
-    split
-    · exact ih
-    · split <;> exact ih
-
-private theorem length_output_answerStep_le {k : ℕ} {State : Type}
-    (machine : MultiTapePTM k Bool State Unit) (ans : Unit × List Bool → List Bool)
-    (cfg : MultiTapeMachine.FiniteConfig k Bool State Unit) :
-    cfg.tapes.output.length ≤ (machine.answerStep ans cfg).tapes.output.length := by
-  unfold MultiTapePTM.answerStep
-  split
-  · exact le_rfl
-  · split
-    · simp only [MultiTapeMachine.FiniteConfig.step, FiniteCfg.step, List.length_append,
-        Nat.le_add_right]
-    · exact le_rfl
-
-private theorem length_output_iterate_answerStep_le {k : ℕ} {State : Type}
-    (machine : MultiTapePTM k Bool State Unit) (ans : Unit × List Bool → List Bool)
-    (init : MultiTapeMachine.FiniteConfig k Bool State Unit) {m T : ℕ} (hle : m ≤ T) :
-    ((machine.answerStep ans)^[m] init).tapes.output.length ≤
-      ((machine.answerStep ans)^[T] init).tapes.output.length := by
-  suffices ∀ d,
-      ((machine.answerStep ans)^[m] init).tapes.output.length ≤
-        ((machine.answerStep ans)^[m + d] init).tapes.output.length by
-    obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hle
-    exact this d
-  intro d
-  induction d with
-  | zero => exact le_rfl
-  | succ d ih =>
-    rw [← Nat.add_assoc, Function.iterate_succ_apply']
-    exact ih.trans (length_output_answerStep_le machine ans _)
-
-private theorem computableInPolySpace_answerStep {k : ℕ} {State : Type} [Finite State]
-    (machine : MultiTapePTM k Bool State Unit) {g : List Bool → Bool}
-    (hg : ComputableInPolySpace g encBits encBool) :
-    ComputableInPolySpace (machine.answerStep fun q => [g q.2])
-      encFiniteConfig encFiniteConfig :=
-  (ComputableInPolySpace.ite
-    (.of_polyTime ((ComputableInPolyTime.of_finite Option.isSome).comp machine.pendingQuery_pt))
-    ((ComputableInPolySpace.of_polyTime machine.receiveBit_pt).comp
-      (ComputableInPolySpace.id'.prod (hg.comp (.of_polyTime machine.pendingRequest_pt))))
-    (.of_polyTime machine.localStep_pt)).congr fun cfg => (machine.answerStep_bit g cfg).symm
-
-private theorem finiteConfig_init_ps {k : ℕ} {State : Type} [Finite State]
-    (input : α ↪ List Bool) (q₀ : State) :
-    ComputableInPolySpace
-      (fun a => MultiTapeMachine.FiniteConfig.init (k := k) (Oracle := Unit) q₀ (input a))
-      input encFiniteConfig :=
-  .of_polyTime (ComputableInPolyTime.finiteConfig_init
-    (ComputableInPolyTime.of_eq (f := input) (encOut := encBits) fun _ => rfl) q₀)
-
-private theorem finiteConfig_output_ps {k : ℕ} {State : Type} [Finite State] :
-    ComputableInPolySpace
-      (fun cfg : MultiTapeMachine.FiniteConfig k Bool State Unit => cfg.tapes.output)
-      encFiniteConfig encBits :=
-  .of_polyTime (by fun_prop)
+    rw [Function.iterate_succ_apply', MultiTapePTM.answerStep]
+    split <;> first | exact ih | (split <;> exact ih)
 
 private theorem iterate_answerStep_halted_of_enc_le {k : ℕ} {State : Type} [Finite State]
     (machine : MultiTapePTM k Bool State Unit) (ans : Unit × List Bool → List Bool)
@@ -338,38 +250,21 @@ private theorem iterate_answerStep_halted_of_enc_le {k : ℕ} {State : Type} [Fi
   have hex : ∃ m, (step^[m] init).tapes.state = none := ⟨T, hT_halt⟩
   set T₀ := Nat.find hex
   have hT₀_halt : (step^[T₀] init).tapes.state = none := Nat.find_spec hex
-  have hT₀_le_T : T₀ ≤ T := Nat.find_min' hex hT_halt
-  have hT₀_eq_T : step^[T₀] init = step^[T] init := by
-    symm
-    rw [show T = (T - T₀) + T₀ by omega, Function.iterate_add_apply,
-      iterate_answerStep_of_halted machine ans _ hT₀_halt]
-  set N := 2 ^ (B + 1)
-  have hT₀_le_N : T₀ ≤ N := by
-    refine Nat.le_of_not_lt fun hgt => ?_
-    have hcard_lt : #(BitString.shortWords B) < #(Finset.univ : Finset (Fin (N + 1))) := by
-      have hc1 := BitString.card_shortWords_lt B
-      simp only [Finset.card_univ, Fintype.card_fin]
-      omega
-    obtain ⟨i, -, j, -, hij, henc_eq⟩ :=
-      Finset.exists_ne_map_eq_of_card_lt_of_maps_to hcard_lt fun idx _ =>
-        BitString.mem_shortWords.mpr (hlen idx.val)
-    have hcfg_eq : step^[i.val] init = step^[j.val] init :=
-      encFiniteConfig.injective henc_eq
-    have hex_lt : ∃ u j' : ℕ, u < j' ∧ j' ≤ N ∧ step^[u] init = step^[j'] init := by
-      rcases lt_trichotomy i.val j.val with hlt | heq | hgt'
-      · exact ⟨i.val, j.val, hlt, Nat.le_of_lt_succ j.isLt, hcfg_eq⟩
-      · exact absurd (Fin.ext heq) hij
-      · exact ⟨j.val, i.val, hgt', Nat.le_of_lt_succ i.isLt, hcfg_eq.symm⟩
-    obtain ⟨u, j', huj, hjN, huj_eq⟩ := hex_lt
-    have hT'_lt : (T₀ - j') + u < T₀ := by omega
-    have hT'_eq : step^[(T₀ - j') + u] init = step^[T₀] init := by
-      rw [Function.iterate_add_apply, huj_eq, ← Function.iterate_add_apply,
-        show (T₀ - j') + j' = T₀ by omega]
-    exact Nat.find_min hex hT'_lt (by rw [hT'_eq]; exact hT₀_halt)
-  have hpow_eq : step^[N] init = step^[T₀] init := by
-    rw [show N = (N - T₀) + T₀ by omega,
-      Function.iterate_add_apply, iterate_answerStep_of_halted machine ans _ hT₀_halt]
-  exact hpow_eq.trans hT₀_eq_T
+  have hT₀_le_N : T₀ ≤ 2 ^ (B + 1) := Nat.le_of_not_lt fun hgt => by
+    have hcard_lt :
+        #(BitString.shortWords B) < #(Finset.univ : Finset (Fin (2 ^ (B + 1) + 1))) := by
+      have := BitString.card_shortWords_lt B
+      simp only [Finset.card_univ, Fintype.card_fin]; omega
+    obtain ⟨i, -, j, -, hij, henc_eq⟩ := Finset.exists_ne_map_eq_of_card_lt_of_maps_to hcard_lt
+      fun idx _ => BitString.mem_shortWords.mpr (hlen idx.val)
+    wlog hlt : i.val < j.val generalizing i j
+    · exact this j i hij.symm henc_eq.symm (by omega)
+    exact Nat.find_min hex (by omega : (T₀ - j.val) + i.val < T₀) (by
+      rw [Function.iterate_add_apply, encFiniteConfig.injective henc_eq,
+        ← Function.iterate_add_apply, show (T₀ - j.val) + j.val = T₀ by omega]
+      exact hT₀_halt)
+  exact (iterate_answerStep_of_halted machine ans hT₀_halt hT₀_le_N).trans
+    (iterate_answerStep_of_halted machine ans hT₀_halt (Nat.find_min' hex hT_halt)).symm
 
 /-- **Polynomial space relative to an oracle in `PSPACE` is polynomial space.** Each instruction
 of the finite-control oracle machine is simulated in polynomial space using the `PSPACE` decider
@@ -380,82 +275,58 @@ theorem ComputableInPolySpaceWithOracle.computableInPolySpace {A : Set (List Boo
     {f : α → β} {input : α ↪ List Bool} {output : β ↪ List Bool}
     (hA : A ∈ PSPACE encBits) (hf : ComputableInPolySpaceWithOracle A f input output) :
     ComputableInPolySpace f input output := by
+  classical
   obtain ⟨g, hg, hgA⟩ := hA
-  have hlA : (languageOracle A : Unit × List Bool → List Bool) = fun q => [g q.2] := by
-    classical
-    funext q
-    rw [languageOracle_apply]
-    congr 1
-    exact Bool.eq_iff_iff.mpr ⟨fun h => (hgA q.2).mp (of_decide_eq_true h),
-      fun h => decide_eq_true ((hgA q.2).mpr h)⟩
   obtain ⟨k, State, hfin, machine, S, hS, hrun⟩ := hf
-  simp only [hlA] at hrun
+  rw [show (languageOracle A : Unit × List Bool → List Bool) = fun q => [g q.2] from
+    funext fun q => by simp [languageOracle_apply, hgA]] at hrun
   obtain ⟨c, d, hS_le⟩ := hS.exists_le
   obtain ⟨cf, hcf⟩ := length_encFiniteConfig_le (k := k) (State := State) (Oracle := Unit)
   let _ : Inhabited (MultiTapeMachine.FiniteConfig k Bool State Unit) :=
     ⟨MultiTapeMachine.FiniteConfig.init machine.initial []⟩
   set ans : Unit × List Bool → List Bool := fun q => [g q.2]
+  set step := machine.answerStep ans
+  set init : α → MultiTapeMachine.FiniteConfig k Bool State Unit :=
+    fun a => MultiTapeMachine.FiniteConfig.init machine.initial (input a)
   set B_poly : α → ℕ := fun a => cf * ((input a).length + c * ((input a).length + 1) ^ d + 1)
-  have hcfg_len (a : α) (m : ℕ) :
-      (encFiniteConfig ((machine.answerStep ans)^[m]
-        (MultiTapeMachine.FiniteConfig.init machine.initial (input a)))).length ≤ B_poly a := by
+  have hmono_out (a : α) : Monotone fun n => (step^[n] (init a)).tapes.output.length :=
+    monotone_nat_of_le_succ fun n => by
+      rw [Function.iterate_succ_apply']
+      dsimp only [step, MultiTapePTM.answerStep]
+      split <;> first | exact le_rfl | (split <;>
+        first | exact le_rfl | simp [MultiTapeMachine.FiniteConfig.step, FiniteCfg.step])
+  have hcfg_len (a : α) (m : ℕ) : (encFiniteConfig (step^[m] (init a))).length ≤ B_poly a := by
     obtain ⟨⟨T, hT_halt, hT_out⟩, hout_le, hspace_m⟩ := hrun a
-    have hout_m :
-        (((machine.answerStep ans)^[m]
-          (MultiTapeMachine.FiniteConfig.init machine.initial (input a))).tapes.output).length ≤
-            S a := by
+    have hout_m : (step^[m] (init a)).tapes.output.length ≤ S a := by
       rcases le_total m T with hle | hge
-      · exact (length_output_iterate_answerStep_le machine ans _ hle).trans (hT_out ▸ hout_le)
-      · have heq : (machine.answerStep ans)^[m]
-            (MultiTapeMachine.FiniteConfig.init machine.initial (input a)) =
-            (machine.answerStep ans)^[T]
-              (MultiTapeMachine.FiniteConfig.init machine.initial (input a)) := by
-          rw [show m = (m - T) + T by omega, Function.iterate_add_apply,
-            iterate_answerStep_of_halted machine ans _ hT_halt]
-        rw [heq, hT_out]
+      · exact Nat.le_trans (hmono_out a hle) (by simpa only [init, hT_out] using hout_le)
+      · rw [iterate_answerStep_of_halted machine ans hT_halt hge, hT_out]
         exact hout_le
     obtain ⟨hw_m, hq_m, ha_m⟩ := hspace_m m
-    have hsb : MultiTapeMachine.FiniteConfig.SpaceBound (input a).length (S a) 0
-        ((machine.answerStep ans)^[m]
-          (MultiTapeMachine.FiniteConfig.init machine.initial (input a))) := by
-      refine ⟨?_, fun tape => (hw_m tape).trans (Nat.le_succ _), hout_m,
-        fun ch => by cases ch; exact hq_m,
-        fun ch => by cases ch; exact ha_m.trans (by omega)⟩
-      rw [input_iterate_answerStep]
-    have h1 := hcf (input a).length (S a) 0 _ hsb
-    have h2 := hS_le a
-    exact h1.trans (Nat.mul_le_mul_left cf (by omega))
-  have hfinal_out (a : α) :
-      ((machine.answerStep ans)^[2 ^ (B_poly a + 1)]
-        (MultiTapeMachine.FiniteConfig.init machine.initial (input a))).tapes.output =
-          output (f a) := by
-    obtain ⟨⟨T, hT_halt, hT_out⟩, -, -⟩ := hrun a
-    rw [iterate_answerStep_halted_of_enc_le machine ans _ hT_halt (hcfg_len a), hT_out]
-  let P : Polynomial ℕ :=
-    Polynomial.C cf *
-      (Polynomial.X + Polynomial.C c * (Polynomial.X + Polynomial.C 1) ^ d + Polynomial.C 1) +
-      Polynomial.C 1
+    exact (hcf (input a).length (S a) 0 _ ⟨by rw [input_iterate_answerStep],
+      fun tape => (hw_m tape).trans (Nat.le_succ _), hout_m,
+      fun ⟨⟩ => hq_m, fun ⟨⟩ => ha_m.trans (by omega)⟩).trans
+        (Nat.mul_le_mul_left cf (by have := hS_le a; omega))
   have hB_unary : ComputableInPolyTime (fun a => B_poly a + 1) input encUnary :=
-    ((ComputableInPolyTime.unary_eval P).comp
-      (ComputableInPolyTime.encoding_length input)).of_enc_eq fun a => by
-        simp only [P, B_poly, Function.comp_apply, Polynomial.eval_add, Polynomial.eval_mul,
-          Polynomial.eval_C, Polynomial.eval_X, Polynomial.eval_pow]
-  have hn : ComputableInPolyTime (fun a => 2 ^ (B_poly a + 1)) input encNat :=
-    ComputableInPolyTime.binary_two_pow.comp hB_unary
-  have hit : ComputableInPolySpace
-      (fun a => (machine.answerStep ans)^[2 ^ (B_poly a + 1)]
-        (MultiTapeMachine.FiniteConfig.init machine.initial (input a)))
-      input encFiniteConfig :=
-    ComputableInPolySpace.iterate hn (finiteConfig_init_ps input machine.initial)
-      (computableInPolySpace_answerStep machine hg) (B := B_poly) (by growth_poly)
-      fun a m _ => hcfg_len a m
-  have hraw : ComputableInPolySpace
-      (fun a => ((machine.answerStep ans)^[2 ^ (B_poly a + 1)]
-        (MultiTapeMachine.FiniteConfig.init machine.initial (input a))).tapes.output)
-      input encBits :=
-    finiteConfig_output_ps.comp hit
-  obtain ⟨S_raw, hS_raw, hc_raw⟩ := hraw.exists_inSpace
-  exact ComputableInPolySpace.of_inSpace hS_raw (hc_raw.of_enc_eq fun a => (hfinal_out a).symm)
+    ((ComputableInPolyTime.unary_eval (Polynomial.C cf *
+        (Polynomial.X + Polynomial.C c * (Polynomial.X + 1) ^ d + 1) + 1)).comp
+      (ComputableInPolyTime.encoding_length input)).of_enc_eq fun a => by simp [B_poly]
+  have hit := ComputableInPolySpace.iterate (ComputableInPolyTime.binary_two_pow.comp hB_unary)
+    (.of_polyTime (ComputableInPolyTime.finiteConfig_init
+      (ComputableInPolyTime.of_eq (f := input) (encOut := encBits) fun _ => rfl) machine.initial))
+    ((ComputableInPolySpace.ite
+      (.of_polyTime ((ComputableInPolyTime.of_finite Option.isSome).comp machine.pendingQuery_pt))
+      ((ComputableInPolySpace.of_polyTime machine.receiveBit_pt).comp
+        (ComputableInPolySpace.id'.prod (hg.comp (.of_polyTime machine.pendingRequest_pt))))
+      (.of_polyTime machine.localStep_pt)).congr fun cfg => (machine.answerStep_bit g cfg).symm)
+    (B := B_poly) (by growth_poly) fun a m _ => hcfg_len a m
+  obtain ⟨S_raw, hS_raw, hc_raw⟩ := ((ComputableInPolySpace.of_polyTime (by fun_prop :
+    ComputableInPolyTime (fun cfg : MultiTapeMachine.FiniteConfig k Bool State Unit =>
+      cfg.tapes.output) encFiniteConfig encBits)).comp hit).exists_inSpace
+  exact ComputableInPolySpace.of_inSpace hS_raw (hc_raw.of_enc_eq fun a => by
+    obtain ⟨⟨T, hT_halt, hT_out⟩, -, -⟩ := hrun a
+    dsimp only [Function.comp_apply, encBits_apply]
+    rw [iterate_answerStep_halted_of_enc_le machine ans _ hT_halt (hcfg_len a), hT_out])
 
 /-- **`PSPACE` relative to an oracle in `PSPACE` lies within `PSPACE`.** -/
 theorem PSPACEWithOracle_subset_PSPACE {A : Set (List Bool)} (hA : A ∈ PSPACE encBits)
@@ -476,109 +347,41 @@ theorem PSPACEWithOracle_empty (enc : α ↪ List Bool) :
 
 /-! ### Oracle polynomial time embeds in oracle polynomial space -/
 
-private noncomputable def statelessOracle (A : Set (List Bool)) :
-    Unit × List Bool → StateT Unit PMF (List Bool) :=
-  fun q _ => PMF.pure (languageOracle A q, ())
-
-private theorem runWith_statelessOracle_interpret {γ : Type} (A : Set (List Bool))
-    (prog : WordQueryComp Unit γ) :
-    ProbOracleComp.runWith (statelessOracle A)
-      (OracleComp.interpret ProbOracleComp.query prog) () =
-      PMF.pure (OracleComp.interpret (m := Id) (languageOracle A) prog, ()) := by
-  induction prog using PFunctor.FreeM.induction with
-  | pure a => rfl
-  | lift_bind q cont ih =>
-    change (ProbOracleComp.runWith (statelessOracle A)
-      (ProbOracleComp.query q >>= fun ans =>
-        OracleComp.interpret ProbOracleComp.query (cont ans)) ()) = _
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-    simp only [statelessOracle, PMF.pure_bind]
-    exact ih (languageOracle A q)
-
-private theorem exists_represents_mem_support {k : ℕ} {State : Type}
-    (machine : MultiTapePTM k Bool State Unit) (A : Set (List Bool)) (t : ℕ)
+private theorem state_output_iterate_answerStep {k : ℕ} {State : Type}
+    (machine : MultiTapePTM k Bool State Unit) (ans : Unit × List Bool → List Bool) (t : ℕ)
     (finCfg : MultiTapeMachine.FiniteConfig k Bool State Unit)
     (cfg : MultiTapeMachine.Config k Bool State Unit finCfg.tapes.input)
     (hrep : finCfg.Represents cfg) :
-    ∃ (h : ((machine.answerStep (languageOracle A))^[t] finCfg).tapes.input = finCfg.tapes.input)
-      (cfg' : MultiTapeMachine.Config k Bool State Unit finCfg.tapes.input),
-      ((machine.answerStep (languageOracle A))^[t] finCfg).Represents (h.symm ▸ cfg') ∧
-      (cfg', ()) ∈ (ProbOracleComp.runWith (statelessOracle A)
-        (machine.runOracleConfigFrom t cfg) ()).support := by
+    ((machine.answerStep ans)^[t] finCfg).tapes.state =
+        (OracleComp.interpret (m := Id) ans (machine.runConfigFrom (pure false)
+          (fun op word => OracleComp.query (op, word)) t cfg)).tapes.state ∧
+      ((machine.answerStep ans)^[t] finCfg).tapes.output =
+        (OracleComp.interpret (m := Id) ans (machine.runConfigFrom (pure false)
+          (fun op word => OracleComp.query (op, word)) t cfg)).tapes.output := by
   induction t generalizing finCfg cfg with
-  | zero =>
-    exact ⟨rfl, cfg, hrep, by
-      simp only [MultiTapePTM.runOracleConfigFrom, MultiTapePTM.runConfigFrom,
-        MultiTapeMachine.runConfigFrom, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff]⟩
+  | zero => exact ⟨hrep.tapes.state, hrep.tapes.output⟩
   | succ t ih =>
-    rw [Function.iterate_succ_apply]
     cases hfs : finCfg.tapes.state with
     | none =>
-      have hst : cfg.tapes.state = none := hrep.tapes.state.symm.trans hfs
-      have hans : machine.answerStep (languageOracle A) finCfg = finCfg :=
-        answerStep_of_halted machine _ finCfg hfs
-      rw [hans, iterate_answerStep_of_halted machine _ finCfg hfs]
-      exact ⟨rfl, cfg, hrep, by
-        simp only [MultiTapePTM.runOracleConfigFrom, MultiTapePTM.runConfigFrom,
-          MultiTapeMachine.runConfigFrom, hst, ProbOracleComp.runWith_pure,
-          PMF.mem_support_pure_iff]⟩
+      rw [iterate_answerStep_of_halted machine ans (t := 0) hfs (Nat.zero_le _)]
+      simp only [MultiTapePTM.runConfigFrom, MultiTapeMachine.runConfigFrom,
+        hrep.tapes.state.symm.trans hfs, OracleComp.interpret_pure]
+      exact ⟨hrep.tapes.state, hrep.tapes.output⟩
     | some q =>
-      have hst : cfg.tapes.state = some q := hrep.tapes.state.symm.trans hfs
+      rw [Function.iterate_succ_apply]
+      simp only [MultiTapePTM.runConfigFrom, MultiTapeMachine.runConfigFrom,
+        hrep.tapes.state.symm.trans hfs, map_pure, pure_bind, ← hrep.tapes.inputSymbol,
+        ← hrep.tapes.workTapeSymbols, ← hrep.answerSymbols]
       cases htr : machine.tr q finCfg.tapes.inputSymbol finCfg.tapes.workTapeSymbols
           finCfg.answerSymbols false with
       | step action symbol move =>
-        have hans : machine.answerStep (languageOracle A) finCfg =
-            finCfg.step action symbol move := by
-          simp only [MultiTapePTM.answerStep, hfs, htr]
-        rw [hans]
-        obtain ⟨h, cfg', hrep', hmem⟩ :=
-          ih (finCfg.step action symbol move) (cfg.step action symbol move)
-            (hrep.step action symbol move)
-        refine ⟨h, cfg', hrep', ?_⟩
-        dsimp only [MultiTapePTM.runOracleConfigFrom, MultiTapePTM.runConfigFrom]
-        rw [MultiTapeMachine.runConfigFrom]
-        simp only [hst, bind_map_left, ProbOracleComp.runWith_bind,
-          MultiTapePTM.run_interpret_sample_uniform_bool, PMF.bind_map, Function.comp_def,
-          PMF.mem_support_bind_iff]
-        refine ⟨false, Probability.PMF.mem_support_uniformOfFintype false, ?_⟩
-        rw [← hrep.tapes.inputSymbol, ← hrep.tapes.workTapeSymbols, ← hrep.answerSymbols, htr]
-        exact hmem
+        simp only [MultiTapePTM.answerStep, hfs, htr]
+        exact ih (finCfg.step action symbol move) (cfg.step action symbol move) (hrep.step ..)
       | query op next =>
-        have hans : machine.answerStep (languageOracle A) finCfg =
-            finCfg.receive op next (languageOracle A (op, (finCfg.channels op).1)) := by
-          simp only [MultiTapePTM.answerStep, hfs, htr]
-        rw [hans]
-        have hq_eq := hrep.queries op
-        obtain ⟨h, cfg', hrep', hmem⟩ :=
-          ih (finCfg.receive op next (languageOracle A (op, (finCfg.channels op).1)))
-            (cfg.receive op next (languageOracle A (op, (cfg.channels op).queryBuffer)))
-            (by rw [hq_eq]; exact hrep.receive op next _)
-        refine ⟨h, cfg', hrep', ?_⟩
-        dsimp only [MultiTapePTM.runOracleConfigFrom, MultiTapePTM.runConfigFrom]
-        rw [MultiTapeMachine.runConfigFrom]
-        simp only [hst, bind_map_left, ProbOracleComp.runWith_bind,
-          MultiTapePTM.run_interpret_sample_uniform_bool, PMF.bind_map, Function.comp_def,
-          PMF.mem_support_bind_iff]
-        refine ⟨false, Probability.PMF.mem_support_uniformOfFintype false, ?_⟩
-        rw [← hrep.tapes.inputSymbol, ← hrep.tapes.workTapeSymbols, ← hrep.answerSymbols, htr]
-        rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
-        simp only [statelessOracle, PMF.pure_bind]
-        exact hmem
-
-private theorem spaceBound_iterate_answerStep_languageOracle {k : ℕ} {State : Type}
-    (machine : MultiTapePTM k Bool State Unit) (A : Set (List Bool)) (x : List Bool) (t : ℕ) :
-    MultiTapeMachine.FiniteConfig.SpaceBound x.length t 1
-      ((machine.answerStep (languageOracle A))^[t]
-        (MultiTapeMachine.FiniteConfig.init machine.initial x)) := by
-  classical
-  have hlA : (languageOracle A : Unit × List Bool → List Bool) = fun q => [decide (q.2 ∈ A)] :=
-    funext fun q => languageOracle_apply A q
-  rw [hlA]
-  induction t with
-  | zero => exact MultiTapeMachine.FiniteConfig.spaceBound_init _ _ _
-  | succ t ih =>
-    rw [Function.iterate_succ_apply']
-    exact machine.spaceBound_answerStep (fun w => decide (w ∈ A)) ih
+        simp only [MultiTapePTM.answerStep, hfs, htr, OracleComp.interpret_bind,
+          OracleComp.interpret_query, ← hrep.queries op]
+        exact ih (finCfg.receive op next (ans (op, (finCfg.channels op).1)))
+          (cfg.receive op next _) (hrep.receive ..)
 
 /-- Every function computable in polynomial time relative to an oracle `A` is computable in
 polynomial space relative to `A`. -/
@@ -586,51 +389,41 @@ theorem ComputableInPolyTimeWithOracle.computableInPolySpaceWithOracle {A : Set 
     {f : α → β} {input : α ↪ List Bool} {output : β ↪ List Bool}
     (hf : ComputableInPolyTimeWithOracle A f input output) :
     ComputableInPolySpaceWithOracle A f input output := by
+  classical
   obtain ⟨prog, hcert, hprog⟩ := hf
   obtain ⟨_, k, State, hfin, machine, c, d, htidy⟩ := hcert.isOraclePPTOn.oraclePhase
   let T : α → ℕ := fun a => c * ((input a).length + 1) ^ d
   refine ⟨k, State, hfin, machine, fun a => T a + 2, by growth_poly, fun a => ?_⟩
-  obtain ⟨h_in, cfg, hrep, hmem⟩ := exists_represents_mem_support machine A (T a)
-    (MultiTapeMachine.FiniteConfig.init machine.initial (input a))
-    (machine.initialConfig (input a)) (MultiTapeMachine.FiniteConfig.represents_init _ _)
-  obtain ⟨⟨w, hw, htap⟩, -⟩ := (htidy a []).mem_support (statelessOracle A) ()
-    (machine.initialConfig (input a)) (Cfg.init_eq_wordsCfg machine.initial (input a))
-    (fun _ => rfl) hmem
-  have hw_eq : w = output (f a) := by
-    rw [ProbOracleComp.runWith_map, runWith_statelessOracle_interpret, PMF.pure_map,
-      PMF.mem_support_pure_iff] at hw
-    exact (Prod.mk.inj hw).1.trans (congrArg output (hprog a))
-  have hst_out :
-      ((machine.answerStep (languageOracle A))^[T a]
-        (MultiTapeMachine.FiniteConfig.init machine.initial (input a))).tapes.state =
-          cfg.tapes.state ∧
-      ((machine.answerStep (languageOracle A))^[T a]
-        (MultiTapeMachine.FiniteConfig.init machine.initial (input a))).tapes.output =
-          cfg.tapes.output :=
-    (show ∀ {x : List Bool} {finT : MultiTapeMachine.FiniteConfig k Bool State Unit}
-      {cfg' : MultiTapeMachine.Config k Bool State Unit x} (h : finT.tapes.input = x),
-      finT.Represents (h.symm ▸ cfg') →
-      finT.tapes.state = cfg'.tapes.state ∧ finT.tapes.output = cfg'.tapes.output from
-      fun h hr => by subst h; exact ⟨hr.tapes.state, hr.tapes.output⟩) h_in hrep
-  have hhalt : ((machine.answerStep (languageOracle A))^[T a]
-      (MultiTapeMachine.FiniteConfig.init machine.initial (input a))).tapes.state = none :=
-    hst_out.1.trans (by rw [htap]; rfl)
-  have hout : ((machine.answerStep (languageOracle A))^[T a]
-      (MultiTapeMachine.FiniteConfig.init machine.initial (input a))).tapes.output =
-        output (f a) := by
-    rw [hst_out.2, htap]
-    simpa [wordsCfg] using hw_eq
-  have hsbT := spaceBound_iterate_answerStep_languageOracle machine A (input a) (T a)
+  let init := MultiTapeMachine.FiniteConfig.init (k := k) (Oracle := Unit) machine.initial (input a)
+  obtain ⟨⟨w, hw, htap⟩, -⟩ := (htidy a []).mem_support
+    (fun q s => PMF.pure (languageOracle A q, s)) ()
+    (machine.initialConfig (input a))
+    (Cfg.init_eq_wordsCfg machine.initial (input a)) (fun _ => rfl)
+    (machine.mem_support_runConfigFrom_pure false (languageOracle A) () (T a) _)
+  have hrun_eq : (OracleComp.interpret (m := StateT Unit PMF)
+      (fun q s => PMF.pure (languageOracle A q, s)) (prog a)).run () =
+      PMF.pure (OracleComp.interpret (m := Id) (languageOracle A) (prog a), ()) := by
+    simp_rw [← Probability.PMF.monad_pure_eq_pure]
+    exact congrArg (fun x => StateT.run x ())
+      (OracleComp.interpret_pure_eq_evalPure (m := StateT Unit PMF) (languageOracle A) (prog a))
+  rw [ProbOracleComp.runWith_map, ProbOracleComp.runWith_eq_run_interpret,
+    OracleComp.interpret_interpret] at hw
+  simp only [ProbOracleComp.query, OracleComp.interpret_query, OracleComp.sumHandler,
+    hrun_eq, PMF.pure_map, PMF.mem_support_pure_iff, Prod.map_apply, Prod.mk.injEq] at hw
+  obtain ⟨hst, hout_cfg⟩ := state_output_iterate_answerStep machine (languageOracle A) (T a)
+    init (machine.initialConfig (input a)) (MultiTapeMachine.FiniteConfig.represents_init _ _)
+  have hhalt : ((machine.answerStep (languageOracle A))^[T a] init).tapes.state = none :=
+    hst.trans (htap ▸ rfl)
+  have hout : ((machine.answerStep (languageOracle A))^[T a] init).tapes.output = output (f a) :=
+    hout_cfg.trans ((congrArg Cfg.output htap).trans (by simp [wordsCfg, hw.1, hprog]))
+  rw [show (languageOracle A : Unit × List Bool → List Bool) = fun q => [decide (q.2 ∈ A)] from
+    funext (languageOracle_apply A)] at hhalt hout ⊢
+  have hsbT := machine.spaceBound_iterate_answerStep (fun w => decide (w ∈ A)) (input a) (T a)
   refine ⟨⟨T a, hhalt, hout⟩, hout ▸ hsbT.output.trans (by dsimp only; omega), fun t => ?_⟩
-  have hsb_t : MultiTapeMachine.FiniteConfig.SpaceBound (input a).length (T a) 1
-      ((machine.answerStep (languageOracle A))^[t]
-        (MultiTapeMachine.FiniteConfig.init machine.initial (input a))) := by
-    rcases le_total t (T a) with hle | hge
-    · exact (spaceBound_iterate_answerStep_languageOracle machine A (input a) t).mono
-        le_rfl hle le_rfl
-    · rw [show t = (t - T a) + T a by omega, Function.iterate_add_apply,
-        iterate_answerStep_of_halted machine _ _ hhalt]
-      exact hsbT
+  have hsb_t := (le_total t (T a)).elim
+    (fun hle => (machine.spaceBound_iterate_answerStep (fun w => decide (w ∈ A)) (input a) t).mono
+      le_rfl hle le_rfl)
+    (fun hge => iterate_answerStep_of_halted machine _ hhalt hge ▸ hsbT)
   exact ⟨fun tape => (hsb_t.work tape).trans (by dsimp only; omega),
     (hsb_t.query ()).trans (by dsimp only; omega), hsb_t.answer ()⟩
 

@@ -129,19 +129,16 @@ theorem length_lt_of_decodeQueryWord_eq_some {q w : List Bool}
   induction q generalizing w with
   | nil => simp at h
   | cons b bs ih =>
-    rw [decodeQueryWord_cons] at h
     cases hbs : decodeQueryWord bs with
     | none =>
-      cases b <;> simp only [hbs, decodeQueryStep, Option.elim_none, ↓reduceIte,
-        Bool.false_eq_true, reduceCtorEq, Option.some.injEq] at h
-      subst h
-      simp
+      cases b <;> simp only [decodeQueryWord_cons, decodeQueryStep, hbs, Option.elim_none,
+        ↓reduceIte, Bool.false_eq_true, reduceCtorEq, Option.some.injEq] at h
+      simp [← h]
     | some u =>
-      simp only [hbs, decodeQueryStep, Option.elim_some, Option.some.injEq] at h
-      subst h
-      have hlt := ih hbs
-      simp only [List.length_cons]
-      omega
+      simp only [decodeQueryWord_cons, decodeQueryStep, hbs, Option.elim_some,
+        Option.some.injEq] at h
+      have := ih hbs
+      grind
 
 @[simp] theorem length_encodeQueryWord (a : ℕ) (w : List Bool) :
     (encodeQueryWord a w).length = a := by
@@ -160,18 +157,7 @@ private theorem decodeQueryWord_eq_foldl_reverse (q : List Bool) :
     decodeQueryWord q = q.reverse.foldl decodeQueryStep none := by
   induction q with
   | nil => rfl
-  | cons b bs ih =>
-    rw [decodeQueryWord_cons, List.reverse_cons, List.foldl_append, List.foldl_cons,
-      List.foldl_nil, ← ih]
-
-private theorem computableInPolyTime_decodeQueryStep :
-    ComputableInPolyTime (fun p : Option (List Bool) × Bool => decodeQueryStep p.1 p.2)
-      (encProd (encOption encBits) encBool) (encOption encBits) := by
-  polytime [decodeQueryStep]
-
-private theorem length_encOption_decodeQueryStep (st : Option (List Bool)) (b : Bool) :
-    (encOption encBits (decodeQueryStep st b)).length ≤ (encOption encBits st).length + 1 := by
-  cases st <;> cases b <;> simp [decodeQueryStep]
+  | cons b bs ih => simp [ih]
 
 /-- **Unframing a `10*`-delimited query register runs in polynomial time.** -/
 @[fun_prop] theorem computableInPolyTime_decodeQueryWord {γ : Type} {encIn : γ ↪ List Bool}
@@ -180,7 +166,9 @@ private theorem length_encOption_decodeQueryStep (st : Option (List Bool)) (b : 
   simp only [decodeQueryWord_eq_foldl_reverse]
   exact ComputableInPolyTime.foldl_of_bounded_growth (encA := encBool) (encL := encBits)
     (encB := encOption encBits) (ComputableInPolyTime.bitsReverseWithInput hq) (.const none)
-    computableInPolyTime_decodeQueryStep length_encOption_decodeQueryStep
+    (by polytime [decodeQueryStep])
+    (fun st b => (by cases st <;> cases b <;> simp [decodeQueryStep] :
+      (encOption encBits (decodeQueryStep st b)).length ≤ (encOption encBits st).length + 1))
 
 /-- **Framing a word into a unary-width query register runs in polynomial time.** -/
 @[fun_prop] theorem computableInPolyTime_encodeQueryWord {γ : Type} {encIn : γ ↪ List Bool}
@@ -252,8 +240,8 @@ namespace UniformOracleCircuitFamily
 occupies at least one qubit (`2 * 0 + 1 ≤ width`). -/
 theorem width_zero_pos (F : UniformOracleCircuitFamily) (ℓ : ℕ) :
     0 < (F.description 0 ℓ).width := by
-  have h := (F.wellFormed 0 ℓ).input_le
-  change 2 * 0 + 1 + ℓ + (F.description 0 ℓ).quantumInputWidth ≤ (F.description 0 ℓ).width at h
+  have := (F.wellFormed 0 ℓ).input_le
+  dsimp only at this
   omega
 
 /-- The final quantum state of `F` at security parameter `0` on classical input word `x` with zero
@@ -274,26 +262,16 @@ theorem languageRun_eq (F : UniformOracleCircuitFamily) (A : Set (List Bool)) (x
           (F.description 0 x.length).instructions)
         (ket (inputState (F.description 0 x.length).width (false :: x))) := by
   rw [languageRun, F.run_ket]
-  have hinp : encProd encUnary encBits (0, x) ++
-      List.ofFn (fun _ : Fin (F.description 0 x.length).quantumInputWidth => false) =
-      (false :: x) ++ List.replicate (F.description 0 x.length).quantumInputWidth false := by
-    simp [encProd_apply, encUnary_apply, encBits_apply, delimit]
-  have hstate :
-      inputState (F.description 0 x.length).width
-        ((false :: x) ++ List.replicate (F.description 0 x.length).quantumInputWidth false) =
-      inputState (F.description 0 x.length).width (false :: x) := by
-    funext i
-    simp only [inputState, List.getD_eq_getElem?_getD]
-    by_cases hi : (i : ℕ) < (false :: x).length
-    · rw [List.getElem?_append_left hi]
-    · rw [List.getElem?_eq_none (not_lt.mp hi)]
-      by_cases hi' :
-          (i : ℕ) < ((false :: x) ++
-            List.replicate (F.description 0 x.length).quantumInputWidth false).length
-      · rw [List.getElem?_append_right (not_lt.mp hi), List.getElem?_replicate]
-        split_ifs <;> rfl
-      · rw [List.getElem?_eq_none (not_lt.mp hi')]
-  rw [hinp, hstate]
+  congr 2
+  funext i
+  simp only [encProd_apply, encUnary_apply, encBits_apply, delimit, List.replicate_zero,
+    List.flatMap_nil, List.nil_append, List.singleton_append, List.ofFn_const, inputState,
+    List.getD_eq_getElem?_getD]
+  by_cases hi : (i : ℕ) < (false :: x).length
+  · rw [List.getElem?_append_left hi]
+  · rw [List.getElem?_append_right (not_lt.mp hi), List.getElem?_eq_none (not_lt.mp hi),
+      List.getElem?_replicate]
+    split_ifs <;> rfl
 
 @[simp] theorem norm_languageRun (F : UniformOracleCircuitFamily) (A : Set (List Bool))
     (x : List Bool) : ‖F.languageRun A x‖ = 1 := by
@@ -349,23 +327,11 @@ def appendNot (F : UniformOracleCircuitFamily) : UniformOracleCircuitFamily wher
     · rw [List.mem_singleton.mp hg]
       simp [OracleGateCode.WellFormed, PhaseGateCode.WellFormed, GateCode.WellFormed, hpos]
 
-private theorem description_appendNot (F : UniformOracleCircuitFamily) (n ℓ : ℕ) :
-    F.appendNot.description n ℓ =
-      { width := (F.description n ℓ).width
-        queryWidth := (F.description n ℓ).queryWidth
-        responseWidth := (F.description n ℓ).responseWidth
-        quantumInputWidth := (F.description n ℓ).quantumInputWidth
-        outputWidth := (F.description n ℓ).outputWidth
-        instructions := (F.description n ℓ).instructions ++ [.gate ⟨false, ⟨false, 0, []⟩⟩] } :=
-  rfl
-
 private theorem measureProb_eval_not {m : ℕ} (hm : 0 < m) (ψ : Qubits m) (hψ : ‖ψ‖ = 1) :
     measureProb ((Circuit.ofCodes m [⟨false, 0, []⟩]).eval ψ) (accepting m) =
       1 - measureProb ψ (accepting m) := by
-  have hnot : IsClassical m [⟨false, 0, []⟩] := by
-    intro g hg
-    rw [List.mem_singleton.mp hg]
-    exact ⟨rfl, by simp [GateCode.WellFormed, hm]⟩
+  have hnot : IsClassical m [⟨false, 0, []⟩] :=
+    fun _ hg => List.mem_singleton.mp hg ▸ ⟨rfl, by simp [GateCode.WellFormed, hm]⟩
   rw [Circuit.measureProb_eval_ofCodes hnot]
   have hcompl := measureProb_compl ψ (accepting m)
   rw [hψ, one_pow] at hcompl
@@ -381,16 +347,17 @@ private theorem measureProb_eval_not {m : ℕ} (hm : 0 < m) (ψ : Qubits m) (hψ
 @[simp] theorem languageAcceptProb_appendNot (F : UniformOracleCircuitFamily)
     (A : Set (List Bool)) (x : List Bool) :
     F.appendNot.languageAcceptProb A x = 1 - F.languageAcceptProb A x := by
-  have hto : OracleCircuit.toCircuit (F.description 0 x.length).width
-      (languageOracleTable A (F.description 0 x.length).queryWidth
-        (F.description 0 x.length).responseWidth)
-      [.gate ⟨false, ⟨false, 0, []⟩⟩] =
-      Circuit.ofCodes (F.description 0 x.length).width [⟨false, 0, []⟩] :=
-    OracleCircuit.toCircuit_map_gateCode _ [⟨false, 0, []⟩]
-  rw [languageAcceptProb, languageAcceptProb, F.appendNot.languageRun_eq, F.languageRun_eq,
-    description_appendNot, OracleCircuit.toCircuit_append, Circuit.eval_append, hto,
-    ← F.languageRun_eq,
-    measureProb_eval_not (F.width_zero_pos x.length) _ (F.norm_languageRun A x)]
+  have hdesc : F.appendNot.description 0 x.length =
+      { F.description 0 x.length with
+        instructions :=
+          (F.description 0 x.length).instructions ++ [.gate ⟨false, ⟨false, 0, []⟩⟩] } :=
+    rfl
+  rw [languageAcceptProb, languageAcceptProb, F.appendNot.languageRun_eq, F.languageRun_eq, hdesc,
+    OracleCircuit.toCircuit_append, Circuit.eval_append,
+    show OracleCircuit.toCircuit _ _ [.gate ⟨false, ⟨false, 0, []⟩⟩] =
+        Circuit.ofCodes _ [⟨false, 0, []⟩] from
+      OracleCircuit.toCircuit_map_gateCode _ [⟨false, 0, []⟩],
+    ← F.languageRun_eq, measureProb_eval_not (F.width_zero_pos x.length) _ (F.norm_languageRun A x)]
 
 private theorem ofBQP_computableInPolyTime_description (F : UniformCircuitFamily) :
     ComputableInPolyTime
@@ -406,19 +373,9 @@ private theorem ofBQP_computableInPolyTime_description (F : UniformCircuitFamily
           OracleCircuitDescription))
       encOracleInputSize encOracleCircuitDescription := by
   open scoped OracleInputSize OracleCircuitDescription in
-  have hw := F.computableInPolyTime_width
-  have hg := F.computableInPolyTime_gates
-  have hshift : ComputableInPolyTime
-      (fun s : OracleInputSize =>
-        (F.gates s.classicalInputLength).map (GateCode.shift (2 * s.securityParameter + 1)))
-      encOracleInputSize (encList encGateCode) := by
-    unfold GateCode.shift GateCode.relabel
-    fun_prop
-  have hswap : ComputableInPolyTime
-      (fun s : OracleInputSize => GateCode.swapCodes (2 * s.securityParameter + 1))
-      encOracleInputSize (encList encGateCode) := by
-    unfold GateCode.swapCodes GateCode.swapWireCodes
-    fun_prop
+  have _ := F.computableInPolyTime_width
+  have _ := F.computableInPolyTime_gates
+  unfold GateCode.shift GateCode.relabel GateCode.swapCodes GateCode.swapWireCodes
   fun_prop
 
 private theorem ofBQP_wellFormed (F : UniformCircuitFamily) (n ℓ : ℕ) :
@@ -435,10 +392,9 @@ private theorem ofBQP_wellFormed (F : UniformCircuitFamily) (n ℓ : ℕ) :
   have hpos := F.width_pos ℓ
   refine ⟨by dsimp only; omega, by dsimp only; omega, by dsimp only; omega, fun inst hinst => ?_⟩
   dsimp only at hinst ⊢
-  obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hinst
-  rcases List.mem_append.mp hg with hg | hg
-  · obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hg
-    exact (F.wellFormed ℓ g₀ hg₀).shift (by omega)
+  simp only [List.mem_map, List.mem_append] at hinst
+  rcases hinst with ⟨g, ⟨g₀, hg₀, rfl⟩ | hg, rfl⟩
+  · exact (F.wellFormed ℓ g₀ hg₀).shift (by omega)
   · exact (GateCode.isClassical_swapCodes (by omega) (by omega) g hg).2
 
 /-- Embed an ordinary `UniformCircuitFamily` into `UniformOracleCircuitFamily` by running its
@@ -459,27 +415,15 @@ into qubit `0`. -/
 
 @[simp] theorem languageAcceptProb_ofBQP (F : UniformCircuitFamily) (A : Set (List Bool))
     (x : List Bool) : (ofBQP F).languageAcceptProb A x = F.acceptProb x := by
-  set w := F.width x.length
-  have hw : 0 < w := F.width_pos x.length
-  have h1w : 1 + w ≤ 1 + w := le_rfl
   rw [languageAcceptProb, languageRun_eq]
-  change measureProb
-    ((OracleCircuit.toCircuit (1 + w) (languageOracleTable A 0 0)
-        (((F.gates x.length).map (GateCode.shift 1) ++ GateCode.swapCodes 1).map
-          fun g => .gate ⟨false, g⟩)).eval
-      (ket (inputState (1 + w) (false :: x))))
-    (accepting (1 + w)) = F.acceptProb x
-  rw [OracleCircuit.toCircuit_map_gateCode]
-  have hempty : (F.gates x.length).map (GateCode.shift 1) ++ GateCode.swapCodes 1 =
-      [] ++ ((F.gates x.length).map (GateCode.shift 1) ++ GateCode.swapCodes 1) := rfl
-  rw [hempty, measureProb_prep_shift_swap (fun _ h => by simp at h) (F.wellFormed x.length)
-    Nat.one_pos hw h1w]
-  have hblk : classicalRun [] (inputState (1 + w) (false :: x)) ∘ blockEmb 1 h1w =
-      inputState w x := by
-    funext i
-    simp [inputState, blockEmb_apply_val]
-  rw [hblk]
-  rfl
+  have h := measureProb_prep_shift_swap (pre := []) (fun _ h => by simp at h)
+    (F.wellFormed x.length) Nat.one_pos (F.width_pos x.length) (le_refl (1 + F.width x.length))
+    (inputState (1 + F.width x.length) (false :: x))
+  rw [List.nil_append, show classicalRun [] (inputState (1 + F.width x.length) (false :: x)) ∘
+      blockEmb 1 (le_refl (1 + F.width x.length)) = inputState (F.width x.length) x from
+      funext fun i => by simp [inputState, blockEmb_apply_val]] at h
+  exact (congrArg (measureProb · _) (congrArg (Circuit.eval · _)
+    (OracleCircuit.toCircuit_map_gateCode _ _))).trans h
 
 end UniformOracleCircuitFamily
 
@@ -490,8 +434,6 @@ wire `0`. -/
 def shiftInputRightCodes (ℓ : ℕ) : List GateCode :=
   (List.range ℓ).reverse.flatMap fun i => swapWireCodes i (i + 1)
 
-private theorem shiftInputRightCodes_zero : shiftInputRightCodes 0 = [] := rfl
-
 private theorem shiftInputRightCodes_succ (k : ℕ) :
     shiftInputRightCodes (k + 1) = swapWireCodes k (k + 1) ++ shiftInputRightCodes k := by
   simp [shiftInputRightCodes, List.range_succ]
@@ -500,35 +442,31 @@ private theorem shiftInputRightCodes_succ (k : ℕ) :
 theorem isClassical_shiftInputRightCodes {ℓ W : ℕ} (hW : ℓ + 1 ≤ W) :
     IsClassical W (shiftInputRightCodes ℓ) := by
   induction ℓ with
-  | zero => intro _ h; simp [shiftInputRightCodes_zero] at h
+  | zero => intro _ h; simp [shiftInputRightCodes] at h
   | succ k ih =>
     rw [shiftInputRightCodes_succ]
     exact IsClassical.append.mpr
       ⟨isClassical_swapWireCodes (by omega) (by omega) (by omega), ih (by omega)⟩
 
 private theorem readBit_classicalRun_shiftInputRightCodes {ℓ W : ℕ} (hW : ℓ + 1 ≤ W)
-    (X : Fin W → Bool) (hzero : readBit X ℓ = false) :
-    readBit (classicalRun (shiftInputRightCodes ℓ) X) 0 = false ∧
-      (∀ j < ℓ, readBit (classicalRun (shiftInputRightCodes ℓ) X) (j + 1) = readBit X j) ∧
-      (∀ q > ℓ, readBit (classicalRun (shiftInputRightCodes ℓ) X) q = readBit X q) := by
-  induction ℓ generalizing X with
+    (X : Fin W → Bool) (hzero : readBit X ℓ = false) (p : ℕ) :
+    readBit (classicalRun (shiftInputRightCodes ℓ) X) p =
+      if p = 0 then false else if p ≤ ℓ then readBit X (p - 1) else readBit X p := by
+  induction ℓ generalizing X p with
   | zero =>
-    rw [shiftInputRightCodes_zero, classicalRun_nil]
-    exact ⟨hzero, fun _ hj => absurd hj (Nat.not_lt_zero _), fun _ _ => rfl⟩
+    rw [show shiftInputRightCodes 0 = [] from rfl, classicalRun_nil]
+    split_ifs <;> grind
   | succ k ih =>
-    rw [shiftInputRightCodes_succ, classicalRun_append]
-    set Y := classicalRun (swapWireCodes k (k + 1)) X
-    have hYk : readBit Y k = false := by
-      rw [readBit_classicalRun_swapWireCodes (by omega) (by omega) (by omega) X, hzero]
-    have hYk1 : readBit Y (k + 1) = readBit X k :=
-      readBit_classicalRun_swapWireCodes_right (by omega) (by omega) (by omega) X
-    have hYne (q : ℕ) (hqk : q ≠ k) (hqk1 : q ≠ k + 1) : readBit Y q = readBit X q :=
-      readBit_classicalRun_swapWireCodes_of_ne hqk hqk1 X
-    obtain ⟨h0, hlt, hgt⟩ := ih (by omega) Y hYk
-    refine ⟨h0, fun j hj => ?_, fun q hq => (hgt q (by omega)).trans (hYne q (by omega) (by omega))⟩
-    rcases lt_or_eq_of_le (Nat.lt_succ_iff.mp hj) with hjk | rfl
-    · exact (hlt j hjk).trans (hYne j (by omega) (by omega))
-    · exact (hgt (j + 1) (by omega)).trans hYk1
+    rw [shiftInputRightCodes_succ, classicalRun_append,
+      ih (by omega) _
+        (by rw [readBit_classicalRun_swapWireCodes (by omega) (by omega) (by omega), hzero])]
+    split_ifs with h0 hk hk1
+    · rfl
+    · exact readBit_classicalRun_swapWireCodes_of_ne (by omega) (by omega) X
+    · omega
+    · rw [show p = k + 1 by omega, Nat.add_sub_cancel]
+      exact readBit_classicalRun_swapWireCodes_right (by omega) (by omega) (by omega) X
+    · exact readBit_classicalRun_swapWireCodes_of_ne (by omega) (by omega) X
 
 /-- Running `shiftInputRightCodes x.length` on `inputState W x` shifts `x` right by one qubit,
 producing `inputState W (false :: x)`. -/
@@ -536,19 +474,16 @@ theorem classicalRun_shiftInputRightCodes_inputState {W : ℕ} (x : List Bool)
     (hW : x.length + 1 ≤ W) :
     classicalRun (shiftInputRightCodes x.length) (inputState W x) =
       inputState W (false :: x) := by
-  have hzero : readBit (inputState W x) x.length = false :=
-    readBit_inputState_of_le le_rfl
-  obtain ⟨h0, hlt, hgt⟩ := readBit_classicalRun_shiftInputRightCodes hW (inputState W x) hzero
-  refine funext_readBit fun q => ?_
-  rcases eq_or_ne q 0 with rfl | hq0
-  · rw [h0, readBit_inputState hW 0]
-    rfl
-  · obtain ⟨j, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hq0
-    by_cases hj : j < x.length
-    · rw [hlt j hj, readBit_inputState (by omega) j, readBit_inputState hW (j + 1)]
+  refine funext_readBit fun p => ?_
+  rw [readBit_classicalRun_shiftInputRightCodes hW _ (readBit_inputState_of_le le_rfl)]
+  rcases p with _ | j
+  · exact (readBit_inputState (x := false :: x) hW 0).symm
+  · rw [ite_eq_right (Nat.succ_ne_zero j)]
+    split_ifs with hj
+    · rw [Nat.add_sub_cancel, readBit_inputState (by omega) j,
+        readBit_inputState (x := false :: x) hW (j + 1)]
       rfl
-    · rw [hgt (j + 1) (by omega), readBit_inputState_of_le (by omega),
-        readBit_inputState_of_le (by simp; omega)]
+    · rw [readBit_inputState_of_le (by omega), readBit_inputState_of_le (by simp; omega)]
 
 /-- `shiftInputRightCodes` is computable in polynomial time from `ℓ` in unary. -/
 @[fun_prop] theorem computableInPolyTime_shiftInputRightCodes :
@@ -574,29 +509,22 @@ private theorem eval_toCircuit_false (a b m : ℕ) (codes : OracleCircuit) (ψ :
       simp only [OracleCircuit.toCircuit, dropOracleQueries, List.flatMap_cons,
         List.singleton_append, Circuit.ofPhaseCodes, List.filterMap_cons,
         OracleGateCode.toPlacedGate?]
-      cases hc : PhaseGateCode.toPlacedGate? m c with
-      | none =>
-        dsimp only
-        exact ih ψ
+      cases PhaseGateCode.toPlacedGate? m c with
+      | none => exact ih ψ
       | some pg =>
-        dsimp only
-        rw [Circuit.eval_cons, Circuit.eval_cons]
-        exact ih (pg.eval ψ)
+        simpa only [Circuit.eval_cons, OracleCircuit.toCircuit, Circuit.ofPhaseCodes,
+          dropOracleQueries] using ih (pg.eval ψ)
     | query =>
       simp only [OracleCircuit.toCircuit, List.filterMap_cons, OracleGateCode.toPlacedGate?,
         dropOracleQueries, List.flatMap_cons, List.nil_append]
       split_ifs with h
-      · simp only [Circuit.eval_cons]
-        have hid : (xorQuery (fun (_ : Fin a → Bool) (_ : Fin b) => false)
+      · have hid : (xorQuery (fun (_ : Fin a → Bool) (_ : Fin b) => false)
             (Fin.castLEEmb h)).eval ψ = ψ := by
-          have hy_eq : ∀ y : Fin b → Bool, (y + fun _ => false) = y := fun y => by
-            funext i
-            simp [Pi.add_apply, Bool.add_eq_xor]
           ext z
           obtain ⟨⟨q, y, w⟩, rfl⟩ := (queryRegisters (Fin.castLEEmb h)).symm.surjective z
-          rw [xorQuery_eval_apply, hy_eq]
-        rw [hid, ← OracleCircuit.toCircuit]
-        exact ih ψ
+          rw [xorQuery_eval_apply,
+            show (y + fun _ => false) = y from funext fun _ => by simp [Bool.add_eq_xor]]
+        simpa only [Circuit.eval_cons, hid, OracleCircuit.toCircuit, dropOracleQueries] using ih ψ
       · exact ih ψ
 
 private theorem UniformOracleCircuitFamily.toPhaseFamilyEmpty_computableInPolyTime_width
@@ -618,7 +546,6 @@ private theorem UniformOracleCircuitFamily.toPhaseFamilyEmpty_computableInPolyTi
   have _ : ComputableInPolyTime (fun ℓ : ℕ => F.description 0 ℓ)
       encUnary encOracleCircuitDescription :=
     F.computableInPolyTime_description.comp (g := fun ℓ => OracleInputSize.mk 0 ℓ) (by polytime)
-  have _ := computableInPolyTime_shiftInputRightCodes
   have hopt : ComputableInPolyTime
       (fun g : OracleGateCode => match g with | .gate c => some c | .query => none)
       encOracleGateCode (encOption encPhaseGateCode) :=
@@ -628,15 +555,14 @@ private theorem UniformOracleCircuitFamily.toPhaseFamilyEmpty_computableInPolyTi
       encOracleGateCode (encList encPhaseGateCode) :=
     (by polytime : ComputableInPolyTime
       (fun g : OracleGateCode =>
-        (match g with | .gate c => some c | .query => none).elim
-          ([] : List PhaseGateCode) (fun c => [c]))
+        (match g with | .gate c => some c | .query => none).elim ([] : List PhaseGateCode) ([·]))
       encOracleGateCode (encList encPhaseGateCode)).of_enc_eq fun g => by cases g <;> rfl
   polytime [dropOracleQueries]
 
 private theorem UniformOracleCircuitFamily.toPhaseFamilyEmpty_le_width
     (F : UniformOracleCircuitFamily) (ℓ : ℕ) : ℓ ≤ (F.description 0 ℓ).width := by
-  have h := (F.wellFormed 0 ℓ).input_le
-  change 2 * 0 + 1 + ℓ + (F.description 0 ℓ).quantumInputWidth ≤ (F.description 0 ℓ).width at h
+  have := (F.wellFormed 0 ℓ).input_le
+  dsimp only at this
   omega
 
 private theorem UniformOracleCircuitFamily.toPhaseFamilyEmpty_wellFormed
@@ -644,20 +570,15 @@ private theorem UniformOracleCircuitFamily.toPhaseFamilyEmpty_wellFormed
     (hc : c ∈ (shiftInputRightCodes ℓ).map (⟨false, ·⟩) ++
       dropOracleQueries (F.description 0 ℓ).instructions) :
     PhaseGateCode.WellFormed (F.description 0 ℓ).width c := by
-  rcases List.mem_append.mp hc with hc | hc
-  · obtain ⟨g, hg, rfl⟩ := List.mem_map.mp hc
-    have hle : ℓ + 1 ≤ (F.description 0 ℓ).width := by
-      have h := (F.wellFormed 0 ℓ).input_le
-      change 2 * 0 + 1 + ℓ + (F.description 0 ℓ).quantumInputWidth ≤
-        (F.description 0 ℓ).width at h
-      omega
-    exact (isClassical_shiftInputRightCodes hle g hg).2
-  · obtain ⟨inst, hinst, hmem⟩ := List.mem_flatMap.mp hc
-    cases inst with
-    | gate c' =>
-      rw [List.mem_singleton.mp hmem]
-      exact (F.wellFormed 0 ℓ).instructions (.gate c') hinst
-    | query => simp at hmem
+  have hle : ℓ + 1 ≤ (F.description 0 ℓ).width := by
+    have := (F.wellFormed 0 ℓ).input_le
+    dsimp only at this
+    omega
+  simp only [List.mem_append, List.mem_map, dropOracleQueries, List.mem_flatMap] at hc
+  rcases hc with ⟨g, hg, rfl⟩ | ⟨c' | _, hinst, hmem⟩
+  · exact (isClassical_shiftInputRightCodes hle g hg).2
+  · exact List.mem_singleton.mp hmem ▸ (F.wellFormed 0 ℓ).instructions (.gate c') hinst
+  · simp at hmem
 
 /-- Convert a `UniformOracleCircuitFamily` run against the empty oracle into an ordinary
 `UniformPhaseCircuitFamily`. -/
@@ -680,21 +601,16 @@ private theorem UniformOracleCircuitFamily.acceptProb_realify_toPhaseFamilyEmpty
     have h := (F.wellFormed 0 x.length).input_le
     change 2 * 0 + 1 + x.length + D.quantumInputWidth ≤ D.width at h
     omega
-  have hwidth : F.toPhaseFamilyEmpty.width x.length = D.width := rfl
-  have hgates : F.toPhaseFamilyEmpty.gates x.length =
-      (shiftInputRightCodes x.length).map (fun g => ⟨false, g⟩) ++
-        dropOracleQueries D.instructions := rfl
   rw [UniformCircuitFamily.acceptProb, UniformPhaseCircuitFamily.realify,
     PhaseGateCode.acceptProb_toRealCodes (F.toPhaseFamilyEmpty.wellFormed x.length)
       (F.toPhaseFamilyEmpty.width_pos x.length) (F.toPhaseFamilyEmpty.le_width x.length),
     PhaseGateCode.acceptProb_eq_onesProb, PhaseGateCode.onesProb_eq, Circuit.run, ← accepting,
-    hwidth, hgates]
-  rw [Circuit.ofPhaseCodes, List.filterMap_append, ← Circuit.ofPhaseCodes, ← Circuit.ofPhaseCodes,
-    Circuit.ofPhaseCodes_map, Circuit.eval_append,
+    toPhaseFamilyEmpty, Circuit.ofPhaseCodes, List.filterMap_append, ← Circuit.ofPhaseCodes,
+    ← Circuit.ofPhaseCodes, Circuit.ofPhaseCodes_map, Circuit.eval_append,
     Circuit.eval_ofCodes_ket (isClassical_shiftInputRightCodes hle),
     classicalRun_shiftInputRightCodes_inputState x hle,
-    ← eval_toCircuit_false D.queryWidth D.responseWidth D.width D.instructions]
-  rw [UniformOracleCircuitFamily.languageAcceptProb, F.languageRun_eq, languageOracleTable_empty]
+    ← eval_toCircuit_false D.queryWidth D.responseWidth D.width D.instructions,
+    UniformOracleCircuitFamily.languageAcceptProb, F.languageRun_eq, languageOracleTable_empty]
 
 end Cslib.Quantum
 
@@ -727,12 +643,8 @@ theorem compl_mem_BQPWithOracle (hL : L ∈ BQPWithOracle A enc) :
     Lᶜ ∈ BQPWithOracle A enc := by
   obtain ⟨F, hF⟩ := hL
   refine ⟨F.appendNot, fun x => ⟨fun hx => ?_, fun hx => ?_⟩⟩
-  · have h := (hF x).2 hx
-    rw [F.languageAcceptProb_appendNot]
-    linarith
-  · have h := (hF x).1 (Set.notMem_compl_iff.mp hx)
-    rw [F.languageAcceptProb_appendNot]
-    linarith
+  · linarith [(hF x).2 hx, F.languageAcceptProb_appendNot A (enc x)]
+  · linarith [(hF x).1 (Set.notMem_compl_iff.mp hx), F.languageAcceptProb_appendNot A (enc x)]
 
 @[simp] theorem compl_mem_BQPWithOracle_iff :
     Lᶜ ∈ BQPWithOracle A enc ↔ L ∈ BQPWithOracle A enc :=

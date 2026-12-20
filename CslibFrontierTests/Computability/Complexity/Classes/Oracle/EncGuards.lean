@@ -59,10 +59,4 @@ example (n : ℕ) (s q : List Bool) :
     encZPPOracleQuery ⟨⟨n, s⟩, q⟩ =
       encProd (encProd encUnary encBits) encBits ((n, s), q) := rfl
 
-example (k m n : ℕ) (s : List Bool) (cfg : FiniteConfig k Bool (Fin m) Unit) (valid : Bool) :
-    encZPPSimStepIn k m ⟨⟨n, s⟩, cfg, valid⟩ =
-      encProd (encProd encUnary encBits)
-        (encProd (encFiniteConfig (k := k) (State := Fin m) (Oracle := Unit)) encBool)
-        ((n, s), (cfg, valid)) := rfl
-
 end Cslib.Complexity

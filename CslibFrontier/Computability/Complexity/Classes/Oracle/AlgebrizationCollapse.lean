@@ -153,27 +153,21 @@ private theorem irreducible_iff_not_exists_zeroDivisorPair {p : ℕ} (hp : p.Pri
       ¬ ∃ ab, IsZeroDivisorPair p fl ab := by
   have : Fact p.Prime := ⟨hp⟩
   have hm : ((monicOf fl).map (Int.castRingHom (ZMod p))).Monic := (monic_monicOf fl).map _
-  have hdom : Irreducible ((monicOf fl).map (Int.castRingHom (ZMod p))) ↔
-      IsDomain (ModRing p fl) := by
-    rw [irreducible_iff_prime, ← Ideal.span_singleton_prime hm.ne_zero,
-      ← Ideal.Quotient.isDomain_iff_prime]
-    rfl
   have : Nontrivial (ModRing p fl) := AdjoinRoot.nontrivial _ <| by
-    rw [degree_eq_natDegree hm.ne_zero, (monic_monicOf fl).natDegree_map, natDegree_monicOf]
-    exact_mod_cast (List.length_pos_iff.mpr hfl).ne'
+    simp [degree_eq_natDegree hm.ne_zero, (monic_monicOf fl).natDegree_map, natDegree_monicOf,
+      (List.length_pos_iff.mpr hfl).ne']
   have hzero (c : List ℕ) : normalForm p fl c = zero fl ↔ modVal p fl c = 0 :=
     (eq_zero_iff_modVal_eq_zero hp.pos (length_normalForm ..) fun _ =>
       lt_of_mem_normalForm hp.pos).trans (by rw [modVal_normalForm])
   simp only [IsZeroDivisorPair, ne_eq, hzero, mulMod_eq_zero_iff hp.pos]
-  rw [hdom]
-  refine ⟨fun _ ⟨_, ha, hb, h⟩ => (mul_eq_zero.mp h).elim ha hb, fun h => ?_⟩
-  have : NoZeroDivisors (ModRing p fl) := ⟨fun {x y} hxy => by
-    by_contra hne
-    rw [not_or] at hne
-    obtain ⟨a, -, -, rfl⟩ := exists_modVal_eq x
-    obtain ⟨b, -, -, rfl⟩ := exists_modVal_eq y
-    exact h ⟨(a, b), hne.1, hne.2, hxy⟩⟩
-  exact NoZeroDivisors.to_isDomain _
+  rw [irreducible_iff_prime, ← Ideal.span_singleton_prime hm.ne_zero,
+    ← Ideal.Quotient.isDomain_iff_prime]
+  change IsDomain (ModRing p fl) ↔ _
+  refine ⟨fun _ ⟨_, ha, hb, h⟩ => (mul_eq_zero.mp h).elim ha hb, fun h =>
+    @NoZeroDivisors.to_isDomain _ _ _ ⟨fun {x y} hxy => by_contra fun hne =>
+      let ⟨a, _, _, ha⟩ := exists_modVal_eq x
+      let ⟨b, _, _, hb⟩ := exists_modVal_eq y
+      h ⟨(a, b), ha ▸ (not_or.mp hne).1, hb ▸ (not_or.mp hne).2, ha ▸ hb ▸ hxy⟩⟩⟩
 
 /-! ### The words of queries -/
 
@@ -189,29 +183,24 @@ private def IsQueryData (d : ExtensionQueryData) : Prop :=
 private theorem ofFn_val_coeff_map_monicOf {p : ℕ} [Fact p.Prime] {fl : List ℕ}
     (h : ∀ x ∈ fl, x < p) :
     (List.ofFn fun i : Fin ((monicOf fl).map (Int.castRingHom (ZMod p))).natDegree =>
-      (((monicOf fl).map (Int.castRingHom (ZMod p))).coeff i).val) = fl := by
-  have hdeg : ((monicOf fl).map (Int.castRingHom (ZMod p))).natDegree = fl.length := by
-    rw [(monic_monicOf fl).natDegree_map, natDegree_monicOf]
-  refine List.ext_getElem (by rw [List.length_ofFn, hdeg]) fun k _ hk => ?_
-  rw [List.getElem_ofFn]
-  change (((monicOf fl).map (Int.castRingHom (ZMod p))).coeff k).val = fl[k]
-  rw [map_monicOf, coeff_add, coeff_X_pow, ite_eq_right hk.ne, zero_add, finsetSum_coeff]
-  simp only [coeff_C_mul, coeff_X_pow, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq,
-    Finset.mem_range, hk, ↓reduceIte, List.getD_eq_getElem _ _ hk]
-  exact ZMod.val_natCast_of_lt (h _ (List.getElem_mem _))
+      (((monicOf fl).map (Int.castRingHom (ZMod p))).coeff i).val) = fl :=
+  List.ext_getElem (by simp [(monic_monicOf fl).natDegree_map, natDegree_monicOf]) fun k _ hk => by
+    simpa only [List.getElem_ofFn, Fin.val_cast, map_monicOf, coeff_add, coeff_X_pow,
+      ite_eq_right hk.ne, zero_add, finsetSum_coeff, coeff_C_mul, mul_ite, mul_one, mul_zero,
+      Finset.sum_ite_eq, Finset.mem_range, hk, ↓reduceIte, List.getD_eq_getElem _ _ hk] using
+      ZMod.val_natCast_of_lt (h _ (List.getElem_mem _))
 
 /-- The coordinates in the power basis of the value of a reduced list are the list. -/
 private theorem ofFn_val_coeff_modVal {p : ℕ} [Fact p.Prime] {fl c : List ℕ}
     (hc : c.length = fl.length) (h : ∀ x ∈ c, x < p) :
     (List.ofFn fun i : Fin ((monicOf fl).map (Int.castRingHom (ZMod p))).natDegree =>
       ((AdjoinRoot.modByMonicHom ((monic_monicOf fl).map (Int.castRingHom (ZMod p)))
-        (modVal p fl c)).coeff i).val) = c := by
-  have hdeg : ((monicOf fl).map (Int.castRingHom (ZMod p))).natDegree = fl.length := by
-    rw [(monic_monicOf fl).natDegree_map, natDegree_monicOf]
-  refine List.ext_getElem (by rw [List.length_ofFn, hdeg, hc]) fun k _ hk => ?_
-  rw [List.getElem_ofFn, coeff_modByMonicHom_modVal, ite_eq_left (hc ▸ hk : k < fl.length),
-    List.getD_eq_getElem _ _ hk]
-  exact ZMod.val_natCast_of_lt (h _ (List.getElem_mem _))
+        (modVal p fl c)).coeff i).val) = c :=
+  List.ext_getElem (by simp [(monic_monicOf fl).natDegree_map, natDegree_monicOf, hc])
+    fun k _ hk => by
+    simpa only [List.getElem_ofFn, coeff_modByMonicHom_modVal,
+      ite_eq_left (hc ▸ hk : k < fl.length), List.getD_eq_getElem _ _ hk] using
+      ZMod.val_natCast_of_lt (h _ (List.getElem_mem _))
 
 /-- The query with given fields. -/
 private noncomputable def queryOf (d : ExtensionQueryData) (hd : IsQueryData d) : ExtensionQuery :=
@@ -224,40 +213,34 @@ private noncomputable def queryOf (d : ExtensionQueryData) (hd : IsQueryData d) 
 private theorem data_queryOf (d : ExtensionQueryData) (hd : IsQueryData d) :
     (queryOf d hd).data = d := by
   obtain ⟨p, fl, z, i, j⟩ := d
-  have hp : p.Prime := hd.1
-  have : Fact p.Prime := ⟨hp⟩
-  have hfl : normalForm p fl fl = fl := hd.2.2.1
-  have hz : z.map (normalForm p fl) = z := hd.2.2.2.1
+  have : Fact p.Prime := ⟨hd.1⟩
   have hred {c : List ℕ} (h : normalForm p fl c = c) : c.length = fl.length ∧ ∀ x ∈ c, x < p :=
-    h ▸ ⟨length_normalForm .., fun _ => lt_of_mem_normalForm hp.pos⟩
-  have hpoint : ∀ c ∈ z, normalForm p fl c = c :=
-    (List.map_inj_left (g := id)).mp (hz.trans z.map_id.symm)
-  refine congrArg₂ (fun m w => (⟨p, m, w, i, j⟩ : ExtensionQueryData))
-    (ofFn_val_coeff_map_monicOf (hred hfl).2) ?_
-  refine (List.map_map ..).trans <| (List.map_congr_left fun c hc => ?_).trans z.map_id
-  exact ofFn_val_coeff_modVal (hred (hpoint c hc)).1 (hred (hpoint c hc)).2
+    h ▸ ⟨length_normalForm .., fun _ => lt_of_mem_normalForm hd.1.pos⟩
+  exact congrArg₂ (fun m w => (⟨p, m, w, i, j⟩ : ExtensionQueryData))
+    (ofFn_val_coeff_map_monicOf (hred hd.2.2.1).2) <| (List.map_map ..).trans <|
+    (List.map_congr_left fun c hc =>
+      let hr := hred ((List.map_inj_left (g := id)).mp (hd.2.2.2.1.trans z.map_id.symm) c hc)
+      ofFn_val_coeff_modVal hr.1 hr.2).trans z.map_id
 
 private theorem isQueryData_data (q : ExtensionQuery) : IsQueryData q.data := by
-  have hp : q.code.p.Prime := q.code.prime.out
-  have : NeZero q.code.p := ⟨hp.ne_zero⟩
+  have : NeZero q.code.p := ⟨q.code.prime.out.ne_zero⟩
   have hlen : q.data.modulus.length = q.code.f.natDegree := List.length_ofFn
-  have hf : (monicOf q.data.modulus).map (Int.castRingHom (ZMod q.code.p)) = q.code.f := by
-    rw [map_monicOf, hlen]
-    conv_rhs => rw [q.code.monic.as_sum]
-    refine congrArg _ (Finset.sum_congr rfl fun i hi => ?_)
-    rw [List.getD_eq_getElem _ _ (hlen ▸ Finset.mem_range.mp hi)]
-    simp [ExtensionQuery.data]
-  have hred {c : List ℕ} (h : c.length = q.data.modulus.length) (hlt : ∀ x ∈ c, x < q.code.p) :
-      normalForm q.code.p q.data.modulus c = c := normalForm_eq_self hp.pos h hlt
   have hval {a : Fin q.code.f.natDegree → ZMod q.code.p} :
-      ∀ x ∈ List.ofFn fun i => (a i).val, x < q.code.p := fun x hx => by
-    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hx
-    exact ZMod.val_lt _
-  refine ⟨hp, List.ne_nil_of_length_pos (hlen ▸ q.code.irreducible.natDegree_pos),
-    hred rfl hval, ?_, hf ▸ q.code.irreducible⟩
-  refine (List.map_congr_left fun c hc => ?_).trans q.data.point.map_id
-  obtain ⟨a, -, rfl⟩ := List.mem_map.mp hc
-  exact hred (List.length_ofFn.trans hlen.symm) hval
+      ∀ x ∈ List.ofFn fun i => (a i).val, x < q.code.p := fun _ hx =>
+    let ⟨_, hi⟩ := List.mem_ofFn.mp hx
+    hi ▸ ZMod.val_lt _
+  refine ⟨q.code.prime.out, List.ne_nil_of_length_pos (hlen ▸ q.code.irreducible.natDegree_pos),
+    normalForm_eq_self q.code.prime.out.pos rfl hval,
+    (List.map_congr_left fun _ hc =>
+      let ⟨_, _, ha⟩ := List.mem_map.mp hc
+      ha ▸ normalForm_eq_self q.code.prime.out.pos (List.length_ofFn.trans hlen.symm) hval).trans
+      q.data.point.map_id,
+    (?_ : (monicOf q.data.modulus).map (Int.castRingHom (ZMod q.code.p)) = q.code.f) ▸
+      q.code.irreducible⟩
+  refine (map_monicOf ..).trans <| (congrArg₂ (fun d s => X ^ d + s) hlen <|
+    Finset.sum_congr (by rw [hlen]) fun i hi => by
+      simp [ExtensionQuery.data, Finset.mem_range.mp hi]).trans
+    q.code.monic.as_sum.symm
 
 /-! ### The value of the multilinear extension -/
 
@@ -271,13 +254,10 @@ private theorem modVal_prodMod_indicatorFactors {n : ℕ} (hn : 0 < n) (fl : Lis
     (x : List Bool) (z : List (List ℕ)) :
     modVal n fl (prodMod n fl (indicatorFactors n fl x z)) =
       ((x.zip (z.map (modVal n fl))).map fun bv => if bv.1 then bv.2 else 1 - bv.2).prod := by
-  have hcompl (v : List ℕ) :
-      modVal n fl (addSmulMod n fl (one fl) (n - 1) v) = 1 - modVal n fl v := by
-    rw [modVal_addSmulMod, modVal_one, Nat.cast_sub (show 1 ≤ n by omega), natCast_modulus,
-      Nat.cast_one, zero_sub, neg_one_mul, ← sub_eq_add_neg]
   rw [modVal_prodMod hn, indicatorFactors, List.zip_map_right, List.map_map, List.map_map]
-  refine congrArg List.prod (List.map_congr_left fun bv _ => ?_)
-  rcases bv with ⟨_ | _, v⟩ <;> simp [hcompl]
+  refine congrArg List.prod (List.map_congr_left fun ⟨b, v⟩ _ => ?_)
+  cases b <;> simp [modVal_addSmulMod, modVal_one, Nat.cast_sub (show 1 ≤ n by omega),
+    natCast_modulus, sub_eq_add_neg]
 
 /-- The value of a multilinear extension at the point listed by `y`, summed over the numbers of
 the points of the cube. -/
@@ -287,12 +267,9 @@ private theorem eval_get_multilinearExtension {R : Type*} [CommRing R] (g : List
       ∑ k ∈ Finset.range (2 ^ y.length), g (lowBits y.length k) *
         (((lowBits y.length k).zip y).map fun bv => if bv.1 then bv.2 else 1 - bv.2).prod := by
   rw [eval_multilinearExtension_eq_sum, ← Fin.sum_univ_eq_sum_range]
-  refine (Equiv.sum_comp (equivFin y.length).symm fun x : Fin y.length → Bool =>
-    g (List.ofFn x) * MvPolynomial.eval y.get (indicatorPoly x)).symm.trans
-    (Finset.sum_congr rfl fun k _ => ?_)
+  refine (Equiv.sum_comp (equivFin y.length).symm _).symm.trans (Finset.sum_congr rfl fun k _ => ?_)
   rw [lowBits_eq_ofFn_equivFin_symm, eval_indicatorPoly_apply, ← List.prod_ofFn]
-  congr 2
-  exact List.ext_getElem (by simp) fun _ _ _ => by simp
+  exact congrArg (g _ * ·) (congrArg List.prod (List.ext_getElem (by simp) fun _ _ _ => by simp))
 
 /-- The requested coefficient of the term of the value at the cube point numbered `k`: that of the
 value of the indicator polynomial there if the word is accepted by `f`, and zero otherwise. -/
@@ -319,40 +296,31 @@ private theorem val_coeff_value_queryOf {A : Set (List Bool)} {f : List Bool →
         (queryOf d hd).point)).coeff (queryOf d hd).coefficient).val = cubeSum f d := by
   classical
   obtain ⟨p, fl, z, i, j⟩ := d
-  have hp : p.Prime := hd.1
-  have : NeZero p := ⟨hp.ne_zero⟩
-  have hcoeff (c : List ℕ) (hc : c.length = fl.length) :
-      (AdjoinRoot.modByMonicHom ((monic_monicOf fl).map (Int.castRingHom (ZMod p)))
-        (modVal p fl c)).coeff i = (c.getD (min fl.length i) 0 : ZMod p) := by
-    rw [coeff_modByMonicHom_modVal]
-    split_ifs with h
-    · rw [min_eq_right h.le]
-    · rw [min_eq_left (not_lt.mp h), List.getD_eq_default _ _ hc.le, Nat.cast_zero]
+  have : NeZero p := ⟨hd.1.ne_zero⟩
   have hsum : (ExtensionOracle.multilinear A).value ν (queryOf _ hd).code (queryOf _ hd).point =
       ∑ k ∈ Finset.range (2 ^ z.length), bitVal (ModRing p fl) (f (lowBits z.length k)) *
-        modVal p fl (prodMod p fl (indicatorFactors p fl (lowBits z.length k) z)) := by
-    refine (ExtensionOracle.value_multilinear ..).trans <|
+        modVal p fl (prodMod p fl (indicatorFactors p fl (lowBits z.length k) z)) :=
+    (ExtensionOracle.value_multilinear ..).trans <|
       (eval_get_multilinearExtension (fun w => bitVal (ModRing p fl) (decide (w ∈ A)))
-        (z.map (modVal p fl))).trans ?_
-    rw [List.length_map]
-    refine Finset.sum_congr rfl fun k _ => ?_
-    rw [modVal_prodMod_indicatorFactors hp.pos]
-    congr 2
-    exact Bool.eq_iff_iff.mpr (by simp [hf])
-  have hres : cubeSum f ⟨p, fl, z, i, j⟩ =
-      (∑ k ∈ Finset.range (2 ^ z.length), cubeTerm f (⟨p, fl, z, i, j⟩, k)) % p := by
-    rw [cubeSum, CountingSimulation.modSum_eq_sum_mod]
-    simp only [max_eq_left hp.one_le]
-  rw [hsum, hres, ← ZMod.val_natCast, Nat.cast_sum]
+        (z.map (modVal p fl))).trans <| by
+      rw [List.length_map]
+      exact Finset.sum_congr rfl fun k _ => by
+        rw [modVal_prodMod_indicatorFactors hd.1.pos,
+          show decide (lowBits z.length k ∈ A) = f (lowBits z.length k) from
+            Bool.eq_iff_iff.mpr (by simp [hf])]
+  rw [hsum, cubeSum, CountingSimulation.modSum_eq_sum_mod, max_eq_left hd.1.one_le,
+    ← ZMod.val_natCast, Nat.cast_sum]
   change ((AdjoinRoot.modByMonicHom ((monic_monicOf fl).map (Int.castRingHom (ZMod p)))
     (∑ k ∈ _, _)).coeff i).val = _
   rw [map_sum, finsetSum_coeff]
   refine congrArg ZMod.val (Finset.sum_congr rfl fun k _ => ?_)
-  rw [cubeTerm]
-  simp only [max_eq_left hp.one_le]
-  cases f (lowBits z.length k)
-  · simp [bitVal]
-  · simp [bitVal, hcoeff _ (length_prodMod ..)]
+  cases hf' : f (lowBits z.length k)
+  · simp [cubeTerm, hf', bitVal]
+  · simp only [cubeTerm, hf', ↓reduceIte, max_eq_left hd.1.one_le, bitVal, one_mul,
+      coeff_modByMonicHom_modVal]
+    split_ifs with h
+    · rw [min_eq_right h.le]
+    · simp [min_eq_left (not_lt.mp h)]
 
 /-! ### Polynomial space -/
 
@@ -382,19 +350,16 @@ private theorem computableInPolySpace_cubeSum {f : List Bool → Bool}
   have hword : ComputableInPolyTime
       (fun x : ExtensionQueryData × ℕ => lowBits x.1.point.length x.2)
       (encProd encExtensionQueryData encNat) encBits := by polytime
-  have hfl : ComputableInPolyTime (fun x : ExtensionQueryData × ℕ => x.1.modulus)
-      (encProd encExtensionQueryData encNat) (encList encNat) := by polytime
-  have hterm := ComputableInPolyTime.listGetDWithInput
-    (computableInPolyTime_prodMod hn (fun _ => by omega) hfl
-      (computableInPolyTime_indicatorFactors hn hfl hword
-        (z := fun x : ExtensionQueryData × ℕ => x.1.point) (by polytime)))
-    (index := fun x : ExtensionQueryData × ℕ => min x.1.modulus.length x.1.coefficient)
-    (by polytime) 0
   exact CountingSimulation.computableInPolySpace_modSum (by polytime) (by polytime)
-    ((ComputableInPolySpace.of_polyTime (by polytime :
-      ComputableInPolyTime (fun q : Bool × ℕ => if q.1 then q.2 else 0)
-        (encProd encBool encNat) encNat)).comp
-      ((hf.comp (.of_polyTime hword)).prod (.of_polyTime hterm))) fun _ => by omega
+    ((ComputableInPolySpace.of_polyTime (f := fun q : Bool × ℕ => if q.1 then q.2 else 0)
+      (by polytime)).comp ((hf.comp (.of_polyTime hword)).prod (.of_polyTime <|
+        ComputableInPolyTime.listGetDWithInput
+          (computableInPolyTime_prodMod hn (fun _ => by omega)
+            (fl := fun x : ExtensionQueryData × ℕ => x.1.modulus) (by polytime)
+            (computableInPolyTime_indicatorFactors hn (by polytime) hword
+              (z := fun x : ExtensionQueryData × ℕ => x.1.point) (by polytime)))
+          (index := fun x : ExtensionQueryData × ℕ => min x.1.modulus.length x.1.coefficient)
+          (by polytime) 0))) fun _ => by omega
 
 /-- Testing whether coefficient lists witness zero divisors takes polynomial time, and reduced
 witnesses are short: having zero divisors is in `NP`. -/
@@ -411,56 +376,45 @@ private theorem exists_zeroDivisorPair_mem_NP :
       (fl := fun x => x.1.modulus) (c := fun x => x.2.1) (d := fun x => x.2.2)
       (by polytime) (fun _ => by omega) (by polytime) (by polytime) (by polytime)
     polytime [IsZeroDivisorPair]
-  have hn : 0 < max d.characteristic 1 := by omega
   set n := max d.characteristic 1 with hn'
+  have hn : 0 < n := by omega
   have hidem (c : List ℕ) :
       normalForm n d.modulus (normalForm n d.modulus c) = normalForm n d.modulus c :=
     normalForm_eq_self hn (length_normalForm ..) fun _ => lt_of_mem_normalForm hn
   refine ⟨(normalForm n d.modulus ab.1, normalForm n d.modulus ab.2),
-    ⟨by rw [hidem]; exact h.1, by rw [hidem]; exact h.2.1, ?_⟩, ?_⟩
-  · rw [mulMod_eq_zero_iff hn, modVal_normalForm, modVal_normalForm, ← mulMod_eq_zero_iff hn]
-    exact h.2.2
+    ⟨by simpa only [hidem] using h.1, by simpa only [hidem] using h.2.1,
+      by simpa only [mulMod_eq_zero_iff hn, modVal_normalForm] using h.2.2⟩, ?_⟩
   have hlen (c : List ℕ) : (encList encNat (normalForm n d.modulus c)).length ≤
       d.modulus.length * (2 * n.size + 1) :=
     length_encList_le (length_normalForm ..) fun _ hx =>
       (lt_of_mem_normalForm hn hx).trans n.lt_size_self
-  have he : d.modulus.length ≤ (encExtensionQueryData d).length :=
-    (length_le_length_encList _ _).trans (encExtensionQueryData_modulus_length_le d)
   have hs : n.size ≤ (encExtensionQueryData d).length + 1 := by
     have := encExtensionQueryData_characteristic_length_le d
-    rw [encNat_apply, Nat.size_eq_bits_len] at this
-    rcases Nat.eq_zero_or_pos d.characteristic with h0 | h0
-    · simp [hn', h0]
-    · rw [hn', max_eq_left (Nat.one_le_of_lt h0)]; omega
-  have hw := Nat.mul_le_mul he (show 2 * n.size + 1 ≤ 2 * (encExtensionQueryData d).length + 3 by
-    omega)
-  have ha := (hlen ab.1).trans hw
-  have hb := (hlen ab.2).trans hw
+    cases h0 : d.characteristic <;>
+      simp only [hn', h0, max_eq_right (Nat.zero_le 1), max_eq_left (Nat.le_add_left 1 _),
+        encNat_apply, Nat.size_eq_bits_len, Nat.size_one] at * <;> omega
   simp only [length_encProd, eval_add, eval_mul, eval_pow, eval_X, eval_ofNat, eval_one]
-  nlinarith
+  nlinarith [hlen ab.1, hlen ab.2,
+    (length_le_length_encList _ _).trans (encExtensionQueryData_modulus_length_le d)]
 
 /-- The fields of the words of queries are decided in polynomial space. -/
 private theorem isQueryData_mem_PSPACE : {d | IsQueryData d} ∈ PSPACE encExtensionQueryData := by
-  have hprime : {d : ExtensionQueryData | d.characteristic.Prime} ∈
-      PSPACE encExtensionQueryData :=
-    PolyTimeReducible.mem_PSPACE (B := {n : ℕ | n.Prime}) (encB := encNat)
-      ⟨fun d => d.characteristic, by fun_prop, fun _ => Iff.rfl⟩ (P_subset_PSPACE primes_mem_P)
-  have hreduced : {d : ExtensionQueryData | d.modulus ≠ [] ∧
-      normalForm (max d.characteristic 1) d.modulus d.modulus = d.modulus ∧
-      d.point.map (normalForm (max d.characteristic 1) d.modulus) = d.point} ∈
-      P encExtensionQueryData :=
-    ⟨fun d => decide (d.modulus ≠ [] ∧
-        normalForm (max d.characteristic 1) d.modulus d.modulus = d.modulus ∧
-        d.point.map (normalForm (max d.characteristic 1) d.modulus) = d.point),
-      by polytime, fun _ => by simp⟩
-  convert inter_mem_PSPACE hprime (inter_mem_PSPACE (P_subset_PSPACE hreduced)
-    (compl_mem_PSPACE (NP_subset_PSPACE exists_zeroDivisorPair_mem_NP))) using 1
-  ext d
-  refine and_congr_right fun hp : d.characteristic.Prime => ?_
-  change _ ↔ (_ ∧ _ ∧ _) ∧ ¬ ∃ ab, IsZeroDivisorPair (max d.characteristic 1) d.modulus ab
-  rw [max_eq_left hp.one_le, and_assoc, and_assoc]
-  exact and_congr_right fun h => and_congr_right fun _ => and_congr_right fun _ =>
-    irreducible_iff_not_exists_zeroDivisorPair hp h
+  let red (d : ExtensionQueryData) : Bool := decide (d.modulus ≠ [] ∧
+    normalForm (max d.characteristic 1) d.modulus d.modulus = d.modulus ∧
+    d.point.map (normalForm (max d.characteristic 1) d.modulus) = d.point)
+  convert inter_mem_PSPACE
+    (PolyTimeReducible.mem_PSPACE (A := {d : ExtensionQueryData | d.characteristic.Prime})
+      (B := {n : ℕ | n.Prime}) (encB := encNat)
+      ⟨fun d => d.characteristic, by fun_prop, fun _ => Iff.rfl⟩ (P_subset_PSPACE primes_mem_P))
+    (inter_mem_PSPACE
+      (P_subset_PSPACE (show {d | red d = true} ∈ P encExtensionQueryData from
+        ⟨red, by polytime [red], fun _ => Iff.rfl⟩))
+      (compl_mem_PSPACE (NP_subset_PSPACE exists_zeroDivisorPair_mem_NP))) using 1
+  exact Set.ext fun d => and_congr_right fun hp : d.characteristic.Prime => by
+    simp only [Set.mem_inter_iff, Set.mem_compl_iff, Set.mem_ofPred_eq, red, decide_eq_true_eq,
+      max_eq_left hp.one_le, and_assoc]
+    exact and_congr_right fun h => by
+      simp only [irreducible_iff_not_exists_zeroDivisorPair hp h]
 
 /-! ### Theorem 5.1 -/
 
@@ -472,33 +426,26 @@ Fortnow and Lund), under every naming of the finite fields. -/
 theorem language_multilinear_mem_PSPACE {A : Set (List Bool)} (hA : A ∈ PSPACE encBits)
     (ν : FieldNaming) : (multilinear A).language ν ∈ PSPACE encBits := by
   obtain ⟨f, hf, hAf⟩ := hA
-  have htest : ComputableInPolyTime (fun q : ℕ × ℕ => q.1.testBit q.2) (encProd encNat encNat)
-      encBool := by
-    convert ComputableInPolyTime.decide_eq'
-      (by polytime : ComputableInPolyTime (fun q : ℕ × ℕ => (q.1 >>> q.2) % 2)
-        (encProd encNat encNat) encNat) (.const 1) using 1
-    funext q
-    simp [Nat.testBit_eq_decide_div_mod_eq, Nat.shiftRight_eq_div_pow]
-  have hbit : {d | (cubeSum f d).testBit d.bit = true} ∈ PSPACE encExtensionQueryData :=
-    ⟨_, (ComputableInPolySpace.of_polyTime htest).comp ((computableInPolySpace_cubeSum hf).prod
-      (.of_polyTime (by fun_prop : ComputableInPolyTime (fun d : ExtensionQueryData => d.bit)
-        encExtensionQueryData encNat))), fun _ => Iff.rfl⟩
   convert mem_PSPACE_image ExtensionQueryData.decoder
-    (inter_mem_PSPACE isQueryData_mem_PSPACE hbit) using 1
-  have hmem (d) (hd : IsQueryData d) : ((AdjoinRoot.modByMonicHom (queryOf d hd).code.monic
-      ((multilinear A).value ν (queryOf d hd).code (queryOf d hd).point)).coeff
-        (queryOf d hd).coefficient).val.testBit (queryOf d hd).bit = true ↔
-      (cubeSum f d).testBit d.bit = true := by
-    rw [val_coeff_value_queryOf hAf]
-    rfl
+    (inter_mem_PSPACE isQueryData_mem_PSPACE
+      (show {d | (cubeSum f d).testBit d.bit = true} ∈ PSPACE encExtensionQueryData from
+        ⟨_, (ComputableInPolySpace.of_polyTime (f := fun q : ℕ × ℕ => q.1.testBit q.2) <| by
+          convert ComputableInPolyTime.decide_eq'
+            (by polytime : ComputableInPolyTime (fun q : ℕ × ℕ => (q.1 >>> q.2) % 2)
+              (encProd encNat encNat) encNat) (.const 1) using 1
+          exact funext fun q => by
+            simp [Nat.testBit_eq_decide_div_mod_eq, Nat.shiftRight_eq_div_pow]).comp
+          ((computableInPolySpace_cubeSum hf).prod (.of_polyTime (by fun_prop :
+            ComputableInPolyTime (fun d : ExtensionQueryData => d.bit)
+              encExtensionQueryData encNat))), fun _ => Iff.rfl⟩)) using 1
   ext w
-  constructor
-  · rintro ⟨q, hq, rfl⟩
-    have hd := isQueryData_data q
-    obtain h : queryOf q.data hd = q := ExtensionQuery.data_injective (data_queryOf _ hd)
-    exact ⟨q.data, ⟨hd, (hmem _ hd).mp (h.symm ▸ hq)⟩, rfl⟩
-  · rintro ⟨d, ⟨hd, ht⟩, rfl⟩
-    exact ⟨queryOf d hd, (hmem d hd).mpr ht, congrArg encExtensionQueryData (data_queryOf d hd)⟩
+  refine ⟨fun ⟨q, hq, hw⟩ => ?_, fun ⟨d, ⟨hd, ht⟩, hw⟩ => ⟨queryOf d hd, ?_,
+    hw ▸ congrArg encExtensionQueryData (data_queryOf d hd)⟩⟩
+  · have hd := isQueryData_data q
+    rw [← ExtensionQuery.data_injective (data_queryOf _ hd), Set.mem_ofPred_eq,
+      val_coeff_value_queryOf hAf] at hq
+    exact ⟨q.data, ⟨hd, hq⟩, hw⟩
+  · rwa [Set.mem_ofPred_eq, val_coeff_value_queryOf hAf]
 
 /-- **An oracle language reduces to the language of each of its extensions** in polynomial time:
 ask for bit `0` of coefficient `0` of the value at the point of the cube spelling the word, over
@@ -506,28 +453,22 @@ the field with two elements. -/
 theorem polyTimeReducible_language {A : Set (List Bool)} {d : ℕ} (E : ExtensionOracle A d)
     (ν : FieldNaming) : PolyTimeReducible encBits encBits A (E.language ν) := by
   let c : FiniteFieldCode := ⟨2, inferInstance, X, monic_X, irreducible_X⟩
-  let word (x : List Bool) : List Bool :=
-    encExtensionQueryData ⟨2, [0], x.map fun b => [b.toNat], 0, 0⟩
-  have hword : ComputableInPolyTime word encBits encBits :=
-    (by polytime : ComputableInPolyTime
-      (fun x : List Bool => (⟨2, [0], x.map fun b => [b.toNat], 0, 0⟩ : ExtensionQueryData))
-      encBits encExtensionQueryData).encoding_comp
-  refine ⟨word, hword, fun x => ?_⟩
+  let word : List Bool → List Bool :=
+    encExtensionQueryData ∘ fun x => ⟨2, [0], x.map fun b => [b.toNat], 0, 0⟩
+  refine ⟨word, (by polytime : ComputableInPolyTime
+    (fun x : List Bool => (⟨2, [0], x.map fun b => [b.toNat], 0, 0⟩ : ExtensionQueryData))
+    encBits encExtensionQueryData).encoding_comp, fun x => ?_⟩
   suffices h : encExtensionQuery ⟨c, x.map (bitVal (AdjoinRoot c.f)), 0, 0⟩ = word x by
     rw [← h, E.mem_language_bitVal_iff]
-  have hone : AdjoinRoot.modByMonicHom c.monic 1 = 1 := by
-    rw [← map_one (AdjoinRoot.mk c.f), AdjoinRoot.modByMonicHom_mk,
-      modByMonic_eq_self_iff c.monic, degree_one, degree_eq_natDegree c.monic.ne_zero]
-    exact_mod_cast c.irreducible.natDegree_pos
-  have hdeg : c.f.natDegree = 1 := natDegree_X
   refine congrArg encExtensionQueryData ?_
+  have hone : AdjoinRoot.modByMonicHom c.monic 1 = 1 :=
+    (congrArg _ (map_one _).symm).trans <| (AdjoinRoot.modByMonicHom_mk ..).trans <|
+      (modByMonic_eq_self_iff c.monic).mpr (by simp [c])
   simp only [ExtensionQuery.data, ExtensionQueryData.mk.injEq, List.map_map, and_true]
-  refine ⟨rfl, List.ext_getElem (by simp [hdeg]) fun k hk _ => ?_,
-    List.map_congr_left fun b _ => List.ext_getElem (by simp [hdeg]) fun k hk _ => ?_⟩
-  · obtain rfl : k = 0 := by simpa [hdeg] using hk
-    simp [c]
-  · obtain rfl : k = 0 := by simpa [hdeg] using hk
-    cases b <;> simp [bitVal, hone, c, ZMod.val_one]
+  refine ⟨rfl, List.ext_getElem (by simp [c]) fun k hk _ => by
+      simp [show k = 0 by simpa [c] using hk, c],
+    List.map_congr_left fun b _ => List.ext_getElem (by simp [c]) fun k hk _ => by
+      cases b <;> simp [show k = 0 by simpa [c] using hk, bitVal, hone, c, ZMod.val_one]⟩
 
 end ExtensionOracle
 
@@ -538,21 +479,18 @@ of the finite fields and for every encoding of instances. Both classes are `PSPA
 theorem NPWithOracle_language_multilinear_eq_PWithOracle {α : Type} {A : Set (List Bool)}
     (hA : PSPACEComplete encBits A) (ν : FieldNaming) (enc : α ↪ List Bool) :
     NPWithOracle ((ExtensionOracle.multilinear A).language ν) enc = PWithOracle A enc := by
-  have h : PSPACEComplete encBits ((ExtensionOracle.multilinear A).language ν) :=
-    ⟨ExtensionOracle.language_multilinear_mem_PSPACE hA.1 ν,
-      hA.2.trans ((ExtensionOracle.multilinear A).polyTimeReducible_language ν)⟩
-  rw [NPWithOracle_eq_PSPACE h, PWithOracle_eq_PSPACE hA]
+  rw [NPWithOracle_eq_PSPACE ⟨ExtensionOracle.language_multilinear_mem_PSPACE hA.1 ν,
+    hA.2.trans ((ExtensionOracle.multilinear A).polyTimeReducible_language ν)⟩,
+    PWithOracle_eq_PSPACE hA]
 
 /-- **Aaronson–Wigderson, Theorem 5.1** [AaronsonWigderson2009]: there are an oracle language `A`
 and an extension oracle `Ã` of it, of degree at most one in each variable, such that under every
 naming of the finite fields `NP` relative to `Ã` is within `P` relative to `A`. -/
 theorem exists_NPWithOracle_extension_subset_PWithOracle :
     ∃ (A : Set (List Bool)) (E : ExtensionOracle A 1), ∀ ν : FieldNaming,
-      NPWithOracle (E.language ν) encBits ⊆ PWithOracle A encBits := by
-  obtain ⟨A, hA⟩ : ∃ A : Set (List Bool), PSPACEComplete encBits A :=
-    ⟨_, image_TQBF_pspaceComplete⟩
-  exact ⟨A, ExtensionOracle.multilinear A, fun ν =>
-    (NPWithOracle_language_multilinear_eq_PWithOracle hA ν encBits).subset⟩
+      NPWithOracle (E.language ν) encBits ⊆ PWithOracle A encBits :=
+  ⟨_, ExtensionOracle.multilinear _, fun ν =>
+    (NPWithOracle_language_multilinear_eq_PWithOracle image_TQBF_pspaceComplete ν encBits).subset⟩
 
 /-- **Theorem 5.1 for machines that receive whole values**: there are an oracle language `A` and an
 extension oracle `Ã` of it, of degree at most one in each variable, such that under every naming
@@ -581,10 +519,8 @@ and an extension oracle `Ã` of it, of degree at most one in each variable, such
 naming of the finite fields `PSPACE` relative to `Ã` equals `P` relative to `A`. -/
 theorem exists_PSPACEWithOracle_extension_eq_PWithOracle :
     ∃ (A : Set (List Bool)) (E : ExtensionOracle A 1), ∀ ν : FieldNaming,
-      PSPACEWithOracle (E.language ν) encBits = PWithOracle A encBits := by
-  obtain ⟨A, hA⟩ : ∃ A : Set (List Bool), PSPACEComplete encBits A :=
-    ⟨_, image_TQBF_pspaceComplete⟩
-  exact ⟨A, ExtensionOracle.multilinear A, fun ν =>
-    PSPACEWithOracle_language_multilinear_eq_PWithOracle hA ν encBits⟩
+      PSPACEWithOracle (E.language ν) encBits = PWithOracle A encBits :=
+  ⟨_, ExtensionOracle.multilinear _, fun ν =>
+    PSPACEWithOracle_language_multilinear_eq_PWithOracle image_TQBF_pspaceComplete ν encBits⟩
 
 end Cslib.Complexity
