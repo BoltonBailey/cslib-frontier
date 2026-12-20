@@ -27,8 +27,8 @@ Oracle Model*, IACR ePrint 2026/3034 / `arXiv:2611.33666v2`, revised 2026-12-14)
   (`exists_q_mul_of_reduceHom_eq_zero`, `NTRUTrapdoor.signingRelation_zero_iff_exists_coords`,
   `NTRUTrapdoor.falconVerificationMatrix_mulVec_eq_zero_iff_exists_coords`,
   `NTRUTrapdoor.coords_unique`, `NTRUTrapdoor.exists_nonzero_coords_of_verify_collision`),
-  single-target Hermite-form R-ISIS and NTRU learning (`FalconRISISRelation`,
-  `verify_eq_true_iff_exists_risis`, `falconRISIS_iff_matrix_eq`, `falconNTRUAdvantage`),
+  single-target Hermite-form R-ISIS (`FalconRISISRelation`, `verify_eq_true_iff_exists_risis`,
+  `falconRISIS_iff_matrix_eq`),
   single-stage good-key-conditioned QROM reduction on canonical `Cslib.Crypto.Falcon.verify`
   (`falcon_qrom_keyConditioned_unconditional_le`), and computational threshold check
   (`jm26_computational_threshold`).

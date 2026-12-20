@@ -138,7 +138,7 @@ section
 
 namespace CslibFrontierTests.Crypto.FalconBerExp
 
-open Cslib Cslib.Crypto.Falcon
+open Cslib Cslib.Crypto.Falcon Cslib.Probability
 
 
 private abbrev zeroThreshold : BerExpThreshold := ⟨0, by norm_num⟩
@@ -152,20 +152,19 @@ example : berExpThresholdAccepts oneThreshold zeroThreshold.val = true ∧
     berExpThresholdAccepts oneThreshold oneThreshold.val = false ∧
     berExpThresholdAccepts zeroThreshold zeroThreshold.val = false := by decide
 
-/-- Threshold zero has zero acceptance mass. -/
-example : (ProbComp.eval (berExpThresholdCoin zeroThreshold) true).toReal = 0 := by
-  rw [eval_berExpThresholdCoin_true_toReal]
+/-- Threshold zero has zero acceptance probability. -/
+example : Pr[berExpThresholdCoin zeroThreshold] = 0 := by
+  rw [eval_berExpThresholdCoin_true]
   norm_num
 
 /-- Threshold one accepts exactly one of the `2^64` uniform words. -/
-example : (ProbComp.eval (berExpThresholdCoin oneThreshold) true).toReal =
-    1 / (2 ^ 64 : ℝ) := by
-  rw [eval_berExpThresholdCoin_true_toReal]
+example : Pr[berExpThresholdCoin oneThreshold] = 1 / (2 ^ 64 : ℝ) := by
+  rw [eval_berExpThresholdCoin_true]
   norm_num
 
 /-- The midpoint threshold is an exact fair coin. -/
-example : (ProbComp.eval (berExpThresholdCoin halfThreshold) true).toReal = 1 / 2 := by
-  rw [eval_berExpThresholdCoin_true_toReal]
+example : Pr[berExpThresholdCoin halfThreshold] = 1 / 2 := by
+  rw [eval_berExpThresholdCoin_true]
   norm_num
 
 /-- The maximal 64-bit threshold rejects exactly the single equal word. -/
@@ -221,13 +220,12 @@ example : (berExpLazyTrace (natToFixedBytesBE 8 threshold256.val).toList
   rw [berExpLazyTrace64_accepted]
   decide
 
-example : ((ProbComp.eval (berExpLazyCoin threshold256)).map
-    (fun result => decide (1 < result.bytesRead))) true = (1 : ENNReal) / 2 ^ 8 := by
-  exact eval_berExpLazyCoin_bytesRead_gt_one threshold256
+example : Pr[(fun result => decide (1 < result.bytesRead)) <$> berExpLazyCoin threshold256] =
+    1 / 2 ^ 8 :=
+  eval_berExpLazyCoin_bytesRead_gt_one threshold256
 
-example : ((ProbComp.eval (berExpLazyCoin threshold256)).map
-    BerExpLazyResult.accepted) true = (256 : ENNReal) / 2 ^ 64 := by
-  exact eval_berExpLazyCoin_accepted_true threshold256
+example : Pr[BerExpLazyResult.accepted <$> berExpLazyCoin threshold256] = 256 / 2 ^ 64 :=
+  eval_berExpLazyCoin_accepted_true threshold256
 
 example {result : BerExpLazyResult}
     (hresult : result ∈ (ProbComp.eval (berExpLazyCoin threshold256)).support) :

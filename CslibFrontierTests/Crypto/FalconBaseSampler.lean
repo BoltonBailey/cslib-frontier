@@ -45,10 +45,10 @@ example : baseSamplerFromWord 3024686241123004913665 = (1 : BaseSamplerOutput) �
 example : baseSamplerFromWord (2 ^ 72 - 1) = (0 : BaseSamplerOutput) ∧
     baseSamplerFromWord (2 ^ 72) = (0 : BaseSamplerOutput) := by decide
 
-/-- Concrete evaluation of the exact mode (`z = 0`) and tail (`z = 18`) masses. -/
-example : ProbComp.eval baseSampler (0 : BaseSamplerOutput) =
-      (1697680241746640300030 : ENNReal) / 2 ^ 72 ∧
-    ProbComp.eval baseSampler (18 : BaseSamplerOutput) = (1 : ENNReal) / 2 ^ 72 := by
+/-- Concrete evaluation of the exact mode (`z = 0`) and tail (`z = 18`) probabilities. -/
+example : (ProbComp.eval baseSampler (0 : BaseSamplerOutput)).toReal =
+      (1697680241746640300030 : ℝ) / 2 ^ 72 ∧
+    (ProbComp.eval baseSampler (18 : BaseSamplerOutput)).toReal = (1 : ℝ) / 2 ^ 72 := by
   constructor
   · rw [eval_baseSampler]
     rfl

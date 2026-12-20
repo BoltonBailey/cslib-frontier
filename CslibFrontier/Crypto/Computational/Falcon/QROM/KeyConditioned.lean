@@ -10,10 +10,13 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.Falcon.Concrete
 public import CslibFrontier.Crypto.Computational.Falcon.NTRUTrapdoorQROM
+public import CslibFrontier.Crypto.Game.Notation
 public import CslibFrontier.Crypto.Quantum.QROM.ProductMeasureReprogram
+public import CslibFrontier.Languages.Probabilistic.Notation
 public import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Crypto.Computational.Falcon.QROM.GPVTrapdoor
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -31,18 +34,16 @@ Intermediate algebraic and QROM reduction components toward `#18367` on canonica
 
 * **Intermediate single-stage step (not full multi-query EUF-CMA)**:
   `falcon_qrom_keyConditioned_unconditional_le` applies `mrRealGame_le_trapdoorMRSimGame`,
-  `keyConditioned_expect_le`, and `falconNTRUAdvantage` to a single-stage unitary `QuantumOracleAlg`
-  making at most `q` random-oracle queries and **zero** signing-oracle queries, using the algebraic
-  branch average `mrSimProb` from `MeasureReprogram.lean`. It does not model interactive salted
-  signing queries, freshness checks, `SampleD` Rényi loss, or the full multi-hop EUF-CMA endpoint
-  of [JacksonMiller2026], Theorem 1.
+  `keyConditioned_expect_le`, and canonical `Adv[·, ·]` NTRU key-switching to a single-stage
+  unitary `QuantumOracleAlg` making at most `q` random-oracle queries and **zero** signing-oracle
+  queries, using the algebraic branch average `mrSimProb` from `MeasureReprogram.lean`. It does not
+  model interactive salted signing queries, freshness checks, `SampleD` Rényi loss, or the full
+  multi-hop EUF-CMA endpoint of [JacksonMiller2026], Theorem 1.
 
 ## Main definitions
 
 * `Cslib.Crypto.Falcon.QROM.FalconRISISRelation`: single-target Hermite-form R-ISIS relation
   `s₁ + s₂ · h ≡ c mod q` with `‖(s₁, s₂)‖² ≤ P.squaredNormBound`.
-* `Cslib.Crypto.Falcon.QROM.falconNTRUAdvantage`: NTRU public-key distinguishing advantage against
-  `PMF.uniformOfFintype (Polynomial P)`.
 
 ## Main results
 
@@ -243,13 +244,6 @@ theorem falconRISIS_iff_matrix_eq (P : VerificationParams) (h c : Polynomial P)
     sum_sq_falconPairVec, Nat.cast_le]
   exact and_congr ⟨fun hEq => by rw [hEq], fun hEq => Negacyclic.ext hEq⟩ Iff.rfl
 
-/-- NTRU learning distinguishing advantage ([JacksonMiller2026], Definition 14, p. 9):
-distinguishing a generated NTRU public key `pkDist` from a uniformly random polynomial in
-`Polynomial P`. -/
-@[expose] noncomputable def falconNTRUAdvantage (P : VerificationParams)
-    (pkDist : PMF (Polynomial P)) (D : Polynomial P → Game) : ℝ≥0 :=
-  Game.advantage (pkDist.bind D) ((PMF.uniformOfFintype (Polynomial P)).bind D)
-
 end RISISAndNTRU
 
 /-! ### Section 3: Key-Conditioned Single-Stage QROM Reduction on `Falcon.verify` -/
@@ -257,10 +251,11 @@ end RISISAndNTRU
 section KeyConditionedQROM
 
 /-- **Good-key-conditioned single-stage QROM reduction on `Falcon.verify P`**
-(combining `mrRealGame_le_trapdoorMRSimGame`, `keyConditioned_expect_le`, and
-`falconNTRUAdvantage`, cf. [JacksonMiller2026], Lemmas 11–13, pp. 20–21):
+(combining `mrRealGame_le_trapdoorMRSimGame`, `keyConditioned_expect_le`, and canonical
+`Adv[·, ·]` NTRU key switching against `PMF.uniformOfFintype (Polynomial P)`, cf.
+[JacksonMiller2026], Lemmas 11–13, pp. 20–21):
 for a key-generation law `keyGenPK` conditioned on a good-key event `Good` (e.g., Gram–Schmidt
-norm within bound) with positive probability `p_good := (keyGenPK.toOuterMeasure Good).toReal`,
+norm within bound) with positive probability `p_good := Pr[keyGenPK, Good]`,
 every single-stage unitary `QuantumOracleAlg` family `A` making at most `q` random-oracle queries
 (and zero signing queries) satisfies
 `Pr[Real QROM | Good] ≤ (2q + 1)² · (p_good⁻¹ · (Pr[Ideal-Key Trapdoor MR-Sim] + Adv^NTRU) + δ) +`
@@ -280,67 +275,59 @@ theorem falcon_qrom_keyConditioned_unconditional_le
     let simGame (h : Polynomial P) : Game :=
       trapdoorMRSimGame addStep (A h) (hinit h) (outX h) (outSig h)
         (fun _ c s₂ => verify P h c s₂) (ν h)
-    (Game.succProbability
-        ((keyGenPK.filter Good hgood).bind fun h =>
-          mrRealGame addStep (A h) (hinit h) (outX h) (outSig h)
-            (fun _ c s₂ => verify P h c s₂)) : ℝ) ≤
+    Pr[(keyGenPK.filter Good hgood).bind fun h =>
+        mrRealGame addStep (A h) (hinit h) (outX h) (outSig h)
+          (fun _ c s₂ => verify P h c s₂)] ≤
       (((2 * q + 1 : ℕ) : ℝ) ^ 2) *
-          (((keyGenPK.toOuterMeasure Good).toReal)⁻¹ *
-            ((Game.succProbability ((PMF.uniformOfFintype (Polynomial P)).bind simGame) : ℝ) +
-              (falconNTRUAdvantage P keyGenPK simGame : ℝ)) + (δ : ℝ)) +
+          ((Pr[keyGenPK, Good])⁻¹ *
+            (Pr[(PMF.uniformOfFintype (Polynomial P)).bind simGame] +
+              (Adv[keyGenPK.bind simGame,
+                (PMF.uniformOfFintype (Polynomial P)).bind simGame] : ℝ)) + (δ : ℝ)) +
         4 * ((q + 1 : ℕ) : ℝ) * Real.sqrt (δ : ℝ) := by
   intro simGame
-  have hne : keyGenPK.toOuterMeasure Good ≠ 0 := by
-    obtain ⟨pk, hpkG, hpkS⟩ := hgood
-    rw [Ne, PMF.toOuterMeasure_apply_eq_zero_iff, Set.not_disjoint_iff]
-    exact ⟨pk, hpkS, hpkG⟩
-  have hp_pos : 0 < (keyGenPK.toOuterMeasure Good).toReal :=
-    ENNReal.toReal_pos hne (Cslib.Probability.PMF.toOuterMeasure_ne_top keyGenPK Good)
+  set F := keyGenPK.filter Good hgood
+  set U := PMF.uniformOfFintype (Polynomial P)
+  have hp_pos : 0 < Pr[keyGenPK, Good] :=
+    (Cslib.Probability.PMF.toOuterMeasure_toReal_pos_iff keyGenPK Good).mpr hgood
   have havg :
-      (Game.succProbability
-          ((keyGenPK.filter Good hgood).bind fun h =>
-            mrRealGame addStep (A h) (hinit h) (outX h) (outSig h)
-              (fun _ c s₂ => verify P h c s₂)) : ℝ) ≤
-        (((2 * q + 1 : ℕ) : ℝ) ^ 2) *
-            ((Game.succProbability ((keyGenPK.filter Good hgood).bind simGame) : ℝ) + (δ : ℝ)) +
+      Pr[F.bind fun h => mrRealGame addStep (A h) (hinit h) (outX h) (outSig h)
+            (fun _ c s₂ => verify P h c s₂)] ≤
+        (((2 * q + 1 : ℕ) : ℝ) ^ 2) * (Pr[F.bind simGame] + (δ : ℝ)) +
           4 * ((q + 1 : ℕ) : ℝ) * Real.sqrt (δ : ℝ) := by
-    simp only [Game.coe_succProbability, Cslib.Probability.PMF.bind_apply_toReal]
-    calc ∑ h : Polynomial P, ((keyGenPK.filter Good hgood) h).toReal *
-            (mrRealGame addStep (A h) (hinit h) (outX h) (outSig h)
-              (fun _ c s₂ => verify P h c s₂) true).toReal
-        ≤ ∑ h : Polynomial P, ((keyGenPK.filter Good hgood) h).toReal *
-            ((((2 * q + 1 : ℕ) : ℝ) ^ 2) *
-              ((simGame h true).toReal + (δ : ℝ)) +
-              4 * ((q + 1 : ℕ) : ℝ) * Real.sqrt (δ : ℝ)) :=
-          sum_le_sum fun h _ => by
-            by_cases hh : h ∈ Good ∧ h ∈ keyGenPK.support
-            · exact mul_le_mul_of_nonneg_left (by
-                simpa only [Game.coe_succProbability, NNReal.coe_add, NNReal.coe_mul,
-                  NNReal.coe_pow, NNReal.coe_natCast, NNReal.coe_ofNat, Real.coe_sqrt] using
-                  NNReal.coe_le_coe.mpr (mrRealGame_le_trapdoorMRSimGame (A h) (hinit h)
-                    (hq h hh.1 hh.2) (outX h) (outSig h) (fun _ c s₂ => verify P h c s₂)
-                    (ν h) (hδ h hh.1 hh.2))) ENNReal.toReal_nonneg
-            · have hzero : (keyGenPK.filter Good hgood) h = 0 := by
-                rw [PMF.filter_apply]
-                by_cases hG : h ∈ Good
-                · have hS : keyGenPK h = 0 := by_contra fun hne => hh ⟨hG, hne⟩
-                  simp [Set.indicator_of_mem hG, hS]
-                · simp [Set.indicator_of_notMem hG]
-              simp only [hzero, ENNReal.toReal_zero, zero_mul, le_refl]
-      _ = _ := by
-          simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul,
-            Cslib.Probability.PMF.sum_toReal, one_mul, Finset.mul_sum]
-          congr 1; congr 1
-          exact sum_congr rfl fun _ _ => by ring
-  have hcond := keyConditioned_expect_le keyGenPK (PMF.uniformOfFintype (Polynomial P)) Good hgood
-    (fun h => (Game.succProbability (simGame h) : ℝ)) (fun _ => NNReal.coe_nonneg _)
-  simp only [Game.coe_succProbability, ← Cslib.Probability.PMF.bind_apply_toReal] at hcond
-  rw [← Game.coe_succProbability, ← Game.coe_succProbability, ← Game.coe_succProbability,
-    ← Game.coe_advantage] at hcond
-  have hdiv : (Game.succProbability ((keyGenPK.filter Good hgood).bind simGame) : ℝ) ≤
-      ((keyGenPK.toOuterMeasure Good).toReal)⁻¹ *
-        ((Game.succProbability ((PMF.uniformOfFintype (Polynomial P)).bind simGame) : ℝ) +
-          (falconNTRUAdvantage P keyGenPK simGame : ℝ)) := by
+    rw [Cslib.Probability.PMF.bind_apply_toReal, Cslib.Probability.PMF.bind_apply_toReal]
+    have haff := Cslib.Probability.PMF.sum_affine F
+      ((((2 * q + 1 : ℕ) : ℝ) ^ 2) * (δ : ℝ) + 4 * ((q + 1 : ℕ) : ℝ) * Real.sqrt (δ : ℝ))
+      (((2 * q + 1 : ℕ) : ℝ) ^ 2) (fun h => Pr[simGame h])
+    have hsum :
+        ∑ h : Polynomial P, (F h).toReal *
+            Pr[mrRealGame addStep (A h) (hinit h) (outX h) (outSig h)
+              (fun _ c s₂ => verify P h c s₂)] ≤
+          ∑ h : Polynomial P, (F h).toReal *
+            (((((2 * q + 1 : ℕ) : ℝ) ^ 2) * (δ : ℝ) +
+              4 * ((q + 1 : ℕ) : ℝ) * Real.sqrt (δ : ℝ)) +
+              (((2 * q + 1 : ℕ) : ℝ) ^ 2) * Pr[simGame h]) :=
+      sum_le_sum fun h _ => by
+        by_cases hh : h ∈ F.support
+        · obtain ⟨hG, hS⟩ := (PMF.mem_support_filter_iff hgood).mp hh
+          have hmr := NNReal.coe_le_coe.mpr (mrRealGame_le_trapdoorMRSimGame (A h) (hinit h)
+            (hq h hG hS) (outX h) (outSig h) (fun _ c s₂ => verify P h c s₂)
+            (ν h) (hδ h hG hS))
+          simp only [Game.coe_succProbability, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_pow,
+            NNReal.coe_natCast, NNReal.coe_ofNat, Real.coe_sqrt] at hmr
+          exact mul_le_mul_of_nonneg_left (by linarith) ENNReal.toReal_nonneg
+        · rw [(PMF.apply_eq_zero_iff _ _).mpr hh]
+          simp
+    linarith
+  have hcond := keyConditioned_expect_le keyGenPK U Good hgood
+    (fun h => Pr[simGame h]) (fun _ => ENNReal.toReal_nonneg)
+  simp only [← Cslib.Probability.PMF.bind_apply_toReal] at hcond
+  have hadv : |Pr[keyGenPK.bind simGame] - Pr[U.bind simGame]| =
+      (Adv[keyGenPK.bind simGame, U.bind simGame] : ℝ) :=
+    (Game.coe_advantage _ _).symm
+  rw [hadv] at hcond
+  have hdiv : Pr[F.bind simGame] ≤
+      (Pr[keyGenPK, Good])⁻¹ * (Pr[U.bind simGame] +
+        (Adv[keyGenPK.bind simGame, U.bind simGame] : ℝ)) := by
     rw [inv_mul_eq_div, le_div_iff₀' hp_pos]
     exact hcond
   nlinarith [sq_nonneg ((2 * q + 1 : ℕ) : ℝ)]

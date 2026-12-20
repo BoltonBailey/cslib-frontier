@@ -24,6 +24,7 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Foundations.Data.ZMod.Basic
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.StatisticalDistance.Product
@@ -190,44 +191,25 @@ theorem not_isCentered_of_pairSquaredNorm_falcon1024 (h : Polynomial .falcon1024
       reconstructFirst .falcon1024 h (reduce .falcon1024 s₁) 0 ⟨0, by decide⟩ = -6144 := by
   intro s₁
   have hsum : (∑ i : Fin VerificationParams.falcon1024.n, (s₁ i).natAbs ^ 2) = 6145 ^ 2 := by
-    rw [Finset.sum_eq_single (⟨0, by decide⟩ : Fin VerificationParams.falcon1024.n)]
-    · simp [s₁]
-    · intro j _ hj
-      have hj0 : (j : ℕ) ≠ 0 := fun h0 => hj (Fin.ext h0)
-      simp [s₁, hj0]
-    · simp
+    rw [Finset.sum_eq_single (⟨0, by decide⟩ : Fin VerificationParams.falcon1024.n)
+      (fun j _ hj => by simp [s₁, Fin.ext_iff.not.mp hj]) (by simp)]
+    simp [s₁]
   have hnorm : pairSquaredNorm .falcon1024 s₁ 0 ≤
       VerificationParams.falcon1024.squaredNormBound := by
     change (∑ i, (s₁ i).natAbs ^ 2) + (∑ i, ((0 : IntegerPolynomial .falcon1024) i).natAbs ^ 2) ≤
       70265242
-    have hzero : (∑ i : Fin VerificationParams.falcon1024.n,
-        ((0 : IntegerPolynomial .falcon1024) i).natAbs ^ 2) = 0 := by simp
-    rw [hsum, hzero]
-    norm_num
-  have hnot : ¬ IsCentered .falcon1024 s₁ := by
-    intro hc
-    have h0 := hc ⟨0, by decide⟩
-    have hval : ((6145 : ℤ) : ZMod 12289).valMinAbs = -6144 := by decide
-    change ((6145 : ℤ) : ZMod 12289).valMinAbs = 6145 at h0
-    rw [hval] at h0
-    omega
+    simp [hsum]
+  have hnot : ¬ IsCentered .falcon1024 s₁ := fun hc =>
+    absurd (hc ⟨0, by decide⟩) (by decide)
   have hrec : reconstructFirst .falcon1024 h (reduce .falcon1024 s₁) 0 ⟨0, by decide⟩ = -6144 := by
-    have reconstructFirst_zero (P : VerificationParams) (h' c' : Polynomial P) (i : Fin P.n) :
-        reconstructFirst P h' c' 0 i = (c'.coeffs i).valMinAbs := by
-      have hzero : (reduce P (0 : IntegerPolynomial P)).coeffs = 0 :=
+    have hrec0 : reconstructResidue .falcon1024 h (reduce .falcon1024 s₁) 0 =
+        reduce .falcon1024 s₁ := by
+      ext j
+      have hzero : (reduce .falcon1024 (0 : IntegerPolynomial .falcon1024)).coeffs = 0 :=
         funext fun _ => by simp [reduce]
-      have hrec0 : reconstructResidue P h' c' 0 = c' := by
-        ext j
-        rw [reconstructResidue, Negacyclic.coeffs_sub, Negacyclic.coeffs_mul, hzero,
-          zero_negacyclicMul, sub_zero]
-      dsimp only [reconstructFirst, SIS.liftCentered]
-      rw [hrec0]
-    rw [reconstructFirst_zero]
-    have hs0 : (reduce .falcon1024 s₁).coeffs ⟨0, by decide⟩ = ((6145 : ℤ) : ZMod 12289) := by
-      rw [reduce, Negacyclic.coeffs_ofCoeffs, Function.comp_apply,
-        show s₁ ⟨0, by decide⟩ = 6145 from by simp [s₁]]
-      rfl
-    rw [hs0]
+      rw [reconstructResidue, Negacyclic.coeffs_sub, Negacyclic.coeffs_mul, hzero,
+        zero_negacyclicMul, sub_zero]
+    rw [reconstructFirst, SIS.liftCentered, hrec0, reduce_coeffs]
     decide
   exact ⟨hnorm, hnot, hrec⟩
 
@@ -319,23 +301,16 @@ theorem closeTo_berExpThresholdCoin {t₁ t₂ : BerExpThreshold} {δ : ℕ}
     (hδ : Int.natAbs ((t₁.val : ℤ) - t₂.val) ≤ δ) :
     CloseTo (ProbComp.eval (berExpThresholdCoin t₁)) (ProbComp.eval (berExpThresholdCoin t₂))
       (berExpError 1 δ) := by
-  rw [Game.closeTo_iff_advantage_le, Game.advantage, NNReal.nnDist_eq, Game.succProbability,
-    Game.succProbability]
-  have hp1 : ProbComp.eval (berExpThresholdCoin t₁) true = (t₁.val : ℝ≥0∞) / 2 ^ 64 :=
-    eval_berExpThresholdCoin_true t₁
-  have hp2 : ProbComp.eval (berExpThresholdCoin t₂) true = (t₂.val : ℝ≥0∞) / 2 ^ 64 :=
-    eval_berExpThresholdCoin_true t₂
-  rw [hp1, hp2]
-  ennreal_to_nnreal [berExpError]
-  have hsub1 : (t₁.val : ℝ≥0) - t₂.val ≤ δ := by
-    rw [tsub_le_iff_right]
-    exact_mod_cast (by omega : t₁.val ≤ δ + t₂.val)
-  have hsub2 : (t₂.val : ℝ≥0) - t₁.val ≤ δ := by
-    rw [tsub_le_iff_right]
-    exact_mod_cast (by omega : t₂.val ≤ δ + t₁.val)
-  rw [max_le_iff, one_mul, ← tsub_div, ← tsub_div]
-  exact ⟨div_le_div_of_nonneg_right hsub1 (by positivity),
-    div_le_div_of_nonneg_right hsub2 (by positivity)⟩
+  rw [Game.closeTo_iff_advantage_le, ← NNReal.coe_le_coe, Game.coe_advantage,
+    Game.coe_succProbability, Game.coe_succProbability,
+    eval_berExpThresholdCoin_true, eval_berExpThresholdCoin_true, berExpError]
+  push_cast
+  rw [one_mul, ← sub_div, abs_div, abs_of_nonneg (by norm_num : (0 : ℝ) ≤ 2 ^ 64)]
+  refine div_le_div_of_nonneg_right ?_ (by norm_num)
+  have habs : |(t₁.val : ℤ) - t₂.val| ≤ δ := by
+    rw [Int.abs_eq_natAbs]
+    exact_mod_cast hδ
+  exact_mod_cast habs
 
 /-- Closeness across `k` independent threshold coin tuples when each index `i` drifts by at most
 `δ` ULPs. -/
@@ -375,56 +350,33 @@ theorem berExpLazy_threshold_indistinguishableWithin (k δ : ℕ)
 /-- Exact first-byte early-stop probability of `berExpLazyCoin`: `255 / 256` of draws finish after
 reading a single random byte (`bytesRead = 1`). -/
 theorem eval_berExpLazyCoin_bytesRead_eq_one (threshold : BerExpThreshold) :
-    ((ProbComp.eval (berExpLazyCoin threshold)).map
-        fun r => decide (r.bytesRead = 1)) true = (255 : ENNReal) / 2 ^ 8 := by
-  have hdisj : ∀ r ∈ (ProbComp.eval (berExpLazyCoin threshold)).support,
-      decide (r.bytesRead = 1) = !decide (1 < r.bytesRead) := by
-    intro r hr
-    have hge := (mem_support_berExpLazyCoin_bytesRead hr).1
-    cases eq_or_lt_of_le hge with
-    | inl h => simp [← h]
-    | inr h => simp [h, Nat.ne_of_gt h]
+    Pr[(fun r => decide (r.bytesRead = 1)) <$> berExpLazyCoin threshold] = 255 / 2 ^ 8 := by
   have hmap : (ProbComp.eval (berExpLazyCoin threshold)).map (fun r => decide (r.bytesRead = 1)) =
       ((ProbComp.eval (berExpLazyCoin threshold)).map
         (fun r => decide (1 < r.bytesRead))).map Bool.not := by
     rw [PMF.map_comp]
-    ext b
-    simp only [PMF.map_apply, Function.comp_apply]
-    refine tsum_congr fun r => ?_
-    by_cases hr : r ∈ (ProbComp.eval (berExpLazyCoin threshold)).support
-    · rw [hdisj r hr]
-    · have hr0 : ProbComp.eval (berExpLazyCoin threshold) r = 0 :=
-        not_not.mp ((PMF.mem_support_iff _ r).not.mp hr)
-      simp [hr0]
-  have hsum : ((ProbComp.eval (berExpLazyCoin threshold)).map
-        (fun r => decide (1 < r.bytesRead))) true +
-      ((ProbComp.eval (berExpLazyCoin threshold)).map
-        (fun r => decide (1 < r.bytesRead))) false = 1 :=
-    PMF.apply_true_add_apply_false _
-  rw [eval_berExpLazyCoin_bytesRead_gt_one] at hsum
-  have hfalse : ((ProbComp.eval (berExpLazyCoin threshold)).map
-        (fun r => decide (1 < r.bytesRead))) false = (255 : ENNReal) / 2 ^ 8 := by
-    ennreal_to_nnreal at hsum ⊢
-    have hsub : (((ProbComp.eval (berExpLazyCoin threshold)).map
-        (fun r => decide (1 < r.bytesRead))) false).toNNReal = 1 - 1 / (2 ^ 8 : ℝ≥0) :=
-      eq_tsub_of_add_eq (by simpa [add_comm] using hsum)
-    have hsub2 : (1 : ℝ≥0) - 1 / 2 ^ 8 = 255 / 2 ^ 8 := (eq_tsub_of_add_eq (by norm_num)).symm
-    exact hsub.trans hsub2
-  simpa [hmap, Bool.not_eq_true'] using hfalse
+    refine PMF.map_congr_on_support _ _ _ fun r hr => ?_
+    have hge := (mem_support_berExpLazyCoin_bytesRead hr).1
+    cases eq_or_lt_of_le hge with
+    | inl h => simp [← h]
+    | inr h => simp [h, Nat.ne_of_gt h]
+  have hgt := eval_berExpLazyCoin_bytesRead_gt_one threshold
+  rw [ProbComp.eval_map] at hgt ⊢
+  rw [hmap, ← Game.coe_succProbability, Game.succProbability_not, Game.coe_failProbability,
+    PMF.toReal_false_eq_one_sub, hgt]
+  norm_num
 
 /-- Exact `BaseSampler` tail probability above any threshold index `i : Fin 18`:
 `Pr[i < z] = baseSamplerReverseCumulativeThreshold i / 2 ^ 72`. -/
 theorem eval_baseSampler_gt (i : Fin 18) :
-    ((ProbComp.eval baseSampler).map fun z => decide (i.val < z.val)) true =
-      (baseSamplerReverseCumulativeThreshold i : ENNReal) / 2 ^ 72 := by
-  rw [PMF.map_apply, tsum_fintype]
-  trans (∑ z : BaseSamplerOutput,
-      if i.val < z.val then ProbComp.eval baseSampler z else 0)
-  · refine Finset.sum_congr rfl fun z _ => ?_
-    by_cases hz : i.val < z.val <;> simp [hz, eq_comm]
-  · rw [← Finset.sum_filter]
-    simp_rw [eval_baseSampler, ENNReal.div_eq_inv_mul]
-    rw [← Finset.mul_sum, ← Nat.cast_sum, baseSampler_reverseCumulativeThreshold_eq_sum]
+    Pr[(fun z => decide (i.val < z.val)) <$> baseSampler] =
+      (baseSamplerReverseCumulativeThreshold i : ℝ) / 2 ^ 72 := by
+  rw [ProbComp.eval_map, PMF.map_apply, tsum_fintype,
+    ENNReal.toReal_sum fun _ _ => by split_ifs <;> simp [PMF.apply_ne_top]]
+  simp_rw [apply_ite ENNReal.toReal, ENNReal.toReal_zero, eq_comm (a := true), decide_eq_true_eq]
+  rw [← Finset.sum_filter]
+  simp_rw [eval_baseSampler]
+  rw [← Finset.sum_div, ← Nat.cast_sum, baseSampler_reverseCumulativeThreshold_eq_sum]
 
 end SamplingBounds
 
@@ -849,19 +801,12 @@ theorem succProbability_falconVerifyZero_le_ell2SIS (F : FalconFamily)
     Game.succProbability (falconVerifyZeroGame F setup S κ) ≤
       Game.succProbability (falconParityEll2SISGame F setup β (falconZeroToEll2Solver F S) κ) := by
   classical
-  refine Game.succProbability_mono ?_
-  rw [falconVerifyZeroGame, falconParityEll2SISGame, PMF.bind_apply, PMF.bind_apply]
-  refine tsum_le_tsum fun h => ?_
-  gcongr
-  simp only [falconZeroToEll2Solver, extractFalconKey_falconVerificationMatrix h,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-  rw [PMF.map_apply, PMF.bind_apply]
-  simp only [PMF.pure_apply, mul_ite, mul_one, mul_zero]
-  refine tsum_le_tsum fun s₂ => ?_
-  by_cases hs : s₂ ≠ 0 ∧ verify (F.params κ) h 0 s₂ = true
-  · have hsol := (isEll2Solution_falconVerificationMatrix_of_verify_zero hs.1 hs.2).mono hβ
-    simp [hs, hsol]
-  · simp [hs]
+  refine Game.succProbability_mono <|
+    PMF.bind_apply_mono_on_support (setup κ) true fun h _ => ?_
+  simp only [falconZeroToEll2Solver, extractFalconKey_falconVerificationMatrix h, pmf_norm]
+  exact PMF.map_true_mono _ fun s₂ _ hs => by
+    simp only [decide_eq_true_eq] at hs ⊢
+    exact (isEll2Solution_falconVerificationMatrix_of_verify_zero hs.1 hs.2).mono hβ
 
 /-- Game-success domination for `falconCollisionToEll2Solver`. -/
 theorem succProbability_falconVerifyCollision_le_ell2SIS (F : FalconFamily)
@@ -873,18 +818,11 @@ theorem succProbability_falconVerifyCollision_le_ell2SIS (F : FalconFamily)
       Game.succProbability
         (falconParityEll2SISGame F setup β (falconCollisionToEll2Solver F target S) κ) := by
   classical
-  refine Game.succProbability_mono ?_
-  rw [falconVerifyCollisionGame, falconParityEll2SISGame, PMF.bind_apply, PMF.bind_apply]
-  refine tsum_le_tsum fun h => ?_
-  gcongr
-  simp only [falconCollisionToEll2Solver, extractFalconKey_falconVerificationMatrix h,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-  rw [PMF.bind_apply, PMF.bind_apply]
-  refine tsum_le_tsum fun c => ?_
-  gcongr
-  rw [PMF.bind_apply, PMF.bind_apply]
-  refine tsum_le_tsum fun p => ?_
-  simp only [PMF.pure_apply, mul_ite, mul_one, mul_zero]
+  refine Game.succProbability_mono <|
+    PMF.bind_apply_mono_on_support (setup κ) true fun h _ => ?_
+  simp only [falconCollisionToEll2Solver, extractFalconKey_falconVerificationMatrix h, pmf_norm]
+  refine PMF.bind_apply_mono_on_support _ true fun c _ =>
+    PMF.bind_apply_mono_on_support _ true fun p _ => ?_
   by_cases hp : p.1 ≠ p.2 ∧ verify (F.params κ) h c p.1 = true ∧
       verify (F.params κ) h c p.2 = true
   · have hsol :=
@@ -1246,16 +1184,15 @@ theorem exists_falconCollisionToEll2_controlProfile (F : FalconFamily)
       (Negacyclic.ofCoeffs fun i => ((polyResidues c.coeffs).getD i.val 0 :
         ZMod (F.params x.secParam).q)) = c := fun c => by
     ext i; simp [polyResidues, List.getD_eq_getElem?_getD]
-  simp only [falconCollisionToEll2Solver, ProbComp.eval_bind,
-    ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_map, PMF.map_bind, Function.comp_def]
+  simp only [falconCollisionToEll2Solver, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun c _ => ?_
-  rw [hback c, PMF.map_comp]
+  rw [hback c]
   refine PMF.bind_congr_on_support _ _ _ fun p _ => ?_
   have hc : (fun i : Fin (F.params x.secParam).n =>
       ((polyResidues c.coeffs).getD i.val 0 : ZMod (F.params x.secParam).q)) = c.coeffs :=
     congrArg Negacyclic.coeffs (hback c)
   dsimp only [Function.comp_def]
-  rw [PMF.pure_map, hc, collisionPairBytes_eq]
+  rw [hc, collisionPairBytes_eq]
 
 /-- `falconCollisionToEll2Solver` is uniform strict PPT whenever `target` and `S` are uniform
 strict PPT. -/
@@ -1326,28 +1263,29 @@ private theorem qBasisVec_ne_zero {q m : ℕ} (hq : q ≠ 0) (hm : 0 < m) :
     qBasisVec q m ≠ 0 := fun heq =>
   hq (by simpa [qBasisVec] using Int.natCast_eq_zero.mp (congrFun heq ⟨0, hm⟩))
 
+private theorem sum_sq_qBasisVec {q m : ℕ} (hm : 0 < m) :
+    (∑ i : Fin m, (qBasisVec q m i).natAbs ^ 2) = q ^ 2 := by
+  rw [Finset.sum_eq_single ⟨0, hm⟩ (fun j _ hj => by simp [qBasisVec, Fin.ext_iff.not.mp hj])
+    (by simp)]
+  simp [qBasisVec]
+
+/-- Whenever `P.q ^ 2 ≤ P.squaredNormBound`, the `q`-multiple basis vector `qBasisVec P.q P.n`
+passes `verify` at target `0` for every public key `h`. -/
 theorem verify_qBasisVec_eq_true {P : VerificationParams} (hqb : P.q ^ 2 ≤ P.squaredNormBound)
     (h : Polynomial P) : verify P h 0 (qBasisVec P.q P.n) = true := by
   have hred : reduce P (qBasisVec P.q P.n) = 0 := by
     ext i; simp [reduce, qBasisVec]
   have hrel : SigningRelation P h 0 0 (qBasisVec P.q P.n) := by
     rw [SigningRelation, hred]; ext i; simp [reduce]
-  have hcenter : IsCentered P (0 : IntegerPolynomial P) := fun i => by simp [ZMod.valMinAbs_zero]
   have hnorm : pairSquaredNorm P 0 (qBasisVec P.q P.n) ≤ P.squaredNormBound := by
     by_cases hn : 0 < P.n
-    · have hsum : (∑ i : Fin P.n, (qBasisVec P.q P.n i).natAbs ^ 2) = P.q ^ 2 := by
-        rw [Finset.sum_eq_single (⟨0, hn⟩ : Fin P.n)]
-        · simp [qBasisVec]
-        · intro j _ hj; simp [qBasisVec, Fin.ext_iff.not.mp hj]
-        · simp
-      simpa [pairSquaredNorm, hsum] using hqb
-    · have hzero : pairSquaredNorm P 0 (qBasisVec P.q P.n) = 0 := by
-        rw [pairSquaredNorm]
-        exact Nat.add_eq_zero_iff.mpr
+    · simpa [pairSquaredNorm, sum_sq_qBasisVec hn] using hqb
+    · have hzero : pairSquaredNorm P 0 (qBasisVec P.q P.n) = 0 :=
+        Nat.add_eq_zero_iff.mpr
           ⟨Finset.sum_eq_zero fun (i : Fin P.n) _ => absurd i.isLt (by omega),
             Finset.sum_eq_zero fun (i : Fin P.n) _ => absurd i.isLt (by omega)⟩
       rw [hzero]; exact Nat.zero_le _
-  exact verify_of_signingRelation P hrel hcenter hnorm
+  exact verify_of_signingRelation_of_bound hrel hnorm
 
 /-- Whenever `P.n * (P.q / 2) ^ 2 + 1 ≤ P.squaredNormBound`, `qBasisVec 1 P.n` passes
 `verify` for every key `h` and hash `c`. -/
@@ -1361,15 +1299,9 @@ theorem verify_unitBasisVec_eq_true {P : VerificationParams}
           Nat.pow_le_pow_left (ZMod.natAbs_valMinAbs_le _) 2
       _ = P.n * (P.q / 2) ^ 2 := by simp
   have hsec : (∑ i : Fin P.n, (qBasisVec 1 P.n i).natAbs ^ 2) ≤ 1 := by
-    calc (∑ i : Fin P.n, (qBasisVec 1 P.n i).natAbs ^ 2)
-        ≤ ∑ i : Fin P.n, (if (i : ℕ) = 0 then 1 else 0) :=
-          Finset.sum_le_sum fun i _ => by simp only [qBasisVec]; split_ifs <;> norm_num
-      _ ≤ 1 := by
-          by_cases hn : 0 < P.n
-          · rw [Finset.sum_eq_single (⟨0, hn⟩ : Fin P.n)] <;> simp +contextual [Fin.ext_iff]
-          · have h0 : (∑ i : Fin P.n, (if (i : ℕ) = 0 then 1 else 0)) = 0 :=
-              Finset.sum_eq_zero fun (i : Fin P.n) _ => absurd i.isLt (by omega)
-            omega
+    by_cases hn : 0 < P.n
+    · simp [sum_sq_qBasisVec hn]
+    · simp [Finset.sum_eq_zero fun (i : Fin P.n) _ => absurd i.isLt (by omega)]
   rw [verify_eq_true_iff, pairSquaredNorm]
   omega
 
@@ -1545,10 +1477,9 @@ theorem not_falconParityEll2SIS_of_q_le_beta (F : FalconFamily)
       have hsq : (∑ i : Fin (2 * (F.params κ).n),
           ‖(qBasisVec (F.params κ).q (2 * (F.params κ).n) i : ℝ)‖ ^ 2) =
           ((F.params κ).q : ℝ) ^ 2 := by
-        rw [Finset.sum_eq_single (⟨0, hm⟩ : Fin (2 * (F.params κ).n))]
-        · simp [qBasisVec]
-        · intro j _ hj; simp [qBasisVec, Fin.ext_iff.not.mp hj]
-        · simp
+        simpa only [Real.norm_eq_abs, ← Int.cast_abs, Int.abs_eq_natAbs, Int.cast_natCast,
+          Nat.cast_sum, Nat.cast_pow] using
+          congrArg (Nat.cast (R := ℝ)) (sum_sq_qBasisVec (q := (F.params κ).q) hm)
       rw [hsq]
       exact pow_le_pow_left₀ (Nat.cast_nonneg _) hqβ 2
     have hsol : SIS.IsEll2Solution (falconVerificationMatrix (F.params κ) h) (β κ)
@@ -1607,31 +1538,15 @@ theorem not_falconVerifyZero_of_zeroSetup (F : FalconFamily) {Resource : Type*}
     (hadmit : Within κ r (falconUnitBasisZeroSolver F)) (hlt : ε κ r < 1) :
     ¬ Game.SuccWithin (F.falconVerifyZeroGame (fun _ => PMF.pure 0)) Within ε :=
   Game.SuccWithin.not_of_lt κ r (falconUnitBasisZeroSolver F) hadmit <| by
-    have hv : verify (F.params κ) 0 0 (qBasisVec 1 (F.params κ).n) = true := by
-      have hrel : SigningRelation (F.params κ) 0 0 0 (qBasisVec 1 (F.params κ).n) := by
-        rw [SigningRelation]; ext i; simp [reduce]
-      have hcenter : IsCentered (F.params κ) (0 : IntegerPolynomial (F.params κ)) := fun _ => by
-        simp [ZMod.valMinAbs_zero]
-      have hnorm : pairSquaredNorm (F.params κ) 0 (qBasisVec 1 (F.params κ).n) ≤
-          (F.params κ).squaredNormBound := by
-        rw [pairSquaredNorm]
-        have hz : (∑ i : Fin (F.params κ).n,
-            ((0 : IntegerPolynomial (F.params κ)) i).natAbs ^ 2) = 0 := by simp
-        have hsum : (∑ i : Fin (F.params κ).n,
-            (qBasisVec 1 (F.params κ).n i).natAbs ^ 2) = 1 := by
-          rw [Finset.sum_eq_single (⟨0, F.n_pos κ⟩ : Fin (F.params κ).n)]
-          · simp [qBasisVec]
-          · intro j _ hj; simp [qBasisVec, Fin.ext_iff.not.mp hj]
-          · simp
-        rw [hz, hsum, zero_add]
-        exact hb
-      exact verify_of_signingRelation _ hrel hcenter hnorm
+    have hv : verify (F.params κ) 0 0 (qBasisVec 1 (F.params κ).n) = true :=
+      verify_of_signingRelation_of_bound (s₁ := 0)
+        (by rw [SigningRelation]; ext i; simp [reduce])
+        (by simpa [pairSquaredNorm, sum_sq_qBasisVec (F.n_pos κ)] using hb)
     have h1 := succProbability_falconVerifyZero_pure_eq_one (fun _ => PMF.pure 0)
       (falconUnitBasisZeroSolver F) (fun _ => rfl) (qBasisVec_ne_zero one_ne_zero (F.n_pos κ))
       fun h hh => by
         rw [PMF.support_pure, Set.mem_singleton_iff] at hh
-        rw [hh]
-        exact hv
+        exact hh ▸ hv
     simpa [h1] using hlt
 
 end SharpnessWitnesses

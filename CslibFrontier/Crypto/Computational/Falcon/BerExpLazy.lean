@@ -10,11 +10,10 @@ module
 public import CslibFrontier.Crypto.Computational.Falcon.BerExp
 public import CslibFrontier.Crypto.Primitives.ByteString
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
-import CslibFrontier.Languages.Probabilistic.BitString
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.PMF.Marginal
 
@@ -267,17 +266,14 @@ private theorem eval_berExpLazyBytes (thresholds : List Byte) :
   | nil => simp [berExpLazyBytes, berExpLazyTrace]
   | cons threshold thresholds ih =>
       rw [berExpLazyBytes]
-      simp only [List.length_cons, OracleComp.replicate_succ, ProbComp.eval_bind, ProbComp.eval_map,
-        PMF.map_bind]
+      simp only [List.length_cons, OracleComp.replicate_succ, pmf_norm]
       refine PMF.bind_congr_on_support _ _ _ fun sample _ => ?_
       rcases lt_trichotomy sample threshold with hlt | rfl | hgt
-      · simp only [hlt, ↓reduceIte, ProbComp.eval_pure, PMF.map_comp, Function.comp_def,
-          berExpLazyTrace, BerExpLazyResult.stop]
+      · simp only [hlt, ↓reduceIte, pmf_norm, berExpLazyTrace, BerExpLazyResult.stop]
         exact (PMF.map_const _ _).symm
-      · simp only [lt_self_iff_false, ↓reduceIte, ProbComp.eval_map, ih, PMF.map_comp,
-          Function.comp_def, berExpLazyTrace, BerExpLazyResult.next]
-      · simp only [asymm hgt, hgt, ↓reduceIte, ProbComp.eval_pure, PMF.map_comp, Function.comp_def,
-          berExpLazyTrace, BerExpLazyResult.stop]
+      · simp only [lt_self_iff_false, ↓reduceIte, ih, pmf_norm, berExpLazyTrace,
+          BerExpLazyResult.next]
+      · simp only [asymm hgt, hgt, ↓reduceIte, pmf_norm, berExpLazyTrace, BerExpLazyResult.stop]
         exact (PMF.map_const _ _).symm
 
 private theorem bytesToBitsBE_map_berExpByteOfNat_listRows : ∀ (count : Nat)
@@ -309,10 +305,9 @@ theorem eval_berExpLazyCoin_accepted (threshold : BerExpThreshold) :
       ProbComp.eval (berExpThresholdCoin threshold) := by
   have hrepeated := ProbComp.eval_replicate_of_uniformList 8 8
     berExpLazyByte (fun bits => berExpByteOfNat (BitString.binaryValue bits)) (by
-      simp only [berExpLazyByte, ProbComp.sampleBinaryNat, ProbComp.eval_map,
-        BitString.eval_sampleList, PMF.map_comp, Function.comp_def])
+      simp only [berExpLazyByte, ProbComp.sampleBinaryNat, BitString.eval_sampleList, pmf_norm])
   rw [berExpLazyCoin, eval_berExpLazyBytes, PMF.map_comp, length_berExpThresholdBytes, hrepeated]
-  simp only [PMF.map_comp, Function.comp_def]
+  simp only [pmf_norm]
   have heq :
       (BitString.uniformList (8 * 8)).map (fun tape =>
         (berExpLazyTrace (berExpThresholdBytes threshold)
@@ -321,40 +316,32 @@ theorem eval_berExpLazyCoin_accepted (threshold : BerExpThreshold) :
         (BitString.uniformList (8 * 8)).map
           (fun tape => decide (BitString.binaryValue tape < threshold.val)) := by
     refine PMF.map_congr_on_support _ _ _ fun tape htape => ?_
-    have htapeLength : tape.length = 64 :=
-      BitString.length_of_mem_support_uniformList htape
+    have htapeLength : tape.length = 64 := BitString.length_of_mem_support_uniformList htape
     rw [berExpLazyTrace_accepted (by simp)]
-    apply decide_eq_decide.mpr
-    calc
-      (BitString.listRows 8 8 tape).map
-            (fun bits => berExpByteOfNat (BitString.binaryValue bits)) <
-          berExpThresholdBytes threshold ↔
-          bytesToBitsBE ((BitString.listRows 8 8 tape).map
-            (fun bits => berExpByteOfNat (BitString.binaryValue bits))) <
-              bytesToBitsBE (berExpThresholdBytes threshold) :=
-        (bytesToBitsBE_lt_iff_lt (by simp)).symm
-      _ ↔ tape < BitString.binaryWord 64 threshold.val := by
-        rw [bytesToBitsBE_map_berExpByteOfNat_listRows 8 (by simpa using htapeLength),
-          bytesToBitsBE_berExpThresholdBytes]
-      _ ↔ BitString.binaryValue tape <
-          BitString.binaryValue (BitString.binaryWord 64 threshold.val) :=
-        (BitString.binaryValue_lt_iff_lt (by
-          simpa using htapeLength.trans (BitString.length_binaryWord threshold.isLt).symm)).symm
-      _ ↔ BitString.binaryValue tape < threshold.val := by
-        rw [BitString.binaryValue_binaryWord]
+    refine decide_eq_decide.mpr ?_
+    rw [← bytesToBitsBE_lt_iff_lt (by simp),
+      bytesToBitsBE_map_berExpByteOfNat_listRows 8 (by simpa using htapeLength),
+      bytesToBitsBE_berExpThresholdBytes,
+      ← BitString.binaryValue_lt_iff_lt (by
+        simpa using htapeLength.trans (BitString.length_binaryWord threshold.isLt).symm),
+      BitString.binaryValue_binaryWord]
   rw [heq]
+  refine PMF.ext_bool ?_
   have hmap := congrArg (fun d => (d.map fun value : Nat => decide (value < threshold.val)) true)
     (BitString.uniformList_binaryValue 64)
   simp only [PMF.map_comp, Function.comp_def] at hmap
   rw [Cslib.Probability.uniformFin_decide_lt, Nat.min_eq_right threshold.isLt.le,
-    Nat.cast_pow, Nat.cast_ofNat, ← eval_berExpThresholdCoin_true] at hmap
-  exact PMF.ext_bool hmap
+    Nat.cast_pow, Nat.cast_ofNat] at hmap
+  rw [← ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
+    hmap, ENNReal.toReal_div]
+  simpa using (eval_berExpThresholdCoin_true threshold).symm
 
-/-- The lazy comparison accepts with the same exact mass `z / 2^64`. -/
+/-- The lazy comparison accepts with the same exact probability `z / 2^64`. -/
 theorem eval_berExpLazyCoin_accepted_true (threshold : BerExpThreshold) :
-    ((ProbComp.eval (berExpLazyCoin threshold)).map BerExpLazyResult.accepted) true =
-      (threshold.val : ENNReal) / 2 ^ 64 := by
-  rw [eval_berExpLazyCoin_accepted, eval_berExpThresholdCoin_true]
+    Pr[BerExpLazyResult.accepted <$> berExpLazyCoin threshold] =
+      (threshold.val : ℝ) / 2 ^ 64 := by
+  rw [ProbComp.eval_map, eval_berExpLazyCoin_accepted]
+  exact eval_berExpThresholdCoin_true threshold
 
 /-- Every possible source-faithful lazy comparison reads at least one and at most eight bytes. -/
 theorem mem_support_berExpLazyCoin_bytesRead {threshold : BerExpThreshold}
@@ -409,7 +396,7 @@ private theorem eval_berExpLazyBytes_bytesRead_gt_one (first second : Byte)
     (fun samples => decide (samples.headD 0 = first)) fun _ hsamples =>
       berExpLazyTrace_bytesRead_gt_one ((ProbComp.mem_support_replicate_iff _ _ _).mp hsamples).1))
   rw [List.length_cons, OracleComp.replicate_succ]
-  simp only [ProbComp.eval_bind, ProbComp.eval_map, PMF.map_bind, PMF.map_comp, Function.comp_def]
+  simp only [pmf_norm]
   rw [PMF.bind_congr_on_support (ProbComp.eval berExpLazyByte) _
     (fun sample => PMF.pure (decide (sample = first))) fun sample _ =>
       (PMF.map_congr_on_support _ _ _ fun _ _ => by simp).trans (PMF.map_const _ _),
@@ -420,12 +407,14 @@ private theorem eval_berExpLazyBytes_bytesRead_gt_one (first second : Byte)
 /-- The lazy comparison reads a second byte with exact probability `2^-8`, independently of the
 threshold. Equivalently, the first random byte must equal the first threshold byte. -/
 theorem eval_berExpLazyCoin_bytesRead_gt_one (threshold : BerExpThreshold) :
-    ((ProbComp.eval (berExpLazyCoin threshold)).map
-      (fun result => decide (1 < result.bytesRead))) true = (1 : ENNReal) / 2 ^ 8 := by
+    Pr[(fun result => decide (1 < result.bytesRead)) <$> berExpLazyCoin threshold] =
+      1 / 2 ^ 8 := by
   have hlength := length_berExpThresholdBytes threshold
   obtain ⟨first, tail, hfirst⟩ := List.exists_cons_of_length_eq_add_one hlength
   obtain ⟨second, rest, rfl⟩ := List.exists_cons_of_length_eq_add_one
     (Nat.succ.inj ((congrArg List.length hfirst).symm.trans hlength))
-  simpa only [berExpLazyCoin, hfirst] using eval_berExpLazyBytes_bytesRead_gt_one first second rest
+  rw [ProbComp.eval_map, berExpLazyCoin, hfirst,
+    eval_berExpLazyBytes_bytesRead_gt_one first second rest, ENNReal.toReal_div]
+  norm_num
 
 end Cslib.Crypto.Falcon

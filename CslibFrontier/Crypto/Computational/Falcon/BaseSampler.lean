@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.UniformNat
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Map
 
 /-!
@@ -45,7 +46,7 @@ either inline in the program or once as a separate occurrence, not both.
 * `Cslib.Crypto.Falcon.baseSampler_probabilityNumerators_sum`: the table has total mass `2^72`.
 * `Cslib.Crypto.Falcon.baseSampler_reverseCumulativeThreshold_eq_sum`: the RCDT entries are the
   reverse cumulative sums of `pdt`.
-* `Cslib.Crypto.Falcon.eval_baseSampler`: every output has exact mass `pdt[z] / 2^72`.
+* `Cslib.Crypto.Falcon.eval_baseSampler`: every output has exact probability `pdt[z] / 2^72`.
 * `Cslib.Crypto.Falcon.support_baseSampler`: all 19 outputs occur.
 
 ## References
@@ -64,7 +65,7 @@ public section
 namespace Cslib.Crypto.Falcon
 
 open Probability
-open scoped BigOperators ENNReal
+open scoped BigOperators
 
 /-- The output range `0, ..., 18` of Falcon v1.2 Algorithm 12. -/
 abbrev BaseSamplerOutput := Fin 19
@@ -215,50 +216,36 @@ private theorem countP_lt_eq_iff_of_pairwise {l : List ℕ} (hl : l.Pairwise (·
         (if h : 0 < k then u < l[k - 1]'(by omega) else True) := by
   induction l generalizing k with
   | nil =>
-    simp only [List.length_nil, Nat.le_zero] at hk
-    subst hk
+    obtain rfl : k = 0 := by simpa using hk
     simp
   | cons a tl ih =>
     rw [List.pairwise_cons] at hl
     rcases hl with ⟨ha, htl⟩
-    cases k with
-    | zero =>
-      simp only [List.countP_cons, decide_eq_true_eq, List.length_cons, Nat.zero_lt_succ,
-        dite_true, List.getElem_cons_zero, Nat.lt_irrefl, dite_false, and_true]
-      by_cases h : u < a
-      · simp only [h, ite_true]
+    by_cases h : u < a
+    · cases k with
+      | zero =>
+        simp only [List.countP_cons, decide_eq_true_eq, h, ite_true, List.length_cons,
+          Nat.zero_lt_succ, dite_true, List.getElem_cons_zero, Nat.lt_irrefl, dite_false, and_true]
         exact ⟨fun h0 => absurd h0 (Nat.succ_ne_zero _), fun hle => absurd h (Nat.not_lt.mpr hle)⟩
-      · simp only [h, ite_false, Nat.add_zero]
-        refine ⟨fun _ => Nat.le_of_not_lt h, fun _ => ?_⟩
-        rw [List.countP_eq_zero]
-        intro x hx
-        simp only [decide_eq_true_eq, not_lt]
-        exact (ha x hx).trans (Nat.le_of_not_lt h)
-    | succ k =>
-      simp only [List.countP_cons, decide_eq_true_eq, List.length_cons, Nat.succ_lt_succ_iff,
-        List.getElem_cons_succ, Nat.zero_lt_succ, dite_true, Nat.add_sub_cancel] at hk ⊢
-      have hk' : k ≤ tl.length := Nat.le_of_succ_le_succ hk
-      by_cases h : u < a
-      · simp only [h, ite_true, Nat.add_right_cancel_iff]
-        rw [ih htl k hk']
+      | succ k =>
+        simp only [List.countP_cons, decide_eq_true_eq, h, ite_true, Nat.add_right_cancel_iff,
+          List.length_cons, Nat.succ_lt_succ_iff, List.getElem_cons_succ, Nat.zero_lt_succ,
+          dite_true, Nat.add_sub_cancel] at hk ⊢
+        rw [ih htl k (Nat.le_of_succ_le_succ hk)]
+        cases k <;> simp [h]
+    · have hzero : tl.countP (fun t => decide (u < t)) = 0 :=
+        List.countP_eq_zero.mpr fun x hx => by
+          simpa only [decide_eq_true_eq, not_lt] using (ha x hx).trans (Nat.le_of_not_lt h)
+      cases k with
+      | zero => simp [h, hzero, Nat.le_of_not_lt h]
+      | succ k =>
+        simp only [List.countP_cons, decide_eq_true_eq, h, ite_false, hzero, Nat.add_zero,
+          List.length_cons, Nat.succ_lt_succ_iff, List.getElem_cons_succ, Nat.zero_lt_succ,
+          dite_true, Nat.add_sub_cancel]
+        refine ⟨by omega, fun ⟨_, hlt⟩ => ?_⟩
         cases k with
-        | zero => simp [h]
-        | succ k => simp
-      · simp only [h, ite_false, Nat.add_zero]
-        constructor
-        · intro hcount
-          have hzero : tl.countP (fun t => decide (u < t)) = 0 := by
-            rw [List.countP_eq_zero]
-            intro x hx
-            simp only [decide_eq_true_eq, not_lt]
-            exact (ha x hx).trans (Nat.le_of_not_lt h)
-          omega
-        · rintro ⟨_, hlt⟩
-          cases k with
-          | zero => exact absurd hlt h
-          | succ k =>
-            have hle : tl[k] ≤ a := ha _ (List.getElem_mem _)
-            exact absurd (lt_of_lt_of_le hlt hle) h
+        | zero => exact absurd hlt h
+        | succ k => exact absurd (lt_of_lt_of_le hlt (ha _ (List.getElem_mem _))) h
 
 private theorem baseSamplerLowerCutoff_eq (z : BaseSamplerOutput) :
     baseSamplerLowerCutoff z =
@@ -313,17 +300,22 @@ private theorem baseSampler_fiber_card (z : BaseSamplerOutput) :
   rw [← Finset.card_map (f := Fin.valEmbedding), hfiber, Nat.card_Ico,
     baseSamplerProbabilityNumerator_eq_cutoff_sub]
 
-/-- Algorithm 12 returns every `z ∈ {0, ..., 18}` with exact mass `pdt[z] / 2^72`. -/
-theorem eval_baseSampler (z : BaseSamplerOutput) :
+private theorem eval_baseSampler_ennreal (z : BaseSamplerOutput) :
     ProbComp.eval baseSampler z =
       (baseSamplerProbabilityNumerator z : ENNReal) / 2 ^ 72 := by
-  simp only [baseSampler, baseSamplerRandomBits, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_sampleBinaryNat, PMF.bind_map]
+  simp only [baseSampler, baseSamplerRandomBits, ProbComp.eval_sampleBinaryNat, pmf_norm]
   change ((PMF.uniformOfFintype (Fin (2 ^ 72))).bind
     (PMF.pure ∘ fun u : Fin (2 ^ 72) => baseSamplerFromWord u.val)) z = _
   rw [PMF.bind_pure_comp, Cslib.Probability.PMF.uniformOfFintype_map_apply, Fintype.card_fin,
     baseSampler_fiber_card]
   norm_num
+
+/-- Algorithm 12 returns every `z ∈ {0, ..., 18}` with exact probability `pdt[z] / 2^72`. -/
+theorem eval_baseSampler (z : BaseSamplerOutput) :
+    (ProbComp.eval baseSampler z).toReal =
+      (baseSamplerProbabilityNumerator z : ℝ) / 2 ^ 72 := by
+  rw [eval_baseSampler_ennreal, ENNReal.toReal_div]
+  simp
 
 /-- Every Table 3.1 output has positive integer mass. -/
 theorem baseSamplerProbabilityNumerator_pos (z : BaseSamplerOutput) :
@@ -334,9 +326,8 @@ theorem baseSamplerProbabilityNumerator_pos (z : BaseSamplerOutput) :
 /-- Every value `0, ..., 18` occurs in the exact BaseSampler distribution. -/
 @[simp] theorem support_baseSampler : (ProbComp.eval baseSampler).support = Set.univ := by
   ext z
-  simp only [Set.mem_univ, iff_true, PMF.mem_support_iff, eval_baseSampler]
-  have hz : (baseSamplerProbabilityNumerator z : ENNReal) ≠ 0 :=
-    Nat.cast_ne_zero.mpr (baseSamplerProbabilityNumerator_pos z).ne'
-  exact ENNReal.div_ne_zero.mpr ⟨hz, by simp⟩
+  simp only [Set.mem_univ, iff_true, PMF.mem_support_iff, eval_baseSampler_ennreal]
+  exact ENNReal.div_ne_zero.mpr
+    ⟨Nat.cast_ne_zero.mpr (baseSamplerProbabilityNumerator_pos z).ne', by simp⟩
 
 end Cslib.Crypto.Falcon

@@ -7,7 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Languages.Probabilistic.Notation
 public import CslibFrontier.Languages.Probabilistic.UniformNat
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bool
 
 /-!
@@ -35,10 +37,10 @@ NIST lists that interface as under development as of 13 November 2026 ([NISTPQC2
 
 * `Cslib.Crypto.Falcon.berExpThresholdAccepts_eq_true_iff`: deterministic acceptance is exactly
   strict comparison with the threshold.
-* `Cslib.Crypto.Falcon.eval_berExpThresholdCoin_true`: acceptance mass is exactly `z / 2^64`.
-* `Cslib.Crypto.Falcon.eval_berExpThresholdCoin_true_toReal`,
-  `Cslib.Crypto.Falcon.eval_berExpThresholdCoin_false_toReal`: real-valued acceptance and
-  rejection masses.
+* `Cslib.Crypto.Falcon.eval_berExpThresholdCoin_true`: real-valued acceptance probability is
+  exact `z / 2^64` via `Pr[berExpThresholdCoin threshold]`.
+* `Cslib.Crypto.Falcon.eval_berExpThresholdCoin_false_toReal`: complementary real-valued rejection
+  probability `1 - z / 2^64`.
 
 ## References
 
@@ -90,29 +92,25 @@ noncomputable def berExpThresholdCoin (threshold : BerExpThreshold) : ProbComp B
   let sample ← ProbComp.sampleBinaryNat 64
   return berExpThresholdAccepts threshold sample
 
-/-- Algorithm 14's threshold step accepts with exact mass `z / 2^64`. -/
+/-- Algorithm 14's threshold step accepts with exact probability `z / 2^64`. -/
 theorem eval_berExpThresholdCoin_true (threshold : BerExpThreshold) :
-    ProbComp.eval (berExpThresholdCoin threshold) true =
+    Pr[berExpThresholdCoin threshold] = (threshold.val : ℝ) / 2 ^ 64 := by
+  have h : ProbComp.eval (berExpThresholdCoin threshold) true =
       (threshold.val : ENNReal) / 2 ^ 64 := by
-  simp only [berExpThresholdCoin, berExpThresholdAccepts, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_sampleBinaryNat, PMF.bind_map]
-  change ((PMF.uniformOfFintype (Fin (2 ^ 64))).bind
-    (PMF.pure ∘ fun i => decide (i.val < threshold.val))) true = _
-  rw [PMF.bind_pure_comp, Cslib.Probability.uniformFin_decide_lt,
-    Nat.min_eq_right threshold.isLt.le]
-  norm_num
-
-/-- Real-valued form of the exact `BerExp` threshold acceptance mass. -/
-theorem eval_berExpThresholdCoin_true_toReal (threshold : BerExpThreshold) :
-    (ProbComp.eval (berExpThresholdCoin threshold) true).toReal =
-      (threshold.val : ℝ) / 2 ^ 64 := by
-  rw [eval_berExpThresholdCoin_true, ENNReal.toReal_div]
+    simp only [berExpThresholdCoin, berExpThresholdAccepts, ProbComp.eval_sampleBinaryNat,
+      pmf_norm]
+    change ((PMF.uniformOfFintype (Fin (2 ^ 64))).bind
+      (PMF.pure ∘ fun i => decide (i.val < threshold.val))) true = _
+    rw [PMF.bind_pure_comp, Cslib.Probability.uniformFin_decide_lt,
+      Nat.min_eq_right threshold.isLt.le]
+    norm_num
+  rw [h, ENNReal.toReal_div]
   simp
 
-/-- Rejection has the complementary real mass `1 - z / 2^64`. -/
+/-- Rejection has the complementary real probability `1 - z / 2^64`. -/
 theorem eval_berExpThresholdCoin_false_toReal (threshold : BerExpThreshold) :
     (ProbComp.eval (berExpThresholdCoin threshold) false).toReal =
       1 - (threshold.val : ℝ) / 2 ^ 64 := by
-  rw [PMF.toReal_false_eq_one_sub, eval_berExpThresholdCoin_true_toReal]
+  rw [PMF.toReal_false_eq_one_sub, eval_berExpThresholdCoin_true]
 
 end Cslib.Crypto.Falcon

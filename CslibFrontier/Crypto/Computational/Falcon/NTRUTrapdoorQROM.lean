@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Falcon.Concrete
+public import CslibFrontier.Crypto.Game.Notation
 public import CslibFrontier.Crypto.Quantum.QROM.GamePlaying
 public import CslibFrontier.Probability.PMF.Coin
 import CslibFrontier.Crypto.Quantum.QROM.O2H
@@ -598,15 +599,13 @@ private theorem coe_advantage_falconQromForgeGame {ι V W : Type*}
     (step : Polynomial P → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ ≤ 1)
     (outX : ι × V × W → ι) (outZ : ι × V × W → IntegerPolynomial P) :
-    (Game.advantage (falconQromForgeGame P h step A hinit outX outZ) (PMF.pure false) : ℝ) =
+    (Adv[falconQromForgeGame P h step A hinit outX outZ, PMF.pure false] : ℝ) =
       𝔼 H : ι → Polynomial P, measureProb (A.run step H) (falconForgeAcc P h outX outZ H) := by
   rw [Game.advantage_pure_false, Game.coe_succProbability, falconQromForgeGame,
-    Cslib.Probability.PMF.bind_apply_toReal, expect_eq_sum_div_card, card_univ,
-    div_eq_inv_mul, mul_sum]
-  refine sum_congr rfl fun H _ => ?_
+    Cslib.Probability.PMF.toReal_uniformOfFintype_bind_apply]
+  refine expect_congr rfl fun H _ => ?_
   rw [← Game.coe_succProbability, fixedOracleGame, succProbability_stateQromGame,
     Real.coe_toNNReal _ (measureProb_nonneg ..)]
-  simp [Cslib.Probability.PMF.uniformOfFintype_apply]
 
 private theorem coe_advantage_falconMrSisGame {ι V W Pre : Type*}
     [Fintype ι] [Fintype V] [Fintype W] [Fintype Pre] [DecidableEq ι]
@@ -615,15 +614,14 @@ private theorem coe_advantage_falconMrSisGame {ι V W Pre : Type*}
     (step : Polynomial P → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ ≤ 1)
     (outX : ι × V × W → ι) (outZ : ι × V × W → IntegerPolynomial P) :
-    (Game.advantage
-      (falconMrSisGame P h preimageLaw toPair step A hinit outX outZ) (PMF.pure false) : ℝ) =
+    (Adv[falconMrSisGame P h preimageLaw toPair step A hinit outX outZ, PMF.pure false] : ℝ) =
       𝔼 H : ι → Polynomial P,
         ∑ u : Pre,
           (preimageLaw u).toReal * falconMrSisProbAt P h step A outX outZ H (toPair u) := by
-  rw [Game.advantage_pure_false, Game.coe_succProbability, falconMrSisGame]
+  rw [Game.advantage_pure_false, Game.coe_succProbability, falconMrSisGame,
+    Cslib.Probability.PMF.toReal_uniformOfFintype_bind_apply]
   simp only [Cslib.Probability.PMF.bind_apply_toReal, Cslib.Probability.PMF.coin_apply_toReal,
-    ↓reduceIte, expect_eq_sum_div_card, card_univ, div_eq_inv_mul, mul_sum]
-  exact sum_congr rfl fun H _ => by simp [Cslib.Probability.PMF.uniformOfFintype_apply]
+    ↓reduceIte]
 
 private theorem falcon_mr_pointwise_le {ι V W Pre : Type*}
     [Fintype ι] [Fintype V] [Fintype W] [Fintype Pre] [DecidableEq ι]
@@ -657,8 +655,7 @@ private theorem falcon_mr_pointwise_le {ι V W Pre : Type*}
       (show ‖A.init‖ ^ 2 ≤ (1 : ℝ) by nlinarith [norm_nonneg A.init, hinit]))
   rw [one_mul, Cslib.Probability.PMF.dist_eq, div_eq_inv_mul, ← one_div] at htv
   have hunif : (𝔼 c : Polynomial P, f c) = ∑ c : Polynomial P, (U c).toReal * f c := by
-    rw [expect_eq_sum_div_card, card_univ, div_eq_inv_mul, mul_sum]
-    exact sum_congr rfl fun _ _ => by simp [U, Cslib.Probability.PMF.uniformOfFintype_apply]
+    simpa [U] using (Cslib.Probability.PMF.sum_uniformOfFintype_map_mul id f).symm
   have hsplit : ∑ u : Pre, (preimageLaw u).toReal * f (falconSyndrome P h (toPair u)) ≤
       (∑ u : Pre, (preimageLaw u).toReal * falconMrSisProbAt P h step A outX outZ H (toPair u)) +
         p_coll :=
@@ -702,12 +699,10 @@ theorem falcon_qrom_forgery_to_ell2SIS_le {ι V W Pre : Type*}
     (step : Polynomial P → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
     (A : QuantumOracleAlg ι V W) (hinit : ‖A.init‖ ≤ 1)
     (outX : ι × V × W → ι) (outZ : ι × V × W → IntegerPolynomial P) :
-    (Game.advantage
-      (falconQromForgeGame P h step A hinit outX outZ) (PMF.pure false) : ℝ) ≤
+    (Adv[falconQromForgeGame P h step A hinit outX outZ, PMF.pure false] : ℝ) ≤
       ((2 * A.queries + 1 : ℕ) : ℝ) ^ 2 *
-        ((Game.advantage
-            (falconMrSisGame P h preimageLaw toPair step A hinit outX outZ)
-            (PMF.pure false) : ℝ) +
+        ((Adv[falconMrSisGame P h preimageLaw toPair step A hinit outX outZ,
+            PMF.pure false] : ℝ) +
           p_coll + ε_syn) := by
   have hmr := dfms19_measure_and_reprogram step A outX outZ (fun _ c z => verify P h c z)
   rw [Fintype.expect_prod_type] at hmr
@@ -793,16 +788,15 @@ private theorem coe_advantage_falconSaltedQromForgeGame {τ : ℕ} {Salt Msg V W
     (hinit : ∀ y, ‖(A y).init‖ ≤ 1)
     (outX : (Salt × Msg) × V × W → Salt × Msg)
     (outZ : (Salt × Msg) × V × W → IntegerPolynomial P) :
-    (Game.advantage
-      (falconSaltedQromForgeGame P h msgs step A hinit outX outZ) (PMF.pure false) : ℝ) =
+    (Adv[falconSaltedQromForgeGame P h msgs step A hinit outX outZ, PMF.pure false] : ℝ) =
       𝔼 H : Salt × Msg → Polynomial P, 𝔼 salts : Fin τ → Salt,
         measureProb ((A (fun j => H (salts j, msgs j))).run step H)
           (falconSaltedFreshAcc P h msgs outX outZ H salts) := by
-  rw [Game.advantage_pure_false, Game.coe_succProbability, falconSaltedQromForgeGame]
-  simp only [Cslib.Probability.PMF.bind_apply_toReal, expect_eq_sum_div_card, card_univ,
-    div_eq_inv_mul, mul_sum, Cslib.Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast]
-  refine sum_congr rfl fun H _ => sum_congr rfl fun salts _ => congrArg _ (congrArg _ ?_)
+  rw [Game.advantage_pure_false, Game.coe_succProbability, falconSaltedQromForgeGame,
+    Cslib.Probability.PMF.toReal_uniformOfFintype_bind_apply]
+  refine expect_congr rfl fun H _ => ?_
+  rw [Cslib.Probability.PMF.toReal_uniformOfFintype_bind_apply]
+  refine expect_congr rfl fun salts _ => ?_
   rw [← Game.coe_succProbability, fixedOracleGame, succProbability_stateQromGame,
     Real.coe_toNNReal _ (measureProb_nonneg ..)]
 
@@ -863,8 +857,7 @@ private theorem falconSalted_o2h_le {τ : ℕ} {Salt Msg V W : Type*}
         measureProb ((A y).run step (reprogSaltedOracle (saltedEmb msgs) salts H y))
           (falconForgeAcc P h outX outZ H)) ≤
       (𝔼 y : Fin τ → Polynomial P,
-        (Game.advantage (falconQromForgeGame P h step (A y) (hinit y) outX outZ)
-          (PMF.pure false) : ℝ)) +
+        (Adv[falconQromForgeGame P h step (A y) (hinit y) outX outZ, PMF.pure false] : ℝ)) +
         2 * (q : ℝ) / Real.sqrt (Fintype.card Salt) := by
   refine (expect_le_expect fun H _ => expect_le_expect
     (g := fun y => measureProb ((A y).run step H) (falconForgeAcc P h outX outZ H) +
@@ -890,19 +883,14 @@ private theorem coe_advantage_falconSaltedMrSisGame {τ : ℕ} {Salt Msg V W Pre
     (hinit : ∀ y, ‖(A y).init‖ ≤ 1)
     (outX : (Salt × Msg) × V × W → Salt × Msg)
     (outZ : (Salt × Msg) × V × W → IntegerPolynomial P) :
-    (Game.advantage
-      (falconSaltedMrSisGame P h preimageLaw toPair step A hinit outX outZ)
-      (PMF.pure false) : ℝ) =
+    (Adv[falconSaltedMrSisGame P h preimageLaw toPair step A hinit outX outZ,
+        PMF.pure false] : ℝ) =
       𝔼 y : Fin τ → Polynomial P,
-        (Game.advantage
-          (falconMrSisGame P h preimageLaw toPair step (A y) (hinit y) outX outZ)
-          (PMF.pure false) : ℝ) := by
-  rw [Game.advantage_pure_false, Game.coe_succProbability, falconSaltedMrSisGame]
-  simp only [Cslib.Probability.PMF.bind_apply_toReal, expect_eq_sum_div_card, card_univ,
-    div_eq_inv_mul, mul_sum]
-  refine sum_congr rfl fun y _ => ?_
-  rw [Game.advantage_pure_false, Game.coe_succProbability]
-  simp [Cslib.Probability.PMF.uniformOfFintype_apply]
+        (Adv[falconMrSisGame P h preimageLaw toPair step (A y) (hinit y) outX outZ,
+          PMF.pure false] : ℝ) := by
+  rw [Game.advantage_pure_false, Game.coe_succProbability, falconSaltedMrSisGame,
+    Cslib.Probability.PMF.toReal_uniformOfFintype_bind_apply]
+  simp only [Game.advantage_pure_false, Game.coe_succProbability]
 
 /-- **Concrete Hidden-Salt `τ`-Target QROM Forgery-to-`ℓ₂`-SIS Bridge Step** (after [Falcon2020],
 [GentryPeikertVaikuntanathan2008], [DFMS2019], [AHU2019]; uncertified fixed-key algebraic DFMS19
@@ -931,32 +919,27 @@ theorem falcon_salted_qrom_forgery_to_ell2SIS_le {τ : ℕ} {Salt Msg V W Pre : 
     (hq : ∀ y, (A y).queries ≤ q) (hinit : ∀ y, ‖(A y).init‖ ≤ 1)
     (outX : (Salt × Msg) × V × W → Salt × Msg)
     (outZ : (Salt × Msg) × V × W → IntegerPolynomial P) :
-    (Game.advantage
-      (falconSaltedQromForgeGame P h msgs step A hinit outX outZ) (PMF.pure false) : ℝ) ≤
+    (Adv[falconSaltedQromForgeGame P h msgs step A hinit outX outZ, PMF.pure false] : ℝ) ≤
       2 * (q : ℝ) / Real.sqrt (Fintype.card Salt) +
         ((2 * q + 1 : ℕ) : ℝ) ^ 2 *
-          ((Game.advantage
-              (falconSaltedMrSisGame P h preimageLaw toPair step A hinit outX outZ)
-              (PMF.pure false) : ℝ) +
+          ((Adv[falconSaltedMrSisGame P h preimageLaw toPair step A hinit outX outZ,
+              PMF.pure false] : ℝ) +
             p_coll + ε_syn) := by
   have hmr_avg :
       (𝔼 y : Fin τ → Polynomial P,
-          (Game.advantage (falconQromForgeGame P h step (A y) (hinit y) outX outZ)
-            (PMF.pure false) : ℝ)) ≤
+          (Adv[falconQromForgeGame P h step (A y) (hinit y) outX outZ, PMF.pure false] : ℝ)) ≤
         ((2 * q + 1 : ℕ) : ℝ) ^ 2 *
-          ((Game.advantage
-              (falconSaltedMrSisGame P h preimageLaw toPair step A hinit outX outZ)
-              (PMF.pure false) : ℝ) + p_coll + ε_syn) := by
+          ((Adv[falconSaltedMrSisGame P h preimageLaw toPair step A hinit outX outZ,
+              PMF.pure false] : ℝ) + p_coll + ε_syn) := by
     refine (expect_le_expect (g := fun y => ((2 * q + 1 : ℕ) : ℝ) ^ 2 *
-      ((Game.advantage (falconMrSisGame P h preimageLaw toPair step (A y) (hinit y) outX outZ)
-        (PMF.pure false) : ℝ) + p_coll + ε_syn)) fun y _ => ?_).trans_eq ?_
+      ((Adv[falconMrSisGame P h preimageLaw toPair step (A y) (hinit y) outX outZ,
+        PMF.pure false] : ℝ) + p_coll + ε_syn)) fun y _ => ?_).trans_eq ?_
     · have h1 := falcon_qrom_forgery_to_ell2SIS_le P h preimageLaw toPair hshort hsyn hcoll
         step (A y) (hinit y) outX outZ
-      have hnn : 0 ≤ (Game.advantage
-          (falconMrSisGame P h preimageLaw toPair step (A y) (hinit y) outX outZ)
-          (PMF.pure false) : ℝ) + p_coll + ε_syn := by
-        have h0 : (0 : ℝ) ≤ Game.advantage (falconQromForgeGame P h step (A y) (hinit y) outX outZ)
-            (PMF.pure false) := NNReal.coe_nonneg _
+      have hnn : 0 ≤ (Adv[falconMrSisGame P h preimageLaw toPair step (A y) (hinit y) outX outZ,
+          PMF.pure false] : ℝ) + p_coll + ε_syn := by
+        have h0 : (0 : ℝ) ≤ Adv[falconQromForgeGame P h step (A y) (hinit y) outX outZ,
+            PMF.pure false] := NNReal.coe_nonneg _
         have hpos : (0 : ℝ) < ((2 * (A y).queries + 1 : ℕ) : ℝ) ^ 2 := by positivity
         nlinarith
       exact h1.trans (mul_le_mul_of_nonneg_right
@@ -975,7 +958,7 @@ end QROMBridge
 section FailureWitnesses
 
 /-- **Checked Failure Witness 1 (oversized norm bound `P.n * (P.q / 2) ^ 2 ≤ P.squaredNormBound`)**:
-a `0`-query quantum forger always outputting `s₂ = 0` achieves `Game.advantage = 1` against
+a `0`-query quantum forger always outputting `s₂ = 0` achieves `Adv[·, PMF.pure false] = 1` against
 `falconQromForgeGame` for EVERY public key `h` and EVERY oracle `H`. -/
 theorem advantage_falconForge_trivialNorm_eq_one {ι V W : Type*}
     [Fintype ι] [Fintype V] [Fintype W] [DecidableEq ι] [DecidableEq V] [DecidableEq W]
@@ -985,9 +968,8 @@ theorem advantage_falconForge_trivialNorm_eq_one {ι V W : Type*}
     (i₀ : ι) (v₀ : V) (w₀ : W) :
     let A : QuantumOracleAlg ι V W :=
       { queries := 0, init := ket (i₀, v₀, w₀), unitary := fun _ => LinearIsometry.id }
-    Game.advantage
-      (falconQromForgeGame P h step A (norm_ket _).le (fun _ => i₀) (fun _ => 0))
-      (PMF.pure false) = 1 := by
+    Adv[falconQromForgeGame P h step A (norm_ket _).le (fun _ => i₀) (fun _ => 0),
+      PMF.pure false] = 1 := by
   intro A
   have hacc (H : ι → Polynomial P) :
       falconForgeAcc P h (fun _ : ι × V × W => i₀) (fun _ => 0) H = univ := by
@@ -1000,7 +982,8 @@ theorem advantage_falconForge_trivialNorm_eq_one {ι V W : Type*}
 
 /-- **Checked Failure Witness 2 (`P.q ^ 2 ≤ P.squaredNormBound` with `0 < P.n`, zero target)**:
 a `0`-query quantum forger outputting the nonzero `q`-multiple shift `s₂ = q • e₀` passes
-`Falcon.verify P h 0 s₂ = true` and achieves `Game.advantage = 1` on the zero-target game. -/
+`Falcon.verify P h 0 s₂ = true` and achieves `Adv[·, PMF.pure false] = 1` on the zero-target game.
+-/
 theorem advantage_falconForge_qShift_zeroTarget_eq_one {ι V W : Type*}
     [Fintype ι] [Fintype V] [Fintype W] [DecidableEq ι] [DecidableEq V] [DecidableEq W]
     (P : VerificationParams) (hn : 0 < P.n) (hb : P.q ^ 2 ≤ P.squaredNormBound)
@@ -1011,30 +994,15 @@ theorem advantage_falconForge_qShift_zeroTarget_eq_one {ι V W : Type*}
     let A : QuantumOracleAlg ι V W :=
       { queries := 0, init := ket (i₀, v₀, w₀), unitary := fun _ => LinearIsometry.id }
     s₂ ≠ 0 ∧
-      Game.advantage
-        (fixedOracleGame step A (norm_ket _).le (fun _ => (0 : Polynomial P))
-          (falconForgeAcc P h (fun _ => i₀) (fun _ => s₂) (fun _ => 0)))
-        (PMF.pure false) = 1 := by
+      Adv[fixedOracleGame step A (norm_ket _).le (fun _ => (0 : Polynomial P))
+          (falconForgeAcc P h (fun _ => i₀) (fun _ => s₂) (fun _ => 0)),
+        PMF.pure false] = 1 := by
   intro s₂ A
-  have hne : s₂ ≠ 0 := by
-    intro h0
-    have := congrFun h0 ⟨0, hn⟩
-    simp only [s₂, ↓reduceIte, Pi.zero_apply, Nat.cast_eq_zero] at this
-    exact P.q_pos.ne' this
-  have hred : reduce P s₂ = 0 := by
-    ext j
-    by_cases hj : j = ⟨0, hn⟩ <;> simp [reduce, s₂, hj]
-  have hrel : SigningRelation P h 0 0 s₂ := by
-    rw [SigningRelation, hred, zero_mul, add_zero]
-    ext j
-    simp [reduce]
-  have hnorm : pairSquaredNorm P 0 s₂ ≤ P.squaredNormBound := by
-    have hsum : ∑ j : Fin P.n, (s₂ j).natAbs ^ 2 = P.q ^ 2 := by
-      rw [Finset.sum_eq_single ⟨0, hn⟩ (fun j _ hj => by simp [s₂, hj])
-        (fun h => absurd (mem_univ _) h)]
-      simp [s₂]
-    simpa [pairSquaredNorm, hsum] using hb
-  have hv : verify P h 0 s₂ = true := verify_of_signingRelation_of_bound hrel hnorm
+  have hs₂ : s₂ = qBasisVec P.q P.n := funext fun j => by
+    simp [s₂, qBasisVec, Fin.ext_iff]
+  have hne : s₂ ≠ 0 := fun h0 => P.q_pos.ne' (by
+    simpa [s₂] using congrFun h0 ⟨0, hn⟩)
+  have hv : verify P h 0 s₂ = true := hs₂ ▸ verify_qBasisVec_eq_true hb h
   refine ⟨hne, ?_⟩
   ext
   rw [Game.advantage_pure_false, fixedOracleGame, succProbability_stateQromGame,
