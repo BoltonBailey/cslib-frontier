@@ -348,7 +348,8 @@ example (d : ℕ) :
     rw [Fintype.card_fin] at hj
     exact_mod_cast (show j ≠ 5 by omega)
   exact ⟨by simpa using PC.refutableInDegree_subsetSumPoly_one_iff hm (by norm_num),
-    by simpa using NS.refutableInDegree_subsetSumPoly_one_iff hm (by norm_num)⟩
+    by simpa using NS.refutableInDegree_subsetSumPoly_one_iff hm
+        (Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _))⟩
 
 /-- Over `ZMod 7` (`4! = 24 ≡ 3 ≠ 0`), `x₁ + x₂ + x₃ + x₄ = 5` has PC threshold `3` and NS
 threshold `5`. -/

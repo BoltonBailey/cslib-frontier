@@ -10,20 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Algebra.Order.BigOperators.Expect
-public import Mathlib.Basic.Real.Basic
-public import Mathlib.Data.Fintype.Pi
-public import Mathlib.Order.UpperLower.Basic
 public import Mathlib.Algebra.Order.Group.Indicator
 import CslibFrontier.Foundations.Data.BitString.Flip
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
-import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Order.UpperLower
-import CslibFrontier.Tactic.SumRing
-import Mathlib.Data.Bool.Basic
 import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Bernoulli coordinate sampling and transference
@@ -113,7 +104,7 @@ of the others. -/
 theorem bernoulliWeight_cons {n : ℕ} (p : ℝ) (b : Bool) (selected : Fin n → Bool) :
     bernoulliWeight p (Fin.cons b selected) =
       (if b then p else 1 - p) * bernoulliWeight p selected := by
-  simp [bernoulliWeight, Fin.prod_univ_succ]
+  simp only [bernoulliWeight, Fin.prod_univ_succ, Fin.cons_zero, Fin.cons_succ]
 
 /-- **Conditioning on the first coordinate**: the expectation over a mask on `Fin (n + 1)` is the
 average, with weights `1 - p` and `p`, of the expectations with the first coordinate unselected
@@ -123,9 +114,10 @@ theorem bernoulliAverage_cons {n : ℕ} (p : ℝ) (f : (Fin (n + 1) → Bool) �
       (1 - p) * bernoulliAverage p (fun x => f (Fin.cons false x)) +
         p * bernoulliAverage p (fun x => f (Fin.cons true x)) := by
   unfold bernoulliAverage
-  rw [Fin.sum_univ_cons_bool]
-  simp_rw [bernoulliWeight_cons]
-  simp only [Bool.false_eq_true, ite_false, ite_true, mul_assoc, ← mul_sum]
+  rw [← (Fin.consEquiv (fun _ : Fin (n + 1) => Bool)).sum_comp, Fintype.sum_prod_type,
+    Fintype.sum_bool, add_comm]
+  simp only [Fin.consEquiv_apply, bernoulliWeight_cons, Bool.false_eq_true, ite_false, ite_true,
+    mul_assoc, ← mul_sum]
 
 /-- An equivalence of coordinate types preserves the weights of masks. -/
 theorem bernoulliWeight_reindex {ι κ : Type*} [Fintype ι] [Fintype κ]
@@ -136,15 +128,9 @@ theorem bernoulliWeight_reindex {ι κ : Type*} [Fintype ι] [Fintype κ]
 /-- An equivalence of coordinate types preserves Bernoulli expectations. -/
 theorem bernoulliAverage_reindex {ι κ : Type*} [Fintype ι] [Fintype κ]
     [DecidableEq ι] [DecidableEq κ] (e : ι ≃ κ) (p : ℝ) (f : (κ → Bool) → ℝ) :
-    bernoulliAverage p (fun x => f (fun j => x (e.symm j))) = bernoulliAverage p f := by
-  let E := Equiv.arrowCongr e (Equiv.refl Bool)
-  unfold bernoulliAverage
-  rw [← E.sum_comp (fun x => bernoulliWeight p x * f x)]
-  apply sum_congr rfl
-  intro x _
-  change bernoulliWeight p x * f (fun j => x (e.symm j)) =
-    bernoulliWeight p (fun j => x (e.symm j)) * f (fun j => x (e.symm j))
-  rw [bernoulliWeight_reindex]
+    bernoulliAverage p (fun x => f (fun j => x (e.symm j))) = bernoulliAverage p f :=
+  Fintype.sum_equiv (Equiv.arrowCongr e (Equiv.refl Bool)) _ _ fun x =>
+    congrArg (· * _) (bernoulliWeight_reindex e.symm p x).symm
 
 /-- **Random masks on a disjoint union of coordinates are pairs of independent masks**: the
 expectation over a mask on `ι ⊕ κ` is the iterated expectation over a mask on `ι` and one on
@@ -189,21 +175,21 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-- Bernoulli expectation preserves pointwise inequalities at probability rates. -/
 theorem bernoulliAverage_mono {p : ℝ} (hp : 0 ≤ p) (hp' : p ≤ 1) {f g : (ι → Bool) → ℝ}
-    (hfg : ∀ x, f x ≤ g x) : bernoulliAverage p f ≤ bernoulliAverage p g := by
-  apply sum_le_sum
-  intro x _
-  apply mul_le_mul_of_nonneg_left (hfg x)
-  apply prod_nonneg
-  intro i _
-  split_ifs
-  · exact hp
-  · exact sub_nonneg.mpr hp'
+    (hfg : ∀ x, f x ≤ g x) : bernoulliAverage p f ≤ bernoulliAverage p g :=
+  sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hfg x)
+    (prod_nonneg fun i _ => by
+      cases x i
+      · exact sub_nonneg.2 hp'
+      · exact hp)
 
 omit [DecidableEq ι] in
 /-- At a rate strictly between `0` and `1`, every mask has positive probability. -/
 theorem bernoulliWeight_pos {p : ℝ} (hp : 0 < p) (hp' : p < 1) (s : ι → Bool) :
     0 < bernoulliWeight p s :=
-  prod_pos fun _ _ => by split_ifs <;> linarith
+  prod_pos fun i _ => by
+    cases s i
+    · exact sub_pos.2 hp'
+    · exact hp
 
 /-- The weights of the masks sum to one, so constants are their own expectations. This holds for
 every `p`; the weights are nonnegative when `p ∈ [0, 1]`. -/
@@ -211,7 +197,8 @@ theorem bernoulliAverage_const (p c : ℝ) :
     bernoulliAverage p (fun _ : ι → Bool => c) = c := by
   unfold bernoulliAverage bernoulliWeight
   rw [← sum_mul, ← Fintype.prod_sum (fun (_ : ι) (b : Bool) => if b then p else 1 - p)]
-  simp
+  simp only [Fintype.sum_bool, ite_true, Bool.false_eq_true, ite_false, add_sub_cancel,
+    prod_const_one, one_mul]
 
 /-- Bernoulli expectation is additive. -/
 theorem bernoulliAverage_add (p : ℝ) (f g : (ι → Bool) → ℝ) :
@@ -241,10 +228,11 @@ theorem bernoulliAverage_sub_bernoulliAverage_mul_sub_bernoulliAverage (p : ℝ)
     bernoulliAverage p (fun x => (f x - bernoulliAverage p f) * (g x - bernoulliAverage p g)) =
       bernoulliAverage p (fun x => f x * g x) - bernoulliAverage p f * bernoulliAverage p g := by
   have h (x : ι → Bool) : (f x - bernoulliAverage p f) * (g x - bernoulliAverage p g) =
-      f x * g x + (-bernoulliAverage p g * f x +
-        (-bernoulliAverage p f * g x + bernoulliAverage p f * bernoulliAverage p g)) := by ring
-  simp only [h, bernoulliAverage_add, bernoulliAverage_const_mul, bernoulliAverage_const]
-  ring
+      f x * g x - bernoulliAverage p g * f x -
+        (bernoulliAverage p f * g x - bernoulliAverage p f * bernoulliAverage p g) := by
+    rw [sub_mul, mul_sub, mul_sub, mul_comm (f x) (bernoulliAverage p g)]
+  simp only [h, bernoulliAverage_sub, bernoulliAverage_const_mul, bernoulliAverage_const]
+  rw [mul_comm (bernoulliAverage p g), sub_sub_sub_cancel_right]
 
 /-- The variance under Bernoulli expectation is the second moment minus the squared mean, for
 every `p`, since the weights sum to one. -/
@@ -285,38 +273,36 @@ theorem bernoulliAverage_prod (p : ℝ) (g : ι → Bool → ℝ) :
 theorem bernoulliAverage_restrict (p : ℝ) (s : ι → Bool) (f : ({i // s i = true} → Bool) → ℝ) :
     bernoulliAverage p (fun x : ι → Bool => f (fun i => x i)) = bernoulliAverage p f := by
   let e := Equiv.piEquivPiSubtypeProd (fun i => s i = true) (fun _ => Bool)
-  unfold bernoulliAverage
-  rw [← e.symm.sum_comp (fun x => bernoulliWeight p x * f (fun i => x i))]
-  simp_rw [bernoulliWeight_split p s]
-  have hleft (z : ({i // s i = true} → Bool) × ({i // s i ≠ true} → Bool)) :
-      (fun i : {i // s i = true} => e.symm z i) = z.1 :=
-    congrArg Prod.fst (e.apply_symm_apply z)
-  have hright (z : ({i // s i = true} → Bool) × ({i // s i ≠ true} → Bool)) :
-      (fun i : {i // s i ≠ true} => e.symm z i) = z.2 :=
-    congrArg Prod.snd (e.apply_symm_apply z)
-  simp_rw [hleft, hright]
-  rw [Fintype.sum_prod_type]
+  rw [bernoulliAverage, ← e.symm.sum_comp, Fintype.sum_prod_type]
   have htotal : (∑ y : {i // s i ≠ true} → Bool, bernoulliWeight p y) = 1 := by
-    simpa [bernoulliAverage] using
+    simpa only [bernoulliAverage, mul_one] using
       bernoulliAverage_const (ι := {i // s i ≠ true}) p 1
-  simp only [mul_assoc, ← mul_sum, ← sum_mul, htotal, one_mul]
+  have hstep (a : {i // s i = true} → Bool) (b : {i // s i ≠ true} → Bool) :
+      bernoulliWeight p (e.symm (a, b)) * f (fun i => e.symm (a, b) i) =
+        bernoulliWeight p a * bernoulliWeight p b * f a := by
+    rw [bernoulliWeight_split p s,
+      show (fun i : {i // s i = true} => e.symm (a, b) i) = a from
+        congrArg Prod.fst (e.apply_symm_apply (a, b)),
+      show (fun i : {i // s i ≠ true} => e.symm (a, b) i) = b from
+        congrArg Prod.snd (e.apply_symm_apply (a, b))]
+  simp only [hstep, mul_assoc, ← mul_sum, ← sum_mul, htotal, one_mul, bernoulliAverage]
 
 /-- Sampling at rate zero selects the empty coordinate set. -/
 theorem bernoulliAverage_zero (f : (ι → Bool) → ℝ) :
     bernoulliAverage 0 f = f (fun _ => false) := by
   rw [bernoulliAverage, Fintype.sum_eq_single (fun _ => false) fun s hs => ?_]
-  · simp [bernoulliWeight]
+  · simp only [bernoulliWeight, Bool.false_eq_true, ite_false, sub_zero, prod_const_one, one_mul]
   obtain ⟨i, hi⟩ : ∃ i, s i = true := by
     by_contra h
-    exact hs (funext fun i => by simpa using fun hi => h ⟨i, hi⟩)
-  rw [bernoulliWeight, prod_eq_zero (mem_univ i) (by simp [hi]), zero_mul]
+    exact hs (funext fun i => Bool.eq_false_iff.2 fun hi => h ⟨i, hi⟩)
+  rw [bernoulliWeight, prod_eq_zero (mem_univ i) (by simp only [hi, ite_true]), zero_mul]
 
 omit [DecidableEq ι] in
 /-- At rate `1 / 2`, every mask has weight `(1 / 2) ^ |ι|`. -/
 theorem bernoulliWeight_one_half (selected : ι → Bool) :
     bernoulliWeight (1 / 2) selected = (1 / 2) ^ Fintype.card ι := by
-  simp only [bernoulliWeight, show (1 : ℝ) - 1 / 2 = 1 / 2 by ring, ite_self, prod_const,
-    card_univ]
+  have hhalf : (1 : ℝ) - 1 / 2 = 1 / 2 := sub_eq_of_eq_add (add_halves 1).symm
+  simp only [bernoulliWeight, hhalf, ite_self, prod_const, card_univ]
 
 /-- At rate `1 / 2`, the Bernoulli expectation is the uniform expectation on the cube. -/
 theorem bernoulliAverage_one_half (f : (ι → Bool) → ℝ) :
@@ -340,12 +326,14 @@ theorem expect_fin_lt_eq_bernoulliAverage {q a : ℕ} (hq : 0 < q) (ha : a ≤ q
     cases b
     · have hnot (r : Fin q) : (if decide ((r : ℕ) < a) = false then (1 : ℝ) else 0) =
           1 - if (r : ℕ) < a then 1 else 0 := by
-        by_cases h : (r : ℕ) < a <;> simp [h]
+        by_cases h : (r : ℕ) < a
+        · simp only [h, decide_true, Bool.true_eq_false, ite_false, ite_true, sub_self]
+        · simp only [h, decide_false, ite_true, ite_false, sub_zero]
       simp only [hnot, sum_sub_distrib, hlt, sum_const, card_univ, Fintype.card_fin,
         nsmul_eq_mul, mul_one, Bool.false_eq_true, ite_false]
-      field_simp
+      rw [mul_sub, mul_one, mul_div_cancel₀ _ hq']
     · simp only [decide_eq_true_eq, hlt, ite_true]
-      field_simp
+      exact (mul_div_cancel₀ _ hq').symm
   have hmask (P : ι → Bool) : ∑ m : ι → Fin q,
       (if (fun i => decide ((m i : ℕ) < a)) = P then (1 : ℝ) else 0) =
         q ^ Fintype.card ι * bernoulliWeight (a / q) P := by
@@ -361,20 +349,23 @@ theorem expect_fin_lt_eq_bernoulliAverage {q a : ℕ} (hq : 0 < q) (ha : a ≤ q
   rw [Fintype.expect_eq_sum_div_card, hfiber, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow,
     div_eq_mul_inv, sum_mul, bernoulliAverage]
   refine sum_congr rfl fun P _ => ?_
-  rw [hmask]
-  field_simp
+  rw [hmask, mul_right_comm _ (f P), mul_right_comm _ (bernoulliWeight _ P),
+    mul_inv_cancel₀ (pow_ne_zero _ hq'), one_mul]
 
 /-- **Complementing the mask** exchanges the rates `p` and `1 - p`: the expectation of `f` at
 rate `1 - p` is the expectation of `f` of the complemented mask at rate `p`. -/
 theorem bernoulliAverage_one_sub (p : ℝ) (f : (ι → Bool) → ℝ) :
     bernoulliAverage (1 - p) f = bernoulliAverage p (fun s => f fun i => !s i) := by
   let e : (ι → Bool) ≃ (ι → Bool) :=
-    ⟨fun s i => !s i, fun s i => !s i, fun s => by simp, fun s => by simp⟩
+    ⟨fun s i => !s i, fun s i => !s i,
+      fun s => funext fun i => Bool.not_not _, fun s => funext fun i => Bool.not_not _⟩
   refine (Fintype.sum_equiv e _ _ fun s => ?_).symm
   congr 1
   refine prod_congr rfl fun i _ => ?_
   change (if s i then p else 1 - p) = if !s i then 1 - p else 1 - (1 - p)
-  cases s i <;> simp
+  cases s i <;>
+    simp only [Bool.false_eq_true, Bool.not_false, Bool.not_true, ite_false, ite_true,
+      sub_sub_cancel]
 
 /-- **Reweighting one coordinate**: weighting `g` by the mass `∏_{j ≠ i} π_q(x j)` of the
 coordinates other than `i`, and by `a` or `b` according as bit `i` is `false` or `true`, gives the
@@ -396,8 +387,10 @@ theorem sum_prod_erase_mul_ite_mul_eq_bernoulliAverage (q a b : ℝ) (i : ι)
   refine mul_left_cancel₀ (two_ne_zero (α := ℝ)) ?_
   rw [two_mul, two_mul, bernoulliAverage, ← sum_update_false_add_update_true i,
     ← sum_update_false_add_update_true i]
-  sum_ring [hW, hR, Function.update_self, Function.update_idem, Bool.false_eq_true, ite_false,
+  refine sum_congr rfl fun x _ => ?_
+  simp only [hW, hR, Function.update_self, Function.update_idem, Bool.false_eq_true, ite_false,
     ite_true]
+  rw [mul_assoc, mul_assoc, ← mul_add, ← add_mul, ← add_mul, sub_add_cancel, one_mul]
 
 /-- **Conditioning on one coordinate**: the expectation of `g` is the expectation of its average
 over bit `i`, which is `false` with probability `1 - p` and `true` with probability `p`. -/
@@ -411,7 +404,8 @@ theorem bernoulliAverage_eq_bernoulliAverage_update (p : ℝ) (i : ι) (g : (ι 
 theorem bernoulliAverage_coordinate (p : ℝ) (i : ι) :
     bernoulliAverage p (fun s : ι → Bool => if s i then (1 : ℝ) else 0) = p := by
   rw [bernoulliAverage_eq_bernoulliAverage_update p i]
-  simp [bernoulliAverage_const]
+  simp only [Function.update_self, Bool.false_eq_true, ite_false, ite_true, mul_zero, zero_add,
+    mul_one, bernoulliAverage_const]
 
 /-- A mask is nonempty with probability `1 - (1 - p) ^ |ι|`. -/
 theorem bernoulliAverage_nonempty (p : ℝ) :
@@ -419,30 +413,24 @@ theorem bernoulliAverage_nonempty (p : ℝ) :
       1 - (1 - p) ^ Fintype.card ι := by
   have he (P : ι → Bool) : (if ∃ i, P i = true then (1 : ℝ) else 0) =
       1 - (if P = (fun _ => false) then 1 else 0) := by
-    by_cases h : ∃ i, P i = true
-    · have hn : P ≠ fun _ => false := by
-        intro hn
-        obtain ⟨i, hi⟩ := h
-        simp [hn] at hi
-      simp [h, hn]
-    · have hn : P = fun _ => false := by
-        funext i
-        have hi : P i ≠ true := fun hi => h ⟨i, hi⟩
-        simpa using hi
-      simp [hn]
+    by_cases h : P = fun _ => false
+    · simp only [h, Bool.false_eq_true, exists_false, ite_false, ite_true, sub_self]
+    · obtain ⟨i, hi⟩ := Function.ne_iff.1 h
+      have he' : ∃ i, P i = true := ⟨i, Bool.eq_true_of_not_eq_false hi⟩
+      simp only [h, he', ite_true, ite_false, sub_zero]
   simp_rw [he, bernoulliAverage_sub, bernoulliAverage_const]
   congr 1
-  simp [bernoulliAverage, bernoulliWeight]
+  simp only [bernoulliAverage, mul_ite, mul_one, mul_zero, sum_ite_eq', mem_univ, ite_true,
+    bernoulliWeight, Bool.false_eq_true, ite_false, prod_const, card_univ]
 
 /-- A mask of rate `p` has `|ι| p` coordinates on average. -/
 theorem bernoulliAverage_weight (p : ℝ) :
     bernoulliAverage p (fun P : ι → Bool => (BitString.weight P : ℝ)) = Fintype.card ι * p := by
-  have he (P : ι → Bool) : (BitString.weight P : ℝ) = ∑ i, if P i then (1 : ℝ) else 0 := by
-    simp [BitString.weight]
-  calc bernoulliAverage p (fun P : ι → Bool => (BitString.weight P : ℝ))
-      = ∑ i : ι, bernoulliAverage p (fun P : ι → Bool => if P i then (1 : ℝ) else 0) := by
-          sum_ring [bernoulliAverage, he]
-    _ = Fintype.card ι * p := by simp [bernoulliAverage_coordinate]
+  have he : (fun P : ι → Bool => (BitString.weight P : ℝ)) =
+      fun P => ∑ i, if P i then (1 : ℝ) else 0 :=
+    funext fun P => by rw [BitString.weight, ← sum_boole]
+  rw [he, bernoulliAverage_sum]
+  simp only [bernoulliAverage_coordinate, sum_const, card_univ, nsmul_eq_mul]
 
 /-- The weight of a mask of rate `p` is binomially distributed: the expectation of a function of
 the weight is its average against `C(n, k) p ^ k (1 - p) ^ (n - k)`, where `n = |ι|`. -/
@@ -454,8 +442,7 @@ theorem bernoulliAverage_comp_weight (p : ℝ) (g : ℕ → ℝ) :
     (t := range (Fintype.card ι + 1)) (fun s _ => mem_range.mpr (Nat.lt_succ_of_le (weight_le s)))]
   refine sum_congr rfl fun k _ => ?_
   rw [sum_congr rfl fun s hs => by rw [bernoulliWeight_eq_pow_mul_pow, (mem_filter.mp hs).2],
-    sum_const, card_filter_weight_eq, nsmul_eq_mul]
-  ring
+    sum_const, card_filter_weight_eq, nsmul_eq_mul, mul_assoc, mul_assoc, mul_assoc]
 
 /-- A mask of rate `p` has more than `r` coordinates with probability
 `∑_{r < k ≤ n} C(n, k) p ^ k (1 - p) ^ (n - k)`, the upper tail of the binomial distribution. -/
@@ -465,7 +452,7 @@ theorem bernoulliAverage_lt_weight (p : ℝ) (r : ℕ) :
         ((Fintype.card ι).choose k : ℝ) * p ^ k * (1 - p) ^ (Fintype.card ι - k) := by
   rw [sum_filter]
   exact (bernoulliAverage_comp_weight p fun k => if r < k then 1 else 0).trans
-    (sum_congr rfl fun k _ => by split_ifs <;> ring)
+    (sum_congr rfl fun k _ => by split_ifs <;> simp only [mul_one, mul_zero])
 
 /-- A mask of rate `p` meets the coordinates selected by `s` with probability
 `1 - (1 - p) ^ |s|`. -/
@@ -473,15 +460,12 @@ theorem bernoulliAverage_hits (p : ℝ) (s : ι → Bool) :
     bernoulliAverage p (fun P : ι → Bool =>
       if ∃ i, s i = true ∧ P i = true then (1 : ℝ) else 0) =
         1 - (1 - p) ^ BitString.weight s := by
-  let f (P : {i // s i = true} → Bool) : ℝ := if ∃ i, P i = true then 1 else 0
-  calc
-    _ = bernoulliAverage p (fun P : ι → Bool => f (fun i => P i)) := by
-      congr 1 with P : 1
-      simp [f]
-    _ = bernoulliAverage p f := bernoulliAverage_restrict p s f
-    _ = _ := by
-      simpa only [f, Fintype.card_subtype, BitString.weight] using
-        bernoulliAverage_nonempty (ι := {i // s i = true}) p
+  let f (Q : {i // s i = true} → Bool) : ℝ := if ∃ i, Q i = true then 1 else 0
+  rw [show (fun P : ι → Bool => if ∃ i, s i = true ∧ P i = true then (1 : ℝ) else 0) =
+      fun P => f (fun i => P i) from
+    funext fun P => if_congr (by simp only [Subtype.exists, exists_prop]) rfl rfl,
+    bernoulliAverage_restrict p s f, bernoulliAverage_nonempty, Fintype.card_subtype,
+    BitString.weight]
 
 /-! ### Unions of independent masks -/
 
@@ -501,28 +485,16 @@ theorem bernoulliAverage_bernoulliAverage_eq_sum {β : Type*} [Fintype β] [Deci
   have hf (z : ι → β) : f z = ∑ a, f a * ∏ i, (if z i = a i then (1 : ℝ) else 0) := by
     simp only [prod_boole, mem_univ, forall_const, ← funext_iff, mul_ite, mul_one, mul_zero]
     rw [Fintype.sum_ite_eq]
-  have hinner (a : ι → β) (P : ι → Bool) :
-      bernoulliAverage q (fun Q => ∏ i, (if φ (P i) (Q i) = a i then (1 : ℝ) else 0)) =
-        ∏ i, ((1 - q) * (if φ (P i) false = a i then 1 else 0) +
-          q * (if φ (P i) true = a i then 1 else 0)) :=
-    bernoulliAverage_prod q (fun i b => if φ (P i) b = a i then 1 else 0)
-  have houter (a : ι → β) :
-      bernoulliAverage p (fun P => ∏ i, ((1 - q) * (if φ (P i) false = a i then 1 else 0) +
-          q * (if φ (P i) true = a i then (1 : ℝ) else 0))) =
-        ∏ i, ((1 - p) * ((1 - q) * (if φ false false = a i then 1 else 0) +
-            q * (if φ false true = a i then 1 else 0)) +
-          p * ((1 - q) * (if φ true false = a i then 1 else 0) +
-            q * (if φ true true = a i then 1 else 0))) :=
-    bernoulliAverage_prod p (fun i c => (1 - q) * (if φ c false = a i then 1 else 0) +
-      q * (if φ c true = a i then 1 else 0))
-  calc
-    _ = bernoulliAverage p (fun P => bernoulliAverage q (fun Q =>
-        ∑ a, f a * ∏ i, (if φ (P i) (Q i) = a i then (1 : ℝ) else 0))) := by
-      congr 1 with P : 1
-      congr 1 with Q : 1
-      exact hf _
-    _ = _ := by
-      simp_rw [bernoulliAverage_sum, bernoulliAverage_const_mul, hinner, houter]
+  conv_lhs =>
+    enter [2, P, 2, Q]
+    rw [hf]
+  simp_rw [bernoulliAverage_sum, bernoulliAverage_const_mul]
+  refine sum_congr rfl fun a _ => congrArg _ ?_
+  have hinner (P : ι → Bool) :=
+    bernoulliAverage_prod q (fun i b => if φ (P i) b = a i then (1 : ℝ) else 0)
+  simp_rw [hinner]
+  exact bernoulliAverage_prod p (fun i c =>
+    (1 - q) * (if φ c false = a i then 1 else 0) + q * (if φ c true = a i then 1 else 0))
 
 /-- The union of independent masks of rates `p` and `q` has rate `p + q - p * q`. -/
 theorem bernoulliAverage_union (p q : ℝ) (f : (ι → Bool) → ℝ) :
@@ -532,8 +504,14 @@ theorem bernoulliAverage_union (p q : ℝ) (f : (ι → Bool) → ℝ) :
   simp only [bernoulliAverage_const] at h
   rw [bernoulliAverage_bernoulliAverage_eq_sum p q (fun a b => a || b) f, h]
   refine sum_congr rfl fun a _ => congrArg _ (prod_congr rfl fun i _ => ?_)
-  cases a i <;> simp only [Bool.or_true, Bool.or_false, Bool.false_eq_true, ↓reduceIte,
-    mul_zero, add_zero, zero_add] <;> ring
+  cases a i
+  · simp only [Bool.or_true, Bool.or_false, Bool.true_eq_false, ↓reduceIte, mul_zero, add_zero,
+      mul_one, sub_zero]
+    rw [sub_mul, one_mul, mul_sub, mul_one, sub_sub_eq_add_sub, sub_sub_eq_add_sub,
+      sub_add_eq_sub_sub, sub_add_eq_add_sub, sub_right_comm]
+  · simp only [Bool.or_true, Bool.or_false, Bool.false_eq_true, ↓reduceIte, mul_zero, add_zero,
+      zero_add, mul_one, sub_zero]
+    rw [sub_add_cancel, mul_one, add_comm, sub_mul, one_mul, add_sub_assoc]
 
 /-- Increasing the sampling rate decreases the expectation of an antitone function. -/
 theorem bernoulliAverage_le_bernoulliAverage_of_antitone {f : (ι → Bool) → ℝ} (hf : Antitone f)
@@ -542,19 +520,15 @@ theorem bernoulliAverage_le_bernoulliAverage_of_antitone {f : (ι → Bool) → 
   rcases (hpq.trans hq).eq_or_lt with rfl | hp1
   · rw [le_antisymm hq hpq]
   let s := (q - p) / (1 - p)
-  have hs : 0 ≤ s := div_nonneg (sub_nonneg.mpr hpq) (sub_nonneg.mpr hp1.le)
-  have hs' : s ≤ 1 := (div_le_one (sub_pos.mpr hp1)).mpr (by linarith)
+  have h1p : 0 < 1 - p := sub_pos.mpr hp1
+  have hs : 0 ≤ s := div_nonneg (sub_nonneg.mpr hpq) h1p.le
+  have hs' : s ≤ 1 := (div_le_one h1p).mpr (sub_le_sub_right hq p)
   have hq' : p + s - p * s = q := by
-    have : 1 - p ≠ 0 := (sub_pos.mpr hp1).ne'
-    simp only [s]
-    field_simp
-    ring
+    rw [add_sub_assoc, ← one_sub_mul, mul_div_cancel₀ _ h1p.ne', add_sub_cancel]
   rw [← hq', ← bernoulliAverage_union]
-  refine bernoulliAverage_mono hp hp1.le fun P => ?_
-  calc
-    _ ≤ bernoulliAverage s (fun _ => f P) :=
-      bernoulliAverage_mono hs hs' fun S => hf fun i => Bool.left_le_or _ _
-    _ = f P := bernoulliAverage_const s _
+  exact bernoulliAverage_mono hp hp1.le fun P =>
+    (bernoulliAverage_mono hs hs' fun S => hf fun i => Bool.left_le_or _ _).trans_eq
+      (bernoulliAverage_const s _)
 
 /-! ### Transference for lower sets -/
 
@@ -571,18 +545,15 @@ theorem bernoulliAverage_lowerSet_union {A : Set (ι → Bool)} (hA : IsLowerSet
     by_cases hu : (fun i => r i || s i) ∈ A
     · rw [Set.indicator_of_mem hu, Set.indicator_of_mem (hA (fun i => Bool.left_le_or _ _) hu),
         Set.indicator_of_mem (hA (fun i => Bool.right_le_or _ _) hu)]
-      simp
+      simp only [Pi.one_apply, mul_one, le_rfl]
     · rw [Set.indicator_of_notMem hu]
       exact mul_nonneg (Set.indicator_nonneg (fun _ _ => zero_le_one) r)
         (Set.indicator_nonneg (fun _ _ => zero_le_one) s)
   rw [← bernoulliAverage_union]
-  calc
-    _ ≤ bernoulliAverage p (fun r => bernoulliAverage q (fun s =>
-        A.indicator (1 : (ι → Bool) → ℝ) r * A.indicator 1 s)) :=
-      bernoulliAverage_mono hp hp' fun r => bernoulliAverage_mono hq hq' (hpoint r)
-    _ = _ := by
-      simp_rw [bernoulliAverage_const_mul]
-      simp only [bernoulliAverage, ← mul_assoc, sum_mul]
+  refine (bernoulliAverage_mono hp hp' fun r =>
+    bernoulliAverage_mono hq hq' (hpoint r)).trans_eq ?_
+  simp_rw [bernoulliAverage_const_mul]
+  simp only [bernoulliAverage, ← mul_assoc, sum_mul]
 
 /-- **Transference for lower sets**, with an integer number of repetitions: if `h` independent
 masks of rate `p` have a union of rate at most `q` (`h p ≤ q`), then the probability of a lower set
@@ -591,21 +562,18 @@ theorem bernoulliAverage_lowerSet_pow_le {A : Set (ι → Bool)} (hA : IsLowerSe
     {p q : ℝ} (hp : 0 ≤ p) (hp' : p ≤ 1) (hq : q ≤ 1) (h : ℕ) (hh : (h : ℝ) * p ≤ q) :
     bernoulliAverage q (A.indicator 1) ≤ bernoulliAverage p (A.indicator 1) ^ h := by
   let u (j : ℕ) : ℝ := 1 - (1 - p) ^ j
-  have hu (j : ℕ) : 0 ≤ u j ∧ u j ≤ 1 := by
-    constructor
-    · exact sub_nonneg.mpr (pow_le_one₀ (sub_nonneg.mpr hp') (by linarith))
-    · dsimp [u]
-      linarith [pow_nonneg (sub_nonneg.mpr hp') j]
+  have hu (j : ℕ) : 0 ≤ u j ∧ u j ≤ 1 :=
+    ⟨sub_nonneg.mpr (pow_le_one₀ (sub_nonneg.mpr hp') (sub_le_self 1 hp)),
+      sub_le_self 1 (pow_nonneg (sub_nonneg.mpr hp') j)⟩
   have hs (j : ℕ) : u (j + 1) = p + u j - p * u j := by
-    dsimp [u]
-    rw [pow_succ]
-    ring
+    dsimp only [u]
+    rw [pow_succ', sub_mul, one_mul, mul_sub, mul_one, ← sub_add, ← sub_add, add_sub_cancel_left]
   have hb (j : ℕ) : u j ≤ (j : ℝ) * p := by
     induction j with
-    | zero => simp [u]
+    | zero => simp only [u, pow_zero, sub_self, Nat.cast_zero, zero_mul, le_rfl]
     | succ j ih =>
-      rw [hs, Nat.cast_succ]
-      nlinarith [mul_nonneg hp (hu j).1]
+      rw [hs, Nat.cast_succ, add_mul, one_mul, add_comm ((j : ℝ) * p)]
+      exact (sub_le_self _ (mul_nonneg hp (hu j).1)).trans (add_le_add_right ih p)
   have hi (j : ℕ) :
       bernoulliAverage (u j) (A.indicator 1) ≤ bernoulliAverage p (A.indicator 1) ^ j := by
     induction j with

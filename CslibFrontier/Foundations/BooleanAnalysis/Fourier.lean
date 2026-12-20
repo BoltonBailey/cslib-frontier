@@ -9,21 +9,11 @@ module
 
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.Data.BitString.Sign
-public import Mathlib.Algebra.BigOperators.Expect
-public import Mathlib.Basic.Real.Basic
-public import Mathlib.Data.Fintype.Powerset
 public import Mathlib.Data.Matrix.Mul
-public import Mathlib.Algebra.Module.Equiv.Defs
 public import Mathlib.InformationTheory.Hamming
 public import Mathlib.Algebra.Group.AddChar
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
-import Mathlib.Analysis.Fourier.FiniteAbelian.Orthogonality
-import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.NormNum
 
 /-!
 # Fourier analysis on the Boolean cube
@@ -34,7 +24,8 @@ The *character* of a set `S` of coordinates is `χ_S x = ∏_{i ∈ S} (-1) ^ (x
 analysis takes `R = ℝ`, where the sign of a bit is `BitString.signVal`. Bit strings add
 coordinatewise modulo two, `(x + y) i = (x i ^^ y i)`, through Mathlib's Boolean ring structure on
 `Bool`, and the characters turn sums into products (`BitString.chi_add`): they are additive
-characters of the cube (`BitString.chiChar`), whose sums are Mathlib's `AddChar.sum_eq_ite`.
+characters of the cube (`BitString.chiChar`), whose sums cancel unless the set is empty
+(`BitString.sum_chi`).
 Summed over the subsets of `K`, `χ_S x χ_S y` is `2 ^ |K|` when `x` and `y` agree on `K` and
 `0` otherwise (`BitString.sum_powerset_chi_mul_chi`). The characters are orthonormal for
 the uniform expectation (`BitString.expect_chi_mul_chi`), and every real function on the cube is
@@ -128,7 +119,8 @@ variable (R) in
 their coordinatewise exclusive or, to products. -/
 def chiChar (S : Finset ι) : AddChar (ι → Bool) R where
   toFun := chi R S
-  map_zero_eq_one' := prod_eq_one fun _ _ => by simp [Bool.zero_eq_false]
+  map_zero_eq_one' := prod_eq_one fun _ _ => by
+    simp only [Pi.zero_apply, Bool.zero_eq_false, Bool.toNat_false, pow_zero]
   map_add_eq_mul' x y := by
     simp only [chi, Pi.add_apply, Bool.add_eq_xor, neg_one_pow_toNat_xor, prod_mul_distrib]
 
@@ -150,14 +142,15 @@ theorem chi_eq_neg_one_pow_parityOn (S : Finset ι) (x : ι → Bool) :
     chi R S x = (-1) ^ (parityOn S x).toNat := by
   classical
   induction S using Finset.induction_on with
-  | empty => simp
+  | empty => rw [chi_empty, parityOn_empty, Bool.toNat_false, pow_zero]
   | insert i S hi ih =>
     rw [chi, prod_insert hi, ← chi, ih, parityOn_insert hi, neg_one_pow_toNat_xor]
 
 /-- A character squares to one. -/
 theorem chi_mul_self (S : Finset ι) (x : ι → Bool) : chi R S x * chi R S x = 1 := by
   rw [chi, ← prod_mul_distrib]
-  exact prod_eq_one fun i _ => by cases x i <;> simp
+  exact prod_eq_one fun i _ => by cases x i <;> simp only [Bool.toNat_false, Bool.toNat_true,
+    pow_zero, pow_one, mul_one, neg_mul_neg]
 
 /-- The characters of the subsets of `K` at two points, summed, are `2 ^ |K|` when the points agree
 on `K` and `0` otherwise: the sum is the product over `K` of `1 + (-1) ^ xᵢ (-1) ^ yᵢ`. The
@@ -168,7 +161,10 @@ theorem sum_powerset_chi_mul_chi (K : Finset ι) (x y : ι → Bool)
     ∑ S ∈ K.powerset, chi R S x * chi R S y = if ∀ i ∈ K, x i = y i then 2 ^ #K else 0 := by
   have h (i : ι) :
       1 + (-1 : R) ^ (x i).toNat * (-1) ^ (y i).toNat = if x i = y i then 2 else 0 := by
-    cases x i <;> cases y i <;> norm_num [one_add_one_eq_two]
+    cases x i <;> cases y i <;>
+      simp only [Bool.toNat_false, Bool.toNat_true, pow_zero, pow_one, mul_one, one_mul,
+        neg_mul_neg, one_add_one_eq_two, add_neg_cancel, ite_true, ite_false,
+        Bool.false_eq_true, reduceCtorEq]
   simp only [chi, ← prod_mul_distrib]
   rw [← prod_one_add, prod_congr rfl fun i _ => h i, prod_ite_zero, prod_const]
   -- `prod_ite_zero` decides the agreement with its own instance; any two instances agree.
@@ -176,7 +172,7 @@ theorem sum_powerset_chi_mul_chi (K : Finset ι) (x y : ι → Bool)
 
 /-- The character of `S` at the all-`true` bit string is `(-1) ^ |S|`. -/
 theorem chi_const_true (S : Finset ι) : chi R S (fun _ => true) = (-1) ^ #S := by
-  simp [chi]
+  simp only [chi, Bool.toNat_true, pow_one, prod_const]
 
 section DecidableEq
 
@@ -191,7 +187,10 @@ theorem chi_mul_chi (S T : Finset ι) (x : ι → Bool) :
   rw [h subset_union_left, h subset_union_right, h (symmDiff_le_sup (α := Finset ι)),
     ← prod_mul_distrib]
   refine prod_congr rfl fun i _ => ?_
-  by_cases hS : i ∈ S <;> by_cases hT : i ∈ T <;> simp [hS, hT, mem_symmDiff, ← pow_add]
+  by_cases hS : i ∈ S <;> by_cases hT : i ∈ T <;>
+    simp only [hS, hT, mem_symmDiff, not_true_eq_false, not_false_eq_true, and_true, and_false,
+      or_false, or_true, ite_true, ite_false, mul_one, one_mul, ← pow_add, ← two_mul, pow_mul,
+      neg_one_sq, one_pow]
 
 /-- The character of a disjoint union is the product of the characters. -/
 theorem chi_union {S T : Finset ι} (h : Disjoint S T) (x : ι → Bool) :
@@ -246,8 +245,9 @@ theorem abs_sum_mul_chi_le (s : Finset (Finset ι)) (c : Finset ι → ℝ) (x :
   · by_contra hS
     obtain ⟨i, hi⟩ := ne_empty_iff_nonempty.1 hS
     have h' := DFunLike.congr_fun h (Function.update (0 : ι → Bool) i true)
-    rw [coe_chiChar, chi_update_of_mem hi, chi_zero, AddChar.zero_apply] at h'
-    norm_num at h'
+    rw [coe_chiChar, chi_update_of_mem hi, chi_zero, AddChar.zero_apply, Bool.toNat_true,
+      pow_one, mul_one] at h'
+    exact one_ne_zero (self_eq_neg.1 h'.symm)
   · rintro rfl
     exact AddChar.ext _ _ chi_empty
 
@@ -273,13 +273,29 @@ theorem chi_eq_prod_univ [CommRing R] (S : Finset ι) (x : ι → Bool) :
 /-- The characters of nonempty sets sum to zero. -/
 theorem sum_chi (S : Finset ι) :
     ∑ x, chi ℝ S x = if S = ∅ then 2 ^ Fintype.card ι else 0 := by
-  rw [← coe_chiChar, AddChar.sum_eq_ite]
-  simp
+  split_ifs with hS
+  · subst hS
+    simp only [chi_empty, sum_const, card_univ, Fintype.card_fun, Fintype.card_bool,
+      nsmul_eq_mul, mul_one, Nat.cast_pow, Nat.cast_ofNat]
+  · obtain ⟨i, hi⟩ := ne_empty_iff_nonempty.1 hS
+    have hchi : chi ℝ S (Function.update (0 : ι → Bool) i true) = -1 := by
+      rw [chi_update_of_mem hi, chi_zero, Bool.toNat_true, pow_one, mul_one]
+    let y : ι → Bool := Function.update 0 i true
+    refine sum_involution (fun x _ => x + y) (fun x _ => ?_) (fun x _ _ h => ?_)
+      (fun _ _ => mem_univ _) (fun x _ => ?_)
+    · rw [chi_add, hchi, mul_neg_one, add_neg_cancel]
+    · have hi' := congrFun (add_eq_left.1 h) i
+      simp only [y, Function.update_self, Pi.zero_apply, Bool.zero_eq_false] at hi'
+      exact Bool.noConfusion hi'
+    · rw [add_assoc, show y + y = 0 from funext fun j => BooleanRing.add_self (y j), add_zero]
 
 /-- The characters of nonempty sets have expectation zero. -/
 theorem expect_chi (S : Finset ι) : 𝔼 x, chi ℝ S x = if S = ∅ then 1 else 0 := by
-  rw [← coe_chiChar, AddChar.expect_eq_ite]
-  simp
+  rw [Fintype.expect_eq_sum_div_card, sum_chi, Fintype.card_fun, Fintype.card_bool,
+    Nat.cast_pow, Nat.cast_ofNat]
+  split_ifs
+  · exact div_self (pow_ne_zero _ two_ne_zero)
+  · exact zero_div _
 
 /-- **The characters are orthonormal.** -/
 theorem expect_chi_mul_chi (S T : Finset ι) :
@@ -293,7 +309,8 @@ noncomputable def fourierCoeff (f : (ι → Bool) → ℝ) (S : Finset ι) : ℝ
 /-- The Fourier coefficient as a normalised sum. -/
 theorem fourierCoeff_eq_sum (f : (ι → Bool) → ℝ) (S : Finset ι) :
     fourierCoeff f S = (∑ x, f x * chi ℝ S x) / 2 ^ Fintype.card ι := by
-  simp [fourierCoeff, expect_eq_sum_div_card]
+  rw [fourierCoeff, Fintype.expect_eq_sum_div_card, Fintype.card_fun, Fintype.card_bool,
+    Nat.cast_pow, Nat.cast_ofNat]
 
 /-- The Fourier coefficients are additive. -/
 theorem fourierCoeff_add (f g : (ι → Bool) → ℝ) (S : Finset ι) :
@@ -329,8 +346,8 @@ theorem fourierCoeff_comp_add (g : (ι → Bool) → ℝ) (y : ι → Bool) (S :
     fourierCoeff (fun x => g (x + y)) S = chi ℝ S y * fourierCoeff g S := by
   rw [fourierCoeff, fourierCoeff, mul_expect]
   refine Fintype.expect_equiv (Equiv.addRight y) _ _ fun x => ?_
-  rw [Equiv.coe_addRight, chi_add]
-  linear_combination (-(g (x + y) * chi ℝ S x)) * chi_mul_self (R := ℝ) S y
+  rw [Equiv.coe_addRight, chi_add, mul_left_comm (chi ℝ S y), mul_left_comm (chi ℝ S y),
+    chi_mul_self, mul_one]
 
 /-- **Complementing the input multiplies the coefficient on `S` by `(-1) ^ |S|`**: the Fourier
 coefficients of `x ↦ g(-x)`, the translate by the all-`true` string. This is the computation of
@@ -347,8 +364,8 @@ theorem fourierCoeff_comp_not (g : (ι → Bool) → ℝ) (S : Finset ι) :
 theorem fourierCoeff_eq_zero_of_odd_card {g : (ι → Bool) → ℝ}
     (hg : ∀ x, g (fun i => !x i) = g x) {S : Finset ι} (hS : Odd #S) : fourierCoeff g S = 0 := by
   have h := fourierCoeff_comp_not g S
-  rw [funext hg, hS.neg_one_pow] at h
-  linarith
+  rw [funext hg, hS.neg_one_pow, neg_one_mul] at h
+  exact self_eq_neg.1 h
 
 /-- A constant has all its weight on the empty set. -/
 theorem fourierCoeff_const (c : ℝ) (S : Finset ι) :
@@ -367,9 +384,8 @@ theorem fourierCoeff_signVal_decide_eq (a : ι → Bool) (S : Finset ι) :
     fourierCoeff (fun x => signVal (decide (x = a))) S =
       (if S = ∅ then 1 else 0) - 2 * (chi ℝ S a / 2 ^ Fintype.card ι) := by
   have h : (fun x => signVal (decide (x = a))) =
-      fun x => (1 : ℝ) - 2 * (if x = a then 1 else 0) := by
-    funext x
-    by_cases hx : x = a <;> norm_num [hx]
+      fun x => (1 : ℝ) - 2 * (if x = a then 1 else 0) :=
+    funext fun x => by simp only [signVal_eq_one_sub_two_mul_bitVal, bitVal, decide_eq_true_eq]
   rw [h, fourierCoeff_sub, fourierCoeff_const_mul, fourierCoeff_const, fourierCoeff_ite_eq]
 
 /-- The Fourier coefficients of a character are `1` at its own set and `0` elsewhere. -/
@@ -404,27 +420,33 @@ theorem fourierCoeff_comp_arrowCongr {κ : Type*} [Fintype κ] [DecidableEq κ] 
       fourierCoeff g (S.map e.toEmbedding) := by
   refine Fintype.expect_equiv (e.arrowCongr (Equiv.refl Bool)) _ _ fun x =>
     congrArg (_ * ·) ?_
-  simp [chi]
+  simp only [chi, prod_map, Equiv.arrowCongr_apply, Function.comp_apply, Equiv.refl_apply,
+    Equiv.coe_toEmbedding, Equiv.symm_apply_apply]
 
 /-- The coefficient on the empty set is the expectation. -/
 @[simp] theorem fourierCoeff_empty (f : (ι → Bool) → ℝ) : fourierCoeff f ∅ = 𝔼 x, f x := by
-  simp [fourierCoeff]
+  simp only [fourierCoeff, chi_empty, mul_one]
 
 /-- A Fourier coefficient is at most the mean absolute value: `|f̂(S)| ≤ 𝔼 |f|`, that is
 `‖f̂‖∞ ≤ ‖f‖₁`, the first half of [O'Donnell, Exercise 3.9][ODonnell2014]. -/
 theorem abs_fourierCoeff_le_expect_abs (f : (ι → Bool) → ℝ) (S : Finset ι) :
-    |fourierCoeff f S| ≤ 𝔼 x, |f x| :=
-  (abs_expect_le _ _).trans_eq (by simp only [abs_mul, abs_chi, mul_one])
+    |fourierCoeff f S| ≤ 𝔼 x, |f x| := by
+  rw [fourierCoeff, Fintype.expect_eq_sum_div_card, Fintype.expect_eq_sum_div_card, abs_div,
+    Nat.abs_cast]
+  refine div_le_div_of_nonneg_right ?_ (Nat.cast_nonneg _)
+  exact (abs_sum_le_sum_abs _ _).trans_eq (by simp only [abs_mul, abs_chi, mul_one])
 
 /-- **The Fourier expansion**: every function is the sum of its characters weighted by its
 Fourier coefficients. -/
 theorem sum_fourierCoeff_mul_chi (f : (ι → Bool) → ℝ) (x : ι → Bool) :
     ∑ S, fourierCoeff f S * chi ℝ S x = f x := by
-  simp only [fourierCoeff_eq_sum, div_mul_eq_mul_div, sum_mul, ← sum_div]
+  simp only [fourierCoeff_eq_sum, div_eq_mul_inv, mul_right_comm _ ((2 : ℝ) ^ Fintype.card ι)⁻¹]
+  rw [← sum_mul]
+  refine (congrArg (· * _) ?_).trans (mul_inv_cancel_right₀ (pow_ne_zero _ two_ne_zero) (f x))
+  simp only [sum_mul]
   rw [sum_comm]
   simp only [mul_assoc, ← mul_sum, sum_chi_mul_chi, mul_ite, mul_zero, sum_ite_eq', mem_univ,
     ite_true]
-  field_simp
 
 /-- A function is at most the sum of the absolute values of its Fourier coefficients:
 `‖f‖∞ ≤ ‖f̂‖₁`, the second half of [O'Donnell, Exercise 3.9][ODonnell2014]. -/
@@ -485,8 +507,7 @@ theorem expect_mul_eq_sum_fourierCoeff_mul (f g : (ι → Bool) → ℝ) :
     conv_lhs => rw [← sum_fourierCoeff_mul_chi g x]
     rw [mul_sum]
     exact sum_congr rfl fun S _ => mul_left_comm _ _ _
-  simp only [h]
-  rw [expect_sum_comm]
+  rw [expect_congr rfl fun x _ => h x, expect_sum_comm]
   refine sum_congr rfl fun S _ => ?_
   rw [← mul_expect, mul_comm]
   rfl
@@ -516,8 +537,10 @@ coefficients of a real function with values in `[-1, 1]` sum to at most one. -/
 theorem sum_fourierCoeff_sq_le_one_of_abs_le_one {f : (ι → Bool) → ℝ} (hf : ∀ x, |f x| ≤ 1)
     (s : Finset (Finset ι)) : ∑ S ∈ s, fourierCoeff f S ^ 2 ≤ 1 := by
   refine (sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _).trans ?_
-  rw [← expect_sq_eq_sum_fourierCoeff_sq]
-  exact expect_le univ_nonempty fun x _ => sq_le_one_iff_abs_le_one _ |>.2 (hf x)
+  rw [← expect_sq_eq_sum_fourierCoeff_sq, Fintype.expect_eq_sum_div_card,
+    div_le_one (Nat.cast_pos.2 Fintype.card_pos)]
+  exact (sum_le_sum fun x _ => sq_le_one_iff_abs_le_one _ |>.2 (hf x)).trans_eq
+    (by rw [sum_const, card_univ, nsmul_eq_mul, mul_one])
 
 /-- **Partial Fourier weight**: over any family of sets, the squared Fourier coefficients of a
 Boolean function, read as signs, sum to at most one. -/
@@ -574,19 +597,22 @@ theorem sum_ite_dotProduct [Ring R] (w : ι → Bool) :
       if w = 0 then 2 ^ Fintype.card ι else 0 := by
   split_ifs with hw
   · subst hw
-    simp
+    simp only [zero_dotProduct, Bool.zero_eq_false, Bool.false_eq_true, ite_false, sum_const,
+      card_univ, Fintype.card_fun, Fintype.card_bool, nsmul_eq_mul, mul_one, Nat.cast_pow,
+      Nat.cast_ofNat]
   · obtain ⟨i, hi⟩ := Function.ne_iff.1 hw
-    have hwi : w i = true := by simpa [Bool.zero_eq_false] using hi
+    have hwi : w i = true := Bool.eq_true_of_not_eq_false (by simpa only [Pi.zero_apply,
+      Bool.zero_eq_false] using hi)
     refine sum_involution (fun y _ => y + Pi.single i true) (fun y _ => ?_) (fun y _ _ => ?_)
       (fun y _ => mem_univ _) (fun y _ => ?_)
     · rw [dotProduct_add, dotProduct_single, hwi]
       cases w ⬝ᵥ y
-      · rw [show (false + true * true : Bool) = true from rfl]
-        simp
-      · rw [show (true + true * true : Bool) = false from rfl]
-        simp
+      · exact add_neg_cancel (1 : R)
+      · exact neg_add_cancel (1 : R)
     · intro h
-      simpa using congrFun (add_eq_left.mp h) i
+      have hi' := congrFun (add_eq_left.mp h) i
+      simp only [Pi.single_eq_same, Pi.zero_apply, Bool.zero_eq_false] at hi'
+      exact Bool.noConfusion hi'
     · rw [add_assoc, ← Pi.single_add, BooleanRing.add_self, Pi.single_zero, add_zero]
 
 end Fintype
