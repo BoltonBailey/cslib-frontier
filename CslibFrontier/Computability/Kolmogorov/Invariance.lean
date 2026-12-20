@@ -97,9 +97,8 @@ def mono (S : Simulation M N c τ) {c' : ℕ} {τ' : ℕ → ℕ → ℕ} (hc : 
 def trans (S : Simulation M N c τ) (T : Simulation N P d σ) (hσ : ∀ t, Monotone (σ · t)) :
     Simulation M P (c + d) fun n t => σ (n + c) (τ n t) where
   compile p := T.compile (S.compile p)
-  length_compile_le p := (T.length_compile_le _).trans <| by
-    have := S.length_compile_le p
-    omega
+  length_compile_le p := (T.length_compile_le _).trans
+    ((Nat.add_le_add_right (S.length_compile_le p) d).trans_eq (Nat.add_assoc _ _ _))
   mem_runFor_compile h := Computation.mem_runFor_of_le (hσ _ (S.length_compile_le _))
     (T.mem_runFor_compile (S.mem_runFor_compile h))
 
@@ -124,8 +123,8 @@ theorem ecomplexity_le (S : Simulation M N c τ) (x : α) :
   by_cases h : M.ecomplexity x = ⊤
   · simp [h]
   obtain ⟨p, hp, hlen⟩ := exists_length_eq_ecomplexity h
-  rw [← hlen]
-  exact (ecomplexity_le_length (S.produces_compile hp)).trans (mod_cast S.length_compile_le p)
+  exact hlen ▸ (ecomplexity_le_length (S.produces_compile hp)).trans
+    (mod_cast S.length_compile_le p)
 
 /-- **Time-bounded invariance.** If `M` describes `x` with at most `k` bits within `t` steps, then
 `N` describes `x` with at most `k + c` bits within `τ k t` steps, for a time overhead `τ` monotone
@@ -145,8 +144,7 @@ theorem etimeBoundedComplexity_le {σ : ℕ → ℕ} (S : Simulation M N c fun _
   by_cases h : M.etimeBoundedComplexity t x = ⊤
   · simp [h]
   obtain ⟨p, hp, hlen⟩ := exists_length_eq_etimeBoundedComplexity h
-  rw [← hlen]
-  exact (etimeBoundedComplexity_le_length (S.mem_runFor_compile hp)).trans
+  exact hlen ▸ (etimeBoundedComplexity_le_length (S.mem_runFor_compile hp)).trans
     (mod_cast S.length_compile_le p)
 
 /-- **Time-bounded invariance under a polynomial time overhead.** If the compiled programs run in
@@ -211,7 +209,7 @@ theorem IsAdditivelyOptimal.invariance {U V : DescriptionMethod α}
       U.ecomplexity x ≤ V.ecomplexity x + c ∧ V.ecomplexity x ≤ U.ecomplexity x + c := by
   obtain ⟨c, hc⟩ := hU.exists_ecomplexity_le V hV.mem
   obtain ⟨d, hd⟩ := hV.exists_ecomplexity_le U hU.mem
-  refine ⟨max c d, fun x => ⟨(hc x).trans ?_, (hd x).trans ?_⟩⟩ <;>
-    exact add_le_add_right (mod_cast (by omega)) _
+  exact ⟨max c d, fun x => ⟨(hc x).trans (add_le_add_right (mod_cast le_max_left c d) _),
+    (hd x).trans (add_le_add_right (mod_cast le_max_right c d) _)⟩⟩
 
 end Cslib.Kolmogorov.DescriptionMethod

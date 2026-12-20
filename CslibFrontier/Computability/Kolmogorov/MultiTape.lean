@@ -84,15 +84,13 @@ theorem ofMultiTapeTM_produces_iff : (ofMultiTapeTM tm).Produces p x ↔ tm.Comp
 /-- A program describes `x` within `t` steps exactly when the machine computes `x` from it and
 halts within `t` steps. -/
 theorem mem_ofMultiTapeTM_runFor_iff :
-    x ∈ ((ofMultiTapeTM tm).run p).runFor t ↔ tm.RunsInTime p t ∧ tm.Computes p x := by
-  constructor
-  · intro h
-    exact ⟨MultiTapeTM.runsInTime_iff_halted.mpr (mem_ofMultiTapeTM_runFor_iff_halted.mp h).1,
-      ofMultiTapeTM_produces_iff.mp (.of_mem_runFor h)⟩
-  · rintro ⟨ht, hx⟩
-    have hmem : (tm.runFrom (tm.initCfg p) t).output ∈ ((ofMultiTapeTM tm).run p).runFor t :=
-      mem_ofMultiTapeTM_runFor_iff_halted.mpr ⟨MultiTapeTM.runsInTime_iff_halted.mp ht, rfl⟩
-    rwa [(Produces.of_mem_runFor hmem).unique (ofMultiTapeTM_produces_iff.mpr hx)] at hmem
+    x ∈ ((ofMultiTapeTM tm).run p).runFor t ↔ tm.RunsInTime p t ∧ tm.Computes p x :=
+  ⟨fun h => ⟨MultiTapeTM.runsInTime_iff_halted.mpr (mem_ofMultiTapeTM_runFor_iff_halted.mp h).1,
+      ofMultiTapeTM_produces_iff.mp (.of_mem_runFor h)⟩,
+    fun ⟨ht, hx⟩ => by
+      have hmem := mem_ofMultiTapeTM_runFor_iff_halted.mpr
+        ⟨MultiTapeTM.runsInTime_iff_halted.mp ht, rfl⟩
+      rwa [(Produces.of_mem_runFor hmem).unique (ofMultiTapeTM_produces_iff.mpr hx)] at hmem⟩
 
 theorem ecomplexity_ofMultiTapeTM_le (h : tm.Computes p x) :
     (ofMultiTapeTM tm).ecomplexity x ≤ p.length :=
@@ -150,10 +148,8 @@ than any finite-state binary `MultiTapeTM` on binary representations of natural 
 theorem exists_ecomplexity_universal_le_ofMultiTapeTM_bits {State : Type} [Finite State]
     (tm : MultiTapeTM k Bool State) :
     ∃ c : ℕ, ∀ n : ℕ,
-      universal.ecomplexity n ≤ (ofMultiTapeTM tm).ecomplexity n.bits + c := by
-  obtain ⟨c, hc⟩ :=
-    exists_ecomplexity_universal_le_ofMultiTapeTM tm Primrec.list_foldr_nat_bit.to_comp
-  refine ⟨c, fun n => ?_⟩
-  simpa [Nat.foldr_bit_bits] using hc n.bits
+      universal.ecomplexity n ≤ (ofMultiTapeTM tm).ecomplexity n.bits + c :=
+  let ⟨c, hc⟩ := exists_ecomplexity_universal_le_ofMultiTapeTM tm Primrec.list_foldr_nat_bit.to_comp
+  ⟨c, fun n => by simpa [Nat.foldr_bit_bits] using hc n.bits⟩
 
 end Cslib.Kolmogorov.DescriptionMethod

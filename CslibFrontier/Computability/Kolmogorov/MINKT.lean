@@ -352,15 +352,9 @@ theorem mem_noSet_iff {σ τ : ℕ → ℕ → ℕ} {i : MINKT.Instance} :
 are disjoint. -/
 theorem disjoint_yesSet_noSet {σ τ : ℕ → ℕ → ℕ}
     (hσ : ∀ n s, s ≤ σ n s) (hτ : ∀ n t, t ≤ τ n t) :
-    Disjoint yesSet (noSet σ τ) := by
-  refine Set.disjoint_left.mpr fun i hyes hno => ?_
-  have h1 : timeBoundedAt (τ i.string.length i.time) i.string ≤
-      timeBoundedAt i.time i.string :=
-    timeBoundedAt_anti (hτ i.string.length i.time)
-  have h2 : timeBoundedAt (τ i.string.length i.time) i.string ≤
-      (σ i.string.length i.size : ℕ∞) :=
-    (h1.trans hyes).trans (Nat.cast_le.mpr (hσ i.string.length i.size))
-  exact not_lt_of_ge h2 hno
+    Disjoint yesSet (noSet σ τ) :=
+  Set.disjoint_left.mpr fun _ hyes hno =>
+    not_lt_of_ge (((timeBoundedAt_anti (hτ _ _)).trans hyes).trans (Nat.cast_le.mpr (hσ _ _))) hno
 
 /-- With trivial gap functions `σ n s = s` and `τ n t = t`, `GapMINKT.noSet` is the complement of
 `MINKT`. -/
@@ -402,10 +396,7 @@ a promise problem (`PromiseProblem.ofSet MINKT`). -/
 theorem id_eq :
     GapMINKT (fun _ s => s) (fun _ t => t) (fun _ _ => le_rfl) (fun _ _ => le_rfl) =
       PromiseProblem.ofSet MINKT := by
-  ext i
-  · rfl
-  · rw [no_eq, noSet_id_eq_compl]
-    rfl
+  ext i <;> simp [noSet_id_eq_compl]
 
 end GapMINKT
 

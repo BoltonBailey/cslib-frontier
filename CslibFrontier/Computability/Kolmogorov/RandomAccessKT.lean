@@ -123,17 +123,6 @@ oracle handler `handler`. Halted configurations (`state = none`) stay put. -/
     MultiTapeMachine.Config k Bool State Oracle input :=
   (stepOracle U handler)^[t] (U.initialConfig input)
 
-private theorem stepOracle_iterate_of_halted {k : ℕ} {State Oracle : Type} [DecidableEq Oracle]
-    (U : MultiTapeMachine k Bool State Oracle Id)
-    (handler : Oracle → List Bool → List Bool)
-    {input : List Bool} {cfg : MultiTapeMachine.Config k Bool State Oracle input}
-    (h : cfg.tapes.state = none) (m : ℕ) :
-    (stepOracle U handler)^[m] cfg = cfg := by
-  induction m with
-  | zero => rfl
-  | succ m ih =>
-    rw [Function.iterate_succ_apply', ih, stepOracle, h]
-
 /-- If `U` halts at step `t` with output `out`, it remains halted with `out` at every `t' ≥ t`. -/
 theorem runOracle_mono_halted {k : ℕ} {State Oracle : Type} [DecidableEq Oracle]
     (U : MultiTapeMachine k Bool State Oracle Id)
@@ -145,10 +134,9 @@ theorem runOracle_mono_halted {k : ℕ} {State Oracle : Type} [DecidableEq Oracl
       (runOracle U handler input t').tapes.output = out := by
   have heq : runOracle U handler input t' = runOracle U handler input t := by
     obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hle
-    simp only [runOracle, Nat.add_comm t m, Function.iterate_add_apply]
-    exact stepOracle_iterate_of_halted U handler hState m
-  rw [heq]
-  exact ⟨hState, hOut⟩
+    simpa only [runOracle, Nat.add_comm t m, Function.iterate_add_apply] using
+      Function.iterate_fixed (f := stepOracle U handler) (by rw [stepOracle, ← runOracle, hState]) m
+  exact heq ▸ ⟨hState, hOut⟩
 
 /-- Random-access oracle for a description string `d : List Bool`: replies `[d[p]]` for
 `p = ofBits q < d.length`, and `[]` (`⊥`) when `p ≥ d.length`. -/
@@ -211,21 +199,16 @@ private theorem kt_sInf_le_natCast_iff {P : List Bool → ℕ → Prop} {s : ℕ
       ∃ (d : List Bool) (t : ℕ), d.length + t ≤ s ∧ P d t := by
   constructor
   · intro hle
-    by_contra hnone
-    push Not at hnone
+    by_contra! hnone
     have hge : ((s + 1 : ℕ) : ℕ∞) ≤
-        sInf { c : ℕ∞ | ∃ (d : List Bool) (t : ℕ), c = ((d.length + t : ℕ) : ℕ∞) ∧ P d t } := by
-      refine le_sInf ?_
-      rintro _ ⟨d, t, rfl, h⟩
-      have hlt : s < d.length + t := Nat.lt_of_not_ge fun hle' => hnone d t hle' h
-      exact_mod_cast hlt
-    have hnat : s + 1 ≤ s := by exact_mod_cast hge.trans hle
-    omega
+        sInf { c : ℕ∞ | ∃ (d : List Bool) (t : ℕ), c = ((d.length + t : ℕ) : ℕ∞) ∧ P d t } :=
+      le_sInf fun _ ⟨d, t, hct, h⟩ => hct ▸ by
+        exact_mod_cast Nat.lt_of_not_ge (fun h' => hnone d t h' h)
+    exact Nat.not_succ_le_self s (by exact_mod_cast hge.trans hle)
   · rintro ⟨d, t, hns, h⟩
-    have hmem : ((d.length + t : ℕ) : ℕ∞) ∈
-        { c : ℕ∞ | ∃ (d : List Bool) (t : ℕ), c = ((d.length + t : ℕ) : ℕ∞) ∧ P d t } :=
-      ⟨d, t, rfl, h⟩
-    exact (sInf_le hmem).trans (by exact_mod_cast hns)
+    exact (sInf_le (show ((d.length + t : ℕ) : ℕ∞) ∈
+      { c : ℕ∞ | ∃ (d : List Bool) (t : ℕ), c = ((d.length + t : ℕ) : ℕ∞) ∧ P d t } from
+      ⟨d, t, rfl, h⟩)).trans (by exact_mod_cast hns)
 
 /-- Witness characterization of finite `ktComplexity` bounds: `KT_U(x) ≤ s` iff there exist a
 description `d` and step bound `t` with `|d| + t ≤ s` producing every bit `(x[i]?).toList`
@@ -252,10 +235,8 @@ private theorem pos_of_haltsWithWithin {k : ℕ} {State Oracle : Type} [Decidabl
     {U : MultiTapeMachine k Bool State Oracle Id}
     {handler : Oracle → List Bool → List Bool}
     {i : ℕ} {out : List Bool} {t : ℕ}
-    (h : HaltsWithWithin U handler i out t) : 1 ≤ t := by
-  cases t with
-  | zero => exact absurd h.1 (Option.some_ne_none _)
-  | succ _ => exact Nat.succ_pos _
+    (h : HaltsWithWithin U handler i out t) : 1 ≤ t :=
+  Nat.pos_of_ne_zero fun ht => Option.some_ne_none _ (ht ▸ h.1)
 
 private def ktDecodeOf {k : ℕ} {State Oracle : Type} [DecidableEq Oracle]
     (U : MultiTapeMachine k Bool State Oracle Id)
@@ -273,14 +254,13 @@ private theorem subset_image_shortWords_ktDecodeOf {k : ℕ} {State Oracle : Typ
         Set (List Bool)) := by
   rintro x ⟨rfl, hkt⟩
   obtain ⟨d, t, hdt, hrun⟩ := kt_sInf_le_natCast_iff.mp hkt
-  have ht : 1 ≤ t := pos_of_haltsWithWithin (hrun 0 (Nat.zero_le _))
-  rw [Finset.coe_image, Set.mem_image]
-  refine ⟨d, Finset.mem_coe.mpr (Cslib.BitString.mem_shortWords.mpr (by omega)), ?_⟩
-  refine List.ext_getElem (by simp [ktDecodeOf]) fun i hi _ => ?_
+  have ht := pos_of_haltsWithWithin (hrun 0 (Nat.zero_le _))
+  refine Finset.mem_coe.mpr (Finset.mem_image.mpr
+    ⟨d, Cslib.BitString.mem_shortWords.mpr (by omega), List.ext_getElem (by simp [ktDecodeOf]) ?_⟩)
+  intro i hi _
   have hlt : i < x.length := by simpa [ktDecodeOf] using hi
-  have hout := ((hrun i hlt.le).mono (by omega : t ≤ m + 1)).2
-  simp only [ktDecodeOf, List.getElem_ofFn, hout, List.getElem?_eq_getElem hlt,
-    Option.toList_some, List.headD_cons]
+  simp only [ktDecodeOf, List.getElem_ofFn, ((hrun i hlt.le).mono (by omega : t ≤ m + 1)).2,
+    List.getElem?_eq_getElem hlt, Option.toList_some, List.headD_cons]
 
 private theorem encard_setOf_length_eq_ktComplexityOf_le_le {k : ℕ} {State Oracle : Type}
     [DecidableEq Oracle]
@@ -290,24 +270,21 @@ private theorem encard_setOf_length_eq_ktComplexityOf_le_le {k : ℕ} {State Ora
       ((2 ^ s - 1 : ℕ) : ℕ∞) := by
   cases s with
   | zero =>
-    have hempty :
-        {x : List Bool | x.length = n ∧ ktComplexityOf U mkHandler x ≤ ((0 : ℕ) : ℕ∞)} = ∅ := by
-      ext x
-      simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_and]
-      intro _ hkt
-      obtain ⟨d, t, hdt, hrun⟩ := kt_sInf_le_natCast_iff.mp hkt
-      have ht := pos_of_haltsWithWithin (hrun 0 (Nat.zero_le _))
-      omega
-    rw [hempty]
-    simp
+    suffices h :
+        {x : List Bool | x.length = n ∧ ktComplexityOf U mkHandler x ≤ ((0 : ℕ) : ℕ∞)} = ∅ by
+      rw [h]
+      simp
+    refine Set.eq_empty_of_forall_notMem fun x ⟨_, hkt⟩ => ?_
+    obtain ⟨d, t, hdt, hrun⟩ := kt_sInf_le_natCast_iff.mp hkt
+    have := pos_of_haltsWithWithin (hrun 0 (Nat.zero_le _))
+    omega
   | succ m =>
     calc _ ≤ (((Cslib.BitString.shortWords m).image (ktDecodeOf U mkHandler n (m + 1)) :
               Set (List Bool))).encard :=
             Set.encard_le_encard (subset_image_shortWords_ktDecodeOf U mkHandler n m)
-      _ = (((Cslib.BitString.shortWords m).image (ktDecodeOf U mkHandler n (m + 1))).card : ℕ∞) :=
-            Set.encard_coe_eq_coe_finsetCard _
-      _ ≤ ((Cslib.BitString.shortWords m).card : ℕ∞) :=
-            Nat.cast_le.mpr Finset.card_image_le
+      _ ≤ ((Cslib.BitString.shortWords m).card : ℕ∞) := by
+            rw [Set.encard_coe_eq_coe_finsetCard]
+            exact_mod_cast Finset.card_image_le
       _ = ((2 ^ (m + 1) - 1 : ℕ) : ℕ∞) := by rw [Cslib.BitString.card_shortWords]
 
 private theorem exists_length_eq_le_ktComplexityOf {k : ℕ} {State Oracle : Type}
@@ -319,29 +296,23 @@ private theorem exists_length_eq_le_ktComplexityOf {k : ℕ} {State Oracle : Typ
   | zero =>
     refine ⟨[], rfl, le_sInf ?_⟩
     rintro _ ⟨d, t, rfl, hrun⟩
-    have ht := pos_of_haltsWithWithin (hrun 0 (Nat.zero_le _))
+    have := pos_of_haltsWithWithin (hrun 0 (Nat.zero_le _))
     exact_mod_cast (by omega : 1 ≤ d.length + t)
   | succ m =>
     have hcard :
         ((Cslib.BitString.shortWords m).image (ktDecodeOf U mkHandler (m + 1) (m + 1))).card <
-          (Cslib.BitString.wordsOfLength (m + 1)).card := by
+        (Cslib.BitString.wordsOfLength (m + 1)).card := by
       rw [Cslib.BitString.card_wordsOfLength]
       have h1 : ((Cslib.BitString.shortWords m).image
           (ktDecodeOf U mkHandler (m + 1) (m + 1))).card ≤ 2 ^ (m + 1) - 1 :=
         Finset.card_image_le.trans_eq (Cslib.BitString.card_shortWords m)
-      have h2 : 0 < 2 ^ (m + 1) := Nat.two_pow_pos (m + 1)
+      have h2 := Nat.two_pow_pos (m + 1)
       omega
     obtain ⟨x, hx_mem, hx_not⟩ := Finset.exists_mem_notMem_of_card_lt_card hcard
-    have hx_len : x.length = m + 1 := Cslib.BitString.mem_wordsOfLength.mp hx_mem
-    refine ⟨x, hx_len, ?_⟩
-    by_contra hlt
-    have hle : ktComplexityOf U mkHandler x ≤ ((m + 1 : ℕ) : ℕ∞) := by
-      rcases eq_or_ne (ktComplexityOf U mkHandler x) ⊤ with htop | hne
-      · simp [htop] at hlt
-      · lift ktComplexityOf U mkHandler x to ℕ using hne with c
-        exact_mod_cast Nat.le_of_lt_succ (by exact_mod_cast lt_of_not_ge hlt)
-    exact hx_not (Finset.mem_coe.mp
-      (subset_image_shortWords_ktDecodeOf U mkHandler (m + 1) m ⟨hx_len, hle⟩))
+    have hx_len := Cslib.BitString.mem_wordsOfLength.mp hx_mem
+    refine ⟨x, hx_len, le_of_not_gt fun hlt => hx_not (Finset.mem_coe.mp
+      (subset_image_shortWords_ktDecodeOf U mkHandler (m + 1) m ⟨hx_len, ?_⟩))⟩
+    exact (ENat.lt_add_one_iff (ENat.natCast_ne_top (m + 1))).mp (by exact_mod_cast hlt)
 
 /-- **Counting bound for `ktComplexity`:** at most `2 ^ s - 1` binary strings of length `n`
 satisfy `KT_U(x) ≤ s`, since every witness `(d, t)` needs `t ≥ 1` (hence `|d| ≤ s - 1`) and
@@ -398,21 +369,21 @@ private theorem directCopyMachine_scan (d input : List Bool) (k : ℕ) (hk : k �
       { tapes := Cfg.mk (some false) ⟨1 + k, by omega⟩ Fin.elim0 Fin.elim0 []
         channels := fun _ => ⟨input.take k, [], 0⟩ } := by
   induction k with
-  | zero =>
-    exact MultiTapeMachine.Config.ext (Cfg.ext_zero_tapes rfl rfl rfl) (funext fun _ => rfl)
+  | zero => exact MultiTapeMachine.Config.ext (Cfg.ext_zero_tapes rfl rfl rfl) (funext fun _ => rfl)
   | succ k ih =>
-    rw [Function.iterate_succ_apply', ih (by omega)]
     have hk_lt : k < input.length := by omega
+    rw [Function.iterate_succ_apply', ih hk_lt.le]
     have hsym : (Cfg.mk (k := 0) (State := Bool) (input := input)
         (some false) ⟨1 + k, by omega⟩ Fin.elim0 Fin.elim0 []).inputSymbol = some input[k] :=
       inputSymbolInner k rfl hk_lt
     simp only [stepOracle, directCopyMachine, hsym, MultiTapeMachine.Config.step]
-    refine MultiTapeMachine.Config.ext ?_ (funext fun _ => ?_)
-    · refine Cfg.ext_zero_tapes rfl ?_ rfl
-      simpa [Action.apply, Nat.add_assoc] using
-        moveInputPos_pos_of_ne_right (⟨1 + k, by omega⟩ : Fin (input.length + 2)) (by simp; omega)
-    · refine MultiTapeMachine.Channel.ext ?_ rfl (by simp)
-      simp only [Option.toList_some, List.take_succ_eq_append_getElem hk_lt]
+    refine MultiTapeMachine.Config.ext
+      (Cfg.ext_zero_tapes rfl (by
+        simpa [Action.apply, Nat.add_assoc] using
+          moveInputPos_pos_of_ne_right (⟨1 + k, by omega⟩ : Fin (input.length + 2))
+            (Nat.ne_of_lt (Nat.add_lt_add_left hk_lt 1 |>.trans_eq (Nat.add_comm _ _)))) rfl)
+      (funext fun _ => MultiTapeMachine.Channel.ext
+        (by simp only [Option.toList_some, List.take_succ_eq_append_getElem hk_lt]) rfl (by simp))
 
 private theorem directCopyMachine_run (d : List Bool) (i : ℕ) :
     runOracle directCopyMachine (fun _ => descOracle d) (encNat i) ((encNat i).length + 1) =
@@ -420,19 +391,18 @@ private theorem directCopyMachine_run (d : List Bool) (i : ℕ) :
         channels := fun _ => ⟨[], (d[i]?).toList, 0⟩ } ∧
     HaltsWithWithin directCopyMachine (fun _ => descOracle d) i (d[i]?).toList
       ((encNat i).length + 2) := by
-  have hscan := directCopyMachine_scan d (encNat i) (encNat i).length le_rfl
   have hstep1 :
       runOracle directCopyMachine (fun _ => descOracle d) (encNat i) ((encNat i).length + 1) =
         { tapes := Cfg.mk (some true) ⟨1 + (encNat i).length, by omega⟩ Fin.elim0 Fin.elim0 []
           channels := fun _ => ⟨[], (d[i]?).toList, 0⟩ } := by
-    rw [runOracle, Function.iterate_succ_apply', hscan]
+    rw [runOracle, Function.iterate_succ_apply', directCopyMachine_scan d (encNat i) _ le_rfl]
     have hblank : (Cfg.mk (k := 0) (State := Bool) (input := encNat i)
         (some false) ⟨1 + (encNat i).length, by omega⟩ Fin.elim0 Fin.elim0 []).inputSymbol = none :=
-      inputSymbol_eq_none_of_boundary (Or.inr (by simp; omega))
+      inputSymbol_eq_none_of_boundary (Or.inr (Nat.add_comm 1 _))
     simp only [stepOracle, directCopyMachine, hblank, MultiTapeMachine.Config.receive,
       List.take_length, descOracle, ofBits_encNat]
     exact MultiTapeMachine.Config.ext (Cfg.ext_zero_tapes rfl rfl rfl)
-      (funext fun u => by cases u; rfl)
+      (funext fun _ => rfl)
   refine ⟨hstep1, ?_⟩
   have hstep2 :
       runOracle directCopyMachine (fun _ => descOracle d) (encNat i) ((encNat i).length + 2) =
@@ -447,7 +417,7 @@ private theorem directCopyMachine_run (d : List Bool) (i : ℕ) :
       simp only [MultiTapeMachine.Config.answerSymbols, MultiTapeMachine.Channel.answerSymbol]
       cases d[i]? <;> simp
     simp only [stepOracle, directCopyMachine, hans, MultiTapeMachine.Config.step]
-    refine MultiTapeMachine.Config.ext (Cfg.ext_zero_tapes rfl (by simp [Action.apply])
+    exact MultiTapeMachine.Config.ext (Cfg.ext_zero_tapes rfl (by simp [Action.apply])
       (by simp [Action.apply])) (funext fun _ => by simp)
   exact ⟨by rw [hstep2], by rw [hstep2]⟩
 
@@ -455,43 +425,34 @@ private theorem directCopyMachine_run (d : List Bool) (i : ℕ) :
 `KT_{directCopyMachine}(x) = |x| + |x|.size + 2`, with optimal witness `(x, |x|.size + 2)`. -/
 theorem ktComplexity_directCopyMachine (x : List Bool) :
     ktComplexity directCopyMachine x = ((x.length + x.length.size + 2 : ℕ) : ℕ∞) := by
-  refine le_antisymm ?_ (le_sInf ?_)
-  · refine (ktComplexity_le_natCast_iff directCopyMachine x _).mpr
-      ⟨x, x.length.size + 2, by omega, fun i hi => ?_⟩
-    have hlen : (encNat i).length ≤ x.length.size := by
+  refine le_antisymm ((ktComplexity_le_natCast_iff directCopyMachine x _).mpr
+      ⟨x, x.length.size + 2, by omega, fun i hi => ?_⟩) (le_sInf ?_)
+  · have hlen : (encNat i).length ≤ x.length.size := by
       simpa [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size hi
     exact (directCopyMachine_run x i).2.mono (by omega)
   · rintro _ ⟨d, t, rfl, hrun⟩
     have hlen_end : (encNat x.length).length = x.length.size := by
       simp [encNat_apply, Nat.size_eq_bits_len]
     have ht_ge : x.length.size + 2 ≤ t := by
-      have hend := hrun x.length le_rfl
-      by_contra hlt
-      push Not at hlt
+      by_contra! hlt
       rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ (by omega : t < (encNat x.length).length + 2))
         with hscan_lt | rfl
-      · have hst := congrArg (·.tapes.state)
-          (directCopyMachine_scan d (encNat x.length) t (by omega))
-        exact Option.some_ne_none _ (hst.symm.trans hend.1)
-      · have hst := congrArg (·.tapes.state) (directCopyMachine_run d x.length).1
-        exact Option.some_ne_none _ (hst.symm.trans hend.1)
+      · exact Option.some_ne_none _
+          ((congrArg (·.tapes.state)
+            (directCopyMachine_scan d (encNat x.length) t (by omega))).symm.trans
+            (hrun x.length le_rfl).1)
+      · exact Option.some_ne_none _
+          ((congrArg (·.tapes.state) (directCopyMachine_run d x.length).1).symm.trans
+            (hrun x.length le_rfl).1)
     have hd_len : x.length ≤ d.length := by
-      by_cases hx : x = []
-      · simp [hx]
-      · have hx_pos : 0 < x.length := List.length_pos_of_ne_nil hx
-        have hlen_prev : (encNat (x.length - 1)).length ≤ x.length.size := by
-          simpa [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size (Nat.sub_le x.length 1)
-        have hlast := hrun (x.length - 1) (Nat.sub_le _ _)
-        have hsame := runOracle_mono_halted directCopyMachine (fun _ => descOracle d) (t' := t)
-          (by omega) (directCopyMachine_run d (x.length - 1)).2.1
-          (directCopyMachine_run d (x.length - 1)).2.2
-        have hout : (d[x.length - 1]?).toList = (x[x.length - 1]?).toList :=
-          hsame.2.symm.trans hlast.2
-        have hx_some : x[x.length - 1]? = some (x[x.length - 1]'(by omega)) :=
-          List.getElem?_eq_getElem (by omega)
-        by_contra hd_lt
-        rw [List.getElem?_eq_none (by omega), hx_some] at hout
-        cases hout
+      by_contra! hd_lt
+      have hlen_prev : (encNat (x.length - 1)).length ≤ x.length.size := by
+        simpa [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size (Nat.sub_le x.length 1)
+      have hsame := (directCopyMachine_run d (x.length - 1)).2.mono (by omega : _ ≤ t)
+      have hout := hsame.2.symm.trans (hrun (x.length - 1) (Nat.sub_le _ _)).2
+      rw [List.getElem?_eq_none (by omega),
+        List.getElem?_eq_getElem (by omega : x.length - 1 < x.length)] at hout
+      cases hout
     exact_mod_cast (by omega : x.length + x.length.size + 2 ≤ d.length + t)
 
 /-! ### `MKTP` instances, encoding, language, and theorems -/
@@ -555,33 +516,25 @@ length `n`, and threshold `s ≤ n`, there exists a string `x` of length `n` wit
 theorem exists_not_mem_language (U : FiniteControl) {n s : ℕ} (hs : s ≤ n) :
     ∃ x : List Bool, x.length = n ∧ (⟨x, s⟩ : Instance) ∉ language U := by
   obtain ⟨x, hx_len, hx_kt⟩ := exists_length_eq_le_ktComplexity U.machine n
-  refine ⟨x, hx_len, fun hmem => ?_⟩
-  have hle : ((n + 1 : ℕ) : ℕ∞) ≤ (s : ℕ∞) := hx_kt.trans hmem
-  have : n + 1 ≤ s := by exact_mod_cast hle
-  omega
+  exact ⟨x, hx_len, fun hmem =>
+    Nat.not_succ_le_self n (Nat.le_trans (by exact_mod_cast hx_kt.trans hmem) hs)⟩
 
 /-! ### Non-vacuity and boundary witnesses for `MKTP.language` -/
 
 private def copyControl : FiniteControl := ⟨0, Bool, inferInstance, directCopyMachine⟩
 
 private example : ⟨[true], 4⟩ ∈ language copyControl := by
-  rw [mem_language_iff]
-  simp only [copyControl, ktComplexity_directCopyMachine]
-  decide
+  simp [mem_language_iff, copyControl, ktComplexity_directCopyMachine]
 
 private example : ⟨[true], 3⟩ ∉ language copyControl := by
-  rw [mem_language_iff]
-  simp only [copyControl, ktComplexity_directCopyMachine]
+  simp only [mem_language_iff, copyControl, ktComplexity_directCopyMachine]
   decide
 
 private example : ⟨[], 2⟩ ∈ language copyControl := by
-  rw [mem_language_iff]
-  simp only [copyControl, ktComplexity_directCopyMachine]
-  decide
+  simp [mem_language_iff, copyControl, ktComplexity_directCopyMachine]
 
 private example : ⟨[], 1⟩ ∉ language copyControl := by
-  rw [mem_language_iff]
-  simp only [copyControl, ktComplexity_directCopyMachine]
+  simp only [mem_language_iff, copyControl, ktComplexity_directCopyMachine]
   decide
 
 end Cslib.Kolmogorov.MKTP

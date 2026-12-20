@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.AverageCase
 public import CslibFrontier.Computability.Kolmogorov.TimeBounded
 public import CslibFrontier.Probability.Entropy.BitString
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Computability.Kolmogorov.TimeBounded.Counting
@@ -70,29 +69,26 @@ open scoped BigOperators ENNReal
 
 /-! ### Equivalence between `timeBounded` (`ℕ∞`) and `timeBoundedNat` (`ℕ`) hardness -/
 
+private theorem natCast_eq_timeBounded_iff {t : ℕ → ℕ} (ht : ∀ n, n + 1 ≤ t n)
+    (v : ℕ) (x : List Bool) :
+    ((v : ℕ∞) = timeBounded t x) ↔ (v = timeBoundedNat t x) := by
+  rw [← natCast_timeBoundedNat (timeBounded_ne_top (ht x.length)), ENat.natCast_inj]
+
 /-- Whenever `∀ n, n + 1 ≤ t n`, `MildlyHardOnAverageENat (timeBounded t)` is equivalent to
 `MildlyHardOnAverage (timeBoundedNat t)`. -/
 theorem mildlyHardOnAverageENat_timeBounded_iff {t : ℕ → ℕ} (ht : ∀ n, n + 1 ≤ t n) :
     MildlyHardOnAverageENat (timeBounded t) ↔ MildlyHardOnAverage (timeBoundedNat t) := by
-  have heq (v : ℕ) (x : List Bool) :
-      ((v : ℕ∞) = timeBounded t x) ↔ (v = timeBoundedNat t x) := by
-    rw [← natCast_timeBoundedNat (timeBounded_ne_top (ht x.length)), ENat.natCast_inj]
-  have hfinite : ∀ᶠ n : ℕ in atTop, ∀ x : List Bool, x.length = n → timeBounded t x ≠ ⊤ :=
-    .of_forall fun _ x _ => timeBounded_ne_top (ht x.length)
-  rw [MildlyHardOnAverageENat, and_iff_right hfinite]
-  simp only [MildlyHardOnAverage, heq]
+  rw [MildlyHardOnAverageENat,
+    and_iff_right (.of_forall fun _ x _ => timeBounded_ne_top (ht x.length))]
+  simp only [MildlyHardOnAverage, natCast_eq_timeBounded_iff ht]
 
 /-- Whenever `∀ n, n + 1 ≤ t n`, `MildlyHardOnAverageIOENat (timeBounded t)` is equivalent to
 `MildlyHardOnAverageIO (timeBoundedNat t)`. -/
 theorem mildlyHardOnAverageIOENat_timeBounded_iff {t : ℕ → ℕ} (ht : ∀ n, n + 1 ≤ t n) :
     MildlyHardOnAverageIOENat (timeBounded t) ↔ MildlyHardOnAverageIO (timeBoundedNat t) := by
-  have heq (v : ℕ) (x : List Bool) :
-      ((v : ℕ∞) = timeBounded t x) ↔ (v = timeBoundedNat t x) := by
-    rw [← natCast_timeBoundedNat (timeBounded_ne_top (ht x.length)), ENat.natCast_inj]
-  have hfinite : ∀ᶠ n : ℕ in atTop, ∀ x : List Bool, x.length = n → timeBounded t x ≠ ⊤ :=
-    .of_forall fun _ x _ => timeBounded_ne_top (ht x.length)
-  rw [MildlyHardOnAverageIOENat, and_iff_right hfinite]
-  simp only [MildlyHardOnAverageIO, heq]
+  rw [MildlyHardOnAverageIOENat,
+    and_iff_right (.of_forall fun _ x _ => timeBounded_ne_top (ht x.length))]
+  simp only [MildlyHardOnAverageIO, natCast_eq_timeBounded_iff ht]
 
 /-! ### Generator $K^t$ upper bound
 ([Liu and Pass, Proof of Theorem 5.2, Eq. (3), §5.2, pp. 11–12 of arXiv:2009.11514v1][LiuPass2020])
@@ -149,31 +145,25 @@ theorem sum_uniform_timeBoundedNat_lt_le {t : ℕ → ℕ} {n : ℕ} (ht : n + 1
       if timeBoundedNat t (List.ofFn x) < n - k then (1 : ℝ) else 0) ≤
       (2 : ℝ) ^ (-(k : ℝ)) := by
   by_cases hkn : k ≤ n
-  · have hcard := (card_filter_timeBoundedNat_lt ht (n - k)).le
-    have hsum : (∑ x : BitString n, (PMF.uniformOfFintype (BitString n) x).toReal *
-        if timeBoundedNat t (List.ofFn x) < n - k then (1 : ℝ) else 0) =
-        (((Finset.univ : Finset (BitString n)).filter fun x =>
-          timeBoundedNat t (List.ofFn x) < n - k).card : ℝ) / (2 : ℝ) ^ n := by
-      simp only [sum_uniformOfFintype_toReal_mul_eq_div, Finset.sum_boole, Fintype.card_fun,
-        Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
-    rw [hsum]
-    have hle : (((Finset.univ : Finset (BitString n)).filter fun x =>
-        timeBoundedNat t (List.ofFn x) < n - k).card : ℝ) / (2 : ℝ) ^ n ≤
-        (2 : ℝ) ^ (n - k) / (2 : ℝ) ^ n := by
-      gcongr
-      exact_mod_cast hcard
-    refine hle.trans_eq ?_
-    rw [← Real.rpow_natCast 2 (n - k), Nat.cast_sub hkn]
-    real_log
-  · have hnk : n - k = 0 := Nat.sub_eq_zero_of_le (by omega)
-    simp only [hnk, Nat.not_lt_zero, ↓reduceIte, mul_zero, Finset.sum_const_zero]
+  · simp only [sum_uniformOfFintype_toReal_mul_eq_div, Finset.sum_boole, Fintype.card_fun,
+      Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
+    calc (((Finset.univ : Finset (BitString n)).filter fun x =>
+            timeBoundedNat t (List.ofFn x) < n - k).card : ℝ) / (2 : ℝ) ^ n
+        ≤ (2 : ℝ) ^ (n - k) / (2 : ℝ) ^ n := by
+          gcongr
+          exact_mod_cast (card_filter_timeBoundedNat_lt ht (n - k)).le
+      _ = (2 : ℝ) ^ (-(k : ℝ)) := by
+          rw [← Real.rpow_natCast 2 (n - k), Nat.cast_sub hkn]
+          real_log
+  · simp only [Nat.sub_eq_zero_of_le (by omega : n ≤ k), Nat.not_lt_zero, ↓reduceIte, mul_zero,
+      Finset.sum_const_zero]
     positivity
 
 private theorem pmf_map_true_le_one_sub_of_imp_false {α : Type*} (q : PMF α) (P Q : α → Bool)
     (hdisj : ∀ v, P v = true → Q v = false) :
     ((q.map P) true).toReal ≤ 1 - ((q.map Q) true).toReal := by
-  have h := map_true_mono q (E := P) (F := fun a => !Q a) fun v _ hv => by simp [hdisj v hv]
-  ennreal_to_real using map_not_true q Q ▸ h
+  ennreal_to_real using map_not_true q Q ▸
+    map_true_mono q (E := P) (F := fun a => !Q a) fun v _ hv => by simp [hdisj v hv]
 
 /-- **[Liu and Pass, Proof of Theorem 5.2, Claim 1, §5.2, p. 12 of arXiv:2009.11514v1][LiuPass2020]:
 Acceptance probability of the threshold distinguisher on the uniform distribution $U_m$.** -/
@@ -185,25 +175,29 @@ theorem uniformList_threshold_accept_ge {t : ℕ → ℕ} {m : ℕ} (ht : m + 1 
       (2 : ℝ) ^ (-(k : ℝ)) ≤
     (((BitString.uniformList m).bind fun y =>
         (q y).map fun v => decide (m - k - g_err ≤ v)) true).toReal := by
-  let approx (y : List Bool) : PMF Bool :=
+  let approx (y : List Bool) :=
     (q y).map fun v => decide (timeBoundedNat t y - g_err ≤ v ∧ v ≤ timeBoundedNat t y)
-  let accept (y : List Bool) : PMF Bool :=
-    (q y).map fun v => decide (m - k - g_err ≤ v)
-  have hpoint (x : BitString m) :
-      (approx (List.ofFn x) true).toReal ≤
-        (accept (List.ofFn x) true).toReal +
-          if timeBoundedNat t (List.ofFn x) < m - k then (1 : ℝ) else 0 := by
-    by_cases hlt : timeBoundedNat t (List.ofFn x) < m - k
-    · simp only [hlt, ↓reduceIte]
-      linarith [toReal_apply_le_one (approx (List.ofFn x)) true,
+  let accept (y : List Bool) := (q y).map fun v => decide (m - k - g_err ≤ v)
+  have hpoint (x : BitString m) : (approx (List.ofFn x) true).toReal ≤
+      (accept (List.ofFn x) true).toReal +
+        if timeBoundedNat t (List.ofFn x) < m - k then (1 : ℝ) else 0 := by
+    split_ifs with hlt
+    · linarith [toReal_apply_le_one (approx (List.ofFn x)) true,
         ENNReal.toReal_nonneg (a := accept (List.ofFn x) true)]
-    · simp only [hlt, ↓reduceIte, add_zero]
+    · rw [add_zero]
       exact ENNReal.toReal_mono (PMF.apply_ne_top _ _)
         (map_true_mono _ fun v _ hv => by simp only [decide_eq_true_eq] at hv ⊢; omega)
-  have hsum := Finset.sum_le_sum (s := Finset.univ) fun x _ =>
-    mul_le_mul_of_nonneg_left (hpoint x)
-      (ENNReal.toReal_nonneg (a := PMF.uniformOfFintype (BitString m) x))
-  simp only [mul_add, Finset.sum_add_distrib] at hsum
+  have hsum : ∑ x : BitString m, (PMF.uniformOfFintype (BitString m) x).toReal *
+        (approx (List.ofFn x) true).toReal ≤
+      (∑ x : BitString m, (PMF.uniformOfFintype (BitString m) x).toReal *
+        (accept (List.ofFn x) true).toReal) +
+      ∑ x : BitString m, (PMF.uniformOfFintype (BitString m) x).toReal *
+        if timeBoundedNat t (List.ofFn x) < m - k then (1 : ℝ) else 0 := by
+    rw [← Finset.sum_add_distrib]
+    refine Finset.sum_le_sum fun x _ => ?_
+    rw [← mul_add]
+    gcongr
+    exact hpoint x
   have hbind (f : List Bool → PMF Bool) : (((BitString.uniformList m).bind f) true).toReal =
       ∑ x : BitString m, (PMF.uniformOfFintype (BitString m) x).toReal *
         (f (List.ofFn x) true).toReal := by
@@ -224,50 +218,44 @@ theorem generator_threshold_accept_le {t : ℕ → ℕ} {m : ℕ} (hm : 1 ≤ m)
         (1 - (((BitString.uniformList m).bind fun y =>
           (q y).map fun v =>
             decide (timeBoundedNat t y - g_err ≤ v ∧ v ≤ timeBoundedNat t y)) true).toReal) := by
-  let approx (y : List Bool) : PMF Bool :=
+  let approx (y : List Bool) :=
     (q y).map fun v => decide (timeBoundedNat t y - g_err ≤ v ∧ v ≤ timeBoundedNat t y)
-  let accept (y : List Bool) : PMF Bool :=
-    (q y).map fun v => decide (m - k - g_err ≤ v)
+  let accept (y : List Bool) := (q y).map fun v => decide (m - k - g_err ≤ v)
   let fail (x : BitString m) : ℝ := 1 - (approx (List.ofFn x) true).toReal
-  have hfail_nonneg (x : BitString m) : 0 ≤ fail x :=
-    sub_nonneg.mpr (toReal_apply_le_one _ _)
-  have hpoint (x : BitString m) :
-      (pG x).toReal * (accept (List.ofFn x) true).toReal ≤ (pG x).toReal * fail x := by
-    by_cases hx : x ∈ pG.support
-    · apply mul_le_mul_of_nonneg_left _ ENNReal.toReal_nonneg
-      refine pmf_map_true_le_one_sub_of_imp_false (q (List.ofFn x)) _ _ fun v hv => ?_
-      have hkx := hlow x hx
-      simp only [decide_eq_true_eq, decide_eq_false_iff_not] at hv ⊢
-      omega
-    · simp_all [PMF.mem_support_iff]
+  have hfail_nonneg (x : BitString m) : 0 ≤ fail x := sub_nonneg.mpr (toReal_apply_le_one _ _)
   let S : Finset (BitString m) :=
     Finset.univ.filter fun x => (pG x).toReal ≤ (2 : ℝ) ^ (-(B - 3))
-  have hS_mass : 1 / (m : ℝ) ≤ ∑ x ∈ S, (pG x).toReal :=
-    sum_filter_mass_le_ge_of_entropy_ge hm pG hB3 hent
-  have hS_sum :
-      ∑ x ∈ S, (pG x).toReal * (accept (List.ofFn x) true).toReal ≤
-        (2 : ℝ) ^ (-(B - 3)) * ∑ x : BitString m, fail x := by
-    calc
-      ∑ x ∈ S, (pG x).toReal * (accept (List.ofFn x) true).toReal
-        ≤ ∑ x ∈ S, (2 : ℝ) ^ (-(B - 3)) * fail x := Finset.sum_le_sum fun x hx =>
-          (hpoint x).trans (mul_le_mul_of_nonneg_right (Finset.mem_filter.mp hx).2 (hfail_nonneg x))
+  have hS_sum : ∑ x ∈ S, (pG x).toReal * (accept (List.ofFn x) true).toReal ≤
+      (2 : ℝ) ^ (-(B - 3)) * ∑ x : BitString m, fail x := by
+    calc ∑ x ∈ S, (pG x).toReal * (accept (List.ofFn x) true).toReal
+        ≤ ∑ x ∈ S, (2 : ℝ) ^ (-(B - 3)) * fail x := Finset.sum_le_sum fun x hx => by
+          by_cases hsup : x ∈ pG.support
+          · have h1 : (accept (List.ofFn x) true).toReal ≤ fail x :=
+              pmf_map_true_le_one_sub_of_imp_false (q (List.ofFn x)) _ _ fun v hv => by
+                have := hlow x hsup
+                simp only [decide_eq_true_eq, decide_eq_false_iff_not] at hv ⊢
+                omega
+            exact (mul_le_mul_of_nonneg_left h1 ENNReal.toReal_nonneg).trans
+              (mul_le_mul_of_nonneg_right (Finset.mem_filter.mp hx).2 (hfail_nonneg x))
+          · rw [PMF.mem_support_iff, not_not] at hsup
+            simp only [hsup, ENNReal.toReal_zero, zero_mul]
+            exact mul_nonneg (by positivity) (hfail_nonneg x)
       _ ≤ (2 : ℝ) ^ (-(B - 3)) * ∑ x : BitString m, fail x := by
-        rw [Finset.mul_sum]
-        exact Finset.sum_le_univ_sum_of_nonneg fun x => mul_nonneg (by positivity) (hfail_nonneg x)
+          rw [Finset.mul_sum]
+          exact Finset.sum_le_univ_sum_of_nonneg fun x => by have := hfail_nonneg x; positivity
   have hSc_sum :
       ∑ x ∈ Sᶜ, (pG x).toReal * (accept (List.ofFn x) true).toReal ≤ 1 - 1 / (m : ℝ) := by
     have hcompl : (∑ x ∈ S, (pG x).toReal) + ∑ x ∈ Sᶜ, (pG x).toReal = 1 := by
       rw [Finset.sum_add_sum_compl, sum_toReal]
-    linarith [Finset.sum_le_sum fun x (_ : x ∈ Sᶜ) =>
-      mul_le_of_le_one_right (ENNReal.toReal_nonneg (a := pG x))
-        (toReal_apply_le_one (accept (List.ofFn x)) true)]
-  have hfail_sum :
-      (2 : ℝ) ^ (-(B - 3)) * ∑ x : BitString m, fail x =
-        (2 : ℝ) ^ ((m : ℝ) - (B - 3)) *
-          (1 - (((BitString.uniformList m).bind approx) true).toReal) := by
-    have hbind_approx :
-        1 - (((BitString.uniformList m).bind approx) true).toReal =
-          ((2 : ℝ) ^ m)⁻¹ * ∑ x : BitString m, fail x := by
+    linarith [sum_filter_mass_le_ge_of_entropy_ge hm pG hB3 hent,
+      Finset.sum_le_sum fun x (_ : x ∈ Sᶜ) =>
+        mul_le_of_le_one_right (ENNReal.toReal_nonneg (a := pG x))
+          (toReal_apply_le_one (accept (List.ofFn x)) true)]
+  have hfail_sum : (2 : ℝ) ^ (-(B - 3)) * ∑ x : BitString m, fail x =
+      (2 : ℝ) ^ ((m : ℝ) - (B - 3)) *
+        (1 - (((BitString.uniformList m).bind approx) true).toReal) := by
+    have hbind_approx : 1 - (((BitString.uniformList m).bind approx) true).toReal =
+        ((2 : ℝ) ^ m)⁻¹ * ∑ x : BitString m, fail x := by
       rw [BitString.uniformList, PMF.bind_map, uniformOfFintype_bind_apply_toReal]
       simp only [Function.comp_apply, fail, Finset.sum_sub_distrib, Finset.sum_const,
         Finset.card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
@@ -276,11 +264,11 @@ theorem generator_threshold_accept_le {t : ℕ → ℕ} {m : ℕ} (hm : 1 ≤ m)
     rw [hbind_approx, ← mul_assoc]
     congr 1
     real_log
-  have hbind_pG :
-      (((pG.map List.ofFn).bind accept) true).toReal =
-        (∑ x ∈ S, (pG x).toReal * (accept (List.ofFn x) true).toReal) +
-          ∑ x ∈ Sᶜ, (pG x).toReal * (accept (List.ofFn x) true).toReal := by
-    rw [PMF.bind_map, bind_apply_toReal, ← Finset.sum_add_sum_compl S]; rfl
+  have hbind_pG : (((pG.map List.ofFn).bind accept) true).toReal =
+      (∑ x ∈ S, (pG x).toReal * (accept (List.ofFn x) true).toReal) +
+        ∑ x ∈ Sᶜ, (pG x).toReal * (accept (List.ofFn x) true).toReal := by
+    rw [PMF.bind_map, bind_apply_toReal, ← Finset.sum_add_sum_compl S]
+    rfl
   linarith
 
 end Cslib.Kolmogorov

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Kolmogorov.ChaitinOmega
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Data.List.FoldMax
 
 /-!
@@ -104,41 +103,19 @@ theorem universalProb_nonneg {α : Type*} (M : DescriptionMethod α) (x : α) :
 
 theorem IsPrefixFree.summable_universalProb_program {α : Type*} {M : DescriptionMethod α}
     (hM : M.IsPrefixFree) (x : α) :
-    Summable fun p : {p : List Bool // M.Produces p x} => (2 : ℝ)⁻¹ ^ p.val.length := by
-  let f : {p : List Bool // M.Produces p x} → M.haltingSet := fun p => ⟨p.val, x, p.property⟩
-  have hf : Function.Injective f := fun _ _ hab =>
-    Subtype.ext (congrArg (fun z : M.haltingSet => z.val) hab)
-  exact hM.summable_two_inv_pow_length.comp_injective hf
-
-theorem IsPrefixFree.universalProb_le_chaitinOmega {α : Type*} {M : DescriptionMethod α}
-    (hM : M.IsPrefixFree) (x : α) : M.universalProb x ≤ M.chaitinOmega := by
-  let f : {p : List Bool // M.Produces p x} → M.haltingSet := fun p => ⟨p.val, x, p.property⟩
-  have hf : Function.Injective f := fun _ _ h =>
-    Subtype.ext (congrArg (fun z : M.haltingSet => z.val) h)
-  exact (hM.summable_universalProb_program x).tsum_le_tsum_of_inj f hf
-    (fun _ _ => by positivity) (fun _ => le_rfl) hM.summable_two_inv_pow_length
-
-theorem IsPrefixFree.universalProb_le_one {α : Type*} {M : DescriptionMethod α}
-    (hM : M.IsPrefixFree) (x : α) : M.universalProb x ≤ 1 :=
-  (hM.universalProb_le_chaitinOmega x).trans hM.chaitinOmega_le_one
-
-private theorem sigma_subtype_ext {α β : Type*} {P : α → β → Prop}
-    {x₁ x₂ : α} (hx : x₁ = x₂) {b : β} {h₁ : P x₁ b} {h₂ : P x₂ b} :
-    (⟨x₁, ⟨b, h₁⟩⟩ : (x : α) × {b // P x b}) = ⟨x₂, ⟨b, h₂⟩⟩ := by
-  subst hx
-  rfl
+    Summable fun p : {p : List Bool // M.Produces p x} => (2 : ℝ)⁻¹ ^ p.val.length :=
+  hM.summable_two_inv_pow_length.comp_injective
+    (i := fun p : {p : List Bool // M.Produces p x} => (⟨p.val, x, p.property⟩ : M.haltingSet))
+    fun _ _ h => Subtype.ext (Subtype.mk.inj h)
 
 private noncomputable def haltingSigmaEquiv {α : Type*} (M : DescriptionMethod α) :
-    (x : α) × {p : List Bool // M.Produces p x} ≃ M.haltingSet where
-  toFun xp := ⟨xp.2.val, xp.1, xp.2.property⟩
-  invFun q := ⟨q.property.choose, q.val, q.property.choose_spec⟩
-  left_inv xp := by
-    rcases xp with ⟨x, ⟨p, hp⟩⟩
-    exact sigma_subtype_ext (P := fun x p => M.Produces p x)
-      ((hp.unique (⟨x, hp⟩ : p ∈ M.haltingSet).choose_spec).symm)
-  right_inv q := by
-    rcases q with ⟨p, hq⟩
-    rfl
+    (x : α) × {p : List Bool // M.Produces p x} ≃ M.haltingSet :=
+  Equiv.ofBijective (fun xp => ⟨xp.2.val, xp.1, xp.2.property⟩)
+    ⟨fun ⟨_, _, h₁⟩ ⟨_, _, h₂⟩ heq => by
+      cases Subtype.mk.inj heq
+      cases h₁.unique h₂
+      rfl,
+    fun ⟨p, x, hp⟩ => ⟨⟨x, p, hp⟩, rfl⟩⟩
 
 private theorem summable_haltingSigmaEquiv {α : Type*} {M : DescriptionMethod α}
     (hM : M.IsPrefixFree) :
@@ -147,57 +124,50 @@ private theorem summable_haltingSigmaEquiv {α : Type*} {M : DescriptionMethod �
   (Equiv.summable_iff (haltingSigmaEquiv M)).mpr hM.summable_two_inv_pow_length
 
 theorem IsPrefixFree.summable_universalProb {α : Type*} {M : DescriptionMethod α}
-    (hM : M.IsPrefixFree) : Summable M.universalProb := by
-  classical
-  exact (summable_haltingSigmaEquiv hM).sigma
+    (hM : M.IsPrefixFree) : Summable M.universalProb :=
+  (summable_haltingSigmaEquiv hM).sigma
 
 /-- The total algorithmic probability across all outputs equals Chaitin's halting probability
 `Ω`. -/
 theorem IsPrefixFree.tsum_universalProb_eq_chaitinOmega {α : Type*} {M : DescriptionMethod α}
-    (hM : M.IsPrefixFree) : ∑' x : α, M.universalProb x = M.chaitinOmega := by
-  classical
-  calc ∑' x : α, M.universalProb x
-      = ∑' xp : (x : α) × {p : List Bool // M.Produces p x}, (2 : ℝ)⁻¹ ^ xp.2.val.length :=
-        ((summable_haltingSigmaEquiv hM).tsum_sigma'
-          (fun x => hM.summable_universalProb_program x)).symm
-    _ = M.chaitinOmega := (haltingSigmaEquiv M).tsum_eq fun q => (2 : ℝ)⁻¹ ^ q.val.length
+    (hM : M.IsPrefixFree) : ∑' x : α, M.universalProb x = M.chaitinOmega :=
+  ((summable_haltingSigmaEquiv hM).tsum_sigma' hM.summable_universalProb_program).symm.trans <|
+    (haltingSigmaEquiv M).tsum_eq fun q => (2 : ℝ)⁻¹ ^ q.val.length
 
-private def natPairSigmaEquiv : (Σ _ : ℕ, ℕ) ≃ ℕ where
-  toFun xy := Nat.pair xy.1 xy.2
-  invFun z := ⟨z.unpair.1, z.unpair.2⟩
-  left_inv := fun ⟨_, _⟩ => by simp
-  right_inv := Nat.pair_unpair
+theorem IsPrefixFree.universalProb_le_chaitinOmega {α : Type*} {M : DescriptionMethod α}
+    (hM : M.IsPrefixFree) (x : α) : M.universalProb x ≤ M.chaitinOmega :=
+  (hM.summable_universalProb.le_tsum x fun _ _ => universalProb_nonneg M _).trans_eq
+    hM.tsum_universalProb_eq_chaitinOmega
 
-private theorem summable_universalProb_natPairSigma {M : DescriptionMethod ℕ}
-    (hM : M.IsPrefixFree) :
-    Summable fun xy : Σ _ : ℕ, ℕ => M.universalProb (Nat.pair xy.1 xy.2) :=
-  (Equiv.summable_iff natPairSigmaEquiv).mpr hM.summable_universalProb
+theorem IsPrefixFree.universalProb_le_one {α : Type*} {M : DescriptionMethod α}
+    (hM : M.IsPrefixFree) (x : α) : M.universalProb x ≤ 1 :=
+  (hM.universalProb_le_chaitinOmega x).trans hM.chaitinOmega_le_one
+
+private theorem summable_universalProb_natPair {M : DescriptionMethod ℕ} (hM : M.IsPrefixFree) :
+    Summable fun xy : ℕ × ℕ => M.universalProb (Nat.pair xy.1 xy.2) :=
+  (Equiv.summable_iff Nat.pairEquiv).mpr hM.summable_universalProb
 
 /-- Summability of `y ↦ M.universalProb (Nat.pair x y)` for a prefix-free method `M` on `ℕ`. -/
 theorem IsPrefixFree.summable_universalProb_pair {M : DescriptionMethod ℕ}
     (hM : M.IsPrefixFree) (x : ℕ) :
     Summable fun y : ℕ => M.universalProb (Nat.pair x y) :=
-  (summable_universalProb_natPairSigma hM).sigma_factor x
+  (summable_universalProb_natPair hM).prod_factor x
 
 /-- Summability of the first-coordinate marginal `x ↦ ∑' y, M.universalProb (Nat.pair x y)` for a
 prefix-free method `M` on `ℕ`. -/
 theorem IsPrefixFree.summable_universalProb_marginal {M : DescriptionMethod ℕ}
     (hM : M.IsPrefixFree) :
     Summable fun x : ℕ => ∑' y : ℕ, M.universalProb (Nat.pair x y) :=
-  (summable_universalProb_natPairSigma hM).sigma
+  (summable_universalProb_natPair hM).prod
 
 /-- The iterated pair sum `∑' x, ∑' y, M.universalProb (Nat.pair x y)` of a prefix-free method on
 `ℕ` is at most `1`. -/
 theorem IsPrefixFree.tsum_universalProb_pair_le_one {M : DescriptionMethod ℕ}
     (hM : M.IsPrefixFree) :
     (∑' x : ℕ, ∑' y : ℕ, M.universalProb (Nat.pair x y)) ≤ 1 := by
-  have hs := summable_universalProb_natPairSigma hM
-  calc ∑' x : ℕ, ∑' y : ℕ, M.universalProb (Nat.pair x y)
-      = ∑' xy : Σ _ : ℕ, ℕ, M.universalProb (Nat.pair xy.1 xy.2) :=
-        (hs.tsum_sigma' fun x => hM.summable_universalProb_pair x).symm
-    _ = ∑' z : ℕ, M.universalProb z := natPairSigmaEquiv.tsum_eq M.universalProb
-    _ = M.chaitinOmega := hM.tsum_universalProb_eq_chaitinOmega
-    _ ≤ 1 := hM.chaitinOmega_le_one
+  rw [← (summable_universalProb_natPair hM).tsum_prod' hM.summable_universalProb_pair]
+  exact ((Nat.pairEquiv.tsum_eq M.universalProb).trans
+    hM.tsum_universalProb_eq_chaitinOmega).trans_le hM.chaitinOmega_le_one
 
 /-- Shortest-program lower bound: `2⁻¹ ^ K_M(x) ≤ M.universalProb x` for every prefix-free
 method whenever `M.ecomplexity x ≠ ⊤`. -/
@@ -247,35 +217,20 @@ theorem isLowerSemicomputable_iff_nat_div_lt {α : Type*} [Primcodable α] {μ :
       REPred fun p : α × ℕ × ℕ =>
         match p with
         | (x, a, c) => (a : ℝ) / ((c + 1 : ℕ) : ℝ) < μ x := by
-  constructor
-  · intro h
-    have hf : Computable fun p : α × ℕ × ℕ => (p.1, p.2.1, (0 : ℕ), p.2.2) :=
-      Computable.pair Computable.fst
-        (Computable.pair (Computable.fst.comp Computable.snd)
-          (Computable.pair (Computable.const 0) (Computable.snd.comp Computable.snd)))
-    exact (h.comp hf).of_eq fun ⟨x, a, c⟩ => by simp
-  · intro hnat
-    have ha : Computable fun p : α × ℕ × ℕ × ℕ => p.2.1 :=
-      Computable.fst.comp Computable.snd
-    have hb : Computable fun p : α × ℕ × ℕ × ℕ => p.2.2.1 :=
-      Computable.fst.comp (Computable.snd.comp Computable.snd)
-    have hc : Computable fun p : α × ℕ × ℕ × ℕ => p.2.2.2 :=
-      Computable.snd.comp (Computable.snd.comp Computable.snd)
-    have hlt : Computable fun p : α × ℕ × ℕ × ℕ => decide (p.2.1 < p.2.2.1) :=
-      (ComputablePred.nat_lt ha hb).decide
-    have hsub : Computable fun p : α × ℕ × ℕ × ℕ => (p.1, p.2.1 - p.2.2.1, p.2.2.2) :=
-      Computable.pair Computable.fst (Computable.pair (Primrec.nat_sub.to_comp.comp ha hb) hc)
-    have hcond := Partrec.cond hlt (Computable.const ()).partrec (Partrec.comp hnat hsub)
-    refine hcond.dom_re.of_eq fun ⟨x, a, b, c⟩ => ?_
-    have hc_pos : (0 : ℝ) < ((c + 1 : ℕ) : ℝ) := Nat.cast_pos.mpr (Nat.succ_pos c)
-    rcases lt_or_ge a b with hab | hab
-    · simp only [hab, decide_true, Bool.cond_true]
-      exact ⟨fun _ =>
-        (div_neg_of_neg_of_pos (sub_neg.mpr (Nat.cast_lt.mpr hab)) hc_pos).trans_le (hnn x),
-        fun _ => trivial⟩
-    · simp only [not_lt.mpr hab, decide_false, Bool.cond_false]
-      exact ⟨fun ⟨h, _⟩ => by simpa [Nat.cast_sub hab] using h,
-        fun h => ⟨by simpa [Nat.cast_sub hab] using h, trivial⟩⟩
+  refine ⟨fun h => (h.comp (.pair .fst (.pair (Computable.fst.comp .snd)
+      (.pair (.const 0) (Computable.snd.comp .snd))))).of_eq fun ⟨_, _, _⟩ => by simp,
+    fun hnat => ?_⟩
+  have ha : Computable fun p : α × ℕ × ℕ × ℕ => p.2.1 := Computable.fst.comp .snd
+  have hb : Computable fun p : α × ℕ × ℕ × ℕ => p.2.2.1 :=
+    Computable.fst.comp (Computable.snd.comp .snd)
+  refine (Partrec.cond (Primrec.nat_lt.decide.to_comp.comp ha hb) (Computable.const ()).partrec
+    (hnat.comp (.pair .fst (.pair (Primrec.nat_sub.to_comp.comp ha hb)
+      (Computable.snd.comp (Computable.snd.comp .snd)))))).dom_re.of_eq fun ⟨x, a, b, c⟩ => ?_
+  rcases lt_or_ge a b with hab | hab
+  · simp only [hab, decide_true, Bool.cond_true]
+    exact ⟨fun _ => (div_neg_of_neg_of_pos (sub_neg.mpr (Nat.cast_lt.mpr hab))
+      (Nat.cast_pos.mpr (Nat.succ_pos c))).trans_le (hnn x), fun _ => trivial⟩
+  · simp [not_lt.mpr hab, Part.assert, Nat.cast_sub hab]
 
 /-- A function approximated monotonically from below by computable natural fractions `num x t /
 den x t` is lower semicomputable. -/
@@ -285,29 +240,19 @@ theorem isLowerSemicomputable_of_computable_monotone_tendsto {α : Type*} [Primc
     (hmono : ∀ x, Monotone fun t => (num x t : ℝ) / (den x t : ℝ))
     (htend : ∀ x, Tendsto (fun t => (num x t : ℝ) / (den x t : ℝ)) atTop (𝓝 (μ x))) :
     IsLowerSemicomputable μ := by
-  have ha : Computable fun qt : (α × ℕ × ℕ × ℕ) × ℕ => qt.1.2.1 :=
-    Computable.fst.comp (Computable.snd.comp Computable.fst)
-  have hb : Computable fun qt : (α × ℕ × ℕ × ℕ) × ℕ => qt.1.2.2.1 :=
-    Computable.fst.comp (Computable.snd.comp (Computable.snd.comp Computable.fst))
-  have hc1 : Computable fun qt : (α × ℕ × ℕ × ℕ) × ℕ => qt.1.2.2.2 + 1 :=
-    (Primrec.nat_add.comp Primrec.id (Primrec.const 1)).to_comp.comp
-      (Computable.snd.comp (Computable.snd.comp (Computable.snd.comp Computable.fst)))
-  have hD : Computable fun qt : (α × ℕ × ℕ × ℕ) × ℕ => den qt.1.1 qt.2 :=
-    hden.comp (Computable.fst.comp Computable.fst) Computable.snd
-  have hN : Computable fun qt : (α × ℕ × ℕ × ℕ) × ℕ => num qt.1.1 qt.2 :=
-    hnum.comp (Computable.fst.comp Computable.fst) Computable.snd
-  have hpred : ComputablePred
-      (Function.uncurry fun (q : α × ℕ × ℕ × ℕ) (t : ℕ) =>
-        q.2.1 * den q.1 t < num q.1 t * (q.2.2.2 + 1) + q.2.2.1 * den q.1 t) :=
-    ComputablePred.nat_lt (Primrec.nat_mul.to_comp.comp ha hD)
-      (Primrec.nat_add.to_comp.comp
-        (Primrec.nat_mul.to_comp.comp hN hc1)
-        (Primrec.nat_mul.to_comp.comp hb hD))
-  refine (ForMathlib.ComputablePred.rePred_exists hpred).of_eq fun ⟨x, a, b, c⟩ => ?_
-  have hc_pos : (0 : ℝ) < ((c + 1 : ℕ) : ℝ) := Nat.cast_pos.mpr (Nat.succ_pos c)
-  have hiff (t : ℕ) : a * den x t < num x t * (c + 1) + b * den x t ↔
-      ((a : ℝ) - (b : ℝ)) / ((c + 1 : ℕ) : ℝ) < (num x t : ℝ) / (den x t : ℝ) := by
-    rw [div_lt_div_iff₀ hc_pos (Nat.cast_pos.mpr (hpos x t)), sub_mul, sub_lt_iff_lt_add]
+  rw [isLowerSemicomputable_iff_nat_div_lt fun x =>
+    ge_of_tendsto' (htend x) fun t => by positivity]
+  have hpred : ComputablePred (Function.uncurry fun (q : α × ℕ × ℕ) (t : ℕ) =>
+        q.2.1 * den q.1 t < num q.1 t * (q.2.2 + 1)) :=
+    ComputablePred.nat_lt
+      (Primrec.nat_mul.to_comp.comp (Computable.fst.comp (Computable.snd.comp .fst))
+        (hden.comp (Computable.fst.comp .fst) .snd))
+      (Primrec.nat_mul.to_comp.comp (hnum.comp (Computable.fst.comp .fst) .snd)
+        (Computable.succ.comp (Computable.snd.comp (Computable.snd.comp .fst))))
+  refine (ForMathlib.ComputablePred.rePred_exists hpred).of_eq fun ⟨x, a, c⟩ => ?_
+  have hiff (t : ℕ) : a * den x t < num x t * (c + 1) ↔
+      (a : ℝ) / ((c + 1 : ℕ) : ℝ) < (num x t : ℝ) / (den x t : ℝ) := by
+    rw [div_lt_div_iff₀ (by positivity) (Nat.cast_pos.mpr (hpos x t))]
     exact_mod_cast Iff.rfl
   simp_rw [hiff]
   exact ⟨fun ⟨t, ht⟩ => ht.trans_le ((hmono x).ge_of_tendsto (htend x) t),
@@ -315,78 +260,33 @@ theorem isLowerSemicomputable_of_computable_monotone_tendsto {α : Type*} [Primc
 
 /-! ### Enumerating algorithmic probability of a prefix-free code -/
 
-private def codeProgramCand (c : Code) (k : ℕ) : Option (List Bool × ℕ) :=
-  (decode (α := List Bool × ℕ) k).bind fun qt =>
-    (Code.evaln qt.2 c (encode qt.1)).map fun y => (qt.1, y)
-
-private theorem primrec_codeProgramCand (c : Code) : Primrec (codeProgramCand c) := by
+private theorem primrec_prefixCand (c : Code) : Primrec (prefixCand c) := by
   have hev : Primrec fun qt : List Bool × ℕ => Code.evaln qt.2 c (encode qt.1) :=
-    Code.primrec_evaln.comp
-      (Primrec.pair (Primrec.pair Primrec.snd (Primrec.const c)) (Primrec.encode.comp Primrec.fst))
+    Code.primrec_evaln.comp ((Primrec.snd.pair (.const c)).pair (Primrec.encode.comp .fst))
   have hmap : Primrec fun qt : List Bool × ℕ =>
       (Code.evaln qt.2 c (encode qt.1)).map fun y => (qt.1, y) :=
-    Primrec.option_map hev (Primrec.pair (Primrec.fst.comp Primrec.fst) Primrec.snd)
-  exact (Primrec.option_bind Primrec.decode (hmap.comp Primrec.snd).to₂).of_eq fun _ => rfl
+    Primrec.option_map hev (Primrec.pair (Primrec.fst.comp .fst) .snd)
+  exact Primrec.option_bind .decode (hmap.comp .snd).to₂
 
-private def codeProgramTable (c : Code) (n : ℕ) : List (List Bool × ℕ) :=
-  Nat.distinctValues (codeProgramCand c) n
-
-private theorem primrec_codeProgramTable (c : Code) : Primrec (codeProgramTable c) := by
-  have h : Primrec₂ fun (_ : Unit) (k : ℕ) => codeProgramCand c k :=
-    Primrec₂.mk <| (primrec_codeProgramCand c).comp Primrec.snd
-  exact ((Primrec.distinctValues h).comp (Primrec.const ()) Primrec.id).of_eq fun _ => rfl
-
-private theorem codeProgramTable_prefix (c : Code) {m n : ℕ} (hmn : m ≤ n) :
-    codeProgramTable c m <+: codeProgramTable c n :=
-  Nat.distinctValues_prefix (codeProgramCand c) hmn
-
-private theorem mem_codeProgramTable_produces {c : Code} {n : ℕ} {q : List Bool} {y : ℕ}
-    (h : (q, y) ∈ codeProgramTable c n) : (ofCode c).Produces q y := by
-  obtain ⟨k, -, hk⟩ := Nat.mem_distinctValues.mp h
-  simp only [codeProgramCand, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hk
-  obtain ⟨⟨q', t⟩, _, y', hy', hpair⟩ := hk
-  cases hpair
+private theorem mem_prefixCand_table_produces {c : Code} {n : ℕ} {q : List Bool} {y : ℕ}
+    (h : (q, y) ∈ Nat.distinctValues (prefixCand c) n) : (ofCode c).Produces q y := by
+  obtain ⟨_, -, hk⟩ := Nat.mem_distinctValues.mp h
+  simp only [prefixCand, Option.bind_eq_some_iff, Option.map_eq_some_iff, Prod.mk.injEq] at hk
+  obtain ⟨⟨_, t⟩, -, _, hy', rfl, rfl⟩ := hk
   exact ofCode_produces_iff.mpr (Code.evaln_complete.mpr ⟨t, hy'⟩)
 
-private theorem produces_iff_exists_mem_codeProgramTable {c : Code} {q : List Bool} {y : ℕ} :
-    (ofCode c).Produces q y ↔ ∃ n, (q, y) ∈ codeProgramTable c n := by
-  constructor
-  · intro hprod
-    obtain ⟨t, ht⟩ := Code.evaln_complete.mp (ofCode_produces_iff.mp hprod)
-    refine ⟨encode (q, t) + 1, Nat.mem_distinctValues.mpr ⟨encode (q, t), Nat.lt_succ_self _, ?_⟩⟩
-    simp [codeProgramCand, Option.mem_def.mp ht]
-  · rintro ⟨n, hn⟩
-    exact mem_codeProgramTable_produces hn
+private theorem produces_iff_exists_mem_prefixCand_table {c : Code} {q : List Bool} {y : ℕ} :
+    (ofCode c).Produces q y ↔ ∃ n, (q, y) ∈ Nat.distinctValues (prefixCand c) n := by
+  refine ⟨fun hprod => ?_, fun ⟨_, hn⟩ => mem_prefixCand_table_produces hn⟩
+  obtain ⟨t, ht⟩ := Code.evaln_complete.mp (ofCode_produces_iff.mp hprod)
+  exact ⟨encode (q, t) + 1, Nat.mem_distinctValues.mpr ⟨encode (q, t), Nat.lt_succ_self _,
+    by simp [prefixCand, Option.mem_def.mp ht]⟩⟩
 
-private theorem nodup_map_fst_codeProgramTable (c : Code) (n : ℕ) :
-    ((codeProgramTable c n).map Prod.fst).Nodup := by
-  refine (Nat.nodup_distinctValues (codeProgramCand c) n).map_on fun a ha b hb heq => ?_
-  have ha' := ofCode_produces_iff.mp (mem_codeProgramTable_produces ha)
-  have hb' := ofCode_produces_iff.mp (mem_codeProgramTable_produces hb)
-  rw [heq] at ha'
-  exact Prod.ext heq (Part.mem_unique ha' hb')
-
-private theorem primrec_list_filter_fst {β : Type*} [Primcodable β]
-    (c : Code) (flt : β → ℕ → Bool) (hflt : Primrec₂ flt) :
-    Primrec fun bx : β × ℕ =>
-      ((codeProgramTable c bx.2).filter fun qy => flt bx.1 qy.2).map Prod.fst := by
-  have hitem : Primrec₂ fun (bx : β × ℕ) (qy : List Bool × ℕ) =>
-      if flt bx.1 qy.2 = true then [qy.1] else [] := by
-    have hp : PrimrecPred fun arg : (β × ℕ) × (List Bool × ℕ) =>
-        flt arg.1.1 arg.2.2 = true :=
-      Primrec.eq.comp
-        (hflt.comp (Primrec.fst.comp Primrec.fst) (Primrec.snd.comp Primrec.snd))
-        (Primrec.const true)
-    exact Primrec₂.mk <| Primrec.ite hp
-      (Primrec.list_cons.comp (Primrec.fst.comp Primrec.snd) (Primrec.const []))
-      (Primrec.const [])
-  have hflat : Primrec fun bx : β × ℕ =>
-      (codeProgramTable c bx.2).flatMap fun qy => if flt bx.1 qy.2 = true then [qy.1] else [] :=
-    Primrec.list_flatMap ((primrec_codeProgramTable c).comp Primrec.snd) hitem
-  refine hflat.of_eq fun bx => ?_
-  induction codeProgramTable c bx.2 with
-  | nil => simp
-  | cons hd tl ih => by_cases h : flt bx.1 hd.2 = true <;> simp [h, ih]
+private theorem nodup_map_fst_prefixCand_table (c : Code) (n : ℕ) :
+    ((Nat.distinctValues (prefixCand c) n).map Prod.fst).Nodup :=
+  (Nat.nodup_distinctValues (prefixCand c) n).map_on fun _ ha _ hb heq =>
+    Prod.ext heq <|
+      (mem_prefixCand_table_produces ha).unique (heq ▸ mem_prefixCand_table_produces hb)
 
 /-- Maximum length among a finite list of binary codewords. -/
 @[expose] def codeMaxLen (L : List (List Bool)) : ℕ :=
@@ -396,52 +296,24 @@ private theorem primrec_list_filter_fst {β : Type*} [Primcodable β]
 @[expose] def codeScaledSum (L : List (List Bool)) : ℕ :=
   (L.map fun w => 2 ^ (codeMaxLen L - w.length)).sum
 
-theorem primrec_codeMaxLen : Primrec codeMaxLen := by
-  have hmap : Primrec fun L : List (List Bool) => L.map List.length :=
-    Primrec.list_map Primrec.id (Primrec.list_length.comp Primrec.snd).to₂
-  have hmax : Primrec₂ fun (_ : List (List Bool)) (mn : ℕ × ℕ) => max mn.1 mn.2 :=
-    Primrec₂.mk <|
-      Primrec.nat_max.comp (Primrec.fst.comp Primrec.snd) (Primrec.snd.comp Primrec.snd)
-  exact (Primrec.list_foldl hmap (Primrec.const 0) hmax).of_eq fun _ => rfl
+theorem primrec_codeMaxLen : Primrec codeMaxLen :=
+  Primrec.list_foldl (Primrec.list_map .id (Primrec.list_length.comp .snd).to₂) (.const 0)
+    (Primrec.nat_max.comp (Primrec.fst.comp .snd) (Primrec.snd.comp .snd)).to₂
 
-theorem primrec_codeScaledSum : Primrec codeScaledSum := by
-  have hel : Primrec₂ fun (L : List (List Bool)) (w : List Bool) =>
-      2 ^ (codeMaxLen L - w.length) :=
-    Primrec₂.mk <| primrec_two_pow.comp
-      (Primrec.nat_sub.comp (primrec_codeMaxLen.comp Primrec.fst)
-        (Primrec.list_length.comp Primrec.snd))
-  exact (Primrec.list_sum (Primrec.list_map Primrec.id hel)).of_eq fun _ => rfl
-
-private theorem natCast_sum_two_pow_sub_length (m : ℕ) (L : List (List Bool))
-    (hle : ∀ w ∈ L, w.length ≤ m) :
-    ((L.map fun w : List Bool => (2 : ℕ) ^ (m - w.length)).sum : ℝ) =
-      (L.map fun w : List Bool => (2 : ℝ)⁻¹ ^ w.length).sum * (2 : ℝ) ^ m := by
-  induction L with
-  | nil => simp
-  | cons a rest ih =>
-    have ha' : (2 : ℝ) ^ (m - a.length) = (2 : ℝ)⁻¹ ^ a.length * (2 : ℝ) ^ m :=
-      calc (2 : ℝ) ^ (m - a.length)
-          = (2 : ℝ)⁻¹ ^ a.length * ((2 : ℝ) ^ (m - a.length) * (2 : ℝ) ^ a.length) := by
-            rw [mul_left_comm, ← mul_pow, inv_mul_cancel₀ two_ne_zero, one_pow, mul_one]
-        _ = (2 : ℝ)⁻¹ ^ a.length * (2 : ℝ) ^ m := by
-            rw [pow_sub_mul_pow (2 : ℝ) (hle a List.mem_cons_self)]
-    simp only [List.map_cons, List.sum_cons, Nat.cast_add, Nat.cast_pow, Nat.cast_ofNat, add_mul,
-      ha', ih fun w hw => hle w (List.mem_cons_of_mem a hw)]
+theorem primrec_codeScaledSum : Primrec codeScaledSum :=
+  Primrec.list_sum <| Primrec.list_map .id <| Primrec₂.mk <| primrec_two_pow.comp <|
+    Primrec.nat_sub.comp (primrec_codeMaxLen.comp .fst) (Primrec.list_length.comp .snd)
 
 /-- Casting `codeScaledSum L` to `ℝ` equals the dyadic Kraft sum of `L` scaled by
 `2 ^ codeMaxLen L`. -/
 theorem natCast_codeScaledSum (L : List (List Bool)) :
     (codeScaledSum L : ℝ) =
-      (L.map fun w : List Bool => (2 : ℝ)⁻¹ ^ w.length).sum * (2 : ℝ) ^ codeMaxLen L :=
-  natCast_sum_two_pow_sub_length (codeMaxLen L) L fun _ hw =>
-    List.mem_le_foldl_max (List.mem_map_of_mem hw)
-
-private theorem codeScaledSum_cast (L : List (List Bool)) :
-    (codeScaledSum L : ℝ) / ((2 ^ codeMaxLen L : ℕ) : ℝ) =
-      (L.map fun w : List Bool => (2 : ℝ)⁻¹ ^ w.length).sum := by
-  have hcast : ((2 ^ codeMaxLen L : ℕ) : ℝ) = (2 : ℝ) ^ codeMaxLen L := by push_cast; rfl
-  rw [hcast, div_eq_iff (by positivity)]
-  exact natCast_codeScaledSum L
+      (L.map fun w : List Bool => (2 : ℝ)⁻¹ ^ w.length).sum * (2 : ℝ) ^ codeMaxLen L := by
+  rw [codeScaledSum, Nat.cast_list_sum, List.map_map, ← List.sum_map_mul_right]
+  refine congrArg List.sum <| List.map_congr_left fun w hw => ?_
+  have hle : w.length ≤ codeMaxLen L := List.mem_le_foldl_max (List.mem_map_of_mem hw)
+  rw [Function.comp_apply, Nat.cast_pow, Nat.cast_ofNat, inv_pow, inv_mul_eq_div,
+    eq_div_iff (by positivity), pow_sub_mul_pow _ hle]
 
 private theorem isLowerSemicomputable_code_filtered {β : Type*} [Primcodable β]
     {c : Code} (hpf : (ofCode c).IsPrefixFree)
@@ -449,97 +321,66 @@ private theorem isLowerSemicomputable_code_filtered {β : Type*} [Primcodable β
     IsLowerSemicomputable fun b : β =>
       ∑' p : {p : List Bool // ∃ y, (ofCode c).Produces p y ∧ flt b y = true},
         (2 : ℝ)⁻¹ ^ p.val.length := by
+  classical
   let L : β → ℕ → List (List Bool) := fun b n =>
-    ((codeProgramTable c n).filter fun qy => flt b qy.2).map Prod.fst
+    ((Nat.distinctValues (prefixCand c) n).filter fun qy => decide (flt b qy.2 = true)).map Prod.fst
+  have hR : PrimrecRel fun (qy : List Bool × ℕ) (b : β) => flt b qy.2 = true :=
+    Primrec.eq.comp (hflt.comp .snd (Primrec.snd.comp .fst)) (.const true)
   have hL : Primrec fun bx : β × ℕ => L bx.1 bx.2 :=
-    primrec_list_filter_fst c flt hflt
-  let num : β → ℕ → ℕ := fun b n => codeScaledSum (L b n)
-  let den : β → ℕ → ℕ := fun b n => 2 ^ codeMaxLen (L b n)
-  have hnum : Computable₂ num := (primrec_codeScaledSum.comp hL).to_comp.to₂
-  have hpow : Primrec fun W : List (List Bool) => 2 ^ codeMaxLen W :=
-    primrec_two_pow.comp primrec_codeMaxLen
-  have hden : Computable₂ den := (hpow.comp hL).to_comp.to₂
-  have hpos : ∀ b n, 0 < den b n := fun b n => Nat.two_pow_pos _
-  have hval : ∀ b n,
-      (num b n : ℝ) / (den b n : ℝ) =
-        ((L b n).map fun w : List Bool => (2 : ℝ)⁻¹ ^ w.length).sum :=
-    fun b n => codeScaledSum_cast (L b n)
-  have hmono (b : β) : Monotone fun n => (num b n : ℝ) / (den b n : ℝ) := fun m n hmn => by
-    obtain ⟨t, ht⟩ := codeProgramTable_prefix c hmn
-    have ⟨tail, htail⟩ : L b m <+: L b n := by
-      dsimp only [L]
-      rw [← ht, List.filter_append, List.map_append]
-      exact List.prefix_append _ _
-    simp only [hval, ← htail, List.map_append, List.sum_append, le_add_iff_nonneg_right]
-    exact List.sum_nonneg fun _ hr => by
-      obtain ⟨_, _, rfl⟩ := List.mem_map.mp hr
-      positivity
-  have htend : ∀ b, Tendsto (fun n => (num b n : ℝ) / (den b n : ℝ)) atTop
-      (𝓝 (∑' p : {p : List Bool // ∃ y, (ofCode c).Produces p y ∧ flt b y = true},
-        (2 : ℝ)⁻¹ ^ p.val.length)) := by
-    intro b
-    let S := {p : List Bool // ∃ y, (ofCode c).Produces p y ∧ flt b y = true}
-    let embS : S → (ofCode c).haltingSet :=
-      fun p => ⟨p.val, p.property.choose, p.property.choose_spec.1⟩
-    have hembS : Function.Injective embS := fun _ _ h =>
-      Subtype.ext (congrArg (fun z : (ofCode c).haltingSet => z.val) h)
-    have hs : Summable fun p : S => (2 : ℝ)⁻¹ ^ p.val.length :=
-      hpf.summable_two_inv_pow_length.comp_injective hembS
-    have hsub_fin : ∀ n, ((L b n).toFinset : Set (List Bool)) ⊆
-        {p : List Bool | ∃ y, (ofCode c).Produces p y ∧ flt b y = true} := by
-      intro n w hw
-      rw [Finset.mem_coe, List.mem_toFinset] at hw
-      obtain ⟨⟨q, y⟩, hmem, rfl⟩ := List.mem_map.mp hw
-      rw [List.mem_filter] at hmem
-      exact ⟨y, mem_codeProgramTable_produces hmem.1, hmem.2⟩
-    have hsum_eq : ∀ n, (num b n : ℝ) / (den b n : ℝ) =
+    Primrec.list_map
+      (hR.listFilter.comp
+        (((Primrec.distinctValues (f := fun (_ : Unit) => prefixCand c)
+          (Primrec₂.mk ((primrec_prefixCand c).comp .snd))).comp (.const ()) .id).comp .snd)
+        .fst)
+      (Primrec.fst.comp .snd).to₂
+  have hsum_eq (b : β) (n : ℕ) :
+      (codeScaledSum (L b n) : ℝ) / ((2 ^ codeMaxLen (L b n) : ℕ) : ℝ) =
         ∑ w ∈ (L b n).toFinset, (2 : ℝ)⁻¹ ^ w.length := by
-      intro n
-      rw [hval b n]
-      have hnodup : (L b n).Nodup := by
-        dsimp only [L]
-        refine (nodup_map_fst_codeProgramTable c n).sublist ?_
-        exact List.Sublist.map Prod.fst List.filter_sublist
-      exact (List.sum_toFinset (fun w : List Bool => (2 : ℝ)⁻¹ ^ w.length) hnodup).symm
-    have hle_tsum : ∀ n, (num b n : ℝ) / (den b n : ℝ) ≤
-        ∑' p : S, (2 : ℝ)⁻¹ ^ p.val.length := by
-      intro n
-      rw [hsum_eq n]
-      classical
-      let fEmbed : {w : List Bool // w ∈ (L b n).toFinset} ↪ S :=
-        ⟨fun x => ⟨x.val, hsub_fin n x.property⟩,
-          fun _ _ h => Subtype.ext (congrArg (fun z : S => z.val) h)⟩
-      let F : Finset S := (L b n).toFinset.attach.map fEmbed
-      have hF : ∑ p ∈ F, (2 : ℝ)⁻¹ ^ p.val.length =
-          ∑ w ∈ (L b n).toFinset, (2 : ℝ)⁻¹ ^ w.length := by
-        rw [Finset.sum_map]
-        exact Finset.sum_attach (L b n).toFinset fun w => (2 : ℝ)⁻¹ ^ w.length
-      rw [← hF]
-      exact hs.sum_le_tsum F fun _ _ => by positivity
-    rw [Metric.tendsto_atTop]
-    intro ε hε
-    obtain ⟨F₀, hF₀⟩ : ∃ F₀ : Finset S, (∑' p : S, (2 : ℝ)⁻¹ ^ p.val.length) - ε <
-        ∑ p ∈ F₀, (2 : ℝ)⁻¹ ^ p.val.length := by
-      by_contra! hall
-      linarith [hs.tsum_le_of_sum_le hall]
-    have hex_n : ∀ p : S, ∃ n, p.val ∈ L b n := fun ⟨p, y, hp, hy⟩ =>
-      let ⟨n, hn⟩ := produces_iff_exists_mem_codeProgramTable.mp hp
-      ⟨n, List.mem_map.mpr ⟨(p, y), List.mem_filter.mpr ⟨hn, hy⟩, rfl⟩⟩
-    classical
-    refine ⟨F₀.sup fun p => Nat.find (hex_n p), fun n hn => ?_⟩
-    have hsub : F₀.image Subtype.val ⊆ (L b n).toFinset :=
-      Finset.image_subset_iff.mpr fun p hpF => by
-        obtain ⟨t, ht⟩ := codeProgramTable_prefix c ((Finset.le_sup hpF).trans hn)
-        have hm := Nat.find_spec (hex_n p)
-        dsimp only [L] at hm ⊢
-        exact List.mem_toFinset.mpr (by simp [← ht, List.filter_append, hm])
-    have hle_approx : ∑ p ∈ F₀, (2 : ℝ)⁻¹ ^ p.val.length ≤ (num b n : ℝ) / (den b n : ℝ) := by
-      rw [← Finset.sum_image (f := fun w : List Bool => (2 : ℝ)⁻¹ ^ w.length)
-        fun _ _ _ _ h => Subtype.ext h, hsum_eq n]
-      exact Finset.sum_le_sum_of_subset_of_nonneg hsub fun _ _ _ => by positivity
-    rw [Real.dist_eq, abs_lt]
-    constructor <;> linarith [hle_tsum n]
-  exact isLowerSemicomputable_of_computable_monotone_tendsto hnum hden hpos hmono htend
+    rw [Nat.cast_pow, Nat.cast_ofNat, div_eq_iff (by positivity), natCast_codeScaledSum,
+      List.sum_toFinset _ ((nodup_map_fst_prefixCand_table c n).sublist
+        (List.filter_sublist.map Prod.fst))]
+  have hL_mono {b : β} {m n : ℕ} (hmn : m ≤ n) : (L b m).toFinset ⊆ (L b n).toFinset :=
+    fun _ hw => List.mem_toFinset.mpr <|
+      (((Nat.distinctValues_prefix (prefixCand c) hmn).sublist.filter _).map Prod.fst).subset
+        (List.mem_toFinset.mp hw)
+  have hmono (b : β) : Monotone fun n =>
+      (codeScaledSum (L b n) : ℝ) / ((2 ^ codeMaxLen (L b n) : ℕ) : ℝ) := fun m n hmn =>
+    ((hsum_eq b m).trans_le (Finset.sum_le_sum_of_subset_of_nonneg (hL_mono hmn)
+      fun _ _ _ => by positivity)).trans_eq (hsum_eq b n).symm
+  refine isLowerSemicomputable_of_computable_monotone_tendsto
+    (num := fun b n => codeScaledSum (L b n)) (den := fun b n => 2 ^ codeMaxLen (L b n))
+    (primrec_codeScaledSum.comp hL).to_comp.to₂
+    ((primrec_two_pow.comp primrec_codeMaxLen).comp hL).to_comp.to₂
+    (fun _ _ => Nat.two_pow_pos _) hmono fun b => ?_
+  let P : Set (List Bool) := {p | ∃ y, (ofCode c).Produces p y ∧ flt b y = true}
+  have hs : Summable fun p : P => (2 : ℝ)⁻¹ ^ p.val.length :=
+    hpf.summable_two_inv_pow_length.comp_injective
+      (i := fun p : P =>
+        (⟨p.val, p.property.choose, p.property.choose_spec.1⟩ : (ofCode c).haltingSet))
+      fun _ _ h => Subtype.ext (Subtype.mk.inj h)
+  have hsub (n : ℕ) : ∀ w ∈ (L b n).toFinset, w ∈ P := fun _ hw => by
+    obtain ⟨⟨_, y⟩, hmem, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hw)
+    exact ⟨y, mem_prefixCand_table_produces (List.mem_filter.mp hmem).1,
+      of_decide_eq_true (List.mem_filter.mp hmem).2⟩
+  refine tendsto_atTop_isLUB (hmono b) ⟨?_, fun M hM => ?_⟩
+  · rintro _ ⟨n, rfl⟩
+    exact ((hsum_eq b n).trans
+      (Finset.sum_subtype_of_mem
+        (fun w : List Bool => (2 : ℝ)⁻¹ ^ w.length) (hsub n)).symm).trans_le
+      (hs.sum_le_tsum _ fun _ _ => by positivity)
+  · have hex_n (p : P) : ∃ n, p.val ∈ L b n :=
+      let ⟨y, hp, hy⟩ := p.property
+      let ⟨n, hn⟩ := produces_iff_exists_mem_prefixCand_table.mp hp
+      ⟨n, List.mem_map.mpr ⟨(p.val, y), List.mem_filter.mpr ⟨hn, decide_eq_true hy⟩, rfl⟩⟩
+    refine hs.tsum_le_of_sum_le fun F => ?_
+    let n := F.sup fun p => Nat.find (hex_n p)
+    exact ((Finset.sum_le_sum_of_subset_of_nonneg (t := (L b n).toFinset.subtype (· ∈ P))
+      (fun p hp => Finset.mem_subtype.mpr <|
+        hL_mono (Finset.le_sup (f := fun p => Nat.find (hex_n p)) hp)
+          (List.mem_toFinset.mpr (Nat.find_spec (hex_n p))))
+      fun _ _ _ => by positivity).trans_eq
+      (Finset.sum_subtype_of_mem (fun w : List Bool => (2 : ℝ)⁻¹ ^ w.length) (hsub n))).trans
+      (hsum_eq b n ▸ hM ⟨n, rfl⟩)
 
 /-- Algorithmic probability `M.universalProb` is lower semicomputable for every prefix-free
 description method with a partial recursive evaluator. -/
@@ -548,96 +389,55 @@ theorem isLowerSemicomputable_universalProb_of_partrec_eval {α : Type*} [Primco
     (heval : Partrec eval) (hprod : ∀ p x, M.Produces p x ↔ x ∈ eval p) :
     IsLowerSemicomputable M.universalProb := by
   obtain ⟨c, hc⟩ := Code.exists_code.mp heval
-  have hcode_eq : ∀ p y, (ofCode c).Produces p y ↔ ∃ x, y = encode x ∧ M.Produces p x := by
-    intro p y
-    rw [ofCode_produces_iff, hc]
-    simp only [Part.coe_some, Part.bind_some, Part.mem_map_iff, encodek, hprod]
-    exact ⟨fun ⟨x, hx, hxy⟩ => ⟨x, hxy.symm, hx⟩, fun ⟨x, hxy, hx⟩ => ⟨x, hx, hxy.symm⟩⟩
-  have hpf_c : (ofCode c).IsPrefixFree :=
-    hM.anti fun p ⟨y, hy⟩ =>
-      let ⟨x, _, hx⟩ := (hcode_eq p y).mp hy
-      ⟨x, hx⟩
-  have hflt : Primrec₂ fun (x : α) (y : ℕ) => decide (y = encode x) :=
-    Primrec₂.mk (Primrec.eq.comp Primrec.snd (Primrec.encode.comp Primrec.fst)).decide
-  refine (isLowerSemicomputable_code_filtered hpf_c hflt).of_eq fun ⟨x, a, b, c_den⟩ => ?_
-  have heq : M.universalProb x =
-      ∑' p : {p : List Bool // ∃ y, (ofCode c).Produces p y ∧ decide (y = encode x) = true},
-        (2 : ℝ)⁻¹ ^ p.val.length := by
-    let e : {p : List Bool // M.Produces p x} ≃
-        {p : List Bool // ∃ y, (ofCode c).Produces p y ∧ decide (y = encode x) = true} :=
-      { toFun p := ⟨p.val, encode x, (hcode_eq p.val (encode x)).mpr ⟨x, rfl, p.property⟩, by simp⟩
-        invFun p := ⟨p.val, by
-          obtain ⟨y, hy, hyx⟩ := p.property
-          obtain ⟨x', rfl, hx'⟩ := (hcode_eq p.val y).mp hy
-          simp only [decide_eq_true_eq] at hyx
-          rwa [encode_injective hyx] at hx'⟩
-        left_inv _ := rfl
-        right_inv _ := rfl }
-    exact e.tsum_eq fun p => (2 : ℝ)⁻¹ ^ p.val.length
-  change _ ↔ ((a : ℝ) - (b : ℝ)) / ((c_den + 1 : ℕ) : ℝ) < M.universalProb x
-  rw [heq]
+  have hcode_eq (p : List Bool) (y : ℕ) :
+      (ofCode c).Produces p y ↔ ∃ x, M.Produces p x ∧ encode x = y := by
+    simp only [ofCode_produces_iff, hc, Part.coe_some, Part.bind_some, Part.mem_map_iff, encodek,
+      hprod]
+  refine (isLowerSemicomputable_code_filtered (flt := fun (x : α) (y : ℕ) => decide (y = encode x))
+    (hM.anti fun p ⟨y, hy⟩ =>
+      let ⟨x, hx, _⟩ := (hcode_eq p y).mp hy
+      ⟨x, hx⟩)
+    (Primrec₂.mk (Primrec.eq.comp .snd (Primrec.encode.comp .fst)).decide)).of_eq
+    fun ⟨x, a, b, d⟩ => by
+      refine (congrArg (fun r => ((a : ℝ) - (b : ℝ)) / ((d + 1 : ℕ) : ℝ) < r) ?_).to_iff
+      exact ((Equiv.subtypeEquivRight (p := fun p => M.Produces p x) fun p => by
+        simp only [decide_eq_true_eq, hcode_eq, exists_eq_right, encode_injective.eq_iff]).tsum_eq
+          fun p => (2 : ℝ)⁻¹ ^ p.val.length).symm
 
 /-- `universalPrefix.universalProb` is lower semicomputable. -/
 theorem isLowerSemicomputable_universalProb_universalPrefix :
-    IsLowerSemicomputable universalPrefix.universalProb := by
-  obtain ⟨eval, heval, hprod⟩ := isPartrec_universalPrefix
-  exact isLowerSemicomputable_universalProb_of_partrec_eval
-    isPrefixFree_universalPrefix heval hprod
+    IsLowerSemicomputable universalPrefix.universalProb :=
+  let ⟨_, heval, hprod⟩ := isPartrec_universalPrefix
+  isLowerSemicomputable_universalProb_of_partrec_eval isPrefixFree_universalPrefix heval hprod
 
 /-- `universalPrefixBits.universalProb` is lower semicomputable. -/
 theorem isLowerSemicomputable_universalProb_universalPrefixBits :
     IsLowerSemicomputable universalPrefixBits.universalProb := by
   obtain ⟨eval, heval, hprod⟩ := isPartrec_universalPrefix
-  let evalB : List Bool →. List Bool := fun p =>
-    (eval p).map fun n => (decode (α := List Bool) n).getD []
-  have hevalB : Partrec evalB := by
-    have hdec : Computable fun n : ℕ => (decode (α := List Bool) n).getD [] :=
-      Computable.option_getD Computable.decode (Computable.const [])
-    exact heval.map (hdec.comp Computable.snd).to₂
-  have hprodB : ∀ p x, universalPrefixBits.Produces p x ↔ x ∈ evalB p := by
-    intro p x
-    rw [universalPrefixBits, map_produces_iff]
-    rw [show x ∈ evalB p ↔ ∃ n, n ∈ eval p ∧ (decode (α := List Bool) n).getD [] = x from
-      Part.mem_map_iff _]
-    exact exists_congr fun n => and_congr (hprod p n) Iff.rfl
-  exact isLowerSemicomputable_universalProb_of_partrec_eval
-    isPrefixFree_universalPrefixBits hevalB hprodB
+  refine isLowerSemicomputable_universalProb_of_partrec_eval isPrefixFree_universalPrefixBits
+    (heval.map ((Computable.option_getD .decode (.const [])).comp .snd).to₂) fun p x => ?_
+  simp only [universalPrefixBits, map_produces_iff, Part.mem_map_iff, hprod]
 
 private noncomputable def marginalSigmaEquiv (x : ℕ) :
     (y : ℕ) × {p : List Bool // universalPrefix.Produces p (Nat.pair x y)} ≃
-      {p : List Bool // ∃ z, universalPrefix.Produces p z ∧ z.unpair.1 = x} where
-  toFun yp := ⟨yp.2.val, Nat.pair x yp.1, yp.2.property, by simp⟩
-  invFun p := ⟨p.property.choose.unpair.2, p.val, by
-    have hz := p.property.choose_spec
-    have heq : Nat.pair x p.property.choose.unpair.2 = p.property.choose :=
-      (congrArg (Nat.pair · _) hz.2.symm).trans (Nat.pair_unpair _)
-    rw [heq]
-    exact hz.1⟩
-  left_inv yp := by
-    rcases yp with ⟨y, ⟨p, hp⟩⟩
-    have hz : (⟨Nat.pair x y, hp, by simp⟩ :
-        ∃ z, universalPrefix.Produces p z ∧ z.unpair.1 = x).choose = Nat.pair x y :=
-      (hp.unique
-        (⟨Nat.pair x y, hp, by simp⟩ :
-          ∃ z, universalPrefix.Produces p z ∧ z.unpair.1 = x).choose_spec.1).symm
-    have hy : (⟨Nat.pair x y, hp, by simp⟩ :
-        ∃ z, universalPrefix.Produces p z ∧ z.unpair.1 = x).choose.unpair.2 = y := by
-      rw [hz, Nat.unpair_pair]
-    exact sigma_subtype_ext (P := fun y p => universalPrefix.Produces p (Nat.pair x y)) hy
-  right_inv _ := rfl
+      {p : List Bool // ∃ z, universalPrefix.Produces p z ∧ z.unpair.1 = x} :=
+  Equiv.ofBijective (fun yp => ⟨yp.2.val, Nat.pair x yp.1, yp.2.property, by simp⟩)
+    ⟨fun ⟨_, _, h₁⟩ ⟨_, _, h₂⟩ heq => by
+      cases Subtype.mk.inj heq
+      cases (Prod.mk.inj (Nat.pairEquiv.injective (h₁.unique h₂))).2
+      rfl,
+    fun ⟨p, z, hz, hzx⟩ => ⟨⟨z.unpair.2, p, by rwa [← hzx, Nat.pair_unpair]⟩, rfl⟩⟩
 
 /-- Joint summability of `2⁻¹ ^ |p|` over pairs `(y, p)` where `universalPrefix` produces
 `Nat.pair x y`. -/
 theorem summable_universalPrefix_produces_pair (x : ℕ) :
     Summable (fun ⟨_, p, _⟩ => (2 : ℝ)⁻¹ ^ p.length :
-      (y : ℕ) × {p : List Bool // universalPrefix.Produces p (Nat.pair x y)} → ℝ) := by
-  let emb : {p : List Bool // ∃ z, universalPrefix.Produces p z ∧ z.unpair.1 = x} →
-      universalPrefix.haltingSet :=
-    fun p => ⟨p.val, p.property.choose, p.property.choose_spec.1⟩
-  have hemb : Function.Injective emb := fun _ _ h =>
-    Subtype.ext (congrArg (fun z : universalPrefix.haltingSet => z.val) h)
-  exact (Equiv.summable_iff (marginalSigmaEquiv x)).mpr
-    (isPrefixFree_universalPrefix.summable_two_inv_pow_length.comp_injective hemb)
+      (y : ℕ) × {p : List Bool // universalPrefix.Produces p (Nat.pair x y)} → ℝ) :=
+  (Equiv.summable_iff (marginalSigmaEquiv x)).mpr <|
+    isPrefixFree_universalPrefix.summable_two_inv_pow_length.comp_injective
+      (i := fun p : {p : List Bool // ∃ z, universalPrefix.Produces p z ∧ z.unpair.1 = x} =>
+        (⟨p.val, p.property.choose, p.property.choose_spec.1⟩ : universalPrefix.haltingSet))
+      fun _ _ h => Subtype.ext (Subtype.mk.inj h)
 
 /-- The marginal semimeasure `x ↦ ∑' y, universalPrefix.universalProb (Nat.pair x y)` is lower
 semicomputable. -/
@@ -645,85 +445,23 @@ theorem isLowerSemicomputable_universalProb_marginal :
     IsLowerSemicomputable fun x : ℕ =>
       ∑' y : ℕ, universalPrefix.universalProb (Nat.pair x y) := by
   obtain ⟨c, hc⟩ := isPartrec_universalPrefix.exists_produces_iff
-  have hpf : (ofCode c).IsPrefixFree :=
-    isPrefixFree_universalPrefix.anti fun p ⟨y, hy⟩ => ⟨y, (hc p y).mpr hy⟩
-  have hflt : Primrec₂ fun (x z : ℕ) => decide (z.unpair.1 = x) :=
-    Primrec₂.mk
-      (Primrec.eq.comp (Primrec.fst.comp (Primrec.unpair.comp Primrec.snd)) Primrec.fst).decide
-  refine (isLowerSemicomputable_code_filtered hpf hflt).of_eq fun ⟨x, a, b, c_den⟩ => ?_
-  have heq :
-      ∑' y : ℕ, universalPrefix.universalProb (Nat.pair x y) =
-        ∑' p : {p : List Bool // ∃ z, (ofCode c).Produces p z ∧
-          decide (z.unpair.1 = x) = true}, (2 : ℝ)⁻¹ ^ p.val.length := by
-    let e0 :
-        {p : List Bool // ∃ z, universalPrefix.Produces p z ∧ z.unpair.1 = x} ≃
-          {p : List Bool // ∃ z, (ofCode c).Produces p z ∧ decide (z.unpair.1 = x) = true} :=
-      { toFun p := ⟨p.val, p.property.choose, (hc _ _).mp p.property.choose_spec.1,
-          by simp [p.property.choose_spec.2]⟩
-        invFun p := ⟨p.val, p.property.choose, (hc _ _).mpr p.property.choose_spec.1,
-          by simpa using p.property.choose_spec.2⟩
-        left_inv _ := rfl
-        right_inv _ := rfl }
-    let e : (y : ℕ) ×
-        {p : List Bool // universalPrefix.Produces p (Nat.pair x y)} ≃
-          {p : List Bool // ∃ z, (ofCode c).Produces p z ∧ decide (z.unpair.1 = x) = true} :=
-      (marginalSigmaEquiv x).trans e0
-    have hs_prog : ∀ y : ℕ,
-        Summable fun p : {p : List Bool // universalPrefix.Produces p (Nat.pair x y)} =>
-          (2 : ℝ)⁻¹ ^ p.val.length :=
-      fun _ => isPrefixFree_universalPrefix.summable_universalProb_program _
-    calc ∑' y : ℕ, universalPrefix.universalProb (Nat.pair x y)
-        = ∑' yp : (y : ℕ) × {p : List Bool // universalPrefix.Produces p (Nat.pair x y)},
-            (2 : ℝ)⁻¹ ^ yp.2.val.length :=
-          ((summable_universalPrefix_produces_pair x).tsum_sigma' hs_prog).symm
-      _ = ∑' p : {p : List Bool // ∃ z, (ofCode c).Produces p z ∧
-            decide (z.unpair.1 = x) = true}, (2 : ℝ)⁻¹ ^ p.val.length :=
-          e.tsum_eq fun p => (2 : ℝ)⁻¹ ^ p.val.length
-  change _ ↔ ((a : ℝ) - (b : ℝ)) / ((c_den + 1 : ℕ) : ℝ) <
-      ∑' y : ℕ, universalPrefix.universalProb (Nat.pair x y)
-  rw [heq]
+  refine (isLowerSemicomputable_code_filtered (flt := fun (x z : ℕ) => decide (z.unpair.1 = x))
+    (isPrefixFree_universalPrefix.anti fun p ⟨y, hy⟩ => ⟨y, (hc p y).mpr hy⟩)
+    (Primrec₂.mk (Primrec.eq.comp (Primrec.fst.comp (Primrec.unpair.comp .snd)) .fst).decide)).of_eq
+    fun ⟨x, a, b, d⟩ => by
+      refine (congrArg (fun r => ((a : ℝ) - (b : ℝ)) / ((d + 1 : ℕ) : ℝ) < r) ?_).to_iff
+      exact (((summable_universalPrefix_produces_pair x).tsum_sigma'
+        fun _ => isPrefixFree_universalPrefix.summable_universalProb_program _).symm.trans <|
+        ((marginalSigmaEquiv x).trans (Equiv.subtypeEquivRight fun p => by
+          simp only [decide_eq_true_eq, hc])).tsum_eq fun p => (2 : ℝ)⁻¹ ^ p.val.length).symm
 
 /-! ### Levin's coding theorem -/
 
 private theorem two_inv_pow_rePred {α : Type*} [Primcodable α] {μ : α → ℝ}
-    (hμ : IsLowerSemicomputable μ) : REPred fun p : α × ℕ => (2 : ℝ)⁻¹ ^ (p.2 + 1) < μ p.1 := by
-  have hpow : Primrec fun n : ℕ => 2 ^ (n + 1) - 1 :=
-    Primrec.nat_sub.comp ((Primrec₂.unpaired'.1 Nat.Primrec.pow).comp (Primrec.const 2)
-      (Primrec.nat_add.comp Primrec.id (Primrec.const 1))) (Primrec.const 1)
-  have hf : Computable fun p : α × ℕ => (p.1, (1 : ℕ), (0 : ℕ), 2 ^ (p.2 + 1) - 1) :=
-    Computable.pair Computable.fst
-      (Computable.pair (Computable.const 1)
-        (Computable.pair (Computable.const 0) (hpow.to_comp.comp Computable.snd)))
-  refine (hμ.comp hf).of_eq fun ⟨x, k⟩ => ?_
-  have hpos : 1 ≤ 2 ^ (k + 1) := Nat.one_le_pow _ _ (by omega)
-  have hsub : ((2 ^ (k + 1) - 1 + 1 : ℕ) : ℝ) = (2 : ℝ) ^ (k + 1) := by
-    rw [Nat.sub_add_cancel hpos]
-    push_cast
-    rfl
-  dsimp only
-  rw [Nat.cast_one, Nat.cast_zero, sub_zero, hsub, one_div, inv_pow]
-
-private theorem sum_Icc_two_inv_pow_eq (k₀ m : ℕ) :
-    ∑ k ∈ Finset.Icc k₀ (k₀ + m), (2 : ℝ)⁻¹ ^ (k + 2) =
-      (2 : ℝ)⁻¹ ^ (k₀ + 1) - (2 : ℝ)⁻¹ ^ (k₀ + m + 2) := by
-  induction m with
-  | zero =>
-    simp [pow_succ]
-    ring
-  | succ m ih =>
-    rw [show k₀ + (m + 1) = (k₀ + m) + 1 by omega, Finset.sum_Icc_succ_top (by omega), ih]
-    have h1 : (2 : ℝ)⁻¹ ^ (k₀ + m + 1 + 2) = (2 : ℝ)⁻¹ ^ (k₀ + m + 2) * (2 : ℝ)⁻¹ := by
-      rw [show k₀ + m + 1 + 2 = (k₀ + m + 2) + 1 by omega, pow_succ]
-    rw [h1]
-    ring
-
-private theorem sum_Icc_two_inv_pow_le (k₀ kM : ℕ) :
-    ∑ k ∈ Finset.Icc k₀ kM, (2 : ℝ)⁻¹ ^ (k + 2) ≤ (2 : ℝ)⁻¹ ^ (k₀ + 1) := by
-  by_cases hle : k₀ ≤ kM
-  · obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le hle
-    rw [sum_Icc_two_inv_pow_eq]
-    exact sub_le_self _ (by positivity)
-  · simp [Finset.Icc_eq_empty_of_lt (Nat.lt_of_not_ge hle)]
+    (hμ : IsLowerSemicomputable μ) : REPred fun p : α × ℕ => (2 : ℝ)⁻¹ ^ (p.2 + 1) < μ p.1 :=
+  (hμ.comp (.pair .fst (.pair (.const 1) (.pair (.const 0)
+    ((Primrec.pred.comp (primrec_two_pow.comp .succ)).to_comp.comp .snd))))).of_eq fun ⟨_, k⟩ => by
+    simp [Nat.sub_add_cancel (Nat.one_le_two_pow (n := k + 1)), one_div, inv_pow]
 
 /-- Core **Levin coding lemma**: any lower-semicomputable discrete semimeasure `μ` on `α` gives
 `K_U(x) ≤ k + c` whenever `2⁻¹ ^ (k + 1) < μ x`. -/
@@ -733,162 +471,93 @@ theorem exists_le_complexity_of_isLowerSemicomputable {α : Type*} [Primcodable 
     (hU : U.MinorizesPrefixPartrec) :
     ∃ c : ℕ, ∀ x : α, ∀ k : ℕ, (2 : ℝ)⁻¹ ^ (k + 1) < μ x → U.ecomplexity x ≤ k + c := by
   obtain ⟨e, he⟩ := rePred_iff_exists_code.mp (two_inv_pow_rePred hμ)
-  let dec2 : ℕ → Option (α × ℕ) := decode₂ (α × ℕ)
-  have hdec2 : Primrec dec2 := Primrec.decode₂
-  let firstAccept : ℕ → Bool := fun s =>
-    let z := s.unpair.1
-    let t := s.unpair.2
-    (Code.evaln t e z).isSome && (decide (t = 0) || (Code.evaln (t - 1) e z).isNone)
-  let req : ℕ → Option (ℕ × α) := fun s =>
-    if firstAccept s then (dec2 s.unpair.1).map fun xk => (xk.2 + 2, xk.1)
-    else Option.none
-  have hfirst_prim : Primrec firstAccept := by
-    have hz : Primrec fun s : ℕ => s.unpair.1 := Primrec.fst.comp Primrec.unpair
-    have ht : Primrec fun s : ℕ => s.unpair.2 := Primrec.snd.comp Primrec.unpair
-    have hev : Primrec fun s : ℕ => Code.evaln s.unpair.2 e s.unpair.1 :=
-      Code.primrec_evaln.comp (Primrec.pair (Primrec.pair ht (Primrec.const e)) hz)
-    have hevprev : Primrec fun s : ℕ => Code.evaln (s.unpair.2 - 1) e s.unpair.1 :=
-      Code.primrec_evaln.comp
-        (Primrec.pair (Primrec.pair (Primrec.nat_sub.comp ht (Primrec.const 1)) (Primrec.const e))
-          hz)
-    have hnone : Primrec fun s : ℕ => (Code.evaln (s.unpair.2 - 1) e s.unpair.1).isNone :=
-      (Primrec.option_casesOn hevprev (Primrec.const true) (Primrec.const false).to₂).of_eq
-        fun s => by cases Code.evaln (s.unpair.2 - 1) e s.unpair.1 <;> rfl
-    have hsome : Primrec fun s : ℕ => (Code.evaln s.unpair.2 e s.unpair.1).isSome :=
-      (Primrec.option_casesOn hev (Primrec.const false) (Primrec.const true).to₂).of_eq
-        fun s => by cases Code.evaln s.unpair.2 e s.unpair.1 <;> rfl
-    exact Primrec.and.comp hsome
-      (Primrec.or.comp (Primrec.eq.decide.comp ht (Primrec.const 0)) hnone)
-  have hreq_comp : Computable req := by
-    have hpred : PrimrecPred fun s : ℕ => firstAccept s = true :=
-      Primrec.eq.comp hfirst_prim (Primrec.const true)
-    have hsome : Primrec fun s : ℕ =>
-        (dec2 s.unpair.1).map fun xk => (xk.2 + 2, xk.1) :=
-      Primrec.option_map (hdec2.comp (Primrec.fst.comp Primrec.unpair))
-        (Primrec.pair (Primrec.nat_add.comp (Primrec.snd.comp Primrec.snd) (Primrec.const 2))
-          (Primrec.fst.comp Primrec.snd))
-    exact (Primrec.ite hpred hsome (Primrec.const Option.none)).to_comp.of_eq fun _ => rfl
+  let acc (z t : ℕ) : Bool := (Code.evaln t e z).isSome
+  let firstAccept (s : ℕ) : Bool := acc s.unpair.1 (s.unpair.2 + 1) && !acc s.unpair.1 s.unpair.2
+  let req (s : ℕ) : Option (ℕ × α) :=
+    if firstAccept s then (decode₂ (α × ℕ) s.unpair.1).map fun xk => (xk.2 + 2, xk.1) else none
+  have hacc : Primrec₂ acc := Primrec₂.mk <| Primrec.option_isSome.comp <|
+    Code.primrec_evaln.comp ((Primrec.snd.pair (.const e)).pair .fst)
+  have hfirst : Primrec firstAccept :=
+    Primrec.and.comp
+      (hacc.comp (Primrec.fst.comp .unpair) (Primrec.succ.comp (Primrec.snd.comp .unpair)))
+      (Primrec.not.comp (hacc.comp (Primrec.fst.comp .unpair) (Primrec.snd.comp .unpair)))
+  have hreq_comp : Computable req := (Primrec.ite (Primrec.eq.comp hfirst (.const true))
+    ((Primrec.option_map₁ (Primrec.pair (Primrec.nat_add.comp .snd (.const 2)) .fst)).comp
+      (Primrec.decode₂.comp (Primrec.fst.comp .unpair)))
+    (.const none)).to_comp
   have hreq_eq {s ℓ : ℕ} {x : α} : req s = some (ℓ, x) ↔
       ∃ k, ℓ = k + 2 ∧ firstAccept s = true ∧ s.unpair.1 = encode (x, k) := by
-    dsimp only [req, dec2]
-    split_ifs with hacc
-    · cases hdec : decode₂ (α × ℕ) s.unpair.1 with
-      | none =>
-        refine ⟨fun h => by simp [Option.map] at h, fun ⟨k', _, _, hs1⟩ => ?_⟩
-        have := decode₂_eq_some.mpr hs1.symm
-        simp [hdec] at this
-      | some ak =>
-        rcases ak with ⟨a, k⟩
-        have henc : encode (a, k) = s.unpair.1 := mem_decode₂.mp hdec
-        change some (k + 2, a) = some (ℓ, x) ↔ _
-        simp only [Option.some.injEq, Prod.mk.injEq, hacc, true_and]
-        refine ⟨fun ⟨hℓ, hx⟩ => ⟨k, hℓ.symm, hx ▸ henc.symm⟩, fun ⟨k', hℓ, hs1⟩ => ?_⟩
-        obtain ⟨rfl, rfl⟩ := encode_injective (henc.trans hs1)
-        exact ⟨hℓ.symm, rfl⟩
-    · simp [hacc]
-  have hreq_spec {s k : ℕ} {x : α} (hs : req s = some (k + 2, x)) :
-      (2 : ℝ)⁻¹ ^ (k + 1) < μ x := by
-    obtain ⟨k', hk, hacc, hz⟩ := hreq_eq.mp hs
-    have hk' : k' = k := by omega
-    subst k'
-    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp (Bool.and_eq_true _ _ |>.mp hacc).1
-    exact (he (x, k)).mpr (Part.dom_iff_mem.mpr ⟨y, Code.evaln_complete.mpr ⟨s.unpair.2, hz ▸ hy⟩⟩)
-  have hnot_lt {a b : ℕ} (hab : a.unpair.2 < b.unpair.2) (hz : a.unpair.1 = b.unpair.1)
-      (ha : firstAccept a = true) (hb : firstAccept b = true) : False := by
-    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp (Bool.and_eq_true _ _ |>.mp ha).1
-    rcases Bool.or_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp hb).2 with h0 | hnone
-    · exact absurd (of_decide_eq_true h0) (by omega)
-    · have hsome := Code.evaln_mono (show a.unpair.2 ≤ b.unpair.2 - 1 by omega) (hz ▸ hy)
-      simp [Option.mem_def.mp hsome] at hnone
-  have hreq_unique {s₁ s₂ : ℕ} {x : α} {k : ℕ}
-      (hs₁ : req s₁ = some (k + 2, x)) (hs₂ : req s₂ = some (k + 2, x)) : s₁ = s₂ := by
-    obtain ⟨k₁, hk₁, ha₁, hz₁⟩ := hreq_eq.mp hs₁
-    obtain ⟨k₂, hk₂, ha₂, hz₂⟩ := hreq_eq.mp hs₂
-    have hk₁' : k₁ = k := by omega
-    have hk₂' : k₂ = k := by omega
-    subst k₁ k₂
-    have hz : s₁.unpair.1 = s₂.unpair.1 := hz₁.trans hz₂.symm
-    have ht : s₁.unpair.2 = s₂.unpair.2 := by
-      rcases lt_trichotomy s₁.unpair.2 s₂.unpair.2 with hlt | heq | hlt
-      · exact (hnot_lt hlt hz ha₁ ha₂).elim
-      · exact heq
-      · exact (hnot_lt hlt hz.symm ha₂ ha₁).elim
-    exact Nat.pair_unpair s₁ ▸ Nat.pair_unpair s₂ ▸ congrArg₂ Nat.pair hz ht
+    dsimp only [req]
+    split_ifs with hfa
+    · simp only [Option.map_eq_some_iff, decode₂_eq_some, Prod.exists, Prod.mk.injEq, hfa, true_and]
+      grind
+    · simp [hfa]
+  have hreq_inj {s₁ s₂ : ℕ} {p : ℕ × α}
+      (h₁ : req s₁ = some p) (h₂ : req s₂ = some p) : s₁ = s₂ := by
+    obtain ⟨k₁, hk₁, ha₁, hz₁⟩ := hreq_eq.mp h₁
+    obtain ⟨k₂, hk₂, ha₂, hz₂⟩ := hreq_eq.mp h₂
+    have hz : s₁.unpair.1 = s₂.unpair.1 := by grind
+    have hlt {a b : ℕ} (hab : a.unpair.2 < b.unpair.2) (heq : a.unpair.1 = b.unpair.1)
+        (ha : firstAccept a = true) (hb : firstAccept b = true) : False := by
+      obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp ((Bool.and_eq_true _ _).mp ha).1
+      have hm := Code.evaln_mono (show a.unpair.2 + 1 ≤ b.unpair.2 by omega) (heq ▸ hy)
+      simp [firstAccept, acc, Option.mem_def.mp hm] at hb
+    exact Nat.pairEquiv.symm.injective (Prod.ext hz (le_antisymm
+      (le_of_not_gt fun h => hlt h hz.symm ha₂ ha₁) (le_of_not_gt fun h => hlt h hz ha₁ ha₂)))
   have hbound (n : ℕ) : ∑ i ∈ Finset.range n,
       (match req i with | Option.none => (0 : ℝ) | some (ℓ, _) => (2 : ℝ)⁻¹ ^ ℓ) ≤ 1 := by
     classical
-    let I := (Finset.range n).filter fun i => (req i).isSome
-    let tag (i : I) : α × ℕ :=
-      let ℓx := (req i.val).get (Finset.mem_filter.mp i.property).2
-      (ℓx.2, ℓx.1 - 2)
-    have htag_spec (i : I) : req i.val = some ((tag i).2 + 2, (tag i).1) := by
-      obtain ⟨⟨ℓ, x⟩, hsi⟩ := Option.isSome_iff_exists.mp (Finset.mem_filter.mp i.property).2
-      obtain ⟨k, rfl, -, -⟩ := hreq_eq.mp hsi
-      simp [tag, hsi]
-    have htag_inj : Function.Injective tag := fun i₁ i₂ hteq =>
-      Subtype.ext (hreq_unique (htag_spec i₁) (hteq ▸ htag_spec i₂))
-    let S : Finset (α × ℕ) := I.attach.image tag
-    have hsum_I : ∑ i ∈ Finset.range n,
+    let S : Finset (ℕ × α) := (Finset.range n).biUnion fun i => (req i).toFinset
+    have hS : ∑ i ∈ Finset.range n,
         (match req i with | Option.none => (0 : ℝ) | some (ℓ, _) => (2 : ℝ)⁻¹ ^ ℓ) =
-        ∑ p ∈ S, (2 : ℝ)⁻¹ ^ (p.2 + 2) := by
-      have h1 : ∑ i ∈ Finset.range n,
-          (match req i with | Option.none => (0 : ℝ) | some (ℓ, _) => (2 : ℝ)⁻¹ ^ ℓ) =
-          ∑ i ∈ I, (match req i with | Option.none => (0 : ℝ) | some (ℓ, _) => (2 : ℝ)⁻¹ ^ ℓ) := by
-        rw [Finset.sum_filter]
-        exact Finset.sum_congr rfl fun i _ => by cases req i <;> simp
-      rw [h1, ← Finset.sum_attach I, Finset.sum_image fun _ _ _ _ h => htag_inj h]
-      exact Finset.sum_congr rfl fun i _ => by rw [htag_spec i]
-    have hS_lt : ∀ p ∈ S, (2 : ℝ)⁻¹ ^ (p.2 + 1) < μ p.1 := fun p hp => by
-      obtain ⟨i, -, rfl⟩ := Finset.mem_image.mp hp
-      exact hreq_spec (htag_spec i)
-    rw [hsum_I, ← Finset.sum_fiberwise_of_maps_to (t := S.image Prod.fst)
-      (fun p hp => Finset.mem_image_of_mem Prod.fst hp) (fun p => (2 : ℝ)⁻¹ ^ (p.2 + 2))]
-    calc ∑ x ∈ S.image Prod.fst, ∑ p ∈ S with p.1 = x, (2 : ℝ)⁻¹ ^ (p.2 + 2)
-        ≤ ∑ x ∈ S.image Prod.fst, μ x := by
-          refine Finset.sum_le_sum fun x hx => ?_
-          let K := (S.filter fun p => p.1 = x).image Prod.snd
-          have hK_eq : ∑ p ∈ S with p.1 = x, (2 : ℝ)⁻¹ ^ (p.2 + 2) =
-              ∑ k ∈ K, (2 : ℝ)⁻¹ ^ (k + 2) := by
-            refine (Finset.sum_image (f := fun k => (2 : ℝ)⁻¹ ^ (k + 2)) ?_).symm
-            intro p₁ hp₁ p₂ hp₂ hpeq
-            simp only [Finset.mem_coe, Finset.mem_filter] at hp₁ hp₂
-            exact Prod.ext (hp₁.2.trans hp₂.2.symm) hpeq
-          rw [hK_eq]
-          obtain ⟨p₀, hp₀, rfl⟩ := Finset.mem_image.mp hx
-          have hne : K.Nonempty :=
-            ⟨p₀.2, Finset.mem_image_of_mem Prod.snd (Finset.mem_filter.mpr ⟨hp₀, rfl⟩)⟩
-          let k₀ := K.min' hne
-          let kM := K.max' hne
-          have hk₀_mem : k₀ ∈ K := Finset.min'_mem K hne
-          obtain ⟨pmin, hpmin, hpm_snd⟩ := Finset.mem_image.mp hk₀_mem
-          rw [Finset.mem_filter] at hpmin
-          have hlt_x : (2 : ℝ)⁻¹ ^ (k₀ + 1) < μ p₀.1 := by
-            have := hS_lt pmin hpmin.1
-            rwa [hpmin.2, hpm_snd] at this
-          have hK_sub : K ⊆ Finset.Icc k₀ kM := fun k hk =>
-            Finset.mem_Icc.mpr ⟨Finset.min'_le K k hk, Finset.le_max' K k hk⟩
-          exact ((Finset.sum_le_sum_of_subset_of_nonneg hK_sub fun _ _ _ => by positivity).trans
-            (sum_Icc_two_inv_pow_le k₀ kM)).trans hlt_x.le
-      _ ≤ ∑' x, μ x := hsummable.sum_le_tsum _ fun _ _ => hnonneg _
-      _ ≤ 1 := hle
+        ∑ p ∈ S, (2 : ℝ)⁻¹ ^ p.1 := by
+      rw [Finset.sum_biUnion fun i _ j _ hij => Finset.disjoint_left.mpr fun p hi hj =>
+        hij (hreq_inj (Option.mem_toFinset.mp hi) (Option.mem_toFinset.mp hj))]
+      exact Finset.sum_congr rfl fun i _ => by cases req i <;> simp
+    rw [hS, ← Finset.sum_fiberwise_of_maps_to (t := S.image Prod.snd)
+      (fun _ => Finset.mem_image_of_mem Prod.snd) fun p => (2 : ℝ)⁻¹ ^ p.1]
+    refine (Finset.sum_le_sum fun x hx => ?_).trans
+      ((hsummable.sum_le_tsum _ fun _ _ => hnonneg _).trans hle)
+    obtain ⟨p₀, hp₀, rfl⟩ := Finset.mem_image.mp hx
+    set F := S.filter fun p => p.2 = p₀.2
+    obtain ⟨pmin, hpmin, hmin⟩ := Finset.exists_min_image F Prod.fst
+      ⟨p₀, Finset.mem_filter.mpr ⟨hp₀, rfl⟩⟩
+    obtain ⟨i, -, hi⟩ := Finset.mem_biUnion.mp (Finset.mem_filter.mp hpmin).1
+    obtain ⟨k, hk, hfa, hz⟩ := hreq_eq.mp (Option.mem_toFinset.mp hi)
+    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp ((Bool.and_eq_true _ _).mp hfa).1
+    have hlt : (2 : ℝ)⁻¹ ^ (k + 1) < μ pmin.2 :=
+      (he (pmin.2, k)).mpr (Part.dom_iff_mem.mpr ⟨y, Code.evaln_complete.mpr ⟨_, hz ▸ hy⟩⟩)
+    calc ∑ p ∈ F, (2 : ℝ)⁻¹ ^ p.1
+        = (2 : ℝ)⁻¹ ^ pmin.1 * ∑ m ∈ F.image (fun p => p.1 - pmin.1), (2 : ℝ)⁻¹ ^ m := by
+          rw [Finset.mul_sum, Finset.sum_image fun a ha b hb h => Prod.ext
+            (Nat.sub_add_cancel (hmin a ha) ▸ Nat.sub_add_cancel (hmin b hb) ▸
+              congrArg (· + pmin.1) h)
+            ((Finset.mem_filter.mp ha).2.trans (Finset.mem_filter.mp hb).2.symm)]
+          exact Finset.sum_congr rfl fun p hp => by rw [← pow_add, Nat.add_sub_of_le (hmin p hp)]
+      _ ≤ (2 : ℝ)⁻¹ ^ pmin.1 * ∑' m : ℕ, (2 : ℝ)⁻¹ ^ m :=
+          mul_le_mul_of_nonneg_left
+            ((summable_geometric_of_lt_one (by norm_num) (by norm_num)).sum_le_tsum _
+              fun _ _ => by positivity) (by positivity)
+      _ ≤ μ p₀.2 := by
+          rw [hk, pow_succ, tsum_geometric_of_lt_one (by norm_num) (by norm_num)]
+          linarith [(Finset.mem_filter.mp hpmin).2 ▸ hlt]
   obtain ⟨c, hc⟩ := hU.kraftChaitin_of_sum_le_one hreq_comp hbound
   refine ⟨c + 2, fun x k hk => ?_⟩
   obtain ⟨y, hy⟩ := Part.dom_iff_mem.mp ((he (x, k)).mp hk)
   obtain ⟨t₁, ht₁⟩ := Code.evaln_complete.mp hy
   classical
-  have hex_t : ∃ m, (Code.evaln m e (encode (x, k))).isSome = true :=
-    ⟨t₁, Option.isSome_iff_exists.mpr ⟨y, ht₁⟩⟩
-  let t := Nat.find hex_t
-  have ht : firstAccept (Nat.pair (encode (x, k)) t) = true := by
-    simp only [firstAccept, t, Nat.unpair_pair, Nat.find_spec hex_t, Bool.true_and,
-      Bool.or_eq_true, decide_eq_true_eq]
-    exact or_iff_not_imp_left.mpr fun h0 => Option.isNone_iff_eq_none.mpr
-      (Option.not_isSome_iff_eq_none.mp
-        (Nat.find_min hex_t (Nat.sub_lt (Nat.pos_of_ne_zero h0) Nat.one_pos)))
-  have hreq_val : req (Nat.pair (encode (x, k)) t) = some (k + 2, x) :=
-    hreq_eq.mpr ⟨k, rfl, ht, Nat.unpair_pair _ _ ▸ rfl⟩
-  calc U.ecomplexity x ≤ ((k + 2 : ℕ) : ℕ∞) + c := hc _ (k + 2) x hreq_val
-    _ = (k : ℕ∞) + ((c + 2 : ℕ) : ℕ∞) := by push_cast; ring
+  have hex_t : ∃ m, acc (encode (x, k)) m = true := ⟨t₁, Option.isSome_iff_exists.mpr ⟨y, ht₁⟩⟩
+  cases ht : Nat.find hex_t with
+  | zero => exact absurd (ht ▸ Nat.find_spec hex_t) (by simp [acc, Code.evaln])
+  | succ t₀ =>
+    have hsp : acc (encode (x, k)) (t₀ + 1) = true := ht ▸ Nat.find_spec hex_t
+    have hfa : firstAccept (Nat.pair (encode (x, k)) t₀) = true := by
+      dsimp only [firstAccept]
+      rw [Nat.unpair_pair, hsp,
+        Bool.eq_false_iff.mpr (Nat.find_min hex_t (by omega : t₀ < _))]
+      rfl
+    exact (hc _ (k + 2) x (hreq_eq.mpr ⟨k, rfl, hfa, by simp⟩)).trans_eq
+      (by rw [← Nat.cast_add, ← Nat.cast_add, add_assoc, add_comm 2 c])
 
 namespace DescriptionMethod
 
@@ -902,38 +571,21 @@ theorem MinorizesPrefixPartrec.exists_le_two_pow_mul_complexity_of_isLowerSemico
       U.ecomplexity x ≠ ⊤ ∧ μ x ≤ (2 : ℝ) ^ c * (2 : ℝ)⁻¹ ^ U.complexity x := by
   obtain ⟨c, hc⟩ := exists_le_complexity_of_isLowerSemicomputable hnonneg hsummable hle hμ hU
   refine ⟨c, fun x hx => ?_⟩
-  have hex : ∃ k : ℕ, (2 : ℝ)⁻¹ ^ (k + 1) < μ x := by
-    simpa only [one_mul] using ((tendsto_add_atTop_nat 1).eventually
-      (Real.eventually_mul_pow_lt 1 2⁻¹ (by norm_num) hx)).exists
+  have hex : ∃ k : ℕ, (2 : ℝ)⁻¹ ^ (k + 1) < μ x :=
+    let ⟨k, hk⟩ := exists_pow_lt_of_lt_one hx (by norm_num : (2 : ℝ)⁻¹ < 1)
+    ⟨k, (pow_le_pow_of_le_one (by positivity) (by norm_num) (Nat.le_succ k)).trans_lt hk⟩
   classical
-  let k₀ := Nat.find hex
-  have hk₀ : (2 : ℝ)⁻¹ ^ (k₀ + 1) < μ x := Nat.find_spec hex
-  have hfin : U.ecomplexity x ≠ ⊤ := by
-    have h1 := hc x k₀ hk₀
-    intro htop
-    rw [htop] at h1
-    simp at h1
-  have hkle : U.complexity x ≤ k₀ + c :=
-    complexity_le_of_ecomplexity_le (mod_cast hc x k₀ hk₀)
-  refine ⟨hfin, ?_⟩
-  have hpow_anti : ∀ {a b : ℕ}, a ≤ b → (2 : ℝ)⁻¹ ^ b ≤ (2 : ℝ)⁻¹ ^ a := fun hab =>
-    pow_le_pow_of_le_one (by positivity) (by norm_num) hab
-  by_cases h0 : k₀ = 0
-  · calc μ x ≤ 1 := (hsummable.le_tsum x fun _ _ => hnonneg _).trans hle
-      _ = (2 : ℝ) ^ c * (2 : ℝ)⁻¹ ^ c := by
-        rw [← mul_pow, mul_inv_cancel₀ two_ne_zero, one_pow]
-      _ ≤ (2 : ℝ) ^ c * (2 : ℝ)⁻¹ ^ U.complexity x :=
-        mul_le_mul_of_nonneg_left (hpow_anti (by omega)) (by positivity)
-  · have hμ_le : μ x ≤ (2 : ℝ)⁻¹ ^ k₀ := by
-      refine le_of_not_gt ?_
-      simpa [Nat.sub_add_cancel (Nat.pos_of_ne_zero h0)] using
-        Nat.find_min hex (show k₀ - 1 < k₀ by omega)
-    calc μ x ≤ (2 : ℝ)⁻¹ ^ k₀ := hμ_le
-      _ = (2 : ℝ) ^ c * (2 : ℝ)⁻¹ ^ (k₀ + c) := by
-        rw [pow_add, mul_comm ((2 : ℝ)⁻¹ ^ k₀), ← mul_assoc, ← mul_pow,
-          mul_inv_cancel₀ two_ne_zero, one_pow, one_mul]
-      _ ≤ (2 : ℝ) ^ c * (2 : ℝ)⁻¹ ^ U.complexity x :=
-        mul_le_mul_of_nonneg_left (hpow_anti hkle) (by positivity)
+  have h1 := hc x (Nat.find hex) (Nat.find_spec hex)
+  refine ⟨ne_top_of_le_ne_top (by simp) h1, ?_⟩
+  have hμ_le : μ x ≤ (2 : ℝ)⁻¹ ^ Nat.find hex := by
+    cases hk₀ : Nat.find hex with
+    | zero => exact (hsummable.le_tsum x fun _ _ => hnonneg _).trans hle
+    | succ m => exact le_of_not_gt (Nat.find_min hex (by omega : m < _))
+  refine hμ_le.trans <|
+    (show (2 : ℝ)⁻¹ ^ Nat.find hex = (2 : ℝ) ^ c * (2 : ℝ)⁻¹ ^ (Nat.find hex + c)
+    by rw [pow_add, mul_left_comm, ← mul_pow, mul_inv_cancel₀ two_ne_zero, one_pow, mul_one]) ▸
+    mul_le_mul_of_nonneg_left (pow_le_pow_of_le_one (by positivity) (by norm_num)
+      (complexity_le_of_ecomplexity_le (mod_cast h1))) (by positivity)
 
 end DescriptionMethod
 
@@ -941,27 +593,17 @@ private theorem le_two_pow_mul_of_minorizes {α : Type*} [Primcodable α]
     {U : DescriptionMethod α} (hU : U.MinorizesPrefixPartrec)
     {μ : α → ℝ} (hnonneg : ∀ x, 0 ≤ μ x) (hsummable : Summable μ) (hle : ∑' x, μ x ≤ 1)
     (hμ : IsLowerSemicomputable μ) :
-    ∃ c : ℕ, ∀ x : α, μ x ≤ (2 : ℝ) ^ c * (2 : ℝ)⁻¹ ^ U.complexity x := by
-  obtain ⟨c, hc⟩ :=
+    ∃ c : ℕ, ∀ x : α, μ x ≤ (2 : ℝ) ^ c * (2 : ℝ)⁻¹ ^ U.complexity x :=
+  let ⟨c, hc⟩ :=
     hU.exists_le_two_pow_mul_complexity_of_isLowerSemicomputable hnonneg hsummable hle hμ
-  refine ⟨c, fun x => ?_⟩
-  by_cases hx : 0 < μ x
-  · exact (hc x hx).2
-  · have h0 : μ x = 0 := le_antisymm (le_of_not_gt hx) (hnonneg x)
-    rw [h0]
-    positivity
-
-private theorem logb_two_inv_pow_nat (k : ℕ) :
-    Real.logb 2 ((2 : ℝ)⁻¹ ^ k) = -(k : ℝ) := by
-  rw [show (2 : ℝ)⁻¹ ^ k = (2 : ℝ) ^ (-(k : ℝ)) by
-    rw [Real.rpow_neg (by norm_num), Real.rpow_natCast, inv_pow]]
-  exact Real.logb_rpow (by norm_num) (by norm_num)
+  ⟨c, fun x => (lt_or_eq_of_le (hnonneg x)).elim (fun hx => (hc x hx).2) fun h0 =>
+    h0 ▸ by positivity⟩
 
 private theorem logb_two_pow_mul_two_inv_pow (c k : ℕ) :
     Real.logb 2 ((2 : ℝ) ^ c * (2 : ℝ)⁻¹ ^ k) = (c : ℝ) - (k : ℝ) := by
-  rw [show (2 : ℝ) ^ c * (2 : ℝ)⁻¹ ^ k = (2 : ℝ) ^ ((c : ℝ) - (k : ℝ)) by
-    rw [Real.rpow_sub (by norm_num), Real.rpow_natCast, Real.rpow_natCast, div_eq_mul_inv, inv_pow]]
-  exact Real.logb_rpow (by norm_num) (by norm_num)
+  rw [Real.logb_mul (by positivity) (by positivity), Real.logb_pow, Real.logb_pow, Real.logb_inv,
+    Real.logb_self_eq_one (by norm_num)]
+  ring
 
 private theorem complexity_le_neg_logb_of_minorizes {α : Type*} [Primcodable α]
     {U : DescriptionMethod α} (hU : U.MinorizesPrefixPartrec)
@@ -971,8 +613,7 @@ private theorem complexity_le_neg_logb_of_minorizes {α : Type*} [Primcodable α
   obtain ⟨c, hc⟩ :=
     hU.exists_le_two_pow_mul_complexity_of_isLowerSemicomputable hnonneg hsummable hle hμ
   refine ⟨c, fun x hx => ?_⟩
-  have hlog : Real.logb 2 (μ x) ≤ Real.logb 2 ((2 : ℝ) ^ c * (2 : ℝ)⁻¹ ^ U.complexity x) :=
-    Real.logb_le_logb_of_le (by norm_num) hx (hc x hx).2
+  have hlog := Real.logb_le_logb_of_le (b := 2) (by norm_num) hx (hc x hx).2
   rw [logb_two_pow_mul_two_inv_pow] at hlog
   linarith
 
@@ -981,11 +622,11 @@ private theorem levin_coding_of_minorizes {α : Type*} [Primcodable α]
     (hfin : ∀ x, U.ecomplexity x ≠ ⊤) (hsem : IsLowerSemicomputable U.universalProb) :
     ∃ c : ℕ, ∀ x : α,
       (2 : ℝ)⁻¹ ^ U.complexity x ≤ U.universalProb x ∧
-      U.universalProb x ≤ (2 : ℝ) ^ c * (2 : ℝ)⁻¹ ^ U.complexity x := by
-  obtain ⟨c, hc⟩ := le_two_pow_mul_of_minorizes hU (universalProb_nonneg _)
+      U.universalProb x ≤ (2 : ℝ) ^ c * (2 : ℝ)⁻¹ ^ U.complexity x :=
+  let ⟨c, hc⟩ := le_two_pow_mul_of_minorizes hU (universalProb_nonneg _)
     hpf.summable_universalProb
     (hpf.tsum_universalProb_eq_chaitinOmega.symm ▸ hpf.chaitinOmega_le_one) hsem
-  exact ⟨c, fun x => ⟨two_inv_pow_complexity_le_universalProb hpf (hfin x), hc x⟩⟩
+  ⟨c, fun x => ⟨two_inv_pow_complexity_le_universalProb hpf (hfin x), hc x⟩⟩
 
 private theorem abs_complexity_add_logb_of_bounds {α : Type*} {U : DescriptionMethod α}
     {c : ℕ} (hc : ∀ x : α,
@@ -993,13 +634,11 @@ private theorem abs_complexity_add_logb_of_bounds {α : Type*} {U : DescriptionM
       U.universalProb x ≤ (2 : ℝ) ^ c * (2 : ℝ)⁻¹ ^ U.complexity x) (x : α) :
     |(U.complexity x : ℝ) + Real.logb 2 (U.universalProb x)| ≤ c := by
   obtain ⟨hlo, hhi⟩ := hc x
-  have hm_pos : 0 < U.universalProb x := lt_of_lt_of_le (by positivity) hlo
-  have hlog_lo := Real.logb_le_logb_of_le (b := 2) (by norm_num) (by positivity) hlo
-  have hlog_hi := Real.logb_le_logb_of_le (b := 2) (by norm_num) hm_pos hhi
-  rw [logb_two_inv_pow_nat] at hlog_lo
-  rw [logb_two_pow_mul_two_inv_pow] at hlog_hi
-  rw [abs_le]
-  constructor <;> linarith
+  have h1 := Real.logb_le_logb_of_le (b := 2) (by norm_num) (by positivity) hlo
+  have h2 := Real.logb_le_logb_of_le (b := 2) (by norm_num) (lt_of_lt_of_le (by positivity) hlo) hhi
+  rw [Real.logb_pow, Real.logb_inv, Real.logb_self_eq_one (by norm_num)] at h1
+  rw [logb_two_pow_mul_two_inv_pow] at h2
+  exact abs_le.mpr ⟨by linarith, by linarith⟩
 
 /-- For every lower-semicomputable discrete semimeasure `μ : ℕ → ℝ`, `μ x ≤ 2 ^ c * 2⁻¹ ^ K(x)`.
 -/
@@ -1076,20 +715,20 @@ multiplicatively dominates every lower-semicomputable discrete semimeasure. -/
 theorem exists_mul_universalProb_universalPrefix_ge {μ : ℕ → ℝ}
     (hnonneg : ∀ x, 0 ≤ μ x) (hsummable : Summable μ) (hle : ∑' x, μ x ≤ 1)
     (hμ : IsLowerSemicomputable μ) :
-    ∃ c : ℕ, ∀ x : ℕ, μ x ≤ (2 : ℝ) ^ c * universalPrefix.universalProb x := by
-  obtain ⟨c, hc⟩ := exists_le_two_pow_mul_universalPrefix_of_isLowerSemicomputable
+    ∃ c : ℕ, ∀ x : ℕ, μ x ≤ (2 : ℝ) ^ c * universalPrefix.universalProb x :=
+  let ⟨c, hc⟩ := exists_le_two_pow_mul_universalPrefix_of_isLowerSemicomputable
     hnonneg hsummable hle hμ
-  exact ⟨c, fun x => (hc x).trans
+  ⟨c, fun x => (hc x).trans
     (mul_le_mul_of_nonneg_left (two_inv_pow_complexity_universalPrefix_le x) (by positivity))⟩
 
 /-- **Universality of the Solomonoff–Levin prior** on binary strings `List Bool`. -/
 theorem exists_mul_universalProb_universalPrefixBits_ge {μ : List Bool → ℝ}
     (hnonneg : ∀ x, 0 ≤ μ x) (hsummable : Summable μ) (hle : ∑' x, μ x ≤ 1)
     (hμ : IsLowerSemicomputable μ) :
-    ∃ c : ℕ, ∀ x : List Bool, μ x ≤ (2 : ℝ) ^ c * universalPrefixBits.universalProb x := by
-  obtain ⟨c, hc⟩ := exists_le_two_pow_mul_universalPrefixBits_of_isLowerSemicomputable
+    ∃ c : ℕ, ∀ x : List Bool, μ x ≤ (2 : ℝ) ^ c * universalPrefixBits.universalProb x :=
+  let ⟨c, hc⟩ := exists_le_two_pow_mul_universalPrefixBits_of_isLowerSemicomputable
     hnonneg hsummable hle hμ
-  exact ⟨c, fun x => (hc x).trans
+  ⟨c, fun x => (hc x).trans
     (mul_le_mul_of_nonneg_left (two_inv_pow_complexity_universalPrefixBits_le x) (by positivity))⟩
 
 end Cslib.Kolmogorov

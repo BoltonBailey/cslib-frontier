@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Kolmogorov.BipartiteMatcher
 public import Mathlib.Computability.Partrec
 import CslibFrontier.Foundations.Computability.ComputablePred
-import Mathlib.Computability.Primrec.List
 
 /-!
 # Canonical Computable Halving Expanders and Online Layered Matching on `List ℕ`
@@ -66,128 +65,22 @@ open Encodable
 
 /-! ### Bitmask encoding of finite subsets -/
 
-private def maskOfPred (f : ℕ → Bool) : ℕ → ℕ
-  | 0 => 0
-  | M + 1 => maskOfPred f M + if f M then 2 ^ M else 0
-
-private theorem maskOfPred_lt (f : ℕ → Bool) : ∀ M : ℕ, maskOfPred f M < 2 ^ M
-  | 0 => by simp [maskOfPred]
-  | M + 1 => by
-    have ih := maskOfPred_lt f M
-    simp only [maskOfPred]
-    have hpow : 2 ^ (M + 1) = 2 ^ M + 2 ^ M := by rw [pow_succ]; omega
-    split_ifs <;> omega
-
-private theorem div_two_pow_mod_two_maskOfPred (f : ℕ → Bool) :
-    ∀ (M w : ℕ), w < M → (maskOfPred f M / 2 ^ w) % 2 = if f w then 1 else 0
-  | 0, _, hw => by omega
-  | M + 1, w, hw => by
-    simp only [maskOfPred]
-    have hlt := maskOfPred_lt f M
-    rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hw) with hltM | hweq
-    · have hpow_split : 2 ^ M = 2 ^ w * (2 * 2 ^ (M - 1 - w)) := by
-        rw [← mul_assoc, ← pow_succ, ← pow_add]
-        congr 1
-        omega
-      cases hfM : f M
-      · simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
-        exact div_two_pow_mod_two_maskOfPred f M w hltM
-      · simp only [↓reduceIte]
-        rw [hpow_split, Nat.add_mul_div_left _ _ (Nat.two_pow_pos w), Nat.add_mul_mod_self_left]
-        exact div_two_pow_mod_two_maskOfPred f M w hltM
-    · subst w
-      cases hfM : f M
-      · simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero, Nat.div_eq_of_lt hlt,
-          Nat.zero_mod]
-      · simp only [↓reduceIte]
-        rw [show maskOfPred f M + 2 ^ M = maskOfPred f M + 2 ^ M * 1 by ring,
-          Nat.add_mul_div_left _ _ (Nat.two_pow_pos M), Nat.div_eq_of_lt hlt]
-
 private def countBits (mask M : ℕ) : ℕ :=
-  (List.range M).foldl (fun acc w => acc + (mask / 2 ^ w) % 2) 0
-
-private theorem countBits_eq_card_filter (mask M : ℕ) :
-    countBits mask M =
-      ((Finset.univ : Finset (Fin M)).filter fun w => (mask / 2 ^ w.val) % 2 = 1).card := by
-  have hgen : ∀ (m : ℕ),
-      (List.range m).foldl (fun acc w => acc + (mask / 2 ^ w) % 2) 0 =
-        ((Finset.range m).filter fun w => (mask / 2 ^ w) % 2 = 1).card := by
-    intro m
-    induction m with
-    | zero => simp
-    | succ m ih =>
-      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, ih,
-        Finset.range_add_one, Finset.filter_insert]
-      have hmod : (mask / 2 ^ m) % 2 = 0 ∨ (mask / 2 ^ m) % 2 = 1 := by omega
-      rcases hmod with h0 | h1
-      · simp [h0]
-      · have hnot : m ∉ (Finset.range m).filter fun w => (mask / 2 ^ w) % 2 = 1 := by simp
-        simp only [h1, ↓reduceIte, Finset.card_insert_of_notMem hnot]
-  rw [countBits, hgen]
-  refine Finset.card_bij (fun i _ => ⟨i, by simp_all⟩) ?_ ?_ ?_
-  · intro i hi
-    simp only [Finset.mem_filter, Finset.mem_range, Finset.mem_univ, true_and] at hi ⊢
-    exact hi.2
-  · intro a _ b _ h
-    exact congrArg Fin.val h
-  · intro w hw
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hw
-    exact ⟨w.val, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr w.isLt, hw⟩, Fin.ext rfl⟩
+  (List.range M).countP (mask.testBit ·)
 
 private def allNeighborsInMask (g : List ℕ) (n mask x : ℕ) : Bool :=
-  (List.range (n + 5)).foldl
-    (fun ok s => ok && decide ((mask / 2 ^ g.getD (x * (n + 5) + s) 0) % 2 = 1)) true
-
-private theorem allNeighborsInMask_eq_true_iff (g : List ℕ) (n mask x : ℕ) :
-    allNeighborsInMask g n mask x = true ↔
-      ∀ s < n + 5, (mask / 2 ^ g.getD (x * (n + 5) + s) 0) % 2 = 1 := by
-  have hgen : ∀ (m : ℕ),
-      (List.range m).foldl
-        (fun ok s => ok && decide ((mask / 2 ^ g.getD (x * (n + 5) + s) 0) % 2 = 1)) true = true ↔
-      ∀ s < m, (mask / 2 ^ g.getD (x * (n + 5) + s) 0) % 2 = 1 := by
-    intro m
-    induction m with
-    | zero => simp
-    | succ m ih =>
-      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-        Bool.and_eq_true, decide_eq_true_eq, ih]
-      exact ⟨fun ⟨h1, h2⟩ s hs => (Nat.lt_succ_iff_lt_or_eq.mp hs).elim (h1 s) (· ▸ h2),
-        fun h => ⟨fun s hs => h s (Nat.lt_succ_of_lt hs), h m (Nat.lt_succ_self m)⟩⟩
-  exact hgen (n + 5)
+  (List.range (n + 5)).all fun s => mask.testBit (g.getD (x * (n + 5) + s) 0)
 
 private def trappedCount (g : List ℕ) (n mask : ℕ) : ℕ :=
-  (List.range (2 ^ n)).foldl
-    (fun acc x => if allNeighborsInMask g n mask x then acc + 1 else acc) 0
+  (List.range (2 ^ n)).countP (allNeighborsInMask g n mask)
 
-private theorem trappedCount_eq_card_filter (g : List ℕ) (n mask : ℕ) :
-    trappedCount g n mask =
-      ((Finset.univ : Finset (Fin (2 ^ n))).filter
-        fun x => allNeighborsInMask g n mask x.val = true).card := by
-  have hgen : ∀ (m : ℕ),
-      (List.range m).foldl
-        (fun acc x => if allNeighborsInMask g n mask x then acc + 1 else acc) 0 =
-        ((Finset.range m).filter fun x => allNeighborsInMask g n mask x = true).card := by
-    intro m
-    induction m with
-    | zero => simp
-    | succ m ih =>
-      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, ih,
-        Finset.range_add_one, Finset.filter_insert]
-      cases hm : allNeighborsInMask g n mask m
-      · simp
-      · have hnot : m ∉ (Finset.range m).filter fun x => allNeighborsInMask g n mask x = true := by
-          simp
-        simp only [↓reduceIte, Finset.card_insert_of_notMem hnot]
-  rw [trappedCount, hgen]
-  refine Finset.card_bij (fun i _ => ⟨i, by simp_all⟩) ?_ ?_ ?_
-  · intro i hi
-    simp only [Finset.mem_filter, Finset.mem_range, Finset.mem_univ, true_and] at hi ⊢
-    exact hi.2
-  · intro a _ b _ h
-    exact congrArg Fin.val h
-  · intro x hx
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hx
-    exact ⟨x.val, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr x.isLt, hx⟩, Fin.ext rfl⟩
+private theorem countP_range_eq_card_filter (M : ℕ) (p : ℕ → Bool) :
+    (List.range M).countP p = (Finset.univ.filter fun w : Fin M => p w.val = true).card := by
+  rw [← List.map_coe_finRange_eq_range, List.countP_map, List.countP_eq_length_filter,
+    ← List.toFinset_card_of_nodup ((List.nodup_finRange M).filter _)]
+  congr 1
+  ext w
+  simp
 
 /-! ### Flat table validity and correspondence with `IsHalvingExpander` -/
 
@@ -213,259 +106,147 @@ private theorem isHalvingExpander_layerOfTable {n j : ℕ} {g : List ℕ}
     IsHalvingExpander (layerOfTable n j g hg) (2 ^ (j + 1)) (2 ^ j) := by
   classical
   intro B hB
-  let M : ℕ := 4 * 2 ^ (j + 1)
-  let f : ℕ → Bool := fun w => if hw : w < M then decide (⟨w, hw⟩ ∈ B) else false
-  let mask := maskOfPred f M
-  have hmask_lt : mask < 2 ^ M := maskOfPred_lt f M
-  have hbit : ∀ w : Fin M, (mask / 2 ^ w.val) % 2 = 1 ↔ w ∈ B := by
-    intro w
-    have h1 := div_two_pow_mod_two_maskOfPred f M w.val w.isLt
-    simp only [f, w.isLt, ↓reduceDIte] at h1
-    change (maskOfPred f M / 2 ^ w.val) % 2 = 1 ↔ w ∈ B
-    rw [h1]
-    by_cases hw : w ∈ B
-    · simp [hw]
-    · simp [hw]
-  have hcnt : countBits mask M = B.card := by
-    rw [countBits_eq_card_filter]
-    have heq : (Finset.univ.filter fun w : Fin M => (mask / 2 ^ w.val) % 2 = 1) = B := by
-      ext w
-      simp [hbit w]
-    rw [heq]
+  let mask := Nat.ofBits fun w : Fin (4 * 2 ^ (j + 1)) => decide (w ∈ B)
+  have hbit : ∀ w : Fin (4 * 2 ^ (j + 1)), mask.testBit w.val = true ↔ w ∈ B := fun w => by
+    simp [mask, Nat.testBit_ofBits_lt _ _ w.isLt]
+  have hcnt : countBits mask (4 * 2 ^ (j + 1)) = B.card := by
+    rw [countBits, countP_range_eq_card_filter]
+    congr 1
+    ext w
+    simp [hbit]
   have htrap : trappedCount g n mask =
-      (Finset.univ.filter fun x : Fin (2 ^ n) => ∀ s : Fin (n + 5),
-        layerOfTable n j g hg s x ∈ B).card := by
-    rw [trappedCount_eq_card_filter]
+      (Finset.univ.filter fun x : Fin (2 ^ n) =>
+        ∀ s : Fin (n + 5), layerOfTable n j g hg s x ∈ B).card := by
+    rw [trappedCount, countP_range_eq_card_filter]
     congr 1
     ext x
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, allNeighborsInMask_eq_true_iff]
-    constructor
-    · intro hx s
-      exact (hbit (layerOfTable n j g hg s x)).mp (hx s.val s.isLt)
-    · intro hx s hs
-      exact (hbit (layerOfTable n j g hg ⟨s, hs⟩ x)).mpr (hx ⟨s, hs⟩)
-  have hbound : trappedCount g n mask ≤ 2 ^ j := hg.2.2 mask hmask_lt (hcnt ▸ hB)
-  rw [htrap] at hbound
-  convert hbound
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, allNeighborsInMask,
+      List.all_eq_true, List.mem_range, Fin.forall_iff]
+    exact forall_congr' fun s => forall_congr' fun hs => hbit (layerOfTable n j g hg ⟨s, hs⟩ x)
+  convert htrap ▸ hg.2.2 mask (Nat.ofBits_lt_two_pow _) (hcnt ▸ hB)
 
 private theorem exists_validLayerTable (n j : ℕ) : ∃ g : List ℕ, ValidLayerTable n j g := by
   obtain ⟨h, hh⟩ := exists_isHalvingExpander_fin n (j + 1) (Nat.succ_pos j)
-  let D : ℕ := n + 5
-  let N : ℕ := 2 ^ n
-  let g : List ℕ := (List.range (N * D)).map fun idx =>
-    if hidx : idx < N * D then
-      (h ⟨idx % D, Nat.mod_lt _ (by positivity)⟩
-        ⟨idx / D, Nat.div_lt_of_lt_mul (by rwa [mul_comm])⟩).val
-    else 0
-  have hg_len : g.length = N * D := by simp [g]
-  have hg_get : ∀ (x : Fin N) (s : Fin D), g.getD (x.val * (n + 5) + s.val) 0 = (h s x).val := by
+  let D := n + 5
+  let g : List ℕ := List.ofFn fun idx : Fin (2 ^ n * D) =>
+    (h ⟨idx.val % D, Nat.mod_lt _ (by positivity)⟩
+      ⟨idx.val / D, Nat.div_lt_of_lt_mul (mul_comm (2 ^ n) D ▸ idx.isLt)⟩).val
+  have hg_get : ∀ (x : Fin (2 ^ n)) (s : Fin D), g.getD (x.val * D + s.val) 0 = (h s x).val := by
     intro x s
-    have hidx : x.val * D + s.val < N * D := by
-      have hx : x.val + 1 ≤ N := x.isLt
-      have hs : s.val < D := s.isLt
-      nlinarith
-    have hlen : x.val * D + s.val < g.length := hg_len ▸ hidx
-    change g.getD (x.val * D + s.val) 0 = (h s x).val
-    simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlen, Option.getD_some,
-      g, List.getElem_map, List.getElem_range, hidx, ↓reduceDIte]
-    have hmod : (x.val * D + s.val) % D = s.val := by
-      rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt s.isLt]
-    have hdiv : (x.val * D + s.val) / D = x.val := by
-      rw [Nat.mul_comm x.val D, Nat.mul_add_div (by positivity), Nat.div_eq_of_lt s.isLt,
-        Nat.add_zero]
-    congr 1
-    exact congrArg₂ h (Fin.ext hmod) (Fin.ext hdiv)
-  refine ⟨g, hg_len, ?_, ?_⟩
-  · intro i hi
-    have hi' : i < N * D := hg_len ▸ hi
-    simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some,
-      g, List.getElem_map, List.getElem_range, hi', ↓reduceDIte]
+    have hlen : x.val * D + s.val < g.length := List.length_ofFn ▸ by nlinarith [x.isLt, s.isLt]
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlen, Option.getD_some, g,
+      List.getElem_ofFn]
+    exact congrArg Fin.val <| congrArg₂ h
+      (Fin.ext (by simp [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt s.isLt]))
+      (Fin.ext (by simp [Nat.mul_comm x.val D, Nat.mul_add_div (by positivity : 0 < D),
+        Nat.div_eq_of_lt s.isLt]))
+  refine ⟨g, List.length_ofFn, fun i hi => ?_, fun mask _ hcnt => ?_⟩
+  · simp only [g, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some,
+      List.getElem_ofFn]
     exact (h _ _).isLt
-  · intro mask _ hcnt
-    let M : ℕ := 4 * 2 ^ (j + 1)
-    let B : Finset (Fin M) := Finset.univ.filter fun w => (mask / 2 ^ w.val) % 2 = 1
-    have hBcard : B.card ≤ 2 ^ (j + 1) := by
-      rwa [← countBits_eq_card_filter]
-    rw [trappedCount_eq_card_filter]
-    have hfilt : (Finset.univ.filter fun x : Fin N => allNeighborsInMask g n mask x.val = true) =
-        Finset.univ.filter fun x : Fin N => ∀ s : Fin D, h s x ∈ B := by
+  · let B : Finset (Fin (4 * 2 ^ (j + 1))) := Finset.univ.filter fun w => mask.testBit w.val = true
+    have hBcard : B.card ≤ 2 ^ (j + 1) := by rwa [← countP_range_eq_card_filter]
+    rw [trappedCount, countP_range_eq_card_filter]
+    have hfilt :
+        (Finset.univ.filter fun x : Fin (2 ^ n) => allNeighborsInMask g n mask x.val = true) =
+        Finset.univ.filter fun x : Fin (2 ^ n) => ∀ s : Fin D, h s x ∈ B := by
       ext x
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, allNeighborsInMask_eq_true_iff, B]
-      constructor
-      · intro hx s
-        simpa only [hg_get x s] using hx s.val s.isLt
-      · intro hx s hs
-        simpa only [hg_get x ⟨s, hs⟩] using hx ⟨s, hs⟩
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, allNeighborsInMask,
+        List.all_eq_true, List.mem_range, Fin.forall_iff, B]
+      exact forall_congr' fun s => forall_congr' fun hs => by rw [hg_get x ⟨s, hs⟩]
     rw [hfilt]
-    have hres : (Finset.univ.filter fun x : Fin N => ∀ s : Fin D, h s x ∈ B).card ≤
-        2 ^ (j + 1 - 1) := by
-      convert hh B hBcard
-    simpa only [Nat.add_sub_cancel] using hres
+    simpa only [Nat.add_sub_cancel] using (by convert hh B hBcard : _ ≤ 2 ^ (j + 1 - 1))
 
 /-! ### Computability of `ValidLayerTable` and `canonicalLayerTable` -/
 
 private theorem primrec₂_pow : Primrec₂ ((· ^ ·) : ℕ → ℕ → ℕ) :=
   Primrec₂.unpaired'.1 Nat.Primrec.pow
 
-private theorem primrec₂_countBits : Primrec₂ countBits := by
-  have hstep : Primrec₂ fun (p : ℕ × ℕ) (aw : ℕ × ℕ) =>
-      aw.1 + (p.1 / 2 ^ aw.2) % 2 :=
-    Primrec₂.mk <| Primrec.nat_add.comp (Primrec.fst.comp Primrec.snd)
-      (Primrec.nat_mod.comp
-        (Primrec.nat_div.comp (Primrec.fst.comp Primrec.fst)
-          (primrec₂_pow.comp (Primrec.const 2) (Primrec.snd.comp Primrec.snd)))
-        (Primrec.const 2))
-  exact Primrec₂.mk <| (Primrec.list_foldl
-    (Primrec.list_range.comp Primrec.snd) (Primrec.const 0) hstep).of_eq fun _ => rfl
+private theorem primrec₂_testBit : Primrec₂ Nat.testBit :=
+  (Primrec.eq.decide.comp
+    (Primrec.nat_mod.comp
+      (Primrec.nat_div.comp .fst (primrec₂_pow.comp (.const 2) .snd))
+      (.const 2))
+    (.const 1)).to₂.of_eq fun _ _ => Nat.testBit_eq_decide_div_mod_eq.symm
 
-private theorem primrec_allNeighborsInMask :
-    Primrec fun p : (List ℕ × ℕ) × (ℕ × ℕ) => allNeighborsInMask p.1.1 p.1.2 p.2.1 p.2.2 := by
-  have hstep : Primrec₂ fun (p : (List ℕ × ℕ) × (ℕ × ℕ)) (os : Bool × ℕ) =>
-      os.1 && decide ((p.2.1 / 2 ^ p.1.1.getD (p.2.2 * (p.1.2 + 5) + os.2) 0) % 2 = 1) := by
-    have hidx : Primrec fun q : ((List ℕ × ℕ) × (ℕ × ℕ)) × (Bool × ℕ) =>
-        q.1.2.2 * (q.1.1.2 + 5) + q.2.2 :=
-      Primrec.nat_add.comp
-        (Primrec.nat_mul.comp (Primrec.snd.comp (Primrec.snd.comp Primrec.fst))
-          (Primrec.nat_add.comp (Primrec.snd.comp (Primrec.fst.comp Primrec.fst))
-            (Primrec.const 5)))
-        (Primrec.snd.comp Primrec.snd)
-    have hval : Primrec fun q : ((List ℕ × ℕ) × (ℕ × ℕ)) × (Bool × ℕ) =>
-        q.1.1.1.getD (q.1.2.2 * (q.1.1.2 + 5) + q.2.2) 0 :=
-      (Primrec.list_getD 0).comp (Primrec.fst.comp (Primrec.fst.comp Primrec.fst)) hidx
-    have hbit : Primrec fun q : ((List ℕ × ℕ) × (ℕ × ℕ)) × (Bool × ℕ) =>
-        decide ((q.1.2.1 / 2 ^ q.1.1.1.getD (q.1.2.2 * (q.1.1.2 + 5) + q.2.2) 0) % 2 = 1) :=
-      Primrec.eq.decide.comp
-        (Primrec.nat_mod.comp
-          (Primrec.nat_div.comp (Primrec.fst.comp (Primrec.snd.comp Primrec.fst))
-            (primrec₂_pow.comp (Primrec.const 2) hval))
-          (Primrec.const 2))
-        (Primrec.const 1)
-    exact Primrec₂.mk <| Primrec.and.comp (Primrec.fst.comp Primrec.snd) hbit
-  exact (Primrec.list_foldl
-    (Primrec.list_range.comp (Primrec.nat_add.comp (Primrec.snd.comp Primrec.fst)
-      (Primrec.const 5)))
-    (Primrec.const true) hstep).of_eq fun _ => rfl
+private theorem primrec_list_countP {α β : Type*} [Primcodable α] [Primcodable β]
+    {f : α → List β} {p : α → β → Bool} (hf : Primrec f) (hp : Primrec₂ p) :
+    Primrec fun a => (f a).countP (p a) :=
+  (Primrec.list_sum (Primrec.list_map hf
+    (Primrec.cond hp (.const 1) (.const 0)).to₂)).of_eq fun a => by
+    induction f a with
+    | nil => rfl
+    | cons x xs ih =>
+      simp only [List.map_cons, List.sum_cons, List.countP_cons, Bool.cond_eq_ite] at ih ⊢
+      rw [ih, add_comm]
 
+open Primrec in
 private theorem primrec_trappedCount :
-    Primrec fun p : (List ℕ × ℕ) × ℕ => trappedCount p.1.1 p.1.2 p.2 := by
-  have hstep : Primrec₂ fun (p : (List ℕ × ℕ) × ℕ) (ax : ℕ × ℕ) =>
-      if allNeighborsInMask p.1.1 p.1.2 p.2 ax.2 then ax.1 + 1 else ax.1 :=
-    Primrec₂.mk <| Primrec.ite
-      (Primrec.eq.comp
-        (primrec_allNeighborsInMask.comp
-          (Primrec.pair (Primrec.fst.comp Primrec.fst)
-            (Primrec.pair (Primrec.snd.comp Primrec.fst) (Primrec.snd.comp Primrec.snd))))
-        (Primrec.const true))
-      (Primrec.succ.comp (Primrec.fst.comp Primrec.snd))
-      (Primrec.fst.comp Primrec.snd)
-  exact (Primrec.list_foldl
-    (Primrec.list_range.comp
-      (primrec₂_pow.comp (Primrec.const 2) (Primrec.snd.comp Primrec.fst)))
-    (Primrec.const 0) hstep).of_eq fun _ => rfl
+    Primrec fun p : (List ℕ × ℕ) × ℕ => trappedCount p.1.1 p.1.2 p.2 :=
+  primrec_list_countP (list_range.comp (primrec₂_pow.comp (const 2) (snd.comp fst)))
+    ((list_all (list_range.comp (nat_add.comp (snd.comp fst) (const 5)))
+      (primrec₂_testBit.comp (fst.comp (snd.comp fst))
+        ((list_getD 0).comp (fst.comp (fst.comp fst))
+          (nat_add.comp
+            (nat_mul.comp (snd.comp (snd.comp fst))
+              (nat_add.comp (snd.comp (fst.comp fst)) (const 5)))
+            snd))).to₂).comp (pair (fst.comp fst) (pair (snd.comp fst) snd)))
 
-private theorem computablePred_validLayerMask :
-    ComputablePred fun q : ((ℕ × ℕ) × List ℕ) × ℕ =>
-      ValidLayerMask q.1.1.1 q.1.1.2 q.1.2 q.2 := by
-  have hpow : Computable₂ ((· ^ ·) : ℕ → ℕ → ℕ) := primrec₂_pow.to_comp
-  have hn : Computable fun q : ((ℕ × ℕ) × List ℕ) × ℕ => q.1.1.1 :=
-    Computable.fst.comp (Computable.fst.comp Computable.fst)
-  have hj : Computable fun q : ((ℕ × ℕ) × List ℕ) × ℕ => q.1.1.2 :=
-    Computable.snd.comp (Computable.fst.comp Computable.fst)
-  have hg : Computable fun q : ((ℕ × ℕ) × List ℕ) × ℕ => q.1.2 :=
-    Computable.snd.comp Computable.fst
-  have hmask : Computable fun q : ((ℕ × ℕ) × List ℕ) × ℕ => q.2 := Computable.snd
-  have hM : Computable fun q : ((ℕ × ℕ) × List ℕ) × ℕ => 4 * 2 ^ (q.1.1.2 + 1) :=
-    Primrec.nat_mul.to_comp.comp (Computable.const 4)
-      (hpow.comp (Computable.const 2) (Computable.succ.comp hj))
-  have hcnt := ComputablePred.nat_le (primrec₂_countBits.to_comp.comp hmask hM)
-    (hpow.comp (Computable.const 2) (Computable.succ.comp hj))
-  have htrap := ComputablePred.nat_le
-    (primrec_trappedCount.to_comp.comp (Computable.pair (Computable.pair hg hn) hmask))
-    (hpow.comp (Computable.const 2) hj)
-  exact ComputablePred.imp hcnt htrap
-
+open Computable in
 private theorem computablePred_validLayerTable :
     ComputablePred fun p : (ℕ × ℕ) × List ℕ => ValidLayerTable p.1.1 p.1.2 p.2 := by
+  let P := (ℕ × ℕ) × List ℕ
   have hpow : Computable₂ ((· ^ ·) : ℕ → ℕ → ℕ) := primrec₂_pow.to_comp
-  have hn : Computable fun p : (ℕ × ℕ) × List ℕ => p.1.1 :=
-    Computable.fst.comp Computable.fst
-  have hj : Computable fun p : (ℕ × ℕ) × List ℕ => p.1.2 :=
-    Computable.snd.comp Computable.fst
-  have hg : Computable fun p : (ℕ × ℕ) × List ℕ => p.2 := Computable.snd
-  have hM : Computable fun p : (ℕ × ℕ) × List ℕ => 4 * 2 ^ (p.1.2 + 1) :=
-    Primrec.nat_mul.to_comp.comp (Computable.const 4)
-      (hpow.comp (Computable.const 2) (Computable.succ.comp hj))
-  have h1 : ComputablePred fun p : (ℕ × ℕ) × List ℕ =>
-      p.2.length = 2 ^ p.1.1 * (p.1.1 + 5) :=
-    (Primrec.eq.decide.to_comp.comp
-      (Computable.list_length.comp hg)
-      (Primrec.nat_mul.to_comp.comp (hpow.comp (Computable.const 2) hn)
-        (Primrec.nat_add.to_comp.comp hn (Computable.const 5)))).computablePred
-  have h2 : ComputablePred fun p : (ℕ × ℕ) × List ℕ =>
-      ∀ i < p.2.length, p.2.getD i 0 < 4 * 2 ^ (p.1.2 + 1) :=
-    ComputablePred.forall_lt
-      (p := fun (p : (ℕ × ℕ) × List ℕ) (i : ℕ) => p.2.getD i 0 < 4 * 2 ^ (p.1.2 + 1))
-      (ComputablePred.nat_lt
-        ((Primrec.list_getD 0).to_comp.comp (hg.comp Computable.fst) Computable.snd)
-        (hM.comp Computable.fst))
-      (Computable.list_length.comp hg)
-  have h3 : ComputablePred fun p : (ℕ × ℕ) × List ℕ =>
-      ∀ mask < 2 ^ (4 * 2 ^ (p.1.2 + 1)), ValidLayerMask p.1.1 p.1.2 p.2 mask :=
-    ComputablePred.forall_lt
-      (p := fun (p : (ℕ × ℕ) × List ℕ) (mask : ℕ) => ValidLayerMask p.1.1 p.1.2 p.2 mask)
-      computablePred_validLayerMask
-      (hpow.comp (Computable.const 2) hM)
-  exact ForMathlib.ComputablePred.and h1 (ForMathlib.ComputablePred.and h2 h3)
+  have hn : Computable fun p : P => p.1.1 := fst.comp fst
+  have hj : Computable fun p : P => p.1.2 := snd.comp fst
+  have hg : Computable fun p : P => p.2 := snd
+  have hM : Computable fun p : P => 4 * 2 ^ (p.1.2 + 1) :=
+    Primrec.nat_mul.to_comp.comp (const 4) (hpow.comp (const 2) (succ.comp hj))
+  have hcntBits : Primrec₂ countBits :=
+    primrec_list_countP (Primrec.list_range.comp Primrec.snd)
+      (primrec₂_testBit.comp (Primrec.fst.comp Primrec.fst) Primrec.snd)
+  have hmask : ComputablePred fun q : P × ℕ => ValidLayerMask q.1.1.1 q.1.1.2 q.1.2 q.2 :=
+    (ComputablePred.imp
+      (ComputablePred.nat_le (hcntBits.to_comp.comp snd (hM.comp fst))
+        (hpow.comp (const 2) (succ.comp (hj.comp fst))))
+      (ComputablePred.nat_le
+        (primrec_trappedCount.to_comp.comp (pair (pair (hg.comp fst) (hn.comp fst)) snd))
+        (hpow.comp (const 2) (hj.comp fst)))).of_eq fun _ => Iff.rfl
+  exact ForMathlib.ComputablePred.and
+    (ComputablePred.eq (list_length.comp hg)
+      (Primrec.nat_mul.to_comp.comp (hpow.comp (const 2) hn)
+        (Primrec.nat_add.to_comp.comp hn (const 5))))
+    (ForMathlib.ComputablePred.and
+      (ComputablePred.forall_lt
+        (p := fun (p : P) (i : ℕ) => p.2.getD i 0 < 4 * 2 ^ (p.1.2 + 1))
+        (ComputablePred.nat_lt ((Primrec.list_getD 0).to_comp.comp (hg.comp fst) snd)
+          (hM.comp fst))
+        (list_length.comp hg))
+      (ComputablePred.forall_lt
+        (p := fun (p : P) (mask : ℕ) => ValidLayerMask p.1.1 p.1.2 p.2 mask)
+        hmask (hpow.comp (const 2) hM)))
 
 private theorem computablePred_validLayerCode :
     ComputablePred fun p : (ℕ × ℕ) × ℕ =>
-      ∃ g : List ℕ, Encodable.decode (α := List ℕ) p.2 = some g ∧
-        ValidLayerTable p.1.1 p.1.2 g := by
-  obtain ⟨b, hb, hbp⟩ := ComputablePred.computable_iff.mp computablePred_validLayerTable
-  let ind : (ℕ × ℕ) × ℕ → Bool := fun p =>
-    match Encodable.decode (α := List ℕ) p.2 with
-    | Option.none => false
-    | some g => b (p.1, g)
-  have hind : Computable ind :=
-    (Computable.option_casesOn (Computable.decode.comp Computable.snd)
-      (Computable.const false)
-      (hb.comp (Computable.pair (Computable.fst.comp Computable.fst) Computable.snd)).to₂).of_eq
-      fun p => by
-        dsimp only [ind]
-        cases Encodable.decode (α := List ℕ) p.2 <;> rfl
-  refine ComputablePred.computable_iff.mpr ⟨ind, hind, funext fun ⟨⟨n, j⟩, code⟩ => propext ?_⟩
-  simp only [ind]
-  cases hdec : Encodable.decode (α := List ℕ) code with
-  | none => simp
-  | some g =>
-    have hspec : ValidLayerTable n j g = (b ((n, j), g) = true) := congrFun hbp ((n, j), g)
-    simp [hspec]
+      ∃ g ∈ Encodable.decode (α := List ℕ) p.2, ValidLayerTable p.1.1 p.1.2 g :=
+  ComputablePred.exists_mem_option
+    (computablePred_validLayerTable.comp (Computable.pair (Computable.fst.comp .fst) .snd))
+    (Computable.decode.comp .snd)
 
 private noncomputable def validLayerCodeIndicator : (ℕ × ℕ) × ℕ → Bool :=
   (ComputablePred.computable_iff.mp computablePred_validLayerCode).choose
-
-private theorem computable_validLayerCodeIndicator : Computable validLayerCodeIndicator :=
-  (ComputablePred.computable_iff.mp computablePred_validLayerCode).choose_spec.1
-
-private theorem validLayerCodeIndicator_eq_true_iff (n j code : ℕ) :
-    validLayerCodeIndicator ((n, j), code) = true ↔
-      ∃ g : List ℕ, Encodable.decode (α := List ℕ) code = some g ∧ ValidLayerTable n j g := by
-  have h := congrFun
-    (ComputablePred.computable_iff.mp computablePred_validLayerCode).choose_spec.2 ((n, j), code)
-  exact eq_iff_iff.mp h.symm
-
-private theorem exists_validLayerCodeIndicator_true (n j : ℕ) :
-    ∃ code : ℕ, validLayerCodeIndicator ((n, j), code) = true := by
-  obtain ⟨g, hg⟩ := exists_validLayerTable n j
-  refine ⟨Encodable.encode g, (validLayerCodeIndicator_eq_true_iff n j _).mpr ⟨g, ?_, hg⟩⟩
-  exact Encodable.encodek g
 
 private noncomputable def canonicalLayerCodePart (nj : ℕ × ℕ) : Part ℕ :=
   Nat.rfind fun code => Part.some (validLayerCodeIndicator (nj, code))
 
 private theorem dom_canonicalLayerCodePart (nj : ℕ × ℕ) : (canonicalLayerCodePart nj).Dom := by
-  obtain ⟨code, hcode⟩ := exists_validLayerCodeIndicator_true nj.1 nj.2
-  exact Nat.rfind_dom.mpr ⟨code, Part.mem_some_iff.mpr hcode.symm, fun _ => trivial⟩
+  obtain ⟨g, hg⟩ := exists_validLayerTable nj.1 nj.2
+  have hspec := congrFun
+    (ComputablePred.computable_iff.mp computablePred_validLayerCode).choose_spec.2
+    (nj, Encodable.encode g)
+  exact Nat.rfind_dom.mpr ⟨Encodable.encode g,
+    Part.mem_some_iff.mpr ((eq_iff_iff.mp hspec).mp ⟨g, Encodable.encodek g, hg⟩).symm,
+    fun _ => trivial⟩
 
 /-- The canonical computable halving expander table for `(n, j)`, obtained by searching for the
 first valid table code under `validLayerCodeIndicator`. -/
@@ -475,16 +256,14 @@ noncomputable def canonicalLayerTable (n j : ℕ) : List ℕ :=
 
 private theorem validLayerTable_canonical (n j : ℕ) :
     ValidLayerTable n j (canonicalLayerTable n j) := by
-  have hmem : (canonicalLayerCodePart (n, j)).get (dom_canonicalLayerCodePart (n, j)) ∈
-      canonicalLayerCodePart (n, j) := Part.get_mem _
-  have hspec := Nat.rfind_spec hmem
-  have htrue : validLayerCodeIndicator
-      ((n, j), (canonicalLayerCodePart (n, j)).get (dom_canonicalLayerCodePart (n, j))) = true :=
-    (Part.mem_some_iff.mp hspec).symm
-  obtain ⟨g, hdec, hg⟩ := (validLayerCodeIndicator_eq_true_iff n j _).mp htrue
-  unfold canonicalLayerTable
-  rw [hdec]
-  exact hg
+  let code := (canonicalLayerCodePart (n, j)).get (dom_canonicalLayerCodePart (n, j))
+  have htrue : validLayerCodeIndicator ((n, j), code) = true :=
+    (Part.mem_some_iff.mp (Nat.rfind_spec (Part.get_mem (dom_canonicalLayerCodePart (n, j))))).symm
+  obtain ⟨g, hdec, hg⟩ := (eq_iff_iff.mp (congrFun
+    (ComputablePred.computable_iff.mp computablePred_validLayerCode).choose_spec.2
+    ((n, j), code))).mpr htrue
+  change ValidLayerTable n j ((Encodable.decode (α := List ℕ) code).getD [])
+  rwa [Option.mem_def.mp hdec]
 
 /-- The canonical table for `(n, j)` has length `2 ^ n * (n + 5)`. -/
 @[simp]
@@ -499,25 +278,12 @@ theorem canonicalLayerTable_getD_lt {n j i : ℕ} (hi : i < 2 ^ n * (n + 5)) :
 
 /-- `canonicalLayerTable` is a total computable function of `(n, j)`. -/
 theorem computable₂_canonicalLayerTable : Computable₂ canonicalLayerTable := by
-  have hr : Partrec canonicalLayerCodePart :=
-    Partrec.rfind (Computable₂.partrec₂
-      (f := fun (nj : ℕ × ℕ) (code : ℕ) => validLayerCodeIndicator (nj, code))
-      computable_validLayerCodeIndicator.to₂)
   have hcode : Computable fun nj : ℕ × ℕ =>
-      (canonicalLayerCodePart nj).get (dom_canonicalLayerCodePart nj) := by
-    change Partrec fun nj : ℕ × ℕ =>
-      Part.some ((canonicalLayerCodePart nj).get (dom_canonicalLayerCodePart nj))
-    have heq : (fun nj : ℕ × ℕ =>
-        Part.some ((canonicalLayerCodePart nj).get (dom_canonicalLayerCodePart nj))) =
-        canonicalLayerCodePart := by
-      funext nj
-      exact Part.ext' (by simp [dom_canonicalLayerCodePart]) fun _ _ => rfl
-    rwa [heq]
-  have hdec : Computable fun nj : ℕ × ℕ =>
-      (Encodable.decode (α := List ℕ)
-        ((canonicalLayerCodePart nj).get (dom_canonicalLayerCodePart nj))).getD [] :=
-    Computable.option_getD (Computable.decode.comp hcode) (Computable.const [])
-  exact hdec.to₂
+      (canonicalLayerCodePart nj).get (dom_canonicalLayerCodePart nj) :=
+    (Partrec.rfind (Computable₂.partrec₂
+      (ComputablePred.computable_iff.mp computablePred_validLayerCode).choose_spec.1.to₂)).of_eq
+      fun nj => (Part.some_get (dom_canonicalLayerCodePart nj)).symm
+  exact (Computable.option_getD (Computable.decode.comp hcode) (Computable.const [])).to₂
 
 /-- The canonical computable `k`-layer online bipartite matcher on `Fin (2 ^ n)` (realizing the
 layered online matching of [Muchnik][Muchnik2002] and
@@ -535,72 +301,15 @@ theorem canonicalLayeredMatcher_layer_val (n k : ℕ) (j : Fin k) (s : Fin (n + 
 
 /-! ### Computable online layered matching on `List ℕ` -/
 
-private def listMemNat (l : List ℕ) (v : ℕ) : Bool :=
-  l.foldl (fun acc u => acc || decide (u = v)) false
-
-private theorem listMemNat_eq_true_iff (l : List ℕ) (v : ℕ) :
-    listMemNat l v = true ↔ v ∈ l := by
-  induction l using List.reverseRecOn with
-  | nil => simp [listMemNat]
-  | append_singleton l u ih =>
-    simp only [listMemNat, List.foldl_append, List.foldl_cons, List.foldl_nil, Bool.or_eq_true,
-      decide_eq_true_eq, List.mem_append, List.mem_singleton] at ih ⊢
-    rw [ih, eq_comm]
-
-private theorem primrec₂_listMemNat : Primrec₂ listMemNat := by
-  have hstep : Primrec₂ fun (p : List ℕ × ℕ) (au : Bool × ℕ) =>
-      au.1 || decide (au.2 = p.2) :=
-    Primrec₂.mk <| Primrec.or.comp (Primrec.fst.comp Primrec.snd)
-      (Primrec.eq.decide.comp (Primrec.snd.comp Primrec.snd) (Primrec.snd.comp Primrec.fst))
-  exact Primrec₂.mk <| (Primrec.list_foldl Primrec.fst (Primrec.const false) hstep).of_eq
-    fun _ => rfl
-
 private def firstUnusedNeighbor (g : List ℕ) (D : ℕ) (used : List ℕ) (x : ℕ) : Option ℕ :=
-  (List.range D).foldl (fun acc s =>
-    match acc with
-    | some v => some v
-    | none =>
-      let v := g.getD (x * D + s) 0
-      if listMemNat used v then none else some v) none
+  (((List.range D).map fun s => g.getD (x * D + s) 0).filter fun v => decide (v ∉ used)).head?
 
 private theorem firstUnusedNeighbor_eq_find (g : List ℕ) (D : ℕ) (used : List ℕ) (x : ℕ) :
     firstUnusedNeighbor g D used x =
       ((List.finRange D).find? fun s => decide (g.getD (x * D + s.val) 0 ∉ used)).map
         fun s => g.getD (x * D + s.val) 0 := by
-  have hgen : ∀ (m : ℕ),
-      (List.range m).foldl (fun acc s =>
-        match acc with
-        | some v => some v
-        | none =>
-          let v := g.getD (x * D + s) 0
-          if listMemNat used v then none else some v) none =
-        ((List.range m).find? fun s => decide (g.getD (x * D + s) 0 ∉ used)).map
-          fun s => g.getD (x * D + s) 0 := by
-    intro m
-    induction m with
-    | zero => simp
-    | succ m ih =>
-      rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, ih,
-        List.find?_append]
-      cases hprev : (List.range m).find? fun s => decide (g.getD (x * D + s) 0 ∉ used) with
-      | some s₀ => simp
-      | none =>
-        simp only [Option.map_none, List.find?_cons, List.find?_nil, Option.none_or]
-        by_cases hmem : g.getD (x * D + m) 0 ∈ used
-        · have hmT : listMemNat used (g.getD (x * D + m) 0) = true :=
-            (listMemNat_eq_true_iff _ _).mpr hmem
-          simp only [hmT, ↓reduceIte, hmem, not_true_eq_false, decide_false, Option.map_none]
-        · have hmF : listMemNat used (g.getD (x * D + m) 0) = false :=
-            Bool.eq_false_iff.mpr fun ht => hmem ((listMemNat_eq_true_iff _ _).mp ht)
-          simp only [hmF, Bool.false_eq_true, ↓reduceIte, hmem, not_false_eq_true, decide_true,
-            Option.map_some]
-  rw [firstUnusedNeighbor, hgen D]
-  have hfr : List.range D = (List.finRange D).map Fin.val := by
-    apply List.ext_getElem
-    · simp
-    · intro i hi₁ hi₂
-      simp
-  rw [hfr, List.find?_map, Option.map_map]
+  rw [firstUnusedNeighbor, List.head?_filter, ← List.map_coe_finRange_eq_range,
+    List.map_map, List.find?_map]
   rfl
 
 private def greedyLayerMatchNatStep (g : List ℕ) (D : ℕ)
@@ -623,82 +332,56 @@ private theorem greedyLayerMatchNat_eq {n j : ℕ} {g : List ℕ} (hg : ValidLay
     simp only [List.map_append, List.map_cons, List.map_nil, List.foldl_append, List.foldl_cons,
       List.foldl_nil]
     rcases ih with ⟨ih1, ih2, ih3⟩
-    set stNat := (xs.map Fin.val).foldl (greedyLayerMatchNatStep g (n + 5)) ([], [], [])
     set stFin := xs.foldl (greedyLayerMatchStep (layerOfTable n j g hg)) ([], [], [])
-    simp only [greedyLayerMatchNatStep, greedyLayerMatchStep, firstUnusedNeighbor_eq_find]
+    simp only [greedyLayerMatchNatStep, greedyLayerMatchStep, firstUnusedNeighbor_eq_find, ih3]
     have hpred : (fun s : Fin (n + 5) =>
-        decide (g.getD (x.val * (n + 5) + s.val) 0 ∉ stNat.2.2)) =
+        decide (g.getD (x.val * (n + 5) + s.val) 0 ∉ stFin.2.2.map Fin.val)) =
         (fun s : Fin (n + 5) => decide (layerOfTable n j g hg s x ∉ stFin.2.2)) := by
       funext s
-      rw [ih3]
-      have hmem : g.getD (x.val * (n + 5) + s.val) 0 ∈ stFin.2.2.map Fin.val ↔
-          layerOfTable n j g hg s x ∈ stFin.2.2 := by
-        simp only [List.mem_map]
-        constructor
-        · rintro ⟨w, hw, hweq⟩
-          have : w = layerOfTable n j g hg s x := Fin.ext hweq
-          rwa [← this]
-        · intro hx
-          exact ⟨layerOfTable n j g hg s x, hx, rfl⟩
-      exact decide_eq_decide.mpr (not_iff_not.mpr hmem)
+      exact decide_eq_decide.mpr
+        (not_iff_not.mpr
+          (List.mem_map_of_injective Fin.val_injective (a := layerOfTable n j g hg s x)))
     rw [hpred]
     cases (List.finRange (n + 5)).find?
         (fun s : Fin (n + 5) => decide (layerOfTable n j g hg s x ∉ stFin.2.2)) with
-    | none => simp [ih1, ih2, ih3]
-    | some s => simp [ih1, ih2, ih3, layerOfTable]
+    | none => simp [ih1, ih2]
+    | some s => simp [ih1, ih2, layerOfTable]
 
-private noncomputable def onlineLayeredMatchStep (n k step : ℕ)
-    (prev : List (ℕ × ℕ) × List ℕ) : List (ℕ × ℕ) × List ℕ :=
-  let j := k - 1 - step
-  let g := canonicalLayerTable n j
-  let st := prev.2.foldl (greedyLayerMatchNatStep g (n + 5)) ([], [], [])
-  let top := st.1.map fun p => (p.1, 8 * 2 ^ j - 7 + p.2)
-  (prev.1 ++ top, st.2.1)
+private def layerMatchStep (D : ℕ) (acc : List (ℕ × ℕ) × List ℕ) (jg : ℕ × List ℕ) :
+    List (ℕ × ℕ) × List ℕ :=
+  let st := acc.2.foldl (greedyLayerMatchNatStep jg.2 D) ([], [], [])
+  (acc.1 ++ st.1.map fun p => (p.1, 8 * 2 ^ jg.1 - 7 + p.2), st.2.1)
 
-private noncomputable def onlineLayeredMatchLoop (n k : ℕ) (xs : List ℕ) :
-    ℕ → List (ℕ × ℕ) × List ℕ
-  | 0 => ([], xs)
-  | step + 1 => onlineLayeredMatchStep n k step (onlineLayeredMatchLoop n k xs step)
-
-/-- Computable online layered matching on `List ℕ` using `canonicalLayerTable`, outputting
-`(x, encodedLabel)` pairs. -/
-noncomputable def onlineLayeredMatchCanonical (n k : ℕ) (xs : List ℕ) : List (ℕ × ℕ) :=
-  let final := onlineLayeredMatchLoop n k xs k
+private def onlineLayeredMatchTables (D : ℕ) (ts : List (ℕ × List ℕ)) (xs : List ℕ) :
+    List (ℕ × ℕ) :=
+  let final := ts.foldl (layerMatchStep D) ([], xs)
   match final.2 with
   | [] => final.1
   | x :: _ => final.1 ++ [(x, 0)]
 
-private theorem onlineLayeredMatchLoop_add (n k : ℕ) (xs : List ℕ) :
-    ∀ (step : ℕ),
-      (onlineLayeredMatchLoop n (k + 1) xs (step + 1)).1 =
-        ((xs.foldl (greedyLayerMatchNatStep (canonicalLayerTable n k) (n + 5)) ([], [], [])).1.map
-          fun p => (p.1, 8 * 2 ^ k - 7 + p.2)) ++
-        (onlineLayeredMatchLoop n k
-          (xs.foldl (greedyLayerMatchNatStep (canonicalLayerTable n k) (n + 5))
-            ([], [], [])).2.1 step).1 ∧
-      (onlineLayeredMatchLoop n (k + 1) xs (step + 1)).2 =
-        (onlineLayeredMatchLoop n k
-          (xs.foldl (greedyLayerMatchNatStep (canonicalLayerTable n k) (n + 5))
-            ([], [], [])).2.1 step).2
-  | 0 => by
-    simp [onlineLayeredMatchLoop, onlineLayeredMatchStep]
-  | step + 1 => by
-    obtain ⟨ih1, ih2⟩ := onlineLayeredMatchLoop_add n k xs step
-    have hL : onlineLayeredMatchLoop n (k + 1) xs (step + 2) =
-        onlineLayeredMatchStep n (k + 1) (step + 1)
-          (onlineLayeredMatchLoop n (k + 1) xs (step + 1)) := rfl
-    have hR : onlineLayeredMatchLoop n k
-          (xs.foldl (greedyLayerMatchNatStep (canonicalLayerTable n k) (n + 5))
-            ([], [], [])).2.1 (step + 1) =
-        onlineLayeredMatchStep n k step
-          (onlineLayeredMatchLoop n k
-            (xs.foldl (greedyLayerMatchNatStep (canonicalLayerTable n k) (n + 5))
-              ([], [], [])).2.1 step) := rfl
-    rw [hL, hR]
-    simp only [onlineLayeredMatchStep, ih1, ih2]
-    have hj : k + 1 - 1 - (step + 1) = k - 1 - step := by omega
-    rw [hj, List.append_assoc]
-    exact ⟨rfl, rfl⟩
+private noncomputable def canonicalLayerTables (n k : ℕ) : List (ℕ × List ℕ) :=
+  Nat.rec [] (fun j acc => (j, canonicalLayerTable n j) :: acc) k
+
+/-- Computable online layered matching on `List ℕ` using `canonicalLayerTable`, outputting
+`(x, encodedLabel)` pairs. -/
+noncomputable def onlineLayeredMatchCanonical (n k : ℕ) (xs : List ℕ) : List (ℕ × ℕ) :=
+  onlineLayeredMatchTables (n + 5) (canonicalLayerTables n k) xs
+
+private theorem foldl_layerMatchStep_append (D : ℕ) (ts : List (ℕ × List ℕ))
+    (acc : List (ℕ × ℕ)) (xs : List ℕ) :
+    ts.foldl (layerMatchStep D) (acc, xs) =
+      let r := ts.foldl (layerMatchStep D) ([], xs)
+      (acc ++ r.1, r.2) := by
+  induction ts generalizing acc xs with
+  | nil => simp
+  | cons t ts ih =>
+    simp only [List.foldl_cons, layerMatchStep, List.nil_append]
+    set top := (xs.foldl (greedyLayerMatchNatStep t.2 D) ([], [], [])).1.map
+      fun p => (p.1, 8 * 2 ^ t.1 - 7 + p.2)
+    set ovf := (xs.foldl (greedyLayerMatchNatStep t.2 D) ([], [], [])).2.1
+    rw [ih (acc ++ top) ovf, ih top ovf]
+    dsimp only
+    rw [List.append_assoc]
 
 /-- Exact agreement between the computable `List ℕ` matcher `onlineLayeredMatchCanonical` and the
 typed matcher `onlineLayeredMatch (canonicalLayeredMatcher n k)` under `encodeMatchedLabel`. -/
@@ -707,14 +390,11 @@ theorem onlineLayeredMatchCanonical_eq (n : ℕ) :
       onlineLayeredMatchCanonical n k (xs.map Fin.val) =
         (onlineLayeredMatch (canonicalLayeredMatcher n k) xs).map
           fun (x, _, lbl) => (x.val, encodeMatchedLabel lbl)
-  | 0, xs => by
-    cases xs with
-    | nil => simp [onlineLayeredMatchCanonical, onlineLayeredMatchLoop, onlineLayeredMatch]
-    | cons x xs' =>
-      simp [onlineLayeredMatchCanonical, onlineLayeredMatchLoop, onlineLayeredMatch,
-        encodeMatchedLabel]
+  | 0, [] => by simp [onlineLayeredMatchCanonical, onlineLayeredMatchTables, canonicalLayerTables,
+      onlineLayeredMatch]
+  | 0, x :: _ => by simp [onlineLayeredMatchCanonical, onlineLayeredMatchTables,
+      canonicalLayerTables, onlineLayeredMatch, encodeMatchedLabel]
   | k + 1, xs => by
-    have hsplit := onlineLayeredMatchLoop_add n k (xs.map Fin.val) k
     have hstep := greedyLayerMatchNat_eq (validLayerTable_canonical n k) xs
     set stNat := (xs.map Fin.val).foldl
       (greedyLayerMatchNatStep (canonicalLayerTable n k) (n + 5)) ([], [], [])
@@ -722,175 +402,83 @@ theorem onlineLayeredMatchCanonical_eq (n : ℕ) :
       (greedyLayerMatchStep ((canonicalLayeredMatcher n (k + 1)).layer (Fin.last k))) ([], [], [])
     have hst1 : stNat.1 = stFin.1.map fun t => (t.1.val, t.2.2.val) := hstep.1
     have hst2 : stNat.2.1 = stFin.2.1.map Fin.val := hstep.2.1
-    have htail : (canonicalLayeredMatcher n (k + 1)).tail = canonicalLayeredMatcher n k := by
-      cases k <;> rfl
-    have hih := onlineLayeredMatchCanonical_eq n k stFin.2.1
     have htop_eq : onlineLayeredMatchCanonical n (k + 1) (xs.map Fin.val) =
         (stNat.1.map fun p => (p.1, 8 * 2 ^ k - 7 + p.2)) ++
           onlineLayeredMatchCanonical n k stNat.2.1 := by
-      dsimp only [onlineLayeredMatchCanonical]
-      rw [hsplit.1, hsplit.2]
-      cases (onlineLayeredMatchLoop n k stNat.2.1 k).2 with
-      | nil => rfl
-      | cons x _ => simp [List.append_assoc]
-    rw [htop_eq, hst2, hih, hst1, ← htail]
+      change onlineLayeredMatchTables (n + 5)
+        ((k, canonicalLayerTable n k) :: canonicalLayerTables n k) (xs.map Fin.val) = _
+      simp only [onlineLayeredMatchCanonical, onlineLayeredMatchTables, List.foldl_cons,
+        layerMatchStep, List.nil_append]
+      rw [foldl_layerMatchStep_append]
+      cases ((canonicalLayerTables n k).foldl (layerMatchStep (n + 5)) ([], stNat.2.1)).2 <;>
+        simp [stNat, List.append_assoc]
+    rw [htop_eq, hst2, onlineLayeredMatchCanonical_eq n k stFin.2.1, hst1]
     simp only [onlineLayeredMatch, greedyLayerMatch, List.map_append, List.map_map]
-    refine congrArg₂ (· ++ ·) ?_ ?_
-    · simp only [Function.comp_def, encodeMatchedLabel, Fin.val_last]
-      rfl
-    · refine List.map_congr_left fun t _ => ?_
-      simp only [Function.comp_def]
-      cases t.2.2 <;> simp [MatchedLabel.castSucc, encodeMatchedLabel]
+    refine congrArg₂ (· ++ ·) rfl (List.map_congr_left fun t _ => ?_)
+    simp only [Function.comp_def]
+    cases t.2.2 <;> simp [MatchedLabel.castSucc, encodeMatchedLabel]
 
-private theorem primrec_firstUnusedNeighbor :
-    Primrec fun p : (List ℕ × ℕ) × (List ℕ × ℕ) =>
-      firstUnusedNeighbor p.1.1 p.1.2 p.2.1 p.2.2 := by
-  have hstep : Primrec₂ fun (p : (List ℕ × ℕ) × (List ℕ × ℕ)) (as : Option ℕ × ℕ) =>
-      match as.1 with
-      | some v => some v
-      | none =>
-        let v := p.1.1.getD (p.2.2 * p.1.2 + as.2) 0
-        if listMemNat p.2.1 v then none else some v := by
-    have hidx : Primrec fun q : ((List ℕ × ℕ) × (List ℕ × ℕ)) × (Option ℕ × ℕ) =>
-        q.1.2.2 * q.1.1.2 + q.2.2 :=
-      Primrec.nat_add.comp
-        (Primrec.nat_mul.comp (Primrec.snd.comp (Primrec.snd.comp Primrec.fst))
-          (Primrec.snd.comp (Primrec.fst.comp Primrec.fst)))
-        (Primrec.snd.comp Primrec.snd)
-    have hv : Primrec fun q : ((List ℕ × ℕ) × (List ℕ × ℕ)) × (Option ℕ × ℕ) =>
-        q.1.1.1.getD (q.1.2.2 * q.1.1.2 + q.2.2) 0 :=
-      (Primrec.list_getD 0).comp (Primrec.fst.comp (Primrec.fst.comp Primrec.fst)) hidx
-    have hnone : Primrec fun q : ((List ℕ × ℕ) × (List ℕ × ℕ)) × (Option ℕ × ℕ) =>
-        if listMemNat q.1.2.1 (q.1.1.1.getD (q.1.2.2 * q.1.1.2 + q.2.2) 0) then none
-        else some (q.1.1.1.getD (q.1.2.2 * q.1.1.2 + q.2.2) 0) :=
-      Primrec.ite
-        (Primrec.eq.comp
-          (primrec₂_listMemNat.comp (Primrec.fst.comp (Primrec.snd.comp Primrec.fst)) hv)
-          (Primrec.const true))
-        (Primrec.const none)
-        (Primrec.option_some.comp hv)
-    exact Primrec₂.mk <| (Primrec.option_casesOn (Primrec.fst.comp Primrec.snd) hnone
-      (Primrec.option_some.comp Primrec.snd).to₂).of_eq fun ⟨p, ⟨acc, s⟩⟩ => by
-        cases acc <;> rfl
-  exact (Primrec.list_foldl (Primrec.list_range.comp (Primrec.snd.comp Primrec.fst))
-    (Primrec.const none) hstep).of_eq fun _ => rfl
-
+open Primrec in
 private theorem primrec_greedyLayerMatchNatStep :
     Primrec fun p : (List ℕ × ℕ) × ((List (ℕ × ℕ) × List ℕ × List ℕ) × ℕ) =>
       greedyLayerMatchNatStep p.1.1 p.1.2 p.2.1 p.2.2 := by
-  let S := List (ℕ × ℕ) × List ℕ × List ℕ
-  let P := (List ℕ × ℕ) × (S × ℕ)
+  let P := (List ℕ × ℕ) × ((List (ℕ × ℕ) × List ℕ × List ℕ) × ℕ)
+  have hnotmem : PrimrecRel fun (v : ℕ) (used : List ℕ) => v ∉ used :=
+    ((PrimrecRel.exists_mem_list Primrec.eq).comp snd fst).not.of_eq fun _ => by simp
+  have hcands : Primrec fun p : P =>
+      (List.range p.1.2).map fun s => p.1.1.getD (p.2.2 * p.1.2 + s) 0 :=
+    list_map (list_range.comp (snd.comp fst))
+      ((list_getD 0).comp (fst.comp (fst.comp fst))
+        (nat_add.comp (nat_mul.comp (snd.comp (snd.comp fst)) (snd.comp (fst.comp fst))) snd))
   have hfun : Primrec fun p : P => firstUnusedNeighbor p.1.1 p.1.2 p.2.1.2.2 p.2.2 :=
-    primrec_firstUnusedNeighbor.comp
-      (Primrec.pair (Primrec.fst (α := List ℕ × ℕ) (β := S × ℕ))
-        (Primrec.pair
-          (Primrec.snd.comp (Primrec.snd.comp (Primrec.fst.comp Primrec.snd)))
-          (Primrec.snd.comp Primrec.snd)))
+    list_head?.comp (hnotmem.listFilter.comp hcands (snd.comp (snd.comp (fst.comp snd))))
   have hnone : Primrec fun p : P => (p.2.1.1, p.2.1.2.1 ++ [p.2.2], p.2.1.2.2) :=
-    Primrec.pair (Primrec.fst.comp (Primrec.fst.comp Primrec.snd))
-      (Primrec.pair
-        (Primrec.list_append.comp
-          (Primrec.fst.comp (Primrec.snd.comp (Primrec.fst.comp Primrec.snd)))
-          (Primrec.list_cons.comp (Primrec.snd.comp Primrec.snd) (Primrec.const [])))
-        (Primrec.snd.comp (Primrec.snd.comp (Primrec.fst.comp Primrec.snd))))
+    pair (fst.comp (fst.comp snd))
+      (pair (list_concat.comp (fst.comp (snd.comp (fst.comp snd))) (snd.comp snd))
+        (snd.comp (snd.comp (fst.comp snd))))
   have hsome : Primrec₂ fun (p : P) (v : ℕ) =>
       (p.2.1.1 ++ [(p.2.2, v)], p.2.1.2.1, p.2.1.2.2 ++ [v]) :=
-    Primrec₂.mk <| Primrec.pair
-      (Primrec.list_append.comp
-        (Primrec.fst.comp (Primrec.fst.comp (Primrec.snd.comp Primrec.fst)))
-        (Primrec.list_cons.comp
-          (Primrec.pair (Primrec.snd.comp (Primrec.snd.comp Primrec.fst)) Primrec.snd)
-          (Primrec.const [])))
-      (Primrec.pair
-        (Primrec.fst.comp (Primrec.snd.comp (Primrec.fst.comp (Primrec.snd.comp Primrec.fst))))
-        (Primrec.list_append.comp
-          (Primrec.snd.comp (Primrec.snd.comp (Primrec.fst.comp (Primrec.snd.comp Primrec.fst))))
-          (Primrec.list_cons.comp Primrec.snd (Primrec.const []))))
-  exact (Primrec.option_casesOn hfun hnone hsome).of_eq fun p => by
+    Primrec₂.mk <| pair
+      (list_concat.comp (fst.comp (fst.comp (snd.comp fst))) (pair (snd.comp (snd.comp fst)) snd))
+      (pair (fst.comp (snd.comp (fst.comp (snd.comp fst))))
+        (list_concat.comp (snd.comp (snd.comp (fst.comp (snd.comp fst)))) snd))
+  exact (option_casesOn hfun hnone hsome).of_eq fun p => by
     unfold greedyLayerMatchNatStep
     cases firstUnusedNeighbor p.1.1 p.1.2 p.2.1.2.2 p.2.2 <;> rfl
-
-private theorem primrec_greedyLayerMatchNat :
-    Primrec fun p : (List ℕ × ℕ) × List ℕ =>
-      p.2.foldl (greedyLayerMatchNatStep p.1.1 p.1.2) ([], [], []) := by
-  let S := List (ℕ × ℕ) × List ℕ × List ℕ
-  have hstep : Primrec₂ fun (p : (List ℕ × ℕ) × List ℕ) (sx : S × ℕ) =>
-      greedyLayerMatchNatStep p.1.1 p.1.2 sx.1 sx.2 :=
-    Primrec₂.mk <| primrec_greedyLayerMatchNatStep.comp
-      (Primrec.pair (Primrec.fst.comp Primrec.fst) Primrec.snd)
-  exact (Primrec.list_foldl Primrec.snd (Primrec.const ([], [], [])) hstep).of_eq fun _ => rfl
-
-private theorem primrec_shiftLayerLabels :
-    Primrec fun jl : ℕ × List (ℕ × ℕ) =>
-      jl.2.map fun p => (p.1, 8 * 2 ^ jl.1 - 7 + p.2) := by
-  have hf : Primrec₂ fun (jl : ℕ × List (ℕ × ℕ)) (p : ℕ × ℕ) =>
-      (p.1, 8 * 2 ^ jl.1 - 7 + p.2) :=
-    Primrec₂.mk <| Primrec.pair (Primrec.fst.comp Primrec.snd)
-      (Primrec.nat_add.comp
-        (Primrec.nat_sub.comp
-          (Primrec.nat_mul.comp (Primrec.const 8)
-            (primrec₂_pow.comp (Primrec.const 2) (Primrec.fst.comp Primrec.fst)))
-          (Primrec.const 7))
-        (Primrec.snd.comp Primrec.snd))
-  exact (Primrec.list_map Primrec.snd hf).of_eq fun _ => rfl
-
-private theorem computable_onlineLayeredMatchStep :
-    Computable fun s : ((ℕ × ℕ) × List ℕ) × (ℕ × (List (ℕ × ℕ) × List ℕ)) =>
-      onlineLayeredMatchStep s.1.1.1 s.1.1.2 s.2.1 s.2.2 := by
-  let A := ((ℕ × ℕ) × List ℕ) × (ℕ × (List (ℕ × ℕ) × List ℕ))
-  have hn : Computable fun s : A => s.1.1.1 :=
-    Computable.fst.comp (Computable.fst.comp Computable.fst)
-  have hk : Computable fun s : A => s.1.1.2 :=
-    Computable.snd.comp (Computable.fst.comp Computable.fst)
-  have hst_idx : Computable fun s : A => s.2.1 :=
-    Computable.fst.comp Computable.snd
-  have hprev : Computable fun s : A => s.2.2 :=
-    Computable.snd.comp Computable.snd
-  have hj : Computable fun s : A => s.1.1.2 - 1 - s.2.1 :=
-    Primrec.nat_sub.to_comp.comp
-      (Primrec.nat_sub.to_comp.comp hk (Computable.const 1)) hst_idx
-  have hg : Computable fun s : A => canonicalLayerTable s.1.1.1 (s.1.1.2 - 1 - s.2.1) :=
-    computable₂_canonicalLayerTable.comp hn hj
-  have hD : Computable fun s : A => s.1.1.1 + 5 :=
-    Primrec.nat_add.to_comp.comp hn (Computable.const 5)
-  have hst := primrec_greedyLayerMatchNat.to_comp.comp
-    (Computable.pair (Computable.pair hg hD) (Computable.snd.comp hprev))
-  have htop := primrec_shiftLayerLabels.to_comp.comp
-    (Computable.pair hj (Computable.fst.comp hst))
-  exact (Computable.pair
-    (Computable.list_append.comp (Computable.fst.comp hprev) htop)
-    (Computable.fst.comp (Computable.snd.comp hst))).of_eq fun _ => rfl
 
 /-- `onlineLayeredMatchCanonical` is computable in `(n, k, xs)`. -/
 theorem computable_onlineLayeredMatchCanonical :
     Computable fun (((n, k), xs) : (ℕ × ℕ) × List ℕ) => onlineLayeredMatchCanonical n k xs := by
-  have hloop : Computable fun q : ((ℕ × ℕ) × List ℕ) × ℕ =>
-      onlineLayeredMatchLoop q.1.1.1 q.1.1.2 q.1.2 q.2 := by
-    have hrec := Computable.nat_rec
-      (f := fun q : ((ℕ × ℕ) × List ℕ) × ℕ => q.2)
-      (g := fun q : ((ℕ × ℕ) × List ℕ) × ℕ => (([] : List (ℕ × ℕ)), q.1.2))
-      (h := fun q sn => onlineLayeredMatchStep q.1.1.1 q.1.1.2 sn.1 sn.2)
-      Computable.snd
-      (Computable.pair (Computable.const []) (Computable.snd.comp Computable.fst))
-      (computable_onlineLayeredMatchStep.comp
-        (Computable.pair (Computable.fst.comp Computable.fst) Computable.snd)).to₂
-    exact hrec.of_eq fun ⟨⟨⟨n, k⟩, xs⟩, step⟩ => by
-      induction step with
-      | zero => rfl
-      | succ step ih =>
-        change onlineLayeredMatchStep n k step
-          (Nat.rec ([], xs) (fun s prev => onlineLayeredMatchStep n k s prev) step) =
-          onlineLayeredMatchStep n k step (onlineLayeredMatchLoop n k xs step)
-        rw [ih]
-  have hfin := hloop.comp (Computable.pair Computable.id (Computable.snd.comp Computable.fst))
-  have hcase : Primrec fun fl : List (ℕ × ℕ) × List ℕ =>
-      match fl.2 with
-      | [] => fl.1
-      | x :: _ => fl.1 ++ [(x, 0)] :=
-    (Primrec.list_casesOn Primrec.snd Primrec.fst
-      (Primrec.list_append.comp (Primrec.fst.comp Primrec.fst)
-        (Primrec.list_cons.comp (Primrec.pair (Primrec.fst.comp Primrec.snd) (Primrec.const 0))
-          (Primrec.const []))).to₂).of_eq fun ⟨a, b⟩ => by cases b <;> rfl
-  exact (hcase.to_comp.comp hfin).of_eq fun _ => rfl
+  have htables : Computable₂ canonicalLayerTables :=
+    open Computable in
+    nat_rec snd (const [])
+      (list_cons.comp
+        (pair (fst.comp snd) (computable₂_canonicalLayerTable.comp (fst.comp fst) (fst.comp snd)))
+        (snd.comp snd)).to₂
+  have htables_prim : Primrec fun a : ℕ × List (ℕ × List ℕ) × List ℕ =>
+      onlineLayeredMatchTables a.1 a.2.1 a.2.2 := by
+    let Q := (ℕ × List (ℕ × List ℕ) × List ℕ) × ((List (ℕ × ℕ) × List ℕ) × (ℕ × List ℕ))
+    have hst : Primrec fun q : Q =>
+        q.2.1.2.foldl (greedyLayerMatchNatStep q.2.2.2 q.1.1) ([], [], []) :=
+      open Primrec in
+      list_foldl (snd.comp (fst.comp snd)) (const ([], [], []))
+        (primrec_greedyLayerMatchNatStep.comp
+          (pair (pair (snd.comp (snd.comp (snd.comp fst))) (fst.comp (fst.comp fst))) snd)).to₂
+    have hlayer : Primrec fun q : Q => layerMatchStep q.1.1 q.2.1 q.2.2 :=
+      open Primrec in
+      pair (list_append.comp (fst.comp (fst.comp snd))
+        (list_map (fst.comp hst)
+          (pair (fst.comp snd) (nat_add.comp (nat_sub.comp (nat_mul.comp (const 8)
+            (primrec₂_pow.comp (const 2) (fst.comp (snd.comp (snd.comp fst))))) (const 7))
+            (snd.comp snd))).to₂))
+        (fst.comp (snd.comp hst))
+    exact (open Primrec in (list_casesOn snd fst
+      (list_concat.comp (fst.comp fst) (pair (fst.comp snd) (const 0))).to₂).comp
+      (list_foldl (fst.comp snd) (pair (const []) (snd.comp snd)) hlayer.to₂)).of_eq fun a => by
+        dsimp only [onlineLayeredMatchTables]
+        cases (a.2.1.foldl (layerMatchStep a.1) ([], a.2.2)).2 <;> rfl
+  exact (open Computable in htables_prim.to_comp.comp
+    (pair (Primrec.nat_add.to_comp.comp (fst.comp fst) (const 5))
+      (pair (htables.comp (fst.comp fst) (snd.comp fst)) snd))).of_eq fun ⟨⟨_, _⟩, _⟩ => rfl
 
 end Cslib.Kolmogorov

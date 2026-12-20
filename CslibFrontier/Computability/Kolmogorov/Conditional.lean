@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Kolmogorov.TimeBounded
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
 import CslibFrontier.Tactic.PolyTime
-import Cslib.Foundations.Data.Polynomial.Monotone
 
 /-!
 # Conditional Time-Bounded Kolmogorov Complexity (`K(x | y)`, `K^t(x | y)`, and `Kt(x | y)`)
@@ -152,9 +151,7 @@ theorem condUniversalTMRunFor_mono (p y : List Bool) {t₁ t₂ : ℕ} (ht : t�
 @[simp]
 theorem etimeBoundedComplexity_condUniversalTM_zero (y x : List Bool) :
     (condUniversalTM y).etimeBoundedComplexity 0 x = ⊤ := by
-  rw [etimeBoundedComplexity_eq_top_iff]
-  intro p
-  simp
+  simp [etimeBoundedComplexity_eq_top_iff]
 
 /-- `condUniversalTMProgram` is computable in polynomial time. -/
 @[fun_prop]
@@ -186,21 +183,16 @@ theorem exists_etimeBoundedComplexity_condUniversalTM_le_ofMultiTapeTM {k : ℕ}
         tm.Computes (encProd encBits encBits (w, y)) x →
           (condUniversalTM y).etimeBoundedComplexity t x ≤ (w.length + c : ℕ) := by
   have := Fintype.ofFinite State
-  let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
-  let hdr := delimit (eDesc (desc eS eBit tm))
-  refine ⟨hdr.length, fun t w y x htime hcomp => ?_⟩
-  have hmem : x ∈ ((ofMultiTapeTM tm).run (encProd encBits encBits (w, y))).runFor t :=
-    mem_ofMultiTapeTM_runFor_iff.mpr ⟨htime, hcomp⟩
-  have hrun : ((condUniversalTM y).run (hdr ++ w)).runFor t =
-      ((ofMultiTapeTM tm).run (encProd encBits encBits (w, y))).runFor t := by
-    have hprog : condUniversalTMProgram (hdr ++ w) y = hdr ++ encProd encBits encBits (w, y) := by
-      simp [condUniversalTMProgram, hdr]
-    rw [condUniversalTM_runFor, condUniversalTMRunFor, hprog,
+  let hdr := delimit (eDesc (desc ((Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding)
+    eBit tm))
+  refine ⟨hdr.length, fun t w y x htime hcomp =>
+    (etimeBoundedComplexity_le_length (p := hdr ++ w) ?_).trans ?_⟩
+  · rw [condUniversalTM_runFor, condUniversalTMRunFor,
+      show condUniversalTMProgram (hdr ++ w) y = hdr ++ encProd encBits encBits (w, y) by
+        simp [condUniversalTMProgram, hdr],
       universalTMRunFor_delimit_eDesc_append]
-    rfl
-  rw [← hrun] at hmem
-  refine (etimeBoundedComplexity_le_length hmem).trans ?_
-  rw [List.length_append, Nat.add_comm]
+    exact mem_ofMultiTapeTM_runFor_iff.mpr ⟨htime, hcomp⟩
+  · rw [List.length_append, Nat.add_comm]
 
 end DescriptionMethod
 
@@ -360,16 +352,12 @@ theorem exists_condTimeBoundedAt_le_of_computableInPolyTime
       ∀ {t : ℕ} (w y : List Bool),
         pF.eval (encProd encBits encBits (w, y)).length ≤ t →
           condTimeBoundedAt t (F (w, y)) y ≤ (w.length + c : ℕ) := by
-  obtain ⟨tF, sF, htF, _, k, State, hfin, tm, htm⟩ := hF
+  obtain ⟨tF, _, htF, _, _, _, _, tm, htm⟩ := hF
   obtain ⟨pF, hpF⟩ := htF.exists_polynomial_le
-  obtain ⟨c_sim, hsim⟩ :=
-    exists_etimeBoundedComplexity_condUniversalTM_le_ofMultiTapeTM tm
-  refine ⟨pF, c_sim, fun n => (hpF n).1, pF.monotone_eval, fun {t} w y ht => ?_⟩
-  have hcomp := htm (w, y)
-  have hstep : tF (encProd encBits encBits (w, y)).length ≤ t :=
-    (hpF _).2.trans ht
-  exact (condTimeBoundedAt_anti hstep).trans
-    (hsim _ w y (F (w, y)) hcomp.2.1 hcomp.1)
+  obtain ⟨c_sim, hsim⟩ := exists_etimeBoundedComplexity_condUniversalTM_le_ofMultiTapeTM tm
+  exact ⟨pF, c_sim, fun n => (hpF n).1, pF.monotone_eval, fun w y ht =>
+    (condTimeBoundedAt_anti ((hpF _).2.trans ht)).trans
+      (hsim _ w y (F (w, y)) (htm (w, y)).2.1 (htm (w, y)).1)⟩
 
 /-- **Conditional complexity of a polynomial-time function of the condition ($K^t(f(y) \mid y) \le
 O(1)$):** for any `f : List Bool → List Bool` computable in polynomial time, there exist a monotone
@@ -383,16 +371,11 @@ theorem exists_condTimeBoundedAt_apply_le {f : List Bool → List Bool}
       (∀ {t : ℕ} (y : List Bool), q.eval (y.length + 1) ≤ t →
         condTimeBoundedAt t (f y) y ≤ c) ∧
       ∀ y : List Bool, condPlain (f y) y ≤ c := by
-  have hF : ComputableInPolyTime (fun wy : List Bool × List Bool => f wy.2)
-      (encProd encBits encBits) encBits := by polytime
-  obtain ⟨q, c, hq_ge, hq_mono, hbound⟩ :=
-    exists_condTimeBoundedAt_le_of_computableInPolyTime hF
-  have hlen (y : List Bool) : (encProd encBits encBits ([], y)).length = y.length + 1 := by
-    simp
-  refine ⟨q, c, hq_ge, hq_mono, fun {t} y ht => ?_, fun y => ?_⟩
-  · simpa using hbound [] y (hlen y ▸ ht)
-  · exact (condPlain_le_condTimeBoundedAt (q.eval (y.length + 1)) (f y) y).trans
-      (by simpa using hbound [] y (hlen y ▸ le_rfl))
+  obtain ⟨q, c, hq_ge, hq_mono, hbound⟩ := exists_condTimeBoundedAt_le_of_computableInPolyTime
+    (F := fun wy : List Bool × List Bool => f wy.2) (by polytime)
+  exact ⟨q, c, hq_ge, hq_mono, fun y ht => by simpa using hbound [] y (by simpa using ht),
+    fun y => (condPlain_le_condTimeBoundedAt (q.eval (y.length + 1)) (f y) y).trans
+      (by simpa using hbound [] y (by simp))⟩
 
 /-- **Self-conditioning ($K^t(y \mid y) \le O(1)$):** there exist a monotone polynomial `q` and a
 constant `c` such that `condTimeBoundedAt t y y ≤ c` whenever `q.eval (y.length + 1) ≤ t`, and
@@ -419,13 +402,9 @@ theorem exists_condTimeBoundedAt_le_length_add :
       ∀ x y : List Bool, condPlain x y ≤ (x.length + c : ℕ) := by
   obtain ⟨q, c, hq_ge, hq_mono, hbound⟩ :=
     exists_condTimeBoundedAt_le_of_computableInPolyTime (F := Prod.fst) (by polytime)
-  have hlen (x y : List Bool) :
-      (encProd encBits encBits (x, y)).length = 2 * x.length + 1 + y.length := by
-    simp
-  refine ⟨q, c, hq_ge, hq_mono, fun {t} x y ht => ?_, fun x y => ?_⟩
-  · exact hbound x y (hlen x y ▸ ht)
-  · exact (condPlain_le_condTimeBoundedAt (q.eval (2 * x.length + 1 + y.length)) x y).trans
-      (hbound x y (hlen x y ▸ le_rfl))
+  exact ⟨q, c, hq_ge, hq_mono, fun x y ht => hbound x y (by simpa using ht),
+    fun x y => (condPlain_le_condTimeBoundedAt (q.eval (2 * x.length + 1 + y.length)) x y).trans
+      (hbound x y (by simp))⟩
 
 /-- Conditional plain complexity `condPlain x y` is always finite. -/
 theorem condPlain_ne_top (x y : List Bool) : condPlain x y ≠ ⊤ := by
@@ -479,11 +458,13 @@ theorem exists_length_eq_forall_le_condTimeBoundedAt (y : List Bool) (n : ℕ) :
 theorem two_pow_lt_ncard_setOf_length_eq_le_condTimeBounded_add
     (t : ℕ → ℕ) (y : List Bool) (n c : ℕ) :
     2 ^ n < {x : List Bool | x.length = n ∧ (n - c : ℕ) ≤ condTimeBounded t x y}.ncard +
-      2 ^ (n - c) := by
-  have h := (condUniversalTM y).two_pow_lt_ncard_setOf_length_eq_le_ecomplexity_add n c
-  refine h.trans_le (Nat.add_le_add_right (Set.ncard_le_ncard ?_ ?_) _)
-  · rintro x ⟨hx, hplain⟩
-    exact ⟨hx, hplain.trans (condPlain_le_condTimeBounded t x y)⟩
-  · exact (Set.finite_of_encard_eq_coe (BitString.encard_setOf_length_eq n)).subset fun _ hx => hx.1
+      2 ^ (n - c) :=
+  ((condUniversalTM y).two_pow_lt_ncard_setOf_length_eq_le_ecomplexity_add n c).trans_le <|
+    Nat.add_le_add_right (Set.ncard_le_ncard
+      (s := {x : List Bool | x.length = n ∧ (n - c : ℕ) ≤ condPlain x y})
+      (t := {x : List Bool | x.length = n ∧ (n - c : ℕ) ≤ condTimeBounded t x y})
+      (fun x hx => ⟨hx.1, hx.2.trans (condPlain_le_condTimeBounded t x y)⟩)
+      ((Set.finite_of_encard_eq_coe (BitString.encard_setOf_length_eq n)).subset
+        fun _ hx => hx.1)) _
 
 end Cslib.Kolmogorov

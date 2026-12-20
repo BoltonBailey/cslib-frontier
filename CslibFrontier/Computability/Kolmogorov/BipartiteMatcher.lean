@@ -10,11 +10,8 @@ module
 public import CslibFrontier.Init
 public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Probability.UniversalHash
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.MeanInequalities
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
-import Mathlib.Analysis.SpecialFunctions.Pow.NNReal
 import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
@@ -138,57 +135,38 @@ theorem two_mul_card_hashNeighborhood_le {Seed U W : Type*} [Fintype Seed] [Deci
   classical
   let E : Finset (U × Seed) := T ×ˢ (Finset.univ : Finset Seed)
   let f : U × Seed → Seed × W := fun p => (p.2, h p.2 p.1)
-  let N : Finset (Seed × W) := E.image f
-  let fiber : Seed × W → Finset (U × Seed) := fun v => E.filter fun p => f p = v
-  let S₁ : Finset (Seed × W) := N.filter fun v => (fiber v).card = 1
   let uniq : Finset (U × Seed) := E.filter fun p => IsIsolatedIn h T p.1 p.2
-  have hsum_deg : ∑ v ∈ N, (fiber v).card = E.card := by
-    simpa [N, fiber] using (Finset.card_eq_sum_card_fiberwise (f := f) (s := E) (t := N)
-      fun p hp => Finset.mem_image_of_mem f hp).symm
-  have hpoint : ∀ v ∈ N, 2 ≤ (fiber v).card + if v ∈ S₁ then 1 else 0 := by
+  have hpoint : ∀ v ∈ E.image f,
+      2 ≤ (E.filter fun p => f p = v).card + if v ∈ uniq.image f then 1 else 0 := by
     intro v hv
     obtain ⟨p, hp, rfl⟩ := Finset.mem_image.mp hv
-    have hpos : 1 ≤ (fiber (f p)).card :=
+    have hpos : 1 ≤ (E.filter fun q => f q = f p).card :=
       Finset.card_pos.mpr ⟨p, Finset.mem_filter.mpr ⟨hp, rfl⟩⟩
-    by_cases h1 : (fiber (f p)).card = 1
-    · have hmem : f p ∈ S₁ := Finset.mem_filter.mpr ⟨hv, h1⟩
+    by_cases h1 : (E.filter fun q => f q = f p).card = 1
+    · obtain ⟨q, hq⟩ := Finset.card_eq_one.mp h1
+      obtain ⟨hqE, hfq⟩ := Finset.mem_filter.mp (hq ▸ Finset.mem_singleton_self q)
+      have hiso : IsIsolatedIn h T q.1 q.2 := fun z hz hhz =>
+        congrArg Prod.fst <| Finset.mem_singleton.mp <| hq ▸
+          show (z, q.2) ∈ E.filter fun r => f r = f p from
+            Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hz, Finset.mem_univ _⟩, by
+              simpa [f, hhz] using hfq⟩
+      have hmem : f p ∈ uniq.image f :=
+        Finset.mem_image.mpr ⟨q, Finset.mem_filter.mpr ⟨hqE, hiso⟩, hfq⟩
       simp [h1, hmem]
-    · have hge2 : 2 ≤ (fiber (f p)).card := by omega
-      omega
-  have h2N : 2 * N.card ≤ E.card + S₁.card := by
-    calc 2 * N.card = ∑ _v ∈ N, 2 := by rw [Finset.sum_const, smul_eq_mul, mul_comm]
-      _ ≤ ∑ v ∈ N, ((fiber v).card + if v ∈ S₁ then 1 else 0) := Finset.sum_le_sum hpoint
-      _ = (∑ v ∈ N, (fiber v).card) + ∑ v ∈ N, if v ∈ S₁ then 1 else 0 := Finset.sum_add_distrib
-      _ = E.card + S₁.card := by
-        rw [hsum_deg]
-        congr 1
-        rw [Finset.sum_ite_mem, Finset.sum_const, smul_eq_mul, mul_one,
-          Finset.inter_eq_right.mpr (Finset.filter_subset _ _)]
-  have hS₁_sub : S₁ ⊆ uniq.image f := by
-    intro v hv
-    obtain ⟨_, hcard1⟩ := Finset.mem_filter.mp hv
-    obtain ⟨p, hp⟩ := Finset.card_eq_one.mp hcard1
-    have hp_mem : p ∈ fiber v := by rw [hp]; exact Finset.mem_singleton_self p
-    obtain ⟨hpE, hfp⟩ := Finset.mem_filter.mp hp_mem
-    have hiso : IsIsolatedIn h T p.1 p.2 := by
-      intro z hz hhz
-      have hz_mem : (z, p.2) ∈ fiber v := by
-        refine Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨hz, Finset.mem_univ _⟩, ?_⟩
-        simpa [f, hhz] using hfp
-      rw [hp, Finset.mem_singleton] at hz_mem
-      exact congrArg Prod.fst hz_mem
-    exact Finset.mem_image.mpr ⟨p, Finset.mem_filter.mpr ⟨hpE, hiso⟩, hfp⟩
-  have hS₁_le : S₁.card ≤ uniq.card :=
-    (Finset.card_le_card hS₁_sub).trans Finset.card_image_le
-  have hEcard : E.card = Fintype.card Seed * T.card := by
-    simp [E, Finset.card_product, mul_comm]
-  have hNeq : N = hashNeighborhood h T := rfl
-  have huniq : uniq =
-      (T ×ˢ (Finset.univ : Finset Seed)).filter
-        fun p : U × Seed => IsIsolatedIn h T p.1 p.2 := by
-    congr 1
-  rw [← hNeq, ← huniq, ← hEcard]
-  omega
+    · omega
+  calc 2 * (hashNeighborhood h T).card
+      = ∑ _v ∈ E.image f, 2 := by rw [hashNeighborhood, Finset.sum_const, smul_eq_mul, mul_comm]
+    _ ≤ ∑ v ∈ E.image f, ((E.filter fun p => f p = v).card + if v ∈ uniq.image f then 1 else 0) :=
+        Finset.sum_le_sum hpoint
+    _ = E.card + (E.image f ∩ uniq.image f).card := by
+        rw [Finset.sum_add_distrib,
+          ← Finset.card_eq_sum_card_fiberwise (fun _ hp => Finset.mem_image_of_mem f hp),
+          Finset.sum_ite_mem, Finset.sum_const, smul_eq_mul, mul_one]
+    _ ≤ Fintype.card Seed * T.card + uniq.card := by
+        have hE : E.card = Fintype.card Seed * T.card := by simp [E, Finset.card_product, mul_comm]
+        have hU : (E.image f ∩ uniq.image f).card ≤ uniq.card :=
+          (Finset.card_le_card Finset.inter_subset_right).trans Finset.card_image_le
+        omega
 
 /-- Every unique-neighbor bipartite expander is a collision-avoiding hash family: every nonempty
 target set of size at most `K` has a uniquely hashed witness. -/
@@ -197,13 +175,14 @@ theorem IsUniqueNeighborExpander.isCollisionAvoiding {Seed U W : Type*} [Fintype
     (hexp : IsUniqueNeighborExpander h K) : IsCollisionAvoiding h K := by
   classical
   intro T hTne hTcard
-  have h1 := hexp T hTne hTcard
-  have h2 := two_mul_card_hashNeighborhood_le h T
   have hpos : 0 < ((T ×ˢ (Finset.univ : Finset Seed)).filter
-      fun p : U × Seed => IsIsolatedIn h T p.1 p.2).card := by omega
+      fun p : U × Seed => IsIsolatedIn h T p.1 p.2).card := by
+    have := hexp T hTne hTcard
+    have := two_mul_card_hashNeighborhood_le h T
+    omega
   obtain ⟨⟨x, s⟩, hxs⟩ := Finset.card_pos.mp hpos
-  obtain ⟨hmem, hiso⟩ := Finset.mem_filter.mp hxs
-  exact ⟨x, (Finset.mem_product.mp hmem).1, s, hiso⟩
+  simp only [Finset.mem_filter, Finset.mem_product, Finset.mem_univ, and_true] at hxs
+  exact ⟨x, hxs.1, s, hxs.2⟩
 
 /-- **Two-universal hashing isolates every member of a small target set:** for any two-universal
 hash family with `|T| ≤ |Output|`, every element `x ∈ T` admits a seed isolating it inside `T`. -/
@@ -215,41 +194,21 @@ theorem IsTwoUniversal.exists_isolatedIn {Seed Input Output : Type*} [Finite See
   classical
   have := Fintype.ofFinite Seed
   by_contra hno
-  unfold IsIsolatedIn at hno
-  push Not at hno
-  have hall : ∀ s : Seed, ∃ z ∈ T, z ≠ x ∧ hash s z = hash s x := by
-    intro s
-    obtain ⟨z, hz, heq, hne⟩ := hno s
-    exact ⟨z, hz, hne, heq⟩
-  have hsum : (∑ s : Seed,
-      if ∃ z ∈ T, z ≠ x ∧ hash s z = hash s x then (seed s).toReal else 0) = 1 := by
-    simp only [hall, ↓reduceIte]
-    exact Cslib.Probability.PMF.sum_toReal seed
+  simp only [IsIsolatedIn, not_exists, not_forall] at hno
+  have hall : ∀ s : Seed, ∃ z ∈ T, z ≠ x ∧ hash s z = hash s x := fun s =>
+    let ⟨z, hz, heq, hne⟩ := hno s
+    ⟨z, hz, hne, heq⟩
   have hbound := hhash.collision_with_set_le T x
-  rw [hsum] at hbound
+  simp only [hall, ↓reduceIte, Cslib.Probability.PMF.sum_toReal] at hbound
+  have hTpos : 0 < T.card := Finset.card_pos.mpr ⟨x, hx⟩
   have herase : (T.erase x).card < Fintype.card Output := by
-    have hpos : 0 < T.card := Finset.card_pos.mpr ⟨x, hx⟩
     rw [Finset.card_erase_of_mem hx]
     omega
-  have hout_pos : (0 : ℝ) < Fintype.card Output := by cast_linarith
-  have hlt : ((T.erase x).card : ℝ) / Fintype.card Output < 1 :=
-    (div_lt_one hout_pos).mpr (by cast_linarith)
+  have : ((T.erase x).card : ℝ) / Fintype.card Output < 1 :=
+    (div_lt_one (Nat.cast_pos.mpr (by omega))).mpr (Nat.cast_lt.mpr herase)
   linarith
 
 /-! ### Probabilistic existence of logarithmic-seed unique-neighbor bipartite expanders -/
-
-private theorem sum_inv_two_pow_Icc_lt_one (m : ℕ) :
-    ∑ a ∈ Finset.Icc 1 m, ((1 : ℝ) / 2) ^ a < 1 := by
-  have hsum_eq : ∀ k : ℕ, ∑ a ∈ Finset.Icc 1 k, ((1 : ℝ) / 2) ^ a = 1 - ((1 : ℝ) / 2) ^ k := by
-    intro k
-    induction k with
-    | zero => simp
-    | succ k ihk =>
-      rw [Finset.sum_Icc_succ_top (by omega), ihk]
-      ring
-  rw [hsum_eq m]
-  have hpos : (0 : ℝ) < ((1 : ℝ) / 2) ^ m := by positivity
-  linarith
 
 private theorem card_filter_maps_into_box {U : Type*} [Fintype U] [DecidableEq U]
     {D M : ℕ} (T : Finset U) (B : Finset (Fin D × Fin M)) :
@@ -258,81 +217,21 @@ private theorem card_filter_maps_into_box {U : Type*} [Fintype U] [DecidableEq U
       (∏ s : Fin D, (Finset.univ.filter fun w : Fin M => (s, w) ∈ B).card) ^ T.card *
         M ^ (D * (Fintype.card U - T.card)) := by
   classical
-  let Bslice : Fin D → Finset (Fin M) := fun s => Finset.univ.filter fun w : Fin M => (s, w) ∈ B
-  let LHS := {h : Fin D → U → Fin M // ∀ x ∈ T, ∀ s : Fin D, (s, h s x) ∈ B}
-  let RHS := ((s : Fin D) → (x : {u : U // u ∈ T}) → {w : Fin M // w ∈ Bslice s}) ×
-    ((s : Fin D) → (x : {u : U // u ∉ T}) → Fin M)
-  let e : LHS ≃ RHS :=
-    { toFun := fun ⟨h, hh⟩ =>
-        (fun s x => ⟨h s x.val, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hh x.val x.property s⟩⟩,
-          fun s x => h s x.val)
-      invFun := fun ⟨f₁, f₂⟩ =>
-        ⟨fun s u => if hu : u ∈ T then (f₁ s ⟨u, hu⟩).val else f₂ s ⟨u, hu⟩,
-          fun x hx s => by
-            simp only [hx, ↓reduceDIte]
-            exact (Finset.mem_filter.mp (f₁ s ⟨x, hx⟩).property).2⟩
-      left_inv := fun ⟨h, _⟩ => by
-        apply Subtype.ext
-        funext s u
-        by_cases hu : u ∈ T <;> simp [hu]
-      right_inv := fun ⟨f₁, f₂⟩ => by
-        ext s x
-        · simp [x.property]
-        · simp [x.property] }
-  have hcard_lhs : (Finset.univ.filter fun h : Fin D → U → Fin M =>
-      ∀ x ∈ T, ∀ s : Fin D, (s, h s x) ∈ B).card = Fintype.card LHS := by
-    rw [Fintype.card_subtype]
-  rw [hcard_lhs, Fintype.card_congr e]
-  simp only [RHS, Fintype.card_prod, Fintype.card_pi, Fintype.card_coe, Fintype.card_fin]
-  congr 1
-  · simp only [Finset.prod_const, Finset.card_univ, Fintype.card_coe, ← Finset.prod_pow, Bslice]
-  · simp only [Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-    rw [← pow_mul]
-    congr 1
-    have hcomp : Fintype.card {u : U // u ∉ T} = Fintype.card U - T.card := by
-      rw [Fintype.card_subtype_compl, Fintype.card_coe]
-    rw [hcomp, mul_comm]
-
-private theorem sum_card_slice_eq {D M : ℕ} (B : Finset (Fin D × Fin M)) :
-    ∑ s : Fin D, (Finset.univ.filter fun w : Fin M => (s, w) ∈ B).card = B.card := by
-  classical
-  have h := Finset.card_eq_sum_card_fiberwise (f := Prod.fst) (s := B)
-    (t := (Finset.univ : Finset (Fin D))) (fun _ _ => Finset.mem_univ _)
-  rw [h]
-  refine Finset.sum_congr rfl fun s _ => ?_
-  refine Finset.card_bij (fun w _ => (s, w)) ?_ ?_ ?_
-  · intro w hw
-    exact Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hw).2, rfl⟩
-  · intro w₁ _ w₂ _ heq
-    exact (Prod.mk.inj heq).2
-  · intro p hp
-    rcases p with ⟨s', w⟩
-    obtain ⟨hpB, hp1⟩ := Finset.mem_filter.mp hp
-    simp only at hp1
-    subst hp1
-    exact ⟨w, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hpB⟩, rfl⟩
-
-private theorem prod_nat_le_div_pow {D : ℕ} (hD : 0 < D) (b : Fin D → ℕ) {S : ℕ}
-    (hsum : ∑ s : Fin D, b s = S) :
-    (∏ s : Fin D, (b s : ℝ)) ≤ ((S : ℝ) / D) ^ D := by
-  have hDreal : (0 : ℝ) < (D : ℝ) := by exact_mod_cast hD
-  have hw_sum : ∑ _s : Fin D, (D : ℝ)⁻¹ = 1 := by
-    simp [Finset.sum_const, nsmul_eq_mul, hDreal.ne']
-  have ham := Real.geom_mean_le_arith_mean_weighted (s := Finset.univ)
-    (w := fun _ : Fin D => (D : ℝ)⁻¹) (z := fun s : Fin D => (b s : ℝ))
-    (fun _ _ => by positivity) hw_sum (fun _ _ => Nat.cast_nonneg _)
-  have hlhs : ∏ s : Fin D, (b s : ℝ) ^ (D : ℝ)⁻¹ =
-      (∏ s : Fin D, (b s : ℝ)) ^ (D : ℝ)⁻¹ :=
-    (Real.finsetProd_rpow Finset.univ (fun s => (b s : ℝ))
-      (fun _ _ => Nat.cast_nonneg _) (D : ℝ)⁻¹)
-  have hrhs : ∑ s : Fin D, (D : ℝ)⁻¹ * (b s : ℝ) = (S : ℝ) / D := by
-    rw [← Finset.mul_sum, ← Nat.cast_sum, hsum, div_eq_inv_mul]
-  rw [hlhs, hrhs] at ham
-  have hpow := pow_le_pow_left₀ (by positivity) ham D
-  have hcancel : ((∏ s : Fin D, (b s : ℝ)) ^ (D : ℝ)⁻¹) ^ D = ∏ s : Fin D, (b s : ℝ) := by
-    rw [← Real.rpow_natCast, ← Real.rpow_mul (Finset.prod_nonneg fun _ _ => Nat.cast_nonneg _),
-      inv_mul_cancel₀ hDreal.ne', Real.rpow_one]
-  rwa [hcancel] at hpow
+  let slice : Fin D → Finset (Fin M) := fun s => Finset.univ.filter fun w => (s, w) ∈ B
+  have heq : (Finset.univ.filter fun h : Fin D → U → Fin M =>
+      ∀ x ∈ T, ∀ s : Fin D, (s, h s x) ∈ B) =
+      Fintype.piFinset fun s =>
+        Fintype.piFinset fun x => if x ∈ T then slice s else Finset.univ := by
+    ext h
+    simp only [slice, Finset.mem_filter, Finset.mem_univ, true_and, Fintype.mem_piFinset]
+    exact ⟨fun hh s x => by split_ifs with hx <;> simp [hx, hh],
+      fun hh x hx s => by simpa [hx] using hh s x⟩
+  rw [heq, Fintype.card_piFinset]
+  simp only [Fintype.card_piFinset, apply_ite Finset.card, Finset.card_univ, Fintype.card_fin,
+    Finset.prod_ite, Finset.prod_const, Finset.filter_mem_eq_inter, Finset.univ_inter,
+    Finset.prod_mul_distrib, Finset.prod_pow, ← pow_mul]
+  rw [show (Finset.univ.filter fun x : U => x ∉ T).card = Fintype.card U - T.card by
+    simp [← Finset.sdiff_eq_filter, Finset.card_sdiff], mul_comm D]
 
 /-- Real upper bound on the number of hash families `Fin (2 * d) → BitString n → Fin M` sending
 every `(s, h s x)` for `x ∈ T` (with `|T| = a ≤ 2 ^ n`) into a prescribed box `B` of size `d * a`,
@@ -346,37 +245,37 @@ private theorem card_filter_maps_into_box_le_real {n d M a : ℕ} (hd : 0 < d) (
         ((a : ℝ) / (2 * M)) ^ (2 * d * a) := by
   classical
   let D := 2 * d
-  have hMpos : (0 : ℝ) < (M : ℝ) := by exact_mod_cast hM
-  rw [card_filter_maps_into_box T B, hT]
-  have hprod_le : (∏ s : Fin D,
-      ((Finset.univ.filter fun w : Fin M => (s, w) ∈ B).card : ℝ)) ≤ ((a : ℝ) / 2) ^ D := by
-    have h1 := prod_nat_le_div_pow (by omega : 0 < D)
-      (fun s => (Finset.univ.filter fun w : Fin M => (s, w) ∈ B).card)
-      ((sum_card_slice_eq B).trans hB)
-    have hdiv : ((d * a : ℕ) : ℝ) / (D : ℝ) = (a : ℝ) / 2 := by
-      push_cast [D]
-      have hdpos : (d : ℝ) ≠ 0 := by exact_mod_cast hd.ne'
-      field_simp [hdpos]
-    rwa [hdiv] at h1
-  have hcard_bs : Fintype.card (BitString n) = 2 ^ n := by simp
-  have hsplit : (Fintype.card (Fin D → BitString n → Fin M) : ℝ) =
-      (M : ℝ) ^ (D * a) * (M : ℝ) ^ (D * (2 ^ n - a)) := by
+  let b : Fin D → ℕ := fun s => (Finset.univ.filter fun w : Fin M => (s, w) ∈ B).card
+  have hsum : ∑ s : Fin D, b s = d * a := by
+    simp only [b, Finset.card_filter]
+    rw [← Fintype.sum_prod_type (f := fun p : Fin D × Fin M => if p ∈ B then 1 else 0)]
+    simp [hB]
+  have hprod_le : (∏ s : Fin D, (b s : ℝ)) ≤ ((a : ℝ) / 2) ^ D := by
+    have ham := Real.geom_mean_le_arith_mean (Finset.univ : Finset (Fin D))
+      (fun _ => 1) (fun s => (b s : ℝ)) (fun _ _ => zero_le_one)
+      (by simp [D, hd]) (fun _ _ => by positivity)
+    simp only [Real.rpow_one, one_mul, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+      nsmul_eq_mul, mul_one, ← Nat.cast_sum, hsum] at ham
+    have hpow := pow_le_pow_left₀ (by positivity) ham D
+    rw [← Real.rpow_natCast, ← Real.rpow_mul (by positivity), inv_mul_cancel₀ (by positivity),
+      Real.rpow_one] at hpow
+    refine hpow.trans_eq (congrArg (· ^ D) ?_)
+    push_cast [D]
+    field_simp
+  have hcard : Fintype.card (BitString n) = 2 ^ n := by simp
+  have hrhs : (Fintype.card (Fin D → BitString n → Fin M) : ℝ) * ((a : ℝ) / (2 * M)) ^ (D * a) =
+      (((a : ℝ) / 2) ^ D) ^ a * (M : ℝ) ^ (D * (2 ^ n - a)) := by
     have hH : Fintype.card (Fin D → BitString n → Fin M) = M ^ (D * 2 ^ n) := by
-      simp only [Fintype.card_fun, Fintype.card_fin, hcard_bs, ← pow_mul, mul_comm]
+      simp [← pow_mul, mul_comm]
     rw [show (Fintype.card (Fin D → BitString n → Fin M) : ℝ) = (M : ℝ) ^ (D * 2 ^ n) from by
-      exact_mod_cast hH, ← pow_add, ← mul_add, Nat.add_sub_of_le han]
-  rw [hcard_bs, Nat.cast_mul, Nat.cast_pow, Nat.cast_pow, Nat.cast_prod, hsplit]
-  have h1 : (∏ s : Fin D, ((Finset.univ.filter fun w : Fin M => (s, w) ∈ B).card : ℝ)) ^ a ≤
-      (((a : ℝ) / 2) ^ D) ^ a :=
-    pow_le_pow_left₀ (Finset.prod_nonneg fun _ _ => Nat.cast_nonneg _) hprod_le a
-  have h2 : (((a : ℝ) / 2) ^ D) ^ a = (M : ℝ) ^ (D * a) * ((a : ℝ) / (2 * M)) ^ (D * a) := by
-    rw [← pow_mul, ← mul_pow]; congr 1; field_simp [hMpos.ne']
-  calc (∏ s : Fin D, ((Finset.univ.filter fun w : Fin M => (s, w) ∈ B).card : ℝ)) ^ a *
-        (M : ℝ) ^ (D * (2 ^ n - a))
-      ≤ (((a : ℝ) / 2) ^ D) ^ a * (M : ℝ) ^ (D * (2 ^ n - a)) :=
-        mul_le_mul_of_nonneg_right h1 (by positivity)
-    _ = (M : ℝ) ^ (D * a) * (M : ℝ) ^ (D * (2 ^ n - a)) * ((a : ℝ) / (2 * M)) ^ (D * a) := by
-        rw [h2]; ring
+        exact_mod_cast hH,
+      show D * 2 ^ n = D * a + D * (2 ^ n - a) by rw [← mul_add, Nat.add_sub_of_le han],
+      pow_add, mul_right_comm, ← mul_pow, ← pow_mul]
+    congr 2
+    field_simp
+  rw [card_filter_maps_into_box T B, hT, hcard, hrhs]
+  simp only [Nat.cast_mul, Nat.cast_pow, Nat.cast_prod]
+  gcongr
 
 /-- Binomial coefficient times collision-probability factor at target size `a ≤ 2 ^ k` is at most
 `(1 / 2) ^ a` for `d = n + 4`, `D = 2 * d`, and `M = 8 * 2 ^ k`. -/
@@ -388,45 +287,42 @@ private theorem choose_mul_prob_le_half_pow {n k a : ℕ} (hak : a ≤ 2 ^ k) :
       ((1 : ℝ) / 2) ^ a := by
   intro d D M
   let r : ℕ := d * a
-  have hMpos : (0 : ℝ) < (M : ℝ) := by positivity
-  have hch1 : ((2 ^ n).choose a : ℝ) ≤ ((2 : ℝ) ^ n) ^ a := by
-    exact_mod_cast Nat.choose_le_pow (k := a) (n := 2 ^ n)
-  have hch2 : ((D * M).choose r : ℝ) ≤ (D * M : ℝ) ^ r / (r.factorial : ℝ) := by
-    simpa only [Nat.cast_mul] using (Nat.choose_le_pow_div r (D * M) : ((D * M).choose r : ℝ) ≤ _)
   have hbase : (2 : ℝ) ^ n * (3 * (a : ℝ) / (2 * M)) ^ d ≤ (1 : ℝ) / 2 := by
     have hfrac : 3 * (a : ℝ) / (2 * M) ≤ (1 : ℝ) / 4 := by
       rw [div_le_iff₀ (by positivity)]
-      dsimp only [M]
-      cast_linarith
-    have hcalc : (2 : ℝ) ^ n * ((1 : ℝ) / 4) ^ d ≤ (1 : ℝ) / 2 := by
-      have h4 : ((1 : ℝ) / 4) ^ d = ((2 : ℝ) ^ (2 * d))⁻¹ := by
-        rw [one_div, inv_pow, show (4 : ℝ) = 2 ^ 2 by norm_num, ← pow_mul]
-      rw [h4, show 2 * d = n + (n + 8) by omega, pow_add, mul_inv, ← mul_assoc,
-        mul_inv_cancel₀ (by positivity : ((2 : ℝ) ^ n) ≠ 0), one_mul, one_div]
-      exact inv_anti₀ (by positivity)
-        (by simpa using (pow_le_pow_right₀ (by norm_num) (by omega) : (2 : ℝ) ^ 1 ≤ 2 ^ (n + 8)))
-    exact (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hfrac d)
-      (by positivity)).trans hcalc
-  have hmid : ((D * M : ℝ) ^ r / (r.factorial : ℝ)) * ((a : ℝ) / (2 * M)) ^ (2 * r) =
-      ((r : ℝ) ^ r / (r.factorial : ℝ)) * ((a : ℝ) / (2 * M)) ^ r := by
-    have hDM : (D * M : ℝ) * ((a : ℝ) / (2 * M)) = (r : ℝ) := by
-      dsimp only [D, r]; push_cast; field_simp [hMpos.ne']
-    rw [show 2 * r = r + r by ring, pow_add, div_mul_eq_mul_div, ← mul_assoc, ← mul_pow, hDM,
-      div_mul_eq_mul_div]
-  rw [show D * a = 2 * r by dsimp only [D, r]; ring]
-  calc ((2 ^ n).choose a : ℝ) * ((D * M).choose r : ℝ) * ((a : ℝ) / (2 * M)) ^ (2 * r)
-      ≤ ((2 : ℝ) ^ n) ^ a * ((D * M : ℝ) ^ r / (r.factorial : ℝ)) *
-          ((a : ℝ) / (2 * M)) ^ (2 * r) := by gcongr
-    _ = ((2 : ℝ) ^ n) ^ a *
-          (((r : ℝ) ^ r / (r.factorial : ℝ)) * ((a : ℝ) / (2 * M)) ^ r) := by rw [← hmid]; ring
+      push_cast [M]
+      linarith [show (a : ℝ) ≤ (2 : ℝ) ^ k by exact_mod_cast hak]
+    calc (2 : ℝ) ^ n * (3 * (a : ℝ) / (2 * M)) ^ d
+        ≤ (2 : ℝ) ^ n * ((1 : ℝ) / 4) ^ d := by gcongr
+      _ ≤ (1 : ℝ) / 2 := by
+          rw [one_div, inv_pow, ← div_eq_mul_inv, div_le_div_iff₀ (by positivity) (by positivity),
+            show (4 : ℝ) = 2 ^ 2 by norm_num, ← pow_mul, ← pow_succ, one_mul]
+          exact pow_le_pow_right₀ (by norm_num) (by omega)
+  have hDM : ((D * M : ℕ) : ℝ) * ((a : ℝ) / (2 * M)) = (r : ℝ) := by
+    have hMne : (M : ℝ) ≠ 0 := by positivity
+    push_cast [D, r]
+    field_simp [hMne]
+  calc ((2 ^ n).choose a : ℝ) * ((D * M).choose r : ℝ) * ((a : ℝ) / (2 * M)) ^ (D * a)
+      ≤ ((2 : ℝ) ^ n) ^ a * (((D * M : ℕ) : ℝ) ^ r / r.factorial) *
+          ((a : ℝ) / (2 * M)) ^ (D * a) := by
+          gcongr
+          · exact_mod_cast Nat.choose_le_pow (2 ^ n) a
+          · exact Nat.choose_le_pow_div r (D * M)
+    _ = ((2 : ℝ) ^ n) ^ a * (((r : ℝ) ^ r / r.factorial) * ((a : ℝ) / (2 * M)) ^ r) := by
+          have hDa : D * a = r + r := by
+            dsimp only [D, r]
+            ring
+          rw [hDa, pow_add, ← hDM, mul_pow]
+          ring
     _ ≤ ((2 : ℝ) ^ n) ^ a * ((3 : ℝ) ^ r * ((a : ℝ) / (2 * M)) ^ r) := by
-        gcongr
-        refine (Real.pow_div_factorial_le_exp (r : ℝ) (Nat.cast_nonneg r) r).trans ?_
-        rw [← Real.exp_one_pow]
-        exact pow_le_pow_left₀ (Real.exp_nonneg 1) (by linarith [Real.exp_one_lt_d9]) r
+          gcongr
+          refine (Real.pow_div_factorial_le_exp (r : ℝ) (Nat.cast_nonneg r) r).trans ?_
+          rw [← Real.exp_one_pow]
+          gcongr
+          linarith [Real.exp_one_lt_d9]
     _ = ((2 : ℝ) ^ n * (3 * (a : ℝ) / (2 * M)) ^ d) ^ a := by
-        rw [← mul_pow, mul_div_assoc', show r = d * a from rfl, pow_mul, ← mul_pow]
-    _ ≤ ((1 : ℝ) / 2) ^ a := pow_le_pow_left₀ (by positivity) hbase a
+          rw [← mul_pow, mul_div_assoc', show r = d * a from rfl, pow_mul, ← mul_pow]
+    _ ≤ ((1 : ℝ) / 2) ^ a := by gcongr
 
 /-- **Existence of logarithmic-seed unique-neighbor bipartite expanders:** for every `n` and `k`,
 there exists a hash family `h : Fin (2 * (n + 4)) → BitString n → Fin (8 * 2 ^ k)` (seed count
@@ -441,74 +337,65 @@ theorem exists_isUniqueNeighborExpander (n k : ℕ) :
       IsUniqueNeighborExpander h (2 ^ k) := by
   classical
   let d : ℕ := n + 4
-  let D : ℕ := 2 * d
   let M : ℕ := 8 * 2 ^ k
-  let H := Fin D → BitString n → Fin M
+  let H := Fin (2 * d) → BitString n → Fin M
+  let I := Finset.Ico 1 (min (2 ^ k) (2 ^ n) + 1)
   let Bad : Finset H := Finset.univ.filter fun h => ¬ IsUniqueNeighborExpander h (2 ^ k)
   let BadAt : ℕ → Finset H := fun a =>
     ((Finset.univ : Finset (BitString n)).powersetCard a).biUnion fun T =>
-      ((Finset.univ : Finset (Fin D × Fin M)).powersetCard (d * a)).biUnion fun B =>
-        Finset.univ.filter fun h : H => ∀ x ∈ T, ∀ s : Fin D, (s, h s x) ∈ B
-  have hBad_sub : Bad ⊆ (Finset.Icc 1 (min (2 ^ k) (2 ^ n))).biUnion BadAt := fun h hh => by
-    have hnot : ¬ IsUniqueNeighborExpander h (2 ^ k) := (Finset.mem_filter.mp hh).2
-    unfold IsUniqueNeighborExpander at hnot; push Not at hnot
-    obtain ⟨T, hTne, hTle, hexp⟩ := hnot
-    have hN_le : (hashNeighborhood h T).card ≤ d * T.card := by
-      have : 2 * (hashNeighborhood h T).card ≤ 2 * (d * T.card) := by
-        simpa [D, mul_assoc] using hexp
-      omega
-    have hda_le : d * T.card ≤ (Finset.univ : Finset (Fin D × Fin M)).card := by
-      simp only [Finset.card_univ, Fintype.card_prod, Fintype.card_fin]
-      exact Nat.mul_le_mul (by omega : d ≤ D) (hTle.trans (by omega))
-    obtain ⟨B, hsubB, hBcard⟩ := Finset.exists_superset_card_eq hN_le hda_le
-    refine Finset.mem_biUnion.mpr ⟨T.card,
-      Finset.mem_Icc.mpr ⟨Finset.card_pos.mpr hTne, le_min hTle (by simpa using T.card_le_univ)⟩,
-      Finset.mem_biUnion.mpr ⟨T, Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, rfl⟩,
-        Finset.mem_biUnion.mpr ⟨B, Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, hBcard⟩,
-          Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun x hx s => hsubB
-            (Finset.mem_image.mpr ⟨(x, s), Finset.mem_product.mpr ⟨hx, Finset.mem_univ _⟩,
-              rfl⟩)⟩⟩⟩⟩
-  have hBadAt_le : ∀ a ∈ Finset.Icc 1 (min (2 ^ k) (2 ^ n)),
-      ((BadAt a).card : ℝ) ≤ (Fintype.card H : ℝ) * ((1 : ℝ) / 2) ^ a := fun a ha => by
-    obtain ⟨_, hamax⟩ := Finset.mem_Icc.mp ha
-    have hak : a ≤ 2 ^ k := hamax.trans (min_le_left _ _)
-    have han : a ≤ 2 ^ n := hamax.trans (min_le_right _ _)
-    have hstep1 : ((BadAt a).card : ℝ) ≤
-        ∑ T ∈ (Finset.univ : Finset (BitString n)).powersetCard a,
-          ∑ B ∈ (Finset.univ : Finset (Fin D × Fin M)).powersetCard (d * a),
-            ((Finset.univ.filter fun h : H =>
-              ∀ x ∈ T, ∀ s : Fin D, (s, h s x) ∈ B).card : ℝ) := by
-      exact_mod_cast Finset.card_biUnion_le.trans
-        (Finset.sum_le_sum fun _ _ => Finset.card_biUnion_le)
-    have hstep2 := hstep1.trans <| Finset.sum_le_sum fun T hT => Finset.sum_le_sum fun B hB =>
-      card_filter_maps_into_box_le_real (by omega : 0 < d) (by positivity : 0 < M) han
-        (Finset.mem_powersetCard.mp hT).2 (Finset.mem_powersetCard.mp hB).2
+      ((Finset.univ : Finset (Fin (2 * d) × Fin M)).powersetCard (d * a)).biUnion fun B =>
+        Finset.univ.filter fun h : H => ∀ x ∈ T, ∀ s : Fin (2 * d), (s, h s x) ∈ B
+  have hBad_sub : Bad ⊆ I.biUnion BadAt := fun h hh => by
+    simp only [Bad, Finset.mem_filter, Finset.mem_univ, true_and, IsUniqueNeighborExpander,
+      not_forall, not_lt, Fintype.card_fin] at hh
+    obtain ⟨T, hTne, hTle, hexp⟩ := hh
+    obtain ⟨B, hsubB, hBcard⟩ := Finset.exists_superset_card_eq
+      (show (hashNeighborhood h T).card ≤ d * T.card by nlinarith)
+      (show d * T.card ≤ Fintype.card (Fin (2 * d) × Fin M) by
+        simpa using Nat.mul_le_mul (by omega) (hTle.trans (by omega)))
+    simp only [BadAt, I, Finset.mem_biUnion, Finset.mem_Ico, Finset.mem_powersetCard,
+      Finset.mem_filter, Finset.mem_univ, Finset.subset_univ, true_and]
+    exact ⟨T.card, ⟨Finset.card_pos.mpr hTne,
+      Nat.lt_succ_of_le (le_min hTle (by simpa using T.card_le_univ))⟩, T, rfl, B, hBcard,
+      fun x hx s => hsubB
+        (Finset.mem_image.mpr ⟨(x, s), Finset.mem_product.mpr ⟨hx, Finset.mem_univ _⟩, rfl⟩)⟩
+  have hBadAt_le : ∀ a ∈ I, ((BadAt a).card : ℝ) ≤ (Fintype.card H : ℝ) * ((1 : ℝ) / 2) ^ a :=
+    fun a ha => by
+    have hamax : a ≤ min (2 ^ k) (2 ^ n) := Nat.lt_succ_iff.mp (Finset.mem_Ico.mp ha).2
+    have hstep : ((BadAt a).card : ℝ) ≤
+        ∑ _T ∈ (Finset.univ : Finset (BitString n)).powersetCard a,
+          ∑ _B ∈ (Finset.univ : Finset (Fin (2 * d) × Fin M)).powersetCard (d * a),
+            ((Fintype.card H : ℝ) * ((a : ℝ) / (2 * M)) ^ (2 * d * a)) :=
+      (Nat.cast_le.mpr (Finset.card_biUnion_le.trans
+        (Finset.sum_le_sum fun _ _ => Finset.card_biUnion_le))).trans <| by
+        push_cast
+        exact Finset.sum_le_sum fun T hT => Finset.sum_le_sum fun B hB =>
+          card_filter_maps_into_box_le_real (by omega) (by positivity)
+            (hamax.trans (min_le_right _ _)) (Finset.mem_powersetCard.mp hT).2
+            (Finset.mem_powersetCard.mp hB).2
     simp only [Finset.sum_const, nsmul_eq_mul, Finset.card_powersetCard, Finset.card_univ,
-      Fintype.card_prod, Fintype.card_fin] at hstep2
-    have hcard_bs : Fintype.card (BitString n) = 2 ^ n := by simp
-    rw [hcard_bs] at hstep2
-    calc ((BadAt a).card : ℝ)
-        ≤ (Fintype.card H : ℝ) * (((2 ^ n).choose a : ℝ) * ((D * M).choose (d * a) : ℝ) *
-            ((a : ℝ) / (2 * M)) ^ (D * a)) := hstep2.trans_eq (by dsimp only [H, D]; ring)
-      _ ≤ (Fintype.card H : ℝ) * ((1 : ℝ) / 2) ^ a :=
-          mul_le_mul_of_nonneg_left (choose_mul_prob_le_half_pow hak) (Nat.cast_nonneg _)
-  have hHpos : (0 : ℝ) < (Fintype.card H : ℝ) := by
-    have : Nonempty H := ⟨fun _ _ => ⟨0, by positivity⟩⟩
-    exact_mod_cast Fintype.card_pos (α := H)
+      Fintype.card_prod, Fintype.card_fin, Fintype.card_fun, Fintype.card_bool] at hstep
+    exact (hstep.trans_eq (by ring)).trans
+      (mul_le_mul_of_nonneg_left (choose_mul_prob_le_half_pow (hamax.trans (min_le_left _ _)))
+        (Nat.cast_nonneg _))
+  have : Nonempty H := ⟨fun _ _ => ⟨0, by positivity⟩⟩
+  have hgeom : ∑ a ∈ I, ((1 : ℝ) / 2) ^ a < 1 := by
+    rw [geom_sum_Ico (by norm_num) (Nat.succ_pos _), pow_one, div_lt_iff_of_neg (by norm_num)]
+    have : (0 : ℝ) < ((1 : ℝ) / 2) ^ (min (2 ^ k) (2 ^ n)).succ := by positivity
+    linarith
   have hBad_lt : (Bad.card : ℝ) < (Fintype.card H : ℝ) :=
     calc (Bad.card : ℝ)
-        ≤ ∑ a ∈ Finset.Icc 1 (min (2 ^ k) (2 ^ n)), ((BadAt a).card : ℝ) := by
+        ≤ ∑ a ∈ I, ((BadAt a).card : ℝ) := by
           exact_mod_cast (Finset.card_le_card hBad_sub).trans Finset.card_biUnion_le
-      _ ≤ (Fintype.card H : ℝ) *
-            ∑ a ∈ Finset.Icc 1 (min (2 ^ k) (2 ^ n)), ((1 : ℝ) / 2) ^ a := by
-          rw [Finset.mul_sum]; exact Finset.sum_le_sum hBadAt_le
-      _ < (Fintype.card H : ℝ) * 1 :=
-          mul_lt_mul_of_pos_left (sum_inv_two_pow_Icc_lt_one _) hHpos
-      _ = (Fintype.card H : ℝ) := mul_one _
-  have hBad_lt_nat : Bad.card < (Finset.univ : Finset H).card := by
-    rw [Finset.card_univ]; exact_mod_cast hBad_lt
-  obtain ⟨h, _, hhnot⟩ := Finset.exists_mem_notMem_of_card_lt_card hBad_lt_nat
-  exact ⟨h, of_not_not fun hfail => hhnot (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hfail⟩)⟩
+      _ ≤ (Fintype.card H : ℝ) * ∑ a ∈ I, ((1 : ℝ) / 2) ^ a := by
+          rw [Finset.mul_sum]
+          exact Finset.sum_le_sum hBadAt_le
+      _ < (Fintype.card H : ℝ) :=
+          mul_lt_of_lt_one_right (Nat.cast_pos.mpr Fintype.card_pos) hgeom
+  obtain ⟨h, _, hhnot⟩ := Finset.exists_mem_notMem_of_card_lt_card
+    (show Bad.card < (Finset.univ : Finset H).card by
+      exact_mod_cast (Finset.card_univ (α := H) ▸ hBad_lt))
+  exact ⟨h, by simpa [Bad] using hhnot⟩
 
 /-- For every `n` and `k`, there exists a collision-avoiding hash family with `2 * (n + 4)` seeds
 and `8 * 2 ^ k` outputs: every nonempty target set of size at most `2 ^ k` has a uniquely hashed
@@ -537,18 +424,8 @@ private theorem card_filter_maps_trapped_eq {D N M a K : ℕ}
     (Finset.univ.filter fun h : Fin D → Fin N → Fin M => ∀ x ∈ A, ∀ s : Fin D, h s x ∈ B).card =
       K ^ (D * a) * M ^ (D * (N - a)) := by
   classical
-  let Bbox : Finset (Fin D × Fin M) := (Finset.univ : Finset (Fin D)) ×ˢ B
-  have hbox := card_filter_maps_into_box A Bbox
-  rw [hA, Fintype.card_fin] at hbox
-  have heq : (Finset.univ.filter fun h : Fin D → Fin N → Fin M =>
-      ∀ x ∈ A, ∀ s : Fin D, h s x ∈ B).card =
-      (∏ s : Fin D, (Finset.univ.filter fun w : Fin M => (s, w) ∈ Bbox).card) ^ a *
-        M ^ (D * (N - a)) := by
-    rw [← hbox]; congr 1; ext h; simp [Bbox]
-  have hslice : ∀ s : Fin D, (Finset.univ.filter fun w : Fin M => (s, w) ∈ Bbox).card = K :=
-    fun s => by rw [show (Finset.univ.filter fun w : Fin M => (s, w) ∈ Bbox) = B from by
-      ext w; simp [Bbox], hB]
-  rw [heq]; simp [hslice, Finset.prod_const, ← pow_mul]
+  have h := card_filter_maps_into_box A ((Finset.univ : Finset (Fin D)) ×ˢ B)
+  simpa [hA, hB, Finset.filter_mem_eq_inter, Finset.univ_inter, ← pow_mul] using h
 
 /-- **Elementary counting existence of halving bipartite expanders:** for all `n` and `j ≥ 1`, there
 exists a `(2 ^ j, 2 ^ (j - 1))`-halving expander from `Fin (2 ^ n)` to `Fin (4 * 2 ^ j)` of left
@@ -566,68 +443,59 @@ theorem exists_isHalvingExpander_fin (n j : ℕ) (hj : 1 ≤ j) :
   let N : ℕ := 2 ^ n
   by_cases hLN : N ≤ L
   · exact ⟨fun _ _ => ⟨0, by positivity⟩, fun _ _ =>
-      (Finset.card_le_univ _).trans (by rw [Fintype.card_fin]; exact hLN)⟩
+      (Finset.card_le_univ _).trans (by simpa [N] using hLN)⟩
   · have hL1_le_N : L + 1 ≤ N := by omega
     let H := Fin D → Fin N → Fin M
     let Bad : Finset H := Finset.univ.filter fun h => ¬ IsHalvingExpander h K L
-    let BadSet : Finset H :=
-      ((Finset.univ : Finset (Fin N)).powersetCard (L + 1)).biUnion fun A =>
-        ((Finset.univ : Finset (Fin M)).powersetCard K).biUnion fun B =>
-          Finset.univ.filter fun h : H => ∀ x ∈ A, ∀ s : Fin D, h s x ∈ B
-    have hBad_sub : Bad ⊆ BadSet := fun h hh => by
-      have hnot : ¬ IsHalvingExpander h K L := (Finset.mem_filter.mp hh).2
-      unfold IsHalvingExpander at hnot; push Not at hnot
-      obtain ⟨B₀, hB₀card, hAgt⟩ := hnot
+    have hBad_sub : Bad ⊆
+        ((Finset.univ : Finset (Fin N)).powersetCard (L + 1)).biUnion fun A =>
+          ((Finset.univ : Finset (Fin M)).powersetCard K).biUnion fun B =>
+            Finset.univ.filter fun h : H => ∀ x ∈ A, ∀ s : Fin D, h s x ∈ B := fun h hh => by
+      simp only [Bad, Finset.mem_filter, Finset.mem_univ, true_and, IsHalvingExpander,
+        not_forall, not_le] at hh
+      obtain ⟨B₀, hB₀card, hAgt⟩ := hh
       obtain ⟨B, hB₀sub, hBcard⟩ := Finset.exists_superset_card_eq hB₀card
-        (by rw [Fintype.card_fin]; dsimp [M]; omega)
+        (show K ≤ Fintype.card (Fin M) by
+          simpa [M] using Nat.le_mul_of_pos_left K (by norm_num : 0 < 4))
       obtain ⟨A, hAsub, hAcard⟩ := Finset.exists_subset_card_eq (Nat.succ_le_of_lt hAgt)
-      refine Finset.mem_biUnion.mpr ⟨A, Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, hAcard⟩,
-        Finset.mem_biUnion.mpr ⟨B, Finset.mem_powersetCard.mpr ⟨Finset.subset_univ _, hBcard⟩,
-          Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun x hx s => ?_⟩⟩⟩
-      have hx' : ∀ s : Fin D, h s x ∈ B₀ := by
-        simpa only [Finset.mem_filter, Finset.mem_univ, true_and] using hAsub hx
-      exact hB₀sub (hx' s)
+      simp only [Finset.mem_biUnion, Finset.mem_powersetCard, Finset.mem_filter,
+        Finset.mem_univ, Finset.subset_univ, true_and]
+      exact ⟨A, hAcard, B, hBcard, fun x hx s =>
+        hB₀sub ((by simpa only [Finset.mem_filter, Finset.mem_univ, true_and] using hAsub hx :
+          ∀ s : Fin D, h s x ∈ B₀) s)⟩
     have hBad_card : Bad.card ≤
         N.choose (L + 1) * M.choose K * (K ^ (D * (L + 1)) * M ^ (D * (N - (L + 1)))) :=
-      calc Bad.card
-          ≤ ∑ A ∈ (Finset.univ : Finset (Fin N)).powersetCard (L + 1),
-              ∑ B ∈ (Finset.univ : Finset (Fin M)).powersetCard K,
-                (Finset.univ.filter fun h : H => ∀ x ∈ A, ∀ s : Fin D, h s x ∈ B).card :=
-            (Finset.card_le_card hBad_sub).trans
-              (Finset.card_biUnion_le.trans (Finset.sum_le_sum fun _ _ => Finset.card_biUnion_le))
-        _ = N.choose (L + 1) * M.choose K * (K ^ (D * (L + 1)) * M ^ (D * (N - (L + 1)))) := by
-            rw [Finset.sum_congr rfl fun A hA => Finset.sum_congr rfl fun B hB =>
-              card_filter_maps_trapped_eq (Finset.mem_powersetCard.mp hA).2
-                (Finset.mem_powersetCard.mp hB).2]
-            simp [Finset.sum_const, Finset.card_powersetCard, mul_assoc]
-    have hch1 : N.choose (L + 1) ≤ 2 ^ (n * (L + 1)) := by
-      have h := Nat.descFactorial_le_pow N (L + 1)
-      rw [Nat.descFactorial_eq_factorial_mul_choose] at h
-      simpa [N, pow_mul] using (Nat.le_mul_of_pos_left _ (Nat.factorial_pos _)).trans h
-    have hch2 : M.choose K ≤ 2 ^ (8 * L) := by
+      ((Finset.card_le_card hBad_sub).trans
+        (Finset.card_biUnion_le.trans
+          (Finset.sum_le_sum fun _ _ => Finset.card_biUnion_le))).trans_eq
+        (by
+          rw [Finset.sum_congr rfl fun A hA => Finset.sum_congr rfl fun B hB =>
+            card_filter_maps_trapped_eq (Finset.mem_powersetCard.mp hA).2
+              (Finset.mem_powersetCard.mp hB).2]
+          simp [Finset.sum_const, Finset.card_powersetCard, mul_assoc])
+    have hcoeff_lt : N.choose (L + 1) * M.choose K < 2 ^ (2 * D * (L + 1)) := by
+      have h1 : N.choose (L + 1) ≤ 2 ^ (n * (L + 1)) := by
+        simpa [N, pow_mul] using Nat.choose_le_pow N (L + 1)
       have hM_eq : M = 8 * L := by
-        cases j with
-        | zero => omega
-        | succ j' => dsimp [M, K, L]; rw [pow_succ]; omega
-      rw [← hM_eq, ← Nat.sum_range_choose M]
-      exact Finset.single_le_sum (f := fun i => M.choose i) (fun _ _ => Nat.zero_le _)
-        (Finset.mem_range.mpr (by dsimp [M, K]; omega))
-    have hcoeff_lt : N.choose (L + 1) * M.choose K < 2 ^ (2 * D * (L + 1)) :=
-      ((Nat.mul_le_mul hch1 hch2).trans_eq (pow_add 2 _ _).symm).trans_lt <|
-        Nat.pow_lt_pow_right (by omega)
-          (by have : 1 ≤ L := Nat.one_le_pow _ _ (by omega); dsimp [D]; nlinarith)
-    have hHcard : Fintype.card H =
+        have : K = 2 * L := by rw [show K = 2 ^ j from rfl, show L = 2 ^ (j - 1) from rfl,
+          ← pow_succ', Nat.sub_add_cancel hj]
+        omega
+      have hLpos : 1 ≤ L := Nat.one_le_two_pow
+      have hsum_lt : n * (L + 1) + 8 * L < 2 * D * (L + 1) := by
+        dsimp only [D]
+        nlinarith
+      exact ((Nat.mul_le_mul h1 (hM_eq ▸ Nat.choose_le_two_pow M K)).trans_eq
+        (pow_add 2 _ _).symm).trans_lt (Nat.pow_lt_pow_right (by omega) hsum_lt)
+    have hHcard : (Finset.univ : Finset H).card =
         2 ^ (2 * D * (L + 1)) * (K ^ (D * (L + 1)) * M ^ (D * (N - (L + 1)))) := by
-      have h1 : Fintype.card H = M ^ (D * N) := by simp [H, ← pow_mul, mul_comm]
-      rw [h1, show D * N = D * (L + 1) + D * (N - (L + 1)) by
-        rw [← mul_add, Nat.add_sub_of_le hL1_le_N], pow_add]
-      dsimp [M]; rw [mul_pow, show (4 : ℕ) = 2 ^ 2 from rfl, ← pow_mul,
-        show 2 * (D * (L + 1)) = 2 * D * (L + 1) by ring, mul_assoc]
-    have hBad_lt : Bad.card < (Finset.univ : Finset H).card := by
-      rw [Finset.card_univ, hHcard]
-      exact hBad_card.trans_lt (Nat.mul_lt_mul_of_pos_right hcoeff_lt (by positivity))
-    obtain ⟨h, _, hhnot⟩ := Finset.exists_mem_notMem_of_card_lt_card hBad_lt
-    exact ⟨h, of_not_not fun hfail => hhnot (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hfail⟩)⟩
+      rw [Finset.card_univ, show Fintype.card H = M ^ (D * (L + 1) + D * (N - (L + 1))) by
+        rw [← mul_add, Nat.add_sub_of_le hL1_le_N]
+        simp [H, ← pow_mul, mul_comm], pow_add]
+      dsimp only [M]
+      rw [mul_pow, show (4 : ℕ) = 2 ^ 2 from rfl, ← pow_mul, ← mul_assoc, mul_assoc]
+    obtain ⟨h, _, hhnot⟩ := Finset.exists_mem_notMem_of_card_lt_card
+      (hBad_card.trans_lt (hHcard ▸ Nat.mul_lt_mul_of_pos_right hcoeff_lt (by positivity)))
+    exact ⟨h, by simpa [Bad] using hhnot⟩
 
 /-- Single-step accumulator update for `greedyLayerMatch`: match `x` to its first unoccupied
 neighbor `g s x` in `Fin D`, or append `x` to the overflow list if all `D` neighbors are occupied.
@@ -647,29 +515,6 @@ def greedyLayerMatch {U W : Type*} [DecidableEq W] {D : ℕ}
   let (matched, ovf, _) := xs.foldl (greedyLayerMatchStep g) ([], [], [])
   (matched, ovf)
 
-private theorem greedyLayerMatchStep_prefix {U W : Type*} [DecidableEq W] {D : ℕ}
-    (g : Fin D → U → W) (st : List (U × Fin D × W) × List U × List W) (x : U) :
-    st.1 <+: (greedyLayerMatchStep g st x).1 ∧
-      st.2.1 <+: (greedyLayerMatchStep g st x).2.1 ∧
-      st.2.2 <+: (greedyLayerMatchStep g st x).2.2 := by
-  unfold greedyLayerMatchStep; dsimp only
-  cases (List.finRange D).find? (fun s => decide (g s x ∉ st.2.2)) with
-  | none => exact ⟨List.prefix_refl _, List.prefix_append _ _, List.prefix_refl _⟩
-  | some s => exact ⟨List.prefix_append _ _, List.prefix_refl _, List.prefix_append _ _⟩
-
-private theorem foldl_greedyLayerMatchStep_prefix {U W : Type*} [DecidableEq W] {D : ℕ}
-    (g : Fin D → U → W) (st : List (U × Fin D × W) × List U × List W) (ys : List U) :
-    st.1 <+: (ys.foldl (greedyLayerMatchStep g) st).1 ∧
-      st.2.1 <+: (ys.foldl (greedyLayerMatchStep g) st).2.1 ∧
-      st.2.2 <+: (ys.foldl (greedyLayerMatchStep g) st).2.2 := by
-  induction ys generalizing st with
-  | nil => exact ⟨List.prefix_refl _, List.prefix_refl _, List.prefix_refl _⟩
-  | cons y ys ih =>
-    simp only [List.foldl_cons]
-    have h1 := greedyLayerMatchStep_prefix g st y
-    have h2 := ih (greedyLayerMatchStep g st y)
-    exact ⟨h1.1.trans h2.1, h1.2.1.trans h2.2.1, h1.2.2.trans h2.2.2⟩
-
 /-- **Online prefix consistency of `greedyLayerMatch`:** extending the input stream extends both
 the matched list and the overflow stream by appending at the right. -/
 theorem greedyLayerMatch_prefix {U W : Type*} [DecidableEq W] {D : ℕ}
@@ -678,8 +523,15 @@ theorem greedyLayerMatch_prefix {U W : Type*} [DecidableEq W] {D : ℕ}
       (greedyLayerMatch g xs).2 <+: (greedyLayerMatch g ys).2 := by
   obtain ⟨zs, rfl⟩ := hpre
   simp only [greedyLayerMatch, List.foldl_append]
-  have h := foldl_greedyLayerMatchStep_prefix g (xs.foldl (greedyLayerMatchStep g) ([], [], [])) zs
-  exact ⟨h.1, h.2.1⟩
+  generalize xs.foldl (greedyLayerMatchStep g) ([], [], []) = st
+  induction zs using List.reverseRecOn with
+  | nil => exact ⟨List.prefix_refl _, List.prefix_refl _⟩
+  | append_singleton zs z ih =>
+    simp only [List.foldl_append, List.foldl_cons, List.foldl_nil, greedyLayerMatchStep]
+    cases (List.finRange D).find?
+        (fun s => decide (g s z ∉ (zs.foldl (greedyLayerMatchStep g) st).2.2)) with
+    | none => exact ⟨ih.1, ih.2.trans (List.prefix_append _ _)⟩
+    | some s => exact ⟨ih.1.trans (List.prefix_append _ _), ih.2⟩
 
 private structure GreedyStateInv {U W : Type*} {D : ℕ} (g : Fin D → U → W) (xs : List U)
     (st : List (U × Fin D × W) × List U × List W) : Prop where
@@ -693,74 +545,49 @@ private structure GreedyStateInv {U W : Type*} {D : ℕ} (g : Fin D → U → W)
   len_sum : st.1.length + st.2.1.length = xs.length
   nodup_ovf : xs.Nodup → st.2.1.Nodup
 
-private theorem greedyLayerMatchStep_inv_some {U W : Type*} {D : ℕ}
-    {g : Fin D → U → W} {xs : List U} {st : List (U × Fin D × W) × List U × List W}
-    (ih : GreedyStateInv g xs st) {x : U} {s : Fin D} (hnotmem : g s x ∉ st.2.2) :
-    GreedyStateInv g (xs ++ [x]) (st.1 ++ [(x, s, g s x)], st.2.1, st.2.2 ++ [g s x]) := by
-  refine ⟨by simp [ih.used_eq], ?_, ?_, ?_, ?_,
-    fun u hu => List.mem_append_left _ (ih.sound_ovf u hu),
-    fun u hu s' => List.mem_append_left _ (ih.trapped u hu s'),
-    by simp only [List.length_append, List.length_singleton, Nat.add_right_comm]
-       exact congrArg (· + 1) ih.len_sum,
-    fun hnd => ih.nodup_ovf (List.nodup_append.mp hnd).1⟩
-  · simp only [List.map_append, List.map_cons, List.map_nil, List.nodup_append]
-    refine ⟨ih.nodup_right, List.nodup_singleton _, fun w hw _ hw' heq => ?_⟩
-    exact hnotmem (ih.used_eq ▸ (List.mem_singleton.mp hw' ▸ heq) ▸ hw)
-  · simp only [List.mem_append, List.mem_singleton]
-    rintro t (ht | rfl)
-    · exact ih.edges t ht
-    · rfl
-  · simp only [List.mem_append, List.mem_singleton]
-    rintro u (hu | rfl)
-    · exact (ih.cover u hu).imp (fun ⟨s', w', h⟩ => ⟨s', w', .inl h⟩) id
-    · exact .inl ⟨s, g s u, .inr rfl⟩
-  · simp only [List.mem_append, List.mem_singleton]
-    rintro t (ht | rfl)
-    · exact .inl (ih.sound_left t ht)
-    · exact .inr rfl
-
-private theorem greedyLayerMatchStep_inv_none {U W : Type*} {D : ℕ}
-    {g : Fin D → U → W} {xs : List U} {st : List (U × Fin D × W) × List U × List W}
-    (ih : GreedyStateInv g xs st) {x : U} (hall : ∀ s : Fin D, g s x ∈ st.2.2) :
-    GreedyStateInv g (xs ++ [x]) (st.1, st.2.1 ++ [x], st.2.2) := by
-  refine ⟨ih.used_eq, ih.nodup_right, ih.edges, ?_,
-    fun t ht => List.mem_append_left _ (ih.sound_left t ht), ?_, ?_,
-    by simp only [List.length_append, List.length_singleton, ← Nat.add_assoc]
-       exact congrArg (· + 1) ih.len_sum, ?_⟩
-  · simp only [List.mem_append, List.mem_singleton]
-    rintro u (hu | rfl)
-    · exact (ih.cover u hu).imp id Or.inl
-    · exact .inr (.inr rfl)
-  · simp only [List.mem_append, List.mem_singleton]
-    rintro u (hu | rfl)
-    · exact .inl (ih.sound_ovf u hu)
-    · exact .inr rfl
-  · simp only [List.mem_append, List.mem_singleton]
-    rintro u (hu | rfl) s'
-    · exact ih.trapped u hu s'
-    · exact hall s'
-  · intro hnd
-    obtain ⟨hnd_xs, _, hdisj⟩ := List.nodup_append.mp hnd
-    exact List.nodup_append.mpr ⟨ih.nodup_ovf hnd_xs, List.nodup_singleton _,
-      fun u hu v hv h => hdisj u (ih.sound_ovf u hu) v hv h⟩
-
 private theorem greedyLayerMatch_inv {U W : Type*} [DecidableEq W] {D : ℕ}
     (g : Fin D → U → W) (xs : List U) :
     GreedyStateInv g xs (xs.foldl (greedyLayerMatchStep g) ([], [], [])) := by
   induction xs using List.reverseRecOn with
   | nil =>
-    exact ⟨rfl, List.nodup_nil, fun _ h => by simp at h, fun _ h => by simp at h,
-      fun _ h => by simp at h, fun _ h => by simp at h, fun _ h => by simp at h, rfl,
-      fun _ => List.nodup_nil⟩
+    exact ⟨rfl, .nil, by simp, by simp, by simp, by simp, by simp, rfl, fun _ => .nil⟩
   | append_singleton xs x ih =>
     rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
     set st := xs.foldl (greedyLayerMatchStep g) ([], [], [])
-    unfold greedyLayerMatchStep; dsimp only
+    dsimp only [greedyLayerMatchStep]
     cases hfind : (List.finRange D).find? (fun s => decide (g s x ∉ st.2.2)) with
-    | some s => exact greedyLayerMatchStep_inv_some ih (by simpa using List.find?_some hfind)
+    | some s =>
+      have hnotmem : g s x ∉ st.2.2 := by simpa using List.find?_some hfind
+      exact ⟨by simp [ih.used_eq],
+        by simpa [← List.concat_eq_append, List.map_concat, List.nodup_concat, ← ih.used_eq] using
+            And.intro hnotmem ih.nodup_right,
+        fun t ht => (List.mem_append.mp ht).elim (ih.edges t) fun h =>
+          List.mem_singleton.mp h ▸ rfl,
+        fun u hu => (List.mem_append.mp hu).elim
+          (fun h => (ih.cover u h).imp (fun ⟨s', w', hw⟩ => ⟨s', w', List.mem_append_left _ hw⟩) id)
+          fun h => .inl ⟨s, g s u, List.mem_append_right _
+            (List.mem_singleton.mp h ▸ List.mem_singleton_self _)⟩,
+        fun t ht => List.mem_append.mpr ((List.mem_append.mp ht).imp (ih.sound_left t)
+          fun h => List.mem_singleton.mpr (congrArg Prod.fst (List.mem_singleton.mp h))),
+        fun u hu => List.mem_append_left _ (ih.sound_ovf u hu),
+        fun u hu s' => List.mem_append_left _ (ih.trapped u hu s'),
+        by simp [← ih.len_sum, Nat.add_right_comm],
+        fun hnd => ih.nodup_ovf (List.nodup_append.mp hnd).1⟩
     | none =>
-      exact greedyLayerMatchStep_inv_none ih fun s =>
-        by simpa using List.find?_eq_none.mp hfind s (List.mem_finRange s)
+      have hall : ∀ s : Fin D, g s x ∈ st.2.2 := fun s => by
+        simpa using List.find?_eq_none.mp hfind s (List.mem_finRange s)
+      exact ⟨ih.used_eq, ih.nodup_right, ih.edges,
+        fun u hu => (List.mem_append.mp hu).elim
+          (fun h => (ih.cover u h).imp id (List.mem_append_left _))
+          fun h => .inr (List.mem_append_right _ h),
+        fun t ht => List.mem_append_left _ (ih.sound_left t ht),
+        fun u hu => List.mem_append.mpr ((List.mem_append.mp hu).imp (ih.sound_ovf u) id),
+        fun u hu s' => (List.mem_append.mp hu).elim (fun h => ih.trapped u h s')
+          fun h => List.mem_singleton.mp h ▸ hall s',
+        by simp [← ih.len_sum, Nat.add_assoc],
+        fun hnd => by
+          rw [← List.concat_eq_append, List.nodup_concat] at hnd ⊢
+          exact ⟨fun hx => hnd.1 (ih.sound_ovf x hx), ih.nodup_ovf hnd.2⟩⟩
 
 /-- **Halving bound on greedy online matching overflow:** if `g` is a `(K, L)`-halving expander
 and `xs` is a duplicate-free stream of length at most `K`, then the overflow of `greedyLayerMatch`
@@ -772,21 +599,20 @@ theorem greedyLayerMatch_overflow_length_le {U W : Type*} [Fintype U] [Decidable
   classical
   have hinv := greedyLayerMatch_inv g xs
   set st := xs.foldl (greedyLayerMatchStep g) ([], [], [])
-  have hovf_nd : st.2.1.Nodup := hinv.nodup_ovf hnd
-  refine ⟨hovf_nd, ?_⟩
-  let B : Finset W := st.2.2.toFinset
-  have hBcard : B.card ≤ K := by
-    calc B.card ≤ st.2.2.length := List.toFinset_card_le _
-      _ = st.1.length := by rw [hinv.used_eq, List.length_map]
-      _ ≤ xs.length := by have := hinv.len_sum; omega
-      _ ≤ K := hlen
-  have hsub : st.2.1.toFinset ⊆ Finset.univ.filter fun u : U => ∀ s : Fin D, g s u ∈ B := by
-    intro u hu
-    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun s => ?_⟩
-    exact List.mem_toFinset.mpr (hinv.trapped u (List.mem_toFinset.mp hu) s)
-  calc st.2.1.length = st.2.1.toFinset.card := (List.toFinset_card_of_nodup hovf_nd).symm
-    _ ≤ (Finset.univ.filter fun u : U => ∀ s : Fin D, g s u ∈ B).card := Finset.card_le_card hsub
-    _ ≤ L := by convert hexp B hBcard
+  refine ⟨hinv.nodup_ovf hnd, ?_⟩
+  have hBcard : st.2.2.toFinset.card ≤ K := by
+    have := List.toFinset_card_le st.2.2
+    have := hinv.len_sum
+    have := congrArg List.length hinv.used_eq
+    simp only [List.length_map] at this
+    omega
+  calc st.2.1.length
+      = st.2.1.toFinset.card := (List.toFinset_card_of_nodup (hinv.nodup_ovf hnd)).symm
+    _ ≤ (Finset.univ.filter fun u : U => ∀ s : Fin D, g s u ∈ st.2.2.toFinset).card :=
+      Finset.card_le_card fun u hu => by
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, List.mem_toFinset] at hu ⊢
+        exact hinv.trapped u hu
+    _ ≤ L := by convert hexp st.2.2.toFinset hBcard
 
 /-- A matched label in a `k`-layer online bipartite matcher: either the single final overflow slot
 (`overflow`), or a right vertex `v : Fin (4 * 2 ^ (j.val + 1))` at layer `j : Fin k`. -/
@@ -806,54 +632,36 @@ bits. -/
 theorem encodeMatchedLabel_lt {k : ℕ} (lbl : MatchedLabel k) :
     encodeMatchedLabel lbl < 2 ^ (k + 3) := by
   cases lbl with
-  | overflow =>
-    simp [encodeMatchedLabel]
+  | overflow => simp [encodeMatchedLabel]
   | atLayer j v =>
-    simp only [encodeMatchedLabel]
-    have hpow1 : 1 ≤ 2 ^ j.val := Nat.one_le_pow _ _ (by omega)
-    have hpow2 : 2 ^ (j.val + 1) ≤ 2 ^ k := Nat.pow_le_pow_right (by omega) j.isLt
-    have hv : v.val < 4 * 2 ^ (j.val + 1) := v.isLt
-    have h2 : 2 ^ (j.val + 1) = 2 * 2 ^ j.val := by rw [pow_succ, mul_comm]
-    have hk3 : 2 ^ (k + 3) = 8 * 2 ^ k := by rw [pow_add]; ring
+    have : 1 ≤ 2 ^ j.val := Nat.one_le_two_pow
+    have : 2 ^ (j.val + 1) ≤ 2 ^ k := Nat.pow_le_pow_right (by omega) j.isLt
+    have := v.isLt
+    simp only [encodeMatchedLabel, pow_succ] at *
     omega
 
 /-- `encodeMatchedLabel` is injective on `MatchedLabel k`. -/
 theorem encodeMatchedLabel_injective {k : ℕ} :
     Function.Injective (encodeMatchedLabel (k := k)) := by
-  intro a b hab
-  cases a with
-  | overflow =>
-    cases b with
-    | overflow => rfl
-    | atLayer j v =>
-      simp only [encodeMatchedLabel] at hab
-      have h1 : 1 ≤ 2 ^ j.val := Nat.one_le_pow _ _ (by omega)
-      omega
-  | atLayer j₁ v₁ =>
-    cases b with
-    | overflow =>
-      simp only [encodeMatchedLabel] at hab
-      have h1 : 1 ≤ 2 ^ j₁.val := Nat.one_le_pow _ _ (by omega)
-      omega
-    | atLayer j₂ v₂ =>
-      simp only [encodeMatchedLabel] at hab
-      have hlt_contra : ∀ (ja jb : Fin k) (va : Fin (4 * 2 ^ (ja.val + 1)))
-          (vb : Fin (4 * 2 ^ (jb.val + 1))),
-          ja.val < jb.val → 8 * 2 ^ ja.val - 7 + va.val < 8 * 2 ^ jb.val - 7 + vb.val := by
-        intro ja jb va vb hlt
-        have h1 : 1 ≤ 2 ^ ja.val := Nat.one_le_pow _ _ (by omega)
-        have h2 : 2 ^ (ja.val + 1) ≤ 2 ^ jb.val := Nat.pow_le_pow_right (by omega) hlt
-        have h3 : 2 ^ (ja.val + 1) = 2 * 2 ^ ja.val := by rw [pow_succ, mul_comm]
-        have hva : va.val < 4 * 2 ^ (ja.val + 1) := va.isLt
-        omega
-      rcases lt_trichotomy j₁.val j₂.val with hlt | heq | hgt
-      · exact absurd hab (ne_of_lt (hlt_contra j₁ j₂ v₁ v₂ hlt))
-      · have hj : j₁ = j₂ := Fin.ext heq
-        subst hj
-        have hv : v₁ = v₂ := Fin.ext (by omega)
-        subst hv
-        rfl
-      · exact absurd hab.symm (ne_of_lt (hlt_contra j₂ j₁ v₂ v₁ hgt))
+  have hlt : ∀ {ja jb : Fin k} (va : Fin (4 * 2 ^ (ja.val + 1))) (vb : Fin (4 * 2 ^ (jb.val + 1))),
+      ja.val < jb.val → 8 * 2 ^ ja.val - 7 + va.val < 8 * 2 ^ jb.val - 7 + vb.val := by
+    intro ja jb va vb h
+    have : 1 ≤ 2 ^ ja.val := Nat.one_le_two_pow
+    have : 2 ^ (ja.val + 1) ≤ 2 ^ jb.val := Nat.pow_le_pow_right (by omega) h
+    have := va.isLt
+    simp only [pow_succ] at *
+    omega
+  rintro (_ | ⟨j₁, v₁⟩) (_ | ⟨j₂, v₂⟩) hab <;> simp only [encodeMatchedLabel] at hab
+  · rfl
+  · have : 1 ≤ 2 ^ j₂.val := Nat.one_le_two_pow
+    omega
+  · have : 1 ≤ 2 ^ j₁.val := Nat.one_le_two_pow
+    omega
+  · rcases lt_trichotomy j₁.val j₂.val with h | h | h
+    · exact absurd hab (hlt v₁ v₂ h).ne
+    · obtain rfl : j₁ = j₂ := Fin.ext h
+      exact congrArg _ (Fin.ext (by omega))
+    · exact absurd hab.symm (hlt v₂ v₁ h).ne
 
 /-- A `k`-layer online bipartite matcher on `Fin (2 ^ n)` with degree `n + 5` per layer, handling
 any duplicate-free online stream of up to `2 ^ k` elements. -/
@@ -865,14 +673,10 @@ structure LayeredMatcher (n k : ℕ) where
   isHalving : ∀ j : Fin k, IsHalvingExpander (layer j) (2 ^ (j.val + 1)) (2 ^ j.val)
 
 /-- Existence of a `k`-layer online bipartite matcher on `Fin (2 ^ n)` for all `n, k`. -/
-theorem exists_layeredMatcher (n k : ℕ) : Nonempty (LayeredMatcher n k) := by
-  classical
-  have hex : ∀ j : Fin k,
-      ∃ g : Fin (n + 5) → Fin (2 ^ n) → Fin (4 * 2 ^ (j.val + 1)),
-        IsHalvingExpander g (2 ^ (j.val + 1)) (2 ^ j.val) :=
-    fun j => exists_isHalvingExpander_fin n (j.val + 1) (Nat.succ_pos _)
-  choose layer hlayer using hex
-  exact ⟨⟨layer, hlayer⟩⟩
+theorem exists_layeredMatcher (n k : ℕ) : Nonempty (LayeredMatcher n k) :=
+  let ⟨layer, hlayer⟩ := Classical.axiomOfChoice fun j : Fin k =>
+    exists_isHalvingExpander_fin n (j.val + 1) (Nat.succ_pos _)
+  ⟨⟨layer, hlayer⟩⟩
 
 /-- Drop the top layer of a `(k + 1)`-layer matcher to obtain a `k`-layer matcher. -/
 def LayeredMatcher.tail {n k : ℕ} (G : LayeredMatcher n (k + 1)) : LayeredMatcher n k where
@@ -888,19 +692,13 @@ def MatchedLabel.castSucc {k : ℕ} : MatchedLabel k → MatchedLabel (k + 1)
 injective. -/
 theorem MatchedLabel.castSucc_injective {k : ℕ} :
     Function.Injective (MatchedLabel.castSucc (k := k)) := by
-  intro a b hab
-  cases a with
-  | overflow =>
-    cases b with
-    | overflow => rfl
-    | atLayer _ _ => simp [MatchedLabel.castSucc] at hab
-  | atLayer j₁ v₁ =>
-    cases b with
-    | overflow => simp [MatchedLabel.castSucc] at hab
-    | atLayer j₂ v₂ =>
-      simp only [MatchedLabel.castSucc, MatchedLabel.atLayer.injEq] at hab
-      cases Fin.castSucc_inj.mp hab.1
-      exact congrArg (MatchedLabel.atLayer j₁) (eq_of_heq hab.2)
+  rintro (_ | ⟨j₁, v₁⟩) (_ | ⟨j₂, v₂⟩) h
+  · rfl
+  · simp [MatchedLabel.castSucc] at h
+  · simp [MatchedLabel.castSucc] at h
+  · simp only [MatchedLabel.castSucc, MatchedLabel.atLayer.injEq] at h
+    cases Fin.castSucc_inj.mp h.1
+    exact congrArg _ (eq_of_heq h.2)
 
 /-- **Deterministic online greedy layered matching:** given a `LayeredMatcher n k` and an online
 stream `xs : List (Fin (2 ^ n))`, returns triples `(x, hint, lbl)` assigning each `x` a matched
@@ -926,12 +724,8 @@ theorem onlineLayeredMatch_mem_of_prefix {n : ℕ} :
     ∀ {k : ℕ} (G : LayeredMatcher n k) {xs ys : List (Fin (2 ^ n))},
       xs <+: ys →
         ∀ entry ∈ onlineLayeredMatch G xs, entry ∈ onlineLayeredMatch G ys
-  | 0, _, xs, _, hpre, _, hentry => by
-    cases xs with
-    | nil => simp [onlineLayeredMatch] at hentry
-    | cons x xs' =>
-      obtain ⟨zs, rfl⟩ := hpre
-      simpa [onlineLayeredMatch] using hentry
+  | 0, _, [], _, _, _, hentry => by simp [onlineLayeredMatch] at hentry
+  | 0, _, _ :: _, _, ⟨_, rfl⟩, _, hentry => by simpa [onlineLayeredMatch] using hentry
   | k + 1, G, xs, ys, hpre, entry, hentry => by
     simp only [onlineLayeredMatch, List.mem_append, List.mem_map] at hentry ⊢
     have hgp := greedyLayerMatch_prefix (G.layer (Fin.last k)) hpre
@@ -954,67 +748,42 @@ theorem onlineLayeredMatch_spec {n : ℕ} :
           x ∈ xs ∧ ((hint = none ∧ lbl = .overflow) ∨
             ∃ j s, hint = some (j, s) ∧ lbl = .atLayer j (G.layer j s x))) ∧
         ((onlineLayeredMatch G xs).map fun (_, _, lbl) => lbl).Nodup
-  | 0, G, xs, _, hlen => by
-    cases xs with
-    | nil =>
-      exact ⟨fun _ h => by simp at h, fun _ _ _ h => by simp [onlineLayeredMatch] at h,
-        List.nodup_nil⟩
-    | cons x xs' =>
-      have hnil : xs' = [] := List.eq_nil_of_length_eq_zero (by
-        simp only [List.length_cons, pow_zero] at hlen; omega)
-      subst hnil
-      refine ⟨fun u hu => ?_, fun u hint lbl h => ?_, by simp [onlineLayeredMatch]⟩
-      · cases List.mem_singleton.mp hu
-        exact ⟨none, .overflow, by simp [onlineLayeredMatch]⟩
-      · simp only [onlineLayeredMatch, List.mem_singleton, Prod.mk.injEq] at h
-        exact ⟨List.mem_singleton.mpr h.1, .inl ⟨h.2.1, h.2.2⟩⟩
+  | 0, _, [], _, _ => by simp [onlineLayeredMatch]
+  | 0, _, x :: xs', _, hlen => by
+    obtain rfl : xs' = [] := List.eq_nil_of_length_eq_zero (by simpa using hlen)
+    simp [onlineLayeredMatch]
   | k + 1, G, xs, hnd, hlen => by
     have hinv := greedyLayerMatch_inv (G.layer (Fin.last k)) xs
     have hovf := greedyLayerMatch_overflow_length_le (G.isHalving (Fin.last k)) hnd hlen
     have ih := onlineLayeredMatch_spec G.tail hovf.1 hovf.2
-    refine ⟨?_, ?_, ?_⟩
-    · intro x hx
+    refine ⟨fun x hx => ?_, fun x hint lbl hmem => ?_, ?_⟩
+    · simp only [onlineLayeredMatch, List.mem_append, List.mem_map]
       rcases hinv.cover x hx with ⟨s, w, hsw⟩ | hxovf
-      · exact ⟨some (Fin.last k, s), .atLayer (Fin.last k) w, by
-          simp only [onlineLayeredMatch, List.mem_append, List.mem_map]
-          exact .inl ⟨(x, s, w), hsw, rfl⟩⟩
+      · exact ⟨some (Fin.last k, s), .atLayer (Fin.last k) w, .inl ⟨(x, s, w), hsw, rfl⟩⟩
       · obtain ⟨hint, lbl, hmem⟩ := ih.1 x hxovf
-        exact ⟨hint.map fun (j, s) => (j.castSucc, s), lbl.castSucc, by
-          simp only [onlineLayeredMatch, List.mem_append, List.mem_map]
-          exact .inr ⟨(x, hint, lbl), hmem, rfl⟩⟩
-    · intro x hint lbl hmem
-      simp only [onlineLayeredMatch, List.mem_append, List.mem_map] at hmem
-      rcases hmem with ⟨t, ht, heq⟩ | ⟨t, ht, heq⟩
+        exact ⟨hint.map fun (j, s) => (j.castSucc, s), lbl.castSucc,
+          .inr ⟨(x, hint, lbl), hmem, rfl⟩⟩
+    · simp only [onlineLayeredMatch, List.mem_append, List.mem_map] at hmem
+      rcases hmem with ⟨⟨u, s, w⟩, ht, heq⟩ | ⟨⟨u, hnt, l⟩, ht, heq⟩
       · obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj heq
-        exact ⟨hinv.sound_left t ht, .inr ⟨Fin.last k, t.2.1, rfl, by rw [hinv.edges t ht]⟩⟩
+        exact ⟨hinv.sound_left _ ht, .inr ⟨Fin.last k, s, rfl, by rw [hinv.edges _ ht]⟩⟩
       · obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj heq
-        obtain ⟨htovf, hreal⟩ := ih.2.1 t.1 t.2.1 t.2.2 ht
-        refine ⟨hinv.sound_ovf t.1 htovf, ?_⟩
-        rcases hreal with ⟨h1, h2⟩ | ⟨j, s, h1, h2⟩
-        · exact .inl ⟨by simp [h1], by simp [h2, MatchedLabel.castSucc]⟩
-        · exact .inr ⟨j.castSucc, s, by simp [h1],
-            by simp [h2, MatchedLabel.castSucc, LayeredMatcher.tail]⟩
+        obtain ⟨htovf, hreal⟩ := ih.2.1 u hnt l ht
+        refine ⟨hinv.sound_ovf u htovf, ?_⟩
+        rcases hreal with ⟨rfl, rfl⟩ | ⟨j, s, rfl, rfl⟩
+        · exact .inl ⟨rfl, rfl⟩
+        · exact .inr ⟨j.castSucc, s, rfl, rfl⟩
     · simp only [onlineLayeredMatch, List.map_append, List.map_map]
       refine List.nodup_append.mpr ⟨?_, ?_, ?_⟩
       · simpa only [greedyLayerMatch, List.map_map, Function.comp_def] using hinv.nodup_right.map
-          (f := MatchedLabel.atLayer (Fin.last k)) fun v₁ v₂ h => by
-            simpa only [MatchedLabel.atLayer.injEq, true_and, heq_eq_eq] using h
-      · have hlow : ((onlineLayeredMatch G.tail
-            (greedyLayerMatch (G.layer (Fin.last k)) xs).2).map
-            fun t => t.2.2.castSucc).Nodup := by
-          rw [show (fun t : Fin (2 ^ n) × Option (Fin k × Fin (n + 5)) × MatchedLabel k =>
-              t.2.2.castSucc) = MatchedLabel.castSucc ∘ (fun t => t.2.2) from rfl, ← List.map_map]
-          exact ih.2.2.map MatchedLabel.castSucc_injective
-        exact hlow
-      · intro l₁ hl₁ l₂ hl₂
+          (f := MatchedLabel.atLayer (Fin.last k)) fun _ _ h => by simpa using h
+      · simpa only [List.map_map, Function.comp_def] using
+          ih.2.2.map MatchedLabel.castSucc_injective
+      · rintro _ hl₁ _ hl₂
         simp only [List.mem_map, Function.comp_apply] at hl₁ hl₂
         obtain ⟨_, _, rfl⟩ := hl₁
-        obtain ⟨t₂, _, rfl⟩ := hl₂
-        cases t₂.2.2 with
-        | overflow => simp [MatchedLabel.castSucc]
-        | atLayer j _ =>
-          simp only [MatchedLabel.castSucc, ne_eq, MatchedLabel.atLayer.injEq, not_and]
-          intro hjeq
-          exact absurd (congrArg Fin.val hjeq) (by have := j.isLt; simp; omega)
+        obtain ⟨⟨_, _, _ | ⟨j, _⟩⟩, _, rfl⟩ := hl₂
+        · simp [MatchedLabel.castSucc]
+        · simp [MatchedLabel.castSucc, Fin.ext_iff, Nat.ne_of_gt j.isLt]
 
 end Cslib.Kolmogorov

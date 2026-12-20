@@ -128,26 +128,22 @@ theorem MinorizesPartrec.map {β : Type*} [Primcodable β] {U : DescriptionMetho
 
 theorem computable₂_chaitinSearch {read : σ → Option (α × ℕ)} (hread : Computable read) :
     Computable₂ fun (mB : ℕ × ℕ) (j : ℕ) => chaitinSearch read mB.1 mB.2 j := by
-  have h₃ : Computable₂ fun (B : ℕ) (xn : α × ℕ) =>
-      bif decide (B < xn.2) then some xn.1 else none :=
-    Computable.cond (Primrec.nat_lt.decide.to_comp.comp Computable.fst
-      (Computable.snd.comp Computable.snd))
-      (Computable.option_some.comp (Computable.fst.comp Computable.snd)) (Computable.const none)
-  have hev : Computable₂ fun (m : ℕ) (ts : σ × ℕ) =>
-      Code.evaln ts.2 (ofNat Code m) (encode ts.1) :=
+  have hev : Computable₂ fun (m : ℕ) (ts : σ × ℕ) => Code.evaln ts.2 (ofNat Code m) (encode ts.1) :=
     Code.primrec_evaln.to_comp.comp
       (((Computable.snd.comp Computable.snd).pair
         ((Computable.ofNat Code).comp Computable.fst)).pair
         (Computable.encode.comp (Computable.fst.comp Computable.snd)))
-  have h₂ : Computable₂ fun (m : ℕ) (ts : σ × ℕ) =>
-      (Code.evaln ts.2 (ofNat Code m) (encode ts.1)).bind fun _ => read ts.1 :=
-    Computable.option_bind hev (hread.comp (Computable.fst.comp (Computable.snd.comp
-      Computable.fst))).to₂
   have h₁ : Computable₂ fun (mB : ℕ × ℕ) (ts : σ × ℕ) =>
       ((Code.evaln ts.2 (ofNat Code mB.1) (encode ts.1)).bind fun _ => read ts.1).bind
         fun xn => bif decide (mB.2 < xn.2) then some xn.1 else none :=
-    Computable.option_bind (h₂.comp (Computable.fst.comp Computable.fst) Computable.snd)
-      (h₃.comp (Computable.snd.comp (Computable.fst.comp Computable.fst)) Computable.snd).to₂
+    Computable.option_bind
+      (Computable.option_bind (hev.comp (Computable.fst.comp Computable.fst) Computable.snd)
+        (hread.comp (Computable.fst.comp (Computable.snd.comp Computable.fst))).to₂)
+      (Computable.cond (Primrec.nat_lt.decide.to_comp.comp
+          (Computable.snd.comp (Computable.fst.comp Computable.fst))
+          (Computable.snd.comp Computable.snd))
+        (Computable.option_some.comp (Computable.fst.comp Computable.snd))
+        (Computable.const none)).to₂
   exact Computable₂.mk <| Computable.option_bind (Computable.decode.comp Computable.snd)
     (h₁.comp (Computable.fst.comp Computable.fst) Computable.snd).to₂
 
@@ -160,16 +156,11 @@ theorem partrec_chaitinBerryDecoder {read : σ → Option (α × ℕ)} (hread : 
         Nat.rfindOpt (chaitinSearch read m (p.length + p.idxOf false)) := by
   have hidx : Primrec fun p : List Bool => p.idxOf false :=
     Primrec.list_idxOf.comp (Primrec.const false) Primrec.id
-  have hB : Computable fun p : List Bool => p.length + p.idxOf false :=
-    (Primrec.nat_add.comp Primrec.list_length hidx).to_comp
-  have hmB : Computable fun pmj : (List Bool × ℕ) × ℕ =>
-      (pmj.1.2, pmj.1.1.length + pmj.1.1.idxOf false) :=
-    (Computable.snd.comp Computable.fst).pair (hB.comp (Computable.fst.comp Computable.fst))
-  have hS : Computable₂ fun (pm : List Bool × ℕ) (j : ℕ) =>
-      chaitinSearch read pm.2 (pm.1.length + pm.1.idxOf false) j :=
-    (Computable.comp (computable₂_chaitinSearch hread) (hmB.pair Computable.snd)).to₂
+  have hB := (Primrec.nat_add.comp Primrec.list_length hidx).to_comp
   exact (hf.comp (Primrec.list_drop.comp (Primrec.succ.comp hidx) Primrec.id).to_comp).bind
-    (Partrec.rfindOpt hS)
+    (Partrec.rfindOpt <| (Computable.comp (computable₂_chaitinSearch hread)
+      (((Computable.snd.comp Computable.fst).pair
+        (hB.comp (Computable.fst.comp Computable.fst))).pair Computable.snd)).to₂)
 
 omit [Primcodable α] in
 /-- Shared Berry-paradox bound for Chaitin's incompleteness theorem: given a partial decoder
@@ -190,25 +181,23 @@ theorem chaitin_berry_bound {read : σ → Option (α × ℕ)} {f : List Bool �
   by_contra! hlt
   let p : List Bool := List.replicate k true ++ false :: r
   have hpidx : p.idxOf false = k := by
-    rw [List.idxOf_append_of_notMem (by simp), List.length_replicate, List.idxOf_cons_self,
-      Nat.add_zero]
+    simp [p, List.idxOf_append_of_notMem]
   have hpdrop : p.drop (k + 1) = r := by
-    rw [← List.drop_drop, List.drop_left' (List.length_replicate ..)]; rfl
-  have hplen : p.length = k + 1 + r.length := by simp [p]; omega
+    simp [p, ← List.drop_drop]
+  have hBn : p.length + k < n := by
+    simp only [p, List.length_append, List.length_replicate, List.length_cons]
+    omega
   obtain ⟨y₀, hy₀⟩ := Part.dom_iff_mem.mp ((hT t).mp ht)
   obtain ⟨s, hs⟩ := Code.evaln_complete.mp hy₀
-  -- The search succeeds on `p`, at the sentence `t`.
-  have hBn : p.length + k < n := by omega
-  have hsearch : x ∈ chaitinSearch read (encode e) (p.length + k) (encode (t, s)) := by
-    simp [chaitinSearch, Option.mem_def.mp hs, hxn, hBn]
-  obtain ⟨z, hz⟩ := Part.dom_iff_mem.mp (Nat.rfindOpt_dom.mpr ⟨_, x, hsearch⟩)
-  -- Its output `z` comes with a true sentence `n' ≤ C_U(z)` of the theory with `n' > B p`.
+  obtain ⟨z, hz⟩ := Part.dom_iff_mem.mp
+    (Nat.rfindOpt_dom (f := chaitinSearch read (encode e) (p.length + k)).mpr
+      ⟨encode (t, s), x, by simp [chaitinSearch, Option.mem_def.mp hs, hxn, hBn]⟩)
   obtain ⟨j, hj⟩ := Nat.rfindOpt_spec hz
   simp only [chaitinSearch, ofNat_encode, Option.mem_def, Option.bind_eq_some_iff] at hj
   obtain ⟨⟨t', s'⟩, -, ⟨x', n'⟩, ⟨w, hw, hread'⟩, hcond⟩ := hj
   obtain ⟨hc, rfl⟩ : p.length + k < n' ∧ x' = z := by
-    cases h : decide (p.length + k < n') <;> simp only [h, Bool.cond_true, Bool.cond_false,
-      Option.some.injEq, reduceCtorEq] at hcond
+    cases h : decide (p.length + k < n') <;>
+      simp only [h, Bool.cond_true, Bool.cond_false, Option.some.injEq, reduceCtorEq] at hcond
     exact ⟨of_decide_eq_true h, hcond⟩
   have hn' := hsound t' ((hT t').mpr (Part.dom_iff_mem.mpr ⟨w, Code.evaln_sound hw⟩)) x' n' hread'
   have hk' := hk p x' (by simpa only [hpidx, hpdrop] using Part.mem_bind hr hz)
@@ -279,10 +268,10 @@ one: some `x` has complexity at least `n` without `(x, n)` belonging to the set.
 theorem MinorizesPartrec.exists_notMem_of_rePred [Infinite α]
     {U : DescriptionMethod α} (hU : U.MinorizesPartrec) {S : Set (α × ℕ)}
     (hS : REPred (· ∈ S)) (hsound : ∀ x n, (x, n) ∈ S → (n : ℕ∞) ≤ U.ecomplexity x) :
-    ∃ (x : α) (n : ℕ), (n : ℕ∞) ≤ U.ecomplexity x ∧ (x, n) ∉ S := by
-  obtain ⟨c, hc⟩ := hU.exists_forall_le_of_rePred hS hsound
-  obtain ⟨x, hx⟩ := (U.eventually_natCast_le_ecomplexity (c + 1)).exists
-  exact ⟨x, c + 1, mod_cast hx, fun h => by have := hc x _ h; omega⟩
+    ∃ (x : α) (n : ℕ), (n : ℕ∞) ≤ U.ecomplexity x ∧ (x, n) ∉ S :=
+  let ⟨c, hc⟩ := hU.exists_forall_le_of_rePred hS hsound
+  let ⟨x, hx⟩ := (U.eventually_natCast_le_ecomplexity (c + 1)).exists
+  ⟨x, c + 1, mod_cast hx, fun h => Nat.not_succ_le_self c (hc x _ h)⟩
 
 /-! ### Immunity of the incompressible objects -/
 
@@ -292,9 +281,8 @@ theorem MinorizesPartrec.finite_of_rePred
     {U : DescriptionMethod α} (hU : U.MinorizesPartrec) {ℓ : α → ℕ}
     (hℓ : Computable ℓ) (hfin : ∀ n, {x | ℓ x ≤ n}.Finite) {A : Set α} (hA : REPred (· ∈ A))
     (hsound : ∀ x ∈ A, (ℓ x : ℕ∞) ≤ U.ecomplexity x) : A.Finite := by
-  have hread : Computable fun x : α => some (x, ℓ x) :=
-    Computable.option_some.comp (Computable.id.pair hℓ)
-  obtain ⟨c, hc⟩ := hU.exists_forall_le_of_rePred_of_read hread hA fun x hx y n h =>
+  obtain ⟨c, hc⟩ := hU.exists_forall_le_of_rePred_of_read
+    (Computable.option_some.comp (Computable.id.pair hℓ)) hA fun x hx _ _ h =>
     let ⟨hy, hn⟩ := Prod.mk.inj (Option.some.inj h)
     hn ▸ hy ▸ hsound x hx
   exact (hfin c).subset fun x hx => hc x hx x (ℓ x) rfl
@@ -305,8 +293,7 @@ theorem infinite_setOf_length_le_ecomplexity (U : DescriptionMethod (List Bool))
     {x : List Bool | (x.length : ℕ∞) ≤ U.ecomplexity x}.Infinite := by
   refine Set.Infinite.of_image List.length (Set.infinite_of_not_bddAbove fun ⟨b, hb⟩ => ?_)
   obtain ⟨x, hx, hxc⟩ := U.exists_length_eq_le_ecomplexity (b + 1)
-  have := hb ⟨x, by rw [Set.mem_ofPred_eq, hx]; exact hxc, rfl⟩
-  omega
+  exact Nat.not_succ_le_self b (hb ⟨x, by simpa [hx] using hxc, hx⟩)
 
 /-- **The incompressible strings are immune.** Every r.e. set of incompressible strings,
 `|x| ≤ C_U(x)`, is finite. With `infinite_setOf_length_le_ecomplexity`, the incompressible strings
@@ -319,11 +306,11 @@ theorem MinorizesPartrec.finite_of_rePred_of_subset_length_le
 
 /-- `Nat.size n` is the least `k` with `n < 2 ^ k`, so it is computable. -/
 private theorem computable_size : Computable Nat.size := by
-  have hpow : Primrec₂ ((· ^ ·) : ℕ → ℕ → ℕ) := Primrec₂.unpaired'.1 Nat.Primrec.pow
   have hp : ComputablePred fun nk : ℕ × ℕ => nk.1 < 2 ^ nk.2 :=
     (Primrec.nat_lt.decide.comp Primrec.fst
-      (hpow.comp (Primrec.const 2) Primrec.snd)).to_comp.computablePred
-  refine (Computable.find (P := fun n k => n < 2 ^ k) hp fun n => ⟨_, Nat.lt_size_self n⟩).of_eq
+      ((Primrec₂.unpaired'.1 Nat.Primrec.pow).comp
+        (Primrec.const 2) Primrec.snd)).to_comp.computablePred
+  exact (Computable.find (P := fun n k => n < 2 ^ k) hp fun n => ⟨_, Nat.lt_size_self n⟩).of_eq
     fun n => le_antisymm (Nat.find_min' _ (Nat.lt_size_self n))
       (Nat.size_le.mpr (Nat.find_spec (⟨_, Nat.lt_size_self n⟩ : ∃ k, n < 2 ^ k)))
 
@@ -334,9 +321,7 @@ theorem infinite_setOf_size_le_complexity_universal :
   refine Set.infinite_of_forall_exists_gt fun a => ?_
   obtain ⟨b, hb⟩ := ((Set.finite_le_nat a).image universal.complexity).bddAbove
   obtain ⟨x, hx, hxc⟩ := universal.exists_mem_le_ecomplexity (s := Set.Iio (2 ^ (b + 1)))
-    (r := b + 1) (by
-      rw [← Finset.coe_range, Set.encard_coe_eq_coe_finsetCard, Finset.card_range]
-      norm_cast)
+    (r := b + 1) (by simp [← Finset.coe_range])
   rw [← natCast_complexity_universal, Nat.cast_le] at hxc
   exact ⟨x, (Nat.size_le.mpr hx).trans hxc,
     lt_of_not_ge fun hxa => (Nat.lt_of_succ_le hxc).not_ge (hb ⟨x, hxa, rfl⟩)⟩

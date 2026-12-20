@@ -216,10 +216,9 @@ theorem exists_ecomplexity_universal_le_ofSingleTapeTM (tm : SingleTapeTM Bool)
 than any `tm : SingleTapeTM Bool` on binary representations of natural numbers. -/
 theorem exists_ecomplexity_universal_le_ofSingleTapeTM_bits (tm : SingleTapeTM Bool) :
     ∃ c : ℕ, ∀ n : ℕ,
-      universal.ecomplexity n ≤ (ofSingleTapeTM tm).ecomplexity n.bits + c := by
-  obtain ⟨c, hc⟩ :=
+      universal.ecomplexity n ≤ (ofSingleTapeTM tm).ecomplexity n.bits + c :=
+  let ⟨c, hc⟩ :=
     exists_ecomplexity_universal_le_ofSingleTapeTM tm Primrec.list_foldr_nat_bit.to_comp
-  refine ⟨c, fun n => ?_⟩
-  simpa [Nat.foldr_bit_bits] using hc n.bits
+  ⟨c, fun n => by simpa [Nat.foldr_bit_bits] using hc n.bits⟩
 
 end Cslib.Kolmogorov.DescriptionMethod

@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Kolmogorov.Conditional
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Space
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.Id
-import CslibFrontier.Computability.Kolmogorov.Incompressibility
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolySpace
 
 /-!
@@ -99,16 +98,13 @@ theorem mem_universalTMRunForSpace_iff {s : ℕ} {p x : List Bool} {t : ℕ} :
       simSpace (decodeDesc (undelimit p)) ((dropDelimited p).map eBit) t ≤ s ∧
         x ∈ universalTMRunFor p t := by
   unfold universalTMRunForSpace
-  split_ifs with hsp
-  · simp [hsp]
-  · simp [hsp]
+  split_ifs with hsp <;> simp [hsp]
 
 /-- Running `universalTMRunForSpace` for `0` steps always returns `none`. -/
 @[simp]
 theorem universalTMRunForSpace_zero (s : ℕ) (p : List Bool) :
     universalTMRunForSpace s p 0 = none := by
-  unfold universalTMRunForSpace
-  split_ifs <;> simp
+  simp [universalTMRunForSpace]
 
 /-- Step monotonicity of `universalTMRunForSpace`: once the simulated machine halts within space
 `s`, both its output and its visited work-tape cells remain fixed at all later steps. -/
@@ -116,21 +112,16 @@ theorem universalTMRunForSpace_mono (s : ℕ) (p : List Bool) {t₁ t₂ : ℕ} 
     {x : List Bool} (h : x ∈ universalTMRunForSpace s p t₁) :
     x ∈ universalTMRunForSpace s p t₂ := by
   obtain ⟨hsp, hrun⟩ := mem_universalTMRunForSpace_iff.mp h
-  have hhalt : (simulate (decodeDesc (undelimit p)) ((dropDelimited p).map eBit) t₁).2 = true :=
-    (mem_universalTMRunFor_iff_simulate.mp hrun).1
-  have hstate : (Universal.run (decodeDesc (undelimit p)) ((dropDelimited p).map eBit) t₁).state =
-      none :=
-    Option.isNone_iff_eq_none.mp hhalt
-  refine mem_universalTMRunForSpace_iff.mpr ⟨?_, universalTMRunFor_mono p ht hrun⟩
-  rw [simSpace_eq_of_state_eq_none _ _ hstate ht]
-  exact hsp
+  have hstate := Option.isNone_iff_eq_none.mp (mem_universalTMRunFor_iff_simulate.mp hrun).1
+  exact mem_universalTMRunForSpace_iff.mpr
+    ⟨(simSpace_eq_of_state_eq_none _ _ hstate ht).symm ▸ hsp, universalTMRunFor_mono p ht hrun⟩
 
 /-- Monotonicity of `universalTMRunForSpace` in the space budget `s`. -/
 theorem universalTMRunForSpace_mono_space {s₁ s₂ : ℕ} (hs : s₁ ≤ s₂) (p : List Bool) (t : ℕ)
     {x : List Bool} (h : x ∈ universalTMRunForSpace s₁ p t) :
-    x ∈ universalTMRunForSpace s₂ p t := by
-  obtain ⟨hsp, hrun⟩ := mem_universalTMRunForSpace_iff.mp h
-  exact mem_universalTMRunForSpace_iff.mpr ⟨hsp.trans hs, hrun⟩
+    x ∈ universalTMRunForSpace s₂ p t :=
+  let ⟨hsp, hrun⟩ := mem_universalTMRunForSpace_iff.mp h
+  mem_universalTMRunForSpace_iff.mpr ⟨hsp.trans hs, hrun⟩
 
 /-- The space-bounded universal multi-tape Turing machine description method at work-space budget
 `s`: a program `p` outputs `x` if its described multi-tape machine halts with output `x` while
@@ -185,25 +176,16 @@ def spaceClock (s : ℕ) (p : List Bool) : ℕ :=
 from `p` if and only if it produces `x` by step `spaceClock s p`. -/
 theorem spaceUniversalTM_produces_iff_spaceClock {s : ℕ} {p x : List Bool} :
     (spaceUniversalTM s).Produces p x ↔ x ∈ universalTMRunForSpace s p (spaceClock s p) := by
-  constructor
-  · intro h
-    obtain ⟨t, hsp, hrun⟩ := spaceUniversalTM_produces_iff.mp h
-    obtain ⟨out, hout, rfl⟩ := mem_universalTMRunFor_iff.mp hrun
-    set d := decodeDesc (undelimit p)
-    set w := (dropDelimited p).map eBit
-    have hhalt : (Universal.universal (d, w, t)).2 = true := by
-      change (simulate d w t).2 = true
-      rw [hout]
-    obtain ⟨t₀, ht₀_le, ht₀_sp, ht₀_eq⟩ :=
-      exists_simSpace_le_and_universal_le_two_pow d w hsp hhalt le_rfl
-    have ht₀_sim : simulate d w t₀ = (out, true) := by
-      change Universal.universal (d, w, t₀) = (out, true)
-      exact ht₀_eq.trans hout
-    have ht₀_run : out.map (· != 0) ∈ universalTMRunForSpace s p t₀ :=
-      mem_universalTMRunForSpace_iff.mpr ⟨ht₀_sp, mem_universalTMRunFor_iff.mpr ⟨out, ht₀_sim, rfl⟩⟩
-    exact universalTMRunForSpace_mono s p ht₀_le ht₀_run
-  · intro h
-    exact spaceUniversalTM_produces_iff.mpr ⟨spaceClock s p, mem_universalTMRunForSpace_iff.mp h⟩
+  refine ⟨fun h => ?_, fun h =>
+    spaceUniversalTM_produces_iff.mpr ⟨_, mem_universalTMRunForSpace_iff.mp h⟩⟩
+  obtain ⟨t, hsp, hrun⟩ := spaceUniversalTM_produces_iff.mp h
+  obtain ⟨out, hout, rfl⟩ := mem_universalTMRunFor_iff.mp hrun
+  obtain ⟨t₀, ht₀_le, ht₀_sp, ht₀_eq⟩ := exists_simSpace_le_and_universal_le_two_pow
+    (decodeDesc (undelimit p)) ((dropDelimited p).map eBit) hsp
+    (show (simulate _ _ t).2 = true by rw [hout]) le_rfl
+  exact universalTMRunForSpace_mono s p ht₀_le
+    (mem_universalTMRunForSpace_iff.mpr
+      ⟨ht₀_sp, mem_universalTMRunFor_iff.mpr ⟨out, ht₀_eq.trans hout, rfl⟩⟩)
 
 /-- **Clocked characterization of conditional space-bounded production:** `condSpaceUniversalTM s y`
 produces `x` from `p` if and only if `condUniversalTMProgram p y` produces `x` within `s` visited
@@ -220,17 +202,12 @@ private theorem spaceUniversalTM_produces_delimit_eDesc {k : ℕ} {State : Type}
     (spaceUniversalTM s).Produces
       (delimit (eDesc (desc ((Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding)
         eBit tm)) ++ w) x := by
-  let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
-  let hdr := delimit (eDesc (desc eS eBit tm))
-  have hrun : x ∈ universalTMRunFor (hdr ++ w) t := by
-    rw [universalTMRunFor_delimit_eDesc_append]
-    exact (mem_ofMultiTapeTM_runFor_iff (tm := tm)).mpr ⟨hcomp.2.1, hcomp.1⟩
-  have hsp : simSpace (decodeDesc (undelimit (hdr ++ w)))
-      ((dropDelimited (hdr ++ w)).map eBit) t ≤ s := by
-    simp only [hdr, undelimit_delimit_append, decodeDesc_eDesc, dropDelimited_delimit_append]
-    rw [simSpace_desc]
+  refine spaceUniversalTM_produces_iff.mpr ⟨t, ?_, ?_⟩
+  · simp only [undelimit_delimit_append, decodeDesc_eDesc, dropDelimited_delimit_append,
+      simSpace_desc]
     exact hcomp.2.2 (MultiTapeNTM.ComputationPath.ofDeterministic tm w t)
-  exact spaceUniversalTM_produces_iff.mpr ⟨t, hsp, hrun⟩
+  · rw [universalTMRunFor_delimit_eDesc_append]
+    exact (mem_ofMultiTapeTM_runFor_iff (tm := tm)).mpr ⟨hcomp.2.1, hcomp.1⟩
 
 /-- **Space-preserving simulation of binary `MultiTapeTM`:** for every finite-state binary
 multi-tape Turing machine `tm`, there is a constant `c` such that whenever `tm` computes `x` from
@@ -242,10 +219,10 @@ theorem exists_ecomplexity_spaceUniversalTM_le_ofMultiTapeTM {k : ℕ} {State : 
       tm.ComputesInTimeAndSpace w x t s →
         (spaceUniversalTM s).ecomplexity x ≤ (w.length + c : ℕ) := by
   have := Fintype.ofFinite State
-  let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
-  let hdr := delimit (eDesc (desc eS eBit tm))
-  refine ⟨hdr.length, fun t s w x hcomp => ?_⟩
-  refine (ecomplexity_le_length (spaceUniversalTM_produces_delimit_eDesc tm hcomp)).trans ?_
+  let hdr := delimit (eDesc (desc ((Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding)
+    eBit tm))
+  refine ⟨hdr.length, fun t s w x hcomp =>
+    (ecomplexity_le_length (spaceUniversalTM_produces_delimit_eDesc tm hcomp)).trans ?_⟩
   rw [List.length_append, Nat.add_comm]
 
 /-- **Space-preserving conditional simulation of binary `MultiTapeTM`:** for every finite-state
@@ -258,17 +235,13 @@ theorem exists_ecomplexity_condSpaceUniversalTM_le_ofMultiTapeTM {k : ℕ} {Stat
       tm.ComputesInTimeAndSpace (encProd encBits encBits (w, y)) x t s →
         (condSpaceUniversalTM s y).ecomplexity x ≤ (w.length + c : ℕ) := by
   have := Fintype.ofFinite State
-  let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
-  let hdr := delimit (eDesc (desc eS eBit tm))
-  refine ⟨hdr.length, fun t s w y x hcomp => ?_⟩
-  have hprog : condUniversalTMProgram (hdr ++ w) y = hdr ++ encProd encBits encBits (w, y) := by
-    simp [condUniversalTMProgram, hdr]
-  have hprod : (condSpaceUniversalTM s y).Produces (hdr ++ w) x := by
-    change (spaceUniversalTM s).Produces (condUniversalTMProgram (hdr ++ w) y) x
-    rw [hprog]
-    exact spaceUniversalTM_produces_delimit_eDesc tm hcomp
-  refine (ecomplexity_le_length hprod).trans ?_
-  rw [List.length_append, Nat.add_comm]
+  let hdr := delimit (eDesc (desc ((Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding)
+    eBit tm))
+  refine ⟨hdr.length, fun t s w y x hcomp => (ecomplexity_le_length (p := hdr ++ w) ?_).trans ?_⟩
+  · simpa only [condSpaceUniversalTM, Produces, condUniversalTMProgram, hdr,
+      undelimit_delimit_append, dropDelimited_delimit_append] using
+      spaceUniversalTM_produces_delimit_eDesc tm hcomp
+  · rw [List.length_append, Nat.add_comm]
 
 end DescriptionMethod
 
@@ -305,42 +278,39 @@ theorem condSpaceBounded_le_natCast_iff {s : ℕ} {x y : List Bool} {k : ℕ} :
   simp only [condSpaceBounded, ecomplexity_le_natCast_iff, condSpaceUniversalTM_produces_iff]
 
 /-- Antitonicity of `spaceBounded` in the space budget `s`. -/
-theorem spaceBounded_antitone (x : List Bool) : Antitone (spaceBounded · x) := by
-  intro s₁ s₂ hs
-  refine le_iInf₂ fun p hp => ecomplexity_le_length ?_
-  obtain ⟨t, ht⟩ := produces_iff_exists_mem_runFor.mp hp
-  exact produces_iff_exists_mem_runFor.mpr ⟨t, universalTMRunForSpace_mono_space hs p t ht⟩
+theorem spaceBounded_antitone (x : List Bool) : Antitone (spaceBounded · x) := fun _ _ hs =>
+  le_iInf₂ fun p hp => ecomplexity_le_length <|
+    let ⟨t, ht⟩ := produces_iff_exists_mem_runFor.mp hp
+    produces_iff_exists_mem_runFor.mpr ⟨t, universalTMRunForSpace_mono_space hs p t ht⟩
 
 /-- Antitonicity of `condSpaceBounded` in the space budget `s`. -/
-theorem condSpaceBounded_antitone (x y : List Bool) : Antitone (condSpaceBounded · x y) := by
-  intro s₁ s₂ hs
-  refine le_iInf₂ fun p hp => ecomplexity_le_length ?_
-  obtain ⟨t, ht⟩ := produces_iff_exists_mem_runFor.mp hp
-  exact produces_iff_exists_mem_runFor.mpr
-    ⟨t, universalTMRunForSpace_mono_space hs (condUniversalTMProgram p y) t ht⟩
+theorem condSpaceBounded_antitone (x y : List Bool) : Antitone (condSpaceBounded · x y) :=
+  fun _ _ hs => le_iInf₂ fun p hp => ecomplexity_le_length <|
+    let ⟨t, ht⟩ := produces_iff_exists_mem_runFor.mp hp
+    produces_iff_exists_mem_runFor.mpr
+      ⟨t, universalTMRunForSpace_mono_space hs (condUniversalTMProgram p y) t ht⟩
 
 /-- Dropping the space budget cannot increase unconditional complexity: `C(x) ≤ C^s(x)`. -/
-theorem plain_le_spaceBounded (s : ℕ) (x : List Bool) : plain x ≤ spaceBounded s x := by
-  refine le_iInf₂ fun p hp => ecomplexity_le_length ?_
-  obtain ⟨t, -, hrun⟩ := spaceUniversalTM_produces_iff.mp hp
-  exact produces_iff_exists_mem_runFor.mpr ⟨t, hrun⟩
+theorem plain_le_spaceBounded (s : ℕ) (x : List Bool) : plain x ≤ spaceBounded s x :=
+  le_iInf₂ fun _ hp => ecomplexity_le_length <|
+    let ⟨t, _, hrun⟩ := spaceUniversalTM_produces_iff.mp hp
+    produces_iff_exists_mem_runFor.mpr ⟨t, hrun⟩
 
 /-- Dropping the space budget cannot increase conditional complexity: `C(x | y) ≤ C^s(x | y)`. -/
 theorem condPlain_le_condSpaceBounded (s : ℕ) (x y : List Bool) :
-    condPlain x y ≤ condSpaceBounded s x y := by
-  refine le_iInf₂ fun p hp => ecomplexity_le_length ?_
-  obtain ⟨t, -, hrun⟩ := condSpaceUniversalTM_produces_iff.mp hp
-  exact produces_iff_exists_mem_runFor.mpr ⟨t, hrun⟩
+    condPlain x y ≤ condSpaceBounded s x y :=
+  le_iInf₂ fun _ hp => ecomplexity_le_length <|
+    let ⟨t, _, hrun⟩ := condSpaceUniversalTM_produces_iff.mp hp
+    produces_iff_exists_mem_runFor.mpr ⟨t, hrun⟩
 
 /-- A sufficiently large space budget attains the plain unconditional complexity. -/
 theorem exists_spaceBounded_eq_plain (x : List Bool) :
     ∃ s : ℕ, spaceBounded s x = plain x := by
   obtain ⟨p, hprod, hlen⟩ := exists_length_eq_ecomplexity (plain_ne_top x)
   obtain ⟨t, ht⟩ := produces_iff_exists_mem_runFor.mp hprod
-  let s := simSpace (decodeDesc (undelimit p)) ((dropDelimited p).map eBit) t
-  refine ⟨s, le_antisymm ?_ (plain_le_spaceBounded s x)⟩
-  rw [plain, ← hlen]
-  exact ecomplexity_le_length (spaceUniversalTM_produces_iff.mpr ⟨t, le_rfl, ht⟩)
+  exact ⟨_, le_antisymm
+    (hlen ▸ ecomplexity_le_length (spaceUniversalTM_produces_iff.mpr ⟨t, le_rfl, ht⟩))
+    (plain_le_spaceBounded _ x)⟩
 
 /-- Plain Kolmogorov complexity is the infimum of space-bounded complexities. -/
 theorem iInf_spaceBounded (x : List Bool) :
@@ -353,11 +323,9 @@ theorem exists_condSpaceBounded_eq_condPlain (x y : List Bool) :
     ∃ s : ℕ, condSpaceBounded s x y = condPlain x y := by
   obtain ⟨p, hprod, hlen⟩ := exists_length_eq_ecomplexity (condPlain_ne_top x y)
   obtain ⟨t, ht⟩ := produces_iff_exists_mem_runFor.mp hprod
-  let s := simSpace (decodeDesc (undelimit (condUniversalTMProgram p y)))
-    ((dropDelimited (condUniversalTMProgram p y)).map eBit) t
-  refine ⟨s, le_antisymm ?_ (condPlain_le_condSpaceBounded s x y)⟩
-  rw [condPlain, ← hlen]
-  exact ecomplexity_le_length (condSpaceUniversalTM_produces_iff.mpr ⟨t, le_rfl, ht⟩)
+  exact ⟨_, le_antisymm
+    (hlen ▸ ecomplexity_le_length (condSpaceUniversalTM_produces_iff.mpr ⟨t, le_rfl, ht⟩))
+    (condPlain_le_condSpaceBounded _ x y)⟩
 
 /-- Plain conditional complexity is the infimum of conditional space-bounded complexities. -/
 theorem iInf_condSpaceBounded (x y : List Bool) :
@@ -413,9 +381,7 @@ theorem exists_condSpaceBounded_self_le :
   obtain ⟨c_s, c_p, hbound⟩ :=
     exists_condSpaceBounded_le_of_computableInSpace
       (ComputableInSpaceWithOutput.snd encBits encBits)
-  refine ⟨c_s, c_p, fun y => ?_⟩
-  have hlen : (encProd encBits encBits ([], y)).length = y.length + 1 := by simp
-  simpa [hlen, add_assoc] using hbound [] y
+  exact ⟨c_s, c_p, fun y => by simpa [add_assoc] using hbound [] y⟩
 
 /-- **Space-bounded trivial upper bound (`C^{O(|x| + |y|)}(x | y) ≤ |x| + O(1)`):** every string
 `x` is described given `y` within linear work space by a program of length at most `|x| + O(1)`. -/
@@ -425,12 +391,11 @@ theorem exists_condSpaceBounded_le_length_add :
   obtain ⟨c_s, c_p, hbound⟩ :=
     exists_condSpaceBounded_le_of_computableInSpace
       (ComputableInSpaceWithOutput.fst encBits encBits)
-  refine ⟨c_s, c_p, fun x y => ?_⟩
-  have hlen : (encProd encBits encBits (x, y)).length + 1 = 2 * x.length + y.length + 2 := by
-    simp
-    omega
-  rw [← hlen]
-  exact hbound x y
+  exact ⟨c_s, c_p, fun x y => by
+    have hlen : (encProd encBits encBits (x, y)).length + 1 = 2 * x.length + y.length + 2 := by
+      simp
+      omega
+    exact hlen ▸ hbound x y⟩
 
 /-- Fewer than `2 ^ r` strings of length `n` have `spaceBounded s x < r`. -/
 theorem encard_setOf_spaceBounded_lt (s n r : ℕ) :
@@ -454,13 +419,10 @@ theorem encard_setOf_condSpaceBounded_lt (s : ℕ) (y : List Bool) (n r : ℕ) :
 /-- For every condition `y` and length `n`, there exists a string `x` of length `n` that is
 incompressible under every space budget `s`. -/
 theorem exists_length_eq_forall_le_condSpaceBounded (y : List Bool) (n : ℕ) :
-    ∃ x : List Bool, x.length = n ∧ ∀ s : ℕ, (n : ℕ∞) ≤ condSpaceBounded s x y := by
-  obtain ⟨x, hx, hall⟩ := exists_length_eq_forall_le_condTimeBoundedAt y n
-  refine ⟨x, hx, fun s => ?_⟩
-  have hplain : (n : ℕ∞) ≤ condPlain x y := by
-    rw [← iInf_condTimeBoundedAt]
-    exact le_iInf hall
-  exact hplain.trans (condPlain_le_condSpaceBounded s x y)
+    ∃ x : List Bool, x.length = n ∧ ∀ s : ℕ, (n : ℕ∞) ≤ condSpaceBounded s x y :=
+  let ⟨x, hx, hall⟩ := exists_length_eq_forall_le_condTimeBoundedAt y n
+  ⟨x, hx, fun s => ((iInf_condTimeBoundedAt x y) ▸ le_iInf hall).trans
+    (condPlain_le_condSpaceBounded s x y)⟩
 
 private theorem exists_length_le_iff_fin {P : List Bool → Prop} {k : ℕ} :
     (∃ m : Fin (k + 1), ∃ f : Fin m.val → Bool, P (List.ofFn f)) ↔
@@ -520,34 +482,26 @@ theorem mem_condSpaceTargetSet_iff {s k n : ℕ} {y : List Bool} {x : BitString 
       simp only [hrun] at hx
       split_ifs at hx with hlen
       · simp only [Finset.mem_singleton] at hx
-        have hout : List.ofFn x = out :=
-          List.ext_getElem (by simp [hlen]) fun _ _ _ => by simp [hx]
-        rw [hout]
+        rw [show List.ofFn x = out from List.ext_getElem (by simp [hlen]) fun _ _ _ => by simp [hx]]
         exact ecomplexity_le_natCast_iff.mpr
-          ⟨List.ofFn f, by simp [hm], condSpaceUniversalTM_produces_iff_spaceClock.mpr
-            (by simp [hrun])⟩
+          ⟨List.ofFn f, by simp [hm],
+            condSpaceUniversalTM_produces_iff_spaceClock.mpr (by simp [hrun])⟩
       · simp at hx
   · intro hle
     obtain ⟨p, hplen, hprod⟩ := ecomplexity_le_natCast_iff.mp hle
-    have hrun := condSpaceUniversalTM_produces_iff_spaceClock.mp hprod
     refine ⟨p.length, hplen, p.get, ?_⟩
-    simp only [List.ofFn_get, Option.mem_def.mp hrun, List.length_ofFn, ↓reduceDIte,
-      Finset.mem_singleton]
-    funext i
-    simp
+    simp [Option.mem_def.mp (condSpaceUniversalTM_produces_iff_spaceClock.mp hprod)]
 
 /-- The computable space-bounded conditional target set has cardinality strictly less than
 `2 ^ (k + 1)`. -/
 theorem card_condSpaceTargetSet_lt (s k : ℕ) (y : List Bool) (n : ℕ) :
     (condSpaceTargetSet s k y n).card < 2 ^ (k + 1) := by
-  have hinj : Function.Injective (List.ofFn : BitString n → List Bool) :=
-    fun _ _ h => List.ofFn_inj.mp h
-  have henc := (condSpaceUniversalTM s y).encard_setOf_ecomplexity_le_lt hinj k
-  have hset : (condSpaceTargetSet s k y n : Set (BitString n)) =
-      {x : BitString n | (condSpaceUniversalTM s y).ecomplexity (List.ofFn x) ≤ k} := by
-    ext x
-    exact mem_condSpaceTargetSet_iff
-  rw [← hset, Set.encard_coe_eq_coe_finsetCard] at henc
+  have henc := (condSpaceUniversalTM s y).encard_setOf_ecomplexity_le_lt
+    (fun (_ _ : BitString n) h => List.ofFn_inj.mp h) k
+  rw [show {x : BitString n | (condSpaceUniversalTM s y).ecomplexity (List.ofFn x) ≤ k} =
+      (condSpaceTargetSet s k y n : Set (BitString n)) from
+        Set.ext fun _ => mem_condSpaceTargetSet_iff.symm,
+    Set.encard_coe_eq_coe_finsetCard] at henc
   exact_mod_cast henc
 
 end Cslib.Kolmogorov

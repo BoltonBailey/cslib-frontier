@@ -11,13 +11,9 @@ public import CslibFrontier.Computability.Kolmogorov.MINKT
 public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Foundations.Data.Option
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Partial-string time-bounded Kolmogorov complexity (`MINKT*`)
@@ -159,12 +155,7 @@ theorem mk_mem_iff {x : List (Option Bool)} {t s : ℕ} :
 theorem mem_iff_exists_program {i : Instance} :
     i ∈ MINKTStar ↔ ∃ y p : List Bool, Consistent i.pattern y ∧ p.length ≤ i.size ∧
       y ∈ (universalTM.run p).runFor i.time := by
-  simp only [mem_iff, timeBoundedAt_le_natCast_iff]
-  constructor
-  · rintro ⟨y, hy, p, hp, hrun⟩
-    exact ⟨y, p, hy, hp, hrun⟩
-  · rintro ⟨y, p, hy, hp, hrun⟩
-    exact ⟨y, hy, p, hp, hrun⟩
+  simp only [mem_iff, timeBoundedAt_le_natCast_iff, exists_and_left]
 
 /-- Monotonicity of `MINKT*` in the size threshold. -/
 theorem mem_of_size_le {x : List (Option Bool)} {t s₁ s₂ : ℕ}
@@ -198,22 +189,20 @@ theorem consistentCheck_eq_true_iff {x : List (Option Bool)} {y : List Bool} :
 theorem computableInPolyTime_consistentCheck :
     ComputableInPolyTime (fun p : List (Option Bool) × List Bool => consistentCheck p.1 p.2)
       (encProd (encList (encSilentOption encBool)) encBits) encBool := by
-  open ComputableInPolyTime in
-  have hx := fst (encList (encSilentOption encBool)) encBits
-  have hy := snd (encList (encSilentOption encBool)) encBits
   have hyl : ComputableInPolyTime (fun p : List (Option Bool) × List Bool => p.2)
       (encProd (encList (encSilentOption encBool)) encBits) (encList encBool) :=
-    (bits_encList_polyTime encBool).1.comp hy
-  have hzip := (zip (encSilentOption encBool) encBool).comp (hx.prod hyl)
+    (bits_encList_polyTime encBool).1.comp (by polytime)
+  have hzip := (ComputableInPolyTime.zip (encSilentOption encBool) encBool).comp
+    ((by polytime : ComputableInPolyTime Prod.fst _ _).prod hyl)
   have hall : ComputableInPolyTime
       (fun p : List (Option Bool) × List Bool =>
         (p.1.zip p.2).all fun q => q.1.getD q.2 == q.2)
       (encProd (encList (encSilentOption encBool)) encBits) encBool :=
-    allWithInput hzip ((of_finite (fun q : Option Bool × Bool => q.1.getD q.2 == q.2)
-      (encIn := encProd (encSilentOption encBool) encBool) (encOut := encBool)).comp (snd _ _))
-  have hlen := unary_decide_eq ((length_list (encSilentOption encBool)).comp hx)
-    (length_bits.comp hy)
-  exact bool_and.comp (hlen.prod hall)
+    ComputableInPolyTime.allWithInput hzip
+      ((ComputableInPolyTime.of_finite (fun q : Option Bool × Bool => q.1.getD q.2 == q.2)
+        (encIn := encProd (encSilentOption encBool) encBool)
+        (encOut := encBool)).comp (by polytime))
+  polytime [consistentCheck]
 
 /-- The witness check for `MINKT*`: given an instance `i` and a pair `(y, p)` of a candidate
 string and program, checks that `y` is consistent with `i.pattern` and that `p` witnesses
@@ -231,16 +220,8 @@ theorem check_eq_true_iff {i : Instance} {y p : List Bool} :
 /-- The witness check for `MINKT*` is computable in polynomial time. -/
 theorem computableInPolyTime_check :
     ComputableInPolyTime check (encProd enc (encProd encBits encBits)) encBool := by
-  open ComputableInPolyTime in
-  have hi := fst enc (encProd encBits encBits)
-  have hw := snd enc (encProd encBits encBits)
-  have hy := (fst encBits encBits).comp hw
-  have hp := (snd encBits encBits).comp hw
-  have hcons := computableInPolyTime_consistentCheck.comp ((enc_pattern_polyTime hi).prod hy)
-  have hinst := MINKT.Instance.computableInPolyTime_mk.comp
-    (hy.prod ((enc_time_polyTime hi).prod (enc_size_polyTime hi)))
-  have hmink := MINKT.computableInPolyTime_check.comp (hinst.prod hp)
-  exact bool_and.comp (hcons.prod hmink)
+  have _ := computableInPolyTime_consistentCheck
+  polytime [check]
 
 /-- **`MINKT*` is in `NP`**: a witness for `(x, 1^t, 1^s)` is a string `y` consistent with `x`
 (so `|y| = |x|`) together with a program of length at most `s`, verified in polynomial time by
@@ -275,15 +256,11 @@ theorem ofTotal_mem_iff {i : MINKT.Instance} : ofTotal i ∈ MINKTStar ↔ i ∈
   simp [ofTotal, MINKT.mem_iff]
 
 /-- `ofTotal` is computable in polynomial time. -/
-theorem computableInPolyTime_ofTotal : ComputableInPolyTime ofTotal MINKT.enc enc := by
-  open ComputableInPolyTime in
-  have hstr := MINKT.Instance.computableInPolyTime_string
-  have hlist := (bits_encList_polyTime encBool).1.comp hstr
-  have hmap : ComputableInPolyTime (fun i : MINKT.Instance => i.string.map some) MINKT.enc
-      (encList (encSilentOption encBool)) :=
-    (map (optionSome encBool)).comp hlist
-  exact enc_mk_polyTime hmap MINKT.Instance.computableInPolyTime_time
-    MINKT.Instance.computableInPolyTime_size
+theorem computableInPolyTime_ofTotal : ComputableInPolyTime ofTotal MINKT.enc enc :=
+  enc_mk_polyTime
+    ((ComputableInPolyTime.map (ComputableInPolyTime.optionSome encBool)).comp
+      ((bits_encList_polyTime encBool).1.comp MINKT.Instance.computableInPolyTime_string))
+    MINKT.Instance.computableInPolyTime_time MINKT.Instance.computableInPolyTime_size
 
 /-- `MINKT` reduces to `MINKT*` in polynomial time via `ofTotal`. -/
 theorem polyTimeReducible_MINKT_MINKTStar :

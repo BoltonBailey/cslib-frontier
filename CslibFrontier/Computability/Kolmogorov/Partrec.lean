@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Kolmogorov.Invariance
 public import CslibFrontier.Computability.Kolmogorov.SelfDelimiting
 public import CslibFrontier.Foundations.Data.Nat.Primrec
 public import Mathlib.Computability.PartrecCode
-import Mathlib.Computability.Primrec.List
 
 /-!
 # Partial recursive description methods and the invariance theorem
@@ -132,9 +131,7 @@ theorem IsPartrec.exists_produces_iff {M : DescriptionMethod ℕ} (h : M.IsPartr
     ∃ c : Code, ∀ p x, M.Produces p x ↔ (ofCode c).Produces p x := by
   obtain ⟨f, hf, hM⟩ := h
   obtain ⟨c, hc⟩ := Code.exists_code.mp hf
-  refine ⟨c, fun p x => ?_⟩
-  rw [hM, ofCode_produces_iff, hc]
-  simp
+  exact ⟨c, fun p x => by simp [hM, hc]⟩
 
 /-- If `M : DescriptionMethod α` has a partial recursive evaluation function `eval : List Bool →. α`
 characterizing `M.Produces`, then mapping any computable decoder `dec : α → ℕ` over `M` yields a
@@ -142,9 +139,9 @@ partial recursive description method. -/
 theorem IsPartrec.of_partrec_eval {α : Type*} [Primcodable α] {M : DescriptionMethod α}
     {eval : List Bool →. α} (heval : Partrec eval) (hprod : ∀ p x, M.Produces p x ↔ x ∈ eval p)
     {dec : α → ℕ} (hdec : Computable dec) :
-    (M.map dec).IsPartrec := by
-  refine ⟨fun p => (eval p).map dec, heval.map (hdec.comp Computable.snd).to₂, fun p n => ?_⟩
-  simp [Part.mem_map_iff, hprod]
+    (M.map dec).IsPartrec :=
+  ⟨fun p => (eval p).map dec, heval.map (hdec.comp Computable.snd).to₂, fun p n => by
+    simp [Part.mem_map_iff, hprod]⟩
 
 /-! ### The universal description method -/
 
@@ -231,11 +228,10 @@ on the program `q`, then `x` has a description under `universal` at most a const
 theorem exists_ecomplexity_universal_le_of_partrec {f : List Bool →. ℕ} (hf : Partrec f) :
     ∃ c : ℕ, ∀ q x, x ∈ f q → universal.ecomplexity x ≤ q.length + c := by
   obtain ⟨c, hc⟩ := Code.exists_code.mp hf
-  refine ⟨(codeHeader c).length, fun q x hx => ?_⟩
-  have h : universal.Produces (codeHeader c ++ q) x := by
-    rw [universal_produces_codeHeader_append, ofCode_produces_iff, hc]
-    simpa using hx
-  exact (ecomplexity_le_length h).trans (by rw [List.length_append, Nat.cast_add, add_comm])
+  exact ⟨(codeHeader c).length, fun q x hx =>
+    (ecomplexity_le_length (p := codeHeader c ++ q)
+      (by simpa [universal_produces_codeHeader_append, hc] using hx)).trans
+      (by rw [List.length_append, Nat.cast_add, add_comm])⟩
 
 /-- The clocked runs of the universal method are primitive recursive in the program and the
 fuel. -/
