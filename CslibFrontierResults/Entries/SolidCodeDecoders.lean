@@ -28,7 +28,12 @@ register_result "solid-codes-state-invariant-decoders" where
     Cslib.Language.IsStateInvariantDecoder.isSolid,
     Cslib.Language.isStateInvariantDecoder_solidDecoder
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source check by cf-source-17417-codex at commit \
+    09f3f12443 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 588–590, with pp. 521–522 and 555; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/17417#issuecomment-7877216560; agent \
+    review, not human review."
   scope := "Decoders are CSLib sequential transducers Cslib.Automata.SequentialTransducer Q Y X \
     (a transition function, a start state and a word-valued output per transition); \
     IsStateInvariantDecoder A f states Definition 11.1 for finite input words: from every \
@@ -37,4 +42,7 @@ register_result "solid-codes-state-invariant-decoders" where
     exists with finitely many states. The decoder built for a solid code keeps the longest \
     suffix of the input that is a proper prefix of a codeword, as in the chapter's proof. Only \
     finite input words are covered (the theorem also allows infinite ones), and the assumptions \
-    that both alphabets have at least two letters are not needed."
+    that both alphabets have at least two letters are not needed. [Finite X] reflects the \
+    source's standing finite-alphabet convention (p. 522); no finiteness of Y is assumed. The \
+    proper-prefix clause also covers the empty prefix, which the source's output recurrence \
+    (p. 588) gives automatically."
