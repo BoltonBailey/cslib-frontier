@@ -7,15 +7,11 @@ Authors: Uladzislau Artsemyeu
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.NonlinearCost
 public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit.OfCircuit
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Complexity
 public import CslibFrontier.Computability.MCSP.Restrictions
 public import Mathlib.LinearAlgebra.Dimension.Finrank
-import CslibFrontier.Computability.Circuit.Boolean.Hierarchy
 import CslibFrontier.Computability.Circuit.Boolean.MajorityNonlinear
-import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Data.Nat.Factorization.Basic
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -91,20 +87,14 @@ section FourierNonlinear
 private theorem expect_signVal_eq {n : ℕ} (f : BitString n → Bool) :
     Finset.univ.expect (fun x => signVal (f x)) =
       ((2 ^ n : ℝ) - 2 * ((acceptingTables f).card : ℝ)) / (2 : ℝ) ^ n := by
-  have hcard : (Finset.univ : Finset (BitString n)).card = 2 ^ n := by simp
-  have hf : acceptingTables f = Finset.univ.filter fun x => f x = true := by
-    ext x; simp [mem_acceptingTables]
-  have hsum : ∑ x : BitString n, signVal (f x) =
-      (2 ^ n : ℝ) - 2 * ((acceptingTables f).card : ℝ) := by
-    have hsplit : ∑ x : BitString n, signVal (f x) =
-        ∑ x : BitString n, ((1 : ℝ) - 2 * (if f x then (1 : ℝ) else 0)) := by
-      refine sum_congr rfl fun x _ => ?_
-      cases f x <;> norm_num [signVal]
-    rw [hsplit, sum_sub_distrib, sum_const, hcard, nsmul_eq_mul, mul_one, ← mul_sum,
-      hf, Finset.card_filter]
-    push_cast
-    ring
-  rw [Finset.expect_eq_sum_div_card, hcard, Nat.cast_pow, Nat.cast_ofNat, hsum]
+  rw [Finset.expect_eq_sum_div_card]
+  have hsplit : ∑ x : BitString n, signVal (f x) =
+      ∑ x : BitString n, ((1 : ℝ) - 2 * if f x then 1 else 0) :=
+    sum_congr rfl fun x _ => by cases f x <;> norm_num [signVal]
+  have hf : Finset.univ.filter (fun x => f x = true) = acceptingTables f :=
+    Finset.ext fun _ => by simp
+  rw [hsplit, sum_sub_distrib, sum_const, ← mul_sum, Finset.sum_boole, hf]
+  simp
 
 /-- A nonempty sparse Boolean function on `n` bits with at most `2 ^ B` accepted inputs requires at
 least `n - 1 - B` nonaffine gates over any Boolean basis of fan-in at most two. All affine gates
@@ -117,36 +107,28 @@ theorem le_nonlinearCost_add_one_add_of_sparse
     n ≤ c.program.cost (Boolean.nonlinearCost I) + 1 + B := by
   obtain ⟨z, hz⟩ := c.exists_fourierCoeff_signVal_eval_eq_intCast_div_two_pow_nonlinearCost
     I hArity j ∅
-  have hfun : (fun x => signVal (c.eval I x j)) = fun x => signVal (f x) := by
-    funext x; rw [hEval x]
-  rw [hfun, fourierCoeff_empty] at hz
+  simp only [hEval, fourierCoeff_empty] at hz
   change Finset.univ.expect (fun x => signVal (f x)) = _ at hz
   rw [expect_signVal_eq] at hz
   set k := c.program.cost (Boolean.nonlinearCost I)
   set card := (acceptingTables f).card
-  have hmulR : (((2 ^ n : ℤ) - 2 * (card : ℤ) : ℤ) : ℝ) * ((2 ^ k : ℤ) : ℝ) =
-      (z : ℝ) * ((2 ^ n : ℤ) : ℝ) := by
+  have hmulZ : ((2 ^ n : ℤ) - 2 * card) * 2 ^ k = z * 2 ^ n := by
     have hdiv := (div_eq_div_iff (by positivity : (2 : ℝ) ^ n ≠ 0)
       (by positivity : (2 : ℝ) ^ k ≠ 0)).mp hz
-    cast_linarith
-  have hmulZ : ((2 ^ n : ℤ) - 2 * (card : ℤ)) * 2 ^ k = z * 2 ^ n := by exact_mod_cast hmulR
-  have hdvdZ : (2 : ℤ) ^ n ∣ 2 * (card : ℤ) * 2 ^ k := ⟨2 ^ k - z, by linarith⟩
+    exact_mod_cast hdiv
   have hdvd : 2 ^ n ∣ card * 2 ^ (k + 1) := by
-    have hz' : (2 ^ n : ℤ) ∣ ((card * 2 ^ (k + 1) : ℕ) : ℤ) := by
-      push_cast
-      have hre : (card : ℤ) * (2 ^ k * 2) = 2 * (card : ℤ) * 2 ^ k := by ring
-      simpa only [pow_succ, hre] using hdvdZ
-    exact_mod_cast hz'
+    refine Int.natCast_dvd_natCast.mp ⟨2 ^ k - z, ?_⟩
+    push_cast
+    rw [pow_succ, mul_sub, mul_comm (2 ^ n : ℤ) z, ← hmulZ]
+    ring
+  by_contra hlt
+  have h2 : 2 ^ (B + 1) ∣ card := Nat.dvd_of_mul_dvd_mul_right (by positivity) <|
+    (pow_add 2 (B + 1) (k + 1) ▸ Nat.pow_dvd_pow 2 (by omega : B + 1 + (k + 1) ≤ n)).trans hdvd
   obtain ⟨x0, hx0⟩ := hNonempty
-  have hpos : 0 < card := Finset.card_pos.mpr ⟨x0, mem_acceptingTables.mpr hx0⟩
-  have hval := (Nat.prime_two.pow_dvd_iff_le_factorization
-    (mul_ne_zero hpos.ne' (pow_ne_zero (k + 1) (by decide)))).mp hdvd
-  rw [Nat.factorization_mul hpos.ne' (pow_ne_zero (k + 1) (by decide)),
-    add_apply, Nat.factorization_pow_self Nat.prime_two] at hval
-  have hle_B : card.factorization 2 ≤ B := by
-    have hord : 2 ^ (card.factorization 2) ≤ 2 ^ B :=
-      (Nat.le_of_dvd hpos (Nat.ordProj_dvd card 2)).trans hSparse
-    exact (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp hord
+  have hle :=
+    (Nat.le_of_dvd (Finset.card_pos.mpr ⟨x0, mem_acceptingTables.mpr hx0⟩) h2).trans hSparse
+  have : 0 < 2 ^ B := by positivity
+  rw [pow_succ] at hle
   omega
 
 /-- Over the Zhegalkin basis `{⊕, ∧, 1}`, any nonempty sparse Boolean function on `n` bits with at
@@ -163,15 +145,14 @@ end FourierNonlinear
 
 section FullBinaryAccounting
 
-private noncomputable def selectedPinsFin2 (f : (Fin 2 → Bool) → Bool) (x : Fin 2 → Bool) :
+private def selectedPinsFin2 (f : (Fin 2 → Bool) → Bool) (x : Fin 2 → Bool) :
     Finset (Fin 2) :=
-  open scoped Classical in
   if ∀ y, f y = f x then ∅
   else if ∀ b, f ![x 0, b] = f x then {0}
   else if ∀ a, f ![a, x 1] = f x then {1}
   else Finset.univ
 
-private noncomputable def selectedPinsB2 :
+private def selectedPinsB2 :
     (op : (fullSignature 2 Bool).Op) →
       (Fin ((fullSignature 2 Bool).Arity op) → Bool) →
       Finset (Fin ((fullSignature 2 Bool).Arity op))
@@ -180,18 +161,14 @@ private noncomputable def selectedPinsB2 :
 
 private theorem agrees_of_selectedPinsFin2 (f : (Fin 2 → Bool) → Bool)
     (x y : Fin 2 → Bool) (h : ∀ a ∈ selectedPinsFin2 f x, y a = x a) : f y = f x := by
-  classical
   dsimp only [selectedPinsFin2] at h
   split_ifs at h with hc h0 h1
   · exact hc y
-  · have hy0 : y 0 = x 0 := h 0 (Finset.mem_singleton_self 0)
-    have hy : y = ![x 0, y 1] := funext fun i => by fin_cases i <;> [exact hy0; rfl]
-    rw [hy]; exact h0 (y 1)
-  · have hy1 : y 1 = x 1 := h 1 (Finset.mem_singleton_self 1)
-    have hy : y = ![y 0, x 1] := funext fun i => by fin_cases i <;> [rfl; exact hy1]
-    rw [hy]; exact h1 (y 0)
-  · have hy : y = x := funext fun a => h a (Finset.mem_univ a)
-    rw [hy]
+  · rw [show y = ![x 0, y 1] from funext fun i => by fin_cases i <;> [exact h 0 (by simp); rfl]]
+    exact h0 (y 1)
+  · rw [show y = ![y 0, x 1] from funext fun i => by fin_cases i <;> [rfl; exact h 1 (by simp)]]
+    exact h1 (y 0)
+  · exact congrArg f (funext fun a => h a (Finset.mem_univ a))
 
 private theorem agrees_of_selectedPinsB2 (op : (fullSignature 2 Bool).Op)
     (x y : Fin ((fullSignature 2 Bool).Arity op) → Bool)
@@ -202,7 +179,7 @@ private theorem agrees_of_selectedPinsB2 (op : (fullSignature 2 Bool).Op)
   | fn f => exact agrees_of_selectedPinsFin2 f x y h
 
 /-- The full-basis certificate chooses the first sufficient singleton when possible. -/
-noncomputable def b2PinSpec :
+def b2PinSpec :
     CornerCertificates.CornerPinSpec (fullInterpretation (k := 2)) :=
   ⟨selectedPinsB2, agrees_of_selectedPinsB2⟩
 
@@ -211,7 +188,6 @@ noncomputable def b2PinSpec :
     b2PinSpec.selectedPins (.con b) x = ∅ := by
   rfl
 
-open scoped Classical in
 /-- A binary operation requests both arguments only if neither alone forces the value. -/
 theorem b2PinSpec_selectedPins_fn (f : (Fin 2 → Bool) → Bool) (x : Fin 2 → Bool) :
     b2PinSpec.selectedPins (.fn f) x =
@@ -220,182 +196,6 @@ theorem b2PinSpec_selectedPins_fn (f : (Fin 2 → Bool) → Bool) (x : Fin 2 →
       else if ∀ a, f ![a, x 1] = f x then {1}
       else Finset.univ := by
   rfl
-
-private theorem card_argumentStatesFor_le {W : Type*} [DecidableEq W]
-    (op : (fullSignature 2 Bool).Op) (sources : Fin ((fullSignature 2 Bool).Arity op) → W)
-    (x : Fin ((fullSignature 2 Bool).Arity op) → Bool) :
-    (CornerCertificates.argumentStatesFor b2PinSpec op sources x).card ≤ 2 := by
-  cases op with
-  | con _ =>
-    exact Finset.card_image_le.trans ((Finset.card_le_univ (∅ : Finset (Fin 0))).trans (by simp))
-  | fn f =>
-    exact Finset.card_image_le.trans ((Finset.card_le_univ (selectedPinsFin2 f x)).trans (by simp))
-
-private theorem exists_majority_corner_of_nonaffine {f : (Fin 2 → Bool) → Bool} (h : ¬ IsAffine f) :
-    ∃ (b : Bool) (z₀ : Fin 2 → Bool), ∀ z, f z = b ↔ z ≠ z₀ := by
-  have hxor : (f ![false, false] ^^ f ![false, true] ^^ f ![true, false] ^^ f ![true, true]) =
-      true := by
-    cases hb : f ![false, false] ^^ f ![false, true] ^^ f ![true, false] ^^ f ![true, true]
-    · exact False.elim (h (isAffine_of_fin2_xor hb))
-    · rfl
-  let maj := if f ![false, false] = f ![false, true] then f ![false, false] else f ![true, false]
-  let z₀ : Fin 2 → Bool := ![decide (f ![false, false] = f ![false, true]),
-    decide (if f ![false, false] = f ![false, true] then f ![true, false] = maj
-      else f ![false, false] = maj)]
-  refine ⟨maj, z₀, fun z => ?_⟩
-  have hvec : z = ![z 0, z 1] := funext fun i => by fin_cases i <;> rfl
-  rw [hvec]
-  cases hz0 : z 0 <;> cases hz1 : z 1 <;>
-    cases h00 : f ![false, false] <;> cases h01 : f ![false, true] <;>
-    cases h10 : f ![true, false] <;> cases h11 : f ![true, true] <;>
-    simp_all [maj, z₀, funext_iff, Fin.forall_fin_two]
-
-private theorem card_selectedPinsFin2_le_one_of_eq_maj {f : (Fin 2 → Bool) → Bool}
-    (b : Bool) (z₀ : Fin 2 → Bool) (hmaj : ∀ z, f z = b ↔ z ≠ z₀)
-    {z : Fin 2 → Bool} (hz : f z = b) : (selectedPinsFin2 f z).card ≤ 1 := by
-  classical
-  have hne : z ≠ z₀ := (hmaj z).mp hz
-  dsimp only [selectedPinsFin2]
-  split_ifs with hc h0 h1
-  · simp
-  · simp
-  · simp
-  · exfalso
-    have hdiff : z 0 ≠ z₀ 0 ∨ z 1 ≠ z₀ 1 := by
-      by_contra hboth
-      push Not at hboth
-      exact hne (funext fun i => by fin_cases i <;> [exact hboth.1; exact hboth.2])
-    rcases hdiff with hd0 | hd1
-    · exact h0 fun c => ((hmaj ![z 0, c]).mpr fun heq =>
-        hd0 (congrFun heq 0)).trans hz.symm
-    · exact h1 fun a => ((hmaj ![a, z 1]).mpr fun heq =>
-        hd1 (congrFun heq 1)).trans hz.symm
-
-private theorem card_argumentStatesFor_union_le_of_nonaffine {W : Type*} [DecidableEq W]
-    {f : (Fin 2 → Bool) → Bool} (hna : ¬ IsAffine f) (sources : Fin 2 → W)
-    (x y : Fin 2 → Bool) :
-    (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources x ∪
-      CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources y).card ≤
-      if f x = f y then 2 else 3 := by
-  obtain ⟨b, z₀, hmaj⟩ := exists_majority_corner_of_nonaffine hna
-  have hone (z : Fin 2 → Bool) (hz : f z = b) :
-      (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources z).card ≤ 1 :=
-    Finset.card_image_le.trans (card_selectedPinsFin2_le_one_of_eq_maj b z₀ hmaj hz)
-  have hx := card_argumentStatesFor_le (.fn f) sources x
-  have hy := card_argumentStatesFor_le (.fn f) sources y
-  have hu := Finset.card_union_le
-    (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources x)
-    (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources y)
-  by_cases hfx : f x = b <;> by_cases hfy : f y = b
-  · have heq : f x = f y := hfx.trans hfy.symm
-    have := hone x hfx; have := hone y hfy; simp only [heq, ↓reduceIte]; omega
-  · have hne : f x ≠ f y := fun h => hfy (h ▸ hfx)
-    have := hone x hfx; simp only [hne, ↓reduceIte]; omega
-  · have hne : f x ≠ f y := fun h => hfx (h.trans hfy)
-    have := hone y hfy; simp only [hne, ↓reduceIte]; omega
-  · have hxz : x = z₀ := Classical.not_not.mp ((not_iff_not.mpr (hmaj x)).mp hfx)
-    have hyz : y = z₀ := Classical.not_not.mp ((not_iff_not.mpr (hmaj y)).mp hfy)
-    subst hxz hyz
-    simp only [↓reduceIte, Finset.union_self]
-    omega
-
-private theorem coord_eq_of_proj_eq_of_not_const {f : (Fin 2 → Bool) → Bool} {g : Bool → Bool}
-    {i : Fin 2} (hproj : ∀ w, f w = g (w i)) (hconst : ¬ ∃ c : Bool, ∀ w, f w = c)
-    {x y : Fin 2 → Bool} (hxy : f x = f y) : x i = y i := by
-  by_contra hne
-  apply hconst
-  refine ⟨f x, fun w => ?_⟩
-  rw [hproj w]
-  by_cases hwx : w i = x i
-  · rw [hwx, ← hproj x]
-  · have hwy : w i = y i := by
-      cases hw : w i <;> cases hx : x i <;> cases hy : y i <;> simp_all
-    rw [hwy, ← hproj y, ← hxy]
-
-/-- A unary `f` whose pins are always the single coordinate `i` queries only that coordinate. -/
-private theorem unary_of_single {f : (Fin 2 → Bool) → Bool} (i : Fin 2)
-    (hconst : ¬ ∃ c : Bool, ∀ w, f w = c) (hsel : ∀ z, selectedPinsFin2 f z = {i})
-    (hproj : ∀ w, f w = f (Function.update (fun _ : Fin 2 => false) i (w i))) :
-    ∀ x : Fin 2 → Bool, (selectedPinsFin2 f x).card ≤ 1 ∧
-      ∀ y, f x = f y → selectedPinsFin2 f x = selectedPinsFin2 f y ∧
-        ∀ a ∈ selectedPinsFin2 f x, x a = y a := by
-  intro x
-  refine ⟨by simp [hsel x], fun y hxy => ⟨(hsel x).trans (hsel y).symm, fun a ha => ?_⟩⟩
-  rw [hsel x, Finset.mem_singleton] at ha; subst ha
-  exact coord_eq_of_proj_eq_of_not_const
-    (g := fun b => f (Function.update (fun _ : Fin 2 => false) a b)) hproj hconst hxy
-
-private theorem unary_selectedPinsFin2 {f : (Fin 2 → Bool) → Bool}
-    (hzero : SemiCircuit.binaryB2Cost (.fn f) = 0) :
-    ∀ x : Fin 2 → Bool, (selectedPinsFin2 f x).card ≤ 1 ∧
-      ∀ y, f x = f y → selectedPinsFin2 f x = selectedPinsFin2 f y ∧
-        ∀ a ∈ selectedPinsFin2 f x, x a = y a := by
-  classical
-  dsimp only [SemiCircuit.binaryB2Cost] at hzero
-  split_ifs at hzero with hdep
-  intro x
-  by_cases hconst : ∃ c : Bool, ∀ w, f w = c
-  · obtain ⟨c, hc⟩ := hconst
-    have hsel (z : Fin 2 → Bool) : selectedPinsFin2 f z = ∅ := by
-      have hz : ∀ w, f w = f z := fun w => (hc w).trans (hc z).symm
-      dsimp only [selectedPinsFin2]; simp only [hz, forall_const, ↓reduceIte]
-    simp [hsel]
-  · have hnot : ∀ z : Fin 2 → Bool, ¬ ∀ w, f w = f z := fun z h => hconst ⟨f z, h⟩
-    rcases hdep with ⟨h0, h1⟩ | ⟨h0, h1⟩
-    · have hrow : ∀ w b, f ![w 0, b] = f w := fun w b => by
-        have hvec : w = ![w 0, w 1] := funext fun i => by fin_cases i <;> rfl
-        conv_rhs => rw [hvec]
-        cases hw0 : w 0 <;> cases hw1 : w 1 <;> cases b <;> simp only [h0, h1]
-      have hsel (z : Fin 2 → Bool) : selectedPinsFin2 f z = {0} := by
-        dsimp only [selectedPinsFin2]; simp only [hnot z, hrow z, forall_const, ↓reduceIte]
-      refine unary_of_single 0 hconst hsel (fun w => ?_) x
-      have hw : Function.update (fun _ : Fin 2 => false) 0 (w 0) = ![w 0, false] := by
-        funext j; fin_cases j <;> simp
-      rw [hw]; exact (hrow w false).symm
-    · have hcol : ∀ w a, f ![a, w 1] = f w := fun w a => by
-        have hvec : w = ![w 0, w 1] := funext fun i => by fin_cases i <;> rfl
-        conv_rhs => rw [hvec]
-        cases hw0 : w 0 <;> cases hw1 : w 1 <;> cases a <;> simp only [h0, h1]
-      have hnorow : ∀ z, ¬ ∀ b, f ![z 0, b] = f z := fun z hz =>
-        hconst ⟨f z, fun w => (hcol w (z 0)).symm.trans (hz (w 1))⟩
-      have hsel (z : Fin 2 → Bool) : selectedPinsFin2 f z = {1} := by
-        dsimp only [selectedPinsFin2]
-        simp only [hnot z, hnorow z, hcol z, forall_const, ↓reduceIte]
-      refine unary_of_single 1 hconst hsel (fun w => ?_) x
-      have hw : Function.update (fun _ : Fin 2 => false) 1 (w 1) = ![false, w 1] := by
-        funext j; fin_cases j <;> simp
-      rw [hw]; exact (hcol w false).symm
-
-private theorem card_argumentStatesFor_union_le_of_unary {W : Type*} [DecidableEq W]
-    {f : (Fin 2 → Bool) → Bool} (hzero : SemiCircuit.binaryB2Cost (.fn f) = 0)
-    (sources : Fin 2 → W) (x y : Fin 2 → Bool) :
-    (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources x ∪
-      CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources y).card ≤
-      if f x = f y then 1 else 2 := by
-  obtain ⟨hx1, hxeq⟩ := unary_selectedPinsFin2 hzero x
-  obtain ⟨hy1, _⟩ := unary_selectedPinsFin2 hzero y
-  have hcx : (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources x).card ≤ 1 :=
-    Finset.card_image_le.trans hx1
-  have hcy : (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources y).card ≤ 1 :=
-    Finset.card_image_le.trans hy1
-  by_cases hxy : f x = f y
-  · obtain ⟨hsp, hag⟩ := hxeq y hxy
-    have hsame : CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources x =
-        CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources y := by
-      change (selectedPinsFin2 f x).image (fun a => (sources a, x a)) =
-        (selectedPinsFin2 f y).image (fun a => (sources a, y a))
-      ext ⟨w, b⟩
-      simp only [Finset.mem_image, Prod.mk.injEq]
-      constructor
-      · rintro ⟨a, ha, rfl, rfl⟩
-        exact ⟨a, hsp ▸ ha, rfl, (hag a ha).symm⟩
-      · rintro ⟨a, ha, rfl, rfl⟩
-        have ha' : a ∈ selectedPinsFin2 f x := hsp.symm ▸ ha
-        exact ⟨a, ha', rfl, hag a ha'⟩
-    simp only [hxy, ↓reduceIte, hsame, Finset.union_self]
-    exact hcy
-  · simp only [hxy, ↓reduceIte]
-    exact (Finset.card_union_le _ _).trans (Nat.add_le_add hcx hcy)
 
 private theorem card_argumentStatesFor_union_le {W : Type*} [DecidableEq W]
     (op : (fullSignature 2 Bool).Op) (sources : Fin ((fullSignature 2 Bool).Arity op) → W)
@@ -407,41 +207,34 @@ private theorem card_argumentStatesFor_union_le {W : Type*} [DecidableEq W]
   cases op with
   | con b => simp [CornerCertificates.argumentStatesFor, b2PinSpec, selectedPinsB2]
   | fn f =>
-    change (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources x ∪
-      CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources y).card ≤
-      (if f x = f y then 1 else 2) + Boolean.nonlinearCost fullInterpretation (.fn f) +
-        3 * SemiCircuit.xorB2Cost (.fn f)
-    by_cases haff : IsAffine f
-    · have hnl : Boolean.nonlinearCost fullInterpretation (.fn f) = 0 := by
-        have h' : IsAffine (fullInterpretation (k := 2) (.fn f)) := haff
-        simp [Boolean.nonlinearCost, h']
-      by_cases hzero : SemiCircuit.binaryB2Cost (.fn f) = 0
-      · have hle := card_argumentStatesFor_union_le_of_unary hzero sources x y
-        omega
-      · have hb1 : SemiCircuit.binaryB2Cost (.fn f) = 1 := by
-          have := SemiCircuit.binaryB2Cost_le_one (.fn f); omega
-        have hxor : SemiCircuit.xorB2Cost (.fn f) = 1 := by
-          simp [SemiCircuit.xorB2Cost, hb1, hnl]
-        have hu := Finset.card_union_le
-          (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources x)
-          (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources y)
-        have hx := card_argumentStatesFor_le (.fn f) sources x
-        have hy := card_argumentStatesFor_le (.fn f) sources y
-        rw [hnl, hxor]
-        split_ifs <;> omega
-    · have hb1 : SemiCircuit.binaryB2Cost (.fn f) = 1 := by
-        by_contra hb0
-        have hb0' : SemiCircuit.binaryB2Cost (.fn f) = 0 := by
-          have := SemiCircuit.binaryB2Cost_le_one (.fn f); omega
-        exact haff (SemiCircuit.isAffine_of_binaryB2Cost_eq_zero hb0')
-      have hnl : Boolean.nonlinearCost fullInterpretation (.fn f) = 1 := by
-        have h' : ¬ IsAffine (fullInterpretation (k := 2) (.fn f)) := haff
-        simp [Boolean.nonlinearCost, h']
-      have hxor : SemiCircuit.xorB2Cost (.fn f) = 0 := by
-        simp [SemiCircuit.xorB2Cost, hb1, hnl]
-      have hle := card_argumentStatesFor_union_le_of_nonaffine haff sources x y
-      rw [hnl, hxor]
-      split_ifs at hle ⊢ <;> omega
+    dsimp only [fullSignature] at sources x y
+    have himg : CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources x ∪
+        CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources y =
+        ((selectedPinsFin2 f x).image (fun a => (a, x a)) ∪
+          (selectedPinsFin2 f y).image (fun a => (a, y a))).image
+            (fun p => (sources p.1, p.2)) := by
+      rw [Finset.image_union, Finset.image_image, Finset.image_image]
+      rfl
+    rw [himg]
+    refine Finset.card_image_le.trans ?_
+    have hfin : ∀ b00 b01 b10 b11 x0 x1 y0 y1 : Bool,
+        let g : (Fin 2 → Bool) → Bool := fun v =>
+          bif v 0 then (bif v 1 then b11 else b10) else (bif v 1 then b01 else b00)
+        let u : Fin 2 → Bool := ![x0, x1]
+        let w : Fin 2 → Bool := ![y0, y1]
+        ((selectedPinsFin2 g u).image (fun a => (a, u a)) ∪
+          (selectedPinsFin2 g w).image (fun a => (a, w a))).card ≤
+          (if g u = g w then 1 else 2) + Boolean.nonlinearCost fullInterpretation (.fn g) +
+            3 * SemiCircuit.xorB2Cost (.fn g) := by
+      decide
+    have hvec (v : Fin 2 → Bool) : v = ![v 0, v 1] := funext fun i => by fin_cases i <;> rfl
+    have hf : f = fun v => bif v 0 then (bif v 1 then f ![true, true] else f ![true, false])
+        else (bif v 1 then f ![false, true] else f ![false, false]) := funext fun v => by
+      rw [hvec v]
+      cases v 0 <;> cases v 1 <;> rfl
+    rw [hf, hvec x, hvec y]
+    exact hfin (f ![false, false]) (f ![false, true]) (f ![true, false]) (f ![true, true])
+      (x 0) (x 1) (y 0) (y 1)
 
 /-- Rank over a division ring `F` of the `{0, 1}` incidence vectors of actual two-corner requests
 by `XOR` and `XNOR` gates. Coordinates distinguish a wire with value `false` from the same wire
@@ -461,14 +254,11 @@ theorem xorRequestRank_le_cost (F : Type*) [DivisionRing F] {n g : ℕ}
   let X := univ.filter fun k => SemiCircuit.xorB2Cost (p.lines k).op ≠ 0
   have hx : X.card ≤ p.cost SemiCircuit.xorB2Cost := by
     rw [p.cost_eq_sum, Finset.card_eq_sum_ones]
-    refine le_trans ?_ (Finset.sum_le_sum_of_subset (Finset.subset_univ X))
-    exact Finset.sum_le_sum fun _ hk => Nat.pos_of_ne_zero (Finset.mem_filter.mp hk).2
-  let row (k : Fin g) (a : Wire n g × Bool) : F :=
-    if a ∈ CornerCertificates.requestedArgumentsFor b2PinSpec p root k then 1 else 0
+    exact (Finset.sum_le_sum fun _ hk => Nat.pos_of_ne_zero (Finset.mem_filter.mp hk).2).trans
+      (Finset.sum_le_sum_of_subset (Finset.subset_univ X))
   dsimp only [xorRequestRank]
   rw [← Finset.coe_image]
-  exact (finrank_span_finset_le_card (R := F) (X.image row)).trans
-    (Finset.card_image_le.trans hx)
+  exact (finrank_span_finset_le_card (R := F) _).trans (Finset.card_image_le.trans hx)
 
 private theorem exists_request_cover (F : Type*) [DivisionRing F] {α : Type*} [DecidableEq α]
     {g : ℕ} (req : Fin g → Finset α) (X : Finset (Fin g)) :
@@ -486,14 +276,14 @@ private theorem exists_request_cover (F : Type*) [DivisionRing F] {α : Type*} [
     let ⟨k, _, hk⟩ := hv i; ⟨k, hk⟩
   refine ⟨univ.image idx, Finset.card_image_le.trans (by simp), fun k hk a ha => ?_⟩
   by_contra hmiss
-  have hzero : row k a = 0 := by
-    refine Submodule.span_induction (p := fun w _ => w a = 0) ?_ rfl
-      (fun _ _ _ _ hu hw => by simp [hu, hw]) (fun _ _ _ hw => by simp [hw])
-      (hspan.symm ▸ Submodule.subset_span (⟨k, hk, rfl⟩ : row k ∈ row '' (X : Set (Fin g))))
-    rintro _ ⟨i, rfl⟩
-    rw [← hidx i]
-    exact ite_eq_right_iff.mpr fun hi => (hmiss
-      (Finset.mem_biUnion.mpr ⟨idx i, Finset.mem_image_of_mem idx (mem_univ i), hi⟩)).elim
+  have hzero : row k a = 0 := Submodule.span_induction (p := fun w _ => w a = 0)
+    (fun _ hi => by
+      obtain ⟨i, rfl⟩ := hi
+      rw [← hidx i]
+      exact ite_eq_right_iff.mpr fun hi => (hmiss
+        (Finset.mem_biUnion.mpr ⟨_, mem_image_of_mem idx (mem_univ i), hi⟩)).elim)
+    rfl (fun _ _ _ _ hu hw => by simp [hu, hw]) (fun _ _ _ hw => by simp [hw])
+    (hspan.symm ▸ Submodule.subset_span (⟨k, hk, rfl⟩ : row k ∈ row '' (X : Set (Fin g))))
   simp [row, ha] at hzero
 
 /-- Charge three units per independent binary affine request vector over a division ring `F`.
@@ -512,8 +302,8 @@ theorem two_mul_le_nonlinearCost_add_xorRequestRank_of_sparse_corners
   have hTrue := CornerCertificates.le_card_cornerInputsFor_add_of_sparse b2PinSpec p root
     hEval hSparse true hOne
   let X := univ.filter fun k => SemiCircuit.xorB2Cost (p.lines k).op ≠ 0
-  let req := CornerCertificates.requestedArgumentsFor b2PinSpec p root
-  obtain ⟨K, hK, hcover⟩ := exists_request_cover F req X
+  obtain ⟨K, hK, hcover⟩ := exists_request_cover F
+    (CornerCertificates.requestedArgumentsFor b2PinSpec p root) X
   let S := K ∪ (univ \ X)
   have hInputs := CornerCertificates.card_cornerInputsFor_le_of_cover b2PinSpec p root
     (fun op => Boolean.nonlinearCost fullInterpretation op + 3 * SemiCircuit.xorB2Cost op) S
@@ -525,22 +315,19 @@ theorem two_mul_le_nonlinearCost_add_xorRequestRank_of_sparse_corners
         (fun a => CornerCertificates.cornerValueFor fullInterpretation p true
           ((p.lines k).wires a)))
     (fun k hk =>
-      (hcover k (by by_contra h; exact hk (mem_union_right _ (mem_sdiff.mpr ⟨mem_univ _, h⟩))))
+      (hcover k (Classical.byContradiction fun h =>
+        hk (mem_union_right _ (mem_sdiff.mpr ⟨mem_univ _, h⟩))))
         |>.trans (Finset.biUnion_subset_biUnion_of_subset_left _ subset_union_left))
   rw [Finset.sum_add_distrib, ← Finset.mul_sum] at hInputs
   have hnl : (∑ k ∈ S, Boolean.nonlinearCost fullInterpretation (p.lines k).op) ≤
       p.cost (Boolean.nonlinearCost fullInterpretation) :=
     (Finset.sum_le_sum_of_subset (subset_univ S)).trans_eq (p.cost_eq_sum _).symm
-  have hxor : (∑ k ∈ S, SemiCircuit.xorB2Cost (p.lines k).op) ≤ xorRequestRank F p root := by
-    dsimp only [xorRequestRank]
-    refine le_trans ?_ hK
-    refine (sum_le_sum (g := fun k => if k ∈ K then 1 else 0) fun k hk => ?_).trans ?_
-    · split
-      · exact (Nat.sub_le _ _).trans (SemiCircuit.binaryB2Cost_le_one _)
-      next hn =>
-        exact le_of_eq (by simpa [X] using (mem_sdiff.mp ((mem_union.mp hk).resolve_left hn)).2)
-    · rw [← sum_filter, sum_const, smul_eq_mul, mul_one]
-      exact card_le_card fun _ hk => (mem_filter.mp hk).2
+  have hxor : (∑ k ∈ S, SemiCircuit.xorB2Cost (p.lines k).op) ≤ K.card := by
+    rw [← Finset.sum_subset subset_union_left fun k hk hK' => by
+      simpa [X] using (mem_sdiff.mp ((mem_union.mp hk).resolve_left hK')).2]
+    exact (Finset.sum_le_sum fun _ _ =>
+      (Nat.sub_le _ _).trans (SemiCircuit.binaryB2Cost_le_one _)).trans_eq (by simp)
+  change K.card ≤ xorRequestRank F p root at hK
   omega
 
 /-- Every circuit over the full binary basis `B₂` computing a sparse `n`-bit function that accepts

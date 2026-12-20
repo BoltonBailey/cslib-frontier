@@ -134,22 +134,18 @@ def Instance.AgreesWith (x : Instance) (f : BooleanFunction x.arity) : Prop :=
 /-- Agreement stated directly in terms of the table indices `Fin (2 ^ x.arity)`. -/
 theorem Instance.agreesWith_iff_table {x : Instance} {f : BooleanFunction x.arity} :
     x.AgreesWith f ↔
-      ∀ i b, x.table i = some b → f ((BitString.equivFin x.arity).symm i) = b :=
-  ⟨fun h i b hi => h ((BitString.equivFin x.arity).symm i) b
-      (by simp [Instance.partialFunction, hi]),
-    fun h y b hy => by simpa using h (BitString.equivFin x.arity y) b hy⟩
+      ∀ i b, x.table i = some b → f ((BitString.equivFin x.arity).symm i) = b := by
+  simpa [Instance.AgreesWith] using
+    ((BitString.equivFin x.arity).symm.forall_congr_right
+      (q := fun y => ∀ b, x.partialFunction y = some b → f y = b)).symm
 
 /-- A total function agrees with `x` iff it equals `x.completion` on `x.definedInputs`. -/
 theorem Instance.agreesWith_iff_eqOn_completion {x : Instance} {f : BooleanFunction x.arity} :
     x.AgreesWith f ↔ Set.EqOn f x.completion x.definedInputs := by
-  constructor
-  · intro h y hy
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hy
-    rw [Instance.completion, hb, Option.getD_some]
-    exact h y b hb
-  · intro h y b hb
-    have hy : y ∈ x.definedInputs := show (x.partialFunction y).isSome = true by rw [hb]; rfl
-    rw [h hy, Instance.completion, hb, Option.getD_some]
+  simp only [Instance.AgreesWith, Set.EqOn, Instance.definedInputs, Set.mem_ofPred_eq,
+    Option.isSome_iff_exists, forall_exists_index, Instance.completion]
+  exact forall_congr' fun _ => forall_congr' fun _ => imp_congr_right fun h => by
+    rw [h, Option.getD_some]
 
 /-- The canonical completion `x.completion` agrees with `x`. -/
 theorem Instance.agreesWith_completion (x : Instance) : x.AgreesWith x.completion :=
@@ -159,8 +155,8 @@ theorem Instance.agreesWith_completion (x : Instance) : x.AgreesWith x.completio
 output `0` agrees with `x`. -/
 theorem Instance.computesOn_definedInputs_iff {x : Instance} {c : Circuit signature x.arity 1} :
     c.ComputesOn interpretation x.definedInputs (single x.completion) ↔
-      x.AgreesWith fun y => c.eval interpretation y 0 := by
-  rw [Circuit.computesOn_single_iff, Instance.agreesWith_iff_eqOn_completion]; rfl
+      x.AgreesWith fun y => c.eval interpretation y 0 :=
+  Circuit.computesOn_single_iff.trans Instance.agreesWith_iff_eqOn_completion.symm
 
 end PartialMCSP
 
@@ -196,18 +192,18 @@ theorem mem_iff {x : Instance} :
 theorem mem_iff_exists_circuit {x : Instance} :
     x ∈ PartialMCSP ↔ ∃ c : Circuit signature x.arity 1,
       c.size ≤ x.threshold ∧
-        ∀ y b, x.partialFunction y = some b → c.eval interpretation y 0 = b := by
-  rw [mem_iff, complexityOn_le_iff]
-  exact exists_congr fun _ => by rw [Instance.computesOn_definedInputs_iff, and_comm]; rfl
+        ∀ y b, x.partialFunction y = some b → c.eval interpretation y 0 = b :=
+  complexityOn_le_iff.trans (exists_congr fun _ =>
+    and_comm.trans (and_congr_right fun _ => Instance.computesOn_definedInputs_iff))
 
 /-- Circuit characterization of `PartialMCSP` indexed by `Fin (2 ^ x.arity)`. -/
 theorem mem_iff_exists_circuit_table {x : Instance} :
     x ∈ PartialMCSP ↔ ∃ c : Circuit signature x.arity 1,
       c.size ≤ x.threshold ∧
         ∀ i b, x.table i = some b →
-          c.eval interpretation ((BitString.equivFin x.arity).symm i) 0 = b := by
-  rw [mem_iff_exists_circuit]
-  exact exists_congr fun c => and_congr_right fun _ => Instance.agreesWith_iff_table
+          c.eval interpretation ((BitString.equivFin x.arity).symm i) 0 = b :=
+  mem_iff_exists_circuit.trans (exists_congr fun _ =>
+    and_congr_right fun _ => Instance.agreesWith_iff_table)
 
 /-- **Total-extension characterization of `PartialMCSP`** [Ilango2020FOCS, Section II.B;
 ECCC TR20-183, Section 2.2]: an instance is in `PartialMCSP` if and only if some total Boolean
@@ -216,23 +212,17 @@ function `f` agrees with `x` on all non-`*` entries and has circuit complexity a
 theorem mem_iff_exists_total_extension {x : Instance} :
     x ∈ PartialMCSP ↔ ∃ f : BooleanFunction x.arity,
       x.AgreesWith f ∧ complexity interpretation (single f) ≤ x.threshold := by
-  rw [mem_iff_exists_circuit]
-  refine ⟨?_, ?_⟩
-  · rintro ⟨c, hsize, hagree⟩
-    exact ⟨fun y => c.eval interpretation y 0, hagree,
-      complexity_le_iff.mpr ⟨c, Circuit.computes_single_iff.mpr fun _ => rfl, hsize⟩⟩
-  · rintro ⟨f, hagree, hcomp⟩
-    obtain ⟨c, hc, hsize⟩ := complexity_le_iff.mp hcomp
-    exact ⟨c, hsize, fun y b hy => (Circuit.computes_single_iff.mp hc y).trans (hagree y b hy)⟩
+  simp only [mem_iff_exists_circuit, complexity_le_iff, Circuit.computes_single_iff]
+  exact ⟨fun ⟨c, hsz, hag⟩ => ⟨_, hag, c, fun _ => rfl, hsz⟩,
+    fun ⟨_, hag, c, hc, hsz⟩ => ⟨c, hsz, fun y b hy => (hc y).trans (hag y b hy)⟩⟩
 
 /-- An instance is in `PartialMCSP` if and only if some function in
 `computableFunctions x.arity x.threshold` agrees with `x`. -/
 theorem mem_iff_exists_mem_computableFunctions {x : Instance} :
     x ∈ PartialMCSP ↔
-      ∃ f ∈ computableFunctions x.arity x.threshold, x.AgreesWith f := by
-  rw [mem_iff_exists_total_extension]
-  exact exists_congr fun f => by
-    rw [mem_computableFunctions_iff_complexity_le, and_comm]
+      ∃ f ∈ computableFunctions x.arity x.threshold, x.AgreesWith f :=
+  mem_iff_exists_total_extension.trans (exists_congr fun _ =>
+    and_comm.trans (and_congr_left fun _ => mem_computableFunctions_iff_complexity_le.symm))
 
 /-- Raising the threshold preserves membership in `PartialMCSP`. -/
 theorem mem_of_le {T : Fin (2 ^ n) → Option Bool} (h : ⟨n, T, s⟩ ∈ PartialMCSP) (hst : s ≤ t) :
@@ -292,18 +282,15 @@ theorem Instance.arity_le_one_add_cost_binaryCost {x : Instance}
     {c : Circuit signature x.arity 1} (hess : ∀ i : Fin x.arity, x.EssentialAt i)
     (hc : x.AgreesWith fun y => c.eval interpretation y 0) :
     x.arity ≤ 1 + c.program.cost binaryCost := by
-  have hcard : c.inputSupport.card = x.arity := by
-    rw [x.inputSupport_eq_univ_of_forall_essentialAt hess hc, Finset.card_univ, Fintype.card_fin]
-  simpa [hcard] using c.card_inputSupport_le_cost_binaryCost
+  simpa [x.inputSupport_eq_univ_of_forall_essentialAt hess hc] using
+    c.card_inputSupport_le_cost_binaryCost
 
 /-- When all `x.arity` coordinates are essential for `x` and `x.threshold + 1 < x.arity`
 (i.e. `x.threshold < x.arity - 1`), `x` is a no-instance even under the binary-gate measure. -/
 theorem not_mem_binaryGate_of_threshold_lt {x : Instance}
     (hess : ∀ i : Fin x.arity, x.EssentialAt i) (ht : x.threshold + 1 < x.arity) :
-    x ∉ BinaryGate := by
-  rintro ⟨c, hcost, hagree⟩
-  have := x.arity_le_one_add_cost_binaryCost hess hagree
-  omega
+    x ∉ BinaryGate := fun ⟨_, hcost, hagree⟩ => by
+  linarith [x.arity_le_one_add_cost_binaryCost hess hagree]
 
 /-- When all `x.arity` coordinates are essential for `x` and `x.threshold + 1 < x.arity`, `x` is a
 no-instance of `PartialMCSP`. -/
@@ -323,9 +310,8 @@ theorem isBinary_of_mem_of_threshold_le {x : Instance} {c : Circuit signature x.
     (hsize : c.size ≤ x.threshold) (ht : x.threshold + 1 ≤ x.arity) :
     c.program.cost binaryCost = x.arity - 1 ∧ c.size = x.arity - 1 ∧
       ∀ k : Fin c.size, (c.program.lines k).op.IsBinary := by
-  have hsupp : x.arity ≤ c.inputSupport.card := by
-    rw [x.inputSupport_eq_univ_of_forall_essentialAt hess hc, Finset.card_univ, Fintype.card_fin]
-  obtain ⟨hcost, hsz, hbin⟩ := c.cost_binaryCost_eq_size_of_size_le hsupp (by omega)
+  obtain ⟨hcost, hsz, hbin⟩ := c.cost_binaryCost_eq_size_of_size_le
+    (by simp [x.inputSupport_eq_univ_of_forall_essentialAt hess hc]) (by omega)
   exact ⟨hcost.trans hsz, hsz, hbin⟩
 
 /-- Any circuit whose gates are all binary AND/OR gates has `c.size = c.program.cost binaryCost`,
@@ -350,14 +336,11 @@ theorem mem_iff_exists_all_isBinary_of_threshold_eq_arity_sub_one {x : Instance}
     x ∈ PartialMCSP ↔ ∃ c : Circuit signature x.arity 1,
       c.size = x.arity - 1 ∧
       (∀ k : Fin c.size, (c.program.lines k).op.IsBinary) ∧
-      x.AgreesWith fun y => c.eval interpretation y 0 := by
-  rw [mem_iff_exists_circuit]
-  constructor
-  · rintro ⟨c, hsize, hagree⟩
-    obtain ⟨-, hsz, hbin⟩ := isBinary_of_mem_of_threshold_le hess hagree hsize (by omega)
-    exact ⟨c, hsz, hbin, hagree⟩
-  · rintro ⟨c, hsz, -, hagree⟩
-    exact ⟨c, by omega, hagree⟩
+      x.AgreesWith fun y => c.eval interpretation y 0 :=
+  mem_iff_exists_circuit.trans ⟨fun ⟨c, hsz, hag⟩ =>
+      let ⟨_, hsz', hbin⟩ := isBinary_of_mem_of_threshold_le hess hag hsz (by omega)
+      ⟨c, hsz', hbin, hag⟩,
+    fun ⟨c, hsz, _, hag⟩ => ⟨c, by omega, hag⟩⟩
 
 /-- If every binary-gate circuit for `x` of cost at most `x.threshold` can be replaced by a
 NOT-free, constant-free circuit of no greater binary cost (for example, in monotone reductions such
@@ -385,9 +368,8 @@ def Instance.ofTotal (x : MCSP.Instance) : Instance where
   rfl
 
 @[simp] theorem Instance.definedInputs_ofTotal (x : MCSP.Instance) :
-    (Instance.ofTotal x).definedInputs = Set.univ := by
-  ext
-  simp [Instance.definedInputs, Instance.ofTotal]
+    (Instance.ofTotal x).definedInputs = Set.univ :=
+  Set.eq_univ_of_forall fun _ => rfl
 
 @[simp] theorem Instance.completion_ofTotal (x : MCSP.Instance) :
     (Instance.ofTotal x).completion = x.function :=
@@ -396,8 +378,7 @@ def Instance.ofTotal (x : MCSP.Instance) : Instance where
 /-- A total instance belongs to `PartialMCSP` if and only if it belongs to `MCSP`. -/
 @[simp] theorem ofTotal_mem_iff (x : MCSP.Instance) :
     Instance.ofTotal x ∈ PartialMCSP ↔ x ∈ MCSP := by
-  simp only [PartialMCSP, MCSP, Set.mem_ofPred_eq, Instance.definedInputs_ofTotal,
-    Instance.completion_ofTotal]
+  rw [mem_iff, Instance.definedInputs_ofTotal, Instance.completion_ofTotal]
   rfl
 
 /-- View a `PartialMCSP.Instance` as a `SuccinctMCSP.Instance` whose samples are the defined entries
@@ -438,8 +419,8 @@ def Instance.restrictTable {n : ℕ} (T : BitString (2 ^ n)) (S : Finset (BitStr
 @[simp] theorem Instance.definedFinset_restrictTable {n : ℕ} (T : BitString (2 ^ n))
     (S : Finset (BitString n)) (s : ℕ) :
     (Instance.restrictTable T S s).definedFinset = S := by
-  change Finset.univ.filter
-    (fun z : BitString n => ((Instance.restrictTable T S s).partialFunction z).isSome) = S
+  change Finset.univ.filter (fun z : BitString n =>
+    ((Instance.restrictTable T S s).partialFunction z).isSome) = S
   ext y
   simp
 
@@ -449,8 +430,8 @@ yields `SuccinctMCSP.Instance.ofFunction ((MCSP.truthTable n).symm T) S s`. -/
     (S : Finset (BitString n)) (s : ℕ) :
     (Instance.restrictTable T S s).toSuccinct =
       SuccinctMCSP.Instance.ofFunction ((MCSP.truthTable n).symm T) S s := by
-  unfold Instance.toSuccinct SuccinctMCSP.Instance.ofFunction
-  simp only [Instance.arity_restrictTable, Instance.definedFinset_restrictTable,
+  simp only [Instance.toSuccinct, SuccinctMCSP.Instance.ofFunction,
+    Instance.arity_restrictTable, Instance.definedFinset_restrictTable,
     Instance.threshold_restrictTable]
   congr 1
   exact Finset.image_congr fun y hy => by simp [Instance.completion, Finset.mem_coe.mp hy]

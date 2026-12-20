@@ -108,9 +108,8 @@ namespace Instance
 
 /-- Component `i` of the function has truth table `table i`. -/
 theorem truthTable_function (x : Instance) (i : Fin x.outputs) :
-    MCSP.truthTable x.arity (fun y => x.function y i) = x.table i := by
-  simp only [function_apply]
-  exact (MCSP.truthTable x.arity).apply_symm_apply (x.table i)
+    MCSP.truthTable x.arity (fun y => x.function y i) = x.table i :=
+  (MCSP.truthTable x.arity).apply_symm_apply (x.table i)
 
 /-- An instance of Definition 1 proper [IlangoLoffOliveira2020, p. 22:3]: `n`, `m` and `s` are
 positive. -/
@@ -135,20 +134,18 @@ theorem tableBits_eq_flatten (x : Instance) :
     x.tableBits = (List.ofFn fun i => List.ofFn (x.table i)).flatten := by
   rw [tableBits, List.ofFn_mul]
   congr 1
-  refine List.ofFn_inj.2 (funext fun i => List.ofFn_inj.2 (funext fun j => ?_))
-  generalize_proofs h
-  rw [show (⟨i * 2 ^ x.arity + j, h⟩ : Fin (x.outputs * 2 ^ x.arity)) = finProdFinEquiv (i, j) from
-    Fin.ext (by simp [finProdFinEquiv_apply_val, Nat.add_comm, Nat.mul_comm]),
-    Equiv.symm_apply_apply]
-  rfl
+  simp only [List.ofFn_inj, funext_iff]
+  intro i j
+  have hfin : ∀ h, (⟨i * 2 ^ x.arity + j, h⟩ : Fin (x.outputs * 2 ^ x.arity)) =
+      finProdFinEquiv (i, j) := fun _ =>
+    Fin.ext (by simp [finProdFinEquiv_apply_val, Nat.add_comm, Nat.mul_comm])
+  simp [hfin]
 
 /-- The table bits determine the tables, for fixed numbers of inputs and outputs. -/
 theorem tableBits_injective {n m s s' : ℕ} {T T' : Fin m → BitString (2 ^ n)}
-    (h : (⟨n, m, s, T⟩ : Instance).tableBits = (⟨n, m, s', T'⟩ : Instance).tableBits) : T = T' := by
-  have h' := List.ofFn_injective h
-  have hu : Function.uncurry T = Function.uncurry T' :=
-    (Equiv.surjective finProdFinEquiv.symm).injective_comp_right h'
-  exact funext fun i => funext fun j => congrFun hu (i, j)
+    (h : (⟨n, m, s, T⟩ : Instance).tableBits = (⟨n, m, s', T'⟩ : Instance).tableBits) : T = T' :=
+  Function.uncurry_injective
+    ((Equiv.surjective finProdFinEquiv.symm).injective_comp_right (List.ofFn_injective h))
 
 end Instance
 
@@ -211,14 +208,13 @@ exactly when some program with at most `threshold` gates has, for each component
 an input or gate wire computing it. Gates that no chosen wire uses still count. -/
 theorem mem_iff_exists_program_wires {x : Instance} :
     x ∈ MultiMCSP I ↔ ∃ (g : ℕ) (p : Program σ x.arity g), g ≤ x.threshold ∧
-      ∀ i, ∃ w : Wire x.arity g, p.wireFunction I w = fun y => x.function y i := by
-  rw [mem_iff_exists_circuit]
-  constructor
-  · rintro ⟨c, hc, hs⟩
-    exact ⟨c.size, c.program, hs, fun i => ⟨c.outputs i, funext fun y => congrFun (hc y) i⟩⟩
-  · rintro ⟨g, p, hg, hw⟩
-    choose w hw using hw
-    exact ⟨⟨p, w⟩, fun y => funext fun i => congrFun (hw i) y, hg⟩
+      ∀ i, ∃ w : Wire x.arity g, p.wireFunction I w = fun y => x.function y i :=
+  mem_iff_exists_circuit.trans
+    ⟨fun ⟨c, hc, hs⟩ =>
+        ⟨c.size, c.program, hs, fun i => ⟨c.outputs i, funext fun y => congrFun (hc y) i⟩⟩,
+      fun ⟨_, p, hg, hw⟩ => by
+        choose w hw using hw
+        exact ⟨⟨p, w⟩, fun y => funext fun i => congrFun (hw i) y, hg⟩⟩
 
 /-- Raising the threshold keeps a yes-instance a yes-instance. -/
 theorem mem_of_threshold_le {n m s t : ℕ} {T : Fin m → BitString (2 ^ n)}
@@ -249,8 +245,7 @@ theorem ofMCSP_mem_iff {x : MCSP.Instance} :
     Instance.ofMCSP x ∈ MultiMCSP Boolean.interpretation ↔ x ∈ MCSP := by
   change ecomplexity Boolean.interpretation (single x.function) ≤ (x.threshold : ℕ∞) ↔
     complexity Boolean.interpretation (single x.function) ≤ x.threshold
-  rw [← natCast_complexity]
-  exact Nat.cast_le
+  rw [← natCast_complexity, Nat.cast_le]
 
 /-- The instance with arity `n`, `m` outputs and threshold `s` whose function is `f`. -/
 @[expose] def Instance.ofFunction (n m s : ℕ) (f : (Fin n → Bool) → Fin m → Bool) : Instance :=

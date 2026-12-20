@@ -16,10 +16,8 @@ import CslibFrontier.Computability.Circuit.Boolean.FanInTwo
 import CslibFrontier.Computability.MCSP.Shannon
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Probability.KWiseIndependent.Polynomial
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatLog
-import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -96,15 +94,10 @@ theorem fools_unbounded_of_isKWiseIndependent {N d q k : ℕ} {X : PMF (BitStrin
     (hk : (64 * q) ^ ((2 * d + 3) * (d + 7) + 1) ≤ k)
     (hX : BitString.IsKWiseIndependent k X) :
     BitString.Fools X (1 / 2 ^ q) fun x => bitVal ℝ (C.eval Unbounded.interpretation x 0) := by
-  have hfan : (Unbounded.dedup C).FanInAtMost (2 ^ q - 1) :=
-    Program.fanInAtMost_iff.2 fun i =>
-      (Unbounded.arity_lines_dedup_le C i).trans (by omega)
-  have hsize : (Unbounded.dedup C).size ≤ 2 ^ q := by
-    rw [Unbounded.size_dedup]
-    omega
-  have hfools := fools_of_isKWiseIndependent hq (Unbounded.dedup C) hfan hsize
-    ((Unbounded.depth_dedup_le C).trans hd) hk hX
-  simpa only [Unbounded.eval_dedup] using hfools
+  simpa only [Unbounded.eval_dedup] using
+    fools_of_isKWiseIndependent hq (Unbounded.dedup C)
+      (Program.fanInAtMost_iff.2 fun i => (Unbounded.arity_lines_dedup_le C i).trans (by omega))
+      ((Unbounded.size_dedup C).symm ▸ by omega) ((Unbounded.depth_dedup_le C).trans hd) hk hX
 
 end Cslib.Circuits.Boolean.Braverman
 
@@ -120,12 +113,6 @@ open scoped BigOperators
 private noncomputable def bitZeroHom {n : ℕ} (hn : n ≠ 0) : BinaryField n →+ Bool :=
   (Pi.evalAddMonoidHom (fun _ : Fin n => Bool) ⟨0, Nat.pos_of_ne_zero hn⟩).comp
     (BinaryField.equivBits hn).toAddMonoidHom
-
-private theorem bitZeroHom_surjective {n : ℕ} (hn : n ≠ 0) :
-    Function.Surjective (bitZeroHom hn) := fun b =>
-  ⟨(BinaryField.equivBits hn).symm fun _ => b, by
-    simp only [bitZeroHom, AddMonoidHom.coe_comp, Function.comp_apply,
-      AddEquiv.coe_toAddMonoidHom, AddEquiv.apply_symm_apply, Pi.evalAddMonoidHom_apply]⟩
 
 /-- Truth-table hash family mapping a degree-`< k` polynomial over `BinaryField n` to bit `0` of
 its evaluations indexed by `Fin (2 ^ n)`. -/
@@ -145,29 +132,18 @@ theorem exists_isKWiseIndependent_lowComplexity {n : ℕ} (hn : n ≠ 0) (k : �
           n + k * (13 * n ^ 2 + 8 * n) := by
   have hhash : IsKWiseIndependentHash k (polyHashBit hn k) :=
     ((isKWiseIndependentHash_polynomialHash (F := BinaryField n) k).comp
-      (BinaryField.equivFin hn).symm.injective).comp_surjective_addMonoidHom
-      (bitZeroHom hn) (bitZeroHom_surjective hn)
+      (BinaryField.equivFin hn).symm.injective).comp_surjective_addMonoidHom (bitZeroHom hn)
+      fun b => ⟨(BinaryField.equivBits hn).symm fun _ => b, by simp [bitZeroHom]⟩
   refine ⟨(PMF.uniformOfFintype (Fin k → BinaryField n)).map (polyHashBit hn k),
-    hhash.isKWiseIndependent_map, ?_⟩
-  intro T hT
+    hhash.isKWiseIndependent_map, fun T hT => ?_⟩
   obtain ⟨coeff, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).1 hT
   obtain ⟨q, hq_comp, hq_size⟩ := exists_binaryFieldPolynomial_circuit hn coeff
   refine (complexity_le_of_computes
     (q.comapOutputs fun _ => ⟨0, Nat.pos_of_ne_zero hn⟩) ?_).trans hq_size
   rw [Circuit.computes_single_iff]
   intro x
-  rw [Circuit.eval_comapOutputs, Function.comp_apply, hq_comp x, truthTable_symm_apply]
-  change BinaryField.equivBits hn
-      (Probability.polynomialHash coeff ((BinaryField.equivBits hn).symm x))
-      ⟨0, Nat.pos_of_ne_zero hn⟩ =
-    BinaryField.equivBits hn
-      (Probability.polynomialHash coeff
-        ((BinaryField.equivFin hn).symm (BitString.equivFin n x)))
-      ⟨0, Nat.pos_of_ne_zero hn⟩
-  have hsymm : (BinaryField.equivFin hn).symm (BitString.equivFin n x) =
-      (BinaryField.equivBits hn).symm x := by
-    simp [BinaryField.equivFin]
-  rw [hsymm]
+  rw [Circuit.eval_comapOutputs, Function.comp_apply, hq_comp x]
+  simp [polyHashBit, bitZeroHom, BinaryField.equivFin]
 
 /-! ### Finite Braverman separation lower bound for `GapMCSP` -/
 
@@ -184,70 +160,48 @@ theorem yesThreshold_lt_of_separates_gapMCSP {n d q : ℕ} {s₁ : ℕ → ℕ}
       List.ofFn T ∈ GapMCSP.noSet (fun m => 2 ^ m / (5 * m)) →
         C.eval Unbounded.interpretation T 0 = false) :
     s₁ n < n + (64 * (q + n + 2)) ^ ((2 * d + 3) * (d + 7) + 1) * (13 * n ^ 2 + 8 * n) := by
-  by_contra hge
-  push Not at hge
+  by_contra! hge
   set q' : ℕ := q + n + 2
-  set k : ℕ := (64 * q') ^ ((2 * d + 3) * (d + 7) + 1)
-  have hq'1 : 1 ≤ q' := by dsimp only [q']; omega
   have hN : 2 ^ n + C.size < 2 ^ q' := by
-    have : 2 ^ n + C.size ≤ 2 ^ (q + n) + 2 ^ (q + n) := by
-      have : 2 ^ n ≤ 2 ^ (q + n) := by nat_log
-      have : 2 ^ q ≤ 2 ^ (q + n) := by nat_log
-      omega
+    have : 2 ^ n + C.size ≤ 2 ^ (q + n) + 2 ^ (q + n) :=
+      Nat.add_le_add (by nat_log) (hsize.trans (by nat_log))
     nat_log
-  obtain ⟨X, hX_ind, hX_supp⟩ := exists_isKWiseIndependent_lowComplexity (by omega : n ≠ 0) k
+  obtain ⟨X, hX_ind, hX_supp⟩ := exists_isKWiseIndependent_lowComplexity (by omega : n ≠ 0)
+    ((64 * q') ^ ((2 * d + 3) * (d + 7) + 1))
   -- Every truth table in the support of `X` lies in `yesSet s₁`, so `C` accepts with prob. `1`.
   have hsumX : ∑ T : BitString (2 ^ n),
       (X T).toReal * bitVal ℝ (C.eval Unbounded.interpretation T 0) = 1 := by
-    have hpt (T : BitString (2 ^ n)) :
-        (X T).toReal * bitVal ℝ (C.eval Unbounded.interpretation T 0) = (X T).toReal := by
-      by_cases hT : T ∈ X.support
-      · have hcomp : complexity Boolean.interpretation (single ((truthTable n).symm T)) ≤ s₁ n :=
-          (hX_supp T hT).trans hge
-        have hmem : List.ofFn T ∈ GapMCSP.yesSet s₁ := GapMCSP.ofFn_mem_yesSet_iff.2 hcomp
-        rw [hyes T hmem, bitVal_true, mul_one]
-      · have h0 : X T = 0 := by simpa only [PMF.mem_support_iff, not_not] using hT
-        rw [h0, ENNReal.toReal_zero, zero_mul]
-    simp_rw [hpt]
-    exact Probability.PMF.sum_toReal X
+    rw [← Probability.PMF.sum_toReal X]
+    refine Finset.sum_congr rfl fun T _ => ?_
+    by_cases hT : T ∈ X.support
+    · rw [hyes T (GapMCSP.ofFn_mem_yesSet_iff.2 ((hX_supp T hT).trans hge)), bitVal_true, mul_one]
+    · simp [(PMF.apply_eq_zero_iff X T).2 hT]
   -- By Shannon counting (`MCSP.ncard_setOf_mem_le`), `C` accepts at most `1 / 4` of uniform inputs.
   have hexpU : 𝔼 T : BitString (2 ^ n), bitVal ℝ (C.eval Unbounded.interpretation T 0) ≤ 1 / 4 := by
     set S : Finset (BitString (2 ^ n)) :=
       univ.filter fun T => C.eval Unbounded.interpretation T 0 = true
-    have hsub : (S : Set (BitString (2 ^ n))) ⊆
-        {T : BitString (2 ^ n) | ⟨n, T, 2 ^ n / (5 * n)⟩ ∈ MCSP} := by
-      intro T hT
-      have hCT : C.eval Unbounded.interpretation T 0 = true := (Finset.mem_filter.1 hT).2
-      by_contra hnot
-      have hnoT : List.ofFn T ∈ GapMCSP.noSet (fun m => 2 ^ m / (5 * m)) :=
-        GapMCSP.ofFn_mem_noSet_iff_notMem_MCSP.2 hnot
-      exact Bool.false_ne_true ((hno T hnoT).symm.trans hCT)
     have hcard : S.card ≤ 2 ^ (2 ^ n / 4) := by
-      calc S.card = (S : Set (BitString (2 ^ n))).ncard := (Set.ncard_coe_finset S).symm
-        _ ≤ {T : BitString (2 ^ n) | ⟨n, T, 2 ^ n / (5 * n)⟩ ∈ MCSP}.ncard :=
-            Set.ncard_le_ncard hsub (Set.toFinite _)
-        _ ≤ 2 ^ (2 ^ n / 4) := ncard_setOf_mem_le hn
+      rw [← Set.ncard_coe_finset S]
+      refine (Set.ncard_le_ncard (fun T hT => by_contra fun hnot =>
+        Bool.false_ne_true ((hno T (GapMCSP.ofFn_mem_noSet_iff_notMem_MCSP.2 hnot)).symm.trans
+          (Finset.mem_filter.1 hT).2)) (Set.toFinite _)).trans (ncard_setOf_mem_le hn)
     have h4card : 4 * S.card ≤ 2 ^ (2 ^ n) := by
-      have h2n : 4 ≤ 2 ^ n := by nat_log
+      have : 4 ≤ 2 ^ n := by nat_log
       nat_log
     have hsum_eq : ∑ T : BitString (2 ^ n), bitVal ℝ (C.eval Unbounded.interpretation T 0) =
-        (S.card : ℝ) := by
+        S.card := by
       rw [Finset.card_filter, Nat.cast_sum]
-      refine Finset.sum_congr rfl fun T _ => ?_
-      cases C.eval Unbounded.interpretation T 0 <;> simp [bitVal]
-    rw [Fintype.expect_eq_sum_div_card, hsum_eq, BitString.card, Nat.cast_pow, Nat.cast_ofNat]
-    have hpos : (0 : ℝ) < (2 : ℝ) ^ (2 ^ n) := by positivity
-    rw [div_le_iff₀ hpos]
+      exact Finset.sum_congr rfl fun T _ => by
+        cases C.eval Unbounded.interpretation T 0 <;> simp [bitVal]
+    rw [Fintype.expect_eq_sum_div_card, hsum_eq, BitString.card, div_le_iff₀ (by positivity)]
     cast_linarith only [h4card]
   -- Braverman's theorem bounds the gap between `1` and `≤ 1 / 4` by `1 / 2 ^ q' ≤ 1 / 4`.
   have hfools :=
-    Braverman.fools_unbounded_of_isKWiseIndependent hq'1 C hN hd le_rfl hX_ind
+    Braverman.fools_unbounded_of_isKWiseIndependent (by omega) C hN hd le_rfl hX_ind
   rw [BitString.Fools, hsumX] at hfools
-  have h14 : (1 : ℝ) / (2 : ℝ) ^ q' ≤ 1 / 4 := by
-    have hN4 : 4 ≤ 2 ^ q' := by nat_log
-    exact one_div_le_one_div_of_le (by norm_num) (by exact_mod_cast hN4)
-  have habs := (abs_le.1 hfools).2
-  linarith
+  have h14 : (1 : ℝ) / (2 : ℝ) ^ q' ≤ 1 / 4 :=
+    one_div_le_one_div_of_le (by norm_num) (by exact_mod_cast (by nat_log : 4 ≤ 2 ^ q'))
+  linarith [(abs_le.1 hfools).2]
 
 /-! ### Asymptotic `AC⁰` and quasipolynomial-size lower bounds -/
 
@@ -270,47 +224,29 @@ private theorem not_forall_ge_separates_gapMCSP {s₁ : ℕ → ℕ}
   let M : ℕ := 1 + K ^ E * 21
   obtain ⟨n₀, hn₀⟩ := hsuper (c' * E + 3)
   let n : ℕ := max (max n₀ n₁) (max 16 M)
-  have hn_n₀ : n₀ ≤ n := (le_max_left _ _).trans (le_max_left _ _)
-  have hn_n₁ : n₁ ≤ n := (le_max_right _ _).trans (le_max_left _ _)
-  have hn_16 : 16 ≤ n := (le_max_left _ _).trans (le_max_right _ _)
-  have hn_M : M ≤ n := (le_max_right _ _).trans (le_max_right _ _)
-  obtain ⟨C, hCd, hCs, hyes, hno⟩ := hsep n hn_n₁
-  have hlt := yesThreshold_lt_of_separates_gapMCSP hn_16 hCs hCd hyes hno
-  have hge := hn₀ n hn_n₀
+  obtain ⟨C, hCd, hCs, hyes, hno⟩ := hsep n (by omega)
+  have hn16 : 16 ≤ n := by omega
+  have hlt := yesThreshold_lt_of_separates_gapMCSP hn16 hCs hCd hyes hno
   have hq'_le : 64 * ((n + 1) ^ c + n + 2) ≤ K * n ^ c' := by
-    have hpow1 : (n + 1) ^ c ≤ 2 ^ c * n ^ c' := by
-      calc (n + 1) ^ c ≤ (2 * n) ^ c := Nat.pow_le_pow_left (by omega) c
-        _ = 2 ^ c * n ^ c := Nat.mul_pow 2 n c
-        _ ≤ 2 ^ c * n ^ c' :=
-            Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (le_max_left c 1))
-    have hpow2 : n + 2 ≤ 2 * n ^ c' := by
-      have hn_le : n ≤ n ^ c' := by
-        simpa only [pow_one] using Nat.pow_le_pow_right (by omega : 0 < n) (le_max_right c 1)
-      omega
+    have hpow1 : (n + 1) ^ c ≤ 2 ^ c * n ^ c' := calc
+      (n + 1) ^ c ≤ (2 * n) ^ c := Nat.pow_le_pow_left (by omega) c
+      _ = 2 ^ c * n ^ c := mul_pow 2 n c
+      _ ≤ 2 ^ c * n ^ c' := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (by omega))
+    have hpow2 : n ≤ n ^ c' := Nat.le_self_pow (by omega) n
     dsimp only [K]
     nlinarith
-  have hpowE : (64 * ((n + 1) ^ c + n + 2)) ^ E ≤ K ^ E * n ^ (c' * E) := by
-    calc (64 * ((n + 1) ^ c + n + 2)) ^ E
-        ≤ (K * n ^ c') ^ E := Nat.pow_le_pow_left hq'_le E
-      _ = K ^ E * (n ^ c') ^ E := Nat.mul_pow K (n ^ c') E
-      _ = K ^ E * n ^ (c' * E) := by rw [← pow_mul]
-  have hquad : 13 * n ^ 2 + 8 * n ≤ 21 * n ^ 2 := by nlinarith
-  have hprod : (64 * ((n + 1) ^ c + n + 2)) ^ E * (13 * n ^ 2 + 8 * n) ≤
-      K ^ E * 21 * n ^ (c' * E + 2) := by
-    calc (64 * ((n + 1) ^ c + n + 2)) ^ E * (13 * n ^ 2 + 8 * n)
-        ≤ (K ^ E * n ^ (c' * E)) * (21 * n ^ 2) := Nat.mul_le_mul hpowE hquad
-      _ = K ^ E * 21 * (n ^ (c' * E) * n ^ 2) := by ring
-      _ = K ^ E * 21 * n ^ (c' * E + 2) := by rw [← pow_add]
-  have hn_le_pow : n ≤ n ^ (c' * E + 2) := by
-    simpa only [pow_one] using Nat.pow_le_pow_right (by omega : 0 < n) (by omega : 1 ≤ c' * E + 2)
   have hrhs_le : n + (64 * ((n + 1) ^ c + n + 2)) ^ E * (13 * n ^ 2 + 8 * n) ≤
-      n ^ (c' * E + 3) := by
-    calc n + (64 * ((n + 1) ^ c + n + 2)) ^ E * (13 * n ^ 2 + 8 * n)
-        ≤ n ^ (c' * E + 2) + K ^ E * 21 * n ^ (c' * E + 2) := Nat.add_le_add hn_le_pow hprod
-      _ = M * n ^ (c' * E + 2) := by dsimp only [M]; ring
-      _ ≤ n * n ^ (c' * E + 2) := Nat.mul_le_mul_right _ hn_M
-      _ = n ^ (c' * E + 3) := by rw [← pow_succ']
-  exact not_lt_of_ge (hrhs_le.trans hge) hlt
+      n ^ (c' * E + 3) := calc
+    _ ≤ n ^ (c' * E + 2) + (K * n ^ c') ^ E * (21 * n ^ 2) :=
+      Nat.add_le_add (Nat.le_self_pow (by omega) n)
+        (Nat.mul_le_mul (Nat.pow_le_pow_left hq'_le E) (by nlinarith))
+    _ = M * n ^ (c' * E + 2) := by
+      rw [mul_pow, ← pow_mul, pow_add]
+      dsimp only [M]
+      ring
+    _ ≤ n * n ^ (c' * E + 2) := Nat.mul_le_mul_right _ (by omega)
+    _ = n ^ (c' * E + 3) := (pow_succ' n _).symm
+  exact not_lt_of_ge (hrhs_le.trans (hn₀ n (by omega))) hlt
 
 /-- **Unconditional constant-depth quasipolynomial-size lower bound for `GapMCSP`**
 (after [AllenderBuhrmanKouckyVanMelkebeekRonneburger2006], via [Braverman2010]):
@@ -336,18 +272,13 @@ theorem not_exists_quasipoly_constDepth_separates_gapMCSP {s₁ : ℕ → ℕ}
   obtain ⟨n₂, _⟩ := eventually_atTop.1 hle
   refine not_forall_ge_separates_gapMCSP hsuper (d := d) (c := c)
     (n₁ := max (max n₁ n₂) (max N₀ 1)) fun n hn => ?_
-  have hn₁' : n₁ ≤ n := ((le_max_left _ _).trans (le_max_left _ _)).trans hn
-  have hN₀' : N₀ ≤ 2 ^ n :=
-    (((le_max_left _ _).trans (le_max_right _ _)).trans hn).trans Nat.lt_two_pow_self.le
-  have hn1 : 1 ≤ n := ((le_max_right _ _).trans (le_max_right _ _)).trans hn
+  have hC := hN₀ (2 ^ n) ((by omega : N₀ ≤ n).trans Nat.lt_two_pow_self.le)
   have hlog : Nat.log2 (2 ^ n + 1) ≤ n := by
-    have hlt : 2 ^ n + 1 < 2 ^ (n + 1) := by nat_log
-    have := (Nat.log2_lt (by omega : 2 ^ n + 1 ≠ 0)).2 hlt
-    omega
-  have hC := hN₀ (2 ^ n) hN₀'
+    have : 1 ≤ n := by omega
+    nat_log
   have hsize : (C (2 ^ n)).size ≤ 2 ^ ((n + 1) ^ c) :=
     hC.2.trans (Nat.pow_le_pow_right two_pos (Nat.pow_le_pow_left (by omega) c))
-  exact ⟨C (2 ^ n), hC.1, hsize, (hn₁ n hn₁').1, (hn₁ n hn₁').2⟩
+  exact ⟨C (2 ^ n), hC.1, hsize, (hn₁ n (by omega)).1, (hn₁ n (by omega)).2⟩
 
 /-- **Unconditional `GapMCSP ∉ AC⁰`**
 (after [AllenderBuhrmanKouckyVanMelkebeekRonneburger2006], via [Braverman2010]):
@@ -363,30 +294,24 @@ theorem gapMCSP_yesSet_notMem_AC0 {s : ℕ → ℕ}
   obtain ⟨n₁, hn₁⟩ := eventually_atTop.1 hle
   refine not_forall_ge_separates_gapMCSP hsuper (d := d) (c := C₀ + d₀ + 1) (n₁ := max n₁ 1)
     fun n hn => ?_
-  have hn_n₁ : n₁ ≤ n := (le_max_left _ _).trans hn
-  have hn_1 : 1 ≤ n := (le_max_right _ _).trans hn
   obtain ⟨C, hCcomp, hCd, hCs⟩ := hC (2 ^ n)
   have hC_size : C.size ≤ 2 ^ ((n + 1) ^ (C₀ + d₀ + 1)) := by
-    have h2n1 : 2 ^ n + 1 ≤ 2 ^ (n + 1) := by nat_log
+    have : 2 ^ n + 1 ≤ 2 ^ (n + 1) := by nat_log
     have := hsz (2 ^ n)
-    have hexp : C₀ + d₀ * (n + 1) ≤ (n + 1) ^ (C₀ + d₀ + 1) := by
-      have h1 : C₀ + d₀ * (n + 1) ≤ (C₀ + d₀) * (n + 1) := by nlinarith
-      have h2 : C₀ + d₀ ≤ (n + 1) ^ (C₀ + d₀) :=
-        Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left (by omega : 2 ≤ n + 1) _)
-      calc C₀ + d₀ * (n + 1) ≤ (C₀ + d₀) * (n + 1) := h1
-        _ ≤ (n + 1) ^ (C₀ + d₀) * (n + 1) := Nat.mul_le_mul_right _ h2
-        _ = (n + 1) ^ (C₀ + d₀ + 1) := (pow_succ (n + 1) (C₀ + d₀)).symm
+    have hexp : C₀ + d₀ * (n + 1) ≤ (n + 1) ^ (C₀ + d₀ + 1) := calc
+      C₀ + d₀ * (n + 1) ≤ (C₀ + d₀) * (n + 1) := by nlinarith
+      _ ≤ (n + 1) ^ (C₀ + d₀) * (n + 1) := Nat.mul_le_mul_right _
+        (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left (by omega) _))
+      _ = (n + 1) ^ (C₀ + d₀ + 1) := (pow_succ _ _).symm
     nat_log
-  have hCe (T : BitString (2 ^ n)) :
-      C.eval Unbounded.interpretation T 0 = (GapMCSP.yesSet s).slice (2 ^ n) T :=
-    (Circuit.computes_single_iff.1 hCcomp) T
-  refine ⟨C, hCd, hC_size, fun T hT => ?_, fun T hT => ?_⟩
-  · rw [hCe T, Language.slice_eq_true_iff]
-    exact hT
-  · rw [hCe T, Bool.eq_false_iff, ne_eq, Language.slice_eq_true_iff, GapMCSP.ofFn_mem_yesSet_iff]
-    have hgt := GapMCSP.ofFn_mem_noSet_iff.1 hT
-    have hsle := hn₁ n hn_n₁
-    omega
+  have hCe := Circuit.computes_single_iff.1 hCcomp
+  refine ⟨C, hCd, hC_size,
+    fun T hT => (hCe T).trans (Language.slice_eq_true_iff.2 hT),
+    fun T hT => ?_⟩
+  rw [hCe T, Bool.eq_false_iff, ne_eq, Language.slice_eq_true_iff, GapMCSP.ofFn_mem_yesSet_iff]
+  have := GapMCSP.ofFn_mem_noSet_iff.1 hT
+  have := hn₁ n (by omega)
+  omega
 
 /-- **Unconditional `MCSP[2 ^ n / (5 * n)] ∉ AC⁰`**
 [AllenderBuhrmanKouckyVanMelkebeekRonneburger2006] (proved via [Braverman2010]):
@@ -394,14 +319,13 @@ the truth-table language of Boolean functions computable by De Morgan circuits o
 `2 ^ n / (5 * n)` does not belong to `AC⁰`. -/
 theorem mcsp_shannonThreshold_notMem_AC0 :
     GapMCSP.yesSet (fun n => 2 ^ n / (5 * n)) ∉ Circuits.Boolean.AC0 := by
-  refine gapMCSP_yesSet_notMem_AC0 ?_ (Eventually.of_forall fun _ => le_rfl)
-  intro a
-  have hpoly : PolynomiallyBounded (fun n => 5 * n ^ (a + 1)) := by fun_prop
-  obtain ⟨n₀, hn₀⟩ := eventually_atTop.1 (hpoly.eventually_lt_two_pow.and (eventually_ge_atTop 1))
-  refine ⟨n₀, fun n hn => ?_⟩
-  obtain ⟨hlt, hn1⟩ := hn₀ n hn
-  refine (Nat.le_div_iff_mul_le (by omega : 0 < 5 * n)).2 ?_
-  have hmul : n ^ a * (5 * n) = 5 * n ^ (a + 1) := by rw [pow_succ]; ring
-  omega
+  refine gapMCSP_yesSet_notMem_AC0 (fun a => ?_) (Eventually.of_forall fun _ => le_rfl)
+  obtain ⟨n₀, hn₀⟩ := eventually_atTop.1
+    (((by fun_prop : PolynomiallyBounded fun n => 5 * n ^ (a + 1)).eventually_lt_two_pow).and
+      (eventually_ge_atTop 1))
+  refine ⟨n₀, fun n hn => (Nat.le_div_iff_mul_le (Nat.mul_pos (by decide) (hn₀ n hn).2)).2 ?_⟩
+  have := (hn₀ n hn).1
+  rw [pow_succ] at this
+  nlinarith
 
 end Cslib.MCSP

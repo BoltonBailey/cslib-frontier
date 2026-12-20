@@ -13,10 +13,8 @@ public import CslibFrontier.Computability.MCSP.Restrictions
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import CslibFrontier.Probability.HashFamily
 public import Cslib.Computability.Circuit.Full
-import CslibFrontier.Computability.Circuit.Simulation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -119,8 +117,7 @@ def ComputesWithOneSidedError {n s : ℕ} (P : ProbabilisticB2Circuit n s)
 theorem errorProb_le_one {n s : ℕ} (P : ProbabilisticB2Circuit n s)
     (f : BitString n → Bool) (x : BitString n) : errorProb P f x ≤ 1 := by
   classical
-  rw [errorProb, div_le_one (by exact_mod_cast (Fintype.card_pos : 0 < Fintype.card P.seed))]
-  rw [errorCount]
+  rw [errorProb, div_le_one (Nat.cast_pos.mpr Fintype.card_pos), errorCount]
   exact_mod_cast (Finset.card_le_univ _).trans_eq Finset.card_univ
 
 /-- The error probability on `x` is `1` exactly when every seed errs on `x`. -/
@@ -129,8 +126,8 @@ theorem errorProb_eq_one_iff {n s : ℕ} (P : ProbabilisticB2Circuit n s)
     errorProb P f x = 1 ↔
       ∀ r : P.seed, (P.circuit r).eval fullInterpretation x 0 ≠ f x := by
   classical
-  rw [errorProb, errorCount, div_eq_iff (by exact_mod_cast
-      (Fintype.card_pos : 0 < Fintype.card P.seed).ne'), one_mul, Finset.card_univ.symm]
+  rw [errorProb, errorCount, div_eq_iff (Nat.cast_pos.mpr Fintype.card_pos).ne', one_mul,
+    ← Finset.card_univ]
   exact (Nat.cast_inj (R := ℝ)).trans (Finset.card_filter_eq_iff.trans (by simp))
 
 /-- `ComputesWithOneSidedError` is perfect acceptance on `yes`-inputs together with an error bound
@@ -143,6 +140,18 @@ theorem computesWithOneSidedError_iff {n s : ℕ} (P : ProbabilisticB2Circuit n 
         (∀ x : BitString n, f x = false → errorProb P f x ≤ ε) :=
   Iff.rfl
 
+/-- Double-counting pigeonhole: if the total number of bad pairs `(a, b)` over `a ∈ S` is strictly
+less than `|β|`, some `b : β` avoids `R a b` for all `a ∈ S`. -/
+private theorem exists_forall_not_of_sum_card_filter_lt {α β : Type*} [Fintype β]
+    {S : Finset α} {R : α → β → Prop} [∀ a b, Decidable (R a b)]
+    (h : ∑ a ∈ S, (Finset.univ.filter (R a)).card < Fintype.card β) :
+    ∃ b : β, ∀ a ∈ S, ¬ R a b := by
+  have hsum : ∑ b : β, (S.filter (R · b)).card < ∑ _b : β, 1 := by
+    simpa only [Finset.card_filter, Finset.sum_comm (s := S), Finset.sum_const, Finset.card_univ,
+      smul_eq_mul, mul_one] using h
+  obtain ⟨b, -, hb⟩ := Finset.exists_lt_of_sum_lt hsum
+  exact ⟨b, Finset.filter_eq_empty_iff.mp (Finset.card_eq_zero.mp (Nat.lt_one_iff.mp hb))⟩
+
 /-- **CLY22 Lemma 4.10 (averaging argument):** if `S` is a nonempty `B₂` obstruction against size
 `s` for `target`, and `f` agrees with `target` on `S`, then no `ProbabilisticB2Circuit` of size
 `s` computes `f` with error `< 1 / |S|`. -/
@@ -153,33 +162,16 @@ theorem not_computesWithError_of_isB2Obstruction {n s : ℕ}
     (P : ProbabilisticB2Circuit n s) : ¬ ComputesWithError P f ε := by
   classical
   intro hComp
-  have hSpos : (0 : ℝ) < S.card := Nat.cast_pos.mpr hS.card_pos
-  have hseedPos : (0 : ℝ) < Fintype.card P.seed := Nat.cast_pos.mpr Fintype.card_pos
-  have hmul : ∀ x ∈ S, S.card * errorCount P f x < Fintype.card P.seed := by
-    intro x _
+  have hmul : ∀ x ∈ S, S.card * errorCount P f x < Fintype.card P.seed := fun x _ => by
     have hlt : errorProb P f x < 1 / (S.card : ℝ) := (hComp x).trans_lt hε
-    rw [errorProb, div_lt_div_iff₀ hseedPos hSpos, one_mul, mul_comm, ← Nat.cast_mul] at hlt
+    rw [errorProb, div_lt_div_iff₀ (Nat.cast_pos.mpr Fintype.card_pos)
+      (Nat.cast_pos.mpr hS.card_pos), one_mul, mul_comm, ← Nat.cast_mul] at hlt
     exact_mod_cast hlt
-  have hsumLt : ∑ x ∈ S, S.card * errorCount P f x < ∑ _x ∈ S, Fintype.card P.seed :=
-    Finset.sum_lt_sum_of_nonempty hS hmul
+  have hsumLt := Finset.sum_lt_sum_of_nonempty hS hmul
   rw [← Finset.mul_sum, Finset.sum_const, smul_eq_mul] at hsumLt
-  have hsum : ∑ x ∈ S, errorCount P f x < Fintype.card P.seed := Nat.lt_of_mul_lt_mul_left hsumLt
-  have hcomm : ∑ x ∈ S, errorCount P f x =
-      ∑ r : P.seed, (S.filter fun x => (P.circuit r).eval fullInterpretation x 0 ≠ f x).card := by
-    simp only [errorCount, Finset.card_filter]
-    exact Finset.sum_comm
-  have hsum' :
-      ∑ r : P.seed, (S.filter fun x => (P.circuit r).eval fullInterpretation x 0 ≠ f x).card <
-        ∑ _r : P.seed, 1 := by
-    simpa [hcomm] using hsum
-  obtain ⟨r, -, hr⟩ := Finset.exists_lt_of_sum_lt hsum'
-  have hempty : (S.filter fun x => (P.circuit r).eval fullInterpretation x 0 ≠ f x) = ∅ :=
-    Finset.card_eq_zero.mp (by omega)
+  obtain ⟨r, hr⟩ := exists_forall_not_of_sum_card_filter_lt (Nat.lt_of_mul_lt_mul_left hsumLt)
   obtain ⟨x, hxS, hxne⟩ := hObs (P.circuit r) (P.size_le r)
-  have hmem : x ∈ S.filter fun y => (P.circuit r).eval fullInterpretation y 0 ≠ f y :=
-    Finset.mem_filter.mpr ⟨hxS, fun heq => hxne (heq.trans (hAgree x hxS))⟩
-  rw [hempty] at hmem
-  simp at hmem
+  exact hr x hxS fun heq => hxne (heq.trans (hAgree x hxS))
 
 end ProbabilisticCircuits
 
@@ -193,76 +185,36 @@ def clyTarget (n : ℕ) (x : BitString n) : Bool :=
 def clyObstructionSet (n : ℕ) : Finset (BitString n) :=
   Finset.univ.filter fun x => weight x ∈ ({0, 1, 2, n - 2, n - 1, n} : Finset ℕ)
 
-private theorem weight_const_false (n : ℕ) : weight (fun _ : Fin n => false) = 0 := by
-  simp [weight_eq_sum_toNat]
-
-private theorem weight_const_true (n : ℕ) : weight (fun _ : Fin n => true) = n := by
-  simp [weight_eq_sum_toNat]
-
-private theorem weight_update2_false_eval {n : ℕ} {x y : Fin n} (hxy : x ≠ y)
+private theorem weight_update2_const {n : ℕ} (c : Bool) {x y : Fin n} (hxy : x ≠ y)
     (bx by_ : Bool) :
-    weight (Function.update (Function.update (fun _ : Fin n => false) x bx) y by_) =
-      (if bx && by_ then 2 else if bx || by_ then 1 else 0) := by
-  cases bx <;> cases by_
-  · simp [weight_const_false]
-  · simpa [weight_const_false] using
-      weight_update_true (x := fun _ : Fin n => false) (i := y) rfl
-  · rw [Function.update_comm hxy]
-    simpa [weight_const_false] using
-      weight_update_true (x := fun _ : Fin n => false) (i := x) rfl
-  · have h1 := weight_update_true (x := fun _ : Fin n => false) (i := x) rfl
-    have hy : Function.update (fun _ : Fin n => false) x true y = false := by
-      simp [Function.update, hxy.symm]
-    have h2 := weight_update_true hy
-    rw [weight_const_false] at h1
-    simp only [Bool.and_self, ↓reduceIte]
-    omega
-
-private theorem weight_update2_true_eval {n : ℕ} {x y : Fin n} (hxy : x ≠ y)
-    (bx by_ : Bool) :
-    weight (Function.update (Function.update (fun _ : Fin n => true) x bx) y by_) =
-      (if bx && by_ then n else if bx || by_ then n - 1 else n - 2) := by
-  cases bx <;> cases by_
-  · have h1 := weight_update_false (x := fun _ : Fin n => true) (i := x) rfl
-    have hy : Function.update (fun _ : Fin n => true) x false y = true := by
-      simp [Function.update, hxy.symm]
-    have h2 := weight_update_false hy
-    rw [weight_const_true] at h1
-    simp only [Bool.and_self, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
-    omega
-  · rw [Function.update_comm hxy]
-    have h1 := weight_update_false (x := fun _ : Fin n => true) (i := x) rfl
-    rw [weight_const_true] at h1
-    simp only [Bool.and_true, Bool.or_true, Bool.false_eq_true, ↓reduceIte,
-      show Function.update (fun _ : Fin n => true) y true = fun _ => true from
-        funext fun i => by by_cases hi : i = y <;> simp [hi]]
-    omega
-  · have h1 := weight_update_false (x := fun _ : Fin n => true) (i := y) rfl
-    rw [weight_const_true] at h1
-    simp only [Bool.true_and, Bool.true_or, Bool.false_eq_true, ↓reduceIte,
-      show Function.update (fun _ : Fin n => true) x true = fun _ => true from
-        funext fun i => by by_cases hi : i = x <;> simp [hi]]
-    omega
-  · simp [weight_const_true]
+    weight (Function.update (Function.update (fun _ : Fin n => c) x bx) y by_) =
+      (n - 2) * c.toNat + bx.toNat + by_.toNat := by
+  rw [weight_eq_sum_toNat, ← Finset.add_sum_erase _ _ (Finset.mem_univ y),
+    ← Finset.add_sum_erase _ _ (Finset.mem_erase.mpr ⟨hxy, Finset.mem_univ x⟩)]
+  have hrest : ∑ i ∈ (Finset.univ.erase y).erase x,
+      (Function.update (Function.update (fun _ : Fin n => c) x bx) y by_ i).toNat =
+      (n - 2) * c.toNat := by
+    calc ∑ i ∈ (Finset.univ.erase y).erase x,
+            (Function.update (Function.update (fun _ : Fin n => c) x bx) y by_ i).toNat
+        = ∑ _i ∈ (Finset.univ.erase y).erase x, c.toNat := Finset.sum_congr rfl fun i hi => by
+            simp [Finset.mem_erase.mp hi, Finset.mem_erase.mp (Finset.mem_erase.mp hi).2]
+      _ = (n - 2) * c.toNat := by simp [Finset.card_erase_of_mem, hxy, Nat.sub_sub]
+  simp [hrest, hxy, add_comm, add_left_comm]
 
 /-- Sparsity of `clyTarget n`: at most `n + 1` inputs are accepted. -/
 theorem card_acceptingTables_clyTarget (n : ℕ) :
     (acceptingTables (clyTarget n)).card ≤ n + 1 := by
   let w1 := Finset.univ.filter fun x : BitString n => weight x = 1
   let wn := Finset.univ.filter fun x : BitString n => weight x = n
-  have hsub : acceptingTables (clyTarget n) ⊆ w1 ∪ wn := by
-    intro x hx
-    rw [mem_acceptingTables, clyTarget, decide_eq_true_eq] at hx
-    rcases hx with h1 | hn'
-    · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1⟩)
-    · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hn'⟩)
+  have hsub : acceptingTables (clyTarget n) ⊆ w1 ∪ wn := fun x hx => by
+    simpa [w1, wn, clyTarget] using hx
   have hc1 : w1.card ≤ n := by simpa [w1] using (card_filter_weight_eq (ι := Fin n) 1).le
   have hcn : wn.card ≤ 1 := by simpa [wn] using (card_filter_weight_eq (ι := Fin n) n).le
   finset_card
 
 /-- The CLY22 obstruction set is nonempty. -/
 theorem clyObstructionSet_nonempty (n : ℕ) : (clyObstructionSet n).Nonempty :=
-  ⟨fun _ => false, Finset.mem_filter.mpr ⟨Finset.mem_univ _, by simp [weight_const_false]⟩⟩
+  ⟨fun _ => false, Finset.mem_filter.mpr ⟨Finset.mem_univ _, by simp [weight_eq_sum_toNat]⟩⟩
 
 /-- Size bound on the CLY22 obstruction set: `|(clyObstructionSet n)| ≤ 2 * n ^ 2` (`4 ≤ n`). -/
 theorem card_clyObstructionSet_le {n : ℕ} (hn : 4 ≤ n) :
@@ -270,57 +222,22 @@ theorem card_clyObstructionSet_le {n : ℕ} (hn : 4 ≤ n) :
   let slice := fun k => Finset.univ.filter fun x : BitString n => weight x = k
   let lo := ({0, 1, 2} : Finset ℕ).biUnion slice
   let hi := ({n - 2, n - 1, n} : Finset ℕ).biUnion slice
-  have hsub : clyObstructionSet n ⊆ lo ∪ hi := by
-    intro x hx
-    have hw := (Finset.mem_filter.mp hx).2
-    rcases by simpa only [Finset.mem_insert, Finset.mem_singleton] using hw with
-      h | h | h | h | h | h <;> simp [lo, hi, slice, h]
-  have hlo : lo.card ≤ 1 + (n + n.choose 2) := by
-    refine Finset.card_biUnion_le.trans ?_
-    simp [slice, card_filter_weight_eq]
+  have hsub : clyObstructionSet n ⊆ lo ∪ hi := fun x hx => by
+    rcases by simpa only [Finset.mem_insert, Finset.mem_singleton] using
+      (Finset.mem_filter.mp hx).2 with h | h | h | h | h | h <;> simp [lo, hi, slice, h]
+  have hlo : lo.card ≤ 1 + (n + n.choose 2) :=
+    Finset.card_biUnion_le.trans (by simp [slice, card_filter_weight_eq])
   have hhi : hi.card ≤ n.choose 2 + (n + 1) := by
     refine Finset.card_biUnion_le.trans ?_
-    have hne1 : n - 2 ≠ n - 1 := by omega
-    have hne2 : n - 2 ≠ n := by omega
-    have hne3 : n - 1 ≠ n := by omega
-    simp [slice, card_filter_weight_eq, hne1, hne2, hne3,
-      Nat.choose_symm (show 2 ≤ n by omega), Nat.choose_symm (show 1 ≤ n by omega)]
+    simp [slice, card_filter_weight_eq, show n - 2 ≠ n - 1 by omega, show n - 2 ≠ n by omega,
+      show n - 1 ≠ n by omega, Nat.choose_symm (show 2 ≤ n by omega),
+      Nat.choose_symm (show 1 ≤ n by omega)]
   have hch2 : 2 * n.choose 2 ≤ n * n := by
     rw [Nat.choose_two_right]
     exact (Nat.mul_div_le _ 2).trans (Nat.mul_le_mul_left n (Nat.sub_le n 1))
   have hlin : 2 * n + 2 ≤ n * n := by nlinarith
   rw [Nat.pow_two]
   finset_card
-
-private theorem update2_false_mem_clyObstructionSet {n : ℕ} {x y : Fin n} (hxy : x ≠ y)
-    (bx by_ : Bool) :
-    Function.update (Function.update (fun _ : Fin n => false) x bx) y by_ ∈
-      clyObstructionSet n := by
-  refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
-  rw [weight_update2_false_eval hxy]
-  cases bx <;> cases by_ <;> simp
-
-private theorem update2_true_mem_clyObstructionSet {n : ℕ} {x y : Fin n} (hxy : x ≠ y)
-    (bx by_ : Bool) :
-    Function.update (Function.update (fun _ : Fin n => true) x bx) y by_ ∈
-      clyObstructionSet n := by
-  refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
-  rw [weight_update2_true_eval hxy]
-  cases bx <;> cases by_ <;> simp
-
-private theorem clyTarget_update2_true {n : ℕ} (hn : 4 ≤ n) {x y : Fin n} (hxy : x ≠ y)
-    (bx by_ : Bool) :
-    clyTarget n (Function.update (Function.update (fun _ : Fin n => true) x bx) y by_) =
-      (bx && by_) := by
-  rw [clyTarget, weight_update2_true_eval hxy]
-  cases bx <;> cases by_ <;> simp <;> omega
-
-private theorem clyTarget_update2_false {n : ℕ} (hn : 4 ≤ n) {x y : Fin n} (hxy : x ≠ y)
-    (bx by_ : Bool) :
-    clyTarget n (Function.update (Function.update (fun _ : Fin n => false) x bx) y by_) =
-      (bx ^^ by_) := by
-  rw [clyTarget, weight_update2_false_eval hxy]
-  cases bx <;> cases by_ <;> simp <;> omega
 
 /-- **CLY22 Corollary 4.9 / Lemma 4.8:** for `4 ≤ n`, `clyObstructionSet n` is an explicit `B₂`
 obstruction against circuits of size `2 * n - 3`. -/
@@ -330,27 +247,35 @@ theorem isB2Obstruction_clyObstructionSet {n : ℕ} (hn : 4 ≤ n) :
   by_contra! hAll
   let f : BitString n → Bool := fun x => c.eval fullInterpretation x 0
   have hlt : complexity (fullInterpretation (k := 2)) (single f) < 2 * n - 2 := by
-    have hle := complexity_le_of_computes (I := fullInterpretation (k := 2)) c
+    have := complexity_le_of_computes (I := fullInterpretation (k := 2)) c
       ((Circuit.computes_single_iff (f := f)).mpr fun _ => rfl)
     omega
   obtain ⟨x, y, hxy, hRes⟩ :=
     Cslib.Circuits.Boolean.exists_lt_pair_not_isAndType_or_not_isXorType (by omega) hlt
+  have hagree (b bx by_ : Bool) :
+      f (Function.update (Function.update (fun _ : Fin n => b) x bx) y by_) =
+        decide ((n - 2) * b.toNat + bx.toNat + by_.toNat = 1 ∨
+          (n - 2) * b.toNat + bx.toNat + by_.toNat = n) := by
+    have hw := weight_update2_const b hxy.ne bx by_
+    have hmem : Function.update (Function.update (fun _ : Fin n => b) x bx) y by_ ∈
+        clyObstructionSet n := by
+      simp only [clyObstructionSet, Finset.mem_filter, Finset.mem_univ, true_and, hw]
+      cases b <;> cases bx <;> cases by_ <;> simp <;> omega
+    exact (hAll _ hmem).trans (by rw [clyTarget, hw])
   rcases hRes with hNoAnd | hNoXor
   · apply hNoAnd (fun _ => true)
-    have hfun : (fun bx by_ =>
+    rw [show (fun bx by_ =>
         f (Function.update (Function.update (fun _ : Fin n => true) x bx) y by_)) =
-        fun bx by_ => bx && by_ := funext fun bx => funext fun by_ =>
-      (hAll _ (update2_true_mem_clyObstructionSet hxy.ne bx by_)).trans
-        (clyTarget_update2_true hn hxy.ne bx by_)
-    rw [hfun]
+        fun bx by_ => bx && by_ from funext fun bx => funext fun by_ => by
+          rw [hagree true bx by_]
+          cases bx <;> cases by_ <;> simp <;> omega]
     decide
   · apply hNoXor (fun _ => false)
-    have hfun : (fun bx by_ =>
+    rw [show (fun bx by_ =>
         f (Function.update (Function.update (fun _ : Fin n => false) x bx) y by_)) =
-        fun bx by_ => bx ^^ by_ := funext fun bx => funext fun by_ =>
-      (hAll _ (update2_false_mem_clyObstructionSet hxy.ne bx by_)).trans
-        (clyTarget_update2_false hn hxy.ne bx by_)
-    rw [hfun]
+        fun bx by_ => bx ^^ by_ from funext fun bx => funext fun by_ => by
+          rw [hagree false bx by_]
+          cases bx <;> cases by_ <;> simp <;> omega]
     decide
 
 /-- **CLY22 Theorem 1.4 / Corollary 4.11:** for `4 ≤ n`, `clyTarget n` cannot be computed by
@@ -359,12 +284,10 @@ probabilistic `B₂` circuits of size `2 * n - 3` (i.e., `2n - 2` lower bound) w
 theorem clyTarget_not_computesWithError {n : ℕ} (hn : 4 ≤ n) {ε : ℝ}
     (hε : ε < 1 / (2 * (n : ℝ) ^ 2)) (P : ProbabilisticB2Circuit n (2 * n - 3)) :
     ¬ ComputesWithError P (clyTarget n) ε := by
-  have hcard : ((clyObstructionSet n).card : ℝ) ≤ 2 * (n : ℝ) ^ 2 := by
-    exact_mod_cast card_clyObstructionSet_le hn
-  have hpos : (0 : ℝ) < (clyObstructionSet n).card :=
-    Nat.cast_pos.mpr (clyObstructionSet_nonempty n).card_pos
   have hlt : ε < 1 / ((clyObstructionSet n).card : ℝ) :=
-    hε.trans_le (one_div_le_one_div_of_le hpos hcard)
+    hε.trans_le <| one_div_le_one_div_of_le
+      (Nat.cast_pos.mpr (clyObstructionSet_nonempty n).card_pos)
+      (by exact_mod_cast card_clyObstructionSet_le hn)
   exact not_computesWithError_of_isB2Obstruction (isB2Obstruction_clyObstructionSet hn)
     (clyObstructionSet_nonempty n) (fun _ _ => rfl) hlt P
 
@@ -376,29 +299,17 @@ def clySparseLanguage : Set (List Bool) :=
 theorem clySparseLanguage_slice (n : ℕ) :
     Language.slice (clySparseLanguage : Language Bool) n = clyTarget n := by
   funext x
-  have hcount : (List.ofFn x).count true = weight x := count_true_ofFn x
-  rw [Bool.eq_iff_iff, @Language.slice_eq_true_iff Bool clySparseLanguage n x]
-  change (List.ofFn x ∈ {w : List Bool | w.count true = 1 ∨ w.count true = w.length}) ↔
-    clyTarget n x = true
-  simp [hcount, clyTarget]
+  rw [Bool.eq_iff_iff, @Language.slice_eq_true_iff Bool clySparseLanguage n x, clyTarget,
+    decide_eq_true_eq]
+  change ((List.ofFn x).count true = 1 ∨ (List.ofFn x).count true = (List.ofFn x).length) ↔ _
+  simp [weight]
 
 /-- The `(n + 1)`-sparse hard language `clySparseLanguage` belongs to `P`. -/
 theorem clySparseLanguage_mem_P :
-    clySparseLanguage ∈ Cslib.Complexity.P Turing.MultiTapeTM.encBits := by
-  rw [Cslib.Complexity.mem_P]
-  refine ⟨fun w : List Bool => (w.count true == 1) || (w.count true == w.length), ?_, ?_⟩
-  · have hcount : ComputableInPolyTime (fun w : List Bool => w.count true) encBits encUnary :=
-      ComputableInPolyTime.bitsCountWithInput (ComputableInPolyTime.id' (encIn := encBits))
-        (ComputableInPolyTime.const true)
-    have hlen : ComputableInPolyTime (fun w : List Bool => w.length) encBits encUnary :=
-      ComputableInPolyTime.length_bits
-    have h1 : ComputableInPolyTime (fun w : List Bool => w.count true == 1) encBits encBool :=
-      ComputableInPolyTime.unary_beq hcount (ComputableInPolyTime.const 1)
-    have h2 : ComputableInPolyTime (fun w : List Bool => w.count true == w.length)
-        encBits encBool := ComputableInPolyTime.unary_beq hcount hlen
-    exact ComputableInPolyTime.bool_or' h1 h2
-  · intro w
-    simp [clySparseLanguage, Bool.or_eq_true, beq_iff_eq]
+    clySparseLanguage ∈ Cslib.Complexity.P Turing.MultiTapeTM.encBits :=
+  Cslib.Complexity.mem_P.mpr
+    ⟨fun w : List Bool => (w.count true == 1) || (w.count true == w.length),
+      by polytime, fun w => by simp [clySparseLanguage, Bool.or_eq_true, beq_iff_eq]⟩
 
 end ExplicitObstruction
 
@@ -473,56 +384,35 @@ theorem exists_probabilisticB2Circuit_of_almostUniversalHash {n m sizeH sizeD S 
   classical
   choose d hdComp hdSize using hSlice
   let P : ProbabilisticB2Circuit n (sizeH + sizeD) :=
-    { seed := H.seed
-      circuit := fun v => (d v).comp (H.circuit v)
-      size_le := fun v => by
-        rw [Circuit.size_comp]
-        exact Nat.add_le_add (H.size_le v) (hdSize v) }
-  refine ⟨P, ?_, ?_⟩
-  · intro x hx v
-    have hval := congrFun (hdComp v ((H.circuit v).eval fullInterpretation x)) 0
-    change ((d v).comp (H.circuit v)).eval fullInterpretation x 0 = true
-    rw [Circuit.eval_comp, hval]
-    dsimp only [single]
-    rw [hashedImage_eq_true_iff]
-    exact ⟨x, hx, rfl⟩
-  · intro x hx
-    let col : BitString n → Finset H.seed := fun y => Finset.univ.filter fun v : H.seed =>
+    ⟨H.seed, fun v => (d v).comp (H.circuit v), fun v => by
+      rw [Circuit.size_comp]
+      exact Nat.add_le_add (H.size_le v) (hdSize v)⟩
+  refine ⟨P, fun x hx v => ?_, fun x hx => ?_⟩
+  · simpa only [P, Circuit.eval_comp, congrFun (hdComp v _) 0, single, hashedImage_eq_true_iff]
+      using ⟨x, hx, rfl⟩
+  · let col : BitString n → Finset H.seed := fun y => Finset.univ.filter fun v : H.seed =>
       (H.circuit v).eval fullInterpretation x = (H.circuit v).eval fullInterpretation y
     have hsub : (Finset.univ.filter fun v : H.seed =>
-        (P.circuit v).eval fullInterpretation x 0 ≠ f x) ⊆
-        (acceptingTables f).biUnion col := by
+        (P.circuit v).eval fullInterpretation x 0 ≠ f x) ⊆ (acceptingTables f).biUnion col := by
       intro v hv
-      have hne := (Finset.mem_filter.mp hv).2
-      have htrue : ((d v).comp (H.circuit v)).eval fullInterpretation x 0 = true := by
-        cases h0 : (P.circuit v).eval fullInterpretation x 0 <;> simp_all [P]
-      have hval := congrFun (hdComp v ((H.circuit v).eval fullInterpretation x)) 0
-      rw [Circuit.eval_comp, hval] at htrue
-      dsimp only [single] at htrue
-      rw [hashedImage_eq_true_iff] at htrue
-      obtain ⟨y, hy, heq⟩ := htrue
+      have htrue : hashedImage f H v ((H.circuit v).eval fullInterpretation x) = true := by
+        have hne := (Finset.mem_filter.mp hv).2
+        have hval := congrFun (hdComp v ((H.circuit v).eval fullInterpretation x)) 0
+        simpa only [P, Circuit.eval_comp, hval, single, hx, ne_eq, Bool.not_eq_false] using hne
+      obtain ⟨y, hy, heq⟩ := hashedImage_eq_true_iff.mp htrue
       exact Finset.mem_biUnion.mpr ⟨y, mem_acceptingTables.mpr hy,
         Finset.mem_filter.mpr ⟨Finset.mem_univ _, heq.symm⟩⟩
-    have hseedPos : (0 : ℝ) < Fintype.card H.seed := Nat.cast_pos.mpr Fintype.card_pos
     have hcardNat : errorCount P f x ≤ ∑ y ∈ acceptingTables f, (col y).card :=
       (Finset.card_le_card hsub).trans Finset.card_biUnion_le
-    have hcolLe : ∀ y ∈ acceptingTables f,
-        ((col y).card : ℝ) / (Fintype.card H.seed : ℝ) ≤ (ε : ℝ) := by
-      intro y hy
-      have hxy : x ≠ y := fun heq => by
-        subst heq
-        have hy' := mem_acceptingTables.mp hy
-        rw [hx] at hy'
-        cases hy'
-      simpa using H.universal.card_filter_le ENNReal.coe_ne_top hxy
-    have hcardReal : (errorCount P f x : ℝ) / (Fintype.card H.seed : ℝ) ≤
-        ∑ y ∈ acceptingTables f, ((col y).card : ℝ) / (Fintype.card H.seed : ℝ) := by
-      rw [← Finset.sum_div]
-      refine div_le_div_of_nonneg_right (by exact_mod_cast hcardNat) hseedPos.le
     calc errorProb P f x
-        ≤ ∑ _y ∈ acceptingTables f, (ε : ℝ) := hcardReal.trans (Finset.sum_le_sum hcolLe)
+        ≤ ∑ y ∈ acceptingTables f, ((col y).card : ℝ) / (Fintype.card H.seed : ℝ) := by
+          rw [errorProb, ← Finset.sum_div]
+          exact div_le_div_of_nonneg_right (by exact_mod_cast hcardNat) (Nat.cast_nonneg _)
+      _ ≤ ∑ _y ∈ acceptingTables f, (ε : ℝ) := Finset.sum_le_sum fun y hy => by
+          have hxy : x ≠ y := fun h => Bool.false_ne_true (hx ▸ h ▸ mem_acceptingTables.mp hy)
+          simpa using H.universal.card_filter_le ENNReal.coe_ne_top hxy
       _ = ((acceptingTables f).card : ℝ) * (ε : ℝ) := by simp
-      _ ≤ (S : ℝ) * (ε : ℝ) := mul_le_mul_of_nonneg_right (by exact_mod_cast hSparse) ε.coe_nonneg
+      _ ≤ (S : ℝ) * (ε : ℝ) := by gcongr
 
 /-- Transfer De Morgan upper bounds on hashed slices to a `ProbabilisticB2Circuit` for `f`. -/
 theorem exists_probabilisticB2Circuit_of_deMorgan_hashedImage {n m sizeH sizeD S : ℕ} {ε : ℝ≥0}
@@ -535,7 +425,7 @@ theorem exists_probabilisticB2Circuit_of_deMorgan_hashedImage {n m sizeH sizeD S
   obtain ⟨c, hc, hcs⟩ := exists_computes_size_eq_complexity
     (I := Boolean.interpretation) (f := single (hashedImage f H v))
   obtain ⟨d, hdEq, hdSize⟩ := exists_b2Circuit_of_deMorgan c
-  refine ⟨d, fun x => (congrFun hdEq x).trans (hc x), hdSize.trans (hcs ▸ hDM v)⟩
+  exact ⟨d, fun x => (congrFun hdEq x).trans (hc x), hdSize.trans (hcs ▸ hDM v)⟩
 
 /-- **CLY22 Theorem 4.1 contrapositive core:** if no `ProbabilisticB2Circuit` of size
 `sizeH + sizeD` computes `f` with one-sided error `≤ S * ε`, then some hashed slice
@@ -557,53 +447,21 @@ theorem exists_injective_seed_of_almostUniversalHash {n m sizeH : ℕ} {ε : ℝ
     (hEps : ((S.card * (S.card - 1) : ℕ) : ℝ) * (ε : ℝ) < 1) :
     ∃ v : H.seed, Set.InjOn (fun x => (H.circuit v).eval fullInterpretation x) S := by
   classical
-  let pairs := S.offDiag
-  have hbadCard : ∀ p ∈ pairs,
-      ((Finset.univ.filter fun v : H.seed =>
-        (H.circuit v).eval fullInterpretation p.1 =
-          (H.circuit v).eval fullInterpretation p.2).card : ℝ) /
-          (Fintype.card H.seed : ℝ) ≤ (ε : ℝ) := fun p hp => by
-    simpa using H.universal.card_filter_le ENNReal.coe_ne_top (Finset.mem_offDiag.mp hp).2.2
-  have hsumReal : (∑ p ∈ pairs, (Finset.univ.filter fun v : H.seed =>
+  have hsumReal : (∑ p ∈ S.offDiag, (Finset.univ.filter fun v : H.seed =>
       (H.circuit v).eval fullInterpretation p.1 =
         (H.circuit v).eval fullInterpretation p.2).card : ℝ) < Fintype.card H.seed := by
-    have hseedPos : (0 : ℝ) < Fintype.card H.seed := Nat.cast_pos.mpr Fintype.card_pos
-    rw [← div_lt_one hseedPos, Finset.sum_div]
-    calc ∑ p ∈ pairs, ((Finset.univ.filter fun v : H.seed =>
+    rw [← div_lt_one (Nat.cast_pos.mpr Fintype.card_pos), Finset.sum_div]
+    calc ∑ p ∈ S.offDiag, ((Finset.univ.filter fun v : H.seed =>
             (H.circuit v).eval fullInterpretation p.1 =
               (H.circuit v).eval fullInterpretation p.2).card : ℝ) / (Fintype.card H.seed : ℝ)
-        ≤ ∑ _p ∈ pairs, (ε : ℝ) := Finset.sum_le_sum hbadCard
-      _ = (pairs.card : ℝ) * (ε : ℝ) := by simp
+        ≤ ∑ _p ∈ S.offDiag, (ε : ℝ) := Finset.sum_le_sum fun p hp => by
+            simpa using H.universal.card_filter_le ENNReal.coe_ne_top (Finset.mem_offDiag.mp hp).2.2
       _ = ((S.card * (S.card - 1) : ℕ) : ℝ) * (ε : ℝ) := by
-          simp [pairs, Finset.offDiag_card, Nat.mul_sub_left_distrib]
+            simp [Finset.offDiag_card, Nat.mul_sub_left_distrib]
       _ < 1 := hEps
-  have hsum : ∑ p ∈ pairs, (Finset.univ.filter fun v : H.seed =>
-      (H.circuit v).eval fullInterpretation p.1 =
-        (H.circuit v).eval fullInterpretation p.2).card < Fintype.card H.seed := by
-    exact_mod_cast hsumReal
-  have hcomm : ∑ p ∈ pairs, (Finset.univ.filter fun v : H.seed =>
-      (H.circuit v).eval fullInterpretation p.1 =
-        (H.circuit v).eval fullInterpretation p.2).card =
-      ∑ v : H.seed, (pairs.filter fun p =>
-        (H.circuit v).eval fullInterpretation p.1 =
-          (H.circuit v).eval fullInterpretation p.2).card := by
-    simp only [Finset.card_filter]
-    exact Finset.sum_comm
-  have hsum' : ∑ v : H.seed, (pairs.filter fun p =>
-      (H.circuit v).eval fullInterpretation p.1 =
-        (H.circuit v).eval fullInterpretation p.2).card < ∑ _v : H.seed, 1 := by
-    simpa [hcomm] using hsum
-  obtain ⟨v, -, hv⟩ := Finset.exists_lt_of_sum_lt hsum'
-  have hempty : (pairs.filter fun p =>
-      (H.circuit v).eval fullInterpretation p.1 =
-        (H.circuit v).eval fullInterpretation p.2) = ∅ := Finset.card_eq_zero.mp (by omega)
-  refine ⟨v, fun x hx y hy heq => ?_⟩
-  by_contra hxy
-  have hmem : (x, y) ∈ pairs.filter fun p =>
-      (H.circuit v).eval fullInterpretation p.1 = (H.circuit v).eval fullInterpretation p.2 :=
-    Finset.mem_filter.mpr ⟨Finset.mem_offDiag.mpr ⟨hx, hy, hxy⟩, heq⟩
-  rw [hempty] at hmem
-  simp at hmem
+  obtain ⟨v, hv⟩ := exists_forall_not_of_sum_card_filter_lt (by exact_mod_cast hsumReal)
+  exact ⟨v, fun x hx y hy heq =>
+    by_contra fun hxy => hv (x, y) (Finset.mem_offDiag.mpr ⟨hx, hy, hxy⟩) heq⟩
 
 /-- **CLY22 Theorem 4.5 contrapositive core:** an explicit obstruction
 `IsB2Obstruction (sizeH + sizeD) S target` together with an almost-universal `B₂` hash family with
@@ -626,37 +484,19 @@ theorem exists_seed_hashedObstruction_hard {n m sizeH sizeD : ℕ} {ε : ℝ≥0
     by_contra! hle
     obtain ⟨d, hdComp, hdSize⟩ := exists_computes_size_eq_complexity
       (I := fullInterpretation (k := 2)) (f := single (hashedObstructionTarget S target H v))
-    let c := d.comp (H.circuit v)
-    have hcSize : c.size ≤ sizeH + sizeD := by
-      change (d.comp (H.circuit v)).size ≤ sizeH + sizeD
-      rw [Circuit.size_comp]
-      exact Nat.add_le_add (H.size_le v) (hdSize ▸ hle)
-    obtain ⟨x, hxS, hxne⟩ := hObs c hcSize
+    obtain ⟨x, hxS, hxne⟩ := hObs (d.comp (H.circuit v))
+      ((Circuit.size_comp d (H.circuit v)).trans_le (Nat.add_le_add (H.size_le v) (hdSize ▸ hle)))
     apply hxne
-    have hval := congrFun (hdComp ((H.circuit v).eval fullInterpretation x)) 0
-    change ((d.comp (H.circuit v)).eval fullInterpretation x 0) = target x
-    rw [Circuit.eval_comp, hval]
-    dsimp only [single]
-    cases ht : target x
-    · cases hb : hashedObstructionTarget S target H v ((H.circuit v).eval fullInterpretation x)
-      · rfl
-      · rw [hashedObstructionTarget_eq_true_iff] at hb
-        obtain ⟨y, hyS, hyT, heq⟩ := hb
-        have hxy : y = x := hvInj hyS hxS heq
-        subst hxy
-        rw [hyT] at ht
-        cases ht
-    · rw [hashedObstructionTarget_eq_true_iff]
-      exact ⟨x, hxS, ht, rfl⟩
+    rw [Circuit.eval_comp, congrFun (hdComp _) 0, single, Bool.eq_iff_iff,
+      hashedObstructionTarget_eq_true_iff]
+    exact ⟨fun ⟨y, hyS, hyT, heq⟩ => hvInj hyS hxS heq ▸ hyT, fun ht => ⟨x, hxS, ht, rfl⟩⟩
   have hDM : sizeD < complexity Boolean.interpretation
       (single (hashedObstructionTarget S target H v)) := by
-    by_contra! hle
     obtain ⟨c, hcComp, hcSize⟩ := exists_computes_size_eq_complexity
       (I := Boolean.interpretation) (f := single (hashedObstructionTarget S target H v))
     obtain ⟨d, hdEq, hdSize⟩ := exists_b2Circuit_of_deMorgan c
     have hdB2 := complexity_le_of_computes (I := fullInterpretation (k := 2)) d
-      ((Circuit.computes_single_iff (f := hashedObstructionTarget S target H v)).mpr fun x =>
-        (congrFun (congrFun hdEq x) 0).trans (congrFun (hcComp x) 0))
+      (fun x => (congrFun hdEq x).trans (hcComp x))
     omega
   exact ⟨v, hB2, hDM⟩
 

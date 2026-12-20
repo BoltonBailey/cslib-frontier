@@ -115,12 +115,7 @@ theorem truthTable_symm_probe (s : ℕ) (f : BooleanFunction r)
 /-- Value of a cut mask at `(a, b, t)`. -/
 @[simp] theorem mask_at_position (h : BooleanFunction s) (a : BitString r) (b : Bool)
     (t : BitString s) : mask r h (position a b t) = (b ^^ h t) := by
-  simp only [mask, position, MCSP.truthTable_apply, Equiv.symm_apply_apply]
-  congr 1
-  · simp [Fin.append_right]
-  · congr 1
-    funext j
-    simp [Fin.append_right]
+  simp [mask, position, Fin.append_right]
 
 open scoped Classical in
 /-- Each side of `mask r h` contains exactly `2 ^ (r + s)` truth-table positions. -/
@@ -128,34 +123,23 @@ theorem card_mask_side (h : BooleanFunction s) (side : Bool) :
     ((Finset.univ : Finset (Fin (2 ^ (r + (s + 1))))).filter
       (fun i => mask r h i = side)).card = 2 ^ (r + s) := by
   classical
-  let pick (q : BitString r × BitString s) := position q.1 (side ^^ h q.2) q.2
-  have hPick (q : BitString r × BitString s) : mask r h (pick q) = side := by
-    change mask r h (position q.1 (side ^^ h q.2) q.2) = side
-    rw [mask_at_position]
-    cases side <;> cases h q.2 <;> rfl
-  have hinj : Function.Injective pick := by
-    intro a b hab
-    change positionEquiv r s (a.1, side ^^ h a.2, a.2) =
-      positionEquiv r s (b.1, side ^^ h b.2, b.2) at hab
-    have heq := (positionEquiv r s).injective hab
-    exact Prod.ext (congrArg (fun x : BitString r × Bool × BitString s => x.1) heq)
-      (congrArg (fun x : BitString r × Bool × BitString s => x.2.2) heq)
-  have hImage : Finset.univ.image pick =
-      Finset.univ.filter (fun i => mask r h i = side) := by
-    ext i
-    simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and]
-    constructor
-    · rintro ⟨q, rfl⟩
-      exact hPick q
-    · intro hi
-      obtain ⟨⟨a, b, t⟩, rfl⟩ := (positionEquiv r s).surjective i
-      change mask r h (position a b t) = side at hi
-      rw [mask_at_position] at hi
-      have xor_inv (x y z : Bool) (hxy : (x ^^ y) = z) : (z ^^ y) = x := by
-        cases x <;> cases y <;> cases z <;> simp_all
-      exact ⟨(a, t), congrArg (fun v => position a v t) (xor_inv b (h t) side hi)⟩
-  rw [← hImage, Finset.card_image_of_injective _ hinj, Finset.card_univ, Fintype.card_prod,
-    BitString.card, BitString.card, pow_add]
+  have hcard : ((Finset.univ : Finset (Fin (2 ^ (r + (s + 1))))).filter
+      (fun i => mask r h i = side)).card =
+      (Finset.univ : Finset (BitString r × BitString s)).card := by
+    refine Finset.card_bij'
+      (fun i _ => (((positionEquiv r s).symm i).1, ((positionEquiv r s).symm i).2.2))
+      (fun q _ => position q.1 (side ^^ h q.2) q.2)
+      (fun _ _ => Finset.mem_univ _)
+      (fun q _ => by simp [mask_at_position])
+      (fun i hi => ?_)
+      (fun q _ => by simp [position, positionEquiv])
+    obtain ⟨⟨a, b, t⟩, rfl⟩ := (positionEquiv r s).surjective i
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Equiv.symm_apply_apply] at hi ⊢
+    change mask r h (position a b t) = side at hi
+    rw [mask_at_position] at hi
+    change position a (side ^^ h t) t = position a b t
+    exact congrArg (position a · t) (by simp [← hi])
+  simp [hcard, pow_add]
 
 /-- Every prefix probe is accepted by `mcspSquare` when the DNF synthesis budget fits. -/
 theorem probe_is_accepted (f : BooleanFunction r)
@@ -168,40 +152,21 @@ theorem probe_is_accepted (f : BooleanFunction r)
 theorem probe_is_accepted_shannon {k d : ℕ} (f : BooleanFunction (k + d))
     (budget : ShannonSynthesis.bound k d ≤ (k + d + (s + 1)) ^ 2) :
     mcspSquare (k + d + (s + 1)) (probe s f) = true := by
-  let c := ShannonSynthesis.circuit f
-  let select : Fin (k + d) → Fin (k + d + (s + 1)) := Fin.castAdd (s + 1)
-  let lifted := c.comp (Circuit.wiring signature select)
-  have hc : lifted.Computes interpretation (single fun x => f (x ∘ select)) := by
-    intro x
-    funext o
-    simp [lifted, c, Circuit.eval_comp, Circuit.eval_wiring]
-  have hSize : lifted.size ≤ ShannonSynthesis.bound k d := by
-    simpa [lifted, c, Circuit.size_comp] using ShannonSynthesis.size_circuit_le f
   rw [mcspSquare_eq_true_iff, probe, Equiv.symm_apply_apply]
-  exact (complexity_le_of_computes lifted hc).trans (hSize.trans budget)
+  refine (complexity_le_of_computes
+    ((ShannonSynthesis.circuit f).comp (Circuit.wiring signature (Fin.castAdd (s + 1))))
+    fun x => funext fun _ => by simp [Circuit.eval_comp, Circuit.eval_wiring]).trans ?_
+  simpa [Circuit.size_comp] using (ShannonSynthesis.size_circuit_le f).trans budget
 
 private theorem splice_injective_in_mask {f g : BooleanFunction r} (hne : f ≠ g) :
     Function.Injective
       (fun h : BooleanFunction s => splice (mask r h) (probe s f) (probe s g)) := by
-  classical
-  obtain ⟨a, ha⟩ : ∃ a, f a ≠ g a := by
-    by_contra! h
-    exact hne (funext h)
+  obtain ⟨a, ha⟩ := Function.ne_iff.1 hne
   intro h₀ h₁ hEq
   funext t
   have ht := congrFun hEq (position a false t)
   simp only [splice, mask_at_position, Bool.false_xor, probe_at_position] at ht
-  cases h₀t : h₀ t <;> cases h₁t : h₁ t
-  · rfl
-  · simp only [h₀t, h₁t, Bool.false_eq_true, ↓reduceIte] at ht
-    exact absurd ht.symm ha
-  · simp only [h₀t, h₁t, Bool.false_eq_true, ↓reduceIte] at ht
-    exact absurd ht ha
-  · rfl
-
-private theorem card_functions (k : ℕ) : Fintype.card (BooleanFunction k) = 2 ^ 2 ^ k := by
-  classical
-  simp
+  cases h₀t : h₀ t <;> cases h₁t : h₁ t <;> simp_all
 
 private noncomputable def badMasks (s : ℕ) (pair : BooleanFunction r × BooleanFunction r) :
     Finset (BooleanFunction s) :=
@@ -214,16 +179,11 @@ private theorem card_badMasks_le (pair : BooleanFunction r × BooleanFunction r)
   classical
   by_cases heq : pair.1 = pair.2
   · simp [badMasks, heq]
-  · apply le_trans _ (card_accepting_mcspSquare_le (r + (s + 1)))
-    apply Finset.card_le_card_of_injOn
+  · exact (Finset.card_le_card_of_injOn
       (fun h => splice (mask r h) (probe s pair.1) (probe s pair.2))
-    · intro h hh
-      simp only [SetLike.mem_coe, mem_acceptingTables]
-      simp only [SetLike.mem_coe, badMasks, ite_eq_right heq, Finset.mem_filter, Finset.mem_univ,
-        true_and] at hh
-      exact hh
-    · intro h₁ _ h₂ _ h
-      exact splice_injective_in_mask heq h
+      (fun h hh => by simp_all [badMasks])
+      (fun _ _ _ _ h => splice_injective_in_mask heq h)).trans
+      (card_accepting_mcspSquare_le (r + (s + 1)))
 
 private noncomputable def badSelectors (r s : ℕ) : Finset (BooleanFunction s) :=
   open scoped Classical in
@@ -232,28 +192,8 @@ private noncomputable def badSelectors (r s : ℕ) : Finset (BooleanFunction s) 
 private theorem card_badSelectors_le (r s : ℕ) :
     (badSelectors r s).card ≤ 2 ^ (2 ^ r + 2 ^ r + descriptionBitBound (r + (s + 1))) := by
   classical
-  let pairs := (Finset.univ : Finset (BooleanFunction r × BooleanFunction r))
-  have hpairs : pairs.card = 2 ^ (2 ^ r + 2 ^ r) := by
-    simp [pairs, Fintype.card_prod, pow_add]
-  calc
-    _ ≤ ∑ pair ∈ pairs, (badMasks s pair).card := Finset.card_biUnion_le
-    _ ≤ ∑ _pair ∈ pairs, 2 ^ descriptionBitBound (r + (s + 1)) :=
-      Finset.sum_le_sum fun pair _ => card_badMasks_le pair
-    _ = _ := by simp [Finset.sum_const, hpairs, pow_add, Nat.mul_assoc]
-
-private theorem separates_of_notMem_badSelectors {selector : BooleanFunction s}
-    (hSelector : selector ∉ badSelectors r s) (f g : BooleanFunction r) (hfg : f ≠ g) :
-    mcspSquare (r + (s + 1)) (splice (mask r selector) (probe s f) (probe s g)) = false := by
-  classical
-  cases hResult : mcspSquare (r + (s + 1)) (splice (mask r selector) (probe s f) (probe s g)) with
-  | false => rfl
-  | true =>
-    exfalso
-    apply hSelector
-    apply Finset.mem_biUnion.mpr
-    refine ⟨(f, g), Finset.mem_univ _, ?_⟩
-    simp only [badMasks, ite_eq_right hfg, Finset.mem_filter, Finset.mem_univ, true_and]
-    exact hResult
+  refine (Finset.card_biUnion_le_card_mul _ _ _ fun pair _ => card_badMasks_le pair).trans_eq ?_
+  simp [pow_add, Nat.mul_assoc]
 
 /-- Evaluation of `mcspSquare` on the splice of two prefix probes across `mask r h`. -/
 noncomputable def mixedTest (h : BooleanFunction s) (f g : BooleanFunction r) : Bool :=
@@ -262,14 +202,13 @@ noncomputable def mixedTest (h : BooleanFunction s) (f g : BooleanFunction r) : 
 private theorem equality_restriction_of_notMem_badSelectors {h : BooleanFunction s}
     (accepted : ∀ f : BooleanFunction r, mcspSquare (r + (s + 1)) (probe s f) = true)
     (hGood : h ∉ badSelectors r s) (f g : BooleanFunction r) : mixedTest h f g = true ↔ f = g := by
-  constructor
-  · intro hTrue
-    by_contra hf
-    have hFalse := separates_of_notMem_badSelectors hGood f g hf
-    simp only [mixedTest, hFalse, Bool.false_eq_true] at hTrue
-  · rintro rfl
+  classical
+  refine ⟨fun hTrue => by_contra fun hfg => hGood ?_, fun h => h ▸ by
     rw [mixedTest, splice_self]
-    exact accepted _
+    exact accepted _⟩
+  rw [mixedTest] at hTrue
+  refine Finset.mem_biUnion.mpr ⟨(f, g), Finset.mem_univ _, ?_⟩
+  simp only [badMasks, ite_eq_right hfg, Finset.mem_filter, Finset.mem_univ, true_and, hTrue]
 
 /-- Original simultaneous equality packing. Accepted prefix probes and a `|T|`-scaled counting
 gap yield one common selector translating every prescribed suffix flip in `T` into an equality
@@ -282,18 +221,14 @@ theorem exists_translated_equality_restrictions
       mixedTest (fun x => h x ^^ t x) f g = true ↔ f = g := by
   classical
   let shift (t h : BooleanFunction s) := fun x => h x ^^ t x
-  let avoid (t : BooleanFunction s) := (badSelectors r s).image (shift t)
-  have hcard : (T.biUnion avoid).card <
+  have hcard : (T.biUnion fun t => (badSelectors r s).image (shift t)).card <
       (Finset.univ : Finset (BooleanFunction s)).card := by
-    rw [Finset.card_univ, card_functions]
-    exact (Finset.card_biUnion_le_card_mul T avoid _ fun _ _ =>
+    simpa using (Finset.card_biUnion_le_card_mul T _ _ fun _ _ =>
       Finset.card_image_le.trans (card_badSelectors_le r s)).trans_lt gap
   obtain ⟨h, _, hh⟩ := Finset.exists_mem_notMem_of_card_lt_card hcard
-  refine ⟨h, fun t ht => equality_restriction_of_notMem_badSelectors accepted ?_⟩
-  intro hbad
-  refine hh (Finset.mem_biUnion.mpr ⟨t, ht, Finset.mem_image.mpr ⟨shift t h, hbad, ?_⟩⟩)
-  funext x
-  simp [shift]
+  exact ⟨h, fun t ht => equality_restriction_of_notMem_badSelectors accepted fun hbad =>
+    hh (Finset.mem_biUnion.mpr ⟨t, ht, Finset.mem_image.mpr ⟨shift t h, hbad,
+      funext fun x => by simp [shift]⟩⟩)⟩
 
 /-- Accepted prefix probes and a counting gap suffice to embed equality across the cut. -/
 theorem exists_equality_restriction_of_accepted
@@ -301,7 +236,7 @@ theorem exists_equality_restriction_of_accepted
     (gap : 2 ^ r + 2 ^ r + descriptionBitBound (r + (s + 1)) < 2 ^ s) :
     ∃ h : BooleanFunction s, ∀ f g : BooleanFunction r, mixedTest h f g = true ↔ f = g := by
   obtain ⟨h, hh⟩ := exists_translated_equality_restrictions accepted {fun _ => false}
-    (by simpa using Nat.pow_lt_pow_right (by decide : 1 < 2) gap)
+    (by simpa using Nat.pow_lt_pow_right one_lt_two gap)
   exact ⟨h, by simpa using hh _ (Finset.mem_singleton_self _)⟩
 
 /-- Exact equality on `2^r` bits embeds in MCSP across a balanced partition. -/
@@ -320,14 +255,11 @@ theorem protocol_depth_lower_bound (h : BooleanFunction s)
   have hCard : 1 < Fintype.card (BooleanFunction r) :=
     Fintype.one_lt_card_iff.mpr ⟨fun _ => false, fun _ => true,
       fun heq => Bool.false_ne_true (congrFun heq (fun _ => false))⟩
-  have hRun : p.run = equality := by
-    refine hp.trans ?_
-    funext f g
-    exact Bool.eq_iff_iff.mpr ((hEq f g).trans (by simp [equality]))
-  have hDepth := card_lt_two_pow_of_run_eq_equality hCard hRun
-  rw [card_functions] at hDepth
-  have hSize := (Nat.pow_lt_pow_iff_right (by decide : 1 < (2 : ℕ))).mp hDepth
-  omega
+  have hDepth := card_lt_two_pow_of_run_eq_equality hCard <|
+    hp.trans (funext fun f => funext fun g =>
+      Bool.eq_iff_iff.mpr ((hEq f g).trans (by simp [equality])))
+  simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at hDepth
+  exact (Nat.pow_lt_pow_iff_right one_lt_two).mp hDepth
 
 section CircuitCuts
 
@@ -353,31 +285,18 @@ theorem trace_splice_of_agree_crossing (p : Program signature n q) (owner : Wire
     (hAgree : ∀ w ∈ crossingWires p owner, p.trace interpretation x w = p.trace interpretation y w)
     (w : Wire n q) : p.trace interpretation (splice selector x y) w =
       p.trace interpretation (if owner w then x else y) w := by
-  classical
   refine p.wire_induction (P := fun w => p.trace interpretation (splice selector x y) w =
-    p.trace interpretation (if owner w then x else y) w) ?_ ?_ w
-  · intro i
-    change splice selector x y i = (if owner (.input i) then x else y) i
-    rw [hOwner]
-    cases hi : selector i <;> simp [splice, hi]
-  · intro k ih
-    rw [p.trace_gate, p.trace_gate]
-    congr 1
-    funext a
-    rw [ih a]
-    let source := (p.lines k).wires a
-    change p.trace interpretation (if owner source then x else y) source =
-      p.trace interpretation (if owner (.gate k) then x else y) source
-    by_cases hSame : owner source = owner (.gate k)
-    · rw [hSame]
-    · have hSource : source ∈ crossingWires p owner :=
-        mem_crossingWires.mpr ⟨k, a, rfl, hSame⟩
-      have hs := hAgree source hSource
-      cases h0 : owner source <;> cases h1 : owner (.gate k)
-      · exact absurd (h0.trans h1.symm) hSame
-      · simp [hs]
-      · simp [hs]
-      · exact absurd (h0.trans h1.symm) hSame
+    p.trace interpretation (if owner w then x else y) w)
+    (fun i => by simp [splice, hOwner, apply_ite (fun f : BitString n => f i)])
+    (fun k ih => ?_) w
+  rw [p.trace_gate, p.trace_gate]
+  congr 1
+  funext a
+  rw [ih a]
+  by_cases hSame : owner ((p.lines k).wires a) = owner (.gate k)
+  · rw [hSame]
+  · have hs := hAgree _ (mem_crossingWires.mpr ⟨k, a, rfl, hSame⟩)
+    cases h0 : owner ((p.lines k).wires a) <;> cases h1 : owner (.gate k) <;> simp_all
 
 /-- An equality restriction forces the traces on the distinct crossing wires
 to encode the entire diagonal label. -/
@@ -391,26 +310,18 @@ theorem crossingWires_lower_bound_of_family_equality {A : Type*} [Fintype A] {k 
   classical
   let send (a : A) (w : crossingWires c.program owner) : Bool :=
     c.program.trace interpretation (table a) w.val
-  have hinj : Function.Injective send := by
-    intro a b hRecord
-    have hTrace := trace_splice_of_agree_crossing c.program owner selector
-      (table a) (table b) hOwner (fun w hw => congrFun hRecord ⟨w, hw⟩) (c.outputs 0)
-    have hOutput (u : A) :
-        c.program.trace interpretation (table u) (c.outputs 0) = true :=
-      (congrFun (hc (table u)) 0).trans (by simpa using (hEq u u).mpr rfl)
-    apply (hEq a b).mp
-    have hCompute := congrFun (hc (splice selector (table a) (table b))) 0
+  have hinj : Function.Injective send := fun a b hRecord => (hEq a b).1 <| by
+    have hOut (u : A) : c.program.trace interpretation (table u) (c.outputs 0) = true :=
+      (congrFun (hc (table u)) 0).trans (by simpa using (hEq u u).2 rfl)
+    rw [← Circuit.computes_single_iff.1 hc]
     change c.program.trace interpretation (splice selector (table a) (table b))
-      (c.outputs 0) = solve (splice selector (table a) (table b)) at hCompute
-    rw [← hCompute, hTrace]
-    cases owner (c.outputs 0)
-    · exact hOutput b
-    · exact hOutput a
+      (c.outputs 0) = true
+    rw [trace_splice_of_agree_crossing c.program owner selector (table a) (table b) hOwner
+      (fun w hw => congrFun hRecord ⟨w, hw⟩)]
+    cases owner (c.outputs 0) <;> simp [hOut]
   have hCount := Fintype.card_le_of_injective send hinj
-  rw [hCard] at hCount
-  have hPow : 2 ^ k ≤ 2 ^ (crossingWires c.program owner).card := by
-    simpa only [Fintype.card_fun, Fintype.card_coe, Fintype.card_bool] using hCount
-  exact (Nat.pow_le_pow_iff_right (by decide : 1 < (2 : ℕ))).mp hPow
+  simp only [hCard, Fintype.card_fun, Fintype.card_coe, Fintype.card_bool] at hCount
+  exact (Nat.pow_le_pow_iff_right one_lt_two).mp hCount
 
 /-- Every gate placement on the separating MCSP cut has at least `2^r` crossing wires. -/
 theorem crossingWires_lower_bound (h : BooleanFunction s)
@@ -420,7 +331,7 @@ theorem crossingWires_lower_bound (h : BooleanFunction s)
     (owner : Wire (2 ^ (r + (s + 1))) c.size → Bool)
     (hOwner : ∀ i, owner (.input i) = mask r h i) :
     2 ^ r ≤ (crossingWires c.program owner).card :=
-  crossingWires_lower_bound_of_family_equality (card_functions r) (mask r h)
+  crossingWires_lower_bound_of_family_equality (by simp) (mask r h)
     (probe s) (mcspSquare (r + (s + 1))) hEq c hc owner hOwner
 
 end CircuitCuts

@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.MCSP.Basic
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.MCSP.NP
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
@@ -59,8 +58,6 @@ namespace Cslib.GapMCSP
 open Turing Turing.MultiTapeTM Cslib.Complexity Cslib.MCSP Cslib.Circuits Cslib.Circuits.Boolean
 
 /-! ### The streaming verifier -/
-
-namespace NTime
 
 /-- The state of the streaming verifier. -/
 private structure State where
@@ -150,40 +147,26 @@ private theorem mem_yesSet_iff (s₁ : ℕ → ℕ) (x : List Bool) :
     refine ⟨w, by rw [certLen, hm, hwlen], ?_⟩
     rw [streamVerifier_eq, hm]
     simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, hvalid, and_true]
-    refine ⟨fun t ht => ?_, hn⟩
-    obtain ⟨b, i⟩ := t
-    have hget := List.mem_zipIdx_iff_getElem?.1 ht
-    simp only at hget
-    have hi : i < x.length := by
-      by_contra hc'
-      rw [List.getElem?_eq_none (by omega)] at hget
-      simp at hget
-    have hb : x[i] = b := by
-      rw [List.getElem?_eq_getElem hi] at hget
-      exact Option.some.inj hget
+    refine ⟨fun ⟨b, i⟩ ht => ?_, hn⟩
+    obtain ⟨hi, rfl⟩ :=
+      List.getElem?_eq_some_iff.1 (by simpa using List.mem_zipIdx_iff_getElem?.1 ht)
     set k : Fin (2 ^ n) := ⟨i, hn ▸ hi⟩
-    have hk := BitString.lowBits_eq_ofFn_equivFin_symm n k
-    simp only [evalAt, init, hm]
-    rw [show i = (k : ℕ) from rfl, hk, heval, Circuit.computes_single_iff.1 hc]
-    simp [k, hb]
+    simp only [evalAt, init, hm, show i = (k : ℕ) from rfl, BitString.lowBits_eq_ofFn_equivFin_symm,
+      heval, Circuit.computes_single_iff.1 hc, truthTable_symm_apply, Equiv.apply_symm_apply]
   · rintro ⟨w, -, hV⟩
     rw [streamVerifier_eq] at hV
     simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hV
     obtain ⟨⟨hall, hlen⟩, hvalid⟩ := hV
-    set m := Nat.log 2 x.length
-    refine ⟨m, hlen, ?_⟩
     obtain ⟨C, hCS, hCeval⟩ := exists_circuit_of_validCertificate hvalid
-    refine complexity_le_iff.2 ⟨C, Circuit.computes_single_iff.2 fun y => ?_, hCS⟩
-    set k := BitString.equivFin m y
-    have hk := BitString.lowBits_eq_ofFn_equivFin_symm m k
-    rw [Equiv.symm_apply_apply] at hk
-    have hki : (k : ℕ) < x.length := by have := k.isLt; omega
-    have hmem : (x[(k : ℕ)], (k : ℕ)) ∈ x.zipIdx :=
-      List.mem_zipIdx_iff_getElem?.2 (by simp [List.getElem?_eq_getElem hki])
-    have h := hall _ hmem
-    simp only [evalAt, init] at h
-    rw [hCeval, ← hk, h]
-    simp [k]
+    refine ⟨Nat.log 2 x.length, hlen,
+      complexity_le_iff.2 ⟨C, Circuit.computes_single_iff.2 fun y => ?_, hCS⟩⟩
+    set k := BitString.equivFin (Nat.log 2 x.length) y
+    have hki : (k : ℕ) < x.length := k.isLt.trans_eq hlen.symm
+    have h := hall (x[(k : ℕ)], (k : ℕ))
+      (List.mem_zipIdx_iff_getElem?.2 (by simp [List.getElem?_eq_getElem hki]))
+    simp only [evalAt, init, BitString.lowBits_eq_ofFn_equivFin_symm, k,
+      Equiv.symm_apply_apply] at h
+    rw [hCeval, h, truthTable_symm_apply]
 
 /-! ### The machines -/
 
@@ -195,31 +178,7 @@ private theorem inO_of_polyTime {α β : Type} {f : α → β} {encIn : α ↪ L
   let ⟨d, _, h⟩ := h.exists_degree
   ⟨d, h.inO⟩
 
-/-- The round of the stream is polynomial-time. -/
-private theorem polyTime_step :
-    ComputableInPolyTime (fun p : State × Bool => step p.1 p.2) (encProd encState encBool)
-      encState := by
-  unfold step evalAt
-  fun_prop
-
-/-- The verdict is polynomial-time. -/
-private theorem polyTime_final : ComputableInPolyTime final encState encBool := by
-  unfold final
-  fun_prop
-
 variable {s₁ : ℕ → ℕ}
-
-/-- The initial state from the length of the table (in binary) and the certificate. -/
-private theorem polyTime_init (hs₁ : ComputableInPolyTime s₁ encUnary encUnary) :
-    ComputableInPolyTime (fun q : ℕ × List Bool => init s₁ q.1 q.2) (encProd encNat encBits)
-      encState := by
-  polytime [init]
-
-/-- The certificate length from the length of the table (in binary). -/
-private theorem polyTime_certLength (hs₁ : ComputableInPolyTime s₁ encUnary encUnary) :
-    ComputableInPolyTime (fun n : ℕ => certLength (Nat.log 2 n) (s₁ (Nat.log 2 n))) encNat
-      encUnary := by
-  polytime [certLength]
 
 /-- The bound on the states of the stream of the verifier. -/
 private def stateBound (q : State × List Bool) : ℕ :=
@@ -228,14 +187,14 @@ private def stateBound (q : State × List Bool) : ℕ :=
 
 /-- **The stream of the verifier**, within `|x| · stateBound^d` steps. -/
 private theorem run_inO : ∃ d, ComputableInOWithOutput run (encProd encState encBits) encState
-    (fun q => (q.2.length + 1) * (stateBound q + 1) ^ d) (fun q => (stateBound q + 1) ^ d) := by
-  obtain ⟨d, h⟩ := ComputableInOWithOutput.foldl_bits_pair_of_polyTime polyTime_step stateBound
-    (fun q i hi => by
+    (fun q => (q.2.length + 1) * (stateBound q + 1) ^ d) (fun q => (stateBound q + 1) ^ d) :=
+  ComputableInOWithOutput.foldl_bits_pair_of_polyTime (by polytime [step, evalAt]) stateBound
+    fun q i _ => by
       rw [foldl_step]
       have := Nat.size_le_size (show q.1.next + (q.2.take i).length ≤ q.1.next + q.2.length by
-        simp only [List.length_take]; omega)
-      enc_len [stateBound, encState_apply, encNat_apply, Nat.size_eq_bits_len])
-  exact ⟨d, h⟩
+        simp only [List.length_take]
+        omega)
+      enc_len [stateBound, encState_apply, encNat_apply, Nat.size_eq_bits_len]
 
 /-! ### The polylogarithmic bound -/
 
@@ -246,32 +205,23 @@ private def phi (s₁ : ℕ → ℕ) (N : ℕ) : ℕ :=
 
 /-- **`phi` is polylogarithmic**: a polynomial-time threshold is polynomial in `m = log₂ N`. -/
 private theorem phi_le (hs₁ : ComputableInPolyTime s₁ encUnary encUnary) :
-    ∃ c e, ∀ N, phi s₁ N ≤ c * (Nat.size N + 1) ^ e := by
-  obtain ⟨cs, es, hcs⟩ : ∃ c e, ∀ m, s₁ m ≤ c * (m + 1) ^ e := by
-    obtain ⟨d, e, h⟩ := hs₁.exists_degree
-    obtain ⟨c, hc⟩ := h.2
-    exact ⟨c, e, fun m => by simpa using hc m⟩
-  have hlog : DegreeBounded (fun N => Nat.size N) (fun N => Nat.log 2 N) 1 :=
+    ∃ c e, ∀ N, phi s₁ N ≤ c * (Nat.log 2 N + 1) ^ e := by
+  obtain ⟨_, es, _, cs, hcs⟩ := hs₁.exists_degree
+  have hlog : DegreeBounded Nat.size (Nat.log 2) 1 :=
     DegreeBounded.self.mono fun N => by
       simpa only [Nat.log2_eq_log_two] using Nat.log2_le_size N
-  have hS : DegreeBounded (fun N => Nat.size N) (fun N => s₁ (Nat.log 2 N)) (1 * es) :=
-    DegreeBounded.comp (size' := id) (g := fun N => Nat.log 2 N) ⟨cs, hcs⟩ hlog
+  have hS : DegreeBounded Nat.size (fun N => s₁ (Nat.log 2 N)) (1 * es) :=
+    DegreeBounded.comp (size' := id) ⟨cs, fun m => by simpa using hcs m⟩ hlog
   have hsum := (hlog.add_max hS).add_const 1
-  have hcert : DegreeBounded (fun N => Nat.size N)
-      (fun N => certLength (Nat.log 2 N) (s₁ (Nat.log 2 N))) _ :=
-    ((hsum.mul hsum).smul 3).mono fun N => by
-      have := certLength_le_three_mul_sq (Nat.log 2 N) (s₁ (Nat.log 2 N))
-      rw [sq] at this
-      exact this
-  have hphi : DegreeBounded (fun N => Nat.size N) (phi s₁) _ :=
-    ((((hlog.smul 4).add_max (hS.smul 4)).add_max (hcert.smul 2)).add_max
-      (DegreeBounded.self.smul 2)).add_const 8
-  obtain ⟨c, hc⟩ := hphi
-  exact ⟨c, _, hc⟩
+  have hcert := ((hsum.mul hsum).smul 3).mono fun N =>
+    (certLength_le_three_mul_sq _ _).trans_eq (by rw [sq])
+  obtain ⟨c, hc⟩ := ((((hlog.smul 4).add_max (hS.smul 4)).add_max (hcert.smul 2)).add_max
+    (DegreeBounded.self.smul 2)).add_const 8
+  refine ⟨c * 2 ^ _, _, fun N => (hc N).trans <|
+    (Nat.mul_le_mul_left c (Nat.pow_le_pow_left (show N.size + 1 ≤ 2 * (Nat.log 2 N + 1) by
+      have := Nat.size_le_log_two_add_one N
+      omega) _)).trans_eq (by rw [mul_pow, mul_assoc])⟩
 
-end NTime
-
-open NTime in
 /-- **`MCSP[s₁]` is in nondeterministic quasi-linear time.** For a threshold `s₁` computable in
 polynomial time from `m` in unary to unary, such as `fun m => m ^ k`
 (`ComputableInPolyTime.unary_pow`), the truth tables of length `N = 2 ^ m` with a circuit of at
@@ -282,66 +232,50 @@ theorem exists_yesSet_mem_NTIME_polylog {s₁ : ℕ → ℕ}
     (hs₁ : ComputableInPolyTime s₁ encUnary encUnary) :
     ∃ K, (yesSet s₁ : Set (List Bool)) ∈
       NTIME encBits fun n => (n + 1) * (Nat.log 2 n + 1) ^ K := by
-  obtain ⟨K, hK⟩ : ∃ K, (yesSet s₁ : Set (List Bool)) ∈
-      NTIME encBits fun n => (n + 1) * (Nat.size n + 1) ^ K := by
-    obtain ⟨dG, hG⟩ := inO_of_polyTime (polyTime_certLength hs₁)
-    obtain ⟨dI, hI⟩ := inO_of_polyTime (polyTime_init hs₁)
-    obtain ⟨dR, hR⟩ := run_inO
-    obtain ⟨dF, hF⟩ := inO_of_polyTime polyTime_final
-    obtain ⟨c, e, hc⟩ := phi_le hs₁
-    have hlen := ComputableInOWithOutput.lengthNat
-    have hfst := ComputableInOWithOutput.fst encBits encBits
-    have hsnd := ComputableInOWithOutput.snd encBits encBits
-    have hℓ := hG.comp hlen
-    have hV := hF.comp (hR.comp ((hI.comp ((hlen.comp hfst).prod hsnd)).prod hfst))
-    have hset : (yesSet s₁ : Set (List Bool)) =
-        {x | ∃ w : List Bool, w.length = certLen s₁ x ∧ streamVerifier s₁ (x, w) = true} :=
-      Set.ext fun x => mem_yesSet_iff s₁ x
-    rw [hset]
-    refine ⟨e * (dG + dI + dR + dF + 1), ?_⟩
-    refine setOf_exists_mem_NTIME (V := streamVerifier s₁) (ℓ := certLen s₁) hℓ hV
-      (C := 100 * (c ^ (dG + dI + dR + dF + 1) + 1)) fun a w hw => ?_
-    simp only [Function.comp_apply, length_encProd, encBits_apply]
-    have hrun : (encState (run (init s₁ a.length w, a))).length =
-        stateBound (init s₁ a.length w, a) := by
-      enc_len [run, foldl_step, stateBound, init, encState_apply, encNat_apply,
-        Nat.size_eq_bits_len]
-    rw [hrun]
-    simp only [stateBound, init, Nat.zero_add, encNat_apply, Nat.size_eq_bits_len, hw, certLen]
-    set N := a.length
-    set m := Nat.log 2 N
-    set S := s₁ m
-    set L := certLength m S
-    set E := dG + dI + dR + dF + 1
-    have hX : phi s₁ N = 4 * m + 4 * S + 2 * L + 2 * Nat.size N + 8 := rfl
-    set Y := phi s₁ N ^ E
-    have hX1 : 1 ≤ phi s₁ N := by rw [hX]; omega
-    have hpow : ∀ d, d ≤ E → ∀ u, u ≤ phi s₁ N → u ^ d ≤ Y := fun d hd u hu =>
-      (Nat.pow_le_pow_left hu d).trans (Nat.pow_le_pow_right hX1 hd)
-    have := hpow dG (by omega) (Nat.size N + 1) (by rw [hX]; omega)
-    have := hpow dI (by omega) (2 * Nat.size N + 1 + L + 1) (by rw [hX]; omega)
-    have := Nat.mul_le_mul_left (N + 1)
-      (hpow dR (by omega) (2 * m + 2 * S + 2 * L + 2 * Nat.size N + 5 + 1) (by rw [hX]; omega))
-    have := hpow dF (by omega) (2 * m + 2 * S + 2 * L + 2 * Nat.size N + 5 + 1) (by rw [hX]; omega)
-    have : L ≤ Y :=
-      (show L ≤ phi s₁ N by rw [hX]; omega).trans (Nat.le_self_pow (Nat.succ_ne_zero _) _)
-    have : N + 1 ≤ (N + 1) * Y := Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ hX1)
-    have : Y ≤ (N + 1) * Y := Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-    have : (N + 1) * Y ≤ (N + 1) * (c ^ E * (Nat.size N + 1) ^ (e * E)) :=
-      Nat.mul_le_mul_left (N + 1) <|
-        (Nat.pow_le_pow_left (hc N) E).trans_eq (by rw [mul_pow, ← pow_mul])
-    have : (N + 1) * (c ^ E * (Nat.size N + 1) ^ (e * E)) ≤
-        (c ^ E + 1) * ((N + 1) * (Nat.size N + 1) ^ (e * E)) :=
-      Nat.mul_left_comm (N + 1) (c ^ E) _ ▸ Nat.mul_le_mul_right _ (Nat.le_succ _)
-    rw [Nat.mul_assoc 100]
-    omega
-  have hsz : ∀ n, Nat.size n + 1 ≤ 2 * (Nat.log 2 n + 1) := fun n => by
-    have := Nat.size_le_log_two_add_one n
-    omega
-  refine ⟨K, NTIME_mono_of_le_mul_add (C := 2 ^ K) (fun n => ?_) hK⟩
-  calc (n + 1) * (Nat.size n + 1) ^ K ≤ (n + 1) * (2 * (Nat.log 2 n + 1)) ^ K :=
-        Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (hsz n) K)
-    _ = 2 ^ K * ((n + 1) * (Nat.log 2 n + 1) ^ K) := by rw [mul_pow]; ring
-    _ ≤ 2 ^ K * ((n + 1) * (Nat.log 2 n + 1) ^ K) + 2 ^ K := Nat.le_add_right _ _
+  obtain ⟨dG, hG⟩ := inO_of_polyTime
+    (f := fun n : ℕ => certLength (Nat.log 2 n) (s₁ (Nat.log 2 n)))
+    (encIn := encNat) (encOut := encUnary) (by polytime [certLength])
+  obtain ⟨dI, hI⟩ := inO_of_polyTime (f := fun q : ℕ × List Bool => init s₁ q.1 q.2)
+    (encIn := encProd encNat encBits) (encOut := encState) (by polytime [init])
+  obtain ⟨dR, hR⟩ := run_inO
+  obtain ⟨dF, hF⟩ := inO_of_polyTime (f := final) (encIn := encState) (encOut := encBool)
+    (by polytime [final])
+  obtain ⟨c, e, hc⟩ := phi_le hs₁
+  have hlen := ComputableInOWithOutput.lengthNat
+  have hfst := ComputableInOWithOutput.fst encBits encBits
+  have hV := hF.comp (hR.comp ((hI.comp
+    ((hlen.comp hfst).prod (ComputableInOWithOutput.snd encBits encBits))).prod hfst))
+  rw [show (yesSet s₁ : Set (List Bool)) =
+      {x | ∃ w : List Bool, w.length = certLen s₁ x ∧ streamVerifier s₁ (x, w) = true} from
+    Set.ext (mem_yesSet_iff s₁)]
+  refine ⟨e * (dG + dI + dR + dF + 1), setOf_exists_mem_NTIME (V := streamVerifier s₁)
+    (ℓ := certLen s₁) (hG.comp hlen) hV (C := 100 * c ^ (dG + dI + dR + dF + 1)) fun a w hw => ?_⟩
+  simp only [Function.comp_apply, length_encProd, encBits_apply]
+  have hrun : (encState (run (init s₁ a.length w, a))).length =
+      stateBound (init s₁ a.length w, a) := by
+    enc_len [run, foldl_step, stateBound, init, encState_apply, encNat_apply, Nat.size_eq_bits_len]
+  rw [hrun]
+  simp only [stateBound, init, Nat.zero_add, encNat_apply, Nat.size_eq_bits_len, hw, certLen]
+  set N := a.length
+  set L := certLength (Nat.log 2 N) (s₁ (Nat.log 2 N))
+  set B := 2 * Nat.log 2 N + 2 * s₁ (Nat.log 2 N) + 2 * L + 2 * Nat.size N + 5 + 1
+  set E := dG + dI + dR + dF + 1
+  have hX : phi s₁ N = 4 * Nat.log 2 N + 4 * s₁ (Nat.log 2 N) + 2 * L + 2 * Nat.size N + 8 := rfl
+  set Y := phi s₁ N ^ E
+  have hX1 : 1 ≤ phi s₁ N := by omega
+  have hpow (d : ℕ) (hd : d ≤ E) (u : ℕ) (hu : u ≤ phi s₁ N) : u ^ d ≤ Y :=
+    (Nat.pow_le_pow_left hu d).trans (Nat.pow_le_pow_right hX1 hd)
+  have := hpow dG (by omega) (Nat.size N + 1) (by omega)
+  have := hpow dI (by omega) (2 * Nat.size N + 1 + L + 1) (by omega)
+  have := Nat.mul_le_mul_left (N + 1) (hpow dR (by omega) B (by omega))
+  have := hpow dF (by omega) B (by omega)
+  have : L ≤ Y := (by omega : L ≤ phi s₁ N).trans (Nat.le_self_pow (Nat.succ_ne_zero _) _)
+  have : N + 1 ≤ (N + 1) * Y := Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ hX1)
+  have : Y ≤ (N + 1) * Y := Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
+  have hY : (N + 1) * Y ≤ c ^ E * ((N + 1) * (Nat.log 2 N + 1) ^ (e * E)) :=
+    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (hc N) E)).trans_eq
+      (by rw [mul_pow, ← pow_mul, mul_left_comm])
+  rw [Nat.mul_assoc 100]
+  omega
 
 end Cslib.GapMCSP

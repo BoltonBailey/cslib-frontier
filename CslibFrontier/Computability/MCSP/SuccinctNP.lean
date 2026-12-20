@@ -93,15 +93,11 @@ theorem complexity_sampleFunction_le {n : ℕ} (samples : Finset (BitString n ×
     complexity interpretation (single (sampleFunction samples)) ≤
       samples.card * (2 * n + 3) + 1 := by
   classical
-  let S : Finset (BitString n) := (samples.filter fun p => p.2 = true).image Prod.fst
-  have heq : sampleFunction samples = fun y => decide (y ∈ S) && true := by
-    funext y
-    simp [S, sampleFunction]
-  have hcard : S.card ≤ samples.card :=
-    Finset.card_image_le.trans (Finset.card_filter_le _ _)
-  rw [heq]
-  exact (complexity_mask_le (fun _ => true) S).trans
-    (Nat.add_le_add_right (Nat.mul_le_mul_right _ hcard) 1)
+  let S : Finset (BitString n) := (samples.filter (·.2 = true)).image Prod.fst
+  rw [show sampleFunction samples = fun y => decide (y ∈ S) && true from
+    funext fun y => by simp [S, sampleFunction]]
+  have hcard : S.card ≤ samples.card := Finset.card_image_le.trans (Finset.card_filter_le _ _)
+  exact (complexity_mask_le (fun _ => true) S).trans (by gcongr)
 
 /-- When `x` has no contradictory samples, `sampleFunction x.samples` agrees with every sample in
 `x.samples`. -/
@@ -110,8 +106,7 @@ theorem sampleFunction_agrees {x : Instance}
     {p : BitString x.arity × Bool} (hp : p ∈ x.samples) :
     sampleFunction x.samples p.1 = p.2 := by
   rcases p with ⟨y, _ | _⟩
-  · simp only [sampleFunction, decide_eq_false_iff_not]
-    exact fun htrue => hcons y ⟨htrue, hp⟩
+  · simpa [sampleFunction] using fun htrue => hcons y ⟨htrue, hp⟩
   · simp [sampleFunction, hp]
 
 /-- An instance is in `SuccinctMCSP` if and only if it is satisfied by a circuit of size at most
@@ -121,19 +116,14 @@ theorem mem_iff_exists_circuit_le_sampleBudget {x : Instance} :
       ∃ c : Circuit signature x.arity 1,
         c.size ≤ MCSP.sampleBudget x.arity x.samples.card x.threshold ∧
         ∀ p ∈ x.samples, c.eval interpretation p.1 0 = p.2 := by
-  constructor
-  · intro hx
-    rcases le_total x.threshold (x.samples.card * (2 * x.arity + 3) + 1) with hle | hle
-    · obtain ⟨c, hc, hp⟩ := hx
-      exact ⟨c, by rw [MCSP.sampleBudget, Nat.min_eq_left hle]; exact hc, hp⟩
-    · have hcons : ∀ y : BitString x.arity, ¬((y, true) ∈ x.samples ∧ (y, false) ∈ x.samples) :=
-        fun y ⟨ht, hf⟩ => notMem_of_mem_samples ht hf hx
-      obtain ⟨c, hc, hsize⟩ := complexity_le_iff.mp (complexity_sampleFunction_le x.samples)
-      refine ⟨c, by rw [MCSP.sampleBudget, Nat.min_eq_right hle]; exact hsize, fun p hp => ?_⟩
-      rw [Circuit.computes_single_iff.mp hc p.1]
-      exact sampleFunction_agrees hcons hp
-  · rintro ⟨c, hc, hp⟩
-    exact ⟨c, hc.trans (Nat.min_le_left _ _), hp⟩
+  refine ⟨fun hx => ?_, fun ⟨c, hc, hp⟩ => ⟨c, hc.trans (Nat.min_le_left _ _), hp⟩⟩
+  rcases le_total x.threshold (x.samples.card * (2 * x.arity + 3) + 1) with hle | hle
+  · obtain ⟨c, hc, hp⟩ := hx
+    exact ⟨c, le_min hc (hc.trans hle), hp⟩
+  · obtain ⟨c, hc, hsize⟩ := complexity_le_iff.mp (complexity_sampleFunction_le x.samples)
+    refine ⟨c, le_min (hsize.trans hle) hsize, fun p hp => ?_⟩
+    rw [Circuit.computes_single_iff.mp hc p.1]
+    exact sampleFunction_agrees (fun _ ⟨ht, hf⟩ => notMem_of_mem_samples ht hf hx) hp
 
 /-! ### Canonical sample enumeration and instance encodings -/
 
@@ -150,9 +140,8 @@ def enumSamples (n : ℕ) : List (BitString n × Bool) :=
   simp [enumSamples, List.length_flatMap]
 
 theorem nodup_enumSamples (n : ℕ) : (enumSamples n).Nodup := by
-  have hall : (enumSamples n).toFinset = Finset.univ :=
-    Finset.eq_univ_of_forall fun _ => List.mem_toFinset.mpr (mem_enumSamples _ _)
-  rw [List.nodup_iff_length_dedup_eq, ← List.card_toFinset, hall]
+  rw [List.nodup_iff_length_dedup_eq, ← List.card_toFinset,
+    Finset.eq_univ_of_forall fun _ => List.mem_toFinset.mpr (mem_enumSamples _ _)]
   simp [BitString]
 
 /-- The samples of an instance `x` listed canonically in the order of `enumSamples x.arity`, with
@@ -167,17 +156,12 @@ theorem mem_rawSamples_iff {x : Instance} {p : List Bool × Bool} :
 
 @[simp] theorem ofFn_mem_rawSamples_iff (x : Instance) (y : BitString x.arity) (b : Bool) :
     (List.ofFn y, b) ∈ rawSamples x ↔ (y, b) ∈ x.samples := by
-  rw [mem_rawSamples_iff]
-  exact ⟨fun ⟨y', hmem, heq⟩ => by obtain rfl := List.ofFn_injective heq; exact hmem,
-    fun hmem => ⟨y, hmem, rfl⟩⟩
+  simp [mem_rawSamples_iff, List.ofFn_injective.eq_iff]
 
 @[simp] theorem length_rawSamples (x : Instance) : (rawSamples x).length = x.samples.card := by
-  have hall : (enumSamples x.arity).toFinset.filter (· ∈ x.samples) = x.samples := by
-    ext p
-    simp
   have hcard := (nodup_enumSamples x.arity).card_eq_countP (P := (· ∈ x.samples))
-  rw [hall] at hcard
-  simpa [rawSamples, List.countP_eq_length_filter] using hcard.symm
+  simpa [rawSamples, List.countP_eq_length_filter, Finset.filter_mem_eq_inter,
+    Finset.eq_univ_of_forall fun _ => List.mem_toFinset.mpr (mem_enumSamples _ _)] using hcard.symm
 
 /-- Encoding of the arity and the sample list of an instance: the arity in unary (`encUnary`,
 framed) followed by the framed list (`encList`) of samples, each sample an input bit string
@@ -231,8 +215,7 @@ private theorem filter_flatMap_ofFunction {n : ℕ} (f : BooleanFunction n)
   induction l with
   | nil => rfl
   | cons y ys ih =>
-    rw [List.flatMap_cons, List.cons_append, List.cons_append, List.nil_append,
-      List.filter_cons, List.filter_cons, List.filter_cons, ih]
+    simp only [List.flatMap_cons, List.cons_append, List.nil_append, List.filter_cons, ih]
     by_cases hy : y ∈ S <;> cases hfy : f y <;> simp [hy, hfy]
 
 /-- For `Instance.ofFunction f S s`, the canonical sample enumeration `rawSamples` visits the
@@ -241,8 +224,7 @@ theorem rawSamples_ofFunction {n : ℕ} (f : BooleanFunction n)
     (S : Finset (BitString n)) (s : ℕ) :
     rawSamples (Instance.ofFunction f S s) =
       ((BitString.enum n).filter (· ∈ S)).map fun y => (List.ofFn y, f y) := by
-  unfold rawSamples Instance.ofFunction enumSamples
-  dsimp only
+  dsimp only [rawSamples, Instance.ofFunction, enumSamples]
   rw [filter_flatMap_ofFunction, List.map_map]
   rfl
 
@@ -254,46 +236,23 @@ def ofFunctionEncLength (n q s : ℕ) : ℕ :=
 
 /-- `SuccinctMCSP.ofFunctionEncLength` is monotone in the number of samples `q`. -/
 theorem ofFunctionEncLength_mono (n s : ℕ) :
-    Monotone (fun q => ofFunctionEncLength n q s) := by
-  intro q₁ q₂ hq
-  simp only [ofFunctionEncLength]
-  exact Nat.add_le_add_right (Nat.add_le_add_left (Nat.mul_le_mul_right _ hq) _) _
-
-private theorem length_encList_rawSamples_ofFunction {n : ℕ} (f : BooleanFunction n)
-    (S : Finset (BitString n)) (s : ℕ) :
-    (encList (encProd encBits encBool)
-      (rawSamples (Instance.ofFunction f S s))).length = S.card * (4 * n + 5) := by
-  have hlen : ((BitString.enum n).filter (· ∈ S)).length = S.card := by
-    have h := length_rawSamples (Instance.ofFunction f S s)
-    rwa [rawSamples_ofFunction, List.length_map, card_samples_ofFunction] at h
-  rw [rawSamples_ofFunction, length_encList, List.map_map]
-  have hconst : ((fun a => 2 * (encProd encBits encBool a).length + 1) ∘
-      fun y : BitString n => (List.ofFn y, f y)) = fun _ => 4 * n + 5 := by
-    funext y
-    enc_len [Function.comp_apply, List.length_ofFn]
-  rw [hconst, List.map_const', List.sum_replicate, smul_eq_mul, hlen]
+    Monotone (fun q => ofFunctionEncLength n q s) :=
+  fun _ _ hq => Nat.add_le_add_right (Nat.add_le_add_left (Nat.mul_le_mul_right _ hq) _) _
 
 /-- The encoded length of `Instance.ofFunction f S s` under `SuccinctMCSP.enc` depends only on the
 arity `n`, the sample count `S.card`, and the threshold `s`. -/
 @[simp] theorem length_enc_ofFunction {n : ℕ} (f : BooleanFunction n)
     (S : Finset (BitString n)) (s : ℕ) :
     (enc (Instance.ofFunction f S s)).length = ofFunctionEncLength n S.card s := by
-  rw [enc_apply, toRaw_apply, length_encProd, length_encProd,
-    length_encList_rawSamples_ofFunction]
+  have hlen : ((BitString.enum n).filter (· ∈ S)).length = S.card := by
+    simpa [rawSamples_ofFunction] using length_rawSamples (Instance.ofFunction f S s)
+  have hconst : ((fun a => 2 * (encProd encBits encBool a).length + 1) ∘
+      fun y : BitString n => (List.ofFn y, f y)) = fun _ => 4 * n + 5 :=
+    funext fun _ => by enc_len [Function.comp_apply, List.length_ofFn]
+  rw [enc_apply, toRaw_apply, length_encProd, length_encProd, rawSamples_ofFunction,
+    length_encList, List.map_map, hconst, List.map_const', List.sum_replicate, smul_eq_mul, hlen]
   simp only [Instance.ofFunction, encUnary_apply, List.length_replicate, ofFunctionEncLength]
   ring
-
-private theorem card_samples_le_length_encList (x : Instance) :
-    x.samples.card ≤ (encList (encProd encBits encBool) (rawSamples x)).length := by
-  simp
-
-private theorem arity_and_card_le_length_enc_of_encT (encT : ℕ ↪ List Bool) (x : Instance) :
-    x.arity ≤
-        (encProd encArityAndSamples encT (toRaw x)).length ∧
-      x.samples.card ≤
-        (encProd encArityAndSamples encT (toRaw x)).length := by
-  have hcard := card_samples_le_length_encList x
-  enc_len [toRaw_apply]
 
 /-! ### Verifier and correctness -/
 
@@ -314,22 +273,13 @@ theorem verifier_eq (x : Instance) (w : List Bool) :
         x.arity (MCSP.sampleBudget x.arity x.samples.card x.threshold) w := by
   simp [verifier, rawVerifier, toRaw_apply]
 
-private theorem certLength_le_enc_of_encT (encT : ℕ ↪ List Bool) (x : Instance) :
-    certLength x.arity (MCSP.sampleBudget x.arity x.samples.card x.threshold) ≤
-      MCSP.certPolynomial.eval
-        (encProd encArityAndSamples encT (toRaw x)).length := by
-  obtain ⟨hn, hcard⟩ := arity_and_card_le_length_enc_of_encT encT x
-  exact MCSP.certLength_sampleBudget_le hn hcard
-
 /-- **Soundness of the verifier.** An instance with an accepted certificate, of any length, is in
 `SuccinctMCSP`. -/
 theorem mem_of_verifier_eq_true {x : Instance} {w : List Bool} (hw : verifier (x, w) = true) :
     x ∈ SuccinctMCSP := by
-  rw [verifier_eq] at hw
-  obtain ⟨c, hcS, hall⟩ := MCSP.exists_circuit_of_checkCertificateOn hw
-  refine ⟨c, hcS.trans (Nat.min_le_left _ _), fun p hp => ?_⟩
-  simpa using hall (List.ofFn p.1, p.2)
-    ((ofFn_mem_rawSamples_iff x p.1 p.2).mpr hp) p.1 rfl
+  obtain ⟨c, hcS, hall⟩ := MCSP.exists_circuit_of_checkCertificateOn (verifier_eq x w ▸ hw)
+  exact ⟨c, hcS.trans (Nat.min_le_left _ _), fun p hp => by
+    simpa using hall (List.ofFn p.1, p.2) ((ofFn_mem_rawSamples_iff x p.1 p.2).mpr hp) p.1 rfl⟩
 
 /-- **Completeness of the verifier.** Every instance in `SuccinctMCSP` has a certificate of length
 `certLength x.arity (MCSP.sampleBudget x.arity x.samples.card x.threshold)` that is accepted
@@ -344,23 +294,29 @@ theorem exists_verifier_append {x : Instance} (hx : x ∈ SuccinctMCSP) :
   obtain ⟨y, hy, heq⟩ := mem_rawSamples_iff.mp hp
   exact ⟨y, heq.symm, by simp [hagree (y, p.2) hy]⟩
 
+private theorem isVerifier_of_encT (encT : ℕ ↪ List Bool) (a : Instance) :
+    a ∈ SuccinctMCSP ↔
+      ∃ w : List Bool,
+        w.length = MCSP.certPolynomial.eval
+          ((toRaw.trans (encProd encArityAndSamples encT)) a).length ∧
+        verifier (a, w) = true := by
+  refine mem_iff_exists_certificate_of_padding (fun x w _ hw => mem_of_verifier_eq_true hw)
+    (fun x hx => ?_) a
+  obtain ⟨u, hu, hV⟩ := exists_verifier_append hx
+  have hcard : x.samples.card ≤ (encList (encProd encBits encBool) (rawSamples x)).length := by simp
+  exact ⟨u, hu ▸ MCSP.certLength_sampleBudget_le (by enc_len [Function.Embedding.trans_apply,
+    toRaw_apply]) (by enc_len [Function.Embedding.trans_apply, toRaw_apply]), fun _ => hV _⟩
+
 /-- `SuccinctMCSP.verifier` verifies `SuccinctMCSP` under `enc` (unary threshold). -/
 theorem isVerifier : ∀ a, a ∈ SuccinctMCSP ↔
     ∃ w : List Bool, w.length = MCSP.certPolynomial.eval (enc a).length ∧ verifier (a, w) = true :=
-    by
-  refine mem_iff_exists_certificate_of_padding (fun x w _ hw => mem_of_verifier_eq_true hw)
-    fun x hx => ?_
-  obtain ⟨u, hu, hV⟩ := exists_verifier_append hx
-  exact ⟨u, hu ▸ certLength_le_enc_of_encT encUnary x, fun k => hV _⟩
+  isVerifier_of_encT encUnary
 
 /-- `SuccinctMCSP.verifier` verifies `SuccinctMCSP` under `encBinary` (binary threshold). -/
 theorem isVerifier_encBinary : ∀ a, a ∈ SuccinctMCSP ↔
     ∃ w : List Bool, w.length = MCSP.certPolynomial.eval (encBinary a).length ∧
-    verifier (a, w) = true := by
-  refine mem_iff_exists_certificate_of_padding (fun x w _ hw => mem_of_verifier_eq_true hw)
-    fun x hx => ?_
-  obtain ⟨u, hu, hV⟩ := exists_verifier_append hx
-  exact ⟨u, hu ▸ certLength_le_enc_of_encT encNat x, fun k => hV _⟩
+    verifier (a, w) = true :=
+  isVerifier_of_encT encNat
 
 /-! ### Polynomial time -/
 
@@ -371,17 +327,13 @@ theorem computableInPolyTime_rawVerifier :
         (encProd encArityAndSamples encNat)
         encBits)
       encBool := by
-  let encIn := encProd (encProd encArityAndSamples encNat) encBits
-  have hS := MCSP.computableInPolyTime_sampleBudget (encIn := encIn)
-    (m := fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool => r.1.1.1)
-    (t := fun r => r.1.1.2.length) (s := fun r => r.1.2)
-    (by polytime) (by polytime) (by polytime)
   change ComputableInPolyTime
     (fun r : ((ℕ × List (List Bool × Bool)) × ℕ) × List Bool =>
       MCSP.checkCertificateOn r.1.1.2 Prod.fst (fun p out => out == p.2)
         r.1.1.1 (MCSP.sampleBudget r.1.1.1 r.1.1.2.length r.1.2) r.2) _ _
-  exact MCSP.computableInPolyTime_checkCertificateOn (by polytime) hS (by polytime)
-    (by polytime) (by polytime) (by polytime)
+  exact MCSP.computableInPolyTime_checkCertificateOn (by polytime)
+    (MCSP.computableInPolyTime_sampleBudget (by polytime) (by polytime) (by polytime))
+    (by polytime) (by polytime) (by polytime) (by polytime)
 
 /-- The `SuccinctMCSP` verifier is computable in polynomial time under `encBinary`. -/
 theorem computableInPolyTime_verifier_encBinary :

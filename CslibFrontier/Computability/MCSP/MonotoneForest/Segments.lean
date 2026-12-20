@@ -660,18 +660,17 @@ private theorem other_req_of_cut_path {p : Program signature n g} {root : Wire n
     (hNotC : k ∉ CutGate p root) (a : Fin (signature.Arity (p.lines k).op)) :
     ((p.lines k).wires a, !b) ∈ reqCorner p root (!b) k := by
   have hbf := not_badFlip_of_not_cutGate hNotC
-  have hnb := (not_s0_s1_of_not_badFlip hbf).1
   cases b
   · rcases four_way_of_not_badFlip h0 h1 hbf with hDA | hDO | hPA | hPO
     · exact (hNotN ((needCorner_eq_cornerValue h0 hDA.2.1).symm ▸ hDA.2.1)).elim
     · exact (hNotN ((needCorner_eq_cornerValue h0 hDO.2.1).symm ▸ hDO.2.1)).elim
-    · exact (pureAND1_children h1 hnb hPA a).1
+    · exact (pureAND1_children h1 hPA a).1
     · exact (hNotN ((needCorner_eq_cornerValue h0 hPO.2.1).symm ▸ hPO.2.1)).elim
   · rcases four_way_of_not_badFlip h0 h1 hbf with hDA | hDO | hPA | hPO
     · exact (hNotN ((needCorner_eq_cornerValue h1 hDA.2.2).symm ▸ hDA.2.2)).elim
     · exact (hNotN ((needCorner_eq_cornerValue h1 hDO.2.2).symm ▸ hDO.2.2)).elim
     · exact (hNotN ((needCorner_eq_cornerValue h1 hPA.2.2).symm ▸ hPA.2.2)).elim
-    · exact (pureOR0_children h0 hnb hPO a).1
+    · exact (pureOR0_children h0 hPO a).1
 
 private theorem reachesCut_to_cleanPath {p : Program signature n g} {root : Wire n g} {b : Bool}
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
