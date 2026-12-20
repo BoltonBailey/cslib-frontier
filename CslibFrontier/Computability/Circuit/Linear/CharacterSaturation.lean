@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Linear.FourierBlock
 public import CslibFrontier.Computability.Circuit.Linear.FourierSpectralPlane
-import CslibFrontier.Foundations.Geometry.BehrendFreeMeanWidth
-import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.DiagonalCopying
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Minkowski
 import Mathlib.Analysis.Convex.Cone.Extension
+import Mathlib.Analysis.InnerProductSpace.Dual
 
 /-!
 # Rectangle saturation for finite abelian character tables
@@ -37,7 +37,7 @@ The proof follows [OpenAI2026FiniteFourier]:
 4. Hahn–Banach force lifting, diameter-disk geometry, and long-move asymptotics saturate the
    common-label upper bound on every rectangle (`fourier_rectanglePrice`).
 5. Exact rectangle diagonal width `S.delta (univ.image (rectangleSites L W)) = L + W` follows
-   directly from `Cslib.Geometry.add_segment_of_submodular` (`delta_rectangleSites`).
+   directly from `SpectralSpace.delta_image_add_zero_pair` (`delta_rectangleSites`).
 
 ## Main definitions
 
@@ -225,13 +225,11 @@ theorem delta_rectangleSites {K : Type*} [Field K] [Infinite K]
       · exact ⟨3, h3.symm⟩
       · exact ⟨1, h1.symm⟩
   rw [hcorners]
-  have hseg := Cslib.Geometry.add_segment_of_submodular S.delta
-    (delta_translate_of_homogeneous_convex S hhom hconv)
-    (fun _ _ _ hsub => S.delta_mono hsub)
-    (fun A B _ _ => delta_add_le_of_homogeneous_convex S hhom hconv A B)
-    S.delta_pair
-    (fun _ _ hinter => S.delta_submod_of_infinite hinter)
-    (insert_nonempty pA {pB}) v
+  have hadd := delta_add_le_of_homogeneous_convex S hhom hconv
+  have hseg := S.delta_image_add_zero_pair id
+    (fun {F G} _ _ => by simpa only [image_id] using hadd F G)
+    isometry_id (insert_nonempty pA {pB}) v
+  simp only [image_id] at hseg
   rw [hseg, S.delta_pair]
   have hdist : dist pA pB = W := by
     simp [pA, pB, plane_dist_xy, show -W / 2 - W / 2 = -W by ring, Real.sqrt_sq hW]
