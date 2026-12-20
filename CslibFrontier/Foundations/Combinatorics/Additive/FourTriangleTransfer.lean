@@ -60,14 +60,6 @@ private def view (x : Fin 3 → E → X) (q : E → L) (v : Fin 3) (e : E) := (x
 private def size (x : Fin 3 → E → X) (q : E → L) (K : Finset E) (v : Fin 3) :=
   #(K.image (view x q v))
 
-private theorem bound_union {α β : Type*} [DecidableEq β]
-    (F : Finset α) (g : α → Finset β) (u b : ℕ)
-    (h : ∀ K ∈ F, #(g K) * u ≤ b) :
-    #(F.biUnion g) * u ≤ #F * b := by
-  refine (Nat.mul_le_mul_right _ card_biUnion_le).trans ?_
-  rw [sum_mul]
-  simpa using sum_le_sum h
-
 variable [DecidableEq E]
 
 private def low (x : Fin 3 → E → X) (q : E → L) (J : Finset E)
@@ -89,24 +81,17 @@ private theorem forced (x : Fin 3 → E → X) (q : E → L) (J K : Finset E) (h
     (i : Fin 3 → E) (hi : ∀ v, i v ∈ J) (a : E) (ha : a ∈ K)
     (hx : ∀ v, x v (i v) = x v a) (hl : ∀ v, q a ∉ low x q J v (i v) K) :
     ∀ v, size x q J v = size x q K v ∧ q (i v) = q a := by
-  have hh (v) (h : size x q K v ≤ size x q J v) : q (i v) = q a := by
-    by_contra hne
-    apply hl v
+  have hh (v) (h : size x q K v ≤ size x q J v) : q (i v) = q a := by_contra fun hne => hl v <| by
     rw [low, ite_eq_left h]
-    exact mem_erase.mpr ⟨Ne.symm hne, mem_image.mpr
-      ⟨a, mem_filter.mpr ⟨ha, (hx v).symm⟩, rfl⟩⟩
-  have he (v) (h : size x q K v ≤ size x q J v) :=
-    eq v _ (hi v) _ ha (hx v) (hh v h)
-  have hle (v) : size x q J v ≤ size x q K v := by
-    rcases le_total (size x q K v) (size x q J v) with h | h
-    · exact (he v h).le
-    · exact h
+    exact mem_erase.mpr ⟨Ne.symm hne, mem_image.mpr ⟨a, mem_filter.mpr ⟨ha, (hx v).symm⟩, rfl⟩⟩
+  have hle (v) : size x q J v ≤ size x q K v :=
+    (le_total (size x q K v) _).elim (fun h => (eq v _ (hi v) _ ha (hx v) (hh v h)).le) id
   intro v
   have h : size x q K v ≤ size x q J v := by
     by_contra! h
-    exact (not_lt_of_ge hm) (prod_lt_prod₀ (fun _ _ => card_pos.mpr (hj.image _))
-      (fun a _ => hle a) ⟨v, mem_univ _, h⟩)
-  exact ⟨he v h, hh v h⟩
+    exact hm.not_gt <|
+      prod_lt_prod₀ (fun _ _ => card_pos.mpr (hj.image _)) (fun a _ => hle a) ⟨v, mem_univ _, h⟩
+  exact ⟨eq v _ (hi v) _ ha (hx v) (hh v h), hh v h⟩
 
 omit [DecidableEq E] in
 /-- Given a maximizing cell, choose two lists per edge and color. The first rules out
@@ -133,41 +118,32 @@ private theorem isolation_lists (x : Fin 3 → E → X) (q : E → L) (F : Finse
           (∀ v, a ∉ B v (i v) → i v = a) := by
   classical
   refine ⟨fun v i => F.biUnion (low x q J v i), fun v i => F.biUnion (high x q J v i),
-    ?_, ?_⟩
-  · intro v i
-    refine ⟨?_, ?_, bound_union _ _ _ _ ?_, bound_union _ _ _ _ ?_⟩
-    · intro h
-      obtain ⟨K, _, hk⟩ := mem_biUnion.mp h
-      unfold low at hk
-      split at hk <;> simp_all only [notMem_erase, notMem_empty]
-    · intro h
-      obtain ⟨K, _, hk⟩ := mem_biUnion.mp h
-      unfold high at hk
-      split at hk <;> simp_all only [notMem_erase, notMem_empty]
-    · intro K hk
-      unfold low
-      split
-      · exact (Nat.mul_le_mul_right _ (card_erase_le)).trans ((hl K hk v i).trans (by assumption))
-      · simp
-    · intro K hk
-      unfold high
-      split
-      next he =>
-        change _ * size x q J v ≤ _
-        rw [he.2]
-        exact (Nat.mul_le_mul_right _ card_erase_le).trans ((hh K hk v i).trans he.1)
-      · simp
-  intro K hk a ha i hi hx h
-  have hv := forced x q J K hn (hm K hk).1 (hc J hj K hk) i hi a ha hx
-    (fun v h' => h v (mem_biUnion.mpr ⟨K, hk, h'⟩))
-  have hsize := (hm K hk).2 fun v => (hv v).1
-  refine ⟨fun v => (hv v).2, fun v he => ?_⟩
-  by_contra hne
-  apply he
-  refine mem_biUnion.mpr ⟨K, hk, ?_⟩
-  rw [high, ite_eq_left (And.intro hsize (hv v).1)]
-  exact mem_erase.mpr ⟨Ne.symm hne, mem_filter.mpr ⟨ha,
-    Prod.ext (hx v).symm (hv v).2.symm⟩⟩
+    fun v i => ⟨?_, ?_, GreedySumset.card_biUnion_mul_le _ _ _ _ fun K hk => ?_,
+      GreedySumset.card_biUnion_mul_le _ _ _ _ fun K hk => ?_⟩, fun K hk a ha i hi hx h => ?_⟩
+  · intro h
+    obtain ⟨K, _, hk⟩ := mem_biUnion.mp h
+    unfold low at hk
+    split at hk <;> simp_all only [notMem_erase, notMem_empty]
+  · intro h
+    obtain ⟨K, _, hk⟩ := mem_biUnion.mp h
+    unfold high at hk
+    split at hk <;> simp_all only [notMem_erase, notMem_empty]
+  · unfold low
+    split
+    · exact (Nat.mul_le_mul_right _ card_erase_le).trans ((hl K hk v i).trans ‹_›)
+    · simp
+  · unfold high
+    split
+    next he =>
+      change _ * size x q J v ≤ _
+      rw [he.2]
+      exact (Nat.mul_le_mul_right _ card_erase_le).trans ((hh K hk v i).trans he.1)
+    · simp
+  · have hv := forced x q J K hn (hm K hk).1 (hc J hj K hk) i hi a ha hx
+      (fun v h' => h v (mem_biUnion.mpr ⟨K, hk, h'⟩))
+    refine ⟨fun v => (hv v).2, fun v he => by_contra fun hne => he (mem_biUnion.mpr ⟨K, hk, ?_⟩)⟩
+    rw [high, ite_eq_left ⟨(hm K hk).2 fun v => (hv v).1, (hv v).1⟩]
+    exact mem_erase.mpr ⟨Ne.symm hne, mem_filter.mpr ⟨ha, Prod.ext (hx v).symm (hv v).2.symm⟩⟩
 
 omit [DecidableEq X] [DecidableEq L] [DecidableEq E] in
 /-- A template on the upper digits converts label isolation to an induced matching.
@@ -190,20 +166,13 @@ private theorem pack {H : Type*} [AddCommGroup H] {R : Type*}
     (a : E) (i : Fin 3 → E) (hs : ∀ v, i v ∈ S) (hx : ∀ v, x v (i v) = x v a) :
     ∀ v, i v = a := by
   obtain ⟨hq, he⟩ := hi a i (fun v => hS (hs v)) hx (hl a i hs hx)
-  have h (v) : d (q a) v (x v a) = y v (c (i v)) := by
-    rw [← hx v, ← hq v]
-    exact hc _ (hs v) v
-  have hz := hd a
-  rw [h 0, h 1, h 2] at hz
-  obtain ⟨h01, h12⟩ := ht _ _ _ hz
+  have h (v) : d (q a) v (x v a) = y v (c (i v)) := by rw [← hx v, ← hq v]; exact hc _ (hs v) v
+  obtain ⟨h01, h12⟩ := ht _ _ _ (by simpa only [h] using hd a)
   have h0 (v : Fin 3) : c (i v) = c (i 0) := by
     fin_cases v
     exacts [rfl, h01.symm, (h01.trans h12).symm]
-  intro v
-  apply he v
-  intro hm
-  apply hh a i hs hx v hm (hq v)
-  rw [hc _ (hs v), h (v + 1), h0 v, h0 (v + 1)]
+  exact fun v => he v fun hm => hh a i hs hx v hm (hq v) (by
+    rw [hc _ (hs v), h (v + 1), h0 v, h0 (v + 1)])
 
 /-- Correcting the third high digit by the sum of parities divided by two removes
 the carry on a zero-sum triple. -/
@@ -228,43 +197,38 @@ public theorem translate_template {H R : Type*} [AddCommGroup H] [Fintype H]
   classical
   let L (i : E) := univ.image fun j => (f 0 i - y 0 j, f 1 i - y 1 j)
   let U (z : H × H) := S.filter fun i => z ∈ L i
-  have hl (i) : #(L i) = Fintype.card R := by
-    unfold L
-    rw [card_image_of_injective, card_univ]
-    intro j k e
-    have h : y 0 j = y 0 k := sub_right_injective (congrArg Prod.fst e)
-    exact ((ht j k k).mp (by rw [h]; exact (ht k k k).mpr ⟨rfl, rfl⟩)).1
+  have hl (i) : #(L i) = Fintype.card R := (card_image_of_injective _ fun j k e =>
+    ((ht j k k).mp (by
+      rw [sub_right_injective (congrArg Prod.fst e)]
+      exact (ht k k k).mpr ⟨rfl, rfl⟩)).1).trans card_univ
   obtain ⟨z, _, hmax⟩ := univ.exists_max_image (fun z => #(U z)) univ_nonempty
-  refine ⟨U z, filter_subset _ _, ?_, ?_⟩
-  · have h := sum_le_sum hmax
-    rw [sum_const, card_univ, Fintype.card_prod, smul_eq_mul, mul_comm _ #(U z), ← sq] at h
-    refine le_trans (le_of_eq ?_) h
-    simp only [U, card_filter]
-    rw [sum_comm]
-    simp [hl]
-  have hz : ∀ i, ∃ r, i ∈ U z → (f 0 i - y 0 r, f 1 i - y 1 r) = z := by
-    intro i
+  have hz (i) : ∃ r, i ∈ U z → (f 0 i - y 0 r, f 1 i - y 1 r) = z := by
     by_cases hi : i ∈ U z
     · obtain ⟨r, _, h⟩ := mem_image.mp (mem_filter.mp hi).2
       exact ⟨r, fun _ => h⟩
-    exact ⟨Classical.arbitrary R, fun h => (hi h).elim⟩
+    · exact ⟨Classical.arbitrary R, fun h => (hi h).elim⟩
   choose c hc using hz
   let g (v : Fin 3) (r : R) := y v r + if v = 0 then z.1 else if v = 1 then z.2 else -(z.1 + z.2)
   have hg (i j k) : g 0 i + g 1 j + g 2 k = y 0 i + y 1 j + y 2 k := by
     simp only [g, show (1 : Fin 3) ≠ 0 by decide, show (2 : Fin 3) ≠ 0 by decide,
       show (2 : Fin 3) ≠ 1 by decide, ↓reduceIte]
     abel
-  refine ⟨g, c, fun i j k h => (ht i j k).mp ((hg i j k).symm.trans h), ?_⟩
-  intro i hi v
-  obtain ⟨a, b⟩ := Prod.mk.inj (hc i hi)
-  have h0 : f 0 i = g 0 (c i) := by simp [g, ← a]
-  have h1 : f 1 i = g 1 (c i) := by simp [g, ← b]
-  rcases (show v = 0 ∨ v = 1 ∨ v = 2 by omega) with rfl | rfl | rfl
-  · exact h0
-  · exact h1
-  have e := hf i
-  rw [h0, h1] at e
-  exact add_left_cancel (e.trans ((hg _ _ _).trans ((ht _ _ _).mpr ⟨rfl, rfl⟩)).symm)
+  refine ⟨U z, filter_subset _ _, ?_, g, c, fun i j k h => (ht i j k).mp ((hg i j k).symm.trans h),
+    fun i hi v => ?_⟩
+  · have h := sum_le_sum hmax
+    rw [sum_const, card_univ, Fintype.card_prod, smul_eq_mul, mul_comm _ #(U z), ← sq] at h
+    refine le_trans (le_of_eq ?_) h
+    simp only [U, card_filter]
+    rw [sum_comm]
+    simp [hl]
+  · obtain ⟨a, b⟩ := Prod.mk.inj (hc i hi)
+    have h0 : f 0 i = g 0 (c i) := by simp [g, ← a]
+    have h1 : f 1 i = g 1 (c i) := by simp [g, ← b]
+    rcases (show v = 0 ∨ v = 1 ∨ v = 2 by omega) with rfl | rfl | rfl
+    · exact h0
+    · exact h1
+    · exact add_left_cancel ((h0 ▸ h1 ▸ hf i).trans
+        ((hg _ _ _).trans ((ht _ _ _).mpr ⟨rfl, rfl⟩)).symm)
 
 omit [DecidableEq X] [DecidableEq L] [DecidableEq E] in
 /-- Extract an induced family using any finite induced template on the corrected digits.
@@ -316,15 +280,13 @@ private theorem uniform_fibers {E X L : Type*} [DecidableEq E] [DecidableEq X] [
     intro J hJ K hK i hi a ha ex eq b hb
     obtain ⟨j, hj, rfl⟩ := mem_image.mp hb
     obtain ⟨f, g, d, rfl, hx, hq, hf⟩ := rot J hJ i hi j hj
-    refine mem_image.mpr ⟨f a, (hf K hK) ▸ mem_image_of_mem f ha, ?_⟩
-    simp only [p, hx, hq, ex, eq]
-  refine ⟨?_, ?_, ?_⟩
-  · intro J hJ K hK i hi a ha ex eq
-    exact congrArg card (Subset.antisymm (hincl J hJ K hK i hi a ha ex eq)
-      (hincl K hK J hJ a ha i hi ex.symm eq.symm))
-  · intro K hK i
-    by_cases h : x i ∈ K.image x
-    · obtain ⟨a, ha, he⟩ := mem_image.mp h
+    exact mem_image.mpr ⟨f a, (hf K hK) ▸ mem_image_of_mem f ha, by simp only [p, hx, hq, ex, eq]⟩
+  refine ⟨fun J hJ K hK i hi a ha ex eq => congrArg card (Subset.antisymm
+      (hincl J hJ K hK i hi a ha ex eq) (hincl K hK J hJ a ha i hi ex.symm eq.symm)),
+    fun K hK i => ?_, fun K hK i => ?_⟩
+  · rcases (K.filter fun a => x a = x i).eq_empty_or_nonempty with hem | ⟨a, ha⟩
+    · simp [hem]
+    · obtain ⟨ha, he⟩ := mem_filter.mp ha
       have hp : (K.image p).image Prod.fst = K.image x := by rw [image_image]; rfl
       rw [← hu K hK, ← hp]
       apply mul_card_image_le_card
@@ -332,35 +294,24 @@ private theorem uniform_fibers {E X L : Type*} [DecidableEq E] [DecidableEq X] [
       rw [hp] at hb
       obtain ⟨j, hj, rfl⟩ := mem_image.mp hb
       obtain ⟨f, g, d, rfl, hx, hq, hf⟩ := rot K hK a ha j hj
-      refine card_le_card_of_injOn (fun z => (x (f a), d z)) ?_
+      refine card_le_card_of_injOn (fun z => (x (f a), d z)) (fun z hz => ?_)
         (fun _ _ _ _ h => d.injective (congrArg Prod.snd h))
-      intro z hz
       obtain ⟨c, hc, rfl⟩ := mem_image.mp hz
       obtain ⟨hc, hy⟩ := mem_filter.mp hc
-      refine mem_filter.mpr ⟨mem_image.mpr ⟨f c, (hf K hK) ▸ mem_image_of_mem f hc, ?_⟩, rfl⟩
-      simp only [p, hx, hq, he, hy]
-    · have hem : (K.filter fun a => x a = x i) = ∅ :=
-        eq_empty_iff_forall_notMem.mpr fun a ha =>
-          h (mem_image.mpr ⟨a, mem_filter.mp ha⟩)
+      exact mem_filter.mpr ⟨mem_image.mpr ⟨f c, (hf K hK) ▸ mem_image_of_mem f hc,
+        by simp only [p, hx, hq, he, hy]⟩, rfl⟩
+  · rcases (K.filter fun a => p a = p i).eq_empty_or_nonempty with hem | ⟨a, ha⟩
+    · change #(K.filter fun a => p a = p i) * _ ≤ _
       simp [hem]
-  · intro K hK i
-    by_cases h : p i ∈ K.image p
-    · obtain ⟨a, ha, he⟩ := mem_image.mp h
+    · obtain ⟨ha, he⟩ := mem_filter.mp ha
       apply mul_card_image_le_card
       intro b hb
       obtain ⟨j, hj, rfl⟩ := mem_image.mp hb
       obtain ⟨f, g, d, rfl, hx, hq, hf⟩ := rot K hK a ha j hj
-      refine card_le_card_of_injOn f ?_ f.injective.injOn
-      intro c hc
+      refine card_le_card_of_injOn f (fun c hc => ?_) f.injective.injOn
       obtain ⟨hc, hy⟩ := mem_filter.mp hc
-      refine mem_filter.mpr ⟨(hf K hK) ▸ mem_image_of_mem f hc, ?_⟩
       have e := Prod.mk.inj (hy.trans he.symm)
-      simp only [hx, hq, e.1, e.2]
-    · have hem : (K.filter fun a => p a = p i) = ∅ :=
-        eq_empty_iff_forall_notMem.mpr fun a ha =>
-          h (mem_image.mpr ⟨a, mem_filter.mp ha⟩)
-      change #(K.filter fun a => p a = p i) * _ ≤ _
-      simp [hem]
+      exact mem_filter.mpr ⟨(hf K hK) ▸ mem_image_of_mem f hc, by simp only [hx, hq, e.1, e.2]⟩
 
 end
 
@@ -390,10 +341,7 @@ private theorem mix_injective (M : Fin n → Fin n → R) : Function.Injective (
   by_contra hn
   obtain ⟨j, hj, he⟩ := lastDiff v w hn
   have e := congrFun h j
-  unfold mix at e
-  have hs : (∑ i ∈ Ioi j, M j i * v i) = ∑ i ∈ Ioi j, M j i * w i :=
-    sum_congr rfl fun i hi => by rw [he i (mem_Ioi.mp hi)]
-  rw [hs] at e
+  rw [mix, mix, sum_congr rfl fun i hi => by rw [he i (mem_Ioi.mp hi)]] at e
   exact hj (add_right_cancel e)
 
 /-- The transform is additive over any commutative ring. -/
@@ -422,32 +370,25 @@ private theorem prefix_collision (v : Fin n → ZMod p) (hv : v ≠ 0) (hk : k �
   obtain ⟨j, hj, he⟩ := lastDiff v 0 hv
   change v j ≠ 0 at hj
   by_cases h : k ≤ j.val
-  · let T := (univ : Finset (Fin k → ZMod p))
-    have ht : #T = p ^ k := by simp [T, ZMod.card]
+  · have ht : #(univ : Finset (Fin k → ZMod p)) = p ^ k := by simp [ZMod.card]
     rw [← ht, ← card_product, ← card_univ]
-    let f (z : (Fin n → Fin n → ZMod p) × (Fin k → ZMod p)) := z.1 + mask j z.2
-    have hf (M u) (hM : M ∈ S) (a : Fin k) : mix (f (M, u)) v (a.castLE hk) = u a * v j := by
+    have hf (M u) (hM : M ∈ S) (a : Fin k) : mix (M + mask j u) v (a.castLE hk) = u a * v j := by
       have h0 := (mem_filter.mp hM).2 a
       have eq := read_mask j u v h a
-      simp only [mix, f, Pi.add_apply, add_mul, sum_add_distrib] at eq h0 ⊢
+      simp only [mix, Pi.add_apply, add_mul, sum_add_distrib] at eq h0 ⊢
       rw [← add_assoc, h0, zero_add]
       exact add_left_cancel eq
-    refine card_le_card_of_injOn f (fun _ _ => mem_univ _) ?_
+    refine card_le_card_of_injOn (fun z => z.1 + mask j z.2) (fun _ _ => mem_univ _) ?_
     rintro ⟨M, u⟩ hM ⟨N, w⟩ hN e
-    have hu : u = w := by
-      funext i
-      apply mul_right_cancel₀ hj
+    dsimp only at e
+    have hu : u = w := funext fun i => mul_right_cancel₀ hj <| by
       rw [← hf M u (mem_product.mp hM).1 i, ← hf N w (mem_product.mp hN).1 i, e]
     subst w
     exact Prod.ext (add_right_cancel e) rfl
-  · have hs : S = ∅ := by
-      apply eq_empty_iff_forall_notMem.mpr
-      intro M hM
+  · have hs : S = ∅ := eq_empty_iff_forall_notMem.mpr fun M hM => hj <| by
       have e : mix M v j = 0 := (mem_filter.mp hM).2 ⟨j.val, by omega⟩
-      unfold mix at e
-      rw [sum_eq_zero (fun i hi => by rw [he i (mem_Ioi.mp hi), Pi.zero_apply, mul_zero]),
+      rwa [mix, sum_eq_zero fun i hi => by rw [he i (mem_Ioi.mp hi), Pi.zero_apply, mul_zero],
         add_zero] at e
-      exact hj e
     change #S * p ^ k ≤ _
     simp [hs]
 
@@ -606,14 +547,14 @@ private theorem one_list {Y Z W : Type*} [DecidableEq W] (L : Finset Y)
   rcases hl with hl | hl
   · let S := L.filter fun i => p (y i)
     let f (i : Y) := univ.filter fun M : Seed n => h M t = h M (y i)
-    refine ⟨S.biUnion f, ?_, fun M hm i hi hp he => hm (mem_biUnion.mpr
-      ⟨i, mem_filter.mpr ⟨hi, hp⟩, mem_filter.mpr ⟨mem_univ _, he⟩⟩)⟩
-    have ht : #(S.biUnion f) * 2 ^ a ≤ #L * Fintype.card (Seed n) := by
-      exact (bound_union S f _ _ (fun i hi => hs _ (mem_filter.mp hi).2)).trans
-        (Nat.mul_le_mul_right _ (card_filter_le _ _))
-    refine Nat.le_of_mul_le_mul_right ?_ (show 0 < 2 ^ a from Nat.pow_pos (by decide))
+    refine ⟨S.biUnion f, Nat.le_of_mul_le_mul_right ?_ (Nat.pow_pos (by decide : 0 < 2) (n := a)),
+      fun M hm i hi hp he => hm (mem_biUnion.mpr
+        ⟨i, mem_filter.mpr ⟨hi, hp⟩, mem_filter.mpr ⟨mem_univ _, he⟩⟩)⟩
     rw [mul_assoc, mul_comm (Fintype.card _)]
-    exact (Nat.mul_le_mul_left 12 ht).trans (by rw [← mul_assoc]; exact Nat.mul_le_mul_right _ hl)
+    exact (Nat.mul_le_mul_left 12
+      ((GreedySumset.card_biUnion_mul_le S f _ _ fun i hi => hs _ (mem_filter.mp hi).2).trans
+        (Nat.mul_le_mul_right _ (card_filter_le _ _)))).trans
+      ((mul_assoc ..).symm.trans_le (Nat.mul_le_mul_right _ hl))
   · exact ⟨∅, by simp, fun M _ i _ hp => hf hl _ hp M⟩
 
 /-- At least half of the marks can simultaneously separate the competing labels
@@ -630,43 +571,28 @@ private theorem separate (ha : a ≤ n) (hb : b ≤ n)
         (∀ e ∈ B v i, lo (x (v + 1) i) = lo (x (v + 1) e) → x (v + 1) i ≠ x (v + 1) e →
           pref hb (up (travel M (x (v + 1) i))) ≠ pref hb (up (travel M (x (v + 1) e)))) := by
   classical
-  have low (i : J) (v : Fin 3) := one_list (A v i) (fun q => q (v + 1))
+  choose D hd hd' using fun (i : J) (v : Fin 3) => one_list (A v i) (fun q => q (v + 1))
     (fun w => lo (x (v + 1) i) ≠ w) (fun M w => pref ha (mix M w)) (lo (x (v + 1) i))
-    (fun w h => low_bound ha _ w h) (by
-      intro e w h M
-      subst a
-      exact low_full _ _ h M) (hl v i)
-  have high (i : J) (v : Fin 3) := one_list (B v i) (x (v + 1))
+    (fun w h => low_bound ha _ w h) (fun e w h M => e ▸ low_full _ _ h M) (hl v i)
+  choose H he he' using fun (i : J) (v : Fin 3) => one_list (B v i) (x (v + 1))
     (fun w => lo (x (v + 1) i) = lo w ∧ x (v + 1) i ≠ w)
     (fun M w => pref hb (up (travel M w))) (x (v + 1) i)
-    (fun w h => high_bound hb _ w h.1 h.2) (by
-      intro e w h M
-      subst b
-      exact high_full _ _ h.1 h.2 M) (hh v i)
-  choose D hd hd' using low
-  choose H he he' using high
+    (fun w h => high_bound hb _ w h.1 h.2) (fun e w h M => e ▸ high_full _ _ h.1 h.2 M) (hh v i)
   let bad (i : J) := univ.biUnion fun v => D i v ∪ H i v
   have small (i : J) : 2 * #(bad i) ≤ Fintype.card (Seed n) := by
     have h : #(bad i) ≤ ∑ v, (#(D i v) + #(H i v)) :=
       card_biUnion_le.trans (sum_le_sum fun _ _ => card_union_le _ _)
-    rw [Fin.sum_univ_three] at h
-    have := hd i 0
-    have := hd i 1
-    have := hd i 2
-    have := he i 0
-    have := he i 1
-    have := he i 2
+    have hs := sum_le_sum (s := univ) fun v _ => Nat.add_le_add (hd i v) (he i v)
+    simp only [← mul_add, ← mul_sum, sum_const, card_univ, Fintype.card_fin, smul_eq_mul] at hs
     omega
   obtain ⟨M, T, hn, hm⟩ := GreedySumset.avoid bad small
-  refine ⟨M, T.image Subtype.val, image_subset_iff.mpr fun i _ => i.property, ?_, ?_⟩
+  refine ⟨M, T.image Subtype.val, image_subset_iff.mpr fun i _ => i.property, ?_, fun i hi v => ?_⟩
   · rw [card_image_of_injective _ Subtype.val_injective]
     rwa [Fintype.card_coe] at hn
-  intro i hi v
-  obtain ⟨j, hj, rfl⟩ := mem_image.mp hi
-  have h : M ∉ D j v ∪ H j v :=
-    fun h => hm j hj (mem_biUnion.mpr ⟨v, mem_univ _, h⟩)
-  exact ⟨hd' j v M (fun e => h (mem_union_left _ e)),
-    fun e h1 h2 h3 => he' j v M (fun u => h (mem_union_right _ u)) e h1 ⟨h2, h3⟩⟩
+  · obtain ⟨j, hj, rfl⟩ := mem_image.mp hi
+    have h : M ∉ D j v ∪ H j v := fun h => hm j hj (mem_biUnion.mpr ⟨v, mem_univ _, h⟩)
+    exact ⟨hd' j v M fun e => h (mem_union_left _ e),
+      fun e h1 h2 h3 => he' j v M (fun u => h (mem_union_right _ u)) e h1 ⟨h2, h3⟩⟩
 
 end
 
@@ -761,20 +687,15 @@ private theorem tag_ne (M : Seed n) (ha : a ≤ n) (hb : b ≤ n) (q : Fin 3 →
     (hne : pref hb (up (travel M x)) ≠ pref hb (up (travel M y))) :
     tag M a hb q v x ≠ tag M a hb q v y := by
   intro ht
-  apply hne
-  funext i
+  refine hne (funext fun i => ?_)
   by_cases h : i.val < a
   · exact congrFun he ⟨i.val, by omega⟩
-  · let j : Fin (b - a) := ⟨i.val - a, by omega⟩
-    have hj : (⟨a + j.val, by omega⟩ : Fin n) = i.castLE hb := by
-      apply Fin.ext
-      change a + (i.val - a) = i.val
-      omega
-    have ht' := add_right_cancel (congrFun ht j)
-    change up (travel M x) ⟨a + j.val, by omega⟩ =
-      up (travel M y) ⟨a + j.val, by omega⟩ at ht'
-    rw [hj] at ht'
-    exact ht'
+  · have hj : (⟨a + (i.val - a), by omega⟩ : Fin n) = i.castLE hb :=
+      Fin.ext (by change a + (i.val - a) = i.val; omega)
+    have ht' := add_right_cancel (congrFun ht ⟨i.val - a, by omega⟩)
+    change up (travel M x) ⟨a + (i.val - a), by omega⟩ =
+      up (travel M y) ⟨a + (i.val - a), by omega⟩ at ht'
+    rwa [hj] at ht'
 
 end
 
@@ -834,22 +755,11 @@ section
 
 variable {E R : Type*} {n a b : ℕ}
 
-private theorem rotated {G : Type*} [AddCommGroup G] (x : Fin 3 → G) (r : Fin 3) :
-    x (0 + r) + x (1 + r) + x (2 + r) = 0 ↔ x 0 + x 1 + x 2 = 0 := by
-  fin_cases r
-  · rfl
-  · change x 1 + x 2 + x 0 = 0 ↔ _
-    rw [add_comm _ (x 0), ← add_assoc]
-  · change x 2 + x 0 + x 1 = 0 ↔ _
-    rw [add_assoc, add_comm (x 2)]
-
 private theorem triangle_ext {G : Type*} [AddCommGroup G] (x y : Fin 3 → G)
     (hx : x 0 + x 1 + x 2 = 0) (hy : y 0 + y 1 + y 2 = 0)
     (v : Fin 3) (hv : x v = y v) (hw : x (v + 1) = y (v + 1)) : x = y := by
-  have a := (rotated x v).mpr hx
-  have b := (rotated y v).mpr hy
-  rw [zero_add, add_comm 1, add_comm 2] at a b
-  have he := third a b hv hw
+  have he := third ((GreedySumset.cyclic_sum_fin3_eq_zero x v).mpr hx)
+    ((GreedySumset.cyclic_sum_fin3_eq_zero y v).mpr hy) hv hw
   funext i
   rcases (show i = v ∨ i = v + 1 ∨ i = v + 2 by omega) with rfl | rfl | rfl <;> assumption
 
@@ -868,12 +778,9 @@ private theorem match_of_closed (x : Fin 3 → E → Vec 4 n)
   intro i j k
   constructor
   · intro h
-    have hs : x 0 i + x 1 j + x 2 k = 0 := by
-      apply mix_injective (fun s t => ((M s t).val : ZMod 4))
-      rw [mix_add, mix_add]
-      refine h.trans ?_
-      funext k
-      simp [mix]
+    have hs : x 0 i + x 1 j + x 2 k = 0 :=
+      mix_injective (fun s t => ((M s t).val : ZMod 4))
+        (by rw [mix_add, mix_add]; exact h.trans (funext fun _ => by simp [mix]))
     let w : Fin 3 → U := fun v => if v = 0 then i else if v = 1 then j else k
     obtain ⟨e, hw⟩ := hc (fun v => w v) hs
     have h' := he e (fun v => w v) (fun v => (w v).property) hw
@@ -889,8 +796,7 @@ private theorem combine {j t s u r : ℕ} (h1 : j ≤ 2 * t)
     _ ≤ 2 * (s * (2 ^ a * 2 ^ min a b) ^ 2) * r :=
       Nat.mul_le_mul_right _ (h1.trans (Nat.mul_le_mul_left _ h2))
     _ = 2 * (s * r) * (2 ^ a * 2 ^ min a b) ^ 2 := by ring
-    _ ≤ 2 * (u * (2 ^ (b - a)) ^ 2) * (2 ^ a * 2 ^ min a b) ^ 2 :=
-      Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ h3)
+    _ ≤ 2 * (u * (2 ^ (b - a)) ^ 2) * (2 ^ a * 2 ^ min a b) ^ 2 := by gcongr
     _ = _ := by
       have e : 2 ^ b = 2 ^ min a b * (2 ^ (b - a) : ℕ) := by
         rw [← pow_add, show min a b + (b - a) = b by omega]
@@ -921,45 +827,36 @@ private theorem isolate (ha : a ≤ n) (hb : b ≤ n)
   obtain ⟨S, hsT, htS, key⟩ := bucket ha (min_le_left a b) f
     (fun i => mix_zero_sum _ (hx i)) T
   have hlow : ∀ e, ∀ i : Fin 3 → E, (∀ v, i v ∈ S) → (∀ v, x v (i v) = x v e) →
-      ∀ v, label x e ∉ A v (i v) := by
-    intro e i hiS he v hA
-    have hne : lo (x (v + 1) (i v)) ≠ label x e (v + 1) := by
-      intro eq
-      have hq := triangle_ext (label x (i v)) (label x e) (lo_zero_sum (hx _))
-        (lo_zero_sum (hx _)) v (congrArg lo (he v)) eq
-      exact (hs v _).1 (hq.symm ▸ hA)
-    apply (sep _ (hsT (hiS v)) v).1 _ hA hne
-    have hh' := (key (v + 1) _ (hiS v) _ (hiS (v + 1))).1
-    unfold f travel lo at hh'
-    rw [parity_mix, parity_mix, he] at hh'
-    exact hh'
+      ∀ v, label x e ∉ A v (i v) := fun e i hiS he v hA =>
+    (sep _ (hsT (hiS v)) v).1 _ hA (fun eq => (hs v _).1
+      ((triangle_ext (label x (i v)) (label x e) (lo_zero_sum (hx _))
+        (lo_zero_sum (hx _)) v (congrArg lo (he v)) eq).symm ▸ hA)) (by
+      have hh' := (key (v + 1) _ (hiS v) _ (hiS (v + 1))).1
+      unfold f travel lo at hh'
+      rwa [parity_mix, parity_mix, he] at hh')
   have hhigh : ∀ e, ∀ i : Fin 3 → E, (∀ v, i v ∈ S) → (∀ v, x v (i v) = x v e) →
       ∀ v, e ∈ B v (i v) → label x (i v) = label x e →
       tag M a hb (label x (i v)) (v + 1) (x (v + 1) (i v)) ≠
-        tag M a hb (label x e) (v + 1) (x (v + 1) e) := by
-    intro e i hiS he v hB hq
-    have hne : x (v + 1) (i v) ≠ x (v + 1) e := by
-      intro eq
-      have heq := triangle_ext (fun w => x w (i v)) (fun w => x w e) (hx _) (hx _) v (he v) eq
-      exact (hs v _).2 ((hinj _ _ (congrFun heq)).symm ▸ hB)
-    rw [hq]
-    apply tag_ne M ha hb _ _ _ _ _ ((sep _ (hsT (hiS v)) v).2 _ hB (congrFun hq _) hne)
-    have hh' := (key (v + 1) _ (hiS v) _ (hiS (v + 1))).2
-    unfold f at hh'
-    rw [he] at hh'
-    exact hh'
+        tag M a hb (label x e) (v + 1) (x (v + 1) e) := fun e i hiS he v hB hq => hq ▸
+    tag_ne M ha hb _ _ _ _ (by
+        have hh' := (key (v + 1) _ (hiS v) _ (hiS (v + 1))).2
+        dsimp only [f] at hh'
+        rwa [he] at hh')
+      ((sep _ (hsT (hiS v)) v).2 _ hB (congrFun hq _) fun eq => (hs v _).2
+        ((hinj _ _ (congrFun (triangle_ext (fun w => x w (i v)) (fun w => x w e)
+          (hx _) (hx _) v (he v) eq))).symm ▸ hB))
   obtain ⟨U, hu, hr, hu'⟩ := extract x (label x) (tag M a hb)
     (fun e => tag_zero M a hb (fun v => x v e) (hx e))
     A B J S (hsT.trans ht) hi hlow hhigh y hy
-  refine ⟨U, hu.trans (hsT.trans ht), combine hn htS ?_, ?_⟩
-  · simpa only [Vec, Fintype.card_fun, ZMod.card, Fintype.card_fin] using hr
-  · rw [show a - b = a - min a b by omega]
-    exact compress ha (min_le_left a b) (fun v i => f v i)
-      (match_of_closed x hx hc M U hu') (fun v i j => key v _ (hu i.property) _ (hu j.property))
+  refine ⟨U, hu.trans (hsT.trans ht), combine hn htS
+    (by simpa only [Vec, Fintype.card_fun, ZMod.card, Fintype.card_fin] using hr), ?_⟩
+  rw [show a - b = a - min a b by omega]
+  exact compress ha (min_le_left a b) (fun v i => f v i)
+    (match_of_closed x hx hc M U hu') (fun v i j => key v _ (hu i.property) _ (hu j.property))
 
 private theorem affordable {s u m : ℕ} (hu : 0 < u) (h : s * u ≤ m)
-    (hd : 12 * m ≤ 2 ^ a * u ∨ a = n) : 12 * s ≤ 2 ^ a ∨ a = n := by
-  exact hd.imp_left fun h' => Nat.le_of_mul_le_mul_right
+    (hd : 12 * m ≤ 2 ^ a * u ∨ a = n) : 12 * s ≤ 2 ^ a ∨ a = n :=
+  hd.imp_left fun h' => Nat.le_of_mul_le_mul_right
     (by rw [mul_assoc]; exact (Nat.mul_le_mul_left 12 h).trans h') hu
 
 /-- Finite two-digit extraction. A family covering all triangles is partitioned
@@ -993,23 +890,16 @@ private theorem transfer [DecidableEq E] (ha : a ≤ n) (hb : b ≤ n)
         ∀ i j k, z 0 i + z 1 j + z 2 k = 0 ↔ i = j ∧ j = k := by
   have fibers (v : Fin 3) := uniform_fibers (x v) (label x) F u (hu v) (rot v)
   have hu' : 0 < u := (hu 0 J hj) ▸ card_pos.mpr (hn.image (x 0))
-  have hp' : 0 < P := by
-    rw [← hp 0]
-    exact card_pos.mpr (hn.image _)
-  obtain ⟨A, B, hs, hi⟩ := isolation_lists x (label x) F J hj hn u (fun K hk => by
-    constructor
-    · simpa only [hp, prod_const, card_univ, Fintype.card_fin] using (hm K hk).1
-    · exact fun h => (hm K hk).2 (fun v => (h v).symm.trans (hp v)))
-    (fun L hL K hK v => (fibers v).1 L hL K hK)
-    (fun K hK v => (fibers v).2.1 K hK)
+  have hp' : 0 < P := (hp 0) ▸ card_pos.mpr (hn.image _)
+  obtain ⟨A, B, hs, hi⟩ := isolation_lists x (label x) F J hj hn u (fun K hk =>
+    ⟨by simpa only [hp, prod_const, card_univ, Fintype.card_fin] using (hm K hk).1,
+     fun h => (hm K hk).2 fun v => (h v).symm.trans (hp v)⟩)
+    (fun L hL K hK v => (fibers v).1 L hL K hK) (fun K hK v => (fibers v).2.1 K hK)
     (fun K hK v => (fibers v).2.2 K hK)
-  refine isolate ha hb x hx hinj hc J A B (fun v i => ⟨(hs v i).1, (hs v i).2.1⟩)
-    (fun v i => affordable hu' ?_ hl) (fun v i => affordable hp' ?_ hh) ?_ y hy
-  · simpa only [hp] using (hs v i).2.2.1
-  · simpa only [hp] using (hs v i).2.2.2
-  · intro e
-    obtain ⟨K, hk, he⟩ := cover e
-    exact hi K hk e he
+  exact isolate ha hb x hx hinj hc J A B (fun v i => ⟨(hs v i).1, (hs v i).2.1⟩)
+    (fun v i => affordable hu' (by simpa only [hp] using (hs v i).2.2.1) hl)
+    (fun v i => affordable hp' (by simpa only [hp] using (hs v i).2.2.2) hh)
+    (fun e => let ⟨K, hk, he⟩ := cover e; hi K hk e he) y hy
 
 end
 
@@ -1197,20 +1087,17 @@ private theorem block_sum (i : Fin 3 → Fin 3 → E) :
       ∀ r, W.x 0 (i (0 - r) r) + W.x 1 (i (1 - r) r) + W.x 2 (i (2 - r) r) = 0 := by
   let f (r v : Fin 3) := W.x v (i (v - r) r)
   have eq (r : Fin 3) (s : Fin n) (v : Fin 3) :
-      roll W v (i v) (finProdFinEquiv (r, s)) = f r (v + r) s := by
+      roll W v (i v) (finProdFinEquiv (r, s)) = f r (r + v) s := by
     change W.x (v + (finProdFinEquiv.symm (finProdFinEquiv (r, s))).1)
       (i v (finProdFinEquiv.symm (finProdFinEquiv (r, s))).1)
       (finProdFinEquiv.symm (finProdFinEquiv (r, s))).2 = _
-    simp [f]
-  constructor
-  · intro h r
-    apply (rotated (f r) r).mp
-    funext j
-    simpa only [Pi.add_apply, Pi.zero_apply, eq] using congrFun h (finProdFinEquiv (r, j))
-  intro h
-  funext j
+    simp [f, add_comm r v]
+  refine ⟨fun h r => (GreedySumset.cyclic_sum_fin3_eq_zero (f r) r).mp (funext fun j => by
+    simpa only [Pi.add_apply, Pi.zero_apply, eq, add_zero] using
+      congrFun h (finProdFinEquiv (r, j))), fun h => funext fun j => ?_⟩
   obtain ⟨⟨r, s⟩, rfl⟩ := finProdFinEquiv.surjective j
-  simpa only [Pi.add_apply, Pi.zero_apply, eq] using congrFun ((rotated (f r) r).mpr (h r)) s
+  simpa only [Pi.add_apply, Pi.zero_apply, eq, add_zero] using
+    congrFun ((GreedySumset.cyclic_sum_fin3_eq_zero (f r) r).mpr (h r)) s
 
 /-- Every rotated edge is a triangle, and all triangles are represented uniquely. -/
 private theorem box_base :
@@ -1218,33 +1105,24 @@ private theorem box_base :
     (∀ i j, (∀ v, roll W v i = roll W v j) → i = j) ∧
     (∀ i : Fin 3 → Fin 3 → E, roll W 0 (i 0) + roll W 1 (i 1) + roll W 2 (i 2) = 0 →
       ∃ e, ∀ v, roll W v (i v) = roll W v e) := by
-  refine ⟨fun e => (block_sum W (fun _ => e)).mpr (fun r => W.hx (e r)), ?_, ?_⟩
-  · intro i j h
-    funext r
-    apply W.hinj
-    intro v
-    have e := congrFun ((blocks n 4).injective (h (v - r))) r
-    simpa only [sub_add_cancel] using e
-  intro i hi
+  refine ⟨fun e => (block_sum W (fun _ => e)).mpr (fun r => W.hx (e r)),
+    fun i j h => funext fun r => W.hinj _ _ fun v => by
+      simpa only [sub_add_cancel] using congrFun ((blocks n 4).injective (h (v - r))) r,
+    fun i hi => ?_⟩
   choose e he using fun r => W.hc (fun v => i (v - r) r) ((block_sum W i).mp hi r)
-  refine ⟨e, fun v => congrArg (blocks n 4) (funext fun r => ?_)⟩
-  simpa only [add_sub_cancel_right] using he r (v + r)
+  exact ⟨e, fun v => congrArg (blocks n 4) (funext fun r => by
+    simpa only [add_sub_cancel_right] using he r (v + r))⟩
 
 /-- Products of covering cells cover, and no product cell is empty. -/
 private theorem boxes_cover :
     (∀ K ∈ boxes W, K.Nonempty) ∧ (∀ e, ∃ K ∈ boxes W, e ∈ K) ∧
     #(boxes W) ≤ #W.F ^ 3 := by
-  constructor
-  · intro K hK
-    obtain ⟨k, _, rfl⟩ := mem_image.mp hK
+  refine ⟨fun K hK => ?_, fun i => ?_, card_image_le.trans (by simp)⟩
+  · obtain ⟨k, _, rfl⟩ := mem_image.mp hK
     choose i hi using fun r => W.hn _ (k r).property
     exact ⟨i, Fintype.mem_piFinset.mpr hi⟩
-  constructor
-  · intro i
-    choose k hk hi using fun r => W.cover (i r)
-    exact ⟨_, mem_image.mpr ⟨fun r => ⟨k r, hk r⟩, mem_univ _, rfl⟩,
-      Fintype.mem_piFinset.mpr hi⟩
-  · exact card_image_le.trans (by simp)
+  · choose k hk hi using fun r => W.cover (i r)
+    exact ⟨_, mem_image.mpr ⟨fun r => ⟨k r, hk r⟩, mem_univ _, rfl⟩, Fintype.mem_piFinset.mpr hi⟩
 
 end
 
@@ -1420,12 +1298,10 @@ private theorem budget (n : ℕ) {u v l : ℕ} (h : u ≤ v) (hl : 0 < l) :
     rw [pow_zero, one_mul]
     exact h.trans (Nat.le_mul_of_pos_left _ (Nat.mul_pos (by decide) hl))
   | succ k =>
-    have hk := Nat.find_min H (show k < Nat.find H by omega)
-    have ht : 2 ^ k * u < 12 * (l * v) := lt_of_not_ge (fun g => hk (.inl g))
-    calc
-      _ = 2 * (2 ^ k * u) := by ring
-      _ ≤ 2 * (12 * (l * v)) := Nat.mul_le_mul_left 2 ht.le
-      _ = _ := by ring
+    have ht : 2 ^ k * u < 12 * (l * v) :=
+      lt_of_not_ge fun g => Nat.find_min H (show k < Nat.find H by omega) (.inl g)
+    rw [pow_succ', mul_assoc]
+    exact (Nat.mul_le_mul_left 2 ht.le).trans_eq (by ring)
 
 /-- The projection count cancels between the two rounded thresholds. -/
 private theorem budgets (n : ℕ) {u p j l : ℕ} (h : u ≤ p) (h' : p ≤ j)
@@ -1438,8 +1314,7 @@ private theorem budgets (n : ℕ) {u p j l : ℕ} (h : u ≤ p) (h' : p ≤ j)
   refine ⟨a, ha, b, hb, h1, h2, Nat.le_of_mul_le_mul_right ?_ hp⟩
   calc
     _ = (2 ^ a * u) * (2 ^ b * p) := by rw [pow_add]; ring
-    _ ≤ 24 * l * p * (24 * l * j) := Nat.mul_le_mul ha' hb'
-    _ = _ := by ring
+    _ ≤ _ := (Nat.mul_le_mul ha' hb').trans_eq (by ring)
 
 /-- Replace the orbit and cell counts by explicit polynomial losses. -/
 private theorem rates {u m t l T d j : ℕ}
@@ -1449,12 +1324,10 @@ private theorem rates {u m t l T d j : ℕ}
     m ^ (3 * t) * d ≤ 24 ^ 2 * (t + 1) ^ (6 * T + 3 * m) * j := by
   calc
     _ = (m ^ t) ^ 3 * d := by rw [mul_comm 3 t, pow_mul]
-    _ ≤ ((t + 1) ^ m * u) ^ 3 * d := Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hu 3)
+    _ ≤ ((t + 1) ^ m * u) ^ 3 * d := by gcongr
     _ = ((t + 1) ^ m) ^ 3 * (u ^ 3 * d) := by rw [mul_pow, mul_assoc]
-    _ ≤ ((t + 1) ^ m) ^ 3 * ((24 * l) ^ 2 * j) := Nat.mul_le_mul_left _ hd
-    _ ≤ ((t + 1) ^ m) ^ 3 * ((24 * ((t + 1) ^ T) ^ 3) ^ 2 * j) :=
-      Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (Nat.pow_le_pow_left
-        (Nat.mul_le_mul_left _ hl) _))
+    _ ≤ ((t + 1) ^ m) ^ 3 * ((24 * l) ^ 2 * j) := by gcongr
+    _ ≤ ((t + 1) ^ m) ^ 3 * ((24 * ((t + 1) ^ T) ^ 3) ^ 2 * j) := by gcongr
     _ = _ := by
       rw [pow_add, mul_comm 6 T, mul_comm 3 m, pow_mul, pow_mul]
       ring
@@ -1465,10 +1338,8 @@ private theorem cancel_cost {m d l j r s : ℕ} (hd : 0 < d) (h : m * d ≤ l * 
   refine Nat.le_of_mul_le_mul_right ?_ hd
   calc
     _ = (m * d) * r := by ring
-    _ ≤ l * j * r := Nat.mul_le_mul_right _ h
-    _ = l * (j * r) := by ring
-    _ ≤ l * (2 * s * d ^ 2) := Nat.mul_le_mul_left _ he
-    _ = _ := by ring
+    _ ≤ l * (j * r) := (Nat.mul_le_mul_right _ h).trans_eq (mul_assoc _ _ _)
+    _ ≤ _ := (Nat.mul_le_mul_left _ he).trans_eq (by ring)
 
 end
 

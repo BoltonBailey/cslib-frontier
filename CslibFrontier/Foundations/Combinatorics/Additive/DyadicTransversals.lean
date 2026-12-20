@@ -38,23 +38,19 @@ private def loss (r : ℤ) := (max r 0) ^ 2 / 4
 -- Each pair of opposite and equal matches pays for one lost positive term.
 private theorem charge (i j r : ℤ) (hi : 0 ≤ i) (hj : 0 ≤ j) (hr : r ≤ i + j) :
     loss r ≤ i * j + loss (r - 2 * j) + loss (r - 2 * i) := by
+  have hp (x : ℤ) : 0 ≤ loss x := Int.ediv_nonneg (sq_nonneg _) (by decide)
   have one (a b : ℤ) (ha : 0 ≤ a) (hab : r ≤ a + b) (h : 2 * a ≤ r) :
       loss r ≤ a * b + loss (r - 2 * a) := by
-    unfold loss
-    rw [max_eq_left (by omega : 0 ≤ r), max_eq_left (by omega : 0 ≤ r - 2 * a)]
+    simp only [loss, max_eq_left (by omega : 0 ≤ r), max_eq_left (by omega : 0 ≤ r - 2 * a)]
     have : r ^ 2 ≤ 4 * (a * b) + (r - 2 * a) ^ 2 := by nlinarith
     omega
-  have hp (x : ℤ) : 0 ≤ loss x := Int.ediv_nonneg (sq_nonneg _) (by decide)
   by_cases hi' : 2 * i ≤ r
   · linarith only [one i j hi hr hi', hp (r - 2 * j)]
   by_cases hj' : 2 * j ≤ r
   · linarith only [one j i hj (by omega) hj', hp (r - 2 * i)]
-  have h : max r 0 ^ 2 ≤ 4 * (i * j) := by
-    rw [sq]
-    calc
-      _ ≤ (2 * i) * (2 * j) := mul_le_mul (by omega) (by omega) (by omega) (by omega)
-      _ = _ := by ring
-  have : loss r ≤ i * j := by unfold loss; omega
+  have : 0 ≤ max r 0 ∧ max r 0 ≤ 2 * i ∧ max r 0 ≤ 2 * j := by omega
+  have : max r 0 ^ 2 ≤ 4 * (i * j) := by nlinarith
+  have : loss r ≤ i * j := by dsimp only [loss]; omega
   linarith only [this, hp (r - 2 * i), hp (r - 2 * j)]
 
 variable {G : Type} [AddCommGroup G]
@@ -67,11 +63,10 @@ private theorem mem_tr {x v : G} {A : Finset G} : x ∈ tr v A ↔ x - v ∈ A :
 
 private theorem card_tr (v : G) (A : Finset G) : #(tr v A) = #A := card_map _
 
-private theorem sep_tr {v : G} {A : Finset G} (h : sep v A) (e : G) : sep v (tr e A) := by
-  simp only [sep, mem_tr]
-  intro x hx
-  rw [show x + v - e = x - e + v by abel]
-  exact h _ hx
+private theorem sep_tr {v : G} {A : Finset G} (h : sep v A) (e : G) : sep v (tr e A) :=
+  fun x hx => by
+    simp only [mem_tr, show x + v - e = x - e + v by abel] at hx ⊢
+    exact h _ hx
 
 private theorem no_period {v : G} (hv : ∀ d : G, d ≠ 0 → ∃ k : ℕ, k • d = v)
     {A : Finset G} (ha : sep v A) (hne : A.Nonempty) {d : G} (hd : d ≠ 0) :
@@ -79,32 +74,24 @@ private theorem no_period {v : G} (hv : ∀ d : G, d ≠ 0 → ∃ k : ℕ, k �
   obtain ⟨x, hx⟩ := hne
   obtain ⟨k, hk⟩ := hv d hd
   by_contra! h
-  apply ha x hx
-  rw [← hk]
-  clear hk
-  induction k with
-  | zero => simpa
-  | succ k ih => rw [succ_nsmul, ← add_assoc]; exact h _ ih
+  have hm (n : ℕ) : x + n • d ∈ A := Nat.rec (by simpa using hx)
+    (fun n ih => by simpa [succ_nsmul, add_assoc] using h _ ih) n
+  exact ha x hx (hk ▸ hm k)
 
 private theorem shift [DecidableEq G] {v : G} (hv : ∀ d : G, d ≠ 0 → ∃ k : ℕ, k • d = v)
     {A B : Finset G} (ha : sep v A) (hne : A.Nonempty) (hb : 1 < #B) :
     ∃ e, 0 < #(A ∩ tr e B) ∧ #(A ∩ tr e B) < #B := by
   obtain ⟨y, hy, z, hz, hne'⟩ := one_lt_card.mp hb
   obtain ⟨x, hx, hn⟩ := no_period hv ha hne (sub_ne_zero.mpr hne'.symm)
-  refine ⟨x - y, card_pos.mpr ⟨x, mem_inter.mpr ⟨hx, ?_⟩⟩, ?_⟩
-  · rwa [mem_tr, sub_sub_cancel]
-  · conv_rhs => rw [← card_tr (x - y) B]
-    apply card_lt_card
-    refine ⟨inter_subset_right, fun h => hn ?_⟩
-    apply (mem_inter.mp (h (x := x + (z - y)) ?_)).1
-    rwa [mem_tr, show x + (z - y) - (x - y) = z by abel]
+  refine ⟨x - y, card_pos.mpr ⟨x, mem_inter.mpr ⟨hx, by rwa [mem_tr, sub_sub_cancel]⟩⟩,
+    card_tr (x - y) B ▸ card_lt_card ⟨inter_subset_right, fun h => hn ?_⟩⟩
+  exact (mem_inter.mp (h (x := x + (z - y))
+    (by rwa [mem_tr, show x + (z - y) - (x - y) = z by abel]))).1
 
 private def score (f : G → ℤ) (A B : Finset G) := ∑ x ∈ A, ∑ y ∈ B, f (x + y)
 
-private theorem score_comm (f : G → ℤ) (A B : Finset G) : score f A B = score f B A := by
-  unfold score
-  rw [sum_comm]
-  simp only [add_comm]
+private theorem score_comm (f : G → ℤ) (A B : Finset G) : score f A B = score f B A :=
+  (sum_comm ..).trans (sum_congr rfl fun _ _ => sum_congr rfl fun _ _ => by rw [add_comm])
 
 private theorem score_add [DecidableEq G] (f : G → ℤ) (A B C : Finset G) (h : Disjoint A B) :
     score f (A ∪ B) C = score f A C + score f B C := sum_union h
@@ -138,10 +125,7 @@ private theorem transform {v : G} {f : G → ℤ} (hf : ∀ x, f (x + v) = -f x)
   simp only [score_add _ _ _ _ h₁, score_add _ _ _ _ h₂, score_add_right _ _ _ _ h₃,
     score_add_right _ _ _ _ h₄, score_add _ _ _ _ h₅, score_add _ _ _ _ h₆,
     score_add _ _ _ _ h₇, score_add _ _ _ _ h₈]
-  rw [score_comm f I (tr v J), score_comm f J (tr v J), score_comm f X (tr v J)]
-  simp only [score_tr hf]
-  rw [score_comm f I Y, score_comm f J Y, score_comm f J X]
-  ring
+  simp only [score_comm f _ (tr v J), score_tr hf, score_comm f _ Y, score_comm f J X]; ring
 
 omit [DecidableEq G] in
 private theorem mem_flip {v x : G} (hv : v + v = 0) (A : Finset G) :
@@ -152,9 +136,7 @@ omit [DecidableEq G] in
 private theorem size_sep [Fintype G] {v : G} {A : Finset G} (h : sep v A) :
     2 * #A ≤ Fintype.card G := by
   classical
-  have hd : Disjoint A (tr v A) := by
-    refine disjoint_left.mpr fun x hx he => ?_
-    exact h _ (mem_tr.mp he) (by simpa)
+  have hd : Disjoint A (tr v A) := disjoint_left.mpr fun x hx he => h _ (mem_tr.mp he) (by simpa)
   simpa only [card_union_of_disjoint hd, card_tr, two_mul] using card_le_univ (A ∪ tr v A)
 
 private theorem split [Fintype G] {v : G} (hv : v + v = 0) {f : G → ℤ}
@@ -170,45 +152,24 @@ private theorem split [Fintype G] {v : G} (hv : v + v = 0) {f : G → ℤ}
   let X := A \ (B ∪ tr v B)
   let Y := B \ (A ∪ tr v A)
   have ht (x : G) : x + v + v = x := by rw [add_assoc, hv, add_zero]
-  unfold sep at ha hb
-  have d₁ : Disjoint I J := by
-    simp only [I, J, disjoint_left, mem_inter, mem_flip hv]; grind
-  have d₂ : Disjoint (I ∪ J) X := by
-    simp only [I, J, X, disjoint_left, mem_inter, mem_sdiff, mem_union]; grind
-  have d₃ : Disjoint I (tr v J) := by
-    simp only [I, J, disjoint_left, mem_inter, mem_flip hv, ht]; grind
-  have d₄ : Disjoint (I ∪ tr v J) Y := by
-    simp only [I, J, Y, disjoint_left, mem_inter, mem_sdiff, mem_union, mem_flip hv, ht]; grind
-  have d₅ : Disjoint I X := d₂.mono_left subset_union_left
-  have d₆ : Disjoint (I ∪ X) Y := by
-    simp only [I, X, Y, disjoint_left, mem_inter, mem_sdiff, mem_union]; grind
-  have d₇ : Disjoint (tr v J) (tr v X) := by
-    simp only [J, X, disjoint_left, mem_flip hv, mem_inter, mem_sdiff, mem_union, ht]; grind
-  have d₈ : Disjoint (tr v J ∪ tr v X) Y := by
-    simp only [J, X, Y, disjoint_left, mem_flip hv, mem_inter, mem_sdiff, mem_union, ht]; grind
-  have ea : A = I ∪ J ∪ X := by
-    ext; simp only [I, J, X, mem_inter, mem_union, mem_sdiff]; grind
-  have eb : B = I ∪ tr v J ∪ Y := by
-    ext; simp only [I, J, Y, mem_inter, mem_union, mem_sdiff, mem_flip hv, ht]; grind
-  have ca := congrArg Finset.card ea
-  have cb := congrArg Finset.card eb
-  rw [card_union_of_disjoint d₂, card_union_of_disjoint d₁] at ca
-  rw [card_union_of_disjoint d₄, card_union_of_disjoint d₃, card_tr] at cb
-  have hw : sep v (A ∪ Y) := by
-    simp only [sep, Y, mem_sdiff, mem_union, mem_flip hv, ht]; grind
-  have hd : Disjoint A Y := by simp only [Y, disjoint_left, mem_sdiff, mem_union]; grind
-  have hs := size_sep hw
-  rw [card_union_of_disjoint hd, ca] at hs
+  have hfacts : Disjoint I J ∧ Disjoint (I ∪ J) X ∧ Disjoint I (tr v J) ∧
+      Disjoint (I ∪ tr v J) Y ∧ Disjoint I X ∧ Disjoint (I ∪ X) Y ∧
+      Disjoint (tr v J) (tr v X) ∧ Disjoint (tr v J ∪ tr v X) Y ∧ Disjoint A Y ∧
+      A = I ∪ J ∪ X ∧ B = I ∪ tr v J ∪ Y ∧ sep v (A ∪ Y) ∧
+      sep v (I ∪ X ∪ Y) ∧ sep v (tr v J ∪ tr v X ∪ Y) ∧ sep v I ∧ sep v J := by
+    simp only [I, J, X, Y, sep, Finset.ext_iff, disjoint_left, mem_inter, mem_sdiff, mem_union,
+      mem_flip hv, ht] at ha hb ⊢; grind
+  obtain ⟨d₁, d₂, d₃, d₄, d₅, d₆, d₇, d₈, hd, ea, eb, hw, hU, hV, hI, hJ⟩ := hfacts
+  have ca : #A = #I + #J + #X := by rw [ea, card_union_of_disjoint d₂, card_union_of_disjoint d₁]
+  have cb : #B = #I + #J + #Y := by
+    rw [eb, card_union_of_disjoint d₄, card_union_of_disjoint d₃, card_tr]
+  have hs : 2 * (#I + #J + #X + #Y) ≤ Fintype.card G := by
+    simpa only [card_union_of_disjoint hd, ca] using size_sep hw
   change 0 < #I at hp
-  refine ⟨I ∪ X ∪ Y, tr v J ∪ tr v X ∪ Y, I, J, X, Y, ?_, ?_, ?_, ?_, hl,
-    by omega, hs, ca, cb, ?_, ?_, ?_⟩
-  · simp only [sep, I, X, Y, mem_union, mem_inter, mem_sdiff, mem_flip hv, ht]; grind
-  · simp only [sep, J, X, Y, mem_union, mem_inter, mem_sdiff, mem_flip hv, ht]; grind
-  · exact fun x hx hy => ha x (mem_inter.mp hx).1 (mem_inter.mp hy).1
-  · exact fun x hx hy => ha x (mem_inter.mp hx).1 (mem_inter.mp hy).1
-  · rw [card_union_of_disjoint d₆, card_union_of_disjoint d₅]
-  · rw [card_union_of_disjoint d₈, card_union_of_disjoint d₇, card_tr, card_tr]
-  · exact (congrArg₂ (score f) ea eb).trans (transform hf I J X Y d₁ d₂ d₃ d₄ d₅ d₆ d₇ d₈)
+  exact ⟨I ∪ X ∪ Y, tr v J ∪ tr v X ∪ Y, I, J, X, Y, hU, hV, hI, hJ, hl, by omega, hs, ca, cb,
+    by rw [card_union_of_disjoint d₆, card_union_of_disjoint d₅],
+    by rw [card_union_of_disjoint d₈, card_union_of_disjoint d₇, card_tr, card_tr],
+    (congrArg₂ (score f) ea eb).trans (transform hf I J X Y d₁ d₂ d₃ d₄ d₅ d₆ d₇ d₈)⟩
 
 private def budget (D : ℕ) (A B : Finset G) : ℤ :=
   #A * (#B : ℤ) - 2 * loss ((#A : ℤ) + #B - D)
@@ -219,18 +180,13 @@ private theorem combine {D : ℕ} {A B U V I J X Y : Finset G}
     (ha : #A = #I + #J + #X) (hb : #B = #I + #J + #Y)
     (hu : #U = #I + #X + #Y) (hv : #V = #J + #X + #Y) :
     budget D U I + budget D V J + (#X : ℤ) * #Y ≤ budget D A B := by
-  let r := (#A : ℤ) + #B - D
-  have h := charge #I #J r (by omega) (by omega) (by unfold r; omega)
-  rw [show r - 2 * #J = (#U : ℤ) + #I - D by unfold r; omega,
-    show r - 2 * #I = (#V : ℤ) + #J - D by unfold r; omega] at h
-  have he : (#A : ℤ) * #B = #U * (#I : ℤ) + #V * (#J : ℤ) + #X * (#Y : ℤ) +
-      2 * (#I * (#J : ℤ)) := by
-    rw [ha, hb, hu, hv]
-    push_cast
-    ring
-  unfold budget
-  unfold r at h
-  linarith only [he, h]
+  have h := charge #I #J ((#A : ℤ) + #B - D) (by omega) (by omega) (by omega)
+  rw [show (#A : ℤ) + #B - D - 2 * #J = #U + #I - D by omega,
+    show (#A : ℤ) + #B - D - 2 * #I = #V + #J - D by omega] at h
+  have he : (#A : ℤ) * #B =
+      #U * (#I : ℤ) + #V * (#J : ℤ) + #X * (#Y : ℤ) + 2 * (#I * (#J : ℤ)) := by
+    simp only [ha, hb, hu, hv, Nat.cast_add]; ring
+  dsimp only [budget]; linarith only [he, h]
 
 omit [DecidableEq G] in
 private theorem score_bound [Fintype G] {D : ℕ} (hc : Fintype.card G = 2 * D)
@@ -245,28 +201,21 @@ private theorem score_bound [Fintype G] {D : ℕ} (hc : Fintype.card G = 2 * D)
     subst b
     by_cases h : #A + #B ≤ D + 1
     · have hz : loss ((#A : ℤ) + #B - D) = 0 := by
-        have ht : max ((#A : ℤ) + #B - D) 0 = 0 ∨ max ((#A : ℤ) + #B - D) 0 = 1 := by omega
-        unfold loss
-        rcases ht with he | he <;> rw [he] <;> decide
+        rcases (by omega : max ((#A : ℤ) + #B - D) 0 = 0 ∨ max ((#A : ℤ) + #B - D) 0 = 1) with
+          he | he <;> simp [loss, he]
       simpa only [budget, hz, mul_zero, sub_zero] using crude hle A B
-    have h₁ := size_sep ha
-    have h₂ := size_sep hb
+    have := And.intro (size_sep ha) (size_sep hb)
     obtain ⟨e, hp, hl⟩ := shift (B := B) hgen ha (card_pos.mp (by omega)) (by omega)
-    let g := fun x => f (x - e)
-    have hg (x) : g (x + v) = -g x := by
-      unfold g
-      rw [show x + v - e = x - e + v by abel, hf]
-    have hle' (x) : g x ≤ 1 := hle _
-    have he : score f A B = score g A (tr e B) := by
-      simp only [score, tr, sum_map, Equiv.toEmbedding_apply, Equiv.coe_addRight, g,
+    have hg (x) : f (x + v - e) = -f (x - e) := by rw [show x + v - e = x - e + v by abel, hf]
+    have he : score f A B = score (fun x => f (x - e)) A (tr e B) := by
+      simp only [score, tr, sum_map, Equiv.toEmbedding_apply, Equiv.coe_addRight,
         ← add_assoc, add_sub_cancel_right]
-    rw [he, show budget D A B = budget D A (tr e B) by simp only [budget, card_tr]]
     obtain ⟨U, V, I, J, X, Y, hU, hV, hI, hJ, hI', hJ', hs, ea, eb, eu, ev, eq⟩ :=
-      split hv hg ha (sep_tr hb e) hp (by rwa [card_tr])
-    rw [eq]
-    rw [card_tr] at hI' hJ'
-    exact le_trans (add_le_add (add_le_add (ih _ hI' U I hU hI g hg hle' rfl)
-      (ih _ hJ' V J hV hJ g hg hle' rfl)) (crude hle' X Y)) (combine (by omega) ea eb eu ev)
+      split hv (f := fun x => f (x - e)) hg ha (sep_tr hb e) hp (by rwa [card_tr])
+    rw [he, eq, show budget D A B = budget D A (tr e B) by simp only [budget, card_tr]]
+    exact (add_le_add (add_le_add (ih _ (card_tr e B ▸ hI') U I hU hI _ hg (fun _ => hle _) rfl)
+      (ih _ (card_tr e B ▸ hJ') V J hV hJ _ hg (fun _ => hle _) rfl))
+      (crude (fun _ => hle _) X Y)).trans (combine (by omega) ea eb eu ev)
 
 private theorem half_multiple {n : ℕ} [NeZero n] (m : ℕ) (x : ZMod (2 * n))
     (hx : x ≠ 0) (hz : (2 ^ m : ℕ) • x = 0) : ∃ k : ℕ, k • x = ↑n := by
@@ -274,18 +223,12 @@ private theorem half_multiple {n : ℕ} [NeZero n] (m : ℕ) (x : ZMod (2 * n))
   | zero => simp [hx] at hz
   | succ m ih =>
     by_cases h : x + x = 0
-    · have he : x.val ≠ 0 := mt (ZMod.val_eq_zero x).mp hx
-      have hl : 2 * n ≤ x.val + x.val := by
-        by_contra! hn
-        have ht := ZMod.val_add_of_lt (a := x) (b := x) hn
-        rw [h, ZMod.val_zero] at ht
-        omega
-      have ht := ZMod.val_add_val_of_le (a := x) (b := x) hl
-      rw [h, ZMod.val_zero] at ht
-      refine ⟨1, ?_⟩
-      have ht' := ZMod.natCast_zmod_val x
-      rw [show x.val = n by omega] at ht'
-      exact (one_smul ℕ x).trans ht'.symm
+    · have : 0 < x.val := Nat.pos_of_ne_zero (mt (ZMod.val_eq_zero x).mp hx)
+      have := x.val_lt
+      obtain ⟨k, hk⟩ := Nat.dvd_of_mod_eq_zero (show (x.val + x.val) % (2 * n) = 0 by
+        simpa [h] using (ZMod.val_add x x).symm)
+      exact ⟨1, by rw [one_smul, ← ZMod.natCast_zmod_val x,
+        show x.val = n by rcases k with _ | _ | k <;> nlinarith]⟩
     · rw [pow_succ, mul_smul, two_smul] at hz
       obtain ⟨k, hk⟩ := ih (x + x) h hz
       exact ⟨k * 2, by rw [mul_smul, two_smul, hk]⟩
@@ -298,11 +241,10 @@ public theorem partial_transversal_score_bound (d : ℕ)
     (ha : ∀ x ∈ A, x + ↑(2 ^ d : ℕ) ∉ A) (hb : ∀ x ∈ B, x + ↑(2 ^ d : ℕ) ∉ B)
     (hf : ∀ x, f (x + ↑(2 ^ d : ℕ)) = -f x) (hle : ∀ x, f x ≤ 1) :
     (∑ x ∈ A, ∑ y ∈ B, f (x + y)) ≤
-      #A * (#B : ℤ) - 2 * (max ((#A : ℤ) + #B - ↑(2 ^ d : ℕ)) 0 ^ 2 / 4) := by
-  refine score_bound (D := 2 ^ d) (ZMod.card _) (v := ↑(2 ^ d : ℕ)) ?_ ?_ A B ha hb f hf hle
-  · rw [← Nat.cast_add, ← two_mul, ZMod.natCast_self]
-  · intro x hx
-    apply half_multiple (d + 1) x hx
-    rw [pow_succ', nsmul_eq_mul, ZMod.natCast_self, zero_mul]
+      #A * (#B : ℤ) - 2 * (max ((#A : ℤ) + #B - ↑(2 ^ d : ℕ)) 0 ^ 2 / 4) :=
+  score_bound (D := 2 ^ d) (ZMod.card _) (v := ↑(2 ^ d : ℕ))
+    (by rw [← Nat.cast_add, ← two_mul, ZMod.natCast_self]) (fun x hx =>
+      half_multiple (d + 1) x hx (by rw [pow_succ', nsmul_eq_mul, ZMod.natCast_self, zero_mul]))
+    A B ha hb f hf hle
 
 end Cslib

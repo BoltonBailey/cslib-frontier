@@ -42,101 +42,67 @@ private theorem sum_collision [DecidableEq G] {s u : Finset (Fin r)}
     Fintype.card G * (∑ a : Fin r → G, if ∑ i ∈ s, a i = ∑ i ∈ u, a i then 1 else 0) =
       Fintype.card (Fin r → G) := by
   obtain ⟨j, hs, hu⟩ := not_subset.mp h
-  let v (x : G) (i : Fin r) := if j = i then x else 0
-  have hshift (x : G) :
-      (∑ a : Fin r → G, if ∑ i ∈ s, a i = ∑ i ∈ u, a i then 1 else 0) =
-      ∑ a : Fin r → G, if x = (∑ i ∈ u, a i) - ∑ i ∈ s, a i then 1 else 0 := by
-    symm
-    refine Fintype.sum_equiv (Equiv.addRight (v x)) _ _ fun a => ?_
-    simp [v, sum_add_distrib, hs, hu, eq_sub_iff_add_eq, add_comm]
-  rw [← card_univ, ← Nat.nsmul_eq_mul, ← sum_const, sum_congr rfl (fun x _ => hshift x)]
-  rw [sum_comm]
-  simp
+  rw [← card_univ, ← Nat.nsmul_eq_mul, ← sum_const]
+  trans ∑ x : G, ∑ a : Fin r → G, if x = (∑ i ∈ u, a i) - ∑ i ∈ s, a i then 1 else 0
+  · exact sum_congr rfl fun x _ => (Fintype.sum_equiv
+      (Equiv.addRight fun i => if j = i then x else 0) _ _ fun a => by
+        simp [sum_add_distrib, hs, hu, eq_sub_iff_add_eq, add_comm]).symm
+  · exact (sum_comm ..).trans (by simp)
 
 private theorem energy_lower {α β : Type*} [DecidableEq β] (s : Finset α) (f : α → β) :
     #s ^ 2 ≤ #(s.image f) *
       (∑ x ∈ s, ∑ y ∈ s, if f y = f x then 1 else 0) := by
-  let n := fun z => #{x ∈ s | f x = z}
-  have he : (∑ x ∈ s, n (f x)) = ∑ z ∈ s.image f, n z ^ 2 := by
-    have hmap : Set.MapsTo f s (s.image f) := fun _ => mem_image_of_mem _
-    rw [← sum_fiberwise_of_maps_to' (g := f) (t := s.image f) hmap n]
-    simp only [sum_const, Nat.nsmul_eq_mul, sq, n]
-  have h := sum_mul_sq_le_sq_mul_sq (s.image f) (fun _ => (1 : ℕ)) n
-  simp only [one_mul, one_pow, sum_const, Nat.nsmul_eq_mul, mul_one, ← he] at h
-  simpa only [n, ← card_eq_sum_card_image, ← card_filter] using h
+  have h := sum_mul_sq_le_sq_mul_sq (s.image f) (fun _ => (1 : ℕ)) (fun z => #{x ∈ s | f x = z})
+  have he := sum_fiberwise_of_maps_to' (s := s) (t := s.image f) (g := f)
+    (fun _ => mem_image_of_mem _) (fun z => #{x ∈ s | f x = z})
+  simp only [sum_const, Nat.nsmul_eq_mul, ← sq] at he
+  simpa only [one_mul, one_pow, sum_const, Nat.nsmul_eq_mul, mul_one, ← card_eq_sum_card_image,
+    he, ← card_filter] using h
 
 private theorem exists_large_image [DecidableEq G] (hm : Fintype.card G ≤ r.choose k) :
     ∃ a : Fin r → G,
       Fintype.card G ≤ 2 * #((univ.powersetCard k).image fun s => ∑ i ∈ s, a i) := by
-  let S := (univ : Finset (Fin r)).powersetCard k
-  obtain ⟨B, hB, hc⟩ := exists_subset_card_eq (s := S)
-    (show Fintype.card G ≤ #S by simpa [S] using hm)
+  obtain ⟨B, hB, hc⟩ := exists_subset_card_eq (s := (univ : Finset (Fin r)).powersetCard k)
+    (by simpa using hm)
   let m := Fintype.card G
   let N := Fintype.card (Fin r → G)
-  let hit := fun (a : Fin r → G) (s u : Finset (Fin r)) =>
+  let hit (a : Fin r → G) (s u : Finset (Fin r)) :=
     if ∑ i ∈ u, a i = ∑ i ∈ s, a i then 1 else (0 : ℕ)
-  have hp (s) (hs : s ∈ B) (u) (hu : u ∈ B) :
+  have hp {s u} (hs : s ∈ B) (hu : u ∈ B) :
       m * (∑ a, hit a s u) ≤ N * (1 + if s = u then m else 0) := by
     by_cases hsu : s = u
-    · subst u
-      simp only [hit, ite_true, sum_const, card_univ, Nat.nsmul_eq_mul, mul_one, mul_add]
-      rw [mul_comm m]
-      exact Nat.le_add_left _ _
-    have hn : ¬ u ⊆ s := fun h => hsu (eq_of_subset_of_card_le h
-      (by rw [(mem_powersetCard.mp (hB hs)).2, (mem_powersetCard.mp (hB hu)).2])).symm
+    · simp [hsu, hit, N, mul_add, mul_comm]
     rw [ite_eq_right hsu, add_zero, mul_one]
-    exact (sum_collision (G := G) hn).le
-  have havg : (∑ a, m * (∑ s ∈ B, ∑ u ∈ B, hit a s u)) ≤
-      ∑ _a : Fin r → G, m * (2 * m) := by
-    rw [← mul_sum, sum_comm, mul_sum]
-    calc
-      _ ≤ ∑ s ∈ B, ∑ u ∈ B, N * (1 + if s = u then m else 0) := by
-        refine sum_le_sum fun s hs => ?_
-        rw [sum_comm, mul_sum]
-        exact sum_le_sum (hp s hs)
-      _ = ∑ _s ∈ B, N * (2 * m) := by
-        refine sum_congr rfl fun s hs => ?_
-        rw [← mul_sum, sum_add_distrib, sum_ite_eq, ite_eq_left hs, sum_const, Nat.nsmul_eq_mul,
-          mul_one, hc, two_mul]
-      _ = _ := by
-        rw [sum_const, sum_const, card_univ, Nat.nsmul_eq_mul, Nat.nsmul_eq_mul, hc, mul_left_comm]
+    exact (sum_collision fun h => hsu (eq_of_subset_of_card_le h
+      ((mem_powersetCard.mp (hB hs)).2.trans (mem_powersetCard.mp (hB hu)).2.symm).le).symm).le
+  have havg : (∑ a, m * (∑ s ∈ B, ∑ u ∈ B, hit a s u)) ≤ ∑ _a : Fin r → G, m * (2 * m) := by
+    calc _ = ∑ s ∈ B, ∑ u ∈ B, m * ∑ a, hit a s u := by
+            rw [← mul_sum, sum_comm]
+            simp_rw [sum_comm (s := univ), mul_sum]
+      _ ≤ ∑ s ∈ B, ∑ u ∈ B, N * (1 + if s = u then m else 0) :=
+            sum_le_sum fun s hs => sum_le_sum fun u hu => hp hs hu
+      _ = _ := by simp [sum_add_distrib, hc, mul_add, add_mul, mul_assoc, mul_comm, mul_two, m, N]
   obtain ⟨a, _, ha⟩ := exists_le_of_sum_le univ_nonempty havg
-  have hl := energy_lower B (fun s => ∑ i ∈ s, a i)
-  rw [hc, sq] at hl
-  have hpos : 0 < m := Fintype.card_pos
-  have hsmall := Nat.le_of_mul_le_mul_left ha hpos
-  refine ⟨a, Nat.le_of_mul_le_mul_right ?_ hpos⟩
-  refine hl.trans ((Nat.mul_le_mul (card_le_card (image_mono _ hB)) hsmall).trans ?_)
-  rw [← mul_assoc, mul_comm _ 2]
+  refine ⟨a, Nat.le_of_mul_le_mul_right ?_ (Fintype.card_pos (α := G))⟩
+  simpa only [hc, sq, ← mul_assoc, mul_comm _ 2] using (energy_lower B fun s => ∑ i ∈ s, a i).trans
+    (mul_le_mul' (card_le_card (image_mono _ hB)) (Nat.le_of_mul_le_mul_left ha Fintype.card_pos))
 
 private theorem exists_translates (S : Finset G)
     (hS : Fintype.card G ≤ 2 * #S) (ht : Fintype.card G < 2 ^ t) :
     ∃ b : Fin t → G, ∀ z : G, ∃ j, z - b j ∈ S := by
   classical
-  let bad := fun z : G => univ.filter fun x : G => z - x ∉ S
-  let miss := fun z => Fintype.piFinset fun _ : Fin t => bad z
-  have hb (z : G) : #(bad z) = #Sᶜ := by
-    refine card_equiv (Equiv.subLeft z) ?_
-    simp [bad]
+  let miss (z : G) := Fintype.piFinset fun _ : Fin t => univ.filter fun x : G => z - x ∉ S
   have hm (z : G) (_ : z ∈ univ) : #(miss z) ≤ #Sᶜ ^ t := by
-    exact (Fintype.card_piFinset_const (bad z) t).le.trans (by rw [hb])
+    rw [Fintype.card_piFinset_const, card_equiv (t := Sᶜ) (Equiv.subLeft z) (by simp)]
   have hlt : #(univ.biUnion miss) < #(univ : Finset (Fin t → G)) := by
     refine (card_biUnion_le_card_mul univ miss _ hm).trans_lt ?_
     rw [card_univ, card_univ, Fintype.card_pi_const]
     by_cases he : #Sᶜ = 0
-    · have ht' : t ≠ 0 := by
-        rintro rfl
-        exact Nat.not_lt_of_ge Fintype.card_pos ht
-      rw [he, zero_pow ht', mul_zero]
+    · rw [he, zero_pow (fun h => absurd (h ▸ ht) (Nat.not_lt_of_ge Fintype.card_pos)), mul_zero]
       exact pow_pos Fintype.card_pos _
-    have hs : 2 * #Sᶜ ≤ Fintype.card G := by
-      rw [card_compl]
-      have := card_le_univ S
-      omega
-    refine lt_of_lt_of_le (Nat.mul_lt_mul_of_pos_right ht
-      (pow_pos (Nat.pos_of_ne_zero he) t)) ?_
-    rw [← mul_pow]
-    exact Nat.pow_le_pow_left hs _
+    have := card_le_univ S
+    exact (Nat.mul_lt_mul_of_pos_right ht (pow_pos (Nat.pos_of_ne_zero he) t)).trans_le
+      (mul_pow 2 #Sᶜ t ▸ Nat.pow_le_pow_left (by simp only [card_compl]; omega) t)
   obtain ⟨b, _, h⟩ := exists_mem_notMem_of_card_lt_card hlt
   refine ⟨b, fun z => ?_⟩
   by_contra! hf
@@ -155,14 +121,11 @@ public theorem exists_labels (hm : Fintype.card G ≤ r.choose k) (ht : Fintype.
   refine ⟨Fin.addCases a b, fun z => ?_⟩
   obtain ⟨j, hj⟩ := hb z
   obtain ⟨s, hs, hv⟩ := mem_image.mp hj
-  have hn : Fin.natAdd r j ∉ s.map (Fin.castAddEmb t) := by
-    rintro h
-    obtain ⟨i, _, h⟩ := mem_map.mp h
-    have hd : i.val = r + j.val := congrArg Fin.val h
-    omega
-  refine ⟨insert (Fin.natAdd r j) (s.map (Fin.castAddEmb t)), ?_, ?_⟩
-  · rw [card_insert_of_notMem hn, card_map, (mem_powersetCard.mp hs).2]
-  · rw [sum_insert hn, sum_map]
-    simpa [add_comm] using (eq_sub_iff_add_eq.mp hv)
+  have hn : Fin.natAdd r j ∉ s.map (Fin.castAddEmb t) := fun h =>
+    let ⟨i, _, hi⟩ := mem_map.mp h
+    Nat.ne_of_lt (i.isLt.trans_le (Nat.le_add_right r j)) (congrArg Fin.val hi)
+  exact ⟨insert (Fin.natAdd r j) (s.map (Fin.castAddEmb t)),
+    by rw [card_insert_of_notMem hn, card_map, (mem_powersetCard.mp hs).2],
+    by simpa [sum_insert hn, sum_map, add_comm] using eq_sub_iff_add_eq.mp hv⟩
 
 end Cslib.CyclicBasis
