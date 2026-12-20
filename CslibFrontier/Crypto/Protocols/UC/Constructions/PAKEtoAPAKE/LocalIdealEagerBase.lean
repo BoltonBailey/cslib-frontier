@@ -1001,32 +1001,32 @@ theorem getRecord_setRecord_eq_update (f : APAKEState (List Bool)) (p : Fin 2)
   funext ⟨p', sid'⟩
   simp only [APAKEState.getRecord_setRecord, Function.update_apply, PAKESessionKey.mk.injEq]
 
-/-- Updating an existing session record updates `buildEagerState` in `fSessions` only. -/
+/-- Updating an existing session record while preserving `uid` updates `buildEagerState` in
+`fSessions` only. -/
 theorem buildEagerState_setRecord_eq
     {s : PAKEtoAPAKESimState} {f : APAKEState (List Bool)}
     {fn : APAKEUserId → Option (List Bool × SimFileRec)}
-    (p : Fin 2) (sid : PAKESessionId) (rec : APAKESessionRecord (List Bool))
-    (hexists : (f.getRecord p sid).isSome = true)
-    (hserv : p = 0 → (s.getServer sid).isSome = true) :
-    buildEagerState s (f.setRecord p sid rec) fn =
+    {p : Fin 2} {sid : PAKESessionId} {rec rec' : APAKESessionRecord (List Bool)}
+    (hrec : f.getRecord p sid = some rec) (huid : rec'.uid = rec.uid) :
+    buildEagerState s (f.setRecord p sid rec') fn =
       { buildEagerState s f fn with
         fSessions := Function.update (buildEagerState s f fn).fSessions
-          (PAKESessionKey.mk p sid) (some rec) } := by
+          (PAKESessionKey.mk p sid) (some rec') } := by
   dsimp only [buildEagerState]
   congr 1
-  · exact getRecord_setRecord_eq_update f p sid rec
+  · exact getRecord_setRecord_eq_update f p sid rec'
   · funext sid'
-    cases hs : s.getServer sid' with
+    cases s.getServer sid' with
     | some _ => rfl
     | none =>
       rw [APAKEState.getRecord_setRecord]
       split_ifs with h
       · rcases h with ⟨rfl, rfl⟩
-        simp [hs] at hserv
+        simp [hrec, huid]
       · rfl
   · rw [foldl_flushServerKeys_pakeOrder_eq, foldl_flushServerKeys_pakeOrder_eq]
-    obtain ⟨e, he, hk⟩ := List.lookup_isSome_iff.mp hexists
-    have hkeys : (f.setRecord p sid rec).sessionViews.map Prod.fst =
+    obtain ⟨e, he, hk⟩ := List.lookup_isSome_iff.mp (by simp [hrec] : (f.getRecord p sid).isSome)
+    have hkeys : (f.setRecord p sid rec').sessionViews.map Prod.fst =
         f.sessionViews.map Prod.fst := by
       simp only [APAKEState.sessionViews, List.map_map, Function.comp_def, APAKEState.setRecord]
       exact map_fst_upsertAssoc_of_mem _ _ _ (List.mem_map.mpr ⟨e, he, (beq_iff_eq.mp hk).symm⟩)
