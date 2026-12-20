@@ -22,9 +22,10 @@ Following Jürgensen and Konstantinidis [JurgensenKonstantinidis1997, §11, p. 5
 proves **Theorem 11.1** for finite words: `K` is a solid code iff every word has exactly one
 error decomposition over `K` (`isSolid_iff_existsUnique_errorDecomposition`). Every word has an
 error decomposition over any language of nonempty words
-(`ErrorDecomposition.exists_isValid`), solid codes are codes (`IsSolid.isUniquelyDecodable`),
-and preimages of solid codes under non-erasing morphisms are solid codes (`IsSolid.preimage`,
-the first part of Theorem 11.6, p. 591).
+(`ErrorDecomposition.exists_isValid`), solid codes are codes (`IsSolid.isUniquelyDecodable`)
+while overlap-free languages need not be (`isOverlapFree_and_not_isUniquelyDecodable_example`,
+p. 555), and preimages of solid codes under non-erasing morphisms are solid codes
+(`IsSolid.preimage`, the first part of Theorem 11.6, p. 591).
 
 Theorem 11.1 concerns finite words (`S(X*)`, pp. 519, 586) and assumes `K ⊆ X⁺`. The Lean
 equivalence also covers `[] ∈ K`, when neither side holds. The extension to infinite word
@@ -60,6 +61,31 @@ def IsOverlapFree (K : Set (List α)) : Prop :=
 /-- A *solid code*: an overlap-free infix code of nonempty words. -/
 def IsSolid (K : Set (List α)) : Prop :=
   [] ∉ K ∧ IsInfixFree K ∧ IsOverlapFree K
+
+/-- [JurgensenKonstantinidis1997, p. 555]: overlap-freeness does not imply being a code;
+`{0, 01, 001}` is overlap-free but not a code, as `(0)(01) = (001)`. -/
+theorem isOverlapFree_and_not_isUniquelyDecodable_example :
+    IsOverlapFree ({[false], [false, true], [false, false, true]} : Set (List Bool)) ∧
+      ¬ IsUniquelyDecodable ({[false], [false, true], [false, false, true]} : Set (List Bool)) := by
+  refine ⟨fun u₁ u₂ u₃ h₁ h₂ h₃ hu hv => ?_, fun h => ?_⟩
+  · obtain ⟨c, u₃, rfl⟩ := List.exists_cons_of_ne_nil h₃
+    simp only [Set.mem_insert_iff, Set.mem_singleton_iff, List.append_eq_cons_iff] at hu hv
+    rcases hu with hu | hu | hu
+    · simp_all
+    · simp_all [List.cons_eq_append_iff]
+    · rcases hu with ⟨rfl, -⟩ | ⟨as, -, has⟩
+      · exact h₁ rfl
+      obtain rfl | rfl : u₂ = [false, true] ∨ u₂ = [true] := by
+        rcases as with _ | ⟨_, _ | ⟨_, as⟩⟩
+        · exact Or.inl has.symm
+        · exact Or.inr (List.cons.inj has).2.symm
+        · have := congrArg List.length has
+          simp only [List.length_cons, List.length_nil, List.cons_append,
+            List.length_append] at this
+          exact absurd (List.eq_nil_of_length_eq_zero (by omega)) h₂
+      all_goals simp at hv
+  · have := h [[false], [false, true]] [[false, false, true]] (by simp) (by simp) rfl
+    simp at this
 
 /-- The word `u` has no infix in `K`. -/
 def AvoidsInfixes (K : Set (List α)) (u : List α) : Prop :=
