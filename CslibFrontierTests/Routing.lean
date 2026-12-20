@@ -4,10 +4,12 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Circuit.Boolean.Routing
-import CslibFrontier.Computability.Circuit.Evaluation
-import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontierTests.CircuitMaterialize
+meta import CslibFrontier.Computability.Circuit.Boolean.Routing
+meta import CslibFrontierTests.CircuitMaterialize
 
 /-!
 # Two-sort routing clients
@@ -15,8 +17,11 @@ import CslibFrontierTests.CircuitMaterialize
 Check computed restoration keys, repeated requests, fixed output positions, empty fields,
 aliased selectors, and exact weighted costs. Exhaustive checks test destination semantics,
 header preservation and restoration-key ordering against the original input. They evaluate the
-materialized circuit, which `materialize_eq` proves equal to the original.
+64-lane compiled circuit, which `eval64_laneBit_eq_eval` and `chunkInputs64_laneBit` prove equal
+to `Circuit.eval interpretation` on every input.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Routing
 
@@ -48,14 +53,48 @@ private def weights : signature.Op → ℕ
   | .or => 5
 
 -- The computed ordering key negates the tag once for every record.
-example : order.size = 1 := by decide +kernel
-example : (routeCircuit key 1 order 2 1).size = 643 := by decide +kernel
-example : (routeCircuit key 1 order 0 1).size = 7 := by decide +kernel
+private theorem size_order : order.size = 1 := by decide +kernel
 
-example : (routeCircuit key 1 order 2 1).program.cost weights = 2765 := by decide +kernel
-example : (routeCircuit key 1 order 2 0).program.cost weights = 2418 := by decide +kernel
-example : (routeCircuit key 1 order 0 0).program.cost weights = 18 := by decide +kernel
-example : (routeCircuit key 1 order 2 0).size = 554 := by decide +kernel
+private theorem cost_order : order.program.cost weights = 7 := by decide +kernel
+
+example : (routeCircuit key 1 order 2 1).size = 643 := by
+  have h := four_mul_size_routeCircuit key 1 order 2 1
+  rw [size_order] at h
+  omega
+
+example : (routeCircuit key 1 order 0 1).size = 7 := by
+  have h := four_mul_size_routeCircuit key 1 order 0 1
+  rw [size_order] at h
+  omega
+
+example : (routeCircuit key 1 order 2 1).program.cost weights = 2765 := by
+  have h := four_mul_cost_program_routeCircuit key 1 order 2 1 weights
+  have hc : (compareSwapCircuit
+      (Fin.castAdd (3 + 1) : Fin (1 + 1) → Fin (1 + 1 + (3 + 1)))).program.cost weights = 210 := by
+    decide +kernel
+  rw [cost_order, hc] at h
+  simp only [weights] at h
+  omega
+
+example : (routeCircuit key 1 order 2 0).program.cost weights = 2418 := by
+  have h := four_mul_cost_program_routeCircuit key 1 order 2 0 weights
+  have hc : (compareSwapCircuit
+      (Fin.castAdd (3 + 0) : Fin (1 + 1) → Fin (1 + 1 + (3 + 0)))).program.cost weights = 188 := by
+    decide +kernel
+  rw [cost_order, hc] at h
+  simp only [weights] at h
+  omega
+
+example : (routeCircuit key 1 order 0 0).program.cost weights = 18 := by
+  have h := four_mul_cost_program_routeCircuit key 1 order 0 0 weights
+  rw [cost_order] at h
+  simp only [weights] at h
+  omega
+
+example : (routeCircuit key 1 order 2 0).size = 554 := by
+  have h := four_mul_size_routeCircuit key 1 order 2 0
+  rw [size_order] at h
+  omega
 
 -- Both destinations request the same source, but their identifiers restore distinct positions.
 private def destination : Fin 2 → Fin 4 := ![2, 1]
@@ -94,40 +133,49 @@ example : ¬ ∃ i : Fin 2, ∀ j : Fin 2,
 
 example : (routeCircuit (Fin.elim0 : Fin 0 → Fin 1) 0
     (Circuit.wiring signature Fin.elim0 : Circuit signature 1 0) 1 0).size = 30 := by
-  decide +kernel
+  have h := four_mul_size_routeCircuit (Fin.elim0 : Fin 0 → Fin 1) 0
+    (Circuit.wiring signature Fin.elim0 : Circuit signature 1 0) 1 0
+  simp only [Circuit.size_wiring] at h
+  omega
 
 -- Check preserved headers, sorted restoration keys, every destination bit, and every
 -- uniquely keyed header's literal output rank. Sources retain prefix accumulation.
-private def checkAll {h k o : ℕ} (key : Fin k → Fin h) (tag : Fin h)
+private meta def checkAll {h k o : ℕ} (key : Fin k → Fin h) (tag : Fin h)
     (order : Circuit signature h o) (depth width : ℕ) : Bool :=
   let count := BitonicSort.arity depth
-  let circuit := materialize (routeCircuit key tag order depth width)
-  let records := List.finRange count
-  (List.finRange (2 ^ (count * (h + width)))).all fun raw =>
-    let x := (BitString.equivFin (count * (h + width))).symm raw
-    let y := (circuit.evalVector interpretation x).get
-    let head := fun (z : BitString (count * (h + width))) (i : Fin count) =>
-      fun bit : Fin h => z (finProdFinEquiv (i, Fin.castAdd width bit))
-    let payload := fun (z : BitString (count * (h + width))) (i : Fin count) (bit : Fin width) =>
-      z (finProdFinEquiv (i, Fin.natAdd h bit))
-    let orderKey := fun z i => List.ofFn ((order.evalVector interpretation (head z i)).get)
-    let retained := decide ((records.map (fun i => List.ofFn (head y i))).Perm
-      (records.map (fun i => List.ofFn (head x i))))
-    let ordered := records.all fun a => records.all fun b =>
-      !decide (a ≤ b) || compare (orderKey y a) (orderKey y b) != .gt
-    let values := records.all fun destination => !head y destination tag ||
-      (List.finRange width).all fun bit =>
-        let expected := records.any fun source =>
-          !head x source tag && payload x source bit &&
-            (List.finRange k).all (fun i => head x source (key i) == head y destination (key i))
-        payload y destination bit == expected
-    let restored := records.all fun destination =>
-      let code := orderKey x destination
-      if records.countP (fun i => orderKey x i == code) = 1 then
-        let rank := records.countP (fun i => compare (orderKey x i) code == .lt)
-        if hi : rank < count then
-          List.ofFn (head y ⟨rank, hi⟩) == List.ofFn (head x destination)
-        else false
+  let stride := h + width
+  let hMask := (1 <<< h) - 1
+  let keyIdx := Array.ofFn fun i : Fin k => (key i).val
+  let tagIdx := tag.val
+  let orderC := compileBoolCircuit order
+  let orderOuts := orderC.eval64 (chunkInputs64 h 0)
+  -- Big-endian lex integer code for each of the `2 ^ h` possible headers (`h ≤ 3`).
+  let orderCode : Array Nat := Array.ofFn fun rawH : Fin (1 <<< h) =>
+    (List.range o).foldl (fun acc b => acc * 2 + (laneBit orderOuts[b]! rawH.val).toNat) 0
+  let circuit := compileBoolCircuit (routeCircuit key tag order depth width)
+  circuit.allInputs64 fun raw outs lane =>
+    let inH : Array Nat := Array.ofFn fun i : Fin count => (raw >>> (i.val * stride)) &&& hMask
+    let outH : Array Nat := Array.ofFn fun i : Fin count =>
+      (List.range h).foldl (fun acc b =>
+        acc ||| ((laneBit outs[i.val * stride + b]! lane).toNat <<< b)) 0
+    let retained := (outH.toList.mergeSort (· ≤ ·)) == (inH.toList.mergeSort (· ≤ ·))
+    let ordered := Nat.all count fun a _ =>
+      Nat.all count fun b _ =>
+        !(a ≤ b) || orderCode[outH[a]!]! ≤ orderCode[outH[b]!]!
+    let values := Nat.all count fun d _ =>
+      let dh := outH[d]!
+      !dh.testBit tagIdx || Nat.all width fun bit _ =>
+        let expected := Nat.any count fun s _ =>
+          let sh := inH[s]!
+          !sh.testBit tagIdx && raw.testBit (s * stride + h + bit) &&
+            keyIdx.all fun ki => sh.testBit ki == dh.testBit ki
+        laneBit outs[d * stride + h + bit]! lane == expected
+    let restored := Nat.all count fun d _ =>
+      let code := orderCode[inH[d]!]!
+      let eqCnt := (List.range count).countP fun i => orderCode[inH[i]!]! == code
+      if eqCnt == 1 then
+        let rank := (List.range count).countP fun i => orderCode[inH[i]!]! < code
+        rank < count && outH[rank]! == inH[d]!
       else true
     retained && ordered && values && restored
 

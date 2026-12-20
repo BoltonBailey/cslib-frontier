@@ -4,23 +4,26 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
--- module: exempt (compiled #eval circuit checks)
+module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.BatchLookup
-import CslibFrontier.Computability.Circuit.Boolean.BatchOr
-import CslibFrontier.Computability.Circuit.Boolean.Broadcast
+meta import CslibFrontier.Computability.Circuit.Boolean.BatchLookup
 import CslibFrontier.Computability.Circuit.Boolean.KeyedSort
-import CslibFrontier.Computability.Circuit.Evaluation
-import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontierTests.CircuitMaterialize
+meta import CslibFrontier.Computability.Circuit.Evaluation
+meta import CslibFrontierTests.CircuitMaterialize
 
 /-!
 # Batched lookup, shared OR lookup, and record broadcast circuit tests
 
 Consolidated exhaustive compiled `#eval` and boundary tests for batched lookup, shared OR
-lookup, and record broadcast circuits.
+lookup, and record broadcast circuits. Exhaustive checks evaluate 64-lane compiled circuits,
+which `eval64_laneBit_eq_eval` and `chunkInputs64_laneBit` prove equal to
+`Circuit.eval interpretation` on every input.
 -/
+
+set_option linter.privateModule false
+
 namespace CslibFrontierTests.Merged.BatchLookup
 
 namespace CslibFrontierTests.BatchLookup
@@ -58,64 +61,103 @@ example (table : BitString 0 → BitString 0) : (batchLookupCircuit table 0).siz
   rfl
 
 -- All 16 Boolean tables on two-bit keys and all 64 triples of queries: 1024 cases.
+-- `batchLookupCircuit` composes `outputs`, `routeValuesCircuit`, and `substituteCircuit`, so
+-- compiling the table-independent router once checks all 16 tables at once; we also run a
+-- direct `batchLookupCircuit` check to exercise the full wrapper.
 /-- info: true -/
 #guard_msgs in
 #eval
-  (List.finRange 16).all fun tableBits =>
+  let h : 3 + (2 ^ 2 + 1) = BitonicSort.arity 3 := rfl
+  let route := compileBoolCircuit
+    (routeValuesCircuit (Fin.castSucc : Fin 2 → Fin 3) (Fin.last 2) 3 1)
+  let qInputs := chunkInputs64 6 0
+  let directOk :=
     let table : BitString 2 → BitString 1 := fun key _ =>
-      ((BitString.equivFin 4).symm tableBits) ((BitString.equivFin 2) key)
-    let c := materialize (batchLookupCircuit table 3)
-    (List.finRange 64).all fun raw =>
-      let x := (BitString.equivFin 6).symm raw
-      List.ofFn ((c.evalVector interpretation x).get) == List.ofFn (blockMap table 3 x)
+      (5 : Nat).testBit ((key 0).toNat + 2 * (key 1).toNat)
+    (compileBoolCircuit (batchLookupCircuit table 3)).allInputs64 fun raw outs lane =>
+      Nat.all 3 fun req _ =>
+        laneBit outs[req]! lane == (5 : Nat).testBit ((raw >>> (2 * req)) &&& 3)
+  directOk && Nat.all 16 fun tableBits _ =>
+    let table : BitString 2 → BitString 1 := fun key _ =>
+      tableBits.testBit ((key 0).toNat + 2 * (key 1).toNat)
+    let sub := compileBoolCircuit (substituteCircuit (batchOrCircuit.substitution
+      (fun source => Sum.inr ∘ (BitString.equivFin 2).symm source)
+      (fun source => Sum.inr ∘ table ((BitString.equivFin 2).symm source))
+      (fun (request : Fin 3) (bit : Fin 2) => Sum.inl (finProdFinEquiv (request, bit))) h))
+    let outs := route.eval64 (sub.eval64 qInputs)
+    Nat.all 64 fun raw _ =>
+      Nat.all 3 fun req _ =>
+        let addr := (raw >>> (2 * req)) &&& 3
+        laneBit outs[req]! raw == tableBits.testBit addr
 
 -- All 16 two-bit-valued tables on a one-bit key and all query triples: 128 cases.
 /-- info: true -/
 #guard_msgs in
 #eval
-  (List.finRange 16).all fun rawTable =>
+  let h : 3 + (2 ^ 1 + 3) = BitonicSort.arity 3 := rfl
+  let route := compileBoolCircuit
+    (routeValuesCircuit (Fin.castSucc : Fin 1 → Fin 2) (Fin.last 1) 3 2)
+  let qInputs := chunkInputs64 3 0
+  let directOk :=
     let table : BitString 1 → BitString 2 := fun key bit =>
-      ((BitString.equivFin 4).symm rawTable) (finProdFinEquiv ((BitString.equivFin 1) key, bit))
-    let c := materialize (batchLookupCircuit table 3)
-    (List.finRange 8).all fun raw =>
-      let x := (BitString.equivFin 3).symm raw
-      List.ofFn ((c.evalVector interpretation x).get) == List.ofFn (blockMap table 3 x)
+      (6 : Nat).testBit (2 * (key 0).toNat + bit.val)
+    (compileBoolCircuit (batchLookupCircuit table 3)).allInputs64 fun raw outs lane =>
+      Nat.all 3 fun req _ =>
+        let k := (raw.testBit req).toNat
+        laneBit outs[2 * req]! lane == (6 : Nat).testBit (2 * k) &&
+          laneBit outs[2 * req + 1]! lane == (6 : Nat).testBit (2 * k + 1)
+  directOk && Nat.all 16 fun rawTable _ =>
+    let table : BitString 1 → BitString 2 := fun key bit =>
+      rawTable.testBit (2 * (key 0).toNat + bit.val)
+    let sub := compileBoolCircuit (substituteCircuit (batchOrCircuit.substitution
+      (fun source => Sum.inr ∘ (BitString.equivFin 1).symm source)
+      (fun source => Sum.inr ∘ table ((BitString.equivFin 1).symm source))
+      (fun (request : Fin 3) (bit : Fin 1) => Sum.inl (finProdFinEquiv (request, bit))) h))
+    let outs := route.eval64 (sub.eval64 qInputs)
+    Nat.all 8 fun raw _ =>
+      Nat.all 3 fun req _ =>
+        let k := (raw.testBit req).toNat
+        laneBit outs[2 * req]! raw == rawTable.testBit (2 * k) &&
+          laneBit outs[2 * req + 1]! raw == rawTable.testBit (2 * k + 1)
 
 -- Uniqueness is needed only to copy one source; destinations with several sources get their OR.
 -- Check all 4096 four-record inputs against a direct search through the original rows.
 /-- info: true -/
 #guard_msgs in
 #eval
-  let c := materialize (routeValuesCircuit (Fin.castSucc : Fin 1 → Fin 2) (Fin.last 1) 2 1)
-  (List.finRange 4096).all fun raw =>
-    let x := (BitString.equivFin 12).symm raw
-    let rows : Fin 4 → BitString 3 := BitString.block x
-    let out := (c.evalVector interpretation x).get
-    (List.finRange 4).all fun j =>
-      !rows j 1 || (out j == (List.finRange 4).any fun i =>
-        rows i 0 == rows j 0 && !rows i 1 && rows i 2)
+  let c := compileBoolCircuit (routeValuesCircuit (Fin.castSucc : Fin 1 → Fin 2) (Fin.last 1) 2 1)
+  c.allInputs64 fun raw outs lane =>
+    Nat.all 4 fun j _ =>
+      !raw.testBit (3 * j + 1) ||
+        (laneBit outs[j]! lane == Nat.any 4 fun i _ =>
+          raw.testBit (3 * i) == raw.testBit (3 * j) &&
+            !raw.testBit (3 * i + 1) && raw.testBit (3 * i + 2))
 
 -- Extra padding must not introduce another source, even for the all-zero address.
 /-- info: true -/
 #guard_msgs in
 #eval
   let table : BitString 2 → BitString 2 := fun x => ![x 1, !x 0]
-  let c := materialize (batchLookupCircuit.withPadding table
+  let c := compileBoolCircuit (batchLookupCircuit.withPadding table
     (by decide : 3 + (2 ^ 2 + 9) = BitonicSort.arity 4))
-  (List.finRange 64).all fun raw =>
-    let x := (BitString.equivFin 6).symm raw
-    List.ofFn ((c.evalVector interpretation x).get) == List.ofFn (blockMap table 3 x)
+  c.allInputs64 fun raw outs lane =>
+    Nat.all 3 fun req _ =>
+      let b0 := raw.testBit (2 * req)
+      let b1 := raw.testBit (2 * req + 1)
+      laneBit outs[2 * req]! lane == b1 && laneBit outs[2 * req + 1]! lane == !b0
 
 -- The one-address table (empty keys) supports arbitrary repetitions and zero requests.
 /-- info: true -/
 #guard_msgs in
 #eval
-  (List.finRange 4).all fun raw =>
+  Nat.all 4 fun raw _ =>
     [0, 1, 3].all fun requests =>
-      let table : BitString 0 → BitString 2 := fun _ => (BitString.equivFin 2).symm raw
-      let c := batchLookupCircuit table requests
-      let x : BitString (requests * 0) := fun i => False.elim (by simpa using i.isLt)
-      List.ofFn ((c.evalVector interpretation x).get) == List.ofFn (blockMap table requests x)
+      let table : BitString 0 → BitString 2 := fun _ bit => raw.testBit bit.val
+      let c := compileBoolCircuit (batchLookupCircuit table requests)
+      let outs := c.eval64 #[]
+      Nat.all requests fun req _ =>
+        laneBit outs[2 * req]! 0 == raw.testBit 0 &&
+          laneBit outs[2 * req + 1]! 0 == raw.testBit 1
 
 -- Empty value fields and zero requests still produce the correct empty output.
 /-- info: (true, true) -/
@@ -160,25 +202,24 @@ open Cslib Cslib.Circuits Cslib.Circuits.Boolean CslibFrontierTests.CircuitMater
   let sourceValues : Fin 2 → Fin 2 → Fin 9 ⊕ Bool := fun i bit =>
     .inl ⟨2 + 2 * i.val + bit.val, by lia⟩
   let queryKeys : Fin 3 → Fin 1 → Fin 9 ⊕ Bool := fun i _ => .inl ⟨6 + i.val, by lia⟩
-  let c := materialize (batchOrCircuit sourceKeys sourceValues queryKeys)
-  (List.finRange 512).all fun raw =>
-    let x := (BitString.equivFin 9).symm raw
-    let out := (c.evalVector interpretation x).get
-    (List.finRange 3).all fun j => (List.finRange 2).all fun bit =>
-      out (finProdFinEquiv (j, bit)) == (List.finRange 2).any fun i =>
-        x ⟨i.val, by lia⟩ == x ⟨6 + j.val, by lia⟩ && x ⟨2 + 2 * i.val + bit.val, by lia⟩
+  let c := compileBoolCircuit (batchOrCircuit sourceKeys sourceValues queryKeys)
+  c.allInputs64 fun raw outs lane =>
+    Nat.all 3 fun j _ => Nat.all 2 fun bit _ =>
+      let qk := raw.testBit (6 + j)
+      laneBit outs[2 * j + bit]! lane == Nat.any 2 fun i _ =>
+        raw.testBit i == qk && raw.testBit (2 + 2 * i + bit)
 
 -- Empty source arrays return false; padding destinations never become sources.
 /-- info: true -/
 #guard_msgs in
 #eval
   let queryKeys : Fin 3 → Fin 1 → Fin 3 ⊕ Bool := fun i _ => .inl i
-  let c := batchOrCircuit.withPadding
+  let c := compileBoolCircuit (batchOrCircuit.withPadding
     (Fin.elim0 : Fin 0 → Fin 1 → Fin 3 ⊕ Bool)
     (Fin.elim0 : Fin 0 → Fin 2 → Fin 3 ⊕ Bool) queryKeys
-    (by decide : 3 + (0 + 5) = BitonicSort.arity 3)
-  (List.finRange 8).all fun raw =>
-    ((c.evalVector interpretation ((BitString.equivFin 3).symm raw)).toArray).all (!·)
+    (by decide : 3 + (0 + 5) = BitonicSort.arity 3))
+  c.allInputs64 fun _ outs lane =>
+    Nat.all 6 fun idx _ => !laneBit outs[idx]! lane
 
 -- Empty keys match every source. All value assignments remain independent across bits.
 /-- info: true -/
@@ -186,14 +227,11 @@ open Cslib Cslib.Circuits Cslib.Circuits.Boolean CslibFrontierTests.CircuitMater
 #eval
   let sourceValues : Fin 2 → Fin 2 → Fin 4 ⊕ Bool := fun i bit =>
     .inl (finProdFinEquiv (i, bit))
-  let c := batchOrCircuit (fun _ : Fin 2 => (Fin.elim0 : Fin 0 → Fin 4 ⊕ Bool))
-    sourceValues (fun _ : Fin 3 => (Fin.elim0 : Fin 0 → Fin 4 ⊕ Bool))
-  (List.finRange 16).all fun raw =>
-    let x := (BitString.equivFin 4).symm raw
-    let out := (c.evalVector interpretation x).get
-    (List.finRange 3).all fun j => (List.finRange 2).all fun bit =>
-      out (finProdFinEquiv (j, bit)) == (x (finProdFinEquiv ((0 : Fin 2), bit)) ||
-        x (finProdFinEquiv ((1 : Fin 2), bit)))
+  let c := compileBoolCircuit (batchOrCircuit (fun _ : Fin 2 => (Fin.elim0 : Fin 0 → Fin 4 ⊕ Bool))
+    sourceValues (fun _ : Fin 3 => (Fin.elim0 : Fin 0 → Fin 4 ⊕ Bool)))
+  c.allInputs64 fun raw outs lane =>
+    Nat.all 3 fun j _ => Nat.all 2 fun bit _ =>
+      laneBit outs[2 * j + bit]! lane == (raw.testBit bit || raw.testBit (2 + bit))
 
 -- Empty outputs and the entirely empty layout still have their charged preparation gates.
 /-- info: (true, true, 3) -/
@@ -219,7 +257,7 @@ namespace CslibFrontierTests.Merged.Broadcast
 
 namespace CslibFrontierTests.Broadcast
 
-open Cslib Cslib.Circuits Cslib.Circuits.Boolean
+open Cslib Cslib.Circuits Cslib.Circuits.Boolean CslibFrontierTests.CircuitMaterialize
 open broadcastCircuit (header value)
 
 private def weights : signature.Op → ℕ
@@ -236,8 +274,10 @@ example (x₀ : BitString 0) :
       (Formula.equalBits ![2, 0, 2] ![0, 0, 0]).eval interpretation x = true ↔ x 2 = x 0) ∧
     (Formula.equalBits (Fin.elim0 : Fin 0 → Fin 0) Fin.elim0).eval interpretation x₀ = true ∧
     (Formula.equalBits (![2, 0, 2] : Fin 3 → Fin 3) ![0, 0, 0]).cost weights = 97 ∧
-    (Formula.equalBits (Fin.elim0 : Fin 0 → Fin 0) Fin.elim0).cost weights = 13 :=
-  ⟨by decide +kernel, rfl, by decide +kernel, rfl⟩
+    (Formula.equalBits (Fin.elim0 : Fin 0 → Fin 0) Fin.elim0).cost weights = 13 := by
+  refine ⟨by decide +kernel, rfl, ?_, rfl⟩
+  rw [Formula.cost_equalBits]
+  simp only [weights]
 
 private def key : Fin 1 → Fin 2 := fun _ => 0
 
@@ -298,14 +338,27 @@ example :
       (broadcastCircuit key 1 4 2).program.cost weights = 300 ∧
       (broadcastCircuit key 1 4 2).size = 56 ∧
       (broadcastCircuit (Fin.elim0 : Fin 0 → Fin 1) 0 3 2).program.cost weights = 167 := by
-  refine ⟨?_, by decide +kernel, by decide +kernel, rfl, by decide +kernel, by decide +kernel,
-    by decide +kernel⟩
-  intro x
-  funext i
-  obtain ⟨⟨record, bit⟩, rfl⟩ := (finProdFinEquiv (m := 4) (n := 2)).surjective i
-  simpa only [header, BitString.block, Function.comp_apply, Fin.castAdd_zero,
-    Fin.cast_refl, id_eq] using
-    congrFun (eval_broadcastCircuit_header (width := 0) key 1 x record) bit
+  refine ⟨?_, ?_, ?_, rfl, ?_, ?_, ?_⟩
+  · intro x
+    funext i
+    obtain ⟨⟨record, bit⟩, rfl⟩ := (finProdFinEquiv (m := 4) (n := 2)).surjective i
+    simpa only [header, BitString.block, Function.comp_apply, Fin.castAdd_zero,
+      Fin.cast_refl, id_eq] using
+      congrFun (eval_broadcastCircuit_header (width := 0) key 1 x record) bit
+  · rw [cost_program_broadcastCircuit]
+    simp only [weights]
+    rfl
+  · rw [cost_program_broadcastCircuit]
+    simp only [weights]
+    rfl
+  · rw [cost_program_broadcastCircuit]
+    simp only [weights]
+    rfl
+  · rw [size_broadcastCircuit]
+    rfl
+  · rw [cost_program_broadcastCircuit]
+    simp only [weights]
+    rfl
 
 /-- info: #[] -/
 #guard_msgs in
@@ -335,32 +388,32 @@ example {h k width depth : ℕ} (key : Fin k → Fin h) (tag : Fin h)
 
 -- Compare the whole unsorted scan with a direct existential over constant-key intervals.
 -- Also check the all-source OR specification whenever the input is sorted and tagged destination.
-private def checkAll {h k : ℕ} (key : Fin k → Fin h) (tag : Fin h) (count width : ℕ) : Bool :=
-  let circuit := broadcastCircuit key tag count width
-  (List.finRange (2 ^ (count * (h + width)))).all fun raw =>
-    let input := (BitString.equivFin (count * (h + width))).symm raw
-    let output := (circuit.evalVector interpretation input).get
-    let head := fun (record : Fin count) (bit : Fin h) =>
-      input (finProdFinEquiv (record, Fin.castAdd width bit))
-    let data := fun (record : Fin count) (bit : Fin width) =>
-      input (finProdFinEquiv (record, Fin.natAdd h bit))
-    let sameKey := fun a b => (List.finRange k).all fun i => head a (key i) == head b (key i)
-    let ordered := (List.finRange count).all fun a => (List.finRange count).all fun b =>
-      !decide (a ≤ b) ||
-        compare (List.ofFn (Fin.snoc (α := fun _ => Bool) (head a ∘ key) (head a tag)))
-          (List.ofFn (Fin.snoc (α := fun _ => Bool) (head b ∘ key) (head b tag))) != .gt
-    (List.finRange count).all fun record =>
-      ((List.finRange h).all fun bit =>
-        output (finProdFinEquiv (record, Fin.castAdd width bit)) == head record bit) &&
-      ((List.finRange width).all fun bit =>
-        let expected := (List.finRange count).any fun source =>
-          decide (source ≤ record) && !head source tag && data source bit &&
-            ((List.finRange count).all fun i =>
-              !decide (source ≤ i ∧ i ≤ record) || sameKey i record)
-        let allSources := (List.finRange count).any fun source =>
-          sameKey source record && !head source tag && data source bit
-        output (finProdFinEquiv (record, Fin.natAdd h bit)) == expected &&
-          (!(ordered && head record tag) || expected == allSources))
+private meta def checkAll {h k : ℕ} (key : Fin k → Fin h) (tag : Fin h) (count width : ℕ) : Bool :=
+  let stride := h + width
+  let keyIdx := Array.ofFn fun i : Fin k => (key i).val
+  let tagIdx := tag.val
+  let circuit := compileBoolCircuit (broadcastCircuit key tag count width)
+  circuit.allInputs64 fun raw outs lane =>
+    let keys : Array Nat := Array.ofFn fun r : Fin count =>
+      keyIdx.foldl (fun acc ki => acc * 2 + (raw.testBit (r.val * stride + ki)).toNat) 0
+    let ordered := Nat.all (count - 1) fun a _ =>
+      let ka := keys[a]! * 2 + (raw.testBit (a * stride + tagIdx)).toNat
+      let kb := keys[a + 1]! * 2 + (raw.testBit ((a + 1) * stride + tagIdx)).toNat
+      ka ≤ kb
+    Nat.all count fun r _ =>
+      let rKey := keys[r]!
+      let rTag := raw.testBit (r * stride + tagIdx)
+      (Nat.all h fun bit _ =>
+        laneBit outs[r * stride + bit]! lane == raw.testBit (r * stride + bit)) &&
+      (Nat.all width fun bit _ =>
+        let expected := Nat.any (r + 1) fun s _ =>
+          !raw.testBit (s * stride + tagIdx) && raw.testBit (s * stride + h + bit) &&
+            Nat.all (r + 1 - s) fun off _ => keys[s + off]! == rKey
+        let allSources := Nat.any count fun s _ =>
+          keys[s]! == rKey && !raw.testBit (s * stride + tagIdx) &&
+            raw.testBit (s * stride + h + bit)
+        laneBit outs[r * stride + h + bit]! lane == expected &&
+          (!(ordered && rTag) || expected == allSources))
 
 -- Three 4096-input families plus 64 empty-key inputs: 12,352 circuit evaluations.
 /-- info: true -/

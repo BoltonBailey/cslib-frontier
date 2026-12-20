@@ -4,6 +4,9 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -12,6 +15,8 @@ import CslibFrontier.Tactic.PolyTime
 Fixed scans need no encoding of their indices. Runtime scans retain joint certificates, while
 loop bounds charge the full framed state on every reachable iteration.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.PolyTimeContracts
 

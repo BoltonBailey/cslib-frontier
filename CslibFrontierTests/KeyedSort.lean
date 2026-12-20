@@ -4,11 +4,14 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Computability.Circuit.Boolean.KeyedSort
-import CslibFrontier.Foundations.Data.BitString.Basic
-import Mathlib.Data.List.Sort
-import CslibFrontierTests.CircuitMaterialize
+meta import CslibFrontier.Computability.Circuit.Boolean.KeyedSort
 import CslibFrontier.Computability.Circuit.Evaluation
+meta import CslibFrontier.Computability.Circuit.Evaluation
+meta import CslibFrontierTests.CircuitMaterialize
 
 /-!
 # Computed-key sorting clients
@@ -16,9 +19,11 @@ import CslibFrontier.Computability.Circuit.Evaluation
 A parity key is computed from two bits; the third bit is unrelated payload. Exhaustive
 checks compare recomputed keys and complete records against independent list sorting.
 Boundary cases include empty keys, empty records, zero sorting depth and nonuniform gate costs.
-The exhaustive check evaluates the materialized circuit, which `materialize_eq` proves equal to
-the original.
+The exhaustive check evaluates the 64-lane compiled circuit, which `eval64_laneBit_eq_eval` and
+`chunkInputs64_laneBit` prove equal to `Circuit.eval interpretation` on every input.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.KeyedSort
 
@@ -34,10 +39,14 @@ example (x : BitString 12) :
 
 example : (keyedSortCircuit parityKey 2 true).size = 212 := by
   have h := four_mul_size_keyedSortCircuit parityKey 2 true
-  unfold parityKey
-  norm_num [parityKey, Formula.xor] at h
-  unfold Formula.xor
-  lia
+  have hk : parityKey.size = 5 := by
+    simp only [parityKey, Formula.size_toCircuit, Formula.xor, Formula.or, Formula.and,
+      Formula.not, Formula.size_gate, Formula.size_input, Fin.sum_univ_two, Fin.sum_univ_one,
+      Matrix.cons_val_zero, Matrix.cons_val_one]
+    rfl
+  rw [hk] at h
+  simp only [Nat.reduceAdd, OfNat.ofNat_ne_zero, ↓reduceIte] at h
+  omega
 
 example : ∀ ascending : Bool, ∀ x : BitString 3,
     (keyedSortCircuit parityKey 0 ascending).eval interpretation x = x := by
@@ -54,7 +63,10 @@ example (depth : ℕ) (ascending : Bool) :
 -- Empty record bodies still incur the cost of their nonempty temporary keys and comparisons.
 example : (keyedSortCircuit (Circuit.oneGate (.const true) (Fin.elim0 : Fin 0 → Fin 0))
     1 true).size = 16 := by
-  decide +kernel
+  have h := four_mul_size_keyedSortCircuit
+    (Circuit.oneGate (.const true) (Fin.elim0 : Fin 0 → Fin 0)) 1 true
+  simp only [Circuit.size_oneGate, Nat.add_zero, Nat.one_ne_zero, ↓reduceIte] at h
+  omega
 
 example : (keyedSortCircuit (Circuit.oneGate (.const true) (Fin.elim0 : Fin 0 → Fin 0))
     1 true).evalVector interpretation Fin.elim0 = #v[] := rfl
@@ -87,15 +99,20 @@ example : (keyedSortCircuit (Circuit.oneGate (.const true) (Fin.elim0 : Fin 0 �
 #guard_msgs in
 #eval
   [false, true].all fun ascending =>
-    let c := materialize (keyedSortCircuit parityKey 2 ascending)
-    (List.finRange 4096).all fun raw =>
-      let input := (BitString.equivFin 12).symm raw
-      let output := (c.evalVector interpretation input).get
-      let records := fun x : BitString 12 => List.ofFn (BitString.block (m := 4) (k := 3) x)
-      let values := fun x => (records x).map fun row => (BitString.equivFin 3 row).val
-      let keys := fun x => (records x).map fun row => row 0 ^^ row 1
-      let sortedKeys := (keys input).mergeSort
-      keys output == (if ascending then sortedKeys else sortedKeys.reverse) &&
-        (values output).mergeSort == (values input).mergeSort
+    let c := compileBoolCircuit (keyedSortCircuit parityKey 2 ascending)
+    c.allInputs64 fun raw outs lane =>
+      let inKey := fun i => raw.testBit (3 * i) ^^ raw.testBit (3 * i + 1)
+      let outBit := fun idx => laneBit outs[idx]! lane
+      let outKey := fun i => outBit (3 * i) ^^ outBit (3 * i + 1)
+      let inVal := fun i => (raw >>> (3 * i)) &&& 7
+      let outVal := fun i =>
+        (outBit (3 * i)).toNat + 2 * (outBit (3 * i + 1)).toNat + 4 * (outBit (3 * i + 2)).toNat
+      let inKeys := [inKey 0, inKey 1, inKey 2, inKey 3]
+      let outKeys := [outKey 0, outKey 1, outKey 2, outKey 3]
+      let sortedKeys := inKeys.mergeSort (· ≤ ·)
+      let inVals := [inVal 0, inVal 1, inVal 2, inVal 3]
+      let outVals := [outVal 0, outVal 1, outVal 2, outVal 3]
+      outKeys == (if ascending then sortedKeys else sortedKeys.reverse) &&
+        outVals.mergeSort (· ≤ ·) == inVals.mergeSort (· ≤ ·)
 
 end CslibFrontierTests.KeyedSort

@@ -33,8 +33,8 @@ example : wrappedDeBruijnRoute zeroDir (src true) 2 = { word := ![1], layer := 0
 -- Routes that start in different layers can meet at different steps, so the layer hypothesis of
 -- `eq_of_wrappedDeBruijnRoute_eq` cannot be dropped.
 example : ∃ v u : V, v.layer ≠ u.layer ∧
-    wrappedDeBruijnRoute zeroDir v 1 = wrappedDeBruijnRoute zeroDir u 0 := by
-  decide
+    wrappedDeBruijnRoute zeroDir v 1 = wrappedDeBruijnRoute zeroDir u 0 :=
+  ⟨src false, { word := ![0], layer := 1 }, by decide, by decide⟩
 
 -- The zero routes from the two sources are injective at every step up to one, so wires on their
 -- first step let the two sources take different colors.
@@ -43,7 +43,10 @@ example : ∃ color : V → Bool, color (src false) = false ∧ color (src true)
       color v := by
   obtain ⟨color, hsrc, hvalid⟩ := exists_color_wrappedDeBruijnWireInstance
     (A := Bool) (wire := fun v => if v.layer = 0 then some 0 else none) (dir := zeroDir)
-    (src := src) (t := 1) le_rfl (by decide) (by decide) (by decide) (by decide) id
+    (src := src) (t := 1) le_rfl (fun _ _ => rfl) (by decide)
+    (fun _ s hs => by
+      cases Nat.lt_one_iff.mp hs
+      rfl) (by decide) id
   exact ⟨color, hsrc false, hsrc true, hvalid⟩
 
 -- Two wires that enter one vertex force equal colors, so source colors are not free without the
@@ -52,7 +55,7 @@ example (color : V → Bool)
     (hvalid : ∀ v, (wrappedDeBruijnWireInstance Bool 0 1
       fun v => if v.layer = 0 then some (if v.word 0 = 0 then 0 else 1) else none).Valid color v) :
     color (src false) = color (src true) := by
-  have h0 := color_wrappedDeBruijnSuccessor_eq (hvalid (src false)) (d := 0) (by decide)
+  have h0 := color_wrappedDeBruijnSuccessor_eq (hvalid (src false)) (d := 0) rfl
   have h1 := color_wrappedDeBruijnSuccessor_eq (hvalid (src true)) (d := 1) (by decide)
   have hmeet : wrappedDeBruijnSuccessor 0 (src false) = wrappedDeBruijnSuccessor 1 (src true) := by
     decide
@@ -156,8 +159,10 @@ example : ∃ color : V → Bool, color (src false) = false ∧ color (src true)
   let gate : V → Option (Bool → Bool → Bool) := fun _ => none
   have hon : ∀ a, ∀ s < 1,
       wire (wrappedDeBruijnRoute zeroDir (src a) s) =
-        some (zeroDir (wrappedDeBruijnRoute zeroDir (src a) s)) := by
-    decide
+        some (zeroDir (wrappedDeBruijnRoute zeroDir (src a) s)) :=
+    fun _ s hs => by
+      cases Nat.lt_one_iff.mp hs
+      rfl
   have hoff : ∀ u, wire u ≠ none →
       ∃ a, ∃ s < 1, wrappedDeBruijnRoute zeroDir (src a) s = u := by
     decide
@@ -166,17 +171,13 @@ example : ∃ color : V → Bool, color (src false) = false ∧ color (src true)
       assign (wrappedDeBruijnRoute zeroDir (src a) s) = a := by
     intro a s hs
     cases s with
-    | zero => cases a <;> decide
+    | zero => cases a <;> rfl
     | succ s =>
-      have : s = 0 := by omega
-      subst this
+      cases Nat.le_zero.mp (Nat.succ_le_succ_iff.mp hs)
       cases a <;> decide
   obtain ⟨color, hsrc, hvalid⟩ :=
     (exists_color_wrappedDeBruijnWireGateInstance_iff (wire := wire) (gate := gate) (t := 1)
-      hon hoff (fun b => b)).mpr
-      ⟨assign, hcarry, fun _ _ hf => by
-        unfold gate at hf
-        cases hf⟩
+      hon hoff (fun b => b)).mpr ⟨assign, hcarry, fun _ _ hf => nomatch hf⟩
   exact ⟨color, hsrc false, hsrc true, hvalid⟩
 
 /-- A gate that ignores its inputs and returns `false` rejects a source fixed at `true` when
@@ -202,7 +203,7 @@ example : ¬ ∃ color : V → Bool, color (src true) = true ∧
       (fun _ => true)).mp ⟨color, fun _ => hsrc, hvalid⟩
   have htrue : assign (src true) = true := hcarry () 0 (Nat.zero_le _)
   have hfalse : assign (src true) = false :=
-    hgate (src true) (fun _ _ => false) (by simp)
-  exact absurd (htrue.symm.trans hfalse) (by decide)
+    hgate (src true) (fun _ _ => false) (by simp only [↓reduceIte])
+  exact Bool.noConfusion (htrue.symm.trans hfalse)
 
 end CslibFrontierTests.PCPWrappedDeBruijnRouting
