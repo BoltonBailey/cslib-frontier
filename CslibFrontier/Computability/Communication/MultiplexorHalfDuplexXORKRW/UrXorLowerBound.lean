@@ -251,72 +251,72 @@ private theorem UrXorSkel.eval_pad {n : ℕ} (s : UrXorSkel n 0) (z : BitString 
   | d + 1 => by
     simp [UrXorSkel.pad, UrXorSkel.eval, s.eval_pad z p d]
 
-open Classical in
 private noncomputable def urXorSlot {n : ℕ} (g : BitString n → BitString n)
-    (A B : Set (BitString n × BitString n)) (coord : Fin n ⊕ Fin n) (w : Bool) : LeafSlot n :=
-  if hA : ({a ∈ A | coordBit a coord = w} : Set _).Nonempty then
-    if ({b ∈ B | coordBit b coord = w} : Set _).Nonempty then
-      LeafSlot.aux (hA.some.1 + g hA.some.2)
+    (A B : Finset (BitString n × BitString n)) (coord : Fin n ⊕ Fin n) (w : Bool) : LeafSlot n :=
+  if hA : (A.filter fun a => coordBit a coord = w).Nonempty then
+    if (B.filter fun b => coordBit b coord = w).Nonempty then
+      LeafSlot.aux (hA.choose.1 + g hA.choose.2)
     else LeafSlot.const false
   else LeafSlot.const true
 
 private noncomputable def urXorSkelOfProtocol {n : ℕ} (g : BitString n → BitString n) :
     ∀ (prot : Protocol (BitString n × BitString n) (BitString n × BitString n) (Fin n ⊕ Fin n))
-      (_A _B : Set (BitString n × BitString n)) (d : ℕ), prot.depth ≤ d → UrXorSkel n d
+      (_A _B : Finset (BitString n × BitString n)) (d : ℕ), prot.depth ≤ d → UrXorSkel n d
   | .output coord, A, B, d, _ =>
     UrXorSkel.pad (.leaf ⟨coord, urXorSlot g A B coord false, urXorSlot g A B coord true⟩) d
   | .alice send p₀ p₁, A, B, d + 1, hd =>
-    let hd' : max p₀.depth p₁.depth ≤ d := by
-      have := hd
-      rw [Protocol.depth_alice] at this
+    have hd' : max p₀.depth p₁.depth ≤ d := by
+      rw [Protocol.depth_alice] at hd
       omega
     .node true
-      (urXorSkelOfProtocol g p₀ {a ∈ A | send a = false} B d ((le_max_left _ _).trans hd'))
-      (urXorSkelOfProtocol g p₁ {a ∈ A | send a = true} B d ((le_max_right _ _).trans hd'))
+      (urXorSkelOfProtocol g p₀ (A.filter fun a => send a = false) B d
+        ((le_max_left _ _).trans hd'))
+      (urXorSkelOfProtocol g p₁ (A.filter fun a => send a = true) B d
+        ((le_max_right _ _).trans hd'))
   | .bob send p₀ p₁, A, B, d + 1, hd =>
-    let hd' : max p₀.depth p₁.depth ≤ d := by
-      have := hd
-      rw [Protocol.depth_bob] at this
+    have hd' : max p₀.depth p₁.depth ≤ d := by
+      rw [Protocol.depth_bob] at hd
       omega
     .node false
-      (urXorSkelOfProtocol g p₀ A {b ∈ B | send b = false} d ((le_max_left _ _).trans hd'))
-      (urXorSkelOfProtocol g p₁ A {b ∈ B | send b = true} d ((le_max_right _ _).trans hd'))
+      (urXorSkelOfProtocol g p₀ A (B.filter fun b => send b = false) d
+        ((le_max_left _ _).trans hd'))
+      (urXorSkelOfProtocol g p₁ A (B.filter fun b => send b = true) d
+        ((le_max_right _ _).trans hd'))
   | .alice _ _ _, _, _, 0, hd => absurd hd (by simp [Protocol.depth])
   | .bob _ _ _, _, _, 0, hd => absurd hd (by simp [Protocol.depth])
 
 private theorem eval_urXorSlot {n : ℕ} {g : BitString n → BitString n}
-    {A B : Set (BitString n × BitString n)} {coord : Fin n ⊕ Fin n}
-    (hp : ∀ a ∈ A, ∀ b ∈ B, urXorFuncCompose n g a b coord)
+    {A B : Finset (BitString n × BitString n)} {coord : Fin n ⊕ Fin n}
+    (hp : ∀ a ∈ (A : Set _), ∀ b ∈ (B : Set _), urXorFuncCompose n g a b coord)
     (q : BitString n → Bool) (w : Bool) :
     (∀ a ∈ A, coordBit a coord = w → (urXorSlot g A B coord w).eval q ≤ q (a.1 + g a.2)) ∧
       (∀ b ∈ B, coordBit b coord = w → q (b.1 + g b.2) ≤ (urXorSlot g A B coord w).eval q) := by
-  classical
   unfold urXorSlot
   split_ifs with hA hB
-  · have heq : ∀ x ∈ {a ∈ A | coordBit a coord = w},
-        ∀ y ∈ {b ∈ B | coordBit b coord = w}, x.1 + g x.2 = y.1 + g y.2 := by
+  · have heq : ∀ x ∈ A.filter (fun a => coordBit a coord = w),
+        ∀ y ∈ B.filter (fun b => coordBit b coord = w), x.1 + g x.2 = y.1 + g y.2 := by
       intro x hx y hy
+      rcases Finset.mem_filter.1 hx with ⟨hxA, hxw⟩
+      rcases Finset.mem_filter.1 hy with ⟨hyB, hyw⟩
       by_contra hne
-      have hrun := (urXorFuncCompose_iff.1 (hp x hx.1 y hy.1)) hne
-      exact (coordBit_differsAt_iff.2 hrun) (hx.2.trans hy.2.symm)
+      exact (coordBit_differsAt_iff.2 ((urXorFuncCompose_iff.1 (hp x hxA y hyB)) hne))
+        (hxw.trans hyw.symm)
     obtain ⟨y₀, hy₀⟩ := hB
     refine ⟨fun a ha haw => ?_, fun b hb hbw => ?_⟩
-    · have hval : hA.some.1 + g hA.some.2 = a.1 + g a.2 :=
-        (heq hA.some hA.some_mem y₀ hy₀).trans (heq a ⟨ha, haw⟩ y₀ hy₀).symm
-      simp only [LeafSlot.eval, hval]
-      exact le_rfl
-    · have hval : hA.some.1 + g hA.some.2 = b.1 + g b.2 :=
-        heq hA.some hA.some_mem b ⟨hb, hbw⟩
-      simp only [LeafSlot.eval, hval]
-      exact le_rfl
-  · refine ⟨fun _ _ _ => Bool.false_le _, fun b hb hbw => ?_⟩
-    exact (hB ⟨b, hb, hbw⟩).elim
-  · refine ⟨fun a ha haw => ?_, fun _ _ _ => Bool.le_true _⟩
-    exact (hA ⟨a, ha, haw⟩).elim
+    · have hval := (heq hA.choose hA.choose_spec y₀ hy₀).trans
+        (heq a (Finset.mem_filter.2 ⟨ha, haw⟩) y₀ hy₀).symm
+      simp only [LeafSlot.eval, hval, le_rfl]
+    · have hval := heq hA.choose hA.choose_spec b (Finset.mem_filter.2 ⟨hb, hbw⟩)
+      simp only [LeafSlot.eval, hval, le_rfl]
+  · exact ⟨fun _ _ _ => Bool.false_le _, fun b hb hbw =>
+      (hB ⟨b, Finset.mem_filter.2 ⟨hb, hbw⟩⟩).elim⟩
+  · exact ⟨fun a ha haw => (hA ⟨a, Finset.mem_filter.2 ⟨ha, haw⟩⟩).elim,
+      fun _ _ _ => Bool.le_true _⟩
 
 private theorem eval_urXorSkelOfProtocol {n : ℕ} {g : BitString n → BitString n}
     {prot : Protocol (BitString n × BitString n) (BitString n × BitString n) (Fin n ⊕ Fin n)}
-    {A B : Set (BitString n × BitString n)} (hp : prot.Solves (urXorFuncCompose n g) A B)
+    {A B : Finset (BitString n × BitString n)}
+    (hp : prot.Solves (urXorFuncCompose n g) (A : Set _) (B : Set _))
     {d : ℕ} (hd : prot.depth ≤ d) (q : BitString n → Bool) :
     (∀ a ∈ A, (urXorSkelOfProtocol g prot A B d hd).eval a q ≤ q (a.1 + g a.2)) ∧
       (∀ b ∈ B, q (b.1 + g b.2) ≤ (urXorSkelOfProtocol g prot A B d hd).eval b q) := by
@@ -337,43 +337,48 @@ private theorem eval_urXorSkelOfProtocol {n : ℕ} {g : BitString n → BitStrin
     | zero => exact absurd hd (by simp [Protocol.depth])
     | succ d =>
       have hd' : max p₀.depth p₁.depth ≤ d := by
-        have := hd
-        rw [Protocol.depth_alice] at this
+        rw [Protocol.depth_alice] at hd
         omega
-      have h₀ := ih₀ (A := {a ∈ A | send a = false}) (B := B)
-        (fun a ha b hb => by simpa [Protocol.run, ha.2] using hp a ha.1 b hb)
+      have h₀ := ih₀ (A := A.filter fun a => send a = false) (B := B)
+        (fun a ha b hb => by
+          rcases Finset.mem_filter.1 ha with ⟨haA, has⟩
+          simpa [Protocol.run, has] using hp a haA b hb)
         ((le_max_left _ _).trans hd')
-      have h₁ := ih₁ (A := {a ∈ A | send a = true}) (B := B)
-        (fun a ha b hb => by simpa [Protocol.run, ha.2] using hp a ha.1 b hb)
+      have h₁ := ih₁ (A := A.filter fun a => send a = true) (B := B)
+        (fun a ha b hb => by
+          rcases Finset.mem_filter.1 ha with ⟨haA, has⟩
+          simpa [Protocol.run, has] using hp a haA b hb)
         ((le_max_right _ _).trans hd')
       simp only [urXorSkelOfProtocol, UrXorSkel.eval, cond, Bool.le_iff_imp, Bool.and_eq_true]
       refine ⟨fun a ha => ?_, fun b hb h =>
         ⟨Bool.le_iff_imp.1 (h₀.2 b hb) h, Bool.le_iff_imp.1 (h₁.2 b hb) h⟩⟩
       cases hsend : send a
-      · exact fun h' => Bool.le_iff_imp.1 (h₀.1 a ⟨ha, hsend⟩) h'.1
-      · exact fun h' => Bool.le_iff_imp.1 (h₁.1 a ⟨ha, hsend⟩) h'.2
+      · exact fun h' => Bool.le_iff_imp.1 (h₀.1 a (Finset.mem_filter.2 ⟨ha, hsend⟩)) h'.1
+      · exact fun h' => Bool.le_iff_imp.1 (h₁.1 a (Finset.mem_filter.2 ⟨ha, hsend⟩)) h'.2
   | bob send p₀ p₁ ih₀ ih₁ =>
     cases d with
     | zero => exact absurd hd (by simp [Protocol.depth])
     | succ d =>
       have hd' : max p₀.depth p₁.depth ≤ d := by
-        have := hd
-        rw [Protocol.depth_bob] at this
+        rw [Protocol.depth_bob] at hd
         omega
-      have h₀ := ih₀ (A := A) (B := {b ∈ B | send b = false})
-        (fun a ha b hb => by simpa [Protocol.run, hb.2] using hp a ha b hb.1)
+      have h₀ := ih₀ (A := A) (B := B.filter fun b => send b = false)
+        (fun a ha b hb => by
+          rcases Finset.mem_filter.1 hb with ⟨hbB, hbs⟩
+          simpa [Protocol.run, hbs] using hp a ha b hbB)
         ((le_max_left _ _).trans hd')
-      have h₁ := ih₁ (A := A) (B := {b ∈ B | send b = true})
-        (fun a ha b hb => by simpa [Protocol.run, hb.2] using hp a ha b hb.1)
+      have h₁ := ih₁ (A := A) (B := B.filter fun b => send b = true)
+        (fun a ha b hb => by
+          rcases Finset.mem_filter.1 hb with ⟨hbB, hbs⟩
+          simpa [Protocol.run, hbs] using hp a ha b hbB)
         ((le_max_right _ _).trans hd')
       simp only [urXorSkelOfProtocol, UrXorSkel.eval, cond, Bool.le_iff_imp, Bool.or_eq_true]
       refine ⟨fun a ha h =>
         h.elim (Bool.le_iff_imp.1 (h₀.1 a ha)) (Bool.le_iff_imp.1 (h₁.1 a ha)), fun b hb => ?_⟩
       cases hsend : send b
-      · exact fun h' => Or.inl (Bool.le_iff_imp.1 (h₀.2 b ⟨hb, hsend⟩) h')
-      · exact fun h' => Or.inr (Bool.le_iff_imp.1 (h₁.2 b ⟨hb, hsend⟩) h')
+      · exact fun h' => Or.inl (Bool.le_iff_imp.1 (h₀.2 b (Finset.mem_filter.2 ⟨hb, hsend⟩)) h')
+      · exact fun h' => Or.inr (Bool.le_iff_imp.1 (h₁.2 b (Finset.mem_filter.2 ⟨hb, hsend⟩)) h')
 
-open Classical in
 private noncomputable def UrXorSkel.predictor {n d : ℕ} (s : UrXorSkel n d)
     (z : BitString n × BitString n) : Option (BitString n) :=
   if h : ∃ c : BitString n, ∀ p : BitString n → Bool, s.eval z p = p c
@@ -382,31 +387,25 @@ private noncomputable def UrXorSkel.predictor {n d : ℕ} (s : UrXorSkel n d)
 private theorem UrXorSkel.predictor_eq_some_iff {n d : ℕ} {s : UrXorSkel n d}
     {z : BitString n × BitString n} {c : BitString n} :
     s.predictor z = some c ↔ ∀ p : BitString n → Bool, s.eval z p = p c := by
-  classical
   have huniq (c c' : BitString n)
       (hc : ∀ p, s.eval z p = p c) (hc' : ∀ p, s.eval z p = p c') : c = c' := by
-    have := (hc fun u => decide (u = c)).symm.trans (hc' fun u => decide (u = c))
-    simpa [eq_comm] using this
+    simpa [eq_comm] using (hc fun u => decide (u = c)).symm.trans (hc' fun u => decide (u = c))
   unfold UrXorSkel.predictor
   split_ifs with h
-  · refine ⟨fun hs => ?_, fun hc => ?_⟩
-    · rw [← Option.some_injective _ hs]
-      exact h.choose_spec
-    · rw [huniq _ _ h.choose_spec hc]
+  · exact ⟨fun hs => Option.some_injective _ hs ▸ h.choose_spec,
+      fun hc => congrArg some (huniq _ _ h.choose_spec hc)⟩
   · simp only [false_iff]
     exact fun hc => h ⟨c, hc⟩
 
 private theorem UrXorSkel.predictor_mem_auxSupport {n d : ℕ} {s : UrXorSkel n d}
     {z : BitString n × BitString n} {c : BitString n}
     (hpred : s.predictor z = some c) : c ∈ s.auxSupport := by
-  classical
   by_contra hc
   rw [UrXorSkel.predictor_eq_some_iff] at hpred
   let p : BitString n → Bool := fun _ => false
   let p' : BitString n → Bool := Function.update p c true
   have heq : s.eval z p = s.eval z p' := s.eval_eq_of_eqOn fun c' hc' => by
-    have hne : c' ≠ c := fun he => hc (he ▸ hc')
-    simp [p', Function.update_of_ne hne]
+    simp [p', Function.update_of_ne (show c' ≠ c from fun he => hc (he ▸ hc'))]
   have h1 := hpred p
   have h2 := hpred p'
   simp only [p, p', Function.update_self] at h1 h2
@@ -414,7 +413,8 @@ private theorem UrXorSkel.predictor_mem_auxSupport {n d : ℕ} {s : UrXorSkel n 
 
 private theorem predictor_urXorSkelOfProtocol {n : ℕ} {g : BitString n → BitString n}
     {prot : Protocol (BitString n × BitString n) (BitString n × BitString n) (Fin n ⊕ Fin n)}
-    {X : Set (BitString n × BitString n)} (hp : prot.Solves (urXorFuncCompose n g) X X)
+    {X : Finset (BitString n × BitString n)}
+    (hp : prot.Solves (urXorFuncCompose n g) (X : Set _) (X : Set _))
     {d : ℕ} (hd : prot.depth ≤ d) {z : BitString n × BitString n} (hz : z ∈ X) :
     (urXorSkelOfProtocol g prot X X d hd).predictor z = some (z.1 + g z.2) :=
   UrXorSkel.predictor_eq_some_iff.2 fun q =>
@@ -426,20 +426,17 @@ section FiberCounting
 
 variable {n d : ℕ}
 
-open Classical in
 private noncomputable def hitCount (s : UrXorSkel n d) (y v : BitString n) : ℕ :=
   (Finset.univ.filter fun x : BitString n => s.predictor (x, y) = some (x + v)).card
 
 private theorem hitCount_le (s : UrXorSkel n d) (y v : BitString n) :
-    hitCount s y v ≤ 2 ^ (d + 1) := by
-  classical
-  refine (Finset.card_le_card_of_injOn (· + v)
-    (fun x hx => UrXorSkel.predictor_mem_auxSupport (Finset.mem_filter.1 hx).2)
+    hitCount s y v ≤ 2 ^ (d + 1) :=
+  (Finset.card_le_card_of_injOn (· + v)
+    (fun _ hx => UrXorSkel.predictor_mem_auxSupport (Finset.mem_filter.1 hx).2)
     (add_left_injective v).injOn).trans s.card_auxSupport_le
 
 private theorem sum_hitCount_le (s : UrXorSkel n d) (y : BitString n) :
     ∑ v : BitString n, hitCount s y v ≤ 2 ^ n := by
-  classical
   have hswap : ∑ v : BitString n, hitCount s y v =
       ∑ x : BitString n, ∑ v : BitString n,
         if s.predictor (x, y) = some (x + v) then (1 : ℕ) else 0 := by
@@ -458,7 +455,6 @@ private theorem sum_hitCount_ge_card {s : UrXorSkel n d} {g : BitString n → Bi
     {X : Finset (BitString n × BitString n)}
     (hX : ∀ z ∈ X, s.predictor z = some (z.1 + g z.2)) :
     X.card ≤ ∑ y : BitString n, hitCount s y (g y) := by
-  classical
   rw [Finset.card_eq_sum_card_fiberwise (f := Prod.snd) (t := Finset.univ)
     fun z _ => Finset.mem_univ z.2]
   refine Finset.sum_le_sum fun y _ => Finset.card_le_card_of_injOn Prod.fst
@@ -472,7 +468,6 @@ end FiberCounting
 
 section ChernoffAndUnion
 
-open Classical in
 private noncomputable def badSet {n d : ℕ} (s : UrXorSkel n d) :
     Finset (BitString n → BitString n) :=
   Finset.univ.filter fun g => 2 ^ (n + 1) ≤ ∑ y : BitString n, hitCount s y (g y)
@@ -624,7 +619,7 @@ theorem exists_urXorFuncCompose_dense_ecomplexity_ge {n d : ℕ}
       congr 1
       omega
     exact Nat.le_of_mul_le_mul_left (hU ▸ hX) (by positivity)
-  let s := urXorSkelOfProtocol g prot (X : Set _) (X : Set _) d hdepth
+  let s := urXorSkelOfProtocol g prot X X d hdepth
   have hhit : 2 ^ (n + 1) ≤ ∑ y : BitString n, hitCount s y (g y) :=
     hX_size.trans (sum_hitCount_ge_card fun z hz => predictor_urXorSkelOfProtocol hsol hdepth hz)
   exact hg_not_bad (Finset.mem_biUnion.2 ⟨s, Finset.mem_univ _,

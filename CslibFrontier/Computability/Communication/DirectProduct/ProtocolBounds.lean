@@ -25,9 +25,6 @@ distributions (`pmfProd`, `pmfPow`) and the discrepancy-method Strong Direct Pro
 deterministic and public-coin randomized communication complexity ([LeeShraibmanSpalek2008]).
 -/
 
-set_option autoImplicit false
-set_option relaxedAutoImplicit false
-
 public section
 
 namespace Cslib.Communication

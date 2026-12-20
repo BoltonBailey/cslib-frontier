@@ -125,9 +125,6 @@ this library's exact models.
   Inequality*][AlonNaor2006]
 -/
 
-set_option autoImplicit false
-set_option relaxedAutoImplicit false
-
 public section
 
 namespace Cslib.Communication

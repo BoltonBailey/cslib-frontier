@@ -35,23 +35,22 @@ namespace Cslib.Communication.Conical
 
 open Finset
 open scoped BigOperators
-noncomputable section
 
 /-- The scalar coordinate and the auxiliary fair sign for each rounding atom. -/
 abbrev SmallIndex (Ω : Type) := Unit ⊕ (Ω × Bool)
 
 variable {X Y Ω : Type}
 
-private def feature (A P m : ℝ) (w σ : Ω → ℝ) : SmallIndex Ω → ℝ
+private noncomputable def feature (A P m : ℝ) (w σ : Ω → ℝ) : SmallIndex Ω → ℝ
   | .inl _ => √(1 / 2 : ℝ) * A
   | .inr (o, r) => √(w o) * (P / m) * (1 + sign r * σ o)
 
 /-- Small-deviation feature for the first side. -/
-def smallA [Fintype Y] (a : Y → ℝ) (P m : ℝ) (w σ : Ω → ℝ) : SmallIndex Ω → ℝ :=
+noncomputable def smallA [Fintype Y] (a : Y → ℝ) (P m : ℝ) (w σ : Ω → ℝ) : SmallIndex Ω → ℝ :=
   if P ≤ m / 2 then feature (𝔼 l, sampleMax a l) P m w σ else fun _ => 0
 
 /-- The second side incorporates the desired output sign into the rounded sign. -/
-def smallB [Fintype X] (b : X → ℝ) (Q m : ℝ) (w τ : Ω → ℝ) (e : Bool) :
+noncomputable def smallB [Fintype X] (b : X → ℝ) (Q m : ℝ) (w τ : Ω → ℝ) (e : Bool) :
     SmallIndex Ω → ℝ :=
   smallA b Q m w (fun o => sign e * τ o)
 
@@ -136,7 +135,5 @@ theorem smallB_sq [Nonempty X] (hq : Side q b Q m) (hw : ∀ o, 0 ≤ w o)
     (∑ i, smallB b Q m w τ e i ^ 2) ≤
       if Q ≤ m / 2 then 50 * Q ^ 2 / m ^ 4 + 4 * Q ^ 2 / m ^ 2 else 0 :=
   smallA_sq hq hw hw1 fun o => sign_mul (hτ o) e
-
-end
 
 end Cslib.Communication.Conical

@@ -219,8 +219,8 @@ private theorem Guard.singleton_side {u v : Finset L} {k : L} (hku : k ∈ u) (h
 -- Here u,v record all layers incident to the rectangle and s,t only its
 -- incidences at the chosen anchor. On a star, each guard edge has a distinct
 -- leaf. Otherwise disjoint layer supports let us use the sparsity assumption.
-open Classical in
-private theorem Guard.guard_charge {s t u v : Finset L} (hs : s ⊆ u) (ht : t ⊆ v)
+private theorem Guard.guard_charge [DecidableEq L] [DecidableRel G.edge]
+    {s t u v : Finset L} (hs : s ⊆ u) (ht : t ⊆ v)
     (h : ∀ i ∈ u, ∀ j ∈ v, i = j ∨ G.edge i j) :
     ((s ×ˢ t).filter fun p => G.edge p.1 p.2).card ≤ (s \ v).card + (t \ u).card := by
   by_cases hd : Disjoint u v
@@ -241,18 +241,17 @@ private theorem Guard.guard_charge {s t u v : Finset L} (hs : s ⊆ u) (ht : t �
 
 variable {W : Type}
 
-open Classical in
-private noncomputable def supportAt (U : L → Finset W) (w : W) : Finset L :=
+private def supportAt [DecidableEq W] (U : L → Finset W) (w : W) : Finset L :=
   univ.filter fun i => w ∈ U i
 
-private theorem mem_supportAt {U : L → Finset W} {i : L} {w : W} :
+private theorem mem_supportAt [DecidableEq W] {U : L → Finset W} {i : L} {w : W} :
     i ∈ supportAt U w ↔ w ∈ U i := by
   simp [supportAt]
 
-open Classical in
-private theorem sum_supportAt_sdiff [Fintype W] (U B : L → Finset W) :
+private theorem sum_supportAt_sdiff [DecidableEq L] [DecidableEq W] [Fintype W]
+    (U B : L → Finset W) :
     (∑ w, (supportAt U w \ supportAt B w).card) = ∑ i, (U i \ B i).card := by
-  have aux {α : Type} [Fintype α] (t : Finset α) :
+  have aux {α : Type} [Fintype α] [DecidableEq α] (t : Finset α) :
       t.card = ∑ x, if x ∈ t then 1 else 0 := by
     rw [← card_filter]
     simp
@@ -261,12 +260,12 @@ private theorem sum_supportAt_sdiff [Fintype W] (U B : L → Finset W) :
 
 -- Every guard edge is covered at this anchor. Sum the preceding charge
 -- over witnesses, then transpose the incidence count back to layers.
-open Classical in
-private theorem Guard.guard_mass_le [Finite W] (U V A B : L → Finset W)
+private theorem Guard.guard_mass_le [Finite W] [DecidableEq W] (U V A B : L → Finset W)
     (ha : ∀ i, U i ⊆ A i) (hb : ∀ i, V i ⊆ B i)
     (hcover : ∀ i j, G.edge i j → ∃ w, w ∈ U i ∧ w ∈ V j)
     (hsound : ∀ i j w, w ∈ A i → w ∈ B j → i = j ∨ G.edge i j) :
     2 * n * Fintype.card L ≤ ∑ i, ((U i \ B i).card + (V i \ A i).card) := by
+  classical
   let := Fintype.ofFinite W
   let edges (s t : Finset L) := (s ×ˢ t).filter fun p => G.edge p.1 p.2
   have hcard : (edges univ univ).card = 2 * n * Fintype.card L := by
@@ -284,8 +283,7 @@ private theorem Guard.guard_mass_le [Finite W] (U V A B : L → Finset W)
     ⟨mem_product.mpr ⟨mem_supportAt.mpr hu, mem_supportAt.mpr hv⟩, (mem_filter.mp hij).2⟩⟩
 
 -- Exactly one witness per anchor remains for edges inside the layer.
-open Classical in
-private theorem Guard.saturation [Finite W] (U V A B : L → Finset W)
+private theorem Guard.saturation [Finite W] [DecidableEq W] (U V A B : L → Finset W)
     (hu : ∀ i, (U i).card ≤ n + 1) (hv : ∀ i, (V i).card ≤ n + 1)
     (ha : ∀ i, U i ⊆ A i) (hb : ∀ i, V i ⊆ B i)
     (hcover : ∀ i j, i = j ∨ G.edge i j → ∃ w, w ∈ U i ∧ w ∈ V j)

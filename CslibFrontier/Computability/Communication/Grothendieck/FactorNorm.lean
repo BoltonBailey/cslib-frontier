@@ -46,9 +46,6 @@ quadratic-form lower bounds.
 - `Cslib.Communication.HasFactorNorm.mul_sqrt_card_le_l2_opNorm`
 -/
 
-set_option autoImplicit false
-set_option relaxedAutoImplicit false
-
 namespace Cslib.Communication
 
 open scoped BigOperators RealInnerProductSpace Matrix Matrix.Norms.L2Operator Pointwise

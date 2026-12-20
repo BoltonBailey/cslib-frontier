@@ -26,9 +26,6 @@ discrepancy via Grothendieck's inequality, strong semidefinite-programming duali
 (`exists_gamma2Dual_le_one_lt_abs_sum`) via `geometric_hahn_banach_closed_point`.
 -/
 
-set_option autoImplicit false
-set_option relaxedAutoImplicit false
-
 public section
 
 namespace Cslib.Communication

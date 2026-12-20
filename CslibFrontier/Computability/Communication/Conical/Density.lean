@@ -26,8 +26,6 @@ namespace Cslib.Communication.Conical
 open Finset
 open scoped BigOperators
 
-noncomputable section
-
 variable {X Y : Type} [Fintype X] [Fintype Y]
   {G : X → Y → Bool} {m : ℝ}
 
@@ -56,11 +54,11 @@ theorem Mixing.mass (h : Mixing G m) (e : Bool) :
   simp
 
 /-- Normalized density of a slice, with the constant one chosen on zero slices. -/
-@[expose] def density (f : X → ℝ) (x : X) : ℝ :=
+@[expose] noncomputable def density (f : X → ℝ) (x : X) : ℝ :=
   if (𝔼 t, f t) = 0 then 1 else f x / (𝔼 t, f t)
 
 /-- Standard deviation of a density of mean one. -/
-@[expose] def dev (p : X → ℝ) : ℝ := Real.sqrt (𝔼 x, (p x - 1) ^ 2)
+@[expose] noncomputable def dev (p : X → ℝ) : ℝ := Real.sqrt (𝔼 x, (p x - 1) ^ 2)
 
 omit [Nonempty X] in
 theorem mean_mul_density {f : X → ℝ} (hf : ∀ x, 0 ≤ f x) (x : X) :
@@ -131,7 +129,5 @@ theorem weighted_interaction (G : X → Y → Bool) {f : X → ℝ} {g : Y → �
     ring
   simp_rw [hp, expect_add_distrib, ← mul_expect]
   simp only [bias, flip, mul_add, mul_one, ← expect_mul]
-
-end
 
 end Cslib.Communication.Conical

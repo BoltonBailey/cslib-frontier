@@ -64,20 +64,20 @@ theorem communicationMatrix_join (R : Type*) [Zero R] [One R] :
 
 variable [Finite α]
 
-open Classical in
 /-- A protocol computing a function `f` whose value, or its negation, is `P ⊔ Q = ⊤` sends at
 least $\lceil \log_2 B \rceil$ bits. -/
 private theorem clog_card_le_depth {f : Setoid α → Setoid α → Bool} (g : Bool → Bool)
-    (hg : ∀ P Q, g (f P Q) = decide (P ⊔ Q = ⊤)) {p : Protocol (Setoid α) (Setoid α) Bool}
+    (hg : ∀ P Q, g (f P Q) = true ↔ P ⊔ Q = ⊤) {p : Protocol (Setoid α) (Setoid α) Bool}
     (hp : p.run = f) : Nat.clog 2 (Nat.card (Setoid α)) ≤ p.depth := by
+  classical
   have := Fintype.ofFinite (Setoid α)
   have h := Protocol.rank_communicationMatrix_comp_le (R := ℚ) hp g
   have e : (fun P Q => g (f P Q)) = fun P Q : Setoid α => decide (P ⊔ Q = ⊤) :=
-    funext₂ hg
+    funext₂ fun P Q => Bool.eq_iff_iff.mpr <| (hg P Q).trans decide_eq_true_iff.symm
   rw [e, communicationMatrix_join, rank_joinMatrix] at h
-  refine Nat.clog_le_of_le_pow (h.trans ?_)
-  exact (Finset.card_le_univ _).trans ((Finset.card_univ.trans (Fintype.card_fin _)).le.trans
-    p.leafCount_le_two_pow_depth)
+  exact Nat.clog_le_of_le_pow <| h.trans <|
+    (Finset.card_le_univ _).trans <|
+      (Finset.card_univ.trans (Fintype.card_fin _)).le.trans p.leafCount_le_two_pow_depth
 
 open Classical in
 /-- **Joining partitions to one block** needs $\lceil \log_2 B \rceil$ bits, for $B$ the number of
@@ -87,7 +87,8 @@ theorem clog_card_le_ecomplexity_join :
       Protocol.ecomplexity (fun P Q : Setoid α => fun b => decide (P ⊔ Q = ⊤) = b)
         Set.univ Set.univ :=
   Protocol.le_ecomplexity_iff.mpr fun _ hp => by
-    exact_mod_cast clog_card_le_depth (α := α) id (fun _ _ => rfl) (Protocol.solves_univ_iff.mp hp)
+    exact_mod_cast clog_card_le_depth (α := α) id (fun _ _ => decide_eq_true_iff)
+      (Protocol.solves_univ_iff.mp hp)
 
 open Classical in
 /-- **Separating partitions**, deciding whether their join has more than one block, needs

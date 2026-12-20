@@ -120,9 +120,6 @@ internal lemmas.
   Complexity*][HartHosseini2026]
 -/
 
-set_option autoImplicit false
-set_option relaxedAutoImplicit false
-
 open Finset Matrix
 open scoped BigOperators RealInnerProductSpace
 
@@ -143,26 +140,18 @@ private theorem coordBucket_bounds {m₀ : ℕ} (hm₀ : 0 < m₀) {t : ℝ} (ht
       ((t + 1) / 2) * (m₀ : ℝ) ≤ ((coordBucket m₀ hm₀ t).val : ℝ) + 1 := by
   set x : ℝ := ((t + 1) / 2) * (m₀ : ℝ)
   have hm₀_pos : (0 : ℝ) < m₀ := Nat.cast_pos.2 hm₀
-  have hx0 : 0 ≤ x := by
-    have : 0 ≤ (t + 1) / 2 := by linarith
-    positivity
-  have hxm : x ≤ (m₀ : ℝ) := by
-    have h1 : (t + 1) / 2 ≤ 1 := by linarith
-    calc x = ((t + 1) / 2) * (m₀ : ℝ) := rfl
-      _ ≤ 1 * (m₀ : ℝ) := mul_le_mul_of_nonneg_right h1 hm₀_pos.le
-      _ = (m₀ : ℝ) := one_mul _
+  have hx0 : 0 ≤ x := mul_nonneg (by linarith) hm₀_pos.le
+  have hxm : x ≤ (m₀ : ℝ) := mul_le_of_le_one_left hm₀_pos.le (by linarith)
   dsimp only [coordBucket]
   by_cases hlt : Nat.floor x < m₀ - 1
-  · rw [Nat.min_eq_right (le_of_lt hlt)]
+  · rw [Nat.min_eq_right hlt.le]
     exact ⟨Nat.floor_le hx0, (Nat.lt_floor_add_one x).le⟩
   · have hge : m₀ - 1 ≤ Nat.floor x := le_of_not_gt hlt
     rw [Nat.min_eq_left hge]
     have hcast : ((m₀ - 1 : ℕ) : ℝ) + 1 = (m₀ : ℝ) := by
-      rw [Nat.cast_sub (Nat.succ_le_of_lt hm₀), Nat.cast_one]
+      rw [Nat.cast_sub hm₀, Nat.cast_one]
       ring
-    refine ⟨?_, by linarith⟩
-    have h1 : ((m₀ - 1 : ℕ) : ℝ) ≤ (Nat.floor x : ℝ) := Nat.cast_le.2 hge
-    exact h1.trans (Nat.floor_le hx0)
+    exact ⟨(Nat.cast_le.2 hge).trans (Nat.floor_le hx0), by linarith⟩
 
 /-- Two coordinates in `[-1, 1]` sharing a `coordBucket` are within `2 / m₀`. -/
 private theorem abs_sub_le_of_coordBucket_eq {m₀ : ℕ} (hm₀ : 0 < m₀) {t s : ℝ}
@@ -173,14 +162,8 @@ private theorem abs_sub_le_of_coordBucket_eq {m₀ : ℕ} (hm₀ : 0 < m₀) {t 
   have hs := coordBucket_bounds hm₀ hs1 hs2
   rw [heq] at ht
   have hm₀_pos : (0 : ℝ) < m₀ := Nat.cast_pos.2 hm₀
-  have hdiff : |((t + 1) / 2) * (m₀ : ℝ) - ((s + 1) / 2) * (m₀ : ℝ)| ≤ 1 := by
-    rw [abs_le]
-    constructor <;> linarith
-  have hfactor : ((t + 1) / 2) * (m₀ : ℝ) - ((s + 1) / 2) * (m₀ : ℝ) =
-      (t - s) * ((m₀ : ℝ) / 2) := by ring
-  rw [hfactor, abs_mul, abs_of_pos (div_pos hm₀_pos two_pos)] at hdiff
-  rw [le_div_iff₀ hm₀_pos]
-  linarith
+  rw [abs_le, ← neg_div, div_le_iff₀ hm₀_pos, le_div_iff₀ hm₀_pos]
+  constructor <;> nlinarith
 
 /-- Grid coloring of `EuclideanSpace ℝ (Fin r)` into `Fin r → Fin m₀` cells. -/
 private noncomputable def gridColor {r m₀ : ℕ} (hm₀ : 0 < m₀)
@@ -190,8 +173,7 @@ private noncomputable def gridColor {r m₀ : ℕ} (hm₀ : 0 < m₀)
 /-- Every coordinate of a unit vector in `EuclideanSpace ℝ (Fin r)` lies in `[-1, 1]`. -/
 private theorem abs_coord_le_one_of_norm_eq_one {r : ℕ} {u : EuclideanSpace ℝ (Fin r)}
     (hu : ‖u‖ = 1) (i : Fin r) : |u i| ≤ 1 := by
-  have hle : ‖u i‖ ≤ ‖u‖ := PiLp.norm_apply_le u i
-  rwa [hu, Real.norm_eq_abs] at hle
+  simpa only [hu, Real.norm_eq_abs] using PiLp.norm_apply_le u i
 
 /-- Two unit vectors in `EuclideanSpace ℝ (Fin r)` sharing a `gridColor` cell are at Euclidean
 distance at most `ε`, provided `2 * √r ≤ ε * m₀`. -/
@@ -201,28 +183,24 @@ private theorem norm_sub_le_of_gridColor_eq {r m₀ : ℕ} (hm₀ : 0 < m₀) {�
     (heq : gridColor hm₀ u = gridColor hm₀ v) :
     ‖u - v‖ ≤ ε := by
   have hm₀_pos : (0 : ℝ) < m₀ := Nat.cast_pos.2 hm₀
-  have hsq : ‖u - v‖ ^ 2 ≤ ε ^ 2 := by
-    rw [EuclideanSpace.norm_sq_eq]
-    have hcoord : ∀ i : Fin r, ‖(u - v) i‖ ^ 2 ≤ (2 / (m₀ : ℝ)) ^ 2 := by
-      intro i
-      have hui := abs_le.1 (abs_coord_le_one_of_norm_eq_one hu i)
-      have hvi := abs_le.1 (abs_coord_le_one_of_norm_eq_one hv i)
-      have habs := abs_sub_le_of_coordBucket_eq hm₀ hui.1 hui.2 hvi.1 hvi.2 (congrFun heq i)
-      have hsub : ‖(u - v) i‖ = |u i - v i| := by
-        simp only [PiLp.sub_apply, Real.norm_eq_abs]
-      rw [hsub]
-      exact pow_le_pow_left₀ (abs_nonneg _) habs 2
-    calc ∑ i : Fin r, ‖(u - v) i‖ ^ 2
-        ≤ ∑ _i : Fin r, (2 / (m₀ : ℝ)) ^ 2 := sum_le_sum fun i _ => hcoord i
-      _ = (r : ℝ) * (2 / (m₀ : ℝ)) ^ 2 := by
-          rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-      _ ≤ ε ^ 2 := by
-          have hsq' : (2 * √(r : ℝ)) ^ 2 ≤ (ε * (m₀ : ℝ)) ^ 2 :=
-            pow_le_pow_left₀ (by positivity) hm₀_ge 2
-          rw [mul_pow, Real.sq_sqrt (Nat.cast_nonneg r), mul_pow] at hsq'
-          rw [div_pow, mul_div_assoc', div_le_iff₀ (sq_pos_of_pos hm₀_pos)]
-          linarith
-  exact (sq_le_sq₀ (norm_nonneg (u - v)) hε.le).1 hsq
+  refine (sq_le_sq₀ (norm_nonneg (u - v)) hε.le).1 ?_
+  rw [EuclideanSpace.norm_sq_eq]
+  have hcoord (i : Fin r) : ‖(u - v) i‖ ^ 2 ≤ (2 / (m₀ : ℝ)) ^ 2 := by
+    have hui := abs_le.1 (abs_coord_le_one_of_norm_eq_one hu i)
+    have hvi := abs_le.1 (abs_coord_le_one_of_norm_eq_one hv i)
+    rw [PiLp.sub_apply, Real.norm_eq_abs]
+    exact pow_le_pow_left₀ (abs_nonneg _)
+      (abs_sub_le_of_coordBucket_eq hm₀ hui.1 hui.2 hvi.1 hvi.2 (congrFun heq i)) 2
+  calc ∑ i : Fin r, ‖(u - v) i‖ ^ 2
+      ≤ ∑ _i : Fin r, (2 / (m₀ : ℝ)) ^ 2 := sum_le_sum fun i _ => hcoord i
+    _ = (r : ℝ) * (2 / (m₀ : ℝ)) ^ 2 := by
+        rw [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
+    _ ≤ ε ^ 2 := by
+        have hsq' : (2 * √(r : ℝ)) ^ 2 ≤ (ε * (m₀ : ℝ)) ^ 2 :=
+          pow_le_pow_left₀ (by positivity) hm₀_ge 2
+        rw [mul_pow, Real.sq_sqrt (Nat.cast_nonneg r), mul_pow] at hsq'
+        rw [div_pow, mul_div_assoc', div_le_iff₀ (sq_pos_of_pos hm₀_pos)]
+        linarith
 
 /-! ### Section 2: Approximate Isotropic Unit Vectors -/
 
@@ -243,135 +221,100 @@ theorem exists_isotropic_unit_vectors {X Y : Type*} [Fintype X] [Finite Y]
   obtain ⟨x₀⟩ := ‹Nonempty X›
   obtain ⟨y₀⟩ := ‹Nonempty Y›
   set d := signRank f
-  have hdm : d ≤ Fintype.card X := signRank_le_card_left f
   obtain ⟨U, V, hUV⟩ := exists_mul_signRepresents f
   obtain ⟨U', hgen, hU'V⟩ := exists_generalPosition_of_mul U V (signMatrix ℝ f) hUV
-  obtain ⟨p, hp, hApd, hlev⟩ := Matrix.exists_isotropic_weights U' hgen hdm hδ
+  obtain ⟨p, -, hApd, hlev⟩ := Matrix.exists_isotropic_weights U' hgen (signRank_le_card_left f) hδ
   set R : ℝ := (d : ℝ) / Fintype.card X + δ
   have hR0 : 0 < R := by positivity
   set A : Matrix (Fin d) (Fin d) ℝ := ∑ x, p x • vecMulVec (U' x) (U' x)
   set B : Matrix (Fin d) (Fin d) ℝ := A⁻¹
-  have hBpd : B.PosDef := hApd.inv
   have hBA : B * A = 1 := nonsing_inv_mul A hApd.det_pos.ne'.isUnit
   let v : Y → Fin d → ℝ := fun y j => V j y
-  have hUv : ∀ x y, (U' * V) x y = U' x ⬝ᵥ v y := fun _ _ => rfl
-  have hbil : ∀ u w : Fin d → ℝ,
-      u ⬝ᵥ (A *ᵥ w) = ∑ z, p z * (U' z ⬝ᵥ u) * (U' z ⬝ᵥ w) :=
-    fun u w => Matrix.dotProduct_sum_smul_vecMulVec_mulVec univ p U' u w
-  let Q : Matrix (Fin d) (Fin d) ℝ :=
-    (hApd.isHermitian.eigenvectorUnitary : Matrix (Fin d) (Fin d) ℝ)
+  let Q : Matrix (Fin d) (Fin d) ℝ := hApd.isHermitian.eigenvectorUnitary
   let lam : Fin d → ℝ := hApd.isHermitian.eigenvalues
-  have hlam_pos : ∀ i, 0 < lam i := fun i => hApd.eigenvalues_pos i
+  have hlam_pos : ∀ i, 0 < lam i := hApd.eigenvalues_pos
   have hQ_star : star Q = Qᵀ := by
     rw [Matrix.star_eq_conjTranspose, conjTranspose_eq_transpose_of_trivial]
-  have hQQT : Q * Qᵀ = 1 := by
-    rw [← hQ_star]
-    exact Unitary.coe_mul_star_self hApd.isHermitian.eigenvectorUnitary
-  have hQTQ : Qᵀ * Q = 1 := by
-    rw [← hQ_star]
-    exact Unitary.coe_star_mul_self hApd.isHermitian.eigenvectorUnitary
+  have hQQT : Q * Qᵀ = 1 :=
+    hQ_star ▸ Unitary.coe_mul_star_self hApd.isHermitian.eigenvectorUnitary
+  have hQTQ : Qᵀ * Q = 1 :=
+    hQ_star ▸ Unitary.coe_star_mul_self hApd.isHermitian.eigenvectorUnitary
   have hA_spec : A = Q * diagonal lam * Qᵀ := by
     have hspec := hApd.isHermitian.spectral_theorem
     rw [Unitary.conjStarAlgAut_apply] at hspec
     simpa only [Q, lam, hQ_star, RCLike.ofReal_real_eq_id, Function.id_comp] using hspec
   let S : Matrix (Fin d) (Fin d) ℝ := diagonal (fun i => √(lam i)) * Qᵀ
   let T : Matrix (Fin d) (Fin d) ℝ := diagonal (fun i => (√(lam i))⁻¹) * Qᵀ
-  have hStr : Sᵀ = Q * diagonal (fun i => √(lam i)) := by
-    simp only [S, transpose_mul, transpose_transpose, diagonal_transpose]
+  have hdiag_mul (c₁ c₂ : Fin d → ℝ) :
+      (diagonal c₁ * Qᵀ)ᵀ * (diagonal c₂ * Qᵀ) = Q * diagonal (fun i => c₁ i * c₂ i) * Qᵀ := by
+    simp only [transpose_mul, transpose_transpose, diagonal_transpose, Matrix.mul_assoc]
+    rw [← Matrix.mul_assoc (diagonal c₁), diagonal_mul_diagonal]
   have hST : Sᵀ * T = 1 := by
-    rw [hStr, Matrix.mul_assoc, ← Matrix.mul_assoc (diagonal _), diagonal_mul_diagonal]
-    have hdiag : (fun i => √(lam i) * (√(lam i))⁻¹) = fun _ => (1 : ℝ) := by
-      ext i
-      exact mul_inv_cancel₀ (Real.sqrt_pos.2 (hlam_pos i)).ne'
-    rw [hdiag, diagonal_one, Matrix.one_mul, hQQT]
+    rw [hdiag_mul,
+      show (fun i => √(lam i) * (√(lam i))⁻¹) = fun _ => (1 : ℝ) from
+        funext fun i => mul_inv_cancel₀ (Real.sqrt_pos.2 (hlam_pos i)).ne',
+      diagonal_one, Matrix.mul_one, hQQT]
   have hSS : Sᵀ * S = A := by
-    rw [hStr, Matrix.mul_assoc, ← Matrix.mul_assoc (diagonal _), diagonal_mul_diagonal]
-    have hdiag : (fun i => √(lam i) * √(lam i)) = lam := by
-      ext i
-      exact Real.mul_self_sqrt (hlam_pos i).le
-    rw [hdiag, ← Matrix.mul_assoc, hA_spec]
+    rw [hdiag_mul,
+      show (fun i => √(lam i) * √(lam i)) = lam from
+        funext fun i => Real.mul_self_sqrt (hlam_pos i).le,
+      hA_spec]
   have hTT : Tᵀ * T = B := by
-    have hTtr : Tᵀ = Q * diagonal (fun i => (√(lam i))⁻¹) := by
-      simp only [T, transpose_mul, transpose_transpose, diagonal_transpose]
     have hTT_eq : Tᵀ * T = Q * diagonal (fun i => (lam i)⁻¹) * Qᵀ := by
-      rw [hTtr, Matrix.mul_assoc, ← Matrix.mul_assoc (diagonal _), diagonal_mul_diagonal]
-      have hdiag : (fun i => (√(lam i))⁻¹ * (√(lam i))⁻¹) = fun i => (lam i)⁻¹ := by
-        ext i
-        rw [← mul_inv, Real.mul_self_sqrt (hlam_pos i).le]
-      rw [hdiag, ← Matrix.mul_assoc]
+      rw [hdiag_mul,
+        show (fun i => (√(lam i))⁻¹ * (√(lam i))⁻¹) = fun i => (lam i)⁻¹ from
+          funext fun i => by rw [← mul_inv, Real.mul_self_sqrt (hlam_pos i).le]]
     have hATT : A * (Tᵀ * T) = 1 := by
-      rw [hA_spec, hTT_eq]
-      calc (Q * diagonal lam * Qᵀ) * (Q * diagonal (fun i => (lam i)⁻¹) * Qᵀ)
-          = Q * diagonal lam * (Qᵀ * Q) * diagonal (fun i => (lam i)⁻¹) * Qᵀ := by
-            simp only [Matrix.mul_assoc]
-        _ = Q * (diagonal lam * diagonal (fun i => (lam i)⁻¹)) * Qᵀ := by
-            rw [hQTQ, Matrix.mul_one]
-            simp only [Matrix.mul_assoc]
-        _ = Q * 1 * Qᵀ := by
-            rw [diagonal_mul_diagonal]
-            have hdiag : (fun i => lam i * (lam i)⁻¹) = fun _ => (1 : ℝ) := by
-              ext i
-              exact mul_inv_cancel₀ (hlam_pos i).ne'
-            rw [hdiag, diagonal_one]
-        _ = 1 := by rw [Matrix.mul_one, hQQT]
-    calc Tᵀ * T = (B * A) * (Tᵀ * T) := by rw [hBA, Matrix.one_mul]
-      _ = B * (A * (Tᵀ * T)) := Matrix.mul_assoc _ _ _
-      _ = B := by rw [hATT, Matrix.mul_one]
+      rw [hA_spec, hTT_eq,
+        show (Q * diagonal lam * Qᵀ) * (Q * diagonal (fun i => (lam i)⁻¹) * Qᵀ) =
+          Q * diagonal lam * (Qᵀ * Q) * diagonal (fun i => (lam i)⁻¹) * Qᵀ by
+          simp only [Matrix.mul_assoc],
+        hQTQ, Matrix.mul_one, Matrix.mul_assoc Q, diagonal_mul_diagonal,
+        show (fun i => lam i * (lam i)⁻¹) = fun _ => (1 : ℝ) from
+          funext fun i => mul_inv_cancel₀ (hlam_pos i).ne',
+        diagonal_one, Matrix.mul_one, hQQT]
+    rw [← Matrix.one_mul (Tᵀ * T), ← hBA, Matrix.mul_assoc, hATT, Matrix.mul_one]
   set g : X → ℝ := fun x => U' x ⬝ᵥ (B *ᵥ U' x)
   set h : Y → ℝ := fun y => v y ⬝ᵥ (A *ᵥ v y)
-  have hU0 : ∀ x, U' x ≠ 0 := fun x h0 => by simpa [hUv, h0] using hU'V x y₀
-  have hv0 : ∀ y, v y ≠ 0 := fun y h0 => by simpa [hUv, h0] using hU'V x₀ y
-  have hg0 : ∀ x, 0 < g x := fun x => by simpa using hBpd.dotProduct_mulVec_pos (hU0 x)
-  have hh0 : ∀ y, 0 < h y := fun y => by simpa using hApd.dotProduct_mulVec_pos (hv0 y)
+  have hg0 (x : X) : 0 < g x := by
+    simpa using hApd.inv.dotProduct_mulVec_pos (show U' x ≠ 0 from fun h0 => by
+      simpa [show (U' * V) x y₀ = U' x ⬝ᵥ v y₀ from rfl, h0] using hU'V x y₀)
+  have hh0 (y : Y) : 0 < h y := by
+    simpa using hApd.dotProduct_mulVec_pos (show v y ≠ 0 from fun h0 => by
+      simpa [show (U' * V) x₀ y = U' x₀ ⬝ᵥ v y from rfl, h0] using hU'V x₀ y)
   let a : X → EuclideanSpace ℝ (Fin d) := fun x => WithLp.toLp 2 ((√(g x))⁻¹ • (T *ᵥ U' x))
   let b : Y → EuclideanSpace ℝ (Fin d) := fun y => WithLp.toLp 2 ((√(h y))⁻¹ • (S *ᵥ v y))
-  have hinner_toLp : ∀ u w : Fin d → ℝ, ⟪WithLp.toLp 2 u, WithLp.toLp 2 w⟫ = u ⬝ᵥ w := by
-    intro u w
-    rw [PiLp.inner_apply, dotProduct]
-    refine sum_congr rfl fun i _ => ?_
-    simp only [RCLike.inner_apply, conj_trivial, mul_comm]
-  have hab : ∀ x y, ⟪a x, b y⟫ = (U' x ⬝ᵥ v y) / (√(g x) * √(h y)) := by
-    intro x y
+  have hinner_toLp (u w : Fin d → ℝ) : ⟪WithLp.toLp 2 u, WithLp.toLp 2 w⟫ = u ⬝ᵥ w := by
+    rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct_comm]
+    rfl
+  have hab (x : X) (y : Y) : ⟪a x, b y⟫ = (U' x ⬝ᵥ v y) / (√(g x) * √(h y)) := by
     rw [hinner_toLp, smul_dotProduct, dotProduct_smul, smul_eq_mul, smul_eq_mul,
-      dotProduct_mulVec, ← mulVec_transpose, mulVec_mulVec, hST, one_mulVec]
-    rw [div_eq_mul_inv, mul_inv]
+      dotProduct_mulVec, ← mulVec_transpose, mulVec_mulVec, hST, one_mulVec, div_eq_mul_inv,
+      mul_inv]
     ring
-  have hunit : ∀ (M : Matrix (Fin d) (Fin d) ℝ) (u : Fin d → ℝ) {val : ℝ},
-      0 < val → u ⬝ᵥ ((Mᵀ * M) *ᵥ u) = val →
-      ‖WithLp.toLp 2 ((√val)⁻¹ • (M *ᵥ u))‖ = 1 := by
-    intro M u val hval hquad
+  have hunit (M : Matrix (Fin d) (Fin d) ℝ) (u : Fin d → ℝ) {val : ℝ} (hval : 0 < val)
+      (hquad : u ⬝ᵥ ((Mᵀ * M) *ᵥ u) = val) : ‖WithLp.toLp 2 ((√val)⁻¹ • (M *ᵥ u))‖ = 1 := by
     have hsq : ‖WithLp.toLp 2 ((√val)⁻¹ • (M *ᵥ u))‖ ^ 2 = 1 := by
       rw [← real_inner_self_eq_norm_sq, hinner_toLp, smul_dotProduct, dotProduct_smul,
         smul_eq_mul, smul_eq_mul, dotProduct_mulVec, ← mulVec_transpose, mulVec_mulVec,
-        dotProduct_comm, hquad]
-      rw [← mul_assoc, ← mul_inv, Real.mul_self_sqrt hval.le, inv_mul_cancel₀ hval.ne']
+        dotProduct_comm, hquad, ← mul_assoc, ← mul_inv, Real.mul_self_sqrt hval.le,
+        inv_mul_cancel₀ hval.ne']
     exact (sq_eq_sq₀ (norm_nonneg _) zero_le_one).1 (by simpa only [one_pow] using hsq)
-  have ha : ∀ x, ‖a x‖ = 1 := fun x => hunit T (U' x) (hg0 x) (by rw [hTT])
-  have hb : ∀ y, ‖b y‖ = 1 := fun y => hunit S (v y) (hh0 y) (by rw [hSS])
-  have hsign : ∀ x y, 0 < signMatrix ℝ f x y * ⟪a x, b y⟫ := by
-    intro x y
-    rw [hab, mul_div_assoc']
+  refine ⟨d, le_rfl, a, b, fun x => hunit T (U' x) (hg0 x) (by rw [hTT]),
+    fun y => hunit S (v y) (hh0 y) (by rw [hSS]), fun x y => ?_, fun y => ?_⟩
+  · rw [hab, mul_div_assoc']
     exact div_pos (hU'V x y) (mul_pos (Real.sqrt_pos.2 (hg0 x)) (Real.sqrt_pos.2 (hh0 y)))
-  have hspread : ∀ y, 1 / R ≤ ∑ x : X, ⟪a x, b y⟫ ^ 2 := by
-    intro y
-    have hterm : ∀ x, p x * (U' x ⬝ᵥ v y) ^ 2 / (R * h y) ≤ ⟪a x, b y⟫ ^ 2 := by
-      intro x
-      rw [hab, div_pow, mul_pow, Real.sq_sqrt (hg0 x).le, Real.sq_sqrt (hh0 y).le,
-        div_le_div_iff₀ (mul_pos hR0 (hh0 y)) (mul_pos (hg0 x) (hh0 y))]
-      calc p x * (U' x ⬝ᵥ v y) ^ 2 * (g x * h y)
-          = (p x * g x) * ((U' x ⬝ᵥ v y) ^ 2 * h y) := by ring
-        _ ≤ R * ((U' x ⬝ᵥ v y) ^ 2 * h y) :=
-            mul_le_mul_of_nonneg_right (hlev x) (mul_nonneg (sq_nonneg _) (hh0 y).le)
-        _ = (U' x ⬝ᵥ v y) ^ 2 * (R * h y) := by ring
-    have hsum : ∑ x, p x * (U' x ⬝ᵥ v y) ^ 2 = h y := by
-      change _ = v y ⬝ᵥ (A *ᵥ v y)
-      rw [hbil]
+  · have hsum : ∑ x, p x * (U' x ⬝ᵥ v y) ^ 2 = h y := by
+      rw [show h y = v y ⬝ᵥ (A *ᵥ v y) from rfl,
+        Matrix.dotProduct_sum_smul_vecMulVec_mulVec univ p U']
       exact sum_congr rfl fun x _ => by ring
-    have hhy := (hh0 y).ne'
     calc 1 / R = ∑ x, p x * (U' x ⬝ᵥ v y) ^ 2 / (R * h y) := by
-          rw [← sum_div, hsum, mul_comm R, ← div_div, div_self hhy]
-      _ ≤ ∑ x, ⟪a x, b y⟫ ^ 2 := sum_le_sum fun x _ => hterm x
-  exact ⟨d, le_rfl, a, b, ha, hb, hsign, hspread⟩
+          rw [← sum_div, hsum, mul_comm R, ← div_div, div_self (hh0 y).ne']
+      _ ≤ ∑ x, ⟪a x, b y⟫ ^ 2 := sum_le_sum fun x _ => by
+          rw [hab, div_pow, mul_pow, Real.sq_sqrt (hg0 x).le, Real.sq_sqrt (hh0 y).le,
+            div_le_div_iff₀ (mul_pos hR0 (hh0 y)) (mul_pos (hg0 x) (hh0 y))]
+          have hlevx : p x * g x ≤ R := hlev x
+          nlinarith [hlevx, mul_nonneg (sq_nonneg (U' x ⬝ᵥ v y)) (hh0 y).le]
 
 /-- Limiting step `δ → 0` for the approximate-isotropy Forster inequality. -/
 private theorem mul_card_mul_card_le_of_forall_pos {X Y : Type*} [Fintype X] [Fintype Y]
@@ -422,62 +365,36 @@ private theorem abs_sum_rect_inner_le {X Y : Type*} [Fintype X] [Fintype Y] {r :
     (S : Finset X) (T : Finset Y) :
     |∑ x ∈ S, ∑ y ∈ T, M x y * ⟪a x, b y⟫| ≤ lam * √(S.card : ℝ) * √(T.card : ℝ) := by
   classical
+  let pa (k : Fin r) (x : X) := if x ∈ S then a x k else 0
+  let pb (k : Fin r) (y : Y) := if y ∈ T then b y k else 0
   have hrewrite : (∑ x ∈ S, ∑ y ∈ T, M x y * ⟪a x, b y⟫) =
-      ∑ k : Fin r, ∑ x : X, ∑ y : Y,
-        (if x ∈ S then a x k else 0) * M x y * (if y ∈ T then b y k else 0) := by
-    have hinner : ∀ x y, M x y * ⟪a x, b y⟫ = ∑ k : Fin r, a x k * M x y * b y k := by
-      intro x y
+      ∑ k : Fin r, ∑ x : X, ∑ y : Y, pa k x * M x y * pb k y := by
+    have hinner (x : X) (y : Y) : M x y * ⟪a x, b y⟫ = ∑ k : Fin r, a x k * M x y * b y k := by
       rw [PiLp.inner_apply, mul_sum]
       refine sum_congr rfl fun k _ => ?_
       simp only [RCLike.inner_apply, conj_trivial]
       ring
     simp_rw [hinner]
-    trans ∑ k : Fin r, ∑ x ∈ S, ∑ y ∈ T, a x k * M x y * b y k
-    · exact (sum_congr rfl fun x _ => sum_comm).trans sum_comm
-    · refine sum_congr rfl fun k _ => ?_
-      rw [← sum_subset (subset_univ S)]
-      · refine sum_congr rfl fun x hxS => ?_
-        rw [← sum_subset (subset_univ T)]
-        · refine sum_congr rfl fun y hyT => ?_
-          simp only [hxS, hyT, ↓reduceIte]
-        · intro y _ hyT
-          simp only [hyT, ↓reduceIte, mul_zero]
-      · intro x _ hxS
-        refine sum_eq_zero fun y _ => ?_
-        simp only [hxS, ↓reduceIte, zero_mul]
+    refine ((sum_congr rfl fun _ _ => sum_comm).trans sum_comm).trans <|
+      sum_congr rfl fun k _ => ?_
+    have hrow (x : X) : (∑ y : Y, pa k x * M x y * pb k y) =
+        if x ∈ S then ∑ y ∈ T, a x k * M x y * b y k else 0 := by
+      by_cases hx : x ∈ S
+      · simp only [pa, pb, hx, ↓reduceIte, mul_ite, mul_zero, sum_ite_mem, univ_inter]
+      · simp only [pa, hx, ↓reduceIte, zero_mul, sum_const_zero]
+    simp only [hrow, sum_ite_mem, univ_inter]
   rw [hrewrite]
-  have hstep1 : |∑ k : Fin r, ∑ x : X, ∑ y : Y,
-        (if x ∈ S then a x k else 0) * M x y * (if y ∈ T then b y k else 0)| ≤
-      lam * ∑ k : Fin r,
-        √(∑ x : X, (if x ∈ S then a x k else 0) ^ 2) *
-          √(∑ y : Y, (if y ∈ T then b y k else 0) ^ 2) := by
-    calc |∑ k : Fin r, ∑ x : X, ∑ y : Y,
-            (if x ∈ S then a x k else 0) * M x y * (if y ∈ T then b y k else 0)|
-        ≤ ∑ k : Fin r, |∑ x : X, ∑ y : Y,
-            (if x ∈ S then a x k else 0) * M x y * (if y ∈ T then b y k else 0)| :=
-          abs_sum_le_sum_abs _ _
-      _ ≤ ∑ k : Fin r, lam * √(∑ x : X, (if x ∈ S then a x k else 0) ^ 2) *
-            √(∑ y : Y, (if y ∈ T then b y k else 0) ^ 2) :=
-          sum_le_sum fun k _ => hspec _ _
-      _ = lam * ∑ k : Fin r, √(∑ x : X, (if x ∈ S then a x k else 0) ^ 2) *
-            √(∑ y : Y, (if y ∈ T then b y k else 0) ^ 2) := by
-          rw [mul_sum]
-          exact sum_congr rfl fun k _ => by ring
-  have hsumS : ∑ k : Fin r, ∑ x : X, (if x ∈ S then a x k else 0) ^ 2 = (S.card : ℝ) :=
-    sum_unit_sq_indicator a ha S
-  have hsumT : ∑ k : Fin r, ∑ y : Y, (if y ∈ T then b y k else 0) ^ 2 = (T.card : ℝ) :=
-    sum_unit_sq_indicator b hb T
-  calc |∑ k : Fin r, ∑ x : X, ∑ y : Y,
-          (if x ∈ S then a x k else 0) * M x y * (if y ∈ T then b y k else 0)|
-      ≤ lam * ∑ k : Fin r,
-          √(∑ x : X, (if x ∈ S then a x k else 0) ^ 2) *
-            √(∑ y : Y, (if y ∈ T then b y k else 0) ^ 2) := hstep1
-    _ ≤ lam * (√(∑ k : Fin r, ∑ x : X, (if x ∈ S then a x k else 0) ^ 2) *
-          √(∑ k : Fin r, ∑ y : Y, (if y ∈ T then b y k else 0) ^ 2)) :=
+  calc |∑ k : Fin r, ∑ x : X, ∑ y : Y, pa k x * M x y * pb k y|
+      ≤ ∑ k : Fin r, |∑ x : X, ∑ y : Y, pa k x * M x y * pb k y| := abs_sum_le_sum_abs _ _
+    _ ≤ ∑ k : Fin r, lam * (√(∑ x : X, pa k x ^ 2) * √(∑ y : Y, pb k y ^ 2)) :=
+        sum_le_sum fun k _ => (hspec (pa k) (pb k)).trans_eq (mul_assoc _ _ _)
+    _ = lam * ∑ k : Fin r, √(∑ x : X, pa k x ^ 2) * √(∑ y : Y, pb k y ^ 2) := (mul_sum ..).symm
+    _ ≤ lam * (√(∑ k : Fin r, ∑ x : X, pa k x ^ 2) * √(∑ k : Fin r, ∑ y : Y, pb k y ^ 2)) :=
         mul_le_mul_of_nonneg_left
           (Real.sum_sqrt_mul_sqrt_le _ (fun _ => sum_nonneg fun _ _ => sq_nonneg _)
             (fun _ => sum_nonneg fun _ _ => sq_nonneg _)) hlam
-    _ = lam * √(S.card : ℝ) * √(T.card : ℝ) := by rw [hsumS, hsumT, mul_assoc]
+    _ = lam * √(S.card : ℝ) * √(T.card : ℝ) := by
+        rw [sum_unit_sq_indicator a ha S, sum_unit_sq_indicator b hb T, mul_assoc]
 
 /-- **One-sided sparse Forster sign-rank bound (bilinear form).**
 Let `f : X → Y → Bool`, let `E = {(x, y) | f x y = true}` be the sparse `-1` set of
@@ -514,7 +431,7 @@ theorem oneSided_sparse_forster_bound {X Y : Type*} [Fintype X] [Fintype Y]
   set m₀ : ℕ := Nat.ceil (2 * √(d : ℝ) / ε) + 1
   have hm₀_pos : 0 < m₀ := Nat.succ_pos _
   have hSpos_nonneg : 0 ≤ Spos :=
-    sum_nonneg fun x _ => sum_nonneg fun y _ => by
+    sum_nonneg fun _ _ => sum_nonneg fun _ _ => by
       split_ifs
       · exact le_max_left _ _
       · exact le_rfl
@@ -529,241 +446,162 @@ theorem oneSided_sparse_forster_bound {X Y : Type*} [Fintype X] [Fintype Y]
   have hlam : 0 ≤ lam := by
     have h := (abs_nonneg _).trans (hspec (fun _ => 1) (fun _ => 1))
     simp only [one_pow, sum_const, card_univ, nsmul_eq_mul, mul_one] at h
-    have hprod : 0 < √(Fintype.card X : ℝ) * √(Fintype.card Y : ℝ) :=
-      mul_pos (Real.sqrt_pos.2 hm) (Real.sqrt_pos.2 hn)
-    exact nonneg_of_mul_nonneg_left (by rwa [mul_assoc] at h) hprod
+    exact nonneg_of_mul_nonneg_left (by rwa [mul_assoc] at h)
+      (mul_pos (Real.sqrt_pos.2 hm) (Real.sqrt_pos.2 hn))
   set K : ℝ := lam * √((Fintype.card X : ℝ) * Fintype.card Y) + ε * Spos +
     lam * √((m₀ : ℝ) ^ d * (Ecard : ℝ)) + μ * (Ecard : ℝ)
-  have hK0 : 0 ≤ K := by positivity
-  -- Core approximate-isotropy inequality for every `δ > 0`.
-  have key : ∀ δ > 0, (Fintype.card Y : ℝ) * μ ≤ ((d : ℝ) / Fintype.card X + δ) * K := by
-    intro δ hδ
-    obtain ⟨r, hr_le, a, b, ha, hb, hsign, hspread⟩ := exists_isotropic_unit_vectors f hδ
-    set R : ℝ := (d : ℝ) / Fintype.card X + δ
-    have hR0 : 0 < R := by
-      have : (0 : ℝ) ≤ (d : ℝ) / Fintype.card X := by positivity
-      linarith
-    have hm₀_ge : 2 * √(r : ℝ) ≤ ε * (m₀ : ℝ) := by
-      have h1 : 2 * √(r : ℝ) / ε ≤ 2 * √(d : ℝ) / ε :=
-        div_le_div_of_nonneg_right
-          (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (Nat.cast_le.2 hr_le)) zero_le_two) hε.le
-      have h2 : 2 * √(d : ℝ) / ε ≤ (m₀ : ℝ) := by
-        have hceil := Nat.le_ceil (2 * √(d : ℝ) / ε)
-        have hcast : ((Nat.ceil (2 * √(d : ℝ) / ε) : ℕ) : ℝ) ≤ (m₀ : ℝ) := by
-          exact_mod_cast Nat.le_succ _
-        exact hceil.trans hcast
-      linarith [(div_le_iff₀ hε).1 (h1.trans h2)]
-    let color : X → (Fin r → Fin m₀) := fun x => gridColor hm₀_pos (a x)
-    let cellX : (Fin r → Fin m₀) → Finset X := fun j => univ.filter fun x => color x = j
-    let badY : (Fin r → Fin m₀) → Finset Y :=
-      fun j => univ.filter fun y => ∀ x ∈ cellX j, f x y = true
-    let isBad : X → Y → Prop := fun x y => y ∈ badY (color x)
-    -- Step A: Every inner product lies in `[-1, 1]`, is `> 0` on `false`, `< 0` on `true`.
-    have hw_abs : ∀ x y, |⟪a x, b y⟫| ≤ 1 := fun x y => by
-      calc |⟪a x, b y⟫| ≤ ‖a x‖ * ‖b y‖ := abs_real_inner_le_norm (a x) (b y)
-        _ = 1 := by rw [ha x, hb y, mul_one]
-    have hw_pos : ∀ x y, f x y = false → 0 < ⟪a x, b y⟫ := by
-      intro x y hf
-      have h := hsign x y
-      simp only [signMatrix_apply, hf, Bool.false_eq_true, ↓reduceIte, one_mul] at h
-      exact h
-    have hw_neg : ∀ x y, f x y = true → ⟪a x, b y⟫ < 0 := by
-      intro x y hf
-      have h := hsign x y
-      simp only [signMatrix_apply, hf, ↓reduceIte, neg_mul, one_mul, neg_pos] at h
-      exact h
-    -- Step B: On non-bad `f x y = true` pairs, `|⟪a x, b y⟫| ≤ ε`.
-    have hw_good_true : ∀ x y, f x y = true → ¬ isBad x y → -ε ≤ ⟪a x, b y⟫ := by
-      intro x y hf hnbad
-      have hnotall : ¬ ∀ x' ∈ cellX (color x), f x' y = true := by
-        simpa only [isBad, badY, mem_filter, mem_univ, true_and] using hnbad
-      push Not at hnotall
-      obtain ⟨x', hx'cell, hx'f⟩ := hnotall
-      have hx'f_false : f x' y = false := Bool.eq_false_iff.2 hx'f
-      have hcol : gridColor hm₀_pos (a x) = gridColor hm₀_pos (a x') :=
-        ((mem_filter.1 hx'cell).2).symm
-      have hdist : ‖a x - a x'‖ ≤ ε :=
-        norm_sub_le_of_gridColor_eq hm₀_pos hε hm₀_ge (ha x) (ha x') hcol
-      have hdiff : |⟪a x - a x', b y⟫| ≤ ε := by
-        calc |⟪a x - a x', b y⟫| ≤ ‖a x - a x'‖ * ‖b y‖ := abs_real_inner_le_norm _ _
-          _ = ‖a x - a x'‖ := by rw [hb y, mul_one]
-          _ ≤ ε := hdist
-      have hpos' : 0 < ⟪a x', b y⟫ := hw_pos x' y hx'f_false
-      have hsub : ⟪a x, b y⟫ - ⟪a x', b y⟫ = ⟪a x - a x', b y⟫ := (inner_sub_left _ _ _).symm
-      linarith [(abs_le.1 hdiff).1]
-    -- Step C: Lower-bound the sum of `M x y * ⟪a x, b y⟫` over non-bad pairs.
-    have hpt : ∀ x y,
-        (if isBad x y then (0 : ℝ) else M x y * ⟪a x, b y⟫) ≥
-          (if f x y = false then μ * ⟪a x, b y⟫ ^ 2 else 0) -
-            (if f x y = true then ε * max 0 (M x y) else 0) := by
-      intro x y
-      by_cases hbad : isBad x y
-      · have hft : f x y = true := by
-          have hmem : y ∈ badY (color x) := hbad
-          exact (mem_filter.1 hmem).2 x (mem_filter.2 ⟨mem_univ _, rfl⟩)
-        simp only [hbad, ↓reduceIte, hft, Bool.true_eq_false, zero_sub]
-        have : 0 ≤ ε * max 0 (M x y) := mul_nonneg hε.le (le_max_left _ _)
-        linarith
-      · cases hf : f x y
-        · simp only [hbad, ↓reduceIte, Bool.false_eq_true, sub_zero]
-          have hw0 : 0 < ⟪a x, b y⟫ := hw_pos x y hf
-          have hw1 : ⟪a x, b y⟫ ≤ 1 := (abs_le.1 (hw_abs x y)).2
-          have hsq_le : ⟪a x, b y⟫ ^ 2 ≤ ⟪a x, b y⟫ := by
-            simpa only [sq] using mul_le_of_le_one_right hw0.le hw1
-          have h1 : μ * ⟪a x, b y⟫ ^ 2 ≤ μ * ⟪a x, b y⟫ :=
-            mul_le_mul_of_nonneg_left hsq_le hμ
-          have h2 : μ * ⟪a x, b y⟫ ≤ M x y * ⟪a x, b y⟫ :=
-            mul_le_mul_of_nonneg_right (hfalse x y hf) hw0.le
-          exact h1.trans h2
-        · simp only [hbad, ↓reduceIte, Bool.true_eq_false, zero_sub]
-          have hw_neg' : ⟪a x, b y⟫ < 0 := hw_neg x y hf
-          have hw_ge : -ε ≤ ⟪a x, b y⟫ := hw_good_true x y hf hbad
-          by_cases hM : 0 ≤ M x y
-          · rw [max_eq_right hM]
-            calc -(ε * M x y) = M x y * (-ε) := by ring
-              _ ≤ M x y * ⟪a x, b y⟫ := mul_le_mul_of_nonneg_left hw_ge hM
-          · rw [max_eq_left (le_of_not_ge hM), mul_zero, neg_zero]
-            exact mul_nonneg_of_nonpos_of_nonpos (le_of_not_ge hM) hw_neg'.le
-    have hEcard_eq : (∑ x : X, ∑ y : Y, if f x y = true then (1 : ℝ) else 0) = (Ecard : ℝ) := by
-      rw [← Fintype.sum_prod_type']
-      rw [sum_boole]
-    have hfalse_sq_lb : (Fintype.card Y : ℝ) * (μ / R) - μ * (Ecard : ℝ) ≤
-        ∑ x : X, ∑ y : Y, if f x y = false then μ * ⟪a x, b y⟫ ^ 2 else 0 := by
-      have htotal : (Fintype.card Y : ℝ) * (μ / R) ≤ ∑ x : X, ∑ y : Y, μ * ⟪a x, b y⟫ ^ 2 := by
-        rw [sum_comm]
-        calc (Fintype.card Y : ℝ) * (μ / R)
-            = ∑ _y : Y, μ * (1 / R) := by
-              rw [sum_const, card_univ, nsmul_eq_mul, mul_one_div]
-          _ ≤ ∑ y : Y, μ * ∑ x : X, ⟪a x, b y⟫ ^ 2 :=
-              sum_le_sum fun y _ => mul_le_mul_of_nonneg_left (hspread y) hμ
-          _ = ∑ y : Y, ∑ x : X, μ * ⟪a x, b y⟫ ^ 2 :=
-              sum_congr rfl fun y _ => mul_sum _ _ _
-      have htrue_ub : (∑ x : X, ∑ y : Y, if f x y = true then μ * ⟪a x, b y⟫ ^ 2 else 0) ≤
-          μ * (Ecard : ℝ) := by
-        calc (∑ x : X, ∑ y : Y, if f x y = true then μ * ⟪a x, b y⟫ ^ 2 else 0)
-            ≤ ∑ x : X, ∑ y : Y, if f x y = true then μ * 1 else 0 := by
-              refine sum_le_sum fun x _ => sum_le_sum fun y _ => ?_
-              split_ifs
-              · exact mul_le_mul_of_nonneg_left ((sq_le_one_iff_abs_le_one _).2 (hw_abs x y)) hμ
-              · exact le_rfl
-          _ = μ * ∑ x : X, ∑ y : Y, if f x y = true then (1 : ℝ) else 0 := by
-              rw [mul_sum]
-              refine sum_congr rfl fun x _ => ?_
-              rw [mul_sum]
-              refine sum_congr rfl fun y _ => ?_
-              split_ifs <;> ring
-          _ = μ * (Ecard : ℝ) := by rw [hEcard_eq]
-      have hsplit : (∑ x : X, ∑ y : Y, μ * ⟪a x, b y⟫ ^ 2) =
-          (∑ x : X, ∑ y : Y, if f x y = false then μ * ⟪a x, b y⟫ ^ 2 else 0) +
-            (∑ x : X, ∑ y : Y, if f x y = true then μ * ⟪a x, b y⟫ ^ 2 else 0) := by
-        simp only [← sum_add_distrib]
-        refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
-        cases f x y <;> simp
-      linarith
-    have hnonbad_lb : (Fintype.card Y : ℝ) * (μ / R) - μ * (Ecard : ℝ) - ε * Spos ≤
-        ∑ x : X, ∑ y : Y, if isBad x y then (0 : ℝ) else M x y * ⟪a x, b y⟫ := by
-      have hsum_pt := sum_le_sum fun x (_ : x ∈ univ) =>
-        sum_le_sum fun y (_ : y ∈ univ) => (hpt x y)
-      simp only [sum_sub_distrib] at hsum_pt
-      have hSpos_eq : (∑ x : X, ∑ y : Y, if f x y = true then ε * max 0 (M x y) else 0) =
-          ε * Spos := by
-        rw [mul_sum]
-        refine sum_congr rfl fun x _ => ?_
-        rw [mul_sum]
-        refine sum_congr rfl fun y _ => ?_
-        split_ifs <;> ring
-      rw [hSpos_eq] at hsum_pt
-      linarith
-    have hbad_fiber : ∀ F : X → Y → ℝ,
-        (∑ j : Fin r → Fin m₀, ∑ x ∈ cellX j, ∑ y ∈ badY j, F x y) =
-          ∑ x : X, ∑ y : Y, if isBad x y then F x y else 0 := by
-      intro F
-      have hfib : ∀ j : Fin r → Fin m₀,
-          (∑ x ∈ cellX j, ∑ y ∈ badY j, F x y) =
-            ∑ x ∈ cellX j, ∑ y : Y, if isBad x y then F x y else 0 := by
-        intro j
-        refine sum_congr rfl fun x hx => ?_
-        have hcj : color x = j := (mem_filter.1 hx).2
+  refine mul_card_mul_card_le_of_forall_pos (Y := Y) (by positivity : 0 ≤ K) fun δ hδ => ?_
+  obtain ⟨r, hr_le, a, b, ha, hb, hsign, hspread⟩ := exists_isotropic_unit_vectors f hδ
+  set R : ℝ := (d : ℝ) / Fintype.card X + δ
+  have hR0 : 0 < R := by positivity
+  have hm₀_ge : 2 * √(r : ℝ) ≤ ε * (m₀ : ℝ) := by
+    have h1 : 2 * √(r : ℝ) / ε ≤ (m₀ : ℝ) :=
+      (div_le_div_of_nonneg_right
+        (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt (Nat.cast_le.2 hr_le)) zero_le_two)
+        hε.le).trans ((Nat.le_ceil _).trans (by exact_mod_cast Nat.le_succ _))
+    linarith [(div_le_iff₀ hε).1 h1]
+  let color : X → (Fin r → Fin m₀) := fun x => gridColor hm₀_pos (a x)
+  let cellX (j : Fin r → Fin m₀) : Finset X := univ.filter fun x => color x = j
+  let badY (j : Fin r → Fin m₀) : Finset Y := univ.filter fun y => ∀ x ∈ cellX j, f x y = true
+  let isBad (x : X) (y : Y) : Prop := y ∈ badY (color x)
+  have hw_abs (x : X) (y : Y) : |⟪a x, b y⟫| ≤ 1 :=
+    (abs_real_inner_le_norm (a x) (b y)).trans_eq (by rw [ha x, hb y, mul_one])
+  have hw_pos (x : X) (y : Y) (hf : f x y = false) : 0 < ⟪a x, b y⟫ := by
+    simpa only [signMatrix_apply, hf, Bool.false_eq_true, ↓reduceIte, one_mul] using hsign x y
+  have hw_neg (x : X) (y : Y) (hf : f x y = true) : ⟪a x, b y⟫ < 0 := by
+    simpa only [signMatrix_apply, hf, ↓reduceIte, neg_mul, one_mul, neg_pos] using hsign x y
+  have hw_good_true (x : X) (y : Y) (hnbad : ¬ isBad x y) : -ε ≤ ⟪a x, b y⟫ := by
+    have hnotall : ¬ ∀ x' ∈ cellX (color x), f x' y = true := by
+      simpa only [isBad, badY, mem_filter, mem_univ, true_and] using hnbad
+    push Not at hnotall
+    obtain ⟨x', hx'cell, hx'f⟩ := hnotall
+    have hdiff : |⟪a x - a x', b y⟫| ≤ ε :=
+      (abs_real_inner_le_norm _ _).trans <| by
+        rw [hb y, mul_one]
+        exact norm_sub_le_of_gridColor_eq hm₀_pos hε hm₀_ge (ha x) (ha x')
+          (mem_filter.1 hx'cell).2.symm
+    have hpos' : 0 < ⟪a x', b y⟫ := hw_pos x' y (Bool.eq_false_iff.2 hx'f)
+    have hsub : ⟪a x, b y⟫ - ⟪a x', b y⟫ = ⟪a x - a x', b y⟫ := (inner_sub_left _ _ _).symm
+    linarith [(abs_le.1 hdiff).1]
+  have hpt (x : X) (y : Y) :
+      (if f x y = false then μ * ⟪a x, b y⟫ ^ 2 else 0) -
+        (if f x y = true then ε * max 0 (M x y) else 0) ≤
+      if isBad x y then (0 : ℝ) else M x y * ⟪a x, b y⟫ := by
+    by_cases hbad : isBad x y
+    · have hft : f x y = true := (mem_filter.1 hbad).2 x (mem_filter.2 ⟨mem_univ _, rfl⟩)
+      simp only [hbad, ↓reduceIte, hft, Bool.true_eq_false, zero_sub]
+      linarith [mul_nonneg hε.le (le_max_left 0 (M x y))]
+    · cases hf : f x y
+      · simp only [hbad, ↓reduceIte, Bool.false_eq_true, sub_zero]
+        have hw0 : 0 < ⟪a x, b y⟫ := hw_pos x y hf
+        have hsq_le : ⟪a x, b y⟫ ^ 2 ≤ ⟪a x, b y⟫ := by
+          simpa only [sq] using mul_le_of_le_one_right hw0.le (abs_le.1 (hw_abs x y)).2
+        exact (mul_le_mul_of_nonneg_left hsq_le hμ).trans
+          (mul_le_mul_of_nonneg_right (hfalse x y hf) hw0.le)
+      · simp only [hbad, ↓reduceIte, Bool.true_eq_false, zero_sub]
+        by_cases hM : 0 ≤ M x y
+        · rw [max_eq_right hM]
+          nlinarith [hw_good_true x y hbad]
+        · rw [max_eq_left (le_of_not_ge hM), mul_zero, neg_zero]
+          exact mul_nonneg_of_nonpos_of_nonpos (le_of_not_ge hM) (hw_neg x y hf).le
+  have hEcard_eq : (∑ x : X, ∑ y : Y, if f x y = true then (1 : ℝ) else 0) = (Ecard : ℝ) := by
+    rw [← Fintype.sum_prod_type', sum_boole]
+  have hfalse_sq_lb : (Fintype.card Y : ℝ) * (μ / R) - μ * (Ecard : ℝ) ≤
+      ∑ x : X, ∑ y : Y, if f x y = false then μ * ⟪a x, b y⟫ ^ 2 else 0 := by
+    have htotal : (Fintype.card Y : ℝ) * (μ / R) ≤ ∑ x : X, ∑ y : Y, μ * ⟪a x, b y⟫ ^ 2 := by
+      rw [sum_comm]
+      calc (Fintype.card Y : ℝ) * (μ / R)
+          = ∑ _y : Y, μ * (1 / R) := by rw [sum_const, card_univ, nsmul_eq_mul, mul_one_div]
+        _ ≤ ∑ y : Y, ∑ x : X, μ * ⟪a x, b y⟫ ^ 2 := sum_le_sum fun y _ => by
+            rw [← mul_sum]
+            exact mul_le_mul_of_nonneg_left (hspread y) hμ
+    have htrue_ub : (∑ x : X, ∑ y : Y, if f x y = true then μ * ⟪a x, b y⟫ ^ 2 else 0) ≤
+        μ * (Ecard : ℝ) := by
+      rw [← hEcard_eq, mul_sum]
+      refine sum_le_sum fun x _ => ?_
+      rw [mul_sum]
+      refine sum_le_sum fun y _ => ?_
+      split_ifs
+      · simpa only [mul_one] using
+          mul_le_mul_of_nonneg_left ((sq_le_one_iff_abs_le_one _).2 (hw_abs x y)) hμ
+      · simp only [mul_zero, le_rfl]
+    have hsplit : (∑ x : X, ∑ y : Y, μ * ⟪a x, b y⟫ ^ 2) =
+        (∑ x : X, ∑ y : Y, if f x y = false then μ * ⟪a x, b y⟫ ^ 2 else 0) +
+          (∑ x : X, ∑ y : Y, if f x y = true then μ * ⟪a x, b y⟫ ^ 2 else 0) := by
+      simp only [← sum_add_distrib]
+      exact sum_congr rfl fun x _ => sum_congr rfl fun y _ => by cases f x y <;> simp
+    linarith
+  have hnonbad_lb : (Fintype.card Y : ℝ) * (μ / R) - μ * (Ecard : ℝ) - ε * Spos ≤
+      ∑ x : X, ∑ y : Y, if isBad x y then (0 : ℝ) else M x y * ⟪a x, b y⟫ := by
+    have hsum_pt := sum_le_sum fun x (_ : x ∈ univ) => sum_le_sum fun y (_ : y ∈ univ) => hpt x y
+    have hSpos_eq : (∑ x : X, ∑ y : Y, if f x y = true then ε * max 0 (M x y) else 0) = ε * Spos :=
+      by simp only [Spos, mul_sum, mul_ite, mul_zero]
+    simp only [sum_sub_distrib, hSpos_eq] at hsum_pt
+    linarith
+  have hbad_fiber (F : X → Y → ℝ) :
+      (∑ j : Fin r → Fin m₀, ∑ x ∈ cellX j, ∑ y ∈ badY j, F x y) =
+        ∑ x : X, ∑ y : Y, if isBad x y then F x y else 0 := by
+    have hfib (j : Fin r → Fin m₀) :
+        (∑ x ∈ cellX j, ∑ y ∈ badY j, F x y) =
+          ∑ x ∈ cellX j, ∑ y : Y, if isBad x y then F x y else 0 :=
+      sum_congr rfl fun x hx => by
         rw [← sum_filter]
         refine sum_congr ?_ fun _ _ => rfl
         ext y
-        simp only [isBad, hcj, mem_filter, mem_univ, true_and]
-      simp_rw [hfib]
-      exact Finset.sum_fiberwise_of_maps_to (fun _ _ => mem_univ _) _
-    -- Step D: Decompose total sum = non-bad sum + bad-rectangle sum.
-    have htotal_split : (∑ x : X, ∑ y : Y, M x y * ⟪a x, b y⟫) =
-        (∑ x : X, ∑ y : Y, if isBad x y then (0 : ℝ) else M x y * ⟪a x, b y⟫) +
-          ∑ j : Fin r → Fin m₀, ∑ x ∈ cellX j, ∑ y ∈ badY j, M x y * ⟪a x, b y⟫ := by
-      rw [hbad_fiber (fun x y => M x y * ⟪a x, b y⟫)]
-      simp only [← sum_add_distrib]
-      refine sum_congr rfl fun x _ => sum_congr rfl fun y _ => ?_
-      split_ifs <;> ring
-    -- Step E: Upper bound total sum and bad-rectangle sum via `abs_sum_rect_inner_le`.
-    have htotal_ub : ∑ x : X, ∑ y : Y, M x y * ⟪a x, b y⟫ ≤
-        lam * √((Fintype.card X : ℝ) * Fintype.card Y) := by
-      have h1 := (le_abs_self _).trans (abs_sum_rect_inner_le M hlam hspec a b ha hb univ univ)
-      simp only [card_univ] at h1
-      rwa [Real.sqrt_mul hm.le, ← mul_assoc]
-    have hbad_card_sum : (∑ j : Fin r → Fin m₀, ((cellX j).card : ℝ) * (badY j).card) ≤
-        (Ecard : ℝ) := by
-      have hbad_le : ∑ j : Fin r → Fin m₀, ∑ x ∈ cellX j, ∑ y ∈ badY j, (1 : ℝ) ≤
-          ∑ x : X, ∑ y : Y, if f x y = true then (1 : ℝ) else 0 := by
-        rw [hbad_fiber (fun _ _ => (1 : ℝ))]
-        refine sum_le_sum fun x _ => sum_le_sum fun y _ => ?_
-        by_cases hbad : isBad x y
-        · have hft : f x y = true :=
-            (mem_filter.1 hbad).2 x (mem_filter.2 ⟨mem_univ _, rfl⟩)
-          simp only [hbad, hft, ↓reduceIte, le_rfl]
-        · simp only [hbad, ↓reduceIte]
-          split_ifs <;> norm_num
-      have hlhs : (∑ j : Fin r → Fin m₀, ((cellX j).card : ℝ) * (badY j).card) =
-          ∑ j : Fin r → Fin m₀, ∑ x ∈ cellX j, ∑ y ∈ badY j, (1 : ℝ) := by
-        refine sum_congr rfl fun j _ => ?_
-        simp only [sum_const, nsmul_eq_mul, mul_one]
-      rw [hlhs, ← hEcard_eq]
-      exact hbad_le
-    have hbad_ub : -(∑ j : Fin r → Fin m₀, ∑ x ∈ cellX j, ∑ y ∈ badY j, M x y * ⟪a x, b y⟫) ≤
-        lam * √((m₀ : ℝ) ^ d * (Ecard : ℝ)) := by
-      have h1 : -(∑ j : Fin r → Fin m₀, ∑ x ∈ cellX j, ∑ y ∈ badY j, M x y * ⟪a x, b y⟫) ≤
-          ∑ j : Fin r → Fin m₀, |∑ x ∈ cellX j, ∑ y ∈ badY j, M x y * ⟪a x, b y⟫| := by
-        calc -(∑ j, ∑ x ∈ cellX j, ∑ y ∈ badY j, M x y * ⟪a x, b y⟫)
-            ≤ |∑ j, ∑ x ∈ cellX j, ∑ y ∈ badY j, M x y * ⟪a x, b y⟫| := neg_le_abs _
-          _ ≤ ∑ j, |∑ x ∈ cellX j, ∑ y ∈ badY j, M x y * ⟪a x, b y⟫| := abs_sum_le_sum_abs _ _
-      have h2 : (∑ j : Fin r → Fin m₀, |∑ x ∈ cellX j, ∑ y ∈ badY j, M x y * ⟪a x, b y⟫|) ≤
-          lam * ∑ j : Fin r → Fin m₀, √(((cellX j).card : ℝ) * (badY j).card) := by
-        calc (∑ j : Fin r → Fin m₀, |∑ x ∈ cellX j, ∑ y ∈ badY j, M x y * ⟪a x, b y⟫|)
-            ≤ ∑ j, lam * √((cellX j).card : ℝ) * √((badY j).card : ℝ) :=
-              sum_le_sum fun j _ => abs_sum_rect_inner_le M hlam hspec a b ha hb _ _
-          _ = lam * ∑ j, √(((cellX j).card : ℝ) * (badY j).card) := by
-              rw [mul_sum]
-              refine sum_congr rfl fun j _ => ?_
-              rw [Real.sqrt_mul (Nat.cast_nonneg _), mul_assoc]
-      have hcs : (∑ j : Fin r → Fin m₀, √(((cellX j).card : ℝ) * (badY j).card)) ≤
-          √((m₀ : ℝ) ^ r * ∑ j : Fin r → Fin m₀, ((cellX j).card : ℝ) * (badY j).card) := by
-        have haux := Real.sum_sqrt_mul_sqrt_le (univ : Finset (Fin r → Fin m₀))
-          (f := fun _ => (1 : ℝ)) (g := fun j => ((cellX j).card : ℝ) * (badY j).card)
-          (fun _ => zero_le_one) (fun _ => by positivity)
-        simp only [Real.sqrt_one, one_mul, sum_const, card_univ, nsmul_eq_mul, mul_one,
-          Fintype.card_fun, Fintype.card_fin, Nat.cast_pow] at haux
-        rwa [Real.sqrt_mul (by positivity)]
-      have hpow_le : (m₀ : ℝ) ^ r ≤ (m₀ : ℝ) ^ d := by
-        have hm₀1 : (1 : ℝ) ≤ (m₀ : ℝ) := by exact_mod_cast hm₀_pos
-        exact pow_le_pow_right₀ hm₀1 hr_le
-      have h3 : √((m₀ : ℝ) ^ r * ∑ j : Fin r → Fin m₀, ((cellX j).card : ℝ) * (badY j).card) ≤
-          √((m₀ : ℝ) ^ d * (Ecard : ℝ)) := by
-        apply Real.sqrt_le_sqrt
-        exact mul_le_mul hpow_le hbad_card_sum
-          (sum_nonneg fun _ _ => by positivity) (by positivity)
-      calc -(∑ j : Fin r → Fin m₀, ∑ x ∈ cellX j, ∑ y ∈ badY j, M x y * ⟪a x, b y⟫)
-          ≤ lam * ∑ j : Fin r → Fin m₀, √(((cellX j).card : ℝ) * (badY j).card) := h1.trans h2
-        _ ≤ lam * √((m₀ : ℝ) ^ d * (Ecard : ℝ)) :=
-            mul_le_mul_of_nonneg_left (hcs.trans h3) hlam
-    -- Step F: Combine and clear `R`.
-    have hcomb : (Fintype.card Y : ℝ) * μ / R ≤ K := by
-      have : (Fintype.card Y : ℝ) * (μ / R) = (Fintype.card Y : ℝ) * μ / R := by ring
-      linarith [hnonbad_lb, htotal_split, htotal_ub, hbad_ub]
-    linarith [(div_le_iff₀ hR0).1 hcomb]
-  exact mul_card_mul_card_le_of_forall_pos (Y := Y) hK0 key
+        simp only [isBad, (mem_filter.1 hx).2, mem_filter, mem_univ, true_and]
+    simp_rw [hfib]
+    exact Finset.sum_fiberwise_of_maps_to (fun _ _ => mem_univ _) _
+  have htotal_split : (∑ x : X, ∑ y : Y, M x y * ⟪a x, b y⟫) =
+      (∑ x : X, ∑ y : Y, if isBad x y then (0 : ℝ) else M x y * ⟪a x, b y⟫) +
+        ∑ j : Fin r → Fin m₀, ∑ x ∈ cellX j, ∑ y ∈ badY j, M x y * ⟪a x, b y⟫ := by
+    rw [hbad_fiber, ← sum_add_distrib]
+    exact sum_congr rfl fun x _ => by
+      rw [← sum_add_distrib]
+      exact sum_congr rfl fun y _ => by split_ifs <;> ring
+  have htotal_ub : ∑ x : X, ∑ y : Y, M x y * ⟪a x, b y⟫ ≤
+      lam * √((Fintype.card X : ℝ) * Fintype.card Y) := by
+    have h1 := (le_abs_self _).trans (abs_sum_rect_inner_le M hlam hspec a b ha hb univ univ)
+    simp only [card_univ] at h1
+    rwa [Real.sqrt_mul hm.le, ← mul_assoc]
+  have hbad_card_sum : (∑ j : Fin r → Fin m₀, ((cellX j).card : ℝ) * (badY j).card) ≤
+      (Ecard : ℝ) := by
+    calc (∑ j : Fin r → Fin m₀, ((cellX j).card : ℝ) * (badY j).card)
+        = ∑ j : Fin r → Fin m₀, ∑ _x ∈ cellX j, ∑ _y ∈ badY j, (1 : ℝ) :=
+          sum_congr rfl fun j _ => by simp only [sum_const, nsmul_eq_mul, mul_one]
+      _ = ∑ x : X, ∑ y : Y, if isBad x y then (1 : ℝ) else 0 := hbad_fiber fun _ _ => 1
+      _ ≤ ∑ x : X, ∑ y : Y, if f x y = true then (1 : ℝ) else 0 :=
+          sum_le_sum fun x _ => sum_le_sum fun y _ => by
+            by_cases hbad : isBad x y
+            · have hft : f x y = true := (mem_filter.1 hbad).2 x (mem_filter.2 ⟨mem_univ _, rfl⟩)
+              simp only [hbad, hft, ↓reduceIte, le_rfl]
+            · simp only [hbad, ↓reduceIte]
+              split_ifs <;> norm_num
+      _ = (Ecard : ℝ) := hEcard_eq
+  have hbad_ub : -(∑ j : Fin r → Fin m₀, ∑ x ∈ cellX j, ∑ y ∈ badY j, M x y * ⟪a x, b y⟫) ≤
+      lam * √((m₀ : ℝ) ^ d * (Ecard : ℝ)) := by
+    have hcs : (∑ j : Fin r → Fin m₀, √(((cellX j).card : ℝ) * (badY j).card)) ≤
+        √((m₀ : ℝ) ^ d * (Ecard : ℝ)) := by
+      have haux := Real.sum_sqrt_mul_sqrt_le (univ : Finset (Fin r → Fin m₀))
+        (f := fun _ => (1 : ℝ)) (g := fun j => ((cellX j).card : ℝ) * (badY j).card)
+        (fun _ => zero_le_one) (fun _ => by positivity)
+      simp only [Real.sqrt_one, one_mul, sum_const, card_univ, nsmul_eq_mul, mul_one,
+        Fintype.card_fun, Fintype.card_fin, Nat.cast_pow] at haux
+      rw [← Real.sqrt_mul (by positivity)] at haux
+      exact haux.trans <| Real.sqrt_le_sqrt <| mul_le_mul
+        (pow_le_pow_right₀ (by exact_mod_cast hm₀_pos) hr_le) hbad_card_sum
+        (sum_nonneg fun _ _ => by positivity) (by positivity)
+    calc -(∑ j : Fin r → Fin m₀, ∑ x ∈ cellX j, ∑ y ∈ badY j, M x y * ⟪a x, b y⟫)
+        ≤ ∑ j, |∑ x ∈ cellX j, ∑ y ∈ badY j, M x y * ⟪a x, b y⟫| :=
+          (neg_le_abs _).trans (abs_sum_le_sum_abs _ _)
+      _ ≤ ∑ j, lam * √(((cellX j).card : ℝ) * (badY j).card) :=
+          sum_le_sum fun j _ => (abs_sum_rect_inner_le M hlam hspec a b ha hb _ _).trans_eq <|
+            by rw [Real.sqrt_mul (Nat.cast_nonneg _), mul_assoc]
+      _ = lam * ∑ j, √(((cellX j).card : ℝ) * (badY j).card) := (mul_sum ..).symm
+      _ ≤ lam * √((m₀ : ℝ) ^ d * (Ecard : ℝ)) := mul_le_mul_of_nonneg_left hcs hlam
+  have hcomb : (Fintype.card Y : ℝ) * μ / R ≤ K := by
+    have : (Fintype.card Y : ℝ) * (μ / R) = (Fintype.card Y : ℝ) * μ / R := by ring
+    linarith [hnonbad_lb, htotal_split, htotal_ub, hbad_ub]
+  linarith [(div_le_iff₀ hR0).1 hcomb]
 
 open scoped Matrix.Norms.L2Operator in
 /-- **One-sided sparse Forster sign-rank bound (`L2Operator` spectral-norm form).** -/
@@ -1047,123 +885,84 @@ theorem oneSided_directSum_orCompose {X Y : Type*} [Fintype X] [Fintype Y]
   classical
   set d := signRank (orCompose k f)
   set N : ℝ := (Fintype.card X : ℝ) * Fintype.card Y
-  have hXpos : (0 : ℝ) < Fintype.card X := Nat.cast_pos.2 Fintype.card_pos
-  have hYpos : (0 : ℝ) < Fintype.card Y := Nat.cast_pos.2 Fintype.card_pos
-  have hNpos : 0 < N := mul_pos hXpos hYpos
+  have hNpos : 0 < N := mul_pos (Nat.cast_pos.2 Fintype.card_pos) (Nat.cast_pos.2 Fintype.card_pos)
   set α : ℝ := μ * √N / lam
   set p₀ : ℝ := (#{p : X × Y | f p.1 p.2 = true} : ℝ) / N
-  have hp₀_nonneg : 0 ≤ p₀ := by positivity
+  set E : ℝ := (#{p : (Fin k → X) × (Fin k → Y) | orCompose k f p.1 p.2 = true} : ℝ)
+  set S : ℝ := lam ^ k * (√N) ^ k
+  set m₀ : ℝ := ((Nat.ceil (2 * √(d : ℝ) / (lam / L) ^ k) + 1 : ℕ) : ℝ)
   by_contra hlt
   push Not at hlt
-  have hcov : ((Nat.ceil (2 * √(d : ℝ) / (lam / L) ^ k) + 1 : ℕ) : ℝ) ^ d *
-      ((k : ℝ) * p₀) ≤ 1 := hsparse_cov d hlt
+  have hcov : m₀ ^ d * ((k : ℝ) * p₀) ≤ 1 := hsparse_cov d hlt
   have hε_pos : 0 < (lam / L) ^ k := pow_pos (div_pos hlam hL) k
   have hforster := oneSided_sparse_forster_bound (orCompose k f) (tensorPow W k)
-    (μ := μ ^ k) (lam := lam ^ k) (ε := (lam / L) ^ k)
-    (pow_nonneg hμ k) hε_pos
+    (μ := μ ^ k) (lam := lam ^ k) (ε := (lam / L) ^ k) (pow_nonneg hμ k) hε_pos
     (fun x y hxy => by
       rw [tensorPow_entry]
-      rw [orCompose_eq_false_iff] at hxy
-      calc μ ^ k = ∏ _i : Fin k, μ := by rw [prod_const, card_univ, Fintype.card_fin]
+      calc μ ^ k = ∏ _ : Fin k, μ := by rw [prod_const, card_univ, Fintype.card_fin]
         _ ≤ ∏ i : Fin k, W (x i) (y i) := by
             gcongr with i
-            exact hW_false _ _ (hxy i))
+            exact hW_false _ _ ((orCompose_eq_false_iff ..).1 hxy i))
     (tensorPow_abs_sum_mul_le W hlam.le hW_spec k)
   have hcard_prod : (Fintype.card (Fin k → X) : ℝ) * Fintype.card (Fin k → Y) = N ^ k := by
     simp only [N, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow, mul_pow]
   have hsqrt_pow : √(N ^ k) = (√N) ^ k := by
-    have hsq : ((√N) ^ k) ^ 2 = N ^ k := by
-      rw [← pow_mul, mul_comm k 2, pow_mul, Real.sq_sqrt hNpos.le]
-    rw [← hsq, Real.sqrt_sq (pow_nonneg (Real.sqrt_nonneg N) k)]
-  have hsqrt_card : √((Fintype.card (Fin k → X) : ℝ) * Fintype.card (Fin k → Y)) = (√N) ^ k := by
-    rw [hcard_prod, hsqrt_pow]
-  have hE_ub : (#{p : (Fin k → X) × (Fin k → Y) | orCompose k f p.1 p.2 = true} : ℝ) ≤
-      (k : ℝ) * p₀ * N ^ k := by
+    rw [← Real.sqrt_sq (pow_nonneg (Real.sqrt_nonneg N) k), ← pow_mul, mul_comm k 2, pow_mul,
+      Real.sq_sqrt hNpos.le]
+  have hE_ub : E ≤ (k : ℝ) * p₀ * N ^ k := by
     obtain ⟨k', rfl⟩ := Nat.exists_eq_add_of_le' hk
-    have hnat := card_orCompose_true_le f k'
-    have hcast : (#{p : (Fin (k' + 1) → X) × (Fin (k' + 1) → Y) |
-          orCompose (k' + 1) f p.1 p.2 = true} : ℝ) ≤
-        ((k' + 1 : ℕ) : ℝ) * (#{p : X × Y | f p.1 p.2 = true} : ℝ) * N ^ k' := by
-      have h := (Nat.cast_le (α := ℝ)).2 hnat
-      simpa only [N, Nat.cast_mul, Nat.cast_pow] using h
-    have hpow : N ^ (k' + 1) = N ^ k' * N := pow_succ N k'
-    calc (#{p : (Fin (k' + 1) → X) × (Fin (k' + 1) → Y) |
-            orCompose (k' + 1) f p.1 p.2 = true} : ℝ)
-        ≤ ((k' + 1 : ℕ) : ℝ) * (#{p : X × Y | f p.1 p.2 = true} : ℝ) * N ^ k' := hcast
-      _ = ((k' + 1 : ℕ) : ℝ) * p₀ * N ^ (k' + 1) := by
-          simp only [p₀, hpow]
-          rw [mul_assoc ((k' + 1 : ℕ) : ℝ) (_ / N), mul_comm (N ^ k') N, ← mul_assoc (_ / N),
-            div_mul_cancel₀ _ hNpos.ne', ← mul_assoc]
+    have hcast : E ≤ ((k' + 1 : ℕ) : ℝ) * (#{p : X × Y | f p.1 p.2 = true} : ℝ) * N ^ k' := by
+      simpa only [E, N, Nat.cast_mul, Nat.cast_pow] using
+        (Nat.cast_le (α := ℝ)).2 (card_orCompose_true_le f k')
+    refine hcast.trans_eq ?_
+    simp only [p₀, pow_succ]
+    field_simp [hNpos.ne']
   have hSpos_ub : (lam / L) ^ k *
         (∑ x : Fin k → X, ∑ y : Fin k → Y,
-          if orCompose k f x y = true then max 0 (tensorPow W k x y) else 0) ≤
-      lam ^ k * (√N) ^ k := by
+          if orCompose k f x y = true then max 0 (tensorPow W k x y) else 0) ≤ S := by
     have h1 : (∑ x : Fin k → X, ∑ y : Fin k → Y,
           if orCompose k f x y = true then max 0 (tensorPow W k x y) else 0) ≤
-        ∑ x : Fin k → X, ∑ y : Fin k → Y, |tensorPow W k x y| := by
-      refine sum_le_sum fun x _ => sum_le_sum fun y _ => ?_
-      split_ifs
-      · exact max_le (abs_nonneg _) (le_abs_self _)
-      · exact abs_nonneg _
-    have h2 : (∑ x : Fin k → X, ∑ y : Fin k → Y, |tensorPow W k x y|) ≤ L ^ k * (√N) ^ k := by
-      rw [tensorPow_sum_abs, ← mul_pow]
-      exact pow_le_pow_left₀ (sum_nonneg fun _ _ => sum_nonneg fun _ _ => abs_nonneg _) hW_l1 k
-    calc (lam / L) ^ k *
-          (∑ x : Fin k → X, ∑ y : Fin k → Y,
-            if orCompose k f x y = true then max 0 (tensorPow W k x y) else 0)
-        ≤ (lam / L) ^ k * (L ^ k * (√N) ^ k) := mul_le_mul_of_nonneg_left (h1.trans h2) hε_pos.le
-      _ = lam ^ k * (√N) ^ k := by
-          rw [div_pow, ← mul_assoc, div_mul_cancel₀ _ (pow_pos hL k).ne']
-  have hBad_ub : lam ^ k *
-        √(((Nat.ceil (2 * √(d : ℝ) / (lam / L) ^ k) + 1 : ℕ) : ℝ) ^ d *
-          (#{p : (Fin k → X) × (Fin k → Y) | orCompose k f p.1 p.2 = true} : ℝ)) ≤
-      lam ^ k * (√N) ^ k := by
-    set m₀ : ℝ := ((Nat.ceil (2 * √(d : ℝ) / (lam / L) ^ k) + 1 : ℕ) : ℝ)
-    have hinside : m₀ ^ d *
-          (#{p : (Fin k → X) × (Fin k → Y) | orCompose k f p.1 p.2 = true} : ℝ) ≤ N ^ k := by
-      calc m₀ ^ d * (#{p : (Fin k → X) × (Fin k → Y) | orCompose k f p.1 p.2 = true} : ℝ)
-          ≤ m₀ ^ d * ((k : ℝ) * p₀ * N ^ k) := mul_le_mul_of_nonneg_left hE_ub (by positivity)
-        _ = (m₀ ^ d * ((k : ℝ) * p₀)) * N ^ k := by ring
-        _ ≤ 1 * N ^ k := mul_le_mul_of_nonneg_right hcov (pow_nonneg hNpos.le k)
-        _ = N ^ k := one_mul _
-    calc lam ^ k * √(m₀ ^ d *
-            (#{p : (Fin k → X) × (Fin k → Y) | orCompose k f p.1 p.2 = true} : ℝ))
-        ≤ lam ^ k * √(N ^ k) :=
-          mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hinside) (pow_nonneg hlam.le k)
-      _ = lam ^ k * (√N) ^ k := by rw [hsqrt_pow]
-  have hNk : N ^ k = (√N) ^ k * (√N) ^ k := by
-    rw [← mul_pow, Real.mul_self_sqrt hNpos.le]
+        L ^ k * (√N) ^ k :=
+      (sum_le_sum fun _ _ => sum_le_sum fun _ _ => by
+        split_ifs
+        · exact max_le (abs_nonneg _) (le_abs_self _)
+        · exact abs_nonneg _).trans <| by
+          rw [tensorPow_sum_abs, ← mul_pow]
+          exact pow_le_pow_left₀ (sum_nonneg fun _ _ => sum_nonneg fun _ _ => abs_nonneg _) hW_l1 k
+    exact (mul_le_mul_of_nonneg_left h1 hε_pos.le).trans_eq <| by
+      simp only [S, div_pow, ← mul_assoc, div_mul_cancel₀ _ (pow_pos hL k).ne']
+  have hBad_ub : lam ^ k * √(m₀ ^ d * E) ≤ S := by
+    have hinside : m₀ ^ d * E ≤ N ^ k :=
+      (mul_le_mul_of_nonneg_left hE_ub (by positivity)).trans <| by
+        calc m₀ ^ d * ((k : ℝ) * p₀ * N ^ k) = (m₀ ^ d * ((k : ℝ) * p₀)) * N ^ k := by ring
+          _ ≤ 1 * N ^ k := mul_le_mul_of_nonneg_right hcov (by positivity)
+          _ = N ^ k := one_mul _
+    exact (mul_le_mul_of_nonneg_left (Real.sqrt_le_sqrt hinside) (by positivity)).trans_eq
+      (by rw [hsqrt_pow])
+  have hNk : N ^ k = (√N) ^ k * (√N) ^ k := by rw [← mul_pow, Real.mul_self_sqrt hNpos.le]
   have hμ_eq : μ ^ k * (√N) ^ k = α ^ k * lam ^ k := by
     simp only [α, div_pow, mul_pow, div_mul_cancel₀ _ (pow_pos hlam k).ne']
-  have hMass_ub : μ ^ k *
-        (#{p : (Fin k → X) × (Fin k → Y) | orCompose k f p.1 p.2 = true} : ℝ) ≤
-      lam ^ k * (√N) ^ k := by
-    calc μ ^ k * (#{p : (Fin k → X) × (Fin k → Y) | orCompose k f p.1 p.2 = true} : ℝ)
-        ≤ μ ^ k * ((k : ℝ) * p₀ * N ^ k) := mul_le_mul_of_nonneg_left hE_ub (pow_nonneg hμ k)
-      _ = (μ ^ k * (√N) ^ k) * ((k : ℝ) * p₀) * (√N) ^ k := by rw [hNk]; ring
-      _ = (α ^ k * ((k : ℝ) * p₀)) * (lam ^ k * (√N) ^ k) := by rw [hμ_eq]; ring
-      _ ≤ 1 * (lam ^ k * (√N) ^ k) := mul_le_mul_of_nonneg_right hsparse_mass (by positivity)
-      _ = lam ^ k * (√N) ^ k := one_mul _
-  have hscale_pos : 0 < lam ^ k * (√N) ^ k :=
-    mul_pos (pow_pos hlam k) (pow_pos (Real.sqrt_pos.2 hNpos) k)
-  have hlhs_eq : μ ^ k * (Fintype.card (Fin k → X) : ℝ) * Fintype.card (Fin k → Y) =
-      α ^ k * (lam ^ k * (√N) ^ k) := by
+  have hMass_ub : μ ^ k * E ≤ S :=
+    (mul_le_mul_of_nonneg_left hE_ub (pow_nonneg hμ k)).trans <| by
+      calc μ ^ k * ((k : ℝ) * p₀ * N ^ k)
+          = (μ ^ k * (√N) ^ k) * ((k : ℝ) * p₀) * (√N) ^ k := by
+            rw [hNk]
+            ring
+        _ = (α ^ k * ((k : ℝ) * p₀)) * S := by
+            rw [hμ_eq]
+            simp only [S]
+            ring
+        _ ≤ 1 * S := mul_le_mul_of_nonneg_right hsparse_mass (by positivity)
+        _ = S := one_mul _
+  have hlhs_eq : μ ^ k * (Fintype.card (Fin k → X) : ℝ) * Fintype.card (Fin k → Y) = α ^ k * S := by
     rw [mul_assoc, hcard_prod, hNk, ← mul_assoc, hμ_eq]
     ring
-  rw [hlhs_eq, hsqrt_card] at hforster
-  have hfinal : α ^ k * (lam ^ k * (√N) ^ k) ≤ (4 * (d : ℝ)) * (lam ^ k * (√N) ^ k) := by
-    have hsum4 : lam ^ k * (√N) ^ k +
-          (lam / L) ^ k * (∑ x : Fin k → X, ∑ y : Fin k → Y,
-            if orCompose k f x y = true then max 0 (tensorPow W k x y) else 0) +
-          lam ^ k * √(((Nat.ceil (2 * √(d : ℝ) / (lam / L) ^ k) + 1 : ℕ) : ℝ) ^ d *
-            (#{p : (Fin k → X) × (Fin k → Y) | orCompose k f p.1 p.2 = true} : ℝ)) +
-          μ ^ k * (#{p : (Fin k → X) × (Fin k → Y) | orCompose k f p.1 p.2 = true} : ℝ) ≤
-        4 * (lam ^ k * (√N) ^ k) := by linarith
-    calc α ^ k * (lam ^ k * (√N) ^ k)
-        ≤ (d : ℝ) * (4 * (lam ^ k * (√N) ^ k)) :=
-          hforster.trans (mul_le_mul_of_nonneg_left hsum4 (Nat.cast_nonneg d))
-      _ = (4 * (d : ℝ)) * (lam ^ k * (√N) ^ k) := by ring
-  have hle : α ^ k ≤ 4 * (d : ℝ) := le_of_mul_le_mul_right hfinal hscale_pos
+  rw [hlhs_eq, hcard_prod, hsqrt_pow] at hforster
+  have hfinal : α ^ k * S ≤ (4 * (d : ℝ)) * S :=
+    (hforster.trans <|
+      mul_le_mul_of_nonneg_left (by linarith : _ ≤ 4 * S) (Nat.cast_nonneg d)).trans_eq (by ring)
+  have hle : α ^ k ≤ 4 * (d : ℝ) :=
+    le_of_mul_le_mul_right hfinal (mul_pos (pow_pos hlam k) (pow_pos (Real.sqrt_pos.2 hNpos) k))
   linarith
 
 /-! ### Section 6: Explicit `OR` of Equality Tests and Exponential Separation -/
@@ -1243,26 +1042,21 @@ for every `k ≥ 1` and `m ≥ orEqAlphabet k = 6 ^ ((k + 2) * 2 ^ k)`,
 `2 ^ k ≤ 4 * signRank (orEq k m)`. -/
 theorem two_pow_le_four_mul_signRank_orEq {k m : ℕ} (hk : 1 ≤ k) (hm : orEqAlphabet k ≤ m) :
     2 ^ k ≤ 4 * signRank (orEq k m) := by
-  have hm_ge6 : 6 ≤ m := by
-    have h1 : 1 ≤ (k + 2) * 2 ^ k := Nat.mul_pos (by omega) (Nat.two_pow_pos k)
-    have h2 : 6 ≤ 6 ^ ((k + 2) * 2 ^ k) := le_trans (by norm_num : 6 ≤ 6 ^ 1)
-      (Nat.pow_le_pow_right (by norm_num) h1)
-    exact h2.trans hm
+  have hm_ge6 : 6 ≤ m :=
+    (le_trans (by norm_num : 6 ≤ 6 ^ 1)
+      (Nat.pow_le_pow_right (by norm_num) (Nat.mul_pos (by omega) (Nat.two_pow_pos k)))).trans hm
   have : Nonempty (Fin m) := ⟨⟨0, by omega⟩⟩
   have hm_pos : (0 : ℝ) < m := Nat.cast_pos.2 (by omega)
   have hcard_eq : #{p : Fin m × Fin m | equality p.1 p.2 = true} = m := by
     have hfilter : (univ.filter fun p : Fin m × Fin m => equality p.1 p.2 = true) =
         univ.image (fun x : Fin m => (x, x)) := by
       ext ⟨a, b⟩
-      simp only [mem_filter, mem_univ, true_and, equality, decide_eq_true_eq, mem_image]
-      constructor
-      · intro hab; exact ⟨a, hab ▸ rfl⟩
-      · rintro ⟨x, hx⟩; cases hx; rfl
+      simp only [mem_filter, mem_univ, true_and, equality, decide_eq_true_eq, mem_image,
+        Prod.mk.injEq, exists_eq_left]
     rw [hfilter, card_image_of_injective _ (fun _ _ h => congrArg Prod.fst h), card_univ,
       Fintype.card_fin]
   have hsqrtN : √((Fintype.card (Fin m) : ℝ) * Fintype.card (Fin m)) = (m : ℝ) := by
-    simp only [Fintype.card_fin]
-    exact Real.sqrt_mul_self hm_pos.le
+    simp only [Fintype.card_fin, Real.sqrt_mul_self hm_pos.le]
   have hα : (2 / (m : ℝ)) * √((Fintype.card (Fin m) : ℝ) * Fintype.card (Fin m)) / 1 = 2 := by
     rw [hsqrtN, div_one, div_mul_cancel₀ 2 hm_pos.ne']
   have hp₀ : (#{p : Fin m × Fin m | equality p.1 p.2 = true} : ℝ) /
@@ -1270,9 +1064,10 @@ theorem two_pow_le_four_mul_signRank_orEq {k m : ℕ} (hk : 1 ≤ k) (hm : orEqA
     rw [hcard_eq]
     simp only [Fintype.card_fin, ← div_div, div_self hm_pos.ne']
   have hbase := oneSided_directSum_orCompose (equality (X := Fin m)) (oneSidedReflection m)
-    (μ := 2 / (m : ℝ)) (lam := 1) (L := 3)
-    (by positivity) zero_lt_one (by norm_num)
-    (fun q => by rw [one_pow, one_mul]; exact (oneSidedReflection_sum_mulVec_sq (by omega) q).le)
+    (μ := 2 / (m : ℝ)) (lam := 1) (L := 3) (by positivity) zero_lt_one (by norm_num)
+    (fun q => by
+      rw [one_pow, one_mul]
+      exact (oneSidedReflection_sum_mulVec_sq (by omega) q).le)
     (fun x y hxy => by
       simp only [equality, decide_eq_false_iff_not] at hxy
       simp only [oneSidedReflection, Matrix.of_apply, hxy, ↓reduceIte, le_rfl])
@@ -1280,75 +1075,56 @@ theorem two_pow_le_four_mul_signRank_orEq {k m : ℕ} (hk : 1 ≤ k) (hm : orEqA
     hk
     (fun d hd => by
       rw [hα] at hd
-      rw [hp₀]
+      rw [hp₀, mul_one_div, ← mul_div_assoc, div_le_one hm_pos]
       have hd_le : (d : ℝ) ≤ (2 : ℝ) ^ k := by linarith
       have hd_nat : d ≤ 2 ^ k := by exact_mod_cast hd_le
-      have hsqrt_d : √(d : ℝ) ≤ (2 : ℝ) ^ k := by
-        have h1 : (1 : ℝ) ≤ (2 : ℝ) ^ k := one_le_pow₀ (by norm_num)
-        calc √(d : ℝ) ≤ √((2 : ℝ) ^ k) := Real.sqrt_le_sqrt hd_le
-          _ ≤ √(((2 : ℝ) ^ k) ^ 2) :=
-              Real.sqrt_le_sqrt
-                (by simpa only [sq] using le_mul_of_one_le_left (by positivity) h1)
-          _ = (2 : ℝ) ^ k := Real.sqrt_sq (by positivity)
+      have hsqrt_d : √(d : ℝ) ≤ (2 : ℝ) ^ k :=
+        (Real.sqrt_le_sqrt hd_le).trans <|
+          (Real.sqrt_le_sqrt (by
+            simpa only [sq] using
+              le_mul_of_one_le_left (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ k)
+                (one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2)))).trans_eq (Real.sqrt_sq (by positivity))
       have hceil_arg : 2 * √(d : ℝ) / ((1 : ℝ) / 3) ^ k ≤ 2 * (6 : ℝ) ^ k := by
         rw [one_div, inv_pow, div_inv_eq_mul]
         calc 2 * √(d : ℝ) * (3 : ℝ) ^ k
             ≤ 2 * (2 : ℝ) ^ k * (3 : ℝ) ^ k :=
-              mul_le_mul_of_nonneg_right
-                (mul_le_mul_of_nonneg_left hsqrt_d zero_le_two) (by positivity)
+              mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hsqrt_d zero_le_two)
+                (by positivity)
           _ = 2 * (6 : ℝ) ^ k := by
               rw [show (6 : ℝ) = 2 * 3 by norm_num, mul_pow]
               ring
       have hm₀_le : ((Nat.ceil (2 * √(d : ℝ) / ((1 : ℝ) / 3) ^ k) + 1 : ℕ) : ℝ) ≤
           (6 : ℝ) ^ (k + 1) := by
-        have hceil_lt : (Nat.ceil (2 * √(d : ℝ) / ((1 : ℝ) / 3) ^ k) : ℝ) <
-            2 * (6 : ℝ) ^ k + 1 := by
-          have h1 := Nat.ceil_lt_add_one (by positivity : 0 ≤ 2 * √(d : ℝ) / ((1 : ℝ) / 3) ^ k)
-          linarith
+        have h1 := Nat.ceil_lt_add_one (by positivity : 0 ≤ 2 * √(d : ℝ) / ((1 : ℝ) / 3) ^ k)
         have h6k : (1 : ℝ) ≤ (6 : ℝ) ^ k := one_le_pow₀ (by norm_num)
         push_cast
         rw [pow_succ]
         linarith
       have hpow_le : ((Nat.ceil (2 * √(d : ℝ) / ((1 : ℝ) / 3) ^ k) + 1 : ℕ) : ℝ) ^ d ≤
-          (6 : ℝ) ^ ((k + 1) * 2 ^ k) := by
-        calc ((Nat.ceil (2 * √(d : ℝ) / ((1 : ℝ) / 3) ^ k) + 1 : ℕ) : ℝ) ^ d
-            ≤ ((6 : ℝ) ^ (k + 1)) ^ d := pow_le_pow_left₀ (by positivity) hm₀_le d
-          _ = (6 : ℝ) ^ ((k + 1) * d) := (pow_mul (6 : ℝ) (k + 1) d).symm
-          _ ≤ (6 : ℝ) ^ ((k + 1) * 2 ^ k) :=
-              pow_le_pow_right₀ (by norm_num) (Nat.mul_le_mul_left (k + 1) hd_nat)
+          (6 : ℝ) ^ ((k + 1) * 2 ^ k) :=
+        (pow_le_pow_left₀ (by positivity) hm₀_le d).trans <| by
+          rw [← pow_mul]
+          exact pow_le_pow_right₀ (by norm_num) (Nat.mul_le_mul_left (k + 1) hd_nat)
       have hk_le_6 : (k : ℝ) ≤ (6 : ℝ) ^ (2 ^ k) := by
-        have h1 : k ≤ 2 ^ k := Nat.le_of_lt Nat.lt_two_pow_self
-        have h2 : 2 ^ k ≤ 6 ^ (2 ^ k) :=
-          le_trans (Nat.le_of_lt Nat.lt_two_pow_self) (Nat.pow_le_pow_left (by norm_num) _)
-        exact_mod_cast h1.trans h2
-      have hprod_le_m : (6 : ℝ) ^ ((k + 1) * 2 ^ k) * (k : ℝ) ≤ (m : ℝ) := by
-        calc (6 : ℝ) ^ ((k + 1) * 2 ^ k) * (k : ℝ)
-            ≤ (6 : ℝ) ^ ((k + 1) * 2 ^ k) * (6 : ℝ) ^ (2 ^ k) :=
-              mul_le_mul_of_nonneg_left hk_le_6 (by positivity)
-          _ = (6 : ℝ) ^ ((k + 2) * 2 ^ k) := by
-              rw [← pow_add]
-              congr 1
-              ring
-          _ ≤ (m : ℝ) := by exact_mod_cast hm
-      have hfinal : ((Nat.ceil (2 * √(d : ℝ) / ((1 : ℝ) / 3) ^ k) + 1 : ℕ) : ℝ) ^ d *
-            (k : ℝ) ≤ (m : ℝ) :=
-        (mul_le_mul_of_nonneg_right hpow_le (Nat.cast_nonneg k)).trans hprod_le_m
-      rw [mul_one_div, ← mul_div_assoc, div_le_one hm_pos]
-      exact hfinal)
+        exact_mod_cast Nat.lt_two_pow_self.le.trans <|
+          Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_left (by norm_num) _)
+      calc ((Nat.ceil (2 * √(d : ℝ) / ((1 : ℝ) / 3) ^ k) + 1 : ℕ) : ℝ) ^ d * (k : ℝ)
+          ≤ (6 : ℝ) ^ ((k + 1) * 2 ^ k) * (6 : ℝ) ^ (2 ^ k) :=
+            mul_le_mul hpow_le hk_le_6 (Nat.cast_nonneg k) (by positivity)
+        _ = (6 : ℝ) ^ ((k + 2) * 2 ^ k) := by
+            rw [← pow_add]
+            congr 1
+            ring
+        _ ≤ (m : ℝ) := by exact_mod_cast hm)
     (by
       rw [hα, hp₀, mul_one_div, ← mul_div_assoc, div_le_one hm_pos]
-      have h1 : 2 ^ k * k ≤ 6 ^ ((k + 2) * 2 ^ k) := by
-        have hk2 : k ≤ 2 ^ k := Nat.le_of_lt Nat.lt_two_pow_self
-        have h2k : 2 ^ k * k ≤ 2 ^ (2 * k) := by
-          calc 2 ^ k * k ≤ 2 ^ k * 2 ^ k := Nat.mul_le_mul_left _ hk2
-            _ = 2 ^ (2 * k) := by rw [← pow_add, two_mul]
-        have hexp : 2 * k ≤ (k + 2) * 2 ^ k := by
-          have h2 : 2 ≤ 2 ^ k := Nat.pow_le_pow_right two_pos hk
-          calc 2 * k = k * 2 := Nat.mul_comm 2 k
-            _ ≤ (k + 2) * 2 ^ k := Nat.mul_le_mul (by omega) h2
-        calc 2 ^ k * k ≤ 2 ^ (2 * k) := h2k
+      have h1 : 2 ^ k * k ≤ 6 ^ ((k + 2) * 2 ^ k) :=
+        calc 2 ^ k * k ≤ 2 ^ k * 2 ^ k := Nat.mul_le_mul_left _ Nat.lt_two_pow_self.le
+          _ = 2 ^ (2 * k) := by rw [← pow_add, two_mul]
           _ ≤ 6 ^ (2 * k) := Nat.pow_le_pow_left (by norm_num) _
-          _ ≤ 6 ^ ((k + 2) * 2 ^ k) := Nat.pow_le_pow_right (by norm_num) hexp
+          _ ≤ 6 ^ ((k + 2) * 2 ^ k) := Nat.pow_le_pow_right (by norm_num) <| by
+              rw [Nat.mul_comm 2 k]
+              exact Nat.mul_le_mul (by omega) (Nat.pow_le_pow_right two_pos hk)
       exact_mod_cast h1.trans hm)
   rw [hα] at hbase
   exact_mod_cast hbase
@@ -1569,70 +1345,52 @@ theorem marginComplexity_sparseDisjointness_le (n k : ℕ) :
     WithLp.toLp 2 (Sum.elim (fun _ => s)
       (fun i => if y.val i = true then √2 * s else 0))
   let F : Matrix X X ℝ := Matrix.of fun x y => ⟪u x, v y⟫
-  have hu_norm : ∀ x : X, ‖u x‖ ≤ 1 := by
-    intro x
-    have hsq : ‖u x‖ ^ 2 = 1 := by
-      rw [EuclideanSpace.norm_sq_eq, Fintype.sum_sum_type, Fintype.sum_unique]
-      change ‖-1 / s‖ ^ 2 + ∑ i : Fin n, ‖if x.val i = true then √2 / s else 0‖ ^ 2 = 1
-      have hterm : ∀ i : Fin n, ‖if x.val i = true then √2 / s else 0‖ ^ 2 =
-          if x.val i = true then 2 / s ^ 2 else 0 := by
-        intro i
-        split_ifs
-        · rw [Real.norm_eq_abs, sq_abs, div_pow, Real.sq_sqrt zero_le_two]
-        · rw [norm_zero, zero_pow (by norm_num : 2 ≠ 0)]
-      simp_rw [hterm]
-      rw [Finset.sum_ite, sum_const_zero, add_zero, sum_const, x.property, nsmul_eq_mul,
-        Real.norm_eq_abs, sq_abs, div_pow, neg_one_sq, mul_div_assoc', ← add_div,
-        div_eq_one_iff_eq (pow_ne_zero 2 hs_pos.ne')]
-      linarith
-    exact ((sq_eq_sq₀ (norm_nonneg (u x)) zero_le_one).1 (by simpa only [one_pow] using hsq)).le
-  have hv_norm : ∀ y : X, ‖v y‖ ≤ 2 * (k : ℝ) + 1 := by
-    intro y
-    have hsq : ‖v y‖ ^ 2 = (2 * (k : ℝ) + 1) ^ 2 := by
-      rw [EuclideanSpace.norm_sq_eq, Fintype.sum_sum_type, Fintype.sum_unique]
-      change ‖s‖ ^ 2 + ∑ i : Fin n, ‖if y.val i = true then √2 * s else 0‖ ^ 2 =
-        (2 * (k : ℝ) + 1) ^ 2
-      have hterm : ∀ i : Fin n, ‖if y.val i = true then √2 * s else 0‖ ^ 2 =
-          if y.val i = true then 2 * s ^ 2 else 0 := by
-        intro i
-        split_ifs
-        · rw [Real.norm_eq_abs, sq_abs, mul_pow, Real.sq_sqrt zero_le_two]
-        · rw [norm_zero, zero_pow (by norm_num : 2 ≠ 0)]
-      simp_rw [hterm]
-      rw [Finset.sum_ite, sum_const_zero, add_zero, sum_const, y.property, nsmul_eq_mul,
-        Real.norm_eq_abs, sq_abs, hss]
-      ring
-    exact ((sq_eq_sq₀ (norm_nonneg (v y)) (by positivity)).1 hsq).le
-  have hF : HasFactorNorm (2 * (k : ℝ) + 1) F :=
-    HasFactorNorm.of_innerProductSpace (by positivity) u v hu_norm hv_norm fun _ _ => rfl
-  refine marginComplexity_le hF fun x y => ?_
-  have hF_eval : F x y =
+  have hnorm_sum (x : X) (c : ℝ) :
+      (∑ i : Fin n, ‖if x.val i = true then c else (0 : ℝ)‖ ^ 2) = (k : ℝ) * c ^ 2 := by
+    have hterm (i : Fin n) :
+        ‖if x.val i = true then c else (0 : ℝ)‖ ^ 2 = if x.val i = true then c ^ 2 else 0 := by
+      split_ifs
+      · rw [Real.norm_eq_abs, sq_abs]
+      · rw [norm_zero, zero_pow (by norm_num : 2 ≠ 0)]
+    simp_rw [hterm]
+    rw [Finset.sum_ite, sum_const_zero, add_zero, sum_const, x.property, nsmul_eq_mul]
+  have hu_norm (x : X) : ‖u x‖ ≤ 1 := by
+    refine ((sq_eq_sq₀ (norm_nonneg (u x)) zero_le_one).1 ?_).le
+    rw [EuclideanSpace.norm_sq_eq, Fintype.sum_sum_type, Fintype.sum_unique]
+    change ‖-1 / s‖ ^ 2 + ∑ i : Fin n, ‖if x.val i = true then √2 / s else 0‖ ^ 2 = 1 ^ 2
+    rw [hnorm_sum, Real.norm_eq_abs, sq_abs, div_pow, div_pow, neg_one_sq,
+      Real.sq_sqrt zero_le_two, mul_div_assoc', ← add_div, one_pow,
+      div_eq_one_iff_eq (pow_ne_zero 2 hs_pos.ne')]
+    linarith
+  have hv_norm (y : X) : ‖v y‖ ≤ 2 * (k : ℝ) + 1 := by
+    refine ((sq_eq_sq₀ (norm_nonneg (v y)) (by positivity)).1 ?_).le
+    rw [EuclideanSpace.norm_sq_eq, Fintype.sum_sum_type, Fintype.sum_unique]
+    change ‖s‖ ^ 2 + ∑ i : Fin n, ‖if y.val i = true then √2 * s else 0‖ ^ 2 =
+      (2 * (k : ℝ) + 1) ^ 2
+    rw [hnorm_sum, Real.norm_eq_abs, sq_abs, mul_pow, Real.sq_sqrt zero_le_two, hss]
+    ring
+  refine marginComplexity_le
+    (HasFactorNorm.of_innerProductSpace (by positivity) u v hu_norm hv_norm fun _ _ => rfl)
+    fun x y => ?_
+  have hF_eval : ⟪u x, v y⟫ =
       2 * (∑ i : Fin n, if (x.val i && y.val i) = true then (1 : ℝ) else 0) - 1 := by
-    simp only [F, Matrix.of_apply]
     rw [PiLp.inner_apply, Fintype.sum_sum_type, Fintype.sum_unique]
     change inner ℝ (-1 / s) s +
         ∑ i : Fin n, inner ℝ (if x.val i = true then √2 / s else 0)
           (if y.val i = true then √2 * s else 0) = _
     have h1 : inner ℝ (-1 / s) s = -1 := by
-      simp only [RCLike.inner_apply, conj_trivial]
-      exact mul_div_cancel₀ (-1) hs_pos.ne'
-    have h2 : ∀ i : Fin n,
+      simpa only [RCLike.inner_apply, conj_trivial] using mul_div_cancel₀ (-1) hs_pos.ne'
+    have h2 (i : Fin n) :
         inner ℝ (if x.val i = true then √2 / s else 0) (if y.val i = true then √2 * s else 0) =
-          if (x.val i && y.val i) = true then 2 else 0 := by
-      intro i
+          2 * if (x.val i && y.val i) = true then (1 : ℝ) else 0 := by
       cases hx : x.val i <;> cases hy : y.val i
-      · simp only [Bool.false_eq_true, ↓reduceIte, Bool.and_self, inner_zero_left]
-      · simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_and, inner_zero_left]
-      · simp only [Bool.false_eq_true, ↓reduceIte, Bool.and_false, inner_zero_right]
-      · simp only [↓reduceIte, Bool.and_self, RCLike.inner_apply, conj_trivial]
-        calc √2 * s * (√2 / s) = (√2 * √2) * (s / s) := by ring
-          _ = 2 := by rw [Real.mul_self_sqrt zero_le_two, div_self hs_pos.ne', mul_one]
-    simp_rw [h2]
-    rw [h1, mul_sum]
-    have hmul : (∑ i : Fin n, if (x.val i && y.val i) = true then (2 : ℝ) else 0) =
-        ∑ i : Fin n, 2 * if (x.val i && y.val i) = true then (1 : ℝ) else 0 :=
-      sum_congr rfl fun i _ => by split_ifs <;> ring
-    rw [hmul]
+      · simp only [Bool.false_eq_true, ↓reduceIte, Bool.and_self, inner_zero_left, mul_zero]
+      · simp only [Bool.false_eq_true, ↓reduceIte, Bool.false_and, inner_zero_left, mul_zero]
+      · simp only [Bool.false_eq_true, ↓reduceIte, Bool.and_false, inner_zero_right, mul_zero]
+      · simp only [↓reduceIte, Bool.and_self, RCLike.inner_apply, conj_trivial, mul_one]
+        field_simp [hs_pos.ne']
+        rw [Real.sq_sqrt zero_le_two]
+    simp_rw [h2, ← mul_sum, h1]
     ring
   rw [hF_eval]
   cases hf : sparseDisjointness n k x y
@@ -1641,10 +1399,9 @@ theorem marginComplexity_sparseDisjointness_le (n k : ℕ) :
       Bool.not_eq_false] at hf
     obtain ⟨i₀, hi₀⟩ := hf
     have hge1 : (1 : ℝ) ≤ ∑ i : Fin n, if (x.val i && y.val i) = true then (1 : ℝ) else 0 := by
-      have hsingle := single_le_sum
+      simpa only [hi₀, ↓reduceIte] using single_le_sum
         (f := fun i : Fin n => if (x.val i && y.val i) = true then (1 : ℝ) else 0)
-        (fun i _ => by split_ifs <;> norm_num) (mem_univ i₀)
-      simpa only [hi₀, ↓reduceIte] using hsingle
+        (fun _ _ => by split_ifs <;> norm_num) (mem_univ i₀)
     linarith
   · simp only [signMatrix_apply, hf, ↓reduceIte, mul_neg, mul_one]
     simp only [sparseDisjointness, disjointness, decide_eq_true_eq] at hf
@@ -1664,40 +1421,26 @@ private theorem hammingDist_blockOneHot {k m : ℕ} (x y : Fin k → Fin m) :
   have hsum : #{p : Fin (k * m) | blockOneHot x p ≠ blockOneHot y p} =
       ∑ i : Fin k, #{a : Fin m | decide (x i = a) ≠ decide (y i = a)} := by
     rw [Finset.card_filter, ← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type]
-    refine sum_congr rfl fun i _ => ?_
-    rw [Finset.card_filter]
-    refine sum_congr rfl fun a _ => ?_
-    simp only [blockOneHot, Equiv.symm_apply_apply]
-  have hfiber : ∀ i : Fin k,
+    exact sum_congr rfl fun i _ => by
+      rw [Finset.card_filter]
+      exact sum_congr rfl fun a _ => by simp only [blockOneHot, Equiv.symm_apply_apply]
+  have hfiber (i : Fin k) :
       #{a : Fin m | decide (x i = a) ≠ decide (y i = a)} = if x i = y i then 0 else 2 := by
-    intro i
     by_cases hxy : x i = y i
     · simp only [hxy, ne_eq, not_true_eq_false, ↓reduceIte]
       exact Finset.card_eq_zero.2 (Finset.filter_eq_empty_iff.2 fun _ _ => id)
-    · simp only [hxy, ↓reduceIte]
-      have hset : (univ.filter fun a : Fin m => decide (x i = a) ≠ decide (y i = a)) =
-          {x i, y i} := by
-        ext a
-        simp only [mem_filter, mem_univ, true_and, mem_insert, mem_singleton]
-        by_cases hxa : x i = a
-        · subst hxa
-          have hyx : y i ≠ x i := Ne.symm hxy
-          simp only [decide_true, hyx, decide_false, ne_eq, Bool.true_eq_false,
-            not_false_eq_true, true_or]
-        · by_cases hya : y i = a
-          · subst hya
-            simp only [hxa, decide_false, decide_true, ne_eq, Bool.false_eq_true,
-              not_false_eq_true, or_true]
-          · simp only [hxa, hya, decide_false, ne_eq, not_true_eq_false, false_iff, not_or]
-            exact ⟨Ne.symm hxa, Ne.symm hya⟩
-      rw [hset, card_pair hxy]
+    · rw [ite_eq_right hxy, ← card_pair hxy]
+      congr 1
+      ext a
+      simp only [mem_filter, mem_univ, true_and, mem_insert, mem_singleton]
+      grind
   rw [hsum]
   simp_rw [hfiber]
   have hadd : (∑ i : Fin k, if x i = y i then 0 else 2) +
       (∑ i : Fin k, if x i = y i then 2 else 0) = 2 * k := by
     rw [← sum_add_distrib]
-    have h2 : ∀ i : Fin k, (if x i = y i then 0 else 2) + (if x i = y i then 2 else 0) = 2 := by
-      intro i; split_ifs <;> norm_num
+    have h2 (i : Fin k) : (if x i = y i then 0 else 2) + (if x i = y i then 2 else 0) = 2 := by
+      split_ifs <;> norm_num
     simp_rw [h2]
     rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul, mul_comm]
   have hmatch : (∑ i : Fin k, if x i = y i then 2 else 0) = 2 * #{i : Fin k | x i = y i} := by

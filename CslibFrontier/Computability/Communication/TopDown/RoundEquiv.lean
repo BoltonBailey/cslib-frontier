@@ -258,23 +258,18 @@ private theorem size_padOne : ∀ {d : ℕ} (F : AltFormula n d),
   | _ + 1, fs => by
     change 1 + ((fs.map padOne).map AltFormula.size).sum =
       (1 + (fs.map AltFormula.size).sum) + (fs.map leafCount).sum
-    rw [List.map_map]
-    have hmap : (fs.map (AltFormula.size ∘ padOne)) =
-        fs.map fun g => AltFormula.size g + leafCount g :=
-      List.map_congr_left fun g _ => size_padOne g
-    rw [hmap, List.sum_map_add]
+    rw [List.map_map,
+      List.map_congr_left (f := AltFormula.size ∘ padOne)
+        (g := fun g => AltFormula.size g + leafCount g) fun g _ => size_padOne g,
+      List.sum_map_add]
     omega
 
 private theorem isMonotone_padOne : ∀ {d : ℕ} {F : AltFormula n d},
     F.IsMonotone → (padOne F).IsMonotone
-  | 0, l, h => by
-    intro g hg
-    simp only [padOne, List.mem_singleton] at hg
-    exact hg ▸ h
-  | _ + 1, fs, h => by
-    intro g hg
-    obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hg
-    exact isMonotone_padOne (h g₀ hg₀)
+  | 0, _, h => fun _ hg => (List.mem_singleton.mp hg) ▸ h
+  | _ + 1, _, h => fun _ hg =>
+    let ⟨g₀, hg₀, hEq⟩ := List.mem_map.mp hg
+    hEq ▸ isMonotone_padOne (h g₀ hg₀)
 
 /-- Prepare a depth-`d` child formula with root `childOp` to be spliced into a depth-`(d + 1)`
 parent gate with root `parentOp`: if `childOp ≠ parentOp`, emit `[F]`; if `childOp = parentOp`,
@@ -326,16 +321,13 @@ private theorem sum_size_liftToChild_le : ∀ {d : ℕ} (childOp parentOp : AltO
 
 private theorem isMonotone_liftToChild : ∀ {d : ℕ} (childOp parentOp : AltOp) {F : AltFormula n d},
     F.IsMonotone → ∀ g ∈ liftToChild childOp parentOp F, g.IsMonotone
-  | 0, _, _, l, h, g, hg => by
-    simp only [liftToChild, List.mem_singleton] at hg
-    exact hg ▸ h
-  | _ + 1, childOp, parentOp, fs, h, g, hg => by
+  | 0, _, _, _, h, _, hg => (List.mem_singleton.mp hg) ▸ h
+  | _ + 1, _, _, _, h, _, hg => by
     dsimp only [liftToChild] at hg
     split_ifs at hg
     · obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hg
       exact isMonotone_padOne (h g₀ hg₀)
-    · simp only [List.mem_singleton] at hg
-      exact hg ▸ h
+    · exact (List.mem_singleton.mp hg) ▸ h
 
 end PadAndLift
 
@@ -350,60 +342,61 @@ private def rootOp : {d : ℕ} → RoundProtocol X Y M Z d → AltOp
   | _, .alice _ _ => .and
   | _, .bob _ _ => .or
 
-open Classical in
 /-- Messages in `M` actually sent by at least one input in `S`. -/
-private noncomputable def activeMessages {α : Type*} [Fintype M] (S : Set α) (send : α → M) :
-    List M :=
+private noncomputable def activeMessages {α : Type*} [Fintype M] [DecidableEq M]
+    (S : Finset α) (send : α → M) : List M :=
   (Finset.univ : Finset M).toList.filter fun m => decide (∃ x ∈ S, send x = m)
 
-open Classical in
-private theorem mem_activeMessages_iff {α : Type*} [Fintype M] {S : Set α} {send : α → M}
-    {m : M} : m ∈ activeMessages S send ↔ ∃ x ∈ S, send x = m := by
+private theorem mem_activeMessages_iff {α : Type*} [Fintype M] [DecidableEq M]
+    {S : Finset α} {send : α → M} {m : M} :
+    m ∈ activeMessages S send ↔ ∃ x ∈ S, send x = m := by
   simp only [activeMessages, List.mem_filter, Finset.mem_toList, Finset.mem_univ, true_and,
     decide_eq_true_eq]
 
-open Classical in
-private theorem length_activeMessages_le {α : Type*} [Fintype M] (S : Set α) (send : α → M) :
+private theorem length_activeMessages_le {α : Type*} [Fintype M] [DecidableEq M]
+    (S : Finset α) (send : α → M) :
     (activeMessages S send).length ≤ Fintype.card M := by
   simpa only [activeMessages, Finset.length_toList, Finset.card_univ] using
     List.length_filter_le (fun m => decide (∃ x ∈ S, send x = m)) (Finset.univ : Finset M).toList
 
-open Classical in
 /-- Internal compiler from a `d`-round `KWRoundProtocol` restricted to reachable input sets `(A, B)`
 into an exact-depth `AltFormula n d`. Only branches reachable from `A` (at Alice's turns) or `B`
 (at Bob's turns) are retained, keeping both sets nonempty down to every leaf. -/
-private noncomputable def toAltFormulaOn {n : ℕ} [Fintype M] :
-    {d : ℕ} → KWRoundProtocol (Fin n) M d → Set (BitString n) → Set (BitString n) → AltFormula n d
+private noncomputable def toAltFormulaOn {n : ℕ} [Fintype M] [DecidableEq M] :
+    {d : ℕ} → KWRoundProtocol (Fin n) M d →
+      Finset (BitString n) → Finset (BitString n) → AltFormula n d
   | 0, .output i, _, B => (i, decide (∃ y ∈ B, y i = true))
   | d + 1, .output i, A, B =>
       padOne (toAltFormulaOn (.output i : KWRoundProtocol (Fin n) M d) A B)
   | _ + 1, .alice send next, A, B =>
       (activeMessages A send).flatMap fun m =>
-        liftToChild (next m).rootOp .and (toAltFormulaOn (next m) (A ∩ {x | send x = m}) B)
+        liftToChild (next m).rootOp .and (toAltFormulaOn (next m) (A.filter fun x => send x = m) B)
   | _ + 1, .bob send next, A, B =>
       (activeMessages B send).flatMap fun m =>
-        liftToChild (next m).rootOp .or (toAltFormulaOn (next m) A (B ∩ {y | send y = m}))
+        liftToChild (next m).rootOp .or (toAltFormulaOn (next m) A (B.filter fun y => send y = m))
 
-private theorem solves_next_alice {d : ℕ} {R : X → Y → Z → Prop} {send : X → M}
-    {next : M → RoundProtocol X Y M Z d} {A : Set X} {B : Set Y}
-    (hP : (RoundProtocol.alice send next).Solves R A B) (m : M) :
-    (next m).Solves R (A ∩ {x | send x = m}) B := fun x hx y hy => by
-  have h := hP x hx.1 y hy
-  rw [RoundProtocol.run_alice, hx.2] at h
-  exact h
+private theorem solves_next_alice {d : ℕ} [DecidableEq M] {R : X → Y → Z → Prop} {send : X → M}
+    {next : M → RoundProtocol X Y M Z d} {A : Finset X} {B : Finset Y}
+    (hP : (RoundProtocol.alice send next).Solves R (A : Set X) (B : Set Y)) (m : M) :
+    (next m).Solves R ((A.filter fun x => send x = m : Finset X) : Set X) (B : Set Y) :=
+  fun x hx y hy => by
+    rcases Finset.mem_filter.mp hx with ⟨hxA, hxm⟩
+    have h := hP x hxA y hy
+    rwa [RoundProtocol.run_alice, hxm] at h
 
-private theorem solves_next_bob {d : ℕ} {R : X → Y → Z → Prop} {send : Y → M}
-    {next : M → RoundProtocol X Y M Z d} {A : Set X} {B : Set Y}
-    (hP : (RoundProtocol.bob send next).Solves R A B) (m : M) :
-    (next m).Solves R A (B ∩ {y | send y = m}) := fun x hx y hy => by
-  have h := hP x hx y hy.1
-  rw [RoundProtocol.run_bob, hy.2] at h
-  exact h
+private theorem solves_next_bob {d : ℕ} [DecidableEq M] {R : X → Y → Z → Prop} {send : Y → M}
+    {next : M → RoundProtocol X Y M Z d} {A : Finset X} {B : Finset Y}
+    (hP : (RoundProtocol.bob send next).Solves R (A : Set X) (B : Set Y)) (m : M) :
+    (next m).Solves R (A : Set X) ((B.filter fun y => send y = m : Finset Y) : Set Y) :=
+  fun x hx y hy => by
+    rcases Finset.mem_filter.mp hy with ⟨hyB, hym⟩
+    have h := hP x hx y hyB
+    rwa [RoundProtocol.run_bob, hym] at h
 
-open Classical in
-private theorem eval_toAltFormulaOn_output {n : ℕ} [Fintype M] (i : Fin n)
-    {A B : Set (BitString n)} (hA : A.Nonempty) (hB : B.Nonempty)
-    (hP : (RoundProtocol.output i : KWRoundProtocol (Fin n) M 0).Solves DiffersAt A B) :
+private theorem eval_toAltFormulaOn_output {n : ℕ} [Fintype M] [DecidableEq M] (i : Fin n)
+    {A B : Finset (BitString n)} (hA : A.Nonempty) (hB : B.Nonempty)
+    (hP : (RoundProtocol.output i : KWRoundProtocol (Fin n) M 0).Solves DiffersAt (A : Set _)
+      (B : Set _)) :
     (∀ x ∈ A, AltFormula.eval .and
       (toAltFormulaOn (.output i : KWRoundProtocol (Fin n) M 0) A B) x = false) ∧
     (∀ y ∈ B, AltFormula.eval .and
@@ -418,19 +411,16 @@ private theorem eval_toAltFormulaOn_output {n : ℕ} [Fintype M] (i : Fin n)
       rw [decide_eq_true ⟨y', hy', hy'i⟩]
       cases hx0 : x₀ i <;> cases hyb : y i <;> simp_all
     · rw [decide_eq_false h]
-      cases hyb : y i with
-      | false => rfl
-      | true => exact absurd ⟨y, hy, hyb⟩ h
+      exact Bool.eq_false_iff.mpr fun hyi => h ⟨y, hy, hyi⟩
   refine ⟨fun x hx => ?_, fun y hy => ?_⟩
   · have hdiff : x i ≠ y₀ i := hP x hx y₀ hy₀
     simp only [toAltFormulaOn, AltFormula.eval, Literal.eval, ← hBconst y₀ hy₀]
     exact beq_eq_false_iff_ne.mpr hdiff
   · simp only [toAltFormulaOn, AltFormula.eval, Literal.eval, ← hBconst y hy, beq_self_eq_true]
 
-open Classical in
-private theorem eval_toAltFormulaOn {n : ℕ} [Fintype M] :
-    ∀ {d : ℕ} (P : KWRoundProtocol (Fin n) M d) (A B : Set (BitString n)),
-      A.Nonempty → B.Nonempty → P.Solves DiffersAt A B →
+private theorem eval_toAltFormulaOn {n : ℕ} [Fintype M] [DecidableEq M] :
+    ∀ {d : ℕ} (P : KWRoundProtocol (Fin n) M d) (A B : Finset (BitString n)),
+      A.Nonempty → B.Nonempty → P.Solves DiffersAt (A : Set _) (B : Set _) →
       (∀ x ∈ A, AltFormula.eval P.rootOp (toAltFormulaOn P A B) x = false) ∧
       (∀ y ∈ B, AltFormula.eval P.rootOp (toAltFormulaOn P A B) y = true)
   | 0, .output i, _, _, hA, hB, hP => eval_toAltFormulaOn_output i hA hB hP
@@ -441,46 +431,40 @@ private theorem eval_toAltFormulaOn {n : ℕ} [Fintype M] :
     refine ⟨fun x hx => ?_, fun y hy => ?_⟩
     · simp only [toAltFormulaOn, rootOp, AltFormula.eval, List.all_eq_false, List.mem_flatMap,
         mem_activeMessages_iff]
-      have ih := (eval_toAltFormulaOn (next (send x)) (A ∩ {x' | send x' = send x}) B
-        ⟨x, hx, rfl⟩ hB (solves_next_alice hP (send x))).1 x ⟨hx, rfl⟩
-      have hall := all_eval_liftToChild_and (next (send x)).rootOp
-        (toAltFormulaOn (next (send x)) (A ∩ {x' | send x' = send x}) B) x
-      rw [ih, List.all_eq_false] at hall
-      obtain ⟨g, hg, hgx⟩ := hall
+      have hx' : x ∈ A.filter fun x' => send x' = send x := Finset.mem_filter.mpr ⟨hx, rfl⟩
+      have ih := (eval_toAltFormulaOn (next (send x)) _ B ⟨x, hx'⟩ hB
+        (solves_next_alice hP (send x))).1 x hx'
+      rw [← all_eval_liftToChild_and (next (send x)).rootOp, List.all_eq_false] at ih
+      obtain ⟨g, hg, hgx⟩ := ih
       exact ⟨g, ⟨send x, ⟨x, hx, rfl⟩, hg⟩, hgx⟩
     · simp only [toAltFormulaOn, rootOp, AltFormula.eval, List.all_eq_true, List.mem_flatMap,
         mem_activeMessages_iff]
       rintro g ⟨m, ⟨x', hx', hxm⟩, hg⟩
-      have ih := (eval_toAltFormulaOn (next m) (A ∩ {x | send x = m}) B
-        ⟨x', hx', hxm⟩ hB (solves_next_alice hP m)).2 y hy
-      have hall := all_eval_liftToChild_and (next m).rootOp
-        (toAltFormulaOn (next m) (A ∩ {x | send x = m}) B) y
-      rw [ih, List.all_eq_true] at hall
-      exact hall g hg
+      have ih := (eval_toAltFormulaOn (next m) (A.filter fun x => send x = m) B
+        ⟨x', Finset.mem_filter.mpr ⟨hx', hxm⟩⟩ hB (solves_next_alice hP m)).2 y hy
+      rw [← all_eval_liftToChild_and (next m).rootOp, List.all_eq_true] at ih
+      exact ih g hg
   | d + 1, .bob send next, A, B, hA, _, hP => by
     refine ⟨fun x hx => ?_, fun y hy => ?_⟩
     · simp only [toAltFormulaOn, rootOp, AltFormula.eval, List.any_eq_false, List.mem_flatMap,
         mem_activeMessages_iff]
       rintro g ⟨m, ⟨y', hy', hym⟩, hg⟩
-      have ih := (eval_toAltFormulaOn (next m) A (B ∩ {y | send y = m})
-        hA ⟨y', hy', hym⟩ (solves_next_bob hP m)).1 x hx
-      have hany := any_eval_liftToChild_or (next m).rootOp
-        (toAltFormulaOn (next m) A (B ∩ {y | send y = m})) x
-      rw [ih, List.any_eq_false] at hany
-      exact hany g hg
+      have ih := (eval_toAltFormulaOn (next m) A (B.filter fun y => send y = m)
+        hA ⟨y', Finset.mem_filter.mpr ⟨hy', hym⟩⟩ (solves_next_bob hP m)).1 x hx
+      rw [← any_eval_liftToChild_or (next m).rootOp, List.any_eq_false] at ih
+      exact ih g hg
     · simp only [toAltFormulaOn, rootOp, AltFormula.eval, List.any_eq_true, List.mem_flatMap,
         mem_activeMessages_iff]
-      have ih := (eval_toAltFormulaOn (next (send y)) A (B ∩ {y' | send y' = send y})
-        hA ⟨y, hy, rfl⟩ (solves_next_bob hP (send y))).2 y ⟨hy, rfl⟩
-      have hany := any_eval_liftToChild_or (next (send y)).rootOp
-        (toAltFormulaOn (next (send y)) A (B ∩ {y' | send y' = send y})) y
-      rw [ih, List.any_eq_true] at hany
-      obtain ⟨g, hg, hgy⟩ := hany
+      have hy' : y ∈ B.filter fun y' => send y' = send y := Finset.mem_filter.mpr ⟨hy, rfl⟩
+      have ih := (eval_toAltFormulaOn (next (send y)) A _ hA ⟨y, hy'⟩
+        (solves_next_bob hP (send y))).2 y hy'
+      rw [← any_eval_liftToChild_or (next (send y)).rootOp, List.any_eq_true] at ih
+      obtain ⟨g, hg, hgy⟩ := ih
       exact ⟨g, ⟨send y, ⟨y, hy, rfl⟩, hg⟩, hgy⟩
 
-private theorem isMonotone_toAltFormulaOn {n : ℕ} [Fintype M] :
-    ∀ {d : ℕ} (P : KWRoundProtocol (Fin n) M d) (A B : Set (BitString n)),
-      A.Nonempty → B.Nonempty → P.Solves (fun x y i => ExceedsAt y x i) A B →
+private theorem isMonotone_toAltFormulaOn {n : ℕ} [Fintype M] [DecidableEq M] :
+    ∀ {d : ℕ} (P : KWRoundProtocol (Fin n) M d) (A B : Finset (BitString n)),
+      A.Nonempty → B.Nonempty → P.Solves (fun x y i => ExceedsAt y x i) (A : Set _) (B : Set _) →
       (toAltFormulaOn P A B).IsMonotone
   | 0, .output i, A, B, hA, hB, hP => by
     obtain ⟨x₀, hx₀⟩ := hA
@@ -495,15 +479,15 @@ private theorem isMonotone_toAltFormulaOn {n : ℕ} [Fintype M] :
     simp only [toAltFormulaOn, List.mem_flatMap, mem_activeMessages_iff] at hg
     obtain ⟨m, ⟨x', hx', hxm⟩, hgm⟩ := hg
     exact isMonotone_liftToChild (next m).rootOp .and
-      (isMonotone_toAltFormulaOn (next m) (A ∩ {x | send x = m}) B
-        ⟨x', hx', hxm⟩ hB (solves_next_alice hP m)) g hgm
+      (isMonotone_toAltFormulaOn (next m) (A.filter fun x => send x = m) B
+        ⟨x', Finset.mem_filter.mpr ⟨hx', hxm⟩⟩ hB (solves_next_alice hP m)) g hgm
   | _ + 1, .bob send next, A, B, hA, _, hP => by
     intro g hg
     simp only [toAltFormulaOn, List.mem_flatMap, mem_activeMessages_iff] at hg
     obtain ⟨m, ⟨y', hy', hym⟩, hgm⟩ := hg
     exact isMonotone_liftToChild (next m).rootOp .or
-      (isMonotone_toAltFormulaOn (next m) A (B ∩ {y | send y = m})
-        hA ⟨y', hy', hym⟩ (solves_next_bob hP m)) g hgm
+      (isMonotone_toAltFormulaOn (next m) A (B.filter fun y => send y = m)
+        hA ⟨y', Finset.mem_filter.mpr ⟨hy', hym⟩⟩ (solves_next_bob hP m)) g hgm
 
 private theorem leafCount_and_size_flatMap_le {n d : ℕ} {M : Type*} [Fintype M]
     (L : List M) (hLlen : L.length ≤ Fintype.card M)
@@ -544,9 +528,8 @@ private theorem leafCount_and_size_flatMap_le {n d : ℕ} {M : Type*} [Fintype M
           Nat.add_le_add h2 (h1.trans (Nat.mul_le_mul_right _ hLlen))
       _ = (d + 1) * (Fintype.card M + 1) ^ (d + 1) := by rw [pow_succ']; ring
 
-open Classical in
-private theorem leafCount_and_size_toAltFormulaOn_le {n : ℕ} [Fintype M] :
-    ∀ {d : ℕ} (P : KWRoundProtocol (Fin n) M d) (A B : Set (BitString n)),
+private theorem leafCount_and_size_toAltFormulaOn_le {n : ℕ} [Fintype M] [DecidableEq M] :
+    ∀ {d : ℕ} (P : KWRoundProtocol (Fin n) M d) (A B : Finset (BitString n)),
       leafCount (toAltFormulaOn P A B) ≤ (Fintype.card M + 1) ^ d ∧
       AltFormula.size (toAltFormulaOn P A B) ≤ d * (Fintype.card M + 1) ^ d
   | 0, .output _, _, _ => by simp [leafCount, AltFormula.size]
@@ -566,29 +549,31 @@ private theorem leafCount_and_size_toAltFormulaOn_le {n : ℕ} [Fintype M] :
         _ ≤ (d + 1) * (Fintype.card M + 1) ^ (d + 1) := Nat.mul_le_mul_left _ hpow
   | _ + 1, .alice send next, A, B =>
     leafCount_and_size_flatMap_le _ (length_activeMessages_le A send)
-      .and (fun m => (next m).rootOp) (fun m => toAltFormulaOn (next m) (A ∩ {x | send x = m}) B)
+      .and (fun m => (next m).rootOp)
+      (fun m => toAltFormulaOn (next m) (A.filter fun x => send x = m) B)
       fun m => leafCount_and_size_toAltFormulaOn_le (next m) _ B
   | _ + 1, .bob send next, A, B =>
     leafCount_and_size_flatMap_le _ (length_activeMessages_le B send)
-      .or (fun m => (next m).rootOp) (fun m => toAltFormulaOn (next m) A (B ∩ {y | send y = m}))
+      .or (fun m => (next m).rootOp)
+      (fun m => toAltFormulaOn (next m) A (B.filter fun y => send y = m))
       fun m => leafCount_and_size_toAltFormulaOn_le (next m) A _
 
-open Classical in
 /-- Root operation paired with `RoundProtocol.toAltFormula`: `P.rootOp` when `f` is non-constant,
 `.and` for constant `true`, and `.or` for constant `false`. -/
-noncomputable def toAltOp {n d : ℕ} (f : BitString n → Bool)
+def toAltOp {n d : ℕ} (f : BitString n → Bool)
     (P : KWRoundProtocol (Fin n) M (d + 1)) : AltOp :=
   if (∃ x, f x = false) ∧ (∃ y, f y = true) then P.rootOp
   else if ∃ y, f y = true then .and
   else .or
 
-open Classical in
 /-- Compile any `(d + 1)`-round `KWRoundProtocol` with finite alphabet `M` into an exact-depth
 `AltFormula n (d + 1)`. Consecutive same-speaker rounds are collapsed without increasing depth. -/
 noncomputable def toAltFormula {n d : ℕ} [Fintype M] (f : BitString n → Bool)
     (P : KWRoundProtocol (Fin n) M (d + 1)) : AltFormula n (d + 1) :=
+  letI := Classical.decEq M
   if (∃ x, f x = false) ∧ (∃ y, f y = true) then
-    toAltFormulaOn P {x | f x = false} {y | f y = true}
+    toAltFormulaOn P (Finset.univ.filter fun x => f x = false)
+      (Finset.univ.filter fun y => f y = true)
   else []
 
 /-- **Correctness of `toAltFormula`**: if `P` solves `KW(f)`, then `P.toAltFormula f` evaluated at
@@ -596,48 +581,46 @@ root `P.toAltOp f` computes `f` on every input `x`. -/
 theorem eval_toAltFormula_eq {n d : ℕ} [Fintype M] {f : BitString n → Bool}
     {P : KWRoundProtocol (Fin n) M (d + 1)} (hP : P.SolvesKW f) (x : BitString n) :
     AltFormula.eval (P.toAltOp f) (P.toAltFormula f) x = f x := by
-  classical
+  let := Classical.decEq M
   unfold toAltOp toAltFormula
   split_ifs with hboth htrue
-  · have hA : ({x | f x = false} : Set (BitString n)).Nonempty := hboth.1
-    have hB : ({y | f y = true} : Set (BitString n)).Nonempty := hboth.2
-    have hev := eval_toAltFormulaOn P _ _ hA hB (solvesKW_iff_solves.mp hP)
+  · obtain ⟨⟨x₀, hx₀⟩, ⟨y₀, hy₀⟩⟩ := hboth
+    have hev := eval_toAltFormulaOn P (Finset.univ.filter fun x => f x = false)
+      (Finset.univ.filter fun y => f y = true)
+      ⟨x₀, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hx₀⟩⟩
+      ⟨y₀, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hy₀⟩⟩
+      fun a ha b hb => hP a b (Finset.mem_filter.mp ha).2 (Finset.mem_filter.mp hb).2
     cases hfx : f x with
-    | false => exact hev.1 x hfx
-    | true => exact hev.2 x hfx
-  · have hfx : f x = true := by
-      cases hx : f x with
-      | true => rfl
-      | false => exact absurd ⟨⟨x, hx⟩, htrue⟩ hboth
+    | false => exact hev.1 x (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hfx⟩)
+    | true => exact hev.2 x (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hfx⟩)
+  · have hfx : f x = true := Bool.eq_true_of_not_eq_false fun hx => hboth ⟨⟨x, hx⟩, htrue⟩
     simp [AltFormula.eval, hfx]
-  · have hfx : f x = false := by
-      cases hx : f x with
-      | false => rfl
-      | true => exact absurd ⟨x, hx⟩ htrue
+  · have hfx : f x = false := Bool.eq_false_iff.mpr fun hx => htrue ⟨x, hx⟩
     simp [AltFormula.eval, hfx]
 
 /-- **Size upper bound for `toAltFormula`**: at most `(d + 1) * (|M| + 1) ^ (d + 1)` gates. -/
 theorem size_toAltFormula_le {n d : ℕ} [Fintype M] (f : BitString n → Bool)
     (P : KWRoundProtocol (Fin n) M (d + 1)) :
     AltFormula.size (P.toAltFormula f) ≤ (d + 1) * (Fintype.card M + 1) ^ (d + 1) := by
-  classical
+  let := Classical.decEq M
   unfold toAltFormula
   split_ifs
   · exact (leafCount_and_size_toAltFormulaOn_le P _ _).2
-  · have h1 : 1 ≤ (Fintype.card M + 1) ^ (d + 1) := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    have h2 : 1 ≤ (d + 1) * (Fintype.card M + 1) ^ (d + 1) :=
-      Nat.mul_pos (Nat.succ_pos d) h1
-    simpa [AltFormula.size] using h2
+  · exact Nat.mul_pos (Nat.succ_pos d) (Nat.one_le_pow _ _ (Nat.succ_pos _))
 
 /-- **Monotonicity preservation**: if `P` solves the monotone KW game of `f`, then
 `P.toAltFormula f` uses only positive literals `(i, true)`. -/
 theorem isMonotone_toAltFormula {n d : ℕ} [Fintype M] {f : BitString n → Bool}
     {P : KWRoundProtocol (Fin n) M (d + 1)} (hP : P.SolvesMonotoneKW f) :
     (P.toAltFormula f).IsMonotone := by
-  classical
+  let := Classical.decEq M
   unfold toAltFormula
   split_ifs with hboth
-  · exact isMonotone_toAltFormulaOn P _ _ hboth.1 hboth.2 (solvesMonotoneKW_iff_solves.mp hP)
+  · obtain ⟨⟨x₀, hx₀⟩, ⟨y₀, hy₀⟩⟩ := hboth
+    exact isMonotone_toAltFormulaOn P _ _
+      ⟨x₀, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hx₀⟩⟩
+      ⟨y₀, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hy₀⟩⟩
+      fun a ha b hb => hP a b (Finset.mem_filter.mp ha).2 (Finset.mem_filter.mp hb).2
   · simp [AltFormula.IsMonotone]
 
 /-- Every Boolean function admitting a monotone KW round protocol is monotone. -/

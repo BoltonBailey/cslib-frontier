@@ -112,10 +112,10 @@ intersection rectangle sum to a nonzero element of `R`. -/
   by_contra h
   exact hne (sum_eq_zero fun S hS => (h ⟨S, (mem_filter.mp hS).1, (mem_filter.mp hS).2⟩).elim)
 
-open Classical in
-private theorem IsCover.entry_eq_sum_intersectionFamily [Ring R]
+private theorem IsCover.entry_eq_sum_intersectionFamily [Ring R] [DecidableEq κ]
     {f : X → Y → Bool} {C : κ → Set X × Set Y}
-    (hC : IsCover true (fun x y b => f x y = b) Set.univ Set.univ C) (x : X) (y : Y) :
+    (hC : IsCover true (fun x y b => f x y = b) Set.univ Set.univ C) (x : X) (y : Y)
+    [∀ i, Decidable (x ∈ (C i).1)] [∀ i, Decidable (y ∈ (C i).2)] :
     communicationMatrix R f x y = ∑ S ∈ intersectionFamily C,
       if (∀ i ∈ S, x ∈ (C i).1) ∧ ∀ i ∈ S, y ∈ (C i).2
       then (-1 : R) ^ (S.card + 1) else 0 := by
@@ -203,7 +203,6 @@ theorem IsCover.rank_le_sum_choose_of_ambiguity [Ring R] [StrongRankCondition R]
     (hC : IsCover true (fun x y b => f x y = b) Set.univ Set.univ C)
     (hamb : ∀ x y, (univ.filter fun i => x ∈ (C i).1 ∧ y ∈ (C i).2).card ≤ a) :
     (communicationMatrix R f).rank ≤ ∑ j ∈ Icc 1 a, (Fintype.card κ).choose j := by
-  classical
   have hsub : intersectionFamily C ⊆
       (Icc 1 a).biUnion (fun j => (univ : Finset κ).powersetCard j) := by
     intro S hS

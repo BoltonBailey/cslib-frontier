@@ -428,62 +428,54 @@ private theorem outerDecomp_piece_card_lower (d : ℕ) (hK : 1 ≤ K)
 
 private noncomputable def stepNodeXPeel (d : ℕ) (hK : 1 ≤ K)
     (hm : m = 2 ^ (1000 * K)) (a_u : (Fin n → Fin m) → ℤ)
-    (prevX : Finset (Fin n → Fin m)) (q : Piece n m) : Finset (Fin n → Fin m) :=
-  open Classical in
+    (prevX : Finset (Fin n → Fin m))
+    (q : {q : Piece n m // q ∈ (outerDecomp K (m ^ n / 2 ^ (10 * K * d))
+      ((univ : Finset (Fin n → Fin m)) \ prevX)).pieces}) : Finset (Fin n → Fin m) :=
   let X' := (univ : Finset (Fin n → Fin m)) \ prevX
   let out := outerDecomp K (m ^ n / 2 ^ (10 * K * d)) X'
-  if hq : q ∈ out.pieces then
-    (innerPeel d hK hm a_u q (outerDecomp_piece_card_lower d hK hm X' hq)
-      (out.piece_spec q hq).fixed (q.P.card / 2 ^ (10 * K * d))
-      (Nat.lt_mul_div_succ q.P.card (Nat.two_pow_pos (10 * K * d))) q.P Subset.rfl).err
-  else ∅
+  (innerPeel d hK hm a_u q.val (outerDecomp_piece_card_lower d hK hm X' q.property)
+    (out.piece_spec q.val q.property).fixed (q.val.P.card / 2 ^ (10 * K * d))
+    (Nat.lt_mul_div_succ q.val.P.card (Nat.two_pow_pos (10 * K * d))) q.val.P Subset.rfl).err
 
 private noncomputable def stepNodeXSet (d : ℕ) (hK : 1 ≤ K)
     (hm : m = 2 ^ (1000 * K)) (a_u : (Fin n → Fin m) → ℤ)
     (prevX : Finset (Fin n → Fin m)) : Finset (Fin n → Fin m) :=
-  open Classical in
   let out := outerDecomp K (m ^ n / 2 ^ (10 * K * d))
     ((univ : Finset (Fin n → Fin m)) \ prevX)
-  out.err ∪ out.pieces.foldr (fun q acc => stepNodeXPeel d hK hm a_u prevX q ∪ acc) ∅
+  out.err ∪ out.pieces.attach.foldr (fun q acc => stepNodeXPeel d hK hm a_u prevX q ∪ acc) ∅
 
 private theorem stepNodeXSet_card_le (d : ℕ) (hK : 1 ≤ K)
     (hm : m = 2 ^ (1000 * K)) (a_u : (Fin n → Fin m) → ℤ)
     (prevX : Finset (Fin n → Fin m)) :
     (stepNodeXSet d hK hm a_u prevX).card * 2 ^ (10 * K * d) ≤ 2 * m ^ n := by
-  classical
   let X' := (univ : Finset (Fin n → Fin m)) \ prevX
   let out := outerDecomp K (m ^ n / 2 ^ (10 * K * d)) X'
   let peel := stepNodeXPeel d hK hm a_u prevX
-  let errIn := out.pieces.foldr (fun q acc => peel q ∪ acc) ∅
+  let errIn := out.pieces.attach.foldr (fun q acc => peel q ∪ acc) ∅
   have houtC : out.err.card * 2 ^ (10 * K * d) ≤ m ^ n :=
     (Nat.mul_le_mul_right _ out.err_card_le).trans (Nat.div_mul_le_self _ _)
-  have hpeelC : ∀ q ∈ out.pieces, (peel q).card * 2 ^ (10 * K * d) ≤ q.P.card := by
-    intro q hq
-    dsimp only [peel, stepNodeXPeel]
-    split_ifs with h
-    · have hle := (innerPeel d hK hm a_u q (outerDecomp_piece_card_lower d hK hm X' h)
-        (out.piece_spec q h).fixed (q.P.card / 2 ^ (10 * K * d))
-        (Nat.lt_mul_div_succ q.P.card (Nat.two_pow_pos (10 * K * d))) q.P Subset.rfl).err_card_le
-      exact (Nat.mul_le_mul_right _ hle).trans (Nat.div_mul_le_self _ _)
-    · exact absurd hq h
-  have hlistC : ∀ (Ls : List (Piece n m)), (∀ q ∈ Ls, q ∈ out.pieces) →
+  have hpeelC : ∀ q : {q : Piece n m // q ∈ out.pieces},
+      (peel q).card * 2 ^ (10 * K * d) ≤ q.val.P.card := fun q =>
+    (Nat.mul_le_mul_right _ (innerPeel d hK hm a_u q.val
+      (outerDecomp_piece_card_lower d hK hm X' q.property) (out.piece_spec q.val q.property).fixed
+      (q.val.P.card / 2 ^ (10 * K * d))
+      (Nat.lt_mul_div_succ q.val.P.card (Nat.two_pow_pos (10 * K * d)))
+      q.val.P Subset.rfl).err_card_le).trans (Nat.div_mul_le_self _ _)
+  have hlistC : ∀ Ls : List {q : Piece n m // q ∈ out.pieces},
       (Ls.map fun q => (peel q).card).sum * 2 ^ (10 * K * d) ≤
-        (Ls.map fun q => q.P.card).sum := by
+        (Ls.map fun q => q.val.P.card).sum := by
     intro Ls
     induction Ls with
-    | nil =>
-      intro _
-      simp
+    | nil => simp
     | cons q qs ih =>
-      intro hqs
       simp only [List.map_cons, List.sum_cons, add_mul]
-      exact Nat.add_le_add (hpeelC q (hqs q List.mem_cons_self))
-        (ih fun r hr => hqs r (List.mem_cons_of_mem _ hr))
+      exact Nat.add_le_add (hpeelC q) ih
   have hinC : errIn.card * 2 ^ (10 * K * d) ≤ m ^ n := by
     calc errIn.card * 2 ^ (10 * K * d)
-        ≤ (out.pieces.map fun q => (peel q).card).sum * 2 ^ (10 * K * d) :=
-          Nat.mul_le_mul_right _ (card_foldr_union_le out.pieces peel)
-      _ ≤ (out.pieces.map fun q => q.P.card).sum := hlistC out.pieces fun _ h => h
+        ≤ (out.pieces.attach.map fun q => (peel q).card).sum * 2 ^ (10 * K * d) :=
+          Nat.mul_le_mul_right _ (card_foldr_union_le out.pieces.attach peel)
+      _ ≤ (out.pieces.attach.map fun q => q.val.P.card).sum := hlistC out.pieces.attach
+      _ = (out.pieces.map fun q => q.P.card).sum := by simp
       _ ≤ X'.card := out.sum_card_le
       _ ≤ m ^ n := by simpa [Fintype.card_fun] using card_le_univ X'
   calc (stepNodeXSet d hK hm a_u prevX).card * 2 ^ (10 * K * d)
@@ -498,43 +490,33 @@ private theorem stepNodeXSet_lookup (d : ℕ) (hK : 1 ≤ K)
     (prevX : Finset (Fin n → Fin m)) {x : Fin n → Fin m}
     (hxPrev : x ∉ prevX) (hxErr : x ∉ stepNodeXSet d hK hm a_u prevX) :
     ∃ p : Piece n m, AlicePieceWitness K d a_u (univ \ prevX) x p := by
-  classical
   let X' := (univ : Finset (Fin n → Fin m)) \ prevX
   let out := outerDecomp K (m ^ n / 2 ^ (10 * K * d)) X'
   let peel := stepNodeXPeel d hK hm a_u prevX
-  have hxNotOut : x ∉ out.err := fun h => hxErr (mem_union_left _ h)
-  have hxNotIn : x ∉ out.pieces.foldr (fun q acc => peel q ∪ acc) ∅ :=
-    fun h => hxErr (mem_union_right _ h)
   rcases out.mem_or_exists x (mem_sdiff.2 ⟨mem_univ x, hxPrev⟩) with h | ⟨q, hqL, hxq⟩
-  · exact absurd h hxNotOut
-  · have hnotPeel : x ∉ peel q := fun h => hxNotIn (subset_foldr_union peel hqL h)
+  · exact absurd h fun h' => hxErr (mem_union_left _ h')
+  · have hnotIn : x ∉ peel ⟨q, hqL⟩ := fun h =>
+      hxErr (mem_union_right _ (subset_foldr_union peel (List.mem_attach _ ⟨q, hqL⟩) h))
     let inRes := innerPeel d hK hm a_u q (outerDecomp_piece_card_lower d hK hm X' hqL)
       (out.piece_spec q hqL).fixed (q.P.card / 2 ^ (10 * K * d))
       (Nat.lt_mul_div_succ q.P.card (Nat.two_pow_pos (10 * K * d))) q.P Subset.rfl
-    have hnotIn : x ∉ inRes.err := by
-      dsimp only [peel, stepNodeXPeel] at hnotPeel
-      split_ifs at hnotPeel with h
-      · exact hnotPeel
-      · exact absurd hqL h
     obtain ⟨p, hp⟩ := inRes.mem_witness x (mem_sdiff.2 ⟨hxq, hnotIn⟩)
     exact ⟨p, hp.subset.trans (out.piece_spec q hqL).subset, hp.mem, hp.nonempty, hp.card_le,
       hp.fixed, hp.dense, hp.max_weight⟩
 
-private noncomputable def stepNodeYAllow (d : ℕ)
+private def stepNodeYAllow (d : ℕ)
     (prevY : Finset (Fin n → Fin m → Bool))
     (t : ConditioningAssignment (univ : Finset (Fin n)) (m * 2) (d / 46)) :
     Finset (Fin n → Fin m → Bool) :=
-  open Classical in
   ((univ : Finset (Fin n → Fin m → Bool)) \ prevY).filter fun y =>
     ∀ i : t.coordinates,
       let p := finProdFinEquiv.symm (t.values i)
       y i.val p.1 = decide (p.2 = 1)
 
-private noncomputable def stepNodeYBad (d : ℕ)
+private def stepNodeYBad (d : ℕ)
     (b_u : (Fin n → Fin m → Bool) → ℤ) (prevY : Finset (Fin n → Fin m → Bool))
     (t : ConditioningAssignment (univ : Finset (Fin n)) (m * 2) (d / 46)) :
     Finset (Fin n → Fin m → Bool) :=
-  open Classical in
   (stepNodeYAllow d prevY t).filter fun y =>
     ((stepNodeYAllow d prevY t).filter fun y' => b_u y ≤ b_u y').card * 2 ^ (40 * K * d) <
       2 ^ (m * n)
@@ -542,7 +524,6 @@ private noncomputable def stepNodeYBad (d : ℕ)
 private noncomputable def stepNodeYSet (d : ℕ)
     (b_u : (Fin n → Fin m → Bool) → ℤ) (prevY : Finset (Fin n → Fin m → Bool)) :
     Finset (Fin n → Fin m → Bool) :=
-  open Classical in
   (univ : Finset (ConditioningAssignment (univ : Finset (Fin n)) (m * 2) (d / 46))).biUnion
     (stepNodeYBad (K := K) d b_u prevY)
 

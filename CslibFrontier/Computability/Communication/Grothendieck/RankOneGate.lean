@@ -30,9 +30,6 @@ their `ℓ₁` weights via `Cslib.Communication.HasFactorNorm`.
 - `Cslib.Communication.IntThrOfRankOneGate.two_pow_cutRank_le_weightL1_sq_quadForm`
 -/
 
-set_option autoImplicit false
-set_option relaxedAutoImplicit false
-
 namespace Cslib.Communication
 
 open scoped BigOperators Matrix

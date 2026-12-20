@@ -33,8 +33,6 @@ namespace Cslib.Communication.Conical
 open Finset
 open scoped BigOperators
 
-noncomputable section
-
 variable {X Y Ω : Type} [Fintype X] [Fintype Y] [Fintype Ω]
   {G : X → Y → Bool} {m P Q : ℝ} {p : X → ℝ} {q : Y → ℝ} {a : Y → ℝ} {b : X → ℝ}
   {w σ τ : Ω → ℝ}
@@ -48,12 +46,12 @@ private abbrev Features (X Y Ω : Type) :=
 private def tag : Features X Y Ω → Option Bool :=
   Sum.elim (fun _ => none) fun t => some t.1
 
-private def alice (p : X → ℝ) (a : Y → ℝ) (P m : ℝ) (w σ : Ω → ℝ) :
+private noncomputable def alice (p : X → ℝ) (a : Y → ℝ) (P m : ℝ) (w σ : Ω → ℝ) :
     Features X Y Ω → ℝ :=
   Sum.elim (freeA p a P m) fun t =>
     Sum.elim (rowA p P m) (Sum.elim (rowB a P m t.1) (smallA a P m w σ)) t.2
 
-private def bob (q : Y → ℝ) (b : X → ℝ) (Q m : ℝ) (w τ : Ω → ℝ) :
+private noncomputable def bob (q : Y → ℝ) (b : X → ℝ) (Q m : ℝ) (w τ : Ω → ℝ) :
     Features X Y Ω → ℝ :=
   Sum.elim (freeB q b Q m) fun t =>
     Sum.elim (rowB b Q m t.1) (Sum.elim (rowA q Q m) (smallB b Q m w τ t.1)) t.2
@@ -119,22 +117,34 @@ private theorem charge {u r s t : ℝ} (hm : 10 ≤ m)
     exact add_le_add (hv hl) (mul_le_mul_of_nonneg_left
       ((add_le_of_nonpos_right ht).trans (add_le_add le_rfl hs)) hn)
 
+omit [Nonempty X] [Nonempty Y] in
+private theorem sum_features_sq (f : FreeIndex X Y → ℝ)
+    (g : Bool → (Fin 100 → X) → ℝ) (h : Bool → (Fin 100 → Y) → ℝ)
+    (k : Bool → SmallIndex Ω → ℝ) :
+    (∑ o : Features X Y Ω, (if tag o = none then (1 : ℝ) else m / 5) *
+        (Sum.elim f (fun t => Sum.elim (g t.1) (Sum.elim (h t.1) (k t.1)) t.2) o) ^ 2) =
+      (∑ i, f i ^ 2) + m / 5 *
+        ((∑ e : Bool, ∑ i, g e i ^ 2) + (∑ e : Bool, ∑ i, h e i ^ 2) +
+          ∑ e : Bool, ∑ i, k e i ^ 2) := by
+  rw [Fintype.sum_sum_type, Fintype.sum_prod_type]
+  simp only [tag, Sum.elim_inl, Sum.elim_inr, reduceCtorEq, ↓reduceIte, one_mul, ← mul_sum]
+  congr 2
+  calc
+    (∑ e : Bool, ∑ x : Fixed X Y Ω,
+        (Sum.elim (g e) (Sum.elim (h e) (k e)) x) ^ 2) =
+      ∑ e : Bool, ((∑ i, g e i ^ 2) + ((∑ i, h e i ^ 2) + ∑ i, k e i ^ 2)) :=
+      sum_congr rfl fun e _ => by
+        rw [Fintype.sum_sum_type, Fintype.sum_sum_type]
+        rfl
+    _ = _ := by
+      simp only [sum_add_distrib, add_assoc]
+
 private theorem alice_sq (hp : Side p a P m) (hw : ∀ o, 0 ≤ w o) (hw1 : (∑ o, w o) = 1)
     (hs : ∀ o, σ o = 1 ∨ σ o = -1) :
     (∑ o, (if tag o = none then (1 : ℝ) else m / 5) * alice p a P m w σ o ^ 2) ≤
       𝔼 x, p x ^ 2 := by
-  rw [hp.second, Fintype.sum_sum_type, Fintype.sum_prod_type]
-  simp only [tag, alice, Sum.elim_inl, Sum.elim_inr, reduceCtorEq, ↓reduceIte, one_mul,
-    ← mul_sum]
-  conv_lhs =>
-    rhs
-    rhs
-    arg 2
-    ext e
-    rw [Fintype.sum_sum_type, Fintype.sum_sum_type]
-  simp only [Sum.elim_inl, Sum.elim_inr, sum_add_distrib, sum_const, card_univ,
-    Fintype.card_bool, nsmul_eq_mul, Nat.cast_ofNat]
-  rw [← add_assoc (2 * _) (∑ _ : Bool, _) (2 * _)]
+  rw [hp.second, alice, sum_features_sq (g := fun _ => rowA p P m) (k := fun _ => smallA a P m w σ)]
+  simp only [sum_const, card_univ, Fintype.card_bool, nsmul_eq_mul, Nat.cast_ofNat]
   exact charge hp.size (freeA_sq_small hp) (freeA_sq_large hp) (rowA_sq hp) (rowB_sq hp)
     (mul_le_mul_of_nonneg_left (smallA_sq hp hw hw1 hs) (by norm_num))
 
@@ -142,18 +152,9 @@ private theorem bob_sq (hq : Side q b Q m) (hw : ∀ o, 0 ≤ w o) (hw1 : (∑ o
     (ht : ∀ o, τ o = 1 ∨ τ o = -1) :
     (∑ o, (if tag o = none then (1 : ℝ) else m / 5) * bob q b Q m w τ o ^ 2) ≤
       𝔼 y, q y ^ 2 := by
-  rw [hq.second, Fintype.sum_sum_type, Fintype.sum_prod_type]
-  simp only [tag, bob, Sum.elim_inl, Sum.elim_inr, reduceCtorEq, ↓reduceIte, one_mul,
-    ← mul_sum]
-  conv_lhs =>
-    rhs
-    rhs
-    arg 2
-    ext e
-    rw [Fintype.sum_sum_type, Fintype.sum_sum_type]
-  simp only [Sum.elim_inl, Sum.elim_inr, sum_add_distrib, sum_const, card_univ,
-    Fintype.card_bool, nsmul_eq_mul, Nat.cast_ofNat]
-  rw [add_left_comm (∑ _ : Bool, _) (2 * _), ← add_assoc (2 * _) (∑ _ : Bool, _)]
+  rw [hq.second, bob, sum_features_sq (h := fun _ => rowA q Q m)]
+  simp only [sum_const, card_univ, Fintype.card_bool, nsmul_eq_mul, Nat.cast_ofNat]
+  rw [add_comm (∑ _ : Bool, ∑ _, rowB b Q m _ _ ^ 2)]
   refine charge hq.size (freeB_sq_small hq) (freeB_sq_large hq) (rowA_sq hq) (rowB_sq hq) ?_
   rw [Fintype.sum_bool, two_mul]
   exact add_le_add (smallB_sq hq hw hw1 ht true) (smallB_sq hq hw hw1 ht false)
@@ -211,7 +212,5 @@ theorem Mixing.expansion (h : Mixing G m) (hm : 10 ≤ m) {n : ℕ}
       (∑ τ, (m / 5) ^ width τ * c τ) ≤
         Real.sqrt (𝔼 x, u x ^ 2) * Real.sqrt (𝔼 y, v y ^ 2) :=
   (h.hasSplit hm).tensor (by linarith) hu hv
-
-end
 
 end Cslib.Communication.Conical

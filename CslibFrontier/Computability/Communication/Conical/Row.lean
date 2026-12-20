@@ -34,16 +34,15 @@ namespace Cslib.Communication.Conical
 
 open Finset
 open scoped BigOperators
-noncomputable section
 
 variable {X Y : Type} [Fintype X] [Fintype Y]
 
 /-- First entry of the sampled row density, active only above the deviation threshold. -/
-def rowA (p : X → ℝ) (P m : ℝ) (l : Fin 100 → X) : ℝ :=
+noncomputable def rowA (p : X → ℝ) (P m : ℝ) (l : Fin 100 → X) : ℝ :=
   if m / 2 < P then p (l 0) / √m / √(Fintype.card (Fin 100 → X) : ℝ) else 0
 
 /-- Signed bias on the sampled row with an offset controlled by the column deviation. -/
-def rowB (b : X → ℝ) (Q m : ℝ) (e : Bool) (l : Fin 100 → X) : ℝ :=
+noncomputable def rowB (b : X → ℝ) (Q m : ℝ) (e : Bool) (l : Fin 100 → X) : ℝ :=
   √m * (if Q ≤ m / 2 then sampleMax b l + sign e * b (l 0)
     else (1 + sign e * b (l 0)) / 2) / √(Fintype.card (Fin 100 → X) : ℝ)
 
@@ -129,7 +128,5 @@ theorem rowB_sq (hq : Side q b Q m) :
         ring
       _ ≤ _ := mul_le_mul_of_nonneg_left (add_le_add_right hq.energy _)
         (div_nonneg hm (by norm_num))
-
-end
 
 end Cslib.Communication.Conical

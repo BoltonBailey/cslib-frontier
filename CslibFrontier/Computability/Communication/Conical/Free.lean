@@ -32,14 +32,13 @@ namespace Cslib.Communication.Conical
 
 open Finset
 open scoped BigOperators
-noncomputable section
 
 /-- The two sample spaces and the independent sign of a free coordinate. -/
 abbrev FreeIndex (X Y : Type) := ((Fin 100 → X) ⊕ (Fin 100 → Y)) ⊕ Bool
 
 variable {I J : Type} [Fintype I] [Fintype J]
 
-private def pack (f : I → ℝ) (g : J → ℝ) (a b : ℝ) : (I ⊕ J) ⊕ Bool → ℝ
+private noncomputable def pack (f : I → ℝ) (g : J → ℝ) (a b : ℝ) : (I ⊕ J) ⊕ Bool → ℝ
   | .inl (.inl i) => √((Fintype.card I : ℝ)⁻¹) * f i / 2
   | .inl (.inr j) => √((Fintype.card J : ℝ)⁻¹) * g j / 2
   | .inr true => a / 2
@@ -72,7 +71,7 @@ private theorem pack_nonneg {f : I → ℝ} {g : J → ℝ} {a b : ℝ}
 variable {X Y : Type} [Fintype X] [Fintype Y]
 
 /-- The first player's free vector, with the positive sign first. -/
-def freeA (p : X → ℝ) (a : Y → ℝ) (P m : ℝ) : FreeIndex X Y → ℝ :=
+noncomputable def freeA (p : X → ℝ) (a : Y → ℝ) (P m : ℝ) : FreeIndex X Y → ℝ :=
   if P ≤ m / 2 then
     pack (fun _ => 1 + 𝔼 l, sampleMax a l) (fun l => 1 - sampleMax a l)
       (1 + 2 * P / m) (1 - 2 * P / m)
@@ -83,7 +82,7 @@ private def exchange (X Y : Type) : FreeIndex X Y ≃ FreeIndex Y X :=
   Equiv.sumCongr (Equiv.sumComm _ _) (Equiv.swap true false)
 
 /-- The second player's free vector interchanges the samples and reverses the sign. -/
-def freeB (q : Y → ℝ) (b : X → ℝ) (Q m : ℝ) (i : FreeIndex X Y) : ℝ :=
+noncomputable def freeB (q : Y → ℝ) (b : X → ℝ) (Q m : ℝ) (i : FreeIndex X Y) : ℝ :=
   freeA q b Q m (exchange X Y i)
 
 variable {p : X → ℝ} {q : Y → ℝ} {a : Y → ℝ} {b : X → ℝ} {P Q m : ℝ}
@@ -177,7 +176,5 @@ theorem free_mul (hp : Side p a P m) (hq : Side q b Q m) :
       expect_sub_distrib, sample_cross, sampleAvg_mean, hp.mean]
     ring
   · simp
-
-end
 
 end Cslib.Communication.Conical

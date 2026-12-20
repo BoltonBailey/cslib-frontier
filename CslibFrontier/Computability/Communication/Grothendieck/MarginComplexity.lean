@@ -37,9 +37,6 @@ derives deterministic and public-coin communication upper bounds on `HasFactorNo
 - `Cslib.Communication.sqrt_two_pow_cutRank_le_marginComplexity_quadForm`
 -/
 
-set_option autoImplicit false
-set_option relaxedAutoImplicit false
-
 namespace Cslib.Communication
 
 open scoped BigOperators Matrix Matrix.Norms.L2Operator

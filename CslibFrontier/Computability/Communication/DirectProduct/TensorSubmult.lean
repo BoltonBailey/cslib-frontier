@@ -26,9 +26,6 @@ Kronecker-product multiplicativity `gamma2Dual (W₁ ⊗ₖ W₂) = gamma2Dual W
 tensor-power multiplicativity for `tensorProdMat` and `tensorPow`.
 -/
 
-set_option autoImplicit false
-set_option relaxedAutoImplicit false
-
 public section
 
 namespace Cslib.Communication

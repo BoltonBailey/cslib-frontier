@@ -418,9 +418,9 @@ section Partition
 
 variable [DecidableEq X] {C : κ → Set X × Set X}
 
-open Classical in
-private theorem disjoint_sides (hC : IsPartitionCover false
-    (fun i j b => equality i j = b) Set.univ Set.univ C) (w : κ) :
+private theorem disjoint_sides [∀ w, DecidablePred (· ∈ (C w).1)]
+    [∀ w, DecidablePred (· ∈ (C w).2)]
+    (hC : IsPartitionCover false (fun i j b => equality i j = b) Set.univ Set.univ C) (w : κ) :
     Disjoint (C w).1.toFinset (C w).2.toFinset := by
   refine disjoint_left.mpr fun i hi hj => ?_
   have h := hC.1 w i (Set.mem_univ i) (Set.mem_toFinset.mp hi)
@@ -429,12 +429,12 @@ private theorem disjoint_sides (hC : IsPartitionCover false
 
 variable [Fintype κ]
 
-open Classical in
-private theorem sum_partition (hC : IsPartitionCover false
-    (fun i j b => equality i j = b) Set.univ Set.univ C) (f : X → X → ℝ) :
+private theorem sum_partition [∀ w, DecidablePred (· ∈ (C w).1)]
+    [∀ w, DecidablePred (· ∈ (C w).2)]
+    (hC : IsPartitionCover false (fun i j b => equality i j = b) Set.univ Set.univ C)
+    (f : X → X → ℝ) :
     ∑ i, ∑ j, f i j = ∑ i, f i i +
       ∑ w, ∑ i ∈ (C w).1.toFinset, ∑ j ∈ (C w).2.toFinset, f i j := by
-  classical
   have h (i j : X) : f i j = (if i = j then f i j else 0) +
       ∑ w, if i ∈ (C w).1 ∧ j ∈ (C w).2 then f i j else 0 := by
     by_cases hij : i = j
@@ -460,9 +460,9 @@ private theorem sum_partition (hC : IsPartitionCover false
       by_cases hi : i ∈ (C w).1 <;> simp [hi, sum_filter]
 
 -- At threshold r pay for the left mass vectors whose inclusion probability is at least r.
-open Classical in
-private theorem cost_at_scale (hC : IsPartitionCover false
-    (fun i j b => equality i j = b) Set.univ Set.univ C)
+private theorem cost_at_scale [∀ w, DecidablePred (· ∈ (C w).1)]
+    [∀ w, DecidablePred (· ∈ (C w).2)]
+    (hC : IsPartitionCover false (fun i j b => equality i j = b) Set.univ Set.univ C)
     {p : X → ℝ} (hp : ∀ i, 0 ≤ p i) {x : κ → ℝ}
     (hx : ∀ w, x w = √(∑ i ∈ (C w).1.toFinset, p i) * √(∑ j ∈ (C w).2.toFinset, p j))
     {t : ℝ} (ht : 0 < t) :
@@ -559,9 +559,9 @@ private theorem integrated_cost {p : X → ℝ} {x : κ → ℝ} {M : ℝ} (hM :
     rw [← add_div, ← harea, sq, mul_self_div_self]
   linarith only [hi, hdiv]
 
-open Classical in
-private theorem partition_area (hC : IsPartitionCover false
-    (fun i j b => equality i j = b) Set.univ Set.univ C)
+private theorem partition_area [∀ w, DecidablePred (· ∈ (C w).1)]
+    [∀ w, DecidablePred (· ∈ (C w).2)]
+    (hC : IsPartitionCover false (fun i j b => equality i j = b) Set.univ Set.univ C)
     {p : X → ℝ} (hp : ∀ i, 0 ≤ p i) :
     (∑ i, p i) ^ 2 = (∑ i, p i ^ 2) +
       ∑ w, (√(∑ i ∈ (C w).1.toFinset, p i) * √(∑ j ∈ (C w).2.toFinset, p j)) ^ 2 := by
@@ -595,12 +595,10 @@ end Partition
 /-! ### Local witness costs -/
 
 -- Count the incidences of the set system by witness and by input.
-open Classical in
 private theorem sum_incidence [DecidableEq κ] {s : Finset κ} {A : X → Finset κ}
     (hs : ∀ i, A i ⊆ s) (p : X → ℝ) (r : κ → ℝ) :
     ∑ w : s, (∑ i ∈ {i | w.val ∈ A i}.toFinset, p i) * r w =
       ∑ i, p i * (∑ w ∈ A i, r w) := by
-  classical
   rw [sum_coe_sort s (fun w => (∑ i ∈ {i | w ∈ A i}.toFinset, p i) * r w)]
   simp only [← Set.filter_mem_univ_eq_toFinset, Set.mem_ofPred_eq, sum_mul, sum_filter, mul_sum,
     ite_mul, zero_mul]
@@ -739,7 +737,6 @@ theorem IsPartitionCover.card_le_pow_of_ne_submatrix [Fintype κ] {Y Z : Type*}
     {n : ℕ} (ha : ∀ i, (univ.filter fun w => (x i).val ∈ (C w).1).card ≤ n)
     (hb : ∀ j, (univ.filter fun w => (y j).val ∈ (C w).2).card ≤ n) :
     Fintype.card X ^ 3 ≤ 2 ^ (4 * n) := by
-  classical
   let A i := univ.filter fun w => (x i).val ∈ (C w).1
   let B j := univ.filter fun w => (y j).val ∈ (C w).2
   have h (i j : X) : (A i ∩ B j).card = if i = j then 0 else 1 := by
