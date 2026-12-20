@@ -3416,6 +3416,7 @@ public import CslibFrontier.Foundations.Geometry.Polyhedra.Hirsch.Clock
 public import CslibFrontier.Computability.LogSpaceDerandomization.ScheduledFineProductMean
 public import CslibFrontier.Probability.MarkovChain.Basic
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.UniformSize
+public import CslibFrontier.Computability.WordRAM.Randomized.GuessFrame.PackedWords.Checked
 public import CslibFrontier.Computability.Automata.DPDA.ToPDA
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.ROBridgePolyTime.DraftCore
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Parallel
