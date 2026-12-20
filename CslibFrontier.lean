@@ -6578,6 +6578,7 @@ public import CslibFrontier.Algorithms.LinearAlgebra.RowMatrix
 public import CslibFrontier.Crypto.Protocols.MPC.MaskedOT.KDFDDHProb
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.CutVertex
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.Scan.BoundedWalk
+public import CslibFrontier.Computability.WordRAM.Trace.VerifierDiagram
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.SheraliAdams.Pigeonhole
 public import CslibFrontier.Crypto.Negligible.InversePolynomial
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Sparse
