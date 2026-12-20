@@ -375,6 +375,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GramLeverage
 public import CslibFrontier.Logics.Propositional.Resolution.SymRes
 public import CslibFrontier.Computability.Complexity.Classes.Toda.Isolation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Palindrome
+public import CslibFrontier.Foundations.Data.Code.RootParityCheck
 public import CslibFrontier.Computability.Kolmogorov.MINKTStar.Generator.PolyTime
 public import CslibFrontier.Foundations.Combinatorics.TuttePolynomialAndStanleyReciprocity.Flows
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0.ThrSAT.Expand
@@ -8450,6 +8451,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.Delete
 public import CslibFrontier.Computability.Distributed.RingElection.Anonymous.Waves
 public import CslibFrontier.GameTheory.Mechanism.Taxation
 public import CslibFrontier.Crypto.Computational.KurosawaDesmedt.Concrete
+public import CslibFrontier.Foundations.Data.Code.RootGenerator
 public import CslibFrontier.Crypto.Primitives.Garbling.CircuitInvertersPPT
 public import CslibFrontier.GameTheory.Bimatrix.PPAD.Internal.Graph
 public import CslibFrontier.Computability.CostedIR.Turing
