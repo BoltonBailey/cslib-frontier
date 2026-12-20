@@ -20,7 +20,13 @@ the selected block contains the entry. Only prefixes of the given list matter.
 These original results concern functional correctness. They do not charge for computing
 prefix lengths or retrieving the selected block.
 
+## Main definitions
+
+* `Cslib.Algorithms.Lean.locateBlock` selects a block by binary search on its boundaries.
+
 ## Main results
+
+* `Cslib.Algorithms.Lean.locateBlock_spec` brackets an in-range position.
 
 * `Cslib.Algorithms.Lean.lowerBound_bracket` finds a true-to-false transition between
   given endpoints, even if the predicate changes direction elsewhere.
@@ -47,6 +53,21 @@ theorem lowerBound_bracket (P : ℕ → Prop) [DecidablePred P] {lo hi : ℕ}
   | case2 lo hi hlt hp ih => exact ih (by omega) hl (fun h => hp (decide_eq_true h))
   | case3 lo hi h => exact ⟨hl, (show lo = hi by omega) ▸ hr⟩
 
+/-- Search the prefix boundaries of `k` blocks for the block containing `x`.
+For `S 0 ≤ x < S k` the chosen block contains `x`. Outside this range the index has no
+such guarantee. In particular, for `k = 0` the search returns zero and there is no block. -/
+@[expose] def locateBlock (S : ℕ → ℕ) (k x : ℕ) : ℕ :=
+  lowerBound (fun j => decide (S (j + 1) ≤ x)) 0 (k - 1)
+
+/-- A position in `[S 0, S k)` lies in block `locateBlock S k x`, which is one of the `k` blocks.
+No monotonicity of `S` is needed. -/
+theorem locateBlock_spec {S : ℕ → ℕ} {k x : ℕ} (hx : x < S k) (h₀ : S 0 ≤ x) :
+    locateBlock S k x < k ∧ S (locateBlock S k x) ≤ x ∧ x < S (locateBlock S k x + 1) := by
+  have hk : 0 < k := Nat.pos_of_ne_zero fun h => by subst h; omega
+  obtain ⟨_, hj, hl, hr⟩ := lowerBound_bracket (fun t => S t ≤ x)
+    (Nat.zero_le (k - 1)) h₀ (by simpa [Nat.sub_add_cancel hk] using hx)
+  exact ⟨Nat.lt_of_le_pred hk hj, hl, lt_of_not_ge hr⟩
+
 end Cslib.Algorithms.Lean
 
 open Cslib.Algorithms.Lean
@@ -55,19 +76,14 @@ open Cslib.Algorithms.Lean
 `j` by binary search. A position beyond the last block yields `none`. -/
 theorem List.getElem?_flatMap_lowerBound {α β : Type*} (l : List α) (f : α → List β)
     (S : ℕ → ℕ) (hS : ∀ i ≤ l.length, S i = ((l.take i).flatMap f).length) (j : ℕ) :
-    let i := lowerBound (fun t => decide (S (t + 1) ≤ j)) 0 (l.length - 1)
+    let i := locateBlock S l.length j
     (l.flatMap f)[j]? =
       if j < S l.length then l[i]?.bind (fun x => (f x)[j - S i]?) else none := by
   intro i
   have hlen : S l.length = (l.flatMap f).length := by simpa using hS l.length le_rfl
   split_ifs with hj
   · have h0 : S 0 ≤ j := by simp [hS 0 (Nat.zero_le _)]
-    have hpos : 0 < l.length := Nat.pos_of_ne_zero fun he => by rw [he] at hj; omega
-    have hb : i ≤ l.length - 1 ∧ S i ≤ j ∧ ¬ S (i + 1) ≤ j :=
-      (lowerBound_bracket (fun k => S k ≤ j) (Nat.zero_le (l.length - 1)) h0
-        (by simpa [Nat.sub_add_cancel hpos] using hj)).2
-    obtain ⟨hi, hlo, hhi⟩ := hb
-    have hi' : i < l.length := by omega
+    obtain ⟨hi', hlo, hhi⟩ : i < l.length ∧ S i ≤ j ∧ j < S (i + 1) := locateBlock_spec hj h0
     rw [hS (i + 1) hi', List.take_succ_eq_append_getElem hi', List.flatMap_append,
       List.flatMap_singleton, List.length_append, ← hS i hi'.le] at hhi
     have hlocal : j - S i < (f l[i]).length := by omega
@@ -82,7 +98,7 @@ theorem List.getElem?_flatMap_lowerBound {α β : Type*} (l : List α) (f : α �
 
 -- The transition skips empty blocks between two nonempty blocks.
 private example :
-    lowerBound (fun t => decide (([1, 0, 0, 2].take (t + 1)).sum ≤ 1)) 0 3 = 3 := by
-  rw [lowerBound, dite_eq_left (by decide), ite_eq_left (by decide),
+    locateBlock (fun t => ([1, 0, 0, 2].take t).sum) 4 1 = 3 := by
+  rw [locateBlock, lowerBound, dite_eq_left (by decide), ite_eq_left (by decide),
     lowerBound, dite_eq_left (by decide), ite_eq_left (by decide),
     lowerBound_of_le _ (by decide)]

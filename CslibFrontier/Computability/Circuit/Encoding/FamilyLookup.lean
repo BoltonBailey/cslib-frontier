@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Encoding.ArgumentSlots
+import CslibFrontier.Algorithms.Lean.Query.BinarySearch.FlatMap
 
 /-!
 # Looking up entries of a shared-input circuit family
@@ -27,6 +28,7 @@ circuit encoding of Samuel Schlesinger.
 
 * `Circuit.getElem?_appendCodes_fst` and `Circuit.getElem?_appendCodes_snd` describe gates
   and outputs, including out-of-range positions.
+* `Circuit.appendCodes_output_iff` characterizes an output by its block and local index.
 * `Circuit.getElem?_argSlots_appendCodes` shifts just the gate index of an argument slot.
 -/
 
@@ -118,6 +120,31 @@ theorem getElem?_appendCodes_snd (n : ℕ) (hg : IsCodePrefix codes Prod.fst g)
       (appendCodes n codes).2[i]? = (codes[j].2[i - p j]?).map (shiftCodeWire n (g j))) ∧
     (p codes.length ≤ i → (appendCodes n codes).2[i]? = none) :=
   lookup_appendCodes n hg Prod.snd hp (shiftCodeWire n) rfl (fun _ _ => rfl) i
+
+/-- Output `o` carries `w` precisely when a member has a local output whose wire relocates
+to `w` and whose index becomes `o` after adding the preceding output count. -/
+theorem appendCodes_output_iff {n w o : ℕ} (hg : IsCodePrefix codes Prod.fst g)
+    (hp : IsCodePrefix codes Prod.snd p) :
+    (o < (appendCodes n codes).2.length ∧ (appendCodes n codes).2[o]? = some w) ↔
+      ∃ t, ∃ ht : t < codes.length, ∃ r, (r < codes[t].2.length ∧
+        codes[t].2[r]?.map (shiftCodeWire n (g t)) = some w) ∧ p t + r = o := by
+  have lookup := getElem?_appendCodes_snd n hg hp o
+  constructor
+  · rintro ⟨_, he⟩
+    have ho : o < p codes.length := by
+      by_contra! h
+      rw [lookup.2 h] at he
+      contradiction
+    obtain ⟨ht, hlo, hhi⟩ :=
+      Algorithms.Lean.locateBlock_spec ho (by simp [hp.zero])
+    rw [lookup.1 _ ht hlo hhi] at he
+    rw [hp.step _ ht] at hhi
+    exact ⟨_, ht, _, ⟨by omega, he⟩, by omega⟩
+  · rintro ⟨t, ht, r, ⟨hr, he⟩, ho⟩
+    have hw : (appendCodes n codes).2[o]? = some w := by
+      rw [lookup.1 t ht (by omega) (by rw [hp.step t ht]; omega), ← ho,
+        Nat.add_sub_cancel_left, he]
+    exact ⟨(List.getElem?_eq_some_iff.mp hw).1, hw⟩
 
 /-- In a family, a slot retains its argument number and shifts its gate by the gate prefix. -/
 theorem getElem?_argSlots_appendCodes (n : ℕ) (hg : IsCodePrefix codes Prod.fst g)

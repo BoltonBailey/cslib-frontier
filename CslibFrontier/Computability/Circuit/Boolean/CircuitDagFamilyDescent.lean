@@ -7,9 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.Lean.Query.BinarySearch
+public import CslibFrontier.Algorithms.Lean.Query.BinarySearch.FlatMap
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagCache
-import CslibFrontier.Algorithms.Lean.Query.BinarySearch.FlatMap
 import CslibFrontier.Computability.Circuit.Encoding.FamilyLookup
 
 /-!
@@ -22,6 +21,7 @@ cases, even when output or argument counts were used for the search.
 
 ## Main definitions
 
+* `DagCodeFamily.lookup` uses `Cslib.Algorithms.Lean.locateBlock` to select a member.
 * `DagCodeFamily.gateAt`, `outAt` and `argAt` read one entry without building the whole code.
 
 ## Main results
@@ -32,16 +32,19 @@ cases, even when output or argument counts were used for the search.
 
 public section
 
-namespace Cslib.Circuits.Boolean.DagCodeFamily
+namespace Cslib.Circuits.Boolean
 
-open Circuit Cslib.Algorithms.Lean
+open Cslib.Algorithms.Lean
 
-/-- Read position `i` from `k` blocks. The callback receives the block and the local index.
-The search skips repeated prefix values at or below `i`, including runs of empty blocks. -/
+namespace DagCodeFamily
+
+open Circuit
+
+/-- Read position `i` from `k` blocks. The callback receives the block and the local index. -/
 @[expose] def lookup {α : Type*} (pref : ℕ → ℕ) (k i : ℕ) (read : ℕ → ℕ → Option α) :
     Option α :=
   if i < pref k then
-    let j := lowerBound (fun t => decide (pref (t + 1) ≤ i)) 0 (k - 1)
+    let j := locateBlock pref k i
     read j (i - pref j)
   else none
 
@@ -52,10 +55,8 @@ private theorem lookup_eq {α : Type*} {pref : ℕ → ℕ} {k i : ℕ} {read : 
     lookup pref k i read = entry := by
   unfold lookup
   split_ifs with hi
-  · have hk : 0 < k := Nat.pos_of_ne_zero fun h => by simp [h, h₀] at hi
-    obtain ⟨_, hj, hl, hr⟩ := lowerBound_bracket (fun t => pref t ≤ i)
-      (Nat.zero_le (k - 1)) (by simp [h₀]) (by simpa [Nat.sub_add_cancel hk] using hi)
-    exact (spec.1 _ (Nat.lt_of_le_pred hk hj) hl (lt_of_not_ge hr)).symm
+  · obtain ⟨hj, hl, hr⟩ := locateBlock_spec hi (by omega)
+    exact (spec.1 _ hj hl hr).symm
   · exact (spec.2 (le_of_not_gt hi)).symm
 
 variable {F : Type*} [DagCodeFamily F] [DagCodeFamilySums F] (fam : F) (n k i : ℕ)
@@ -105,4 +106,6 @@ theorem argAt_eq : argAt fam k i = (argSlots (appendCodes n codes).1)[i]? := by
   apply lookup_eq hp.zero
   simpa using getElem?_argSlots_appendCodes n (gatePrefix fam k) hp i
 
-end Cslib.Circuits.Boolean.DagCodeFamily
+end DagCodeFamily
+
+end Cslib.Circuits.Boolean
