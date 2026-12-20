@@ -10378,6 +10378,7 @@ public import CslibFrontier.Tactic.SumRing
 public import CslibFrontier.Algorithms.Lean.Query.FreeM.MOfFn
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 public import CslibFrontier.Crypto.Protocols.Handshake.NoiseXX
+public import CslibFrontier.Crypto.Protocols.UC.Quantum.GlobalSetup.ComputationalDummy
 public import CslibFrontier.DataStructure.NearNeighbor.PStable
 public import CslibFrontier.Foundations.Data.Matrix.IntegerBits
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.Permutation
