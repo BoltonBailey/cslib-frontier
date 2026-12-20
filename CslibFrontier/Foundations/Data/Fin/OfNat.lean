@@ -13,20 +13,21 @@ public import CslibFrontier.Init
 # Additive and Injectivity Lemmas for `Fin.ofNat`
 
 Small modular-arithmetic lemmas for `Fin.ofNat n` (`[NeZero n]`): compatibility with natural-number
-addition (`Fin.ofNat_add_ofNat`, `Fin.ofNat_add_one`), injectivity below `n`
-(`Fin.ofNat_eq_ofNat_iff_of_lt`), and vanishing on `{1, …, n}` (`Fin.ofNat_eq_zero_iff_of_pos_le`).
+addition (`Cslib.ForMathlib.Fin.ofNat_add_ofNat`, `Cslib.ForMathlib.Fin.ofNat_add_one`),
+injectivity below `n` (`Cslib.ForMathlib.Fin.ofNat_eq_ofNat_iff_of_lt`), and vanishing on
+`{1, …, n}` (`Cslib.ForMathlib.Fin.ofNat_eq_zero_iff_of_pos_le`).
 
 ## Main results
 
-* `Fin.ofNat_add_ofNat`, `Fin.ofNat_add_one`: `Fin.ofNat n` preserves natural-number addition and
-  successor.
-* `Fin.ofNat_eq_ofNat_iff_of_lt`: `Fin.ofNat n` is injective on `{0, …, n - 1}`.
-* `Fin.ofNat_eq_zero_iff_of_pos_le`: for `0 < d ≤ n`, `Fin.ofNat n d = 0 ↔ d = n`.
+* `Cslib.ForMathlib.Fin.ofNat_add_ofNat`, `Cslib.ForMathlib.Fin.ofNat_add_one`: `Fin.ofNat n`
+  preserves natural-number addition and successor.
+* `Cslib.ForMathlib.Fin.ofNat_eq_ofNat_iff_of_lt`: `Fin.ofNat n` is injective on `{0, …, n - 1}`.
+* `Cslib.ForMathlib.Fin.ofNat_eq_zero_iff_of_pos_le`: for `0 < d ≤ n`, `Fin.ofNat n d = 0 ↔ d = n`.
 -/
 
 public section
 
-namespace Fin
+namespace Cslib.ForMathlib.Fin
 
 /-- `Fin.ofNat n` preserves natural-number addition. -/
 theorem ofNat_add_ofNat {n : ℕ} [NeZero n] (a b : ℕ) :
@@ -56,4 +57,4 @@ theorem ofNat_eq_zero_iff_of_pos_le {n d : ℕ} [NeZero n] (hd0 : 0 < d) (hdn : 
   · rintro rfl
     exact Fin.ofNat_self
 
-end Fin
+end Cslib.ForMathlib.Fin

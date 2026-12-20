@@ -19,12 +19,13 @@ import Mathlib.Tactic.Ring
 
 Intermediate steps after [Yannakakis1991] and
 [FioriniMassarPokuttaTiwaryDeWolf2015, Section 1 and Section 3.1, Theorem 3] relating nonnegative
-rank, polytope extensions (`HasPolytopeExtension`), and extended formulations
+rank, polytope extensions (`Cslib.ForMathlib.HasPolytopeExtension`), and extended formulations
 (`HasExtendedFormulation`); these declarations are intermediate library steps toward the geometric
 facet-count equivalence and do not close the `#3611` objective. For a compact convex polytope
 `P ⊆ ι → ℝ` (`[Fintype ι]`), these steps relate its slack matrix having nonnegative rank at most
 `r` `(i)` (when `r > 0` or `P.Nontrivial`, i.e., `1 ≤ affineDim P`) to being the linear
-projection of a polytope `Q` with at most `r` geometric facets (`HasPolytopeExtension P r`, `(ii)`),
+projection of a polytope `Q` with at most `r` geometric facets
+(`Cslib.ForMathlib.HasPolytopeExtension P r`, `(ii)`),
 and relate `(ii)` to admitting an extended formulation with `r` inequalities
 (`HasExtendedFormulation P r`, `(iii)`).
 
@@ -33,44 +34,48 @@ and relate `(ii)` to admitting an extended formulation with `r` inequalities
   a bounded H-representation inside `affineSpan ℝ Q` leaves at most `(facets Q).ncard`
   inequalities, each cutting out a distinct geometric facet around `vertexCentroid Q`. Converting
   `affineSpan ℝ Q` to equations and projecting gives `(ii) ⇒ (iii)`
-  (`HasPolytopeExtension.hasExtendedFormulation`).
+  (`Cslib.ForMathlib.HasPolytopeExtension.hasExtendedFormulation`).
 * **Bounded polytope lift from a slack factorization**
-  (`hasPolytopeExtension_of_nonnegRank_slackMatrix_le`): given `T * U = A.slackMatrix b V` with
-  `T, U ≥ 0`, pruning zero columns of `T` yields a bounded slack-form polytope `Q` whose facets
-  are cut out by `y k = 0`, giving `(i) ⇒ (ii)` with ≤ `r` facets.
+  (`Cslib.ForMathlib.hasPolytopeExtension_of_nonnegRank_slackMatrix_le`): given
+  `T * U = A.slackMatrix b V` with `T, U ≥ 0`, pruning zero columns of `T` yields a bounded
+  slack-form polytope `Q` whose facets are cut out by `y k = 0`, giving `(i) ⇒ (ii)` with ≤ `r`
+  facets.
 * **Three-way equivalence steps**
-  (`hasExtendedFormulation_iff_hasPolytopeExtension_of_isPolytope`,
-  `hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le`,
-  `hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le_of_nontrivial`): packages
-  `(iii) ⇔ (ii)` for all polytopes and `(i) ⇔ (ii) ⇔ (iii)` both for `0 < r` (without dimension
-  restriction) and for `P.Nontrivial` (`1 ≤ affineDim P`, for all `r : ℕ`), as steps toward
-  Theorem 3.
+  (`Cslib.ForMathlib.hasExtendedFormulation_iff_hasPolytopeExtension_of_isPolytope`,
+  `Cslib.ForMathlib.hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le`,
+  `Cslib.ForMathlib.hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le_of_nontrivial`
+  ): packages `(iii) ⇔ (ii)` for all polytopes and `(i) ⇔ (ii) ⇔ (iii)` both for `0 < r` (without
+  dimension restriction) and for `P.Nontrivial` (`1 ≤ affineDim P`, for all `r : ℕ`), as steps
+  toward Theorem 3.
 
 ## Main definitions
 
-* `HasPolytopeExtension`: `P ⊆ ι → ℝ` is the coordinate projection of a compact convex polytope
-  `Q ⊆ (ι → ℝ) × (Fin d → ℝ)` with at most `r` geometric facets (intermediate definition after
-  [FioriniMassarPokuttaTiwaryDeWolf2015, Section 3.1, Theorem 3 (ii)]).
+* `Cslib.ForMathlib.HasPolytopeExtension`: `P ⊆ ι → ℝ` is the coordinate projection of a compact
+  convex polytope `Q ⊆ (ι → ℝ) × (Fin d → ℝ)` with at most `r` geometric facets (intermediate
+  definition after [FioriniMassarPokuttaTiwaryDeWolf2015, Section 3.1, Theorem 3 (ii)]).
 
 ## Main results
 
-* `extensionComplexity_le_iff_hasExtendedFormulation`: `extensionComplexity P ≤ r ↔
-  HasExtendedFormulation P r`.
-* `hasPolytopeExtension_of_affineImage`, `hasPolytopeExtension_of_linearImage`,
-  `hasPolytopeExtension_iff_exists_linearImage`: invariance under arbitrary finite-dimensional
-  affine and linear projections.
+* `Cslib.ForMathlib.HasExtendedFormulation.of_le`: padding an extended formulation increases its
+  inequality count from `s` to any `r ≥ s`.
+* `Cslib.ForMathlib.extensionComplexity_le_iff_hasExtendedFormulation`:
+  `extensionComplexity P ≤ r ↔ HasExtendedFormulation P r`.
+* `Cslib.ForMathlib.hasPolytopeExtension_of_affineImage`,
+  `Cslib.ForMathlib.hasPolytopeExtension_of_linearImage`,
+  `Cslib.ForMathlib.hasPolytopeExtension_iff_exists_linearImage`: invariance under arbitrary
+  finite-dimensional affine and linear projections.
 * `Cslib.Polyhedra.IsPolytope.ncard_facets_le_of_ineq_eq`: any polytope defined by finitely many
   inequalities and equations has at most as many geometric facets as inequalities.
 * `Cslib.Polyhedra.IsPolytope.exists_irredundant_facets_le`: minimal inequality description of a
   polytope inside its affine hull uses at most `(facets Q).ncard` inequalities.
-* `HasPolytopeExtension.hasExtendedFormulation`,
-  `HasExtendedFormulation.hasPolytopeExtension_of_isPolytope`,
-  `hasPolytopeExtension_of_nonnegRank_slackMatrix_le`: the `(ii) ⇒ (iii)`, `(iii) ⇒ (ii)`, and
-  `(i) ⇒ (ii)` step implications.
-* `hasExtendedFormulation_iff_hasPolytopeExtension_of_isPolytope`,
-  `hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le`,
-  `hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le_of_nontrivial`:
-  equivalence steps after [FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 3].
+* `Cslib.ForMathlib.HasPolytopeExtension.hasExtendedFormulation`,
+  `Cslib.ForMathlib.HasExtendedFormulation.hasPolytopeExtension_of_isPolytope`,
+  `Cslib.ForMathlib.hasPolytopeExtension_of_nonnegRank_slackMatrix_le`: the `(ii) ⇒ (iii)`,
+  `(iii) ⇒ (ii)`, and `(i) ⇒ (ii)` step implications.
+* `Cslib.ForMathlib.hasExtendedFormulation_iff_hasPolytopeExtension_of_isPolytope`,
+  `Cslib.ForMathlib.hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le`,
+  `Cslib.ForMathlib.hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le_of_nontrivial`
+  : equivalence steps after [FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 3].
 
 ## References
 
@@ -82,6 +87,8 @@ public section
 
 open Matrix Set
 open scoped BigOperators
+
+namespace Cslib.ForMathlib
 
 section Definitions
 
@@ -137,12 +144,14 @@ theorem extensionComplexity_le_iff_hasExtendedFormulation {r : ℕ} :
   have hge : ((r + 1 : ℕ) : ℕ∞) ≤ extensionComplexity P := by
     rw [le_extensionComplexity_iff]
     intro s hs
-    have hns : ¬ s ≤ r := fun hsr => hnot (hs.of_le hsr)
+    have hns : ¬ s ≤ r := fun hsr => hnot (HasExtendedFormulation.of_le hsr hs)
     exact Nat.cast_le.2 (by omega)
   have hlt : r + 1 ≤ r := Nat.cast_le.1 (hge.trans h)
   omega
 
 end ComplexityOrder
+
+end Cslib.ForMathlib
 
 namespace Cslib.Polyhedra
 
@@ -538,6 +547,8 @@ end IrredundantFacets
 
 end Cslib.Polyhedra
 
+namespace Cslib.ForMathlib
+
 section AffineAndLinearProjections
 
 open Cslib.Polyhedra
@@ -883,6 +894,7 @@ theorem HasExtendedFormulation.hasPolytopeExtension_of_isPolytope {ι : Type*} [
   rw [extensionComplexity_eq_nonnegRank_slackMatrix hA hV hPn] at hxc
   exact hasPolytopeExtension_of_nonnegRank_slackMatrix_le hA hV hxc
 
+open _root_.Cslib.ForMathlib.HasExtendedFormulation (hasPolytopeExtension_of_isPolytope) in
 /-- Intermediate step (not the registered Theorem 3 endpoint; a step after
 [FioriniMassarPokuttaTiwaryDeWolf2015, Theorem 3], `(iii) ⇔ (ii)`): a compact convex polytope
 `P ⊆ ι → ℝ` has an extended formulation with `r` inequalities if and only if it is the projection
@@ -890,7 +902,7 @@ of a polytope `Q` with at most `r` geometric facets. -/
 theorem hasExtendedFormulation_iff_hasPolytopeExtension_of_isPolytope {ι : Type*} [Fintype ι]
     {P : Set (ι → ℝ)} (hP : IsPolytope P) {r : ℕ} :
     HasExtendedFormulation P r ↔ HasPolytopeExtension P r :=
-  ⟨fun h => h.hasPolytopeExtension_of_isPolytope hP, fun h => h.hasExtendedFormulation⟩
+  ⟨hasPolytopeExtension_of_isPolytope hP, HasPolytopeExtension.hasExtendedFormulation⟩
 
 /-- Intermediate step (not the registered Theorem 3 endpoint; a step after
 [FioriniMassarPokuttaTiwaryDeWolf2015, Section 3.1, Theorem 3], under `0 < r`): for any `r > 0`
@@ -932,3 +944,5 @@ theorem hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le_of_non
   exact ⟨h12, h12.symm.trans h13⟩
 
 end YannakakisTheorem3
+
+end Cslib.ForMathlib

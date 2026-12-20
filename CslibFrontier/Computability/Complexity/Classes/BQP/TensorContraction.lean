@@ -122,6 +122,8 @@ namespace Cslib.Complexity.QuantumContraction
 
 open Quantum Quantum.PathNetwork Cslib.Circuits.Frontier Turing.MultiTapeTM Cslib.GenericRAM
   CountingSimulation ComputableInPolyTime
+open Cslib.ForMathlib.Nat (mul_succ_div_sqrt_log_two_le_of_le
+  add_one_pow_le_two_pow_div_sqrt_log_two)
 
 /-! ### The simulator -/
 
@@ -331,8 +333,8 @@ theorem exists_decidableInTimeAndSpace_of_onesProb (hTn : ∀ n, max n 2 ≤ T n
     have hnT : (enc a).length ≤ T (enc a).length := (le_max_left _ _).trans (hTn _)
   · -- time
     set Q := T (enc a).length / Nat.sqrt (Nat.log 2 (T (enc a).length))
-    have hE := Nat.mul_succ_div_sqrt_log_two_le_of_le A c₁ c₂ hT2 (hgates (enc a).length)
-    have hY := Nat.add_one_pow_le_two_pow_div_sqrt_log_two e hT2 hnT
+    have hE := mul_succ_div_sqrt_log_two_le_of_le A c₁ c₂ hT2 (hgates (enc a).length)
+    have hY := add_one_pow_le_two_pow_div_sqrt_log_two e hT2 hnT
     have hZ : 2 ^ (A * ((gs a).length + 1) / Nat.sqrt (Nat.log 2 ((gs a).length + 2))) *
         ((enc a).length + 1) ^ e ≤ 2 ^ D₀ * 2 ^ (C₀ * Q) := by
       calc _ ≤ 2 ^ (2 * A * (c₁ + c₂ + 2) * Q + D₀) * 2 ^ (2 * e * Q) := by gcongr

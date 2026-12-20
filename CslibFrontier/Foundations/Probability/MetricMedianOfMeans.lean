@@ -27,9 +27,9 @@ Section 21 (Definition 21.4 and Lemma 21.5) of the second paper of
 to LWE and GapSVP*).
 
 Given `a` independent batches of `N` samples in a separable real Hilbert space `E`, each batch is
-averaged to form a sample mean and `ProbabilityTheory.metricMedian` selects the first mean that
-lies within distance `2 e` of strictly more than half of the batch means. Combining the
-second-moment bound `ProbabilityTheory.integral_norm_sum_smul_sq_le_of_iIndepFun` with Markov's
+averaged to form a sample mean and `Cslib.ForMathlib.ProbabilityTheory.metricMedian` selects the
+first mean that lies within distance `2 e` of strictly more than half of the batch means. Combining
+the second-moment bound `ProbabilityTheory.integral_norm_sum_smul_sq_le_of_iIndepFun` with Markov's
 inequality, Hoeffding's inequality for bounded independent indicators (`HasSubgaussianMGF`), and
 total-variation contraction (`Cslib.ForMathlib.MeasureTheory.abs_measureReal_sub_le_tvDist_div_two`)
 yields sub-exponential concentration around `∫ z, z ∂ζ` even when each batch law is perturbed by up
@@ -37,21 +37,22 @@ to `1 / 4` in full-`L¹` `MeasureTheory.tvDist` (half-`L¹` distance `1 / 8`).
 
 ## Main definitions
 
-* `ProbabilityTheory.metricMedian`: geometric median selector picking the first list entry `near`
-  strictly more than half of the list, or `0` if none exists.
-* `ProbabilityTheory.metricMedianOfMeans`: geometric median of `a` batch averages of `N` samples.
+* `Cslib.ForMathlib.ProbabilityTheory.metricMedian`: geometric median selector picking the first
+  list entry `near` strictly more than half of the list, or `0` if none exists.
+* `Cslib.ForMathlib.ProbabilityTheory.metricMedianOfMeans`: geometric median of `a` batch averages
+  of `N` samples.
 
 ## Main results
 
-* `ProbabilityTheory.dist_metricMedian_le`: deterministic majority-ball guarantee showing that if
-  strictly more than half of the list maps within `e` of `z`, then the geometric median lies in the
-  list and maps within `3 e` of `z`.
-* `ProbabilityTheory.batch_mean_far_le`: Hilbert-space batch-mean Chebyshev bound (`≤ 1 / 4`
-  probability of missing `∫ z, z ∂ζ` by more than `0.9 e` once `5 v / e² ≤ N`).
-* `ProbabilityTheory.prob_metricMedian_far_le`: Hoeffding amplification for `a ≥ 32 log (1 / p)`
-  independent batches each failing with probability at most `3 / 8`.
-* `ProbabilityTheory.prob_metricMedian_far_le_of_tvDist`: TV-approximate Hilbert-space geometric
-  median-of-means concentration under `tvDist ≤ 1 / 4` per batch.
+* `Cslib.ForMathlib.ProbabilityTheory.dist_metricMedian_le`: deterministic majority-ball guarantee
+  showing that if strictly more than half of the list maps within `e` of `z`, then the geometric
+  median lies in the list and maps within `3 e` of `z`.
+* `Cslib.ForMathlib.ProbabilityTheory.batch_mean_far_le`: Hilbert-space batch-mean Chebyshev bound
+  (`≤ 1 / 4` probability of missing `∫ z, z ∂ζ` by more than `0.9 e` once `5 v / e² ≤ N`).
+* `Cslib.ForMathlib.ProbabilityTheory.prob_metricMedian_far_le`: Hoeffding amplification for
+  `a ≥ 32 log (1 / p)` independent batches each failing with probability at most `3 / 8`.
+* `Cslib.ForMathlib.ProbabilityTheory.prob_metricMedian_far_le_of_tvDist`: TV-approximate
+  Hilbert-space geometric median-of-means concentration under `tvDist ≤ 1 / 4` per batch.
 
 ## References
 
@@ -65,7 +66,7 @@ public section
 open scoped BigOperators ENNReal NNReal RealInnerProductSpace
 open MeasureTheory ProbabilityTheory Real Set
 
-namespace ProbabilityTheory
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 /-- Geometric median selector (Paper 2, Definition 21.4): picks the first list entry that is `near`
 strictly more than half of the list, or `0` if none exists. -/
@@ -317,4 +318,4 @@ private example : dist (metricMedian (fun x y : ℝ => dist x y ≤ 2) [0, 1, 10
     (by norm_num [Real.dist_eq])
   simpa using h.1
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

@@ -28,6 +28,7 @@ import CslibFrontier.Foundations.Data.Finset.ExpectResample
 public section
 
 open Finset
+open Cslib.ForMathlib.PositiveLinearMap (sqrt_map_dist_sq_le)
 open scoped BigOperators
 
 namespace Cslib.CAT0.GridLaw
@@ -58,7 +59,7 @@ theorem sqrt_V_le_avgStep (L : GridLaw M ι A) (j l : ℕ)
   let U := L.avgStep j (fun ω => (Nat.le_add_right j l).trans (hjl ω))
   -- Compare the first slice with the averaged placement using the same block and words.
   let f : ∀ q : U.Ω, (ι → A) → U.Y q := fun ⟨ω, J, u, _⟩ x => L.g ω (J.val.piecewise u x)
-  have h := PositiveLinearMap.sqrt_map_dist_sq_le (U.pairE l) (Y := fun q => U.Y q.1)
+  have h := sqrt_map_dist_sq_le (U.pairE l) (Y := fun q => U.Y q.1)
     (fun ⟨ω, x, _⟩ => f ω x) (fun ⟨ω, _, y⟩ => f ω y)
     (fun ⟨ω, x, _⟩ => U.g ω x) (fun ⟨ω, _, y⟩ => U.g ω y)
   have hfirst : U.E (fun ω => 𝔼 S ∈ (U.act ω).powersetCard l, pv (f ω) S) = L.V l := by

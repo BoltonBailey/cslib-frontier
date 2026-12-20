@@ -23,7 +23,8 @@ import Mathlib.Order.Interval.Finset.Fin
 For an `n × n` matrix `A` with nonnegative real entries, write `a^*(i, 0) ≥ a^*(i, 1) ≥ ⋯ ≥
 a^*(i, n - 1) ≥ 0` for the entries of row `i` sorted in nonincreasing order
 (`A i (Tuple.sortDesc (A i) j)`). Let `δ_1 = 1` and
-`δ_k = (k!) ^ (1 / k) - ((k - 1)!) ^ (1 / (k - 1))` for `k ≥ 2` (`Matrix.soulesDelta`).
+`δ_k = (k!) ^ (1 / k) - ((k - 1)!) ^ (1 / (k - 1))` for `k ≥ 2`
+(`Cslib.ForMathlib.Matrix.soulesDelta`).
 Soules's extension of Brégman's theorem [Soules2000] bounds the permanent by
 
 `A.permanent ≤ ∏ i, ∑ j, a^*(i, j) * δ_{j + 1}`.
@@ -39,15 +40,15 @@ equals `(r_i!) ^ (1 / r_i)`, recovering Brégman's bound [Bregman1973]; for a ze
 
 ## Main definitions
 
-* `Matrix.soulesDelta`: the Brégman weight increments
+* `Cslib.ForMathlib.Matrix.soulesDelta`: the Brégman weight increments
   `δ_k = (k!) ^ (1 / k) - ((k - 1)!) ^ (1 / (k - 1))` (with `δ_0 = 0`, `δ_1 = 1`).
 
 ## Main results
 
-* `Matrix.permanent_le_prod_sum_sortDesc_mul_soulesDelta`: Soules's upper bound on the permanent
-  of a nonnegative real matrix.
-* `Matrix.sum_sortDesc_mul_soulesDelta_of_zero_or_one`: on a 0/1 row with `r` ones, the Soules row
-  factor equals `(r!) ^ (1 / r)` when `r > 0` and `0` when `r = 0`.
+* `Cslib.ForMathlib.Matrix.permanent_le_prod_sum_sortDesc_mul_soulesDelta`: Soules's upper bound on
+  the permanent of a nonnegative real matrix.
+* `Cslib.ForMathlib.Matrix.sum_sortDesc_mul_soulesDelta_of_zero_or_one`: on a 0/1 row with `r`
+  ones, the Soules row factor equals `(r!) ^ (1 / r)` when `r > 0` and `0` when `r = 0`.
 
 ## References
 
@@ -57,9 +58,9 @@ equals `(r_i!) ^ (1 / r_i)`, recovering Brégman's bound [Bregman1973]; for a ze
 
 public section
 
-open Finset
+open Finset Matrix
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
 /-- The increments of the Brégman row-weight sequence: `δ_0 = 0`, `δ_1 = 1`, and
 `δ_k = (k!) ^ (1 / k) - ((k - 1)!) ^ (1 / (k - 1))` for `k ≥ 2`. -/
@@ -339,4 +340,4 @@ theorem sum_sortDesc_mul_soulesDelta_of_zero_or_one {n : ℕ} {v : Fin n → ℝ
               rfl⟩
   rw [hsum, sum_range_soulesDelta]
 
-end Matrix
+end Cslib.ForMathlib.Matrix

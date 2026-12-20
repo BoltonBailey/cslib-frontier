@@ -24,7 +24,7 @@ For each `k`, the class `DTIME (2 ^ (k * n))` has p-measure zero, hence measure 
 With the Measure Conservation Theorem this separates every such class from `E`
 (`Cslib.Complexity.Measure.DTIME_ssubset_E`). Every finite set of languages in `E`, in particular
 every singleton, has p-measure zero (`Cslib.Complexity.Measure.hasPMeasureZero_singleton`,
-`Set.Finite.hasPMeasureZero`) [Lutz, Lemma 3.12(a)][Lutz1992], and so does
+`Cslib.Complexity.Measure.hasPMeasureZero_of_finite`) [Lutz, Lemma 3.12(a)][Lutz1992], and so does
 `P` (`Cslib.Complexity.Measure.hasPMeasureZero_P`).
 
 The martingale (`Cslib.Complexity.Measure.TimeMartingale.martingale`) is the weighted sum, over
@@ -65,7 +65,7 @@ specialized to the clocked machines.
   and measure zero in `E`.
 * `Cslib.Complexity.Measure.DTIME_ssubset_E`: `DTIME (2 ^ (k * n)) ⊂ E`.
 * `Cslib.Complexity.Measure.hasPMeasureZero_singleton`,
-  `Set.Finite.hasPMeasureZero`: finite sets of languages in `E` have
+  `Cslib.Complexity.Measure.hasPMeasureZero_of_finite`: finite sets of languages in `E` have
   p-measure zero.
 * `Cslib.Complexity.Measure.hasPMeasureZero_P`: `P` has p-measure zero.
 
@@ -289,7 +289,7 @@ theorem hasPMeasureZero_singleton {A : Set (List Bool)} (hA : A ∈ E encBits) :
 
 /-- **Every finite set of languages in `E` has p-measure zero** [Lutz, Lemma 3.12(a)][Lutz1992].
 -/
-theorem _root_.Set.Finite.hasPMeasureZero {X : Set (Set (List Bool))} (hX : X.Finite)
+theorem hasPMeasureZero_of_finite {X : Set (Set (List Bool))} (hX : X.Finite)
     (hXE : X ⊆ E encBits) : HasPMeasureZero X :=
   Set.biUnion_of_singleton X ▸
     hasPMeasureZero_biUnion hX fun _ hA => hasPMeasureZero_singleton (hXE hA)

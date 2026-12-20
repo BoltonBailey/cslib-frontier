@@ -22,9 +22,11 @@ truncate low base-`p` digits with a bit-decomposition gadget, but it has no divi
 the multiply-and-shift method of Granlund and Montgomery [GranlundMontgomery1994].
 
 The natural-number identity and the multiplier are in
-`CslibFrontier/Foundations/Data/Nat/ConstantDivision.lean`: `Nat.mul_div_pow_eq_div` gives
+`CslibFrontier/Foundations/Data/Nat/ConstantDivision.lean`:
+`Cslib.ForMathlib.Nat.mul_div_pow_eq_div` gives
 `⌊(m * x) / p ^ (k + e)⌋ = ⌊x / N⌋` when `p ^ (k + e) ≤ m * N < p ^ (k + e) + p ^ e` and
-`x < p ^ k`, and `Nat.constDivMultiplier_bounds` shows that `m = Nat.constDivMultiplier p k N`
+`x < p ^ k`, and `Cslib.ForMathlib.Nat.constDivMultiplier_bounds` shows that
+`m = Cslib.ForMathlib.Nat.constDivMultiplier p k N`
 satisfies these bounds for `e = ⌈log_p N⌉` and is at most `p ^ (k + 1)`. So the product `m * x`
 stays below `p ^ (2k+1)` and multiplying in `ℤ/p^(2k+1)` does not wrap around. Hence `constDiv`,
 which multiplies in the ring and keeps the digits above position `k + e`, is exact
@@ -62,11 +64,14 @@ public section
 
 namespace Cslib.Crypto.Garbling.Arithmetic
 
-/-- **Division by `N`** from `ℤ/p^(2k+1)`: multiply by `Nat.constDivMultiplier p k N` in the ring,
+open Cslib.ForMathlib.Nat (constDivMultiplier constDivMultiplier_bounds mul_div_pow_eq_div)
+
+/-- **Division by `N`** from `ℤ/p^(2k+1)`: multiply by
+`Cslib.ForMathlib.Nat.constDivMultiplier p k N` in the ring,
 then keep the base-`p` digits above position `k + ⌈log_p N⌉`, returned as a natural-number
 quotient. -/
 @[expose] def constDiv (p k N : ℕ) (x : ZMod (p ^ (2 * k + 1))) : ℕ :=
-  ((Nat.constDivMultiplier p k N : ZMod (p ^ (2 * k + 1))) * x).val / p ^ (k + Nat.clog p N)
+  ((constDivMultiplier p k N : ZMod (p ^ (2 * k + 1))) * x).val / p ^ (k + Nat.clog p N)
 
 /-- **Remainder modulo `N`** in `ℤ/p^(2k+1)`: `x - N * constDiv p k N x`. -/
 @[expose] def constMod (p k N : ℕ) (x : ZMod (p ^ (2 * k + 1))) : ZMod (p ^ (2 * k + 1)) :=
@@ -77,18 +82,18 @@ variable {p k N : ℕ}
 /-- `constDiv` is exact on inputs below `p ^ k`: the product does not wrap around. -/
 theorem constDiv_eq_div (hp : 1 < p) (hN : 0 < N) {x : ZMod (p ^ (2 * k + 1))}
     (hx : x.val < p ^ k) : constDiv p k N x = x.val / N := by
-  obtain ⟨hlo, hhi, hm⟩ := Nat.constDivMultiplier_bounds k hp hN
+  obtain ⟨hlo, hhi, hm⟩ := constDivMultiplier_bounds k hp hN
   have : NeZero (p ^ (2 * k + 1)) := ⟨(pow_pos (by omega) _).ne'⟩
-  have hlt : Nat.constDivMultiplier p k N * x.val < p ^ (2 * k + 1) :=
-    calc Nat.constDivMultiplier p k N * x.val ≤ p ^ (k + 1) * x.val :=
+  have hlt : constDivMultiplier p k N * x.val < p ^ (2 * k + 1) :=
+    calc constDivMultiplier p k N * x.val ≤ p ^ (k + 1) * x.val :=
           Nat.mul_le_mul_right _ hm
       _ < p ^ (k + 1) * p ^ k := Nat.mul_lt_mul_of_pos_left hx (pow_pos (by omega) _)
       _ = p ^ (2 * k + 1) := by rw [← pow_add]; exact congrArg (p ^ ·) (by omega)
-  have hval : ((Nat.constDivMultiplier p k N : ZMod (p ^ (2 * k + 1))) * x).val =
-      Nat.constDivMultiplier p k N * x.val := by
+  have hval : ((constDivMultiplier p k N : ZMod (p ^ (2 * k + 1))) * x).val =
+      constDivMultiplier p k N * x.val := by
     rw [ZMod.val_mul, ZMod.val_natCast, Nat.mod_mul_mod, Nat.mod_eq_of_lt hlt]
   rw [constDiv, hval]
-  exact Nat.mul_div_pow_eq_div (by omega) hN hlo hhi hx
+  exact mul_div_pow_eq_div (by omega) hN hlo hhi hx
 
 /-- `constMod` is exact on inputs below `p ^ k`. -/
 theorem constMod_eq_mod (hp : 1 < p) (hN : 0 < N) {x : ZMod (p ^ (2 * k + 1))}

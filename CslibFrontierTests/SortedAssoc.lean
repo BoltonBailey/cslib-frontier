@@ -40,6 +40,6 @@ example : SortedAssoc.insert 2 "b" [(1, "a"), (3, "c")] = [(1, "a"), (2, "b"), (
 example :
     (Std.TreeMap.ofList [(1, 'a'), (2, 'b'), (3, 'c')] compare).toList =
       [(1, 'a'), (2, 'b'), (3, 'c')] :=
-  Std.TreeMap.toList_ofList_of_isSortedAssoc (by decide)
+  Cslib.ForMathlib.Std.TreeMap.toList_ofList_of_isSortedAssoc (by decide)
 
 end CslibFrontierTests.SortedAssoc

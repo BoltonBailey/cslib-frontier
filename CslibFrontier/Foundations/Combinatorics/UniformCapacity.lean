@@ -28,15 +28,16 @@ filled with participants of positive capacity. Removing that task preserves the 
 
 ## Main results
 
-* `Finset.exists_card_eq_load_le_iff`: exact feasibility of a uniform finite allocation, with
-  each participant's load expressed as a sum of membership indicators.
+* `Cslib.ForMathlib.Finset.exists_card_eq_load_le_iff`: exact feasibility of a uniform finite
+  allocation, with each participant's load expressed as a sum of membership indicators.
 -/
 
 public section
 
+open Finset
 open scoped BigOperators
 
-namespace Finset
+namespace Cslib.ForMathlib.Finset
 
 variable {α : Type*} [Fintype α] [DecidableEq α]
 
@@ -139,4 +140,4 @@ theorem exists_card_eq_load_le_iff (cap : α → ℕ) (k q : ℕ) :
           (univ.filter fun j : Fin k => p ∈ Q j).card_le_univ
   · exact exists_card_eq_load_le_of_mul_le_sum_min cap k q
 
-end Finset
+end Cslib.ForMathlib.Finset

@@ -34,6 +34,7 @@ minimality gives flatness on every square simultaneously in each finite dimensio
 public noncomputable section
 
 open MeasureTheory MeasureTheory.ProbabilityMeasure
+  Cslib.ForMathlib.MeasureTheory.ProbabilityMeasure
 open scoped BigOperators NNReal
 
 namespace Cslib.CAT0.HadamardClass.MidpointGrid

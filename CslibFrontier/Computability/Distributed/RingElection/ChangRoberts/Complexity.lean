@@ -47,6 +47,7 @@ public section
 namespace Cslib.Distributed.RingElection
 
 open Cslib
+open Cslib.ForMathlib.Fin (ofNat_eq_ofNat_iff_of_lt)
 
 /-! ### Tight worst-case and best-case message bounds -/
 
@@ -73,7 +74,7 @@ private theorem crAllInitTotalMsgs_le {n : ℕ} [NeZero n] {U : Type*} [LinearOr
     have hinj : Set.InjOn (fun k : ℕ => s + Fin.ofNat n k) (Finset.Ico 1 (crHops uid s)) :=
       fun k₁ hk₁ k₂ hk₂ h => by
         simp only [Finset.coe_Ico, Set.mem_Ico] at hk₁ hk₂
-        exact (Fin.ofNat_eq_ofNat_iff_of_lt (by omega) (by omega)).mp (add_left_cancel h)
+        exact (ofNat_eq_ofNat_iff_of_lt (by omega) (by omega)).mp (add_left_cancel h)
     have hcard : passed.card = crHops uid s - 1 := by
       rw [Finset.card_image_of_injOn hinj, Nat.card_Ico]
     have hle := Finset.card_le_card hsub

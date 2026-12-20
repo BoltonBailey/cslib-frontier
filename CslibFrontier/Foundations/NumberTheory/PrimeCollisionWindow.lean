@@ -22,15 +22,23 @@ window sizes and fixed distinct pairs. This is a pairwise statement, not a
 simultaneous guarantee for every pair. Uniform sampling is among the primes;
 no efficient prime sampler or runtime bound is asserted.
 
+## Main definitions
+
+* `Cslib.ForMathlib.Nat.closedPrimes`: the primes in the closed interval `[lo, hi]`.
+
 ## Main results
 
-* `Nat.exists_closedPrimes_collision_bound`: nonempty windows and pairwise error bounds.
-* `Nat.exists_ceil_closedPrimes_collision_bound`: natural sizes at the quadratic threshold.
+* `Cslib.ForMathlib.Nat.exists_closedPrimes_collision_bound`: nonempty windows and pairwise error
+  bounds.
+* `Cslib.ForMathlib.Nat.exists_ceil_closedPrimes_collision_bound`: natural sizes at the quadratic
+  threshold.
 -/
 
 public section
 
-namespace Nat
+open Nat (exists_forall_mul_div_log_le_card_primes card_filter_modEq_le_log)
+
+namespace Cslib.ForMathlib.Nat
 
 /-- The primes in the closed interval `[lo, hi]`. -/
 @[expose] def closedPrimes (lo hi : ℕ) : Finset ℕ :=
@@ -139,4 +147,4 @@ theorem exists_ceil_closedPrimes_collision_bound {δ : ℝ} (hδ : 0 < δ) :
   obtain ⟨C, hC, hbound⟩ := exists_closedPrimes_collision_bound hδ
   exact ⟨C, hC, fun M hM => hbound M _ hM (Nat.le_ceil _)⟩
 
-end Nat
+end Cslib.ForMathlib.Nat

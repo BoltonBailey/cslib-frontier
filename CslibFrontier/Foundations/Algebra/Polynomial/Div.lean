@@ -18,13 +18,15 @@ modulo a monic left divisor `q₁ ∣ q` agrees with reducing directly modulo `q
 
 ## Main results
 
-* `Polynomial.modByMonic_modByMonic_of_dvd`: `(p %ₘ q) %ₘ q₁ = p %ₘ q₁` whenever `q₁.Monic` and
-  `q₁ ∣ q`.
+* `Cslib.ForMathlib.Polynomial.modByMonic_modByMonic_of_dvd`: `(p %ₘ q) %ₘ q₁ = p %ₘ q₁` whenever
+  `q₁.Monic` and `q₁ ∣ q`.
 -/
 
 public section
 
-namespace Polynomial
+open Polynomial
+
+namespace Cslib.ForMathlib.Polynomial
 
 /-- Reducing `p` modulo `q` and then modulo a monic divisor `q₁ ∣ q` equals reducing `p` directly
 modulo `q₁`, over any ring `R`. -/
@@ -35,4 +37,4 @@ theorem modByMonic_modByMonic_of_dvd {R : Type*} [Ring R] (p : R[X]) {q₁ q : R
   refine (div_modByMonic_unique (p /ₘ q₁ + f) (p %ₘ q₁) hq₁ ⟨?_, degree_modByMonic_lt _ hq₁⟩).2
   rw [sub_eq_iff_eq_add.mp hf, mul_add, ← add_assoc, modByMonic_add_div, add_comm]
 
-end Polynomial
+end Cslib.ForMathlib.Polynomial

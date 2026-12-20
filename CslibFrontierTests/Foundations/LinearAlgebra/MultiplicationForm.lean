@@ -14,7 +14,8 @@ import Mathlib.Tactic.FinCases
 /-!
 # Tests for field-extension multiplication forms and QR-UOV SLI client
 
-Exercises the public `Algebra.mulForm` API and the `Cslib.Crypto.QRUOV.SLI` client from an
+Exercises the public `Cslib.ForMathlib.Algebra.mulForm` API and the `Cslib.Crypto.QRUOV.SLI`
+client from an
 ordinary importing module (without `import all`), including boundary witnesses showing:
 
 * the generator's regular-representation matrix is not already symmetric (so the symmetrizer is
@@ -53,10 +54,10 @@ example :
 
 /-- Boundary witness for `hφ : φ ≠ 0`: the zero functional has a singular Gram matrix even over
 a field extension. -/
-example : ¬ IsUnit ((Algebra.mulForm (0 : Cslib.Crypto.QRUOV.SLI.Extension →ₗ[
+example : ¬ IsUnit ((Cslib.ForMathlib.Algebra.mulForm (0 : Cslib.Crypto.QRUOV.SLI.Extension →ₗ[
     Cslib.Crypto.QRUOV.SLI.BaseField] Cslib.Crypto.QRUOV.SLI.BaseField)).toMatrix
     Cslib.Crypto.QRUOV.SLI.basis) := by
-  have hzero : (Algebra.mulForm (0 : Cslib.Crypto.QRUOV.SLI.Extension →ₗ[
+  have hzero : (Cslib.ForMathlib.Algebra.mulForm (0 : Cslib.Crypto.QRUOV.SLI.Extension →ₗ[
       Cslib.Crypto.QRUOV.SLI.BaseField] Cslib.Crypto.QRUOV.SLI.BaseField)).toMatrix
       Cslib.Crypto.QRUOV.SLI.basis = 0 := by
     ext i j
@@ -72,18 +73,18 @@ example :
     let b : Basis (Fin 2) ℚ (ℚ × ℚ) :=
       Basis.ofEquivFun (LinearEquiv.finTwoArrow ℚ ℚ).symm
     φ ≠ 0 ∧
-      ((Algebra.mulForm φ).toMatrix b * Algebra.leftMulMatrix b (2, 3)).IsSymm ∧
-      ¬ IsUnit ((Algebra.mulForm φ).toMatrix b) := by
+      ((Cslib.ForMathlib.Algebra.mulForm φ).toMatrix b * Algebra.leftMulMatrix b (2, 3)).IsSymm ∧
+      ¬ IsUnit ((Cslib.ForMathlib.Algebra.mulForm φ).toMatrix b) := by
   intro φ b
   have hne : φ ≠ 0 := by
     intro h
     have h1 := LinearMap.congr_fun h (1, 0)
     norm_num [φ] at h1
-  have hmat : (Algebra.mulForm φ).toMatrix b = !![1, 0; 0, 0] := by
+  have hmat : (Cslib.ForMathlib.Algebra.mulForm φ).toMatrix b = !![1, 0; 0, 0] := by
     ext i j
-    rw [Algebra.mulForm_toMatrix_apply]
+    rw [Cslib.ForMathlib.Algebra.mulForm_toMatrix_apply]
     fin_cases i <;> fin_cases j <;> simp [φ, b]
-  refine ⟨hne, Algebra.mulForm_toMatrix_mul_leftMulMatrix_isSymm b φ (2, 3), ?_⟩
+  refine ⟨hne, Cslib.ForMathlib.Algebra.mulForm_toMatrix_mul_leftMulMatrix_isSymm b φ (2, 3), ?_⟩
   rw [hmat, Matrix.isUnit_iff_isUnit_det]
   simp [Matrix.det_fin_two]
 

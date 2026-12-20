@@ -38,7 +38,7 @@ factor because their homogeneous parts stay closed under pairwise sums.
 Concretely, this module establishes four results over arbitrary finite variable types `ι`:
 
 1. **Warning's second theorem over prime fields `ZMod p`**
-   (`MvPolynomial.pow_sub_le_card_solutions_zmod`,
+   (`Cslib.ForMathlib.MvPolynomial.pow_sub_le_card_solutions_zmod`,
    `Cslib.BitString.two_pow_sub_le_card_commonSolutions`): proved for every prime `p` by
    double counting hyperplanes through a given common zero on top of Mathlib's
    `char_dvd_card_solutions_of_sum_lt` (the prime-field specialization of Warning's cardinality
@@ -74,8 +74,8 @@ internal locators are unverified.
 
 ## Main results
 
-* `MvPolynomial.pow_sub_le_card_solutions_zmod`: Warning's second theorem over `ZMod p` for prime
-  `p`.
+* `Cslib.ForMathlib.MvPolynomial.pow_sub_le_card_solutions_zmod`: Warning's second theorem over
+  `ZMod p` for prime `p`.
 * `Cslib.BitString.two_pow_sub_le_card_commonSolutions`: Warning's second theorem on `ι → Bool`.
 * `Cslib.BitString.rank_addMatrix_le_add`, `Cslib.BitString.rank_addMatrix_le`,
   `Cslib.BitString.rank_evalCubeHom_addMatrix_le`: shift-matrix rank bounds in characteristic `2`.
@@ -243,7 +243,7 @@ private theorem warning_finset_zmod :
 bound in [Lidl and Niederreiter][LidlNiederreiter1997]): if a finite family
 `F : κ → MvPolynomial ι (ZMod p)` has a common zero `x₀`, then it has at least
 `p ^ (|ι| - ∑ k, (F k).totalDegree)` common zeros in `ι → ZMod p`. -/
-theorem MvPolynomial.pow_sub_le_card_solutions_zmod {κ : Type*} [Fintype κ]
+theorem Cslib.ForMathlib.MvPolynomial.pow_sub_le_card_solutions_zmod {κ : Type*} [Fintype κ]
     (F : κ → MvPolynomial ι (ZMod p)) {x₀ : ι → ZMod p}
     (hx₀ : ∀ k, MvPolynomial.eval x₀ (F k) = 0) :
     p ^ (Fintype.card ι - ∑ k, (F k).totalDegree) ≤
@@ -308,7 +308,7 @@ theorem two_pow_sub_le_card_commonSolutions [Fintype ι] [DecidableEq ι] [Finty
         simpa only [evalCubeHom_apply, ← he, e.apply_symm_apply] using (mem_filter.mp hv).2 k⟩,
         e.apply_symm_apply v⟩)
   rw [hcard]
-  exact MvPolynomial.pow_sub_le_card_solutions_zmod F (x₀ := e x₀) fun k => by
+  exact Cslib.ForMathlib.MvPolynomial.pow_sub_le_card_solutions_zmod F (x₀ := e x₀) fun k => by
     rw [he, ← evalCubeHom_apply]; exact hx₀ k
 
 end BooleanSystem

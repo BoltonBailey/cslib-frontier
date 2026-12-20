@@ -15,23 +15,32 @@ public import Mathlib.MeasureTheory.Measure.ProbabilityMeasure
 
 ## Main definitions
 
-* `weightedImage` mixes the pushforwards under a finite family of maps.
-* `randomImage` bundles this operation as a continuous map when every map is continuous.
+* `Cslib.ForMathlib.MeasureTheory.ProbabilityMeasure.weightedImage` mixes the pushforwards under a
+  finite family of maps.
+* `Cslib.ForMathlib.MeasureTheory.ProbabilityMeasure.randomImage` bundles this operation as a
+  continuous map when every map is continuous.
 
 ## Main results
 
-* `weightedImage_apply` computes event probabilities for almost everywhere measurable maps.
-* `weightedImage_toMeasure` and `randomImage_toMeasure` give the sum of pushforward measures.
-* `integral_weightedImage` averages continuous observables under measurable maps.
-* `randomImage_apply` computes the probability of a measurable event.
-* `integral_randomImage` averages continuous observables on a compact target.
+* `Cslib.ForMathlib.MeasureTheory.ProbabilityMeasure.weightedImage_apply` computes event
+  probabilities for almost everywhere measurable maps.
+* `Cslib.ForMathlib.MeasureTheory.ProbabilityMeasure.weightedImage_toMeasure` and
+  `Cslib.ForMathlib.MeasureTheory.ProbabilityMeasure.randomImage_toMeasure` give the sum of
+  pushforward measures.
+* `Cslib.ForMathlib.MeasureTheory.ProbabilityMeasure.integral_weightedImage` averages continuous
+  observables under measurable maps.
+* `Cslib.ForMathlib.MeasureTheory.ProbabilityMeasure.randomImage_apply` computes the probability of
+  a measurable event.
+* `Cslib.ForMathlib.MeasureTheory.ProbabilityMeasure.integral_randomImage` averages continuous
+  observables on a compact target.
 -/
 
 public noncomputable section
 
+open MeasureTheory MeasureTheory.ProbabilityMeasure
 open scoped NNReal BigOperators
 
-namespace MeasureTheory.ProbabilityMeasure
+namespace Cslib.ForMathlib.MeasureTheory.ProbabilityMeasure
 
 variable {X Y : Type*} [MeasurableSpace X] [MeasurableSpace Y]
   {I : Type*} [Fintype I]
@@ -108,4 +117,4 @@ theorem integral_randomImage [CompactSpace Y] (w : I → ℝ≥0) (hw : ∑ i, w
       ∑ i, (w i : ℝ) * ∫ x, g (f i x) ∂(μ : Measure X) :=
   integral_weightedImage w hw (fun i => f i) (fun i => (f i).continuous.measurable) μ g
 
-end MeasureTheory.ProbabilityMeasure
+end Cslib.ForMathlib.MeasureTheory.ProbabilityMeasure

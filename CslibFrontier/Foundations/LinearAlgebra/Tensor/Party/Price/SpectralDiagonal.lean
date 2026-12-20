@@ -52,6 +52,7 @@ public section
 namespace Cslib.PartyTensor.SpectralSpace
 
 open Finset Cslib.DiagonalRate
+open Cslib.ForMathlib.WithLp (prod_dist_sq_eq_add)
 
 variable {K : Type*} [Field K] {Y : Type*}
 
@@ -71,7 +72,7 @@ variable [MetricSpace Y]
 theorem isBarycenter_zeroLift {ι : Type*} [Fintype ι] {w : ι → ℝ} {u : ι → Y} {o : Y}
     (hu : CAT0.IsBarycenter w u o) : CAT0.IsBarycenter w (zeroLift ∘ u) (zeroLift o) := by
   intro z
-  simp only [Function.comp_apply, WithLp.prod_dist_sq_eq_add, zeroLift, dist_self,
+  simp only [Function.comp_apply, prod_dist_sq_eq_add, zeroLift, dist_self,
     WithLp.toLp_fst, WithLp.toLp_snd, zero_pow (by decide : 2 ≠ 0), add_zero, mul_add,
     sum_add_distrib, ← sum_mul]
   linarith [hu z.fst]

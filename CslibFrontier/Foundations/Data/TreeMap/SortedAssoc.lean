@@ -20,8 +20,8 @@ On a sorted association list `l` over a linear order, the entries of Lean core's
 
 ## Main results
 
-* `Std.TreeMap.toList_ofList_of_isSortedAssoc`: the tree map built from a sorted association list
-  lists exactly that list.
+* `Cslib.ForMathlib.Std.TreeMap.toList_ofList_of_isSortedAssoc`: the tree map built from a sorted
+  association list lists exactly that list.
 
 Ported from `cslib-community/EpsilonEridani` at commit `1966ab476`:
 [EpsilonEridani/Foundations/Data/TreeMap/SortedAssoc.lean](https://github.com/cslib-community/EpsilonEridani/blob/1966ab476f5db00425c83e19857fd38ba01143c4/EpsilonEridani/Foundations/Data/TreeMap/SortedAssoc.lean).
@@ -31,7 +31,9 @@ public section
 
 variable {α β : Type*} [LinearOrder α]
 
-namespace Std.TreeMap
+open Std.TreeMap
+
+namespace Cslib.ForMathlib.Std.TreeMap
 
 /-- The entries of the tree map built from a sorted association list are the list itself. -/
 theorem toList_ofList_of_isSortedAssoc {l : List (α × β)} (h : l.IsSortedAssoc) :
@@ -51,4 +53,4 @@ theorem toList_ofList_of_isSortedAssoc {l : List (α × β)} (h : l.IsSortedAsso
       exact hk ▸ hm
     · simp [getElem?_ofList_of_contains_eq_false (Bool.eq_false_iff.2 hc)] at hk
 
-end Std.TreeMap
+end Cslib.ForMathlib.Std.TreeMap

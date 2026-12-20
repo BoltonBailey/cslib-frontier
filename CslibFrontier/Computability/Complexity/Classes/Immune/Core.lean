@@ -49,7 +49,8 @@ decidability. For decidable problems on bit strings, a delayed diagonalization c
 
 ## Main results
 
-* `Cslib.Complexity.IsComplexityCore.subset`, `.union`, `.mono`, `Set.Finite.isComplexityCore`,
+* `Cslib.Complexity.IsComplexityCore.subset`, `.union`, `.mono`,
+  `Cslib.Complexity.isComplexityCore_of_finite`,
   `Cslib.Complexity.isComplexityCore_compl`: cores are closed under subsets and finite unions,
   finite sets are cores, and `A` and its complement have the same cores.
 * `Cslib.Complexity.IsComplexityCore.finite_of_mem`: if `A` and its complement are in the class,
@@ -97,11 +98,11 @@ theorem IsComplexityCore.union (hX : IsComplexityCore C A X) (hY : IsComplexityC
   exact (hX B hB hBA).union (hY B hB hBA)
 
 /-- Finite sets are cores. -/
-theorem _root_.Set.Finite.isComplexityCore (hX : X.Finite) : IsComplexityCore C A X :=
+theorem isComplexityCore_of_finite (hX : X.Finite) : IsComplexityCore C A X :=
   fun _ _ _ => hX.subset Set.inter_subset_right
 
 theorem isComplexityCore_empty : IsComplexityCore C A ∅ :=
-  Set.finite_empty.isComplexityCore
+  isComplexityCore_of_finite Set.finite_empty
 
 /-- A core for a class is a core for every subclass. -/
 theorem IsComplexityCore.mono (h : IsComplexityCore C A X) (hDC : D ⊆ C) :

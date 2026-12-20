@@ -41,6 +41,7 @@ retained coordinates also lifts to one of the whole grid.
 public noncomputable section
 
 open Cslib.CAT0 MeasureTheory MeasureTheory.ProbabilityMeasure
+  Cslib.ForMathlib.MeasureTheory.ProbabilityMeasure
 open scoped NNReal
 
 namespace Cslib.CAT0.HadamardClass.MidpointGrid

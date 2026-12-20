@@ -37,7 +37,8 @@ Theorem and Quantum Worst-Case to Average-Case Reductions*, ECCC TR26-360 / arXi
 
 1. **Restricted zero-locus density (`restricted_zeroLocus_density_ge`, Corollary 6.2 /
    `cor:density`):** applying Warning's second theorem
-   (`MvPolynomial.pow_sub_le_card_solutions_zmod` from `LowWeightChevalleyWarning`) to the
+   (`Cslib.ForMathlib.MvPolynomial.pow_sub_le_card_solutions_zmod` from `LowWeightChevalleyWarning`)
+   to the
    variable restriction `p_i|_S` shows that any nonempty zero locus `Z_S(p_1, …, p_r)` of
    degree-`≤ d` polynomials over `ZMod q` (`q` prime) has density at least `q ^ (-d * r)` in
    `(S → ZMod q)`.
@@ -92,6 +93,7 @@ namespace Cslib.Complexity.Quantum.WorstToAverage
 
 open Finset Matrix
 open Cslib.BooleanAnalysis.DicksonBent
+open Cslib.ForMathlib.MvPolynomial (pow_sub_le_card_solutions_zmod)
 open scoped BigOperators
 
 /-! ### Supports, variable restriction, and zero loci -/
@@ -238,7 +240,7 @@ theorem restricted_zeroLocus_density_ge {n r q d : ℕ} [Fact q.Prime]
     have hy₀' : ∀ i, MvPolynomial.eval y₀ (restrictPoly S (F i)) = 0 := fun i => by
       have h1 := (mem_zeroLocus F (embedSub S y₀)).mp ((mem_restrictedZeroLocus S F y₀).mp hy₀) i
       rwa [← eval_restrictPoly_eq] at h1
-    have hwarn := MvPolynomial.pow_sub_le_card_solutions_zmod (p := q)
+    have hwarn := pow_sub_le_card_solutions_zmod (p := q)
       (fun i => restrictPoly S (F i)) hy₀'
     have hsum_deg : ∑ i : Fin r, (restrictPoly S (F i)).totalDegree ≤ d * r := by
       calc ∑ i : Fin r, (restrictPoly S (F i)).totalDegree

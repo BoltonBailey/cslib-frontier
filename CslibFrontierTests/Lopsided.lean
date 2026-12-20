@@ -12,6 +12,7 @@ import Mathlib.LinearAlgebra.Matrix.Notation
 
 open Cslib.Algorithms.ExactTriangle
 open LopsidedGraph
+open Cslib.ForMathlib.Int (abs_lt_two_pow_log_succ)
 
 private abbrev twoNeighbors : LopsidedGraph 2 where
   M := Fin 2
@@ -108,10 +109,10 @@ example : Cslib.Matrix.bit (!![-1, 0, 3] : Matrix (Fin 1) (Fin 3) ℤ) 1 0 0 = 1
   norm_num [Cslib.Matrix.bit]
 
 example : |(-7 : ℤ)| < 2 ^ (Nat.log 2 7 + 1) := by
-  exact Int.abs_lt_two_pow_log_succ (-7) (by norm_num)
+  exact abs_lt_two_pow_log_succ (-7) (by norm_num)
 
 example : |(0 : ℤ)| < 2 ^ (Nat.log 2 0 + 1) := by
-  exact Int.abs_lt_two_pow_log_succ 0 (by norm_num)
+  exact abs_lt_two_pow_log_succ 0 (by norm_num)
 
 example : (signedX * (-signedY)) 0 0 = 8 := by
   norm_num [signedX, signedY, Matrix.mul_apply, Fin.sum_univ_two]

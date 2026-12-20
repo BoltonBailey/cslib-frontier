@@ -21,13 +21,14 @@ No normalization or strict positivity is required.
 
 ## Main results
 
-* `PositiveLinearMap.sqrt_map_sq_add_le` gives the triangle inequality.
-* `PositiveLinearMap.sqrt_map_dist_sq_le` bounds the change when both endpoints move.
+* `Cslib.ForMathlib.PositiveLinearMap.sqrt_map_sq_add_le` gives the triangle inequality.
+* `Cslib.ForMathlib.PositiveLinearMap.sqrt_map_dist_sq_le` bounds the change when both endpoints
+  move.
 -/
 
 public section
 
-namespace PositiveLinearMap
+namespace Cslib.ForMathlib.PositiveLinearMap
 
 /-- **Minkowski's inequality** for a positive linear functional `Λ` on real functions:
 `√Λ((f + g)²) ≤ √Λ(f²) + √Λ(g²)`. -/
@@ -64,4 +65,4 @@ theorem sqrt_map_dist_sq_le {D : Type*} (Λ : (D → ℝ) →ₚ[ℝ] ℝ) {Y : 
   simpa [b, c, e, dist_comm (y' q) (y q), add_comm, add_left_comm, add_assoc]
     using dist_triangle4 (x q) (x' q) (y' q) (y q)
 
-end PositiveLinearMap
+end Cslib.ForMathlib.PositiveLinearMap

@@ -268,7 +268,7 @@ theorem select_join_left {q₁ : Query S n} {q₂ : Query S m} {Γ : Fin n → S
     eval_select_of_isSafePredicate h₁ hp hD]
   simp only [map_bind, map_pure, bind_map_left]
   refine pushdown_of_lists _ _ _ _ fun rs ss => ?_
-  rw [filter_map_filter, ← List.filter_product_left]
+  rw [filter_map_filter, ← Cslib.ForMathlib.List.filter_product_left]
   exact congrArg (fun L => (List.filter _ L).map _) (List.filter_congr fun ⟨r, s⟩ _ => by
     simp only [Expr.evalTruth, Expr.eval_rename_castAdd]; rfl)
 
@@ -287,7 +287,7 @@ theorem select_join_right {q₁ : Query S n} {q₂ : Query S m} {Γ : Fin n → 
     eval_select_of_isSafePredicate h₂ hp hD]
   simp only [map_bind, map_pure, bind_map_left]
   refine pushdown_of_lists _ _ _ _ fun rs ss => ?_
-  rw [filter_map_filter, ← List.filter_product_right]
+  rw [filter_map_filter, ← Cslib.ForMathlib.List.filter_product_right]
   exact congrArg (fun L => (List.filter _ L).map _) (List.filter_congr fun ⟨r, s⟩ _ => by
     simp only [Expr.evalTruth, Expr.eval_rename_natAdd]; rfl)
 
@@ -384,7 +384,7 @@ theorem join_comm (θ : Expr (n + m)) (q₁ : Query S n) (q₂ : Query S m) :
     Except.mapM_eq_ok_map fun t _ => Expr.evalRow_col_comp finAddFlip t, Except.toOption_ok, hbind,
     ← Expr.toOption_filterRows_map hflip]
   refine EquivLevel.Rel.filterRows (ℓ := .bag) ?_ fun _ _ => rfl
-  refine ((List.perm_map_swap_product ss rs).map _).symm.trans (List.Perm.of_eq ?_)
+  refine ((Cslib.ForMathlib.List.perm_map_swap_product ss rs).map _).symm.trans (List.Perm.of_eq ?_)
   simp only [Row.product, List.map_map]
   exact List.map_congr_left fun ⟨s, r⟩ _ => (Fin.append_comp_finAddFlip r s).symm
 

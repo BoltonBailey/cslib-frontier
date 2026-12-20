@@ -31,8 +31,10 @@ Subsequences are `Finset (Fin n)`s of positions. Mathlib's archive has the injec
 
 ## Main results
 
-* `exists_monotoneOn_or_strictAntiOn_of_mul_lt`: the theorem for arbitrary sequences.
-* `exists_strictMonoOn_or_strictAntiOn_of_mul_lt`: the theorem for injective sequences.
+* `Cslib.ForMathlib.exists_monotoneOn_or_strictAntiOn_of_mul_lt`: the theorem for arbitrary
+  sequences.
+* `Cslib.ForMathlib.exists_strictMonoOn_or_strictAntiOn_of_mul_lt`: the theorem for injective
+  sequences.
 
 ## References
 
@@ -40,6 +42,8 @@ Subsequences are `Finset (Fin n)`s of positions. Mathlib's archive has the injec
 -/
 
 public section
+
+namespace Cslib.ForMathlib
 
 section ErdosSzekeres
 
@@ -107,3 +111,5 @@ theorem exists_strictMonoOn_or_strictAntiOn_of_mul_lt {f : Fin n → β} (hf : F
     ⟨t, ht, hm.strictMonoOn_of_injOn hf.injOn⟩
 
 end ErdosSzekeres
+
+end Cslib.ForMathlib

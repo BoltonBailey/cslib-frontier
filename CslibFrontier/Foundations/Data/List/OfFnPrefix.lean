@@ -15,18 +15,20 @@ public import Mathlib.Data.List.OfFn
 
 Converts a piecewise index function on `Fin (pref.length + q)` reading `pref` on indices
 `< pref.length` and `f` on the shifted suffix into `pref ++ List.ofFn f`
-(`List.ofFn_prefix_append`).
+(`Cslib.ForMathlib.List.ofFn_prefix_append`).
 
 ## Main results
 
-* `List.ofFn_prefix_append`: piecewise prefix-plus-suffix `List.ofFn` equals `pref ++ List.ofFn f`.
+* `Cslib.ForMathlib.List.ofFn_prefix_append`: piecewise prefix-plus-suffix `List.ofFn` equals
+  `pref ++ List.ofFn f`.
 -/
 
 public section
 
 /-- Evaluating `List.ofFn` on a piecewise function returning `pref[k]` for `k < pref.length` and
 `f ⟨k - pref.length, _⟩` otherwise yields `pref ++ List.ofFn f`. -/
-theorem List.ofFn_prefix_append {α : Type*} (pref : List α) {q : ℕ} (f : Fin q → α) :
+theorem Cslib.ForMathlib.List.ofFn_prefix_append {α : Type*} (pref : List α) {q : ℕ}
+    (f : Fin q → α) :
     (List.ofFn fun k : Fin (pref.length + q) =>
       if hk : k.val < pref.length then pref[k.val]
       else f ⟨k.val - pref.length, by omega⟩) = pref ++ List.ofFn f := by

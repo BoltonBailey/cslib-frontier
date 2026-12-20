@@ -38,7 +38,8 @@ Here we construct such laws and minimize the sum of their geometrically weighted
 
 public noncomputable section
 
-open MeasureTheory MeasureTheory.ProbabilityMeasure Topology
+open MeasureTheory MeasureTheory.ProbabilityMeasure
+  Cslib.ForMathlib.MeasureTheory.ProbabilityMeasure Topology
 open scoped NNReal BigOperators
 
 namespace Cslib.CAT0.HadamardClass

@@ -29,8 +29,10 @@ Mathlib's exactness theorem. Thus rational inputs, including integers, require n
 
 ## Main results
 
-* `GenContFract.abs_sub_convs_lt`: the strict comparison using the continuant denominator.
-* `Real.abs_sub_convergent_lt`: the corrected source statement using reduced denominators.
+* `Cslib.ForMathlib.GenContFract.abs_sub_convs_lt`: the strict comparison using the continuant
+  denominator.
+* `Cslib.ForMathlib.Real.abs_sub_convergent_lt`: the corrected source statement using reduced
+  denominators.
 
 ## References
 
@@ -42,6 +44,8 @@ public section
 
 open GenContFract
 open GenContFract (of compExactValue)
+
+namespace Cslib.ForMathlib
 
 private theorem best_of_tail {p q a b c d : ℤ} {t x : ℝ}
     (hq : 0 < q) (hb : 0 < b) (hd : 0 < d) (hdb : d ≤ b)
@@ -169,7 +173,7 @@ theorem Real.abs_sub_convergent_lt (x : ℝ) {n : ℕ} (hn : 1 ≤ n) {c d : ℤ
   have hbpos : 0 < b := by exact_mod_cast (hb ▸ den_pos x n)
   have hconv : x.convergent n = (a : ℚ) / b := by
     apply Rat.cast_injective (α := ℝ)
-    rw [← Real.convs_eq_convergent, conv_eq_conts_a_div_conts_b,
+    rw [← _root_.Real.convs_eq_convergent, conv_eq_conts_a_div_conts_b,
       nth_cont_eq_succ_nth_contAux, hab]
     push_cast
     rfl
@@ -177,5 +181,7 @@ theorem Real.abs_sub_convergent_lt (x : ℝ) {n : ℕ} (hn : 1 ≤ n) {c d : ℤ
     have hdvd := Rat.den_dvd a b
     rw [Rat.divInt_eq_div, ← hconv] at hdvd
     exact Int.le_of_dvd hbpos hdvd
-  rw [← Real.convs_eq_convergent] at hne ⊢
+  rw [← _root_.Real.convs_eq_convergent] at hne ⊢
   exact GenContFract.abs_sub_convs_lt x hn hd (hb ▸ (by exact_mod_cast hdb.trans hden)) hne
+
+end Cslib.ForMathlib

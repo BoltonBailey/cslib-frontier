@@ -16,20 +16,23 @@ import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 
 Let `φ : α → V →L[ℝ] ℝ` be a family of continuous linear functionals and `g : α → E`. The
 *Laplace transform* `w ↦ ∫ a, exp (φ a w) • g a ∂μ` is `C^∞` on `V` as soon as
-`exp (c ‖φ a‖) ‖g a‖` is integrable for every `c` (`contDiff_integral_exp_smul`). Its derivative is
-the Laplace transform of `a ↦ (φ a).smulRight (g a)` (`hasFDerivAt_integral_exp_smul`), which
-satisfies the same integrability hypothesis, so smoothness follows by induction on the order.
+`exp (c ‖φ a‖) ‖g a‖` is integrable for every `c` (`Cslib.ForMathlib.contDiff_integral_exp_smul`).
+Its derivative is the Laplace transform of `a ↦ (φ a).smulRight (g a)`
+(`Cslib.ForMathlib.hasFDerivAt_integral_exp_smul`), which satisfies the same integrability
+hypothesis, so smoothness follows by induction on the order.
 
 ## Main results
 
-* `hasFDerivAt_integral_exp_smul`: differentiation under the integral sign.
-* `contDiff_integral_exp_smul`: the Laplace transform is `C^∞`.
+* `Cslib.ForMathlib.hasFDerivAt_integral_exp_smul`: differentiation under the integral sign.
+* `Cslib.ForMathlib.contDiff_integral_exp_smul`: the Laplace transform is `C^∞`.
 -/
 
 public section
 
 open MeasureTheory Real
 open scoped ContDiff
+
+namespace Cslib.ForMathlib
 
 universe uV uE
 
@@ -126,3 +129,5 @@ theorem contDiff_integral_exp_smul {E : Type uE} [NormedAddCommGroup E] [NormedS
   have he := e.symm.toLinearIsometry.integral_comp_comm (μ := μ) fun a => rexp (φ a w) • g a
   simp only [LinearIsometryEquiv.coe_toLinearIsometry] at he
   rw [he, LinearIsometryEquiv.apply_symm_apply]
+
+end Cslib.ForMathlib

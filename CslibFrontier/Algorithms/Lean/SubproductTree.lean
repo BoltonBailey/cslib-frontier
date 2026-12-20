@@ -101,6 +101,7 @@ public section
 namespace Cslib.Algorithms.Lean
 
 open _root_.Polynomial
+open Cslib.ForMathlib.Polynomial (modByMonic_modByMonic_of_dvd)
 
 /-- Binary tree storing monic subproduct polynomials over a commutative ring `R`: `empty`
 represents the empty point list with polynomial `1`, `leaf a` represents a singleton point `[a]`

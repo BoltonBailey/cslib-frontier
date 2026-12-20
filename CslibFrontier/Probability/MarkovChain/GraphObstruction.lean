@@ -48,6 +48,7 @@ from one vertex would have zero energy and positive pair variance.
 public section
 
 open Finset Cslib.Probability
+open Cslib.ForMathlib.PositiveLinearMap (sqrt_map_dist_sq_le)
 open scoped BigOperators
 
 namespace Cslib.CAT0.GridLaw
@@ -106,7 +107,7 @@ private theorem sqrt_pv_univ_le_smooth (hK' : 0 < K') (f : (Fin p → A) → Y) 
         ← Finset.mul_expect]
       monotone' := fun _ _ h =>
         Finset.expect_le_expect fun _ _ => Finset.expect_le_expect fun _ _ => h _ }
-  have h := PositiveLinearMap.sqrt_map_dist_sq_le Λ (Y := fun _ => Y)
+  have h := sqrt_map_dist_sq_le Λ (Y := fun _ => Y)
     (fun p => f p.1) (fun p => f p.2) (fun p => f' p.1) (fun p => f' p.2)
   have hdisp := Real.sqrt_le_sqrt
     ((Finset.expect_le_expect fun x _ =>

@@ -20,13 +20,14 @@ termination, integer and negative inputs, and the counterexample at index zero. 
 set_option linter.privateModule false
 
 open GenContFract (of)
+open Cslib.ForMathlib.Real (abs_sub_convergent_lt)
 
 -- The first convergent to 7/10 is 1; it is closer than every other integer.
 example (c : ℤ) (hc : c ≠ 1) : |(7 / 10 : ℝ) - 1| < |(7 / 10 : ℝ) - c| := by
   have hconv : (7 / 10 : ℝ).convergent 1 = 1 := by
     norm_num [Real.convergent_succ, Real.convergent_zero, Int.fract]
   simpa only [hconv, Rat.cast_one, Int.cast_one, div_one] using
-    Real.abs_sub_convergent_lt (7 / 10 : ℝ) (n := 1) (c := c) (d := 1)
+    abs_sub_convergent_lt (7 / 10 : ℝ) (n := 1) (c := c) (d := 1)
       (by omega) (by omega) (by rw [hconv]; decide) (by rw [hconv]; simpa using hc)
 
 -- No n = 0 version can hold, even for a positive rational input.
@@ -42,7 +43,7 @@ example : (7 / 10 : ℝ).convergent 3 = 7 / 10 ∧
 -- This application is after termination and permits an unreduced competing fraction.
 example : |(7 / 10 : ℝ) - ((7 / 10 : ℝ).convergent 4 : ℝ)| <
     |(7 / 10 : ℝ) - 6 / 8| := by
-  apply Real.abs_sub_convergent_lt (n := 4) (c := 6) (d := 8) <;>
+  apply abs_sub_convergent_lt (n := 4) (c := 6) (d := 8) <;>
     norm_num [Real.convergent_succ, Real.convergent_zero, Int.fract]
   have hden := Rat.den_div_eq_of_coprime (a := 7) (b := 10) (by decide) (by decide)
   norm_num at hden
@@ -60,7 +61,7 @@ example : |(-7 / 10 : ℝ) - ((-7 / 10 : ℝ).convergent 1 : ℝ)| <
   have hconv : (-7 / 10 : ℝ).convergent 1 = -2 / 3 := by
     norm_num [Real.convergent_succ, Real.convergent_zero, Int.fract]
   simpa only [Int.cast_neg, Int.cast_one, div_one] using
-    Real.abs_sub_convergent_lt (-7 / 10 : ℝ) (n := 1) (c := -1) (d := 1)
+    abs_sub_convergent_lt (-7 / 10 : ℝ) (n := 1) (c := -1) (d := 1)
       (by omega) (by omega) (by have := ((-7 / 10 : ℝ).convergent 1).den_pos; omega)
       (by rw [hconv]; norm_num)
 

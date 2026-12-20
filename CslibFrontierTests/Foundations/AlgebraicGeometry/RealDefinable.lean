@@ -313,7 +313,7 @@ end CslibFrontierTests.Foundations.AlgebraicGeometry.RealDefinable
 /-! ## Tests for the algebraic Sard theorem for polynomial maps -/
 namespace CslibFrontierTests.Foundations.AlgebraicGeometry.AlgebraicSard
 
-open MvPolynomial
+open MvPolynomial Cslib.ForMathlib.MvPolynomial
 
 -- Characteristic-zero algebraic Sard over ℚ for the fold map (x, y) ↦ (x, y ^ 2):
 -- the annihilating polynomial vanishes on every critical value (t, 0).
@@ -347,22 +347,21 @@ example : ∃ δ : Fin 1 → ℝ, (∀ i, (-1 : ℝ) < δ i ∧ δ i < 1) ∧ δ
   simp at h1
 
 /--
-info: 'MvPolynomial.exists_nonzero_poly_vanishing_on_jacobianCriticalValues' depends on
-axioms: [propext, Classical.choice, Quot.sound]
+info: 'Cslib.ForMathlib.MvPolynomial.exists_nonzero_poly_vanishing_on_jacobianCriticalValues'
+depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms exists_nonzero_poly_vanishing_on_jacobianCriticalValues
 
 /--
-info: 'MvPolynomial.exists_nonzero_poly_vanishing_on_criticalValues' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
+info: 'Cslib.ForMathlib.MvPolynomial.exists_nonzero_poly_vanishing_on_criticalValues' depends on
+axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms exists_nonzero_poly_vanishing_on_criticalValues
 
 /--
-info: 'MvPolynomial.interior_criticalValues_eq_empty' depends on axioms: [propext,
+info: 'Cslib.ForMathlib.MvPolynomial.interior_criticalValues_eq_empty' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
 -/
@@ -370,7 +369,9 @@ info: 'MvPolynomial.interior_criticalValues_eq_empty' depends on axioms: [propex
 #print axioms interior_criticalValues_eq_empty
 
 /--
-info: 'MvPolynomial.exists_regular_shift' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'Cslib.ForMathlib.MvPolynomial.exists_regular_shift' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
 -/
 #guard_msgs (whitespace := lax) in
 #print axioms exists_regular_shift

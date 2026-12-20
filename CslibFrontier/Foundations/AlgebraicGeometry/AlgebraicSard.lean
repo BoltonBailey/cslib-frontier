@@ -42,8 +42,8 @@ For any polynomial map `f : (Fin n → R) → (Fin k → R)` over a field `R` of
 set of critical values of `f` (values `f(x)` at points `x` where the evaluated Jacobian linear map
 `((jacobianMatrix f).map (eval x)).mulVec` fails to be surjective) is contained in the zero set of a
 single nonzero polynomial `H ∈ R[Y₁, …, Yₖ]`
-(`MvPolynomial.exists_nonzero_poly_vanishing_on_jacobianCriticalValues`), the algebraic form of
-Sard's theorem for polynomial maps [Bochnak, Coste and Roy, Section 9.6,
+(`Cslib.ForMathlib.MvPolynomial.exists_nonzero_poly_vanishing_on_jacobianCriticalValues`), the
+algebraic form of Sard's theorem for polynomial maps [Bochnak, Coste and Roy, Section 9.6,
 Theorem 9.6.2][BochnakCosteRoy1998], [Basu, Pollack and Roy, Section 5.9][BasuPollackRoy2006].
 
 The proof is purely algebraic over characteristic zero. At any critical point `x`, every `k × k`
@@ -59,32 +59,36 @@ the Noetherian ring `R[X₁, …, Xₙ]` yields a single nonzero annihilating po
 Specializing to `R = ℝ`, identifying the Jacobian with the strict Fréchet derivative, and showing
 that no nonzero polynomial vanishes on a nonempty open box yields:
 * containment of the Fréchet critical values in a proper algebraic hypersurface
-  (`MvPolynomial.exists_nonzero_poly_vanishing_on_criticalValues`);
-* empty interior of the critical-value set (`MvPolynomial.interior_criticalValues_eq_empty`);
+  (`Cslib.ForMathlib.MvPolynomial.exists_nonzero_poly_vanishing_on_criticalValues`);
+* empty interior of the critical-value set
+  (`Cslib.ForMathlib.MvPolynomial.interior_criticalValues_eq_empty`);
 * existence of arbitrarily small constant perturbations making `0` a simultaneous regular value of
-  every subfamily of a finite real polynomial family (`MvPolynomial.exists_regular_shift`).
+  every subfamily of a finite real polynomial family
+  (`Cslib.ForMathlib.MvPolynomial.exists_regular_shift`).
 
 ## Main definitions
 
-* `MvPolynomial.criticalValues`: the Fréchet critical-value set of a real polynomial map
-  `(Fin n → ℝ) → (Fin k → ℝ)`.
-* `MvPolynomial.IsRegularFamily`: regularity of `0` for all subfamilies of a finite family of real
-  polynomials.
+* `Cslib.ForMathlib.MvPolynomial.criticalValues`: the Fréchet critical-value set of a real
+  polynomial map `(Fin n → ℝ) → (Fin k → ℝ)`.
+* `Cslib.ForMathlib.MvPolynomial.IsRegularFamily`: regularity of `0` for all subfamilies of a
+  finite family of real polynomials.
 
 ## Main results
 
-* `MvPolynomial.exists_nonzero_poly_vanishing_on_jacobianCriticalValues`: algebraic Sard theorem
-  for polynomial maps over any characteristic-zero field.
-* `MvPolynomial.hasStrictFDerivAt_eval`, `MvPolynomial.hasStrictFDerivAt_tuple`,
-  `MvPolynomial.fderiv_tuple_apply`: strict Fréchet derivatives of multivariate real polynomials.
-* `MvPolynomial.exists_nonzero_poly_vanishing_on_criticalValues`: algebraic Sard theorem for real
-  polynomial maps in terms of `fderiv ℝ`.
-* `MvPolynomial.exists_eval_ne_zero_in_box`: a nonzero real polynomial takes a nonzero value in
-  every nonempty open box.
-* `MvPolynomial.interior_criticalValues_eq_empty`: the critical values of a real polynomial map
-  have empty interior in `Fin k → ℝ`.
-* `MvPolynomial.exists_regular_shift`: every finite family of real polynomials admits a regular
-  constant shift in every nonempty open box.
+* `Cslib.ForMathlib.MvPolynomial.exists_nonzero_poly_vanishing_on_jacobianCriticalValues`:
+  algebraic Sard theorem for polynomial maps over any characteristic-zero field.
+* `Cslib.ForMathlib.MvPolynomial.hasStrictFDerivAt_eval`,
+  `Cslib.ForMathlib.MvPolynomial.hasStrictFDerivAt_tuple`,
+  `Cslib.ForMathlib.MvPolynomial.fderiv_tuple_apply`: strict Fréchet derivatives of multivariate
+  real polynomials.
+* `Cslib.ForMathlib.MvPolynomial.exists_nonzero_poly_vanishing_on_criticalValues`: algebraic Sard
+  theorem for real polynomial maps in terms of `fderiv ℝ`.
+* `Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero_in_box`: a nonzero real polynomial takes a
+  nonzero value in every nonempty open box.
+* `Cslib.ForMathlib.MvPolynomial.interior_criticalValues_eq_empty`: the critical values of a real
+  polynomial map have empty interior in `Fin k → ℝ`.
+* `Cslib.ForMathlib.MvPolynomial.exists_regular_shift`: every finite family of real polynomials
+  admits a regular constant shift in every nonempty open box.
 
 ## References
 
@@ -95,7 +99,9 @@ that no nonzero polynomial vanishes on a nonempty open box yields:
 
 public section
 
-namespace MvPolynomial
+open MvPolynomial
+
+namespace Cslib.ForMathlib.MvPolynomial
 
 open scoped TensorProduct
 
@@ -586,4 +592,4 @@ theorem exists_regular_shift {n s : ℕ} (P : Fin s → MvPolynomial (Fin n) ℝ
 
 end Real
 
-end MvPolynomial
+end Cslib.ForMathlib.MvPolynomial

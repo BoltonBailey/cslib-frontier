@@ -18,13 +18,14 @@ import Mathlib.LinearAlgebra.Dimension.StrongRankCondition
 /-!
 # Large-Support Vectors in Finite-Dimensional Coordinate Subspaces
 
-Proves `Submodule.exists_mem_card_support_ge_finrank`: over any field `K`, every subspace
-`W ≤ (Fin k → K)` contains a vector whose support has cardinality at least `Module.finrank K W`.
+Proves `Cslib.ForMathlib.Submodule.exists_mem_card_support_ge_finrank`: over any field `K`, every
+subspace `W ≤ (Fin k → K)` contains a vector whose support has cardinality at least
+`Module.finrank K W`.
 -/
 
 public section
 
-namespace Submodule
+namespace Cslib.ForMathlib.Submodule
 
 /-- Every `K`-subspace `W ≤ (Fin k → K)` over a field `K` contains a vector whose support size is
 at least `Module.finrank K W` (via pivot coordinates). -/
@@ -115,6 +116,6 @@ theorem exists_mem_card_support_ge_finrank {K : Type*} [Field K] [DecidableEq K]
         rw [hw'S bS, mul_zero, sub_zero]
         exact hdelta aS bS
 
-end Submodule
+end Cslib.ForMathlib.Submodule
 
 end

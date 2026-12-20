@@ -49,6 +49,8 @@ namespace CslibFrontierTests.Dilworth
 open Cslib.Algorithms.Lean.MaxFlow
 open Cslib.WordRAM
 open Cslib.Algorithms.WordRAM.ChainCover
+open Cslib.ForMathlib (exists_monotoneOn_or_strictAntiOn_of_mul_lt
+  exists_strictMonoOn_or_strictAntiOn_of_mul_lt)
 
 /-- Antichain check through explicit quantifiers over a `Finset`. -/
 theorem isAntichain_of_forall {α : Type*} [LE α] {s : Finset α}

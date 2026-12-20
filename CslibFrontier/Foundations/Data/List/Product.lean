@@ -22,13 +22,17 @@ when lists represent bags of rows in a fixed order.
 
 ## Main results
 
-* `List.filter_product_left`, `List.filter_product_right`: filtering a product by one component.
-* `List.perm_map_swap_product`: swapping the pairs of a product permutes it into the other product.
+* `Cslib.ForMathlib.List.filter_product_left`, `Cslib.ForMathlib.List.filter_product_right`:
+  filtering a product by one component.
+* `Cslib.ForMathlib.List.perm_map_swap_product`: swapping the pairs of a product permutes it into
+  the other product.
 -/
 
 public section
 
-namespace List
+open List (product_cons filter_append filter_map)
+
+namespace Cslib.ForMathlib.List
 
 variable {α β : Type*}
 
@@ -58,4 +62,4 @@ theorem perm_map_swap_product (l₁ : List α) (l₂ : List β) :
   rw [← Multiset.coe_eq_coe, ← Multiset.map_coe, ← Multiset.coe_product,
     Multiset.map_swap_product, Multiset.coe_product]
 
-end List
+end Cslib.ForMathlib.List

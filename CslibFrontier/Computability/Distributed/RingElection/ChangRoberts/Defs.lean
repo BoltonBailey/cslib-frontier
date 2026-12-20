@@ -209,7 +209,7 @@ theorem crHops_eq_n_iff_max {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
     · exact le_of_lt (hkj ▸ hlt (j - s).val (by omega) (heq.symm ▸ (j - s).isLt))
   · intro hmax
     by_contra hne
-    exact hne ((Fin.ofNat_eq_zero_iff_of_pos_le h1 hn).mp
+    exact hne ((Cslib.ForMathlib.Fin.ofNat_eq_zero_iff_of_pos_le h1 hn).mp
       (add_eq_left.mp (huid (le_antisymm (hmax _) hle))))
 
 /-- For any nonempty subset `A ⊆ Fin n`, the clockwise distances `arcLen A a` between consecutive
@@ -237,7 +237,7 @@ theorem sum_arcLen_eq {n : ℕ} [NeZero n] {A : Finset (Fin n)} (hA : A.Nonempty
       let d := prevDist x
       have hd_le : arcLen A a ≤ d := not_lt.mp hge
       have hcast : Fin.ofNat n d = Fin.ofNat n (arcLen A a) + Fin.ofNat n (d - arcLen A a) := by
-        rw [Fin.ofNat_add_ofNat, Nat.add_sub_cancel' hd_le]
+        rw [Cslib.ForMathlib.Fin.ofNat_add_ofNat, Nat.add_sub_cancel' hd_le]
       have hx_sub : x - Fin.ofNat n (d - arcLen A a) = a + Fin.ofNat n (arcLen A a) := by
         have hx : x = a + Fin.ofNat n d := by rw [← hprev, sub_add_cancel]
         rw [hx, hcast, ← add_assoc, add_sub_cancel_right]
@@ -249,7 +249,7 @@ theorem sum_arcLen_eq {n : ℕ} [NeZero n] {A : Finset (Fin n)} (hA : A.Nonempty
         rcases lt_trichotomy p k with hlt | heq | hgt
         · exfalso
           have hcast : Fin.ofNat n k = Fin.ofNat n (k - p) + Fin.ofNat n p := by
-            rw [Fin.ofNat_add_ofNat, Nat.sub_add_cancel hlt.le]
+            rw [Cslib.ForMathlib.Fin.ofNat_add_ofNat, Nat.sub_add_cancel hlt.le]
           rw [hcast, ← add_assoc, add_sub_cancel_right] at hp_mem
           exact hamin (k - p) (by omega) (by omega) hp_mem
         · exact heq
@@ -259,6 +259,6 @@ theorem sum_arcLen_eq {n : ℕ} [NeZero n] {A : Finset (Fin n)} (hA : A.Nonempty
   rw [hfib, Finset.card_image_of_injOn, Finset.card_range]
   intro k₁ hk₁ k₂ hk₂ h
   simp only [Finset.coe_range, Set.mem_Iio] at hk₁ hk₂
-  exact (Fin.ofNat_eq_ofNat_iff_of_lt (by omega) (by omega)).mp (add_left_cancel h)
+  exact (Cslib.ForMathlib.Fin.ofNat_eq_ofNat_iff_of_lt (by omega) (by omega)).mp (add_left_cancel h)
 
 end Cslib.Distributed.RingElection

@@ -18,18 +18,21 @@ import Mathlib.Tactic.Ring
 Two estimates that transfer bounds in a derived size `L ≤ c₁ T + c₂`, such as the number of gates
 of a circuit, to the scale `T / √⌊log₂ T⌋` of a time bound `T ≥ 2`: the shifted scale
 `A (L + 1) / √⌊log₂ (L + 2)⌋` is at most a constant times `T / √⌊log₂ T⌋` plus a constant
-(`Nat.mul_succ_div_sqrt_log_two_le_of_le`), and a polynomial `(n + 1) ^ e` in `n ≤ T` is at most
-`2 ^ (2 e T / √⌊log₂ T⌋)` (`Nat.add_one_pow_le_two_pow_div_sqrt_log_two`).
+(`Cslib.ForMathlib.Nat.mul_succ_div_sqrt_log_two_le_of_le`), and a polynomial `(n + 1) ^ e` in
+`n ≤ T` is at most `2 ^ (2 e T / √⌊log₂ T⌋)`
+(`Cslib.ForMathlib.Nat.add_one_pow_le_two_pow_div_sqrt_log_two`).
 
 ## Main results
 
-* `Nat.mul_succ_div_sqrt_log_two_le_of_le`: the shifted scale under a linear bound.
-* `Nat.add_one_pow_le_two_pow_div_sqrt_log_two`: polynomials are absorbed by the exponential scale.
+* `Cslib.ForMathlib.Nat.mul_succ_div_sqrt_log_two_le_of_le`: the shifted scale under a linear
+  bound.
+* `Cslib.ForMathlib.Nat.add_one_pow_le_two_pow_div_sqrt_log_two`: polynomials are absorbed by the
+  exponential scale.
 -/
 
 public section
 
-namespace Nat
+namespace Cslib.ForMathlib.Nat
 
 /-- **The shifted scale under a linear bound.** If `L ≤ c₁ T + c₂` and `2 ≤ T`, then
 `A (L + 1) / √⌊log₂ (L + 2)⌋` is at most a constant times `T / √⌊log₂ T⌋`, plus a constant. -/
@@ -60,4 +63,4 @@ theorem add_one_pow_le_two_pow_div_sqrt_log_two {n T : ℕ} (e : ℕ) (hT : 2 �
     _ = 2 ^ (e * (Nat.log 2 T + 1)) := by rw [← pow_mul, mul_comm]
     _ ≤ _ := Nat.pow_le_pow_right (by norm_num) (by nlinarith)
 
-end Nat
+end Cslib.ForMathlib.Nat

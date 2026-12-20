@@ -26,20 +26,24 @@ not cover reducible quotients.
 
 ## Main definitions
 
-* `Algebra.mulForm`: the bilinear form `(x, y) ↦ φ (x * y)`.
+* `Cslib.ForMathlib.Algebra.mulForm`: the bilinear form `(x, y) ↦ φ (x * y)`.
 
 ## Main results
 
-* `Algebra.mulForm_isSymm`: multiplication forms on commutative algebras are symmetric.
-* `Algebra.mulForm_toMatrix_apply`: the entries of the multiplication Gram matrix in a basis.
-* `Algebra.mulForm_toMatrix_mul_leftMulMatrix_isSymm`: the Gram matrix symmetrizes the regular
-  representation.
-* `Algebra.transpose_leftMulMatrix_mul_mulForm_toMatrix`: the corresponding transpose
-  intertwining identity.
-* `Algebra.mulForm_nondegenerate`: a nonzero functional on a division algebra gives a nondegenerate
-  multiplication form.
-* `Algebra.mulForm_toMatrix_nondegenerate`: its Gram matrix is nondegenerate in any finite basis.
-* `Algebra.isUnit_mulForm_toMatrix`: its Gram matrix is invertible in any finite basis over a field.
+* `Cslib.ForMathlib.Algebra.mulForm_isSymm`: multiplication forms on commutative algebras are
+  symmetric.
+* `Cslib.ForMathlib.Algebra.mulForm_toMatrix_apply`: the entries of the multiplication Gram matrix
+  in a basis.
+* `Cslib.ForMathlib.Algebra.mulForm_toMatrix_mul_leftMulMatrix_isSymm`: the Gram matrix symmetrizes
+  the regular representation.
+* `Cslib.ForMathlib.Algebra.transpose_leftMulMatrix_mul_mulForm_toMatrix`: the corresponding
+  transpose intertwining identity.
+* `Cslib.ForMathlib.Algebra.mulForm_nondegenerate`: a nonzero functional on a division algebra gives
+  a nondegenerate multiplication form.
+* `Cslib.ForMathlib.Algebra.mulForm_toMatrix_nondegenerate`: its Gram matrix is nondegenerate in any
+  finite basis.
+* `Cslib.ForMathlib.Algebra.isUnit_mulForm_toMatrix`: its Gram matrix is invertible in any finite
+  basis over a field.
 
 ## References
 
@@ -48,7 +52,7 @@ not cover reducible quotients.
 
 public section
 
-namespace Algebra
+namespace Cslib.ForMathlib.Algebra
 
 open LinearMap (BilinForm)
 open Matrix
@@ -144,4 +148,4 @@ theorem isUnit_mulForm_toMatrix [Field K] [DivisionRing E] [Algebra K E]
 
 end Division
 
-end Algebra
+end Cslib.ForMathlib.Algebra

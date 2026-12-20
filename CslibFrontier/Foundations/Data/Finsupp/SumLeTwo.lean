@@ -15,19 +15,22 @@ import Mathlib.Data.Finsupp.Multiset
 /-!
 # Exponent vectors of weighted degree at most two
 
-An `ℕ`-valued finitely supported function whose values sum to at most two is zero, a single `1`,
-or a sum of two `1`s (`Finsupp.eq_zero_or_single_or_add_single_of_sum_le_two`). A square is two
-copies of one variable: `Finsupp.single i 2 = Finsupp.single i 1 + Finsupp.single i 1`.
+An `ℕ`-valued finitely supported function whose values sum to at most two is zero, a single `1`, or
+a sum of two `1`s (`Cslib.ForMathlib.Finsupp.eq_zero_or_single_or_add_single_of_sum_le_two`). A
+square is two copies of one variable:
+`Finsupp.single i 2 = Finsupp.single i 1 + Finsupp.single i 1`.
 
 ## Main results
 
-* `Finsupp.eq_zero_or_single_or_add_single_of_sum_le_two`: the shape of an exponent of weighted
-  degree at most two.
+* `Cslib.ForMathlib.Finsupp.eq_zero_or_single_or_add_single_of_sum_le_two`: the shape of an
+  exponent of weighted degree at most two.
 -/
 
 public section
 
-namespace Finsupp
+open Finsupp
+
+namespace Cslib.ForMathlib.Finsupp
 
 /-- An `ℕ`-valued finitely supported function whose values sum to at most `2` is zero, a single
 `1`, or a sum of two `1`s. A square is `single i 2 = single i 1 + single i 1`. -/
@@ -48,4 +51,4 @@ theorem eq_zero_or_single_or_add_single_of_sum_le_two {ι : Type*} {m : ι →�
     rw [ha, Multiset.insert_eq_cons, ← Multiset.singleton_add, Multiset.toFinsupp_add,
       Multiset.toFinsupp_singleton, Multiset.toFinsupp_singleton]
 
-end Finsupp
+end Cslib.ForMathlib.Finsupp

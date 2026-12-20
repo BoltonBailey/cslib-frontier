@@ -21,7 +21,8 @@ Ordinary-import (`module`, no `import all`) client checks for
 * `ZMod 6` (explicitly verified not to be an integral domain): multipoint evaluation, nonzero
   bivariate difference product, and vanishing difference product on **disjoint** point lists
   (showing the `[IsDomain R]` hypothesis of `fastBivariateDiffProd_eq_zero_iff` is necessary);
-* iterated monic remainder reduction `Polynomial.modByMonic_modByMonic_of_dvd` over `ZMod 6`;
+* iterated monic remainder reduction
+  `Cslib.ForMathlib.Polynomial.modByMonic_modByMonic_of_dvd` over `ZMod 6`;
 * integral-domain (`ℤ`) vanishing characterization via `fastBivariateDiffProd_eq_zero_iff` and
   ring-homomorphism naturality via `map_fastMultipointEval`;
 * exact power-of-two depth and internal degree-weight identities (`length = 4 = 2 ^ 2`) plus
@@ -33,6 +34,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Algorithms.Lean.SubproductTree
 
 open Cslib.Algorithms.Lean Polynomial
+open Cslib.ForMathlib.Polynomial (modByMonic_modByMonic_of_dvd)
 
 /-! ### Non-domain `ZMod 6` checks -/
 
@@ -67,7 +69,8 @@ example :
   · rw [fastBivariateDiffProd_eq_prod]
     decide
 
-/-- Iterated monic remainder reduction `Polynomial.modByMonic_modByMonic_of_dvd` over `ZMod 6`. -/
+/-- Iterated monic remainder reduction
+`Cslib.ForMathlib.Polynomial.modByMonic_modByMonic_of_dvd` over `ZMod 6`. -/
 example (p : (ZMod 6)[X]) :
     (p %ₘ ((X - C 1) * (X - C 4))) %ₘ (X - C 1) = C (p.eval 1) := by
   rw [modByMonic_modByMonic_of_dvd p (monic_X_sub_C 1) (dvd_mul_right _ _),

@@ -36,8 +36,9 @@ prime factor of `n` is a failing base instead.
 
 ## Main results
 
-* `ZMod.prime_iff_forall_isStrongLiar_of_witness`: if each nonprincipal character has a witness
-  up to `B`, an odd `n > 1` is prime if and only if all bases in the stated range are strong liars.
+* `Cslib.ForMathlib.ZMod.prime_iff_forall_isStrongLiar_of_witness`: if each nonprincipal character
+  has a witness up to `B`, an odd `n > 1` is prime if and only if all bases in the stated range are
+  strong liars.
 
 ## References
 
@@ -47,7 +48,9 @@ prime factor of `n` is a failing base instead.
 
 public section
 
-namespace ZMod
+open ZMod
+
+namespace Cslib.ForMathlib.ZMod
 
 /-- A proper subgroup of the units modulo `n` lies in the kernel of some nonprincipal
 complex Dirichlet character modulo `n`. -/
@@ -106,4 +109,4 @@ theorem prime_iff_forall_isStrongLiar_of_witness {n B : ℕ} (hodd : Odd n) (h1 
   exact isStrongLiar_of_prime fun h =>
     Nat.not_dvd_of_pos_of_lt (by omega) han ((ZMod.natCast_eq_zero_iff a n).1 h)
 
-end ZMod
+end Cslib.ForMathlib.ZMod

@@ -16,15 +16,15 @@ import Mathlib.Tactic.Group
 
 ## Main results
 
-* `List.prod_take_set_of_lt`: replacing an element inside a prefix left-multiplies its product
-  by a correction expressed using the two original prefixes around that element. The result
-  holds in an arbitrary group, with multiplication in its original order, including prefixes
+* `Cslib.ForMathlib.List.prod_take_set_of_lt`: replacing an element inside a prefix left-multiplies
+  its product by a correction expressed using the two original prefixes around that element. The
+  result holds in an arbitrary group, with multiplication in its original order, including prefixes
   longer than the list.
 -/
 
 public section
 
-namespace List
+namespace Cslib.ForMathlib.List
 
 variable {G : Type*} [Group G]
 
@@ -46,4 +46,4 @@ theorem prod_take_set_of_lt (s : List G) (p m : ℕ) (value : G)
   rw [← hsplit]
   group
 
-end List
+end Cslib.ForMathlib.List

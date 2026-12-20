@@ -75,7 +75,7 @@ example : constMod 2 3 3 (7 : ZMod (2 ^ (2 * 3 + 1))) = 1 := by
   rfl
 
 -- The multiplier for `p = 2`, `k = 3`, `N = 3` is `⌈2^5 / 3⌉ = 11 ≤ 2^4`.
-example : Nat.constDivMultiplier 2 3 3 = 11 := by decide
+example : Cslib.ForMathlib.Nat.constDivMultiplier 2 3 3 = 11 := by decide
 
 /-- Two coprime moduli with product `36`. -/
 def moduli : Fin 2 → ℕ := ![4, 9]

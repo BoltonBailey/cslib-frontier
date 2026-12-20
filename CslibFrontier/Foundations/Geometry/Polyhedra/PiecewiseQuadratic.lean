@@ -53,6 +53,7 @@ public section
 
 open scoped BigOperators
 open Set
+open Cslib.ForMathlib.Finsupp (eq_zero_or_single_or_add_single_of_sum_le_two)
 
 namespace Cslib.Polyhedra
 
@@ -225,7 +226,7 @@ theorem isQuadraticOn_iff_mvPolynomial_basis {ι : Type*} [Finite ι]
       fun m hm => ?_) ?_
     · have hmdeg : m.sum (fun _ k => k) ≤ 2 :=
         (Finset.le_sup (f := fun s : ι →₀ ℕ => s.sum fun _ k => k) hm).trans hp
-      rcases Finsupp.eq_zero_or_single_or_add_single_of_sum_le_two hmdeg with
+      rcases eq_zero_or_single_or_add_single_of_sum_le_two hmdeg with
         rfl | ⟨i, rfl⟩ | ⟨i, j, rfl⟩
       · exact (IsQuadraticOn.const S (p.coeff 0)).congr fun x _ => by simp
       · exact (IsQuadraticOn.affineMap

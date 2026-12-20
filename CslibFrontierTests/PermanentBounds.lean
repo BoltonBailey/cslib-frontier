@@ -19,17 +19,20 @@ Concrete checked witnesses exercising:
   (`Matrix.permanent_uniform_eq_factorial_div_pow`) for `n = 0, 2, 3`, a strict inequality for a
   non-uniform `2 × 2` doubly stochastic matrix and an asymmetric `3 × 3` doubly stochastic matrix,
   and a positive/negative witness for `Cslib.ForMathlib.MvPolynomial.IsRealStable`.
-* Soules's upper bound (`Matrix.permanent_le_prod_sum_sortDesc_mul_soulesDelta`) on nonnegative
-  real matrices (both symmetric and asymmetric, with unsorted rows) and its recovery of Brégman's
-  bound on 0/1 rows (`Matrix.sum_sortDesc_mul_soulesDelta_of_zero_or_one`).
-* The Kahn–Lovász / Alon–Friedland bound (`card_isPerfectMatching_le_prod_factorial_rpow`) and
-  `sq_card_isPerfectMatching_le_permanent_adjMatrix` on `K₂`, `C₄` (exact equality), `K₄`
-  (`3^2 = 9 = per(A_{K₄})` and `3 < 6^(2/3)`), and `⊥` on `Fin 2` (isolated vertices).
+* Soules's upper bound
+  (`Cslib.ForMathlib.Matrix.permanent_le_prod_sum_sortDesc_mul_soulesDelta`) on nonnegative real
+  matrices (both symmetric and asymmetric, with unsorted rows) and its recovery of Brégman's bound
+  on 0/1 rows (`Cslib.ForMathlib.Matrix.sum_sortDesc_mul_soulesDelta_of_zero_or_one`).
+* The Kahn–Lovász / Alon–Friedland bound
+  (`Cslib.ForMathlib.SimpleGraph.card_isPerfectMatching_le_prod_factorial_rpow`) and
+  `Cslib.ForMathlib.SimpleGraph.sq_card_isPerfectMatching_le_permanent_adjMatrix` on `K₂`, `C₄`
+  (exact equality), `K₄` (`3^2 = 9 = per(A_{K₄})` and `3 < 6^(2/3)`), and `⊥` on `Fin 2` (isolated
+  vertices).
 -/
 
 set_option linter.privateModule false
 
-open Finset Matrix SimpleGraph
+open Finset Matrix Cslib.ForMathlib.Matrix SimpleGraph Cslib.ForMathlib.SimpleGraph
 
 namespace CslibFrontierTests.PermanentBounds
 

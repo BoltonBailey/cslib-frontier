@@ -53,6 +53,8 @@ public section
 
 namespace Cslib.DataStructure.FenwickTree
 
+open Cslib.ForMathlib.List (prod_take_set_of_lt)
+
 variable {G : Type*} [Group G]
 
 /-- Ordered-product representation of a Fenwick array. Node `m` stores the product on
@@ -245,7 +247,7 @@ theorem ProductValid.replaceProduct {t : FenwickTree G} {s : List G}
     · obtain ⟨hpm, _, hbase⟩ := (mem_upChain_iff (by omega : 0 < p + 1)).mp hmem
       rw [ite_eq_left hmem, hc.2 _ (ancestor_base_mem_downChain hmem),
         hv.node_eq m hm0 hms, hprefix _ (by omega),
-        List.prod_take_set_of_lt s p m value (by omega) hps]
+        prod_take_set_of_lt s p m value (by omega) hps]
       group
     · rw [ite_eq_right hmem, hv.node_eq m hm0 hms]
       by_cases hmp : m ≤ p
@@ -254,8 +256,8 @@ theorem ProductValid.replaceProduct {t : FenwickTree G} {s : List G}
           by_contra h
           apply hmem
           exact (mem_upChain_iff (by omega : 0 < p + 1)).mpr ⟨by omega, hms, by omega⟩
-        rw [List.prod_take_set_of_lt s p (m - lowbit m) value hpb hps,
-          List.prod_take_set_of_lt s p m value (by omega) hps]
+        rw [prod_take_set_of_lt s p (m - lowbit m) value hpb hps,
+          prod_take_set_of_lt s p m value (by omega) hps]
         group
   · have hge : s.length ≤ p := by have := hv.size_eq; omega
     simpa only [List.set_eq_of_length_le hge] using hv

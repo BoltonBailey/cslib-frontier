@@ -16,9 +16,10 @@ public import Mathlib.Analysis.Distribution.SchwartzSpace.Basic
 
 ## Main results
 
-* `SchwartzMap.summable_norm_restrict_translate`: local normal convergence on any discrete lattice.
-* `SchwartzMap.continuous_tsum_translate`: continuity of the actual lattice sum.
-* `SchwartzMap.continuous_automorphize`: continuity on the lattice quotient.
+* `Cslib.ForMathlib.SchwartzMap.summable_norm_restrict_translate`: local normal convergence on any
+  discrete lattice.
+* `Cslib.ForMathlib.SchwartzMap.continuous_tsum_translate`: continuity of the actual lattice sum.
+* `Cslib.ForMathlib.SchwartzMap.continuous_automorphize`: continuity on the lattice quotient.
 
 ## References
 
@@ -33,7 +34,7 @@ noncomputable section
 open Filter TopologicalSpace
 open scoped SchwartzMap Topology
 
-namespace SchwartzMap
+namespace Cslib.ForMathlib.SchwartzMap
 
 variable {E F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 variable [FiniteDimensional ℝ E] [NormedAddCommGroup F] [NormedSpace ℝ F]
@@ -61,4 +62,4 @@ theorem continuous_automorphize [CompleteSpace F] :
     (b := (Module.finrank ℤ L : ℝ) + 1) (by linarith)
     (f.isBigO_cocompact_rpow _)
 
-end SchwartzMap
+end Cslib.ForMathlib.SchwartzMap

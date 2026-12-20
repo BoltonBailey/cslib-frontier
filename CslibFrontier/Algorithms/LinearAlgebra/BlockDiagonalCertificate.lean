@@ -46,22 +46,23 @@ the size of `A`.
 
 ## Main definitions
 
-* `LTISystem.restrict`: the subsystem on a list of states, without feedthrough.
+* `Cslib.ForMathlib.LTISystem.restrict`: the subsystem on a list of states, without feedthrough.
 * `Cslib.LinearAlgebra.RatLTI.restrict`, `RatLTI.blockCheck`, `RatLTI.BlockGroup`,
   `RatLTI.groupCheck`.
 
 ## Main results
 
-* `LTISystem.transferFunction_eq_sum_restrict`: the block decomposition of the transfer function.
+* `Cslib.ForMathlib.LTISystem.transferFunction_eq_sum_restrict`: the block decomposition of the
+  transfer function.
 * `Cslib.LinearAlgebra.RatLTI.toSystem_restrict`, `RatLTI.transferFunction_eq_sum_restrict`,
   `RatLTI.transferFunction_eq_sum_groups`: the checked forms.
 -/
 
 public section
 
-open Matrix
+open Matrix LTISystem
 
-namespace LTISystem
+namespace Cslib.ForMathlib.LTISystem
 
 variable {σ m p : Type*} [Fintype σ] [DecidableEq σ]
 
@@ -133,7 +134,7 @@ private theorem block_intertwine (S : LTISystem σ m p) {parts : List (List σ)}
     {b : List σ} (hb : b ∈ parts) :
     let M := s • (1 : Matrix σ σ ℂ) - S.A.map (algebraMap ℝ ℂ)
     let Mb := s • (1 : Matrix (Fin b.length) (Fin b.length) ℂ) -
-      (S.restrict b).A.map (algebraMap ℝ ℂ)
+      (restrict S b).A.map (algebraMap ℝ ℂ)
     Mb * sel b = sel b * M ∧ Mb * (sel b * M⁻¹ * (sel b)ᵀ) = 1 := by
   intro M Mb
   obtain ⟨hnodup, hdisj⟩ :=
@@ -182,16 +183,16 @@ theorem transferFunction_eq_sum_restrict (S : LTISystem σ m p) {parts : List (L
     (hblock : ∀ b ∈ parts, ∀ i ∈ b, ∀ j, S.A i j ≠ 0 → j ∈ b) {s : ℂ}
     (hs : IsUnit (s • (1 : Matrix σ σ ℂ) - S.A.map (algebraMap ℝ ℂ))) :
     S.transferFunction s = S.D.map (algebraMap ℝ ℂ) +
-      (parts.map fun b => (S.restrict b).transferFunction s).sum := by
+      (parts.map fun b => (restrict S b).transferFunction s).sum := by
   set M := s • (1 : Matrix σ σ ℂ) - S.A.map (algebraMap ℝ ℂ) with hM
   have hMinv : M * M⁻¹ = 1 := mul_nonsing_inv M ((isUnit_iff_isUnit_det M).1 hs)
   -- Each block of `s I - A` is invertible, and the selection intertwines the inverses.
   have hkey : ∀ b ∈ parts, sel b * M⁻¹ =
       (s • (1 : Matrix (Fin b.length) (Fin b.length) ℂ) -
-        (S.restrict b).A.map (algebraMap ℝ ℂ))⁻¹ * sel b := by
+        (restrict S b).A.map (algebraMap ℝ ℂ))⁻¹ * sel b := by
     intro b hb
     set Mb := s • (1 : Matrix (Fin b.length) (Fin b.length) ℂ) -
-      (S.restrict b).A.map (algebraMap ℝ ℂ)
+      (restrict S b).A.map (algebraMap ℝ ℂ)
     obtain ⟨hint, hright⟩ := block_intertwine S hcount hblock hs hb
     have hleft : Mb⁻¹ * Mb = 1 := nonsing_inv_mul Mb (isUnit_det_of_right_inverse hright)
     calc sel b * M⁻¹ = Mb⁻¹ * Mb * sel b * M⁻¹ := by rw [hleft, Matrix.one_mul]
@@ -219,9 +220,11 @@ theorem transferFunction_eq_sum_restrict (S : LTISystem σ m p) {parts : List (L
     ← Matrix.mul_assoc, Matrix.mul_assoc _ (sel b), sel_mul]
   simp [transferFunction, restrict, submatrix_map]
 
-end LTISystem
+end Cslib.ForMathlib.LTISystem
 
 namespace Cslib.LinearAlgebra.RatLTI
+
+open Cslib.ForMathlib.LTISystem (block_intertwine)
 
 variable {n m p : ℕ}
 
@@ -235,8 +238,8 @@ the columns of `A`, `C` on those states, and no feedthrough. -/
 
 /-- The real system of the submodel is the subsystem of the real system. -/
 theorem toSystem_restrict (G : RatLTI n m p) (b : List (Fin n)) :
-    (G.restrict b).toSystem = G.toSystem.restrict b := by
-  simp only [toSystem, restrict, LTISystem.restrict, LTISystem.mk.injEq]
+    (G.restrict b).toSystem = Cslib.ForMathlib.LTISystem.restrict G.toSystem b := by
+  simp only [toSystem, restrict, Cslib.ForMathlib.LTISystem.restrict, LTISystem.mk.injEq]
   refine ⟨?_, ?_, ?_, ?_⟩ <;> ext i j
   · simp [List.getD_eq_getElem?_getD]
   · simp [List.getD_eq_getElem?_getD]
@@ -281,7 +284,7 @@ theorem transferFunction_eq_sum_restrict (G : RatLTI n m p) {parts : List (List 
       (parts.map fun b => (G.restrict b).toSystem.transferFunction s).sum := by
   obtain ⟨hcount, hblock⟩ := of_blockCheck h
   simp only [toSystem_restrict]
-  exact G.toSystem.transferFunction_eq_sum_restrict hcount hblock hs
+  exact Cslib.ForMathlib.LTISystem.transferFunction_eq_sum_restrict G.toSystem hcount hblock hs
 
 /-- A **group of blocks with a common model**: parts of the state of a model, each of which should
 restrict to `model`, a model with `k` states. -/
@@ -337,10 +340,10 @@ theorem isUnit_model_of_groupCheck (G : RatLTI n m p) {groups : List (BlockGroup
   obtain ⟨b, hb⟩ := List.exists_mem_of_ne_nil g.parts hne
   obtain ⟨hcount, hblock⟩ := of_blockCheck h.1
   have hunit : IsUnit (s • (1 : Matrix (Fin b.length) (Fin b.length) ℂ) -
-      (G.toSystem.restrict b).A.map (algebraMap ℝ ℂ)) :=
+      (Cslib.ForMathlib.LTISystem.restrict G.toSystem b).A.map (algebraMap ℝ ℂ)) :=
     (isUnit_iff_isUnit_det _).2
       (isUnit_det_of_right_inverse
-        (G.toSystem.block_intertwine hcount hblock hs (List.mem_flatMap.2 ⟨g, hg, hb⟩)).2)
+        (block_intertwine G.toSystem hcount hblock hs (List.mem_flatMap.2 ⟨g, hg, hb⟩)).2)
   rw [← toSystem_restrict] at hunit
   simp only [List.all_eq_true, Bool.and_eq_true, beq_iff_eq] at h
   obtain ⟨⟨⟨⟨hk, hA⟩, -⟩, -⟩, -⟩ := h.2 g hg b hb

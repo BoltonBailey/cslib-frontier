@@ -16,12 +16,13 @@ public import Mathlib.Data.Nat.Log
 
 ## Main results
 
-* `Int.abs_lt_two_pow_log_succ`: a natural magnitude bound supplies enough binary digits.
+* `Cslib.ForMathlib.Int.abs_lt_two_pow_log_succ`: a natural magnitude bound supplies enough binary
+  digits.
 -/
 
 public section
 
-namespace Int
+namespace Cslib.ForMathlib.Int
 
 /-- An integer bounded in magnitude by `U` has magnitude below `2^(log₂ U+1)`, including
 `U = 0`. This is the scalar consequence of `Nat.lt_pow_succ_log_self`. -/
@@ -31,4 +32,4 @@ theorem abs_lt_two_pow_log_succ {U : ℕ} (x : ℤ) (hx : |x| ≤ U) :
   have hcast : (U : ℤ) < 2 ^ (Nat.log 2 U + 1) := by exact_mod_cast h
   exact hx.trans_lt hcast
 
-end Int
+end Cslib.ForMathlib.Int

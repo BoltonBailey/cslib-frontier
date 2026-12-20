@@ -61,6 +61,7 @@ public section
 namespace Cslib.Crypto.QRUOV.SLI
 
 open Matrix Module Polynomial
+open Cslib.ForMathlib.Algebra (mulForm_toMatrix_apply)
 
 /-- The primality premise for the QR-UOV base field of order 127. -/
 instance : Fact (Nat.Prime 127) := ⟨by decide⟩
@@ -139,10 +140,11 @@ theorem coeffZero_ne_zero : coeffZero ≠ 0 := by
 
 /-- The multiplication Gram matrix obtained from the coefficient-zero functional. -/
 noncomputable def symmetrizer : Matrix (Fin 3) (Fin 3) BaseField :=
-  (Algebra.mulForm coeffZero).toMatrix basis
+  (Cslib.ForMathlib.Algebra.mulForm coeffZero).toMatrix basis
 
-/-- Unfolding equation connecting `symmetrizer` to `Algebra.mulForm`. -/
-theorem symmetrizer_eq_toMatrix : symmetrizer = (Algebra.mulForm coeffZero).toMatrix basis := by
+/-- Unfolding equation connecting `symmetrizer` to `Cslib.ForMathlib.Algebra.mulForm`. -/
+theorem symmetrizer_eq_toMatrix :
+    symmetrizer = (Cslib.ForMathlib.Algebra.mulForm coeffZero).toMatrix basis := by
   rfl
 
 /-- The defining quotient relation is `x³ = x + 1`. -/
@@ -181,23 +183,23 @@ theorem symmetrizer_eq : symmetrizer = !![1, 0, 0; 0, 0, 1; 0, 1, 0] := by
   have h4 : coeffZero (AdjoinRoot.root modulus ^ 4) = 0 := by
     rw [root_quartic, map_add, h2, h1, add_zero]
   ext i j
-  rw [symmetrizer_eq_toMatrix, Algebra.mulForm_toMatrix_apply, basis_apply, basis_apply, ← pow_add]
+  rw [symmetrizer_eq_toMatrix, mulForm_toMatrix_apply, basis_apply, basis_apply, ← pow_add]
   fin_cases i <;> fin_cases j <;> simp [h0, h1, h2, h3, h4]
 
 /-- The source's symmetrizer is invertible. -/
 theorem isUnit_symmetrizer : IsUnit symmetrizer :=
-  Algebra.isUnit_mulForm_toMatrix basis coeffZero_ne_zero
+  Cslib.ForMathlib.Algebra.isUnit_mulForm_toMatrix basis coeffZero_ne_zero
 
 /-- The source's symmetrizer makes every regular-representation matrix symmetric. -/
 theorem symmetrizer_mul_leftMulMatrix_isSymm (g : Extension) :
     (symmetrizer * Algebra.leftMulMatrix basis g).IsSymm :=
-  Algebra.mulForm_toMatrix_mul_leftMulMatrix_isSymm basis coeffZero g
+  Cslib.ForMathlib.Algebra.mulForm_toMatrix_mul_leftMulMatrix_isSymm basis coeffZero g
 
 /-- The specialized transpose-intertwining identity. -/
 theorem transpose_leftMulMatrix_mul_symmetrizer (g : Extension) :
     (Algebra.leftMulMatrix basis g)ᵀ * symmetrizer =
       symmetrizer * Algebra.leftMulMatrix basis g :=
-  Algebra.transpose_leftMulMatrix_mul_mulForm_toMatrix basis coeffZero g
+  Cslib.ForMathlib.Algebra.transpose_leftMulMatrix_mul_mulForm_toMatrix basis coeffZero g
 
 /-- Multiplication by the quotient generator has the expected column-oriented regular
 representation matrix: column `j` contains the coordinates of `x * basis j`. -/

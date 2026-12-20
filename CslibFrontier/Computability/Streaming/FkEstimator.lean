@@ -32,7 +32,8 @@ occurrences of the item `a_p` at positions `q ≥ p` (`Cslib.Streaming.suffixCou
 of each item telescopes, so `𝔼 X = F_k` (`Cslib.Streaming.expect_fkBasicEstimate`). By
 `a ^ k - b ^ k ≤ (a - b) k a ^ (k - 1)` (`Nat.succ_pow_sub_pow_le`),
 `𝔼 X² ≤ k F₁ F_{2k-1}` (`Cslib.Streaming.expect_fkBasicEstimate_sq_le`), and the power-sum
-inequality `F₁ F_{2k-1} ≤ n ^ (1 - 1/k) F_k²` of the source (`Finset.sum_mul_sum_pow_le`, raised to
+inequality `F₁ F_{2k-1} ≤ n ^ (1 - 1/k) F_k²` of the source
+(`Cslib.ForMathlib.Finset.sum_mul_sum_pow_le`, raised to
 the `k`-th power: `Cslib.Streaming.length_mul_freqMoment_pow_le`) bounds the variance by
 `k n ^ (1 - 1/k) F_k²`.
 
@@ -95,6 +96,7 @@ public section
 namespace Cslib.Streaming
 
 open Finset Probability
+open Cslib.ForMathlib.Finset (sum_mul_sum_pow_le)
 open scoped BigOperators
 
 variable {α : Type*} [DecidableEq α]
@@ -194,7 +196,7 @@ the `k`-th power, with `k = j + 1`. -/
 theorem length_mul_freqMoment_pow_le (j : ℕ) (s : List α) :
     (s.length * freqMoment (2 * j + 1) s) ^ (j + 1) ≤
       s.toFinset.card ^ j * freqMoment (j + 1) s ^ (2 * (j + 1)) := by
-  have h := Finset.sum_mul_sum_pow_le s.toFinset (c := fun a => s.count a)
+  have h := sum_mul_sum_pow_le s.toFinset (c := fun a => s.count a)
     (fun _ _ => Nat.zero_le _) j
   simp only [Nat.cast_id, List.sum_toFinset_count_eq_length] at h
   exact h

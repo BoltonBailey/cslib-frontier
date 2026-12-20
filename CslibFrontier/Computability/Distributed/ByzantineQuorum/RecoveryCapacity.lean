@@ -72,6 +72,7 @@ public section
 namespace Cslib.Distributed.ByzantineQuorum
 
 open Finset
+open Cslib.ForMathlib.Finset (exists_card_eq_load_le_iff)
 open scoped BigOperators
 
 /-- The released votes of one identity, grouped by incarnations. Each entry of `recoveredVotes`

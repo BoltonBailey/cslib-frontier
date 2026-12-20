@@ -702,6 +702,12 @@ end Cslib.Foundations.Analysis.Convex.ExtensionComplexityLowerBoundsTests
 namespace CslibFrontierTests.ExtendedFormulationFacet
 
 open Matrix Set Cslib.Polyhedra
+open Cslib.ForMathlib (HasPolytopeExtension extensionComplexity_le_iff_hasExtendedFormulation
+  hasPolytopeExtension_of_affineImage hasPolytopeExtension_of_linearImage
+  hasPolytopeExtension_iff_exists_linearImage hasPolytopeExtension_of_nonnegRank_slackMatrix_le
+  hasExtendedFormulation_iff_hasPolytopeExtension_of_isPolytope
+  hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le
+  hasExtendedFormulation_iff_hasPolytopeExtension_iff_nonnegRank_le_of_nontrivial)
 
 private abbrev unitA : Matrix (Fin 2) (Fin 1) ℝ := !![1; -1]
 private abbrev unitb : Fin 2 → ℝ := ![1, 0]
@@ -887,8 +893,8 @@ private theorem hexagon_hasPolytopeExtension_five : HasPolytopeExtension hexagon
         E, F, g] at r0 r1 r2 r3 r4
       fin_cases i <;>
         norm_num [mulVec, dotProduct, Fin.sum_univ_two, hexA, hexb] <;> linarith
-  exact (HasExtendedFormulation.hasPolytopeExtension_of_isPolytope hexagon_isPolytope
-    ⟨1, 0, E, F, g, 0, 0, 0, hEF⟩)
+  exact Cslib.ForMathlib.HasExtendedFormulation.hasPolytopeExtension_of_isPolytope
+    hexagon_isPolytope ⟨1, 0, E, F, g, 0, 0, 0, hEF⟩
 
 /-- Boundary `dim = 0` and empty witnesses: both `{0}` and `∅` violate `1 ≤ affineDim` and
 `Nontrivial`, while still satisfying `(iii) ⇔ (ii)` at `r = 0`. -/
@@ -914,8 +920,10 @@ private theorem boundary_zero_dim :
       have h0 : (0 : ℝ) = 1 := by
         simpa only [Pi.zero_apply, Pi.one_apply] using congrFun h 0
       exact zero_ne_one h0⟩
-  exact ⟨hdim0, by omega, hsingEF.hasPolytopeExtension_of_isPolytope hsingP, hsingEF,
-    hempEF.hasPolytopeExtension_of_isPolytope hempP⟩
+  exact ⟨hdim0, by omega,
+    Cslib.ForMathlib.HasExtendedFormulation.hasPolytopeExtension_of_isPolytope hsingP hsingEF,
+    hsingEF,
+    Cslib.ForMathlib.HasExtendedFormulation.hasPolytopeExtension_of_isPolytope hempP hempEF⟩
 
 /-- Linear-projection witness: projecting `[0, 1]` via negation preserves its `2`-facet polytope
 extension via `hasPolytopeExtension_of_linearImage`. -/
@@ -973,7 +981,7 @@ private theorem concrete_facet_api_checks :
     (IsPolytope.ncard_facets_le_of_ineq_eq hunitP L_ineq Set.finite_empty hunitEq).trans
       ((Finset.card_image_le).trans_eq (Finset.card_fin 2))
   have hEF3 : HasExtendedFormulation unitInterval 3 :=
-    unitInterval_theorem3_two.1.of_le (by decide)
+    Cslib.ForMathlib.HasExtendedFormulation.of_le (by decide) unitInterval_theorem3_two.1
   have hPE_aff : HasPolytopeExtension ((- ·) '' unitInterval) 2 :=
     hasPolytopeExtension_of_affineImage hunitP (-LinearMap.id : _ →ₗ[ℝ] _).toAffineMap rfl hncard
   have hPE3 : HasPolytopeExtension unitInterval 3 := by

@@ -45,6 +45,7 @@ public section
 namespace Cslib.Distributed.RingElection
 
 open Cslib
+open Cslib.ForMathlib.Fin (ofNat_add_ofNat ofNat_add_one)
 
 /-! ### Canonical wave execution across passive relays and active nodes -/
 
@@ -58,7 +59,7 @@ private theorem arc_point_inj {n : ℕ} [NeZero n] {A : Finset (Fin n)}
   have key : ∀ {p₁ p₂ : Fin n} {k₁ k₂ : ℕ}, p₁ ∈ A → p₂ ∈ A → k₂ < arcLen A p₂ → k₁ < k₂ →
       p₁ + Fin.ofNat n k₁ ≠ p₂ + Fin.ofNat n k₂ := by
     intro p₁ p₂ k₁ k₂ hp₁ hp₂ hk₂ hlt heq
-    rw [← Nat.sub_add_cancel hlt.le, ← Fin.ofNat_add_ofNat, ← add_assoc] at heq
+    rw [← Nat.sub_add_cancel hlt.le, ← ofNat_add_ofNat, ← add_assoc] at heq
     exact (arcLen_bounds_and_mem hp₂).2.2.2 (k₂ - k₁) (by omega) (by omega)
       (add_right_cancel heq ▸ hp₁)
   rcases lt_trichotomy k₁ k₂ with hlt | rfl | hgt
@@ -103,7 +104,7 @@ private theorem mtr_wave_relay {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
     have hlast (p) (hp : p ∈ A) : p + Fin.ofNat n (prog p) + 1 = p + Fin.ofNat n (arcLen A p) := by
       have hp_eq := le_antisymm (hprog_le p hp)
         (Nat.sub_eq_zero_iff_le.mp (Finset.sum_eq_zero_iff.mp hrem p hp))
-      rw [add_assoc, hp_eq, Fin.ofNat_add_one, Nat.sub_add_cancel (arcLen_bounds_and_mem hp).1]
+      rw [add_assoc, hp_eq, ofNat_add_one, Nat.sub_add_cancel (arcLen_bounds_and_mem hp).1]
     refine ⟨[], cfg, LTS.MTr.refl, rfl, hnode, fun e => ?_⟩
     split_ifs with heA
     · have hpA := prevActive_mem ⟨e + 1, heA⟩ (e + 1)
@@ -117,7 +118,7 @@ private theorem mtr_wave_relay {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
     replace hp : prog p + 1 < arcLen A p := by omega
     let t := p + Fin.ofNat n (prog p + 1)
     have ht_pred : t - 1 = p + Fin.ofNat n (prog p) := by
-      simp only [t, ← Fin.ofNat_add_one, ← add_assoc, add_sub_cancel_right]
+      simp only [t, ← ofNat_add_one, ← add_assoc, add_sub_cancel_right]
     have hchan_pred : cfg.chan (t - 1) = [payload p] := by rw [ht_pred, hchan_at p hpA]
     have hnode_t : cfg.node t = .relay :=
       (congrFun hnode t).trans (hnode₀ t ((arcLen_bounds_and_mem hpA).2.2.2 _ (by omega) hp))

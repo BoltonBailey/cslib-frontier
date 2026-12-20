@@ -21,15 +21,16 @@ Theorem 2.1]:
 
   `(∑ cᵢ) (∑ cᵢ ^ (2 k - 1)) ≤ n ^ (1 - 1 / k) (∑ cᵢ ^ k) ^ 2`.
 
-`Finset.sum_mul_sum_pow_le` states it raised to the `k`-th power, which avoids real exponents, with
-`k + 1` in place of `k`. The proof is the source's: with `M = max cᵢ`, `M ^ k ≤ ∑ cᵢ ^ k` and
-`∑ cᵢ ^ (2 k - 1) ≤ M ^ (k - 1) ∑ cᵢ ^ k`, while `(∑ cᵢ) ^ k ≤ n ^ (k - 1) ∑ cᵢ ^ k` is the power
-mean inequality `pow_sum_le_card_mul_sum_pow`. The source notes that `c₁ = n ^ (1 / k)`,
-`c₂ = ⋯ = cₙ = 1` shows the inequality is tight up to a constant factor.
+`Cslib.ForMathlib.Finset.sum_mul_sum_pow_le` states it raised to the `k`-th power, which avoids
+real exponents, with `k + 1` in place of `k`. The proof is the source's: with `M = max cᵢ`,
+`M ^ k ≤ ∑ cᵢ ^ k` and `∑ cᵢ ^ (2 k - 1) ≤ M ^ (k - 1) ∑ cᵢ ^ k`, while
+`(∑ cᵢ) ^ k ≤ n ^ (k - 1) ∑ cᵢ ^ k` is the power mean inequality `pow_sum_le_card_mul_sum_pow`. The
+source notes that `c₁ = n ^ (1 / k)`, `c₂ = ⋯ = cₙ = 1` shows the inequality is tight up to a
+constant factor.
 
 ## Main results
 
-* `Finset.sum_mul_sum_pow_le`: `((∑ cᵢ) (∑ cᵢ ^ (2 k + 1))) ^ (k + 1) ≤
+* `Cslib.ForMathlib.Finset.sum_mul_sum_pow_le`: `((∑ cᵢ) (∑ cᵢ ^ (2 k + 1))) ^ (k + 1) ≤
   n ^ k (∑ cᵢ ^ (k + 1)) ^ (2 (k + 1))`.
 
 ## References
@@ -40,7 +41,9 @@ mean inequality `pow_sum_le_card_mul_sum_pow`. The source notes that `c₁ = n ^
 
 public section
 
-namespace Finset
+open Finset
+
+namespace Cslib.ForMathlib.Finset
 
 variable {ι α : Type*} [CommSemiring α] [LinearOrder α] [IsStrictOrderedRing α] [ExistsAddOfLE α]
 
@@ -83,4 +86,4 @@ theorem sum_mul_sum_pow_le (s : Finset ι) {c : ι → α} (hc : ∀ i ∈ s, 0 
         by gcongr
     _ = #s ^ k * (∑ i ∈ s, c i ^ (k + 1)) ^ (2 * (k + 1)) := by ring
 
-end Finset
+end Cslib.ForMathlib.Finset

@@ -168,7 +168,7 @@ end CslibFrontierTests.PrimeCofactor
 
 namespace CslibFrontierTests.PrimeCollisionWindow
 
-open Nat
+open Nat Cslib.ForMathlib.Nat
 
 example : closedPrimes 3 7 = {3, 5, 7} := by decide
 example : closedPrimes 7 14 = {7, 11, 13} := by decide

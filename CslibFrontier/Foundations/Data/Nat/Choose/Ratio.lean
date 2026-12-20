@@ -20,14 +20,14 @@ import Mathlib.Tactic.Positivity
 
 Raising `t` by `k` above half of an `n`-set lowers the binomial coefficient by at least the factor
 `((n - t) / t) ^ k`, hence by `(2 (n - t) / n) ^ k`
-(`Nat.choose_add_le_choose_mul_div_pow`). This is the corrected form of Exercise 13.3(a) of the
-Arora–Barak web draft, which the draft's counting for Håstad's switching lemma (Lemma 13.2)
-needs. It is the real-valued reading of `Nat.choose_sub_mul_pow_le`, which bounds the same ratio
-by the slightly stronger `((n - t) / (t + 1)) ^ k`.
+(`Cslib.ForMathlib.Nat.choose_add_le_choose_mul_div_pow`). This is the corrected form of Exercise
+13.3(a) of the Arora–Barak web draft, which the draft's counting for Håstad's switching lemma
+(Lemma 13.2) needs. It is the real-valued reading of `Nat.choose_sub_mul_pow_le`, which bounds the
+same ratio by the slightly stronger `((n - t) / (t + 1)) ^ k`.
 
 ## Main results
 
-* `Nat.choose_add_le_choose_mul_div_pow`: Arora–Barak, Exercise 13.3(a), corrected.
+* `Cslib.ForMathlib.Nat.choose_add_le_choose_mul_div_pow`: Arora–Barak, Exercise 13.3(a), corrected.
 
 ## References
 
@@ -41,7 +41,8 @@ public section
 prints `C(n, t + k) ≤ C(n, t) (n / (n - t)) ^ k` for `t > n / 2`, which is true but too weak for
 the proof of Lemma 13.2. The bound that proof needs is, for `n / 2 < t ≤ n`,
 `C(n, t + k) ≤ C(n, t) ((n - t) / t) ^ k ≤ C(n, t) (2 (n - t) / n) ^ k`. -/
-theorem Nat.choose_add_le_choose_mul_div_pow {n t k : ℕ} (ht : n < 2 * t) (htn : t ≤ n) :
+theorem Cslib.ForMathlib.Nat.choose_add_le_choose_mul_div_pow {n t k : ℕ}
+    (ht : n < 2 * t) (htn : t ≤ n) :
     (n.choose (t + k) : ℝ) ≤ n.choose t * (((n - t : ℕ) : ℝ) / t) ^ k ∧
       (n.choose t : ℝ) * (((n - t : ℕ) : ℝ) / t) ^ k ≤
         n.choose t * (2 * ((n - t : ℕ) : ℝ) / n) ^ k := by

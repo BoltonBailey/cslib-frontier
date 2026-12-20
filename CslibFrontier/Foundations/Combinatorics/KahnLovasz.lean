@@ -40,16 +40,16 @@ hypotheses.
 
 ## Main definitions
 
-* `SimpleGraph.isPerfectMatchingEquivInvolution`: equivalence between perfect matchings of `G` and
-  fixed-point-free involutions of `V` along the edges of `G` (characterized by
-  `SimpleGraph.isPerfectMatchingEquivInvolution_apply_eq_iff`).
+* `Cslib.ForMathlib.SimpleGraph.isPerfectMatchingEquivInvolution`: equivalence between perfect
+  matchings of `G` and fixed-point-free involutions of `V` along the edges of `G` (characterized by
+  `Cslib.ForMathlib.SimpleGraph.isPerfectMatchingEquivInvolution_apply_eq_iff`).
 
 ## Main results
 
-* `SimpleGraph.sq_card_isPerfectMatching_le_permanent_adjMatrix`: the square of the number of
-  perfect matchings of `G` is at most the permanent of its adjacency matrix.
-* `SimpleGraph.card_isPerfectMatching_le_prod_factorial_rpow`: the Kahn–Lovász / Alon–Friedland
-  upper bound `M(G) ≤ ∏ v, (G.degree v)! ^ (1 / (2 * G.degree v))`.
+* `Cslib.ForMathlib.SimpleGraph.sq_card_isPerfectMatching_le_permanent_adjMatrix`: the square of
+  the number of perfect matchings of `G` is at most the permanent of its adjacency matrix.
+* `Cslib.ForMathlib.SimpleGraph.card_isPerfectMatching_le_prod_factorial_rpow`: the Kahn–Lovász /
+  Alon–Friedland upper bound `M(G) ≤ ∏ v, (G.degree v)! ^ (1 / (2 * G.degree v))`.
 
 ## References
 
@@ -60,9 +60,9 @@ hypotheses.
 
 public section
 
-open Equiv Finset
+open Equiv Finset SimpleGraph
 
-namespace SimpleGraph
+namespace Cslib.ForMathlib.SimpleGraph
 
 variable {V : Type*}
 
@@ -534,4 +534,4 @@ theorem card_isPerfectMatching_le_prod_factorial_rpow [Fintype V]
     Finset.prod_nonneg fun v _ => Real.rpow_nonneg (Nat.cast_nonneg _) _
   exact le_of_sq_le_sq hsq hnonneg
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

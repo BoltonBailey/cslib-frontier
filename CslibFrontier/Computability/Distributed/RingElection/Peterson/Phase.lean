@@ -115,7 +115,7 @@ private theorem backLen_nextActive_eq {n : ℕ} [NeZero n] {A : Finset (Fin n)} 
   refine arcLen_eq_of_isFirst hnq hd1 ?_ fun k hk1 hk2 => ?_
   · rwa [nextActive, neg_add_rev, add_right_comm, neg_add_cancel, zero_add, mem_neg_image_iff]
   · have hcast : Fin.ofNat n (arcLen A p) = Fin.ofNat n (arcLen A p - k) + Fin.ofNat n k := by
-      rw [Fin.ofNat_add_ofNat, Nat.sub_add_cancel hk2.le]
+      rw [Cslib.ForMathlib.Fin.ofNat_add_ofNat, Nat.sub_add_cancel hk2.le]
     have heq : -nextActive A p + Fin.ofNat n k = -(p + Fin.ofNat n (arcLen A p - k)) := by
       rw [nextActive, hcast]
       abel
@@ -178,7 +178,7 @@ theorem prevActive_ne_self_of_two_le_card {n : ℕ} [NeZero n] {A : Finset (Fin 
       exact hfalse hd_mem
   intro heq
   have hEq : backLen A q = n :=
-    (Fin.ofNat_eq_zero_iff_of_pos_le hbl.1 hbl.2.le).mp (sub_eq_self.mp heq)
+    (Cslib.ForMathlib.Fin.ofNat_eq_zero_iff_of_pos_le hbl.1 hbl.2.le).mp (sub_eq_self.mp heq)
   omega
 
 /-- Surviving active nodes after a two-hop comparison phase on active set `A` with temporary

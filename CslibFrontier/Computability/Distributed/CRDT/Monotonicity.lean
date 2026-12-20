@@ -91,7 +91,7 @@ remain open under #7502.
 
 ## Main results
 
-* `Monotone.semilatticeCoordinationFreeConsistent` and
+* `Cslib.Distributed.CRDT.semilatticeCoordinationFreeConsistent_of_monotone` and
   `Cslib.Distributed.CRDT.semilatticeCoordinationFreeConsistent_iff_monotone`: monotonicity implies
   `SemilatticeCoordinationFreeConsistent P emit` over `[Nonempty P]`, and is equivalent to it over
   `[Nontrivial P]`.
@@ -100,7 +100,7 @@ remain open under #7502.
 * `Cslib.Distributed.CRDT.semilatticeCoordinationFreeConsistent_of_subsingleton`: on
   `[Subsingleton P]`, `SemilatticeCoordinationFreeConsistent P emit` holds unconditionally, showing
   `[Nontrivial P]` is necessary.
-* `Monotone.semilatticeObservableConsistent` and
+* `Cslib.Distributed.CRDT.semilatticeObservableConsistent_of_monotone` and
   `Cslib.Distributed.CRDT.semilatticeObservableConsistent_iff_monotone`: monotonicity implies
   `SemilatticeObservableConsistent P q` over `[Nonempty P]`, and is equivalent to it over
   `[Nontrivial P]`.
@@ -258,7 +258,7 @@ private theorem foldl_gossipEmitStep_emitted_sub_of_monotone {emit : S → Finse
 
 /-- Every monotone query `emit : S → Finset Fact` is coordination-free consistent over any
 nonempty finite replica set `P`. -/
-theorem _root_.Monotone.semilatticeCoordinationFreeConsistent [Nonempty P]
+theorem semilatticeCoordinationFreeConsistent_of_monotone [Nonempty P]
     {emit : S → Finset Fact} (hmono : Monotone emit) :
     SemilatticeCoordinationFreeConsistent P emit := fun cfg hops p =>
   foldl_gossipEmitStep_emitted_sub_of_monotone hmono
@@ -276,7 +276,7 @@ theorem _root_.Monotone.semilatticeCoordinationFreeConsistent [Nonempty P]
 theorem semilatticeCoordinationFreeConsistent_iff_monotone [Nontrivial P]
     {emit : S → Finset Fact} :
     SemilatticeCoordinationFreeConsistent P emit ↔ Monotone emit := by
-  refine ⟨fun hcfc s₁ s₂ hs f hf => ?_, Monotone.semilatticeCoordinationFreeConsistent⟩
+  refine ⟨fun hcfc s₁ s₂ hs f hf => ?_, semilatticeCoordinationFreeConsistent_of_monotone⟩
   obtain ⟨p₁, _, hp₁₂⟩ := exists_pair_ne P
   -- Split-brain partition: `p₁` holds `s₁` while every peer `q ≠ p₁` (including `p₂`) holds `s₂`.
   exact globalMergedState_splitBrain hp₁₂ hs ▸
@@ -310,7 +310,7 @@ theorem emitted_eq_global_of_monotone [Nonempty P] {emit : S → Finset Fact}
       (Finset.sup'_le _ _ fun src _ => foldl_hops_achieves_pairs emit
         (initIrrevocableState emit cfg) hops src dst (hcovers src dst))
   refine ⟨hrep_eq p, Finset.Subset.antisymm
-    (hmono.semilatticeCoordinationFreeConsistent cfg hops p) ?_⟩
+    (semilatticeCoordinationFreeConsistent_of_monotone hmono cfg hops p) ?_⟩
   have hlast : ∀ (l : List (P × P)) (st : IrrevocableReplicaState P S Fact),
       (∃ src, (src, p) ∈ l) →
       emit ((l.foldl (gossipEmitStep emit) st).replica p) ⊆
@@ -372,7 +372,7 @@ def SemilatticeObservableConsistent (P : Type*) [Fintype P] [DecidableEq P] [Non
 
 /-- Every monotone observation `q : S → Out` is observable-consistent over any nonempty finite
 replica set `P`. -/
-theorem _root_.Monotone.semilatticeObservableConsistent {P S Out : Type*}
+theorem semilatticeObservableConsistent_of_monotone {P S Out : Type*}
     [Fintype P] [DecidableEq P] [Nonempty P] [SemilatticeSup S] [Preorder Out]
     {q : S → Out} (hmono : Monotone q) :
     SemilatticeObservableConsistent P q := fun cfg hops p =>
@@ -386,7 +386,7 @@ theorem semilatticeObservableConsistent_iff_monotone {P S Out : Type*}
     [Fintype P] [DecidableEq P] [Nontrivial P] [SemilatticeSup S] [Preorder Out]
     {q : S → Out} :
     SemilatticeObservableConsistent P q ↔ Monotone q := by
-  refine ⟨fun hobs s₁ s₂ hs => ?_, Monotone.semilatticeObservableConsistent⟩
+  refine ⟨fun hobs s₁ s₂ hs => ?_, semilatticeObservableConsistent_of_monotone⟩
   obtain ⟨p₁, _, hp₁₂⟩ := exists_pair_ne P
   simpa [gossipReplicaStates, globalMergedState_splitBrain hp₁₂ hs] using
     hobs (fun r => if r = p₁ then s₁ else s₂) [] p₁
@@ -425,7 +425,7 @@ theorem semilatticeCoordinationFreeConsistent_gcounterThreshold
     (P : Type*) [Fintype P] [DecidableEq P] [Nonempty P]
     {Q : Type*} [Fintype Q] (k : ℕ) :
     SemilatticeCoordinationFreeConsistent P (gcounterThresholdEmit (Q := Q) k) :=
-  (monotone_gcounterThresholdEmit k).semilatticeCoordinationFreeConsistent
+  semilatticeCoordinationFreeConsistent_of_monotone (monotone_gcounterThresholdEmit k)
 
 theorem monotone_gcounterThresholdBool {Q : Type*} [Fintype Q] (k : ℕ) :
     Monotone (gcounterThresholdBool (Q := Q) k) := fun _ _ hc => by
@@ -436,7 +436,7 @@ theorem semilatticeObservableConsistent_gcounterThresholdBool
     (P : Type*) [Fintype P] [DecidableEq P] [Nonempty P]
     {Q : Type*} [Fintype Q] (k : ℕ) :
     SemilatticeObservableConsistent P (gcounterThresholdBool (Q := Q) k) :=
-  (monotone_gcounterThresholdBool k).semilatticeObservableConsistent
+  semilatticeObservableConsistent_of_monotone (monotone_gcounterThresholdBool k)
 
 theorem monotone_gsetMemEmit {α : Type*} [DecidableEq α] (x : α) :
     Monotone (gsetMemEmit x) := fun s₁ _ hs _ hu => by
@@ -447,7 +447,7 @@ theorem semilatticeCoordinationFreeConsistent_gsetMem
     (P : Type*) [Fintype P] [DecidableEq P] [Nonempty P]
     {α : Type*} [DecidableEq α] (x : α) :
     SemilatticeCoordinationFreeConsistent P (gsetMemEmit x) :=
-  (monotone_gsetMemEmit x).semilatticeCoordinationFreeConsistent
+  semilatticeCoordinationFreeConsistent_of_monotone (monotone_gsetMemEmit x)
 
 theorem monotone_gsetFilterImage {α β : Type*} [DecidableEq β] (pred : α → Bool) (f : α → β) :
     Monotone (gsetFilterImage pred f) :=
@@ -457,7 +457,7 @@ theorem semilatticeCoordinationFreeConsistent_gsetFilterImage
     (P : Type*) [Fintype P] [DecidableEq P] [Nonempty P]
     {α β : Type*} [DecidableEq α] [DecidableEq β] (pred : α → Bool) (f : α → β) :
     SemilatticeCoordinationFreeConsistent P (gsetFilterImage pred f) :=
-  (monotone_gsetFilterImage pred f).semilatticeCoordinationFreeConsistent
+  semilatticeCoordinationFreeConsistent_of_monotone (monotone_gsetFilterImage pred f)
 
 /-! ### Negative Non-Monotone CRDT Query Instantiations (Split-Brain Retractions) -/
 

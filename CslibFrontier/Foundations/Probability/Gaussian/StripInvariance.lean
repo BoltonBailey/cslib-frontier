@@ -29,14 +29,14 @@ definite-`Θ` non-vanishing dichotomy, pp. 19–20) and the line-Taylor bounds o
 `QL.P04.State.Smooth` and `QL.P04.Prelim.Average`):
 
 1. **Gaussian quadratic exponential moments (Lemma 4.8 proof, p. 20):**
-   - `ProbabilityTheory.integral_exp_mul_norm_sq_multivariateGaussian_le`: for `S.PosSemidef` and
-     `2 * c * S.trace < 1`, `∫ x, exp (c * ‖x‖²) ∂multivariateGaussian 0 S ≤
+   - `Cslib.ForMathlib.ProbabilityTheory.integral_exp_mul_norm_sq_multivariateGaussian_le`: for
+     `S.PosSemidef` and `2 * c * S.trace < 1`, `∫ x, exp (c * ‖x‖²) ∂multivariateGaussian 0 S ≤
      (√(1 - 2 * c * S.trace))⁻¹` (reusing `ProbabilityTheory.integrable_exp_mul_sq_gaussianReal`
      and `ProbabilityTheory.integral_exp_mul_sq_gaussianReal` from
      `CslibFrontier.Foundations.Probability.Gaussian.ExpSq`).
 2. **Strip analyticity and Section 7.3 Taylor bounds (Lemma 4.8, p. 19; Section 7.3, p. 32):**
-   - `ProbabilityTheory.HasStripExtension`: functions `a : E → ℝ` bounded by `C` extending
-     holomorphically along every unit line `x + ξ • v` to a strip strictly containing
+   - `Cslib.ForMathlib.ProbabilityTheory.HasStripExtension`: functions `a : E → ℝ` bounded by `C`
+     extending holomorphically along every unit line `x + ξ • v` to a strip strictly containing
      `{|ξ.im| ≤ r}` with modulus at most `C`.
    - Consequences: line smoothness (`HasStripExtension.contDiff_line`), Cauchy derivative bounds
      (`HasStripExtension.abs_iteratedDeriv_line_le`), line Taylor remainders
@@ -46,31 +46,34 @@ definite-`Θ` non-vanishing dichotomy, pp. 19–20) and the line-Taylor bounds o
      `HasStripExtension.abs_second_deriv_le_of_oscillation`, Proposition 7.13(a)), and the
      grid-point mean-value bound (`HasStripExtension.exists_grid_deriv_ge`, Lemma 7.12(b)).
 3. **Equation (4.1) and the two-invariance dichotomy (p. 20):**
-   - `ProbabilityTheory.half_second_deriv_eq_trace_of_firstOrderExpansion`: equation (4.1),
-     `(1 / 2) ∂_v² a(0) = κ_val * tr(Θ vᵀ v)` whenever `a x = B (κ_val • (xᵀ x))` and `B` admits a
-     first-order PSD expansion with operator `Θ`.
-   - `ProbabilityTheory.two_invariance_dichotomy`: uniting almost-periodicity along a unit
-     direction `v` with equation (4.1) and `±τ`-definiteness yields `κ_val * τ ≤ (1 + C) * √ε / r²`.
+   - `Cslib.ForMathlib.ProbabilityTheory.half_second_deriv_eq_trace_of_firstOrderExpansion`:
+     equation (4.1), `(1 / 2) ∂_v² a(0) = κ_val * tr(Θ vᵀ v)` whenever
+     `a x = B (κ_val • (xᵀ x))` and `B` admits a first-order PSD expansion with operator `Θ`.
+   - `Cslib.ForMathlib.ProbabilityTheory.two_invariance_dichotomy`: uniting almost-periodicity
+     along a unit direction `v` with equation (4.1) and `±τ`-definiteness yields
+     `κ_val * τ ≤ (1 + C) * √ε / r²`.
 
 ## Main definitions
 
-* `ProbabilityTheory.HasStripExtension`: functions on a real normed space extending holomorphically
-  to a strip of half-width `r` with modulus at most `C` along every unit line.
+* `Cslib.ForMathlib.ProbabilityTheory.HasStripExtension`: functions on a real normed space
+  extending holomorphically to a strip of half-width `r` with modulus at most `C` along every unit
+  line.
 
 ## Main results
 
-* `ProbabilityTheory.integral_exp_mul_norm_sq_multivariateGaussian_le`: multivariate Gaussian
-  quadratic exponential moment bound.
-* `ProbabilityTheory.HasStripExtension.contDiff_line`,
-  `ProbabilityTheory.HasStripExtension.abs_iteratedDeriv_line_le`,
-  `ProbabilityTheory.HasStripExtension.abs_sub_taylor_line_le`,
-  `ProbabilityTheory.HasStripExtension.abs_centralDiff_sub_deriv_le`,
-  `ProbabilityTheory.HasStripExtension.abs_deriv_le_of_oscillation`,
-  `ProbabilityTheory.HasStripExtension.abs_second_deriv_le_of_oscillation`,
-  `ProbabilityTheory.HasStripExtension.exists_grid_deriv_ge`: strip-analyticity and Section 7.3
-  Taylor bounds.
-* `ProbabilityTheory.half_second_deriv_eq_trace_of_firstOrderExpansion`,
-  `ProbabilityTheory.two_invariance_dichotomy`: equation (4.1) and the quantitative dichotomy.
+* `Cslib.ForMathlib.ProbabilityTheory.integral_exp_mul_norm_sq_multivariateGaussian_le`:
+  multivariate Gaussian quadratic exponential moment bound.
+* `Cslib.ForMathlib.ProbabilityTheory.HasStripExtension.contDiff_line`,
+  `Cslib.ForMathlib.ProbabilityTheory.HasStripExtension.abs_iteratedDeriv_line_le`,
+  `Cslib.ForMathlib.ProbabilityTheory.HasStripExtension.abs_sub_taylor_line_le`,
+  `Cslib.ForMathlib.ProbabilityTheory.HasStripExtension.abs_centralDiff_sub_deriv_le`,
+  `Cslib.ForMathlib.ProbabilityTheory.HasStripExtension.abs_deriv_le_of_oscillation`,
+  `Cslib.ForMathlib.ProbabilityTheory.HasStripExtension.abs_second_deriv_le_of_oscillation`,
+  `Cslib.ForMathlib.ProbabilityTheory.HasStripExtension.exists_grid_deriv_ge`: strip-analyticity
+  and Section 7.3 Taylor bounds.
+* `Cslib.ForMathlib.ProbabilityTheory.half_second_deriv_eq_trace_of_firstOrderExpansion`,
+  `Cslib.ForMathlib.ProbabilityTheory.two_invariance_dichotomy`: equation (4.1) and the
+  quantitative dichotomy.
 -/
 
 public section
@@ -80,7 +83,7 @@ noncomputable section
 open MeasureTheory ProbabilityTheory Real Filter Topology Matrix
 open scoped ENNReal NNReal RealInnerProductSpace MatrixOrder Nat
 
-namespace ProbabilityTheory
+namespace Cslib.ForMathlib.ProbabilityTheory
 
 /-! ### Gaussian quadratic exponential moments -/
 
@@ -586,4 +589,4 @@ private example (v : Matrix (Fin 1) (Fin 1) ℝ) :
   rw [one_mul] at h41
   exact ⟨h41, Matrix.trace_mul_transpose_mul_eq_zero_iff (Or.inl Matrix.PosDef.one) v⟩
 
-end ProbabilityTheory
+end Cslib.ForMathlib.ProbabilityTheory

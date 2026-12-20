@@ -30,6 +30,7 @@ public section
 namespace Cslib.CAT0
 
 open Finset
+open Cslib.ForMathlib.WithLp (prod_dist_sq_eq_add)
 
 variable {I H Z : Type*} [Finite I] [NormedAddCommGroup H] [InnerProductSpace ℝ H]
 
@@ -97,7 +98,7 @@ theorem exists_finite_padded_hilbert_coordinates {Y : Type*} [Dist Y]
       dist (p i) (p j) ^ 2 = dist (p i).fst (p j).fst ^ 2 +
         ∑ k, (c * dist (f i k) (f j k)) ^ 2 := by
   obtain ⟨n, c, hc, f, hf⟩ := exists_finite_hilbert_coordinates_of_ne (fun i => (p i).snd) hab
-  exact ⟨n, c, hc, f, fun i j => (WithLp.prod_dist_sq_eq_add _ _).trans
+  exact ⟨n, c, hc, f, fun i j => (prod_dist_sq_eq_add _ _).trans
     (congrArg (dist (p i).fst (p j).fst ^ 2 + ·) (hf i j))⟩
 
 end Cslib.CAT0

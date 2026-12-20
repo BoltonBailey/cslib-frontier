@@ -45,6 +45,7 @@ public section
 namespace Cslib.Distributed.RingElection
 
 open Cslib
+open Cslib.ForMathlib.Fin (ofNat_add_one ofNat_eq_zero_iff_of_pos_le)
 
 /-! ### Single-step channel and leader semantics -/
 
@@ -173,7 +174,7 @@ private theorem crStateInv_step {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
     obtain ⟨hs_lt, htarget_pred⟩ : prog s < crHops uid s ∧ target - 1 = s + Fin.ofNat n (prog s) :=
       by_contra fun hnot => by simp only [hnot, ↓reduceIte] at hcnt_s; omega
     have htarget_eq : target = s + Fin.ofNat n (prog s + 1) := by
-      rw [← sub_add_cancel target 1, htarget_pred, add_assoc, Fin.ofNat_add_one]
+      rw [← sub_add_cancel target 1, htarget_pred, add_assoc, ofNat_add_one]
     let prog' := Function.update prog s (prog s + 1)
     obtain ⟨_, hcr_le, hcr_stop, hcr_pass⟩ := crHops_spec uid s
     have hlt_iff : uid target < uid s ↔ prog s + 1 < crHops uid s := by
@@ -181,7 +182,7 @@ private theorem crStateInv_step {n : ℕ} [NeZero n] {U : Type*} [LinearOrder U]
       · exact iff_of_true (htarget_eq ▸ hcr_pass (prog s + 1) (Nat.succ_pos _) hmore) hmore
       · exact iff_of_false (not_lt_of_ge (htarget_eq ▸ hdone ▸ hcr_stop)) (by omega)
     have hts_iff : target = s ↔ (∀ j, uid j ≤ uid s) ∧ prog s + 1 = crHops uid s := by
-      rw [htarget_eq, add_eq_left, Fin.ofNat_eq_zero_iff_of_pos_le (by omega) (by omega),
+      rw [htarget_eq, add_eq_left, ofNat_eq_zero_iff_of_pos_le (by omega) (by omega),
         ← crHops_eq_n_iff_max huid s]
       omega
     refine ⟨prog', fun x => ?_, fun e x hx => ?_, fun e s' => ?_, fun i => ?_, ?_⟩

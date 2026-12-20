@@ -23,7 +23,8 @@ is complete when both factors are complete.
 
 ## Main results
 
-* `WithLp.prod_dist_sq_eq_add`: squared distances in the binary Euclidean product add.
+* `Cslib.ForMathlib.WithLp.prod_dist_sq_eq_add`: squared distances in the binary Euclidean product
+  add.
 * `Cslib.CompleteCAT0Space.prodLp`: the binary Euclidean product of two complete CAT(0)
   spaces is complete CAT(0).
 -/
@@ -31,7 +32,7 @@ is complete when both factors are complete.
 public section
 
 /-- Squared distances add in the binary Euclidean product. -/
-theorem WithLp.prod_dist_sq_eq_add {Y Z : Type*} [Dist Y] [Dist Z]
+theorem Cslib.ForMathlib.WithLp.prod_dist_sq_eq_add {Y Z : Type*} [Dist Y] [Dist Z]
     (a b : WithLp 2 (Y × Z)) :
     dist a b ^ 2 = dist a.fst b.fst ^ 2 + dist a.snd b.snd ^ 2 := by
   rw [WithLp.prod_dist_eq_add (by norm_num)]
@@ -40,12 +41,14 @@ theorem WithLp.prod_dist_sq_eq_add {Y Z : Type*} [Dist Y] [Dist Z]
 
 namespace Cslib
 
+open Cslib.ForMathlib.WithLp (prod_dist_sq_eq_add)
+
 /-- The binary Euclidean product of two complete CAT(0) spaces is complete CAT(0). -/
 instance CompleteCAT0Space.prodLp {Y Z : Type*} [MetricSpace Y] [MetricSpace Z]
     [CompleteCAT0Space Y] [CompleteCAT0Space Z] : CompleteCAT0Space (WithLp 2 (Y × Z)) where
   exists_mid x v := by
     refine ⟨WithLp.toLp 2 (CAT0.mid x.fst v.fst, CAT0.mid x.snd v.snd), fun z => ?_⟩
-    simp only [WithLp.prod_dist_sq_eq_add, WithLp.toLp_fst, WithLp.toLp_snd]
+    simp only [prod_dist_sq_eq_add, WithLp.toLp_fst, WithLp.toLp_snd]
     linarith [CAT0.dist_mid_sq_le x.fst v.fst z.fst, CAT0.dist_mid_sq_le x.snd v.snd z.snd]
 
 namespace CAT0.EuclideanCone
@@ -59,7 +62,7 @@ variable {Y : Type*} [PseudoMetricSpace Y] (C : EuclideanCone Y)
   tip := WithLp.toLp 2 (C.tip, 0)
   dilate t x := WithLp.toLp 2 (C.dilate t x.fst, t • x.snd)
   dist_dilate_sq t ht x y := by
-    simp only [pairing, WithLp.prod_dist_sq_eq_add, WithLp.toLp_fst, WithLp.toLp_snd,
+    simp only [pairing, prod_dist_sq_eq_add, WithLp.toLp_fst, WithLp.toLp_snd,
       C.dist_dilate_sq t ht, dist_zero_left]
     rw [dist_eq_norm x.snd, dist_eq_norm x.snd, norm_sub_sq_real, norm_sub_sq_real,
       real_inner_smul_right, norm_smul, Real.norm_eq_abs, abs_of_nonneg ht]
