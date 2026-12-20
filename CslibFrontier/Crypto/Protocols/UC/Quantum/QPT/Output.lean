@@ -79,7 +79,8 @@ private example : IsQPT encBool (fun _ _ => PMF.pure false) := by
   · intro κ z m hm
     rw [runWith_deviceOracle_requestBit (⟨κ, hm⟩ : Fin m), measure_basis, PMF.pure_map]
 
-private theorem padState_zero {V : Type} [Wires V] (pos : WirePos V) (m : ℕ)
+/-- Placing a zero register among fresh wires gives the zero state on the entire device. -/
+theorem padState_zero {V : Type} [Wires V] (pos : WirePos V) (m : ℕ)
     (hm : ∀ v, pos v < m) :
     padState pos m hm (basis fun _ => false) = basis fun _ => false := by
   let _ := padWires pos m

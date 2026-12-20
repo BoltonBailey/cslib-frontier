@@ -832,18 +832,37 @@ theorem simulate_wireMap_refl {ι W β : Type} {L Q : ι → Type}
   funext q
   rcases q with op | ⟨i, e⟩ <;> rfl
 
+/-- Relabeling a register carries a basis map `f` to `g` when the two maps agree wire by
+wire along `F`. The reference component of the joint density matrix stays in place. -/
+theorem relabelState_density_of_embed {a : ℕ} (F : V ≃ V')
+    (f : (Fin a → Bool) → Fin (Wires.card V) → Bool)
+    (g : (Fin a → Bool) → Fin (Wires.card V') → Bool)
+    (ρ : DeviceState a Ref Unit) (s : DeviceState (Wires.card V) Ref Unit)
+    (hs : s.density = densityConj (embedMatrix (Prod.map f (id : Ref → Ref))) ρ.density)
+    (h : ∀ x v, g x (Wires.equiv (F v)) = f x (Wires.equiv v)) :
+    (relabelState F s).density =
+      densityConj (embedMatrix (Prod.map g (id : Ref → Ref))) ρ.density := by
+  have hE : embedMatrix (Prod.map g (id : Ref → Ref)) =
+      (embedMatrix (Prod.map f (id : Ref → Ref))).submatrix (bitsEquiv (posEquiv F) Ref) id := by
+    ext ⟨y, r⟩ ⟨x, r'⟩
+    have hb : (f x, r') = bitsEquiv (posEquiv F) Ref (g x, r') := by
+      rw [bitsEquiv_apply]
+      refine Prod.ext (funext fun j => ?_) rfl
+      obtain ⟨v, rfl⟩ := Wires.equiv.surjective j
+      simp only [Function.comp_apply, posEquiv_apply, h]
+    simp only [embedMatrix, Matrix.submatrix_apply, id, Prod.map_apply, hb, Equiv.apply_eq_iff_eq]
+  rw [relabelState_density, hs, hE, densityConj_submatrix_left]
+
 /-- **Moving fresh wires**: moving the wires of `WZ ⊕ O` along a bijection that fixes `WZ` keeps
 `ρ` on `WZ` and the fresh wires in `|0⟩`. -/
 theorem relabelState_zeroExtend {WZ O O' : Type} [Wires WZ] [Wires O] [Wires O']
     (F : WZ ⊕ O ≃ WZ ⊕ O') (hF : ∀ w, F (.inl w) = .inl w)
     (ρ : DeviceState (Wires.card WZ) Ref Unit) :
     relabelState F (zeroExtend ρ (Wires.card O)) = zeroExtend ρ (Wires.card O') := by
-  have hpos : ∀ x : Fin (Wires.card WZ) → Bool,
-      zeroIndex (Wires.card O') x ∘ posEquiv F = zeroIndex (Wires.card O) x := by
-    intro x
-    funext j
-    obtain ⟨v, rfl⟩ := (Wires.equiv (W := WZ ⊕ O)).surjective j
-    rw [Function.comp_apply, posEquiv_apply]
+  apply DeviceState.ext
+  · refine relabelState_density_of_embed F (zeroIndex (Wires.card O))
+      (zeroIndex (Wires.card O')) ρ _ rfl ?_
+    intro x v
     rcases v with w | o
     · rw [hF]
       change Fin.append x (fun _ => false) (Fin.castAdd _ (Wires.equiv w)) =
@@ -855,21 +874,6 @@ theorem relabelState_zeroExtend {WZ O O' : Type} [Wires WZ] [Wires O] [Wires O']
         change Fin.append x (fun _ => false) (Fin.natAdd _ (Wires.equiv o')) =
           Fin.append x (fun _ => false) (Fin.natAdd _ (Wires.equiv o))
         rw [Fin.append_right, Fin.append_right]
-  have hE : embedMatrix (Prod.map (zeroIndex (Wires.card O')) (id : Ref → Ref)) =
-      (embedMatrix (Prod.map (zeroIndex (Wires.card O)) (id : Ref → Ref))).submatrix
-        (bitsEquiv (posEquiv F) Ref) id := by
-    ext ⟨y, r⟩ ⟨x, r'⟩
-    have hb : (zeroIndex (Wires.card O) x, r') =
-        bitsEquiv (posEquiv F) Ref (zeroIndex (Wires.card O') x, r') := by
-      rw [bitsEquiv_apply, hpos]
-    simp only [embedMatrix, Matrix.submatrix_apply, id, Prod.map_apply]
-    simp only [hb, Equiv.apply_eq_iff_eq]
-  apply DeviceState.ext
-  · rw [relabelState_density]
-    change (densityConj (embedMatrix (Prod.map (zeroIndex (Wires.card O)) (id : Ref → Ref)))
-        ρ.density).submatrix _ _ =
-      densityConj (embedMatrix (Prod.map (zeroIndex (Wires.card O')) (id : Ref → Ref))) ρ.density
-    rw [hE, densityConj_submatrix_left]
   · rfl
 
 end Relabel
@@ -922,7 +926,7 @@ theorem runWith_closedHandler_wireMap_fst {V V' : Type} [Wires V] [Wires V'] {α
   rfl
 
 /-- The `0/1` matrices of maps compose as the maps do. -/
-private theorem embedMatrix_mul {X Y Y' : Type} [Fintype Y] [DecidableEq Y] [DecidableEq Y']
+theorem embedMatrix_mul {X Y Y' : Type} [Fintype Y] [DecidableEq Y] [DecidableEq Y']
     (g : Y → Y') (f : X → Y) : embedMatrix g * embedMatrix f = embedMatrix (g ∘ f) := by
   ext z x
   simp only [embedMatrix, Matrix.mul_apply, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq',
@@ -937,13 +941,13 @@ private theorem relabelState_sumAssoc_zeroExtend {WZ O₁ O₂ : Type} [Wires WZ
     relabelState (Equiv.sumAssoc WZ O₁ O₂)
         (zeroExtend (zeroExtend ρ (Wires.card O₁)) (Wires.card O₂)) =
       zeroExtend ρ (Wires.card (O₁ ⊕ O₂)) := by
-  have hpos : ∀ x : Fin (Wires.card WZ) → Bool,
-      zeroIndex (Wires.card (O₁ ⊕ O₂)) x ∘ posEquiv (Equiv.sumAssoc WZ O₁ O₂) =
-        zeroIndex (Wires.card O₂) (zeroIndex (Wires.card O₁) x) := by
-    intro x
-    funext j
-    obtain ⟨v, rfl⟩ := (Wires.equiv (W := (WZ ⊕ O₁) ⊕ O₂)).surjective j
-    rw [Function.comp_apply, posEquiv_apply]
+  apply DeviceState.ext
+  · refine relabelState_density_of_embed (Equiv.sumAssoc WZ O₁ O₂)
+      (zeroIndex (Wires.card O₂) ∘ zeroIndex (Wires.card O₁))
+      (zeroIndex (Wires.card (O₁ ⊕ O₂))) ρ _ ?_ ?_
+    · simp only [zeroExtend, ← densityConj_mul, embedMatrix_mul]
+      rfl
+    intro x v
     rcases v with (w | o) | o
     · change Fin.append x (fun _ => false) (Fin.castAdd _ (Wires.equiv w)) =
         Fin.append (Fin.append x (fun _ => false)) (fun _ => false)
@@ -956,26 +960,6 @@ private theorem relabelState_sumAssoc_zeroExtend {WZ O₁ O₂ : Type} [Wires WZ
     · change Fin.append x (fun _ => false) (Fin.natAdd _ (Fin.natAdd _ (Wires.equiv o))) =
         Fin.append (Fin.append x (fun _ => false)) (fun _ => false) (Fin.natAdd _ (Wires.equiv o))
       rw [Fin.append_right, Fin.append_right]
-  have hE : embedMatrix (Prod.map (zeroIndex (Wires.card (O₁ ⊕ O₂))) (id : Ref → Ref)) =
-      (embedMatrix (Prod.map (zeroIndex (Wires.card O₂)) (id : Ref → Ref)) *
-        embedMatrix (Prod.map (zeroIndex (Wires.card O₁)) (id : Ref → Ref))).submatrix
-        (bitsEquiv (posEquiv (Equiv.sumAssoc WZ O₁ O₂)) Ref) id := by
-    rw [embedMatrix_mul]
-    ext ⟨y, r⟩ ⟨x, r'⟩
-    have hb : (zeroIndex (Wires.card O₂) (zeroIndex (Wires.card O₁) x), r') =
-        bitsEquiv (posEquiv (Equiv.sumAssoc WZ O₁ O₂)) Ref
-          (zeroIndex (Wires.card (O₁ ⊕ O₂)) x, r') := by
-      rw [bitsEquiv_apply, hpos]
-    simp only [embedMatrix, Matrix.submatrix_apply, id, Prod.map_apply, Function.comp_apply]
-    simp only [hb, Equiv.apply_eq_iff_eq]
-  apply DeviceState.ext
-  · rw [relabelState_density]
-    change (densityConj (embedMatrix (Prod.map (zeroIndex (Wires.card O₂)) (id : Ref → Ref)))
-        (densityConj (embedMatrix (Prod.map (zeroIndex (Wires.card O₁)) (id : Ref → Ref)))
-          ρ.density)).submatrix _ _ =
-      densityConj (embedMatrix (Prod.map (zeroIndex (Wires.card (O₁ ⊕ O₂))) (id : Ref → Ref)))
-        ρ.density
-    rw [← densityConj_mul, hE, densityConj_submatrix_left]
   · rfl
 
 namespace QMachine
