@@ -9,6 +9,7 @@ import CslibFrontier.Foundations.Data.Code.BerlekampWelch.Shortening
 import CslibFrontier.Foundations.Data.Code.CyclicHamming
 import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
 import CslibFrontier.Foundations.Data.Code.ErasureDistance
+import CslibFrontier.Foundations.Data.Code.GeneralizedMinimumDistance
 import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Code.HammingCode
@@ -28,7 +29,7 @@ import Mathlib.FieldTheory.Finite.GaloisField
 
 The order of systematic symbols and parity, a collision under truncation,
 uniqueness with one leading zero and message recovery with odd redundancy,
-the strict radius for hard decisions on repeated bits,
+the strict radius for hard decisions and the final distance test in GMD decoding,
 the minimum distance of the binary repetition code, of codes with at most one word, and of
 Plotkin's `(u | u + v)` code built from two repetition codes; the
 Singleton and Hamming bounds on the repetition code, which meets both; the Gilbert–Varshamov
@@ -234,6 +235,38 @@ example :
   decide +kernel
 
 end HardDecision
+
+-- Problem 12.6, p. 386. Send zeros through two binary repetition codes.
+-- The received word is 111 100 100 100 100. Threshold one keeps a single
+-- unanimous but wrong block. Threshold two keeps all five majority decisions.
+example :
+    let inner := fun b : Bool => fun _ : Fin 3 => b
+    let dec := fun w : Fin 3 → Bool => decide (hammingDist (inner true) w ≤ 1)
+    let rep := fun b : Bool => fun _ : Fin 5 => b
+    let C : Set (Fin 5 → Bool) := {w | w = rep true ∨ w = rep false}
+    let outer := fun E : Finset (Fin 5) => fun w : Fin 5 → Bool =>
+      rep (decide ((disagreementsOutside E w (rep true)).card <
+        (disagreementsOutside E w (rep false)).card))
+    let y := fun ij : Fin 5 × Fin 3 => decide (ij.1 = 0 ∨ ij.2 = 0)
+    let z := fun i => dec fun j => y (i, j)
+    let E := gmdErasures inner y z 1
+    E.card = 4 ∧ outer E z = rep true ∧
+    hammingDist (concat inner (rep true)) y = 8 ∧
+    hammingDist (concat inner (rep false)) y = 7 ∧
+    gmdErasures inner y z 2 = ∅ ∧ gmdDecode inner dec C outer 3 5 y = some (rep false) := by
+  decide +kernel
+
+-- A valid candidate at exactly half the product distance fails the strict test.
+-- The mixed word has distance zero but fails membership.
+example :
+    let rep := fun b : Bool => fun _ : Fin 2 => b
+    let C : Set (Fin 2 → Bool) := {w | w = rep true ∨ w = rep false}
+    let mixed := fun i : Fin 2 => decide (i = 0)
+    let y := concat rep mixed
+    let tryWord := fun w => gmdDecode rep (fun z => z 0) C (fun _ _ => w) 2 2 y
+    hammingDist (concat rep (rep false)) y = 2 ∧
+      tryWord (rep false) = none ∧ tryWord mixed = none := by
+  decide +kernel
 
 /-! ### The binary Hamming code -/
 
