@@ -448,7 +448,7 @@ theorem qr17CyclicCode_exact_params_and_bch_gap :
   obtain ⟨hmon1, hdeg1, hmon2, hdeg2, hqr_sum, hfac⟩ := qr17_factor_X_pow_sub_one
   have hdvd : qr17GenPoly ∣ (Polynomial.X ^ 17 - 1) :=
     ⟨(Polynomial.X - 1) * qr17CompPoly, by rw [hfac, mul_right_comm, mul_comm]⟩
-  refine ⟨hmon1, hdvd, by rw [finrank_cyclicCodeOfGen (by decide) qr17GenPoly hmon1 hdvd, hdeg1],
+  refine ⟨hmon1, hdvd, by rw [finrank_cyclicCodeOfGen 17 qr17GenPoly hmon1.ne_zero, hdeg1],
     qr17_minWeight_lb hdeg1 hdvd,
     exists_cyclicCodeOfGen_word_of_sum_X_pow {8, 5, 4, 3, 0} (by decide) (by decide)
       (by rw [← hqr_sum]),
@@ -892,7 +892,7 @@ theorem roos21CyclicCode_exact_params_and_ht_gap :
             Polynomial.eval₂ ι (α ^ (b + i * c₁ + j * c₂)) roos21GenPoly = 0) := by
   obtain ⟨hmon, hdeg, hdvd⟩ := roos21_monic_and_dvd
   obtain ⟨_, _, _, hcyclo⟩ := roos21_factor_X_pow_sub_one
-  refine ⟨hmon, hdvd, by rw [finrank_cyclicCodeOfGen (by decide) roos21GenPoly hmon hdvd, hdeg],
+  refine ⟨hmon, hdvd, by rw [finrank_cyclicCodeOfGen 21 roos21GenPoly hmon.ne_zero, hdeg],
     roos21_minWeight_lb, roos21_weight8_witness,
     fun {_} _ ι {α} hα b c₁ c₂ δ s hδ hge hc₁ hc₂ hall => ?_⟩
   have hM1_or_M5 :

@@ -23,6 +23,7 @@ Strict `module` client tests verifying:
   `ZMod 7`, and `ℚ`, plus symbolic witnesses over `ZMod 2` and `ℚ` (Fibonacci) exercising
   `massey_length_lower_bound`, `bmStep_len_eq`, `berlekampMasseyLFSR_generates_and_minimal`, both
   directions of `berlekampMasseyLFSR_unique_iff`, and `seqHankelMatrix_rank_eq_bmLen`;
+* the coefficient order and zero padding of the length-three generator matrix over ℕ;
 * public `polyToWordF_wordToPolyF` / `wordToPolyF_polyToWordF` round-trip identities, Prange's
   cyclic `[7, 4, 3]_2` Hamming code, reciprocal `[7, 3, 4]_2` simplex dual, separable generating
   idempotent existence at `n = 7` over `ZMod 2`, and failure at `n = 2` over `ZMod 2`;
@@ -224,7 +225,20 @@ theorem bm_uniqueness_dichotomy_witness :
   rw [berlekampMasseyLFSR_unique_iff seqBin7 5]
   omega
 
-/-! ### 2. Binary `[7, 4, 3]_2` cyclic Hamming code, simplex dual, and idempotents -/
+/-! ### 2. Generator rows, `[7, 4, 3]_2` Hamming code, simplex dual and idempotents -/
+
+-- Unequal coefficients check the order. The second row needs a leading zero
+-- even though truncated subtraction gives 0 at its first column.
+open Polynomial in
+private example :
+    let g : ℕ[X] := 1 + C 2 * X
+    ∃ i j : Fin (3 - g.natDegree), i.val = 0 ∧ j.val = 1 ∧
+      cyclicGeneratorMatrix 3 g i = ![1, 2, 0] ∧ cyclicGeneratorMatrix 3 g j = ![0, 1, 2] := by
+  intro g
+  have hd : g.natDegree = 1 := by simp [g]
+  refine ⟨⟨0, by omega⟩, ⟨1, by omega⟩, rfl, rfl, ?_⟩
+  constructor <;> funext k <;> fin_cases k <;>
+    simp [cyclicGeneratorMatrix, g, coeff_X, coeff_one]
 
 noncomputable def ham7GenPoly : Polynomial (ZMod 2) :=
   Polynomial.X ^ 3 + Polynomial.X + 1
@@ -272,12 +286,12 @@ theorem ham7_cyclic_dual_and_idempotents :
             dsimp only [ham7GenPoly, X]; ring
       _ = 0 := by rw [h2, zero_mul]
   have hfin : Module.finrank (ZMod 2) (cyclicCodeOfGen 7 ham7GenPoly) = 4 := by
-    rw [finrank_cyclicCodeOfGen (by decide) ham7GenPoly hmon hdvd, hdeg]
+    rw [finrank_cyclicCodeOfGen 7 ham7GenPoly hmon.ne_zero, hdeg]
   have hcyc : IsCyclicSubmodule (cyclicCodeOfGen 7 ham7GenPoly) :=
     (isCyclicSubmodule_iff_existsUnique_monic_gen (by decide) _).mpr
       ⟨ham7GenPoly, ⟨hmon, hdvd, rfl⟩, fun g' ⟨hg'm, hg'd, heq⟩ => by
         have hfin' : Module.finrank (ZMod 2) (cyclicCodeOfGen 7 g') = 7 - g'.natDegree :=
-          finrank_cyclicCodeOfGen (by decide) g' hg'm hg'd
+          finrank_cyclicCodeOfGen 7 g' hg'm.ne_zero
         have hdeg_le : g'.natDegree ≤ 7 := by
           have h1 := Polynomial.natDegree_le_of_dvd hg'd
             (Polynomial.monic_X_pow_sub_C (1 : ZMod 2) (by decide)).ne_zero
@@ -326,9 +340,9 @@ theorem ham7_cyclic_dual_and_idempotents :
         rw [hq, hq1, mul_one]⟩
   have hdual :
       Module.finrank (ZMod 2) (cyclicDualSubmodule (cyclicCodeOfGen 7 ham7GenPoly)) = 3 := by
-    obtain ⟨hrm, hrd, hrdeg, hreq⟩ :=
+    obtain ⟨hrm, _, hrdeg, hreq⟩ :=
       cyclicDualSubmodule_eq_reciprocal (by decide) ham7GenPoly hmon hdvd
-    rw [hreq, finrank_cyclicCodeOfGen (by decide) _ hrm hrd, hrdeg, hdeg]
+    rw [hreq, finrank_cyclicCodeOfGen 7 _ hrm.ne_zero, hrdeg, hdeg]
   have hidem7 : ∃! e : Polynomial (ZMod 2), IsCyclicGenIdempotent 7 ham7GenPoly e :=
     existsUnique_cyclicGenIdempotent_of_ne_zero (by decide) (by decide) ham7GenPoly hmon hdvd
   have hfail2 : ¬ (∀ g : Polynomial (ZMod 2), g.Monic → g ∣ (Polynomial.X ^ 2 - 1) →
