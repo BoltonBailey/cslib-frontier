@@ -83,15 +83,8 @@ variable {F E : Type*} [Field F] [Field E] {n b t : ℕ} {α : E}
 private theorem isAlternantBCHWord_of_mem_cyclicCodeOfGen (ι : F →+* E)
     (order : Equiv.Perm (Fin n)) {g : F[X]} (hroots : ∀ j < 2 * t, eval₂ ι (α ^ (b + j)) g = 0)
     {c : Fin n → F} (hc : c ∈ cyclicCodeOfGen n g) :
-    IsAlternantBCHWord (fun i => α ^ (order i).val) b t (fun i => ι (c (order i))) := by
-  intro j
-  have hz := eval₂_eq_zero_of_dvd_of_eval₂_eq_zero ι _ ((mem_cyclicCodeOfGen_iff g c).mp hc)
-    (hroots j.val j.isLt)
-  simp only [wordToPolyF, eval₂_finsetSum, eval₂_monomial] at hz
-  rw [← hz]
-  refine (Finset.sum_congr rfl fun i _ => ?_).trans
-    (Equiv.sum_comp order fun i => ι (c i) * (α ^ (b + j.val)) ^ i.val)
-  rw [← pow_mul, ← pow_mul, Nat.mul_comm]
+    IsAlternantBCHWord (fun i => α ^ (order i).val) b t (fun i => ι (c (order i))) :=
+  fun j => syndrome_eq_zero_of_mem_cyclicCodeOfGen ι order (hroots j.val j.isLt) hc
 
 /-- **Decoding polynomial codes with consecutive roots.** Let `g` be a polynomial over `F` that
 vanishes at `α ^ (b + j)` for all `j < 2 * t`, where `α` lies in a field `E` receiving `F` and has

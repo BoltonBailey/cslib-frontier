@@ -10,23 +10,31 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.SystematicCyclic
 public import CslibFrontier.Foundations.Data.Code.Basic
+public import CslibFrontier.Foundations.Data.Code.Linear
+public import CslibFrontier.Foundations.Data.Code.ReedSolomon
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.ForneyDecoding
 public import Mathlib.GroupTheory.OrderOfElement
 import CslibFrontier.Foundations.Data.Code.BCHBound
-import CslibFrontier.Foundations.Data.Code.Linear
+import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
 import CslibFrontier.Foundations.Data.Code.SystematicDistance
 import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.CyclicDecoding
+import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
 
 /-!
 # Shortened systematic Reed–Solomon codes
 
 Let a monic generator of degree `r` over a field vanish at the `r` consecutive powers
 `α ^ b, …, α ^ (b + r - 1)`. The systematic register encoder with `k` message symbols and output
-length `n ≥ k + r`, where `k + r ≤ orderOf α`, gives a shortened Reed–Solomon code; coordinates
-from `k + r` up are zero.
+length `n ≥ k + r`, where `k + r ≤ orderOf α`, gives a shortened Reed–Solomon code at length
+`k + r`. A larger output length pads the high coordinates with zeros, even if `n > orderOf α`.
+For `b = 1`, the exact identification with the shortened evaluation code below is an original
+derivation from the power checks and uniqueness of evaluation on an information set.
 
 ## Main results
 
+* `Cslib.Code.SystematicCyclic.range_encode_eq_shorten`: for starting exponent one, the
+  length-`k + r` outputs are exactly the shortening of the evaluation code at `α ^ i` for `i < N`
+  to the first `k + r` positions. This equality includes the empty message.
 * `Cslib.Code.SystematicCyclic.minDist_range_encode`: for a nonempty message the code has
   minimum distance exactly `r + 1`. The lower bound is the BCH bound
   `Cslib.Code.BerlekampMasseyBCHForney.le_minDist_cyclicCodeOfGen` applied at length `orderOf α`,
@@ -39,10 +47,33 @@ from `k + r` up are zero.
 ## References
 
 * [R. M. Roth, *Introduction to Coding Theory*][Roth2006], §5.2, pp. 151–152 (conventional
-  Reed–Solomon codes and their generator) and Proposition 8.7, p. 253 (the BCH bound).
+  Reed–Solomon codes and their generator), §5.3, pp. 153–154 (systematic encoding),
+  Problem 2.14, p. 40 (shortening at a coordinate), and Proposition 8.7, p. 253 (the BCH bound).
 -/
 
 public section
+
+namespace Cslib.Code
+
+open Polynomial BerlekampMasseyBCHForney
+
+/-- A polynomial code with roots at the first `r` positive powers of `α` lies in the
+evaluation code on a full period. The word and the points may be reordered together.
+Neither monicity nor a degree bound on the generator is required for this inclusion. -/
+theorem mem_reedSolomon_of_mem_cyclicCodeOfGen {F : Type*} [Field F] {n r : ℕ}
+    {α : F} (hα : orderOf α = n) (order : Equiv.Perm (Fin n)) {g : F[X]}
+    (roots : ∀ j < r, eval (α ^ (1 + j)) g = 0)
+    {c : Fin n → F} (hc : c ∈ cyclicCodeOfGen n g) :
+    (fun i => c (order i)) ∈ reedSolomon (fun i => α ^ (order i).val) (n - r) := by
+  have hp := IsPrimitiveRoot.iff_orderOf.mpr hα
+  refine (mem_reedSolomon_iff_syndromes_of_pow_eq_one
+    (fun i j h => order.injective (Fin.ext (hp.pow_inj (order i).isLt (order j).isLt h)))
+    (fun i => by rw [pow_right_comm, hp.pow_eq_one, one_pow]) _).mpr ?_
+  intro j hj
+  exact syndrome_eq_zero_of_mem_cyclicCodeOfGen (RingHom.id F) order
+    (α := α) (r := 1 + j) (by rw [eval₂_id]; exact roots j hj) hc
+
+end Cslib.Code
 
 namespace Cslib.Code.SystematicCyclic
 
@@ -52,7 +83,7 @@ variable {F : Type*} {k n N r : ℕ}
 
 /-- Extending an encoded word by high zero symbols is the same as encoding into the longer
 ambient word. The register never sees the padding. -/
-private theorem extend_encode [Ring F] (taps : Fin r → F) (m : Fin k → F)
+theorem extend_encode [Ring F] (taps : Fin r → F) (m : Fin k → F)
     (fits : k + r ≤ n) (hn : n ≤ N) :
     extend (Fin.castLEEmb hn) (encode n taps m) = encode N taps m := by
   ext i
@@ -76,6 +107,47 @@ private theorem minDist_range_encode_extend [Ring F] [DecidableEq F] (taps : Fin
   rw [← extend_encode _ m le_rfl fits, ← extend_encode _ m' le_rfl fits, hammingDist_extend]
   exact minDist_le_hammingDist (Set.mem_range_self m) (Set.mem_range_self m')
     fun h => hne (by rw [← extend_encode _ m le_rfl fits, ← extend_encode _ m' le_rfl fits, h])
+
+/-- With starting exponent one, the register encoder realizes precisely the shortening
+of the length-`N` evaluation code to the low `k + r` positions. The reverse inclusion
+uses uniqueness on the high `N - r` coordinates, including the omitted zeros. -/
+theorem range_encode_eq_shorten [Field F] {α : F} {g : F[X]} (hα : orderOf α = N)
+    (hg : g.Monic) (hd : g.degree = r) (roots : ∀ j < r, eval (α ^ (1 + j)) g = 0)
+    (len : k + r = n) (hn : n ≤ N) :
+    Set.range (encode (k := k) n (fun i : Fin r => g.coeff i)) =
+      shorten (reedSolomon (fun i : Fin N => α ^ i.val) (N - r) : Set (Fin N → F))
+        (Fin.castLEEmb hn) := by
+  have mem (m : Fin k → F) :=
+    mem_reedSolomon_of_mem_cyclicCodeOfGen hα (Equiv.refl _) roots
+      (encode_mem_cyclicCodeOfGen hg hd m (len.le.trans hn))
+  ext c
+  rw [mem_shorten]
+  constructor
+  · rintro ⟨m, rfl⟩
+    rw [extend_encode _ _ len.le hn]
+    exact mem m
+  intro hc
+  let m : Fin k → F := fun j => c ⟨j.val + r, by omega⟩
+  refine ⟨m, extend_injective (Fin.castLEEmb hn) ?_⟩
+  rw [extend_encode _ _ len.le hn]
+  let pos : Fin (N - r) → Fin N := fun j => ⟨j.val + r, by omega⟩
+  have hinj : Function.Injective pos :=
+    fun _ _ h => Fin.ext (Nat.add_right_cancel (congrArg Fin.val h))
+  have hp := IsPrimitiveRoot.iff_orderOf.mpr hα
+  refine eq_of_eqOn_reedSolomon (S := univ.image pos)
+    (fun i _ j _ h => Fin.ext (hp.pow_inj i.isLt j.isLt h)) ?_ (mem m) hc ?_
+  · rw [card_image_of_injective _ hinj, card_univ, Fintype.card_fin]
+  intro i hi
+  obtain ⟨j, _, rfl⟩ := mem_image.mp hi
+  by_cases hj : j.val < k
+  · exact (encode_systematic _ m (len.le.trans hn) ⟨j.val, hj⟩).trans
+      (extend_emb (Fin.castLEEmb hn) c ⟨j.val + r, by omega⟩).symm
+  refine (encode_zero_of_le _ m (pos j) (by dsimp [pos]; omega)).trans ?_
+  symm
+  apply extend_of_notMem
+  intro i hi
+  have e : i.val = j.val + r := congrArg Fin.val hi
+  omega
 
 variable [Field F] {α : F} {g : F[X]} {b : ℕ} (hg : g.Monic) (hd : g.degree = r)
     (roots : ∀ j < r, eval (α ^ (b + j)) g = 0)

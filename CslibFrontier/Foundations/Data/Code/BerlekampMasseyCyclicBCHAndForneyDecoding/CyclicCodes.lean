@@ -234,6 +234,18 @@ noncomputable def cyclicCodeOfGen (n : ℕ) (g : Polynomial F) : Submodule F (Fi
     c ∈ cyclicCodeOfGen n g ↔ g ∣ wordToPolyF c :=
   Iff.rfl
 
+open Polynomial in
+/-- A generator root gives one vanishing power check. The permutation reorders both the
+coefficients and their locators, so the check is independent of the coordinate convention. -/
+theorem syndrome_eq_zero_of_mem_cyclicCodeOfGen {E : Type*} [CommSemiring E]
+    {n : ℕ} (ι : F →+* E) (order : Equiv.Perm (Fin n)) {α : E} {g : F[X]} {r : ℕ}
+    (root : eval₂ ι (α ^ r) g = 0) {c : Fin n → F} (hc : c ∈ cyclicCodeOfGen n g) :
+    ∑ i, ι (c (order i)) * (α ^ (order i).val) ^ r = 0 := by
+  have hz := eval₂_eq_zero_of_dvd_of_eval₂_eq_zero ι _ ((mem_cyclicCodeOfGen_iff g c).mp hc) root
+  simp only [wordToPolyF, eval₂_finsetSum, eval₂_monomial] at hz
+  rw [← hz, ← Equiv.sum_comp order (fun i => ι (c i) * (α ^ r) ^ i.val)]
+  simp only [pow_right_comm α r]
+
 end CommSemiring
 
 section Field

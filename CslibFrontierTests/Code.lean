@@ -13,6 +13,7 @@ import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Foundations.Data.Code.HammingCode
 import CslibFrontier.Foundations.Data.Code.ReedMuller
+import CslibFrontier.Foundations.Data.Code.ShortenedReedSolomon
 import CslibFrontier.Foundations.Data.Code.Singleton
 import CslibFrontier.Foundations.Data.Code.WeightedChecks
 import Mathlib.Data.ZMod.Basic
@@ -29,7 +30,8 @@ bound; the minimum distance of a Hadamard code; the size and perfection of the `
 binary Hamming code, and the absence of a binary perfect single-error-correcting code of length
 `4`; the Singleton bound on a Reed–Solomon code, which meets it; the distance and
 dimension of a Reed–Solomon code over `ZMod 5`, the zero code of dimension zero, and unique
-decoding below half its distance; weighted recovery with one erasure and one error over
+decoding below half its distance; shortening versus puncturing; weighted recovery with
+one erasure and one error over
 `ZMod 5`; a ternary BCH code attaining its designed distance and the
 effect of shifting its first root; the distance of a Reed–Muller code over `ZMod 3`; and a
 complete Berlekamp–Welch decoding over `ZMod 7` with two errors, the largest number it corrects
@@ -224,6 +226,35 @@ example {x y w : Fin 5 → ZMod 5} (hx : x ∈ reedSolomon points5 2) (hy : y �
   obtain ⟨q, hq, rfl⟩ := mem_reedSolomon.1 hv
   rw [Nat.cast_zero, Nat.WithBot.lt_zero_iff, degree_eq_bot] at hp hq
   rw [hp, hq]
+
+open Cslib.Code.SystematicCyclic Cslib.Code.BerlekampMasseyBCHForney in
+/-- The constant word survives puncturing but cannot arise by shortening. -/
+example :
+    (fun _ => (1 : ZMod 5)) ∈ reedSolomon (fun i : Fin 4 => (2 : ZMod 5) ^ i.val) 3 ∧
+    (fun _ => (1 : ZMod 5)) ∉
+      shorten (reedSolomon (fun i : Fin 4 => (2 : ZMod 5) ^ i.val) 3 : Set (Fin 4 → ZMod 5))
+        (Fin.castLEEmb (show 2 ≤ 4 by decide)) := by
+  constructor
+  · rw [mem_reedSolomon]
+    exact ⟨1, by rw [degree_one]; norm_num, by simp⟩
+  have ord : orderOf (2 : ZMod 5) = 4 := by
+    rw [orderOf_eq_iff (by decide)]
+    refine ⟨by decide, fun m hm h => ?_⟩
+    interval_cases m <;> decide
+  have roots : ∀ j < 1, eval ((2 : ZMod 5) ^ (1 + j)) (X - C 2) = 0 := by
+    intro j hj
+    simp [show j = 0 by omega]
+  have eq := range_encode_eq_shorten (n := 2) (k := 1) (r := 1) ord (monic_X_sub_C (2 : ZMod 5))
+    (degree_X_sub_C _) roots rfl (show 2 ≤ 4 by decide)
+  intro hshort
+  obtain ⟨m, hm⟩ := (Set.ext_iff.mp eq (fun _ => (1 : ZMod 5))).mpr hshort
+  have hc := encode_mem_cyclicCodeOfGen (monic_X_sub_C (2 : ZMod 5))
+    (degree_X_sub_C _) m (show 1 + 1 ≤ 2 by decide)
+  have hw := (congrArg (fun w => w ∈ cyclicCodeOfGen 2 (X - C (2 : ZMod 5))) hm).mp hc
+  have h := syndrome_eq_zero_of_mem_cyclicCodeOfGen (RingHom.id (ZMod 5)) (Equiv.refl _)
+    (g := X - C 2) (α := (2 : ZMod 5)) (r := 1) (by rw [eval₂_id]; simp) hw
+  simp only [Fin.sum_univ_two, Equiv.refl_apply, RingHom.id_apply, one_mul, pow_one] at h
+  exact (by decide : (2 : ZMod 5) ^ (0 : Fin 2).val + 2 ^ (1 : Fin 2).val ≠ 0) h
 
 /-! ### Weighted parity checks -/
 
