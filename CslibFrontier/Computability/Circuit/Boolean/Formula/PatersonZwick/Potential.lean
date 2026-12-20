@@ -78,34 +78,16 @@ theorem leafCount_eq_one_iff_isLeaf (F : NnfFormula n) :
   cases F with
   | var _ | nvar _ => simp [NnfFormula.leafCount, isLeaf]
   | and l r | or l r =>
-    have hl := nnfFormula_leafCount_pos l
-    have hr := nnfFormula_leafCount_pos r
+    have := nnfFormula_leafCount_pos l
+    have := nnfFormula_leafCount_pos r
     simp only [NnfFormula.leafCount, isLeaf]
-    exact ⟨fun h => by omega, fun h => Bool.noConfusion h⟩
+    exact ⟨by omega, nofun⟩
 
 theorem two_le_leafCount_iff_not_isLeaf (F : NnfFormula n) :
     2 ≤ F.leafCount ↔ isLeaf F = false := by
-  have hpos := nnfFormula_leafCount_pos F
+  have := nnfFormula_leafCount_pos F
   have h1 := leafCount_eq_one_iff_isLeaf F
-  cases hleaf : isLeaf F with
-  | true =>
-    have hL : F.leafCount = 1 := h1.mpr hleaf
-    constructor
-    · intro h
-      omega
-    · intro h
-      exact absurd h (by decide)
-  | false =>
-    constructor
-    · intro _
-      rfl
-    · intro _
-      apply Classical.byContradiction
-      intro hlt
-      have hL : F.leafCount = 1 := by omega
-      have ht := h1.mp hL
-      rw [hleaf] at ht
-      exact Bool.noConfusion ht
+  cases h : isLeaf F <;> simp [h] at h1 ⊢ <;> omega
 
 /-- Number of twigs (binary gates whose two children are both literal leaves) in `F`. -/
 @[expose] def tw : NnfFormula n → Nat
@@ -129,13 +111,14 @@ twig weight `16`, after [Paterson and Zwick, Section 2][PatersonZwick1993]). -/
   | .const _ => 0
   | .core F => mu F
 
-private theorem isLeaf_nnfDual (F : NnfFormula n) : isLeaf (nnfDual F) = isLeaf F := by
+private theorem isLeaf_nnfDual (F : NnfFormula n) :
+    isLeaf (nnfDual F) = isLeaf F := by
   cases F <;> rfl
 
 private theorem tw_nnfDual (F : NnfFormula n) : tw (nnfDual F) = tw F := by
   induction F with
   | var _ | nvar _ => rfl
-  | and _ _ ihl ihr | or _ _ ihl ihr => simp [nnfDual, tw, isLeaf_nnfDual, ihl, ihr]
+  | and _ _ ihl ihr | or _ _ ihl ihr => simp only [nnfDual, tw, isLeaf_nnfDual, ihl, ihr]
 
 private theorem twExt_extDual (E : ExtFormula n) : twExt (extDual E) = twExt E := by
   cases E with
@@ -143,51 +126,38 @@ private theorem twExt_extDual (E : ExtFormula n) : twExt (extDual E) = twExt E :
   | core F => exact tw_nnfDual F
 
 theorem mu_nnfDual (F : NnfFormula n) : mu (nnfDual F) = mu F := by
-  simp [mu, leafCount_nnfDual, tw_nnfDual]
+  simp only [mu, leafCount_nnfDual, tw_nnfDual]
 
 theorem muExt_extDual (E : ExtFormula n) : muExt (extDual E) = muExt E := by
-  cases E <;> simp [extDual, muExt, mu_nnfDual]
+  cases E <;> simp only [extDual, muExt, mu_nnfDual]
 
 theorem muExt_eq_seven_add_two_tw (E : ExtFormula n) :
     muExt E = 7 * E.leafCount + 2 * twExt E := by
-  cases E with
-  | const _ => rfl
-  | core F => rfl
+  cases E <;> rfl
 
 theorem tw_pos_of_two_le_leafCount :
     ∀ F : NnfFormula n, 2 ≤ F.leafCount → 1 ≤ tw F
   | .var _, h | .nvar _, h => by simp [NnfFormula.leafCount] at h
   | .and l r, _ | .or l r, _ => by
     simp only [tw]
-    by_cases hlr : (isLeaf l && isLeaf r) = true
-    · simp [hlr]
-    · simp only [hlr, Bool.false_eq_true, ite_false]
-      have hl1 : isLeaf l = false ∨ isLeaf r = false := by
-        cases hl : isLeaf l <;> cases hr : isLeaf r <;> simp_all
-      cases hl1 with
-      | inl hlf =>
-        have h2 : 2 ≤ l.leafCount := (two_le_leafCount_iff_not_isLeaf l).mpr hlf
-        have ih := tw_pos_of_two_le_leafCount l h2
-        omega
-      | inr hrf =>
-        have h2 : 2 ≤ r.leafCount := (two_le_leafCount_iff_not_isLeaf r).mpr hrf
-        have ih := tw_pos_of_two_le_leafCount r h2
-        omega
+    split_ifs with hlr
+    · exact Nat.le_refl 1
+    · rcases Bool.and_eq_false_iff.mp (Bool.eq_false_iff.mpr hlr) with hl | hr
+      · exact Nat.le_trans (tw_pos_of_two_le_leafCount l
+          ((two_le_leafCount_iff_not_isLeaf l).mpr hl)) (Nat.le_add_right ..)
+      · exact Nat.le_trans (tw_pos_of_two_le_leafCount r
+          ((two_le_leafCount_iff_not_isLeaf r).mpr hr)) (Nat.le_add_left ..)
 
 theorem two_mul_tw_le_leafCount :
     ∀ F : NnfFormula n, 2 * tw F ≤ F.leafCount
   | .var _ | .nvar _ => by simp [tw, NnfFormula.leafCount]
   | .and l r | .or l r => by
+    have := nnfFormula_leafCount_pos l
+    have := nnfFormula_leafCount_pos r
+    have := two_mul_tw_le_leafCount l
+    have := two_mul_tw_le_leafCount r
     simp only [tw, NnfFormula.leafCount]
-    by_cases hlr : (isLeaf l && isLeaf r) = true
-    · simp only [hlr, ite_true]
-      have hl := nnfFormula_leafCount_pos l
-      have hr := nnfFormula_leafCount_pos r
-      omega
-    · simp only [hlr, Bool.false_eq_true, ite_false]
-      have ihl := two_mul_tw_le_leafCount l
-      have ihr := two_mul_tw_le_leafCount r
-      omega
+    split_ifs <;> omega
 
 /-- Tight potential sandwich `7 * E.leafCount ≤ muExt E ≤ 8 * E.leafCount`. -/
 theorem seven_mul_le_mu_le_eight_mul (E : ExtFormula n) :
@@ -196,7 +166,7 @@ theorem seven_mul_le_mu_le_eight_mul (E : ExtFormula n) :
   cases E with
   | const _ => simp [ExtFormula.leafCount, twExt]
   | core F =>
-    have htw := two_mul_tw_le_leafCount F
+    have := two_mul_tw_le_leafCount F
     simp only [ExtFormula.leafCount, twExt]
     omega
 
@@ -206,92 +176,49 @@ theorem seven_le_mu (F : NnfFormula n) : 7 ≤ mu F := by
   omega
 
 theorem mu_ge_16_of_two_le {F : NnfFormula n} (h : 2 ≤ F.leafCount) : 16 ≤ mu F := by
-  have htw := tw_pos_of_two_le_leafCount F h
+  have := tw_pos_of_two_le_leafCount F h
   unfold mu
   omega
-
-theorem mu_leaf {F : NnfFormula n} (h : isLeaf F = true) : mu F = 7 := by
-  have hL : F.leafCount = 1 := (leafCount_eq_one_iff_isLeaf F).mpr h
-  have htw : tw F = 0 := by cases F <;> simp [isLeaf] at h <;> rfl
-  unfold mu
-  rw [hL, htw]
-
-theorem mu_twig {l r : NnfFormula n} (hl : isLeaf l = true) (hr : isLeaf r = true) :
-    mu (.and l r) = 16 ∧ mu (.or l r) = 16 := by
-  have hLl := (leafCount_eq_one_iff_isLeaf l).mpr hl
-  have hLr := (leafCount_eq_one_iff_isLeaf r).mpr hr
-  simp only [mu, tw, hl, hr, Bool.and_self, ite_true, NnfFormula.leafCount, hLl, hLr]
-  exact ⟨trivial, trivial⟩
 
 theorem tw_eq_zero_of_isLeaf {F : NnfFormula n} (h : isLeaf F = true) : tw F = 0 := by
   cases F <;> simp [isLeaf] at h <;> rfl
 
-private theorem isLeaf_of_tw_le_zero {F : NnfFormula n} (h : tw F ≤ 0) :
-    isLeaf F = true := by
-  apply Classical.byContradiction
-  intro hnot
-  have hfalse : isLeaf F = false := by cases hl : isLeaf F <;> simp_all
-  have hpos := tw_pos_of_two_le_leafCount F ((two_le_leafCount_iff_not_isLeaf F).mpr hfalse)
-  omega
+theorem mu_leaf {F : NnfFormula n} (h : isLeaf F = true) : mu F = 7 := by
+  rw [mu, (leafCount_eq_one_iff_isLeaf F).mpr h, tw_eq_zero_of_isLeaf h]
+
+theorem mu_twig {l r : NnfFormula n} (hl : isLeaf l = true) (hr : isLeaf r = true) :
+    mu (.and l r) = 16 ∧ mu (.or l r) = 16 := by
+  simp [mu, tw, hl, hr, NnfFormula.leafCount, (leafCount_eq_one_iff_isLeaf l).mpr hl,
+    (leafCount_eq_one_iff_isLeaf r).mpr hr]
+
+private theorem tw_and_eq_max (l r : NnfFormula n) :
+    tw (.and l r) = max 1 (tw l + tw r) := by
+  simp only [tw]
+  split_ifs with hlr
+  · obtain ⟨hl, hr⟩ := Bool.and_eq_true _ _ |>.mp hlr
+    simp [tw_eq_zero_of_isLeaf hl, tw_eq_zero_of_isLeaf hr]
+  · rcases Bool.and_eq_false_iff.mp (Bool.eq_false_iff.mpr hlr) with hl | hr
+    · have := tw_pos_of_two_le_leafCount l ((two_le_leafCount_iff_not_isLeaf l).mpr hl)
+      omega
+    · have := tw_pos_of_two_le_leafCount r ((two_le_leafCount_iff_not_isLeaf r).mpr hr)
+      omega
 
 private theorem twExt_mkAnd_le (l r : NnfFormula n) (el er : ExtFormula n)
     (hl : twExt el ≤ tw l) (hr : twExt er ≤ tw r) :
     twExt (mkAnd el er) ≤ tw (.and l r) := by
+  rw [tw_and_eq_max]
   cases el with
-  -- Left child collapsed to a constant
-  | const ca =>
-    cases ca with
-    | false => simp [mkAnd, twExt]
-    | true =>
-      simp only [mkAnd, tw]
-      by_cases hlr : (isLeaf l && isLeaf r) = true
-      · have hrl : isLeaf r = true := (Bool.and_eq_true _ _ |>.mp hlr).2
-        have htwr : tw r = 0 := tw_eq_zero_of_isLeaf hrl
-        rw [htwr] at hr
-        simp only [hlr, ite_true]
-        omega
-      · simp only [hlr, Bool.false_eq_true, ite_false]
-        omega
-  -- Left child remains a core formula
+  | const ca => cases ca <;>
+      [exact Nat.zero_le _; exact hr.trans ((Nat.le_add_left ..).trans (Nat.le_max_right ..))]
   | core l' =>
     cases er with
-    | const cb =>
-      cases cb with
-      | false => simp [mkAnd, twExt]
-      | true =>
-        simp only [mkAnd, twExt] at hl ⊢
-        simp only [tw]
-        by_cases hlr : (isLeaf l && isLeaf r) = true
-        · have hll : isLeaf l = true := (Bool.and_eq_true _ _ |>.mp hlr).1
-          have htwl : tw l = 0 := tw_eq_zero_of_isLeaf hll
-          rw [htwl] at hl
-          simp only [hlr, ite_true]
-          omega
-        · simp only [hlr, Bool.false_eq_true, ite_false]
-          omega
-    -- Both children remain core formulas: distinguish twig vs non-twig outputs
+    | const cb => cases cb <;>
+        [exact Nat.zero_le _; exact hl.trans ((Nat.le_add_right ..).trans (Nat.le_max_right ..))]
     | core r' =>
-      simp only [mkAnd, twExt, tw] at hl hr ⊢
-      by_cases hlr' : (isLeaf l' && isLeaf r') = true
-      · simp only [hlr', ite_true]
-        have hlpos := nnfFormula_leafCount_pos l
-        have hrpos := nnfFormula_leafCount_pos r
-        have h2 : 2 ≤ (NnfFormula.and l r).leafCount := by
-          simp only [NnfFormula.leafCount]
-          omega
-        simpa [tw] using tw_pos_of_two_le_leafCount (.and l r) h2
-      · simp only [hlr', Bool.false_eq_true, ite_false]
-        by_cases hlr : (isLeaf l && isLeaf r) = true
-        · exfalso
-          have ⟨hll, hrl⟩ := Bool.and_eq_true _ _ |>.mp hlr
-          rw [tw_eq_zero_of_isLeaf hll] at hl
-          rw [tw_eq_zero_of_isLeaf hrl] at hr
-          have hl' := isLeaf_of_tw_le_zero hl
-          have hr' := isLeaf_of_tw_le_zero hr
-          rw [hl', hr'] at hlr'
-          exact hlr' rfl
-        · simp only [hlr, Bool.false_eq_true, ite_false]
-          omega
+      change tw (.and l' r') ≤ _
+      rw [tw_and_eq_max]
+      exact Nat.max_le.mpr ⟨Nat.le_max_left ..,
+        (Nat.add_le_add hl hr).trans (Nat.le_max_right ..)⟩
 
 private theorem twExt_mkOr_le (l r : NnfFormula n) (el er : ExtFormula n)
     (hl : twExt el ≤ tw l) (hr : twExt er ≤ tw r) :
@@ -304,30 +231,18 @@ private theorem twExt_mkOr_le (l r : NnfFormula n) (el er : ExtFormula n)
 
 theorem twExt_restrict1_le (i : Fin n) (b : Bool) :
     ∀ F : NnfFormula n, twExt (restrict1 i b F) ≤ tw F
-  | .var j => by
+  | .var j | .nvar j => by
     by_cases hji : j = i
     · subst hji
-      simp [restrict1_var_self, twExt]
-    · have hocc : occurs i (.var j) = false := by
-        simp only [occurs, decide_eq_false_iff_not]
-        exact fun h => hji h
-      rw [restrict1_of_not_occurs i b (.var j) hocc]
+      simp [twExt]
+    · rw [restrict1_of_not_occurs i b _ (by simp [occurs, hji])]
       exact Nat.le_refl _
-  | .nvar j => by
-    by_cases hji : j = i
-    · subst hji
-      simp [restrict1_nvar_self, twExt]
-    · have hocc : occurs i (.nvar j) = false := by
-        simp only [occurs, decide_eq_false_iff_not]
-        exact fun h => hji h
-      rw [restrict1_of_not_occurs i b (.nvar j) hocc]
-      exact Nat.le_refl _
-  | .and l r => by
-    rw [restrict1_and]
-    exact twExt_mkAnd_le l r _ _ (twExt_restrict1_le i b l) (twExt_restrict1_le i b r)
-  | .or l r => by
-    rw [restrict1_or]
-    exact twExt_mkOr_le l r _ _ (twExt_restrict1_le i b l) (twExt_restrict1_le i b r)
+  | .and l r =>
+    restrict1_and i b l r ▸
+      twExt_mkAnd_le l r _ _ (twExt_restrict1_le i b l) (twExt_restrict1_le i b r)
+  | .or l r =>
+    restrict1_or i b l r ▸
+      twExt_mkOr_le l r _ _ (twExt_restrict1_le i b l) (twExt_restrict1_le i b r)
 
 private theorem twExt_extApply_le (cl : NnfFormula n → ExtFormula n) (f : Nat)
     (hcl : ∀ G : NnfFormula n, G.leafCount ≤ f → twExt (cl G) ≤ tw G)
@@ -341,39 +256,21 @@ private theorem twExt_fixAndCore_le (cl : NnfFormula n → ExtFormula n) (f : Na
     (l r : NnfFormula n) (hlf : l.leafCount ≤ f) (hrf : r.leafCount ≤ f) :
     twExt (fixAndCore cl l r) ≤ tw (.and l r) := by
   unfold fixAndCore
-  cases hsl : leafSat? l with
-  | some p =>
-    obtain ⟨a, v⟩ := p
-    dsimp only
-    cases hocc : occurs a r with
-    | true =>
-      simp only [ite_true]
-      have hr1 := twExt_restrict1_le a v r
-      have hcl1 := twExt_extApply_le cl f hcl (restrict1 a v r)
-        (Nat.le_trans (restrict1_leafCount_le a v r) hrf)
-      exact twExt_mkAnd_le l r (.core l) _ (Nat.le_refl _) (Nat.le_trans hcl1 hr1)
-    | false =>
-      simp only [Bool.false_eq_true, ite_false]
-      exact Nat.le_refl _
-  | none =>
-    dsimp only
-    cases hsr : leafSat? r with
-    | some p =>
-      obtain ⟨a, v⟩ := p
-      dsimp only
-      cases hocc : occurs a l with
-      | true =>
-        simp only [ite_true]
-        have hl1 := twExt_restrict1_le a v l
-        have hcl1 := twExt_extApply_le cl f hcl (restrict1 a v l)
-          (Nat.le_trans (restrict1_leafCount_le a v l) hlf)
-        exact twExt_mkAnd_le l r _ (.core r) (Nat.le_trans hcl1 hl1) (Nat.le_refl _)
-      | false =>
-        simp only [Bool.false_eq_true, ite_false]
-        exact Nat.le_refl _
-    | none =>
-      dsimp only
-      exact Nat.le_refl _
+  split
+  · rename_i a v _
+    split_ifs
+    · exact twExt_mkAnd_le l r (.core l) _ (Nat.le_refl _)
+        ((twExt_extApply_le cl f hcl _ ((restrict1_leafCount_le a v r).trans hrf)).trans
+          (twExt_restrict1_le a v r))
+    · exact Nat.le_refl _
+  · split
+    · rename_i a v _
+      split_ifs
+      · exact twExt_mkAnd_le l r _ (.core r)
+          ((twExt_extApply_le cl f hcl _ ((restrict1_leafCount_le a v l).trans hlf)).trans
+            (twExt_restrict1_le a v l)) (Nat.le_refl _)
+      · exact Nat.le_refl _
+    · exact Nat.le_refl _
 
 private theorem twExt_fixAnd_le (cl : NnfFormula n → ExtFormula n) (f : Nat)
     (hcl : ∀ G : NnfFormula n, G.leafCount ≤ f → twExt (cl G) ≤ tw G)
@@ -388,12 +285,8 @@ private theorem twExt_fixAnd_le (cl : NnfFormula n → ExtFormula n) (f : Nat)
     cases er with
     | const cb => exact twExt_mkAnd_le l r (.core l') (.const cb) hel_tw her_tw
     | core r' =>
-      have hl' : l'.leafCount ≤ f := Nat.le_trans hel_leaf hlf
-      have hr' : r'.leafCount ≤ f := Nat.le_trans her_leaf hrf
-      have hcore := twExt_fixAndCore_le cl f hcl l' r' hl' hr'
-      have hgate := twExt_mkAnd_le l r (.core l') (.core r') hel_tw her_tw
-      simp only [mkAnd, twExt] at hgate
-      exact Nat.le_trans hcore hgate
+      exact (twExt_fixAndCore_le cl f hcl l' r' (hel_leaf.trans hlf) (her_leaf.trans hrf)).trans
+        (twExt_mkAnd_le l r (.core l') (.core r') hel_tw her_tw)
 
 private theorem twExt_fixOr_le (cl : NnfFormula n → ExtFormula n) (f : Nat)
     (hcl : ∀ G : NnfFormula n, G.leafCount ≤ f → twExt (cl G) ≤ tw G)
@@ -415,34 +308,20 @@ private theorem twExt_fixOr_le (cl : NnfFormula n → ExtFormula n) (f : Nat)
     (by simpa only [leafCount_extDual, leafCount_nnfDual] using her_leaf)
 
 private theorem twExt_cleanFuel_le :
-    ∀ (f : Nat) (G : NnfFormula n), G.leafCount ≤ f → twExt (cleanFuel f G) ≤ tw G := by
-  intro f
-  induction f with
-  | zero =>
-    intro G hG
-    have := nnfFormula_leafCount_pos G
-    omega
-  | succ f ih =>
-    intro G hG
-    cases G with
-    | var i => simp [cleanFuel, twExt]
-    | nvar i => simp [cleanFuel, twExt]
-    | and l r =>
-      have hl1 := nnfFormula_leafCount_pos l
-      have hr1 := nnfFormula_leafCount_pos r
-      have hG' : l.leafCount + r.leafCount ≤ f + 1 := hG
-      have hspecL := cleanFuel_leafCount_le f l (by omega)
-      have hspecR := cleanFuel_leafCount_le f r (by omega)
-      exact twExt_fixAnd_le (cleanFuel f) f ih l r (by omega) (by omega) _ _
-        (ih l (by omega)) hspecL (ih r (by omega)) hspecR
-    | or l r =>
-      have hl1 := nnfFormula_leafCount_pos l
-      have hr1 := nnfFormula_leafCount_pos r
-      have hG' : l.leafCount + r.leafCount ≤ f + 1 := hG
-      have hspecL := cleanFuel_leafCount_le f l (by omega)
-      have hspecR := cleanFuel_leafCount_le f r (by omega)
-      exact twExt_fixOr_le (cleanFuel f) f ih l r (by omega) (by omega) _ _
-        (ih l (by omega)) hspecL (ih r (by omega)) hspecR
+    ∀ (f : Nat) (G : NnfFormula n), G.leafCount ≤ f → twExt (cleanFuel f G) ≤ tw G
+  | 0, G, hG => absurd (nnfFormula_leafCount_pos G) (by omega)
+  | _ + 1, .var _, _ | _ + 1, .nvar _, _ => Nat.le_refl 0
+  | f + 1, .and l r, hG | f + 1, .or l r, hG => by
+    have := nnfFormula_leafCount_pos l
+    have := nnfFormula_leafCount_pos r
+    simp only [NnfFormula.leafCount] at hG
+    first
+    | exact twExt_fixAnd_le (cleanFuel f) f (twExt_cleanFuel_le f) l r (by omega) (by omega) _ _
+        (twExt_cleanFuel_le f l (by omega)) (cleanFuel_leafCount_le f l (by omega))
+        (twExt_cleanFuel_le f r (by omega)) (cleanFuel_leafCount_le f r (by omega))
+    | exact twExt_fixOr_le (cleanFuel f) f (twExt_cleanFuel_le f) l r (by omega) (by omega) _ _
+        (twExt_cleanFuel_le f l (by omega)) (cleanFuel_leafCount_le f l (by omega))
+        (twExt_cleanFuel_le f r (by omega)) (cleanFuel_leafCount_le f r (by omega))
 
 /-- Cleaning does not increase twig count `twExt`. -/
 theorem twExt_cleanExt_le (E : ExtFormula n) :
@@ -481,77 +360,45 @@ theorem muExt_cleanRestrict1_le (i : Fin n) (b : Bool) (E : ExtFormula n) :
 
 theorem restrict1_leafCount_lt_of_occurs (i : Fin n) (b : Bool) :
     ∀ F : NnfFormula n, occurs i F = true → (restrict1 i b F).leafCount < F.leafCount
-  | .var j, h => by
-    have hji : j = i := of_decide_eq_true h
-    subst hji
-    simp [restrict1_var_self, ExtFormula.leafCount, NnfFormula.leafCount]
-  | .nvar j, h => by
-    have hji : j = i := of_decide_eq_true h
-    subst hji
-    simp [restrict1_nvar_self, ExtFormula.leafCount, NnfFormula.leafCount]
-  | .and l r, h => by
-    simp only [occurs, Bool.or_eq_true] at h
-    rw [restrict1_and]
-    have hmk := mkAnd_leafCount_le (restrict1 i b l) (restrict1 i b r)
-    have hl := restrict1_leafCount_le i b l
-    have hr := restrict1_leafCount_le i b r
-    simp only [NnfFormula.leafCount]
-    cases h with
-    | inl h1 =>
-      have hlt := restrict1_leafCount_lt_of_occurs i b l h1
-      omega
-    | inr h2 =>
-      have hlt := restrict1_leafCount_lt_of_occurs i b r h2
-      omega
-  | .or l r, h => by
-    simp only [occurs, Bool.or_eq_true] at h
-    rw [restrict1_or]
-    have hmk := mkOr_leafCount_le (restrict1 i b l) (restrict1 i b r)
-    have hl := restrict1_leafCount_le i b l
-    have hr := restrict1_leafCount_le i b r
-    simp only [NnfFormula.leafCount]
-    cases h with
-    | inl h1 =>
-      have hlt := restrict1_leafCount_lt_of_occurs i b l h1
-      omega
-    | inr h2 =>
-      have hlt := restrict1_leafCount_lt_of_occurs i b r h2
-      omega
+  | .var j, h | .nvar j, h => by
+    obtain rfl : j = i := of_decide_eq_true h
+    simp [ExtFormula.leafCount, NnfFormula.leafCount]
+  | .and l r, h | .or l r, h => by
+    refine Nat.lt_of_le_of_lt (m := (restrict1 i b l).leafCount + (restrict1 i b r).leafCount) ?_ ?_
+    · first
+      | exact restrict1_and i b l r ▸ mkAnd_leafCount_le _ _
+      | exact restrict1_or i b l r ▸ mkOr_leafCount_le _ _
+    · have := restrict1_leafCount_le i b l
+      have := restrict1_leafCount_le i b r
+      simp only [occurs, Bool.or_eq_true] at h
+      rcases h with h | h
+      · have := restrict1_leafCount_lt_of_occurs i b l h
+        simp only [NnfFormula.leafCount]
+        omega
+      · have := restrict1_leafCount_lt_of_occurs i b r h
+        simp only [NnfFormula.leafCount]
+        omega
 
 private theorem fixAndCore_congr_cl {cl1 cl2 : NnfFormula n → ExtFormula n}
     (f : Nat) {l r : NnfFormula n} (hl : l.leafCount ≤ f) (hr : r.leafCount ≤ f)
     (hcl : ∀ G : NnfFormula n, G.leafCount ≤ f → cl1 G = cl2 G) :
     fixAndCore cl1 l r = fixAndCore cl2 l r := by
+  have hext (E : ExtFormula n) (hE : E.leafCount ≤ f) : extApply cl1 E = extApply cl2 E := by
+    cases E with
+    | const _ => rfl
+    | core G => exact hcl G hE
   unfold fixAndCore
-  cases leafSat? l with
-  | some p =>
-    obtain ⟨a, v⟩ := p
-    dsimp only
-    split
-    · congr 1
-      cases hres : restrict1 a v r with
-      | const _ => rfl
-      | core r'' =>
-        have hr'' : r''.leafCount ≤ r.leafCount := by
-          simpa only [hres, ExtFormula.leafCount] using restrict1_leafCount_le a v r
-        exact hcl r'' (hr''.trans hr)
+  split
+  · rename_i a v _
+    split_ifs
+    · exact congrArg (mkAnd (.core l)) (hext _ ((restrict1_leafCount_le a v r).trans hr))
     · rfl
-  | none =>
-    dsimp only
-    cases leafSat? r with
-    | some p =>
-      obtain ⟨a, v⟩ := p
-      dsimp only
-      split
-      · congr 1
-        cases hres : restrict1 a v l with
-        | const _ => rfl
-        | core l'' =>
-          have hl'' : l''.leafCount ≤ l.leafCount := by
-            simpa only [hres, ExtFormula.leafCount] using restrict1_leafCount_le a v l
-          exact hcl l'' (hl''.trans hl)
+  · split
+    · rename_i a v _
+      split_ifs
+      · exact congrArg (mkAnd · (.core r)) (hext _ ((restrict1_leafCount_le a v l).trans hl))
       · rfl
-    | none => rfl
+    · rfl
 
 private theorem fixOrCore_congr_cl {cl1 cl2 : NnfFormula n → ExtFormula n}
     (f : Nat) {l r : NnfFormula n} (hl : l.leafCount ≤ f) (hr : r.leafCount ≤ f)
@@ -560,51 +407,34 @@ private theorem fixOrCore_congr_cl {cl1 cl2 : NnfFormula n → ExtFormula n}
   rw [fixOrCore_eq_extDual_fixAndCore, fixOrCore_eq_extDual_fixAndCore]
   congr 1
   exact fixAndCore_congr_cl f (by rwa [leafCount_nnfDual]) (by rwa [leafCount_nnfDual])
-    fun G hG => by simp [dualCl, hcl (nnfDual G) (by rwa [leafCount_nnfDual])]
+    fun G hG => congrArg extDual (hcl (nnfDual G) (by rwa [leafCount_nnfDual]))
 
 private theorem cleanFuel_eq_cleanFuel :
     ∀ (f1 f2 : Nat) (G : NnfFormula n), G.leafCount ≤ f1 → G.leafCount ≤ f2 →
-      cleanFuel f1 G = cleanFuel f2 G := by
-  intro f1
-  induction f1 with
-  | zero =>
-    intro f2 G h1 _
-    have := nnfFormula_leafCount_pos G
-    omega
-  | succ f1 ih =>
-    intro f2 G h1 h2
-    cases f2 with
-    | zero =>
-      have := nnfFormula_leafCount_pos G
-      omega
-    | succ f2 =>
-      cases G with
-      | var _ | nvar _ => rfl
-      -- Both fuels are positive: equalize recursive calls on children, then use congruence
-      | and l r | or l r =>
-        have hlpos := nnfFormula_leafCount_pos l
-        have hrpos := nnfFormula_leafCount_pos r
-        have hG1 : l.leafCount + r.leafCount ≤ f1 + 1 := h1
-        have hG2 : l.leafCount + r.leafCount ≤ f2 + 1 := h2
-        have hL := ih f2 l (by omega) (by omega)
-        have hR := ih f2 r (by omega) (by omega)
-        simp only [cleanFuel]
-        rw [hL, hR]
-        cases hcl : cleanFuel f2 l with
-        | const _ => rfl
-        | core l' =>
-          cases hcr : cleanFuel f2 r with
-          | const _ => rfl
-          | core r' =>
-            have hl' : l'.leafCount ≤ l.leafCount := by
-              simpa only [hcl, ExtFormula.leafCount] using cleanFuel_leafCount_le f2 l (by omega)
-            have hr' : r'.leafCount ≤ r.leafCount := by
-              simpa only [hcr, ExtFormula.leafCount] using cleanFuel_leafCount_le f2 r (by omega)
-            first
-            | exact fixAndCore_congr_cl (min f1 f2) (by omega) (by omega)
-                fun G hG => ih f2 G (by omega) (by omega)
-            | exact fixOrCore_congr_cl (min f1 f2) (by omega) (by omega)
-                fun G hG => ih f2 G (by omega) (by omega)
+      cleanFuel f1 G = cleanFuel f2 G
+  | 0, _, G, h1, _ | _, 0, G, _, h1 => absurd (nnfFormula_leafCount_pos G) (by omega)
+  | _ + 1, _ + 1, .var _, _, _ | _ + 1, _ + 1, .nvar _, _, _ => rfl
+  | f1 + 1, f2 + 1, .and l r, h1, h2 | f1 + 1, f2 + 1, .or l r, h1, h2 => by
+    have := nnfFormula_leafCount_pos l
+    have := nnfFormula_leafCount_pos r
+    simp only [NnfFormula.leafCount] at h1 h2
+    simp only [cleanFuel, cleanFuel_eq_cleanFuel f1 f2 l (by omega) (by omega),
+      cleanFuel_eq_cleanFuel f1 f2 r (by omega) (by omega)]
+    cases hcl : cleanFuel f2 l with
+    | const _ => rfl
+    | core l' =>
+      cases hcr : cleanFuel f2 r with
+      | const _ => rfl
+      | core r' =>
+        have hl' : l'.leafCount ≤ l.leafCount := by
+          simpa only [hcl, ExtFormula.leafCount] using cleanFuel_leafCount_le f2 l (by omega)
+        have hr' : r'.leafCount ≤ r.leafCount := by
+          simpa only [hcr, ExtFormula.leafCount] using cleanFuel_leafCount_le f2 r (by omega)
+        first
+        | exact fixAndCore_congr_cl (min f1 f2) (by omega) (by omega)
+            fun G hG => cleanFuel_eq_cleanFuel f1 f2 G (by omega) (by omega)
+        | exact fixOrCore_congr_cl (min f1 f2) (by omega) (by omega)
+            fun G hG => cleanFuel_eq_cleanFuel f1 f2 G (by omega) (by omega)
 
 private theorem cleanFuel_eq_cleanExt (f : Nat) (G : NnfFormula n)
     (hf : G.leafCount ≤ f) :
@@ -614,44 +444,36 @@ private theorem cleanFuel_eq_cleanExt (f : Nat) (G : NnfFormula n)
 /-- Core cleaner function for `ExtFormula` construction. -/
 def clCore (G : NnfFormula n) : ExtFormula n := cleanExt (.core G)
 
-theorem extApply_clCore (E : ExtFormula n) :
+@[scoped simp] theorem extApply_clCore (E : ExtFormula n) :
     extApply (clCore (n := n)) E = cleanExt E := by
-  cases E with
-  | const _ => rfl
-  | core _ => rfl
+  cases E <;> rfl
 
 theorem fixOr_clCore_extDual (El Er : ExtFormula n) :
     fixOr (clCore (n := n)) (extDual El) (extDual Er) =
       extDual (fixAnd (clCore (n := n)) El Er) := by
   have hdual : dualCl (clCore (n := n)) = clCore := by
     funext G
-    simp [dualCl, clCore, show .core (nnfDual G) = extDual (.core G) from rfl,
-      cleanExt_extDual, extDual_involutive]
+    change extDual (cleanExt (extDual (.core G))) = cleanExt (.core G)
+    rw [cleanExt_extDual, extDual_involutive]
   rw [fixOr_eq_extDual_fixAnd, hdual, extDual_involutive, extDual_involutive]
 
 private theorem cleanExt_and_of_isClean {l r : NnfFormula n}
     (hl : cleanExt (.core l) = .core l) (hr : cleanExt (.core r) = .core r) (hsib : SibOK l r) :
     cleanExt (.core (.and l r)) = .core (.and l r) := by
-  have hlpos := nnfFormula_leafCount_pos l
-  have hrpos := nnfFormula_leafCount_pos r
+  have := nnfFormula_leafCount_pos l
+  have := nnfFormula_leafCount_pos r
   set f := l.leafCount + r.leafCount - 1
-  have hf : l.leafCount + r.leafCount = f + 1 := by omega
   change cleanFuel (l.leafCount + r.leafCount) (.and l r) = .core (.and l r)
-  rw [hf, cleanFuel, cleanFuel_eq_cleanExt f l (by omega), cleanFuel_eq_cleanExt f r (by omega),
-    hl, hr]
+  rw [show l.leafCount + r.leafCount = f + 1 by omega, cleanFuel,
+    cleanFuel_eq_cleanExt f l (by omega), cleanFuel_eq_cleanExt f r (by omega), hl, hr]
   simp only [fixAnd, fixAndCore]
-  cases hsl : leafSat? l with
-  | some p =>
-    obtain ⟨a, v⟩ := p
-    have hocc : occurs a r = false := hsib.left_not_occurs a (leafVar?_of_leafSat? hsl)
-    simp [hocc]
-  | none =>
-    cases hsr : leafSat? r with
-    | some p =>
-      obtain ⟨a, v⟩ := p
-      have hocc : occurs a l = false := hsib.right_not_occurs a (leafVar?_of_leafSat? hsr)
-      simp [hocc]
-    | none => rfl
+  split
+  · rename_i a v hsl
+    simp [hsib.left_not_occurs a (leafVar?_of_leafSat? hsl)]
+  · split
+    · rename_i a v hsr
+      simp [hsib.right_not_occurs a (leafVar?_of_leafSat? hsr)]
+    · rfl
 
 theorem cleanExt_of_isClean (G : NnfFormula n) (hc : IsClean G) :
     cleanExt (.core G) = .core G := by
@@ -659,7 +481,6 @@ theorem cleanExt_of_isClean (G : NnfFormula n) (hc : IsClean G) :
   | var _ | nvar _ => rfl
   | and _ _ hsib ihl ihr => exact cleanExt_and_of_isClean ihl ihr hsib
   | @or l r _ _ hsib ihl ihr =>
-    -- Dualize to conjunction, apply `cleanExt_and_of_isClean`, then dualize back
     have hl : cleanExt (.core (nnfDual l)) = .core (nnfDual l) := by
       simpa only [extDual, ihl] using cleanExt_extDual (.core l)
     have hr : cleanExt (.core (nnfDual r)) = .core (nnfDual r) := by
@@ -674,10 +495,7 @@ private theorem fixAnd_clCore_eq_cleanExt (El Er : ExtFormula n) :
     fixAnd (clCore (n := n)) (cleanExt El) (cleanExt Er) =
       cleanExt (mkAnd El Er) := by
   cases El with
-  | const ca =>
-    cases ca with
-    | false => rfl
-    | true => simp only [cleanExt, mkAnd, fixAnd]
+  | const ca => cases ca <;> rfl
   | core l0 =>
     cases Er with
     | const cb =>
@@ -685,17 +503,14 @@ private theorem fixAnd_clCore_eq_cleanExt (El Er : ExtFormula n) :
         (simp only [cleanExt, mkAnd, fixAnd]
          cases cleanFuel l0.leafCount l0 with
          | const b => cases b <;> rfl
-         | core G => rfl)
-    -- Both inputs are cores: align fuel with `cleanExt` and use `fixAndCore_congr_cl`
+         | core _ => rfl)
     | core r0 =>
-      simp only [mkAnd]
-      have hlpos := nnfFormula_leafCount_pos l0
-      have hrpos := nnfFormula_leafCount_pos r0
+      have := nnfFormula_leafCount_pos l0
+      have := nnfFormula_leafCount_pos r0
       set f := l0.leafCount + r0.leafCount - 1
-      have hf : l0.leafCount + r0.leafCount = f + 1 := by omega
       change _ = cleanFuel (l0.leafCount + r0.leafCount) (.and l0 r0)
-      rw [hf, cleanFuel, cleanFuel_eq_cleanExt f l0 (by omega),
-        cleanFuel_eq_cleanExt f r0 (by omega)]
+      rw [show l0.leafCount + r0.leafCount = f + 1 by omega, cleanFuel,
+        cleanFuel_eq_cleanExt f l0 (by omega), cleanFuel_eq_cleanExt f r0 (by omega)]
       cases hcl : cleanExt (.core l0) with
       | const ca => cases ca <;> rfl
       | core l' =>
@@ -721,15 +536,11 @@ private theorem fixOr_clCore_eq_cleanExt (El Er : ExtFormula n) :
 theorem cleanRestrict1_and (i : Fin n) (b : Bool) (l r : NnfFormula n) :
     cleanRestrict1 i b (.core (.and l r)) =
       fixAnd (clCore (n := n)) (cleanRestrict1 i b (.core l)) (cleanRestrict1 i b (.core r)) := by
-  unfold cleanRestrict1 restrictExt
-  dsimp only
-  rw [restrict1_and, fixAnd_clCore_eq_cleanExt]
+  simp only [cleanRestrict1, restrictExt, restrict1_and, fixAnd_clCore_eq_cleanExt]
 
 theorem cleanRestrict1_or (i : Fin n) (b : Bool) (l r : NnfFormula n) :
     cleanRestrict1 i b (.core (.or l r)) =
       fixOr (clCore (n := n)) (cleanRestrict1 i b (.core l)) (cleanRestrict1 i b (.core r)) := by
-  unfold cleanRestrict1 restrictExt
-  dsimp only
-  rw [restrict1_or, fixOr_clCore_eq_cleanExt]
+  simp only [cleanRestrict1, restrictExt, restrict1_or, fixOr_clCore_eq_cleanExt]
 
 end Cslib.Circuits.Boolean.PatersonZwick
