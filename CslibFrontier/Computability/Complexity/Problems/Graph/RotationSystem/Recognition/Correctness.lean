@@ -45,116 +45,78 @@ private theorem reference_next {I : FixedRotationInput} (hI : Valid I)
       r.rotate (subdivisionDart I a) = subdivisionDart I b := by
   classical
   let j := if i + 1 < word.length then i + 1 else 0
-  have hj : j < word.length := by dsimp only [j]; split <;> omega
+  have hj : j < word.length := by grind
   obtain ⟨hnodup, hword⟩ := hI.2.2.2 v word hw
-  have hbmem : word[j] ∈ word := List.getElem_mem hj
-  have hbound := (mem_fiber.mp ((hword _).mp hbmem)).1
-  let b : Dart I.graph := (Dart.indexEquiv I.graph).symm ⟨word[j], hbound⟩
-  have hb : b.index = word[j] :=
-    congrArg Fin.val ((Dart.indexEquiv I.graph).apply_symm_apply ⟨word[j], hbound⟩)
-  have ham : a.index ∈ word := by rw [ha, List.getD_eq_getElem _ _ hi]; exact List.getElem_mem hi
-  have hbm : b.index ∈ word := hb.symm ▸ hbmem
-  have hav := fixedWord_dart_vertex hI hw ham
-  have hvlt : v < I.graph.vertices.length := by
-    rw [← hav]
-    exact List.mem_range.mp (hI.1 ▸ RotationSystem.vertex_mem hdecl a)
-  let J := subdivisionDart I
-  let lift := subdivisionDartEquiv I v hvlt
-  have center (d : Dart I.graph) (hd : d.index ∈ word) : (J d).vertex = v :=
+  obtain ⟨b, hb, _⟩ := exists_dart_of_mem_fiber ((hword _).mp (List.getElem_mem hj))
+  have ham : a.index ∈ word := ha ▸ List.getD_eq_getElem _ _ hi ▸ List.getElem_mem hi
+  have hbm : b.index ∈ word := hb ▸ List.getElem_mem hj
+  have hvlt := List.mem_range.mp
+    (hI.1 ▸ fixedWord_dart_vertex hI hw ham ▸ RotationSystem.vertex_mem hdecl a)
+  have center (d : Dart I.graph) (hd : d.index ∈ word) : (subdivisionDart I d).vertex = v :=
     (subdivisionDart_endpoints I d).1.trans (fixedWord_dart_vertex hI hw hd)
-  let preimage (d : Dart (subdivisionGraph I)) (hd : d.vertex = (J a).vertex) :=
-    lift.symm ⟨d, hd.trans (center a ham)⟩
-  have preimage_spec (d) (hd) :
-      J (preimage d hd).val = d ∧ (preimage d hd).val.index ∈ word := by
-    refine ⟨subdivisionDart_subdivisionDartEquiv_symm I v hvlt _, (hword _).mpr ?_⟩
-    simpa only [(preimage d hd).property] using index_mem_fiber (preimage d hd).val
-  have idxA : word.idxOf a.index = i := by
-    rw [ha, List.getD_eq_getElem _ _ hi, hnodup.idxOf_getElem _ hi]
+  have lift (d : Dart (subdivisionGraph I)) (hd : d.vertex = (subdivisionDart I a).vertex) :
+      ∃ c : Dart I.graph, subdivisionDart I c = d ∧ c.index ∈ word :=
+    let c := (subdivisionDartEquiv I v hvlt).symm ⟨d, hd.trans (center a ham)⟩
+    ⟨c.val, subdivisionDart_subdivisionDartEquiv_symm I v hvlt _,
+      (hword _).mpr (by simpa only [c.property] using index_mem_fiber c.val)⟩
+  have idxA : word.idxOf a.index = i := ha ▸ List.getD_eq_getElem _ _ hi ▸ hnodup.idxOf_getElem _ hi
   have idxB : word.idxOf b.index = j := hb ▸ hnodup.idxOf_getElem _ hj
   refine ⟨b, hb.trans (List.getD_eq_getElem _ _ hj).symm, ?_⟩
   by_cases hab : a = b
-  · have hij : i = j := idxA.symm.trans ((congrArg (fun d => word.idxOf d.index) hab).trans idxB)
-    have hlen : word.length = 1 := by
-      dsimp only [j] at hij
-      split at hij <;> omega
-    obtain ⟨hc, hcm⟩ := preimage_spec _ (r.vertex_rotate (J a))
-    have hidx : word.idxOf (preimage _ (r.vertex_rotate (J a))).val.index = word.idxOf b.index := by
-      have := List.idxOf_lt_length_of_mem hcm
-      omega
-    exact hc.symm.trans (congrArg J ((Dart.indexEquiv I.graph).injective
-      (Fin.ext ((List.idxOf_inj hcm).mp hidx))))
-  · apply (r.rotate_eq_iff_no_intermediate _ _ ((center a ham).trans (center b hbm).symm)
-      ((subdivisionDart_injective I).ne hab)).mpr
-    intro d hd hda hdb hint
-    let c := (preimage d hd).val
-    obtain ⟨hc, hcm⟩ := preimage_spec d hd
-    have hca : c ≠ a := fun he => hda (hc.symm.trans (congrArg J he))
-    have hcb : c ≠ b := fun he => hdb (hc.symm.trans (congrArg J he))
-    have inj := subdivisionDart_injective I
-    have hang := (hr.clockwise (J a) (J c) (J b)
-      ((center a ham).trans (center c hcm).symm) ((center c hcm).trans (center b hbm).symm)
-      (inj.ne hca.symm) (inj.ne hcb) (inj.ne hab)).mpr (hc.symm ▸ hint)
-    simp only [hdir] at hang
-    have hord :=
-      (referenceDrawing_fixedWord_clockwise_iff hI hw ham hcm hbm hca.symm hcb hab).mp hang
-    have := List.idxOf_lt_length_of_mem hcm
-    rw [idxA, idxB] at hord
-    dsimp only [j] at hord
-    split at hord <;> omega
+  · obtain ⟨c, hc, hcm⟩ := lift _ (r.vertex_rotate _)
+    exact hc.symm.trans (congrArg _ ((Dart.indexEquiv I.graph).injective
+      (Fin.ext ((List.idxOf_inj hcm).mp (show word.idxOf c.index = word.idxOf b.index by
+        grind [List.idxOf_lt_length_of_mem hcm])))))
+  · refine (r.rotate_eq_iff_no_intermediate _ _ ((center a ham).trans (center b hbm).symm)
+      ((subdivisionDart_injective I).ne hab)).mpr fun d hd hda hdb hint => ?_
+    obtain ⟨c, rfl, hcm⟩ := lift d hd
+    have hord := (referenceDrawing_fixedWord_clockwise_iff hI hw ham hcm hbm
+      (mt (congrArg _) hda.symm) (mt (congrArg _) hdb) hab).mp <| by
+      simpa only [hdir] using (hr.clockwise _ _ _ ((center a ham).trans (center c hcm).symm)
+        ((center c hcm).trans (center b hbm).symm) hda.symm hdb
+        ((subdivisionDart_injective I).ne hab)).mpr hint
+    grind [List.idxOf_lt_length_of_mem hcm]
 
 /-- The native parity query accepts precisely the valid listed graphs admitting a genus-zero
 rotation with every prescribed indexed word. Subdividing each indexed occurrence twice
 allows the input to include loops, parallel edges and isolated vertices. -/
 theorem query_eq_true_iff_feasible (I : FixedRotationInput) :
-    query I = true ↔ Valid I ∧ Feasible I := by
-  have declared (hI : Valid I) : ∀ w ∈ I.graph.incidenceVertices, w ∈ I.graph.vertices :=
+    query I = true ↔ Valid I ∧ Feasible I :=
+  let declared (hI : Valid I) : ∀ w ∈ I.graph.incidenceVertices, w ∈ I.graph.vertices :=
     fun w hw => hI.1 ▸ List.mem_range.mpr (hI.2.1 w hw)
-  constructor
-  · intro hquery
+  ⟨fun hquery => by
     have hI := ((query_eq_true_iff I).mp hquery).1
-    refine ⟨hI, ?_⟩
     obtain ⟨D, r, hV, _, hdir, hreg, hsimple, hR, heven⟩ :=
       exists_independently_even_reference_drawing hquery
-    have hopp (v : ℕ) : Function.Injective fun d : {d : Dart (subdivisionGraph I) //
-        d.vertex = v} => d.val.reverse.vertex := by
-      intro d f he
-      have hv : d.val.vertex = f.val.vertex := d.property.trans f.property.symm
-      change d.val.reverse.vertex = f.val.reverse.vertex at he
-      have hi := subdivisionGraph_edge_injective hI (a₁ := d.val.1) (a₂ := f.val.1)
-        ((Dart.sym2_vertex_reverse d.val).symm.trans (by rw [hv, he, Dart.sym2_vertex_reverse]))
-      exact (Dart.edge_injective_on_vertex (fun d _ => hreg.reverse_vertex_ne d)) hi
     obtain ⟨E, s, hE, hS, hagree⟩ := hreg.exists_embedding_of_evenCrossings hR hsimple
       (hV.symm ▸ referenceDrawing_vertices_injective hI) (subdivisionGraph_endpoints_declared hI)
-      hopp heven
+      (fun _ d f he => Dart.edge_injective_on_vertex (fun d _ => hreg.reverse_vertex_ne d) <|
+        subdivisionGraph_edge_injective hI <| (Dart.sym2_vertex_reverse d.val).symm.trans <| by
+          rw [d.property.trans f.property.symm,
+            show d.val.reverse.vertex = f.val.reverse.vertex from he, Dart.sym2_vertex_reverse])
+      heven
     obtain ⟨F, hF, _, _, hgerm⟩ := exists_contracted_subdivision_embedding hI hE
     have hdecl := declared hI
     let J : Dart I.graph ↪ Dart (subdivisionGraph I) :=
       ⟨subdivisionDart I, subdivisionDart_injective I⟩
     have center (d : Dart I.graph) : (J d).vertex = d.vertex := (subdivisionDart_endpoints I d).1
-    have transfer (a : Dart I.graph) : J (hF.rotation.rotate a) = s.rotate (J a) := by
-      apply hF.realizes_rotation.rotate_eq_of_embedding hS J a
-      · intro d
-        rw [center, center]
-      · intro d hd
-        have ha : a.vertex < I.graph.vertices.length :=
-          List.mem_range.mp (hI.1 ▸ RotationSystem.vertex_mem hdecl a)
-        have hda : d.vertex = a.vertex := hd.trans (center a)
-        exact ⟨(subdivisionDartEquiv I a.vertex ha).symm ⟨d, hda⟩ |>.val,
-          subdivisionDart_subdivisionDartEquiv_symm I _ ha _⟩
-      · intro d _
-        exact congrArg (fun z : ℂ => (z.arg : Real.Angle)) (hgerm d).symm
-    refine ⟨hF.rotation, hF.numericalGenusZero hdecl hF.realizes_rotation, ?_⟩
-    intro v word hw i hi a ha
+    refine ⟨hI, hF.rotation, hF.numericalGenusZero hdecl hF.realizes_rotation,
+      fun v word hw i hi a ha => ?_⟩
     obtain ⟨b, hb, hnext⟩ := reference_next hI hdecl hR hdir hw i hi a ha
-    have ha' : a.index ∈ word := ha.symm ▸ List.getD_eq_getElem _ 0 hi ▸ List.getElem_mem hi
-    have hmark : (I.orders.getD (J a).vertex none).isSome = true := by
-      rw [center, fixedWord_dart_vertex hI hw ha', hw]
-      rfl
-    have hrot := (transfer a).trans ((hagree _ hmark).trans hnext)
-    exact (congrArg Dart.index (J.injective hrot)).trans hb
-  · rintro ⟨hI, r, hr, hfixed⟩
-    obtain ⟨D, hD, hR⟩ := r.exists_polygonalDrawing (declared hI) hr
-    exact query_eq_true_of_rotation_embedding hI hD hR hfixed
+    have hrot := hF.realizes_rotation.rotate_eq_of_embedding hS J a
+      (fun _ => by rw [center, center])
+      (fun d hd =>
+        let ha := List.mem_range.mp (hI.1 ▸ RotationSystem.vertex_mem hdecl a)
+        ⟨((subdivisionDartEquiv I a.vertex ha).symm ⟨d, hd.trans (center a)⟩).val,
+          subdivisionDart_subdivisionDartEquiv_symm I _ ha _⟩)
+      (fun d _ => congrArg (fun z : ℂ => (z.arg : Real.Angle)) (hgerm d).symm)
+    exact (congrArg Dart.index (J.injective (hrot.trans ((hagree _ (by
+      simp only [center, fixedWord_dart_vertex hI hw
+        (ha ▸ List.getD_eq_getElem _ 0 hi ▸ List.getElem_mem hi),
+        hw, Option.isSome_some])).trans hnext)))).trans hb,
+  fun ⟨hI, r, hr, hfixed⟩ =>
+    let ⟨_, hD, hR⟩ := r.exists_polygonalDrawing (declared hI) hr
+    query_eq_true_of_rotation_embedding hI hD hR hfixed⟩
 
 /-- At a free vertex, a nonempty extendible prefix with darts still available admits a
 successful native append query. The candidate selected by the scan again extends to a
@@ -167,31 +129,21 @@ private theorem nextCandidate_exists_of_consecutive {I : FixedRotationInput} (hI
     ∃ d, nextCandidate I v block = some d ∧ d ∈ remaining I v block ∧
       ∃ r : RotationSystem I.graph, r.NumericalGenusZero ∧
         Realizes I r ∧ Consecutive r (block ++ [d]) := by
-  obtain ⟨r, hr, hR, hcon⟩ := h
-  obtain ⟨e, he⟩ := hremaining
+  have hsplit {a : ℕ} (ha : a ∈ remaining I v block) :
+      query (split I v (block ++ [a])) = true ↔
+        ∃ r : RotationSystem I.graph,
+          r.NumericalGenusZero ∧ Realizes I r ∧ Consecutive r (block ++ [a]) := by
+    have hmem' : ∀ q ∈ block ++ [a], q ∈ fiber I.graph v := by grind [mem_remaining]
+    have hnd' : (block ++ [a]).Nodup := by simpa using hnd.concat (mem_remaining.mp ha).2
+    rw [query_eq_true_iff_feasible, and_iff_right (valid_split hI hv hfree hnd' hmem'),
+      feasible_split_iff hI hv hfree (by simp) hnd' hmem']
+  obtain ⟨⟨r, hr, hR, hcon⟩, ⟨e, he⟩⟩ := And.intro h hremaining
   obtain ⟨d, hd, hnew, hc⟩ := hcon.exists_append hne hb ⟨e, mem_remaining.mp he⟩
-  have append_mem {a : ℕ} (ha : a ∈ remaining I v block) :
-      ∀ q ∈ block ++ [a], q ∈ fiber I.graph v := by
-    intro q hq
-    rcases List.mem_append.mp hq with hq | hq
-    · exact hb q hq
-    · exact (List.mem_singleton.mp hq).symm ▸ (mem_remaining.mp ha).1
-  have append_nodup {a : ℕ} (ha : a ∈ remaining I v block) : (block ++ [a]).Nodup := by
-    simpa using hnd.concat (mem_remaining.mp ha).2
-  have append_nonempty (a : ℕ) : block ++ [a] ≠ [] := by simp
-  have hmem : d ∈ remaining I v block := mem_remaining.mpr ⟨hd, hnew⟩
-  have hquery : query (split I v (block ++ [d])) = true :=
-    (query_eq_true_iff_feasible _).mpr
-      ⟨valid_split hI hv hfree (append_nodup hmem) (append_mem hmem),
-        (feasible_split_iff hI hv hfree (append_nonempty d) (append_nodup hmem)
-          (append_mem hmem)).mpr ⟨r, hr, hR, hc⟩⟩
-  cases ha : nextCandidate I v block with
-  | none => exact (List.find?_eq_none.mp ha d hmem hquery).elim
-  | some a =>
-    obtain ⟨haMem, haQuery⟩ := nextCandidate_some ha
-    exact ⟨a, rfl, haMem,
-      (feasible_split_iff hI hv hfree (append_nonempty a) (append_nodup haMem)
-        (append_mem haMem)).mp ((query_eq_true_iff_feasible _).mp haQuery).2⟩
+  have hmem := mem_remaining.mpr ⟨hd, hnew⟩
+  rcases ha : nextCandidate I v block with _ | a
+  · exact (List.find?_eq_none.mp ha d hmem ((hsplit hmem).mpr ⟨r, hr, hR, hc⟩)).elim
+  · obtain ⟨haMem, haQuery⟩ := nextCandidate_some ha
+    exact ⟨a, rfl, haMem, (hsplit haMem).mp haQuery⟩
 
 /-- Recovery at a free vertex of a valid feasible input completes a consecutive word
 in a genus-zero rotation satisfying the old prescribed orders. -/
@@ -200,93 +152,56 @@ private theorem recoverWord_exists_of_feasible {I : FixedRotationInput} (hI : Va
     (hf : Feasible I) :
     ∃ word, recoverWord I v = some word ∧
       ∃ r : RotationSystem I.graph, r.NumericalGenusZero ∧ Realizes I r ∧ Consecutive r word := by
-  let darts := fiber I.graph v
   obtain ⟨r, hr, hreal⟩ := hf
-  by_cases he : darts = []
-  · refine ⟨[], ?_, r, hr, hreal, ?_⟩
-    · simp [recoverWord, show fiber I.graph v = [] from he]
-    · intro i hi
-      simp at hi
-  let initial := [darts.headD 0]
-  have hhead : darts.headD 0 ∈ darts := by
-    cases hd : darts with
-    | nil => exact (he hd).elim
-    | cons a as => simp
-  have hiter (k : ℕ) (hk : k ≤ darts.length - 1) :
-      ∃ word, (advance I v)^[k] (some initial) = some word ∧
-        word.Nodup ∧ word.length = k + 1 ∧ (∀ d ∈ word, d ∈ darts) ∧
-        ∃ t : RotationSystem I.graph, t.NumericalGenusZero ∧ Realizes I t ∧ Consecutive t word := by
-    induction k with
-    | zero =>
-      exact ⟨initial, rfl, by simp [initial], rfl, by simpa [initial] using hhead,
-        r, hr, hreal, consecutive_singleton r _⟩
-    | succ k ih =>
-      obtain ⟨word, hw, hn, hl, hm, ht⟩ := ih (by omega)
-      have hne : word ≠ [] := List.ne_nil_of_length_pos (by omega)
-      have hremain : ∃ d, d ∈ remaining I v word := by
-        by_contra! h
-        have hsub : darts ⊆ word := by
-          intro d hd
-          by_contra hnmem
-          exact h d (mem_remaining.mpr ⟨hd, hnmem⟩)
-        have hle := (nodup_fiber I.graph v).length_le_of_subset hsub
-        change darts.length ≤ word.length at hle
-        omega
-      obtain ⟨d, hd, hdmem, hs⟩ :=
-        nextCandidate_exists_of_consecutive hI hv hfree hne hn hm hremain ht
-      have hstep : advance I v (some word) = some (word ++ [d]) := by
-        simp [advance, List.ne_nil_of_mem hdmem, hd]
-      obtain ⟨hn', hm', _, _⟩ := advance_invariant hstep hn hm
-      refine ⟨word ++ [d], ?_, hn', ?_, hm', hs⟩
-      · rw [Function.iterate_succ_apply', hw, hstep]
-      · simp [hl]
-  obtain ⟨word, hw, _, _, _, hs⟩ := hiter (darts.length - 1) le_rfl
-  exact ⟨word, by
-    simpa only [recoverWord, darts, List.isEmpty_eq_false_iff.mpr he, Bool.false_eq_true,
-      ite_false, initial] using hw, hs⟩
-
-private theorem getD_prescribe_self {I : FixedRotationInput} {v : ℕ} (hv : v < I.orders.length)
-    (word : List ℕ) : (prescribe I v word).orders.getD v none = some word := by
-  rw [List.getD_eq_getElem _ _ (by simpa only [length_prescribe_orders] using hv)]
-  simp [prescribe]
+  rcases hd : fiber I.graph v with _ | ⟨a, as⟩
+  · exact ⟨[], by simp [recoverWord, hd], r, hr, hreal, fun _ hi => by simp at hi⟩
+  · have hiter (k : ℕ) (hk : k ≤ as.length) :
+        ∃ word, (advance I v)^[k] (some [a]) = some word ∧
+          word.Nodup ∧ word.length = k + 1 ∧ (∀ d ∈ word, d ∈ fiber I.graph v) ∧
+          ∃ t : RotationSystem I.graph,
+            t.NumericalGenusZero ∧ Realizes I t ∧ Consecutive t word := by
+      induction k with
+      | zero =>
+        exact ⟨[a], rfl, by simp, rfl, by simp [hd], r, hr, hreal, consecutive_singleton r _⟩
+      | succ k ih =>
+        obtain ⟨word, hw, hn, hl, hm, ht⟩ := ih (by omega)
+        have hremain : ∃ d, d ∈ remaining I v word := by_contra fun h => absurd
+          ((nodup_fiber I.graph v).length_le_of_subset fun d hd' =>
+            by_contra fun hnmem => h ⟨d, mem_remaining.mpr ⟨hd', hnmem⟩⟩) (by simp [hd]; omega)
+        obtain ⟨d, hd', hdmem, hs⟩ := nextCandidate_exists_of_consecutive hI hv hfree
+          (List.ne_nil_of_length_pos (by omega)) hn hm hremain ht
+        exact ⟨word ++ [d],
+          by simp [Function.iterate_succ_apply', hw, advance, List.ne_nil_of_mem hdmem, hd'],
+          by simpa using hn.concat (mem_remaining.mp hdmem).2, by simp [hl],
+          by grind [mem_remaining], hs⟩
+    obtain ⟨word, hw, _, _, _, hs⟩ := hiter as.length le_rfl
+    exact ⟨word, by simpa [recoverWord, hd] using hw, hs⟩
 
 private theorem completeVertex_exists {I : FixedRotationInput} (hI : Valid I)
     {v : ℕ} (hv : v < I.graph.vertices.length) (hf : Feasible I) :
     ∃ J, completeVertex (some I) v = some J ∧ Valid J ∧ Feasible J ∧
       (J.orders.getD v none).isSome = true := by
-  cases horder : I.orders.getD v none with
-  | some word =>
-    refine ⟨I, ?_, hI, hf, by rw [horder]; rfl⟩
-    rw [completeVertex, Option.elim_some, horder]
-    rfl
-  | none =>
-    obtain ⟨word, hw, r, hg, hr, hc⟩ := recoverWord_exists_of_feasible hI hv horder hf
+  rcases horder : I.orders.getD v none with _ | word
+  · obtain ⟨word, hw, r, hg, hr, hc⟩ := recoverWord_exists_of_feasible hI hv horder hf
     obtain ⟨hnd, hword⟩ := recoverWord_enumerates hw
-    have hwidth : v < I.orders.length := by rwa [hI.2.2.1]
-    have hself := getD_prescribe_self hwidth word
-    refine ⟨prescribe I v word, ?_,
-      ⟨hI.1, hI.2.1, (length_prescribe_orders ..).trans hI.2.2.1, ?_⟩,
-      ⟨r, hg, ?_⟩, by rw [hself]; rfl⟩
-    · rw [completeVertex, Option.elim_some, horder]
-      change (recoverWord I v).elim none (fun word => some (prescribe I v word)) = _
-      rw [hw]
-      rfl
-    · intro u w hu
-      by_cases huv : u = v
-      · subst u
-        rw [hself] at hu
-        obtain rfl := Option.some.inj hu
-        exact ⟨hnd, hword⟩
-      · rw [getD_prescribe_other _ _ _ _ huv] at hu
-        exact hI.2.2.2 u w hu
-    · intro u w hu i hi d hd
-      by_cases huv : u = v
-      · subst u
-        rw [hself] at hu
-        obtain rfl := Option.some.inj hu
-        exact hc.index_rotate_eq_nextInWord hnd hword i hi d hd
-      · rw [getD_prescribe_other _ _ _ _ huv] at hu
-        exact hr u w hu i hi d hd
+    have hself : (prescribe I v word).orders.getD v none = some word :=
+      (List.getD_eq_getElem _ _ (by simp [prescribe, hI.2.2.1, hv])).trans (by simp [prescribe])
+    have hord {u w} (hu : (prescribe I v word).orders.getD u none = some w) :
+        (u = v ∧ w = word) ∨ I.orders.getD u none = some w :=
+      (eq_or_ne u v).imp (fun huv => ⟨huv, Option.some.inj ((huv ▸ hu).symm.trans hself)⟩)
+        (fun huv => (getD_prescribe_other _ _ _ _ huv).symm.trans hu)
+    exact ⟨prescribe I v word,
+      by simp only [completeVertex, Option.elim_some, horder, Option.isSome_none,
+        Bool.false_eq_true, ↓reduceIte, hw],
+      ⟨hI.1, hI.2.1, (length_prescribe_orders ..).trans hI.2.2.1, fun u w hu =>
+        match hord hu with | .inl ⟨rfl, rfl⟩ => ⟨hnd, hword⟩ | .inr h => hI.2.2.2 u w h⟩,
+      ⟨r, hg, fun u w hu i hi d hd => match hord hu with
+        | .inl ⟨rfl, rfl⟩ => hc.index_rotate_eq_nextInWord hnd hword i hi d hd
+        | .inr h => hr u w h i hi d hd⟩,
+      by simp only [hself, Option.isSome_some]⟩
+  · exact ⟨I,
+      by simp only [completeVertex, Option.elim_some, horder, Option.isSome_some, ↓reduceIte],
+      hI, hf, by simp only [horder, Option.isSome_some]⟩
 
 /-- Recovery on a valid feasible graph fills every order without losing validity, feasibility
 or any previously prescribed word. -/
@@ -295,101 +210,68 @@ private theorem recoverOrders_exists_of_feasible {I : FixedRotationInput} (hI : 
     ∃ J, recoverOrders I = some J ∧ J.graph = I.graph ∧ Valid J ∧ Feasible J ∧
       PreservesOrders I J ∧
       ∀ v < J.graph.vertices.length, (J.orders.getD v none).isSome = true := by
-  have loop (vertices : List ℕ) (hvertices : ∀ v ∈ vertices, v < I.graph.vertices.length) :
-      ∃ J, vertices.foldl completeVertex (some I) = some J ∧ J.graph = I.graph ∧
+  have loop (n : ℕ) (hn : n ≤ I.graph.vertices.length) :
+      ∃ J, (List.range n).foldl completeVertex (some I) = some J ∧ J.graph = I.graph ∧
         Valid J ∧ Feasible J ∧ PreservesOrders I J ∧
-        ∀ v ∈ vertices, (J.orders.getD v none).isSome = true := by
-    induction vertices using List.reverseRecOn with
-    | nil => exact ⟨I, rfl, rfl, hI, hf, fun _ _ h => h, by simp⟩
-    | append_singleton vertices v ih =>
-      obtain ⟨J, hj, hg, hjv, hjf, hp, hfilled⟩ :=
-        ih fun u hu => hvertices u (List.mem_append_left _ hu)
-      have hv : v < J.graph.vertices.length :=
-        hg.symm ▸ hvertices v (List.mem_append_right _ (List.mem_singleton_self v))
-      obtain ⟨K, hk, hkv, hkf, hvfilled⟩ := completeVertex_exists hjv hv hjf
-      have hkg := (completeVertex_some hk).1
-      have hpres := completeVertex_preserves hk
-      refine ⟨K, by simp only [List.foldl_append, hj, List.foldl_cons, List.foldl_nil, hk],
-        hkg.trans hg, hkv, hkf, fun u w hu => hpres u w (hp u w hu), ?_⟩
-      intro u hu
-      rcases List.mem_append.mp hu with hu | hu
-      · cases hs : J.orders.getD u none with
-        | none =>
-          have h := hfilled u hu
-          rw [hs] at h
-          contradiction
-        | some w => rw [hpres u w hs]; rfl
-      · exact (List.mem_singleton.mp hu).symm ▸ hvfilled
-  obtain ⟨J, hj, hg, hjv, hjf, hp, hfilled⟩ := loop (List.range I.graph.vertices.length)
-    (fun _ hv => List.mem_range.mp hv)
-  exact ⟨J, hj, hg, hjv, hjf, hp, fun v hv => hfilled v (List.mem_range.mpr (hg ▸ hv))⟩
+        ∀ v < n, (J.orders.getD v none).isSome = true := by
+    induction n with
+    | zero => exact ⟨I, rfl, rfl, hI, hf, fun _ _ h => h, by omega⟩
+    | succ n ih =>
+      obtain ⟨J, hj, hg, hjv, hjf, hp, hfilled⟩ := ih (by omega)
+      obtain ⟨K, hk, hkv, hkf, hvfilled⟩ := completeVertex_exists hjv (hg ▸ hn) hjf
+      exact ⟨K, by simp [List.range_succ, hj, hk], (completeVertex_some hk).1.trans hg, hkv, hkf,
+        fun u w hu => completeVertex_preserves hk u w (hp u w hu), fun u hu =>
+          (Nat.lt_succ_iff_lt_or_eq.mp hu).elim (fun hu =>
+            Option.isSome_iff_exists.mpr ((Option.isSome_iff_exists.mp (hfilled u hu)).imp
+              (completeVertex_preserves hk u))) (· ▸ hvfilled)⟩
+  obtain ⟨J, hj, hg, hjv, hjf, hp, hfilled⟩ := loop I.graph.vertices.length le_rfl
+  exact ⟨J, hj, hg, hjv, hjf, hp, hg ▸ hfilled⟩
 
 private theorem certificate_eq_ofRotation {I : FixedRotationInput} (hI : Valid I)
     {r : RotationSystem I.graph} (hr : Realizes I r)
     (hfilled : ∀ v < I.graph.vertices.length, (I.orders.getD v none).isSome = true) :
-    certificate I = RotationCertificate.ofRotation r := by
-  symm
-  apply (RotationCertificate.ofRotation_eq_iff r _).mpr
-  refine ⟨length_certificate I, fun d => ?_⟩
-  have hdecl : ∀ v ∈ I.graph.incidenceVertices, v ∈ I.graph.vertices :=
-    fun v hv => hI.1 ▸ List.mem_range.mpr (hI.2.1 v hv)
-  have hv : d.vertex < I.graph.vertices.length :=
-    List.mem_range.mp (hI.1 ▸ RotationSystem.vertex_mem hdecl d)
-  obtain ⟨word, hw⟩ := Option.isSome_iff_exists.mp (hfilled d.vertex hv)
-  have hm := (hI.2.2.2 _ _ hw).2 d.index |>.mpr (index_mem_fiber d)
-  have hi := List.idxOf_lt_length_of_mem hm
-  have hd : d.index < 2 * I.graph.edges.length := (Dart.indexEquiv I.graph d).isLt
-  rw [List.getD_eq_getElem _ _ (by rw [length_certificate]; exact hd)]
-  simp only [certificate, List.getElem_map, List.getElem_range]
-  rw [Dart.vertex_index d, hw]
-  simp only [Option.getD_some]
-  exact (hr _ _ hw _ hi d
-    (by rw [List.getD_eq_getElem _ _ hi, List.getElem_idxOf hi])).symm
+    certificate I = RotationCertificate.ofRotation r :=
+  ((RotationCertificate.ofRotation_eq_iff r _).mpr ⟨length_certificate I, fun d => by
+    obtain ⟨word, hw⟩ := Option.isSome_iff_exists.mp <| hfilled d.vertex <|
+      List.mem_range.mp (hI.1 ▸ RotationSystem.vertex_mem
+        (fun v hv => hI.1 ▸ List.mem_range.mpr (hI.2.1 v hv)) d)
+    have hi := List.idxOf_lt_length_of_mem ((hI.2.2.2 _ _ hw).2 d.index |>.mpr (index_mem_fiber d))
+    rw [List.getD_eq_getElem _ _ (length_certificate I ▸ (Dart.indexEquiv I.graph d).isLt)]
+    simpa only [certificate, List.getElem_map, List.getElem_range, Dart.vertex_index d, hw,
+      Option.getD_some] using
+      (hr _ _ hw _ hi d (by rw [List.getD_eq_getElem _ _ hi, List.getElem_idxOf hi])).symm⟩).symm
 
 private theorem verifyFixed_ofRotation {I J : FixedRotationInput} (hJ : Valid J)
     {r : RotationSystem J.graph} (hr : Realizes J r) (hpres : PreservesOrders I J) :
-    verifyFixed I (RotationCertificate.ofRotation r) = true := by
-  apply List.all_eq_true.mpr
-  intro order ho
-  cases order with
-  | none => rfl
-  | some word =>
-    obtain ⟨v, hv, hget⟩ := List.mem_iff_getElem.mp ho
-    have hJword : J.orders.getD v none = some word :=
-      hpres _ _ ((List.getD_eq_getElem _ _ hv).trans hget)
-    apply List.all_eq_true.mpr
-    intro entry he
-    obtain ⟨hi, heq⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp he)
-    have hem : entry.1 ∈ word := heq ▸ List.getElem_mem hi
-    obtain ⟨d, hdi, _⟩ := exists_dart_of_mem_fiber ((hJ.2.2.2 _ _ hJword).2 _ |>.mp hem)
-    apply decide_eq_true
-    rw [← hdi, RotationCertificate.getD_ofRotation]
-    exact hr _ _ hJword _ hi d (hdi.trans (heq.symm.trans (List.getD_eq_getElem _ _ hi).symm))
+    verifyFixed I (RotationCertificate.ofRotation r) = true :=
+  List.all_eq_true.mpr fun order ho => match order with
+    | none => rfl
+    | some word => List.all_eq_true.mpr fun entry he => decide_eq_true <| by
+      obtain ⟨v, hv, hget⟩ := List.mem_iff_getElem.mp ho
+      have hJword := hpres _ _ ((List.getD_eq_getElem _ _ hv).trans hget)
+      obtain ⟨hi, heq⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp he)
+      obtain ⟨d, hdi, _⟩ := exists_dart_of_mem_fiber
+        ((hJ.2.2.2 _ _ hJword).2 _ |>.mp (heq ▸ List.getElem_mem hi))
+      simpa only [← hdi, RotationCertificate.getD_ofRotation] using
+        hr _ _ hJword _ hi d (hdi.trans (heq.symm.trans (List.getD_eq_getElem _ _ hi).symm))
 
 /-- The existing recovery program returns a certificate exactly on valid feasible inputs.
 The numerical genus and original cyclic-order guards both pass on the recovered table. -/
 theorem recover_exists_iff (I : FixedRotationInput) :
-    (∃ c, recover I = some c) ↔ Valid I ∧ Feasible I := by
-  constructor
-  · rintro ⟨c, hc⟩
-    have hq : query I = true := by
-      by_cases hq : query I = true
-      · exact hq
-      · simp [recover, hq] at hc
-    exact ⟨((query_eq_true_iff_feasible _).mp hq).1, recover_feasible hc⟩
-  · rintro ⟨hI, hf⟩
+    (∃ c, recover I = some c) ↔ Valid I ∧ Feasible I :=
+  ⟨fun ⟨_, hc⟩ =>
+    ⟨((query_eq_true_iff_feasible _).mp (by_contra fun hq => by simp [recover, hq] at hc)).1,
+      recover_feasible hc⟩,
+  fun ⟨hI, hf⟩ => by
     obtain ⟨J, hj, hg, hJ, ⟨r, hz, hr⟩, hp, hfilled⟩ := recoverOrders_exists_of_feasible hI hf
     have hcert := certificate_eq_ofRotation hJ hr hfilled
     have hdecl : ∀ v ∈ J.graph.incidenceVertices, v ∈ J.graph.vertices :=
       fun v hv => hJ.1 ▸ List.mem_range.mpr (hJ.2.1 v hv)
-    have hgenus : RotationCertificate.verifyGenusZero I.graph (certificate J) = true := by
-      rw [← hg, hcert]
-      refine (RotationCertificate.verifyGenusZero_eq_true_iff _ _).mpr
-        ⟨RotationCertificate.verifyRotation_ofRotation r hdecl, ?_⟩
-      rwa [RotationCertificate.decode_ofRotation]
-    have hfixed : verifyFixed I (certificate J) = true :=
-      hcert.symm ▸ verifyFixed_ofRotation hJ hr hp
-    refine ⟨certificate J, ?_⟩
-    simp [recover, (query_eq_true_iff_feasible _).mpr ⟨hI, hf⟩, hj, hgenus, hfixed]
+    exact ⟨certificate J, by
+      simp [recover, (query_eq_true_iff_feasible _).mpr ⟨hI, hf⟩, hj,
+        hg ▸ hcert ▸ (RotationCertificate.verifyGenusZero_eq_true_iff J.graph _).mpr
+          ⟨RotationCertificate.verifyRotation_ofRotation r hdecl,
+            (RotationCertificate.decode_ofRotation r hdecl).symm ▸ hz⟩,
+        hcert.symm ▸ verifyFixed_ofRotation hJ hr hp]⟩⟩
 
 end Cslib.Complexity.Graph.RotationRecognition

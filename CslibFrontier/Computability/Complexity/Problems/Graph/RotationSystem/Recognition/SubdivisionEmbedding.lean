@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.SubdivisionEdges
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Restriction
 public import CslibFrontier.Foundations.Geometry.Polygonal.Segment
-import CslibFrontier.Foundations.Geometry.Polygonal.LocalSplitRestriction
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
@@ -63,11 +62,8 @@ private def node (I : FixedRotationInput) (i : Edge I.graph) : Fin 4 → ℕ :=
 
 private theorem endpoint_lt {I : FixedRotationInput} (hI : Valid I)
     (i : Edge I.graph) (b : Bool) : Dart.vertex (i, b) < I.graph.vertices.length := by
-  have h := hI.edge_endpoints_lt (List.getElem_mem i.isLt)
-  rw [← Fin.getElem_fin, Dart.edge_eq_vertices i] at h
-  cases b
-  · exact h.1
-  · exact h.2
+  have h := Dart.edge_eq_vertices i ▸ hI.edge_endpoints_lt (List.getElem_mem i.isLt)
+  cases b <;> first | exact h.1 | exact h.2
 
 private theorem old_mem {I : FixedRotationInput} (hI : Valid I) {v : ℕ}
     (hv : v < I.graph.vertices.length) : v ∈ I.graph.vertices :=
@@ -95,50 +91,33 @@ private noncomputable def place {I : FixedRotationInput} (cut : CutTable I)
       cutPoint cut D ⟨d / 2, h⟩ (decide (d % 2 = 1))
     else D.vertex v
 
-private theorem place_old {I : FixedRotationInput} (cut : CutTable I) (D : PolygonalDrawing I.graph)
-    {v : ℕ} (hv : v < I.graph.vertices.length) : place cut D v = D.vertex v := by
+@[local simp] private theorem place_old {I : FixedRotationInput} (cut : CutTable I)
+    (D : PolygonalDrawing I.graph) {v : ℕ} (hv : v < I.graph.vertices.length) :
+    place cut D v = D.vertex v := by
   simp [place, hv]
 
-private theorem place_fresh {I : FixedRotationInput} (cut : CutTable I)
-    (D : PolygonalDrawing I.graph)
-    (i : Edge I.graph) (b : Bool) : place cut D (fresh I i b) = cutPoint cut D i b := by
-  have hq : (fresh I i b - I.graph.vertices.length) / 2 = i.val := by
-    cases b <;> simp only [fresh, Bool.toNat_false, Bool.toNat_true] <;> omega
-  have hr : (fresh I i b - I.graph.vertices.length) % 2 = b.toNat := by
-    cases b <;> simp only [fresh, Bool.toNat_false, Bool.toNat_true] <;> omega
-  have hv : ¬fresh I i b < I.graph.vertices.length := by unfold fresh; omega
-  simp only [place, hv, ↓reduceIte, hq, i.isLt, ↓reduceDIte, Fin.eta, hr]
-  cases b <;> rfl
+@[local simp] private theorem place_fresh {I : FixedRotationInput} (cut : CutTable I)
+    (D : PolygonalDrawing I.graph) (i : Edge I.graph) (b : Bool) :
+    place cut D (fresh I i b) = cutPoint cut D i b := by
+  cases b <;> simp [place, fresh, Nat.add_assoc,
+    show (2 * i.val + 1) / 2 = i.val by omega, show (2 * i.val + 1) % 2 = 1 by omega]
 
 private theorem dart_node {I : FixedRotationInput} (e : Edge (subdivisionGraph I)) (b : Bool) :
     Dart.vertex (e, b) = node I (subdivisionEdgeIndex I e).original
       (boundary (subdivisionEdgeIndex I e).piece b) := by
-  generalize hd : subdivisionEdgeIndex I e = d
-  obtain ⟨i, k⟩ := d
-  have hpair := subdivision_edge_endpoints I e
-  rw [hd, Dart.edge_eq_vertices e] at hpair
+  have hpair := Dart.edge_eq_vertices e ▸ subdivision_edge_endpoints I e
+  rcases hd : subdivisionEdgeIndex I e with ⟨i, k⟩
   fin_cases k <;> cases b <;>
-    simp only [SubdivisionEdgeIndex.endpoints, Fin.getElem_fin, List.getElem_cons_zero,
-      List.getElem_cons_succ, Dart.edge_eq_vertices i, Prod.mk.injEq] at hpair <;>
-    simp [node, boundary, fresh, hpair.1, hpair.2]
+    simp_all [SubdivisionEdgeIndex.endpoints, Dart.edge_eq_vertices i, node, boundary, fresh]
 
 private theorem piece_endpoint {I : FixedRotationInput} (cut : CutTable I) (hI : Valid I)
     (D : PolygonalDrawing I.graph) (i : Edge I.graph) (k : Fin 3) (b : Bool) :
     ((D.route i).trisect (cut i false).val (cut i true).val k).endpoint b =
       place cut D (node I i (boundary k b)) := by
-  have placed (a : Fin 4) :
-      (D.route i).trisectionPoints (cut i false).val (cut i true).val a =
-        place cut D (node I i a) := by
-    have hold (b : Bool) :
-        (D.route i).endpoint b = place cut D (Dart.vertex (i, b)) := by
-      rw [D.endpoint_eq, place_old cut D (endpoint_lt hI i b)]
-    fin_cases a
-    · exact hold false
-    · exact (place_fresh cut D i false).symm
-    · exact (place_fresh cut D i true).symm
-    · exact hold true
   rw [Route.endpoint_trisect]
-  exact placed (boundary k b)
+  fin_cases k <;> cases b <;>
+    simp [Route.trisectionPoints, node, boundary, cutPoint, ← D.endpoint_eq, Route.endpoint,
+      endpoint_lt hI i]
 
 private noncomputable def drawing {I : FixedRotationInput} (cut : CutTable I) (hI : Valid I)
     (D : PolygonalDrawing I.graph) : PolygonalDrawing (subdivisionGraph I) where
@@ -179,15 +158,13 @@ private theorem cutSample_not_end (cut : CutTime) (p : Route) (b c : Bool) :
 private theorem cutSample_position (cut : EndCuts) (p : Route) (b : Bool) :
     (cutSample (cut b) p b).position =
       p.trisectionBounds (cut false).val (cut true).val (cutBoundary b) := by
-  change p.position (p.endSegment b) (Route.endTime b (cut b).val) = _
-  rw [p.position_near_end]
-  cases b <;> rfl
+  cases b <;> exact p.position_near_end _ _
 
-private theorem original_node (I : FixedRotationInput) (i : Edge I.graph) (b : Bool) :
+@[local simp] private theorem original_node (I : FixedRotationInput) (i : Edge I.graph) (b : Bool) :
     node I i (originalBoundary b) = Dart.vertex (i, b) := by
   cases b <;> rfl
 
-private theorem cut_node (I : FixedRotationInput) (i : Edge I.graph) (b : Bool) :
+@[local simp] private theorem cut_node (I : FixedRotationInput) (i : Edge I.graph) (b : Bool) :
     node I i (cutBoundary b) = fresh I i b := by
   cases b <;> rfl
 
@@ -198,14 +175,12 @@ private theorem sample_contact {I : FixedRotationInput} {D : PolygonalDrawing I.
     (x : Sample (D.route i)) (y : Sample (D.route j)) (he : x.value = y.value) :
     (i = j ∧ x.position = y.position) ∨
       ∃ b c, x.atEnd b ∧ y.atEnd c ∧ Dart.vertex (i, b) = Dart.vertex (j, c) := by
-  have names {b c : Bool} (hx : x.atEnd b) (hy : y.atEnd c) :
-      Dart.vertex (i, b) = Dart.vertex (j, c) := by
-    have hx' := ((D.route i).at_eq_endpoint x.index x.inside b hx).trans (D.endpoint_eq i b)
-    have hy' := ((D.route j).at_eq_endpoint y.index y.inside c hy).trans (D.endpoint_eq j c)
-    exact hD.vertices_injective (old_mem hI (endpoint_lt hI i b))
-      (old_mem hI (endpoint_lt hI j c)) (hx'.symm.trans (he.trans hy'))
-  by_cases hij : i = j
-  · subst j
+  rcases eq_or_ne i j with rfl | hij
+  · have names {b c : Bool} (hx : x.atEnd b) (hy : y.atEnd c) :
+        Dart.vertex (i, b) = Dart.vertex (i, c) :=
+      hD.vertices_injective (old_mem hI (endpoint_lt hI i b)) (old_mem hI (endpoint_lt hI i c)) <|
+        (((D.route i).at_eq_endpoint x.index x.inside b hx).trans (D.endpoint_eq i b)).symm.trans <|
+          he.trans (((D.route i).at_eq_endpoint y.index y.inside c hy).trans (D.endpoint_eq i c))
     rcases hD.simple i x.index y.index x.time y.time x.inside y.inside he with
       h | ⟨hx, hy⟩ | ⟨hx, hy⟩
     · exact Or.inl ⟨rfl, h⟩
@@ -227,10 +202,10 @@ private structure Trace (cut : EndCuts) (p : Route) (k : Fin 3)
 
 private theorem trace_exists (cut : EndCuts) (p : Route) (k : Fin 3)
     (i : Fin (p.trisect (cut false).val (cut true).val k).segments) (u : ℝ) (hu : u ∈ Set.Icc 0 1) :
-    Nonempty (Trace cut p k i u) := by
-  obtain ⟨j, r, hr, he, hp, hl, hh⟩ :=
+    Nonempty (Trace cut p k i u) :=
+  let ⟨j, r, hr, he, hp, hl, hh⟩ :=
     p.exists_trisect_eval (cut false).property.1 (cut true).property.1 (cut_small cut) k i u hu
-  exact ⟨⟨⟨j, r, hr⟩, he, hp, hl.mp, hh.mp⟩⟩
+  ⟨⟨⟨j, r, hr⟩, he, hp, hl.mp, hh.mp⟩⟩
 
 private theorem Trace.at_boundary (cut : EndCuts) {p : Route} {k : Fin 3}
     {i : Fin (p.trisect (cut false).val (cut true).val k).segments} {u : ℝ}
@@ -239,13 +214,10 @@ private theorem Trace.at_boundary (cut : EndCuts) {p : Route} {k : Fin 3}
     ∃ b, (p.trisect (cut false).val (cut true).val k).AtEnd i u b ∧ boundary k b = a := by
   have hm := p.strictMono_trisectionBounds
     (cut false).property.1 (cut true).property.1 (cut_small cut)
-  have hlo : k.val ≤ a.val := hm.le_iff_le.mp (he ▸ L.interval.1)
-  have hhi : a.val ≤ k.val + 1 := hm.le_iff_le.mp (he ▸ L.interval.2)
-  rcases (by omega : a.val = k.val ∨ a.val = k.val + 1) with hv | hv
-  · obtain rfl : a = k.castSucc := Fin.ext hv
-    exact ⟨false, L.atLower he, rfl⟩
-  · obtain rfl : a = k.succ := Fin.ext hv
-    exact ⟨true, L.atUpper he, rfl⟩
+  rcases (by grind [hm.le_iff_le.mp (he ▸ L.interval.1), hm.le_iff_le.mp (he ▸ L.interval.2)] :
+      a = k.castSucc ∨ a = k.succ) with rfl | rfl
+  · exact ⟨false, L.atLower he, rfl⟩
+  · exact ⟨true, L.atUpper he, rfl⟩
 
 private theorem Trace.at_original_end (cut : EndCuts) {p : Route} {k : Fin 3}
     {i : Fin (p.trisect (cut false).val (cut true).val k).segments} {u : ℝ}
@@ -262,46 +234,33 @@ private theorem interval_contact (cut : EndCuts) (p : Route) {k l : Fin 3} (hne 
     ∃ a, w = p.trisectionBounds (cut false).val (cut true).val a := by
   have hm := (p.strictMono_trisectionBounds
     (cut false).property.1 (cut true).property.1 (cut_small cut)).monotone
-  have ordered {a b : Fin 3} (hab : a < b)
-      (hx : w ≤ p.trisectionBounds (cut false).val (cut true).val a.succ)
-      (hy : p.trisectionBounds (cut false).val (cut true).val b.castSucc ≤ w) :
-      w = p.trisectionBounds (cut false).val (cut true).val a.succ :=
-    le_antisymm hx ((hm (show a.succ ≤ b.castSucc from hab)).trans hy)
   rcases lt_or_gt_of_ne hne with hkl | hlk
-  · exact ⟨k.succ, ordered hkl hk.2 hl.1⟩
-  · exact ⟨l.succ, ordered hlk hl.2 hk.1⟩
+  · exact ⟨k.succ, le_antisymm hk.2 ((hm (show k.succ ≤ l.castSucc from hkl)).trans hl.1)⟩
+  · exact ⟨l.succ, le_antisymm hl.2 ((hm (show l.succ ≤ k.castSucc from hlk)).trans hk.1)⟩
 
 private theorem fresh_ne_old {I : FixedRotationInput} (cut : CutTable I) (hI : Valid I)
     {D : PolygonalDrawing I.graph} (hD : D.IsEmbedding) {v : ℕ}
     (hv : v < I.graph.vertices.length) (i : Edge I.graph) (b : Bool) :
-    place cut D (fresh I i b) ≠ place cut D v := by
-  rw [place_fresh, place_old cut D hv]
-  intro he
-  let x := cutSample (cut i b) (D.route i) b
-  obtain ⟨c, hc, _⟩ :=
-    hD.vertex_contacts i x.index x.time x.inside v (old_mem hI hv) he
-  exact cutSample_not_end (cut i b) _ b c hc
+    place cut D (fresh I i b) ≠ place cut D v := fun he =>
+  let ⟨c, hc, _⟩ := hD.vertex_contacts i _ _ (cutSample (cut i b) (D.route i) b).inside v
+    (old_mem hI hv) (by simpa [hv, cutPoint, cutSample] using he)
+  cutSample_not_end (cut i b) _ b c hc
 
 private theorem place_injective {I : FixedRotationInput} (cut : CutTable I) (hI : Valid I)
     {D : PolygonalDrawing I.graph} (hD : D.IsEmbedding) :
-    Set.InjOn (place cut D) {v | v ∈ (subdivisionGraph I).vertices} := by
-  intro u hu v hv he
-  rcases name_cases hu with hu' | ⟨i, b, rfl⟩ <;>
-    rcases name_cases hv with hv' | ⟨j, c, rfl⟩
-  · rw [place_old cut D hu', place_old cut D hv'] at he
-    exact hD.vertices_injective (old_mem hI hu') (old_mem hI hv') he
+    Set.InjOn (place cut D) {v | v ∈ (subdivisionGraph I).vertices} := fun u hu v hv he => by
+  rcases name_cases hu with hu' | ⟨i, b, rfl⟩ <;> rcases name_cases hv with hv' | ⟨j, c, rfl⟩
+  · exact hD.vertices_injective (old_mem hI hu') (old_mem hI hv') (by simpa [hu', hv'] using he)
   · exact (fresh_ne_old cut hI hD hu' j c he.symm).elim
   · exact (fresh_ne_old cut hI hD hv' i b he).elim
-  · rw [place_fresh, place_fresh] at he
-    rcases sample_contact hI hD (cutSample (cut i b) (D.route i) b)
-        (cutSample (cut j c) (D.route j) c) he with
-      ⟨hij, hp⟩ | ⟨a, _, ha, _, _⟩
-    · subst j
-      rw [cutSample_position, cutSample_position] at hp
-      have hk := (D.route i).strictMono_trisectionBounds
-        (cut i false).property.1 (cut i true).property.1 (cut_small (cut i))
-      have hb := hk.injective hp
-      rw [← cut_node I i b, ← cut_node I i c, hb]
+  · rcases sample_contact hI hD (cutSample (cut i b) (D.route i) b)
+        (cutSample (cut j c) (D.route j) c)
+        (by simpa [cutPoint, cutSample, Sample.value] using he) with
+      ⟨rfl, hp⟩ | ⟨a, _, ha, _, _⟩
+    · simpa using congrArg (node I i)
+        (((D.route i).strictMono_trisectionBounds
+          (cut i false).property.1 (cut i true).property.1 (cut_small _)).injective
+          ((cutSample_position (cut i) _ b).symm.trans (hp.trans (cutSample_position (cut i) _ c))))
     · exact (cutSample_not_end (cut i b) _ b a ha).elim
 
 private theorem vertex_contacts {I : FixedRotationInput} (cut : CutTable I) (hI : Valid I)
@@ -310,25 +269,22 @@ private theorem vertex_contacts {I : FixedRotationInput} (cut : CutTable I) (hI 
     (t : ℝ) (ht : t ∈ Set.Icc 0 1) (v : ℕ) (hv : v ∈ (subdivisionGraph I).vertices)
     (he : ((drawing cut hI D).route e).eval i t = (drawing cut hI D).vertex v) :
     ∃ b, ((drawing cut hI D).route e).AtEnd i t b ∧ Dart.vertex (e, b) = v := by
-  let d := subdivisionEdgeIndex I e
-  obtain ⟨L⟩ := trace_exists (cut d.original) (D.route d.original) d.piece i t ht
-  have hv' : L.source.value = place cut D v := L.value_eq.trans he
+  obtain ⟨L⟩ := trace_exists (cut _) (D.route _) (subdivisionEdgeIndex I e).piece i t ht
   rcases name_cases hv with hold | ⟨j, b, rfl⟩
-  · rw [place_old cut D hold] at hv'
-    obtain ⟨b, hb, hn⟩ := hD.vertex_contacts d.original L.source.index L.source.time
-      L.source.inside v (old_mem hI hold) hv'
-    obtain ⟨c, hc, hcut⟩ := Trace.at_original_end (cut d.original) L b hb
-    refine ⟨c, hc, ?_⟩
-    rw [dart_node, hcut, original_node]
-    exact hn
-  · rw [place_fresh] at hv'
-    rcases sample_contact hI hD L.source (cutSample (cut j b) (D.route j) b) hv' with
-      ⟨hij, hp⟩ | ⟨_, c, _, hc, _⟩
-    · subst j
-      obtain ⟨c, hc, hp'⟩ :=
-        Trace.at_boundary (cut d.original) L (cutBoundary b)
-          (hp.trans (cutSample_position (cut d.original) _ b))
-      exact ⟨c, hc, by rw [dart_node, hp', cut_node]⟩
+  · obtain ⟨b, hb, hn⟩ := hD.vertex_contacts _ _ _ L.source.inside v (old_mem hI hold)
+      (L.value_eq.trans (by
+        dsimp only [drawing] at he
+        simpa [hold] using he))
+    obtain ⟨c, hc, hcut⟩ := Trace.at_original_end _ L b hb
+    exact ⟨c, hc, by simpa [dart_node, hcut] using hn⟩
+  · rcases sample_contact hI hD L.source (cutSample (cut j b) (D.route j) b)
+        (L.value_eq.trans (by
+          dsimp only [drawing] at he
+          simpa [cutPoint, cutSample, Sample.value] using he)) with
+      ⟨rfl, hp⟩ | ⟨_, c, _, hc, _⟩
+    · obtain ⟨c, hc, hp'⟩ :=
+        Trace.at_boundary _ L (cutBoundary b) (hp.trans (cutSample_position ..))
+      exact ⟨c, hc, by simp [dart_node, hp']⟩
     · exact (cutSample_not_end (cut j b) _ b c hc).elim
 
 private theorem edge_contacts {I : FixedRotationInput} (cut : CutTable I) (hI : Valid I)
@@ -339,88 +295,47 @@ private theorem edge_contacts {I : FixedRotationInput} (cut : CutTable I) (hI : 
     (he : ((drawing cut hI D).route e).eval i s = ((drawing cut hI D).route f).eval j t) :
     ∃ b c, ((drawing cut hI D).route e).AtEnd i s b ∧ ((drawing cut hI D).route f).AtEnd j t c ∧
       Dart.vertex (e, b) = Dart.vertex (f, c) := by
-  let a := subdivisionEdgeIndex I e
-  let b := subdivisionEdgeIndex I f
-  obtain ⟨L⟩ := trace_exists (cut a.original) (D.route a.original) a.piece i s hs
-  obtain ⟨M⟩ := trace_exists (cut b.original) (D.route b.original) b.piece j t ht
-  have heq := L.value_eq.trans (he.trans M.value_eq.symm)
-  rcases sample_contact hI hD L.source M.source heq with ⟨hi, hp⟩ | ⟨b', c', hb, hc, hn⟩
-  · have hpiece : a.piece ≠ b.piece := fun h => hef <| Fin.ext <|
-      (subdivisionEdgeIndex_val I e).trans (by rw [hi, h, ← subdivisionEdgeIndex_val I f])
-    have hfint : L.source.position ∈ Set.Icc
-        ((D.route a.original).trisectionBounds (cut a.original false).val
-          (cut a.original true).val b.piece.castSucc)
-        ((D.route a.original).trisectionBounds (cut a.original false).val
-          (cut a.original true).val b.piece.succ) := by
-      rw [hp, hi]
-      exact M.interval
-    obtain ⟨k, hk⟩ := interval_contact (cut a.original) (D.route a.original) hpiece L.interval hfint
-    have hM : M.source.position =
-        (D.route b.original).trisectionBounds
-          (cut b.original false).val (cut b.original true).val k :=
-      calc
-        _ = L.source.position := hp.symm
-        _ = (D.route a.original).trisectionBounds
-          (cut a.original false).val (cut a.original true).val k := hk
-        _ = _ := by rw [hi]
-    obtain ⟨side, hb, hbe⟩ := Trace.at_boundary (cut a.original) L k hk
-    obtain ⟨other, hc, hcf⟩ := Trace.at_boundary (cut b.original) M k hM
+  obtain ⟨L⟩ := trace_exists (cut _) (D.route _) (subdivisionEdgeIndex I e).piece i s hs
+  obtain ⟨M⟩ := trace_exists (cut _) (D.route _) (subdivisionEdgeIndex I f).piece j t ht
+  rcases sample_contact hI hD L.source M.source (L.value_eq.trans (he.trans M.value_eq.symm)) with
+    ⟨hi, hp⟩ | ⟨b', c', hb, hc, hn⟩
+  · obtain ⟨k, hk⟩ := interval_contact (cut _) (D.route _)
+      (fun h => hef <| Fin.ext <| (subdivisionEdgeIndex_val I e).trans
+        (by rw [hi, h, ← subdivisionEdgeIndex_val I f]))
+      L.interval (by simpa only [hp, hi] using M.interval)
+    obtain ⟨side, hb, hbe⟩ := Trace.at_boundary _ L k hk
+    obtain ⟨other, hc, hcf⟩ := Trace.at_boundary _ M k (by rw [← hp, hk, hi])
     exact ⟨side, other, hb, hc, by rw [dart_node e, dart_node f, hbe, hcf, hi]⟩
-  · obtain ⟨b₁, hb₁, hbe⟩ := Trace.at_original_end (cut a.original) L b' hb
-    obtain ⟨c₁, hc₁, hcf⟩ := Trace.at_original_end (cut b.original) M c' hc
-    exact ⟨b₁, c₁, hb₁, hc₁, by rw [dart_node e, dart_node f, hbe, hcf, original_node,
-      original_node, hn]⟩
+  · obtain ⟨b₁, hb₁, hbe⟩ := Trace.at_original_end _ L b' hb
+    obtain ⟨c₁, hc₁, hcf⟩ := Trace.at_original_end _ M c' hc
+    exact ⟨b₁, c₁, hb₁, hc₁, by simp [dart_node, hbe, hcf, hn]⟩
 
-private theorem cut_endpoint (cut : EndCuts) (p : Route) (b : Bool) :
-    (p.cutEnds (cut false).val (cut true).val).endpoint b =
-      p.endpoint b + (cut b).val • p.germ b := by
-  cases b <;> rw [p.endpoint_cutEnds, p.eval_near_end] <;> rfl
-
-private theorem drawing_germ {I : FixedRotationInput} (cut : CutTable I) (hI : Valid I)
+private theorem drawing_route_end {I : FixedRotationInput} (cut : CutTable I) (hI : Valid I)
     (D : PolygonalDrawing I.graph) (d : Dart I.graph) :
-    (drawing cut hI D).germ (subdivisionDart I d) = (cut d.1 d.2).val • D.germ d := by
+    (drawing cut hI D).route (subdivisionDart I d).1 =
+      let a := D.vertex d.vertex
+      let b := a + (cut d.1 d.2).val • D.germ d
+      if d.2 then Route.line b a else Route.line a b := by
   rcases d with ⟨i, b⟩
-  change ((D.route (subdivisionEdgeIndex I (subdivisionDart I (i, b)).1).original).trisect
-    (cut (subdivisionEdgeIndex I (subdivisionDart I (i, b)).1).original false).val
-    (cut (subdivisionEdgeIndex I (subdivisionDart I (i, b)).1).original true).val
-    (subdivisionEdgeIndex I (subdivisionDart I (i, b)).1).piece).germ b =
-      (cut i b).val • (D.route i).germ b
-  rw [subdivisionEdgeIndex_subdivisionDart]
-  let p := D.route i
-  cases b
-  · change (Route.line p.start (p.cutEnds (cut i false).val (cut i true).val).start).germ false = _
-    rw [Route.germ_line]
-    change (p.cutEnds (cut i false).val (cut i true).val).endpoint false - p.endpoint false = _
-    rw [cut_endpoint, add_sub_cancel_left]
-  · change (Route.line (p.cutEnds (cut i false).val (cut i true).val).finish p.finish).germ true = _
-    rw [Route.germ_line]
-    change (p.cutEnds (cut i false).val (cut i true).val).endpoint true - p.endpoint true = _
-    rw [cut_endpoint, add_sub_cancel_left]
+  have hc := (D.route i).endpoint_cutEnds (cut i false).val (cut i true).val b
+  dsimp only [drawing]
+  cases b <;> simp_all [subdivisionEdgeIndex_subdivisionDart, Route.trisect,
+    Route.eval_near_end, ← D.endpoint_eq, Route.endpoint, PolygonalDrawing.germ]
 
 private theorem drawing_isEmbedding {I : FixedRotationInput} (cut : CutTable I) (hI : Valid I)
-    {D : PolygonalDrawing I.graph} (hD : D.IsEmbedding) : (drawing cut hI D).IsEmbedding := by
-  refine ⟨place_injective cut hI hD, ?_, vertex_contacts cut hI hD, edge_contacts cut hI hD⟩
-  intro e
-  let i := (subdivisionEdgeIndex I e).original
-  exact (hD.simple i).trisect
-    (cut i false).property.1 (cut i true).property.1 (cut_small (cut i)) _
-
-private theorem drawing_center {I : FixedRotationInput} (cut : CutTable I) (hI : Valid I)
-    (D : PolygonalDrawing I.graph) {v : ℕ} (hv : v ∈ I.graph.vertices) :
-    (drawing cut hI D).vertex v = D.vertex v := by
-  apply place_old
-  rw [hI.1] at hv
-  exact List.mem_range.mp hv
+    {D : PolygonalDrawing I.graph} (hD : D.IsEmbedding) : (drawing cut hI D).IsEmbedding :=
+  ⟨place_injective cut hI hD, fun _ => (hD.simple _).trisect
+    (cut _ false).property.1 (cut _ true).property.1 (cut_small _) _,
+    vertex_contacts cut hI hD, edge_contacts cut hI hD⟩
 
 private theorem drawing_leaf {I : FixedRotationInput} (cut : CutTable I) (hI : Valid I)
     (D : PolygonalDrawing I.graph) (d : Dart I.graph) :
     (drawing cut hI D).vertex (subdivisionDart I d).reverse.vertex =
       cutPoint cut D d.1 d.2 := by
-  rw [(subdivisionDart_endpoints I d).2]
-  have hname : I.graph.vertices.length + d.index = fresh I d.1 d.2 := by
-    simp only [fresh, Dart.index, Nat.add_assoc]
-  rw [hname]
-  exact place_fresh cut D d.1 d.2
+  dsimp only [drawing]
+  simp [(subdivisionDart_endpoints I d).2,
+    show I.graph.vertices.length + d.index = fresh I d.1 d.2 by
+      simp [fresh, Dart.index, Nat.add_assoc]]
 
 /-- Cut each outgoing end at its own positive fraction of the first segment, below one half.
 The subdivision is embedded, keeps all original vertex positions, and uses the literal
@@ -434,34 +349,13 @@ theorem exists_subdivision_embedding_at_endTimes {I : FixedRotationInput} (hI : 
         let a := D.vertex d.vertex
         let b := a + time d • D.germ d
         E.vertex (subdivisionDart I d).reverse.vertex = b ∧
-          E.route (subdivisionDart I d).1 = if d.2 then Route.line b a else Route.line a b := by
+          E.route (subdivisionDart I d).1 = if d.2 then Route.line b a else Route.line a b :=
   let cut : CutTable I := fun i b => ⟨time (i, b), htime (i, b)⟩
-  refine ⟨drawing cut hI D, drawing_isEmbedding cut hI hD,
-    fun _ hv => drawing_center cut hI D hv, ?_⟩
-  intro d
-  refine ⟨?_, ?_⟩
-  · rw [drawing_leaf]
-    change (D.route d.1).eval ((D.route d.1).endSegment d.2) (Route.endTime d.2 (time d)) = _
-    rw [Route.eval_near_end, D.endpoint_eq]
-    rfl
-  · rcases d with ⟨i, b⟩
-    let e := subdivisionEdgeIndex I (subdivisionDart I (i, b)).1
-    let p := D.route i
-    change (D.route e.original).trisect (cut e.original false).val (cut e.original true).val
-      e.piece = _
-    dsimp only [e]
-    rw [subdivisionEdgeIndex_subdivisionDart]
-    have hc := cut_endpoint (cut i) p b
-    have ho := D.endpoint_eq i b
-    cases b
-    · change Route.line p.start (p.cutEnds (time (i, false)) (time (i, true))).start =
-        Route.line (D.vertex (Dart.vertex (i, false)))
-          (D.vertex (Dart.vertex (i, false)) + time (i, false) • p.germ false)
-      exact congrArg₂ Route.line ho (hc.trans (congrArg (· + time (i, false) • p.germ false) ho))
-    · change Route.line (p.cutEnds (time (i, false)) (time (i, true))).finish p.finish =
-        Route.line (D.vertex (Dart.vertex (i, true)) + time (i, true) • p.germ true)
-          (D.vertex (Dart.vertex (i, true)))
-      exact congrArg₂ Route.line (hc.trans (congrArg (· + time (i, true) • p.germ true) ho)) ho
+  ⟨drawing cut hI D, drawing_isEmbedding cut hI hD,
+    fun _ hv => place_old cut D (List.mem_range.mp (hI.1 ▸ hv)), fun d =>
+      ⟨(drawing_leaf cut hI D d).trans
+          ((Route.eval_near_end ..).trans (congrArg (· + _) (D.endpoint_eq ..))),
+        drawing_route_end cut hI D d⟩⟩
 
 /-- For every sufficiently small positive radius, the original vertex disks are disjoint
 and contain their respective subdivision end pieces. Middle pieces meet the closed
@@ -480,53 +374,31 @@ theorem exists_subdivision_embedding_in_disjoint_disks {I : FixedRotationInput} 
         ∀ e, (subdivisionEdgeIndex I e).piece = 1 → ∀ v ∈ I.graph.vertices, ∀ z,
           z ∈ (E.route e).support → z ∈ Metric.closedBall (D.vertex v) ρ →
           ∃ b : Bool, Dart.vertex ((subdivisionEdgeIndex I e).original, b) = v ∧
-            z = D.cutPort ρ ((subdivisionEdgeIndex I e).original, b) := by
-  obtain ⟨ε, hε, huniform⟩ := D.exists_uniform_restriction hD.vertex_contacts hD.vertices_injective
+            z = D.cutPort ρ ((subdivisionEdgeIndex I e).original, b) :=
+  let ⟨ε, hε, huniform⟩ := D.exists_uniform_restriction hD.vertex_contacts hD.vertices_injective
     (fun d => old_mem hI (endpoint_lt hI d.1 d.2)) hD.germ_ne_zero
-  refine ⟨ε, hε, fun ρ hρ => ?_⟩
-  obtain ⟨hdisks, htime, _, hcontact⟩ := huniform ρ hρ
-  let cut : CutTable I := fun i b => ⟨ρ / ‖D.germ (i, b)‖, (htime (i, b)).1,
-    (htime (i, b)).2.trans (by norm_num)⟩
-  refine ⟨hdisks, drawing cut hI D, drawing_isEmbedding cut hI hD,
-    fun _ hv => drawing_center cut hI D hv, ?_, ?_, ?_, ?_⟩
-  · intro d
-    simp only [PolygonalDrawing.direction, drawing_germ, Complex.real_smul,
-      Complex.arg_ofReal_mul (cut d.1 d.2).property.1 _]
-  · intro d
-    exact (drawing_leaf cut hI D d).trans (D.cutPort_eq_eval ρ d).symm
-  · intro d
-    rcases d with ⟨i, b⟩
-    let p := D.route i
-    let z := D.vertex (Dart.vertex (i, b))
-    let a := subdivisionEdgeIndex I (subdivisionDart I (i, b)).1
-    change ((D.route a.original).trisect (cut a.original false).val
-      (cut a.original true).val a.piece).support ⊆ Metric.closedBall z ρ
-    dsimp only [a]
-    rw [subdivisionEdgeIndex_subdivisionDart]
-    have he : (p.cutEnds (cut i false).val (cut i true).val).endpoint b = D.cutPort ρ (i, b) := by
-      rw [cut_endpoint (cut i), D.endpoint_eq, PolygonalDrawing.cutPort]
-      rfl
-    have hstub := D.cutPort_segment_subset_closedBall hρ.1.le (i, b) (hD.germ_ne_zero (i, b))
-    cases b
-    · change (Route.line (p.endpoint false)
-        ((p.cutEnds (cut i false).val (cut i true).val).endpoint false)).support ⊆ _
-      rwa [Route.support_line, he, D.endpoint_eq]
-    · change (Route.line ((p.cutEnds (cut i false).val (cut i true).val).endpoint true)
-        (p.endpoint true)).support ⊆ _
-      rwa [Route.support_line, he, D.endpoint_eq, segment_symm]
-  · intro e he v hv z hz hball
-    let a := subdivisionEdgeIndex I e
-    have hroute : (drawing cut hI D).route e =
-        (D.route a.original).cutEnds (cut a.original false).val (cut a.original true).val := by
-      change (D.route a.original).trisect (cut a.original false).val (cut a.original true).val
-        a.piece = _
-      rw [he]
-      rfl
-    rw [hroute] at hz
-    obtain ⟨k, u, hu, hval⟩ := ((D.route a.original).cutEnds (cut a.original false).val
-      (cut a.original true).val).mem_support_iff z |>.mp hz
-    obtain ⟨b, _, hb, hport⟩ := hcontact a.original v hv k u hu (hval ▸ hball)
-    exact ⟨b, hb, hval.symm.trans hport⟩
+  ⟨ε, hε, fun ρ hρ =>
+    let ⟨hdisks, htime, _, hcontact⟩ := huniform ρ hρ
+    let cut : CutTable I := fun i b => ⟨ρ / ‖D.germ (i, b)‖, (htime (i, b)).1,
+      (htime (i, b)).2.trans (by norm_num)⟩
+    ⟨hdisks, drawing cut hI D, drawing_isEmbedding cut hI hD,
+      fun _ hv => place_old cut D (List.mem_range.mp (hI.1 ▸ hv)),
+      fun ⟨i, b⟩ => by
+        simp only [PolygonalDrawing.direction, PolygonalDrawing.germ, drawing_route_end]
+        cases b <;> simp [subdivisionDart, Route.germ_line, Complex.real_smul,
+          Complex.arg_ofReal_mul (cut i _).property.1],
+      fun d => (drawing_leaf cut hI D d).trans (D.cutPort_eq_eval ρ d).symm,
+      fun ⟨i, b⟩ => by
+        cases b <;> simpa [drawing_route_end, PolygonalDrawing.cutPort, cut, Route.support_line,
+          segment_symm] using
+          D.cutPort_segment_subset_closedBall hρ.1.le (i, _) (hD.germ_ne_zero _),
+      fun e he v hv z hz hball => by
+        obtain ⟨k, u, hu, hval⟩ := (((D.route _).cutEnds _ _).mem_support_iff z).mp
+          (by
+            dsimp only [drawing] at hz
+            simpa [he, Route.trisect] using hz)
+        obtain ⟨b, _, hb, hport⟩ := hcontact _ v hv k u hu (hval ▸ hball)
+        exact ⟨b, hb, hval.symm.trans hport⟩⟩⟩
 
 /-- Subdivide the routes at their actual common-radius cut ports. Every sufficiently small
 positive radius works, so two embeddings at the same vertex positions can use the same
@@ -539,11 +411,11 @@ theorem exists_subdivision_embedding_at_cutPorts {I : FixedRotationInput} (hI : 
         (∀ d : Dart I.graph, E.direction (subdivisionDart I d) = D.direction d) ∧
         (∀ d : Dart I.graph, E.vertex (subdivisionDart I d).reverse.vertex = D.cutPort ρ d) ∧
         ∀ d : Dart I.graph, (E.route (subdivisionDart I d).1).support ⊆
-          Metric.closedBall (D.vertex d.vertex) ρ := by
-  obtain ⟨ε, hε, h⟩ := exists_subdivision_embedding_in_disjoint_disks hI D hD
-  refine ⟨ε, hε, fun ρ hρ => ?_⟩
-  obtain ⟨_, E, hE, hV, hdir, hport, hsupport, _⟩ := h ρ hρ
-  exact ⟨E, hE, hV, hdir, hport, hsupport⟩
+          Metric.closedBall (D.vertex d.vertex) ρ :=
+  let ⟨ε, hε, h⟩ := exists_subdivision_embedding_in_disjoint_disks hI D hD
+  ⟨ε, hε, fun ρ hρ =>
+    let ⟨_, E, hE, hV, hdir, hport, hsupport, _⟩ := h ρ hρ
+    ⟨E, hE, hV, hdir, hport, hsupport⟩⟩
 
 /-- The subdivision end pieces can be confined to any common positive radius around
 their original vertices, while preserving original positions and outgoing directions. -/
@@ -553,11 +425,11 @@ theorem exists_subdivision_embedding_in_balls {I : FixedRotationInput} (hI : Val
       (∀ v ∈ I.graph.vertices, E.vertex v = D.vertex v) ∧
       (∀ d : Dart I.graph, E.direction (subdivisionDart I d) = D.direction d) ∧
       ∀ d : Dart I.graph,
-        (E.route (subdivisionDart I d).1).support ⊆ Metric.ball (D.vertex d.vertex) ρ := by
-  obtain ⟨ε, hε, h⟩ := exists_subdivision_embedding_at_cutPorts hI D hD
-  obtain ⟨r, hpos, hlt⟩ := exists_between (lt_min hε hρ)
-  obtain ⟨E, hE, hV, hdir, _, hsupport⟩ := h r ⟨hpos, hlt.trans_le (min_le_left _ _)⟩
-  exact ⟨E, hE, hV, hdir, fun d => (hsupport d).trans
+        (E.route (subdivisionDart I d).1).support ⊆ Metric.ball (D.vertex d.vertex) ρ :=
+  let ⟨_, hε, h⟩ := exists_subdivision_embedding_at_cutPorts hI D hD
+  let ⟨r, hpos, hlt⟩ := exists_between (lt_min hε hρ)
+  let ⟨E, hE, hV, hdir, _, hsupport⟩ := h r ⟨hpos, hlt.trans_le (min_le_left _ _)⟩
+  ⟨E, hE, hV, hdir, fun d => (hsupport d).trans
     (Metric.closedBall_subset_ball (hlt.trans_le (min_le_right _ _)))⟩
 
 /-- An embedding of the original listed graph yields an embedding of its recognition

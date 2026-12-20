@@ -17,8 +17,6 @@ public import Mathlib.Data.Fin.Tuple.Basic
 public import Mathlib.Data.Nat.Log
 
 import CslibFrontier.Tactic.FinsetCard
-import Mathlib.Data.Fintype.Card
-import Mathlib.Data.Fintype.Pi
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -118,22 +116,16 @@ open Cslib.Circuits.Boolean
 theorem exists_avoidsTable {M N : ℕ} (L : Fin M → Fin N → Bool) (h : M < 2 ^ N) :
     ∃ y : Fin N → Bool, AvoidsTable L y := by
   by_contra hno
-  unfold AvoidsTable at hno
-  push Not at hno
-  have hsurj : Function.Surjective L := fun y => by
-    obtain ⟨j, hj⟩ := hno y
-    exact ⟨j, hj.symm⟩
-  have hcard := Fintype.card_le_of_surjective L hsurj
+  have hcard := Fintype.card_le_of_surjective L fun y => by
+    simpa [AvoidsTable, eq_comm] using not_exists.1 hno y
   simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at hcard
   omega
 
 /-- Exact upper boundary: if `L` is surjective onto `Fin N → Bool` (possible when `M ≥ 2 ^ N`),
 no missing string exists. -/
 theorem not_exists_avoidsTable_of_surjective {M N : ℕ} {L : Fin M → Fin N → Bool}
-    (hsurj : Function.Surjective L) : ¬ ∃ y : Fin N → Bool, AvoidsTable L y := by
-  rintro ⟨y, hy⟩
-  obtain ⟨j, hj⟩ := hsurj y
-  exact hy j hj.symm
+    (hsurj : Function.Surjective L) : ¬ ∃ y : Fin N → Bool, AvoidsTable L y :=
+  fun ⟨y, hy⟩ => (hsurj y).elim fun j hj => hy j hj.symm
 
 /-- Exact uniqueness boundary: if `L : Fin M → Fin N → Bool` is injective with `M + 1 = 2 ^ N`,
 there is a unique missing string `y : Fin N → Bool`. -/
@@ -142,26 +134,14 @@ theorem unique_avoidsTable_of_card_pred {M N : ℕ} {L : Fin M → Fin N → Boo
     ∃! y : Fin N → Bool, AvoidsTable L y := by
   classical
   obtain ⟨y, hy⟩ := exists_avoidsTable L (by omega)
-  refine ⟨y, hy, fun z hz => ?_⟩
-  by_contra hne
+  refine ⟨y, hy, fun z hz => by_contra fun hne => ?_⟩
   let img : Finset (Fin N → Bool) := Finset.univ.image L
   have himg_card : img.card = M := by
     rw [Finset.card_image_of_injective _ hinj, Finset.card_fin]
-  have hy_not : y ∉ img := by
-    simp only [img, Finset.mem_image, Finset.mem_univ, true_and, not_exists]
-    exact fun j hj => hy j hj.symm
-  have hz_not : z ∉ img := by
-    simp only [img, Finset.mem_image, Finset.mem_univ, true_and, not_exists]
-    exact fun j hj => hz j hj.symm
-  have hsub : insert z (insert y img) ⊆ Finset.univ := Finset.subset_univ _
-  have hz_not' : z ∉ insert y img := by
-    simp only [Finset.mem_insert, not_or]
-    exact ⟨hne, hz_not⟩
-  have hcard_le : (insert z (insert y img)).card ≤ (Finset.univ : Finset (Fin N → Bool)).card :=
-    Finset.card_le_card hsub
-  have huniv : (Finset.univ : Finset (Fin N → Bool)).card = 2 ^ N := by
-    simp [Fintype.card_bool, Fintype.card_fin]
-  finset_card
+  have hy_not : y ∉ img := by simpa [AvoidsTable, img, eq_comm] using hy
+  have hz_not : z ∉ img := by simpa [AvoidsTable, img, eq_comm] using hz
+  have huniv : (Finset.univ : Finset (Fin N → Bool)).card = 2 ^ N := by simp
+  finset_card [Finset.subset_univ (insert z (insert y img))]
 
 /-! ### 2. Column-probing decision-tree subroutine over `Cslib.DecisionTree` -/
 
@@ -172,30 +152,20 @@ private def treeLeaves {ι β : Type*} : DecisionTree ι β → List β
 private theorem mem_treeLeaves_map {ι α β : Type*} {f : α → β} {t : DecisionTree ι α} {b : β}
     (hb : b ∈ treeLeaves (t.map f)) : ∃ a ∈ treeLeaves t, f a = b := by
   induction t with
-  | leaf a =>
-    simp only [DecisionTree.map, treeLeaves, List.mem_singleton] at hb ⊢
-    exact ⟨a, rfl, hb.symm⟩
+  | leaf a => simp_all [DecisionTree.map, treeLeaves]
   | node _ _ _ ihF ihT =>
     simp only [DecisionTree.map, treeLeaves, List.mem_append] at hb ⊢
-    rcases hb with hF | hT
-    · obtain ⟨a, ha, rfl⟩ := ihF hF
-      exact ⟨a, Or.inl ha, rfl⟩
-    · obtain ⟨a, ha, rfl⟩ := ihT hT
-      exact ⟨a, Or.inr ha, rfl⟩
+    grind
 
 private theorem depth_bind_le_of_mem_treeLeaves {ι α β : Type*} (t : DecisionTree ι α)
     (k : α → DecisionTree ι β) {B : ℕ}
     (hk : ∀ a ∈ treeLeaves t, (k a).depth ≤ B) :
     (t.bind k).depth ≤ t.depth + B := by
   induction t with
-  | leaf a =>
-    simpa only [DecisionTree.leaf_bind, DecisionTree.depth_leaf, Nat.zero_add] using
-      hk a (by simp [treeLeaves])
+  | leaf a => simpa [treeLeaves] using hk a
   | node _ _ _ ihF ihT =>
-    simp only [DecisionTree.node_bind, DecisionTree.depth_node]
-    have hF := ihF fun a ha => hk a (List.mem_append_left _ ha)
-    have hT := ihT fun a ha => hk a (List.mem_append_right _ ha)
-    omega
+    simp only [DecisionTree.node_bind, DecisionTree.depth_node, treeLeaves, List.mem_append] at *
+    grind
 
 /-- Probe column `col` on every row in `active`, partitioning `active` into
 `(zeros, ones)` in exactly `active.length` queries using canonical `Cslib.DecisionTree`. -/
@@ -209,11 +179,7 @@ private theorem depth_bind_le_of_mem_treeLeaves {ι α β : Type*} (t : Decision
 
 private theorem depth_probeColumn {M N : ℕ} (col : Fin N) (active : List (Fin M)) :
     (probeColumn col active).depth = active.length := by
-  induction active with
-  | nil => rfl
-  | cons j rest ih =>
-    simp only [probeColumn, DecisionTree.depth_node, DecisionTree.depth_map, ih, max_self,
-      List.length_cons]
+  induction active <;> simp [probeColumn, *]
 
 private theorem eval_probeColumn {M N : ℕ} (col : Fin N) (active : List (Fin M))
     (L : Fin M → Fin N → Bool) :
@@ -221,27 +187,18 @@ private theorem eval_probeColumn {M N : ℕ} (col : Fin N) (active : List (Fin M
       (active.filter fun j => !L j col, active.filter fun j => L j col) := by
   induction active with
   | nil => rfl
-  | cons j rest ih =>
-    simp only [probeColumn, DecisionTree.eval_node, DecisionTree.eval_map, ih, List.filter_cons]
-    cases h : L j col <;> simp
+  | cons j rest ih => cases h : L j col <;> simp [probeColumn, ih, h]
 
 private theorem treeLeaves_probeColumn_length_add {M N : ℕ} (col : Fin N) (active : List (Fin M)) :
     ∀ p ∈ treeLeaves (probeColumn col active), p.1.length + p.2.length = active.length := by
   induction active with
-  | nil =>
-    intro p hp
-    simp only [probeColumn, treeLeaves, List.mem_singleton] at hp
-    subst hp
-    rfl
+  | nil => simp [probeColumn, treeLeaves]
   | cons j rest ih =>
     intro p hp
     simp only [probeColumn, treeLeaves, List.mem_append] at hp
-    rcases hp with hF | hT
-    · obtain ⟨q, hq, rfl⟩ := mem_treeLeaves_map hF
-      have := ih q hq
-      simp only [List.length_cons]
-      omega
-    · obtain ⟨q, hq, rfl⟩ := mem_treeLeaves_map hT
+    rcases hp with h | h
+    all_goals
+      obtain ⟨q, hq, rfl⟩ := mem_treeLeaves_map h
       have := ih q hq
       simp only [List.length_cons]
       omega
@@ -259,13 +216,7 @@ chooses `true` iff strictly fewer active elements evaluate to `true` than to `fa
 
 theorem greedyMinorityStep_length_le_div_two {α : Type*} (bit : α → Bool) (active : List α) :
     (greedyMinorityStep bit active).2.length ≤ active.length / 2 := by
-  have hsum : (active.filter fun a => !bit a).length + (active.filter fun a => bit a).length =
-      active.length := by
-    induction active with
-    | nil => rfl
-    | cons a rest ih =>
-      simp only [List.filter_cons, List.length_cons]
-      cases bit a <;> simp <;> omega
+  have := List.length_eq_length_filter_add (l := active) (fun a => bit a)
   simp only [greedyMinorityStep]
   split_ifs <;> dsimp only <;> omega
 
@@ -294,23 +245,10 @@ private theorem length_greedyMinorityRun_snd_le {α : Type*} (bits : List (α �
   induction bits generalizing active with
   | nil => simp [greedyMinorityRun]
   | cons bit rest ih =>
-    simp only [greedyMinorityRun]
+    simp only [greedyMinorityRun, List.length_cons, pow_succ', ← Nat.div_div_eq_div_mul]
     split_ifs
     · simp
-    · have h1 := ih (greedyMinorityStep bit active).2
-      have h2 := greedyMinorityStep_length_le_div_two bit active
-      have h3 : (greedyMinorityStep bit active).2.length / 2 ^ rest.length ≤
-          (active.length / 2) / 2 ^ rest.length := Nat.div_le_div_right h2
-      rw [Nat.div_div_eq_div_mul, mul_comm, ← pow_succ] at h3
-      simpa only [List.length_cons] using h1.trans h3
-
-private theorem greedyMinorityRun_snd_eq_nil_of_lt {α : Type*} (bits : List (α → Bool))
-    (active : List α)
-    (hlt : active.length < 2 ^ bits.length) :
-    (greedyMinorityRun bits active).2 = [] := by
-  have hle := length_greedyMinorityRun_snd_le bits active
-  have hzero : active.length / 2 ^ bits.length = 0 := Nat.div_eq_of_lt hlt
-  exact List.eq_nil_of_length_eq_zero (by omega)
+    · exact (ih _).trans (Nat.div_le_div_right (greedyMinorityStep_length_le_div_two bit active))
 
 private theorem mem_greedyMinorityRun_snd_of_agrees {α : Type*} (bits : List (α → Bool))
     (active : List α)
@@ -321,19 +259,11 @@ private theorem mem_greedyMinorityRun_snd_of_agrees {α : Type*} (bits : List (�
   induction bits generalizing active with
   | nil => simpa [greedyMinorityRun] using ha
   | cons bit rest ih =>
-    have hne : active.isEmpty = false := by
-      cases active with
-      | nil => simp at ha
-      | cons _ _ => rfl
+    have hne : active.isEmpty = false := List.isEmpty_eq_false_iff.2 (List.ne_nil_of_mem ha)
     simp only [greedyMinorityRun, hne, Bool.false_eq_true, ↓reduceIte] at hagree ⊢
-    have h0 : bit a = (greedyMinorityStep bit active).1 := by
-      have h := hagree 0 (Nat.zero_lt_succ _)
-      simpa only [List.getElem_cons_zero, List.getD_cons_zero] using h
-    have ha' : a ∈ (greedyMinorityStep bit active).2 :=
-      (mem_greedyMinorityStep_snd_iff bit active a).2 ⟨ha, h0⟩
-    refine ih (greedyMinorityStep bit active).2 ha' fun k hk => ?_
-    have h := hagree (k + 1) (Nat.succ_lt_succ hk)
-    simpa only [List.getElem_cons_succ, List.getD_cons_succ] using h
+    refine ih _ ((mem_greedyMinorityStep_snd_iff bit active a).2
+      ⟨ha, by simpa using hagree 0 (Nat.zero_lt_succ _)⟩) fun k hk => ?_
+    simpa using hagree (k + 1) (Nat.succ_lt_succ hk)
 
 /-- If `active.length < 2 ^ bits.length`, then for every `a ∈ active`, some coordinate `k` of
 `greedyMinorityRun bits active` disagrees with `bits[k] a`. -/
@@ -343,9 +273,10 @@ theorem exists_disagree_greedyMinorityRun {α : Type*} (bits : List (α → Bool
       bits[k] a ≠ (greedyMinorityRun bits active).1.getD k false := by
   by_contra h
   push Not at h
-  have hmem := mem_greedyMinorityRun_snd_of_agrees bits active ha h
-  rw [greedyMinorityRun_snd_eq_nil_of_lt bits active hlt] at hmem
-  simp at hmem
+  have := List.length_pos_of_mem (mem_greedyMinorityRun_snd_of_agrees bits active ha h)
+  have := length_greedyMinorityRun_snd_le bits active
+  have := Nat.div_eq_of_lt hlt
+  omega
 
 /-- Greedy minority-bit query tree over an explicit active row list `active` and column list
 `cols`, returning the list of chosen bits (of length `cols.length`). When `active = []`, terminates
@@ -370,83 +301,29 @@ private theorem eval_greedyColsTree {M N : ℕ} (cols : List (Fin N)) (active : 
   | nil => rfl
   | cons col rest ih =>
     simp only [greedyColsTree, greedyMinorityRun, List.map_cons]
-    split_ifs with hempty
-    · simp only [DecisionTree.eval_leaf, List.length_map]
+    split_ifs
+    · simp
     · simp only [DecisionTree.eval_bind, eval_probeColumn, DecisionTree.eval_map,
-        greedyMinorityStep]
-      by_cases hlt :
-          (active.filter fun j => L j col).length < (active.filter fun j => !L j col).length
-      · simp [hlt, ih]
-      · simp [hlt, ih]
+        greedyMinorityStep, decide_eq_true_eq]
+      split_ifs <;> simp_all
 
-private theorem depth_greedyColsTree_aux {M N : ℕ} (cols : List (Fin N)) (active : List (Fin M)) :
-    (greedyColsTree cols active).depth ≤ if active.isEmpty then 0 else 2 * active.length - 1 := by
+private theorem depth_greedyColsTree_le_pred {M N : ℕ}
+    (cols : List (Fin N)) (active : List (Fin M)) :
+    (greedyColsTree cols active).depth ≤ 2 * active.length - 1 := by
   induction cols generalizing active with
-  | nil =>
-    simp only [greedyColsTree, DecisionTree.depth_leaf]
-    split_ifs <;> omega
+  | nil => simp [greedyColsTree, DecisionTree.depth_leaf]
   | cons col rest ih =>
     simp only [greedyColsTree]
     split_ifs with hempty
     · simp [DecisionTree.depth_leaf]
-    · have hne : active ≠ [] := by
-        cases active with
-        | nil => simp at hempty
-        | cons _ _ => exact List.cons_ne_nil _ _
-      have hpos : 1 ≤ active.length := List.length_pos_of_ne_nil hne
-      set B := if active.length / 2 = 0 then 0 else 2 * (active.length / 2) - 1
-      have hbind := depth_bind_le_of_mem_treeLeaves (probeColumn col active)
-        (fun p =>
-          (greedyColsTree rest (if decide (p.2.length < p.1.length) = true then p.2 else p.1)).map
-            (decide (p.2.length < p.1.length) :: ·))
-        (B := B)
-        (fun p hp => by
-          have hsum := treeLeaves_probeColumn_length_add col active p hp
-          rw [DecisionTree.depth_map]
-          set nextActive := if decide (p.2.length < p.1.length) = true then p.2 else p.1
-          have hnext_le : nextActive.length ≤ active.length / 2 := by
-            dsimp only [nextActive]
-            by_cases hlt : p.2.length < p.1.length
-            · simp only [hlt, decide_true, ↓reduceIte]; omega
-            · simp only [hlt, decide_false, Bool.false_eq_true, ↓reduceIte]; omega
-          have hrec := ih nextActive
-          by_cases hnext_empty : nextActive.isEmpty = true
-          · simp only [hnext_empty, ↓reduceIte] at hrec
-            exact hrec.trans (Nat.zero_le B)
-          · have hrec' : (greedyColsTree rest nextActive).depth ≤ 2 * nextActive.length - 1 := by
-              simpa [hnext_empty] using hrec
-            have hnext_pos : 1 ≤ nextActive.length := by
-              cases hna : nextActive with
-              | nil => simp [hna] at hnext_empty
-              | cons _ _ => simp
-            have hdiv_ne : active.length / 2 ≠ 0 := by omega
-            have hB : B = 2 * (active.length / 2) - 1 := by
-              simp only [B, hdiv_ne, ↓reduceIte]
-            omega)
-      rw [depth_probeColumn] at hbind
-      by_cases hdiv : active.length / 2 = 0
-      · have hB : B = 0 := by simp only [B, hdiv, ↓reduceIte]
+    · refine (depth_bind_le_of_mem_treeLeaves (probeColumn col active) _
+        (B := 2 * (active.length / 2) - 1) fun p hp => ?_).trans ?_
+      · have := treeLeaves_probeColumn_length_add col active p hp
+        simp only [DecisionTree.depth_map, decide_eq_true_eq]
+        split_ifs <;> exact (ih _).trans (by omega)
+      · rw [depth_probeColumn]
+        have : 0 < active.length := by cases active <;> simp_all
         omega
-      · have hB : B = 2 * (active.length / 2) - 1 := by simp only [B, hdiv, ↓reduceIte]
-        omega
-
-/-- Worst-case probe bound for `greedyColsTree`: at most `2 * active.length` probes. -/
-private theorem depth_greedyColsTree_le {M N : ℕ} (cols : List (Fin N)) (active : List (Fin M)) :
-    (greedyColsTree cols active).depth ≤ 2 * active.length := by
-  have h := depth_greedyColsTree_aux cols active
-  split_ifs at h <;> omega
-
-/-- Sharp worst-case probe bound for `greedyColsTree` on non-empty `active`: strictly at most
-`2 * active.length - 1` probes. -/
-private theorem depth_greedyColsTree_le_pred {M N : ℕ} (cols : List (Fin N)) (active : List (Fin M))
-    (hne : active ≠ []) :
-    (greedyColsTree cols active).depth ≤ 2 * active.length - 1 := by
-  have h := depth_greedyColsTree_aux cols active
-  have hne' : active.isEmpty = false := by
-    cases active with
-    | nil => exact absurd rfl hne
-    | cons _ _ => rfl
-  simpa only [hne', Bool.false_eq_true, ↓reduceIte] using h
 
 /-- Full greedy minority-bit missing-string query tree on `M` strings of length `N`
 ([Vyas and Williams][VyasWilliams2023]). -/
@@ -457,38 +334,28 @@ private theorem depth_greedyColsTree_le_pred {M N : ℕ} (cols : List (Fin N)) (
 theorem greedyMissingTree_avoids {M N : ℕ} (L : Fin M → Fin N → Bool) (h : M < 2 ^ N) :
     AvoidsTable L ((greedyMissingTree M N).eval (fun p => L p.1 p.2)) := by
   intro j heq
-  have hlt : (List.finRange M).length < 2 ^ ((List.finRange N).map fun c j => L j c).length := by
-    simpa only [List.length_finRange, List.length_map] using h
   obtain ⟨k, hk, hdis⟩ := exists_disagree_greedyMinorityRun
-    ((List.finRange N).map fun c j => L j c) (List.finRange M) hlt (List.mem_finRange j)
-  have hkN : k < N := by simpa only [List.length_map, List.length_finRange] using hk
-  have hget : ((List.finRange N).map fun c j => L j c)[k] j = L j ⟨k, hkN⟩ := by
-    simp
-  rw [hget] at hdis
-  have heval : ((greedyMissingTree M N).eval (fun p => L p.1 p.2)) ⟨k, hkN⟩ =
-      (greedyMinorityRun ((List.finRange N).map fun c j => L j c) (List.finRange M)).1.getD k
-        false := by
-    simp only [greedyMissingTree, DecisionTree.eval_map, eval_greedyColsTree]
-  have hjk : ((greedyMissingTree M N).eval (fun p => L p.1 p.2)) ⟨k, hkN⟩ = L j ⟨k, hkN⟩ :=
-    congrFun heq ⟨k, hkN⟩
-  exact hdis (hjk.symm.trans heval)
+    ((List.finRange N).map fun c j => L j c) (List.finRange M) (by simpa using h)
+    (List.mem_finRange j)
+  have hkN : k < N := by simpa using hk
+  have hjk := congrFun heq ⟨k, hkN⟩
+  simp only [greedyMissingTree, DecisionTree.eval_map, eval_greedyColsTree] at hjk
+  simp only [List.getElem_map, List.getElem_finRange] at hdis
+  exact hdis hjk.symm
 
 /-- Worst-case query bound for `greedyMissingTree`: at most `2 * M` probes. -/
 theorem greedyMissingTree_depth_le (M N : ℕ) :
     (greedyMissingTree M N).depth ≤ 2 * M := by
-  simpa only [greedyMissingTree, DecisionTree.depth_map, List.length_finRange] using
-    depth_greedyColsTree_le (List.finRange N) (List.finRange M)
+  have := depth_greedyColsTree_le_pred (List.finRange N) (List.finRange M)
+  simp only [greedyMissingTree, DecisionTree.depth_map, List.length_finRange] at this ⊢
+  omega
 
 /-- Sharp worst-case query bound for `greedyMissingTree` (`M ≥ 1`): at most `2 * M - 1` probes. -/
 theorem greedyMissingTree_depth_le_pred {M N : ℕ} (hM : 1 ≤ M) :
     (greedyMissingTree M N).depth ≤ 2 * M - 1 := by
-  have hne : List.finRange M ≠ [] := by
-    intro h
-    have := congrArg List.length h
-    simp only [List.length_finRange, List.length_nil] at this
-    omega
-  simpa only [greedyMissingTree, DecisionTree.depth_map, List.length_finRange] using
-    depth_greedyColsTree_le_pred (List.finRange N) (List.finRange M) hne
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' hM
+  simpa [greedyMissingTree, DecisionTree.depth_map] using
+    depth_greedyColsTree_le_pred (List.finRange N) (List.finRange (m + 1))
 
 /-! ### 4. Block-partitioned `O(K log K)`-probe local algorithm (`VyasWilliams2023`) -/
 
@@ -497,13 +364,9 @@ the block-partitioned local `Missing-String` algorithm. -/
 @[expose] def blockLen (K : ℕ) : ℕ :=
   Nat.log 2 (K + 1) + Nat.log 2 (Nat.log 2 (K + 1) + 4) + 4
 
-private theorem four_le_blockLen (K : ℕ) : 4 ≤ blockLen K := by
-  unfold blockLen; omega
-
 private theorem blockLen_le (K : ℕ) : blockLen K ≤ 2 * (Nat.log 2 (K + 1) + 4) := by
+  have := Nat.log_le_self 2 (Nat.log 2 (K + 1) + 4)
   unfold blockLen
-  have hlog : Nat.log 2 (Nat.log 2 (K + 1) + 4) ≤ Nat.log 2 (K + 1) + 4 :=
-    Nat.log_le_self 2 _
   omega
 
 /-- Key block-sizing inequality: `2 * K * blockLen K < 2 ^ blockLen K` for every `K : ℕ`. -/
@@ -511,22 +374,15 @@ theorem two_mul_mul_blockLen_lt_two_pow (K : ℕ) :
     2 * K * blockLen K < 2 ^ blockLen K := by
   set a := Nat.log 2 (K + 1)
   set b := Nat.log 2 (a + 4)
-  have hpow_a : K + 1 < 2 ^ (a + 1) := Nat.lt_pow_succ_log_self (by decide) (K + 1)
-  have hpow_b : a + 4 < 2 ^ (b + 1) := Nat.lt_pow_succ_log_self (by decide) (a + 4)
-  have hbl : blockLen K ≤ 2 * (a + 4) := blockLen_le K
-  have h1 : 2 * K * blockLen K < 4 * (K + 1) * (a + 4) := by
-    have hKlt : 2 * K < 2 * (K + 1) := by omega
-    have h2 : 2 * K * blockLen K ≤ 2 * K * (2 * (a + 4)) := Nat.mul_le_mul_left _ hbl
-    have h3 : 2 * K * (2 * (a + 4)) < 2 * (K + 1) * (2 * (a + 4)) :=
-      Nat.mul_lt_mul_of_pos_right hKlt (by omega)
-    linarith
-  have h2 : 4 * (K + 1) * (a + 4) ≤ 2 ^ (a + b + 4) := by
-    have hmul : (K + 1) * (a + 4) ≤ 2 ^ (a + 1) * 2 ^ (b + 1) :=
-      Nat.mul_le_mul hpow_a.le hpow_b.le
-    calc 4 * (K + 1) * (a + 4) = 4 * ((K + 1) * (a + 4)) := by ring
-      _ ≤ 4 * (2 ^ (a + 1) * 2 ^ (b + 1)) := Nat.mul_le_mul_left 4 hmul
-      _ = 2 ^ (a + b + 4) := by rw [← pow_add]; ring
-  exact h1.trans_le h2
+  have ha : K + 1 < 2 ^ (a + 1) := Nat.lt_pow_succ_log_self (by decide) _
+  have hb : a + 4 < 2 ^ (b + 1) := Nat.lt_pow_succ_log_self (by decide) _
+  have hbl := blockLen_le K
+  have : 2 ^ blockLen K = 4 * (2 ^ (a + 1) * 2 ^ (b + 1)) := by
+    simp only [blockLen, ← pow_add]
+    ring
+  have := Nat.mul_le_mul ha.le hb.le
+  have := Nat.mul_le_mul_left (2 * K) hbl
+  nlinarith
 
 /-- Number of full length-`blockLen K` blocks inside `N` coordinates. -/
 @[expose] def numBlocks (N K : ℕ) : ℕ := N / blockLen K
@@ -537,31 +393,15 @@ theorem two_mul_mul_blockLen_lt_two_pow (K : ℕ) :
 
 private theorem length_filter_mod_eq_le (M B g : ℕ) :
     ((List.finRange M).filter fun j => j.val % B == g).length ≤ M / B + 1 := by
-  have hcard :
-      ((List.finRange M).filter fun j => j.val % B == g).length ≤
-        (Finset.univ.filter fun j : Fin M => j.val % B = g).card := by
-    have hnodup : ((List.finRange M).filter fun j => j.val % B == g).Nodup :=
-      (List.nodup_finRange M).filter _
-    rw [← List.toFinset_card_of_nodup hnodup]
-    refine Finset.card_le_card fun j hj => ?_
-    simp only [List.mem_toFinset, List.mem_filter, List.mem_finRange, true_and, beq_iff_eq] at hj
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    exact hj
-  refine hcard.trans ?_
-  let f : {j : Fin M // j.val % B = g} → Fin (M / B + 1) :=
-    fun j => ⟨j.val.val / B, Nat.lt_succ_of_le (Nat.div_le_div_right j.val.isLt.le)⟩
-  have hinj : Function.Injective f := by
-    intro a b hab
-    apply Subtype.ext
-    apply Fin.ext
-    have hq : a.val.val / B = b.val.val / B := congrArg Fin.val hab
-    have hr : a.val.val % B = b.val.val % B := a.property.trans b.property.symm
-    have ha := Nat.div_add_mod a.val.val B
-    have hb := Nat.div_add_mod b.val.val B
-    rw [← ha, ← hb, hq, hr]
-  have hsub := Fintype.card_le_of_injective f hinj
-  rw [Fintype.card_subtype, Fintype.card_fin] at hsub
-  exact hsub
+  rw [← List.toFinset_card_of_nodup ((List.nodup_finRange M).filter _)]
+  refine (Finset.card_le_card_of_injOn
+    (f := fun j : Fin M => (⟨j.val / B, Nat.lt_succ_of_le (Nat.div_le_div_right j.isLt.le)⟩ :
+      Fin (M / B + 1)))
+    (fun _ _ => Finset.mem_univ _) fun a ha b hb h => Fin.ext ?_).trans (by simp)
+  simp only [Finset.mem_coe, List.mem_toFinset, List.mem_filter, List.mem_finRange, true_and,
+    beq_iff_eq] at ha hb
+  have hq : a.val / B = b.val / B := congrArg Fin.val h
+  rw [← Nat.div_add_mod a.val B, ← Nat.div_add_mod b.val B, hq, ha, hb]
 
 /-- Each block group has at most `2 * K * blockLen K` rows when `1 ≤ K`, `M ≤ K * N`, and
 `blockLen K ≤ N`. -/
@@ -570,28 +410,13 @@ private theorem length_blockGroup_le {M N K : ℕ} (hK : 1 ≤ K) (hM : M ≤ K 
     (blockGroup M N K g).length ≤ 2 * K * blockLen K := by
   set ℓ := blockLen K
   set B := numBlocks N K
-  have hℓpos : 0 < ℓ := by have := four_le_blockLen K; omega
-  have hBpos : 0 < B := Nat.div_pos hN hℓpos
-  have h1 := length_filter_mod_eq_le M B g
-  have hN_lt : N < (B + 1) * ℓ := by
-    have hdm : B * ℓ + N % ℓ = N := by
-      rw [mul_comm]
-      exact Nat.div_add_mod N ℓ
-    have hmod : N % ℓ < ℓ := Nat.mod_lt N hℓpos
-    have hadd : (B + 1) * ℓ = B * ℓ + ℓ := by ring
-    omega
-  have hN_lt2 : N < 2 * B * ℓ := by
-    have hle : (B + 1) * ℓ ≤ 2 * B * ℓ := by
-      have : B + 1 ≤ 2 * B := by omega
-      calc (B + 1) * ℓ ≤ (2 * B) * ℓ := Nat.mul_le_mul_right ℓ this
-        _ = 2 * B * ℓ := by ring
-    exact hN_lt.trans_le hle
-  have hM_lt : M < B * (2 * K * ℓ) := by
-    calc M ≤ K * N := hM
-      _ < K * (2 * B * ℓ) := Nat.mul_lt_mul_of_pos_left hN_lt2 (by omega)
-      _ = B * (2 * K * ℓ) := by ring
-  have hdiv : M / B < 2 * K * ℓ := (Nat.div_lt_iff_lt_mul hBpos).2 (by rw [mul_comm]; exact hM_lt)
-  exact h1.trans (Nat.succ_le_of_lt hdiv)
+  have hℓ : 0 < ℓ := Nat.add_pos_right _ (by decide)
+  have hB : 0 < B := Nat.div_pos hN hℓ
+  have : ℓ * B + N % ℓ = N := Nat.div_add_mod N ℓ
+  have := Nat.mod_lt N hℓ
+  have : N < 2 * B * ℓ := by nlinarith
+  have hdiv : M / B < 2 * K * ℓ := (Nat.div_lt_iff_lt_mul hB).2 (by nlinarith)
+  exact (length_filter_mod_eq_le M B g).trans hdiv
 
 /-- The `blockLen K` column coordinates belonging to block `g`. -/
 @[expose] def blockCols (N K g : ℕ) (hg : (g + 1) * blockLen K ≤ N) : List (Fin N) :=
@@ -600,10 +425,6 @@ private theorem length_blockGroup_le {M N K : ℕ} (hK : 1 ≤ K) (hM : M ≤ K 
       have hoff := off.isLt
       have : (g + 1) * blockLen K = g * blockLen K + blockLen K := by ring
       omega⟩
-
-private theorem length_blockCols (N K g : ℕ) (hg : (g + 1) * blockLen K ≤ N) :
-    (blockCols N K g hg).length = blockLen K := by
-  simp [blockCols]
 
 /-- Local bit-query algorithm for `Missing-String` ([Vyas and Williams][VyasWilliams2023]):
 computes the single output bit at coordinate `i : Fin N` using only rows assigned to
@@ -630,53 +451,31 @@ theorem localMissingString_avoids {M N K : ℕ} (hK : 1 ≤ K) (hM : M ≤ K * N
     (L : Fin M → Fin N → Bool) :
     AvoidsTable L (localMissingString M N K L) := by
   intro j heq
-  set ℓ := blockLen K
-  set B := numBlocks N K
-  have hℓpos : 0 < ℓ := by have := four_le_blockLen K; omega
-  have hBpos : 0 < B := Nat.div_pos hN hℓpos
-  set g := j.val % B
-  have hg_lt : g < B := Nat.mod_lt j.val hBpos
-  have hg_bound : (g + 1) * ℓ ≤ N := by
-    have hle : (g + 1) * ℓ ≤ B * ℓ := Nat.mul_le_mul_right ℓ hg_lt
-    exact hle.trans (Nat.div_mul_le_self N ℓ)
-  have hj_mem : j ∈ blockGroup M N K g := by
-    simp only [blockGroup, List.mem_filter, List.mem_finRange, true_and, beq_iff_eq]
-    rfl
+  set ℓ := blockLen K with hℓ_def
+  have hℓ : 0 < ℓ := Nat.add_pos_right _ (by decide)
+  have hB : 0 < numBlocks N K := Nat.div_pos hN hℓ
+  set g := j.val % numBlocks N K
+  have hg : (g + 1) * ℓ ≤ N :=
+    (Nat.mul_le_mul_right ℓ (Nat.mod_lt j.val hB)).trans (Nat.div_mul_le_self N ℓ)
   have hgrp_lt : (blockGroup M N K g).length <
-      2 ^ ((blockCols N K g hg_bound).map fun c r => L r c).length := by
-    rw [List.length_map, length_blockCols]
-    exact (length_blockGroup_le hK hM hN g).trans_lt (two_mul_mul_blockLen_lt_two_pow K)
-  obtain ⟨k, hk, hdis⟩ := exists_disagree_greedyMinorityRun
-    ((blockCols N K g hg_bound).map fun c r => L r c) (blockGroup M N K g) hgrp_lt hj_mem
-  have hkℓ : k < ℓ := by simpa only [List.length_map, length_blockCols] using hk
-  have hi_lt : g * ℓ + k < N := by
-    have : (g + 1) * ℓ = g * ℓ + ℓ := by ring
-    omega
-  let i : Fin N := ⟨g * ℓ + k, hi_lt⟩
+      2 ^ ((blockCols N K g hg).map fun c r => L r c).length := by
+    simpa [blockCols] using (length_blockGroup_le hK hM hN g).trans_lt
+      (two_mul_mul_blockLen_lt_two_pow K)
+  obtain ⟨k, hk, hdis⟩ := exists_disagree_greedyMinorityRun _ _ hgrp_lt (a := j)
+    (by simp [blockGroup, g])
+  have hkℓ : k < ℓ := by simpa [blockCols] using hk
+  let i : Fin N := ⟨g * ℓ + k, by nlinarith⟩
   have hi_div : i.val / ℓ = g := by
-    dsimp only [i]
-    rw [mul_comm g ℓ, Nat.mul_add_div hℓpos, Nat.div_eq_of_lt hkℓ, add_zero]
+    simp [i, mul_comm g ℓ, Nat.mul_add_div hℓ, Nat.div_eq_of_lt hkℓ]
   have hi_mod : i.val % ℓ = k := by
-    dsimp only [i]
-    rw [mul_comm g ℓ, Nat.mul_add_mod, Nat.mod_eq_of_lt hkℓ]
-  have hget : ((blockCols N K g hg_bound).map fun c r => L r c)[k] j = L j i := by
+    simp [i, mul_comm g ℓ, Nat.mod_eq_of_lt hkℓ]
+  have hij := congrFun heq i
+  simp only [localMissingString, localMissingBitTree, ← hℓ_def, hi_div, hi_mod, hg, ↓reduceDIte,
+    DecisionTree.eval_map, eval_greedyColsTree] at hij
+  have hget : ((blockCols N K g hg).map fun c r => L r c)[k] j = L j i := by
     rw [List.getElem_map]
-    congr 1
-    apply Fin.ext
-    simp [blockCols, i, ℓ]
-  rw [hget] at hdis
-  have hloc : localMissingString M N K L i =
-      (greedyMinorityRun ((blockCols N K g hg_bound).map fun c r => L r c)
-        (blockGroup M N K g)).1.getD k false := by
-    dsimp only [localMissingString, localMissingBitTree]
-    change ((if hg : (i.val / ℓ + 1) * ℓ ≤ N then
-        (greedyColsTree (blockCols N K (i.val / ℓ) hg) (blockGroup M N K (i.val / ℓ))).map
-          fun bits => bits.getD (i.val % ℓ) false
-      else .leaf false).eval (fun p => L p.1 p.2)) = _
-    rw [hi_div, hi_mod]
-    simp only [hg_bound, ↓reduceDIte, DecisionTree.eval_map, eval_greedyColsTree]
-  have hij : localMissingString M N K L i = L j i := congrFun heq i
-  exact hdis (hij.symm.trans hloc)
+    exact congrArg (L j) (Fin.ext (by simp [blockCols, i, ℓ]))
+  exact hdis (hget.trans hij.symm)
 
 /-- Exact worst-case probe bound for `localMissingBitTree`: every individual output bit `i : Fin N`
 is computed using at most `4 * K * blockLen K` bit probes. -/
@@ -684,24 +483,21 @@ theorem localMissingBitTree_depth_le {M N K : ℕ} (hK : 1 ≤ K) (hM : M ≤ K 
     (hN : blockLen K ≤ N) (i : Fin N) :
     (localMissingBitTree M N K i).depth ≤ 4 * K * blockLen K := by
   simp only [localMissingBitTree]
-  split_ifs with hg
-  · rw [DecisionTree.depth_map]
-    have h1 := depth_greedyColsTree_le (blockCols N K (i.val / blockLen K) hg)
-      (blockGroup M N K (i.val / blockLen K))
+  split_ifs
+  · have h1 := (depth_greedyColsTree_le_pred (blockCols N K (i.val / blockLen K) ‹_›)
+      (blockGroup M N K (i.val / blockLen K))).trans (Nat.sub_le _ 1)
     have h2 := length_blockGroup_le hK hM hN (i.val / blockLen K)
-    have h3 : 2 * (2 * K * blockLen K) = 4 * K * blockLen K := by ring
-    omega
-  · simp [DecisionTree.depth_leaf]
+    simp only [DecisionTree.depth_map]
+    linarith
+  · simp
 
 /-- Explicit `O(K log K)` probe bound for `localMissingBitTree`
 ([Vyas and Williams][VyasWilliams2023]). -/
 theorem localMissingBitTree_depth_le_log {M N K : ℕ} (hK : 1 ≤ K) (hM : M ≤ K * N)
     (hN : blockLen K ≤ N) (i : Fin N) :
     (localMissingBitTree M N K i).depth ≤ 8 * K * (Nat.log 2 (K + 1) + 4) := by
-  have h1 := localMissingBitTree_depth_le hK hM hN i
-  have h2 := blockLen_le K
-  have h3 : 4 * K * blockLen K ≤ 4 * K * (2 * (Nat.log 2 (K + 1) + 4)) :=
-    Nat.mul_le_mul_left (4 * K) h2
+  have := localMissingBitTree_depth_le hK hM hN i
+  have := Nat.mul_le_mul_left (4 * K) (blockLen_le K)
   linarith
 
 /-! ### 5. Dyadic block parameters and non-uniform lower-bound bridge -/
@@ -720,21 +516,15 @@ that `2 ^ (α + β + 1 + r) < 2 ^ (2 ^ r)` candidates per block are completely e
 greedy minority-bit run. -/
 theorem add_dyadicBlockExp_lt_dyadicBlockLen (α β : ℕ) :
     α + β + 1 + dyadicBlockExp α β < dyadicBlockLen α β := by
-  unfold dyadicBlockLen dyadicBlockExp
-  set u := α + β + 2
-  have hu : 2 ≤ u := by omega
-  have hpow : u < 2 ^ (Nat.log 2 u + 1) := Nat.lt_pow_succ_log_self (by decide) u
-  have hlog : Nat.log 2 u < u := Nat.log_lt_self 2 (by omega)
-  have h2 : 2 ^ (Nat.log 2 u + 2) = 2 * 2 ^ (Nat.log 2 u + 1) := by rw [pow_succ]; ring
+  have := Nat.lt_pow_succ_log_self (by decide : 1 < 2) (α + β + 2)
+  have := Nat.log_lt_self 2 (show α + β + 2 ≠ 0 by omega)
+  simp only [dyadicBlockLen, dyadicBlockExp, pow_succ] at *
   omega
 
 /-- Linear upper bound on the dyadic block length: `2 ^ dyadicBlockExp α β ≤ 4 * (α + β + 2)`. -/
 theorem dyadicBlockLen_le (α β : ℕ) : dyadicBlockLen α β ≤ 4 * (α + β + 2) := by
-  unfold dyadicBlockLen dyadicBlockExp
-  have hpow : 2 ^ Nat.log 2 (α + β + 2) ≤ α + β + 2 :=
-    Nat.pow_log_le_self 2 (by omega)
-  have h2 : 2 ^ (Nat.log 2 (α + β + 2) + 2) = 4 * 2 ^ Nat.log 2 (α + β + 2) := by
-    rw [pow_add]; ring
+  have := Nat.pow_log_le_self 2 (show α + β + 2 ≠ 0 by omega)
+  simp only [dyadicBlockLen, dyadicBlockExp, pow_add]
   omega
 
 /-- **Local `Missing-String` to non-uniform Boolean-function lower-bound transfer**
@@ -750,14 +540,11 @@ theorem exists_hard_function_of_localMissing {n M K : ℕ}
       (∀ x : BitString n, (T x).depth ≤ 8 * K * (Nat.log 2 (K + 1) + 4)) ∧
       ∀ F : Fin M → BooleanFunction n,
         ∀ j : Fin M,
-          (fun x => (T x).eval (fun p => F p.1 ((BitString.equivFin n).symm p.2))) ≠ F j := by
-  refine ⟨fun x => localMissingBitTree M (2 ^ n) K (BitString.equivFin n x),
-    fun x => localMissingBitTree_depth_le_log hK hM hN (BitString.equivFin n x), ?_⟩
-  intro F j hfj
-  let L : Fin M → Fin (2 ^ n) → Bool := fun r i => F r ((BitString.equivFin n).symm i)
-  apply localMissingString_avoids hK hM hN L j
-  funext i
-  have hx := congrFun hfj ((BitString.equivFin n).symm i)
-  simpa only [localMissingString, L, Equiv.apply_symm_apply] using hx
+          (fun x => (T x).eval (fun p => F p.1 ((BitString.equivFin n).symm p.2))) ≠ F j :=
+  ⟨fun x => localMissingBitTree M (2 ^ n) K (BitString.equivFin n x),
+    fun x => localMissingBitTree_depth_le_log hK hM hN _,
+    fun F j hfj => localMissingString_avoids hK hM hN
+      (fun r i => F r ((BitString.equivFin n).symm i)) j <| funext fun i => by
+      simpa [localMissingString] using congrFun hfj ((BitString.equivFin n).symm i)⟩
 
 end Cslib.Complexity.MissingString

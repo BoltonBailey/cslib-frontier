@@ -67,10 +67,7 @@ def succOf (φ : CNF ℕ) (a : Fin (numAux φ) → Bool) (k : ℕ) : ℕ :=
 
 theorem assignVal_getD (a : Fin (numAux φ) → Bool) {i : ℕ} (hi : i < numAux φ) :
     assignVal φ a ((varList φ).getD i 0) = a ⟨i, hi⟩ := by
-  unfold assignVal
-  rw [dite_eq_left (by rw [idxOf_getD_varList hi]; exact hi)]
-  congr 1
-  exact Fin.ext (idxOf_getD_varList hi)
+  simp only [assignVal, idxOf_getD_varList hi, hi, ↓reduceDIte]
 
 /-- A true occurrence is the literal of its variable's index with the assigned value. -/
 theorem litAt_eq_of_true (hφ : WellFormed φ) (a : Fin (numAux φ) → Bool) {o : ℕ}
@@ -78,9 +75,8 @@ theorem litAt_eq_of_true (hφ : WellFormed φ) (a : Fin (numAux φ) → Bool) {o
     ∃ (i : ℕ) (hi : i < numAux φ), litAt φ o = ((varList φ).getD i 0, a ⟨i, hi⟩) := by
   have hm := fst_litAt_mem_varList hφ ho
   have hi : (varList φ).idxOf (litAt φ o).1 < numAux φ := List.idxOf_lt_length_iff.2 hm
-  refine ⟨_, hi, Prod.ext (getD_varList_idxOf hm).symm ?_⟩
-  rw [Literal.eval_eq_true_iff, assignVal, dite_eq_left hi] at ht
-  exact ht.symm
+  exact ⟨_, hi, Prod.ext (getD_varList_idxOf hm).symm
+    (Eq.symm (by simpa only [Literal.eval_eq_true_iff, assignVal, hi, ↓reduceDIte] using ht))⟩
 
 theorem eval_of_litAt_eq (a : Fin (numAux φ) → Bool) {o i : ℕ} (hi : i < numAux φ)
     (h : litAt φ o = ((varList φ).getD i 0, a ⟨i, hi⟩)) :
@@ -104,40 +100,22 @@ theorem trackEntry_aux {k : ℕ} (hk : k < numAux φ) (l : ℕ) :
 
 theorem trackEntry_exit (o l : ℕ) :
     trackEntry φ (exitIdx φ o) l = if exitSucc φ o = l then 1 else 0 := by
-  have h1 : ¬ exitIdx φ o < numAux φ := by have := numAux_le_exitIdx φ o; omega
-  have h2 : 3 ≤ (exitIdx φ o - numAux φ) % 8 ∧ (exitIdx φ o - numAux φ) % 8 < 6 := by
-    unfold exitIdx; omega
-  rw [trackEntry, ite_eq_right h1, ite_eq_left h2, exitOcc_exitIdx]
+  grind [trackEntry, exitOcc_exitIdx, exitIdx]
 
 theorem trackEntry_zero_or_one (hφ : WellFormed φ) (k l : ℕ) :
     trackEntry φ k l = 0 ∨ trackEntry φ k l = 1 := by
-  by_cases h1 : k < numAux φ
-  · rw [trackEntry_aux h1]
-    have hne := auxSucc_true_ne_false hφ h1
-    by_cases h2 : auxSucc φ k true = l <;> by_cases h3 : auxSucc φ k false = l
-    · exact absurd (h2.trans h3.symm) hne
-    all_goals simp [h2, h3]
-  · unfold trackEntry
-    rw [ite_eq_right h1]
-    split_ifs <;> simp
+  have := @auxSucc_true_ne_false φ hφ k
+  grind [trackEntry]
 
 /-- The aux row has a `1` exactly at the heads of its two tracks. -/
 theorem trackEntry_aux_eq_one (hφ : WellFormed φ) {k : ℕ} (hk : k < numAux φ) (l : ℕ) :
     trackEntry φ k l = 1 ↔ l = auxSucc φ k true ∨ l = auxSucc φ k false := by
-  rw [trackEntry_aux hk]
-  have hne := auxSucc_true_ne_false hφ hk
-  by_cases h2 : auxSucc φ k true = l <;> by_cases h3 : auxSucc φ k false = l
-  · exact absurd (h2.trans h3.symm) hne
-  · subst h2; simp [h3, Ne.symm h3]
-  · subst h3; simp [h2, Ne.symm h2]
-  · simp [h2, h3, Ne.symm h2, Ne.symm h3]
+  have := auxSucc_true_ne_false hφ hk
+  grind [trackEntry_aux]
 
 theorem trackEntry_exit_eq_one (o l : ℕ) :
     trackEntry φ (exitIdx φ o) l = 1 ↔ l = exitSucc φ o := by
-  rw [trackEntry_exit]
-  by_cases h : exitSucc φ o = l
-  · subst h; simp
-  · simp [h, Ne.symm h]
+  grind [trackEntry_exit]
 
 /-! ### Injectivity, mapping and recovery -/
 
@@ -147,165 +125,115 @@ variable (hφ : WellFormed φ) {P : Finset ℕ} (hP : P ⊆ range (numOcc φ))
   (a : Fin (numAux φ) → Bool)
 include hφ hP
 
+omit hP in
+private theorem exitSucc_lt_numAux {o : ℕ} (ho : o < numOcc φ) (h : nextOcc φ o = none) :
+    exitSucc φ o < numAux φ := by
+  rw [exitSucc_eq_none h]
+  exact List.idxOf_lt_length_iff.2 (fst_litAt_mem_varList hφ ho)
+
 /-- The used edges lead into the columns when `P` is exactly the true occurrences. -/
 theorem inCols_succOf (hgood : TrueExactly φ P a) {k : ℕ} (hk : InRows φ P k) :
     InCols φ P (succOf φ a k) := by
   rcases hk with hk | ⟨o, hoP, rfl⟩
   · rw [succOf_aux a hk]
     rcases h : firstOcc φ ((varList φ).getD k 0, a ⟨k, hk⟩) with _ | o
-    · rw [auxSucc_eq_none h]; exact Or.inl hk
-    · rw [auxSucc_eq_some h]
-      obtain ⟨ho, hl, -⟩ := firstOcc_eq_some.1 h
-      exact Or.inr ⟨o, (hgood o ho).2 (eval_of_litAt_eq a hk hl), rfl⟩
+    · exact Or.inl (by rwa [auxSucc_eq_none h])
+    · obtain ⟨ho, hl, -⟩ := firstOcc_eq_some.1 h
+      exact Or.inr ⟨o, (hgood o ho).2 (eval_of_litAt_eq a hk hl), auxSucc_eq_some h⟩
   · have ho : o < numOcc φ := mem_range.1 (hP hoP)
     rw [succOf_exit]
     rcases h : nextOcc φ o with _ | o'
-    · rw [exitSucc_eq_none h]
-      exact Or.inl (List.idxOf_lt_length_iff.2 (fst_litAt_mem_varList hφ ho))
-    · rw [exitSucc_eq_some h]
-      obtain ⟨ho', -, hl, -⟩ := nextOcc_eq_some.1 h
-      refine Or.inr ⟨o', (hgood o' ho').2 ?_, rfl⟩
-      rw [hl]
-      exact (hgood o ho).1 hoP
+    · exact Or.inl (exitSucc_lt_numAux hφ ho h)
+    · obtain ⟨ho', -, hl, -⟩ := nextOcc_eq_some.1 h
+      exact Or.inr ⟨o', (hgood o' ho').2 (hl ▸ (hgood o ho).1 hoP), exitSucc_eq_some h⟩
+
+omit hφ hP in
+private theorem auxSucc_eq_entryIdx_iff {k o : ℕ} (hk : k < numAux φ) (b : Bool) :
+    auxSucc φ k b = entryIdx φ o ↔ firstOcc φ ((varList φ).getD k 0, b) = some o := by
+  rcases h : firstOcc φ ((varList φ).getD k 0, b) with _ | o'
+  · have := numAux_le_entryIdx φ o
+    grind [auxSucc_eq_none]
+  · simp [auxSucc_eq_some h, (entryIdx_injective φ).eq_iff]
 
 omit hP in
-private theorem exitSucc_lt_numAux {o : ℕ} (ho : o < numOcc φ) (h : nextOcc φ o = none) :
-    exitSucc φ o < numAux φ := by
-  rw [exitSucc_eq_none h]; exact List.idxOf_lt_length_iff.2 (fst_litAt_mem_varList hφ ho)
-
-omit hP in
-private theorem aux_ne_exit (hgood : TrueExactly φ P a) {k o : ℕ} (hk : k < numAux φ)
-    (ho : o < numOcc φ) (hoP : o ∈ P) : auxSucc φ k (a ⟨k, hk⟩) ≠ exitSucc φ o := by
-  intro h
-  rcases h1 : firstOcc φ ((varList φ).getD k 0, a ⟨k, hk⟩) with _ | o₁ <;>
-    rcases h2 : nextOcc φ o with _ | o₂
-  · rw [auxSucc_eq_none h1, exitSucc_eq_none h2] at h
-    obtain ⟨i, hi, hl⟩ := litAt_eq_of_true hφ a ho ((hgood o ho).1 hoP)
-    have hm := fst_litAt_mem_varList hφ ho
-    have hik : i = k := by
-      rw [hl] at h
-      rw [h, idxOf_getD_varList hi]
-    subst hik
-    exact firstOcc_eq_none.1 h1 o ho hl
-  · rw [auxSucc_eq_none h1, exitSucc_eq_some h2] at h
-    have := numAux_le_entryIdx φ o₂
-    omega
-  · have := exitSucc_lt_numAux hφ ho h2
-    rw [auxSucc_eq_some h1] at h
-    have := numAux_le_entryIdx φ o₁
-    omega
-  · rw [auxSucc_eq_some h1, exitSucc_eq_some h2] at h
-    have h12 := entryIdx_injective φ h
-    subst h12
-    obtain ⟨-, hl₁, hmin⟩ := firstOcc_eq_some.1 h1
-    obtain ⟨-, hlt, hl₂, -⟩ := nextOcc_eq_some.1 h2
-    exact hmin o hlt (hl₂.symm.trans hl₁)
+private theorem exitSucc_eq_entryIdx_iff {o o' : ℕ} (ho : o < numOcc φ) :
+    exitSucc φ o = entryIdx φ o' ↔ nextOcc φ o = some o' := by
+  rcases h : nextOcc φ o with _ | o₁
+  · have := exitSucc_lt_numAux hφ ho h
+    have := numAux_le_entryIdx φ o'
+    grind
+  · simp [exitSucc_eq_some h, (entryIdx_injective φ).eq_iff]
 
 /-- The used edges are injective on the rows when `P` is exactly the true occurrences. -/
 theorem succOf_injOn (hgood : TrueExactly φ P a) {k₁ k₂ : ℕ} (h₁ : InRows φ P k₁)
     (h₂ : InRows φ P k₂) (h : succOf φ a k₁ = succOf φ a k₂) : k₁ = k₂ := by
-  rcases h₁ with hk₁ | ⟨o₁, ho₁P, rfl⟩ <;> rcases h₂ with hk₂ | ⟨o₂, ho₂P, rfl⟩
-  · rw [succOf_aux a hk₁, succOf_aux a hk₂] at h
-    rcases e₁ : firstOcc φ ((varList φ).getD k₁ 0, a ⟨k₁, hk₁⟩) with _ | p₁ <;>
-      rcases e₂ : firstOcc φ ((varList φ).getD k₂ 0, a ⟨k₂, hk₂⟩) with _ | p₂
-    · rwa [auxSucc_eq_none e₁, auxSucc_eq_none e₂] at h
-    · rw [auxSucc_eq_none e₁, auxSucc_eq_some e₂] at h
-      have := numAux_le_entryIdx φ p₂; omega
-    · rw [auxSucc_eq_some e₁, auxSucc_eq_none e₂] at h
-      have := numAux_le_entryIdx φ p₁; omega
-    · rw [auxSucc_eq_some e₁, auxSucc_eq_some e₂] at h
-      have hp := entryIdx_injective φ h
-      subst hp
-      have hl := (firstOcc_eq_some.1 e₁).2.1.symm.trans (firstOcc_eq_some.1 e₂).2.1
-      have hx := congrArg Prod.fst hl
-      simp only at hx
-      rw [← idxOf_getD_varList hk₁, hx, idxOf_getD_varList hk₂]
-  · rw [succOf_aux a hk₁, succOf_exit] at h
-    exact absurd h (aux_ne_exit hφ a hgood hk₁ (mem_range.1 (hP ho₂P)) ho₂P)
-  · rw [succOf_aux a hk₂, succOf_exit] at h
-    exact absurd h.symm (aux_ne_exit hφ a hgood hk₂ (mem_range.1 (hP ho₁P)) ho₁P)
-  · rw [succOf_exit, succOf_exit] at h
-    have ho₁ := mem_range.1 (hP ho₁P)
-    have ho₂ := mem_range.1 (hP ho₂P)
-    suffices o₁ = o₂ by rw [this]
-    rcases e₁ : nextOcc φ o₁ with _ | p₁ <;> rcases e₂ : nextOcc φ o₂ with _ | p₂
-    · rw [exitSucc_eq_none e₁, exitSucc_eq_none e₂] at h
-      obtain ⟨i₁, hi₁, hl₁⟩ := litAt_eq_of_true hφ a ho₁ ((hgood o₁ ho₁).1 ho₁P)
-      obtain ⟨i₂, hi₂, hl₂⟩ := litAt_eq_of_true hφ a ho₂ ((hgood o₂ ho₂).1 ho₂P)
-      have hi : i₁ = i₂ := by
-        rw [hl₁, hl₂] at h
-        simpa only [idxOf_getD_varList hi₁, idxOf_getD_varList hi₂] using h
-      subst hi
-      have hl : litAt φ o₁ = litAt φ o₂ := hl₁.trans hl₂.symm
-      rcases lt_trichotomy o₁ o₂ with hlt | heq | hgt
-      · exact absurd hl.symm (nextOcc_eq_none.1 e₁ o₂ ho₂ hlt)
-      · exact heq
-      · exact absurd hl (nextOcc_eq_none.1 e₂ o₁ ho₁ hgt)
-    · have := exitSucc_lt_numAux hφ ho₁ e₁
-      rw [exitSucc_eq_some e₂] at h
-      have := numAux_le_entryIdx φ p₂; omega
-    · have := exitSucc_lt_numAux hφ ho₂ e₂
-      rw [exitSucc_eq_some e₁] at h
-      have := numAux_le_entryIdx φ p₁; omega
-    · rw [exitSucc_eq_some e₁, exitSucc_eq_some e₂] at h
-      have hp := entryIdx_injective φ h
-      subst hp
-      obtain ⟨-, hlt₁, hl₁, hmin₁⟩ := nextOcc_eq_some.1 e₁
-      obtain ⟨-, hlt₂, hl₂, hmin₂⟩ := nextOcc_eq_some.1 e₂
-      rcases lt_trichotomy o₁ o₂ with hlt | heq | hgt
-      · exact absurd (hl₂.symm.trans hl₁) (hmin₁ o₂ hlt₂ hlt)
-      · exact heq
-      · exact absurd (hl₁.symm.trans hl₂) (hmin₂ o₁ hlt₁ hgt)
+  let IsLast (ℓ : Literal ℕ) (B k : ℕ) : Prop :=
+    (∃ hk : k < numAux φ, (varList φ).getD k 0 = ℓ.1 ∧ ∀ o < B, litAt φ o ≠ ℓ) ∨
+    (∃ o < B, k = exitIdx φ o ∧ litAt φ o = ℓ ∧ ∀ o' < B, o < o' → litAt φ o' ≠ ℓ)
+  have uniq {ℓ : Literal ℕ} {B k₁ k₂ : ℕ} (u₁ : IsLast ℓ B k₁) (u₂ : IsLast ℓ B k₂) : k₁ = k₂ := by
+    rcases u₁ with ⟨hk₁, hx₁, hnone₁⟩ | ⟨o₁, ho₁, rfl, hl₁, hmax₁⟩ <;>
+      rcases u₂ with ⟨hk₂, hx₂, hnone₂⟩ | ⟨o₂, ho₂, rfl, hl₂, hmax₂⟩
+    · rw [← idxOf_getD_varList hk₁, hx₁, ← hx₂, idxOf_getD_varList hk₂]
+    all_goals grind
+  rcases inCols_succOf hφ hP a hgood h₁ with hl | ⟨p, -, hp⟩
+  · have hlast {k : ℕ} (hk : InRows φ P k) (he : succOf φ a k = succOf φ a k₁) :
+        IsLast ((varList φ).getD (succOf φ a k₁) 0, a ⟨_, hl⟩) (numOcc φ) k := by
+      rcases hk with hk | ⟨o, hoP, rfl⟩
+      · rcases e : firstOcc φ ((varList φ).getD k 0, a ⟨k, hk⟩) with _ | q
+        · obtain rfl : k = succOf φ a k₁ := by rwa [succOf_aux a hk, auxSucc_eq_none e] at he
+          exact Or.inl ⟨hk, rfl, firstOcc_eq_none.1 e⟩
+        · have := numAux_le_entryIdx φ q
+          grind [succOf_aux, auxSucc_eq_some]
+      · have ho := mem_range.1 (hP hoP)
+        rcases e : nextOcc φ o with _ | q
+        · obtain ⟨i, hi, hli⟩ := litAt_eq_of_true hφ a ho ((hgood o ho).1 hoP)
+          obtain rfl : i = succOf φ a k₁ := by
+            rwa [succOf_exit, exitSucc_eq_none e, hli, idxOf_getD_varList hi] at he
+          exact Or.inr ⟨o, ho, rfl, hli,
+            fun o' ho' hlt h' => nextOcc_eq_none.1 e o' ho' hlt (h'.trans hli.symm)⟩
+        · have := numAux_le_entryIdx φ q
+          grind [succOf_exit, exitSucc_eq_some]
+    exact uniq (hlast h₁ rfl) (hlast h₂ h.symm)
+  · have hlast {k : ℕ} (hk : InRows φ P k) (he : succOf φ a k = entryIdx φ p) :
+        IsLast (litAt φ p) p k := by
+      rcases hk with hk | ⟨o, hoP, rfl⟩
+      · obtain ⟨-, hl, hmin⟩ :=
+          firstOcc_eq_some.1 ((auxSucc_eq_entryIdx_iff hk _).1 (succOf_aux a hk ▸ he))
+        exact Or.inl ⟨hk, (congrArg Prod.fst hl).symm, fun o ho h' => hmin o ho (h'.trans hl)⟩
+      · obtain ⟨-, hlt, hl, hmin⟩ := nextOcc_eq_some.1
+          ((exitSucc_eq_entryIdx_iff hφ (mem_range.1 (hP hoP))).1 (succOf_exit a o ▸ he))
+        exact Or.inr ⟨o, hlt, rfl, hl.symm, fun o' ho' hlt' h' => hmin o' ho' hlt' (h'.trans hl)⟩
+    exact uniq (hlast h₁ hp) (hlast h₂ (h.symm.trans hp))
 
 /-- If the used edges map the rows into and onto the columns, `P` is exactly the set of true
 occurrences. -/
 theorem trueExactly_of_succOf (hmap : ∀ k, InRows φ P k → InCols φ P (succOf φ a k))
     (hsurj : ∀ l, InCols φ P l → ∃ k, InRows φ P k ∧ succOf φ a k = l) :
     TrueExactly φ P a := by
-  have memP : ∀ o, InCols φ P (entryIdx φ o) → o ∈ P := fun o h => by
-    rcases h with h | ⟨o', ho', he⟩
-    · have := numAux_le_entryIdx φ o; omega
-    · rwa [entryIdx_injective φ he]
-  intro o ho
-  constructor
-  · intro hoP
-    induction o using Nat.strong_induction_on with
-    | _ o ih =>
-      obtain ⟨k, hk, hks⟩ := hsurj _ (Or.inr ⟨o, hoP, rfl⟩)
-      rcases hk with hk | ⟨o', ho'P, rfl⟩
-      · rw [succOf_aux a hk] at hks
-        rcases e : firstOcc φ ((varList φ).getD k 0, a ⟨k, hk⟩) with _ | o₁
-        · rw [auxSucc_eq_none e] at hks
-          have := numAux_le_entryIdx φ o; omega
-        · rw [auxSucc_eq_some e] at hks
-          have := entryIdx_injective φ hks
-          subst this
-          exact eval_of_litAt_eq a hk (firstOcc_eq_some.1 e).2.1
-      · rw [succOf_exit] at hks
-        rcases e : nextOcc φ o' with _ | o₁
-        · have := exitSucc_lt_numAux hφ (mem_range.1 (hP ho'P)) e
-          have := numAux_le_entryIdx φ o; omega
-        · rw [exitSucc_eq_some e] at hks
-          have := entryIdx_injective φ hks
-          subst this
-          obtain ⟨-, hlt, hl, -⟩ := nextOcc_eq_some.1 e
-          rw [hl]
-          exact ih o' hlt (mem_range.1 (hP ho'P)) ho'P
-  · intro ht
-    induction o using Nat.strong_induction_on with
-    | _ o ih =>
-      by_cases hpred : ∃ o' < o, litAt φ o' = litAt φ o
+  have memP {o : ℕ} (h : InCols φ P (entryIdx φ o)) : o ∈ P :=
+    h.elim (fun h => by grind [numAux_le_entryIdx])
+      fun ⟨_, ho', he⟩ => entryIdx_injective φ he ▸ ho'
+  intro o
+  induction o using Nat.strong_induction_on with
+  | _ o ih =>
+    intro ho
+    refine ⟨fun hoP => ?_, fun ht => ?_⟩
+    · obtain ⟨k, hk | ⟨o', ho'P, rfl⟩, hks⟩ := hsurj _ (Or.inr ⟨o, hoP, rfl⟩)
+      · rw [succOf_aux a hk, auxSucc_eq_entryIdx_iff hk] at hks
+        exact eval_of_litAt_eq a hk (firstOcc_eq_some.1 hks).2.1
+      · have ho' := mem_range.1 (hP ho'P)
+        obtain ⟨-, hlt, hl, -⟩ :=
+          nextOcc_eq_some.1 ((exitSucc_eq_entryIdx_iff hφ ho').1 (succOf_exit a o' ▸ hks))
+        exact hl ▸ (ih o' hlt ho').1 ho'P
+    · by_cases hpred : ∃ o' < o, litAt φ o' = litAt φ o
       · obtain ⟨o', hlt, hl, hn⟩ := exists_nextOcc_eq ho hpred
-        have ho'P : o' ∈ P := ih o' hlt (by omega) (by rw [hl]; exact ht)
-        have := hmap _ (Or.inr ⟨o', ho'P, rfl⟩)
-        rw [succOf_exit, exitSucc_eq_some hn] at this
-        exact memP o this
+        exact memP (by
+          simpa only [succOf_exit, exitSucc_eq_some hn] using
+            hmap _ (Or.inr ⟨o', (ih o' hlt (hlt.trans ho)).2 (hl ▸ ht), rfl⟩))
       · obtain ⟨i, hi, hl⟩ := litAt_eq_of_true hφ a ho ht
         have hf : firstOcc φ ((varList φ).getD i 0, a ⟨i, hi⟩) = some o :=
           firstOcc_eq_some.2 ⟨ho, hl, fun o' ho' h => hpred ⟨o', ho', h.trans hl.symm⟩⟩
-        have := hmap i (Or.inl hi)
-        rw [succOf_aux a hi, auxSucc_eq_some hf] at this
-        exact memP o this
+        exact memP (by simpa only [succOf_aux a hi, auxSucc_eq_some hf] using hmap i (Or.inl hi))
 
 end Lemmas
 
@@ -319,67 +247,37 @@ def rowSet (φ : CNF ℕ) (P : Finset ℕ) : Finset (Fin (size φ)) :=
 def colSet (φ : CNF ℕ) (P : Finset ℕ) : Finset (Fin (size φ)) :=
   univ.filter fun u => InCols φ P u
 
+@[local simp] private theorem mem_rowSet {P : Finset ℕ} {u : Fin (size φ)} :
+    u ∈ rowSet φ P ↔ InRows φ P u := by simp [rowSet]
+
+@[local simp] private theorem mem_colSet {P : Finset ℕ} {u : Fin (size φ)} :
+    u ∈ colSet φ P ↔ InCols φ P u := by simp [colSet]
+
 theorem numAux_le_size (φ : CNF ℕ) : numAux φ ≤ size φ := by unfold size; omega
 
 theorem succOf_lt_size (hφ : WellFormed φ) {P : Finset ℕ} (hP : P ⊆ range (numOcc φ))
     {k : ℕ} (hk : InRows φ P k) (a : Fin (numAux φ) → Bool) :
     succOf φ a k < size φ := by
   rcases hk with hk | ⟨o, hoP, rfl⟩
-  · rw [succOf_aux a hk]; exact auxSucc_lt_size hk _
-  · rw [succOf_exit]; exact exitSucc_lt_size hφ (mem_range.1 (hP hoP))
+  · simpa only [succOf_aux a hk] using auxSucc_lt_size hk _
+  · simpa only [succOf_exit] using exitSucc_lt_size hφ (mem_range.1 (hP hoP))
 
 /-- There are as many row vertices as column vertices. -/
 theorem card_rowSet {P : Finset ℕ} (hP : P ⊆ range (numOcc φ)) :
     (rowSet φ P).card = (colSet φ P).card := by
-  refine card_bij' (fun u hu => ⟨if u.val < numAux φ then u else u - 3, ?_⟩)
-    (fun u hu => ⟨if u.val < numAux φ then u else u + 3, ?_⟩) ?_ ?_ ?_ ?_
-  · split_ifs <;> omega
-  · simp only [colSet, mem_filter, mem_univ, true_and] at hu
-    split_ifs with h
-    · exact u.isLt
-    · rcases hu with hu | ⟨o, hoP, he⟩
-      · exact absurd hu h
-      · have := exitIdx_lt_size (φ := φ) (mem_range.1 (hP hoP))
-        unfold exitIdx at this; unfold entryIdx at he; omega
-  · intro u hu
-    simp only [rowSet, colSet, mem_filter, mem_univ, true_and] at hu ⊢
-    rcases hu with hu | ⟨o, hoP, he⟩
-    · simp only [hu, ite_true]; exact Or.inl hu
-    · have := numAux_le_exitIdx φ o
-      have hn : ¬ u.val < numAux φ := by omega
-      simp only [hn, ite_false]
-      refine Or.inr ⟨o, hoP, ?_⟩
-      rw [he]; unfold exitIdx entryIdx; omega
-  · intro u hu
-    simp only [rowSet, colSet, mem_filter, mem_univ, true_and] at hu ⊢
-    rcases hu with hu | ⟨o, hoP, he⟩
-    · simp only [hu, ite_true]; exact Or.inl hu
-    · have := numAux_le_entryIdx φ o
-      have hn : ¬ u.val < numAux φ := by omega
-      simp only [hn, ite_false]
-      refine Or.inr ⟨o, hoP, ?_⟩
-      rw [he]; unfold exitIdx entryIdx; omega
-  · intro u hu
-    ext
-    simp only [rowSet, mem_filter, mem_univ, true_and] at hu
-    by_cases h : u.val < numAux φ
-    · simp [h]
-    · have h3 : ¬ u.val - 3 < numAux φ := by
-        rcases hu with hu | ⟨o, -, he⟩
-        · exact absurd hu h
-        · rw [he]; unfold exitIdx; omega
-      simp only [h, h3, ite_false]
-      rcases hu with hu | ⟨o, -, he⟩
-      · exact absurd hu h
-      · rw [he]; unfold exitIdx; omega
-  · intro u hu
-    ext
-    simp only [colSet, mem_filter, mem_univ, true_and] at hu
-    by_cases h : u.val < numAux φ
-    · simp [h]
-    · have h3 : ¬ u.val + 3 < numAux φ := by omega
-      simp only [h, h3, ite_false]
-      omega
+  have hcard (idx : ℕ → ℕ) (hinj : Function.Injective idx)
+      (hle : ∀ o, numAux φ ≤ idx o) (hlt : ∀ o < numOcc φ, idx o < size φ) :
+      (univ.filter fun u : Fin (size φ) => u.val < numAux φ ∨ ∃ o ∈ P, u.val = idx o).card =
+        (univ.filter fun u : Fin (size φ) => u.val < numAux φ).card + P.card := by
+    rw [filter_or, card_union_of_disjoint (disjoint_filter.2 fun _ _ h1 ⟨o, _, h2⟩ => by
+      have := hle o
+      omega)]
+    exact congrArg _ (card_bij (fun o ho => ⟨idx o, hlt o (mem_range.1 (hP ho))⟩)
+      (fun o ho => by simpa using ⟨o, ho, rfl⟩)
+      (fun _ _ _ _ h => hinj (congrArg Fin.val h))
+      (fun u hu => let ⟨o, ho, h⟩ := (mem_filter.1 hu).2; ⟨o, ho, Fin.ext h.symm⟩)).symm
+  exact (hcard _ (exitIdx_injective φ) (numAux_le_exitIdx φ) (fun _ => exitIdx_lt_size)).trans
+    (hcard _ (entryIdx_injective φ) (numAux_le_entryIdx φ) (fun _ => entryIdx_lt_size)).symm
 
 /-- The bijection of an assignment: follow the chosen tracks on the rows. -/
 def bijOfAssign {P : Finset ℕ} (hlt : ∀ k, InRows φ P k → ∀ a, succOf φ a k < size φ)
@@ -400,93 +298,56 @@ theorem permOn_trackMatrix (hφ : WellFormed φ) {P : Finset ℕ}
     fun k hk a => succOf_lt_size hφ hP hk a
   rw [permOn_eq_card (M := trackMatrix φ) fun i j => trackEntry_zero_or_one hφ _ _]
   norm_cast
-  have hval : ∀ (f : Fin (size φ) → Fin (size φ)),
-      f ∈ (bijOn (rowSet φ P) (colSet φ P)).filter
-        (fun f => ∀ i ∈ rowSet φ P, trackMatrix φ i (f i) = 1) →
+  have hval (f : Fin (size φ) → Fin (size φ))
+      (hf : f ∈ (bijOn (rowSet φ P) (colSet φ P)).filter
+        (fun f => ∀ i ∈ rowSet φ P, trackMatrix φ i (f i) = 1)) :
       bijOfAssign hlt (assignOfBij f) = f := by
-    intro f hf
     simp only [mem_filter, mem_bijOn] at hf
-    obtain ⟨⟨-, -, -, hout⟩, hedge⟩ := hf
     funext u
-    unfold bijOfAssign
-    split_ifs with hu
-    · have hur : u ∈ rowSet φ P := by simp [rowSet, hu]
-      have he := hedge u hur
-      unfold trackMatrix at he
+    by_cases hu : InRows φ P u
+    · have he := hf.2 u (mem_rowSet.2 hu)
       ext
-      change succOf φ (assignOfBij f) u = (f u).val
-      rcases hu with hk | ⟨o, hoP, hko⟩
-      · have hne := auxSucc_true_ne_false hφ hk
-        rw [succOf_aux _ hk]
-        rcases (trackEntry_aux_eq_one hφ hk _).1 he with h | h <;> simp [assignOfBij, h, hne.symm]
-      · rw [hko, succOf_exit]
-        rw [hko] at he
-        exact ((trackEntry_exit_eq_one o _).1 he).symm
-    · exact (hout u (by simpa [rowSet] using hu)).symm
+      simp only [bijOfAssign, hu, dite_true]
+      rcases hu with hk | ⟨o, -, hko⟩
+      · have := auxSucc_true_ne_false hφ hk
+        have := (trackEntry_aux_eq_one hφ hk _).1 he
+        cases h : assignOfBij f ⟨u, hk⟩ <;> grind [succOf_aux, assignOfBij]
+      · grind [trackMatrix, succOf_exit, trackEntry_exit_eq_one]
+    · simpa [bijOfAssign, hu] using (hf.1.2.2.2 u (by simp [hu])).symm
   symm
-  refine card_bij' (fun a _ => bijOfAssign hlt a) (fun f _ => assignOfBij f) ?_ ?_ ?_ ?_
+  refine card_bij' (fun a _ => bijOfAssign hlt a) (fun f _ => assignOfBij f) ?_ ?_ ?_ hval
   · intro a ha
-    simp only [mem_filter, mem_univ, true_and] at ha
-    simp only [mem_filter, mem_bijOn]
-    have hF : ∀ (u : Fin (size φ)) (hu : InRows φ P u),
-        (bijOfAssign hlt a u).val = succOf φ a u := by
-      intro u hu
-      simp [bijOfAssign, hu]
+    replace ha : TrueExactly φ P a := (mem_filter.1 ha).2
     have hmap : ∀ u ∈ rowSet φ P, bijOfAssign hlt a u ∈ colSet φ P := fun u hu => by
-      simp only [rowSet, colSet, mem_filter, mem_univ, true_and] at hu ⊢
-      rw [hF u hu]
-      exact inCols_succOf hφ hP a ha hu
+      simp only [mem_colSet]
+      simpa [bijOfAssign, mem_rowSet.1 hu] using inCols_succOf hφ hP a ha (mem_rowSet.1 hu)
     have hinj : ∀ u ∈ rowSet φ P, ∀ v ∈ rowSet φ P,
         bijOfAssign hlt a u = bijOfAssign hlt a v → u = v := fun u hu v hv h => by
-      simp only [rowSet, mem_filter, mem_univ, true_and] at hu hv
-      have := congrArg Fin.val h
-      rw [hF u hu, hF v hv] at this
-      exact Fin.ext (succOf_injOn hφ hP a ha hu hv this)
-    refine ⟨⟨hmap, hinj, ?_, fun u hu => ?_⟩, fun u hu => ?_⟩
-    · intro t ht
-      obtain ⟨u, hu, rfl⟩ := Finset.surj_on_of_inj_on_of_card_le (fun u _ => bijOfAssign hlt a u)
-        hmap (fun u v hu hv h => hinj u hu v hv h) (card_rowSet hP).ge t ht
+      simp only [bijOfAssign, mem_rowSet.1 hu, mem_rowSet.1 hv, dite_true, Fin.mk.injEq] at h
+      exact Fin.ext (succOf_injOn hφ hP a ha (mem_rowSet.1 hu) (mem_rowSet.1 hv) h)
+    refine mem_filter.2 ⟨mem_bijOn.2 ⟨hmap, hinj, fun t ht => ?_,
+      fun u hu => by simp [bijOfAssign, show ¬ InRows φ P u by simpa using hu]⟩, fun u hu => ?_⟩
+    · obtain ⟨u, hu, rfl⟩ := Finset.surj_on_of_inj_on_of_card_le (fun u _ => bijOfAssign hlt a u)
+        hmap (fun u v hu hv => hinj u hu v hv) (card_rowSet hP).ge t ht
       exact ⟨u, hu, rfl⟩
-    · have hu' : ¬ InRows φ P u := by simpa [rowSet] using hu
-      simp [bijOfAssign, hu']
-    · simp only [rowSet, mem_filter, mem_univ, true_and] at hu
-      unfold trackMatrix
-      rw [hF u hu]
-      rcases hu with hk | ⟨o, hoP, hko⟩
-      · rw [succOf_aux a hk, trackEntry_aux_eq_one hφ hk]
-        cases a ⟨u, hk⟩ <;> simp
-      · rw [hko, succOf_exit, trackEntry_exit_eq_one]
+    · simp only [trackMatrix, bijOfAssign, mem_rowSet.1 hu, dite_true]
+      rcases mem_rowSet.1 hu with hk | ⟨o, -, hko⟩
+      · cases h : a ⟨u, hk⟩ <;> simp [succOf_aux a hk, trackEntry_aux_eq_one hφ hk, h]
+      · simp [hko, succOf_exit, trackEntry_exit_eq_one]
   · intro f hf
-    simp only [mem_filter, mem_univ, true_and]
-    have hfa := hval f hf
-    simp only [mem_filter, mem_bijOn] at hf
-    obtain ⟨⟨hmaps, -, hsurj, -⟩, -⟩ := hf
-    set a := assignOfBij f
-    have hF : ∀ (u : Fin (size φ)) (hu : InRows φ P u), (f u).val = succOf φ a u := by
-      intro u hu
-      rw [← hfa]
-      simp [bijOfAssign, hu]
-    refine trueExactly_of_succOf hφ hP a (fun k hk => ?_) (fun l hl => ?_)
-    · have hkN : k < size φ := by
-        rcases hk with hk | ⟨o, hoP, rfl⟩
-        exacts [hk.trans_le (numAux_le_size φ), exitIdx_lt_size (mem_range.1 (hP hoP))]
-      have := hmaps ⟨k, hkN⟩ (by simp [rowSet, hk])
-      simp only [colSet, mem_filter, mem_univ, true_and] at this
-      rwa [hF ⟨k, hkN⟩ hk] at this
-    · have hlN : l < size φ := by
-        rcases hl with hl | ⟨o, hoP, rfl⟩
-        exacts [hl.trans_le (numAux_le_size φ), entryIdx_lt_size (mem_range.1 (hP hoP))]
-      obtain ⟨u, hu, hul⟩ := hsurj ⟨l, hlN⟩ (by simp [colSet, hl])
-      simp only [rowSet, mem_filter, mem_univ, true_and] at hu
-      refine ⟨u, hu, ?_⟩
-      rw [← hF u hu, hul]
+    obtain ⟨⟨hmaps, -, hsurj, -⟩, -⟩ := (mem_filter.1 hf).imp_left mem_bijOn.1
+    rw [← hval f hf] at hmaps hsurj
+    refine mem_filter.2
+      ⟨mem_univ _, trueExactly_of_succOf hφ hP _ (fun k hk => ?_) (fun l hl => ?_)⟩
+    · simpa [bijOfAssign, hk] using hmaps ⟨k, hk.elim (·.trans_le (numAux_le_size φ))
+        fun ⟨_, hoP, h⟩ => h ▸ exitIdx_lt_size (mem_range.1 (hP hoP))⟩ (mem_rowSet.2 hk)
+    · obtain ⟨u, hu, hul⟩ := hsurj ⟨l, hl.elim (·.trans_le (numAux_le_size φ))
+        fun ⟨_, hoP, h⟩ => h ▸ entryIdx_lt_size (mem_range.1 (hP hoP))⟩ (mem_colSet.2 hl)
+      exact ⟨u, mem_rowSet.1 hu, by simpa [bijOfAssign, mem_rowSet.1 hu] using congrArg Fin.val hul⟩
   · intro a _
     funext i
-    have hi : InRows φ P i := Or.inl i.isLt
-    simp only [assignOfBij, bijOfAssign, hi, dite_true]
-    rw [succOf_aux a i.isLt]
-    cases a i <;> simp [(auxSucc_true_ne_false hφ i.isLt).symm]
-  · exact hval
+    cases h : a i <;> simp [assignOfBij, bijOfAssign, show InRows φ P i from Or.inl i.isLt,
+      succOf_aux a i.isLt, h, (auxSucc_true_ne_false hφ i.isLt).symm]
 
 
 end Cslib.Complexity.PermanentThreeSAT

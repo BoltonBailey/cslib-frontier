@@ -14,9 +14,7 @@ import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
 
 /-!
 # Graph coloring
@@ -98,16 +96,12 @@ theorem mem_KColoring_iff {k : ℕ} {G : Graph} :
       ∀ u ∈ G.vertices, ∀ v ∈ G.vertices, G.toSimpleGraph.Adj u v → c u ≠ c v := by
   classical
   rw [KColoring, Set.mem_ofPred_eq, SimpleGraph.colorable_iff_exists_bdd_nat_coloring]
-  constructor
-  · rintro ⟨C, hC⟩
-    refine ⟨fun v => if h : v ∈ G.vertices then C ⟨v, h⟩ else 0, fun v hv => ?_,
-      fun u hu v hv huv => ?_⟩
-    · simpa only [hv, dite_true] using hC ⟨v, hv⟩
-    · simpa only [hu, hv, dite_true] using C.valid (v := ⟨u, hu⟩) (w := ⟨v, hv⟩) huv
-  · rintro ⟨c, hc, hadj⟩
-    exact ⟨SimpleGraph.Coloring.mk (fun v => c v) fun {u v} huv =>
-        hadj u u.property v v.property huv,
-      fun v => hc v v.property⟩
+  exact ⟨fun ⟨C, hC⟩ => ⟨fun v => if h : v ∈ G.vertices then C ⟨v, h⟩ else 0,
+      fun v hv => by simpa [hv] using hC ⟨v, hv⟩,
+      fun u hu v hv huv => by simpa [hu, hv] using C.valid (v := ⟨u, hu⟩) (w := ⟨v, hv⟩) huv⟩,
+    fun ⟨c, hc, hadj⟩ =>
+      ⟨⟨fun v => c v, fun {u v} huv => hadj u u.property v v.property huv⟩,
+        fun v => hc v v.property⟩⟩
 
 namespace KColoring
 
@@ -139,24 +133,16 @@ theorem isVerifier (k : ℕ) :
   · rintro ⟨c, hc, hadj⟩
     have hcol : ∀ v ∈ G.vertices,
         colorOf k G.vertices (unaryBlocks k (k * (encGraph G).length)
-          fun i => c (G.vertices.getD i 0)) v = c v := by
-      intro v hv
-      have hlt : G.vertices.idxOf v < G.vertices.length := List.idxOf_lt_length_iff.2 hv
-      have hget := List.getD_idxOf hv 0
-      have hlen := G.length_vertices_le_encGraph
-      rw [colorOf, countP_unaryBlocks (by rw [hget]; exact (hc v hv).le)
-        (Nat.mul_le_mul_left k (by omega)), hget]
-    refine ⟨_, length_unaryBlocks .., fun u hu => ⟨by rw [hcol u hu]; exact hc u hu,
-      fun v hv => ?_⟩⟩
+          fun i => c (G.vertices.getD i 0)) v = c v := fun v hv => by
+      have := List.idxOf_lt_length_iff.2 hv
+      have := G.length_vertices_le_encGraph
+      rw [colorOf, countP_unaryBlocks ((List.getD_idxOf hv 0).symm ▸ (hc v hv).le)
+        (Nat.mul_le_mul_left k (by omega)), List.getD_idxOf hv]
+    refine ⟨_, length_unaryBlocks .., fun u hu => ⟨hcol u hu ▸ hc u hu, fun v hv => ?_⟩⟩
     rw [hcol u hu, hcol v hv]
-    by_cases huv : G.toSimpleGraph.Adj u v
-    · exact Or.inr (hadj u hu v hv huv)
-    · exact Or.inl huv
+    grind
   · rintro ⟨w, -, hw⟩
-    refine ⟨colorOf k G.vertices w, fun v hv => (hw v hv).1, fun u hu v hv huv => ?_⟩
-    rcases (hw u hu).2 v hv with h | h
-    · exact (h huv).elim
-    · exact h
+    exact ⟨colorOf k G.vertices w, fun v hv => (hw v hv).1, fun u hu v hv huv => by grind⟩
 
 /-- Reading a color from a certificate is polynomial-time, with the color in unary. -/
 @[fun_prop]
@@ -165,22 +151,21 @@ theorem computableInPolyTime_colorOf (k : ℕ) :
       (encProd (encProd (encList encNat) encBits) encNat) encUnary :=
   countPWithInput (const (encOut := encList encUnary) (List.range k)) (by polytime)
 
+private theorem computableInPolyTime_colorOf_comp {γ : Type} {enc : γ ↪ List Bool}
+    {k : ℕ} {V : γ → List ℕ} {w : γ → List Bool} {v : γ → ℕ}
+    (hV : ComputableInPolyTime V enc (encList encNat))
+    (hw : ComputableInPolyTime w enc encBits)
+    (hv : ComputableInPolyTime v enc encNat) :
+    ComputableInPolyTime (fun x => colorOf k (V x) (w x) (v x)) enc encUnary :=
+  (computableInPolyTime_colorOf k).comp
+    (by polytime : ComputableInPolyTime (fun x => ((V x, w x), v x)) enc _)
+
+attribute [local fun_prop] computableInPolyTime_colorOf_comp
+
 /-- The `KColoring k` verifier is polynomial-time. -/
 @[fun_prop]
 theorem computableInPolyTime_verifier (k : ℕ) :
     ComputableInPolyTime (verifier k) (encProd encGraph encBits) encBool := by
-  have hcol : ComputableInPolyTime
-      (fun p : (Graph × List Bool) × ℕ => colorOf k p.1.1.vertices p.1.2 p.2)
-      (encProd (encProd encGraph encBits) encNat) encUnary :=
-    (computableInPolyTime_colorOf k).comp
-      (g := fun p : (Graph × List Bool) × ℕ => ((p.1.1.vertices, p.1.2), p.2)) (by polytime)
-  have _ : ComputableInPolyTime
-      (fun p : ((Graph × List Bool) × ℕ) × ℕ => colorOf k p.1.1.1.vertices p.1.1.2 p.1.2)
-      (encProd (encProd (encProd encGraph encBits) encNat) encNat) encUnary := hcol.comp (fst _ _)
-  have _ : ComputableInPolyTime
-      (fun p : ((Graph × List Bool) × ℕ) × ℕ => colorOf k p.1.1.1.vertices p.1.1.2 p.2)
-      (encProd (encProd (encProd encGraph encBits) encNat) encNat) encUnary :=
-    hcol.comp (g := fun p : ((Graph × List Bool) × ℕ) × ℕ => (p.1.1, p.2)) (by polytime)
   polytime [verifier]
 
 /-- `KColoring k` belongs to `NP`. -/
@@ -245,113 +230,50 @@ private theorem ne_of_mem_coloringEdges {φ : CNF ℕ} {e : ℕ × ℕ} (he : e 
     e.1 ≠ e.2 := by
   simp only [coloringEdges, clauseEdges, stageEdges, variableEdges, List.mem_append,
     List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false] at he
-  rcases he with (he | ⟨x, -, he⟩) | ⟨⟨cl, i⟩, -, he | ⟨⟨l, j⟩, -, he⟩⟩
-  · rcases he with rfl | rfl | rfl <;> simp [paletteVertex]
-  · rcases he with rfl | rfl | rfl <;> simp [paletteVertex, literalVertex, Nat.pair_eq_pair]
-  · rcases he with rfl | rfl | rfl | rfl <;> simp [paletteVertex, gadgetVertex, Nat.pair_eq_pair]
-  · rcases he with rfl | rfl | rfl | rfl | rfl <;>
-      simp [gadgetVertex, literalVertex, Nat.pair_eq_pair]
+  rcases he with (he | ⟨x, -, he⟩) | ⟨⟨cl, i⟩, -, he | ⟨⟨l, j⟩, -, he⟩⟩ <;>
+    obtain rfl | rfl | rfl | rfl | rfl := he <;>
+    simp [paletteVertex, literalVertex, gadgetVertex, Nat.pair_eq_pair]
 
 private theorem mem_endpoints {E : List (ℕ × ℕ)} {e : ℕ × ℕ} (he : e ∈ E) :
     e.1 ∈ E.flatMap (fun e => [e.1, e.2]) ∧ e.2 ∈ E.flatMap (fun e => [e.1, e.2]) :=
   ⟨List.mem_flatMap.2 ⟨e, he, by simp⟩, List.mem_flatMap.2 ⟨e, he, by simp⟩⟩
 
-private theorem variableEdges_subset {φ : CNF ℕ} {x : ℕ} (hx : x ∈ φ.vars) :
-    variableEdges φ x ⊆ coloringEdges φ := fun e he => by
-  simp only [coloringEdges, List.mem_append, List.mem_flatMap]
-  exact Or.inl (Or.inr ⟨x, hx, he⟩)
-
-private theorem clauseEdges_subset {φ : CNF ℕ} {i : ℕ} (hi : i < φ.length) :
-    clauseEdges φ i φ[i] ⊆ coloringEdges φ := fun e he => by
-  simp only [coloringEdges, List.mem_append, List.mem_flatMap]
-  exact Or.inr ⟨(φ[i], i), List.mem_zipIdx_iff_getElem?.2 (by simp [hi]), he⟩
-
-private theorem stageEdges_subset {φ : CNF ℕ} {i j : ℕ} (hi : i < φ.length)
-    (hj : j < φ[i].length) : stageEdges φ i j φ[i][j] ⊆ coloringEdges φ := fun e he => by
-  refine clauseEdges_subset hi ?_
-  simp only [clauseEdges, List.mem_append, List.mem_flatMap]
-  exact Or.inr ⟨(φ[i][j], j), List.mem_zipIdx_iff_getElem?.2 (by simp [hj]), he⟩
-
-/-- In a proper coloring of the gadget graph, a clause none of whose first `j` literals is
-colored like the true palette vertex has the output of stage `j` colored like the false one. -/
-private theorem output_eq_of_coloring {φ : CNF ℕ} {c : ℕ → ℕ}
-    (hE : ∀ e ∈ coloringEdges φ, c e.1 ≠ c e.2 ∧ c e.1 < 3 ∧ c e.2 < 3) {i : ℕ}
-    (hi : i < φ.length) :
-    ∀ j ≤ φ[i].length, (∀ l ∈ φ[i].take j, c (literalVertex φ l) = c (paletteVertex 1)) →
-      c (gadgetVertex i j 2) = c (paletteVertex 1) := by
-  have hTF := hE (paletteVertex 0, paletteVertex 1) (by simp [coloringEdges])
-  have hFB := hE (paletteVertex 1, paletteVertex 2) (by simp [coloringEdges])
-  have hBT := hE (paletteVertex 2, paletteVertex 0) (by simp [coloringEdges])
-  intro j
-  induction j with
-  | zero =>
-    intro _ _
-    have h₁ := hE _ (clauseEdges_subset hi (by simp [clauseEdges] :
-      (gadgetVertex i 0 2, paletteVertex 0) ∈ clauseEdges φ i φ[i]))
-    have h₂ := hE _ (clauseEdges_subset hi (by simp [clauseEdges] :
-      (gadgetVertex i 0 2, paletteVertex 2) ∈ clauseEdges φ i φ[i]))
-    simp only at hTF hFB hBT h₁ h₂
-    omega
-  | succ j ih =>
-    intro hj hlit
-    have hj' : j < φ[i].length := hj
-    have hpre : ∀ l ∈ φ[i].take j, c (literalVertex φ l) = c (paletteVertex 1) :=
-      fun l hl => hlit l (List.take_subset_take_left _ (Nat.le_succ j) hl)
-    have hout := ih hj'.le hpre
-    have hl := hlit φ[i][j] (by
-      rw [List.take_add_one, List.getElem?_eq_getElem hj']
-      exact List.mem_append_right _ (by simp))
-    have hst := stageEdges_subset hi hj'
-    have h₁ := hE _ (hst (by simp [stageEdges] :
-      (gadgetVertex i (j + 1) 0, gadgetVertex i (j + 1) 1) ∈ _))
-    have h₂ := hE _ (hst (by simp [stageEdges] :
-      (gadgetVertex i (j + 1) 1, gadgetVertex i (j + 1) 2) ∈ _))
-    have h₃ := hE _ (hst (by simp [stageEdges] :
-      (gadgetVertex i (j + 1) 2, gadgetVertex i (j + 1) 0) ∈ _))
-    have h₄ := hE _ (hst (by simp [stageEdges] :
-      (gadgetVertex i (j + 1) 0, gadgetVertex i j 2) ∈ _))
-    have h₅ := hE _ (hst (by simp [stageEdges] :
-      (gadgetVertex i (j + 1) 1, literalVertex φ φ[i][j]) ∈ _))
-    simp only at hTF hFB hBT h₁ h₂ h₃ h₄ h₅
-    omega
-
 /-- A proper 3-coloring of the gadget graph yields a satisfying assignment. -/
 private theorem satisfiable_of_coloring {φ : CNF ℕ} {c : ℕ → ℕ}
     (hE : ∀ e ∈ coloringEdges φ, c e.1 ≠ c e.2 ∧ c e.1 < 3 ∧ c e.2 < 3) : φ ∈ SAT := by
-  have hTF := hE (paletteVertex 0, paletteVertex 1) (by simp [coloringEdges])
-  have hFB := hE (paletteVertex 1, paletteVertex 2) (by simp [coloringEdges])
-  have hBT := hE (paletteVertex 2, paletteVertex 0) (by simp [coloringEdges])
-  simp only at hTF hFB hBT
+  simp only [coloringEdges, clauseEdges, stageEdges, variableEdges, List.forall_mem_append,
+    List.forall_mem_flatMap, List.forall_mem_cons] at hE
+  obtain ⟨⟨⟨hTF, hFB, hBT, -⟩, hvar⟩, hcl⟩ := hE
   let σ : ℕ → Bool := fun x => decide (c (literalVertex φ (x, true)) = c (paletteVertex 0))
-  -- A literal that `σ` falsifies is colored like the false palette vertex.
-  have hfalse : ∀ l : Literal ℕ, l.1 ∈ φ.vars → σ l.1 ≠ l.2 →
-      c (literalVertex φ l) = c (paletteVertex 1) := by
-    rintro ⟨x, b⟩ hx hσ
-    have h₁ := hE _ (variableEdges_subset hx (by simp [variableEdges] :
-      (literalVertex φ (x, true), literalVertex φ (x, false)) ∈ _))
-    have h₂ := hE _ (variableEdges_subset hx (by simp [variableEdges] :
-      (literalVertex φ (x, true), paletteVertex 2) ∈ _))
-    have h₃ := hE _ (variableEdges_subset hx (by simp [variableEdges] :
-      (literalVertex φ (x, false), paletteVertex 2) ∈ _))
-    simp only at h₁ h₂ h₃ hσ
-    cases b
-    · have : c (literalVertex φ (x, true)) = c (paletteVertex 0) := by
-        simpa [σ] using hσ
-      omega
-    · have : c (literalVertex φ (x, true)) ≠ c (paletteVertex 0) := by
-        simpa [σ] using hσ
-      omega
-  refine ⟨σ, (CNF.eval_eq_true_iff _ _).2 fun cl hcl => ?_⟩
-  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hcl
+  refine ⟨σ, (CNF.eval_eq_true_iff _ _).2 fun cl hcl_mem => ?_⟩
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hcl_mem
+  obtain ⟨⟨hc0T, hc0B, hcnF, -⟩, hst⟩ :=
+    hcl (φ[i], i) (List.mem_zipIdx_iff_getElem?.2 (by simp [hi]))
+  dsimp only at hc0T hc0B hcnF
   rw [Clause.eval_eq_true_iff]
   by_contra hsat
   push Not at hsat
-  have hout := output_eq_of_coloring hE hi φ[i].length le_rfl fun l hl => by
-    rw [List.take_length] at hl
-    exact hfalse l (CNF.mem_vars.2 ⟨_, hcl, l.2, hl⟩) (hsat l hl)
-  have h := hE _ (clauseEdges_subset hi (by simp [clauseEdges] :
-    (gadgetVertex i φ[i].length 2, paletteVertex 1) ∈ clauseEdges φ i φ[i]))
-  exact h.1 hout
+  suffices ∀ j ≤ φ[i].length, c (gadgetVertex i j 2) = c (paletteVertex 1) from
+    hcnF.1 (this _ le_rfl)
+  intro j
+  induction j with
+  | zero =>
+    intro _
+    omega
+  | succ j ih =>
+    intro hj
+    have hj' : j < φ[i].length := hj
+    have hlj : φ[i][j] ∈ φ[i] := List.getElem_mem hj'
+    have hne := hsat _ hlj
+    have hvi := hvar φ[i][j].1 (CNF.mem_vars.2 ⟨_, hcl_mem, _, hlj⟩)
+    have hstj := hst (φ[i][j], j) (List.mem_zipIdx_iff_getElem?.2 (by simp [hj']))
+    have hout := ih hj'.le
+    dsimp only at hstj
+    rcases h : φ[i][j] with ⟨x, b⟩
+    rw [h] at hne hvi hstj
+    dsimp only at hvi
+    cases b <;> by_cases hc : c (literalVertex φ (x, true)) = c (paletteVertex 0)
+    all_goals first | omega | simp [σ, hc] at hne
 
 /-- The color of a literal under `σ`: `0` when it holds and `1` otherwise. -/
 private def literalColor (σ : ℕ → Bool) (l : Literal ℕ) : ℕ := if σ l.1 = l.2 then 0 else 1
@@ -376,102 +298,47 @@ private def gadgetColoring (φ : CNF ℕ) (σ : ℕ → Bool) (n : ℕ) : ℕ :=
     | 1 => if a ≠ 0 ∧ b = 0 then 1 else 2
     | _ => outputColor σ c j
 
-private theorem gadgetColoring_palette (φ : CNF ℕ) (σ : ℕ → Bool) (c : ℕ) :
-    gadgetColoring φ σ (paletteVertex c) = c % 3 := by
-  simp [gadgetColoring, paletteVertex]
-
-private theorem gadgetColoring_literal {φ : CNF ℕ} (σ : ℕ → Bool) {l : Literal ℕ}
-    (hl : l.1 ∈ φ.vars) : gadgetColoring φ σ (literalVertex φ l) = literalColor σ l := by
-  obtain ⟨x, b⟩ := l
-  simp only [gadgetColoring, literalVertex, Nat.unpair_pair]
-  rw [List.getD_idxOf hl]
-  cases b <;> rfl
-
-private theorem gadgetColoring_output (φ : CNF ℕ) (σ : ℕ → Bool) (i j : ℕ) :
-    gadgetColoring φ σ (gadgetVertex i j 2) = outputColor σ (φ.getD i []) j := by
-  simp [gadgetColoring, gadgetVertex]
-
-private theorem gadgetColoring_stage₀ (φ : CNF ℕ) (σ : ℕ → Bool) (i j : ℕ) :
-    gadgetColoring φ σ (gadgetVertex i (j + 1) 0) =
-      if outputColor σ (φ.getD i []) j = 0 then 1
-      else if literalColor σ ((φ.getD i []).getD j (0, false)) = 0 then 2 else 0 := by
-  simp [gadgetColoring, gadgetVertex]
-
-private theorem gadgetColoring_stage₁ (φ : CNF ℕ) (σ : ℕ → Bool) (i j : ℕ) :
-    gadgetColoring φ σ (gadgetVertex i (j + 1) 1) =
-      if outputColor σ (φ.getD i []) j ≠ 0 ∧
-        literalColor σ ((φ.getD i []).getD j (0, false)) = 0 then 1 else 2 := by
-  simp [gadgetColoring, gadgetVertex]
-
-private theorem outputColor_succ {σ : ℕ → Bool} {c : Clause ℕ} {j : ℕ} (hj : j < c.length) :
-    outputColor σ c (j + 1) =
-      if outputColor σ c j = 0 ∨ literalColor σ c[j] = 0 then 0 else 1 := by
-  have h : (c.take (j + 1)).any (Literal.eval σ) =
-      ((c.take j).any (Literal.eval σ) || decide (σ c[j].1 = c[j].2)) := by
-    rw [List.take_add_one, List.getElem?_eq_getElem hj, List.any_append]
-    simp [Literal.eval, beq_eq_decide]
-  unfold outputColor literalColor
-  rw [h]
-  by_cases h₁ : (c.take j).any (Literal.eval σ) = true <;>
-    by_cases h₂ : σ c[j].1 = c[j].2 <;> simp [h₁, h₂]
-
 /-- The coloring read off a satisfying assignment is proper on every edge of the gadget graph. -/
 private theorem gadgetColoring_ne {φ : CNF ℕ} {σ : ℕ → Bool} (hσ : φ.eval σ = true) :
     ∀ e ∈ coloringEdges φ, gadgetColoring φ σ e.1 ≠ gadgetColoring φ σ e.2 := by
   intro e he
-  simp only [coloringEdges, List.mem_append, List.mem_flatMap] at he
+  simp only [coloringEdges, List.mem_append, List.mem_flatMap, List.mem_cons, List.not_mem_nil,
+    or_false] at he
   rcases he with (he | ⟨x, hx, he⟩) | ⟨⟨cl, i⟩, hi, he⟩
-  · simp only [List.mem_cons, List.not_mem_nil, or_false] at he
-    rcases he with rfl | rfl | rfl <;> simp [gadgetColoring_palette]
+  · rcases he with rfl | rfl | rfl <;> simp [gadgetColoring, paletteVertex]
   · simp only [variableEdges, List.mem_cons, List.not_mem_nil, or_false] at he
     rcases he with rfl | rfl | rfl <;>
-      simp only [gadgetColoring_literal σ (l := (x, true)) hx,
-        gadgetColoring_literal σ (l := (x, false)) hx, gadgetColoring_palette, literalColor] <;>
-      cases σ x <;> simp
-  · have hi' := List.mem_zipIdx_iff_getElem?.1 hi
-    simp only at hi'
-    obtain ⟨hilt, hcl⟩ := List.getElem?_eq_some_iff.1 hi'
-    have hφi : φ.getD i [] = cl := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hilt, Option.getD_some, hcl]
+      simp only [gadgetColoring, paletteVertex, literalVertex, Nat.unpair_pair,
+        List.getD_idxOf hx, literalColor] <;> cases σ x <;> decide
+  · obtain ⟨hilt, hcl⟩ :=
+      List.getElem?_eq_some_iff.1 (by simpa using List.mem_zipIdx_iff_getElem?.1 hi)
+    have hφi : φ.getD i [] = cl := by simp [List.getD_eq_getElem?_getD, hilt, hcl]
     have hmem : cl ∈ φ := hcl ▸ List.getElem_mem hilt
-    have hsat : (cl.take cl.length).any (Literal.eval σ) = true := by
-      rw [List.take_length]
-      exact (CNF.eval_eq_true_iff _ _).1 hσ cl hmem
-    simp only [clauseEdges, List.mem_append, List.mem_flatMap] at he
+    have hsat : cl.any (Literal.eval σ) = true := (CNF.eval_eq_true_iff _ _).1 hσ cl hmem
+    simp only [clauseEdges, List.mem_append, List.mem_flatMap, List.mem_cons, List.not_mem_nil,
+      or_false] at he
     rcases he with he | ⟨⟨l, j⟩, hj, he⟩
-    · simp only [List.mem_cons, List.not_mem_nil, or_false] at he
-      rcases he with rfl | rfl | rfl | rfl <;>
-        simp only [gadgetColoring_palette, gadgetColoring_output, hφi, outputColor, hsat] <;>
-        simp
-    · have hj' := List.mem_zipIdx_iff_getElem?.1 hj
-      simp only at hj'
-      obtain ⟨hjlt, hl⟩ := List.getElem?_eq_some_iff.1 hj'
+    · rcases he with rfl | rfl | rfl | rfl <;>
+        simp only [gadgetColoring, paletteVertex, gadgetVertex, Nat.unpair_pair, outputColor,
+          hφi, List.take_zero, List.take_length, List.any_nil, hsat] <;>
+        decide
+    · obtain ⟨hjlt, hl⟩ :=
+        List.getElem?_eq_some_iff.1 (by simpa using List.mem_zipIdx_iff_getElem?.1 hj)
       have hlv : l.1 ∈ φ.vars := CNF.mem_vars.2 ⟨_, hmem, l.2, hl ▸ List.getElem_mem hjlt⟩
-      have hsucc := outputColor_succ (σ := σ) hjlt
-      rw [hl] at hsucc
-      have hgetD : cl.getD j (0, false) = l := by
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hjlt, Option.getD_some, hl]
-      have ha : outputColor σ cl j = 0 ∨ outputColor σ cl j = 1 := by
-        unfold outputColor; split_ifs <;> simp
-      have hb : literalColor σ l = 0 ∨ literalColor σ l = 1 := by
-        unfold literalColor; split_ifs <;> simp
+      have hgetD : cl.getD j (0, false) = l := by simp [List.getD_eq_getElem?_getD, hjlt, hl]
+      have hnext : (cl.take (j + 1)).any (Literal.eval σ) =
+          ((cl.take j).any (Literal.eval σ) || decide (σ l.1 = l.2)) := by
+        simp [List.take_add_one, List.getElem?_eq_getElem hjlt, hl, Literal.eval, beq_eq_decide]
       simp only [stageEdges, List.mem_cons, List.not_mem_nil, or_false] at he
       rcases he with rfl | rfl | rfl | rfl | rfl <;>
-        simp only [gadgetColoring_stage₀, gadgetColoring_stage₁, gadgetColoring_output,
-          gadgetColoring_literal σ hlv, hφi, hgetD, hsucc] <;>
-        split_ifs <;> omega
+        simp only [gadgetColoring, gadgetVertex, literalVertex, Nat.unpair_pair,
+          Nat.add_sub_cancel, hφi, hgetD, List.getD_idxOf hlv, outputColor, literalColor, hnext] <;>
+        cases (cl.take j).any (Literal.eval σ) <;> cases l.2 <;> cases σ l.1 <;> decide
 
 private theorem gadgetColoring_lt {φ : CNF ℕ} {σ : ℕ → Bool} (n : ℕ) :
     gadgetColoring φ σ n < 3 := by
-  unfold gadgetColoring
-  split
-  · exact Nat.mod_lt _ (by norm_num)
-  · unfold literalColor; split_ifs <;> simp
-  · dsimp only
-    split
-    · split_ifs <;> simp
-    · split_ifs <;> simp
-    · unfold outputColor; split_ifs <;> simp
+  unfold gadgetColoring literalColor outputColor
+  grind
 
 /-- **Correctness of the 3-coloring reduction.** A formula is satisfiable exactly when its gadget
 graph is 3-colorable. -/
@@ -481,15 +348,13 @@ theorem toThreeColoring_mem_iff (φ : CNF ℕ) : toThreeColoring φ ∈ ThreeCol
   · rintro ⟨c, hlt, hadj⟩
     refine satisfiable_of_coloring (c := c) fun e he => ?_
     obtain ⟨h₁, h₂⟩ := mem_endpoints he
-    refine ⟨hadj _ h₁ _ h₂ ?_, hlt _ h₁, hlt _ h₂⟩
-    simp only [toThreeColoring, Graph.toSimpleGraph_adj]
-    exact ⟨ne_of_mem_coloringEdges he, Or.inl he⟩
+    exact ⟨hadj _ h₁ _ h₂ ((Graph.toSimpleGraph_adj ..).2 ⟨ne_of_mem_coloringEdges he, Or.inl he⟩),
+      hlt _ h₁, hlt _ h₂⟩
   · rintro ⟨σ, hσ⟩
     refine ⟨gadgetColoring φ σ, fun v _ => gadgetColoring_lt v, fun u _ v _ huv => ?_⟩
-    · simp only [toThreeColoring, Graph.toSimpleGraph_adj] at huv
-      rcases huv.2 with h | h
-      · exact gadgetColoring_ne hσ _ h
-      · exact (gadgetColoring_ne hσ _ h).symm
+    rcases ((Graph.toSimpleGraph_adj ..).1 huv).2 with h | h
+    · exact gadgetColoring_ne hσ _ h
+    · exact (gadgetColoring_ne hσ _ h).symm
 
 /-! ### Polynomial-time reduction -/
 
@@ -512,14 +377,7 @@ attribute [local fun_prop] computableInPolyTime_literalVertex computableInPolyTi
 
 private theorem computableInPolyTime_coloringEdges :
     ComputableInPolyTime coloringEdges encCNF (encList (encProd encNat encNat)) := by
-  have hvars : ComputableInPolyTime (CNF.vars (V := ℕ)) encCNF (encList encNat) := by
-    unfold encCNF
-    polytime
-  have hφzip : ComputableInPolyTime (List.zipIdx (α := Clause ℕ)) encCNF
-      (encList (encProd (encList (encProd encNat encBool)) encUnary)) := by
-    unfold encCNF
-    polytime
-  polytime [coloringEdges, clauseEdges, stageEdges, variableEdges]
+  polytime [coloringEdges, clauseEdges, stageEdges, variableEdges, encCNF]
 
 attribute [local fun_prop] computableInPolyTime_coloringEdges
 
@@ -539,30 +397,22 @@ total, counted as listed. -/
 theorem length_toThreeColoring_le {k : ℕ} {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length ≤ k) :
     (toThreeColoring φ).vertices.length + (toThreeColoring φ).edges.length ≤
       (24 * k + 12) * φ.length + 9 := by
-  have hzip : ∀ c ∈ φ.zipIdx, c.1.length ≤ k := fun c hc => by
-    obtain ⟨hi, hcl⟩ := List.getElem?_eq_some_iff.1 (List.mem_zipIdx_iff_getElem?.1 hc)
-    exact hcl ▸ hφ _ (List.getElem_mem hi)
   have hvars := CNF.length_vars_le_mul_length hφ
   have h₁ : (φ.vars.flatMap (variableEdges φ)).length ≤ φ.vars.length * 3 :=
     List.length_flatMap_le fun _ _ => by simp [variableEdges]
   have h₂ : (φ.zipIdx.flatMap fun c => clauseEdges φ c.2 c.1).length ≤
       φ.length * (5 * k + 4) := by
     simpa using List.length_flatMap_le (l := φ.zipIdx) fun c hc => by
+      obtain ⟨hi, hcl⟩ := List.getElem?_eq_some_iff.1 (List.mem_zipIdx_iff_getElem?.1 hc)
       have hst := List.length_flatMap_le (l := c.1.zipIdx) (k := 5)
         (f := fun l => stageEdges φ c.2 l.2 l.1) fun _ _ => by simp [stageEdges]
-      simp only [List.length_zipIdx] at hst
-      simp only [clauseEdges, List.length_append, List.length_cons, List.length_nil]
-      have := hzip c hc
-      nlinarith
-  have hE : (coloringEdges φ).length ≤ (8 * k + 4) * φ.length + 3 := by
-    simp only [coloringEdges, List.length_append, List.length_cons, List.length_nil]
-    nlinarith
-  have hV : (toThreeColoring φ).vertices.length = 2 * (coloringEdges φ).length := by
-    simp only [toThreeColoring, List.length_flatMap, List.length_cons, List.length_nil,
-      List.map_const', List.sum_replicate, smul_eq_mul]
-    ring
-  rw [hV]
-  simp only [toThreeColoring]
+      have := hcl ▸ hφ _ (List.getElem_mem hi)
+      simp only [clauseEdges, List.length_append, List.length_cons, List.length_nil,
+        List.length_zipIdx] at hst ⊢
+      omega
+  simp only [toThreeColoring, List.length_flatMap, List.length_cons, List.length_nil,
+    List.map_const', List.sum_replicate, smul_eq_mul]
+  simp only [coloringEdges, List.length_append, List.length_cons, List.length_nil]
   nlinarith
 
 /-! ### More colors -/
@@ -600,109 +450,74 @@ private theorem mem_kColoringEdges {m : ℕ} {φ : CNF ℕ} {e : ℕ × ℕ} :
   simp only [kColoringEdges, List.mem_append, List.mem_flatMap, List.mem_map, List.mem_range,
     and_or_left, exists_or, eq_comm (a := e)]
 
-/-- The rank of `x` among the natural numbers outside `S`. -/
-private theorem card_filter_notMem_lt {S : Finset ℕ} {n x : ℕ}
-    (hS : S ⊆ Finset.range (n + 3)) (hcard : S.card = n) (hx : x ∉ S) (hxlt : x < n + 3) :
-    ((Finset.range x).filter (· ∉ S)).card < 3 := by
-  have htot := Finset.card_filter_add_card_filter_not (s := Finset.range (n + 3)) (· ∈ S)
-  rw [Finset.filter_mem_eq_inter, Finset.inter_eq_right.2 hS, hcard, Finset.card_range] at htot
-  have hsub : insert x ((Finset.range x).filter (· ∉ S)) ⊆
-      (Finset.range (n + 3)).filter (· ∉ S) := by
-    intro y hy
-    simp only [Finset.mem_insert, Finset.mem_filter, Finset.mem_range] at hy ⊢
-    rcases hy with rfl | ⟨hy, hyS⟩
-    · exact ⟨hxlt, hx⟩
-    · exact ⟨by omega, hyS⟩
-  finset_card [(by simp : x ∉ (Finset.range x).filter (· ∉ S))]
-
-private theorem card_filter_notMem_strictMono {S : Finset ℕ} {x y : ℕ} (hx : x ∉ S)
-    (hxy : x < y) :
-    ((Finset.range x).filter (· ∉ S)).card < ((Finset.range y).filter (· ∉ S)).card := by
-  refine Finset.card_lt_card ((Finset.ssubset_iff_of_subset
-    (Finset.filter_subset_filter _ (Finset.range_subset_range.2 hxy.le))).2 ⟨x, ?_, ?_⟩)
-  · simp [hxy, hx]
-  · simp
-
 /-- **Correctness of the `(m + 3)`-coloring reduction.** A formula is satisfiable exactly when its
 gadget graph with `m` universal vertices is `(m + 3)`-colorable. -/
 theorem toKColoring_mem_iff (m : ℕ) (φ : CNF ℕ) :
     toKColoring m φ ∈ KColoring (m + 3) ↔ φ ∈ SAT := by
   rw [mem_KColoring_iff]
-  have hadj_of : ∀ {e : ℕ × ℕ}, e ∈ kColoringEdges m φ → e.1 ≠ e.2 →
-      (toKColoring m φ).toSimpleGraph.Adj e.1 e.2 := fun he hne => by
-    simp only [toKColoring, Graph.toSimpleGraph_adj]
-    exact ⟨hne, Or.inl he⟩
-  have hU : ∀ {r v : ℕ}, v ∈ (coloringEdges φ).flatMap (fun e => [e.1, e.2]) →
-      universalVertex r ≠ v := fun hv h => by
-    simpa [← h, universalVertex] using unpair_fst_lt_of_mem_endpoints hv
   constructor
   · rintro ⟨c, hlt, hadj⟩
     have hE : ∀ e ∈ kColoringEdges m φ, e.1 ≠ e.2 →
-        c e.1 ≠ c e.2 ∧ c e.1 < m + 3 ∧ c e.2 < m + 3 := fun e he hne => by
-      obtain ⟨h₁, h₂⟩ := mem_endpoints he
-      exact ⟨hadj _ h₁ _ h₂ (hadj_of he hne), hlt _ h₁, hlt _ h₂⟩
-    have hT : (paletteVertex 0, paletteVertex 1) ∈ coloringEdges φ := by simp [coloringEdges]
-    have hTv : paletteVertex 0 ∈ (coloringEdges φ).flatMap (fun e => [e.1, e.2]) :=
-      (mem_endpoints hT).1
-    -- The universal vertices take `m` distinct colors.
-    set S := (Finset.range m).image fun r => c (universalVertex r) with hSdef
-    have hUU : ∀ r < m, ∀ r' < r, c (universalVertex r) ≠ c (universalVertex r') :=
-      fun r hr r' hr' => (hE _ (mem_kColoringEdges.2 (Or.inr (Or.inr ⟨r, hr, r', hr', rfl⟩)))
-        (by simp [universalVertex]; omega)).1
-    have hUlt : ∀ r < m, c (universalVertex r) < m + 3 := fun r hr =>
-      (hE _ (mem_kColoringEdges.2 (Or.inr (Or.inl ⟨r, hr, _, hTv, rfl⟩))) (hU hTv)).2.1
-    have hcard : S.card = m := by
-      rw [Finset.card_image_of_injOn, Finset.card_range]
-      intro r hr r' hr' h
-      simp only [Finset.coe_range, Set.mem_Iio] at hr hr'
-      exact le_antisymm (not_lt.1 fun h' => hUU r hr r' h' h)
-        (not_lt.1 fun h' => hUU r' hr' r h' h.symm)
-    have hSsub : S ⊆ Finset.range (m + 3) := Finset.image_subset_iff.2 fun r hr =>
-      Finset.mem_range.2 (hUlt r (Finset.mem_range.1 hr))
-    -- Gadget vertices avoid the colors of the universal vertices.
-    have hnot : ∀ {v}, v ∈ (coloringEdges φ).flatMap (fun e => [e.1, e.2]) → c v ∉ S :=
-      fun hv hS => by
-        obtain ⟨r, hr, hrv⟩ := Finset.mem_image.1 hS
-        exact (hE _ (mem_kColoringEdges.2 (Or.inr (Or.inl ⟨r, Finset.mem_range.1 hr, _, hv,
-          rfl⟩))) (hU hv)).1 hrv
-    refine satisfiable_of_coloring (c := fun v => ((Finset.range (c v)).filter (· ∉ S)).card)
+        c e.1 ≠ c e.2 ∧ c e.1 < m + 3 ∧ c e.2 < m + 3 := fun e he hne =>
+      match mem_endpoints he with
+      | ⟨h₁, h₂⟩ =>
+        ⟨hadj _ h₁ _ h₂ ((Graph.toSimpleGraph_adj ..).2 ⟨hne, Or.inl he⟩), hlt _ h₁, hlt _ h₂⟩
+    have hUV {r v} (hr : r < m) (hv : v ∈ (coloringEdges φ).flatMap fun e => [e.1, e.2]) :=
+      hE _ (mem_kColoringEdges.2 (Or.inr (Or.inl ⟨r, hr, v, hv, rfl⟩))) fun h => by
+        dsimp only at h
+        simpa [← h, universalVertex] using unpair_fst_lt_of_mem_endpoints hv
+    have hTv : paletteVertex 0 ∈ (coloringEdges φ).flatMap fun e => [e.1, e.2] :=
+      (mem_endpoints (e := (paletteVertex 0, paletteVertex 1)) (by simp [coloringEdges])).1
+    set S := (Finset.range m).image fun r => c (universalVertex r)
+    have hUU {r r'} (hr : r < m) (hr' : r' < r) : c (universalVertex r) ≠ c (universalVertex r') :=
+      (hE _ (mem_kColoringEdges.2 (Or.inr (Or.inr ⟨r, hr, r', hr', rfl⟩)))
+        (by simpa [universalVertex] using hr'.ne')).1
+    have hcard : S.card = m :=
+      (Finset.card_image_of_injOn fun r hr r' hr' h =>
+        le_antisymm (not_lt.1 fun h' => hUU (Finset.mem_range.1 hr) h' h)
+          (not_lt.1 fun h' => hUU (Finset.mem_range.1 hr') h' h.symm)).trans (Finset.card_range m)
+    have hTcard : (Finset.range (m + 3) \ S).card = 3 := by
+      rw [Finset.card_sdiff_of_subset (Finset.image_subset_iff.2 fun r hr =>
+        Finset.mem_range.2 (hUV (Finset.mem_range.1 hr) hTv).2.1), Finset.card_range, hcard,
+        Nat.add_sub_cancel_left]
+    let e3 := (Finset.range (m + 3) \ S).equivFinOfCardEq hTcard
+    have hmemT {v} (hv : v ∈ (coloringEdges φ).flatMap fun e => [e.1, e.2])
+        (hvlt : c v < m + 3) : c v ∈ Finset.range (m + 3) \ S :=
+      Finset.mem_sdiff.2 ⟨Finset.mem_range.2 hvlt, fun hS =>
+        (Finset.mem_image.1 hS).elim fun r ⟨hr, hrv⟩ => (hUV (Finset.mem_range.1 hr) hv).1 hrv⟩
+    refine satisfiable_of_coloring
+      (c := fun v => if h : c v ∈ Finset.range (m + 3) \ S then (e3 ⟨c v, h⟩).val else 0)
       fun e he => ?_
     obtain ⟨h₁, h₂⟩ := mem_endpoints he
-    obtain ⟨hne, hlt₁, hlt₂⟩ := hE e (mem_kColoringEdges.2 (Or.inl he))
-      (ne_of_mem_coloringEdges he)
-    refine ⟨fun h => ?_, card_filter_notMem_lt hSsub hcard (hnot h₁) hlt₁,
-      card_filter_notMem_lt hSsub hcard (hnot h₂) hlt₂⟩
-    rcases Nat.lt_or_gt_of_ne hne with h' | h'
-    · exact (card_filter_notMem_strictMono (hnot h₁) h').ne h
-    · exact (card_filter_notMem_strictMono (hnot h₂) h').ne h.symm
+    obtain ⟨hne, hlt₁, hlt₂⟩ := hE e (mem_kColoringEdges.2 (Or.inl he)) (ne_of_mem_coloringEdges he)
+    simp only [hmemT h₁ hlt₁, hmemT h₂ hlt₂, dite_true]
+    exact ⟨fun h => hne (congrArg Subtype.val (e3.injective (Fin.ext h))),
+      (e3 _).isLt, (e3 _).isLt⟩
   · rintro ⟨σ, hσ⟩
-    let c : ℕ → ℕ := fun v => if v.unpair.1 = 3 then 3 + v.unpair.2 else gadgetColoring φ σ v
-    have hcU : ∀ r, c (universalVertex r) = 3 + r := fun r => by simp [c, universalVertex]
-    have hcG : ∀ {v}, v ∈ (coloringEdges φ).flatMap (fun e => [e.1, e.2]) →
-        c v = gadgetColoring φ σ v := fun hv => by
-      simp [c, (unpair_fst_lt_of_mem_endpoints hv).ne]
+    let c v := if v.unpair.1 = 3 then 3 + v.unpair.2 else gadgetColoring φ σ v
+    have hcU (r : ℕ) : c (universalVertex r) = 3 + r := by simp [c, universalVertex]
+    have hcg {v} (hv : v ∈ (coloringEdges φ).flatMap fun e => [e.1, e.2]) :
+        c v = gadgetColoring φ σ v ∧ c v < 3 := by
+      simp [c, (unpair_fst_lt_of_mem_endpoints hv).ne, gadgetColoring_lt]
     have hEc : ∀ e ∈ kColoringEdges m φ, c e.1 ≠ c e.2 ∧ c e.1 < m + 3 ∧ c e.2 < m + 3 := by
       intro e he
       rcases mem_kColoringEdges.1 he with he | ⟨r, hr, v, hv, rfl⟩ | ⟨r, hr, r', hr', rfl⟩
       · obtain ⟨h₁, h₂⟩ := mem_endpoints he
-        rw [hcG h₁, hcG h₂]
-        have := gadgetColoring_lt (φ := φ) (σ := σ) e.1
-        have := gadgetColoring_lt (φ := φ) (σ := σ) e.2
-        exact ⟨gadgetColoring_ne hσ e he, by omega, by omega⟩
-      · simp only [hcU, hcG hv]
-        have := gadgetColoring_lt (φ := φ) (σ := σ) v
+        exact ⟨(hcg h₁).1.symm ▸ (hcg h₂).1.symm ▸ gadgetColoring_ne hσ e he,
+          Nat.lt_of_lt_of_le (hcg h₁).2 (Nat.le_add_left 3 m),
+          Nat.lt_of_lt_of_le (hcg h₂).2 (Nat.le_add_left 3 m)⟩
+      · have := (hcg hv).2
+        simp only [hcU]
         omega
       · simp only [hcU]
         omega
     refine ⟨c, fun v hv => ?_, fun u _ v _ huv => ?_⟩
-    · obtain ⟨e, he, hv⟩ := List.mem_flatMap.1 hv
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
-      rcases hv with rfl | rfl
-      exacts [(hEc e he).2.1, (hEc e he).2.2]
-    · simp only [toKColoring, Graph.toSimpleGraph_adj] at huv
-      rcases huv.2 with h | h
-      · exact (hEc _ h).1
-      · exact (hEc _ h).1.symm
+    · rcases List.mem_flatMap.1 hv with ⟨e, he, hv⟩
+      rcases List.mem_cons.1 hv with rfl | hv
+      · exact (hEc e he).2.1
+      · exact List.mem_singleton.1 hv ▸ (hEc e he).2.2
+    · rcases ((Graph.toSimpleGraph_adj ..).1 huv).2 with h | h
+      exacts [(hEc _ h).1, (hEc _ h).1.symm]
 
 /-- The reduction `toKColoring m` is computable in polynomial time for every fixed `m`. -/
 @[fun_prop]
@@ -717,27 +532,19 @@ counted as listed. -/
 theorem length_toKColoring_le {k : ℕ} (m : ℕ) {φ : CNF ℕ} (hφ : ∀ c ∈ φ, c.length ≤ k) :
     (toKColoring m φ).vertices.length + (toKColoring m φ).edges.length ≤
       (2 * m + 1) * ((24 * k + 12) * φ.length + 9) + 3 * m * m := by
-  have hpair (l : List (ℕ × ℕ)) : (l.flatMap fun e => [e.1, e.2]).length = 2 * l.length := by
-    simp only [List.length_flatMap, List.length_cons, List.length_nil, Nat.zero_add, Nat.reduceAdd,
-      List.map_const', List.sum_replicate, smul_eq_mul]
-    ring
   have h3 := length_toThreeColoring_le hφ
-  have hE3 : 3 * (coloringEdges φ).length ≤ (24 * k + 12) * φ.length + 9 := by
-    simp only [toThreeColoring, hpair] at h3
-    omega
-  have hU : ((List.range m).flatMap fun r =>
+  have hU := List.length_flatMap_le (l := List.range m)
+    (f := fun r =>
       ((coloringEdges φ).flatMap fun e => [e.1, e.2]).map (fun v => (universalVertex r, v)) ++
-        (List.range r).map fun r' => (universalVertex r, universalVertex r')).length ≤
-      m * (2 * (coloringEdges φ).length + m) := by
-    simpa only [List.length_range] using List.length_flatMap_le (l := List.range m)
-      (k := 2 * (coloringEdges φ).length + m) fun r hr => by
-      have hr' : r < m := List.mem_range.1 hr
-      simp only [List.length_append, List.length_map, List.length_range, hpair]
+      (List.range r).map fun r' => (universalVertex r, universalVertex r'))
+    (k := 2 * (coloringEdges φ).length + m) fun r hr => by
+      have := List.mem_range.1 hr
+      simp only [List.length_append, List.length_map, List.length_range, List.length_flatMap,
+        List.length_cons, List.length_nil, List.map_const', List.sum_replicate, smul_eq_mul]
       omega
-  have hEk : (kColoringEdges m φ).length ≤ (2 * m + 1) * (coloringEdges φ).length + m * m := by
-    simp only [kColoringEdges, List.length_append]
-    nlinarith
-  simp only [toKColoring, hpair]
+  simp only [toKColoring, toThreeColoring, kColoringEdges, List.length_flatMap, List.length_append,
+    List.length_cons, List.length_nil, List.length_range, List.map_const', List.sum_replicate,
+    smul_eq_mul] at h3 hU ⊢
   nlinarith
 
 end SAT
@@ -754,17 +561,11 @@ theorem polyTimeReducible_ThreeSAT_ThreeColoring :
     PolyTimeReducible encCNF encGraph ThreeSAT ThreeColoring := by
   refine ⟨fun φ => if φ.all (fun c => decide (c.length ≤ 3)) then SAT.toThreeColoring φ
     else SAT.toThreeColoring [[]],
-    (computableInPolyTime_all_length_le 3).ite SAT.computableInPolyTime_toThreeColoring
-      (const _), fun φ => ?_⟩
+    (computableInPolyTime_all_length_le 3).ite SAT.computableInPolyTime_toThreeColoring (const _),
+    fun φ => ?_⟩
   simp only [ThreeSAT, Set.mem_ofPred_eq]
-  split_ifs with h
-  · rw [SAT.toThreeColoring_mem_iff, mem_SAT]
-    simp only [List.all_eq_true, decide_eq_true_eq] at h
-    exact ⟨fun h' => h'.2, fun h' => ⟨h, h'⟩⟩
-  · rw [SAT.toThreeColoring_mem_iff, mem_SAT]
-    simp only [List.all_eq_true, decide_eq_true_eq] at h
-    refine ⟨fun h' => (h h'.1).elim, fun ⟨σ, hσ⟩ => ?_⟩
-    simp at hσ
+  split_ifs with h <;> rw [SAT.toThreeColoring_mem_iff, mem_SAT] <;>
+    simp_all [List.all_eq_true, CNF.Satisfiable]
 
 /-- `ThreeColoring` is `NP`-hard. -/
 theorem ThreeColoring_npHard : NPHard encGraph ThreeColoring :=

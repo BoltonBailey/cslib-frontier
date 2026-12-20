@@ -116,82 +116,40 @@ def solveTwoLocal (d : RangeAvoidanceData) : List Bool :=
 /-- `solveTwoLocal d` outputs a bitstring of length `d.outputLen`. -/
 @[simp] theorem length_solveTwoLocal (d : RangeAvoidanceData) :
     (solveTwoLocal d).length = d.outputLen := by
-  unfold solveTwoLocal
-  dsimp only
-  rw [List.length_map, List.length_range]
+  simp [solveTwoLocal]
 
 private theorem count_false_eq_length_filter {l : List Bool} :
     ((List.range l.length).filter fun i => !l.getD i true).length + l.count true = l.length := by
-  have h1 : ∀ (k : ℕ) (L : List Bool), k = L.length →
-      ((List.range k).filter fun i => !L.getD i true).length + L.count true = k := by
-    intro k L hk
-    subst hk
-    induction L with
-    | nil => simp
-    | cons b bs ih =>
-      rw [List.length_cons, List.range_succ_eq_map, List.filter_cons, List.count_cons]
-      have hfilt : (((List.range bs.length).map Nat.succ).filter fun i =>
-            !(b :: bs).getD i true) =
-          ((List.range bs.length).filter fun i => !bs.getD i true).map Nat.succ := by
-        rw [List.filter_map]
-        rfl
-      rw [hfilt]
-      cases b
-      · have hft : ((false == true) = true) = False := by decide
-        simp only [List.getD_cons_zero, Bool.not_false, ↓reduceIte, List.length_cons,
-          List.length_map, hft]
-        omega
-      · simp only [List.getD_cons_zero, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-          List.length_map, beq_self_eq_true]
-        omega
-  exact h1 l.length l rfl
+  induction l with
+  | nil => rfl
+  | cons b bs ih =>
+    rw [List.length_cons, List.range_succ_eq_map, List.filter_cons, List.filter_map,
+      List.count_cons]
+    cases b <;> simp_all [Function.comp_def] <;> omega
 
 private theorem affine_row_dot_eq {q : QuadEq} (hd : q.d = false) {I : List ℕ} (hnd : I.Nodup)
     (hu : q.a = true → q.u ∈ I) (hv : q.b = true → q.v ∈ I) (x : List Bool) :
     xor q.c (xorDot (I.map fun i => xor (q.a && decide (i = q.u)) (q.b && decide (i = q.v)))
       (I.map fun i => x.getD i false)) = q.eval x := by
-  have hsingle : ∀ (c : Bool) (w : ℕ) (L : List ℕ), L.Nodup → (c = true → w ∈ L) →
-      xorDot (L.map fun i => c && decide (i = w)) (L.map fun i => x.getD i false) =
+  have hsingle (c : Bool) (w : ℕ) (hc : c = true → w ∈ I) :
+      xorDot (I.map fun i => c && decide (i = w)) (I.map fun i => x.getD i false) =
         (c && x.getD w false) := by
-    intro c w L
-    induction L with
-    | nil =>
-      intro _ hc
-      cases c
-      · rfl
-      · exact False.elim (List.not_mem_nil (hc rfl))
-    | cons i is ih =>
-      intro hnd hc
-      rw [List.nodup_cons] at hnd
-      simp only [List.map_cons, xorDot]
-      by_cases hiw : i = w
-      · subst hiw
-        have hzero : ∀ b ∈ (is.map fun j => c && decide (j = i)), b = false := by
-          intro b hb
-          obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hb
-          have hji : j ≠ i := fun h => hnd.1 (h ▸ hj)
-          simp [hji]
-        rw [xorDot_eq_of_all_false hzero, Bool.xor_false]
+    cases c
+    · simpa using xorDot_eq_of_all_false (by simp) _
+    · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem (hc rfl)
+      rw [xorDot_eq_of_single_nonzero (k := k) (by simp) (by simp [hk])]
+      · rw [List.getD_eq_getElem _ _ (by simp [hk]), List.getD_eq_getElem _ _ (by simp [hk])]
         simp
-      · have hdec : decide (i = w) = false := decide_eq_false hiw
-        rw [hdec, Bool.and_false, Bool.false_and, Bool.false_xor]
-        exact ih hnd.2 fun hc' => by
-          rcases List.mem_cons.mp (hc hc') with rfl | hmem
-          · exact absurd rfl hiw
-          · exact hmem
+      · intro r hr hne
+        have hrI : r < I.length := by simpa using hr
+        rw [List.getD_eq_getElem _ _ hr, List.getElem_map]
+        simp [hnd.getElem_inj_iff.ne.mpr hne]
   have hsplit : (I.map fun i => xor (q.a && decide (i = q.u)) (q.b && decide (i = q.v))) =
       (I.map fun i => q.a && decide (i = q.u)).zipWith Bool.xor
-        (I.map fun i => q.b && decide (i = q.v)) := by
-    induction I with
-    | nil => rfl
-    | cons i is ih => simp
-  rw [hsplit, xorDot_xor_left (by simp), hsingle q.a q.u I hnd hu, hsingle q.b q.v I hnd hv]
-  unfold QuadEq.eval
-  dsimp only
-  rw [hd, Bool.false_and, Bool.false_and, Bool.xor_false]
-  generalize (q.a && x.getD q.u false) = p1
-  generalize (q.b && x.getD q.v false) = p2
-  cases q.c <;> cases p1 <;> cases p2 <;> decide
+        (I.map fun i => q.b && decide (i = q.v)) :=
+    List.ext_getElem (by simp) fun i hi _ => by simp
+  rw [hsplit, xorDot_xor_left (by simp), hsingle q.a q.u hu, hsingle q.b q.v hv]
+  grind [QuadEq.eval]
 
 private theorem initQuadEqs_spec (a : RangeAvoidanceInstance) (h2 : a.val.IsKLocal 2)
     (j : ℕ) (hj : j < a.val.outputLen) :
@@ -201,47 +159,26 @@ private theorem initQuadEqs_spec (a : RangeAvoidanceInstance) (h2 : a.val.IsKLoc
     (q.a = true → q.u < a.val.inputLen) ∧ (q.b = true → q.v < a.val.inputLen) ∧
     (q.d = true → q.u < a.val.inputLen ∧ q.v < a.val.inputLen ∧ q.u ≠ q.v) := by
   obtain ⟨hcode, hout_len, hout_lt⟩ := Circuit.isSome_ofCode_iff.mp a.property.2
-  have hj_out : j < a.val.code.2.length := hout_len.symm ▸ hj
-  have ho_mem : a.val.code.2.getD j 0 ∈ a.val.code.2 := by
-    rw [List.getD_eq_getElem _ _ hj_out]
-    exact List.getElem_mem hj_out
-  have ho_lt : a.val.code.2.getD j 0 < a.val.inputLen + a.val.code.1.length := hout_lt _ ho_mem
-  have hcone_le := h2 _ ho_mem
-  have hget : (initQuadEqs a.val).getD j ⟨0, 0, false, false, false, false⟩ =
-      extractQuadEq a.val.inputLen a.val.code.1
-        ((coneInputs a.val.inputLen a.val.code.1).getD (a.val.code.2.getD j 0) [])
-        (a.val.code.2.getD j 0) := by
-    unfold initQuadEqs
-    exact List.getD_map_range _
-      ({ u := 0, v := 0, c := false, a := false, b := false, d := false } : QuadEq) hj
-  dsimp only
-  rw [hget]
-  exact extractQuadEq_spec hcode ho_lt hcone_le
+  have ho_mem : a.val.code.2.getD j 0 ∈ a.val.code.2 := List.getD_mem 0 (hout_len.symm ▸ hj)
+  simpa only [initQuadEqs, List.getD_map_range _ _ hj] using
+    extractQuadEq_spec hcode (hout_lt _ ho_mem) (h2 _ ho_mem)
 
 private theorem lockInv_init (a : RangeAvoidanceInstance) (h2 : a.val.IsKLocal 2) :
     LockInv a.val.inputLen a.val.outputLen (initQuadEqs a.val)
       ⟨List.replicate a.val.inputLen false, List.replicate a.val.inputLen false,
         List.replicate a.val.outputLen false, List.replicate a.val.outputLen false,
-        initQuadEqs a.val⟩ := by
-  refine
-    { len_isFixed := List.length_replicate
-      len_fixedVal := List.length_replicate
-      len_isTarget := List.length_replicate
-      len_targetVal := List.length_replicate
-      len_eqs := by simp [initQuadEqs]
-      sound := fun _ _ _ i hi hf => by
-        rw [List.getD_eq_getElem _ _ (by simp [hi]), List.getElem_replicate] at hf
-        cases hf
-      agree := fun _ _ _ _ _ => rfl
-      clean := fun j hj => by
-        obtain ⟨-, ha, hb, hd⟩ := initQuadEqs_spec a h2 j hj
-        have hrep (k : ℕ) (hk : k < a.val.inputLen) :
-            (List.replicate a.val.inputLen false).getD k false = false := by
-          rw [List.getD_eq_getElem _ _ (by simp [hk]), List.getElem_replicate]
-        refine ⟨fun h => ⟨ha h, hrep _ (ha h)⟩, fun h => ⟨hb h, hrep _ (hb h)⟩, fun h => ?_⟩
-        obtain ⟨hu, hv, huv⟩ := hd h
-        exact ⟨hu, hv, huv, hrep _ hu, hrep _ hv⟩
-      gap := by simp [List.count_replicate, a.property.1] }
+        initQuadEqs a.val⟩ :=
+  { len_isFixed := List.length_replicate
+    len_fixedVal := List.length_replicate
+    len_isTarget := List.length_replicate
+    len_targetVal := List.length_replicate
+    len_eqs := by simp [initQuadEqs]
+    sound := fun _ _ _ i hi hf => by simp at hf
+    agree := fun _ _ _ _ _ => rfl
+    clean := fun j hj => by
+      obtain ⟨-, ha, hb, hd⟩ := initQuadEqs_spec a h2 j hj
+      grind [List.getD_replicate]
+    gap := by simp [List.count_replicate, a.property.1] }
 
 private theorem solveTwoLocal_yRem_eq_affine (a : RangeAvoidanceInstance) (h2 : a.val.IsKLocal 2)
     (hinv : LockInv a.val.inputLen a.val.outputLen (initQuadEqs a.val) (lockFinalState a.val))
@@ -262,102 +199,24 @@ private theorem solveTwoLocal_yRem_eq_affine (a : RangeAvoidanceInstance) (h2 : 
     unfixedOuts.map (fun j => (solveTwoLocal a.val).getD j false) =
       cVec.zipWith Bool.xor (A.map fun row => xorDot row xRem) := by
   intro st unfixedVars unfixedOuts A cVec xRem
-  have hnd_vars : unfixedVars.Nodup := (List.nodup_range).filter _
   refine List.ext_getElem (by simp [cVec, A, buildAffineMatrix]) fun r hr1 _ => ?_
   have hr_u : r < unfixedOuts.length := by simpa using hr1
-  set j := unfixedOuts[r]'hr_u
-  obtain ⟨hj_m, hj_unfixed⟩ := List.mem_filter.mp (List.getElem_mem hr_u)
+  obtain ⟨hj_m, hj_u⟩ := List.mem_filter.mp (List.getElem_mem hr_u)
   rw [List.mem_range] at hj_m
-  simp only [Bool.not_eq_true'] at hj_unfixed
-  have hj_unfixed' : st.isTarget.getD j false = false :=
-    (List.getD_congr_default (hinv.len_isTarget.symm ▸ hj_m) false true).trans hj_unfixed
-  have hqd := hno_quad j hj_m hj_unfixed'
-  obtain ⟨hca, hcb, -⟩ := hinv.clean j hj_m
-  have hmem_var (w : ℕ) (hw : w < a.val.inputLen) (hf : st.isFixed.getD w false = false) :
+  have hqd := hno_quad _ hj_m
+    ((List.getD_congr_default (hinv.len_isTarget.symm ▸ hj_m) false true).trans
+      (by simpa using hj_u))
+  obtain ⟨hca, hcb, -⟩ := hinv.clean _ hj_m
+  have hmem (w : ℕ) (hw : w < a.val.inputLen) (hf : st.isFixed.getD w false = false) :
       w ∈ unfixedVars := by
     refine List.mem_filter.mpr ⟨List.mem_range.mpr hw, ?_⟩
     rw [List.getD_congr_default (hinv.len_isFixed.symm ▸ hw) true false, hf]
     rfl
-  have haff := affine_row_dot_eq hqd hnd_vars
-    (fun ha => hmem_var _ (hca ha).1 (hca ha).2)
-    (fun hb => hmem_var _ (hcb hb).1 (hcb hb).2) (List.ofFn x)
+  have haff := affine_row_dot_eq hqd ((List.nodup_range).filter _)
+    (fun ha => hmem _ (hca ha).1 (hca ha).2) (fun hb => hmem _ (hcb hb).1 (hcb hb).2) (List.ofFn x)
   simp only [cVec, A, buildAffineMatrix, List.getElem_map, List.getElem_zipWith]
-  change (solveTwoLocal a.val).getD j false =
-    xor (st.eqs.getD j ⟨0, 0, false, false, false, false⟩).c
-      (xorDot (unfixedVars.map fun i =>
-        xor ((st.eqs.getD j ⟨0, 0, false, false, false, false⟩).a &&
-          decide (i = (st.eqs.getD j ⟨0, 0, false, false, false, false⟩).u))
-          ((st.eqs.getD j ⟨0, 0, false, false, false, false⟩).b &&
-            decide (i = (st.eqs.getD j ⟨0, 0, false, false, false, false⟩).v))) xRem)
-  rw [haff, hinv.agree (List.ofFn x) List.length_ofFn hx_fixed j hj_m,
-    (initQuadEqs_spec a h2 j hj_m).1 (List.ofFn x) List.length_ofFn, hout_val j hj_m]
-
-private theorem solveTwoLocal_yRem_getD (d : RangeAvoidanceData)
-    (hlen_t : (lockFinalState d).isTarget.length = d.outputLen)
-    {rStar : ℕ}
-    (hrStar_eq : rStar =
-      (findLinDep
-        ((List.range d.inputLen).filter fun i => !(lockFinalState d).isFixed.getD i true).length
-        ((List.range d.outputLen).filter fun j => !(lockFinalState d).isTarget.getD j true).length
-        (buildAffineMatrix (lockFinalState d).eqs
-          ((List.range d.inputLen).filter fun i => !(lockFinalState d).isFixed.getD i true)
-          ((List.range d.outputLen).filter
-            fun j => !(lockFinalState d).isTarget.getD j true))).findIdx id)
-    (hrStar_lt : rStar <
-      ((List.range d.outputLen).filter fun j => !(lockFinalState d).isTarget.getD j true).length)
-    (r : ℕ)
-    (hr : r <
-      ((List.range d.outputLen).filter fun j => !(lockFinalState d).isTarget.getD j true).length) :
-    let st := lockFinalState d
-    let unfixedVars := (List.range d.inputLen).filter fun i => !st.isFixed.getD i true
-    let unfixedOuts := (List.range d.outputLen).filter fun j => !st.isTarget.getD j true
-    let A := buildAffineMatrix st.eqs unfixedVars unfixedOuts
-    let cVec := unfixedOuts.map fun j => (st.eqs.getD j ⟨0, 0, false, false, false, false⟩).c
-    let parityC := xorDot (findLinDep unfixedVars.length unfixedOuts.length A) cVec
-    (unfixedOuts.map fun j => (solveTwoLocal d).getD j false).getD r false =
-      if r = rStar then !parityC else false := by
-  intro st unfixedVars unfixedOuts A cVec parityC
-  set j := unfixedOuts[r]'hr
-  obtain ⟨hj_m, hj_unfixed⟩ := List.mem_filter.mp (List.getElem_mem hr)
-  rw [List.mem_range] at hj_m
-  simp only [Bool.not_eq_true'] at hj_unfixed
-  have hj_unfixed' : st.isTarget.getD j false = false :=
-    (List.getD_congr_default (hlen_t.symm ▸ hj_m) false true).trans hj_unfixed
-  have hyj : (unfixedOuts.map fun k => (solveTwoLocal d).getD k false).getD r false =
-      (solveTwoLocal d).getD j false := by
-    have hr_map : r < (unfixedOuts.map fun k => (solveTwoLocal d).getD k false).length := by
-      rw [List.length_map]
-      exact hr
-    rw [List.getD_eq_getElem _ _ hr_map, List.getElem_map]
-  rw [hyj]
-  set jStar := unfixedOuts.getD rStar d.outputLen
-  have hjStar_eq : jStar = unfixedOuts[rStar]'hrStar_lt := List.getD_eq_getElem _ _ hrStar_lt
-  have hnd_outs : unfixedOuts.Nodup := (List.nodup_range).filter _
-  have hsolve : (solveTwoLocal d).getD j false =
-      (if st.isTarget.getD j false then st.targetVal.getD j false
-        else if j == jStar then !parityC else false) := by
-    have hfold : solveTwoLocal d = (List.range d.outputLen).map fun k =>
-        if st.isTarget.getD k false then st.targetVal.getD k false
-        else if k == jStar then !parityC else false := by
-      unfold solveTwoLocal
-      simp only [← hrStar_eq]
-      rfl
-    rw [hfold, List.getD_map_range _ false hj_m]
-  rw [hsolve, hj_unfixed']
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  have hiff : j = jStar ↔ r = rStar := by
-    rw [hjStar_eq]
-    exact ⟨fun h =>
-      congrArg Fin.val ((List.nodup_iff_injective_getElem.mp hnd_outs)
-        (a₁ := ⟨r, hr⟩) (a₂ := ⟨rStar, hrStar_lt⟩) h),
-      fun h => by
-        subst h
-        rfl⟩
-  by_cases hrr : r = rStar
-  · have hjj : j = jStar := hiff.mpr hrr
-    simp [hrr, hjj]
-  · have hjj : (j == jStar) = false := beq_false_of_ne (mt hiff.mp hrr)
-    simp [hrr, hjj]
+  rw [haff, hinv.agree _ List.length_ofFn hx_fixed _ hj_m,
+    (initQuadEqs_spec a h2 _ hj_m).1 _ List.length_ofFn, hout_val _ hj_m]
 
 /-- **Correctness of `solveTwoLocal`**: for every admitted 2-local `RangeAvoidanceInstance`,
 `solveTwoLocal a.val` solves `RangeAvoidance a`. -/
@@ -365,88 +224,62 @@ theorem solveTwoLocal_rangeAvoidance (a : RangeAvoidanceInstance) (h2 : a.val.Is
     RangeAvoidance a (solveTwoLocal a.val) := by
   rw [RangeAvoidance_iff_evalCircuitOutputs]
   obtain ⟨-, hout_len, -⟩ := Circuit.isSome_ofCode_iff.mp a.property.2
-  set n := a.val.inputLen
-  set m := a.val.outputLen
-  obtain ⟨hinv, hno_quad⟩ := lockLoop_no_quad (lockInv_init a h2)
   set st := lockFinalState a.val
-  change LockInv n m (initQuadEqs a.val) st at hinv
-  change ∀ j < m, st.isTarget.getD j false = false →
-    (st.eqs.getD j ⟨0, 0, false, false, false, false⟩).d = false at hno_quad
-  set unfixedVars := (List.range n).filter fun i => !st.isFixed.getD i true
-  set unfixedOuts := (List.range m).filter fun j => !st.isTarget.getD j true
+  have hlock : LockInv a.val.inputLen a.val.outputLen (initQuadEqs a.val) st ∧
+      ∀ j < a.val.outputLen, st.isTarget.getD j false = false →
+        (st.eqs.getD j ⟨0, 0, false, false, false, false⟩).d = false :=
+    lockLoop_no_quad (lockInv_init a h2)
+  obtain ⟨hinv, hno_quad⟩ := hlock
+  set unfixedVars := (List.range a.val.inputLen).filter fun i => !st.isFixed.getD i true
+  set unfixedOuts := (List.range a.val.outputLen).filter fun j => !st.isTarget.getD j true
   set A := buildAffineMatrix st.eqs unfixedVars unfixedOuts
   set cVec := unfixedOuts.map fun j => (st.eqs.getD j ⟨0, 0, false, false, false, false⟩).c
-  set lam := findLinDep unfixedVars.length unfixedOuts.length A
-  set parityC := xorDot lam cVec
-  set rStar := lam.findIdx id
-  set jStar := unfixedOuts.getD rStar m
-  refine ⟨length_solveTwoLocal a.val, fun x hx => ?_⟩
-  have hout_val (j : ℕ) (hj : j < m) :
-      evalOutput (List.ofFn x) a.val.code.1 (a.val.code.2.getD j 0) =
-        (solveTwoLocal a.val).getD j false := by
-    have hj_out : j < a.val.code.2.length := hout_len.symm ▸ hj
-    rw [← hx]
-    set vals := evalCode Boolean.interpretation false (List.ofFn x) a.val.code.1
-    change vals.getD (a.val.code.2.getD j 0) false =
-      (a.val.code.2.map fun o => vals.getD o false).getD j false
-    rw [List.getD_eq_getElem (a.val.code.2.map fun o => vals.getD o false) false
-        (by simpa using hj_out),
-      List.getElem_map, List.getD_eq_getElem a.val.code.2 0 hj_out]
-  have hmatch_target : ∀ j < m, st.isTarget.getD j false = true →
-      ((initQuadEqs a.val).getD j ⟨0, 0, false, false, false, false⟩).eval (List.ofFn x) =
-        st.targetVal.getD j false := by
-    intro j hj ht
-    rw [(initQuadEqs_spec a h2 j hj).1 (List.ofFn x) List.length_ofFn, hout_val j hj]
-    unfold solveTwoLocal
-    change (List.map (fun j => if st.isTarget.getD j false then st.targetVal.getD j false
-      else if j == jStar then !parityC else false) (List.range m)).getD j false = _
-    rw [List.getD_map_range _ false hj, ht]
-    rfl
-  have hx_fixed := hinv.sound (List.ofFn x) List.length_ofFn hmatch_target
-  have hcnt_v : unfixedVars.length + st.isFixed.count true = n := by
-    simpa [unfixedVars, hinv.len_isFixed] using count_false_eq_length_filter (l := st.isFixed)
-  have hcnt_o : unfixedOuts.length + st.isTarget.count true = m := by
-    simpa [unfixedOuts, hinv.len_isTarget] using count_false_eq_length_filter (l := st.isTarget)
   have hrem_lt : unfixedVars.length < unfixedOuts.length := by
-    have := hinv.gap
-    omega
-  have hA_len : A.length = unfixedOuts.length := by simp [A, buildAffineMatrix]
-  have hA_width : ∀ r ∈ A, r.length = unfixedVars.length := fun r hr => by
-    obtain ⟨j, -, rfl⟩ := List.mem_map.mp hr
-    simp
-  obtain ⟨hlam_len, ⟨r0, hr0_lt, hr0_true⟩, hlam_null⟩ := findLinDep_spec hrem_lt hA_len hA_width
-  have hlam_len' : lam.length = unfixedOuts.length := hlam_len
-  have hrStar_lt : rStar < unfixedOuts.length := by
-    rw [← hlam_len']
-    refine List.findIdx_lt_length.mpr ⟨true, ?_, rfl⟩
-    rw [← hr0_true, List.getD_eq_getElem _ _ (by omega)]
-    exact List.getElem_mem _
-  have hlam_rStar : lam.getD rStar false = true := by
-    have hsat : id lam[rStar] = true := List.findIdx_getElem (p := id) (xs := lam) (w := by omega)
-    rwa [List.getD_eq_getElem _ _ (by omega)]
-  set xRem := unfixedVars.map fun i => (List.ofFn x).getD i false
+    have h1 := count_false_eq_length_filter (l := st.isFixed)
+    have h2 := count_false_eq_length_filter (l := st.isTarget)
+    simp only [hinv.len_isFixed, hinv.len_isTarget] at h1 h2
+    grind [hinv.gap]
+  obtain ⟨hlam_len, ⟨r0, hr0_lt, hr0_true⟩, hlam_null⟩ := findLinDep_spec (A := A) hrem_lt
+    (by simp [A, buildAffineMatrix]) (by grind [buildAffineMatrix])
+  set lam := findLinDep unfixedVars.length unfixedOuts.length A
+  set rStar := lam.findIdx id
+  have hrStar_lt : rStar < lam.length :=
+    List.findIdx_lt_length.mpr ⟨true, hr0_true ▸ List.getD_mem false (by omega), rfl⟩
+  have hsolve (j : ℕ) (hj : j < a.val.outputLen) : (solveTwoLocal a.val).getD j false =
+      if st.isTarget.getD j false then st.targetVal.getD j false
+      else if j == unfixedOuts.getD rStar a.val.outputLen then !xorDot lam cVec else false :=
+    List.getD_map_range _ false hj
+  refine ⟨length_solveTwoLocal a.val, fun x hx => ?_⟩
+  have hout_val (j : ℕ) (hj : j < a.val.outputLen) :
+      evalOutput (List.ofFn x) a.val.code.1 (a.val.code.2.getD j 0) =
+        (solveTwoLocal a.val).getD j false :=
+    hx ▸ (List.getD_map_of_lt _ _ 0 false (hout_len.symm ▸ hj)).symm
+  have hx_fixed := hinv.sound (List.ofFn x) List.length_ofFn fun j hj ht => by
+    rw [(initQuadEqs_spec a h2 j hj).1 _ List.length_ofFn, hout_val j hj, hsolve j hj, ht]
+    rfl
   set yRem := unfixedOuts.map fun j => (solveTwoLocal a.val).getD j false
-  have hyRem_eq := solveTwoLocal_yRem_eq_affine a h2 hinv hno_quad hout_val hx_fixed
-  change yRem = cVec.zipWith Bool.xor (A.map fun row => xorDot row xRem) at hyRem_eq
-  have hrhs : xorDot lam yRem = parityC := by
-    rw [hyRem_eq, xorDot_comm lam, xorDot_xor_left (by simp [cVec, A, buildAffineMatrix]),
-      xorDot_comm cVec lam, xorDot_comm _ lam,
-      hlam_null xRem (by simp [xRem]), Bool.xor_false]
-  have hyRem_get :
-      ∀ r < unfixedOuts.length, yRem.getD r false = if r = rStar then !parityC else false :=
-    solveTwoLocal_yRem_getD a.val hinv.len_isTarget rfl hrStar_lt
-  have hlhs : xorDot lam yRem = !parityC := by
-    rw [xorDot_comm lam yRem,
-      xorDot_eq_of_single_nonzero (k := rStar) (by simp [yRem, hlam_len'])
-        (by simp [yRem, hrStar_lt]),
-      hyRem_get rStar hrStar_lt, hlam_rStar]
-    · simp
-    · intro r hr hne
-      have hru : r < unfixedOuts.length := by simpa [yRem] using hr
-      rw [hyRem_get r hru]
-      simp only [hne, ↓reduceIte]
-  have hcontra := hlhs.symm.trans hrhs
-  cases parityC <;> simp at hcontra
+  have hyRem_get (r : ℕ) (hr : r < unfixedOuts.length) :
+      yRem.getD r false = if r = rStar then !xorDot lam cVec else false := by
+    obtain ⟨hj_m, hj_u⟩ := by
+      simpa only [unfixedOuts, List.mem_filter, List.mem_range, Bool.not_eq_true'] using
+        List.getElem_mem hr
+    rw [List.getD_map_of_lt _ _ 0 false hr, List.getD_eq_getElem _ _ hr, hsolve _ hj_m,
+      (List.getD_congr_default (hinv.len_isTarget.symm ▸ hj_m) false true).trans hj_u]
+    grind [((List.nodup_range).filter (fun j => !st.isTarget.getD j true)).getElem_inj_iff
+        (hi := hr) (hj := hlam_len ▸ hrStar_lt),
+      List.getD_eq_getElem unfixedOuts a.val.outputLen (hlam_len ▸ hrStar_lt)]
+  have hrhs : xorDot lam yRem = xorDot lam cVec := by
+    rw [show yRem = _ from solveTwoLocal_yRem_eq_affine a h2 hinv hno_quad hout_val hx_fixed,
+      xorDot_comm lam, xorDot_xor_left (by simp [buildAffineMatrix]),
+      xorDot_comm _ lam, xorDot_comm _ lam, hlam_null _ (by simp [unfixedVars, st]), Bool.xor_false]
+  rw [xorDot_comm lam yRem,
+    xorDot_eq_of_single_nonzero (k := rStar) (by simp [yRem, lam, hlam_len])
+      (by simp [yRem, hlam_len ▸ hrStar_lt]),
+    hyRem_get rStar (hlam_len ▸ hrStar_lt), List.getD_eq_getElem _ _ hrStar_lt] at hrhs
+  · grind [List.findIdx_getElem (p := id) (xs := lam) (w := hrStar_lt)]
+  · intro r hr hne
+    rw [hyRem_get r (by simpa [yRem] using hr)]
+    simp [hne]
 
 /-! ### Native multi-tape `ComputableInPolyTime` certificate for `solveTwoLocal` -/
 
@@ -499,10 +332,7 @@ private theorem length_encList_unionCap3_le (a b : List ℕ) :
     have h1 : (encList encNat (insertCap 3 a y)).length ≤
         (encList encNat a).length + (2 * (encNat y).length + 1) := by
       unfold insertCap
-      split_ifs
-      · omega
-      · enc_len [encList_append, List.append_nil]
-      · omega
+      split_ifs <;> first | omega | enc_len [encList_append, List.append_nil]
     have h2 := ih (insertCap 3 a y)
     enc_len [encList_cons, List.foldl_cons] at *
 
@@ -514,18 +344,12 @@ private theorem computableInPolyTime_unionCap3 :
   refine foldl' (encA := encNat) (encB := encList encNat) (encL := encList encNat)
     (snd _ _) (fst _ _) computableInPolyTime_insertCap3
     (B := fun p => (encProd (encList encNat) (encList encNat) p).length)
-    (PolyBounded.of_forall_le 1 1 fun p => by
-      simp only [pow_one, one_mul]
-      omega)
+    (PolyBounded.of_forall_le 1 1 fun p => by simp)
     fun p i _ => ?_
   have h1 := length_encList_unionCap3_le p.1 (p.2.take i)
   have h2 : (encList encNat (p.2.take i)).length ≤ (encList encNat p.2).length := by
-    have hsplit : p.2 = p.2.take i ++ p.2.drop i := (List.take_append_drop i p.2).symm
-    have hlen_app : (encList encNat p.2).length =
-        (encList encNat (p.2.take i)).length + (encList encNat (p.2.drop i)).length := by
-      conv_lhs => rw [hsplit]
-      rw [encList_append, List.length_append]
-    omega
+    conv_rhs => rw [← List.take_append_drop i p.2]
+    enc_len [encList_append]
   unfold unionCap3 unionCap at h1
   enc_len at *
 
@@ -540,41 +364,31 @@ private theorem computableInPolyTime_coneStep :
     (step := fun tbl acc w => unionCap3 acc (tbl.getD w []))
     (by polytime) (by polytime) (by polytime) (by polytime)
     (B := fun p => (p.2.2.length + 1) * (encList (encList encNat) p.1).length)
-    (by
-      refine PolyBounded.of_forall_le 1 2 fun p => ?_
-      rcases p with ⟨tbl, ⟨op, ws⟩⟩
-      have h1 : (encList (encList encNat) tbl).length ≤
-          (encProd (encList (encList encNat)) encGate (tbl, (op, ws))).length :=
-        length_le_encProd_left _ _ (tbl, (op, ws))
-      have h2 : ws.length ≤ (encList encNat ws).length :=
-        SizedListEncoding.length_le (encA := encNat) (encL := encList encNat) ws
+    (PolyBounded.of_forall_le 1 2 fun ⟨tbl, ⟨op, ws⟩⟩ => by
+      have h1 := length_le_encProd_left (encList (encList encNat)) encGate (tbl, (op, ws))
+      have h2 := SizedListEncoding.length_le (encA := encNat) (encL := encList encNat) ws
       have h3 : (encList encNat ws).length ≤
           (encProd (encList (encList encNat)) encGate (tbl, (op, ws))).length := by
         enc_len [encGate]
       nlinarith)
-    fun p i _ => ?_
-  rcases p with ⟨tbl, ⟨op, ws⟩⟩
-  have hfold_le : ∀ (us : List ℕ) (acc : List ℕ),
+    fun ⟨tbl, ⟨op, ws⟩⟩ i _ => ?_
+  have hfold_le (us acc : List ℕ) :
       (encList encNat (us.foldl (fun a w => unionCap3 a (tbl.getD w [])) acc)).length ≤
         (encList encNat acc).length + us.length * (encList (encList encNat) tbl).length := by
-    intro us
-    induction us with
-    | nil =>
-      intro acc
-      simp
+    induction us generalizing acc with
+    | nil => simp
     | cons w us ih =>
-      intro acc
-      simp only [List.foldl_cons, List.length_cons]
       have hle_elem : (encList encNat (tbl.getD w [])).length ≤
-          (encList (encList encNat) tbl).length := by
-        by_cases hw : w < tbl.length
-        · rw [List.getD_eq_getElem _ _ hw]
-          exact SizedListEncoding.length_elem_le (encA := encList encNat)
-            (encL := encList (encList encNat)) tbl _ (List.getElem_mem hw)
-        · rw [List.getD_eq_default _ _ (Nat.le_of_not_lt hw)]
-          simp
+          (encList (encList encNat) tbl).length :=
+        (List.getD_mem_or tbl w []).elim
+          (SizedListEncoding.length_elem_le (encA := encList encNat)
+            (encL := encList (encList encNat)) tbl _)
+          fun heq => by
+            rw [heq]
+            simp
       have h1 := length_encList_unionCap3_le acc (tbl.getD w [])
       have h2 := ih (unionCap3 acc (tbl.getD w []))
+      simp only [List.foldl_cons, List.length_cons]
       nlinarith
   have hres := hfold_le (ws.take i) []
   have htake : (ws.take i).length ≤ ws.length := by simp
@@ -588,30 +402,20 @@ private theorem computableInPolyTime_coneInputs :
     (by polytime) (by polytime) (by polytime)
     (B := fun d => (2 * (encRangeAvoidanceData d).length + 1) *
       (2 * (3 * (2 * (encRangeAvoidanceData d).length + 1)) + 1))
-    (by
-      refine PolyBounded.of_forall_le 24 2 fun d => by
-        set L := (encRangeAvoidanceData d).length
-        nlinarith)
+    (PolyBounded.of_forall_le 24 2 fun d => by nlinarith)
     fun d i _ => ?_
   change (encList (encList encNat) (coneInputs d.inputLen (d.code.1.take i))).length ≤ _
   obtain ⟨hlen_c, hprops_c⟩ := coneInputs_basic d.inputLen (d.code.1.take i)
   have hL_n := d.inputLen_le_length_enc
   have hL_g := d.gates_length_le_length_enc
-  have hbound_elem : ∀ c ∈ coneInputs d.inputLen (d.code.1.take i),
-      (encList encNat c).length ≤ 3 * (2 * (encRangeAvoidanceData d).length + 1) := by
-    intro c hc
-    obtain ⟨-, hclen, hclt⟩ := hprops_c c hc
-    have hle := length_encList_le encNat c (b := (encRangeAvoidanceData d).length) fun u hu =>
-      (length_encNat_le_self u).trans ((hclt u hu).le.trans hL_n)
-    nlinarith
-  have htot := length_encList_le (encList encNat)
-    (coneInputs d.inputLen (d.code.1.take i))
-    (b := 3 * (2 * (encRangeAvoidanceData d).length + 1)) hbound_elem
-  have hlen_le : (coneInputs d.inputLen (d.code.1.take i)).length ≤
-      2 * (encRangeAvoidanceData d).length + 1 := by
-    have := List.length_take_le i d.code.1
-    omega
-  exact htot.trans (Nat.mul_le_mul_right _ hlen_le)
+  have htot := length_encList_le (encList encNat) (coneInputs d.inputLen (d.code.1.take i))
+    (b := 3 * (2 * (encRangeAvoidanceData d).length + 1)) fun c hc => by
+      obtain ⟨-, hclen, hclt⟩ := hprops_c c hc
+      have := length_encList_le encNat c (b := (encRangeAvoidanceData d).length) fun u hu =>
+        (length_encNat_le_self u).trans ((hclt u hu).le.trans hL_n)
+      nlinarith
+  have htake := List.length_take_le i d.code.1
+  exact htot.trans (Nat.mul_le_mul_right _ (by omega))
 
 @[local fun_prop]
 private theorem computableInPolyTime_mkTwoAssign {α : Type} {enc : α ↪ List Bool}
@@ -673,34 +477,17 @@ private theorem computableInPolyTime_xorDot {α : Type} {enc : α ↪ List Bool}
     {u v : α → List Bool} (hu : ComputableInPolyTime u enc encBits)
     (hv : ComputableInPolyTime v enc (encList encBool)) :
     ComputableInPolyTime (fun a => xorDot (u a) (v a)) enc encBool := by
-  have heq : ∀ p : List Bool × List Bool,
-      xorDot p.1 p.2 = (p.1.zipWith (fun a b => a && b) p.2).foldl xor false := by
-    rintro ⟨v, w⟩
-    have hfold : ∀ (l : List Bool) (init : Bool),
-        l.foldl xor init = xor init (l.foldl xor false) := by
-      intro l
-      induction l with
-      | nil =>
-        intro init
-        simp
-      | cons a as ih =>
-        intro init
-        simp only [List.foldl_cons, Bool.false_xor]
-        rw [ih (xor init a), ih a]
-        generalize as.foldl xor false = r
-        cases init <;> cases a <;> cases r <;> decide
-    induction v generalizing w with
+  have heq (v w : List Bool) (init : Bool) :
+      (v.zipWith (· && ·) w).foldl xor init = xor init (xorDot v w) := by
+    induction v generalizing w init with
     | nil => simp [xorDot]
     | cons a as ih =>
       cases w with
       | nil => simp [xorDot]
-      | cons b bs =>
-        simp only [xorDot, List.zipWith_cons_cons, List.foldl_cons, Bool.false_xor]
-        rw [hfold _ (a && b), ← ih bs]
-  have hzip : ComputableInPolyTime (fun a => (u a).zipWith (· && ·) (v a)) enc encBits := by
-    polytime
-  exact (bitsFoldlWithInput xor hzip (const false)).of_enc_eq fun a =>
-    congrArg encBool (heq (u a, v a))
+      | cons b bs => simp [xorDot, ih]
+  exact (bitsFoldlWithInput xor (by polytime : ComputableInPolyTime
+      (fun a => (u a).zipWith (· && ·) (v a)) enc encBits) (const false)).of_enc_eq fun a =>
+    congrArg encBool (by simpa using (heq (u a) (v a) false).symm)
 
 @[local fun_prop]
 private theorem computableInPolyTime_buildAffineMatrix {α : Type} {enc : α ↪ List Bool}
@@ -716,7 +503,7 @@ private theorem computableInPolyTime_buildAffineMatrix {α : Type} {enc : α ↪
 private theorem computableInPolyTime_lockFinalState :
     ComputableInPolyTime lockFinalState encRangeAvoidanceData encLockState := by
   have heqs0 : ComputableInPolyTime initQuadEqs encRangeAvoidanceData (encList encQuadEq) := by
-    have _ : ComputableInPolyTime
+    have : ComputableInPolyTime
         (fun p : RangeAvoidanceData × ℕ => coneInputs p.1.inputLen p.1.code.1)
         (encProd encRangeAvoidanceData encUnary) (encList (encList encNat)) :=
       computableInPolyTime_coneInputs.comp' (by polytime)
@@ -731,18 +518,11 @@ private theorem computableInPolyTime_findLinDep {α : Type} {enc : α ↪ List B
     (hn : ComputableInPolyTime n enc encUnary)
     (hA : ComputableInPolyTime A enc (encList encBits)) :
     ComputableInPolyTime (fun a => findLinDep (m a) (n a) (A a)) enc encBits := by
-  have hinitAug : ComputableInPolyTime
-      (fun p : ℕ × List (List Bool) => initAugRows p.1 p.2)
-      (encProd encUnary (encList encBits)) (encList encAugRow) := by
-    polytime [initAugRows]
   have hfinal : ComputableInPolyTime
       (fun a => augStep^[m a] (initAugRows (n a) (A a))) enc (encList encAugRow) :=
-    iterate_of_bounded_growth hm (hinitAug.comp (hn.prod hA)) computableInPolyTime_augStep
+    iterate_of_bounded_growth hm (by polytime [initAugRows]) computableInPolyTime_augStep
       (growth := 0) fun R => by simpa using length_encList_encAugRow_step_le R
-  have h : ∀ R : α → List AugRow, ComputableInPolyTime R enc (encList encAugRow) →
-      ComputableInPolyTime (fun a => ((R a).getD ((R a).findIdx fun row => !row.used)
-        ⟨[], [], true⟩).comb) enc encBits := fun _ _ => by polytime
-  exact h _ hfinal
+  polytime [findLinDep]
 
 /-- `solveTwoLocal` is computable in polynomial time on native multi-tape Turing machines without
 any oracle. -/
