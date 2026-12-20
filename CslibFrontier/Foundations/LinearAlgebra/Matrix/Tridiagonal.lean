@@ -81,27 +81,13 @@ theorem tridiagonal_congr {S : Type*} [Zero S] {a a' b b' c c' : ℕ → S} {n :
     (hc : ∀ m : ℕ, m + 1 < n → c m = c' m) :
     tridiagonal a b c n = tridiagonal a' b' c' n := by
   ext i j
-  rw [tridiagonal_apply, tridiagonal_apply]
-  split_ifs with h0 h1 h2
-  · exact hb i.val i.isLt
-  · exact ha i.val (by omega)
-  · exact hc j.val (by omega)
-  · rfl
+  grind [tridiagonal_apply]
 
 /-- Transposing a tridiagonal matrix swaps its superdiagonal and subdiagonal. -/
 theorem tridiagonal_transpose {S : Type*} [Zero S] (a b c : ℕ → S) (n : ℕ) :
     Matrix.transpose (tridiagonal a b c n) = tridiagonal c b a n := by
   ext i j
-  rw [Matrix.transpose_apply, tridiagonal_apply, tridiagonal_apply]
-  by_cases h0 : i.val = j.val
-  · rw [ite_eq_left h0.symm, ite_eq_left h0, h0]
-  · by_cases h1 : i.val + 1 = j.val
-    · rw [ite_eq_right (Ne.symm h0), ite_eq_right (by omega : j.val + 1 ≠ i.val), ite_eq_left h1,
-        ite_eq_right h0, ite_eq_left h1]
-    · by_cases h2 : j.val + 1 = i.val
-      · rw [ite_eq_right (Ne.symm h0), ite_eq_left h2, ite_eq_right h0, ite_eq_right h1,
-          ite_eq_left h2]
-      · simp only [Ne.symm h0, h0, h1, h2, ↓reduceIte]
+  grind [Matrix.transpose_apply, tridiagonal_apply]
 
 /-- A tridiagonal matrix with equal superdiagonal and subdiagonal entries is symmetric. -/
 theorem isSymm_tridiagonal {S : Type*} [Zero S] (b s : ℕ → S) (n : ℕ) :
@@ -117,39 +103,28 @@ theorem tridiagonal_mulVec {S : Type*} [NonUnitalNonAssocSemiring S] (a b c u : 
   rw [Matrix.mulVec, dotProduct]
   have hterm (j : Fin n) :
       tridiagonal a b c n i j * u j.val =
-        (if j.val = i.val then b i.val * u j.val else 0) +
-          (if j.val = i.val + 1 then a i.val * u j.val else 0) +
+        (if i.val = j.val then b i.val * u j.val else 0) +
+          (if i.val + 1 = j.val then a i.val * u j.val else 0) +
           (if j.val + 1 = i.val then c j.val * u j.val else 0) := by
     rw [tridiagonal_apply]
     by_cases h0 : i.val = j.val
-    · rw [ite_eq_left h0, ite_eq_left h0.symm, ite_eq_right (by omega : j.val ≠ i.val + 1),
-        ite_eq_right (by omega : j.val + 1 ≠ i.val), add_zero, add_zero]
+    · simp [h0]
     · by_cases h1 : i.val + 1 = j.val
-      · rw [ite_eq_right h0, ite_eq_left h1, ite_eq_right (Ne.symm h0), ite_eq_left h1.symm,
-          ite_eq_right (by omega : j.val + 1 ≠ i.val), zero_add, add_zero]
-      · by_cases h2 : j.val + 1 = i.val
-        · rw [ite_eq_right h0, ite_eq_right h1, ite_eq_left h2, ite_eq_right (Ne.symm h0),
-            ite_eq_right (Ne.symm h1), ite_eq_left h2, zero_add, zero_add]
-        · rw [ite_eq_right h0, ite_eq_right h1, ite_eq_right h2, zero_mul,
-            ite_eq_right (Ne.symm h0), ite_eq_right (Ne.symm h1), ite_eq_right h2,
-            add_zero, add_zero]
-  have hdiag :
-      (∑ j : Fin n, if j.val = i.val then b i.val * u j.val else 0) = b i.val * u i.val := by
-    rw [Fin.sum_univ_eq_sum_range (fun k => if k = i.val then b i.val * u k else 0),
-      sum_ite_eq', ite_eq_left (mem_range.mpr i.isLt)]
-  have hsup : (∑ j : Fin n, if j.val = i.val + 1 then a i.val * u j.val else 0) =
-      if i.val + 1 < n then a i.val * u (i.val + 1) else 0 := by
-    simp only [Fin.sum_univ_eq_sum_range (fun k => if k = i.val + 1 then a i.val * u k else 0),
-      sum_ite_eq', mem_range]
-  have hsub : (∑ j : Fin n, if j.val + 1 = i.val then c j.val * u j.val else 0) =
-      if 0 < i.val then c (i.val - 1) * u (i.val - 1) else 0 := by
-    by_cases hpos : 0 < i.val
-    · simp_rw [show ∀ j : Fin n, (j.val + 1 = i.val) ↔ (j.val = i.val - 1) by intro; omega]
-      rw [Fin.sum_univ_eq_sum_range (fun k => if k = i.val - 1 then c k * u k else 0),
-        sum_ite_eq', ite_eq_left hpos, ite_eq_left (mem_range.mpr (by omega))]
-    · rw [ite_eq_right hpos]
-      exact sum_eq_zero fun j _ => ite_eq_right (by omega)
-  simp_rw [hterm, sum_add_distrib, hdiag, hsup, hsub]
+      · simp [← h1, Nat.add_assoc]
+      · by_cases h2 : j.val + 1 = i.val <;> simp [h0, h1, h2]
+  simp_rw [hterm, sum_add_distrib]
+  rw [Fin.sum_univ_eq_sum_range (fun k => if i.val = k then b i.val * u k else 0),
+    Fin.sum_univ_eq_sum_range (fun k => if i.val + 1 = k then a i.val * u k else 0),
+    Fin.sum_univ_eq_sum_range (fun k => if k + 1 = i.val then c k * u k else 0),
+    sum_ite_eq, ite_eq_left (mem_range.mpr i.isLt), sum_ite_eq]
+  simp only [mem_range]
+  congr 1
+  cases h : i.val with
+  | zero => simp
+  | succ m =>
+    rw [ite_eq_left (Nat.succ_pos m), Nat.add_sub_cancel]
+    simp only [Nat.add_right_cancel_iff, sum_ite_eq', mem_range,
+      ite_eq_left (Nat.lt_of_succ_lt (h ▸ i.isLt))]
 
 /-- Quadratic form of `tridiagonal a b c n` on a sequence `v : ℕ → S`. -/
 theorem dotProduct_tridiagonal_mulVec {S : Type*} [CommSemiring S] (a b c v : ℕ → S) (n : ℕ) :
@@ -157,34 +132,23 @@ theorem dotProduct_tridiagonal_mulVec {S : Type*} [CommSemiring S] (a b c v : �
         ((tridiagonal a b c n).mulVec fun i : Fin n => v i.val) =
       ∑ i ∈ range n, b i * (v i) ^ 2 +
         ∑ m ∈ range (n - 1), (a m + c m) * (v m * v (m + 1)) := by
-  rw [dotProduct]
-  simp_rw [tridiagonal_mulVec]
-  rw [Fin.sum_univ_eq_sum_range (fun i =>
-    v i * (b i * v i + (if i + 1 < n then a i * v (i + 1) else 0) +
-      (if 0 < i then c (i - 1) * v (i - 1) else 0))) n]
-  simp_rw [mul_add, sum_add_distrib]
-  have hdiag : (∑ i ∈ range n, v i * (b i * v i)) = ∑ i ∈ range n, b i * (v i) ^ 2 :=
-    sum_congr rfl fun _ _ => by ring
-  have hsup : (∑ i ∈ range n, v i * if i + 1 < n then a i * v (i + 1) else 0) =
-      ∑ m ∈ range (n - 1), a m * (v m * v (m + 1)) := by
-    cases n with
-    | zero => simp
-    | succ k =>
-      rw [Nat.add_sub_cancel, sum_range_succ, ite_eq_right (lt_irrefl _), mul_zero, add_zero]
-      refine sum_congr rfl fun m hm => ?_
-      rw [ite_eq_left (Nat.succ_lt_succ (mem_range.mp hm))]
-      ring
-  have hsub : (∑ i ∈ range n, v i * if 0 < i then c (i - 1) * v (i - 1) else 0) =
-      ∑ m ∈ range (n - 1), c m * (v m * v (m + 1)) := by
-    cases n with
-    | zero => simp
-    | succ k =>
-      rw [Nat.add_sub_cancel, sum_range_succ', ite_eq_right (lt_irrefl 0), mul_zero, add_zero]
-      refine sum_congr rfl fun m _ => ?_
-      rw [ite_eq_left (Nat.succ_pos m), Nat.add_sub_cancel]
-      ring
-  rw [hdiag, hsup, hsub, add_assoc, ← sum_add_distrib]
-  refine congrArg (_ + ·) (sum_congr rfl fun _ _ => by ring)
+  cases n with
+  | zero => simp [dotProduct]
+  | succ k =>
+    rw [dotProduct]
+    simp_rw [tridiagonal_mulVec]
+    rw [Fin.sum_univ_eq_sum_range (fun i =>
+      v i * (b i * v i + (if i + 1 < k + 1 then a i * v (i + 1) else 0) +
+        (if 0 < i then c (i - 1) * v (i - 1) else 0))) (k + 1)]
+    simp_rw [mul_add, sum_add_distrib, Nat.add_sub_cancel]
+    rw [sum_range_succ (fun i => v i * if i + 1 < k + 1 then a i * v (i + 1) else 0),
+      sum_range_succ' (fun i => v i * if 0 < i then c (i - 1) * v (i - 1) else 0)]
+    simp only [lt_irrefl, ↓reduceIte, mul_zero, add_zero, Nat.succ_pos, Nat.add_sub_cancel]
+    rw [add_assoc, ← sum_add_distrib]
+    refine congrArg₂ (· + ·) (sum_congr rfl fun _ _ => by ring)
+      (sum_congr rfl fun m hm => ?_)
+    rw [ite_eq_left (Nat.succ_lt_succ (mem_range.mp hm))]
+    ring
 
 /-- Diagonal intertwining
 `D * tridiagonal (d * a) b c n = tridiagonal a b (d * c) n * D`,
@@ -196,18 +160,13 @@ theorem diagonal_mul_tridiagonal {S : Type*} [CommSemiring S] (a b c d : ℕ →
       tridiagonal a b (fun m => d m * c m) n *
         Matrix.diagonal (fun i : Fin n => ∏ j ∈ range i.val, d j) := by
   ext i j
-  rw [Matrix.diagonal_mul, Matrix.mul_diagonal, tridiagonal_apply, tridiagonal_apply]
-  by_cases h0 : i.val = j.val
-  · rw [ite_eq_left h0, ite_eq_left h0, h0, mul_comm]
-  · by_cases h1 : i.val + 1 = j.val
-    · rw [ite_eq_right h0, ite_eq_left h1, ite_eq_right h0, ite_eq_left h1, ← h1,
-        prod_range_succ]
-      ring
-    · by_cases h2 : j.val + 1 = i.val
-      · rw [ite_eq_right h0, ite_eq_right h1, ite_eq_left h2, ite_eq_right h0, ite_eq_right h1,
-          ite_eq_left h2, ← h2, prod_range_succ]
-        ring
-      · simp only [h0, h1, h2, ↓reduceIte, mul_zero, zero_mul]
+  rw [Matrix.diagonal_mul, Matrix.mul_diagonal, tridiagonal_apply, tridiagonal_apply,
+    mul_ite, ite_mul, mul_ite, ite_mul, mul_ite, ite_mul, mul_zero, zero_mul]
+  refine ite_congr rfl (fun h => by rw [h, mul_comm]) fun _ =>
+    ite_congr rfl (fun h => ?_) fun _ =>
+      ite_congr rfl (fun h => ?_) fun _ => rfl
+  · rw [← h, prod_range_succ, mul_comm (a i.val), mul_assoc]
+  · rw [← h, prod_range_succ, mul_assoc, mul_comm (d j.val * c j.val)]
 
 private theorem charmatrix_tridiagonal_submatrix {S : Type*} [CommRing S] (a b c : ℕ → S)
     {n k : ℕ} (f : Fin k → Fin n) (hf : ∀ i : Fin k, (f i).val = i.val) :
